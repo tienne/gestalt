@@ -103,8 +103,16 @@ jobs:
         run: pnpm build
 
       # unit과 contract 프로젝트를 둘 다 돈다. contract는 unit이 끝난 뒤에 돈다
+      # pnpm 9의 `pnpm test`는 모르는 옵션을 거부하고 pnpm 10은 `--`까지 vitest에 넘겨
+      # 뒤 인자가 무시된다. `pnpm run test`는 두 버전 모두 인자를 그대로 넘긴다
       - name: Test with coverage
-        run: pnpm test -- --coverage
+        run: pnpm run test --coverage --reporter=default --reporter=json --outputFile.json=vitest-report.json
+
+      # 느린 파일 상위 10개를 잡 요약에 붙이고 5초 넘는 unit 파일에 경고를 단다. 실패로 막지 않는다
+      - name: Slow test summary
+        if: always()
+        continue-on-error: true
+        run: pnpm exec tsx scripts/slow-tests-summary.ts vitest-report.json
 
       - name: Upload coverage
         if: github.event_name == 'pull_request'
