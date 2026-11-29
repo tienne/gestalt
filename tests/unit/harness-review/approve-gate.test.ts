@@ -1,4 +1,3 @@
-import { execFileSync, type SpawnSyncReturns } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -17,6 +16,7 @@ import {
 import type { ReviewRound } from '../../../src/harness-review/types.js';
 import { stateRoot } from '../../../src/review-loop/state.js';
 import { cleanupFakeRepos, createFakeRepo } from '../../helpers/fake-repo.js';
+import { spawnAsync } from '../../helpers/spawn-async.js';
 
 const clean = {
   lookupBlocked: false,
@@ -230,58 +230,53 @@ describe('라운드 기록', () => {
 
 describe('CLI approve-gate (원격 없는 fixture 레포)', { timeout: 60_000 }, () => {
   const bin = resolve('bin/gestalt.ts');
-  const run = (cwd: string, args: string[]) => {
-    try {
-      const stdout = execFileSync('npx', ['tsx', bin, ...args], {
-        cwd,
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      return { status: 0, stdout };
-    } catch (e) {
-      const err = e as SpawnSyncReturns<string> & { status: number | null };
-      return { status: err.status ?? -1, stdout: err.stdout ?? '' };
-    }
+  const run = async (cwd: string, args: string[]) => {
+    const r = await spawnAsync('npx', ['tsx', bin, ...args], { cwd });
+    return { status: r.status ?? -1, stdout: r.stdout };
   };
 
-  it('첫 라운드는 막고 답을 남기고 둘째 라운드는 그 답을 재사용해 명시가 있으면 APPROVE 를 낸다', () => {
+  it('첫 라운드는 막고 답을 남기고 둘째 라운드는 그 답을 재사용해 명시가 있으면 APPROVE 를 낸다', async () => {
     const repo = createFakeRepo({ remote: false });
 
-    const before = JSON.parse(run(repo.root, ['review-loop', 'rounds']).stdout);
+    const before = JSON.parse((await run(repo.root, ['review-loop', 'rounds'])).stdout);
     expect(before.nextRound).toBe(1);
     expect(before.noRemoteChoice).toBeNull();
 
     const first = JSON.parse(
-      run(repo.root, [
-        'review-loop',
-        'approve-gate',
-        '--issue',
-        'noGitHubRemote',
-        '--user-choice',
-        'proceedWithoutRefs',
-        '--scope',
-        'thisRound',
-        '--record',
-      ]).stdout,
+      (
+        await run(repo.root, [
+          'review-loop',
+          'approve-gate',
+          '--issue',
+          'noGitHubRemote',
+          '--user-choice',
+          'proceedWithoutRefs',
+          '--scope',
+          'thisRound',
+          '--record',
+        ])
+      ).stdout,
     );
     expect(first.gate.decision).toBe('block');
     expect(first.event).toBe('COMMENT');
     expect(first.round.referenceCheckSkipped).toBe(true);
 
-    const mid = JSON.parse(run(repo.root, ['review-loop', 'rounds']).stdout);
+    const mid = JSON.parse((await run(repo.root, ['review-loop', 'rounds'])).stdout);
     expect(mid.nextRound).toBe(2);
     expect(mid.noRemoteChoice).toBe('proceedWithoutRefs');
 
     const second = JSON.parse(
-      run(repo.root, [
-        'review-loop',
-        'approve-gate',
-        '--issue',
-        'noGitHubRemote',
-        '--scope',
-        'thisRound',
-        '--record',
-      ]).stdout,
+      (
+        await run(repo.root, [
+          'review-loop',
+          'approve-gate',
+          '--issue',
+          'noGitHubRemote',
+          '--scope',
+          'thisRound',
+          '--record',
+        ])
+      ).stdout,
     );
     expect(second.noRemoteChoice).toBe('proceedWithoutRefs');
     expect(second.round.userChoice).toBe('proceedWithoutRefs');
@@ -290,17 +285,24 @@ describe('CLI approve-gate (원격 없는 fixture 레포)', { timeout: 60_000 },
     expect(second.event).toBe('APPROVE');
 
     const third = JSON.parse(
-      run(repo.root, ['review-loop', 'approve-gate', '--issue', 'noGitHubRemote', '--auto-consent'])
-        .stdout,
+      (
+        await run(repo.root, [
+          'review-loop',
+          'approve-gate',
+          '--issue',
+          'noGitHubRemote',
+          '--auto-consent',
+        ])
+      ).stdout,
     );
     expect(third.gate.decision).toBe('block');
     expect(third.event).toBe('COMMENT');
     expect(third.recorded).toBe(false);
   }, 60_000);
 
-  it('모르는 값은 stdout 을 비우고 종료 코드로 답한다', () => {
+  it('모르는 값은 stdout 을 비우고 종료 코드로 답한다', async () => {
     const repo = createFakeRepo({ remote: false });
-    const r = run(repo.root, ['review-loop', 'approve-gate', '--scope', 'auto']);
+    const r = await run(repo.root, ['review-loop', 'approve-gate', '--scope', 'auto']);
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
   }, 30_000);

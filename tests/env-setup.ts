@@ -10,10 +10,12 @@ import { resolve } from 'node:path';
  * `~/.gestalt` 자리를 정하는 건 `src/core/home.ts` 하나다. 레포 목록이랑 프로필,
  * 이벤트 DB, 업데이트 캐시가 전부 그 함수를 거치므로 이 한 줄이 넷을 함께 옮긴다.
  *
- * 워커마다 도는 자리라 경로를 고정한다 — 파일마다 새 디렉토리를 만들면 정리할 자리가
- * 흩어진다. `.gestalt-test/`는 테스트 DB가 이미 쓰는 칸이다.
+ * 테스트 파일이 병렬로 돌아서 워커끼리 홈을 같이 쓰면 레포 목록과 프로필을 서로
+ * 덮어쓴다. 그래서 워커 번호(`VITEST_POOL_ID`)로 나눈다. 파일마다 새 디렉토리를
+ * 만들지 않고 워커 수만큼만 생기게 해서 정리할 자리가 흩어지지 않는다.
+ * `.gestalt-test/`는 테스트 DB가 이미 쓰는 칸이다.
  */
-const home = resolve('.gestalt-test', 'home');
+const home = resolve('.gestalt-test', `home-${process.env['VITEST_POOL_ID'] ?? '0'}`);
 mkdirSync(home, { recursive: true });
 process.env['GESTALT_HOME'] = home;
 
