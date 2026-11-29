@@ -19,3 +19,4 @@ _workspace/
 .claude/settings.local.json
 .grok/rules/gestalt-active.md
 .eslintcache
+vitest-report.json
