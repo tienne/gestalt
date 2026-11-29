@@ -812,9 +812,10 @@ export async function runDailyArchive(
 export function dailyArchiveFor(
   config: { archive?: { enabled: boolean } | undefined },
   dir: string,
+  settleMs?: number,
 ): ((now: Date) => Promise<DailyArchiveReport | undefined>) | undefined {
   if (config.archive?.enabled === false) return undefined;
-  return (now) => runDailyArchive(dir, { now });
+  return (now) => runDailyArchive(dir, { now, ...(settleMs !== undefined ? { settleMs } : {}) });
 }
 
 function writeLastRun(dir: string, value: { at?: string; failedAt?: string }): void {
