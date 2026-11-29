@@ -28,7 +28,7 @@ import { ReviewReportGenerator } from './report-generator.js';
 import { logger } from '../core/logger.js';
 import type { EventStore } from '../events/store.js';
 import { EventType } from '../events/types.js';
-import { isConsensusApproved } from '../local-pr/policy.js';
+import { isConsensusApproved } from './consensus.js';
 import { hasContent, verificationStats, type VerificationStats } from './verification.js';
 import { resolveConsensusInput } from './consensus-input.js';
 import {

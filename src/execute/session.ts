@@ -35,7 +35,7 @@ import type { IEventStore } from '../events/store.js';
 import { EventType } from '../events/types.js';
 import { ExecuteSessionRepository, buildShortCircuitEvaluation } from './repository.js';
 import { computeReadyTaskIds } from './parallel-groups.js';
-import { redactSecrets } from '../mcp/input-guard.js';
+import { redactSecrets } from '../utils/redact-secrets.js';
 
 // evolve_fix 프롬프트가 출력 끝 500자를 쓰므로 그보다 넉넉히 끝을 남긴다
 const EVENT_OUTPUT_TAIL = 2000;

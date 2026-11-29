@@ -9,7 +9,7 @@ import {
   statSync,
   type Stats,
 } from 'node:fs';
-import { maskSecrets } from '../architecture/secret-mask.js';
+import { maskSecrets } from '../utils/secret-mask.js';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { cwdSlug, isSessionId } from '../utils/claude-session/locate.js';
