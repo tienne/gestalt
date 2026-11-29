@@ -8,16 +8,18 @@ import {
   parseFollowUpMarkers,
 } from '../../../src/harness-review/follow-up-marker.js';
 import { cleanupFakeRepos } from '../../helpers/fake-repo.js';
-import { spawnAsync } from '../../helpers/spawn-async.js';
+import { runCli, runCliProcess } from '../../helpers/cli.js';
 import { buildThreeStateOrg } from '../../fixtures/harness-repos/scenarios.js';
 
 /**
  * ship, review-loop, review 스킬이 `gestalt harness-refs ...`를 셸에서 부르고 jq로 필드를 뽑는다.
  * 옵션 이름이나 출력 키가 바뀌면 스킬 문서가 조용히 깨지므로 여기서 고정한다.
  * gh를 부르는 경로는 네트워크가 필요해 단위 테스트(harness-refs-cross-pr.test.ts)에서 필드를 고정한다.
+ *
+ * 대부분은 같은 프로세스에서 부른다. 셸이 받는 종료 코드와 stdout 한 줄 형식은 commander가
+ * 직접 막는 실패 한 건과 followup build 성공 한 건을 하위 프로세스로 띄워 본다.
  */
 describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_000 }, () => {
-  const bin = resolve('bin/gestalt.ts');
   const scratch: string[] = [];
 
   afterEach(() => {
@@ -32,10 +34,7 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
     return dir;
   };
 
-  const run = async (args: string[]) => {
-    const r = await spawnAsync('npx', ['tsx', bin, ...args]);
-    return { status: r.status ?? -1, stdout: r.stdout };
-  };
+  const run = runCli;
 
   const optionsOf = async (sub: string[]) =>
     [...(await run(['harness-refs', ...sub, '--help'])).stdout.matchAll(/(--[a-z-]+)/g)]
@@ -86,10 +85,10 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
     expect(new Set(await optionsOf(sub))).toEqual(new Set(expected));
   });
 
-  it.each([
+  it.each<[string, string[], typeof runCli?]>([
     ['모르는 --mode', ['related-prs', '--mode', 'auto', '--repo', 'acme/x', '--json']],
     ['없는 입력 파일', ['three-state', '--candidates', '/nonexistent', '--related-prs', '/x']],
-    ['필수 옵션 빠짐', ['followup', 'check', '--json']],
+    ['필수 옵션 빠짐 (하위 프로세스)', ['followup', 'check', '--json'], runCliProcess],
     [
       '작업 문장 없음',
       [
@@ -124,8 +123,8 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
         '--json',
       ],
     ],
-  ])('%s은 stdout을 비우고 1로 끝난다', async (_name, args) => {
-    const r = await run(['harness-refs', ...args]);
+  ])('%s은 stdout을 비우고 1로 끝난다', async (_name, args, call = run) => {
+    const r = await call(['harness-refs', ...args]);
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
   });
@@ -206,10 +205,10 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
     );
   });
 
-  it('followup build --json은 find가 되읽는 마커를 낸다', async () => {
+  it('followup build --json은 find가 되읽는 마커를 낸다 (하위 프로세스)', async () => {
     const work = join(tempDir(), 'work.md');
     writeFileSync(work, '`release` 스킬 "갱신"\n');
-    const r = await run([
+    const r = await runCliProcess([
       'harness-refs',
       'followup',
       'build',
