@@ -1,11 +1,12 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { resolve } from 'path';
+
+const CONTRACT = '**/*.contract.test.ts';
 
 export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
     // process.chdir을 쓰는 테스트가 있어서 threads 대신 프로세스를 따로 띄우는 forks를 쓴다
     pool: 'forks',
     fileParallelism: true,
@@ -20,6 +21,28 @@ export default defineConfig({
       exclude: ['src/**/types.ts', 'src/index.ts'],
       reporter: ['text', 'json-summary', 'lcov'],
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['tests/**/*.test.ts'],
+          exclude: [...configDefaults.exclude, CONTRACT],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // 하위 프로세스나 git, 훅 스크립트를 실제로 띄우는 테스트. unit과 섞어 돌리면
+          // CPU를 나눠 쓰느라 둘 다 느려져서 unit이 끝난 뒤에 따로 돈다.
+          // vitest 3.2는 maxWorkers를 프로젝트마다 못 준다. singleFork로 순차로 돌리면
+          // 네 배 넘게 느려지고 파일 사이에 프로세스 상태가 새서 groupOrder로만 떼어 둔다
+          name: 'contract',
+          include: [`tests/${CONTRACT}`],
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
   },
   resolve: {
     alias: {

@@ -3,7 +3,7 @@
  *
  * 여기서는 engine을 직접 import하지 않고 CodeGraphStore + computeBlastRadius로
  * 핵심 로직만 조립해 본다. 파일 수집이나 git 호출 없이 그래프 순회만 보려는
- * 자리라서다. engine 자체를 태우는 테스트는 engine-cochange.test.ts에 있다.
+ * 자리라서다. engine 자체를 태우는 테스트는 engine-cochange.contract.test.ts에 있다.
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';

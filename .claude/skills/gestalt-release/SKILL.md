@@ -111,7 +111,7 @@ pnpm build
 ### 5. 플러그인 매니페스트 커밋
 `postversion` 훅이 매니페스트를 업데이트하지만 버전 커밋 이후에 실행되므로 별도로 커밋해야 한다.
 
-`sync-version.ts`는 일곱 자리를 건드린다 — 버전 필드 셋과 npx 스펙이 박힌 MCP 매니페스트 넷이다. **하나라도 빠지면 배포판에 옛 핀이 실리고 `tests/unit/mcp-manifests.test.ts`가 main에서 깨진다.** 목록을 손으로 적는 대신 스크립트가 실제로 건드린 것을 그대로 담는다.
+`sync-version.ts`는 일곱 자리를 건드린다 — 버전 필드 셋과 npx 스펙이 박힌 MCP 매니페스트 넷이다. **하나라도 빠지면 배포판에 옛 핀이 실리고 `tests/unit/mcp-manifests.contract.test.ts`가 main에서 깨진다.** 목록을 손으로 적는 대신 스크립트가 실제로 건드린 것을 그대로 담는다.
 
 ```bash
 pnpm run version:sync            # 이미 postversion이 돌렸지만 멱등하다

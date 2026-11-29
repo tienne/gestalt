@@ -149,7 +149,7 @@ gestalt conductor wait --max-wait-sec 600
 
 wait는 `pollIntervalSec`마다 tick을 돌리다가 호스트가 판단할 일이 생긴 tick에서만 결과를 내고 끝난다. 지휘자 세션은 Bash 도구의 백그라운드 실행으로 띄우고 차례를 끝낸다. 명령이 끝나면 호스트가 알림으로 세션을 깨우고 세션은 그 출력만 처리한 뒤 다시 띄운다.
 
-loop 반복과 비교하면 할 일 없는 주기에 세션이 아예 안 깨어난다. loop는 깨어날 때마다 반복 문장과 tick 출력, 판단이 대화에 쌓였고 할 일이 없어도 같았다. wait는 할 일 없는 tick을 출력 없이 넘기니 대화에 쌓이는 건 끝났을 때의 짧은 결과 하나뿐이다. `tests/unit/conductor/cli.test.ts`의 wait 테스트가 할 일 없는 tick 동안 출력이 한 줄도 없다는 걸 확인한다.
+loop 반복과 비교하면 할 일 없는 주기에 세션이 아예 안 깨어난다. loop는 깨어날 때마다 반복 문장과 tick 출력, 판단이 대화에 쌓였고 할 일이 없어도 같았다. wait는 할 일 없는 tick을 출력 없이 넘기니 대화에 쌓이는 건 끝났을 때의 짧은 결과 하나뿐이다. `tests/unit/conductor/cli.contract.test.ts`의 wait 테스트가 할 일 없는 tick 동안 출력이 한 줄도 없다는 걸 확인한다.
 
 끝나는 이유는 `reason`에 실린다.
 

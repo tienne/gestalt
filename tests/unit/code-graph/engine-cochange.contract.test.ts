@@ -1,7 +1,7 @@
 /**
  * CodeGraphEngine과 co-change 모듈이 만나는 이음매 테스트.
  *
- * `cochange.ts`의 순수 함수는 `cochange.test.ts`가 덮는다. 여기서 보는 건
+ * `cochange.ts`의 순수 함수는 `cochange.contract.test.ts`가 덮는다. 여기서 보는 건
  * 그 함수들을 build와 blast-radius에 잇는 `engine.ts` 쪽 배선이다. 가드를
  * 지우거나 인자를 빠뜨렸을 때 실제로 빨간불이 켜져야 한다.
  *
