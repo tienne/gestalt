@@ -53,6 +53,10 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    # 커버리지 코멘트를 PR에 남기려면 쓰기 권한이 있어야 한다. 기본 토큰은 읽기 전용이라 코멘트가 조용히 빠진다
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
 
