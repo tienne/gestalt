@@ -1,0 +1,77 @@
+#!/usr/bin/env tsx
+/**
+ * pnpm gate가 Nx에 넘기는 타깃이 전부 실제로 도는지 Nx를 부르기 전에 확인한다.
+ *
+ * Nx는 `-t`에 적혔는데 package.json에 스크립트가 없는 타깃을 건너뛰고 0으로 끝난다.
+ * 이 확인을 vitest에 두면 test 스크립트 이름이 바뀔 때 test 타깃과 함께 빠진다.
+ * 그래서 gate 스크립트가 Nx 앞에서 직접 부른다.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const ROOT = resolve(dirname(__filename), '..');
+
+export const GATE_TARGETS = [
+  'typecheck',
+  'verify:skill-confusion',
+  'lint',
+  'format:check',
+  'build',
+  'test',
+  'test:plugin-install',
+];
+
+/** gate 스크립트에서 `nx run-many`를 부르는 마지막 명령만 떼어낸다 */
+export function nxCommandOf(gateScript: string): string {
+  return gateScript.split('&&').at(-1)?.trim() ?? '';
+}
+
+/** `-t` 뒤에 적힌 타깃 이름을 다음 옵션 앞까지 모은다 */
+export function parseGateTargets(gateScript: string): string[] {
+  const args = nxCommandOf(gateScript).split(/\s+/);
+  const start = args.indexOf('-t');
+  if (start === -1) return [];
+  const rest = args.slice(start + 1);
+  const end = rest.findIndex((arg) => arg.startsWith('-'));
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+export function findGateTargetProblems(scripts: Record<string, string>): string[] {
+  const targets = parseGateTargets(scripts.gate ?? '');
+  const problems: string[] = [];
+
+  for (const target of GATE_TARGETS) {
+    if (!targets.includes(target)) {
+      problems.push(`gate 스크립트의 -t 목록에서 빠진 타깃: ${target}`);
+    }
+  }
+  for (const target of targets) {
+    if (!GATE_TARGETS.includes(target)) {
+      problems.push(
+        `GATE_TARGETS에 없는 타깃이 -t 목록에 있다: ${target}. scripts/verify-gate-targets.ts의 GATE_TARGETS에도 더한다`,
+      );
+    }
+    if (scripts[target] === undefined) {
+      problems.push(
+        `package.json에 스크립트가 없는 타깃: ${target}. Nx가 이 타깃을 건너뛰고 0으로 끝난다`,
+      );
+    }
+  }
+  return problems;
+}
+
+const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
+
+if (isDirectRun) {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+    scripts: Record<string, string>;
+  };
+  const problems = findGateTargetProblems(pkg.scripts);
+  if (problems.length > 0) {
+    console.error(`gate 타깃 검사 실패\n\n${problems.map((p) => `  ${p}`).join('\n')}`);
+    process.exit(1);
+  }
+  console.log(`gate 타깃 검사 통과: ${GATE_TARGETS.length}개 전부 package.json에 스크립트가 있다`);
+}
