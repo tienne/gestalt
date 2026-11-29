@@ -18,7 +18,7 @@ pnpm gate:fast     # 고치는 중에 쓰는 빠른 검사 — 바뀐 파일만 
                    # 캐시는 node_modules/.cache/gate-fast에 둔다. 캐시가 있으면 1분 안에 끝난다
                    # 빌드와 전체 테스트를 안 돌므로 gate를 대신하지 않는다. 푸시 전에는 pnpm gate가 필요하다
 pnpm test:related  # 바뀐 파일(origin/main 대비 커밋분, 스테이징, 미스테이징, 새 파일)의 코드 파일만 vitest related로 돈다
-                   # plugin/ 아래 md가 바뀌면 verify:* 전부와 tests/unit/skills/, tests/unit/agent/도 돈다. 바뀐 파일이 없으면 0으로 끝난다
+                   # plugin/ 아래 md가 바뀌면 verify:*(빌드가 필요한 verify:plugin 제외)와 tests/unit/skills/, tests/unit/agent/도 돈다. 바뀐 파일이 없으면 0으로 끝난다
 pnpm build:output-style  # 룰북 → ~/.claude/output-styles/tienne-voice.md 생성
 pnpm build:routing # SKILL.md triggers → proactive-routing.md 스킬 표 생성 (verify:routing이 gate의 build 단계에서 검사)
 pnpm build:agents  # 리뷰어와 role agent의 AGENT.md → 루트 agents/ Claude 플러그인 에이전트 생성 (verify:agents가 gate의 build 단계에서 검사)

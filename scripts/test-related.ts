@@ -26,9 +26,14 @@ export const spawnRunner: CommandRunner = (command, args) => {
   return result.status ?? 1;
 };
 
-/** package.json scripts에서 verify:로 시작하는 이름을 적힌 순서대로 고른다 */
+/** dist/plugin을 plugin/과 대조하는 검사라 빌드 없이 돌리면 늘 실패한다. build의 postbuild가 돈다 */
+const BUILD_OUTPUT_VERIFY = new Set(['verify:plugin']);
+
+/** package.json scripts에서 verify:로 시작하는 이름을 적힌 순서대로 고른다. 빌드 산출물을 보는 검사는 뺀다 */
 export function verifyScriptNames(scripts: Readonly<Record<string, string>>): string[] {
-  return Object.keys(scripts).filter((name) => name.startsWith('verify:'));
+  return Object.keys(scripts).filter(
+    (name) => name.startsWith('verify:') && !BUILD_OUTPUT_VERIFY.has(name),
+  );
 }
 
 export function runRelated(

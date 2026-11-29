@@ -144,6 +144,12 @@ describe('verifyScriptNames', () => {
       verifyScriptNames({ build: 'tsc', 'verify:b': 'x', test: 'vitest', 'verify:a': 'y' }),
     ).toEqual(['verify:b', 'verify:a']);
   });
+
+  it('빌드 산출물을 보는 verify:plugin은 뺀다', () => {
+    expect(verifyScriptNames({ 'verify:plugin': 'x', 'verify:rules': 'y' })).toEqual([
+      'verify:rules',
+    ]);
+  });
 });
 
 describe('runRelated', () => {
