@@ -356,13 +356,27 @@ describe('stopDaemon 시한 초과', () => {
 });
 
 /**
- * 진짜 CLI를 자식 프로세스로 띄운다. `GESTALT_PEER_HOME`을 임시 디렉토리로 두고 끝에 남은 데몬을 꼭 끈다
+ * 진짜 CLI를 자식 프로세스로 띄운다. `GESTALT_PEER_HOME`을 임시 디렉토리로 두고 끝에 남은 데몬을 꼭 끈다.
+ * CLI를 한 번 띄우는 데 tsx로 몇 초씩 걸려서 두 케이스를 동시에 돌린다. 케이스마다 루트를 따로 쓴다
  */
-describe('peer daemon --detach와 --stop', () => {
-  let root: string;
-  const pids = new Set<number>();
+describe.concurrent('peer daemon --detach와 --stop', () => {
+  /** 임시 루트를 만들고 케이스가 끝나면 잠금에 적힌 데몬과 모은 pid를 끈 뒤 지운다 */
+  function useRoot(prefix: string, onTestFinished: (fn: () => Promise<void>) => void) {
+    const root = mkdtempSync(join(tmpdir(), prefix));
+    const pids = new Set<number>();
+    onTestFinished(async () => {
+      // 단언이 pid를 모으기 전에 실패해도 잠금에 적힌 데몬은 끈다. root는 이 테스트가 만든 임시 디렉토리다
+      const holder = readLockPid(root);
+      if (holder !== undefined) pids.add(holder);
+      for (const pid of pids) killQuietly(pid);
+      for (const pid of pids) await waitDead(pid, 5_000);
+      rmSync(root, { recursive: true, force: true });
+    });
+    return { root, pids };
+  }
 
   function cli(
+    root: string,
     args: string[],
   ): Promise<{ code: number; stdout: string; stderr: string; parent: number }> {
     return new Promise((done) => {
@@ -378,21 +392,16 @@ describe('peer daemon --detach와 --stop', () => {
     });
   }
 
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'pdd-'));
-  });
-  afterEach(async () => {
-    // 단언이 pid를 모으기 전에 실패해도 잠금에 적힌 데몬은 끈다. root는 이 테스트가 만든 임시 디렉토리다
-    const holder = readLockPid(root);
-    if (holder !== undefined) pids.add(holder);
-    for (const pid of pids) killQuietly(pid);
-    for (const pid of pids) await waitDead(pid, 5_000);
-    pids.clear();
-    rmSync(root, { recursive: true, force: true });
-  });
-
-  it('부른 프로세스가 끝난 뒤에도 살아서 소켓에 답하고 --stop이 잠금과 소켓을 치운다', async () => {
-    const first = await cli(['--json', 'daemon', '--detach', '--wait', String(BOOT_WAIT_SECS)]);
+  it('부른 프로세스가 끝난 뒤에도 살아서 소켓에 답하고 --stop이 잠금과 소켓을 치운다', async ({
+    onTestFinished,
+  }) => {
+    const { root, pids } = useRoot('pdd-', onTestFinished);
+    // 아무것도 안 뜬 루트의 --stop은 이 데몬과 상관없어서 띄우는 동안 다른 루트에서 같이 돌린다
+    const empty = useRoot('pdd-none-', onTestFinished).root;
+    const [first, none] = await Promise.all([
+      cli(root, ['--json', 'daemon', '--detach', '--wait', String(BOOT_WAIT_SECS)]),
+      cli(empty, ['daemon', '--stop']),
+    ]);
     const r = JSON.parse(first.stdout || '{}') as { pid: number; log: string; already: boolean };
     if (r.pid) pids.add(r.pid);
     expect(first.stderr).toBe('');
@@ -407,30 +416,30 @@ describe('peer daemon --detach와 --stop', () => {
     expect(statSync(root).mode & 0o777).toBe(0o700);
     expect(readFileSync(r.log, 'utf8')).toContain('`gestalt peer daemon --stop`으로 멈춰요');
 
-    const again = await cli(['daemon', '--detach']);
+    const again = await cli(root, ['daemon', '--detach']);
     expect(again.code).toBe(0);
     expect(again.stdout).toContain(`이미 떠 있어요 (pid ${r.pid})`);
 
-    const stop = await cli(['--json', 'daemon', '--stop']);
+    const stop = await cli(root, ['--json', 'daemon', '--stop']);
     expect(stop.code).toBe(0);
     expect(JSON.parse(stop.stdout)).toEqual({ pid: r.pid, stopped: true });
     expect(processAlive(r.pid)).toBe(false);
     expect(existsSync(lockPath(root))).toBe(false);
     expect(existsSync(socketPath(root))).toBe(false);
 
-    const none = await cli(['daemon', '--stop']);
     expect(none.code).toBe(0);
     expect(none.stdout).toContain('안 떠 있어요');
   }, 180_000);
 
-  it('동시에 두 번 띄워도 데몬은 하나다', async () => {
+  it('동시에 두 번 띄워도 데몬은 하나다', async ({ onTestFinished }) => {
+    const { root, pids } = useRoot('pdd-', onTestFinished);
     const command = [process.execPath, ...TSX_FLAGS, BIN, 'peer', 'daemon'];
     const waitMs = BOOT_WAIT_SECS * 1000;
     const settled = await Promise.allSettled([
       detachDaemon({ root, waitMs, command }),
       detachDaemon({ root, waitMs, command }),
     ]);
-    // 한쪽이 실패해도 띄운 것은 다 모아 afterEach가 끄게 한다
+    // 한쪽이 실패해도 띄운 것은 다 모아 정리 단계가 끄게 한다
     for (const s of settled) {
       if (s.status === 'fulfilled') {
         pids.add(s.value.pid);
