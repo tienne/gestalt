@@ -27,7 +27,11 @@ function fixture(pkgVersion = version) {
   const dir = mkdtempSync(join(tmpdir(), 'gestalt cli '));
   dirs.push(dir);
   const plugin = join(dir, 'installed plugin');
-  cpSync(join(ROOT, 'plugin'), plugin, { recursive: true });
+  // 런처가 읽는 건 scripts/와 번들 버전이 적힌 .codex-plugin/뿐이다. plugin/ 전체를 케이스마다
+  // 복사하면 그 시간이 케이스 수만큼 쌓인다
+  for (const part of ['scripts', '.codex-plugin']) {
+    cpSync(join(ROOT, 'plugin', part), join(plugin, part), { recursive: true });
+  }
   const cwd = join(dir, 'target project');
   mkdirSync(cwd);
   const pkg = join(dir, 'npm package');
