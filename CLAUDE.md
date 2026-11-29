@@ -11,11 +11,14 @@
 
 ## Key Commands
 ```bash
-pnpm gate          # 커밋 전 게이트 — CI가 도는 것과 같다 (typecheck, verify:skill-confusion, lint, format:check, build, test, test:plugin-install)
+pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것과 같다 (typecheck, verify:skill-confusion, lint, format:check, build, test, test:plugin-install)
+                   # Nx를 부르기 전에 scripts/verify-gate-targets.ts가 타깃 일곱 개에 package.json 스크립트가 다 있는지 본다 (Nx는 스크립트 없는 타깃을 건너뛰고 0으로 끝난다)
+                   # Nx(nx run-many)를 거쳐 돈다. typecheck, verify:skill-confusion, lint, format:check, build는 .nx/cache에 캐시되고 test와 test:plugin-install은 매번 돈다
+                   # 캐시를 지우려면 pnpm exec nx reset
                    # verify:rules, verify:rule-overlap, verify:routing, verify:agents는 build의 postbuild가 돈다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
 pnpm gate:fast     # 고치는 중에 쓰는 빠른 검사 — 바뀐 파일만 tsc(incremental), eslint, prettier, test:related 순으로 돌고 처음 실패한 단계에서 멈춘다
-                   # 캐시는 node_modules/.cache/gate-fast에 둔다. 캐시가 있으면 1분 안에 끝난다
+                   # Nx를 안 거친다. 캐시는 node_modules/.cache/gate-fast에 둔다. 캐시가 있으면 1분 안에 끝난다
                    # 빌드와 전체 테스트를 안 돌고 contract 테스트(*.contract.test.ts)도 빠지므로 gate를 대신하지 않는다. 푸시 전에는 pnpm gate가 필요하다
 pnpm test:related  # 바뀐 파일(origin/main 대비 커밋분, 스테이징, 미스테이징, 새 파일)의 코드 파일만 vitest related --project unit으로 돈다
                    # plugin/ 아래 md가 바뀌면 verify:*(빌드가 필요한 verify:plugin 제외)와 tests/unit/skills/, tests/unit/agent/도 돈다. 바뀐 파일이 없으면 0으로 끝난다
@@ -39,6 +42,7 @@ MCP 도구 목록과 액션 스키마는 `src/mcp/`의 툴 정의가 기준이�
 WebFetch 캐시 훅 → [`docs/webfetch-cache.md`](./docs/webfetch-cache.md)
 Codex 훅 지원 범위 → [`docs/codex-hooks.md`](./docs/codex-hooks.md)
 규칙과 스킬 동기화 → [`docs/agent-sync.md`](./docs/agent-sync.md)
+Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
 설계 제안 → [docs/proposals/](./docs/proposals/README.md)
 
 ## Role Agent 자동 라우팅

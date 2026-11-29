@@ -1,0 +1,162 @@
+# Nx 태스크 러너
+
+이 레포는 npm 패키지 하나(`@tienne/gestalt`)다. 나중에 모노레포로 나눌 때 쓸 태스크 그래프와 로컬 캐시 기반을 먼저 깔아두려고 Nx를 얹었다. 테스트나 CI 시간을 줄이려는 도입이 아니다. 지금 Nx를 거치는 명령은 `pnpm gate` 하나다.
+
+## 구성
+
+`nx` 24.x를 devDependency로만 넣었다. `@nx/*` 플러그인 패키지와 `nx.json`의 `plugins` 추론은 쓰지 않는다. `project.json`도 없다.
+
+프로젝트는 루트 패키지 하나고 태스크는 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
+
+설정은 전부 루트 `nx.json`에 있다. 루트 `package.json`에는 Nx가 이 패키지를 프로젝트로 알아보는 데 필요한 빈 선언만 넣었다.
+
+```json
+{
+  "nx": {}
+}
+```
+
+postbuild가 `package.json`을 `dist/`로 복사하기 때문에 `package.json`에 들어가는 변경을 이만큼으로 줄였다.
+
+## gate가 도는 방식
+
+`pnpm gate`는 아래 두 명령을 차례로 부른다. 검사 일곱 개는 Nx를 얹기 전과 같다.
+
+```bash
+tsx scripts/verify-gate-targets.ts
+NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-confusion lint format:check build test test:plugin-install --nxBail --output-style=static
+```
+
+`package.json`에서는 둘을 `&&`로 이어 한 줄로 적는다. 앞 명령이 실패하면 Nx는 뜨지 않는다.
+
+- 한 번에 최대 셋이 같이 돈다. `nx.json`의 `parallel: 3`이 정한다.
+- test와 test:plugin-install은 build 뒤에 돈다(`dependsOn`). `dist/bin/gestalt.js`를 띄우는 테스트가 있어서다.
+- 이 둘은 다른 태스크와 같이 돌지 않고 혼자 돈다(`parallelism: false`). 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트가 있어서다.
+- `--nxBail`은 하나가 실패하면 아직 시작 안 한 태스크를 건너뛴다. 같이 돌던 태스크는 끝까지 돈다. 종료 코드는 0이 아니다.
+- `--output-style=static`은 태스크가 끝날 때마다 출력을 한 덩어리로 찍는다. 그래서 test가 도는 몇 분 동안은 화면이 조용하다.
+
+Nx는 `-t`에 적힌 타깃 중 `package.json`에 스크립트가 없는 것을 건너뛰고 0으로 끝난다. 스크립트 이름만 바꾸면 그 검사가 gate에서 소리 없이 빠진다. 그래서 `scripts/verify-gate-targets.ts`가 Nx보다 먼저 돌면서 `-t` 목록이 일곱 개 그대로인지, 타깃마다 스크립트가 있는지 확인하고 하나라도 어긋나면 종료 코드 1로 끝난다.
+
+이 확인을 테스트에만 두지 않은 이유가 있다. 테스트는 test 타깃 안에서 돌아서 `test` 스크립트 이름이 바뀌면 Nx가 test 타깃을 건너뛸 때 같이 빠진다. `tests/unit/nx/gate-targets.test.ts`는 `verify-gate-targets.ts`의 검사 함수가 문제를 제대로 짚는지 확인한다. gate 문자열에서는 환경변수와 `--nxBail`이 있는지, 실패한 종료 코드를 덮어쓰는 `||`나 `;`, `|`가 없는지를 본다. `nx.json`에서는 `cacheDirectory`와 원격 캐시 차단, 타깃별 캐시 여부, 테스트 타깃이 build에 의존하는지를 본다.
+
+`nx run-many`는 gate 문자열의 마지막 명령으로 둔다. `pnpm gate --skip-nx-cache`처럼 뒤에 붙인 인자가 마지막 명령으로 가기 때문이다.
+
+명령 앞의 환경변수 둘은 Nx가 태스크 환경에 넣는 값을 막는다. `NX_LOAD_DOT_ENV_FILES`는 [.env 로딩](#env-로딩)에서, `FORCE_COLOR`는 [색상](#색상)에서 설명한다.
+
+## 캐시
+
+캐시 대상은 typecheck, lint, format:check, verify:skill-confusion, build 다섯이다. test와 test:plugin-install은 하위 프로세스와 git, 시간에 기대는 테스트가 있어 캐시하지 않고 매번 돈다.
+
+캐시에서 온 태스크는 로그의 `> nx run @tienne/gestalt:<타깃>` 줄 끝에 `[local cache]`나 `[existing outputs match the cache, left as is]`가 붙는다.
+
+build가 캐시에 맞으면 `dist/`가 없어도 캐시에서 복원된다. postbuild가 만든 `dist/plugin`, `dist/schemas`, `dist/package.json`도 함께 돌아온다.
+
+캐시는 `.nx/cache`에, 그래프 계산 결과는 `.nx/workspace-data`에 쌓인다. `.nx/`는 `.gitignore`와 `eslint.config.js`의 `ignores`에 들어 있다.
+
+캐시 위치는 `nx.json`의 `cacheDirectory`가 정한다. 이 값이 없으면 Nx 24는 캐시를 홈 디렉토리의 `~/.nx/` 아래에 두고 같은 리모트를 쓰는 체크아웃과 워크트리가 전부 그 캐시를 같이 쓴다. 그러면 입력이 빠진 타깃이 있을 때 한 워크트리에서 만든 캐시가 다른 워크트리의 검사까지 통과시킨다. 그래서 체크아웃마다 따로 두게 했다.
+
+## 캐시 지우는 법
+
+```bash
+pnpm exec nx reset          # 캐시와 workspace-data를 지운다
+rm -rf .nx/cache            # 캐시만 지운다
+pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
+```
+
+## 타깃별 입력
+
+입력은 `nx.json`의 `namedInputs`에 이름을 붙여 두고 `targetDefaults`에서 타깃마다 골라 쓴다. 아래 두 표는 `nx.json`을 옮긴 것이다. 둘이 다르면 `nx.json`이 맞다. 표의 이름과 캐시 여부가 `nx.json`과 갈리면 `tests/unit/nx/doc-tables.test.ts`가 실패한다.
+
+| 이름 | 가리키는 것 |
+|---|---|
+| `default` | 레포 전체 (`{workspaceRoot}/**/*`) |
+| `sharedGlobals` | `package.json`, `pnpm-lock.yaml`, `node --version` 출력 |
+| `tsConfig` | `tsconfig.json`, `tsconfig.build.json` |
+| `source` | `src/`, `bin/`, `benchmarks/` |
+| `scripts` | `scripts/` |
+| `tests` | `tests/` |
+| `pluginAssets` | `plugin/` |
+| `schemas` | `schemas/` |
+| `generatedAgents` | 루트 `agents/` |
+| `docs` | `docs/`, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md` |
+| `allCode` | 레포 전체의 `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx` 파일 |
+| `lintConfig` | `eslint.config.js` |
+| `testConfig` | `vitest.config.ts`, `vitest.plugin-install.config.ts` |
+| `formatConfig` | `.prettierrc.json`, `.prettierignore`, `.editorconfig` |
+
+| 타깃 | 캐시 | 입력 | outputs | dependsOn |
+|---|---|---|---|---|
+| typecheck | 켬 | `source`, `scripts`, `tsConfig`, `sharedGlobals` | 없음 | 없음 |
+| lint | 켬 | `allCode`, `lintConfig`, `tsConfig`, `sharedGlobals` | 없음 | 없음 |
+| format:check | 켬 | `source`, `scripts`, `tests`, `formatConfig`, `sharedGlobals` | 없음 | 없음 |
+| verify:skill-confusion | 켬 | `source`, `scripts`, `plugin/skills/`, `tests/fixtures/skill-routing-prompts.json`, `tsConfig`, `sharedGlobals` | 없음 | 없음 |
+| build | 켬 | `source`, `scripts`, `tests`, `pluginAssets`, `schemas`, `generatedAgents`, `docs`, `tsConfig`, `sharedGlobals` | `dist/` | 없음 |
+| test | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
+| test:plugin-install | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
+
+build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `schemas/`, `package.json`을 `dist/`로 복사한 뒤 verify:plugin, verify:rules, verify:rule-overlap, verify:output-style, verify:routing, verify:agents를 돈다. 이 스크립트들이 `plugin/`과 `docs/`의 md, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md`, `src/`와 `scripts/`와 `tests/`의 ts, 루트 `agents/`를 읽는다. 그래서 문서만 고쳐도 build 캐시가 갈린다.
+
+`lintConfig`와 `testConfig`가 가리키는 파일은 `allCode`와 `default`의 글롭에도 걸린다. 설정 파일이 입력이라는 게 `nx.json`에서 바로 보이게 이름을 따로 붙였다.
+
+typecheck와 build는 src가 import하는 `benchmarks/`의 ts도 읽는다. `source`에 `benchmarks/`가 들어 있는 이유다.
+
+Nx가 알아서 처리하는 것도 있다.
+
+- `.gitignore`에 걸린 파일은 입력에서 뺀다.
+- `.gitignore`와 `nx.json`은 모든 타깃 입력에 넣는다.
+- `sharedGlobals`의 `node --version` 덕에 Node 판이 바뀌면 캐시가 갈린다.
+
+## 입력을 고칠 때
+
+입력이 빠지면 고친 파일이 있어도 캐시가 통과시켜 버린다. postbuild에 검사를 더하거나 verify 스크립트가 읽는 경로가 늘면 `nx.json`의 build 입력도 같이 고친다. postbuild가 `cp`로 복사하는 경로가 build 입력에 드는지는 `tests/unit/nx/gate-targets.test.ts`가 본다. verify 스크립트가 읽는 경로는 테스트가 못 보므로 손으로 맞춘다.
+
+Nx가 잡은 입력 파일 목록은 아래 명령으로 본다.
+
+```bash
+pnpm exec nx show target inputs @tienne/gestalt:build
+```
+
+## 데몬
+
+끈다(`useDaemonProcess: false`). 근거는 이렇다.
+
+- 데몬은 워크스페이스 루트마다 하나씩 뜬다. 이 레포는 워크트리를 여러 개 쓰는데 워크트리마다 약 156MB짜리 프로세스가 남는다.
+- 프로젝트가 하나라 그래프 계산이 싸다.
+- `nx show projects`로 재 보니 데몬을 끄면 0.75~0.79초, 켜면 0.35~0.76초였다(nx 24.1.0). 줄어드는 시간이 호출당 0.4초 안쪽인데 `pnpm gate`는 분 단위로 돈다.
+
+## .env 로딩
+
+Nx는 기본으로 루트의 `.env`, `.env.local`, `.env.<타깃>`을 태스크 환경변수로 넣는다. 이 레포는 `src/core/config.ts`가 `.env`만 직접 읽는다. Nx가 `.env.local`까지 넣으면 API 키가 있느냐에 따라 Passthrough가 갈리는 테스트가 `pnpm gate`에서만 다르게 돌 수 있다. 그래서 gate 스크립트에서 `NX_LOAD_DOT_ENV_FILES=false`로 껐다.
+
+`nx.json`에는 이 옵션 자리가 없어 스크립트 앞에 둔다. `pnpm exec nx run`처럼 Nx를 직접 부를 때는 이 값이 안 붙는다.
+
+## 색상
+
+Nx는 `FORCE_COLOR`가 비어 있으면 태스크에 `FORCE_COLOR=true`를 넣는다. 이 값은 테스트가 띄우는 하위 프로세스까지 내려간다. 그러면 Node가 `console.log(42)` 같은 출력에 색상 코드를 붙여서 CLI의 stdout을 글자 그대로 비교하는 테스트가 깨진다(`tests/unit/review-loop/cli.contract.test.ts`).
+
+Nx에는 이 변수를 아예 안 넣게 하는 옵션이 없다. 그래서 gate 스크립트에서 `FORCE_COLOR=0`을 준다. Nx는 직접 준 값을 그대로 내려보낸다. `pnpm gate`의 출력에는 색이 안 붙는다.
+
+## Nx Cloud와 사용 통계
+
+Nx Cloud와 원격 캐시는 쓰지 않는다. `nx.json`에 `neverConnectToCloud: true`를 두었고 `nxCloudId`는 없다.
+
+`analytics: false`도 둔다. 이 값이 없으면 대화형 터미널에서 Nx가 사용 통계 동의를 묻고 답을 `nx.json`에 써넣는다.
+
+## 그대로인 것
+
+- CI(`.github/workflows/ci.yml`)는 `pnpm gate`를 안 부르고 스크립트를 직접 부른다. Nx를 안 거친다.
+- 릴리스 워크플로(`.github/workflows/release.yml`)는 `pnpm gate`를 부르므로 Nx를 거친다. 러너에는 `.nx/cache`가 없어 전부 실제로 돈다.
+- `pnpm gate:fast`와 `pnpm test:related`는 Nx를 안 거치고 전과 같다. gate:fast의 캐시 위치도 `node_modules/.cache/gate-fast` 그대로다.
+- `pnpm typecheck`, `pnpm build`처럼 스크립트를 직접 부르면 Nx 캐시를 안 쓴다.
+- npm 배포물의 파일 목록은 그대로다. `nx.json`과 `.nx/`는 `package.json`의 `files`에 없다.
+
+캐시를 쓰며 타깃 하나만 돌리려면 Nx를 직접 부른다.
+
+```bash
+pnpm exec nx run @tienne/gestalt:build
+pnpm exec nx run-many -t build
+```
+
+## 범위 밖
+
+패키지 분리, `pnpm-workspace.yaml` 추가, Nx affected로 CI 테스트를 고르는 일은 다음 단계에서 다룬다.

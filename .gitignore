@@ -21,3 +21,4 @@ _workspace/
 .eslintcache
 vitest-report.json
 .vitest-reports/
+.nx/

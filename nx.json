@@ -1,0 +1,103 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "neverConnectToCloud": true,
+  "analytics": false,
+  "useDaemonProcess": false,
+  "cacheDirectory": ".nx/cache",
+  "parallel": 3,
+  "namedInputs": {
+    "default": ["{workspaceRoot}/**/*"],
+    "sharedGlobals": [
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/pnpm-lock.yaml",
+      { "runtime": "node --version" }
+    ],
+    "tsConfig": ["{workspaceRoot}/tsconfig.json", "{workspaceRoot}/tsconfig.build.json"],
+    "source": [
+      "{workspaceRoot}/src/**/*",
+      "{workspaceRoot}/bin/**/*",
+      "{workspaceRoot}/benchmarks/**/*"
+    ],
+    "scripts": ["{workspaceRoot}/scripts/**/*"],
+    "tests": ["{workspaceRoot}/tests/**/*"],
+    "pluginAssets": ["{workspaceRoot}/plugin/**/*"],
+    "schemas": ["{workspaceRoot}/schemas/**/*"],
+    "generatedAgents": ["{workspaceRoot}/agents/**/*"],
+    "docs": [
+      "{workspaceRoot}/docs/**/*",
+      "{workspaceRoot}/README.md",
+      "{workspaceRoot}/README.ko.md",
+      "{workspaceRoot}/CLAUDE.md",
+      "{workspaceRoot}/CHANGELOG.md"
+    ],
+    "allCode": ["{workspaceRoot}/**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"],
+    "lintConfig": ["{workspaceRoot}/eslint.config.js"],
+    "testConfig": [
+      "{workspaceRoot}/vitest.config.ts",
+      "{workspaceRoot}/vitest.plugin-install.config.ts"
+    ],
+    "formatConfig": [
+      "{workspaceRoot}/.prettierrc.json",
+      "{workspaceRoot}/.prettierignore",
+      "{workspaceRoot}/.editorconfig"
+    ]
+  },
+  "targetDefaults": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["source", "scripts", "tsConfig", "sharedGlobals"],
+      "outputs": []
+    },
+    "lint": {
+      "cache": true,
+      "inputs": ["allCode", "lintConfig", "tsConfig", "sharedGlobals"],
+      "outputs": []
+    },
+    "format:check": {
+      "cache": true,
+      "inputs": ["source", "scripts", "tests", "formatConfig", "sharedGlobals"],
+      "outputs": []
+    },
+    "verify:skill-confusion": {
+      "cache": true,
+      "inputs": [
+        "source",
+        "scripts",
+        "{workspaceRoot}/plugin/skills/**/*",
+        "{workspaceRoot}/tests/fixtures/skill-routing-prompts.json",
+        "tsConfig",
+        "sharedGlobals"
+      ],
+      "outputs": []
+    },
+    "build": {
+      "cache": true,
+      "inputs": [
+        "source",
+        "scripts",
+        "tests",
+        "pluginAssets",
+        "schemas",
+        "generatedAgents",
+        "docs",
+        "tsConfig",
+        "sharedGlobals"
+      ],
+      "outputs": ["{workspaceRoot}/dist"]
+    },
+    "test": {
+      "cache": false,
+      "dependsOn": ["build"],
+      "parallelism": false,
+      "inputs": ["default", "testConfig", "sharedGlobals"],
+      "outputs": []
+    },
+    "test:plugin-install": {
+      "cache": false,
+      "dependsOn": ["build"],
+      "parallelism": false,
+      "inputs": ["default", "testConfig", "sharedGlobals"],
+      "outputs": []
+    }
+  }
+}

@@ -14,6 +14,8 @@ export default tseslint.config(
       '.gestalt-test/',
       '.gestalt-bench/',
       'coverage/',
+      // Nx 캐시에 dist 사본이 쌓인다
+      '.nx/',
       // 오르카 플러그인은 자체 tsconfig와 orca plugin test로 검사한다
       'orca-plugin/',
     ],
