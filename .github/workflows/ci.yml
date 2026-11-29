@@ -102,6 +102,7 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # unit과 contract 프로젝트를 둘 다 돈다. contract는 unit이 끝난 뒤에 돈다
       - name: Test with coverage
         run: pnpm test -- --coverage
 

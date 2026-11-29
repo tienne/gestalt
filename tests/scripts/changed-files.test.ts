@@ -178,7 +178,9 @@ describe('runRelated', () => {
   it('코드 파일은 vitest related로 넘긴다', () => {
     const { calls, run } = recorder();
     expect(runRelated(['src/a.ts', 'docs/a.md'], ['verify:a'], run)).toBe(0);
-    expect(calls).toEqual(['pnpm exec vitest related --run --passWithNoTests src/a.ts']);
+    expect(calls).toEqual([
+      'pnpm exec vitest related --run --passWithNoTests --project unit src/a.ts',
+    ]);
   });
 
   it('plugin md가 바뀌면 verify 스크립트와 스킬, 에이전트 테스트를 돈다', () => {
@@ -187,7 +189,7 @@ describe('runRelated', () => {
     expect(calls).toEqual([
       'pnpm run verify:a',
       'pnpm run verify:b',
-      'pnpm exec vitest run tests/unit/skills/ tests/unit/agent/',
+      'pnpm exec vitest run --project unit tests/unit/skills/ tests/unit/agent/',
     ]);
   });
 

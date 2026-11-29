@@ -25,7 +25,9 @@ describe('runGateFast', () => {
     expect(calls[1]!.endsWith('--no-warn-ignored src/a.ts')).toBe(true);
     expect(calls[2]!).toContain(PRETTIER);
     expect(calls[2]!.endsWith(' src/a.ts')).toBe(true);
-    expect(calls[3]!).toBe('pnpm exec vitest related --run --passWithNoTests src/a.ts');
+    expect(calls[3]!).toBe(
+      'pnpm exec vitest related --run --passWithNoTests --project unit src/a.ts',
+    );
   });
 
   it('넘길 파일이 없는 단계는 건너뛴다', () => {
@@ -46,7 +48,7 @@ describe('runGateFast', () => {
     expect(runGateFast(['plugin/skills/a/SKILL.md'], ['verify:a'], run)).toBe(0);
     expect(calls.slice(1)).toEqual([
       'pnpm run verify:a',
-      'pnpm exec vitest run tests/unit/skills/ tests/unit/agent/',
+      'pnpm exec vitest run --project unit tests/unit/skills/ tests/unit/agent/',
     ]);
   });
 
