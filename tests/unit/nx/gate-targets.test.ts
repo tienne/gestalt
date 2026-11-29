@@ -63,6 +63,13 @@ describe('pnpm gate의 Nx 타깃', () => {
     expect(steps).toHaveLength(2);
   });
 
+  // `|| true`나 `; echo done`, `| cat`이 붙으면 검사가 실패해도 gate가 0으로 끝난다.
+  // Nx 옵션을 뒤에 더하면 끝 옵션을 보는 단언도 같이 고친다
+  it('gate는 실패한 종료 코드를 삼키는 연산자 없이 Nx 옵션으로 끝난다', () => {
+    expect(GATE).not.toMatch(/[|;]/);
+    expect(nxCommandOf(GATE).endsWith('--output-style=static')).toBe(true);
+  });
+
   it('gate는 .env 로딩과 색상 주입을 막고 첫 실패에서 멈춘다', () => {
     const nxCommand = nxCommandOf(GATE);
     const envPrefix = nxCommand.slice(0, nxCommand.indexOf('nx run-many')).trim().split(/\s+/);
