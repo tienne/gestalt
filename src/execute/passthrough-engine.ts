@@ -13,6 +13,7 @@ import type {
   BaselineCapture,
   HumanGateOptionId,
 } from '../core/types.js';
+import type { ExecuteCodeGraph } from './code-graph-port.js';
 import { ExecuteError } from '../core/errors.js';
 import { type Result } from '../core/result.js';
 import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '../core/constants.js';
@@ -83,6 +84,7 @@ export class PassthroughExecuteEngine {
     agentRegistry?: AgentRegistry,
     roleAgentRegistry?: RoleAgentRegistry,
     executeConfig?: ExecuteConfig,
+    codeGraph?: ExecuteCodeGraph,
   ) {
     this.sessionManager = new ExecuteSessionManager(eventStore);
     this.sessionManager.loadFromStore();
@@ -103,12 +105,14 @@ export class PassthroughExecuteEngine {
       agentRegistry,
       roleAgentRegistry,
       executeConfig,
+      codeGraph,
     );
     this.evaluationOrch = new EvaluationOrchestrator(
       this.sessionManager,
       eventStore,
       agentRegistry,
       roleAgentRegistry,
+      codeGraph,
     );
     this.evolutionOrch = new EvolutionOrchestrator(
       this.sessionManager,

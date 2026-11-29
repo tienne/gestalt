@@ -34,7 +34,7 @@ import type { ExecuteConfig } from '../../core/config.js';
 import { DRIFT_THRESHOLD, VERIFICATION_EVENT_FILE_LIMIT } from '../../core/constants.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
-import { codeGraphEngine } from '../../code-graph/index.js';
+import type { ExecuteCodeGraph } from '../code-graph-port.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
 import { RoleMatchEngine } from '../../agent/role-match-engine.js';
 import { RolePromptGenerator } from '../../agent/role-prompt-generator.js';
@@ -83,6 +83,7 @@ export class ExecutionOrchestrator {
     private agentRegistry?: AgentRegistry,
     private roleAgentRegistry?: RoleAgentRegistry,
     private executeConfig?: ExecuteConfig,
+    private codeGraph?: ExecuteCodeGraph,
   ) {}
 
   /**
@@ -408,12 +409,13 @@ export class ExecutionOrchestrator {
     context: TaskExecutionContext,
     repoRoot: string,
   ): Promise<TaskExecutionContext> {
-    if (!codeGraphEngine.dbExists(repoRoot)) return context;
+    const graph = this.codeGraph;
+    if (!graph?.dbExists(repoRoot)) return context;
     try {
       const query = extractKeywords(
         context.currentTask.title + ' ' + context.currentTask.description,
       ).join(' ');
-      const files = await codeGraphEngine.searchByHybrid(repoRoot, query, 10);
+      const files = await graph.searchByHybrid(repoRoot, query, 10);
       return { ...context, suggestedFiles: files };
     } catch {
       // semantic 실패 시 기존 keyword-based suggestedFiles 유지
@@ -542,10 +544,11 @@ export class ExecutionOrchestrator {
     // Semantic/hybrid upgrade는 호출측에서 hydrateSuggestedFiles()로 수행한다
     // (src/mcp/tools/execute/execution.ts). 이 메서드가 동기라 여기선 키워드까지만 한다.
     let suggestedFiles: string[] | undefined;
-    if (session.codeGraphRepoRoot && codeGraphEngine.dbExists(session.codeGraphRepoRoot)) {
+    const graph = this.codeGraph;
+    if (session.codeGraphRepoRoot && graph?.dbExists(session.codeGraphRepoRoot)) {
       try {
         const keywords = extractKeywords(nextTask.title + ' ' + nextTask.description);
-        const files = codeGraphEngine.searchByKeywords(session.codeGraphRepoRoot, keywords);
+        const files = graph.searchByKeywords(session.codeGraphRepoRoot, keywords);
         suggestedFiles = files.slice(0, 10);
       } catch {
         // graceful fallback — suggestedFiles remains undefined

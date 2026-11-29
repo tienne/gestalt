@@ -13,7 +13,7 @@ import { ExecuteSessionManager } from '../session.js';
 import { EXECUTE_EVALUATION_SYSTEM_PROMPT, buildContextualEvaluationPrompt } from '../prompts.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
-import { codeGraphEngine } from '../../code-graph/index.js';
+import type { ExecuteCodeGraph } from '../code-graph-port.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
 import { log } from '../../core/log.js';
 import {
@@ -29,6 +29,7 @@ export class EvaluationOrchestrator {
     _eventStore: EventStore,
     private agentRegistry?: AgentRegistry,
     _roleAgentRegistry?: RoleAgentRegistry,
+    private codeGraph?: ExecuteCodeGraph,
   ) {}
 
   /**
@@ -230,12 +231,13 @@ export class EvaluationOrchestrator {
    */
   private findAffectedTests(session: ExecuteSession): string[] {
     const repoRoot = session.codeGraphRepoRoot;
-    if (!repoRoot || !codeGraphEngine.dbExists(repoRoot)) return [];
+    const graph = this.codeGraph;
+    if (!repoRoot || !graph?.dbExists(repoRoot)) return [];
     try {
       const changedFiles = collectChangedFiles(repoRoot);
       if (changedFiles.length === 0) return [];
       // rankedFiles에는 co-change로만 걸린 md, json이 섞여 있어 테스트 러너 인자로 못 쓴다
-      const { impactedFiles } = codeGraphEngine.blastRadius(repoRoot, { changedFiles });
+      const { impactedFiles } = graph.blastRadius(repoRoot, { changedFiles });
       // 삭제된 테스트 파일도 변경으로 잡혀 넘어온다. 없는 파일을 러너에 넘기면 러너가 실패한다
       return impactedFiles.filter(
         (f) =>

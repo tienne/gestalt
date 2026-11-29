@@ -35,6 +35,7 @@ import { handleBenchmarkPassthrough } from './tools/benchmark-passthrough.js';
 import { handleAgentPassthrough } from './tools/agent-passthrough.js';
 import { handleReviewPassthrough } from './tools/review-passthrough.js';
 import { handleCodeGraphPassthrough } from './tools/code-graph-passthrough.js';
+import { codeGraphEngine } from '../code-graph/index.js';
 import { handleGraphVisualizePassthrough } from './tools/graph-visualize-passthrough.js';
 import { handleArchitecturePassthrough } from './tools/architecture-passthrough.js';
 import { handleResearchPassthrough } from './tools/research-passthrough.js';
@@ -172,6 +173,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
     agentRegistry,
     roleAgentRegistry,
     config.execute,
+    codeGraphEngine,
   );
   const ptReviewEngine = new PassthroughReviewEngine(eventStore);
 

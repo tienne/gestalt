@@ -11,17 +11,6 @@ import type {
   ContinuityResult,
 } from '../../../src/core/types.js';
 
-// codeGraphEngine 싱글톤 mock — passthrough-engine.ts가 import하는 경로와 동일해야 함
-vi.mock('../../../src/code-graph/index.js', () => ({
-  codeGraphEngine: {
-    dbExists: vi.fn().mockReturnValue(false),
-    searchByKeywords: vi.fn().mockReturnValue([]),
-    blastRadius: vi.fn().mockReturnValue({ impactedFiles: [] }),
-    build: vi.fn(),
-    close: vi.fn(),
-  },
-}));
-
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
 import { EventStore } from '../../../src/events/store.js';
 import { buildTaskExecutionPrompt } from '../../../src/execute/prompts.js';

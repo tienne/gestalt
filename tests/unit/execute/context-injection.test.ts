@@ -9,23 +9,17 @@ import type {
   ContinuityResult,
 } from '../../../src/core/types.js';
 
-// codeGraphEngine 싱글톤 mock — passthrough-engine.ts가 import하는 경로와 동일해야 함
-vi.mock('../../../src/code-graph/index.js', () => ({
-  codeGraphEngine: {
-    dbExists: vi.fn(),
-    searchByKeywords: vi.fn(),
-    blastRadius: vi.fn().mockReturnValue({ impactedFiles: [] }),
-    build: vi.fn(),
-    close: vi.fn(),
-  },
-  // 나머지 re-export는 테스트에서 불필요하므로 생략
-}));
-
-// mock 설치 이후에 import — ESM에서는 vi.mock 호이스팅이 적용되므로 dynamic import 불필요
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
 import { EventStore } from '../../../src/events/store.js';
 import { isOk } from '../../../src/core/result.js';
-import { codeGraphEngine } from '../../../src/code-graph/index.js';
+
+// 엔진 생성자로 넘기는 코드 그래프 가짜 구현
+const codeGraphEngine = {
+  dbExists: vi.fn(),
+  searchByKeywords: vi.fn(),
+  searchByHybrid: vi.fn(),
+  blastRadius: vi.fn().mockReturnValue({ impactedFiles: [] }),
+};
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -233,15 +227,12 @@ describe('buildNextTaskContext — suggestedFiles 주입', () => {
   let engine: PassthroughExecuteEngine;
   let dbPath: string;
 
-  const mockedEngine = codeGraphEngine as {
-    dbExists: ReturnType<typeof vi.fn>;
-    searchByKeywords: ReturnType<typeof vi.fn>;
-  };
+  const mockedEngine = codeGraphEngine;
 
   beforeEach(() => {
     dbPath = `.gestalt-test/context-injection-${randomUUID()}.db`;
     store = new EventStore(dbPath);
-    engine = new PassthroughExecuteEngine(store);
+    engine = new PassthroughExecuteEngine(store, undefined, undefined, undefined, codeGraphEngine);
     vi.clearAllMocks();
   });
 

@@ -239,7 +239,7 @@ describe('Execution Phase', () => {
   beforeEach(() => {
     dbPath = `.gestalt-test/exec-phase-${randomUUID()}.db`;
     store = new EventStore(dbPath);
-    engine = new PassthroughExecuteEngine(store);
+    engine = new PassthroughExecuteEngine(store, undefined, undefined, undefined, codeGraphEngine);
   });
 
   afterEach(() => {
@@ -409,7 +409,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
   beforeEach(() => {
     dbPath = `.gestalt-test/eval-phase-${randomUUID()}.db`;
     store = new EventStore(dbPath);
-    engine = new PassthroughExecuteEngine(store);
+    engine = new PassthroughExecuteEngine(store, undefined, undefined, undefined, codeGraphEngine);
   });
 
   afterEach(() => {
@@ -807,7 +807,7 @@ describe('Full Pipeline: Planning → Execution → Evaluate', () => {
   beforeEach(() => {
     dbPath = `.gestalt-test/full-pipeline-${randomUUID()}.db`;
     store = new EventStore(dbPath);
-    engine = new PassthroughExecuteEngine(store);
+    engine = new PassthroughExecuteEngine(store, undefined, undefined, undefined, codeGraphEngine);
   });
 
   afterEach(() => {
@@ -926,7 +926,7 @@ describe('Evaluate Phase — structural command integrity', () => {
   beforeEach(() => {
     dbPath = `.gestalt-test/eval-integrity-${randomUUID()}.db`;
     store = new EventStore(dbPath);
-    engine = new PassthroughExecuteEngine(store);
+    engine = new PassthroughExecuteEngine(store, undefined, undefined, undefined, codeGraphEngine);
   });
 
   afterEach(() => {
@@ -1025,7 +1025,13 @@ describe('Evaluate Phase — structural command integrity', () => {
     const sessionId = await readyForEvaluation();
     const commands = requestedCommands(sessionId, repo.root);
 
-    const restored = new PassthroughExecuteEngine(store);
+    const restored = new PassthroughExecuteEngine(
+      store,
+      undefined,
+      undefined,
+      undefined,
+      codeGraphEngine,
+    );
     expect(restored.getSession(sessionId).structuralCommands).toEqual(commands);
     const result = restored.submitStructuralResult(
       sessionId,
@@ -1037,7 +1043,13 @@ describe('Evaluate Phase — structural command integrity', () => {
   it('sees commands requested by another process on a session it already cached', async () => {
     const repo = createFakeRepo({ files: { 'package.json': PKG, 'pnpm-lock.yaml': '' } });
     const sessionId = await readyForEvaluation();
-    const other = new PassthroughExecuteEngine(store);
+    const other = new PassthroughExecuteEngine(
+      store,
+      undefined,
+      undefined,
+      undefined,
+      codeGraphEngine,
+    );
     expect(other.getSession(sessionId).structuralCommands).toBeUndefined();
 
     const commands = requestedCommands(sessionId, repo.root);
