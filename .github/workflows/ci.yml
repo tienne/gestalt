@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# PR 브랜치에 연달아 푸시하면 앞 실행을 취소한다. main push는 커밋마다 결과가 남아야 해서 취소하지 않는다.
+# main을 ref로 묶으면 세 번 넘게 연달아 push할 때 대기 중인 실행을 GitHub가 취소해서 main은 커밋마다 따로 묶는다
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # check와 test 사이에 needs를 두지 않는다. 린트나 타입 에러를 테스트가 끝날 때까지 기다리지 않고 보려고 따로 띄운다
   check:
