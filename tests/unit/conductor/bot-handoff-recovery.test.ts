@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readAutomationClaim } from '../../../src/conductor/bot-handoff-coordination.js';
 import { readEditReceipt } from '../../../src/conductor/bot-handoff-edit.js';
@@ -12,6 +13,7 @@ import {
   writeBotOwnership,
 } from '../../../src/conductor/bot-owner.js';
 import { digest } from '../../../src/conductor/orca-automation.js';
+import { KILL_PHASES, runHandoff, type RunInput } from './bot-handoff-runner.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 const source = { botId: 'test-bot', name: 'Conductor', chatId: 'source-chat' };
@@ -22,98 +24,8 @@ const options = {
   fromChat: source.chatId,
   chat: 'destination-chat',
 };
-const sourceModule = (name: string) =>
-  new URL(`../../../src/conductor/${name}.ts`, import.meta.url).href;
 const tsxLoader = createRequire(import.meta.url).resolve('tsx');
-const runner = `
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { handoffBot } from ${JSON.stringify(sourceModule('bot-handoff'))};
-import { automationCoordinationDir } from ${JSON.stringify(sourceModule('bot-handoff-coordination'))};
-import { launchAutomationEdit } from ${JSON.stringify(sourceModule('bot-handoff-edit'))};
-import { changeBotOwner, writeBotOwnership } from ${JSON.stringify(sourceModule('bot-owner'))};
-import { readScheduledBotAutomation } from ${JSON.stringify(sourceModule('orca-automation'))};
-const { dir, shared, schedule, editing, options, phase, source } = JSON.parse(process.argv[1]);
-const killSelf = () => process.kill(process.pid, 'SIGKILL');
-let reads = 0;
-let chats = 0;
-let closed = false;
-let clock;
-if (phase === 'owner-release' || phase === 'owner-bind') {
-  try {
-    changeBotOwner(dir, source.chatId, phase === 'owner-bind' ? { ...source, chatId: options.chat } : undefined, shared);
-    console.log(JSON.stringify({ status: 'owner-changed' }));
-  } catch (error) {
-    console.log(JSON.stringify({ status: 'blocked', detail: error.message }));
-  }
-  process.exit(0);
-}
-const result = await handoffBot(dir, options, {
-  coordinationRoot: () => shared,
-  now: () => clock ?? Date.now(),
-  chat: async (name, chatId) => {
-    if (phase === 'no-orca-reads') throw new Error('Orca를 조회하면 안 된다');
-    ++chats;
-    if (closed || (phase === 'cancel-source-closes' && chats === 2)) throw new Error('기존 채팅 닫힘');
-    if (chats === 2 && ['cancel-last-chat-moves', 'cancel-last-chat-expires'].includes(phase)) {
-      const automation = JSON.parse(readFileSync(schedule, 'utf8'));
-      if (phase === 'cancel-last-chat-moves') {
-        automation.bot.chat.sessionId = options.chat;
-        writeFileSync(schedule, JSON.stringify(automation));
-      } else {
-        clock = automation.nextRunAt + 1;
-        automation.nextRunAt = clock + 1_000;
-        writeFileSync(schedule, JSON.stringify(automation));
-      }
-    }
-    return { name, chatId, botId: source.botId };
-  },
-  show: async () => {
-    if (phase === 'no-orca-reads') throw new Error('Orca를 조회하면 안 된다');
-    const automation = JSON.parse(readFileSync(schedule, 'utf8'));
-    ++reads;
-    if (phase === 'cancel-late-move' && reads === 2) {
-      automation.bot.chat.sessionId = options.chat;
-      writeFileSync(schedule, JSON.stringify(automation));
-    }
-    if (phase === 'cancel-last-show-closes-source' && reads === 2) closed = true;
-    if (phase === 'cancel-third-show-closes-source' && reads === 3) closed = true;
-    if (phase === 'cancel-claim-changes' && reads === 2)
-      writeFileSync(join(automationCoordinationDir(shared, options.automation), 'claim.json'),
-        JSON.stringify({ store: join(dir, 'another-store'), request: 'another-owner' }));
-    const record = readScheduledBotAutomation({ automation });
-    if (phase === 'shared-only') {
-      const intent = {
-        id: options.request, approval: options.approve, automationId: options.automation,
-        from: options.fromChat, to: options.chat, botId: source.botId,
-        settings: record.settings, revision: 0,
-      };
-      writeFileSync(join(automationCoordinationDir(shared, options.automation), 'claim.json'),
-        JSON.stringify({ store: dir, request: options.request, intent }));
-      killSelf();
-    }
-    return record;
-  },
-  write: (dir, value) => {
-    if (phase === 'after-claim' && value.handoffs.some(record => record.editAttempt)) killSelf();
-    if (phase === 'after-clear' && value.handoffs.some(record => record.outcome === 'cancelled')) killSelf();
-    writeBotOwnership(dir, value);
-    if (phase === 'before-claim') killSelf();
-    if (phase === 'before-clear' && value.handoffs.some(record => record.cancelPending)) killSelf();
-  },
-  launchEdit: async (job) => {
-    if (phase === 'before-edit') killSelf();
-    const launched = launchAutomationEdit(job);
-    if (phase === 'during-edit') {
-      while (!existsSync(editing)) await delay(10);
-      killSelf();
-    }
-    await launched;
-  },
-});
-console.log(JSON.stringify(result));
-`;
+const runnerFile = fileURLToPath(new URL('./bot-handoff-runner.ts', import.meta.url));
 
 interface Result {
   status: string;
@@ -172,7 +84,7 @@ const release = ${JSON.stringify(release)};
 `,
     { mode: 0o700 },
   );
-  const invoke = (
+  const invoke = async (
     input: {
       approve?: string;
       cancel?: boolean;
@@ -183,9 +95,9 @@ const release = ${JSON.stringify(release)};
       fromChat?: string;
       chat?: string;
     } = {},
-  ) => {
+  ): Promise<Result | 'killed'> => {
     const { phase, mode, store, ...flags } = input;
-    const data = JSON.stringify({
+    const run: RunInput = {
       dir: store ?? dir,
       shared,
       schedule,
@@ -193,15 +105,29 @@ const release = ${JSON.stringify(release)};
       source,
       phase,
       options: { ...options, ...flags },
-    });
-    const env = { ...process.env, ORCA_CLI_COMMAND: orca, HANDOFF_FIXTURE_MODE: mode };
-    delete env['ORCA_AGENT_SESSION_ID'];
-    delete env['ORCA_AGENT_SESSION_TOOL_TOKEN'];
-    delete env['GESTALT_CONDUCTOR_WORKER_ID'];
+    };
+    // 편집 실행 프로세스(bot-handoff-edit.ts)는 어느 경로든 실제로 떨어져 나가 이 환경을 물려받는다
+    const fixtureEnv = { ORCA_CLI_COMMAND: orca, HANDOFF_FIXTURE_MODE: mode };
+    const cleared = [
+      'ORCA_AGENT_SESSION_ID',
+      'ORCA_AGENT_SESSION_TOOL_TOKEN',
+      'GESTALT_CONDUCTOR_WORKER_ID',
+    ];
+    if (!KILL_PHASES.has(phase ?? '')) {
+      for (const [key, value] of Object.entries(fixtureEnv)) vi.stubEnv(key, value);
+      for (const key of cleared) vi.stubEnv(key, undefined);
+      try {
+        return JSON.parse(JSON.stringify(await runHandoff(run))) as Result;
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, ...fixtureEnv };
+    for (const key of cleared) delete env[key];
     return new Promise<Result | 'killed'>((resolve, reject) => {
       execFile(
         process.execPath,
-        ['--import', tsxLoader, '--input-type=module', '-e', runner, data],
+        ['--import', tsxLoader, runnerFile, JSON.stringify(run)],
         { env, timeout: 15_000 },
         (error, stdout, stderr) => {
           if (error?.signal === 'SIGKILL') resolve('killed');
