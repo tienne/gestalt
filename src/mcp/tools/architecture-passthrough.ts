@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute, resolve } from 'node:path';
+import { packagePath } from '../../core/package-root.js';
 import { collectGlobalContext } from '../../architecture/global-context.js';
 import {
   maskValidatedIr,
@@ -86,15 +86,7 @@ import {
 } from '../../utils/read-only-tools.js';
 import type { ArchitectureInput } from '../schemas.js';
 
-// dist/src/mcp/tools와 src/mcp/tools 둘 다 세 단계 위가 패키지 루트다. postbuild가 schemas를 dist로 복사한다
-const SCHEMA_PATH = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
-  '..',
-  'schemas',
-  'architecture-ir.schema.json',
-);
+const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
 
 interface ArchitectureToolError {
   code: string;

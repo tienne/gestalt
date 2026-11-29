@@ -1,9 +1,7 @@
-import { createRequire } from 'node:module';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gestaltPath, ensureGestaltHome } from './home.js';
-
-const require = createRequire(import.meta.url);
+import { packageVersion } from './package-root.js';
 
 /** 버전을 어디서 읽었는지. 무엇을 갱신하라고 안내할지가 여기서 갈린다 */
 export type VersionSource = 'plugin' | 'server';
@@ -19,8 +17,7 @@ export interface UpdateCheckResult {
 let cachedUpdateResult: UpdateCheckResult | null = null;
 
 export function getVersion(): string {
-  const pkg = require('../../package.json');
-  return pkg.version;
+  return packageVersion();
 }
 
 /**

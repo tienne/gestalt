@@ -5,8 +5,7 @@
  * 반대로 코드에 룰을 복사해 두면 룰북과 코드가 조용히 갈라진다.
  */
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { packagePath } from '../core/package-root.js';
 
 export type Severity = 'S1' | 'S2' | 'S3';
 
@@ -34,11 +33,8 @@ export interface RuleBook {
   selfCheckChatS1: string[];
 }
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-export const QUICK_RULES_PATH = resolve(
-  __dirname,
-  '../../plugin/role-agents/_shared/references/ai-tell-quick-rules.md',
+export const QUICK_RULES_PATH = packagePath(
+  'plugin/role-agents/_shared/references/ai-tell-quick-rules.md',
 );
 
 const CATEGORY_HEADING = /^##\s+([A-J])\.\s+(.+?)\s*$/;

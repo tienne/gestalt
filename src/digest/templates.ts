@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import matter from 'gray-matter';
+import { packagePath } from '../core/package-root.js';
 import { z } from 'zod';
 import { BLOCK_TYPES, templateIdSchema, type BlockType } from './blocks.js';
 import { isLensKind, type SourceKind } from './schema.js';
@@ -147,9 +147,6 @@ export function loadTemplates(builtinDir: string | null, repoRoot: string): Temp
 export const builtinTemplatesDir = (skillsDir: string): string =>
   join(skillsDir, 'video-digest', 'templates');
 
-// src/digest와 dist/digest 둘 다 두 칸 위가 패키지 루트다
-const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
 /**
  * 기본 템플릿 폴더를 찾는다. config.skillsDir은 cwd에 plugin/skills가 있으면 그쪽으로 풀려서
  * 남의 레포에서는 video-digest가 없을 수 있다. 그때는 패키지에 실린 폴더로 내려간다
@@ -157,7 +154,7 @@ const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'
 export function findBuiltinTemplatesDir(skillsDir?: string): string | null {
   const candidates = [
     skillsDir ? builtinTemplatesDir(skillsDir) : null,
-    builtinTemplatesDir(join(PACKAGE_ROOT, 'plugin', 'skills')),
+    builtinTemplatesDir(packagePath('plugin', 'skills')),
   ];
   return candidates.find((d): d is string => d !== null && existsSync(d)) ?? null;
 }

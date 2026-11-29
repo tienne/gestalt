@@ -1,9 +1,9 @@
 import { readFileSync, existsSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute, resolve } from 'node:path';
 import { config as dotenvConfig } from 'dotenv';
 import { z } from 'zod';
 import { gestaltPath } from './home.js';
+import { packagePath } from './package-root.js';
 import { HOOKS_ENV, WEBFETCH_CACHE_ENV, parseHooksEnv } from './hooks-env.js';
 import {
   DEFAULT_MODEL,
@@ -20,9 +20,6 @@ import {
   HANDOFF_EFFORTS,
   HANDOFF_MODEL_RE,
 } from './constants.js';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const PACKAGE_ROOT = resolve(__dirname, '..', '..');
 
 /** `conductor wait` 상한(초)의 최댓값. 설정과 `--max-wait-sec`가 같이 쓴다 */
 export const WAIT_MAX_SEC_LIMIT = 1500;
@@ -647,7 +644,7 @@ function resolveDir(dir: string): string {
   const cwdResolved = resolve(dir);
   if (existsSync(cwdResolved)) return cwdResolved;
 
-  return resolve(PACKAGE_ROOT, dir);
+  return packagePath(dir);
 }
 
 /**
