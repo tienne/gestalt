@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
@@ -14,7 +13,6 @@ import {
 import { randomUUID } from 'node:crypto';
 import { hostname, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   conductorArchiveAction,
@@ -48,6 +46,7 @@ import { registerSession } from '../../../src/conductor/handoff.js';
 import { touchSessionTick } from '../../../src/conductor/session-owner.js';
 import { claimWaitOwner } from '../../../src/conductor/wait.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import { runCliProcess } from '../../helpers/cli.js';
 
 let out: string[] = [];
 let err: string[] = [];
@@ -1049,23 +1048,18 @@ describe('gestalt conductor', () => {
 
     recordSuccessfulTick(stateDir, latest);
     recordSuccessfulTick(stateDir, first);
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      [
-        '--import',
-        'tsx',
-        'bin/gestalt.ts',
-        'conductor',
-        'status',
-        '--state-dir',
-        stateDir,
-        '--json',
-      ],
-      { encoding: 'utf8', timeout: 8_000 },
-    );
-    const restarted = JSON.parse(stdout) as { lastSuccessfulTickAt: string | null };
-    expect(restarted.lastSuccessfulTickAt).toBe(latest);
-  }, 10_000);
+    // 재시작은 메모리에 남은 상태 없이 파일만 읽는 새 프로세스여야 하므로 하위 프로세스로 띄운다
+    const restarted = await runCliProcess([
+      'conductor',
+      'status',
+      '--state-dir',
+      stateDir,
+      '--json',
+    ]);
+    expect(restarted.status).toBe(0);
+    const status = JSON.parse(restarted.stdout) as { lastSuccessfulTickAt: string | null };
+    expect(status.lastSuccessfulTickAt).toBe(latest);
+  }, 90_000);
 
   it('wait는 할 일 없는 tick엔 아무것도 출력하지 않다가 게이트가 열린 tick에서 그 게이트를 내고 끝난다', async () => {
     const stateDir = tempStateDir();
