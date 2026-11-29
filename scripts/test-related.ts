@@ -9,7 +9,12 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectChangedFiles, PLUGIN_DOC_TEST_DIRS, planRelatedRun } from './changed-files.js';
+import {
+  collectChangedFiles,
+  parseBaseArg,
+  PLUGIN_DOC_TEST_DIRS,
+  planRelatedRun,
+} from './changed-files.js';
 
 /** 명령을 돌리고 종료 코드를 돌려준다 */
 export type CommandRunner = (command: string, args: readonly string[]) => number;
@@ -76,6 +81,6 @@ const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) ==
 
 if (isDirectRun) {
   const cwd = process.cwd();
-  const files = collectChangedFiles({ cwd });
+  const files = collectChangedFiles({ cwd, base: parseBaseArg(process.argv.slice(2)) });
   process.exit(runRelated(files, readVerifyScripts(cwd), spawnRunner));
 }

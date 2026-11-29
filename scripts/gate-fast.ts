@@ -6,7 +6,7 @@
  */
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectChangedFiles, formatTargets, lintTargets } from './changed-files.js';
+import { collectChangedFiles, parseBaseArg, formatTargets, lintTargets } from './changed-files.js';
 import { readVerifyScripts, runRelated, spawnRunner, type CommandRunner } from './test-related.js';
 
 const CACHE_DIR = 'node_modules/.cache/gate-fast';
@@ -66,6 +66,6 @@ const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) ==
 
 if (isDirectRun) {
   const cwd = process.cwd();
-  const files = collectChangedFiles({ cwd });
+  const files = collectChangedFiles({ cwd, base: parseBaseArg(process.argv.slice(2)) });
   process.exit(runGateFast(files, readVerifyScripts(cwd), spawnRunner));
 }

@@ -4,6 +4,7 @@ import {
   formatTargets,
   lintTargets,
   mergeFileLists,
+  parseBaseArg,
   parseNulList,
   planRelatedRun,
   type GitRunner,
@@ -24,6 +25,15 @@ describe('parseNulList', () => {
   it('NUL로 나누고 빈 칸을 버린다', () => {
     expect(parseNulList(nul('a b.ts', 'c.ts'))).toEqual(['a b.ts', 'c.ts']);
     expect(parseNulList('')).toEqual([]);
+  });
+});
+
+describe('parseBaseArg', () => {
+  it('--base 값을 읽고 없으면 undefined를 돌려준다', () => {
+    expect(parseBaseArg(['--base', 'HEAD'])).toBe('HEAD');
+    expect(parseBaseArg(['--base=upstream/dev'])).toBe('upstream/dev');
+    expect(parseBaseArg([])).toBeUndefined();
+    expect(parseBaseArg(['--base='])).toBeUndefined();
   });
 });
 

@@ -2,7 +2,7 @@
  * 로컬 빠른 루프(test:related, gate:fast)가 함께 쓰는 바뀐 파일 목록.
  *
  * origin/main에서 갈라진 뒤의 커밋 변경과 작업 트리 변경(스테이징, 미스테이징, 새 파일)을 합친다.
- * 직접 실행하면 목록을 한 줄에 하나씩 출력한다.
+ * 직접 실행하면 목록을 한 줄에 하나씩 출력한다. `--base <ref>`로 기준 브랜치를 바꾼다.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -27,6 +27,16 @@ const FORMAT_DIRS = ['src/', 'tests/', 'scripts/'];
 
 /** plugin/ 아래 md가 바뀌면 이 테스트 디렉토리를 함께 돈다 */
 export const PLUGIN_DOC_TEST_DIRS = ['tests/unit/skills/', 'tests/unit/agent/'];
+
+/** `--base <ref>`나 `--base=<ref>`로 준 기준 브랜치. 없으면 undefined */
+export function parseBaseArg(argv: readonly string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg.startsWith('--base=')) return arg.slice('--base='.length) || undefined;
+    if (arg === '--base') return argv[i + 1];
+  }
+  return undefined;
+}
 
 /** `git ... -z` 출력을 경로 목록으로 나눈다 */
 export function parseNulList(stdout: string): string[] {
@@ -102,5 +112,9 @@ const __filename = fileURLToPath(import.meta.url);
 const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
 
 if (isDirectRun) {
-  for (const path of collectChangedFiles({ cwd: process.cwd() })) console.log(path);
+  for (const path of collectChangedFiles({
+    cwd: process.cwd(),
+    base: parseBaseArg(process.argv.slice(2)),
+  }))
+    console.log(path);
 }
