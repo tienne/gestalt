@@ -1,6 +1,8 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
+import { URL, fileURLToPath } from 'node:url';
+import gestaltLocal from './eslint-rules/module-boundaries.js';
 
 export default tseslint.config(
   {
@@ -33,6 +35,17 @@ export default tseslint.config(
           varsIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^_',
         },
+      ],
+    },
+  },
+  {
+    // src 그룹 사이 import 방향. 예외 목록은 두지 않는다 (docs/module-boundaries.md)
+    files: ['src/**/*.ts'],
+    plugins: { 'gestalt-local': gestaltLocal },
+    rules: {
+      'gestalt-local/module-boundaries': [
+        'error',
+        { srcRoot: fileURLToPath(new URL('./src', import.meta.url)) },
       ],
     },
   },
