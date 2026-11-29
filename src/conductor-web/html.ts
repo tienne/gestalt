@@ -1,7 +1,7 @@
-import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '../digest/theme-color.js';
-import { THEME_POP_CSS, graphThemePicker } from '../graph-viz/theme.js';
+import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '../core/theme/theme-color.js';
+import { THEME_POP_CSS, graphThemePicker } from '../core/theme/graph-theme.js';
 import { escapeHtml } from '../local-pr-web/html-generator.js';
-import { ORDER_STATUS_ROLE, type StatusRole } from '../visual-system/status.js';
+import { ORDER_STATUS_ROLE, type StatusRole } from '../core/theme/status.js';
 
 /**
  * 컨덕터 결과 웹 뷰어의 페이지 한 장. 데이터는 페이지가 `/api/*`에서 받아 그린다.

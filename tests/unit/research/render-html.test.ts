@@ -4,7 +4,7 @@ import {
   renderResearchHtml,
   type LoadedImage,
 } from '../../../src/research/render-html.js';
-import { THEME_BOOT_JS } from '../../../src/digest/theme-color.js';
+import { THEME_BOOT_JS } from '../../../src/core/theme/theme-color.js';
 import { parseResearch, type Research } from '../../../src/research/schema.js';
 import { sampleResearch } from './fixture.js';
 

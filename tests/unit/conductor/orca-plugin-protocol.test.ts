@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ORDER_STATUSES, TERMINAL_ORDER_STATUSES } from '../../../src/conductor/types.js';
-import { ORDER_STATUS_ROLE, orcaTone } from '../../../src/visual-system/status.js';
-import { STATUS_PALETTES } from '../../../src/visual-system/color.js';
+import { ORDER_STATUS_ROLE, orcaTone } from '../../../src/core/theme/status.js';
+import { STATUS_PALETTES } from '../../../src/core/theme/color.js';
 
 // 플러그인은 오르카 타입으로만 컴파일돼 레포 코드를 import하지 못한다. 그래서 파일 글자를 읽어 맞춰 본다
 function listIn(source: string, name: string): string[] {

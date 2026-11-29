@@ -1,5 +1,5 @@
-import { COLOR_RESOLVER_JS } from './color-resolver-js.js';
-import { COLOR_CATALOG } from './color.js';
+import { COLOR_RESOLVER_JS } from '../core/theme/color-resolver-js.js';
+import { COLOR_CATALOG } from '../core/theme/color.js';
 
 /**
  * 정적 HTML에 싣는 ES5 런타임. 공통 시각화의 단계 조작과 Lens 위젯 규약(data-w-*)을 함께 처리한다.

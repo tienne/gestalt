@@ -3,7 +3,7 @@ import { join, sep } from 'node:path';
 import { SOURCE_KINDS, type SourceKind, videoMetaSchema } from './schema.js';
 import { isValidSlug, readRaw } from './store.js';
 import { escapeXml } from './svg.js';
-import { digestThemeCss, THEME_BOOT_JS, THEME_BOOT_JS_SHA256 } from './theme-color.js';
+import { digestThemeCss, THEME_BOOT_JS, THEME_BOOT_JS_SHA256 } from '../core/theme/theme-color.js';
 
 const labels: Record<SourceKind, string> = {
   youtube: '유튜브',

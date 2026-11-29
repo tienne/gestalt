@@ -3,7 +3,7 @@ import {
   ACCENT_PRESETS,
   BACKGROUND_PRESETS,
   resolveColorTheme,
-} from '../../../src/visual-system/color.js';
+} from '../../../src/core/theme/color.js';
 
 export type Rgba = [number, number, number, number];
 

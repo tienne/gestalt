@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
-import { COLOR_RESOLVER_JS } from '../visual-system/color-resolver-js.js';
+import { COLOR_RESOLVER_JS } from './color-resolver-js.js';
 import {
   ACCENT_PRESETS,
   BACKGROUND_PRESETS,
   COLOR_CATALOG,
   colorCssText,
   resolveColorTheme,
-} from '../visual-system/color.js';
-import { DIGEST_VAR_BRIDGE } from '../visual-system/css.js';
+} from './color.js';
+import { DIGEST_VAR_BRIDGE } from './css.js';
 
 /**
  * 영상 요약과 읽기 렌즈가 같이 쓰는 Gestalt 색 테마. 배경과 강조색을 따로 고르고 배경을 안 고르면(자동) OS 설정을 따른다.

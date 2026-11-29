@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderBrowsePage } from '../../../src/conductor-web/html.js';
-import { THEME_BOOT_JS, THEME_SWITCH_JS } from '../../../src/digest/theme-color.js';
-import { ORDER_STATUS_ROLE } from '../../../src/visual-system/status.js';
+import { THEME_BOOT_JS, THEME_SWITCH_JS } from '../../../src/core/theme/theme-color.js';
+import { ORDER_STATUS_ROLE } from '../../../src/core/theme/status.js';
 
 const NONCE = 'test-nonce';
 const html = renderBrowsePage(NONCE, '/state');

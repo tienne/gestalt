@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateEvolutionHtml } from '../../../src/graph-viz/evolution-html-generator.js';
 import { generateVisualizationHtml } from '../../../src/graph-viz/html-generator.js';
-import { GRAPH_THEME_HEAD, GRAPH_THEME_JS } from '../../../src/graph-viz/theme.js';
+import { GRAPH_THEME_HEAD, GRAPH_THEME_JS } from '../../../src/core/theme/graph-theme.js';
 import type { ExecuteSession } from '../../../src/core/types.js';
 
 function session(history: number[], terminationReason?: string): ExecuteSession {

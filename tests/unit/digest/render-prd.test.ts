@@ -3,7 +3,7 @@ import { lintPrdView } from '../../../src/digest/lint-prd.js';
 import { parsePrdView, type PrdView } from '../../../src/digest/prd-schema.js';
 import { PRD_HTML_MARKER } from '../../../src/digest/prd-store.js';
 import { PRD_VIEWER_JS } from '../../../src/digest/prd-viewer-js.js';
-import { THEME_BOOT_JS } from '../../../src/digest/theme-color.js';
+import { THEME_BOOT_JS } from '../../../src/core/theme/theme-color.js';
 import { renderPrdHtml } from '../../../src/digest/render-prd.js';
 import { inlineMd } from '../../../src/digest/render-prd-blocks.js';
 import { collectPrdGaps } from '../../../src/digest/lint-prd-gaps.js';

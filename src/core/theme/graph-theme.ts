@@ -1,9 +1,4 @@
-import {
-  THEME_BOOT_JS,
-  THEME_SWITCH_JS,
-  digestThemeCss,
-  themeSwitchHtml,
-} from '../digest/theme-color.js';
+import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss, themeSwitchHtml } from './theme-color.js';
 
 /** 테마 버튼을 누르면 펼쳐지는 선택기 팝업. CSP 때문에 head를 따로 짜는 화면도 같이 쓴다 */
 export const THEME_POP_CSS = `

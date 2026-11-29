@@ -13,7 +13,7 @@ import {
   type ValidatedIr,
 } from '../../../src/architecture/index.js';
 import { markBidi } from '../../../src/architecture/html-client.js';
-import { THEME_BOOT_JS } from '../../../src/digest/theme-color.js';
+import { THEME_BOOT_JS } from '../../../src/core/theme/theme-color.js';
 import { cspCoversInline, cspOf, directive, executableScripts } from './csp-check.js';
 import { embedJson, escapeHtml } from '../../../src/architecture/html-renderer.js';
 import {

@@ -17,7 +17,7 @@ import {
 } from './session-request.js';
 import { isValidSlug, readRaw } from './store.js';
 import { templateFitsKind, templateKindOf, type DigestTemplate } from './templates.js';
-import { THEME_BOOT_JS_SHA256 } from './theme-color.js';
+import { THEME_BOOT_JS_SHA256 } from '../core/theme/theme-color.js';
 import { VIEWER_JS_SHA256 } from './viewer-js.js';
 
 export const DEFAULT_DIGEST_PORT = 7893;

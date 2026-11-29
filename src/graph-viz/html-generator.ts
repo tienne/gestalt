@@ -1,6 +1,6 @@
 import type { CodeGraphNode, CodeGraphEdge } from '../code-graph/types.js';
 import { NodeKind, EdgeKind } from '../code-graph/types.js';
-import { GRAPH_THEME_HEAD, GRAPH_THEME_JS, graphThemePicker } from './theme.js';
+import { GRAPH_THEME_HEAD, GRAPH_THEME_JS, graphThemePicker } from '../core/theme/graph-theme.js';
 
 /**
  * Generates a self-contained interactive HTML visualization for a code knowledge graph.

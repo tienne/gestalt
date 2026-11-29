@@ -1,7 +1,7 @@
 import { threadsOf, unresolvedCount } from '../local-pr/policy.js';
 import type { PullRequest, Review } from '../local-pr/types.js';
-import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '../digest/theme-color.js';
-import { THEME_POP_CSS, graphThemePicker } from '../graph-viz/theme.js';
+import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '../core/theme/theme-color.js';
+import { THEME_POP_CSS, graphThemePicker } from '../core/theme/graph-theme.js';
 
 /**
  * 로컬 PR 웹 UI의 HTML을 만드는 순수 함수 모음.

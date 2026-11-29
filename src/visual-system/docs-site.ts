@@ -8,12 +8,12 @@ import {
   SERIES_CUES,
   STATUS_CUES,
   resolveColorTheme,
-} from './color.js';
+} from '../core/theme/color.js';
 import { CONTRAST_RULES, checkAllThemes, checkThemeContrast } from './contrast.js';
-import { VISUAL_CSS, defaultThemeCss } from './css.js';
+import { VISUAL_CSS, defaultThemeCss } from '../core/theme/css.js';
 import { examplesFor, type Example } from './examples.js';
 import { SCREENS, SURVEY, type ScreenEntry } from './inventory.js';
-import { MOTIONS, MOTION_TOKENS } from './motion.js';
+import { MOTIONS, MOTION_TOKENS } from '../core/theme/motion.js';
 import { esc } from './render.js';
 import { VISUAL_STEP_JS, WIDGET_RUNTIME_JS, themeRuntimeJs } from './runtime.js';
 import { diagramCss, diagramMotionCss } from '../digest/diagram-css.js';

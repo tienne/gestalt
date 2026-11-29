@@ -4,7 +4,7 @@ import type { LensHtmlContext } from '../digest/render-lens.js';
 import { widgetHtml } from '../digest/render-widgets.js';
 import { widgetSchema, type Widget } from '../digest/lens-widget-schema.js';
 import type { Transcript } from '../digest/schema.js';
-import { ACCENT_PRESETS, BACKGROUND_PRESETS, resolveColorTheme } from './color.js';
+import { ACCENT_PRESETS, BACKGROUND_PRESETS, resolveColorTheme } from '../core/theme/color.js';
 import { esc } from './render.js';
 
 /**

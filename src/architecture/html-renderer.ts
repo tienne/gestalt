@@ -44,7 +44,7 @@ import { cspMeta } from './csp.js';
 import { CHUNK_DESC_MAX_UNITS } from './layout-tuning.js';
 import { LIVE_FORM_CSS, renderLiveScript } from './live-client.js';
 import { computeFlowLayout, type FlowLevel } from './flow-layout.js';
-import { themeSwitchHtml } from '../digest/theme-color.js';
+import { themeSwitchHtml } from '../core/theme/theme-color.js';
 import { markBidi, renderClientScript, THEME_BOOT_SCRIPT } from './html-client.js';
 import {
   datastoreEngine,
