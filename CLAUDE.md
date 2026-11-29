@@ -11,11 +11,17 @@
 
 ## Key Commands
 ```bash
-pnpm gate          # 커밋 전 게이트 — CI가 도는 것과 같다 (typecheck, verify:rules, lint, format:check, build, test)
+pnpm gate          # 커밋 전 게이트 — CI가 도는 것과 같다 (typecheck, verify:skill-confusion, lint, format:check, build, test, test:plugin-install)
+                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents는 build의 postbuild가 돈다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
+pnpm gate:fast     # 고치는 중에 쓰는 빠른 검사 — 바뀐 파일만 tsc(incremental), eslint, prettier, test:related 순으로 돌고 처음 실패한 단계에서 멈춘다
+                   # 캐시는 node_modules/.cache/gate-fast에 둔다. 캐시가 있으면 1분 안에 끝난다
+                   # 빌드와 전체 테스트를 안 돌므로 gate를 대신하지 않는다. 푸시 전에는 pnpm gate가 필요하다
+pnpm test:related  # 바뀐 파일(origin/main 대비 커밋분, 스테이징, 미스테이징, 새 파일)의 코드 파일만 vitest related로 돈다
+                   # plugin/ 아래 md가 바뀌면 verify:*(빌드가 필요한 verify:plugin 제외)와 tests/unit/skills/, tests/unit/agent/도 돈다. 바뀐 파일이 없으면 0으로 끝난다
 pnpm build:output-style  # 룰북 → ~/.claude/output-styles/tienne-voice.md 생성
-pnpm build:routing # SKILL.md triggers → proactive-routing.md 스킬 표 생성 (verify:routing이 gate에서 검사)
-pnpm build:agents  # 리뷰어와 role agent의 AGENT.md → 루트 agents/ Claude 플러그인 에이전트 생성 (verify:agents가 gate에서 검사)
+pnpm build:routing # SKILL.md triggers → proactive-routing.md 스킬 표 생성 (verify:routing이 gate의 build 단계에서 검사)
+pnpm build:agents  # 리뷰어와 role agent의 AGENT.md → 루트 agents/ Claude 플러그인 에이전트 생성 (verify:agents가 gate의 build 단계에서 검사)
 pnpm verify:skill-confusion # 스킬 description끼리 헷갈리는지 검사 (gate에 포함). 걸리면 임계값 말고 description을 고친다
 ```
 나머지 스크립트는 `package.json`에, CLI 서브커맨드는 `pnpm tsx bin/gestalt.ts --help`에 있다.
