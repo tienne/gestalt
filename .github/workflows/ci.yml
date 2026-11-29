@@ -62,10 +62,13 @@ jobs:
     # nightly는 플랫폼별 전체 테스트를 보려고 돈다. ubuntu 검사와 커버리지는 matrix-full과 겹쳐서 뺀다
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    # 커버리지 코멘트를 PR에 남기려면 쓰기 권한이 있어야 한다. 기본 토큰은 읽기 전용이라 코멘트가 조용히 빠진다
+    # 테스트 파일을 둘로 나눠 러너 두 대에서 돌린다. 결과와 커버리지는 test-report 잡이 합친다
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     permissions:
       contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v7
 
@@ -102,11 +105,55 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # unit과 contract 프로젝트를 둘 다 돈다. contract는 unit이 끝난 뒤에 돈다
+      # unit과 contract 프로젝트를 둘 다 돈다
       # pnpm 9의 `pnpm test`는 모르는 옵션을 거부하고 pnpm 10은 `--`까지 vitest에 넘겨
       # 뒤 인자가 무시된다. `pnpm run test`는 두 버전 모두 인자를 그대로 넘긴다
       - name: Test with coverage
-        run: pnpm run test --coverage --reporter=default --reporter=json --outputFile.json=vitest-report.json
+        run: pnpm run test --shard=${{ matrix.shard }}/2 --coverage --reporter=default --reporter=blob
+
+      - name: Upload blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: .vitest-reports/*
+          include-hidden-files: true
+          retention-days: 1
+
+  # 나눠 돈 결과를 합쳐 느린 파일 요약과 커버리지 코멘트를 낸다
+  test-report:
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
+    needs: test
+    runs-on: ubuntu-latest
+    # 커버리지 코멘트를 PR에 남기려면 쓰기 권한이 있어야 한다. 기본 토큰은 읽기 전용이라 코멘트가 조용히 빠진다
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      - name: Merge reports
+        run: pnpm exec vitest --merge-reports --coverage --reporter=default --reporter=json --outputFile.json=vitest-report.json
 
       # 느린 파일 상위 10개를 잡 요약에 붙이고 5초 넘는 unit 파일에 경고를 단다. 실패로 막지 않는다
       - name: Slow test summary
