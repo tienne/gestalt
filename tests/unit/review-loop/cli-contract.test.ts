@@ -1,23 +1,18 @@
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { spawnAsync } from '../../helpers/spawn-async.js';
+import { runCli as run, runCliProcess } from '../../helpers/cli.js';
 
 /**
  * 스킬 문서가 `state=$(gestalt review-loop state ...) || { ...; exit 1; }` 으로 적는
  * 관용구는 이 계약 위에 선다 — 실패하면 stdout 에 아무것도 안 내고 종료 코드로 답한다.
  * 명령 치환은 stdout 만 가져가므로 실패한 조회가 빈 문자열로 넘어가면 미대응이 0 으로
  * 읽히고 승인이 그대로 나간다.
+ *
+ * 대부분은 같은 프로세스에서 부른다. 셸이 실제로 받는 종료 코드와 stdout 은 성공과
+ * 실패 한 쌍을 하위 프로세스로 띄워 본다.
  */
 describe('CLI 의 출력 계약', () => {
-  const bin = resolve('bin/gestalt.ts');
-
-  const run = async (args: string[]) => {
-    const r = await spawnAsync('npx', ['tsx', bin, ...args]);
-    return { status: r.status ?? -1, stdout: r.stdout, stderr: r.stderr };
-  };
-
-  it('성공하면 값만 stdout 에 낸다', async () => {
-    const r = await run(['review-loop', 'parse', 'https://github.com/o/r/pull/42']);
+  it('성공하면 값만 stdout 에 낸다 (하위 프로세스)', async () => {
+    const r = await runCliProcess(['review-loop', 'parse', 'https://github.com/o/r/pull/42']);
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe('42');
   });
@@ -78,8 +73,8 @@ describe('CLI 의 출력 계약', () => {
    * 조회는 네트워크를 타므로 여기서는 그 앞단만 본다. 대상이 안 읽히면 조회에
    * 닿기 전에 멈춰야 한다. 그때 stdout 이 비어야 부르는 쪽의 `|| exit 1` 이 선다.
    */
-  it('조회도 대상이 안 읽히면 stdout 을 비우고 멈춘다', async () => {
-    const r = await run(['review-loop', 'state', '--pr', '18abc', '--json']);
+  it('조회도 대상이 안 읽히면 stdout 을 비우고 멈춘다 (하위 프로세스)', async () => {
+    const r = await runCliProcess(['review-loop', 'state', '--pr', '18abc', '--json']);
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
   });
