@@ -165,7 +165,7 @@ import {
   takeOver,
   type HumanOwnedChange,
 } from '../../conductor/ownership.js';
-import { resolveParentWorktree } from '../../conductor/parent-worktree.js';
+import { resolveParentWorktree } from '../../utils/parent-worktree.js';
 import { normalizePrRef } from '../../conductor/pr-ref.js';
 import { saveSkillCheckpoint } from '../../conductor/resume.js';
 import {

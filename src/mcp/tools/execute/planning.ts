@@ -1,5 +1,5 @@
 import { PlanRepositoryError } from '../../../core/errors.js';
-import { real } from '../../../conductor/parent-worktree.js';
+import { real } from '../../../utils/parent-worktree.js';
 import { githubRepositoryName } from '../../../harness-review/related-repos.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';

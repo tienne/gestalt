@@ -1,5 +1,5 @@
 import { loadConfig } from '../../core/config.js';
-import { findAvailablePort } from '../../graph-viz/port-finder.js';
+import { findAvailablePort } from '../../utils/port-finder.js';
 import {
   getOrderDetail,
   listOrders,

@@ -1,6 +1,6 @@
 import { DaemonUnavailableError, request } from '../../peer/client.js';
 import { errMessage } from '../../peer/errors.js';
-import { claudeConfigDir, findSessionByPid, parentPid } from '../../peer/locate.js';
+import { claudeConfigDir, findSessionByPid, parentPid } from '../../utils/claude-session/locate.js';
 import { plainLabel } from '../../peer/message.js';
 import { peerRoot, socketPath } from '../../peer/paths.js';
 import type {

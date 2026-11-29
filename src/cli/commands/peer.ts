@@ -3,7 +3,11 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { PeerDaemon } from '../../peer/daemon.js';
 import { DAEMON_NOT_RUNNING, DaemonUnavailableError, request } from '../../peer/client.js';
 import { errMessage } from '../../peer/errors.js';
-import { claudeConfigDir, findCurrentSession, locateTranscript } from '../../peer/locate.js';
+import {
+  claudeConfigDir,
+  findCurrentSession,
+  locateTranscript,
+} from '../../utils/claude-session/locate.js';
 import { codexHome, locateCodexRollout } from '../../peer/codex.js';
 import { ensurePrivateDir, peerRoot, socketPath } from '../../peer/paths.js';
 import {

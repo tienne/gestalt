@@ -25,7 +25,7 @@ const UNSUPPORTED_SCRIPT = /[\u1100-\u11FF\u3040-\u30FF\u3130-\u318F\u4E00-\u9FF
 // 모델을 못 받는 환경에서 start마다 다시 받으려 들지 않게, 로딩에 실패하면 이 시간 동안 재시도하지 않는다
 const RETRY_AFTER_FAILURE_MS = 5 * 60 * 1000;
 
-type EmbeddingService = import('../knowledge-base/embedding.js').EmbeddingService;
+type EmbeddingService = import('../llm/embedding.js').EmbeddingService;
 
 let servicePromise: Promise<EmbeddingService> | null = null;
 let modelReady = false;
@@ -35,7 +35,7 @@ let lastFailureAt = 0;
 const goalVectors = new Map<string, number[]>();
 
 function getEmbeddingService(): Promise<EmbeddingService> {
-  servicePromise ??= import('../knowledge-base/embedding.js').then(
+  servicePromise ??= import('../llm/embedding.js').then(
     ({ EmbeddingService }) => new EmbeddingService(),
     (e: unknown) => {
       servicePromise = null;

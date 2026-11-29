@@ -1,5 +1,5 @@
 import { claimPlanDestination } from '../execute/plan-destination.js';
-import { real } from './parent-worktree.js';
+import { real } from '../utils/parent-worktree.js';
 import { BOT_GATE_TYPES } from './trusted-chat-approval.js';
 import { randomUUID } from 'node:crypto';
 import {

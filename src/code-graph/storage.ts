@@ -3,7 +3,7 @@ import { statSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SQLITE_BUSY_TIMEOUT_MS } from '../core/constants.js';
 import type { CodeGraphNode, CodeGraphEdge, CodeGraphStats, CoChangeMeta } from './types.js';
-import type { CodeNodeEmbedding } from './embedding-provider.js';
+import type { CodeNodeEmbedding } from '../llm/embedding-provider.js';
 import { koreanTerms } from './ko-text.js';
 
 const _require = createRequire(import.meta.url);

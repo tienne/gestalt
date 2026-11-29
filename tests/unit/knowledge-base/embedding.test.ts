@@ -6,7 +6,7 @@ vi.mock('@xenova/transformers', () => ({
 }));
 
 import { pipeline } from '@xenova/transformers';
-import { EmbeddingService } from '../../../src/knowledge-base/embedding.js';
+import { EmbeddingService } from '../../../src/llm/embedding.js';
 
 // ─── 헬퍼 ─────────────────────────────────────────────────────────
 

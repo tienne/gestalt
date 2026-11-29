@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeInbox } from '../../../src/peer/inbox.js';
+import { writeInbox } from '../../../src/utils/claude-session/inbox.js';
 
 describe('writeInbox', () => {
   let dir: string;

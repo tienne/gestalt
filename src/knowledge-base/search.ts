@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import matter from 'gray-matter';
-import { EmbeddingService } from './embedding.js';
+import { EmbeddingService } from '../llm/embedding.js';
 import { loadEmbeddingIndex } from './embedding-index.js';
 import { log } from '../core/log.js';
 import type { KnowledgeEntry, SearchResult } from './types.js';

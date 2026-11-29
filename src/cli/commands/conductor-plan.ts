@@ -27,7 +27,7 @@ import {
   type PreparedPlan,
 } from '../../conductor/prepared-plan.js';
 import { resolveStateDir } from '../../conductor/state-dir.js';
-import { real } from '../../conductor/parent-worktree.js';
+import { real } from '../../utils/parent-worktree.js';
 import { ConductorStore } from '../../conductor/store.js';
 import { ACTIVE_WORKER_STATUSES } from '../../conductor/types.js';
 import {

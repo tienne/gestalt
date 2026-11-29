@@ -1,5 +1,5 @@
 import { pipeline, FeatureExtractionPipeline, Tensor } from '@xenova/transformers';
-import type { EmbeddingProvider } from '../embedding-provider.js';
+import type { EmbeddingProvider } from './embedding-provider.js';
 
 export class LocalEmbeddingProvider implements EmbeddingProvider {
   readonly type = 'local' as const;

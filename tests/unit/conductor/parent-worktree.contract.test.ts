@@ -7,7 +7,7 @@ import {
   resolveParentWorktree,
   worktreeField,
   type SyncExec,
-} from '../../../src/conductor/parent-worktree.js';
+} from '../../../src/utils/parent-worktree.js';
 import {
   GitWorktreeLauncher,
   OrcaLauncher,

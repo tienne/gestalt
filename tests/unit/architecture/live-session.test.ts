@@ -7,12 +7,14 @@ const locate = vi.hoisted(() => ({
   sendToSession: vi.fn(),
 }));
 
-vi.mock('../../../src/peer/locate.js', () => ({
+vi.mock('../../../src/utils/claude-session/locate.js', () => ({
   claudeConfigDir: () => '/config',
   findSessionByPid: locate.findSessionByPid,
   findSessionInAncestors: locate.findSessionInAncestors,
 }));
-vi.mock('../../../src/peer/inbox.js', () => ({ findSessionSocket: locate.findSessionSocket }));
+vi.mock('../../../src/utils/claude-session/inbox.js', () => ({
+  findSessionSocket: locate.findSessionSocket,
+}));
 vi.mock('../../../src/digest/session-request.js', () => ({
   sendToSession: locate.sendToSession,
 }));

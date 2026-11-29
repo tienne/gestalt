@@ -3,7 +3,7 @@ import type { ProjectMemory } from '../../../src/core/types.js';
 
 const embedBatch = vi.fn(async (texts: string[]) => texts.map(() => [1, 0]));
 const ensureLoaded = vi.fn(async () => {});
-vi.mock('../../../src/knowledge-base/embedding.js', () => ({
+vi.mock('../../../src/llm/embedding.js', () => ({
   EmbeddingService: class {
     embedBatch = embedBatch;
     ensureLoaded = ensureLoaded;

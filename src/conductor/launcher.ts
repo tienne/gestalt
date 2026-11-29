@@ -14,7 +14,7 @@ import {
   repoSkillPath,
 } from './intake.js';
 import { RESUME_MARKER } from './metrics.js';
-import { real, worktreeField } from './parent-worktree.js';
+import { real, worktreeField } from '../utils/parent-worktree.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';

@@ -5,7 +5,7 @@ import type {
   DriftDimension,
   AtomicTask,
 } from '../core/types.js';
-import type { EmbeddingProvider } from '../code-graph/embedding-provider.js';
+import type { EmbeddingProvider } from '../llm/embedding-provider.js';
 import { DRIFT_WEIGHTS } from '../core/constants.js';
 import { log } from '../core/log.js';
 
@@ -118,7 +118,7 @@ let embeddingProviderPromise: Promise<EmbeddingProvider> | null = null;
  */
 function getEmbeddingProvider(): Promise<EmbeddingProvider> {
   if (!embeddingProviderPromise) {
-    embeddingProviderPromise = import('../code-graph/providers/local-embedding.js').then(
+    embeddingProviderPromise = import('../llm/local-embedding.js').then(
       (m) => new m.LocalEmbeddingProvider(),
     );
   }

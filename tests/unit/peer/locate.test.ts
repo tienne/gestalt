@@ -10,7 +10,7 @@ import {
   findSessionByPid,
   findSessionInAncestors,
   locateTranscript,
-} from '../../../src/peer/locate.js';
+} from '../../../src/utils/claude-session/locate.js';
 
 describe('cwdSlug', () => {
   it('실제 projects 디렉토리 이름 규칙을 따른다', () => {

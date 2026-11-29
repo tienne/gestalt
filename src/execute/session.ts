@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { real } from '../conductor/parent-worktree.js';
+import { real } from '../utils/parent-worktree.js';
 import { githubRepositoryName } from '../harness-review/related-repos.js';
 import { claimPlanDestination } from './plan-destination.js';
 import { randomUUID } from 'node:crypto';

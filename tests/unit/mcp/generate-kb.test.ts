@@ -14,7 +14,7 @@ vi.mock('../../../src/knowledge-base/generator.js', () => ({ generateFromCodeGra
 vi.mock('../../../src/knowledge-base/writer.js', () => ({ writeKnowledgeBase }));
 vi.mock('../../../src/knowledge-base/summarizer.js', () => ({ summarizeEntries }));
 vi.mock('../../../src/knowledge-base/embedding-index.js', () => ({ saveEmbeddingIndex }));
-vi.mock('../../../src/knowledge-base/embedding.js', () => ({
+vi.mock('../../../src/llm/embedding.js', () => ({
   EmbeddingService: class {
     embedBatch = embedBatch;
   },
