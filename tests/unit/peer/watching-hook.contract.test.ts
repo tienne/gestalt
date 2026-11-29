@@ -1,6 +1,6 @@
 /**
  * scripts/peer-watching-hook.sh — 공유가 없을 때 Node 없이 끝나는 경로와 상태 파일을 믿는 조건.
- * 데몬이 실제로 파일을 쓰는 경로는 network.test.ts의 "주인 쪽 통제"에서 본다.
+ * 데몬이 실제로 파일을 쓰는 경로는 network.contract.test.ts의 "주인 쪽 통제"에서 본다.
  */
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';

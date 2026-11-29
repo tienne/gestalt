@@ -11,7 +11,7 @@ import type { PrInput } from '../../../src/mcp/schemas.js';
 
 /**
  * `ges_pr`은 LocalPrEngine을 그대로 부르는 껍데기다. 진짜 로직은
- * tests/unit/local-pr/engine.test.ts가 검증하니, 여기서는 action 분배와
+ * tests/unit/local-pr/engine.contract.test.ts가 검증하니, 여기서는 action 분배와
  * 에러를 `{ error, kind }`로 접는 부분만 본다. 그래도 진짜 git 레포 위에서
  * 돌려야 이 매핑이 실제로 맞물리는지 볼 수 있다 (CM-8).
  */

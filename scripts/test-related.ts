@@ -3,6 +3,7 @@
  *
  * 코드 파일은 vitest related로 import 그래프를 따라 테스트를 고른다.
  * plugin/ 아래 md는 import 그래프에 안 걸리므로 verify:* 스크립트와 스킬, 에이전트 테스트를 돈다.
+ * vitest는 unit 프로젝트만 돈다. 하위 프로세스를 띄우는 contract 테스트는 빠지므로
  * 푸시 전 검사는 여전히 pnpm gate다.
  */
 import { spawnSync } from 'node:child_process';
@@ -25,6 +26,8 @@ export const spawnRunner: CommandRunner = (command, args) => {
   if (result.error) throw result.error;
   return result.status ?? 1;
 };
+
+const UNIT_ONLY = ['--project', 'unit'];
 
 /** dist/plugin을 plugin/과 대조하는 검사라 빌드 없이 돌리면 늘 실패한다. build의 postbuild가 돈다 */
 const BUILD_OUTPUT_VERIFY = new Set(['verify:plugin']);
@@ -58,6 +61,7 @@ export function runRelated(
       'related',
       '--run',
       '--passWithNoTests',
+      ...UNIT_ONLY,
       ...plan.relatedTargets,
     ]);
     if (status !== 0) return status;
@@ -68,7 +72,7 @@ export function runRelated(
       const status = run('pnpm', ['run', name]);
       if (status !== 0) return status;
     }
-    const status = run('pnpm', ['exec', 'vitest', 'run', ...PLUGIN_DOC_TEST_DIRS]);
+    const status = run('pnpm', ['exec', 'vitest', 'run', ...UNIT_ONLY, ...PLUGIN_DOC_TEST_DIRS]);
     if (status !== 0) return status;
   }
   return 0;

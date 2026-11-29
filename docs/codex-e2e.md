@@ -22,7 +22,7 @@ GESTALT_CODEX_E2E=1 pnpm test:codex-e2e
 4. 완료된 command 이벤트에서 스킬 파일 경로와 전체 본문 읽기를 확인한다. 성공한 `ges_interview start/respond`, 동일 ID의 `ges_status` 응답과 완료된 추론 turn을 검사한다. 최종 응답 문구 자체는 성공 기준이 아니다.
 5. Codex와 MCP가 끝난 뒤 격리 SQLite DB를 읽기 전용으로 열어 동일 세션의 시작, 질문 및 제공된 답변의 영속 이벤트를 대조한다. 답변은 정확히 하나여야 하고 세션을 완료하거나 중단하면 실패한다. 빈 DB, 다른 세션, JSONL 폴백은 성공으로 인정하지 않는다.
 
-**이것은 명시적 파일 자산 로딩을 통한 LLM E2E다.** 네이티브 plugin marketplace 발견, 설치, 스킬 자동 선택이나 플러그인 매니페스트의 MCP 자동 로딩을 검증하지 않는다. 결과에도 `loading: explicit-file-assets`를 남긴다. 기존 `tests/integration/codex-plugin.test.ts`는 복사 자산과 SDK 기반 실제 로컬 MCP를 검사하는 결정형 테스트이며 LLM E2E가 아니다. 새 단위 테스트의 합성 이벤트도 판정 경계 검사용일 뿐이다.
+**이것은 명시적 파일 자산 로딩을 통한 LLM E2E다.** 네이티브 plugin marketplace 발견, 설치, 스킬 자동 선택이나 플러그인 매니페스트의 MCP 자동 로딩을 검증하지 않는다. 결과에도 `loading: explicit-file-assets`를 남긴다. 기존 `tests/integration/codex-plugin.contract.test.ts`는 복사 자산과 SDK 기반 실제 로컬 MCP를 검사하는 결정형 테스트이며 LLM E2E가 아니다. 새 단위 테스트의 합성 이벤트도 판정 경계 검사용일 뿐이다.
 
 ## 격리와 인증
 
@@ -51,7 +51,7 @@ stdout/stderr 원문은 합계 8 MiB 이내에서 메모리로만 처리하고 �
 공식 OpenAI 문서의 [non-interactive mode](https://developers.openai.com/codex/noninteractive)는 JSONL 이벤트, 기존 인증 재사용과 `--ignore-user-config`를 설명한다. [MCP 설정](https://developers.openai.com/codex/mcp)의 stdio 서버, `required`, `enabled_tools` 및 timeout 설정과 [스킬 문서](https://developers.openai.com/codex/skills)를 참고했다. CLI 플래그의 실제 사용 가능 여부는 설치된 `--help`로 다시 확인한다.
 
 ```sh
-pnpm exec vitest run tests/scripts/codex-e2e.test.ts tests/integration/codex-plugin.test.ts
+pnpm exec vitest run tests/scripts/codex-e2e.contract.test.ts tests/integration/codex-plugin.contract.test.ts
 ```
 
 이 명령은 인증 없이 opt-in, 실패, 출력/시간 제한 및 증거 판정 경계를 검사한다. 실제 실행 증거는 별도의 opt-in 명령 결과로 보고해야 한다.

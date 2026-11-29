@@ -14,7 +14,7 @@ import { buildThreeStateOrg } from '../../fixtures/harness-repos/scenarios.js';
 /**
  * ship, review-loop, review 스킬이 `gestalt harness-refs ...`를 셸에서 부르고 jq로 필드를 뽑는다.
  * 옵션 이름이나 출력 키가 바뀌면 스킬 문서가 조용히 깨지므로 여기서 고정한다.
- * gh를 부르는 경로는 네트워크가 필요해 단위 테스트(harness-refs-cross-pr.test.ts)에서 필드를 고정한다.
+ * gh를 부르는 경로는 네트워크가 필요해 harness-refs-cross-pr.contract.test.ts에서 필드를 고정한다.
  *
  * 대부분은 같은 프로세스에서 부른다. 셸이 받는 종료 코드와 stdout 한 줄 형식은 commander가
  * 직접 막는 실패 한 건과 followup build 성공 한 건을 하위 프로세스로 띄워 본다.

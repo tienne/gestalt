@@ -11,7 +11,7 @@ import { repoKey as key } from '../../../src/local-pr/registry.js';
 
 /**
  * 진짜 git 레포 위에서 LocalPrEngine을 굴리고 PrWebServer가 그 데이터를 그대로
- * 보여주는지 확인한다. local-pr/engine.test.ts와 같은 준비 방식이다.
+ * 보여주는지 확인한다. local-pr/engine.contract.test.ts와 같은 준비 방식이다.
  */
 
 function run(cwd: string, args: string[]): string {

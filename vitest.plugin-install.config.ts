@@ -5,6 +5,8 @@ export default defineConfig({
   ...sourceConfig,
   test: {
     ...sourceConfig.test,
+    // 펼친 projects가 남으면 각 프로젝트의 include가 아래 include를 덮어 일반 테스트가 돈다
+    projects: undefined,
     include: ['tests/packaging/**/*.packaging.ts'],
   },
 });

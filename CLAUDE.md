@@ -16,8 +16,8 @@ pnpm gate          # 커밋 전 게이트 — CI가 도는 것과 같다 (typech
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
 pnpm gate:fast     # 고치는 중에 쓰는 빠른 검사 — 바뀐 파일만 tsc(incremental), eslint, prettier, test:related 순으로 돌고 처음 실패한 단계에서 멈춘다
                    # 캐시는 node_modules/.cache/gate-fast에 둔다. 캐시가 있으면 1분 안에 끝난다
-                   # 빌드와 전체 테스트를 안 돌므로 gate를 대신하지 않는다. 푸시 전에는 pnpm gate가 필요하다
-pnpm test:related  # 바뀐 파일(origin/main 대비 커밋분, 스테이징, 미스테이징, 새 파일)의 코드 파일만 vitest related로 돈다
+                   # 빌드와 전체 테스트를 안 돌고 contract 테스트(*.contract.test.ts)도 빠지므로 gate를 대신하지 않는다. 푸시 전에는 pnpm gate가 필요하다
+pnpm test:related  # 바뀐 파일(origin/main 대비 커밋분, 스테이징, 미스테이징, 새 파일)의 코드 파일만 vitest related --project unit으로 돈다
                    # plugin/ 아래 md가 바뀌면 verify:*(빌드가 필요한 verify:plugin 제외)와 tests/unit/skills/, tests/unit/agent/도 돈다. 바뀐 파일이 없으면 0으로 끝난다
 pnpm build:output-style  # 룰북 → ~/.claude/output-styles/tienne-voice.md 생성
 pnpm build:routing # SKILL.md triggers → proactive-routing.md 스킬 표 생성 (verify:routing이 gate의 build 단계에서 검사)

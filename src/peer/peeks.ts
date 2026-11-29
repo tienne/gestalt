@@ -249,7 +249,7 @@ export class PeekDesk {
    * 보는 중 표시 훅으로 주인 세션에 한동안 알린다.
    */
   private onRequest(from: string, msg: Extract<PeekBox, { t: 'peek' }>): void {
-    // 꼴이 틀린 id는 감사 로그와 답으로 흘러가지 않게 답 없이 버린다. network.test.ts의 "꼴이 틀린 공유
+    // 꼴이 틀린 id는 감사 로그와 답으로 흘러가지 않게 답 없이 버린다. network.contract.test.ts의 "꼴이 틀린 공유
     // id나 요청 id의 요약 요청은 답도 감사 행도 없이 버린다"가 본다
     if (!isShareId(msg.share) || !isPeekId(msg.id)) return;
     const dedupe = `${from}|${msg.id}`;
