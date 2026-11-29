@@ -23,10 +23,13 @@ process.env['GESTALT_HOME'] = home;
 process.env['GESTALT_ARCH_ICONS'] = 'offline';
 
 // vitest는 워커를 띄울 때 process.exit을 예외로 바꿔 두고 파일이 끝나면 원래 함수로 되돌린다.
-// unit은 워커를 재사용해서 두 번째 파일부터는 진짜 exit이 불리고 같은 워커의 테스트가 함께 끊긴다
+// 커버리지 없이 돌면 워커를 재사용해서 두 번째 파일부터는 진짜 exit이 불리고 같은 워커의 테스트가 함께 끊긴다
 process.exit = ((code?: number | string | null) => {
   throw new Error(`process.exit unexpectedly called with "${code ?? process.exitCode ?? 0}"`);
 }) as typeof process.exit;
+
+// 재사용된 워커에서는 앞 파일이 남긴 exitCode가 다음 파일까지 이어진다. 파일마다 비우고 시작한다
+process.exitCode = undefined;
 
 // 테스트의 tick이 연결된 Orca 탭을 바꾸거나 현재 봇 채팅의 운영권을 조회하지 않게 한다.
 delete process.env['ORCA_TERMINAL_HANDLE'];
