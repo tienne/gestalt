@@ -986,7 +986,18 @@ async function nameTabOnce(): Promise<void> {
   if (failure) console.error(failure);
 }
 
-export async function conductorTickCommand(opts: ConductorTickOptions): Promise<void> {
+/**
+ * 테스트가 tick 끝 일일 보관의 settle 대기를 줄이는 자리. 운영에서는 워커가 덧붙이는 줄을 기다려야 해서
+ * CLI 옵션이나 환경 변수로 열지 않는다
+ */
+export interface ConductorTickTestDeps {
+  archiveSettleMs?: number;
+}
+
+export async function conductorTickCommand(
+  opts: ConductorTickOptions,
+  deps: ConductorTickTestDeps = {},
+): Promise<void> {
   // handoff.json에 기록되면 다시 안 실리는 결과라 tick 본문이 예외로 끝나도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
   try {
@@ -994,7 +1005,14 @@ export async function conductorTickCommand(opts: ConductorTickOptions): Promise<
     assertConductorSession(ctx, 'tick');
     const caller = await tickBotCaller(ctx);
     const sessionId = await enterTickSession(ctx, opts.takeOver === true, caller);
-    const outcome = await runConductorTick(ctx, opts, sessionId, caller, (r) => (handoffClose = r));
+    const outcome = await runConductorTick(
+      ctx,
+      opts,
+      sessionId,
+      caller,
+      (r) => (handoffClose = r),
+      deps.archiveSettleMs,
+    );
     if (opts.json) return print(tickJson(outcome));
     printTickLines(outcome);
   } catch (e) {
@@ -1073,6 +1091,7 @@ async function runConductorTick(
   sessionId: string | undefined,
   caller: BotOwner | undefined,
   onClose: (r: HandoffCloseResult[]) => void = () => {},
+  archiveSettleMs?: number,
 ): Promise<WaitTickOutcome> {
   // wait가 도는 사이 인계했거나 다른 세션이 넘겨받았으면 다음 tick에서 거절해 wait를 끝낸다
   if (sessionId) {
@@ -1096,7 +1115,7 @@ async function runConductorTick(
       ? new GhPrWatchSource({ repoPaths: watch.repoPaths, accounts: gh })
       : undefined;
   const queue = opts.queue !== false ? fileQueue(queueDirOf(ctx)) : undefined;
-  const archive = dailyArchiveFor(ctx.config, ctx.store.dir);
+  const archive = dailyArchiveFor(ctx.config, ctx.store.dir, archiveSettleMs);
   const deps: EngineDeps = {
     config: ctx.config,
     ...launchersFor(ctx, process.env),
@@ -1182,7 +1201,7 @@ const WAIT_INLINE_MAX = 6000;
  */
 export async function conductorWaitCommand(
   opts: ConductorWaitOptions,
-  loop: Partial<Pick<WaitLoopDeps, 'sleep' | 'now'>> = {},
+  loop: Partial<Pick<WaitLoopDeps, 'sleep' | 'now'>> & ConductorTickTestDeps = {},
 ): Promise<void> {
   // tick 명령과 같다. 닫기 결과는 handoff.json에 기록되면 다시 안 실려서 tick이 던져도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
@@ -1221,6 +1240,7 @@ export async function conductorWaitCommand(
             sessionId,
             caller,
             (r) => (handoffClose = r),
+            loop.archiveSettleMs,
           );
         },
         sleep: loop.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),

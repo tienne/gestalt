@@ -32,8 +32,8 @@ import {
   conductorSlackDraftCommand,
   conductorSlackPostedCommand,
   conductorStatusCommand,
-  conductorTickCommand,
-  conductorWaitCommand,
+  conductorTickCommand as tickCommand,
+  conductorWaitCommand as waitCommand,
   conductorWorkerReportCommand,
 } from '../../../src/cli/commands/conductor.js';
 import { ConductorStore, EVENTS_FILE } from '../../../src/conductor/store.js';
@@ -47,6 +47,15 @@ import { touchSessionTick } from '../../../src/conductor/session-owner.js';
 import { claimWaitOwner } from '../../../src/conductor/wait.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 import { runCliProcess } from '../../helpers/cli.js';
+
+// 새 stateDir의 첫 tick은 끝에서 일일 보관을 돌며 settle 1초를 기다린다. 이 파일은 보관 결과를 보지 않으니 대기만 줄인다
+const FAST_ARCHIVE = { archiveSettleMs: 5 };
+const conductorTickCommand = (opts: Parameters<typeof tickCommand>[0]) =>
+  tickCommand(opts, FAST_ARCHIVE);
+const conductorWaitCommand = (
+  opts: Parameters<typeof waitCommand>[0],
+  loop: Parameters<typeof waitCommand>[1] = {},
+) => waitCommand(opts, { ...FAST_ARCHIVE, ...loop });
 
 let out: string[] = [];
 let err: string[] = [];
