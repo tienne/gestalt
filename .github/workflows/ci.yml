@@ -7,6 +7,87 @@ on:
     branches: [main]
 
 jobs:
+  # check와 test 사이에 needs를 두지 않는다. 린트나 타입 에러를 테스트가 끝날 때까지 기다리지 않고 보려고 따로 띄운다
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Build
+        run: pnpm build
+
+      - name: Verify built plugin installation
+        run: pnpm test:plugin-install
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 사내 이름 금지 목록은 레포에 둘 수 없어 시크릿으로 받는다. 포크 PR에는 시크릿이
+      # 안 넘어오므로 그때는 검사가 건너뛰었다고만 남긴다. 로그가 공개라 항목마다 가린다
+      - name: Write hygiene denylist
+        env:
+          HYGIENE_DENYLIST: ${{ secrets.HYGIENE_DENYLIST }}
+        run: |
+          if [ -z "$HYGIENE_DENYLIST" ]; then
+            echo "HYGIENE_DENYLIST 시크릿이 없어 이름 검사를 건너뜁니다"
+            exit 0
+          fi
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then echo "::add-mask::$line"; fi
+          done <<< "$HYGIENE_DENYLIST"
+          mkdir -p .gestalt
+          printf '%s\n' "$HYGIENE_DENYLIST" > .gestalt/hygiene-denylist.txt
+
+      # dist/bin/gestalt.js를 띄우는 테스트가 있다. 빌드 없이 돌리면 실패가 아니라 엉뚱한 이유로 통과한다
+      - name: Build
+        run: pnpm build
+
+      - name: Test with coverage
+        run: pnpm test -- --coverage
+
+      - name: Upload coverage
+        if: github.event_name == 'pull_request'
+        uses: davelosert/vitest-coverage-report-action@v2
+        with:
+          json-summary-path: coverage/coverage-summary.json
+
   build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -16,6 +97,10 @@ jobs:
         # 리눅스만 보면 그걸 못 잡아서 두 아키텍처를 함께 돌린다.
         os: [ubuntu-latest, macos-latest]
         node-version: ['22', '24']
+        # ubuntu, Node 24는 check와 test 잡이 맡는다
+        exclude:
+          - os: ubuntu-latest
+            node-version: '24'
 
     steps:
       - uses: actions/checkout@v7
@@ -61,14 +146,8 @@ jobs:
           mkdir -p .gestalt
           printf '%s\n' "$HYGIENE_DENYLIST" > .gestalt/hygiene-denylist.txt
 
-      - name: Test with coverage
-        run: pnpm test -- --coverage
+      - name: Test
+        run: pnpm test
 
       - name: Verify built plugin installation
         run: pnpm test:plugin-install
-
-      - name: Upload coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '24' && github.event_name == 'pull_request'
-        uses: davelosert/vitest-coverage-report-action@v2
-        with:
-          json-summary-path: coverage/coverage-summary.json
