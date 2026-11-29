@@ -1,8 +1,10 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   collectReferenceCandidates,
   parseRepoDirs,
@@ -13,13 +15,18 @@ import {
   orgWildcard,
 } from '../../../src/harness-review/github-code-search.js';
 import { worktreeCloneRoot } from '../../../src/harness-review/related-clones.js';
+import { DETECTION_CACHE_PATH } from '../../../src/harness-review/related-repos.js';
 import type { GhRunner } from '../../../src/review-loop/fetch.js';
 import {
   buildIsolatedOrg,
   buildNoRemoteRepo,
   buildReceiveOnlyOrg,
+  type IsolatedScenario,
+  type NoRemoteScenario,
+  type ReceiveOnlyScenario,
 } from '../../fixtures/harness-repos/scenarios.js';
 import { cleanupFakeRepos } from '../../helpers/fake-repo.js';
+import { spawnAsync } from '../../helpers/spawn-async.js';
 
 const offlineGh: GhRunner = () => {
   throw new Error('테스트에서는 gh를 부르지 않는다');
@@ -31,11 +38,33 @@ function crossRepoCount(r: CollectResult): number {
   return CROSS_REPO_KINDS.reduce((n, k) => n + r.counts[k], 0);
 }
 
-afterEach(() => cleanupFakeRepos());
+/**
+ * fixture 레포는 만들 때마다 git 커밋을 여럿 쌓아서 케이스마다 새로 만들면 느리다. 파일 전체가 시나리오마다
+ * 한 벌을 같이 쓰고 레포에 워크트리를 붙이는 케이스만 따로 만든다.
+ * 수집이 레포에 남기는 건 관련 레포 탐지 캐시뿐이라 케이스가 끝날 때마다 지워 캐시 없는 상태에서 시작하게 한다
+ */
+let isolated: IsolatedScenario;
+let receiveOnly: ReceiveOnlyScenario;
+let noRemote: NoRemoteScenario;
+beforeAll(() => {
+  isolated = buildIsolatedOrg();
+  receiveOnly = buildReceiveOnlyOrg();
+  noRemote = buildNoRemoteRepo();
+});
+afterEach(() => {
+  const shared = [
+    ...Object.values(isolated.org.repos),
+    ...Object.values(receiveOnly.org.repos),
+    noRemote.repo,
+  ];
+  for (const r of shared)
+    rmSync(join(r.root, dirname(DETECTION_CACHE_PATH)), { recursive: true, force: true });
+});
+afterAll(() => cleanupFakeRepos());
 
 describe('collectReferenceCandidates — e2e (로컬 clone 백엔드)', () => {
   it('참조를 주지도 받지도 않는 레포는 레포 간 후보가 0건이다', async () => {
-    const s = buildIsolatedOrg();
+    const s = isolated;
     const lonely = s.org.repos[s.isolated]!;
     const result = await collectReferenceCandidates({
       repoRoot: lonely.root,
@@ -58,7 +87,7 @@ describe('collectReferenceCandidates — e2e (로컬 clone 백엔드)', () => {
   });
 
   it('받기만 하는 레포에서 이름을 바꾸면 역방향 후보만 나오고 순방향은 0건이다', async () => {
-    const s = buildReceiveOnlyOrg();
+    const s = receiveOnly;
     const receiver = s.org.repos[s.receiver]!;
     const result = await collectReferenceCandidates({
       repoRoot: receiver.root,
@@ -84,7 +113,7 @@ describe('collectReferenceCandidates — e2e (로컬 clone 백엔드)', () => {
   });
 
   it('GitHub 원격이 없으면 참조 검사를 리뷰 불가로 표시하고 레포 안 검출기는 그대로 돈다', async () => {
-    const s = buildNoRemoteRepo();
+    const s = noRemote;
     const result = await collectReferenceCandidates({
       repoRoot: s.repo.root,
       base: s.change.baseSha,
@@ -103,7 +132,7 @@ describe('collectReferenceCandidates — e2e (로컬 clone 백엔드)', () => {
   });
 
   it('없는 커밋을 주면 해당 검출기만 skipped로 적고 예외를 던지지 않는다', async () => {
-    const s = buildIsolatedOrg();
+    const s = isolated;
     const lonely = s.org.repos[s.isolated]!;
     const result = await collectReferenceCandidates({
       repoRoot: lonely.root,
@@ -127,7 +156,7 @@ describe('collectReferenceCandidates — e2e (로컬 clone 백엔드)', () => {
   });
 
   it('GitHub 백엔드가 막히면 조회 막힘으로 올리고 PR을 막지 않는다', async () => {
-    const s = buildReceiveOnlyOrg();
+    const s = receiveOnly;
     const receiver = s.org.repos[s.receiver]!;
     const calls: string[][] = [];
     const gh: GhRunner = (args) => {
@@ -163,8 +192,13 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     for (const r of cloneRoots.splice(0)) rmSync(r, { recursive: true, force: true });
   });
 
-  function setup(opts: { remaining: number; resetInSec: number; cloneFails?: boolean }) {
-    const s = buildReceiveOnlyOrg();
+  function setup(opts: {
+    remaining: number;
+    resetInSec: number;
+    cloneFails?: boolean;
+    ownFixture?: boolean;
+  }) {
+    const s = opts.ownFixture ? buildReceiveOnlyOrg() : receiveOnly;
     const caller = s.org.repos[s.caller.repo]!;
     const cloneRoot = resolve('.gestalt-test', `clones-${randomUUID()}`);
     cloneRoots.push(cloneRoot);
@@ -207,7 +241,12 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
   }
 
   it('워크트리마다 클론을 따로 받고 서로의 클론을 안 쓴다', async () => {
-    const { s, run, clones, cloneRoot } = setup({ remaining: 10, resetInSec: 60 });
+    // 이 케이스만 레포에 워크트리를 붙였다 떼서 fixture를 따로 만든다
+    const { s, run, clones, cloneRoot } = setup({
+      remaining: 10,
+      resetInSec: 60,
+      ownFixture: true,
+    });
     const main = s.org.repos[s.receiver]!.root;
     const other = resolve('.gestalt-test', `wt-${randomUUID()}`);
     cloneRoots.push(other);
@@ -361,7 +400,7 @@ describe('GithubCodeSearchAdapter', () => {
 
 describe('parseRepoDirs', () => {
   it('owner/name=경로 꼴은 표기를 그대로 쓰고 원격이 없는 경로는 조직과 디렉토리 이름으로 채운다', () => {
-    const s = buildNoRemoteRepo();
+    const s = noRemote;
     const dirs = parseRepoDirs(['acme/app=./some/dir', s.repo.root, s.repo.root], 'acme');
     expect(dirs).toEqual([
       { repo: 'acme/app', dir: resolve('./some/dir') },
@@ -370,82 +409,82 @@ describe('parseRepoDirs', () => {
   });
 });
 
-describe('gestalt harness-refs clones prune CLI', () => {
-  it('GESTALT_HOME 아래 클론 중 워크트리가 사라진 것만 지우고 --all은 전부 지운다', () => {
-    const home = resolve('.gestalt-test', `home-${randomUUID()}`);
-    const wt = resolve('.gestalt-test', `wt-${randomUUID()}`);
-    mkdirSync(wt, { recursive: true });
-    try {
-      const base = join(home, '.gestalt', 'repos');
-      const alive = worktreeCloneRoot(base, wt);
-      const gone = worktreeCloneRoot(base, resolve('.gestalt-test', `gone-${randomUUID()}`));
-      const prune = (...args: string[]) =>
-        spawnSync(
-          resolve('node_modules/.bin/tsx'),
-          [resolve('bin/gestalt.ts'), 'harness-refs', 'clones', 'prune', '--json', ...args],
-          {
-            encoding: 'utf-8',
-            env: { ...process.env, GESTALT_HOME: home, GESTALT_NO_UPDATE_CHECK: '1' },
-          },
-        );
+/** CLI를 tsx로 띄운다. fixture 레포가 cwd인 케이스가 있어 tsx는 절대 경로로 건다 */
+const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+function gestalt(args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
+  return spawnAsync(process.execPath, ['--import', tsx, resolve('bin/gestalt.ts'), ...args], {
+    cwd: opts.cwd,
+    env: { ...process.env, GESTALT_NO_UPDATE_CHECK: '1', ...opts.env },
+  });
+}
 
-      const r = prune();
+/** CLI를 한 번 띄우는 데 몇 초씩 걸려서 케이스끼리 동시에 돌린다. 케이스마다 쓰는 디렉토리가 다르다 */
+describe.concurrent('gestalt harness-refs CLI', () => {
+  describe('clones prune', () => {
+    it('GESTALT_HOME 아래 클론 중 워크트리가 사라진 것만 지우고 --all은 전부 지운다', async () => {
+      const home = resolve('.gestalt-test', `home-${randomUUID()}`);
+      const wt = resolve('.gestalt-test', `wt-${randomUUID()}`);
+      mkdirSync(wt, { recursive: true });
+      try {
+        const base = join(home, '.gestalt', 'repos');
+        const alive = worktreeCloneRoot(base, wt);
+        const gone = worktreeCloneRoot(base, resolve('.gestalt-test', `gone-${randomUUID()}`));
+        const prune = (...args: string[]) =>
+          gestalt(['harness-refs', 'clones', 'prune', '--json', ...args], {
+            env: { GESTALT_HOME: home },
+          });
+
+        // 잘못된 값은 클론을 건드리기 전에 끝나서 첫 정리와 동시에 부른다
+        const [r, invalid] = await Promise.all([prune(), prune('--max-idle-days', 'x')]);
+        expect(r.status).toBe(0);
+        const out = JSON.parse(r.stdout) as { pruned: { root: string; reason: string }[] };
+        expect(out.pruned).toEqual([
+          expect.objectContaining({ root: gone, reason: 'worktreeGone' }),
+        ]);
+        expect(existsSync(alive)).toBe(true);
+
+        expect((await prune('--all')).status).toBe(0);
+        expect(readdirSync(base)).toEqual([]);
+        expect(invalid.status).toBe(1);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+        rmSync(wt, { recursive: true, force: true });
+      }
+    }, 30_000);
+  });
+
+  describe('collect', () => {
+    it('--json이면 stdout에 JSON 한 줄만 낸다', async () => {
+      // 다른 케이스의 afterEach가 공유 fixture의 캐시를 지우는 동안에도 돌아서 fixture를 따로 만든다
+      const s = buildIsolatedOrg();
+      const lonely = s.org.repos[s.isolated]!;
+      const r = await gestalt(
+        [
+          'harness-refs',
+          'collect',
+          '--base',
+          s.change.baseSha,
+          '--head',
+          s.change.headSha,
+          '--backend',
+          'local',
+          '--repo-dir',
+          s.org.repos['acme-app']!.root,
+          '--json',
+        ],
+        { cwd: lonely.root },
+      );
+
       expect(r.status).toBe(0);
-      const out = JSON.parse(r.stdout) as { pruned: { root: string; reason: string }[] };
-      expect(out.pruned).toEqual([expect.objectContaining({ root: gone, reason: 'worktreeGone' })]);
-      expect(existsSync(alive)).toBe(true);
+      const lines = r.stdout.trim().split('\n');
+      expect(lines).toHaveLength(1);
+      const parsed = JSON.parse(lines[0]!) as CollectResult;
+      expect(parsed.repo).toBe('acme/lonely-kit');
+      expect(crossRepoCount(parsed)).toBe(0);
+    }, 30_000);
 
-      expect(prune('--all').status).toBe(0);
-      expect(readdirSync(base)).toEqual([]);
-      expect(prune('--max-idle-days', 'x').status).toBe(1);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-      rmSync(wt, { recursive: true, force: true });
-    }
-  }, 30_000);
-});
-
-describe('gestalt harness-refs collect CLI', () => {
-  it('--json이면 stdout에 JSON 한 줄만 낸다', () => {
-    const s = buildIsolatedOrg();
-    const lonely = s.org.repos[s.isolated]!;
-    const bin = resolve('bin/gestalt.ts');
-    const r = spawnSync(
-      resolve('node_modules/.bin/tsx'),
-      [
-        bin,
-        'harness-refs',
-        'collect',
-        '--base',
-        s.change.baseSha,
-        '--head',
-        s.change.headSha,
-        '--backend',
-        'local',
-        '--repo-dir',
-        s.org.repos['acme-app']!.root,
-        '--json',
-      ],
-      {
-        cwd: lonely.root,
-        encoding: 'utf-8',
-        env: { ...process.env, GESTALT_NO_UPDATE_CHECK: '1' },
-      },
-    );
-
-    expect(r.status).toBe(0);
-    const lines = r.stdout.trim().split('\n');
-    expect(lines).toHaveLength(1);
-    const parsed = JSON.parse(lines[0]!) as CollectResult;
-    expect(parsed.repo).toBe('acme/lonely-kit');
-    expect(crossRepoCount(parsed)).toBe(0);
-  }, 30_000);
-
-  it('--backend가 잘못되면 1로 끝난다', () => {
-    const r = spawnSync(
-      resolve('node_modules/.bin/tsx'),
-      [
-        resolve('bin/gestalt.ts'),
+    it('--backend가 잘못되면 1로 끝난다', async () => {
+      const r = await gestalt([
         'harness-refs',
         'collect',
         '--base',
@@ -454,10 +493,9 @@ describe('gestalt harness-refs collect CLI', () => {
         'b',
         '--backend',
         'svn',
-      ],
-      { encoding: 'utf-8', env: { ...process.env, GESTALT_NO_UPDATE_CHECK: '1' } },
-    );
-    expect(r.status).toBe(1);
-    expect(r.stdout).toBe('');
-  }, 30_000);
+      ]);
+      expect(r.status).toBe(1);
+      expect(r.stdout).toBe('');
+    }, 30_000);
+  });
 });
