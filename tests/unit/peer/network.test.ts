@@ -46,7 +46,7 @@ async function until(check: () => boolean | Promise<boolean>, timeoutMs = 5_000)
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await check()) return;
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 5));
   }
   throw new Error('조건을 기다리다 시간이 다 됐어요');
 }
@@ -237,12 +237,60 @@ function reasonsOf(rows: { detail: string | null }[]): string[] {
   return rows.map((r) => (JSON.parse(r.detail!) as { reason: string }).reason);
 }
 
+interface Inbox {
+  count(): number;
+  /** 받은 봉인이 mark 뒤로 n개 넘게 쌓이고 비동기 처리까지 다 끝날 때까지 기다린다 */
+  settled(mark: number, n: number): Promise<void>;
+}
+
+/**
+ * 데몬이 릴레이에서 받은 봉인을 세고 비동기로 넘긴 처리(메시지 넣기, 답 확인)가 끝났는지 본다.
+ * 위조 봉인을 보낸 뒤 고정 시간을 자는 대신 이 신호를 기다린다
+ */
+function trackInbox(node: Node): Inbox {
+  type Handler = (...args: unknown[]) => unknown;
+  const net = (
+    node.daemon as unknown as {
+      network: Record<string, Handler> & { questions: Record<string, Handler> };
+    }
+  ).network;
+  let received = 0;
+  const pending = new Set<Promise<unknown>>();
+  const receive = net['onReceive']!.bind(net);
+  net['onReceive'] = (...args: unknown[]) => {
+    try {
+      return receive(...args);
+    } finally {
+      received++;
+    }
+  };
+  const track = (owner: Record<string, Handler>, name: string) => {
+    const original = owner[name]!.bind(owner);
+    owner[name] = (...args: unknown[]) => {
+      const p = original(...args) as Promise<unknown>;
+      pending.add(p);
+      void p.then(
+        () => pending.delete(p),
+        () => pending.delete(p),
+      );
+      return p;
+    };
+  };
+  track(net, 'onMessageRequest');
+  track(net.questions, 'onAnswer');
+  return {
+    count: () => received,
+    settled: (mark, n) => until(() => received >= mark + n && pending.size === 0),
+  };
+}
+
 describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
   let owner: Node;
   let watcher: Node;
   let relay: RelayServer;
   let relayDir: string;
   let relayUrl: string;
+  let ownerInbox: Inbox;
   /** 릴레이를 지난 프레임 전부 */
   const tap: string[] = [];
   /** 릴레이로 들어온 프레임만 */
@@ -261,6 +309,7 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
         ? { peekTimeoutMs: SHORT_PEEK_TIMEOUT_MS }
         : {},
     );
+    ownerInbox = trackInbox(owner);
     const team = (await owner.status()).machineKey;
     relayDir = mkdtempSync(join(tmpdir(), 'peer-relay-'));
     relay = new RelayServer({
@@ -514,8 +563,9 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
       reconnect: false,
     });
     await t.connect(roster);
+    const mark = ownerInbox.count();
     t.post(String(watchSend.to), Buffer.from(String(watchSend.data), 'base64url'));
-    await new Promise((r) => setTimeout(r, 300));
+    await ownerInbox.settled(mark, 1);
     await t.close();
 
     const ownerState = new PeerState(owner.dbPath);
@@ -585,11 +635,12 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
         reconnect: false,
       });
       await t.connect(roster);
+      const mark = ownerInbox.count();
       for (const b of bodies) {
         const box = sealBox(key, ownerKey, ownerBox, JSON.stringify(b));
         t.post(ownerKey, Buffer.from(JSON.stringify(box)));
       }
-      await new Promise((r) => setTimeout(r, 500));
+      await ownerInbox.settled(mark, bodies.length);
       await t.close();
     }
 
@@ -971,11 +1022,14 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
       });
       await t.connect(roster);
       let result: 'queued' | 'delivered' | 'posted' = 'posted';
-      for (const id of Array.isArray(ids) ? ids : [ids]) {
+      const mark = ownerInbox.count();
+      const list = Array.isArray(ids) ? ids : [ids];
+      for (const id of list) {
         if (opts.queue) result = await t.send(ownerKey, seal(id), { queue: true });
         else t.post(ownerKey, seal(id));
       }
-      await new Promise((r) => setTimeout(r, 300));
+      // 릴레이가 들고 있는 봉인은 주인이 다시 붙어야 넘어간다. 그건 부른 쪽이 기다린다
+      if (result !== 'queued') await ownerInbox.settled(mark, list.length);
       await t.close();
       return result;
     }
@@ -1314,8 +1368,8 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
         Array.from({ length: 45 }, () => newMessageId()),
         '끊긴 뒤에 계속 보냄',
       );
+      // forgeMessage가 45건 처리가 다 끝날 때까지 기다렸으니 더 쌓일 거절은 없다
       await until(() => auditOf(owner, 'message_reject').length >= 36);
-      await new Promise((r) => setTimeout(r, 300));
       const reasons = reasonsOf(auditOf(owner, 'message_reject'));
       expect(reasons).toHaveLength(36);
       expect(new Set(reasons)).toEqual(new Set(['kicked']));
@@ -1332,10 +1386,11 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
           network: { sendBox(to: string, msg: Record<string, unknown>): boolean };
         }
       ).network;
+      const mark = ownerInbox.count();
       expect(
         wnet.sendBox(ownerKey, { t: 'watch_cancel', share: shareInfo.id, nonce: 'stale-nonce' }),
       ).toBe(true);
-      await new Promise((r) => setTimeout(r, 300));
+      await ownerInbox.settled(mark, 1);
       expect((await ownerShare(shareInfo.id)).pending).toHaveLength(1);
       expect(auditOf(owner, 'approval_cancel')).toHaveLength(0);
       await owner.call({ op: 'approve', person: 'alice' });
@@ -1498,13 +1553,14 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
         reconnect: false,
       });
       await t.connect(roster);
+      const mark = ownerInbox.count();
       for (const b of bodies) {
         t.post(
           ownerKey,
           Buffer.from(JSON.stringify(sealBox(key, ownerKey, ownerBox, JSON.stringify(b)))),
         );
       }
-      await new Promise((r) => setTimeout(r, 500));
+      await ownerInbox.settled(mark, bodies.length);
       await t.close();
     }
 
@@ -2113,6 +2169,7 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
         reconnect: false,
       });
       await t.connect(roster);
+      const mark = ownerInbox.count();
       for (const b of bodies) {
         const proof =
           b.proof ??
@@ -2138,7 +2195,7 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
           Buffer.from(JSON.stringify(sealBox(key, ownerKey, ownerBox, JSON.stringify(box)))),
         );
       }
-      await new Promise((r) => setTimeout(r, 500));
+      await ownerInbox.settled(mark, bodies.length);
       await t.close();
     }
 
@@ -2299,13 +2356,14 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
       const net = (
         owner.daemon as unknown as { network: { onReceive(from: string, data: Uint8Array): void } }
       ).network;
+      const mark = ownerInbox.count();
       net.onReceive(
         stranger.id,
         Buffer.from(
           JSON.stringify(sealBox(stranger, ownerStatus.machineKey, ownerBox, JSON.stringify(box))),
         ),
       );
-      await new Promise((r) => setTimeout(r, 200));
+      await ownerInbox.settled(mark, 1);
       expect(auditOf(owner, 'peek_reject')).toHaveLength(0);
       expect(auditOf(owner, 'peek_serve')).toHaveLength(0);
     });
