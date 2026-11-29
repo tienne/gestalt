@@ -121,7 +121,8 @@ describe('RetryingAdapter', () => {
   });
 
   it('exponential backoff: 1차 지연 baseDelayMs, 2차 지연 baseDelayMs*2', async () => {
-    const advanceSpy = vi.spyOn(global, 'setTimeout');
+    // 가짜 setTimeout에 spy를 걸면 vitest가 파일 끝에 mock을 한 번 더 복원할 때 가짜 타이머가 전역에 되살아난다.
+    // 워커를 재사용하면 다음 파일까지 넘어가므로 시간을 밀어 가며 호출 횟수로 지연을 확인한다
     let calls = 0;
     const inner = makeAdapter(async () => {
       calls++;
@@ -131,13 +132,19 @@ describe('RetryingAdapter', () => {
     const adapter = new RetryingAdapter(inner, 3, 500);
 
     const promise = adapter.chat(req);
-    await vi.runAllTimersAsync();
-    await promise;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inner.chat).toHaveBeenCalledTimes(1);
 
-    const delays = advanceSpy.mock.calls.map((c) => c[1] as number).filter((d) => d > 0);
-    expect(delays[0]).toBe(500);
-    expect(delays[1]).toBe(1000);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(inner.chat).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inner.chat).toHaveBeenCalledTimes(2);
 
-    advanceSpy.mockRestore();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(inner.chat).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inner.chat).toHaveBeenCalledTimes(3);
+
+    await expect(promise).resolves.toEqual(res);
   });
 });
