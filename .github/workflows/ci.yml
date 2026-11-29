@@ -5,11 +5,16 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # matrix-full을 main push 말고도 하루 한 번 돌린다. 한국 시간 새벽 3시
+  schedule:
+    - cron: '0 18 * * *'
 
 # PR 브랜치에 연달아 푸시하면 앞 실행을 취소한다. main push는 커밋마다 결과가 남아야 해서 취소하지 않는다.
-# main을 ref로 묶으면 세 번 넘게 연달아 push할 때 대기 중인 실행을 GitHub가 취소해서 main은 커밋마다 따로 묶는다
+# main을 ref로 묶으면 세 번 넘게 연달아 push할 때 대기 중인 실행을 GitHub가 취소해서 main은 커밋마다 따로 묶는다.
+# nightly는 main 최신 커밋을 돌아서 sha만으로 묶으면 같은 커밋의 push 실행과 한 그룹이 되고 서로 끝나길 기다린다.
+# 그래서 push와 schedule은 이벤트 이름을 앞에 붙여 그룹을 가른다
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.event_name, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -102,18 +107,24 @@ jobs:
         with:
           json-summary-path: coverage/coverage-summary.json
 
-  build:
+  # PR에서 아키텍처와 Node 버전마다 네이티브 모듈이 깨지는지만 본다. 전체 테스트는 matrix-full이 main에서 돈다
+  native:
+    if: github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
+      # 한 칸이 깨져도 나머지 칸을 끝까지 돌려야 어느 아키텍처에서 깨졌는지 한 번에 보인다
+      fail-fast: false
       matrix:
         # macos-latest는 arm64다. better-sqlite3가 네이티브 모듈이라 아키텍처마다
         # 따로 깨진다 — 11.x는 Node 24에서, 13.x는 darwin-arm64에서 사고가 났었다.
         # 리눅스만 보면 그걸 못 잡아서 두 아키텍처를 함께 돌린다.
-        os: [ubuntu-latest, macos-latest]
-        node-version: ['22', '24']
-        # ubuntu, Node 24는 check와 test 잡이 맡는다
-        exclude:
+        # ubuntu, Node 24는 test 잡이 전체 테스트로 tests/native까지 돈다
+        include:
           - os: ubuntu-latest
+            node-version: '22'
+          - os: macos-latest
+            node-version: '22'
+          - os: macos-latest
             node-version: '24'
 
     steps:
@@ -132,14 +143,39 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Type check
-        run: pnpm typecheck
+      # tests/native는 빌드 결과를 쓰지 않는다. 그래도 네 조합 모두에서 빌드가 도는지 PR에서 보기로 해서 남긴다
+      - name: Build
+        run: pnpm build
 
-      - name: Lint
-        run: pnpm lint
+      - name: Native smoke test
+        run: pnpm vitest run tests/native
 
-      - name: Format check
-        run: pnpm format:check
+  # PR에서 뺀 macos와 Node 22 전체 테스트를 main push와 nightly에서 돈다. 여기서 깨지면
+  # PR의 native 잡이 놓친 것이므로 그 케이스를 tests/native에 더한다
+  matrix-full:
+    if: github.event_name == 'push' || github.event_name == 'schedule'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node-version: ['22', '24']
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Build
         run: pnpm build
