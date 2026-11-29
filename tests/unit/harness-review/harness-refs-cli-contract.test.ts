@@ -1,4 +1,4 @@
-import { execFileSync, type SpawnSyncReturns } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -8,6 +8,7 @@ import {
   parseFollowUpMarkers,
 } from '../../../src/harness-review/follow-up-marker.js';
 import { cleanupFakeRepos } from '../../helpers/fake-repo.js';
+import { spawnAsync } from '../../helpers/spawn-async.js';
 import { buildThreeStateOrg } from '../../fixtures/harness-repos/scenarios.js';
 
 /**
@@ -31,21 +32,13 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
     return dir;
   };
 
-  const run = (args: string[]) => {
-    try {
-      const stdout = execFileSync('npx', ['tsx', bin, ...args], {
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      return { status: 0, stdout };
-    } catch (e) {
-      const err = e as SpawnSyncReturns<string> & { status: number | null };
-      return { status: err.status ?? -1, stdout: err.stdout ?? '' };
-    }
+  const run = async (args: string[]) => {
+    const r = await spawnAsync('npx', ['tsx', bin, ...args]);
+    return { status: r.status ?? -1, stdout: r.stdout };
   };
 
-  const optionsOf = (sub: string[]) =>
-    [...run(['harness-refs', ...sub, '--help']).stdout.matchAll(/(--[a-z-]+)/g)]
+  const optionsOf = async (sub: string[]) =>
+    [...(await run(['harness-refs', ...sub, '--help'])).stdout.matchAll(/(--[a-z-]+)/g)]
       .map((m) => m[1]!)
       .filter((o) => o !== '--help');
 
@@ -89,8 +82,8 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
       ['followup', 'check'],
       ['--markers', '--pr', '--repo', '--body-file', '--diff-file', '--json'],
     ],
-  ])('%s 옵션 이름', (sub, expected) => {
-    expect(new Set(optionsOf(sub))).toEqual(new Set(expected));
+  ])('%s 옵션 이름', async (sub, expected) => {
+    expect(new Set(await optionsOf(sub))).toEqual(new Set(expected));
   });
 
   it.each([
@@ -131,13 +124,13 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
         '--json',
       ],
     ],
-  ])('%s은 stdout을 비우고 1로 끝난다', (_name, args) => {
-    const r = run(['harness-refs', ...args]);
+  ])('%s은 stdout을 비우고 1로 끝난다', async (_name, args) => {
+    const r = await run(['harness-refs', ...args]);
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
   });
 
-  it('three-state --json은 JSON 한 줄만 내고 키가 고정돼 있다', () => {
+  it('three-state --json은 JSON 한 줄만 내고 키가 고정돼 있다', async () => {
     const s = buildThreeStateOrg('mergeOrder');
     const dir = tempDir();
     const clone = join(dir, 'design-kit');
@@ -176,7 +169,7 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
       }),
     );
 
-    const r = run([
+    const r = await run([
       'harness-refs',
       'three-state',
       '--candidates',
@@ -213,10 +206,10 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
     );
   });
 
-  it('followup build --json은 find가 되읽는 마커를 낸다', () => {
+  it('followup build --json은 find가 되읽는 마커를 낸다', async () => {
     const work = join(tempDir(), 'work.md');
     writeFileSync(work, '`release` 스킬 "갱신"\n');
-    const r = run([
+    const r = await run([
       'harness-refs',
       'followup',
       'build',
@@ -245,7 +238,7 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
     expect(out.text.split('\n')[1]).toContain('acme/acme-app');
   });
 
-  it('followup check --json은 키가 고정돼 있다', () => {
+  it('followup check --json은 키가 고정돼 있다', async () => {
     const dir = tempDir();
     const markers = join(dir, 'markers.json');
     const marker = {
@@ -268,7 +261,7 @@ describe('harness-refs 교차 PR 서브커맨드의 CLI 계약', { timeout: 60_0
     const body = join(dir, 'body.md');
     writeFileSync(body, 'acme/widget-kit#30 release 스킬 갱신');
 
-    const r = run([
+    const r = await run([
       'harness-refs',
       'followup',
       'check',
