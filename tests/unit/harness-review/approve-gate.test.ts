@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   decideApproveGate,
@@ -228,35 +230,42 @@ describe('라운드 기록', () => {
   });
 });
 
-describe('CLI approve-gate (원격 없는 fixture 레포)', { timeout: 60_000 }, () => {
+/**
+ * CLI를 띄우는 데 tsx로 몇 초씩 걸려서 케이스끼리 동시에 돌린다. 케이스마다 fixture 레포를 따로 쓴다.
+ * fixture 레포가 cwd라 tsx는 절대 경로로 건다
+ */
+describe.concurrent('CLI approve-gate (원격 없는 fixture 레포)', { timeout: 60_000 }, () => {
   const bin = resolve('bin/gestalt.ts');
+  const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
   const run = async (cwd: string, args: string[]) => {
-    const r = await spawnAsync('npx', ['tsx', bin, ...args], { cwd });
+    const r = await spawnAsync(process.execPath, ['--import', tsx, bin, ...args], { cwd });
     return { status: r.status ?? -1, stdout: r.stdout };
   };
 
   it('첫 라운드는 막고 답을 남기고 둘째 라운드는 그 답을 재사용해 명시가 있으면 APPROVE 를 낸다', async () => {
     const repo = createFakeRepo({ remote: false });
+    // 기록이 없는 레포의 rounds는 같은 꼴의 빈 레포에서 첫 라운드와 동시에 읽는다
+    const empty = createFakeRepo({ remote: false });
 
-    const before = JSON.parse((await run(repo.root, ['review-loop', 'rounds'])).stdout);
+    const [beforeRun, firstRun] = await Promise.all([
+      run(empty.root, ['review-loop', 'rounds']),
+      run(repo.root, [
+        'review-loop',
+        'approve-gate',
+        '--issue',
+        'noGitHubRemote',
+        '--user-choice',
+        'proceedWithoutRefs',
+        '--scope',
+        'thisRound',
+        '--record',
+      ]),
+    ]);
+    const before = JSON.parse(beforeRun.stdout);
     expect(before.nextRound).toBe(1);
     expect(before.noRemoteChoice).toBeNull();
 
-    const first = JSON.parse(
-      (
-        await run(repo.root, [
-          'review-loop',
-          'approve-gate',
-          '--issue',
-          'noGitHubRemote',
-          '--user-choice',
-          'proceedWithoutRefs',
-          '--scope',
-          'thisRound',
-          '--record',
-        ])
-      ).stdout,
-    );
+    const first = JSON.parse(firstRun.stdout);
     expect(first.gate.decision).toBe('block');
     expect(first.event).toBe('COMMENT');
     expect(first.round.referenceCheckSkipped).toBe(true);
