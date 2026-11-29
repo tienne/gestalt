@@ -3,6 +3,14 @@ import { resolve } from 'path';
 
 const CONTRACT = '**/*.contract.test.ts';
 
+// 루트에서 끈 isolate가 프로젝트에도 그대로 내려가서 프로젝트마다 다시 켠다. 여기 값은 프로세스 재사용과 상관없고
+// 워커가 파일마다 모듈 캐시와 vi.mock을 비우는 데만 쓰인다. 끄면 앞 파일의 mock과 모듈 상태가 다음 파일로 넘어간다
+const RESET_MODULES_PER_FILE = { forks: { isolate: true } };
+
+// 한 프로세스에서 같은 모듈을 파일마다 다시 읽으면 v8 커버리지가 뒤 파일 몫을 일부 놓쳐 전체가 2%p쯤 낮게 나온다.
+// 커버리지를 켤 때는 재사용으로 줄어드는 시간도 8%뿐이라 파일마다 프로세스를 새로 띄운다
+const COVERAGE = process.argv.some((arg) => arg === '--coverage' || arg.startsWith('--coverage.enabled'));
+
 export default defineConfig({
   test: {
     globals: true,
@@ -10,6 +18,9 @@ export default defineConfig({
     // process.chdir을 쓰는 테스트가 있어서 threads 대신 프로세스를 따로 띄우는 forks를 쓴다
     pool: 'forks',
     fileParallelism: true,
+    // 파일마다 프로세스를 새로 띄우지 않고 워커를 재사용한다. unit만 돌면 시간이 절반 가까이 준다.
+    // vitest 3.2는 이 값을 루트에서만 읽어서 모든 프로젝트가 같이 재사용한다
+    poolOptions: { forks: { isolate: COVERAGE } },
     // 파일을 병렬로 돌리면 하위 프로세스를 띄우는 케이스가 순차보다 3배 넘게 느려지기도 해서
     // 기본 5초로는 순차에서 2초쯤 걸리던 케이스가 떨어진다. 케이스에 따로 준 타임아웃은 그대로 쓴다
     testTimeout: 20_000,
@@ -26,6 +37,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unit',
+          poolOptions: RESET_MODULES_PER_FILE,
           include: ['tests/**/*.test.ts'],
           exclude: [...configDefaults.exclude, CONTRACT],
         },
@@ -38,6 +50,7 @@ export default defineConfig({
           // groupOrder로 unit 뒤에 따로 돌리면 오래 걸리는 contract 파일이 끝에 몰려
           // CI test 단계가 222초에서 255~304초로 늘었다
           name: 'contract',
+          poolOptions: RESET_MODULES_PER_FILE,
           include: [`tests/${CONTRACT}`],
         },
       },
