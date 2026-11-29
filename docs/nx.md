@@ -37,7 +37,7 @@ NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-
 
 Nx는 `-t`에 적힌 타깃 중 `package.json`에 스크립트가 없는 것을 건너뛰고 0으로 끝난다. 스크립트 이름만 바꾸면 그 검사가 gate에서 소리 없이 빠진다. 그래서 `scripts/verify-gate-targets.ts`가 Nx보다 먼저 돌면서 `-t` 목록이 일곱 개 그대로인지, 타깃마다 스크립트가 있는지 확인하고 하나라도 어긋나면 종료 코드 1로 끝난다.
 
-이 확인을 테스트에만 두지 않은 이유가 있다. 테스트는 test 타깃 안에서 돌아서 `test` 스크립트 이름이 바뀌면 Nx가 test 타깃을 건너뛸 때 같이 빠진다. `tests/unit/nx/gate-targets.test.ts`는 그 스크립트의 판정과 함께 gate 문자열의 환경변수와 `--nxBail`, `nx.json`의 캐시 위치와 캐시 여부를 검사한다.
+이 확인을 테스트에만 두지 않은 이유가 있다. 테스트는 test 타깃 안에서 돌아서 `test` 스크립트 이름이 바뀌면 Nx가 test 타깃을 건너뛸 때 같이 빠진다. `tests/unit/nx/gate-targets.test.ts`는 `verify-gate-targets.ts`의 검사 함수가 문제를 제대로 짚는지 확인한다. gate 문자열에서는 환경변수와 `--nxBail`이 있는지, 실패한 종료 코드를 삼키는 `||`나 `;`, `|`가 없는지를 보고 `nx.json`에서는 `cacheDirectory`와 원격 캐시 차단, 타깃별 캐시 여부, 테스트 타깃의 build 의존을 본다.
 
 `nx run-many`는 gate 문자열의 마지막 명령으로 둔다. `pnpm gate --skip-nx-cache`처럼 뒤에 붙인 인자가 마지막 명령으로 가기 때문이다.
 
