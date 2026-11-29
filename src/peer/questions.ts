@@ -141,7 +141,7 @@ export class QuestionDesk {
   private askLimiter = new RateLimiter(MESSAGE_RECEIVE_LIMIT);
   /**
    * 주인 쪽. 같은 기기가 같은 공유(`공유|기기`)에서 인박스에 답을 넣으려는 수를 10분에 36번으로 센다.
-   * 인박스가 없는 동안 다시 열린 질문에 계속 답하는 경우를 위해 뒀다. network.test.ts의 "같은 기기가
+   * 인박스가 없는 동안 다시 열린 질문에 계속 답하는 경우를 위해 뒀다. network.contract.test.ts의 "같은 기기가
    * 인박스에 계속 못 넣는 답을 보내면 36번 뒤에 rate_limited로 막는다"가 본다
    */
   private answerLimiter = new RateLimiter(MESSAGE_RECEIVE_LIMIT);
@@ -269,7 +269,7 @@ export class QuestionDesk {
 
   /**
    * 주인 쪽: 답을 검사하고 주인 세션 인박스에 `<peer-answer … verified>`로 넣는다. 검사 순서는
-   * 제안서 "ask_user 서명 답" 절의 표와 같다. 하나라도 걸리면 넣지 않는다. network.test.ts의 "ask_user 서명
+   * 제안서 "ask_user 서명 답" 절의 표와 같다. 하나라도 걸리면 넣지 않는다. network.contract.test.ts의 "ask_user 서명
    * 답" 블록이 kicked, not_approved, not_asked, answered, bad_signature, bad_frame, bad_time, expired, 길이
    * 검사, rate_limited, 인박스 실패 뒤 처리를 넣어 본다.
    */
@@ -463,7 +463,7 @@ export class QuestionDesk {
 
   /**
    * 보는 쪽: 뷰어에서 사람이 쓴 답을 기기 키로 서명해 주인 데몬에 보낸다. 부르는 곳은 lookupWatch가
-   * 뷰어에 넘기는 answer 하나다. IPC에 답 요청이 없는 건 network.test.ts의 "IPC와 MCP 도구에는 답을
+   * 뷰어에 넘기는 answer 하나다. IPC에 답 요청이 없는 건 network.contract.test.ts의 "IPC와 MCP 도구에는 답을
    * 서명하는 길이 없다"가 본다. 주인 데몬이 오프라인이면 릴레이가 메시지처럼 들고 있는다.
    */
   async answer(watchId: string, question: string, raw: string): Promise<{ question: string }> {
