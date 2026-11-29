@@ -20,3 +20,4 @@ _workspace/
 .grok/rules/gestalt-active.md
 .eslintcache
 vitest-report.json
+.vitest-reports/
