@@ -1,9 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, posix, relative, resolve } from 'node:path';
-import { queryCoChange, type GitRunner } from '../code-graph/cochange.js';
-import { CodeGraphStore } from '../code-graph/storage.js';
-import type { CoChangeTuning } from '../code-graph/types.js';
 import { parseUnifiedDiff } from './identifiers.js';
 import type { ReferenceCandidate } from './types.js';
 
@@ -16,6 +13,28 @@ export const COPY_DRIFT_SOURCES = [
 
 export type CopyDriftSource = (typeof COPY_DRIFT_SOURCES)[number];
 
+export type GitRunner = (root: string, args: string[]) => string;
+
+/** 코드 그래프 DB 하나에 묻는 co-change 이웃 조회 */
+export interface CoChangeReader {
+  /** co-change 이력이 수집돼 있는가 */
+  hasHistory(): boolean;
+  neighbors(
+    seed: string,
+    exists: (abs: string) => boolean,
+  ): {
+    matchedCapped: boolean;
+    neighbors: Array<{ filePath: string; pairCount: number; confidence: number; lift: number }>;
+  };
+  close(): void;
+}
+
+/**
+ * 코드 그래프 DB를 열어 co-change 조회를 돌려준다.
+ * harness-review는 code-graph 그룹을 import하지 않으므로 앱(CLI)이 code-graph/co-change-reader.ts의 구현을 끼운다.
+ */
+export type OpenCoChangeReader = (dbPath: string, root: string) => CoChangeReader;
+
 export interface CopyDriftOptions {
   repoRoot: string;
   base: string;
@@ -24,7 +43,8 @@ export interface CopyDriftOptions {
   repo?: string;
   /** 기본값 `<repoRoot>/.gestalt/code-graph.db`. 파일이 없으면 co-change 경로만 건너뛴다 */
   codeGraphDbPath?: string;
-  coChange?: CoChangeTuning;
+  /** co-change 조회를 여는 함수. 없으면 co-change 경로만 건너뛴다 */
+  openCoChange?: OpenCoChangeReader;
   /** 숨은 사본과 같게 유지 선언 후보에 붙일 앞뒤 줄 수 */
   contextLines?: number;
   runGit?: GitRunner;
@@ -381,20 +401,23 @@ export function findCopyDrift(opts: CopyDriftOptions): CopyDriftResult {
   if (!existsSync(dbPath)) {
     coChange.reason = `코드 그래프 DB가 없어 co-change 경로를 건너뛰었다 (${relOrAbs(root, dbPath)})`;
     limitations.push(coChange.reason);
+  } else if (!opts.openCoChange) {
+    coChange.reason = 'co-change 조회가 연결되지 않아 co-change 경로를 건너뛰었다';
+    limitations.push(coChange.reason);
   } else {
-    let store: CodeGraphStore | null = null;
+    let reader: CoChangeReader | null = null;
     try {
-      store = new CodeGraphStore(dbPath);
+      reader = opts.openCoChange(dbPath, root);
       const seeds = [...changed].filter((p) => headPaths.has(p));
       const exists = (abs: string): boolean => headPaths.has(toRel(root, abs));
-      if (!store.getCoChangeMeta()) {
+      if (!reader.hasHistory()) {
         coChange.reason = '코드 그래프 DB에 co-change 이력이 수집되지 않았다';
         limitations.push(coChange.reason);
       } else {
         coChange.checked = true;
         for (const seed of seeds) {
           // seed별로 따로 묻는다. 합쳐 물으면 어느 파일의 이웃인지가 사라진다
-          const r = queryCoChange(store, root, { ...opts.coChange, target: seed, exists });
+          const r = reader.neighbors(seed, exists);
           if (r.matchedCapped)
             limitations.push(`co-change 질의가 천장에 걸려 일부만 봤다: ${seed}`);
           for (const n of r.neighbors) {
@@ -413,7 +436,7 @@ export function findCopyDrift(opts: CopyDriftOptions): CopyDriftResult {
       coChange.reason = `co-change 조회 실패: ${errMessage(e)}`;
       limitations.push(coChange.reason);
     } finally {
-      store?.close();
+      reader?.close();
     }
   }
 

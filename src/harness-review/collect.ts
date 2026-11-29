@@ -15,7 +15,7 @@ import {
   type BackwardSearchResult,
   type LlmJudgmentTarget,
 } from './backward-search.js';
-import { findCopyDrift } from './copy-drift.js';
+import { findCopyDrift, type OpenCoChangeReader } from './copy-drift.js';
 import { forwardSearch } from './forward-search.js';
 import type { BlockReason } from './github-backend.js';
 import { GithubCodeSearchAdapter, isOrgWildcard, orgWildcard } from './github-code-search.js';
@@ -93,6 +93,8 @@ export interface CollectOptions {
   /** 관련 레포 탐지 캐시를 무시한다 */
   refresh?: boolean;
   codeGraphDbPath?: string;
+  /** copy-drift의 co-change 조회. 없으면 그 경로만 건너뛴다 */
+  openCoChange?: OpenCoChangeReader;
   /** github 백엔드가 관련 레포를 받아 두는 자리. 기본은 `~/.gestalt/repos`이고 그 아래 워크트리마다 나뉜다 */
   cloneRoot?: string;
   /** 테스트에서 클론 준비의 git 호출을 바꾼다 */
@@ -266,6 +268,7 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
       head: opts.head,
       repo,
       codeGraphDbPath: opts.codeGraphDbPath,
+      ...(opts.openCoChange ? { openCoChange: opts.openCoChange } : {}),
     });
     addCandidates(drift.candidates);
     limitations.push(...drift.limitations);

@@ -1,4 +1,5 @@
 import { loadConfig } from '../../core/config.js';
+import { openCoChangeReader } from '../../code-graph/co-change-reader.js';
 import {
   COLLECT_BACKENDS,
   collectReferenceCandidates,
@@ -78,6 +79,7 @@ export async function harnessRefsCollectCommand(opts: HarnessRefsCollectOptions)
     repoDirs: opts.repoDir,
     extraRepos,
     refresh: opts.refresh,
+    openCoChange: openCoChangeReader,
   });
   console.log(opts.json ? JSON.stringify(result) : formatCollectSummary(result));
 }
