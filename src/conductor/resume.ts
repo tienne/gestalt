@@ -19,6 +19,7 @@ import {
 /** ship 체크포인트 파일을 읽는 자리. 테스트에서 git 호출 없이 바꿔 끼운다 */
 export type ShipReader = (dir: string) => CheckReport;
 
+/** 로컬 PR 대조가 빠진 기본값이다. CLI는 로컬 PR 조회를 넣은 reader를 EngineDeps.readShip으로 넘긴다 */
 export const defaultShipReader: ShipReader = (dir) => checkCheckpoint(dir, defaultObserveDeps());
 
 /** 재개를 사람에게 올린 게이트임을 payload로 표시한다. 승인되면 시도 수를 다시 센다 */

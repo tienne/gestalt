@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { LocalPrEngine } from '../local-pr/engine.js';
 import { defaultRunner, type CmdRunner } from './ci.js';
 
 /**
@@ -285,9 +284,19 @@ export function compareCheckpoint(cp: ShipCheckpoint, obs: ObservedState): Misma
   return out;
 }
 
+/** 레포 루트와 로컬 PR id로 그 PR의 상태와 head를 읽는다. 없으면 null이다 */
+export type LocalPrLookup = (
+  root: string,
+  id: string,
+) => { status: string; headSha: string } | null;
+
 export interface ObserveDeps {
   run: CmdRunner;
-  localPr: (id: string) => { status: string; headSha: string } | null;
+  /**
+   * 로컬 PR 조회. ship은 local-pr 그룹을 import하지 않으므로 앱(CLI)이 끼운다.
+   * 없으면 로컬 PR 대조를 건너뛴다
+   */
+  localPr?: (id: string) => { status: string; headSha: string } | null;
 }
 
 function git(run: CmdRunner, args: string[]): string {
@@ -310,7 +319,7 @@ export function observeState(cp: ShipCheckpoint, deps: ObserveDeps): ObservedSta
 
   const obs: ObservedState = { branch, head, dirty, cpHeadIsAncestor, aheadBy };
 
-  if (cp.localPrId) {
+  if (cp.localPrId && deps.localPr) {
     const pr = deps.localPr(cp.localPrId);
     obs.localPr = pr ? { found: true, ...pr } : { found: false };
   }
@@ -348,19 +357,15 @@ export function observeState(cp: ShipCheckpoint, deps: ObserveDeps): ObservedSta
   return obs;
 }
 
-export function defaultObserveDeps(run: CmdRunner = defaultRunner): ObserveDeps {
+export function defaultObserveDeps(
+  lookup?: LocalPrLookup,
+  run: CmdRunner = defaultRunner,
+): ObserveDeps {
   return {
     run,
-    localPr: (id) => {
-      const root = git(run, ['rev-parse', '--show-toplevel']);
-      const engine = new LocalPrEngine(root);
-      try {
-        const pr = engine.get(id);
-        return pr ? { status: pr.status, headSha: pr.headSha } : null;
-      } finally {
-        engine.dispose();
-      }
-    },
+    ...(lookup
+      ? { localPr: (id: string) => lookup(git(run, ['rev-parse', '--show-toplevel']), id) }
+      : {}),
   };
 }
 

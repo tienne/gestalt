@@ -10,6 +10,7 @@ import {
   type CheckpointPatch,
   type StopKind,
 } from '../../ship/checkpoint.js';
+import { readLocalPrForShip } from '../../local-pr/ship-lookup.js';
 import { waitForCi, type CiWaitResult } from '../../ship/ci.js';
 
 /**
@@ -92,7 +93,7 @@ export function shipCheckpointSaveCommand(opts: ShipCheckpointSaveOptions): void
 
 export function shipCheckpointCheckCommand(opts: { dir?: string; json?: boolean }): void {
   run(() => {
-    const report = checkCheckpoint(assertDir(opts.dir), defaultObserveDeps());
+    const report = checkCheckpoint(assertDir(opts.dir), defaultObserveDeps(readLocalPrForShip));
     if (opts.json) {
       console.log(JSON.stringify(report, null, 2));
       return;
