@@ -12,6 +12,7 @@
 ## Key Commands
 ```bash
 pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것과 같다 (typecheck, verify:skill-confusion, lint, format:check, build, test, test:plugin-install)
+                   # Nx를 부르기 전에 scripts/verify-gate-targets.ts가 타깃 일곱 개에 package.json 스크립트가 다 있는지 본다 (Nx는 스크립트 없는 타깃을 건너뛰고 0으로 끝난다)
                    # Nx(nx run-many)를 거쳐 돈다. typecheck, verify:skill-confusion, lint, format:check, build는 .nx/cache에 캐시되고 test와 test:plugin-install은 매번 돈다
                    # 캐시를 지우려면 pnpm exec nx reset
                    # verify:rules, verify:rule-overlap, verify:routing, verify:agents는 build의 postbuild가 돈다

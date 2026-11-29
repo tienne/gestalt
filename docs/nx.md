@@ -20,11 +20,14 @@ postbuild가 `package.json`을 `dist/`로 복사하기 때문에 `package.json`�
 
 ## gate가 도는 방식
 
-`pnpm gate`는 아래 명령을 부른다. 검사 일곱 개는 Nx를 얹기 전과 같다.
+`pnpm gate`는 아래 두 명령을 차례로 부른다. 검사 일곱 개는 Nx를 얹기 전과 같다.
 
 ```bash
+tsx scripts/verify-gate-targets.ts
 NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-confusion lint format:check build test test:plugin-install --nxBail --output-style=static
 ```
+
+`package.json`에서는 둘을 `&&`로 이어 한 줄로 적는다. 앞 명령이 실패하면 Nx는 뜨지 않는다.
 
 - 한 번에 최대 셋이 같이 돈다. `nx.json`의 `parallel: 3`이 정한다.
 - test와 test:plugin-install은 build 뒤에 돈다(`dependsOn`). `dist/bin/gestalt.js`를 띄우는 테스트가 있어서다.
@@ -32,7 +35,11 @@ NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-
 - `--nxBail`은 하나가 실패하면 아직 시작 안 한 태스크를 건너뛴다. 같이 돌던 태스크는 끝까지 돈다. 종료 코드는 0이 아니다.
 - `--output-style=static`은 태스크가 끝날 때마다 출력을 한 덩어리로 찍는다. 그래서 test가 도는 몇 분 동안은 화면이 조용하다.
 
-Nx는 `-t`에 적힌 타깃 중 `package.json`에 스크립트가 없는 것을 건너뛰고 0으로 끝난다. 스크립트 이름만 바꾸면 그 검사가 gate에서 소리 없이 빠진다. 그래서 `tests/unit/nx/gate-targets.test.ts`가 타깃 일곱 개에 스크립트가 다 있는지 검사한다.
+Nx는 `-t`에 적힌 타깃 중 `package.json`에 스크립트가 없는 것을 건너뛰고 0으로 끝난다. 스크립트 이름만 바꾸면 그 검사가 gate에서 소리 없이 빠진다. 그래서 `scripts/verify-gate-targets.ts`가 Nx보다 먼저 돌면서 `-t` 목록이 일곱 개 그대로인지, 타깃마다 스크립트가 있는지 확인하고 하나라도 어긋나면 종료 코드 1로 끝난다.
+
+이 확인을 테스트에만 두지 않은 이유가 있다. 테스트는 test 타깃 안에서 돌아서 `test` 스크립트 이름이 바뀌면 Nx가 test 타깃을 건너뛸 때 같이 빠진다. `tests/unit/nx/gate-targets.test.ts`는 그 스크립트의 판정과 함께 gate 문자열의 환경변수와 `--nxBail`, `nx.json`의 캐시 위치와 캐시 여부를 검사한다.
+
+`nx run-many`는 gate 문자열의 마지막 명령으로 둔다. `pnpm gate --skip-nx-cache`처럼 뒤에 붙인 인자가 마지막 명령으로 가기 때문이다.
 
 명령 앞의 환경변수 둘은 Nx가 태스크 환경에 넣는 값을 막는다. `NX_LOAD_DOT_ENV_FILES`는 [.env 로딩](#env-로딩)에서, `FORCE_COLOR`는 [색상](#색상)에서 설명한다.
 
@@ -58,7 +65,7 @@ pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
 
 ## 타깃별 입력
 
-입력은 `nx.json`의 `namedInputs`에 이름을 붙여 두고 `targetDefaults`에서 타깃마다 골라 쓴다. 아래 두 표는 `nx.json`을 옮긴 것이다. 둘이 다르면 `nx.json`이 맞다.
+입력은 `nx.json`의 `namedInputs`에 이름을 붙여 두고 `targetDefaults`에서 타깃마다 골라 쓴다. 아래 두 표는 `nx.json`을 옮긴 것이다. 둘이 다르면 `nx.json`이 맞다. 표의 이름과 캐시 여부가 `nx.json`과 갈리면 `tests/unit/nx/doc-tables.test.ts`가 실패한다.
 
 | 이름 | 가리키는 것 |
 |---|---|
@@ -101,7 +108,7 @@ Nx가 알아서 처리하는 것도 있다.
 
 ## 입력을 고칠 때
 
-입력이 빠지면 고친 파일이 있어도 캐시가 통과시켜 버린다. postbuild에 검사를 더하거나 verify 스크립트가 읽는 경로가 늘면 `nx.json`의 build 입력도 같이 고친다.
+입력이 빠지면 고친 파일이 있어도 캐시가 통과시켜 버린다. postbuild에 검사를 더하거나 verify 스크립트가 읽는 경로가 늘면 `nx.json`의 build 입력도 같이 고친다. postbuild가 `cp`로 복사하는 경로가 build 입력에 드는지는 `tests/unit/nx/gate-targets.test.ts`가 본다. verify 스크립트가 읽는 경로는 테스트가 못 보므로 손으로 맞춘다.
 
 Nx가 잡은 입력 파일 목록은 아래 명령으로 본다.
 
