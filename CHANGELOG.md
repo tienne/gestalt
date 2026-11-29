@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.166.0] - 2026-11-30
+
+### Added
+
+- **`pnpm gate`가 Nx 24 태스크 러너를 거쳐 돌아요(#215).** 나중에 모노레포로 나눌 때 쓸 태스크 그래프와 로컬 캐시를 먼저 깔아두려는 변경이고 속도를 줄이려는 게 아니에요. Nx를 거치는 명령은 `pnpm gate` 하나이고 PR CI는 예전처럼 스크립트를 직접 불러요.
+  - `nx`는 devDependency로만 넣었어요. `@nx/*` 플러그인과 `project.json` 없이 `package.json` 스크립트를 그대로 타깃으로 써요.
+  - typecheck, lint, format:check, verify:skill-confusion, build는 `.nx/cache`에 캐시해요. test와 test:plugin-install은 하위 프로세스와 git, 시간에 기대는 테스트가 있어서 매번 돌아요.
+  - 캐시 위치를 체크아웃 안으로 고정했어요. 기본값이면 같은 리모트의 워크트리가 홈 디렉토리 아래 캐시를 같이 써서 한 워크트리의 캐시가 다른 워크트리의 검사를 통과시킬 수 있어요.
+  - Nx는 `-t`에 적힌 타깃 중 스크립트가 없는 것을 건너뛰고 0으로 끝나요. 그래서 gate가 Nx를 부르기 전에 `scripts/verify-gate-targets.ts`로 타깃 일곱 개가 다 있는지 먼저 봐요.
+  - `NX_LOAD_DOT_ENV_FILES=false`로 `.env` 파일이 태스크 환경에 섞이지 않게 했어요. API 키 유무로 Passthrough가 갈리는 테스트가 gate에서만 다르게 돌 수 있어서요. `FORCE_COLOR=0`은 CLI stdout을 글자 그대로 비교하는 계약 테스트가 색 코드로 깨지지 않게 하려고 넣었어요.
+  - 데몬은 껐어요. 워크트리마다 약 156MB 프로세스가 남는데 프로젝트가 하나라 줄어드는 시간이 호출당 0.4초 안쪽이에요. 패키지를 나누는 단계에서 다시 판단해요. 근거는 `docs/nx.md`에 적었어요.
+- **고치는 중에 1분 안에 결과를 보는 `pnpm test:related`와 `pnpm gate:fast`를 추가했어요(#194).** 바뀐 파일만 골라 증분 tsc, eslint, prettier, 관련 테스트 순으로 돌고 처음 실패한 단계에서 멈춰요. 빌드와 contract 테스트는 안 돌아서 푸시 전에는 `pnpm gate`가 따로 필요해요.
+- **PR CI에 네이티브 모듈 스모크 잡(`native`)을 따로 뒀어요(#195).** better-sqlite3, onnxruntime-node, sharp 바인딩이 플랫폼마다 열리는지만 보고 전체 매트릭스는 main push와 nightly(`matrix-full`)로 옮겼어요. EventStore는 better-sqlite3를 못 열면 JSONL로 넘어가서 기존 테스트로는 바인딩이 깨져도 통과했는데 이 잡은 그 폴백까지 잡아요.
+- **CI test 잡이 끝나면 오래 걸린 테스트 파일 10개를 job summary에 표로 실어요(#209).** unit 프로젝트에서 5초를 넘는 파일에는 경고를 달고 CI는 실패시키지 않아요.
+
+### Changed
+
+- **로컬 `pnpm test`가 약 861초에서 190~206초로 줄었어요(#191).** 테스트 파일을 하나씩 돌리던 설정을 forks 풀 병렬로 바꾸고 병렬에서 드러난 홈 디렉토리 충돌은 워커마다 `GESTALT_HOME`을 나눠 풀었어요. 기본 타임아웃은 20초로 올렸어요.
+- **CI를 check 잡과 test 잡으로 나눴어요(#192).** 타입이나 린트 에러가 테스트를 기다리지 않고 1분 안에 드러나요. 커버리지는 test 잡 한 곳에서만 재요.
+- **CI test 잡을 vitest `--shard`로 둘로 나눠 러너 두 대에서 돌려요(#212).** 새 `test-report` 잡이 결과를 합쳐 느린 파일 요약과 커버리지 코멘트를 내요. 합친 결과는 486파일 10,019케이스, 줄 커버리지 90.34%로 나누기 전과 같아요.
+- **vitest를 unit과 contract 프로젝트로 나눴어요(#208).** 실제 OS 프로세스(하위 프로세스, git, 가짜 셸 스크립트)를 띄우는 파일 90개를 `.contract.test.ts`로 옮겼어요. `gate:fast`와 `test:related`는 unit만 돌고 `pnpm test`와 CI는 둘 다 돌아요.
+- **커버리지 없이 돌 때 vitest 워커 프로세스를 재사용해요(#211).** unit 단독이 평균 36.3초에서 19.5초로 줄었어요. 프로세스만 재사용하고 파일마다 모듈 캐시와 `vi.mock`은 비워요. CI는 `--coverage`로 돌아서 재사용하지 않아요.
+- **느린 CLI 테스트를 같은 프로세스 호출로 옮겼어요(#197~#207).** `tests/helpers/cli.ts`에 같은 프로세스에서 CLI를 부르는 `runCli`와 하위 프로세스로 띄우는 `runCliProcess`를 만들고 파일별로 옮겼어요. 셸이 받는 종료 코드나 SIGKILL 뒤 복구처럼 프로세스 경계가 검증 대상인 케이스는 하위 프로세스로 남겼어요.
+  - conductor 인계 복구 95초 → 35~39초, peer 원격 공유 31초 → 14~15초, harness-refs CLI 43초 → 12.3초, review-loop CLI 31.6초 → 10.5초, agent-sync CLI 29.4초 → 7.5초예요.
+  - harness-review approve-gate 20.4초 → 12.0초, collect 22.7초 → 12.4초, peer 데몬 분리 18.8초 → 14.8초, plugin 런처 32.2초 → 29.7초예요.
+  - peer 원격 공유 테스트는 위조 봉인을 보내고 300~500ms씩 고정으로 기다리던 자리를 주인 데몬이 봉인을 다 처리했다는 신호로 바꿨어요. 처리가 끝난 뒤에 확인하니 검사는 느슨해지지 않아요.
+- **conductor CLI 계약 테스트가 24.3초에서 3.8초로 줄었어요(#214).** 첫 tick이 일일 보관을 돌며 settle 1초를 기다리는 게 20번 쌓였어요. 테스트에서만 이 대기를 5ms로 넘겨요. 운영 기본값 1초는 그대로이고 CLI 옵션이나 환경 변수로는 열지 않았어요. 워커가 잠금 없이 `events.jsonl`에 덧붙이는 줄을 기다려야 해서요.
+- **`pnpm gate`에서 build의 postbuild와 겹쳐 두 번씩 돌던 verify 스크립트 넷을 뺐어요(#194).** verify:rules, verify:rule-overlap, verify:routing, verify:agents는 build가 이미 돌려요.
+
+### Fixed
+
+- **`scan-batch-perf` 계약 테스트가 dist 없이도 통과하던 문제를 고쳤어요(#210).** CLI가 모듈을 못 찾고 바로 끝나는데 테스트가 종료 코드를 안 봐서 node 기동 시간만 재고 통과했어요. 이제 dist가 없으면 빌드하라는 메시지와 함께 실패해요.
+- **재사용된 워커에 앞 파일의 `process.exitCode`가 남아 다음 파일이 깨지던 문제를 고쳤어요(#213).** `tests/env-setup.ts`가 파일마다 값을 비우고 시작해요.
+- **conductor 재시작 테스트가 macOS 러너에서 8초 타임아웃으로 흔들리던 문제를 고쳤어요(#202).** 하위 프로세스 헬퍼로 바꾸고 타임아웃을 넉넉히 잡았어요.
+
+### 검증 범위
+
+- #215는 로컬 리뷰를 4라운드 돌려 리뷰어 여섯 전부 승인으로 끝냈어요. 캐시를 비운 `pnpm gate`가 105초에 통과했고 타입 에러, lint 에러, 실패하는 테스트를 각각 넣으면 종료 코드 1로 끝나는 것도 확인했어요. `npm pack` 파일 목록은 도입 전후 2,595개로 같아요.
+- 테스트와 CI 속도 개선은 `docs/proposals/test-ci-speed.md`의 7단계를 전부 머지했어요. 단계마다 케이스 수가 그대로인지와 줄 커버리지 90.34%가 main과 같은지 확인했어요.
+
+### 남긴 것
+
+- 릴리스 워크플로의 verify 잡은 이번 배포가 Nx를 거친 gate의 첫 실행이에요. 러너에는 `.nx/cache`가 없어서 일곱 검사가 전부 실제로 돌아요.
+- 기본 테스트 타임아웃 20초를 다시 낮출지는 제안 문서의 열린 질문으로 남겨뒀어요. 느린 테스트가 새로 들어와도 타임아웃에 안 걸릴 수 있어서 느린 파일 요약 경고로 대신 보고 있어요.
+
 ## [0.165.0] - 2026-11-29
 
 ### Added
