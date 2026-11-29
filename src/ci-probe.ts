@@ -1,1 +1,2 @@
-export const probe: number = 'b'; debugger;
+export const probe = 1;
+debugger;
