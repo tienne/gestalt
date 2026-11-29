@@ -6,7 +6,9 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
-    fileParallelism: false,
+    // process.chdir을 쓰는 테스트가 있어서 threads 대신 프로세스를 따로 띄우는 forks를 쓴다
+    pool: 'forks',
+    fileParallelism: true,
     setupFiles: ['tests/env-setup.ts'],
     coverage: {
       provider: 'v8',
