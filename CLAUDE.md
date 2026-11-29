@@ -43,6 +43,7 @@ WebFetch 캐시 훅 → [`docs/webfetch-cache.md`](./docs/webfetch-cache.md)
 Codex 훅 지원 범위 → [`docs/codex-hooks.md`](./docs/codex-hooks.md)
 규칙과 스킬 동기화 → [`docs/agent-sync.md`](./docs/agent-sync.md)
 Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
+모듈 경계 → [`docs/module-boundaries.md`](./docs/module-boundaries.md)
 설계 제안 → [docs/proposals/](./docs/proposals/README.md)
 
 ## Role Agent 자동 라우팅
