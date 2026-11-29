@@ -35,6 +35,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:plugin-install": "vitest run --config vitest.plugin-install.config.ts",
+    "test:related": "tsx scripts/test-related.ts",
     "serve": "tsx bin/gestalt.ts serve",
     "bench": "tsx benchmarks/run.ts",
     "resolution-bench": "tsx benchmarks/run-resolution-benchmark.ts",
