@@ -41,6 +41,10 @@ jobs:
       - name: Format check
         run: pnpm format:check
 
+      # gate에는 있는데 postbuild에는 없어서 여기서 따로 돈다. 위 세 단계의 60초 기준에 안 끼게 뒤에 둔다
+      - name: Verify skill confusion
+        run: pnpm verify:skill-confusion
+
       - name: Build
         run: pnpm build
 
