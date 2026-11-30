@@ -198,7 +198,7 @@ state=$(gestalt review-loop state --pr <prNumber> --json) \
 
 남이 연 스레드는 세지 않는다. 그건 그 사람이 닫을 자리다.
 
-규칙과 경계 조건은 `packages/engine/src/review-loop/`에 있고 `tests/unit/review-loop/`이 지킨다. 이 표를 고치려면 거기를 함께 고친다.
+규칙과 경계 조건은 `packages/engine/src/review-loop/`에 있고 `packages/engine/tests/unit/review-loop/`이 지킨다. 이 표를 고치려면 거기를 함께 고친다.
 
 ## 단계를 건너뛰고 싶어질 때
 
