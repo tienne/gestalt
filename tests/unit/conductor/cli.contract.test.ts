@@ -205,6 +205,47 @@ describe('gestalt conductor', () => {
     expect(flags).toEqual({ [bug]: true, [subTask]: false, [deployed]: false, [running]: false });
   });
 
+  it('status JSON의 게이트에 주문 제목과 상태를 싣고 orders에서 빠진 done 주문도 찾는다', () => {
+    const stateDir = tempStateDir();
+    conductorOrderAddCommand({ stateDir, json: true, repo: 'acme/app', title: '끝난 주문' });
+    const done = (last()['order'] as { id: string }).id;
+    const store = ConductorStore.open(stateDir);
+    store.updateOrder(done, { status: 'done' });
+    const at = new Date().toISOString();
+    store.openGate({
+      id: 'gate-done',
+      type: 'merge',
+      status: 'open',
+      orderId: done,
+      reason: '머지 승인',
+      refs: [],
+      openedAt: at,
+    });
+    store.openGate({
+      id: 'gate-free',
+      type: 'no-procedure',
+      status: 'open',
+      reason: '절차 없음',
+      refs: [],
+      openedAt: at,
+    });
+
+    conductorStatusCommand({ stateDir, json: true });
+    const body = last();
+    expect(body['orders']).toEqual([]);
+    const gates = Object.fromEntries(
+      (body['gates'] as Record<string, unknown>[]).map((g) => [g['id'], g]),
+    );
+    expect(gates['gate-done']).toMatchObject({
+      orderId: done,
+      orderTitle: '끝난 주문',
+      orderStatus: 'done',
+    });
+    expect(gates['gate-free']).toMatchObject({ orderId: null });
+    expect(gates['gate-free']).not.toHaveProperty('orderTitle');
+    expect(gates['gate-free']).not.toHaveProperty('orderStatus');
+  });
+
   it('status JSON에 저장소 경로와 워커 워크트리를 찾을 값을 싣는다', () => {
     const stateDir = tempStateDir();
     conductorOrderAddCommand({ stateDir, json: true, repo: 'acme/app', title: '배너 고치기' });
