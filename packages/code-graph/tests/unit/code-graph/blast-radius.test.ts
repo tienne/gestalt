@@ -4,11 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
 import { computeBlastRadius } from '#code-graph/code-graph/blast-radius.js';
 import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
-import type {
-  CodeGraphNode,
-  CodeGraphEdge,
-  CoChangeLookup,
-} from '#code-graph/code-graph/types.js';
+import type { CodeGraphNode, CodeGraphEdge, CoChangeLookup } from '#code-graph/code-graph/types.js';
 
 function makeNode(id: string, filePath: string, isTest = false): CodeGraphNode {
   return {
