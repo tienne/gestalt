@@ -7,8 +7,13 @@ export const CLEANUP_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set([
   'failed',
   'cancelled',
 ]);
-/** 후속 Dispatch를 따라가는 최대 횟수. 넘기면 연결을 믿지 않고 보류한다 */
+/**
+ * 후속 Dispatch를 따라가는 최대 횟수. 넘기면 연결을 믿지 않고 보류한다.
+ * 저장소가 재생할 때도 이 값으로 증빙을 거르므로 줄이면 기존 로그의 증빙이 재생 때 빠진다
+ */
 export const MAX_HANDOFFS = 5;
+/** dispatch id로 받아들이는 꼴. 오르카가 주는 id는 `ctx_<16진수>`라 이 안에 든다 */
+export const SAFE_HANDLE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 export function cleanupDispatch(gate: Gate): string | undefined {
   if (gate.payload?.dispatchId) return gate.payload.dispatchId;
@@ -18,7 +23,9 @@ export function cleanupDispatch(gate: Gate): string | undefined {
 
 type OrcaWorkerEvidence = Extract<GateCompletionEvidence, { kind: 'orca-worker' }>;
 
-function settled(observed: OrcaWorkerCompletion): boolean {
+type Settled = OrcaWorkerCompletion & Pick<OrcaWorkerEvidence, 'state' | 'liveness'>;
+
+function settled(observed: OrcaWorkerCompletion): observed is Settled {
   return (
     (observed.state === 'stopped' || observed.state === 'succeeded') &&
     (observed.liveness === 'exited' || observed.liveness === 'gone')
@@ -31,6 +38,41 @@ function humanClear(observed: OrcaWorkerCompletion): boolean {
     observed.waitingOnHuman === 'no' ||
     observed.waitingOnHuman === 'unknown'
   );
+}
+
+/**
+ * 원래 Dispatch에서 handedOnTo를 따라 후속 Dispatch를 차례로 읽는다.
+ * 이미 본 id가 다시 나오거나 상한에 닿거나 받은 응답이 앞 Dispatch와 이어지지 않으면 거기서 멈춘다.
+ * 판정은 workerCompletion이 한다. 꼴이 이상한 id는 조회하지 않는다
+ */
+export async function completionChain(
+  first: OrcaWorkerCompletion,
+  read: (dispatchId: string) => Promise<OrcaWorkerCompletion>,
+): Promise<OrcaWorkerCompletion[] | { reason: string }> {
+  const chain = [first];
+  const seen = new Set([first.dispatchId]);
+  let prev = first;
+  while (prev.handedOnTo && !seen.has(prev.handedOnTo) && chain.length <= MAX_HANDOFFS) {
+    const id = prev.handedOnTo;
+    if (!SAFE_HANDLE.test(id)) return { reason: 'Orca 후속 Dispatch 식별자 꼴이 맞지 않아요' };
+    seen.add(id);
+    let next: OrcaWorkerCompletion;
+    try {
+      next = await read(id);
+    } catch {
+      return { reason: `Orca 후속 Dispatch ${id}의 종료 증빙을 조회하지 못했어요` };
+    }
+    chain.push(next);
+    if (
+      next.dispatchId !== id ||
+      next.followUpOf !== prev.dispatchId ||
+      next.runId !== first.runId ||
+      next.workspace !== first.workspace
+    )
+      break;
+    prev = next;
+  }
+  return chain;
 }
 
 /**
@@ -74,22 +116,28 @@ export function workerCompletion(
     };
   if (!chain.every(settled))
     return { reason: 'Orca에서 워커가 종료됐다는 근거를 확인하지 못했어요' };
-  if (owner.terminalState !== 'released' || !chain.every(humanClear))
+  // 소유권을 넘긴 Dispatch가 터미널 상태를 따로 들고 있으면 누가 정리했는지 갈리므로 받지 않는다
+  if (
+    owner.terminalState !== 'released' ||
+    chain.slice(0, -1).some((link) => link.terminalState !== undefined) ||
+    !chain.every(humanClear)
+  )
     return { reason: 'Orca 터미널 정리나 사람 확인이 남아 있어요' };
+  const [origin, ...handoffs] = chain;
   const evidence: OrcaWorkerEvidence = {
     kind: 'orca-worker',
     workerId: worker.id,
     dispatchId: worker.handle,
     runId: first.runId,
-    state: first.state as OrcaWorkerEvidence['state'],
-    liveness: first.liveness as OrcaWorkerEvidence['liveness'],
+    state: origin!.state,
+    liveness: origin!.liveness,
     terminalState: 'released',
   };
-  if (chain.length > 1)
-    evidence.handedOnTo = chain.slice(1).map((link) => ({
+  if (handoffs.length > 0)
+    evidence.handedOnTo = handoffs.map((link) => ({
       dispatchId: link.dispatchId!,
-      state: link.state as OrcaWorkerEvidence['state'],
-      liveness: link.liveness as OrcaWorkerEvidence['liveness'],
+      state: link.state,
+      liveness: link.liveness,
     }));
   return evidence;
 }

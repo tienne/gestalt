@@ -14,6 +14,7 @@ import {
   repoSkillPath,
 } from './intake.js';
 import { RESUME_MARKER } from './metrics.js';
+import { SAFE_HANDLE } from './worker-completion.js';
 import { real, worktreeField } from '#core/utils/parent-worktree.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
@@ -1771,9 +1772,6 @@ function surelyNotStarted(stdout: string): boolean {
   const residual = body['residualResources'];
   return status === 'failed' && Array.isArray(residual) && residual.length === 0;
 }
-
-/** dispatch id로 받아들이는 꼴. 오르카가 주는 id는 `ctx_<16진수>`라 이 안에 든다 */
-const SAFE_HANDLE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 /**
  * 사람에게 앞 워커를 멈추라고 안내할 문장을 짓는다. dispatch id는 오르카 응답에서 읽은 값이라
