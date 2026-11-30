@@ -21,7 +21,7 @@ import {
 } from '../../../src/conductor/orca-automation.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
 import { loadConfig } from '#core/core/config.js';
-import { cleanupStateDirs, tempStateDir } from './fixtures.js';
+import { cleanupStateDirs, tempStateDir, noShip } from './fixtures.js';
 
 vi.mock('../../../src/conductor/bot-handoff-coordination.js', async (original) => ({
   ...(await original<typeof import('../../../src/conductor/bot-handoff-coordination.js')>()),
@@ -478,7 +478,13 @@ console.log(JSON.stringify({ ok: true, result }));
     const { dir, deps, automation, run, approval } = fixture();
     const approve = await approval();
     const store = ConductorStore.open(dir);
-    const engine = { config: loadConfig().conductor, env: {}, launchers: {}, orcaAvailable: false };
+    const engine = {
+      config: loadConfig().conductor,
+      env: {},
+      launchers: {},
+      orcaAvailable: false,
+      readShip: noShip,
+    };
     const operate = (owner: typeof source) =>
       tick(store, engine, { force: true, admit: () => assertBotOwner(dir, owner) });
     const held = acquireLock(dir);

@@ -4,8 +4,12 @@ import { join } from 'node:path';
 import { ConductorStore } from '../../../src/conductor/store.js';
 import type { SlackClient } from '../../../src/conductor/slack.js';
 import type { Order, Worker } from '../../../src/conductor/types.js';
+import type { ShipReader } from '../../../src/conductor/resume.js';
 
 const made: string[] = [];
+
+/** ship 체크포인트 파일이 없는 것으로 본다. 기본 reader가 없어서 테스트가 git 없이 이걸 넘긴다 */
+export const noShip: ShipReader = () => ({ status: 'none' });
 
 export function slackSuccess(
   message: Parameters<SlackClient['post']>[0],

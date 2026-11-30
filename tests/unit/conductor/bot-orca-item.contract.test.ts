@@ -29,7 +29,7 @@ import {
 import { ConductorStore } from '../../../src/conductor/store.js';
 import type { Gate } from '../../../src/conductor/types.js';
 import { loadConfig } from '#core/core/config.js';
-import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import { cleanupStateDirs, order, tempStateDir, worker, noShip } from './fixtures.js';
 
 // 가상 레포, 봇, 승인자만 쓴다
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
@@ -538,6 +538,7 @@ describe('Orca 공식 승인 증빙 계약', () => {
       env: {},
       launchers: { 'orca-worktree': launcher },
       orcaAvailable: true,
+      readShip: noShip,
       readApprovalEvidence: async () => ({ head: sha, base: 'main', state: 'OPEN', draft: false }),
     };
     const append = store.append.bind(store);

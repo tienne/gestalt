@@ -23,7 +23,7 @@ import { detectStale } from '../../../src/conductor/resume.js';
 import type { ConductorConfig } from '../../../src/conductor/scheduler.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
 import type { Gate, Worker, WorkerKind } from '../../../src/conductor/types.js';
-import { cleanupStateDirs, clockedStore, order, worker } from './fixtures.js';
+import { cleanupStateDirs, clockedStore, order, worker, noShip } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
 
@@ -96,6 +96,7 @@ function fakeJira() {
 
 function engineDeps(over: Partial<EngineDeps> = {}): EngineDeps {
   return {
+    readShip: noShip,
     config,
     launchers: { 'git-worktree': fakeLauncher('git-worktree').launcher },
     orcaAvailable: false,

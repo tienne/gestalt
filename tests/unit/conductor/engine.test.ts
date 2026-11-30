@@ -75,6 +75,7 @@ import {
   slackSuccess,
   tempStateDir,
   worker,
+  noShip,
 } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
@@ -136,6 +137,7 @@ const openPrState: PrStateSource = { state: async () => ({ state: 'OPEN' }) };
 function deps(over: Partial<EngineDeps> = {}) {
   const git = fakeLauncher('git-worktree');
   const base: EngineDeps = {
+    readShip: noShip,
     config,
     launchers: { 'git-worktree': git.launcher },
     orcaAvailable: false,
@@ -2371,7 +2373,7 @@ describe('컨덕터 tick', () => {
     await tick(store, d, { force: true });
     expect(store.worker(wid)!.waiting).toBeDefined();
 
-    saveSkillCheckpoint(store, { workerId: wid, skill: 'solve', next: '다음 단계' });
+    saveSkillCheckpoint(store, { workerId: wid, skill: 'solve', next: '다음 단계' }, noShip);
     expect(store.worker(wid)!.waiting).toBeUndefined();
   });
 
@@ -2664,6 +2666,7 @@ describe('컨덕터 tick', () => {
     const { deps: base, git } = deps();
     // tick이 도는 사이에 다른 프로세스가 걷는 중인 것처럼 steal을 만든다
     const d: EngineDeps = {
+      readShip: noShip,
       ...base,
       launchers: {
         'git-worktree': {
@@ -2688,6 +2691,7 @@ describe('컨덕터 tick', () => {
     const steal = `${lock}.steal`;
     const { deps: base, git } = deps();
     const d: EngineDeps = {
+      readShip: noShip,
       ...base,
       launchers: {
         'git-worktree': {
