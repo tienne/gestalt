@@ -5,13 +5,14 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import {
   cleanupContractEnvs,
   conductor,
   contractEnv,
   lines,
   normalize,
+  order,
+  worker,
   writeUserConductorConfig,
   type ContractEnv,
 } from '../../helpers/conductor-contract.js';

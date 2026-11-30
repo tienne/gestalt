@@ -5,6 +5,12 @@ import { writeLastRun } from '#conductor/conductor/archive.js';
 import { runCli, type CliResult } from './cli.js';
 
 /**
+ * 계약 테스트가 쓰는 주문과 워커 픽스처. 테스트 파일마다 패키지 경로를 적지 않고 여기서만 가져온다.
+ * 픽스처 자리가 바뀌면 이 줄만 고치므로 계약 테스트 diff에는 기대값 변경만 남는다
+ */
+export { order, worker } from '../../packages/conductor/tests/unit/conductor/fixtures.js';
+
+/**
  * 컨덕터 CLI 계약 테스트의 공용 자리. 명령을 `gestalt conductor ...` 그대로 돌리고
  * 사용자 홈과 셸 환경이 끼지 않게 임시 홈, 상태 저장소, 가짜 오르카를 한 디렉토리 아래 둔다.
  */

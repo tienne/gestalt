@@ -10,12 +10,12 @@ import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
 import { acquireLock } from '#conductor/conductor/engine.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { writeFileSync } from 'node:fs';
-import { order } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import {
   cleanupContractEnvs,
   conductor,
   contractEnv,
   fakeOrca,
+  order,
   shot,
   type BotChat,
   type ContractEnv,

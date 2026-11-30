@@ -10,15 +10,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { acquireLock } from '#conductor/conductor/engine.js';
 import { recordHandoff, registerSession } from '#conductor/conductor/handoff.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import {
   cleanupContractEnvs,
   conductor,
   contractEnv,
   failingGh,
   fakeOrca,
+  order,
   shot,
   skipDailyArchive,
+  worker,
   writeUserConductorConfig,
   type ContractEnv,
 } from '../../helpers/conductor-contract.js';
