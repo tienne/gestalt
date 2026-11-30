@@ -2253,7 +2253,13 @@ function botDecisionStatus(gate: Gate) {
           : 'pending';
   const source = gate.decisionSource;
   const decided =
-    gate.decision === 'approved' ? '승인' : gate.decision === 'rejected' ? '거절' : gate.decision;
+    gate.decision === 'approved'
+      ? '승인'
+      : gate.decision === 'rejected'
+        ? '거절'
+        : gate.decision === 'superseded'
+          ? '사람 답 없이 닫음'
+          : gate.decision;
   const approvalLabel =
     gate.decisionVia?.kind === 'trusted-chat'
       ? '채팅 문구 승인'
