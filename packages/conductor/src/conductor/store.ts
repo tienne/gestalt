@@ -1,6 +1,7 @@
 import { claimPlanDestination } from '#engine/execute/plan-destination.js';
 import { real } from '#core/utils/parent-worktree.js';
 import { BOT_GATE_TYPES } from './trusted-chat-approval.js';
+import { MAX_HANDOFFS } from './worker-completion.js';
 import { randomUUID } from 'node:crypto';
 import {
   appendFileSync,
@@ -843,6 +844,7 @@ function completionMatches(
     return JSON.stringify(gate.approvedDeployment) === JSON.stringify(evidence.target);
   const worker = state.workers[evidence.workerId];
   return (
+    handoffsValid(evidence.dispatchId, evidence.handedOnTo) &&
     gate.type === 'no-procedure' &&
     gate.payload?.kind === 'cleanup-failed' &&
     gate.payload.workerId === evidence.workerId &&
@@ -852,6 +854,27 @@ function completionMatches(
     ['finished', 'failed', 'stopped'].includes(worker.status) &&
     !orderHasPendingSlack(state, worker.orderId)
   );
+}
+
+/** 넘겨받은 Dispatch 기록은 원래 Dispatch와 겹치지 않고 하나하나 종료 상태여야 한다. 로그에서 읽은 값이라 타입을 믿지 않는다 */
+function handoffsValid(dispatchId: string, handoffs: unknown): boolean {
+  if (handoffs === undefined) return true;
+  if (!Array.isArray(handoffs) || handoffs.length === 0 || handoffs.length > MAX_HANDOFFS)
+    return false;
+  const ids = new Set([dispatchId]);
+  for (const h of handoffs) {
+    if (
+      !isPlainObject(h) ||
+      typeof h.dispatchId !== 'string' ||
+      h.dispatchId === '' ||
+      ids.has(h.dispatchId) ||
+      (h.state !== 'stopped' && h.state !== 'succeeded') ||
+      (h.liveness !== 'exited' && h.liveness !== 'gone')
+    )
+      return false;
+    ids.add(h.dispatchId);
+  }
+  return true;
 }
 
 function endsWithoutNewline(path: string): boolean {

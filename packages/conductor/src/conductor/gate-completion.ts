@@ -12,6 +12,7 @@ import {
   CLEANUP_FAILED,
   CLEANUP_ORDER_STATUSES,
   cleanupDispatch,
+  completionChain,
   workerCompletion,
 } from './worker-completion.js';
 
@@ -124,7 +125,8 @@ export async function reconcileWorker(
       hold('Orca 조회 경로가 없어요');
       return;
     }
-    const evidence = workerCompletion(worker, observed);
+    const chain = await completionChain(observed, (id) => launcher!.completion!(worker, id));
+    const evidence = 'reason' in chain ? chain : workerCompletion(worker, chain);
     if ('reason' in evidence) {
       hold(evidence.reason);
       return;

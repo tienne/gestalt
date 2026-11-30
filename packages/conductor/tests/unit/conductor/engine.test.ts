@@ -56,6 +56,7 @@ import {
   type Launcher,
   type LaunchSpec,
   type ReleaseOptions,
+  type OrcaWorkerCompletion,
 } from '#conductor/conductor/launcher.js';
 import type { PrStateSource } from '#conductor/conductor/ownership.js';
 import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
@@ -1007,6 +1008,379 @@ describe('이미 끝난 배포와 워커의 게이트 증빙 대조', () => {
     expect(store.snapshot.gates[gate.id]?.completion?.evidence).toMatchObject({
       removedWorkspace: workspace,
     });
+  });
+});
+
+describe('터미널 소유권을 넘긴 Orca 워커 정리', () => {
+  const json = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
+  const workspace = 'repo-fixture::/tmp/orca-fixture/ord-worker-1';
+  const original = {
+    dispatchId: 'ctx_0123abcd',
+    runId: 'run-fixture',
+    state: 'succeeded',
+    liveness: 'exited',
+    handedOnTo: 'ctx_follow01',
+    workspace,
+    waitingOnHuman: 'unknown',
+  };
+  const followUp = {
+    dispatchId: 'ctx_follow01',
+    runId: 'run-fixture',
+    followUpOf: 'ctx_0123abcd',
+    state: 'succeeded',
+    liveness: 'exited',
+    terminalState: 'released',
+    workspace,
+    waitingOnHuman: 'unknown',
+  };
+
+  function cleanupGate(store: ConductorStore) {
+    store.addOrder(order({ id: 'ord-worker', repo: 'tienne/fixture', status: 'done' }));
+    store.startWorker(
+      worker('ord-worker', {
+        id: 'wrk-previous',
+        handle: 'ctx_0123abcd',
+        kind: 'orca-worktree',
+        status: 'finished',
+      }),
+    );
+    return openOrReuse(store, {
+      type: 'no-procedure',
+      reason: 'wrk-previous 정리에 실패했어요',
+      payload: {
+        kind: 'cleanup-failed',
+        workerId: 'wrk-previous',
+        orderId: 'ord-worker',
+        dispatchId: 'ctx_0123abcd',
+      },
+    }).gate;
+  }
+
+  it('후속 Dispatch가 종료하고 터미널을 해제했으면 승인 뒤 원래 워커에 증빙을 한 번만 남긴다', async () => {
+    const { store, now } = clockedStore();
+    const gate = cleanupGate(store);
+    const calls: string[][] = [];
+    const runner: CommandRunner = async (_cmd, args) => {
+      calls.push(args);
+      if (args[2] === '--dispatch=ctx_0123abcd') return json({ ok: true, result: original });
+      if (args[2] === '--dispatch=ctx_follow01') return json({ ok: true, result: followUp });
+      return { ...json({ ok: false, error: { code: 'selector_not_found' } }), code: 1 };
+    };
+    const { deps: d } = deps({
+      launchers: {
+        'orca-worktree': new OrcaLauncher({
+          orcaCommand: 'orca',
+          promptDir: tempStateDir(),
+          runner,
+        }),
+      },
+      config: { ...config, removeDoneOrcaWorktrees: true },
+    });
+    expect((await tick(store, d, { force: true })).warnings).toEqual([
+      expect.stringContaining(`${gate.id} 워커 정리 보류: 승인 결정이 없어요`),
+    ]);
+    expect(calls).toEqual([]);
+
+    resolveGate(store, gate.id, 'approved');
+    expect((await tick(store, d, { force: true })).warnings).toEqual([]);
+    expect(calls).toEqual([
+      ['orchestration', 'worker-show', '--dispatch=ctx_0123abcd', '--json'],
+      ['orchestration', 'worker-show', '--dispatch=ctx_follow01', '--json'],
+      ['worktree', 'show', '--worktree', `id:${workspace}`, '--json'],
+    ]);
+    expect(store.snapshot.gates[gate.id]?.completion?.evidence).toEqual({
+      kind: 'orca-worker',
+      workerId: 'wrk-previous',
+      dispatchId: 'ctx_0123abcd',
+      runId: 'run-fixture',
+      state: 'succeeded',
+      liveness: 'exited',
+      terminalState: 'released',
+      handedOnTo: [{ dispatchId: 'ctx_follow01', state: 'succeeded', liveness: 'exited' }],
+      removedWorkspace: workspace,
+    });
+    expect(store.worker('wrk-previous')?.status).toBe('released');
+
+    const reopened = ConductorStore.open(store.dir, { now });
+    expect(reopened.snapshot.gates[gate.id]?.completion).toEqual(
+      store.snapshot.gates[gate.id]?.completion,
+    );
+    expect((await tick(reopened, d, { force: true })).warnings).toEqual([]);
+    expect(calls).toHaveLength(3);
+  });
+
+  /**
+   * 원본 뒤로 후속 Dispatch n개가 차례로 소유권을 넘기는 연결.
+   * open이면 마지막도 다음 Dispatch를 가리켜 끝나지 않는다
+   */
+  function linked(n: number, open = false) {
+    const ids = ['ctx_0123abcd', ...Array.from({ length: n + 1 }, (_, i) => `ctx_link${i + 1}`)];
+    return Object.fromEntries(
+      ids.slice(1, n + 1).map((id, i) => {
+        const last = i === n - 1;
+        return [
+          id,
+          {
+            ...followUp,
+            dispatchId: id,
+            followUpOf: ids[i],
+            handedOnTo: last && !open ? undefined : ids[i + 2],
+            terminalState: last && !open ? 'released' : undefined,
+          },
+        ];
+      }),
+    );
+  }
+
+  /** 승인된 정리 게이트에 tick을 한 번 돌리고 Orca 조회 기록을 돌려준다 */
+  async function settle(overrides: Record<string, unknown>) {
+    const { store } = clockedStore();
+    const gate = cleanupGate(store);
+    resolveGate(store, gate.id, 'approved');
+    const shown: Record<string, unknown> = {
+      ctx_0123abcd: original,
+      ctx_follow01: followUp,
+      ...overrides,
+    };
+    const asked: string[] = [];
+    const launcher = fakeLauncher('orca-worktree');
+    launcher.launcher.completion = async (_w, dispatchId = 'ctx_0123abcd') => {
+      asked.push(dispatchId);
+      const result = shown[dispatchId];
+      if (!result) throw new Error('조회 실패');
+      return JSON.parse(JSON.stringify(result)) as OrcaWorkerCompletion;
+    };
+    launcher.launcher.workspaceRemoved = async () => true;
+    const { deps: d } = deps({ launchers: { 'orca-worktree': launcher.launcher } });
+    const { warnings } = await tick(store, d, { force: true });
+    return { store, gate, warnings, asked };
+  }
+
+  it.each([
+    [
+      '후속 워커가 아직 실행 중',
+      { ctx_follow01: { ...followUp, liveness: 'live' } },
+      /종료됐다는 근거/,
+    ],
+    ['후속 워커 실패 상태', { ctx_follow01: { ...followUp, state: 'failed' } }, /종료됐다는 근거/],
+    [
+      '후속 터미널이 남음',
+      { ctx_follow01: { ...followUp, terminalState: 'retained' } },
+      /터미널 정리/,
+    ],
+    [
+      '원본이 터미널을 쥔 채 넘김',
+      { ctx_0123abcd: { ...original, terminalState: 'retained' } },
+      /터미널 정리/,
+    ],
+    [
+      '후속 워커가 사람을 기다림',
+      { ctx_follow01: { ...followUp, waitingOnHuman: 'yes' } },
+      /사람 확인/,
+    ],
+    [
+      '후속이 원본을 가리키지 않음',
+      { ctx_follow01: { ...followUp, followUpOf: 'ctx_other001' } },
+      /같은 실행과 워크스페이스/,
+    ],
+    [
+      '다른 실행',
+      { ctx_follow01: { ...followUp, runId: 'run-other' } },
+      /같은 실행과 워크스페이스/,
+    ],
+    [
+      '다른 워크스페이스',
+      { ctx_follow01: { ...followUp, workspace: 'repo-fixture::/tmp/other/ord-worker-1' } },
+      /같은 실행과 워크스페이스/,
+    ],
+    [
+      '원본 워크스페이스 모름',
+      {
+        ctx_0123abcd: { ...original, workspace: undefined },
+        ctx_follow01: { ...followUp, workspace: undefined },
+      },
+      /같은 실행과 워크스페이스/,
+    ],
+    [
+      'Orca가 다른 Dispatch를 돌려줌',
+      { ctx_follow01: { ...followUp, dispatchId: 'ctx_other001' } },
+      /같은 실행과 워크스페이스/,
+    ],
+    [
+      '원본으로 되돌아오는 순환',
+      { ctx_follow01: { ...followUp, handedOnTo: 'ctx_0123abcd', terminalState: undefined } },
+      /순환/,
+    ],
+    [
+      '후속끼리 되돌아오는 순환',
+      {
+        ctx_0123abcd: { ...original, handedOnTo: 'ctx_link1' },
+        ...linked(2),
+        ctx_link2: { ...linked(2)['ctx_link2'], handedOnTo: 'ctx_link1', terminalState: undefined },
+      },
+      /순환/,
+    ],
+    [
+      '중간 후속이 아직 실행 중',
+      {
+        ctx_0123abcd: { ...original, handedOnTo: 'ctx_link1' },
+        ...linked(2),
+        ctx_link1: { ...linked(2)['ctx_link1'], liveness: 'live' },
+      },
+      /종료됐다는 근거/,
+    ],
+    ['후속 조회 실패', { ctx_follow01: undefined }, /종료 증빙을 조회/],
+  ] as const)('%s이면 원래 워커 정리를 보류한다', async (_name, overrides, reason) => {
+    const { store, gate, warnings } = await settle(overrides);
+    expect(warnings).toEqual([expect.stringMatching(reason)]);
+    expect(store.worker('wrk-previous')?.status).toBe('finished');
+    expect(store.snapshot.gates[gate.id]?.completion).toBeUndefined();
+  });
+
+  it.each([
+    ['후속이 다섯 번', 5],
+    ['후속이 두 번', 2],
+  ])('%s 이어져 마지막이 해제했으면 넘겨받은 Dispatch를 모두 증빙에 남긴다', async (_name, n) => {
+    const { store, gate, warnings, asked } = await settle({
+      ctx_0123abcd: { ...original, handedOnTo: 'ctx_link1' },
+      ...linked(n),
+    });
+    expect(warnings).toEqual([]);
+    expect(asked).toHaveLength(n + 1);
+    const evidence = store.snapshot.gates[gate.id]?.completion?.evidence;
+    expect(evidence && 'handedOnTo' in evidence && evidence.handedOnTo).toEqual(
+      Array.from({ length: n }, (_, i) => ({
+        dispatchId: `ctx_link${i + 1}`,
+        state: 'succeeded',
+        liveness: 'exited',
+      })),
+    );
+    expect(store.worker('wrk-previous')?.status).toBe('released');
+  });
+
+  it.each([
+    [
+      '여섯 번 넘게 이어지면',
+      { ctx_0123abcd: { ...original, handedOnTo: 'ctx_link1' }, ...linked(8, true) },
+      /5번 넘게/,
+      6,
+    ],
+    [
+      '원본이 자기 자신에게 넘기면',
+      { ctx_0123abcd: { ...original, handedOnTo: 'ctx_0123abcd' } },
+      /순환/,
+      1,
+    ],
+    [
+      '후속 식별자 꼴이 이상하면',
+      { ctx_0123abcd: { ...original, handedOnTo: '--x' } },
+      /식별자 꼴/,
+      1,
+    ],
+  ] as const)('%s 상한 안에서만 조회하고 보류한다', async (_name, overrides, reason, calls) => {
+    const { store, warnings, asked } = await settle(overrides);
+    expect(warnings).toEqual([expect.stringMatching(reason)]);
+    expect(asked).toHaveLength(calls);
+    expect(store.worker('wrk-previous')?.status).toBe('finished');
+  });
+
+  it('워크트리가 남아 있으면 후속 터미널이 해제됐어도 보류한다', async () => {
+    const { store } = clockedStore();
+    const gate = cleanupGate(store);
+    resolveGate(store, gate.id, 'approved');
+    const launcher = fakeLauncher('orca-worktree');
+    launcher.launcher.completion = async (_w, dispatchId) =>
+      dispatchId === 'ctx_follow01' ? followUp : original;
+    launcher.launcher.workspaceRemoved = async () => false;
+    const { deps: d } = deps({
+      launchers: { 'orca-worktree': launcher.launcher },
+      config: { ...config, removeDoneOrcaWorktrees: true },
+    });
+    expect((await tick(store, d, { force: true })).warnings).toEqual([
+      expect.stringMatching(/워크트리 정리 증빙/),
+    ]);
+    expect(store.snapshot.gates[gate.id]?.completion).toBeUndefined();
+  });
+
+  it('원본과 겹치거나 비어 있는 후속 기록은 저장소가 받지 않는다', () => {
+    const { store, now } = clockedStore();
+    const gate = cleanupGate(store);
+    resolveGate(store, gate.id, 'approved');
+    const evidence = {
+      kind: 'orca-worker' as const,
+      workerId: 'wrk-previous',
+      dispatchId: 'ctx_0123abcd',
+      runId: 'run-fixture',
+      state: 'succeeded' as const,
+      liveness: 'exited' as const,
+      terminalState: 'released' as const,
+    };
+    for (const handedOnTo of [
+      [],
+      [{ dispatchId: 'ctx_0123abcd', state: 'succeeded' as const, liveness: 'exited' as const }],
+    ])
+      expect(() =>
+        store.append({
+          type: 'gate-completed',
+          at: store.timestamp(),
+          gateId: gate.id,
+          evidence: { ...evidence, handedOnTo },
+        }),
+      ).toThrow(/완료를 남길 수 없는 게이트/);
+    expect(
+      ConductorStore.open(store.dir, { now }).snapshot.gates[gate.id]?.completion,
+    ).toBeUndefined();
+    expect(store.worker('wrk-previous')?.status).toBe('finished');
+
+    const handedOnTo = [
+      { dispatchId: 'ctx_follow01', state: 'succeeded' as const, liveness: 'exited' as const },
+    ];
+    store.append({
+      type: 'gate-completed',
+      at: store.timestamp(),
+      gateId: gate.id,
+      evidence: { ...evidence, handedOnTo },
+    });
+    expect(
+      ConductorStore.open(store.dir, { now }).snapshot.gates[gate.id]?.completion?.evidence,
+    ).toMatchObject({ handedOnTo });
+  });
+
+  it('후속 기록이 상한을 넘거나 종료 상태가 아니면 저장소가 받지 않는다', () => {
+    const { store } = clockedStore();
+    const gate = cleanupGate(store);
+    resolveGate(store, gate.id, 'approved');
+    const link = (i: number) => ({
+      dispatchId: `ctx_link${i}`,
+      state: 'succeeded' as const,
+      liveness: 'exited' as const,
+    });
+    const evidence = {
+      kind: 'orca-worker' as const,
+      workerId: 'wrk-previous',
+      dispatchId: 'ctx_0123abcd',
+      runId: 'run-fixture',
+      state: 'succeeded' as const,
+      liveness: 'exited' as const,
+      terminalState: 'released' as const,
+    };
+    const append = (handedOnTo: unknown) =>
+      store.append({
+        type: 'gate-completed',
+        at: store.timestamp(),
+        gateId: gate.id,
+        evidence: { ...evidence, handedOnTo } as typeof evidence,
+      });
+    for (const handedOnTo of [
+      Array.from({ length: 6 }, (_, i) => link(i + 1)),
+      [{ ...link(1), liveness: 'live' }],
+      [{ ...link(1), state: 'failed' }],
+      [{ ...link(1), dispatchId: '' }],
+      [link(1), link(1)],
+    ])
+      expect(() => append(handedOnTo)).toThrow(/완료를 남길 수 없는 게이트/);
+    append(Array.from({ length: 5 }, (_, i) => link(i + 1)));
+    expect(store.worker('wrk-previous')?.status).toBe('released');
   });
 });
 

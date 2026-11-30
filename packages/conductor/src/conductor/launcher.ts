@@ -14,6 +14,7 @@ import {
   repoSkillPath,
 } from './intake.js';
 import { RESUME_MARKER } from './metrics.js';
+import { SAFE_HANDLE } from './worker-completion.js';
 import { real, worktreeField } from '#core/utils/parent-worktree.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
@@ -147,8 +148,8 @@ export interface Launcher {
   probe?(worker: Worker): Promise<WorkerProbe>;
   /** 터미널이 살아 있는지와 출력 중인지만 본다. 출력을 넘겨 읽지 않아 probe보다 싸다 */
   peek?(worker: Worker): Promise<WorkerPeek>;
-  /** 오르카가 보고한 dispatch와 종료 상태를 읽는다 */
-  completion?(worker: Worker): Promise<OrcaWorkerCompletion>;
+  /** 오르카가 보고한 dispatch와 종료 상태를 읽는다. dispatchId를 주면 그 워커의 후속 Dispatch를 읽는다 */
+  completion?(worker: Worker, dispatchId?: string): Promise<OrcaWorkerCompletion>;
   workspaceRemoved?(worker: Worker, workspace: string): Promise<boolean>;
   /** 워커 워크트리 경로. 작업 내용(고친 파일, 트랜스크립트)을 찾는 데 쓴다 */
   worktreePath?(worker: Worker): Promise<string | undefined>;
@@ -162,6 +163,10 @@ export interface OrcaWorkerCompletion {
   terminalState?: string;
   waitingOnHuman?: string;
   workspace?: string;
+  /** 터미널 소유권을 넘겨받은 후속 Dispatch */
+  handedOnTo?: string;
+  /** 후속 Dispatch가 이어받은 앞 Dispatch */
+  followUpOf?: string;
 }
 
 /** 오르카가 아직 살아 있는 워커를 거두지 못했을 때 재시도할 수 있다 */
@@ -1482,9 +1487,9 @@ export class OrcaLauncher implements Launcher {
     return shown.activity === 'working' ? 'working' : 'live';
   }
 
-  async completion(worker: Worker): Promise<OrcaWorkerCompletion> {
+  async completion(worker: Worker, dispatchId?: string): Promise<OrcaWorkerCompletion> {
     if (!worker.handle) throw new Error('dispatch id가 없어요');
-    return this.show(worker);
+    return this.show(worker, dispatchId);
   }
 
   async workspaceRemoved(worker: Worker, workspace: string): Promise<boolean> {
@@ -1502,11 +1507,14 @@ export class OrcaLauncher implements Launcher {
     throw new Error('Orca에서 워크트리 정리 증빙을 읽지 못했어요');
   }
 
-  private async show(worker: Worker): Promise<OrcaWorkerCompletion & { activity?: string }> {
+  private async show(
+    worker: Worker,
+    dispatchId = worker.handle!,
+  ): Promise<OrcaWorkerCompletion & { activity?: string }> {
     const out = await mustRun(
       this.runner,
       this.opts.orcaCommand,
-      ['orchestration', 'worker-show', `--dispatch=${worker.handle!}`, '--json'],
+      ['orchestration', 'worker-show', `--dispatch=${dispatchId}`, '--json'],
       { timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS },
     );
     const r = resultOf(out);
@@ -1521,6 +1529,8 @@ export class OrcaLauncher implements Launcher {
         'terminalState',
         'waitingOnHuman',
         'workspace',
+        'handedOnTo',
+        'followUpOf',
       ]
         .map((key) => [key, stringField(r, key)])
         .filter(([, value]) => value !== undefined),
@@ -1762,9 +1772,6 @@ function surelyNotStarted(stdout: string): boolean {
   const residual = body['residualResources'];
   return status === 'failed' && Array.isArray(residual) && residual.length === 0;
 }
-
-/** dispatch id로 받아들이는 꼴. 오르카가 주는 id는 `ctx_<16진수>`라 이 안에 든다 */
-const SAFE_HANDLE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 /**
  * 사람에게 앞 워커를 멈추라고 안내할 문장을 짓는다. dispatch id는 오르카 응답에서 읽은 값이라
