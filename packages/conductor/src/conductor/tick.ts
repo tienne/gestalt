@@ -52,7 +52,7 @@ export interface TickRunOptions {
 }
 
 export interface TickDeps {
-  /** ship 체크포인트 읽기. 로컬 PR 대조는 이 패키지가 local-pr를 import하지 않아서 CLI가 끼운다 */
+  /** ship 체크포인트 읽기. 로컬 PR 대조는 이 패키지가 local-pr를 import하지 않아서 CLI가 넘겨준다 */
   readShip: ShipReader;
   /**
    * 테스트가 tick 끝 일일 보관의 settle 대기를 줄이는 자리. 운영에서는 워커가 덧붙이는 줄을 기다려야 해서

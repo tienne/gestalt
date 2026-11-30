@@ -118,7 +118,7 @@ export function assertBotOwner(dir: string, caller: BotOwner | undefined): void 
 }
 
 type BotCli = { command: string; run: CommandRunner };
-// targetBotOwner는 아직 env를 안 받아서 detectOrca의 기본값으로 찾는다
+// targetBotOwner는 env 없이 불러서 detectOrca가 process.env로 찾는다
 function botCli(env?: NodeJS.ProcessEnv): BotCli | undefined {
   const command = detectOrca(env);
   return command ? { command, run: execRunner } : undefined;
