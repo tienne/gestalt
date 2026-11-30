@@ -694,7 +694,7 @@ tick은 잠금을 놓은 뒤 하루에 한 번 보관과 운영 파일 정리, �
 - 한 워크트리에 세션이 여럿이면 워커 시작 시각 앞뒤 창 안에서 시작한 세션을 고른다. 재개한 회차는 다음 회차가 시작한 시각부터의 세션을 빼서 앞 회차가 뒤 회차 세션을 가져가지 않는다.
 - 서브에이전트는 자기 트랜스크립트를 `<세션 id>/subagents/agent-<id>.jsonl`에 쓰고 옆에 `agent-<id>.meta.json`을 둔다. 리더는 이 파일들을 읽지 않고 부모 세션에서 서브에이전트를 띄운 tool 호출과 그 결과만 본다.
 - 한 번에 파일 끝에서 2MB까지만 읽고 읽은 위치를 커서에 남겨 다음엔 새 줄만 읽는다. 처음 읽을 때 앞부분을 건너뛰면 `partial`이다.
-- 리더가 알아보는 tool 이름(서브에이전트, todo, 파일 쓰기, 셸)은 [`src/conductor/transcript-tools.ts`](../src/conductor/transcript-tools.ts) 한 곳에 표로 있다. Claude Code가 tool 이름을 바꾸면 여기만 고친다.
+- 리더가 알아보는 tool 이름(서브에이전트, todo, 파일 쓰기, 셸)은 [`packages/conductor/src/conductor/transcript-tools.ts`](../packages/conductor/src/conductor/transcript-tools.ts) 한 곳에 표로 있다. Claude Code가 tool 이름을 바꾸면 여기만 고친다.
 
 저장소의 `activity/` 아래 파일은 전부 0700 디렉토리에 0600으로 쓴다.
 

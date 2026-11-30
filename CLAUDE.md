@@ -51,9 +51,10 @@ Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
 아래 상황에서는 사용자가 명시적으로 에이전트를 지정하지 않아도 해당 에이전트를 proactively 사용한다. 기준 표는 [`plugin/skills/_shared/proactive-routing.md`](./plugin/skills/_shared/proactive-routing.md)에 있다 — 이 파일은 플러그인과 함께 배포되므로 다른 레포에 설치된 세션도 같은 표를 본다. `/agent [이름] "태스크"` 또는 `ges_agent` MCP 도구로 호출한다.
 
 ## Project Structure
-디렉토리 구성은 `ls src packages/core/src packages/engine/src plugin`으로 본다. 코드만 봐선 헷갈리는 자리만 적는다.
+디렉토리 구성은 `ls src packages/*/src plugin`으로 본다. 코드만 봐선 헷갈리는 자리만 적는다.
 - core 그룹(core, utils, events, resilience, llm, memory, registry, gestalt)은 워크스페이스 패키지 `packages/core`에 있고 밖에서는 `#core/` 접두어로 import한다. 따로 배포하지 않고 `@tienne/gestalt`에 함께 실린다. core 테스트는 `packages/core/tests`에 있고 core가 쓰는 의존성은 루트와 core `package.json` 양쪽에 같은 범위로 적는다. 그룹과 방향 규칙은 [`docs/module-boundaries.md`](./docs/module-boundaries.md)에 있다.
 - engine 그룹(interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync)은 `packages/engine`에 있고 밖에서는 `#engine/` 접두어로 import한다. 패키지 구성은 core와 같다. engine 안에서 core는 `packages/engine/package.json`의 `imports`가 `@gestalt/core/src/*`로 잇는다. 패키지 `src` 안에서는 상대 경로를, 패키지 `tests`에서는 접두어를 쓴다.
+- 기능 그룹 넷은 같은 방식으로 떼어낸 패키지다. local-pr(local-pr, local-pr-web)은 `packages/local-pr`, peer는 `packages/peer`, code-graph(code-graph, knowledge-base, graph-viz)는 `packages/code-graph`, conductor(conductor, conductor-web)는 `packages/conductor`에 있고 밖에서는 그룹 이름 접두어(`#local-pr/`, `#peer/`, `#code-graph/`, `#conductor/`)로 import한다. 기능 그룹끼리는 서로 부르지 않고 루트 `src`도 부르지 않는다. viewer 그룹(digest, lens, visual-system, architecture, research)과 apps(cli, mcp)는 루트 `src`에 남아 있다.
 - `packages/engine/src/skills/`는 Skill System 엔진(SKILL.md 파서와 실행기)이고 최상위 `skills/`와는 별개다.
 - `packages/engine/src/agent/`의 레지스트리는 tier→모델 해석을 하지 않는다. 그건 MCP 핸들러가 담당한다.
 - `packages/engine/src/explain/`은 판정 구조만 humanize에서 빌려 쓴다.
