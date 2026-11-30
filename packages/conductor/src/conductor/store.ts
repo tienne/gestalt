@@ -842,7 +842,11 @@ function completionMatches(
   if (evidence.kind === 'github-deployment')
     return JSON.stringify(gate.approvedDeployment) === JSON.stringify(evidence.target);
   const worker = state.workers[evidence.workerId];
+  const handoffs = evidence.handedOnTo?.map((h) => h.dispatchId);
   return (
+    (handoffs === undefined ||
+      (handoffs.length > 0 &&
+        new Set([evidence.dispatchId, ...handoffs]).size === handoffs.length + 1)) &&
     gate.type === 'no-procedure' &&
     gate.payload?.kind === 'cleanup-failed' &&
     gate.payload.workerId === evidence.workerId &&

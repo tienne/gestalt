@@ -277,7 +277,14 @@ export type GateCompletionEvidence =
       runId: string;
       state: 'stopped' | 'succeeded';
       liveness: 'exited' | 'gone';
+      /** 터미널을 마지막으로 가진 Dispatch가 해제했다. handedOnTo가 있으면 그 마지막 항목이 소유자다 */
       terminalState: 'released';
+      /** 터미널 소유권을 넘겨받은 후속 Dispatch를 넘긴 순서대로 적는다 */
+      handedOnTo?: {
+        dispatchId: string;
+        state: 'stopped' | 'succeeded';
+        liveness: 'exited' | 'gone';
+      }[];
       removedWorkspace?: string;
     };
 

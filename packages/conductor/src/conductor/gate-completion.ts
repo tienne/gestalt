@@ -11,6 +11,7 @@ import type { Gate, Worker } from './types.js';
 import {
   CLEANUP_FAILED,
   CLEANUP_ORDER_STATUSES,
+  MAX_HANDOFFS,
   cleanupDispatch,
   workerCompletion,
 } from './worker-completion.js';
@@ -124,7 +125,17 @@ export async function reconcileWorker(
       hold('Orca 조회 경로가 없어요');
       return;
     }
-    const evidence = workerCompletion(worker, observed);
+    const chain = [observed];
+    const seen = new Set([observed.dispatchId]);
+    for (
+      let next = observed.handedOnTo;
+      next && !seen.has(next) && chain.length <= MAX_HANDOFFS;
+      next = chain.at(-1)!.handedOnTo
+    ) {
+      seen.add(next);
+      chain.push(await launcher!.completion!(worker, next));
+    }
+    const evidence = workerCompletion(worker, chain);
     if ('reason' in evidence) {
       hold(evidence.reason);
       return;
