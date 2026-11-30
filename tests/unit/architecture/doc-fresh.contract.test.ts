@@ -8,8 +8,8 @@ import {
   isAged,
   lastTouched,
   summarizeFreshness,
-} from '../../../src/architecture/doc-fresh.js';
-import { parseArchitectureIr } from '../../../src/architecture/ir-schema.js';
+} from '#viewer/architecture/doc-fresh.js';
+import { parseArchitectureIr } from '#viewer/architecture/ir-schema.js';
 import { handleArchitecturePassthrough } from '../../../src/mcp/tools/architecture-passthrough.js';
 import { knowledgeIr } from '../../fixtures/architecture-categories/knowledge.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';

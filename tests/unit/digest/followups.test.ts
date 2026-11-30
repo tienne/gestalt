@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { findFollowupCandidates } from '../../../src/digest/followups.js';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { type Report } from '../../../src/digest/schema.js';
+import { findFollowupCandidates } from '#viewer/digest/followups.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { type Report } from '#viewer/digest/schema.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 
 function setup() {

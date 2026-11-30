@@ -12,14 +12,14 @@ import {
   type DrillLevel,
   type Evidence,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import {
   CARD_DESC_LINE,
   CARD_DESC_MAX_LINES,
   OUTSIDE_PER_SIDE,
   ROOT_COLLAPSE_MIN_CARDS,
   ROOT_COLLAPSE_MIN_CHUNKS,
-} from '../../../src/architecture/layout-tuning.js';
+} from '#viewer/architecture/layout-tuning.js';
 import { LEGACY_IRS, renderBoth } from '../../fixtures/architecture-legacy/render.js';
 import { harnessIr, partnerIr, webIr } from '../../fixtures/architecture-legacy/irs.js';
 import { infraIr } from '../../fixtures/architecture-categories/infra.js';

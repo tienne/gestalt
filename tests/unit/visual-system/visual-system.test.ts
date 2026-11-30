@@ -7,21 +7,21 @@ import {
   resolveColorTheme,
   updateSelection,
 } from '#core/core/theme/color.js';
-import { checkAllThemes, checkThemeContrast } from '../../../src/visual-system/contrast.js';
-import { buildDocsSite } from '../../../src/visual-system/docs-site.js';
-import { diagramMotionCss } from '../../../src/digest/diagram-css.js';
-import { examples } from '../../../src/visual-system/examples.js';
+import { checkAllThemes, checkThemeContrast } from '#viewer/visual-system/contrast.js';
+import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
+import { diagramMotionCss } from '#viewer/digest/diagram-css.js';
+import { examples } from '#viewer/visual-system/examples.js';
 import {
   VISUAL_STEP_JS,
   WIDGET_RUNTIME_JS,
   themeRuntimeJs,
-} from '../../../src/visual-system/runtime.js';
-import { SCREENS, type ScreenEntry } from '../../../src/visual-system/inventory.js';
+} from '#viewer/visual-system/runtime.js';
+import { SCREENS, type ScreenEntry } from '#viewer/visual-system/inventory.js';
 import {
   screenProgressProblems,
   statusBadgeProblems,
   verifyVisualSystem,
-} from '../../../src/visual-system/verify.js';
+} from '#viewer/visual-system/verify.js';
 
 describe('컬러 시스템', () => {
   it('배경 6개와 강조색 34개를 따로 고른다', () => {
@@ -167,7 +167,7 @@ describe('화면 이행 순서', () => {
 
 describe('렌더러 링크 스킴', () => {
   it('출처와 인용 링크는 허용한 스킴만 남기고 나머지는 #으로 바꾼다', async () => {
-    const { quoteCard, sourceCite } = await import('../../../src/visual-system/render.js');
+    const { quoteCard, sourceCite } = await import('#viewer/visual-system/render.js');
     const quote = quoteCard({ quote: 'q', source: { label: 's', href: 'javascript:alert(1)' } });
     const cite = sourceCite({
       text: 't',
@@ -182,7 +182,7 @@ describe('렌더러 링크 스킴', () => {
   });
 
   it('루트 상대 경로만 통과하고 다른 호스트로 나가는 경로는 #으로 바꾼다', async () => {
-    const { sourceCite } = await import('../../../src/visual-system/render.js');
+    const { sourceCite } = await import('#viewer/visual-system/render.js');
     const hrefOf = (href: string) =>
       sourceCite({ text: 't', cites: [{ label: 'a', href }] }).match(/href="([^"]*)"/)![1];
     for (const h of [

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { lintDigest, lintErrors, type DigestIssue } from '../../../src/digest/lint.js';
-import { extractProse } from '../../../src/digest/prose.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { parseDigest, primerSchema, type Report } from '../../../src/digest/schema.js';
+import { lintDigest, lintErrors, type DigestIssue } from '#viewer/digest/lint.js';
+import { extractProse } from '#viewer/digest/prose.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { parseDigest, primerSchema, type Report } from '#viewer/digest/schema.js';
 import { sampleDigest, sampleTranscript } from '../digest/fixture.js';
 import { lensDigest, lensReport, lensSource } from './fixture.js';
 import { deployTranscript, parcel } from './deploy-fixture.js';

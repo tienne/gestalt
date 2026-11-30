@@ -8,7 +8,7 @@ import {
   ARCHITECTURE_DIR,
   IGNORED_FILE_TRACKED,
   PUBLIC_IGNORE_PATTERNS,
-} from '../../../src/architecture/commit-policy.js';
+} from '#viewer/architecture/commit-policy.js';
 
 let root: string;
 

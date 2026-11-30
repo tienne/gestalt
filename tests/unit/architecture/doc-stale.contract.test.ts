@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ScannedDoc } from '../../../src/architecture/doc-scan.js';
-import { findStaleDocs } from '../../../src/architecture/doc-stale.js';
-import type { ArchitectureIr } from '../../../src/architecture/index.js';
+import type { ScannedDoc } from '#viewer/architecture/doc-scan.js';
+import { findStaleDocs } from '#viewer/architecture/doc-stale.js';
+import type { ArchitectureIr } from '#viewer/architecture/index.js';
 import { handleArchitecturePassthrough } from '../../../src/mcp/tools/architecture-passthrough.js';
 import { base, code, node } from '../../fixtures/architecture-categories/common.js';
 

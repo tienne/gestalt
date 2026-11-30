@@ -10,8 +10,8 @@ import {
   type ArchitectureIr,
   type FlowStep,
   type FlowTransition,
-} from '../../../src/architecture/index.js';
-import { deriveLifecycle } from '../../../src/architecture/lifecycle-layout.js';
+} from '#viewer/architecture/index.js';
+import { deriveLifecycle } from '#viewer/architecture/lifecycle-layout.js';
 import { flowIr, harnessIr, webIr } from '../../fixtures/architecture-legacy/irs.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
 

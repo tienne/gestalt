@@ -3,8 +3,8 @@ import {
   buildSummaryTables,
   renderResearchHtml,
   type LoadedImage,
-} from '../../../src/research/render-html.js';
-import { lintResearch, parseResearch, type Research } from '../../../src/research/schema.js';
+} from '#viewer/research/render-html.js';
+import { lintResearch, parseResearch, type Research } from '#viewer/research/schema.js';
 import { sampleResearch } from './fixture.js';
 
 const png: LoadedImage = { mime: 'image/png', data: Buffer.from('fake-png-bytes') };

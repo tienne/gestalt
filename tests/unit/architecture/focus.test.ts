@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOCUS_SOURCE } from '../../../src/architecture/focus.js';
+import { FOCUS_SOURCE } from '#viewer/architecture/focus.js';
 
 interface Edge {
   id: string;

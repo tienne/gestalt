@@ -2,12 +2,12 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { DIGEST_COLOR_STORAGE_KEY, THEME_BOOT_JS } from '#core/core/theme/theme-color.js';
 import { DEFAULT_THEME } from '#core/core/theme/color.js';
-import { themeRuntimeJs } from '../../../src/visual-system/runtime.js';
+import { themeRuntimeJs } from '#viewer/visual-system/runtime.js';
 import {
   PRESENTATION_STORAGE_KEY,
   PRESENTATION_THEMES,
   presentationThemeBlock,
-} from '../../../src/visual-system/presentation.js';
+} from '#viewer/visual-system/presentation.js';
 
 function fakeBrowser(stored: Record<string, string>, search = '') {
   const attrs: Record<string, string> = {};

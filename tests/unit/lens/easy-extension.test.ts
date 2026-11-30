@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Extension } from '../../../src/digest/blocks.js';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown, renderExtensionMarkdown } from '../../../src/digest/render-md.js';
-import { pairIndex } from '../../../src/digest/reports.js';
-import type { Report } from '../../../src/digest/schema.js';
+import type { Extension } from '#viewer/digest/blocks.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown, renderExtensionMarkdown } from '#viewer/digest/render-md.js';
+import { pairIndex } from '#viewer/digest/reports.js';
+import type { Report } from '#viewer/digest/schema.js';
 import { lensDigest, lensReport, lensSource, lensTranscript } from './fixture.js';
 
 // 렌즈 스킬이 보통 리포트를 풀어 쓴 쉬운 리포트. 뼈대와 출처, 렌즈 칸의 숫자는 그대로 두고 글만 바꾼다

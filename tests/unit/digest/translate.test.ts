@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTranslation } from '../../../src/digest/translate.js';
+import { applyTranslation } from '#viewer/digest/translate.js';
 import { sampleTranscript } from './fixture.js';
 
 describe('applyTranslation', () => {

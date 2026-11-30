@@ -10,8 +10,8 @@ import {
   findRenames,
   readHead,
   viewFreshness,
-} from '../../../src/architecture/git-facts.js';
-import type { ArchitectureIr } from '../../../src/architecture/types.js';
+} from '#viewer/architecture/git-facts.js';
+import type { ArchitectureIr } from '#viewer/architecture/types.js';
 
 let root: string;
 

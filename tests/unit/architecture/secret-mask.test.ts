@@ -6,8 +6,8 @@ import {
   maskSecrets,
   maskWarningMessages,
   secretMaskedWarnings,
-} from '../../../src/architecture/secret-mask.js';
-import type { ArchitectureIr } from '../../../src/architecture/types.js';
+} from '#viewer/architecture/secret-mask.js';
+import type { ArchitectureIr } from '#viewer/architecture/types.js';
 import { FAKE_TOKEN, noise } from './fake-secrets.js';
 
 const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';

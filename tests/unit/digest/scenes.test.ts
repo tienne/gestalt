@@ -8,12 +8,12 @@ import {
   frameFileName,
   parseShowinfo,
   shotFileName,
-} from '../../../src/digest/frames.js';
-import { lintDigest, lintErrors, type DigestIssue } from '../../../src/digest/lint.js';
-import { mergeExtension, mergeReport } from '../../../src/digest/merge.js';
-import { renderToFiles } from '../../../src/digest/render.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
+} from '#viewer/digest/frames.js';
+import { lintDigest, lintErrors, type DigestIssue } from '#viewer/digest/lint.js';
+import { mergeExtension, mergeReport } from '#viewer/digest/merge.js';
+import { renderToFiles } from '#viewer/digest/render.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
 import {
   MAX_SCENES,
   ocrScenes,
@@ -23,11 +23,11 @@ import {
   textChange,
   textHead,
   thinSceneTimes,
-} from '../../../src/digest/scenes.js';
-import { parseDigest, type Digest, type Shot } from '../../../src/digest/schema.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import type { OcrFile } from '../../../src/digest/ocr.js';
-import type { RunCommand } from '../../../src/digest/ytdlp.js';
+} from '#viewer/digest/scenes.js';
+import { parseDigest, type Digest, type Shot } from '#viewer/digest/schema.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import type { OcrFile } from '#viewer/digest/ocr.js';
+import type { RunCommand } from '#viewer/digest/ytdlp.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const tmpDirs: string[] = [];

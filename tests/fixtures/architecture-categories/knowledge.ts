@@ -3,7 +3,7 @@ import type {
   ArchitectureNode,
   DocInfo,
   Evidence,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import { base, edge } from './common.js';
 
 // 가짜 지식 레포 acme-kb와 디자인 레포 acme-design. 문서 근거는 private이라 공유본에서 출처가 가려진다

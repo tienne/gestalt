@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LENS_VENV } from '../../../src/lens/python.js';
-import { WEB_EXTRACT_PY } from '../../../src/lens/web-extract-py.js';
+import { LENS_VENV } from '#viewer/lens/python.js';
+import { WEB_EXTRACT_PY } from '#viewer/lens/web-extract-py.js';
 
 const python = join(LENS_VENV, 'bin', 'python');
 // trafilatura는 렌즈 가상환경에만 있다. 없는 머신에서는 건너뛴다

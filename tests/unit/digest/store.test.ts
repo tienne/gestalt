@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DigestStore, isValidSlug, slugFromMeta } from '../../../src/digest/index.js';
+import { DigestStore, isValidSlug, slugFromMeta } from '#viewer/digest/index.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const tmpDirs: string[] = [];

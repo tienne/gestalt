@@ -7,7 +7,7 @@ import {
   handleResearchPassthrough,
   type ResearchHandlerOptions,
 } from '../../../src/mcp/tools/research-passthrough.js';
-import type { OcrResult } from '../../../src/research/pii-image.js';
+import type { OcrResult } from '#viewer/research/pii-image.js';
 
 const BUILTIN = resolve('plugin/research-sources');
 const tmpDirs: string[] = [];
@@ -634,8 +634,8 @@ describe('ges_research action=prose_extract, prose_apply', () => {
   async function setup() {
     const repo = tmpHome();
     const { sampleResearch } = await import('../research/fixture.js');
-    const { parseResearch } = await import('../../../src/research/index.js');
-    const { ResearchStore } = await import('../../../src/research/store.js');
+    const { parseResearch } = await import('#viewer/research/index.js');
+    const { ResearchStore } = await import('#viewer/research/store.js');
     const parsedIr = parseResearch(sampleResearch());
     if (!parsedIr.ok) throw new Error('픽스처 파싱 실패');
     const store = new ResearchStore(repo);
@@ -703,7 +703,7 @@ describe('ges_research action=prose_extract, prose_apply', () => {
       repo,
       {},
     );
-    const { parseResearch } = await import('../../../src/research/index.js');
+    const { parseResearch } = await import('#viewer/research/index.js');
     expect(parseResearch(JSON.parse(readFileSync(jsonPath, 'utf8'))).ok).toBe(true);
   });
 

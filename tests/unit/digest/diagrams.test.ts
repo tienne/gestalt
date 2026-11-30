@@ -17,10 +17,10 @@ import {
   type Diagram,
   type Digest,
   type Extension,
-} from '../../../src/digest/index.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { WHEN_MAX } from '../../../src/digest/svg.js';
-import { renderDigestMarkdown, renderExtensionMarkdown } from '../../../src/digest/render-md.js';
+} from '#viewer/digest/index.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { WHEN_MAX } from '#viewer/digest/svg.js';
+import { renderDigestMarkdown, renderExtensionMarkdown } from '#viewer/digest/render-md.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 
 const sec = (c: { key: number }) => c.key * 5;

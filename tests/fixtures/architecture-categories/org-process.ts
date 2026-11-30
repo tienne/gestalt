@@ -1,4 +1,4 @@
-import type { ArchitectureIr } from '../../../src/architecture/index.js';
+import type { ArchitectureIr } from '#viewer/architecture/index.js';
 import { base, doc, edge, node, user } from './common.js';
 
 /** 매장 직원이 환불을 받아 점장이 승인하고 본사 정산 담당에게 넘기는 조직도. 근거는 문서와 사용자 확인뿐이다 */

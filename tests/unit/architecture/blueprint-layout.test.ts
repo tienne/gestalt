@@ -3,13 +3,13 @@ import {
   parseArchitectureIr,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import {
   BLUEPRINT_CARDS_PER_CELL,
   computeBlueprintLayout,
   deriveBlueprint,
   type BlueprintModel,
-} from '../../../src/architecture/blueprint-layout.js';
+} from '#viewer/architecture/blueprint-layout.js';
 import { flowIr } from '../../fixtures/architecture-legacy/irs.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
 import { refundApprovalIr } from '../../fixtures/architecture-categories/process.js';

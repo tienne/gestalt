@@ -9,9 +9,9 @@ import {
   iconModeFromEnv,
   resolveVendorIcons,
   type IconMode,
-} from '../../../src/architecture/vendor-icons.js';
-import { vendorIconKey } from '../../../src/architecture/vendor-icon-keys.js';
-import { MAX_PKG_BYTES, NEGATIVE_TTL_MS } from '../../../src/architecture/vendor-icon-cache.js';
+} from '#viewer/architecture/vendor-icons.js';
+import { vendorIconKey } from '#viewer/architecture/vendor-icon-keys.js';
+import { MAX_PKG_BYTES, NEGATIVE_TTL_MS } from '#viewer/architecture/vendor-icon-cache.js';
 
 const SVG = (tag: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg"><title>${tag}</title></svg>`;

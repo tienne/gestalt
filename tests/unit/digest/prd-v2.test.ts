@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { lintPrdView } from '../../../src/digest/lint-prd.js';
-import { collectPrdGaps, hasBaselineNumber } from '../../../src/digest/lint-prd-gaps.js';
-import { parsePrdView, PRD_SCHEMA_VERSION } from '../../../src/digest/prd-schema.js';
-import { sourceFromText, classifyLines } from '../../../src/digest/prd-source.js';
-import { slugFromSource } from '../../../src/digest/prd-store.js';
-import { renderPrdHtml } from '../../../src/digest/render-prd.js';
+import { lintPrdView } from '#viewer/digest/lint-prd.js';
+import { collectPrdGaps, hasBaselineNumber } from '#viewer/digest/lint-prd-gaps.js';
+import { parsePrdView, PRD_SCHEMA_VERSION } from '#viewer/digest/prd-schema.js';
+import { sourceFromText, classifyLines } from '#viewer/digest/prd-source.js';
+import { slugFromSource } from '#viewer/digest/prd-store.js';
+import { renderPrdHtml } from '#viewer/digest/render-prd.js';
 import { sampleSource, sampleV2, sampleView } from './prd-fixture.js';
 
 const requirement = (v: ReturnType<typeof sampleV2>['view']) => {

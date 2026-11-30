@@ -4,7 +4,7 @@ import { request } from 'node:http';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DIGEST_CSP, DigestServer, parseByteRange } from '../../../src/digest/server.js';
+import { DIGEST_CSP, DigestServer, parseByteRange } from '#viewer/digest/server.js';
 import { sampleTranscript } from './fixture.js';
 
 const cleanups: Array<() => Promise<void> | void> = [];

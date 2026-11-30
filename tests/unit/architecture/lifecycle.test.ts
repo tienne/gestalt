@@ -4,13 +4,13 @@ import {
   validateArchitectureIr,
   type ArchitectureFlow,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import {
   computeLifecycleLayout,
   deriveLifecycle,
   lifecycleCounts,
   lifecycleOverBudget,
-} from '../../../src/architecture/lifecycle-layout.js';
+} from '#viewer/architecture/lifecycle-layout.js';
 import { flowIr } from '../../fixtures/architecture-legacy/irs.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
 

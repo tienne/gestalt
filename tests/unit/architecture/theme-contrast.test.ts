@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DRILL_CSS, renderCss, PRODUCT_PALETTE } from '../../../src/architecture/html-theme.js';
-import { BUILTIN_PACKS, vocabularyOf } from '../../../src/architecture/packs/index.js';
+import { DRILL_CSS, renderCss, PRODUCT_PALETTE } from '#viewer/architecture/html-theme.js';
+import { BUILTIN_PACKS, vocabularyOf } from '#viewer/architecture/packs/index.js';
 import {
   ALL_THEMES,
   contrast,

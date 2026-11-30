@@ -11,7 +11,7 @@ import {
   presentationContrast,
   presentationThemeBlock,
   syncPresentationTemplate,
-} from '../../../src/visual-system/presentation.js';
+} from '#viewer/visual-system/presentation.js';
 
 const dir = resolve('plugin/role-agents/presentation-designer/templates');
 const read = (id: string) => readFileSync(resolve(dir, `${id}.html`), 'utf8');

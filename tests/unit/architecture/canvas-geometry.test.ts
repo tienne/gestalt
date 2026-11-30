@@ -4,8 +4,8 @@ import {
   CANVAS_PAD_X,
   routeCanvas,
   type RouteInput,
-} from '../../../src/architecture/canvas-geometry.js';
-import type { LayoutResult } from '../../../src/architecture/layout.js';
+} from '#viewer/architecture/canvas-geometry.js';
+import type { LayoutResult } from '#viewer/architecture/layout.js';
 
 function layout(): LayoutResult {
   return {

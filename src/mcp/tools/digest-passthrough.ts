@@ -1,18 +1,18 @@
-import { readSlideContext } from '../../digest/slides.js';
+import { readSlideContext } from '#viewer/digest/slides.js';
 import { resolve } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
-import { extensionKey } from '../../digest/blocks.js';
-import { commentsMap } from '../../digest/comments.js';
-import { lensSourceForLint } from '../../digest/lens-source.js';
-import { knowledgeContext } from '../../digest/lint-lens-context.js';
-import { sceneSecs } from '../../digest/scenes.js';
-import { lintDigest, lintErrors, type DigestLintOptions } from '../../digest/lint.js';
-import { applyProse, extractProse } from '../../digest/prose.js';
-import { reportKey } from '../../digest/reports.js';
-import { DigestLintError, DigestLoadError, renderToFiles } from '../../digest/render.js';
-import { parseDigest, type Digest, type Transcript } from '../../digest/schema.js';
-import { DigestStore, isValidSlug } from '../../digest/store.js';
-import { loadDigestTemplates, templateMap, type TemplateLoad } from '../../digest/templates.js';
+import { extensionKey } from '#viewer/digest/blocks.js';
+import { commentsMap } from '#viewer/digest/comments.js';
+import { lensSourceForLint } from '#viewer/digest/lens-source.js';
+import { knowledgeContext } from '#viewer/digest/lint-lens-context.js';
+import { sceneSecs } from '#viewer/digest/scenes.js';
+import { lintDigest, lintErrors, type DigestLintOptions } from '#viewer/digest/lint.js';
+import { applyProse, extractProse } from '#viewer/digest/prose.js';
+import { reportKey } from '#viewer/digest/reports.js';
+import { DigestLintError, DigestLoadError, renderToFiles } from '#viewer/digest/render.js';
+import { parseDigest, type Digest, type Transcript } from '#viewer/digest/schema.js';
+import { DigestStore, isValidSlug } from '#viewer/digest/store.js';
+import { loadDigestTemplates, templateMap, type TemplateLoad } from '#viewer/digest/templates.js';
 import type { DigestInput } from '../schemas.js';
 
 interface DigestFailure {

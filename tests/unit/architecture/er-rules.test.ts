@@ -14,15 +14,15 @@ import {
   type Evidence,
   type NodeColumn,
   type ProjectionSlice,
-} from '../../../src/architecture/index.js';
-import { computeArchitectureDelta, type DeltaSnapshot } from '../../../src/architecture/delta.js';
+} from '#viewer/architecture/index.js';
+import { computeArchitectureDelta, type DeltaSnapshot } from '#viewer/architecture/delta.js';
 import {
   ER_BUDGET,
   computeErLayout,
   deriveEr,
   erCounts,
   erOverBudget,
-} from '../../../src/architecture/er-layout.js';
+} from '#viewer/architecture/er-layout.js';
 import { architectureInputSchema } from '../../../src/mcp/schemas.js';
 import { handleArchitecturePassthrough } from '../../../src/mcp/tools/architecture-passthrough.js';
 import { flowIr, harnessIr, webIr } from '../../fixtures/architecture-legacy/irs.js';

@@ -7,14 +7,14 @@ import { afterEach } from 'vitest';
 import {
   ArchitectureLiveServer,
   type ArchitectureLiveServerDeps,
-} from '../../../src/architecture/live-server.js';
-import { liveConnectSrc } from '../../../src/architecture/live-port.js';
+} from '#viewer/architecture/live-server.js';
+import { liveConnectSrc } from '#viewer/architecture/live-port.js';
 import type {
   ArchitectureEdge,
   ArchitectureIr,
   ArchitectureNode,
   Evidence,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 const codeEv: Evidence = { type: 'code', location: 'web:src/a.ts:1', visibility: 'public' };
 

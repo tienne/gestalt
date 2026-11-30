@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { renderCss, renderTokenCss } from '../../../src/architecture/html-theme.js';
-import { BUILTIN_PACKS, vocabularyOf } from '../../../src/architecture/packs/index.js';
+import { renderCss, renderTokenCss } from '#viewer/architecture/html-theme.js';
+import { BUILTIN_PACKS, vocabularyOf } from '#viewer/architecture/packs/index.js';
 import { BACKGROUND_IDS, chroma, resolveTokens } from './role-tokens.js';
 
-const SRC = join(__dirname, '../../../src/architecture');
+const SRC = join(__dirname, '../../../packages/viewer/src/architecture');
 const LAYOUT = renderCss(vocabularyOf(BUILTIN_PACKS.map((p) => p.id)));
 const DEFAULTS = BACKGROUND_IDS.map((b) => resolveTokens(b, 'orange-red'));
 

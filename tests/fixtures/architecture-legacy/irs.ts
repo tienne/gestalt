@@ -4,7 +4,7 @@ import type {
   ArchitectureIr,
   ArchitectureNode,
   Evidence,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 // 팩을 나누기 전부터 있던 그림 다섯 가지. 모든 이름은 가공이다.
 // 이 IR들의 HTML 해시는 html-hashes.json에 있다. 팩 구조 이전 커밋의 렌더러로 뽑았다.

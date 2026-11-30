@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesSource, normalizeForMatch } from '../../../src/digest/prd-match.js';
+import { matchesSource, normalizeForMatch } from '#viewer/digest/prd-match.js';
 
 const m = (text: string, source: string) =>
   matchesSource(normalizeForMatch(text), normalizeForMatch(source));

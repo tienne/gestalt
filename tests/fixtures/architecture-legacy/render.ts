@@ -7,8 +7,8 @@ import {
   shouldDrillDown,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
-import { computeLayout } from '../../../src/architecture/layout.js';
+} from '#viewer/architecture/index.js';
+import { computeLayout } from '#viewer/architecture/layout.js';
 import { deployIr, flowIr, harnessIr, partnerIr, webIr } from './irs.js';
 
 function merged(): ArchitectureIr {

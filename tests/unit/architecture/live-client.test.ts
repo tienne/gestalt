@@ -6,19 +6,15 @@ import {
   renderDrilldownHtml,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
-import { CLIENT_HANDLE } from '../../../src/architecture/html-client.js';
-import {
-  LIVE_FORM_CSS,
-  LIVE_HANDLE,
-  renderLiveScript,
-} from '../../../src/architecture/live-client.js';
+} from '#viewer/architecture/index.js';
+import { CLIENT_HANDLE } from '#viewer/architecture/html-client.js';
+import { LIVE_FORM_CSS, LIVE_HANDLE, renderLiveScript } from '#viewer/architecture/live-client.js';
 import {
   LIVE_ASK_PATH,
   LIVE_STATUS_PATH,
   LIVE_TOKEN_HEADER,
   LIVE_TOKEN_META,
-} from '../../../src/architecture/live-port.js';
+} from '#viewer/architecture/live-port.js';
 import { sampleIr } from './live-fixture.js';
 
 const TOKEN = ['tok', 'en', '-for-', 'test'].join('');

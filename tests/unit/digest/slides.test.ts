@@ -2,15 +2,15 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import { mergeExtension, mergeReport } from '../../../src/digest/merge.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { renderToFiles } from '../../../src/digest/render.js';
-import { readSlideContext } from '../../../src/digest/slides.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import type { RunCommand } from '../../../src/digest/ytdlp.js';
-import { ingestDigestSlides } from '../../../src/lens/digest-slides.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { mergeExtension, mergeReport } from '#viewer/digest/merge.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { renderToFiles } from '#viewer/digest/render.js';
+import { readSlideContext } from '#viewer/digest/slides.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import type { RunCommand } from '#viewer/digest/ytdlp.js';
+import { ingestDigestSlides } from '#viewer/lens/digest-slides.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 import { lensSource, lensTranscript } from '../lens/fixture.js';
 

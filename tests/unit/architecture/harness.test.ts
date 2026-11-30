@@ -13,8 +13,8 @@ import {
   type DrillLevel,
   type Evidence,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
-import { matchMcpTools, splitClientToolName } from '../../../src/architecture/mcp-tool-match.js';
+} from '#viewer/architecture/index.js';
+import { matchMcpTools, splitClientToolName } from '#viewer/architecture/mcp-tool-match.js';
 
 // 가짜 하네스 레포 acme-harness: 클라이언트 둘, 스킬 셋, MCP 도구 둘, 에이전트 하나
 const at = (location: string): Evidence[] => [

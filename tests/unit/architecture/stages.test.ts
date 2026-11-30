@@ -11,8 +11,8 @@ import {
   type ArchitectureNode,
   type ArchitectureStage,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
-import { assignStages, computeLayout, UNSTAGED_LABEL } from '../../../src/architecture/layout.js';
+} from '#viewer/architecture/index.js';
+import { assignStages, computeLayout, UNSTAGED_LABEL } from '#viewer/architecture/layout.js';
 
 // 가짜 줄서기 앱. 앱 화면이 줄서기 서버를 부른다. 줄서기 서버는 알림 서버를 부르고 둘 다 DB를 쓴다.
 // 서버 둘은 종류가 같아 종류별 레인으로는 한 열에 겹친다. 구간을 나누면 왼쪽에서 오른쪽으로 갈라 선다

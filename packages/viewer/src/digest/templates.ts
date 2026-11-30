@@ -17,7 +17,7 @@ export const TEMPLATE_NEEDS = ['comments'] as const;
 export const TEMPLATE_KINDS = ['video', 'lens'] as const;
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
 
-// src/research/source-schema.ts와 같은 이유로 js 엔진을 막는다. 사용자 폴더 파일이라도 frontmatter가 코드로 돌면 안 된다
+// packages/viewer/src/research/source-schema.ts와 같은 이유로 js 엔진을 막는다. 사용자 폴더 파일이라도 frontmatter가 코드로 돌면 안 된다
 const SAFE_MATTER_OPTIONS = {
   engines: {
     js: () => {

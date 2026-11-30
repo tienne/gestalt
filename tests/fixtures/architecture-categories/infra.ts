@@ -1,4 +1,4 @@
-import type { ArchitectureIr } from '../../../src/architecture/index.js';
+import type { ArchitectureIr } from '#viewer/architecture/index.js';
 import { base, doc, edge, node } from './common.js';
 
 /**

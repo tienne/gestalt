@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ownersOf, parseCodeowners } from '../../../src/architecture/codeowners.js';
+import { ownersOf, parseCodeowners } from '#viewer/architecture/codeowners.js';
 
 const RULES = parseCodeowners(`
 # 기본 담당

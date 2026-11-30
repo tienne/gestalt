@@ -15,11 +15,11 @@ vi.mock('#core/utils/claude-session/locate.js', () => ({
 vi.mock('#core/utils/claude-session/inbox.js', () => ({
   findSessionSocket: locate.findSessionSocket,
 }));
-vi.mock('../../../src/digest/session-request.js', () => ({
+vi.mock('#viewer/digest/session-request.js', () => ({
   sendToSession: locate.sendToSession,
 }));
 
-const { defaultLiveSessionBridge } = await import('../../../src/architecture/live-session.js');
+const { defaultLiveSessionBridge } = await import('#viewer/architecture/live-session.js');
 
 describe('defaultLiveSessionBridge alive 캐시', () => {
   beforeEach(() => {

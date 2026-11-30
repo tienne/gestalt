@@ -3,7 +3,7 @@ import {
   editDistance,
   suggestOne,
   suggestionThreshold,
-} from '../../../src/architecture/did-you-mean.js';
+} from '#viewer/architecture/did-you-mean.js';
 
 describe('editDistance', () => {
   it('같은 문자열은 0이고 대소문자는 무시한다', () => {

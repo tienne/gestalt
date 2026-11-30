@@ -11,9 +11,9 @@ import {
   type ArchitectureNode,
   type Evidence,
   type ScreenCapture,
-} from '../../../src/architecture/index.js';
-import { CAPTURE_MAX_CHARS } from '../../../src/architecture/ir-schema.js';
-import { FLOW_THUMB_GAP, FLOW_THUMB_HEIGHT } from '../../../src/architecture/flow-layout.js';
+} from '#viewer/architecture/index.js';
+import { CAPTURE_MAX_CHARS } from '#viewer/architecture/ir-schema.js';
+import { FLOW_THUMB_GAP, FLOW_THUMB_HEIGHT } from '#viewer/architecture/flow-layout.js';
 
 const code = (location: string): Evidence => ({ type: 'code', location, visibility: 'public' });
 

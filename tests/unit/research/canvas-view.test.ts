@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { boardMarkup, CANVAS_JS } from '../../../src/research/canvas-view.js';
-import { renderResearchHtml, type LoadedImage } from '../../../src/research/render-html.js';
-import { parseResearch } from '../../../src/research/schema.js';
+import { boardMarkup, CANVAS_JS } from '#viewer/research/canvas-view.js';
+import { renderResearchHtml, type LoadedImage } from '#viewer/research/render-html.js';
+import { parseResearch } from '#viewer/research/schema.js';
 import { sampleResearch } from './fixture.js';
 
 const png: LoadedImage = { mime: 'image/png', data: Buffer.from('fake-png-bytes') };

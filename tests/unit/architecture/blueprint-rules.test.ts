@@ -9,11 +9,8 @@ import {
   validateArchitectureIr,
   type ArchitectureIr,
   type ProjectionSlice,
-} from '../../../src/architecture/index.js';
-import {
-  deriveBlueprint,
-  type BlueprintModel,
-} from '../../../src/architecture/blueprint-layout.js';
+} from '#viewer/architecture/index.js';
+import { deriveBlueprint, type BlueprintModel } from '#viewer/architecture/blueprint-layout.js';
 import { architectureInputSchema } from '../../../src/mcp/schemas.js';
 import { handleArchitecturePassthrough } from '../../../src/mcp/tools/architecture-passthrough.js';
 import { flowIr, harnessIr, webIr } from '../../fixtures/architecture-legacy/irs.js';

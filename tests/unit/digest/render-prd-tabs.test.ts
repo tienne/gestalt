@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { lintPrdView } from '../../../src/digest/lint-prd.js';
-import { collectPrdGaps } from '../../../src/digest/lint-prd-gaps.js';
-import { lintPrdProse } from '../../../src/digest/lint-prd-prose.js';
-import { parsePrdView } from '../../../src/digest/prd-schema.js';
-import { PRD_CSS } from '../../../src/digest/prd-css.js';
-import { renderPrdHtml } from '../../../src/digest/render-prd.js';
-import { inlineLabel, inlineMd } from '../../../src/digest/render-prd-blocks.js';
+import { lintPrdView } from '#viewer/digest/lint-prd.js';
+import { collectPrdGaps } from '#viewer/digest/lint-prd-gaps.js';
+import { lintPrdProse } from '#viewer/digest/lint-prd-prose.js';
+import { parsePrdView } from '#viewer/digest/prd-schema.js';
+import { PRD_CSS } from '#viewer/digest/prd-css.js';
+import { renderPrdHtml } from '#viewer/digest/render-prd.js';
+import { inlineLabel, inlineMd } from '#viewer/digest/render-prd-blocks.js';
 import { sampleV2, sampleView } from './prd-fixture.js';
 
 function render() {

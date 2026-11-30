@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
 import { lensDigest, lensReport, lensSource, lensTranscript } from './fixture.js';
 
 const html = (report = lensReport(), kind: 'pdf' | 'web' = 'pdf') =>

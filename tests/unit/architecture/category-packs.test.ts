@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeDrilldown } from '../../../src/architecture/drilldown.js';
+import { computeDrilldown } from '#viewer/architecture/drilldown.js';
 import {
   parseArchitectureIr,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import { dataPipelineIr } from '../../fixtures/architecture-categories/data-pipeline.js';
 import { infraIr } from '../../fixtures/architecture-categories/infra.js';
 import { orgProcessIr } from '../../fixtures/architecture-categories/org-process.js';

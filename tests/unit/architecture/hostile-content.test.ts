@@ -6,25 +6,18 @@ import {
   computeArchitectureDelta,
   deltaScope,
   type DeltaSnapshot,
-} from '../../../src/architecture/delta.js';
-import { computeDeltaLayout, renderDeltaHtml } from '../../../src/architecture/delta-renderer.js';
-import {
-  renderArchitectureHtml,
-  renderDrilldownHtml,
-} from '../../../src/architecture/html-renderer.js';
-import { computeDrilldown, shouldDrillDown } from '../../../src/architecture/drilldown.js';
-import { computeLayout } from '../../../src/architecture/layout.js';
-import { maskSecrets, maskValidatedIr } from '../../../src/architecture/secret-mask.js';
-import type {
-  ArchitectureIr,
-  ArchitectureNode,
-  Evidence,
-} from '../../../src/architecture/types.js';
+} from '#viewer/architecture/delta.js';
+import { computeDeltaLayout, renderDeltaHtml } from '#viewer/architecture/delta-renderer.js';
+import { renderArchitectureHtml, renderDrilldownHtml } from '#viewer/architecture/html-renderer.js';
+import { computeDrilldown, shouldDrillDown } from '#viewer/architecture/drilldown.js';
+import { computeLayout } from '#viewer/architecture/layout.js';
+import { maskSecrets, maskValidatedIr } from '#viewer/architecture/secret-mask.js';
+import type { ArchitectureIr, ArchitectureNode, Evidence } from '#viewer/architecture/types.js';
 import {
   redactForSharing,
   validateArchitectureIr,
   type ValidatedIr,
-} from '../../../src/architecture/validator.js';
+} from '#viewer/architecture/validator.js';
 import { cspCoversInline, executableScripts } from './csp-check.js';
 import { FAKE_TOKEN } from './fake-secrets.js';
 

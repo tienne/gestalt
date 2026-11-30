@@ -1,5 +1,5 @@
-import type { LensSource } from '../../../src/digest/lens-source.js';
-import type { Digest, Report, Transcript } from '../../../src/digest/schema.js';
+import type { LensSource } from '#viewer/digest/lens-source.js';
+import type { Digest, Report, Transcript } from '#viewer/digest/schema.js';
 
 export const LENS_SLUG = 'flavor-paper';
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { printOcr } from '../../../src/cli/commands/digest.js';
-import type { OcrResult } from '../../../src/digest/ocr.js';
+import type { OcrResult } from '#viewer/digest/ocr.js';
 
 const base: OcrResult = {
   path: '/repo/.gestalt/digest/s/ocr.json',

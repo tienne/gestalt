@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDigest, parseTranscript } from '../../../src/digest/index.js';
+import { parseDigest, parseTranscript } from '#viewer/digest/index.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 
 describe('parseDigest', () => {

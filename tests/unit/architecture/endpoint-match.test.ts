@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchEndpoints, normalizePathTemplate } from '../../../src/architecture/endpoint-match.js';
+import { matchEndpoints, normalizePathTemplate } from '#viewer/architecture/endpoint-match.js';
 
 describe('normalizePathTemplate', () => {
   it('경로 변수 표기를 전부 {}로 맞춘다', () => {

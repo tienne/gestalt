@@ -18,11 +18,11 @@ import {
   type Digest,
   type DigestIssue,
   type Extension,
-} from '../../../src/digest/index.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown, renderExtensionMarkdown } from '../../../src/digest/render-md.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import type { RunCommand } from '../../../src/digest/ytdlp.js';
+} from '#viewer/digest/index.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown, renderExtensionMarkdown } from '#viewer/digest/render-md.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import type { RunCommand } from '#viewer/digest/ytdlp.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const codes = (issues: DigestIssue[]) => issues.map((i) => i.code);

@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DigestStore } from '../../../src/digest/store.js';
-import { findKnowledge, knowledgeRoots } from '../../../src/lens/knowledge.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import { findKnowledge, knowledgeRoots } from '#viewer/lens/knowledge.js';
 import {
   addNoteSources,
   declineNoteSources,
@@ -11,7 +11,7 @@ import {
   readUserLens,
   removeNoteSource,
   setNotion,
-} from '../../../src/lens/notes.js';
+} from '#viewer/lens/notes.js';
 import { LENS_SLUG, lensTranscript } from './fixture.js';
 
 const dirs: string[] = [];

@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildDomRedactionScript } from '../../../src/research/pii-dom.js';
+import { buildDomRedactionScript } from '#viewer/research/pii-dom.js';
 import {
   planRedaction,
   redactImageFile,
   type OcrResult,
   type VisionRunner,
-} from '../../../src/research/pii-image.js';
-import { createPiiRedactor } from '../../../src/research/pii.js';
+} from '#viewer/research/pii-image.js';
+import { createPiiRedactor } from '#viewer/research/pii.js';
 
 const pii = createPiiRedactor('image-seed');
 const dirs: string[] = [];

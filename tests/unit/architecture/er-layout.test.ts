@@ -5,7 +5,7 @@ import {
   type ArchitectureNode,
   type Evidence,
   type NodeColumn,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import {
   ER_HEAD_H,
   ER_ROW_H,
@@ -13,7 +13,7 @@ import {
   deriveEr,
   erFoldText,
   type ErModel,
-} from '../../../src/architecture/er-layout.js';
+} from '#viewer/architecture/er-layout.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
 
 type Projection = NonNullable<ArchitectureIr['projections']>[number];

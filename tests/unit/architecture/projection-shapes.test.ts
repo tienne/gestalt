@@ -3,9 +3,9 @@ import {
   parseArchitectureIr,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
-import { computeCompareLayout } from '../../../src/architecture/compare-layout.js';
-import { computeDataflowLayout } from '../../../src/architecture/dataflow-layout.js';
+} from '#viewer/architecture/index.js';
+import { computeCompareLayout } from '#viewer/architecture/compare-layout.js';
+import { computeDataflowLayout } from '#viewer/architecture/dataflow-layout.js';
 import {
   orderDataflowIr,
   paymentCompareIr,

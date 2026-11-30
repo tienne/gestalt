@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lintResearch, parseResearch, isSafeRelativePath } from '../../../src/research/index.js';
+import { lintResearch, parseResearch, isSafeRelativePath } from '#viewer/research/index.js';
 import { sampleResearch } from './fixture.js';
 
 function parseOk(input: unknown) {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { resolveInfraPlacement } from '../../../src/architecture/infra-placement.js';
+import { resolveInfraPlacement } from '#viewer/architecture/infra-placement.js';
 import {
   mergeArchitectureIrs,
   redactForSharing,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import { base, node } from '../../fixtures/architecture-categories/common.js';
 import { awsIr, gcpIr } from '../../fixtures/architecture-infra/vendors.js';
 

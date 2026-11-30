@@ -12,14 +12,14 @@ import {
   type ArchitectureNode,
   type DrillLevel,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import {
   BAND_HEAD,
   frameRects,
   groupRects,
   stackGroups,
   type LayoutResult,
-} from '../../../src/architecture/layout.js';
+} from '#viewer/architecture/layout.js';
 
 // 웹 서비스 하나가 게이트웨이 둘을 거쳐 서버 모듈들을 부른다. 서버는 레포 이름으로 묶는다. 이름은 전부 가짜다
 const ev = [{ type: 'code' as const, location: 'web:src/api.ts:1', visibility: 'public' as const }];

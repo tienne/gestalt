@@ -8,7 +8,7 @@ import {
   mergeWithPrevious,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import { checkoutSequenceIr } from '../../fixtures/architecture-categories/sequence.js';
 
 let repoRoot: string;

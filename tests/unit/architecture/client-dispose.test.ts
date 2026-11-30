@@ -9,8 +9,8 @@ import {
   type ArchitectureIr,
   type ArchitectureNode,
   type Evidence,
-} from '../../../src/architecture/index.js';
-import { CLIENT_HANDLE } from '../../../src/architecture/html-client.js';
+} from '#viewer/architecture/index.js';
+import { CLIENT_HANDLE } from '#viewer/architecture/html-client.js';
 import { executableScripts } from './csp-check.js';
 
 const codeEv: Evidence = { type: 'code', location: 'web:src/a.ts:1', visibility: 'public' };

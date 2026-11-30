@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { collectFrameSecs, extractFrames, frameFileName } from '../../../src/digest/frames.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import type { RunCommand } from '../../../src/digest/ytdlp.js';
+import { collectFrameSecs, extractFrames, frameFileName } from '#viewer/digest/frames.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import type { RunCommand } from '#viewer/digest/ytdlp.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const tmpDirs: string[] = [];

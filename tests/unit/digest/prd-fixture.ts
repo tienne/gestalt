@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sourceFromText, type PrdSource } from '../../../src/digest/prd-source.js';
-import { parsePrdView, PRD_SCHEMA_VERSION } from '../../../src/digest/prd-schema.js';
+import { sourceFromText, type PrdSource } from '#viewer/digest/prd-source.js';
+import { parsePrdView, PRD_SCHEMA_VERSION } from '#viewer/digest/prd-schema.js';
 
 /** 가상 서비스(도서 대여 앱 추천 영역) PRD. 줄 번호를 테스트가 직접 가리키니 줄을 바꾸면 sampleView도 고친다 */
 export const SAMPLE_PRD = `---

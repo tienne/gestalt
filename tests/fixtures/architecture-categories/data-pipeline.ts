@@ -1,4 +1,4 @@
-import type { ArchitectureIr } from '../../../src/architecture/index.js';
+import type { ArchitectureIr } from '#viewer/architecture/index.js';
 import { base, doc, edge, node } from './common.js';
 
 /** 주문 원천에서 토픽과 파이프라인 작업 둘을 지나 웨어하우스 데이터셋에 쌓이고 리포트로 나가는 길 */

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildCsp, cspMeta } from '../../../src/architecture/csp.js';
+import { buildCsp, cspMeta } from '#viewer/architecture/csp.js';
 import {
   DEFAULT_ARCHITECTURE_LIVE_PORT,
   liveConnectSrc,
   liveOrigin,
-} from '../../../src/architecture/live-port.js';
+} from '#viewer/architecture/live-port.js';
 import { directive } from './csp-check.js';
 
 const sources = { scripts: ['console.info(1)'], styles: ['body{}'] };

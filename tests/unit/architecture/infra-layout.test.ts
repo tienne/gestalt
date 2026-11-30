@@ -10,9 +10,9 @@ import {
   type InfraEdgeInput,
   type InfraLayout,
   type InfraTile,
-} from '../../../src/architecture/infra-layout.js';
-import { makeRouter } from '../../../src/architecture/infra-router.js';
-import type { ArchitectureIr, ArchitectureNode } from '../../../src/architecture/index.js';
+} from '#viewer/architecture/infra-layout.js';
+import { makeRouter } from '#viewer/architecture/infra-router.js';
+import type { ArchitectureIr, ArchitectureNode } from '#viewer/architecture/index.js';
 import { edge, node } from '../../fixtures/architecture-categories/common.js';
 import { awsIr, azureIr, gcpIr } from '../../fixtures/architecture-infra/vendors.js';
 

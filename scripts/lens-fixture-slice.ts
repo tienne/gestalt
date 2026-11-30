@@ -16,9 +16,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { lensSourceSchema, type LensSource } from '../src/digest/lens-source.js';
-import { SLUG_PATTERN } from '../src/digest/schema-base.js';
-import { transcriptSchema, type Transcript } from '../src/digest/schema.js';
+import { lensSourceSchema, type LensSource } from '#viewer/digest/lens-source.js';
+import { SLUG_PATTERN } from '#viewer/digest/schema-base.js';
+import { transcriptSchema, type Transcript } from '#viewer/digest/schema.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REGRESSION_DIR = join(ROOT, 'tests/fixtures/lens/regression');

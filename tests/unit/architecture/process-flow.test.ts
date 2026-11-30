@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseArchitectureIr, validateArchitectureIr } from '../../../src/architecture/index.js';
+import { parseArchitectureIr, validateArchitectureIr } from '#viewer/architecture/index.js';
 import { code } from '../../fixtures/architecture-categories/common.js';
 import { refundApprovalIr } from '../../fixtures/architecture-categories/process.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';

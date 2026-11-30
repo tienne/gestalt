@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseResearch, type Research } from '../../../src/research/schema.js';
-import { mergeVideo, splitVideo } from '../../../src/research/video-transfer.js';
+import { parseResearch, type Research } from '#viewer/research/schema.js';
+import { mergeVideo, splitVideo } from '#viewer/research/video-transfer.js';
 import { sampleResearch, sampleVideo, videoFrameCapture } from './fixture.js';
 
 type Input = Parameters<typeof sampleResearch>[0];

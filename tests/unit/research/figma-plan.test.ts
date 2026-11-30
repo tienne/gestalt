@@ -1,17 +1,13 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import {
-  buildFigmaPlan,
-  type FigmaLayout,
-  type FigmaPlan,
-} from '../../../src/research/figma-plan.js';
+import { buildFigmaPlan, type FigmaLayout, type FigmaPlan } from '#viewer/research/figma-plan.js';
 import {
   buildFigmaFitScript,
   buildFigmaScript,
   figmaColors,
   buildFigmaVerifyScript,
-} from '../../../src/research/figma-script.js';
-import { parseResearch, type Research } from '../../../src/research/schema.js';
+} from '#viewer/research/figma-script.js';
+import { parseResearch, type Research } from '#viewer/research/schema.js';
 import { contrastRatio, resolveColorTheme } from '#core/core/theme/color.js';
 import { sampleResearch } from './fixture.js';
 

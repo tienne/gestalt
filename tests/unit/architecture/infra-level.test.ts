@@ -6,13 +6,13 @@ import {
   validateArchitectureIr,
   type ArchitectureIr,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
-import type { IconSet } from '../../../src/architecture/vendor-icons.js';
+} from '#viewer/architecture/index.js';
+import type { IconSet } from '#viewer/architecture/vendor-icons.js';
 import { infraIr } from '../../fixtures/architecture-categories/infra.js';
 import { node } from '../../fixtures/architecture-categories/common.js';
 import { ACCOUNT_ID, awsIr, azureIr, gcpIr } from '../../fixtures/architecture-infra/vendors.js';
 import { deployIr } from '../../fixtures/architecture-legacy/irs.js';
-import { computeLayout } from '../../../src/architecture/layout.js';
+import { computeLayout } from '#viewer/architecture/layout.js';
 
 function validated(ir: ArchitectureIr): ValidatedIr {
   const r = validateArchitectureIr(ir, { checkFiles: false });

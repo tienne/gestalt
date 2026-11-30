@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectLensKind, pdfUrlOf } from '../../../src/lens/kind.js';
-import { lensPython } from '../../../src/lens/python.js';
+import { detectLensKind, pdfUrlOf } from '#viewer/lens/kind.js';
+import { lensPython } from '#viewer/lens/python.js';
 
 describe('렌즈 자료 종류 판단', () => {
   it.each([

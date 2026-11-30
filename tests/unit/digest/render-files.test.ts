@@ -2,14 +2,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { randomUUID } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { frameFileName } from '../../../src/digest/frames.js';
+import { frameFileName } from '#viewer/digest/frames.js';
 import {
   DigestLintError,
   DigestLoadError,
   exportMarkdown,
   renderToFiles,
-} from '../../../src/digest/render.js';
-import { DigestStore } from '../../../src/digest/store.js';
+} from '#viewer/digest/render.js';
+import { DigestStore } from '#viewer/digest/store.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const tmpDirs: string[] = [];

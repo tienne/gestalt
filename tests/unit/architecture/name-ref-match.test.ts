@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchNameRefs, type NameRefMatcher } from '../../../src/architecture/name-ref-match.js';
+import { matchNameRefs, type NameRefMatcher } from '#viewer/architecture/name-ref-match.js';
 
 const run = (matcher: NameRefMatcher, refs: string[], decls: string[]) =>
   matchNameRefs({

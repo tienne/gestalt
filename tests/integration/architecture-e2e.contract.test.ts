@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { matchEndpoints } from '../../src/architecture/endpoint-match.js';
+import { matchEndpoints } from '#viewer/architecture/endpoint-match.js';
 import type {
   ArchitectureEdge,
   ArchitectureIr,
@@ -11,7 +11,7 @@ import type {
   ArchitectureView,
   Evidence,
   UnresolvedQuestion,
-} from '../../src/architecture/types.js';
+} from '#viewer/architecture/types.js';
 import { handleArchitecturePassthrough } from '../../src/mcp/tools/architecture-passthrough.js';
 
 // 세션이 FE와 BE 레포를 읽고 IR을 만든 뒤 render까지 가는 흐름을 가짜 레포 두 개로 재현한다

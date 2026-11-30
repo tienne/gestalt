@@ -10,7 +10,7 @@ import {
   type ArchitectureIr,
   type ArchitectureNode,
   type Evidence,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 const codeEv: Evidence = { type: 'code', location: 'web:src/a.ts:1', visibility: 'public' };
 
@@ -245,7 +245,7 @@ describe('개요 패널', () => {
   it('평면 그림에도 패널이 있고 에러 없이 숫자를 채운다', async () => {
     const v = validateArchitectureIr(ir(), { checkFiles: false });
     if (!v.ok) throw new Error(JSON.stringify(v.errors));
-    const { computeLayout } = await import('../../../src/architecture/layout.js');
+    const { computeLayout } = await import('#viewer/architecture/layout.js');
     const layout = await computeLayout(
       v.value.ir,
       v.value.drawableNodeIds,

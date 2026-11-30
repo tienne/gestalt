@@ -2,30 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ContextCard, KnowledgeLink } from '../../../src/digest/lens-schema.js';
-import { lensSourcePath } from '../../../src/digest/lens-source.js';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
+import type { ContextCard, KnowledgeLink } from '#viewer/digest/lens-schema.js';
+import { lensSourcePath } from '#viewer/digest/lens-source.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
 import {
   KNOWLEDGE_FILE,
   knowledgeContext,
   knowledgeFileSchema,
   type KnowledgeContext,
-} from '../../../src/digest/lint-lens-context.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { reportKey } from '../../../src/digest/reports.js';
-import { DigestStore } from '../../../src/digest/store.js';
+} from '#viewer/digest/lint-lens-context.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { reportKey } from '#viewer/digest/reports.js';
+import { DigestStore } from '#viewer/digest/store.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
-import { attachContext } from '../../../src/lens/attach.js';
-import { buildContextInput } from '../../../src/lens/context-input.js';
-import {
-  findKnowledge,
-  knowledgeRoots,
-  pickTerms,
-  searchNotes,
-} from '../../../src/lens/knowledge.js';
-import { parseDigest } from '../../../src/digest/schema.js';
-import { mergeReport } from '../../../src/digest/merge.js';
+import { attachContext } from '#viewer/lens/attach.js';
+import { buildContextInput } from '#viewer/lens/context-input.js';
+import { findKnowledge, knowledgeRoots, pickTerms, searchNotes } from '#viewer/lens/knowledge.js';
+import { parseDigest } from '#viewer/digest/schema.js';
+import { mergeReport } from '#viewer/digest/merge.js';
 import { sampleDigest, sampleTranscript, SLUG as VIDEO_SLUG } from '../digest/fixture.js';
 import { LENS_SLUG, lensDigest, lensReport, lensSource, lensTranscript } from './fixture.js';
 

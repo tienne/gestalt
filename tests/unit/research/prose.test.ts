@@ -9,7 +9,7 @@ import {
   parseResearch,
   proseHash,
   type Research,
-} from '../../../src/research/index.js';
+} from '#viewer/research/index.js';
 import { sampleResearch, sampleVideo, videoFrameCapture } from './fixture.js';
 
 function parsed(input = sampleResearch()): Research {

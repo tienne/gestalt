@@ -3,7 +3,7 @@ import type {
   ArchitectureIr,
   ArchitectureNode,
   Evidence,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 // 카테고리별 가짜 IR이 같이 쓰는 빌더. 모든 이름은 가공이다
 

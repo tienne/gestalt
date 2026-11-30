@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildFigmaPlan } from '../../../src/research/figma-plan.js';
-import { renderResearchHtml, type LoadedImage } from '../../../src/research/render-html.js';
-import { lintResearch, parseResearch, type Research } from '../../../src/research/schema.js';
+import { buildFigmaPlan } from '#viewer/research/figma-plan.js';
+import { renderResearchHtml, type LoadedImage } from '#viewer/research/render-html.js';
+import { lintResearch, parseResearch, type Research } from '#viewer/research/schema.js';
 import { sampleResearch } from './fixture.js';
 
 type Input = ReturnType<typeof sampleResearch>;

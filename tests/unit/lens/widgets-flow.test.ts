@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Widget } from '../../../src/digest/lens-widget-schema.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { extractProse } from '../../../src/digest/prose.js';
-import { parseDigest } from '../../../src/digest/schema.js';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import { VIEWER_JS } from '../../../src/digest/viewer-js.js';
-import { FLOW_WIDGET_CSS } from '../../../src/digest/render-widgets-flow.js';
+import type { Widget } from '#viewer/digest/lens-widget-schema.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { extractProse } from '#viewer/digest/prose.js';
+import { parseDigest } from '#viewer/digest/schema.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { VIEWER_JS } from '#viewer/digest/viewer-js.js';
+import { FLOW_WIDGET_CSS } from '#viewer/digest/render-widgets-flow.js';
 import { lensDigest, lensSource } from './fixture.js';
 import {
   at,

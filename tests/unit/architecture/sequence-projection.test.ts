@@ -4,7 +4,7 @@ import {
   parseArchitectureIr,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import { code } from '../../fixtures/architecture-categories/common.js';
 import {
   orderDataflowIr,
@@ -15,7 +15,7 @@ import {
   orderIntakeSequenceIr,
 } from '../../fixtures/architecture-categories/sequence.js';
 import { renderBoth, sha256 } from '../../fixtures/architecture-legacy/render.js';
-import { SEQ_KEYS } from '../../../src/architecture/html-client.js';
+import { SEQ_KEYS } from '#viewer/architecture/html-client.js';
 
 function errorCodes(ir: ArchitectureIr): string[] {
   const r = validateArchitectureIr(ir, { checkFiles: false });

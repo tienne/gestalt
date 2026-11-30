@@ -6,17 +6,12 @@ import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readLensSource } from '../../../src/digest/lens-source.js';
-import { DigestServer } from '../../../src/digest/server.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import type { RunCommand } from '../../../src/digest/ytdlp.js';
-import {
-  ingestLens,
-  installModel,
-  pinnedFetch,
-  type PinnedFetch,
-} from '../../../src/lens/ingest.js';
-import { assignSpeakers, audioExt, pickEpisode } from '../../../src/lens/podcast.js';
+import { readLensSource } from '#viewer/digest/lens-source.js';
+import { DigestServer } from '#viewer/digest/server.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import type { RunCommand } from '#viewer/digest/ytdlp.js';
+import { ingestLens, installModel, pinnedFetch, type PinnedFetch } from '#viewer/lens/ingest.js';
+import { assignSpeakers, audioExt, pickEpisode } from '#viewer/lens/podcast.js';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

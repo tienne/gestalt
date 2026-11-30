@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPiiRedactor } from '../../../src/research/pii.js';
+import { createPiiRedactor } from '#viewer/research/pii.js';
 
 const pii = createPiiRedactor('test-seed');
 

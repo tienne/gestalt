@@ -1,4 +1,4 @@
-import type { ArchitectureIr } from '../../../src/architecture/index.js';
+import type { ArchitectureIr } from '#viewer/architecture/index.js';
 import { base, edge, node } from './common.js';
 
 /** 맞는 팩이 없는 구성 요소. 배치 잡이 큐에서 꺼내 저장소에 쓴다 */

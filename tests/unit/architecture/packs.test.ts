@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseArchitectureIr, validateArchitectureIr } from '../../../src/architecture/index.js';
+import { parseArchitectureIr, validateArchitectureIr } from '#viewer/architecture/index.js';
 import {
   BUILTIN_PACKS,
   LEGACY_PACK_IDS,
   RENDER_CLASSES,
   resolvePackIds,
   vocabularyOf,
-} from '../../../src/architecture/packs/index.js';
+} from '#viewer/architecture/packs/index.js';
 import {
   CONTAINS_ABOUT,
   EDGE_KIND_ABOUT,
@@ -14,8 +14,8 @@ import {
   NODE_KIND_ABOUT,
   STAGE_LANE_ABOUT,
   withCopula,
-} from '../../../src/architecture/kind-text.js';
-import { NAME_REF_MATCHERS } from '../../../src/architecture/name-ref-match.js';
+} from '#viewer/architecture/kind-text.js';
+import { NAME_REF_MATCHERS } from '#viewer/architecture/name-ref-match.js';
 import { genericIr } from '../../fixtures/architecture-categories/generic.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { lintResearch, parseResearch, type Research } from '../../../src/research/schema.js';
+import { lintResearch, parseResearch, type Research } from '#viewer/research/schema.js';
 import {
   daysNeeded,
   liftCoverage,
   minDetectableLiftPp,
   requiredSamplePerArm,
-} from '../../../src/research/target.js';
+} from '#viewer/research/target.js';
 import { sampleResearch } from './fixture.js';
 
 type Input = ReturnType<typeof sampleResearch>;

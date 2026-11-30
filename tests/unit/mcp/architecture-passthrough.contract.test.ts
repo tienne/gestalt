@@ -7,20 +7,20 @@ import type {
   ArchitectureEdge,
   ArchitectureIr,
   ArchitectureNode,
-} from '../../../src/architecture/types.js';
+} from '#viewer/architecture/types.js';
 import { architectureInputSchema } from '../../../src/mcp/schemas.js';
-import type { MergeReport } from '../../../src/architecture/merge.js';
+import type { MergeReport } from '#viewer/architecture/merge.js';
 import { FAKE_PASSWORD, FAKE_TOKEN } from '../architecture/fake-secrets.js';
 import {
   handleArchitecturePassthrough,
   stopArchitectureLiveServers,
   type ArchitectureHandlerOptions,
 } from '../../../src/mcp/tools/architecture-passthrough.js';
-import type { LiveSessionBridge } from '../../../src/architecture/live-session.js';
+import type { LiveSessionBridge } from '#viewer/architecture/live-session.js';
 import {
   resolveRepoVisibility,
   type RepoVisibility,
-} from '../../../src/architecture/repo-visibility.js';
+} from '#viewer/architecture/repo-visibility.js';
 
 let tmpRoot: string;
 let repoRoot: string;

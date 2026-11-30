@@ -8,7 +8,7 @@ import {
   numberedText,
   readPrdSource,
   sourceFromText,
-} from '../../../src/digest/prd-source.js';
+} from '#viewer/digest/prd-source.js';
 
 let dirs: string[] = [];
 afterEach(() => {

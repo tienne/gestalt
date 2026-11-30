@@ -68,12 +68,12 @@ export interface CatalogItem {
 
 const DIGEST_DIAGRAM = (name: string): CatalogOrigin => ({
   product: 'Video Digest',
-  file: 'src/digest/svg.ts',
+  file: 'packages/viewer/src/digest/svg.ts',
   name,
 });
 const LENS_WIDGET = (name: string): CatalogOrigin => ({
   product: 'Lens',
-  file: 'src/digest/render-widgets.ts',
+  file: 'packages/viewer/src/digest/render-widgets.ts',
   name,
 });
 const SLIDE = (name: string): CatalogOrigin => ({
@@ -83,7 +83,7 @@ const SLIDE = (name: string): CatalogOrigin => ({
 });
 const PRD = (name: string): CatalogOrigin => ({
   product: 'PRD View',
-  file: 'src/digest/render-prd-views.ts',
+  file: 'packages/viewer/src/digest/render-prd-views.ts',
   name,
 });
 
@@ -226,7 +226,13 @@ export const CATALOG: CatalogItem[] = [
     data: ['group', 'label', 'value', 'source'],
     notation: ['카드마다 같은 칸 순서'],
     colorRoles: [...BASE, 'accent-text'],
-    origins: [{ product: 'Research HTML', file: 'src/research/render-html.ts', name: '비교표' }],
+    origins: [
+      {
+        product: 'Research HTML',
+        file: 'packages/viewer/src/research/render-html.ts',
+        name: '비교표',
+      },
+    ],
   }),
   item({
     id: 'compare-columns',
@@ -351,7 +357,7 @@ export const CATALOG: CatalogItem[] = [
     motions: ['motion-emphasis', 'motion-navigate'],
     colorRoles: [...BASE, ...SERIES, 'focus'],
     origins: [
-      { product: 'Architecture', file: 'src/architecture/html-renderer.ts' },
+      { product: 'Architecture', file: 'packages/viewer/src/architecture/html-renderer.ts' },
       { product: 'Code Graph', file: 'packages/code-graph/src/graph-viz/html-generator.ts' },
     ],
   }),
@@ -379,7 +385,7 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: [...BASE, 'accent-fill'],
     origins: [
       LENS_WIDGET('sequence'),
-      { product: 'Architecture', file: 'src/architecture/sequence-views.ts' },
+      { product: 'Architecture', file: 'packages/viewer/src/architecture/sequence-views.ts' },
     ],
   }),
   item({
@@ -549,8 +555,12 @@ export const CATALOG: CatalogItem[] = [
     operations: ['출처 열기'],
     colorRoles: [...BASE, 'accent-text', 'focus'],
     origins: [
-      { product: 'Video Digest', file: 'src/digest/render-blocks.ts', name: 'cite' },
-      { product: 'Lens', file: 'src/digest/render-lens.ts', name: 'loc' },
+      {
+        product: 'Video Digest',
+        file: 'packages/viewer/src/digest/render-blocks.ts',
+        name: 'cite',
+      },
+      { product: 'Lens', file: 'packages/viewer/src/digest/render-lens.ts', name: 'loc' },
     ],
   }),
   item({
@@ -562,7 +572,7 @@ export const CATALOG: CatalogItem[] = [
     notation: ['원문 그대로', '재구성과 구분'],
     colorRoles: [...BASE, 'accent-fill'],
     origins: [
-      { product: 'Lens', file: 'src/digest/render-lens.ts', name: 'quote' },
+      { product: 'Lens', file: 'packages/viewer/src/digest/render-lens.ts', name: 'quote' },
       SLIDE('quote'),
     ],
   }),
@@ -608,7 +618,7 @@ export const CATALOG: CatalogItem[] = [
     ],
     origins: [
       { product: 'Local PR', file: 'packages/local-pr/src/local-pr-web/html-generator.ts' },
-      { product: 'Architecture Delta', file: 'src/architecture/delta-renderer.ts' },
+      { product: 'Architecture Delta', file: 'packages/viewer/src/architecture/delta-renderer.ts' },
     ],
   }),
 

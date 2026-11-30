@@ -6,7 +6,7 @@ import {
   type ArchitectureIr,
   type ArchitectureNode,
   type Evidence,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 // 가짜 제품 둘. shop은 고객 웹, admin은 운영 웹이고 둘 다 같은 게이트웨이와 API 서버를 거친다.
 // 두 분석은 같은 레포를 서로 다른 별칭과 다른 remote 표기로 적었다.

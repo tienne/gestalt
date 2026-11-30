@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ArchitectureIr, ProjectionMessage } from '../../../src/architecture/index.js';
+import type { ArchitectureIr, ProjectionMessage } from '#viewer/architecture/index.js';
 import {
   autoSequencePhases,
   computePhaseBoard,
@@ -8,7 +8,7 @@ import {
   sequenceCallDepths,
   walkPath,
   type SequencePhase,
-} from '../../../src/architecture/sequence-views.js';
+} from '#viewer/architecture/sequence-views.js';
 import {
   checkoutSequenceIr,
   orderIntakeSequenceIr,

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Widget } from '../../../src/digest/lens-widget-schema.js';
-import { extractProse } from '../../../src/digest/prose.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { GRAPH_WIDGET_CSS, wrapLabel } from '../../../src/digest/render-widgets-graph.js';
-import { parseDigest } from '../../../src/digest/schema.js';
+import type { Widget } from '#viewer/digest/lens-widget-schema.js';
+import { extractProse } from '#viewer/digest/prose.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { GRAPH_WIDGET_CSS, wrapLabel } from '#viewer/digest/render-widgets-graph.js';
+import { parseDigest } from '#viewer/digest/schema.js';
 import { lensDigest, lensSource } from './fixture.js';
 import { at, deployCodes as codes, deployTranscript, withWidget } from './deploy-fixture.js';
 

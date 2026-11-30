@@ -10,9 +10,9 @@ import type {
   ArchitectureEdge,
   ArchitectureIr,
   ArchitectureNode,
-} from '../../src/architecture/types.js';
-import { liveOrigin, LIVE_TOKEN_META } from '../../src/architecture/live-port.js';
-import type { LiveSessionBridge } from '../../src/architecture/live-session.js';
+} from '#viewer/architecture/types.js';
+import { liveOrigin, LIVE_TOKEN_META } from '#viewer/architecture/live-port.js';
+import type { LiveSessionBridge } from '#viewer/architecture/live-session.js';
 import { architectureInputSchema } from '../../src/mcp/schemas.js';
 import {
   handleArchitecturePassthrough,

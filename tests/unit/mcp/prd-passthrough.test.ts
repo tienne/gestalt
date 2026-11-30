@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PRD_HTML_MARKER } from '../../../src/digest/prd-store.js';
+import { PRD_HTML_MARKER } from '#viewer/digest/prd-store.js';
 import { handlePrdPassthrough } from '../../../src/mcp/tools/prd-passthrough.js';
 import type { PrdInput } from '../../../src/mcp/schemas.js';
 import { sampleView, writeSample } from '../digest/prd-fixture.js';

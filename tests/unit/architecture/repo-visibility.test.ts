@@ -3,7 +3,7 @@ import {
   githubSlugOf,
   INTERNAL_VISIBILITY_VERDICT,
   resolveRepoVisibility,
-} from '../../../src/architecture/repo-visibility.js';
+} from '#viewer/architecture/repo-visibility.js';
 
 const ROOT = '/repo';
 const REMOTE = 'git@github.com:acme/widgets.git';

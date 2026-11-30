@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeDrilldown } from '../../../src/architecture/drilldown.js';
+import { computeDrilldown } from '#viewer/architecture/drilldown.js';
 import {
   parseArchitectureIr,
   redactForSharing,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import { knowledgeIr } from '../../fixtures/architecture-categories/knowledge.js';
 import { LEGACY_IRS, renderBoth } from '../../fixtures/architecture-legacy/render.js';
 

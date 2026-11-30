@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_DOCS, BLOCK_KINDS, parsePrdView } from '../../../src/digest/prd-schema.js';
+import { BLOCK_DOCS, BLOCK_KINDS, parsePrdView } from '#viewer/digest/prd-schema.js';
 import { sampleView } from './prd-fixture.js';
 
 type Json = Record<string, any>;

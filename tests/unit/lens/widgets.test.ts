@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Widget } from '../../../src/digest/lens-widget-schema.js';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { extractProse } from '../../../src/digest/prose.js';
-import { parseDigest } from '../../../src/digest/schema.js';
-import type { LensSource } from '../../../src/digest/lens-source.js';
+import type { Widget } from '#viewer/digest/lens-widget-schema.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { extractProse } from '#viewer/digest/prose.js';
+import { parseDigest } from '#viewer/digest/schema.js';
+import type { LensSource } from '#viewer/digest/lens-source.js';
 import { lensDigest, lensReport, lensSource, lensTranscript } from './fixture.js';
 import { sampleDigest, sampleTranscript } from '../digest/fixture.js';
 

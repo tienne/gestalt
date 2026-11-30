@@ -10,23 +10,23 @@ import {
   type Digest,
   type DigestIssue,
   type Extension,
-} from '../../../src/digest/index.js';
-import type { Block } from '../../../src/digest/blocks.js';
-import { blockFields } from '../../../src/digest/lint-extension.js';
-import { blockMarkdown } from '../../../src/digest/render-blocks.js';
+} from '#viewer/digest/index.js';
+import type { Block } from '#viewer/digest/blocks.js';
+import { blockFields } from '#viewer/digest/lint-extension.js';
+import { blockMarkdown } from '#viewer/digest/render-blocks.js';
 import { digestTemplatesCommand, renderDigestFiles } from '../../../src/cli/commands/digest.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderExtensionMarkdown } from '../../../src/digest/render-md.js';
-import { exportMarkdown } from '../../../src/digest/render.js';
-import { DigestStore } from '../../../src/digest/store.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderExtensionMarkdown } from '#viewer/digest/render-md.js';
+import { exportMarkdown } from '#viewer/digest/render.js';
+import { DigestStore } from '#viewer/digest/store.js';
 import {
   findBuiltinTemplatesDir,
   loadTemplates,
   parseTemplate,
   templateFitsKind,
   templateMap,
-} from '../../../src/digest/templates.js';
-import { viewerLogic } from '../../../src/digest/viewer-logic.js';
+} from '#viewer/digest/templates.js';
+import { viewerLogic } from '#viewer/digest/viewer-logic.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 import { lensDigest, lensTranscript } from '../lens/fixture.js';
 

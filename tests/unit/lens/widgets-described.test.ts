@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Widget } from '../../../src/digest/lens-widget-schema.js';
-import { lintSteps, stepFrames, stepsSchema, type Step } from '../../../src/digest/lens-steps.js';
-import type { DigestIssue } from '../../../src/digest/lint.js';
-import { numbersIn, sourceNumbersIn } from '../../../src/digest/lint-lens.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { parseDigest } from '../../../src/digest/schema.js';
+import type { Widget } from '#viewer/digest/lens-widget-schema.js';
+import { lintSteps, stepFrames, stepsSchema, type Step } from '#viewer/digest/lens-steps.js';
+import type { DigestIssue } from '#viewer/digest/lint.js';
+import { numbersIn, sourceNumbersIn } from '#viewer/digest/lint-lens.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { parseDigest } from '#viewer/digest/schema.js';
 import { lensDigest, lensSource } from './fixture.js';
 import { at, deployCodes, deployTranscript, withWidget } from './deploy-fixture.js';
 

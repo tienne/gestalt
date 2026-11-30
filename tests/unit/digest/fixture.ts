@@ -1,4 +1,4 @@
-import type { Digest, Transcript } from '../../../src/digest/index.js';
+import type { Digest, Transcript } from '#viewer/digest/index.js';
 
 export const SLUG = 'design-with-code-layers-ukY9Dvwm7Gc'.toLowerCase();
 

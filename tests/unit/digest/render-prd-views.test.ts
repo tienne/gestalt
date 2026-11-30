@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { lintPrdView } from '../../../src/digest/lint-prd.js';
-import { parsePrdView, type PrdView } from '../../../src/digest/prd-schema.js';
-import { renderPrdHtml } from '../../../src/digest/render-prd.js';
+import { lintPrdView } from '#viewer/digest/lint-prd.js';
+import { parsePrdView, type PrdView } from '#viewer/digest/prd-schema.js';
+import { renderPrdHtml } from '#viewer/digest/render-prd.js';
 import {
   deriveDecisions,
   deriveReqMetric,
   deriveUnresolved,
   renderOverview,
   usedAudiences,
-} from '../../../src/digest/render-prd-views.js';
+} from '#viewer/digest/render-prd-views.js';
 import { sampleSource, sampleView } from './prd-fixture.js';
 
 type Json = Record<string, any>;

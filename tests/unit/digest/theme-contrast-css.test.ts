@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { lintPrdView } from '../../../src/digest/lint-prd.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderPrdHtml } from '../../../src/digest/render-prd.js';
-import { renderResearchHtml } from '../../../src/research/render-html.js';
-import { parseResearch } from '../../../src/research/schema.js';
+import { lintPrdView } from '#viewer/digest/lint-prd.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderPrdHtml } from '#viewer/digest/render-prd.js';
+import { renderResearchHtml } from '#viewer/research/render-html.js';
+import { parseResearch } from '#viewer/research/schema.js';
 import { lensDigest, lensSource, lensTranscript } from '../lens/fixture.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 import { sampleV2 } from './prd-fixture.js';

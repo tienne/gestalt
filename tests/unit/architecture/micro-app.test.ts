@@ -11,7 +11,7 @@ import {
   type Drilldown,
   type Evidence,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 // 마이크로 프론트엔드 콘솔. 호스트 shell이 coupon, review, display 리모트를 불러오고 앱마다 버킷과 CDN, 도메인이 따로 있다.
 // 이름과 계정은 전부 가짜다

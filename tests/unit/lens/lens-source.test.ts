@@ -9,8 +9,8 @@ import {
   readLensSourceResult,
   sourcePageSchema,
   sourceTableSchema,
-} from '../../../src/digest/lens-source.js';
-import { DigestStore } from '../../../src/digest/store.js';
+} from '#viewer/digest/lens-source.js';
+import { DigestStore } from '#viewer/digest/store.js';
 import { LENS_SLUG, lensSource } from './fixture.js';
 
 const tmpDirs: string[] = [];

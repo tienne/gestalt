@@ -11,9 +11,9 @@ import {
   renderDrilldownHtml,
   shouldDrillDown,
   validateArchitectureIr,
-} from '../../../src/architecture/index.js';
-import { computeLayout } from '../../../src/architecture/layout.js';
-import { ArchitectureStore } from '../../../src/architecture/store.js';
+} from '#viewer/architecture/index.js';
+import { computeLayout } from '#viewer/architecture/layout.js';
+import { ArchitectureStore } from '#viewer/architecture/store.js';
 import { LEGACY_IRS } from '../../fixtures/architecture-legacy/render.js';
 
 const roots: string[] = [];

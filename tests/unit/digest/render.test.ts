@@ -2,22 +2,22 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { frameFileName } from '../../../src/digest/frames.js';
-import { embedJson, renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { exportMarkdown, renderToFiles } from '../../../src/digest/render.js';
-import type { Digest, Transcript } from '../../../src/digest/schema.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import { STEP_SEC } from '../../../src/digest/svg.js';
+import { frameFileName } from '#viewer/digest/frames.js';
+import { embedJson, renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { exportMarkdown, renderToFiles } from '#viewer/digest/render.js';
+import type { Digest, Transcript } from '#viewer/digest/schema.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import { STEP_SEC } from '#viewer/digest/svg.js';
 import {
   DIGEST_COLOR_STORAGE_KEY,
   LEGACY_THEME_STORAGE_KEY,
   THEME_BOOT_JS,
   THEME_BOOT_JS_SHA256,
 } from '#core/core/theme/theme-color.js';
-import { VIEWER_JS, VIEWER_JS_SHA256 } from '../../../src/digest/viewer-js.js';
-import { DIARY_FONT_LINK } from '../../../src/digest/theme-diary.js';
-import { findSegmentIndex, viewerLogic } from '../../../src/digest/viewer-logic.js';
+import { VIEWER_JS, VIEWER_JS_SHA256 } from '#viewer/digest/viewer-js.js';
+import { DIARY_FONT_LINK } from '#viewer/digest/theme-diary.js';
+import { findSegmentIndex, viewerLogic } from '#viewer/digest/viewer-logic.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const tmpDirs: string[] = [];

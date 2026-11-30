@@ -1,4 +1,4 @@
-import { cspHash } from '../../../src/architecture/csp.js';
+import { cspHash } from '#viewer/architecture/csp.js';
 
 /** 문서의 CSP meta 정책 문자열. 없으면 undefined */
 export function cspOf(html: string): string | undefined {

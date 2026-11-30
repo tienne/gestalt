@@ -10,7 +10,7 @@ import {
   probeSource,
   SOURCE_EXAMPLE,
   writeSourceMd,
-} from '../../../src/research/index.js';
+} from '#viewer/research/index.js';
 
 const tmpDirs: string[] = [];
 

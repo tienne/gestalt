@@ -9,7 +9,7 @@ import {
   findSecret,
   isPublicHostname,
   parseSourceMd,
-} from '../../../src/research/index.js';
+} from '#viewer/research/index.js';
 
 const BUILTIN = resolve('plugin/research-sources');
 const tmpDirs: string[] = [];

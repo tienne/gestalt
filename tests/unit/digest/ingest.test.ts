@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ingest, parseYoutubeId, pickCaption } from '../../../src/digest/ingest.js';
-import { DigestStore } from '../../../src/digest/store.js';
+import { ingest, parseYoutubeId, pickCaption } from '#viewer/digest/ingest.js';
+import { DigestStore } from '#viewer/digest/store.js';
 import { SLUG, sampleDigest } from './fixture.js';
-import { CommandError, type RunCommand } from '../../../src/digest/ytdlp.js';
+import { CommandError, type RunCommand } from '#viewer/digest/ytdlp.js';
 
 const tmpDirs: string[] = [];
 function tmpRepo(): string {

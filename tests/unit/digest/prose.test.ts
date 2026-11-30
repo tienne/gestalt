@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyProse,
-  diffMarkers,
-  extractMarkers,
-  extractProse,
-} from '../../../src/digest/prose.js';
-import type { Digest } from '../../../src/digest/schema.js';
+import { applyProse, diffMarkers, extractMarkers, extractProse } from '#viewer/digest/prose.js';
+import type { Digest } from '#viewer/digest/schema.js';
 import { sampleDigest } from './fixture.js';
 
 /** 그림 글자가 다 들어 있는 요약. 리포트 도식은 열 제목이 있는 비교로 바꾸고 장면과 확장을 붙인다 */

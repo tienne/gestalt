@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { textUnits } from '../../../src/architecture/layout.js';
+import { textUnits } from '#viewer/architecture/layout.js';
 import {
   computeDrilldown,
   computeFlowLayout,
@@ -21,7 +21,7 @@ import {
   type FlowStep,
   type FlowTransition,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 // 가짜 매장 줄서기 서비스. 손님이 줄을 서고 직원이 부르고 시스템이 알림을 보낸다.
 // 노쇼는 기획서에만 있어서 점선이다. 되돌리기는 앞 단계로 돌아가는 선이다.

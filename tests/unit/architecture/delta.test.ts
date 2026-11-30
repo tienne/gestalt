@@ -5,19 +5,19 @@ import {
   deltaOverBudget,
   deltaScope,
   type DeltaSnapshot,
-} from '../../../src/architecture/delta.js';
+} from '#viewer/architecture/delta.js';
 import {
   computeDeltaLayout,
   renderDeltaHtml,
   reuseDeltaLayout,
-} from '../../../src/architecture/delta-renderer.js';
+} from '#viewer/architecture/delta-renderer.js';
 import type {
   ArchitectureEdge,
   ArchitectureIr,
   ArchitectureNode,
-} from '../../../src/architecture/types.js';
-import { mergeWithPrevious } from '../../../src/architecture/store.js';
-import { redactForSharing, validateArchitectureIr } from '../../../src/architecture/validator.js';
+} from '#viewer/architecture/types.js';
+import { mergeWithPrevious } from '#viewer/architecture/store.js';
+import { redactForSharing, validateArchitectureIr } from '#viewer/architecture/validator.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
 import { cspCoversInline, cspOf, directive } from './csp-check.js';
 

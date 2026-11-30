@@ -3,13 +3,13 @@ import {
   computeDrilldown,
   drillLevelOwners,
   shouldDrillDown,
-} from '../../../src/architecture/drilldown.js';
+} from '#viewer/architecture/drilldown.js';
 import {
   parseArchitectureIr,
   validateArchitectureIr,
   type ArchitectureIr,
-} from '../../../src/architecture/index.js';
-import { vocabularyOf } from '../../../src/architecture/packs/index.js';
+} from '#viewer/architecture/index.js';
+import { vocabularyOf } from '#viewer/architecture/packs/index.js';
 import { infraIr } from '../../fixtures/architecture-categories/infra.js';
 import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
 

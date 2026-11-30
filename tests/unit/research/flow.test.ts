@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildFigmaPlan } from '../../../src/research/figma-plan.js';
-import { lintResearch, parseResearch, type ResearchInput } from '../../../src/research/index.js';
-import { renderResearchHtml } from '../../../src/research/render-html.js';
+import { buildFigmaPlan } from '#viewer/research/figma-plan.js';
+import { lintResearch, parseResearch, type ResearchInput } from '#viewer/research/index.js';
+import { renderResearchHtml } from '#viewer/research/render-html.js';
 import { sampleResearch } from './fixture.js';
 
 function withFlow(): ResearchInput {

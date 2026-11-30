@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeDocRoutes, docResolver } from '../../../src/architecture/doc-routes.js';
-import { buildKnowledgeIr, scanMarkdown } from '../../../src/architecture/doc-scan.js';
+import { analyzeDocRoutes, docResolver } from '#viewer/architecture/doc-routes.js';
+import { buildKnowledgeIr, scanMarkdown } from '#viewer/architecture/doc-scan.js';
 
 const doc = (path: string, text: string) => scanMarkdown('acme-kb', path, text);
 

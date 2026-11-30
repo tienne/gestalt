@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readLensSource } from '../../../src/digest/lens-source.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import type { RunCommand } from '../../../src/digest/ytdlp.js';
-import { CommandError } from '../../../src/digest/ytdlp.js';
-import { download, ingestLens, PDF_MAX_PAGES } from '../../../src/lens/ingest.js';
+import { readLensSource } from '#viewer/digest/lens-source.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import type { RunCommand } from '#viewer/digest/ytdlp.js';
+import { CommandError } from '#viewer/digest/ytdlp.js';
+import { download, ingestLens, PDF_MAX_PAGES } from '#viewer/lens/ingest.js';
 
 const dirs: string[] = [];
 afterEach(() => {

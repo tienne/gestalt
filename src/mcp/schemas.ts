@@ -1,8 +1,8 @@
 import { planningStepSchema } from '#engine/execute/plan-schema.js';
 import { z } from 'zod';
 import { guardObject } from './input-guard.js';
-import { ARCHITECTURE_VIEWS } from '../architecture/types.js';
-import { NAME_REF_MATCHERS } from '../architecture/name-ref-match.js';
+import { ARCHITECTURE_VIEWS } from '#viewer/architecture/types.js';
+import { NAME_REF_MATCHERS } from '#viewer/architecture/name-ref-match.js';
 
 // ─── Shared Spec Sub-schemas ────────────────────────────────────
 // Spec의 ontology/gestaltAnalysis 필드를 구체화한 로컬 스키마.

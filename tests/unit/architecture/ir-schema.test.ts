@@ -21,7 +21,7 @@ import {
   nodeKindSchema,
   parseArchitectureIr,
   visibilitySchema,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 function minimalIr(): Record<string, unknown> {
   return {

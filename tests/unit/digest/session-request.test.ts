@@ -11,8 +11,8 @@ import {
   type SessionPidCache,
   sessionRequestSchema,
   type SessionRequest,
-} from '../../../src/digest/session-request.js';
-import { viewerLogic } from '../../../src/digest/viewer-logic.js';
+} from '#viewer/digest/session-request.js';
+import { viewerLogic } from '#viewer/digest/viewer-logic.js';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { lintDigest } from '../../../src/digest/lint.js';
+import { lintDigest } from '#viewer/digest/lint.js';
 import {
   parseRangeArg,
   parseTimeArg,
   sliceFileName,
   sliceTranscript,
-} from '../../../src/digest/slice.js';
+} from '#viewer/digest/slice.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 
 describe('parseTimeArg', () => {

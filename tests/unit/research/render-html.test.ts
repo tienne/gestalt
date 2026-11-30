@@ -3,9 +3,9 @@ import {
   evidenceGroupLabel,
   renderResearchHtml,
   type LoadedImage,
-} from '../../../src/research/render-html.js';
+} from '#viewer/research/render-html.js';
 import { THEME_BOOT_JS } from '#core/core/theme/theme-color.js';
-import { parseResearch, type Research } from '../../../src/research/schema.js';
+import { parseResearch, type Research } from '#viewer/research/schema.js';
 import { sampleResearch } from './fixture.js';
 
 function research(overrides: Parameters<typeof sampleResearch>[0] = {}): Research {

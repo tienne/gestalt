@@ -8,11 +8,11 @@ import {
   LIVE_TOKEN_HEADER,
   LIVE_TOKEN_META,
   isSplitMergedRoot,
-} from '../../../src/architecture/live-server.js';
-import { DEFAULT_ARCHITECTURE_LIVE_PORT } from '../../../src/architecture/live-port.js';
-import type { SendResult } from '../../../src/digest/session-request.js';
+} from '#viewer/architecture/live-server.js';
+import { DEFAULT_ARCHITECTURE_LIVE_PORT } from '#viewer/architecture/live-port.js';
+import type { SendResult } from '#viewer/digest/session-request.js';
 import { cspOf, directive } from './csp-check.js';
-import { cleanText, LEVEL_ID_PATTERN, liveAskSchema } from '../../../src/architecture/live-ask.js';
+import { cleanText, LEVEL_ID_PATTERN, liveAskSchema } from '#viewer/architecture/live-ask.js';
 import { accessKeyOf, call, page, startedLive } from './live-fixture.js';
 
 describe('ArchitectureLiveServer 정적 서빙', () => {

@@ -1,4 +1,4 @@
-import type { ArchitectureIr, ArchitectureNode } from '../../../src/architecture/index.js';
+import type { ArchitectureIr, ArchitectureNode } from '#viewer/architecture/index.js';
 import { base, edge, node } from '../architecture-categories/common.js';
 
 // 벤더별 인프라 IR. 이름과 계정 ID는 전부 가짜다

@@ -26,9 +26,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { type CellRef, type Doubt, doubtSchema, isCellRef } from '../src/digest/lens-schema.js';
-import { mergeReport } from '../src/digest/merge.js';
-import { ingestLens } from '../src/lens/ingest.js';
+import { type CellRef, type Doubt, doubtSchema, isCellRef } from '#viewer/digest/lens-schema.js';
+import { mergeReport } from '#viewer/digest/merge.js';
+import { ingestLens } from '#viewer/lens/ingest.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURE_ROOT = join(REPO_ROOT, 'tests', 'fixtures', 'lens', 'regression');

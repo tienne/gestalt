@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import { numbersIn } from '../../../src/digest/lint-lens.js';
-import { parseDigest } from '../../../src/digest/schema.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { numbersIn } from '#viewer/digest/lint-lens.js';
+import { parseDigest } from '#viewer/digest/schema.js';
 import { lensDigest, lensReport, lensSource, lensTranscript } from './fixture.js';
 import { sampleDigest, sampleTranscript } from '../digest/fixture.js';
-import type { ContextCard } from '../../../src/digest/lens-schema.js';
+import type { ContextCard } from '#viewer/digest/lens-schema.js';
 
 const codes = (r = lensReport(), source = lensSource()) =>
   lintErrors(lintDigest(lensDigest(r), lensTranscript(), { source })).map((i) => i.code);

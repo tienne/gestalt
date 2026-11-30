@@ -10,7 +10,7 @@ import {
   type ArchitectureIr,
   type ArchitectureNode,
   type Evidence,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 
 const codeEv: Evidence = { type: 'code', location: 'web:src/a.ts:1', visibility: 'public' };
 
@@ -224,7 +224,7 @@ describe('평면 그림의 검색', () => {
   it('레벨이 없는 그림에는 목록도 combobox 역할도 붙이지 않는다', async () => {
     const v = validateArchitectureIr(ir(), { checkFiles: false });
     if (!v.ok) throw new Error(JSON.stringify(v.errors));
-    const { computeLayout } = await import('../../../src/architecture/layout.js');
+    const { computeLayout } = await import('#viewer/architecture/layout.js');
     const layout = await computeLayout(
       v.value.ir,
       v.value.drawableNodeIds,

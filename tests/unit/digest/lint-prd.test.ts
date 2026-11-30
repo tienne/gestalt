@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { lintPrdView } from '../../../src/digest/lint-prd.js';
-import { parsePrdView, type PrdView } from '../../../src/digest/prd-schema.js';
-import { sourceFromText } from '../../../src/digest/prd-source.js';
+import { lintPrdView } from '#viewer/digest/lint-prd.js';
+import { parsePrdView, type PrdView } from '#viewer/digest/prd-schema.js';
+import { sourceFromText } from '#viewer/digest/prd-source.js';
 import { sampleSource, sampleView } from './prd-fixture.js';
 
 type Json = Record<string, any>;

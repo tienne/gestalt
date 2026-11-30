@@ -1,4 +1,4 @@
-import type { ResearchInput } from '../../../src/research/index.js';
+import type { ResearchInput } from '#viewer/research/index.js';
 
 /** 서비스 A, B, C로만 쓴 최소 리서치. 실제 서비스 이름은 넣지 않는다 */
 export function sampleResearch(overrides: Partial<ResearchInput> = {}): ResearchInput {

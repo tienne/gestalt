@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { lintPrdProse, PROSE_SAMPLE_LIMIT } from '../../../src/digest/lint-prd-prose.js';
-import { sourceFromText } from '../../../src/digest/prd-source.js';
+import { lintPrdProse, PROSE_SAMPLE_LIMIT } from '#viewer/digest/lint-prd-prose.js';
+import { sourceFromText } from '#viewer/digest/prd-source.js';
 import { sampleV2 } from './prd-fixture.js';
 
 function fixture() {

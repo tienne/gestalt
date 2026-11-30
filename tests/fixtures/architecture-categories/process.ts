@@ -1,4 +1,4 @@
-import type { ArchitectureIr } from '../../../src/architecture/index.js';
+import type { ArchitectureIr } from '#viewer/architecture/index.js';
 import { base, doc, user } from './common.js';
 
 /** 코드 밖 업무 흐름. 환불 승인 절차를 문서와 담당자 말로만 그린다. 레포는 root 없는 문서 묶음이다 */

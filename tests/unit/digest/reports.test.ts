@@ -16,14 +16,14 @@ import {
   upsertReport,
   type DigestIssue,
   type Report,
-} from '../../../src/digest/index.js';
-import { renderDigestHtml } from '../../../src/digest/render-html.js';
-import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
-import { exportMarkdown } from '../../../src/digest/render.js';
-import { DIGEST_SCHEMA_VERSION, reportOptionsSchema } from '../../../src/digest/schema.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import { VIEWER_JS } from '../../../src/digest/viewer-js.js';
-import { viewerLogic } from '../../../src/digest/viewer-logic.js';
+} from '#viewer/digest/index.js';
+import { renderDigestHtml } from '#viewer/digest/render-html.js';
+import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
+import { exportMarkdown } from '#viewer/digest/render.js';
+import { DIGEST_SCHEMA_VERSION, reportOptionsSchema } from '#viewer/digest/schema.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import { VIEWER_JS } from '#viewer/digest/viewer-js.js';
+import { viewerLogic } from '#viewer/digest/viewer-logic.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const codes = (issues: DigestIssue[]) => issues.map((i) => i.code);

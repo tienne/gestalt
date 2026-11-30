@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  diagramTarget,
-  lintDigest,
-  lintErrors,
-  type DigestIssue,
-} from '../../../src/digest/index.js';
+import { diagramTarget, lintDigest, lintErrors, type DigestIssue } from '#viewer/digest/index.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 
 const codes = (issues: DigestIssue[]) => issues.map((i) => i.code);

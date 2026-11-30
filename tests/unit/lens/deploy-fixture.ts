@@ -1,6 +1,6 @@
-import type { Widget } from '../../../src/digest/lens-widget-schema.js';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import type { Transcript } from '../../../src/digest/schema.js';
+import type { Widget } from '#viewer/digest/lens-widget-schema.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import type { Transcript } from '#viewer/digest/schema.js';
 import { lensDigest, lensReport, lensSource, lensTranscript } from './fixture.js';
 
 /** 배포 절차를 글로 설명한 문단. 논문 원문 뒤에 덧붙여 D 그림과 비유 표가 옮길 대상으로 쓴다 */

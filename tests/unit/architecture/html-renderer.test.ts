@@ -11,23 +11,19 @@ import {
   type ArchitectureNode,
   type Evidence,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
-import { markBidi } from '../../../src/architecture/html-client.js';
+} from '#viewer/architecture/index.js';
+import { markBidi } from '#viewer/architecture/html-client.js';
 import { THEME_BOOT_JS } from '#core/core/theme/theme-color.js';
 import { cspCoversInline, cspOf, directive, executableScripts } from './csp-check.js';
-import { embedJson, escapeHtml } from '../../../src/architecture/html-renderer.js';
+import { embedJson, escapeHtml } from '#viewer/architecture/html-renderer.js';
 import {
   LIVE_ASK_PATH,
   LIVE_STATUS_PATH,
   LIVE_TOKEN_META,
   liveOrigin,
-} from '../../../src/architecture/live-port.js';
-import {
-  LIVE_FORM_CSS,
-  LIVE_HANDLE,
-  renderLiveScript,
-} from '../../../src/architecture/live-client.js';
-import { computeLayout, type LayoutResult } from '../../../src/architecture/layout.js';
+} from '#viewer/architecture/live-port.js';
+import { LIVE_FORM_CSS, LIVE_HANDLE, renderLiveScript } from '#viewer/architecture/live-client.js';
+import { computeLayout, type LayoutResult } from '#viewer/architecture/layout.js';
 
 const codeEv: Evidence = { type: 'code', location: 'web:src/home.tsx:3', visibility: 'public' };
 const docEv: Evidence = {
@@ -1003,7 +999,7 @@ describe('카드 설명 줄과 클릭 대상 속성', () => {
 describe('글자 넣는 자리의 안전장치', () => {
   it('html-client.ts는 HTML을 해석하는 DOM API를 쓰지 않는다', () => {
     const src = readFileSync(
-      new URL('../../../src/architecture/html-client.ts', import.meta.url),
+      new URL('../../../packages/viewer/src/architecture/html-client.ts', import.meta.url),
       'utf8',
     );
     expect(src).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);

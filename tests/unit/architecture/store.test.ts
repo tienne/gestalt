@@ -11,7 +11,7 @@ import {
   type ArchitectureFlow,
   type ArchitectureIr,
   type ArchitectureNode,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import { FAKE_PASSWORD, FAKE_TOKEN } from './fake-secrets.js';
 
 let repoRoot: string;

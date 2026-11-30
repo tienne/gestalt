@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { collectPrdGaps, isDateLike, type PrdGapCode } from '../../../src/digest/lint-prd-gaps.js';
-import { lintPrdView, prdLintErrors } from '../../../src/digest/lint-prd.js';
-import { REQUIREMENT_SLOTS, parsePrdView, type PrdView } from '../../../src/digest/prd-schema.js';
+import { collectPrdGaps, isDateLike, type PrdGapCode } from '#viewer/digest/lint-prd-gaps.js';
+import { lintPrdView, prdLintErrors } from '#viewer/digest/lint-prd.js';
+import { REQUIREMENT_SLOTS, parsePrdView, type PrdView } from '#viewer/digest/prd-schema.js';
 import { sampleSource, sampleView, sampleViewWithStage3 } from './prd-fixture.js';
 
 type Json = Record<string, any>;

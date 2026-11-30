@@ -10,10 +10,10 @@ import {
   runOcr,
   tesseractLang,
   textFromTsv,
-} from '../../../src/digest/ocr.js';
-import { parseShowinfo } from '../../../src/digest/frames.js';
-import { DigestStore } from '../../../src/digest/store.js';
-import { CommandError, type RunCommand } from '../../../src/digest/ytdlp.js';
+} from '#viewer/digest/ocr.js';
+import { parseShowinfo } from '#viewer/digest/frames.js';
+import { DigestStore } from '#viewer/digest/store.js';
+import { CommandError, type RunCommand } from '#viewer/digest/ytdlp.js';
 import { SLUG, sampleTranscript } from './fixture.js';
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;

@@ -12,7 +12,7 @@ import {
   stackBands,
   BAND_HEAD,
   type LayoutResult,
-} from '../../../src/architecture/layout.js';
+} from '#viewer/architecture/layout.js';
 import {
   CARD_CHIP_ROW,
   CARD_DESC_LINE,
@@ -23,11 +23,11 @@ import {
   PILL_H,
   PILL_MAX_W,
   PILL_MIN_W,
-} from '../../../src/architecture/layout-tuning.js';
-import { flowBadgeText } from '../../../src/architecture/kind-text.js';
-import { computeCompareLayout } from '../../../src/architecture/compare-layout.js';
-import { computeDataflowLayout } from '../../../src/architecture/dataflow-layout.js';
-import { computeSequenceLayout } from '../../../src/architecture/sequence-layout.js';
+} from '#viewer/architecture/layout-tuning.js';
+import { flowBadgeText } from '#viewer/architecture/kind-text.js';
+import { computeCompareLayout } from '#viewer/architecture/compare-layout.js';
+import { computeDataflowLayout } from '#viewer/architecture/dataflow-layout.js';
+import { computeSequenceLayout } from '#viewer/architecture/sequence-layout.js';
 import { checkoutSequenceIr } from '../../fixtures/architecture-categories/sequence.js';
 import {
   orderDataflowIr,
@@ -39,7 +39,7 @@ import {
   type ArchitectureIr,
   type ArchitectureNode,
   type NodeKind,
-} from '../../../src/architecture/types.js';
+} from '#viewer/architecture/types.js';
 
 function node(id: string, kind: NodeKind, label = id): ArchitectureNode {
   return { id, kind, label, repo: 'acme-web', evidence: [] };

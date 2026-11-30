@@ -475,7 +475,7 @@ export function presentationThemeBlock(theme: PresentationTemplateTheme): string
     .join(';');
   return [
     THEME_BLOCK_START,
-    '<!-- 생성물: src/visual-system/presentation.ts의 표를 고치고 pnpm presentation:themes로 다시 쓴다 -->',
+    '<!-- 생성물: packages/viewer/src/visual-system/presentation.ts의 표를 고치고 pnpm presentation:themes로 다시 쓴다 -->',
     '<style id="gestalt-theme">',
     `:root{${rootVars};${MOTION_CSS_VARS}}`,
     scopedCss(theme),

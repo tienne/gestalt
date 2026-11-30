@@ -8,8 +8,8 @@ import {
   resolveOutDir,
   slugFromSource,
   writeHtmlTo,
-} from '../../../src/digest/prd-store.js';
-import { SLUG_PATTERN } from '../../../src/digest/schema-base.js';
+} from '#viewer/digest/prd-store.js';
+import { SLUG_PATTERN } from '#viewer/digest/schema-base.js';
 
 let dirs: string[] = [];
 afterEach(() => {

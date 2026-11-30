@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { lensSourceSchema, type LensSource } from '../../../src/digest/lens-source.js';
-import type { Doubt } from '../../../src/digest/lens-schema.js';
-import { lintDigest, lintErrors } from '../../../src/digest/lint.js';
-import { parseTranscript, type Cite, type Transcript } from '../../../src/digest/schema.js';
+import { lensSourceSchema, type LensSource } from '#viewer/digest/lens-source.js';
+import type { Doubt } from '#viewer/digest/lens-schema.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { parseTranscript, type Cite, type Transcript } from '#viewer/digest/schema.js';
 import { lensDigest, lensReport } from './fixture.js';
 
 /**

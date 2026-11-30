@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { routeCanvas } from '../../../src/architecture/canvas-geometry.js';
+import { routeCanvas } from '#viewer/architecture/canvas-geometry.js';
 import {
   computeDrilldown,
   mergeWithPrevious,
@@ -14,16 +14,16 @@ import {
   type DrillLevel,
   type Evidence,
   type ValidatedIr,
-} from '../../../src/architecture/index.js';
+} from '#viewer/architecture/index.js';
 import {
   compareEnvironment,
   computeLayout,
   environmentRank,
   pinToColumnTop,
   type LayoutResult,
-} from '../../../src/architecture/layout.js';
-import { datastoreEngine } from '../../../src/architecture/html-theme.js';
-import { computeServiceFacts } from '../../../src/architecture/service-facts.js';
+} from '#viewer/architecture/layout.js';
+import { datastoreEngine } from '#viewer/architecture/html-theme.js';
+import { computeServiceFacts } from '#viewer/architecture/service-facts.js';
 
 // 서빙 인프라(도메인 → CDN → 버킷 → 서비스)와 live 근거. 계정 ID와 도메인은 전부 가짜다
 const PROD_ACCOUNT = '000000000000';

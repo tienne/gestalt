@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildFigmaPlan } from '../../../src/research/figma-plan.js';
+import { buildFigmaPlan } from '#viewer/research/figma-plan.js';
 import {
   buildSummaryTables,
   gridFindings,
   renderResearchHtml,
   type LoadedImage,
-} from '../../../src/research/render-html.js';
-import { lintResearch, parseResearch, type Research } from '../../../src/research/schema.js';
+} from '#viewer/research/render-html.js';
+import { lintResearch, parseResearch, type Research } from '#viewer/research/schema.js';
 import { sampleResearch } from './fixture.js';
 
 const CRITERION = '홈 첫 화면에 보이는 상품 수';
