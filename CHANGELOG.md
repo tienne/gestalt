@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.168.0] - 2026-11-30
+
+### Changed
+
+- **기능 그룹 넷을 워크스페이스 패키지로 떼어냈어요(#218).** local-pr, peer, code-graph, conductor를 `packages/<그룹>`으로 옮겼고 #216에서 core와 engine을 뗀 방식 그대로예요. 네 패키지 모두 private이고 `@tienne/gestalt` 하나에 함께 실려서 사용자가 보는 CLI와 MCP 도구, 화면 출력은 그대로예요.
+  - 밖에서는 `#local-pr/`, `#peer/`, `#code-graph/`, `#conductor/` 접두어로 불러요. 기능 그룹이 루트 `src`를 부르면 패키지 typecheck에서 깨지고 다른 기능 그룹을 부르면 경계 lint가 막아요.
+  - 경계 lint가 보는 패키지 목록을 `eslint.config.js`에 적어 두지 않고 루트 `package.json`의 `imports`에서 읽게 바꿨어요. 패키지를 새로 뗄 때 `imports`만 더하면 돼요.
+  - 그룹 소스만 보는 테스트 77개를 패키지 `tests`로 옮겼어요. CLI나 MCP를 띄우는 테스트와 루트 도우미를 쓰는 테스트는 루트에 남겼어요.
+- **`pnpm gate`의 test 단계가 루트 vitest 한 번으로 돌아요(#218).** 패키지가 여섯으로 늘면서 Nx가 패키지마다 vitest를 차례로 띄워 test 단계가 151~160초까지 길어졌어요. gate 스크립트가 `GESTALT_TESTS_AT_ROOT=1`을 넣으면 루트 vitest가 `packages/*/tests`까지 모으고 패키지 vitest는 테스트 없이 끝나요. 고친 뒤 99초예요. 루트 `pnpm test`와 CI, 패키지 안 `pnpm test`는 달라진 게 없어요.
+
+### 검증 범위
+
+- 로컬 리뷰 1라운드에서 approve가 났어요(critical, high 0건). 경고 6건과 정합 소견 3건 가운데 문서 문장과 주석, code-graph의 중복 typescript 의존성은 머지 전에 고쳤어요.
+- `npm pack` 설치본에서 `--version`, `pr --json list`, `init --skip-hook`, `conductor status --json`이 도는 걸 확인했어요.
+
+### 남긴 것
+
+- gate에서도 패키지 test 타깃 여섯 개는 테스트 없이 vitest를 한 번씩 띄워요. 패키지당 1초 안팎이라 건너뛰는 분기는 넣지 않았어요.
+- viewer 그룹(digest, lens, visual-system, architecture, research)은 다음 단계에서 떼요.
+
 ## [0.167.0] - 2026-11-30
 
 ### Changed
