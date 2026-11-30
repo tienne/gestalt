@@ -355,6 +355,10 @@ export function parseStatus(value: unknown): RawStatus {
     const openedAt = str(g['openedAt'])
     if (openedAt) gate.openedAt = openedAt
     if (typeof g['approverReady'] === 'boolean') gate.approverReady = g['approverReady']
+    const orderTitle = str(g['orderTitle'])
+    if (orderTitle) gate.orderTitle = orderTitle
+    const orderStatus = str(g['orderStatus'])
+    if (orderStatus) gate.orderStatus = orderStatus
     gates.push(gate)
   }
   const stateDir = str(value['stateDir'])

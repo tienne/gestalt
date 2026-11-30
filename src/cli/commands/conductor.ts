@@ -778,13 +778,18 @@ export function conductorStatusCommand(opts: ConductorStatusOptions): void {
           };
         }),
         unassignedBypasses: bypassesOf.get('') ?? [],
-        gates: gates.map((g) => ({
-          id: g.id,
-          type: g.type,
-          orderId: g.orderId ?? null,
-          reason: g.reason,
-          openedAt: g.openedAt,
-        })),
+        gates: gates.map((g) => {
+          // orders에서 빠진 done 주문의 게이트도 바깥 화면이 무슨 일인지 알 수 있게 store에서 찾아 싣는다
+          const order = g.orderId ? store.order(g.orderId) : undefined;
+          return {
+            id: g.id,
+            type: g.type,
+            orderId: g.orderId ?? null,
+            reason: g.reason,
+            openedAt: g.openedAt,
+            ...(order ? { orderTitle: order.title, orderStatus: order.status } : {}),
+          };
+        }),
         conductor: conductorSummary({ store, config }),
         approvers: statusApprovers(store, config, orders),
         ...recentEventsField(store),

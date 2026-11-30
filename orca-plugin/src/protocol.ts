@@ -154,6 +154,9 @@ export type GateView = {
   openedAt?: string
   /** 봇 채팅으로 닫을 수 있는 게이트면 true, 터미널이 필요하면 false. 이 값을 안 주는 CLI면 없다 */
   approverReady?: boolean
+  /** 게이트가 걸린 주문의 제목과 상태. 주문 없는 컨덕터 게이트나 옛 CLI면 없다. 제목은 바깥 글이다 */
+  orderTitle?: string
+  orderStatus?: string
 }
 
 export type ConductorView = {

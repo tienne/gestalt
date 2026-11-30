@@ -450,3 +450,21 @@ test('리뷰 막대가 없으면 칩은 체크포인트의 단계와 라운드�
   assert.deepEqual(reviewOf(o), { done: 3, total: 6, running: 3, failed: 0 })
   assert.equal(chainChips(o)[0]!.text, 'ship · ci r3')
 })
+
+test('화면에 없는 끝난 주문의 게이트는 카드 없이 주문 제목과 상태를 그대로 들고 승인 칸에 남는다', () => {
+  const m = terminalModel(
+    lanesView(
+      [],
+      [
+        { id: 'g1', type: 'merge', orderId: 'ord-done', reason: 'PR 머지', openedAt: at(20), orderTitle: '끝난 작업', orderStatus: 'done' },
+        { id: 'g2', type: 'no-procedure', orderId: null, reason: '절차 없음', openedAt: at(10) },
+        { id: 'g3', type: 'merge', orderId: 'ord-old', reason: '옛 CLI', openedAt: at(5) }
+      ]
+    ),
+    NOW_25
+  )
+  assert.deepEqual(m.approval.map((e) => [e.card, e.gates[0]!.gate.id]), [[undefined, 'g1'], [undefined, 'g2'], [undefined, 'g3']])
+  assert.equal(m.approval[0]!.gates[0]!.gate.orderTitle, '끝난 작업')
+  assert.equal(m.approval[0]!.gates[0]!.gate.orderStatus, 'done')
+  assert.equal(m.approval[2]!.gates[0]!.gate.orderTitle, undefined)
+})
