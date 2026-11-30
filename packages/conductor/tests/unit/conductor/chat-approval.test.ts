@@ -11,10 +11,11 @@ import {
   openTrustedGate,
   type ChatOfferStatus,
 } from '#conductor/conductor/chat-approval.js';
-import { resolveGate } from '#conductor/conductor/gates.js';
+import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { InputError } from '#conductor/conductor/input-error.js';
 import type { readOrcaItem } from '#conductor/conductor/orca-item-approval.js';
 import { prUrlOfRef } from '#conductor/conductor/pr-ref.js';
+import { TRUSTED_CHAT_OFF } from '#conductor/conductor/trusted-chat-approval.js';
 import { overlapFixture, owner } from './bot-fixtures.js';
 import { cleanupStateDirs } from './fixtures.js';
 
@@ -62,8 +63,38 @@ describe('채팅 승인 흐름', () => {
 
   it('안내하지 않은 게이트는 승인하지 않는다', async () => {
     const { ctx, gate } = overlapFixture();
-    await expect(chatDecide(ctx, owner, `${gate.id} 승인해줘`)).rejects.toThrow(InputError);
+    const decided = chatDecide(ctx, owner, `${gate.id} 승인해줘`);
+    await expect(decided).rejects.toBeInstanceOf(InputError);
+    await expect(decided).rejects.toThrow(
+      '먼저 chat-offer로 승인 대상을 안내한 뒤 승인을 받아 주세요',
+    );
     expect(ctx.store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
+
+  it('주문 ID에 게이트가 둘 걸리면 결정하지 않고 후보를 돌려준다', async () => {
+    const { ctx, gate, order, store } = overlapFixture();
+    const { gate: other } = openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: order.id,
+      reason: '파일 중첩',
+      payload: { overlapWith: 'ord-other' },
+    } as Parameters<typeof openOrReuse>[1]);
+    const result = await chatDecide(ctx, owner, `${order.id} 승인해줘`);
+    expect(result).toMatchObject({ status: 'ambiguous' });
+    expect('candidates' in result ? result.candidates.map((c) => c.gateId).sort() : []).toEqual(
+      [gate.id, other.id].sort(),
+    );
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+    expect(store.snapshot.gates[other.id]?.status).toBe('open');
+  });
+});
+
+describe('chatOffer --item', () => {
+  it.each(['0', 'abc', '01'])('항목 번호가 아닌 %s는 Orca를 읽기 전에 거절한다', async (item) => {
+    const { ctx, gate } = overlapFixture();
+    const offered = chatOffer(ctx, owner, gate.id, { item });
+    await expect(offered).rejects.toBeInstanceOf(InputError);
+    await expect(offered).rejects.toThrow('--item은 Orca 항목 번호예요');
   });
 });
 
@@ -152,7 +183,7 @@ describe('openTrustedGate', () => {
     const { ctx, gate, store } = overlapFixture();
     expect(openTrustedGate(ctx, gate.id).target.gate.id).toBe(gate.id);
     await setApprovalPolicy(ctx, owner, undefined, 'signed');
-    expect(() => openTrustedGate(ctx, gate.id)).toThrow();
+    expect(() => openTrustedGate(ctx, gate.id)).toThrow(new InputError(TRUSTED_CHAT_OFF));
     resolveGate(store, gate.id, 'approved');
     expect(() => openTrustedGate(ctx, gate.id)).toThrow(
       new InputError('열린 게이트만 안내할 수 있어요'),
