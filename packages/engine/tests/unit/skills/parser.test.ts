@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseSkillMd } from '#engine/skills/parser.js';
 
-const FIXTURE_PATH = resolve('tests/fixtures/skills/mock-skill/SKILL.md');
+const FIXTURE_PATH = fileURLToPath(
+  new URL('../../fixtures/skills/mock-skill/SKILL.md', import.meta.url),
+);
 
 describe('parseSkillMd', () => {
   it('parses valid SKILL.md', () => {

@@ -5,9 +5,9 @@ import {
   getActiveAgentNames,
 } from '#engine/agent/prompt-resolver.js';
 import { AgentRegistry } from '#engine/agent/registry.js';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const FIXTURE_AGENTS_DIR = resolve('tests/fixtures/agents');
+const FIXTURE_AGENTS_DIR = fileURLToPath(new URL('../../fixtures/agents', import.meta.url));
 
 function loadedRegistry(): AgentRegistry {
   const registry = new AgentRegistry(FIXTURE_AGENTS_DIR);

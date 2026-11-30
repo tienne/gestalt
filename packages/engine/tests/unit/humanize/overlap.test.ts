@@ -291,8 +291,8 @@ describe('보조 함수', () => {
 describe('실제 룰북', () => {
   it('지금 룰북과 탐지기에서 탐지기 행렬 error가 없다', async () => {
     const { readFileSync } = await import('node:fs');
-    const { resolve } = await import('node:path');
-    const path = resolve('plugin/role-agents/_shared/references/ai-tell-quick-rules.md');
+    const { packagePath } = await import('#core/core/package-root.js');
+    const path = packagePath('plugin/role-agents/_shared/references/ai-tell-quick-rules.md');
     const report = checkOverlap(parseRuleEntries(readFileSync(path, 'utf-8'), path), {
       ids: DETECTABLE_RULE_IDS,
       run: (text) => detect(text).map((d) => ({ ruleId: d.ruleId, samples: d.samples })),

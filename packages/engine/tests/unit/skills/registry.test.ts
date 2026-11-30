@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { SkillRegistry } from '#engine/skills/registry.js';
-import { resolve } from 'node:path';
+import { packagePath } from '#core/core/package-root.js';
+import { fileURLToPath } from 'node:url';
 
-const FIXTURE_SKILLS_DIR = resolve('tests/fixtures/skills');
+const FIXTURE_SKILLS_DIR = fileURLToPath(new URL('../../fixtures/skills', import.meta.url));
 
 describe('SkillRegistry', () => {
   it('loads skills from directory', () => {
@@ -38,7 +39,7 @@ describe('SkillRegistry', () => {
   // ─── presentation 스킬 (신규) ──────────────────────────────
 
   it('loads presentation skill from real skills/ directory', () => {
-    const registry = new SkillRegistry(resolve('plugin/skills'));
+    const registry = new SkillRegistry(packagePath('plugin/skills'));
     registry.loadAll();
 
     expect(registry.has('presentation')).toBe(true);

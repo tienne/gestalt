@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseAgentMd } from '#engine/agent/parser.js';
 
-const FIXTURE_PATH = resolve('tests/fixtures/agents/mock-agent/AGENT.md');
+const FIXTURE_PATH = fileURLToPath(
+  new URL('../../fixtures/agents/mock-agent/AGENT.md', import.meta.url),
+);
 
 describe('parseAgentMd', () => {
   it('parses valid AGENT.md', () => {

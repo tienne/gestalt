@@ -5,7 +5,8 @@
   "description": "Gestalt 엔진 모듈(인터뷰, 스펙, 실행, 리뷰 등). 따로 배포하지 않고 @tienne/gestalt 빌드에 함께 실린다",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
   },
   "imports": {
     "#core/*": "@gestalt/core/src/*",
