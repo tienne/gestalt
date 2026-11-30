@@ -1,7 +1,6 @@
 /**
  * 봇이 게이트를 닫는 명령(bot gate, approval-policy, chat-offer, chat-decide, decide, item-decide)의
  * stdout과 stderr 줄, 종료 코드를 고정한다. 정상 경로와 권한 없음, 잠금 경합, 대상 없음을 함께 본다.
- * 기대값은 옮기기 전 CLI에서 뽑았다.
  */
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { join } from 'node:path';

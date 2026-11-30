@@ -1,7 +1,7 @@
 /**
  * `gestalt conductor tick`, `wait`, `handoff`의 stdout과 stderr 줄, 줄 순서, 종료 코드를 고정한다.
  * 세션 등록 탭 이름(nameTabOnce), 이전 탭 닫기(closePreviousTabs), 인계 탭 이름 실패(renameErrors)처럼
- * 중간에 찍히는 줄이 옮긴 뒤에도 같은 자리, 같은 스트림에 나오는지 본다. 기대값은 옮기기 전 CLI에서 뽑았다.
+ * 중간에 찍히는 줄이 옮긴 뒤에도 같은 자리, 같은 스트림에 나오는지 본다.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
