@@ -60,8 +60,8 @@ describe('xxx action', () => {
 ### Import 경로
 ```typescript
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
-import { EventStore } from '../../../src/events/store.js';
-import { isOk, isErr } from '../../../src/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { isOk, isErr } from '#core/core/result.js';
 ```
 
 ## 작업 원칙

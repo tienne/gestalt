@@ -82,7 +82,7 @@ When changing anything under `plugin/`, keep these in mind.
 - Codex does not follow symlinks. Assets have to be real files under `plugin/`.
 - `plugin/skills/review/SKILL.md` reads `../../role-agents/`. Skills and agents
   must move together or that relative depth breaks.
-- Asset directory defaults live in `src/core/config.ts` as `skillsDir`,
+- Asset directory defaults live in `packages/core/src/core/config.ts` as `skillsDir`,
   `agentsDir`, `roleAgentsDir`, `reviewAgentsDir`, `personasDir`, and
   `researchSourcesDir`. Changing a path means changing all six.
 
