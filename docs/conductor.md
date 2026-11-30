@@ -847,6 +847,10 @@ tick 마지막 단계는 `finished`나 `failed` 워커를 거두고 `released`�
 
 커밋 안 한 변경이 있어 오르카가 거절하거나 다른 이유로 정리가 실패하면 강제로 지우지 않는다. 주문 없는 `cleanup-failed` 게이트를 열고 그 게이트가 열린 동안은 다시 시도하지 않는다. 사람이 직접 정리하고 승인하면 `released`로 두고 거절하면 다음 tick에 다시 시도한다.
 
+오르카 워커는 승인만으로 `released`가 되지 않는다. 다음 tick이 `worker-show`로 dispatch가 끝났고(state `stopped`나 `succeeded`, liveness `exited`나 `gone`) 터미널이 `released`인지 확인한 뒤에 게이트에 정리 증빙을 남긴다. 워크트리까지 지우는 주문이면 같은 워크스페이스가 오르카 목록에서 빠졌는지도 본다.
+
+워커가 후속 Dispatch에 터미널을 넘겼으면 원래 dispatch에는 `terminalState`가 없고 `handedOnTo`만 남는다. 그때는 `handedOnTo`를 따라 후속 Dispatch를 차례로 읽고 터미널을 마지막으로 가진 쪽의 `released`를 근거로 쓴다. 이어진 Dispatch마다 앞 dispatch를 `followUpOf`로 가리키고 `runId`와 `workspace`가 원래 dispatch와 같아야 하며 모두 끝난 상태여야 한다. 연결이 순환하거나 끊기거나 다섯 번 넘게 이어지면, 또는 후속 Dispatch가 아직 돌거나 터미널을 쥐고 있으면 보류한다. 증빙의 `handedOnTo`에는 넘겨받은 Dispatch를 넘긴 순서대로 적는다.
+
 ## 동시 상한과 큐
 
 슬롯은 작업 유형마다 따로 센다. 유형과 기본 한도는 아래와 같고 전체 한도는 세 값을 더한 값(기본 20)이다. 전체 한도를 따로 정하는 칸은 없어서 유형 한도를 바꾸면 전체 한도도 같이 바뀐다.
