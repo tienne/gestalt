@@ -926,16 +926,15 @@ export interface ConductorTickOptions extends ConductorCommonOptions {
   queue?: boolean;
 }
 
-// 세션을 처음 등록한 tick에서만 부른다. 실패는 stderr 한 줄로만 알리고 tick은 그대로 돈다
-async function nameTabOnce(): Promise<void> {
-  const env = process.env;
-  const orca = detectOrca(env);
+// 세션을 처음 등록한 tick에서만 부른다. 실패는 warn 한 줄로만 알리고 tick은 그대로 돈다
+async function nameTabOnce(ctx: RunCtx): Promise<void> {
+  const orca = detectOrca(ctx.env);
   const failure = await nameConductorTab({
-    env,
-    cwd: process.cwd(),
+    env: ctx.env,
+    cwd: ctx.cwd,
     ...(orca ? { orcaCommand: orca } : {}),
   });
-  if (failure) console.error(failure);
+  if (failure) ctx.warn(failure);
 }
 
 /**
@@ -953,7 +952,7 @@ export async function conductorTickCommand(
   // handoff.json에 기록되면 다시 안 실리는 결과라 tick 본문이 예외로 끝나도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     assertConductorSession(ctx, 'tick');
     const caller = await tickBotCaller(ctx);
     const sessionId = await enterTickSession(ctx, opts.takeOver === true, caller);
@@ -974,10 +973,11 @@ export async function conductorTickCommand(
 }
 
 export async function tickBotCaller(ctx: Ctx): Promise<BotOwner | undefined> {
+  const { env } = runContext(ctx);
   try {
-    return await currentBotOwner(process.env);
+    return await currentBotOwner(env);
   } catch (error) {
-    if (readBotOwnership(ctx.store.dir).active || process.env['ORCA_STRUCTURED_SESSION'])
+    if (readBotOwnership(ctx.store.dir).active || env['ORCA_STRUCTURED_SESSION'])
       throw error;
     return undefined;
   }
@@ -989,13 +989,13 @@ export async function tickBotCaller(ctx: Ctx): Promise<BotOwner | undefined> {
  * 다른 컨덕터 세션이 있으면 거절한다. takeOver면 그 세션을 넘겨받는다.
  */
 async function enterTickSession(
-  ctx: Ctx,
+  ctx: RunCtx,
   takeOver: boolean,
   caller?: BotOwner,
 ): Promise<string | undefined> {
   assertBotOwner(ctx.store.dir, caller);
   if (caller) return undefined;
-  const sessionId = currentSessionId();
+  const sessionId = currentSessionId(ctx.env);
   if (!sessionId) return undefined;
   const dir = ctx.store.dir;
   const isNew = withWaitOwnerLock(dir, () => {
@@ -1017,14 +1017,14 @@ async function enterTickSession(
         );
       }
     }
-    const isNew = registerSession(dir, sessionId, process.cwd(), now);
+    const isNew = registerSession(dir, sessionId, ctx.cwd, now);
     if (isNew || takeOver) {
       for (const id of supersedeOthers(dir, sessionId, now))
-        console.error(`컨덕터 세션 ${id}를 넘겨받았어요. 그 세션의 tick은 이제 거절돼요`);
+        ctx.warn(`컨덕터 세션 ${id}를 넘겨받았어요. 그 세션의 tick은 이제 거절돼요`);
     }
     return isNew;
   });
-  if (isNew) await nameTabOnce();
+  if (isNew) await nameTabOnce(ctx);
   return sessionId;
 }
 
@@ -1038,7 +1038,7 @@ function activeConductorWindowMs(config: ConductorConfig): number {
 
 /** tick 한 번. tick 명령과 wait가 함께 쓴다. onClose는 tick 본문이 던져도 닫기 결과를 남기게 한다 */
 async function runConductorTick(
-  ctx: Ctx,
+  ctx: RunCtx,
   opts: Pick<ConductorTickOptions, 'force' | 'prWatch' | 'queue'>,
   sessionId: string | undefined,
   caller: BotOwner | undefined,
@@ -1071,7 +1071,7 @@ async function runConductorTick(
   const deps: EngineDeps = {
     config: ctx.config,
     readShip: shipReader,
-    ...launchersFor(ctx, process.env),
+    ...launchersFor(ctx, ctx.env),
     jira: hostJiraClient(deferred),
     slack: hostSlackClient(deferred),
     deploy: fileDeploySource(join(ctx.store.dir, 'deploy')),
@@ -1159,7 +1159,7 @@ export async function conductorWaitCommand(
   // tick 명령과 같다. 닫기 결과는 handoff.json에 기록되면 다시 안 실려서 tick이 던져도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     assertConductorSession(ctx, 'wait');
     const maxWaitSec = opts.maxWaitSec ?? ctx.config.waitMaxSec;
     if (!Number.isInteger(maxWaitSec) || maxWaitSec < 1 || maxWaitSec > WAIT_MAX_SEC_LIMIT)
@@ -1283,32 +1283,32 @@ function humanOwnedLine(h: HumanOwnedChange): string {
   return `${h.orderId}${h.prRef ? ` (${h.prRef})` : ''}: ${HUMAN_OWNED_TO[h.to]}`;
 }
 
-// 닫기 실패는 tick을 멈추지 않는다. 예외만 stderr로 남기고 나머지 결과는 handoffClose로 알린다
-async function closePreviousTabs(ctx: Ctx, sessionId: string): Promise<HandoffCloseResult[]> {
+// 닫기 실패는 tick을 멈추지 않는다. 예외만 warn으로 남기고 나머지 결과는 handoffClose로 알린다
+async function closePreviousTabs(ctx: RunCtx, sessionId: string): Promise<HandoffCloseResult[]> {
   try {
-    const orca = detectOrca(process.env);
-    const currentTab = currentSessionTab(process.env);
+    const orca = detectOrca(ctx.env);
+    const currentTab = currentSessionTab(ctx.env);
     return await closeHandedOffTabs({
       stateDir: ctx.store.dir,
       sessionId,
       ...(currentTab ? { currentTab } : {}),
       closeAfterSec: ctx.config.handoffCloseAfterSec,
       now: new Date(),
-      cwd: process.cwd(),
+      cwd: ctx.cwd,
       ...(orca ? { orcaCommand: orca } : {}),
     });
   } catch (e) {
-    console.error(`경고: 이전 지휘자 탭을 닫지 못했어요: ${(e as Error).message}`);
+    ctx.warn(`경고: 이전 지휘자 탭을 닫지 못했어요: ${(e as Error).message}`);
     return [];
   }
 }
 
-function sessionHandoff(ctx: Ctx, sessionId: string): HandoffStatus {
+function sessionHandoff(ctx: RunCtx, sessionId: string): HandoffStatus {
   return handoffStatus(ctx.store.dir, sessionId, {
     thresholdPercent: ctx.config.handoffContextPercent,
     ...(ctx.config.contextWindowTokens !== undefined
       ? { contextWindowTokens: ctx.config.contextWindowTokens }
-      : { autoCompactWindowTokens: () => readAutoCompactWindow({ cwd: process.cwd() }) }),
+      : { autoCompactWindowTokens: () => readAutoCompactWindow({ cwd: ctx.cwd }) }),
   });
 }
 
@@ -1351,7 +1351,7 @@ export async function conductorHandoffCommand(opts: ConductorHandoffOptions): Pr
     assertStillConductor(ctx, sessionId);
     const notes = readDescriptionFile(opts.notesFile);
     const now = new Date();
-    const status = sessionHandoff(ctx, sessionId);
+    const status = sessionHandoff(runContext(ctx), sessionId);
     const file = writeHandoffFile(
       ctx.store.dir,
       sessionId,
