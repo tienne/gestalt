@@ -297,7 +297,6 @@ describe('conductor tick 출력 계약', () => {
         ],
       }
     `);
-    // 넘겨받힌 세션의 tick은 거절한다
     expect(shot(await conductor(env, TICK, session(env, S1)), env, fixed)).toMatchInlineSnapshot(`
       {
         "status": 1,
