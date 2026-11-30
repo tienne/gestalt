@@ -16,3 +16,8 @@ export function repoOfPrRef(prRef: string): string | null {
   const n = normalizePrRef(prRef);
   return n ? n.slice(0, n.indexOf('#')) : null;
 }
+
+/** 정규화된 `owner/name#번호`를 GitHub PR 주소로 바꾼다 */
+export function prUrlOfRef(prRef: string): string {
+  return `https://github.com/${prRef.replace('#', '/pull/')}`;
+}
