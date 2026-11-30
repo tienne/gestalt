@@ -1,4 +1,4 @@
-import type { AtomicTask, TaskGroup, DAGValidation } from '../core/types.js';
+import type { AtomicTask, TaskGroup, DAGValidation } from '#core/core/types.js';
 
 /**
  * Validates the dependency DAG using Kahn's algorithm for topological sort,

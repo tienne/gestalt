@@ -15,8 +15,8 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { PassthroughExecuteEngine } from '../src/execute/passthrough-engine.js';
-import { EventStore } from '../src/events/store.js';
-import type { LateralPersonaName } from '../src/resilience/types.js';
+import { EventStore } from '#core/events/store.js';
+import type { LateralPersonaName } from '#core/resilience/types.js';
 import {
   GestaltPrinciple,
   type Spec,
@@ -26,7 +26,7 @@ import {
   type ContinuityResult,
   type StructuralResult,
   type EvaluationResult,
-} from '../src/core/types.js';
+} from '#core/core/types.js';
 
 // ─── Styling ─────────────────────────────────────────────────
 

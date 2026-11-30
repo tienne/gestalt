@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SessionManager } from '../../../src/interview/session.js';
 import { InterviewSessionRepository } from '../../../src/interview/repository.js';
-import { EventStore } from '../../../src/events/store.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
-import { SessionNotFoundError } from '../../../src/core/errors.js';
+import { EventStore } from '#core/events/store.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import { SessionNotFoundError } from '#core/core/errors.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 

@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
-import { isPlainObject } from '../core/json-file.js';
-import { gestaltPath } from '../core/home.js';
+import { isPlainObject } from '#core/core/json-file.js';
+import { gestaltPath } from '#core/core/home.js';
 
 type LocalDestination = { kind: 'local' };
 type ConductorDestination = { kind: 'conductor'; stateDir: string; orderId: string };

@@ -1,4 +1,4 @@
-import type { Spec, AuditResult } from '../core/types.js';
+import type { Spec, AuditResult } from '#core/core/types.js';
 
 export interface AuditContext {
   systemPrompt: string;

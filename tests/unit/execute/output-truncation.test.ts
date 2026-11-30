@@ -6,11 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { buildStructuralFixPrompt } from '../../../src/execute/prompts.js';
-import type {
-  Spec,
-  StructuralCommandResult,
-  TaskExecutionResult,
-} from '../../../src/core/types.js';
+import type { Spec, StructuralCommandResult, TaskExecutionResult } from '#core/core/types.js';
 
 const spec: Spec = {
   specId: 'spec-1',

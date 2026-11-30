@@ -1,7 +1,7 @@
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { SkillParseError } from '../core/errors.js';
-import type { AgentDefinition, AgentFrontmatter } from '../core/types.js';
+import { SkillParseError } from '#core/core/errors.js';
+import type { AgentDefinition, AgentFrontmatter } from '#core/core/types.js';
 
 const agentFrontmatterSchema = z.object({
   name: z.string().min(1),

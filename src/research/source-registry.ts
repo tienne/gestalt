@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { parseSourceMd, type SourceDefinition } from './source-schema.js';
 
 export type SourceOrigin = 'builtin' | 'personal';

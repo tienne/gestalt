@@ -29,8 +29,8 @@ import {
   EVOLVE_STAGNATION_DELTA,
   EVOLVE_STAGNATION_COUNT,
   EVOLVE_OSCILLATION_COUNT,
-} from '../../src/core/constants.js';
-import { GestaltPrinciple } from '../../src/core/types.js';
+} from '#core/core/constants.js';
+import { GestaltPrinciple } from '#core/core/types.js';
 
 // ─── 숫자 상수 ──────────────────────────────────────────────────────────────
 

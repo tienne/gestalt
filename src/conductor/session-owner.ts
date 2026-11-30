@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import {
   handoffRecordPath,
   isSessionId,

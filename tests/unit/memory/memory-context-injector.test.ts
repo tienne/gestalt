@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ProjectMemory, SpecHistoryEntry } from '../../../src/core/types.js';
+import type { ProjectMemory, SpecHistoryEntry } from '#core/core/types.js';
 import {
   buildMemoryContext,
   findRelatedSpecs,
   formatMemoryContextForPrompt,
-} from '../../../src/memory/memory-context-injector.js';
+} from '#core/memory/memory-context-injector.js';
 
 function spec(n: number): SpecHistoryEntry {
   return {

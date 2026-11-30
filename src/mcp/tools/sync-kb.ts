@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 
 export interface SyncKbInput {
   sourcePath?: string;

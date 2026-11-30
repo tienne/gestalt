@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 
 /**
  * 이벤트를 접어 상태를 만드는 전제는 "같은 이벤트면 같은 결과"다.

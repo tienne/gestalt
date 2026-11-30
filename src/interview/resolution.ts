@@ -1,12 +1,12 @@
-import type { ResolutionScore, InterviewRound, ProjectType } from '../core/types.js';
-import { computeResolutionScore } from '../gestalt/analyzer.js';
-import { RESOLUTION_THRESHOLD } from '../core/constants.js';
+import type { ResolutionScore, InterviewRound, ProjectType } from '#core/core/types.js';
+import { computeResolutionScore } from '#core/gestalt/analyzer.js';
+import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 import {
   buildResolutionPrompt,
   buildRescorePrompt,
   INTERVIEW_SYSTEM_PROMPT,
-} from '../llm/prompts.js';
-import type { LLMAdapter } from '../llm/types.js';
+} from '#core/llm/prompts.js';
+import type { LLMAdapter } from '#core/llm/types.js';
 
 export class ResolutionScorer {
   constructor(

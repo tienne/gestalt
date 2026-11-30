@@ -47,7 +47,7 @@ import type {
   PendingWatcher,
   ShareInfo,
 } from './protocol.js';
-import { claudeConfigDir, isSessionId, listSessions } from '../utils/claude-session/locate.js';
+import { claudeConfigDir, isSessionId, listSessions } from '#core/utils/claude-session/locate.js';
 import { errMessage, PeerNetworkError } from './errors.js';
 import { loadOrCreateMachineKey } from './keys.js';
 import type { MachineKey } from './keys.js';
@@ -56,8 +56,12 @@ import type { DaemonLock } from './lock.js';
 import { PeerNetwork } from './network.js';
 import { DEFAULT_ASK_TTL_MS, MAX_ASK_TTL_MS, MIN_ASK_TTL_MS } from './questions.js';
 import type { InboundAnswer, InboundMessage, PeerNetworkOptions } from './network.js';
-import { findInboxSocket, findSessionSocket, writeInbox } from '../utils/claude-session/inbox.js';
-import type { InboxResult } from '../utils/claude-session/inbox.js';
+import {
+  findInboxSocket,
+  findSessionSocket,
+  writeInbox,
+} from '#core/utils/claude-session/inbox.js';
+import type { InboxResult } from '#core/utils/claude-session/inbox.js';
 import {
   answerHeader,
   frameAnswer,

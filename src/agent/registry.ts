@@ -1,6 +1,6 @@
-import { BaseRegistry } from '../registry/base-registry.js';
+import { BaseRegistry } from '#core/registry/base-registry.js';
 import { parseAgentMd } from './parser.js';
-import type { AgentDefinition, AgentPipeline } from '../core/types.js';
+import type { AgentDefinition, AgentPipeline } from '#core/core/types.js';
 
 const AGENTS_DIR = 'agents';
 

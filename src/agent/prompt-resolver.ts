@@ -1,4 +1,4 @@
-import type { AgentPipeline } from '../core/types.js';
+import type { AgentPipeline } from '#core/core/types.js';
 import type { AgentRegistry } from './registry.js';
 
 /**

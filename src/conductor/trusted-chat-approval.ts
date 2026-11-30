@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import type { BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
 import type { ChatApprovalOffer, Gate, GateType } from './types.js';

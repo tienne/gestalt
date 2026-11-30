@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { gestaltPath } from '../core/home.js';
+import { gestaltPath } from '#core/core/home.js';
 
 /**
  * 상태 저장소 위치. 플래그, 환경 변수, 설정, 기본값 순서로 정한다.

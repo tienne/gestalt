@@ -7,7 +7,7 @@ vi.mock('node:crypto', async (importOriginal) => ({
   randomUUID: () => 'fixed-uuid',
 }));
 
-const { writeJsonAtomic } = await import('../../../src/core/json-file.js');
+const { writeJsonAtomic } = await import('#core/core/json-file.js');
 
 describe('writeJsonAtomic 임시 파일', () => {
   const dir = join('.gestalt-test', `json-tmp-link-${process.pid}-${Date.now()}`);

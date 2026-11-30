@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { renderMarkdown } from './templates.js';
 import type { KnowledgeEntry } from './types.js';
 

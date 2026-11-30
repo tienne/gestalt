@@ -3,20 +3,20 @@ import type {
   ResolutionScore,
   ProjectType,
   GestaltPrinciple,
-} from '../core/types.js';
-import { MAX_INTERVIEW_ROUNDS, RESOLUTION_THRESHOLD } from '../core/constants.js';
-import { logger } from '../core/logger.js';
-import { InterviewError } from '../core/errors.js';
-import { type Result, ok, err } from '../core/result.js';
-import { selectNextPrinciple } from '../gestalt/principles.js';
+} from '#core/core/types.js';
+import { MAX_INTERVIEW_ROUNDS, RESOLUTION_THRESHOLD } from '#core/core/constants.js';
+import { logger } from '#core/core/logger.js';
+import { InterviewError } from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
+import { selectNextPrinciple } from '#core/gestalt/principles.js';
 import { ResolutionScorer } from './resolution.js';
 import { QuestionGenerator } from './questions.js';
 import { SessionManager, type InterviewOptions } from './session.js';
 import { detectProjectType } from './brownfield.js';
 import { type RescoreSetting, recordScoreWithRescore, applyRescore } from './rescore.js';
-import type { LLMAdapter } from '../llm/types.js';
-import { EventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+import type { LLMAdapter } from '#core/llm/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 
 export interface StartResult {
   session: InterviewSession;

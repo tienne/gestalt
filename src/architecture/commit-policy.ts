@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import type { RepoVisibilityVerdict } from './repo-visibility.js';
 import { writeTextAtomic } from './store.js';
 import type { IgnoredFileTrackedWarning } from './validator.js';

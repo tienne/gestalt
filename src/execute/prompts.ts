@@ -10,9 +10,9 @@ import type {
   StructuralCommandResult,
   EvaluationResult,
   EvolutionGeneration,
-} from '../core/types.js';
-import { PLANNING_PRINCIPLE_SEQUENCE, PLANNING_TOTAL_STEPS } from '../core/constants.js';
-import { KOREAN_TONE_GUIDE } from '../llm/prompts.js';
+} from '#core/core/types.js';
+import { PLANNING_PRINCIPLE_SEQUENCE, PLANNING_TOTAL_STEPS } from '#core/core/constants.js';
+import { KOREAN_TONE_GUIDE } from '#core/llm/prompts.js';
 
 /**
  * 출력을 뒤에서부터 자른다. 실패한 명령과 태스크에 쓴다.

@@ -28,7 +28,7 @@ import {
 } from '../../../src/conductor/orca-item-approval.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
 import type { Gate } from '../../../src/conductor/types.js';
-import { loadConfig } from '../../../src/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 // 가상 레포, 봇, 승인자만 쓴다

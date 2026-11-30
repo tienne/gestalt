@@ -8,14 +8,14 @@ import { createCli } from '../../../src/cli/index.js';
 import { changeBotOwner } from '../../../src/conductor/bot-owner.js';
 import { buildWorkerPrompt, chooseWorkerKind } from '../../../src/conductor/launcher.js';
 import { prepareOrderPlan, preparedPlanSourceRef } from '../../../src/conductor/prepared-plan.js';
-import { EventType } from '../../../src/events/types.js';
+import { EventType } from '#core/events/types.js';
 import {
   claimPlanDestination,
   readPlanDestination,
 } from '../../../src/execute/plan-destination.js';
-import { gestaltPath } from '../../../src/core/home.js';
+import { gestaltPath } from '#core/core/home.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
@@ -402,7 +402,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
       });
       ConductorStore.open(stateDir).addOrder(prior);
       const moduleUrl = new URL('../../../src/execute/passthrough-engine.ts', import.meta.url).href;
-      const storeUrl = new URL('../../../src/events/store.ts', import.meta.url).href;
+      const storeUrl = new URL('../../../packages/core/src/events/store.ts', import.meta.url).href;
       const runLocal = () =>
         promisify(execFile)(
           process.execPath,

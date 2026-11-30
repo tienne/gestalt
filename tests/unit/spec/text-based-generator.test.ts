@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TextBasedSpecGenerator } from '../../../src/spec/text-based-spec-generator.js';
-import type { ProjectMemory } from '../../../src/core/types.js';
+import type { ProjectMemory } from '#core/core/types.js';
 
 /**
  * 메모리를 프롬프트에 싣는 자리.

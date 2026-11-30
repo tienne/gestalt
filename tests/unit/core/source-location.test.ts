@@ -7,7 +7,7 @@ import {
   readSourceLines,
   resolveInsideRoot,
   type SourceFileCache,
-} from '../../../src/core/source-location.js';
+} from '#core/core/source-location.js';
 
 const tmpRoot = resolve('.gestalt-test', `source-location-${randomUUID()}`);
 

@@ -1,6 +1,6 @@
 import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { NextActionGuide } from '../../../core/types.js';
+import type { NextActionGuide } from '#core/core/types.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { formatError } from './utils.js';
 

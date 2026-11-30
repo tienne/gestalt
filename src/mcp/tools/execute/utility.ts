@@ -1,6 +1,6 @@
 import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { SubTask, ResumeContext, HumanGate } from '../../../core/types.js';
+import type { SubTask, ResumeContext, HumanGate } from '#core/core/types.js';
 import { AuditEngine } from '../../../execute/audit-engine.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';

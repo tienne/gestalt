@@ -68,9 +68,9 @@ import {
   type BotHandoffRecord,
   type BotOwner,
 } from '../../conductor/bot-owner.js';
-import { loadConfig, WAIT_MAX_SEC_LIMIT } from '../../core/config.js';
-import { getVersion } from '../../core/version.js';
-import { writeJsonAtomic } from '../../core/json-file.js';
+import { loadConfig, WAIT_MAX_SEC_LIMIT } from '#core/core/config.js';
+import { getVersion } from '#core/core/version.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import {
   fileDeploySource,
   fileQueue,
@@ -165,7 +165,7 @@ import {
   takeOver,
   type HumanOwnedChange,
 } from '../../conductor/ownership.js';
-import { resolveParentWorktree } from '../../utils/parent-worktree.js';
+import { resolveParentWorktree } from '#core/utils/parent-worktree.js';
 import { normalizePrRef } from '../../conductor/pr-ref.js';
 import { saveSkillCheckpoint, type ShipReader } from '../../conductor/resume.js';
 import { checkCheckpoint, defaultObserveDeps } from '../../ship/checkpoint.js';

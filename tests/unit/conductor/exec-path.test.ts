@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { execPathOf } from '../../../src/cli/commands/conductor.js';
-import { getVersion } from '../../../src/core/version.js';
+import { getVersion } from '#core/core/version.js';
 
 const dirs: string[] = [];
 afterEach(() => {

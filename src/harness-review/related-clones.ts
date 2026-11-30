@@ -25,7 +25,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { gestaltPath } from '../core/home.js';
+import { gestaltPath } from '#core/core/home.js';
 import { runGh, type GhRunner } from '../review-loop/fetch.js';
 import type { LocalRepoSource } from './search-backend.js';
 

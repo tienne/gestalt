@@ -1,4 +1,4 @@
-// src/core/theme/color.ts의 STATUS_PALETTES를 옮겨 둔 값이다. 플러그인은 레포 코드를 못 불러와서
+// packages/core/src/core/theme/color.ts의 STATUS_PALETTES를 옮겨 둔 값이다. 플러그인은 레포 코드를 못 불러와서
 // 복사해 두고 레포 테스트(orca-plugin-protocol)가 두 표를 비교한다.
 export const STATUS_COLORS = {
   success: { dark: '#79C98F', light: '#21643A' },

@@ -1,5 +1,5 @@
-import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '../core/theme/theme-color.js';
-import { THEME_POP_CSS, graphThemePicker } from '../core/theme/graph-theme.js';
+import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '#core/core/theme/theme-color.js';
+import { THEME_POP_CSS, graphThemePicker } from '#core/core/theme/graph-theme.js';
 
 export const VIEWER_WARNING = '비밀값 패턴은 가리지만 전부 잡지는 못해요.';
 

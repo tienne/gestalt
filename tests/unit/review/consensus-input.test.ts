@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
-import type { ReviewIssue } from '../../../src/core/types.js';
+import type { ReviewIssue } from '#core/core/types.js';
 
 /**
  * review_consensus가 모양만 어긋난 입력을 거부하지 않고 받는지 본다.

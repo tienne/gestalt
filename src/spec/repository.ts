@@ -1,6 +1,6 @@
-import type { Spec } from '../core/types.js';
-import type { IEventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+import type { Spec } from '#core/core/types.js';
+import type { IEventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { specSchema } from './schema.js';
 
 export function findExistingSpec(

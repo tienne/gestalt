@@ -1,4 +1,4 @@
-import type { Spec, SpecPatch, SpecDelta } from '../core/types.js';
+import type { Spec, SpecPatch, SpecDelta } from '#core/core/types.js';
 
 /**
  * Spec Patch Applier — 검증 완료된 패치를 현재 Spec에 머지한다.

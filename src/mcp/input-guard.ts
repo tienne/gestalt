@@ -26,7 +26,7 @@
  * 잎을 심어 순회가 그 잎에 닿는지 본다. zod 버전을 올리면 그 테스트를 반드시 다시 돌린다.
  */
 import { z } from 'zod';
-import { redactSecrets } from '../utils/redact-secrets.js';
+import { redactSecrets } from '#core/utils/redact-secrets.js';
 
 const Kind = z.ZodFirstPartyTypeKind;
 

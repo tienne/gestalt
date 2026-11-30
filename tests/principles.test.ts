@@ -3,8 +3,8 @@ import {
   selectNextPrinciple,
   getPrinciplePhaseLabel,
   getAllPrinciples,
-} from '../src/gestalt/principles.js';
-import { GestaltPrinciple, type ResolutionDimension } from '../src/core/types.js';
+} from '#core/gestalt/principles.js';
+import { GestaltPrinciple, type ResolutionDimension } from '#core/core/types.js';
 
 describe('selectNextPrinciple', () => {
   it('returns CONTINUITY when contradictions exist', () => {

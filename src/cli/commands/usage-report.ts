@@ -1,5 +1,5 @@
-import { loadConfig } from '../../core/config.js';
-import { EventStore } from '../../events/store.js';
+import { loadConfig } from '#core/core/config.js';
+import { EventStore } from '#core/events/store.js';
 
 export function usageReportCommand(): void {
   const config = loadConfig();

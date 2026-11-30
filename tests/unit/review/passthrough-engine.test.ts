@@ -1,10 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
-import type {
-  ExecuteSession,
-  AgentDefinition,
-  ReviewConsensusResult,
-} from '../../../src/core/types.js';
+import type { ExecuteSession, AgentDefinition, ReviewConsensusResult } from '#core/core/types.js';
 
 function createMockExecuteSession(overrides?: Partial<ExecuteSession>): ExecuteSession {
   return {

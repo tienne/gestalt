@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, basename, extname } from 'node:path';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import { extractTypeScriptSkeleton } from './typescript-skeleton.js';
 import { docText } from '../ko-text.js';
 import {

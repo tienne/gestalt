@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync, type Stats } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { SLUG_PATTERN } from './schema-base.js';
 
 /** 렌더한 HTML 첫 줄에 넣는 표시. 이 표시가 없는 index.html은 남의 파일로 보고 덮어쓰지 않는다 */

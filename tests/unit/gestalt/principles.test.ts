@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { selectNextPrinciple, getPrinciplePhaseLabel } from '../../../src/gestalt/principles.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
+import { selectNextPrinciple, getPrinciplePhaseLabel } from '#core/gestalt/principles.js';
+import { GestaltPrinciple } from '#core/core/types.js';
 
 describe('selectNextPrinciple', () => {
   it('returns CONTINUITY when contradictions exist', () => {

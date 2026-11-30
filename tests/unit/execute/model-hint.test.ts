@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { AtomicTask, TaskModel } from '../../../src/core/types.js';
+import type { AtomicTask, TaskModel } from '#core/core/types.js';
 import { resolveTaskModel, assignModelHints } from '../../../src/execute/model-hint.js';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────

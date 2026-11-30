@@ -1,4 +1,4 @@
-import { escapeHtml } from '../utils/html-escape.js';
+import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**
  * 결과 뷰어용 마크다운 렌더러. 워커가 쓴 refs 파일을 웹 뷰어에서 읽기 좋게 그린다.

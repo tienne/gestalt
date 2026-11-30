@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import type { StructuralCommand, StructuralResult } from '../core/types.js';
-import { log } from '../core/log.js';
+import type { StructuralCommand, StructuralResult } from '#core/core/types.js';
+import { log } from '#core/core/log.js';
 
 export type PackageManager = 'pnpm' | 'yarn' | 'bun' | 'npm';
 

@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { z } from 'zod';
-import { gestaltPath } from '../core/home.js';
+import { gestaltPath } from '#core/core/home.js';
 import { copyPath, movePath, removePath } from './fs-ops.js';
 import { isInside } from './paths.js';
 

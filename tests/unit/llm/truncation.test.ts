@@ -6,10 +6,10 @@
  * 떨어진다. 사용자는 "해상도 0.00"을 보고 자기 답변이 불명확한 탓이라 여긴다.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { AnthropicAdapter } from '../../../src/llm/adapter.js';
-import { OpenAIAdapter } from '../../../src/llm/openai-adapter.js';
-import { LLMError } from '../../../src/core/errors.js';
-import type { LLMRequest } from '../../../src/llm/types.js';
+import { AnthropicAdapter } from '#core/llm/adapter.js';
+import { OpenAIAdapter } from '#core/llm/openai-adapter.js';
+import { LLMError } from '#core/core/errors.js';
+import type { LLMRequest } from '#core/llm/types.js';
 
 const req: LLMRequest = {
   system: 'test',
@@ -74,7 +74,7 @@ describe('LLM 응답 절단 감지', () => {
   });
 
   it('절단 에러는 재시도 대상이 아니다 — 다시 불러도 같은 데서 잘린다', async () => {
-    const { RetryingAdapter } = await import('../../../src/llm/retry-adapter.js');
+    const { RetryingAdapter } = await import('#core/llm/retry-adapter.js');
     const inner = anthropicWith('max_tokens');
     const spy = vi.spyOn(inner, 'chat');
 

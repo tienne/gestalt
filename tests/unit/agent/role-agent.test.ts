@@ -6,7 +6,7 @@ import { RoleMatchEngine } from '../../../src/agent/role-match-engine.js';
 import { RolePromptGenerator } from '../../../src/agent/role-prompt-generator.js';
 import { RoleConsensusEngine } from '../../../src/agent/role-consensus-engine.js';
 import { parseAgentMd } from '../../../src/agent/parser.js';
-import type { RolePerspective } from '../../../src/core/types.js';
+import type { RolePerspective } from '#core/core/types.js';
 
 // ─── Backward Compatibility (task-14) ────────────────────────
 

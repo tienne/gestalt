@@ -1,4 +1,4 @@
-import type { IEventStore } from '../events/store.js';
+import type { IEventStore } from '#core/events/store.js';
 import type {
   DomainEvent,
   ExecuteSession,
@@ -22,11 +22,11 @@ import type {
   BaselineSkipReason,
   HumanGate,
   HumanGateResolution,
-} from '../core/types.js';
-import { EventType } from '../events/types.js';
+} from '#core/core/types.js';
+import { EventType } from '#core/events/types.js';
 import { computeReadyTaskIds } from './parallel-groups.js';
 import { classifyDrift } from './drift-detector.js';
-import { DRIFT_THRESHOLD } from '../core/constants.js';
+import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 
 /** 구조 평가가 실패해 맥락 평가를 건너뛸 때의 평가 결과. 라이브와 replay가 같이 쓴다. */
 export function buildShortCircuitEvaluation(spec: Spec, reason: string): EvaluationResult {

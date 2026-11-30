@@ -1,4 +1,4 @@
-import type { MotionId } from '../core/theme/motion.js';
+import type { MotionId } from '#core/core/theme/motion.js';
 
 /**
  * 시각화 카탈로그. 모든 요소가 안정적인 ID를 갖고 문서 사이트, 제품 렌더러, 이행표가 같은 ID로 서로를 찾는다.

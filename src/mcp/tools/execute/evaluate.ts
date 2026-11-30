@@ -1,11 +1,11 @@
 import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { NextActionGuide } from '../../../core/types.js';
-import { ProjectMemoryStore } from '../../../memory/project-memory-store.js';
-import { gestaltNotify } from '../../../utils/notifier.js';
+import type { NextActionGuide } from '#core/core/types.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
+import { gestaltNotify } from '#core/utils/notifier.js';
 import { deleteActiveSession } from '../../../execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
-import { log } from '../../../core/log.js';
+import { log } from '#core/core/log.js';
 import { formatError, formatPlanError, stripContextPrompts } from './utils.js';
 
 export function handleEvaluate(

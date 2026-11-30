@@ -5,15 +5,15 @@ import type {
   FixTask,
   SpecPatch,
   HumanGateOptionId,
-} from '../../core/types.js';
+} from '#core/core/types.js';
 import {
   ExecuteError,
   ExecuteSessionNotFoundError,
   TaskExecutionError,
-} from '../../core/errors.js';
-import { type Result, ok, err } from '../../core/result.js';
-import { EventStore } from '../../events/store.js';
-import { EventType } from '../../events/types.js';
+} from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
 import {
   EXECUTE_EXECUTION_SYSTEM_PROMPT,
@@ -23,24 +23,24 @@ import {
   buildContextualEvolvePrompt,
   buildReExecutionPrompt,
 } from '../prompts.js';
-import { DRIFT_THRESHOLD } from '../../core/constants.js';
-import type { ExecuteConfig } from '../../core/config.js';
-import { logger } from '../../core/logger.js';
+import { DRIFT_THRESHOLD } from '#core/core/constants.js';
+import type { ExecuteConfig } from '#core/core/config.js';
+import { logger } from '#core/core/logger.js';
 import { validateSpecPatch } from '../spec-patch-validator.js';
 import { applySpecPatch } from '../spec-patch-applier.js';
 import { identifyImpactedTasks } from '../impact-identifier.js';
 import { checkTermination } from '../termination-detector.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
-import { classifyStagnation } from '../../resilience/stagnation-detector.js';
+import { classifyStagnation } from '#core/resilience/stagnation-detector.js';
 import {
   suggestPersona,
   buildLateralContext,
   buildEscalationContext,
   buildEscalationGate,
   gateOptionResumesSession,
-} from '../../resilience/lateral.js';
-import type { LateralResult, LateralPersonaName } from '../../resilience/types.js';
+} from '#core/resilience/lateral.js';
+import type { LateralResult, LateralPersonaName } from '#core/resilience/types.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
 import type {
   ReExecutionContext,

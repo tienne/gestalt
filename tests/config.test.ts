@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, _deepMerge } from '../src/core/config.js';
+import { loadConfig, _deepMerge } from '#core/core/config.js';
 
 describe('loadConfig', () => {
   const originalEnv = { ...process.env };

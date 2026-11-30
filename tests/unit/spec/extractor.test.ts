@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { SpecExtractor } from '../../../src/spec/extractor.js';
-import type { InterviewSession } from '../../../src/core/types.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../../src/llm/types.js';
+import type { InterviewSession } from '#core/core/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 
 class MockLLM implements LLMAdapter {
   response = '';

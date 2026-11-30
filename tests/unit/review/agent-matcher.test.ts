@@ -4,7 +4,7 @@ import {
   detectHarnessTargets,
   ensureRequiredAgents,
 } from '../../../src/review/agent-matcher.js';
-import type { AgentDefinition, ReviewContext, Spec } from '../../../src/core/types.js';
+import type { AgentDefinition, ReviewContext, Spec } from '#core/core/types.js';
 
 const mockSpec: Spec = {
   version: '1.0.0',

@@ -1,7 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { DIGEST_COLOR_STORAGE_KEY, THEME_BOOT_JS } from '../../../src/core/theme/theme-color.js';
-import { DEFAULT_THEME } from '../../../src/core/theme/color.js';
+import { DIGEST_COLOR_STORAGE_KEY, THEME_BOOT_JS } from '#core/core/theme/theme-color.js';
+import { DEFAULT_THEME } from '#core/core/theme/color.js';
 import { themeRuntimeJs } from '../../../src/visual-system/runtime.js';
 import {
   PRESENTATION_STORAGE_KEY,

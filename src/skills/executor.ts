@@ -1,5 +1,5 @@
 import type { SkillDefinition } from './types.js';
-import { SkillParseError } from '../core/errors.js';
+import { SkillParseError } from '#core/core/errors.js';
 
 export interface SkillContext {
   inputs: Record<string, unknown>;

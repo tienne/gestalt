@@ -4,7 +4,7 @@ import {
   contrastRatio,
   resolveColorTheme,
   type ResolvedTheme,
-} from '../core/theme/color.js';
+} from '#core/core/theme/color.js';
 
 /**
  * 색 역할마다 어느 표면 위에서 몇 대비를 넘어야 하는지. 글자는 4.5:1, 도형과 차트 계열은 3:1(WCAG 1.4.3, 1.4.11).

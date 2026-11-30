@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import { codeGraphEngine, MAX_INLINE_PARSE } from '../../code-graph/index.js';
 import type { CoChangeTuning, FreshnessReport, QueryPattern } from '../../code-graph/index.js';
-import { RUNTIME_EXT, packagePath } from '../../core/package-root.js';
+import { RUNTIME_EXT, packagePath } from '#core/core/package-root.js';
 import {
   detachedRefreshSpawner,
   requestRefresh,

@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { isAccountName } from './account-name.js';
 import { parseQueueBody, type ExternalQueue, type QueueMessage } from './intake.js';
 import type { DeploySignal, DeploySource, JiraClient } from './jira.js';

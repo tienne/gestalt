@@ -4,10 +4,10 @@ import type {
   ResolutionScore,
   RescoreMode,
   RescoreResult,
-} from '../core/types.js';
-import type { InterviewConfig } from '../core/config.js';
-import { selectNextPrinciple } from '../gestalt/principles.js';
-import { isResolutionDimensionName } from '../gestalt/signals.js';
+} from '#core/core/types.js';
+import type { InterviewConfig } from '#core/core/config.js';
+import { selectNextPrinciple } from '#core/gestalt/principles.js';
+import { isResolutionDimensionName } from '#core/gestalt/signals.js';
 import type { SessionManager } from './session.js';
 
 export type RescoreSetting = InterviewConfig['rescore'];

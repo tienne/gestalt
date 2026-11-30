@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { KOREAN_TONE_GUIDE, INTERVIEW_SYSTEM_PROMPT } from '../../../src/llm/prompts.js';
+import { KOREAN_TONE_GUIDE, INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
 import {
   EXECUTE_SYSTEM_PROMPT,
   EXECUTE_EXECUTION_SYSTEM_PROMPT,

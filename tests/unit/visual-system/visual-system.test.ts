@@ -6,7 +6,7 @@ import {
   contrastRatio,
   resolveColorTheme,
   updateSelection,
-} from '../../../src/core/theme/color.js';
+} from '#core/core/theme/color.js';
 import { checkAllThemes, checkThemeContrast } from '../../../src/visual-system/contrast.js';
 import { buildDocsSite } from '../../../src/visual-system/docs-site.js';
 import { diagramMotionCss } from '../../../src/digest/diagram-css.js';

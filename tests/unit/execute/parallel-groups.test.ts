@@ -5,7 +5,7 @@ import {
   buildDepMap,
 } from '../../../src/execute/parallel-groups.js';
 import { validateDAG } from '../../../src/execute/dag-validator.js';
-import type { AtomicTask, TaskGroup } from '../../../src/core/types.js';
+import type { AtomicTask, TaskGroup } from '#core/core/types.js';
 
 function makeTask(taskId: string, dependsOn: string[] = []): AtomicTask {
   return {

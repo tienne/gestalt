@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildClosurePrompt } from '../../../src/execute/prompts.js';
-import { buildLateralPrompt } from '../../../src/resilience/prompts.js';
+import { buildLateralPrompt } from '#core/resilience/prompts.js';
 import { measureDrift } from '../../../src/execute/drift-detector.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
 import type {
@@ -10,7 +10,7 @@ import type {
   EvaluationResult,
   Spec,
   TaskExecutionResult,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);

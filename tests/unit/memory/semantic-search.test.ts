@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ProjectMemory } from '../../../src/core/types.js';
+import type { ProjectMemory } from '#core/core/types.js';
 
 const embedBatch = vi.fn(async (texts: string[]) => texts.map(() => [1, 0]));
 const ensureLoaded = vi.fn(async () => {});
-vi.mock('../../../src/llm/embedding.js', () => ({
+vi.mock('#core/llm/embedding.js', () => ({
   EmbeddingService: class {
     embedBatch = embedBatch;
     ensureLoaded = ensureLoaded;
@@ -11,7 +11,7 @@ vi.mock('../../../src/llm/embedding.js', () => ({
 }));
 
 const { searchSimilarSpecs, resetSemanticSearchState } =
-  await import('../../../src/memory/semantic-search.js');
+  await import('#core/memory/semantic-search.js');
 
 function memoryOf(goals: string[]): ProjectMemory {
   return {

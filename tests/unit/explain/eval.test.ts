@@ -18,7 +18,7 @@ import {
   type EvalCase,
 } from '../../../src/cli/commands/explain-eval.js';
 import { AUDIENCES } from '../../../src/explain/index.js';
-import type { LLMAdapter, LLMResponse } from '../../../src/llm/types.js';
+import type { LLMAdapter, LLMResponse } from '#core/llm/types.js';
 
 const CASE: EvalCase = {
   id: 'sample',

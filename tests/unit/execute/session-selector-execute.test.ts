@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
 import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
 import { validateDAG } from '../../../src/execute/dag-validator.js';
@@ -18,7 +18,7 @@ import type {
   ClosureResult,
   ProximityResult,
   ContinuityResult,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);

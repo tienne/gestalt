@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getHostProfile, loadConfig } from '../../../src/core/config.js';
+import { getHostProfile, loadConfig } from '#core/core/config.js';
 import { describeClientHost, detectClientHost } from '../../../src/mcp/client-host.js';
 import { createMcpServer } from '../../../src/mcp/server.js';
 import * as hostAdapters from '../../../src/mcp/host-adapter.js';

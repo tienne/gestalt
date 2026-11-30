@@ -1,4 +1,4 @@
-import type { SpecTemplate } from '../core/types.js';
+import type { SpecTemplate } from '#core/core/types.js';
 
 // ─── Built-in Templates ──────────────────────────────────────────
 

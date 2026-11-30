@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../../../src/execute/session.js';
 import {
   PlanningOrchestrator,
   PlanningRewoundError,
 } from '../../../src/execute/orchestrators/planning.js';
-import { ExecuteSessionNotFoundError, InvalidPlanningStepError } from '../../../src/core/errors.js';
-import { MAX_ATOMIC_TASKS, MAX_TASK_GROUPS } from '../../../src/core/constants.js';
-import type { AtomicTask, PlanningStepResult, Spec, TaskGroup } from '../../../src/core/types.js';
+import { ExecuteSessionNotFoundError, InvalidPlanningStepError } from '#core/core/errors.js';
+import { MAX_ATOMIC_TASKS, MAX_TASK_GROUPS } from '#core/core/constants.js';
+import type { AtomicTask, PlanningStepResult, Spec, TaskGroup } from '#core/core/types.js';
 import {
   figureGround,
   linearTasks,

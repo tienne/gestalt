@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
 import { specSchema } from '../../../src/spec/schema.js';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import { isOk, isErr } from '../../../src/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { isOk, isErr } from '#core/core/result.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import type { InterviewSession } from '../../../src/core/types.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
+import type { InterviewSession } from '#core/core/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
 
 function makeSession(overrides: Partial<InterviewSession> = {}): InterviewSession {
   return {

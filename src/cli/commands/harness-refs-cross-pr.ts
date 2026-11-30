@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { loadConfig } from '../../core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { parseRepoDirs } from '../../harness-review/collect.js';
 import {
   buildFollowUpMarker,

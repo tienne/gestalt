@@ -17,7 +17,7 @@ import { parseAgentMd } from '../../../src/agent/parser.js';
 import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
 import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
 import { executeToolSchema } from '../../../src/mcp/schemas.js';
-import type { ContinuityVerdict, ReviewIssue } from '../../../src/core/types.js';
+import type { ContinuityVerdict, ReviewIssue } from '#core/core/types.js';
 import {
   section,
   sectionStartingWith,

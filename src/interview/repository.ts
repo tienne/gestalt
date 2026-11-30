@@ -1,4 +1,4 @@
-import type { IEventStore } from '../events/store.js';
+import type { IEventStore } from '#core/events/store.js';
 import type {
   DomainEvent,
   InterviewSession,
@@ -8,9 +8,9 @@ import type {
   ProjectType,
   GestaltPrinciple,
   CompressedContext,
-} from '../core/types.js';
-import { EventType } from '../events/types.js';
-import { RESOLUTION_THRESHOLD } from '../core/constants.js';
+} from '#core/core/types.js';
+import { EventType } from '#core/events/types.js';
+import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 
 /**
  * InterviewSessionRepository — Event Replay 기반 InterviewSession 재구성.

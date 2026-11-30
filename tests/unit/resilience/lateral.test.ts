@@ -3,9 +3,9 @@ import {
   suggestPersona,
   buildLateralContext,
   buildEscalationContext,
-} from '../../../src/resilience/lateral.js';
-import type { Spec, EvaluationResult, EvolutionGeneration } from '../../../src/core/types.js';
-import type { LateralPersonaName } from '../../../src/resilience/types.js';
+} from '#core/resilience/lateral.js';
+import type { Spec, EvaluationResult, EvolutionGeneration } from '#core/core/types.js';
+import type { LateralPersonaName } from '#core/resilience/types.js';
 
 function makeSpec(): Spec {
   return {

@@ -13,10 +13,10 @@ import matter from 'gray-matter';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { z } from 'zod';
-import { loadConfig } from '../../core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { isReadFailure, readInput } from '../../humanize/read-input.js';
-import { createAdapter } from '../../llm/factory.js';
-import type { LLMAdapter } from '../../llm/types.js';
+import { createAdapter } from '#core/llm/factory.js';
+import type { LLMAdapter } from '#core/llm/types.js';
 import {
   AUDIENCES,
   DETERMINISTIC_AXES,

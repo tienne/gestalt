@@ -29,6 +29,7 @@ const ROOT = resolve(__dirname, '..');
 const PLUGIN = join(ROOT, 'plugin');
 const DOCS = join(ROOT, 'docs');
 const SRC = join(ROOT, 'src');
+const PACKAGES = join(ROOT, 'packages');
 const SCRIPTS = join(ROOT, 'scripts');
 const TESTS = join(ROOT, 'tests');
 /** 레포 루트에 흩어져 있는 산문 문서 */
@@ -542,9 +543,18 @@ export function proseTargets(): string[] {
     ...markdownFiles(DOCS),
     ...rootDocs,
     ...sourceFiles(SRC),
+    ...packageSrcDirs().flatMap(sourceFiles),
     ...sourceFiles(SCRIPTS),
     ...sourceFiles(TESTS),
   ];
+}
+
+/** 떼어낸 워크스페이스 패키지의 src. 루트 src와 똑같이 검사한다 */
+function packageSrcDirs(): string[] {
+  if (!existsSync(PACKAGES)) return [];
+  return readdirSync(PACKAGES, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(PACKAGES, entry.name, 'src'));
 }
 
 function sourceFiles(root: string): string[] {

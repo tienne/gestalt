@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ReviewReportGenerator } from '../../../src/review/report-generator.js';
-import type { ReviewConsensusResult, ReviewIssue } from '../../../src/core/types.js';
+import type { ReviewConsensusResult, ReviewIssue } from '#core/core/types.js';
 
 describe('ReviewReportGenerator', () => {
   const generator = new ReviewReportGenerator();

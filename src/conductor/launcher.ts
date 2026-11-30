@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { packagePath } from '../core/package-root.js';
+import { packagePath } from '#core/core/package-root.js';
 import { isAccountName } from './account-name.js';
 import { handleNeed, openOrReuse } from './gates.js';
 import {
@@ -14,7 +14,7 @@ import {
   repoSkillPath,
 } from './intake.js';
 import { RESUME_MARKER } from './metrics.js';
-import { real, worktreeField } from '../utils/parent-worktree.js';
+import { real, worktreeField } from '#core/utils/parent-worktree.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';

@@ -12,21 +12,21 @@ import type {
   RoleConsensus,
   BaselineCapture,
   HumanGateOptionId,
-} from '../core/types.js';
+} from '#core/core/types.js';
 import type { ExecuteCodeGraph } from './code-graph-port.js';
-import { ExecuteError } from '../core/errors.js';
-import { type Result } from '../core/result.js';
-import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '../core/constants.js';
-import { EventStore } from '../events/store.js';
+import { ExecuteError } from '#core/core/errors.js';
+import { type Result } from '#core/core/result.js';
+import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '#core/core/constants.js';
+import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionManager } from './session.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import type { RoleAgentRegistry } from '../agent/role-agent-registry.js';
-import type { LateralResult } from '../resilience/types.js';
+import type { LateralResult } from '#core/resilience/types.js';
 import { PlanningOrchestrator } from './orchestrators/planning.js';
 import { ExecutionOrchestrator } from './orchestrators/execution.js';
 import { EvaluationOrchestrator } from './orchestrators/evaluation.js';
 import { EvolutionOrchestrator } from './orchestrators/evolution.js';
-import type { ExecuteConfig } from '../core/config.js';
+import type { ExecuteConfig } from '#core/core/config.js';
 import type {
   ExecuteContext,
   PassthroughStartResult,

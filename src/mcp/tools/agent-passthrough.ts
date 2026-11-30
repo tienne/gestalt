@@ -1,7 +1,7 @@
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
 import type { AgentRegistry } from '../../agent/registry.js';
-import { DEFAULT_TIER_MODELS } from '../../core/constants.js';
-import type { AgentDefinition, AgentTier } from '../../core/types.js';
+import { DEFAULT_TIER_MODELS } from '#core/core/constants.js';
+import type { AgentDefinition, AgentTier } from '#core/core/types.js';
 
 export interface AgentInput {
   action: 'list' | 'get';

@@ -9,8 +9,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { HANDOFF_MODEL_RE, type HandoffEffort } from '../core/constants.js';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { HANDOFF_MODEL_RE, type HandoffEffort } from '#core/core/constants.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { execRunner, type CommandRunner } from './launcher.js';
 import type { LaunchedTab, SessionTab } from './tab-title.js';
 

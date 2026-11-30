@@ -1,7 +1,7 @@
 import { readSlideContext } from '../../digest/slides.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { loadConfig } from '../../core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { COMMENTS_DEFAULT_MAX, commentsMap, fetchComments } from '../../digest/comments.js';
 import { findFollowupCandidates } from '../../digest/followups.js';
 import { extractFrames } from '../../digest/frames.js';

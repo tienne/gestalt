@@ -1,8 +1,8 @@
 import { threadsOf, unresolvedCount } from '../local-pr/policy.js';
 import type { PullRequest, Review } from '../local-pr/types.js';
-import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '../core/theme/theme-color.js';
-import { THEME_POP_CSS, graphThemePicker } from '../core/theme/graph-theme.js';
-import { escapeHtml } from '../utils/html-escape.js';
+import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '#core/core/theme/theme-color.js';
+import { THEME_POP_CSS, graphThemePicker } from '#core/core/theme/graph-theme.js';
+import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**
  * 로컬 PR 웹 UI의 HTML을 만드는 순수 함수 모음.

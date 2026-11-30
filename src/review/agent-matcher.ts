@@ -1,4 +1,4 @@
-import type { AgentDefinition, ReviewContext } from '../core/types.js';
+import type { AgentDefinition, ReviewContext } from '#core/core/types.js';
 import { classifyHarnessTarget, type ReadFileFn } from '../harness-review/identifiers.js';
 
 export const HARNESS_REVIEWER = 'harness-reviewer';

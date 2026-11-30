@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { EventStore } from '../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { PassthroughEngine } from '../../src/interview/passthrough-engine.js';
 import { PassthroughSpecGenerator } from '../../src/spec/passthrough-generator.js';
 import { PassthroughExecuteEngine } from '../../src/execute/passthrough-engine.js';

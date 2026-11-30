@@ -1,4 +1,4 @@
-import type { RolePerspective } from '../core/types.js';
+import type { RolePerspective } from '#core/core/types.js';
 
 export interface SynthesisContext {
   systemPrompt: string;

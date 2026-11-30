@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { InterviewSession, Spec } from '../core/types.js';
-import { ResolutionThresholdError, SpecGenerationError } from '../core/errors.js';
-import { RESOLUTION_THRESHOLD, MAX_SPEC_RETRIES } from '../core/constants.js';
-import { type Result, ok, err } from '../core/result.js';
+import type { InterviewSession, Spec } from '#core/core/types.js';
+import { ResolutionThresholdError, SpecGenerationError } from '#core/core/errors.js';
+import { RESOLUTION_THRESHOLD, MAX_SPEC_RETRIES } from '#core/core/constants.js';
+import { type Result, ok, err } from '#core/core/result.js';
 import { specSchema } from './schema.js';
 import { SpecExtractor } from './extractor.js';
-import type { LLMAdapter } from '../llm/types.js';
-import { EventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+import type { LLMAdapter } from '#core/llm/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import type { InterviewOptions } from '../interview/session.js';
 
 export class SpecGenerator {

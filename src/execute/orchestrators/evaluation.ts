@@ -1,21 +1,21 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ExecuteSession, EvaluationResult, StructuralResult } from '../../core/types.js';
+import type { ExecuteSession, EvaluationResult, StructuralResult } from '#core/core/types.js';
 import {
   ExecuteError,
   ExecuteSessionNotFoundError,
   EvaluationError,
   PlanRepositoryError,
-} from '../../core/errors.js';
-import { type Result, ok, err } from '../../core/result.js';
-import { EventStore } from '../../events/store.js';
+} from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
+import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionManager } from '../session.js';
 import { EXECUTE_EVALUATION_SYSTEM_PROMPT, buildContextualEvaluationPrompt } from '../prompts.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import {
   buildStructuralCommands,
   collectChangedFiles,

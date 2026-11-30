@@ -3,5 +3,5 @@
   // 안 가르면 개발 도구가 dist 를 타고 npm 패키지에 실린다
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false },
-  "include": ["src/**/*", "bin/**/*"]
+  "include": ["src/**/*", "packages/*/src/**/*", "bin/**/*"]
 }

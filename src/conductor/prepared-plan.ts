@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ExecuteSession } from '../core/types.js';
+import type { ExecuteSession } from '#core/core/types.js';
 import { executionPlanSchema } from '../execute/plan-schema.js';
 import { validateDAG } from '../execute/dag-validator.js';
 import { computeParallelGroups } from '../execute/parallel-groups.js';

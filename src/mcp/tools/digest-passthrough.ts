@@ -1,6 +1,6 @@
 import { readSlideContext } from '../../digest/slides.js';
 import { resolve } from 'node:path';
-import { loadConfig } from '../../core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { extensionKey } from '../../digest/blocks.js';
 import { commentsMap } from '../../digest/comments.js';
 import { lensSourceForLint } from '../../digest/lens-source.js';

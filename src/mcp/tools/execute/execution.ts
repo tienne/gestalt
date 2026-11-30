@@ -5,10 +5,10 @@ import type {
   ArtifactVerification,
   NextActionGuide,
   ProgressInfo,
-} from '../../../core/types.js';
-import { gestaltNotify } from '../../../utils/notifier.js';
-import { log } from '../../../core/log.js';
-import { COMPRESSION_HINT_TASK_COUNT } from '../../../core/constants.js';
+} from '#core/core/types.js';
+import { gestaltNotify } from '#core/utils/notifier.js';
+import { log } from '#core/core/log.js';
+import { COMPRESSION_HINT_TASK_COUNT } from '#core/core/constants.js';
 import { writeActiveSession, formatRuleContent } from '../../../execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import {

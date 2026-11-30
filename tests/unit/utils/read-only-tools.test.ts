@@ -5,7 +5,7 @@ import {
   filterReadOnlyTools,
   READ_ONLY_ALLOW_WORDS,
   READ_ONLY_DENY_WORDS,
-} from '../../../src/utils/read-only-tools.js';
+} from '#core/utils/read-only-tools.js';
 
 describe('classifyToolName', () => {
   it('allow 단어만 포함하면 allow 반환', () => {

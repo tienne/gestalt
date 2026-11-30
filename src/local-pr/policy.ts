@@ -1,4 +1,4 @@
-import type { ReviewIssue, ContinuityVerdict } from '../core/types.js';
+import type { ReviewIssue, ContinuityVerdict } from '#core/core/types.js';
 import type { Actor, Comment, PullRequest, ReviewVerdict } from './types.js';
 import { isConsensusApproved } from '../review/consensus.js';
 

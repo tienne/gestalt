@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { codeGraphEngine } from '../../code-graph/index.js';
 import { gitHookManager } from '../../code-graph/git-hook.js';
-import { logger } from '../../core/logger.js';
+import { logger } from '#core/core/logger.js';
 import type { ClientType } from '../../execute/rule-writer.js';
 
 const CONFIG_FILENAME = 'gestalt.json';

@@ -1,4 +1,4 @@
-import type { ReviewIssue, ContinuityVerdict } from '../core/types.js';
+import type { ReviewIssue, ContinuityVerdict } from '#core/core/types.js';
 
 /**
  * 리뷰 합의가 통과인가.

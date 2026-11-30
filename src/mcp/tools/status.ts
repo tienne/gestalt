@@ -1,13 +1,13 @@
-import { diagnoseModelAliases } from '../../core/model-diagnostics.js';
+import { diagnoseModelAliases } from '#core/core/model-diagnostics.js';
 import type { ClientHostDetection } from '../client-host.js';
 import type { InterviewEngine } from '../../interview/engine.js';
 import type { StatusInput } from '../schemas.js';
-import type { EventStore } from '../../events/store.js';
-import type { GestaltConfig } from '../../core/config.js';
+import type { EventStore } from '#core/events/store.js';
+import type { GestaltConfig } from '#core/core/config.js';
 import { ExecuteSessionRepository } from '../../execute/repository.js';
-import { getVersion, getCachedUpdateResult, getSessionVersion } from '../../core/version.js';
+import { getVersion, getCachedUpdateResult, getSessionVersion } from '#core/core/version.js';
 import { resolveStatusSessionId } from '../session-selector.js';
-import { formatSignalLine } from '../../gestalt/signals.js';
+import { formatSignalLine } from '#core/gestalt/signals.js';
 
 /** 응답 하나에 실어 보낼 오류 줄 수. 넘는 만큼은 개수로만 알린다 */
 const MAX_ERROR_LINES = 20;
@@ -221,7 +221,7 @@ export function handleStatus(
   }
 }
 
-function formatExecuteSessionBasic(session: import('../../core/types.js').ExecuteSession) {
+function formatExecuteSessionBasic(session: import('#core/core/types.js').ExecuteSession) {
   const totalTasks = session.executionPlan?.atomicTasks.length ?? 0;
   const completedTasks = session.taskResults.filter((t) => t.status === 'completed').length;
 

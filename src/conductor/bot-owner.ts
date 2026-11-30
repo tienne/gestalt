@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isPlainObject, writeJsonAtomic } from '../core/json-file.js';
+import { isPlainObject, writeJsonAtomic } from '#core/core/json-file.js';
 import {
   automationCoordinationRoot,
   handoffCancellationPending,

@@ -1,5 +1,5 @@
-import type { Result } from '../../src/core/result.js';
-import type { StructuralResult } from '../../src/core/types.js';
+import type { Result } from '#core/core/result.js';
+import type { StructuralResult } from '#core/core/types.js';
 import type { PassthroughEvaluateResult } from '../../src/execute/orchestrators/types.js';
 
 /**

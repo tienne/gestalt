@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { log } from '../../src/core/log.js';
+import { log } from '#core/core/log.js';
 
 describe('log()', () => {
   let stderrSpy: ReturnType<typeof vi.spyOn>;

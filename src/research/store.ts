@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJsonOrQuarantine, writeJsonAtomic } from '../core/json-file.js';
+import { readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
 import { parseResearch, type Research } from './schema.js';
 
 export type ResearchAudience = 'private' | 'shared';

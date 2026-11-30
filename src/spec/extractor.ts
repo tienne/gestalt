@@ -1,7 +1,7 @@
-import type { InterviewSession, GestaltAnalysis, OntologySchema } from '../core/types.js';
-import { buildSpecPrompt, INTERVIEW_SYSTEM_PROMPT } from '../llm/prompts.js';
-import { SpecGenerationError } from '../core/errors.js';
-import type { LLMAdapter } from '../llm/types.js';
+import type { InterviewSession, GestaltAnalysis, OntologySchema } from '#core/core/types.js';
+import { buildSpecPrompt, INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
+import { SpecGenerationError } from '#core/core/errors.js';
+import type { LLMAdapter } from '#core/llm/types.js';
 
 export interface ExtractedData {
   goal: string;

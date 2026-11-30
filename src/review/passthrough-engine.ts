@@ -14,8 +14,8 @@ import type {
   ContinuityVerdict,
   ContinuityDriftFinding,
   ReviewVerifierRecord,
-} from '../core/types.js';
-import { type Result, ok, err } from '../core/result.js';
+} from '#core/core/types.js';
+import { type Result, ok, err } from '#core/core/result.js';
 import { ReviewContextCollector } from './context-collector.js';
 import {
   HARNESS_REVIEWER,
@@ -25,9 +25,9 @@ import {
   type ReviewMatchContext,
 } from './agent-matcher.js';
 import { ReviewReportGenerator } from './report-generator.js';
-import { logger } from '../core/logger.js';
-import type { EventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+import { logger } from '#core/core/logger.js';
+import type { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { isConsensusApproved } from './consensus.js';
 import { hasContent, verificationStats, type VerificationStats } from './verification.js';
 import { resolveConsensusInput } from './consensus-input.js';

@@ -15,7 +15,7 @@ import {
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { isAccountName } from './account-name.js';
 import {
   fileOverlaps,

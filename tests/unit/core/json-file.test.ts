@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { readJsonOrQuarantine, writeJsonAtomic } from '../../../src/core/json-file.js';
+import { readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
 
 describe('json-file', () => {
   let dir: string;

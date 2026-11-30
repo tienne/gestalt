@@ -113,7 +113,7 @@ import {
   lensNotesCommand,
   lensPanelsCommand,
 } from './commands/lens.js';
-import { getVersion } from '../core/version.js';
+import { getVersion } from '#core/core/version.js';
 import {
   prCheckoutCommand,
   prCloseCommand,

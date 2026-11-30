@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getVersion, compareSemver, checkForUpdates } from '../../../src/core/version.js';
+import { getVersion, compareSemver, checkForUpdates } from '#core/core/version.js';
 
 describe('version', () => {
   describe('getVersion', () => {
@@ -102,19 +102,19 @@ describe('세션 버전', () => {
 
   describe('getPluginVersion', () => {
     it('CLAUDE_PLUGIN_ROOT가 없으면 null이다', async () => {
-      const { getPluginVersion } = await import('../../../src/core/version.js');
+      const { getPluginVersion } = await import('#core/core/version.js');
       expect(getPluginVersion()).toBeNull();
     });
 
     it('빈 문자열도 없는 것으로 친다', async () => {
       process.env['CLAUDE_PLUGIN_ROOT'] = '';
-      const { getPluginVersion } = await import('../../../src/core/version.js');
+      const { getPluginVersion } = await import('#core/core/version.js');
       expect(getPluginVersion()).toBeNull();
     });
 
     it('매니페스트의 version을 읽는다', async () => {
       process.env['CLAUDE_PLUGIN_ROOT'] = pluginRoot;
-      const { getPluginVersion } = await import('../../../src/core/version.js');
+      const { getPluginVersion } = await import('#core/core/version.js');
       expect(getPluginVersion()).toBe('0.1.0');
     });
 
@@ -125,7 +125,7 @@ describe('세션 버전', () => {
       const { tmpdir } = await import('node:os');
       const { join } = await import('node:path');
       process.env['CLAUDE_PLUGIN_ROOT'] = mkdtempSync(join(tmpdir(), 'gestalt-empty-'));
-      const { getPluginVersion } = await import('../../../src/core/version.js');
+      const { getPluginVersion } = await import('#core/core/version.js');
       expect(getPluginVersion()).toBeNull();
     });
 
@@ -134,7 +134,7 @@ describe('세션 버전', () => {
       const { join } = await import('node:path');
       writeFileSync(join(pluginRoot, '.claude-plugin', 'plugin.json'), '{ 이건 JSON이 아니다');
       process.env['CLAUDE_PLUGIN_ROOT'] = pluginRoot;
-      const { getPluginVersion } = await import('../../../src/core/version.js');
+      const { getPluginVersion } = await import('#core/core/version.js');
       expect(getPluginVersion()).toBeNull();
     });
 
@@ -146,7 +146,7 @@ describe('세션 버전', () => {
         JSON.stringify({ version: 72 }),
       );
       process.env['CLAUDE_PLUGIN_ROOT'] = pluginRoot;
-      const { getPluginVersion } = await import('../../../src/core/version.js');
+      const { getPluginVersion } = await import('#core/core/version.js');
       expect(getPluginVersion()).toBeNull();
     });
   });
@@ -156,7 +156,7 @@ describe('세션 버전', () => {
     // 답하고 정작 옛 스킬이 도는 걸 못 잡는다.
     it('플러그인이 있으면 플러그인이 이긴다', async () => {
       process.env['CLAUDE_PLUGIN_ROOT'] = pluginRoot;
-      const { getSessionVersion, getVersion } = await import('../../../src/core/version.js');
+      const { getSessionVersion, getVersion } = await import('#core/core/version.js');
       const session = getSessionVersion();
 
       expect(session).toEqual({ version: '0.1.0', source: 'plugin' });
@@ -164,7 +164,7 @@ describe('세션 버전', () => {
     });
 
     it('플러그인이 없으면 서버 버전으로 떨어진다', async () => {
-      const { getSessionVersion, getVersion } = await import('../../../src/core/version.js');
+      const { getSessionVersion, getVersion } = await import('#core/core/version.js');
       expect(getSessionVersion()).toEqual({ version: getVersion(), source: 'server' });
     });
   });
@@ -174,7 +174,7 @@ describe('업데이트 배너', () => {
   /** 캐시가 남아 있으면 fetch를 안 타서 mock한 latest가 안 걸린다 */
   async function clearUpdateCache() {
     const { rmSync } = await import('node:fs');
-    const { gestaltPath } = await import('../../../src/core/home.js');
+    const { gestaltPath } = await import('#core/core/home.js');
     rmSync(gestaltPath('.update-check'), { force: true });
   }
 
@@ -185,7 +185,7 @@ describe('업데이트 배너', () => {
       json: async () => ({ version: latestVersion }),
     } as Response);
 
-    const { checkForUpdates, resetUpdateBanner } = await import('../../../src/core/version.js');
+    const { checkForUpdates, resetUpdateBanner } = await import('#core/core/version.js');
     resetUpdateBanner();
     await checkForUpdates();
     fetchSpy.mockRestore();
@@ -194,13 +194,13 @@ describe('업데이트 배너', () => {
 
   afterEach(async () => {
     await clearUpdateCache();
-    const { resetUpdateBanner } = await import('../../../src/core/version.js');
+    const { resetUpdateBanner } = await import('#core/core/version.js');
     resetUpdateBanner();
   });
 
   it('새 버전이 있으면 두 버전을 다 적는다', async () => {
     await primeWithLatest('999.0.0');
-    const { takeUpdateBanner, getVersion } = await import('../../../src/core/version.js');
+    const { takeUpdateBanner, getVersion } = await import('#core/core/version.js');
 
     const banner = takeUpdateBanner();
     expect(banner).toContain('999.0.0');
@@ -210,7 +210,7 @@ describe('업데이트 배너', () => {
   // 리뷰 스킬은 도구를 수십 번 부른다. 매번 붙으면 같은 줄이 그만큼 쌓인다.
   it('세션에 한 번만 나온다', async () => {
     await primeWithLatest('999.0.0');
-    const { takeUpdateBanner } = await import('../../../src/core/version.js');
+    const { takeUpdateBanner } = await import('#core/core/version.js');
 
     expect(takeUpdateBanner()).not.toBeNull();
     expect(takeUpdateBanner()).toBeNull();
@@ -219,14 +219,14 @@ describe('업데이트 배너', () => {
 
   it('최신이면 아무것도 안 내보낸다', async () => {
     await primeWithLatest('0.0.1');
-    const { takeUpdateBanner } = await import('../../../src/core/version.js');
+    const { takeUpdateBanner } = await import('#core/core/version.js');
     expect(takeUpdateBanner()).toBeNull();
   });
 
   // 플러그인이 뒤처졌는데 npm 명령을 안내하면 서버만 올라가고 스킬은 그대로다.
   // 사용자가 시킨 대로 해도 다음 세션에 같은 알림이 다시 뜬다.
   it('플러그인이 뒤처지면 플러그인 갱신을 안내한다', async () => {
-    const { formatUpdateBanner } = await import('../../../src/core/version.js');
+    const { formatUpdateBanner } = await import('#core/core/version.js');
     const banner = formatUpdateBanner({
       currentVersion: '0.72.5',
       latestVersion: '0.72.9',
@@ -239,7 +239,7 @@ describe('업데이트 배너', () => {
   });
 
   it('플러그인 없이 떴으면 CLI 갱신을 안내한다', async () => {
-    const { formatUpdateBanner } = await import('../../../src/core/version.js');
+    const { formatUpdateBanner } = await import('#core/core/version.js');
     const banner = formatUpdateBanner({
       currentVersion: '0.72.5',
       latestVersion: '0.72.9',

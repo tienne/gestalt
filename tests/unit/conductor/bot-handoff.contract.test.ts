@@ -20,7 +20,7 @@ import {
   readScheduledBotAutomation,
 } from '../../../src/conductor/orca-automation.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
-import { loadConfig } from '../../../src/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 vi.mock('../../../src/conductor/bot-handoff-coordination.js', async (original) => ({

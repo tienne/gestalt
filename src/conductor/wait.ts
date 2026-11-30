@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TickReport } from './engine.js';
-import { withFileLock } from '../core/file-lock.js';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { withFileLock } from '#core/core/file-lock.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { handoffCloseLine, type HandoffCloseResult } from './handoff-close.js';
 import type { HandoffStatus } from './handoff.js';
 

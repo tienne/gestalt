@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import type { DomainEvent } from '../../../src/core/types.js';
-import { SQLITE_BUSY_TIMEOUT_MS } from '../../../src/core/constants.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import type { DomainEvent } from '#core/core/types.js';
+import { SQLITE_BUSY_TIMEOUT_MS } from '#core/core/constants.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 

@@ -1,5 +1,5 @@
 import { findExistingSpec } from '../../spec/repository.js';
-import type { IEventStore } from '../../events/store.js';
+import type { IEventStore } from '#core/events/store.js';
 import type { InterviewEngine } from '../../interview/engine.js';
 import type { SpecGenerator } from '../../spec/generator.js';
 import type { SpecInput } from '../schemas.js';

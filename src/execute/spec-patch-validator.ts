@@ -1,4 +1,4 @@
-import type { SpecPatch, Spec } from '../core/types.js';
+import type { SpecPatch, Spec } from '#core/core/types.js';
 
 export interface PatchValidationError {
   field: string;

@@ -1,11 +1,11 @@
 import { type SendResult, type SessionPidCache, sendToSession } from '../digest/session-request.js';
-import { findSessionSocket } from '../utils/claude-session/inbox.js';
+import { findSessionSocket } from '#core/utils/claude-session/inbox.js';
 import {
   claudeConfigDir,
   findSessionByPid,
   findSessionInAncestors,
   type SessionRecord,
-} from '../utils/claude-session/locate.js';
+} from '#core/utils/claude-session/locate.js';
 
 /** 라이브 서버가 세션과 주고받는 길. 테스트가 바꿔 끼운다 */
 export interface LiveSessionBridge {

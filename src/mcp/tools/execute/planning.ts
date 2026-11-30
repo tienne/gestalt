@@ -1,13 +1,13 @@
-import { PlanRepositoryError } from '../../../core/errors.js';
-import { real } from '../../../utils/parent-worktree.js';
+import { PlanRepositoryError } from '#core/core/errors.js';
+import { real } from '#core/utils/parent-worktree.js';
 import { githubRepositoryName } from '../../../harness-review/related-repos.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { ExecuteSession, PlanningStepResult, NextActionGuide } from '../../../core/types.js';
+import type { ExecuteSession, PlanningStepResult, NextActionGuide } from '#core/core/types.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { formatError, formatPlanError, stripContextPrompts } from './utils.js';
-import { sanitizeSurfaceContext, getStageLabel } from '../../../gestalt/surface-labels.js';
+import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-labels.js';
 import { specSchema } from '../../../spec/schema.js';
 import { validateFinalizedSession } from '../../../conductor/prepared-plan.js';
 import { PlanningRewoundError } from '../../../execute/orchestrators/planning.js';

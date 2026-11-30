@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { InterviewSession, AgentDefinition } from '../core/types.js';
-import { AgentCreationError } from '../core/errors.js';
-import { type Result, ok, err } from '../core/result.js';
-import { EventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+import type { InterviewSession, AgentDefinition } from '#core/core/types.js';
+import { AgentCreationError } from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { parseAgentMd } from './parser.js';
 import type { RoleAgentRegistry } from './role-agent-registry.js';
 

@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import { isOk } from '../../../src/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { isOk } from '#core/core/result.js';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ExecuteSessionRepository } from '../../../src/execute/repository.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
-import { ProjectMemoryStore } from '../../../src/memory/project-memory-store.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { executeInputSchema, type ExecuteInput } from '../../../src/mcp/schemas.js';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -19,7 +19,7 @@ import type {
   ContinuityResult,
   StructuralResult,
   EvaluationResult,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 import { asRequested } from '../../helpers/structural.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 

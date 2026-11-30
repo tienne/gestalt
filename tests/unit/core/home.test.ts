@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig } from '../../../src/core/config.js';
-import { ensureGestaltHome, gestaltHome, gestaltPath } from '../../../src/core/home.js';
+import { loadConfig } from '#core/core/config.js';
+import { ensureGestaltHome, gestaltHome, gestaltPath } from '#core/core/home.js';
 
 /**
  * 홈 해석은 여기 한 군데다. 이 아래에 인증 없는 웹 UI가 열어 줄 레포 목록이 있으므로

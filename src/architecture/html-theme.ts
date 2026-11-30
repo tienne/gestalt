@@ -1,4 +1,4 @@
-import { digestThemeCss } from '../core/theme/theme-color.js';
+import { digestThemeCss } from '#core/core/theme/theme-color.js';
 import { LEGACY_PACK_IDS, vocabularyOf, type Vocabulary } from './packs/index.js';
 import type { NodeKind } from './types.js';
 import {

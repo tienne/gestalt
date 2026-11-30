@@ -8,12 +8,12 @@ import { InterviewSessionRepository } from '../../../src/interview/repository.js
 import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
 import { handleSpecPassthrough } from '../../../src/mcp/tools/spec-passthrough.js';
 import { handleStatus } from '../../../src/mcp/tools/status.js';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
-import { READINESS_RULE_VERSION } from '../../../src/core/constants.js';
-import type { ProjectMemory, ResolutionSignals } from '../../../src/core/types.js';
-import type { LLMAdapter, LLMResponse } from '../../../src/llm/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import { READINESS_RULE_VERSION } from '#core/core/constants.js';
+import type { ProjectMemory, ResolutionSignals } from '#core/core/types.js';
+import type { LLMAdapter, LLMResponse } from '#core/llm/types.js';
 
 const LOW = {
   goalClarity: 0.9,

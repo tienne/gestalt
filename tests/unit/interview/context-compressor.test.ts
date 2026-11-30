@@ -3,7 +3,7 @@ import {
   ContextCompressor,
   COMPRESSION_THRESHOLD,
 } from '../../../src/interview/context-compressor.js';
-import type { InterviewRound } from '../../../src/core/types.js';
+import type { InterviewRound } from '#core/core/types.js';
 
 function makeRound(roundNumber: number, response: string | null = 'answer'): InterviewRound {
   return {

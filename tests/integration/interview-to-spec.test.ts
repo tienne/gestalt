@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { InterviewEngine } from '../../src/interview/engine.js';
 import { SpecGenerator } from '../../src/spec/generator.js';
-import { EventStore } from '../../src/events/store.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../src/llm/types.js';
-import { isOk } from '../../src/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
+import { isOk } from '#core/core/result.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 

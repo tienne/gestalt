@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import {
   activityDir,
   readsClaudeTranscript,

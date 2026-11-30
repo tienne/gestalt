@@ -21,7 +21,7 @@ import {
   type Verdict,
 } from '../humanize/check.js';
 import { proseLines, splitSentences } from '../humanize/detectors.js';
-import type { LLMAdapter } from '../llm/types.js';
+import type { LLMAdapter } from '#core/llm/types.js';
 import {
   CORE_TERM_COUNT,
   DEFAULT_AUDIENCE,

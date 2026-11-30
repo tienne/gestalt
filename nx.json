@@ -12,9 +12,14 @@
       "{workspaceRoot}/pnpm-lock.yaml",
       { "runtime": "node --version" }
     ],
-    "tsConfig": ["{workspaceRoot}/tsconfig.json", "{workspaceRoot}/tsconfig.build.json"],
+    "tsConfig": [
+      "{workspaceRoot}/tsconfig.json",
+      "{workspaceRoot}/tsconfig.build.json",
+      "{workspaceRoot}/packages/*/tsconfig.json"
+    ],
     "source": [
       "{workspaceRoot}/src/**/*",
+      "{workspaceRoot}/packages/*/src/**/*",
       "{workspaceRoot}/bin/**/*",
       "{workspaceRoot}/benchmarks/**/*"
     ],

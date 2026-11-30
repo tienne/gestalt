@@ -1,4 +1,4 @@
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import { reviewApprovalScope, type BotGate } from './bot-approval.js';
 import type { BotOwner } from './bot-owner.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';

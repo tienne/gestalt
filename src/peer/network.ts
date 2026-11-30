@@ -34,7 +34,7 @@ import { RelayTransport } from './transport.js';
 import type { RelayTransportOptions, TransportState } from './transport.js';
 import { MAX_VIEWERS_PER_SHARE, REPLAY_CHUNK_BYTES } from './viewer.js';
 import { errMessage, PeerNetworkError } from './errors.js';
-import type { InboxResult } from '../utils/claude-session/inbox.js';
+import type { InboxResult } from '#core/utils/claude-session/inbox.js';
 import {
   AGENT_MESSAGE_RATE_LIMIT,
   isMessageId,

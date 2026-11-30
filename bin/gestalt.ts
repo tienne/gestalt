@@ -14,7 +14,7 @@ if (major < 22) {
 }
 
 const { resolvePluginDelegation, runDelegated } = await import('../src/cli/follow-plugin.js');
-const { getVersion } = await import('../src/core/version.js');
+const { getVersion } = await import('#core/core/version.js');
 
 const target = resolvePluginDelegation({
   selfPath: fileURLToPath(import.meta.url),

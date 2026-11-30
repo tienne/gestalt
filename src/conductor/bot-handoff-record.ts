@@ -1,4 +1,4 @@
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import { isSessionId } from './handoff.js';
 import { digest } from './orca-automation.js';
 

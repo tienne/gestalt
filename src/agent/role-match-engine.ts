@@ -1,4 +1,4 @@
-import type { AgentDefinition } from '../core/types.js';
+import type { AgentDefinition } from '#core/core/types.js';
 
 export interface MatchContext {
   systemPrompt: string;

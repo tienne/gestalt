@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { packagePath } from '../../core/package-root.js';
+import { packagePath } from '#core/core/package-root.js';
 import { collectGlobalContext } from '../../architecture/global-context.js';
 import {
   maskValidatedIr,
@@ -75,15 +75,15 @@ import {
   type ValidatedIr,
   type ValidateArchitectureIrResult,
 } from '../../architecture/validator.js';
-import { writeJsonAtomic } from '../../core/json-file.js';
-import { gestaltPath } from '../../core/home.js';
-import { log } from '../../core/log.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
+import { gestaltPath } from '#core/core/home.js';
+import { log } from '#core/core/log.js';
 import {
   READ_ONLY_ALLOW_WORDS,
   READ_ONLY_CLI_VERBS,
   READ_ONLY_DENY_WORDS,
   filterReadOnlyTools,
-} from '../../utils/read-only-tools.js';
+} from '#core/utils/read-only-tools.js';
 import type { ArchitectureInput } from '../schemas.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');

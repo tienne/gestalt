@@ -14,9 +14,9 @@ import type {
   Evidence,
   UnresolvedQuestion,
 } from './types.js';
-import { SECRET_MASK, maskSecrets } from '../utils/secret-mask.js';
+import { SECRET_MASK, maskSecrets } from '#core/utils/secret-mask.js';
 
-export { SECRET_MASK, maskSecrets, type MaskResult } from '../utils/secret-mask.js';
+export { SECRET_MASK, maskSecrets, type MaskResult } from '#core/utils/secret-mask.js';
 
 /** 가린 자리 하나. 위치만 담고 값이나 값의 일부는 담지 않는다 */
 export interface SecretHit {

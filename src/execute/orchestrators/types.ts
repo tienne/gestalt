@@ -15,8 +15,8 @@ import type {
   RoleGuidance,
   ArtifactVerification,
   HumanGate,
-} from '../../core/types.js';
-import type { LateralContext, EscalationContext } from '../../resilience/types.js';
+} from '#core/core/types.js';
+import type { LateralContext, EscalationContext } from '#core/resilience/types.js';
 import type { MatchContext } from '../../agent/role-match-engine.js';
 import type { PerspectivePrompt } from '../../agent/role-prompt-generator.js';
 import type { SynthesisContext } from '../../agent/role-consensus-engine.js';

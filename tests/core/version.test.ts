@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { getVersion, compareSemver, getCachedUpdateResult } from '../../src/core/version.js';
+import { getVersion, compareSemver, getCachedUpdateResult } from '#core/core/version.js';
 
 // ─── getVersion ──────────────────────────────────────────────────────────────
 
@@ -108,7 +108,7 @@ describe('checkForUpdates() — GESTALT_NO_UPDATE_CHECK=1', () => {
   });
 
   it('GESTALT_NO_UPDATE_CHECK=1이면 null을 반환한다 (네트워크 미호출)', async () => {
-    const { checkForUpdates } = await import('../../src/core/version.js');
+    const { checkForUpdates } = await import('#core/core/version.js');
     const result = await checkForUpdates();
     expect(result).toBeNull();
   });

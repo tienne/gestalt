@@ -4,7 +4,7 @@ import type {
   ReviewConsensusResult,
   ReviewIssue,
   ReviewReport,
-} from '../core/types.js';
+} from '#core/core/types.js';
 import { SnippetReader, type CodeSnippet } from './snippet-reader.js';
 import { verificationStats } from './verification.js';
 

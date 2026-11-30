@@ -6,12 +6,12 @@ import { randomUUID } from 'node:crypto';
 
 // 부수기와 다시 잡기가 겹친 상황을 실제 프로세스로 재현하기는 어렵다. 잠금이 쓰기 직전에
 // 남의 것이 됐다고 알려주는 쪽으로 바꿔 끼운다
-vi.mock('../../../src/core/file-lock.js', () => ({
+vi.mock('#core/core/file-lock.js', () => ({
   withFileLock: <T>(_lockPath: string, fn: (ctx: { stillMine: () => boolean }) => T): T =>
     fn({ stillMine: () => false }),
 }));
 
-const { ProjectMemoryStore } = await import('../../../src/memory/project-memory-store.js');
+const { ProjectMemoryStore } = await import('#core/memory/project-memory-store.js');
 
 describe('잠금을 뺏긴 쓰기', () => {
   let dir: string;

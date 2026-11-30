@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseSkillMd } from '../src/skills/parser.js';
-import { SkillParseError } from '../src/core/errors.js';
+import { SkillParseError } from '#core/core/errors.js';
 
 describe('parseSkillMd', () => {
   it('parses valid SKILL.md with full frontmatter', () => {

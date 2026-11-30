@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PassthroughAgentGenerator } from '../../../src/agent/passthrough-generator.js';
-import { EventStore } from '../../../src/events/store.js';
-import { isOk, isErr } from '../../../src/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { isOk, isErr } from '#core/core/result.js';
 import { existsSync, rmSync, readFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import type { InterviewSession } from '../../../src/core/types.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
+import type { InterviewSession } from '#core/core/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
 import { parseAgentMd } from '../../../src/agent/parser.js';
 
 function makeSession(overrides: Partial<InterviewSession> = {}): InterviewSession {

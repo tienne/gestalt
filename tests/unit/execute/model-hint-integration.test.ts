@@ -9,10 +9,10 @@ import type {
   ClosureResult,
   ProximityResult,
   ContinuityResult,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { buildTaskExecutionPrompt } from '../../../src/execute/prompts.js';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────

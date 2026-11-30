@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
 import {
   isUndroppable,
@@ -14,7 +14,7 @@ import type {
   DroppedReviewIssue,
   ReviewConsensusResult,
   ReviewIssue,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 
 /**
  * 3.7단계 제안 검증이 엔진에 남기는 자국을 본다.

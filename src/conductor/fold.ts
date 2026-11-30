@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { acquireLock } from './engine.js';
 import { SAFE_ORDER_ID } from './ref-copy.js';
 import {

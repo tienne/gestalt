@@ -19,7 +19,7 @@ import {
   verboseErrorMap,
   snippetAround,
 } from '../../../src/mcp/input-guard.js';
-import { secretPatternsForTest, tokenRulesForTest } from '../../../src/utils/redact-secrets.js';
+import { secretPatternsForTest, tokenRulesForTest } from '#core/utils/redact-secrets.js';
 
 const dbPaths: string[] = [];
 

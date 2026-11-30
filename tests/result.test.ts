@@ -10,7 +10,7 @@ import {
   flatMap,
   tryCatch,
   tryCatchSync,
-} from '../src/core/result.js';
+} from '#core/core/result.js';
 
 describe('Result monad', () => {
   describe('ok / err', () => {

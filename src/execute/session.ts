@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { real } from '../utils/parent-worktree.js';
+import { real } from '#core/utils/parent-worktree.js';
 import { githubRepositoryName } from '../harness-review/related-repos.js';
 import { claimPlanDestination } from './plan-destination.js';
 import { randomUUID } from 'node:crypto';
@@ -27,15 +27,15 @@ import type {
   WorkingTreeBaseline,
   HumanGate,
   HumanGateResolution,
-} from '../core/types.js';
-import { ExecuteSessionNotFoundError, PlanRepositoryError } from '../core/errors.js';
-import { BASELINE_EVENT_DIRTY_LIMIT, DEFAULT_SESSION_TTL_MS } from '../core/constants.js';
-import { logger } from '../core/logger.js';
-import type { IEventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+} from '#core/core/types.js';
+import { ExecuteSessionNotFoundError, PlanRepositoryError } from '#core/core/errors.js';
+import { BASELINE_EVENT_DIRTY_LIMIT, DEFAULT_SESSION_TTL_MS } from '#core/core/constants.js';
+import { logger } from '#core/core/logger.js';
+import type { IEventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { ExecuteSessionRepository, buildShortCircuitEvaluation } from './repository.js';
 import { computeReadyTaskIds } from './parallel-groups.js';
-import { redactSecrets } from '../utils/redact-secrets.js';
+import { redactSecrets } from '#core/utils/redact-secrets.js';
 
 // evolve_fix 프롬프트가 출력 끝 500자를 쓰므로 그보다 넉넉히 끝을 남긴다
 const EVENT_OUTPUT_TAIL = 2000;

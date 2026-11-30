@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import type { ProjectMemory } from '../../../src/core/types.js';
-import { EventStore } from '../../../src/events/store.js';
+import type { ProjectMemory } from '#core/core/types.js';
+import { EventStore } from '#core/events/store.js';
 import { AgentRegistry } from '../../../src/agent/registry.js';
 import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
 import { handleInterviewPassthrough } from '../../../src/mcp/tools/interview-passthrough.js';

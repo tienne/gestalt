@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import matter from 'gray-matter';
-import { packagePath } from '../core/package-root.js';
+import { packagePath } from '#core/core/package-root.js';
 import { z } from 'zod';
 import { BLOCK_TYPES, templateIdSchema, type BlockType } from './blocks.js';
 import { isLensKind, type SourceKind } from './schema.js';

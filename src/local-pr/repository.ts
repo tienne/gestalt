@@ -1,5 +1,5 @@
-import type { IEventStore } from '../events/store.js';
-import type { DomainEvent } from '../core/types.js';
+import type { IEventStore } from '#core/events/store.js';
+import type { DomainEvent } from '#core/core/types.js';
 import { PR_AGGREGATE } from './types.js';
 import type {
   Comment,

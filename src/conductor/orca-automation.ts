@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import { detectOrca, execRunner } from './launcher.js';
 
 export interface ScheduledBotAutomation {

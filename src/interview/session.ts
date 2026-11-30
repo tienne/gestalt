@@ -7,23 +7,23 @@ import type {
   GestaltPrinciple,
   CompressedContext,
   RescoreResult,
-} from '../core/types.js';
+} from '#core/core/types.js';
 import {
   SessionNotFoundError,
   SessionAlreadyCompletedError,
   InterviewNotReadyError,
-} from '../core/errors.js';
+} from '#core/core/errors.js';
 import {
   DEFAULT_SESSION_TTL_MS,
   READINESS_RULE_VERSION,
   RESOLUTION_THRESHOLD,
-} from '../core/constants.js';
-import { logger } from '../core/logger.js';
-import type { IEventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+} from '#core/core/constants.js';
+import { logger } from '#core/core/logger.js';
+import type { IEventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { InterviewSessionRepository } from './repository.js';
-import { computeSignals } from '../gestalt/signals.js';
-import type { InterviewConfig } from '../core/config.js';
+import { computeSignals } from '#core/gestalt/signals.js';
+import type { InterviewConfig } from '#core/core/config.js';
 import type { RescoreState } from './rescore.js';
 
 export type InterviewOptions = Partial<InterviewConfig>;

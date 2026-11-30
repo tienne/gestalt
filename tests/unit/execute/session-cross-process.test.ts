@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ExecuteSessionManager } from '../../../src/execute/session.js';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionRepository } from '../../../src/execute/repository.js';
-import { ExecuteSessionNotFoundError } from '../../../src/core/errors.js';
-import { EventType } from '../../../src/events/types.js';
+import { ExecuteSessionNotFoundError } from '#core/core/errors.js';
+import { EventType } from '#core/events/types.js';
 import type {
   DriftScore,
   ExecuteSession,
@@ -11,7 +11,7 @@ import type {
   ExecutionPlan,
   Spec,
   TaskExecutionResult,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 

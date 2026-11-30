@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { PassthroughEngine } from '../../src/interview/passthrough-engine.js';
 import { PassthroughSpecGenerator } from '../../src/spec/passthrough-generator.js';
 import { PassthroughExecuteEngine } from '../../src/execute/passthrough-engine.js';
-import { EventStore } from '../../src/events/store.js';
-import { isOk } from '../../src/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { isOk } from '#core/core/result.js';
 import type { ExternalResolutionScore } from '../../src/interview/passthrough-engine.js';
 import type { ExternalSpec } from '../../src/spec/passthrough-generator.js';
 import type {
@@ -14,7 +14,7 @@ import type {
   ClosureResult,
   ProximityResult,
   ContinuityResult,
-} from '../../src/core/types.js';
+} from '#core/core/types.js';
 
 // ─── Helpers (mirrors tests/unit/execute/passthrough-engine.test.ts) ───
 

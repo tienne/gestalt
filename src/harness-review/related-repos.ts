@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { isHarnessPath } from './identifiers.js';
 import type { DetectionCache, Identifier, RelatedRepo } from './types.js';
 import { resolveRemoteUrl } from './remote-url.js';

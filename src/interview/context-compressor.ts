@@ -1,4 +1,4 @@
-import type { InterviewRound, CompressedContext } from '../core/types.js';
+import type { InterviewRound, CompressedContext } from '#core/core/types.js';
 
 export const COMPRESSION_THRESHOLD = 5;
 

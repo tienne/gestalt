@@ -1,6 +1,6 @@
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { SkillParseError } from '../core/errors.js';
+import { SkillParseError } from '#core/core/errors.js';
 import type { SkillDefinition, SkillFrontmatter } from './types.js';
 
 const skillInputSchema = z.object({

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { isPlainObject, writeJsonAtomic } from '../core/json-file.js';
+import { isPlainObject, writeJsonAtomic } from '#core/core/json-file.js';
 import {
   handoffApproval,
   isBotHandoffRecord,

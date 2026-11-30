@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import type { EmbeddingIndex } from './types.js';
 
 const EMBEDDINGS_FILENAME = 'embeddings.json';

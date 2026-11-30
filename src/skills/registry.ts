@@ -1,7 +1,7 @@
-import { BaseRegistry } from '../registry/base-registry.js';
+import { BaseRegistry } from '#core/registry/base-registry.js';
 import { parseSkillMd } from './parser.js';
 import type { SkillDefinition } from './types.js';
-import { SKILLS_DIR } from '../core/constants.js';
+import { SKILLS_DIR } from '#core/core/constants.js';
 
 export class SkillRegistry extends BaseRegistry<SkillDefinition> {
   constructor(skillsDir?: string) {

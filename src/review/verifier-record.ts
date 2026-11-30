@@ -4,8 +4,8 @@ import type {
   ReviewVerifierAtConsensus,
   ReviewVerifierRecord,
   ReviewVerifierVerdict,
-} from '../core/types.js';
-import { type Result, ok, err } from '../core/result.js';
+} from '#core/core/types.js';
+import { type Result, ok, err } from '#core/core/result.js';
 import { hasContent, norm } from './verification.js';
 
 const VERDICTS = new Set(['keep', 'revise', 'drop']);

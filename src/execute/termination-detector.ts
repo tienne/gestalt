@@ -1,4 +1,4 @@
-import type { TerminationCondition, EvolutionGeneration } from '../core/types.js';
+import type { TerminationCondition, EvolutionGeneration } from '#core/core/types.js';
 import {
   EVOLVE_SUCCESS_THRESHOLD,
   EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
@@ -7,7 +7,7 @@ import {
   EVOLVE_OSCILLATION_COUNT,
   EVOLVE_MAX_STRUCTURAL_FIX,
   EVOLVE_MAX_CONTEXTUAL,
-} from '../core/constants.js';
+} from '#core/core/constants.js';
 
 interface TerminationInput {
   evolutionHistory: EvolutionGeneration[];

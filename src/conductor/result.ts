@@ -1,4 +1,4 @@
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { isControlChar } from './intake.js';
 import { normalizePrRef } from './pr-ref.js';
 import {

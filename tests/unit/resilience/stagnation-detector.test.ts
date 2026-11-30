@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { classifyStagnation } from '../../../src/resilience/stagnation-detector.js';
-import type { TerminationCondition, EvolutionGeneration } from '../../../src/core/types.js';
+import { classifyStagnation } from '#core/resilience/stagnation-detector.js';
+import type { TerminationCondition, EvolutionGeneration } from '#core/core/types.js';
 
 function makeGeneration(gen: number, score: number): EvolutionGeneration {
   return {

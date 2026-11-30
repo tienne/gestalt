@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 
 export type RepoVisibilityVerdict = 'public' | 'private';
 

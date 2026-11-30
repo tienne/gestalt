@@ -1,4 +1,4 @@
-import { ExecuteSessionNotFoundError } from '../../core/errors.js';
+import { ExecuteSessionNotFoundError } from '#core/core/errors.js';
 import type { PassthroughExecuteEngine } from '../../execute/passthrough-engine.js';
 import type { ExecuteInput } from '../schemas.js';
 import { createHostAdapter, type IHostAdapter } from '../host-adapter.js';

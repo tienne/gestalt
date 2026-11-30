@@ -6,12 +6,12 @@ import { InterviewSessionRepository } from '../../../src/interview/repository.js
 import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
 import { checkTermination } from '../../../src/execute/termination-detector.js';
-import { computeResolutionScore } from '../../../src/gestalt/analyzer.js';
+import { computeResolutionScore } from '#core/gestalt/analyzer.js';
 import { belowThresholdPrompt } from '../../../src/cli/commands/interview.js';
-import { loadConfig } from '../../../src/core/config.js';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import { RESOLUTION_THRESHOLD } from '../../../src/core/constants.js';
+import { loadConfig } from '#core/core/config.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 
 const SCORE_075 = {
   goalClarity: 0.75,

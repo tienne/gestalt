@@ -1,5 +1,5 @@
-import { log } from '../core/log.js';
-import type { LLMAdapter } from '../llm/types.js';
+import { log } from '#core/core/log.js';
+import type { LLMAdapter } from '#core/llm/types.js';
 import type { KnowledgeEntry } from './types.js';
 
 /**

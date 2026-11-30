@@ -1,12 +1,16 @@
 import { z } from 'zod';
-import { findSessionSocket, writeInbox, type InboxResult } from '../utils/claude-session/inbox.js';
+import {
+  findSessionSocket,
+  writeInbox,
+  type InboxResult,
+} from '#core/utils/claude-session/inbox.js';
 import {
   claudeConfigDir,
   findSessionByPid,
   findSessionInAncestors,
   type AncestorLookup,
   type SessionRecord,
-} from '../utils/claude-session/locate.js';
+} from '#core/utils/claude-session/locate.js';
 import { templateIdSchema } from './blocks.js';
 import { LANG_TAG_PATTERN } from './schema-base.js';
 import { isValidSlug } from './store.js';

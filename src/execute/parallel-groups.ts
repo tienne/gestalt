@@ -1,4 +1,4 @@
-import type { AtomicTask } from '../core/types.js';
+import type { AtomicTask } from '#core/core/types.js';
 
 /**
  * 태스크별 유효 의존성 맵을 만든다.

@@ -233,7 +233,7 @@ ruleSources 선언도 함께 빠졌습니다 — 선언 자체는 문제가 없�
 | 자리 | 무엇 |
 |---|---|
 | **이 문서** | **원본.** 판정 규칙, 알림 문구, `ref`에 걸린 선, `scope` 태그 출처 |
-| `src/core/config.ts` | 선언을 받는 경계. 이 문서가 적은 선을 코드로 옮긴 것 |
+| `packages/core/src/core/config.ts` | 선언을 받는 경계. 이 문서가 적은 선을 코드로 옮긴 것 |
 | `src/mcp/tools/status.ts` | 스킬에 넘기는 자리 |
 | `schemas/gestalt.schema.json` | 에디터용. 런타임 판정에는 안 쓰인다 |
 | `docs/configuration.md`, `docs/mcp-reference.md` | 레퍼런스. 이 문서를 가리킨다 |

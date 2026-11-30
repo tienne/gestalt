@@ -9,7 +9,7 @@ import {
   flatMapAsync,
   tryCatch,
   tryCatchSync,
-} from '../../src/core/result.js';
+} from '#core/core/result.js';
 
 describe('Result monad', () => {
   // ─── ok / err 생성 ───────────────────────────────────────────────────────

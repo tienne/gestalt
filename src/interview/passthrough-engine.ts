@@ -6,27 +6,27 @@ import type {
   GestaltPrinciple,
   RescoreMode,
   RescoreResult,
-} from '../core/types.js';
+} from '#core/core/types.js';
 import {
   MAX_INTERVIEW_ROUNDS,
   PRINCIPLE_QUESTION_STRATEGIES,
   RESOLUTION_THRESHOLD,
-} from '../core/constants.js';
-import { InterviewError } from '../core/errors.js';
-import { type Result, ok, err } from '../core/result.js';
-import { selectNextPrinciple, getPrinciplePhaseLabel } from '../gestalt/principles.js';
-import { computeResolutionScore } from '../gestalt/analyzer.js';
+} from '#core/core/constants.js';
+import { InterviewError } from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
+import { selectNextPrinciple, getPrinciplePhaseLabel } from '#core/gestalt/principles.js';
+import { computeResolutionScore } from '#core/gestalt/analyzer.js';
 import { SessionManager, type InterviewOptions } from './session.js';
 import { detectProjectType } from './brownfield.js';
 import { type RescoreSetting, recordScoreWithRescore, applyRescore } from './rescore.js';
-import { EventStore } from '../events/store.js';
-import { EventType } from '../events/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import {
   INTERVIEW_SYSTEM_PROMPT,
   buildQuestionPrompt,
   buildResolutionPrompt,
   buildRescorePrompt,
-} from '../llm/prompts.js';
+} from '#core/llm/prompts.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import { mergeSystemPrompt, getActiveAgentNames } from '../agent/prompt-resolver.js';
 import { ContextCompressor } from './context-compressor.js';

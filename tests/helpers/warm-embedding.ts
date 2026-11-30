@@ -1,5 +1,5 @@
 import { measureDrift } from '../../src/execute/drift-detector.js';
-import type { AtomicTask, Spec, TaskExecutionResult } from '../../src/core/types.js';
+import type { AtomicTask, Spec, TaskExecutionResult } from '#core/core/types.js';
 
 /**
  * 완료 보고를 처음 제출하면 drift 측정이 로컬 임베딩 WASM 모델을 띄운다. 그 로딩이 macOS CI에서

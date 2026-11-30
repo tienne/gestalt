@@ -7,11 +7,11 @@ import type {
   ClosureResult,
   ProximityResult,
   ContinuityResult,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { EventStore } from '../../../src/events/store.js';
-import { isOk } from '../../../src/core/result.js';
+import { EventStore } from '#core/events/store.js';
+import { isOk } from '#core/core/result.js';
 
 // 엔진 생성자로 넘기는 코드 그래프 가짜 구현
 const codeGraphEngine = {

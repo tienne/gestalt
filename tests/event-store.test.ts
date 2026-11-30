@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { EventStore } from '../src/events/store.js';
-import { EventType } from '../src/events/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 

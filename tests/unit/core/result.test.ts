@@ -11,7 +11,7 @@ import {
   flatMapAsync,
   tryCatch,
   tryCatchSync,
-} from '../../../src/core/result.js';
+} from '#core/core/result.js';
 
 describe('Result', () => {
   describe('ok / err', () => {

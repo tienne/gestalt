@@ -1,4 +1,4 @@
-import type { Spec, TaskExecutionResult, ReviewContext } from '../core/types.js';
+import type { Spec, TaskExecutionResult, ReviewContext } from '#core/core/types.js';
 
 export class ReviewContextCollector {
   collect(spec: Spec, taskResults: TaskExecutionResult[]): ReviewContext {

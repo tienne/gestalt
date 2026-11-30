@@ -13,6 +13,9 @@
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
+  "imports": {
+    "#core/*": "./packages/core/src/*"
+  },
   "engines": {
     "node": ">=22.0.0"
   },
@@ -43,8 +46,8 @@
     "lens:eval": "tsx scripts/lens-eval.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
+    "format": "prettier --write \"src/**/*.ts\" \"packages/*/src/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"packages/*/src/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
     "version:sync": "tsx scripts/sync-version.ts",
     "postversion": "pnpm run version:sync && pnpm run build:output-style",
     "verify:rules": "tsx scripts/verify-rule-refs.ts",
@@ -105,5 +108,9 @@
       "sharp"
     ]
   },
-  "nx": {}
+  "nx": {
+    "implicitDependencies": [
+      "@gestalt/core"
+    ]
+  }
 }

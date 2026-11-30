@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { validateSpecPatch } from '../../../src/execute/spec-patch-validator.js';
 import { applySpecPatch } from '../../../src/execute/spec-patch-applier.js';
 import { identifyImpactedTasks } from '../../../src/execute/impact-identifier.js';
 import { checkTermination } from '../../../src/execute/termination-detector.js';
-import { isOk, isErr } from '../../../src/core/result.js';
+import { isOk, isErr } from '#core/core/result.js';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -23,9 +23,9 @@ import type {
   StructuralResult,
   EvaluationResult,
   ProjectMemory,
-} from '../../../src/core/types.js';
-import type { ExecuteConfig } from '../../../src/core/config.js';
-import { DRIFT_THRESHOLD } from '../../../src/core/constants.js';
+} from '#core/core/types.js';
+import type { ExecuteConfig } from '#core/core/config.js';
+import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import { asRequested } from '../../helpers/structural.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';

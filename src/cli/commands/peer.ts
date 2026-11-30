@@ -7,7 +7,7 @@ import {
   claudeConfigDir,
   findCurrentSession,
   locateTranscript,
-} from '../../utils/claude-session/locate.js';
+} from '#core/utils/claude-session/locate.js';
 import { codexHome, locateCodexRollout } from '../../peer/codex.js';
 import { ensurePrivateDir, peerRoot, socketPath } from '../../peer/paths.js';
 import {

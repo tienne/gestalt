@@ -17,7 +17,7 @@ import {
   TaskExecutionError,
   EvaluationError,
   AgentCreationError,
-} from '../../src/core/errors.js';
+} from '#core/core/errors.js';
 
 // ─── GestaltError base class ────────────────────────────────────────────────
 

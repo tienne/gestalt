@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { logger } from '../../src/core/logger.js';
+import { logger } from '#core/core/logger.js';
 
 // ─── Env isolation ──────────────────────────────────────────────────────────
 

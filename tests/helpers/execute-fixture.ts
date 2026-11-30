@@ -1,7 +1,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { PassthroughExecuteEngine } from '../../src/execute/passthrough-engine.js';
-import { EventStore } from '../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { validateDAG } from '../../src/execute/dag-validator.js';
 import { handleExecutePassthrough } from '../../src/mcp/tools/execute-passthrough.js';
 import type { ExecuteInput } from '../../src/mcp/schemas.js';
@@ -15,7 +15,7 @@ import type {
   ClosureResult,
   ProximityResult,
   ContinuityResult,
-} from '../../src/core/types.js';
+} from '#core/core/types.js';
 
 export function makeSpec(acceptanceCriteria = ['AC0', 'AC1', 'AC2']): Spec {
   return {

@@ -19,7 +19,7 @@ import {
   writeHtmlTo,
 } from '../../digest/prd-store.js';
 import { renderPrdHtml } from '../../digest/render-prd.js';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import type { PrdInput } from '../schemas.js';
 
 interface PrdFailure {

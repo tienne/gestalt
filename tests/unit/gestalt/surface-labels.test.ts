@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GestaltPrinciple } from '../../../src/core/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
 import {
   getStageLabel,
   getAgentDisplayName,
@@ -7,7 +7,7 @@ import {
   getConsistencyHint,
   sanitizeSurfaceContext,
   BANNED_SURFACE_TERMS,
-} from '../../../src/gestalt/surface-labels.js';
+} from '#core/gestalt/surface-labels.js';
 
 describe('surface-labels', () => {
   describe('getStageLabel', () => {

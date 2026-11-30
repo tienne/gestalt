@@ -8,7 +8,7 @@ import {
   prdInputSchema,
   researchInputSchema,
 } from '../../../src/mcp/schemas.js';
-import type { GestaltConfig } from '../../../src/core/config.js';
+import type { GestaltConfig } from '#core/core/config.js';
 
 type ToolHandler = (
   args: Record<string, unknown>,
@@ -330,7 +330,7 @@ describe('createMcpServer', () => {
 describe('업데이트 알림', () => {
   /** 캐시가 남아 있으면 fetch를 안 타서 mock한 latest가 안 걸린다 */
   async function clearUpdateCache() {
-    const { gestaltPath } = await import('../../../src/core/home.js');
+    const { gestaltPath } = await import('#core/core/home.js');
     rmSync(gestaltPath('.update-check'), { force: true });
   }
 
@@ -342,7 +342,7 @@ describe('업데이트 알림', () => {
       json: async () => ({ version: '999.0.0' }),
     } as Response);
 
-    const { checkForUpdates, resetUpdateBanner } = await import('../../../src/core/version.js');
+    const { checkForUpdates, resetUpdateBanner } = await import('#core/core/version.js');
     resetUpdateBanner();
     await checkForUpdates();
     fetchSpy.mockRestore();
@@ -362,7 +362,7 @@ describe('업데이트 알림', () => {
       json: async () => ({ version: '0.0.1' }),
     } as Response);
 
-    const { checkForUpdates, resetUpdateBanner } = await import('../../../src/core/version.js');
+    const { checkForUpdates, resetUpdateBanner } = await import('#core/core/version.js');
     resetUpdateBanner();
     await checkForUpdates();
     fetchSpy.mockRestore();
@@ -371,7 +371,7 @@ describe('업데이트 알림', () => {
 
   afterEach(async () => {
     await clearUpdateCache();
-    const { resetUpdateBanner } = await import('../../../src/core/version.js');
+    const { resetUpdateBanner } = await import('#core/core/version.js');
     resetUpdateBanner();
   });
 

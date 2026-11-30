@@ -5,8 +5,8 @@ import type {
   ReviewConsensusResult,
   ReviewIssue,
   ReviewResult,
-} from '../core/types.js';
-import { type Result, ok, err } from '../core/result.js';
+} from '#core/core/types.js';
+import { type Result, ok, err } from '#core/core/result.js';
 
 /**
  * 제안 검증이 판정에서 뺄 수 없는 이슈인가.

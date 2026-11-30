@@ -17,7 +17,7 @@ import { getPluginForFile } from './plugins/index.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
 import type { CoChangeQueryOptions } from './cochange.js';
 import { NodeKind } from './types.js';
-import { logger } from '../core/logger.js';
+import { logger } from '#core/core/logger.js';
 import type {
   BuildMode,
   BuildOptions,
@@ -39,7 +39,7 @@ import type {
   CoChangeResult,
   CoChangeLookup,
 } from './types.js';
-import type { EmbeddingProvider } from '../llm/embedding-provider.js';
+import type { EmbeddingProvider } from '#core/llm/embedding-provider.js';
 import type { SummaryProvider } from './summary-provider.js';
 import { type ScoredFile } from './rrf.js';
 
@@ -776,7 +776,7 @@ export class CodeGraphEngine {
     if (allEmbeddings.length === 0) return [];
 
     // Lazy-load LocalEmbeddingProvider
-    const { LocalEmbeddingProvider } = await import('../llm/local-embedding.js');
+    const { LocalEmbeddingProvider } = await import('#core/llm/local-embedding.js');
     const provider = new LocalEmbeddingProvider();
 
     // Embed the query
@@ -856,7 +856,7 @@ export class CodeGraphEngine {
     // Lazy-load LocalEmbeddingProvider only when needed
     let embeddingProvider = opts.embeddingProvider;
     if (!embeddingProvider) {
-      const { LocalEmbeddingProvider } = await import('../llm/local-embedding.js');
+      const { LocalEmbeddingProvider } = await import('#core/llm/local-embedding.js');
       embeddingProvider = new LocalEmbeddingProvider();
     }
 

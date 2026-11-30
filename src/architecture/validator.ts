@@ -3,8 +3,8 @@ import {
   readSourceLines,
   resolveInsideRoot,
   type SourceFileCache,
-} from '../core/source-location.js';
-import { classifyCliCommand } from '../utils/read-only-tools.js';
+} from '#core/core/source-location.js';
+import { classifyCliCommand } from '#core/utils/read-only-tools.js';
 import { blueprintCounts, blueprintOverBudget, deriveBlueprint } from './blueprint-layout.js';
 import { deriveEr, erCounts, erOverBudget, isUnconfirmedFk } from './er-layout.js';
 import { deriveLifecycle, lifecycleCounts, lifecycleOverBudget } from './lifecycle-layout.js';

@@ -1,14 +1,14 @@
-import { PlanRepositoryError } from '../../core/errors.js';
+import { PlanRepositoryError } from '#core/core/errors.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { loadConfig } from '../../core/config.js';
-import { gestaltPath } from '../../core/home.js';
-import { isPlainObject } from '../../core/json-file.js';
-import { EventStore } from '../../events/store.js';
+import { loadConfig } from '#core/core/config.js';
+import { gestaltPath } from '#core/core/home.js';
+import { isPlainObject } from '#core/core/json-file.js';
+import { EventStore } from '#core/events/store.js';
 import {
   claimPlanDestination,
   readLegacyPlanDestination,
@@ -27,7 +27,7 @@ import {
   type PreparedPlan,
 } from '../../conductor/prepared-plan.js';
 import { resolveStateDir } from '../../conductor/state-dir.js';
-import { real } from '../../utils/parent-worktree.js';
+import { real } from '#core/utils/parent-worktree.js';
 import { ConductorStore } from '../../conductor/store.js';
 import { ACTIVE_WORKER_STATUSES } from '../../conductor/types.js';
 import {

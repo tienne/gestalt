@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { logger } from '../core/logger.js';
+import { logger } from '#core/core/logger.js';
 import { MAX_MATCHED_ROWS, type CodeGraphStore } from './storage.js';
 import { extractTickets, koreanTerms } from './ko-text.js';
 import type {

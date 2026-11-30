@@ -1,4 +1,4 @@
-import { findAvailablePort } from '../utils/port-finder.js';
+import { findAvailablePort } from '#core/utils/port-finder.js';
 import { LocalPrEngine } from '../local-pr/engine.js';
 import { listRepos, registerRepo } from '../local-pr/registry.js';
 import type { RegisteredRepo } from '../local-pr/registry.js';

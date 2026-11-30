@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createServer } from 'node:net';
-import { findAvailablePort } from '../../../src/utils/port-finder.js';
+import { findAvailablePort } from '#core/utils/port-finder.js';
 
 describe('findAvailablePort()', () => {
   it('기본 시작 포트(7891)를 사용 가능하면 그대로 반환한다', async () => {

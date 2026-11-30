@@ -9,24 +9,24 @@ import type {
   ProximityResult,
   ContinuityResult,
   DAGValidation,
-} from '../../core/types.js';
-import { GestaltPrinciple } from '../../core/types.js';
+} from '#core/core/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
 import {
   ExecuteError,
   ExecuteSessionNotFoundError,
   InvalidPlanningStepError,
   PlanRepositoryError,
-} from '../../core/errors.js';
-import { type Result, ok, err } from '../../core/result.js';
+} from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
 import {
   PLANNING_PRINCIPLE_SEQUENCE,
   PLANNING_TOTAL_STEPS,
   PLANNING_PRINCIPLE_STRATEGIES,
   MAX_ATOMIC_TASKS,
   MAX_TASK_GROUPS,
-} from '../../core/constants.js';
-import { EventStore } from '../../events/store.js';
-import { EventType } from '../../events/types.js';
+} from '#core/core/constants.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
 import { EXECUTE_SYSTEM_PROMPT, buildPlanningStepPrompt } from '../prompts.js';
 import { validateDAG } from '../dag-validator.js';

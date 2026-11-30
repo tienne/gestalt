@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join, sep } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { askFitsIr, frameLiveAsk, liveAskSchema } from './live-ask.js';
 import {
   ARCHITECTURE_LIVE_HOST,

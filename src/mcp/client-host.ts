@@ -1,4 +1,4 @@
-import type { HostClient } from '../core/config.js';
+import type { HostClient } from '#core/core/config.js';
 
 /** MCP names select model defaults; explicit write targets and model IDs stay intact. */
 export function detectClientHost(name: string | undefined): HostClient | undefined {

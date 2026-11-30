@@ -6,7 +6,7 @@ import { NAME_REF_MATCHERS } from '../architecture/name-ref-match.js';
 
 // ─── Shared Spec Sub-schemas ────────────────────────────────────
 // Spec의 ontology/gestaltAnalysis 필드를 구체화한 로컬 스키마.
-// src/core/types.ts의 OntologyEntity, OntologyRelation, GestaltAnalysis와 정합.
+// packages/core/src/core/types.ts의 OntologyEntity, OntologyRelation, GestaltAnalysis와 정합.
 const ontologyEntitySchema = z.object({
   name: z.string(),
   description: z.string().optional(),
@@ -126,7 +126,7 @@ export const specInputSchema = guardObject(
 export type SpecInput = z.infer<typeof specInputSchema>;
 
 // ─── Review Consensus Sub-schemas ───────────────────────────────
-// review 스킬 3.7단계(제안 검증)의 판정을 싣는다. src/core/types.ts의 ReviewIssue와 정합.
+// review 스킬 3.7단계(제안 검증)의 판정을 싣는다. packages/core/src/core/types.ts의 ReviewIssue와 정합.
 // 모양만 어긋난 값(배열 하나, 문자열 하나, 다른 이름)은 여기서 바로잡고 빈 칸은 엔진이
 // review_submit 원본으로 채운다(src/review/consensus-input.ts). 거부하면 같은 내용을 한 번
 // 더 보내는 왕복만 생긴다.

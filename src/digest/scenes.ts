@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { ensureVideo, parseShowinfo } from './frames.js';
 import { OCR_FILE, ocrFileSchema, type OcrFile } from './ocr.js';
 import { DigestStore, readRaw } from './store.js';

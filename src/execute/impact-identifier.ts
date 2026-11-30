@@ -1,4 +1,4 @@
-import type { AtomicTask, DriftScore, SpecDelta } from '../core/types.js';
+import type { AtomicTask, DriftScore, SpecDelta } from '#core/core/types.js';
 
 /**
  * Drift-based Impact Task Identifier

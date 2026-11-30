@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { validateDAG } from '../../../src/execute/dag-validator.js';
-import { BASELINE_EVENT_DIRTY_LIMIT } from '../../../src/core/constants.js';
+import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import type {
   Spec,
@@ -19,7 +19,7 @@ import type {
   ClosureResult,
   ProximityResult,
   ContinuityResult,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);

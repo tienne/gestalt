@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { loadUserProfile, profilePath } from '../../../src/core/user-profile.js';
+import { loadUserProfile, profilePath } from '#core/core/user-profile.js';
 
 /**
  * 프로필은 홈 한 곳에서만 읽는다. 여기 값이 자동 APPROVE를 켜므로 어디서 읽는지가 곧

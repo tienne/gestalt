@@ -5,7 +5,7 @@
  * 반대로 코드에 룰을 복사해 두면 룰북과 코드가 조용히 갈라진다.
  */
 import { readFileSync } from 'node:fs';
-import { packagePath } from '../core/package-root.js';
+import { packagePath } from '#core/core/package-root.js';
 
 export type Severity = 'S1' | 'S2' | 'S3';
 

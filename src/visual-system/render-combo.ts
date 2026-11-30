@@ -16,7 +16,7 @@ import {
   type Source,
   type TrendData,
 } from './render.js';
-import type { StatusKind } from '../core/theme/color.js';
+import type { StatusKind } from '#core/core/theme/color.js';
 
 /**
  * 조합 15개. 기본 요소 렌더러 위에 상태 순서만 얹는다. 모든 조합이 마지막 단계를 기본으로 그려서

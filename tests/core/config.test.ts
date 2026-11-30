@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, _deepMerge, _buildEnvConfig } from '../../src/core/config.js';
+import { loadConfig, _deepMerge, _buildEnvConfig } from '#core/core/config.js';
 
 // ─── Helpers ────────────────────────────────────────────────────
 

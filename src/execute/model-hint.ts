@@ -1,4 +1,4 @@
-import type { AtomicTask, TaskModel } from '../core/types.js';
+import type { AtomicTask, TaskModel } from '#core/core/types.js';
 
 // ─── Model Hint Assignment ──────────────────────────────────────
 //

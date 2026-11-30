@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { summarizeEntries } from '../../../src/knowledge-base/summarizer.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../../src/llm/types.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 import type { KnowledgeEntry } from '../../../src/knowledge-base/types.js';
 
 class ScriptedLLM implements LLMAdapter {

@@ -1,15 +1,15 @@
 import { findExistingSpec } from '../../spec/repository.js';
-import type { IEventStore } from '../../events/store.js';
+import type { IEventStore } from '#core/events/store.js';
 import type { PassthroughEngine } from '../../interview/passthrough-engine.js';
 import type { PassthroughSpecGenerator } from '../../spec/passthrough-generator.js';
 import { TextBasedSpecGenerator } from '../../spec/text-based-spec-generator.js';
 import type { SpecInput } from '../schemas.js';
 import type { AgentRegistry } from '../../agent/registry.js';
-import { ProjectMemoryStore } from '../../memory/project-memory-store.js';
-import { log } from '../../core/log.js';
-import { READINESS_RULE_VERSION } from '../../core/constants.js';
-import { gestaltNotify } from '../../utils/notifier.js';
-import { sanitizeSurfaceContext } from '../../gestalt/surface-labels.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
+import { log } from '#core/core/log.js';
+import { READINESS_RULE_VERSION } from '#core/core/constants.js';
+import { gestaltNotify } from '#core/utils/notifier.js';
+import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 
 export function handleSpecPassthrough(

@@ -9,18 +9,18 @@ import type {
   RoleGuidance,
   ArtifactVerification,
   BaselineCapture,
-} from '../../core/types.js';
+} from '#core/core/types.js';
 import {
   ExecuteError,
   ExecuteSessionNotFoundError,
   PlanRepositoryError,
   TaskExecutionError,
-} from '../../core/errors.js';
-import { type Result, ok, err } from '../../core/result.js';
-import { EXECUTION_PRINCIPLE_STRATEGY } from '../../core/constants.js';
-import { GestaltPrinciple } from '../../core/types.js';
-import { EventStore } from '../../events/store.js';
-import { EventType } from '../../events/types.js';
+} from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
+import { EXECUTION_PRINCIPLE_STRATEGY } from '#core/core/constants.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
 import {
   EXECUTE_EXECUTION_SYSTEM_PROMPT,
@@ -29,9 +29,9 @@ import {
 } from '../prompts.js';
 import { measureDrift } from '../drift-detector.js';
 import { captureWorkingTreeBaseline, verifyArtifacts } from '../artifact-verifier.js';
-import { log } from '../../core/log.js';
-import type { ExecuteConfig } from '../../core/config.js';
-import { DRIFT_THRESHOLD, VERIFICATION_EVENT_FILE_LIMIT } from '../../core/constants.js';
+import { log } from '#core/core/log.js';
+import type { ExecuteConfig } from '#core/core/config.js';
+import { DRIFT_THRESHOLD, VERIFICATION_EVENT_FILE_LIMIT } from '#core/core/constants.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';

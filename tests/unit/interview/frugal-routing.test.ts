@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { InterviewEngine } from '../../../src/interview/engine.js';
-import { EventStore } from '../../../src/events/store.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../../src/llm/types.js';
+import { EventStore } from '#core/events/store.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 
 /** 어느 어댑터가 무슨 프롬프트를 받았는지 기록하는 목 */
 class RecordingLLM implements LLMAdapter {

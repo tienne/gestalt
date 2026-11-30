@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeResolutionScore } from '../../../src/gestalt/analyzer.js';
+import { computeResolutionScore } from '#core/gestalt/analyzer.js';
 
 describe('computeResolutionScore', () => {
   it('returns low resolution for all-zero clarity', () => {

@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { parseAgentMd } from './parser.js';
-import type { AgentDefinition } from '../core/types.js';
+import type { AgentDefinition } from '#core/core/types.js';
 
 /**
  * RoleAgentRegistry: 내장 role-agents/ + review-agents/ + 사용자 agents/ (role=true)를 병합.

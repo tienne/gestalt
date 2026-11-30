@@ -14,7 +14,7 @@ import {
   type ExplainAxis,
   type ExplainReport,
 } from '../../../src/explain/index.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../../src/llm/types.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 
 const SOURCE = [
   "Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'src/humanize/detectors'",

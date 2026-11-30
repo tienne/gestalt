@@ -1,7 +1,7 @@
-import { INTERVIEW_SYSTEM_PROMPT } from '../llm/prompts.js';
+import { INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import { mergeSystemPrompt } from '../agent/prompt-resolver.js';
-import type { ProjectMemory } from '../core/types.js';
+import type { ProjectMemory } from '#core/core/types.js';
 import { SpecTemplateRegistry } from './templates.js';
 
 export interface TextSpecContext {

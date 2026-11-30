@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { InterviewSessionRepository } from '../../../src/interview/repository.js';
 import { SessionManager } from '../../../src/interview/session.js';
-import { EventStore } from '../../../src/events/store.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
+import { EventStore } from '#core/events/store.js';
+import { GestaltPrinciple } from '#core/core/types.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 

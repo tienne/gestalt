@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, existsSync, unlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { packagePath } from '../core/package-root.js';
+import { packagePath } from '#core/core/package-root.js';
 
 const GESTALT_MARKER = '# GESTALT_CODE_GRAPH_HOOK';
 

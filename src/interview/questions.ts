@@ -1,6 +1,6 @@
-import type { GestaltPrinciple, InterviewRound, ProjectType } from '../core/types.js';
-import { buildQuestionPrompt, INTERVIEW_SYSTEM_PROMPT } from '../llm/prompts.js';
-import type { LLMAdapter } from '../llm/types.js';
+import type { GestaltPrinciple, InterviewRound, ProjectType } from '#core/core/types.js';
+import { buildQuestionPrompt, INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
+import type { LLMAdapter } from '#core/llm/types.js';
 
 export interface GeneratedQuestion {
   question: string;

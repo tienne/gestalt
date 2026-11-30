@@ -1,7 +1,7 @@
 import { LEGACY_PACK_IDS, resolvePackIds } from './packs/index.js';
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
-import { normalizeRemoteUrl } from '../utils/claude-projects.js';
+import { normalizeRemoteUrl } from '#core/utils/claude-projects.js';
 import { matchEndpoints, type BeRoute, type FeCall } from './endpoint-match.js';
 import { parseArchitectureIr } from './ir-schema.js';
 import { nodeKey } from './store.js';

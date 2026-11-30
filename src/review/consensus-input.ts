@@ -3,8 +3,8 @@ import type {
   ReviewConsensusResult,
   ReviewIssue,
   ReviewResult,
-} from '../core/types.js';
-import { type Result, ok, err } from '../core/result.js';
+} from '#core/core/types.js';
+import { type Result, ok, err } from '#core/core/result.js';
 import {
   ambiguousSourceMessage,
   findOriginals,

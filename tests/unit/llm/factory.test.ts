@@ -4,12 +4,12 @@ import {
   createAdapterFromTierConfig,
   createTierAdapter,
   hasLLMApiKey,
-} from '../../../src/llm/factory.js';
-import { AnthropicAdapter } from '../../../src/llm/adapter.js';
-import { OpenAIAdapter } from '../../../src/llm/openai-adapter.js';
-import { RetryingAdapter } from '../../../src/llm/retry-adapter.js';
-import { loadConfig } from '../../../src/core/config.js';
-import { DEFAULT_MODEL } from '../../../src/core/constants.js';
+} from '#core/llm/factory.js';
+import { AnthropicAdapter } from '#core/llm/adapter.js';
+import { OpenAIAdapter } from '#core/llm/openai-adapter.js';
+import { RetryingAdapter } from '#core/llm/retry-adapter.js';
+import { loadConfig } from '#core/core/config.js';
+import { DEFAULT_MODEL } from '#core/core/constants.js';
 
 // loadConfig with isolated options to avoid local .env / gestalt.json interference
 const opts = { skipDotEnv: true, skipGestaltJson: true } as const;

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { RetryingAdapter } from '../../../src/llm/retry-adapter.js';
-import { LLMError } from '../../../src/core/errors.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../../src/llm/types.js';
+import { RetryingAdapter } from '#core/llm/retry-adapter.js';
+import { LLMError } from '#core/core/errors.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 
 const req: LLMRequest = {
   system: 'test',

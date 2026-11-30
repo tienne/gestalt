@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import type { ArtifactCheck, ArtifactVerification, WorkingTreeBaseline } from '../core/types.js';
-import { ARTIFACT_GIT_TIMEOUT_MS } from '../core/constants.js';
+import type { ArtifactCheck, ArtifactVerification, WorkingTreeBaseline } from '#core/core/types.js';
+import { ARTIFACT_GIT_TIMEOUT_MS } from '#core/core/constants.js';
 
 // Passthrough라 파일을 바꾸는 건 호스트다. 서버가 볼 수 있는 건 호스트가 남긴 git 작업 트리뿐이라
 // 완료 보고를 받으면 그 트리를 실행 시작 시점과 대조한다.

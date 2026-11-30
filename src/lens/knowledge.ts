@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { KNOWLEDGE_FILE, type KnowledgeFile } from '../digest/lint-lens-context.js';
 import { readUserLens, SKIP_DIRS, userLensFilePath } from './notes.js';
 import { DigestStore, readRaw } from '../digest/store.js';

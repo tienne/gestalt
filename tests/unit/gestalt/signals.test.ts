@@ -4,10 +4,10 @@ import {
   formatSignalLine,
   isDeferredAnswer,
   DEFERRED_ANSWER_MAX_LENGTH,
-} from '../../../src/gestalt/signals.js';
-import { computeResolutionScore } from '../../../src/gestalt/analyzer.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
-import type { InterviewRound, InterviewSession, ResolutionScore } from '../../../src/core/types.js';
+} from '#core/gestalt/signals.js';
+import { computeResolutionScore } from '#core/gestalt/analyzer.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import type { InterviewRound, InterviewSession, ResolutionScore } from '#core/core/types.js';
 
 function round(
   roundNumber: number,

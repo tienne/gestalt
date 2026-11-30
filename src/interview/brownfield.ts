@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ProjectType } from '../core/types.js';
+import type { ProjectType } from '#core/core/types.js';
 
 const BROWNFIELD_MARKERS = [
   'package.json',

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
-import { gestaltPath } from '../core/home.js';
+import { gestaltPath } from '#core/core/home.js';
 
 const toolList = z.array(z.string().min(1)).default([]);
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ExecuteSessionRepository } from '../../../src/execute/repository.js';
 import { ExecuteSessionManager } from '../../../src/execute/session.js';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import type {
   Spec,
   PlanningStepResult,
@@ -12,7 +12,7 @@ import type {
   FixTask,
   AtomicTask,
   TaskGroup,
-} from '../../../src/core/types.js';
+} from '#core/core/types.js';
 import { validateDAG } from '../../../src/execute/dag-validator.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';

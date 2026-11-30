@@ -16,9 +16,9 @@ import { randomUUID } from 'node:crypto';
 import { InterviewEngine } from '../../../src/interview/engine.js';
 import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
 import { InterviewSessionRepository } from '../../../src/interview/repository.js';
-import { EventStore } from '../../../src/events/store.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../../src/llm/types.js';
+import { EventStore } from '#core/events/store.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 
 class MockLLM implements LLMAdapter {
   responses: string[] = [];
