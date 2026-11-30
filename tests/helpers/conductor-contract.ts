@@ -127,29 +127,32 @@ export function fakeOrca(
       })),
     },
   };
-  const reply = join(env.base, 'orca-launch-reply.json');
-  writeFileSync(reply, JSON.stringify(options.launchReply ?? {}));
-  // 항목 본문에는 따옴표가 섞인 줄이 들어가서 스크립트에 박지 않고 파일로 둔다
-  const item = join(env.base, 'orca-item.json');
-  writeFileSync(
-    item,
-    JSON.stringify(
-      options.item === undefined
-        ? { ok: false, error: { code: 'not_found', message: 'item not found' } }
-        : { ok: true, result: options.item },
-    ),
+  // 응답은 스크립트에 박지 않고 파일로 둔다. 셸 인용이 값 속 따옴표나 백슬래시에 안 깨지게 한다
+  const reply = (name: string, body: unknown) => {
+    const file = join(env.base, name);
+    writeFileSync(file, JSON.stringify(body));
+    return file;
+  };
+  const chatsFile = reply('orca-chats.json', chats);
+  const rosterFile = reply('orca-bots.json', roster);
+  const launchFile = reply('orca-launch-reply.json', options.launchReply ?? {});
+  const itemFile = reply(
+    'orca-item.json',
+    options.item === undefined
+      ? { ok: false, error: { code: 'not_found', message: 'item not found' } }
+      : { ok: true, result: options.item },
   );
   writeFileSync(
     exe,
     [
       '#!/bin/sh',
       'case "$1 $2" in',
-      `"bot chats") echo '${JSON.stringify(chats)}'; exit ${options.caller ? 0 : 1} ;;`,
-      `"bot list") echo '${JSON.stringify(roster)}' ;;`,
+      `"bot chats") cat '${chatsFile}'; exit ${options.caller ? 0 : 1} ;;`,
+      `"bot list") cat '${rosterFile}' ;;`,
       `"terminal rename"|"chat rename") exit ${options.renameExit ?? 0} ;;`,
       `"terminal close") exit ${options.closeExit ?? 0} ;;`,
-      `"agent launch") cat '${reply}' ;;`,
-      `"bot item") cat '${item}'; exit ${options.item === undefined ? 1 : 0} ;;`,
+      `"agent launch") cat '${launchFile}' ;;`,
+      `"bot item") cat '${itemFile}'; exit ${options.item === undefined ? 1 : 0} ;;`,
       '*) exit 1 ;;',
       'esac',
       '',
@@ -162,7 +165,7 @@ export function fakeOrca(
 /** gh 자리에 늘 실패하는 스크립트를 둔다. CI 러너에는 진짜 gh가 /usr/bin에 있어서 막아 둬야 한다 */
 export function failingGh(env: ContractEnv, stderr = 'gh unavailable'): void {
   const exe = join(env.bin, 'gh');
-  writeFileSync(exe, `#!/bin/sh\necho '${stderr}' >&2\nexit 1\n`);
+  writeFileSync(exe, `#!/bin/sh\nprintf '%s\\n' '${stderr}' >&2\nexit 1\n`);
   chmodSync(exe, 0o755);
 }
 
