@@ -96,16 +96,12 @@ export interface FakeOrcaOptions {
   item?: unknown;
 }
 
-/**
- * 오르카 CLI 자리에 둘 셸 스크립트를 만들고 그걸 가리키는 환경 변수를 돌려준다.
- * 부른 인자는 `<base>/orca-calls`에 한 줄씩 쌓인다.
- */
+/** 오르카 CLI 자리에 둘 셸 스크립트를 만들고 그걸 가리키는 환경 변수를 돌려준다 */
 export function fakeOrca(
   env: ContractEnv,
   options: FakeOrcaOptions = {},
-): { vars: Record<string, string>; log: string } {
+): { vars: Record<string, string> } {
   const exe = join(env.bin, 'orca');
-  const log = join(env.base, 'orca-calls');
   const chats = options.caller
     ? {
         ok: true,
@@ -147,7 +143,6 @@ export function fakeOrca(
     exe,
     [
       '#!/bin/sh',
-      `echo "$@" >> '${log}'`,
       'case "$1 $2" in',
       `"bot chats") echo '${JSON.stringify(chats)}'; exit ${options.caller ? 0 : 1} ;;`,
       `"bot list") echo '${JSON.stringify(roster)}' ;;`,
@@ -161,14 +156,7 @@ export function fakeOrca(
     ].join('\n'),
   );
   chmodSync(exe, 0o755);
-  return { vars: { ORCA_CLI_COMMAND: exe }, log };
-}
-
-/** gh 자리에 늘 같은 PR 증빙을 돌려주는 스크립트를 둔다 */
-export function fakeGh(env: ContractEnv, evidence: Record<string, unknown>): void {
-  const exe = join(env.bin, 'gh');
-  writeFileSync(exe, `#!/bin/sh\necho '${JSON.stringify(evidence)}'\n`);
-  chmodSync(exe, 0o755);
+  return { vars: { ORCA_CLI_COMMAND: exe } };
 }
 
 /** gh 자리에 늘 실패하는 스크립트를 둔다. CI 러너에는 진짜 gh가 /usr/bin에 있어서 막아 둬야 한다 */
