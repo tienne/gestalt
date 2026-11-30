@@ -1,8 +1,20 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
+import { readFileSync } from 'node:fs';
 import { URL, fileURLToPath } from 'node:url';
 import gestaltLocal from './eslint-rules/module-boundaries.js';
+
+// 떼어낸 워크스페이스 패키지는 루트 package.json imports에서 읽는다. '#core/*' → './packages/core/src/*'를
+// '#core/' → packages/core/src 절대 경로로 바꾼다. 패키지를 새로 떼면 imports만 넣어도 경계 검사가 그 패키지를 본다
+const rootImports =
+  JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).imports ?? {};
+const workspacePackages = Object.fromEntries(
+  Object.entries(rootImports).map(([key, target]) => [
+    key.replace(/\*$/, ''),
+    fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
+  ]),
+);
 
 export default tseslint.config(
   {
@@ -47,10 +59,7 @@ export default tseslint.config(
         'error',
         {
           srcRoot: fileURLToPath(new URL('./src', import.meta.url)),
-          packages: {
-            '#core/': fileURLToPath(new URL('./packages/core/src', import.meta.url)),
-            '#engine/': fileURLToPath(new URL('./packages/engine/src', import.meta.url)),
-          },
+          packages: workspacePackages,
         },
       ],
     },
