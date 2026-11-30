@@ -37,7 +37,7 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 | `packages/engine` | `#engine/` | `./packages/engine/src/*` |
 
 - 패키지 밖에서는 접두어로 부른다. `import { getVersion } from '#core/core/version.js'`처럼 쓴다. 루트 `package.json`의 `imports`가 접두어를 위 표의 경로로 잇는다.
-- 패키지 밖에서 `../packages/core/src/...` 같은 상대 경로로 부르면 lint에 걸린다. 패키지 안에서는 지금처럼 상대 경로를 쓴다.
+- 패키지 밖에서 `../packages/core/src/...` 같은 상대 경로로 부르면 lint에 걸린다. 패키지 `src` 안에서는 지금처럼 상대 경로를 쓴다. 패키지 `tests`는 `../src/...` 대신 접두어로 부른다. 그래서 패키지마다 자기 접두어를 `./src/*`로 잇는 매핑을 `imports`에 둔다(core는 `#core/*`, engine은 `#engine/*`).
 - engine은 core를 `#core/`로 부른다. 이때는 가장 가까운 `packages/engine/package.json`의 `imports`가 풀리는데, Node는 `imports` 대상에 `../`를 허용하지 않는다. 그래서 `#core/*`를 `@gestalt/core/src/*`로 잇고 engine `dependencies`에 `"@gestalt/core": "workspace:*"`를 둔다. core는 `exports`의 `./src/*`로 이 경로를 연다.
 - 빌드하면 `dist/src`와 `dist/packages/core/src`, `dist/packages/engine/src`가 나란히 생기고 postbuild가 루트 `package.json`을 `dist/`에 복사한다. `dist` 안에는 패키지별 `package.json`이 없어서 engine 파일도 루트 `imports`로 풀린다. 그래서 같은 매핑이 빌드 산출물과 설치된 패키지에서도 풀린다. 번들러는 쓰지 않는다.
 - TypeScript는 `package.json`의 `imports`를 `moduleResolution`이 `node16`, `nodenext`, `bundler` 중 하나일 때만 읽는다. 지금 루트 `tsconfig.json`은 `bundler`이고 패키지 `tsconfig.json`이 이걸 물려받는다. `node10`(옛 `node`)으로 바꾸거나 새 tsconfig를 이 값 없이 만들면 `#core/`와 `#engine/` import가 전부 못 찾는 모듈로 깨진다.

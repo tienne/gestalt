@@ -21,7 +21,7 @@ pnpm gate:fast     # 고치는 중에 쓰는 빠른 검사 — 바뀐 파일만 
                    # Nx를 안 거친다. 캐시는 node_modules/.cache/gate-fast에 둔다. 캐시가 있으면 1분 안에 끝난다
                    # 빌드와 전체 테스트를 안 돌고 contract 테스트(*.contract.test.ts)도 빠지므로 gate를 대신하지 않는다. 푸시 전에는 pnpm gate가 필요하다
 pnpm test:related  # 바뀐 파일(origin/main 대비 커밋분, 스테이징, 미스테이징, 새 파일)의 코드 파일만 vitest related --project unit으로 돈다
-                   # plugin/ 아래 md가 바뀌면 verify:*(빌드가 필요한 verify:plugin 제외)와 tests/unit/skills/, tests/unit/agent/도 돈다. 바뀐 파일이 없으면 0으로 끝난다
+                   # plugin/ 아래 md가 바뀌면 verify:*(빌드가 필요한 verify:plugin 제외)와 tests/unit/skills/, tests/unit/agent/, packages/engine/tests/unit/skills/도 돈다. 바뀐 파일이 없으면 0으로 끝난다
 pnpm build:output-style  # 룰북 → ~/.claude/output-styles/tienne-voice.md 생성
 pnpm build:routing # SKILL.md triggers → proactive-routing.md 스킬 표 생성 (verify:routing이 gate의 build 단계에서 검사)
 pnpm build:agents  # 리뷰어와 role agent의 AGENT.md → 루트 agents/ Claude 플러그인 에이전트 생성 (verify:agents가 gate의 build 단계에서 검사)
@@ -53,7 +53,7 @@ Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
 ## Project Structure
 디렉토리 구성은 `ls src packages/core/src packages/engine/src plugin`으로 본다. 코드만 봐선 헷갈리는 자리만 적는다.
 - core 그룹(core, utils, events, resilience, llm, memory, registry, gestalt)은 워크스페이스 패키지 `packages/core`에 있고 밖에서는 `#core/` 접두어로 import한다. 따로 배포하지 않고 `@tienne/gestalt`에 함께 실린다. core 테스트는 `packages/core/tests`에 있고 core가 쓰는 의존성은 루트와 core `package.json` 양쪽에 같은 범위로 적는다. 그룹과 방향 규칙은 [`docs/module-boundaries.md`](./docs/module-boundaries.md)에 있다.
-- engine 그룹(interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync)은 `packages/engine`에 있고 밖에서는 `#engine/` 접두어로 import한다. 패키지 구성은 core와 같다. engine 안에서 core는 `packages/engine/package.json`의 `imports`가 `@gestalt/core/src/*`로 잇는다.
+- engine 그룹(interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync)은 `packages/engine`에 있고 밖에서는 `#engine/` 접두어로 import한다. 패키지 구성은 core와 같다. engine 안에서 core는 `packages/engine/package.json`의 `imports`가 `@gestalt/core/src/*`로 잇는다. 패키지 `src` 안에서는 상대 경로를, 패키지 `tests`에서는 접두어를 쓴다.
 - `packages/engine/src/skills/`는 Skill System 엔진(SKILL.md 파서와 실행기)이고 최상위 `skills/`와는 별개다.
 - `packages/engine/src/agent/`의 레지스트리는 tier→모델 해석을 하지 않는다. 그건 MCP 핸들러가 담당한다.
 - `packages/engine/src/explain/`은 판정 구조만 humanize에서 빌려 쓴다.
