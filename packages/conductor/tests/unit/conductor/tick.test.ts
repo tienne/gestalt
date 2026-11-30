@@ -198,7 +198,7 @@ describe('conductorWait', () => {
     expect(JSON.parse(readFileSync(report.reportFile, 'utf-8'))).toEqual(report.full);
   });
 
-  it('보고서를 넘기다 던지면 넘겨받은 결과를 되돌려 다음 wait가 다시 가져간다', async () => {
+  it('보고서 출력이 던지면 가져간 넘김 결과를 되돌려 다음 wait가 다시 싣는다', async () => {
     const ctx = fakeCtx({}, { maxConcurrentWorkers: 3 });
     const outcome = await conductorTick(ctx, { readShip: vi.fn() }, { ...QUIET, force: true });
     saveWaitCarry(ctx.store.dir, outcome, ['warnings'], new Set());
@@ -216,6 +216,16 @@ describe('conductorWait', () => {
     ).rejects.toThrow('stdout 닫힘');
     expect(onReport).toHaveBeenCalledOnce();
     expect(hasWaitCarry(ctx.store.dir)).toBe(true);
+
+    const next = await conductorWait(
+      ctx,
+      { readShip: vi.fn(), ...clock() },
+      { ...QUIET, maxWaitSec: 120 },
+    );
+    // tick 없이 끝나야 reasons가 새 tick이 아니라 되돌린 넘김 결과에서 왔다고 볼 수 있다
+    expect(next.result.ticks).toBe(0);
+    expect(next.result.reasons).toEqual(['warnings']);
+    expect(hasWaitCarry(ctx.store.dir)).toBe(false);
   });
 
   it('--max-wait-sec가 범위 밖이면 tick을 돌리지 않고 던진다', async () => {
