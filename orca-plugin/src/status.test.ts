@@ -351,11 +351,14 @@ test('게이트의 주문 제목과 상태는 문자열일 때만 싣고 옛 CLI
     gates: [
       { id: 'g1', type: 'merge', orderId: 'a', reason: '', orderTitle: '끝난 작업', orderStatus: 'done' },
       { id: 'g2', type: 'no-procedure', orderId: null, reason: '' },
-      { id: 'g3', type: 'merge', orderId: 'c', reason: '', orderTitle: 3 }
+      { id: 'g3', type: 'merge', orderId: 'c', reason: '', orderTitle: 3 },
+      { id: 'g4', type: 'merge', orderId: 'd', reason: '', orderTitle: '상태만 틀림', orderStatus: 3 }
     ]
   })
   assert.deepEqual(raw.gates[0], { id: 'g1', type: 'merge', orderId: 'a', reason: '', orderTitle: '끝난 작업', orderStatus: 'done' })
   assert.equal('orderTitle' in raw.gates[1]!, false)
   assert.equal('orderStatus' in raw.gates[1]!, false)
   assert.equal('orderTitle' in raw.gates[2]!, false)
+  assert.equal(raw.gates[3]!.orderTitle, '상태만 틀림')
+  assert.equal('orderStatus' in raw.gates[3]!, false)
 })

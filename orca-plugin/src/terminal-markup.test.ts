@@ -498,6 +498,18 @@ test('주문 없는 컨덕터 게이트는 라벨과 게이트 id를 띄우고 �
   lacks(web, 'data-copy')
 })
 
+test('카드 없는 게이트의 상태가 표에 없으면 원문을 띄우고 제목과 상태는 따로 빠질 수 있다', () => {
+  const v = view([], {
+    gates: [
+      { id: 'gate-x', type: 'merge', orderId: 'ord-x', reason: '', orderStatus: 'constructor' },
+      { id: 'gate-y', type: 'merge', orderId: 'ord-y', reason: '', orderTitle: '제목만 있음' }
+    ]
+  })
+  const html = terminalMarkup(v, { now: NOW, interactive: false, private: false })
+  has(html, '<span class="tid">ord-x</span><span class="wc">constructor</span></div></div>')
+  has(html, '<span class="tid">ord-y</span></div><span class="ttl">제목만 있음</span>')
+})
+
 test('옛 CLI가 주문 제목과 상태를 안 주면 카드 없는 게이트는 주문 번호와 복사 버튼만 그린다', () => {
   const v = view([], { gates: [{ id: 'gate-old', type: 'merge', orderId: 'ord-old', reason: 'PR 머지' }] })
   const desk = terminalMarkup(v, { now: NOW, interactive: true, private: true })

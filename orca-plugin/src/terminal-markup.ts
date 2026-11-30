@@ -71,15 +71,15 @@ function goButton(orderId: string): string {
   return `<button class="copy" data-go="${esc(orderId)}" data-focus="${esc(`go-head:${orderId}`)}" aria-label="${esc(`${orderId} 워커 터미널로 이동`)}" title="워커 터미널로 이동">이동</button>`
 }
 
-/** 주문 번호 옆의 복사 버튼. 웹 페이지에는 누를 스크립트가 없어 싣지 않는다 */
-function copyOrderButton(orderId: string): string {
-  return `<button class="copy" data-copy="${esc(orderId)}" data-focus="${esc(`copy:${orderId}`)}" aria-label="${esc(`주문 번호 ${orderId} 복사`)}" title="주문 번호 복사">복사</button>`
+/** 복사 버튼. 웹 페이지에는 누를 스크립트가 없어 싣지 않는다. 포커스 키는 주문과 게이트가 안 섞이게 접두어를 따로 둔다 */
+function copyButton(value: string, focusPrefix: string, noun: string): string {
+  return `<button class="copy" data-copy="${esc(value)}" data-focus="${esc(`${focusPrefix}:${value}`)}" aria-label="${esc(`${noun} ${value} 복사`)}" title="${esc(`${noun} 복사`)}">복사</button>`
 }
 
-/** 주문 없는 컨덕터 게이트의 복사 버튼. gestalt conductor gate resolve에 넘기는 게이트 id를 복사한다 */
-function copyGateButton(gateId: string): string {
-  return `<button class="copy" data-copy="${esc(gateId)}" data-focus="${esc(`copy-gate:${gateId}`)}" aria-label="${esc(`게이트 id ${gateId} 복사`)}" title="게이트 id 복사">복사</button>`
-}
+const copyOrderButton = (orderId: string) => copyButton(orderId, 'copy', '주문 번호')
+
+/** 주문 없는 컨덕터 게이트는 gestalt conductor gate resolve에 넘기는 게이트 id를 복사한다 */
+const copyGateButton = (gateId: string) => copyButton(gateId, 'copy-gate', '게이트 id')
 
 function prUrl(ref: string): string | undefined {
   const match = /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(ref) ??
@@ -301,23 +301,25 @@ function card(c: Card, v: ConductorView, opts: TerminalMarkupOptions, gates?: re
 
 /**
  * 주문 카드가 없는 게이트. 컨덕터 게이트이거나 화면에 없는 주문(끝난 주문 등)의 게이트다.
- * 제목과 상태는 CLI가 실어 줄 때만 띄우고, 옛 CLI면 지금처럼 주문 번호만 남는다
+ * 제목과 상태는 CLI가 실어 줄 때만 띄우고, 실려 있지 않으면 주문 번호만 남는다
  */
 function gateOnly(e: ApprovalEntry, opts: TerminalMarkupOptions): string {
-  const g = e.gates[0]!.gate
-  const head = g.orderId
-    ? div(
-        't',
-        div(
-          'tid-row',
-          span('tid', g.orderId),
-          g.orderStatus && span('wc', STATUS_LABEL[g.orderStatus] ?? g.orderStatus),
-          opts.interactive && copyOrderButton(g.orderId)
-        ),
-        g.orderTitle && span('ttl', g.orderTitle)
-      )
-    : div('t', div('tid-row', span('tid', g.id), span('wc', '컨덕터 게이트'), opts.interactive && copyGateButton(g.id)))
-  return `<div class="w gate-only">${join(head, gateLines(e.gates, opts.private))}</div>`
+  return `<div class="w gate-only">${join(gateOnlyHead(e.gates[0]!.gate, opts.interactive), gateLines(e.gates, opts.private))}</div>`
+}
+
+/** 카드 머리와 같은 모양을 내려고 상태와 라벨에 카드의 wc 칩을 그대로 쓴다 */
+function gateOnlyHead(g: GateItem['gate'], interactive: boolean): string {
+  if (!g.orderId) return div('t', div('tid-row', span('tid', g.id), span('wc', '컨덕터 게이트'), interactive && copyGateButton(g.id)))
+  return div(
+    't',
+    div(
+      'tid-row',
+      span('tid', g.orderId),
+      g.orderStatus && span('wc', lookup(STATUS_LABEL, g.orderStatus) ?? g.orderStatus),
+      interactive && copyOrderButton(g.orderId)
+    ),
+    g.orderTitle && span('ttl', g.orderTitle)
+  )
 }
 
 /** 대기와 끝남 칸의 한 줄. 상세는 펼칠 수 있고, 워커에 닿을 수 있는 줄만 두 번 누르거나 Enter로 워커로 간다(끝남 칸 줄은 안 간다) */
