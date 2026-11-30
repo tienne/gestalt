@@ -77,15 +77,15 @@ function seed(env: ContractEnv, policy?: Record<string, unknown>): ConductorStor
 const approvers = { gateApprovers: { 'acme/app': { 'approver-1': publicPem } } };
 
 /** OWNER나 다른 채팅에서 부르는 봇 에이전트 세션 */
-function botSession(env: ContractEnv, caller: BotChat | undefined = OWNER) {
+function botSession(env: ContractEnv, caller: BotChat | undefined = OWNER, item?: unknown) {
   return {
-    ...fakeOrca(env, { caller, bots: [OWNER] }).vars,
+    ...fakeOrca(env, { caller, bots: [OWNER], item }).vars,
     ORCA_AGENT_SESSION_ID: 'mock-session-id',
   };
 }
 
-function bot(env: ContractEnv, args: string[], caller?: BotChat | null) {
-  return conductor(env, ['bot', ...args], caller === null ? {} : botSession(env, caller));
+function bot(env: ContractEnv, args: string[], caller?: BotChat | null, item?: unknown) {
+  return conductor(env, ['bot', ...args], caller === null ? {} : botSession(env, caller, item));
 }
 
 describe('권한 없음', () => {
@@ -859,6 +859,120 @@ describe('bot item-decide', () => {
           "운영권은 Orca 봇 Conductor의 채팅 ops-home에 있어요",
         ],
         "stdout": [],
+      }
+    `);
+  });
+
+  /** 봇이 항목에 남긴 질문과 승인자가 서명해 단 답. 질문 본문에 게이트 binding 줄이 있어야 답으로 받는다 */
+  async function signedItem(env: ContractEnv) {
+    const gate = JSON.parse((await bot(env, ['gate', 'gate-overlap'])).stdout) as {
+      messages: Record<string, string>;
+      orcaItem: { binding: string };
+    };
+    const signature = sign(null, Buffer.from(gate.messages.approved!), privateKey).toString(
+      'base64',
+    );
+    return {
+      item: {
+        uid: 'item-uid-1',
+        number: 1,
+        owner: { botId: OWNER.botId },
+        chat: { id: OWNER.chatId },
+      },
+      events: [
+        {
+          id: 'evt-q',
+          kind: 'commented',
+          actor: { kind: 'bot', botId: OWNER.botId, chatId: OWNER.chatId },
+          data: { text: `게이트 승인 요청\n${gate.orcaItem.binding}` },
+        },
+        {
+          id: 'evt-a',
+          kind: 'commented',
+          actor: { kind: 'owner' },
+          data: { text: `승인\n서명 approver-1 ${signature}`, answers: 'evt-q' },
+        },
+      ],
+    };
+  }
+
+  it('서명한 답으로 닫고 같은 답을 다시 내면 같은 결정이라고 한다', async () => {
+    const env = contractEnv();
+    seed(env, approvers);
+    const reply = await signedItem(env);
+    expect(shot(await bot(env, item('1'), OWNER, reply), env, fixed)).toMatchInlineSnapshot(`
+      {
+        "status": 0,
+        "stderr": [],
+        "stdout": [
+          "{",
+          "  "gateId": "gate-overlap",",
+          "  "type": "file-overlap",",
+          "  "decision": "approved",",
+          "  "signer": "approver-1",",
+          "  "source": {",
+          "    "kind": "orca-item",",
+          "    "botId": "ops-bot",",
+          "    "chatId": "ops-home",",
+          "    "item": 1,",
+          "    "itemUid": "item-uid-1",",
+          "    "question": "evt-q",",
+          "    "answer": "evt-a"",
+          "  },",
+          "  "delivery": "pending",",
+          "  "decisionId": "6657de0389b2ef8a649d3433b7a1e1b83812b6449e7413b709afa6e8386de50b",",
+          "  "deliveryId": "<uuid>",",
+          "  "receivedAt": "2026-11-01T03:00:00.000Z",",
+          "  "gateApplication": "applied",",
+          "  "appliedAt": "2026-11-01T03:00:00.000Z",",
+          "  "target": {",
+          "    "repo": "acme/app"",
+          "  },",
+          "  "deliveryPending": true,",
+          "  "processing": "pending",",
+          "  "nextAction": "다음 tick이 전달 대상을 확인합니다.",",
+          "  "itemReport": "판단: 승인 (서명 approver-1), Orca 항목 1의 답 evt-a\\n결정 접수 및 게이트 반영: 2026-11-01T03:00:00.000Z\\n워커 전달: 대기 중(다음 tick이 전해요)\\n다음 tick이 전달 대상을 확인합니다.",",
+          "  "errors": []",
+          "}",
+        ],
+      }
+    `);
+    expect(shot(await bot(env, item('1'), OWNER, reply), env, fixed)).toMatchInlineSnapshot(`
+      {
+        "status": 0,
+        "stderr": [],
+        "stdout": [
+          "{",
+          "  "gateId": "gate-overlap",",
+          "  "type": "file-overlap",",
+          "  "decision": "approved",",
+          "  "signer": "approver-1",",
+          "  "source": {",
+          "    "kind": "orca-item",",
+          "    "botId": "ops-bot",",
+          "    "chatId": "ops-home",",
+          "    "item": 1,",
+          "    "itemUid": "item-uid-1",",
+          "    "question": "evt-q",",
+          "    "answer": "evt-a"",
+          "  },",
+          "  "delivery": "pending",",
+          "  "decisionId": "6657de0389b2ef8a649d3433b7a1e1b83812b6449e7413b709afa6e8386de50b",",
+          "  "deliveryId": "<uuid>",",
+          "  "receivedAt": "2026-11-01T03:00:00.000Z",",
+          "  "gateApplication": "applied",",
+          "  "appliedAt": "2026-11-01T03:00:00.000Z",",
+          "  "target": {",
+          "    "repo": "acme/app"",
+          "  },",
+          "  "deliveryPending": true,",
+          "  "processing": "pending",",
+          "  "nextAction": "다음 tick이 전달 대상을 확인합니다.",",
+          "  "itemReport": "판단: 승인 (서명 approver-1), Orca 항목 1의 답 evt-a\\n결정 접수 및 게이트 반영: 2026-11-01T03:00:00.000Z\\n워커 전달: 대기 중(다음 tick이 전해요)\\n다음 tick이 전달 대상을 확인합니다.",",
+          "  "alreadyResolved": true,",
+          "  "sameAnswer": true",
+          "}",
+        ],
       }
     `);
   });

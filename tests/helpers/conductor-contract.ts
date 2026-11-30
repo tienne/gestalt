@@ -92,6 +92,8 @@ export interface FakeOrcaOptions {
   closeExit?: number;
   /** agent launch가 돌려줄 응답 */
   launchReply?: unknown;
+  /** `bot item show`가 돌려줄 항목(result 자리). 없으면 못 찾았다고 답한다 */
+  item?: unknown;
 }
 
 /**
@@ -131,6 +133,16 @@ export function fakeOrca(
   };
   const reply = join(env.base, 'orca-launch-reply.json');
   writeFileSync(reply, JSON.stringify(options.launchReply ?? {}));
+  // 항목 본문에는 따옴표가 섞인 줄이 들어가서 스크립트에 박지 않고 파일로 둔다
+  const item = join(env.base, 'orca-item.json');
+  writeFileSync(
+    item,
+    JSON.stringify(
+      options.item === undefined
+        ? { ok: false, error: { code: 'not_found', message: 'item not found' } }
+        : { ok: true, result: options.item },
+    ),
+  );
   writeFileSync(
     exe,
     [
@@ -142,6 +154,7 @@ export function fakeOrca(
       `"terminal rename"|"chat rename") exit ${options.renameExit ?? 0} ;;`,
       `"terminal close") exit ${options.closeExit ?? 0} ;;`,
       `"agent launch") cat '${reply}' ;;`,
+      `"bot item") cat '${item}'; exit ${options.item === undefined ? 1 : 0} ;;`,
       '*) exit 1 ;;',
       'esac',
       '',
