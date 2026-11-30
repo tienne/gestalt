@@ -27,7 +27,13 @@ export async function reconcileDeployments(
   report: ReconciliationReport,
 ) {
   for (const gate of Object.values(store.snapshot.gates)) {
-    if (gate.completion || gate.decision === 'rejected' || gate.decision === 'taken-over') continue;
+    if (
+      gate.completion ||
+      gate.decision === 'rejected' ||
+      gate.decision === 'taken-over' ||
+      gate.decision === 'superseded'
+    )
+      continue;
     const target = gate.approvedDeployment;
     if (!target && !requestedDeployment(gate)) continue;
     const hold = (reason: string) => report.warnings.push(`${gate.id} 배포 완료 보류: ${reason}`);
