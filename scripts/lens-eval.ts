@@ -31,7 +31,7 @@ import { mergeReport } from '#viewer/digest/merge.js';
 import { ingestLens } from '#viewer/lens/ingest.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const FIXTURE_ROOT = join(REPO_ROOT, 'tests', 'fixtures', 'lens', 'regression');
+const FIXTURE_ROOT = join(REPO_ROOT, 'packages/viewer/tests/fixtures/lens/regression');
 const MAX_REWRITES = 2;
 
 // ─── 픽스처 ────────────────────────────────────────────────────────────────

@@ -9,7 +9,7 @@ import { lensDigest, lensReport } from './fixture.js';
 
 /**
  * 의심 표시 회귀 셋. 논문 다섯 편에서 잘라 둔 표와 문단 조각으로 기대 의심은 lint를 지나고
- * 속임 후보는 막히는지 본다. 픽스처 출처와 고른 이유는 tests/fixtures/lens/regression/README.md에 있다
+ * 속임 후보는 막히는지 본다. 픽스처 출처와 고른 이유는 packages/viewer/tests/fixtures/lens/regression/README.md에 있다
  */
 
 const ROOT = join(import.meta.dirname, '../../fixtures/lens/regression');

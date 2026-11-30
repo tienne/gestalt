@@ -335,7 +335,7 @@ describe('pinnedFetch', () => {
     expect(seen).toEqual([{ host: `pinned.invalid:${port}`, ua: 'lens-test' }]);
   });
 
-  // tests/fixtures/lens/tls의 인증서는 pinned.test 이름으로만 발급한 자체 서명 인증서다(2126년까지)
+  // packages/viewer/tests/fixtures/lens/tls의 인증서는 pinned.test 이름으로만 발급한 자체 서명 인증서다(2126년까지)
   const TLS = join(fileURLToPath(new URL('../../fixtures/lens/tls', import.meta.url)));
   const tlsServer = async () => {
     const names: Array<string | false> = [];
