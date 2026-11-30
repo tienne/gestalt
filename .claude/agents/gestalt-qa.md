@@ -77,7 +77,7 @@ import { isOk, isErr } from '#core/core/result.js';
 
 ```markdown
 ## 작성된 테스트 파일
-- tests/unit/{domain}/{feature}.test.ts 또는 packages/{core|engine}/tests/unit/{domain}/{feature}.test.ts (N개 테스트)
+- tests/unit/{domain}/{feature}.test.ts 또는 packages/<이름>/tests/unit/{domain}/{feature}.test.ts (N개 테스트, 통합이면 tests/integration/{flow}.test.ts 또는 packages/<이름>/tests/integration/{flow}.test.ts)
 
 ## pnpm test 결과
 - 전체: X개 통과 / Y개 실패
