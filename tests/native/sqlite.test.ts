@@ -5,7 +5,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { EventStore } from '#core/events/store.js';
 import { CodeGraphStore } from '../../src/code-graph/storage.js';
 import { NodeKind } from '../../src/code-graph/types.js';
-import { PeerState } from '../../src/peer/state.js';
+import { PeerState } from '#peer/peer/state.js';
 
 // CI native 잡이 아키텍처와 Node 버전마다 이 디렉토리만 돈다. better-sqlite3는 바인딩이
 // 아키텍처마다 따로 깨져서(11.x는 Node 24, 13.x는 darwin-arm64) 실제로 여는 것까지 본다

@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadOrCreateMachineKey } from '../../../src/peer/keys.js';
-import type { MachineKey } from '../../../src/peer/keys.js';
-import { RelayServer, SEND_QUEUE_TTL_MS } from '../../../src/peer/relay.js';
-import { nextRoster, signRoster } from '../../../src/peer/roster.js';
-import type { RosterMember, SignedRoster } from '../../../src/peer/roster.js';
-import { signText } from '../../../src/peer/seal.js';
-import { RelayTransport } from '../../../src/peer/transport.js';
-import { helloSigned } from '../../../src/peer/wire.js';
-import { connectWs } from '../../../src/peer/ws.js';
-import { MESSAGE_RECEIVE_LIMIT } from '../../../src/peer/message.js';
+import { loadOrCreateMachineKey } from '#peer/peer/keys.js';
+import type { MachineKey } from '#peer/peer/keys.js';
+import { RelayServer, SEND_QUEUE_TTL_MS } from '#peer/peer/relay.js';
+import { nextRoster, signRoster } from '#peer/peer/roster.js';
+import type { RosterMember, SignedRoster } from '#peer/peer/roster.js';
+import { signText } from '#peer/peer/seal.js';
+import { RelayTransport } from '#peer/peer/transport.js';
+import { helloSigned } from '#peer/peer/wire.js';
+import { connectWs } from '#peer/peer/ws.js';
+import { MESSAGE_RECEIVE_LIMIT } from '#peer/peer/message.js';
 
 describe('RelayServer', () => {
   let dir: string;

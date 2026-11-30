@@ -476,7 +476,7 @@ export const CATALOG: CatalogItem[] = [
     motions: ['motion-live'],
     colorRoles: [...BASE, ...STATUS],
     origins: [
-      { product: 'Peer', file: 'src/peer/viewer-html.ts' },
+      { product: 'Peer', file: 'packages/peer/src/peer/viewer-html.ts' },
       { product: 'Conductor 결과', file: 'src/conductor-web/html.ts' },
     ],
   }),

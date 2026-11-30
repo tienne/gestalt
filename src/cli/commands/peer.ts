@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { PeerDaemon } from '../../peer/daemon.js';
-import { DAEMON_NOT_RUNNING, DaemonUnavailableError, request } from '../../peer/client.js';
-import { errMessage } from '../../peer/errors.js';
+import { PeerDaemon } from '#peer/peer/daemon.js';
+import { DAEMON_NOT_RUNNING, DaemonUnavailableError, request } from '#peer/peer/client.js';
+import { errMessage } from '#peer/peer/errors.js';
 import {
   claudeConfigDir,
   findCurrentSession,
   locateTranscript,
 } from '#core/utils/claude-session/locate.js';
-import { codexHome, locateCodexRollout } from '../../peer/codex.js';
-import { ensurePrivateDir, peerRoot, socketPath } from '../../peer/paths.js';
+import { codexHome, locateCodexRollout } from '#peer/peer/codex.js';
+import { ensurePrivateDir, peerRoot, socketPath } from '#peer/peer/paths.js';
 import {
   DAEMON_LOG_CHECK_MS,
   DaemonDetachError,
@@ -19,9 +19,9 @@ import {
   detachDaemon,
   rotateDaemonLog,
   stopDaemon,
-} from '../../peer/detach.js';
-import { plainLabel } from '../../peer/message.js';
-import { isToolsLevel } from '../../peer/redact.js';
+} from '#peer/peer/detach.js';
+import { plainLabel } from '#peer/peer/message.js';
+import { isToolsLevel } from '#peer/peer/redact.js';
 import type {
   ControlResult,
   DaemonStatus,
@@ -31,9 +31,9 @@ import type {
   ShareInfo,
   WatchListItem,
   WatchResult,
-} from '../../peer/protocol.js';
-import { RelayServer } from '../../peer/relay.js';
-import { VIEWER_WARNING } from '../../peer/viewer-html.js';
+} from '#peer/peer/protocol.js';
+import { RelayServer } from '#peer/peer/relay.js';
+import { VIEWER_WARNING } from '#peer/peer/viewer-html.js';
 
 interface PeerOptions {
   json?: boolean;

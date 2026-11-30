@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appendFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TranscriptTail } from '../../../src/peer/tail.js';
+import { TranscriptTail } from '#peer/peer/tail.js';
 
 describe('TranscriptTail', () => {
   let dir: string;

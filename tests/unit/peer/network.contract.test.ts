@@ -8,17 +8,17 @@ import type { Server as NetServer } from 'node:net';
 import type { ClientRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { PeerDaemon } from '../../../src/peer/daemon.js';
-import { request } from '../../../src/peer/client.js';
-import { loadMachineKey, loadOrCreateMachineKey, machineKeyPath } from '../../../src/peer/keys.js';
-import type { MachineKey } from '../../../src/peer/keys.js';
-import { answerSignedText } from '../../../src/peer/questions.js';
-import { RelayServer } from '../../../src/peer/relay.js';
-import { nextRoster, parseShareLink, signRoster } from '../../../src/peer/roster.js';
-import { canonical, hmac, sealBox, signText } from '../../../src/peer/seal.js';
-import { AGENT_MESSAGE_RATE_LIMIT, newMessageId } from '../../../src/peer/message.js';
-import { RelayTransport } from '../../../src/peer/transport.js';
-import { PeerState } from '../../../src/peer/state.js';
+import { PeerDaemon } from '#peer/peer/daemon.js';
+import { request } from '#peer/peer/client.js';
+import { loadMachineKey, loadOrCreateMachineKey, machineKeyPath } from '#peer/peer/keys.js';
+import type { MachineKey } from '#peer/peer/keys.js';
+import { answerSignedText } from '#peer/peer/questions.js';
+import { RelayServer } from '#peer/peer/relay.js';
+import { nextRoster, parseShareLink, signRoster } from '#peer/peer/roster.js';
+import { canonical, hmac, sealBox, signText } from '#peer/peer/seal.js';
+import { AGENT_MESSAGE_RATE_LIMIT, newMessageId } from '#peer/peer/message.js';
+import { RelayTransport } from '#peer/peer/transport.js';
+import { PeerState } from '#peer/peer/state.js';
 import type {
   AgentSendResult,
   AskResult,
@@ -30,10 +30,10 @@ import type {
   ShareInfo,
   WatchListItem,
   WatchResult,
-} from '../../../src/peer/protocol.js';
-import type { PeerPeek } from '../../../src/peer/peek.js';
-import { MAX_PEEK_BYTES } from '../../../src/peer/peek.js';
-import { TranscriptTransformer } from '../../../src/peer/transform.js';
+} from '#peer/peer/protocol.js';
+import type { PeerPeek } from '#peer/peer/peek.js';
+import { MAX_PEEK_BYTES } from '#peer/peer/peek.js';
+import { TranscriptTransformer } from '#peer/peer/transform.js';
 import {
   FAKE_HOME,
   FAKE_SECRETS,

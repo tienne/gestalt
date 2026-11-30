@@ -17,13 +17,13 @@ import type { ClientRequest, IncomingMessage } from 'node:http';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { PeerDaemon } from '../../../src/peer/daemon.js';
-import { DaemonUnavailableError, request } from '../../../src/peer/client.js';
-import { PeerState } from '../../../src/peer/state.js';
-import { ensurePrivateDir } from '../../../src/peer/paths.js';
-import { MAX_REQUEST_BYTES } from '../../../src/peer/protocol.js';
-import { MAX_VIEWERS_PER_SHARE } from '../../../src/peer/viewer.js';
-import type { DaemonStatus, ShareInfo } from '../../../src/peer/protocol.js';
+import { PeerDaemon } from '#peer/peer/daemon.js';
+import { DaemonUnavailableError, request } from '#peer/peer/client.js';
+import { PeerState } from '#peer/peer/state.js';
+import { ensurePrivateDir } from '#peer/peer/paths.js';
+import { MAX_REQUEST_BYTES } from '#peer/peer/protocol.js';
+import { MAX_VIEWERS_PER_SHARE } from '#peer/peer/viewer.js';
+import type { DaemonStatus, ShareInfo } from '#peer/peer/protocol.js';
 import { FAKE_HOME, FAKE_SECRETS, fixtureText } from '../../fixtures/peer/transcript.js';
 
 /** 응답 본문을 다 받거나 `until`이 참이 될 때까지 모은다. SSE는 끝나지 않으므로 끊고 돌려준다 */

@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { loadOrCreateMachineKey } from '../../../src/peer/keys.js';
-import type { MachineKey } from '../../../src/peer/keys.js';
+import { loadOrCreateMachineKey } from '#peer/peer/keys.js';
+import type { MachineKey } from '#peer/peer/keys.js';
 import {
   checkRosterUpdate,
   decodeInvite,
@@ -13,10 +13,10 @@ import {
   nextRoster,
   parseShareLink,
   signRoster,
-} from '../../../src/peer/roster.js';
-import type { Roster, SignedRoster } from '../../../src/peer/roster.js';
-import { PeerNetwork } from '../../../src/peer/network.js';
-import { PeerState } from '../../../src/peer/state.js';
+} from '#peer/peer/roster.js';
+import type { Roster, SignedRoster } from '#peer/peer/roster.js';
+import { PeerNetwork } from '#peer/peer/network.js';
+import { PeerState } from '#peer/peer/state.js';
 
 let dirs: string[] = [];
 const keyIn = (): MachineKey => {

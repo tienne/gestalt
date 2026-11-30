@@ -4,9 +4,9 @@ import { get as httpGet } from 'node:http';
 import type { ClientRequest, IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ShareStream } from '../../../src/peer/share.js';
-import { REPLAY_CHUNK_BYTES, ViewerServer } from '../../../src/peer/viewer.js';
-import { renderViewerHtml } from '../../../src/peer/viewer-html.js';
+import { ShareStream } from '#peer/peer/share.js';
+import { REPLAY_CHUNK_BYTES, ViewerServer } from '#peer/peer/viewer.js';
+import { renderViewerHtml } from '#peer/peer/viewer-html.js';
 import { FAKE_HOME } from '../../fixtures/peer/transcript.js';
 
 const reply = (text: string): string =>

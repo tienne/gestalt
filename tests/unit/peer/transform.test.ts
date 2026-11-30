@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { TranscriptTransformer, stripSystemReminders } from '../../../src/peer/transform.js';
-import type { PeerEvent } from '../../../src/peer/transform.js';
-import type { ToolsLevel } from '../../../src/peer/redact.js';
+import { TranscriptTransformer, stripSystemReminders } from '#peer/peer/transform.js';
+import type { PeerEvent } from '#peer/peer/transform.js';
+import type { ToolsLevel } from '#peer/peer/redact.js';
 import {
   FAKE_HOME,
   FAKE_SECRETS,

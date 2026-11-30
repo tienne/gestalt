@@ -1,0 +1,39 @@
+{
+  "name": "@gestalt/peer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gestalt 세션 공유(peer 데몬, 네트워크, 뷰어). 따로 배포하지 않고 @tienne/gestalt 빌드에 함께 실린다",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "imports": {
+    "#core/*": "@gestalt/core/src/*",
+    "#peer/*": "./src/*"
+  },
+  "dependencies": {
+    "@gestalt/core": "workspace:*",
+    "better-sqlite3": "^13.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  },
+  "nx": {
+    "targets": {
+      "typecheck": {
+        "inputs": [
+          "{projectRoot}/src/**/*",
+          "{projectRoot}/tsconfig.json",
+          "{projectRoot}/package.json",
+          "{workspaceRoot}/tsconfig.json",
+          "{workspaceRoot}/packages/core/src/**/*",
+          "{workspaceRoot}/packages/core/package.json",
+          "sharedGlobals"
+        ]
+      }
+    }
+  }
+}

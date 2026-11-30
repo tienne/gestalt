@@ -16,7 +16,8 @@
   "imports": {
     "#core/*": "./packages/core/src/*",
     "#engine/*": "./packages/engine/src/*",
-    "#local-pr/*": "./packages/local-pr/src/*"
+    "#local-pr/*": "./packages/local-pr/src/*",
+    "#peer/*": "./packages/peer/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -114,7 +115,8 @@
     "implicitDependencies": [
       "@gestalt/core",
       "@gestalt/engine",
-      "@gestalt/local-pr"
+      "@gestalt/local-pr",
+      "@gestalt/peer"
     ]
   }
 }

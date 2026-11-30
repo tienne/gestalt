@@ -7,10 +7,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadOrCreateMachineKey } from '../../../src/peer/keys.js';
-import { MirrorFeed } from '../../../src/peer/mirror.js';
-import { PeerNetwork } from '../../../src/peer/network.js';
-import { PeerState } from '../../../src/peer/state.js';
+import { loadOrCreateMachineKey } from '#peer/peer/keys.js';
+import { MirrorFeed } from '#peer/peer/mirror.js';
+import { PeerNetwork } from '#peer/peer/network.js';
+import { PeerState } from '#peer/peer/state.js';
 
 /** 테스트가 들여다보는 안쪽. 공개 API로는 재청 간격을 못 본다 */
 interface Internals {

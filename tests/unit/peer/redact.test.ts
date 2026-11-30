@@ -5,7 +5,7 @@ import {
   redactText,
   redactValue,
   truncateBytes,
-} from '../../../src/peer/redact.js';
+} from '#peer/peer/redact.js';
 import { FAKE_HOME, FAKE_SECRETS } from '../../fixtures/peer/transcript.js';
 
 const j = (...parts: string[]): string => parts.join('');

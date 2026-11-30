@@ -13,7 +13,7 @@ import {
   peerShareCommand,
   peerUnshareCommand,
 } from '../../../src/cli/commands/peer.js';
-import { DaemonUnavailableError } from '../../../src/peer/client.js';
+import { DaemonUnavailableError } from '#peer/peer/client.js';
 
 const settle = (): Promise<void> => new Promise((r) => setImmediate(r));
 

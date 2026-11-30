@@ -7,9 +7,9 @@ import {
   codexHome,
   locateCodexRollout,
   subdirs,
-} from '../../../src/peer/codex.js';
-import { ShareStream } from '../../../src/peer/share.js';
-import type { PeerEvent } from '../../../src/peer/transform.js';
+} from '#peer/peer/codex.js';
+import { ShareStream } from '#peer/peer/share.js';
+import type { PeerEvent } from '#peer/peer/transform.js';
 import { FAKE_HOME, FAKE_SECRETS } from '../../fixtures/peer/transcript.js';
 import {
   CODEX_PROMPT,

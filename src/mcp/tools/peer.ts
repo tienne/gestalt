@@ -1,8 +1,8 @@
-import { DaemonUnavailableError, request } from '../../peer/client.js';
-import { errMessage } from '../../peer/errors.js';
+import { DaemonUnavailableError, request } from '#peer/peer/client.js';
+import { errMessage } from '#peer/peer/errors.js';
 import { claudeConfigDir, findSessionByPid, parentPid } from '#core/utils/claude-session/locate.js';
-import { plainLabel } from '../../peer/message.js';
-import { peerRoot, socketPath } from '../../peer/paths.js';
+import { plainLabel } from '#peer/peer/message.js';
+import { peerRoot, socketPath } from '#peer/peer/paths.js';
 import type {
   AgentSendResult,
   AskResult,
@@ -11,8 +11,8 @@ import type {
   PeerRequest,
   ShareInfo,
   WatchListItem,
-} from '../../peer/protocol.js';
-import { isPersonName, isShareId } from '../../peer/roster.js';
+} from '#peer/peer/protocol.js';
+import { isPersonName, isShareId } from '#peer/peer/roster.js';
 import type { PeerInput } from '../schemas.js';
 
 /**

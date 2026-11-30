@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MirrorFeed } from '../../../src/peer/mirror.js';
+import { MirrorFeed } from '#peer/peer/mirror.js';
 import {
   composeExcerpt,
   excerptHeader,
   frameExcerpt,
   MAX_EXCERPT_BYTES,
   parseExcerptItems,
-} from '../../../src/peer/excerpt.js';
-import type { PeerEvent } from '../../../src/peer/transform.js';
+} from '#peer/peer/excerpt.js';
+import type { PeerEvent } from '#peer/peer/transform.js';
 
 /** 주인 쪽에서 받은 것처럼 이벤트를 번호대로 채운 보기 */
 function feedOf(events: PeerEvent[]): MirrorFeed {

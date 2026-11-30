@@ -14,11 +14,11 @@ import { createServer, request as httpRequest } from 'node:http';
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadMachineKey, loadOrCreateMachineKey, machineKeyPath } from '../../../src/peer/keys.js';
-import { aeadOpen, aeadSeal, canonical, openBox, sealBox } from '../../../src/peer/seal.js';
-import { acceptUpgrade, connectWs } from '../../../src/peer/ws.js';
-import type { WsConnection } from '../../../src/peer/ws.js';
-import { acquireDaemonLock, lockPath, releaseDaemonLock } from '../../../src/peer/lock.js';
+import { loadMachineKey, loadOrCreateMachineKey, machineKeyPath } from '#peer/peer/keys.js';
+import { aeadOpen, aeadSeal, canonical, openBox, sealBox } from '#peer/peer/seal.js';
+import { acceptUpgrade, connectWs } from '#peer/peer/ws.js';
+import type { WsConnection } from '#peer/peer/ws.js';
+import { acquireDaemonLock, lockPath, releaseDaemonLock } from '#peer/peer/lock.js';
 
 let dirs: string[] = [];
 const tmp = (): string => {
@@ -205,7 +205,7 @@ describe('릴레이가 보낸 꼴이 틀린 프레임', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
     const addr = server.address();
     const port = typeof addr === 'object' && addr ? addr.port : 0;
-    const { RelayTransport } = await import('../../../src/peer/transport.js');
+    const { RelayTransport } = await import('#peer/peer/transport.js');
     const t = new RelayTransport({
       url: `ws://127.0.0.1:${port}`,
       team: key.id,

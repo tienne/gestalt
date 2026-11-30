@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ShareStream } from '../../../src/peer/share.js';
-import type { ShareFrame } from '../../../src/peer/share.js';
+import { ShareStream } from '#peer/peer/share.js';
+import type { ShareFrame } from '#peer/peer/share.js';
 import { FAKE_HOME } from '../../fixtures/peer/transcript.js';
-import { frameHeader, frameMessage } from '../../../src/peer/message.js';
-import { frameExcerpt } from '../../../src/peer/excerpt.js';
+import { frameHeader, frameMessage } from '#peer/peer/message.js';
+import { frameExcerpt } from '#peer/peer/excerpt.js';
 
 const reply = (text: string): string =>
   JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }) + '\n';

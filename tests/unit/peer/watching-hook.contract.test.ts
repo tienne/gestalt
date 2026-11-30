@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { processStartStamp, watchingContext } from '../../../src/peer/daemon.js';
+import { processStartStamp, watchingContext } from '#peer/peer/daemon.js';
 
 const SCRIPT = resolve('scripts/peer-watching-hook.sh');
 

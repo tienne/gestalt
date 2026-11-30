@@ -12,9 +12,9 @@ import {
   plainLabel,
   RateLimiter,
   sanitizeMessageBody,
-} from '../../../src/peer/message.js';
-import { MirrorFeed } from '../../../src/peer/mirror.js';
-import type { ShareFrame } from '../../../src/peer/feed.js';
+} from '#peer/peer/message.js';
+import { MirrorFeed } from '#peer/peer/mirror.js';
+import type { ShareFrame } from '#peer/peer/feed.js';
 
 const clean = (raw: string): string => {
   const r = sanitizeMessageBody(raw);

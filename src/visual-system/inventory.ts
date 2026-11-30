@@ -623,7 +623,7 @@ export const SCREENS: ScreenEntry[] = [
     name: 'Peer 세션 뷰어',
     phase: 2,
     survey: 'peer',
-    files: ['src/peer/viewer-html.ts', 'src/peer/viewer.ts'],
+    files: ['packages/peer/src/peer/viewer-html.ts', 'packages/peer/src/peer/viewer.ts'],
     entry: 'ges_peer watch',
     colorRoles: [...BASE_ROLES, ...STATUS_ROLES, 'series-2', 'series-3', 'series-4'],
     visuals: ['event-log', 'status-badge'],

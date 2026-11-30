@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ShareStream } from '../../../src/peer/share.js';
+import { ShareStream } from '#peer/peer/share.js';
 import {
   buildPeek,
   framePeek,
@@ -11,8 +11,8 @@ import {
   peekJson,
   PEEK_PROMPT_CHARS,
   PEEK_REPLY_CHARS,
-} from '../../../src/peer/peek.js';
-import type { PeerPeek } from '../../../src/peer/peek.js';
+} from '#peer/peer/peek.js';
+import type { PeerPeek } from '#peer/peer/peek.js';
 import { FAKE_HOME, FAKE_SECRETS, fixtureText } from '../../fixtures/peer/transcript.js';
 import { codexText } from '../../fixtures/peer/codex-rollout.js';
 
