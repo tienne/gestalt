@@ -6,7 +6,7 @@
 
 `nx` 24.x를 devDependency로만 넣었다. `@nx/*` 플러그인 패키지와 `nx.json`의 `plugins` 추론은 쓰지 않는다. `project.json`도 없다.
 
-프로젝트는 루트 패키지(`@tienne/gestalt`)와 `packages/` 아래 워크스페이스 패키지 여섯(`@gestalt/core`, `@gestalt/engine`, `@gestalt/local-pr`, `@gestalt/peer`, `@gestalt/code-graph`, `@gestalt/conductor`)을 더해 일곱이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
+프로젝트는 루트 패키지(`@tienne/gestalt`)와 `packages/` 아래 워크스페이스 패키지 일곱(`@gestalt/core`, `@gestalt/engine`, `@gestalt/local-pr`, `@gestalt/peer`, `@gestalt/code-graph`, `@gestalt/conductor`, `@gestalt/viewer`)을 더해 여덟이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
 
 설정은 전부 루트 `nx.json`에 있다. 루트 `package.json`에는 Nx가 이 패키지를 프로젝트로 알아보는 데 필요한 빈 선언만 넣었다.
 

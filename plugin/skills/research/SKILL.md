@@ -389,7 +389,7 @@ ges_research { action: "redact_image", slug: "<slug>", imagePath: "<캡처 경�
 
 ## Step 7 — research.json 검증
 
-`research.json`은 `.gestalt/research/<slug>/research.json`에 쓴다. 필드 모양은 `src/research/schema.ts`가 기준이다. 이미지는 컨텍스트에 올리지 않고 파일 경로로만 가리킨다(`captures[].path`는 리서치 폴더 안의 상대 경로).
+`research.json`은 `.gestalt/research/<slug>/research.json`에 쓴다. 필드 모양은 `packages/viewer/src/research/schema.ts`가 기준이다. 이미지는 컨텍스트에 올리지 않고 파일 경로로만 가리킨다(`captures[].path`는 리서치 폴더 안의 상대 경로).
 
 ```
 ges_research { action: "validate", slug: "<slug>" }

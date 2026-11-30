@@ -1,6 +1,6 @@
 # 모듈 경계
 
-소스 최상위 디렉토리를 패키지 단위(그룹)로 묶고 묶음 사이 import 방향을 lint로 막는다. 경계를 먼저 지켜 두면 그룹을 `packages/` 아래로 옮기기만 해도 패키지가 나뉜다. 지금은 core, engine, code-graph, conductor, peer, local-pr 그룹을 같은 이름의 `packages/<그룹>`으로 떼어냈고 viewer와 apps는 루트 `src`에 있다.
+소스 최상위 디렉토리를 패키지 단위(그룹)로 묶고 묶음 사이 import 방향을 lint로 막는다. 경계를 먼저 지켜 두면 그룹을 `packages/` 아래로 옮기기만 해도 패키지가 나뉜다. 지금은 core, engine, code-graph, conductor, peer, local-pr, viewer 그룹을 같은 이름의 `packages/<그룹>`으로 떼어냈고 apps만 루트 `src`에 있다.
 
 ## 그룹
 
@@ -12,10 +12,10 @@
 | conductor  | 2   | `packages/conductor/src` 아래 conductor, conductor-web                                                                                       |
 | peer       | 2   | `packages/peer/src` 아래 peer                                                                                                                |
 | local-pr   | 2   | `packages/local-pr/src` 아래 local-pr, local-pr-web                                                                                          |
-| viewer     | 2   | digest, lens, visual-system, architecture, research                                                                                          |
+| viewer     | 2   | `packages/viewer/src` 아래 digest, lens, visual-system, architecture, research                                                               |
 | apps       | 3   | cli, mcp, `src/index.ts`                                                                                                                     |
 
-viewer와 apps는 루트 `src` 아래 디렉토리다. graph-viz는 코드 그래프를 그리는 뷰어라 code-graph 그룹에 넣었다. `bin/`은 `src` 밖이라 규칙이 보지 않지만 apps처럼 아무 그룹이나 import해도 된다.
+apps는 루트 `src` 아래 디렉토리다. graph-viz는 코드 그래프를 그리는 뷰어라 code-graph 그룹에 넣었다. `bin/`은 `src` 밖이라 규칙이 보지 않지만 apps처럼 아무 그룹이나 import해도 된다.
 
 ## 방향
 
@@ -29,7 +29,7 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 
 ## 떼어낸 패키지
 
-아래 여섯은 pnpm 워크스페이스 패키지이고 전부 private이다. npm에는 따로 안 나가고 `@tienne/gestalt` 하나에 함께 실린다.
+아래 일곱은 pnpm 워크스페이스 패키지이고 전부 private이다. npm에는 따로 안 나가고 `@tienne/gestalt` 하나에 함께 실린다.
 
 | 패키지                | 이름                  | 접두어         | 루트 `imports`                |
 | --------------------- | --------------------- | -------------- | ----------------------------- |
@@ -39,6 +39,7 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 | `packages/peer`       | `@gestalt/peer`       | `#peer/`       | `./packages/peer/src/*`       |
 | `packages/code-graph` | `@gestalt/code-graph` | `#code-graph/` | `./packages/code-graph/src/*` |
 | `packages/conductor`  | `@gestalt/conductor`  | `#conductor/`  | `./packages/conductor/src/*`  |
+| `packages/viewer`     | `@gestalt/viewer`     | `#viewer/`     | `./packages/viewer/src/*`     |
 
 - 패키지 밖에서는 접두어로 부른다. `import { getVersion } from '#core/core/version.js'`처럼 쓴다. 루트 `package.json`의 `imports`가 접두어를 위 표의 경로로 잇는다.
 - 패키지 밖에서 `../packages/core/src/...` 같은 상대 경로로 부르면 lint에 걸린다. 패키지 `src` 안에서는 지금처럼 상대 경로를 쓴다. 패키지 `tests`는 `../src/...` 대신 접두어로 부른다. 그래서 패키지마다 자기 접두어를 `./src/*`로 잇는 매핑을 `imports`에 둔다(core는 `#core/*`, peer는 `#peer/*`).
