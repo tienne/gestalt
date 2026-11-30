@@ -180,7 +180,6 @@ import {
   waitForDecisionLock,
 } from '#conductor/conductor/bot-decision.js';
 import { chatDecide, chatOffer } from '#conductor/conductor/chat-approval.js';
-import {} from '#conductor/conductor/input-error.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import {
   INTAKE_KINDS,
