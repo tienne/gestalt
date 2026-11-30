@@ -1,9 +1,11 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BOT_POLICY_FILE,
   decisionTarget,
+  gateApprovalMessage,
   matchBotGate,
 } from '#conductor/conductor/bot-approval.js';
 import {
@@ -12,17 +14,34 @@ import {
   approvalNextAction,
   approvalPolicyKey,
   botDecisionStatus,
+  botGateView,
+  requireBotOperator,
   setApprovalPolicy,
   verifyBotDecision,
 } from '#conductor/conductor/bot-decision.js';
 import { acquireLock } from '#conductor/conductor/engine.js';
-import { resolveGate } from '#conductor/conductor/gates.js';
+import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { InputError } from '#conductor/conductor/input-error.js';
+import { NestedSpawnRefused } from '#conductor/conductor/launcher.js';
 import type { ChatApprovalOffer, Gate } from '#conductor/conductor/types.js';
 import { overlapFixture, owner, repo } from './bot-fixtures.js';
-import { cleanupStateDirs } from './fixtures.js';
+import { cleanupStateDirs, tempStateDir, worker } from './fixtures.js';
 
-afterEach(cleanupStateDirs);
+afterEach(() => {
+  cleanupStateDirs();
+  vi.unstubAllEnvs();
+});
+
+/** 레포 승인자 alice를 봇 정책에 등록하고 서명 함수를 돌려준다 */
+function registerApprover(dir: string) {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  writeFileSync(
+    join(dir, BOT_POLICY_FILE),
+    JSON.stringify({ gateApprovers: { [repo]: { alice: pem } } }),
+  );
+  return (message: string) => sign(null, Buffer.from(message), privateKey).toString('base64');
+}
 
 describe('botDecisionStatus', () => {
   it('열린 게이트는 결정이 open이고 전달 결과를 모르는 상태로 싣는다', () => {
@@ -124,6 +143,99 @@ describe('applyBotDecision', () => {
     await expect(
       applyBotDecision(ctx, { caller: other, request: signed }, gate.id, undefined, undefined),
     ).rejects.toThrow('운영권은 Orca 봇');
+  });
+
+  it('등록한 승인자의 서명이면 게이트를 닫고 승인자를 남긴다', async () => {
+    const { store, gate, ctx } = overlapFixture();
+    const signWith = registerApprover(store.dir);
+    const target = matchBotGate(store, gate.id);
+    const signature = signWith(gateApprovalMessage(target, undefined, 'approved', undefined));
+    const result = await applyBotDecision(
+      ctx,
+      { caller: owner, request: { decision: 'approved', signer: 'alice', signature } },
+      gate.id,
+      decisionTarget(store, target),
+      undefined,
+    );
+    expect(result).toMatchObject({ gateId: gate.id, decision: 'approved', errors: [] });
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decisionBy: 'alice',
+    });
+  });
+
+  it('승인 ID에 걸리는 게이트가 둘이 되면 결정을 받지 않는다', async () => {
+    const { store, gate, order, ctx } = overlapFixture();
+    openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: order.id,
+      reason: '파일 중첩',
+      payload: { overlapWith: 'ord-other' },
+    } as Parameters<typeof openOrReuse>[1]);
+    const request = {
+      decision: 'approved' as const,
+      chatOffer: { id: 'offer-1' } as ChatApprovalOffer,
+      owner,
+      inputId: order.id,
+    };
+    await expect(
+      applyBotDecision(ctx, { caller: owner, request }, gate.id, undefined, undefined),
+    ).rejects.toThrow(
+      new InputError('승인 ID의 대상이 바뀌었어요. 어느 게이트인지 다시 확인해 주세요'),
+    );
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
+});
+
+describe('botGateView', () => {
+  it.each([
+    [
+      '정책 파일이 없으면 채팅 승인 안내를 싣는다',
+      undefined,
+      { approverReady: false, approvalPolicy: 'trusted-chat' },
+    ],
+    [
+      '서명 정책인데 승인자가 없으면 터미널 안내로 보낸다',
+      { defaultApprovalPolicy: 'signed' },
+      { approverReady: false, terminal: expect.any(Object) },
+    ],
+  ] as const)('%s', async (_, policy, expected) => {
+    const { store, gate, ctx } = overlapFixture();
+    if (policy) writeFileSync(join(store.dir, BOT_POLICY_FILE), JSON.stringify(policy));
+    const view = await botGateView(ctx, owner, gate.id);
+    expect(view).toMatchObject({ gateId: gate.id, ...expected });
+    expect(view).not.toHaveProperty('messages');
+  });
+
+  it('승인자가 있으면 서명할 문구를 싣는다', async () => {
+    const { store, gate, ctx } = overlapFixture();
+    registerApprover(store.dir);
+    const target = matchBotGate(store, gate.id);
+    expect(await botGateView(ctx, owner, gate.id)).toMatchObject({
+      approverReady: true,
+      messages: {
+        approved: gateApprovalMessage(target, undefined, 'approved', undefined),
+        rejected: gateApprovalMessage(target, undefined, 'rejected', undefined),
+      },
+    });
+  });
+});
+
+describe('requireBotOperator', () => {
+  it('ctx.env에 워커 ID가 있으면 process.env와 상관없이 막는다', async () => {
+    vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', undefined);
+    const { ctx } = overlapFixture();
+    await expect(
+      requireBotOperator({ ...ctx, env: { GESTALT_CONDUCTOR_WORKER_ID: 'wrk-1' } }),
+    ).rejects.toThrow(new NestedSpawnRefused('wrk-1'));
+  });
+
+  it('ctx.cwd가 살아 있는 워커의 워크트리 안이면 막는다', async () => {
+    vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', undefined);
+    const { store, order, ctx } = overlapFixture();
+    const handle = tempStateDir();
+    store.startWorker({ ...worker(order.id), id: 'wrk-2', kind: 'git-worktree', handle });
+    await expect(requireBotOperator({ ...ctx, cwd: handle })).rejects.toThrow('여기는 워커 wrk-2');
   });
 });
 
