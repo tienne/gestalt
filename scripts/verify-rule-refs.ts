@@ -543,18 +543,19 @@ export function proseTargets(): string[] {
     ...markdownFiles(DOCS),
     ...rootDocs,
     ...sourceFiles(SRC),
-    ...packageSrcDirs().flatMap(sourceFiles),
+    ...packageSourceDirs().flatMap(sourceFiles),
     ...sourceFiles(SCRIPTS),
     ...sourceFiles(TESTS),
   ];
 }
 
-/** 떼어낸 워크스페이스 패키지의 src. 루트 src와 똑같이 검사한다 */
-function packageSrcDirs(): string[] {
+/** 떼어낸 워크스페이스 패키지의 src와 tests. 루트 src, tests와 똑같이 검사한다 */
+function packageSourceDirs(): string[] {
   if (!existsSync(PACKAGES)) return [];
   return readdirSync(PACKAGES, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map((entry) => join(PACKAGES, entry.name, 'src'));
+    .flatMap((entry) => ['src', 'tests'].map((dir) => join(PACKAGES, entry.name, dir)))
+    .filter((dir) => existsSync(dir));
 }
 
 function sourceFiles(root: string): string[] {

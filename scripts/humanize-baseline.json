@@ -46,7 +46,7 @@
   "packages/core/src/resilience/lateral.ts": 1,
   "src/review/passthrough-engine.ts": 2,
   "src/review/snippet-reader.ts": 1,
-  "tests/core/result.test.ts": 4,
+  "packages/core/tests/core/result.test.ts": 4,
   "tests/unit/agent/role-agent.test.ts": 1,
   "tests/unit/code-graph/engine.test.ts": 1,
   "tests/unit/code-graph/incremental-build-regression.test.ts": 1,

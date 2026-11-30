@@ -24,7 +24,7 @@
       "{workspaceRoot}/benchmarks/**/*"
     ],
     "scripts": ["{workspaceRoot}/scripts/**/*"],
-    "tests": ["{workspaceRoot}/tests/**/*"],
+    "tests": ["{workspaceRoot}/tests/**/*", "{workspaceRoot}/packages/*/tests/**/*"],
     "pluginAssets": ["{workspaceRoot}/plugin/**/*"],
     "schemas": ["{workspaceRoot}/schemas/**/*"],
     "generatedAgents": ["{workspaceRoot}/agents/**/*"],
@@ -39,6 +39,7 @@
     "lintConfig": ["{workspaceRoot}/eslint.config.js"],
     "testConfig": [
       "{workspaceRoot}/vitest.config.ts",
+      "{workspaceRoot}/packages/*/vitest.config.ts",
       "{workspaceRoot}/vitest.plugin-install.config.ts"
     ],
     "formatConfig": [

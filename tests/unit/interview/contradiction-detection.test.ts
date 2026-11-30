@@ -7,7 +7,7 @@
  * passthrough-engine.ts의 Passthrough 모드)가 이 값을 만들어내고, selectNextPrinciple가
  * 실제로 CONTINUITY를 선택하며, 그 결과가 세션/이벤트에 영속화되는지를 검증한다.
  *
- * tests/unit/gestalt/principles.test.ts는 hasContradictions: true를 직접 주입하는 방식이라
+ * packages/core/tests/unit/gestalt/principles.test.ts는 hasContradictions: true를 직접 주입하는 방식이라
  * 프로덕션 코드가 그 값을 실제로 만들어내는지는 검증하지 못했다 — 이 테스트가 그 간극을 메운다.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';

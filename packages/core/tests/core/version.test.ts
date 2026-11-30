@@ -17,7 +17,7 @@ describe('getVersion()', () => {
   it('package.json 버전과 일치한다', async () => {
     const { createRequire } = await import('node:module');
     const req = createRequire(import.meta.url);
-    const pkg = req('../../package.json') as { version: string };
+    const pkg = req('../../../../package.json') as { version: string };
     expect(getVersion()).toBe(pkg.version);
   });
 });

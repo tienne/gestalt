@@ -11,7 +11,7 @@ describe('version', () => {
     it('matches package.json version', async () => {
       const { createRequire } = await import('node:module');
       const require = createRequire(import.meta.url);
-      const pkg = require('../../../package.json');
+      const pkg = require('../../../../../package.json');
       expect(getVersion()).toBe(pkg.version);
     });
   });

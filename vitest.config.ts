@@ -3,6 +3,11 @@ import { resolve } from 'path';
 
 const CONTRACT = '**/*.contract.test.ts';
 
+// 워크스페이스 패키지 테스트도 여기서 함께 모아 CI 샤딩과 커버리지, test:related가 한 번에 본다.
+// pnpm gate는 Nx가 패키지마다 test 타깃을 따로 돌리므로 루트 프로젝트 몫에서는 빼서 두 번 돌지 않게 한다
+const RUN_BY_NX_FOR_ROOT = process.env['NX_TASK_TARGET_PROJECT'] === '@tienne/gestalt';
+const TEST_ROOTS = RUN_BY_NX_FOR_ROOT ? ['tests'] : ['tests', 'packages/*/tests'];
+
 // 루트에서 끈 isolate가 프로젝트에도 그대로 내려가서 프로젝트마다 다시 켠다. 여기 값은 프로세스 재사용과 상관없고
 // 워커가 파일마다 모듈 캐시와 vi.mock을 비우는 데만 쓰인다. 끄면 앞 파일의 mock과 모듈 상태가 다음 파일로 넘어간다
 const RESET_MODULES_PER_FILE = { forks: { isolate: true } };
@@ -38,7 +43,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           poolOptions: RESET_MODULES_PER_FILE,
-          include: ['tests/**/*.test.ts'],
+          include: TEST_ROOTS.map((dir) => `${dir}/**/*.test.ts`),
           exclude: [...configDefaults.exclude, CONTRACT],
         },
       },
@@ -51,7 +56,7 @@ export default defineConfig({
           // CI test 단계가 222초에서 255~304초로 늘었다
           name: 'contract',
           poolOptions: RESET_MODULES_PER_FILE,
-          include: [`tests/${CONTRACT}`],
+          include: TEST_ROOTS.map((dir) => `${dir}/${CONTRACT}`),
         },
       },
     ],

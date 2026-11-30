@@ -54,7 +54,7 @@ export default tseslint.config(
   },
   {
     // 테스트에서는 partial mock 객체를 위한 타입 단언(any)을 허용한다 (소스 코드는 엄격 유지)
-    files: ['tests/**/*.ts'],
+    files: ['tests/**/*.ts', 'packages/*/tests/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
     },
