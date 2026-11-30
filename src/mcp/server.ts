@@ -35,7 +35,6 @@ import { handleBenchmarkPassthrough } from './tools/benchmark-passthrough.js';
 import { handleAgentPassthrough } from './tools/agent-passthrough.js';
 import { handleReviewPassthrough } from './tools/review-passthrough.js';
 import { handleCodeGraphPassthrough } from './tools/code-graph-passthrough.js';
-import { codeGraphEngine } from '../code-graph/index.js';
 import { handleGraphVisualizePassthrough } from './tools/graph-visualize-passthrough.js';
 import { handleArchitecturePassthrough } from './tools/architecture-passthrough.js';
 import { handleResearchPassthrough } from './tools/research-passthrough.js';
@@ -70,7 +69,8 @@ import {
   prdInputSchema,
   PRD_ACTIONS,
 } from './schemas.js';
-import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { createExecuteEngine } from './execute-engine.js';
 import { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
 import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { setNotificationsEnabled } from '#core/utils/notifier.js';
@@ -168,12 +168,11 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
   );
   roleAgentRegistry.loadAll();
 
-  const ptExecuteEngine = new PassthroughExecuteEngine(
+  const ptExecuteEngine = createExecuteEngine(
     eventStore,
     agentRegistry,
     roleAgentRegistry,
     config.execute,
-    codeGraphEngine,
   );
   const ptReviewEngine = new PassthroughReviewEngine(eventStore);
 

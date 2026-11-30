@@ -230,7 +230,7 @@ import {
 } from '../../conductor/types.js';
 
 /** ship 체크포인트를 읽을 때 로컬 PR까지 대조한다. conductor는 local-pr를 import하지 않아서 여기서 끼운다 */
-const shipReader: ShipReader = (dir) =>
+export const shipReader: ShipReader = (dir) =>
   checkCheckpoint(dir, defaultObserveDeps(readLocalPrForShip));
 
 /**

@@ -53,11 +53,11 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 
 | 아래 층의 타입                                                            | 구현                                 | 넣는 곳                                                     |
 | ------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------- |
-| `ExecuteCodeGraph` (`packages/engine/src/execute/code-graph-port.ts`)     | code-graph 엔진                      | `src/mcp/server.ts`                                         |
+| `ExecuteCodeGraph` (`packages/engine/src/execute/code-graph-port.ts`)     | code-graph 엔진                      | `src/mcp/execute-engine.ts`                                 |
 | `OpenCoChangeReader` (`packages/engine/src/harness-review/copy-drift.ts`) | `src/code-graph/co-change-reader.ts` | `src/cli/commands/harness-refs.ts`                          |
 | `LocalPrLookup` (`packages/engine/src/ship/checkpoint.ts`)                | `src/local-pr/ship-lookup.ts`        | `src/cli/commands/ship.ts`, `src/cli/commands/conductor.ts` |
 
-구현을 안 넣으면 그 기능만 건너뛴다. 예를 들어 co-change 조회가 없으면 copy-drift 결과에 건너뛰었다는 한계가 붙는다.
+구현을 안 넣으면 그 기능만 건너뛴다. 예를 들어 co-change 조회가 없으면 copy-drift 결과에 건너뛰었다는 한계가 붙는다. 포트가 선택 인자라 빠뜨려도 타입이 안 막으므로 넣는 자리마다 `tests/unit/workspace/dependency-inversion.test.ts`가 실제로 넘기는지 본다.
 
 ## 패키지 루트
 
