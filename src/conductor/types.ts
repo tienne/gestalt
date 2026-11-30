@@ -7,7 +7,7 @@
 
 import type { PreparedPlan } from './prepared-plan.js';
 import type { WorkClass } from './work-class.js';
-import { AGENT_ID_RE, ORDER_SCOPES } from '../core/constants.js';
+import { AGENT_ID_RE, ORDER_SCOPES } from '#core/core/constants.js';
 
 export { AGENT_ID_RE, ORDER_SCOPES };
 /** 주문 하나가 사람 손을 어디서 거치는지. merge-through는 머지까지 무승인이다 */

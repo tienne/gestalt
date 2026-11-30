@@ -301,6 +301,6 @@ overall = 0.690
 
 | 파일 | 역할 |
 |---|---|
-| `src/core/constants.ts` | 가중치, 질문 전략, 페널티 상수 |
-| `src/gestalt/principles.ts` | `selectNextPrinciple()`, `findWeakestDimension()` |
-| `src/gestalt/analyzer.ts` | `computeResolutionScore()`, `computeContinuityPenalty()` |
+| `packages/core/src/core/constants.ts` | 가중치, 질문 전략, 페널티 상수 |
+| `packages/core/src/gestalt/principles.ts` | `selectNextPrinciple()`, `findWeakestDimension()` |
+| `packages/core/src/gestalt/analyzer.ts` | `computeResolutionScore()`, `computeContinuityPenalty()` |

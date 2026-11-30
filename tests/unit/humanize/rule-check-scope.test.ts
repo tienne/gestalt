@@ -9,7 +9,7 @@ import {
   scanProse,
   DETECTABLE_RULE_IDS,
   TABLE_SCANNED_RULE_IDS,
-} from '../../../src/humanize/detectors.js';
+} from '#engine/humanize/detectors.js';
 
 /**
  * 검사기 주석이 단언한 것마다 여기에 대응 케이스를 둔다.

@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { RoleConsensusEngine } from '../../../src/agent/role-consensus-engine.js';
-import { RolePromptGenerator } from '../../../src/agent/role-prompt-generator.js';
-import { SpecExtractor } from '../../../src/spec/extractor.js';
-import { specSchema } from '../../../src/spec/schema.js';
+import { RoleConsensusEngine } from '#engine/agent/role-consensus-engine.js';
+import { RolePromptGenerator } from '#engine/agent/role-prompt-generator.js';
+import { SpecExtractor } from '#engine/spec/extractor.js';
+import { specSchema } from '#engine/spec/schema.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
-import type { AgentDefinition, InterviewSession } from '../../../src/core/types.js';
-import type { LLMAdapter, LLMResponse } from '../../../src/llm/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import type { AgentDefinition, InterviewSession } from '#core/core/types.js';
+import type { LLMAdapter, LLMResponse } from '#core/llm/types.js';
 
 const agent: AgentDefinition = {
   frontmatter: {

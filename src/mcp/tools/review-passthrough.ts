@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { PassthroughReviewEngine } from '../../review/passthrough-engine.js';
-import type { PassthroughExecuteEngine } from '../../execute/passthrough-engine.js';
-import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
+import type { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type { ExecuteInput } from '../schemas.js';
-import { ProjectMemoryStore } from '../../memory/project-memory-store.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { LocalPrEngine, PrError } from '../../local-pr/engine.js';
 import { errorKind } from './pr.js';
 import { consensusVerdict, resolveActor } from '../../local-pr/policy.js';
@@ -13,14 +13,14 @@ import type {
   ReviewIssue,
   ReviewPublishState,
   ReviewVerifierRecord,
-} from '../../core/types.js';
+} from '#core/core/types.js';
 import type { ReviewVerdict } from '../../local-pr/types.js';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import { resolveExecuteSessionInput, asMemoryNote } from './execute/utils.js';
 import {
   checkVerifierBeforePublish,
   summarizeVerifierRecord,
-} from '../../review/verifier-record.js';
+} from '#engine/review/verifier-record.js';
 
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
 

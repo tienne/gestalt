@@ -108,7 +108,7 @@ Passthrough 모드(API 키 불필요)는 진입장벽을 낮추는 좋은 선택
 
 4. **회수** — human escalation을 종료가 아니라 해소 가능한 게이트로 바꿔 사람의 판단을 Memory로 회수한다.
 
-지금은 `EVOLVE_HUMAN_ESCALATION`이 오면 세션이 `status='failed'`, `terminationReason='human_escalation'`으로 끝난다(`src/execute/repository.ts`). 사람이 판단해서 답을 줘도 그 답이 어디에도 남지 않고 세션도 재개되지 않는다. 막힌 지점과 사람이 내린 결정은 `architectureDecisions`에 들어갈 가장 값진 재료인데 실패와 함께 버려지는 셈이다.
+지금은 `EVOLVE_HUMAN_ESCALATION`이 오면 세션이 `status='failed'`, `terminationReason='human_escalation'`으로 끝난다(`packages/engine/src/execute/repository.ts`). 사람이 판단해서 답을 줘도 그 답이 어디에도 남지 않고 세션도 재개되지 않는다. 막힌 지점과 사람이 내린 결정은 `architectureDecisions`에 들어갈 가장 값진 재료인데 실패와 함께 버려지는 셈이다.
 
 Orca는 이걸 `gate-create` / `gate-resolve` / `gate-list`로 레코드화해서, 질문과 선택지와 해소 내용을 저장하고 답이 오면 흐름을 이어간다. 워커가 막혀서 던지는 블로킹 질문(`ask`)과 코디네이터가 DAG 결정을 위해 만드는 게이트를 구분해 둔 것도 참고할 만하다.
 
@@ -208,7 +208,7 @@ Orca CLI가 쓰는 하이브리드 스텁 패턴을 따른다.
 
 ### 첫 액션
 
-이벤트 DB에 `busy_timeout`을 넣는다. `src/events/store.ts`가 `journal_mode = WAL`과 `foreign_keys = ON`만 설정해서, 프로세스가 둘 이상 같은 `~/.gestalt/events.db`에 쓰면 기다리지 않고 `SQLITE_BUSY`로 즉시 실패한다. 워커를 여럿 띄우기 전에 해결해야 하고, **외부 도구와 무관하게 같은 레포에서 세션 두 개만 띄워도 발생한다.**
+이벤트 DB에 `busy_timeout`을 넣는다. `packages/core/src/events/store.ts`가 `journal_mode = WAL`과 `foreign_keys = ON`만 설정해서, 프로세스가 둘 이상 같은 `~/.gestalt/events.db`에 쓰면 기다리지 않고 `SQLITE_BUSY`로 즉시 실패한다. 워커를 여럿 띄우기 전에 해결해야 하고, **외부 도구와 무관하게 같은 레포에서 세션 두 개만 띄워도 발생한다.**
 
 그다음 디스패치 스킬을 만든다. 워커는 캐시된 세션 상태를 믿지 말고 매번 다시 읽어야 한다 — 서버 프로세스마다 인메모리 `sessions` Map을 따로 들고 있어서, 이벤트는 append-only로 수렴하지만 다른 프로세스의 파생 상태(`nextTaskIds`)는 낡는다. ready 집합을 앞으로 굴리는 것은 코디네이터 한 명만 한다.
 

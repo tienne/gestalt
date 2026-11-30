@@ -1,15 +1,15 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { loadConfig } from '../../core/config.js';
-import { parseRepoDirs } from '../../harness-review/collect.js';
+import { loadConfig } from '#core/core/config.js';
+import { parseRepoDirs } from '#engine/harness-review/collect.js';
 import {
   buildFollowUpMarker,
   matchFollowUp,
   parseFollowUpMarkers,
   isFulfilled,
   type FollowUpMatch,
-} from '../../harness-review/follow-up-marker.js';
-import { classifyGhFailure } from '../../harness-review/github-backend.js';
+} from '#engine/harness-review/follow-up-marker.js';
+import { classifyGhFailure } from '#engine/harness-review/github-backend.js';
 import {
   MERGED_LOOKBACK_DAYS,
   RELATED_PR_MODES,
@@ -20,14 +20,14 @@ import {
   type ReferenceTarget,
   type RelatedPrMode,
   type RelatedPrSkip,
-} from '../../harness-review/related-pr.js';
-import { readOriginRepo } from '../../harness-review/related-repos.js';
+} from '#engine/harness-review/related-pr.js';
+import { readOriginRepo } from '#engine/harness-review/related-repos.js';
 import {
   judgeThreeState,
   needsRelatedPr,
   type GitRunner,
   type ThreeStateJudgment,
-} from '../../harness-review/three-state.js';
+} from '#engine/harness-review/three-state.js';
 import {
   CHANGE_TYPES,
   CONFIRMATION_TYPES,
@@ -41,9 +41,9 @@ import {
   type Identifier,
   type PrState,
   type RelatedPR,
-} from '../../harness-review/types.js';
-import { runGh, type GhRunner } from '../../review-loop/fetch.js';
-import { parseTarget } from '../../review-loop/target.js';
+} from '#engine/harness-review/types.js';
+import { runGh, type GhRunner } from '#engine/review-loop/fetch.js';
+import { parseTarget } from '#engine/review-loop/target.js';
 
 /**
  * `gestalt harness-refs related-prs | three-state | followup build | followup find | followup check`.

@@ -1,4 +1,4 @@
-import { isReadFailure, readInput } from '../../humanize/read-input.js';
+import { isReadFailure, readInput } from '#engine/humanize/read-input.js';
 import {
   decide,
   formatReport,
@@ -7,7 +7,7 @@ import {
   prescan,
   runCheck,
   EXIT_CODE,
-} from '../../humanize/index.js';
+} from '#engine/humanize/index.js';
 
 export interface HumanizeCheckOptions {
   before: string;

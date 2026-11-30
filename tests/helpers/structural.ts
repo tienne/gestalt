@@ -1,6 +1,6 @@
-import type { Result } from '../../src/core/result.js';
-import type { StructuralResult } from '../../src/core/types.js';
-import type { PassthroughEvaluateResult } from '../../src/execute/orchestrators/types.js';
+import type { Result } from '#core/core/result.js';
+import type { StructuralResult } from '#core/core/types.js';
+import type { PassthroughEvaluateResult } from '#engine/execute/orchestrators/types.js';
 
 /**
  * startEvaluation이 요청한 명령 문자열로 제출 결과를 맞춘다.

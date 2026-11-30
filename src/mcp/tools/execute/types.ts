@@ -1,4 +1,4 @@
-import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 

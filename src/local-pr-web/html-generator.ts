@@ -1,7 +1,8 @@
 import { threadsOf, unresolvedCount } from '../local-pr/policy.js';
 import type { PullRequest, Review } from '../local-pr/types.js';
-import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '../digest/theme-color.js';
-import { THEME_POP_CSS, graphThemePicker } from '../graph-viz/theme.js';
+import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '#core/core/theme/theme-color.js';
+import { THEME_POP_CSS, graphThemePicker } from '#core/core/theme/graph-theme.js';
+import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**
  * 로컬 PR 웹 UI의 HTML을 만드는 순수 함수 모음.
@@ -11,16 +12,6 @@ import { THEME_POP_CSS, graphThemePicker } from '../graph-viz/theme.js';
  * 전부 리뷰어가 입력한 신뢰할 수 없는 값이라는 것이다. escapeHtml을 거치지 않은
  * 텍스트를 그대로 꽂으면 코멘트에 심은 `<script>`가 브라우저에서 그대로 실행된다.
  */
-
-/** HTML 텍스트 노드/속성에 안전하게 꽂도록 이스케이프한다 */
-export function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 /**
  * `<script>` 태그 안에 JSON을 꽂을 때 쓴다.

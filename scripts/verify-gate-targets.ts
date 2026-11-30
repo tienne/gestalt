@@ -6,7 +6,7 @@
  * 이 확인을 vitest에 두면 test 스크립트 이름이 바뀔 때 test 타깃과 함께 빠진다.
  * 그래서 gate 스크립트가 Nx 앞에서 직접 부른다.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -62,13 +62,47 @@ export function findGateTargetProblems(scripts: Record<string, string>): string[
   return problems;
 }
 
+/**
+ * 워크스페이스 패키지에 test 스크립트가 없으면 Nx가 그 패키지 test 타깃을 건너뛴다.
+ * 루트 프로젝트는 패키지 테스트를 빼고 돌아서 그 패키지 테스트는 gate에서 아예 안 돈다
+ */
+export function findPackageTestProblems(
+  packages: { dir: string; scripts: Record<string, string> }[],
+): string[] {
+  return packages
+    .filter(({ scripts }) => scripts.test === undefined)
+    .map(
+      ({ dir }) =>
+        `${dir}/package.json에 test 스크립트가 없다. Nx가 이 패키지 테스트를 건너뛰고 루트도 안 돌린다`,
+    );
+}
+
+/** packages/* 아래 package.json이 있는 디렉토리마다 scripts를 읽는다 */
+export function readWorkspacePackages(
+  root: string,
+): { dir: string; scripts: Record<string, string> }[] {
+  const base = join(root, 'packages');
+  if (!existsSync(base)) return [];
+  return readdirSync(base, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(base, entry.name, 'package.json')))
+    .map((entry) => {
+      const manifest = JSON.parse(readFileSync(join(base, entry.name, 'package.json'), 'utf8')) as {
+        scripts?: Record<string, string>;
+      };
+      return { dir: `packages/${entry.name}`, scripts: manifest.scripts ?? {} };
+    });
+}
+
 const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
 
 if (isDirectRun) {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
     scripts: Record<string, string>;
   };
-  const problems = findGateTargetProblems(pkg.scripts);
+  const problems = [
+    ...findGateTargetProblems(pkg.scripts),
+    ...findPackageTestProblems(readWorkspacePackages(ROOT)),
+  ];
   if (problems.length > 0) {
     console.error(`gate 타깃 검사 실패\n\n${problems.map((p) => `  ${p}`).join('\n')}`);
     process.exit(1);

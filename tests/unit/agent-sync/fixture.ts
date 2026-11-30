@@ -10,10 +10,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { loadAgentSyncConfig, type AgentSyncConfig } from '../../../src/agent-sync/config.js';
-import type { ListOrcaAccounts, OrcaListing } from '../../../src/agent-sync/orca.js';
-import { readRun, type RunRecord } from '../../../src/agent-sync/run-store.js';
-import { discoverTargets, type TargetDiscovery } from '../../../src/agent-sync/targets.js';
+import { loadAgentSyncConfig, type AgentSyncConfig } from '#engine/agent-sync/config.js';
+import type { ListOrcaAccounts, OrcaListing } from '#engine/agent-sync/orca.js';
+import { readRun, type RunRecord } from '#engine/agent-sync/run-store.js';
+import { discoverTargets, type TargetDiscovery } from '#engine/agent-sync/targets.js';
 
 /**
  * 임시 홈 하나. `HOME`과 `GESTALT_HOME`을 같이 돌려서 `~/.gestalt`도 이 안에 생긴다.

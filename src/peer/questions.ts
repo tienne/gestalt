@@ -1,5 +1,5 @@
 import type { MachineKey } from './keys.js';
-import type { InboxResult } from './inbox.js';
+import type { InboxResult } from '#core/utils/claude-session/inbox.js';
 import type { MirrorFeed } from './mirror.js';
 import {
   cleanQuestion,

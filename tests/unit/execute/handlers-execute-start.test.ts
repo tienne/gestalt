@@ -2,11 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, beforeAll } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readActiveSession } from '../../../src/execute/rule-writer.js';
+import { readActiveSession } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
-import { validateDAG } from '../../../src/execute/dag-validator.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
 import {
   createExecuteFixture,
   makeTask,

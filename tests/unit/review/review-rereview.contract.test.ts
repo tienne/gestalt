@@ -13,12 +13,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
 import { loadSkillBody } from '../../helpers/skill-section.js';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
 import { executeInputSchema, executeToolSchema } from '../../../src/mcp/schemas.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';

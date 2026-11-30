@@ -1,4 +1,4 @@
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { lensSourcePath, readLensSource } from '../digest/lens-source.js';
 import { DigestStore } from '../digest/store.js';
 

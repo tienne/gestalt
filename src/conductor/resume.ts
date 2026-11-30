@@ -1,9 +1,4 @@
-import {
-  checkCheckpoint,
-  defaultObserveDeps,
-  isShipPhase,
-  type CheckReport,
-} from '../ship/checkpoint.js';
+import { isShipPhase, type CheckReport } from '#engine/ship/checkpoint.js';
 import { openOrReuse } from './gates.js';
 import { stopCommandFor, type ResumeContext } from './launcher.js';
 import type { ConductorStore } from './store.js';
@@ -18,8 +13,6 @@ import {
 
 /** ship 체크포인트 파일을 읽는 자리. 테스트에서 git 호출 없이 바꿔 끼운다 */
 export type ShipReader = (dir: string) => CheckReport;
-
-export const defaultShipReader: ShipReader = (dir) => checkCheckpoint(dir, defaultObserveDeps());
 
 /** 재개를 사람에게 올린 게이트임을 payload로 표시한다. 승인되면 시도 수를 다시 센다 */
 const RESUME_GATE_KIND = 'resume';
@@ -46,7 +39,7 @@ export interface CheckpointInput {
 export function saveSkillCheckpoint(
   store: ConductorStore,
   input: CheckpointInput,
-  readShip: ShipReader = defaultShipReader,
+  readShip: ShipReader,
 ): Checkpoint {
   if (!isWorkerId(input.workerId)) {
     throw new Error(`워커 id 꼴이 아니에요: ${input.workerId.slice(0, 80)}`);
@@ -419,9 +412,9 @@ export type ResumeDecision =
  */
 export function prepareResumes(
   store: ConductorStore,
-  opts: { maxResumeAttempts: number; readShip?: ShipReader },
+  opts: { maxResumeAttempts: number; readShip: ShipReader },
 ): ResumeDecision[] {
-  const readShip = opts.readShip ?? defaultShipReader;
+  const { readShip } = opts;
   const decisions: ResumeDecision[] = [];
   for (const order of store.orders()) {
     if (order.status !== 'running' || !order.workerId) continue;
@@ -510,7 +503,7 @@ export interface ResumeLaunch {
 export function resumeLaunchFor(
   store: ConductorStore,
   order: Order,
-  readShip: ShipReader = defaultShipReader,
+  readShip: ShipReader,
 ): ResumeLaunch | undefined {
   const previous = order.workerId ? store.worker(order.workerId) : undefined;
   if (previous?.status !== 'stopped') return undefined;

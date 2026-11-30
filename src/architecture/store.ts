@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { readJsonOrQuarantine, writeJsonAtomic } from '../core/json-file.js';
+import { readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
 import { deriveBlueprint } from './blueprint-layout.js';
 import { parseArchitectureIr } from './ir-schema.js';
 import { maskIrSecrets } from './secret-mask.js';

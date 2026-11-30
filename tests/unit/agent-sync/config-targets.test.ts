@@ -1,19 +1,15 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  AgentSyncConfigError,
-  loadAgentSyncConfig,
-  toolsFor,
-} from '../../../src/agent-sync/config.js';
+import { AgentSyncConfigError, loadAgentSyncConfig, toolsFor } from '#engine/agent-sync/config.js';
 import {
   defaultListOrcaAccounts,
   parseOrcaAccountList,
   resolveOrcaCommand,
-} from '../../../src/agent-sync/orca.js';
-import type { DoctorResult } from '../../../src/agent-sync/doctor.js';
-import { formatDoctor } from '../../../src/agent-sync/format.js';
-import { discoverTargets } from '../../../src/agent-sync/targets.js';
+} from '#engine/agent-sync/orca.js';
+import type { DoctorResult } from '#engine/agent-sync/doctor.js';
+import { formatDoctor } from '#engine/agent-sync/format.js';
+import { discoverTargets } from '#engine/agent-sync/targets.js';
 import { makeFixture, type Fixture } from './fixture.js';
 
 let f: Fixture;

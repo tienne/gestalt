@@ -1,9 +1,8 @@
 import { existsSync } from 'node:fs';
-import { extname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import { codeGraphEngine, MAX_INLINE_PARSE } from '../../code-graph/index.js';
 import type { CoChangeTuning, FreshnessReport, QueryPattern } from '../../code-graph/index.js';
+import { RUNTIME_EXT, packagePath } from '#core/core/package-root.js';
 import {
   detachedRefreshSpawner,
   requestRefresh,
@@ -52,10 +51,7 @@ const REINDEX_REQUEST_INTERVAL_MS = 30_000;
  * dist에서는 dist/bin/gestalt-hook.js, tsx로 띄운 개발 서버에서는 bin/gestalt-hook.ts다.
  */
 function defaultReindexSpawner(): RefreshSpawner | undefined {
-  const self = fileURLToPath(import.meta.url);
-  const entry = fileURLToPath(
-    new URL(`../../../bin/gestalt-hook${extname(self)}`, import.meta.url),
-  );
+  const entry = packagePath('bin', `gestalt-hook${RUNTIME_EXT}`);
   if (!existsSync(entry)) return undefined;
   return detachedRefreshSpawner(entry, 'reindex', process.execArgv);
 }

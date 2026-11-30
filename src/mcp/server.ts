@@ -3,9 +3,9 @@ import { describeClientHost, type ClientHostDetection } from './client-host.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { getHostProfile, loadConfig, type GestaltConfig } from '../core/config.js';
-import { log } from '../core/log.js';
-import { logger } from '../core/logger.js';
+import { getHostProfile, loadConfig, type GestaltConfig } from '#core/core/config.js';
+import { log } from '#core/core/log.js';
+import { logger } from '#core/core/logger.js';
 import {
   getVersion,
   checkForUpdates,
@@ -13,15 +13,15 @@ import {
   getSessionVersion,
   takeUpdateBanner,
   formatUpdateBanner,
-} from '../core/version.js';
-import { EventStore } from '../events/store.js';
-import { createAdapter, createTierAdapter } from '../llm/factory.js';
-import { InterviewEngine } from '../interview/engine.js';
-import { PassthroughEngine } from '../interview/passthrough-engine.js';
-import { SpecGenerator } from '../spec/generator.js';
-import { PassthroughSpecGenerator } from '../spec/passthrough-generator.js';
-import { SkillRegistry } from '../skills/registry.js';
-import { AgentRegistry } from '../agent/registry.js';
+} from '#core/core/version.js';
+import { EventStore } from '#core/events/store.js';
+import { createAdapter, createTierAdapter } from '#core/llm/factory.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { SpecGenerator } from '#engine/spec/generator.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { SkillRegistry } from '#engine/skills/registry.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
 import { handleInterview } from './tools/interview.js';
 import { handleInterviewPassthrough } from './tools/interview-passthrough.js';
 import { handleSpec } from './tools/spec.js';
@@ -30,7 +30,7 @@ import { handleExecutePassthrough } from './tools/execute-passthrough.js';
 import { resolveStatusSessionId } from './session-selector.js';
 import { handleCreateAgentPassthrough } from './tools/create-agent-passthrough.js';
 import { handleStatus, buildStatusConfigInfo } from './tools/status.js';
-import { formatSignalLine } from '../gestalt/signals.js';
+import { formatSignalLine } from '#core/gestalt/signals.js';
 import { handleBenchmarkPassthrough } from './tools/benchmark-passthrough.js';
 import { handleAgentPassthrough } from './tools/agent-passthrough.js';
 import { handleReviewPassthrough } from './tools/review-passthrough.js';
@@ -45,7 +45,7 @@ import { handlePr } from './tools/pr.js';
 import { handlePeer } from './tools/peer.js';
 import { handleSearchKb } from './tools/search-kb.js';
 import { handleSyncKb } from './tools/sync-kb.js';
-import { PassthroughReviewEngine } from '../review/passthrough-engine.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import {
   interviewInputSchema,
   specInputSchema,
@@ -69,10 +69,11 @@ import {
   prdInputSchema,
   PRD_ACTIONS,
 } from './schemas.js';
-import { PassthroughExecuteEngine } from '../execute/passthrough-engine.js';
-import { PassthroughAgentGenerator } from '../agent/passthrough-generator.js';
-import { RoleAgentRegistry } from '../agent/role-agent-registry.js';
-import { setNotificationsEnabled } from '../utils/notifier.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { createExecuteEngine } from './execute-engine.js';
+import { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
+import { setNotificationsEnabled } from '#core/utils/notifier.js';
 import { guardShape } from './input-guard.js';
 
 /**
@@ -167,7 +168,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
   );
   roleAgentRegistry.loadAll();
 
-  const ptExecuteEngine = new PassthroughExecuteEngine(
+  const ptExecuteEngine = createExecuteEngine(
     eventStore,
     agentRegistry,
     roleAgentRegistry,
@@ -773,7 +774,7 @@ function handleStatusPassthrough(
   }
 }
 
-function formatExecuteSessionSummary(session: import('../core/types.js').ExecuteSession) {
+function formatExecuteSessionSummary(session: import('#core/core/types.js').ExecuteSession) {
   const totalTasks = session.executionPlan?.atomicTasks.length ?? 0;
   const completedTasks = session.taskResults.filter((t) => t.status === 'completed').length;
   return {
@@ -795,7 +796,7 @@ function formatExecuteSessionSummary(session: import('../core/types.js').Execute
   };
 }
 
-function formatExecuteSession(session: import('../core/types.js').ExecuteSession) {
+function formatExecuteSession(session: import('#core/core/types.js').ExecuteSession) {
   const totalTasks = session.executionPlan?.atomicTasks.length ?? 0;
   const completedTasks = session.taskResults.filter((t) => t.status === 'completed').length;
   const failedTasks = session.taskResults.filter((t) => t.status === 'failed').length;
@@ -863,7 +864,7 @@ function formatExecuteSession(session: import('../core/types.js').ExecuteSession
   };
 }
 
-function summarizeEvolution(session: import('../core/types.js').ExecuteSession): string {
+function summarizeEvolution(session: import('#core/core/types.js').ExecuteSession): string {
   const history = session.evolutionHistory;
   if (history.length === 0) return 'No evolution';
   const first = history[0]!;

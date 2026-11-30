@@ -8,7 +8,7 @@ import {
   rmSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { SLIDE_STATUS_FILE } from '../digest/slides.js';
 import { DigestStore } from '../digest/store.js';
 import { ingestLens, type LensIngestOptions } from './ingest.js';

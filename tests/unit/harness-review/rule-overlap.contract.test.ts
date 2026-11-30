@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { findRuleOverlapFromGit } from '../../../src/harness-review/rule-overlap.js';
+import { findRuleOverlapFromGit } from '#engine/harness-review/rule-overlap.js';
 import { cleanupFakeRepos, createCommitPair, createFakeRepo } from '../../helpers/fake-repo.js';
 
 const RULEBOOK = 'plugin/role-agents/_shared/references/rules.md';

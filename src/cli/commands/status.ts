@@ -1,7 +1,7 @@
-import { loadConfig } from '../../core/config.js';
-import { EventStore } from '../../events/store.js';
-import { EventType } from '../../events/types.js';
-import type { DomainEvent } from '../../core/types.js';
+import { loadConfig } from '#core/core/config.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import type { DomainEvent } from '#core/core/types.js';
 
 export function statusCommand(sessionId?: string): void {
   const config = loadConfig();

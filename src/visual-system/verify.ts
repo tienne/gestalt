@@ -1,10 +1,10 @@
 import { CATALOG, catalogById } from './catalog.js';
-import { ACCENT_PRESETS, BACKGROUND_PRESETS, STATUS_CUES } from './color.js';
+import { ACCENT_PRESETS, BACKGROUND_PRESETS, STATUS_CUES } from '#core/core/theme/color.js';
 import { checkAllThemes } from './contrast.js';
 import { buildDocsSite } from './docs-site.js';
 import { examplesFor } from './examples.js';
 import { SCREENS, SURVEY, type ScreenEntry } from './inventory.js';
-import { MOTIONS } from './motion.js';
+import { MOTIONS } from '#core/core/theme/motion.js';
 
 /**
  * 공통 시스템 전수 검사. 제품 전환에 들어가기 전에 이 결과의 problems가 비어 있어야 한다.

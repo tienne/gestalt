@@ -1,4 +1,4 @@
-import type { GestaltConfig } from '../core/config.js';
+import type { GestaltConfig } from '#core/core/config.js';
 import type { ConductorStore } from './store.js';
 import type { Order } from './types.js';
 import {

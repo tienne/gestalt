@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { loadConfig } from '../../../src/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import type { KnowledgeEntry } from '../../../src/knowledge-base/types.js';
 
 // 이 핸들러의 계약은 "frugal tier가 없으면 기존 동작 그대로"다. 실제 코드 그래프나
@@ -14,7 +14,7 @@ vi.mock('../../../src/knowledge-base/generator.js', () => ({ generateFromCodeGra
 vi.mock('../../../src/knowledge-base/writer.js', () => ({ writeKnowledgeBase }));
 vi.mock('../../../src/knowledge-base/summarizer.js', () => ({ summarizeEntries }));
 vi.mock('../../../src/knowledge-base/embedding-index.js', () => ({ saveEmbeddingIndex }));
-vi.mock('../../../src/knowledge-base/embedding.js', () => ({
+vi.mock('#core/llm/embedding.js', () => ({
   EmbeddingService: class {
     embedBatch = embedBatch;
   },

@@ -12,7 +12,7 @@ import {
   buildFigmaVerifyScript,
 } from '../../../src/research/figma-script.js';
 import { parseResearch, type Research } from '../../../src/research/schema.js';
-import { contrastRatio, resolveColorTheme } from '../../../src/visual-system/color.js';
+import { contrastRatio, resolveColorTheme } from '#core/core/theme/color.js';
 import { sampleResearch } from './fixture.js';
 
 const LS = String.fromCharCode(0x2028);

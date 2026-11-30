@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
 import { sectionStartingWith } from '../../helpers/skill-section.js';
-import { decideApproveGate, resolvePostedEvent } from '../../../src/harness-review/approve-gate.js';
-import type { ReviewRound } from '../../../src/harness-review/types.js';
+import { decideApproveGate, resolvePostedEvent } from '#engine/harness-review/approve-gate.js';
+import type { ReviewRound } from '#engine/harness-review/types.js';
 
 const load = (rel: string) => {
   const p = resolve(rel);

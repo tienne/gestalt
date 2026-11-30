@@ -1,12 +1,10 @@
 import { readFileSync, writeFileSync, existsSync, unlinkSync, chmodSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { packagePath } from '#core/core/package-root.js';
 
 const GESTALT_MARKER = '# GESTALT_CODE_GRAPH_HOOK';
 
-// Absolute path to the fallback dist entry (resolved relative to this source file)
-const __filename = fileURLToPath(import.meta.url);
-const FALLBACK_PATH = resolve(dirname(__filename), '../../dist/code-graph/index.js');
+const FALLBACK_PATH = packagePath('dist', 'code-graph', 'index.js');
 
 const HOOK_SCRIPT = `#!/bin/sh
 ${GESTALT_MARKER} - managed by Gestalt, do not remove this comment

@@ -7,8 +7,8 @@ export {
   findSessionByPid,
   locateTranscript,
   readSessionFile,
-} from './locate.js';
-export type { LocateResult, SessionRecord } from './locate.js';
+} from '#core/utils/claude-session/locate.js';
+export type { LocateResult, SessionRecord } from '#core/utils/claude-session/locate.js';
 export { peerRoot, socketPath, statePath } from './paths.js';
 export { redactText, redactValue, truncateBytes, isToolsLevel, REDACTED } from './redact.js';
 export type { ToolsLevel } from './redact.js';

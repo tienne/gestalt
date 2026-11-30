@@ -13,11 +13,11 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runDoctor, type Which } from '../../../src/agent-sync/doctor.js';
-import { formatDoctor } from '../../../src/agent-sync/format.js';
-import { lstatOrNull, movePath } from '../../../src/agent-sync/fs-ops.js';
-import { isInside, tildify } from '../../../src/agent-sync/paths.js';
-import { revertSlotPaths, runRevert, RevertError } from '../../../src/agent-sync/revert.js';
+import { runDoctor, type Which } from '#engine/agent-sync/doctor.js';
+import { formatDoctor } from '#engine/agent-sync/format.js';
+import { lstatOrNull, movePath } from '#engine/agent-sync/fs-ops.js';
+import { isInside, tildify } from '#engine/agent-sync/paths.js';
+import { revertSlotPaths, runRevert, RevertError } from '#engine/agent-sync/revert.js';
 import {
   backupPathIn,
   listRunsNewestFirst,
@@ -25,9 +25,9 @@ import {
   RunWriter,
   backupsRoot,
   type RunAction,
-} from '../../../src/agent-sync/run-store.js';
-import { runSync } from '../../../src/agent-sync/sync.js';
-import type { Target } from '../../../src/agent-sync/targets.js';
+} from '#engine/agent-sync/run-store.js';
+import { runSync } from '#engine/agent-sync/sync.js';
+import type { Target } from '#engine/agent-sync/targets.js';
 import {
   CLAUDE_ONLY_MARK,
   hashFile,

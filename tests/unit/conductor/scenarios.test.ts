@@ -15,8 +15,8 @@ import { saveSkillCheckpoint, type ShipReader } from '../../../src/conductor/res
 import type { ConductorConfig } from '../../../src/conductor/scheduler.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
 import type { Worker, WorkerKind } from '../../../src/conductor/types.js';
-import type { ShipCheckpoint } from '../../../src/ship/checkpoint.js';
-import { cleanupStateDirs, clockedStore, order } from './fixtures.js';
+import type { ShipCheckpoint } from '#engine/ship/checkpoint.js';
+import { cleanupStateDirs, clockedStore, order, noShip } from './fixtures.js';
 
 /**
  * 스펙의 수용 장면을 가짜 어댑터로 끝까지 돌린다.
@@ -77,6 +77,7 @@ function harness(over: Partial<EngineDeps> = {}, config: Partial<ConductorConfig
   const sub = fake('subagent');
   const jiraMoves: string[] = [];
   const deps: EngineDeps = {
+    readShip: noShip,
     config: { ...base, ...config },
     launchers: {
       'orca-worktree': orca.launcher,

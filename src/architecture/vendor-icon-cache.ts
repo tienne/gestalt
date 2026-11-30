@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unzipSync } from 'fflate';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { iconKey, norm } from './vendor-icon-keys.js';
 import type { CloudProvider } from './types.js';
 

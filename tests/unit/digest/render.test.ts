@@ -14,7 +14,7 @@ import {
   LEGACY_THEME_STORAGE_KEY,
   THEME_BOOT_JS,
   THEME_BOOT_JS_SHA256,
-} from '../../../src/digest/theme-color.js';
+} from '#core/core/theme/theme-color.js';
 import { VIEWER_JS, VIEWER_JS_SHA256 } from '../../../src/digest/viewer-js.js';
 import { DIARY_FONT_LINK } from '../../../src/digest/theme-diary.js';
 import { findSegmentIndex, viewerLogic } from '../../../src/digest/viewer-logic.js';

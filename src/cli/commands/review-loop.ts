@@ -8,7 +8,7 @@ import {
   stateDir,
   stateRoot,
   type LoopStateReport,
-} from '../../review-loop/index.js';
+} from '#engine/review-loop/index.js';
 
 /**
  * `gestalt review-loop` — 남의 PR을 반복해 리뷰하는 루프가 쓰는 조회 도구.

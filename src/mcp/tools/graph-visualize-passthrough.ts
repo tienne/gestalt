@@ -1,4 +1,4 @@
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import { GraphVisualizationEngine } from '../../graph-viz/engine.js';
 
 export interface GraphVisualizeInput {

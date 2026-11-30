@@ -9,9 +9,9 @@ import {
   runRelatedPrs,
   runThreeState,
 } from '../../../src/cli/commands/harness-refs-cross-pr.js';
-import { buildFollowUpMarker } from '../../../src/harness-review/follow-up-marker.js';
-import type { GitRunner } from '../../../src/harness-review/three-state.js';
-import type { FollowUpMarker } from '../../../src/harness-review/types.js';
+import { buildFollowUpMarker } from '#engine/harness-review/follow-up-marker.js';
+import type { GitRunner } from '#engine/harness-review/three-state.js';
+import type { FollowUpMarker } from '#engine/harness-review/types.js';
 import { cleanupFakeRepos } from '../../helpers/fake-repo.js';
 import {
   buildFollowUpOrg,

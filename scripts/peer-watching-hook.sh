@@ -50,7 +50,7 @@ fi
 # 붙여 넣으면 cat보다 몇 배 느리다(bash 3.2에서 200KB 입력이 7배)
 INPUT="$(cat)"
 
-# session_id만 꺼낸다. 파일 이름으로 쓰므로 세션 id 꼴(src/peer/locate.ts의 isSessionId)만 받는다
+# session_id만 꺼낸다. 파일 이름으로 쓰므로 세션 id 꼴(packages/core/src/utils/claude-session/locate.ts의 isSessionId)만 받는다
 SID_RE='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9][A-Za-z0-9_-]{0,127})"'
 [[ "$INPUT" =~ $SID_RE ]] || exit 0
 SID="${BASH_REMATCH[1]}"

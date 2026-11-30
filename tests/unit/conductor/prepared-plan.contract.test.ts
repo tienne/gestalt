@@ -8,18 +8,15 @@ import { createCli } from '../../../src/cli/index.js';
 import { changeBotOwner } from '../../../src/conductor/bot-owner.js';
 import { buildWorkerPrompt, chooseWorkerKind } from '../../../src/conductor/launcher.js';
 import { prepareOrderPlan, preparedPlanSourceRef } from '../../../src/conductor/prepared-plan.js';
-import { EventType } from '../../../src/events/types.js';
-import {
-  claimPlanDestination,
-  readPlanDestination,
-} from '../../../src/execute/plan-destination.js';
-import { gestaltPath } from '../../../src/core/home.js';
+import { EventType } from '#core/events/types.js';
+import { claimPlanDestination, readPlanDestination } from '#engine/execute/plan-destination.js';
+import { gestaltPath } from '#core/core/home.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
-import { EventStore } from '../../../src/events/store.js';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { EventStore } from '#core/events/store.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
-import { ExecuteSessionManager } from '../../../src/execute/session.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import type { Order } from '../../../src/conductor/types.js';
 import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
 import { cleanupStateDirs, order as fixtureOrder, tempStateDir, worker } from './fixtures.js';
@@ -401,8 +398,11 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
         preparedPlan: prepared,
       });
       ConductorStore.open(stateDir).addOrder(prior);
-      const moduleUrl = new URL('../../../src/execute/passthrough-engine.ts', import.meta.url).href;
-      const storeUrl = new URL('../../../src/events/store.ts', import.meta.url).href;
+      const moduleUrl = new URL(
+        '../../../packages/engine/src/execute/passthrough-engine.ts',
+        import.meta.url,
+      ).href;
+      const storeUrl = new URL('../../../packages/core/src/events/store.ts', import.meta.url).href;
       const runLocal = () =>
         promisify(execFile)(
           process.execPath,
@@ -590,7 +590,10 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
   it('별도 프로세스에서 착수와 접수가 동시에 목적지를 잡아도 하나만 성공한다', async () => {
     const { sessionId } = fx.plannedSession(undefined, undefined, dir);
     const planId = fx.engine.getSession(sessionId).executionPlan!.planId;
-    const moduleUrl = new URL('../../../src/execute/plan-destination.ts', import.meta.url).href;
+    const moduleUrl = new URL(
+      '../../../packages/engine/src/execute/plan-destination.ts',
+      import.meta.url,
+    ).href;
     const choose = (
       destination: { kind: 'local' } | { kind: 'conductor'; stateDir: string; orderId: string },
     ) =>

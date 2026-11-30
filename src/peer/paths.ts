@@ -1,6 +1,6 @@
 import { chmodSync, lstatSync, mkdirSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
-import { gestaltHome } from '../core/home.js';
+import { gestaltHome } from '#core/core/home.js';
 
 const PEER_HOME_ENV = 'GESTALT_PEER_HOME';
 

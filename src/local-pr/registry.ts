@@ -10,8 +10,8 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { z } from 'zod';
-import { withFileLock } from '../core/file-lock.js';
-import { ensureGestaltHome, gestaltPath } from '../core/home.js';
+import { withFileLock } from '#core/core/file-lock.js';
+import { ensureGestaltHome, gestaltPath } from '#core/core/home.js';
 import { gitCommonDir } from './git.js';
 
 /**

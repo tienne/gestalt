@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig } from '../../../src/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 afterEach(() => {

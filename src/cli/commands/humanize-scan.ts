@@ -6,8 +6,8 @@ import {
   parseRegister,
   scan,
   type ScanReport,
-} from '../../humanize/index.js';
-import { isReadFailure, readInput } from '../../humanize/read-input.js';
+} from '#engine/humanize/index.js';
+import { isReadFailure, readInput } from '#engine/humanize/read-input.js';
 
 export interface HumanizeScanOptions {
   file: string | string[];

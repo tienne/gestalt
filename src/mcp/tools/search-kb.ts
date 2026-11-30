@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { SemanticSearchEngine } from '../../knowledge-base/search.js';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import type { KnowledgeEntryType } from '../../knowledge-base/types.js';
 
 export interface SearchKbInput {

@@ -9,14 +9,11 @@ import {
   collectReferenceCandidates,
   parseRepoDirs,
   type CollectResult,
-} from '../../../src/harness-review/collect.js';
-import {
-  GithubCodeSearchAdapter,
-  orgWildcard,
-} from '../../../src/harness-review/github-code-search.js';
-import { worktreeCloneRoot } from '../../../src/harness-review/related-clones.js';
-import { DETECTION_CACHE_PATH } from '../../../src/harness-review/related-repos.js';
-import type { GhRunner } from '../../../src/review-loop/fetch.js';
+} from '#engine/harness-review/collect.js';
+import { GithubCodeSearchAdapter, orgWildcard } from '#engine/harness-review/github-code-search.js';
+import { worktreeCloneRoot } from '#engine/harness-review/related-clones.js';
+import { DETECTION_CACHE_PATH } from '#engine/harness-review/related-repos.js';
+import type { GhRunner } from '#engine/review-loop/fetch.js';
 import {
   buildIsolatedOrg,
   buildNoRemoteRepo,

@@ -1,9 +1,9 @@
 import { createInterface } from 'node:readline';
-import { loadConfig } from '../../core/config.js';
-import { EventStore } from '../../events/store.js';
-import { createAdapter, createTierAdapter } from '../../llm/factory.js';
-import { InterviewEngine } from '../../interview/engine.js';
-import { logger } from '../../core/logger.js';
+import { loadConfig } from '#core/core/config.js';
+import { EventStore } from '#core/events/store.js';
+import { createAdapter, createTierAdapter } from '#core/llm/factory.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { logger } from '#core/core/logger.js';
 
 export function belowThresholdPrompt(threshold: number): string {
   return `\n⚠️  Resolution is below ${threshold}. Complete anyway? (y/N) `;

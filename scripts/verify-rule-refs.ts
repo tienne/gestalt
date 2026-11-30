@@ -15,20 +15,21 @@ import {
   parseRuleBook,
   s1Ids,
   QUICK_RULES_PATH,
-} from '../src/humanize/index.js';
+} from '#engine/humanize/index.js';
 import {
   countByRule,
   proseLines,
   splitLines,
   DETECTABLE_RULE_IDS,
   TABLE_SCANNED_RULE_IDS,
-} from '../src/humanize/detectors.js';
+} from '#engine/humanize/detectors.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const PLUGIN = join(ROOT, 'plugin');
 const DOCS = join(ROOT, 'docs');
 const SRC = join(ROOT, 'src');
+const PACKAGES = join(ROOT, 'packages');
 const SCRIPTS = join(ROOT, 'scripts');
 const TESTS = join(ROOT, 'tests');
 /** 레포 루트에 흩어져 있는 산문 문서 */
@@ -542,9 +543,19 @@ export function proseTargets(): string[] {
     ...markdownFiles(DOCS),
     ...rootDocs,
     ...sourceFiles(SRC),
+    ...packageSourceDirs().flatMap(sourceFiles),
     ...sourceFiles(SCRIPTS),
     ...sourceFiles(TESTS),
   ];
+}
+
+/** 떼어낸 워크스페이스 패키지의 src와 tests. 루트 src, tests와 똑같이 검사한다 */
+function packageSourceDirs(): string[] {
+  if (!existsSync(PACKAGES)) return [];
+  return readdirSync(PACKAGES, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => ['src', 'tests'].map((dir) => join(PACKAGES, entry.name, dir)))
+    .filter((dir) => existsSync(dir));
 }
 
 function sourceFiles(root: string): string[] {

@@ -2,11 +2,11 @@ import * as path from 'node:path';
 import { generateFromCodeGraph } from '../../knowledge-base/generator.js';
 import { writeKnowledgeBase } from '../../knowledge-base/writer.js';
 import { summarizeEntries } from '../../knowledge-base/summarizer.js';
-import { EmbeddingService } from '../../knowledge-base/embedding.js';
+import { EmbeddingService } from '#core/llm/embedding.js';
 import { saveEmbeddingIndex } from '../../knowledge-base/embedding-index.js';
-import { log } from '../../core/log.js';
-import { createTierAdapter } from '../../llm/factory.js';
-import type { GestaltConfig } from '../../core/config.js';
+import { log } from '#core/core/log.js';
+import { createTierAdapter } from '#core/llm/factory.js';
+import type { GestaltConfig } from '#core/core/config.js';
 import type {
   KnowledgeEntryType,
   EmbeddingEntry,

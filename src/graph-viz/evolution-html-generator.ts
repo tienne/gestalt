@@ -1,5 +1,9 @@
-import type { ExecuteSession } from '../core/types.js';
-import { GRAPH_THEME_HEAD, GRAPH_THEME_JS, graphThemePicker } from './theme.js';
+import type { ExecuteSession } from '#core/core/types.js';
+import {
+  GRAPH_THEME_HEAD,
+  GRAPH_THEME_JS,
+  graphThemePicker,
+} from '#core/core/theme/graph-theme.js';
 
 /**
  * Generates a self-contained HTML page visualizing the evolution history of an execute session.

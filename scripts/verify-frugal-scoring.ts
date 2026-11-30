@@ -20,12 +20,12 @@
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { loadConfig } from '../src/core/config.js';
-import { createTierAdapter } from '../src/llm/factory.js';
-import { ResolutionScorer } from '../src/interview/resolution.js';
-import { RESOLUTION_THRESHOLD } from '../src/core/constants.js';
-import { GestaltPrinciple } from '../src/core/types.js';
-import type { InterviewRound } from '../src/core/types.js';
+import { loadConfig } from '#core/core/config.js';
+import { createTierAdapter } from '#core/llm/factory.js';
+import { ResolutionScorer } from '#engine/interview/resolution.js';
+import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import type { InterviewRound } from '#core/core/types.js';
 
 interface Requirement {
   id: string;

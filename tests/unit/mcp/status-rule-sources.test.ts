@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loadConfig } from '../../../src/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { buildStatusConfigInfo } from '../../../src/mcp/tools/status.js';
 
 /**

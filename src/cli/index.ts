@@ -1,5 +1,5 @@
 import { Command, Option } from 'commander';
-import type { ClientType } from '../execute/rule-writer.js';
+import type { ClientType } from '#engine/execute/rule-writer.js';
 import { DEFAULT_ARCHIVE_DAYS } from '../conductor/archive.js';
 import { interviewCommand } from './commands/interview.js';
 import { specCommand } from './commands/spec.js';
@@ -113,7 +113,7 @@ import {
   lensNotesCommand,
   lensPanelsCommand,
 } from './commands/lens.js';
-import { getVersion } from '../core/version.js';
+import { getVersion } from '#core/core/version.js';
 import {
   prCheckoutCommand,
   prCloseCommand,

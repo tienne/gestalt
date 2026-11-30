@@ -8,7 +8,7 @@ import {
   waitForCi,
   type CiWaitDeps,
   type CmdResult,
-} from '../../../src/ship/ci.js';
+} from '#engine/ship/ci.js';
 
 const JOB_LINK = 'https://github.com/o/r/actions/runs/111/job/222';
 

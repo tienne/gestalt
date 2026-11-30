@@ -7,10 +7,10 @@ import { mkdtempSync, writeFileSync, rmSync, mkdirSync, existsSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { DETECTABLE_RULE_IDS, reportRegisterStats } from '../../../src/humanize/detectors.js';
-import { parseRuleBook, s1Ids } from '../../../src/humanize/rules.js';
-import { formatScan, scan } from '../../../src/humanize/scan.js';
-import { EXIT_CODE } from '../../../src/humanize/check.js';
+import { DETECTABLE_RULE_IDS, reportRegisterStats } from '#engine/humanize/detectors.js';
+import { parseRuleBook, s1Ids } from '#engine/humanize/rules.js';
+import { formatScan, scan } from '#engine/humanize/scan.js';
+import { EXIT_CODE } from '#engine/humanize/check.js';
 import { SCAN_EXIT, humanizeScanCommand } from '../../../src/cli/commands/humanize-scan.js';
 
 const book = parseRuleBook();

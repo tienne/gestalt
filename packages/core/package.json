@@ -1,0 +1,47 @@
+{
+  "name": "@gestalt/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gestalt 공용 기반 모듈. 따로 배포하지 않고 @tienne/gestalt 빌드에 함께 실린다",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "exports": {
+    "./src/*": "./src/*"
+  },
+  "imports": {
+    "#core/*": "./src/*"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "@xenova/transformers": "^2.17.2",
+    "better-sqlite3": "^13.0.3",
+    "chokidar": "^4.0.3",
+    "dotenv": "^17.3.1",
+    "node-notifier": "^10.0.1",
+    "openai": "^6.27.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.13.10",
+    "@types/node-notifier": "^8.0.5",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  },
+  "nx": {
+    "targets": {
+      "typecheck": {
+        "inputs": [
+          "{projectRoot}/src/**/*",
+          "{projectRoot}/tsconfig.json",
+          "{projectRoot}/package.json",
+          "{workspaceRoot}/tsconfig.json",
+          "sharedGlobals"
+        ]
+      }
+    }
+  }
+}

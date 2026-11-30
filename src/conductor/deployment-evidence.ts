@@ -1,5 +1,5 @@
 import matter from 'gray-matter';
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import type { GhAccounts } from './adapters.js';
 import { execRunner, type CommandRunner } from './launcher.js';
 import type { ApprovedDeployment, Gate } from './types.js';

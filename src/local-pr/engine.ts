@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { EventStore } from '../events/store.js';
-import type { IEventStore } from '../events/store.js';
+import { EventStore } from '#core/events/store.js';
+import type { IEventStore } from '#core/events/store.js';
 import * as git from './git.js';
 import { unresolvedCount } from './policy.js';
 import { PrEvent, PullRequestRepository } from './repository.js';

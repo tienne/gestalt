@@ -9,7 +9,7 @@ import {
   unresolvedCount,
 } from '../../../src/local-pr/policy.js';
 import type { PullRequest } from '../../../src/local-pr/types.js';
-import type { ContinuityVerdict, ReviewIssue } from '../../../src/core/types.js';
+import type { ContinuityVerdict, ReviewIssue } from '#core/core/types.js';
 
 /**
  * 호출하는 쪽이 셋이고 산문이 셋 더 있는 규칙들이다.

@@ -21,7 +21,7 @@ import {
 } from '../../../src/digest/server.js';
 import type { SendResult } from '../../../src/digest/session-request.js';
 import { DIARY_FONT_LINK } from '../../../src/digest/theme-diary.js';
-import { THEME_BOOT_JS_SHA256 } from '../../../src/digest/theme-color.js';
+import { THEME_BOOT_JS_SHA256 } from '#core/core/theme/theme-color.js';
 import { VIEWER_JS, VIEWER_JS_SHA256 } from '../../../src/digest/viewer-js.js';
 import { viewerLogic } from '../../../src/digest/viewer-logic.js';
 import { lensTranscript } from '../lens/fixture.js';

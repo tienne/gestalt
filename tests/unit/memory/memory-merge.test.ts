@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { ProjectMemory } from '../../../src/core/types.js';
-import { mergeMemory, runMemoryMergeDriver } from '../../../src/memory/memory-merge.js';
+import type { ProjectMemory } from '#core/core/types.js';
+import { mergeMemory, runMemoryMergeDriver } from '#core/memory/memory-merge.js';
 import { memoryMergeCommand } from '../../../src/cli/commands/memory-merge.js';
 import { createCli } from '../../../src/cli/index.js';
 

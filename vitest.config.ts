@@ -1,7 +1,16 @@
 import { configDefaults, defineConfig } from 'vitest/config';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'path';
 
 const CONTRACT = '**/*.contract.test.ts';
+
+// 워크스페이스 패키지 테스트도 여기서 함께 모아 CI 샤딩과 커버리지, test:related가 한 번에 본다.
+// pnpm gate는 Nx가 패키지마다 test 타깃을 따로 돌리므로 루트 프로젝트 몫에서는 빼서 두 번 돌지 않게 한다
+const ROOT_PROJECT = (
+  JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as { name: string }
+).name;
+const RUN_BY_NX_FOR_ROOT = process.env['NX_TASK_TARGET_PROJECT'] === ROOT_PROJECT;
+const TEST_ROOTS = RUN_BY_NX_FOR_ROOT ? ['tests'] : ['tests', 'packages/*/tests'];
 
 // 루트에서 끈 isolate가 프로젝트에도 그대로 내려가서 프로젝트마다 다시 켠다. 여기 값은 프로세스 재사용과 상관없고
 // 워커가 파일마다 모듈 캐시와 vi.mock을 비우는 데만 쓰인다. 끄면 앞 파일의 mock과 모듈 상태가 다음 파일로 넘어간다
@@ -9,7 +18,9 @@ const RESET_MODULES_PER_FILE = { forks: { isolate: true } };
 
 // 한 프로세스에서 같은 모듈을 파일마다 다시 읽으면 v8 커버리지가 뒤 파일 몫을 일부 놓쳐 전체가 2%p쯤 낮게 나온다.
 // 커버리지를 켤 때는 재사용으로 줄어드는 시간도 8%뿐이라 파일마다 프로세스를 새로 띄운다
-const COVERAGE = process.argv.some((arg) => arg === '--coverage' || arg.startsWith('--coverage.enabled'));
+const COVERAGE = process.argv.some(
+  (arg) => arg === '--coverage' || arg.startsWith('--coverage.enabled'),
+);
 
 export default defineConfig({
   test: {
@@ -28,8 +39,8 @@ export default defineConfig({
     setupFiles: ['tests/env-setup.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.ts', 'scripts/**/*.ts'],
-      exclude: ['src/**/types.ts', 'src/index.ts'],
+      include: ['src/**/*.ts', 'packages/*/src/**/*.ts', 'scripts/**/*.ts'],
+      exclude: ['src/**/types.ts', 'packages/*/src/**/types.ts', 'src/index.ts'],
       reporter: ['text', 'json-summary', 'lcov'],
     },
     projects: [
@@ -38,7 +49,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           poolOptions: RESET_MODULES_PER_FILE,
-          include: ['tests/**/*.test.ts'],
+          include: TEST_ROOTS.map((dir) => `${dir}/**/*.test.ts`),
           exclude: [...configDefaults.exclude, CONTRACT],
         },
       },
@@ -51,7 +62,7 @@ export default defineConfig({
           // CI test 단계가 222초에서 255~304초로 늘었다
           name: 'contract',
           poolOptions: RESET_MODULES_PER_FILE,
-          include: [`tests/${CONTRACT}`],
+          include: TEST_ROOTS.map((dir) => `${dir}/${CONTRACT}`),
         },
       },
     ],

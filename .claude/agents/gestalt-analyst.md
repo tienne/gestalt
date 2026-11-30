@@ -19,14 +19,14 @@ Gestalt TypeScript 프로젝트의 아키텍처를 깊이 이해하고, 요청�
 변경 요청이 오면 다음 레이어를 순서대로 확인한다:
 
 ```
-1. src/core/types.ts          — 새 타입/인터페이스 정의
-2. src/events/types.ts        — 이벤트 타입 (SNAKE_UPPER_CASE 상수)
-3. src/*/session.ts           — 세션 상태 필드 추가
-4. src/*/passthrough-engine.ts — Passthrough 비즈니스 로직
+1. packages/core/src/core/types.ts   — 새 타입/인터페이스 정의
+2. packages/core/src/events/types.ts — 이벤트 타입 (SNAKE_UPPER_CASE 상수)
+3. packages/engine/src/*/session.ts — 세션 상태 필드 추가
+4. packages/engine/src/*/passthrough-engine.ts — Passthrough 비즈니스 로직
 5. src/mcp/tools/*.ts         — MCP 핸들러 (switch case 추가)
 6. src/mcp/schemas.ts         — Zod 입력 스키마
-7. tests/unit/**/*.test.ts    — 단위 테스트
-8. tests/integration/*.test.ts — 통합 테스트 (필요 시)
+7. packages/*/tests/unit/**/*.test.ts, tests/unit/**/*.test.ts — 단위 테스트 (배치 기준은 docs/module-boundaries.md)
+8. packages/*/tests/integration/*.test.ts, tests/integration/*.test.ts — 통합 테스트 (필요 시)
 ```
 
 ## 작업 원칙
@@ -47,7 +47,7 @@ Gestalt TypeScript 프로젝트의 아키텍처를 깊이 이해하고, 요청�
 ## 영향 파일
 | 파일 | 변경 이유 | 변경 유형 |
 |------|----------|---------|
-| src/core/types.ts | XxxResult 타입 추가 | 신규 |
+| packages/core/src/core/types.ts | XxxResult 타입 추가 | 신규 |
 | ... | ... | ... |
 
 ## 레퍼런스 코드

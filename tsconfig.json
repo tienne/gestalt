@@ -26,6 +26,6 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*", "bin/**/*", "scripts/**/*"],
+  "include": ["src/**/*", "packages/*/src/**/*", "bin/**/*", "scripts/**/*"],
   "exclude": ["node_modules", "dist", "tests"]
 }

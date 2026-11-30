@@ -48,7 +48,7 @@ describe('runGateFast', () => {
     expect(runGateFast(['plugin/skills/a/SKILL.md'], ['verify:a'], run)).toBe(0);
     expect(calls.slice(1)).toEqual([
       'pnpm run verify:a',
-      'pnpm exec vitest run --project unit tests/unit/skills/ tests/unit/agent/',
+      'pnpm exec vitest run --project unit tests/unit/skills/ tests/unit/agent/ packages/engine/tests/unit/skills/',
     ]);
   });
 

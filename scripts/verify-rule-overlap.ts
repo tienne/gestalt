@@ -21,7 +21,7 @@ import {
   RULE_DETECTORS,
   type OverlapReport,
   type RuleEntry,
-} from '../src/humanize/overlap.js';
+} from '#engine/humanize/overlap.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');

@@ -15,7 +15,7 @@ import {
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { isAccountName } from './account-name.js';
 import {
   fileOverlaps,
@@ -128,7 +128,8 @@ export interface EngineDeps {
   slack?: SlackClient;
   accounts?: AccountSwitcher;
   bypass?: BypassHandlers;
-  readShip?: ShipReader;
+  /** ship 체크포인트를 읽는다. 로컬 PR 대조는 conductor가 import할 수 없어 CLI가 넣은 reader를 받는다 */
+  readShip: ShipReader;
   env?: NodeJS.ProcessEnv;
   /** 워크트리에서 고친 파일을 구할 때 쓰는 git 실행기. 테스트가 바꿔 끼운다 */
   gitRunner?: CommandRunner;
@@ -460,7 +461,7 @@ async function runTick(
     report.escalated.push(...stale.escalated.map((g) => g.id));
     for (const d of prepareResumes(store, {
       maxResumeAttempts: deps.config.maxResumeAttempts,
-      ...(deps.readShip ? { readShip: deps.readShip } : {}),
+      readShip: deps.readShip,
     })) {
       if (d.kind === 'escalate') report.escalated.push(d.gate.id);
     }

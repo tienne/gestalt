@@ -6,7 +6,7 @@
 
 `nx` 24.x를 devDependency로만 넣었다. `@nx/*` 플러그인 패키지와 `nx.json`의 `plugins` 추론은 쓰지 않는다. `project.json`도 없다.
 
-프로젝트는 루트 패키지 하나고 태스크는 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
+프로젝트는 루트 패키지(`@tienne/gestalt`)와 워크스페이스 패키지 `packages/core`(`@gestalt/core`), `packages/engine`(`@gestalt/engine`) 셋이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
 
 설정은 전부 루트 `nx.json`에 있다. 루트 `package.json`에는 Nx가 이 패키지를 프로젝트로 알아보는 데 필요한 빈 선언만 넣었다.
 
@@ -32,6 +32,7 @@ NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-
 - 한 번에 최대 셋이 같이 돈다. `nx.json`의 `parallel: 3`이 정한다.
 - test와 test:plugin-install은 build 뒤에 돈다(`dependsOn`). `dist/bin/gestalt.js`를 띄우는 테스트가 있어서다.
 - 이 둘은 다른 태스크와 같이 돌지 않고 혼자 돈다(`parallelism: false`). 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트가 있어서다.
+- test는 프로젝트마다 따로 돈다. `@gestalt/core`와 `@gestalt/engine`은 각 패키지의 `vitest.config.ts`로 자기 테스트만 돈다. 루트는 Nx가 부를 때만(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 빼고 돈다. Nx 없이 루트에서 `pnpm test`를 부르면(CI가 이렇게 돈다) 패키지 테스트까지 한 번에 돈다.
 - `--nxBail`은 하나가 실패하면 아직 시작 안 한 태스크를 건너뛴다. 같이 돌던 태스크는 끝까지 돈다. 종료 코드는 0이 아니다.
 - `--output-style=static`은 태스크가 끝날 때마다 출력을 한 덩어리로 찍는다. 그래서 test가 도는 몇 분 동안은 화면이 조용하다.
 
@@ -71,17 +72,17 @@ pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
 |---|---|
 | `default` | 레포 전체 (`{workspaceRoot}/**/*`) |
 | `sharedGlobals` | `package.json`, `pnpm-lock.yaml`, `node --version` 출력 |
-| `tsConfig` | `tsconfig.json`, `tsconfig.build.json` |
-| `source` | `src/`, `bin/`, `benchmarks/` |
+| `tsConfig` | `tsconfig.json`, `tsconfig.build.json`, `packages/*/tsconfig.json` |
+| `source` | `src/`, `packages/*/src/`, `bin/`, `benchmarks/` |
 | `scripts` | `scripts/` |
-| `tests` | `tests/` |
+| `tests` | `tests/`, `packages/*/tests/` |
 | `pluginAssets` | `plugin/` |
 | `schemas` | `schemas/` |
 | `generatedAgents` | 루트 `agents/` |
 | `docs` | `docs/`, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md` |
 | `allCode` | 레포 전체의 `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx` 파일 |
 | `lintConfig` | `eslint.config.js` |
-| `testConfig` | `vitest.config.ts`, `vitest.plugin-install.config.ts` |
+| `testConfig` | `vitest.config.ts`, `packages/*/vitest.config.ts`, `vitest.plugin-install.config.ts` |
 | `formatConfig` | `.prettierrc.json`, `.prettierignore`, `.editorconfig` |
 
 | 타깃 | 캐시 | 입력 | outputs | dependsOn |
@@ -99,6 +100,8 @@ build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `sc
 `lintConfig`와 `testConfig`가 가리키는 파일은 `allCode`와 `default`의 글롭에도 걸린다. 설정 파일이 입력이라는 게 `nx.json`에서 바로 보이게 이름을 따로 붙였다.
 
 typecheck와 build는 src가 import하는 `benchmarks/`의 ts도 읽는다. `source`에 `benchmarks/`가 들어 있는 이유다.
+
+위 표는 루트 프로젝트 몫이다. `packages/core`와 `packages/engine`의 typecheck는 그 패키지 `src`만 검사하므로 각 `package.json`의 `nx.targets.typecheck.inputs`에서 입력을 좁힌다. 자기 `src`와 `tsconfig.json`, `package.json`, 루트 `tsconfig.json`, `sharedGlobals`를 보고 engine은 core의 `src`와 `package.json`을 더 본다. 그래서 루트 `src`만 고치면 두 패키지의 typecheck는 캐시에서 나오고 core를 고치면 둘 다 다시 돈다.
 
 Nx가 알아서 처리하는 것도 있다.
 
@@ -121,12 +124,12 @@ pnpm exec nx show target inputs @tienne/gestalt:build
 끈다(`useDaemonProcess: false`). 근거는 이렇다.
 
 - 데몬은 워크스페이스 루트마다 하나씩 뜬다. 이 레포는 워크트리를 여러 개 쓰는데 워크트리마다 약 156MB짜리 프로세스가 남는다.
-- 프로젝트가 하나라 그래프 계산이 싸다.
+- 프로젝트가 셋뿐이라 그래프 계산이 싸다.
 - `nx show projects`로 재 보니 데몬을 끄면 0.75~0.79초, 켜면 0.35~0.76초였다(nx 24.1.0). 줄어드는 시간이 호출당 0.4초 안쪽인데 `pnpm gate`는 분 단위로 돈다.
 
 ## .env 로딩
 
-Nx는 기본으로 루트의 `.env`, `.env.local`, `.env.<타깃>`을 태스크 환경변수로 넣는다. 이 레포는 `src/core/config.ts`가 `.env`만 직접 읽는다. Nx가 `.env.local`까지 넣으면 API 키가 있느냐에 따라 Passthrough가 갈리는 테스트가 `pnpm gate`에서만 다르게 돌 수 있다. 그래서 gate 스크립트에서 `NX_LOAD_DOT_ENV_FILES=false`로 껐다.
+Nx는 기본으로 루트의 `.env`, `.env.local`, `.env.<타깃>`을 태스크 환경변수로 넣는다. 이 레포는 `packages/core/src/core/config.ts`가 `.env`만 직접 읽는다. Nx가 `.env.local`까지 넣으면 API 키가 있느냐에 따라 Passthrough가 갈리는 테스트가 `pnpm gate`에서만 다르게 돌 수 있다. 그래서 gate 스크립트에서 `NX_LOAD_DOT_ENV_FILES=false`로 껐다.
 
 `nx.json`에는 이 옵션 자리가 없어 스크립트 앞에 둔다. `pnpm exec nx run`처럼 Nx를 직접 부를 때는 이 값이 안 붙는다.
 

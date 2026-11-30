@@ -541,7 +541,11 @@ export const SCREENS: ScreenEntry[] = [
     name: 'Code Graph',
     phase: 2,
     survey: 'code-graph',
-    files: ['src/graph-viz/html-generator.ts', 'src/graph-viz/theme.ts', 'src/graph-viz/server.ts'],
+    files: [
+      'src/graph-viz/html-generator.ts',
+      'packages/core/src/core/theme/graph-theme.ts',
+      'src/graph-viz/server.ts',
+    ],
     entry: 'ges_graph_visualize',
     colorRoles: [...BASE_ROLES, 'series-2', 'series-3', 'series-4', 'series-5'],
     visuals: ['node-graph'],
@@ -564,7 +568,10 @@ export const SCREENS: ScreenEntry[] = [
     name: 'Execute Evolution',
     phase: 2,
     survey: 'execute-evolution',
-    files: ['src/graph-viz/evolution-html-generator.ts', 'src/graph-viz/theme.ts'],
+    files: [
+      'src/graph-viz/evolution-html-generator.ts',
+      'packages/core/src/core/theme/graph-theme.ts',
+    ],
     entry: 'ges_execute evolve 결과 HTML',
     colorRoles: [
       ...BASE_ROLES,
@@ -710,7 +717,7 @@ export const SCREENS: ScreenEntry[] = [
       'components 패널은 CSS 없이 호스트 Tone(neutral, accent, success, warning, danger)만 받는다. info 역할은 accent로 그린다',
     ],
     evidence: [
-      '주문 상태 색을 src/visual-system/status.ts의 ORDER_STATUS_ROLE 하나로 모으고 플러그인 STATUS_TONE이 같은 표를 따르는지 레포 테스트로 비교한다. 바뀐 값은 done 하나(neutral에서 success)다',
+      '주문 상태 색을 packages/core/src/core/theme/status.ts의 ORDER_STATUS_ROLE 하나로 모으고 플러그인 STATUS_TONE이 같은 표를 따르는지 레포 테스트로 비교한다. 바뀐 값은 done 하나(neutral에서 success)다',
       '레포 타일은 사람이 필요하면 warning 테두리, 진행 중이면 accent 테두리로 그대로 둔다. 확인 대기와 배포 대기 수, 주문을 눌러 워커 워크트리로 이동하는 동작은 바뀌지 않았다',
       'Orca plugin test 189개 통과, plugin check 패널 4개와 에디터 2개 오류와 경고 0건',
     ],

@@ -97,6 +97,71 @@ importers:
         specifier: ^3.0.9
         version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(tsx@4.21.0)(yaml@2.9.0)
 
+  packages/core:
+    dependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^0.39.0
+        version: 0.39.0
+      '@xenova/transformers':
+        specifier: ^2.17.2
+        version: 2.17.2
+      better-sqlite3:
+        specifier: ^13.0.3
+        version: 13.0.3
+      chokidar:
+        specifier: ^4.0.3
+        version: 4.0.3
+      dotenv:
+        specifier: ^17.3.1
+        version: 17.3.1
+      node-notifier:
+        specifier: ^10.0.1
+        version: 10.0.1
+      openai:
+        specifier: ^6.27.0
+        version: 6.27.0(ws@8.23.0)(zod@3.25.76)
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+    devDependencies:
+      '@types/better-sqlite3':
+        specifier: ^7.6.13
+        version: 7.6.13
+      '@types/node':
+        specifier: ^22.13.10
+        version: 22.19.15
+      '@types/node-notifier':
+        specifier: ^8.0.5
+        version: 8.0.5
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(tsx@4.21.0)(yaml@2.9.0)
+
+  packages/engine:
+    dependencies:
+      '@gestalt/core':
+        specifier: workspace:*
+        version: link:../core
+      gray-matter:
+        specifier: ^4.0.3
+        version: 4.0.3
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.10
+        version: 22.19.15
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(tsx@4.21.0)(yaml@2.9.0)
+
 packages:
 
   '@ampproject/remapping@2.3.0':

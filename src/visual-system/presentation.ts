@@ -1,6 +1,6 @@
-import { COLOR_RESOLVER_JS } from './color-resolver-js.js';
-import { COLOR_CATALOG, type ThemeSelection } from './color.js';
-import { MOTION_CSS_VARS } from './css.js';
+import { COLOR_RESOLVER_JS } from '#core/core/theme/color-resolver-js.js';
+import { COLOR_CATALOG, type ThemeSelection } from '#core/core/theme/color.js';
+import { MOTION_CSS_VARS } from '#core/core/theme/css.js';
 import { themeRuntimeJs } from './runtime.js';
 
 /**

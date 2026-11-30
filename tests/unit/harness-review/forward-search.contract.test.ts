@@ -10,8 +10,8 @@ import {
   forwardSearch,
   FORWARD_SEARCH_LIMITATIONS,
   MAX_PR_LOOKUPS,
-} from '../../../src/harness-review/forward-search.js';
-import { REFERENCE_CANDIDATE_KINDS } from '../../../src/harness-review/types.js';
+} from '#engine/harness-review/forward-search.js';
+import { REFERENCE_CANDIDATE_KINDS } from '#engine/harness-review/types.js';
 
 afterEach(cleanupFakeRepos);
 

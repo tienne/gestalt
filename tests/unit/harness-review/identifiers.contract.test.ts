@@ -11,8 +11,8 @@ import {
   isRuleDocPath,
   parseUnifiedDiff,
   ruleIdOfDefinitionLine,
-} from '../../../src/harness-review/identifiers.js';
-import type { Identifier } from '../../../src/harness-review/types.js';
+} from '#engine/harness-review/identifiers.js';
+import type { Identifier } from '#engine/harness-review/types.js';
 import { cleanupFakeRepos, createCommitPair, createFakeRepo } from '../../helpers/fake-repo.js';
 
 afterEach(cleanupFakeRepos);

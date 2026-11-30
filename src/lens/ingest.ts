@@ -19,8 +19,8 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { log } from '../core/log.js';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { log } from '#core/core/log.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { isPrivateAddress } from '../research/source-create.js';
 import {
   LENS_SOURCE_SCHEMA_VERSION,

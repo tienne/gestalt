@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { EventStore } from '../../../src/events/store.js';
-import { AgentRegistry } from '../../../src/agent/registry.js';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
-import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
+import { EventStore } from '#core/events/store.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
 import { handleInterviewPassthrough } from '../../../src/mcp/tools/interview-passthrough.js';
 import { handleSpecPassthrough } from '../../../src/mcp/tools/spec-passthrough.js';
-import { BANNED_SURFACE_TERMS, DEEP_PROMPT_KEYS } from '../../../src/gestalt/surface-labels.js';
+import { BANNED_SURFACE_TERMS, DEEP_PROMPT_KEYS } from '#core/gestalt/surface-labels.js';
 
 /**
  * LeakTest — 사용자에게 나가는 MCP 응답 문자열에 게슈탈트 원리 용어가

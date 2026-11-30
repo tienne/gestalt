@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve, sep } from 'node:path';
 import { CodeGraphStore } from '../storage.js';
 import { buildCoChangeLookup } from '../cochange.js';
 import { NodeKind } from '../types.js';
-import { logger } from '../../core/logger.js';
+import { logger } from '#core/core/logger.js';
 import { isHooksEnabled } from './settings.js';
 import { tokenizePrompt } from './rank.js';
 import { evidenceLabel, rankPointers } from './pointers.js';

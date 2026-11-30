@@ -4,8 +4,8 @@ import { isIP } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { ValidationError } from '../core/errors.js';
-import { err, ok, type Result } from '../core/result.js';
+import { ValidationError } from '#core/core/errors.js';
+import { err, ok, type Result } from '#core/core/result.js';
 import {
   parseSourceMd,
   SOURCE_AXES,

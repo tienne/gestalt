@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { findClaudeProjectMemoryDirs, type ExecGit } from '../utils/claude-projects.js';
+import { findClaudeProjectMemoryDirs, type ExecGit } from '#core/utils/claude-projects.js';
 import type { Visibility } from './types.js';
 
 export interface ContextCandidate {

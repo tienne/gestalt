@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { THEME_SWITCH_JS } from './theme-color.js';
+import { THEME_SWITCH_JS } from '#core/core/theme/theme-color.js';
 
 /** 탭, 기능 탐색, 대상별 필터를 단일 HTML 안에서 처리한다. 원문은 다시 쓰지 않는다. */
 export const PRD_VIEWER_JS = `(function(){

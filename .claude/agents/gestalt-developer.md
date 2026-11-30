@@ -51,7 +51,7 @@ case 'xxx': {
 
 ### 이벤트 타입
 ```typescript
-// src/events/types.ts
+// packages/core/src/events/types.ts
 export const XXX_STARTED = 'XXX_STARTED';
 export const XXX_COMPLETED = 'XXX_COMPLETED';
 
@@ -60,7 +60,7 @@ eventStore.append('execute', sessionId, EVENT_TYPES.XXX_STARTED, payload);
 ```
 
 ### 에러 타입
-`src/core/errors.ts`의 `GestaltError` 서브클래스를 사용한다.
+`packages/core/src/core/errors.ts`의 `GestaltError` 서브클래스를 사용한다.
 
 ### Result 모나드
 성공/실패를 `Result<T, E>` 타입으로 반환한다:
@@ -85,7 +85,7 @@ return err(new GestaltError('message'));
 ## 구현된 파일
 | 파일 | 변경 내용 요약 |
 |------|--------------|
-| src/core/types.ts | XxxResult 인터페이스 추가 |
+| packages/core/src/core/types.ts | XxxResult 인터페이스 추가 |
 | ... | ... |
 
 ## 주요 결정사항

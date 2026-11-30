@@ -1,9 +1,9 @@
-import { loadConfig } from '../../core/config.js';
-import { EventStore } from '../../events/store.js';
-import { createAdapter, createTierAdapter } from '../../llm/factory.js';
-import { InterviewEngine } from '../../interview/engine.js';
-import { SpecGenerator } from '../../spec/generator.js';
-import { logger } from '../../core/logger.js';
+import { loadConfig } from '#core/core/config.js';
+import { EventStore } from '#core/events/store.js';
+import { createAdapter, createTierAdapter } from '#core/llm/factory.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { SpecGenerator } from '#engine/spec/generator.js';
+import { logger } from '#core/core/logger.js';
 
 export async function specCommand(sessionId: string, options: { force?: boolean }): Promise<void> {
   logger.info('cli.spec', { module: 'cli/spec', sessionId, force: options.force ?? false });

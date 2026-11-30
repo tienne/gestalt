@@ -3,7 +3,7 @@ import {
   THEME_BOOT_JS,
   THEME_SWITCH_JS,
   themeSwitchHtml,
-} from '../digest/theme-color.js';
+} from '#core/core/theme/theme-color.js';
 import { boardMarkup, CANVAS_CSS, CANVAS_JS } from './canvas-view.js';
 import type { BasisKind, EvidenceRef } from './evidence.js';
 import { metricCasesByProduct, type Capture, type Finding, type Research } from './schema.js';

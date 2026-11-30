@@ -68,9 +68,9 @@ import {
   type BotHandoffRecord,
   type BotOwner,
 } from '../../conductor/bot-owner.js';
-import { loadConfig, WAIT_MAX_SEC_LIMIT } from '../../core/config.js';
-import { getVersion } from '../../core/version.js';
-import { writeJsonAtomic } from '../../core/json-file.js';
+import { loadConfig, WAIT_MAX_SEC_LIMIT } from '#core/core/config.js';
+import { getVersion } from '#core/core/version.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import {
   fileDeploySource,
   fileQueue,
@@ -165,9 +165,11 @@ import {
   takeOver,
   type HumanOwnedChange,
 } from '../../conductor/ownership.js';
-import { resolveParentWorktree } from '../../conductor/parent-worktree.js';
+import { resolveParentWorktree } from '#core/utils/parent-worktree.js';
 import { normalizePrRef } from '../../conductor/pr-ref.js';
-import { saveSkillCheckpoint } from '../../conductor/resume.js';
+import { saveSkillCheckpoint, type ShipReader } from '../../conductor/resume.js';
+import { checkCheckpoint, defaultObserveDeps } from '#engine/ship/checkpoint.js';
+import { readLocalPrForShip } from '../../local-pr/ship-lookup.js';
 import {
   currentSessionTab,
   nameConductorTab,
@@ -226,6 +228,10 @@ import {
   type OrderScope,
   type WorkerKind,
 } from '../../conductor/types.js';
+
+/** ship 체크포인트를 읽을 때 로컬 PR까지 대조한다. conductor는 local-pr를 import하지 않아서 여기서 끼운다 */
+export const shipReader: ShipReader = (dir) =>
+  checkCheckpoint(dir, defaultObserveDeps(readLocalPrForShip));
 
 /**
  * `gestalt conductor` — 컨덕터 스킬과 워커가 실행 상태 저장소를 읽고 쓰는 명령.
@@ -1118,6 +1124,7 @@ async function runConductorTick(
   const archive = dailyArchiveFor(ctx.config, ctx.store.dir, archiveSettleMs);
   const deps: EngineDeps = {
     config: ctx.config,
+    readShip: shipReader,
     ...launchersFor(ctx, process.env),
     jira: hostJiraClient(deferred),
     slack: hostSlackClient(deferred),
@@ -1830,16 +1837,20 @@ export function conductorCheckpointSaveCommand(opts: ConductorCheckpointSaveOpti
   run(() => {
     assertOwnWorkerId(opts.worker);
     const ctx = open(opts);
-    const cp = saveSkillCheckpoint(ctx.store, {
-      workerId: opts.worker,
-      skill: opts.skill,
-      next: opts.next,
-      ...(opts.phase ? { phase: opts.phase } : {}),
-      ...(opts.round !== undefined ? { round: nonNegativeInt(opts.round, '--round') } : {}),
-      ...(opts.done ? { completedSkills: list(opts.done) } : {}),
-      ...(opts.shipDir ? { shipDir: opts.shipDir } : {}),
-      ...(opts.ref?.length ? { refs: opts.ref } : {}),
-    });
+    const cp = saveSkillCheckpoint(
+      ctx.store,
+      {
+        workerId: opts.worker,
+        skill: opts.skill,
+        next: opts.next,
+        ...(opts.phase ? { phase: opts.phase } : {}),
+        ...(opts.round !== undefined ? { round: nonNegativeInt(opts.round, '--round') } : {}),
+        ...(opts.done ? { completedSkills: list(opts.done) } : {}),
+        ...(opts.shipDir ? { shipDir: opts.shipDir } : {}),
+        ...(opts.ref?.length ? { refs: opts.ref } : {}),
+      },
+      shipReader,
+    );
     if (opts.json) return print(cp);
     console.log(`체크포인트를 남겼어요: ${cp.skill}${cp.phase ? ` ${cp.phase}` : ''}`);
   });

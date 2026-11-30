@@ -1,4 +1,4 @@
-import { readActiveSession } from '../execute/rule-writer.js';
+import { readActiveSession } from '#engine/execute/rule-writer.js';
 
 export type SessionKind = 'interview' | 'execute';
 

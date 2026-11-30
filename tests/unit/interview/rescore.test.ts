@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
-import { InterviewEngine } from '../../../src/interview/engine.js';
-import { InterviewSessionRepository } from '../../../src/interview/repository.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { InterviewSessionRepository } from '#engine/interview/repository.js';
 import { handleInterviewPassthrough } from '../../../src/mcp/tools/interview-passthrough.js';
-import { buildRescorePrompt } from '../../../src/llm/prompts.js';
-import { loadConfig } from '../../../src/core/config.js';
-import { READINESS_RULE_VERSION } from '../../../src/core/constants.js';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import { GestaltPrinciple } from '../../../src/core/types.js';
-import type { InterviewOptions } from '../../../src/interview/session.js';
-import type { LLMAdapter, LLMRequest, LLMResponse } from '../../../src/llm/types.js';
+import { buildRescorePrompt } from '#core/llm/prompts.js';
+import { loadConfig } from '#core/core/config.js';
+import { READINESS_RULE_VERSION } from '#core/core/constants.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { GestaltPrinciple } from '#core/core/types.js';
+import type { InterviewOptions } from '#engine/interview/session.js';
+import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 
 function uniform(value: number) {
   return {

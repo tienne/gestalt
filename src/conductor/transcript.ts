@@ -9,10 +9,10 @@ import {
   statSync,
   type Stats,
 } from 'node:fs';
-import { maskSecrets } from '../architecture/secret-mask.js';
+import { maskSecrets } from '#core/utils/secret-mask.js';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { cwdSlug, isSessionId } from '../peer/locate.js';
+import { cwdSlug, isSessionId } from '#core/utils/claude-session/locate.js';
 import {
   LAUNCHED_STATUSES,
   SHELL_TOOLS,

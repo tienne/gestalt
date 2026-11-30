@@ -5,7 +5,7 @@ import {
   collectChangedFiles,
   detectPackageManager,
   findCommandMismatches,
-} from '../../../src/execute/structural-commands.js';
+} from '#engine/execute/structural-commands.js';
 import { createFakeRepo, cleanupFakeRepos } from '../../helpers/fake-repo.js';
 
 const SCRIPTS = JSON.stringify({ scripts: { lint: 'x', build: 'x', test: 'x' } });

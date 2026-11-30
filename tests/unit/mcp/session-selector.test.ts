@@ -11,9 +11,9 @@ import {
   type SelectorDeps,
 } from '../../../src/mcp/session-selector.js';
 import { handleStatus } from '../../../src/mcp/tools/status.js';
-import { EventStore } from '../../../src/events/store.js';
-import type { InterviewEngine } from '../../../src/interview/engine.js';
-import type { InterviewSession } from '../../../src/core/types.js';
+import { EventStore } from '#core/events/store.js';
+import type { InterviewEngine } from '#engine/interview/engine.js';
+import type { InterviewSession } from '#core/core/types.js';
 import type { StatusInput } from '../../../src/mcp/schemas.js';
 
 interface TestSession extends SessionRef {

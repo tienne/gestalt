@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import {
   approvedSlackUnrecorded,
   isSlackChannelId,

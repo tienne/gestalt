@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CodeGraphEngine } from '../code-graph/engine.js';
 import { CodeGraphStore } from '../code-graph/storage.js';
-import { findAvailablePort } from './port-finder.js';
+import { findAvailablePort } from '#core/utils/port-finder.js';
 import { GraphVisualizationServer } from './server.js';
 import type { GraphVisualizationResult, GraphVizServerOptions } from './types.js';
 

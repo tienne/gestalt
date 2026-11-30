@@ -1,4 +1,10 @@
-import { DIFF_KINDS, SERIES_CUES, STATUS_CUES, type DiffKind, type StatusKind } from './color.js';
+import {
+  DIFF_KINDS,
+  SERIES_CUES,
+  STATUS_CUES,
+  type DiffKind,
+  type StatusKind,
+} from '#core/core/theme/color.js';
 
 /**
  * 공통 시각화 렌더러. 결과는 문자열 HTML이고 색은 전부 `--gestalt-color-*` 변수로만 쓴다.

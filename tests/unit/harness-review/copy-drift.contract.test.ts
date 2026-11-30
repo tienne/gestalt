@@ -3,13 +3,14 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { syncCoChange } from '../../../src/code-graph/cochange.js';
+import { openCoChangeReader } from '../../../src/code-graph/co-change-reader.js';
 import { CodeGraphStore } from '../../../src/code-graph/storage.js';
 import {
   extractKeyPhrase,
   findCopyDrift,
   findListInsertions,
   summarizeDiff,
-} from '../../../src/harness-review/copy-drift.js';
+} from '#engine/harness-review/copy-drift.js';
 import {
   cleanupFakeRepos,
   commitSeries,
@@ -152,6 +153,7 @@ describe('findCopyDrift — co-change', () => {
       base: baseSha,
       head: headSha,
       codeGraphDbPath: dbPath,
+      openCoChange: openCoChangeReader,
     });
 
     expect(r.coChange.checked).toBe(true);
@@ -186,6 +188,7 @@ describe('findCopyDrift — co-change', () => {
       base: baseSha,
       head: headSha,
       codeGraphDbPath: dbPath,
+      openCoChange: openCoChangeReader,
     });
     expect(r.coChange.checked).toBe(true);
     expect(r.bySource.coChange).toEqual([]);

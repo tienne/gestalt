@@ -1,5 +1,5 @@
-import { PlanRepositoryError } from '../../../core/errors.js';
-import { getConsistencyHint } from '../../../gestalt/surface-labels.js';
+import { PlanRepositoryError } from '#core/core/errors.js';
+import { getConsistencyHint } from '#core/gestalt/surface-labels.js';
 import { resolveSessionId, type SessionRef } from '../../session-selector.js';
 import type { ExecuteInput } from '../../schemas.js';
 

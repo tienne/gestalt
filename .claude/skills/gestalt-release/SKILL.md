@@ -100,7 +100,7 @@ git commit -m "docs(changelog): vX.Y.Z 항목 추가"
 ```bash
 npm version patch   # 또는 minor
 ```
-`postversion` hook이 자동으로 `pnpm run version:sync`를 실행하여 `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/.codex-plugin/plugin.json` 세 매니페스트를 업데이트한다. `src/core/version.ts`는 런타임에 `package.json`을 읽으므로 동기화 대상이 아니다.
+`postversion` hook이 자동으로 `pnpm run version:sync`를 실행하여 `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/.codex-plugin/plugin.json` 세 매니페스트를 업데이트한다. `packages/core/src/core/version.ts`는 런타임에 `package.json`을 읽으므로 동기화 대상이 아니다.
 
 ### 4. 빌드
 ```bash

@@ -1,7 +1,7 @@
-import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { SubTask, ResumeContext, HumanGate } from '../../../core/types.js';
-import { AuditEngine } from '../../../execute/audit-engine.js';
+import type { SubTask, ResumeContext, HumanGate } from '#core/core/types.js';
+import { AuditEngine } from '#engine/execute/audit-engine.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { formatError, parallelHint } from './utils.js';
 import { generateEvolutionHtml } from '../../../graph-viz/evolution-html-generator.js';
-import { computeReadyTaskIds } from '../../../execute/parallel-groups.js';
+import { computeReadyTaskIds } from '#engine/execute/parallel-groups.js';
 
 export function handleStatusAction(
   engine: PassthroughExecuteEngine,

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig } from '../../src/core/config.js';
-import { diagnoseModelAliases } from '../../src/core/model-diagnostics.js';
-import type { InterviewEngine } from '../../src/interview/engine.js';
+import { loadConfig } from '#core/core/config.js';
+import { diagnoseModelAliases } from '#core/core/model-diagnostics.js';
+import type { InterviewEngine } from '#engine/interview/engine.js';
 import { describeClientHost } from '../../src/mcp/client-host.js';
 import { buildStatusConfigInfo, handleStatus } from '../../src/mcp/tools/status.js';
 

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { EventStore } from '../../../src/events/store.js';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
+import { EventStore } from '#core/events/store.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 

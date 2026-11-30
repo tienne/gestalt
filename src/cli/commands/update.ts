@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { checkForUpdates } from '../../core/version.js';
+import { checkForUpdates } from '#core/core/version.js';
 
 export const CODEX_ADD_COMMAND =
   'codex mcp add gestalt --env GESTALT_FOLLOW_PLUGIN=0 -- npx -y @tienne/gestalt serve';

@@ -7,18 +7,12 @@ import {
   buildMcpToolOrg,
   buildReceiveOnlyOrg,
 } from '../../fixtures/harness-repos/scenarios.js';
-import {
-  backwardSearch,
-  MIN_SEARCH_TERM_LENGTH,
-} from '../../../src/harness-review/backward-search.js';
-import { forwardSearch } from '../../../src/harness-review/forward-search.js';
-import {
-  extractIdentifiersFromGit,
-  isHarnessPath,
-} from '../../../src/harness-review/identifiers.js';
-import { isHarnessPath as isHarnessPathFromRelated } from '../../../src/harness-review/related-repos.js';
-import { LocalCloneBackend } from '../../../src/harness-review/search-backend.js';
-import type { Identifier } from '../../../src/harness-review/types.js';
+import { backwardSearch, MIN_SEARCH_TERM_LENGTH } from '#engine/harness-review/backward-search.js';
+import { forwardSearch } from '#engine/harness-review/forward-search.js';
+import { extractIdentifiersFromGit, isHarnessPath } from '#engine/harness-review/identifiers.js';
+import { isHarnessPath as isHarnessPathFromRelated } from '#engine/harness-review/related-repos.js';
+import { LocalCloneBackend } from '#engine/harness-review/search-backend.js';
+import type { Identifier } from '#engine/harness-review/types.js';
 
 afterEach(cleanupFakeRepos);
 

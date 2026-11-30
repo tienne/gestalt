@@ -129,7 +129,7 @@ git은 `%O`(공통 조상), `%A`(현재 브랜치, ours), `%B`(머지해 들어�
 
 ## 관련 파일
 
-- `src/memory/memory-merge.ts` — `mergeMemory()` 순수 함수와 merge driver 구현
+- `packages/core/src/memory/memory-merge.ts` — `mergeMemory()` 순수 함수와 merge driver 구현
 - `src/cli/commands/memory-merge.ts` — `gestalt memory-merge` CLI 진입점
-- `src/core/types.ts` — `ProjectMemory`, `ArchitectureDecision` 타입 정의
+- `packages/core/src/core/types.ts` — `ProjectMemory`, `ArchitectureDecision` 타입 정의
 - `docs/migration-memory-v2.md` — v1 → v2 스키마 마이그레이션 가이드

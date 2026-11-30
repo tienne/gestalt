@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 import {
   GATE_TARGETS,
   findGateTargetProblems,
+  findPackageTestProblems,
   nxCommandOf,
   parseGateTargets,
+  readWorkspacePackages,
 } from '../../../scripts/verify-gate-targets.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -147,5 +149,24 @@ describe('gate 타깃 검사 스크립트', () => {
 
   it('앞 단계가 붙어도 마지막 명령의 타깃만 읽는다', () => {
     expect(parseGateTargets(`tsx scripts/verify-gate-targets.ts && ${gate}`)).toEqual(GATE_TARGETS);
+  });
+});
+
+describe('워크스페이스 패키지 test 스크립트 검사', () => {
+  it('packages 아래 패키지는 전부 test 스크립트가 있다', () => {
+    const packages = readWorkspacePackages(ROOT);
+    expect(packages.map((p) => p.dir)).toEqual(
+      expect.arrayContaining(['packages/core', 'packages/engine']),
+    );
+    expect(findPackageTestProblems(packages)).toEqual([]);
+  });
+
+  it('test 스크립트가 빠진 패키지를 짚는다', () => {
+    const problems = findPackageTestProblems([
+      { dir: 'packages/core', scripts: { test: 'vitest run' } },
+      { dir: 'packages/engine', scripts: { 'test:unit': 'vitest run' } },
+    ]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('packages/engine/package.json에 test 스크립트가 없다');
   });
 });

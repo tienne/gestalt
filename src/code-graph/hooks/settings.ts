@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HOOKS_ENV, parseHooksEnv } from '../../core/hooks-env.js';
+import { HOOKS_ENV, parseHooksEnv } from '#core/core/hooks-env.js';
 
 export { HOOKS_ENV, parseHooksEnv };
 

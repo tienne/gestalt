@@ -25,7 +25,7 @@ import {
   usageLimitInText,
 } from '../../../src/conductor/usage-limit.js';
 import type { Worker, WorkerKind } from '../../../src/conductor/types.js';
-import { cleanupStateDirs, clockedStore, order, tempStateDir, worker } from './fixtures.js';
+import { cleanupStateDirs, clockedStore, order, tempStateDir, worker, noShip } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
 
@@ -173,7 +173,7 @@ describe('오르카 워커 끊김 감지', () => {
       rateLimitResetsAt: '2026-11-01T05:00:00Z',
       rateLimitSource: 'text',
     });
-    expect(prepareResumes(c.store, { maxResumeAttempts: 3 })).toEqual([]);
+    expect(prepareResumes(c.store, { maxResumeAttempts: 3, readShip: noShip })).toEqual([]);
     expect(c.store.order('ord-1')?.status).toBe('running');
   });
 
@@ -199,9 +199,9 @@ describe('오르카 워커 끊김 감지', () => {
     });
     expect(out.stopped.map((w) => w.id)).toEqual(['wrk-1']);
     expect(c.store.worker('wrk-1')?.stopReason).toBe('disconnected');
-    expect(prepareResumes(c.store, { maxResumeAttempts: 3 }).map((d) => d.kind)).toEqual([
-      'resume',
-    ]);
+    expect(
+      prepareResumes(c.store, { maxResumeAttempts: 3, readShip: noShip }).map((d) => d.kind),
+    ).toEqual(['resume']);
   });
 
   it('확인이 실패하면 지금처럼 끊김으로 보고 경고를 남긴다', async () => {
@@ -246,7 +246,7 @@ describe('오르카 워커 끊김 감지', () => {
       staleAfterMs: STALE_MS,
       probe: probeAs(LIMITED),
     });
-    saveSkillCheckpoint(c.store, { workerId: 'wrk-1', skill: 'solve', next: '테스트' });
+    saveSkillCheckpoint(c.store, { workerId: 'wrk-1', skill: 'solve', next: '테스트' }, noShip);
     const w = c.store.worker('wrk-1')!;
     expect(w.status).toBe('running');
     expect(w.stopReason).toBeUndefined();
@@ -256,7 +256,7 @@ describe('오르카 워커 끊김 감지', () => {
   it('깨어난 워커는 저장소를 다시 열어도 running이다', async () => {
     const c = staleOrca();
     await detectStale(c.store, { now: c.now(), staleAfterMs: STALE_MS, probe: probeAs(LIMITED) });
-    saveSkillCheckpoint(c.store, { workerId: 'wrk-1', skill: 'solve', next: '테스트' });
+    saveSkillCheckpoint(c.store, { workerId: 'wrk-1', skill: 'solve', next: '테스트' }, noShip);
     const reopened = ConductorStore.open(c.dir).worker('wrk-1')!;
     expect(reopened.status).toBe('running');
     expect(reopened.stopReason).toBeUndefined();
@@ -278,7 +278,7 @@ describe('오르카 워커 끊김 감지', () => {
   it('한도에 걸린 워커가 보고를 남겨도 running으로 돌아온다', async () => {
     const c = staleOrca();
     await detectStale(c.store, { now: c.now(), staleAfterMs: STALE_MS, probe: probeAs(LIMITED) });
-    const d: EngineDeps = { config, launchers: {}, orcaAvailable: true, env: {} };
+    const d: EngineDeps = { config, launchers: {}, orcaAvailable: true, env: {}, readShip: noShip };
     writeReport(
       inboxDirOf(c.store, d),
       { workerId: 'wrk-1', status: 'progress', summary: '이어서 해요', refs: [] },
@@ -387,7 +387,7 @@ describe('오르카 워커 끊김 감지', () => {
     });
     resolveGate(c.store, out.escalated[0]!.id, 'rejected');
     expect(c.store.order('ord-1')?.status).toBe('cancelled');
-    const d: EngineDeps = { config, launchers: {}, orcaAvailable: true, env: {} };
+    const d: EngineDeps = { config, launchers: {}, orcaAvailable: true, env: {}, readShip: noShip };
     writeReport(
       inboxDirOf(c.store, d),
       { workerId: 'wrk-1', status: 'done', summary: '끝났어요', refs: [] },
@@ -469,7 +469,13 @@ describe('취소된 주문의 보고', () => {
     async (kind) => {
       const c = staleOrca({ kind, handle: '/wt/ord-1' });
       c.store.updateOrder('ord-1', { status: 'cancelled' });
-      const d: EngineDeps = { config, launchers: {}, orcaAvailable: true, env: {} };
+      const d: EngineDeps = {
+        config,
+        launchers: {},
+        orcaAvailable: true,
+        env: {},
+        readShip: noShip,
+      };
       writeReport(
         inboxDirOf(c.store, d),
         { workerId: 'wrk-1', status: 'done', summary: '끝났어요', refs: [] },
@@ -539,6 +545,7 @@ describe('오르카 워커 재개', () => {
     const c = stoppedOrcaOrder();
     const orca = orcaLauncher();
     const d: EngineDeps = {
+      readShip: noShip,
       config,
       launchers: { 'orca-worktree': orca.launcher },
       orcaAvailable: true,
@@ -554,6 +561,7 @@ describe('오르카 워커 재개', () => {
     const c = stoppedOrcaOrder();
     const orca = orcaLauncher(new Error('retained'));
     const d: EngineDeps = {
+      readShip: noShip,
       config,
       launchers: { 'orca-worktree': orca.launcher },
       orcaAvailable: true,
@@ -583,6 +591,7 @@ describe('오르카 워커 재개', () => {
     resolveGate(store, 'gate-1', 'approved');
     const orca = orcaLauncher(new OrcaReleaseLiveError('liveness live'));
     const d: EngineDeps = {
+      readShip: noShip,
       config,
       launchers: { 'orca-worktree': orca.launcher },
       orcaAvailable: true,
@@ -608,6 +617,7 @@ describe('오르카 워커 재개', () => {
     c.advance(config.staleAfterSec * 1000);
     const orca = orcaLauncher();
     const d: EngineDeps = {
+      readShip: noShip,
       config,
       launchers: {
         'orca-worktree': {
@@ -631,6 +641,7 @@ describe('오르카 워커 재개', () => {
     c.advance(config.staleAfterSec * 1000);
     const orca = orcaLauncher();
     const d: EngineDeps = {
+      readShip: noShip,
       config,
       launchers: {
         'orca-worktree': {

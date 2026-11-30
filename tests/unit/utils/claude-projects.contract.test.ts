@@ -7,7 +7,7 @@ import {
   findClaudeProjectMemoryDirs,
   listWorktreePaths,
   normalizeRemoteUrl,
-} from '../../../src/utils/claude-projects.js';
+} from '#core/utils/claude-projects.js';
 import { cleanupFakeRepos, createFakeRepo } from '../../helpers/fake-repo.js';
 
 const tmpRoots: string[] = [];

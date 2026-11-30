@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
-import { gestaltPath } from '../../core/home.js';
+import { gestaltPath } from '#core/core/home.js';
 import { buildDomRedactionScript } from '../../research/pii-dom.js';
 import {
   isVisionAvailable,

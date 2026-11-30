@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CodeGraphEngine } from '../code-graph/engine.js';
 import { NodeKind } from '../code-graph/types.js';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import type { KnowledgeEntry, KnowledgeEntryType } from './types.js';
 
 interface GenerateOptions {

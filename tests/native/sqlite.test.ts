@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { EventStore } from '../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { CodeGraphStore } from '../../src/code-graph/storage.js';
 import { NodeKind } from '../../src/code-graph/types.js';
 import { PeerState } from '../../src/peer/state.js';

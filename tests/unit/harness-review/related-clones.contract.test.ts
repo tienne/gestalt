@@ -7,9 +7,9 @@ import {
   prepareRelatedClones,
   pruneWorktreeClones,
   worktreeCloneRoot,
-} from '../../../src/harness-review/related-clones.js';
-import { LocalCloneBackend } from '../../../src/harness-review/search-backend.js';
-import type { GhRunner } from '../../../src/review-loop/fetch.js';
+} from '#engine/harness-review/related-clones.js';
+import { LocalCloneBackend } from '#engine/harness-review/search-backend.js';
+import type { GhRunner } from '#engine/review-loop/fetch.js';
 import { cleanupFakeRepos, createFakeRepo, type FakeRepo } from '../../helpers/fake-repo.js';
 
 const roots: string[] = [];

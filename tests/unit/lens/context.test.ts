@@ -15,7 +15,7 @@ import { renderDigestHtml } from '../../../src/digest/render-html.js';
 import { renderDigestMarkdown } from '../../../src/digest/render-md.js';
 import { reportKey } from '../../../src/digest/reports.js';
 import { DigestStore } from '../../../src/digest/store.js';
-import { writeJsonAtomic } from '../../../src/core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { attachContext } from '../../../src/lens/attach.js';
 import { buildContextInput } from '../../../src/lens/context-input.js';
 import {

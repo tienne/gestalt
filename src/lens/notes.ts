@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { readRaw } from '../digest/store.js';
 
 /**

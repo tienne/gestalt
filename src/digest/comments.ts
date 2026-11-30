@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { commentIdSchema } from './blocks.js';
 import { youtubeWatchUrl } from './schema.js';
 import { DigestStore, readRaw } from './store.js';

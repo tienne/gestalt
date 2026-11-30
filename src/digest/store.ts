@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { writeJsonAtomic } from '../core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { parseDigest, parseTranscript, type Digest, type Transcript } from './schema.js';
 import { SLUG_PATTERN } from './schema-base.js';
 

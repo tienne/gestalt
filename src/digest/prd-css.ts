@@ -1,5 +1,5 @@
 import { PRD_COPY as C } from './prd-copy.js';
-import { digestThemeCss } from './theme-color.js';
+import { digestThemeCss } from '#core/core/theme/theme-color.js';
 
 const role = (name: string) => `var(--gestalt-color-${name})`;
 const tint = (name: string, pct: number) => `color-mix(in srgb,${role(name)} ${pct}%,transparent)`;

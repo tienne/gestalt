@@ -8,8 +8,8 @@ import {
   saveSkillCheckpoint,
   type ShipReader,
 } from '../../../src/conductor/resume.js';
-import type { ShipCheckpoint } from '../../../src/ship/checkpoint.js';
-import { cleanupStateDirs, clockedStore, order, worker } from './fixtures.js';
+import type { ShipCheckpoint } from '#engine/ship/checkpoint.js';
+import { cleanupStateDirs, clockedStore, order, worker, noShip } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
 
@@ -39,12 +39,16 @@ function running() {
 describe('체크포인트', () => {
   it('끝낸 스킬은 앞 체크포인트와 합치고 ship 단계는 체크포인트 파일에서 읽는다', () => {
     const { store } = running();
-    saveSkillCheckpoint(store, {
-      workerId: 'wrk-1',
-      skill: 'solve',
-      next: '실행',
-      completedSkills: [],
-    });
+    saveSkillCheckpoint(
+      store,
+      {
+        workerId: 'wrk-1',
+        skill: 'solve',
+        next: '실행',
+        completedSkills: [],
+      },
+      noShip,
+    );
     const cp = saveSkillCheckpoint(
       store,
       {
@@ -57,18 +61,26 @@ describe('체크포인트', () => {
       shipAt('2', 1),
     );
     expect(cp).toMatchObject({ phase: '2', round: 1, completedSkills: ['solve'] });
-    const later = saveSkillCheckpoint(store, {
-      workerId: 'wrk-1',
-      skill: 'ship',
-      phase: '3',
-      next: 'PR',
-    });
+    const later = saveSkillCheckpoint(
+      store,
+      {
+        workerId: 'wrk-1',
+        skill: 'ship',
+        phase: '3',
+        next: 'PR',
+      },
+      noShip,
+    );
     expect(later.completedSkills).toEqual(['solve']);
     expect(() =>
-      saveSkillCheckpoint(store, { workerId: 'wrk-1', skill: 'ship', phase: '9', next: 'x' }),
+      saveSkillCheckpoint(
+        store,
+        { workerId: 'wrk-1', skill: 'ship', phase: '9', next: 'x' },
+        noShip,
+      ),
     ).toThrow(/ship 단계/);
     expect(() =>
-      saveSkillCheckpoint(store, { workerId: '../wrk-1', skill: 'solve', next: 'x' }),
+      saveSkillCheckpoint(store, { workerId: '../wrk-1', skill: 'solve', next: 'x' }, noShip),
     ).toThrow(/워커 id 꼴/);
   });
 });
@@ -120,14 +132,18 @@ describe('끊김 감지와 재개', () => {
     for (const n of [2, 3])
       c.store.startWorker(worker('ord-1', { id: `wrk-${n}`, attempt: n, status: 'released' }));
     c.store.updateWorker('wrk-1', { status: 'stopped', stopReason: 'account-changed' });
-    saveSkillCheckpoint(c.store, {
-      workerId: 'wrk-1',
-      skill: 'solve',
-      next: '실행',
-      refs: ['plan.md'],
-    });
+    saveSkillCheckpoint(
+      c.store,
+      {
+        workerId: 'wrk-1',
+        skill: 'solve',
+        next: '실행',
+        refs: ['plan.md'],
+      },
+      noShip,
+    );
 
-    const out = prepareResumes(c.store, { maxResumeAttempts: 2 });
+    const out = prepareResumes(c.store, { maxResumeAttempts: 2, readShip: noShip });
     expect(out.map((d) => `${d.order.id}:${d.kind}`).sort()).toEqual([
       'ord-1:escalate',
       'ord-2:resume',
@@ -137,7 +153,7 @@ describe('끊김 감지와 재개', () => {
     expect(gates[0]?.reason).toMatch(/account-changed/);
     expect(gates[0]?.refs[0]).toMatch(/마지막 체크포인트: solve/);
     expect(c.store.order('ord-1')?.status).toBe('escalated');
-    expect(prepareResumes(c.store, { maxResumeAttempts: 2 })).toEqual([]);
+    expect(prepareResumes(c.store, { maxResumeAttempts: 2, readShip: noShip })).toEqual([]);
 
     c.advance(1000);
     resolveGate(c.store, gates[0]!.id, 'approved');
@@ -147,8 +163,8 @@ describe('끊김 감지와 재개', () => {
   it('체크포인트가 없으면 체인 처음부터 다시 하라고 적는다', () => {
     const c = running();
     c.store.updateWorker('wrk-1', { status: 'stopped', stopReason: 'orca-issue' });
-    prepareResumes(c.store, { maxResumeAttempts: 3 });
-    const launch = resumeLaunchFor(c.store, c.store.order('ord-1')!);
+    prepareResumes(c.store, { maxResumeAttempts: 3, readShip: noShip });
+    const launch = resumeLaunchFor(c.store, c.store.order('ord-1')!, noShip);
     expect(launch?.context).toMatchObject({
       reason: 'orca-issue',
       checkpoint: { skill: 'solve', completedSkills: [] },

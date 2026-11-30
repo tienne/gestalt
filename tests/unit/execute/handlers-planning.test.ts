@@ -7,7 +7,7 @@ import {
   makeTask,
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
-import { BANNED_SURFACE_TERMS } from '../../../src/gestalt/surface-labels.js';
+import { BANNED_SURFACE_TERMS } from '#core/gestalt/surface-labels.js';
 
 /**
  * plan_step, plan_complete를 핸들러 입구(handleExecutePassthrough)에서 부른다.

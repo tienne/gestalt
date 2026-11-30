@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import { captionsToSentences, cuesToWords, mergeSentences, type Cue } from './captions.js';
 import {
   TRANSCRIPT_SCHEMA_VERSION,

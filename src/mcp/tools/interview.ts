@@ -1,4 +1,4 @@
-import type { InterviewEngine } from '../../interview/engine.js';
+import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { InterviewInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 

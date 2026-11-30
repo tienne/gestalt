@@ -16,11 +16,10 @@ import {
   describeJsonParseFailure,
   formatReceived,
   guardShape,
-  secretPatternsForTest,
-  tokenRulesForTest,
   verboseErrorMap,
   snippetAround,
 } from '../../../src/mcp/input-guard.js';
+import { secretPatternsForTest, tokenRulesForTest } from '#core/utils/redact-secrets.js';
 
 const dbPaths: string[] = [];
 

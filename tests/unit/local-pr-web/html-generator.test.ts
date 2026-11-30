@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  escapeHtml,
   generatePrDetailHtml,
   generatePrListHtml,
   toEmbeddableJson,
 } from '../../../src/local-pr-web/html-generator.js';
 import type { PullRequest } from '../../../src/local-pr/types.js';
+import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**
  * html-generator는 순수 함수라 진짜 PR을 만들지 않고 팩토리로 값만 채운다.

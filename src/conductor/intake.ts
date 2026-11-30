@@ -1,9 +1,9 @@
 import { statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import type { ConductorConfig } from './scheduler.js';
 import { openOrReuse } from './gates.js';
-import { real } from './parent-worktree.js';
+import { real } from '#core/utils/parent-worktree.js';
 import { preparedPlanSourceRef, type PreparedPlan } from './prepared-plan.js';
 import { newId, type ConductorStore } from './store.js';
 import {

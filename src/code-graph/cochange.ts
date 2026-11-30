@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { logger } from '../core/logger.js';
+import { logger } from '#core/core/logger.js';
+import type { GitRunner } from '#engine/harness-review/copy-drift.js';
 import { MAX_MATCHED_ROWS, type CodeGraphStore } from './storage.js';
 import { extractTickets, koreanTerms } from './ko-text.js';
 import type {
@@ -29,7 +30,7 @@ export const DEFAULT_PAIR_LIMIT = 50;
 
 const SHA_RE = /^[0-9a-f]{40}$/;
 
-export type GitRunner = (root: string, args: string[]) => string;
+export type { GitRunner };
 
 export interface CommitRecord {
   sha: string;

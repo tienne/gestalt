@@ -1,15 +1,15 @@
-import type { PassthroughEngine } from '../../interview/passthrough-engine.js';
+import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import type { InterviewInput } from '../schemas.js';
-import type { ResolutionScore } from '../../core/types.js';
-import { ContextCompressor } from '../../interview/context-compressor.js';
-import { ProjectMemoryStore } from '../../memory/project-memory-store.js';
-import { gestaltNotify } from '../../utils/notifier.js';
+import type { ResolutionScore } from '#core/core/types.js';
+import { ContextCompressor } from '#engine/interview/context-compressor.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
+import { gestaltNotify } from '#core/utils/notifier.js';
 import {
   MemoryContextInjector,
   formatMemoryContextForPrompt,
   type RelatedSpecOptions,
-} from '../../memory/memory-context-injector.js';
-import { sanitizeSurfaceContext } from '../../gestalt/surface-labels.js';
+} from '#core/memory/memory-context-injector.js';
+import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 
 export async function handleInterviewPassthrough(

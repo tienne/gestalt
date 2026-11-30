@@ -6,11 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { ProjectMemoryStore } from '../../../src/memory/project-memory-store.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 
 // cwd가 레포 루트가 아니어도 같은 파일을 가리키게 이 테스트 파일 기준으로 잡는다
-const STORE_MODULE_URL = new URL('../../../src/memory/project-memory-store.ts', import.meta.url)
-  .href;
+const STORE_MODULE_URL = new URL(
+  '../../../packages/core/src/memory/project-memory-store.ts',
+  import.meta.url,
+).href;
 const TSX_BIN = fileURLToPath(new URL('../../../node_modules/.bin/tsx', import.meta.url));
 
 describe('ProjectMemoryStore', () => {

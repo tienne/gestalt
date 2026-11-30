@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isPlainObject, writeJsonAtomic } from '../core/json-file.js';
+import { isPlainObject, writeJsonAtomic } from '#core/core/json-file.js';
 import { readAutomationClaim } from './bot-handoff-coordination.js';
 import { currentBotOwner, readBotOwnership } from './bot-owner.js';
 import { acquireLock } from './engine.js';

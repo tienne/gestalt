@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, sep } from 'node:path';
-import { compareSemver } from '../core/version.js';
+import { compareSemver } from '#core/core/version.js';
 
 /**
  * 전역으로 설치한 `gestalt`가 설치된 gestalt 플러그인 버전을 따라가게 한다.

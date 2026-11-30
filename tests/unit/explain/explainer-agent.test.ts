@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 
 const AGENT_DIR = resolve('plugin/role-agents/explainer');
 const AUDIENCES = ['nontech', 'junior', 'peer', 'manager', 'exec', 'outsider'];

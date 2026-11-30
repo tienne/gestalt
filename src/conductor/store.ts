@@ -1,5 +1,5 @@
-import { claimPlanDestination } from '../execute/plan-destination.js';
-import { real } from './parent-worktree.js';
+import { claimPlanDestination } from '#engine/execute/plan-destination.js';
+import { real } from '#core/utils/parent-worktree.js';
 import { BOT_GATE_TYPES } from './trusted-chat-approval.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -14,9 +14,9 @@ import {
   statSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { withFileLock } from '../core/file-lock.js';
-import { isPlainObject, writeJsonAtomic } from '../core/json-file.js';
-import { log } from '../core/log.js';
+import { withFileLock } from '#core/core/file-lock.js';
+import { isPlainObject, writeJsonAtomic } from '#core/core/json-file.js';
+import { log } from '#core/core/log.js';
 import {
   orderHasPendingSlack,
   slackDraftReplacementStatus,

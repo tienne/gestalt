@@ -1,6 +1,6 @@
-import { loadConfig } from '../../core/config.js';
-import { isReadFailure, readInput } from '../../humanize/read-input.js';
-import { createAdapter } from '../../llm/factory.js';
+import { loadConfig } from '#core/core/config.js';
+import { isReadFailure, readInput } from '#engine/humanize/read-input.js';
+import { createAdapter } from '#core/llm/factory.js';
 import {
   EXIT_CODE,
   AUDIENCES,
@@ -10,7 +10,7 @@ import {
   parseAudience,
   runExplainCheck,
   withAxis,
-} from '../../explain/index.js';
+} from '#engine/explain/index.js';
 
 export interface ExplainCheckOptions {
   source: string;

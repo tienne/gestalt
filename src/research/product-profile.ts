@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { readJsonOrQuarantine, writeJsonAtomic } from '../core/json-file.js';
+import { readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
 import { isValidSlug } from './store.js';
 import { KEY_MESSAGE, looksLikeKey } from './target.js';
 

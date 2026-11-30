@@ -4,7 +4,7 @@ import { resolveActor } from '../../local-pr/policy.js';
 import { repoKey } from '../../local-pr/registry.js';
 import type { CheckoutRemoval, PrCheckout } from '../../local-pr/git.js';
 import type { Actor, PullRequest } from '../../local-pr/types.js';
-import { log } from '../../core/log.js';
+import { log } from '#core/core/log.js';
 import type { PrInput } from '../schemas.js';
 
 /**

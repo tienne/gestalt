@@ -16,7 +16,7 @@ import {
   s1Ids,
   type Rule,
   type RuleBook,
-} from '../src/humanize/index.js';
+} from '#engine/humanize/index.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_PATH = join(__dirname, 'templates/tienne-voice.md');

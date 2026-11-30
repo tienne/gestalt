@@ -9,15 +9,15 @@ import {
   resolvePostedEvent,
   reusableNoRemoteChoice,
   type BlockingIssue,
-} from '../../harness-review/approve-gate.js';
+} from '#engine/harness-review/approve-gate.js';
 import {
   POSTED_EVENT_TYPES,
   USER_CHOICE_TYPES,
   type PostedEventType,
   type ReviewRound,
   type UserChoiceType,
-} from '../../harness-review/types.js';
-import { parseTarget, resolveRepo, runGh, stateDir } from '../../review-loop/index.js';
+} from '#engine/harness-review/types.js';
+import { parseTarget, resolveRepo, runGh, stateDir } from '#engine/review-loop/index.js';
 
 /**
  * `gestalt review-loop rounds` 와 `gestalt review-loop approve-gate`.

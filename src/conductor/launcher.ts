@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { packagePath } from '#core/core/package-root.js';
 import { isAccountName } from './account-name.js';
 import { handleNeed, openOrReuse } from './gates.js';
 import {
@@ -14,7 +14,7 @@ import {
   repoSkillPath,
 } from './intake.js';
 import { RESUME_MARKER } from './metrics.js';
-import { real, worktreeField } from './parent-worktree.js';
+import { real, worktreeField } from '#core/utils/parent-worktree.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';
@@ -289,11 +289,8 @@ export function chooseWorkerKind(order: Order, opts: { orcaAvailable: boolean })
 /** PR을 만드는 스킬. 이 중 하나가 체인에 있으면 수정 전 캡처 지시를 싣는다. intake.ts의 KNOWN_SKILLS에 PR을 만드는 스킬을 더하면 여기에도 넣는다 */
 const PR_SKILLS: ReadonlySet<string> = new Set(['ship', 'pr']);
 
-// 워커는 남의 레포에서 돌아 레포 상대 경로로는 이 문서를 못 연다. 소스(src/)와 빌드(dist/) 둘 다 두 단계 위에 plugin/이 있다
-export const BEFORE_SCREENSHOT_DOC = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
+// 워커는 남의 레포에서 돌아 레포 상대 경로로는 이 문서를 못 연다. 그래서 패키지에 실린 문서의 절대 경로를 넘긴다
+export const BEFORE_SCREENSHOT_DOC = packagePath(
   'plugin',
   'skills',
   '_shared',

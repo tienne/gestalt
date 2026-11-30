@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EventStore } from '../../../src/events/store.js';
+import { EventStore } from '#core/events/store.js';
 import { LocalPrEngine, PrError } from '../../../src/local-pr/engine.js';
 import { PrEvent, PullRequestRepository } from '../../../src/local-pr/repository.js';
 import { prEditCommand } from '../../../src/cli/commands/pr.js';

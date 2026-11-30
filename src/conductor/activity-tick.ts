@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { log } from '../core/log.js';
+import { log } from '#core/core/log.js';
 import {
   readWorkerInfo,
   refreshTranscript,

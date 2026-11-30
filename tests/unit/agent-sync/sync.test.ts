@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { formatSync } from '../../../src/agent-sync/format.js';
-import { runSync, splitClaudeRules } from '../../../src/agent-sync/sync.js';
+import { formatSync } from '#engine/agent-sync/format.js';
+import { runSync, splitClaudeRules } from '#engine/agent-sync/sync.js';
 import {
   CLAUDE_ONLY_MARK,
   hashFile,

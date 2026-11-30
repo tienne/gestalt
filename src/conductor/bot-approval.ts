@@ -2,7 +2,7 @@ import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 
 import { readFileSync } from 'node:fs';
 import { approvalPolicy, BOT_GATE_TYPES } from './trusted-chat-approval.js';
 import { join } from 'node:path';
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import { GhAccounts } from './adapters.js';
 import { InputError } from './input-error.js';
 import { execRunner, type CommandRunner } from './launcher.js';

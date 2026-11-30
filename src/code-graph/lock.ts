@@ -1,7 +1,7 @@
 import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { logger } from '../core/logger.js';
+import { logger } from '#core/core/logger.js';
 
 /**
  * 주인이 살아 있어도 이보다 오래 잡힌 락은 버려진 것으로 본다.

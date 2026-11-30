@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ValidationError } from '../core/errors.js';
-import { err, ok, type Result } from '../core/result.js';
+import { ValidationError } from '#core/core/errors.js';
+import { err, ok, type Result } from '#core/core/result.js';
 import { basisFields, checkBasis, evidenceListSchema, type EvidenceRef } from './evidence.js';
 import { httpsUrlSchema, idSchema, textSchema } from './schema-base.js';
 import { hasUsableBaseline, liftBasisSchema, lintTarget, targetSchema } from './target.js';

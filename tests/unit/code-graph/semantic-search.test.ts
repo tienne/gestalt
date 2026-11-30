@@ -5,7 +5,7 @@ import { CodeGraphStore } from '../../../src/code-graph/storage.js';
 import { reciprocalRankFusion } from '../../../src/code-graph/rrf.js';
 import type { ScoredFile } from '../../../src/code-graph/rrf.js';
 import { NodeKind } from '../../../src/code-graph/types.js';
-import type { CodeNodeEmbedding } from '../../../src/code-graph/embedding-provider.js';
+import type { CodeNodeEmbedding } from '#core/llm/embedding-provider.js';
 
 // ─── 헬퍼 ─────────────────────────────────────────────────────────
 
@@ -177,7 +177,7 @@ describe('searchBySemantic — mock 기반 정렬 검증', () => {
 
   it('임베딩이 없으면 빈 배열을 반환한다', async () => {
     // LocalEmbeddingProvider를 mock해 실제 WASM 모델 로드를 방지
-    vi.mock('../../../src/code-graph/providers/local-embedding.js', () => ({
+    vi.mock('#core/llm/local-embedding.js', () => ({
       LocalEmbeddingProvider: vi.fn().mockImplementation(() => ({
         modelId: 'Xenova/all-MiniLM-L6-v2',
         dimensions: 384,

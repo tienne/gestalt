@@ -1,17 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
-import { InterviewSessionRepository } from '../../../src/interview/repository.js';
-import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { checkTermination } from '../../../src/execute/termination-detector.js';
-import { computeResolutionScore } from '../../../src/gestalt/analyzer.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { InterviewSessionRepository } from '#engine/interview/repository.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { checkTermination } from '#engine/execute/termination-detector.js';
+import { computeResolutionScore } from '#core/gestalt/analyzer.js';
 import { belowThresholdPrompt } from '../../../src/cli/commands/interview.js';
-import { loadConfig } from '../../../src/core/config.js';
-import { EventStore } from '../../../src/events/store.js';
-import { EventType } from '../../../src/events/types.js';
-import { RESOLUTION_THRESHOLD } from '../../../src/core/constants.js';
+import { loadConfig } from '#core/core/config.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 
 const SCORE_075 = {
   goalClarity: 0.75,

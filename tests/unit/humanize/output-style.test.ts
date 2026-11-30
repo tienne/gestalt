@@ -10,7 +10,7 @@ import {
   prescriptionSentences,
   shortPrescription,
 } from '../../../scripts/build-output-style.js';
-import { parseRuleBook, type Rule } from '../../../src/humanize/rules.js';
+import { parseRuleBook, type Rule } from '#engine/humanize/rules.js';
 
 /** 금지 목록에서 그 룰의 한 줄을 뽑는다 */
 function bannedLine(rendered: string, id: string): string {

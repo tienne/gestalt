@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { resolve } from 'node:path';
-import { AgentRegistry } from '../../../src/agent/registry.js';
-import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { handleAgentPassthrough } from '../../../src/mcp/tools/agent-passthrough.js';
 
 function loadRoleRegistry(): RoleAgentRegistry {

@@ -1,17 +1,18 @@
-import { loadConfig } from '../../core/config.js';
+import { loadConfig } from '#core/core/config.js';
+import { openCoChangeReader } from '../../code-graph/co-change-reader.js';
 import {
   COLLECT_BACKENDS,
   collectReferenceCandidates,
   type CollectBackend,
   type CollectResult,
-} from '../../harness-review/collect.js';
+} from '#engine/harness-review/collect.js';
 import {
   DEFAULT_CLONE_MAX_IDLE_MS,
   defaultCloneRoot,
   pruneWorktreeClones,
   type PrunedClone,
-} from '../../harness-review/related-clones.js';
-import { REFERENCE_CANDIDATE_KINDS } from '../../harness-review/types.js';
+} from '#engine/harness-review/related-clones.js';
+import { REFERENCE_CANDIDATE_KINDS } from '#engine/harness-review/types.js';
 
 /**
  * `gestalt harness-refs collect`.
@@ -78,6 +79,7 @@ export async function harnessRefsCollectCommand(opts: HarnessRefsCollectOptions)
     repoDirs: opts.repoDir,
     extraRepos,
     refresh: opts.refresh,
+    openCoChange: openCoChangeReader,
   });
   console.log(opts.json ? JSON.stringify(result) : formatCollectSummary(result));
 }

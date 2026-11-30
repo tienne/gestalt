@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 const execSync = vi.fn();
 
 vi.mock('node:child_process', () => ({ execSync: (...args: unknown[]) => execSync(...args) }));
-vi.mock('../../src/core/version.js', () => ({
+vi.mock('#core/core/version.js', () => ({
   checkForUpdates: vi.fn(async () => ({
     currentVersion: '0.1.0',
     latestVersion: '0.2.0',

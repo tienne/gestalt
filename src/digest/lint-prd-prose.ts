@@ -1,4 +1,4 @@
-import { detect, splitLines, splitSentences } from '../humanize/detectors.js';
+import { detect, splitLines, splitSentences } from '#engine/humanize/detectors.js';
 import { allBlocks, type PrdView } from './prd-schema.js';
 import { classifyLines, type PrdSource } from './prd-source.js';
 

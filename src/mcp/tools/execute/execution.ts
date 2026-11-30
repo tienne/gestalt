@@ -1,15 +1,15 @@
-import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type {
   ArtifactCheckStatus,
   ArtifactVerification,
   NextActionGuide,
   ProgressInfo,
-} from '../../../core/types.js';
-import { gestaltNotify } from '../../../utils/notifier.js';
-import { log } from '../../../core/log.js';
-import { COMPRESSION_HINT_TASK_COUNT } from '../../../core/constants.js';
-import { writeActiveSession, formatRuleContent } from '../../../execute/rule-writer.js';
+} from '#core/core/types.js';
+import { gestaltNotify } from '#core/utils/notifier.js';
+import { log } from '#core/core/log.js';
+import { COMPRESSION_HINT_TASK_COUNT } from '#core/core/constants.js';
+import { writeActiveSession, formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import {
   formatError,

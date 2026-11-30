@@ -1,18 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { backwardSearch } from '../../../src/harness-review/backward-search.js';
-import {
-  GithubCodeSearchAdapter,
-  orgWildcard,
-} from '../../../src/harness-review/github-code-search.js';
-import { HybridSearchBackend } from '../../../src/harness-review/hybrid-search.js';
+import { backwardSearch } from '#engine/harness-review/backward-search.js';
+import { GithubCodeSearchAdapter, orgWildcard } from '#engine/harness-review/github-code-search.js';
+import { HybridSearchBackend } from '#engine/harness-review/hybrid-search.js';
 import {
   LocalCloneBackend,
   type CodeSearchBackend,
   type SearchOptions,
   type SearchResult,
-} from '../../../src/harness-review/search-backend.js';
-import type { Identifier } from '../../../src/harness-review/types.js';
-import type { GhRunner } from '../../../src/review-loop/fetch.js';
+} from '#engine/harness-review/search-backend.js';
+import type { Identifier } from '#engine/harness-review/types.js';
+import type { GhRunner } from '#engine/review-loop/fetch.js';
 import { cleanupFakeRepos, createFakeRepo } from '../../helpers/fake-repo.js';
 
 afterEach(cleanupFakeRepos);

@@ -1,4 +1,4 @@
-import { loadUserProfile } from '../../core/user-profile.js';
+import { loadUserProfile } from '#core/core/user-profile.js';
 
 /**
  * `gestalt profile show`.

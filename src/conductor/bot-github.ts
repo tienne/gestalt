@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isPlainObject } from '../core/json-file.js';
+import { isPlainObject } from '#core/core/json-file.js';
 import { GhAccounts, writeQueueMessage } from './adapters.js';
 import { acquireLock } from './engine.js';
 import { execRunner, type CommandRunner } from './launcher.js';

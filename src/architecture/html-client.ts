@@ -1,6 +1,6 @@
 import { BAND_LINE_X, BAND_LINE_Y, BAND_TITLE_HALF, BAND_TITLE_X } from './canvas-geometry.js';
 import { FOCUS_SOURCE } from './focus.js';
-import { THEME_BOOT_JS } from '../digest/theme-color.js';
+import { THEME_BOOT_JS } from '#core/core/theme/theme-color.js';
 import { PRODUCT_COLORS } from './html-theme.js';
 import { CHUNK_FIT_MIN_K, SIDE_PANEL_SHEET_MAX } from './layout-tuning.js';
 import { FRAME_PAD, NODE_DESC_LINE, type LaneId } from './layout.js';

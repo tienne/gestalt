@@ -2129,7 +2129,7 @@ render 응답의 `delta`는 넷 중 하나다.
 
 ## 읽기 전용 도구 걸러내기
 
-세션은 맥락을 모으려고 MCP 도구를 부른다. 이때 쓰기 도구를 부르면 남의 시스템에 흔적이 남는다. `filter_tools`가 도구 이름만 보고 미리 거른다 (`src/utils/read-only-tools.ts`).
+세션은 맥락을 모으려고 MCP 도구를 부른다. 이때 쓰기 도구를 부르면 남의 시스템에 흔적이 남는다. `filter_tools`가 도구 이름만 보고 미리 거른다 (`packages/core/src/utils/read-only-tools.ts`).
 
 1. 이름을 토큰으로 쪼갠다. camelCase 경계와 `_`, `-`, `.`, `:`, `/`, 공백에서 끊고 소문자로 내린다.
 2. 토큰 중 하나라도 금지 단어면 `denied`다. 금지 단어는 `send`, `create`, `update`, `delete`, `post`, `put`, `patch`, `dml`, `ddl`이다.
@@ -2184,7 +2184,7 @@ render 응답의 `delta`는 넷 중 하나다.
 
 ### git remote로 메모리 묶기
 
-Claude Code는 작업 디렉토리 경로마다 `~/.claude/projects/<인코딩된 경로>/memory/`를 따로 둔다. 같은 레포를 워크트리 여러 개로 열면 메모리가 워크트리마다 흩어진다. `src/utils/claude-projects.ts`의 `findClaudeProjectMemoryDirs`가 이걸 한 레포로 모은다.
+Claude Code는 작업 디렉토리 경로마다 `~/.claude/projects/<인코딩된 경로>/memory/`를 따로 둔다. 같은 레포를 워크트리 여러 개로 열면 메모리가 워크트리마다 흩어진다. `packages/core/src/utils/claude-projects.ts`의 `findClaudeProjectMemoryDirs`가 이걸 한 레포로 모은다.
 
 1. 지금 레포 경로, `git worktree list`로 나온 워크트리 경로를 인코딩해 메모리 디렉토리가 있는지 본다. 인코딩은 영숫자와 `-` 밖의 문자를 전부 `-`로 바꾼 것이다.
 2. `origin` remote URL을 정규화해 레포 키로 쓴다. 스킴, 사용자 정보, 포트, 끝의 `.git`과 슬래시를 걷어내고 호스트만 소문자로 내린다. 그래서 `git@github.com:acme/web.git`과 `https://github.com/acme/web`이 같은 키 `github.com/acme/web`이 된다.

@@ -19,7 +19,7 @@ PLANNING_PRINCIPLE_SEQUENCE = [
 ]
 ```
 
-소스: `src/core/constants.ts`
+소스: `packages/core/src/core/constants.ts`
 
 | 단계 | 원리 | 역할 |
 |:---:|:---:|:---|
@@ -43,7 +43,7 @@ PLANNING_PRINCIPLE_SEQUENCE = [
 
 Critical Path는 위상 정렬 순서대로 `longest-path` DP로 계산해요.
 
-소스: `src/execute/dag-validator.ts`
+소스: `packages/engine/src/execute/dag-validator.ts`
 
 ```typescript
 interface DAGValidation {
@@ -205,7 +205,7 @@ ges_execute({
 | 세션 종료 (`completed` / `terminated` / `human_escalation`) | 두 파일 삭제 |
 | `awaiting_human` (사람 판단 대기) | 그대로 둠. `gate_resolve`에서 `restart`나 `abort`를 고르면 그때 삭제 |
 
-소스: `src/execute/rule-writer.ts`
+소스: `packages/engine/src/execute/rule-writer.ts`
 
 ---
 
@@ -225,7 +225,7 @@ Ontology:   1 - Jaccard(task.entities, spec.ontologySchema.entities)
 
 `driftScore > driftThreshold(기본 0.6)`이면 `retrospectiveContext`를 반환해요. Caller는 태스크를 수정하거나, 이후 Evolve 단계에서 Spec을 패치할 수 있어요.
 
-소스: `src/execute/drift-detector.ts`, `src/core/constants.ts`
+소스: `packages/engine/src/execute/drift-detector.ts`, `packages/core/src/core/constants.ts`
 
 ---
 
@@ -320,13 +320,13 @@ ges_execute({
 
 | 파일 | 역할 |
 |:---|:---|
-| `src/execute/passthrough-engine.ts` | Passthrough 모드 Execute 핸들러 |
-| `src/execute/dag-validator.ts` | Kahn's Algorithm DAG 검증 |
-| `src/execute/drift-detector.ts` | Jaccard 기반 드리프트 측정 |
-| `src/execute/session-manager.ts` | ExecuteSession 상태 관리 |
-| `src/agent/role-agent-registry.ts` | RoleAgentRegistry |
-| `src/agent/role-match-engine.ts` | 에이전트 매칭 컨텍스트 생성 |
-| `src/agent/role-consensus-engine.ts` | 다중 관점 합성 |
-| `src/core/constants.ts` | PLANNING_PRINCIPLE_SEQUENCE, DRIFT_WEIGHTS |
-| `src/execute/rule-writer.ts` | `gestalt-active.md` 및 `active-session.json` 라이프사이클 관리 |
+| `packages/engine/src/execute/passthrough-engine.ts` | Passthrough 모드 Execute 핸들러 |
+| `packages/engine/src/execute/dag-validator.ts` | Kahn's Algorithm DAG 검증 |
+| `packages/engine/src/execute/drift-detector.ts` | Jaccard 기반 드리프트 측정 |
+| `packages/engine/src/execute/session-manager.ts` | ExecuteSession 상태 관리 |
+| `packages/engine/src/agent/role-agent-registry.ts` | RoleAgentRegistry |
+| `packages/engine/src/agent/role-match-engine.ts` | 에이전트 매칭 컨텍스트 생성 |
+| `packages/engine/src/agent/role-consensus-engine.ts` | 다중 관점 합성 |
+| `packages/core/src/core/constants.ts` | PLANNING_PRINCIPLE_SEQUENCE, DRIFT_WEIGHTS |
+| `packages/engine/src/execute/rule-writer.ts` | `gestalt-active.md` 및 `active-session.json` 라이프사이클 관리 |
 | `src/mcp/tools/execute-passthrough.ts` | MCP 핸들러 |

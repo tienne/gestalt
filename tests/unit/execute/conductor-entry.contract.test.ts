@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
-import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
 import { handleSpecPassthrough } from '../../../src/mcp/tools/spec-passthrough.js';
 import { executeInputSchema, specInputSchema } from '../../../src/mcp/schemas.js';
-import { EventType } from '../../../src/events/types.js';
+import { EventType } from '#core/events/types.js';
 import {
   createExecuteFixture,
   makeSpec,

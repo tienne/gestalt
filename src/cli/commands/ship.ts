@@ -9,8 +9,9 @@ import {
   saveCheckpoint,
   type CheckpointPatch,
   type StopKind,
-} from '../../ship/checkpoint.js';
-import { waitForCi, type CiWaitResult } from '../../ship/ci.js';
+} from '#engine/ship/checkpoint.js';
+import { readLocalPrForShip } from '../../local-pr/ship-lookup.js';
+import { waitForCi, type CiWaitResult } from '#engine/ship/ci.js';
 
 /**
  * `gestalt ship` — ship 스킬이 셸로 하던 대기와 상태 기록을 맡는 명령.
@@ -92,7 +93,7 @@ export function shipCheckpointSaveCommand(opts: ShipCheckpointSaveOptions): void
 
 export function shipCheckpointCheckCommand(opts: { dir?: string; json?: boolean }): void {
   run(() => {
-    const report = checkCheckpoint(assertDir(opts.dir), defaultObserveDeps());
+    const report = checkCheckpoint(assertDir(opts.dir), defaultObserveDeps(readLocalPrForShip));
     if (opts.json) {
       console.log(JSON.stringify(report, null, 2));
       return;

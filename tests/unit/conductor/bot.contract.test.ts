@@ -25,10 +25,10 @@ import { acquireLock, tick } from '../../../src/conductor/engine.js';
 import { openOrReuse } from '../../../src/conductor/gates.js';
 import { GitWorktreeLauncher, OrcaLauncher } from '../../../src/conductor/launcher.js';
 import { pollQueue } from '../../../src/conductor/intake.js';
-import { loadConfig } from '../../../src/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
 import type { Worker } from '../../../src/conductor/types.js';
-import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import { cleanupStateDirs, order, tempStateDir, worker, noShip } from './fixtures.js';
 
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
 const delegate = { ...owner, chatId: 'ops-delegate' };
@@ -127,7 +127,13 @@ describe('Orca 봇 운영권', () => {
     expect(() => changeBotOwner(store.dir, owner.chatId, team)).toThrow('바뀌었어요');
     expect(() => changeBotOwner(store.dir, delegate.chatId, owner)).toThrow('다시 등록');
 
-    const deps = { config: loadConfig().conductor, env: {}, launchers: {}, orcaAvailable: false };
+    const deps = {
+      config: loadConfig().conductor,
+      env: {},
+      launchers: {},
+      orcaAvailable: false,
+      readShip: noShip,
+    };
     await expect(
       tick(store, deps, { force: true, admit: () => assertBotOwner(store.dir, owner) }),
     ).rejects.toThrow('인계한');
