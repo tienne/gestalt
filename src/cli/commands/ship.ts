@@ -10,7 +10,7 @@ import {
   type CheckpointPatch,
   type StopKind,
 } from '#engine/ship/checkpoint.js';
-import { readLocalPrForShip } from '../../local-pr/ship-lookup.js';
+import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import { waitForCi, type CiWaitResult } from '#engine/ship/ci.js';
 
 /**

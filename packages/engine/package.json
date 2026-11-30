@@ -8,6 +8,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
+  "exports": {
+    "./src/*": "./src/*"
+  },
   "imports": {
     "#core/*": "@gestalt/core/src/*",
     "#engine/*": "./src/*"

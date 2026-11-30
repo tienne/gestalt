@@ -13,22 +13,28 @@ import {
   conductorGateResolveCommand,
   conductorWorkerDecisionCommand,
 } from '../../../src/cli/commands/conductor.js';
-import { GhAccounts, fileQueue } from '../../../src/conductor/adapters.js';
-import { approvalMessage, BOT_POLICY_FILE } from '../../../src/conductor/bot-approval.js';
-import { readGithubOrder, handleGithubOrder } from '../../../src/conductor/bot-github.js';
+import { GhAccounts, fileQueue } from '#conductor/conductor/adapters.js';
+import { approvalMessage, BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
+import { readGithubOrder, handleGithubOrder } from '#conductor/conductor/bot-github.js';
 import {
   assertBotOwner,
   changeBotOwner,
   readBotOwnership,
-} from '../../../src/conductor/bot-owner.js';
-import { acquireLock, tick } from '../../../src/conductor/engine.js';
-import { openOrReuse } from '../../../src/conductor/gates.js';
-import { GitWorktreeLauncher, OrcaLauncher } from '../../../src/conductor/launcher.js';
-import { pollQueue } from '../../../src/conductor/intake.js';
+} from '#conductor/conductor/bot-owner.js';
+import { acquireLock, tick } from '#conductor/conductor/engine.js';
+import { openOrReuse } from '#conductor/conductor/gates.js';
+import { GitWorktreeLauncher, OrcaLauncher } from '#conductor/conductor/launcher.js';
+import { pollQueue } from '#conductor/conductor/intake.js';
 import { loadConfig } from '#core/core/config.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { Worker } from '../../../src/conductor/types.js';
-import { cleanupStateDirs, order, tempStateDir, worker, noShip } from './fixtures.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Worker } from '#conductor/conductor/types.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+  noShip,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
 const delegate = { ...owner, chatId: 'ops-delegate' };

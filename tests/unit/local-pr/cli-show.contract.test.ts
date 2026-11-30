@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LocalPrEngine } from '../../../src/local-pr/engine.js';
-import { registerRepo, repoKey } from '../../../src/local-pr/registry.js';
+import { LocalPrEngine } from '#local-pr/local-pr/engine.js';
+import { registerRepo, repoKey } from '#local-pr/local-pr/registry.js';
 import {
   assertServeRoot,
   prReposCommand,

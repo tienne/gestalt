@@ -188,7 +188,7 @@ export const CATALOG: CatalogItem[] = [
     origins: [
       {
         product: 'Execute Evolution',
-        file: 'src/graph-viz/evolution-html-generator.ts',
+        file: 'packages/code-graph/src/graph-viz/evolution-html-generator.ts',
         name: 'Chart.js line',
       },
     ],
@@ -352,7 +352,7 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: [...BASE, ...SERIES, 'focus'],
     origins: [
       { product: 'Architecture', file: 'src/architecture/html-renderer.ts' },
-      { product: 'Code Graph', file: 'src/graph-viz/html-generator.ts' },
+      { product: 'Code Graph', file: 'packages/code-graph/src/graph-viz/html-generator.ts' },
     ],
   }),
   item({
@@ -476,8 +476,8 @@ export const CATALOG: CatalogItem[] = [
     motions: ['motion-live'],
     colorRoles: [...BASE, ...STATUS],
     origins: [
-      { product: 'Peer', file: 'src/peer/viewer-html.ts' },
-      { product: 'Conductor 결과', file: 'src/conductor-web/html.ts' },
+      { product: 'Peer', file: 'packages/peer/src/peer/viewer-html.ts' },
+      { product: 'Conductor 결과', file: 'packages/conductor/src/conductor-web/html.ts' },
     ],
   }),
   item({
@@ -500,8 +500,8 @@ export const CATALOG: CatalogItem[] = [
     notation: ['색만으로 구분하지 않는다. 기호와 라벨이 같이 있다'],
     colorRoles: STATUS,
     origins: [
-      { product: 'Conductor 결과', file: 'src/conductor-web/html.ts' },
-      { product: 'Local PR', file: 'src/local-pr-web/html-generator.ts' },
+      { product: 'Conductor 결과', file: 'packages/conductor/src/conductor-web/html.ts' },
+      { product: 'Local PR', file: 'packages/local-pr/src/local-pr-web/html-generator.ts' },
     ],
   }),
   item({
@@ -607,7 +607,7 @@ export const CATALOG: CatalogItem[] = [
       'diff-changed-text',
     ],
     origins: [
-      { product: 'Local PR', file: 'src/local-pr-web/html-generator.ts' },
+      { product: 'Local PR', file: 'packages/local-pr/src/local-pr-web/html-generator.ts' },
       { product: 'Architecture Delta', file: 'src/architecture/delta-renderer.ts' },
     ],
   }),

@@ -9,18 +9,23 @@ import {
   conductorBotApprovalPolicyCommand,
   conductorStatusCommand,
 } from '../../../src/cli/commands/conductor.js';
-import { BOT_POLICY_FILE } from '../../../src/conductor/bot-approval.js';
-import { changeBotOwner } from '../../../src/conductor/bot-owner.js';
-import { openOrReuse, resolveGate } from '../../../src/conductor/gates.js';
-import { foldEvents } from '../../../src/conductor/fold.js';
-import * as trustedChat from '../../../src/conductor/trusted-chat-approval.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+import { BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
+import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
+import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
+import { foldEvents } from '#conductor/conductor/fold.js';
+import * as trustedChat from '#conductor/conductor/trusted-chat-approval.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import {
   chatApprovalId,
   approvalPolicy,
   defaultApprovalPolicy,
-} from '../../../src/conductor/trusted-chat-approval.js';
-import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+} from '#conductor/conductor/trusted-chat-approval.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
 const repo = 'acme/app';

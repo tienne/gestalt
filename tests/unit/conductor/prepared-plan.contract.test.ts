@@ -5,31 +5,36 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCli } from '../../../src/cli/index.js';
-import { changeBotOwner } from '../../../src/conductor/bot-owner.js';
-import { buildWorkerPrompt, chooseWorkerKind } from '../../../src/conductor/launcher.js';
-import { prepareOrderPlan, preparedPlanSourceRef } from '../../../src/conductor/prepared-plan.js';
+import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
+import { buildWorkerPrompt, chooseWorkerKind } from '#conductor/conductor/launcher.js';
+import { prepareOrderPlan, preparedPlanSourceRef } from '#conductor/conductor/prepared-plan.js';
 import { EventType } from '#core/events/types.js';
 import { claimPlanDestination, readPlanDestination } from '#engine/execute/plan-destination.js';
 import { gestaltPath } from '#core/core/home.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { EventStore } from '#core/events/store.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
-import type { Order } from '../../../src/conductor/types.js';
+import type { Order } from '#conductor/conductor/types.js';
 import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
-import { cleanupStateDirs, order as fixtureOrder, tempStateDir, worker } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  order as fixtureOrder,
+  tempStateDir,
+  worker,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 const owner = { botId: 'ops', name: 'Conductor', chatId: 'ops-home' };
 const outside = { botId: 'other', name: 'Other', chatId: 'other-home' };
-vi.mock('../../../src/conductor/launcher.js', async (original) => ({
-  ...(await original<typeof import('../../../src/conductor/launcher.js')>()),
+vi.mock('#conductor/conductor/launcher.js', async (original) => ({
+  ...(await original<typeof import('#conductor/conductor/launcher.js')>()),
   detectOrca: () => 'test-orca',
   execRunner: vi.fn(),
 }));
 
-import { execRunner } from '../../../src/conductor/launcher.js';
+import { execRunner } from '#conductor/conductor/launcher.js';
 
 describe('공식 실행 계획의 컨덕터 접수', () => {
   let fx: ExecuteFixture;

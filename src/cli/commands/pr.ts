@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LocalPrEngine, PrError } from '../../local-pr/engine.js';
+import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
 import {
   openThreads,
   resolveActor,
   unresolvedComments,
   unresolvedCount,
-} from '../../local-pr/policy.js';
-import { listRepos, repoKey, unregisterRepo } from '../../local-pr/registry.js';
-import type { PullRequest, ReviewVerdict } from '../../local-pr/types.js';
-import { PrWebEngine } from '../../local-pr-web/engine.js';
+} from '#local-pr/local-pr/policy.js';
+import { listRepos, repoKey, unregisterRepo } from '#local-pr/local-pr/registry.js';
+import type { PullRequest, ReviewVerdict } from '#local-pr/local-pr/types.js';
+import { PrWebEngine } from '#local-pr/local-pr-web/engine.js';
 
 /**
  * `gestalt pr` — 로컬 PR CLI.

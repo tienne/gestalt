@@ -15,21 +15,27 @@ import {
   decisionTarget,
   gateApprovalMessage,
   matchBotGate,
-} from '../../../src/conductor/bot-approval.js';
-import { changeBotOwner } from '../../../src/conductor/bot-owner.js';
-import { tick } from '../../../src/conductor/engine.js';
-import { openOrReuse } from '../../../src/conductor/gates.js';
-import { OrcaLauncher } from '../../../src/conductor/launcher.js';
-import * as attestation from '../../../src/conductor/orca-approval-attestation.js';
+} from '#conductor/conductor/bot-approval.js';
+import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
+import { tick } from '#conductor/conductor/engine.js';
+import { openOrReuse } from '#conductor/conductor/gates.js';
+import { OrcaLauncher } from '#conductor/conductor/launcher.js';
+import * as attestation from '#conductor/conductor/orca-approval-attestation.js';
 import {
   itemBinding,
   parseItemShow,
   readItemDecision,
-} from '../../../src/conductor/orca-item-approval.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { Gate } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/orca-item-approval.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Gate } from '#conductor/conductor/types.js';
 import { loadConfig } from '#core/core/config.js';
-import { cleanupStateDirs, order, tempStateDir, worker, noShip } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+  noShip,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 // 가상 레포, 봇, 승인자만 쓴다
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };

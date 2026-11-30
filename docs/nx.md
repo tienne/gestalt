@@ -6,7 +6,7 @@
 
 `nx` 24.x를 devDependency로만 넣었다. `@nx/*` 플러그인 패키지와 `nx.json`의 `plugins` 추론은 쓰지 않는다. `project.json`도 없다.
 
-프로젝트는 루트 패키지(`@tienne/gestalt`)와 워크스페이스 패키지 `packages/core`(`@gestalt/core`), `packages/engine`(`@gestalt/engine`) 셋이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
+프로젝트는 루트 패키지(`@tienne/gestalt`)와 `packages/` 아래 워크스페이스 패키지 여섯(`@gestalt/core`, `@gestalt/engine`, `@gestalt/local-pr`, `@gestalt/peer`, `@gestalt/code-graph`, `@gestalt/conductor`)을 더해 일곱이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
 
 설정은 전부 루트 `nx.json`에 있다. 루트 `package.json`에는 Nx가 이 패키지를 프로젝트로 알아보는 데 필요한 빈 선언만 넣었다.
 
@@ -24,7 +24,7 @@ postbuild가 `package.json`을 `dist/`로 복사하기 때문에 `package.json`�
 
 ```bash
 tsx scripts/verify-gate-targets.ts
-NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-confusion lint format:check build test test:plugin-install --nxBail --output-style=static
+NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 GESTALT_TESTS_AT_ROOT=1 nx run-many -t typecheck verify:skill-confusion lint format:check build test test:plugin-install --nxBail --output-style=static
 ```
 
 `package.json`에서는 둘을 `&&`로 이어 한 줄로 적는다. 앞 명령이 실패하면 Nx는 뜨지 않는다.
@@ -32,7 +32,9 @@ NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-
 - 한 번에 최대 셋이 같이 돈다. `nx.json`의 `parallel: 3`이 정한다.
 - test와 test:plugin-install은 build 뒤에 돈다(`dependsOn`). `dist/bin/gestalt.js`를 띄우는 테스트가 있어서다.
 - 이 둘은 다른 태스크와 같이 돌지 않고 혼자 돈다(`parallelism: false`). 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트가 있어서다.
-- test는 프로젝트마다 따로 돈다. `@gestalt/core`와 `@gestalt/engine`은 각 패키지의 `vitest.config.ts`로 자기 테스트만 돈다. 루트는 Nx가 부를 때만(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 빼고 돈다. Nx 없이 루트에서 `pnpm test`를 부르면(CI가 이렇게 돈다) 패키지 테스트까지 한 번에 돈다.
+- gate의 test는 루트 프로젝트 하나가 `packages/*/tests`까지 한 번에 돈다. 패키지 test 타깃은 Nx가 부르지만 `GESTALT_TESTS_AT_ROOT=1`을 보고 테스트 없이 0으로 끝난다. 까닭은 [테스트를 루트에서 한 번에 도는 이유](#테스트를-루트에서-한-번에-도는-이유)에 있다.
+- gate 밖에서 `pnpm exec nx run-many -t test`를 부르면 test는 프로젝트마다 따로 돈다. 패키지는 각자 `vitest.config.ts`로 자기 테스트만 돌고 루트는 Nx가 부를 때(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 뺀다. 패키지 디렉토리에서 `pnpm test`를 불러도 그 패키지 테스트만 돈다.
+- Nx 없이 루트에서 `pnpm test`를 부르면(CI가 이렇게 돈다) 패키지 테스트까지 한 번에 돈다.
 - `--nxBail`은 하나가 실패하면 아직 시작 안 한 태스크를 건너뛴다. 같이 돌던 태스크는 끝까지 돈다. 종료 코드는 0이 아니다.
 - `--output-style=static`은 태스크가 끝날 때마다 출력을 한 덩어리로 찍는다. 그래서 test가 도는 몇 분 동안은 화면이 조용하다.
 
@@ -43,6 +45,25 @@ Nx는 `-t`에 적힌 타깃 중 `package.json`에 스크립트가 없는 것을 
 `nx run-many`는 gate 문자열의 마지막 명령으로 둔다. `pnpm gate --skip-nx-cache`처럼 뒤에 붙인 인자가 마지막 명령으로 가기 때문이다.
 
 명령 앞의 환경변수 둘은 Nx가 태스크 환경에 넣는 값을 막는다. `NX_LOAD_DOT_ENV_FILES`는 [.env 로딩](#env-로딩)에서, `FORCE_COLOR`는 [색상](#색상)에서 설명한다.
+
+## 테스트를 루트에서 한 번에 도는 이유
+
+test 타깃은 `parallelism: false`라 다른 태스크와 같이 돌지 않는다. 프로젝트가 여럿이면 test 타깃끼리도 하나씩 차례로 돈다. 이 설정은 Nx를 얹을 때(6d520d1e) 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트를 지키려고 넣었다. vitest는 실행 한 번마다 CPU 수만큼 워커를 띄우므로 test 타깃 둘이 겹치면 워커가 두 배로 뜬다. lint나 build와 겹쳐도 CPU를 나눠 쓴다. 그러면 잠금을 2초 기다리는 conductor 저장소 테스트처럼 시간 제한이 있는 케이스가 떨어진다.
+
+기능 그룹 넷(local-pr, peer, code-graph, conductor)을 패키지로 떼고 나니 패키지마다 vitest가 따로 떠서 차례로 돌았다. 패키지 하나가 도는 동안은 그 패키지의 몇 안 되는 파일만 워커를 쓰고 나머지 코어는 논다. 같은 기계에서 `pnpm exec nx run-many -t test`(build는 캐시)를 잰 값이다.
+
+| 때 | test 단계 |
+|---|---|
+| 분리 전(core, engine만 패키지) | 171초 |
+| 기능 그룹 넷 분리 뒤, 패키지마다 따로 | 160초, 151초 |
+| 루트 vitest 한 번(`GESTALT_TESTS_AT_ROOT=1`) | 99초 |
+
+분리 전 값은 다른 때에 재서 기계 부하가 달랐다. 같은 때에 잰 뒤의 두 줄을 비교하면 패키지마다 따로 도는 쪽이 50~60초 더 걸린다. Nx 없이 루트에서 `pnpm test`를 한 번 부르면 97초였다.
+
+- 패키지 test 타깃만 `parallelism`을 켠다. vitest 여럿이 같이 떠서 워커가 CPU 수의 몇 배가 된다. `parallelism: false`를 둔 까닭을 그대로 깨므로 고르지 않았다.
+- gate에서는 루트 vitest 한 번이 패키지 테스트까지 돈다. 워커 풀이 하나라 겹치는 일이 없고 test가 혼자 도는 것도 그대로다. 이 길을 골랐다.
+
+gate 스크립트가 `GESTALT_TESTS_AT_ROOT=1`을 넣으면 루트 `vitest.config.ts`는 Nx가 불렀어도 `packages/*/tests`를 포함하고 패키지 `vitest.config.ts`는 테스트 목록을 비워 `passWithNoTests`로 끝난다. 이 값은 test 타깃에만 쓰이고 test:plugin-install은 자기 설정을 쓴다. CI는 이 값 없이 루트 `pnpm run test`를 부르고 거기서는 원래도 패키지 테스트를 함께 돌았으므로 달라진 게 없다. gate 문자열에 이 값이 있는지는 `tests/unit/nx/gate-targets.test.ts`가 본다.
 
 ## 캐시
 
@@ -101,7 +122,7 @@ build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `sc
 
 typecheck와 build는 src가 import하는 `benchmarks/`의 ts도 읽는다. `source`에 `benchmarks/`가 들어 있는 이유다.
 
-위 표는 루트 프로젝트 몫이다. `packages/core`와 `packages/engine`의 typecheck는 그 패키지 `src`만 검사하므로 각 `package.json`의 `nx.targets.typecheck.inputs`에서 입력을 좁힌다. 자기 `src`와 `tsconfig.json`, `package.json`, 루트 `tsconfig.json`, `sharedGlobals`를 보고 engine은 core의 `src`와 `package.json`을 더 본다. 그래서 루트 `src`만 고치면 두 패키지의 typecheck는 캐시에서 나오고 core를 고치면 둘 다 다시 돈다.
+위 표는 루트 프로젝트 몫이다. `packages/*`의 typecheck는 그 패키지 `src`만 검사하므로 각 `package.json`의 `nx.targets.typecheck.inputs`에서 입력을 좁힌다. 자기 `src`와 `tsconfig.json`, `package.json`, 루트 `tsconfig.json`, `sharedGlobals`를 보고 import하는 core와 engine의 `src`와 `package.json`을 더 본다. 그래서 루트 `src`만 고치면 패키지 typecheck는 캐시에서 나오고 core를 고치면 전부 다시 돈다.
 
 Nx가 알아서 처리하는 것도 있다.
 
@@ -124,7 +145,7 @@ pnpm exec nx show target inputs @tienne/gestalt:build
 끈다(`useDaemonProcess: false`). 근거는 이렇다.
 
 - 데몬은 워크스페이스 루트마다 하나씩 뜬다. 이 레포는 워크트리를 여러 개 쓰는데 워크트리마다 약 156MB짜리 프로세스가 남는다.
-- 프로젝트가 셋뿐이라 그래프 계산이 싸다.
+- 프로젝트가 일곱뿐이라 그래프 계산이 싸다.
 - `nx show projects`로 재 보니 데몬을 끄면 0.75~0.79초, 켜면 0.35~0.76초였다(nx 24.1.0). 줄어드는 시간이 호출당 0.4초 안쪽인데 `pnpm gate`는 분 단위로 돈다.
 
 ## .env 로딩

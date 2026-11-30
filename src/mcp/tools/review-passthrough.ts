@@ -5,16 +5,16 @@ import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engin
 import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type { ExecuteInput } from '../schemas.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
-import { LocalPrEngine, PrError } from '../../local-pr/engine.js';
+import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
 import { errorKind } from './pr.js';
-import { consensusVerdict, resolveActor } from '../../local-pr/policy.js';
+import { consensusVerdict, resolveActor } from '#local-pr/local-pr/policy.js';
 import type {
   ContinuityVerdict,
   ReviewIssue,
   ReviewPublishState,
   ReviewVerifierRecord,
 } from '#core/core/types.js';
-import type { ReviewVerdict } from '../../local-pr/types.js';
+import type { ReviewVerdict } from '#local-pr/local-pr/types.js';
 import { log } from '#core/core/log.js';
 import { resolveExecuteSessionInput, asMemoryNote } from './execute/utils.js';
 import {

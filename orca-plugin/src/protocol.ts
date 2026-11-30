@@ -1,6 +1,6 @@
 // 패널과 워커가 함께 읽는 약속. 값의 꼴은 `gestalt conductor status --all --json` 출력을 따른다.
 
-/** `src/conductor/types.ts`의 ORDER_STATUSES와 같은 순서. 레포 테스트가 둘을 맞춰 본다 */
+/** `packages/conductor/src/conductor/types.ts`의 ORDER_STATUSES와 같은 순서. 레포 테스트가 둘을 맞춰 본다 */
 export const ORDER_STATUSES = [
   'queued',
   'running',
@@ -17,7 +17,7 @@ export const ORDER_STATUSES = [
 /** tick이 더 손대지 않는 주문. 상태 표시줄의 주문 수에서 뺀다 */
 export const TERMINAL_ORDER_STATUSES: readonly string[] = ['done', 'failed', 'cancelled', 'parked']
 
-/** `src/conductor/work-class.ts`의 WORK_CLASSES와 같은 순서. 동시 실행 슬롯을 이 유형마다 따로 센다 */
+/** `packages/conductor/src/conductor/work-class.ts`의 WORK_CLASSES와 같은 순서. 동시 실행 슬롯을 이 유형마다 따로 센다 */
 export const WORK_CLASSES = ['lookup', 'review', 'work'] as const
 export type WorkClass = (typeof WORK_CLASSES)[number]
 export const WORK_CLASS_LABEL: Record<WorkClass, string> = { lookup: '조회', review: '리뷰', work: '작업' }

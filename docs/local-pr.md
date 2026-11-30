@@ -39,7 +39,7 @@ open ──review(request_changes)──> changes_requested ──update──> 
 
 ## 저장
 
-이벤트 소싱이다. 상태를 따로 저장하지 않고 이벤트를 처음부터 다시 훑어 만든다(`src/local-pr/repository.ts`).
+이벤트 소싱이다. 상태를 따로 저장하지 않고 이벤트를 처음부터 다시 훑어 만든다(`packages/local-pr/src/local-pr/repository.ts`).
 저장소는 `.gestalt/reviews.db`다. 경로를 `--git-common-dir` 기준으로 잡아서 **워크트리
 어디서 불러도 같은 파일을 본다.** 이게 아니면 워크트리마다 PR 목록이 갈린다.
 

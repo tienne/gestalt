@@ -8,8 +8,8 @@ import { EventStore } from '#core/events/store.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
-import { LocalPrEngine } from '../../../src/local-pr/engine.js';
-import type { PullRequest } from '../../../src/local-pr/types.js';
+import { LocalPrEngine } from '#local-pr/local-pr/engine.js';
+import type { PullRequest } from '#local-pr/local-pr/types.js';
 import { executeInputSchema, type ExecuteInput } from '../../../src/mcp/schemas.js';
 
 /**

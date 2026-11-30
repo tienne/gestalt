@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAX_DIR_ENTRIES, MAX_FULL_READ_BYTES } from '../../../src/conductor/results.js';
+import { MAX_DIR_ENTRIES, MAX_FULL_READ_BYTES } from '#conductor/conductor/results.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   conductorBrowseCommand,
@@ -8,7 +8,10 @@ import {
   conductorResultsSearchCommand,
   conductorResultsShowCommand,
 } from '../../../src/cli/commands/conductor-results.js';
-import { cleanupStateDirs, tempStateDir } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  tempStateDir,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import {
   cleanupOutsideDirs,
   hasControl,
@@ -16,7 +19,7 @@ import {
   put,
   seed,
   snapshotTree,
-} from './results-fixtures.js';
+} from '../../../packages/conductor/tests/unit/conductor/results-fixtures.js';
 
 let out: string[] = [];
 let err: string[] = [];

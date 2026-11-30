@@ -1,7 +1,7 @@
 import * as path from 'node:path';
-import { SemanticSearchEngine } from '../../knowledge-base/search.js';
+import { SemanticSearchEngine } from '#code-graph/knowledge-base/search.js';
 import { log } from '#core/core/log.js';
-import type { KnowledgeEntryType } from '../../knowledge-base/types.js';
+import type { KnowledgeEntryType } from '#code-graph/knowledge-base/types.js';
 
 export interface SearchKbInput {
   query: string;

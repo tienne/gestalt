@@ -30,11 +30,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSyn
 import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CodeGraphEngine } from '../src/code-graph/engine.js';
-import { CodeGraphStore } from '../src/code-graph/storage.js';
-import { rankPointers } from '../src/code-graph/hooks/pointers.js';
-import { tokenizePrompt } from '../src/code-graph/hooks/rank.js';
-import { extractTickets, hasHangul } from '../src/code-graph/ko-text.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { rankPointers } from '#code-graph/code-graph/hooks/pointers.js';
+import { tokenizePrompt } from '#code-graph/code-graph/hooks/rank.js';
+import { extractTickets, hasHangul } from '#code-graph/code-graph/ko-text.js';
 
 const MAX_POINTERS = 3;
 /** 색인 쪽과 같은 기준. 이보다 많이 건드린 커밋은 작업 하나로 보기 어렵다 */

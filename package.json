@@ -15,7 +15,11 @@
   "types": "./dist/src/index.d.ts",
   "imports": {
     "#core/*": "./packages/core/src/*",
-    "#engine/*": "./packages/engine/src/*"
+    "#engine/*": "./packages/engine/src/*",
+    "#local-pr/*": "./packages/local-pr/src/*",
+    "#peer/*": "./packages/peer/src/*",
+    "#code-graph/*": "./packages/code-graph/src/*",
+    "#conductor/*": "./packages/conductor/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -53,7 +57,7 @@
     "postversion": "pnpm run version:sync && pnpm run build:output-style",
     "verify:rules": "tsx scripts/verify-rule-refs.ts",
     "verify:rule-overlap": "tsx scripts/verify-rule-overlap.ts",
-    "gate": "tsx scripts/verify-gate-targets.ts && NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 nx run-many -t typecheck verify:skill-confusion lint format:check build test test:plugin-install --nxBail --output-style=static",
+    "gate": "tsx scripts/verify-gate-targets.ts && NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 GESTALT_TESTS_AT_ROOT=1 nx run-many -t typecheck verify:skill-confusion lint format:check build test test:plugin-install --nxBail --output-style=static",
     "gate:fast": "tsx scripts/gate-fast.ts",
     "humanize:baseline": "tsx scripts/humanize-baseline.ts",
     "build:output-style": "tsx scripts/build-output-style.ts",
@@ -112,7 +116,11 @@
   "nx": {
     "implicitDependencies": [
       "@gestalt/core",
-      "@gestalt/engine"
+      "@gestalt/engine",
+      "@gestalt/local-pr",
+      "@gestalt/peer",
+      "@gestalt/code-graph",
+      "@gestalt/conductor"
     ]
   }
 }

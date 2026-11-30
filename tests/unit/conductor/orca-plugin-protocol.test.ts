@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ORDER_STATUSES, TERMINAL_ORDER_STATUSES } from '../../../src/conductor/types.js';
+import { ORDER_STATUSES, TERMINAL_ORDER_STATUSES } from '#conductor/conductor/types.js';
 import { ORDER_STATUS_ROLE, orcaTone } from '#core/core/theme/status.js';
 import { STATUS_PALETTES } from '#core/core/theme/color.js';
 

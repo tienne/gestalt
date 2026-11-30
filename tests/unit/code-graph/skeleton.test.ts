@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { extractTypeScriptSkeleton } from '../../../src/code-graph/plugins/typescript-skeleton.js';
-import { CodeGraphEngine } from '../../../src/code-graph/engine.js';
-import { codeGraphEngine } from '../../../src/code-graph/index.js';
+import { extractTypeScriptSkeleton } from '#code-graph/code-graph/plugins/typescript-skeleton.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
+import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import { handleCodeGraphPassthrough } from '../../../src/mcp/tools/code-graph-passthrough.js';
 
 const sigs = (src: string, file = 'x.ts') =>

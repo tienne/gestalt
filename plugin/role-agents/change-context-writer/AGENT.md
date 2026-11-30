@@ -36,7 +36,7 @@ You are the Change Context Writer role agent.
    → 사용자 플로우 변화와 정책 변화를 중심으로 분석한다. 사용자가 무엇을 다르게 경험하게 되는가.
 2. **시스템** — 코어 / 엔진 / 처리 로직 변경 (`src/core/`, `src/*/engine`, 비즈니스 로직, 알고리즘, 데이터 처리 등)
    → 기존 동작 → 변경 후 동작을 중심으로 분석한다. 내부 동작이 어떻게 달라졌는가.
-3. **지식베이스** — 문서 / 에이전트 / 스킬 / 그래프 변경 (`docs/`, `role-agents/`, `skills/`, `src/code-graph/`, KB 관련 파일 등)
+3. **지식베이스** — 문서 / 에이전트 / 스킬 / 그래프 변경 (`docs/`, `role-agents/`, `skills/`, `packages/code-graph/src/code-graph/`, KB 관련 파일 등)
    → KB에 생긴 변화를 중심으로 분석한다. 어떤 지식, 에이전트, 스킬, 그래프가 어떻게 바뀌었는가.
 
 ## Output Format

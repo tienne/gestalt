@@ -33,9 +33,9 @@ import {
   openDaemonLog,
   rotateDaemonLog,
   stopDaemon,
-} from '../../../src/peer/detach.js';
-import { lockPath, processAlive, readLockPid } from '../../../src/peer/lock.js';
-import { socketPath } from '../../../src/peer/paths.js';
+} from '#peer/peer/detach.js';
+import { lockPath, processAlive, readLockPid } from '#peer/peer/lock.js';
+import { socketPath } from '#peer/peer/paths.js';
 
 const require = createRequire(import.meta.url);
 /** `pnpm tsx`가 거는 것과 같은 절대 경로 실행 인자. 자식이 cwd와 상관없이 tsx를 찾는다 */

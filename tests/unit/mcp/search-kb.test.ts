@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const search = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../src/knowledge-base/search.js', () => ({
+vi.mock('#code-graph/knowledge-base/search.js', () => ({
   SemanticSearchEngine: class {
     search = search;
   },

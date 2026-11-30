@@ -1,0 +1,7 @@
+{
+  // conductor만 따로 검사한다. include가 이 패키지 src뿐이라 루트 src를 import하면 여기서 깨진다
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "rootDir": "..", "noEmit": true, "paths": {} },
+  "include": ["src/**/*"],
+  "exclude": []
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { loadConfig } from '#core/core/config.js';
-import type { KnowledgeEntry } from '../../../src/knowledge-base/types.js';
+import type { KnowledgeEntry } from '#code-graph/knowledge-base/types.js';
 
 // 이 핸들러의 계약은 "frugal tier가 없으면 기존 동작 그대로"다. 실제 코드 그래프나
 // 임베딩 모델을 돌리지 않고 그 분기만 보려고 주변 모듈을 전부 대역으로 세운다.
@@ -10,10 +10,10 @@ const summarizeEntries = vi.hoisted(() => vi.fn());
 const embedBatch = vi.hoisted(() => vi.fn());
 const saveEmbeddingIndex = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../src/knowledge-base/generator.js', () => ({ generateFromCodeGraph }));
-vi.mock('../../../src/knowledge-base/writer.js', () => ({ writeKnowledgeBase }));
-vi.mock('../../../src/knowledge-base/summarizer.js', () => ({ summarizeEntries }));
-vi.mock('../../../src/knowledge-base/embedding-index.js', () => ({ saveEmbeddingIndex }));
+vi.mock('#code-graph/knowledge-base/generator.js', () => ({ generateFromCodeGraph }));
+vi.mock('#code-graph/knowledge-base/writer.js', () => ({ writeKnowledgeBase }));
+vi.mock('#code-graph/knowledge-base/summarizer.js', () => ({ summarizeEntries }));
+vi.mock('#code-graph/knowledge-base/embedding-index.js', () => ({ saveEmbeddingIndex }));
 vi.mock('#core/llm/embedding.js', () => ({
   EmbeddingService: class {
     embedBatch = embedBatch;

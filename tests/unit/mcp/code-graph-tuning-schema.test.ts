@@ -12,7 +12,7 @@ import type { ZodTypeAny } from 'zod';
 import { createMcpServer } from '../../../src/mcp/server.js';
 import { codeGraphInputSchema } from '../../../src/mcp/schemas.js';
 import { handleCodeGraphPassthrough } from '../../../src/mcp/tools/code-graph-passthrough.js';
-import { codeGraphEngine } from '../../../src/code-graph/index.js';
+import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 
 interface RegisteredTool {
   inputSchema?: { shape?: Record<string, ZodTypeAny> };

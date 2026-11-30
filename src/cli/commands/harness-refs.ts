@@ -1,5 +1,5 @@
 import { loadConfig } from '#core/core/config.js';
-import { openCoChangeReader } from '../../code-graph/co-change-reader.js';
+import { openCoChangeReader } from '#code-graph/code-graph/co-change-reader.js';
 import {
   COLLECT_BACKENDS,
   collectReferenceCandidates,

@@ -64,7 +64,8 @@ export function findGateTargetProblems(scripts: Record<string, string>): string[
 
 /**
  * 워크스페이스 패키지에 test 스크립트가 없으면 Nx가 그 패키지 test 타깃을 건너뛴다.
- * 루트 프로젝트는 패키지 테스트를 빼고 돌아서 그 패키지 테스트는 gate에서 아예 안 돈다
+ * gate는 루트가 패키지 테스트까지 돌지만 gate 밖의 nx run-many -t test에서는 루트가 패키지 테스트를
+ * 빼고 돌아서 그 패키지 테스트가 아예 안 돈다. 패키지 안에서 pnpm test로 따로 돌릴 자리이기도 하다
  */
 export function findPackageTestProblems(
   packages: { dir: string; scripts: Record<string, string> }[],
@@ -73,7 +74,7 @@ export function findPackageTestProblems(
     .filter(({ scripts }) => scripts.test === undefined)
     .map(
       ({ dir }) =>
-        `${dir}/package.json에 test 스크립트가 없다. Nx가 이 패키지 테스트를 건너뛰고 루트도 안 돌린다`,
+        `${dir}/package.json에 test 스크립트가 없다. gate 밖의 nx run-many -t test가 이 패키지 테스트를 건너뛴다`,
     );
 }
 

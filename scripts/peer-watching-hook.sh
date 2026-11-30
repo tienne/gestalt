@@ -17,7 +17,7 @@
 #        다른 프로세스가 받았으면 시각이 달라서 안 낸다. 비어 있으면 데몬이 ps를 못 부른 것이라 안 본다
 #   3줄: 훅 출력 JSON 한 줄. 데몬이 JSON.stringify로 만든 것이라 셸에서 다시 손대지 않는다
 #
-# peer 루트는 src/peer/paths.ts의 peerRoot와 같게 정한다. GESTALT_PEER_HOME(절대경로만),
+# peer 루트는 packages/peer/src/peer/paths.ts의 peerRoot와 같게 정한다. GESTALT_PEER_HOME(절대경로만),
 # 없으면 GESTALT_HOME(절대경로만)/.gestalt/peer, 그것도 없으면 ~/.gestalt/peer다.
 #
 # 의존성: bash 3.2+, cat, ps. jq는 안 쓴다.

@@ -36,16 +36,21 @@ import {
   conductorWaitCommand as waitCommand,
   conductorWorkerReportCommand,
 } from '../../../src/cli/commands/conductor.js';
-import { ConductorStore, EVENTS_FILE } from '../../../src/conductor/store.js';
-import { hostSlackClient } from '../../../src/conductor/adapters.js';
-import { publishApprovedSlack } from '../../../src/conductor/slack.js';
-import { orderHasPendingSlack } from '../../../src/conductor/slack-state.js';
-import type { HostAction } from '../../../src/conductor/launcher.js';
-import { recordSuccessfulTick } from '../../../src/conductor/successful-tick.js';
-import { registerSession } from '../../../src/conductor/handoff.js';
-import { touchSessionTick } from '../../../src/conductor/session-owner.js';
-import { claimWaitOwner } from '../../../src/conductor/wait.js';
-import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import { ConductorStore, EVENTS_FILE } from '#conductor/conductor/store.js';
+import { hostSlackClient } from '#conductor/conductor/adapters.js';
+import { publishApprovedSlack } from '#conductor/conductor/slack.js';
+import { orderHasPendingSlack } from '#conductor/conductor/slack-state.js';
+import type { HostAction } from '#conductor/conductor/launcher.js';
+import { recordSuccessfulTick } from '#conductor/conductor/successful-tick.js';
+import { registerSession } from '#conductor/conductor/handoff.js';
+import { touchSessionTick } from '#conductor/conductor/session-owner.js';
+import { claimWaitOwner } from '#conductor/conductor/wait.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import { runCliProcess } from '../../helpers/cli.js';
 
 // 새 stateDir의 첫 tick은 끝에서 일일 보관을 돌며 settle 1초를 기다린다. 이 파일은 보관 결과를 보지 않으니 대기만 줄인다

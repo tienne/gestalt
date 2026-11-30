@@ -9,7 +9,7 @@ import type { IHostAdapter } from '../../host-adapter.js';
 import { formatError, formatPlanError, stripContextPrompts } from './utils.js';
 import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-labels.js';
 import { specSchema } from '#engine/spec/schema.js';
-import { validateFinalizedSession } from '../../../conductor/prepared-plan.js';
+import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';
 import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
 
 export function handleStart(
