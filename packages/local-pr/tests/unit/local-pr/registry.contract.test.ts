@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { packagePath } from '#core/core/package-root.js';
 
 /**
  * 웹 UI 하나가 여러 레포를 보여주려면 어떤 레포가 있는지 알아야 한다.
@@ -195,7 +196,9 @@ describe('레포 레지스트리', () => {
     repos.push(...made);
 
     const script = join(fakeHome, 'register.mjs');
-    const moduleUrl = pathToFileURL(resolve('packages/local-pr/src/local-pr/registry.ts')).href;
+    const moduleUrl = pathToFileURL(
+      resolve(import.meta.dirname, '../../../src/local-pr/registry.ts'),
+    ).href;
     writeFileSync(
       script,
       `const { registerRepo } = await import(${JSON.stringify(moduleUrl)});\n` +
@@ -203,7 +206,7 @@ describe('레포 레지스트리', () => {
       'utf-8',
     );
 
-    const tsx = resolve('node_modules', '.bin', 'tsx');
+    const tsx = packagePath('node_modules', '.bin', 'tsx');
     await Promise.all(
       made.map((repo) =>
         promisify(execFile)(tsx, [script, repo], {
@@ -238,7 +241,9 @@ describe('레포 레지스트리', () => {
     const other = makeRepo();
     repos.push(other);
     const script = join(fakeHome, 'churn.mjs');
-    const moduleUrl = pathToFileURL(resolve('packages/local-pr/src/local-pr/registry.ts')).href;
+    const moduleUrl = pathToFileURL(
+      resolve(import.meta.dirname, '../../../src/local-pr/registry.ts'),
+    ).href;
     writeFileSync(
       script,
       `const { registerRepo } = await import(${JSON.stringify(moduleUrl)});\n` +
@@ -246,7 +251,7 @@ describe('레포 레지스트리', () => {
       'utf-8',
     );
 
-    const tsx = resolve('node_modules', '.bin', 'tsx');
+    const tsx = packagePath('node_modules', '.bin', 'tsx');
     let running = true;
     const child = promisify(execFile)(tsx, [script, other], {
       env: { ...process.env, GESTALT_HOME: fakeHome },
