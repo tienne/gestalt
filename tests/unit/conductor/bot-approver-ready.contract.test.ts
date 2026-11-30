@@ -15,7 +15,12 @@ import {
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
 import { openOrReuse } from '#conductor/conductor/gates.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
 const repo = 'acme/app';

@@ -28,7 +28,13 @@ import { pollQueue } from '#conductor/conductor/intake.js';
 import { loadConfig } from '#core/core/config.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Worker } from '#conductor/conductor/types.js';
-import { cleanupStateDirs, order, tempStateDir, worker, noShip } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+  noShip,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
 const delegate = { ...owner, chatId: 'ops-delegate' };

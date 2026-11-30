@@ -1,9 +1,10 @@
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { order, worker } from './fixtures.js';
+import { packagePath } from '#core/core/package-root.js';
 
 // mock factory 안에서 launcher를 import하면 순환이라 같은 절대 경로를 여기서 따로 만든다
-const SHARED = resolve(import.meta.dirname, '../../../plugin/skills/_shared');
+const SHARED = packagePath('plugin', 'skills', '_shared');
 const DOCS = new Set([
   resolve(SHARED, 'before-screenshot.md'),
   resolve(SHARED, 'screen-change.md'),

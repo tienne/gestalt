@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   assertCanSpawn,
@@ -21,6 +20,7 @@ import {
 import { RESUME_MARKER } from '#conductor/conductor/metrics.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import { packagePath } from '#core/core/package-root.js';
 
 afterEach(cleanupStateDirs);
 
@@ -280,10 +280,7 @@ describe('워커 지시서', () => {
       'plugin/skills/pr/SKILL.md',
       'plugin/skills/_shared/before-screenshot.md',
     ]) {
-      const line = readFileSync(
-        fileURLToPath(new URL(`../../../${file}`, import.meta.url)),
-        'utf-8',
-      )
+      const line = readFileSync(packagePath(file), 'utf-8')
         .split('\n')
         .find((l) => l.startsWith('shotTmp='));
       expect(line, file).toBeDefined();

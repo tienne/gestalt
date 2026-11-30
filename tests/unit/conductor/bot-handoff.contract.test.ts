@@ -21,7 +21,11 @@ import {
 } from '#conductor/conductor/orca-automation.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { loadConfig } from '#core/core/config.js';
-import { cleanupStateDirs, tempStateDir, noShip } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  tempStateDir,
+  noShip,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 vi.mock('#conductor/conductor/bot-handoff-coordination.js', async (original) => ({
   ...(await original<typeof import('#conductor/conductor/bot-handoff-coordination.js')>()),

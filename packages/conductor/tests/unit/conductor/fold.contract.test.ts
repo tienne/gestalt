@@ -363,7 +363,9 @@ describe('foldEvents', () => {
   it('떼어 내는 동안 다른 프로세스가 덧붙여도 이벤트가 빠지지 않는다', async () => {
     const dir = resolve(tempStateDir());
     ConductorStore.open(dir);
-    const storeUrl = pathToFileURL(resolve('packages/conductor/src/conductor/store.ts')).href;
+    const storeUrl = pathToFileURL(
+      resolve(import.meta.dirname, '../../../src/conductor/store.ts'),
+    ).href;
     const total = 400;
     const code = `
       const { ConductorStore } = await import(${JSON.stringify(storeUrl)});

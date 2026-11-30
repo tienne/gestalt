@@ -261,7 +261,9 @@ describe('wait 결과 넘김', () => {
       new Set(),
     );
 
-    const waitUrl = pathToFileURL(resolve('packages/conductor/src/conductor/wait.ts')).href;
+    const waitUrl = pathToFileURL(
+      resolve(import.meta.dirname, '../../../src/conductor/wait.ts'),
+    ).href;
     const program = `
       import fs from 'node:fs';
       import { syncBuiltinESMExports } from 'node:module';

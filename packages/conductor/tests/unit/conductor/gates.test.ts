@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  classifyNeed,
-  handleNeed,
-  openOrReuse,
-  resolveGate,
-} from '#conductor/conductor/gates.js';
+import { classifyNeed, handleNeed, openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { NEED_KINDS, type OrderScope } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';

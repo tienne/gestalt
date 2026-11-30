@@ -16,7 +16,10 @@ import {
   tabRenameArgs,
   currentSessionTab,
 } from '#conductor/conductor/tab-title.js';
-import { cleanupStateDirs, tempStateDir } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  tempStateDir,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 let base: string;
 

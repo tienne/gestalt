@@ -35,7 +35,10 @@ import {
   writeHandoffFile,
 } from '#conductor/conductor/handoff.js';
 import type { CommandRunner } from '#conductor/conductor/launcher.js';
-import { cleanupStateDirs, tempStateDir } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  tempStateDir,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 const SCRIPT = resolve('scripts/conductor-compact-hook.sh');
 

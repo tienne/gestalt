@@ -19,7 +19,12 @@ import { executeInputSchema } from '../../../src/mcp/schemas.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import type { Order } from '#conductor/conductor/types.js';
 import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
-import { cleanupStateDirs, order as fixtureOrder, tempStateDir, worker } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  order as fixtureOrder,
+  tempStateDir,
+  worker,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 const owner = { botId: 'ops', name: 'Conductor', chatId: 'ops-home' };
 const outside = { botId: 'other', name: 'Other', chatId: 'other-home' };

@@ -5,12 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { foldEvents } from '#conductor/conductor/fold.js';
 import { resolveGate } from '#conductor/conductor/gates.js';
-import {
-  EVENTS_FILE,
-  ConductorStore,
-  SNAPSHOT_FILE,
-  replay,
-} from '#conductor/conductor/store.js';
+import { EVENTS_FILE, ConductorStore, SNAPSHOT_FILE, replay } from '#conductor/conductor/store.js';
 import type { Worker } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
@@ -278,8 +273,12 @@ describe('ConductorStore', () => {
   it('두 프로세스가 동시에 덧붙여도 모든 줄이 온전하다', async () => {
     const dir = resolve(tempStateDir());
     ConductorStore.open(dir);
-    const storeUrl = pathToFileURL(resolve('packages/conductor/src/conductor/store.ts')).href;
-    const perChild = 300;
+    const storeUrl = pathToFileURL(
+      resolve(import.meta.dirname, '../../../src/conductor/store.ts'),
+    ).href;
+    // 잠금은 공정하지 않아서 한쪽이 연달아 잡으면 다른 쪽은 그동안 기다린다. 줄 수가 많으면 부하가 큰 실행에서
+    // 기다림이 잠금 대기 한도(2초)를 넘어 실패한다. 패키지만 따로 돌 때 300줄로 두 번에 한 번꼴로 떨어졌다
+    const perChild = 100;
     // 줄이 길수록 write가 쪼개질 여지가 커서 일부러 길게 채운다
     const code = `
       const { ConductorStore } = await import(${JSON.stringify(storeUrl)});

@@ -29,7 +29,13 @@ import {
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Gate } from '#conductor/conductor/types.js';
 import { loadConfig } from '#core/core/config.js';
-import { cleanupStateDirs, order, tempStateDir, worker, noShip } from './fixtures.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+  noShip,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 // 가상 레포, 봇, 승인자만 쓴다
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
