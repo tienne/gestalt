@@ -818,7 +818,7 @@ export function dailyArchiveFor(
   return (now) => runDailyArchive(dir, { now, ...(settleMs !== undefined ? { settleMs } : {}) });
 }
 
-function writeLastRun(dir: string, value: { at?: string; failedAt?: string }): void {
+export function writeLastRun(dir: string, value: { at?: string; failedAt?: string }): void {
   mkdirSync(join(dir, ARCHIVE_DIR), { recursive: true, mode: 0o700 });
   writeDurable(join(dir, ARCHIVE_DIR, LAST_RUN_FILE), `${JSON.stringify(value)}\n`);
 }
