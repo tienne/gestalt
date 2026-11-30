@@ -129,7 +129,8 @@ if (missing.length > 0 || stale.length > 0 || differing.length > 0) {
 }
 
 // 빌드본의 launcher는 packagePath()로 dist/plugin을 찾는다. 깊이가 바뀌면 파일은 있어도 경로가 안 풀려 워커 지시서가 조용히 예전 문구로 떨어진다.
-// postbuild가 package.json을 dist에 복사한 진짜 빌드본인데 launcher가 없으면 자리가 바뀐 것이라 이 검사가 건너뛰어지지 않게 실패로 본다
+// postbuild가 package.json을 dist에 복사했는데 launcher가 없으면 launcher 자리가 바뀐 것이다.
+// 그때는 이 검사를 건너뛰지 않고 실패로 본다
 const launcherPath = resolve(
   ROOT,
   'dist',
