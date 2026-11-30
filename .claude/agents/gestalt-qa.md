@@ -59,7 +59,7 @@ describe('xxx action', () => {
 
 ### Import 경로
 ```typescript
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '../../../src/events/store.js';
 import { isOk, isErr } from '../../../src/core/result.js';
 ```

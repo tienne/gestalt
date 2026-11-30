@@ -70,7 +70,7 @@ Spec은 4개 계층으로 나뉘어요. 계층마다 수정 가능 범위가 달
 | **L3** | `ontologySchema` | 추가 · 변경만 허용, **삭제 금지** |
 | **L4** | `goal` | **변경 금지** |
 
-소스: `src/execute/spec-patch-validator.ts`
+소스: `packages/engine/src/execute/spec-patch-validator.ts`
 
 ```
 // Step 1: Evolution 컨텍스트 요청
@@ -216,7 +216,7 @@ ges_execute({
 | `caller` | Caller가 직접 종료 요청 |
 | `human_escalation` | Lateral 4개 Persona 소진 후 게이트에서 `restart`나 `abort`를 고름 |
 
-소스: `src/execute/termination-detector.ts`
+소스: `packages/engine/src/execute/termination-detector.ts`
 
 Caller가 직접 종료하려면 아래 액션을 사용해요.
 
@@ -275,11 +275,11 @@ Passthrough 모드에서 Caller가 전체 흐름을 제어해요. Caller(Claude 
 
 | 파일 | 역할 |
 |:---|:---|
-| `src/execute/passthrough-engine.ts` | Evolve 전체 흐름 핸들러 |
-| `src/execute/spec-patch-validator.ts` | L1~L4 계층 검증 |
-| `src/execute/spec-patch-applier.ts` | Spec 패치 적용 + Jaccard delta 계산 |
-| `src/execute/impact-identifier.ts` | 영향받은 태스크 식별 |
-| `src/execute/termination-detector.ts` | 종료 조건 감지 (success/stagnation/oscillation/hard_cap) |
+| `packages/engine/src/execute/passthrough-engine.ts` | Evolve 전체 흐름 핸들러 |
+| `packages/engine/src/execute/spec-patch-validator.ts` | L1~L4 계층 검증 |
+| `packages/engine/src/execute/spec-patch-applier.ts` | Spec 패치 적용 + Jaccard delta 계산 |
+| `packages/engine/src/execute/impact-identifier.ts` | 영향받은 태스크 식별 |
+| `packages/engine/src/execute/termination-detector.ts` | 종료 조건 감지 (success/stagnation/oscillation/hard_cap) |
 | `packages/core/src/resilience/lateral.ts` | Lateral Thinking Persona 시스템 |
 | `packages/core/src/resilience/stagnation-detector.ts` | Stagnation 패턴 분류 |
 | `packages/core/src/resilience/types.ts` | `STAGNATION_PERSONA_MAP`, `LateralPersonaName` |

@@ -198,7 +198,7 @@ state=$(gestalt review-loop state --pr <prNumber> --json) \
 
 남이 연 스레드는 세지 않는다. 그건 그 사람이 닫을 자리다.
 
-규칙과 경계 조건은 `src/review-loop/`에 있고 `tests/unit/review-loop/`이 지킨다. 이 표를 고치려면 거기를 함께 고친다.
+규칙과 경계 조건은 `packages/engine/src/review-loop/`에 있고 `tests/unit/review-loop/`이 지킨다. 이 표를 고치려면 거기를 함께 고친다.
 
 ## 단계를 건너뛰고 싶어질 때
 
@@ -765,7 +765,7 @@ echo "$state" | jq -r '"\(.signal) pending=\(.pending)/\(.myThreads) changed=\(.
 | `REPLIES_ONLY` | 재리뷰하지 않고 사람에게 넘긴다 |
 | `CLOSED` | 루프를 끝낸다 — `loopState`는 `closed`다 |
 
-**이 다섯이 `gestalt review-loop state`의 `signal` 필드가 내는 값 전부다.** 도출 규칙은 `src/review-loop/signal.ts`에 있고 네 값의 곱집합이 전부 어느 하나로 간다 — 어디에도 안 걸리는 조합은 없다.
+**이 다섯이 `gestalt review-loop state`의 `signal` 필드가 내는 값 전부다.** 도출 규칙은 `packages/engine/src/review-loop/signal.ts`에 있고 네 값의 곱집합이 전부 어느 하나로 간다 — 어디에도 안 걸리는 조합은 없다.
 
 조회 자체가 실패하면 신호가 안 나온다. 그 명령이 종료 코드 0이 아니면 **판정하지 않고 무엇이 실패했는지 알린 뒤 멈춘다.** `loopState`는 `blocked`다.
 

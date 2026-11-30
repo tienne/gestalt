@@ -153,9 +153,9 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 
 | 파일                                      | 역할                                                          |
 | :---------------------------------------- | :------------------------------------------------------------ |
-| `src/execute/passthrough-engine.ts`       | Evaluate 3-Call 핸들러                                        |
-| `src/execute/structural-commands.ts`      | 패키지 매니저 감지, 구조 검사 명령 생성, 제출 명령 대조       |
-| `src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
-| `src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
+| `packages/engine/src/execute/passthrough-engine.ts`       | Evaluate 3-Call 핸들러                                        |
+| `packages/engine/src/execute/structural-commands.ts`      | 패키지 매니저 감지, 구조 검사 명령 생성, 제출 명령 대조       |
+| `packages/engine/src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
+| `packages/engine/src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
 | `packages/core/src/core/constants.ts`                   | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 | `src/mcp/tools/execute-passthrough.ts`    | MCP 핸들러                                                    |

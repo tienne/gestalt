@@ -53,9 +53,9 @@ Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
 ## Project Structure
 디렉토리 구성은 `ls src packages/core/src plugin`으로 본다. 코드만 봐선 헷갈리는 자리만 적는다.
 - core 그룹(core, utils, events, resilience, llm, memory, registry, gestalt)은 워크스페이스 패키지 `packages/core`에 있고 밖에서는 `#core/` 접두어로 import한다. 따로 배포하지 않고 `@tienne/gestalt`에 함께 실린다. core 테스트는 `packages/core/tests`에 있고 core가 쓰는 의존성은 루트와 core `package.json` 양쪽에 같은 범위로 적는다. 그룹과 방향 규칙은 [`docs/module-boundaries.md`](./docs/module-boundaries.md)에 있다.
-- `src/skills/`는 Skill System 엔진(SKILL.md 파서와 실행기)이고 최상위 `skills/`와는 별개다.
-- `src/agent/`의 레지스트리는 tier→모델 해석을 하지 않는다. 그건 MCP 핸들러가 담당한다.
-- `src/explain/`은 판정 구조만 humanize에서 빌려 쓴다.
+- `packages/engine/src/skills/`는 Skill System 엔진(SKILL.md 파서와 실행기)이고 최상위 `skills/`와는 별개다.
+- `packages/engine/src/agent/`의 레지스트리는 tier→모델 해석을 하지 않는다. 그건 MCP 핸들러가 담당한다.
+- `packages/engine/src/explain/`은 판정 구조만 humanize에서 빌려 쓴다.
 - 읽기 렌즈(`/lens`)는 저장소와 뷰어를 영상 요약과 같이 쓴다. 리포트 칸과 lint, 렌더는 `src/digest/`의 `lens-*`, `lint-lens*`, `render-lens.ts`, `render-widgets.ts`에 있고 `src/lens/`에는 수집(PDF, 웹, 팟캐스트)과 `gestalt lens` 명령만 있다.
 - `plugin/`은 배포 자산 전부다. Claude Code와 Codex 플러그인이 이 디렉토리 하나를 공유한다.
 - `plugin/role-agents/_shared/references/`(룰북과 리뷰 절차 문서)와 `plugin/skills/_shared/`는 에이전트나 스킬이 아니다. 레지스트리가 건너뛴다.

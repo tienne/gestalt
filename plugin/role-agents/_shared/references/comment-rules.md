@@ -92,7 +92,7 @@ ID를 안 적으면 리포트에서 어느 룰로 걸렸는지 추적이 끊긴�
   층위가 다르고 `verify:rules`는 그쪽 ID만 룰북 정합 대상으로 본다
 - 추가한 뒤 `pnpm verify:rules`를 돌린다. 이 문서도 `plugin/role-agents/` 아래에 두므로
   금지 표현 검사와 S1 어투 검사를 함께 받는다
-- 정규식으로 오탐 없이 잡히는 룰(CM-4, CM-6, CM-7 같은 것)은 `src/humanize/detectors.ts`가
+- 정규식으로 오탐 없이 잡히는 룰(CM-4, CM-6, CM-7 같은 것)은 `packages/engine/src/humanize/detectors.ts`가
   하는 방식으로 코드에 내리는 걸 함께 검토한다. 코드가 잡으면 프롬프트가 안 닿아도 걸린다
 - 판정에 사람 판단이 필요한 룰(CM-1, CM-5)은 모델 쪽에 남긴다. 정규식으로 밀면 오탐이
   리뷰를 덮는다

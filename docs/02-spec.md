@@ -47,7 +47,7 @@ interface Spec {
 }
 ```
 
-소스: `src/spec/schema.ts`
+소스: `packages/engine/src/spec/schema.ts`
 
 ---
 
@@ -114,8 +114,8 @@ JSON 파싱 오류 또는 Zod 검증 실패 시 최대 3회 재시도해요. 3�
 
 | 파일 | 역할 |
 |:---|:---|
-| `src/spec/schema.ts` | Zod 스키마 정의 |
-| `src/spec/passthrough-generator.ts` | `PassthroughSpecGenerator` — 2-Call 패턴 |
-| `src/spec/generator.ts` | Normal 모드 Spec 생성 (자체 LLM 호출) |
-| `src/spec/extractor.ts` | LLM 응답에서 JSON 추출 + 파싱 |
+| `packages/engine/src/spec/schema.ts` | Zod 스키마 정의 |
+| `packages/engine/src/spec/passthrough-generator.ts` | `PassthroughSpecGenerator` — 2-Call 패턴 |
+| `packages/engine/src/spec/generator.ts` | Normal 모드 Spec 생성 (자체 LLM 호출) |
+| `packages/engine/src/spec/extractor.ts` | LLM 응답에서 JSON 추출 + 파싱 |
 | `src/mcp/tools/spec-passthrough.ts` | MCP 핸들러 |

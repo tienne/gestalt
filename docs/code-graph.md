@@ -1009,7 +1009,7 @@ src/humanize/index.ts 의 이웃
 
 이력 신호는 `rankedFiles`에만 실린다. `impactedFiles`는 import 신호만 담은 채로 남는다.
 
-`impactedFiles`를 받아 `.test.`나 `.spec.`, `__tests__`로 걸러 테스트 러너 인자로 그대로 넘기는 자리가 있다(`src/execute/orchestrators/evaluation.ts`). 이력에만 걸린 md나 json이 거기 섞이면 vitest 인자가 오염된다. 그래서 두 목록을 나눠 뒀다.
+`impactedFiles`를 받아 `.test.`나 `.spec.`, `__tests__`로 걸러 테스트 러너 인자로 그대로 넘기는 자리가 있다(`packages/engine/src/execute/orchestrators/evaluation.ts`). 이력에만 걸린 md나 json이 거기 섞이면 vitest 인자가 오염된다. 그래서 두 목록을 나눠 뒀다.
 
 - `impactedFiles` — import 그래프 역방향 BFS 결과. 테스트 러너 인자로 그대로 써도 되는 목록
 - `rankedFiles` — 두 신호를 합쳐 출처를 붙인 목록. 사람과 에이전트가 읽을 순서를 정하는 자리

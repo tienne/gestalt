@@ -108,7 +108,7 @@ Passthrough 모드(API 키 불필요)는 진입장벽을 낮추는 좋은 선택
 
 4. **회수** — human escalation을 종료가 아니라 해소 가능한 게이트로 바꿔 사람의 판단을 Memory로 회수한다.
 
-지금은 `EVOLVE_HUMAN_ESCALATION`이 오면 세션이 `status='failed'`, `terminationReason='human_escalation'`으로 끝난다(`src/execute/repository.ts`). 사람이 판단해서 답을 줘도 그 답이 어디에도 남지 않고 세션도 재개되지 않는다. 막힌 지점과 사람이 내린 결정은 `architectureDecisions`에 들어갈 가장 값진 재료인데 실패와 함께 버려지는 셈이다.
+지금은 `EVOLVE_HUMAN_ESCALATION`이 오면 세션이 `status='failed'`, `terminationReason='human_escalation'`으로 끝난다(`packages/engine/src/execute/repository.ts`). 사람이 판단해서 답을 줘도 그 답이 어디에도 남지 않고 세션도 재개되지 않는다. 막힌 지점과 사람이 내린 결정은 `architectureDecisions`에 들어갈 가장 값진 재료인데 실패와 함께 버려지는 셈이다.
 
 Orca는 이걸 `gate-create` / `gate-resolve` / `gate-list`로 레코드화해서, 질문과 선택지와 해소 내용을 저장하고 답이 오면 흐름을 이어간다. 워커가 막혀서 던지는 블로킹 질문(`ask`)과 코디네이터가 DAG 결정을 위해 만드는 게이트를 구분해 둔 것도 참고할 만하다.
 

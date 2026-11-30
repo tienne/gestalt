@@ -304,14 +304,14 @@ Fix가 하나의 이슈를 고치면서 다른 이슈를 만들어낼 수 있어
 
 | 파일 | 역할 |
 |:---|:---|
-| `src/review/passthrough-engine.ts` | `PassthroughReviewEngine` — 4-Action 전체 |
-| `src/review/context-collector.ts` | 변경 파일 + 의존성 파일 수집 |
-| `src/review/agent-matcher.ts` | 리뷰 Agent 매칭 컨텍스트 생성 |
-| `src/review/report-generator.ts` | ReviewReport 생성 |
+| `packages/engine/src/review/passthrough-engine.ts` | `PassthroughReviewEngine` — 4-Action 전체 |
+| `packages/engine/src/review/context-collector.ts` | 변경 파일 + 의존성 파일 수집 |
+| `packages/engine/src/review/agent-matcher.ts` | 리뷰 Agent 매칭 컨텍스트 생성 |
+| `packages/engine/src/review/report-generator.ts` | ReviewReport 생성 |
 | `src/mcp/tools/review-passthrough.ts` | MCP 핸들러 |
-| `src/harness-review/related-pr.ts` | 연관 PR 탐색, 확정 수준 결정 |
-| `src/harness-review/three-state.ts` | 레포 간 참조의 세 상태 판정 |
-| `src/harness-review/approve-gate.ts` | approve 게이트 판정, 라운드 기록 |
-| `src/harness-review/follow-up-marker.ts` | 후속 표시 만들기와 읽기 |
+| `packages/engine/src/harness-review/related-pr.ts` | 연관 PR 탐색, 확정 수준 결정 |
+| `packages/engine/src/harness-review/three-state.ts` | 레포 간 참조의 세 상태 판정 |
+| `packages/engine/src/harness-review/approve-gate.ts` | approve 게이트 판정, 라운드 기록 |
+| `packages/engine/src/harness-review/follow-up-marker.ts` | 후속 표시 만들기와 읽기 |
 | `src/cli/commands/harness-refs-cross-pr.ts` | `gestalt harness-refs related-prs`, `three-state`, `followup` CLI |
 | `packages/core/src/core/types.ts` | `ReviewSession`, `ReviewResult`, `ReviewIssue`, `ReviewReport` |
