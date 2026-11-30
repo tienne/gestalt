@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.167.0] - 2026-11-30
+
+### Changed
+
+- **소스를 그룹으로 묶고 그룹 사이 import 방향을 lint 규칙으로 막았어요(#216).** 모노레포로 나누기 전에 경계부터 지켜 두려는 변경이에요. 그룹은 core, engine, 기능 그룹 다섯, apps이고 `core ← engine ← 기능 그룹 ← apps` 방향만 허용해요. 같은 층 기능 그룹끼리도 서로 부르지 못해요.
+  - 규칙은 `eslint-rules/module-boundaries.js`에 있고 예외 목록은 없어요. 정적 import와 export, 동적 `import()`, 타입 import, `require`, `import x = require()`, `@/` 별칭, 접두어 import까지 봐요.
+  - 여러 그룹이 같이 쓰던 파일은 아래 층으로 내렸어요. 테마 토큰은 `core/theme/`, 임베딩은 `llm/`, 포트 찾기나 HTML 이스케이프 같은 공용 함수는 `utils/`로 옮겼어요.
+  - 아래 층이 위 층 기능을 쓰던 세 자리(execute의 코드 그래프, copy-drift의 co-change 조회, ship의 로컬 PR 조회)는 의존을 뒤집었어요. 아래 층에는 타입만 두고 구현은 apps가 넣어요. 구현을 실제로 넣는지는 `tests/unit/workspace/dependency-inversion.test.ts`가 확인해요.
+- **core 그룹과 engine 그룹을 워크스페이스 패키지 `packages/core`, `packages/engine`으로 떼어냈어요(#216).** 둘 다 private이고 따로 배포하지 않아요. `@tienne/gestalt` 하나에 함께 실려서 사용자가 보는 CLI와 MCP 도구는 그대로예요.
+  - 밖에서는 `#core/`, `#engine/` 접두어로 불러요. 루트 `package.json`의 `imports`가 접두어를 패키지 `src`로 잇고 빌드 산출물에서도 같은 매핑이 풀려요. TypeScript는 이 매핑을 `moduleResolution`이 `node16`, `nodenext`, `bundler`일 때만 읽어요.
+  - 배포 패키지 루트를 가정하는 코드는 `packages/core/src/core/package-root.ts` 하나로 모았어요. 자산 디렉토리 기본값과 버전 읽기, 스키마 경로가 모두 `packagePath()`를 거쳐요.
+  - 테스트 102개를 패키지 `tests`로 옮겼어요. 패키지 안에서 `pnpm test`로 따로 돌 수 있고 루트 `pnpm test`와 CI도 함께 돌아요.
+  - 패키지가 쓰는 서드파티 의존성은 패키지와 루트 `package.json`에 같은 범위로 적어요. 어긋나면 `tests/unit/workspace/package-deps.test.ts`가 실패해요.
+  - `pnpm gate`는 Nx에서 프로젝트 셋으로 돌아요. 패키지 typecheck는 캐시 입력을 패키지 범위로 좁혀 루트 `src`만 고치면 캐시에서 나와요.
+
+### 검증 범위
+
+- 로컬 리뷰를 3라운드 돌렸어요. 라운드 1은 high 6건, warning 10건이었고 라운드 2는 문서 두 곳이 어긋난 high 1건, 라운드 3은 0건이었어요.
+- `npm pack` 설치본에서 `gestalt --version`과 `humanize-scan`이 도는 걸 확인했어요.
+
+### 남긴 것
+
+- `pnpm gate`의 test 단계는 한 프로세스로 돌 때보다 27초쯤 길어요(98초와 125초). 프로젝트 셋을 Nx가 차례로 돌려서 생기는 차이예요. CI는 루트 `pnpm run test` 한 번이라 영향이 없어요.
+- 루트 테스트 도우미를 쓰는 engine 테스트 42개는 루트 `tests`에 남겼어요. 도우미를 옮기는 일은 다음 단계로 미뤘어요.
+
 ## [0.166.0] - 2026-11-30
 
 ### Added
