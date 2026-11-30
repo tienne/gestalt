@@ -27,8 +27,8 @@ import { pathToFileURL } from 'node:url';
 let fakeHome: string;
 const savedHome = process.env['GESTALT_HOME'];
 
-const registry = await import('../../../src/local-pr/registry.js');
-const { LocalPrEngine } = await import('../../../src/local-pr/engine.js');
+const registry = await import('#local-pr/local-pr/registry.js');
+const { LocalPrEngine } = await import('#local-pr/local-pr/engine.js');
 
 function run(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8' }).trim();
@@ -195,7 +195,7 @@ describe('레포 레지스트리', () => {
     repos.push(...made);
 
     const script = join(fakeHome, 'register.mjs');
-    const moduleUrl = pathToFileURL(resolve('src/local-pr/registry.ts')).href;
+    const moduleUrl = pathToFileURL(resolve('packages/local-pr/src/local-pr/registry.ts')).href;
     writeFileSync(
       script,
       `const { registerRepo } = await import(${JSON.stringify(moduleUrl)});\n` +
@@ -238,7 +238,7 @@ describe('레포 레지스트리', () => {
     const other = makeRepo();
     repos.push(other);
     const script = join(fakeHome, 'churn.mjs');
-    const moduleUrl = pathToFileURL(resolve('src/local-pr/registry.ts')).href;
+    const moduleUrl = pathToFileURL(resolve('packages/local-pr/src/local-pr/registry.ts')).href;
     writeFileSync(
       script,
       `const { registerRepo } = await import(${JSON.stringify(moduleUrl)});\n` +

@@ -12,8 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { EventStore } from '#core/events/store.js';
-import { LocalPrEngine, PrError } from '../../../src/local-pr/engine.js';
-import * as git from '../../../src/local-pr/git.js';
+import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
+import * as git from '#local-pr/local-pr/git.js';
 import { prCheckoutCommand } from '../../../src/cli/commands/pr.js';
 
 /**

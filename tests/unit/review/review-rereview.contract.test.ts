@@ -22,7 +22,7 @@ import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
 import { executeInputSchema, executeToolSchema } from '../../../src/mcp/schemas.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
-import { LocalPrEngine } from '../../../src/local-pr/engine.js';
+import { LocalPrEngine } from '#local-pr/local-pr/engine.js';
 import {
   section,
   sectionStartingWith,

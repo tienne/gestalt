@@ -4,10 +4,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventStore } from '#core/events/store.js';
-import { LocalPrEngine, PrError } from '../../../src/local-pr/engine.js';
-import { PrEvent, PullRequestRepository } from '../../../src/local-pr/repository.js';
+import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
+import { PrEvent, PullRequestRepository } from '#local-pr/local-pr/repository.js';
 import { prEditCommand } from '../../../src/cli/commands/pr.js';
-import * as git from '../../../src/local-pr/git.js';
+import * as git from '#local-pr/local-pr/git.js';
 
 /**
  * `pr edit` — 본문을 고치는 문.

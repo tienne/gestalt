@@ -501,7 +501,7 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: STATUS,
     origins: [
       { product: 'Conductor 결과', file: 'src/conductor-web/html.ts' },
-      { product: 'Local PR', file: 'src/local-pr-web/html-generator.ts' },
+      { product: 'Local PR', file: 'packages/local-pr/src/local-pr-web/html-generator.ts' },
     ],
   }),
   item({
@@ -607,7 +607,7 @@ export const CATALOG: CatalogItem[] = [
       'diff-changed-text',
     ],
     origins: [
-      { product: 'Local PR', file: 'src/local-pr-web/html-generator.ts' },
+      { product: 'Local PR', file: 'packages/local-pr/src/local-pr-web/html-generator.ts' },
       { product: 'Architecture Delta', file: 'src/architecture/delta-renderer.ts' },
     ],
   }),

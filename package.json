@@ -15,7 +15,8 @@
   "types": "./dist/src/index.d.ts",
   "imports": {
     "#core/*": "./packages/core/src/*",
-    "#engine/*": "./packages/engine/src/*"
+    "#engine/*": "./packages/engine/src/*",
+    "#local-pr/*": "./packages/local-pr/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -112,7 +113,8 @@
   "nx": {
     "implicitDependencies": [
       "@gestalt/core",
-      "@gestalt/engine"
+      "@gestalt/engine",
+      "@gestalt/local-pr"
     ]
   }
 }

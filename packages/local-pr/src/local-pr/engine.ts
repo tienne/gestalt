@@ -124,7 +124,7 @@ export class LocalPrEngine {
     // 여기서 전역 레포 목록에 등록하지 않는다. 이 자리는 MCP `ges_pr`의 repoRoot로
     // 이어져 있어서 등록하면 도구 호출 한 번이 인증 없는 웹 UI가 열어 줄 레포를 영구히
     // 늘린다. 목록에 넣는 건 사람이 그 레포에서 `pr serve`를 띄울 때다
-    //   → src/local-pr/registry.ts 머리말
+    //   → packages/local-pr/src/local-pr/registry.ts 머리말
 
     this.store.append(PR_AGGREGATE, prId, PrEvent.CREATED, {
       title: input.title,

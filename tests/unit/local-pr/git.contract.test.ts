@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as git from '../../../src/local-pr/git.js';
+import * as git from '#local-pr/local-pr/git.js';
 
 /**
  * git 래퍼가 대상 레포의 config를 그대로 타면 안 된다.

@@ -600,7 +600,7 @@ export const SCREENS: ScreenEntry[] = [
     name: 'Local PR',
     phase: 2,
     survey: 'local-pr',
-    files: ['src/local-pr-web/html-generator.ts', 'src/local-pr-web/server.ts'],
+    files: ['packages/local-pr/src/local-pr-web/html-generator.ts', 'packages/local-pr/src/local-pr-web/server.ts'],
     entry: 'gestalt pr web',
     colorRoles: [...BASE_ROLES, ...STATUS_ROLES, ...DIFF_ROLES],
     visuals: ['diff', 'status-badge'],

@@ -41,7 +41,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   };
 });
 
-const git = await import('../../../src/local-pr/git.js');
+const git = await import('#local-pr/local-pr/git.js');
 
 function run(cwd: string, args: string[]): string {
   return realExecFileSync('git', args, { cwd, encoding: 'utf-8' }).trim();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readLocalPrForShip } from '../../../src/local-pr/ship-lookup.js';
+import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import { openCoChangeReader } from '../../../src/code-graph/co-change-reader.js';
 import { codeGraphEngine } from '../../../src/code-graph/index.js';
 

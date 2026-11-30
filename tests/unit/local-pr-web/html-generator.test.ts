@@ -3,8 +3,8 @@ import {
   generatePrDetailHtml,
   generatePrListHtml,
   toEmbeddableJson,
-} from '../../../src/local-pr-web/html-generator.js';
-import type { PullRequest } from '../../../src/local-pr/types.js';
+} from '#local-pr/local-pr-web/html-generator.js';
+import type { PullRequest } from '#local-pr/local-pr/types.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**

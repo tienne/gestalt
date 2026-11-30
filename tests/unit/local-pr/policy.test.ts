@@ -7,8 +7,8 @@ import {
   resolveActor,
   unresolvedComments,
   unresolvedCount,
-} from '../../../src/local-pr/policy.js';
-import type { PullRequest } from '../../../src/local-pr/types.js';
+} from '#local-pr/local-pr/policy.js';
+import type { PullRequest } from '#local-pr/local-pr/types.js';
 import type { ContinuityVerdict, ReviewIssue } from '#core/core/types.js';
 
 /**

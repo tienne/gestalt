@@ -1,9 +1,9 @@
 import { resolve } from 'node:path';
-import { LocalPrEngine, PrError } from '../../local-pr/engine.js';
-import { resolveActor } from '../../local-pr/policy.js';
-import { repoKey } from '../../local-pr/registry.js';
-import type { CheckoutRemoval, PrCheckout } from '../../local-pr/git.js';
-import type { Actor, PullRequest } from '../../local-pr/types.js';
+import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
+import { resolveActor } from '#local-pr/local-pr/policy.js';
+import { repoKey } from '#local-pr/local-pr/registry.js';
+import type { CheckoutRemoval, PrCheckout } from '#local-pr/local-pr/git.js';
+import type { Actor, PullRequest } from '#local-pr/local-pr/types.js';
 import { log } from '#core/core/log.js';
 import type { PrInput } from '../schemas.js';
 

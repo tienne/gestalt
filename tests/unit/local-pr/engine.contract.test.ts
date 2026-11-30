@@ -4,10 +4,10 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventStore } from '#core/events/store.js';
-import { LocalPrEngine, PrError } from '../../../src/local-pr/engine.js';
-import { PullRequestRepository } from '../../../src/local-pr/repository.js';
-import { unresolvedCount } from '../../../src/local-pr/policy.js';
-import * as git from '../../../src/local-pr/git.js';
+import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
+import { PullRequestRepository } from '#local-pr/local-pr/repository.js';
+import { unresolvedCount } from '#local-pr/local-pr/policy.js';
+import * as git from '#local-pr/local-pr/git.js';
 
 /**
  * 로컬 PR은 git 위에서 도는 물건이라 진짜 레포를 만들어 돌린다.

@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { request as httpRequest } from 'node:http';
-import { DiffCache } from '../../../src/local-pr-web/server.js';
+import { DiffCache } from '#local-pr/local-pr-web/server.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LocalPrEngine } from '../../../src/local-pr/engine.js';
-import { PrWebServer } from '../../../src/local-pr-web/server.js';
-import { repoKey as key } from '../../../src/local-pr/registry.js';
+import { LocalPrEngine } from '#local-pr/local-pr/engine.js';
+import { PrWebServer } from '#local-pr/local-pr-web/server.js';
+import { repoKey as key } from '#local-pr/local-pr/registry.js';
 
 /**
  * 진짜 git 레포 위에서 LocalPrEngine을 굴리고 PrWebServer가 그 데이터를 그대로
