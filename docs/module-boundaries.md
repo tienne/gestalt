@@ -36,7 +36,8 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 - 빌드하면 `dist/src`와 `dist/packages/core/src`가 나란히 생기고 postbuild가 `package.json`을 `dist/`에 복사한다. 그래서 같은 `imports` 매핑이 빌드 산출물과 설치된 패키지에서도 풀린다. 번들러는 쓰지 않는다.
 - `packages/core/tsconfig.json`은 그 패키지 `src`만 검사한다. core가 루트 `src`를 부르면 이 검사에서 바로 깨진다. Nx에서는 `@gestalt/core`의 typecheck 타깃으로 돈다.
 - Nx는 `#core/` import를 의존으로 못 읽는다. 그래서 루트 `package.json`의 `nx.implicitDependencies`에 `@gestalt/core`를 적어 둔다.
-- 서드파티 의존성은 아직 루트 `package.json`에만 있다. core가 쓰는 의존성을 core에 따로 선언하는 일은 다음 단계에서 한다.
+- core가 쓰는 서드파티 의존성은 `packages/core/package.json`에 선언한다. core는 따로 설치되지 않고 루트 패키지에 실려 나가므로 같은 의존성을 루트 `package.json`에도 같은 범위로 둔다. 한쪽만 고치면 `tests/unit/workspace/core-package-deps.test.ts`가 실패한다. core 소스가 선언 안 한 패키지를 import해도 같은 테스트가 잡는다.
+- core 테스트는 `packages/core/tests`에 있다. 패키지 안에서 `pnpm test`로 따로 돌 수 있고 루트 `pnpm test`와 CI도 함께 돈다. 테스트가 CLI를 띄우거나 루트 `src`, 루트 테스트 도우미를 부르면 core 테스트가 아니므로 루트 `tests`에 둔다.
 
 ## 걸렸을 때 고치는 법
 
