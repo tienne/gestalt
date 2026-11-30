@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.168.1] - 2026-11-30
+
+### Fixed
+
+- **터미널 소유권을 후속 Dispatch에 넘기고 끝난 Orca 워커도 정리 증빙을 남겨요(#219).** 원래 Dispatch의 `worker-show`에는 `terminalState` 없이 `handedOnTo`만 남고 터미널을 해제한 기록은 후속 Dispatch에 있어요. 컨덕터는 원래 Dispatch의 `terminalState=released`만 인정해서 정리 실패 게이트가 승인 뒤에도 풀리지 않았어요.
+  - 이제 `handedOnTo`를 따라 후속 Dispatch를 차례로 읽고 마지막 터미널 소유자의 `released`를 원래 워커의 정리 근거로 써요.
+  - 후속 Dispatch마다 `followUpOf`가 앞 Dispatch를 가리키고 `runId`와 `workspace`가 원래 실행과 같아야 받아요. 이어진 Dispatch가 모두 끝났고 사람을 기다리지 않아야 해요.
+  - 순환하거나 다섯 번 넘게 이어지거나 중간에 끊기면 보류해요. dispatch id 꼴이 아닌 `handedOnTo`는 조회하지 않고 소유권을 넘긴 쪽에 `terminalState`가 남아 있어도 보류해요.
+  - `orca-worker` 증빙에 넘겨받은 Dispatch 목록 `handedOnTo`를 선택 필드로 더했어요. 저장소는 비어 있거나 다섯 개를 넘거나 원래 Dispatch와 겹치는 목록을 받지 않고 재생할 때도 같은 검사를 해요. 기존 증빙은 필드가 없어 그대로 재생돼요.
+  - 정리 게이트 승인 전에는 Orca를 조회하지 않는 점과 워크트리 제거 확인은 그대로예요.
+
+### 남긴 것
+
+- 이미 열린 정리 실패 게이트는 손대지 않았어요. 새 버전을 쓰는 컨덕터에서 평소 승인 경로로 승인하면 다음 tick이 증빙을 남겨요.
+
 ## [0.168.0] - 2026-11-30
 
 ### Changed
