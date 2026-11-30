@@ -8,7 +8,7 @@ import {
   deleteGestaltRule,
   writeActiveSession,
   deleteActiveSession,
-} from '../../../src/execute/rule-writer.js';
+} from '#engine/execute/rule-writer.js';
 
 function makeTempDir(): string {
   const dir = join('/tmp', `gestalt-rule-test-${randomUUID()}`);

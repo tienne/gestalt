@@ -3,11 +3,11 @@ import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
-import { ExecuteSessionManager } from '../../../src/execute/session.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import {
   PlanningOrchestrator,
   PlanningRewoundError,
-} from '../../../src/execute/orchestrators/planning.js';
+} from '#engine/execute/orchestrators/planning.js';
 import { ExecuteSessionNotFoundError, InvalidPlanningStepError } from '#core/core/errors.js';
 import { MAX_ATOMIC_TASKS, MAX_TASK_GROUPS } from '#core/core/constants.js';
 import type { AtomicTask, PlanningStepResult, Spec, TaskGroup } from '#core/core/types.js';

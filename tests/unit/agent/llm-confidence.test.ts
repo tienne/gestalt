@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { RoleConsensusEngine } from '../../../src/agent/role-consensus-engine.js';
-import { RolePromptGenerator } from '../../../src/agent/role-prompt-generator.js';
-import { SpecExtractor } from '../../../src/spec/extractor.js';
-import { specSchema } from '../../../src/spec/schema.js';
+import { RoleConsensusEngine } from '#engine/agent/role-consensus-engine.js';
+import { RolePromptGenerator } from '#engine/agent/role-prompt-generator.js';
+import { SpecExtractor } from '#engine/spec/extractor.js';
+import { specSchema } from '#engine/spec/schema.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
 import { GestaltPrinciple } from '#core/core/types.js';
 import type { AgentDefinition, InterviewSession } from '#core/core/types.js';

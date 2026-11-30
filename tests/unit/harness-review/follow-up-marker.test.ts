@@ -4,8 +4,8 @@ import {
   isFulfilled,
   matchFollowUp,
   parseFollowUpMarkers,
-} from '../../../src/harness-review/follow-up-marker.js';
-import type { FollowUpMarker } from '../../../src/harness-review/types.js';
+} from '#engine/harness-review/follow-up-marker.js';
+import type { FollowUpMarker } from '#engine/harness-review/types.js';
 
 const marker: FollowUpMarker = {
   originRepo: 'acme/app',

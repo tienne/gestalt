@@ -4,7 +4,7 @@ import {
   createGithubSearchBackend,
   GH_SEARCH_LIMITATIONS,
   resolveGithubOwner,
-} from '../../../src/harness-review/github-backend.js';
+} from '#engine/harness-review/github-backend.js';
 
 function ghFailing(stderr: string) {
   return () => {

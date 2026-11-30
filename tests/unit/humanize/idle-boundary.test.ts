@@ -9,11 +9,11 @@ import { describe, it, expect, vi } from 'vitest';
 
 const rate = vi.hoisted(() => ({ value: 0 }));
 
-vi.mock('../../../src/humanize/change-rate.js', () => ({
+vi.mock('#engine/humanize/change-rate.js', () => ({
   changeRate: () => rate.value,
 }));
 
-const { runCheck, THRESHOLD } = await import('../../../src/humanize/check.js');
+const { runCheck, THRESHOLD } = await import('#engine/humanize/check.js');
 
 // A-1 하나가 끝까지 남아 제거율이 0이다. 그 자리에서 변경률만 문턱을 넘나든다
 const before = '이 문제에 대해 정리한다.';

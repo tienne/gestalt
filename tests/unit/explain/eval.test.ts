@@ -17,7 +17,7 @@ import {
   type CaseResult,
   type EvalCase,
 } from '../../../src/cli/commands/explain-eval.js';
-import { AUDIENCES } from '../../../src/explain/index.js';
+import { AUDIENCES } from '#engine/explain/index.js';
 import type { LLMAdapter, LLMResponse } from '#core/llm/types.js';
 
 const CASE: EvalCase = {
@@ -231,7 +231,7 @@ describe('입력 읽기', () => {
   });
 
   it('파일이 아닌 경로도 막는다', () => {
-    expect(() => readVariant('src/explain')).toThrow(/파일이 아닙니다/);
+    expect(() => readVariant('packages/engine/src/explain')).toThrow(/파일이 아닙니다/);
   });
 });
 

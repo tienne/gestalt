@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { resolve } from 'node:path';
-import { AgentRegistry } from '../../../src/agent/registry.js';
-import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
-import { RoleMatchEngine } from '../../../src/agent/role-match-engine.js';
-import { RolePromptGenerator } from '../../../src/agent/role-prompt-generator.js';
-import { RoleConsensusEngine } from '../../../src/agent/role-consensus-engine.js';
-import { parseAgentMd } from '../../../src/agent/parser.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
+import { RoleMatchEngine } from '#engine/agent/role-match-engine.js';
+import { RolePromptGenerator } from '#engine/agent/role-prompt-generator.js';
+import { RoleConsensusEngine } from '#engine/agent/role-consensus-engine.js';
+import { parseAgentMd } from '#engine/agent/parser.js';
 import type { RolePerspective } from '#core/core/types.js';
 
 // ─── Backward Compatibility (task-14) ────────────────────────

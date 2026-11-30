@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 
-/** `src/review/snippet-reader.ts`의 MAX_FILE_BYTES와 같은 기준 */
+/** `packages/engine/src/review/snippet-reader.ts`의 MAX_FILE_BYTES와 같은 기준 */
 const MAX_FILE_BYTES = 2_000_000;
 const DEFAULT_WINDOW = 200;
 const MAX_CANDIDATES = 3;

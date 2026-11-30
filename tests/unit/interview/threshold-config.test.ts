@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
-import { InterviewSessionRepository } from '../../../src/interview/repository.js';
-import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { checkTermination } from '../../../src/execute/termination-detector.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { InterviewSessionRepository } from '#engine/interview/repository.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { checkTermination } from '#engine/execute/termination-detector.js';
 import { computeResolutionScore } from '#core/gestalt/analyzer.js';
 import { belowThresholdPrompt } from '../../../src/cli/commands/interview.js';
 import { loadConfig } from '#core/core/config.js';

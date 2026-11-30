@@ -8,7 +8,7 @@ import {
   saveSkillCheckpoint,
   type ShipReader,
 } from '../../../src/conductor/resume.js';
-import type { ShipCheckpoint } from '../../../src/ship/checkpoint.js';
+import type { ShipCheckpoint } from '#engine/ship/checkpoint.js';
 import { cleanupStateDirs, clockedStore, order, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

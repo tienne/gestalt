@@ -3,12 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
-import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
-import { validateDAG } from '../../../src/execute/dag-validator.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import type {
   Spec,

@@ -3,7 +3,7 @@ import {
   ReviewAgentMatcher,
   detectHarnessTargets,
   ensureRequiredAgents,
-} from '../../../src/review/agent-matcher.js';
+} from '#engine/review/agent-matcher.js';
 import type { AgentDefinition, ReviewContext, Spec } from '#core/core/types.js';
 
 const mockSpec: Spec = {

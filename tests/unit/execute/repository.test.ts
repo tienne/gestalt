@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { ExecuteSessionRepository } from '../../../src/execute/repository.js';
-import { ExecuteSessionManager } from '../../../src/execute/session.js';
+import { ExecuteSessionRepository } from '#engine/execute/repository.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { EventStore } from '#core/events/store.js';
 import type {
   Spec,
@@ -13,7 +13,7 @@ import type {
   AtomicTask,
   TaskGroup,
 } from '#core/core/types.js';
-import { validateDAG } from '../../../src/execute/dag-validator.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
-import { validateSpecPatch } from '../../../src/execute/spec-patch-validator.js';
-import { applySpecPatch } from '../../../src/execute/spec-patch-applier.js';
-import { identifyImpactedTasks } from '../../../src/execute/impact-identifier.js';
-import { checkTermination } from '../../../src/execute/termination-detector.js';
+import { validateSpecPatch } from '#engine/execute/spec-patch-validator.js';
+import { applySpecPatch } from '#engine/execute/spec-patch-applier.js';
+import { identifyImpactedTasks } from '#engine/execute/impact-identifier.js';
+import { checkTermination } from '#engine/execute/termination-detector.js';
 import { isOk, isErr } from '#core/core/result.js';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

@@ -13,8 +13,8 @@
  * 기계가 몇 배 느려도 둘이 갈린다.
  */
 import { describe, it, expect } from 'vitest';
-import { extractTerms, findTermUses } from '../../../src/explain/index.js';
-import { MAX_INPUT_BYTES } from '../../../src/humanize/read-input.js';
+import { extractTerms, findTermUses } from '#engine/explain/index.js';
+import { MAX_INPUT_BYTES } from '#engine/humanize/read-input.js';
 
 /** 줄마다 새 식별자와 경로가 나와 후보 수가 텍스트 길이와 함께 는다 */
 function synthetic(lines: number): string {

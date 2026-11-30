@@ -9,7 +9,7 @@ import {
   parseAddedLines,
   parseRuleTables,
   stripQuoted,
-} from '../../../src/harness-review/self-contamination.js';
+} from '#engine/harness-review/self-contamination.js';
 import { buildPhraseRootRepo } from '../../fixtures/harness-repos/scenarios.js';
 import { cleanupFakeRepos, createCommitPair, createFakeRepo } from '../../helpers/fake-repo.js';
 

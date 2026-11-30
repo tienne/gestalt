@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { buildClosurePrompt } from '../../../src/execute/prompts.js';
+import { buildClosurePrompt } from '#engine/execute/prompts.js';
 import { buildLateralPrompt } from '#core/resilience/prompts.js';
-import { measureDrift } from '../../../src/execute/drift-detector.js';
+import { measureDrift } from '#engine/execute/drift-detector.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
 import type {
   AtomicTask,

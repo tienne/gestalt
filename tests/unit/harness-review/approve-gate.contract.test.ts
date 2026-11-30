@@ -14,9 +14,9 @@ import {
   resolvePostedEvent,
   reusableNoRemoteChoice,
   ROUNDS_FILE,
-} from '../../../src/harness-review/approve-gate.js';
-import type { ReviewRound } from '../../../src/harness-review/types.js';
-import { stateRoot } from '../../../src/review-loop/state.js';
+} from '#engine/harness-review/approve-gate.js';
+import type { ReviewRound } from '#engine/harness-review/types.js';
+import { stateRoot } from '#engine/review-loop/state.js';
 import { cleanupFakeRepos, createFakeRepo } from '../../helpers/fake-repo.js';
 import { spawnAsync } from '../../helpers/spawn-async.js';
 

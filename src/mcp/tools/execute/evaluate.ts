@@ -1,9 +1,9 @@
-import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
-import { deleteActiveSession } from '../../../execute/rule-writer.js';
+import { deleteActiveSession } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { log } from '#core/core/log.js';
 import { formatError, formatPlanError, stripContextPrompts } from './utils.js';

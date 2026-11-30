@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { changeRate } from '../../../src/humanize/change-rate.js';
+import { changeRate } from '#engine/humanize/change-rate.js';
 import {
   countByRule,
   missingProtectedTokens,
   protectedTokens,
   reportRegisterStats,
   structureStats,
-} from '../../../src/humanize/detectors.js';
-import { decide, formatReport, prescan, runCheck, THRESHOLD } from '../../../src/humanize/check.js';
+} from '#engine/humanize/detectors.js';
+import { decide, formatReport, prescan, runCheck, THRESHOLD } from '#engine/humanize/check.js';
 
 describe('changeRate', () => {
   it('같은 글은 0이다', () => {

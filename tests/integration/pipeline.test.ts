@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { PassthroughEngine } from '../../src/interview/passthrough-engine.js';
-import { PassthroughSpecGenerator } from '../../src/spec/passthrough-generator.js';
-import { PassthroughExecuteEngine } from '../../src/execute/passthrough-engine.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { isOk } from '#core/core/result.js';
-import type { ExternalResolutionScore } from '../../src/interview/passthrough-engine.js';
-import type { ExternalSpec } from '../../src/spec/passthrough-generator.js';
+import type { ExternalResolutionScore } from '#engine/interview/passthrough-engine.js';
+import type { ExternalSpec } from '#engine/spec/passthrough-generator.js';
 import type {
   Spec,
   FigureGroundResult,

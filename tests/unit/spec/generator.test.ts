@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SpecGenerator } from '../../../src/spec/generator.js';
-import { specSchema } from '../../../src/spec/schema.js';
+import { SpecGenerator } from '#engine/spec/generator.js';
+import { specSchema } from '#engine/spec/schema.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import type { InterviewSession } from '#core/core/types.js';

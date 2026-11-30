@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
 import { section, codeBlockContaining } from '../../helpers/skill-section.js';
 
 /**

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { countByRule, DETECTABLE_RULE_IDS } from '../../../src/humanize/detectors.js';
+import { countByRule, DETECTABLE_RULE_IDS } from '#engine/humanize/detectors.js';
 
 interface HitCase {
   ruleId: string;

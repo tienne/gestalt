@@ -1,12 +1,12 @@
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { PassthroughExecuteEngine } from '../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
-import { validateDAG } from '../../src/execute/dag-validator.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
 import { handleExecutePassthrough } from '../../src/mcp/tools/execute-passthrough.js';
 import type { ExecuteInput } from '../../src/mcp/schemas.js';
 import type { IHostAdapter } from '../../src/mcp/host-adapter.js';
-import type { RoleAgentRegistry } from '../../src/agent/role-agent-registry.js';
+import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type {
   Spec,
   AtomicTask,

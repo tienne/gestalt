@@ -1,4 +1,4 @@
-import { claimPlanDestination } from '../execute/plan-destination.js';
+import { claimPlanDestination } from '#engine/execute/plan-destination.js';
 import { real } from '#core/utils/parent-worktree.js';
 import { BOT_GATE_TYPES } from './trusted-chat-approval.js';
 import { randomUUID } from 'node:crypto';

@@ -17,8 +17,8 @@ import {
   writeCheckpoint,
   type ObservedState,
   type ShipCheckpoint,
-} from '../../../src/ship/checkpoint.js';
-import { defaultRunner, type CmdResult } from '../../../src/ship/ci.js';
+} from '#engine/ship/checkpoint.js';
+import { defaultRunner, type CmdResult } from '#engine/ship/ci.js';
 
 const HEAD = 'a'.repeat(40);
 const NEXT = 'b'.repeat(40);

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { handleStatus } from '../../../src/mcp/tools/status.js';
-import { InterviewEngine } from '../../../src/interview/engine.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
 import { EventStore } from '#core/events/store.js';
 import { loadConfig } from '#core/core/config.js';
 import type { GestaltConfig } from '#core/core/config.js';

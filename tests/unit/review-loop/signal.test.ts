@@ -4,7 +4,7 @@ import {
   SIGNAL_ACTION,
   type LoopSignal,
   type LoopState,
-} from '../../../src/review-loop/signal.js';
+} from '#engine/review-loop/signal.js';
 
 /**
  * 신호 도출은 이 루프의 중심 판단이다. 재리뷰할지, 사람에게 넘길지, 끝낼지가 여기서

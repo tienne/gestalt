@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readActiveSession, writeActiveSession } from '../../../src/execute/rule-writer.js';
-import { ExecuteSessionRepository } from '../../../src/execute/repository.js';
+import { readActiveSession, writeActiveSession } from '#engine/execute/rule-writer.js';
+import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import type { EvaluationResult } from '#core/core/types.js';
 import {
   createExecuteFixture,

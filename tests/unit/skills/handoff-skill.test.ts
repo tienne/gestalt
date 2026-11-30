@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
 import { agentBlocksWithoutModel } from '../../../scripts/verify-rule-refs.js';
 
 const PATH = resolve('plugin/skills/handoff/SKILL.md');

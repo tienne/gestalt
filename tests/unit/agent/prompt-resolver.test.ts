@@ -3,8 +3,8 @@ import {
   resolveAgentPrompt,
   mergeSystemPrompt,
   getActiveAgentNames,
-} from '../../../src/agent/prompt-resolver.js';
-import { AgentRegistry } from '../../../src/agent/registry.js';
+} from '#engine/agent/prompt-resolver.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
 import { resolve } from 'node:path';
 
 const FIXTURE_AGENTS_DIR = resolve('tests/fixtures/agents');

@@ -1,16 +1,16 @@
 import { PlanRepositoryError } from '#core/core/errors.js';
 import { real } from '#core/utils/parent-worktree.js';
-import { githubRepositoryName } from '../../../harness-review/related-repos.js';
+import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { isDeepStrictEqual } from 'node:util';
-import type { PassthroughExecuteEngine } from '../../../execute/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { ExecuteSession, PlanningStepResult, NextActionGuide } from '#core/core/types.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { formatError, formatPlanError, stripContextPrompts } from './utils.js';
 import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-labels.js';
-import { specSchema } from '../../../spec/schema.js';
+import { specSchema } from '#engine/spec/schema.js';
 import { validateFinalizedSession } from '../../../conductor/prepared-plan.js';
-import { PlanningRewoundError } from '../../../execute/orchestrators/planning.js';
+import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
 
 export function handleStart(
   engine: PassthroughExecuteEngine,

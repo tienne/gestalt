@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { measureDrift } from '../../../src/execute/drift-detector.js';
+import { measureDrift } from '#engine/execute/drift-detector.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import { randomUUID } from 'node:crypto';
 import type { Spec, TaskExecutionResult, AtomicTask } from '#core/core/types.js';

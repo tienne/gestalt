@@ -140,6 +140,12 @@ importers:
         specifier: ^3.0.9
         version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(tsx@4.21.0)(yaml@2.9.0)
 
+  packages/engine:
+    dependencies:
+      '@gestalt/core':
+        specifier: workspace:*
+        version: link:../core
+
 packages:
 
   '@ampproject/remapping@2.3.0':

@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { GhRunner } from '../../../src/review-loop/fetch.js';
-import { readLoopState } from '../../../src/review-loop/report.js';
-import { stateDir } from '../../../src/review-loop/state.js';
+import type { GhRunner } from '#engine/review-loop/fetch.js';
+import { readLoopState } from '#engine/review-loop/report.js';
+import { stateDir } from '#engine/review-loop/state.js';
 
 /**
  * 조회와 집계와 신호 도출을 잇는 자리다. 라운드 6의 critical 셋이 전부 여기서 났는데

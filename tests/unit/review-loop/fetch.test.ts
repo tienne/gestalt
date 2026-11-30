@@ -4,7 +4,7 @@ import {
   PAGE_LIMIT,
   REVIEWER_PAGE,
   type GhRunner,
-} from '../../../src/review-loop/fetch.js';
+} from '#engine/review-loop/fetch.js';
 
 const page = (o: {
   threads?: unknown[];

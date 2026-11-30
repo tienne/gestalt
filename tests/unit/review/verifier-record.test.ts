@@ -3,8 +3,8 @@ import {
   checkConsensusAgainstVerifier,
   parseVerifierOutput,
   summarizeVerifierRecord,
-} from '../../../src/review/verifier-record.js';
-import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
+} from '#engine/review/verifier-record.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 
 /**
  * 검증기 응답은 서브에이전트가 쓴 글이라 JSON만 오지 않는다. 판정을 읽었으면 ran,

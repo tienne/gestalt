@@ -47,7 +47,10 @@ export default tseslint.config(
         'error',
         {
           srcRoot: fileURLToPath(new URL('./src', import.meta.url)),
-          packages: { '#core/': fileURLToPath(new URL('./packages/core/src', import.meta.url)) },
+          packages: {
+            '#core/': fileURLToPath(new URL('./packages/core/src', import.meta.url)),
+            '#engine/': fileURLToPath(new URL('./packages/engine/src', import.meta.url)),
+          },
         },
       ],
     },

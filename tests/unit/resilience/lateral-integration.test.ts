@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { isOk } from '#core/core/result.js';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ExecuteSessionRepository } from '../../../src/execute/repository.js';
+import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { executeInputSchema, type ExecuteInput } from '../../../src/mcp/schemas.js';

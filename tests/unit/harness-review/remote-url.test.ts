@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveRemoteUrl } from '../../../src/harness-review/remote-url.js';
+import { resolveRemoteUrl } from '#engine/harness-review/remote-url.js';
 
 const aliases: Record<string, string> = { 'github-work': 'github.com', 'corp-git': 'git.acme.dev' };
 const fakeSsh = (alias: string) => aliases[alias] ?? alias;

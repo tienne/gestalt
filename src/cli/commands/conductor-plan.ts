@@ -13,9 +13,9 @@ import {
   claimPlanDestination,
   readLegacyPlanDestination,
   readPlanDestination,
-} from '../../execute/plan-destination.js';
-import { ExecuteSessionManager } from '../../execute/session.js';
-import { githubRepositoryName } from '../../harness-review/related-repos.js';
+} from '#engine/execute/plan-destination.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
+import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { readBotOwnership, targetBotOwner, type BotOwner } from '../../conductor/bot-owner.js';
 import { acquireLock } from '../../conductor/engine.js';
 import { intakeOrder } from '../../conductor/intake.js';

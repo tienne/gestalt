@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { InterviewEngine } from '../../../src/interview/engine.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
 import { EventStore } from '#core/events/store.js';
 import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 

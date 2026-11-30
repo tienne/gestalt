@@ -1,4 +1,4 @@
-import type { OpenCoChangeReader } from '../harness-review/copy-drift.js';
+import type { OpenCoChangeReader } from '#engine/harness-review/copy-drift.js';
 import { queryCoChange } from './cochange.js';
 import { CodeGraphStore } from './storage.js';
 import type { CoChangeTuning } from './types.js';

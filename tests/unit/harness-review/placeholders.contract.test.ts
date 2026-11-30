@@ -7,7 +7,7 @@ import {
   placeholdersNeedingJudgment,
   resolvePlaceholders,
   type PlaceholderRepo,
-} from '../../../src/harness-review/placeholders.js';
+} from '#engine/harness-review/placeholders.js';
 
 afterEach(cleanupFakeRepos);
 

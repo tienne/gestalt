@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateDAG } from '../../../src/execute/dag-validator.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
 import type { AtomicTask, TaskGroup } from '#core/core/types.js';
 
 function task(id: string, dependsOn: string[] = []): AtomicTask {

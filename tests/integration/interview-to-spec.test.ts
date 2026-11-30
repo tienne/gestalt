@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { InterviewEngine } from '../../src/interview/engine.js';
-import { SpecGenerator } from '../../src/spec/generator.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { SpecGenerator } from '#engine/spec/generator.js';
 import { EventStore } from '#core/events/store.js';
 import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 import { isOk } from '#core/core/result.js';

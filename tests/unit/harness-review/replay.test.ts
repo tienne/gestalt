@@ -16,7 +16,7 @@ import {
   type ReplayEntryResult,
   type ReplayReportInput,
   type ReplayRun,
-} from '../../../src/harness-review/replay.js';
+} from '#engine/harness-review/replay.js';
 
 function unwrap<T>(r: { ok: true; value: T } | { ok: false; error: string }): T {
   if (!r.ok) throw new Error(r.error);

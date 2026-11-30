@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync, unlinkSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import type { ClientType } from '../execute/rule-writer.js';
+import type { ClientType } from '#engine/execute/rule-writer.js';
 
 const CLAUDE_RULE_FILE = '.claude/rules/gestalt-active.md';
 const GROK_RULE_FILE = '.grok/rules/gestalt-active.md';

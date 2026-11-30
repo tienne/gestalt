@@ -10,8 +10,8 @@ import {
   decideThreeStateVerdict,
   judgeThreeState,
   type JudgeThreeStateInput,
-} from '../../../src/harness-review/three-state.js';
-import type { RelatedPR } from '../../../src/harness-review/types.js';
+} from '#engine/harness-review/three-state.js';
+import type { RelatedPR } from '#engine/harness-review/types.js';
 
 afterEach(cleanupFakeRepos);
 

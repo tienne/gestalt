@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectProjectType } from '../src/interview/brownfield.js';
+import { detectProjectType } from '#engine/interview/brownfield.js';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';

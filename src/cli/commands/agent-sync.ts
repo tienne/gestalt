@@ -1,15 +1,15 @@
-import { loadAgentSyncConfig, type AgentSyncConfig } from '../../agent-sync/config.js';
-import { runDoctor, type Which } from '../../agent-sync/doctor.js';
-import { formatDoctor, formatRevert, formatSync } from '../../agent-sync/format.js';
+import { loadAgentSyncConfig, type AgentSyncConfig } from '#engine/agent-sync/config.js';
+import { runDoctor, type Which } from '#engine/agent-sync/doctor.js';
+import { formatDoctor, formatRevert, formatSync } from '#engine/agent-sync/format.js';
 import {
   defaultListOrcaAccounts,
   resolveOrcaCommand,
   type ListOrcaAccounts,
-} from '../../agent-sync/orca.js';
-import { userHome } from '../../agent-sync/paths.js';
-import { revertSlotPaths, runRevert } from '../../agent-sync/revert.js';
-import { runSync } from '../../agent-sync/sync.js';
-import { discoverTargets, type TargetDiscovery } from '../../agent-sync/targets.js';
+} from '#engine/agent-sync/orca.js';
+import { userHome } from '#engine/agent-sync/paths.js';
+import { revertSlotPaths, runRevert } from '#engine/agent-sync/revert.js';
+import { runSync } from '#engine/agent-sync/sync.js';
+import { discoverTargets, type TargetDiscovery } from '#engine/agent-sync/targets.js';
 
 /** 테스트가 오르카 호출과 도구 찾기, 시각을 가짜로 바꾸는 자리 */
 export interface AgentSyncDeps {

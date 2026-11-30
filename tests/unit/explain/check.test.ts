@@ -13,7 +13,7 @@ import {
   type AxisResult,
   type ExplainAxis,
   type ExplainReport,
-} from '../../../src/explain/index.js';
+} from '#engine/explain/index.js';
 import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 
 const SOURCE = [

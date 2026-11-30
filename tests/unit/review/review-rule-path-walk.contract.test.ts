@@ -12,10 +12,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
-import { parseAgentMd } from '../../../src/agent/parser.js';
-import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
-import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
+import { parseAgentMd } from '#engine/agent/parser.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { executeToolSchema } from '../../../src/mcp/schemas.js';
 import type { ContinuityVerdict, ReviewIssue } from '#core/core/types.js';
 import {

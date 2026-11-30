@@ -15,14 +15,14 @@ import {
   parseRuleBook,
   s1Ids,
   QUICK_RULES_PATH,
-} from '../src/humanize/index.js';
+} from '#engine/humanize/index.js';
 import {
   countByRule,
   proseLines,
   splitLines,
   DETECTABLE_RULE_IDS,
   TABLE_SCANNED_RULE_IDS,
-} from '../src/humanize/detectors.js';
+} from '#engine/humanize/detectors.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');

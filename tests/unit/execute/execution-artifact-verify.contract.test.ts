@@ -4,10 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
-import { validateDAG } from '../../../src/execute/dag-validator.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
 import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import type {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countPending, type ReviewThread } from '../../../src/review-loop/threads.js';
+import { countPending, type ReviewThread } from '#engine/review-loop/threads.js';
 
 const ME = 'reviewer';
 

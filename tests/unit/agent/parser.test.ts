@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseAgentMd } from '../../../src/agent/parser.js';
+import { parseAgentMd } from '#engine/agent/parser.js';
 
 const FIXTURE_PATH = resolve('tests/fixtures/agents/mock-agent/AGENT.md');
 

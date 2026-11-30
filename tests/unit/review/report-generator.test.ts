@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ReviewReportGenerator } from '../../../src/review/report-generator.js';
+import { ReviewReportGenerator } from '#engine/review/report-generator.js';
 import type { ReviewConsensusResult, ReviewIssue } from '#core/core/types.js';
 
 describe('ReviewReportGenerator', () => {

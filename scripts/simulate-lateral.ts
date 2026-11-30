@@ -14,7 +14,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { PassthroughExecuteEngine } from '../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import type { LateralPersonaName } from '#core/resilience/types.js';
 import {

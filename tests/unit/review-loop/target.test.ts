@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePrNumber, parseTarget } from '../../../src/review-loop/target.js';
+import { parsePrNumber, parseTarget } from '#engine/review-loop/target.js';
 
 describe('대상에서 PR 번호를 뽑는다', () => {
   it.each([

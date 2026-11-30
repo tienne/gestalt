@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { isOk, isErr } from '#core/core/result.js';
 import { existsSync, rmSync } from 'node:fs';

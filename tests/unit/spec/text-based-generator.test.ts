@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TextBasedSpecGenerator } from '../../../src/spec/text-based-spec-generator.js';
+import { TextBasedSpecGenerator } from '#engine/spec/text-based-spec-generator.js';
 import type { ProjectMemory } from '#core/core/types.js';
 
 /**

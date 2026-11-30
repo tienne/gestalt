@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
-import { AUDIENCES } from '../../../src/explain/index.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
+import { AUDIENCES } from '#engine/explain/index.js';
 
 const PATH = resolve('plugin/skills/explain/SKILL.md');
 const raw = readFileSync(PATH, 'utf-8');

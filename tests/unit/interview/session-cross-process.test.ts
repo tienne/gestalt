@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SessionManager } from '../../../src/interview/session.js';
-import { InterviewSessionRepository } from '../../../src/interview/repository.js';
+import { SessionManager } from '#engine/interview/session.js';
+import { InterviewSessionRepository } from '#engine/interview/repository.js';
 import { EventStore } from '#core/events/store.js';
 import { GestaltPrinciple } from '#core/core/types.js';
 import { SessionNotFoundError } from '#core/core/errors.js';

@@ -1,5 +1,5 @@
-import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
-import type { AgentRegistry } from '../../agent/registry.js';
+import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
+import type { AgentRegistry } from '#engine/agent/registry.js';
 import { DEFAULT_TIER_MODELS } from '#core/core/constants.js';
 import type { AgentDefinition, AgentTier } from '#core/core/types.js';
 

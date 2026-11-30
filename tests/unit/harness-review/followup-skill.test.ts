@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
-import { parseFollowUpMarkers } from '../../../src/harness-review/follow-up-marker.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
+import { parseFollowUpMarkers } from '#engine/harness-review/follow-up-marker.js';
 import {
   runFollowupBuild,
   runFollowupCheck,

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { EventStore } from '#core/events/store.js';
-import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
 import type { ReviewIssue } from '#core/core/types.js';
 

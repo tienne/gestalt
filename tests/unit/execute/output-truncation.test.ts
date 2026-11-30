@@ -5,7 +5,7 @@
  * 고칠 것을 지어내고, 사용자는 evolve 루프가 왜 헛도는지 알 수 없다.
  */
 import { describe, it, expect } from 'vitest';
-import { buildStructuralFixPrompt } from '../../../src/execute/prompts.js';
+import { buildStructuralFixPrompt } from '#engine/execute/prompts.js';
 import type { Spec, StructuralCommandResult, TaskExecutionResult } from '#core/core/types.js';
 
 const spec: Spec = {

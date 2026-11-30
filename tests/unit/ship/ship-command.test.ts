@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../src/ship/ci.js', () => ({ waitForCi: vi.fn() }));
+vi.mock('#engine/ship/ci.js', () => ({ waitForCi: vi.fn() }));
 
 import { shipCheckpointSaveCommand, shipCiWaitCommand } from '../../../src/cli/commands/ship.js';
-import { waitForCi } from '../../../src/ship/ci.js';
+import { waitForCi } from '#engine/ship/ci.js';
 
 describe('ship 명령의 실패 출력 — 스킬이 stdout 을 판정으로 읽는다', () => {
   let log: ReturnType<typeof vi.spyOn>;

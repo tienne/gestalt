@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, beforeAll } from 'vitest';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import type { ExecuteConfig } from '#core/core/config.js';
-import { measureDrift } from '../../../src/execute/drift-detector.js';
+import { measureDrift } from '#engine/execute/drift-detector.js';
 import { isOk } from '#core/core/result.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';

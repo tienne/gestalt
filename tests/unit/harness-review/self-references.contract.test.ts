@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { extractIdentifiersFromGit } from '../../../src/harness-review/identifiers.js';
+import { extractIdentifiersFromGit } from '#engine/harness-review/identifiers.js';
 import {
   findSelfReferences,
   pathMatcher,
   vanishedDirs,
-} from '../../../src/harness-review/self-references.js';
+} from '#engine/harness-review/self-references.js';
 import { cleanupFakeRepos, createCommitPair, createFakeRepo } from '../../helpers/fake-repo.js';
 
 afterEach(() => cleanupFakeRepos());

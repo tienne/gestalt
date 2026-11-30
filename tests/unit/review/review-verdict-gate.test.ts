@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { SIGNAL_ACTION } from '../../../src/review-loop/signal.js';
-import { LOGIN_FILE, REVIEWED_HEAD_FILE } from '../../../src/review-loop/state.js';
+import { SIGNAL_ACTION } from '#engine/review-loop/signal.js';
+import { LOGIN_FILE, REVIEWED_HEAD_FILE } from '#engine/review-loop/state.js';
 
 /** 코드가 이름을 들고 있는 상태 파일. 절차가 셸로 안 써도 표에는 있어야 한다 */
 const CODE_WRITTEN = new Set([LOGIN_FILE, REVIEWED_HEAD_FILE]);
@@ -8,7 +8,7 @@ const CODE_WRITTEN = new Set([LOGIN_FILE, REVIEWED_HEAD_FILE]);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
 import {
   section,
   sectionStartingWith,
@@ -160,7 +160,7 @@ describe('판정 게시 경계 (postVerdict)', () => {
   });
 
   /**
-   * 판정에 쓰는 수와 신호는 이제 `src/review-loop/` 이 만든다. 문서는 그걸 부르기만 한다.
+   * 판정에 쓰는 수와 신호는 이제 `packages/engine/src/review-loop/` 이 만든다. 문서는 그걸 부르기만 한다.
    * 셋이 갈리면 같은 PR 을 보고 다른 수가 나오므로 여기서 붙여 둔다 — 문서가 셸로 집계를
    * 다시 적거나, 코드가 내는 신호를 문서 표가 빠뜨리거나, 상태 자리 표에 없는 파일이
    * 절차에 생기는 세 가지가 실제로 일어났던 회귀다.

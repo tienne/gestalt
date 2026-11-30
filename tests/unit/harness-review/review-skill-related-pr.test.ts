@@ -1,13 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
-import {
-  decideConfirmation,
-  type RelatedPrSignals,
-} from '../../../src/harness-review/related-pr.js';
-import { BLOCKING_ISSUES } from '../../../src/harness-review/approve-gate.js';
-import { CONFIRMATION_TYPES } from '../../../src/harness-review/types.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
+import { decideConfirmation, type RelatedPrSignals } from '#engine/harness-review/related-pr.js';
+import { BLOCKING_ISSUES } from '#engine/harness-review/approve-gate.js';
+import { CONFIRMATION_TYPES } from '#engine/harness-review/types.js';
 import {
   section,
   sectionStartingWith,

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { handleCreateAgentPassthrough } from '../../../src/mcp/tools/create-agent-passthrough.js';
-import { PassthroughAgentGenerator } from '../../../src/agent/passthrough-generator.js';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
+import { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { existsSync, rmSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';

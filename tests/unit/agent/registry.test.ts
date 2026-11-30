@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AgentRegistry } from '../../../src/agent/registry.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
 import { resolve } from 'node:path';
 
 const FIXTURE_AGENTS_DIR = resolve('tests/fixtures/agents');

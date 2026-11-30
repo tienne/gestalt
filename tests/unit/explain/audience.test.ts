@@ -6,7 +6,7 @@ import {
   isAudience,
   parseAudience,
   presetOf,
-} from '../../../src/explain/index.js';
+} from '#engine/explain/index.js';
 
 describe('대상 프리셋', () => {
   it('기본값은 peer다', () => {

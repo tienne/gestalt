@@ -19,7 +19,7 @@ import {
   FAKE_REPO_SCENARIOS,
   PR_SET_TYPES,
   USER_LABEL_TYPES,
-} from '../../../src/harness-review/types.js';
+} from '#engine/harness-review/types.js';
 
 describe('harness-review types', () => {
   describe('REFERENCE_CANDIDATE_KINDS', () => {

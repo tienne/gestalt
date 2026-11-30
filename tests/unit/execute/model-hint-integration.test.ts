@@ -11,9 +11,9 @@ import type {
   ContinuityResult,
 } from '#core/core/types.js';
 
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
-import { buildTaskExecutionPrompt } from '../../../src/execute/prompts.js';
+import { buildTaskExecutionPrompt } from '#engine/execute/prompts.js';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 

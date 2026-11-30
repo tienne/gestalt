@@ -18,7 +18,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseAgentMd } from '../src/agent/parser.js';
+import { parseAgentMd } from '#engine/agent/parser.js';
 import { DEFAULT_TIER_MODELS } from '#core/core/constants.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

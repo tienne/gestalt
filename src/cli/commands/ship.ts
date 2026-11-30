@@ -9,9 +9,9 @@ import {
   saveCheckpoint,
   type CheckpointPatch,
   type StopKind,
-} from '../../ship/checkpoint.js';
+} from '#engine/ship/checkpoint.js';
 import { readLocalPrForShip } from '../../local-pr/ship-lookup.js';
-import { waitForCi, type CiWaitResult } from '../../ship/ci.js';
+import { waitForCi, type CiWaitResult } from '#engine/ship/ci.js';
 
 /**
  * `gestalt ship` — ship 스킬이 셸로 하던 대기와 상태 기록을 맡는 명령.

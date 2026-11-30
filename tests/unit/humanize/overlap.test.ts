@@ -10,8 +10,8 @@ import {
   runMatrix,
   type DetectorSet,
   type RuleEntry,
-} from '../../../src/humanize/overlap.js';
-import { detect, DETECTABLE_RULE_IDS } from '../../../src/humanize/detectors.js';
+} from '#engine/humanize/overlap.js';
+import { detect, DETECTABLE_RULE_IDS } from '#engine/humanize/detectors.js';
 
 const HEADER = '| ID | 패턴 | 심각도 | 처방 |\n|---|---|---|---|';
 const book = (...rows: string[]) => `## F. 테스트\n\n${HEADER}\n${rows.join('\n')}\n`;

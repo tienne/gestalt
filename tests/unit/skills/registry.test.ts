@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SkillRegistry } from '../../../src/skills/registry.js';
+import { SkillRegistry } from '#engine/skills/registry.js';
 import { resolve } from 'node:path';
 
 const FIXTURE_SKILLS_DIR = resolve('tests/fixtures/skills');

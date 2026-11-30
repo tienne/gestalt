@@ -11,10 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import {
-  captureWorkingTreeBaseline,
-  verifyArtifacts,
-} from '../../../src/execute/artifact-verifier.js';
+import { captureWorkingTreeBaseline, verifyArtifacts } from '#engine/execute/artifact-verifier.js';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', args, { cwd, stdio: 'ignore' });

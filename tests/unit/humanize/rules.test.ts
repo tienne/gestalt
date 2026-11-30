@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { expandIdRanges, parseRuleBook, ruleLabel, s1Ids } from '../../../src/humanize/rules.js';
+import { expandIdRanges, parseRuleBook, ruleLabel, s1Ids } from '#engine/humanize/rules.js';
 
 describe('expandIdRanges', () => {
   it('범위 표기를 개별 ID로 편다', () => {

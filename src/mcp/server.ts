@@ -16,12 +16,12 @@ import {
 } from '#core/core/version.js';
 import { EventStore } from '#core/events/store.js';
 import { createAdapter, createTierAdapter } from '#core/llm/factory.js';
-import { InterviewEngine } from '../interview/engine.js';
-import { PassthroughEngine } from '../interview/passthrough-engine.js';
-import { SpecGenerator } from '../spec/generator.js';
-import { PassthroughSpecGenerator } from '../spec/passthrough-generator.js';
-import { SkillRegistry } from '../skills/registry.js';
-import { AgentRegistry } from '../agent/registry.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { SpecGenerator } from '#engine/spec/generator.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { SkillRegistry } from '#engine/skills/registry.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
 import { handleInterview } from './tools/interview.js';
 import { handleInterviewPassthrough } from './tools/interview-passthrough.js';
 import { handleSpec } from './tools/spec.js';
@@ -46,7 +46,7 @@ import { handlePr } from './tools/pr.js';
 import { handlePeer } from './tools/peer.js';
 import { handleSearchKb } from './tools/search-kb.js';
 import { handleSyncKb } from './tools/sync-kb.js';
-import { PassthroughReviewEngine } from '../review/passthrough-engine.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import {
   interviewInputSchema,
   specInputSchema,
@@ -70,9 +70,9 @@ import {
   prdInputSchema,
   PRD_ACTIONS,
 } from './schemas.js';
-import { PassthroughExecuteEngine } from '../execute/passthrough-engine.js';
-import { PassthroughAgentGenerator } from '../agent/passthrough-generator.js';
-import { RoleAgentRegistry } from '../agent/role-agent-registry.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { setNotificationsEnabled } from '#core/utils/notifier.js';
 import { guardShape } from './input-guard.js';
 

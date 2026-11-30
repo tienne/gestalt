@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ReviewContextCollector } from '../../../src/review/context-collector.js';
+import { ReviewContextCollector } from '#engine/review/context-collector.js';
 import type { Spec, TaskExecutionResult } from '#core/core/types.js';
 
 const mockSpec: Spec = {

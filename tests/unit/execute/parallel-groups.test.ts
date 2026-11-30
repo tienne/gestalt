@@ -3,8 +3,8 @@ import {
   computeParallelGroups,
   computeReadyTaskIds,
   buildDepMap,
-} from '../../../src/execute/parallel-groups.js';
-import { validateDAG } from '../../../src/execute/dag-validator.js';
+} from '#engine/execute/parallel-groups.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
 import type { AtomicTask, TaskGroup } from '#core/core/types.js';
 
 function makeTask(taskId: string, dependsOn: string[] = []): AtomicTask {

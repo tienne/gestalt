@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AuditEngine } from '../../../src/execute/audit-engine.js';
+import { AuditEngine } from '#engine/execute/audit-engine.js';
 import type { Spec } from '#core/core/types.js';
 
 function makeSpec(overrides: Partial<Spec> = {}): Spec {

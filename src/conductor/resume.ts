@@ -3,7 +3,7 @@ import {
   defaultObserveDeps,
   isShipPhase,
   type CheckReport,
-} from '../ship/checkpoint.js';
+} from '#engine/ship/checkpoint.js';
 import { openOrReuse } from './gates.js';
 import { stopCommandFor, type ResumeContext } from './launcher.js';
 import type { ConductorStore } from './store.js';

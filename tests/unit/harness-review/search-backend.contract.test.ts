@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LocalCloneBackend } from '../../../src/harness-review/search-backend.js';
+import { LocalCloneBackend } from '#engine/harness-review/search-backend.js';
 import { cleanupFakeRepos, createFakeOrg, createFakeRepo } from '../../helpers/fake-repo.js';
 
 afterEach(cleanupFakeRepos);

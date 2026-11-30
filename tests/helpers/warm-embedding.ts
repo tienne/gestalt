@@ -1,4 +1,4 @@
-import { measureDrift } from '../../src/execute/drift-detector.js';
+import { measureDrift } from '#engine/execute/drift-detector.js';
 import type { AtomicTask, Spec, TaskExecutionResult } from '#core/core/types.js';
 
 /**

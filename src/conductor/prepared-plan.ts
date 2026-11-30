@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import type { ExecuteSession } from '#core/core/types.js';
-import { executionPlanSchema } from '../execute/plan-schema.js';
-import { validateDAG } from '../execute/dag-validator.js';
-import { computeParallelGroups } from '../execute/parallel-groups.js';
-import { specSchema } from '../spec/schema.js';
+import { executionPlanSchema } from '#engine/execute/plan-schema.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
+import { computeParallelGroups } from '#engine/execute/parallel-groups.js';
+import { specSchema } from '#engine/spec/schema.js';
 
 const preparedPlanSchema = z.object({
   version: z.literal(1),

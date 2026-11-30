@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
 import { EventStore } from '#core/events/store.js';
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 
 interface AuditResponse {
   error?: string;

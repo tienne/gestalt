@@ -5,14 +5,14 @@ import {
   collectReferenceCandidates,
   type CollectBackend,
   type CollectResult,
-} from '../../harness-review/collect.js';
+} from '#engine/harness-review/collect.js';
 import {
   DEFAULT_CLONE_MAX_IDLE_MS,
   defaultCloneRoot,
   pruneWorktreeClones,
   type PrunedClone,
-} from '../../harness-review/related-clones.js';
-import { REFERENCE_CANDIDATE_KINDS } from '../../harness-review/types.js';
+} from '#engine/harness-review/related-clones.js';
+import { REFERENCE_CANDIDATE_KINDS } from '#engine/harness-review/types.js';
 
 /**
  * `gestalt harness-refs collect`.

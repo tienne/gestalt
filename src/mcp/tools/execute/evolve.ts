@@ -1,12 +1,12 @@
 import type {
   PassthroughExecuteEngine,
   PassthroughEvolveFixResult,
-} from '../../../execute/passthrough-engine.js';
+} from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
-import { deleteActiveSession, formatRuleContent } from '../../../execute/rule-writer.js';
+import { deleteActiveSession, formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
 import { formatError, asMemoryNote } from './utils.js';

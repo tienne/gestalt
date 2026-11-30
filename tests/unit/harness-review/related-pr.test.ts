@@ -12,7 +12,7 @@ import {
   TOUCHES_TARGET_MAX_AGE_DAYS,
   type CurrentPr,
   type RelatedPrSignals,
-} from '../../../src/harness-review/related-pr.js';
+} from '#engine/harness-review/related-pr.js';
 
 const NOW = new Date('2026-09-29T00:00:00Z');
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();

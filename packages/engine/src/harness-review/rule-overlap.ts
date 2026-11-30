@@ -1,7 +1,7 @@
 /**
  * 룰북 PR에서 룰끼리 겹치는 자리를 harness-reviewer 후보로 싣는다.
  *
- * 판정은 `src/humanize/overlap.ts`가 한다. 여기서는 base와 head의 룰북을 git에서 읽어
+ * 판정은 `packages/engine/src/humanize/overlap.ts`가 한다. 여기서는 base와 head의 룰북을 git에서 읽어
  * 이번 변경에서 새로 생긴 문장이 낀 것만 후보로 바꾼다. 룰북 전체를 늘 걸면 오래된
  * 겹침이 PR마다 다시 올라와서 리뷰어가 후보를 안 읽게 된다.
  */

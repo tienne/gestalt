@@ -1,8 +1,8 @@
 import { loadConfig } from '#core/core/config.js';
 import { EventStore } from '#core/events/store.js';
 import { createAdapter, createTierAdapter } from '#core/llm/factory.js';
-import { InterviewEngine } from '../../interview/engine.js';
-import { SpecGenerator } from '../../spec/generator.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { SpecGenerator } from '#engine/spec/generator.js';
 import { logger } from '#core/core/logger.js';
 
 export async function specCommand(sessionId: string, options: { force?: boolean }): Promise<void> {

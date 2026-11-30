@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  ContextCompressor,
-  COMPRESSION_THRESHOLD,
-} from '../../../src/interview/context-compressor.js';
+import { ContextCompressor, COMPRESSION_THRESHOLD } from '#engine/interview/context-compressor.js';
 import type { InterviewRound } from '#core/core/types.js';
 
 function makeRound(roundNumber: number, response: string | null = 'answer'): InterviewRound {

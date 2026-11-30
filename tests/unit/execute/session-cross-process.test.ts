@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ExecuteSessionManager } from '../../../src/execute/session.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { EventStore } from '#core/events/store.js';
-import { ExecuteSessionRepository } from '../../../src/execute/repository.js';
+import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { ExecuteSessionNotFoundError } from '#core/core/errors.js';
 import { EventType } from '#core/events/types.js';
 import type {

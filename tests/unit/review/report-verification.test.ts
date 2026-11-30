@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ReviewReportGenerator } from '../../../src/review/report-generator.js';
+import { ReviewReportGenerator } from '#engine/review/report-generator.js';
 import type { DroppedReviewIssue, ReviewConsensusResult, ReviewIssue } from '#core/core/types.js';
 
 /** 3.7단계 제안 검증 결과가 리포트 어디에 어떤 꼴로 실리는지 본다 */

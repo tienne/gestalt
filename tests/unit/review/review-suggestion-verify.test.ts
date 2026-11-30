@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseSkillMd } from '../../../src/skills/parser.js';
-import { parseAgentMd } from '../../../src/agent/parser.js';
-import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
+import { parseSkillMd } from '#engine/skills/parser.js';
+import { parseAgentMd } from '#engine/agent/parser.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import {
   loadSkillBody,
   section,

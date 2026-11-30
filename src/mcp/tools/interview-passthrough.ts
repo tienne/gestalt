@@ -1,7 +1,7 @@
-import type { PassthroughEngine } from '../../interview/passthrough-engine.js';
+import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import type { InterviewInput } from '../schemas.js';
 import type { ResolutionScore } from '#core/core/types.js';
-import { ContextCompressor } from '../../interview/context-compressor.js';
+import { ContextCompressor } from '#engine/interview/context-compressor.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import {

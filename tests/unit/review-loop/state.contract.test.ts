@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { stateDir, stateRoot } from '../../../src/review-loop/state.js';
+import { stateDir, stateRoot } from '#engine/review-loop/state.js';
 
 /**
  * 상태 자리가 어긋나면 라운드가 지난 실행의 값을 읽는다. 이 모듈이 그걸 막는 유일한

@@ -168,7 +168,7 @@ import {
 import { resolveParentWorktree } from '#core/utils/parent-worktree.js';
 import { normalizePrRef } from '../../conductor/pr-ref.js';
 import { saveSkillCheckpoint, type ShipReader } from '../../conductor/resume.js';
-import { checkCheckpoint, defaultObserveDeps } from '../../ship/checkpoint.js';
+import { checkCheckpoint, defaultObserveDeps } from '#engine/ship/checkpoint.js';
 import { readLocalPrForShip } from '../../local-pr/ship-lookup.js';
 import {
   currentSessionTab,

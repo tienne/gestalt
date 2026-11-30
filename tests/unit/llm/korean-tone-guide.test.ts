@@ -6,7 +6,7 @@ import {
   EXECUTE_EVALUATION_SYSTEM_PROMPT,
   EVOLVE_STRUCTURAL_FIX_SYSTEM_PROMPT,
   EVOLVE_CONTEXTUAL_SYSTEM_PROMPT,
-} from '../../../src/execute/prompts.js';
+} from '#engine/execute/prompts.js';
 
 describe('KOREAN_TONE_GUIDE', () => {
   it('src/llm/prompts.ts에서 export된 비어있지 않은 문자열', () => {

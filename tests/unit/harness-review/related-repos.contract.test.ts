@@ -11,8 +11,8 @@ import {
   parseGitHubRepo,
   readDetectionCache,
   type GhRunner,
-} from '../../../src/harness-review/related-repos.js';
-import type { Identifier } from '../../../src/harness-review/types.js';
+} from '#engine/harness-review/related-repos.js';
+import type { Identifier } from '#engine/harness-review/types.js';
 import { cleanupFakeRepos, createFakeRepo } from '../../helpers/fake-repo.js';
 
 afterEach(cleanupFakeRepos);

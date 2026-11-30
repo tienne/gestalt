@@ -1,5 +1,5 @@
-import type { PassthroughEngine } from '../../interview/passthrough-engine.js';
-import type { PassthroughAgentGenerator } from '../../agent/passthrough-generator.js';
+import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import type { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
 import type { AgentCreateInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 

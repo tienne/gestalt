@@ -5,7 +5,7 @@ import {
   findRuleIdListGapsFromGit,
   findRuleIdLists,
   insertionLine,
-} from '../../../src/harness-review/rule-id-lists.js';
+} from '#engine/harness-review/rule-id-lists.js';
 import { cleanupFakeRepos, createCommitPair, createFakeRepo } from '../../helpers/fake-repo.js';
 
 const RULEBOOK = 'docs/rules.md';

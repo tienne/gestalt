@@ -159,7 +159,7 @@ const HARNESS_ONLY_DIRS = new Set([
   '.codex-plugin',
   '.grok-plugin',
 ]);
-// skills/, plugins/는 코드 디렉토리 이름과 겹친다(src/skills/index.ts). 그래서 문서꼴 파일만 하네스로 본다
+// skills/, plugins/는 코드 디렉토리 이름과 겹친다(packages/engine/src/skills/index.ts). 그래서 문서꼴 파일만 하네스로 본다
 const SHARED_NAME_DIRS = new Set(['skills', 'plugins']);
 const HARNESS_TEXT_EXT_RE = /\.(md|mdc|json|toml|ya?ml|txt)$/i;
 

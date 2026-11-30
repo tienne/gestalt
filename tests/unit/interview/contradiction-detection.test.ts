@@ -13,9 +13,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { InterviewEngine } from '../../../src/interview/engine.js';
-import { PassthroughEngine } from '../../../src/interview/passthrough-engine.js';
-import { InterviewSessionRepository } from '../../../src/interview/repository.js';
+import { InterviewEngine } from '#engine/interview/engine.js';
+import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import { InterviewSessionRepository } from '#engine/interview/repository.js';
 import { EventStore } from '#core/events/store.js';
 import { GestaltPrinciple } from '#core/core/types.js';
 import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';

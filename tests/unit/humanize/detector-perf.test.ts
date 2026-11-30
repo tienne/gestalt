@@ -9,8 +9,8 @@
  * 근처면 선형이다. 제곱이면 이백오십육 배로 뛴다.
  */
 import { describe, it, expect } from 'vitest';
-import { detect } from '../../../src/humanize/detectors.js';
-import { MAX_INPUT_BYTES } from '../../../src/humanize/read-input.js';
+import { detect } from '#engine/humanize/detectors.js';
+import { MAX_INPUT_BYTES } from '#engine/humanize/read-input.js';
 
 /** 공백이 하나도 없어야 화자 분기의 부정 선읽기가 매 위치에서 끝까지 훑는다 */
 const pathological = (n: number) => '제가x'.repeat(n);

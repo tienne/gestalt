@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ClientType } from '../../execute/rule-writer.js';
+import type { ClientType } from '#engine/execute/rule-writer.js';
 
 const CONFIG_FILENAME = 'gestalt.json';
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { PassthroughSpecGenerator } from '../../../src/spec/passthrough-generator.js';
-import { specSchema } from '../../../src/spec/schema.js';
+import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { specSchema } from '#engine/spec/schema.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { isOk, isErr } from '#core/core/result.js';

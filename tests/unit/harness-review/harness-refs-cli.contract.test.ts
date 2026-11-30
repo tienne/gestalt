@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildFollowUpMarker,
   parseFollowUpMarkers,
-} from '../../../src/harness-review/follow-up-marker.js';
+} from '#engine/harness-review/follow-up-marker.js';
 import { cleanupFakeRepos } from '../../helpers/fake-repo.js';
 import { runCli, runCliProcess } from '../../helpers/cli.js';
 import { buildThreeStateOrg } from '../../fixtures/harness-repos/scenarios.js';

@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  coreTerms,
-  extractTerms,
-  findTermUses,
-  sentenceSpans,
-} from '../../../src/explain/index.js';
-import { splitSentences } from '../../../src/humanize/detectors.js';
+import { coreTerms, extractTerms, findTermUses, sentenceSpans } from '#engine/explain/index.js';
+import { splitSentences } from '#engine/humanize/detectors.js';
 
 const texts = (terms: { text: string }[]) => terms.map((t) => t.text);
 /** extractTerms 는 잘림 여부를 함께 준다. 대부분의 케이스는 목록만 본다 */

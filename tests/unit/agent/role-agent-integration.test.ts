@@ -21,10 +21,10 @@ vi.mock('better-sqlite3', () => {
   return { default: MockDatabase };
 });
 
-import { PassthroughExecuteEngine } from '../../../src/execute/passthrough-engine.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
-import { AgentRegistry } from '../../../src/agent/registry.js';
-import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
+import { AgentRegistry } from '#engine/agent/registry.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type { Spec, RoleMatch, RolePerspective, RoleConsensus } from '#core/core/types.js';
 
 // ─── Test Helpers ────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SpecTemplateRegistry } from '../../../src/spec/templates.js';
+import { SpecTemplateRegistry } from '#engine/spec/templates.js';
 
 describe('SpecTemplateRegistry', () => {
   const registry = new SpecTemplateRegistry();

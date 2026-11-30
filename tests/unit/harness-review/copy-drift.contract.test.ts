@@ -10,7 +10,7 @@ import {
   findCopyDrift,
   findListInsertions,
   summarizeDiff,
-} from '../../../src/harness-review/copy-drift.js';
+} from '#engine/harness-review/copy-drift.js';
 import {
   cleanupFakeRepos,
   commitSeries,

@@ -1,10 +1,10 @@
 import { diagnoseModelAliases } from '#core/core/model-diagnostics.js';
 import type { ClientHostDetection } from '../client-host.js';
-import type { InterviewEngine } from '../../interview/engine.js';
+import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { StatusInput } from '../schemas.js';
 import type { EventStore } from '#core/events/store.js';
 import type { GestaltConfig } from '#core/core/config.js';
-import { ExecuteSessionRepository } from '../../execute/repository.js';
+import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { getVersion, getCachedUpdateResult, getSessionVersion } from '#core/core/version.js';
 import { resolveStatusSessionId } from '../session-selector.js';
 import { formatSignalLine } from '#core/gestalt/signals.js';

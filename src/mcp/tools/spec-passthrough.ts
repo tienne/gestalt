@@ -1,10 +1,10 @@
-import { findExistingSpec } from '../../spec/repository.js';
+import { findExistingSpec } from '#engine/spec/repository.js';
 import type { IEventStore } from '#core/events/store.js';
-import type { PassthroughEngine } from '../../interview/passthrough-engine.js';
-import type { PassthroughSpecGenerator } from '../../spec/passthrough-generator.js';
-import { TextBasedSpecGenerator } from '../../spec/text-based-spec-generator.js';
+import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import type { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { TextBasedSpecGenerator } from '#engine/spec/text-based-spec-generator.js';
 import type { SpecInput } from '../schemas.js';
-import type { AgentRegistry } from '../../agent/registry.js';
+import type { AgentRegistry } from '#engine/agent/registry.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { log } from '#core/core/log.js';
 import { READINESS_RULE_VERSION } from '#core/core/constants.js';

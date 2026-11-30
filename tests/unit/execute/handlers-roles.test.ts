@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { resolve } from 'node:path';
-import { RoleAgentRegistry } from '../../../src/agent/role-agent-registry.js';
+import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 

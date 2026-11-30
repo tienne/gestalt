@@ -8,7 +8,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { mkdtempSync, writeFileSync, rmSync, symlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isReadFailure, readInput, MAX_INPUT_BYTES } from '../../../src/humanize/read-input.js';
+import { isReadFailure, readInput, MAX_INPUT_BYTES } from '#engine/humanize/read-input.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'read-input-'));
 const write = (name: string, body: string) => {

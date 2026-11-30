@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
-import { PassthroughReviewEngine } from '../../../src/review/passthrough-engine.js';
+import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import {
   isUndroppable,
   resolveDroppedIssues,
   verificationStats,
-} from '../../../src/review/verification.js';
+} from '#engine/review/verification.js';
 import type {
   ContinuityVerdict,
   DroppedReviewIssue,

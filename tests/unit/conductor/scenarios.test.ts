@@ -15,7 +15,7 @@ import { saveSkillCheckpoint, type ShipReader } from '../../../src/conductor/res
 import type { ConductorConfig } from '../../../src/conductor/scheduler.js';
 import { ConductorStore } from '../../../src/conductor/store.js';
 import type { Worker, WorkerKind } from '../../../src/conductor/types.js';
-import type { ShipCheckpoint } from '../../../src/ship/checkpoint.js';
+import type { ShipCheckpoint } from '#engine/ship/checkpoint.js';
 import { cleanupStateDirs, clockedStore, order } from './fixtures.js';
 
 /**
