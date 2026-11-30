@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.168.2] - 2026-11-30
+
+### Changed
+
+- **viewer 그룹을 워크스페이스 패키지로 떼어냈어요(#220).** 영상 요약(digest), 읽기 렌즈(lens), 아키텍처 그림(architecture), 리서치(research), 비주얼 시스템(visual-system)을 `packages/viewer`(`@gestalt/viewer`)로 옮겼어요. #218과 같은 방식이고 이걸로 모노레포 전환의 기능 그룹 분리가 끝나 루트 `src`에는 cli와 mcp만 남았어요. 패키지는 private이고 `@tienne/gestalt` 하나에 함께 실려서 사용자가 보는 CLI와 MCP 도구, 화면 출력은 그대로예요.
+  - 밖에서는 `#viewer/` 접두어로 불러요. viewer가 바깥에서 부르는 건 `#core` 70곳과 `#engine` 1곳(humanize)뿐이라 경계 예외 없이 옮겼어요.
+  - viewer와 core, engine만 부르는 테스트 128개와 도우미 21개, architecture 픽스처와 lens 회귀 픽스처를 `packages/viewer/tests`로 옮겼어요. 패키지만 따로 돌 때 cwd에 기대던 schemas와 docs, `plugin/research-sources` 경로는 `packagePath()`로 잡게 했어요.
+  - 비주얼 시스템 카탈로그와 인벤토리가 적어 둔 원본 경로, 발표 템플릿 HTML 10개의 생성물 주석 경로, `scripts/lens-eval.ts`와 `scripts/lens-fixture-slice.ts`의 회귀 픽스처 경로도 새 위치로 고쳤어요.
+
+### 검증 범위
+
+- 로컬 리뷰를 두 라운드 돌렸어요. 1라운드에서 lens 평가 스크립트의 옛 픽스처 경로와 QA 에이전트 문서의 출력 틀이 걸려 고쳤고 2라운드는 이슈 없이 approve가 났어요.
+- `pnpm build` 뒤 `digest --help`와 `lens --help`가 돌고 레포 밖 디렉토리에서 `digest templates --json`이 기본 템플릿 폴더를 찾는 걸 확인했어요.
+
+### 남긴 것
+
+- `docs/proposals`와 `docs/architecture/screen-chain.html`, 이전 CHANGELOG 항목의 옛 `src` 경로는 쓴 시점 기록이라 그대로 뒀어요.
+
 ## [0.168.1] - 2026-11-30
 
 ### Fixed
