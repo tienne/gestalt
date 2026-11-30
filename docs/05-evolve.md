@@ -124,7 +124,7 @@ Stagnation 또는 Oscillation이 감지되면 Evolve에서 자동 분기해요. 
 | `no_drift` | delta ≈ 0, 변화 없음 | **Reification** | 암묵적으로 빠진 조각을 명시적으로 채워요 |
 | `diminishing_returns` | delta 점점 감소 | **Invariance** | 성공한 패턴을 다른 영역에 복제해요 |
 
-소스: `src/resilience/types.ts`, `src/resilience/lateral.ts`
+소스: `packages/core/src/resilience/types.ts`, `packages/core/src/resilience/lateral.ts`
 
 ```
 // Flow B의 evolve 호출에서 stagnation 감지 시 자동 반환
@@ -280,7 +280,7 @@ Passthrough 모드에서 Caller가 전체 흐름을 제어해요. Caller(Claude 
 | `src/execute/spec-patch-applier.ts` | Spec 패치 적용 + Jaccard delta 계산 |
 | `src/execute/impact-identifier.ts` | 영향받은 태스크 식별 |
 | `src/execute/termination-detector.ts` | 종료 조건 감지 (success/stagnation/oscillation/hard_cap) |
-| `src/resilience/lateral.ts` | Lateral Thinking Persona 시스템 |
-| `src/resilience/stagnation-detector.ts` | Stagnation 패턴 분류 |
-| `src/resilience/types.ts` | `STAGNATION_PERSONA_MAP`, `LateralPersonaName` |
-| `src/core/constants.ts` | `EVOLVE_MAX_STRUCTURAL_FIX`, `EVOLVE_MAX_CONTEXTUAL`, 임계값 |
+| `packages/core/src/resilience/lateral.ts` | Lateral Thinking Persona 시스템 |
+| `packages/core/src/resilience/stagnation-detector.ts` | Stagnation 패턴 분류 |
+| `packages/core/src/resilience/types.ts` | `STAGNATION_PERSONA_MAP`, `LateralPersonaName` |
+| `packages/core/src/core/constants.ts` | `EVOLVE_MAX_STRUCTURAL_FIX`, `EVOLVE_MAX_CONTEXTUAL`, 임계값 |

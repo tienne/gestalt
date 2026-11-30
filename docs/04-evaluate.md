@@ -119,7 +119,7 @@ ges_execute({
 
 두 조건을 모두 충족하면 `status: 'success'` — Code Review 단계로 진행해요. 하나라도 미달이면 Evolve 단계로 전달해요.
 
-소스: `src/core/constants.ts`
+소스: `packages/core/src/core/constants.ts`
 
 ---
 
@@ -157,5 +157,5 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `src/execute/structural-commands.ts`      | 패키지 매니저 감지, 구조 검사 명령 생성, 제출 명령 대조       |
 | `src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
 | `src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
-| `src/core/constants.ts`                   | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
+| `packages/core/src/core/constants.ts`                   | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 | `src/mcp/tools/execute-passthrough.ts`    | MCP 핸들러                                                    |

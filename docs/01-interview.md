@@ -35,7 +35,7 @@ Interview는 하나의 토픽으로 시작해서 여러 라운드의 Q&A를 거�
    위 두 조건에 해당 없으면 라운드 번호 기반 기본값
 ```
 
-소스: `src/gestalt/principles.ts`
+소스: `packages/core/src/gestalt/principles.ts`
 
 ---
 
@@ -70,7 +70,7 @@ penalty = 0.05 + 0.10 × min(contradictions / 3, 1)
 모순 3개+ → 0.15 (최대)
 ```
 
-소스: `src/gestalt/analyzer.ts`, `src/interview/resolution.ts`
+소스: `packages/core/src/gestalt/analyzer.ts`, `src/interview/resolution.ts`
 
 ---
 
@@ -137,9 +137,9 @@ ges_interview({ action: "complete", sessionId: "...", force: true })
 
 | 파일 | 역할 |
 |:---|:---|
-| `src/gestalt/principles.ts` | `selectNextPrinciple()`, `findWeakestDimension()` |
-| `src/gestalt/analyzer.ts` | `computeResolutionScore()`, `computeContinuityPenalty()` |
+| `packages/core/src/gestalt/principles.ts` | `selectNextPrinciple()`, `findWeakestDimension()` |
+| `packages/core/src/gestalt/analyzer.ts` | `computeResolutionScore()`, `computeContinuityPenalty()` |
 | `src/interview/resolution.ts` | `ResolutionScorer` — LLM 호출 및 점수 파싱 |
 | `src/interview/passthrough-engine.ts` | Passthrough 모드 Interview 핸들러 |
 | `src/interview/session.ts` | 세션 상태 관리 |
-| `src/core/constants.ts` | 가중치, 페널티, 임계값 상수 |
+| `packages/core/src/core/constants.ts` | 가중치, 페널티, 임계값 상수 |

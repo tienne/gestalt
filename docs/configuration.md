@@ -406,7 +406,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 | 형식   | `owner/name` 문자열 배열 (예: `acme/widget-kit`)                  |
 | 기본값 | `[]`                                                              |
 | 상한   | 64개, 항목당 256자                                                |
-| 검증   | `src/core/config.ts`의 Zod 스키마와 `schemas/gestalt.schema.json` |
+| 검증   | `packages/core/src/core/config.ts`의 Zod 스키마와 `schemas/gestalt.schema.json` |
 
 ```json
 {

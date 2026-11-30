@@ -19,7 +19,7 @@ PLANNING_PRINCIPLE_SEQUENCE = [
 ]
 ```
 
-소스: `src/core/constants.ts`
+소스: `packages/core/src/core/constants.ts`
 
 | 단계 | 원리 | 역할 |
 |:---:|:---:|:---|
@@ -225,7 +225,7 @@ Ontology:   1 - Jaccard(task.entities, spec.ontologySchema.entities)
 
 `driftScore > driftThreshold(기본 0.6)`이면 `retrospectiveContext`를 반환해요. Caller는 태스크를 수정하거나, 이후 Evolve 단계에서 Spec을 패치할 수 있어요.
 
-소스: `src/execute/drift-detector.ts`, `src/core/constants.ts`
+소스: `src/execute/drift-detector.ts`, `packages/core/src/core/constants.ts`
 
 ---
 
@@ -327,6 +327,6 @@ ges_execute({
 | `src/agent/role-agent-registry.ts` | RoleAgentRegistry |
 | `src/agent/role-match-engine.ts` | 에이전트 매칭 컨텍스트 생성 |
 | `src/agent/role-consensus-engine.ts` | 다중 관점 합성 |
-| `src/core/constants.ts` | PLANNING_PRINCIPLE_SEQUENCE, DRIFT_WEIGHTS |
+| `packages/core/src/core/constants.ts` | PLANNING_PRINCIPLE_SEQUENCE, DRIFT_WEIGHTS |
 | `src/execute/rule-writer.ts` | `gestalt-active.md` 및 `active-session.json` 라이프사이클 관리 |
 | `src/mcp/tools/execute-passthrough.ts` | MCP 핸들러 |

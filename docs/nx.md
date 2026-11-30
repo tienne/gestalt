@@ -126,7 +126,7 @@ pnpm exec nx show target inputs @tienne/gestalt:build
 
 ## .env 로딩
 
-Nx는 기본으로 루트의 `.env`, `.env.local`, `.env.<타깃>`을 태스크 환경변수로 넣는다. 이 레포는 `src/core/config.ts`가 `.env`만 직접 읽는다. Nx가 `.env.local`까지 넣으면 API 키가 있느냐에 따라 Passthrough가 갈리는 테스트가 `pnpm gate`에서만 다르게 돌 수 있다. 그래서 gate 스크립트에서 `NX_LOAD_DOT_ENV_FILES=false`로 껐다.
+Nx는 기본으로 루트의 `.env`, `.env.local`, `.env.<타깃>`을 태스크 환경변수로 넣는다. 이 레포는 `packages/core/src/core/config.ts`가 `.env`만 직접 읽는다. Nx가 `.env.local`까지 넣으면 API 키가 있느냐에 따라 Passthrough가 갈리는 테스트가 `pnpm gate`에서만 다르게 돌 수 있다. 그래서 gate 스크립트에서 `NX_LOAD_DOT_ENV_FILES=false`로 껐다.
 
 `nx.json`에는 이 옵션 자리가 없어 스크립트 앞에 둔다. `pnpm exec nx run`처럼 Nx를 직접 부를 때는 이 값이 안 붙는다.
 

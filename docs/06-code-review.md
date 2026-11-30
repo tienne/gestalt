@@ -314,4 +314,4 @@ Fix가 하나의 이슈를 고치면서 다른 이슈를 만들어낼 수 있어
 | `src/harness-review/approve-gate.ts` | approve 게이트 판정, 라운드 기록 |
 | `src/harness-review/follow-up-marker.ts` | 후속 표시 만들기와 읽기 |
 | `src/cli/commands/harness-refs-cross-pr.ts` | `gestalt harness-refs related-prs`, `three-state`, `followup` CLI |
-| `src/core/types.ts` | `ReviewSession`, `ReviewResult`, `ReviewIssue`, `ReviewReport` |
+| `packages/core/src/core/types.ts` | `ReviewSession`, `ReviewResult`, `ReviewIssue`, `ReviewReport` |
