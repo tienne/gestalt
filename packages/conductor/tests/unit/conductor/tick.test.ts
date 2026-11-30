@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeLastRun } from '#conductor/conductor/archive.js';
 import { closeHandedOffTabs } from '#conductor/conductor/handoff-close.js';
 import { registerSession } from '#conductor/conductor/handoff.js';
+import { NestedSpawnRefused } from '#conductor/conductor/launcher.js';
 import type { ShipReader } from '#conductor/conductor/resume.js';
 import { saveSkillCheckpoint } from '#conductor/conductor/resume.js';
 import type { Ctx } from '#conductor/conductor/run-context.js';
 import { touchSessionTick } from '#conductor/conductor/session-owner.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { conductorTick, tickJson } from '#conductor/conductor/tick.js';
-import { WAIT_REPORT_FILE } from '#conductor/conductor/wait.js';
+import { hasWaitCarry, saveWaitCarry, WAIT_REPORT_FILE } from '#conductor/conductor/wait.js';
 import { conductorWait } from '#conductor/conductor/wait-run.js';
 import { runCtx } from './bot-fixtures.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
@@ -138,7 +139,9 @@ describe('conductorTick', () => {
   it('워커 세션이면 tick을 돌리기 전에 거절한다', async () => {
     const ctx = fakeCtx({ GESTALT_CONDUCTOR_WORKER_ID: 'wrk-9' });
     const readShip = vi.fn<ShipReader>();
-    await expect(conductorTick(ctx, { readShip }, QUIET)).rejects.toThrow();
+    await expect(conductorTick(ctx, { readShip }, QUIET)).rejects.toThrow(
+      new NestedSpawnRefused('wrk-9'),
+    );
     expect(readShip).not.toHaveBeenCalled();
   });
 });
@@ -177,17 +180,42 @@ describe('conductorWait', () => {
 
   it('할 일이 생기면 tick 결과를 보고서 파일에 쓰고 짧으면 그대로 싣는다', async () => {
     const ctx = fakeCtx({}, { maxConcurrentWorkers: 3 });
+    const onReport = vi.fn();
     const report = await conductorWait(
       ctx,
       { readShip: vi.fn(), ...clock() },
       { ...QUIET, maxWaitSec: 120 },
+      undefined,
+      onReport,
     );
+    expect(onReport).toHaveBeenCalledOnce();
+    expect(onReport).toHaveBeenCalledWith(report);
     expect(report.result.reason).toBe('attention');
     expect(report.result.reasons).toEqual(['warnings']);
     expect(report.inline).toBe(true);
     expect(report.full).toEqual(tickJson(report.result.last!));
     expect(report.reportFile).toBe(join(ctx.store.dir, WAIT_REPORT_FILE));
     expect(JSON.parse(readFileSync(report.reportFile, 'utf-8'))).toEqual(report.full);
+  });
+
+  it('보고서를 넘기다 던지면 넘겨받은 결과를 되돌려 다음 wait가 다시 가져간다', async () => {
+    const ctx = fakeCtx({}, { maxConcurrentWorkers: 3 });
+    const outcome = await conductorTick(ctx, { readShip: vi.fn() }, { ...QUIET, force: true });
+    saveWaitCarry(ctx.store.dir, outcome, ['warnings'], new Set());
+    const onReport = vi.fn(() => {
+      throw new Error('stdout 닫힘');
+    });
+    await expect(
+      conductorWait(
+        ctx,
+        { readShip: vi.fn(), ...clock() },
+        { ...QUIET, maxWaitSec: 120 },
+        undefined,
+        onReport,
+      ),
+    ).rejects.toThrow('stdout 닫힘');
+    expect(onReport).toHaveBeenCalledOnce();
+    expect(hasWaitCarry(ctx.store.dir)).toBe(true);
   });
 
   it('--max-wait-sec가 범위 밖이면 tick을 돌리지 않고 던진다', async () => {
