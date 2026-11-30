@@ -165,7 +165,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       !approval ||
       !isSessionId(attempt) ||
       process.env['GESTALT_CONDUCTOR_WORKER_ID'] ||
-      (await currentBotOwner())
+      (await currentBotOwner(process.env))
     )
       throw new Error('Orca 편집은 운영자 인계 요청에서 실행해 주세요');
     await runAutomationEdit({ store, coordinationDir, request, approval, attempt });

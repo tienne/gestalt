@@ -975,7 +975,7 @@ export async function conductorTickCommand(
 
 export async function tickBotCaller(ctx: Ctx): Promise<BotOwner | undefined> {
   try {
-    return await currentBotOwner();
+    return await currentBotOwner(process.env);
   } catch (error) {
     if (readBotOwnership(ctx.store.dir).active || process.env['ORCA_STRUCTURED_SESSION'])
       throw error;
@@ -2212,7 +2212,7 @@ export async function conductorBotGithubCommand(
   try {
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot github');
-    const caller = await currentBotOwner();
+    const caller = await currentBotOwner(runContext(ctx).env);
     const policy = readBotPolicy(ctx.store.dir);
     if (
       !caller ||

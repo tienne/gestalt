@@ -30,7 +30,7 @@ const config: ConductorConfig = {
 
 /**
  * CLI 없이 패키지 함수에 넘길 실행 환경.
- * readOrcaItem과 currentBotOwner는 env 대신 process.env를 읽어서 env를 비워도 외부 호출이 막히지 않는다.
+ * env를 비워 두면 readOrcaItem과 currentBotOwner가 Orca CLI를 찾지 않는다.
  */
 export function runCtx(store: ConductorStore): Ctx {
   return { store, config, env: {}, cwd: store.dir, warn: vi.fn() };

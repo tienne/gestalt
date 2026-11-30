@@ -108,7 +108,7 @@ export async function chatOffer(
   }
   // 외부 CLI와 gh 호출은 서로 기다릴 이유가 없고 결정 잠금을 쥔 채 기다리지 않는다
   const [show, evidence] = await Promise.all([
-    number === undefined ? undefined : readOrcaItem(number),
+    number === undefined ? undefined : readOrcaItem(number, ctx.env),
     botGateEvidence(ctx, before.target),
   ]);
   let item: ChatApprovalOffer['item'];
@@ -255,7 +255,7 @@ export async function chatDecide(ctx: Ctx, caller: BotOwner, message: string) {
   const { offer } = status;
   if (offer.item && id === String(offer.item.number)) {
     assertOrcaItemInChat(
-      await readOrcaItem(offer.item.number),
+      await readOrcaItem(offer.item.number, ctx.env),
       caller,
       offer.item.number,
       '안내한 Orca 항목이 바뀌었어요. 다시 확인해 주세요',

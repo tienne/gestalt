@@ -118,8 +118,9 @@ export function assertBotOwner(dir: string, caller: BotOwner | undefined): void 
 }
 
 type BotCli = { command: string; run: CommandRunner };
-function botCli(): BotCli | undefined {
-  const command = detectOrca();
+// targetBotOwner는 아직 env를 안 받아서 detectOrca의 기본값으로 찾는다
+function botCli(env?: NodeJS.ProcessEnv): BotCli | undefined {
+  const command = detectOrca(env);
   return command ? { command, run: execRunner } : undefined;
 }
 
@@ -167,10 +168,9 @@ async function resolveBot(
   return { botId, name: chats['bot'], chatId };
 }
 
-export async function currentBotOwner(): Promise<BotOwner | undefined> {
-  if (!process.env['ORCA_AGENT_SESSION_ID'] && !process.env['ORCA_AGENT_SESSION_TOOL_TOKEN'])
-    return undefined;
-  const cli = botCli();
+export async function currentBotOwner(env: NodeJS.ProcessEnv): Promise<BotOwner | undefined> {
+  if (!env['ORCA_AGENT_SESSION_ID'] && !env['ORCA_AGENT_SESSION_TOOL_TOKEN']) return undefined;
+  const cli = botCli(env);
   if (!cli) throw new Error('Orca CLI에서 현재 세션을 확인해야 해요');
   const chats = await orcaData(cli, ['chats']);
   return chats === undefined ? undefined : resolveBot(cli, chats, (row) => row['self'] === true);
