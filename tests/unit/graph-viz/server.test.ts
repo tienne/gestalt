@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, afterEach } from 'vitest';
-import { GraphVisualizationServer } from '../../../src/graph-viz/server.js';
-import { NodeKind, EdgeKind } from '../../../src/code-graph/types.js';
-import type { CodeGraphNode, CodeGraphEdge } from '../../../src/code-graph/types.js';
+import { GraphVisualizationServer } from '#code-graph/graph-viz/server.js';
+import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
+import type { CodeGraphNode, CodeGraphEdge } from '#code-graph/code-graph/types.js';
 
 function makeNode(id: string): CodeGraphNode {
   return {

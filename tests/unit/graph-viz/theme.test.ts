@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateEvolutionHtml } from '../../../src/graph-viz/evolution-html-generator.js';
-import { generateVisualizationHtml } from '../../../src/graph-viz/html-generator.js';
+import { generateEvolutionHtml } from '#code-graph/graph-viz/evolution-html-generator.js';
+import { generateVisualizationHtml } from '#code-graph/graph-viz/html-generator.js';
 import { GRAPH_THEME_HEAD, GRAPH_THEME_JS } from '#core/core/theme/graph-theme.js';
 import type { ExecuteSession } from '#core/core/types.js';
 

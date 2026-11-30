@@ -17,7 +17,8 @@
     "#core/*": "./packages/core/src/*",
     "#engine/*": "./packages/engine/src/*",
     "#local-pr/*": "./packages/local-pr/src/*",
-    "#peer/*": "./packages/peer/src/*"
+    "#peer/*": "./packages/peer/src/*",
+    "#code-graph/*": "./packages/code-graph/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -116,7 +117,8 @@
       "@gestalt/core",
       "@gestalt/engine",
       "@gestalt/local-pr",
-      "@gestalt/peer"
+      "@gestalt/peer",
+      "@gestalt/code-graph"
     ]
   }
 }

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CodeGraphEngine } from '../../../src/code-graph/engine.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
 
 describe('CodeGraphEngine.build() — 건너뛴 파일 보고', () => {
   let engine: CodeGraphEngine;

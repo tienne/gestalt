@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { GraphVisualizationEngine } from '../../../src/graph-viz/engine.js';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
-import { NodeKind, EdgeKind } from '../../../src/code-graph/types.js';
-import type { CodeGraphNode, CodeGraphEdge } from '../../../src/code-graph/types.js';
+import { GraphVisualizationEngine } from '#code-graph/graph-viz/engine.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
+import type { CodeGraphNode, CodeGraphEdge } from '#code-graph/code-graph/types.js';
 
 // ─── Helpers ─────────────────────────────────────────────────────
 
@@ -86,7 +86,7 @@ describe('GraphVisualizationEngine', () => {
     try {
       // DB를 생성하지 않은 채로 시작 — engine.ts 내부에서 build()를 호출해야 함
       // CodeGraphEngine.build를 모킹해 실제 파일 시스템 분석을 건너뜀
-      const { CodeGraphEngine } = await import('../../../src/code-graph/engine.js');
+      const { CodeGraphEngine } = await import('#code-graph/code-graph/engine.js');
       const buildSpy = vi.spyOn(CodeGraphEngine.prototype, 'build').mockImplementation(() => {
         // DB 파일만 만들어 두어 이후 CodeGraphStore가 열 수 있도록 함
         const gestaltDir = join(repoRoot, '.gestalt');

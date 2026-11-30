@@ -8,19 +8,19 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { CodeGraphEngine } from '../../../src/code-graph/engine.js';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
 import {
   runHook,
   pointerKey,
   MAX_POINTERS,
   PROMPT_CONTEXT_MAX_CHARS,
   SESSION_MAP_MAX_CHARS,
-} from '../../../src/code-graph/hooks/run.js';
-import { isHooksEnabled, HOOKS_ENV } from '../../../src/code-graph/hooks/settings.js';
-import { requestRefresh } from '../../../src/code-graph/hooks/background.js';
-import { remember, MAX_REMEMBERED } from '../../../src/code-graph/hooks/state.js';
-import { splitIdentifier, tokenizePrompt } from '../../../src/code-graph/hooks/rank.js';
+} from '#code-graph/code-graph/hooks/run.js';
+import { isHooksEnabled, HOOKS_ENV } from '#code-graph/code-graph/hooks/settings.js';
+import { requestRefresh } from '#code-graph/code-graph/hooks/background.js';
+import { remember, MAX_REMEMBERED } from '#code-graph/code-graph/hooks/state.js';
+import { splitIdentifier, tokenizePrompt } from '#code-graph/code-graph/hooks/rank.js';
 
 const ON = { [HOOKS_ENV]: '1' };
 
@@ -401,7 +401,7 @@ describe('기동 경계', () => {
     const seen = new Set<string>();
     const pkgs = new Set<string>();
     const queue = ['run.ts', 'background.ts', 'settings.ts'].map((f) =>
-      resolve('src/code-graph/hooks', f),
+      resolve('packages/code-graph/src/code-graph/hooks', f),
     );
     while (queue.length > 0) {
       const file = queue.pop()!;

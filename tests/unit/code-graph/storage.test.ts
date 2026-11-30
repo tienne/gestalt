@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
-import { NodeKind, EdgeKind } from '../../../src/code-graph/types.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
 import { SQLITE_BUSY_TIMEOUT_MS } from '#core/core/constants.js';
-import type { CodeGraphNode, CodeGraphEdge } from '../../../src/code-graph/types.js';
+import type { CodeGraphNode, CodeGraphEdge } from '#code-graph/code-graph/types.js';
 
 // pragma는 연결 속성이라 별도 연결로는 확인할 수 없어 스토어의 내부 연결을 직접 들여다본다
 function pragma(store: CodeGraphStore, source: string, key: string): unknown {

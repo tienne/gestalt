@@ -12,9 +12,9 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CodeGraphEngine } from '../../../src/code-graph/engine.js';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
-import { EdgeKind } from '../../../src/code-graph/types.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { EdgeKind } from '#code-graph/code-graph/types.js';
 
 /**
  * 실제 파일시스템에 A(importer)/F(imported) 2개 TS 파일을 갖는 격리된 repoRoot를 만든다.

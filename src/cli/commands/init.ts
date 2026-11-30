@@ -1,8 +1,8 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { codeGraphEngine } from '../../code-graph/index.js';
-import { gitHookManager } from '../../code-graph/git-hook.js';
+import { codeGraphEngine } from '#code-graph/code-graph/index.js';
+import { gitHookManager } from '#code-graph/code-graph/git-hook.js';
 import { logger } from '#core/core/logger.js';
 import type { ClientType } from '#engine/execute/rule-writer.js';
 

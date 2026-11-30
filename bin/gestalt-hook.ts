@@ -20,16 +20,16 @@ async function main(): Promise<void> {
     // reindex는 MCP 질의가 다시 파싱할 게 많아 넘긴 것이라 훅 설정과 무관하다
     if (!arg) return;
     if (command === 'refresh') {
-      const { isHooksEnabled } = await import('../src/code-graph/hooks/settings.js');
+      const { isHooksEnabled } = await import('#code-graph/code-graph/hooks/settings.js');
       if (!isHooksEnabled(arg)) return;
     }
-    const { codeGraphEngine } = await import('../src/code-graph/engine.js');
+    const { codeGraphEngine } = await import('#code-graph/code-graph/engine.js');
     await codeGraphEngine.refresh(arg);
     codeGraphEngine.close();
     return;
   }
 
-  const { parseEventArg, runHook, DEADLINE_MS } = await import('../src/code-graph/hooks/run.js');
+  const { parseEventArg, runHook, DEADLINE_MS } = await import('#code-graph/code-graph/hooks/run.js');
   const event = parseEventArg(command);
   if (!event) return;
 
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   // 동기 구간은 이 타이머가 못 끊으므로 runHook이 단계마다 데드라인을 따로 본다
   setTimeout(() => process.exit(0), DEADLINE_MS[event] + 300).unref();
 
-  const { detachedRefreshSpawner } = await import('../src/code-graph/hooks/background.js');
+  const { detachedRefreshSpawner } = await import('#code-graph/code-graph/hooks/background.js');
   const out = await runHook(event, await readStdin(), {
     spawnRefresh: entry ? detachedRefreshSpawner(entry) : undefined,
   });

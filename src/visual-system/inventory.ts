@@ -542,9 +542,9 @@ export const SCREENS: ScreenEntry[] = [
     phase: 2,
     survey: 'code-graph',
     files: [
-      'src/graph-viz/html-generator.ts',
+      'packages/code-graph/src/graph-viz/html-generator.ts',
       'packages/core/src/core/theme/graph-theme.ts',
-      'src/graph-viz/server.ts',
+      'packages/code-graph/src/graph-viz/server.ts',
     ],
     entry: 'ges_graph_visualize',
     colorRoles: [...BASE_ROLES, 'series-2', 'series-3', 'series-4', 'series-5'],
@@ -569,7 +569,7 @@ export const SCREENS: ScreenEntry[] = [
     phase: 2,
     survey: 'execute-evolution',
     files: [
-      'src/graph-viz/evolution-html-generator.ts',
+      'packages/code-graph/src/graph-viz/evolution-html-generator.ts',
       'packages/core/src/core/theme/graph-theme.ts',
     ],
     entry: 'ges_execute evolve 결과 HTML',

@@ -3,7 +3,7 @@ import type { EventStore } from '#core/events/store.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
 import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
-import { codeGraphEngine } from '../code-graph/index.js';
+import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 
 /**
  * engine은 code-graph를 import할 수 없어서 코드 그래프 구현을 여기서 넣는다.

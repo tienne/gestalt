@@ -5,22 +5,22 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
-import { CodeGraphEngine } from '../../../src/code-graph/engine.js';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
 import {
   syncCoChange,
   COMMIT_TEXT_INDEX_KEY,
   type GitRunner,
-} from '../../../src/code-graph/cochange.js';
+} from '#code-graph/code-graph/cochange.js';
 import {
   bigrams,
   docText,
   extractTickets,
   koreanEojeols,
   stripSuffix,
-} from '../../../src/code-graph/ko-text.js';
-import { tokenizePrompt } from '../../../src/code-graph/hooks/rank.js';
-import { evidenceLabel, rankPointers } from '../../../src/code-graph/hooks/pointers.js';
+} from '#code-graph/code-graph/ko-text.js';
+import { tokenizePrompt } from '#code-graph/code-graph/hooks/rank.js';
+import { evidenceLabel, rankPointers } from '#code-graph/code-graph/hooks/pointers.js';
 
 function sha(n: number): string {
   return n.toString(16).padStart(40, '0');

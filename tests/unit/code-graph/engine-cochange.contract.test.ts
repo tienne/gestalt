@@ -15,7 +15,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-type CoChangeModule = typeof import('../../../src/code-graph/cochange.js');
+type CoChangeModule = typeof import('#code-graph/code-graph/cochange.js');
 
 // vi.mock은 파일 최상단으로 끌어올려지므로 훅도 vi.hoisted로 먼저 만들어야
 // 한다. 일반 const로 두면 engine.ts가 cochange.js를 import하는 시점에 아직
@@ -25,7 +25,7 @@ const hooks = vi.hoisted(() => ({
   buildCoChangeLookup: null as ((...args: unknown[]) => unknown) | null,
 }));
 
-vi.mock('../../../src/code-graph/cochange.js', async (importOriginal) => {
+vi.mock('#code-graph/code-graph/cochange.js', async (importOriginal) => {
   const actual = await importOriginal<CoChangeModule>();
   return {
     ...actual,
@@ -38,9 +38,9 @@ vi.mock('../../../src/code-graph/cochange.js', async (importOriginal) => {
   };
 });
 
-import { CodeGraphEngine } from '../../../src/code-graph/engine.js';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
-import { syncCoChange, DEFAULT_NEIGHBOR_LIMIT } from '../../../src/code-graph/cochange.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { syncCoChange, DEFAULT_NEIGHBOR_LIMIT } from '#code-graph/code-graph/cochange.js';
 
 const FAKE_HEAD = 'a'.repeat(40);
 

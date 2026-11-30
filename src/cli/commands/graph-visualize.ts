@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { GraphVisualizationEngine } from '../../graph-viz/engine.js';
+import { GraphVisualizationEngine } from '#code-graph/graph-viz/engine.js';
 
 export interface GraphVisualizeOptions {
   repoRoot?: string;

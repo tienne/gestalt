@@ -12,8 +12,8 @@ import {
   handleCodeGraphPassthrough,
   setReindexSpawner,
 } from '../../../src/mcp/tools/code-graph-passthrough.js';
-import { codeGraphEngine, MAX_INLINE_PARSE } from '../../../src/code-graph/index.js';
-import type { FreshnessReport } from '../../../src/code-graph/index.js';
+import { codeGraphEngine, MAX_INLINE_PARSE } from '#code-graph/code-graph/index.js';
+import type { FreshnessReport } from '#code-graph/code-graph/index.js';
 
 const FRESH: FreshnessReport = { status: 'fresh', checkedFiles: 3, durationMs: 1 };
 

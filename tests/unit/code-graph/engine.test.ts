@@ -8,10 +8,10 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
-import { computeBlastRadius } from '../../../src/code-graph/blast-radius.js';
-import { NodeKind, EdgeKind } from '../../../src/code-graph/types.js';
-import type { CodeGraphNode, CodeGraphEdge } from '../../../src/code-graph/types.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { computeBlastRadius } from '#code-graph/code-graph/blast-radius.js';
+import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
+import type { CodeGraphNode, CodeGraphEdge } from '#code-graph/code-graph/types.js';
 
 function makeNode(
   id: string,

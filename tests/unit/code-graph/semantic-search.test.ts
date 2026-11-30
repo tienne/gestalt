@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
-import { reciprocalRankFusion } from '../../../src/code-graph/rrf.js';
-import type { ScoredFile } from '../../../src/code-graph/rrf.js';
-import { NodeKind } from '../../../src/code-graph/types.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { reciprocalRankFusion } from '#code-graph/code-graph/rrf.js';
+import type { ScoredFile } from '#code-graph/code-graph/rrf.js';
+import { NodeKind } from '#code-graph/code-graph/types.js';
 import type { CodeNodeEmbedding } from '#core/llm/embedding-provider.js';
 
 // ─── 헬퍼 ─────────────────────────────────────────────────────────

@@ -3,8 +3,8 @@ import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { EventStore } from '#core/events/store.js';
-import { CodeGraphStore } from '../../src/code-graph/storage.js';
-import { NodeKind } from '../../src/code-graph/types.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { NodeKind } from '#code-graph/code-graph/types.js';
 import { PeerState } from '#peer/peer/state.js';
 
 // CI native 잡이 아키텍처와 Node 버전마다 이 디렉토리만 돈다. better-sqlite3는 바인딩이

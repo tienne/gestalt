@@ -1,0 +1,48 @@
+{
+  "name": "@gestalt/code-graph",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gestalt 코드 지식 그래프(인덱싱, 영향 범위, 지식베이스, 그래프 뷰어). 따로 배포하지 않고 @tienne/gestalt 빌드에 함께 실린다",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "imports": {
+    "#core/*": "@gestalt/core/src/*",
+    "#engine/*": "@gestalt/engine/src/*",
+    "#code-graph/*": "./src/*"
+  },
+  "dependencies": {
+    "@gestalt/core": "workspace:*",
+    "@gestalt/engine": "workspace:*",
+    "@anthropic-ai/sdk": "^0.39.0",
+    "better-sqlite3": "^13.0.3",
+    "gray-matter": "^4.0.3",
+    "open": "^11.0.0",
+    "openai": "^6.27.0",
+    "typescript": "^5.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  },
+  "nx": {
+    "targets": {
+      "typecheck": {
+        "inputs": [
+          "{projectRoot}/src/**/*",
+          "{projectRoot}/tsconfig.json",
+          "{projectRoot}/package.json",
+          "{workspaceRoot}/tsconfig.json",
+          "{workspaceRoot}/packages/core/src/**/*",
+          "{workspaceRoot}/packages/core/package.json",
+          "{workspaceRoot}/packages/engine/src/**/*",
+          "{workspaceRoot}/packages/engine/package.json",
+          "sharedGlobals"
+        ]
+      }
+    }
+  }
+}

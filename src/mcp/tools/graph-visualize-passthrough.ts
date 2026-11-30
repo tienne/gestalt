@@ -1,5 +1,5 @@
 import { log } from '#core/core/log.js';
-import { GraphVisualizationEngine } from '../../graph-viz/engine.js';
+import { GraphVisualizationEngine } from '#code-graph/graph-viz/engine.js';
 
 export interface GraphVisualizeInput {
   repoRoot: string;

@@ -19,8 +19,8 @@ import { asRequested } from '../../helpers/structural.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
 import { createFakeRepo, cleanupFakeRepos } from '../../helpers/fake-repo.js';
-import { codeGraphEngine } from '../../../src/code-graph/index.js';
-import type { BlastRadiusResult } from '../../../src/code-graph/types.js';
+import { codeGraphEngine } from '#code-graph/code-graph/index.js';
+import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);

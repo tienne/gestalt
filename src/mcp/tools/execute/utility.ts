@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { formatError, parallelHint } from './utils.js';
-import { generateEvolutionHtml } from '../../../graph-viz/evolution-html-generator.js';
+import { generateEvolutionHtml } from '#code-graph/graph-viz/evolution-html-generator.js';
 import { computeReadyTaskIds } from '#engine/execute/parallel-groups.js';
 
 export function handleStatusAction(

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateEvolutionHtml } from '../../../src/graph-viz/evolution-html-generator.js';
+import { generateEvolutionHtml } from '#code-graph/graph-viz/evolution-html-generator.js';
 import { randomUUID } from 'node:crypto';
 import type { ExecuteSession, EvolutionGeneration, Spec } from '#core/core/types.js';
 

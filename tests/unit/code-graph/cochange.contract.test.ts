@@ -9,8 +9,8 @@ import {
   MAX_MATCHED_ROWS,
   CO_CHANGE_NEIGHBORS_SQL,
   CO_CHANGE_PAIRS_SQL,
-} from '../../../src/code-graph/storage.js';
-import type { CoChangeNeighborRow } from '../../../src/code-graph/storage.js';
+} from '#code-graph/code-graph/storage.js';
+import type { CoChangeNeighborRow } from '#code-graph/code-graph/storage.js';
 import {
   parseGitLog,
   countPairs,
@@ -23,8 +23,8 @@ import {
   MIN_PAIR_COUNT,
   CONFIDENCE_DECIMALS,
   LIFT_DECIMALS,
-} from '../../../src/code-graph/cochange.js';
-import type { GitRunner } from '../../../src/code-graph/cochange.js';
+} from '#code-graph/code-graph/cochange.js';
+import type { GitRunner } from '#code-graph/code-graph/cochange.js';
 
 const ROOT = '/repo';
 

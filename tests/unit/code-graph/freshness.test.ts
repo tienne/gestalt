@@ -15,10 +15,10 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 const { CodeGraphEngine, STALE_MESSAGE, REINDEX_PENDING_MESSAGE } =
-  await import('../../../src/code-graph/engine.js');
-const { typescriptPlugin } = await import('../../../src/code-graph/plugins/typescript.js');
-const { tryAcquireLock } = await import('../../../src/code-graph/lock.js');
-const { CodeGraphStore } = await import('../../../src/code-graph/storage.js');
+  await import('#code-graph/code-graph/engine.js');
+const { typescriptPlugin } = await import('#code-graph/code-graph/plugins/typescript.js');
+const { tryAcquireLock } = await import('#code-graph/code-graph/lock.js');
+const { CodeGraphStore } = await import('#code-graph/code-graph/storage.js');
 const { default: Database } = await import('better-sqlite3');
 
 const PAST = Date.now() / 1000 - 3600;

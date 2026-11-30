@@ -1,10 +1,12 @@
 import { readFileSync, writeFileSync, existsSync, unlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { packagePath } from '#core/core/package-root.js';
+import { fileURLToPath } from 'node:url';
 
 const GESTALT_MARKER = '# GESTALT_CODE_GRAPH_HOOK';
 
-const FALLBACK_PATH = packagePath('dist', 'code-graph', 'index.js');
+// 빌드본에서는 이 파일 옆에 code-graph 진입점(index.js)이 있다. 소스로 돌 때는 .ts만 있어서 이 경로는 비고
+// 훅이 조용히 건너뛴다. 패키지 루트 기준으로 적으면 패키지를 옮길 때마다 깊이를 다시 맞춰야 해서 자기 위치에서 잡는다
+const FALLBACK_PATH = fileURLToPath(new URL('./index.js', import.meta.url));
 
 const HOOK_SCRIPT = `#!/bin/sh
 ${GESTALT_MARKER} - managed by Gestalt, do not remove this comment

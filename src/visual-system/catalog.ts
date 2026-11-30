@@ -188,7 +188,7 @@ export const CATALOG: CatalogItem[] = [
     origins: [
       {
         product: 'Execute Evolution',
-        file: 'src/graph-viz/evolution-html-generator.ts',
+        file: 'packages/code-graph/src/graph-viz/evolution-html-generator.ts',
         name: 'Chart.js line',
       },
     ],
@@ -352,7 +352,7 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: [...BASE, ...SERIES, 'focus'],
     origins: [
       { product: 'Architecture', file: 'src/architecture/html-renderer.ts' },
-      { product: 'Code Graph', file: 'src/graph-viz/html-generator.ts' },
+      { product: 'Code Graph', file: 'packages/code-graph/src/graph-viz/html-generator.ts' },
     ],
   }),
   item({

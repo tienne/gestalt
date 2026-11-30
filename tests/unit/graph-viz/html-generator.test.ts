@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { generateVisualizationHtml } from '../../../src/graph-viz/html-generator.js';
-import { NodeKind, EdgeKind } from '../../../src/code-graph/types.js';
-import type { CodeGraphNode, CodeGraphEdge } from '../../../src/code-graph/types.js';
+import { generateVisualizationHtml } from '#code-graph/graph-viz/html-generator.js';
+import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
+import type { CodeGraphNode, CodeGraphEdge } from '#code-graph/code-graph/types.js';
 
 function makeNode(overrides: Partial<CodeGraphNode> = {}): CodeGraphNode {
   return {

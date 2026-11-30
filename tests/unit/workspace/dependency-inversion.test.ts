@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
-import { openCoChangeReader } from '../../../src/code-graph/co-change-reader.js';
-import { codeGraphEngine } from '../../../src/code-graph/index.js';
+import { openCoChangeReader } from '#code-graph/code-graph/co-change-reader.js';
+import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 
 // 아래 층의 포트는 모두 선택 인자라 구현을 안 넣어도 타입이 안 막고 그 기능만 조용히 빠진다.
 // 그래서 apps가 구현을 넣는 자리마다 실제로 넘기는지 여기서 본다. 표는 docs/module-boundaries.md에 있다

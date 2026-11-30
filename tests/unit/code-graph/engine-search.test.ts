@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CodeGraphEngine } from '../../../src/code-graph/engine.js';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
-import { NodeKind } from '../../../src/code-graph/types.js';
-import type { CodeGraphNode } from '../../../src/code-graph/types.js';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
+import { NodeKind } from '#code-graph/code-graph/types.js';
+import type { CodeGraphNode } from '#code-graph/code-graph/types.js';
 
 function makeNode(overrides: Partial<CodeGraphNode> = {}): CodeGraphNode {
   return {

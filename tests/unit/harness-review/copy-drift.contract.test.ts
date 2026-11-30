@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { syncCoChange } from '../../../src/code-graph/cochange.js';
-import { openCoChangeReader } from '../../../src/code-graph/co-change-reader.js';
-import { CodeGraphStore } from '../../../src/code-graph/storage.js';
+import { syncCoChange } from '#code-graph/code-graph/cochange.js';
+import { openCoChangeReader } from '#code-graph/code-graph/co-change-reader.js';
+import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
 import {
   extractKeyPhrase,
   findCopyDrift,

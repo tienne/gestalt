@@ -1,9 +1,9 @@
 import * as path from 'node:path';
-import { generateFromCodeGraph } from '../../knowledge-base/generator.js';
-import { writeKnowledgeBase } from '../../knowledge-base/writer.js';
-import { summarizeEntries } from '../../knowledge-base/summarizer.js';
+import { generateFromCodeGraph } from '#code-graph/knowledge-base/generator.js';
+import { writeKnowledgeBase } from '#code-graph/knowledge-base/writer.js';
+import { summarizeEntries } from '#code-graph/knowledge-base/summarizer.js';
 import { EmbeddingService } from '#core/llm/embedding.js';
-import { saveEmbeddingIndex } from '../../knowledge-base/embedding-index.js';
+import { saveEmbeddingIndex } from '#code-graph/knowledge-base/embedding-index.js';
 import { log } from '#core/core/log.js';
 import { createTierAdapter } from '#core/llm/factory.js';
 import type { GestaltConfig } from '#core/core/config.js';
@@ -11,7 +11,7 @@ import type {
   KnowledgeEntryType,
   EmbeddingEntry,
   EmbeddingIndex,
-} from '../../knowledge-base/types.js';
+} from '#code-graph/knowledge-base/types.js';
 
 export interface GenerateKbInput {
   repoRoot?: string;
