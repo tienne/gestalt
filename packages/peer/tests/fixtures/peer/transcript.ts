@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
  * 나가면 안 되는 본문에는 `LEAK_` 표식을 심는다. 테스트는 출력 어디에도 `LEAK_`가
  * 없는지 문자열로 확인한다.
  *
- * 수동 확인용 파일이 필요하면 `pnpm tsx tests/fixtures/peer/transcript.ts <출력 경로>`.
+ * 수동 확인용 파일이 필요하면 `pnpm tsx packages/peer/tests/fixtures/peer/transcript.ts <출력 경로>`.
  */
 
 export const FAKE_HOME = '/Users/fake-user';
@@ -246,7 +246,9 @@ export function fixtureText(): string {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const target = process.argv[2];
   if (!target) {
-    process.stderr.write('usage: tsx tests/fixtures/peer/transcript.ts <out.jsonl>\n');
+    process.stderr.write(
+      'usage: tsx packages/peer/tests/fixtures/peer/transcript.ts <out.jsonl>\n',
+    );
     process.exit(1);
   }
   writeFileSync(target, fixtureText());

@@ -41,6 +41,7 @@ import {
   fixtureText,
 } from '../../fixtures/peer/transcript.js';
 import { codexText } from '../../fixtures/peer/codex-rollout.js';
+import { packagePath } from '#core/core/package-root.js';
 
 async function until(check: () => boolean | Promise<boolean>, timeoutMs = 5_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -210,7 +211,7 @@ async function startNode(
   return { root, dbPath, daemon, call, status: () => call<DaemonStatus>({ op: 'status' }) };
 }
 
-const HOOK = resolve('scripts/peer-watching-hook.sh');
+const HOOK = packagePath('scripts', 'peer-watching-hook.sh');
 
 /** 보는 중 표시 훅을 그 세션의 프롬프트처럼 부른다 */
 function runHook(peerRoot: string, sessionId: string): string {

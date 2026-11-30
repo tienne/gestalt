@@ -2,12 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  CodexTransformer,
-  codexHome,
-  locateCodexRollout,
-  subdirs,
-} from '#peer/peer/codex.js';
+import { CodexTransformer, codexHome, locateCodexRollout, subdirs } from '#peer/peer/codex.js';
 import { ShareStream } from '#peer/peer/share.js';
 import type { PeerEvent } from '#peer/peer/transform.js';
 import { FAKE_HOME, FAKE_SECRETS } from '../../fixtures/peer/transcript.js';
