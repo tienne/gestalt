@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { packagePath } from '#core/core/package-root.js';
 import { describe, expect, it } from 'vitest';
 import {
   architectureViewSchema,
@@ -182,7 +182,7 @@ describe('parseArchitectureIr — db_table 컬럼', () => {
 
 describe('JSON Schema 파일과 zod 정합', () => {
   const schema = JSON.parse(
-    readFileSync(resolve(__dirname, '../../../schemas/architecture-ir.schema.json'), 'utf-8'),
+    readFileSync(packagePath('schemas', 'architecture-ir.schema.json'), 'utf-8'),
   ) as {
     properties: Record<string, { enum?: string[] }>;
     definitions: Record<
@@ -259,7 +259,7 @@ describe('JSON Schema 파일과 zod 정합', () => {
 
 describe('인프라 배치 필드 (provider, region, exposure, placedIn, engine)', () => {
   const schemaFile = JSON.parse(
-    readFileSync(resolve(__dirname, '../../../schemas/architecture-ir.schema.json'), 'utf-8'),
+    readFileSync(packagePath('schemas', 'architecture-ir.schema.json'), 'utf-8'),
   ) as {
     definitions: {
       node: { properties: Record<string, { enum?: string[]; type?: string; minLength?: number }> };
@@ -378,7 +378,7 @@ describe('repos[].head (렌더 시점 커밋)', () => {
 
   it('JSON 스키마에도 같은 패턴의 선택 칸으로 있다', () => {
     const schema = JSON.parse(
-      readFileSync(resolve(__dirname, '../../../schemas/architecture-ir.schema.json'), 'utf-8'),
+      readFileSync(packagePath('schemas', 'architecture-ir.schema.json'), 'utf-8'),
     ) as {
       definitions: {
         repo: { required: string[]; properties: Record<string, { pattern?: string }> };
@@ -427,7 +427,7 @@ describe('summary와 note (레벨 요약과 일러두기)', () => {
 
   it('JSON 스키마에도 선택 칸으로 있다', () => {
     const schema = JSON.parse(
-      readFileSync(resolve(__dirname, '../../../schemas/architecture-ir.schema.json'), 'utf-8'),
+      readFileSync(packagePath('schemas', 'architecture-ir.schema.json'), 'utf-8'),
     ) as {
       required: string[];
       properties: Record<string, { type?: string }>;

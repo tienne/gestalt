@@ -7,6 +7,9 @@ const home = resolve('.gestalt-test', `home-${process.env['VITEST_POOL_ID'] ?? '
 mkdirSync(home, { recursive: true });
 process.env['GESTALT_HOME'] = home;
 
+// 인프라 그림의 벤더 아이콘은 auto면 네트워크로 받으러 간다. 테스트는 캐시만 보고 받지 않는다
+process.env['GESTALT_ARCH_ICONS'] = 'offline';
+
 // 워커를 재사용하면 두 번째 파일부터 진짜 process.exit이 불려 같은 워커의 테스트가 함께 끊긴다
 process.exit = ((code?: number | string | null) => {
   throw new Error(`process.exit unexpectedly called with "${code ?? process.exitCode ?? 0}"`);

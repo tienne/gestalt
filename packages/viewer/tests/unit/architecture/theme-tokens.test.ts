@@ -5,7 +5,7 @@ import { renderCss, renderTokenCss } from '#viewer/architecture/html-theme.js';
 import { BUILTIN_PACKS, vocabularyOf } from '#viewer/architecture/packs/index.js';
 import { BACKGROUND_IDS, chroma, resolveTokens } from './role-tokens.js';
 
-const SRC = join(__dirname, '../../../packages/viewer/src/architecture');
+const SRC = join(__dirname, '../../../src/architecture');
 const LAYOUT = renderCss(vocabularyOf(BUILTIN_PACKS.map((p) => p.id)));
 const DEFAULTS = BACKGROUND_IDS.map((b) => resolveTokens(b, 'orange-red'));
 

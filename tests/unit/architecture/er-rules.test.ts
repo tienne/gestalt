@@ -25,8 +25,12 @@ import {
 } from '#viewer/architecture/er-layout.js';
 import { architectureInputSchema } from '../../../src/mcp/schemas.js';
 import { handleArchitecturePassthrough } from '../../../src/mcp/tools/architecture-passthrough.js';
-import { flowIr, harnessIr, webIr } from '../../fixtures/architecture-legacy/irs.js';
-import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
+import {
+  flowIr,
+  harnessIr,
+  webIr,
+} from '../../../packages/viewer/tests/fixtures/architecture-legacy/irs.js';
+import { renderBoth } from '../../../packages/viewer/tests/fixtures/architecture-legacy/render.js';
 
 type Projection = NonNullable<ArchitectureIr['projections']>[number];
 

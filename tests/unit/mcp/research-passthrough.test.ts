@@ -241,7 +241,8 @@ describe('ges_research action=redact_script', () => {
 describe('ges_research action=validate, render', () => {
   async function setup() {
     const repo = tmpHome();
-    const { sampleResearch } = await import('../research/fixture.js');
+    const { sampleResearch } =
+      await import('../../../packages/viewer/tests/unit/research/fixture.js');
     const ir = sampleResearch();
     const irPath = join(repo, 'ir.json');
     writeFileSync(irPath, JSON.stringify(ir));
@@ -323,7 +324,8 @@ describe('ges_research action=validate, render', () => {
 describe('ges_research action=figma_plan', () => {
   async function setup() {
     const repo = tmpHome();
-    const { sampleResearch } = await import('../research/fixture.js');
+    const { sampleResearch } =
+      await import('../../../packages/viewer/tests/unit/research/fixture.js');
     const ir = sampleResearch();
     const irPath = join(repo, 'ir.json');
     writeFileSync(irPath, JSON.stringify(ir));
@@ -409,7 +411,7 @@ describe('ges_research action=split_video, merge_video', () => {
   async function setup() {
     const repo = tmpHome();
     const { sampleResearch, sampleVideo, videoFrameCapture } =
-      await import('../research/fixture.js');
+      await import('../../../packages/viewer/tests/unit/research/fixture.js');
     const base = sampleResearch();
     const ir = {
       ...base,
@@ -633,7 +635,8 @@ describe('ges_research action=prose_extract, prose_apply', () => {
   /** 저장본을 만든다. 윤문 액션은 slug 저장본만 읽는다 */
   async function setup() {
     const repo = tmpHome();
-    const { sampleResearch } = await import('../research/fixture.js');
+    const { sampleResearch } =
+      await import('../../../packages/viewer/tests/unit/research/fixture.js');
     const { parseResearch } = await import('#viewer/research/index.js');
     const { ResearchStore } = await import('#viewer/research/store.js');
     const parsedIr = parseResearch(sampleResearch());

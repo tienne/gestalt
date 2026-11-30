@@ -3,7 +3,7 @@
  * 읽기 렌즈 회귀 평가 셋의 픽스처를 ingest 결과에서 잘라 낸다.
  *
  * `.gestalt/digest/<slug>/`의 source.json과 transcript.json에서 의심 표시에 필요한 표와 문단만 남겨
- * `tests/fixtures/lens/regression/<name>/`에 쓴다. 저작권 때문에 원문 전체와 쪽 그림, 크롭 그림은 옮기지 않는다.
+ * `packages/viewer/tests/fixtures/lens/regression/<name>/`에 쓴다. 저작권 때문에 원문 전체와 쪽 그림, 크롭 그림은 옮기지 않는다.
  *
  * lint의 cite는 segments 배열 자리로 문단을 찾아서 남긴 문단은 0부터 다시 번호를 매긴다.
  * 원래 번호는 index-map.json에 둔다. 남긴 표의 캡션 문단은 따로 적지 않아도 같이 남긴다.
@@ -21,7 +21,7 @@ import { SLUG_PATTERN } from '#viewer/digest/schema-base.js';
 import { transcriptSchema, type Transcript } from '#viewer/digest/schema.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const REGRESSION_DIR = join(ROOT, 'tests/fixtures/lens/regression');
+export const REGRESSION_DIR = join(ROOT, 'packages/viewer/tests/fixtures/lens/regression');
 
 /** "12,92-93,102"를 오름차순 번호 목록으로 푼다 */
 export function parseUnitRanges(spec: string): number[] {

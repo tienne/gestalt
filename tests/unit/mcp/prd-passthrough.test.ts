@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PRD_HTML_MARKER } from '#viewer/digest/prd-store.js';
 import { handlePrdPassthrough } from '../../../src/mcp/tools/prd-passthrough.js';
 import type { PrdInput } from '../../../src/mcp/schemas.js';
-import { sampleView, writeSample } from '../digest/prd-fixture.js';
+import { sampleView, writeSample } from '../../../packages/viewer/tests/unit/digest/prd-fixture.js';
 
 type Json = Record<string, any>;
 

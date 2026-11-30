@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { packagePath } from '#core/core/package-root.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ResearchSourceRegistry,
@@ -11,7 +12,7 @@ import {
   parseSourceMd,
 } from '#viewer/research/index.js';
 
-const BUILTIN = resolve('plugin/research-sources');
+const BUILTIN = packagePath('plugin', 'research-sources');
 const tmpDirs: string[] = [];
 
 function tmp(): string {

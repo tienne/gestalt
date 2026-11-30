@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { packagePath } from '#core/core/package-root.js';
 import { describe, expect, it } from 'vitest';
 import {
   FLOW_STEP_OUTCOMES,
@@ -185,7 +185,7 @@ describe('outcome 검증과 JSON schema 패리티', () => {
 
   it('JSON schema의 outcome enum과 terminal 의존이 zod와 같다', () => {
     const schema = JSON.parse(
-      readFileSync(resolve('schemas/architecture-ir.schema.json'), 'utf-8'),
+      readFileSync(packagePath('schemas', 'architecture-ir.schema.json'), 'utf-8'),
     ) as {
       definitions: {
         flowStep: {

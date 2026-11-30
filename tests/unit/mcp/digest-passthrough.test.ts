@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { extractProse } from '#viewer/digest/prose.js';
 import { DigestStore } from '#viewer/digest/store.js';
 import { handleDigestPassthrough } from '../../../src/mcp/tools/digest-passthrough.js';
-import { SLUG, sampleDigest, sampleTranscript } from '../digest/fixture.js';
+import {
+  SLUG,
+  sampleDigest,
+  sampleTranscript,
+} from '../../../packages/viewer/tests/unit/digest/fixture.js';
 
 const tmpDirs: string[] = [];
 afterEach(() => {

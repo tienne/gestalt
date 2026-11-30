@@ -27,8 +27,12 @@ import {
   templateMap,
 } from '#viewer/digest/templates.js';
 import { viewerLogic } from '#viewer/digest/viewer-logic.js';
-import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
-import { lensDigest, lensTranscript } from '../lens/fixture.js';
+import {
+  SLUG,
+  sampleDigest,
+  sampleTranscript,
+} from '../../../packages/viewer/tests/unit/digest/fixture.js';
+import { lensDigest, lensTranscript } from '../../../packages/viewer/tests/unit/lens/fixture.js';
 
 const codes = (issues: DigestIssue[]) => issues.map((i) => i.code);
 

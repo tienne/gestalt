@@ -999,7 +999,7 @@ describe('카드 설명 줄과 클릭 대상 속성', () => {
 describe('글자 넣는 자리의 안전장치', () => {
   it('html-client.ts는 HTML을 해석하는 DOM API를 쓰지 않는다', () => {
     const src = readFileSync(
-      new URL('../../../packages/viewer/src/architecture/html-client.ts', import.meta.url),
+      new URL('../../../src/architecture/html-client.ts', import.meta.url),
       'utf8',
     );
     expect(src).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);

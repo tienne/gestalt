@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { packagePath } from '#core/core/package-root.js';
 import { describe, expect, it } from 'vitest';
 import {
   computeDrilldown,
@@ -403,9 +402,8 @@ describe('group 필드 스키마', () => {
   });
 
   it('JSON 스키마의 node에도 group이 있다', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
     const schema = JSON.parse(
-      readFileSync(resolve(here, '../../../schemas/architecture-ir.schema.json'), 'utf-8'),
+      readFileSync(packagePath('schemas', 'architecture-ir.schema.json'), 'utf-8'),
     ) as { definitions: { node: { properties: Record<string, unknown> } } };
     expect(schema.definitions.node.properties.group).toMatchObject({
       type: 'string',

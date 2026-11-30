@@ -10,8 +10,12 @@ import type { ScannedDoc } from '#viewer/architecture/doc-scan.js';
 import type { ArchitectureIr } from '#viewer/architecture/index.js';
 import { validateArchitectureIr } from '#viewer/architecture/validator.js';
 import { handleArchitecturePassthrough } from '../../../src/mcp/tools/architecture-passthrough.js';
-import { base, code, node } from '../../fixtures/architecture-categories/common.js';
-import { renderBoth } from '../../fixtures/architecture-legacy/render.js';
+import {
+  base,
+  code,
+  node,
+} from '../../../packages/viewer/tests/fixtures/architecture-categories/common.js';
+import { renderBoth } from '../../../packages/viewer/tests/fixtures/architecture-legacy/render.js';
 
 // 가짜 웹 레포 acme-web, API 레포 acme-api와 지식 레포 acme-kb, 디자인 레포 acme-design
 

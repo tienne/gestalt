@@ -10,7 +10,10 @@ import type {
 } from '#viewer/architecture/types.js';
 import { architectureInputSchema } from '../../../src/mcp/schemas.js';
 import type { MergeReport } from '#viewer/architecture/merge.js';
-import { FAKE_PASSWORD, FAKE_TOKEN } from '../architecture/fake-secrets.js';
+import {
+  FAKE_PASSWORD,
+  FAKE_TOKEN,
+} from '../../../packages/viewer/tests/unit/architecture/fake-secrets.js';
 import {
   handleArchitecturePassthrough,
   stopArchitectureLiveServers,
