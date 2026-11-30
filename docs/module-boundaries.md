@@ -48,7 +48,9 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 - 패키지마다 `tsconfig.json`이 그 패키지 `src`만 검사한다. 패키지가 루트 `src`를 부르면 이 검사에서 바로 깨진다. Nx에서는 각 패키지의 typecheck 타깃으로 돈다.
 - Nx는 접두어 import를 의존으로 못 읽는다. 그래서 루트 `package.json`의 `nx.implicitDependencies`에 패키지를 전부 적어 둔다.
 - 패키지가 쓰는 서드파티 의존성은 그 패키지 `package.json`에 선언한다. 패키지는 따로 설치되지 않고 루트 패키지에 실려 나가므로 같은 의존성을 루트 `package.json`에도 같은 범위로 둔다. 한쪽만 고치면 `tests/unit/workspace/package-deps.test.ts`가 실패한다. 패키지 소스가 선언 안 한 패키지를 import해도 같은 테스트가 잡는다. `workspace:` 의존성은 루트에 안 적으므로 범위 비교에서 뺀다.
-- 패키지 테스트는 `packages/*/tests`에 있다. 패키지 안에서 `pnpm test`로 따로 돌 수 있고 루트 `pnpm test`와 CI, `pnpm gate`도 함께 돈다. 그 패키지와 그 아래 층 패키지만 부르는 테스트를 둔다. 테스트가 CLI를 띄우거나 루트 `src`, 루트 테스트 도우미, 다른 기능 그룹을 부르면 루트 `tests`에 둔다. 루트 테스트는 패키지 테스트 도우미(예: `packages/conductor/tests/unit/conductor/fixtures.ts`)를 상대 경로로 가져다 써도 되지만 거꾸로는 안 된다. 플러그인 자산 검사가 대부분인 테스트도 루트에 둔다. 패키지 테스트가 플러그인 자산이나 `scripts/`, `node_modules/.bin`을 읽어야 하면 cwd 대신 `packagePath()`로 경로를 잡는다. 패키지만 따로 돌면 cwd가 패키지 디렉토리여서다. 하위 프로세스에 소스 파일 경로를 넘길 때도 `import.meta.dirname` 기준 절대 경로를 쓴다.
+- 패키지 테스트는 `packages/*/tests`에 있다. 패키지 안에서 `pnpm test`로 따로 돌 수 있고 루트 `pnpm test`와 CI, `pnpm gate`도 함께 돈다.
+- 패키지 `tests`에는 그 패키지와 그 아래 층 패키지만 부르는 테스트를 둔다. 테스트가 CLI를 띄우거나 루트 `src`나 루트 테스트 도우미, 다른 기능 그룹을 부르면 루트 `tests`에 둔다. 주로 플러그인 자산을 검사하는 테스트도 루트에 둔다. 루트 테스트는 패키지 테스트 도우미(예: `packages/conductor/tests/unit/conductor/fixtures.ts`)를 상대 경로로 가져다 써도 되지만 거꾸로는 안 된다.
+- 패키지 테스트가 플러그인 자산이나 `scripts/`, `node_modules/.bin`을 읽어야 하면 cwd 대신 `packagePath()`로 경로를 잡는다. 패키지만 따로 돌면 cwd가 패키지 디렉토리여서다. 하위 프로세스에 소스 파일 경로를 넘길 때도 `import.meta.dirname` 기준 절대 경로를 쓴다.
 
 ## 걸렸을 때 고치는 법
 
