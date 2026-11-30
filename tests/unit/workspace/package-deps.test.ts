@@ -17,6 +17,7 @@ const PACKAGES = readdirSync(join(ROOT, 'packages'), { withFileTypes: true })
 
 type Manifest = {
   name?: string;
+  imports?: Record<string, string>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 };
@@ -54,12 +55,30 @@ it('packages 아래 워크스페이스 패키지를 찾는다', () => {
   expect(PACKAGES).toEqual(expect.arrayContaining(['core', 'engine']));
 });
 
+// 빌드 산출물에는 패키지별 package.json이 없어서 루트 imports만 풀린다. 그래서 루트는 소스 경로를 바로 가리켜야 한다
+it('루트 imports는 접두어 이름과 같은 packages/<이름>/src를 가리킨다', () => {
+  const wrong = Object.entries(readManifest(ROOT).imports ?? {}).filter(([key, target]) => {
+    const name = /^\.\/packages\/([^/]+)\/src\/\*$/.exec(target)?.[1];
+    return !name || !PACKAGES.includes(name) || key !== `#${name}/*`;
+  });
+  expect(wrong).toEqual([]);
+});
+
 describe.each(PACKAGES)('packages/%s 의존성 선언', (dir) => {
   const pkgDir = join(ROOT, 'packages', dir);
   const pkg = readManifest(pkgDir);
   const root = readManifest(ROOT);
   const deps = pkg.dependencies ?? {};
   const devDeps = pkg.devDependencies ?? {};
+
+  // imports 대상이 워크스페이스 패키지면 node_modules 링크로 풀린다. 의존성에 없으면 pnpm이 링크를 안 만든다
+  it('imports가 가리키는 워크스페이스 패키지는 dependencies에 있다', () => {
+    const missing = Object.values(pkg.imports ?? {})
+      .filter((target) => target.startsWith('@gestalt/'))
+      .map((target) => target.split('/').slice(0, 2).join('/'))
+      .filter((name) => !(name in deps));
+    expect(missing).toEqual([]);
+  });
 
   it('소스가 import하는 패키지는 dependencies에 있다', () => {
     const missing = [...importedPackages(join(pkgDir, 'src'))].filter((name) => !(name in deps));
