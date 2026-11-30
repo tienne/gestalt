@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { type ApprovalPolicy } from '#conductor/conductor/trusted-chat-approval.js';
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -26,9 +25,8 @@ import {
   type BotHandoffRecord,
   type BotOwner,
 } from '#conductor/conductor/bot-owner.js';
-import { loadConfig, WAIT_MAX_SEC_LIMIT } from '#core/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { getVersion } from '#core/core/version.js';
-import { writeJsonAtomic } from '#core/core/json-file.js';
 import {
   GhAccounts,
   GhPrStateSource,
@@ -119,22 +117,7 @@ import {
   pendingSlackDelivery,
 } from '#conductor/conductor/slack.js';
 import { isSlackChannelId } from '#conductor/conductor/slack-state.js';
-import {
-  claimWaitOwner,
-  consumeWaitCarry,
-  hasWaitCarry,
-  mergeWaitCarry,
-  readSeen,
-  saveWaitCarry,
-  shownLines,
-  WAIT_REPORT_FILE,
-  waitForAttention,
-  withWaitOwnerLock,
-  writeSeen,
-  type WaitLoopDeps,
-  type WaitResult,
-  type WaitTickOutcome,
-} from '#conductor/conductor/wait.js';
+import { type WaitLoopDeps, type WaitTickOutcome } from '#conductor/conductor/wait.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
 import { launchersFor } from '#conductor/conductor/launcher-set.js';
@@ -156,14 +139,13 @@ import {
   activeConductorWindowMs,
   assertStillConductor,
   conductorTick,
-  enterTickSession,
   legacyLimitWarning,
   queueDirOf,
-  runConductorTick,
   sessionHandoff,
   tickBotCaller as tickBotCallerAt,
   tickJson,
 } from '#conductor/conductor/tick.js';
+import { conductorWait, type WaitReport } from '#conductor/conductor/wait-run.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import {
   INTAKE_KINDS,
@@ -969,9 +951,6 @@ export interface ConductorWaitOptions extends ConductorTickOptions {
   maxWaitSec?: number;
 }
 
-/** 출력이 이 글자 수를 넘으면 tick 결과 전체는 파일로 두고 경로만 싣는다 */
-const WAIT_INLINE_MAX = 6000;
-
 /**
  * 할 일이 생길 때까지 tick을 감시 간격마다 돌린다. 지휘자 세션이 백그라운드로 띄우고 끝나면 결과만 처리한다.
  * 할 일 없는 tick은 출력하지 않는다. 상한 시간이 지나면 할 일이 없어도 한 줄 남기고 끝난다.
@@ -983,72 +962,13 @@ export async function conductorWaitCommand(
   // tick 명령과 같다. 닫기 결과는 handoff.json에 기록되면 다시 안 실려서 tick이 던져도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
   try {
-    const ctx = runContext(open(opts));
-    assertConductorSession(ctx, 'wait');
-    const maxWaitSec = opts.maxWaitSec ?? ctx.config.waitMaxSec;
-    if (!Number.isInteger(maxWaitSec) || maxWaitSec < 1 || maxWaitSec > WAIT_MAX_SEC_LIMIT)
-      throw new Error(`--max-wait-sec는 1~${WAIT_MAX_SEC_LIMIT} 사이의 정수여야 해요`);
-    const caller = await tickBotCaller(ctx);
-    const sessionId = await enterTickSession(ctx, opts.takeOver === true, caller);
-    const owner = claimWaitOwner(ctx.store.dir, sessionId, () => {
-      assertBotOwner(ctx.store.dir, caller);
-      if (sessionId || caller) return;
-      const active = findActiveConductor(
-        ctx.store.dir,
-        '',
-        Date.now(),
-        activeConductorWindowMs(ctx.config),
-      );
-      if (active) {
-        throw new Error(
-          `다른 컨덕터 세션이 돌고 있어요(세션 ${active.sessionId}, 마지막 tick ${active.lastTickAt}). 세션 id가 없는 wait는 이 저장소의 감시를 넘겨받을 수 없어요`,
-        );
-      }
-    });
-    const seen = readSeen(ctx.store.dir);
-    const result = await waitForAttention(
-      {
-        // 간격은 wait가 직접 잰다. 시계 하한에 맡기면 호스트가 방금 돌린 tick 때문에 첫 주기를 통째로 건너뛴다
-        runTick: async () => {
-          handoffClose = [];
-          return runConductorTick(
-            ctx,
-            {
-              readShip: shipReader,
-              ...(loop.archiveSettleMs !== undefined
-                ? { archiveSettleMs: loop.archiveSettleMs }
-                : {}),
-            },
-            { ...opts, force: true },
-            sessionId,
-            caller,
-            (r) => (handoffClose = r),
-          );
-        },
-        sleep: loop.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
-        now: loop.now ?? (() => Date.now()),
-        stillOwner: owner.stillOwner,
-        hasCarry: () => hasWaitCarry(ctx.store.dir),
-        seen,
-        openGatesBefore: ctx.store.openGates().length,
-      },
-      { maxWaitMs: maxWaitSec * 1000, intervalMs: ctx.config.pollIntervalSec * 1000 },
+    const report = await conductorWait(
+      runContext(open(opts)),
+      { readShip: shipReader, ...loop },
+      opts,
+      (r) => (handoffClose = r),
     );
-    withWaitOwnerLock(ctx.store.dir, () => {
-      if (result.reason === 'superseded' || !owner.stillOwner()) {
-        if (result.last) saveWaitCarry(ctx.store.dir, result.last, result.reasons, seen);
-        printWaitResult(ctx, opts, { ...result, reason: 'superseded', reasons: [] });
-        return;
-      }
-      consumeWaitCarry(ctx.store.dir, (carried) => {
-        const merged = mergeWaitCarry(result, carried, sessionId);
-        const shown = merged.reason === 'attention' && merged.last ? shownLines(merged.last) : [];
-        if (merged.observed || shown.length > 0) {
-          writeSeen(ctx.store.dir, seen, merged.observed, shown);
-        }
-        printWaitResult(ctx, opts, merged, carried.length > 0);
-      });
-    });
+    printWaitResult(opts, report);
   } catch (e) {
     for (const r of handoffClose) console.error(handoffCloseLine(r));
     exitWithError(e);
@@ -1056,25 +976,10 @@ export async function conductorWaitCommand(
 }
 
 function printWaitResult(
-  ctx: Ctx,
   opts: ConductorWaitOptions,
-  result: WaitResult,
-  carried = false,
+  { result, full, inline, reportFile }: WaitReport,
 ): void {
   const minutes = Math.round(result.elapsedMs / 60_000);
-  const latestFile = join(ctx.store.dir, WAIT_REPORT_FILE);
-  // superseded로 끝난 앞선 wait가 이어받은 wait의 보고서를 덮지 않게 한다.
-  const full = result.reason === 'attention' && result.last ? tickJson(result.last) : undefined;
-  const inline = full !== undefined && JSON.stringify(full).length <= WAIT_INLINE_MAX;
-  // 다음 wait가 공용 사본을 갱신해도 알림에 실린 넘김 결과는 그대로 읽을 수 있어야 한다.
-  const separateFile = full && carried && !inline;
-  const reportFile = separateFile
-    ? join(ctx.store.dir, 'wait-reports', `${randomUUID()}.json`)
-    : latestFile;
-  if (full) {
-    if (separateFile) writeJsonAtomic(reportFile, full, { mode: 0o600 });
-    writeJsonAtomic(latestFile, full, { mode: 0o600 });
-  }
   if (opts.json)
     return print({
       reason: result.reason,
