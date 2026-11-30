@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { researchInputSchema } from '../../../src/mcp/schemas.js';
 import { handleResearchPassthrough } from '../../../src/mcp/tools/research-passthrough.js';
-import { productProfileSchema, profilePath } from '../../../src/research/product-profile.js';
+import { productProfileSchema, profilePath } from '#viewer/research/product-profile.js';
 
 const tmpDirs: string[] = [];
 afterEach(() => {

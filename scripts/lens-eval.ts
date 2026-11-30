@@ -2,7 +2,7 @@
 /**
  * 읽기 렌즈 lens-reader를 실제로 돌려 의심 표시를 얼마나 잡는지 잰다.
  *
- * tests/fixtures/lens/regression/<name>/expected.json마다 원문을 준비하고 `claude -p`로 lens-reader를 부른 뒤
+ * packages/viewer/tests/fixtures/lens/regression/<name>/expected.json마다 원문을 준비하고 `claude -p`로 lens-reader를 부른 뒤
  * SKILL.md Step 3과 같은 merge 재시도 루프를 돈다. 저장된 리포트의 의심 표시를 기대 의심과 표 칸으로 맞춰
  * 재현율, 오탐 후보, 라운드별 차단 코드를 마크다운 표로 낸다. 모델을 부르므로 gate에는 넣지 않는다.
  *
@@ -26,12 +26,12 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { type CellRef, type Doubt, doubtSchema, isCellRef } from '../src/digest/lens-schema.js';
-import { mergeReport } from '../src/digest/merge.js';
-import { ingestLens } from '../src/lens/ingest.js';
+import { type CellRef, type Doubt, doubtSchema, isCellRef } from '#viewer/digest/lens-schema.js';
+import { mergeReport } from '#viewer/digest/merge.js';
+import { ingestLens } from '#viewer/lens/ingest.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const FIXTURE_ROOT = join(REPO_ROOT, 'tests', 'fixtures', 'lens', 'regression');
+const FIXTURE_ROOT = join(REPO_ROOT, 'packages/viewer/tests/fixtures/lens/regression');
 const MAX_REWRITES = 2;
 
 // ─── 픽스처 ────────────────────────────────────────────────────────────────

@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { computeDrilldown } from '../../../src/architecture/drilldown.js';
+import { computeDrilldown } from '#viewer/architecture/drilldown.js';
 import {
   parseEvidenceMarker,
   resolveDocLink,
   scanMarkdown,
-} from '../../../src/architecture/doc-scan.js';
-import { parseArchitectureIr } from '../../../src/architecture/ir-schema.js';
-import { validateArchitectureIr } from '../../../src/architecture/validator.js';
+} from '#viewer/architecture/doc-scan.js';
+import { parseArchitectureIr } from '#viewer/architecture/ir-schema.js';
+import { validateArchitectureIr } from '#viewer/architecture/validator.js';
 import { handleArchitecturePassthrough } from '../../../src/mcp/tools/architecture-passthrough.js';
 
 // 가짜 지식 레포 acme-kb와 디자인 레포 acme-design. 표시 형식만 실제 문서 레포를 흉내 낸다

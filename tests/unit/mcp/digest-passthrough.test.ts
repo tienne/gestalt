@@ -2,10 +2,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { extractProse } from '../../../src/digest/prose.js';
-import { DigestStore } from '../../../src/digest/store.js';
+import { extractProse } from '#viewer/digest/prose.js';
+import { DigestStore } from '#viewer/digest/store.js';
 import { handleDigestPassthrough } from '../../../src/mcp/tools/digest-passthrough.js';
-import { SLUG, sampleDigest, sampleTranscript } from '../digest/fixture.js';
+import {
+  SLUG,
+  sampleDigest,
+  sampleTranscript,
+} from '../../../packages/viewer/tests/unit/digest/fixture.js';
 
 const tmpDirs: string[] = [];
 afterEach(() => {

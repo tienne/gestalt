@@ -1,10 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LENS_SOURCES, type LensKind } from '../../digest/schema.js';
-import { attachContext } from '../../lens/attach.js';
-import { buildContextInput } from '../../lens/context-input.js';
-import { ingestLens } from '../../lens/ingest.js';
-import { findKnowledge } from '../../lens/knowledge.js';
+import { LENS_SOURCES, type LensKind } from '#viewer/digest/schema.js';
+import { attachContext } from '#viewer/lens/attach.js';
+import { buildContextInput } from '#viewer/lens/context-input.js';
+import { ingestLens } from '#viewer/lens/ingest.js';
+import { findKnowledge } from '#viewer/lens/knowledge.js';
 import {
   addNoteSources,
   declineNoteSources,
@@ -14,8 +14,8 @@ import {
   removeNoteSource,
   setNotion,
   userLensFilePath,
-} from '../../lens/notes.js';
-import { setFigurePanels } from '../../lens/panels.js';
+} from '#viewer/lens/notes.js';
+import { setFigurePanels } from '#viewer/lens/panels.js';
 
 /**
  * `gestalt lens` — 읽기 렌즈 CLI. 논문 PDF와 웹 글, 팟캐스트를 문단 단위 원문으로 받는다.

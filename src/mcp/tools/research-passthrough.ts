@@ -11,25 +11,25 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { gestaltPath } from '#core/core/home.js';
-import { buildDomRedactionScript } from '../../research/pii-dom.js';
+import { buildDomRedactionScript } from '#viewer/research/pii-dom.js';
 import {
   isVisionAvailable,
   redactImageFile,
   swiftRunner,
   type VisionRunner,
-} from '../../research/pii-image.js';
-import { redactorFor, seedFor } from '../../research/pii.js';
-import { buildFigmaPlan } from '../../research/figma-plan.js';
+} from '#viewer/research/pii-image.js';
+import { redactorFor, seedFor } from '#viewer/research/pii.js';
+import { buildFigmaPlan } from '#viewer/research/figma-plan.js';
 import {
   buildFigmaFitScript,
   buildFigmaScript,
   buildFigmaVerifyScript,
   type FigmaImageData,
-} from '../../research/figma-script.js';
-import { renderResearchHtml, type LoadedImage } from '../../research/render-html.js';
-import { lintResearch, parseResearch, type Research } from '../../research/schema.js';
-import { applyProse, extractProse } from '../../research/prose.js';
-import { isValidSlug, ResearchStore } from '../../research/store.js';
+} from '#viewer/research/figma-script.js';
+import { renderResearchHtml, type LoadedImage } from '#viewer/research/render-html.js';
+import { lintResearch, parseResearch, type Research } from '#viewer/research/schema.js';
+import { applyProse, extractProse } from '#viewer/research/prose.js';
+import { isValidSlug, ResearchStore } from '#viewer/research/store.js';
 import {
   currentCommit,
   isStale,
@@ -37,9 +37,9 @@ import {
   loadProfile,
   productProfileSchema,
   saveProfile,
-} from '../../research/product-profile.js';
-import { mergeVideo, splitVideo } from '../../research/video-transfer.js';
-import { ResearchSourceRegistry } from '../../research/source-registry.js';
+} from '#viewer/research/product-profile.js';
+import { mergeVideo, splitVideo } from '#viewer/research/video-transfer.js';
+import { ResearchSourceRegistry } from '#viewer/research/source-registry.js';
 import {
   buildSourceMd,
   createSourceInputSchema,
@@ -50,8 +50,8 @@ import {
   writeSourceMd,
   type ProbeDeps,
   type ProbeResult,
-} from '../../research/source-create.js';
-import { buildSourceReport, evaluateSource } from '../../research/source-status.js';
+} from '#viewer/research/source-create.js';
+import { buildSourceReport, evaluateSource } from '#viewer/research/source-status.js';
 import type { ResearchInput } from '../schemas.js';
 
 export interface ResearchHandlerOptions {

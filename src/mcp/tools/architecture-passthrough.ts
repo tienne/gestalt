@@ -2,29 +2,32 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { packagePath } from '#core/core/package-root.js';
-import { collectGlobalContext } from '../../architecture/global-context.js';
+import { collectGlobalContext } from '#viewer/architecture/global-context.js';
 import {
   maskValidatedIr,
   maskWarningMessages,
   secretMaskedWarnings,
-} from '../../architecture/secret-mask.js';
-import { resolveRepoVisibility, type RepoVisibility } from '../../architecture/repo-visibility.js';
-import { applyCommitPolicy } from '../../architecture/commit-policy.js';
+} from '#viewer/architecture/secret-mask.js';
+import {
+  resolveRepoVisibility,
+  type RepoVisibility,
+} from '#viewer/architecture/repo-visibility.js';
+import { applyCommitPolicy } from '#viewer/architecture/commit-policy.js';
 import {
   buildKnowledgeIr,
   scanDocRoots,
   summarizeScan,
   type DocRoot,
-} from '../../architecture/doc-scan.js';
-import { analyzeDocRoutes } from '../../architecture/doc-routes.js';
-import { docCommitDates, summarizeFreshness } from '../../architecture/doc-fresh.js';
-import { findStaleDocs, type ChangedFile } from '../../architecture/doc-stale.js';
-import { ownersOf, readCodeowners, type CodeownersRule } from '../../architecture/codeowners.js';
-import { linkDocs, type FileFacts } from '../../architecture/doc-link.js';
-import type { DocScanResult } from '../../architecture/doc-scan.js';
-import { matchEndpoints } from '../../architecture/endpoint-match.js';
-import { matchMcpTools } from '../../architecture/mcp-tool-match.js';
-import { matchNameRefs } from '../../architecture/name-ref-match.js';
+} from '#viewer/architecture/doc-scan.js';
+import { analyzeDocRoutes } from '#viewer/architecture/doc-routes.js';
+import { docCommitDates, summarizeFreshness } from '#viewer/architecture/doc-fresh.js';
+import { findStaleDocs, type ChangedFile } from '#viewer/architecture/doc-stale.js';
+import { ownersOf, readCodeowners, type CodeownersRule } from '#viewer/architecture/codeowners.js';
+import { linkDocs, type FileFacts } from '#viewer/architecture/doc-link.js';
+import type { DocScanResult } from '#viewer/architecture/doc-scan.js';
+import { matchEndpoints } from '#viewer/architecture/endpoint-match.js';
+import { matchMcpTools } from '#viewer/architecture/mcp-tool-match.js';
+import { matchNameRefs } from '#viewer/architecture/name-ref-match.js';
 import {
   computeArchitectureDelta,
   deltaCounts,
@@ -32,39 +35,39 @@ import {
   deltaScope,
   type ArchitectureDelta,
   type DeltaSnapshot,
-} from '../../architecture/delta.js';
+} from '#viewer/architecture/delta.js';
 import {
   computeDeltaLayout,
   renderDeltaHtml,
   reuseDeltaLayout,
-} from '../../architecture/delta-renderer.js';
-import { computeDrilldown, shouldDrillDown } from '../../architecture/drilldown.js';
-import { renderArchitectureHtml, renderDrilldownHtml } from '../../architecture/html-renderer.js';
+} from '#viewer/architecture/delta-renderer.js';
+import { computeDrilldown, shouldDrillDown } from '#viewer/architecture/drilldown.js';
+import { renderArchitectureHtml, renderDrilldownHtml } from '#viewer/architecture/html-renderer.js';
 import {
   ArchitectureLiveServer,
   type ArchitectureLiveServerDeps,
   type ArchitectureLiveServerOptions,
-} from '../../architecture/live-server.js';
-import { findUnknownFields, parseArchitectureIr } from '../../architecture/ir-schema.js';
+} from '#viewer/architecture/live-server.js';
+import { findUnknownFields, parseArchitectureIr } from '#viewer/architecture/ir-schema.js';
 import {
   iconModeFromEnv,
   resolveVendorIcons,
   type IconStats,
-} from '../../architecture/vendor-icons.js';
-import { assignStages, computeLayout } from '../../architecture/layout.js';
-import { mergeArchitectureIrs } from '../../architecture/merge.js';
+} from '#viewer/architecture/vendor-icons.js';
+import { assignStages, computeLayout } from '#viewer/architecture/layout.js';
+import { mergeArchitectureIrs } from '#viewer/architecture/merge.js';
 import {
   ArchitectureStore,
   mergeWithPreviousDetailed,
   previousRunSummary,
   type PreviousMergeReport,
-} from '../../architecture/store.js';
-import { createGitMoveFinder, readHead, viewFreshness } from '../../architecture/git-facts.js';
+} from '#viewer/architecture/store.js';
+import { createGitMoveFinder, readHead, viewFreshness } from '#viewer/architecture/git-facts.js';
 import {
   ARCHITECTURE_VIEWS,
   type ArchitectureIr,
   type ArchitectureView,
-} from '../../architecture/types.js';
+} from '#viewer/architecture/types.js';
 import {
   createCodeEvidenceCheck,
   redactForSharing,
@@ -74,7 +77,7 @@ import {
   type FindMovedFile,
   type ValidatedIr,
   type ValidateArchitectureIrResult,
-} from '../../architecture/validator.js';
+} from '#viewer/architecture/validator.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
 import { gestaltPath } from '#core/core/home.js';
 import { log } from '#core/core/log.js';

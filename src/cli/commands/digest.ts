@@ -1,30 +1,30 @@
-import { readSlideContext } from '../../digest/slides.js';
+import { readSlideContext } from '#viewer/digest/slides.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
-import { COMMENTS_DEFAULT_MAX, commentsMap, fetchComments } from '../../digest/comments.js';
-import { findFollowupCandidates } from '../../digest/followups.js';
-import { extractFrames } from '../../digest/frames.js';
-import { ingest } from '../../digest/ingest.js';
-import { lensSourceForLint } from '../../digest/lens-source.js';
-import { knowledgeContext } from '../../digest/lint-lens-context.js';
-import { lintDigest, lintErrors } from '../../digest/lint.js';
-import { pickScenes, sceneSecs } from '../../digest/scenes.js';
-import { mergeExtension, mergeReport } from '../../digest/merge.js';
-import { runOcr, type OcrResult } from '../../digest/ocr.js';
-import { exportMarkdown, renderToFiles, type RenderFilesResult } from '../../digest/render.js';
-import { parseDigest, reportSchema } from '../../digest/schema.js';
-import { parseRangeArg, sliceFileName, sliceTranscript } from '../../digest/slice.js';
-import { DigestServer, findDigestPort, openInBrowser } from '../../digest/server.js';
-import { DigestStore } from '../../digest/store.js';
+import { COMMENTS_DEFAULT_MAX, commentsMap, fetchComments } from '#viewer/digest/comments.js';
+import { findFollowupCandidates } from '#viewer/digest/followups.js';
+import { extractFrames } from '#viewer/digest/frames.js';
+import { ingest } from '#viewer/digest/ingest.js';
+import { lensSourceForLint } from '#viewer/digest/lens-source.js';
+import { knowledgeContext } from '#viewer/digest/lint-lens-context.js';
+import { lintDigest, lintErrors } from '#viewer/digest/lint.js';
+import { pickScenes, sceneSecs } from '#viewer/digest/scenes.js';
+import { mergeExtension, mergeReport } from '#viewer/digest/merge.js';
+import { runOcr, type OcrResult } from '#viewer/digest/ocr.js';
+import { exportMarkdown, renderToFiles, type RenderFilesResult } from '#viewer/digest/render.js';
+import { parseDigest, reportSchema } from '#viewer/digest/schema.js';
+import { parseRangeArg, sliceFileName, sliceTranscript } from '#viewer/digest/slice.js';
+import { DigestServer, findDigestPort, openInBrowser } from '#viewer/digest/server.js';
+import { DigestStore } from '#viewer/digest/store.js';
 import {
   loadDigestTemplates,
   TEMPLATE_KINDS,
   templateMap,
   type TemplateLoad,
-} from '../../digest/templates.js';
-import { ingestDigestSlides } from '../../lens/digest-slides.js';
-import { applyTranslation } from '../../digest/translate.js';
+} from '#viewer/digest/templates.js';
+import { ingestDigestSlides } from '#viewer/lens/digest-slides.js';
+import { applyTranslation } from '#viewer/digest/translate.js';
 
 /**
  * `gestalt digest` — 영상 요약 CLI.

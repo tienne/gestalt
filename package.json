@@ -19,7 +19,8 @@
     "#local-pr/*": "./packages/local-pr/src/*",
     "#peer/*": "./packages/peer/src/*",
     "#code-graph/*": "./packages/code-graph/src/*",
-    "#conductor/*": "./packages/conductor/src/*"
+    "#conductor/*": "./packages/conductor/src/*",
+    "#viewer/*": "./packages/viewer/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -120,7 +121,8 @@
       "@gestalt/local-pr",
       "@gestalt/peer",
       "@gestalt/code-graph",
-      "@gestalt/conductor"
+      "@gestalt/conductor",
+      "@gestalt/viewer"
     ]
   }
 }

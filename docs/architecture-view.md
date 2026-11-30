@@ -32,7 +32,7 @@
 
 ## IR 구조
 
-IR(중간 표현)은 세션이 서버에 넘기는 JSON이다. 스키마는 [`schemas/architecture-ir.schema.json`](../schemas/architecture-ir.schema.json)에 있고 `start` 응답의 `schemaPath`가 이 파일의 절대 경로를 준다. 서버는 같은 구조를 zod로 다시 파싱한다 (`src/architecture/ir-schema.ts`).
+IR(중간 표현)은 세션이 서버에 넘기는 JSON이다. 스키마는 [`schemas/architecture-ir.schema.json`](../schemas/architecture-ir.schema.json)에 있고 `start` 응답의 `schemaPath`가 이 파일의 절대 경로를 준다. 서버는 같은 구조를 zod로 다시 파싱한다 (`packages/viewer/src/architecture/ir-schema.ts`).
 
 | 필드            | 내용                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -147,7 +147,7 @@ IR(중간 표현)은 세션이 서버에 넘기는 JSON이다. 스키마는 [`sc
 | `bucket`           | 둘 다        | 정적 번들이나 코드푸시 번들이 올라가는 버킷                                                                                                            |
 | `cloud_account`    | 둘 다        | 클라우드 계정. 다른 노드의 `account`가 이 노드를 가리킨다                                                                                              |
 
-레이아웃은 kind마다 열을 정해 왼쪽부터 놓는다. screen-chain은 `service`, `micro_app`, `feature`, `screen`이 한 열, 그다음 `gateway`, `endpoint`, `app_module`이고 `external_service`가 그 뒤, `datastore`와 `db_table`이 마지막 한 열이다. deploy-path는 `workflow`, `build`, `artifact`, `deploy_target` 다음에 인프라 레인 `bucket`, `cdn`, `domain`, `cloud_account`가 붙는다. 하네스 kind는 웹과 열을 나눠 쓴다. `client`가 서비스보다 왼쪽, `skill`이 화면 열, `agent`가 게이트웨이 열이고 MCP 도구는 엔드포인트 열에 자기 레인으로 선다 (`src/architecture/layout.ts`의 `PARTITION_RANK`).
+레이아웃은 kind마다 열을 정해 왼쪽부터 놓는다. screen-chain은 `service`, `micro_app`, `feature`, `screen`이 한 열, 그다음 `gateway`, `endpoint`, `app_module`이고 `external_service`가 그 뒤, `datastore`와 `db_table`이 마지막 한 열이다. deploy-path는 `workflow`, `build`, `artifact`, `deploy_target` 다음에 인프라 레인 `bucket`, `cdn`, `domain`, `cloud_account`가 붙는다. 하네스 kind는 웹과 열을 나눠 쓴다. `client`가 서비스보다 왼쪽, `skill`이 화면 열, `agent`가 게이트웨이 열이고 MCP 도구는 엔드포인트 열에 자기 레인으로 선다 (`packages/viewer/src/architecture/layout.ts`의 `PARTITION_RANK`).
 
 ### 엣지 kind
 
@@ -198,7 +198,7 @@ parent 노드가 근거가 없어 그려지지 않으면 자식은 parent가 없
 
 #### 마이크로 프론트엔드
 
-서비스 하나가 따로 배포하는 앱 여럿으로 이뤄져 있으면 앱마다 `micro_app`을 두고 서비스에 단다. 호스트가 리모트를 불러오는 관계는 `loads` 엣지다. 호스트인지 리모트인지는 따로 적지 않는다. 그 서비스 안에서 들어오는 `loads`가 없는 앱이 호스트다. 호스트가 정확히 하나면 그 앱이 사용자 진입 앱이 되고 서비스 카드의 웹 칩과 도메인은 진입 앱 것을 쓴다. 계산은 `src/architecture/micro-app.ts`의 `indexMicroApps`다.
+서비스 하나가 따로 배포하는 앱 여럿으로 이뤄져 있으면 앱마다 `micro_app`을 두고 서비스에 단다. 호스트가 리모트를 불러오는 관계는 `loads` 엣지다. 호스트인지 리모트인지는 따로 적지 않는다. 그 서비스 안에서 들어오는 `loads`가 없는 앱이 호스트다. 호스트가 정확히 하나면 그 앱이 사용자 진입 앱이 되고 서비스 카드의 웹 칩과 도메인은 진입 앱 것을 쓴다. 계산은 `packages/viewer/src/architecture/micro-app.ts`의 `indexMicroApps`다.
 
 호스트를 `loads` 근거 줄 하나로 끌어내는 이유가 있다. 호스트와 리모트를 필드로 따로 적게 하면 `remotes` 설정과 그 필드가 어긋날 자리가 하나 더 생긴다.
 
@@ -222,7 +222,7 @@ parent 노드가 근거가 없어 그려지지 않으면 자식은 parent가 없
 
 ### MCP 도구
 
-AI 하네스나 MCP 서버 레포에서는 MCP 도구가 API 자리에 선다. 따로 kind를 두지 않고 `endpoint`에 필드를 단다. 매칭과 드릴다운, 핸들러로 가는 `handles`를 HTTP 엔드포인트와 같은 길로 태우려는 것이다. 읽는 사람에게만 API 대신 **MCP 도구** 칩과 레인으로 보인다 (`src/architecture/types.ts`의 `displayKindOf`).
+AI 하네스나 MCP 서버 레포에서는 MCP 도구가 API 자리에 선다. 따로 kind를 두지 않고 `endpoint`에 필드를 단다. 매칭과 드릴다운, 핸들러로 가는 `handles`를 HTTP 엔드포인트와 같은 길로 태우려는 것이다. 읽는 사람에게만 API 대신 **MCP 도구** 칩과 레인으로 보인다 (`packages/viewer/src/architecture/types.ts`의 `displayKindOf`).
 
 | 필드        | 쓰는 노드      | 뜻                                                                 |
 | ----------- | -------------- | ------------------------------------------------------------------ |
@@ -257,7 +257,7 @@ id에는 클라우드 계정 ID(12자리 숫자)와 CDN 배포 ID, 저장소의 
 
 ### 인프라 구성 레벨
 
-인프라 노드를 클라우드 벤더의 테두리 안에 겹겹이 담아 그리는 레벨이다. 레벨 id는 `infra`이고 제목은 "인프라 구성"이다 (`drilldown.ts`의 `INFRA_LEVEL_ID`). 벤더, 리전, VPC, 서브넷 테두리 안에 아이콘 타일을 세우고 타일 사이를 직각 선으로 잇는다. 클라우드 벤더가 내놓는 아키텍처 그림과 같은 꼴이다. 배치는 `src/architecture/infra-layout.ts`, 선 경로는 `src/architecture/infra-router.ts`가 맡는다. 아이콘은 `src/architecture/vendor-icons.ts`가 진입점이고 이름 표는 `vendor-icon-keys.ts`, 내려받기와 캐시는 `vendor-icon-cache.ts`에 있다.
+인프라 노드를 클라우드 벤더의 테두리 안에 겹겹이 담아 그리는 레벨이다. 레벨 id는 `infra`이고 제목은 "인프라 구성"이다 (`drilldown.ts`의 `INFRA_LEVEL_ID`). 벤더, 리전, VPC, 서브넷 테두리 안에 아이콘 타일을 세우고 타일 사이를 직각 선으로 잇는다. 클라우드 벤더가 내놓는 아키텍처 그림과 같은 꼴이다. 배치는 `packages/viewer/src/architecture/infra-layout.ts`, 선 경로는 `packages/viewer/src/architecture/infra-router.ts`가 맡는다. 아이콘은 `packages/viewer/src/architecture/vendor-icons.ts`가 진입점이고 이름 표는 `vendor-icon-keys.ts`, 내려받기와 캐시는 `vendor-icon-cache.ts`에 있다.
 
 이 레벨에 서는 kind는 `network`, `subnet`, `cluster`, `workload`, `firewall`, `domain`, `cdn`, `bucket`, `cloud_account`, `deploy_target`, `datastore`다 (`types.ts`의 `INFRA_LEVEL_KINDS`). 그중 prod와 환경 없는 노드만 그린다. 전체 레벨과 같은 기준이다. 환경을 안 적은 노드라도 `placedIn`이나 `parent`로 올라가다 prod가 아닌 환경의 자리를 만나면 뺀다. stage VPC에만 `environment`를 적으면 그 안 서브넷과 서버도 함께 빠진다. stage나 dev 노드는 이 레벨에 안 서고 환경별로 박스를 나누는 그림도 아직 없다.
 
@@ -372,7 +372,7 @@ id에는 클라우드 계정 ID(12자리 숫자)와 CDN 배포 ID, 저장소의 
 
 ## 어휘 팩
 
-웹 제품 kind로는 서브넷이나 데이터셋, 결재 양식을 그릴 수 없다. 그래서 kind 목록과 레인, 열 순위, parent 규칙, 색, 아이콘, 칩 글자, 엣지 양 끝 규칙을 팩 단위로 묶었다 (`src/architecture/packs/`). IR은 최상위 `packs`에 쓰는 팩을 적는다.
+웹 제품 kind로는 서브넷이나 데이터셋, 결재 양식을 그릴 수 없다. 그래서 kind 목록과 레인, 열 순위, parent 규칙, 색, 아이콘, 칩 글자, 엣지 양 끝 규칙을 팩 단위로 묶었다 (`packages/viewer/src/architecture/packs/`). IR은 최상위 `packs`에 쓰는 팩을 적는다.
 
 ```json
 { "schemaVersion": "1.0.0", "view": "screen-chain", "packs": ["infra"], "repos": [ ... ], "nodes": [ ... ] }
@@ -533,7 +533,7 @@ id에는 클라우드 계정 ID(12자리 숫자)와 CDN 배포 ID, 저장소의 
 
 ## 검증 규칙
 
-`validate`와 `render`는 같은 검증을 탄다 (`src/architecture/validator.ts`). 아래 쉰넷은 IR 전체를 거부한다.
+`validate`와 `render`는 같은 검증을 탄다 (`packages/viewer/src/architecture/validator.ts`). 아래 쉰넷은 IR 전체를 거부한다.
 
 | 에러 코드                            | 언제                                                                                                                                                                                                                                                                                                   |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -594,7 +594,7 @@ id에는 클라우드 계정 ID(12자리 숫자)와 CDN 배포 ID, 저장소의 
 
 `checkFiles: false`를 넘기면 `CODE_EVIDENCE_NOT_FOUND`의 파일 존재와 줄 범위 확인을 건너뛴다. 기본값은 `true`다.
 
-`suggestion`은 늘 하나다. 못 찾은 id와 글자 차이(대소문자 무시, 이웃 글자 자리바꿈은 한 번으로 셈)가 id 길이의 3분의 1 이내(최소 1, 최대 3)인 노드 id 가운데 가장 가까운 것이고 거리가 같으면 `nodes`에서 앞에 있는 것이다. 가까운 게 없으면 키 자체가 안 온다. 후보를 여럿 보이면 세션이 그중 하나를 확인 없이 고르기 쉬워서 하나만 싣는다 (`src/architecture/did-you-mean.ts`).
+`suggestion`은 늘 하나다. 못 찾은 id와 글자 차이(대소문자 무시, 이웃 글자 자리바꿈은 한 번으로 셈)가 id 길이의 3분의 1 이내(최소 1, 최대 3)인 노드 id 가운데 가장 가까운 것이고 거리가 같으면 `nodes`에서 앞에 있는 것이다. 가까운 게 없으면 키 자체가 안 온다. 후보를 여럿 보이면 세션이 그중 하나를 확인 없이 고르기 쉬워서 하나만 싣는다 (`packages/viewer/src/architecture/did-you-mean.ts`).
 
 `movedTo`는 render와 validate가 지난 실행 IR의 `repos[].head` 이후 git 이력에서 rename을 찾아 채운다. head가 없는 레포는 최근 커밋 200개를 본다. 스테이징한 rename도 넣고 a→b→c처럼 여러 번 옮긴 파일은 마지막 경로를 준다. 옮긴 경로의 파일이 지금 없거나 레포 밖이면 후보에서 뺀다. 줄 번호는 그대로 옮겨 적으므로 세션이 그 줄을 다시 확인한다. 에러는 그대로 거부이고 세션이 후보를 보고 근거 위치를 고쳐 다시 낸다.
 
@@ -620,7 +620,7 @@ id에는 클라우드 계정 ID(12자리 숫자)와 CDN 배포 ID, 저장소의 
 | `FLOW_DROPPED`                   | 이번 IR에 없는 지난 흐름을 이어 싣지 못해 사라졌다. `reason`은 가리키던 노드가 없어진 `node_gone`, 노드를 하나도 안 가리킨 `no_refs`, 단계나 전이의 `code` 근거 파일이 없거나 줄이 범위 밖인 `evidence_stale`, 이번 흐름과 단계나 전이 id가 겹친 `id_conflict` 중 하나다. `flowId`와 `missingNodeIds`가 붙는다. render에서만 온다                                                                                                                                                                         |
 | `PROJECTION_DROPPED`             | 이번 IR에 없는 지난 질문별 그림(투영)을 근거가 낡아 이어 싣지 못했다. `reason`은 메시지의 `code` 근거 파일이 없거나 줄이 범위 밖인 `evidence_stale` 하나다. `projectionId`가 붙고 message에는 투영 title을 싣지 않는다. 아직 필요한 그림이면 근거를 다시 찾아 이번 IR에 적는다. render에서만 온다                                                                                                                                                                                                         |
 
-설명이 비면 카드에 설명 줄이 안 붙고 서랍에서도 그 노드가 무엇인지 안 나온다. 그래도 거부하지 않는 건 설명이 없다고 그림이 틀리지는 않아서다. 공백뿐인 설명을 없는 것으로 치는 판정은 레이아웃 높이와 같다 (`src/architecture/types.ts`의 `hasCardDescription`).
+설명이 비면 카드에 설명 줄이 안 붙고 서랍에서도 그 노드가 무엇인지 안 나온다. 그래도 거부하지 않는 건 설명이 없다고 그림이 틀리지는 않아서다. 공백뿐인 설명을 없는 것으로 치는 판정은 레이아웃 높이와 같다 (`packages/viewer/src/architecture/types.ts`의 `hasCardDescription`).
 
 `NODE_TITLE_PATHLIKE`, `DISPLAY_NAME_LANGUAGE`, `LEVEL_SUMMARY_MISSING`, `FLOW_STEP_DESCRIPTION_MISSING` 넷은 작성 품질 경고다. 근거와 선은 맞아도 읽는 사람이 카드 제목이나 레벨, 단계를 못 읽는 자리를 짚는다. 같은 이유로 거부하지 않는다. 요약과 단계 설명의 공백 판정도 `hasCardDescription`을 쓴다.
 
@@ -703,7 +703,7 @@ private 근거의 원문은 세 겹으로 막는다.
 
 ### 비밀값 가림
 
-LLM이 쓴 글자에 API 키나 비밀번호가 섞여 들어와도 네 산출물(본인용 HTML, 저장 IR JSON, 공유본 `.shared.html`, 구조 변경 그림 HTML)에 원문이 남지 않게 render가 가린다 (`src/architecture/secret-mask.ts`). 대상은 public 근거의 `excerpt`와 code가 아닌 근거의 `location`, 노드의 `label`, `displayName`, `description`, `summary`부터 흐름과 질문별 그림, 질문 문장, IR 최상위 `summary`와 `note`까지 LLM이 채운 글자 칸 전부다. 첫 render는 근거 `excerpt`를 코드 줄과 맞춰 보는 검증이 끝난 뒤에 가린다. 저장 IR에서 다시 들어온 가린 `excerpt`는 `[비밀값]` 앞부분만 코드 줄과 맞춘다. 가린 자리 앞에 남은 글자가 없으면 줄 범위만 본다.
+LLM이 쓴 글자에 API 키나 비밀번호가 섞여 들어와도 네 산출물(본인용 HTML, 저장 IR JSON, 공유본 `.shared.html`, 구조 변경 그림 HTML)에 원문이 남지 않게 render가 가린다 (`packages/viewer/src/architecture/secret-mask.ts`). 대상은 public 근거의 `excerpt`와 code가 아닌 근거의 `location`, 노드의 `label`, `displayName`, `description`, `summary`부터 흐름과 질문별 그림, 질문 문장, IR 최상위 `summary`와 `note`까지 LLM이 채운 글자 칸 전부다. 첫 render는 근거 `excerpt`를 코드 줄과 맞춰 보는 검증이 끝난 뒤에 가린다. 저장 IR에서 다시 들어온 가린 `excerpt`는 `[비밀값]` 앞부분만 코드 줄과 맞춘다. 가린 자리 앞에 남은 글자가 없으면 줄 범위만 본다.
 
 가리는 규칙은 여덟 겹이다.
 
@@ -781,7 +781,7 @@ render가 쓰는 줄은 `# >>> gestalt architecture`와 `# <<< gestalt architect
 
 ## 드릴다운
 
-서비스 하나에 화면이 수십 개, 엔드포인트가 수백 개면 평면 그림 한 장은 캔버스가 수천 px로 커져 읽을 수 없다. 그래서 그린 `service` 노드가 하나라도 있으면 render가 레벨을 나눠 HTML 한 장에 담는다 (`src/architecture/drilldown.ts`의 `shouldDrillDown`, `computeDrilldown`). 서비스가 없으면 아래 네 경우를 빼고 평면 그림이다. deploy-path에는 서비스가 없으니 질문별 그림을 얹었거나 인프라 구성 레벨이 생길 때만 레벨로 나뉜다. 인프라 구성 레벨 때문에만 레벨이 나뉘면 전체 레벨은 평면 그림과 같은 노드와 배치 그대로이고 인프라 구성 카드만 붙는다 (`flatRootWithInfra`).
+서비스 하나에 화면이 수십 개, 엔드포인트가 수백 개면 평면 그림 한 장은 캔버스가 수천 px로 커져 읽을 수 없다. 그래서 그린 `service` 노드가 하나라도 있으면 render가 레벨을 나눠 HTML 한 장에 담는다 (`packages/viewer/src/architecture/drilldown.ts`의 `shouldDrillDown`, `computeDrilldown`). 서비스가 없으면 아래 네 경우를 빼고 평면 그림이다. deploy-path에는 서비스가 없으니 질문별 그림을 얹었거나 인프라 구성 레벨이 생길 때만 레벨로 나뉜다. 인프라 구성 레벨 때문에만 레벨이 나뉘면 전체 레벨은 평면 그림과 같은 노드와 배치 그대로이고 인프라 구성 카드만 붙는다 (`flatRootWithInfra`).
 
 서비스가 없어도 아래 넷 중 하나면 드릴다운 HTML이 된다. 넷 다 레벨로만 그려지는 그림이라서다.
 
@@ -823,7 +823,7 @@ validate는 render가 만들 레벨 목록을 배치 없이 뽑아(`drillLevelOw
 - 덩어리가 하나뿐이거나 카드가 열두 장 이하면 접지 않고 예전처럼 펼친다. 덩어리 하나로 접으면 누르는 단계만 하나 늘어서다.
 - 전체 레벨 카드가 39장인 하네스 그림은 첫 화면이 덩어리 5장과 묶음 선 4개로 줄었다.
 
-문턱과 덩어리 카드 크기, 아래에서 말할 간격과 알약 수 같은 상수는 전부 `src/architecture/layout-tuning.ts` 한 파일에 모았다. 눈으로 보며 정한 값이라 바꿀 땐 여기만 고친다.
+문턱과 덩어리 카드 크기, 아래에서 말할 간격과 알약 수 같은 상수는 전부 `packages/viewer/src/architecture/layout-tuning.ts` 한 파일에 모았다. 눈으로 보며 정한 값이라 바꿀 땐 여기만 고친다.
 
 ### 묶음 엣지의 주인
 
@@ -911,7 +911,7 @@ validate는 render가 만들 레벨 목록을 배치 없이 뽑아(`drillLevelOw
 - deploy-path는 레인을 버킷 → CDN → 도메인 순으로 오른쪽에 붙인다. 산출물이 버킷으로 가는 방향을 따른 것이다. 그래서 요청 방향인 `origin`과 `resolves_to` 선은 오른쪽 카드에서 왼쪽 카드로 그리고 화살촉이 왼쪽을 본다. 서비스에 안 붙는 인프라(에셋 버킷, 꺼 둔 배포)도 여기 선다.
 - 서버 레벨의 **외부 서비스** 레인은 이 서버가 클라이언트로 부르는 쪽(다른 서버, 엔드포인트, 게이트웨이)이다. 테이블과 저장소는 그보다 오른쪽 맨 끝 **DB** 레인에 모은다. 고른 노드가 게이트웨이면 게이트웨이 → API 순서다.
 
-레인 제목은 카드 칩의 종류 이름과 같은 말을 쓴다 (`src/architecture/kind-text.ts`의 `LANE_TITLES`, `NODE_KIND_SHORT`).
+레인 제목은 카드 칩의 종류 이름과 같은 말을 쓴다 (`packages/viewer/src/architecture/kind-text.ts`의 `LANE_TITLES`, `NODE_KIND_SHORT`).
 
 ### 레벨 밖 맥락
 
@@ -939,12 +939,12 @@ validate는 render가 만들 레벨 목록을 배치 없이 뽑아(`drillLevelOw
 
 - 노드는 자기 id가 `nodes`에 오른 구간에 먼저 들어간다. 없으면 `kinds`가 맞는 첫 구간에 들어가는데, `repos`를 준 구간은 레포까지 맞아야 한다.
 - 어느 구간에도 안 맞은 노드는 맨 끝 **그 밖** 구간에 모인다. 그 수가 render 응답의 `unstagedNodes`로 돌아온다.
-- 구간 순번이 elk 열 순위의 앞자리가 된다 (`src/architecture/layout.ts`의 `assignStages`). 구간 안에서는 원래 종류 순서가 그대로 남는다. 구간 순서가 요청 방향과 반대면 선이 왼쪽으로 꺾여 돌아간다.
+- 구간 순번이 elk 열 순위의 앞자리가 된다 (`packages/viewer/src/architecture/layout.ts`의 `assignStages`). 구간 안에서는 원래 종류 순서가 그대로 남는다. 구간 순서가 요청 방향과 반대면 선이 왼쪽으로 꺾여 돌아간다.
 - 분석 둘을 합치면 같은 id 구간은 하나로 묶는다. 한쪽이 `repos`를 안 줬으면 합친 구간도 레포를 가리지 않는다.
 
 ### 색과 테마
 
-색 토큰은 `src/architecture/html-theme.ts`의 `LIGHT_TOKENS`와 `DARK_TOKENS` 한 곳에서 정한다. 다른 렌더 파일은 `var(--토큰)`만 읽고 hex나 `rgb()` 값을 직접 쓰지 않는다. `tests/unit/architecture/theme-tokens.test.ts`가 `src/architecture/` 바로 아래 파일(팩 폴더 제외)을 훑어 이 규칙을 지킨다.
+색 토큰은 `packages/viewer/src/architecture/html-theme.ts`의 `LIGHT_TOKENS`와 `DARK_TOKENS` 한 곳에서 정한다. 다른 렌더 파일은 `var(--토큰)`만 읽고 hex나 `rgb()` 값을 직접 쓰지 않는다. `packages/viewer/tests/unit/architecture/theme-tokens.test.ts`가 `packages/viewer/src/architecture/` 바로 아래 파일(팩 폴더 제외)을 훑어 이 규칙을 지킨다.
 
 바탕은 색이 없는 회색이다. 어두운 화면은 바탕 `#0f0f0f`에 면 `#191919`, 카드 `#1c1c1c`이고 테두리까지 R과 G와 B가 같은 회색이다. 밝은 화면은 바탕 `#f3f3f1`(아주 살짝 따뜻한 회색)에 면과 카드가 흰색이다.
 
@@ -985,7 +985,7 @@ validate는 render가 만들 레벨 목록을 배치 없이 뽑아(`drillLevelOw
 
 카드는 카드 면 한 장으로 그린다. 바탕은 밝은 테마에서 흰색(`--card`, `#ffffff`)이고 어두운 테마에서 `#1c1c1c`다. 1px 옅은 테두리와 10px 둥근 모서리를 두르고 밝은 테마에만 아주 옅은 그림자를 깐다. 종류는 바탕색이 아니라 맨 위 종류 칩의 색과 글자로 가른다. 칩 바탕은 종류 색을 13%만 섞고 칩 글자는 종류 색 64%에 글자색을 섞는다. 카드 안 배지는 카드 면 위에서 묻히지 않게 꽉 채운다. 흐름 배지는 잉크 바탕에 `--on-accent` 글자이고 "추정" 배지는 옅은 경고색 바탕에 경고색 글자다. 흐름 그림의 단계 카드도 같은 카드이고 정상 흐름은 잉크, 옆 흐름은 호박색 칩으로 가른다. 테마는 이 하나뿐이라 고를 단추가 없다. 밝은 화면과 어두운 화면 토글은 그대로 있다.
 
-카드 위 글자는 밝은 화면과 어두운 화면 둘 다 배경과 4.5:1 이상 대비가 난다. `tests/unit/architecture/theme-contrast.test.ts`가 `renderTokenCss()`의 토큰과 `renderCss()`의 color-mix 비율을 그대로 읽어 WCAG 대비를 계산한다. 반투명 배경은 카드 면 위에 합성하고 잰다. 대상은 카드 이름과 둘째 줄, 설명, 들어가기 표시, 출처 배지, 추정 배지, 흐름 배지, 흐름 단계 글자, 모든 팩의 종류 칩, 제품 브릭, 레인 제목과 개수, 드릴다운 큰 카드의 칩 줄과 알약, 덩어리 카드, 단계 머리, 개요 패널 글자, 글자 4단계 중 앞 세 단계와 잉크를 네 바탕(`--bg`, `--surface`, `--surface-2`, `--card`)에 올린 조합, 검색 목록에서 고른 줄이다. 레인 제목과 단계 머리는 면 없이 캔버스 배경 위에 놓여서 배경과 잰다. 지금 값 중 낮은 것은 아래와 같다.
+카드 위 글자는 밝은 화면과 어두운 화면 둘 다 배경과 4.5:1 이상 대비가 난다. `packages/viewer/tests/unit/architecture/theme-contrast.test.ts`가 `renderTokenCss()`의 토큰과 `renderCss()`의 color-mix 비율을 그대로 읽어 WCAG 대비를 계산한다. 반투명 배경은 카드 면 위에 합성하고 잰다. 대상은 카드 이름과 둘째 줄, 설명, 들어가기 표시, 출처 배지, 추정 배지, 흐름 배지, 흐름 단계 글자, 모든 팩의 종류 칩, 제품 브릭, 레인 제목과 개수, 드릴다운 큰 카드의 칩 줄과 알약, 덩어리 카드, 단계 머리, 개요 패널 글자, 글자 4단계 중 앞 세 단계와 잉크를 네 바탕(`--bg`, `--surface`, `--surface-2`, `--card`)에 올린 조합, 검색 목록에서 고른 줄이다. 레인 제목과 단계 머리는 면 없이 캔버스 배경 위에 놓여서 배경과 잰다. 지금 값 중 낮은 것은 아래와 같다.
 
 | 글자                              | 밝은 화면 | 어두운 화면 |
 | --------------------------------- | --------: | ----------: |
@@ -1004,7 +1004,7 @@ validate는 render가 만들 레벨 목록을 배치 없이 뽑아(`drillLevelOw
 
 토큰이나 비율을 바꿔 한 칸이라도 4.5 밑으로 내려가면 이 테스트가 깨진다.
 
-노드에 `description`이 있으면 이름 줄 밑에 설명 한 줄이 붙는다. 설명은 12px 글꼴에 17px 줄이고 `--text-2` 색이다. 한 줄을 넘으면 말줄임표로 자르고 여러 줄로 접지 않는다. 전체 문장은 카드 툴팁과 서랍에서 보인다. 설명이 없거나 공백뿐이면 빈 줄을 남기지 않는다. 서버가 카드 높이를 잴 때 설명 줄 19px(줄 17px와 이름 줄과의 간격 2px)를 더하고 (`src/architecture/layout.ts`의 `NODE_DESC_LINE`) 카드 폭도 설명 글자 수에 6px를 곱한 만큼 넓히되 안쪽 폭 216px에서 멈춘다. 6px는 헤드리스 크롬에서 한글과 영문 설명을 12px로 재서 정했다 (`DESC_CHAR_WIDTH`). 설명 하나 때문에 열 전체가 끝없이 넓어지지 않게 하려는 것이다. 두 노드 화면처럼 브라우저가 좌표를 내는 화면도 같은 값을 쓴다.
+노드에 `description`이 있으면 이름 줄 밑에 설명 한 줄이 붙는다. 설명은 12px 글꼴에 17px 줄이고 `--text-2` 색이다. 한 줄을 넘으면 말줄임표로 자르고 여러 줄로 접지 않는다. 전체 문장은 카드 툴팁과 서랍에서 보인다. 설명이 없거나 공백뿐이면 빈 줄을 남기지 않는다. 서버가 카드 높이를 잴 때 설명 줄 19px(줄 17px와 이름 줄과의 간격 2px)를 더하고 (`packages/viewer/src/architecture/layout.ts`의 `NODE_DESC_LINE`) 카드 폭도 설명 글자 수에 6px를 곱한 만큼 넓히되 안쪽 폭 216px에서 멈춘다. 6px는 헤드리스 크롬에서 한글과 영문 설명을 12px로 재서 정했다 (`DESC_CHAR_WIDTH`). 설명 하나 때문에 열 전체가 끝없이 넓어지지 않게 하려는 것이다. 두 노드 화면처럼 브라우저가 좌표를 내는 화면도 같은 값을 쓴다.
 
 드릴다운 그림은 카드를 더 크게 그린다 (`layout.ts`의 `measureCard`). 평면 그림은 위 크기 그대로다.
 
@@ -1023,7 +1023,7 @@ validate는 render가 만들 레벨 목록을 배치 없이 뽑아(`drillLevelOw
 
 계정이 다른 두 노드를 잇는 선은 다른 색이다. 그런 선이 있는 그림에서만 범례에 "색 선" 줄이 나온다.
 
-screen-chain 제목은 "화면별 호출 흐름"이다. 화면이 하나도 없으면 하네스 그림으로 보고 바꾼다. 스킬이 있으면 "스킬별 호출 흐름", 스킬도 없고 MCP 도구만 있으면 "MCP 도구 호출 흐름"이다 (`src/architecture/html-renderer.ts`의 `viewTitle`). `packs`를 적었는데 `web-product`가 없으면 노드 없이 흐름만 있을 때 "업무 흐름", 그 밖에는 "구성 요소 연결"이다.
+screen-chain 제목은 "화면별 호출 흐름"이다. 화면이 하나도 없으면 하네스 그림으로 보고 바꾼다. 스킬이 있으면 "스킬별 호출 흐름", 스킬도 없고 MCP 도구만 있으면 "MCP 도구 호출 흐름"이다 (`packages/viewer/src/architecture/html-renderer.ts`의 `viewTitle`). `packs`를 적었는데 `web-product`가 없으면 노드 없이 흐름만 있을 때 "업무 흐름", 그 밖에는 "구성 요소 연결"이다.
 
 위쪽 바에는 왼쪽부터 제목, 빵부스러기(드릴다운일 때), 포커스 표시가 있고 오른쪽에 도구가 모여 있다.
 
@@ -1103,13 +1103,13 @@ screen-chain 제목은 "화면별 호출 흐름"이다. 화면이 하나도 없�
 
 시스템 설정이 움직임 줄이기(`prefers-reduced-motion: reduce`)면 화면을 옮길 때 미끄러지는 효과를 끈다.
 
-레벨마다 좌표는 `computeGraphLayout`(`src/architecture/layout.ts`)이 따로 낸다. IR 노드가 아닌 일반 노드와 엣지 목록을 받으므로 묶음 엣지도 그대로 넣는다. 정렬은 전부 id 기준이라 [결정적 렌더](#결정적-렌더) 성질이 그대로 유지된다.
+레벨마다 좌표는 `computeGraphLayout`(`packages/viewer/src/architecture/layout.ts`)이 따로 낸다. IR 노드가 아닌 일반 노드와 엣지 목록을 받으므로 묶음 엣지도 그대로 넣는다. 정렬은 전부 id 기준이라 [결정적 렌더](#결정적-렌더) 성질이 그대로 유지된다.
 
 ### 포커스
 
 카드가 수십 장인 레벨에서 노드 하나와 이어진 것만 보고 싶을 때 쓴다. 고른 노드에서 화살표를 따라 내려가 닿는 노드 전부(하류)와 고른 노드로 들어오는 선을 거슬러 올라가 닿는 노드 전부(상류)를 남기고 나머지 카드를 숨긴다. 선은 위아래로 따라가며 밟은 것만 남는다.
 
-하류로 내려갔다가 다시 상류로 꺾는 길은 타지 않는다. 화면 A에서 게이트웨이로 내려간 뒤 그 게이트웨이를 부르는 화면 B로 거슬러 올라가지 않는다는 뜻이다. 이 길까지 타면 같은 게이트웨이를 쓰는 다른 앱이 전부 딸려 와서 숨긴 의미가 없어진다. 계산은 `src/architecture/focus.ts`의 `focusSet`이다.
+하류로 내려갔다가 다시 상류로 꺾는 길은 타지 않는다. 화면 A에서 게이트웨이로 내려간 뒤 그 게이트웨이를 부르는 화면 B로 거슬러 올라가지 않는다는 뜻이다. 이 길까지 타면 같은 게이트웨이를 쓰는 다른 앱이 전부 딸려 와서 숨긴 의미가 없어진다. 계산은 `packages/viewer/src/architecture/focus.ts`의 `focusSet`이다.
 
 남은 카드는 레벨에 그려 둔 자리에서 가져온다 (`focusLayout`). x는 그대로 두고 같은 열 안에서 원래 위아래 순서대로 위에서부터 다시 쌓는다. 그래서 레인 자리와 카드 순서가 원래 그림과 같다. 카드가 하나도 안 남은 레인은 숨긴다. 고른 노드 카드는 따로 강조한다. 합친 그림의 [제품 띠](#제품-띠)도 포커스에서 그대로 쌓는다. 마이크로 프론트엔드 테두리는 남은 카드 중 그 묶음 카드가 둘 이상일 때만 다시 그린다. 남은 카드가 띠 하나에만 있으면 띠 없이 쌓는다.
 
@@ -1227,7 +1227,7 @@ screen-chain 제목은 "화면별 호출 흐름"이다. 화면이 하나도 없�
 
 ### 배치
 
-elkjs를 안 쓰고 격자로 놓는다 (`src/architecture/flow-layout.ts`). 행위자 줄과 단계 열이 곧 읽는 순서라 자동 배치가 오히려 그 순서를 흐트러뜨린다.
+elkjs를 안 쓰고 격자로 놓는다 (`packages/viewer/src/architecture/flow-layout.ts`). 행위자 줄과 단계 열이 곧 읽는 순서라 자동 배치가 오히려 그 순서를 흐트러뜨린다.
 
 - 열은 전이를 따라 가장 긴 경로로 정한다. 왼쪽으로 돌아가는 전이(되돌리기)는 열 계산에서 뺀다.
 - 되돌아가는 선은 두 카드 중 위쪽 카드 바로 위 빈 줄이나 아래쪽 카드 바로 아래 빈 줄로 건넌다. 다른 카드를 뚫거나 다른 선과 같은 줄을 겹쳐 쓰면 드나드는 자리를 옮겨 본다. 그래도 막히면 그림 맨 아래 여백으로 돌린다. 모서리를 둥글리고 선 글자 앞에 ↩를 붙여 앞으로 가는 직각 선과 모양으로 갈린다.
@@ -1329,7 +1329,7 @@ elkjs를 안 쓰고 격자로 놓는다 (`src/architecture/flow-layout.ts`). 행
 
 `phases`는 순서도를 단계로 나눈다. [순서도 보기 전환](#순서도-보기-전환)의 단계별 카드와 따라가기가 이 구간을 쓴다. `from`과 `to`는 그 그림의 메시지 id이고 두 메시지 다 구간에 든다. `label`은 사람이 읽는 단계 이름이다. 노드 id나 도구 이름 대신 "요구사항 인터뷰", "스펙 만들기"처럼 쓴다. 구간은 첫 메시지부터 마지막 메시지까지 빈틈도 겹침도 없이 메시지 순서대로 적는다. 배열 순서도 메시지 순서를 따른다. 구간 경계가 묶음 한가운데를 지나는 건 허용한다. 카드마다 그 묶음 조각을 따로 그린다.
 
-`phases`를 안 적으면 render가 자동으로 자른다 (`src/architecture/sequence-views.ts`의 `autoSequencePhases`). 첫 메시지에서 구간을 열고 그 뒤로는 맨 위 참여자가 지금 구간에서 아직 안 만난 대상을 부르는 자리에서 새 구간을 연다. 다른 참여자가 보내는 메시지, 자기 호출과 응답, 이미 만난 대상 호출, 앞 메시지와 같은 묶음에 든 호출은 지금 구간에 붙는다. 구간 이름은 그 대상의 표시 이름이다. 이 규칙으로는 모든 호출이 한 진입점을 거치는 흐름이 구간 하나로 뭉치고 같은 대상을 여러 번 오가는 흐름은 같은 이름 구간이 되풀이된다. 그런 흐름과 참여자가 많은 순서도는 `phases`를 적는 편이 낫다.
+`phases`를 안 적으면 render가 자동으로 자른다 (`packages/viewer/src/architecture/sequence-views.ts`의 `autoSequencePhases`). 첫 메시지에서 구간을 열고 그 뒤로는 맨 위 참여자가 지금 구간에서 아직 안 만난 대상을 부르는 자리에서 새 구간을 연다. 다른 참여자가 보내는 메시지, 자기 호출과 응답, 이미 만난 대상 호출, 앞 메시지와 같은 묶음에 든 호출은 지금 구간에 붙는다. 구간 이름은 그 대상의 표시 이름이다. 이 규칙으로는 모든 호출이 한 진입점을 거치는 흐름이 구간 하나로 뭉치고 같은 대상을 여러 번 오가는 흐름은 같은 이름 구간이 되풀이된다. 그런 흐름과 참여자가 많은 순서도는 `phases`를 적는 편이 낫다.
 
 메시지 필드다.
 
@@ -1366,7 +1366,7 @@ elkjs를 안 쓰고 격자로 놓는다 (`src/architecture/flow-layout.ts`). 행
 
 모양마다 배치가 다르다. 여섯 다 지도의 elkjs 배치를 쓰지 않는다.
 
-- **sequence**: 고정 격자다. 노드마다 세로줄이 서고 메시지가 위에서 아래로 차례대로 놓인다. 세로줄 순서는 `participants`를 따르고 없으면 처음 나온 순서다. IR의 `repos`가 둘 이상이면 세로줄 머리 카드 둘째 줄에 그 노드가 있는 레포 이름을 적는다. MCP 도구(`mcpServer`가 있는 `endpoint`)는 어느 레포에 기록됐는지보다 어느 서버의 도구인지가 궁금한 자리라 레포 대신 `<서버 이름> MCP`를 적는다 (`src/architecture/html-renderer.ts`의 `whereFn`). 레포가 하나인 그림은 그대로고 dataflow와 compare에는 아직 안 붙는다. 확대해서 아래로 내려도 머리 카드는 화면 위에 붙어 따라오고 그림 끝에 닿으면 거기서 멈춘다. 머리 카드 뒤에는 띠를 깔아 그 밑을 지나는 선과 글자를 가린다. 확대와 이동이 캔버스 하나에 transform으로 걸려 CSS sticky가 안 먹기 때문에 이동할 때마다 스크립트가 머리 카드를 내린다 (`src/architecture/html-client.ts`의 `stickHeads`).
+- **sequence**: 고정 격자다. 노드마다 세로줄이 서고 메시지가 위에서 아래로 차례대로 놓인다. 세로줄 순서는 `participants`를 따르고 없으면 처음 나온 순서다. IR의 `repos`가 둘 이상이면 세로줄 머리 카드 둘째 줄에 그 노드가 있는 레포 이름을 적는다. MCP 도구(`mcpServer`가 있는 `endpoint`)는 어느 레포에 기록됐는지보다 어느 서버의 도구인지가 궁금한 자리라 레포 대신 `<서버 이름> MCP`를 적는다 (`packages/viewer/src/architecture/html-renderer.ts`의 `whereFn`). 레포가 하나인 그림은 그대로고 dataflow와 compare에는 아직 안 붙는다. 확대해서 아래로 내려도 머리 카드는 화면 위에 붙어 따라오고 그림 끝에 닿으면 거기서 멈춘다. 머리 카드 뒤에는 띠를 깔아 그 밑을 지나는 선과 글자를 가린다. 확대와 이동이 캔버스 하나에 transform으로 걸려 CSS sticky가 안 먹기 때문에 이동할 때마다 스크립트가 머리 카드를 내린다 (`packages/viewer/src/architecture/html-client.ts`의 `stickHeads`).
 - **dataflow**: 왼쪽에서 오른쪽으로 흐른다. 되돌아가는 선을 빼고 가장 긴 경로로 열을 정한다. 되돌아가는 선은 카드 아래로 돌아간다. 같은 두 노드 사이에 선이 여럿이면 위아래로 벌린다.
 - **compare**: 세 열이다. 왼쪽부터 "첫 묶음에만", "둘 다", "둘째 묶음에만" 순이다. 열 제목은 `sides[].label` 뒤에 "에만"을 붙인다. 열 배경은 가장 긴 열 높이에 맞춘다.
 - **lifecycle**: 위에서 아래로 진행 단계, 대기와 복구, 끝 상태 세 띠다. 진행 단계는 왼쪽에서 오른쪽으로 흐르고 아래 두 띠의 카드는 들어오는 선 중 가장 왼쪽 출발 카드 아래쯤에 서고 다른 카드와 겹치면 오른쪽으로 밀린다. 자세한 규칙은 [상태 흐름](#상태-흐름)에 있다.
@@ -1375,7 +1375,7 @@ elkjs를 안 쓰고 격자로 놓는다 (`src/architecture/flow-layout.ts`). 행
 
 ### 상태 흐름
 
-흐름 그림은 행위자 줄 위에 단계를 늘어놓아 "누가 무엇을 하나"를 보여준다. 대상 하나가 어떤 상태를 거쳐 어디서 끝나는지는 그 위에서 따라가기 어렵다. 알림 발송처럼 상태를 안 바꾸는 단계가 사이사이 끼고 대기나 재시도 같은 옆길이 정상 흐름과 같은 높이에 섞여서다. `lifecycle` 그림은 흐름 하나를 가리켜 단계의 `state`만 모아 다시 그린다 (`src/architecture/lifecycle-layout.ts`의 `deriveLifecycle`). 흐름에 이미 적은 사실만 쓰므로 새 근거는 없다.
+흐름 그림은 행위자 줄 위에 단계를 늘어놓아 "누가 무엇을 하나"를 보여준다. 대상 하나가 어떤 상태를 거쳐 어디서 끝나는지는 그 위에서 따라가기 어렵다. 알림 발송처럼 상태를 안 바꾸는 단계가 사이사이 끼고 대기나 재시도 같은 옆길이 정상 흐름과 같은 높이에 섞여서다. `lifecycle` 그림은 흐름 하나를 가리켜 단계의 `state`만 모아 다시 그린다 (`packages/viewer/src/architecture/lifecycle-layout.ts`의 `deriveLifecycle`). 흐름에 이미 적은 사실만 쓰므로 새 근거는 없다.
 
 ```json
 {
@@ -1398,7 +1398,7 @@ elkjs를 안 쓰고 격자로 놓는다 (`src/architecture/flow-layout.ts`). 행
 
 ### 서비스 블루프린트
 
-흐름 그림은 고객 단계를 보여주지만 그 단계 뒤에서 어떤 API와 테이블이 일하는지는 안 보여준다. 기술 그림은 반대로 API와 테이블은 보여주지만 고객의 어느 걸음에 걸리는지는 안 보여준다. `blueprint` 그림은 흐름 하나를 가리켜 고객 단계를 열로 세우고 단계마다 화면 앞과 뒤를 층으로 나눠 담는다 (`src/architecture/blueprint-layout.ts`의 `deriveBlueprint`). 흐름 단계와 지도에 이미 적은 사실만 쓰므로 새 근거는 없다.
+흐름 그림은 고객 단계를 보여주지만 그 단계 뒤에서 어떤 API와 테이블이 일하는지는 안 보여준다. 기술 그림은 반대로 API와 테이블은 보여주지만 고객의 어느 걸음에 걸리는지는 안 보여준다. `blueprint` 그림은 흐름 하나를 가리켜 고객 단계를 열로 세우고 단계마다 화면 앞과 뒤를 층으로 나눠 담는다 (`packages/viewer/src/architecture/blueprint-layout.ts`의 `deriveBlueprint`). 흐름 단계와 지도에 이미 적은 사실만 쓰므로 새 근거는 없다.
 
 ```json
 {
@@ -1424,7 +1424,7 @@ dataflow와 sequence도 화면 뒤를 보여주지만 둘은 선을 따라 읽�
 
 ### 테이블 관계
 
-지도는 모듈이 어느 테이블을 읽고 쓰는지 보여주지만 테이블끼리 어떤 컬럼으로 묶이는지는 안 보여준다. `er` 그림은 `participants`에 적은 테이블을 상자로 세우고 [테이블 컬럼](#테이블-컬럼)의 `references`로 컬럼과 컬럼을 잇는다 (`src/architecture/er-layout.ts`의 `deriveEr`). 선은 컬럼 근거에서 나온다.
+지도는 모듈이 어느 테이블을 읽고 쓰는지 보여주지만 테이블끼리 어떤 컬럼으로 묶이는지는 안 보여준다. `er` 그림은 `participants`에 적은 테이블을 상자로 세우고 [테이블 컬럼](#테이블-컬럼)의 `references`로 컬럼과 컬럼을 잇는다 (`packages/viewer/src/architecture/er-layout.ts`의 `deriveEr`). 선은 컬럼 근거에서 나온다.
 
 ```json
 {
@@ -1504,7 +1504,7 @@ render는 질문별 그림마다 `views/<view>.<투영 id>.json`을 따로 쓴�
 2. 사람이 응답의 `liveUrl`(`http://127.0.0.1:<포트>/<그림>.html?k=<접근 키>`)을 연다. 키가 맞으면 서버가 `gestalt-live-<포트>` 쿠키를 내리고 그다음 요청은 이 쿠키로 들어온다. 서버는 HTML을 내줄 때마다 `</head>` 앞에 토큰 meta(`gestalt-live-token`)를 끼운다.
 3. 뷰어가 `GET /__live/status`로 세션이 잡히는지 묻는다. `session: true`일 때만 오른쪽 아래에 질문 입력창을 만든다. 세션이 꺼져 있으면 입력창 요소 자체가 DOM에 없다. 15초마다 다시 묻고 탭이 가려지면 60초로 늦춘다. 서버는 세션 확인 결과를 2.5초 동안 기억해 탭이 여럿이어도 세션 파일을 매번 훑지 않는다. 질문 보내기가 `no_session`으로 실패하면 기억을 바로 버린다.
 4. 질문을 보내면 뷰어가 지금 보던 레벨과 고른 노드를 함께 `POST /__live/ask`로 보낸다. Cmd+Enter나 Ctrl+Enter로도 보낸다. 입력창 안의 키는 그림 단축키로 새지 않는다.
-5. 서버가 질문을 틀에 넣어 세션 인박스 소켓에 쓴다. 세션 찾기와 쓰기는 digest와 같은 `src/digest/session-request.ts`의 `sendToSession`을 쓴다. MCP 서버의 부모 프로세스를 따라 올라가 Claude Code 세션의 `sessions/<pid>.json`을 찾고 그 파일의 `messagingSocketPath`에 쓴다. 못 찾으면 30초 동안 다시 훑지 않는다.
+5. 서버가 질문을 틀에 넣어 세션 인박스 소켓에 쓴다. 세션 찾기와 쓰기는 digest와 같은 `packages/viewer/src/digest/session-request.ts`의 `sendToSession`을 쓴다. MCP 서버의 부모 프로세스를 따라 올라가 Claude Code 세션의 `sessions/<pid>.json`을 찾고 그 파일의 `messagingSocketPath`에 쓴다. 못 찾으면 30초 동안 다시 훑지 않는다.
 6. 세션이 근거를 찾아 IR을 고치고 `render`를 다시 부른다. render 응답에는 서버가 떠 있을 때만 `liveUrl`이 온다.
 7. 뷰어는 질문을 보낸 뒤 3초마다 `HEAD`로 ETag(파일 수정 시각과 크기)를 본다. 값이 바뀌면 새 HTML을 받아 body만 갈아 끼운다. 10분 동안 안 바뀌면 기다림 표시를 걷고 평소 주기로 돌아간다.
 
@@ -1653,7 +1653,7 @@ CSP나 `data-icons`가 다르거나(렌더러가 바뀌었거나 아이콘 캐�
 
 `unmatched`는 눈으로 맞춰 실선을 긋지 않는다. `candidates`를 담아 미해결 질문으로 남긴다. `suggested`도 같다. 점수로 고른 후보라 실선 근거가 아니다. 세션이 FE 호출 줄과 BE 라우트 줄을 직접 읽어 같은 API일 때만 엣지를 긋고 후보 여럿을 추정 엣지로 만들지 않는다. 확인하지 못하면 미해결 질문으로 남긴다.
 
-MCP 짝을 넘기면 응답에 `tools: { matches, unmatched }`가 붙는다 (`src/architecture/mcp-tool-match.ts`).
+MCP 짝을 넘기면 응답에 `tools: { matches, unmatched }`가 붙는다 (`packages/viewer/src/architecture/mcp-tool-match.ts`).
 
 | 키                | 꼴                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
@@ -1662,7 +1662,7 @@ MCP 짝을 넘기면 응답에 `tools: { matches, unmatched }`가 붙는다 (`sr
 
 도구 이름은 정확히 같아야 맞는다. 이름이 비슷하다고 잇지 않는 건 HTTP 경로 매칭과 같은 이유다. 클라이언트가 붙이는 `mcp__<서버>__<도구>` 접두는 걷어내고 서버 힌트로 쓴다. 플러그인으로 깔린 서버는 `plugin_<플러그인>_<서버>`로 불리는데 이 힌트는 `<서버>`와 맞는다. 도구에 `actions`가 있으면 호출의 `action`이 그 안에 있어야 하고 없으면 `unknown_action`이다. 여기서도 `unmatched`는 실선을 긋지 않고 질문으로 돌린다.
 
-`nameRefs`를 넘기면 응답에 `refs: { matcher, matches, unmatched }`가 붙는다 (`src/architecture/name-ref-match.ts`의 `matchNameRefs`). HTTP 경로나 MCP 도구가 아닌 이름 참조를 선언에 잇는 자리다. `matcher`는 팩의 `matchers` 필드에 든 이름 중 하나를 고른다.
+`nameRefs`를 넘기면 응답에 `refs: { matcher, matches, unmatched }`가 붙는다 (`packages/viewer/src/architecture/name-ref-match.ts`의 `matchNameRefs`). HTTP 경로나 MCP 도구가 아닌 이름 참조를 선언에 잇는 자리다. `matcher`는 팩의 `matchers` 필드에 든 이름 중 하나를 고른다.
 
 | 키               | 꼴                                                                                |
 | ---------------- | --------------------------------------------------------------------------------- |
@@ -1762,7 +1762,7 @@ render는 이 순서로 돈다.
 
 추가 파라미터가 없다. 응답은 `{ views: { "screen-chain": 요약 | null, "deploy-path": 요약 | null } }`다. 요약은 `{ generatedAt, nodeCount, edgeCount, unresolvedOpen, sourcesUsed, freshness }`다.
 
-`freshness`는 저장 IR의 `repos[].head`와 지금 레포를 비교한 결과다 (`src/architecture/git-facts.ts`의 `viewFreshness`). 서버는 git만 부르고 LLM은 안 부른다.
+`freshness`는 저장 IR의 `repos[].head`와 지금 레포를 비교한 결과다 (`packages/viewer/src/architecture/git-facts.ts`의 `viewFreshness`). 서버는 git만 부르고 LLM은 안 부른다.
 
 | 키                   | 내용                                                                                                                                                                                         |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2053,7 +2053,7 @@ IR 최상위 `summary`와 `note`도 같은 규칙이다. 이번 IR에 칸이 없
 
 ### 구조 변경 그림
 
-재실행 결과를 받으면 무엇이 바뀌었는지부터 알고 싶다. 새 그림만 보고는 지난 그림과 눈으로 맞춰 봐야 한다. 그래서 render가 지난 그림과 이번 그림을 나란히 놓은 HTML을 따로 쓴다 (`src/architecture/delta.ts`, `src/architecture/delta-renderer.ts`).
+재실행 결과를 받으면 무엇이 바뀌었는지부터 알고 싶다. 새 그림만 보고는 지난 그림과 눈으로 맞춰 봐야 한다. 그래서 render가 지난 그림과 이번 그림을 나란히 놓은 HTML을 따로 쓴다 (`packages/viewer/src/architecture/delta.ts`, `packages/viewer/src/architecture/delta-renderer.ts`).
 
 - **비교 대상**: 왼쪽(전)은 render가 병합 전에 읽은 지난 IR이고 오른쪽(후)은 병합 결과다. 둘 다 검증을 거쳐 그리기 대상으로 뽑힌 노드와 엣지만 센다. 지난 IR은 파일을 확인하지 않고 검증한다.
 - **좌표**: 두 IR의 합집합으로 레이아웃을 한 번만 돌린다. 남은 노드는 두 칸에서 같은 자리에 서고 한쪽에만 있는 노드는 그쪽에만 그린다. 자리가 같아야 눈이 바뀐 곳으로 바로 간다.
@@ -2109,7 +2109,7 @@ render 응답의 `delta`는 넷 중 하나다.
 
 합친 IR에는 입력마다 그룹이 하나씩 붙는다 (`groups`). `members`는 그 입력에 있던 노드를 합친 뒤의 id로 적은 것이다. 엣지를 따라 소속을 정하지 않고 입력에 있었는지로만 정한다. 두 제품이 같이 부르는 게이트웨이가 다른 제품 엔드포인트로 가는 `routes`를 갖고 있으면 엣지를 따라가는 순간 한 제품이 다른 제품 영역까지 삼키기 때문이다. 이미 합친 IR을 다시 합치면 그 안의 그룹을 그대로 물려받는다. 그룹 이름은 `groupNames`로 주고 안 주면 입력의 서비스 이름을 쓴다.
 
-그룹이 둘 이상이면 render가 그림을 가로 띠로 나눠 그린다 (`src/architecture/layout.ts`의 `stackBands`). 레인은 그대로 두고 각 열 안에서 카드를 다시 쌓는다.
+그룹이 둘 이상이면 render가 그림을 가로 띠로 나눠 그린다 (`packages/viewer/src/architecture/layout.ts`의 `stackBands`). 레인은 그대로 두고 각 열 안에서 카드를 다시 쌓는다.
 
 | 띠                      | 카드                                         |
 | ----------------------- | -------------------------------------------- |
@@ -2171,7 +2171,7 @@ render 응답의 `delta`는 넷 중 하나다.
 
 ## 글로벌 맥락 후보
 
-`start`의 `contextCandidates`는 세션이 읽어볼 파일 목록이다. 서버는 경로만 모으고 본문은 읽지 않는다 (`src/architecture/global-context.ts`).
+`start`의 `contextCandidates`는 세션이 읽어볼 파일 목록이다. 서버는 경로만 모으고 본문은 읽지 않는다 (`packages/viewer/src/architecture/global-context.ts`).
 
 | via      | 파일                                                                              | visibility |
 | -------- | --------------------------------------------------------------------------------- | ---------- |

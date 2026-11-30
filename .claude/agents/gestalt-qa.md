@@ -37,7 +37,7 @@ describe('Feature', () => {
 ```
 
 ### 테스트 파일 위치
-- 대상 코드가 `packages/<이름>/src`(core, engine, local-pr, peer, code-graph, conductor)에 있으면 그 패키지 테스트로 둔다: `packages/<이름>/tests/unit/{domain}/{feature}.test.ts`, 통합은 `packages/<이름>/tests/integration/{flow}.test.ts`
+- 대상 코드가 `packages/<이름>/src`(core, engine, local-pr, peer, code-graph, conductor, viewer)에 있으면 그 패키지 테스트로 둔다: `packages/<이름>/tests/unit/{domain}/{feature}.test.ts`, 통합은 `packages/<이름>/tests/integration/{flow}.test.ts`
 - 대상이 루트 `src`면 루트에 둔다: `tests/unit/{domain}/{feature}.test.ts`, `tests/integration/{flow}.test.ts`
 - 패키지 코드라도 테스트가 CLI를 띄우거나 루트 `src`나 루트 테스트 도우미, 다른 기능 그룹 패키지를 부르면 루트에 둔다
 - 어느 쪽에 둘지는 [`docs/module-boundaries.md`](../../docs/module-boundaries.md)의 "떼어낸 패키지" 절을 따른다. 같은 도메인의 기존 테스트 파일 옆에 둔다
@@ -77,7 +77,7 @@ import { isOk, isErr } from '#core/core/result.js';
 
 ```markdown
 ## 작성된 테스트 파일
-- tests/unit/{domain}/{feature}.test.ts 또는 packages/{core|engine}/tests/unit/{domain}/{feature}.test.ts (N개 테스트)
+- tests/unit/{domain}/{feature}.test.ts 또는 packages/<이름>/tests/unit/{domain}/{feature}.test.ts (N개 테스트, 통합이면 tests/integration/{flow}.test.ts 또는 packages/<이름>/tests/integration/{flow}.test.ts)
 
 ## pnpm test 결과
 - 전체: X개 통과 / Y개 실패

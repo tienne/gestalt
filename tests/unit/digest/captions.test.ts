@@ -4,7 +4,7 @@ import {
   mergeSentences,
   parseCues,
   parseTimedWords,
-} from '../../../src/digest/captions.js';
+} from '#viewer/digest/captions.js';
 // @ts-expect-error 의존성 없는 .mjs 스크립트라 타입 선언이 없다
 import { parseCues as parseCuesMjs } from '../../../plugin/skills/research/scripts/slide-extract.mjs';
 

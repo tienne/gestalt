@@ -1,24 +1,24 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { lintPrdView, prdLintErrors, prdLintWarnings } from '../../digest/lint-prd.js';
-import { lintPrdProse } from '../../digest/lint-prd-prose.js';
-import { collectPrdGaps } from '../../digest/lint-prd-gaps.js';
-import { prdGuide } from '../../digest/prd-guide.js';
-import { parsePrdView, type PrdView } from '../../digest/prd-schema.js';
+import { lintPrdView, prdLintErrors, prdLintWarnings } from '#viewer/digest/lint-prd.js';
+import { lintPrdProse } from '#viewer/digest/lint-prd-prose.js';
+import { collectPrdGaps } from '#viewer/digest/lint-prd-gaps.js';
+import { prdGuide } from '#viewer/digest/prd-guide.js';
+import { parsePrdView, type PrdView } from '#viewer/digest/prd-schema.js';
 import {
   classifyLines,
   numberedText,
   readPrdSource,
   type PrdSource,
-} from '../../digest/prd-source.js';
+} from '#viewer/digest/prd-source.js';
 import {
   isValidPrdSlug,
   PrdViewStore,
   resolveOutDir,
   slugFromSource,
   writeHtmlTo,
-} from '../../digest/prd-store.js';
-import { renderPrdHtml } from '../../digest/render-prd.js';
+} from '#viewer/digest/prd-store.js';
+import { renderPrdHtml } from '#viewer/digest/render-prd.js';
 import { log } from '#core/core/log.js';
 import type { PrdInput } from '../schemas.js';
 

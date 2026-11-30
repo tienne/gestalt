@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import {
   PRESENTATION_THEMES,
   syncPresentationTemplate,
-} from '../src/visual-system/presentation.js';
+} from '#viewer/visual-system/presentation.js';
 
 // 템플릿은 designer가 그대로 복사하는 파일이라 생성 결과를 레포에 커밋한다. --check는 바꾸지 않고 낡은 파일만 알린다
 const check = process.argv.includes('--check');

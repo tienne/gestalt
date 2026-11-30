@@ -431,7 +431,7 @@ research.json, 캡처, Figma 스크립트는 `.gestalt/research/<slug>/`에 둡�
 
 상태: 정함
 
-섹션을 다 쓴 뒤 문장만 윤문합니다. research.json을 통째로 윤문 에이전트에 넘기면 id와 enum, 수치 필드까지 고쳐서 스키마가 깨집니다. 스키마의 글 필드는 전부 같은 타입이라 스키마만으로는 산문을 가려낼 수 없어서 대상 필드를 코드에 적어 뒀습니다(`src/research/prose.ts`). 절차는 [`_shared/research-humanize.md`](../../_shared/research-humanize.md)에 있습니다.
+섹션을 다 쓴 뒤 문장만 윤문합니다. research.json을 통째로 윤문 에이전트에 넘기면 id와 enum, 수치 필드까지 고쳐서 스키마가 깨집니다. 스키마의 글 필드는 전부 같은 타입이라 스키마만으로는 산문을 가려낼 수 없어서 대상 필드를 코드에 적어 뒀습니다(`packages/viewer/src/research/prose.ts`). 절차는 [`_shared/research-humanize.md`](../../_shared/research-humanize.md)에 있습니다.
 
 | 액션 | 하는 일 |
 | --- | --- |

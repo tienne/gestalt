@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { buildDocsSite } from '../src/visual-system/docs-site.js';
+import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
 
 // 호스팅이 정해지기 전까지는 레포 안 .gestalt/(gitignore)에 정적 파일 한 장으로 뽑는다
 const outArg = process.argv.indexOf('--out');
