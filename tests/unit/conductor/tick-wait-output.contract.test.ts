@@ -467,16 +467,17 @@ describe('conductor wait 출력 계약', () => {
   });
 
   it('할 일 없이 상한이 지나면 한 줄만 낸다', async () => {
-    // wait는 상한이 지났는지 실제 시계로 판단한다
+    // wait는 상한이 지났는지 실제 시계로 판단한다. tick 횟수는 첫 tick이 걸린 시간에 따라 달라져서
+    // 1 이상이면 덮고 0번은 그대로 드러나게 둔다
     vi.useRealTimers();
     const env = contractEnv();
     const r = await conductor(env, ['wait', '--max-wait-sec', '1', '--no-pr-watch', '--no-queue']);
-    expect(shot(r, env)).toMatchInlineSnapshot(`
+    expect(shot(r, env, { extra: [[/tick [1-9]\d*번/, 'tick <n>번']] })).toMatchInlineSnapshot(`
       {
         "status": 0,
         "stderr": [],
         "stdout": [
-          "할 일 없이 0분 지나 끝났어요(tick 1번). 다시 띄워 주세요",
+          "할 일 없이 0분 지나 끝났어요(tick <n>번). 다시 띄워 주세요",
         ],
       }
     `);
