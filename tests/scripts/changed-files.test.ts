@@ -98,6 +98,7 @@ describe('lintTargets와 formatTargets', () => {
     'src/view.tsx',
     'tests/a.test.ts',
     'bin/gestalt.ts',
+    'packages/core/src/a.ts',
   ];
 
   it('eslint에는 코드 확장자만 넘긴다', () => {
@@ -108,11 +109,17 @@ describe('lintTargets와 formatTargets', () => {
       'src/view.tsx',
       'tests/a.test.ts',
       'bin/gestalt.ts',
+      'packages/core/src/a.ts',
     ]);
   });
 
   it('prettier에는 format:check 범위의 ts만 넘긴다', () => {
-    expect(formatTargets(files)).toEqual(['scripts/x.ts', 'src/a.ts', 'tests/a.test.ts']);
+    expect(formatTargets(files)).toEqual([
+      'scripts/x.ts',
+      'src/a.ts',
+      'tests/a.test.ts',
+      'packages/core/src/a.ts',
+    ]);
   });
 });
 
@@ -189,7 +196,7 @@ describe('runRelated', () => {
     expect(calls).toEqual([
       'pnpm run verify:a',
       'pnpm run verify:b',
-      'pnpm exec vitest run --project unit tests/unit/skills/ tests/unit/agent/',
+      'pnpm exec vitest run --project unit tests/unit/skills/ tests/unit/agent/ packages/engine/tests/unit/skills/',
     ]);
   });
 

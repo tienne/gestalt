@@ -23,10 +23,14 @@ export interface CollectOptions {
 }
 
 const CODE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'];
-const FORMAT_DIRS = ['src/', 'tests/', 'scripts/'];
+const FORMAT_DIRS = ['src/', 'tests/', 'scripts/', 'packages/'];
 
 /** plugin/ 아래 md가 바뀌면 이 테스트 디렉토리를 함께 돈다 */
-export const PLUGIN_DOC_TEST_DIRS = ['tests/unit/skills/', 'tests/unit/agent/'];
+export const PLUGIN_DOC_TEST_DIRS = [
+  'tests/unit/skills/',
+  'tests/unit/agent/',
+  'packages/engine/tests/unit/skills/',
+];
 
 /** `--base <ref>`나 `--base=<ref>`로 준 기준 브랜치. 없으면 undefined */
 export function parseBaseArg(argv: readonly string[]): string | undefined {
