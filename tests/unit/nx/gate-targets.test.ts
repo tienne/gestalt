@@ -82,6 +82,13 @@ describe('pnpm gate의 Nx 타깃', () => {
     expect(nxCommand).toContain('--nxBail');
   });
 
+  // 빠지면 패키지 테스트가 Nx test 타깃마다 따로 차례로 돌아 gate가 1분쯤 늘어난다
+  it('gate는 테스트를 루트 vitest 한 번으로 모아 돈다', () => {
+    const nxCommand = nxCommandOf(GATE);
+    const envPrefix = nxCommand.slice(0, nxCommand.indexOf('nx run-many')).trim().split(/\s+/);
+    expect(envPrefix).toContain('GESTALT_TESTS_AT_ROOT=1');
+  });
+
   it('캐시는 체크아웃 안에 두고 원격에는 안 붙는다', () => {
     expect(nx.cacheDirectory).toBe('.nx/cache');
     expect(nx.neverConnectToCloud).toBe(true);

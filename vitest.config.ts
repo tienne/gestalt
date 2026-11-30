@@ -5,12 +5,16 @@ import { resolve } from 'path';
 const CONTRACT = '**/*.contract.test.ts';
 
 // 워크스페이스 패키지 테스트도 여기서 함께 모아 CI 샤딩과 커버리지, test:related가 한 번에 본다.
-// pnpm gate는 Nx가 패키지마다 test 타깃을 따로 돌리므로 루트 프로젝트 몫에서는 빼서 두 번 돌지 않게 한다
+// pnpm gate도 GESTALT_TESTS_AT_ROOT=1을 넣어 여기서 한 번에 돌고 패키지 test 타깃은 빈 채로 끝난다.
+// 패키지마다 vitest를 따로 띄우면 Nx가 test 타깃을 하나씩 차례로 돌려서 gate가 1분쯤 늘었다(docs/nx.md).
+// gate 밖에서 nx run-many -t test를 부르면 패키지 몫은 패키지 타깃이 돌므로 루트 몫에서는 뺀다
 const ROOT_PROJECT = (
   JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as { name: string }
 ).name;
 const RUN_BY_NX_FOR_ROOT = process.env['NX_TASK_TARGET_PROJECT'] === ROOT_PROJECT;
-const TEST_ROOTS = RUN_BY_NX_FOR_ROOT ? ['tests'] : ['tests', 'packages/*/tests'];
+const TESTS_AT_ROOT = process.env['GESTALT_TESTS_AT_ROOT'] === '1';
+const TEST_ROOTS =
+  RUN_BY_NX_FOR_ROOT && !TESTS_AT_ROOT ? ['tests'] : ['tests', 'packages/*/tests'];
 
 // 루트에서 끈 isolate가 프로젝트에도 그대로 내려가서 프로젝트마다 다시 켠다. 여기 값은 프로세스 재사용과 상관없고
 // 워커가 파일마다 모듈 캐시와 vi.mock을 비우는 데만 쓰인다. 끄면 앞 파일의 mock과 모듈 상태가 다음 파일로 넘어간다
