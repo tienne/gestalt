@@ -408,7 +408,8 @@ describe('컨덕터가 쥔 주문의 PR 직접 머지와 닫힘 감지', () => {
     expect(h.store.openGates('ord-1')).toEqual([]);
     expect(h.store.snapshot.gates[h.gateId!]).toMatchObject({
       status: 'resolved',
-      decision: 'rejected',
+      decision: 'superseded',
+      answer: expect.stringContaining('사람 승인 없이'),
     });
     expect(h.store.order('ord-1')).toMatchObject({
       status: 'done',

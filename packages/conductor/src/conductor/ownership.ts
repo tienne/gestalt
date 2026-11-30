@@ -193,11 +193,12 @@ async function retireForPrChange(
   kind: 'merged' | 'closed',
 ): Promise<PrChangeCleanup> {
   const merged = kind === 'merged';
+  // 머지는 사람이 게이트에 답한 게 아니라 superseded로 남긴다. 머지 없이 닫은 건 PR을 거절한 것이라 rejected다
   const closedGates = closeOpenGates(
     store,
     order.id,
-    'rejected',
-    merged ? 'PR이 GitHub에서 직접 머지됐어요' : 'PR이 머지 없이 닫혔어요',
+    merged ? 'superseded' : 'rejected',
+    merged ? 'PR이 GitHub에서 직접 머지돼 사람 승인 없이 닫았어요' : 'PR이 머지 없이 닫혔어요',
   );
   const out: PrChangeCleanup = { closedGates, hostActions: [], errors: [] };
   const message = merged ? PR_MERGED_MESSAGE : PR_CLOSED_MESSAGE;

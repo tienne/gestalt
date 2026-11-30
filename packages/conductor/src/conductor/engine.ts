@@ -82,6 +82,7 @@ import type { ConductorConfig } from './scheduler.js';
 import { planSlots } from './scheduler.js';
 import { mapClasses, orderWorkClass, WORK_CLASSES, type WorkClass } from './work-class.js';
 import { publishApprovedSlack, type SlackClient } from './slack.js';
+import { splitOrderEndGates, supersedeGates, sweepOrderEndGates } from './order-end-gates.js';
 import { orderHasPendingSlack, orderSlackBlocker } from './slack-state.js';
 import { newId, type ConductorStore } from './store.js';
 import { recordSuccessfulTick } from './successful-tick.js';
@@ -477,6 +478,16 @@ async function runTick(
     if (report.humanOwned.length === changesBefore)
       prCheckEvents = store.snapshot.eventCount - before;
   });
+  // 끝난 주문에 남은 게이트를 정리한다. 사람 답이 남은 주문은 escalated로 올라가 아래 정산이 done으로 넘기지 않는다
+  await step(report, async () => {
+    const swept = sweepOrderEndGates(store);
+    report.escalated.push(...swept.escalated);
+    report.warnings.push(...swept.warnings);
+    if (swept.superseded.length > 0)
+      report.warnings.push(
+        `끝난 주문의 게이트를 사람 답 없이 닫았어요: ${swept.superseded.join(', ')}`,
+      );
+  });
   // 이번 tick에 남긴 배포 신호를 같은 tick의 정산이 바로 읽도록 정산 앞에 둔다
   await step(report, () => recordDeployTargets(store, deps, report));
   await step(report, () => settleMerged(store, deps, report));
@@ -871,7 +882,33 @@ async function applyReport(
       const deployResult = order.deploys?.length
         ? { deployResult: { at: report.at, ...(r.deployRef ? { ref: r.deployRef } : {}) } }
         : {};
-      if (r.merged) {
+      const merged = r.merged === true;
+      const { moot, blocking } = splitOrderEndGates(store, order.id, merged);
+      supersedeGates(
+        store,
+        moot,
+        merged
+          ? '워커가 PR을 머지했다고 보고해 사람 승인 없이 닫았어요'
+          : '워커가 끝남 보고를 해 사람 답 없이 닫았어요',
+      );
+      if (merged && moot.some((g) => g.type === 'merge'))
+        report.warnings.push(`${order.id}: 머지 게이트가 열린 채로 워커가 머지했다고 보고했어요`);
+      // 사람 답이 필요한 게이트를 두고 끝났다고 하면 승인 없이 끝난 것처럼 보이지 않게 escalated로 둔다.
+      // 승인하면 머지된 주문은 merged로 돌아가 정산을 탄다. 머지 전 주문은 다시 띄워 승인한 일을 잇는다
+      if (blocking.length > 0) {
+        store.updateOrder(order.id, {
+          status: 'escalated',
+          ...(merged ? { mergedAt: report.at } : {}),
+          ...deployResult,
+        });
+        if (merged) await moveJira(store, deps, report, order.id, 'merged');
+        report.escalated.push(...blocking.map((g) => g.id));
+        report.warnings.push(
+          `${order.id}: 열린 게이트(${blocking.map((g) => g.id).join(', ')})를 두고 끝남 보고가 와서 escalated로 올렸어요`,
+        );
+        return;
+      }
+      if (merged) {
         store.updateOrder(order.id, { status: 'merged', mergedAt: report.at, ...deployResult });
         await moveJira(store, deps, report, order.id, 'merged');
       } else {

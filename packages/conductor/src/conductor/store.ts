@@ -188,7 +188,8 @@ export function applyEvent(s: ConductorSnapshot, e: ConductorEvent): void {
           ...(e.decisionSource ? { decisionSource: e.decisionSource } : {}),
           ...(e.decisionVia ? { decisionVia: e.decisionVia } : {}),
         };
-        if (e.receipt && e.decision !== 'taken-over') applyDecisionToOrder(s, g, e.decision, e.at);
+        if (e.receipt && (e.decision === 'approved' || e.decision === 'rejected'))
+          applyDecisionToOrder(s, g, e.decision, e.at);
       }
       return;
     }

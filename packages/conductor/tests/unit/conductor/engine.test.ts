@@ -4003,3 +4003,94 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
     expect(store.order('ord-deploy')!.deploysRecordedAt).toBeUndefined();
   });
 });
+
+describe('열린 게이트를 두고 온 끝남 보고', () => {
+  async function launched(over: Parameters<typeof order>[0] = {}) {
+    const { store } = clockedStore();
+    store.addOrder(order({ id: 'ord-0', scope: 'approval', ...over }));
+    const { deps: d } = deps();
+    await tick(store, d, { force: true });
+    return { store, d, workerId: store.order('ord-0')!.workerId! };
+  }
+
+  async function ask(
+    store: ConductorStore,
+    d: EngineDeps,
+    workerId: string,
+    kind: 'other' | 'merge-approval',
+  ) {
+    report(store, d, { workerId, status: 'needs', need: { kind, detail: '운영 반영 승인' } });
+    await tick(store, d, { force: true });
+    return store.openGates('ord-0')[0]!;
+  }
+
+  it('사람 답이 필요한 게이트가 열려 있으면 done 대신 escalated로 두고 승인하면 다시 띄운다', async () => {
+    const { store, d, workerId } = await launched();
+    const gate = await ask(store, d, workerId, 'other');
+    expect(store.order('ord-0')!.status).toBe('waiting-gate');
+
+    report(store, d, { workerId, status: 'done', summary: '끝났어요' });
+    const r = await tick(store, d, { force: true });
+
+    expect(r.escalated).toContain(gate.id);
+    expect(r.warnings).toContainEqual(expect.stringContaining('escalated로 올렸어요'));
+    expect(store.order('ord-0')!.status).toBe('escalated');
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+
+    resolveGate(store, gate.id, 'approved');
+    expect(store.order('ord-0')!.status).toBe('queued');
+  });
+
+  it('머지 게이트를 둔 채 머지했다고 보고하면 게이트를 superseded로 닫고 정산까지 끝낸다', async () => {
+    const { store, d, workerId } = await launched();
+    const gate = await ask(store, d, workerId, 'merge-approval');
+    expect(gate.type).toBe('merge');
+
+    report(store, d, { workerId, status: 'done', merged: true });
+    const r = await tick(store, d, { force: true });
+
+    expect(r.warnings).toContainEqual(expect.stringContaining('머지 게이트가 열린 채로'));
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'superseded',
+      answer: expect.stringContaining('사람 승인 없이'),
+    });
+    expect(store.order('ord-0')).toMatchObject({ status: 'done', mergedAt: expect.any(String) });
+  });
+
+  it('머지했다고 보고했어도 다른 사람 답이 남으면 mergedAt을 남기고 escalated로 둔다', async () => {
+    const { store, d, workerId } = await launched();
+    const merge = await ask(store, d, workerId, 'merge-approval');
+    report(store, d, { workerId, status: 'needs', need: { kind: 'other', detail: '플래그 변경' } });
+    await tick(store, d, { force: true });
+    const other = store.openGates('ord-0').find((g) => g.type === 'no-procedure')!;
+
+    report(store, d, { workerId, status: 'done', merged: true });
+    await tick(store, d, { force: true });
+
+    expect(store.snapshot.gates[merge.id]!.decision).toBe('superseded');
+    expect(store.openGates('ord-0').map((g) => g.id)).toEqual([other.id]);
+    expect(store.order('ord-0')).toMatchObject({
+      status: 'escalated',
+      mergedAt: expect.any(String),
+    });
+
+    resolveGate(store, other.id, 'approved');
+    expect(store.order('ord-0')!.status).toBe('merged');
+  });
+
+  it('tick이 고치기 전에 끝난 주문의 게이트를 정산 전에 정리한다', async () => {
+    const { store } = clockedStore();
+    store.addOrder(order({ id: 'ord-old', status: 'running' }));
+    const { gate } = openOrReuse(store, { orderId: 'ord-old', type: 'merge', reason: '머지 승인' });
+    store.updateOrder('ord-old', { status: 'merged', mergedAt: '2026-11-01T00:05:00Z' });
+    const { deps: d } = deps();
+
+    const r = await tick(store, d, { force: true });
+
+    expect(r.warnings).toContainEqual(expect.stringContaining(gate.id));
+    expect(store.snapshot.gates[gate.id]!.decision).toBe('superseded');
+    expect(store.order('ord-old')!.status).toBe('done');
+    expect(r.counts.openGates).toBe(0);
+  });
+});

@@ -222,8 +222,11 @@ export const GATE_TYPES = [
 /** 사람 확인이 필요한 자리. no-procedure는 컨덕터가 처리 절차를 못 세운 경우고 file-overlap은 같은 레포 두 주문이 같은 파일을 많이 고친 경우다 */
 export type GateType = (typeof GATE_TYPES)[number];
 
-/** taken-over는 사람이 PR을 넘겨받거나 주문을 취소하면서 같이 종료한 게이트다 */
-export type GateDecision = 'approved' | 'rejected' | 'taken-over';
+/**
+ * taken-over는 사람이 PR을 넘겨받거나 주문을 취소하면서 같이 종료한 게이트다.
+ * superseded는 사람이 답하지 않았는데 물을 거리가 없어져 컨덕터가 닫은 게이트다(PR이 이미 머지됐거나 주문이 끝남)
+ */
+export type GateDecision = 'approved' | 'rejected' | 'taken-over' | 'superseded';
 
 export type GateDeliveryOutcome =
   | 'delivered'
