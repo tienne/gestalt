@@ -30,5 +30,18 @@
     "@types/node-notifier": "^8.0.5",
     "typescript": "^5.8.2",
     "vitest": "^3.0.9"
+  },
+  "nx": {
+    "targets": {
+      "typecheck": {
+        "inputs": [
+          "{projectRoot}/src/**/*",
+          "{projectRoot}/tsconfig.json",
+          "{projectRoot}/package.json",
+          "{workspaceRoot}/tsconfig.json",
+          "sharedGlobals"
+        ]
+      }
+    }
   }
 }

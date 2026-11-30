@@ -101,6 +101,8 @@ build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `sc
 
 typecheck와 build는 src가 import하는 `benchmarks/`의 ts도 읽는다. `source`에 `benchmarks/`가 들어 있는 이유다.
 
+위 표는 루트 프로젝트 몫이다. `packages/core`와 `packages/engine`의 typecheck는 그 패키지 `src`만 검사하므로 각 `package.json`의 `nx.targets.typecheck.inputs`에서 입력을 좁힌다. 자기 `src`와 `tsconfig.json`, `package.json`, 루트 `tsconfig.json`, `sharedGlobals`를 보고 engine은 core의 `src`와 `package.json`을 더 본다. 그래서 루트 `src`만 고치면 두 패키지의 typecheck는 캐시에서 나오고 core를 고치면 둘 다 다시 돈다.
+
 Nx가 알아서 처리하는 것도 있다.
 
 - `.gitignore`에 걸린 파일은 입력에서 뺀다.
