@@ -235,7 +235,7 @@ function runContext(ctx: Ctx): RunCtx {
 
 /** 워커 안에서 컨덕터 전용 명령을 부르면 거절한다. 판정은 패키지의 같은 이름 함수가 한다 */
 export function assertConductorSession(ctx: Ctx, command: string, cwd = process.cwd()): void {
-  assertSessionAt({ ...ctx, env: process.env, cwd }, command);
+  assertSessionAt({ ...runContext(ctx), cwd }, command);
 }
 
 /**
@@ -1608,6 +1608,7 @@ export async function conductorGateResolveCommand(
       throw new Error('--completed-deploy는 이미 끝난 배포 주문의 --approve에만 쓸 수 있어요');
     const ctx = open(opts);
     assertConductorSession(ctx, 'gate resolve');
+    const run = runContext(ctx);
     if (await tickBotCaller(ctx))
       throw new Error('봇 채팅에서는 서명한 결정만 bot decide로 접수해요');
     const lock = acquireLock(ctx.store.dir);
@@ -1633,19 +1634,14 @@ export async function conductorGateResolveCommand(
       if (opts.takeOver) {
         if (!gate.orderId)
           throw new Error(`${gateId}는 주문이 없는 게이트라 넘겨받을 주문이 없어요`);
-        const r = await takeOver(
-          ctx.store,
-          gate.orderId,
-          launchersFor(ctx, process.env).launchers,
-          {
-            gateId,
-            ...(opts.answer ? { answer: opts.answer } : {}),
-          },
-        );
+        const r = await takeOver(ctx.store, gate.orderId, launchersFor(run, run.env).launchers, {
+          gateId,
+          ...(opts.answer ? { answer: opts.answer } : {}),
+        });
         return printOwnership(opts, r, `${gateId}를 닫고 ${r.order.id}를 사람이 넘겨받았어요`);
       }
       const { closed, delivered } = await closeAndDeliver(
-        { ...ctx, env: process.env },
+        run,
         gateId,
         opts.approve ? 'approved' : 'rejected',
         {
