@@ -849,7 +849,7 @@ tick 마지막 단계는 `finished`나 `failed` 워커를 거두고 `released`�
 
 오르카 워커는 승인만으로 `released`가 되지 않는다. 다음 tick이 `worker-show`로 dispatch가 끝났고(state `stopped`나 `succeeded`, liveness `exited`나 `gone`) 터미널이 `released`인지 확인한 뒤에 게이트에 정리 증빙을 남긴다. 워크트리까지 지우는 주문이면 같은 워크스페이스가 오르카 목록에서 빠졌는지도 본다.
 
-워커가 후속 Dispatch에 터미널을 넘겼으면 원래 dispatch에는 `terminalState`가 없고 `handedOnTo`만 남는다. 그때는 `handedOnTo`를 따라 후속 Dispatch를 차례로 읽고 터미널을 마지막으로 가진 쪽의 `released`를 근거로 쓴다. 이어진 Dispatch마다 앞 dispatch를 `followUpOf`로 가리키고 `runId`와 `workspace`가 원래 dispatch와 같아야 하며 모두 끝난 상태여야 한다. 연결이 순환하거나 끊기거나 다섯 번 넘게 이어지면, 또는 후속 Dispatch가 아직 돌거나 터미널을 쥐고 있으면 보류한다. 증빙의 `handedOnTo`에는 넘겨받은 Dispatch를 넘긴 순서대로 적는다.
+워커가 후속 Dispatch에 터미널을 넘겼으면 원래 dispatch에는 `terminalState`가 없고 `handedOnTo`만 남는다. 그때는 `handedOnTo`를 따라 후속 Dispatch를 차례로 읽고 터미널을 마지막으로 가진 쪽의 `released`를 근거로 쓴다. 이어진 Dispatch마다 앞 dispatch를 `followUpOf`로 가리키고 `runId`와 `workspace`가 원래 dispatch와 같아야 하며 모두 끝난 상태여야 한다. 연결이 순환하거나 끊기거나 다섯 번 넘게 이어지면, 또는 후속 Dispatch가 아직 돌거나 터미널을 쥐고 있으면 보류한다. 소유권을 넘긴 쪽에 `terminalState`가 남아 있어도 누가 정리했는지 갈리므로 보류한다. `handedOnTo` 값이 dispatch id 꼴이 아니면 조회하지 않고 보류한다. 증빙의 `handedOnTo`에는 넘겨받은 Dispatch를 넘긴 순서대로 적는다. 저장소는 다섯 개를 넘거나 원래 dispatch와 겹치거나 종료 상태가 아닌 항목이 있는 기록을 받지 않는다.
 
 ## 동시 상한과 큐
 
