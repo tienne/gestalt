@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ACTIVITY_DIR } from '../../../src/conductor/activity.js';
+import { ACTIVITY_DIR } from '#conductor/conductor/activity.js';
 import {
   ARCHIVE_DIR,
   PROMPTS_DIR,
@@ -22,10 +22,10 @@ import {
   runDailyArchive,
   settledMonthCutoff,
   tarLinkViolation,
-} from '../../../src/conductor/archive.js';
-import { acquireLock } from '../../../src/conductor/engine.js';
-import { HANDOFF_DIR } from '../../../src/conductor/handoff.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+} from '#conductor/conductor/archive.js';
+import { acquireLock } from '#conductor/conductor/engine.js';
+import { HANDOFF_DIR } from '#conductor/conductor/handoff.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

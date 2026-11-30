@@ -16,10 +16,10 @@ import {
   QUEUE_FILE_MAX_BYTES,
   writeDeploySignal,
   writeQueueMessage,
-} from '../../../src/conductor/adapters.js';
-import { pollQueue } from '../../../src/conductor/intake.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { CommandRunner, HostAction } from '../../../src/conductor/launcher.js';
+} from '#conductor/conductor/adapters.js';
+import { pollQueue } from '#conductor/conductor/intake.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { CommandRunner, HostAction } from '#conductor/conductor/launcher.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

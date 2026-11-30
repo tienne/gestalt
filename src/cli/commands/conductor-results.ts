@@ -12,12 +12,12 @@ import {
   type FileBody,
   type LoadedResults,
   type ResultFilters,
-} from '../../conductor/results.js';
-import { archiveLocation } from '../../conductor/archive.js';
-import { resolveStateDir } from '../../conductor/state-dir.js';
-import { ORDER_STATUSES } from '../../conductor/types.js';
-import { terminalBody, terminalText } from '../../conductor/terminal-text.js';
-import { ConductorWebServer } from '../../conductor-web/server.js';
+} from '#conductor/conductor/results.js';
+import { archiveLocation } from '#conductor/conductor/archive.js';
+import { resolveStateDir } from '#conductor/conductor/state-dir.js';
+import { ORDER_STATUSES } from '#conductor/conductor/types.js';
+import { terminalBody, terminalText } from '#conductor/conductor/terminal-text.js';
+import { ConductorWebServer } from '#conductor/conductor-web/server.js';
 
 /**
  * `gestalt conductor results`와 `browse` — 컨덕터 결과를 찾아보는 읽기 전용 명령.

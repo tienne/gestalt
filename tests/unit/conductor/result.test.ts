@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkSummary, parseWorkerReport, ReportRejected } from '../../../src/conductor/result.js';
+import { checkSummary, parseWorkerReport, ReportRejected } from '#conductor/conductor/result.js';
 
 const ok = {
   workerId: 'wrk-1',

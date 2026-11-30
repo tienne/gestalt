@@ -2,11 +2,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { handoffBot, type BotHandoffOptions } from '../../../src/conductor/bot-handoff.js';
-import { automationCoordinationDir } from '../../../src/conductor/bot-handoff-coordination.js';
-import { launchAutomationEdit } from '../../../src/conductor/bot-handoff-edit.js';
-import { changeBotOwner, writeBotOwnership } from '../../../src/conductor/bot-owner.js';
-import { readScheduledBotAutomation } from '../../../src/conductor/orca-automation.js';
+import { handoffBot, type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
+import { automationCoordinationDir } from '#conductor/conductor/bot-handoff-coordination.js';
+import { launchAutomationEdit } from '#conductor/conductor/bot-handoff-edit.js';
+import { changeBotOwner, writeBotOwnership } from '#conductor/conductor/bot-owner.js';
+import { readScheduledBotAutomation } from '#conductor/conductor/orca-automation.js';
 
 export interface RunInput {
   dir: string;

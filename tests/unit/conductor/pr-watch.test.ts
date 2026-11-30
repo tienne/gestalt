@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { pollPrs, type PrWatchSource, type WatchedPr } from '../../../src/conductor/pr-watch.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+import { pollPrs, type PrWatchSource, type WatchedPr } from '#conductor/conductor/pr-watch.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

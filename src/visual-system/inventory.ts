@@ -600,7 +600,10 @@ export const SCREENS: ScreenEntry[] = [
     name: 'Local PR',
     phase: 2,
     survey: 'local-pr',
-    files: ['packages/local-pr/src/local-pr-web/html-generator.ts', 'packages/local-pr/src/local-pr-web/server.ts'],
+    files: [
+      'packages/local-pr/src/local-pr-web/html-generator.ts',
+      'packages/local-pr/src/local-pr-web/server.ts',
+    ],
     entry: 'gestalt pr web',
     colorRoles: [...BASE_ROLES, ...STATUS_ROLES, ...DIFF_ROLES],
     visuals: ['diff', 'status-badge'],
@@ -646,7 +649,10 @@ export const SCREENS: ScreenEntry[] = [
     name: 'Conductor 결과 웹',
     phase: 3,
     survey: 'conductor-result',
-    files: ['src/conductor-web/html.ts', 'src/conductor-web/server.ts'],
+    files: [
+      'packages/conductor/src/conductor-web/html.ts',
+      'packages/conductor/src/conductor-web/server.ts',
+    ],
     entry: 'gestalt conductor browse',
     colorRoles: [...BASE_ROLES, ...STATUS_ROLES, ...DIFF_ROLES],
     visuals: ['event-log', 'status-badge', 'diff', 'source-cite'],

@@ -11,20 +11,20 @@ import {
   verifyChatOffer,
   type ApprovalPolicy,
   type ChatOfferReason,
-} from '../../conductor/trusted-chat-approval.js';
-import type { ChatApprovalOffer, DecisionVia } from '../../conductor/types.js';
+} from '#conductor/conductor/trusted-chat-approval.js';
+import type { ChatApprovalOffer, DecisionVia } from '#conductor/conductor/types.js';
 import { mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { handleGithubOrder, readGithubOrder } from '../../conductor/bot-github.js';
-import { handoffBot, type BotHandoffOptions } from '../../conductor/bot-handoff.js';
+import { handleGithubOrder, readGithubOrder } from '#conductor/conductor/bot-github.js';
+import { handoffBot, type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
 import {
   automationCoordinationDir,
   automationCoordinationRoot,
   handoffCancellationPending,
-} from '../../conductor/bot-handoff-coordination.js';
-import { readEditReceipt } from '../../conductor/bot-handoff-edit.js';
+} from '#conductor/conductor/bot-handoff-coordination.js';
+import { readEditReceipt } from '#conductor/conductor/bot-handoff-edit.js';
 import {
   decisionId,
   BOT_POLICY_FILE,
@@ -45,20 +45,20 @@ import {
   readMergeEvidence,
   verifyGateApproval,
   type BotGate,
-} from '../../conductor/bot-approval.js';
+} from '#conductor/conductor/bot-approval.js';
 import {
   officialOrcaApprovalIssuer,
   ORCA_APPROVAL_UNAVAILABLE,
   orcaApprovalTargetHash,
   verifyOrcaApproval,
   type OrcaApprovalIssuer,
-} from '../../conductor/orca-approval-attestation.js';
+} from '#conductor/conductor/orca-approval-attestation.js';
 import {
   itemBinding,
   OrcaContractError,
   readItemDecision,
   readOrcaItem,
-} from '../../conductor/orca-item-approval.js';
+} from '#conductor/conductor/orca-item-approval.js';
 import {
   assertBotOwner,
   changeBotOwner,
@@ -67,7 +67,7 @@ import {
   readBotOwnership,
   type BotHandoffRecord,
   type BotOwner,
-} from '../../conductor/bot-owner.js';
+} from '#conductor/conductor/bot-owner.js';
 import { loadConfig, WAIT_MAX_SEC_LIMIT } from '#core/core/config.js';
 import { getVersion } from '#core/core/version.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
@@ -83,8 +83,11 @@ import {
   hostSlackClient,
   writeDeploySignal,
   writeQueueMessage,
-} from '../../conductor/adapters.js';
-import { approveDeployment, readDeploymentEvidence } from '../../conductor/deployment-evidence.js';
+} from '#conductor/conductor/adapters.js';
+import {
+  approveDeployment,
+  readDeploymentEvidence,
+} from '#conductor/conductor/deployment-evidence.js';
 import {
   acquireLock,
   afterHumanMerge,
@@ -99,9 +102,9 @@ import {
   writeReport,
   type EngineDeps,
   type RateLimitedEntry,
-} from '../../conductor/engine.js';
-import { orderActivity } from '../../conductor/activity.js';
-import { existingRepoContext, repoContextPath } from '../../conductor/context.js';
+} from '#conductor/conductor/engine.js';
+import { orderActivity } from '#conductor/conductor/activity.js';
+import { existingRepoContext, repoContextPath } from '#conductor/conductor/context.js';
 import {
   currentSessionId,
   handoffNotice,
@@ -117,36 +120,36 @@ import {
   registerSession,
   writeHandoffFile,
   type HandoffStatus,
-} from '../../conductor/handoff.js';
+} from '#conductor/conductor/handoff.js';
 import {
   findActiveConductor,
   readSupersededRecord,
   supersededRecordPath,
   supersedeOthers,
   touchSessionTick,
-} from '../../conductor/session-owner.js';
-import { readAutoCompactWindow } from '../../conductor/claude-settings.js';
-import { readRecentEvents, type RecentEvent } from '../../conductor/recent-events.js';
-import { readConductorMonitor } from '../../conductor/monitor.js';
-import { readLastSuccessfulTick } from '../../conductor/successful-tick.js';
-import { removeOrderRefCopies } from '../../conductor/ref-copy.js';
+} from '#conductor/conductor/session-owner.js';
+import { readAutoCompactWindow } from '#conductor/conductor/claude-settings.js';
+import { readRecentEvents, type RecentEvent } from '#conductor/conductor/recent-events.js';
+import { readConductorMonitor } from '#conductor/conductor/monitor.js';
+import { readLastSuccessfulTick } from '#conductor/conductor/successful-tick.js';
+import { removeOrderRefCopies } from '#conductor/conductor/ref-copy.js';
 import {
   archiveAndCompress,
   DEFAULT_ARCHIVE_DAYS,
   PROMPTS_DIR,
   pruneArchive,
   dailyArchiveFor,
-} from '../../conductor/archive.js';
-import { resolveGate } from '../../conductor/gates.js';
-import { terminalText } from '../../conductor/terminal-text.js';
+} from '#conductor/conductor/archive.js';
+import { resolveGate } from '#conductor/conductor/gates.js';
+import { terminalText } from '#conductor/conductor/terminal-text.js';
 import {
   intakeOrder,
   isRepoSkill,
   ISSUE_KEY_RE,
   KNOWN_SKILLS,
   oneLine,
-} from '../../conductor/intake.js';
-import { isAwaitingDeploy, type DeploySignal } from '../../conductor/jira.js';
+} from '#conductor/conductor/intake.js';
+import { isAwaitingDeploy, type DeploySignal } from '#conductor/conductor/jira.js';
 import {
   assertCanSpawn,
   detectOrca,
@@ -157,17 +160,17 @@ import {
   workerAt,
   type HostAction,
   type LauncherSet,
-} from '../../conductor/launcher.js';
-import { measure } from '../../conductor/metrics.js';
+} from '#conductor/conductor/launcher.js';
+import { measure } from '#conductor/conductor/metrics.js';
 import {
   cancelOrder,
   confirmHumanMerge,
   takeOver,
   type HumanOwnedChange,
-} from '../../conductor/ownership.js';
+} from '#conductor/conductor/ownership.js';
 import { resolveParentWorktree } from '#core/utils/parent-worktree.js';
-import { normalizePrRef } from '../../conductor/pr-ref.js';
-import { saveSkillCheckpoint, type ShipReader } from '../../conductor/resume.js';
+import { normalizePrRef } from '#conductor/conductor/pr-ref.js';
+import { saveSkillCheckpoint, type ShipReader } from '#conductor/conductor/resume.js';
 import { checkCheckpoint, defaultObserveDeps } from '#engine/ship/checkpoint.js';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import {
@@ -176,14 +179,14 @@ import {
   renameHandoffTabs,
   type LaunchedTab,
   type SessionTab,
-} from '../../conductor/tab-title.js';
+} from '#conductor/conductor/tab-title.js';
 import {
   clearCloseClaim,
   closeHandedOffTabs,
   handoffCloseLine,
   type HandoffCloseResult,
-} from '../../conductor/handoff-close.js';
-import { planSlots, type ConductorConfig } from '../../conductor/scheduler.js';
+} from '#conductor/conductor/handoff-close.js';
+import { planSlots, type ConductorConfig } from '#conductor/conductor/scheduler.js';
 import {
   mapClasses,
   orderWorkClass,
@@ -192,9 +195,13 @@ import {
   WORK_CLASSES,
   workerWorkClass,
   type WorkClass,
-} from '../../conductor/work-class.js';
-import { confirmSlackDelivery, draftSlack, pendingSlackDelivery } from '../../conductor/slack.js';
-import { isSlackChannelId } from '../../conductor/slack-state.js';
+} from '#conductor/conductor/work-class.js';
+import {
+  confirmSlackDelivery,
+  draftSlack,
+  pendingSlackDelivery,
+} from '#conductor/conductor/slack.js';
+import { isSlackChannelId } from '#conductor/conductor/slack-state.js';
 import {
   claimWaitOwner,
   consumeWaitCarry,
@@ -210,10 +217,10 @@ import {
   type WaitLoopDeps,
   type WaitResult,
   type WaitTickOutcome,
-} from '../../conductor/wait.js';
-import { ConductorStore } from '../../conductor/store.js';
-import { InputError } from '../../conductor/input-error.js';
-import { resolveStateDir } from '../../conductor/state-dir.js';
+} from '#conductor/conductor/wait.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import { InputError } from '#conductor/conductor/input-error.js';
+import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import {
   INTAKE_KINDS,
   ISSUE_TYPES,
@@ -227,7 +234,7 @@ import {
   type Gate,
   type OrderScope,
   type WorkerKind,
-} from '../../conductor/types.js';
+} from '#conductor/conductor/types.js';
 
 /** ship 체크포인트를 읽을 때 로컬 PR까지 대조한다. conductor는 local-pr를 import하지 않아서 여기서 끼운다 */
 export const shipReader: ShipReader = (dir) =>

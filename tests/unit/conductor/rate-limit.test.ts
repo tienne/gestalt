@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { inboxDirOf, tick, writeReport, type EngineDeps } from '../../../src/conductor/engine.js';
-import { resolveGate } from '../../../src/conductor/gates.js';
+import { inboxDirOf, tick, writeReport, type EngineDeps } from '#conductor/conductor/engine.js';
+import { resolveGate } from '#conductor/conductor/gates.js';
 import {
   OrcaLauncher,
   OrcaReleaseLiveError,
   type CommandRunner,
   type Launcher,
   type ReleaseOptions,
-} from '../../../src/conductor/launcher.js';
+} from '#conductor/conductor/launcher.js';
 import {
   detectStale,
   prepareResumes,
@@ -16,15 +16,15 @@ import {
   type ProbeWorker,
   type WorkerPeek,
   type WorkerProbe,
-} from '../../../src/conductor/resume.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { ConductorConfig } from '../../../src/conductor/scheduler.js';
+} from '#conductor/conductor/resume.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
 import {
   isUsageLimitText,
   usageLimitIn,
   usageLimitInText,
-} from '../../../src/conductor/usage-limit.js';
-import type { Worker, WorkerKind } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/usage-limit.js';
+import type { Worker, WorkerKind } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, clockedStore, order, tempStateDir, worker, noShip } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

@@ -9,8 +9,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { Order, StoredReport, Worker } from '../../../src/conductor/types.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Order, StoredReport, Worker } from '#conductor/conductor/types.js';
 import { order, tempStateDir, worker } from './fixtures.js';
 
 const outsideDirs: string[] = [];

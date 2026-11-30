@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderBrowsePage } from '../../../src/conductor-web/html.js';
+import { renderBrowsePage } from '#conductor/conductor-web/html.js';
 import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#core/core/theme/theme-color.js';
 import { ORDER_STATUS_ROLE } from '#core/core/theme/status.js';
 

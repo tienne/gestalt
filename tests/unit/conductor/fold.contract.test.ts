@@ -11,10 +11,10 @@ import {
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { acquireLock } from '../../../src/conductor/engine.js';
-import { foldEvents, type FoldResult } from '../../../src/conductor/fold.js';
-import { readRecentEvents } from '../../../src/conductor/recent-events.js';
-import { loadResults } from '../../../src/conductor/results.js';
+import { acquireLock } from '#conductor/conductor/engine.js';
+import { foldEvents, type FoldResult } from '#conductor/conductor/fold.js';
+import { readRecentEvents } from '#conductor/conductor/recent-events.js';
+import { loadResults } from '#conductor/conductor/results.js';
 import {
   BASE_FILE,
   ConductorStore,
@@ -25,7 +25,7 @@ import {
   readBase,
   replayStore,
   storeStamp,
-} from '../../../src/conductor/store.js';
+} from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
@@ -363,7 +363,7 @@ describe('foldEvents', () => {
   it('떼어 내는 동안 다른 프로세스가 덧붙여도 이벤트가 빠지지 않는다', async () => {
     const dir = resolve(tempStateDir());
     ConductorStore.open(dir);
-    const storeUrl = pathToFileURL(resolve('src/conductor/store.ts')).href;
+    const storeUrl = pathToFileURL(resolve('packages/conductor/src/conductor/store.ts')).href;
     const total = 400;
     const code = `
       const { ConductorStore } = await import(${JSON.stringify(storeUrl)});

@@ -4,15 +4,15 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readAutomationClaim } from '../../../src/conductor/bot-handoff-coordination.js';
-import { readEditReceipt } from '../../../src/conductor/bot-handoff-edit.js';
-import { handoffApproval } from '../../../src/conductor/bot-handoff-record.js';
+import { readAutomationClaim } from '#conductor/conductor/bot-handoff-coordination.js';
+import { readEditReceipt } from '#conductor/conductor/bot-handoff-edit.js';
+import { handoffApproval } from '#conductor/conductor/bot-handoff-record.js';
 import {
   changeBotOwner,
   readBotOwnership,
   writeBotOwnership,
-} from '../../../src/conductor/bot-owner.js';
-import { digest } from '../../../src/conductor/orca-automation.js';
+} from '#conductor/conductor/bot-owner.js';
+import { digest } from '#conductor/conductor/orca-automation.js';
 import { KILL_PHASES, runHandoff, type RunInput } from './bot-handoff-runner.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 

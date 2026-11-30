@@ -11,10 +11,10 @@ import {
   approverStatus,
   BOT_POLICY_FILE,
   readBotPolicy,
-} from '../../../src/conductor/bot-approval.js';
-import { changeBotOwner } from '../../../src/conductor/bot-owner.js';
-import { openOrReuse } from '../../../src/conductor/gates.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+} from '#conductor/conductor/bot-approval.js';
+import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
+import { openOrReuse } from '#conductor/conductor/gates.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };

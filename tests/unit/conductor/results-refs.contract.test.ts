@@ -11,7 +11,7 @@ import {
   readRefBody,
   readTextFile,
   type RefContext,
-} from '../../../src/conductor/results.js';
+} from '#conductor/conductor/results.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 import { cleanupOutsideDirs, outsideDir, put, seed } from './results-fixtures.js';
 

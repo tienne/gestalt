@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readRecentEvents, TAIL_BYTES } from '../../../src/conductor/recent-events.js';
-import { EVENTS_FILE, emptySnapshot } from '../../../src/conductor/store.js';
+import { readRecentEvents, TAIL_BYTES } from '#conductor/conductor/recent-events.js';
+import { EVENTS_FILE, emptySnapshot } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

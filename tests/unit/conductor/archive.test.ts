@@ -9,18 +9,18 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ARCHIVE_DIR, archiveOrders } from '../../../src/conductor/archive.js';
-import { acquireLock } from '../../../src/conductor/engine.js';
+import { ARCHIVE_DIR, archiveOrders } from '#conductor/conductor/archive.js';
+import { acquireLock } from '#conductor/conductor/engine.js';
 import {
   ORDER_LOGS_DIR,
   foldEvents,
   orderLogPath,
   writeDurable,
-} from '../../../src/conductor/fold.js';
-import { intakeOrder } from '../../../src/conductor/intake.js';
-import { pollPrs } from '../../../src/conductor/pr-watch.js';
-import { REFS_DIR } from '../../../src/conductor/ref-copy.js';
-import { loadResults, resolveOrderId } from '../../../src/conductor/results.js';
+} from '#conductor/conductor/fold.js';
+import { intakeOrder } from '#conductor/conductor/intake.js';
+import { pollPrs } from '#conductor/conductor/pr-watch.js';
+import { REFS_DIR } from '#conductor/conductor/ref-copy.js';
+import { loadResults, resolveOrderId } from '#conductor/conductor/results.js';
 import {
   BASE_FILE,
   ConductorStore,
@@ -30,8 +30,8 @@ import {
   listSegments,
   orderOfEvent,
   readBase,
-} from '../../../src/conductor/store.js';
-import type { ConductorEvent, ConductorSnapshot, Gate } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/store.js';
+import type { ConductorEvent, ConductorSnapshot, Gate } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

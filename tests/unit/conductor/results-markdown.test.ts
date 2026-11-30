@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderInline, renderMarkdown, safeHref } from '../../../src/conductor/results-markdown.js';
+import { renderInline, renderMarkdown, safeHref } from '#conductor/conductor/results-markdown.js';
 
 const LINK_ATTR = 'rel="noreferrer noopener" target="_blank"';
 

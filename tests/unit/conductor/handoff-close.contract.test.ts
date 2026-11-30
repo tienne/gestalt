@@ -17,21 +17,21 @@ import {
   conductorHandoffCommand,
   conductorTickCommand,
 } from '../../../src/cli/commands/conductor.js';
-import { closeHandedOffTabs, handoffCloseLine } from '../../../src/conductor/handoff-close.js';
+import { closeHandedOffTabs, handoffCloseLine } from '#conductor/conductor/handoff-close.js';
 import {
   readHandoffRecord,
   recordHandoff,
   registerSession,
   sessionDir,
   type HandoffRecord,
-} from '../../../src/conductor/handoff.js';
-import type { CommandRunner } from '../../../src/conductor/launcher.js';
+} from '#conductor/conductor/handoff.js';
+import type { CommandRunner } from '#conductor/conductor/launcher.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 const recordFault = vi.hoisted(() => ({ fail: false }));
 
-vi.mock('../../../src/conductor/handoff.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../src/conductor/handoff.js')>();
+vi.mock('#conductor/conductor/handoff.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#conductor/conductor/handoff.js')>();
   return {
     ...actual,
     recordHandoff: (...args: Parameters<typeof actual.recordHandoff>) => {

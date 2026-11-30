@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copyReportRefs, REFS_DIR, removeOrderRefCopies } from '../../../src/conductor/ref-copy.js';
+import { copyReportRefs, REFS_DIR, removeOrderRefCopies } from '#conductor/conductor/ref-copy.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 const osTemps: string[] = [];

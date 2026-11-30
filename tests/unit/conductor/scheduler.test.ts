@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { planSlots } from '../../../src/conductor/scheduler.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { Order } from '../../../src/conductor/types.js';
+import { planSlots } from '#conductor/conductor/scheduler.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Order } from '#conductor/conductor/types.js';
 import {
   classifyWork,
   DEFAULT_WORKER_LIMITS,
@@ -9,7 +9,7 @@ import {
   totalLimit,
   workerWorkClass,
   type WorkClass,
-} from '../../../src/conductor/work-class.js';
+} from '#conductor/conductor/work-class.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

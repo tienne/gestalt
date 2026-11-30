@@ -16,20 +16,20 @@ import {
 } from '#engine/execute/plan-destination.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
-import { readBotOwnership, targetBotOwner, type BotOwner } from '../../conductor/bot-owner.js';
-import { acquireLock } from '../../conductor/engine.js';
-import { intakeOrder } from '../../conductor/intake.js';
-import { detectOrca, execRunner, OrcaLauncher, workerAt } from '../../conductor/launcher.js';
+import { readBotOwnership, targetBotOwner, type BotOwner } from '#conductor/conductor/bot-owner.js';
+import { acquireLock } from '#conductor/conductor/engine.js';
+import { intakeOrder } from '#conductor/conductor/intake.js';
+import { detectOrca, execRunner, OrcaLauncher, workerAt } from '#conductor/conductor/launcher.js';
 import {
   prepareOrderPlan,
   preparedPlanSourceRef,
   readPreparedPlan,
   type PreparedPlan,
-} from '../../conductor/prepared-plan.js';
-import { resolveStateDir } from '../../conductor/state-dir.js';
+} from '#conductor/conductor/prepared-plan.js';
+import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { real } from '#core/utils/parent-worktree.js';
-import { ConductorStore } from '../../conductor/store.js';
-import { ACTIVE_WORKER_STATUSES } from '../../conductor/types.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import { ACTIVE_WORKER_STATUSES } from '#conductor/conductor/types.js';
 import {
   assertConductorSession,
   exitWithError,

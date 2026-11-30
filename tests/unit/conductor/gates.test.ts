@@ -4,9 +4,9 @@ import {
   handleNeed,
   openOrReuse,
   resolveGate,
-} from '../../../src/conductor/gates.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import { NEED_KINDS, type OrderScope } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/gates.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import { NEED_KINDS, type OrderScope } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

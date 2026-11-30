@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { TickReport } from '../../../src/conductor/engine.js';
+import type { TickReport } from '#conductor/conductor/engine.js';
 import {
   attentionReasons,
   claimWaitOwner,
@@ -13,7 +14,7 @@ import {
   waitForAttention,
   writeSeen,
   type WaitTickOutcome,
-} from '../../../src/conductor/wait.js';
+} from '#conductor/conductor/wait.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 afterEach(() => cleanupStateDirs());
@@ -260,6 +261,7 @@ describe('wait 결과 넘김', () => {
       new Set(),
     );
 
+    const waitUrl = pathToFileURL(resolve('packages/conductor/src/conductor/wait.ts')).href;
     const program = `
       import fs from 'node:fs';
       import { syncBuiltinESMExports } from 'node:module';
@@ -279,7 +281,7 @@ describe('wait 결과 넘김', () => {
         return names;
       };
       syncBuiltinESMExports();
-      const { consumeWaitCarry } = await import('./src/conductor/wait.ts');
+      const { consumeWaitCarry } = await import(${JSON.stringify(waitUrl)});
       consumeWaitCarry(dir, (items) => console.log(JSON.stringify(items.flatMap((i) => i.outcome.report.hostActions))));
     `;
     const run = promisify(execFile);

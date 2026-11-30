@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConductorStore } from '../../../src/conductor/store.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import {
   BodyCache,
   excerpt,
@@ -26,7 +26,7 @@ import {
   resolveOrderId,
   searchResults,
   TRUNCATED_READ_BYTES,
-} from '../../../src/conductor/results.js';
+} from '#conductor/conductor/results.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 import { cleanupOutsideDirs, hasControl, outsideDir, put, seed } from './results-fixtures.js';
 

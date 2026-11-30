@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   claudeSettingsFiles,
   readAutoCompactWindow,
-} from '../../../src/conductor/claude-settings.js';
+} from '#conductor/conductor/claude-settings.js';
 
 let base: string;
 let cwd: string;

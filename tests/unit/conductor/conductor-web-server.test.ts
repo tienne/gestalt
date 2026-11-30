@@ -2,9 +2,9 @@ import { request } from 'node:http';
 import { readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConductorWebServer } from '../../../src/conductor-web/server.js';
-import type { BodyCache } from '../../../src/conductor/results.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+import { ConductorWebServer } from '#conductor/conductor-web/server.js';
+import type { BodyCache } from '#conductor/conductor/results.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 import { cleanupOutsideDirs, outsideDir, put, seed, snapshotTree } from './results-fixtures.js';
 

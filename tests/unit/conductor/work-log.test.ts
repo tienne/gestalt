@@ -1,15 +1,15 @@
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConductorWebServer } from '../../../src/conductor-web/server.js';
-import { readWorkerInfo, updateWorkerInfo } from '../../../src/conductor/activity.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { Worker } from '../../../src/conductor/types.js';
+import { ConductorWebServer } from '#conductor/conductor-web/server.js';
+import { readWorkerInfo, updateWorkerInfo } from '#conductor/conductor/activity.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Worker } from '#conductor/conductor/types.js';
 import {
   orderWork,
   readWorkSummary,
   saveFinishedSummaries,
-} from '../../../src/conductor/work-log.js';
+} from '#conductor/conductor/work-log.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 
 const servers: ConductorWebServer[] = [];

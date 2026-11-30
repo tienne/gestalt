@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { existingRepoContext, repoContextPath } from '../../../src/conductor/context.js';
+import { existingRepoContext, repoContextPath } from '#conductor/conductor/context.js';
 
 let dir = '';
 afterEach(() => {

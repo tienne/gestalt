@@ -131,6 +131,31 @@ importers:
         specifier: ^3.0.9
         version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(tsx@4.21.0)(yaml@2.9.0)
 
+  packages/conductor:
+    dependencies:
+      '@gestalt/core':
+        specifier: workspace:*
+        version: link:../core
+      '@gestalt/engine':
+        specifier: workspace:*
+        version: link:../engine
+      gray-matter:
+        specifier: ^4.0.3
+        version: 4.0.3
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.10
+        version: 22.19.15
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(tsx@4.21.0)(yaml@2.9.0)
+
   packages/core:
     dependencies:
       '@anthropic-ai/sdk':

@@ -17,9 +17,9 @@ import {
   SubagentLauncher,
   workerAt,
   type CommandRunner,
-} from '../../../src/conductor/launcher.js';
-import { RESUME_MARKER } from '../../../src/conductor/metrics.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+} from '#conductor/conductor/launcher.js';
+import { RESUME_MARKER } from '#conductor/conductor/metrics.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

@@ -24,29 +24,29 @@ import {
   UNRECORDED_REPORTS_DIR,
   writeReport,
   type EngineDeps,
-} from '../../../src/conductor/engine.js';
-import { readWorkerInfo } from '../../../src/conductor/activity.js';
-import { GhAccounts } from '../../../src/conductor/adapters.js';
-import { decisionReceipt, matchBotGate } from '../../../src/conductor/bot-approval.js';
+} from '#conductor/conductor/engine.js';
+import { readWorkerInfo } from '#conductor/conductor/activity.js';
+import { GhAccounts } from '#conductor/conductor/adapters.js';
+import { decisionReceipt, matchBotGate } from '#conductor/conductor/bot-approval.js';
 import {
   approveDeployment,
   readDeploymentEvidence,
-} from '../../../src/conductor/deployment-evidence.js';
-import { openOrReuse, resolveGate } from '../../../src/conductor/gates.js';
-import { saveSkillCheckpoint } from '../../../src/conductor/resume.js';
+} from '#conductor/conductor/deployment-evidence.js';
+import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
+import { saveSkillCheckpoint } from '#conductor/conductor/resume.js';
 import {
   confirmSlackDelivery,
   draftSlack,
   pendingSlackDelivery,
-} from '../../../src/conductor/slack.js';
+} from '#conductor/conductor/slack.js';
 import {
   SLACK_HOST_HANDOFF,
   SUPERSEDED_PREFIX,
   slackDeliveryId,
-} from '../../../src/conductor/slack-state.js';
-import { foldEvents } from '../../../src/conductor/fold.js';
-import type { DeploySignal, JiraClient } from '../../../src/conductor/jira.js';
-import { repoContextPath } from '../../../src/conductor/context.js';
+} from '#conductor/conductor/slack-state.js';
+import { foldEvents } from '#conductor/conductor/fold.js';
+import type { DeploySignal, JiraClient } from '#conductor/conductor/jira.js';
+import { repoContextPath } from '#conductor/conductor/context.js';
 import {
   OrcaLauncher,
   OrcaReleaseLiveError,
@@ -56,18 +56,18 @@ import {
   type Launcher,
   type LaunchSpec,
   type ReleaseOptions,
-} from '../../../src/conductor/launcher.js';
-import type { PrStateSource } from '../../../src/conductor/ownership.js';
-import type { ConductorConfig } from '../../../src/conductor/scheduler.js';
+} from '#conductor/conductor/launcher.js';
+import type { PrStateSource } from '#conductor/conductor/ownership.js';
+import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
 import {
   BASE_FILE,
   ConductorStore,
   EVENTS_FILE,
   replay,
   type BaseFile,
-} from '../../../src/conductor/store.js';
-import { readLastSuccessfulTick } from '../../../src/conductor/successful-tick.js';
-import type { Worker, WorkerKind } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/store.js';
+import { readLastSuccessfulTick } from '#conductor/conductor/successful-tick.js';
+import type { Worker, WorkerKind } from '#conductor/conductor/types.js';
 import {
   cleanupStateDirs,
   clockedStore,

@@ -14,8 +14,8 @@ import {
   type CommandResult,
   type CommandRunner,
   type RemoteHeadsCache,
-} from '../../../src/conductor/launcher.js';
-import type { IssueType, Order } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/launcher.js';
+import type { IssueType, Order } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(() => {

@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync }
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { conductorTickCommand } from '../../../src/cli/commands/conductor.js';
-import type { CommandRunner } from '../../../src/conductor/launcher.js';
+import type { CommandRunner } from '#conductor/conductor/launcher.js';
 import {
   CONDUCTOR_TAB_TITLE,
   handedOffTabTitle,
@@ -15,7 +15,7 @@ import {
   renameHandoffTabs,
   tabRenameArgs,
   currentSessionTab,
-} from '../../../src/conductor/tab-title.js';
+} from '#conductor/conductor/tab-title.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 let base: string;

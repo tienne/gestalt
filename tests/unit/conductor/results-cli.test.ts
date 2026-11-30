@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAX_DIR_ENTRIES, MAX_FULL_READ_BYTES } from '../../../src/conductor/results.js';
+import { MAX_DIR_ENTRIES, MAX_FULL_READ_BYTES } from '#conductor/conductor/results.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   conductorBrowseCommand,

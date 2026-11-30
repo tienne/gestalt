@@ -18,7 +18,8 @@
     "#engine/*": "./packages/engine/src/*",
     "#local-pr/*": "./packages/local-pr/src/*",
     "#peer/*": "./packages/peer/src/*",
-    "#code-graph/*": "./packages/code-graph/src/*"
+    "#code-graph/*": "./packages/code-graph/src/*",
+    "#conductor/*": "./packages/conductor/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -118,7 +119,8 @@
       "@gestalt/engine",
       "@gestalt/local-pr",
       "@gestalt/peer",
-      "@gestalt/code-graph"
+      "@gestalt/code-graph",
+      "@gestalt/conductor"
     ]
   }
 }

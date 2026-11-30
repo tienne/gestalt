@@ -13,9 +13,9 @@ import {
   OrcaLauncher,
   SubagentLauncher,
   type CommandRunner,
-} from '../../../src/conductor/launcher.js';
-import { intakeOrder, isRefName, parseQueueBody } from '../../../src/conductor/intake.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+} from '#conductor/conductor/launcher.js';
+import { intakeOrder, isRefName, parseQueueBody } from '#conductor/conductor/intake.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

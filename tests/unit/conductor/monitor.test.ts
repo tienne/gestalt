@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readConductorMonitor } from '../../../src/conductor/monitor.js';
-import type { CommandRunner } from '../../../src/conductor/launcher.js';
+import { readConductorMonitor } from '#conductor/conductor/monitor.js';
+import type { CommandRunner } from '#conductor/conductor/launcher.js';
 
 const owner = { botId: 'bot-test', name: '컨덕터 fixture', chatId: 'chat-test' };
 const precheck = 'test "$(( $(date +%s) % 1500 ))" -lt 300';

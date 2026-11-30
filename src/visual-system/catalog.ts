@@ -477,7 +477,7 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: [...BASE, ...STATUS],
     origins: [
       { product: 'Peer', file: 'packages/peer/src/peer/viewer-html.ts' },
-      { product: 'Conductor 결과', file: 'src/conductor-web/html.ts' },
+      { product: 'Conductor 결과', file: 'packages/conductor/src/conductor-web/html.ts' },
     ],
   }),
   item({
@@ -500,7 +500,7 @@ export const CATALOG: CatalogItem[] = [
     notation: ['색만으로 구분하지 않는다. 기호와 라벨이 같이 있다'],
     colorRoles: STATUS,
     origins: [
-      { product: 'Conductor 결과', file: 'src/conductor-web/html.ts' },
+      { product: 'Conductor 결과', file: 'packages/conductor/src/conductor-web/html.ts' },
       { product: 'Local PR', file: 'packages/local-pr/src/local-pr-web/html-generator.ts' },
     ],
   }),

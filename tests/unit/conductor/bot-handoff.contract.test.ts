@@ -5,26 +5,26 @@ import {
   conductorBotHandoffCommand,
   conductorStatusCommand,
 } from '../../../src/cli/commands/conductor.js';
-import { handoffBot } from '../../../src/conductor/bot-handoff.js';
-import { automationCoordinationRoot } from '../../../src/conductor/bot-handoff-coordination.js';
-import { runAutomationEdit } from '../../../src/conductor/bot-handoff-edit.js';
+import { handoffBot } from '#conductor/conductor/bot-handoff.js';
+import { automationCoordinationRoot } from '#conductor/conductor/bot-handoff-coordination.js';
+import { runAutomationEdit } from '#conductor/conductor/bot-handoff-edit.js';
 import {
   assertBotOwner,
   changeBotOwner,
   readBotOwnership,
   writeBotOwnership,
-} from '../../../src/conductor/bot-owner.js';
-import { acquireLock, tick } from '../../../src/conductor/engine.js';
+} from '#conductor/conductor/bot-owner.js';
+import { acquireLock, tick } from '#conductor/conductor/engine.js';
 import {
   OrcaAutomationEditRejected,
   readScheduledBotAutomation,
-} from '../../../src/conductor/orca-automation.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+} from '#conductor/conductor/orca-automation.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { loadConfig } from '#core/core/config.js';
 import { cleanupStateDirs, tempStateDir, noShip } from './fixtures.js';
 
-vi.mock('../../../src/conductor/bot-handoff-coordination.js', async (original) => ({
-  ...(await original<typeof import('../../../src/conductor/bot-handoff-coordination.js')>()),
+vi.mock('#conductor/conductor/bot-handoff-coordination.js', async (original) => ({
+  ...(await original<typeof import('#conductor/conductor/bot-handoff-coordination.js')>()),
   automationCoordinationRoot: vi.fn(),
 }));
 

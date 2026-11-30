@@ -10,8 +10,8 @@ import {
   pollQueue,
   type ExternalQueue,
   type JiraTicket,
-} from '../../../src/conductor/intake.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
+} from '#conductor/conductor/intake.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

@@ -6,8 +6,8 @@ import {
   syncJira,
   waitsForDeploy,
   type JiraClient,
-} from '../../../src/conductor/jira.js';
-import type { JiraStatus } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/jira.js';
+import type { JiraStatus } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, clockedStore, order } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

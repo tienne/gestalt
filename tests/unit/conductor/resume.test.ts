@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolveGate } from '../../../src/conductor/gates.js';
-import { buildWorkerPrompt } from '../../../src/conductor/launcher.js';
+import { resolveGate } from '#conductor/conductor/gates.js';
+import { buildWorkerPrompt } from '#conductor/conductor/launcher.js';
 import {
   detectStale,
   prepareResumes,
   resumeLaunchFor,
   saveSkillCheckpoint,
   type ShipReader,
-} from '../../../src/conductor/resume.js';
+} from '#conductor/conductor/resume.js';
 import type { ShipCheckpoint } from '#engine/ship/checkpoint.js';
 import { cleanupStateDirs, clockedStore, order, worker, noShip } from './fixtures.js';
 

@@ -15,16 +15,16 @@ import {
   refreshTranscript,
   reviewCount,
   updateWorkerInfo,
-} from '../../../src/conductor/activity.js';
-import { changedFilesOf, refreshWorkerActivity } from '../../../src/conductor/activity-tick.js';
-import { execRunner } from '../../../src/conductor/launcher.js';
+} from '#conductor/conductor/activity.js';
+import { changedFilesOf, refreshWorkerActivity } from '#conductor/conductor/activity-tick.js';
+import { execRunner } from '#conductor/conductor/launcher.js';
 import {
   isWorkerTranscriptPath,
   locateWorkerTranscript,
   projectRoots,
   readTranscript,
-} from '../../../src/conductor/transcript.js';
-import type { Worker } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/transcript.js';
+import type { Worker } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 
 afterEach(() => cleanupStateDirs());
@@ -693,7 +693,7 @@ describe('작업 내용 저장과 status 필드', () => {
 
 describe('parseSessionId', () => {
   it('응답에 세션 id가 있을 때만 꺼낸다', async () => {
-    const { parseSessionId } = await import('../../../src/conductor/launcher.js');
+    const { parseSessionId } = await import('#conductor/conductor/launcher.js');
     expect(parseSessionId(JSON.stringify({ result: { dispatch: 'ctx_1' } }))).toBeUndefined();
     expect(parseSessionId(JSON.stringify({ result: { sessionId: 'abc-123' } }))).toBe('abc-123');
     expect(parseSessionId(JSON.stringify({ sessionId: '../etc' }))).toBeUndefined();
@@ -704,7 +704,7 @@ describe('parseSessionId', () => {
 describe('gateStalled', () => {
   const now = new Date(T0 + 3600_000);
   it('gate를 백그라운드로 띄우고 턴이 끝난 채 기준 시간을 넘기면 한 번만 고른다', async () => {
-    const { gateStalled } = await import('../../../src/conductor/activity-tick.js');
+    const { gateStalled } = await import('#conductor/conductor/activity-tick.js');
     const snap = { info: {}, backgroundGate: { at: at(0), turnEndedAt: at(10) } };
     expect(gateStalled(snap, now, 900_000)).toBe(true);
     expect(gateStalled(snap, new Date(T0 + 60_000), 900_000)).toBe(false);

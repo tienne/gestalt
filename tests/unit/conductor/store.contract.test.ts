@@ -3,15 +3,15 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { foldEvents } from '../../../src/conductor/fold.js';
-import { resolveGate } from '../../../src/conductor/gates.js';
+import { foldEvents } from '#conductor/conductor/fold.js';
+import { resolveGate } from '#conductor/conductor/gates.js';
 import {
   EVENTS_FILE,
   ConductorStore,
   SNAPSHOT_FILE,
   replay,
-} from '../../../src/conductor/store.js';
-import type { Worker } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/store.js';
+import type { Worker } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
@@ -278,7 +278,7 @@ describe('ConductorStore', () => {
   it('두 프로세스가 동시에 덧붙여도 모든 줄이 온전하다', async () => {
     const dir = resolve(tempStateDir());
     ConductorStore.open(dir);
-    const storeUrl = pathToFileURL(resolve('src/conductor/store.ts')).href;
+    const storeUrl = pathToFileURL(resolve('packages/conductor/src/conductor/store.ts')).href;
     const perChild = 300;
     // 줄이 길수록 write가 쪼개질 여지가 커서 일부러 길게 채운다
     const code = `

@@ -5,16 +5,16 @@ import {
   tick,
   writeReport,
   type EngineDeps,
-} from '../../../src/conductor/engine.js';
-import { resolveGate } from '../../../src/conductor/gates.js';
-import { intakeOrder, type JiraTicket, type QueueMessage } from '../../../src/conductor/intake.js';
-import type { DeploySignal } from '../../../src/conductor/jira.js';
-import type { AccountSwitcher, Launcher, LaunchSpec } from '../../../src/conductor/launcher.js';
-import type { WatchedPr } from '../../../src/conductor/pr-watch.js';
-import { saveSkillCheckpoint, type ShipReader } from '../../../src/conductor/resume.js';
-import type { ConductorConfig } from '../../../src/conductor/scheduler.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { Worker, WorkerKind } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/engine.js';
+import { resolveGate } from '#conductor/conductor/gates.js';
+import { intakeOrder, type JiraTicket, type QueueMessage } from '#conductor/conductor/intake.js';
+import type { DeploySignal } from '#conductor/conductor/jira.js';
+import type { AccountSwitcher, Launcher, LaunchSpec } from '#conductor/conductor/launcher.js';
+import type { WatchedPr } from '#conductor/conductor/pr-watch.js';
+import { saveSkillCheckpoint, type ShipReader } from '#conductor/conductor/resume.js';
+import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Worker, WorkerKind } from '#conductor/conductor/types.js';
 import type { ShipCheckpoint } from '#engine/ship/checkpoint.js';
 import { cleanupStateDirs, clockedStore, order, noShip } from './fixtures.js';
 

@@ -2,8 +2,8 @@ import * as fs from 'node:fs';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ORDER_LOGS_DIR, foldEvents, orderLogPath } from '../../../src/conductor/fold.js';
-import { ConductorStore, replayStore } from '../../../src/conductor/store.js';
+import { ORDER_LOGS_DIR, foldEvents, orderLogPath } from '#conductor/conductor/fold.js';
+import { ConductorStore, replayStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 
 vi.mock('node:fs', async (importOriginal) => {

@@ -25,7 +25,7 @@ describe('워커 지시서 문서 경로 폴백', () => {
           DOCS.has(String(p)) ? false : actual.existsSync(p),
       };
     });
-    const { buildWorkerPrompt } = await import('../../../src/conductor/launcher.js');
+    const { buildWorkerPrompt } = await import('#conductor/conductor/launcher.js');
     const prompt = buildWorkerPrompt(
       order({ id: 'ord-1', skillChain: ['ship'] }),
       worker('ord-1', { id: 'wrk-1' }),

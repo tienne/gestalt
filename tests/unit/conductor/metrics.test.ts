@@ -8,7 +8,7 @@ import {
   leakBreakdown,
   measure,
   RESUME_MARKER,
-} from '../../../src/conductor/metrics.js';
+} from '#conductor/conductor/metrics.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

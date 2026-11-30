@@ -33,8 +33,8 @@ import {
   readCompactions,
   registerSession,
   writeHandoffFile,
-} from '../../../src/conductor/handoff.js';
-import type { CommandRunner } from '../../../src/conductor/launcher.js';
+} from '#conductor/conductor/handoff.js';
+import type { CommandRunner } from '#conductor/conductor/launcher.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 
 const SCRIPT = resolve('scripts/conductor-compact-hook.sh');

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { SlackClient } from '../../../src/conductor/slack.js';
-import type { Order, Worker } from '../../../src/conductor/types.js';
-import type { ShipReader } from '../../../src/conductor/resume.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { SlackClient } from '#conductor/conductor/slack.js';
+import type { Order, Worker } from '#conductor/conductor/types.js';
+import type { ShipReader } from '#conductor/conductor/resume.js';
 
 const made: string[] = [];
 

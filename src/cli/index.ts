@@ -1,6 +1,6 @@
 import { Command, Option } from 'commander';
 import type { ClientType } from '#engine/execute/rule-writer.js';
-import { DEFAULT_ARCHIVE_DAYS } from '../conductor/archive.js';
+import { DEFAULT_ARCHIVE_DAYS } from '#conductor/conductor/archive.js';
 import { interviewCommand } from './commands/interview.js';
 import { specCommand } from './commands/spec.js';
 import { serveCommand } from './commands/serve.js';

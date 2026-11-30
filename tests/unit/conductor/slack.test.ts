@@ -1,16 +1,16 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hostSlackClient } from '../../../src/conductor/adapters.js';
-import { resolveGate } from '../../../src/conductor/gates.js';
+import { hostSlackClient } from '#conductor/conductor/adapters.js';
+import { resolveGate } from '#conductor/conductor/gates.js';
 import {
   draftSlack,
   publishApprovedSlack,
   SUPERSEDED_PREFIX,
   type SlackClient,
-} from '../../../src/conductor/slack.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { HostAction } from '../../../src/conductor/launcher.js';
+} from '#conductor/conductor/slack.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { HostAction } from '#conductor/conductor/launcher.js';
 import { cleanupStateDirs, slackSuccess, tempStateDir } from './fixtures.js';
 
 afterEach(cleanupStateDirs);

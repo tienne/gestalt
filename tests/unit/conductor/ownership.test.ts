@@ -5,10 +5,10 @@ import {
   tick,
   writeReport,
   type EngineDeps,
-} from '../../../src/conductor/engine.js';
-import { openOrReuse } from '../../../src/conductor/gates.js';
-import type { JiraClient } from '../../../src/conductor/jira.js';
-import type { HostAction, Launcher, ReleaseOptions } from '../../../src/conductor/launcher.js';
+} from '#conductor/conductor/engine.js';
+import { openOrReuse } from '#conductor/conductor/gates.js';
+import type { JiraClient } from '#conductor/conductor/jira.js';
+import type { HostAction, Launcher, ReleaseOptions } from '#conductor/conductor/launcher.js';
 import {
   cancelOrder,
   confirmHumanMerge,
@@ -17,12 +17,12 @@ import {
   takeOver,
   type PrState,
   type PrStateSource,
-} from '../../../src/conductor/ownership.js';
-import { pollPrs, type PrWatchSource, type WatchedPr } from '../../../src/conductor/pr-watch.js';
-import { detectStale } from '../../../src/conductor/resume.js';
-import type { ConductorConfig } from '../../../src/conductor/scheduler.js';
-import { ConductorStore } from '../../../src/conductor/store.js';
-import type { Gate, Worker, WorkerKind } from '../../../src/conductor/types.js';
+} from '#conductor/conductor/ownership.js';
+import { pollPrs, type PrWatchSource, type WatchedPr } from '#conductor/conductor/pr-watch.js';
+import { detectStale } from '#conductor/conductor/resume.js';
+import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Gate, Worker, WorkerKind } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, clockedStore, order, worker, noShip } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
