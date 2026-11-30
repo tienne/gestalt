@@ -218,9 +218,10 @@ export function saveWaitCarry(
   });
 }
 
-/** 결과를 쓰다 실패하면 다음 wait가 원래 순서대로 다시 가져갈 수 있게 돌려놓는다. */
-export function consumeWaitCarry(stateDir: string, deliver: (carried: WaitCarry[]) => void): void {
+/** 결과를 쓰다 실패하면 다음 wait가 원래 순서대로 다시 가져갈 수 있게 돌려놓는다. 정리를 마친 뒤 deliver의 반환값을 돌려준다. */
+export function consumeWaitCarry<T>(stateDir: string, deliver: (carried: WaitCarry[]) => T): T {
   const claimed: { from: string; to: string }[] = [];
+  let delivered: T;
   try {
     for (const from of carryFiles(stateDir)) {
       const to = `${from}.claimed-${randomUUID()}`;
@@ -232,12 +233,15 @@ export function consumeWaitCarry(stateDir: string, deliver: (carried: WaitCarry[
       }
       claimed.push({ from, to });
     }
-    deliver(claimed.map(({ to }) => JSON.parse(readFileSync(to, 'utf-8')) as WaitCarry));
+    delivered = deliver(
+      claimed.map(({ to }) => JSON.parse(readFileSync(to, 'utf-8')) as WaitCarry),
+    );
   } catch (err) {
     for (const { from, to } of claimed) renameSync(to, from);
     throw err;
   }
   for (const { to } of claimed) rmSync(to);
+  return delivered;
 }
 
 export function mergeWaitCarry(

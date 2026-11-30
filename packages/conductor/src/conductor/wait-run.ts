@@ -39,7 +39,7 @@ export interface WaitRunOptions extends TickRunOptions {
   maxWaitSec?: number;
 }
 
-/** 테스트가 감시 간격의 잠과 시계를 바꿔 끼우는 자리 */
+/** 테스트가 감시 간격의 대기 함수와 시계를 바꿔 넣는 자리 */
 export type WaitRunDeps = TickDeps & Partial<Pick<WaitLoopDeps, 'sleep' | 'now'>>;
 
 /** wait가 끝난 결과. 보고서 파일은 이미 써 둔 상태라 CLI는 이 값으로 찍기만 한다 */
@@ -56,13 +56,15 @@ export interface WaitReport {
 /**
  * 할 일이 생길 때까지 tick을 감시 간격마다 돌린다. 지휘자 세션이 백그라운드로 띄우고 끝나면 결과만 처리한다.
  * 상한 시간이 지나면 할 일이 없어도 timeout으로 끝난다.
- * onClose는 tick마다 이전 탭을 닫은 결과를 넘긴다. tick 본문이 던져도 CLI가 그 결과를 찍을 수 있게 한다
+ * onClose는 tick마다 이전 탭을 닫은 결과를 넘긴다. tick 본문이 던져도 CLI가 그 결과를 찍을 수 있게 한다.
+ * onReport는 소유 잠금 안에서 넘김 결과를 소비하는 도중에 보고서를 넘긴다. 여기서 던지면 넘김 결과가 되돌아가 다음 wait가 다시 가져간다
  */
 export async function conductorWait(
   ctx: Ctx,
   deps: WaitRunDeps,
   opts: WaitRunOptions,
   onClose: (r: HandoffCloseResult[]) => void = () => {},
+  onReport: (r: WaitReport) => void = () => {},
 ): Promise<WaitReport> {
   assertConductorSession(ctx, 'wait');
   const maxWaitSec = opts.maxWaitSec ?? ctx.config.waitMaxSec;
@@ -105,18 +107,20 @@ export async function conductorWait(
   return withWaitOwnerLock(ctx.store.dir, () => {
     if (result.reason === 'superseded' || !owner.stillOwner()) {
       if (result.last) saveWaitCarry(ctx.store.dir, result.last, result.reasons, seen);
-      return writeWaitReport(ctx, { ...result, reason: 'superseded', reasons: [] });
+      const report = writeWaitReport(ctx, { ...result, reason: 'superseded', reasons: [] });
+      onReport(report);
+      return report;
     }
-    let report!: WaitReport;
-    consumeWaitCarry(ctx.store.dir, (carried) => {
+    return consumeWaitCarry(ctx.store.dir, (carried) => {
       const merged = mergeWaitCarry(result, carried, sessionId);
       const shown = merged.reason === 'attention' && merged.last ? shownLines(merged.last) : [];
       if (merged.observed || shown.length > 0) {
         writeSeen(ctx.store.dir, seen, merged.observed, shown);
       }
-      report = writeWaitReport(ctx, merged, carried.length > 0);
+      const report = writeWaitReport(ctx, merged, carried.length > 0);
+      onReport(report);
+      return report;
     });
-    return report;
   });
 }
 

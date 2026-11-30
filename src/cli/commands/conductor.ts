@@ -962,13 +962,13 @@ export async function conductorWaitCommand(
   // tick 명령과 같다. 닫기 결과는 handoff.json에 기록되면 다시 안 실려서 tick이 던져도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
   try {
-    const report = await conductorWait(
+    await conductorWait(
       runContext(open(opts)),
       { readShip: shipReader, ...loop },
       opts,
       (r) => (handoffClose = r),
+      (report) => printWaitResult(opts, report),
     );
-    printWaitResult(opts, report);
   } catch (e) {
     for (const r of handoffClose) console.error(handoffCloseLine(r));
     exitWithError(e);
