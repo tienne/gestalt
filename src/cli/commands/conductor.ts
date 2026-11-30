@@ -1,22 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import {
-  chatApprovalCandidates,
-  chatApprovalId,
-  chatDecisionId,
-  chatOfferProblem,
-  approvalPolicy,
-  defaultApprovalPolicy,
-  requireTrustedChat,
-  TRUSTED_CHAT_OFF,
-  verifyChatOffer,
-  type ApprovalPolicy,
-  type ChatOfferReason,
-} from '#conductor/conductor/trusted-chat-approval.js';
-import type { ChatApprovalOffer, DecisionVia } from '#conductor/conductor/types.js';
+import { type ApprovalPolicy } from '#conductor/conductor/trusted-chat-approval.js';
 import { mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { handleGithubOrder, readGithubOrder } from '#conductor/conductor/bot-github.js';
 import { handoffBot, type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
 import {
@@ -26,39 +12,11 @@ import {
 } from '#conductor/conductor/bot-handoff-coordination.js';
 import { readEditReceipt } from '#conductor/conductor/bot-handoff-edit.js';
 import {
-  decisionId,
-  BOT_POLICY_FILE,
-  decisionReceipt,
-  decisionTarget,
-  gateApprovalMessage,
-  matchBotGate,
   readBotPolicy,
-  loadBotPolicy,
-  approverStatus,
-  approverGuidance,
-  assertApproverReady,
-  terminalResolveCommand,
   approverRegistry,
-  peekBotPolicy,
-  type ApproverGap,
   type ApproverRegistry,
   readMergeEvidence,
-  verifyGateApproval,
-  type BotGate,
 } from '#conductor/conductor/bot-approval.js';
-import {
-  officialOrcaApprovalIssuer,
-  ORCA_APPROVAL_UNAVAILABLE,
-  orcaApprovalTargetHash,
-  verifyOrcaApproval,
-  type OrcaApprovalIssuer,
-} from '#conductor/conductor/orca-approval-attestation.js';
-import {
-  itemBinding,
-  OrcaContractError,
-  readItemDecision,
-  readOrcaItem,
-} from '#conductor/conductor/orca-item-approval.js';
 import {
   assertBotOwner,
   changeBotOwner,
@@ -92,9 +50,7 @@ import {
   acquireLock,
   afterHumanMerge,
   rateLimitEntries,
-  deliverGateDecision,
   decisionMessage,
-  recordGateDelivery,
   recheckSignedDecision,
   inboxDirOf,
   tick,
@@ -136,7 +92,6 @@ import { removeOrderRefCopies } from '#conductor/conductor/ref-copy.js';
 import {
   archiveAndCompress,
   DEFAULT_ARCHIVE_DAYS,
-  PROMPTS_DIR,
   pruneArchive,
   dailyArchiveFor,
 } from '#conductor/conductor/archive.js';
@@ -150,17 +105,7 @@ import {
   oneLine,
 } from '#conductor/conductor/intake.js';
 import { isAwaitingDeploy, type DeploySignal } from '#conductor/conductor/jira.js';
-import {
-  assertCanSpawn,
-  detectOrca,
-  GitWorktreeLauncher,
-  OrcaLauncher,
-  orcaWorktreeName,
-  SubagentLauncher,
-  workerAt,
-  type HostAction,
-  type LauncherSet,
-} from '#conductor/conductor/launcher.js';
+import { detectOrca, orcaWorktreeName, type HostAction } from '#conductor/conductor/launcher.js';
 import { measure } from '#conductor/conductor/metrics.js';
 import {
   cancelOrder,
@@ -219,7 +164,22 @@ import {
   type WaitTickOutcome,
 } from '#conductor/conductor/wait.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { InputError } from '#conductor/conductor/input-error.js';
+import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
+import { launchersFor } from '#conductor/conductor/launcher-set.js';
+import { assertConductorSession as assertSessionAt } from '#conductor/conductor/conductor-session.js';
+import {
+  acquireDecisionLock,
+  approvalPolicyKey,
+  botDecide,
+  botDecisionStatus,
+  botGateView,
+  botItemDecide,
+  closeAndDeliver,
+  requireBotOperator,
+  setApprovalPolicy,
+  waitForDecisionLock,
+} from '#conductor/conductor/bot-decision.js';
+import { chatDecide, chatOffer } from '#conductor/conductor/chat-approval.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import {
   INTAKE_KINDS,
@@ -263,45 +223,19 @@ export function open(opts: ConductorCommonOptions): Ctx {
   return { store: ConductorStore.open(resolveStateDir(opts.stateDir, config)), config };
 }
 
-function launchersFor(
-  ctx: Ctx,
-  env: NodeJS.ProcessEnv,
-): { launchers: LauncherSet; orcaAvailable: boolean } {
-  const promptDir = join(ctx.store.dir, PROMPTS_DIR);
-  const orca = detectOrca(env);
-  const launchers: LauncherSet = {
-    subagent: new SubagentLauncher({ promptDir }),
-    'git-worktree': new GitWorktreeLauncher({
-      worktreeRoot: join(ctx.store.dir, 'worktrees'),
-      promptDir,
-      repoPaths: ctx.config.repoPaths,
-    }),
+/** 패키지 로직에 넘길 실행 환경. 환경 변수와 작업 디렉토리는 부른 시점의 값을 싣는다 */
+function runContext(ctx: Ctx): RunCtx {
+  return {
+    ...ctx,
+    env: process.env,
+    cwd: process.cwd(),
+    warn: (line) => console.error(line),
   };
-  if (orca) {
-    launchers['orca-worktree'] = new OrcaLauncher({
-      orcaCommand: orca,
-      promptDir,
-      repoPaths: ctx.config.repoPaths,
-    });
-  }
-  return { launchers, orcaAvailable: orca !== undefined };
 }
 
-/**
- * 컨덕터 전용 명령(tick, gate resolve, order add, order remove, deploy report, queue add)을 워커 안에서 부르면 거절한다.
- *
- * 환경 변수는 호스트가 git 워크트리 세션을 열 때 넣어 준 경우에만 있다. 오르카 워커는 환경이
- * 컨덕터와 같아서 작업 디렉토리가 살아 있는 워커의 워크트리 안인지로 가른다. 서브에이전트는
- * 컨덕터와 같은 자리, 같은 환경이라 여기서 못 막고 지시서 규칙에만 기댄다. 사고를 막는 장치이지
- * 적대적인 워커를 막는 경계는 아니다.
- */
+/** 워커 안에서 컨덕터 전용 명령을 부르면 거절한다. 판정은 패키지의 같은 이름 함수가 한다 */
 export function assertConductorSession(ctx: Ctx, command: string, cwd = process.cwd()): void {
-  assertCanSpawn(process.env);
-  const w = workerAt(cwd, ctx.store.workers());
-  if (w)
-    throw new Error(
-      `여기는 워커 ${w.id}(${w.orderId})의 워크트리라 \`gestalt conductor ${command}\`를 못 불러요. 컨덕터 세션에서 불러 주세요`,
-    );
+  assertSessionAt({ ...runContext(ctx), cwd }, command);
 }
 
 /**
@@ -1674,6 +1608,7 @@ export async function conductorGateResolveCommand(
       throw new Error('--completed-deploy는 이미 끝난 배포 주문의 --approve에만 쓸 수 있어요');
     const ctx = open(opts);
     assertConductorSession(ctx, 'gate resolve');
+    const run = runContext(ctx);
     if (await tickBotCaller(ctx))
       throw new Error('봇 채팅에서는 서명한 결정만 bot decide로 접수해요');
     const lock = acquireLock(ctx.store.dir);
@@ -1699,19 +1634,14 @@ export async function conductorGateResolveCommand(
       if (opts.takeOver) {
         if (!gate.orderId)
           throw new Error(`${gateId}는 주문이 없는 게이트라 넘겨받을 주문이 없어요`);
-        const r = await takeOver(
-          ctx.store,
-          gate.orderId,
-          launchersFor(ctx, process.env).launchers,
-          {
-            gateId,
-            ...(opts.answer ? { answer: opts.answer } : {}),
-          },
-        );
+        const r = await takeOver(ctx.store, gate.orderId, launchersFor(run, run.env).launchers, {
+          gateId,
+          ...(opts.answer ? { answer: opts.answer } : {}),
+        });
         return printOwnership(opts, r, `${gateId}를 닫고 ${r.order.id}를 사람이 넘겨받았어요`);
       }
       const { closed, delivered } = await closeAndDeliver(
-        ctx,
+        run,
         gateId,
         opts.approve ? 'approved' : 'rejected',
         {
@@ -2176,407 +2106,16 @@ export async function conductorBotHandoffCommand(
   }
 }
 
-function acquireDecisionLock(ctx: Ctx) {
-  const lock = acquireLock(ctx.store.dir);
-  if (!lock.ok)
-    throw new Error('컨덕터가 상태를 갱신 중이에요. 잠시 뒤 게이트를 다시 확인해 주세요');
-  return lock;
-}
-
-async function waitForDecisionLock(ctx: Ctx) {
-  const deadline = Date.now() + 20_000;
-  do {
-    const lock = acquireLock(ctx.store.dir);
-    if (lock.ok) return lock;
-    await delay(100);
-  } while (Date.now() < deadline);
-  throw new InputError('컨덕터가 상태를 갱신 중이에요. 잠시 뒤 같은 결정을 다시 요청해 주세요');
-}
-
-async function closeAndDeliver(
-  ctx: Ctx,
-  gateId: string,
-  decision: 'approved' | 'rejected',
-  options: {
-    defer: boolean;
-    answer?: string;
-  },
-) {
-  const { store } = ctx;
-  const closed = resolveGate(store, gateId, decision, options.answer, {
-    deliveryPending: options.defer,
-  });
-  const delivered = await deliverGateDecision(store, closed, launchersFor(ctx, process.env), {
-    defer: options.defer,
-  });
-  if (delivered.outcome) recordGateDelivery(store, gateId, delivered.outcome);
-  return { closed, delivered };
-}
-
-async function requireBotOperator(ctx: Ctx): Promise<BotOwner> {
-  assertConductorSession(ctx, 'bot 게이트');
-  const caller = await currentBotOwner();
-  if (!caller) throw new Error('Orca 운영 봇 채팅에서 실행해 주세요');
-  assertBotOwner(ctx.store.dir, caller);
-  return caller;
-}
-
-const DELIVERY_LABELS: Record<string, string> = {
-  pending: '대기 중(다음 tick이 전해요)',
-  delivered: '전달됨',
-  failed: '실패',
-  'host-action': '호스트 작업으로 넘김',
-  'no-worker': '받을 워커 없음',
-  unknown: '결과 확인 필요',
-  superseded: '새 결정 필요',
-};
-
-/** 결정과 워커 전달을 따로 싣는다. 승인했어도 워커가 아직 못 받았을 수 있어서다 */
-function botDecisionStatus(gate: Gate) {
-  const receipt = gate.receipt;
-  const delivery = receipt
-    ? (gate.deliveryOutcome ?? 'pending')
-    : gate.deliveryPending
-      ? 'pending'
-      : (gate.deliveryOutcome ?? 'unknown');
-  const nextAction = receipt ? approvalNextAction(gate) : undefined;
-  const processing = gate.workerReport
-    ? 'reported'
-    : gate.deliveryOutcome === 'no-worker'
-      ? 'no-worker'
-      : gate.deliveryOutcome === 'delivered' ||
-          gate.deliveryOutcome === 'unknown' ||
-          (gate.deliveryOutcome === 'superseded' && gate.hostOfferedAt)
-        ? 'unknown'
-        : gate.deliveryOutcome === 'superseded'
-          ? 'superseded'
-          : 'pending';
-  const source = gate.decisionSource;
-  const decided =
-    gate.decision === 'approved'
-      ? '승인'
-      : gate.decision === 'rejected'
-        ? '거절'
-        : gate.decision === 'superseded'
-          ? '사람 답 없이 닫음'
-          : gate.decision;
-  const approvalLabel =
-    gate.decisionVia?.kind === 'trusted-chat'
-      ? '채팅 문구 승인'
-      : source?.attestation
-        ? 'Orca 증빙'
-        : '서명';
-  return {
-    gateId: gate.id,
-    type: gate.type,
-    decision: gate.decision ?? 'open',
-    ...(gate.decisionBy ? { signer: gate.decisionBy } : {}),
-    ...(source ? { source } : {}),
-    ...(gate.decisionVia ? { via: gate.decisionVia } : {}),
-    delivery,
-    ...(receipt
-      ? {
-          decisionId: receipt.id,
-          deliveryId: receipt.deliveryId,
-          receivedAt: gate.resolvedAt,
-          gateApplication: 'applied',
-          appliedAt: gate.resolvedAt,
-          target: {
-            repo: receipt.repo,
-            prRef: receipt.prRef,
-            head: receipt.head,
-            base: receipt.base,
-          },
-          deliveryPending: gate.deliveryPending === true,
-          processing,
-          ...(gate.hostOfferedAt ? { hostOfferedAt: gate.hostOfferedAt } : {}),
-          ...(gate.workerReport ? { workerReport: gate.workerReport } : {}),
-          nextAction,
-        }
-      : {}),
-    ...(gate.deliveryAttempts
-      ? {
-          ...(receipt ? { deliveryAttempts: gate.deliveryAttempts } : {}),
-          ...(delivery !== 'delivered' ? { failedAttempts: gate.deliveryAttempts } : {}),
-        }
-      : {}),
-    ...(gate.deliveryDetail ? { deliveryDetail: gate.deliveryDetail } : {}),
-    ...(gate.decision
-      ? {
-          itemReport: [
-            `판단: ${decided}${gate.decisionBy ? ` (${approvalLabel} ${gate.decisionBy})` : ''}${source ? `, Orca 항목 ${source.item}의 답 ${source.answer}` : ''}`,
-            ...(receipt ? [`결정 접수 및 게이트 반영: ${gate.resolvedAt}`] : []),
-            `워커 전달: ${DELIVERY_LABELS[delivery] ?? delivery}${gate.deliveryAttempts ? `, 시도 ${gate.deliveryAttempts}번` : ''}`,
-            ...(gate.workerReport ? [`워커 처리 보고: ${gate.workerReport.ref}`] : []),
-            ...(gate.deliveryDetail ? [gate.deliveryDetail] : []),
-            ...(nextAction ? [nextAction] : []),
-          ].join('\n'),
-        }
-      : {}),
-  };
-}
-
-function approvalNextAction(gate: Gate): string | undefined {
-  switch (gate.deliveryOutcome) {
-    case 'superseded':
-      return '변경된 대상에 대해 새 결정을 접수해 주세요.';
-    case 'host-action':
-      return gate.hostOfferedAt
-        ? '같은 전달 ID로 처리 결과를 대조한 뒤 워커가 결과 참조를 남깁니다.'
-        : '호스트가 워커에 전달하고 워커가 전달 ID로 조회합니다.';
-    case 'unknown':
-      return gate.deliveryPending
-        ? '다음 tick이 같은 전달 ID로 Orca의 결과를 확인합니다.'
-        : '마지막 전달은 워커의 보고와 대조해 주세요.';
-    case 'failed':
-      return '다음 tick이 같은 결정으로 다시 시도합니다.';
-    case 'delivered':
-      return gate.workerReport ? undefined : '워커의 실제 처리 결과는 워커 보고에서 확인해 주세요.';
-    case 'no-worker':
-      return undefined;
-    default:
-      return '다음 tick이 전달 대상을 확인합니다.';
-  }
-}
-
-const GATE_REQUESTS: Partial<Record<Gate['type'], string>> = {
-  merge: '머지 승인 또는 거절',
-  'file-overlap': '같은 파일을 고치는 주문을 이어서 진행할지',
-  'review-manual-switch': '답글만 달린 PR을 다시 리뷰할지',
-};
-
-async function botGateEvidence(ctx: Ctx, target: BotGate) {
-  return target.ref
-    ? readMergeEvidence(target.ref, new GhAccounts(ctx.config.accounts))
-    : undefined;
-}
-
 export async function conductorBotGateCommand(
   gateId: string,
   opts: ConductorCommonOptions,
 ): Promise<void> {
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     const caller = await requireBotOperator(ctx);
-    const resolved = ctx.store.snapshot.gates[gateId];
-    if (resolved?.receipt) {
-      const { repo, prRef } = resolved.receipt;
-      return print({
-        ...botDecisionStatus(resolved),
-        type: resolved.type,
-        repo,
-        ...(prRef ? { pr: `https://github.com/${prRef.replace('#', '/pull/')}` } : {}),
-        request: GATE_REQUESTS[resolved.type],
-        reason: resolved.reason,
-        refs: resolved.refs,
-      });
-    }
-    const target = matchBotGate(ctx.store, gateId);
-    const { gate } = target;
-    const base = {
-      ...botDecisionStatus(gate),
-      type: gate.type,
-      repo: target.repo,
-      ...(target.title ? { title: target.title } : {}),
-      ...(target.url ? { pr: target.url } : {}),
-      request: GATE_REQUESTS[gate.type],
-      reason: gate.reason,
-      refs: gate.refs,
-    };
-    if (gate.status === 'resolved') return print(base);
-    // 승인자가 없으면 서명을 요구할 이유가 없다. 봇이 터미널 안내로 바로 가게 서명 재료를 싣지 않는다
-    const read = peekBotPolicy(ctx.store.dir);
-    const policy = 'policy' in read ? read.policy : undefined;
-    // 정책 파일이 깨졌으면 기본값인 채팅 승인으로 열지 않는다
-    const trusted =
-      'policy' in read && approvalPolicy(policy, target.repo) === 'trusted-chat'
-        ? {
-            approvalPolicy: 'trusted-chat' as const,
-            chatApproval: gate.chatApprovalOffer,
-            guidance: `chat-offer ${gate.id}로 ${target.ref ? 'PR과 HEAD를' : '게이트를'} 안내하고 <ID> 승인해줘 요청을 chat-decide로 처리해 주세요`,
-          }
-        : undefined;
-    // trusted-chat 레포에서 approverReady는 서명 경로를 함께 쓸 수 있는지만 뜻한다. 없어도 터미널로 보내지 않는다
-    if (trusted && !approverStatus(policy, gate.type, target.repo).ready)
-      return print({ ...base, approverReady: false, ...trusted });
-    const gap: ApproverGap | undefined =
-      'unreadable' in read ? 'unreadable' : approverStatus(policy, gate.type, target.repo).gap;
-    if (gap)
-      return print({
-        ...base,
-        approverReady: false,
-        approverGap: gap,
-        guidance: approverGuidance(gate, target.repo, gap),
-        terminal: {
-          approved: terminalResolveCommand(gate.id, 'approved'),
-          rejected: terminalResolveCommand(gate.id, 'rejected'),
-        },
-      });
-    const evidence = await botGateEvidence(ctx, target);
-    const issuer = await officialOrcaApprovalIssuer(caller);
-    print({
-      ...base,
-      approverReady: true,
-      ...trusted,
-      ...(evidence ? { evidence } : {}),
-      messages: {
-        approved: gateApprovalMessage(target, evidence?.head, 'approved', evidence?.base),
-        rejected: gateApprovalMessage(target, evidence?.head, 'rejected', evidence?.base),
-      },
-      orcaItem: {
-        binding: itemBinding(target, evidence?.head, evidence?.base),
-        options: issuer ? ['승인', '거절'] : [],
-        buttonApproval: issuer
-          ? {
-              enabled: true,
-              targetHash: orcaApprovalTargetHash(decisionTarget(ctx.store, target), evidence),
-            }
-          : { enabled: false, diagnostic: ORCA_APPROVAL_UNAVAILABLE },
-        answer: '첫 줄에 승인 또는 거절, 둘째 줄에 서명 <승인자-ID> <base64>',
-      },
-    });
+    print(await botGateView(ctx, caller, gateId));
   } catch (error) {
     exitWithError(error);
-  }
-}
-
-type BotDecision = { decision: 'approved' | 'rejected' } & (
-  | { signer: string; signature: string; source?: Gate['decisionSource'] }
-  | { issuer: OrcaApprovalIssuer; proof: unknown; source: NonNullable<Gate['decisionSource']> }
-  | { chatOffer: ChatApprovalOffer; owner: BotOwner; inputId: string }
-);
-
-type DecisionCall = { caller: BotOwner; request: BotDecision };
-
-function verifyBotDecision(
-  policy: Record<string, unknown> | undefined,
-  target: BotGate,
-  receiptTarget: string,
-  evidence: { head: string; base?: string } | undefined,
-  request: BotDecision,
-): {
-  id: string;
-  signer: string;
-  source?: Gate['decisionSource'];
-  via?: Extract<DecisionVia, { kind: 'trusted-chat' }>;
-  expiresAt?: number;
-} {
-  if ('chatOffer' in request) {
-    requireTrustedChat(policy, target.repo);
-    if (request.decision !== 'approved')
-      throw new InputError('운영 채팅 문구를 신뢰하는 경로는 승인만 처리해요');
-    const offer = verifyChatOffer(target.gate.chatApprovalOffer, request.owner, receiptTarget);
-    if (
-      offer.id !== request.chatOffer.id ||
-      offer.head !== evidence?.head ||
-      offer.base !== evidence?.base
-    )
-      throw new InputError('승인 안내가 바뀌었어요. 새 안내를 확인한 뒤 승인해 주세요');
-    return {
-      id: chatDecisionId(offer),
-      signer: `trusted-chat:${offer.botId}:${offer.chatId}`,
-      via: { kind: 'trusted-chat', offerId: offer.id, botId: offer.botId, chatId: offer.chatId },
-    };
-  }
-  const ready = assertApproverReady(policy, target.gate, target.repo);
-  if ('issuer' in request) {
-    const { issuer, proof, decision, source } = request;
-    const targetHash = orcaApprovalTargetHash(receiptTarget, evidence);
-    return verifyOrcaApproval(issuer, proof, { source, decision, target, targetHash }, ready);
-  }
-  verifyGateApproval(
-    ready,
-    target.gate.type,
-    target.repo,
-    request.signer,
-    gateApprovalMessage(target, evidence?.head, request.decision, evidence?.base),
-    request.signature,
-  );
-  return { ...request, id: decisionId(request.signer, request.signature) };
-}
-
-/**
- * 잠금 안에서 게이트와 승인 근거를 확인한다. 머지 결정은 GitHub HEAD까지 다시 읽어 승인 대상과 맞춘다.
- */
-async function applyBotDecision(
-  ctx: Ctx,
-  { caller, request }: DecisionCall,
-  gateId: string,
-  beforeTarget: string | undefined,
-  evidence: { head: string; base?: string } | undefined,
-  sameSource?: (gate: Gate) => boolean,
-) {
-  const lock = await waitForDecisionLock(ctx);
-  try {
-    assertBotOwner(ctx.store.dir, caller);
-    ctx.store.reload();
-    if ('chatOffer' in request) {
-      const matches = chatApprovalCandidates(
-        Object.values(ctx.store.snapshot.gates),
-        request.inputId,
-        caller,
-      );
-      if (matches.length !== 1 || matches[0]?.id !== gateId)
-        throw new InputError('승인 ID의 대상이 바뀌었어요. 어느 게이트인지 다시 확인해 주세요');
-    }
-    const existing = ctx.store.snapshot.gates[gateId];
-    if (existing?.status === 'resolved')
-      return {
-        ...botDecisionStatus(existing),
-        alreadyResolved: true,
-        ...(existing.receipt && 'signature' in request
-          ? {
-              sameDecision:
-                existing.decision === request.decision &&
-                existing.receipt.id === decisionId(request.signer, request.signature),
-            }
-          : {}),
-        ...(sameSource ? { sameAnswer: sameSource(existing) } : {}),
-      };
-    const current = matchBotGate(ctx.store, gateId);
-    const receiptTarget = decisionTarget(ctx.store, current);
-    if (receiptTarget !== beforeTarget)
-      throw new InputError('게이트나 PR이 바뀌었어요. 다시 확인해 주세요');
-    const head = evidence?.head;
-    const { decision } = request;
-    const approval = verifyBotDecision(
-      loadBotPolicy(ctx.store.dir),
-      current,
-      receiptTarget,
-      evidence,
-      request,
-    );
-    let checked: typeof evidence;
-    if (current.ref) {
-      const now = await botGateEvidence(ctx, current);
-      if (!now || !head || now.head !== head)
-        throw new InputError('PR HEAD가 바뀌었어요. 새 HEAD로 다시 승인받아 주세요');
-      if (evidence?.base !== now.base)
-        throw new InputError('PR의 base 브랜치가 바뀌었어요. 다시 확인해 주세요');
-      if (
-        current.gate.type === 'merge' &&
-        decision === 'approved' &&
-        (now.state !== 'OPEN' || now.draft)
-      )
-        throw new InputError('리뷰 준비가 끝난 열린 PR만 머지 승인할 수 있어요');
-      checked = now;
-    }
-    if (approval.expiresAt !== undefined && approval.expiresAt <= Date.now())
-      throw new InputError('Orca 승인 증빙의 유효기간을 벗어났어요');
-    const answer =
-      current.gate.type === 'merge' && checked && decision === 'approved'
-        ? `승인된 PR HEAD는 ${checked.head}입니다. 머지는 반드시 --match-head-commit ${checked.head}로 제한하세요. HEAD가 바뀌면 새 승인을 요청하세요.`
-        : undefined;
-    const closed = resolveGate(ctx.store, gateId, decision, answer, {
-      deliveryPending: true,
-      decisionBy: approval.signer,
-      receipt: decisionReceipt(ctx.store, current, approval.id, checked),
-      ...(approval.source ? { decisionSource: approval.source } : {}),
-      ...(approval.via ? { decisionVia: approval.via } : {}),
-    });
-    return { ...botDecisionStatus(closed), errors: [] };
-  } finally {
-    lock.release();
   }
 }
 
@@ -2585,112 +2124,14 @@ export async function conductorBotApprovalPolicyCommand(
   opts: ConductorCommonOptions & { mode: string; default?: boolean },
 ): Promise<void> {
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     const caller = await requireBotOperator(ctx);
-    if (opts.default ? repo !== undefined : repo === undefined)
-      throw new InputError('레포(owner/name)와 --default 중 하나만 주세요');
-    if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo))
-      throw new InputError('레포는 owner/name 형식이어야 해요');
-    const key = repo?.toLowerCase();
+    const key = approvalPolicyKey(repo, opts.default);
     const mode = oneOf<ApprovalPolicy>(opts.mode, ['signed', 'trusted-chat'], '--mode');
-    const lock = await waitForDecisionLock(ctx);
-    try {
-      assertBotOwner(ctx.store.dir, caller);
-      const policy = loadBotPolicy(ctx.store.dir) ?? {};
-      const previous = key ? approvalPolicy(policy, key) : defaultApprovalPolicy(policy);
-      const table = policy['approvalPolicy'] as Record<string, unknown> | undefined;
-      const legacy = policy['mergeApprovalPolicy'] as Record<string, unknown> | undefined;
-      // 예전 칸에 남은 같은 레포 값은 새 칸이 덮으므로 지워서 읽는 사람이 헷갈리지 않게 한다
-      const rest =
-        legacy && key && Object.hasOwn(legacy, key)
-          ? Object.fromEntries(Object.entries(legacy).filter(([k]) => k !== key))
-          : legacy;
-      const others = { ...policy };
-      delete others['mergeApprovalPolicy'];
-      writeJsonAtomic(
-        join(ctx.store.dir, BOT_POLICY_FILE),
-        {
-          ...others,
-          ...(rest && Object.keys(rest).length ? { mergeApprovalPolicy: rest } : {}),
-          ...(key
-            ? { approvalPolicy: { ...table, [key]: mode } }
-            : { defaultApprovalPolicy: mode }),
-        },
-        { mode: 0o600 },
-      );
-      print({
-        ...(key ? { repo: key } : { default: true }),
-        previous,
-        mode,
-        changedBy: `${caller.botId}:${caller.chatId}`,
-        trust:
-          mode === 'trusted-chat'
-            ? '운영 채팅 에이전트가 전달한 문구를 신뢰하고, 사람의 신원은 확인하지 않아요'
-            : '레포 승인자의 서명이나 Orca 증빙이 있어야 게이트를 닫아요',
-      });
-    } finally {
-      lock.release();
-    }
+    print(await setApprovalPolicy(ctx, caller, key, mode));
   } catch (error) {
     exitWithError(error);
   }
-}
-
-function chatOfferPr(prRef: string) {
-  return `https://github.com/${prRef.replace('#', '/pull/')}`;
-}
-
-/** 이 게이트 하나로만 좁혀지는 ID만 안내한다. 게이트 ID는 늘 남는다. */
-function chatOfferView(ctx: Ctx, gate: Gate, offer: ChatApprovalOffer) {
-  const gates = Object.values(ctx.store.snapshot.gates);
-  const owner = { botId: offer.botId, chatId: offer.chatId };
-  const ids = [
-    gate.id,
-    ...[gate.orderId, offer.item ? String(offer.item.number) : undefined].filter(
-      (id): id is string => {
-        if (!id) return false;
-        const matches = chatApprovalCandidates(gates, id, owner);
-        return matches.length === 1 && matches[0]!.id === gate.id;
-      },
-    ),
-  ];
-  return {
-    gateId: gate.id,
-    orderId: gate.orderId,
-    ids,
-    type: gate.type,
-    ...(offer.prRef
-      ? { pr: chatOfferPr(offer.prRef), head: offer.head, base: offer.base }
-      : { reason: gate.reason, refs: gate.refs }),
-    offerId: offer.id,
-    offeredAt: offer.offeredAt,
-    commands: ids.map((id) => `${id} 승인해줘`),
-  };
-}
-
-function assertOrcaItemInChat(
-  show: Awaited<ReturnType<typeof readOrcaItem>>,
-  caller: BotOwner,
-  number: number,
-  mismatch: string,
-  uid?: { expected: string; message?: string },
-) {
-  if (
-    show.item.number !== number ||
-    show.item.botId !== caller.botId ||
-    show.item.chatId !== caller.chatId
-  )
-    throw new InputError(mismatch);
-  if (uid && show.item.uid !== uid.expected) throw new InputError(uid.message ?? mismatch);
-}
-
-function openTrustedGate(ctx: Ctx, gateId: string) {
-  const target = matchBotGate(ctx.store, gateId);
-  if (target.gate.status !== 'open') throw new InputError('열린 게이트만 안내할 수 있어요');
-  if (target.gate.type === 'merge' && !target.ref)
-    throw new InputError('PR이 연결된 머지 게이트만 안내할 수 있어요');
-  requireTrustedChat(loadBotPolicy(ctx.store.dir), target.repo);
-  return { target, ref: target.ref, decision: decisionTarget(ctx.store, target) };
 }
 
 export async function conductorBotChatOfferCommand(
@@ -2698,204 +2139,21 @@ export async function conductorBotChatOfferCommand(
   opts: ConductorCommonOptions & { item?: string; refresh?: boolean },
 ): Promise<void> {
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     const caller = await requireBotOperator(ctx);
-    assertBotOwner(ctx.store.dir, caller);
-    const before = openTrustedGate(ctx, gateId);
-    const existing = before.target.gate.chatApprovalOffer;
-    if (existing && !opts.refresh) {
-      verifyChatOffer(existing, caller, before.decision);
-      if (opts.item !== undefined && String(existing.item?.number) !== opts.item)
-        throw new InputError('항목 연결을 바꾸려면 --refresh로 다시 안내해 주세요');
-      return print({ ...chatOfferView(ctx, before.target.gate, existing), reused: true });
-    }
-    // 인계 전 채팅의 항목은 새 채팅 소유가 아니라서 같은 채팅의 안내일 때만 연결을 이어받는다
-    const inherited =
-      existing?.item && existing.botId === caller.botId && existing.chatId === caller.chatId
-        ? existing.item
-        : undefined;
-    const itemNumber = opts.item ?? (inherited ? String(inherited.number) : undefined);
-    let number: number | undefined;
-    if (itemNumber !== undefined) {
-      number = Number(itemNumber);
-      if (!Number.isSafeInteger(number) || number <= 0 || String(number) !== itemNumber)
-        throw new InputError('--item은 Orca 항목 번호예요');
-    }
-    // 외부 CLI와 gh 호출은 서로 기다릴 이유가 없고 결정 잠금을 쥔 채 기다리지 않는다
-    const [show, evidence] = await Promise.all([
-      number === undefined ? undefined : readOrcaItem(number),
-      botGateEvidence(ctx, before.target),
-    ]);
-    let item: ChatApprovalOffer['item'];
-    if (show && number !== undefined) {
-      assertOrcaItemInChat(
-        show,
-        caller,
-        number,
-        '현재 운영 봇 채팅의 Orca 항목이 아니에요',
-        inherited?.number === number
-          ? {
-              expected: inherited.uid,
-              message: '연결한 Orca 항목의 UID가 바뀌었어요. 다른 항목을 확인해 연결해 주세요',
-            }
-          : undefined,
-      );
-      item = { number, uid: show.item.uid };
-    }
-    // PR이 걸린 게이트는 HEAD를 고정해 안내한다. 머지는 draft를 빼고 재리뷰 전환은 열린 PR이면 된다
-    if (before.ref) {
-      if (!evidence || evidence.state !== 'OPEN')
-        throw new InputError('열린 PR만 승인 안내를 할 수 있어요');
-      if (before.target.gate.type === 'merge' && evidence.draft)
-        throw new InputError('리뷰 준비가 끝난 열린 PR만 머지 승인 안내를 할 수 있어요');
-    }
-    const lock = await waitForDecisionLock(ctx);
-    try {
-      assertBotOwner(ctx.store.dir, caller);
-      ctx.store.reload();
-      const now = openTrustedGate(ctx, gateId);
-      if (
-        now.decision !== before.decision ||
-        now.target.gate.chatApprovalOffer?.id !== existing?.id
-      )
-        throw new InputError('안내 대상이 바뀌었어요. 다시 안내해 주세요');
-      const offer: ChatApprovalOffer = {
-        id: randomUUID(),
-        botId: caller.botId,
-        chatId: caller.chatId,
-        target: now.decision,
-        ...(now.ref && evidence
-          ? { prRef: now.ref, head: evidence.head, base: evidence.base }
-          : {}),
-        offeredAt: ctx.store.timestamp(),
-        ...(item ? { item } : {}),
-      };
-      ctx.store.append({ type: 'gate-chat-offered', gateId, at: offer.offeredAt, offer });
-      print(chatOfferView(ctx, now.target.gate, offer));
-    } finally {
-      lock.release();
-    }
+    print(await chatOffer(ctx, caller, gateId, opts));
   } catch (error) {
     exitWithError(error);
   }
-}
-
-type ChatOfferStatus =
-  | { ready: true; offer: ChatApprovalOffer; target: BotGate }
-  | { ready: false; reason: ChatOfferReason; message: string; target?: BotGate };
-
-/**
- * 이 채팅에서 안내한 열린 게이트이고 안내 뒤 대상이 그대로일 때만 바로 승인할 수 있다.
- * matchBotGate의 InputError(봇이 닫을 수 없거나 레포, PR 연결이 맞지 않는 게이트)는 unavailable로 돌리고
- * 정책 파일 오류는 단일 후보 경로처럼 그대로 던진다.
- */
-function chatOfferStatus(
-  ctx: Ctx,
-  gate: Gate,
-  caller: BotOwner,
-  policy: ReturnType<typeof loadBotPolicy>,
-): ChatOfferStatus {
-  if (gate.status !== 'open')
-    return { ready: false, reason: 'closed', message: '이미 결정한 게이트예요' };
-  let target: BotGate;
-  try {
-    target = matchBotGate(ctx.store, gate.id);
-  } catch (error) {
-    if (error instanceof InputError)
-      return { ready: false, reason: 'unavailable', message: error.message };
-    throw error;
-  }
-  if (approvalPolicy(policy, target.repo) !== 'trusted-chat')
-    return { ready: false, reason: 'policy-off', message: TRUSTED_CHAT_OFF, target };
-  const offer = gate.chatApprovalOffer;
-  const problem = chatOfferProblem(offer, caller, decisionTarget(ctx.store, target));
-  if (problem) return { ready: false, ...problem, target };
-  return { ready: true, offer: offer!, target };
-}
-
-const REFRESH_GUIDANCE =
-  '안내 뒤 대상이 바뀌었거나 다른 채팅에서 안내한 게이트예요. 변경을 확인하고 chat-offer --refresh로 다시 안내해 주세요';
-
-const AMBIGUOUS_GUIDANCE: Record<ChatOfferReason, string> = {
-  closed: '이미 닫힌 게이트만 남았어요. 후보마다 결정 상태를 확인해 주세요',
-  unavailable:
-    '레포를 알 수 없거나 PR이 연결되지 않았거나 PR이 주문 레포와 다른 게이트예요. 주문의 레포와 PR 연결을 확인해 주세요',
-  'policy-off':
-    '이 레포는 서명 승인을 쓰도록 설정돼 있어요. bot gate로 서명 승인 경로를 안내해 주세요',
-  'no-offer': '열린 게이트가 있지만 이 채팅에서 안내하지 않았어요. 먼저 chat-offer로 안내해 주세요',
-  'other-chat': REFRESH_GUIDANCE,
-  stale: REFRESH_GUIDANCE,
-};
-
-function ambiguousGuidance(statuses: ChatOfferStatus[]): string {
-  if (!statuses.length) return '해당 ID로 채팅 승인할 수 있는 게이트가 없어요';
-  if (statuses.some((status) => status.ready))
-    return '여러 게이트가 후보예요. 어느 게이트인지 확인하고 command 문구로 다시 요청해 주세요';
-  const reasons = new Set(statuses.flatMap((status) => (status.ready ? [] : [status.reason])));
-  const open = [...reasons].filter((reason) => reason !== 'closed');
-  if (!open.length) return AMBIGUOUS_GUIDANCE.closed;
-  const guidance = new Set(open.map((reason) => AMBIGUOUS_GUIDANCE[reason]));
-  if (guidance.size === 1) return [...guidance][0]!;
-  return '후보마다 막힌 이유가 달라요. 후보의 reason을 보고 확인할 게이트를 하나 골라 주세요';
-}
-
-function ambiguousCandidate(gate: Gate, status: ChatOfferStatus, caller: BotOwner) {
-  const offer = gate.chatApprovalOffer;
-  const ownOffer = offer?.botId === caller.botId && offer.chatId === caller.chatId;
-  const offeredPr = offer?.prRef && ownOffer ? chatOfferPr(offer.prRef) : undefined;
-  const pr = status.target?.url;
-  return {
-    gateId: gate.id,
-    orderId: gate.orderId,
-    type: gate.type,
-    status: gate.status,
-    ...(pr ? { pr } : {}),
-    ...(offeredPr && offeredPr !== pr ? { offeredPr } : {}),
-    ...(status.ready ? { command: `${gate.id} 승인해줘` } : { reason: status.reason }),
-  };
 }
 
 export async function conductorBotChatDecideCommand(
   opts: ConductorCommonOptions & { message: string },
 ): Promise<void> {
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     const caller = await requireBotOperator(ctx);
-    const id = chatApprovalId(opts.message);
-    const candidates = chatApprovalCandidates(Object.values(ctx.store.snapshot.gates), id, caller);
-    if (candidates.length !== 1) {
-      const policy = loadBotPolicy(ctx.store.dir);
-      const statuses = candidates.map((gate) => chatOfferStatus(ctx, gate, caller, policy));
-      return print({
-        status: candidates.length ? 'ambiguous' : 'not-found',
-        guidance: ambiguousGuidance(statuses),
-        candidates: candidates.map((gate, i) => ambiguousCandidate(gate, statuses[i]!, caller)),
-      });
-    }
-    const gate = candidates[0]!;
-    if (gate.status === 'resolved')
-      return print({ ...botDecisionStatus(gate), alreadyResolved: true });
-    const status = chatOfferStatus(ctx, gate, caller, loadBotPolicy(ctx.store.dir));
-    if (!status.ready) throw new InputError(status.message);
-    const { offer } = status;
-    if (offer.item && id === String(offer.item.number)) {
-      assertOrcaItemInChat(
-        await readOrcaItem(offer.item.number),
-        caller,
-        offer.item.number,
-        '안내한 Orca 항목이 바뀌었어요. 다시 확인해 주세요',
-        { expected: offer.item.uid },
-      );
-    }
-    print(
-      await applyBotDecision(
-        ctx,
-        { caller, request: { decision: 'approved', chatOffer: offer, owner: caller, inputId: id } },
-        gate.id,
-        offer.target,
-        offer.head ? { head: offer.head, base: offer.base } : undefined,
-      ),
-    );
+    print(await chatDecide(ctx, caller, opts.message));
   } catch (error) {
     exitWithError(error);
   }
@@ -2906,30 +2164,19 @@ export async function conductorBotDecideCommand(
   opts: ConductorCommonOptions & { decision: string; signer: string; signature: string },
 ): Promise<void> {
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     const caller = await requireBotOperator(ctx);
     const decision = oneOf<'approved' | 'rejected'>(
       opts.decision,
       ['approved', 'rejected'],
       '--decision',
     );
-    const target = ctx.store.snapshot.gates[gateId]?.receipt
-      ? undefined
-      : matchBotGate(ctx.store, gateId);
-    const beforeTarget = target ? decisionTarget(ctx.store, target) : undefined;
-    // 승인자가 없으면 GitHub를 읽기 전에 터미널 안내로 멈춘다. 잠금 안에서 한 번 더 본다
-    if (target?.gate.status === 'open')
-      assertApproverReady(loadBotPolicy(ctx.store.dir), target.gate, target.repo);
-    const evidence =
-      target?.gate.status === 'open' ? await botGateEvidence(ctx, target) : undefined;
     print(
-      await applyBotDecision(
-        ctx,
-        { caller, request: { decision, signer: opts.signer, signature: opts.signature } },
-        gateId,
-        beforeTarget,
-        evidence,
-      ),
+      await botDecide(ctx, caller, gateId, {
+        decision,
+        signer: opts.signer,
+        signature: opts.signature,
+      }),
     );
   } catch (error) {
     exitWithError(error);
@@ -2944,61 +2191,14 @@ export async function conductorBotItemDecideCommand(
   opts: ConductorCommonOptions & { item: string; question: string; answer: string },
 ): Promise<void> {
   try {
-    const ctx = open(opts);
+    const ctx = runContext(open(opts));
     const caller = await requireBotOperator(ctx);
-    const item = Number(opts.item);
-    if (!Number.isSafeInteger(item) || item <= 0) throw new Error('--item은 Orca 항목 번호예요');
-    const sameSource = (gate: Gate) =>
-      gate.decisionSource?.botId === caller.botId &&
-      gate.decisionSource.chatId === caller.chatId &&
-      gate.decisionSource.item === item &&
-      gate.decisionSource.question === opts.question &&
-      gate.decisionSource.answer === opts.answer;
-    const resolved = ctx.store.snapshot.gates[gateId];
-    const target = resolved?.receipt ? undefined : matchBotGate(ctx.store, gateId);
-    if (resolved?.status === 'resolved')
-      return print({
-        ...botDecisionStatus(resolved),
-        alreadyResolved: true,
-        sameAnswer: sameSource(resolved),
-      });
-    if (!target) throw new Error('결정할 게이트를 찾을 수 없어요');
-    const beforeTarget = decisionTarget(ctx.store, target);
-    assertApproverReady(loadBotPolicy(ctx.store.dir), target.gate, target.repo);
-    const evidence = await botGateEvidence(ctx, target);
-    const read = readItemDecision({
-      show: await readOrcaItem(item),
-      owner: caller,
-      item,
-      question: opts.question,
-      answer: opts.answer,
-      binding: itemBinding(target, evidence?.head, evidence?.base),
-    });
-    if (read.kind === 'signed') {
-      print(
-        await applyBotDecision(
-          ctx,
-          { caller, request: read },
-          gateId,
-          beforeTarget,
-          evidence,
-          sameSource,
-        ),
-      );
-      return;
-    }
-    const issuer = await officialOrcaApprovalIssuer(caller);
-    if (!issuer) throw new OrcaContractError();
-    const proof = await issuer.read(read.source);
     print(
-      await applyBotDecision(
-        ctx,
-        { caller, request: { ...read, issuer, proof } },
-        gateId,
-        beforeTarget,
-        evidence,
-        sameSource,
-      ),
+      await botItemDecide(ctx, caller, gateId, {
+        item: opts.item,
+        question: opts.question,
+        answer: opts.answer,
+      }),
     );
   } catch (error) {
     exitWithError(error);
