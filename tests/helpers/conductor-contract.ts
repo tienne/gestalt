@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { ARCHIVE_DIR } from '#conductor/conductor/archive.js';
 import { runCli, type CliResult } from './cli.js';
 
 /**
@@ -34,6 +35,18 @@ export function contractEnv(): ContractEnv {
 
 export function cleanupContractEnvs(): void {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+}
+
+/**
+ * 일일 보관을 `at`에 이미 돈 것으로 적어 둔다. 새 저장소의 첫 tick은 보관 뒤 1초를 기다리는데 그걸 건너뛴다.
+ * 파일 이름은 packages/conductor/src/conductor/archive.ts의 LAST_RUN_FILE이다. export되지 않아 여기 적는다
+ */
+export function skipDailyArchive(env: ContractEnv, at: Date): void {
+  mkdirSync(join(env.stateDir, ARCHIVE_DIR), { recursive: true });
+  writeFileSync(
+    join(env.stateDir, ARCHIVE_DIR, 'last-run.json'),
+    JSON.stringify({ at: at.toISOString() }),
+  );
 }
 
 /** `~/.gestalt/conductor.json` 자리에 사용자 컨덕터 설정을 둔다 */

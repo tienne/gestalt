@@ -18,6 +18,7 @@ import {
   failingGh,
   fakeOrca,
   shot,
+  skipDailyArchive,
   writeUserConductorConfig,
   type ContractEnv,
 } from '../../helpers/conductor-contract.js';
@@ -51,6 +52,13 @@ afterEach(() => {
 
 const TICK = ['tick', '--force', '--no-pr-watch', '--no-queue'];
 
+/** 일일 보관 블록을 안 보는 테스트의 저장소. 첫 tick의 보관 대기를 건너뛴다 */
+function quietEnv() {
+  const env = contractEnv();
+  skipDailyArchive(env, NOW);
+  return env;
+}
+
 /** 오르카 터미널 탭 안의 컨덕터 세션 */
 function session(env: ContractEnv, id: string, options: Parameters<typeof fakeOrca>[1] = {}) {
   return {
@@ -62,7 +70,7 @@ function session(env: ContractEnv, id: string, options: Parameters<typeof fakeOr
 
 describe('conductor tick 출력 계약', () => {
   it('할 일 없는 tick의 사람이 읽는 줄', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     expect(shot(await conductor(env, TICK), env, fixed)).toMatchInlineSnapshot(`
       {
         "status": 0,
@@ -124,7 +132,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('경고와 오류가 함께 나오는 tick의 줄 순서', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     writeUserConductorConfig(env, { maxConcurrentWorkers: 4 });
     const store = ConductorStore.open(env.stateDir);
     store.append({ type: 'tick', at: '2026-11-01T00:00:00.000Z' });
@@ -150,7 +158,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('감시 간격 안이면 건너뛴 줄 하나', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     await conductor(env, TICK);
     const r = await conductor(env, ['tick', '--no-pr-watch', '--no-queue']);
     expect(shot(r, env, fixed)).toMatchInlineSnapshot(`
@@ -165,7 +173,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('다른 tick이 잠금을 쥐고 있으면 건너뛴 이유를 싣는다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const lock = acquireLock(env.stateDir);
     if (!lock.ok) throw new Error('fixture lock');
     try {
@@ -218,7 +226,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('워커 세션이면 stderr 한 줄과 exit 1', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const r = await conductor(env, TICK, { GESTALT_CONDUCTOR_WORKER_ID: 'wrk-1' });
     expect(shot(r, env, fixed)).toMatchInlineSnapshot(`
       {
@@ -232,7 +240,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('워커 워크트리 안이면 stderr 한 줄과 exit 1', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const store = ConductorStore.open(env.stateDir);
     store.addOrder(order({ id: 'ord-w', status: 'running' }));
     store.startWorker(worker('ord-w', { id: 'wrk-w', kind: 'git-worktree', handle: env.cwd }));
@@ -248,7 +256,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('세션을 처음 등록한 tick만 탭 이름을 바꾸고 실패는 stderr 한 줄로 남긴다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const vars = session(env, S1, { renameExit: 3 });
     expect(shot(await conductor(env, TICK, vars), env, fixed)).toMatchInlineSnapshot(`
       {
@@ -274,7 +282,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('다른 컨덕터 세션이 돌고 있으면 새 세션은 거절하고 --take-over면 넘겨받는다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     await conductor(env, TICK, session(env, S1));
     expect(shot(await conductor(env, TICK, session(env, S2)), env, fixed)).toMatchInlineSnapshot(`
       {
@@ -311,7 +319,7 @@ describe('conductor tick 출력 계약', () => {
 
   it('인계한 이전 탭을 기한 뒤 닫으면 tick 끝에 결과 줄을 싣는다', async () => {
     for (const closeExit of [0, 1]) {
-      const env = contractEnv();
+      const env = quietEnv();
       const handedAt = new Date(NOW.getTime() - 700_000);
       registerSession(env.stateDir, OLD, '/w', new Date(handedAt.getTime() - 60_000));
       recordHandoff(env.stateDir, OLD, {
@@ -349,7 +357,7 @@ describe('conductor tick 출력 계약', () => {
   });
 
   it('인계한 세션의 tick은 거절한다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     registerSession(env.stateDir, S1, '/w', new Date(NOW.getTime() - 60_000));
     recordHandoff(env.stateDir, S1, {
       at: NOW.toISOString(),
@@ -371,7 +379,7 @@ describe('conductor tick 출력 계약', () => {
 
 describe('conductor wait 출력 계약', () => {
   it('--max-wait-sec가 범위 밖이면 stderr 한 줄과 exit 1', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const r = await conductor(env, ['wait', '--max-wait-sec', '0']);
     expect(shot(r, env, fixed)).toMatchInlineSnapshot(`
       {
@@ -385,7 +393,7 @@ describe('conductor wait 출력 계약', () => {
   });
 
   it('할 일이 생긴 tick에서 끝나면 이유와 tick 줄을 낸다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const queue = join(env.stateDir, 'queue');
     mkdirSync(queue, { recursive: true });
     writeFileSync(join(queue, 'broken.json'), '{"repo"');
@@ -484,7 +492,7 @@ describe('conductor wait 출력 계약', () => {
   });
 
   it('워커 세션이면 stderr 한 줄과 exit 1', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const r = await conductor(env, ['wait', '--max-wait-sec', '60'], {
       GESTALT_CONDUCTOR_WORKER_ID: 'wrk-1',
     });
@@ -500,7 +508,7 @@ describe('conductor wait 출력 계약', () => {
   });
 
   it('세션 id 없는 wait는 살아 있는 컨덕터의 감시를 못 가져간다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     await conductor(env, TICK, session(env, S1));
     const r = await conductor(env, ['wait', '--max-wait-sec', '60', '--no-pr-watch']);
     expect(shot(r, env, fixed)).toMatchInlineSnapshot(`
@@ -535,7 +543,7 @@ describe('conductor handoff 출력 계약', () => {
   }
 
   it('탭 이름 바꾸기가 실패하면 --json이어도 stderr에 한 줄씩 남긴다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const r = await conductor(
       env,
       ['handoff', '--notes-file', notes(env), '--json'],
@@ -569,7 +577,7 @@ describe('conductor handoff 출력 계약', () => {
   });
 
   it('사람이 읽는 출력은 인계 파일과 띄운 결과 두 줄', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const r = await conductor(env, ['handoff', '--notes-file', notes(env)], chatSession(env, 4));
     expect(shot(r, env, fixed)).toMatchInlineSnapshot(`
       {
@@ -587,7 +595,7 @@ describe('conductor handoff 출력 계약', () => {
   });
 
   it('오르카 없이 파일만 쓰면 탭 이름을 건드리지 않는다', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const r = await conductor(env, ['handoff', '--notes-file', notes(env), '--no-launch'], {
       CLAUDE_CODE_SESSION_ID: S1,
     });
@@ -604,7 +612,7 @@ describe('conductor handoff 출력 계약', () => {
   });
 
   it('세션 id를 모르면 stderr 한 줄과 exit 1', async () => {
-    const env = contractEnv();
+    const env = quietEnv();
     const r = await conductor(env, ['handoff', '--notes-file', notes(env)]);
     expect(shot(r, env, fixed)).toMatchInlineSnapshot(`
       {
