@@ -1,5 +1,5 @@
 /**
- * `src/cli/commands/conductor.ts`가 내보내는 이름을 고정한다. 패키지로 옮기면서 이 파일이 재내보내기만 남아도
+ * `src/cli/commands/conductor.ts`가 내보내는 이름을 고정한다. 이 파일이 재내보내기만 남아도
  * 지금 쓰는 이름은 그대로 있어야 한다. 이름이 늘어나는 건 막지 않는다.
  */
 import { resolve } from 'node:path';

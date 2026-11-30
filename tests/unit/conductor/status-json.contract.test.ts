@@ -1,6 +1,5 @@
 /**
- * `gestalt conductor status`의 출력을 고정한다. 컨덕터 로직을 packages/conductor로 옮기는 동안
- * JSON 키 집합과 값, 사람이 읽는 줄이 그대로인지 본다.
+ * `gestalt conductor status`의 JSON 키 집합과 값, 사람이 읽는 줄을 고정한다.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
