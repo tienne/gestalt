@@ -65,6 +65,10 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 
 ## 규칙 위치
 
-규칙은 `eslint-rules/module-boundaries.js`에 있고 `eslint.config.js`가 `src/**/*.ts`와 `packages/*/src/**/*.ts`에 건다. `pnpm gate`의 lint 단계가 돈다. 정적 import와 export, 동적 `import()`, 타입 import, `require`, `@/` 별칭, `#core/`와 `#engine/` 접두어까지 본다. 패키지를 새로 떼면 `eslint.config.js`의 `packages` 옵션에 접두어와 경로를 넣는다.
+규칙은 `eslint-rules/module-boundaries.js`에 있고 `eslint.config.js`가 `src/**/*.ts`와 `packages/*/src/**/*.ts`에 건다. `pnpm gate`의 lint 단계가 돈다. 정적 import와 export, 동적 `import()`, 타입 import, `require`와 `import x = require()`, `@/` 별칭, `#core/`와 `#engine/` 접두어까지 본다. 패키지를 새로 떼면 `eslint.config.js`의 `packages` 옵션에 접두어와 경로를 넣는다. 접두어 이름(`#core/`면 core)이 그 패키지가 가진 그룹이다.
+
+- `@gestalt/core`나 `@gestalt/engine`처럼 워크스페이스 패키지 이름으로 부르면 걸린다. 이름으로 부르면 루트 `imports`를 안 거쳐서 빌드 산출물에서 안 풀린다. 접두어로 부른다.
+- 패키지가 가진 그룹의 디렉토리는 그 패키지 `src` 아래에서만 그룹으로 본다. 루트 `src`에 `core/`를 새로 만들면 core가 아니라 그룹에 없는 디렉토리로 걸린다.
+- 패키지 안에서 루트 `src`를 상대 경로나 `@/` 별칭으로 부르면 걸린다. 패키지는 루트 `src`보다 아래 층이다.
 
 예외 목록은 없다. 걸리면 위 방법으로 고친다. `src`나 `packages/*/src` 아래에 디렉토리를 새로 만들면 그룹에 없다는 오류가 나는데, 이때는 `MODULE_GROUPS`와 이 문서의 표에 같이 넣는다.
