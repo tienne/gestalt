@@ -39,13 +39,16 @@ export default tseslint.config(
     },
   },
   {
-    // src 그룹 사이 import 방향. 예외 목록은 두지 않는다 (docs/module-boundaries.md)
-    files: ['src/**/*.ts'],
+    // src와 packages/*/src 그룹 사이 import 방향. 예외 목록은 두지 않는다 (docs/module-boundaries.md)
+    files: ['src/**/*.ts', 'packages/*/src/**/*.ts'],
     plugins: { 'gestalt-local': gestaltLocal },
     rules: {
       'gestalt-local/module-boundaries': [
         'error',
-        { srcRoot: fileURLToPath(new URL('./src', import.meta.url)) },
+        {
+          srcRoot: fileURLToPath(new URL('./src', import.meta.url)),
+          packages: { '#core/': fileURLToPath(new URL('./packages/core/src', import.meta.url)) },
+        },
       ],
     },
   },

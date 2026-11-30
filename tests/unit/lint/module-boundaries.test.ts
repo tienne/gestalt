@@ -12,6 +12,9 @@ const SRC = '/repo/src';
 const tester = new RuleTester({ languageOptions: { parser: tseslint.parser } });
 const options = [{ srcRoot: SRC }];
 const at = (file: string) => `${SRC}/${file}`;
+const CORE = '/repo/packages/core/src';
+const pkgOptions = [{ srcRoot: SRC, packages: { '#core/': CORE } }];
+const inCore = (file: string) => `${CORE}/${file}`;
 
 tester.run('module-boundaries', moduleBoundariesRule, {
   valid: [
@@ -27,8 +30,37 @@ tester.run('module-boundaries', moduleBoundariesRule, {
     { code: "import { b } from '../../benchmarks/a.js';", filename: at('mcp/a.ts'), options },
     // src 밖 파일은 검사하지 않는다
     { code: "import { a } from '../src/cli/a.js';", filename: '/repo/scripts/a.ts', options },
+    // 떼어낸 패키지는 접두어로 부르고 패키지 안에서는 상대 경로를 쓴다
+    {
+      code: "import { a } from '#core/utils/a.js';",
+      filename: at('execute/a.ts'),
+      options: pkgOptions,
+    },
+    {
+      code: "import { a } from '../utils/a.js';",
+      filename: inCore('core/a.ts'),
+      options: pkgOptions,
+    },
   ],
   invalid: [
+    {
+      code: "import { a } from '../../packages/core/src/utils/a.js';",
+      filename: at('execute/a.ts'),
+      options: pkgOptions,
+      errors: [{ messageId: 'crossPackage' }],
+    },
+    {
+      code: "import { a } from '../../../../src/execute/a.js';",
+      filename: inCore('core/a.ts'),
+      options: pkgOptions,
+      errors: [{ messageId: 'upward' }],
+    },
+    {
+      code: "import { a } from './b.js';",
+      filename: inCore('new-dir/a.ts'),
+      options: pkgOptions,
+      errors: [{ messageId: 'unclassified' }],
+    },
     {
       code: "import { a } from '../mcp/a.js';",
       filename: at('execute/a.ts'),
