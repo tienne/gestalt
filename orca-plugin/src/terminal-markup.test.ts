@@ -472,3 +472,36 @@ test('옛 CLI면 유형별 줄과 이름표 없이 전체 슬롯만 그린다', 
   lacks(html, 'class="wc"')
   lacks(html, 'kv slot')
 })
+
+test('카드 없는 게이트는 주문 제목과 상태를 띄우고 데스크톱에서만 주문 번호 복사 버튼을 단다', () => {
+  const v = view([], {
+    gates: [{ id: 'gate-a', type: 'merge', orderId: 'ord-done', reason: 'PR 머지', orderTitle: '<b>끝난</b> 작업', orderStatus: 'done' }]
+  })
+  const desk = terminalMarkup(v, { now: NOW, interactive: true, private: true })
+  has(desk, '<div class="w gate-only"><div class="t"><div class="tid-row"><span class="tid">ord-done</span><span class="wc">끝남</span><button class="copy" data-copy="ord-done"')
+  has(desk, 'aria-label="주문 번호 ord-done 복사" title="주문 번호 복사">복사</button></div><span class="ttl">&lt;b&gt;끝난&lt;/b&gt; 작업</span></div>')
+  // 카드처럼 두 번 눌러 이동하는 속성은 안 붙어서 복사 버튼 클릭이 다른 동작을 안 일으킨다
+  lacks(desk, 'data-open')
+  lacks(desk, 'data-go=')
+  const web = terminalMarkup(v, { now: NOW, interactive: false, private: false })
+  has(web, '<span class="tid">ord-done</span><span class="wc">끝남</span></div><span class="ttl">&lt;b&gt;끝난&lt;/b&gt; 작업</span>')
+  lacks(web, 'data-copy')
+})
+
+test('주문 없는 컨덕터 게이트는 라벨과 게이트 id를 띄우고 복사 버튼은 게이트 id를 복사한다', () => {
+  const v = view([], { gates: [{ id: 'gate-free', type: 'no-procedure', orderId: null, reason: '절차 없음' }] })
+  const desk = terminalMarkup(v, { now: NOW, interactive: true, private: true })
+  has(desk, '<span class="tid">gate-free</span><span class="wc">컨덕터 게이트</span><button class="copy" data-copy="gate-free" data-focus="copy-gate:gate-free" aria-label="게이트 id gate-free 복사" title="게이트 id 복사">복사</button>')
+  lacks(desk, '주문 번호')
+  const web = terminalMarkup(v, { now: NOW, interactive: false, private: false })
+  has(web, '<span class="tid">gate-free</span><span class="wc">컨덕터 게이트</span></div>')
+  lacks(web, 'data-copy')
+})
+
+test('옛 CLI가 주문 제목과 상태를 안 주면 카드 없는 게이트는 주문 번호와 복사 버튼만 그린다', () => {
+  const v = view([], { gates: [{ id: 'gate-old', type: 'merge', orderId: 'ord-old', reason: 'PR 머지' }] })
+  const desk = terminalMarkup(v, { now: NOW, interactive: true, private: true })
+  has(desk, '<div class="tid-row"><span class="tid">ord-old</span><button class="copy" data-copy="ord-old"')
+  lacks(desk, 'class="wc"')
+  lacks(desk, 'class="ttl"')
+})

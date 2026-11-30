@@ -343,3 +343,19 @@ test('parseStatus는 리뷰 집계를 수가 맞을 때만 싣고 키가 없는 
   assert.deepEqual(reviews, [undefined, review, null, null, null, null, noRound, noRound])
   assert.equal('review' in raw.orders[0]!.work!, false)
 })
+
+test('게이트의 주문 제목과 상태는 문자열일 때만 싣고 옛 CLI면 필드를 안 만든다', () => {
+  const raw = parseStatus({
+    lastTickAt: null,
+    orders: [],
+    gates: [
+      { id: 'g1', type: 'merge', orderId: 'a', reason: '', orderTitle: '끝난 작업', orderStatus: 'done' },
+      { id: 'g2', type: 'no-procedure', orderId: null, reason: '' },
+      { id: 'g3', type: 'merge', orderId: 'c', reason: '', orderTitle: 3 }
+    ]
+  })
+  assert.deepEqual(raw.gates[0], { id: 'g1', type: 'merge', orderId: 'a', reason: '', orderTitle: '끝난 작업', orderStatus: 'done' })
+  assert.equal('orderTitle' in raw.gates[1]!, false)
+  assert.equal('orderStatus' in raw.gates[1]!, false)
+  assert.equal('orderTitle' in raw.gates[2]!, false)
+})

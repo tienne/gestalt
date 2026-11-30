@@ -3,7 +3,7 @@
 // 주문 제목이나 게이트 사유는 지라나 PR에서 온 바깥 글이라 전부 esc를 거친다.
 import { esc } from './html'
 import { statusVars } from './palette'
-import { displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo } from './model'
+import { displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
 import type { AgentState, ConductorView, EventView, OrderView, WorkerLive, WorkView } from './protocol'
 import { canReachWorker, clock, duration, eventText, gateLabel, groupByRepo, lookup, orderWaitText, reviewText, slotText, terminalModel, waitText, workerEnded, type ApprovalEntry, type Card, type GateItem, type TerminalModel } from './terminal-model'
 
@@ -74,6 +74,11 @@ function goButton(orderId: string): string {
 /** 주문 번호 옆의 복사 버튼. 웹 페이지에는 누를 스크립트가 없어 싣지 않는다 */
 function copyOrderButton(orderId: string): string {
   return `<button class="copy" data-copy="${esc(orderId)}" data-focus="${esc(`copy:${orderId}`)}" aria-label="${esc(`주문 번호 ${orderId} 복사`)}" title="주문 번호 복사">복사</button>`
+}
+
+/** 주문 없는 컨덕터 게이트의 복사 버튼. gestalt conductor gate resolve에 넘기는 게이트 id를 복사한다 */
+function copyGateButton(gateId: string): string {
+  return `<button class="copy" data-copy="${esc(gateId)}" data-focus="${esc(`copy-gate:${gateId}`)}" aria-label="${esc(`게이트 id ${gateId} 복사`)}" title="게이트 id 복사">복사</button>`
 }
 
 function prUrl(ref: string): string | undefined {
@@ -294,10 +299,25 @@ function card(c: Card, v: ConductorView, opts: TerminalMarkupOptions, gates?: re
   return `<div class="w ${c.kind}${canOpen ? ' openable' : ''}"${attrs}>${body}</div>`
 }
 
-/** 주문 카드가 없는 게이트. 컨덕터 게이트이거나 화면에 없는 주문의 게이트다 */
-function gateOnly(e: ApprovalEntry, showPrivate: boolean): string {
+/**
+ * 주문 카드가 없는 게이트. 컨덕터 게이트이거나 화면에 없는 주문(끝난 주문 등)의 게이트다.
+ * 제목과 상태는 CLI가 실어 줄 때만 띄우고, 옛 CLI면 지금처럼 주문 번호만 남는다
+ */
+function gateOnly(e: ApprovalEntry, opts: TerminalMarkupOptions): string {
   const g = e.gates[0]!.gate
-  return `<div class="w gate-only">${join(g.orderId && div('t', div('tid-row', span('tid', g.orderId))), gateLines(e.gates, showPrivate))}</div>`
+  const head = g.orderId
+    ? div(
+        't',
+        div(
+          'tid-row',
+          span('tid', g.orderId),
+          g.orderStatus && span('wc', STATUS_LABEL[g.orderStatus] ?? g.orderStatus),
+          opts.interactive && copyOrderButton(g.orderId)
+        ),
+        g.orderTitle && span('ttl', g.orderTitle)
+      )
+    : div('t', div('tid-row', span('tid', g.id), span('wc', '컨덕터 게이트'), opts.interactive && copyGateButton(g.id)))
+  return `<div class="w gate-only">${join(head, gateLines(e.gates, opts.private))}</div>`
 }
 
 /** 대기와 끝남 칸의 한 줄. 상세는 펼칠 수 있고, 워커에 닿을 수 있는 줄만 두 번 누르거나 Enter로 워커로 간다(끝남 칸 줄은 안 간다) */
@@ -337,7 +357,7 @@ function lanes(m: TerminalModel, v: ConductorView, opts: TerminalMarkupOptions):
       laneHead('approval', m.approval.length),
       m.approval.length === 0
         ? div('muted lane-empty', '사람 확인을 기다리는 게이트가 없어요.')
-        : div('workers', ...m.approval.map((e) => (e.card ? card(e.card, v, opts, e.gates) : gateOnly(e, opts.private))))
+        : div('workers', ...m.approval.map((e) => (e.card ? card(e.card, v, opts, e.gates) : gateOnly(e, opts))))
     )}</section>`,
     `<section class="lane running" data-key="lane:running">${join(
       laneHead('running', m.running.length),
