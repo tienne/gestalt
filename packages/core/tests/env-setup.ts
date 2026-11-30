@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// 루트 tests/env-setup.ts에서 core 테스트가 쓰는 것만 옮겼다. 루트에서 돌 때는 루트 파일이 대신 걸린다.
-// 사용자 홈을 안 건드리게 GESTALT_HOME을 워커 번호별 임시 자리로 돌린다
+// 패키지만 따로 돌 때도 테스트가 사용자 홈을 안 건드리게 GESTALT_HOME을 임시 자리로 돌린다.
+// 파일이 병렬로 돌면 워커끼리 홈을 같이 쓰다 서로 덮어써서 워커 번호로 나눈다
 const home = resolve('.gestalt-test', `home-${process.env['VITEST_POOL_ID'] ?? '0'}`);
 mkdirSync(home, { recursive: true });
 process.env['GESTALT_HOME'] = home;

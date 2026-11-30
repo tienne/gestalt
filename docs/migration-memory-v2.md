@@ -102,7 +102,7 @@ console.log('Migration complete:', memory.architectureDecisions.length, 'entries
 
 ## 관련 파일
 
-- `src/core/types.ts` — `ArchitectureDecision` 인터페이스 정의
-- `src/memory/project-memory-store.ts` — 자동 마이그레이션 로직 (`read()`)
-- `src/memory/memory-context-injector.ts` — `MemoryContext` 타입 및 포맷 업데이트
+- `packages/core/src/core/types.ts` — `ArchitectureDecision` 인터페이스 정의
+- `packages/core/src/memory/project-memory-store.ts` — 자동 마이그레이션 로직 (`read()`)
+- `packages/core/src/memory/memory-context-injector.ts` — `MemoryContext` 타입 및 포맷 업데이트
 - `src/mcp/tools/review-passthrough.ts` — `addArchitectureDecision()` 호출부 업데이트
