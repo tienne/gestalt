@@ -25,8 +25,8 @@ Gestalt TypeScript 프로젝트의 아키텍처를 깊이 이해하고, 요청�
 4. packages/engine/src/*/passthrough-engine.ts — Passthrough 비즈니스 로직
 5. src/mcp/tools/*.ts         — MCP 핸들러 (switch case 추가)
 6. src/mcp/schemas.ts         — Zod 입력 스키마
-7. tests/unit/**/*.test.ts    — 단위 테스트
-8. tests/integration/*.test.ts — 통합 테스트 (필요 시)
+7. packages/*/tests/unit/**/*.test.ts, tests/unit/**/*.test.ts — 단위 테스트 (배치 기준은 docs/module-boundaries.md)
+8. packages/*/tests/integration/*.test.ts, tests/integration/*.test.ts — 통합 테스트 (필요 시)
 ```
 
 ## 작업 원칙

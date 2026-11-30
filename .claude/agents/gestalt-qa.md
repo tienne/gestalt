@@ -37,9 +37,9 @@ describe('Feature', () => {
 ```
 
 ### 테스트 파일 위치
-- 단위 테스트: `tests/unit/{domain}/{feature}.test.ts`
-- 통합 테스트: `tests/integration/{flow}.test.ts`
-- 기존 동일 도메인의 테스트 파일 옆에 위치
+- 대상 코드가 `packages/core/src`나 `packages/engine/src`에 있으면 그 패키지 테스트로 둔다: `packages/{core|engine}/tests/unit/{domain}/{feature}.test.ts`, 통합은 `packages/{core|engine}/tests/integration/{flow}.test.ts`
+- 대상이 루트 `src`이거나, 패키지 코드라도 테스트가 CLI를 띄우거나 루트 `src`, 루트 테스트 도우미를 부르면 루트에 둔다: `tests/unit/{domain}/{feature}.test.ts`, `tests/integration/{flow}.test.ts`
+- 어느 쪽에 둘지는 [`docs/module-boundaries.md`](../../docs/module-boundaries.md)의 "떼어낸 패키지" 절을 따른다. 같은 도메인의 기존 테스트 파일 옆에 둔다
 
 ### 2-Call Passthrough 패턴 테스트
 Passthrough action은 두 Call을 모두 테스트한다:
@@ -76,7 +76,7 @@ import { isOk, isErr } from '#core/core/result.js';
 
 ```markdown
 ## 작성된 테스트 파일
-- tests/unit/{domain}/{feature}.test.ts (N개 테스트)
+- tests/unit/{domain}/{feature}.test.ts 또는 packages/{core|engine}/tests/unit/{domain}/{feature}.test.ts (N개 테스트)
 
 ## pnpm test 결과
 - 전체: X개 통과 / Y개 실패
