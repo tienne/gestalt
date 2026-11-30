@@ -1,21 +1,21 @@
 # 모듈 경계
 
-소스 최상위 디렉토리를 패키지 단위(그룹)로 묶고 묶음 사이 import 방향을 lint로 막는다. 경계를 먼저 지켜 두면 그룹을 `packages/` 아래로 옮기기만 해도 패키지가 나뉜다. 지금은 core 그룹만 `packages/core`로 떼어냈고 나머지는 루트 `src`에 있다.
+소스 최상위 디렉토리를 패키지 단위(그룹)로 묶고 묶음 사이 import 방향을 lint로 막는다. 경계를 먼저 지켜 두면 그룹을 `packages/` 아래로 옮기기만 해도 패키지가 나뉜다. 지금은 core 그룹을 `packages/core`로, engine 그룹을 `packages/engine`으로 떼어냈고 나머지는 루트 `src`에 있다.
 
 ## 그룹
 
-| 그룹       | 층  | 디렉토리                                                                                                          |
-| ---------- | --- | ----------------------------------------------------------------------------------------------------------------- |
-| core       | 0   | `packages/core/src` 아래 core, utils, events, resilience, llm, memory, registry, gestalt                          |
-| engine     | 1   | interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync |
-| code-graph | 2   | code-graph, knowledge-base, graph-viz                                                                             |
-| conductor  | 2   | conductor, conductor-web                                                                                          |
-| peer       | 2   | peer                                                                                                              |
-| local-pr   | 2   | local-pr, local-pr-web                                                                                            |
-| viewer     | 2   | digest, lens, visual-system, architecture, research                                                               |
-| apps       | 3   | cli, mcp, `src/index.ts`                                                                                          |
+| 그룹       | 층  | 디렉토리                                                                                                                                     |
+| ---------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| core       | 0   | `packages/core/src` 아래 core, utils, events, resilience, llm, memory, registry, gestalt                                                     |
+| engine     | 1   | `packages/engine/src` 아래 interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync |
+| code-graph | 2   | code-graph, knowledge-base, graph-viz                                                                                                        |
+| conductor  | 2   | conductor, conductor-web                                                                                                                     |
+| peer       | 2   | peer                                                                                                                                         |
+| local-pr   | 2   | local-pr, local-pr-web                                                                                                                       |
+| viewer     | 2   | digest, lens, visual-system, architecture, research                                                                                          |
+| apps       | 3   | cli, mcp, `src/index.ts`                                                                                                                     |
 
-core를 뺀 그룹은 루트 `src` 아래 디렉토리다. graph-viz는 코드 그래프를 그리는 뷰어라 code-graph 그룹에 넣었다. `bin/`은 `src` 밖이라 규칙이 보지 않지만 apps처럼 아무 그룹이나 import해도 된다.
+core와 engine을 뺀 그룹은 루트 `src` 아래 디렉토리다. graph-viz는 코드 그래프를 그리는 뷰어라 code-graph 그룹에 넣었다. `bin/`은 `src` 밖이라 규칙이 보지 않지만 apps처럼 아무 그룹이나 import해도 된다.
 
 ## 방향
 
@@ -29,15 +29,21 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 
 ## 떼어낸 패키지
 
-`packages/core`는 pnpm 워크스페이스 패키지(`@gestalt/core`, private)다. npm에는 따로 안 나가고 `@tienne/gestalt` 하나에 함께 실린다.
+`packages/core`(`@gestalt/core`)와 `packages/engine`(`@gestalt/engine`)은 pnpm 워크스페이스 패키지이고 둘 다 private이다. npm에는 따로 안 나가고 `@tienne/gestalt` 하나에 함께 실린다.
 
-- 패키지 밖에서는 `#core/` 접두어로 부른다. `import { getVersion } from '#core/core/version.js'`처럼 쓴다. 루트 `package.json`의 `imports`가 이 접두어를 `./packages/core/src/*`로 잇는다.
+| 패키지            | 접두어     | 루트 `imports`            |
+| ----------------- | ---------- | ------------------------- |
+| `packages/core`   | `#core/`   | `./packages/core/src/*`   |
+| `packages/engine` | `#engine/` | `./packages/engine/src/*` |
+
+- 패키지 밖에서는 접두어로 부른다. `import { getVersion } from '#core/core/version.js'`처럼 쓴다. 루트 `package.json`의 `imports`가 접두어를 위 표의 경로로 잇는다.
 - 패키지 밖에서 `../packages/core/src/...` 같은 상대 경로로 부르면 lint에 걸린다. 패키지 안에서는 지금처럼 상대 경로를 쓴다.
-- 빌드하면 `dist/src`와 `dist/packages/core/src`가 나란히 생기고 postbuild가 `package.json`을 `dist/`에 복사한다. 그래서 같은 `imports` 매핑이 빌드 산출물과 설치된 패키지에서도 풀린다. 번들러는 쓰지 않는다.
-- `packages/core/tsconfig.json`은 그 패키지 `src`만 검사한다. core가 루트 `src`를 부르면 이 검사에서 바로 깨진다. Nx에서는 `@gestalt/core`의 typecheck 타깃으로 돈다.
-- Nx는 `#core/` import를 의존으로 못 읽는다. 그래서 루트 `package.json`의 `nx.implicitDependencies`에 `@gestalt/core`를 적어 둔다.
-- core가 쓰는 서드파티 의존성은 `packages/core/package.json`에 선언한다. core는 따로 설치되지 않고 루트 패키지에 실려 나가므로 같은 의존성을 루트 `package.json`에도 같은 범위로 둔다. 한쪽만 고치면 `tests/unit/workspace/core-package-deps.test.ts`가 실패한다. core 소스가 선언 안 한 패키지를 import해도 같은 테스트가 잡는다.
-- core 테스트는 `packages/core/tests`에 있다. 패키지 안에서 `pnpm test`로 따로 돌 수 있고 루트 `pnpm test`와 CI도 함께 돈다. 테스트가 CLI를 띄우거나 루트 `src`, 루트 테스트 도우미를 부르면 core 테스트가 아니므로 루트 `tests`에 둔다.
+- engine은 core를 `#core/`로 부른다. 이때는 가장 가까운 `packages/engine/package.json`의 `imports`가 풀리는데, Node는 `imports` 대상에 `../`를 허용하지 않는다. 그래서 `#core/*`를 `@gestalt/core/src/*`로 잇고 engine `dependencies`에 `"@gestalt/core": "workspace:*"`를 둔다. core는 `exports`의 `./src/*`로 이 경로를 연다.
+- 빌드하면 `dist/src`와 `dist/packages/core/src`, `dist/packages/engine/src`가 나란히 생기고 postbuild가 루트 `package.json`을 `dist/`에 복사한다. `dist` 안에는 패키지별 `package.json`이 없어서 engine 파일도 루트 `imports`로 풀린다. 그래서 같은 매핑이 빌드 산출물과 설치된 패키지에서도 풀린다. 번들러는 쓰지 않는다.
+- 패키지마다 `tsconfig.json`이 그 패키지 `src`만 검사한다. 패키지가 루트 `src`를 부르면 이 검사에서 바로 깨진다. Nx에서는 각 패키지의 typecheck 타깃으로 돈다.
+- Nx는 접두어 import를 의존으로 못 읽는다. 그래서 루트 `package.json`의 `nx.implicitDependencies`에 두 패키지를 적어 둔다.
+- 패키지가 쓰는 서드파티 의존성은 그 패키지 `package.json`에 선언한다. 패키지는 따로 설치되지 않고 루트 패키지에 실려 나가므로 같은 의존성을 루트 `package.json`에도 같은 범위로 둔다. 한쪽만 고치면 `tests/unit/workspace/package-deps.test.ts`가 실패한다. 패키지 소스가 선언 안 한 패키지를 import해도 같은 테스트가 잡는다. `workspace:` 의존성은 루트에 안 적으므로 범위 비교에서 뺀다.
+- 패키지 테스트는 `packages/*/tests`에 있다. 패키지 안에서 `pnpm test`로 따로 돌 수 있고 루트 `pnpm test`와 CI도 함께 돈다. 테스트가 CLI를 띄우거나 루트 `src`, 루트 테스트 도우미를 부르면 루트 `tests`에 둔다. 플러그인 자산 검사가 대부분인 테스트도 루트에 둔다. 패키지 테스트가 플러그인 자산을 읽어야 하면 cwd 대신 `packagePath()`로 경로를 잡는다. 패키지만 따로 돌면 cwd가 패키지 디렉토리여서다.
 
 ## 걸렸을 때 고치는 법
 
@@ -45,11 +51,11 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 
 아래 층이 위 층의 기능을 써야 하면 의존을 뒤집는다. 아래 층에 필요한 모양만 타입으로 정해 두고 구현은 apps에서 넣는다. 지금 이렇게 된 자리는 셋이다.
 
-| 아래 층의 타입                                            | 구현                                 | 넣는 곳                                                     |
-| --------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------- |
-| `ExecuteCodeGraph` (`src/execute/code-graph-port.ts`)     | code-graph 엔진                      | `src/mcp/server.ts`                                         |
-| `OpenCoChangeReader` (`src/harness-review/copy-drift.ts`) | `src/code-graph/co-change-reader.ts` | `src/cli/commands/harness-refs.ts`                          |
-| `LocalPrLookup` (`src/ship/checkpoint.ts`)                | `src/local-pr/ship-lookup.ts`        | `src/cli/commands/ship.ts`, `src/cli/commands/conductor.ts` |
+| 아래 층의 타입                                                            | 구현                                 | 넣는 곳                                                     |
+| ------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------- |
+| `ExecuteCodeGraph` (`packages/engine/src/execute/code-graph-port.ts`)     | code-graph 엔진                      | `src/mcp/server.ts`                                         |
+| `OpenCoChangeReader` (`packages/engine/src/harness-review/copy-drift.ts`) | `src/code-graph/co-change-reader.ts` | `src/cli/commands/harness-refs.ts`                          |
+| `LocalPrLookup` (`packages/engine/src/ship/checkpoint.ts`)                | `src/local-pr/ship-lookup.ts`        | `src/cli/commands/ship.ts`, `src/cli/commands/conductor.ts` |
 
 구현을 안 넣으면 그 기능만 건너뛴다. 예를 들어 co-change 조회가 없으면 copy-drift 결과에 건너뛰었다는 한계가 붙는다.
 
@@ -59,6 +65,6 @@ core ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer)
 
 ## 규칙 위치
 
-규칙은 `eslint-rules/module-boundaries.js`에 있고 `eslint.config.js`가 `src/**/*.ts`와 `packages/*/src/**/*.ts`에 건다. `pnpm gate`의 lint 단계가 돈다. 정적 import와 export, 동적 `import()`, 타입 import, `require`, `@/` 별칭, `#core/` 접두어까지 본다. 패키지를 새로 떼면 `eslint.config.js`의 `packages` 옵션에 접두어와 경로를 넣는다.
+규칙은 `eslint-rules/module-boundaries.js`에 있고 `eslint.config.js`가 `src/**/*.ts`와 `packages/*/src/**/*.ts`에 건다. `pnpm gate`의 lint 단계가 돈다. 정적 import와 export, 동적 `import()`, 타입 import, `require`, `@/` 별칭, `#core/`와 `#engine/` 접두어까지 본다. 패키지를 새로 떼면 `eslint.config.js`의 `packages` 옵션에 접두어와 경로를 넣는다.
 
 예외 목록은 없다. 걸리면 위 방법으로 고친다. `src`나 `packages/*/src` 아래에 디렉토리를 새로 만들면 그룹에 없다는 오류가 나는데, 이때는 `MODULE_GROUPS`와 이 문서의 표에 같이 넣는다.
