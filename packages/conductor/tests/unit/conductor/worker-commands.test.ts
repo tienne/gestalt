@@ -63,6 +63,22 @@ describe('workerReport', () => {
     expect(readdirSync(join(ctx.store.dir, 'inbox'))).toEqual([out.json.queued]);
   });
 
+  it('상대 경로 --file은 Ctx.cwd 기준으로 읽는다', () => {
+    const ctx = ctxWith();
+    writeFileSync(join(ctx.store.dir, 'report.json'), JSON.stringify({ summary: '파일에서' }));
+
+    workerReport(
+      { ...ctx, cwd: resolve(ctx.store.dir) },
+      { worker: 'wrk-1', status: 'done', file: 'report.json' },
+    );
+
+    const inbox = join(ctx.store.dir, 'inbox');
+    const [name] = readdirSync(inbox);
+    expect(JSON.parse(readFileSync(join(inbox, name!), 'utf-8'))).toMatchObject({
+      summary: '파일에서',
+    });
+  });
+
   it('세션의 워커 id와 다른 이름이면 편지함을 안 만들고 거절한다', () => {
     const ctx = ctxWith({ GESTALT_CONDUCTOR_WORKER_ID: 'wrk-self' });
 
