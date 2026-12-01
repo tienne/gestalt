@@ -76,6 +76,7 @@ PR(`pull_request`)의 CI는 먼저 plan 잡이 `scripts/ci-plan.ts plan`을 돌�
 - 바뀐 파일 중에 아래 affected 분류에 안 드는 파일이 있다. lockfile, `package.json`, `nx.json`, `tsconfig*.json`, vitest와 eslint, prettier 설정, `.github/`, `scripts/`, `schemas/`, `hooks/`, plugin의 md가 아닌 파일, 테스트 fixture, `tests/env-setup.ts`가 여기 든다.
 - 지워지거나 옮겨진 파일이 있다. 그 파일을 쓰던 쪽을 import 그래프로 못 찾는다.
 - `nx show projects --affected`에 `@gestalt/core`나 `@gestalt/engine`이 있다. 거의 모든 패키지가 의존 프로젝트로 따라 잡혀서 일부만 고를 이득이 없다.
+- 바뀐 파일이나 affected 프로젝트, 테스트 목록을 구하다 명령이 실패했다. plan 잡이 실패하면 뒤 잡이 전부 건너뛰므로 실패 대신 전체 계획을 낸다.
 
 전체일 때는 이전과 같다. 테스트를 러너 두 대로 나눠 커버리지와 함께 돌고 test-report가 합친다.
 
