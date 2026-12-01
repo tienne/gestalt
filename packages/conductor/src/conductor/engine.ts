@@ -1231,6 +1231,7 @@ export async function recheckSignedDecision(
         reason: overlap ? `${reason}. 이어서 할지 다시 정해 주세요` : `${reason}. ${gate.reason}`,
         refs: overlap?.refs ?? gate.refs,
         ...(payload ? { payload } : {}),
+        replaces: gate.id,
       }).gate
     ).id;
   } else if (!gate.orderId && change.reviewScope) {

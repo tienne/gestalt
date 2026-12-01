@@ -1,4 +1,5 @@
 import { decisionOrderEffects, newId, type ConductorStore } from './store.js';
+import { BOT_GATE_TYPES } from './trusted-chat-approval.js';
 import {
   TERMINAL_ORDER_STATUSES,
   type ApprovedDeployment,
@@ -152,6 +153,8 @@ interface GateRequest {
   reason: string;
   refs?: string[];
   payload?: Record<string, string>;
+  /** 승인 대상이 바뀌어 이 게이트의 결정을 대신할 새 게이트를 연다. 그 결정은 재사용하지 않는다 */
+  replaces?: string;
 }
 
 /**
@@ -193,15 +196,21 @@ export function openOrReuse(
   }
 
   // 워커는 결정이 도착하기 전에 같은 요청을 다시 올릴 수 있다.
+  // 봇이 닫는 게이트는 사유와 refs가 워커 보고 문구라서 그것만 바뀐 재보고도 같은 결정을 기다린다.
+  // HEAD나 base, 워커가 바뀌었으면 전달 직전 changedApprovalTarget이 막고 새 게이트를 연다
+  const sameText = (g: Gate) =>
+    (BOT_GATE_TYPES.includes(req.type) && req.orderId !== undefined) ||
+    (g.reason === req.reason &&
+      (req.refs === undefined ||
+        (req.refs.length === g.refs.length && req.refs.every((ref, i) => ref === g.refs[i]))));
   const pending = Object.values(store.snapshot.gates).find(
     (g) =>
       g.receipt &&
       g.deliveryPending &&
+      g.id !== req.replaces &&
       g.orderId === req.orderId &&
       g.type === req.type &&
-      g.reason === req.reason &&
-      (req.refs === undefined ||
-        (req.refs.length === g.refs.length && req.refs.every((ref, i) => ref === g.refs[i]))) &&
+      sameText(g) &&
       Object.keys(req.payload ?? {}).length === Object.keys(g.payload ?? {}).length &&
       Object.entries(req.payload ?? {}).every(([key, value]) => g.payload?.[key] === value),
   );
