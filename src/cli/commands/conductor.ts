@@ -100,7 +100,10 @@ import { type WaitLoopDeps, type WaitTickOutcome } from '#conductor/conductor/wa
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
 import { launchersFor } from '#conductor/conductor/launcher-set.js';
-import { assertConductorSession as assertSessionAt } from '#conductor/conductor/conductor-session.js';
+import {
+  assertConductorSession as assertSessionAt,
+  assertOwnWorkerId,
+} from '#conductor/conductor/conductor-session.js';
 import {
   acquireDecisionLock,
   approvalPolicyKey,
@@ -166,32 +169,19 @@ export function open(opts: ConductorCommonOptions): Ctx {
   return { store: ConductorStore.open(resolveStateDir(opts.stateDir, config)), config };
 }
 
+/** 프로세스의 환경 변수와 작업 디렉토리, stderr를 읽는 자리. 패키지 로직은 여기서 조립한 값만 받는다 */
+function processScope(): Pick<RunCtx, 'env' | 'cwd' | 'warn'> {
+  return { env: process.env, cwd: process.cwd(), warn: (line) => console.error(line) };
+}
+
 /** 패키지 로직에 넘길 실행 환경. 환경 변수와 작업 디렉토리는 부른 시점의 값을 싣는다 */
-function runContext(ctx: Ctx): RunCtx {
-  return {
-    ...ctx,
-    env: process.env,
-    cwd: process.cwd(),
-    warn: (line) => console.error(line),
-  };
+export function runContext(ctx: Ctx): RunCtx {
+  return { ...ctx, ...processScope() };
 }
 
 /** 워커 안에서 컨덕터 전용 명령을 부르면 거절한다. 판정은 패키지의 같은 이름 함수가 한다 */
-export function assertConductorSession(ctx: Ctx, command: string, cwd = process.cwd()): void {
-  assertSessionAt({ ...runContext(ctx), cwd }, command);
-}
-
-/**
- * 워커 세션에서 다른 워커 이름으로 보고나 체크포인트를 남기면 거절한다.
- *
- * `GESTALT_CONDUCTOR_WORKER_ID`는 git 워크트리 런처가 세션을 열 때만 넣는다. 오르카와 서브에이전트
- * 워커는 이 값이 없어서 여기서 못 막는다. 실수로 남의 id를 적는 걸 막는 장치다.
- */
-function assertOwnWorkerId(worker: string, env: NodeJS.ProcessEnv = process.env): void {
-  const self = env['GESTALT_CONDUCTOR_WORKER_ID'];
-  if (self && self !== worker) {
-    throw new Error(`이 세션은 워커 ${self}라 ${worker} 이름으로 못 남겨요`);
-  }
+export function assertConductorSession(ctx: Ctx, command: string): void {
+  assertSessionAt(runContext(ctx), command);
 }
 
 export interface ConductorOrderAddOptions extends ConductorCommonOptions {
@@ -858,7 +848,7 @@ export interface ConductorWorkerReportOptions extends ConductorCommonOptions {
 
 export function conductorWorkerReportCommand(opts: ConductorWorkerReportOptions): void {
   run(() => {
-    assertOwnWorkerId(opts.worker);
+    assertOwnWorkerId(processScope(), opts.worker);
     const ctx = open(opts);
     const fromFile = opts.file
       ? (JSON.parse(readFileSync(opts.file, 'utf-8')) as Record<string, unknown>)
@@ -928,7 +918,7 @@ export async function conductorWorkerDecisionCommand(
   opts: ConductorCommonOptions & { worker: string; delivery: string; report?: string },
 ): Promise<void> {
   try {
-    assertOwnWorkerId(opts.worker);
+    assertOwnWorkerId(processScope(), opts.worker);
     const ctx = open(opts);
     const lock = await waitForDecisionLock(ctx);
     try {
@@ -1195,7 +1185,7 @@ export interface ConductorCheckpointSaveOptions extends ConductorCommonOptions {
 
 export function conductorCheckpointSaveCommand(opts: ConductorCheckpointSaveOptions): void {
   run(() => {
-    assertOwnWorkerId(opts.worker);
+    assertOwnWorkerId(processScope(), opts.worker);
     const ctx = open(opts);
     const cp = saveSkillCheckpoint(
       ctx.store,
