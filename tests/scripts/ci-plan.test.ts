@@ -6,6 +6,7 @@ import {
   classifyFile,
   outputLines,
   packageDirsOf,
+  planOrFull,
   selectTests,
   shardsFor,
   summarizeChanges,
@@ -225,6 +226,15 @@ describe('outputLines', () => {
     expect(lines).toContain('run-tests=false');
     expect(lines).toContain('shards=[1]');
     expect(lines).toContain('shard-count=1');
+  });
+});
+
+describe('planOrFull', () => {
+  it('계획 계산이 죽으면 전체를 돈다', async () => {
+    const plan = await planOrFull(() => Promise.reject(new Error('nx 실패\n스택')));
+    expect(plan.mode).toBe('full');
+    expect(plan.reasons).toEqual(['계획 계산 실패: nx 실패']);
+    expect(outputLines(plan)).toContain('shards=[1,2]');
   });
 });
 

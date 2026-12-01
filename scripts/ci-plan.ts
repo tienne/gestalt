@@ -384,16 +384,32 @@ export function runStep(plan: CiPlan, step: string, shard: string | undefined): 
   }
 }
 
+/**
+ * 계획 계산이 죽으면 전체 계획을 낸다. plan 잡이 실패하면 needs로 묶인 check, test, native가
+ * 전부 건너뛰어서 아무 검사 없이 PR이 끝난다
+ */
+export async function planOrFull(make: () => Promise<CiPlan>): Promise<CiPlan> {
+  try {
+    return await make();
+  } catch (error) {
+    const message = error instanceof Error ? error.message.split('\n')[0] : String(error);
+    console.error('[ci-plan] 계획 계산이 실패해 전체를 돈다', error);
+    return fullPlan([`계획 계산 실패: ${message}`]);
+  }
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === 'plan') {
     const base = argValue(rest, '--base');
     const files = argValue(rest, '--files');
-    const plan = files
-      ? await makePlan({ files: files.split(',').filter(Boolean) })
-      : base
-        ? await makePlan({ base, head: argValue(rest, '--head') ?? 'HEAD' })
-        : fullPlan(['--base가 없다']);
+    const plan = await planOrFull(() =>
+      files
+        ? makePlan({ files: files.split(',').filter(Boolean) })
+        : base
+          ? makePlan({ base, head: argValue(rest, '--head') ?? 'HEAD' })
+          : Promise.resolve(fullPlan(['--base가 없다'])),
+    );
     console.log(JSON.stringify(plan, null, 2));
     const output = process.env['GITHUB_OUTPUT'];
     if (output) appendFileSync(output, `${outputLines(plan).join('\n')}\n`);
