@@ -1,4 +1,4 @@
-import { mixColor, resolveColorTheme } from '#core/core/theme/color.js';
+import { mixColor, resolveColorTheme } from '#design-system/theme/color.js';
 import type { FigmaPlan } from './figma-plan.js';
 
 export interface FigmaImageData {

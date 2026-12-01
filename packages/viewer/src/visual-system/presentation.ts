@@ -1,7 +1,7 @@
-import { COLOR_RESOLVER_JS } from '#core/core/theme/color-resolver-js.js';
-import { COLOR_CATALOG, type ThemeSelection } from '#core/core/theme/color.js';
-import { MOTION_CSS_VARS } from '#core/core/theme/css.js';
-import { themeRuntimeJs } from './runtime.js';
+import { COLOR_RESOLVER_JS } from '#design-system/theme/color-resolver-js.js';
+import { COLOR_CATALOG, type ThemeSelection } from '#design-system/theme/color.js';
+import { MOTION_CSS_VARS } from '#design-system/theme/css.js';
+import { themeRuntimeJs } from '#design-system/visual/runtime.js';
 
 /**
  * Presentation 템플릿 10종을 컬러 시스템에 잇는 표와 주입 블록.

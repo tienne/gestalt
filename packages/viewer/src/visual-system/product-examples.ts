@@ -4,8 +4,12 @@ import type { LensHtmlContext } from '../digest/render-lens.js';
 import { widgetHtml } from '../digest/render-widgets.js';
 import { widgetSchema, type Widget } from '../digest/lens-widget-schema.js';
 import type { Transcript } from '../digest/schema.js';
-import { ACCENT_PRESETS, BACKGROUND_PRESETS, resolveColorTheme } from '#core/core/theme/color.js';
-import { esc } from './render.js';
+import {
+  ACCENT_PRESETS,
+  BACKGROUND_PRESETS,
+  resolveColorTheme,
+} from '#design-system/theme/color.js';
+import { esc } from '#design-system/visual/render.js';
 
 /**
  * 제품 렌더러로 그린 예제. Video Digest 도식 11종은 render-blocks.ts의 diagramParts를,

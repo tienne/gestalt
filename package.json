@@ -15,6 +15,7 @@
   "types": "./dist/src/index.d.ts",
   "imports": {
     "#core/*": "./packages/core/src/*",
+    "#design-system/*": "./packages/design-system/src/*",
     "#engine/*": "./packages/engine/src/*",
     "#local-pr/*": "./packages/local-pr/src/*",
     "#peer/*": "./packages/peer/src/*",
@@ -117,6 +118,7 @@
   "nx": {
     "implicitDependencies": [
       "@gestalt/core",
+      "@gestalt/design-system",
       "@gestalt/engine",
       "@gestalt/local-pr",
       "@gestalt/peer",

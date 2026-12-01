@@ -11,10 +11,12 @@
   "imports": {
     "#core/*": "@gestalt/core/src/*",
     "#engine/*": "@gestalt/engine/src/*",
+    "#design-system/*": "@gestalt/design-system/src/*",
     "#local-pr/*": "./src/*"
   },
   "dependencies": {
     "@gestalt/core": "workspace:*",
+    "@gestalt/design-system": "workspace:*",
     "@gestalt/engine": "workspace:*",
     "open": "^11.0.0",
     "zod": "^3.24.2"
@@ -36,6 +38,8 @@
           "{workspaceRoot}/packages/core/package.json",
           "{workspaceRoot}/packages/engine/src/**/*",
           "{workspaceRoot}/packages/engine/package.json",
+          "{workspaceRoot}/packages/design-system/src/**/*",
+          "{workspaceRoot}/packages/design-system/package.json",
           "sharedGlobals"
         ]
       }

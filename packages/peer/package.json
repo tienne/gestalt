@@ -10,10 +10,12 @@
   },
   "imports": {
     "#core/*": "@gestalt/core/src/*",
+    "#design-system/*": "@gestalt/design-system/src/*",
     "#peer/*": "./src/*"
   },
   "dependencies": {
     "@gestalt/core": "workspace:*",
+    "@gestalt/design-system": "workspace:*",
     "better-sqlite3": "^13.0.3"
   },
   "devDependencies": {
@@ -31,6 +33,8 @@
           "{workspaceRoot}/tsconfig.json",
           "{workspaceRoot}/packages/core/src/**/*",
           "{workspaceRoot}/packages/core/package.json",
+          "{workspaceRoot}/packages/design-system/src/**/*",
+          "{workspaceRoot}/packages/design-system/package.json",
           "sharedGlobals"
         ]
       }

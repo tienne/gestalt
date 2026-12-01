@@ -1,4 +1,4 @@
-import { CATALOG, CATEGORIES, type CatalogItem } from './catalog.js';
+import { CATALOG, CATEGORIES, type CatalogItem } from '#design-system/visual/catalog.js';
 import {
   ACCENT_PRESETS,
   BACKGROUND_PRESETS,
@@ -8,14 +8,22 @@ import {
   SERIES_CUES,
   STATUS_CUES,
   resolveColorTheme,
-} from '#core/core/theme/color.js';
-import { CONTRAST_RULES, checkAllThemes, checkThemeContrast } from './contrast.js';
-import { VISUAL_CSS, defaultThemeCss } from '#core/core/theme/css.js';
+} from '#design-system/theme/color.js';
+import {
+  CONTRAST_RULES,
+  checkAllThemes,
+  checkThemeContrast,
+} from '#design-system/visual/contrast.js';
+import { VISUAL_CSS, defaultThemeCss } from '#design-system/theme/css.js';
 import { examplesFor, type Example } from './examples.js';
 import { SCREENS, SURVEY, type ScreenEntry } from './inventory.js';
-import { MOTIONS, MOTION_TOKENS } from '#core/core/theme/motion.js';
-import { esc } from './render.js';
-import { VISUAL_STEP_JS, WIDGET_RUNTIME_JS, themeRuntimeJs } from './runtime.js';
+import { MOTIONS, MOTION_TOKENS } from '#design-system/theme/motion.js';
+import { esc } from '#design-system/visual/render.js';
+import {
+  VISUAL_STEP_JS,
+  WIDGET_RUNTIME_JS,
+  themeRuntimeJs,
+} from '#design-system/visual/runtime.js';
 import { diagramCss, diagramMotionCss } from '../digest/diagram-css.js';
 import { WIDGET_CSS } from '../digest/render-widgets.js';
 

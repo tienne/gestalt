@@ -3,7 +3,7 @@ import {
   GRAPH_THEME_HEAD,
   GRAPH_THEME_JS,
   graphThemePicker,
-} from '#core/core/theme/graph-theme.js';
+} from '#design-system/theme/graph-theme.js';
 
 /**
  * Generates a self-contained HTML page visualizing the evolution history of an execute session.
