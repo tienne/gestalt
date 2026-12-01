@@ -292,6 +292,9 @@ describe('Orca 항목 증빙', () => {
     [{ trustedChat: true, approverReady: false, issuer: true }, 'trusted-chat'],
     [{ trustedChat: false, approverReady: true, issuer: false }, 'signed'],
     [{ trustedChat: false, approverReady: false, issuer: false }, 'terminal'],
+    [{ trustedChat: false, approverReady: false, issuer: true }, 'terminal'],
+    [{ trustedChat: false, approverReady: true, issuer: true }, 'orca-item'],
+    [{ trustedChat: true, approverReady: false, issuer: false }, 'trusted-chat'],
   ] as const)('채널 판정 %o → %s', (input, kind) => {
     expect(approvalChannelKind(input)).toBe(kind);
   });
@@ -424,6 +427,45 @@ describe('승인 뒤 워커 전달', () => {
     const replaced = openOrReuse(store, { ...req, replaces: gate.id });
     expect(replaced.reused).toBe(false);
     expect(replaced.gate.id).not.toBe(gate.id);
+  });
+
+  it('같은 문구 재보고는 최신 보고를 안 남기고 여러 번 재보고하면 마지막 보고만 재시작 뒤에도 남는다', async () => {
+    const { store, gate, w, opts } = fixture();
+    await conductorBotChatOfferCommand(gate.id, opts);
+    await conductorBotChatDecideCommand({ ...opts, message: `${gate.id} 승인해줘` });
+    store.reload();
+    reReport(store, w.orderId, 1);
+    expect(store.snapshot.gates[gate.id]!.latestReport).toBeUndefined();
+    reReport(store, w.orderId, 2);
+    reReport(store, w.orderId, 3);
+    const expected = { reason: '머지 승인: 검증 보고 3', refs: ['report-3.md'] };
+    expect(store.snapshot.gates[gate.id]!.latestReport).toMatchObject(expected);
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      reason: '머지 승인: 검증 보고 1',
+      refs: ['report-1.md'],
+    });
+    expect(ConductorStore.open(store.dir).snapshot.gates[gate.id]!.latestReport).toMatchObject(
+      expected,
+    );
+  });
+
+  it('전달을 기다리는 결정이 둘이면 재보고는 나중에 결정한 게이트에 붙는다', async () => {
+    const { store, gate, w, opts } = fixture();
+    await conductorBotChatOfferCommand(gate.id, opts);
+    await conductorBotChatDecideCommand({ ...opts, message: `${gate.id} 승인해줘` });
+    store.reload();
+    const next = openOrReuse(store, {
+      type: 'merge',
+      orderId: w.orderId,
+      reason: '머지 승인: 대신할 게이트',
+      replaces: gate.id,
+    }).gate;
+    await conductorBotChatOfferCommand(next.id, opts);
+    await conductorBotChatDecideCommand({ ...opts, message: `${next.id} 승인해줘` });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.deliveryPending).toBe(true);
+    expect(store.snapshot.gates[next.id]!.deliveryPending).toBe(true);
+    expect(reReport(store, w.orderId, 2).id).toBe(next.id);
   });
 
   it('전달이 실패하면 재시작 뒤 저장된 결정과 같은 전달 ID로 다시 보낸다', async () => {
