@@ -39,7 +39,7 @@ export interface BotHandoffOptions {
   cancel?: boolean;
 }
 
-interface HandoffDeps {
+export interface HandoffDeps {
   chat: (name: string, id: string) => Promise<BotOwner>;
   show: (id: string) => Promise<ScheduledBotAutomation>;
   launchEdit: typeof launchAutomationEdit;
@@ -48,14 +48,17 @@ interface HandoffDeps {
   coordinationRoot: () => string;
 }
 
-const defaultDeps: HandoffDeps = {
-  chat: targetBotOwner,
-  show: showScheduledBotAutomation,
-  launchEdit: launchAutomationEdit,
-  write: writeBotOwnership,
-  now: Date.now,
-  coordinationRoot: automationCoordinationRoot,
-};
+/** 운영자 터미널에서 실제 Orca CLI를 부를 의존성. Orca CLI는 넘겨받은 환경 변수로 찾는다 */
+export function handoffDeps(env: NodeJS.ProcessEnv): HandoffDeps {
+  return {
+    chat: (name, id) => targetBotOwner(name, id, env),
+    show: (id) => showScheduledBotAutomation(id, env),
+    launchEdit: launchAutomationEdit,
+    write: writeBotOwnership,
+    now: Date.now,
+    coordinationRoot: automationCoordinationRoot,
+  };
+}
 
 type Stage =
   | 'preflight'
@@ -131,7 +134,7 @@ function recordResult(
 export async function handoffBot(
   dir: string,
   options: BotHandoffOptions,
-  deps: HandoffDeps = defaultDeps,
+  deps: HandoffDeps,
 ): Promise<BotHandoffResult> {
   if (
     ![options.request, options.automation, options.chat, options.fromChat].every(isSessionId) ||

@@ -3,7 +3,11 @@ import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { handleGithubOrder, readGithubOrder } from '#conductor/conductor/bot-github.js';
-import { handoffBot, type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
+import {
+  handoffBot,
+  handoffDeps,
+  type BotHandoffOptions,
+} from '#conductor/conductor/bot-handoff.js';
 import { readBotPolicy, readMergeEvidence } from '#conductor/conductor/bot-approval.js';
 import {
   assertBotOwner,
@@ -1429,7 +1433,7 @@ export async function conductorBotBindCommand(
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot bind');
     if (await tickBotCaller(ctx)) throw new Error('운영권은 운영자 터미널에서 등록해 주세요');
-    const next = await targetBotOwner(opts.bot, opts.chat);
+    const next = await targetBotOwner(opts.bot, opts.chat, runContext(ctx).env);
     changeBotOwner(ctx.store.dir, opts.fromChat, next);
     if (opts.json) return print(next);
     console.log(`운영권을 ${next.name}의 채팅 ${next.chatId}에 등록했어요`);
@@ -1460,7 +1464,7 @@ export async function conductorBotHandoffCommand(
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot handoff');
     if (await tickBotCaller(ctx)) throw new Error('인계는 운영자 터미널에서 실행해 주세요');
-    const result = await handoffBot(ctx.store.dir, opts);
+    const result = await handoffBot(ctx.store.dir, opts, handoffDeps(runContext(ctx).env));
     if (opts.json) print(result);
     else {
       const labels = {

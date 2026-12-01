@@ -68,8 +68,8 @@ export function readScheduledBotAutomation(response: unknown): ScheduledBotAutom
   };
 }
 
-async function callOrcaAutomation(args: string[]): Promise<unknown> {
-  const command = detectOrca();
+async function callOrcaAutomation(args: string[], env: NodeJS.ProcessEnv): Promise<unknown> {
+  const command = detectOrca(env);
   if (!command) {
     if (args[0] === 'edit') throw new OrcaAutomationEditRejected('Orca CLI가 필요해요');
     throw new Error('Orca CLI가 필요해요');
@@ -97,12 +97,19 @@ async function callOrcaAutomation(args: string[]): Promise<unknown> {
   );
 }
 
-export async function showScheduledBotAutomation(id: string): Promise<ScheduledBotAutomation> {
-  return readScheduledBotAutomation(await callOrcaAutomation(['show', '--id', id]));
+export async function showScheduledBotAutomation(
+  id: string,
+  env: NodeJS.ProcessEnv,
+): Promise<ScheduledBotAutomation> {
+  return readScheduledBotAutomation(await callOrcaAutomation(['show', '--id', id], env));
 }
 
-export async function retargetBotAutomation(id: string, chat: string): Promise<void> {
-  const response = await callOrcaAutomation(['edit', '--id', id, '--runs-in', `chat:${chat}`]);
+export async function retargetBotAutomation(
+  id: string,
+  chat: string,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
+  const response = await callOrcaAutomation(['edit', '--id', id, '--runs-in', `chat:${chat}`], env);
   const edited = readScheduledBotAutomation(response);
   if (edited.id !== id || edited.chatId !== chat)
     throw new Error('Orca 편집 응답에서 요청한 자동화 ID와 대상 채팅을 확인하지 못했어요');

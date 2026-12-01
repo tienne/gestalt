@@ -35,6 +35,7 @@ import {
   exitWithError,
   open,
   print,
+  runContext,
   tickBotCaller,
   type ConductorCommonOptions,
   type Ctx,
@@ -230,7 +231,7 @@ export async function conductorPlanSubmitCommand(
 
     const orca = detectOrca();
     if (!orca) throw new Error('Orca CLI로 등록된 운영 채팅을 확인해야 해요');
-    const target = await targetBotOwner(owner.name, owner.chatId);
+    const target = await targetBotOwner(owner.name, owner.chatId, runContext(ctx).env);
     if (target.botId !== owner.botId) throw new Error('등록된 Orca 봇과 조회한 봇이 달라요');
 
     stage(staged);

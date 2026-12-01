@@ -118,8 +118,7 @@ export function assertBotOwner(dir: string, caller: BotOwner | undefined): void 
 }
 
 type BotCli = { command: string; run: CommandRunner };
-// targetBotOwner는 env 없이 불러서 detectOrca가 process.env로 찾는다
-function botCli(env?: NodeJS.ProcessEnv): BotCli | undefined {
+function botCli(env: NodeJS.ProcessEnv): BotCli | undefined {
   const command = detectOrca(env);
   return command ? { command, run: execRunner } : undefined;
 }
@@ -179,8 +178,9 @@ export async function currentBotOwner(env: NodeJS.ProcessEnv): Promise<BotOwner 
 export async function targetBotOwner(
   name: string,
   chatId: string,
-  cli = botCli(),
+  env: NodeJS.ProcessEnv,
 ): Promise<BotOwner> {
+  const cli = botCli(env);
   if (!cli) throw new Error('Orca CLI가 필요해요');
   const chats = await orcaData(cli, ['chats', '--bot', name]);
   return resolveBot(cli, chats, (row) => row['id'] === chatId);
