@@ -131,7 +131,10 @@ export function runContext(ctx: Ctx): RunCtx {
   return { ...ctx, ...processScope() };
 }
 
-/** 워커 이름을 받는 명령의 실행 환경. 저장소를 열기(디렉토리 생성) 전에 거절하려고 워커 id부터 본다. 패키지 함수도 같은 확인을 한 번 더 한다 */
+/**
+ * 워커 이름을 받는 명령의 실행 환경. 저장소 열기(open)가 디렉토리를 만들어서 워커 id 거절을 그 앞에서 한다.
+ * 패키지 함수의 같은 확인은 CLI를 거치지 않고 부르는 경로용이다
+ */
 function workerRunContext(opts: ConductorCommonOptions & { worker: string }): RunCtx {
   assertOwnWorkerId(processScope(), opts.worker);
   return runContext(open(opts));
