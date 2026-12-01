@@ -1,6 +1,6 @@
 # Nx 태스크 러너
 
-이 레포는 npm 패키지 하나(`@tienne/gestalt`)다. 나중에 모노레포로 나눌 때 쓸 태스크 그래프와 로컬 캐시 기반을 먼저 깔아두려고 Nx를 얹었다. 테스트나 CI 시간을 줄이려는 도입이 아니다. 지금 Nx를 거치는 명령은 `pnpm gate` 하나다.
+이 레포는 npm 패키지 하나(`@tienne/gestalt`)다. 모노레포로 나눌 때 쓸 태스크 그래프와 로컬 캐시 기반으로 Nx를 얹었다. PR CI는 Nx의 프로젝트 그래프로 바뀐 영역만 검사해서 시간을 줄인다. Nx를 거치는 자리는 `pnpm gate`와 PR CI의 plan 잡 둘이다. plan 잡은 [PR CI의 affected](#pr-ci의-affected)에 있다.
 
 ## 구성
 
@@ -65,6 +65,52 @@ test 타깃은 `parallelism: false`라 다른 태스크와 같이 돌지 않는�
 
 gate 스크립트가 `GESTALT_TESTS_AT_ROOT=1`을 넣으면 루트 `vitest.config.ts`는 Nx가 불렀어도 `packages/*/tests`를 포함하고 패키지 `vitest.config.ts`는 테스트 목록을 비워 `passWithNoTests`로 끝난다. 이 값은 test 타깃에만 쓰이고 test:plugin-install은 자기 설정을 쓴다. CI는 이 값 없이 루트 `pnpm run test`를 부르고 거기서는 원래도 패키지 테스트를 함께 돌았으므로 달라진 게 없다. gate 문자열에 이 값이 있는지는 `tests/unit/nx/gate-targets.test.ts`가 본다.
 
+## PR CI의 affected
+
+PR(`pull_request`)의 CI는 먼저 plan 잡이 `scripts/ci-plan.ts plan`을 돌아 전체(full)와 일부(affected) 중 하나를 고른다. main push와 nightly의 matrix-full, release.yml의 `pnpm gate`는 plan과 상관없이 전체를 돈다.
+
+### 전체를 도는 경우
+
+판단이 애매하면 전체를 돈다. 아래 중 하나라도 맞으면 전체다.
+
+- 바뀐 파일 중에 아래 affected 분류에 안 드는 파일이 있다. lockfile, `package.json`, `nx.json`, `tsconfig*.json`, vitest와 eslint, prettier 설정, `.github/`, `scripts/`, `schemas/`, `hooks/`, plugin의 md가 아닌 파일, 테스트 fixture, `tests/env-setup.ts`가 여기 든다.
+- 지워지거나 옮겨진 파일이 있다. 그 파일을 쓰던 쪽을 import 그래프로 못 찾는다.
+- `nx show projects --affected`에 `@gestalt/core`나 `@gestalt/engine`이 있다. 거의 모든 패키지가 의존 프로젝트로 따라 잡혀서 일부만 고를 이득이 없다.
+- 바뀐 파일이나 affected 프로젝트, 테스트 목록을 구하다 명령이 실패했다. plan 잡이 실패하면 뒤 잡이 전부 건너뛰므로 실패 대신 전체 계획을 낸다.
+
+전체일 때는 이전과 같다. 테스트를 러너 두 대로 나눠 커버리지와 함께 돌고 test-report가 합친다.
+
+### affected일 때 도는 것
+
+바뀐 파일은 소스(`src/`, `packages/*/src/`, `bin/`, `benchmarks/`의 코드), 테스트 코드(`tests/`, `packages/*/tests/`), 문서(`docs/`, md), plugin md, 생성 에이전트(`agents/`의 md)로 나눈다.
+
+| 잡 | affected에서 |
+|---|---|
+| check | typecheck는 소스가 바뀔 때만 전체로 돈다(tsc는 프로그램 전체를 봐야 한다). lint와 format:check는 바뀐 파일만 본다. verify:skill-confusion과 build, test:plugin-install은 늘 돈다. build의 postbuild가 plugin과 docs의 md를 verify:*로 검사하므로 md만 바뀌어도 이 검사는 그대로 걸린다 |
+| test | 아래 방식으로 고른 테스트만 커버리지 없이 돈다. 고른 파일이 200개(`SHARD_THRESHOLD`) 이하면 러너 한 대로 돌고 test-report를 건너뛴다. 고른 테스트가 없으면 잡을 건너뛴다 |
+| native | 소스가 바뀔 때만 돈다 |
+
+테스트는 이렇게 고른다.
+
+1. `nx show projects --affected`가 고른 패키지의 `packages/<이름>/tests` 전부. 의존 프로젝트까지 들어간다.
+2. 바뀐 코드에서 vitest가 import 그래프를 따라 고른 테스트(`vitest related`와 같은 계산).
+3. 바뀐 파일의 경로나 이름을 본문에 적은 테스트. md를 경로 문자열로 읽는 테스트는 import 그래프에 안 걸려서 이렇게 찾는다. md면 맨 위 디렉토리 이름(`docs/`, `'plugin'`)을 적은 테스트도 고른다.
+4. 소스가 바뀌면 `dist/bin`을 띄우는 테스트(`bin/gestalt`, `gestalt-hook`을 적었거나 `tests/helpers/cli.ts`를 import하는 테스트). plugin md가 바뀌면 `pnpm test:related`와 같은 스킬, 에이전트 테스트 디렉토리.
+5. `git ls-files`로 레포 파일 전체를 훑는 테스트(사내 이름 금지 검사 등). 늘 돈다.
+
+일부만 돌므로 affected PR에는 커버리지 코멘트가 안 붙는다. 일부로 잰 커버리지는 실제보다 낮게 나와서 일부러 뺐다.
+
+### Nx가 패키지를 가르는 방식
+
+`nx show projects --affected`는 바뀐 파일이 어느 프로젝트 디렉토리에 있는지와 그 프로젝트의 타깃 입력에 걸리는지를 함께 본다. `default`가 `{workspaceRoot}/**/*`이던 때는 test 타깃 입력이 레포 전체라 문서 한 줄만 고쳐도 패키지 여덟이 다 affected로 잡혔다. 그래서 `default`를 `{projectRoot}/**/*`로 좁혔다. 루트 프로젝트는 프로젝트 디렉토리가 레포 전체라 입력이 그대로다.
+
+계획만 미리 보려면 파일 목록을 넘긴다.
+
+```bash
+pnpm exec tsx scripts/ci-plan.ts plan --files packages/viewer/src/digest/blocks.ts
+pnpm exec tsx scripts/ci-plan.ts plan --base origin/main --head HEAD
+```
+
 ## 캐시
 
 캐시 대상은 typecheck, lint, format:check, verify:skill-confusion, build 다섯이다. test와 test:plugin-install은 하위 프로세스와 git, 시간에 기대는 테스트가 있어 캐시하지 않고 매번 돈다.
@@ -91,7 +137,7 @@ pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
 
 | 이름 | 가리키는 것 |
 |---|---|
-| `default` | 레포 전체 (`{workspaceRoot}/**/*`) |
+| `default` | 프로젝트 디렉토리 전체 (`{projectRoot}/**/*`). 루트 프로젝트는 레포 전체다 |
 | `sharedGlobals` | `package.json`, `pnpm-lock.yaml`, `node --version` 출력 |
 | `tsConfig` | `tsconfig.json`, `tsconfig.build.json`, `packages/*/tsconfig.json` |
 | `source` | `src/`, `packages/*/src/`, `bin/`, `benchmarks/` |
@@ -168,7 +214,7 @@ Nx Cloud와 원격 캐시는 쓰지 않는다. `nx.json`에 `neverConnectToCloud
 
 ## 그대로인 것
 
-- CI(`.github/workflows/ci.yml`)는 `pnpm gate`를 안 부르고 스크립트를 직접 부른다. Nx를 안 거친다.
+- CI(`.github/workflows/ci.yml`)는 `pnpm gate`를 안 부르고 스크립트를 직접 부른다. Nx 캐시를 안 쓴다. PR에서 무엇을 돌지 정할 때만 `nx show projects --affected`를 부른다.
 - 릴리스 워크플로(`.github/workflows/release.yml`)는 `pnpm gate`를 부르므로 Nx를 거친다. 러너에는 `.nx/cache`가 없어 전부 실제로 돈다.
 - `pnpm gate:fast`와 `pnpm test:related`는 Nx를 안 거치고 전과 같다. gate:fast의 캐시 위치도 `node_modules/.cache/gate-fast` 그대로다.
 - `pnpm typecheck`, `pnpm build`처럼 스크립트를 직접 부르면 Nx 캐시를 안 쓴다.
@@ -183,4 +229,4 @@ pnpm exec nx run-many -t build
 
 ## 범위 밖
 
-패키지 분리, `pnpm-workspace.yaml` 추가, Nx affected로 CI 테스트를 고르는 일은 다음 단계에서 다룬다.
+원격 캐시(Nx Cloud)는 쓰지 않는다. CI 러너에는 `.nx/cache`가 없어서 `nx affected -t ...`로 타깃을 돌려도 캐시 덕을 못 본다.

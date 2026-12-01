@@ -6,7 +6,7 @@
   "cacheDirectory": ".nx/cache",
   "parallel": 3,
   "namedInputs": {
-    "default": ["{workspaceRoot}/**/*"],
+    "default": ["{projectRoot}/**/*"],
     "sharedGlobals": [
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-lock.yaml",

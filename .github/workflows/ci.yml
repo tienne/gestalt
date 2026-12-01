@@ -18,11 +18,55 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # PR에서 바뀐 파일을 보고 전체(full)와 일부(affected) 중 무엇을 돌지 정한다. 기준은 scripts/ci-plan.ts에 있다.
+  # 판단이 애매한 파일(lockfile, 설정, 워크플로, scripts/ 등)이 하나라도 있거나 core, engine이 affected면 전체다.
+  # main push와 nightly는 계산 없이 전체다. 단계가 건너뛰면 출력이 비어서 아래 기본값이 들어간다
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.plan.outputs.mode || 'full' }}
+      typecheck: ${{ steps.plan.outputs.typecheck || 'true' }}
+      native: ${{ steps.plan.outputs.native || 'true' }}
+      run_tests: ${{ steps.plan.outputs.run-tests || 'true' }}
+      shards: ${{ steps.plan.outputs.shards || '[1,2]' }}
+      shard_count: ${{ steps.plan.outputs.shard-count || '2' }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      # PR 실행의 HEAD는 base에 PR을 합친 머지 커밋이라 첫 부모(HEAD^1)가 base다. 부모까지만 받는다
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@v6
+        if: github.event_name == 'pull_request'
+        with:
+          version: 9
+
+      - name: Use Node.js 24
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        if: github.event_name == 'pull_request'
+        run: pnpm install --frozen-lockfile
+
+      - name: Plan
+        id: plan
+        if: github.event_name == 'pull_request'
+        run: pnpm exec tsx scripts/ci-plan.ts plan --base HEAD^1 --head HEAD
+
   # check와 test 사이에 needs를 두지 않는다. 린트나 타입 에러를 테스트가 끝날 때까지 기다리지 않고 보려고 따로 띄운다
   check:
     # nightly는 플랫폼별 전체 테스트를 보려고 돈다. ubuntu 검사와 커버리지는 matrix-full과 겹쳐서 뺀다
     if: github.event_name != 'schedule'
+    needs: plan
     runs-on: ubuntu-latest
+    env:
+      CI_PLAN: ${{ needs.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@v7
 
@@ -39,16 +83,30 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # affected에서는 src, packages/*/src, bin, benchmarks의 코드가 바뀔 때만 돈다. tsc는 프로그램 전체를 봐야 해서 범위를 못 좁힌다
       - name: Type check
+        if: needs.plan.outputs.typecheck == 'true'
         run: pnpm typecheck
 
       - name: Lint
+        if: needs.plan.outputs.mode == 'full'
         run: pnpm lint
 
+      # 타입 정보를 쓰는 규칙이 없어서 바뀐 파일만 봐도 결과가 같다
+      - name: Lint changed files
+        if: needs.plan.outputs.mode == 'affected'
+        run: pnpm exec tsx scripts/ci-plan.ts run lint
+
       - name: Format check
+        if: needs.plan.outputs.mode == 'full'
         run: pnpm format:check
 
-      # gate에는 있는데 postbuild에는 없어서 여기서 따로 돈다. 위 세 단계의 60초 기준에 안 끼게 뒤에 둔다
+      - name: Format check changed files
+        if: needs.plan.outputs.mode == 'affected'
+        run: pnpm exec tsx scripts/ci-plan.ts run format
+
+      # gate에는 있는데 postbuild에는 없어서 여기서 따로 돈다. 위 세 단계의 60초 기준에 안 끼게 뒤에 둔다.
+      # 아래 셋은 affected에서도 늘 돈다. build의 postbuild가 plugin과 docs의 md를 verify:*로 검사한다
       - name: Verify skill confusion
         run: pnpm verify:skill-confusion
 
@@ -59,16 +117,21 @@ jobs:
         run: pnpm test:plugin-install
 
   test:
-    # nightly는 플랫폼별 전체 테스트를 보려고 돈다. ubuntu 검사와 커버리지는 matrix-full과 겹쳐서 뺀다
-    if: github.event_name != 'schedule'
+    # nightly는 플랫폼별 전체 테스트를 보려고 돈다. ubuntu 검사와 커버리지는 matrix-full과 겹쳐서 뺀다.
+    # affected에서 고른 테스트가 없으면 잡을 건너뛴다
+    if: github.event_name != 'schedule' && needs.plan.outputs.run_tests == 'true'
+    needs: plan
     runs-on: ubuntu-latest
-    # 테스트 파일을 둘로 나눠 러너 두 대에서 돌린다. 결과와 커버리지는 test-report 잡이 합친다
+    # full은 테스트 파일을 둘로 나눠 러너 두 대에서 돌린다. 결과와 커버리지는 test-report 잡이 합친다.
+    # affected는 고른 파일이 scripts/ci-plan.ts의 SHARD_THRESHOLD를 넘을 때만 나눈다
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     permissions:
       contents: read
+    env:
+      CI_PLAN: ${{ needs.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@v7
 
@@ -109,10 +172,22 @@ jobs:
       # pnpm 9의 `pnpm test`는 모르는 옵션을 거부하고 pnpm 10은 `--`까지 vitest에 넘겨
       # 뒤 인자가 무시된다. `pnpm run test`는 두 버전 모두 인자를 그대로 넘긴다
       - name: Test with coverage
+        if: needs.plan.outputs.mode == 'full'
         run: pnpm run test --shard=${{ matrix.shard }}/2 --coverage --reporter=default --reporter=blob
 
+      # 일부만 돌아서 커버리지를 안 잰다. 재면 PR 코멘트에 실제보다 낮은 값이 붙는다
+      - name: Test affected files
+        if: needs.plan.outputs.mode == 'affected'
+        run: pnpm exec tsx scripts/ci-plan.ts run tests --shard ${{ matrix.shard }}/${{ needs.plan.outputs.shard_count }}
+
+      # 러너 한 대로 끝나면 test-report 잡을 안 띄우고 느린 파일 요약을 여기서 낸다
+      - name: Slow test summary
+        if: ${{ !cancelled() && needs.plan.outputs.mode == 'affected' && needs.plan.outputs.shard_count == '1' }}
+        continue-on-error: true
+        run: pnpm exec tsx scripts/slow-tests-summary.ts vitest-report.json
+
       - name: Upload blob report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (needs.plan.outputs.mode == 'full' || needs.plan.outputs.shard_count != '1') }}
         uses: actions/upload-artifact@v4
         with:
           name: blob-report-${{ matrix.shard }}
@@ -121,9 +196,10 @@ jobs:
           retention-days: 1
 
   # 나눠 돈 결과를 합쳐 느린 파일 요약과 커버리지 코멘트를 낸다
+  # affected를 러너 한 대로 돌면 합칠 게 없어 건너뛴다
   test-report:
-    if: ${{ !cancelled() && github.event_name != 'schedule' }}
-    needs: test
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.test.result != 'skipped' && (needs.plan.outputs.mode == 'full' || needs.plan.outputs.shard_count != '1') }}
+    needs: [plan, test]
     runs-on: ubuntu-latest
     # 커버리지 코멘트를 PR에 남기려면 쓰기 권한이 있어야 한다. 기본 토큰은 읽기 전용이라 코멘트가 조용히 빠진다
     permissions:
@@ -153,7 +229,12 @@ jobs:
           merge-multiple: true
 
       - name: Merge reports
+        if: needs.plan.outputs.mode == 'full'
         run: pnpm exec vitest --merge-reports --coverage --reporter=default --reporter=json --outputFile.json=vitest-report.json
+
+      - name: Merge reports without coverage
+        if: needs.plan.outputs.mode == 'affected'
+        run: pnpm exec vitest --merge-reports --reporter=default --reporter=json --outputFile.json=vitest-report.json
 
       # 느린 파일 상위 10개를 잡 요약에 붙이고 5초 넘는 unit 파일에 경고를 단다. 실패로 막지 않는다
       - name: Slow test summary
@@ -162,14 +243,16 @@ jobs:
         run: pnpm exec tsx scripts/slow-tests-summary.ts vitest-report.json
 
       - name: Upload coverage
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.plan.outputs.mode == 'full'
         uses: davelosert/vitest-coverage-report-action@v2
         with:
           json-summary-path: coverage/coverage-summary.json
 
   # PR에서 아키텍처와 Node 버전마다 네이티브 모듈이 깨지는지만 본다. 전체 테스트는 matrix-full이 main에서 돈다
+  # affected에서는 src, packages/*/src, bin, benchmarks의 코드가 바뀔 때만 돈다
   native:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.native == 'true'
+    needs: plan
     runs-on: ${{ matrix.os }}
     strategy:
       # 한 칸이 깨져도 나머지 칸을 끝까지 돌려야 어느 아키텍처에서 깨졌는지 한 번에 보인다
