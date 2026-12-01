@@ -129,7 +129,8 @@ export async function runAutomationEdit(
   }
 }
 
-export function launchAutomationEdit(job: EditJob): Promise<void> {
+/** 편집 자식 프로세스를 띄운다. env를 주면 그게 자식의 환경 전체가 되고 안 주면 이 프로세스의 환경을 물려받는다 */
+export function launchAutomationEdit(job: EditJob, env?: NodeJS.ProcessEnv): Promise<void> {
   const loader = import.meta.url.endsWith('.ts')
     ? ['--import', createRequire(import.meta.url).resolve('tsx')]
     : [];
@@ -145,7 +146,7 @@ export function launchAutomationEdit(job: EditJob): Promise<void> {
         job.approval,
         job.attempt,
       ],
-      { detached: true, stdio: 'ignore', windowsHide: true },
+      { detached: true, stdio: 'ignore', windowsHide: true, ...(env ? { env } : {}) },
     );
     child.once('error', reject);
     child.once('exit', (code) => {

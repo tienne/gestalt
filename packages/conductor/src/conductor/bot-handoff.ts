@@ -48,12 +48,15 @@ export interface HandoffDeps {
   coordinationRoot: () => string;
 }
 
-/** 운영자 터미널에서 실제 Orca CLI를 부를 의존성. Orca CLI는 넘겨받은 환경 변수로 찾는다 */
+/**
+ * 운영자 터미널에서 실제 Orca CLI를 부를 의존성. Orca CLI는 넘겨받은 환경 변수로 찾는다.
+ * 편집 자식 프로세스도 이 env를 환경 전체로 받아 워커와 봇 가드를 이 값으로 판정하므로 운영자 터미널의 환경을 통째로 넘긴다
+ */
 export function handoffDeps(env: NodeJS.ProcessEnv): HandoffDeps {
   return {
     chat: (name, id) => targetBotOwner(name, id, env),
     show: (id) => showScheduledBotAutomation(id, env),
-    launchEdit: launchAutomationEdit,
+    launchEdit: (job) => launchAutomationEdit(job, env),
     write: writeBotOwnership,
     now: Date.now,
     coordinationRoot: automationCoordinationRoot,
