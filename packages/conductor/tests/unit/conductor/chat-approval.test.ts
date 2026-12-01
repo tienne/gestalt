@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { matchBotGate } from '#conductor/conductor/bot-approval.js';
+import { decisionTargets, matchBotGate } from '#conductor/conductor/bot-approval.js';
 import { setApprovalPolicy } from '#conductor/conductor/bot-decision.js';
 import {
   ambiguousCandidate,
@@ -9,6 +9,7 @@ import {
   chatOffer,
   chatOfferStatus,
   openTrustedGate,
+  shownTextChange,
   type ChatOfferStatus,
 } from '#conductor/conductor/chat-approval.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
@@ -16,6 +17,7 @@ import { InputError } from '#conductor/conductor/input-error.js';
 import type { readOrcaItem } from '#conductor/conductor/orca-item-approval.js';
 import { prUrlOfRef } from '#conductor/conductor/pr-ref.js';
 import { TRUSTED_CHAT_OFF } from '#conductor/conductor/trusted-chat-approval.js';
+import type { ChatApprovalOffer, Gate } from '#conductor/conductor/types.js';
 import { overlapFixture, owner } from './bot-fixtures.js';
 import { cleanupStateDirs } from './fixtures.js';
 
@@ -117,6 +119,115 @@ describe('chatOfferStatus', () => {
       ready: false,
       reason: 'closed',
       message: '이미 결정한 게이트예요',
+    });
+  });
+});
+
+describe('승인 대상 해시', () => {
+  it('게이트 사유와 refs만 바뀌면 안내가 유지되고 업그레이드 전 해시의 안내는 그대로일 때만 받는다', async () => {
+    const { ctx, gate, store } = overlapFixture();
+    await chatOffer(ctx, owner, gate.id, {});
+    openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: gate.orderId,
+      reason: '보고 갱신',
+      refs: ['r.md'],
+    });
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: true,
+    });
+
+    const [current, legacy] = decisionTargets(store, matchBotGate(store, gate.id));
+    expect(legacy).not.toBe(current);
+    const offer = store.snapshot.gates[gate.id]!.chatApprovalOffer!;
+    store.append({
+      type: 'gate-chat-offered',
+      gateId: gate.id,
+      at: store.timestamp(),
+      offer: { ...offer, id: 'legacy-offer', target: legacy! },
+    });
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: true,
+    });
+    openOrReuse(store, { type: 'file-overlap', orderId: gate.orderId, reason: '다시 갱신' });
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: false,
+      reason: 'stale',
+    });
+  });
+});
+
+describe('PR 없는 게이트의 안내 문구', () => {
+  const shownGate = (reason: string, refs: string[]) => ({ reason, refs }) as Gate;
+  const shownOffer = (extra: Partial<ChatApprovalOffer> = {}) =>
+    ({ shown: { reason: '사유', refs: ['a.md', 'b.md'] }, ...extra }) as ChatApprovalOffer;
+
+  it.each([
+    ['refs만 바뀜', shownGate('사유', ['a.md', 'c.md'])],
+    ['사유만 바뀜', shownGate('새 사유', ['a.md', 'b.md'])],
+    ['refs 순서만 바뀜', shownGate('사유', ['b.md', 'a.md'])],
+    ['refs 개수가 바뀜', shownGate('사유', ['a.md'])],
+  ])('%s이면 안내 때 문구와 지금 문구를 함께 돌려준다', (_label, gate) => {
+    expect(shownTextChange(gate, shownOffer())).toEqual({
+      shownReason: '사유',
+      shownRefs: ['a.md', 'b.md'],
+      reason: gate.reason,
+      refs: gate.refs,
+    });
+  });
+
+  it('PR이 걸린 안내나 안내 때 문구가 없는 안내는 비교하지 않는다', () => {
+    const changed = shownGate('새 사유', []);
+    expect(shownTextChange(changed, shownOffer({ prRef: 'acme/app#1' }))).toEqual({});
+    expect(shownTextChange(changed, { ...shownOffer(), shown: undefined })).toEqual({});
+    expect(shownTextChange(shownGate('사유', ['a.md', 'b.md']), shownOffer())).toEqual({});
+  });
+
+  it('재보고로 사유와 refs가 바뀌어도 승인하고 안내 때 문구와 지금 문구를 함께 돌려준다', async () => {
+    const { ctx, gate, store } = overlapFixture();
+    await chatOffer(ctx, owner, gate.id, {});
+    openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: gate.orderId,
+      reason: '파일 중첩 다시 보고',
+      refs: ['r2.md'],
+    });
+    const decided = await chatDecide(ctx, owner, `${gate.id} 승인해줘`);
+    expect(decided).toMatchObject({
+      decision: 'approved',
+      shownReason: '파일 중첩',
+      shownRefs: [],
+      reason: '파일 중첩 다시 보고',
+      refs: ['r2.md'],
+    });
+  });
+
+  it('문구가 그대로면 안내 때 문구를 따로 돌려주지 않는다', async () => {
+    const { ctx, gate } = overlapFixture();
+    await chatOffer(ctx, owner, gate.id, {});
+    const decided = await chatDecide(ctx, owner, `${gate.id} 승인해줘`);
+    expect(decided).not.toHaveProperty('shownReason');
+  });
+
+  it('겹친 파일 목록(overlapDigest)이 바뀌면 안내가 만료된다', async () => {
+    const { ctx, order, store } = overlapFixture();
+    const payload = { overlapWith: 'ord-other', overlapDigest: 'd1' };
+    const { gate } = openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: order.id,
+      reason: '파일 중첩',
+      payload,
+    } as Parameters<typeof openOrReuse>[1]);
+    await chatOffer(ctx, owner, gate.id, {});
+    openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: order.id,
+      reason: '파일 중첩',
+      payload: { ...payload, overlapDigest: 'd2' },
+    } as Parameters<typeof openOrReuse>[1]);
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: false,
+      reason: 'stale',
     });
   });
 });

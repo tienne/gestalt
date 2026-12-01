@@ -1,6 +1,5 @@
 import { claimPlanDestination } from '#engine/execute/plan-destination.js';
 import { real } from '#core/utils/parent-worktree.js';
-import { BOT_GATE_TYPES } from './trusted-chat-approval.js';
 import { MAX_HANDOFFS } from './worker-completion.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -30,6 +29,7 @@ import {
 } from './slack-state.js';
 import {
   ACTIVE_WORKER_STATUSES,
+  BOT_GATE_TYPES,
   TERMINAL_ORDER_STATUSES,
   type Checkpoint,
   type Gate,
@@ -157,6 +157,11 @@ export function applyEvent(s: ConductorSnapshot, e: ConductorEvent): void {
       const gate = s.gates[e.gateId];
       if (gate?.status === 'open' && BOT_GATE_TYPES.includes(gate.type))
         gate.chatApprovalOffer = e.offer;
+      return;
+    }
+    case 'gate-reported': {
+      const g = s.gates[e.gateId];
+      if (g) g.latestReport = { at: e.at, reason: e.reason, refs: [...e.refs] };
       return;
     }
     case 'gate-updated': {
@@ -494,6 +499,7 @@ export function orderOfEvent(e: ConductorEvent, s: ConductorSnapshot): string | 
     case 'gate-opened':
       return e.gate.orderId;
     case 'gate-updated':
+    case 'gate-reported':
     case 'gate-chat-offered':
     case 'gate-resolved':
     case 'gate-delivery':
@@ -800,7 +806,12 @@ function validate(event: ConductorEvent, s: ConductorSnapshot): void {
   if (event.type === 'worker-updated' && !s.workers[event.workerId]) {
     throw new Error(`모르는 워커예요: ${event.workerId}`);
   }
-  if ((event.type === 'gate-updated' || event.type === 'gate-delivery') && !s.gates[event.gateId]) {
+  if (
+    (event.type === 'gate-updated' ||
+      event.type === 'gate-reported' ||
+      event.type === 'gate-delivery') &&
+    !s.gates[event.gateId]
+  ) {
     throw new Error(`모르는 게이트예요: ${event.gateId}`);
   }
   if (event.type === 'gate-resolved' || event.type === 'gate-chat-offered') {

@@ -2,14 +2,7 @@ import { createHash } from 'node:crypto';
 import { isPlainObject } from '#core/core/json-file.js';
 import type { BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
-import type { ChatApprovalOffer, Gate, GateType } from './types.js';
-
-/** 봇 채팅에서 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리만 넣었다 */
-export const BOT_GATE_TYPES: readonly GateType[] = [
-  'merge',
-  'file-overlap',
-  'review-manual-switch',
-];
+import { BOT_GATE_TYPES, type ChatApprovalOffer, type Gate } from './types.js';
 
 export type ApprovalPolicy = 'signed' | 'trusted-chat';
 
@@ -99,7 +92,7 @@ export type ChatOfferReason =
 export function chatOfferProblem(
   offer: ChatApprovalOffer | undefined,
   owner: BotOwner,
-  target: string,
+  targets: readonly string[],
 ): { reason: ChatOfferReason; message: string } | undefined {
   if (!offer)
     return {
@@ -112,7 +105,7 @@ export function chatOfferProblem(
       message:
         '다른 운영 채팅에서 안내한 승인이에요. 변경을 확인하고 chat-offer --refresh로 현재 채팅에서 다시 안내해 주세요',
     };
-  if (offer.target !== target)
+  if (!targets.includes(offer.target))
     return {
       reason: 'stale',
       message:
@@ -124,9 +117,9 @@ export function chatOfferProblem(
 export function verifyChatOffer(
   offer: ChatApprovalOffer | undefined,
   owner: BotOwner,
-  target: string,
+  targets: readonly string[],
 ): ChatApprovalOffer {
-  const problem = chatOfferProblem(offer, owner, target);
+  const problem = chatOfferProblem(offer, owner, targets);
   if (problem) throw new InputError(problem.message);
   return offer!;
 }

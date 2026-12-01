@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { decisionTarget, loadBotPolicy, matchBotGate, type BotGate } from './bot-approval.js';
+import {
+  decisionTarget,
+  decisionTargets,
+  loadBotPolicy,
+  matchBotGate,
+  type BotGate,
+} from './bot-approval.js';
 import {
   applyBotDecision,
+  approvalChannel,
   botDecisionStatus,
   botGateEvidence,
   waitForDecisionLock,
@@ -50,6 +57,7 @@ export function chatOfferView(ctx: StoreCtx, gate: Gate, offer: ChatApprovalOffe
     offerId: offer.id,
     offeredAt: offer.offeredAt,
     commands: ids.map((id) => `${id} 승인해줘`),
+    channel: approvalChannel('trusted-chat'),
   };
 }
 
@@ -75,7 +83,12 @@ export function openTrustedGate(ctx: StoreCtx, gateId: string) {
   if (target.gate.type === 'merge' && !target.ref)
     throw new InputError('PR이 연결된 머지 게이트만 안내할 수 있어요');
   requireTrustedChat(loadBotPolicy(ctx.store.dir), target.repo);
-  return { target, ref: target.ref, decision: decisionTarget(ctx.store, target) };
+  return {
+    target,
+    ref: target.ref,
+    decision: decisionTarget(ctx.store, target),
+    targets: decisionTargets(ctx.store, target),
+  };
 }
 
 export interface BotChatOfferOptions {
@@ -94,7 +107,7 @@ export async function chatOffer(
   const before = openTrustedGate(ctx, gateId);
   const existing = before.target.gate.chatApprovalOffer;
   if (existing && !opts.refresh) {
-    verifyChatOffer(existing, caller, before.decision);
+    verifyChatOffer(existing, caller, before.targets);
     if (opts.item !== undefined && String(existing.item?.number) !== opts.item)
       throw new InputError('항목 연결을 바꾸려면 --refresh로 다시 안내해 주세요');
     return { ...chatOfferView(ctx, before.target.gate, existing), reused: true };
@@ -154,6 +167,7 @@ export async function chatOffer(
       ...(now.ref && evidence ? { prRef: now.ref, head: evidence.head, base: evidence.base } : {}),
       offeredAt: ctx.store.timestamp(),
       ...(item ? { item } : {}),
+      shown: { reason: now.target.gate.reason, refs: [...now.target.gate.refs] },
     };
     ctx.store.append({ type: 'gate-chat-offered', gateId, at: offer.offeredAt, offer });
     return chatOfferView(ctx, now.target.gate, offer);
@@ -190,7 +204,7 @@ export function chatOfferStatus(
   if (approvalPolicy(policy, target.repo) !== 'trusted-chat')
     return { ready: false, reason: 'policy-off', message: TRUSTED_CHAT_OFF, target };
   const offer = gate.chatApprovalOffer;
-  const problem = chatOfferProblem(offer, caller, decisionTarget(ctx.store, target));
+  const problem = chatOfferProblem(offer, caller, decisionTargets(ctx.store, target));
   if (problem) return { ready: false, ...problem, target };
   return { ready: true, offer: offer!, target };
 }
@@ -203,7 +217,7 @@ const AMBIGUOUS_GUIDANCE: Record<ChatOfferReason, string> = {
   unavailable:
     '레포를 알 수 없거나 PR이 연결되지 않았거나 PR이 주문 레포와 다른 게이트예요. 주문의 레포와 PR 연결을 확인해 주세요',
   'policy-off':
-    '이 레포는 서명 승인을 쓰도록 설정돼 있어요. bot gate로 서명 승인 경로를 안내해 주세요',
+    '이 레포는 서명 승인을 쓰도록 설정돼 있어요. bot gate를 다시 읽어 응답의 channel 하나로 안내해 주세요',
   'no-offer': '열린 게이트가 있지만 이 채팅에서 안내하지 않았어요. 먼저 chat-offer로 안내해 주세요',
   'other-chat': REFRESH_GUIDANCE,
   stale: REFRESH_GUIDANCE,
@@ -267,11 +281,28 @@ export async function chatDecide(ctx: Ctx, caller: BotOwner, message: string) {
       { expected: offer.item.uid },
     );
   }
-  return applyBotDecision(
+  const result = await applyBotDecision(
     ctx,
     { caller, request: { decision: 'approved', chatOffer: offer, owner: caller, inputId: id } },
     gate.id,
     offer.target,
     offer.head ? { head: offer.head, base: offer.base } : undefined,
   );
+  // 잠금 전에 읽은 gate는 그 사이 재보고를 놓칠 수 있어서 결정을 적은 뒤의 게이트와 비교한다
+  return { ...result, ...shownTextChange(ctx.store.snapshot.gates[gate.id] ?? gate, offer) };
+}
+
+/**
+ * PR 없는 게이트는 HEAD로 대상을 못 묶어서 사람이 본 문구가 판단 근거다.
+ * 재보고로 문구가 바뀌어도 막지 않고 안내 때 문구와 승인 시점의 문구를 함께 돌려준다
+ */
+export function shownTextChange(gate: Gate, offer: ChatApprovalOffer) {
+  const { shown } = offer;
+  if (offer.prRef || !shown) return {};
+  const same =
+    shown.reason === gate.reason &&
+    shown.refs.length === gate.refs.length &&
+    shown.refs.every((ref, i) => ref === gate.refs[i]);
+  if (same) return {};
+  return { shownReason: shown.reason, shownRefs: shown.refs, reason: gate.reason, refs: gate.refs };
 }
