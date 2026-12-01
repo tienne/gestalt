@@ -167,6 +167,7 @@ export async function chatOffer(
       ...(now.ref && evidence ? { prRef: now.ref, head: evidence.head, base: evidence.base } : {}),
       offeredAt: ctx.store.timestamp(),
       ...(item ? { item } : {}),
+      shown: { reason: now.target.gate.reason, refs: [...now.target.gate.refs] },
     };
     ctx.store.append({ type: 'gate-chat-offered', gateId, at: offer.offeredAt, offer });
     return chatOfferView(ctx, now.target.gate, offer);
@@ -280,11 +281,27 @@ export async function chatDecide(ctx: Ctx, caller: BotOwner, message: string) {
       { expected: offer.item.uid },
     );
   }
-  return applyBotDecision(
+  const result = await applyBotDecision(
     ctx,
     { caller, request: { decision: 'approved', chatOffer: offer, owner: caller, inputId: id } },
     gate.id,
     offer.target,
     offer.head ? { head: offer.head, base: offer.base } : undefined,
   );
+  return { ...result, ...shownTextChange(gate, offer) };
+}
+
+/**
+ * PR 없는 게이트는 HEAD로 대상을 못 묶어서 사람이 본 문구가 판단 근거다.
+ * 재보고로 문구가 바뀌어도 막지 않고 안내 때 문구와 지금 문구를 함께 돌려준다
+ */
+function shownTextChange(gate: Gate, offer: ChatApprovalOffer) {
+  const { shown } = offer;
+  if (offer.prRef || !shown) return {};
+  const same =
+    shown.reason === gate.reason &&
+    shown.refs.length === gate.refs.length &&
+    shown.refs.every((ref, i) => ref === gate.refs[i]);
+  if (same) return {};
+  return { shownReason: shown.reason, shownRefs: shown.refs, reason: gate.reason, refs: gate.refs };
 }

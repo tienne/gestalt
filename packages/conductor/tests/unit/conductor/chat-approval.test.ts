@@ -155,6 +155,56 @@ describe('승인 대상 해시', () => {
   });
 });
 
+describe('PR 없는 게이트의 안내 문구', () => {
+  it('재보고로 사유와 refs가 바뀌어도 승인하고 안내 때 문구와 지금 문구를 함께 돌려준다', async () => {
+    const { ctx, gate, store } = overlapFixture();
+    await chatOffer(ctx, owner, gate.id, {});
+    openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: gate.orderId,
+      reason: '파일 중첩 다시 보고',
+      refs: ['r2.md'],
+    });
+    const decided = await chatDecide(ctx, owner, `${gate.id} 승인해줘`);
+    expect(decided).toMatchObject({
+      decision: 'approved',
+      shownReason: '파일 중첩',
+      shownRefs: [],
+      reason: '파일 중첩 다시 보고',
+      refs: ['r2.md'],
+    });
+  });
+
+  it('문구가 그대로면 안내 때 문구를 따로 돌려주지 않는다', async () => {
+    const { ctx, gate } = overlapFixture();
+    await chatOffer(ctx, owner, gate.id, {});
+    const decided = await chatDecide(ctx, owner, `${gate.id} 승인해줘`);
+    expect(decided).not.toHaveProperty('shownReason');
+  });
+
+  it('겹친 파일 목록(overlapDigest)이 바뀌면 안내가 만료된다', async () => {
+    const { ctx, order, store } = overlapFixture();
+    const payload = { overlapWith: 'ord-other', overlapDigest: 'd1' };
+    const { gate } = openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: order.id,
+      reason: '파일 중첩',
+      payload,
+    } as Parameters<typeof openOrReuse>[1]);
+    await chatOffer(ctx, owner, gate.id, {});
+    openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: order.id,
+      reason: '파일 중첩',
+      payload: { ...payload, overlapDigest: 'd2' },
+    } as Parameters<typeof openOrReuse>[1]);
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: false,
+      reason: 'stale',
+    });
+  });
+});
+
 describe('후보가 여럿이거나 없을 때 안내', () => {
   const blocked = (reason: Extract<ChatOfferStatus, { ready: false }>['reason']) =>
     ({ ready: false, reason, message: reason }) as ChatOfferStatus;
