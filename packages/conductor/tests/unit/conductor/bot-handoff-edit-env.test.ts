@@ -37,11 +37,14 @@ describe('편집 자식 프로세스의 환경', () => {
     expect(spawn.mock.calls[0]![2]).toMatchObject({ env, detached: true });
   });
 
-  it('env 없이 부르면 spawn 옵션에 env를 싣지 않아 이 프로세스의 환경을 물려준다', async () => {
+  it('launchAutomationEdit은 받은 env를 자식의 환경 전체로 주고 진입점 파일을 띄운다', async () => {
     spawn.mockImplementation(exitingChild);
+    const env = { PATH: '/only/bin' };
 
-    await launchAutomationEdit(job);
+    await launchAutomationEdit(job, env);
 
-    expect(spawn.mock.calls[0]![2]).not.toHaveProperty('env');
+    const [, args, options] = spawn.mock.calls[0]! as [string, string[], { env: unknown }];
+    expect(options.env).toBe(env);
+    expect(args.some((a) => /bot-handoff-edit-main\.(ts|js)$/.test(a))).toBe(true);
   });
 });

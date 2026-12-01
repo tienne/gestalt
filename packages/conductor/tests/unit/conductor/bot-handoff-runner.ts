@@ -126,7 +126,7 @@ export async function runHandoff(input: RunInput): Promise<unknown> {
     },
     launchEdit: async (job) => {
       if (phase === 'before-edit') killSelf();
-      const launched = launchAutomationEdit(job);
+      const launched = launchAutomationEdit(job, process.env);
       if (phase === 'during-edit') {
         while (!existsSync(editing)) await delay(10);
         killSelf();
