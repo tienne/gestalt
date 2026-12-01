@@ -85,6 +85,7 @@ import { tickOutput, waitOutput } from '#conductor/conductor/tick-output.js';
 import { conductorWait } from '#conductor/conductor/wait-run.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { buildStatusReport } from '#conductor/conductor/status-report.js';
+import { type BotChatOfferOptions } from '#conductor/conductor/chat-approval.js';
 
 /** ship 체크포인트를 읽을 때 로컬 PR까지 대조한다. conductor는 local-pr를 import하지 않아서 여기서 끼운다 */
 export const shipReader: ShipReader = (dir) =>
@@ -499,7 +500,7 @@ export async function conductorBotApprovalPolicyCommand(
 
 export async function conductorBotChatOfferCommand(
   gateId: string,
-  opts: ConductorCommonOptions & { item?: string; refresh?: boolean },
+  opts: ConductorCommonOptions & BotChatOfferOptions,
 ): Promise<void> {
   await runAsync(() => botChatOfferCommand(runContext(open(opts)), gateId, opts));
 }

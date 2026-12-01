@@ -22,7 +22,7 @@ import {
   readBotOwnership,
   targetBotOwner,
 } from './bot-owner.js';
-import { chatDecide, chatOffer } from './chat-approval.js';
+import { type BotChatOfferOptions, chatDecide, chatOffer } from './chat-approval.js';
 import { oneOf } from './command-options.js';
 import { assertConductorSession } from './conductor-session.js';
 import type { JsonOption, OrderAddOptions } from './order-commands.js';
@@ -136,7 +136,7 @@ export async function botApprovalPolicyCommand(
 export async function botChatOfferCommand(
   ctx: Ctx,
   gateId: string,
-  opts: { item?: string; refresh?: boolean },
+  opts: BotChatOfferOptions,
 ): Promise<CommandOutput> {
   const caller = await requireBotOperator(ctx);
   return { json: await chatOffer(ctx, caller, gateId, opts) };
