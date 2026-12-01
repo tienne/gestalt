@@ -1,0 +1,239 @@
+import { GhAccounts } from './adapters.js';
+import { readBotPolicy } from './bot-approval.js';
+import {
+  approvalPolicyKey,
+  botDecide,
+  botGateView,
+  botItemDecide,
+  requireBotOperator,
+  setApprovalPolicy,
+} from './bot-decision.js';
+import { handleGithubOrder, readGithubOrder } from './bot-github.js';
+import {
+  handoffBot,
+  handoffDeps,
+  type BotHandoffOptions,
+  type BotHandoffResult,
+} from './bot-handoff.js';
+import {
+  assertBotOwner,
+  changeBotOwner,
+  currentBotOwner,
+  readBotOwnership,
+  targetBotOwner,
+} from './bot-owner.js';
+import { chatDecide, chatOffer } from './chat-approval.js';
+import { oneOf } from './command-options.js';
+import { assertConductorSession } from './conductor-session.js';
+import type { JsonOption, OrderAddOptions } from './order-commands.js';
+import type { CommandOutput, Ctx } from './run-context.js';
+import { tickBotCaller } from './tick.js';
+import type { ApprovalPolicy } from './trusted-chat-approval.js';
+
+export interface BotBindOptions extends JsonOption {
+  bot: string;
+  chat: string;
+  fromChat?: string;
+}
+
+/** `bot bind` — 운영자 터미널에서 봇 채팅에 운영권을 등록한다 */
+export async function botBindCommand(ctx: Ctx, opts: BotBindOptions): Promise<CommandOutput> {
+  assertConductorSession(ctx, 'bot bind');
+  if (await tickBotCaller(ctx)) throw new Error('운영권은 운영자 터미널에서 등록해 주세요');
+  const next = await targetBotOwner(opts.bot, opts.chat, ctx.env);
+  changeBotOwner(ctx.store.dir, opts.fromChat, next);
+  if (opts.json) return { json: next };
+  return { lines: [`운영권을 ${next.name}의 채팅 ${next.chatId}에 등록했어요`] };
+}
+
+export interface BotReleaseOptions extends JsonOption {
+  fromChat: string;
+}
+
+/** `bot release` — 운영자 터미널에서 봇의 운영권을 끝낸다 */
+export async function botReleaseCommand(ctx: Ctx, opts: BotReleaseOptions): Promise<CommandOutput> {
+  assertConductorSession(ctx, 'bot release');
+  if (await tickBotCaller(ctx)) throw new Error('운영권은 운영자 터미널에서 종료해 주세요');
+  changeBotOwner(ctx.store.dir, opts.fromChat);
+  if (opts.json) return { json: { released: opts.fromChat } };
+  return { lines: ['봇의 운영권을 종료했어요'] };
+}
+
+const HANDOFF_LABELS: Record<BotHandoffResult['status'], string> = {
+  ready: '승인 가능',
+  blocked: '인계 보류',
+  partial: '인계 진행 중',
+  completed: '인계 완료',
+  cancelled: '로컬 인계 요청 취소',
+};
+
+function handoffLines(result: BotHandoffResult): string[] {
+  const lines = [
+    `${HANDOFF_LABELS[result.status]} · 요청 ${result.requestId}`,
+    `인계 채팅 ${result.fromChatId} → ${result.toChatId}`,
+    `현재 책임 채팅: ${result.responsibleChatId ?? '등록 없음'} (리비전 ${result.ownerRevision})`,
+  ];
+  const automationLabel = result.replayed ? '종료 당시 자동화' : '자동화';
+  lines.push(
+    `${automationLabel} ${result.automationId}: ${result.automationChatId ?? '현재 대상 미확인'}`,
+  );
+  if (result.schedule) lines.push(`주기: ${result.schedule}`);
+  if (result.orcaVerification === 'observed') lines.push('Orca의 채팅과 일정은 별도로 조회했어요');
+  if (result.verifiedNextRunAt !== undefined)
+    lines.push(`조회 당시 다음 정기 실행: ${new Date(result.verifiedNextRunAt).toISOString()}`);
+  if (result.approval) lines.push(`인계 승인: 같은 명령에 --approve ${result.approval}`);
+  if (result.retryStage) lines.push(`재개 단계: ${result.retryStage}`);
+  if (result.editAttemptId) lines.push(`Orca 편집 시도 ID ${result.editAttemptId}`);
+  if (result.editDispatchedAt) lines.push(`Orca 편집 요청 시각 ${result.editDispatchedAt}`);
+  if (result.detail) lines.push(result.detail);
+  return lines;
+}
+
+export interface BotHandoffCommandResult {
+  output: CommandOutput;
+  /** 인계 진행 상태. CLI는 blocked나 partial이면 출력 뒤 종료 코드를 1로 둔다 */
+  status: BotHandoffResult['status'];
+}
+
+/** `bot handoff` — 운영자 터미널에서 봇 운영권과 Orca 자동화를 다른 채팅으로 넘긴다 */
+export async function botHandoffCommand(
+  ctx: Ctx,
+  opts: BotHandoffOptions & JsonOption,
+): Promise<BotHandoffCommandResult> {
+  assertConductorSession(ctx, 'bot handoff');
+  if (await tickBotCaller(ctx)) throw new Error('인계는 운영자 터미널에서 실행해 주세요');
+  const result = await handoffBot(ctx.store.dir, opts, handoffDeps(ctx.env));
+  return {
+    output: opts.json ? { json: result } : { lines: handoffLines(result) },
+    status: result.status,
+  };
+}
+
+/** `bot gate` — 운영 봇 채팅이 게이트 하나의 결정 상태를 본다 */
+export async function botGateCommand(ctx: Ctx, gateId: string): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  return { json: await botGateView(ctx, caller, gateId) };
+}
+
+export interface BotApprovalPolicyOptions {
+  mode: string;
+  default?: boolean;
+}
+
+/** `bot approval-policy` — 레포나 기본값의 승인 방식을 바꾼다 */
+export async function botApprovalPolicyCommand(
+  ctx: Ctx,
+  repo: string | undefined,
+  opts: BotApprovalPolicyOptions,
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const key = approvalPolicyKey(repo, opts.default);
+  const mode = oneOf<ApprovalPolicy>(opts.mode, ['signed', 'trusted-chat'], '--mode');
+  return { json: await setApprovalPolicy(ctx, caller, key, mode) };
+}
+
+/** `bot chat-offer` — 채팅 승인 문구를 낸다 */
+export async function botChatOfferCommand(
+  ctx: Ctx,
+  gateId: string,
+  opts: { item?: string; refresh?: boolean },
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  return { json: await chatOffer(ctx, caller, gateId, opts) };
+}
+
+/** `bot chat-decide` — 채팅으로 받은 승인 답을 처리한다 */
+export async function botChatDecideCommand(ctx: Ctx, message: string): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  return { json: await chatDecide(ctx, caller, message) };
+}
+
+export interface BotDecideOptions {
+  decision: string;
+  signer: string;
+  signature: string;
+}
+
+/** `bot decide` — 승인자 서명으로 게이트를 닫는다 */
+export async function botDecideCommand(
+  ctx: Ctx,
+  gateId: string,
+  opts: BotDecideOptions,
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const decision = oneOf<'approved' | 'rejected'>(
+    opts.decision,
+    ['approved', 'rejected'],
+    '--decision',
+  );
+  return {
+    json: await botDecide(ctx, caller, gateId, {
+      decision,
+      signer: opts.signer,
+      signature: opts.signature,
+    }),
+  };
+}
+
+export interface BotItemDecideOptions {
+  item: string;
+  question: string;
+  answer: string;
+}
+
+/** `bot item-decide` — Orca가 저장한 항목의 답을 확인하고 승인자 서명이나 공식 증빙으로 게이트를 닫는다 */
+export async function botItemDecideCommand(
+  ctx: Ctx,
+  gateId: string,
+  opts: BotItemDecideOptions,
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  return {
+    json: await botItemDecide(ctx, caller, gateId, {
+      item: opts.item,
+      question: opts.question,
+      answer: opts.answer,
+    }),
+  };
+}
+
+/** `bot github` — 팀 주문 접수 봇 채팅이 GitHub 링크로 주문을 넣는다 */
+export async function botGithubCommand(ctx: Ctx, link: string): Promise<CommandOutput> {
+  assertConductorSession(ctx, 'bot github');
+  const caller = await currentBotOwner(ctx.env);
+  const policy = readBotPolicy(ctx.store.dir);
+  if (
+    !caller ||
+    caller.botId !== policy['githubIntakeBotId'] ||
+    caller.botId === readBotOwnership(ctx.store.dir).active?.botId
+  )
+    throw new Error('등록된 팀 주문 접수 봇 채팅에서 실행해 주세요');
+  const request = await readGithubOrder(link, policy, new GhAccounts(ctx.config.accounts));
+  return { json: handleGithubOrder(ctx.store, request) };
+}
+
+/**
+ * 봇 채팅에서 부른 변경 명령을 거른다. 봇 채팅이 아니면 그대로 통과한다.
+ * 봇 채팅의 `order add`는 승인 범위의 기본 주문만 받고 opts의 scope와 skills를 그 값으로 채운다
+ */
+export async function checkBotMutation(
+  ctx: Ctx,
+  command: string,
+  opts: Partial<OrderAddOptions>,
+): Promise<void> {
+  const caller = await tickBotCaller(ctx);
+  if (!caller) return;
+  if (command === 'order add') {
+    assertBotOwner(ctx.store.dir, caller);
+    if (
+      !opts.deploys?.length &&
+      (opts.scope === undefined || opts.scope === 'approval') &&
+      (opts.skills === undefined || opts.skills === 'solve,ship')
+    ) {
+      opts.scope = 'approval';
+      opts.skills = 'solve,ship';
+      return;
+    }
+  }
+  throw new Error('이 변경은 운영자 터미널에서 실행해 주세요');
+}

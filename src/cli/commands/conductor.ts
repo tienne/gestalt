@@ -1,25 +1,29 @@
-import { type ApprovalPolicy } from '#conductor/conductor/trusted-chat-approval.js';
 import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { handleGithubOrder, readGithubOrder } from '#conductor/conductor/bot-github.js';
+import { type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
+import { assertBotOwner, readBotOwnership, type BotOwner } from '#conductor/conductor/bot-owner.js';
 import {
-  handoffBot,
-  handoffDeps,
-  type BotHandoffOptions,
-} from '#conductor/conductor/bot-handoff.js';
-import { readBotPolicy } from '#conductor/conductor/bot-approval.js';
-import {
-  assertBotOwner,
-  changeBotOwner,
-  currentBotOwner,
-  targetBotOwner,
-  readBotOwnership,
-  type BotOwner,
-} from '#conductor/conductor/bot-owner.js';
+  botApprovalPolicyCommand,
+  botBindCommand,
+  botChatDecideCommand,
+  botChatOfferCommand,
+  botDecideCommand,
+  botGateCommand,
+  botGithubCommand,
+  botHandoffCommand,
+  botItemDecideCommand,
+  botReleaseCommand,
+  checkBotMutation,
+  type BotApprovalPolicyOptions,
+  type BotBindOptions,
+  type BotDecideOptions,
+  type BotItemDecideOptions,
+  type BotReleaseOptions,
+} from '#conductor/conductor/bot-commands.js';
 import { loadConfig } from '#core/core/config.js';
 import { getVersion } from '#core/core/version.js';
-import { GhAccounts, writeDeploySignal } from '#conductor/conductor/adapters.js';
+import { writeDeploySignal } from '#conductor/conductor/adapters.js';
 import { rateLimitLine } from '#conductor/conductor/engine.js';
 import { existingRepoContext, repoContextPath } from '#conductor/conductor/context.js';
 import { handoffNotice } from '#conductor/conductor/handoff.js';
@@ -75,16 +79,7 @@ import {
   assertConductorSession as assertSessionAt,
   assertOwnWorkerId,
 } from '#conductor/conductor/conductor-session.js';
-import {
-  acquireDecisionLock,
-  approvalPolicyKey,
-  botDecide,
-  botGateView,
-  botItemDecide,
-  requireBotOperator,
-  setApprovalPolicy,
-} from '#conductor/conductor/bot-decision.js';
-import { chatDecide, chatOffer } from '#conductor/conductor/chat-approval.js';
+import { acquireDecisionLock } from '#conductor/conductor/bot-decision.js';
 import {
   conductorTick,
   tickBotCaller as tickBotCallerAt,
@@ -667,77 +662,35 @@ export function exitWithError(e: unknown): never {
   process.exit(1);
 }
 
-export async function conductorBotBindCommand(
-  opts: ConductorCommonOptions & { bot: string; chat: string; fromChat?: string },
-): Promise<void> {
+/** 패키지 명령을 부르고 돌려준 출력을 찍는다. 예외는 exitWithError로 끝낸다 */
+async function runAsync(body: () => Promise<CommandOutput>): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'bot bind');
-    if (await tickBotCaller(ctx)) throw new Error('운영권은 운영자 터미널에서 등록해 주세요');
-    const next = await targetBotOwner(opts.bot, opts.chat, processScope().env);
-    changeBotOwner(ctx.store.dir, opts.fromChat, next);
-    if (opts.json) return print(next);
-    console.log(`운영권을 ${next.name}의 채팅 ${next.chatId}에 등록했어요`);
+    emit(await body());
   } catch (error) {
     exitWithError(error);
   }
+}
+
+export async function conductorBotBindCommand(
+  opts: ConductorCommonOptions & BotBindOptions,
+): Promise<void> {
+  await runAsync(() => botBindCommand(runContext(open(opts)), opts));
 }
 
 export async function conductorBotReleaseCommand(
-  opts: ConductorCommonOptions & { fromChat: string },
+  opts: ConductorCommonOptions & BotReleaseOptions,
 ): Promise<void> {
-  try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'bot release');
-    if (await tickBotCaller(ctx)) throw new Error('운영권은 운영자 터미널에서 종료해 주세요');
-    changeBotOwner(ctx.store.dir, opts.fromChat);
-    if (opts.json) return print({ released: opts.fromChat });
-    console.log('봇의 운영권을 종료했어요');
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botReleaseCommand(runContext(open(opts)), opts));
 }
 
+/** 인계가 보류되거나 덜 끝났으면 출력 뒤 종료 코드를 1로 둔다 */
 export async function conductorBotHandoffCommand(
   opts: ConductorCommonOptions & BotHandoffOptions,
 ): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'bot handoff');
-    if (await tickBotCaller(ctx)) throw new Error('인계는 운영자 터미널에서 실행해 주세요');
-    const result = await handoffBot(ctx.store.dir, opts, handoffDeps(processScope().env));
-    if (opts.json) print(result);
-    else {
-      const labels = {
-        ready: '승인 가능',
-        blocked: '인계 보류',
-        partial: '인계 진행 중',
-        completed: '인계 완료',
-        cancelled: '로컬 인계 요청 취소',
-      };
-      console.log(`${labels[result.status]} · 요청 ${result.requestId}`);
-      console.log(`인계 채팅 ${result.fromChatId} → ${result.toChatId}`);
-      console.log(
-        `현재 책임 채팅: ${result.responsibleChatId ?? '등록 없음'} (리비전 ${result.ownerRevision})`,
-      );
-      const automationLabel = result.replayed ? '종료 당시 자동화' : '자동화';
-      console.log(
-        `${automationLabel} ${result.automationId}: ${result.automationChatId ?? '현재 대상 미확인'}`,
-      );
-      if (result.schedule) console.log(`주기: ${result.schedule}`);
-      if (result.orcaVerification === 'observed')
-        console.log('Orca의 채팅과 일정은 별도로 조회했어요');
-      if (result.verifiedNextRunAt !== undefined)
-        console.log(
-          `조회 당시 다음 정기 실행: ${new Date(result.verifiedNextRunAt).toISOString()}`,
-        );
-      if (result.approval) console.log(`인계 승인: 같은 명령에 --approve ${result.approval}`);
-      if (result.retryStage) console.log(`재개 단계: ${result.retryStage}`);
-      if (result.editAttemptId) console.log(`Orca 편집 시도 ID ${result.editAttemptId}`);
-      if (result.editDispatchedAt) console.log(`Orca 편집 요청 시각 ${result.editDispatchedAt}`);
-      if (result.detail) console.log(result.detail);
-    }
-    if (result.status === 'blocked' || result.status === 'partial') process.exitCode = 1;
+    const { output, status } = await botHandoffCommand(runContext(open(opts)), opts);
+    emit(output);
+    if (status === 'blocked' || status === 'partial') process.exitCode = 1;
   } catch (error) {
     exitWithError(error);
   }
@@ -747,77 +700,34 @@ export async function conductorBotGateCommand(
   gateId: string,
   opts: ConductorCommonOptions,
 ): Promise<void> {
-  try {
-    const ctx = runContext(open(opts));
-    const caller = await requireBotOperator(ctx);
-    print(await botGateView(ctx, caller, gateId));
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botGateCommand(runContext(open(opts)), gateId));
 }
 
 export async function conductorBotApprovalPolicyCommand(
   repo: string | undefined,
-  opts: ConductorCommonOptions & { mode: string; default?: boolean },
+  opts: ConductorCommonOptions & BotApprovalPolicyOptions,
 ): Promise<void> {
-  try {
-    const ctx = runContext(open(opts));
-    const caller = await requireBotOperator(ctx);
-    const key = approvalPolicyKey(repo, opts.default);
-    const mode = oneOf<ApprovalPolicy>(opts.mode, ['signed', 'trusted-chat'], '--mode');
-    print(await setApprovalPolicy(ctx, caller, key, mode));
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botApprovalPolicyCommand(runContext(open(opts)), repo, opts));
 }
 
 export async function conductorBotChatOfferCommand(
   gateId: string,
   opts: ConductorCommonOptions & { item?: string; refresh?: boolean },
 ): Promise<void> {
-  try {
-    const ctx = runContext(open(opts));
-    const caller = await requireBotOperator(ctx);
-    print(await chatOffer(ctx, caller, gateId, opts));
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botChatOfferCommand(runContext(open(opts)), gateId, opts));
 }
 
 export async function conductorBotChatDecideCommand(
   opts: ConductorCommonOptions & { message: string },
 ): Promise<void> {
-  try {
-    const ctx = runContext(open(opts));
-    const caller = await requireBotOperator(ctx);
-    print(await chatDecide(ctx, caller, opts.message));
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botChatDecideCommand(runContext(open(opts)), opts.message));
 }
 
 export async function conductorBotDecideCommand(
   gateId: string,
-  opts: ConductorCommonOptions & { decision: string; signer: string; signature: string },
+  opts: ConductorCommonOptions & BotDecideOptions,
 ): Promise<void> {
-  try {
-    const ctx = runContext(open(opts));
-    const caller = await requireBotOperator(ctx);
-    const decision = oneOf<'approved' | 'rejected'>(
-      opts.decision,
-      ['approved', 'rejected'],
-      '--decision',
-    );
-    print(
-      await botDecide(ctx, caller, gateId, {
-        decision,
-        signer: opts.signer,
-        signature: opts.signature,
-      }),
-    );
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botDecideCommand(runContext(open(opts)), gateId, opts));
 }
 
 /**
@@ -825,43 +735,16 @@ export async function conductorBotDecideCommand(
  */
 export async function conductorBotItemDecideCommand(
   gateId: string,
-  opts: ConductorCommonOptions & { item: string; question: string; answer: string },
+  opts: ConductorCommonOptions & BotItemDecideOptions,
 ): Promise<void> {
-  try {
-    const ctx = runContext(open(opts));
-    const caller = await requireBotOperator(ctx);
-    print(
-      await botItemDecide(ctx, caller, gateId, {
-        item: opts.item,
-        question: opts.question,
-        answer: opts.answer,
-      }),
-    );
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botItemDecideCommand(runContext(open(opts)), gateId, opts));
 }
 
 export async function conductorBotGithubCommand(
   link: string,
   opts: ConductorCommonOptions,
 ): Promise<void> {
-  try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'bot github');
-    const caller = await currentBotOwner(processScope().env);
-    const policy = readBotPolicy(ctx.store.dir);
-    if (
-      !caller ||
-      caller.botId !== policy['githubIntakeBotId'] ||
-      caller.botId === readBotOwnership(ctx.store.dir).active?.botId
-    )
-      throw new Error('등록된 팀 주문 접수 봇 채팅에서 실행해 주세요');
-    const request = await readGithubOrder(link, policy, new GhAccounts(ctx.config.accounts));
-    print(handleGithubOrder(ctx.store, request));
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => botGithubCommand(runContext(open(opts)), link));
 }
 
 export async function conductorCheckBotMutation(
@@ -869,22 +752,7 @@ export async function conductorCheckBotMutation(
   opts: ConductorCommonOptions & Partial<ConductorOrderAddOptions>,
 ): Promise<void> {
   try {
-    const ctx = open(opts);
-    const caller = await tickBotCaller(ctx);
-    if (!caller) return;
-    if (command === 'order add') {
-      assertBotOwner(ctx.store.dir, caller);
-      if (
-        !opts.deploys?.length &&
-        (opts.scope === undefined || opts.scope === 'approval') &&
-        (opts.skills === undefined || opts.skills === 'solve,ship')
-      ) {
-        opts.scope = 'approval';
-        opts.skills = 'solve,ship';
-        return;
-      }
-    }
-    throw new Error('이 변경은 운영자 터미널에서 실행해 주세요');
+    await checkBotMutation(runContext(open(opts)), command, opts);
   } catch (error) {
     exitWithError(error);
   }
