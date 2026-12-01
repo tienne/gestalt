@@ -67,7 +67,7 @@ const HANDOFF_LABELS: Record<BotHandoffResult['status'], string> = {
   cancelled: '로컬 인계 요청 취소',
 };
 
-function handoffLines(result: BotHandoffResult): string[] {
+export function handoffLines(result: BotHandoffResult): string[] {
   const lines = [
     `${HANDOFF_LABELS[result.status]} · 요청 ${result.requestId}`,
     `인계 채팅 ${result.fromChatId} → ${result.toChatId}`,

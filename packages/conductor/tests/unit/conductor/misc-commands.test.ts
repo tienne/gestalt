@@ -80,12 +80,13 @@ describe('execPathCommand', () => {
 });
 
 describe('monitorCommand', () => {
-  it('운영권이 없으면 Orca를 부르지 않고 빈 결과를 돌려준다', async () => {
-    vi.stubEnv('ORCA_CLI_COMMAND', '/process/orca');
+  it('운영권이 없으면 Orca를 부르지 않고 빈 결과를 돌려주며 상태 디렉토리를 만들지 않는다', async () => {
+    const stateDir = join(resolve(tempStateDir()), 'missing');
 
-    expect(await monitorCommand({ env: {} }, resolve(tempStateDir()))).toEqual({
+    expect(await monitorCommand({ env: {} }, stateDir)).toEqual({
       json: { owner: null, orca: null },
     });
+    expect(existsSync(stateDir)).toBe(false);
   });
 });
 
