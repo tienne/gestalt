@@ -35,7 +35,7 @@ import {
   exitWithError,
   open,
   print,
-  runContext,
+  processScope,
   tickBotCaller,
   type ConductorCommonOptions,
   type Ctx,
@@ -229,9 +229,10 @@ export async function conductorPlanSubmitCommand(
     if (caller?.botId === owner.botId && caller.chatId === owner.chatId)
       return print({ ...ids, ...(await accept(ctx, caller, staged)) });
 
-    const orca = detectOrca();
+    const { env } = processScope();
+    const orca = detectOrca(env);
     if (!orca) throw new Error('Orca CLI로 등록된 운영 채팅을 확인해야 해요');
-    const target = await targetBotOwner(owner.name, owner.chatId, runContext(ctx).env);
+    const target = await targetBotOwner(owner.name, owner.chatId, env);
     if (target.botId !== owner.botId) throw new Error('등록된 Orca 봇과 조회한 봇이 달라요');
 
     stage(staged);
@@ -306,7 +307,7 @@ export async function conductorPlanLoadCommand(
     if (!worker || worker.id !== order.workerId || !ACTIVE_WORKER_STATUSES.has(worker.status))
       throw new Error('이 주문에 배정된 워커의 워크트리에서 계획을 복원해 주세요');
     if (worker.kind === 'orca-worktree') {
-      const orca = detectOrca();
+      const orca = detectOrca(processScope().env);
       const assigned = orca
         ? await new OrcaLauncher({
             orcaCommand: orca,

@@ -122,13 +122,19 @@ export function open(opts: ConductorCommonOptions): Ctx {
 }
 
 /** 프로세스의 환경 변수와 작업 디렉토리, stderr를 읽는 자리. 패키지 로직은 여기서 조립한 값만 받는다 */
-function processScope(): Pick<RunCtx, 'env' | 'cwd' | 'warn'> {
+export function processScope(): Pick<RunCtx, 'env' | 'cwd' | 'warn'> {
   return { env: process.env, cwd: process.cwd(), warn: (line) => console.error(line) };
 }
 
 /** 패키지 로직에 넘길 실행 환경. 환경 변수와 작업 디렉토리는 부른 시점의 값을 싣는다 */
 export function runContext(ctx: Ctx): RunCtx {
   return { ...ctx, ...processScope() };
+}
+
+/** 워커 이름을 받는 명령의 실행 환경. 저장소를 열기(디렉토리 생성) 전에 거절하려고 워커 id부터 본다. 패키지 함수도 같은 확인을 한 번 더 한다 */
+function workerRunContext(opts: ConductorCommonOptions & { worker: string }): RunCtx {
+  assertOwnWorkerId(processScope(), opts.worker);
+  return runContext(open(opts));
 }
 
 /** 워커 안에서 컨덕터 전용 명령을 부르면 거절한다. 판정은 패키지의 같은 이름 함수가 한다 */
@@ -138,7 +144,7 @@ export function assertConductorSession(ctx: Ctx, command: string): void {
 
 export interface ConductorOrderAddOptions extends ConductorCommonOptions, OrderAddOptions {}
 
-/** stdout에 찍을 출력을 원래 스트림과 순서로 찍는다 */
+/** 패키지 명령이 돌려준 출력을 stdout에 찍는다. json이면 JSON 한 덩이, lines면 줄마다 한 줄 */
 function emit(out: CommandOutput): void {
   if ('json' in out) return print(out.json);
   for (const line of out.lines) console.log(line);
@@ -432,11 +438,7 @@ export async function conductorHandoffCommand(opts: ConductorHandoffOptions): Pr
 export interface ConductorWorkerReportOptions extends ConductorCommonOptions, WorkerReportOptions {}
 
 export function conductorWorkerReportCommand(opts: ConductorWorkerReportOptions): void {
-  run(() => {
-    // 저장소를 열기(디렉토리 생성) 전에 거절한다. 패키지 함수도 같은 확인을 한 번 더 한다
-    assertOwnWorkerId(processScope(), opts.worker);
-    emit(workerReport(runContext(open(opts)), opts));
-  });
+  run(() => emit(workerReport(workerRunContext(opts), opts)));
 }
 
 export function conductorGateListCommand(opts: ConductorCommonOptions): void {
@@ -449,9 +451,7 @@ export async function conductorWorkerDecisionCommand(
   opts: ConductorCommonOptions & WorkerDecisionOptions,
 ): Promise<void> {
   try {
-    // 저장소를 열기(디렉토리 생성) 전에 거절한다. 패키지 함수도 같은 확인을 한 번 더 한다
-    assertOwnWorkerId(processScope(), opts.worker);
-    emit(await workerDecision(runContext(open(opts)), opts));
+    emit(await workerDecision(workerRunContext(opts), opts));
   } catch (error) {
     exitWithError(error);
   }
@@ -511,11 +511,7 @@ export interface ConductorCheckpointSaveOptions
   extends ConductorCommonOptions, CheckpointSaveOptions {}
 
 export function conductorCheckpointSaveCommand(opts: ConductorCheckpointSaveOptions): void {
-  run(() => {
-    // 저장소를 열기(디렉토리 생성) 전에 거절한다. 패키지 함수도 같은 확인을 한 번 더 한다
-    assertOwnWorkerId(processScope(), opts.worker);
-    emit(checkpointSave(runContext(open(opts)), opts, shipReader));
-  });
+  run(() => emit(checkpointSave(workerRunContext(opts), opts, shipReader)));
 }
 
 export interface ConductorDeployReportOptions extends ConductorCommonOptions {
@@ -675,7 +671,7 @@ export async function conductorBotBindCommand(
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot bind');
     if (await tickBotCaller(ctx)) throw new Error('운영권은 운영자 터미널에서 등록해 주세요');
-    const next = await targetBotOwner(opts.bot, opts.chat, runContext(ctx).env);
+    const next = await targetBotOwner(opts.bot, opts.chat, processScope().env);
     changeBotOwner(ctx.store.dir, opts.fromChat, next);
     if (opts.json) return print(next);
     console.log(`운영권을 ${next.name}의 채팅 ${next.chatId}에 등록했어요`);
@@ -706,7 +702,7 @@ export async function conductorBotHandoffCommand(
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot handoff');
     if (await tickBotCaller(ctx)) throw new Error('인계는 운영자 터미널에서 실행해 주세요');
-    const result = await handoffBot(ctx.store.dir, opts, handoffDeps(runContext(ctx).env));
+    const result = await handoffBot(ctx.store.dir, opts, handoffDeps(processScope().env));
     if (opts.json) print(result);
     else {
       const labels = {
@@ -850,7 +846,7 @@ export async function conductorBotGithubCommand(
   try {
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot github');
-    const caller = await currentBotOwner(runContext(ctx).env);
+    const caller = await currentBotOwner(processScope().env);
     const policy = readBotPolicy(ctx.store.dir);
     if (
       !caller ||
