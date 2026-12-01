@@ -1,18 +1,22 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NestedSpawnRefused } from '#conductor/conductor/launcher.js';
 import {
   archiveOrders,
   checkpointSave,
   orderAdd,
+  orderCancel,
   orderRemove,
   orderShow,
+  orderTakeOver,
   pruneArchiveMonths,
   queueAdd,
 } from '#conductor/conductor/order-commands.js';
 import type { Order } from '#conductor/conductor/types.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { runCtx } from './bot-fixtures.js';
+import { calls, fakeOrca } from './fake-orca.js';
 import { cleanupStateDirs, noShip, order, tempStateDir, worker } from './fixtures.js';
 
 function ctxWith(env: NodeJS.ProcessEnv = {}) {
@@ -20,7 +24,10 @@ function ctxWith(env: NodeJS.ProcessEnv = {}) {
   return { ...runCtx(store), env };
 }
 
-afterEach(() => cleanupStateDirs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  cleanupStateDirs();
+});
 
 describe('orderAdd', () => {
   it('주문을 저장소에 넣고 받은 줄을 돌려준다', () => {
@@ -48,7 +55,7 @@ describe('orderAdd', () => {
 
   it('설명을 파일에서 읽는다', () => {
     const ctx = ctxWith();
-    const file = join(ctx.store.dir, 'desc.md');
+    const file = resolve(ctx.store.dir, 'desc.md');
     writeFileSync(file, '긴 설명\n두 줄');
 
     orderAdd(ctx, { repo: 'acme/app', title: '설명 파일', descriptionFile: file });
@@ -68,8 +75,20 @@ describe('orderAdd', () => {
   it('워커 env로 부르면 컨덕터 세션이 아니라고 거절한다', () => {
     const ctx = ctxWith({ GESTALT_CONDUCTOR_WORKER_ID: 'wrk-1' });
 
-    expect(() => orderAdd(ctx, { repo: 'acme/app', title: 't' })).toThrow();
+    expect(() => orderAdd(ctx, { repo: 'acme/app', title: 't' })).toThrow(NestedSpawnRefused);
     expect(ctx.store.orders()).toEqual([]);
+  });
+
+  it('상대 경로 설명 파일은 프로세스 cwd가 아니라 Ctx.cwd 기준으로 읽는다', () => {
+    const ctx = ctxWith();
+    const cwd = join(ctx.store.dir, 'here');
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, 'desc.md'), 'Ctx.cwd 쪽 설명');
+
+    orderAdd({ ...ctx, cwd }, { repo: 'acme/app', title: '상대 경로', descriptionFile: 'desc.md' });
+
+    expect(existsSync('desc.md')).toBe(false);
+    expect(ctx.store.orders()[0]!.description).toBe('Ctx.cwd 쪽 설명');
   });
 
   it('cwd가 살아 있는 워커의 워크트리면 거절한다', () => {
@@ -165,6 +184,85 @@ describe('orderShow', () => {
     expect(out.json.workers.map((w) => w.id)).toEqual(['wrk-s']);
     expect(out.json.stateDir).toBe(ctx.store.dir);
   });
+
+  it('텍스트는 주문, 워커, 보고 이력, refs, gate, bypass 순으로 적는다', () => {
+    const ctx = ctxWith();
+    const o = order({ id: 'ord-show', title: '버튼 색', status: 'running' });
+    ctx.store.addOrder(o);
+    ctx.store.startWorker(worker(o.id, { id: 'wrk-s' }));
+
+    expect(orderShow(ctx, o.id, {})).toEqual({
+      lines: [
+        'ord-show  버튼 색',
+        '레포: acme/app  범위: merge-through  상태: running',
+        '설명: 없음',
+        '체인: solve → ship',
+        'PR: 없음',
+        '워커:',
+        '  wrk-s  subagent  에이전트: 호스트에서 결정  running',
+        '보고 이력:',
+        'refs: 없음',
+        'gate:',
+        'bypass:',
+      ],
+    });
+  });
+});
+
+describe('주문 넘겨받기와 취소', () => {
+  function withOrcaWorker(env: NodeJS.ProcessEnv) {
+    const ctx = ctxWith(env);
+    const o = order({ status: 'running', workerId: 'wrk-o', prRef: 'acme/app#7' });
+    ctx.store.addOrder(o);
+    ctx.store.startWorker(worker(o.id, { id: 'wrk-o', kind: 'orca-worktree', handle: 'term-1' }));
+    return { ctx, o };
+  }
+
+  it('orderTakeOver는 Ctx.env의 Orca CLI로 워커에 알리고 process.env의 CLI는 안 부른다', async () => {
+    const dir = resolve(tempStateDir());
+    const injected = fakeOrca(dir, 'injected');
+    const ambient = fakeOrca(dir, 'ambient');
+    vi.stubEnv('ORCA_CLI_COMMAND', ambient.path);
+    const { ctx, o } = withOrcaWorker({ ORCA_CLI_COMMAND: injected.path });
+
+    const out = await orderTakeOver(ctx, o.id, { json: true });
+
+    expect(calls(injected.log).length).toBeGreaterThan(0);
+    expect(calls(ambient.log)).toEqual([]);
+    expect(out).toMatchObject({ json: { order: { id: o.id, status: 'human-owned' } } });
+  });
+
+  it('Ctx.env에 Orca가 없으면 process.env에 있어도 오르카 런처 없이 넘겨받는다', async () => {
+    const ambient = fakeOrca(resolve(tempStateDir()), 'ambient');
+    vi.stubEnv('ORCA_CLI_COMMAND', ambient.path);
+    const { ctx, o } = withOrcaWorker({});
+
+    const out = (await orderTakeOver(ctx, o.id, {})) as { lines: string[] };
+
+    expect(out.lines[0]).toBe(`${o.id}를 사람이 넘겨받았어요. tick이 PR 머지를 지켜봐요`);
+    expect(out.lines).toContain('오류: orca-worktree 런처가 없어 wrk-o에 못 전했어요');
+    expect(calls(ambient.log)).toEqual([]);
+  });
+
+  it('orderCancel도 Ctx.env로 런처를 고르고 취소 이유를 남긴다', async () => {
+    const ambient = fakeOrca(resolve(tempStateDir()), 'ambient');
+    vi.stubEnv('ORCA_CLI_COMMAND', ambient.path);
+    const { ctx, o } = withOrcaWorker({});
+
+    const out = (await orderCancel(ctx, o.id, { reason: '중복 주문' })) as { lines: string[] };
+
+    expect(out.lines[0]).toBe(`${o.id}를 취소했어요`);
+    expect(out.lines).toContain('오류: orca-worktree 런처가 없어 wrk-o에 못 전했어요');
+    expect(ctx.store.order(o.id)!.cancelReason).toBe('중복 주문');
+    expect(calls(ambient.log)).toEqual([]);
+  });
+
+  it('워커 env로 부르면 거절한다', async () => {
+    const ctx = ctxWith({ GESTALT_CONDUCTOR_WORKER_ID: 'wrk-1' });
+
+    await expect(orderTakeOver(ctx, 'ord-x', {})).rejects.toThrow(NestedSpawnRefused);
+    await expect(orderCancel(ctx, 'ord-x', {})).rejects.toThrow(NestedSpawnRefused);
+  });
 });
 
 describe('checkpointSave', () => {
@@ -190,7 +288,7 @@ describe('checkpointSave', () => {
 describe('queueAdd', () => {
   it('본문 파일을 큐 디렉토리에 넣고 출처를 돌려준다', () => {
     const ctx = ctxWith();
-    const file = join(ctx.store.dir, 'body.json');
+    const file = resolve(ctx.store.dir, 'body.json');
     writeFileSync(file, JSON.stringify({ repo: 'acme/web', title: '배너 교체' }));
 
     const out = queueAdd(ctx, { bodyFile: file, id: 'msg-1', json: true });
@@ -206,9 +304,28 @@ describe('queueAdd', () => {
 
   it('JSON이 아니면 거절한다', () => {
     const ctx = ctxWith();
-    const file = join(ctx.store.dir, 'body.json');
+    const file = resolve(ctx.store.dir, 'body.json');
     writeFileSync(file, 'not json');
 
     expect(() => queueAdd(ctx, { bodyFile: file })).toThrow('JSON이 아니에요');
+  });
+
+  it('상대 경로 본문 파일은 Ctx.cwd 기준으로 읽는다', () => {
+    const ctx = ctxWith();
+    writeFileSync(
+      join(ctx.store.dir, 'rel.json'),
+      JSON.stringify({ repo: 'acme/web', title: 't' }),
+    );
+
+    const out = queueAdd({ ...ctx, cwd: ctx.store.dir }, { bodyFile: 'rel.json', id: 'msg-rel' });
+
+    expect(out).toEqual({ lines: [expect.stringContaining('msg-rel')] });
+  });
+
+  it('워커 env로 부르면 큐 디렉토리를 안 만들고 거절한다', () => {
+    const ctx = ctxWith({ GESTALT_CONDUCTOR_WORKER_ID: 'wrk-1' });
+
+    expect(() => queueAdd(ctx, { bodyFile: 'body.json' })).toThrow(NestedSpawnRefused);
+    expect(existsSync(join(ctx.store.dir, 'queue'))).toBe(false);
   });
 });
