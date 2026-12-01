@@ -18,3 +18,9 @@ export interface Ctx {
    */
   warn: (line: string) => void;
 }
+
+/**
+ * 명령 하나가 CLI에 돌려주는 출력. `--json`이면 `json`만, 아니면 stdout에 찍을 줄만 채운다.
+ * CLI가 받은 그대로 찍는다.
+ */
+export type CommandOutput = { json: unknown } | { lines: string[] };

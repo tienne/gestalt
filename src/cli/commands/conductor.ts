@@ -1,10 +1,14 @@
 import { type ApprovalPolicy } from '#conductor/conductor/trusted-chat-approval.js';
-import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { handleGithubOrder, readGithubOrder } from '#conductor/conductor/bot-github.js';
-import { handoffBot, type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
-import { readBotPolicy, readMergeEvidence } from '#conductor/conductor/bot-approval.js';
+import {
+  handoffBot,
+  handoffDeps,
+  type BotHandoffOptions,
+} from '#conductor/conductor/bot-handoff.js';
+import { readBotPolicy } from '#conductor/conductor/bot-approval.js';
 import {
   assertBotOwner,
   changeBotOwner,
@@ -15,81 +19,19 @@ import {
 } from '#conductor/conductor/bot-owner.js';
 import { loadConfig } from '#core/core/config.js';
 import { getVersion } from '#core/core/version.js';
-import {
-  GhAccounts,
-  GhPrStateSource,
-  hostJiraClient,
-  writeDeploySignal,
-  writeQueueMessage,
-} from '#conductor/conductor/adapters.js';
-import { approveDeployment } from '#conductor/conductor/deployment-evidence.js';
-import {
-  acquireLock,
-  afterHumanMerge,
-  decisionMessage,
-  recheckSignedDecision,
-  inboxDirOf,
-  rateLimitLine,
-  writeReport,
-} from '#conductor/conductor/engine.js';
+import { GhAccounts, writeDeploySignal } from '#conductor/conductor/adapters.js';
+import { rateLimitLine } from '#conductor/conductor/engine.js';
 import { existingRepoContext, repoContextPath } from '#conductor/conductor/context.js';
-import {
-  currentSessionId,
-  handoffNotice,
-  isSessionId,
-  resolveHandoffModel,
-  launchHandoff,
-  recordHandoff,
-  writeHandoffFile,
-} from '#conductor/conductor/handoff.js';
+import { handoffNotice } from '#conductor/conductor/handoff.js';
 import { readConductorMonitor } from '#conductor/conductor/monitor.js';
-import { removeOrderRefCopies } from '#conductor/conductor/ref-copy.js';
-import {
-  archiveAndCompress,
-  DEFAULT_ARCHIVE_DAYS,
-  pruneArchive,
-} from '#conductor/conductor/archive.js';
-import { resolveGate } from '#conductor/conductor/gates.js';
-import { terminalText } from '#conductor/conductor/terminal-text.js';
-import {
-  intakeOrder,
-  isRepoSkill,
-  ISSUE_KEY_RE,
-  KNOWN_SKILLS,
-  oneLine,
-} from '#conductor/conductor/intake.js';
 import { type DeploySignal } from '#conductor/conductor/jira.js';
-import { detectOrca, type HostAction } from '#conductor/conductor/launcher.js';
 import { measure } from '#conductor/conductor/metrics.js';
-import {
-  cancelOrder,
-  confirmHumanMerge,
-  takeOver,
-  type HumanOwnedChange,
-} from '#conductor/conductor/ownership.js';
-import { resolveParentWorktree } from '#core/utils/parent-worktree.js';
-import { normalizePrRef } from '#conductor/conductor/pr-ref.js';
-import { saveSkillCheckpoint, type ShipReader } from '#conductor/conductor/resume.js';
+import { type HumanOwnedChange } from '#conductor/conductor/ownership.js';
+import { type ShipReader } from '#conductor/conductor/resume.js';
 import { checkCheckpoint, defaultObserveDeps } from '#engine/ship/checkpoint.js';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
-import {
-  currentSessionTab,
-  renameHandoffTabs,
-  type LaunchedTab,
-  type SessionTab,
-} from '#conductor/conductor/tab-title.js';
-import {
-  clearCloseClaim,
-  handoffCloseLine,
-  type HandoffCloseResult,
-} from '#conductor/conductor/handoff-close.js';
+import { handoffCloseLine, type HandoffCloseResult } from '#conductor/conductor/handoff-close.js';
 import { type ConductorConfig } from '#conductor/conductor/scheduler.js';
-import {
-  orderWorkClass,
-  WORK_CLASS_LABEL,
-  WORK_CLASSES,
-  type WorkClass,
-} from '#conductor/conductor/work-class.js';
 import {
   confirmSlackDelivery,
   draftSlack,
@@ -98,46 +40,59 @@ import {
 import { isSlackChannelId } from '#conductor/conductor/slack-state.js';
 import { type WaitLoopDeps, type WaitTickOutcome } from '#conductor/conductor/wait.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
-import { launchersFor } from '#conductor/conductor/launcher-set.js';
-import { assertConductorSession as assertSessionAt } from '#conductor/conductor/conductor-session.js';
+import type { CommandOutput, Ctx as RunCtx } from '#conductor/conductor/run-context.js';
+import { oneOf } from '#conductor/conductor/command-options.js';
+import {
+  assertGateResolveChoice,
+  gateList,
+  gateResolve,
+  handoffSession,
+  workerDecision,
+  workerReport,
+  type GateResolveOptions,
+  type HandoffOptions,
+  type WorkerDecisionOptions,
+  type WorkerReportOptions,
+} from '#conductor/conductor/worker-commands.js';
+import {
+  archiveOrders,
+  checkpointSave,
+  orderAdd,
+  orderCancel,
+  orderMarkMerged,
+  orderRemove,
+  orderShow,
+  orderTakeOver,
+  pruneArchiveMonths,
+  queueAdd,
+  type ArchiveOptions,
+  type CheckpointSaveOptions,
+  type OrderAddOptions,
+  type OrderCancelOptions,
+  type QueueAddOptions,
+} from '#conductor/conductor/order-commands.js';
+import {
+  assertConductorSession as assertSessionAt,
+  assertOwnWorkerId,
+} from '#conductor/conductor/conductor-session.js';
 import {
   acquireDecisionLock,
   approvalPolicyKey,
   botDecide,
-  botDecisionStatus,
   botGateView,
   botItemDecide,
-  closeAndDeliver,
   requireBotOperator,
   setApprovalPolicy,
-  waitForDecisionLock,
 } from '#conductor/conductor/bot-decision.js';
 import { chatDecide, chatOffer } from '#conductor/conductor/chat-approval.js';
 import {
-  assertStillConductor,
   conductorTick,
-  queueDirOf,
-  sessionHandoff,
   tickBotCaller as tickBotCallerAt,
   tickJson,
 } from '#conductor/conductor/tick.js';
 import { conductorWait, type WaitReport } from '#conductor/conductor/wait-run.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { buildStatusReport } from '#conductor/conductor/status-report.js';
-import {
-  INTAKE_KINDS,
-  ISSUE_TYPES,
-  JIRA_STATUSES,
-  ORDER_SCOPES,
-  WORKER_KINDS,
-  type IntakeKind,
-  type IssueType,
-  type JiraStatus,
-  type Gate,
-  type OrderScope,
-  type WorkerKind,
-} from '#conductor/conductor/types.js';
 
 /** ship 체크포인트를 읽을 때 로컬 PR까지 대조한다. conductor는 local-pr를 import하지 않아서 여기서 끼운다 */
 export const shipReader: ShipReader = (dir) =>
@@ -166,253 +121,65 @@ export function open(opts: ConductorCommonOptions): Ctx {
   return { store: ConductorStore.open(resolveStateDir(opts.stateDir, config)), config };
 }
 
+/** 프로세스의 환경 변수와 작업 디렉토리, stderr를 읽는 자리. 패키지 로직은 여기서 조립한 값만 받는다 */
+export function processScope(): Pick<RunCtx, 'env' | 'cwd' | 'warn'> {
+  return { env: process.env, cwd: process.cwd(), warn: (line) => console.error(line) };
+}
+
 /** 패키지 로직에 넘길 실행 환경. 환경 변수와 작업 디렉토리는 부른 시점의 값을 싣는다 */
-function runContext(ctx: Ctx): RunCtx {
-  return {
-    ...ctx,
-    env: process.env,
-    cwd: process.cwd(),
-    warn: (line) => console.error(line),
-  };
+export function runContext(ctx: Ctx): RunCtx {
+  return { ...ctx, ...processScope() };
+}
+
+/**
+ * 워커 이름을 받는 명령의 실행 환경. 저장소 열기(open)가 디렉토리를 만들어서 워커 id 거절을 그 앞에서 한다.
+ * 패키지 함수의 같은 확인은 CLI를 거치지 않고 부르는 경로용이다
+ */
+function workerRunContext(opts: ConductorCommonOptions & { worker: string }): RunCtx {
+  assertOwnWorkerId(processScope(), opts.worker);
+  return runContext(open(opts));
 }
 
 /** 워커 안에서 컨덕터 전용 명령을 부르면 거절한다. 판정은 패키지의 같은 이름 함수가 한다 */
-export function assertConductorSession(ctx: Ctx, command: string, cwd = process.cwd()): void {
-  assertSessionAt({ ...runContext(ctx), cwd }, command);
+export function assertConductorSession(ctx: Ctx, command: string): void {
+  assertSessionAt(runContext(ctx), command);
 }
 
-/**
- * 워커 세션에서 다른 워커 이름으로 보고나 체크포인트를 남기면 거절한다.
- *
- * `GESTALT_CONDUCTOR_WORKER_ID`는 git 워크트리 런처가 세션을 열 때만 넣는다. 오르카와 서브에이전트
- * 워커는 이 값이 없어서 여기서 못 막는다. 실수로 남의 id를 적는 걸 막는 장치다.
- */
-function assertOwnWorkerId(worker: string, env: NodeJS.ProcessEnv = process.env): void {
-  const self = env['GESTALT_CONDUCTOR_WORKER_ID'];
-  if (self && self !== worker) {
-    throw new Error(`이 세션은 워커 ${self}라 ${worker} 이름으로 못 남겨요`);
-  }
-}
+export interface ConductorOrderAddOptions extends ConductorCommonOptions, OrderAddOptions {}
 
-export interface ConductorOrderAddOptions extends ConductorCommonOptions {
-  repo: string;
-  title: string;
-  description?: string;
-  /** 긴 설명은 셸 인용이 깨지기 쉬워 파일로 받는다. `-`면 stdin */
-  descriptionFile?: string;
-  scope?: string;
-  skills?: string;
-  workerKind?: string;
-  workClass?: string;
-  agent?: string;
-  parentWorktree?: string;
-  baseBranch?: string;
-  source?: string;
-  sourceRef?: string;
-  issueKey?: string;
-  issueType?: string;
-  jiraStatus?: string;
-  pr?: string;
-  /** 이 배포 주문이 배포할 주문 id. 쉼표로 이어 적어도 받는다 */
-  deploys?: string[];
-}
-
-function resolveParent(
-  input: string | undefined,
-  repo: string,
-  repoPaths: Record<string, string>,
-): string | undefined {
-  if (input === undefined) return undefined;
-  const orca = detectOrca(process.env);
-  return resolveParentWorktree(input, repo, { repoPaths, ...(orca ? { orcaCommand: orca } : {}) });
+/** 패키지 명령이 돌려준 출력을 stdout에 찍는다. json이면 JSON 한 덩이, lines면 줄마다 한 줄 */
+function emit(out: CommandOutput): void {
+  if ('json' in out) return print(out.json);
+  for (const line of out.lines) console.log(line);
 }
 
 export function conductorOrderAddCommand(opts: ConductorOrderAddOptions): void {
-  run(() => {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'order add');
-    const source = oneOf<IntakeKind>(opts.source ?? 'spoken', INTAKE_KINDS, '--source');
-    if (opts.description !== undefined && opts.descriptionFile !== undefined)
-      throw new Error('--description과 --description-file은 하나만 써 주세요');
-    const description =
-      opts.descriptionFile !== undefined
-        ? readDescriptionFile(opts.descriptionFile)
-        : opts.description;
-    const parentWorktree = resolveParent(opts.parentWorktree, opts.repo, ctx.config.repoPaths);
-    const out = intakeOrder(
-      ctx.store,
-      {
-        source,
-        ...(opts.agent !== undefined ? { agent: opts.agent } : {}),
-        repo: opts.repo,
-        title: opts.title,
-        ...(opts.sourceRef ? { sourceRef: opts.sourceRef } : {}),
-        ...(description ? { description } : {}),
-        ...(opts.scope ? { scope: oneOf<OrderScope>(opts.scope, ORDER_SCOPES, '--scope') } : {}),
-        ...(opts.skills ? { skillChain: skillList(opts.skills, '--skills') } : {}),
-        ...(opts.workerKind
-          ? { workerKind: oneOf<WorkerKind>(opts.workerKind, WORKER_KINDS, '--worker-kind') }
-          : {}),
-        ...(opts.workClass
-          ? { workClass: oneOf<WorkClass>(opts.workClass, WORK_CLASSES, '--work-class') }
-          : {}),
-        ...(parentWorktree ? { parentWorktree } : {}),
-        ...(opts.baseBranch !== undefined ? { baseBranch: opts.baseBranch } : {}),
-        ...(opts.issueKey ? { issueKey: issueKey(opts.issueKey) } : {}),
-        ...(opts.issueType
-          ? { issueType: oneOf<IssueType>(opts.issueType, ISSUE_TYPES, '--issue-type') }
-          : {}),
-        ...(opts.jiraStatus
-          ? {
-              explicitJiraStatus: oneOf<JiraStatus>(
-                opts.jiraStatus,
-                JIRA_STATUSES,
-                '--jira-status',
-              ),
-            }
-          : {}),
-        ...(opts.pr ? { prRef: prRef(opts.pr) } : {}),
-        ...(opts.deploys?.length
-          ? {
-              deploys: opts.deploys
-                .flatMap((v) => v.split(','))
-                .map((v) => v.trim())
-                .filter(Boolean),
-            }
-          : {}),
-      },
-      { defaultScope: ctx.config.defaultScope, repoPaths: ctx.config.repoPaths },
-      { trusted: true },
-    );
-    if ('removedAt' in out) {
-      if (opts.json) return print({ created: false, removedAt: out.removedAt });
-      return console.log(`이 출처의 주문은 ${out.removedAt}에 지웠어요. 다시 받지 않아요`);
-    }
-    if ('archivedAt' in out) {
-      if (opts.json) return print({ created: false, archivedAt: out.archivedAt });
-      return console.log(
-        `이 출처의 주문은 ${out.archivedAt}에 보관소로 옮겼어요. 다시 받지 않아요`,
-      );
-    }
-    if (opts.json) return print({ created: out.created, order: out.order });
-    console.log(
-      `${out.created ? '주문을 받았어요' : '이미 받은 주문이에요'}: ${out.order.id} (${out.order.scope}, ${WORK_CLASS_LABEL[orderWorkClass(out.order)]})`,
-    );
-  });
+  run(() => emit(orderAdd(runContext(open(opts)), opts)));
 }
 
-/**
- * 끝난 주문을 저장소에서 지운다. 로그 줄을 지우지 않고 order-removed를 덧붙이니 컨덕터 tick이나
- * 워커가 동시에 써도 안전하다. 지운 주문의 출처는 남겨 지라나 PR 감시가 같은 주문을 다시 만들지 않는다.
- * 하나가 거절돼도 나머지는 지운다. 하나도 못 지웠으면 1로 끝난다.
- */
+/** 끝난 주문을 저장소에서 지운다. 하나도 못 지웠으면 출력 뒤 이유를 stderr에 쓰고 1로 끝난다 */
 export async function conductorOrderRemoveCommand(
   orderIds: string[],
   opts: ConductorCommonOptions,
 ): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'order remove');
-    // tick이 게이트를 열거나 워커를 띄우는 사이에 지우지 않게 같은 잠금을 잡고 다시 읽는다
-    const lock = acquireLock(ctx.store.dir);
-    if (!lock.ok)
-      throw new Error(
-        `컨덕터 tick이 도는 중이라 못 지웠어요${lock.holder ? ` (pid ${lock.holder})` : ''}. 잠시 뒤 다시 불러 주세요`,
-      );
-    const removed: string[] = [];
-    const skipped: { id: string; reason: string }[] = [];
-    const warnings: string[] = [];
-    try {
-      ctx.store.reload();
-      await ctx.store.deferSnapshot(async () => {
-        for (const id of new Set(orderIds)) {
-          try {
-            ctx.store.removeOrder(id);
-            removed.push(id);
-          } catch (e) {
-            skipped.push({ id, reason: e instanceof Error ? e.message : String(e) });
-          }
-        }
-      });
-      // 사본을 못 지워도 주문 삭제는 되돌리지 않는다. 남은 사본은 경고로만 알린다
-      for (const id of removed) {
-        const warning = removeOrderRefCopies(ctx.store.dir, id);
-        if (warning) warnings.push(warning);
-      }
-    } finally {
-      lock.release();
-    }
-    if (opts.json) print({ removed, skipped, ...(warnings.length > 0 ? { warnings } : {}) });
-    else if (removed.length > 0) {
-      console.log(`주문 ${removed.length}개를 지웠어요: ${removed.join(', ')}`);
-      for (const s of skipped) console.log(`못 지웠어요: ${s.reason}`);
-      for (const w of warnings) console.log(`경고: ${w}`);
-    }
-    // 하나도 못 지우면 이유를 stderr로 한 번만 낸다. 플러그인처럼 실패하면 stderr만 보는 호출자도 받는다
-    if (removed.length === 0 && skipped.length > 0)
-      exitWithError(new Error(skipped.map((s) => s.reason).join('\n')));
+    const { output, failure } = await orderRemove(runContext(open(opts)), orderIds, opts);
+    emit(output);
+    if (failure !== undefined) exitWithError(new Error(failure));
   } catch (e) {
     exitWithError(e);
   }
 }
 
-export interface ConductorArchiveOptions extends ConductorCommonOptions {
-  olderThan?: string;
-  before?: string;
-  dryRun?: boolean;
-}
+export interface ConductorArchiveOptions extends ConductorCommonOptions, ArchiveOptions {}
 
-/**
- * 끝나고 기간이 지난 주문을 `archive/<YYYY-MM>/<주문 id>/`로 옮긴다. `events.jsonl`을 떼어 base.json에 반영하는
- * 일도 같이 한다. tick과 같은 잠금을 잡고 못 잡으면 1로 끝난다
- */
+/** 끝나고 기간이 지난 주문을 보관소로 옮긴다. tick과 같은 잠금을 못 잡으면 1로 끝난다 */
 export async function conductorArchiveCommand(opts: ConductorArchiveOptions): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'archive');
-    if (opts.before !== undefined) throw new Error('--before는 archive prune에서만 받아요');
-    // Number('')가 0이라 빈 값이 끝난 주문을 전부 옮기지 않게 숫자만 받는다
-    if (opts.olderThan !== undefined && !/^\d+$/.test(opts.olderThan))
-      throw new Error(`--older-than은 0 이상의 정수(일)로 주세요: ${opts.olderThan}`);
-    const days = opts.olderThan === undefined ? DEFAULT_ARCHIVE_DAYS : Number(opts.olderThan);
-    if (!Number.isSafeInteger(days))
-      throw new Error(`--older-than은 0 이상의 정수(일)로 주세요: ${opts.olderThan}`);
-    // 묶기는 보관을 마쳐 잠금을 놓은 뒤 다시 잡는다. 그사이 tick이 잡았으면 다음 보관 때 묶는다
-    const result = await archiveAndCompress(ctx.store.dir, {
-      days,
-      dryRun: opts.dryRun === true,
-      now: () => new Date(),
-    });
-    if (result.status === 'locked') throw lockedError(result.holder);
-    if (opts.json) return print(result);
-    const months = result.status === 'archived' ? result.compressed : [];
-    const warnings = result.status === 'archived' ? result.warnings : [];
-    const verb = result.status === 'dry-run' ? '옮길' : '옮긴';
-    console.log(
-      `${verb} 주문 ${result.orders.length}개, 지운 주문의 이벤트 ${result.removed.length}개, 버린 컨덕터 게이트 ${result.gates.length}개 (${days}일 기준)`,
-    );
-    for (const o of result.orders)
-      console.log(`  ${o.id}  ${o.status}  archive/${o.month}/${o.id}`);
-    for (const r of result.removed) console.log(`  ${r.id}  removed  archive/${r.month}/${r.id}`);
-    for (const b of result.blocked) console.log(`못 옮겨요: ${b.reason}`);
-    if (result.status === 'archived') {
-      const { prompts, activity, handoffs } = result.swept;
-      if (prompts + activity + handoffs > 0)
-        console.log(
-          `지운 운영 파일: prompts ${prompts}개, activity ${activity}개, handoffs ${handoffs}개`,
-        );
-    }
-    for (const m of months) console.log(`묶었어요: archive/${m}.tar.gz`);
-    for (const w of warnings) console.log(`경고: ${w}`);
+    emit(await archiveOrders(runContext(open(opts)), opts));
   } catch (e) {
     exitWithError(e);
   }
-}
-
-function lockedError(holder: number | undefined): Error {
-  return new Error(
-    `다른 프로세스(${holder ?? '알 수 없음'})가 저장소를 쓰는 중이에요. 잠시 뒤 다시 불러 주세요`,
-  );
 }
 
 /** `archive [action]`을 나눈다. 모르는 동작도 다른 오류처럼 exitWithError로 끝낸다 */
@@ -427,99 +194,11 @@ export async function conductorArchiveAction(
 
 /** `before`보다 앞선 달의 보관소를 지운다. 자동으로는 안 돌고 사람이 부른다 */
 export function conductorArchivePruneCommand(opts: ConductorArchiveOptions): void {
-  run(() => {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'archive prune');
-    if (opts.before === undefined) throw new Error('archive prune은 --before <YYYY-MM>이 필요해요');
-    if (opts.olderThan !== undefined) throw new Error('--older-than은 archive prune에서 안 받아요');
-    const before = opts.before;
-    const result = pruneArchive(ctx.store.dir, before, { dryRun: opts.dryRun === true });
-    if (result.status === 'locked') throw lockedError(result.holder);
-    if (opts.json) return print(result);
-    const verb = result.status === 'dry-run' ? '지울' : '지운';
-    console.log(`${verb} 달 ${result.months.length}개 (${before}보다 앞선 달)`);
-    for (const p of result.paths) console.log(`  ${p}`);
-  });
+  run(() => emit(pruneArchiveMonths(runContext(open(opts)), opts)));
 }
 
 export function conductorOrderShowCommand(id: string, opts: ConductorCommonOptions): void {
-  run(() => {
-    const { store } = open(opts);
-    const order = store.order(id);
-    if (!order) throw new Error(`모르는 주문이에요: ${id}`);
-    const workers = store.workersOf(id);
-    const reports = store.snapshot.reports[id] ?? [];
-    const gates = Object.values(store.snapshot.gates).filter((g) => g.orderId === id);
-    const bypasses = store.snapshot.bypasses.filter((b) => b.orderId === id);
-    const refs = [...new Set(reports.flatMap((r) => r.refs))];
-    if (opts.json)
-      return print({ order, workers, reports, refs, gates, bypasses, stateDir: store.dir });
-    console.log(`${order.id}  ${terminalText(order.title)}`);
-    console.log(`레포: ${order.repo}  범위: ${order.scope}  상태: ${order.status}`);
-    console.log(`설명: ${order.description ? terminalText(order.description) : '없음'}`);
-    console.log(`체인: ${order.skillChain.join(' → ')}`);
-    console.log(`PR: ${order.prRef ? terminalText(order.prRef) : '없음'}`);
-    if (order.deploys?.length) {
-      const recorded = order.deploysRecordedAt
-        ? ` (${order.deploysRecordedAt}에 배포 성공 기록)`
-        : '';
-      console.log(`배포 대상: ${order.deploys.join(', ')}${recorded}`);
-    }
-    if (order.humanOwnedAt) console.log(`사람이 넘겨받은 시각: ${order.humanOwnedAt}`);
-    if (order.cancelReason) console.log(`취소 이유: ${terminalText(order.cancelReason)}`);
-    if (order.agent) console.log(`주문 에이전트: ${order.agent}`);
-    console.log('워커:');
-    for (const w of workers)
-      console.log(
-        `  ${w.id}  ${w.kind}  에이전트: ${w.agent ?? (w.kind === 'orca-worktree' ? 'claude (기존 기록)' : '호스트에서 결정')}  ${w.status}`,
-      );
-    console.log('보고 이력:');
-    for (const r of reports) {
-      console.log(`  ${r.at}  ${r.workerId}  ${r.status}  ${terminalText(r.summary)}`);
-      if (r.skill) console.log(`    스킬: ${terminalText(r.skill)}`);
-      if (r.prRef) console.log(`    PR: ${terminalText(r.prRef)}`);
-      if (r.merged !== undefined) console.log(`    머지: ${r.merged}`);
-      if (r.stopReason) console.log(`    중단: ${r.stopReason}`);
-      if (r.need) console.log(`    요청: ${r.need.kind}  ${terminalText(r.need.detail)}`);
-      for (const c of r.refCopies ?? [])
-        console.log(
-          `    사본: ${terminalText(c.ref)} → ${c.path ? `${c.path}${c.truncated ? ' (앞부분만)' : ''}` : `건너뜀(${c.skipped})`}`,
-        );
-    }
-    console.log(`refs: ${refs.map(terminalText).join(', ') || '없음'}`);
-    console.log('gate:');
-    for (const g of gates) {
-      console.log(
-        `  ${g.id}  ${g.type}  ${g.status}  ${g.decision ?? '-'}  ${terminalText(g.reason)}${g.answer ? `  답: ${terminalText(g.answer)}` : ''}`,
-      );
-      if (g.receipt) {
-        for (const line of botDecisionStatus(g).itemReport?.split('\n') ?? [])
-          console.log(`    ${terminalText(line)}`);
-      }
-    }
-    console.log('bypass:');
-    for (const b of bypasses)
-      console.log(`  ${b.at}  ${terminalText(b.need)}  ${terminalText(b.action)}`);
-  });
-}
-
-/** 신뢰 경로라 길이로 자르지 않으니 엉뚱한 파일을 통째로 싣지 않게 크기에서 막는다 */
-const DESCRIPTION_FILE_MAX = 64 * 1024;
-
-function readDescriptionFile(file: string): string {
-  if (file !== '-') {
-    const st = statSync(file, { throwIfNoEntry: false });
-    if (!st) throw new Error(`설명 파일을 찾을 수 없어요: ${file}`);
-    if (!st.isFile()) throw new Error(`설명 파일이 일반 파일이 아니에요: ${file}`);
-    if (st.size > DESCRIPTION_FILE_MAX)
-      throw new Error(`설명 파일이 ${DESCRIPTION_FILE_MAX / 1024}KB를 넘어요: ${file}`);
-  }
-  const raw = readFileSync(file === '-' ? 0 : file, 'utf-8');
-  if (Buffer.byteLength(raw) > DESCRIPTION_FILE_MAX)
-    throw new Error(`설명이 ${DESCRIPTION_FILE_MAX / 1024}KB를 넘어요`);
-  const text = raw.trim();
-  if (!text) throw new Error(`설명 파일이 비어 있어요: ${file}`);
-  return text;
+  run(() => emit(orderShow(open(opts), id, opts)));
 }
 
 export interface ConductorContextPathOptions extends ConductorCommonOptions {
@@ -746,270 +425,36 @@ function humanOwnedLine(h: HumanOwnedChange): string {
   return `${h.orderId}${h.prRef ? ` (${h.prRef})` : ''}: ${HUMAN_OWNED_TO[h.to]}`;
 }
 
-export interface ConductorHandoffOptions extends ConductorCommonOptions {
-  notesFile: string;
-  loopPrompt?: string;
-  session?: string;
-  launch?: boolean;
-}
+export interface ConductorHandoffOptions extends ConductorCommonOptions, HandoffOptions {}
 
 /**
- * 컨덕터 세션을 새 세션으로 넘긴다. 인계 파일을 쓰고 오르카가 있으면 새 세션을 띄워 첫 지시로 넘긴다.
- * 오르카가 없거나 띄우기가 실패하면 파일만 남기고 사람에게 전할 문장을 돌려준다.
- * 띄우기 전에 이 세션을 인계한 것으로 적어 두고 이후 tick을 거절한다. 띄운 뒤 결과를 못 덮어써도
- * 거절은 이미 걸려 있어 컨덕터가 둘 돌지 않는다. 그때는 stderr 한 줄과 결과의 recordError로 알린다.
- * 오르카로 띄웠으면 두 탭 이름도 바꾼다. 실패해도 인계는 성공으로 두고 결과의 renameErrors와 stderr로 알린다.
+ * 컨덕터 세션을 새 세션으로 넘긴다. 인계 기록이나 탭 이름 바꾸기가 실패하면 --json이어도 stderr에 한 줄씩 남긴다.
  */
 export async function conductorHandoffCommand(opts: ConductorHandoffOptions): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'handoff');
-    const sessionId = opts.session ?? currentSessionId();
-    if (!isSessionId(sessionId)) throw new Error('이 세션의 id를 몰라요. --session <id>로 주세요');
-    assertStillConductor(ctx, sessionId);
-    const notes = readDescriptionFile(opts.notesFile);
-    const now = new Date();
-    const status = sessionHandoff(runContext(ctx), sessionId);
-    const file = writeHandoffFile(
-      ctx.store.dir,
-      sessionId,
-      { ...(opts.loopPrompt ? { loopPrompt: opts.loopPrompt } : {}), notes },
-      status,
-      now,
-    );
-    clearCloseClaim(ctx.store.dir, sessionId);
-    recordHandoff(ctx.store.dir, sessionId, {
-      at: now.toISOString(),
-      file,
-      launched: false,
-      detail: '띄우는 중',
-    });
-    const orca = opts.launch === false ? undefined : detectOrca(process.env);
-    const previousTab = currentSessionTab(process.env);
-    const model = resolveHandoffModel(status, ctx.config.handoffModel);
-    const outcome = await launchHandoff(file, {
-      cwd: process.cwd(),
-      effort: ctx.config.handoffEffort,
-      ...(model ? { model } : {}),
-      ...(orca ? { orcaCommand: orca } : {}),
-    });
-    let recordError: string | undefined;
-    try {
-      recordHandoff(ctx.store.dir, sessionId, {
-        at: now.toISOString(),
-        file,
-        launched: outcome.launched,
-        detail: outcome.detail,
-        ...(outcome.launched && orca && previousTab && !sameTab(previousTab, outcome.tab)
-          ? { previousTab }
-          : {}),
-      });
-    } catch (e) {
-      // 거절은 위의 기록으로 이미 걸려 있다. handoff.json에 '띄우는 중'이 남는다는 것만 알리고 문장은 그대로 낸다
-      recordError = (e as Error).message;
-      console.error(`인계 기록 갱신 실패: ${recordError}`);
-    }
-    const renameErrors =
-      outcome.launched && orca
-        ? await renameHandoffTabs({
-            env: process.env,
-            orcaCommand: orca,
-            now,
-            cwd: process.cwd(),
-            ...(outcome.tab ? { launched: outcome.tab } : {}),
-          })
-        : [];
-    const result = {
-      sessionId,
-      file,
-      ...outcome,
-      ...(recordError ? { recordError } : {}),
-      ...(renameErrors.length > 0 ? { renameErrors } : {}),
-    };
-    // recordError처럼 --json이어도 stderr에 남긴다
-    for (const e of renameErrors) console.error(`탭 이름 바꾸기: ${e}`);
-    if (opts.json) return print(result);
-    console.log(`인계 파일: ${file}`);
-    console.log(outcome.detail);
+    emit(await handoffSession(runContext(open(opts)), opts));
   } catch (e) {
     exitWithError(e);
   }
 }
 
-export interface ConductorWorkerReportOptions extends ConductorCommonOptions {
-  worker: string;
-  status?: string;
-  summary?: string;
-  ref?: string[];
-  skill?: string;
-  pr?: string;
-  merged?: boolean;
-  stopReason?: string;
-  need?: string;
-  needDetail?: string;
-  needStep?: string;
-  waitFor?: string;
-  waitUntil?: string;
-  spawnTitle?: string;
-  spawnDetail?: string;
-  deployRef?: string;
-  file?: string;
-}
+export interface ConductorWorkerReportOptions extends ConductorCommonOptions, WorkerReportOptions {}
 
 export function conductorWorkerReportCommand(opts: ConductorWorkerReportOptions): void {
-  run(() => {
-    assertOwnWorkerId(opts.worker);
-    const ctx = open(opts);
-    const fromFile = opts.file
-      ? (JSON.parse(readFileSync(opts.file, 'utf-8')) as Record<string, unknown>)
-      : {};
-    const raw: Record<string, unknown> = {
-      ...fromFile,
-      workerId: opts.worker,
-      ...(opts.status ? { status: opts.status } : {}),
-      ...(opts.summary ? { summary: opts.summary } : {}),
-      ...(opts.ref?.length ? { refs: opts.ref } : { refs: fromFile['refs'] ?? [] }),
-      ...(opts.skill ? { skill: opts.skill } : {}),
-      ...(opts.pr ? { prRef: prRef(opts.pr) } : {}),
-      ...(opts.merged ? { merged: true } : {}),
-      ...(opts.stopReason ? { stopReason: opts.stopReason } : {}),
-      ...(opts.need
-        ? {
-            need: {
-              kind: opts.need,
-              detail: opts.needDetail ?? '',
-              ...(opts.needStep ? { step: opts.needStep } : {}),
-            },
-          }
-        : {}),
-      ...(opts.waitFor
-        ? {
-            wait: {
-              reason: opts.waitFor,
-              ...(opts.waitUntil ? { until: opts.waitUntil } : {}),
-            },
-          }
-        : {}),
-      ...(opts.spawnTitle
-        ? { spawnRequest: { title: opts.spawnTitle, detail: opts.spawnDetail ?? '' } }
-        : {}),
-      ...(opts.deployRef ? { deployRef: opts.deployRef } : {}),
-    };
-    const name = writeReport(inboxDirOf(ctx.store, {}), raw, ctx.config.resultMaxChars);
-    if (opts.json) return print({ queued: name });
-    console.log('결과를 넘겼어요. 다음 tick에 반영돼요');
-  });
+  run(() => emit(workerReport(workerRunContext(opts), opts)));
 }
 
 export function conductorGateListCommand(opts: ConductorCommonOptions): void {
-  run(() => {
-    const { store } = open(opts);
-    const gates = store.openGates();
-    if (opts.json) return print(gates);
-    if (gates.length === 0) console.log('열린 게이트가 없어요');
-    for (const g of gates) {
-      console.log(`${g.id}  ${g.type}  ${g.orderId ?? '-'}  ${g.reason}`);
-      for (const r of g.refs) console.log(`    ${r}`);
-    }
-  });
+  run(() => emit(gateList(open(opts), opts)));
 }
 
-export interface ConductorGateResolveOptions extends ConductorCommonOptions {
-  approve?: boolean;
-  reject?: boolean;
-  /** 사람이 PR을 넘겨받는다. 승인, 거절과 나란히 두는 세 번째 답이다 */
-  takeOver?: boolean;
-  answer?: string;
-  deferDelivery?: boolean;
-  completedDeploy?: string;
-}
+export interface ConductorGateResolveOptions extends ConductorCommonOptions, GateResolveOptions {}
 
 export async function conductorWorkerDecisionCommand(
-  opts: ConductorCommonOptions & { worker: string; delivery: string; report?: string },
+  opts: ConductorCommonOptions & WorkerDecisionOptions,
 ): Promise<void> {
   try {
-    assertOwnWorkerId(opts.worker);
-    const ctx = open(opts);
-    const lock = await waitForDecisionLock(ctx);
-    try {
-      ctx.store.reload();
-      const gate = Object.values(ctx.store.snapshot.gates).find(
-        (g) => g.receipt?.deliveryId === opts.delivery,
-      );
-      const order = gate?.orderId ? ctx.store.order(gate.orderId) : undefined;
-      const worker = ctx.store.worker(opts.worker);
-      if (
-        !gate ||
-        (gate.receipt?.workerId ?? order?.workerId) !== opts.worker ||
-        !worker ||
-        worker.kind === 'orca-worktree' ||
-        worker.orderId !== gate.orderId
-      )
-        throw new Error('이 워커가 받을 수 있는 전달 ID가 아니에요');
-      const received = (alreadyReceived: boolean, report?: Gate['workerReport']) => ({
-        deliveryId: opts.delivery,
-        alreadyReceived,
-        processing: report ? 'reported' : 'pending',
-        ...(report ? { workerReport: report } : {}),
-      });
-      if (gate.workerReport) return print(received(true, gate.workerReport));
-
-      if (opts.report !== undefined) {
-        const ref = opts.report.trim();
-        if (!gate.hostOfferedAt || !ref || ref.length > 500)
-          throw new Error('결정을 조회한 뒤 처리 결과를 확인할 참조를 500자 이내로 주세요');
-        const at = ctx.store.timestamp();
-        const workerReport = { at, workerId: worker.id, ref };
-        ctx.store.append({
-          type: 'gate-delivery',
-          at,
-          gateId: gate.id,
-          pending: false,
-          outcome: gate.deliveryOutcome === 'superseded' ? 'superseded' : 'delivered',
-          ...(gate.deliveryDetail && gate.deliveryOutcome === 'superseded'
-            ? { detail: gate.deliveryDetail }
-            : {}),
-          workerReport,
-        });
-        return print(received(true, workerReport));
-      }
-
-      if (
-        order?.workerId !== opts.worker ||
-        (order.status !== 'running' &&
-          order.status !== 'waiting-gate' &&
-          order.status !== 'escalated') ||
-        (worker.status !== 'running' && worker.status !== 'starting') ||
-        (!gate.deliveryPending && gate.deliveryOutcome !== 'delivered')
-      )
-        throw new Error('이 결정은 지금 받을 수 없어요. 컨덕터에서 전달 상태를 확인해 주세요');
-      const gh = new GhAccounts(ctx.config.accounts);
-      const changed = await recheckSignedDecision(ctx.store, gate, {
-        ...launchersFor(ctx, process.env),
-        readApprovalEvidence: (ref) => readMergeEvidence(ref, gh),
-      });
-      if (changed) throw new Error(changed.detail);
-      if (!gate.hostOfferedAt) {
-        const at = ctx.store.timestamp();
-        ctx.store.append({
-          type: 'gate-delivery',
-          at,
-          gateId: gate.id,
-          pending: true,
-          outcome: 'host-action',
-          hostOfferedAt: at,
-        });
-      }
-      return print({
-        ...received(Boolean(gate.hostOfferedAt) || gate.deliveryOutcome === 'delivered'),
-        decision: gate.decision,
-        message: decisionMessage(gate),
-        nextAction:
-          '같은 전달 ID의 기존 처리 결과를 먼저 대조하세요. 처리 후 --report로 결과 참조를 남겨 주세요.',
-      });
-    } finally {
-      lock.release();
-    }
+    emit(await workerDecision(workerRunContext(opts), opts));
   } catch (error) {
     exitWithError(error);
   }
@@ -1020,83 +465,12 @@ export async function conductorGateResolveCommand(
   opts: ConductorGateResolveOptions,
 ): Promise<void> {
   try {
-    const picked = [opts.approve, opts.reject, opts.takeOver].filter(Boolean).length;
-    if (picked !== 1) throw new Error('--approve, --reject, --take-over 중 하나만 주세요');
-    if (opts.completedDeploy !== undefined && (!opts.approve || opts.deferDelivery))
-      throw new Error('--completed-deploy는 이미 끝난 배포 주문의 --approve에만 쓸 수 있어요');
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'gate resolve');
-    const run = runContext(ctx);
-    if (await tickBotCaller(ctx))
-      throw new Error('봇 채팅에서는 서명한 결정만 bot decide로 접수해요');
-    const lock = acquireLock(ctx.store.dir);
-    if (!lock.ok)
-      throw new Error('컨덕터가 상태를 갱신 중이에요. 잠시 뒤 게이트를 다시 확인해 주세요');
-    try {
-      ctx.store.reload();
-      const gate = ctx.store.snapshot.gates[gateId];
-      if (!gate) throw new Error(`모르는 게이트예요: ${gateId}`);
-      if (gate.status !== 'open') throw new Error(`이미 종료된 게이트예요: ${gateId}`);
-      if (opts.completedDeploy !== undefined) {
-        const order = gate.orderId ? ctx.store.order(gate.orderId) : undefined;
-        if (order?.scope !== 'approval' || order.status !== 'done')
-          throw new Error('끝난 승인 주문의 배포 게이트만 완료 대조를 예약할 수 있어요');
-        const approvedDeployment = approveDeployment(gate, order.repo, opts.completedDeploy);
-        const closed = resolveGate(ctx.store, gateId, 'approved', opts.answer, {
-          approvedDeployment,
-        });
-        if (opts.json) return print({ gate: closed });
-        console.log(`${gateId} 배포 범위를 승인했어요. 다음 tick에서 성공 증빙을 대조해요`);
-        return;
-      }
-      if (opts.takeOver) {
-        if (!gate.orderId)
-          throw new Error(`${gateId}는 주문이 없는 게이트라 넘겨받을 주문이 없어요`);
-        const r = await takeOver(ctx.store, gate.orderId, launchersFor(run, run.env).launchers, {
-          gateId,
-          ...(opts.answer ? { answer: opts.answer } : {}),
-        });
-        return printOwnership(opts, r, `${gateId}를 닫고 ${r.order.id}를 사람이 넘겨받았어요`);
-      }
-      const { closed, delivered } = await closeAndDeliver(
-        run,
-        gateId,
-        opts.approve ? 'approved' : 'rejected',
-        {
-          ...(opts.answer !== undefined ? { answer: opts.answer } : {}),
-          defer: opts.deferDelivery === true,
-        },
-      );
-      if (opts.json)
-        return print({ gate: ctx.store.snapshot.gates[gateId] ?? closed, ...delivered });
-      console.log(`${gateId}를 ${closed.decision === 'approved' ? '승인' : '거절'}했어요`);
-      if (delivered.deferred) console.log('결정은 다음 tick이 워커에 전해요');
-      for (const a of delivered.hostActions) console.log(`할 일: ${JSON.stringify(a)}`);
-      for (const e of delivered.errors) console.log(`오류: ${e}`);
-    } finally {
-      lock.release();
-    }
+    // 플래그 조합이 틀리면 저장소를 열기 전에 거절한다. 패키지 함수도 같은 확인을 한 번 더 한다
+    assertGateResolveChoice(opts);
+    emit(await gateResolve(runContext(open(opts)), gateId, opts));
   } catch (e) {
     exitWithError(e);
   }
-}
-
-interface OwnershipOutput {
-  order: { id: string; status: string };
-  closedGates: { id: string }[];
-  hostActions: HostAction[];
-  errors: string[];
-  warnings?: string[];
-}
-
-function printOwnership(opts: ConductorCommonOptions, r: OwnershipOutput, headline: string): void {
-  if (opts.json) return print(r);
-  console.log(headline);
-  if (r.closedGates.length > 0)
-    console.log(`같이 닫은 게이트: ${r.closedGates.map((g) => g.id).join(', ')}`);
-  for (const a of r.hostActions) console.log(`할 일: ${JSON.stringify(a)}`);
-  for (const w of r.warnings ?? []) console.log(`경고: ${w}`);
-  for (const e of r.errors) console.log(`오류: ${e}`);
 }
 
 /** 사람이 주문을 넘겨받는다. 확인 자리가 없어도 쓴다 */
@@ -1105,41 +479,20 @@ export async function conductorOrderTakeOverCommand(
   opts: ConductorCommonOptions,
 ): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'order take-over');
-    const lock = acquireDecisionLock(ctx);
-    try {
-      ctx.store.reload();
-      const r = await takeOver(ctx.store, id, launchersFor(ctx, process.env).launchers);
-      printOwnership(opts, r, `${id}를 사람이 넘겨받았어요. tick이 PR 머지를 지켜봐요`);
-    } finally {
-      lock.release();
-    }
+    emit(await orderTakeOver(runContext(open(opts)), id, opts));
   } catch (e) {
     exitWithError(e);
   }
 }
 
-export interface ConductorOrderCancelOptions extends ConductorCommonOptions {
-  reason?: string;
-}
+export interface ConductorOrderCancelOptions extends ConductorCommonOptions, OrderCancelOptions {}
 
 export async function conductorOrderCancelCommand(
   id: string,
   opts: ConductorOrderCancelOptions,
 ): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'order cancel');
-    const lock = acquireDecisionLock(ctx);
-    try {
-      ctx.store.reload();
-      const reason = opts.reason ? oneLine(opts.reason, 300) : undefined;
-      const r = await cancelOrder(ctx.store, id, launchersFor(ctx, process.env).launchers, reason);
-      printOwnership(opts, r, `${id}를 취소했어요`);
-    } finally {
-      lock.release();
-    }
+    emit(await orderCancel(runContext(open(opts)), id, opts));
   } catch (e) {
     exitWithError(e);
   }
@@ -1151,69 +504,17 @@ export async function conductorOrderMarkMergedCommand(
   opts: ConductorCommonOptions,
 ): Promise<void> {
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'order mark-merged');
-    const gh = new GhAccounts(ctx.config.accounts);
-    const confirmed = await confirmHumanMerge(
-      ctx.store,
-      id,
-      new GhPrStateSource({ accounts: gh }),
-      launchersFor(ctx, process.env).launchers,
-    );
-    const deferred: HostAction[] = [];
-    const after = await afterHumanMerge(ctx.store, id, { jira: hostJiraClient(deferred) });
-    const hostActions = [...confirmed.hostActions, ...deferred];
-    const errors = [...confirmed.errors, ...after.errors];
-    if (opts.json)
-      return print({
-        order: confirmed.order,
-        closedGates: confirmed.closedGates,
-        hostActions,
-        jira: after.jira,
-        errors,
-      });
-    console.log(`${id}를 merged로 넘겼어요. 다음 tick이 머지 뒤 처리를 이어요`);
-    if (confirmed.closedGates.length > 0)
-      console.log(`같이 닫은 게이트: ${confirmed.closedGates.map((g) => g.id).join(', ')}`);
-    for (const a of hostActions) console.log(`할 일: ${JSON.stringify(a)}`);
-    for (const e of errors) console.log(`오류: ${e}`);
+    emit(await orderMarkMerged(runContext(open(opts)), id, opts));
   } catch (e) {
     exitWithError(e);
   }
 }
 
-export interface ConductorCheckpointSaveOptions extends ConductorCommonOptions {
-  worker: string;
-  skill: string;
-  next: string;
-  phase?: string;
-  round?: string;
-  done?: string;
-  shipDir?: string;
-  ref?: string[];
-}
+export interface ConductorCheckpointSaveOptions
+  extends ConductorCommonOptions, CheckpointSaveOptions {}
 
 export function conductorCheckpointSaveCommand(opts: ConductorCheckpointSaveOptions): void {
-  run(() => {
-    assertOwnWorkerId(opts.worker);
-    const ctx = open(opts);
-    const cp = saveSkillCheckpoint(
-      ctx.store,
-      {
-        workerId: opts.worker,
-        skill: opts.skill,
-        next: opts.next,
-        ...(opts.phase ? { phase: opts.phase } : {}),
-        ...(opts.round !== undefined ? { round: nonNegativeInt(opts.round, '--round') } : {}),
-        ...(opts.done ? { completedSkills: list(opts.done) } : {}),
-        ...(opts.shipDir ? { shipDir: opts.shipDir } : {}),
-        ...(opts.ref?.length ? { refs: opts.ref } : {}),
-      },
-      shipReader,
-    );
-    if (opts.json) return print(cp);
-    console.log(`체크포인트를 남겼어요: ${cp.skill}${cp.phase ? ` ${cp.phase}` : ''}`);
-  });
+  run(() => emit(checkpointSave(workerRunContext(opts), opts, shipReader)));
 }
 
 export interface ConductorDeployReportOptions extends ConductorCommonOptions {
@@ -1238,28 +539,11 @@ export function conductorDeployReportCommand(opts: ConductorDeployReportOptions)
   });
 }
 
-export interface ConductorQueueAddOptions extends ConductorCommonOptions {
-  bodyFile: string;
-  id?: string;
-}
+export interface ConductorQueueAddOptions extends ConductorCommonOptions, QueueAddOptions {}
 
 /** 외부 큐에 메시지를 넣는다. 웹훅 수신기 같은 바깥 프로세스가 부른다. `-`면 stdin에서 읽는다 */
 export function conductorQueueAddCommand(opts: ConductorQueueAddOptions): void {
-  run(() => {
-    const ctx = open(opts);
-    // 워커가 큐로 주문을 만들면 하위 워커를 컨덕터 몰래 띄우는 길이 된다
-    assertConductorSession(ctx, 'queue add');
-    const raw = readFileSync(opts.bodyFile === '-' ? 0 : opts.bodyFile, 'utf-8');
-    let body: unknown;
-    try {
-      body = JSON.parse(raw);
-    } catch (err) {
-      throw new Error(`JSON이 아니에요: ${String(err)}`, { cause: err });
-    }
-    const id = writeQueueMessage(queueDirOf(ctx), body, opts.id);
-    if (opts.json) return print({ id, sourceRef: `queue:${id}` });
-    console.log(`큐에 넣었어요: ${id}. 다음 tick에 주문으로 받아요`);
-  });
+  run(() => emit(queueAdd(runContext(open(opts)), opts)));
 }
 
 export interface ConductorSlackDraftOptions extends ConductorCommonOptions {
@@ -1364,47 +648,7 @@ export function conductorMetricsCommand(opts: ConductorMetricsOptions): void {
   });
 }
 
-function list(v: string): string[] {
-  return v
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const DEPLOY_STATUSES = ['success', 'failed', 'pending', 'unknown'] as const;
-
-/** 레포 스킬(`repo:<이름>`)은 꼴과 존재를 접수가 대상 레포 경로에서 본다 */
-function skillList(v: string, flag: string): string[] {
-  const skills = list(v);
-  const unknown = skills.filter((s) => !KNOWN_SKILLS.has(s) && !isRepoSkill(s));
-  if (unknown.length > 0)
-    throw new Error(
-      `${flag}에 모르는 스킬이 있어요: ${unknown.join(', ')}. ${[...KNOWN_SKILLS].join(', ')} 중에서 고르거나 대상 레포의 프로젝트 스킬이면 repo:<이름>으로 적어 주세요`,
-    );
-  return skills;
-}
-
-function issueKey(v: string): string {
-  if (!ISSUE_KEY_RE.test(v)) throw new Error(`--issue-key는 PROJ-123 꼴이어야 해요: ${v}`);
-  return v;
-}
-
-function prRef(v: string): string {
-  const ref = normalizePrRef(v);
-  if (!ref) throw new Error(`--pr은 owner/name#번호나 GitHub PR 주소여야 해요: ${v}`);
-  return ref;
-}
-
-function oneOf<T extends string>(v: string, allowed: readonly string[], flag: string): T {
-  if (!allowed.includes(v)) throw new Error(`${flag}는 ${allowed.join(', ')} 중 하나예요: ${v}`);
-  return v as T;
-}
-
-function nonNegativeInt(v: string, flag: string): number {
-  const n = Number(v);
-  if (!Number.isInteger(n) || n < 0) throw new Error(`${flag}는 0 이상의 정수여야 해요: ${v}`);
-  return n;
-}
 
 export function print(v: unknown): void {
   console.log(JSON.stringify(v, null, 2));
@@ -1423,15 +667,6 @@ export function exitWithError(e: unknown): never {
   process.exit(1);
 }
 
-/** 새로 띄운 탭이 지금 탭과 같으면 previousTab을 적지 않는다. 그 탭을 닫으면 지휘자가 다 사라진다 */
-function sameTab(previous: SessionTab, launched: LaunchedTab | undefined): boolean {
-  return (
-    previous.kind === 'terminal' &&
-    launched?.kind === 'terminal' &&
-    launched.handle === previous.handle
-  );
-}
-
 export async function conductorBotBindCommand(
   opts: ConductorCommonOptions & { bot: string; chat: string; fromChat?: string },
 ): Promise<void> {
@@ -1439,7 +674,7 @@ export async function conductorBotBindCommand(
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot bind');
     if (await tickBotCaller(ctx)) throw new Error('운영권은 운영자 터미널에서 등록해 주세요');
-    const next = await targetBotOwner(opts.bot, opts.chat);
+    const next = await targetBotOwner(opts.bot, opts.chat, processScope().env);
     changeBotOwner(ctx.store.dir, opts.fromChat, next);
     if (opts.json) return print(next);
     console.log(`운영권을 ${next.name}의 채팅 ${next.chatId}에 등록했어요`);
@@ -1470,7 +705,7 @@ export async function conductorBotHandoffCommand(
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot handoff');
     if (await tickBotCaller(ctx)) throw new Error('인계는 운영자 터미널에서 실행해 주세요');
-    const result = await handoffBot(ctx.store.dir, opts);
+    const result = await handoffBot(ctx.store.dir, opts, handoffDeps(processScope().env));
     if (opts.json) print(result);
     else {
       const labels = {
@@ -1614,7 +849,7 @@ export async function conductorBotGithubCommand(
   try {
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot github');
-    const caller = await currentBotOwner(runContext(ctx).env);
+    const caller = await currentBotOwner(processScope().env);
     const policy = readBotPolicy(ctx.store.dir);
     if (
       !caller ||

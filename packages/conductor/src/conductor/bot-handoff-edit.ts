@@ -82,7 +82,7 @@ export function readEditReceipt(
 /** 부모가 종료되어도 동일한 편집 시도가 중복 실행되지 않고 Orca 응답을 남길 수 있다. */
 export async function runAutomationEdit(
   job: EditJob,
-  retarget = retargetBotAutomation,
+  retarget: (id: string, chat: string) => Promise<void>,
 ): Promise<void> {
   const { store, coordinationDir, request, approval, attempt } = job;
   const lock = lockEditAttempt(coordinationDir, approval, attempt);
@@ -129,7 +129,8 @@ export async function runAutomationEdit(
   }
 }
 
-export function launchAutomationEdit(job: EditJob): Promise<void> {
+/** 편집 자식 프로세스를 띄운다. env를 주면 그게 자식의 환경 전체가 되고 안 주면 이 프로세스의 환경을 물려받는다 */
+export function launchAutomationEdit(job: EditJob, env?: NodeJS.ProcessEnv): Promise<void> {
   const loader = import.meta.url.endsWith('.ts')
     ? ['--import', createRequire(import.meta.url).resolve('tsx')]
     : [];
@@ -145,7 +146,7 @@ export function launchAutomationEdit(job: EditJob): Promise<void> {
         job.approval,
         job.attempt,
       ],
-      { detached: true, stdio: 'ignore', windowsHide: true },
+      { detached: true, stdio: 'ignore', windowsHide: true, ...(env ? { env } : {}) },
     );
     child.once('error', reject);
     child.once('exit', (code) => {
@@ -168,7 +169,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       (await currentBotOwner(process.env))
     )
       throw new Error('Orca 편집은 운영자 인계 요청에서 실행해 주세요');
-    await runAutomationEdit({ store, coordinationDir, request, approval, attempt });
+    await runAutomationEdit({ store, coordinationDir, request, approval, attempt }, (id, chat) =>
+      retargetBotAutomation(id, chat, process.env),
+    );
   })().catch(() => {
     process.exitCode = 1;
   });
