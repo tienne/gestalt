@@ -14,8 +14,12 @@ const options = [{ srcRoot: SRC }];
 const at = (file: string) => `${SRC}/${file}`;
 const CORE = '/repo/packages/core/src';
 const ENGINE = '/repo/packages/engine/src';
-const pkgOptions = [{ srcRoot: SRC, packages: { '#core/': CORE, '#engine/': ENGINE } }];
+const DS = '/repo/packages/design-system/src';
+const pkgOptions = [
+  { srcRoot: SRC, packages: { '#core/': CORE, '#design-system/': DS, '#engine/': ENGINE } },
+];
 const inCore = (file: string) => `${CORE}/${file}`;
+const inDs = (file: string) => `${DS}/${file}`;
 const inEngine = (file: string) => `${ENGINE}/${file}`;
 
 tester.run('module-boundaries', moduleBoundariesRule, {
@@ -52,6 +56,27 @@ tester.run('module-boundaries', moduleBoundariesRule, {
     {
       code: "import { a } from '#engine/ship/a.js';",
       filename: at('conductor/a.ts'),
+      options: pkgOptions,
+    },
+    // design-system은 core 위, engine과 기능 그룹 아래다. 안에서는 theme과 visual이 서로 상대 경로로 부른다
+    {
+      code: "import { a } from '../theme/a.js';",
+      filename: inDs('visual/a.ts'),
+      options: pkgOptions,
+    },
+    {
+      code: "import { a } from '#core/utils/a.js';",
+      filename: inDs('theme/a.ts'),
+      options: pkgOptions,
+    },
+    {
+      code: "import { a } from '#design-system/visual/a.js';",
+      filename: at('conductor/a.ts'),
+      options: pkgOptions,
+    },
+    {
+      code: "import { a } from '#design-system/theme/a.js';",
+      filename: inEngine('execute/a.ts'),
       options: pkgOptions,
     },
     { code: "import x = require('./b.js');", filename: at('cli/a.ts'), options },
@@ -101,9 +126,22 @@ tester.run('module-boundaries', moduleBoundariesRule, {
       errors: [
         {
           message:
-            'core 그룹(packages/core/src/core)이 위층인 engine 그룹(packages/engine/src/execute)을 import한다. 방향은 core ← engine ← 기능 그룹 ← apps다. 의존을 뒤집거나 파일을 맞는 그룹으로 옮긴다.',
+            'core 그룹(packages/core/src/core)이 위층인 engine 그룹(packages/engine/src/execute)을 import한다. 방향은 core ← design-system ← engine ← 기능 그룹 ← apps다. 의존을 뒤집거나 파일을 맞는 그룹으로 옮긴다.',
         },
       ],
+    },
+    // design-system은 engine이나 기능 그룹을 못 부르고 core는 design-system을 모른다
+    {
+      code: "import { a } from '#engine/execute/a.js';",
+      filename: inDs('visual/a.ts'),
+      options: pkgOptions,
+      errors: [{ messageId: 'upward' }],
+    },
+    {
+      code: "import { a } from '#design-system/theme/a.js';",
+      filename: inCore('core/a.ts'),
+      options: pkgOptions,
+      errors: [{ messageId: 'upward' }],
     },
     // 패키지 src 바로 아래 파일은 어느 그룹에도 안 든다
     {

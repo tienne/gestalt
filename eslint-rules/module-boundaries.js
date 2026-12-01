@@ -5,6 +5,7 @@ import { dirname, relative, resolve, sep } from 'node:path';
 /** 그룹 → src 최상위 디렉토리 */
 export const MODULE_GROUPS = {
   core: ['core', 'utils', 'events', 'resilience', 'llm', 'memory', 'registry', 'gestalt'],
+  'design-system': ['theme', 'visual'],
   engine: [
     'interview',
     'spec',
@@ -30,13 +31,14 @@ export const MODULE_GROUPS = {
 /** 층. 낮은 층만 import할 수 있고 같은 층의 다른 그룹은 import할 수 없다 */
 const LAYER = {
   core: 0,
-  engine: 1,
-  'code-graph': 2,
-  conductor: 2,
-  peer: 2,
-  'local-pr': 2,
-  viewer: 2,
-  apps: 3,
+  'design-system': 1,
+  engine: 2,
+  'code-graph': 3,
+  conductor: 3,
+  peer: 3,
+  'local-pr': 3,
+  viewer: 3,
+  apps: 4,
 };
 
 /** src 바로 아래 파일이 속하는 그룹. src/index.ts는 npm 패키지 진입점이라 apps다 */
@@ -93,13 +95,13 @@ export const moduleBoundariesRule = {
       unclassified:
         '{{path}}가 어느 그룹에도 없다. eslint-rules/module-boundaries.js의 MODULE_GROUPS와 docs/module-boundaries.md에 그룹을 정해 넣는다. 패키지로 떼어낸 그룹의 디렉토리는 그 패키지 src 아래에만 둔다.',
       sameLayer:
-        '{{from}} 그룹({{fromPath}})이 {{to}} 그룹({{toPath}})을 import한다. 기능 그룹끼리는 서로 import하지 않는다. 공용 코드는 core나 engine으로 내리거나 앱에서 주입한다.',
+        '{{from}} 그룹({{fromPath}})이 {{to}} 그룹({{toPath}})을 import한다. 기능 그룹끼리는 서로 import하지 않는다. 공용 코드는 core나 design-system, engine으로 내리거나 앱에서 주입한다.',
       crossPackage:
         '{{fromPath}}가 다른 패키지 파일({{toPath}})을 상대 경로로 import한다. 패키지 밖에서는 {{prefix}} 접두어로 import한다.',
       packageToRoot:
         '{{fromPath}}가 루트 src 파일({{toPath}})을 import한다. 패키지는 루트 src보다 아래 층이라 부를 수 없다. 의존을 뒤집거나 파일을 패키지로 내린다.',
       upward:
-        '{{from}} 그룹({{fromPath}})이 위층인 {{to}} 그룹({{toPath}})을 import한다. 방향은 core ← engine ← 기능 그룹 ← apps다. 의존을 뒤집거나 파일을 맞는 그룹으로 옮긴다.',
+        '{{from}} 그룹({{fromPath}})이 위층인 {{to}} 그룹({{toPath}})을 import한다. 방향은 core ← design-system ← engine ← 기능 그룹 ← apps다. 의존을 뒤집거나 파일을 맞는 그룹으로 옮긴다.',
       workspaceBare:
         '워크스페이스 패키지를 이름({{spec}})으로 import한다. 루트 package.json imports가 잇는 {{prefix}} 접두어로 부른다.',
     },
