@@ -2541,7 +2541,9 @@ describe('peer 원격 공유 (데몬 둘 + 릴레이)', () => {
 
       beforeEach(async () => {
         mine = await fakeSession(watcher.root);
-        // 발췌를 받을 내 세션 목록은 프로세스가 살아 있는 세션만 보여 준다
+        // 발췌를 받을 내 세션 목록은 프로세스가 살아 있는 세션만 보여 준다. 가짜 pid 4242는
+        // 러너에서 우연히 살아 있을 수 있어 지워 두고 이 프로세스의 pid로만 세션을 남긴다
+        rmSync(join(watcher.root, 'cfg', 'sessions', '4242.json'));
         writeFileSync(
           join(watcher.root, 'cfg', 'sessions', `${process.pid}.json`),
           JSON.stringify({
