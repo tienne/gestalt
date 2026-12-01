@@ -152,11 +152,9 @@ export interface WorkerReportOptions extends JsonOption {
 /** 워커 결과를 받은 편지함에 넣는다. 저장소 반영은 다음 tick이 한다 */
 export function workerReport(ctx: Ctx, opts: WorkerReportOptions): CommandOutput {
   assertOwnWorkerId(ctx, opts.worker);
-  const fromFile = opts.file
-    ? (JSON.parse(readFileSync(resolveInput(opts.file, ctx.cwd), 'utf-8')) as Record<
-        string,
-        unknown
-      >)
+  const reportFile = opts.file ? resolveInput(opts.file, ctx.cwd) : undefined;
+  const fromFile = reportFile
+    ? (JSON.parse(readFileSync(reportFile, 'utf-8')) as Record<string, unknown>)
     : {};
   const raw: Record<string, unknown> = {
     ...fromFile,
