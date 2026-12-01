@@ -106,7 +106,7 @@ const release = ${JSON.stringify(release)};
       phase,
       options: { ...options, ...flags },
     };
-    // 편집 실행 프로세스(bot-handoff-edit.ts)는 어느 경로든 실제로 떨어져 나가 이 환경을 물려받는다
+    // 편집 실행 프로세스(bot-handoff-edit-main.ts)는 어느 경로든 실제로 떨어져 나가 이 환경을 물려받는다
     const fixtureEnv = { ORCA_CLI_COMMAND: orca, HANDOFF_FIXTURE_MODE: mode };
     const cleared = [
       'ORCA_AGENT_SESSION_ID',
