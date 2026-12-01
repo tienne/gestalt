@@ -1,8 +1,5 @@
-import { mkdirSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
 import { type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
-import { readBotOwnership, type BotOwner } from '#conductor/conductor/bot-owner.js';
+import { type BotOwner } from '#conductor/conductor/bot-owner.js';
 import {
   botApprovalPolicyCommand,
   botBindCommand,
@@ -22,19 +19,22 @@ import {
   type BotReleaseOptions,
 } from '#conductor/conductor/bot-commands.js';
 import { loadConfig } from '#core/core/config.js';
-import { getVersion } from '#core/core/version.js';
-import { writeDeploySignal } from '#conductor/conductor/adapters.js';
-import { rateLimitLine } from '#conductor/conductor/engine.js';
-import { existingRepoContext, repoContextPath } from '#conductor/conductor/context.js';
-import { handoffNotice } from '#conductor/conductor/handoff.js';
-import { readConductorMonitor } from '#conductor/conductor/monitor.js';
-import { type DeploySignal } from '#conductor/conductor/jira.js';
-import { measure } from '#conductor/conductor/metrics.js';
-import { type HumanOwnedChange } from '#conductor/conductor/ownership.js';
 import { type ShipReader } from '#conductor/conductor/resume.js';
 import { checkCheckpoint, defaultObserveDeps } from '#engine/ship/checkpoint.js';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import { handoffCloseLine, type HandoffCloseResult } from '#conductor/conductor/handoff-close.js';
+import {
+  contextPath,
+  deployReport,
+  execPathCommand,
+  execPathOf,
+  metricsCommand,
+  monitorCommand,
+  type ContextPathOptions,
+  type DeployReportOptions,
+  type ExecPathOutput,
+  type MetricsOptions,
+} from '#conductor/conductor/misc-commands.js';
 import { type ConductorConfig } from '#conductor/conductor/scheduler.js';
 import {
   slackDelivery,
@@ -43,10 +43,9 @@ import {
   type SlackDraftOptions,
   type SlackPostedOptions,
 } from '#conductor/conductor/slack-commands.js';
-import { type WaitLoopDeps, type WaitTickOutcome } from '#conductor/conductor/wait.js';
+import { type WaitLoopDeps } from '#conductor/conductor/wait.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { CommandOutput, Ctx as RunCtx } from '#conductor/conductor/run-context.js';
-import { oneOf } from '#conductor/conductor/command-options.js';
 import {
   assertGateResolveChoice,
   gateList,
@@ -80,12 +79,9 @@ import {
   assertConductorSession as assertSessionAt,
   assertOwnWorkerId,
 } from '#conductor/conductor/conductor-session.js';
-import {
-  conductorTick,
-  tickBotCaller as tickBotCallerAt,
-  tickJson,
-} from '#conductor/conductor/tick.js';
-import { conductorWait, type WaitReport } from '#conductor/conductor/wait-run.js';
+import { conductorTick, tickBotCaller as tickBotCallerAt } from '#conductor/conductor/tick.js';
+import { tickOutput, waitOutput } from '#conductor/conductor/tick-output.js';
+import { conductorWait } from '#conductor/conductor/wait-run.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { buildStatusReport } from '#conductor/conductor/status-report.js';
 
@@ -196,62 +192,22 @@ export function conductorOrderShowCommand(id: string, opts: ConductorCommonOptio
   run(() => emit(orderShow(open(opts), id, opts)));
 }
 
-export interface ConductorContextPathOptions extends ConductorCommonOptions {
-  repo: string;
-}
+export interface ConductorContextPathOptions extends ConductorCommonOptions, ContextPathOptions {}
 
 /**
  * 레포 공통 맥락 파일 경로를 알려 준다. 디렉토리는 만들어 두고 파일은 만들지 않는다.
  * 컨덕터가 경로를 받아 직접 쓰고 워커는 지시서에 실린 경로로 읽는다.
  */
 export function conductorContextPathCommand(opts: ConductorContextPathOptions): void {
-  run(() => {
-    const ctx = open(opts);
-    const path = repoContextPath(resolve(ctx.store.dir), opts.repo);
-    mkdirSync(dirname(path), { recursive: true });
-    if (opts.json)
-      return print({
-        repo: opts.repo,
-        path,
-        exists: existingRepoContext(ctx.store.dir, opts.repo) !== undefined,
-      });
-    console.log(path);
-  });
+  run(() => emit(contextPath(runContext(open(opts)), opts)));
 }
 
-export interface ConductorExecPathOutput {
-  node: string;
-  args: string[];
-  env: Record<string, string>;
-  version: string;
-}
+export type { ExecPathOutput as ConductorExecPathOutput };
+export { execPathOf };
 
-/**
- * 지금 도는 CLI를 런처 없이 다시 부를 명령을 알려 준다. 오르카 플러그인이 한 번 받아 두고
- * 이후 호출은 `node <args> ...`로 바로 부른다. 셸 런처와 npm exec를 매번 타면 호출마다 2~3초가 더 든다.
- * 런처가 다른 버전으로 넘겼어도 이 명령은 넘겨받은 마지막 프로세스에서 돌아서 그 경로가 나온다
- */
-export function execPathOf(
-  proc: Pick<NodeJS.Process, 'execPath' | 'execArgv' | 'argv' | 'env'> = process,
-): ConductorExecPathOutput {
-  const entry = proc.argv[1];
-  if (!entry) throw new Error('실행 중인 CLI 경로를 못 찾았어요');
-  // 개발 체크아웃은 tsx 로더로 돈다. 로더가 대상 프로젝트 tsconfig를 안 읽게 런처가 건 값을 그대로 넘긴다
-  const tsconfig = proc.env['TSX_TSCONFIG_PATH'];
-  return {
-    node: proc.execPath,
-    args: [...proc.execArgv, realpathSync(entry)],
-    env: tsconfig ? { TSX_TSCONFIG_PATH: tsconfig } : {},
-    version: getVersion(),
-  };
-}
-
+/** 지금 도는 CLI를 런처 없이 다시 부를 명령을 알려 준다. 읽는 프로세스는 이 자리에서 넘긴다 */
 export function conductorExecPathCommand(opts: { json?: boolean }): void {
-  run(() => {
-    const out = execPathOf();
-    if (opts.json) return print(out);
-    console.log([out.node, ...out.args].join(' '));
-  });
+  run(() => emit(execPathCommand(process, opts)));
 }
 
 export interface ConductorStatusOptions extends ConductorCommonOptions {
@@ -264,22 +220,11 @@ export interface ConductorStatusOptions extends ConductorCommonOptions {
 export async function conductorMonitorCommand(
   opts: Pick<ConductorCommonOptions, 'stateDir'>,
 ): Promise<void> {
-  try {
-    const dir = resolveStateDir(opts.stateDir, loadConfig().conductor);
-    const owner = readBotOwnership(dir).active;
-    const orca = await readConductorMonitor(owner);
-    print({ owner: owner ?? null, orca });
-  } catch (e) {
-    exitWithError(e);
-  }
+  await runAsync(() => monitorCommand(resolveStateDir(opts.stateDir, loadConfig().conductor)));
 }
 
 export function conductorStatusCommand(opts: ConductorStatusOptions): void {
-  run(() => {
-    const report = buildStatusReport(runContext(open(opts)), opts);
-    if ('json' in report) return print(report.json);
-    for (const line of report.lines) console.log(line);
-  });
+  run(() => emit(buildStatusReport(runContext(open(opts)), opts)));
 }
 
 export interface ConductorTickOptions extends ConductorCommonOptions {
@@ -310,8 +255,7 @@ export async function conductorTickCommand(
       opts,
       (r) => (handoffClose = r),
     );
-    if (opts.json) return print(tickJson(outcome));
-    printTickLines(outcome);
+    emit(tickOutput(outcome, opts));
   } catch (e) {
     for (const r of handoffClose) console.error(handoffCloseLine(r));
     exitWithError(e);
@@ -321,34 +265,6 @@ export async function conductorTickCommand(
 /** 패키지의 같은 이름 함수를 CLI의 Ctx로 부른다. 환경 변수는 부른 시점의 값을 쓴다 */
 export const tickBotCaller = (ctx: Ctx): Promise<BotOwner | undefined> =>
   tickBotCallerAt(runContext(ctx));
-
-function printTickLines({ report, handoff, handoffClose }: WaitTickOutcome): void {
-  const handoffLine = handoffNotice(handoff);
-  if (report.skipped) {
-    console.log(`건너뛰었어요${report.errors[0] ? `: ${report.errors[0]}` : ' (감시 간격 안)'}`);
-    for (const r of handoffClose) console.log(handoffCloseLine(r));
-    if (handoffLine) console.log(handoffLine);
-    return;
-  }
-  const c = report.counts;
-  console.log(
-    `대기 ${c.queued}, 진행 ${c.running}, 게이트 ${c.openGates}, 새 주문 ${report.created.length}, 띄움 ${report.launched.length}`,
-  );
-  for (const a of report.hostActions) console.log(`할 일: ${JSON.stringify(a)}`);
-  for (const l of report.rateLimited) console.log(`${l.orderId} ${rateLimitLine(l)}`);
-  for (const h of report.humanOwned) console.log(humanOwnedLine(h));
-  for (const d of report.deployTargets)
-    console.log(
-      d.outcome === 'recorded'
-        ? `배포 성공 기록: ${d.orderId} (배포 주문 ${d.deployOrderId})`
-        : `배포 기록 건너뜀: ${d.orderId} (${d.reason ?? '-'})`,
-    );
-  for (const w of report.warnings) console.log(`경고: ${w}`);
-  for (const e of report.errors) console.log(`오류: ${e}`);
-  if (report.idleTicks > 0) console.log(`변화 없는 tick ${report.idleTicks}번째`);
-  for (const r of handoffClose) console.log(handoffCloseLine(r));
-  if (handoffLine) console.log(handoffLine);
-}
 
 export interface ConductorWaitOptions extends ConductorTickOptions {
   maxWaitSec?: number;
@@ -370,54 +286,12 @@ export async function conductorWaitCommand(
       { readShip: shipReader, ...loop },
       opts,
       (r) => (handoffClose = r),
-      (report) => printWaitResult(opts, report),
+      (report) => emit(waitOutput(opts, report)),
     );
   } catch (e) {
     for (const r of handoffClose) console.error(handoffCloseLine(r));
     exitWithError(e);
   }
-}
-
-function printWaitResult(
-  opts: ConductorWaitOptions,
-  { result, full, inline, reportFile }: WaitReport,
-): void {
-  const minutes = Math.round(result.elapsedMs / 60_000);
-  if (opts.json)
-    return print({
-      reason: result.reason,
-      reasons: result.reasons,
-      ticks: result.ticks,
-      elapsedSec: Math.round(result.elapsedMs / 1000),
-      ...(full ? { reportFile } : {}),
-      ...(inline ? { tick: full } : {}),
-    });
-  if (result.reason === 'superseded') {
-    console.log('다른 wait가 이어받아 이 wait는 끝났어요. 다시 띄우지 않아요');
-    return;
-  }
-  if (result.reason === 'timeout') {
-    console.log(`할 일 없이 ${minutes}분 지나 끝났어요(tick ${result.ticks}번). 다시 띄워 주세요`);
-    return;
-  }
-  console.log(
-    `할 일이 생겨 끝났어요: ${result.reasons.join(', ')} (tick ${result.ticks}번, ${minutes}분)`,
-  );
-  if (!inline) {
-    console.log(`결과가 길어 파일로 뒀어요: ${reportFile}`);
-    return;
-  }
-  printTickLines(result.last!);
-}
-
-const HUMAN_OWNED_TO: Record<HumanOwnedChange['to'], string> = {
-  merged: '사람이 머지했어요. 머지 뒤 처리를 이어요',
-  cancelled: 'PR이 머지 없이 닫혀 취소했어요',
-  parked: '오래 안 움직여 parked로 내렸어요',
-};
-
-function humanOwnedLine(h: HumanOwnedChange): string {
-  return `${h.orderId}${h.prRef ? ` (${h.prRef})` : ''}: ${HUMAN_OWNED_TO[h.to]}`;
 }
 
 export interface ConductorHandoffOptions extends ConductorCommonOptions, HandoffOptions {}
@@ -512,26 +386,10 @@ export function conductorCheckpointSaveCommand(opts: ConductorCheckpointSaveOpti
   run(() => emit(checkpointSave(workerRunContext(opts), opts, shipReader)));
 }
 
-export interface ConductorDeployReportOptions extends ConductorCommonOptions {
-  order: string;
-  status: string;
-  ref?: string;
-}
+export interface ConductorDeployReportOptions extends ConductorCommonOptions, DeployReportOptions {}
 
 export function conductorDeployReportCommand(opts: ConductorDeployReportOptions): void {
-  run(() => {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'deploy report');
-    const { store } = ctx;
-    if (!store.order(opts.order)) throw new Error(`모르는 주문이에요: ${opts.order}`);
-    const signal = {
-      status: oneOf<DeploySignal['status']>(opts.status, DEPLOY_STATUSES, '--status'),
-      ...(opts.ref ? { ref: opts.ref } : {}),
-    };
-    writeDeploySignal(join(store.dir, 'deploy'), opts.order, signal);
-    if (opts.json) return print({ orderId: opts.order, ...signal });
-    console.log('배포 결과를 남겼어요. 다음 tick에 반영돼요');
-  });
+  run(() => emit(deployReport(runContext(open(opts)), opts)));
 }
 
 export interface ConductorQueueAddOptions extends ConductorCommonOptions, QueueAddOptions {}
@@ -561,31 +419,11 @@ export async function conductorSlackPostedCommand(
   await runAsync(() => slackPosted(runContext(open(opts)), gateId, opts));
 }
 
-export interface ConductorMetricsOptions {
-  since: string;
-  root?: string;
-  json?: boolean;
-}
+export type ConductorMetricsOptions = MetricsOptions;
 
 export function conductorMetricsCommand(opts: ConductorMetricsOptions): void {
-  run(() => {
-    const since = Date.parse(opts.since);
-    if (Number.isNaN(since)) throw new Error(`--since 날짜를 못 읽었어요: ${opts.since}`);
-    const root = opts.root ?? join(homedir(), '.claude', 'projects');
-    const r = measure({ root, since });
-    if (opts.json) return print(r);
-    const c = r.comparison;
-    const pct = (v: number | null) => (v === null ? '-' : `${Math.round(v * 100)}%`);
-    console.log(`기준 세션 ${c.baseline.sessions}개, 컨덕터 세션 ${c.current.sessions}개`);
-    console.log(
-      `끼어든 발화 감소 ${pct(c.interventionReduction)} (목표 40%), 토큰 변화 ${pct(c.tokenDelta)} (목표 +10% 이내)`,
-    );
-    console.log(`판정: ${c.passed ? '통과' : '미달'}`);
-    for (const n of c.notes) console.log(`- ${n}`);
-  });
+  run(() => emit(metricsCommand(opts)));
 }
-
-const DEPLOY_STATUSES = ['success', 'failed', 'pending', 'unknown'] as const;
 
 export function print(v: unknown): void {
   console.log(JSON.stringify(v, null, 2));
