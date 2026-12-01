@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { isRepoSkill, ISSUE_KEY_RE, KNOWN_SKILLS } from './intake.js';
 import { normalizePrRef } from './pr-ref.js';
 
@@ -46,16 +47,22 @@ export function nonNegativeInt(v: string, flag: string): number {
 /** 신뢰 경로라 길이로 자르지 않으니 엉뚱한 파일을 통째로 싣지 않게 크기에서 막는다 */
 const DESCRIPTION_FILE_MAX = 64 * 1024;
 
-/** 주문 설명이나 인계 메모 파일을 읽는다. `-`면 stdin */
-export function readDescriptionFile(file: string): string {
-  if (file !== '-') {
-    const st = statSync(file, { throwIfNoEntry: false });
+/** 명령이 받은 파일 인자를 읽을 자리로 바꾼다. `-`면 stdin, 상대 경로는 실행 환경의 cwd 기준 */
+export function inputPath(file: string, cwd: string): string | 0 {
+  return file === '-' ? 0 : resolve(cwd, file);
+}
+
+/** 주문 설명이나 인계 메모 파일을 읽는다. `-`면 stdin, 상대 경로는 cwd 기준 */
+export function readDescriptionFile(file: string, cwd: string): string {
+  const path = inputPath(file, cwd);
+  if (path !== 0) {
+    const st = statSync(path, { throwIfNoEntry: false });
     if (!st) throw new Error(`설명 파일을 찾을 수 없어요: ${file}`);
     if (!st.isFile()) throw new Error(`설명 파일이 일반 파일이 아니에요: ${file}`);
     if (st.size > DESCRIPTION_FILE_MAX)
       throw new Error(`설명 파일이 ${DESCRIPTION_FILE_MAX / 1024}KB를 넘어요: ${file}`);
   }
-  const raw = readFileSync(file === '-' ? 0 : file, 'utf-8');
+  const raw = readFileSync(path, 'utf-8');
   if (Buffer.byteLength(raw) > DESCRIPTION_FILE_MAX)
     throw new Error(`설명이 ${DESCRIPTION_FILE_MAX / 1024}KB를 넘어요`);
   const text = raw.trim();

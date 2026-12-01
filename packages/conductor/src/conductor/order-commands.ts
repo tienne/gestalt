@@ -9,6 +9,7 @@ import {
   nonNegativeInt,
   oneOf,
   prRef,
+  inputPath,
   readDescriptionFile,
   skillList,
 } from './command-options.js';
@@ -69,11 +70,15 @@ function resolveParent(
   input: string | undefined,
   repo: string,
   repoPaths: Record<string, string>,
-  env: NodeJS.ProcessEnv,
+  ctx: Pick<Ctx, 'env' | 'cwd'>,
 ): string | undefined {
   if (input === undefined) return undefined;
-  const orca = detectOrca(env);
-  return resolveParentWorktree(input, repo, { repoPaths, ...(orca ? { orcaCommand: orca } : {}) });
+  const orca = detectOrca(ctx.env);
+  return resolveParentWorktree(input, repo, {
+    repoPaths,
+    cwd: ctx.cwd,
+    ...(orca ? { orcaCommand: orca } : {}),
+  });
 }
 
 /** `order add` — 신뢰 경로(컨덕터 세션)로 주문을 받는다 */
@@ -84,14 +89,9 @@ export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
     throw new Error('--description과 --description-file은 하나만 써 주세요');
   const description =
     opts.descriptionFile !== undefined
-      ? readDescriptionFile(opts.descriptionFile)
+      ? readDescriptionFile(opts.descriptionFile, ctx.cwd)
       : opts.description;
-  const parentWorktree = resolveParent(
-    opts.parentWorktree,
-    opts.repo,
-    ctx.config.repoPaths,
-    ctx.env,
-  );
+  const parentWorktree = resolveParent(opts.parentWorktree, opts.repo, ctx.config.repoPaths, ctx);
   const out = intakeOrder(
     ctx.store,
     {
@@ -489,7 +489,7 @@ export interface QueueAddOptions extends JsonOption {
 export function queueAdd(ctx: Ctx, opts: QueueAddOptions): CommandOutput {
   // 워커가 큐로 주문을 만들면 하위 워커를 컨덕터 몰래 띄우는 길이 된다
   assertConductorSession(ctx, 'queue add');
-  const raw = readFileSync(opts.bodyFile === '-' ? 0 : opts.bodyFile, 'utf-8');
+  const raw = readFileSync(inputPath(opts.bodyFile, ctx.cwd), 'utf-8');
   let body: unknown;
   try {
     body = JSON.parse(raw);

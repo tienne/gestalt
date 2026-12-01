@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { GhAccounts } from './adapters.js';
 import { readMergeEvidence } from './bot-approval.js';
 import { closeAndDeliver, waitForDecisionLock } from './bot-decision.js';
@@ -64,7 +65,7 @@ export async function handoffSession(ctx: Ctx, opts: HandoffOptions): Promise<Co
   const sessionId = opts.session ?? currentSessionId(ctx.env);
   if (!isSessionId(sessionId)) throw new Error('이 세션의 id를 몰라요. --session <id>로 주세요');
   assertStillConductor(ctx, sessionId);
-  const notes = readDescriptionFile(opts.notesFile);
+  const notes = readDescriptionFile(opts.notesFile, ctx.cwd);
   const now = new Date();
   const status = sessionHandoff(ctx, sessionId);
   const file = writeHandoffFile(
@@ -153,7 +154,7 @@ export interface WorkerReportOptions extends JsonOption {
 export function workerReport(ctx: Ctx, opts: WorkerReportOptions): CommandOutput {
   assertOwnWorkerId(ctx, opts.worker);
   const fromFile = opts.file
-    ? (JSON.parse(readFileSync(opts.file, 'utf-8')) as Record<string, unknown>)
+    ? (JSON.parse(readFileSync(resolve(ctx.cwd, opts.file), 'utf-8')) as Record<string, unknown>)
     : {};
   const raw: Record<string, unknown> = {
     ...fromFile,
