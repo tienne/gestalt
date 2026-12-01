@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,10 +8,15 @@ import {
   conductorBotGateCommand,
   conductorBotItemDecideCommand,
 } from '../../../src/cli/commands/conductor.js';
-import { BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
+import {
+  BOT_POLICY_FILE,
+  decisionTargets,
+  matchBotGate,
+} from '#conductor/conductor/bot-approval.js';
+import { approvalChannelKind } from '#conductor/conductor/bot-decision.js';
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
 import { tick } from '#conductor/conductor/engine.js';
-import { openOrReuse } from '#conductor/conductor/gates.js';
+import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { loadConfig } from '#core/core/config.js';
 import {
@@ -92,7 +97,7 @@ function fakePr(sha = head, baseRef = base) {
 }
 
 /** 서명 승인자를 함께 등록한 채팅 승인 레포의 머지 게이트 */
-function fixture() {
+function fixture({ approvers = true } = {}) {
   const store = ConductorStore.open(tempStateDir());
   const o = order({ repo, prRef: pr, status: 'running' });
   const w = worker(o.id, { kind: 'orca-worktree', handle: 'ctx_1' });
@@ -110,7 +115,7 @@ function fixture() {
     join(store.dir, BOT_POLICY_FILE),
     JSON.stringify({
       defaultApprovalPolicy: 'trusted-chat',
-      mergeApprovers: { [repo]: { 'approver-1': pem } },
+      ...(approvers ? { mergeApprovers: { [repo]: { 'approver-1': pem } } } : {}),
     }),
   );
   changeBotOwner(store.dir, undefined, owner);
@@ -244,9 +249,51 @@ describe('Orca 항목 증빙', () => {
     await expect(
       conductorBotItemDecideCommand(gate.id, { ...opts, item: '42', question: 'q1', answer: 'a1' }),
     ).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain('승인자 서명이 없어요');
     expect(lines.at(-1)).toContain(`"${gate.id} 승인해줘"`);
     store.reload();
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
+
+  it('승인자를 등록하지 않은 채팅 승인 레포는 항목 답을 읽기 전에 채팅 문구로 안내한다', async () => {
+    const { store, gate, opts } = fixture({ approvers: false });
+    await conductorBotGateCommand(gate.id, opts);
+    expect(last().channel).toMatchObject({ kind: 'trusted-chat', itemApproval: false });
+    await expect(
+      conductorBotItemDecideCommand(gate.id, { ...opts, item: '42', question: 'q1', answer: 'a1' }),
+    ).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).not.toContain('승인자 서명이 없어요');
+    expect(lines.at(-1)).toContain(`"${gate.id} 승인해줘"`);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
+
+  it('승인자를 등록한 채팅 승인 레포는 서명 두 줄 답을 항목에서 승인으로 받는다', async () => {
+    const { store, gate, privateKey, opts } = fixture();
+    await conductorBotChatOfferCommand(gate.id, { ...opts, item: '42' });
+    await conductorBotGateCommand(gate.id, opts);
+    signedAnswer(last(), privateKey);
+    await conductorBotItemDecideCommand(gate.id, {
+      ...opts,
+      item: '42',
+      question: 'q1',
+      answer: 'a1',
+    });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+    });
+  });
+
+  it.each([
+    [{ trustedChat: true, approverReady: true, issuer: true }, 'orca-item'],
+    [{ trustedChat: true, approverReady: true, issuer: false }, 'trusted-chat'],
+    [{ trustedChat: true, approverReady: false, issuer: true }, 'trusted-chat'],
+    [{ trustedChat: false, approverReady: true, issuer: false }, 'signed'],
+    [{ trustedChat: false, approverReady: false, issuer: false }, 'terminal'],
+  ] as const)('채널 판정 %o → %s', (input, kind) => {
+    expect(approvalChannelKind(input)).toBe(kind);
   });
 });
 
@@ -330,32 +377,53 @@ describe('승인 뒤 워커 전달', () => {
     });
   });
 
-  it('전달 전에 HEAD가 바뀌면 전달을 막고 새 게이트 하나에서 다시 승인받는다', async () => {
+  it.each([
+    ['HEAD', 'HEAD', { readApprovalEvidence: { head: 'c'.repeat(40), base } }],
+    ['base', 'base', { readApprovalEvidence: { head, base: 'release' } }],
+    ['담당 워커', '담당 워커', { handle: 'ctx_2' }],
+  ] as const)(
+    '전달 전에 %s가 바뀌면 전달을 막고 최신 보고로 새 게이트 하나를 연다',
+    async (_, detail, change) => {
+      const { store, gate, w, opts } = fixture();
+      await conductorBotChatOfferCommand(gate.id, opts);
+      await conductorBotChatDecideCommand({ ...opts, message: `${gate.id} 승인해줘` });
+      store.reload();
+      reReport(store, w.orderId, 2);
+      if ('handle' in change) store.updateWorker(w.id, { handle: change.handle });
+      const send = vi.fn(async () => {});
+      const evidence =
+        'readApprovalEvidence' in change ? change.readApprovalEvidence : { head, base };
+      const deps = {
+        ...sendingDeps(send),
+        readApprovalEvidence: async () => ({ ...evidence, state: 'OPEN', draft: false }),
+      };
+      await tick(store, deps, { force: true });
+      expect(send).not.toHaveBeenCalled();
+      const open = store.openGates(w.orderId);
+      expect(open).toHaveLength(1);
+      expect(open[0]!.id).not.toBe(gate.id);
+      // 결정을 기다리는 동안 들어온 재보고가 새 게이트에 실린다. 옛 게이트의 사유는 그대로다
+      expect(open[0]!.reason).toContain('검증 보고 2');
+      expect(open[0]!.refs).toEqual(['report-2.md']);
+      expect(store.snapshot.gates[gate.id]!.reason).toBe('머지 승인: 검증 보고 1');
+      await conductorBotGateCommand(gate.id, opts);
+      expect(last()).toMatchObject({
+        delivery: 'superseded',
+        deliveryDetail: expect.stringContaining(detail),
+      });
+    },
+  );
+
+  it('대신할 게이트는 replaces로 바뀐 게이트를 건너뛰고 그 밖의 재보고는 기다리는 결정을 받는다', async () => {
     const { store, gate, w, opts } = fixture();
     await conductorBotChatOfferCommand(gate.id, opts);
     await conductorBotChatDecideCommand({ ...opts, message: `${gate.id} 승인해줘` });
     store.reload();
-    reReport(store, w.orderId, 2);
-    const send = vi.fn(async () => {});
-    const deps = {
-      ...sendingDeps(send),
-      readApprovalEvidence: async () => ({
-        head: 'c'.repeat(40),
-        base,
-        state: 'OPEN',
-        draft: false,
-      }),
-    };
-    await tick(store, deps, { force: true });
-    expect(send).not.toHaveBeenCalled();
-    const open = store.openGates(w.orderId);
-    expect(open).toHaveLength(1);
-    expect(open[0]!.id).not.toBe(gate.id);
-    await conductorBotGateCommand(gate.id, opts);
-    expect(last()).toMatchObject({
-      delivery: 'superseded',
-      deliveryDetail: expect.stringContaining('HEAD'),
-    });
+    const req = { type: 'merge' as const, orderId: w.orderId, reason: '머지 승인: 다시' };
+    expect(openOrReuse(store, req)).toMatchObject({ reused: true, gate: { id: gate.id } });
+    const replaced = openOrReuse(store, { ...req, replaces: gate.id });
+    expect(replaced.reused).toBe(false);
+    expect(replaced.gate.id).not.toBe(gate.id);
   });
 
   it('전달이 실패하면 재시작 뒤 저장된 결정과 같은 전달 ID로 다시 보낸다', async () => {
@@ -383,5 +451,71 @@ describe('승인 뒤 워커 전달', () => {
       deliveryId: decided.deliveryId,
       decisionId: decided.decisionId,
     });
+  });
+});
+
+describe('업그레이드 전에 저장한 결정', () => {
+  const legacyReceipt = (store: ConductorStore, gateId: string, workerId: string) => ({
+    id: 'decision-legacy',
+    deliveryId: 'delivery-legacy',
+    target: decisionTargets(store, matchBotGate(store, gateId))[1]!,
+    repo,
+    workerId,
+    prRef: pr,
+    head,
+    base,
+  });
+
+  it('옛 해시 공식은 업그레이드 전 코드와 같은 값을 낸다', () => {
+    const { store, gate, w } = fixture();
+    const o = store.order(w.orderId)!;
+    const expected = createHash('sha256')
+      .update(
+        JSON.stringify([
+          gate.id,
+          gate.openedAt,
+          'merge',
+          o.id,
+          '머지 승인: 검증 보고 1',
+          ['report-1.md'],
+          [],
+          repo,
+          o.scope,
+          pr,
+          w.id,
+          'orca-worktree',
+          'ctx_1',
+        ]),
+      )
+      .digest('hex');
+    expect(decisionTargets(store, matchBotGate(store, gate.id))[1]).toBe(expected);
+  });
+
+  it('옛 해시로 남은 영수증도 범위가 그대로면 한 번 전달한다', async () => {
+    const { store, gate, w } = fixture();
+    resolveGate(store, gate.id, 'approved', undefined, {
+      deliveryPending: true,
+      receipt: legacyReceipt(store, gate.id, w.id),
+    });
+    const send = vi.fn(async () => {});
+    await tick(store, sendingDeps(send), { force: true });
+    await tick(store, sendingDeps(send), { force: true });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('옛 해시로 남은 영수증도 담당 워커가 바뀌면 전달을 막고 새 게이트 하나를 연다', async () => {
+    const { store, gate, w } = fixture();
+    resolveGate(store, gate.id, 'approved', undefined, {
+      deliveryPending: true,
+      receipt: legacyReceipt(store, gate.id, w.id),
+    });
+    store.updateWorker(w.id, { handle: 'ctx_2' });
+    const send = vi.fn(async () => {});
+    await tick(store, sendingDeps(send), { force: true });
+    expect(send).not.toHaveBeenCalled();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({ deliveryOutcome: 'superseded' });
+    const open = store.openGates(w.orderId);
+    expect(open).toHaveLength(1);
+    expect(open[0]!.id).not.toBe(gate.id);
   });
 });
