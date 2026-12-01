@@ -2,14 +2,7 @@ import { createHash } from 'node:crypto';
 import { isPlainObject } from '#core/core/json-file.js';
 import type { BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
-import type { ChatApprovalOffer, Gate, GateType } from './types.js';
-
-/** 봇 채팅에서 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리만 넣었다 */
-export const BOT_GATE_TYPES: readonly GateType[] = [
-  'merge',
-  'file-overlap',
-  'review-manual-switch',
-];
+import { BOT_GATE_TYPES, type ChatApprovalOffer, type Gate } from './types.js';
 
 export type ApprovalPolicy = 'signed' | 'trusted-chat';
 

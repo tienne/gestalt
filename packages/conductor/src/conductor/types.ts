@@ -221,6 +221,12 @@ export const GATE_TYPES = [
 ] as const;
 /** 사람 확인이 필요한 자리. no-procedure는 컨덕터가 처리 절차를 못 세운 경우고 file-overlap은 같은 레포 두 주문이 같은 파일을 많이 고친 경우다 */
 export type GateType = (typeof GATE_TYPES)[number];
+/** 봇 채팅에서 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리만 넣었다 */
+export const BOT_GATE_TYPES: readonly GateType[] = [
+  'merge',
+  'file-overlap',
+  'review-manual-switch',
+];
 
 /**
  * taken-over는 사람이 PR을 넘겨받거나 주문을 취소하면서 같이 종료한 게이트다.
@@ -322,6 +328,8 @@ export interface Gate {
   /** 승인 경로 감사 기록. webauthn은 이전 결정 재생에만 쓴다 */
   decisionVia?: DecisionVia;
   chatApprovalOffer?: ChatApprovalOffer;
+  /** 결정이 전달을 기다리는 동안 워커가 다시 올린 보고. 승인 대상이 아니라 사유와 refs는 안 바꾸고 대신할 게이트를 열 때만 쓴다 */
+  latestReport?: { at: string; reason: string; refs: string[] };
 }
 
 export interface ChatApprovalOffer {
@@ -335,6 +343,8 @@ export interface ChatApprovalOffer {
   base?: string;
   offeredAt: string;
   item?: { number: number; uid: string };
+  /** 안내할 때 보인 사유와 refs. 해시에서 빠진 값이라 PR 없는 게이트는 결정할 때 바뀐 문구를 함께 돌려준다 */
+  shown?: { reason: string; refs: string[] };
 }
 
 export type DecisionVia =
@@ -461,6 +471,7 @@ export type ConductorEvent =
   | { type: 'checkpoint-saved'; at: string; checkpoint: Checkpoint }
   | { type: 'gate-opened'; at: string; gate: Gate }
   | { type: 'gate-chat-offered'; at: string; gateId: string; offer: ChatApprovalOffer }
+  | { type: 'gate-reported'; at: string; gateId: string; reason: string; refs: string[] }
   | {
       type: 'gate-updated';
       at: string;

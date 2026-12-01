@@ -1,6 +1,6 @@
 import { decisionOrderEffects, newId, type ConductorStore } from './store.js';
-import { BOT_GATE_TYPES } from './trusted-chat-approval.js';
 import {
+  BOT_GATE_TYPES,
   TERMINAL_ORDER_STATUSES,
   type ApprovedDeployment,
   type BypassRecord,
@@ -198,11 +198,11 @@ export function openOrReuse(
   // 워커는 결정이 도착하기 전에 같은 요청을 다시 올릴 수 있다.
   // 봇이 닫는 게이트는 사유와 refs가 워커 보고 문구라서 그것만 바뀐 재보고도 같은 결정을 기다린다.
   // HEAD나 base, 워커가 바뀌었으면 전달 직전 changedApprovalTarget이 막고 새 게이트를 연다
+  const reportOnlyText = BOT_GATE_TYPES.includes(req.type) && req.orderId !== undefined;
   const sameText = (g: Gate) =>
-    (BOT_GATE_TYPES.includes(req.type) && req.orderId !== undefined) ||
-    (g.reason === req.reason &&
-      (req.refs === undefined ||
-        (req.refs.length === g.refs.length && req.refs.every((ref, i) => ref === g.refs[i]))));
+    g.reason === req.reason &&
+    (req.refs === undefined ||
+      (req.refs.length === g.refs.length && req.refs.every((ref, i) => ref === g.refs[i])));
   const pending = Object.values(store.snapshot.gates).find(
     (g) =>
       g.receipt &&
@@ -210,11 +210,29 @@ export function openOrReuse(
       g.id !== req.replaces &&
       g.orderId === req.orderId &&
       g.type === req.type &&
-      sameText(g) &&
+      (reportOnlyText || sameText(g)) &&
       Object.keys(req.payload ?? {}).length === Object.keys(g.payload ?? {}).length &&
       Object.entries(req.payload ?? {}).every(([key, value]) => g.payload?.[key] === value),
   );
-  if (pending) return { kind: 'gate', gate: pending, reused: true };
+  if (pending) {
+    const latest = pending.latestReport ?? pending;
+    const refs = req.refs ?? latest.refs;
+    // 대신할 게이트를 열 때 최신 보고를 보이려고 남긴다. 승인 대상은 그대로라 사유와 refs는 안 바꾼다
+    if (
+      latest.reason !== req.reason ||
+      refs.length !== latest.refs.length ||
+      refs.some((r, i) => r !== latest.refs[i])
+    ) {
+      store.append({
+        type: 'gate-reported',
+        at: store.timestamp(),
+        gateId: pending.id,
+        reason: req.reason,
+        refs,
+      });
+    }
+    return { kind: 'gate', gate: store.snapshot.gates[pending.id]!, reused: true };
+  }
 
   const gate: Gate = {
     id: newId('gate'),

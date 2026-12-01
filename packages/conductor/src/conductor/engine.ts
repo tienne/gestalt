@@ -1228,8 +1228,10 @@ export async function recheckSignedDecision(
       openOrReuse(store, {
         orderId: order.id,
         type: gate.type,
-        reason: overlap ? `${reason}. 이어서 할지 다시 정해 주세요` : `${reason}. ${gate.reason}`,
-        refs: overlap?.refs ?? gate.refs,
+        reason: overlap
+          ? `${reason}. 이어서 할지 다시 정해 주세요`
+          : `${reason}. ${(gate.latestReport ?? gate).reason}`,
+        refs: overlap?.refs ?? (gate.latestReport ?? gate).refs,
         ...(payload ? { payload } : {}),
         replaces: gate.id,
       }).gate

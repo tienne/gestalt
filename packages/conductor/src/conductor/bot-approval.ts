@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { approvalPolicy, BOT_GATE_TYPES } from './trusted-chat-approval.js';
+import { approvalPolicy } from './trusted-chat-approval.js';
 import { join } from 'node:path';
 import { isPlainObject } from '#core/core/json-file.js';
 import { GhAccounts } from './adapters.js';
@@ -8,7 +8,7 @@ import { InputError } from './input-error.js';
 import { execRunner, type CommandRunner } from './launcher.js';
 import { normalizePrRef, repoOfPrRef } from './pr-ref.js';
 import type { ConductorStore } from './store.js';
-import type { DecisionReceipt, Gate, GateType } from './types.js';
+import { BOT_GATE_TYPES, type DecisionReceipt, type Gate, type GateType } from './types.js';
 
 export const BOT_POLICY_FILE = 'bot-policy.json';
 
@@ -204,11 +204,20 @@ const APPROVAL_SCOPE = 'gestalt/approval-scope/v2';
 /** 사람이 읽는 설명이라 바뀌어도 승인 대상은 그대로다 */
 const DISPLAY_PAYLOAD_KEYS = new Set(['reapprovalReason']);
 
+/** 두 해시가 공통으로 끝에 붙이는 범위 값. 순서를 바꾸면 옛 해시가 안 맞는다 */
 function scopeParts(store: ConductorStore, target: BotGate) {
   const { gate, repo } = target;
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   const worker = order?.workerId ? store.worker(order.workerId) : undefined;
-  return { gate, repo, order, worker };
+  const tail = [
+    repo.toLowerCase(),
+    order?.scope,
+    order?.prRef ? normalizePrRef(order.prRef)?.toLowerCase() : undefined,
+    worker?.id,
+    worker?.kind,
+    worker?.handle,
+  ];
+  return { gate, tail };
 }
 
 /**
@@ -217,7 +226,7 @@ function scopeParts(store: ConductorStore, target: BotGate) {
  * PR HEAD와 base는 결정할 때 GitHub에서 다시 읽어 따로 맞춘다.
  */
 export function decisionTarget(store: ConductorStore, target: BotGate): string {
-  const { gate, repo, order, worker } = scopeParts(store, target);
+  const { gate, tail } = scopeParts(store, target);
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -229,12 +238,7 @@ export function decisionTarget(store: ConductorStore, target: BotGate): string {
         Object.entries(gate.payload ?? {})
           .filter(([key]) => !DISPLAY_PAYLOAD_KEYS.has(key))
           .sort(([a], [b]) => a.localeCompare(b)),
-        repo.toLowerCase(),
-        order?.scope,
-        order?.prRef ? normalizePrRef(order.prRef)?.toLowerCase() : undefined,
-        worker?.id,
-        worker?.kind,
-        worker?.handle,
+        ...tail,
       ]),
     )
     .digest('hex');
@@ -242,7 +246,7 @@ export function decisionTarget(store: ConductorStore, target: BotGate): string {
 
 /** 업그레이드 전에 저장한 안내와 영수증의 해시. 사유와 refs까지 넣어서 이 값이 맞으면 새 해시도 맞는다 */
 function legacyDecisionTarget(store: ConductorStore, target: BotGate): string {
-  const { gate, repo, order, worker } = scopeParts(store, target);
+  const { gate, tail } = scopeParts(store, target);
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -253,12 +257,7 @@ function legacyDecisionTarget(store: ConductorStore, target: BotGate): string {
         gate.reason,
         gate.refs,
         Object.entries(gate.payload ?? {}).sort(([a], [b]) => a.localeCompare(b)),
-        repo.toLowerCase(),
-        order?.scope,
-        order?.prRef ? normalizePrRef(order.prRef)?.toLowerCase() : undefined,
-        worker?.id,
-        worker?.kind,
-        worker?.handle,
+        ...tail,
       ]),
     )
     .digest('hex');
