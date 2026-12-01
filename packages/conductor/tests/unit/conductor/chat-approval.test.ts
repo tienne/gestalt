@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { matchBotGate } from '#conductor/conductor/bot-approval.js';
+import { decisionTargets, matchBotGate } from '#conductor/conductor/bot-approval.js';
 import { setApprovalPolicy } from '#conductor/conductor/bot-decision.js';
 import {
   ambiguousCandidate,
@@ -117,6 +117,40 @@ describe('chatOfferStatus', () => {
       ready: false,
       reason: 'closed',
       message: '이미 결정한 게이트예요',
+    });
+  });
+});
+
+describe('승인 대상 해시', () => {
+  it('게이트 사유와 refs만 바뀌면 안내가 유지되고 업그레이드 전 해시의 안내는 그대로일 때만 받는다', async () => {
+    const { ctx, gate, store } = overlapFixture();
+    await chatOffer(ctx, owner, gate.id, {});
+    openOrReuse(store, {
+      type: 'file-overlap',
+      orderId: gate.orderId,
+      reason: '보고 갱신',
+      refs: ['r.md'],
+    });
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: true,
+    });
+
+    const [current, legacy] = decisionTargets(store, matchBotGate(store, gate.id));
+    expect(legacy).not.toBe(current);
+    const offer = store.snapshot.gates[gate.id]!.chatApprovalOffer!;
+    store.append({
+      type: 'gate-chat-offered',
+      gateId: gate.id,
+      at: store.timestamp(),
+      offer: { ...offer, id: 'legacy-offer', target: legacy! },
+    });
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: true,
+    });
+    openOrReuse(store, { type: 'file-overlap', orderId: gate.orderId, reason: '다시 갱신' });
+    expect(chatOfferStatus(ctx, store.snapshot.gates[gate.id]!, owner, undefined)).toMatchObject({
+      ready: false,
+      reason: 'stale',
     });
   });
 });

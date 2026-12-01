@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -311,22 +311,39 @@ describe('Orca 항목 답으로 게이트 종료', () => {
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
 
-  it('서명 없는 클릭 답은 실패를 표시하고 필요한 Orca 계약을 알린다', async () => {
-    const item = fakeOrca(owner);
-    fakePr();
-    const { store, gate } = fixture('merge');
-    const reply = show(store, gate, '승인');
-    reply.events[2]!.data = {
-      ...reply.events[2]!.data,
-      attestation: { issuer: 'claimed', authorized: true },
-    };
-    item(reply);
-    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
-    expect(lines.at(-1)).toContain('승인자 서명이 없어');
-    expect(lines.at(-1)).toContain('레포별 승인 권한');
-    store.reload();
-    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
-  });
+  it.each([
+    ['signed', '레포별 승인 권한'],
+    ['trusted-chat', '승인해줘"를 보내 주세요'],
+  ] as const)(
+    '%s 레포에서 서명 없는 클릭 답은 게이트를 열어 두고 지금 동작하는 채널 하나만 알린다',
+    async (mode, channel) => {
+      const item = fakeOrca(owner);
+      fakePr();
+      const { store, gate } = fixture('merge');
+      const policyPath = join(store.dir, BOT_POLICY_FILE);
+      writeFileSync(
+        policyPath,
+        JSON.stringify({
+          ...JSON.parse(readFileSync(policyPath, 'utf8')),
+          defaultApprovalPolicy: mode,
+        }),
+      );
+      const reply = show(store, gate, '승인');
+      reply.events[2]!.data = {
+        ...reply.events[2]!.data,
+        attestation: { issuer: 'claimed', authorized: true },
+      };
+      item(reply);
+      await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow(
+        'exit 1',
+      );
+      expect(lines.at(-1)).toContain('승인자 서명이 없어');
+      expect(lines.at(-1)).toContain(channel);
+      if (mode === 'trusted-chat') expect(lines.at(-1)).not.toContain('서명을 받아');
+      store.reload();
+      expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+    },
+  );
 
   it('PR HEAD가 바뀌었으면 서명된 답이어도 게이트를 그대로 둔다', async () => {
     const item = fakeOrca(owner);
@@ -455,6 +472,14 @@ describe('Orca 공식 승인 증빙 계약', () => {
       expect(last().orcaItem).toMatchObject({
         options: ['승인', '거절'],
         buttonApproval: { enabled: true, targetHash: proof.targetHash },
+      });
+      expect(last().channel).toMatchObject({ kind: 'orca-item', itemApproval: true });
+      // 워커가 검증 보고만 갱신해 같은 승인을 다시 요청해도 질문에 실은 대상 해시는 그대로다
+      openOrReuse(store, {
+        type: gate.type,
+        orderId: gate.orderId!,
+        reason: '검증 보고 갱신',
+        refs: ['report-2.md'],
       });
 
       await conductorBotItemDecideCommand(gate.id, itemOpts(store));
