@@ -93,7 +93,7 @@ export async function closeAndDeliver(
 
 export async function requireBotOperator(ctx: Ctx): Promise<BotOwner> {
   assertConductorSession(ctx, 'bot 게이트');
-  const caller = await currentBotOwner();
+  const caller = await currentBotOwner(ctx.env);
   if (!caller) throw new Error('Orca 운영 봇 채팅에서 실행해 주세요');
   assertBotOwner(ctx.store.dir, caller);
   return caller;
@@ -507,7 +507,7 @@ export async function botItemDecide(
   assertApproverReady(loadBotPolicy(ctx.store.dir), target.gate, target.repo);
   const evidence = await botGateEvidence(ctx, target);
   const read = readItemDecision({
-    show: await readOrcaItem(item),
+    show: await readOrcaItem(item, ctx.env),
     owner: caller,
     item,
     question: input.question,

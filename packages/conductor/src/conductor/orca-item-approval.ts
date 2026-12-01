@@ -72,7 +72,8 @@ export function parseItemShow(value: unknown): OrcaItemShow {
 /** 봇 채팅의 말 대신 Orca가 저장한 항목을 직접 읽는다 */
 export async function readOrcaItem(
   item: number,
-  cli: { command: string; run: CommandRunner } | undefined = orcaCli(),
+  env: NodeJS.ProcessEnv,
+  cli: { command: string; run: CommandRunner } | undefined = orcaCli(env),
 ): Promise<OrcaItemShow> {
   if (!cli) throw new Error('Orca CLI에서 항목을 확인해야 해요');
   const result = await cli.run(
@@ -91,8 +92,8 @@ export async function readOrcaItem(
   return parseItemShow(body['result']);
 }
 
-function orcaCli() {
-  const command = detectOrca();
+function orcaCli(env: NodeJS.ProcessEnv) {
+  const command = detectOrca(env);
   return command ? { command, run: execRunner } : undefined;
 }
 

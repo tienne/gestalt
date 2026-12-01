@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { type ApprovalPolicy } from '#conductor/conductor/trusted-chat-approval.js';
-import { mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { handleGithubOrder, readGithubOrder } from '#conductor/conductor/bot-github.js';
@@ -26,26 +25,16 @@ import {
   type BotHandoffRecord,
   type BotOwner,
 } from '#conductor/conductor/bot-owner.js';
-import { loadConfig, WAIT_MAX_SEC_LIMIT } from '#core/core/config.js';
+import { loadConfig } from '#core/core/config.js';
 import { getVersion } from '#core/core/version.js';
-import { writeJsonAtomic } from '#core/core/json-file.js';
 import {
-  fileDeploySource,
-  fileQueue,
   GhAccounts,
-  GhAccountSwitcher,
   GhPrStateSource,
-  GhPrWatchSource,
-  prWatchTargets,
   hostJiraClient,
-  hostSlackClient,
   writeDeploySignal,
   writeQueueMessage,
 } from '#conductor/conductor/adapters.js';
-import {
-  approveDeployment,
-  readDeploymentEvidence,
-} from '#conductor/conductor/deployment-evidence.js';
+import { approveDeployment } from '#conductor/conductor/deployment-evidence.js';
 import {
   acquireLock,
   afterHumanMerge,
@@ -53,10 +42,8 @@ import {
   decisionMessage,
   recheckSignedDecision,
   inboxDirOf,
-  tick,
   staleTickWarning,
   writeReport,
-  type EngineDeps,
   type RateLimitedEntry,
 } from '#conductor/conductor/engine.js';
 import { orderActivity } from '#conductor/conductor/activity.js';
@@ -64,27 +51,14 @@ import { existingRepoContext, repoContextPath } from '#conductor/conductor/conte
 import {
   currentSessionId,
   handoffNotice,
-  handoffRecordPath,
-  handoffStatus,
   isSessionId,
   resolveHandoffModel,
   launchHandoff,
   readCompactions,
-  readHandoffRecord,
-  readSessionRegisteredAt,
   recordHandoff,
-  registerSession,
   writeHandoffFile,
-  type HandoffStatus,
 } from '#conductor/conductor/handoff.js';
-import {
-  findActiveConductor,
-  readSupersededRecord,
-  supersededRecordPath,
-  supersedeOthers,
-  touchSessionTick,
-} from '#conductor/conductor/session-owner.js';
-import { readAutoCompactWindow } from '#conductor/conductor/claude-settings.js';
+import { findActiveConductor } from '#conductor/conductor/session-owner.js';
 import { readRecentEvents, type RecentEvent } from '#conductor/conductor/recent-events.js';
 import { readConductorMonitor } from '#conductor/conductor/monitor.js';
 import { readLastSuccessfulTick } from '#conductor/conductor/successful-tick.js';
@@ -93,7 +67,6 @@ import {
   archiveAndCompress,
   DEFAULT_ARCHIVE_DAYS,
   pruneArchive,
-  dailyArchiveFor,
 } from '#conductor/conductor/archive.js';
 import { resolveGate } from '#conductor/conductor/gates.js';
 import { terminalText } from '#conductor/conductor/terminal-text.js';
@@ -120,14 +93,12 @@ import { checkCheckpoint, defaultObserveDeps } from '#engine/ship/checkpoint.js'
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import {
   currentSessionTab,
-  nameConductorTab,
   renameHandoffTabs,
   type LaunchedTab,
   type SessionTab,
 } from '#conductor/conductor/tab-title.js';
 import {
   clearCloseClaim,
-  closeHandedOffTabs,
   handoffCloseLine,
   type HandoffCloseResult,
 } from '#conductor/conductor/handoff-close.js';
@@ -135,7 +106,6 @@ import { planSlots, type ConductorConfig } from '#conductor/conductor/scheduler.
 import {
   mapClasses,
   orderWorkClass,
-  totalLimit,
   WORK_CLASS_LABEL,
   WORK_CLASSES,
   workerWorkClass,
@@ -147,22 +117,7 @@ import {
   pendingSlackDelivery,
 } from '#conductor/conductor/slack.js';
 import { isSlackChannelId } from '#conductor/conductor/slack-state.js';
-import {
-  claimWaitOwner,
-  consumeWaitCarry,
-  hasWaitCarry,
-  mergeWaitCarry,
-  readSeen,
-  saveWaitCarry,
-  shownLines,
-  WAIT_REPORT_FILE,
-  waitForAttention,
-  withWaitOwnerLock,
-  writeSeen,
-  type WaitLoopDeps,
-  type WaitResult,
-  type WaitTickOutcome,
-} from '#conductor/conductor/wait.js';
+import { type WaitLoopDeps, type WaitTickOutcome } from '#conductor/conductor/wait.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
 import { launchersFor } from '#conductor/conductor/launcher-set.js';
@@ -180,6 +135,17 @@ import {
   waitForDecisionLock,
 } from '#conductor/conductor/bot-decision.js';
 import { chatDecide, chatOffer } from '#conductor/conductor/chat-approval.js';
+import {
+  activeConductorWindowMs,
+  assertStillConductor,
+  conductorTick,
+  legacyLimitWarning,
+  queueDirOf,
+  sessionHandoff,
+  tickBotCaller as tickBotCallerAt,
+  tickJson,
+} from '#conductor/conductor/tick.js';
+import { conductorWait, type WaitReport } from '#conductor/conductor/wait-run.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import {
   INTAKE_KINDS,
@@ -808,12 +774,6 @@ function statusApprovers(
   ]);
 }
 
-/** 예전 전체 상한이 설정에 남아 있으면 안 쓴다고 알린다. 두 번째 상한으로 쓰지 않는다 */
-function legacyLimitWarning(config: Ctx['config']): string | undefined {
-  if (config.maxConcurrentWorkers === undefined) return undefined;
-  return `conductor.maxConcurrentWorkers(${config.maxConcurrentWorkers})는 이제 안 써요. 전체 한도는 workerLimits의 합(${totalLimit(config.workerLimits)})이에요. 설정에서 workerLimits로 옮겨 주세요`;
-}
-
 /** `조회 2/5 · 리뷰 3/5 · 작업 4/10` */
 function slotLine(store: Ctx['store'], config: Ctx['config']): string {
   const plan = planSlots(store, config.workerLimits);
@@ -926,18 +886,6 @@ export interface ConductorTickOptions extends ConductorCommonOptions {
   queue?: boolean;
 }
 
-// 세션을 처음 등록한 tick에서만 부른다. 실패는 stderr 한 줄로만 알리고 tick은 그대로 돈다
-async function nameTabOnce(): Promise<void> {
-  const env = process.env;
-  const orca = detectOrca(env);
-  const failure = await nameConductorTab({
-    env,
-    cwd: process.cwd(),
-    ...(orca ? { orcaCommand: orca } : {}),
-  });
-  if (failure) console.error(failure);
-}
-
 /**
  * 테스트가 tick 끝 일일 보관의 settle 대기를 줄이는 자리. 운영에서는 워커가 덧붙이는 줄을 기다려야 해서
  * CLI 옵션이나 환경 변수로 열지 않는다
@@ -953,17 +901,11 @@ export async function conductorTickCommand(
   // handoff.json에 기록되면 다시 안 실리는 결과라 tick 본문이 예외로 끝나도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'tick');
-    const caller = await tickBotCaller(ctx);
-    const sessionId = await enterTickSession(ctx, opts.takeOver === true, caller);
-    const outcome = await runConductorTick(
-      ctx,
+    const outcome = await conductorTick(
+      runContext(open(opts)),
+      { readShip: shipReader, ...deps },
       opts,
-      sessionId,
-      caller,
       (r) => (handoffClose = r),
-      deps.archiveSettleMs,
     );
     if (opts.json) return print(tickJson(outcome));
     printTickLines(outcome);
@@ -973,145 +915,9 @@ export async function conductorTickCommand(
   }
 }
 
-export async function tickBotCaller(ctx: Ctx): Promise<BotOwner | undefined> {
-  try {
-    return await currentBotOwner();
-  } catch (error) {
-    if (readBotOwnership(ctx.store.dir).active || process.env['ORCA_STRUCTURED_SESSION'])
-      throw error;
-    return undefined;
-  }
-}
-
-/**
- * 인계했거나 넘겨받힌 세션이면 거절하고 처음 보는 세션이면 등록해 탭 이름을 붙인다. 세션 id를 돌려준다.
- * 다른 탭에서 주문만 넣으려다 컨덕터가 둘이 되지 않도록, 처음 등록하는 세션은 최근에 tick을 돌린
- * 다른 컨덕터 세션이 있으면 거절한다. takeOver면 그 세션을 넘겨받는다.
- */
-async function enterTickSession(
-  ctx: Ctx,
-  takeOver: boolean,
-  caller?: BotOwner,
-): Promise<string | undefined> {
-  assertBotOwner(ctx.store.dir, caller);
-  if (caller) return undefined;
-  const sessionId = currentSessionId();
-  if (!sessionId) return undefined;
-  const dir = ctx.store.dir;
-  const isNew = withWaitOwnerLock(dir, () => {
-    if (takeOver) rmSync(supersededRecordPath(dir, sessionId), { force: true });
-    // 등록과 탭 이름 붙이기 전에 거절한다. 인계한 세션이 자기를 새 세션으로 다시 올리면 안 된다
-    assertStillConductor(ctx, sessionId);
-    const now = new Date();
-    const registered = readSessionRegisteredAt(dir, sessionId) !== undefined;
-    if (!registered && !takeOver) {
-      const active = findActiveConductor(
-        dir,
-        sessionId,
-        now.getTime(),
-        activeConductorWindowMs(ctx.config),
-      );
-      if (active) {
-        throw new Error(
-          `다른 컨덕터 세션이 돌고 있어요(세션 ${active.sessionId}${active.cwd ? `, ${active.cwd}` : ''}, 마지막 tick ${active.lastTickAt}). 이 세션은 컨덕터로 등록하지 않았어요. 주문만 넣으려면 order add를 쓰면 그 세션이 다음 tick에 받아요. 그 세션이 닫힌 게 맞으면 tick --take-over로 넘겨받아요`,
-        );
-      }
-    }
-    const isNew = registerSession(dir, sessionId, process.cwd(), now);
-    if (isNew || takeOver) {
-      for (const id of supersedeOthers(dir, sessionId, now))
-        console.error(`컨덕터 세션 ${id}를 넘겨받았어요. 그 세션의 tick은 이제 거절돼요`);
-    }
-    return isNew;
-  });
-  if (isNew) await nameTabOnce();
-  return sessionId;
-}
-
-/**
- * 다른 세션이 살아 있는 컨덕터인지 보는 기한. 반복이 한가할 때 깨우는 간격이 staleAfterSec 근처까지
- * 늘어나서 그 두 배를 쓴다. 이보다 오래 tick이 없었으면 닫힌 세션으로 보고 새 세션이 넘겨받는다
- */
-function activeConductorWindowMs(config: ConductorConfig): number {
-  return config.staleAfterSec * 2 * 1000;
-}
-
-/** tick 한 번. tick 명령과 wait가 함께 쓴다. onClose는 tick 본문이 던져도 닫기 결과를 남기게 한다 */
-async function runConductorTick(
-  ctx: Ctx,
-  opts: Pick<ConductorTickOptions, 'force' | 'prWatch' | 'queue'>,
-  sessionId: string | undefined,
-  caller: BotOwner | undefined,
-  onClose: (r: HandoffCloseResult[]) => void = () => {},
-  archiveSettleMs?: number,
-): Promise<WaitTickOutcome> {
-  // wait가 도는 사이 인계했거나 다른 세션이 넘겨받았으면 다음 tick에서 거절해 wait를 끝낸다
-  if (sessionId) {
-    withWaitOwnerLock(ctx.store.dir, () => {
-      assertStillConductor(ctx, sessionId);
-      touchSessionTick(ctx.store.dir, sessionId, new Date());
-    });
-  }
-  const handoffClose = sessionId ? await closePreviousTabs(ctx, sessionId) : [];
-  onClose(handoffClose);
-  const deferred: HostAction[] = [];
-  const watch =
-    opts.prWatch !== false
-      ? prWatchTargets(ctx.config.prWatchRepos, ctx.config.repoPaths)
-      : undefined;
-  // 토큰과 로그인 계정 캐시를 PR 감시와 계정 맞추기가 tick 하나 동안 함께 쓴다.
-  // wait도 tick마다 새로 만든다. 길게 들고 있으면 그사이 gh auth switch로 바뀐 계정을 못 본다
-  const gh = new GhAccounts(ctx.config.accounts);
-  const prSource =
-    watch && Object.keys(watch.repoPaths).length > 0
-      ? new GhPrWatchSource({ repoPaths: watch.repoPaths, accounts: gh })
-      : undefined;
-  const queue = opts.queue !== false ? fileQueue(queueDirOf(ctx)) : undefined;
-  const archive = dailyArchiveFor(ctx.config, ctx.store.dir, archiveSettleMs);
-  const deps: EngineDeps = {
-    config: ctx.config,
-    readShip: shipReader,
-    ...launchersFor(ctx, process.env),
-    jira: hostJiraClient(deferred),
-    slack: hostSlackClient(deferred),
-    deploy: fileDeploySource(join(ctx.store.dir, 'deploy')),
-    deploymentEvidence: (target) => readDeploymentEvidence(target, gh),
-    ...(prSource ? { prSource } : {}),
-    prState: new GhPrStateSource({ accounts: gh }),
-    readApprovalEvidence: (ref) => readMergeEvidence(ref, gh),
-    ...(queue ? { queue } : {}),
-    ...(Object.keys(ctx.config.accounts).length > 0
-      ? { accounts: new GhAccountSwitcher({ accounts: gh }) }
-      : {}),
-    ...(archive ? { archive } : {}),
-  };
-  const report = await tick(ctx.store, deps, {
-    force: opts.force === true,
-    admit: () => assertBotOwner(ctx.store.dir, caller),
-    inputErrors: () => [
-      ...(queue?.errors ?? []),
-      ...(watch?.errors ?? []),
-      ...[...(prSource?.truncatedRepos ?? [])].map(
-        (repo) => `${repo}: 열린 PR이 상한에 닿아 뒤쪽 PR은 이번 감시에서 빠졌어요`,
-      ),
-    ],
-  });
-  report.hostActions.push(...deferred);
-  // status를 안 보는 동안에도 옛 상한이 무시되고 있다는 걸 tick 출력으로 알린다
-  const legacy = legacyLimitWarning(ctx.config);
-  if (legacy) report.warnings.push(legacy);
-  const handoff = sessionId ? sessionHandoff(ctx, sessionId) : undefined;
-  return { report, ...(handoff ? { handoff } : {}), handoffClose };
-}
-
-function tickJson(o: WaitTickOutcome): Record<string, unknown> {
-  return {
-    ...o.report,
-    ...(o.handoff ? { handoff: o.handoff } : {}),
-    ...(o.carriedHandoffs ? { carriedHandoffs: o.carriedHandoffs } : {}),
-    ...(o.handoffClose.length > 0 ? { handoffClose: o.handoffClose } : {}),
-  };
-}
+/** 패키지의 같은 이름 함수를 CLI의 Ctx로 부른다. 환경 변수는 부른 시점의 값을 쓴다 */
+export const tickBotCaller = (ctx: Ctx): Promise<BotOwner | undefined> =>
+  tickBotCallerAt(runContext(ctx));
 
 function printTickLines({ report, handoff, handoffClose }: WaitTickOutcome): void {
   const handoffLine = handoffNotice(handoff);
@@ -1145,9 +951,6 @@ export interface ConductorWaitOptions extends ConductorTickOptions {
   maxWaitSec?: number;
 }
 
-/** 출력이 이 글자 수를 넘으면 tick 결과 전체는 파일로 두고 경로만 싣는다 */
-const WAIT_INLINE_MAX = 6000;
-
 /**
  * 할 일이 생길 때까지 tick을 감시 간격마다 돌린다. 지휘자 세션이 백그라운드로 띄우고 끝나면 결과만 처리한다.
  * 할 일 없는 tick은 출력하지 않는다. 상한 시간이 지나면 할 일이 없어도 한 줄 남기고 끝난다.
@@ -1159,67 +962,13 @@ export async function conductorWaitCommand(
   // tick 명령과 같다. 닫기 결과는 handoff.json에 기록되면 다시 안 실려서 tick이 던져도 stderr로 남긴다
   let handoffClose: HandoffCloseResult[] = [];
   try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'wait');
-    const maxWaitSec = opts.maxWaitSec ?? ctx.config.waitMaxSec;
-    if (!Number.isInteger(maxWaitSec) || maxWaitSec < 1 || maxWaitSec > WAIT_MAX_SEC_LIMIT)
-      throw new Error(`--max-wait-sec는 1~${WAIT_MAX_SEC_LIMIT} 사이의 정수여야 해요`);
-    const caller = await tickBotCaller(ctx);
-    const sessionId = await enterTickSession(ctx, opts.takeOver === true, caller);
-    const owner = claimWaitOwner(ctx.store.dir, sessionId, () => {
-      assertBotOwner(ctx.store.dir, caller);
-      if (sessionId || caller) return;
-      const active = findActiveConductor(
-        ctx.store.dir,
-        '',
-        Date.now(),
-        activeConductorWindowMs(ctx.config),
-      );
-      if (active) {
-        throw new Error(
-          `다른 컨덕터 세션이 돌고 있어요(세션 ${active.sessionId}, 마지막 tick ${active.lastTickAt}). 세션 id가 없는 wait는 이 저장소의 감시를 넘겨받을 수 없어요`,
-        );
-      }
-    });
-    const seen = readSeen(ctx.store.dir);
-    const result = await waitForAttention(
-      {
-        // 간격은 wait가 직접 잰다. 시계 하한에 맡기면 호스트가 방금 돌린 tick 때문에 첫 주기를 통째로 건너뛴다
-        runTick: async () => {
-          handoffClose = [];
-          return runConductorTick(
-            ctx,
-            { ...opts, force: true },
-            sessionId,
-            caller,
-            (r) => (handoffClose = r),
-            loop.archiveSettleMs,
-          );
-        },
-        sleep: loop.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
-        now: loop.now ?? (() => Date.now()),
-        stillOwner: owner.stillOwner,
-        hasCarry: () => hasWaitCarry(ctx.store.dir),
-        seen,
-        openGatesBefore: ctx.store.openGates().length,
-      },
-      { maxWaitMs: maxWaitSec * 1000, intervalMs: ctx.config.pollIntervalSec * 1000 },
+    await conductorWait(
+      runContext(open(opts)),
+      { readShip: shipReader, ...loop },
+      opts,
+      (r) => (handoffClose = r),
+      (report) => printWaitResult(opts, report),
     );
-    withWaitOwnerLock(ctx.store.dir, () => {
-      if (result.reason === 'superseded' || !owner.stillOwner()) {
-        if (result.last) saveWaitCarry(ctx.store.dir, result.last, result.reasons, seen);
-        printWaitResult(ctx, opts, { ...result, reason: 'superseded', reasons: [] });
-        return;
-      }
-      consumeWaitCarry(ctx.store.dir, (carried) => {
-        const merged = mergeWaitCarry(result, carried, sessionId);
-        const shown = merged.reason === 'attention' && merged.last ? shownLines(merged.last) : [];
-        if (merged.observed || shown.length > 0) {
-          writeSeen(ctx.store.dir, seen, merged.observed, shown);
-        }
-        printWaitResult(ctx, opts, merged, carried.length > 0);
-      });
-    });
   } catch (e) {
     for (const r of handoffClose) console.error(handoffCloseLine(r));
     exitWithError(e);
@@ -1227,25 +976,10 @@ export async function conductorWaitCommand(
 }
 
 function printWaitResult(
-  ctx: Ctx,
   opts: ConductorWaitOptions,
-  result: WaitResult,
-  carried = false,
+  { result, full, inline, reportFile }: WaitReport,
 ): void {
   const minutes = Math.round(result.elapsedMs / 60_000);
-  const latestFile = join(ctx.store.dir, WAIT_REPORT_FILE);
-  // superseded로 끝난 앞선 wait가 이어받은 wait의 보고서를 덮지 않게 한다.
-  const full = result.reason === 'attention' && result.last ? tickJson(result.last) : undefined;
-  const inline = full !== undefined && JSON.stringify(full).length <= WAIT_INLINE_MAX;
-  // 다음 wait가 공용 사본을 갱신해도 알림에 실린 넘김 결과는 그대로 읽을 수 있어야 한다.
-  const separateFile = full && carried && !inline;
-  const reportFile = separateFile
-    ? join(ctx.store.dir, 'wait-reports', `${randomUUID()}.json`)
-    : latestFile;
-  if (full) {
-    if (separateFile) writeJsonAtomic(reportFile, full, { mode: 0o600 });
-    writeJsonAtomic(latestFile, full, { mode: 0o600 });
-  }
   if (opts.json)
     return print({
       reason: result.reason,
@@ -1283,51 +1017,6 @@ function humanOwnedLine(h: HumanOwnedChange): string {
   return `${h.orderId}${h.prRef ? ` (${h.prRef})` : ''}: ${HUMAN_OWNED_TO[h.to]}`;
 }
 
-// 닫기 실패는 tick을 멈추지 않는다. 예외만 stderr로 남기고 나머지 결과는 handoffClose로 알린다
-async function closePreviousTabs(ctx: Ctx, sessionId: string): Promise<HandoffCloseResult[]> {
-  try {
-    const orca = detectOrca(process.env);
-    const currentTab = currentSessionTab(process.env);
-    return await closeHandedOffTabs({
-      stateDir: ctx.store.dir,
-      sessionId,
-      ...(currentTab ? { currentTab } : {}),
-      closeAfterSec: ctx.config.handoffCloseAfterSec,
-      now: new Date(),
-      cwd: process.cwd(),
-      ...(orca ? { orcaCommand: orca } : {}),
-    });
-  } catch (e) {
-    console.error(`경고: 이전 지휘자 탭을 닫지 못했어요: ${(e as Error).message}`);
-    return [];
-  }
-}
-
-function sessionHandoff(ctx: Ctx, sessionId: string): HandoffStatus {
-  return handoffStatus(ctx.store.dir, sessionId, {
-    thresholdPercent: ctx.config.handoffContextPercent,
-    ...(ctx.config.contextWindowTokens !== undefined
-      ? { contextWindowTokens: ctx.config.contextWindowTokens }
-      : { autoCompactWindowTokens: () => readAutoCompactWindow({ cwd: process.cwd() }) }),
-  });
-}
-
-/** 인계했거나 다른 세션이 넘겨받은 세션의 반복이 안 멈췄으면 tick을 거절해 컨덕터가 둘이 되지 않게 한다 */
-function assertStillConductor(ctx: Ctx, sessionId: string): void {
-  const superseded = readSupersededRecord(ctx.store.dir, sessionId);
-  if (superseded) {
-    throw new Error(
-      `이 세션은 ${superseded.at}에 다른 컨덕터 세션(${superseded.by})이 넘겨받았어요. 반복을 멈춰 주세요. 이 세션에서 다시 돌리려면 tick --take-over를 써요`,
-    );
-  }
-  const prev = readHandoffRecord(ctx.store.dir, sessionId);
-  if (!prev) return;
-  const record = handoffRecordPath(ctx.store.dir, sessionId);
-  throw new Error(
-    `이 세션은 ${prev.at}에 새 세션으로 인계했어요(${prev.file}). 반복을 멈추고 새 세션에서 돌려 주세요. 새 세션이 닫혀 반복이 끊겼을 때만 이 세션에서 이어 돌릴 수 있어요. 새 탭이 닫혔는지 사람에게 확인한 뒤에만 ${record}를 지워 주세요. status의 마지막 tick이 staleAfterSec(기본 30분)보다 오래됐는지는 참고로만 봐요. 간격이 긴 반복에서도 오래돼 보여요`,
-  );
-}
-
 export interface ConductorHandoffOptions extends ConductorCommonOptions {
   notesFile: string;
   loopPrompt?: string;
@@ -1351,7 +1040,7 @@ export async function conductorHandoffCommand(opts: ConductorHandoffOptions): Pr
     assertStillConductor(ctx, sessionId);
     const notes = readDescriptionFile(opts.notesFile);
     const now = new Date();
-    const status = sessionHandoff(ctx, sessionId);
+    const status = sessionHandoff(runContext(ctx), sessionId);
     const file = writeHandoffFile(
       ctx.store.dir,
       sessionId,
@@ -1844,10 +1533,6 @@ export function conductorQueueAddCommand(opts: ConductorQueueAddOptions): void {
   });
 }
 
-function queueDirOf(ctx: Ctx): string {
-  return join(ctx.store.dir, 'queue');
-}
-
 export interface ConductorSlackDraftOptions extends ConductorCommonOptions {
   channel: string;
   textFile: string;
@@ -2212,7 +1897,7 @@ export async function conductorBotGithubCommand(
   try {
     const ctx = open(opts);
     assertConductorSession(ctx, 'bot github');
-    const caller = await currentBotOwner();
+    const caller = await currentBotOwner(runContext(ctx).env);
     const policy = readBotPolicy(ctx.store.dir);
     if (
       !caller ||
