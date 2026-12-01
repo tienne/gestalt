@@ -223,6 +223,12 @@ export function rateLimitEntries(store: ConductorStore): RateLimitedEntry[] {
   }));
 }
 
+/** 한도에 걸린 워커 한 줄. status와 tick 출력이 같은 문구를 쓴다 */
+export function rateLimitLine(e: RateLimitedEntry): string {
+  const via = e.source === 'text' ? ', 출력 문구로 판단' : '';
+  return `한도 대기: ${e.workerId} ${e.since}부터${e.resetsAt ? `, 풀리는 시각 ${e.resetsAt}` : ''}${via}`;
+}
+
 export function inboxDirOf(store: ConductorStore, deps: Pick<EngineDeps, 'inboxDir'>): string {
   return deps.inboxDir ?? join(store.dir, 'inbox');
 }

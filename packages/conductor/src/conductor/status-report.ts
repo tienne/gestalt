@@ -7,7 +7,7 @@ import {
 } from './bot-handoff-coordination.js';
 import { readEditReceipt } from './bot-handoff-edit.js';
 import { readBotOwnership, type BotHandoffRecord } from './bot-owner.js';
-import { rateLimitEntries, staleTickWarning, type RateLimitedEntry } from './engine.js';
+import { rateLimitEntries, rateLimitLine, staleTickWarning } from './engine.js';
 import { readCompactions } from './handoff.js';
 import { oneLine } from './intake.js';
 import { isAwaitingDeploy } from './jira.js';
@@ -190,12 +190,6 @@ export function buildStatusReport(
     }
   for (const g of gates) lines.push(`게이트 ${g.id}  ${g.type}  ${g.reason}`);
   return { lines };
-}
-
-/** 한도에 걸린 워커 한 줄. tick 출력도 같은 문구를 쓴다 */
-export function rateLimitLine(e: RateLimitedEntry): string {
-  const via = e.source === 'text' ? ', 출력 문구로 판단' : '';
-  return `한도 대기: ${e.workerId} ${e.since}부터${e.resetsAt ? `, 풀리는 시각 ${e.resetsAt}` : ''}${via}`;
 }
 
 /** 주문의 마지막 체크포인트. 재개에만 쓰는 refs와 shipDir는 싣지 않는다 */

@@ -29,6 +29,7 @@ import {
   decisionMessage,
   recheckSignedDecision,
   inboxDirOf,
+  rateLimitLine,
   writeReport,
 } from '#conductor/conductor/engine.js';
 import { existingRepoContext, repoContextPath } from '#conductor/conductor/context.js';
@@ -123,7 +124,7 @@ import {
 } from '#conductor/conductor/tick.js';
 import { conductorWait, type WaitReport } from '#conductor/conductor/wait-run.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
-import { buildStatusReport, rateLimitLine } from '#conductor/conductor/status-report.js';
+import { buildStatusReport } from '#conductor/conductor/status-report.js';
 import {
   INTAKE_KINDS,
   ISSUE_TYPES,
