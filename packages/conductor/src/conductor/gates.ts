@@ -203,19 +203,24 @@ export function openOrReuse(
     g.reason === req.reason &&
     (req.refs === undefined ||
       (req.refs.length === g.refs.length && req.refs.every((ref, i) => ref === g.refs[i])));
-  const pending = Object.values(store.snapshot.gates).find(
-    (g) =>
-      g.receipt &&
-      g.deliveryPending &&
-      g.id !== req.replaces &&
-      g.orderId === req.orderId &&
-      g.type === req.type &&
-      (reportOnlyText || sameText(g)) &&
-      Object.keys(req.payload ?? {}).length === Object.keys(g.payload ?? {}).length &&
-      Object.entries(req.payload ?? {}).every(([key, value]) => g.payload?.[key] === value),
-  );
+  // 조건에 맞는 대기 게이트가 둘 이상이면 가장 최근에 결정한 게이트에 붙인다. 옛 게이트에 붙으면 최신 결정이 재보고를 못 본다
+  const pending = Object.values(store.snapshot.gates)
+    .filter(
+      (g) =>
+        g.receipt &&
+        g.deliveryPending &&
+        g.id !== req.replaces &&
+        g.orderId === req.orderId &&
+        g.type === req.type &&
+        (reportOnlyText || sameText(g)) &&
+        Object.keys(req.payload ?? {}).length === Object.keys(g.payload ?? {}).length &&
+        Object.entries(req.payload ?? {}).every(([key, value]) => g.payload?.[key] === value),
+    )
+    .sort(
+      (a, b) => decidedAt(b).localeCompare(decidedAt(a)) || b.openedAt.localeCompare(a.openedAt),
+    )[0];
   if (pending) {
-    const latest = pending.latestReport ?? pending;
+    const latest = reportOf(pending);
     const refs = req.refs ?? latest.refs;
     // 대신할 게이트를 열 때 최신 보고를 보이려고 남긴다. 승인 대상은 그대로라 사유와 refs는 안 바꾼다
     if (
@@ -299,4 +304,13 @@ export function resolveGate(
   }
   store.updateOrder(effects.orderId, { status: effects.status });
   return gate;
+}
+
+/** 전달을 기다리는 동안 워커가 다시 올린 보고가 있으면 그것을, 없으면 게이트의 처음 문구를 돌려준다 */
+export function reportOf(gate: Gate): { reason: string; refs: string[] } {
+  return gate.latestReport ?? gate;
+}
+
+function decidedAt(gate: Gate): string {
+  return gate.resolvedAt ?? gate.openedAt;
 }

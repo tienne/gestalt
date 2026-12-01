@@ -31,7 +31,13 @@ import { saveFinishedSummaries } from './work-log.js';
 import { existingRepoContext } from './context.js';
 import type { ReadDeploymentEvidence } from './deployment-evidence.js';
 import { reconcileDeployments, reconcileWorker } from './gate-completion.js';
-import { approvedFollowUpRef, handleNeed, openOrReuse, type BypassHandlers } from './gates.js';
+import {
+  approvedFollowUpRef,
+  handleNeed,
+  openOrReuse,
+  reportOf,
+  type BypassHandlers,
+} from './gates.js';
 import {
   intakeOrder,
   pollJira,
@@ -1230,8 +1236,8 @@ export async function recheckSignedDecision(
         type: gate.type,
         reason: overlap
           ? `${reason}. 이어서 할지 다시 정해 주세요`
-          : `${reason}. ${(gate.latestReport ?? gate).reason}`,
-        refs: overlap?.refs ?? (gate.latestReport ?? gate).refs,
+          : `${reason}. ${reportOf(gate).reason}`,
+        refs: overlap?.refs ?? reportOf(gate).refs,
         ...(payload ? { payload } : {}),
         replaces: gate.id,
       }).gate
