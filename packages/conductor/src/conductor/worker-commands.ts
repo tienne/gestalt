@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { GhAccounts } from './adapters.js';
 import { readMergeEvidence } from './bot-approval.js';
 import { closeAndDeliver, waitForDecisionLock } from './bot-decision.js';
-import { prRef, readDescriptionFile } from './command-options.js';
+import { prRef, readDescriptionFile, resolveInput } from './command-options.js';
 import { assertConductorSession, assertOwnWorkerId } from './conductor-session.js';
 import { approveDeployment } from './deployment-evidence.js';
 import {
@@ -154,7 +153,10 @@ export interface WorkerReportOptions extends JsonOption {
 export function workerReport(ctx: Ctx, opts: WorkerReportOptions): CommandOutput {
   assertOwnWorkerId(ctx, opts.worker);
   const fromFile = opts.file
-    ? (JSON.parse(readFileSync(resolve(ctx.cwd, opts.file), 'utf-8')) as Record<string, unknown>)
+    ? (JSON.parse(readFileSync(resolveInput(opts.file, ctx.cwd), 'utf-8')) as Record<
+        string,
+        unknown
+      >)
     : {};
   const raw: Record<string, unknown> = {
     ...fromFile,

@@ -47,15 +47,23 @@ export function nonNegativeInt(v: string, flag: string): number {
 /** 신뢰 경로라 길이로 자르지 않으니 엉뚱한 파일을 통째로 싣지 않게 크기에서 막는다 */
 const DESCRIPTION_FILE_MAX = 64 * 1024;
 
-/** 명령이 받은 파일 인자를 읽을 자리로 바꾼다. `-`면 stdin, 상대 경로는 실행 환경의 cwd 기준 */
-export function inputPath(file: string, cwd: string): string | 0 {
-  return file === '-' ? 0 : resolve(cwd, file);
+/** readFileSync에 경로 대신 넘기면 stdin을 읽는 파일 디스크립터 */
+export const STDIN_FD = 0;
+
+/** 명령이 받은 파일 인자를 실행 환경의 cwd 기준 절대 경로로 바꾼다. `-`를 stdin으로 읽지 않는 인자에 쓴다 */
+export function resolveInput(file: string, cwd: string): string {
+  return resolve(cwd, file);
+}
+
+/** 명령이 받은 파일 인자를 읽을 자리로 바꾼다. `-`면 stdin, 나머지는 resolveInput과 같다 */
+export function inputPath(file: string, cwd: string): string | typeof STDIN_FD {
+  return file === '-' ? STDIN_FD : resolveInput(file, cwd);
 }
 
 /** 주문 설명이나 인계 메모 파일을 읽는다. `-`면 stdin, 상대 경로는 cwd 기준 */
 export function readDescriptionFile(file: string, cwd: string): string {
   const path = inputPath(file, cwd);
-  if (path !== 0) {
+  if (path !== STDIN_FD) {
     const st = statSync(path, { throwIfNoEntry: false });
     if (!st) throw new Error(`설명 파일을 찾을 수 없어요: ${file}`);
     if (!st.isFile()) throw new Error(`설명 파일이 일반 파일이 아니에요: ${file}`);
