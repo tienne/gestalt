@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openOrReuse } from '#conductor/conductor/gates.js';
@@ -63,15 +63,15 @@ describe('workerReport', () => {
     expect(readdirSync(join(ctx.store.dir, 'inbox'))).toEqual([out.json.queued]);
   });
 
-  it('상대 경로 --file은 Ctx.cwd 기준으로 읽는다', () => {
+  it('상대 경로 --file은 프로세스 cwd가 아니라 Ctx.cwd 기준으로 읽는다', () => {
     const ctx = ctxWith();
-    writeFileSync(join(ctx.store.dir, 'report.json'), JSON.stringify({ summary: '파일에서' }));
+    const cwd = join(ctx.store.dir, 'here');
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, 'report.json'), JSON.stringify({ summary: '파일에서' }));
 
-    workerReport(
-      { ...ctx, cwd: resolve(ctx.store.dir) },
-      { worker: 'wrk-1', status: 'done', file: 'report.json' },
-    );
+    workerReport({ ...ctx, cwd }, { worker: 'wrk-1', status: 'done', file: 'report.json' });
 
+    expect(existsSync('report.json')).toBe(false);
     const inbox = join(ctx.store.dir, 'inbox');
     const [name] = readdirSync(inbox);
     expect(JSON.parse(readFileSync(join(inbox, name!), 'utf-8'))).toMatchObject({

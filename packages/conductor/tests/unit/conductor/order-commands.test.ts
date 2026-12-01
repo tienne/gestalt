@@ -99,18 +99,20 @@ describe('orderAdd', () => {
     expect(ctx.store.orders()[0]!.description).toBe('Ctx.cwd 쪽 설명');
   });
 
-  it('상대 경로 부모 워크트리는 Ctx.cwd 기준으로 푼다', () => {
+  it('상대 경로 부모 워크트리는 프로세스 cwd가 아니라 Ctx.cwd 기준으로 푼다', () => {
     const ctx = ctxWith();
-    const parent = join(ctx.store.dir, 'parent');
-    mkdirSync(parent);
+    const cwd = join(ctx.store.dir, 'here');
+    const parent = join(cwd, 'parent');
+    mkdirSync(parent, { recursive: true });
     execFileSync('git', ['init', '-q', parent]);
     const config = { ...ctx.config, repoPaths: { 'acme/app': parent } };
 
     orderAdd(
-      { ...ctx, config, cwd: ctx.store.dir },
+      { ...ctx, config, cwd },
       { repo: 'acme/app', title: '부모 워크트리', parentWorktree: 'parent' },
     );
 
+    expect(existsSync('parent')).toBe(false);
     expect(ctx.store.orders()[0]!.parentWorktree).toBe(realpathSync(parent));
   });
 
