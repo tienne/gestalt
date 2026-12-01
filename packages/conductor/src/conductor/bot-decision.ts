@@ -585,12 +585,14 @@ export async function botItemDecide(
       sameSource,
     );
   const issuer = await officialOrcaApprovalIssuer(caller);
+  const channel = approvalChannelKind({
+    trustedChat: chatChannel,
+    approverReady,
+    issuer: !!issuer,
+  });
   if (!issuer) {
     // 서명 답은 위에서 받았다. 증빙 없는 답은 채널에 맞는 안내와 함께 거절한다
-    if (
-      approvalChannelKind({ trustedChat: chatChannel, approverReady, issuer: !!issuer }) ===
-      'trusted-chat'
-    )
+    if (channel === 'trusted-chat')
       throw new InputError(`Orca 답에 승인자 서명이 없어요. ${itemNotAccepted(target.gate.id)}`);
     throw new OrcaContractError();
   }
