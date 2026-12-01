@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.169.0] - 2026-12-02
+
+### Added
+
+- **사람 답 없이 닫은 게이트는 superseded로 남겨요(#221).** PR이 GitHub에서 직접 머지돼 컨덕터가 닫은 게이트를 전에는 rejected로 적었어요. 이제 superseded로 남겨서 사람이 거절한 것과 물을 거리가 없어져 닫은 것을 이벤트에서 가를 수 있어요. 게이트 판단 표시에도 superseded 문구를 더했어요.
+- **승인을 실제로 받는 채널 하나만 안내해요(#230).** bot gate와 chat-offer 출력에 `channel`을 실어서 지금 정책과 환경에서 승인을 받아들이는 채널 하나와 안내 문장을 알려줘요. 공식 Orca 증빙이 없는 채팅 승인 레포에서는 `item-decide`가 서명이나 승인자 등록 대신 운영 채팅 문구 하나를 안내해요.
+- **PR 없는 게이트는 안내할 때 보여준 문구를 돌려줘요(#230).** PR 없는 게이트는 HEAD로 대상을 묶지 못해서 사람이 본 문구가 판단 근거예요. 안내할 때 사유와 refs를 `shown`으로 저장하고 그 뒤 문구가 바뀌었으면 승인은 막지 않되 결과에 안내 때 문구와 지금 문구를 함께 실어요.
+
+### Changed
+
+- **컨덕터 CLI 로직을 `packages/conductor`로 옮겼어요(#222~#227).** tick과 wait, status, order, worker, 봇 결정, 채팅 승인, slack, metrics, deploy, monitor 명령의 본문을 패키지로 옮기고 CLI는 인자를 받아 넘기는 얇은 어댑터만 남겼어요. 사용자가 보는 명령과 출력은 그대로예요.
+  - 옮기기 전에 CLI 출력 계약 테스트를 먼저 깔고(#222) 단계마다 같은 출력이 나오는지 확인했어요.
+  - 패키지 로직은 `process.env`와 `process.cwd()`를 직접 읽지 않고 실행 환경 `Ctx`를 받아요. 상대 경로와 부모 워크트리도 `Ctx.cwd` 기준으로 풀어요.
+- **PR CI가 바뀐 패키지만 검사해요(#229).** plan 잡이 바뀐 파일을 분류해 전체와 affected 중 하나를 고르고 check, test, native가 그 결과로 단계를 골라요. affected에서는 lint와 format을 바뀐 파일만 보고 typecheck와 native는 소스가 바뀔 때만 돌아요. 애매한 파일이나 지운 파일이 있거나 core, engine이 affected면 전체를 돌아요. main push와 nightly, 릴리스는 전과 같아요.
+  - Nx의 default 입력이 레포 전체를 가리켜서 문서 한 줄만 바꿔도 패키지 여덟 개가 다 affected로 잡혔어요. `{projectRoot}`로 좁혀 패키지는 자기 디렉토리만 보게 했어요.
+
+### Fixed
+
+- **끝난 주문에 열린 게이트가 남지 않아요(#221).** 워커가 열린 게이트를 둔 채 `--status done`을 보고하면 확인 없이 merged나 done으로 넘겼어요. 이제 머지가 확인된 머지 게이트와 파일 겹침 게이트는 superseded로 닫고 사람 답이 필요한 게이트가 남으면 주문을 escalated로 올려요. tick도 정산 앞에서 끝난 주문에 남은 게이트를 같은 규칙으로 한 번 더 정리해요.
+- **워커가 다시 보고해도 승인 안내와 결정이 유지돼요(#230).** 승인 대상 해시에 게이트 사유와 refs가 들어가 있어서 워커가 검증 보고만 다시 올려도 채팅 승인 안내와 결정 영수증이 무효가 됐어요.
+  - 해시에서 사유와 refs를 빼고 게이트 범위(ID, 유형, 연 시각, 레포, 주문 범위, PR, payload 범위 값, 워커)만 남겼어요. 업그레이드 전 해시로 만든 안내와 영수증은 사유와 refs까지 그대로일 때만 받아요.
+  - 결정 뒤 전달 전에 워커가 같은 승인을 다시 올리면 문구가 달라도 기다리는 결정을 돌려줘요. 그사이 들어온 최신 보고는 따로 남겨 두고 HEAD나 base가 바뀌어 새 게이트를 열 때만 써요.
+- **CI 계획 계산이 실패하면 전체를 돌아요(#229).** plan 잡이 nx나 vitest 오류로 죽으면 그 뒤 check, test, native가 전부 건너뛰어 아무 검사 없이 PR이 통과했어요.
+- **wait 출력이 던져도 넘김 결과가 사라지지 않아요(#227).** 패키지 이전 중에 wait 출력이 잠금 밖으로 나가 출력 단계에서 오류가 나면 넘김 결과를 되살리지 못했어요. 보고서를 잠금 안에서 콜백으로 넘기게 고쳤어요.
+- **`context-path`의 `exists`가 `path`와 같은 기준으로 파일을 찾아요(#227).** 전에는 cwd를 붙이지 않은 상태 디렉토리로 찾아서 두 값이 어긋날 수 있었어요.
+- **peer와 code-graph 테스트가 살아 있는 프로세스 pid와 겹쳐 가끔 실패하던 문제를 고쳤어요(#228).** 죽은 pid를 가정하는 테스트가 자식 프로세스를 띄웠다가 끝낸 pid를 써요.
+
 ## [0.168.2] - 2026-11-30
 
 ### Changed
