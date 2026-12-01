@@ -5,6 +5,7 @@
  * stat이 같아도 다시 읽게 돼 있다. 그대로 두면 "안 읽는다"를 검증할 수 없다.
  */
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -291,6 +292,16 @@ describe('질의 시점 최신화', () => {
   });
 });
 
+/**
+ * 확실히 죽은 pid를 하나 얻는다. 큰 수를 찍으면 리눅스(pid_max 4194304)나 컨테이너에서
+ * 그 번호가 살아 있을 수 있어서 자식을 띄웠다 끝낸다. `spawnSync`는 자식을 거둔 뒤 돌아온다
+ */
+function deadPid(): number {
+  const done = spawnSync(process.execPath, ['-e', '']);
+  if (typeof done.pid !== 'number') throw new Error('자식 pid를 못 얻었어요');
+  return done.pid;
+}
+
 describe('락 파일', () => {
   let dir: string;
   let path: string;
@@ -315,7 +326,10 @@ describe('락 파일', () => {
   });
 
   it('주인이 죽은 락은 넘겨받는다', () => {
-    fs.writeFileSync(path, JSON.stringify({ pid: 999_999, token: 'dead', acquiredAt: Date.now() }));
+    fs.writeFileSync(
+      path,
+      JSON.stringify({ pid: deadPid(), token: 'dead', acquiredAt: Date.now() }),
+    );
     const h = tryAcquireLock(path);
     expect(h).not.toBeNull();
     h!.release();

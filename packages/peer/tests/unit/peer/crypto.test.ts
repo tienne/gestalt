@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
@@ -30,6 +31,16 @@ afterEach(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
   dirs = [];
 });
+
+/**
+ * 확실히 죽은 pid를 하나 얻는다. 큰 수를 찍으면 리눅스(pid_max 4194304)나 컨테이너에서
+ * 그 번호가 살아 있을 수 있어서 자식을 띄웠다 끝낸다. `spawnSync`는 자식을 거둔 뒤 돌아온다
+ */
+function deadPid(): number {
+  const done = spawnSync(process.execPath, ['-e', '']);
+  if (typeof done.pid !== 'number') throw new Error('자식 pid를 못 얻었어요');
+  return done.pid;
+}
 
 describe('기기 키', () => {
   it('처음 만들 때부터 0600이고 다시 읽으면 같은 키다', () => {
@@ -156,8 +167,7 @@ describe('데몬 잠금', () => {
 
   it('죽은 pid의 잠금은 치우고 잡는다', async () => {
     const root = tmp();
-    // pid 2^22 근처는 거의 안 쓰인다. 쓰여 있으면 이 테스트는 건너뛴 셈이 된다
-    writeFileSync(lockPath(root), `4194000\n${Date.now()}\n`, { mode: 0o600 });
+    writeFileSync(lockPath(root), `${deadPid()}\n${Date.now()}\n`, { mode: 0o600 });
     const lock = await acquireDaemonLock(root, join(root, 'peer.sock'));
     expect(readFileSync(lockPath(root), 'utf8').split('\n')[0]).toBe(String(process.pid));
     releaseDaemonLock(lock);
