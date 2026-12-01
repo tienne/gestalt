@@ -217,7 +217,7 @@ const AMBIGUOUS_GUIDANCE: Record<ChatOfferReason, string> = {
   unavailable:
     '레포를 알 수 없거나 PR이 연결되지 않았거나 PR이 주문 레포와 다른 게이트예요. 주문의 레포와 PR 연결을 확인해 주세요',
   'policy-off':
-    '이 레포는 서명 승인을 쓰도록 설정돼 있어요. bot gate로 서명 승인 경로를 안내해 주세요',
+    '이 레포는 서명 승인을 쓰도록 설정돼 있어요. bot gate를 다시 읽어 응답의 channel 하나로 안내해 주세요',
   'no-offer': '열린 게이트가 있지만 이 채팅에서 안내하지 않았어요. 먼저 chat-offer로 안내해 주세요',
   'other-chat': REFRESH_GUIDANCE,
   stale: REFRESH_GUIDANCE,
@@ -288,14 +288,15 @@ export async function chatDecide(ctx: Ctx, caller: BotOwner, message: string) {
     offer.target,
     offer.head ? { head: offer.head, base: offer.base } : undefined,
   );
-  return { ...result, ...shownTextChange(gate, offer) };
+  // 잠금 전에 읽은 gate는 그 사이 재보고를 놓칠 수 있어서 결정을 적은 뒤의 게이트와 비교한다
+  return { ...result, ...shownTextChange(ctx.store.snapshot.gates[gate.id] ?? gate, offer) };
 }
 
 /**
  * PR 없는 게이트는 HEAD로 대상을 못 묶어서 사람이 본 문구가 판단 근거다.
- * 재보고로 문구가 바뀌어도 막지 않고 안내 때 문구와 지금 문구를 함께 돌려준다
+ * 재보고로 문구가 바뀌어도 막지 않고 안내 때 문구와 승인 시점의 문구를 함께 돌려준다
  */
-function shownTextChange(gate: Gate, offer: ChatApprovalOffer) {
+export function shownTextChange(gate: Gate, offer: ChatApprovalOffer) {
   const { shown } = offer;
   if (offer.prRef || !shown) return {};
   const same =

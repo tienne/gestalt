@@ -558,6 +558,7 @@ export async function botItemDecide(
   const chatChannel = approvalPolicy(policy, target.repo) === 'trusted-chat';
   // 채팅 승인 레포에서 항목 답을 확인할 수단이 없으면 승인자 등록 안내 대신 지금 동작하는 채널을 알린다
   const approverReady = approverStatus(policy, target.gate.type, target.repo).ready;
+  // approverReady가 false면 orca-item이 될 수 없어서 증빙 발행자를 읽기 전에 판정해도 결과가 같다
   if (
     !approverReady &&
     approvalChannelKind({ trustedChat: chatChannel, approverReady, issuer: false }) ===
@@ -587,7 +588,7 @@ export async function botItemDecide(
   if (!issuer) {
     // 서명 답은 위에서 받았다. 증빙 없는 답은 채널에 맞는 안내와 함께 거절한다
     if (
-      approvalChannelKind({ trustedChat: chatChannel, approverReady, issuer: false }) ===
+      approvalChannelKind({ trustedChat: chatChannel, approverReady, issuer: !!issuer }) ===
       'trusted-chat'
     )
       throw new InputError(`Orca 답에 승인자 서명이 없어요. ${itemNotAccepted(target.gate.id)}`);
