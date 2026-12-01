@@ -1,5 +1,4 @@
 import { mkdirSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { getVersion } from '#core/core/version.js';
 import { writeDeploySignal } from './adapters.js';
@@ -115,7 +114,7 @@ export interface MetricsOptions extends JsonOption {
 }
 
 /** `metrics` — 기준 세션과 컨덕터 세션의 끼어든 발화와 토큰을 비교한다 */
-export function metricsCommand(opts: MetricsOptions, home: string = homedir()): CommandOutput {
+export function metricsCommand(opts: MetricsOptions, home: string): CommandOutput {
   const since = Date.parse(opts.since);
   if (Number.isNaN(since)) throw new Error(`--since 날짜를 못 읽었어요: ${opts.since}`);
   const root = opts.root ?? join(home, '.claude', 'projects');

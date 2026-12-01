@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -133,6 +133,21 @@ describe('metricsCommand', () => {
     expect(() => metricsCommand({ since: 'yesterday' }, '/nowhere')).toThrow(
       '--since 날짜를 못 읽었어요: yesterday',
     );
+  });
+
+  it('--root가 없으면 넘겨받은 home 아래 세션을 읽어 비교 결과를 줄로 낸다', () => {
+    const home = resolve(tempStateDir());
+    mkdirSync(join(home, '.claude', 'projects'), { recursive: true });
+
+    expect(metricsCommand({ since: '2026-11-01' }, home)).toEqual({
+      lines: [
+        '기준 세션 0개, 컨덕터 세션 0개',
+        '끼어든 발화 감소 - (목표 40%), 토큰 변화 - (목표 +10% 이내)',
+        '판정: 미달',
+        '- 기준 세션이 없어 비교할 수 없어요',
+        '- 비교할 컨덕터 세션이 없어요',
+      ],
+    });
   });
 });
 

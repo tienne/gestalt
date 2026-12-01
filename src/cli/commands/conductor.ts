@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import { type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
 import { type BotOwner } from '#conductor/conductor/bot-owner.js';
 import {
@@ -428,7 +429,7 @@ export async function conductorSlackPostedCommand(
 export type ConductorMetricsOptions = MetricsOptions;
 
 export function conductorMetricsCommand(opts: ConductorMetricsOptions): void {
-  run(() => emit(metricsCommand(opts)));
+  run(() => emit(metricsCommand(opts, homedir())));
 }
 
 export function print(v: unknown): void {
