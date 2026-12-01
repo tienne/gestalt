@@ -8,6 +8,7 @@ import {
 } from './bot-approval.js';
 import {
   applyBotDecision,
+  approvalChannel,
   botDecisionStatus,
   botGateEvidence,
   waitForDecisionLock,
@@ -56,6 +57,7 @@ export function chatOfferView(ctx: StoreCtx, gate: Gate, offer: ChatApprovalOffe
     offerId: offer.id,
     offeredAt: offer.offeredAt,
     commands: ids.map((id) => `${id} 승인해줘`),
+    channel: approvalChannel('trusted-chat'),
   };
 }
 

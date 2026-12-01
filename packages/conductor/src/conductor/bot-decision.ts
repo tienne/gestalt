@@ -272,7 +272,7 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
       : undefined;
   // trusted-chat 레포에서 approverReady는 서명 경로를 함께 쓸 수 있는지만 뜻한다. 없어도 터미널로 보내지 않는다
   if (trusted && !approverStatus(policy, gate.type, target.repo).ready)
-    return { ...base, approverReady: false, ...trusted };
+    return { ...base, approverReady: false, ...trusted, channel: approvalChannel('trusted-chat') };
   const gap: ApproverGap | undefined =
     'unreadable' in read ? 'unreadable' : approverStatus(policy, gate.type, target.repo).gap;
   if (gap)
@@ -285,6 +285,7 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
         approved: terminalResolveCommand(gate.id, 'approved'),
         rejected: terminalResolveCommand(gate.id, 'rejected'),
       },
+      channel: approvalChannel('terminal'),
     };
   const evidence = await botGateEvidence(ctx, target);
   const issuer = await officialOrcaApprovalIssuer(caller);
@@ -292,6 +293,8 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
     ...base,
     approverReady: true,
     ...trusted,
+    // 항목 답을 증빙으로 확인할 수 없으면 채팅 승인 레포는 채팅으로 안내한다. orcaItem은 서명 두 줄 답용으로 남긴다
+    channel: approvalChannel(issuer ? 'orca-item' : trusted ? 'trusted-chat' : 'signed'),
     ...(evidence ? { evidence } : {}),
     messages: {
       approved: gateApprovalMessage(target, evidence?.head, 'approved', evidence?.base),
@@ -309,6 +312,25 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
       answer: '첫 줄에 승인 또는 거절, 둘째 줄에 서명 <승인자-ID> <base64>',
     },
   };
+}
+
+export type ApprovalChannelKind = 'orca-item' | 'trusted-chat' | 'signed' | 'terminal';
+
+const CHANNEL_INSTRUCTIONS: Record<ApprovalChannelKind, string> = {
+  'orca-item': 'Orca 항목의 Needs you 질문에 승인이나 거절 버튼으로 답해 주세요',
+  'trusted-chat':
+    '운영 채팅에 chat-offer가 준 "<ID> 승인해줘" 문구 하나를 보내 주세요. Orca 항목 답이나 버튼은 승인으로 받지 않아요',
+  signed:
+    'Orca 항목 질문에 첫 줄 승인 또는 거절, 둘째 줄 "서명 <승인자-ID> <base64>"로 답해 주세요. 버튼이나 한 줄 답은 승인으로 받지 않아요',
+  terminal: '운영자 터미널에서 terminal 명령으로 결정해 주세요',
+};
+
+/**
+ * 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나. 봇은 이 채널만 처음부터 한 번 안내한다.
+ * itemApproval은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지다. 공식 Orca 증빙이 있을 때만 true다
+ */
+export function approvalChannel(kind: ApprovalChannelKind) {
+  return { kind, itemApproval: kind === 'orca-item', instruction: CHANNEL_INSTRUCTIONS[kind] };
 }
 
 export type BotDecision = { decision: 'approved' | 'rejected' } & (
@@ -507,7 +529,12 @@ export async function botItemDecide(
     };
   if (!target) throw new Error('결정할 게이트를 찾을 수 없어요');
   const beforeTarget = decisionTarget(ctx.store, target);
-  assertApproverReady(loadBotPolicy(ctx.store.dir), target.gate, target.repo);
+  const policy = loadBotPolicy(ctx.store.dir);
+  const chatChannel = approvalPolicy(policy, target.repo) === 'trusted-chat';
+  // 채팅 승인 레포에서 항목 답을 확인할 수단이 없으면 승인자 등록 안내 대신 지금 동작하는 채널을 알린다
+  if (chatChannel && !approverStatus(policy, target.gate.type, target.repo).ready)
+    throw new InputError(itemNotAccepted(target.gate.id));
+  assertApproverReady(policy, target.gate, target.repo);
   const evidence = await botGateEvidence(ctx, target);
   const read = readItemDecision({
     show: await readOrcaItem(item, ctx.env),
@@ -527,7 +554,11 @@ export async function botItemDecide(
       sameSource,
     );
   const issuer = await officialOrcaApprovalIssuer(caller);
-  if (!issuer) throw new OrcaContractError();
+  if (!issuer) {
+    if (chatChannel)
+      throw new InputError(`Orca 답에 승인자 서명이 없어요. ${itemNotAccepted(target.gate.id)}`);
+    throw new OrcaContractError();
+  }
   const proof = await issuer.read(read.source);
   return applyBotDecision(
     ctx,
@@ -537,6 +568,10 @@ export async function botItemDecide(
     evidence,
     sameSource,
   );
+}
+
+function itemNotAccepted(gateId: string) {
+  return `Orca 항목 답은 증빙을 확인할 수 없어 승인으로 받지 않았어요. 운영 채팅에 "${gateId} 승인해줘"를 보내 주세요(먼저 chat-offer ${gateId}로 안내)`;
 }
 
 /** `bot approval-policy`의 레포 인자를 정책 키로 바꾼다. 기본값을 바꿀 때는 undefined다 */
