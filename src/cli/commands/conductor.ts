@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
-import { assertBotOwner, readBotOwnership, type BotOwner } from '#conductor/conductor/bot-owner.js';
+import { readBotOwnership, type BotOwner } from '#conductor/conductor/bot-owner.js';
 import {
   botApprovalPolicyCommand,
   botBindCommand,
@@ -37,11 +37,12 @@ import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import { handoffCloseLine, type HandoffCloseResult } from '#conductor/conductor/handoff-close.js';
 import { type ConductorConfig } from '#conductor/conductor/scheduler.js';
 import {
-  confirmSlackDelivery,
-  draftSlack,
-  pendingSlackDelivery,
-} from '#conductor/conductor/slack.js';
-import { isSlackChannelId } from '#conductor/conductor/slack-state.js';
+  slackDelivery,
+  slackDraft,
+  slackPosted,
+  type SlackDraftOptions,
+  type SlackPostedOptions,
+} from '#conductor/conductor/slack-commands.js';
 import { type WaitLoopDeps, type WaitTickOutcome } from '#conductor/conductor/wait.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { CommandOutput, Ctx as RunCtx } from '#conductor/conductor/run-context.js';
@@ -79,7 +80,6 @@ import {
   assertConductorSession as assertSessionAt,
   assertOwnWorkerId,
 } from '#conductor/conductor/conductor-session.js';
-import { acquireDecisionLock } from '#conductor/conductor/bot-decision.js';
 import {
   conductorTick,
   tickBotCaller as tickBotCallerAt,
@@ -541,82 +541,24 @@ export function conductorQueueAddCommand(opts: ConductorQueueAddOptions): void {
   run(() => emit(queueAdd(runContext(open(opts)), opts)));
 }
 
-export interface ConductorSlackDraftOptions extends ConductorCommonOptions {
-  channel: string;
-  textFile: string;
-  order?: string;
-  thread?: string;
-}
+export interface ConductorSlackDraftOptions extends ConductorCommonOptions, SlackDraftOptions {}
 
 export function conductorSlackDraftCommand(opts: ConductorSlackDraftOptions): void {
-  run(() => {
-    const ctx = open(opts);
-    const { store } = ctx;
-    if (!isSlackChannelId(opts.channel)) throw new Error('Slack 채널 이름 대신 채널 ID를 주세요');
-    const text = readFileSync(opts.textFile, 'utf-8').trim();
-    if (!text) throw new Error('초안이 비었어요');
-    const lock = acquireDecisionLock(ctx);
-    try {
-      store.reload();
-      const { gate, reused } = draftSlack(
-        store,
-        {
-          channel: opts.channel,
-          text,
-          ...(opts.order ? { orderId: opts.order } : {}),
-          ...(opts.thread ? { threadTs: opts.thread } : {}),
-        },
-        join(store.dir, 'slack'),
-      );
-      if (opts.json) return print({ gateId: gate.id, reused });
-      console.log(
-        `승인을 기다려요: ${gate.id}${reused ? ' (같은 초안이 이미 올라가 있어요)' : ''}`,
-      );
-    } finally {
-      lock.release();
-    }
-  });
+  run(() => emit(slackDraft(runContext(open(opts)), opts)));
 }
 
 export async function conductorSlackDeliveryCommand(
   gateId: string,
   opts: ConductorCommonOptions,
 ): Promise<void> {
-  try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'slack delivery');
-    assertBotOwner(ctx.store.dir, await tickBotCaller(ctx));
-    ctx.store.reload();
-    print(pendingSlackDelivery(ctx.store, gateId));
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => slackDelivery(runContext(open(opts)), gateId));
 }
 
 export async function conductorSlackPostedCommand(
   gateId: string,
-  opts: ConductorCommonOptions & { resultFile: string },
+  opts: ConductorCommonOptions & SlackPostedOptions,
 ): Promise<void> {
-  try {
-    const ctx = open(opts);
-    assertConductorSession(ctx, 'slack posted');
-    const caller = await tickBotCaller(ctx);
-    const resultData: unknown = JSON.parse(readFileSync(opts.resultFile, 'utf8'));
-    const lock = acquireDecisionLock(ctx);
-    try {
-      assertBotOwner(ctx.store.dir, caller);
-      const result = confirmSlackDelivery(ctx.store, gateId, resultData);
-      ctx.store.flushSnapshot();
-      if (opts.json) return print({ gateId, ...result });
-      console.log(
-        result.recorded ? 'Slack 게시 결과를 남겼어요' : '같은 Slack 게시 결과가 이미 있어요',
-      );
-    } finally {
-      lock.release();
-    }
-  } catch (error) {
-    exitWithError(error);
-  }
+  await runAsync(() => slackPosted(runContext(open(opts)), gateId, opts));
 }
 
 export interface ConductorMetricsOptions {
