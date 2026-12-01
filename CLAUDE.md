@@ -17,6 +17,8 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # 캐시를 지우려면 pnpm exec nx reset
                    # verify:rules, verify:rule-overlap, verify:routing, verify:agents는 build의 postbuild가 돈다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
+                   # PR CI는 scripts/ci-plan.ts가 바뀐 파일과 nx affected로 검사와 테스트 범위를 좁힌다. 애매하면 전체를 돈다(docs/nx.md의 "PR CI의 affected")
+                   # gate는 늘 전체를 돈다. main push와 nightly, 릴리스도 전체다
 pnpm gate:fast     # 고치는 중에 쓰는 빠른 검사 — 바뀐 파일만 tsc(incremental), eslint, prettier, test:related 순으로 돌고 처음 실패한 단계에서 멈춘다
                    # Nx를 안 거친다. 캐시는 node_modules/.cache/gate-fast에 둔다. 캐시가 있으면 1분 안에 끝난다
                    # 빌드와 전체 테스트를 안 돌고 contract 테스트(*.contract.test.ts)도 빠지므로 gate를 대신하지 않는다. 푸시 전에는 pnpm gate가 필요하다
