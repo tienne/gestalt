@@ -33,6 +33,22 @@ describe('contextPath', () => {
     expect(existsSync(join(path, '..'))).toBe(true);
     expect(existsSync(path)).toBe(false);
   });
+
+  it('json의 exists는 경로와 같은 기준으로 파일이 있는지 본다', () => {
+    const cwd = resolve(tempStateDir());
+    const ctx = { ...runCtx(ConductorStore.open(tempStateDir())), cwd };
+
+    const before = contextPath(ctx, { repo: 'acme/app', json: true }) as {
+      json: { path: string; exists: boolean };
+    };
+    expect(before.json.exists).toBe(false);
+
+    writeFileSync(before.json.path, '# 맥락\n');
+    const after = contextPath(ctx, { repo: 'acme/app', json: true }) as {
+      json: { path: string; exists: boolean };
+    };
+    expect(after.json).toMatchObject({ path: before.json.path, exists: true });
+  });
 });
 
 describe('execPathCommand', () => {

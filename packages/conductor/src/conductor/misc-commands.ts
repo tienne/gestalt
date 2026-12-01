@@ -25,14 +25,15 @@ export function contextPath(
   ctx: Pick<Ctx, 'store' | 'cwd'>,
   opts: ContextPathOptions,
 ): CommandOutput {
-  const path = repoContextPath(resolve(ctx.cwd, ctx.store.dir), opts.repo);
+  const stateDir = resolve(ctx.cwd, ctx.store.dir);
+  const path = repoContextPath(stateDir, opts.repo);
   mkdirSync(dirname(path), { recursive: true });
   if (opts.json)
     return {
       json: {
         repo: opts.repo,
         path,
-        exists: existingRepoContext(ctx.store.dir, opts.repo) !== undefined,
+        exists: existingRepoContext(stateDir, opts.repo) !== undefined,
       },
     };
   return { lines: [path] };
