@@ -52,7 +52,7 @@ const KIND_LABEL: Record<ClassifiedRef['kind'], string> = {
 function load(opts: ResultsCommonOptions): LoadedResults {
   const config = loadConfig().conductor;
   return loadResults({
-    stateDir: resolveStateDir(opts.stateDir, config),
+    stateDir: resolveStateDir(opts.stateDir, config, process.env),
     repoPaths: config.repoPaths,
   });
 }
@@ -343,7 +343,7 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
     const requested = opts.port === undefined ? undefined : Number(opts.port);
     const config = loadConfig().conductor;
     server = new ConductorWebServer({
-      stateDir: resolveStateDir(opts.stateDir, config),
+      stateDir: resolveStateDir(opts.stateDir, config, process.env),
       repoPaths: config.repoPaths,
     });
     port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);

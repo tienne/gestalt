@@ -131,7 +131,7 @@ export interface EngineDeps {
   bypass?: BypassHandlers;
   /** ship 체크포인트를 읽는다. 로컬 PR 대조는 conductor가 import할 수 없어 CLI가 넣은 reader를 받는다 */
   readShip: ShipReader;
-  env?: NodeJS.ProcessEnv;
+  env: NodeJS.ProcessEnv;
   /** 워크트리에서 고친 파일을 구할 때 쓰는 git 실행기. 테스트가 바꿔 끼운다 */
   gitRunner?: CommandRunner;
   /** 워커 트랜스크립트를 찾을 projects 폴더. 테스트가 바꿔 끼운다 */

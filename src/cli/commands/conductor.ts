@@ -109,7 +109,10 @@ export interface Ctx {
 
 export function open(opts: ConductorCommonOptions): Ctx {
   const config = loadConfig().conductor;
-  return { store: ConductorStore.open(resolveStateDir(opts.stateDir, config)), config };
+  return {
+    store: ConductorStore.open(resolveStateDir(opts.stateDir, config, processScope().env)),
+    config,
+  };
 }
 
 /** 프로세스의 환경 변수와 작업 디렉토리, stderr를 읽는 자리. 패키지 로직은 여기서 조립한 값만 받는다 */
@@ -220,7 +223,10 @@ export interface ConductorStatusOptions extends ConductorCommonOptions {
 export async function conductorMonitorCommand(
   opts: Pick<ConductorCommonOptions, 'stateDir'>,
 ): Promise<void> {
-  await runAsync(() => monitorCommand(resolveStateDir(opts.stateDir, loadConfig().conductor)));
+  const scope = processScope();
+  await runAsync(() =>
+    monitorCommand(scope, resolveStateDir(opts.stateDir, loadConfig().conductor, scope.env)),
+  );
 }
 
 export function conductorStatusCommand(opts: ConductorStatusOptions): void {

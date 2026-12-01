@@ -9,7 +9,7 @@ import { assertConductorSession } from './conductor-session.js';
 import { existingRepoContext, repoContextPath } from './context.js';
 import type { DeploySignal } from './jira.js';
 import { measure } from './metrics.js';
-import { readConductorMonitor } from './monitor.js';
+import { monitorOrcaCommand, readConductorMonitor } from './monitor.js';
 import type { JsonOption } from './order-commands.js';
 import type { CommandOutput, Ctx } from './run-context.js';
 
@@ -77,9 +77,12 @@ export function execPathCommand(proc: ExecProcess, opts: JsonOption): CommandOut
  * `monitor` — 운영 봇 채팅과 이어진 Orca 자동화의 일정과 실행 이력을 읽는다.
  * 저장소를 열지 않아 상태 디렉토리를 만들지 않는다
  */
-export async function monitorCommand(stateDir: string): Promise<CommandOutput> {
+export async function monitorCommand(
+  ctx: Pick<Ctx, 'env'>,
+  stateDir: string,
+): Promise<CommandOutput> {
   const owner = readBotOwnership(stateDir).active;
-  const orca = await readConductorMonitor(owner);
+  const orca = await readConductorMonitor(owner, monitorOrcaCommand(ctx.env));
   return { json: { owner: owner ?? null, orca } };
 }
 

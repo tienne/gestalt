@@ -181,6 +181,7 @@ export async function runConductorTick(
   const engineDeps: EngineDeps = {
     config: ctx.config,
     readShip: deps.readShip,
+    env: ctx.env,
     ...launchersFor(ctx, ctx.env),
     jira: hostJiraClient(deferred),
     slack: hostSlackClient(deferred),
@@ -261,14 +262,14 @@ async function closePreviousTabs(ctx: Ctx, sessionId: string): Promise<HandoffCl
 }
 
 export function sessionHandoff(
-  ctx: Pick<Ctx, 'store' | 'config' | 'cwd'>,
+  ctx: Pick<Ctx, 'store' | 'config' | 'cwd' | 'env'>,
   sessionId: string,
 ): HandoffStatus {
   return handoffStatus(ctx.store.dir, sessionId, {
     thresholdPercent: ctx.config.handoffContextPercent,
     ...(ctx.config.contextWindowTokens !== undefined
       ? { contextWindowTokens: ctx.config.contextWindowTokens }
-      : { autoCompactWindowTokens: () => readAutoCompactWindow({ cwd: ctx.cwd }) }),
+      : { autoCompactWindowTokens: () => readAutoCompactWindow({ cwd: ctx.cwd, env: ctx.env }) }),
   });
 }
 

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 export interface ClaudeSettingsLookup {
   /** 프로젝트 설정을 찾을 자리. 컨덕터 세션이 도는 디렉토리다 */
   cwd: string;
-  env?: NodeJS.ProcessEnv;
+  env: NodeJS.ProcessEnv;
   home?: string;
   platform?: NodeJS.Platform;
 }
@@ -18,7 +18,7 @@ export interface ClaudeSettingsLookup {
  * 관리 설정은 기본 파일 하나만 보고 드롭인 디렉토리(managed-settings.d)는 안 본다.
  */
 export function claudeSettingsFiles(o: ClaudeSettingsLookup): string[] {
-  const env = o.env ?? process.env;
+  const { env } = o;
   const platform = o.platform ?? process.platform;
   const userDir = env['CLAUDE_CONFIG_DIR'] || join(o.home ?? homedir(), '.claude');
   const managed =
