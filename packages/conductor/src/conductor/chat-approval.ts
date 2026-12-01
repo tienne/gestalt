@@ -78,12 +78,17 @@ export function openTrustedGate(ctx: StoreCtx, gateId: string) {
   return { target, ref: target.ref, decision: decisionTarget(ctx.store, target) };
 }
 
+export interface BotChatOfferOptions {
+  item?: string;
+  refresh?: boolean;
+}
+
 /** `bot chat-offer`: 이 채팅에 게이트를 안내하고 승인 문구로 쓸 ID를 돌려준다. 안내가 살아 있으면 다시 쓴다 */
 export async function chatOffer(
   ctx: Ctx,
   caller: BotOwner,
   gateId: string,
-  opts: { item?: string; refresh?: boolean },
+  opts: BotChatOfferOptions,
 ) {
   assertBotOwner(ctx.store.dir, caller);
   const before = openTrustedGate(ctx, gateId);

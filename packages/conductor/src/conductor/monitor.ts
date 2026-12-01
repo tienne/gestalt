@@ -121,10 +121,18 @@ async function orcaResult(command: string, args: string[], run: CommandRunner): 
   }
 }
 
+/** 모니터가 부를 Orca CLI. 리눅스는 ORCA_CLI_COMMAND만 보고 나머지는 PATH까지 찾는다 */
+export function monitorOrcaCommand(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  return platform === 'linux' ? env['ORCA_CLI_COMMAND'] : detectOrca(env);
+}
+
 /** 기존 Orca CLI 인증 범위에서 운영 채팅과 일치하는 자동화의 일정과 실행 이력만 읽는다. */
 export async function readConductorMonitor(
   owner: BotOwner | undefined,
-  command = process.platform === 'linux' ? process.env['ORCA_CLI_COMMAND'] : detectOrca(),
+  command: string | undefined,
   run: CommandRunner = execRunner,
 ): Promise<Monitor | null> {
   if (!owner || !command) return null;

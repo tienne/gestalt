@@ -11,6 +11,7 @@ import {
   launchAutomationEdit,
   lockEditAttempt,
   readEditReceipt,
+  type EditJob,
 } from './bot-handoff-edit.js';
 import { handoffApproval } from './bot-handoff-record.js';
 import {
@@ -42,7 +43,7 @@ export interface BotHandoffOptions {
 export interface HandoffDeps {
   chat: (name: string, id: string) => Promise<BotOwner>;
   show: (id: string) => Promise<ScheduledBotAutomation>;
-  launchEdit: typeof launchAutomationEdit;
+  launchEdit: (job: EditJob) => Promise<void>;
   write: typeof writeBotOwnership;
   now: () => number;
   coordinationRoot: () => string;

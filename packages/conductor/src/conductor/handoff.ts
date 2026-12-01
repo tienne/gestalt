@@ -44,7 +44,7 @@ export function isSessionId(value: string | undefined): value is string {
 }
 
 /** Claude Code가 Bash 도구 환경에 넣어 주는 세션 id. 다른 호스트에서는 없다 */
-export function currentSessionId(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function currentSessionId(env: NodeJS.ProcessEnv): string | undefined {
   const sid = env['CLAUDE_CODE_SESSION_ID'];
   return isSessionId(sid) ? sid : undefined;
 }

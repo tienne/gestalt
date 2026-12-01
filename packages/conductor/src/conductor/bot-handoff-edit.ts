@@ -2,15 +2,15 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { isPlainObject, writeJsonAtomic } from '#core/core/json-file.js';
 import { readAutomationClaim } from './bot-handoff-coordination.js';
-import { currentBotOwner, readBotOwnership } from './bot-owner.js';
+import { readBotOwnership } from './bot-owner.js';
 import { acquireLock } from './engine.js';
 import { isSessionId } from './handoff.js';
-import { digest, OrcaAutomationEditRejected, retargetBotAutomation } from './orca-automation.js';
+import { digest, OrcaAutomationEditRejected } from './orca-automation.js';
 
-interface EditJob {
+export interface EditJob {
   store: string;
   coordinationDir: string;
   request: string;
@@ -129,50 +129,26 @@ export async function runAutomationEdit(
   }
 }
 
-/** 편집 자식 프로세스를 띄운다. env를 주면 그게 자식의 환경 전체가 되고 안 주면 이 프로세스의 환경을 물려받는다 */
-export function launchAutomationEdit(job: EditJob, env?: NodeJS.ProcessEnv): Promise<void> {
-  const loader = import.meta.url.endsWith('.ts')
-    ? ['--import', createRequire(import.meta.url).resolve('tsx')]
-    : [];
+/**
+ * 편집 자식 프로세스를 띄운다. env가 자식의 환경 전체가 된다.
+ * 자식은 진입점 파일(bot-handoff-edit-main)로 돌고 개발 체크아웃에서는 tsx 로더를 붙인다
+ */
+export function launchAutomationEdit(job: EditJob, env: NodeJS.ProcessEnv): Promise<void> {
+  const source = import.meta.url.endsWith('.ts');
+  const loader = source ? ['--import', createRequire(import.meta.url).resolve('tsx')] : [];
+  const entry = fileURLToPath(
+    new URL(`./bot-handoff-edit-main.${source ? 'ts' : 'js'}`, import.meta.url),
+  );
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [
-        ...loader,
-        fileURLToPath(import.meta.url),
-        job.store,
-        job.coordinationDir,
-        job.request,
-        job.approval,
-        job.attempt,
-      ],
-      { detached: true, stdio: 'ignore', windowsHide: true, ...(env ? { env } : {}) },
+      [...loader, entry, job.store, job.coordinationDir, job.request, job.approval, job.attempt],
+      { detached: true, stdio: 'ignore', windowsHide: true, env },
     );
     child.once('error', reject);
     child.once('exit', (code) => {
       if (code === 0) resolve();
       else reject(new Error('Orca 편집 실행 프로세스가 끝까지 응답하지 못했어요'));
     });
-  });
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [store, coordinationDir, request, approval, attempt] = process.argv.slice(2);
-  void (async () => {
-    if (
-      !store ||
-      !coordinationDir ||
-      !isSessionId(request) ||
-      !approval ||
-      !isSessionId(attempt) ||
-      process.env['GESTALT_CONDUCTOR_WORKER_ID'] ||
-      (await currentBotOwner(process.env))
-    )
-      throw new Error('Orca 편집은 운영자 인계 요청에서 실행해 주세요');
-    await runAutomationEdit({ store, coordinationDir, request, approval, attempt }, (id, chat) =>
-      retargetBotAutomation(id, chat, process.env),
-    );
-  })().catch(() => {
-    process.exitCode = 1;
   });
 }

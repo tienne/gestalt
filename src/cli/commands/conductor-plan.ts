@@ -28,6 +28,7 @@ import {
 } from '#conductor/conductor/prepared-plan.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { real } from '#core/utils/parent-worktree.js';
+import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { ACTIVE_WORKER_STATUSES } from '#conductor/conductor/types.js';
 import {
@@ -183,98 +184,18 @@ interface SubmitOptions extends ConductorCommonOptions {
   check?: boolean;
 }
 
+/**
+ * 확정된 계획을 컨덕터 운영 채팅에 주문으로 넘긴다. 계획을 읽은 뒤 실패하면 unconfirmed 결과를 찍고
+ * 종료 코드를 1로 둔다. 계획을 읽기 전 실패는 다른 명령처럼 exitWithError로 끝낸다
+ */
 export async function conductorPlanSubmitCommand(
   sessionId: string,
   opts: SubmitOptions,
 ): Promise<void> {
+  const scope = processScope();
   let prepared: PreparedPlan | undefined;
   try {
-    const config = loadConfig();
-    const requestedStateDir = resolveStateDir(opts.stateDir, config.conductor);
-    const origin = githubRepositoryName(process.cwd());
-    const dbPath = resolve(config.dbPath);
-    const events = new EventStore(dbPath);
-    try {
-      const session = new ExecuteSessionManager(events).get(sessionId);
-      const repo = opts.repo?.toLowerCase() ?? session.targetRepository?.name ?? origin;
-      if (!repo) throw new Error('계획의 대상 레포를 확인하지 못했어요');
-      prepared = prepareOrderPlan(session, repo);
-    } finally {
-      events.close();
-    }
-
-    const staged = { prepared, dbPath };
-    const ids = {
-      sessionId,
-      specId: prepared.plan.specId,
-      planId: prepared.plan.planId,
-      repo: prepared.repo,
-    };
-    const destination = readLegacyPlanDestination(ids.planId) ?? readPlanDestination(ids.planId);
-    const stateDir = destination?.kind === 'conductor' ? destination.stateDir : requestedStateDir;
-    if (!existsSync(stateDir)) throw new Error('등록된 Orca 컨덕터 운영 채팅이 없어요');
-    const ctx: Ctx = { store: ConductorStore.open(stateDir), config: config.conductor };
-    assertConductorSession(ctx, 'plan submit');
-    const existing = receipt(stateDir, prepared);
-    if (existing) return print({ ...ids, ...existing });
-    if (destination?.kind === 'local') throw new Error('이 계획은 이미 로컬 실행에 사용됐어요');
-    verifySource(staged, origin || !opts.repo ? process.cwd() : undefined);
-    if (opts.check) return print({ ...ids, status: 'unconfirmed' });
-
-    const owner = readBotOwnership(stateDir).active;
-    if (!owner) throw new Error('등록된 Orca 컨덕터 운영 채팅이 없어요');
-    const caller = await tickBotCaller(ctx);
-    if (caller && readBotOwnership(stateDir).retired.includes(caller.chatId))
-      throw new Error('이미 운영권을 인계한 봇 채팅이에요');
-    if (caller?.botId === owner.botId && caller.chatId === owner.chatId)
-      return print({ ...ids, ...(await accept(ctx, caller, staged)) });
-
-    const { env } = processScope();
-    const orca = detectOrca(env);
-    if (!orca) throw new Error('Orca CLI로 등록된 운영 채팅을 확인해야 해요');
-    const target = await targetBotOwner(owner.name, owner.chatId, env);
-    if (target.botId !== owner.botId) throw new Error('등록된 Orca 봇과 조회한 봇이 달라요');
-
-    stage(staged);
-    const command = `gestalt conductor order add --prepared-plan ${ids.planId} --state-dir ${quote(stateDir)} --json`;
-    const sent = await execRunner(
-      orca,
-      [
-        'orchestration',
-        'send',
-        '--environment',
-        'local',
-        '--to',
-        `bot:${owner.botId}`,
-        '--chat',
-        owner.chatId,
-        '--type',
-        'handoff',
-        '--subject',
-        '확정된 Gestalt 계획 주문 접수',
-        '--body',
-        `이 채팅의 운영권을 확인하고 일반 승인 주문 경로로 접수해 주세요.\n\n${command}\n\n주문 ID와 접수 결과를 보고해 주세요. 기존 정기 점검은 그대로 둡니다.`,
-        '--json',
-      ],
-      { timeoutMs: 10000 },
-    );
-    const envelope: unknown = sent.stdout ? JSON.parse(sent.stdout) : undefined;
-    if (sent.code !== 0 || !isPlainObject(envelope) || envelope['ok'] !== true) {
-      const confirmed = receipt(stateDir, prepared);
-      if (confirmed) return print({ ...ids, ...confirmed });
-      throw new Error('Orca가 운영 채팅으로의 전달을 확인하지 못했어요');
-    }
-
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const confirmed = receipt(stateDir, prepared);
-      if (confirmed) return print({ ...ids, ...confirmed });
-      await delay(1000);
-    }
-    print({
-      ...ids,
-      status: 'unconfirmed',
-      message: '운영 채팅으로 전달했어요. 주문 ID 확인에는 같은 명령에 --check를 붙여 주세요',
-    });
+    print(await submitPlan(scope, sessionId, opts, (p) => (prepared = p)));
   } catch (error) {
     if (!prepared) exitWithError(error);
     print({
@@ -290,6 +211,103 @@ export async function conductorPlanSubmitCommand(
   }
 }
 
+/** plan submit 본문. 찍을 결과를 돌려주고 계획을 읽으면 onPrepared로 먼저 알린다 */
+async function submitPlan(
+  scope: Pick<RunCtx, 'env' | 'cwd'>,
+  sessionId: string,
+  opts: SubmitOptions,
+  onPrepared: (prepared: PreparedPlan) => void,
+): Promise<unknown> {
+  const config = loadConfig();
+  const requestedStateDir = resolveStateDir(opts.stateDir, config.conductor, scope.env);
+  const origin = githubRepositoryName(scope.cwd);
+  const dbPath = resolve(config.dbPath);
+  const events = new EventStore(dbPath);
+  let prepared: PreparedPlan;
+  try {
+    const session = new ExecuteSessionManager(events).get(sessionId);
+    const repo = opts.repo?.toLowerCase() ?? session.targetRepository?.name ?? origin;
+    if (!repo) throw new Error('계획의 대상 레포를 확인하지 못했어요');
+    prepared = prepareOrderPlan(session, repo);
+    onPrepared(prepared);
+  } finally {
+    events.close();
+  }
+
+  const staged = { prepared, dbPath };
+  const ids = {
+    sessionId,
+    specId: prepared.plan.specId,
+    planId: prepared.plan.planId,
+    repo: prepared.repo,
+  };
+  const destination = readLegacyPlanDestination(ids.planId) ?? readPlanDestination(ids.planId);
+  const stateDir = destination?.kind === 'conductor' ? destination.stateDir : requestedStateDir;
+  if (!existsSync(stateDir)) throw new Error('등록된 Orca 컨덕터 운영 채팅이 없어요');
+  const ctx: Ctx = { store: ConductorStore.open(stateDir), config: config.conductor };
+  assertConductorSession(ctx, 'plan submit');
+  const existing = receipt(stateDir, prepared);
+  if (existing) return { ...ids, ...existing };
+  if (destination?.kind === 'local') throw new Error('이 계획은 이미 로컬 실행에 사용됐어요');
+  verifySource(staged, origin || !opts.repo ? scope.cwd : undefined);
+  if (opts.check) return { ...ids, status: 'unconfirmed' };
+
+  const owner = readBotOwnership(stateDir).active;
+  if (!owner) throw new Error('등록된 Orca 컨덕터 운영 채팅이 없어요');
+  const caller = await tickBotCaller(ctx);
+  if (caller && readBotOwnership(stateDir).retired.includes(caller.chatId))
+    throw new Error('이미 운영권을 인계한 봇 채팅이에요');
+  if (caller?.botId === owner.botId && caller.chatId === owner.chatId)
+    return { ...ids, ...(await accept(ctx, caller, staged)) };
+
+  const { env } = scope;
+  const orca = detectOrca(env);
+  if (!orca) throw new Error('Orca CLI로 등록된 운영 채팅을 확인해야 해요');
+  const target = await targetBotOwner(owner.name, owner.chatId, env);
+  if (target.botId !== owner.botId) throw new Error('등록된 Orca 봇과 조회한 봇이 달라요');
+
+  stage(staged);
+  const command = `gestalt conductor order add --prepared-plan ${ids.planId} --state-dir ${quote(stateDir)} --json`;
+  const sent = await execRunner(
+    orca,
+    [
+      'orchestration',
+      'send',
+      '--environment',
+      'local',
+      '--to',
+      `bot:${owner.botId}`,
+      '--chat',
+      owner.chatId,
+      '--type',
+      'handoff',
+      '--subject',
+      '확정된 Gestalt 계획 주문 접수',
+      '--body',
+      `이 채팅의 운영권을 확인하고 일반 승인 주문 경로로 접수해 주세요.\n\n${command}\n\n주문 ID와 접수 결과를 보고해 주세요. 기존 정기 점검은 그대로 둡니다.`,
+      '--json',
+    ],
+    { timeoutMs: 10000 },
+  );
+  const envelope: unknown = sent.stdout ? JSON.parse(sent.stdout) : undefined;
+  if (sent.code !== 0 || !isPlainObject(envelope) || envelope['ok'] !== true) {
+    const confirmed = receipt(stateDir, prepared);
+    if (confirmed) return { ...ids, ...confirmed };
+    throw new Error('Orca가 운영 채팅으로의 전달을 확인하지 못했어요');
+  }
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const confirmed = receipt(stateDir, prepared);
+    if (confirmed) return { ...ids, ...confirmed };
+    await delay(1000);
+  }
+  return {
+    ...ids,
+    status: 'unconfirmed',
+    message: '운영 채팅으로 전달했어요. 주문 ID 확인에는 같은 명령에 --check를 붙여 주세요',
+  };
+}
+
 function quote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
@@ -298,6 +316,7 @@ export async function conductorPlanLoadCommand(
   orderId: string,
   opts: ConductorCommonOptions,
 ): Promise<void> {
+  const scope = processScope();
   try {
     const ctx = open(opts);
     const order = ctx.store.order(orderId);
@@ -307,7 +326,7 @@ export async function conductorPlanLoadCommand(
     if (!worker || worker.id !== order.workerId || !ACTIVE_WORKER_STATUSES.has(worker.status))
       throw new Error('이 주문에 배정된 워커의 워크트리에서 계획을 복원해 주세요');
     if (worker.kind === 'orca-worktree') {
-      const orca = detectOrca(processScope().env);
+      const orca = detectOrca(scope.env);
       const assigned = orca
         ? await new OrcaLauncher({
             orcaCommand: orca,

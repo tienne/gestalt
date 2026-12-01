@@ -8,7 +8,7 @@ import { gestaltPath } from '#core/core/home.js';
 export function resolveStateDir(
   flag: string | undefined,
   config: { stateDir?: string | undefined },
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
 ): string {
   return resolve(
     flag ?? env['GESTALT_CONDUCTOR_STATE_DIR'] ?? config.stateDir ?? gestaltPath('conductor'),

@@ -62,7 +62,7 @@ export class NestedSpawnRefused extends Error {
   }
 }
 
-export function assertCanSpawn(env: NodeJS.ProcessEnv = process.env): void {
+export function assertCanSpawn(env: NodeJS.ProcessEnv): void {
   const id = env[WORKER_ENV];
   if (id) throw new NestedSpawnRefused(id);
 }
@@ -265,7 +265,7 @@ export function failMessage(cmd: string, args: string[], r: CommandResult): stri
  * 오르카 CLI 경로를 찾는다. 실행해 보지 않고 환경 변수와 PATH만 본다.
  * tick마다 부르는 자리라 프로세스를 띄우지 않는다.
  */
-export function detectOrca(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function detectOrca(env: NodeJS.ProcessEnv): string | undefined {
   const configured = env['ORCA_CLI_COMMAND'];
   if (configured && existsSync(configured)) return configured;
   for (const dir of (env['PATH'] ?? '').split(delimiter)) {
