@@ -164,6 +164,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   cleanupStateDirs();
 });
 
@@ -450,16 +451,22 @@ describe('승인 뒤 워커 전달', () => {
   });
 
   it('전달을 기다리는 결정이 둘이면 재보고는 나중에 결정한 게이트에 붙는다', async () => {
+    // 두 결정이 같은 밀리초에 찍히면 순서를 가를 수 없어서 단계마다 시계를 1초씩 올린다
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const tickClock = () => vi.setSystemTime(Date.now() + 1000);
     const { store, gate, w, opts } = fixture();
     await conductorBotChatOfferCommand(gate.id, opts);
     await conductorBotChatDecideCommand({ ...opts, message: `${gate.id} 승인해줘` });
     store.reload();
+    tickClock();
     const next = openOrReuse(store, {
       type: 'merge',
       orderId: w.orderId,
       reason: '머지 승인: 대신할 게이트',
       replaces: gate.id,
     }).gate;
+    tickClock();
     await conductorBotChatOfferCommand(next.id, opts);
     await conductorBotChatDecideCommand({ ...opts, message: `${next.id} 승인해줘` });
     store.reload();
