@@ -200,10 +200,49 @@ export function matchBotGate(store: ConductorStore, id: string): BotGate {
   };
 }
 
-export function decisionTarget(store: ConductorStore, target: BotGate): string {
+const APPROVAL_SCOPE = 'gestalt/approval-scope/v2';
+/** 사람이 읽는 설명이라 바뀌어도 승인 대상은 그대로다 */
+const DISPLAY_PAYLOAD_KEYS = new Set(['reapprovalReason']);
+
+function scopeParts(store: ConductorStore, target: BotGate) {
   const { gate, repo } = target;
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   const worker = order?.workerId ? store.worker(order.workerId) : undefined;
+  return { gate, repo, order, worker };
+}
+
+/**
+ * 승인 대상 해시. 게이트와 유형, 레포, 주문 범위, PR, 담당 워커와 payload의 범위 값만 넣는다.
+ * 워커가 같은 요청을 다시 보고하면 게이트 사유와 refs(보고 파일)가 바뀌는데, 그건 표시 문구라 안내를 만료시키지 않는다.
+ * PR HEAD와 base는 결정할 때 GitHub에서 다시 읽어 따로 맞춘다.
+ */
+export function decisionTarget(store: ConductorStore, target: BotGate): string {
+  const { gate, repo, order, worker } = scopeParts(store, target);
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        APPROVAL_SCOPE,
+        gate.id,
+        gate.openedAt,
+        gate.type,
+        gate.orderId,
+        Object.entries(gate.payload ?? {})
+          .filter(([key]) => !DISPLAY_PAYLOAD_KEYS.has(key))
+          .sort(([a], [b]) => a.localeCompare(b)),
+        repo.toLowerCase(),
+        order?.scope,
+        order?.prRef ? normalizePrRef(order.prRef)?.toLowerCase() : undefined,
+        worker?.id,
+        worker?.kind,
+        worker?.handle,
+      ]),
+    )
+    .digest('hex');
+}
+
+/** 업그레이드 전에 저장한 안내와 영수증의 해시. 사유와 refs까지 넣어서 이 값이 맞으면 새 해시도 맞는다 */
+function legacyDecisionTarget(store: ConductorStore, target: BotGate): string {
+  const { gate, repo, order, worker } = scopeParts(store, target);
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -223,6 +262,11 @@ export function decisionTarget(store: ConductorStore, target: BotGate): string {
       ]),
     )
     .digest('hex');
+}
+
+/** 저장한 안내나 영수증의 대상과 지금 대상을 맞춘다. 첫 값이 지금 기록할 해시다 */
+export function decisionTargets(store: ConductorStore, target: BotGate): readonly string[] {
+  return [decisionTarget(store, target), legacyDecisionTarget(store, target)];
 }
 
 export function decisionId(signer: string, signature: string): string {
@@ -293,7 +337,7 @@ export async function changedApprovalTarget(
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   const ref = target.ref;
   const review = gate.type === 'review-manual-switch';
-  const scopeChanged = decisionTarget(store, target) !== receipt.target;
+  const scopeChanged = !decisionTargets(store, target).includes(receipt.target);
   const scopeReason = '승인 범위, PR 또는 담당 워커가 바뀌었어요';
   if (scopeChanged && !(review && !gate.orderId && ref)) return { reason: scopeReason };
   if (

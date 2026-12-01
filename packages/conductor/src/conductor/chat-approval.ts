@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { decisionTarget, loadBotPolicy, matchBotGate, type BotGate } from './bot-approval.js';
+import {
+  decisionTarget,
+  decisionTargets,
+  loadBotPolicy,
+  matchBotGate,
+  type BotGate,
+} from './bot-approval.js';
 import {
   applyBotDecision,
   botDecisionStatus,
@@ -75,7 +81,12 @@ export function openTrustedGate(ctx: StoreCtx, gateId: string) {
   if (target.gate.type === 'merge' && !target.ref)
     throw new InputError('PR이 연결된 머지 게이트만 안내할 수 있어요');
   requireTrustedChat(loadBotPolicy(ctx.store.dir), target.repo);
-  return { target, ref: target.ref, decision: decisionTarget(ctx.store, target) };
+  return {
+    target,
+    ref: target.ref,
+    decision: decisionTarget(ctx.store, target),
+    targets: decisionTargets(ctx.store, target),
+  };
 }
 
 export interface BotChatOfferOptions {
@@ -94,7 +105,7 @@ export async function chatOffer(
   const before = openTrustedGate(ctx, gateId);
   const existing = before.target.gate.chatApprovalOffer;
   if (existing && !opts.refresh) {
-    verifyChatOffer(existing, caller, before.decision);
+    verifyChatOffer(existing, caller, before.targets);
     if (opts.item !== undefined && String(existing.item?.number) !== opts.item)
       throw new InputError('항목 연결을 바꾸려면 --refresh로 다시 안내해 주세요');
     return { ...chatOfferView(ctx, before.target.gate, existing), reused: true };
@@ -190,7 +201,7 @@ export function chatOfferStatus(
   if (approvalPolicy(policy, target.repo) !== 'trusted-chat')
     return { ready: false, reason: 'policy-off', message: TRUSTED_CHAT_OFF, target };
   const offer = gate.chatApprovalOffer;
-  const problem = chatOfferProblem(offer, caller, decisionTarget(ctx.store, target));
+  const problem = chatOfferProblem(offer, caller, decisionTargets(ctx.store, target));
   if (problem) return { ready: false, ...problem, target };
   return { ready: true, offer: offer!, target };
 }

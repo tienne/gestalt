@@ -10,6 +10,7 @@ import {
   decisionId,
   decisionReceipt,
   decisionTarget,
+  decisionTargets,
   gateApprovalMessage,
   loadBotPolicy,
   matchBotGate,
@@ -324,6 +325,7 @@ export function verifyBotDecision(
   receiptTarget: string,
   evidence: { head: string; base?: string } | undefined,
   request: BotDecision,
+  targets: readonly string[] = [receiptTarget],
 ): {
   id: string;
   signer: string;
@@ -335,7 +337,7 @@ export function verifyBotDecision(
     requireTrustedChat(policy, target.repo);
     if (request.decision !== 'approved')
       throw new InputError('운영 채팅 문구를 신뢰하는 경로는 승인만 처리해요');
-    const offer = verifyChatOffer(target.gate.chatApprovalOffer, request.owner, receiptTarget);
+    const offer = verifyChatOffer(target.gate.chatApprovalOffer, request.owner, targets);
     if (
       offer.id !== request.chatOffer.id ||
       offer.head !== evidence?.head ||
@@ -415,6 +417,7 @@ export async function applyBotDecision(
       receiptTarget,
       evidence,
       request,
+      decisionTargets(ctx.store, current),
     );
     let checked: typeof evidence;
     if (current.ref) {
