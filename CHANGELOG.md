@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.169.1] - 2026-12-02
+
+### Changed
+
+- **테마 토큰과 공통 렌더러를 `packages/design-system`으로 옮겼어요(#231).** `core/theme`에 있던 토큰 파일 일곱 개와 viewer `visual-system`에 있던 공통 렌더러 다섯 개를 워크스페이스 패키지의 `theme/`과 `visual/`로 나눠 옮겼어요. 기능 그룹 다섯이 다 같이 쓰는 코드라 viewer 안에 두면 다른 기능 그룹이 viewer를 불러야 했어요. 패키지는 private이고 `@tienne/gestalt` 하나에 함께 실려서 사용자가 보는 CLI와 MCP 도구, 화면 출력은 그대로예요.
+  - 밖에서는 `#design-system/` 접두어로 불러요. 모듈 경계 규칙에 design-system 층을 core 위, engine 아래로 넣었어요. 기능 그룹과 engine, apps는 design-system을 부를 수 있고 core는 못 불러요.
+  - 문서와 이행표를 그리는 렌더러처럼 digest 렌더러를 부르는 코드는 viewer의 `visual-system/`에 남겼어요.
+
 ## [0.169.0] - 2026-12-02
 
 ### Added
