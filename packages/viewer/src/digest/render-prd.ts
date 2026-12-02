@@ -20,7 +20,7 @@ import {
   THEME_BOOT_JS,
   THEME_BOOT_JS_SHA256,
   themeSwitchHtml,
-} from '#core/core/theme/theme-color.js';
+} from '#design-system/theme/theme-color.js';
 import {
   renderDecisions,
   renderMetrics,

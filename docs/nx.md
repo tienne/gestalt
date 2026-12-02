@@ -6,7 +6,7 @@
 
 `nx` 24.x를 devDependency로만 넣었다. `@nx/*` 플러그인 패키지와 `nx.json`의 `plugins` 추론은 쓰지 않는다. `project.json`도 없다.
 
-프로젝트는 루트 패키지(`@tienne/gestalt`)와 `packages/` 아래 워크스페이스 패키지 일곱(`@gestalt/core`, `@gestalt/engine`, `@gestalt/local-pr`, `@gestalt/peer`, `@gestalt/code-graph`, `@gestalt/conductor`, `@gestalt/viewer`)을 더해 여덟이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
+프로젝트는 루트 패키지(`@tienne/gestalt`)와 `packages/` 아래 워크스페이스 패키지 여덟(`@gestalt/core`, `@gestalt/design-system`, `@gestalt/engine`, `@gestalt/local-pr`, `@gestalt/peer`, `@gestalt/code-graph`, `@gestalt/conductor`, `@gestalt/viewer`)을 더해 아홉이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
 
 설정은 전부 루트 `nx.json`에 있다. 루트 `package.json`에는 Nx가 이 패키지를 프로젝트로 알아보는 데 필요한 빈 선언만 넣었다.
 
@@ -168,7 +168,7 @@ build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `sc
 
 typecheck와 build는 src가 import하는 `benchmarks/`의 ts도 읽는다. `source`에 `benchmarks/`가 들어 있는 이유다.
 
-위 표는 루트 프로젝트 몫이다. `packages/*`의 typecheck는 그 패키지 `src`만 검사하므로 각 `package.json`의 `nx.targets.typecheck.inputs`에서 입력을 좁힌다. 자기 `src`와 `tsconfig.json`, `package.json`, 루트 `tsconfig.json`, `sharedGlobals`를 보고 import하는 core와 engine의 `src`와 `package.json`을 더 본다. 그래서 루트 `src`만 고치면 패키지 typecheck는 캐시에서 나오고 core를 고치면 전부 다시 돈다.
+위 표는 루트 프로젝트 몫이다. `packages/*`의 typecheck는 그 패키지 `src`만 검사하므로 각 `package.json`의 `nx.targets.typecheck.inputs`에서 입력을 좁힌다. 자기 `src`와 `tsconfig.json`, `package.json`, 루트 `tsconfig.json`, `sharedGlobals`를 보고 import하는 core와 design-system, engine의 `src`와 `package.json`을 더 본다. 그래서 루트 `src`만 고치면 패키지 typecheck는 캐시에서 나오고 core를 고치면 전부 다시 돈다.
 
 Nx가 알아서 처리하는 것도 있다.
 
@@ -191,7 +191,7 @@ pnpm exec nx show target inputs @tienne/gestalt:build
 끈다(`useDaemonProcess: false`). 근거는 이렇다.
 
 - 데몬은 워크스페이스 루트마다 하나씩 뜬다. 이 레포는 워크트리를 여러 개 쓰는데 워크트리마다 약 156MB짜리 프로세스가 남는다.
-- 프로젝트가 일곱뿐이라 그래프 계산이 싸다.
+- 프로젝트가 아홉뿐이라 그래프 계산이 싸다.
 - `nx show projects`로 재 보니 데몬을 끄면 0.75~0.79초, 켜면 0.35~0.76초였다(nx 24.1.0). 줄어드는 시간이 호출당 0.4초 안쪽인데 `pnpm gate`는 분 단위로 돈다.
 
 ## .env 로딩

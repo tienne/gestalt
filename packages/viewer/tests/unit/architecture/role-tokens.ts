@@ -1,5 +1,9 @@
 import { renderTokenCss } from '#viewer/architecture/html-theme.js';
-import { ACCENT_PRESETS, BACKGROUND_PRESETS, resolveColorTheme } from '#core/core/theme/color.js';
+import {
+  ACCENT_PRESETS,
+  BACKGROUND_PRESETS,
+  resolveColorTheme,
+} from '#design-system/theme/color.js';
 
 export type Rgba = [number, number, number, number];
 

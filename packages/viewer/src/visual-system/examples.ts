@@ -1,7 +1,11 @@
 import { renderDiagramSample, renderWidgetSample } from './product-examples.js';
-import * as A from './render-combo.js';
-import * as R from './render.js';
-import { ACCENT_PRESETS, BACKGROUND_PRESETS, resolveColorTheme } from '#core/core/theme/color.js';
+import * as A from '#design-system/visual/render-combo.js';
+import * as R from '#design-system/visual/render.js';
+import {
+  ACCENT_PRESETS,
+  BACKGROUND_PRESETS,
+  resolveColorTheme,
+} from '#design-system/theme/color.js';
 
 /**
  * 카탈로그 ID별 예제. 값은 전부 Gestalt 예시 데이터다. 외부 자료의 이미지나 수치를 옮기지 않아서

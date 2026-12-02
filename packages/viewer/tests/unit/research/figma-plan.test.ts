@@ -8,7 +8,7 @@ import {
   buildFigmaVerifyScript,
 } from '#viewer/research/figma-script.js';
 import { parseResearch, type Research } from '#viewer/research/schema.js';
-import { contrastRatio, resolveColorTheme } from '#core/core/theme/color.js';
+import { contrastRatio, resolveColorTheme } from '#design-system/theme/color.js';
 import { sampleResearch } from './fixture.js';
 
 const LS = String.fromCharCode(0x2028);

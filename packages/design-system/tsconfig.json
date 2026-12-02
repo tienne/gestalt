@@ -1,0 +1,9 @@
+{
+  // design-system만 따로 검사한다. include가 이 패키지 src뿐이라 core나 기능 그룹, 루트 src를 import하면 여기서 깨진다
+  // eslint 경계 규칙은 #core를 허용하지만 지금은 core 의존 없이 세워서 #core 매핑과 @gestalt/core 의존성이 없고 rootDir도 src다
+  // core가 필요해지면 engine처럼 imports에 #core/*, dependencies에 @gestalt/core를 더하고 rootDir을 ..으로 넓힌다
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "rootDir": "src", "noEmit": true, "paths": {} },
+  "include": ["src/**/*"],
+  "exclude": []
+}

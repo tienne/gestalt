@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACCENT_PRESETS, BACKGROUND_PRESETS } from '#core/core/theme/color.js';
+import { ACCENT_PRESETS, BACKGROUND_PRESETS } from '#design-system/theme/color.js';
 import {
   PRESENTATION_EXTRA_JS,
   PRESENTATION_THEMES,

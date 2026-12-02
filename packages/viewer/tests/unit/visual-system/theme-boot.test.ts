@@ -1,8 +1,5 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { DIGEST_COLOR_STORAGE_KEY, THEME_BOOT_JS } from '#core/core/theme/theme-color.js';
-import { DEFAULT_THEME } from '#core/core/theme/color.js';
-import { themeRuntimeJs } from '#viewer/visual-system/runtime.js';
 import {
   PRESENTATION_STORAGE_KEY,
   PRESENTATION_THEMES,
@@ -34,31 +31,7 @@ function fakeBrowser(stored: Record<string, string>, search = '') {
   return { ctx, attrs, store, window };
 }
 
-describe('테마 부트 스크립트의 저장값 복구', () => {
-  it('영상 요약 부트는 카탈로그에 없는 id를 지우고 기본 테마를 적용한다', () => {
-    const b = fakeBrowser({
-      [DIGEST_COLOR_STORAGE_KEY]: JSON.stringify({ background: 'no-such-bg', accent: 'nope' }),
-    });
-    expect(() => runInNewContext(THEME_BOOT_JS, b.ctx)).not.toThrow();
-    expect(b.attrs['data-gestalt-accent']).toBe('cyan');
-    expect(JSON.parse(b.store.get(DIGEST_COLOR_STORAGE_KEY)!)).toEqual({});
-  });
-
-  it('공용 런타임은 카탈로그에 없는 id를 지우고 문서 기본값을 적용한다', () => {
-    const b = fakeBrowser({ 'gestalt-color': JSON.stringify({ accent: 'removed-accent' }) });
-    expect(() => runInNewContext(themeRuntimeJs(), b.ctx)).not.toThrow();
-    expect(b.attrs['data-gestalt-accent']).toBe(DEFAULT_THEME.accent);
-    expect(JSON.parse(b.store.get('gestalt-color')!)).toEqual({});
-  });
-
-  it('공용 런타임의 set은 적용이 실패하면 저장하지 않는다', () => {
-    const b = fakeBrowser({});
-    runInNewContext(themeRuntimeJs(), b.ctx);
-    const api = b.window.gestaltTheme as { set: (p: object) => unknown };
-    expect(() => api.set({ background: 'no-such-bg' })).toThrow(/Unknown Gestalt background/);
-    expect(b.store.has('gestalt-color')).toBe(false);
-  });
-
+describe('장표 테마 스크립트의 저장값 복구', () => {
   it('장표는 주소에 카탈로그에 없는 id가 오면 저장하지 않고 있는 id만 저장한다', () => {
     const block = presentationThemeBlock(PRESENTATION_THEMES[0]!);
     const script = block.match(/<script>([\s\S]*?)<\/script>/)![1]!;

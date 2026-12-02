@@ -11,10 +11,12 @@
   "imports": {
     "#core/*": "@gestalt/core/src/*",
     "#engine/*": "@gestalt/engine/src/*",
+    "#design-system/*": "@gestalt/design-system/src/*",
     "#code-graph/*": "./src/*"
   },
   "dependencies": {
     "@gestalt/core": "workspace:*",
+    "@gestalt/design-system": "workspace:*",
     "@gestalt/engine": "workspace:*",
     "@anthropic-ai/sdk": "^0.39.0",
     "better-sqlite3": "^13.0.3",
@@ -39,6 +41,8 @@
           "{workspaceRoot}/packages/core/package.json",
           "{workspaceRoot}/packages/engine/src/**/*",
           "{workspaceRoot}/packages/engine/package.json",
+          "{workspaceRoot}/packages/design-system/src/**/*",
+          "{workspaceRoot}/packages/design-system/package.json",
           "sharedGlobals"
         ]
       }

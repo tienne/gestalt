@@ -31,7 +31,11 @@ import { WIDGET_CSS, widgetHtml } from './render-widgets.js';
 import { initialReportIndex, isPreset, pairIndex, reportKey, reportLabel } from './reports.js';
 import { DIARY_CSS, DIARY_FONT_LINK } from './theme-diary.js';
 import { diagramCss, diagramMotionCss } from './diagram-css.js';
-import { THEME_BOOT_JS, digestThemeCss, themeSwitchHtml } from '#core/core/theme/theme-color.js';
+import {
+  THEME_BOOT_JS,
+  digestThemeCss,
+  themeSwitchHtml,
+} from '#design-system/theme/theme-color.js';
 import { VIEWER_JS } from './viewer-js.js';
 import {
   boldPattern,

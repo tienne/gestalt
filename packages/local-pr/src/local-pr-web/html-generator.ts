@@ -1,7 +1,11 @@
 import { threadsOf, unresolvedCount } from '../local-pr/policy.js';
 import type { PullRequest, Review } from '../local-pr/types.js';
-import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss } from '#core/core/theme/theme-color.js';
-import { THEME_POP_CSS, graphThemePicker } from '#core/core/theme/graph-theme.js';
+import {
+  THEME_BOOT_JS,
+  THEME_SWITCH_JS,
+  digestThemeCss,
+} from '#design-system/theme/theme-color.js';
+import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**

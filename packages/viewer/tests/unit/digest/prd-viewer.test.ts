@@ -4,7 +4,7 @@ import { lintPrdView } from '#viewer/digest/lint-prd.js';
 import { collectPrdGaps } from '#viewer/digest/lint-prd-gaps.js';
 import { parsePrdView, type PrdView } from '#viewer/digest/prd-schema.js';
 import { PRD_VIEWER_JS } from '#viewer/digest/prd-viewer-js.js';
-import { THEME_BOOT_JS } from '#core/core/theme/theme-color.js';
+import { THEME_BOOT_JS } from '#design-system/theme/theme-color.js';
 import { renderPrdHtml, type RenderPrdOptions } from '#viewer/digest/render-prd.js';
 import { sampleSource, sampleV2, sampleView } from './prd-fixture.js';
 

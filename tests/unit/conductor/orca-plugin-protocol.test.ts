@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ORDER_STATUSES, TERMINAL_ORDER_STATUSES } from '#conductor/conductor/types.js';
-import { ORDER_STATUS_ROLE, orcaTone } from '#core/core/theme/status.js';
-import { STATUS_PALETTES } from '#core/core/theme/color.js';
+import { ORDER_STATUS_ROLE, orcaTone } from '#design-system/theme/status.js';
+import { STATUS_PALETTES } from '#design-system/theme/color.js';
 
 // 플러그인은 오르카 타입으로만 컴파일돼 레포 코드를 import하지 못한다. 그래서 파일 글자를 읽어 맞춰 본다
 function listIn(source: string, name: string): string[] {
