@@ -31,6 +31,7 @@ import { saveFinishedSummaries } from './work-log.js';
 import { existingRepoContext } from './context.js';
 import type { ReadDeploymentEvidence } from './deployment-evidence.js';
 import { reconcileDeployments, reconcileWorker } from './gate-completion.js';
+import { createApprovedDeployOrder, deployApprovalProblem } from './deploy-request.js';
 import {
   approvedFollowUpRef,
   handleNeed,
@@ -93,6 +94,7 @@ import { orderHasPendingSlack, orderSlackBlocker } from './slack-state.js';
 import { newId, type ConductorStore } from './store.js';
 import { recordSuccessfulTick } from './successful-tick.js';
 import { CLEANUP_FAILED, CLEANUP_ORDER_STATUSES } from './worker-completion.js';
+import { DEPLOY_APPROVED_STEP } from './types.js';
 import type {
   Gate,
   GateDeliveryOutcome,
@@ -269,7 +271,7 @@ export const UNRECORDED_REPORTS_DIR = 'unrecorded';
  * 수동 검증과 정리는 워커가 자기 워크트리에서 직접 할 수 있어 진행하라고만 돌려준다.
  * 계정은 설정에 적힌 레포만 맞추고 그 밖은 절차가 없다고 던져 사람에게 올린다.
  */
-function policyBypass(deps: EngineDeps): BypassHandlers {
+function policyBypass(deps: EngineDeps, store: ConductorStore): BypassHandlers {
   const switchAccount = async ({ order }: { order?: Order }): Promise<string> => {
     const wanted = order ? deps.config.accounts[order.repo] : undefined;
     if (!order || !wanted || !deps.accounts) throw new Error('맞출 계정이 설정에 없어요');
@@ -282,8 +284,15 @@ function policyBypass(deps: EngineDeps): BypassHandlers {
     'merge-approval': async ({ order }) =>
       `${order?.scope ?? 'merge-through'} 주문이라 승인 없이 머지를 진행해요`,
     'interview-answer': async () => '인터뷰 답은 워커가 스펙과 레포를 보고 정해요',
-    'simple-approval': async ({ detail, step }) =>
-      `ship 단계(${step ?? '-'})의 단순 승인이라 컨덕터가 승인했어요: ${detail}`,
+    'simple-approval': async ({ order, detail, step }) => {
+      if (step !== DEPLOY_APPROVED_STEP)
+        return `ship 단계(${step ?? '-'})의 단순 승인이라 컨덕터가 승인했어요: ${detail}`;
+      // 운영 채팅에서 이미 받은 배포 승인이라 다시 묻지 않는다. 승인이 아직 유효한지만 본다
+      const problem = deployApprovalProblem(store, order);
+      if (problem) throw new Error(problem);
+      const approval = order!.deployApproval!;
+      return `배포 요청 ${approval.gateId}에서 승인한 ${approval.app} ${approval.environment} 배포(${approval.prRef}, ${approval.commit.slice(0, 12)})라 다시 묻지 않아요: ${detail}`;
+    },
     'manual-verification': async () => '수동 검증은 워커가 직접 돌리고 결과를 다음 보고에 남겨요',
     cleanup: async () => '정리는 워커가 직접 하고 한 일을 다음 보고에 남겨요',
     'account-switch': switchAccount,
@@ -653,8 +662,12 @@ async function intake(
   // 사람이 답글만 온 PR을 보고 재리뷰를 승인했으면 review-loop 주문으로 잇는다
   // 보관은 후속 주문이 생긴 게이트만 색인으로 옮기므로(archive.ts keepsFollowUp) 상태에 남은 게이트만 보면 된다
   for (const g of Object.values(store.snapshot.gates)) {
-    if (g.type !== 'review-manual-switch' || g.orderId || g.decision !== 'approved') continue;
-    if (!g.receipt) createReviewFollowUp(store, deps, report, g);
+    if (g.orderId || g.decision !== 'approved' || g.receipt) continue;
+    if (g.type === 'review-manual-switch') createReviewFollowUp(store, deps, report, g);
+    // 터미널 gate resolve로 승인한 배포 요청. 채팅이나 서명 승인은 영수증이 있어 결정 전달 자리에서 만든다.
+    // 전달 기록이 있으면 이미 처리했거나 새 요청이 대신한 게이트다
+    if (g.type === 'deploy-request' && !g.deliveryOutcome)
+      deliverDeployRequest(store, deps, report, g);
   }
   for (const o of store.orders()) {
     if (o.status === 'queued' && o.issueKey && !o.jiraStatus)
@@ -687,6 +700,24 @@ function createReviewFollowUp(
     { defaultScope: deps.config.defaultScope },
   );
   if (out.created) report.created.push(out.order.id);
+}
+
+function deliverDeployRequest(
+  store: ConductorStore,
+  deps: EngineDeps,
+  report: TickReport,
+  gate: Gate,
+): void {
+  const out = createApprovedDeployOrder(store, gate, { defaultScope: deps.config.defaultScope });
+  if ('problem' in out) {
+    report.warnings.push(
+      `${gate.id}: 승인한 배포 요청으로 배포 주문을 못 만들었어요. ${out.problem}`,
+    );
+    recordGateDelivery(store, gate.id, 'superseded', out.problem);
+    return;
+  }
+  if (out.created) report.created.push(out.order.id);
+  recordGateDelivery(store, gate.id, 'delivered', `배포 주문 ${out.order.id}`);
 }
 
 /** 워커가 낸 결과를 inbox에 둔다. 검증은 여기서 하고 걸리면 던진다 */
@@ -946,7 +977,7 @@ async function applyReport(
           ...(r.need.step ? { step: r.need.step } : {}),
           refs: r.refs,
         },
-        { ...policyBypass(deps), ...deps.bypass },
+        { ...policyBypass(deps, store), ...deps.bypass },
       );
       if (outcome.kind === 'bypass') {
         await sendTo(
@@ -1112,6 +1143,17 @@ async function deliverSignedDecision(
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   if (changed) {
     if (changed.replacement) report.escalated.push(changed.replacement);
+    return;
+  }
+  // 배포 요청은 받을 워커가 없다. 승인을 전하는 일이 곧 배포 주문을 한 번 만드는 일이다
+  if (gate.type === 'deploy-request') {
+    if (gate.decision !== 'approved') {
+      recordGateDelivery(store, gate.id, 'no-worker');
+      return;
+    }
+    // 새 요청이 이 범위를 대신했으면 그 표시를 덮지 않는다
+    if (gate.deliveryOutcome === 'superseded') return;
+    deliverDeployRequest(store, deps, report, gate);
     return;
   }
   if (followUp) createReviewFollowUp(store, deps, report, gate);
@@ -1604,6 +1646,14 @@ async function recordDeployTargets(
       );
       continue;
     }
+    // 승인한 배포 요청의 배포는 실행 주소가 있어야 그 환경의 배포 성공으로 본다
+    if (d.deployApproval && !d.deployResult!.ref) {
+      report.warnings.push(
+        `${d.id}: 배포 실행 주소(--deploy-ref) 없이 끝나 대상 주문에 배포 성공을 안 남겼어요. 배포를 확인했으면 deploy report로 남겨 주세요`,
+      );
+      store.updateOrder(d.id, { deploysRecordedAt: report.at });
+      continue;
+    }
     const ref = d.deployResult!.ref ?? d.id;
     let failed = false;
     for (const id of d.deploys!) {
@@ -1614,7 +1664,10 @@ async function recordDeployTargets(
         report.warnings.push(`${d.id}: 배포 대상 ${id}가 저장소에 없어 배포 성공을 안 남겼어요`);
         continue;
       }
-      if (target.status === 'done') {
+      // 운영 채팅에서 승인한 배포는 정산을 끝낸 대상에도 지라 In-QA 전환까지 잇는다.
+      // 배포 신호를 못 받고 기다림만 끝난 대상이 여기 온다. 뒤로 가는 전환은 syncJira가 막는다
+      const settled = target.status === 'done' && !!d.deployApproval && waitsForDeploy(target);
+      if (target.status === 'done' && !settled) {
         skip('이미 끝난 주문이에요');
         continue;
       }
@@ -1622,11 +1675,16 @@ async function recordDeployTargets(
         skip('배포를 기다리지 않는 유형이에요');
         continue;
       }
-      if (target.status !== 'merged') {
+      if (!settled && target.status !== 'merged') {
         report.warnings.push(
           `${d.id}: 배포 대상 ${id}가 머지된 상태가 아니라(${target.status}) 배포 성공을 안 남겼어요. ` +
             '이 배포 주문으로는 다시 안 봐요. 머지된 뒤 배포됐으면 다음 배포 주문의 --deploys에 넣거나 deploy report로 남겨 주세요',
         );
+        continue;
+      }
+      const problem = settled ? deployApprovalProblem(store, d) : undefined;
+      if (problem) {
+        report.warnings.push(`${d.id}: 끝난 대상 ${id}의 지라를 옮기지 않았어요. ${problem}`);
         continue;
       }
       try {
@@ -1640,6 +1698,15 @@ async function recordDeployTargets(
         report.errors.push(`${d.id}: 배포 대상 ${id}의 배포 신호를 못 읽었어요: ${message(err)}`);
         continue;
       }
+      if (settled) {
+        if (!(await moveJira(store, deps, report, id, 'deployed', { status: 'success', ref }))) {
+          failed = true;
+          continue;
+        }
+        if (!target.deployedAt) store.updateOrder(id, { deployedAt: report.at });
+        report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
+        continue;
+      }
       try {
         await deploy.record(id, { status: 'success', ref });
         report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
@@ -1648,7 +1715,8 @@ async function recordDeployTargets(
         report.errors.push(`${d.id}: 배포 대상 ${id}에 배포 성공을 못 남겼어요: ${message(err)}`);
       }
     }
-    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 남긴 대상은 정산으로 done이 돼 그때 건너뛴다
+    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 남긴 대상은 정산으로 done이 돼 그때 건너뛴다.
+    // 승인한 배포 요청의 주문은 done 대상도 지라 전환만 다시 확인하고 앞으로만 옮긴다
     if (!failed) store.updateOrder(d.id, { deploysRecordedAt: report.at });
   }
 }
@@ -1908,13 +1976,15 @@ async function moveJira(
   orderId: string,
   stage: OrderStage,
   signal?: Parameters<typeof syncJira>[4],
-): Promise<void> {
-  if (!deps.jira) return;
+): Promise<boolean> {
+  if (!deps.jira) return true;
   try {
     const to = await syncJira(store, orderId, stage, deps.jira, signal);
     if (to) report.jira.push({ orderId, to });
+    return true;
   } catch (err) {
     report.errors.push(`지라 전환 실패 ${orderId}: ${message(err)}`);
+    return false;
   }
 }
 

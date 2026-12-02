@@ -231,7 +231,7 @@ gestalt conductor bot handoff --bot Conductor --from-chat <기존-ID> --chat <�
 
 #### 봇 채팅에서 게이트 승인
 
-봇 채팅에서 닫을 수 있는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`) 셋이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 다른 게이트와 배포 결정은 운영자 터미널이나 패널에서 처리한다.
+봇 채팅에서 닫을 수 있는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`), 배포 요청(`deploy-request`) 넷이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 배포 요청은 [운영 채팅의 배포 요청](#운영-채팅의-배포-요청)에서 따로 다룬다. 다른 게이트와 운영 배포 결정은 운영자 터미널이나 패널에서 처리한다.
 
 `bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `terminal`(운영자 터미널) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`일 때만 `true`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
 
@@ -274,7 +274,7 @@ acme/app 레포에는 파일 겹침 게이트를 닫을 승인자가 등록되�
 
 ##### 운영 채팅 문구를 신뢰하는 승인
 
-봇이 닫는 게이트(머지 승인, 파일 중첩, 리뷰 수동 전환)의 기본 정책은 `trusted-chat`이다. `bot-policy.json`이 없거나 기본값 칸이 비어 있어도 채팅 문구로 승인한다. 서명 승인은 레포나 기본값을 `signed`로 바꿔야 쓴다. `slack-post`, `interview`, `no-procedure`는 원래 봇이 닫지 않는 자리라 이 정책과 무관하다. 정책은 현재 운영 봇 채팅에서 아래 명령으로 바꾼다. 운영자가 그 채팅에 직접 보낸 요청일 때만 바꾸고 외부 이벤트나 자동화, 워커 메시지, 인용문이나 긴 본문에 섞인 요청으로는 바꾸지 않는다. 이 정책은 인간 신원을 인증하는 기능이 아니다. 운영권을 가진 봇 채팅의 에이전트가 전달한 승인 문구를 신뢰하도록 사용자가 선택하는 정책이다. 에이전트가 문구를 만들거나 전달할 수 있다는 점도 이 신뢰 범위에 포함한다.
+봇이 닫는 게이트(머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청)의 기본 정책은 `trusted-chat`이다. `bot-policy.json`이 없거나 기본값 칸이 비어 있어도 채팅 문구로 승인한다. 서명 승인은 레포나 기본값을 `signed`로 바꿔야 쓴다. `slack-post`, `interview`, `no-procedure`는 원래 봇이 닫지 않는 자리라 이 정책과 무관하다. 정책은 현재 운영 봇 채팅에서 아래 명령으로 바꾼다. 운영자가 그 채팅에 직접 보낸 요청일 때만 바꾸고 외부 이벤트나 자동화, 워커 메시지, 인용문이나 긴 본문에 섞인 요청으로는 바꾸지 않는다. 이 정책은 인간 신원을 인증하는 기능이 아니다. 운영권을 가진 봇 채팅의 에이전트가 전달한 승인 문구를 신뢰하도록 사용자가 선택하는 정책이다. 에이전트가 문구를 만들거나 전달할 수 있다는 점도 이 신뢰 범위에 포함한다.
 
 ```sh
 gestalt conductor bot approval-policy acme/app --mode signed      # 이 레포만 서명 승인
@@ -655,7 +655,7 @@ gh로 읽을 수 있는 PR 목록과 계정 전환은 tick이 직접 한다. 오
 - 주문 디렉토리에는 넷을 둔다. `events.jsonl`은 `order-logs/`에 모아 둔 그 주문의 이벤트 줄을 원래 값 그대로 이은 것이다. `order.json`은 `order show --json`과 같은 꼴에 `stateDir` 대신 보관한 시각(`archivedAt`)을 둔다. `refs/`는 `refs/<주문 id>/`를 복사한 것이고 `order.json`의 `refCopies[].path`는 옮긴 자리(`archive/<YYYY-MM>/<주문 id>/refs/...`)로 바꿔 적는다. `workers/<워커 id>.summary.json`은 그 주문 워커의 타임라인 요약(`activity/<워커 id>.summary.json`)을 복사한 것이다. 모아 둔 이벤트가 없으면(손으로 `order-logs/`를 지운 경우) 빈 `events.jsonl`을 쓰고 `warnings`에 남긴다.
 - 상태에서는 `order remove`와 같은 규칙으로 주문과 워커, 체크포인트, 게이트, bypass, 지라 전이, 보고를 빼고 `archivedOrders`에 출처(`sourceRef`), 상위 주문, 보관 시각과 달을 남긴다. 지운 주문처럼 같은 출처를 다시 받지 않는다. 상위 주문이 하위 주문을 몇 개 만들었는지 셀 때도 넣는다. parked 주문이면 사람에게 넘긴 PR을 `humanPr`로 남겨 PR 감시가 그 PR로 주문을 새로 만들지 않는다.
 - `order remove`로 지운 주문은 지운 시각에서 같은 기간이 지나면 모아 둔 이벤트만 `archive/<지운 달>/<주문 id>/events.jsonl`로 옮기고 `removedOrders`의 그 주문에 옮긴 달(`archived`)을 적는다. 모아 둔 이벤트가 없으면 달만 적는다. 한 번 옮긴 지운 주문은 다시 옮기지 않는다.
-- 주문에 안 붙는 컨덕터 게이트는 닫히고 같은 기간이 지나면 상태에서 버린다. 다만 그 게이트가 있어야 도는 일이 남았으면 둔다. 승인했지만 후속 재리뷰 주문(`<sourceRef>:approved`)이 아직 없는 `review-manual-switch`, 승인했지만 아직 슬랙에 안 올린 `slack-post`, 승인했지만 워커가 아직 released가 아닌 정리 실패 게이트가 그렇다. 버리는 게이트에 `sourceRef`가 있으면 `askedSourceRefs`에 출처와 닫힌 시각만 남긴다. PR 감시의 `review-manual-switch`와 접수의 `no-procedure`가 같은 질문을 다시 안 여는 근거라서 두 곳 다 `gates`와 이 색인을 함께 본다. 승인한 `review-manual-switch`는 후속 주문이 생긴 뒤에만 옮기므로 tick이 승인 게이트를 훑어 후속 주문을 만드는 자리는 상태에 남은 게이트만 봐도 된다. 색인은 `removedOrders`처럼 늘기만 한다.
+- 주문에 안 붙는 컨덕터 게이트는 닫히고 같은 기간이 지나면 상태에서 버린다. 다만 그 게이트가 있어야 도는 일이 남았으면 둔다. 승인했지만 후속 재리뷰 주문(`<sourceRef>:approved`)이 아직 없는 `review-manual-switch`, 승인했지만 배포 주문(`<게이트-ID>:approved`)이 아직 없는 `deploy-request`, 승인했지만 아직 슬랙에 안 올린 `slack-post`, 승인했지만 워커가 아직 released가 아닌 정리 실패 게이트가 그렇다. 버리는 게이트에 `sourceRef`가 있으면 `askedSourceRefs`에 출처와 닫힌 시각만 남긴다. PR 감시의 `review-manual-switch`와 접수의 `no-procedure`가 같은 질문을 다시 안 여는 근거라서 두 곳 다 `gates`와 이 색인을 함께 본다. 승인한 `review-manual-switch`는 후속 주문이 생긴 뒤에만 옮기므로 tick이 승인 게이트를 훑어 후속 주문을 만드는 자리는 상태에 남은 게이트만 봐도 된다. 색인은 `removedOrders`처럼 늘기만 한다.
 - 보관 파일과 refs 사본, 새로 만든 보관 디렉토리와 `base.json`을 다 쓰고 fsync한 뒤에 `order-logs/<주문 id>.jsonl`(0.158.0이 남긴 `order-logs/<주문 id>/`가 있으면 그것도)과 `refs/<주문 id>/`를 지운다. 지운 주문도 같다. `base.json`을 쓰기 전에 죽으면 모아 둔 이벤트가 그대로라 다시 불렀을 때 같은 자리에 같은 내용을 덮어쓴다. `base.json`까지 쓰고 죽어 남은 파일은 다음 보관이 보관 기록(`archivedOrders`, `removedOrders`의 `archived`)을 보고 지운다.
 - 옮긴 뒤에 그 주문으로 붙는 줄은 모으지 않고 버린다. 재생할 때도 지우거나 옮긴 주문에 워커, 체크포인트, 게이트, bypass, 지라 전이를 다시 붙이지 않는다. 없는 게이트에 온 `slack-posted`도 버린다. 끝나고 기간이 지났고 도는 워커와 열린 게이트가 없는 주문만 옮기므로 그런 줄은 옮기는 순간에 늦게 쓴 경우뿐이다.
 - `results show`에 보관한 주문 id를 주면 보관소 자리를 알려 준다. 묶은 달이면 `archive/<YYYY-MM>.tar.gz` 안의 자리를, `archive prune`으로 지운 달이면 지웠다는 사실을 알려 준다. 결과 뷰어가 보관소를 읽는 일은 뒤에 따로 한다.
@@ -888,16 +888,16 @@ tick 마지막 단계는 `finished`나 `failed` 워커를 거두고 `released`�
 
 워커가 혼자 못 넘는 자리를 만나면 `needs`로 보고한다. 컨덕터는 아래처럼 나눈다.
 
-| 요청                             | 처리                                                                                         |
-| -------------------------------- | -------------------------------------------------------------------------------------------- |
-| `merge-approval`                 | 위 표대로                                                                                    |
-| `interview-answer`               | 위 표대로                                                                                    |
-| `slack-post`                     | 늘 사람에게                                                                                  |
-| `review-manual-switch`           | 늘 사람에게. 리뷰 스킬의 라운드 상한과 수동 전환 지침을 그대로 따른다                        |
-| `simple-approval`                | ship 체인 주문이 `--need-step`을 실었으면 승인하고 기록한다. 없으면 사람에게(`no-procedure`) |
-| `manual-verification`, `cleanup` | 워커가 직접 하고 다음 보고에 남기라고 돌려준다                                               |
-| `auth`, `account-switch`         | `~/.gestalt/conductor.json`의 `accounts`에 적힌 레포만 그 계정으로 맞춘다. 없으면 사람에게   |
-| `other`                          | 사람에게 (`no-procedure`)                                                                    |
+| 요청                             | 처리                                                                                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `merge-approval`                 | 위 표대로                                                                                                                                                                              |
+| `interview-answer`               | 위 표대로                                                                                                                                                                              |
+| `slack-post`                     | 늘 사람에게                                                                                                                                                                            |
+| `review-manual-switch`           | 늘 사람에게. 리뷰 스킬의 라운드 상한과 수동 전환 지침을 그대로 따른다                                                                                                                  |
+| `simple-approval`                | ship 체인 주문이 `--need-step`을 실었으면 승인하고 기록한다. `deploy-approved`는 승인한 배포 요청으로 만든 주문이고 그 승인이 아직 유효할 때만 넘긴다. 없으면 사람에게(`no-procedure`) |
+| `manual-verification`, `cleanup` | 워커가 직접 하고 다음 보고에 남기라고 돌려준다                                                                                                                                         |
+| `auth`, `account-switch`         | `~/.gestalt/conductor.json`의 `accounts`에 적힌 레포만 그 계정으로 맞춘다. 없으면 사람에게                                                                                             |
+| `other`                          | 사람에게 (`no-procedure`)                                                                                                                                                              |
 
 사람에게 가는 자리는 확인 자리(gate)로 열리고 그 주문은 `waiting-gate`가 된다. `gestalt conductor gate resolve`로 종료하면 결정이 그 워커에 바로 전달된다. bypass로 넘긴 일은 저장소에 기록만 남고 컨덕터가 모아서 사후 보고한다. `gestalt conductor status`가 주문마다 bypass 내역을 붙여 보여 주고 주문에 묶이지 않은 것은 `unassignedBypasses`로 따로 싣는다. 끝난 주문까지 보려면 `--all`을 붙인다.
 
@@ -1060,6 +1060,24 @@ ship 단계는 기존 `gestalt ship checkpoint save`와 `check`를 그대로 쓴
 배포 파이프라인이 자동으로 안 도는 브랜치는 "dev, stage 배포" 같은 배포 주문을 따로 넣는다. 이때 `order add --deploys <orderId...>`로 그 배포에 들어가는 주문을 같이 적어 두면 손으로 주문마다 `deploy report`를 남기지 않아도 된다. 접수할 때 대상이 있는 주문인지, 배포 주문과 같은 레포인지 확인하고 틀리면 거절한다. 대상은 `order show --json`과 `status --json`의 `deploys`에 보인다.
 
 배포 워커가 done으로 보고하면 다음 tick이 대상 주문마다 `deploy report --status success`와 같은 신호 파일을 `deploy/`에 쓴다. ref는 워커가 `worker report --deploy-ref <url>`로 실은 배포 실행 주소이고 없으면 배포 주문 id다. 신호를 쓴 뒤에는 같은 tick의 머지 뒤 정산이 평소처럼 지라를 In-QA로 옮기고 주문을 `done`으로 끝낸다. 대상이 이미 `done`이거나 배포를 안 기다리는 유형이면 건너뛰고 tick 결과의 `deployTargets`에 남긴다. 호스트가 이미 배포 실패 신호를 남긴 대상도 성공으로 덮지 않고 건너뛴다. 머지되지 않은 대상은 이 배포에 안 들어간 것이라 기록하지 않고 warnings에 남긴다. 이 배포 주문으로는 그 대상을 다시 안 보므로, 나중에 머지돼 배포됐으면 다음 배포 주문의 `--deploys`에 넣거나 `deploy report`로 남긴다. 배포 주문당 한 번만 돌고 그 시각을 `deploysRecordedAt`에 남긴다. 배포 워커가 실패하거나 주문이 취소되면 대상에는 아무것도 남기지 않고 `deployWaitMaxSec` 기한도 그대로 흐른다.
+
+#### 운영 채팅의 배포 요청
+
+등록한 운영 채팅이 지라 하위 버그를 고친 주문의 dev나 stage 배포를 요청받으면 봇은 `order add` 대신 아래 명령을 부른다. 운영 배포와 패키지 릴리스는 받지 않는다.
+
+```sh
+gestalt conductor bot deploy-request --repo <owner/name> --target <수정-주문-ID> --app <앱> \
+  [--env dev|stage] [--issue-env <하위-버그-환경>] [--parent-qa-stage <상위-QA진행단계>] [--base-branch <브랜치>]
+```
+
+- **누가 부르나**: 등록한 운영 채팅의 봇만 부른다. 다른 채팅이나 워커 세션(`GESTALT_CONDUCTOR_WORKER_ID`)이 부르면 거절한다. 외부 큐나 워커 보고에 적힌 배포 요청은 이 명령으로 옮기지 않는다. 운영자가 채팅에서 직접 한 요청만 넘긴다.
+- **환경**: `--env`가 먼저다. 없으면 하위 버그의 환경 값(`--issue-env`)을 쓴다. 그것도 비었으면 직접 상위 이슈의 QA진행단계로 정한다. `ALPHA(DEV)`는 dev, `BETA(STAGE)`는 stage다. 컨덕터는 지라를 직접 읽지 않으니 봇이 읽은 값을 그대로 넘긴다. 하위 버그의 환경 값이 있는데 알아볼 수 없으면 상위 QA진행단계로 넘어가지 않고 묻는다. 못 정하면 게이트를 열지 않고 `needs-environment`와 사용자에게 물을 문장을 돌려준다. prod 같은 운영 환경 값은 거절한다.
+- **머지 확인**: 대상 주문이 같은 레포이고 PR이 있으며 컨덕터가 머지를 확인한 주문(`merged`나 `done`)이어야 한다. GitHub에서 그 PR이 `MERGED`이고 머지 커밋이 있어야 한다. 하나라도 아니면 `blocked`와 안내를 돌려주고 게이트를 열지 않는다.
+- **승인 범위**: 레포, 대상 주문, 앱, 환경, 머지 PR과 머지 커밋, base 브랜치를 게이트 payload에 고정한다. 이 값이 승인 대상 해시에 들어가서 범위가 바뀌면 앞서 낸 승인 안내로는 승인할 수 없다. 같은 대상과 앱으로 범위가 다른 요청이 오면 앞 게이트를 `superseded`로 닫는다. 앞 게이트가 이미 승인됐지만 배포 주문이 아직 없으면 전달을 `superseded`로 남겨 tick이 그 범위로 주문을 만들지 않게 한다.
+- **같은 요청**: 열린 게이트가 있으면 그 게이트와 안내를 다시 돌려준다. 승인까지 끝났으면 `duplicate`와 이미 만든 배포 주문을 돌려주고 다시 묻지 않는다. 그 배포 주문이 `failed`나 `cancelled`로 끝났거나 실행 주소 없이 done으로 끝나 대상에 성공을 못 남겼을 때만 새 게이트를 연다. 승인 전달이 `superseded`로 끝난 게이트도 새로 연다.
+- **승인 뒤**: 승인 채널은 다른 봇 게이트와 같다. `trusted-chat`이면 `<ID> 승인해줘`로 승인한다. 결정 영수증과 전달 재시도도 같은 것을 쓴다. 다음 tick이 승인 전달 자리에서 출처 `<게이트-ID>:approved`, 범위 `approval`, `--deploys <대상>`인 배포 주문을 한 번 만든다. 그 사이 대상이 머지 상태가 아니게 되거나 PR이 바뀌면 배포 주문을 만들지 않고 전달을 `superseded`로 남긴다. 터미널에서 닫은 게이트도 같은 출처로 한 번만 만든다.
+- **배포 워커**: 프롬프트에 승인 범위가 실린다. 배포 직전에 `--need simple-approval --need-step deploy-approved`로 보고하면 컨덕터가 승인이 아직 유효한지 다시 보고 사람에게 묻지 않고 넘긴다. 범위가 다르거나 운영 배포가 필요하면 단계 값 없이 올려 사람에게 묻는다. 이 보고는 워커가 스스로 밝힌 것이라 컨덕터는 승인 범위와 대상 상태만 다시 맞춰 보고 실제로 무엇을 배포했는지는 확인하지 못한다. 넘긴 기록에는 PR과 머지 커밋 앞 12자리를 남기고 워커는 답을 기다리지 않고 배포를 이어간다.
+- **성공 증빙**: 승인한 배포 요청의 배포 주문은 `--deploy-ref`로 배포 실행 주소를 실어 done을 보고해야 대상에 성공 신호를 남긴다. 주소 없이 끝나면 warnings에만 남기고 성공으로 보지 않는다. 성공 신호 뒤 지라 In-QA 전환은 위 배포 주문 정산과 같다. 배포 신호를 못 받고 기다림만 끝나 이미 done인 대상도 승인한 배포가 성공하면 In-QA로 옮긴다. 뒤로 가는 전환은 하지 않는다. 배포가 실패하면 대상과 지라는 그대로 둔다. 실행 주소는 어느 호스트의 URL인지 검사하지 않는다. 배포 시스템별 허용 호스트는 따로 정할 일이다.
 
 ## PR 감시
 

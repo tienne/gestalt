@@ -1,6 +1,7 @@
 import { decisionOrderEffects, newId, type ConductorStore } from './store.js';
 import {
   BOT_GATE_TYPES,
+  DEPLOY_APPROVED_STEP,
   TERMINAL_ORDER_STATUSES,
   type ApprovedDeployment,
   type BypassRecord,
@@ -11,7 +12,7 @@ import {
   type Order,
   type OrcaItemSource,
   type DecisionVia,
-  type ShipApprovalStep,
+  type ApprovalStep,
 } from './types.js';
 
 /**
@@ -38,7 +39,7 @@ export type NeedDecision = { kind: 'gate'; type: GateType } | { kind: 'bypass' }
 export function classifyNeed(
   order: Order | undefined,
   need: NeedKind,
-  step?: ShipApprovalStep,
+  step?: ApprovalStep,
 ): NeedDecision {
   switch (need) {
     case 'merge-approval':
@@ -57,6 +58,9 @@ export function classifyNeed(
     case 'other':
       return { kind: 'gate', type: 'no-procedure' };
     case 'simple-approval':
+      // 운영 채팅에서 승인한 배포 범위로 만든 배포 주문만 그 배포를 다시 묻지 않는다
+      if (step === DEPLOY_APPROVED_STEP)
+        return order?.deployApproval ? { kind: 'bypass' } : { kind: 'gate', type: 'no-procedure' };
       // ship이 없는 체인의 워커가 단계 값만 붙여 오면 ship 승인이 아니다
       return step && order?.skillChain.includes('ship')
         ? { kind: 'bypass' }
@@ -73,7 +77,7 @@ export interface BypassInput {
   order?: Order;
   need: NeedKind;
   detail: string;
-  step?: ShipApprovalStep;
+  step?: ApprovalStep;
 }
 
 /** bypass 절차 하나. 한 일을 한 줄로 돌려준다. 못 하면 던진다 */
@@ -84,7 +88,7 @@ export interface NeedRequest {
   orderId?: string;
   need: NeedKind;
   detail: string;
-  step?: ShipApprovalStep;
+  step?: ApprovalStep;
   refs?: string[];
   payload?: Record<string, string>;
 }

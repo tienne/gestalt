@@ -33,6 +33,7 @@ import {
   conductorBotApprovalPolicyCommand,
   conductorBotChatOfferCommand,
   conductorBotChatDecideCommand,
+  conductorBotDeployRequestCommand,
   conductorBotDecideCommand,
   conductorBotItemDecideCommand,
   conductorBotGateCommand,
@@ -1182,6 +1183,20 @@ export function createCli(): Command {
     .addOption(stateDir())
     .action(conductorBotChatDecideCommand);
   bot
+    .command('deploy-request')
+    .description(
+      '운영 채팅이 받은 머지된 주문의 dev, stage 배포 요청을 범위를 고정한 게이트로 열고 채팅 승인 안내를 낸다',
+    )
+    .requiredOption('--repo <owner/name>', '배포할 레포')
+    .requiredOption('--target <orderId>', '배포에 들어갈 머지된 수정 주문')
+    .requiredOption('--app <name>', '배포할 앱 (android-pad 등)')
+    .option('--env <env>', '요청에 적힌 환경: dev 또는 stage')
+    .option('--issue-env <value>', '지라 하위 버그의 환경 필드 값')
+    .option('--parent-qa-stage <value>', '직접 상위 이슈의 QA진행단계 값 (ALPHA(DEV), BETA(STAGE))')
+    .option('--base-branch <ref>', '배포 워커가 갈라질 기준 브랜치')
+    .addOption(stateDir())
+    .action(conductorBotDeployRequestCommand);
+  bot
     .command('item-decide <gateId>')
     .description('Orca 항목의 답을 읽고 승인자 서명이나 공식 증빙을 확인해 게이트를 종료한다')
     .requiredOption('--item <n>', 'Orca 항목 번호')
@@ -1483,7 +1498,7 @@ export function createCli(): Command {
     .option('--need-detail <text>', '그 자리의 설명')
     .option(
       '--need-step <step>',
-      'simple-approval이 ship의 어느 단계인지: ship-draft, ship-plan, ship-ready. 없으면 사람에게 올린다',
+      'simple-approval의 단계: ship-draft, ship-plan, ship-ready, 승인한 배포 범위면 deploy-approved. 없으면 사람에게 올린다',
     )
     .option('--wait-for <text>', 'status waiting일 때 무엇을 기다리는지 (사람의 답, CI, 리뷰 등)')
     .option('--wait-until <iso>', '언제까지 기다릴 셈인지 ISO 시각')

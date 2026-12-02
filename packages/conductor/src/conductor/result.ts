@@ -3,7 +3,7 @@ import { isControlChar } from './intake.js';
 import { normalizePrRef } from './pr-ref.js';
 import {
   isNeedKind,
-  isShipApprovalStep,
+  isApprovalStep,
   isStopReason,
   isWorkerId,
   REPORT_STATUSES,
@@ -145,7 +145,7 @@ export function parseWorkerReport(raw: unknown, maxChars: number): WorkerReport 
       report.need = { kind: n['kind'], detail };
       const step = n['step'];
       if (step !== undefined) {
-        if (typeof step === 'string' && isShipApprovalStep(step)) report.need.step = step;
+        if (typeof step === 'string' && isApprovalStep(step)) report.need.step = step;
         else problems.push(`need.step을 모르겠어요: ${String(step).slice(0, 80)}`);
       }
     } else problems.push('need.kind를 모르겠어요');

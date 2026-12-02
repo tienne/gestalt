@@ -113,6 +113,21 @@ export interface Order {
   deployResult?: { at: string; ref?: string };
   /** 대상 주문에 배포 신호를 남긴 시각. 한 번만 남긴다 */
   deploysRecordedAt?: string;
+  /** 운영 채팅에서 승인한 배포 요청으로 만든 배포 주문이면 그 승인 범위. 워커가 이 범위의 배포를 다시 묻지 않는다 */
+  deployApproval?: DeployApproval;
+}
+
+/** 배포 요청 게이트가 고정한 범위. 승인 대상 해시에 그대로 들어간다 */
+export interface DeployApproval {
+  gateId: string;
+  decisionId?: string;
+  repo: string;
+  target: string;
+  app: string;
+  environment: 'dev' | 'stage';
+  prRef: string;
+  commit: string;
+  issueKey?: string;
 }
 
 export const WORKER_STATUSES = [
@@ -218,14 +233,19 @@ export const GATE_TYPES = [
   'review-manual-switch',
   'no-procedure',
   'file-overlap',
+  'deploy-request',
 ] as const;
-/** 사람 확인이 필요한 자리. no-procedure는 컨덕터가 처리 절차를 못 세운 경우고 file-overlap은 같은 레포 두 주문이 같은 파일을 많이 고친 경우다 */
+/**
+ * 사람 확인이 필요한 자리. no-procedure는 컨덕터가 처리 절차를 못 세운 경우고 file-overlap은 같은 레포 두 주문이 같은 파일을 많이 고친 경우다.
+ * deploy-request는 운영 채팅이 머지된 주문의 dev, stage 배포를 요청한 자리다. 승인하면 tick이 배포 주문을 만든다
+ */
 export type GateType = (typeof GATE_TYPES)[number];
 /** 봇 채팅에서 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리만 넣었다 */
 export const BOT_GATE_TYPES: readonly GateType[] = [
   'merge',
   'file-overlap',
   'review-manual-switch',
+  'deploy-request',
 ];
 
 /**
@@ -388,6 +408,14 @@ export function isShipApprovalStep(v: string): v is ShipApprovalStep {
   return (SHIP_APPROVAL_STEPS as readonly string[]).includes(v);
 }
 
+/** 승인한 배포 요청으로 만든 배포 주문의 워커가 그 범위의 배포를 시작하며 남기는 단계 값 */
+export const DEPLOY_APPROVED_STEP = 'deploy-approved';
+export type ApprovalStep = ShipApprovalStep | typeof DEPLOY_APPROVED_STEP;
+
+export function isApprovalStep(v: string): v is ApprovalStep {
+  return isShipApprovalStep(v) || v === DEPLOY_APPROVED_STEP;
+}
+
 export const REPORT_STATUSES = [
   'progress',
   'waiting',
@@ -408,7 +436,7 @@ export interface WorkerReport {
   prRef?: string;
   merged?: boolean;
   stopReason?: StopReason;
-  need?: { kind: NeedKind; detail: string; step?: ShipApprovalStep };
+  need?: { kind: NeedKind; detail: string; step?: ApprovalStep };
   /** status waiting일 때 무엇을 언제까지 기다리는지 */
   wait?: { reason: string; until?: string };
   /** 워커가 하위 워커가 필요하다고 판단했을 때. 컨덕터가 새 주문으로 받는다 */
@@ -441,8 +469,8 @@ export type StoredReport = Omit<WorkerReport, 'spawnRequest'> & { refCopies?: Re
 export interface BypassRecord {
   orderId?: string;
   need: NeedKind;
-  /** 워커가 적어 보낸 ship 승인 단계. 자기 신고라 사후에 볼 수 있게 남긴다 */
-  step?: ShipApprovalStep;
+  /** 워커가 적어 보낸 승인 단계. 자기 신고라 사후에 볼 수 있게 남긴다 */
+  step?: ApprovalStep;
   action: string;
   at: string;
 }
