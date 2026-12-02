@@ -1,3 +1,4 @@
+import { requestDeploy, type DeployRequestOptions } from './deploy-request-command.js';
 import { GhAccounts } from './adapters.js';
 import { readBotPolicy } from './bot-approval.js';
 import {
@@ -140,6 +141,15 @@ export async function botChatOfferCommand(
 ): Promise<CommandOutput> {
   const caller = await requireBotOperator(ctx);
   return { json: await chatOffer(ctx, caller, gateId, opts) };
+}
+
+/** `bot deploy-request` — 운영 채팅이 받은 dev, stage 배포 요청을 범위를 고정한 게이트로 열고 안내한다 */
+export async function botDeployRequestCommand(
+  ctx: Ctx,
+  opts: DeployRequestOptions,
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  return { json: await requestDeploy(ctx, caller, opts) };
 }
 
 /** `bot chat-decide` — 채팅으로 받은 승인 답을 처리한다 */
