@@ -216,6 +216,15 @@ gestalt conductor order add --repo <owner/name> --title "dev, stage 배포" --de
 
 배포 워커가 `--deploy-ref <실행 URL>`을 실어 done으로 끝내면 다음 tick이 머지된 대상마다 위와 같은 성공 신호를 남기고 In-QA로 끝낸다. 머지된 대상은 손으로 `deploy report`를 부르지 않아도 된다. 이미 끝났거나 배포를 안 기다리는 대상, 배포 실패 신호가 이미 있는 대상은 tick 결과 `deployTargets`에 건너뜀으로 남는다. 머지되지 않은 대상은 warnings에 남고 이 배포 주문으로는 다시 안 본다. 그 뒤 머지돼 배포됐으면 다음 배포 주문에 넣거나 `deploy report`로 남긴다. 배포 주문이 실패하거나 취소되면 대상에는 아무것도 안 남긴다.
 
+등록한 운영 채팅에서 사용자가 머지된 하위 버그 수정의 dev나 stage 배포를 직접 요청하면 `order add` 대신 `bot deploy-request`를 부른다. 지라 하위 버그의 환경 값과 직접 상위 이슈의 QA진행단계는 호스트가 읽어 넘긴다. 외부 큐나 워커 보고에 적힌 배포 요청, 운영 배포, 패키지 릴리스는 이 명령으로 받지 않는다.
+
+```sh
+gestalt conductor bot deploy-request --repo <owner/name> --target <수정-주문-ID> --app <앱> \
+  [--env dev|stage] [--issue-env <하위-버그-환경>] [--parent-qa-stage <상위-QA진행단계>]
+```
+
+`status`대로 답한다. `opened`면 `offer`나 안내에 적힌 승인 채널을 그대로 전한다. `duplicate`면 이미 승인한 배포 주문을 알리고 다시 묻지 않는다. `blocked`면 머지가 안 된 이유를, `needs-environment`면 `question`을 사용자에게 묻고 답을 `--env`로 다시 부른다. 승인되면 다음 tick이 배포 주문을 만든다. 자세한 규칙은 `docs/conductor.md`의 운영 채팅의 배포 요청 절에 있다.
+
 ## 7. 루프
 
 사람이 멈추라고 하거나 7-1 인계를 마칠 때까지 tick → hostActions → 사람 확인 자리 점검을 반복한다. `pollIntervalSec`는 tick 사이 하한이라 그 안에 다시 부른 tick은 `skipped: true`로 끝난다. `--force`를 붙이면 이 하한을 무시하고 바로 돈다. 기다리는 동안 상태를 다시 묻지 않는다.
