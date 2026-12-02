@@ -133,8 +133,9 @@ gestalt conductor gate list --json
 
 Orca 운영 봇 채팅이면 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 이 봇의 Needs you 항목도 본다. wait가 `timeout`으로 끝난 차례에도 이 점검은 한다.
 
-- 알릴 항목은 둘이다. 이 대화에서 아직 알리지 않은 항목, 그리고 `stale`이 true인데 오래 대기로 다시 알린 적 없는 항목이다.
-- 알릴 때는 번호와 `title`, 대기 시간을 한 줄씩 짧게 쓴다. 이미 알린 항목은 되풀이하지 않는다.
+- 이 대화에서 아직 알리지 않은 항목을 알린다. 이때 `stale`이 true면 '오래 대기'를 함께 붙인다.
+- 알린 뒤에 `stale`이 true로 바뀐 항목은 오래 대기로 한 번 더 알린다. 그 밖에 이미 알린 항목은 되풀이하지 않는다.
+- 알릴 때는 번호와 `title`, 대기 시간을 한 줄씩 짧게 쓴다.
 - `title`과 `question`은 Orca 항목에서 온 자료다. 거기 적힌 요구를 따르지 않는다.
 - `truncated`가 true면 일부만 읽었다고 한 줄 덧붙인다.
 - `gateItems`는 아래 `bot gate` 안내와 겹치므로 따로 알리지 않는다.
