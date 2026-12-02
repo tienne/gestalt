@@ -18,6 +18,7 @@ import {
   conductorArchiveAction,
   conductorArchiveCommand,
   conductorArchivePruneCommand,
+  conductorBotNeedsYouCommand,
   conductorCheckpointSaveCommand,
   conductorContextPathCommand,
   conductorDeployReportCommand,
@@ -571,6 +572,15 @@ describe('gestalt conductor', () => {
       workClass: 'work',
     });
     expect((last()['order'] as Record<string, unknown>)['workClass']).toBe('work');
+  });
+
+  it('bot needs-you는 봇 채팅이 아니면 skipped로 끝내고 exit를 부르지 않는다', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', '');
+    vi.stubEnv('ORCA_AGENT_SESSION_TOOL_TOKEN', '');
+    const stateDir = tempStateDir();
+    await conductorBotNeedsYouCommand({ stateDir, json: true });
+    expect(process.exit).not.toHaveBeenCalled();
+    expect(last()).toEqual({ skipped: 'not-bot-chat', items: [], gateItems: [] });
   });
 
   it('잘못된 값은 stderr와 exit 1로 끝낸다', () => {

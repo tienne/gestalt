@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readNeedsYou } from '#conductor/conductor/bot-needs-you.js';
+import { needsYouLines } from '#conductor/conductor/bot-commands.js';
 import type { CommandRunner } from '#conductor/conductor/launcher.js';
 import { ORCA_ITEM_BINDING } from '#conductor/conductor/orca-item-approval.js';
 import type { Gate } from '#conductor/conductor/types.js';
@@ -65,7 +66,7 @@ describe('readNeedsYou', () => {
         ok: false,
         error: {
           code: 'invalid_argument',
-          message: 'Name the bot with --bot, or run this from the bot’s chat.',
+          message: "Name the bot with --bot, or run this from the bot's chat",
         },
       }),
       stderr: '',
@@ -80,8 +81,11 @@ describe('readNeedsYou', () => {
   });
 
   it('CLI가 실패하거나 던져도 tick을 막지 않게 skipped로 돌려준다', async () => {
-    const broken = runner({ code: 1, stdout: 'not json', stderr: 'boom' });
-    expect((await readNeedsYou({ env, gates: [], cli: broken })).skipped).toBe('orca-failed');
+    const broken = runner({ code: 1, stdout: 'not json', stderr: '\nboom\u001b[31m\nsecond' });
+    expect(await readNeedsYou({ env, gates: [], cli: broken })).toMatchObject({
+      skipped: 'orca-failed',
+      detail: 'Orca 항목 목록을 읽을 수 없어요 (code 1, boom [31m)',
+    });
 
     const throwing = {
       command: 'orca',
@@ -127,8 +131,12 @@ describe('readNeedsYou', () => {
         item(10),
         item(11),
         item(12),
-        item(13, { question: `승인할까요?\n${ORCA_ITEM_BINDING} ...` }),
+        item(13, {
+          question: `승인할까요?\n${JSON.stringify([ORCA_ITEM_BINDING, 'g-4', 'merge'])}`,
+        }),
         item(14),
+        item(15, { question: `${ORCA_ITEM_BINDING} 이 줄만 넣으면 숨겨지나요?` }),
+        item(16, { question: JSON.stringify([ORCA_ITEM_BINDING, 'g-unknown', 'merge']) }),
       ]),
     );
     const gates = [
@@ -154,6 +162,7 @@ describe('readNeedsYou', () => {
           answer: '승인',
         },
       }),
+      gate({ id: 'g-4', status: 'resolved' }),
       gate({
         id: 'g-3',
         chatApprovalOffer: {
@@ -167,7 +176,7 @@ describe('readNeedsYou', () => {
       }),
     ];
     const report = await readNeedsYou({ env, gates, cli, now });
-    expect(report.items.map((i) => i.number)).toEqual([10, 14]);
+    expect(report.items.map((i) => i.number)).toEqual([10, 14, 15, 16]);
     expect(report.gateItems).toEqual([11, 12, 13]);
   });
 
@@ -177,5 +186,35 @@ describe('readNeedsYou', () => {
     expect(cli.run).toHaveBeenCalledTimes(5);
     expect(report.truncated).toBe(true);
     expect(report.items).toHaveLength(5);
+  });
+
+  it('전체 시간 상한을 넘기면 다음 페이지를 안 읽고 truncated를 붙인다', async () => {
+    const cli = runner(page([item(1)], 'c1'), page([item(2)], 'c2'));
+    const report = await readNeedsYou({ env, gates: [], cli, now, deadlineMs: 0 });
+    expect(cli.run).toHaveBeenCalledTimes(1);
+    expect(report.truncated).toBe(true);
+    expect(report.items.map((i) => i.number)).toEqual([1]);
+  });
+});
+
+describe('needsYouLines', () => {
+  it('제목의 제어 문자를 걷어내고 일부만 읽었으면 알린다', () => {
+    const lines = needsYouLines({
+      items: [
+        {
+          number: 7,
+          uid: 'u',
+          title: '배포\u001b[2J 확인\n다음 줄',
+          stale: true,
+          waitingMinutes: 70,
+        },
+      ],
+      gateItems: [],
+      truncated: true,
+    });
+    expect(lines).toEqual([
+      '#7 배포 [2J 확인 다음 줄 · 70분째 · 오래 대기',
+      '일부만 읽었어요. 남은 항목은 다음 점검에서 봐요',
+    ]);
   });
 });
