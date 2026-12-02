@@ -15,8 +15,15 @@ const PAGE_TIMEOUT_MS = 5000;
 /** 전체 읽기에 쓰는 시간. 페이지마다 따로 기다리면 다섯 페이지에 25초까지 늘어나서 한 번에 묶는다 */
 export const NEEDS_YOU_DEADLINE_MS = 10_000;
 
+/** 남은 시간이 이보다 짧으면 다음 페이지를 부르지 않는다. 불러 봐야 시간 초과로 끝난다 */
+const MIN_PAGE_MS = 1000;
+
 /** orca-failed detail 길이 상한 */
 const DETAIL_MAX = 200;
+
+/** JSON 출력에 싣는 제목과 질문 길이 상한 */
+const TITLE_MAX = 200;
+const QUESTION_MAX = 500;
 
 export interface NeedsYouItem {
   number: number;
@@ -99,9 +106,10 @@ function gateItemNumbers(gates: Gate[], botId: string): Set<number> {
 
 /**
  * 질문에 컨덕터가 실은 바인딩 줄이 있는지. 줄 하나가 통째로 itemBinding 배열이고
- * 그 게이트 id가 저장소에 있을 때만 인정한다. 남이 쓴 질문에 표식 문자열만 넣어서는 안 빠진다
+ * 게이트 id와 종류, 연 시각이 저장소의 게이트와 같을 때만 인정한다.
+ * 게이트 id는 순번이라 짐작할 수 있어서 id만으로는 남이 쓴 질문을 걸러내지 못한다
  */
-function hasGateBinding(question: string | undefined, gateIds: Set<string>): boolean {
+function hasGateBinding(question: string | undefined, gates: Map<string, Gate>): boolean {
   if (!question) return false;
   return question.split('\n').some((line) => {
     let parsed: unknown;
@@ -110,12 +118,9 @@ function hasGateBinding(question: string | undefined, gateIds: Set<string>): boo
     } catch {
       return false;
     }
-    return (
-      Array.isArray(parsed) &&
-      parsed[0] === ORCA_ITEM_BINDING &&
-      typeof parsed[1] === 'string' &&
-      gateIds.has(parsed[1])
-    );
+    if (!Array.isArray(parsed) || parsed[0] !== ORCA_ITEM_BINDING) return false;
+    const gate = typeof parsed[1] === 'string' ? gates.get(parsed[1]) : undefined;
+    return gate !== undefined && parsed[2] === gate.type && parsed[3] === gate.openedAt;
   });
 }
 
@@ -171,6 +176,7 @@ function parseItem(row: unknown, now: number, staleMs: number): NeedsYouItem | u
  * 지금 봇 채팅의 봇 항목 중 Needs you 상태를 읽는다. 읽기만 하고 아무것도 쓰지 않는다.
  * 봇 채팅이 아니거나 Orca CLI가 없거나 호출이 실패하면 던지지 않고 skipped로 돌려준다.
  * 게이트 승인 질문에 쓴 항목은 bot gate 안내와 겹치므로 뺀다. `gates`에는 닫힌 게이트까지 넘긴다.
+ * 제목과 질문은 Orca 항목에서 온 글이라 제어 문자를 걷어내고 한 줄로 접어 싣는다.
  */
 export async function readNeedsYou(input: {
   env: NodeJS.ProcessEnv;
@@ -196,11 +202,19 @@ export async function readNeedsYou(input: {
   try {
     for (let page = 0; ; page++) {
       const left = deadline - Date.now();
-      if (page > 0 && left <= 0) {
+      if (page > 0 && left < MIN_PAGE_MS) {
         truncated = true;
         break;
       }
-      const result = await listPage(cli, cursor, Math.max(1, Math.min(PAGE_TIMEOUT_MS, left)));
+      let result: Record<string, unknown>;
+      try {
+        result = await listPage(cli, cursor, Math.max(1, Math.min(PAGE_TIMEOUT_MS, left)));
+      } catch (error) {
+        // 앞 페이지를 이미 읽었으면 그 항목은 살리고 일부만 읽은 것으로 끝낸다
+        if (page === 0) throw error;
+        truncated = true;
+        break;
+      }
       if (!bot && typeof result['botId'] === 'string')
         bot = {
           id: result['botId'],
@@ -226,17 +240,22 @@ export async function readNeedsYou(input: {
   }
 
   const fromGates = bot ? gateItemNumbers(gates, bot.id) : new Set<number>();
-  const gateIds = new Set(gates.map((g) => g.id));
+  const byId = new Map(gates.map((g) => [g.id, g]));
   const items: NeedsYouItem[] = [];
   const gateItems: number[] = [];
   for (const row of rows) {
     const item = parseItem(row, now, staleMs);
     if (!item) continue;
-    if (fromGates.has(item.number) || hasGateBinding(item.question, gateIds)) {
+    if (fromGates.has(item.number) || hasGateBinding(item.question, byId)) {
       gateItems.push(item.number);
       continue;
     }
-    items.push(item);
+    // 바인딩 판정은 줄 단위라 원문으로 하고 내보낼 때만 한 줄로 접는다
+    items.push({
+      ...item,
+      title: oneLine(item.title, TITLE_MAX),
+      ...(item.question ? { question: oneLine(item.question, QUESTION_MAX) } : {}),
+    });
   }
   return {
     ...(bot ? { bot } : {}),
