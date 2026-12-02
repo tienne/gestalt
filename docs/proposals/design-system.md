@@ -135,7 +135,7 @@
 - 카드를 쓰는 기준이 없어서 같은 카드가 화면마다 다르다. 모서리는 영상 요약 10px(`render-html.ts:721`), 로컬 PR 8px(`html-generator.ts:98`), 컨덕터 8px(`html.ts:121`)이고 바탕은 영상 요약과 로컬 PR만 `--card`를 칠한다.
 - 경계가 이중이다. 컨덕터 카드 본문은 카드 테두리 안에 `border-top`을 한 번 더 긋는다(`html.ts:125`). 로컬 PR 스레드는 왼쪽 선(`html-generator.ts:107`)과 댓글 사이 점선(`:108`)을 같이 쓴다.
 
-제안 토큰: `--gestalt-radius-sm`(4px), `-md`(8px), `-lg`(12px), `-pill`(999px). 지금 쓰는 14개 값 중 8px(49번), 6px(39번), 10px(34번), 4px(25번), 999px(23번)이 대부분이라 6px과 10px을 어디로 붙일지가 남는다([열린 질문](#열린-질문) 2번).
+제안 토큰(primitive): `--gestalt-radius-sm`(4px), `-md`(8px), `-lg`(12px), `-full`(999px). 화면이 읽는 semantic은 역할 이름으로 `--gestalt-radius-control`(sm), `-card`(md), `-overlay`(lg), `-pill`(full)을 둔다. 지금 쓰는 14개 값 중 8px(49번), 6px(39번), 10px(34번), 4px(25번), 999px(23번)이 대부분이라 6px과 10px을 어디로 붙일지가 남는다([열린 질문](#열린-질문) 2번).
 
 ### 2. 토큰 층
 
@@ -165,11 +165,16 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 | 간격         | `space-half`, `1`~`8`         | `--gestalt-gap-inline`, `--gestalt-gap-stack`, `--gestalt-gap-section` | 없음. `gap` 12개 값                                                                                                                        |
 | 글자 크기    | 11, 12, 13, 14, 16, 20, 24px  | `--gestalt-text-caption`, `-body`, `-title`                            | 없음. px 19개, em과 rem 45개                                                                                                               |
 | 글꼴         | sans, mono 두 벌              | `--gestalt-font-sans`, `--gestalt-font-mono`                           | sans 스택이 화면마다 다르다. 영상 요약은 Pretendard를 넣고(`render-html.ts:611`) 로컬 PR은 빼고 `system-ui`를 쓴다(`html-generator.ts:60`) |
-| 모서리       | 4, 8, 12, 999px               | `--gestalt-radius-control`, `-card`, `-pill`                           | 없음. 14개 값                                                                                                                              |
+| 모서리       | `sm`, `md`, `lg`, `full`      | `--gestalt-radius-control`, `-card`, `-overlay`, `-pill`               | 없음. 14개 값                                                                                                                              |
 | 높이(그림자) | 두 단계                       | `--gestalt-shadow-raised`, `-overlay`                                  | 없음. `rgba()` 직접 적음                                                                                                                   |
 | 셋째 표면    | 해석기가 섞어서 만듦          | `--gestalt-color-surface-raised`, `-border-strong`                     | 구조도와 다이어리가 각자 `color-mix`로 만듦                                                                                                |
+| 포커스 색    | 해석기가 강조색에서 만듦      | `--gestalt-color-focus`                                                | 없음. 영상 요약과 로컬 PR이 `--accent`를 바로 쓴다                                                                                         |
 | 범주색       | 노드 종류와 제품 브릭 색 원색 | `--gestalt-color-category-<n>-text`, `-fill`                           | 구조도 팩마다 hex. 대비 검사 밖                                                                                                            |
 | 선           | 1, 1.5, 2.5px                 | `--gestalt-stroke-*`                                                   | 없음                                                                                                                                       |
+
+이름은 층마다 규칙을 하나로 맞춘다. primitive는 크기(`sm`, `md`, `lg`, `full`)나 숫자 단계로, semantic은 역할(`control`, `card`, `overlay`, `pill`)로 짓는다. 같은 이름이 두 층에 나오지 않게 한다.
+
+셋째 표면과 `border-strong`, `focus`는 색 역할이라 해석기에 더하고 `CONTRAST_RULES`에 기준을 건다. `border-strong`과 `focus`는 3:1, `surface-raised` 위 글자는 4.5:1이다.
 
 새 토큰도 색처럼 TS 상수로 두고 `defaultThemeCss()`(`css.ts:15`)와 `digestThemeCss()`(`theme-color.ts:36`)가 `:root`에 같이 깐다. 색과 달리 테마에 따라 바뀌지 않으니 해석기를 거치지 않는다.
 
@@ -202,7 +207,18 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 브랜드 색과 남의 페이지에 넣는 그림 32개는 줄일 대상이 아니다. 허용 목록에 이유를 달아 남긴다. 나머지 83개는 PR 단위로 옮긴다([8. 실행 순서](#8-실행-순서)).
 
-3자리 hex 15개와 `rgba()` 28줄은 분류 범위 밖으로 두었다. 대부분 플레이어 위 반투명 검정(`render-html.ts:622`~`630`)과 흰 바탕 고정(`render-lens.ts:369`, `html-theme.ts:993`)이다. 검사가 생기면 같이 허용 목록에 올리고 그림자 토큰과 `paper-*`가 들어오는 PR에서 줄인다.
+6자리 밖의 값도 검사가 잡는다. 3자리 hex 15개, 4자리 hex 1개, `rgba()` 33개(28줄)다. 1번 PR에서 6자리와 같이 허용 목록에 올리고 아래처럼 줄인다.
+
+| 갈래                        | 개수 | 값과 자리                                                                                                                                                                     | 줄이는 PR                         |
+| --------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 그림자                      | 29   | `rgba(0,0,0,.04~.55)`. 구조도 `--shadow-*`(`html-theme.ts:247`~`257`), 다이어리(`theme-diary.ts`), 렌즈, PRD, 리서치, `.pop`                                                  | 6번 그림자 토큰 적용              |
+| 흰 바탕 고정                | 10   | `#fff` 8개(`render-lens.ts`, `render-widgets.ts:268`, `html-theme.ts:435`, `:960`, `:993`, `:995`), `#555`(`theme-diary.ts:15`), `rgba(255,255,255,.8)`(`render-lens.ts:371`) | 5번 `paper-*`                     |
+| 영상 위 고정색              | 6    | 플레이어 바탕 `#000` 2개, 그 위 글자 `#fff` 2개, 반투명 검정 `rgba(0,0,0,.6)` 2개(`render-html.ts:616`~`630`)                                                                 | 5번 `media-*`                     |
+| 대화상자 뒷배경             | 2    | `rgba(0,0,0,.5)`(`render-html.ts:755`), `#0009`(`render-slides.ts:59`)                                                                                                        | 10번 대화상자                     |
+| 채운 브릭 위 글자           | 1    | `#fff`(`html-theme.ts:397`)                                                                                                                                                   | 4번 범주색 (`category-*-on-fill`) |
+| 남의 페이지 DOM에 넣는 그림 | 1    | `#fff`(`pii-dom.ts:51`)                                                                                                                                                       | 남긴다 (`external-dom`)           |
+
+영상 위 색은 테마와 상관없이 영상 바탕이 검정이라 `paper-*`처럼 고정 토큰 `media-bg`, `media-text`, `media-scrim`으로 둔다. 이렇게 나누면 마지막에 허용 목록에는 `brand` 28개와 `external-dom` 5개(6자리 4개와 3자리 1개)만 남는다.
 
 ### 4. 공통 컴포넌트 후보
 
@@ -255,11 +271,10 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 #### 토큰과 잇기
 
-컴포넌트는 2절의 semantic 토큰만 읽고 숫자를 직접 적지 않는다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다.
+컴포넌트는 2절의 semantic 토큰만 읽고 숫자를 직접 적지 않는다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다. 모서리는 semantic에 이미 역할 이름(`--gestalt-radius-control`, `-overlay`)이 있어서 component 토큰을 따로 두지 않는다. 버튼과 입력칸, 선택은 `--gestalt-radius-control`을, 대화상자와 팝오버는 `--gestalt-radius-overlay`를 바로 읽는다.
 
 | component 토큰                 | 값                                          | 쓰는 곳                                                         |
 | ------------------------------ | ------------------------------------------- | --------------------------------------------------------------- |
-| `--gestalt-control-radius`     | `--gestalt-radius-sm`                       | 버튼, 입력칸, 선택                                              |
 | `--gestalt-control-height`     | 28px (`render-html.ts:662`의 `min-height`)  | 버튼, 입력칸, 선택, 토글 묶음                                   |
 | `--gestalt-control-pressed-bg` | `--gestalt-color-accent-fill`               | 토글 묶음, 탭                                                   |
 | `--gestalt-focus-ring`         | `2px solid --gestalt-color-focus`, 2px 띄움 | 포커스 링 (모든 조작 요소)                                      |
@@ -267,7 +282,6 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 | `--gestalt-layer-popover`      | 30                                          | 팝오버. z-index 1, 15, 20, 30이 흩어진 것을 단계로 모은다       |
 | `--gestalt-layer-dialog`       | 40                                          | 대화상자. 팝오버보다 위                                         |
 | `--gestalt-dialog-backdrop`    | 검정 50% (`rgba(0,0,0,.5)`)                 | 대화상자 뒷배경. 두 벌의 `.5`와 `#0009`(약 .56)를 하나로 모은다 |
-| `--gestalt-dialog-radius`      | `--gestalt-radius-lg`                       | 대화상자                                                        |
 
 포커스 링은 컴포넌트가 아니라 기반 규칙으로 `UI_CSS` 맨 앞에 `:focus-visible` 하나로 깐다. 그러면 컨덕터처럼 빠뜨린 화면도 `UI_CSS`만 넣으면 키보드 초점이 보인다.
 
@@ -319,21 +333,22 @@ ESLint의 `no-restricted-syntax`로 문자열 리터럴과 템플릿 조각을 �
 
 PR 하나가 한 가지만 바꾸고 각 PR이 끝나면 허용 목록 숫자가 줄어든다.
 
-| 순서 | PR                                            | 하는 일                                                                                                                          | hex 변화        |
-| ---- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| 1    | `verify:design-tokens`와 허용 목록            | 검사 스크립트, 허용 목록(지금 값 전부), 테스트, postbuild 연결, `CLAUDE.md`와 `docs/nx.md` 한 줄씩. 화면은 안 바뀐다             | 115 그대로 등록 |
-| 2    | 간격, 글자, 모서리, 그림자, 선 토큰           | design-system에 상수와 CSS 변수만 더한다. 쓰는 곳은 안 바꾼다                                                                    | 0               |
-| 3    | 해석기 `onFill` 공개                          | `presentation.ts:306`의 중복 계산을 해석기 API로 바꾼다                                                                          | −4              |
-| 4    | 범주색 토큰                                   | `theme/category.ts`와 대비 규칙을 더하고 `render-classes.ts`부터 옮긴다. 팩 셋과 `PRODUCT_PALETTE`는 같은 PR이나 바로 뒤 PR      | −74             |
-| 5    | `paper-*` 토큰                                | 폴라로이드, PDF 페이지 번호, 아이콘 타일. 3자리 `#fff`와 흰 바탕 `rgba()`도 같이 줄인다                                          | −5              |
-| 6    | 상태 배지 공통화                              | `.vs-badge` 기준으로 모양을 하나로 정하고 로컬 PR 상태 표를 `status.ts`에 더한다. 세 화면을 옮긴다                               | 0               |
-| 7    | 카드, 표 공통화                               | 폐합 규칙에 맞춰 카드 변형(접기, 강조)을 정하고 세 화면을 옮긴다                                                                 | 0               |
-| 8    | 일반 UI 기반                                  | `ui/`에 포커스 링, 버튼, 토글 묶음, 입력칸과 선택을 두고 세 화면을 옮긴다. 컨덕터 포커스 링과 `.work-retry` 모양이 여기서 생긴다 | 0               |
-| 9    | 대화상자, 접기, 팝오버, 링크, 코드, 상태 표시 | `DIALOG_JS`와 `POPOVER_JS`를 떼어 내고 대화상자 두 벌부터 옮긴 뒤 나머지 일반 UI를 옮긴다                                        | 0               |
-| 10   | 문서 토큰, 컴포넌트 페이지                    | `docs-site.ts`에 페이지 두 개와 라이트, 다크 나란히 보기, `verify.ts` 문제 항목                                                  | 0               |
-| 11   | 별칭 정리                                     | `DIGEST_VAR_BRIDGE`, 구조도 `ROLE_TOKENS`, 다이어리 `.is-diary`의 겹치는 이름을 하나로 모은다                                    | 0               |
+| 순서 | PR                                            | 하는 일                                                                                                                                                           | hex 변화        |
+| ---- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 1    | `verify:design-tokens`와 허용 목록            | 검사 스크립트, 허용 목록(지금 값 전부), 테스트, postbuild 연결, `CLAUDE.md`와 `docs/nx.md` 한 줄씩. 화면은 안 바뀐다                                              | 164 그대로 등록 |
+| 2    | 간격, 글자, 모서리, 그림자, 선, 색 역할 토큰  | design-system에 상수와 CSS 변수만 더한다. 해석기에 `surface-raised`, `border-strong`, `focus` 역할과 대비 기준도 더한다. 쓰는 곳은 안 바꾼다                      | 0               |
+| 3    | 해석기 `onFill` 공개                          | `presentation.ts:306`의 중복 계산을 해석기 API로 바꾼다                                                                                                           | −4              |
+| 4    | 범주색 토큰                                   | `theme/category.ts`와 대비 규칙을 더하고 `render-classes.ts`부터 옮긴다. 팩 셋과 `PRODUCT_PALETTE`는 같은 PR이나 바로 뒤 PR                                       | −75             |
+| 5    | `paper-*`, `media-*` 토큰                     | 폴라로이드, PDF 페이지와 페이지 번호, 아이콘 타일, 영상 플레이어. 아이콘 타일의 `0.15s` 전환(`html-theme.ts:961`)도 모션 토큰으로 바꾼다                          | −21             |
+| 6    | 그림자 토큰 적용                              | 구조도 `--shadow-*`와 화면마다 적은 `box-shadow`를 `--gestalt-shadow-raised`, `-overlay`로 옮긴다                                                                 | −29             |
+| 7    | 상태 배지 공통화                              | `.vs-badge` 기준으로 모양을 하나로 정하고 로컬 PR 상태 표를 `status.ts`에 더한다. 세 화면을 옮긴다                                                                | 0               |
+| 8    | 카드, 표, 탭 공통화                           | 폐합 규칙에 맞춰 카드 변형(접기, 강조)을 정하고 세 화면을 옮긴다. `--chip`을 `surface-raised`에 이어 카드와 칩을 가른다. 탭은 영상 요약과 컨덕터 두 화면을 옮긴다 | 0               |
+| 9    | 일반 UI 기반                                  | `ui/`에 포커스 링, `.sr-only`, 버튼, 토글 묶음, 입력칸과 선택을 두고 세 화면을 옮긴다. 컨덕터 포커스 링과 `.work-retry` 모양이 여기서 생긴다                      | 0               |
+| 10   | 대화상자, 접기, 팝오버, 링크, 코드, 상태 표시 | `DIALOG_JS`와 `POPOVER_JS`를 떼어 내고 대화상자 두 벌부터 옮긴 뒤 나머지 일반 UI를 옮긴다                                                                         | −2              |
+| 11   | 문서 토큰, 컴포넌트 페이지                    | `docs-site.ts`에 페이지 두 개와 라이트, 다크 나란히 보기, `verify.ts` 문제 항목                                                                                   | 0               |
+| 12   | 별칭 정리                                     | `DIGEST_VAR_BRIDGE`, 구조도 `ROLE_TOKENS`, 다이어리 `.is-diary`의 겹치는 이름을 하나로 모은다                                                                     | 0               |
 
-4번까지 끝나면 허용 목록에는 `brand` 28개와 `external-dom` 4개, `pending` 5개(5번 대상)가 남고 5번 뒤에는 `pending`이 0이 된다. 토큰을 실제로 화면에 쓰는 일(6, 7, 8, 9번)은 검사와 토큰이 먼저 들어간 뒤에 해야 옮기는 동안 새 하드코딩이 안 생긴다.
+hex 변화는 6자리와 6자리 밖 값을 합친 개수다. 1번에서 164개(6자리 115, 3자리 15, 4자리 1, `rgba()` 33)를 올리고 10번이 끝나면 `brand` 28개와 `external-dom` 5개만 남는다. 토큰을 실제로 화면에 쓰는 일(7번부터 10번)은 검사와 토큰이 먼저 들어간 뒤에 해야 옮기는 동안 새 하드코딩이 안 생긴다.
 
 ## 열린 질문
 
