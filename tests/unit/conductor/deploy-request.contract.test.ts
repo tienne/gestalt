@@ -7,7 +7,10 @@ import {
 } from '../../../src/cli/commands/conductor.js';
 import { BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
-import { resolveDeployEnvironment } from '#conductor/conductor/deploy-request.js';
+import {
+  deployApprovalProblem,
+  resolveDeployEnvironment,
+} from '#conductor/conductor/deploy-request.js';
 import { inboxDirOf, tick, writeReport, type EngineDeps } from '#conductor/conductor/engine.js';
 import { resolveGate } from '#conductor/conductor/gates.js';
 import type { DeploySignal, JiraClient } from '#conductor/conductor/jira.js';
@@ -538,6 +541,31 @@ describe('승인 뒤 배포 주문', () => {
     expect(again.gateId).not.toBe(opened.gateId);
   });
 
+  it('전달까지 끝난 승인의 배포 주문이 사라지면 같은 범위를 다시 요청받는다', async () => {
+    const { store, target, opts, deployOrder, opened } = await approvedDeploy();
+    const workerId = store.order(deployOrder.id)!.workerId!;
+    store.updateWorker(workerId, { status: 'released' });
+    store.updateOrder(deployOrder.id, { status: 'done' });
+    store.removeOrder(deployOrder.id);
+    const again = await request(opts, {}, target.id);
+    expect(again).toMatchObject({ status: 'opened', reused: false });
+    expect(again.gateId).not.toBe(opened.gateId);
+  });
+
+  it('같은 범위를 새로 승인했으면 옛 배포 주문의 배포 시작은 옛 승인으로 넘기지 않는다', async () => {
+    const { store, target, opts, deps, deployOrder } = await approvedDeploy();
+    workerReport(store, deps, {
+      workerId: store.order(deployOrder.id)!.workerId!,
+      status: 'failed',
+      summary: '배포 실패',
+    });
+    await tick(store, deps, { force: true });
+    const again = await request(opts, {}, target.id);
+    await conductorBotChatDecideCommand({ ...opts, message: `${again.gateId} 승인해줘` });
+    store.reload();
+    expect(deployApprovalProblem(store, store.order(deployOrder.id))).toContain(again.gateId);
+  });
+
   it('승인만 나고 배포 주문이 아직 없는 옛 범위는 새 요청이 대신해 주문을 만들지 않는다', async () => {
     const { store, target, opts } = fixture();
     const dev = await request(opts, {}, target.id);
@@ -575,20 +603,26 @@ describe('승인 뒤 배포 주문', () => {
     expect(store.openGates(deployOrder.id)).toEqual([]);
   });
 
-  it('배포 신호 없이 정산이 끝난 대상도 승인한 배포가 성공하면 하위 버그를 In-QA로 옮긴다', async () => {
-    const { store, target, opts } = fixture({ status: 'done' });
-    const opened = await request(opts, {}, target.id);
-    await conductorBotChatDecideCommand({ ...opts, message: `${opened.gateId} 승인해줘` });
-    store.reload();
-    const { deps, moves } = engineDeps();
-    await tick(store, deps, { force: true });
-    const deployOrder = store.orders().find((o) => o.deploys?.includes(target.id))!;
-    workerReport(store, deps, {
-      workerId: store.order(deployOrder.id)!.workerId!,
+  /** 정산을 끝낸 대상에 승인한 배포 주문을 만들고 워커가 실행 주소와 함께 done을 보고한 상태 */
+  async function settledDeploy() {
+    const fx = fixture({ status: 'done' });
+    const opened = await request(fx.opts, {}, fx.target.id);
+    await conductorBotChatDecideCommand({ ...fx.opts, message: `${opened.gateId} 승인해줘` });
+    fx.store.reload();
+    const e = engineDeps();
+    await tick(fx.store, e.deps, { force: true });
+    const deployOrder = fx.store.orders().find((o) => o.deploys?.includes(fx.target.id))!;
+    workerReport(fx.store, e.deps, {
+      workerId: fx.store.order(deployOrder.id)!.workerId!,
       status: 'done',
       summary: '배포했어요',
       deployRef: deployUrl,
     });
+    return { ...fx, ...e, opened, deployOrder };
+  }
+
+  it('배포 신호 없이 정산이 끝난 대상도 승인한 배포가 성공하면 하위 버그를 In-QA로 옮긴다', async () => {
+    const { store, target, deps, moves, deployOrder } = await settledDeploy();
     const r = await tick(store, deps, { force: true });
     expect(r.deployTargets).toContainEqual({
       deployOrderId: deployOrder.id,
@@ -597,5 +631,25 @@ describe('승인 뒤 배포 주문', () => {
     });
     expect(moves).toContainEqual({ key: 'APP-1', to: 'In-QA' });
     expect(store.order(target.id)).toMatchObject({ status: 'done', jiraStatus: 'In-QA' });
+  });
+
+  it('정산이 끝난 대상에 배포 실패 신호가 있으면 지라를 옮기지 않는다', async () => {
+    const { store, target, deps, moves, signals } = await settledDeploy();
+    signals.set(target.id, { status: 'failed', ref: deployUrl });
+    await tick(store, deps, { force: true });
+    expect(moves.filter((m) => m.to === 'In-QA')).toEqual([]);
+  });
+
+  it('정산이 끝난 대상의 지라 전환이 실패하면 다음 tick에 다시 옮긴다', async () => {
+    const { store, target, deps, moves, deployOrder } = await settledDeploy();
+    const transition = deps.jira!.transition;
+    deps.jira = { transition: async () => Promise.reject(new Error('지라 응답 없음')) };
+    const first = await tick(store, deps, { force: true });
+    expect(first.errors.some((e) => e.includes('지라 전환 실패'))).toBe(true);
+    expect(store.order(deployOrder.id)?.deploysRecordedAt).toBeUndefined();
+    deps.jira = { transition };
+    await tick(store, deps, { force: true });
+    expect(moves).toContainEqual({ key: 'APP-1', to: 'In-QA' });
+    expect(store.order(target.id)?.jiraStatus).toBe('In-QA');
   });
 });
