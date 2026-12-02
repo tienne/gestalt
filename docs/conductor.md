@@ -207,6 +207,8 @@ gestalt conductor status --json
 
 Orca의 `bot new-chat`은 기존 홈을 닫는다. 운영을 이어가면서 홈을 교체하려면 별도 채팅으로 먼저 운영권을 넘긴다. 새 홈이 열려 준비된 뒤 별도 채팅에서 다시 운영권을 넘긴다.
 
+봇 채팅에서 도는 컨덕터는 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 그 봇의 Orca 항목 중 Needs you 상태인 것을 읽는다. 내부에서 `orca bot item list --status needs-you`를 `--bot` 없이 불러 지금 채팅의 봇 항목을 모두 받고 `nextCursor`가 있으면 다섯 페이지까지 이어 읽는다. 게이트 안내(`chat-offer --item`)나 항목 답 승인(`item-decide`)에 쓴 항목과 질문에 `gestalt/orca-item/v1` 줄이 있는 항목은 `bot gate` 안내와 겹치므로 `items`에서 빼고 `gateItems`에 번호만 남긴다. 마지막 활동에서 60분이 지난 항목은 `stale`이 true다. 봇 채팅이 아니거나 Orca CLI가 없거나 호출이 실패하면 `skipped`(`not-bot-chat`, `no-orca`, `orca-failed`)를 싣고 종료 코드 0으로 끝나 감시를 막지 않는다. 이 명령은 읽기만 하고 운영권을 묻지 않는다. tick 안에 넣지 않은 건 Orca 호출이 최대 페이지 수만큼 5초씩 걸릴 수 있어 그 시간을 tick 잠금에 얹지 않으려는 이유다. 플러그인 호스트 API의 `agents.list`와 `agent.status.changed`는 터미널 pane만 다루고 봇은 채팅으로 돌아서 이 경로로는 Needs you를 감지하지 못한다.
+
 #### 정기 자동화와 운영권을 함께 인계
 
 운영자 터미널에서 `orca bot chats --bot <봇> --json`, `orca automations list --json`, `orca automations show <자동화-ID> --json`으로 두 채팅과 기존 정기 자동화를 찾는다. 새 채팅이 인계 메모를 받았는지 확인한 뒤 기존 채팅의 마지막 tick과 후속 작업을 마친다. 다음 명령에 정기 점검의 기존 ID를 지정하고 미리보기에 나온 현재 책임 채팅, 자동화 대상, 주기와 다음 실행을 확인한다.
