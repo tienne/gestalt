@@ -223,6 +223,7 @@ export function deployApprovalProblem(
         g.id !== gate.id &&
         g.type === 'deploy-request' &&
         g.decision === 'approved' &&
+        g.deliveryOutcome !== 'superseded' &&
         g.payload?.['scopeKey'] === gate.payload?.['scopeKey'] &&
         g.openedAt > gate.openedAt,
     );

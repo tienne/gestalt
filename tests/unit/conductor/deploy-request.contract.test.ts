@@ -11,7 +11,13 @@ import {
   deployApprovalProblem,
   resolveDeployEnvironment,
 } from '#conductor/conductor/deploy-request.js';
-import { inboxDirOf, tick, writeReport, type EngineDeps } from '#conductor/conductor/engine.js';
+import {
+  inboxDirOf,
+  recordGateDelivery,
+  tick,
+  writeReport,
+  type EngineDeps,
+} from '#conductor/conductor/engine.js';
 import { resolveGate } from '#conductor/conductor/gates.js';
 import type { DeploySignal, JiraClient } from '#conductor/conductor/jira.js';
 import type { Launcher, LaunchSpec } from '#conductor/conductor/launcher.js';
@@ -564,6 +570,8 @@ describe('승인 뒤 배포 주문', () => {
     await conductorBotChatDecideCommand({ ...opts, message: `${again.gateId} 승인해줘` });
     store.reload();
     expect(deployApprovalProblem(store, store.order(deployOrder.id))).toContain(again.gateId);
+    recordGateDelivery(store, again.gateId, 'superseded', '대상이 바뀌었어요');
+    expect(deployApprovalProblem(store, store.order(deployOrder.id))).toBeUndefined();
   });
 
   it('승인만 나고 배포 주문이 아직 없는 옛 범위는 새 요청이 대신해 주문을 만들지 않는다', async () => {

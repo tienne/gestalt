@@ -1715,7 +1715,8 @@ async function recordDeployTargets(
         report.errors.push(`${d.id}: 배포 대상 ${id}에 배포 성공을 못 남겼어요: ${message(err)}`);
       }
     }
-    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 남긴 대상은 정산으로 done이 돼 그때 건너뛴다
+    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 남긴 대상은 정산으로 done이 돼 그때 건너뛴다.
+    // 승인한 배포 요청의 주문은 done 대상도 지라 전환만 다시 확인하고 앞으로만 옮긴다
     if (!failed) store.updateOrder(d.id, { deploysRecordedAt: report.at });
   }
 }
