@@ -229,25 +229,27 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 4절의 배지, 카드, 표, 탭만 옮기면 버튼과 입력칸, 접기, 팝오버는 화면마다 계속 따로 짜인다. 세 화면과 공통 CSS에서 같은 일을 하는 조각을 더 찾아보면 아래와 같다.
 
-| 컴포넌트                     | 지금 있는 자리                                                                                                                                                                                      | 어긋난 것                                                                                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 버튼                         | 영상 요약 `.tools button`(`render-html.ts:659`), 시각화 조작 `.vs-ctl button`(`css.ts:47`), 테마 팝업 버튼(`graph-theme.ts:11`), 컨덕터 `.work-retry`(`html.ts:550`)                                | 모서리가 6px, 8px로 다르다. 컨덕터 다시 읽기 버튼은 CSS가 없어 브라우저 기본 모양이다                                           |
-| 토글 버튼 묶음               | 리포트 고르기 `.report-bar`(`render-html.ts:668`), 원문 보기 `.doc-bar`(`render-lens.ts:365`), 위젯 `.w-toggle`(`render-widgets.ts:271`), 테마 자동 버튼(`render-html.ts:663`, `graph-theme.ts:12`) | 같은 `aria-pressed` 묶음을 다섯 번 적었다. 넷은 강조색으로 채우고 테마 팝업만 테두리와 글자색으로 눌린 상태를 보인다            |
-| 입력칸과 선택                | 영상 요약 `select`(`render-html.ts:662`, `:670`), 컨덕터 필터 `select, input`(`html.ts:90`), 테마 팝업 `select`(`graph-theme.ts:11`)                                                                | 모서리 6px과 4px, 바탕 `--card`와 `--bg`가 섞여 있다                                                                            |
-| 접기                         | 렌즈 원문 보기와 맥락 카드(`render-lens.ts:409`, `:418`), 컨덕터 카드(`html.ts:122`), 테마 팝업(`graph-theme.ts:6`)                                                                                 | 모두 `<details>`를 쓰지만 `summary` 모양과 열림 표시가 제각각이다                                                               |
-| 팝오버                       | 테마 팝업(`graph-theme.ts:9`, z-index 30), 영상 요약 근거 팝오버 `.pop`(`render-html.ts:805`, z-index 20), 더 만들기 메뉴(`render-html.ts:693`)                                                     | 그림자와 z-index를 각자 적었다. 닫기 동작(Escape, 바깥 클릭)은 `THEME_SWITCH_JS`(`theme-color.ts:110`~`111`)에만 있다           |
-| 포커스 링                    | 로컬 PR 링크(`html-generator.ts:68`), 시각화(`css.ts:39`), 영상 요약 도식(`render-html.ts:746`)                                                                                                     | 컨덕터에는 키보드 포커스 표시가 없다. `.card.focus`(`html.ts:123`)는 주소로 고른 카드를 표시하는 앱 상태라 키보드 초점과 다르다 |
-| 링크                         | 로컬 PR(`html-generator.ts:65`~`68`), 컨덕터 주문 목록(`html.ts:94`), 시각화 출처(`css.ts:43`)                                                                                                      | 밑줄과 hover 규칙이 화면마다 다르다                                                                                             |
-| 코드                         | 컨덕터 `.body pre`, `.body code`(`html.ts:126`~`128`), 영상 요약 명령 안내(`render-html.ts:674`, `:698`), 로컬 PR 구문 강조(`html-generator.ts:191`~`196`)                                          | 바탕이 `--code`, `--chip`으로 갈린다. 구문 강조 색은 로컬 PR만 역할 색에서 뽑는다                                               |
-| 비어 있음, 불러오는 중, 오류 | 로컬 PR `.empty`(`html-generator.ts:97`), 영상 요약 `.busy-chip`(`render-html.ts:690`), 컨덕터 다시 읽기(`html.ts:550`)                                                                             | 세 상태를 보여 주는 규칙이 없어서 화면마다 하나씩만 있다                                                                        |
+| 컴포넌트                     | 지금 있는 자리                                                                                                                                                                                      | 어긋난 것                                                                                                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 버튼                         | 영상 요약 `.tools button`(`render-html.ts:659`), 시각화 조작 `.vs-ctl button`(`css.ts:47`), 테마 팝업 버튼(`graph-theme.ts:11`), 컨덕터 `.work-retry`(`html.ts:550`)                                | 모서리가 6px, 8px로 다르다. 컨덕터 다시 읽기 버튼은 CSS가 없어 브라우저 기본 모양이다                                                                                                                           |
+| 토글 버튼 묶음               | 리포트 고르기 `.report-bar`(`render-html.ts:668`), 원문 보기 `.doc-bar`(`render-lens.ts:365`), 위젯 `.w-toggle`(`render-widgets.ts:271`), 테마 자동 버튼(`render-html.ts:663`, `graph-theme.ts:12`) | 같은 `aria-pressed` 묶음을 다섯 번 적었다. 넷은 강조색으로 채우고 테마 팝업만 테두리와 글자색으로 눌린 상태를 보인다                                                                                            |
+| 입력칸과 선택                | 영상 요약 `select`(`render-html.ts:662`, `:670`), 컨덕터 필터 `select, input`(`html.ts:90`), 테마 팝업 `select`(`graph-theme.ts:11`)                                                                | 모서리 6px과 4px, 바탕 `--card`와 `--bg`가 섞여 있다                                                                                                                                                            |
+| 접기                         | 렌즈 원문 보기와 맥락 카드(`render-lens.ts:409`, `:418`), 컨덕터 카드(`html.ts:122`), 테마 팝업(`graph-theme.ts:6`)                                                                                 | 모두 `<details>`를 쓰지만 `summary` 모양과 열림 표시가 제각각이다                                                                                                                                               |
+| 팝오버                       | 테마 팝업(`graph-theme.ts:9`, z-index 30), 영상 요약 근거 팝오버 `.pop`(`render-html.ts:805`, z-index 20), 더 만들기 메뉴(`render-html.ts:693`)                                                     | 그림자와 z-index를 각자 적었다. 닫기 동작(Escape, 바깥 클릭)은 `THEME_SWITCH_JS`(`theme-color.ts:110`~`111`)에만 있다                                                                                           |
+| 대화상자                     | 영상 요약 그림 확대 `#zoom-dialog`(`render-html.ts:754`~`758`, 여는 코드 `viewer-js.ts:1387`), 슬라이드 원문 `.slide-dialog`(`render-slides.ts:51`, `:58`~`59`)                                     | 같은 화면 안에서 두 벌이 모서리 12px과 `.6rem`, 바탕 `--card`와 `--bg`, 뒷배경 `rgba(0,0,0,.5)`와 `#0009`로 갈린다. 닫은 뒤 여던 버튼으로 초점을 돌려주는 처리는 그림 확대에만 있다(`viewer-js.ts:1404`~`1406`) |
+| 포커스 링                    | 로컬 PR 링크(`html-generator.ts:68`), 시각화(`css.ts:39`), 영상 요약 도식(`render-html.ts:746`)                                                                                                     | 컨덕터에는 키보드 포커스 표시가 없다. `.card.focus`(`html.ts:123`)는 주소로 고른 카드를 표시하는 앱 상태라 키보드 초점과 다르다                                                                                 |
+| 링크                         | 로컬 PR(`html-generator.ts:65`~`68`), 컨덕터 주문 목록(`html.ts:94`), 시각화 출처(`css.ts:43`)                                                                                                      | 밑줄과 hover 규칙이 화면마다 다르다                                                                                                                                                                             |
+| 코드                         | 컨덕터 `.body pre`, `.body code`(`html.ts:126`~`128`), 영상 요약 명령 안내(`render-html.ts:674`, `:698`), 로컬 PR 구문 강조(`html-generator.ts:191`~`196`)                                          | 바탕이 `--code`, `--chip`으로 갈린다. 구문 강조 색은 로컬 PR만 역할 색에서 뽑는다                                                                                                                               |
+| 비어 있음, 불러오는 중, 오류 | 로컬 PR `.empty`(`html-generator.ts:97`), 영상 요약 `.busy-chip`(`render-html.ts:690`), 컨덕터 다시 읽기(`html.ts:550`)                                                                             | 세 상태를 보여 주는 규칙이 없어서 화면마다 하나씩만 있다                                                                                                                                                        |
 
-한 화면에만 있는 것은 넣지 않는다. 확대 보기 `dialog`(`render-html.ts:755`), 단계 슬라이더(`render-widgets.ts:284`), 브레드크럼(`html-generator.ts:429`), 목차와 미니맵(`render-html.ts:332`, `:344`)이 그렇다. 두 번째 화면이 쓰게 되면 그때 올린다. `textarea`와 `kbd`는 세 화면 어디에도 없다.
+한 화면에만 있는 것은 넣지 않는다. 대화상자만 예외로 지금 올린다. 영상 요약 안에서 이미 두 벌로 갈렸고, 초점 가두기와 닫은 뒤 초점 돌려주기, 제목 연결(`aria-labelledby`)처럼 화면마다 다시 짜면 빠뜨리기 쉬운 처리가 몰려 있어서다. 단계 슬라이더(`render-widgets.ts:284`), 브레드크럼(`html-generator.ts:429`), 목차와 미니맵(`render-html.ts:332`, `:344`)이 그렇다. 두 번째 화면이 쓰게 되면 그때 올린다. `textarea`와 `kbd`는 세 화면 어디에도 없다.
 
 #### 만드는 방식
 
 - 네이티브 요소를 먼저 쓴다. 버튼은 `<button type="button">`, 접기는 `<details>`, 선택은 `<select>`, 대화상자는 `<dialog>`다. 브라우저가 키보드와 스크린 리더 동작을 이미 해 줘서 JS를 따로 싣지 않아도 된다.
 - 상태는 클래스가 아니라 ARIA 속성으로 표시한다. 눌림은 `aria-pressed`, 선택은 `aria-selected`, 쓸 수 없음은 `aria-disabled`다. 지금 `.vs-ctl button[aria-disabled="true"]`(`css.ts:48`)와 토글 묶음 넷이 이미 이렇게 한다. CSS 선택자가 속성을 보니 마크업과 모양이 어긋날 수 없다.
 - 결과물은 CSS 문자열 `UI_CSS` 하나와 마크업이 길거나 ARIA가 얽힌 것만 고르는 HTML 함수다(`toggleGroupHtml()`, `disclosureHtml()`). `themeSwitchHtml()`(`theme-color.ts:114`)과 같은 꼴이다. 자리는 `packages/design-system/src/ui/`로 둔다.
+- 대화상자는 `showModal()`로만 연다. 제목은 `aria-labelledby`로 잇고 닫기 버튼을 처음 초점 자리로 둔다. 닫히면 연 버튼으로 초점을 돌려주고 뒷배경 클릭으로 닫는다. 그림 확대 쪽 처리(`viewer-js.ts:1384`~`1406`)를 `DIALOG_JS`로 떼어 슬라이드 원문도 같이 쓴다.
 - 팝오버 닫기 동작은 `THEME_SWITCH_JS`에서 떼어 `POPOVER_JS`로 둔다. CSP 해시가 필요한 화면은 `THEME_BOOT_JS_SHA256`(`theme-color.ts:99`)처럼 해시 상수를 같이 낸다.
 - 클래스 접두어는 `.vs-`(시각화)와 나눈다. 구조도가 이미 `.g-label`(`html-theme.ts:993`)을 써서 `.g-`는 겹친다. 후보는 `.ui-`이고 지금 레포에 쓰는 곳이 없다([열린 질문](#열린-질문) 7번).
 
@@ -255,14 +257,17 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 컴포넌트는 2절의 semantic 토큰만 읽고 숫자를 직접 적지 않는다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다.
 
-| component 토큰                 | 값                                          | 쓰는 곳                                                   |
-| ------------------------------ | ------------------------------------------- | --------------------------------------------------------- |
-| `--gestalt-control-radius`     | `--gestalt-radius-sm`                       | 버튼, 입력칸, 선택                                        |
-| `--gestalt-control-height`     | 28px (`render-html.ts:662`의 `min-height`)  | 버튼, 입력칸, 선택, 토글 묶음                             |
-| `--gestalt-control-pressed-bg` | `--gestalt-color-accent-fill`               | 토글 묶음, 탭                                             |
-| `--gestalt-focus-ring`         | `2px solid --gestalt-color-focus`, 2px 띄움 | 포커스 링 (모든 조작 요소)                                |
-| `--gestalt-popover-shadow`     | `--gestalt-shadow-overlay`                  | 팝오버, 테마 팝업                                         |
-| `--gestalt-layer-popover`      | 30                                          | 팝오버. z-index 1, 15, 20, 30이 흩어진 것을 단계로 모은다 |
+| component 토큰                 | 값                                          | 쓰는 곳                                                         |
+| ------------------------------ | ------------------------------------------- | --------------------------------------------------------------- |
+| `--gestalt-control-radius`     | `--gestalt-radius-sm`                       | 버튼, 입력칸, 선택                                              |
+| `--gestalt-control-height`     | 28px (`render-html.ts:662`의 `min-height`)  | 버튼, 입력칸, 선택, 토글 묶음                                   |
+| `--gestalt-control-pressed-bg` | `--gestalt-color-accent-fill`               | 토글 묶음, 탭                                                   |
+| `--gestalt-focus-ring`         | `2px solid --gestalt-color-focus`, 2px 띄움 | 포커스 링 (모든 조작 요소)                                      |
+| `--gestalt-popover-shadow`     | `--gestalt-shadow-overlay`                  | 팝오버, 테마 팝업                                               |
+| `--gestalt-layer-popover`      | 30                                          | 팝오버. z-index 1, 15, 20, 30이 흩어진 것을 단계로 모은다       |
+| `--gestalt-layer-dialog`       | 40                                          | 대화상자. 팝오버보다 위                                         |
+| `--gestalt-dialog-backdrop`    | 검정 50% (`rgba(0,0,0,.5)`)                 | 대화상자 뒷배경. 두 벌의 `.5`와 `#0009`(약 .56)를 하나로 모은다 |
+| `--gestalt-dialog-radius`      | `--gestalt-radius-lg`                       | 대화상자                                                        |
 
 포커스 링은 컴포넌트가 아니라 기반 규칙으로 `UI_CSS` 맨 앞에 `:focus-visible` 하나로 깐다. 그러면 컨덕터처럼 빠뜨린 화면도 `UI_CSS`만 넣으면 키보드 초점이 보인다.
 
@@ -273,7 +278,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 `scripts/verify-design-tokens.ts`를 새로 둔다. 검사는 아래 순서로 한다.
 
 1. `packages/*/src/**/*.ts`와 `src/**/*.ts`에서 `packages/design-system/src/`를 빼고 읽는다. 파일 목록은 `readdirSync({ recursive: true })`로 모은다(레포 컨벤션).
-2. 6자리와 3자리, 8자리 hex, `rgb()`, `rgba()`, `hsl()`를 찾는다. 3자리는 `href="#abc"` 같은 앵커와 헷갈리지 않게 CSS 값 자리(`:`, 공백, 따옴표, `(`, `,` 뒤)에 있을 때만 잡는다.
+2. 3, 4, 6, 8자리 hex(4자리는 `render-slides.ts:59`의 `#0009`처럼 투명도를 담은 꼴), `rgb()`, `rgba()`, `hsl()`를 찾는다. 3자리는 `href="#abc"` 같은 앵커와 헷갈리지 않게 CSS 값 자리(`:`, 공백, 따옴표, `(`, `,` 뒤)에 있을 때만 잡는다.
 3. 찾은 값을 `scripts/design-tokens-allowlist.json`과 대조한다. 항목은 `{ file, value, count, reason }`이고 `reason`은 `brand`, `external-dom`, `pending` 셋 중 하나다.
 4. 허용 목록에 없는 값이 나오거나 파일의 개수가 `count`보다 많으면 종료 코드 1로 끝난다.
 5. 허용 목록 항목이 코드에서 사라졌거나 개수가 줄었는데 목록을 안 고쳤으면 그것도 실패다. 그래야 목록이 코드보다 커진 채로 남지 않고 PR마다 줄어든 숫자가 목록에 남는다.
@@ -314,19 +319,19 @@ ESLint의 `no-restricted-syntax`로 문자열 리터럴과 템플릿 조각을 �
 
 PR 하나가 한 가지만 바꾸고 각 PR이 끝나면 허용 목록 숫자가 줄어든다.
 
-| 순서 | PR                                  | 하는 일                                                                                                                          | hex 변화        |
-| ---- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| 1    | `verify:design-tokens`와 허용 목록  | 검사 스크립트, 허용 목록(지금 값 전부), 테스트, postbuild 연결, `CLAUDE.md`와 `docs/nx.md` 한 줄씩. 화면은 안 바뀐다             | 115 그대로 등록 |
-| 2    | 간격, 글자, 모서리, 그림자, 선 토큰 | design-system에 상수와 CSS 변수만 더한다. 쓰는 곳은 안 바꾼다                                                                    | 0               |
-| 3    | 해석기 `onFill` 공개                | `presentation.ts:306`의 중복 계산을 해석기 API로 바꾼다                                                                          | −4              |
-| 4    | 범주색 토큰                         | `theme/category.ts`와 대비 규칙을 더하고 `render-classes.ts`부터 옮긴다. 팩 셋과 `PRODUCT_PALETTE`는 같은 PR이나 바로 뒤 PR      | −74             |
-| 5    | `paper-*` 토큰                      | 폴라로이드, PDF 페이지 번호, 아이콘 타일. 3자리 `#fff`와 흰 바탕 `rgba()`도 같이 줄인다                                          | −5              |
-| 6    | 상태 배지 공통화                    | `.vs-badge` 기준으로 모양을 하나로 정하고 로컬 PR 상태 표를 `status.ts`에 더한다. 세 화면을 옮긴다                               | 0               |
-| 7    | 카드, 표 공통화                     | 폐합 규칙에 맞춰 카드 변형(접기, 강조)을 정하고 세 화면을 옮긴다                                                                 | 0               |
-| 8    | 일반 UI 기반                        | `ui/`에 포커스 링, 버튼, 토글 묶음, 입력칸과 선택을 두고 세 화면을 옮긴다. 컨덕터 포커스 링과 `.work-retry` 모양이 여기서 생긴다 | 0               |
-| 9    | 접기, 팝오버, 링크, 코드, 상태 표시 | `POPOVER_JS`를 떼어 내고 나머지 일반 UI를 옮긴다                                                                                 | 0               |
-| 10   | 문서 토큰, 컴포넌트 페이지          | `docs-site.ts`에 페이지 두 개와 라이트, 다크 나란히 보기, `verify.ts` 문제 항목                                                  | 0               |
-| 11   | 별칭 정리                           | `DIGEST_VAR_BRIDGE`, 구조도 `ROLE_TOKENS`, 다이어리 `.is-diary`의 겹치는 이름을 하나로 모은다                                    | 0               |
+| 순서 | PR                                            | 하는 일                                                                                                                          | hex 변화        |
+| ---- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 1    | `verify:design-tokens`와 허용 목록            | 검사 스크립트, 허용 목록(지금 값 전부), 테스트, postbuild 연결, `CLAUDE.md`와 `docs/nx.md` 한 줄씩. 화면은 안 바뀐다             | 115 그대로 등록 |
+| 2    | 간격, 글자, 모서리, 그림자, 선 토큰           | design-system에 상수와 CSS 변수만 더한다. 쓰는 곳은 안 바꾼다                                                                    | 0               |
+| 3    | 해석기 `onFill` 공개                          | `presentation.ts:306`의 중복 계산을 해석기 API로 바꾼다                                                                          | −4              |
+| 4    | 범주색 토큰                                   | `theme/category.ts`와 대비 규칙을 더하고 `render-classes.ts`부터 옮긴다. 팩 셋과 `PRODUCT_PALETTE`는 같은 PR이나 바로 뒤 PR      | −74             |
+| 5    | `paper-*` 토큰                                | 폴라로이드, PDF 페이지 번호, 아이콘 타일. 3자리 `#fff`와 흰 바탕 `rgba()`도 같이 줄인다                                          | −5              |
+| 6    | 상태 배지 공통화                              | `.vs-badge` 기준으로 모양을 하나로 정하고 로컬 PR 상태 표를 `status.ts`에 더한다. 세 화면을 옮긴다                               | 0               |
+| 7    | 카드, 표 공통화                               | 폐합 규칙에 맞춰 카드 변형(접기, 강조)을 정하고 세 화면을 옮긴다                                                                 | 0               |
+| 8    | 일반 UI 기반                                  | `ui/`에 포커스 링, 버튼, 토글 묶음, 입력칸과 선택을 두고 세 화면을 옮긴다. 컨덕터 포커스 링과 `.work-retry` 모양이 여기서 생긴다 | 0               |
+| 9    | 대화상자, 접기, 팝오버, 링크, 코드, 상태 표시 | `DIALOG_JS`와 `POPOVER_JS`를 떼어 내고 대화상자 두 벌부터 옮긴 뒤 나머지 일반 UI를 옮긴다                                        | 0               |
+| 10   | 문서 토큰, 컴포넌트 페이지                    | `docs-site.ts`에 페이지 두 개와 라이트, 다크 나란히 보기, `verify.ts` 문제 항목                                                  | 0               |
+| 11   | 별칭 정리                                     | `DIGEST_VAR_BRIDGE`, 구조도 `ROLE_TOKENS`, 다이어리 `.is-diary`의 겹치는 이름을 하나로 모은다                                    | 0               |
 
 4번까지 끝나면 허용 목록에는 `brand` 28개와 `external-dom` 4개, `pending` 5개(5번 대상)가 남고 5번 뒤에는 `pending`이 0이 된다. 토큰을 실제로 화면에 쓰는 일(6, 7, 8, 9번)은 검사와 토큰이 먼저 들어간 뒤에 해야 옮기는 동안 새 하드코딩이 안 생긴다.
 
@@ -339,7 +344,6 @@ PR 하나가 한 가지만 바꾸고 각 PR이 끝나면 허용 목록 숫자가
 5. **점선의 뜻.** "빈 자리"로 정하면 사람 단계 노드(`.vs-node.is-human`)의 표시를 바꿔야 하고 이 모양을 쓰는 조합(`cycleHuman`, `render-combo.ts:215`)도 바뀐다.
 6. **제안서 목록.** `docs/proposals/README.md`의 문서 표는 인터뷰에서 검증까지 이어지는 설계 묶음이다. 이 제안서를 그 표에 넣을지, 따로 둘지.
 7. **일반 UI 클래스 접두어.** `.ui-`로 할지, design-system 전체를 `.gs-` 하나로 묶고 시각화도 `.vs-`에서 옮길지. 옮기면 viewer와 문서 사이트 마크업을 같이 바꿔야 한다.
-8. **한 화면만 쓰는 조각의 기준.** `dialog`와 단계 슬라이더는 지금 영상 요약에만 있다. "두 번째 화면이 쓸 때 올린다"로 둘지, 접근성 처리가 까다로운 `dialog`만 먼저 올릴지.
 
 ## 부록 A. viewer hex 분류
 
