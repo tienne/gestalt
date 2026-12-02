@@ -408,6 +408,12 @@ export function buildWorkerPrompt(
     lines.push(
       `- 배포 주문이다. 배포가 성공하면 결과 보고에 \`--deploy-ref <배포 실행 URL>\`을 함께 싣는다. 컨덕터가 그 주소로 대상 주문(${order.deploys.map((d) => oneLine(d)).join(', ')})에 배포 성공을 남긴다. 실패했으면 --status failed로 낸다.`,
     );
+  if (order.deployApproval) {
+    const a = order.deployApproval;
+    lines.push(
+      `- 운영 채팅에서 승인한 배포 범위다: ${oneLine(a.repo)}, 대상 주문 ${oneLine(a.target)}, 앱 ${oneLine(a.app)}, 환경 ${a.environment}, 머지 PR ${oneLine(a.prRef)}, 머지 커밋 ${oneLine(a.commit)}. 이 범위의 배포는 다시 묻지 않는다. 배포를 시작하기 직전에 \`${report} --status needs --need simple-approval --need-step deploy-approved --need-detail "<무엇을 배포하는지 한 줄>"\`로 남기고 답을 기다리지 않고 이어 간다. 배포할 코드에 머지 커밋이 없거나 앱, 환경이 다르거나 운영 배포가 필요하면 배포하지 말고 --need-step 없이 올린다. 배포 실행 URL 없이 끝내면 대상 주문에 배포 성공이 남지 않는다.`,
+    );
+  }
   lines.push(
     `- ship이 GitHub PR을 만들면 Copilot 리뷰를 요청하기 전에 바로 \`${report} --status progress --skill ship --summary "draft PR 생성" --pr owner/name#번호\`로 보고한다. 컨덕터의 PR 감시가 이 보고로 처리 중인 PR을 알아본다. 늦으면 Copilot 코멘트를 남의 코멘트로 읽고 같은 PR에 주문을 하나 더 만든다.`,
   );

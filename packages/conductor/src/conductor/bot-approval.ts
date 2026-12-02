@@ -179,10 +179,18 @@ export interface BotGate {
 export function matchBotGate(store: ConductorStore, id: string): BotGate {
   const gate = store.snapshot.gates[id];
   if (!gate || !BOT_GATE_TYPES.includes(gate.type))
-    throw new InputError('봇에서는 머지 승인, 파일 중첩, 리뷰 수동 전환 게이트만 처리할 수 있어요');
+    throw new InputError(
+      '봇에서는 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트만 처리할 수 있어요',
+    );
   if (gate.type === 'merge') {
     const { order, ref, url } = matchMergeGate(store, id);
     return { gate, repo: order.repo, title: order.title, ref, url };
+  }
+  // 배포 요청은 주문 없이 열고 머지 PR과 커밋을 payload로 고정한다. HEAD로 다시 맞출 PR이 없다
+  if (gate.type === 'deploy-request') {
+    const repo = gate.payload?.['repo'];
+    if (!repo) throw new InputError('레포를 알 수 없는 게이트는 봇에서 처리할 수 없어요');
+    return { gate, repo };
   }
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   const prRef = gate.payload?.['prRef'];
@@ -442,6 +450,9 @@ const gateDetails = (gate: Gate) =>
         gate.refs,
         ...(gate.type === 'file-overlap' && gate.payload?.overlapDigest
           ? [gate.payload.overlapDigest]
+          : []),
+        ...(gate.type === 'deploy-request' && gate.payload?.['scopeKey']
+          ? [gate.payload['scopeKey']]
           : []),
       ]),
     )

@@ -222,6 +222,7 @@ const GATE_REQUESTS: Partial<Record<Gate['type'], string>> = {
   merge: '머지 승인 또는 거절',
   'file-overlap': '같은 파일을 고치는 주문을 이어서 진행할지',
   'review-manual-switch': '답글만 달린 PR을 다시 리뷰할지',
+  'deploy-request': '머지된 주문을 고정한 범위로 dev나 stage에 배포할지',
 };
 
 export async function botGateEvidence(ctx: Pick<Ctx, 'config'>, target: BotGate) {

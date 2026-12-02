@@ -170,13 +170,14 @@ function archiveBlocker(
  * 닫힌 컨덕터 게이트를 상태에 남겨야 하는 경우. 남기지 않는 게이트 중 `sourceRef`가 있는 것은
  * `askedSourceRefs` 색인으로 옮겨서 같은 출처에 질문을 다시 안 연다(PR 감시, 접수).
  * - 승인한 `review-manual-switch`인데 후속 재리뷰 주문이 아직 없다: tick이 게이트를 보고 주문을 만든다
+ * - 승인한 `deploy-request`인데 배포 주문이 아직 없다: 같은 방식으로 tick이 배포 주문을 만든다
  * - 승인했는데 아직 슬랙에 안 올렸다: 게시가 그 게이트를 보고 돈다
  * - 정리 실패를 승인했는데 워커가 아직 released가 아니다: 다음 tick이 승인을 반영한다
  */
 function keepsFollowUp(s: ConductorSnapshot, g: Gate, taken: ReadonlySet<string>): boolean {
   if (g.decision !== 'approved') return false;
   if (
-    g.type === 'review-manual-switch' &&
+    (g.type === 'review-manual-switch' || g.type === 'deploy-request') &&
     g.deliveryOutcome !== 'superseded' &&
     !taken.has(approvedFollowUpRef(g))
   )
