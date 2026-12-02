@@ -132,11 +132,14 @@ describe('readNeedsYou', () => {
         item(11),
         item(12),
         item(13, {
-          question: `승인할까요?\n${JSON.stringify([ORCA_ITEM_BINDING, 'g-4', 'merge'])}`,
+          question: `승인할까요?\n${JSON.stringify([ORCA_ITEM_BINDING, 'g-4', 'merge', '2026-12-02T09:00:00Z', 'o/r'])}`,
         }),
         item(14),
         item(15, { question: `${ORCA_ITEM_BINDING} 이 줄만 넣으면 숨겨지나요?` }),
         item(16, { question: JSON.stringify([ORCA_ITEM_BINDING, 'g-unknown', 'merge']) }),
+        item(17, {
+          question: JSON.stringify([ORCA_ITEM_BINDING, 'g-4', 'merge', '2026-12-02T08:00:00Z']),
+        }),
       ]),
     );
     const gates = [
@@ -176,7 +179,7 @@ describe('readNeedsYou', () => {
       }),
     ];
     const report = await readNeedsYou({ env, gates, cli, now });
-    expect(report.items.map((i) => i.number)).toEqual([10, 14, 15, 16]);
+    expect(report.items.map((i) => i.number)).toEqual([10, 14, 15, 16, 17]);
     expect(report.gateItems).toEqual([11, 12, 13]);
   });
 
@@ -186,6 +189,22 @@ describe('readNeedsYou', () => {
     expect(cli.run).toHaveBeenCalledTimes(5);
     expect(report.truncated).toBe(true);
     expect(report.items).toHaveLength(5);
+  });
+
+  it('뒤 페이지 호출이 실패하면 앞 페이지 항목은 남기고 truncated를 붙인다', async () => {
+    const cli = runner(page([item(1)], 'c1'), { code: 1, stdout: '', stderr: 'timeout' });
+    const report = await readNeedsYou({ env, gates: [], cli, now });
+    expect(report.skipped).toBeUndefined();
+    expect(report.truncated).toBe(true);
+    expect(report.items.map((i) => i.number)).toEqual([1]);
+  });
+
+  it('JSON에 싣는 제목과 질문의 제어 문자를 걷어내고 한 줄로 접는다', async () => {
+    const cli = runner(
+      page([item(1, { title: '배포\u001b[2J\n확인', question: { text: '첫 줄\n둘째\u0007 줄' } })]),
+    );
+    const report = await readNeedsYou({ env, gates: [], cli, now });
+    expect(report.items[0]).toMatchObject({ title: '배포 [2J 확인', question: '첫 줄 둘째 줄' });
   });
 
   it('전체 시간 상한을 넘기면 다음 페이지를 안 읽고 truncated를 붙인다', async () => {
