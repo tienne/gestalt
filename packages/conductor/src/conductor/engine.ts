@@ -291,7 +291,7 @@ function policyBypass(deps: EngineDeps, store: ConductorStore): BypassHandlers {
       const problem = deployApprovalProblem(store, order);
       if (problem) throw new Error(problem);
       const approval = order!.deployApproval!;
-      return `배포 요청 ${approval.gateId}에서 승인한 ${approval.app} ${approval.environment} 배포라 다시 묻지 않아요: ${detail}`;
+      return `배포 요청 ${approval.gateId}에서 승인한 ${approval.app} ${approval.environment} 배포(${approval.prRef}, ${approval.commit.slice(0, 12)})라 다시 묻지 않아요: ${detail}`;
     },
     'manual-verification': async () => '수동 검증은 워커가 직접 돌리고 결과를 다음 보고에 남겨요',
     cleanup: async () => '정리는 워커가 직접 하고 한 일을 다음 보고에 남겨요',
@@ -664,8 +664,10 @@ async function intake(
   for (const g of Object.values(store.snapshot.gates)) {
     if (g.orderId || g.decision !== 'approved' || g.receipt) continue;
     if (g.type === 'review-manual-switch') createReviewFollowUp(store, deps, report, g);
-    // 터미널 gate resolve로 승인한 배포 요청. 채팅이나 서명 승인은 영수증이 있어 결정 전달 자리에서 만든다
-    if (g.type === 'deploy-request') createDeployFromRequest(store, deps, report, g);
+    // 터미널 gate resolve로 승인한 배포 요청. 채팅이나 서명 승인은 영수증이 있어 결정 전달 자리에서 만든다.
+    // 전달 기록이 있으면 이미 처리했거나 새 요청이 대신한 게이트다
+    if (g.type === 'deploy-request' && !g.deliveryOutcome)
+      deliverDeployRequest(store, deps, report, g);
   }
   for (const o of store.orders()) {
     if (o.status === 'queued' && o.issueKey && !o.jiraStatus)
@@ -700,22 +702,22 @@ function createReviewFollowUp(
   if (out.created) report.created.push(out.order.id);
 }
 
-/** 승인한 배포 요청으로 배포 주문을 만든다. 만들 수 없으면 이유를 남기고 만든 주문 id를 돌려준다 */
-function createDeployFromRequest(
+function deliverDeployRequest(
   store: ConductorStore,
   deps: EngineDeps,
   report: TickReport,
   gate: Gate,
-): { orderId?: string; problem?: string } {
+): void {
   const out = createApprovedDeployOrder(store, gate, { defaultScope: deps.config.defaultScope });
   if ('problem' in out) {
     report.warnings.push(
       `${gate.id}: 승인한 배포 요청으로 배포 주문을 못 만들었어요. ${out.problem}`,
     );
-    return { problem: out.problem };
+    recordGateDelivery(store, gate.id, 'superseded', out.problem);
+    return;
   }
   if (out.created) report.created.push(out.order.id);
-  return { orderId: out.order.id };
+  recordGateDelivery(store, gate.id, 'delivered', `배포 주문 ${out.order.id}`);
 }
 
 /** 워커가 낸 결과를 inbox에 둔다. 검증은 여기서 하고 걸리면 던진다 */
@@ -1149,9 +1151,9 @@ async function deliverSignedDecision(
       recordGateDelivery(store, gate.id, 'no-worker');
       return;
     }
-    const made = createDeployFromRequest(store, deps, report, gate);
-    if (made.orderId) recordGateDelivery(store, gate.id, 'delivered', `배포 주문 ${made.orderId}`);
-    else recordGateDelivery(store, gate.id, 'superseded', made.problem);
+    // 새 요청이 이 범위를 대신했으면 그 표시를 덮지 않는다
+    if (gate.deliveryOutcome === 'superseded') return;
+    deliverDeployRequest(store, deps, report, gate);
     return;
   }
   if (followUp) createReviewFollowUp(store, deps, report, gate);
@@ -1663,7 +1665,13 @@ async function recordDeployTargets(
         continue;
       }
       if (target.status === 'done') {
-        skip('이미 끝난 주문이에요');
+        // 운영 채팅에서 승인한 배포는 정산을 끝낸 대상에도 지라 In-QA 전환까지 잇는다.
+        // 배포 신호를 못 받고 기다림만 끝난 대상이 여기 온다. 뒤로 가는 전환은 syncJira가 막는다
+        if (d.deployApproval && waitsForDeploy(target)) {
+          await moveJira(store, deps, report, id, 'deployed', { status: 'success', ref });
+          if (!target.deployedAt) store.updateOrder(id, { deployedAt: report.at });
+          report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
+        } else skip('이미 끝난 주문이에요');
         continue;
       }
       if (!waitsForDeploy(target)) {

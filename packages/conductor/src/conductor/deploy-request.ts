@@ -10,7 +10,7 @@ import type { DeployApproval, Gate, Order, OrderStatus } from './types.js';
  * 운영 채팅에서 머지된 수정 주문의 dev, stage 배포를 요청받아 배포 주문으로 잇는 계약.
  *
  * 요청은 배포 범위(레포, 대상 주문, 앱, 환경, 머지 PR과 머지 커밋)를 고정한 `deploy-request` 게이트로 연다.
- * 승인은 다른 봇 게이트와 같은 채팅 안내, 결정 영수증, 전달 재시도를 탄다. 승인을 전달하는 자리에서
+ * 승인은 다른 봇 게이트의 채팅 안내, 결정 영수증, 전달 재시도를 그대로 쓴다. 승인을 전달하는 자리에서
  * tick이 `--deploys`가 붙은 배포 주문을 한 번 만든다. 배포 워커는 같은 범위의 배포를 다시 묻지 않는다.
  * 배포 성공 신호와 지라 In-QA 전환은 기존 배포 주문 정산이 맡는다.
  */
@@ -134,6 +134,10 @@ export function approvedDeployOrder(store: ConductorStore, gate: Gate): Order | 
 export function deployRequestProblem(store: ConductorStore, gate: Gate): string | undefined {
   const scope = deployScopeOf(gate);
   if (!scope) return '배포 요청 게이트에 배포 범위가 없어요';
+  return deployTargetProblem(store, scope);
+}
+
+function deployTargetProblem(store: ConductorStore, scope: DeployApproval): string | undefined {
   const target = store.order(scope.target);
   if (!target) return `배포 대상 ${scope.target}가 저장소에 없어요`;
   if (target.repo.toLowerCase() !== scope.repo.toLowerCase())
@@ -188,16 +192,31 @@ export function createApprovedDeployOrder(
   return { order: store.order(out.order.id)!, created: out.created };
 }
 
-/** 배포 워커가 승인 범위의 배포를 시작한다고 알렸을 때 그 승인이 아직 유효한지 본다 */
+/**
+ * 배포 워커가 승인 범위의 배포를 시작한다고 알렸을 때 그 승인이 아직 유효한지 본다.
+ * 승인 범위는 주문의 `deployApproval`이 기준이다. 게이트는 배포 주문이 생긴 뒤 보관돼 상태에서 빠질 수 있어서
+ * 남아 있을 때만 승인 결정과 범위가 그대로인지 맞춰 본다
+ */
 export function deployApprovalProblem(
   store: ConductorStore,
   order: Order | undefined,
 ): string | undefined {
   const approval = order?.deployApproval;
-  if (!approval) return '승인한 배포 요청으로 만든 배포 주문이 아니에요';
+  if (!order || !approval) return '승인한 배포 요청으로 만든 배포 주문이 아니에요';
   const gate = store.snapshot.gates[approval.gateId];
-  if (!gate || gate.decision !== 'approved')
-    return `배포 요청 ${approval.gateId}의 승인을 찾지 못했어요`;
-  if (gate.payload?.['commit'] !== approval.commit) return '승인한 배포 범위가 바뀌었어요';
-  return deployRequestProblem(store, gate);
+  if (gate) {
+    if (gate.decision !== 'approved') return `배포 요청 ${approval.gateId}의 승인을 찾지 못했어요`;
+    const scope = deployScopeOf(gate);
+    const baseBranch = gate.payload?.['baseBranch'];
+    if (
+      !scope ||
+      deployScopeKey({ ...scope, ...(baseBranch ? { baseBranch } : {}) }) !==
+        deployScopeKey({
+          ...approval,
+          ...(order.baseBranch ? { baseBranch: order.baseBranch } : {}),
+        })
+    )
+      return '승인한 배포 범위가 바뀌었어요';
+  }
+  return deployTargetProblem(store, approval);
 }

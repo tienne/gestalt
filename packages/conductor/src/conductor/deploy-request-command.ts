@@ -13,6 +13,7 @@ import {
 import { InputError } from './input-error.js';
 import { isRefName, REPO_RE } from './intake.js';
 import { execRunner, type CommandRunner } from './launcher.js';
+import { recordGateDelivery } from './engine.js';
 import { supersedeGates } from './order-end-gates.js';
 import { normalizePrRef, prUrlOfRef } from './pr-ref.js';
 import type { Ctx } from './run-context.js';
@@ -56,7 +57,7 @@ export function mergedPrReader(
     try {
       value = JSON.parse(result.stdout);
     } catch {
-      throw new InputError('GitHub의 PR 머지 상태를 읽을 수 없어요');
+      value = undefined;
     }
     if (!isPlainObject(value) || typeof value['state'] !== 'string')
       throw new InputError('GitHub의 PR 머지 상태를 읽을 수 없어요');
@@ -82,6 +83,18 @@ export interface DeployRequestOptions {
 const APP_RE = /^[A-Za-z0-9][\w.-]{0,39}$/;
 /** 배포 주문이 이렇게 끝났으면 같은 범위로 다시 요청할 수 있다 */
 const RETRYABLE_DEPLOY_STATUSES: ReadonlySet<OrderStatus> = new Set(['failed', 'cancelled']);
+
+/**
+ * 승인한 요청이 아직 그 범위의 배포를 맡고 있는지. 배포 주문이 실패나 취소로 끝났거나
+ * 실행 주소 없이 끝나 대상에 성공을 못 남겼으면 같은 범위로 다시 요청받는다
+ */
+function stillCovers(store: ConductorStore, gate: Gate): boolean {
+  if (gate.decision !== 'approved' || gate.deliveryOutcome === 'superseded') return false;
+  const order = approvedDeployOrder(store, gate);
+  if (!order) return true;
+  if (RETRYABLE_DEPLOY_STATUSES.has(order.status)) return false;
+  return !(order.status === 'done' && !order.deployResult?.ref);
+}
 
 type Blocked = { status: 'blocked'; reason: string; guidance: string };
 
@@ -129,7 +142,7 @@ async function checkTarget(
 /**
  * `bot deploy-request`: 등록된 운영 채팅이 받은 배포 요청을 범위를 고정한 게이트로 열고 채팅 승인 안내까지 낸다.
  * 같은 범위의 요청이 이미 있으면 새로 열지 않고 그 게이트나 배포 주문을 돌려준다.
- * 같은 대상과 앱의 열린 요청이 다른 범위면 그 요청을 닫고 새 범위로 다시 묻는다
+ * 같은 대상과 앱의 요청이 다른 범위면 그 요청을 superseded로 대신하고 새 범위로 다시 묻는다
  */
 export async function requestDeploy(
   ctx: Ctx,
@@ -170,12 +183,7 @@ export async function requestDeploy(
       .filter((g) => g.payload?.['scopeKey'] === scopeKey)
       .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
     const open = same.find((g) => g.status === 'open');
-    const approved = same.find(
-      (g) =>
-        g.decision === 'approved' &&
-        g.deliveryOutcome !== 'superseded' &&
-        !RETRYABLE_DEPLOY_STATUSES.has(approvedDeployOrder(store, g)?.status ?? 'queued'),
-    );
+    const approved = same.find((g) => stillCovers(store, g));
     if (!open && approved) {
       const order = approvedDeployOrder(store, approved);
       return {
@@ -214,14 +222,22 @@ export async function requestDeploy(
       store.openGate(gate);
     }
     // 범위가 바뀐 요청은 앞 안내로 승인하지 못하게 닫는다. 같은 대상이라도 앱이 다르면 별개 배포다
-    const changed = requests.filter(
-      (g) =>
-        g.status === 'open' &&
-        g.id !== gate.id &&
-        g.payload?.['app']?.toLowerCase() === opts.app.toLowerCase(),
+    const sameApp = requests.filter(
+      (g) => g.id !== gate.id && g.payload?.['app']?.toLowerCase() === opts.app.toLowerCase(),
     );
-    supersedeGates(store, changed, `배포 범위가 바뀐 새 요청 ${gate.id}로 대신했어요`);
-    superseded.push(...changed.map((g) => g.id));
+    const note = `배포 범위가 바뀐 새 요청 ${gate.id}로 대신했어요`;
+    const changed = sameApp.filter((g) => g.status === 'open');
+    supersedeGates(store, changed, note);
+    // 승인은 났지만 배포 주문이 아직 없는 옛 범위도 tick이 주문을 만들지 않게 전달을 대신한 것으로 남긴다
+    const pending = sameApp.filter(
+      (g) =>
+        g.decision === 'approved' &&
+        g.payload?.['scopeKey'] !== scopeKey &&
+        !g.deliveryOutcome &&
+        !approvedDeployOrder(store, g),
+    );
+    for (const g of pending) recordGateDelivery(store, g.id, 'superseded', note);
+    superseded.push(...changed.map((g) => g.id), ...pending.map((g) => g.id));
   } finally {
     lock.release();
   }
