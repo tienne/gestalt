@@ -508,4 +508,94 @@ describe('승인 뒤 배포 주문', () => {
     expect(made).toHaveLength(1);
     expect(made[0]?.deployApproval).toMatchObject({ gateId: opened.gateId, environment: 'dev' });
   });
+
+  it('터미널 승인 뒤 대상이 머지 상태가 아니면 한 번만 경고하고 같은 범위를 다시 요청받는다', async () => {
+    const { store, target, opts } = fixture();
+    const opened = await request(opts, {}, target.id);
+    store.reload();
+    resolveGate(store, opened.gateId, 'approved');
+    store.updateOrder(target.id, { status: 'cancelled' });
+    const { deps } = engineDeps();
+    const first = await tick(store, deps, { force: true });
+    const second = await tick(store, deps, { force: true });
+    expect(store.snapshot.gates[opened.gateId]?.deliveryOutcome).toBe('superseded');
+    expect(first.warnings.filter((w) => w.includes(opened.gateId))).toHaveLength(1);
+    expect(second.warnings.filter((w) => w.includes(opened.gateId))).toEqual([]);
+    store.updateOrder(target.id, { status: 'merged' });
+    const again = await request(opts, {}, target.id);
+    expect(again).toMatchObject({ status: 'opened', reused: false });
+  });
+
+  it.each([
+    ['failed로 끝난', { status: 'failed', summary: '배포 실패' }],
+    ['실행 주소 없이 끝난', { status: 'done', summary: '배포했어요' }],
+  ])('배포 주문이 %s 뒤에는 같은 범위를 다시 요청받는다', async (_, result) => {
+    const { store, target, opts, deps, deployOrder, opened } = await approvedDeploy();
+    workerReport(store, deps, { workerId: store.order(deployOrder.id)!.workerId!, ...result });
+    await tick(store, deps, { force: true });
+    const again = await request(opts, {}, target.id);
+    expect(again).toMatchObject({ status: 'opened', reused: false });
+    expect(again.gateId).not.toBe(opened.gateId);
+  });
+
+  it('승인만 나고 배포 주문이 아직 없는 옛 범위는 새 요청이 대신해 주문을 만들지 않는다', async () => {
+    const { store, target, opts } = fixture();
+    const dev = await request(opts, {}, target.id);
+    store.reload();
+    resolveGate(store, dev.gateId, 'approved');
+    const stage = await request(opts, { env: 'stage' }, target.id);
+    expect(stage).toMatchObject({ status: 'opened', superseded: [dev.gateId] });
+    store.reload();
+    expect(store.snapshot.gates[dev.gateId]?.deliveryOutcome).toBe('superseded');
+    const { deps } = engineDeps();
+    await tick(store, deps, { force: true });
+    expect(store.orders().filter((o) => o.deploys?.length)).toEqual([]);
+  });
+
+  it('base 브랜치만 다른 요청은 다른 범위라 새 게이트를 연다', async () => {
+    const { target, opts } = fixture();
+    const first = await request(opts, {}, target.id);
+    const other = await request(opts, { baseBranch: 'release/1.2' }, target.id);
+    expect(other).toMatchObject({ status: 'opened', reused: false, superseded: [first.gateId] });
+    expect(other.scope.baseBranch).toBe('release/1.2');
+  });
+
+  it('배포 주문이 생긴 뒤 게이트가 보관돼도 승인한 범위의 배포 시작을 다시 묻지 않는다', async () => {
+    const { store, deps, deployOrder, opened } = await approvedDeploy();
+    delete (store.snapshot.gates as Record<string, unknown>)[opened.gateId];
+    workerReport(store, deps, {
+      workerId: store.order(deployOrder.id)!.workerId!,
+      status: 'needs',
+      need: { kind: 'simple-approval', detail: '배포 시작', step: 'deploy-approved' },
+    });
+    await tick(store, deps, { force: true });
+    expect(store.snapshot.bypasses).toEqual([
+      expect.objectContaining({ orderId: deployOrder.id, step: 'deploy-approved' }),
+    ]);
+    expect(store.openGates(deployOrder.id)).toEqual([]);
+  });
+
+  it('배포 신호 없이 정산이 끝난 대상도 승인한 배포가 성공하면 하위 버그를 In-QA로 옮긴다', async () => {
+    const { store, target, opts } = fixture({ status: 'done' });
+    const opened = await request(opts, {}, target.id);
+    await conductorBotChatDecideCommand({ ...opts, message: `${opened.gateId} 승인해줘` });
+    store.reload();
+    const { deps, moves } = engineDeps();
+    await tick(store, deps, { force: true });
+    const deployOrder = store.orders().find((o) => o.deploys?.includes(target.id))!;
+    workerReport(store, deps, {
+      workerId: store.order(deployOrder.id)!.workerId!,
+      status: 'done',
+      summary: '배포했어요',
+      deployRef: deployUrl,
+    });
+    const r = await tick(store, deps, { force: true });
+    expect(r.deployTargets).toContainEqual({
+      deployOrderId: deployOrder.id,
+      orderId: target.id,
+      outcome: 'recorded',
+    });
+    expect(moves).toContainEqual({ key: 'APP-1', to: 'In-QA' });
+    expect(store.order(target.id)).toMatchObject({ status: 'done', jiraStatus: 'In-QA' });
+  });
 });
