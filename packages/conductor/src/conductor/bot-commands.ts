@@ -10,6 +10,7 @@ import {
   setApprovalPolicy,
 } from './bot-decision.js';
 import { handleGithubOrder, readGithubOrder } from './bot-github.js';
+import { readNeedsYou, type NeedsYouReport } from './bot-needs-you.js';
 import {
   handoffBot,
   handoffDeps,
@@ -205,6 +206,31 @@ export async function botItemDecideCommand(
       answer: opts.answer,
     }),
   };
+}
+
+const SKIP_LABELS: Record<NonNullable<NeedsYouReport['skipped']>, string> = {
+  'not-bot-chat': '봇 채팅이 아니라 건너뛰었어요',
+  'no-orca': 'Orca CLI가 없어 건너뛰었어요',
+  'orca-failed': 'Orca 항목 목록을 못 읽어 건너뛰었어요',
+};
+
+export function needsYouLines(report: NeedsYouReport): string[] {
+  if (report.skipped)
+    return [SKIP_LABELS[report.skipped], ...(report.detail ? [report.detail] : [])];
+  if (!report.items.length) return ['Needs you 항목이 없어요'];
+  return report.items.map(
+    (item) =>
+      `#${item.number} ${item.title}${item.waitingMinutes === undefined ? '' : ` · ${item.waitingMinutes}분째`}${item.stale ? ' · 오래 대기' : ''}`,
+  );
+}
+
+/**
+ * `bot needs-you` — 봇 채팅이 자기 봇의 Needs you 항목을 읽는다. 읽기만 해서 운영권을 묻지 않는다.
+ * tick이 외부에 안 쓰는 규칙과 별개로 Orca 호출 지연을 tick 잠금에 얹지 않으려고 tick 밖 명령으로 둔다
+ */
+export async function botNeedsYouCommand(ctx: Ctx, opts: JsonOption): Promise<CommandOutput> {
+  const report = await readNeedsYou({ env: ctx.env, gates: ctx.store.openGates() });
+  return opts.json ? { json: report } : { lines: needsYouLines(report) };
 }
 
 /** `bot github` — 팀 주문 접수 봇 채팅이 GitHub 링크로 주문을 넣는다 */

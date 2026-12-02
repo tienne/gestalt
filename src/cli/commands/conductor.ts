@@ -12,6 +12,7 @@ import {
   botGithubCommand,
   botHandoffCommand,
   botItemDecideCommand,
+  botNeedsYouCommand,
   botReleaseCommand,
   checkBotMutation,
   type BotApprovalPolicyOptions,
@@ -491,6 +492,11 @@ export async function conductorBotGateCommand(
   opts: ConductorCommonOptions,
 ): Promise<void> {
   await runAsync(() => botGateCommand(runContext(open(opts)), gateId));
+}
+
+/** 봇 채팅이 아니거나 Orca를 못 읽어도 skipped로 끝내고 종료 코드는 0이다 */
+export async function conductorBotNeedsYouCommand(opts: ConductorCommonOptions): Promise<void> {
+  await runAsync(() => botNeedsYouCommand(runContext(open(opts)), opts));
 }
 
 export async function conductorBotApprovalPolicyCommand(

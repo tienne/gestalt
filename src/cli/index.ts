@@ -37,6 +37,7 @@ import {
   conductorBotDecideCommand,
   conductorBotItemDecideCommand,
   conductorBotGateCommand,
+  conductorBotNeedsYouCommand,
   conductorBotGithubCommand,
   conductorBotHandoffCommand,
   conductorCheckBotMutation,
@@ -1150,6 +1151,12 @@ export function createCli(): Command {
     )
     .addOption(stateDir())
     .action(conductorBotGateCommand);
+  bot
+    .command('needs-you')
+    .description('이 봇 채팅의 Orca 항목 중 Needs you 상태인 것을 읽는다. 게이트 승인 항목은 뺀다')
+    .addOption(stateDir())
+    .option('--json')
+    .action(conductorBotNeedsYouCommand);
   bot
     .command('decide <gateId>')
     .description('레포 승인자의 서명을 확인해 게이트를 종료한다')
