@@ -217,6 +217,16 @@ export function deployApprovalProblem(
         })
     )
       return '승인한 배포 범위가 바뀌었어요';
+    // 실패나 취소 뒤 같은 범위를 새로 승인했으면 옛 주문을 되살려도 옛 승인으로는 넘기지 않는다
+    const newer = Object.values(store.snapshot.gates).find(
+      (g) =>
+        g.id !== gate.id &&
+        g.type === 'deploy-request' &&
+        g.decision === 'approved' &&
+        g.payload?.['scopeKey'] === gate.payload?.['scopeKey'] &&
+        g.openedAt > gate.openedAt,
+    );
+    if (newer) return `같은 범위를 새 요청 ${newer.id}로 다시 승인했어요`;
   }
   return deployTargetProblem(store, approval);
 }

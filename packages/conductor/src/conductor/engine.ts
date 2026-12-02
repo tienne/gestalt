@@ -1664,25 +1664,27 @@ async function recordDeployTargets(
         report.warnings.push(`${d.id}: 배포 대상 ${id}가 저장소에 없어 배포 성공을 안 남겼어요`);
         continue;
       }
-      if (target.status === 'done') {
-        // 운영 채팅에서 승인한 배포는 정산을 끝낸 대상에도 지라 In-QA 전환까지 잇는다.
-        // 배포 신호를 못 받고 기다림만 끝난 대상이 여기 온다. 뒤로 가는 전환은 syncJira가 막는다
-        if (d.deployApproval && waitsForDeploy(target)) {
-          await moveJira(store, deps, report, id, 'deployed', { status: 'success', ref });
-          if (!target.deployedAt) store.updateOrder(id, { deployedAt: report.at });
-          report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
-        } else skip('이미 끝난 주문이에요');
+      // 운영 채팅에서 승인한 배포는 정산을 끝낸 대상에도 지라 In-QA 전환까지 잇는다.
+      // 배포 신호를 못 받고 기다림만 끝난 대상이 여기 온다. 뒤로 가는 전환은 syncJira가 막는다
+      const settled = target.status === 'done' && !!d.deployApproval && waitsForDeploy(target);
+      if (target.status === 'done' && !settled) {
+        skip('이미 끝난 주문이에요');
         continue;
       }
       if (!waitsForDeploy(target)) {
         skip('배포를 기다리지 않는 유형이에요');
         continue;
       }
-      if (target.status !== 'merged') {
+      if (!settled && target.status !== 'merged') {
         report.warnings.push(
           `${d.id}: 배포 대상 ${id}가 머지된 상태가 아니라(${target.status}) 배포 성공을 안 남겼어요. ` +
             '이 배포 주문으로는 다시 안 봐요. 머지된 뒤 배포됐으면 다음 배포 주문의 --deploys에 넣거나 deploy report로 남겨 주세요',
         );
+        continue;
+      }
+      const problem = settled ? deployApprovalProblem(store, d) : undefined;
+      if (problem) {
+        report.warnings.push(`${d.id}: 끝난 대상 ${id}의 지라를 옮기지 않았어요. ${problem}`);
         continue;
       }
       try {
@@ -1694,6 +1696,15 @@ async function recordDeployTargets(
       } catch (err) {
         failed = true;
         report.errors.push(`${d.id}: 배포 대상 ${id}의 배포 신호를 못 읽었어요: ${message(err)}`);
+        continue;
+      }
+      if (settled) {
+        if (!(await moveJira(store, deps, report, id, 'deployed', { status: 'success', ref }))) {
+          failed = true;
+          continue;
+        }
+        if (!target.deployedAt) store.updateOrder(id, { deployedAt: report.at });
+        report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
         continue;
       }
       try {
@@ -1964,13 +1975,15 @@ async function moveJira(
   orderId: string,
   stage: OrderStage,
   signal?: Parameters<typeof syncJira>[4],
-): Promise<void> {
-  if (!deps.jira) return;
+): Promise<boolean> {
+  if (!deps.jira) return true;
   try {
     const to = await syncJira(store, orderId, stage, deps.jira, signal);
     if (to) report.jira.push({ orderId, to });
+    return true;
   } catch (err) {
     report.errors.push(`지라 전환 실패 ${orderId}: ${message(err)}`);
+    return false;
   }
 }
 

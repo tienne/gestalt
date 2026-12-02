@@ -91,7 +91,8 @@ const RETRYABLE_DEPLOY_STATUSES: ReadonlySet<OrderStatus> = new Set(['failed', '
 function stillCovers(store: ConductorStore, gate: Gate): boolean {
   if (gate.decision !== 'approved' || gate.deliveryOutcome === 'superseded') return false;
   const order = approvedDeployOrder(store, gate);
-  if (!order) return true;
+  // 전달까지 끝났는데 주문이 없으면 지웠거나 보관한 것이라 tick이 다시 만들지 않는다
+  if (!order) return !gate.deliveryOutcome;
   if (RETRYABLE_DEPLOY_STATUSES.has(order.status)) return false;
   return !(order.status === 'done' && !order.deployResult?.ref);
 }
