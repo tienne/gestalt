@@ -10,7 +10,7 @@ import {
   setApprovalPolicy,
 } from './bot-decision.js';
 import { handleGithubOrder, readGithubOrder } from './bot-github.js';
-import { readNeedsYou, type NeedsYouReport } from './bot-needs-you.js';
+import { oneLine, readNeedsYou, type NeedsYouReport } from './bot-needs-you.js';
 import {
   handoffBot,
   handoffDeps,
@@ -216,20 +216,25 @@ const SKIP_LABELS: Record<NonNullable<NeedsYouReport['skipped']>, string> = {
 
 export function needsYouLines(report: NeedsYouReport): string[] {
   if (report.skipped)
-    return [SKIP_LABELS[report.skipped], ...(report.detail ? [report.detail] : [])];
-  if (!report.items.length) return ['Needs you 항목이 없어요'];
-  return report.items.map(
-    (item) =>
-      `#${item.number} ${item.title}${item.waitingMinutes === undefined ? '' : ` · ${item.waitingMinutes}분째`}${item.stale ? ' · 오래 대기' : ''}`,
-  );
+    return [SKIP_LABELS[report.skipped], ...(report.detail ? [oneLine(report.detail)] : [])];
+  const truncated = report.truncated ? ['일부만 읽었어요. 남은 항목은 다음 점검에서 봐요'] : [];
+  if (!report.items.length) return ['Needs you 항목이 없어요', ...truncated];
+  return [
+    ...report.items.map(
+      (item) =>
+        `#${item.number} ${oneLine(item.title, 120)}${item.waitingMinutes === undefined ? '' : ` · ${item.waitingMinutes}분째`}${item.stale ? ' · 오래 대기' : ''}`,
+    ),
+    ...truncated,
+  ];
 }
 
 /**
  * `bot needs-you` — 봇 채팅이 자기 봇의 Needs you 항목을 읽는다. 읽기만 해서 운영권을 묻지 않는다.
- * tick이 외부에 안 쓰는 규칙과 별개로 Orca 호출 지연을 tick 잠금에 얹지 않으려고 tick 밖 명령으로 둔다
+ * Orca 호출이 최대 10초 걸릴 수 있어 tick 잠금이 그만큼 길어지지 않게 tick 밖 명령으로 둔다.
+ * 닫힌 게이트에 쓴 항목도 빼야 해서 게이트를 상태와 상관없이 넘긴다
  */
 export async function botNeedsYouCommand(ctx: Ctx, opts: JsonOption): Promise<CommandOutput> {
-  const report = await readNeedsYou({ env: ctx.env, gates: ctx.store.openGates() });
+  const report = await readNeedsYou({ env: ctx.env, gates: ctx.store.gates() });
   return opts.json ? { json: report } : { lines: needsYouLines(report) };
 }
 

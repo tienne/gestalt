@@ -9,6 +9,15 @@ export const NEEDS_YOU_STALE_MINUTES = 60;
 /** 한 번에 넘겨 볼 페이지 수. 넘치면 truncated로 알린다 */
 const MAX_PAGES = 5;
 
+/** 페이지 하나를 기다리는 시간 */
+const PAGE_TIMEOUT_MS = 5000;
+
+/** 전체 읽기에 쓰는 시간. 페이지마다 따로 기다리면 다섯 페이지에 25초까지 늘어나서 한 번에 묶는다 */
+export const NEEDS_YOU_DEADLINE_MS = 10_000;
+
+/** orca-failed detail 길이 상한 */
+const DETAIL_MAX = 200;
+
 export interface NeedsYouItem {
   number: number;
   uid: string;
@@ -31,6 +40,7 @@ export interface NeedsYouReport {
   items: NeedsYouItem[];
   /** 게이트 승인용이라 bot gate 안내와 겹쳐서 뺀 항목 번호 */
   gateItems: number[];
+  /** 페이지 상한이나 시간 상한에 걸려 일부만 읽었다 */
   truncated?: boolean;
 }
 
@@ -39,7 +49,28 @@ interface OrcaCli {
   run: CommandRunner;
 }
 
-const NOT_BOT_CHAT = 'Name the bot with --bot, or run this from the bot’s chat.';
+/** 봇 채팅이 아니라는 Orca 답인지. 문구가 조금 바뀌어도 맞게 code와 `--bot` 안내로 본다 */
+function isNotBotChat(error: unknown): boolean {
+  return (
+    isPlainObject(error) &&
+    error['code'] === 'invalid_argument' &&
+    typeof error['message'] === 'string' &&
+    error['message'].includes('--bot')
+  );
+}
+
+/** 바깥에서 온 글을 한 줄로 접는다. 제어 문자는 공백으로 바꾸고 길면 자른다 */
+export function oneLine(text: string, max = DETAIL_MAX): string {
+  let out = '';
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    const control =
+      c < 0x20 || c === 0x7f || (c >= 0x80 && c < 0xa0) || c === 0x2028 || c === 0x2029;
+    out += control ? ' ' : ch;
+  }
+  const folded = out.replace(/\s+/g, ' ').trim();
+  return folded.length > max ? `${folded.slice(0, max - 1)}…` : folded;
+}
 
 function strings(value: unknown): string[] {
   if (typeof value === 'string') return [value];
@@ -54,7 +85,7 @@ function toMillis(value: unknown): number | undefined {
   return value < 1e12 ? value * 1000 : value;
 }
 
-/** 게이트 안내나 결정에 쓴 Orca 항목 번호. 같은 봇의 것만 센다 */
+/** 게이트 안내나 결정에 쓴 Orca 항목 번호. 같은 봇의 것만 세고 닫힌 게이트도 센다 */
 function gateItemNumbers(gates: Gate[], botId: string): Set<number> {
   const numbers = new Set<number>();
   for (const gate of gates) {
@@ -66,27 +97,54 @@ function gateItemNumbers(gates: Gate[], botId: string): Set<number> {
   return numbers;
 }
 
+/**
+ * 질문에 컨덕터가 실은 바인딩 줄이 있는지. 줄 하나가 통째로 itemBinding 배열이고
+ * 그 게이트 id가 저장소에 있을 때만 인정한다. 남이 쓴 질문에 표식 문자열만 넣어서는 안 빠진다
+ */
+function hasGateBinding(question: string | undefined, gateIds: Set<string>): boolean {
+  if (!question) return false;
+  return question.split('\n').some((line) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line.trim());
+    } catch {
+      return false;
+    }
+    return (
+      Array.isArray(parsed) &&
+      parsed[0] === ORCA_ITEM_BINDING &&
+      typeof parsed[1] === 'string' &&
+      gateIds.has(parsed[1])
+    );
+  });
+}
+
 class NotBotChat extends Error {}
+
+function failure(message: string, result: { code: number; stderr: string }): Error {
+  const stderr = result.stderr.split('\n').find((l) => l.trim()) ?? '';
+  return new Error(`${message} (code ${result.code}${stderr ? `, ${oneLine(stderr, 120)}` : ''})`);
+}
 
 async function listPage(
   cli: OrcaCli,
   cursor: string | undefined,
+  timeoutMs: number,
 ): Promise<Record<string, unknown>> {
   const args = ['bot', 'item', 'list', '--status', 'needs-you'];
   if (cursor) args.push('--cursor', cursor);
   args.push('--environment', 'local', '--json');
-  const result = await cli.run(cli.command, args, { timeoutMs: 5000 });
+  const result = await cli.run(cli.command, args, { timeoutMs });
   let body: unknown;
   try {
     body = JSON.parse(result.stdout);
   } catch {
-    throw new Error('Orca 항목 목록을 읽을 수 없어요');
+    throw failure('Orca 항목 목록을 읽을 수 없어요', result);
   }
-  if (!isPlainObject(body)) throw new Error('Orca 항목 목록을 읽을 수 없어요');
-  const error = body['error'];
-  if (isPlainObject(error) && error['message'] === NOT_BOT_CHAT) throw new NotBotChat();
+  if (!isPlainObject(body)) throw failure('Orca 항목 목록을 읽을 수 없어요', result);
+  if (isNotBotChat(body['error'])) throw new NotBotChat();
   if (result.code !== 0 || body['ok'] !== true || !isPlainObject(body['result']))
-    throw new Error('Orca 항목 목록을 가져오지 못했어요');
+    throw failure('Orca 항목 목록을 가져오지 못했어요', result);
   return body['result'];
 }
 
@@ -112,13 +170,14 @@ function parseItem(row: unknown, now: number, staleMs: number): NeedsYouItem | u
 /**
  * 지금 봇 채팅의 봇 항목 중 Needs you 상태를 읽는다. 읽기만 하고 아무것도 쓰지 않는다.
  * 봇 채팅이 아니거나 Orca CLI가 없거나 호출이 실패하면 던지지 않고 skipped로 돌려준다.
- * 게이트 승인 질문에 쓴 항목은 bot gate 안내와 겹치므로 뺀다.
+ * 게이트 승인 질문에 쓴 항목은 bot gate 안내와 겹치므로 뺀다. `gates`에는 닫힌 게이트까지 넘긴다.
  */
 export async function readNeedsYou(input: {
   env: NodeJS.ProcessEnv;
   gates: Gate[];
   now?: number;
   staleMinutes?: number;
+  deadlineMs?: number;
   cli?: OrcaCli | undefined;
 }): Promise<NeedsYouReport> {
   const { env, gates } = input;
@@ -133,9 +192,15 @@ export async function readNeedsYou(input: {
   let bot: NeedsYouReport['bot'];
   let cursor: string | undefined;
   let truncated = false;
+  const deadline = Date.now() + (input.deadlineMs ?? NEEDS_YOU_DEADLINE_MS);
   try {
     for (let page = 0; ; page++) {
-      const result = await listPage(cli, cursor);
+      const left = deadline - Date.now();
+      if (page > 0 && left <= 0) {
+        truncated = true;
+        break;
+      }
+      const result = await listPage(cli, cursor, Math.max(1, Math.min(PAGE_TIMEOUT_MS, left)));
       if (!bot && typeof result['botId'] === 'string')
         bot = {
           id: result['botId'],
@@ -154,19 +219,20 @@ export async function readNeedsYou(input: {
     if (error instanceof NotBotChat) return { skipped: 'not-bot-chat', items: [], gateItems: [] };
     return {
       skipped: 'orca-failed',
-      detail: error instanceof Error ? error.message : String(error),
+      detail: oneLine(error instanceof Error ? error.message : String(error)),
       items: [],
       gateItems: [],
     };
   }
 
   const fromGates = bot ? gateItemNumbers(gates, bot.id) : new Set<number>();
+  const gateIds = new Set(gates.map((g) => g.id));
   const items: NeedsYouItem[] = [];
   const gateItems: number[] = [];
   for (const row of rows) {
     const item = parseItem(row, now, staleMs);
     if (!item) continue;
-    if (fromGates.has(item.number) || item.question?.includes(ORCA_ITEM_BINDING)) {
+    if (fromGates.has(item.number) || hasGateBinding(item.question, gateIds)) {
       gateItems.push(item.number);
       continue;
     }

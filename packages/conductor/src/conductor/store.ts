@@ -694,6 +694,11 @@ export class ConductorStore {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
+  /** 상태에 남은 게이트 전부. 닫힌 것도 싣고 보관으로 옮긴 주문의 게이트는 없다 */
+  gates(): Gate[] {
+    return Object.values(this.state.gates);
+  }
+
   openGates(orderId?: string): Gate[] {
     const gates =
       orderId === undefined
