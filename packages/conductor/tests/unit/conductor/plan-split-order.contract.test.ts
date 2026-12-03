@@ -116,13 +116,13 @@ function setupDeps() {
 }
 
 function setup(deps: Record<string, string[]>, extra: { issueKey?: string } = {}) {
-  const { store } = clockedStore();
+  const { store, advance } = clockedStore();
   const { d, started } = setupDeps();
   const out = intakePreparedPlan(store, { ...planInput(prepared(deps)), ...extra }, config, {
     trusted: true,
   });
   if (!('order' in out.parent)) throw new Error('부모가 없어요');
-  return { store, d, started, parent: out.parent.order, children: out.children };
+  return { store, d, started, advance, parent: out.parent.order, children: out.children };
 }
 
 async function launchedBy(store: ConductorStore, d: EngineDeps): Promise<string[]> {
@@ -579,6 +579,37 @@ describe('계획 측정 기록', () => {
     d.planTokens = () => 1;
     await tick(store, d, { force: true });
     expect(JSON.parse(readFileSync(file, 'utf-8')).tokens).toBe(300);
+  });
+
+  it('부모가 연 게이트를 사람이 닫기까지 기다린 시간은 걸린 시간에서 빼고 따로 남긴다', async () => {
+    const { store, d, parent, advance } = await runToEnd({ a: [], b: [] });
+    const at = (o: { createdAt: string }) => Date.parse(o.createdAt);
+    advance(3 * 60_000);
+    writeReport(
+      inboxDirOf(store, d),
+      {
+        workerId: store.order(parent.id)!.workerId!,
+        status: 'needs',
+        summary: 'GitHub PR을 못 만들었어요',
+        refs: [],
+        need: { kind: 'other', detail: '원격 저장소가 없어요' },
+      },
+      config.resultMaxChars,
+    );
+    await tick(store, d, { force: true });
+    const [gate] = store.openGates(parent.id);
+    expect(gate).toBeDefined();
+
+    advance(6 * 60_000);
+    resolveGate(store, gate!.id, 'approved');
+    finish(store, d, parent.id);
+    await tick(store, d, { force: true });
+    expect(store.order(parent.id)!.status).toBe('done');
+
+    const m = JSON.parse(readFileSync(planMetricsPath(store.dir, PLAN_ID), 'utf-8'));
+    expect(m.humanWaitMs).toBe(6 * 60_000);
+    const total = Date.parse(m.endedAt) - at(store.order(parent.id)!);
+    expect(m.wallClockMs).toBe(total - 6 * 60_000);
   });
 
   it('측정이 실패해도 tick은 계속 돌고 경고만 남긴다', async () => {
