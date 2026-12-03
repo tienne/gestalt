@@ -63,6 +63,25 @@ describe('scanSource', () => {
     expect(scanSource('const hex = rgb(h);')).toEqual([]);
   });
 
+  it('var()나 calc()가 안긴 색 함수도 잡는다', () => {
+    expect(
+      scanSource(
+        'a{color:rgba(0,0,0,var(--a))} b{color:rgb(0 0 0 / calc(1 - var(--a)))} c{color:hsl(calc(10*2),50%,50%)}',
+      ),
+    ).toEqual([
+      'rgba(0,0,0,var(--a))',
+      'rgb(0 0 0 / calc(1 - var(--a)))',
+      'hsl(calc(10*2),50%,50%)',
+    ]);
+  });
+
+  it('테두리 모양 키워드에 바로 붙은 hex도 잡는다', () => {
+    expect(scanSource('border:1px solid#ff0000;outline:2px dashed#00ff00aa')).toEqual([
+      '#ff0000',
+      '#00ff00aa',
+    ]);
+  });
+
   it('hex 뒤에 글자가 이어지면 잡지 않는다', () => {
     expect(scanSource('#abcdefg #fffz')).toEqual([]);
   });
@@ -161,19 +180,46 @@ describe('findAllowlistProblems', () => {
   const brandFile = Object.keys(BRAND_VALUES)[0]!;
   const domFile = Object.keys(EXTERNAL_DOM_VALUES)[0]!;
 
-  it('brand 파일이어도 BRAND_VALUES에 없는 값을 brand로 달면 실패다', () => {
-    const problems = findAllowlistProblems(found([[brandFile, '#123456', 1]]), [
-      { file: brandFile, value: '#123456', count: 1, reason: 'brand' },
-    ]);
-    expect(problems).toEqual([expect.stringContaining('BRAND_VALUES에 없는 값이라 brand로')]);
-  });
+  const fixedCases = [
+    { reason: 'brand', constName: 'BRAND_VALUES', file: brandFile, value: '#0078d4', max: 1 },
+    {
+      reason: 'external-dom',
+      constName: 'EXTERNAL_DOM_VALUES',
+      file: domFile,
+      value: '#9ca3af',
+      max: 2,
+    },
+  ] as const;
 
-  it('count가 상수에 적힌 최대 개수보다 많으면 실패다', () => {
-    const problems = findAllowlistProblems(found([[brandFile, '#0078d4', 3]]), [
-      { file: brandFile, value: '#0078d4', count: 3, reason: 'brand' },
-    ]);
-    expect(problems).toEqual([expect.stringContaining('BRAND_VALUES의 최대 1개보다 많다')]);
-  });
+  it.each(fixedCases)(
+    '$reason 파일이어도 $constName에 없는 값을 $reason로 달면 실패다',
+    ({ reason, constName, file }) => {
+      const problems = findAllowlistProblems(found([[file, '#123456', 1]]), [
+        { file, value: '#123456', count: 1, reason },
+      ]);
+      expect(problems).toEqual([expect.stringContaining(`${constName}에 없는 값이라 ${reason}로`)]);
+    },
+  );
+
+  it.each(fixedCases)(
+    '$reason의 count가 $constName에 적힌 최대 개수보다 많으면 실패다',
+    ({ reason, constName, file, value, max }) => {
+      const problems = findAllowlistProblems(found([[file, value, max + 1]]), [
+        { file, value, count: max + 1, reason },
+      ]);
+      expect(problems).toEqual([expect.stringContaining(`${constName}의 최대 ${max}개보다 많다`)]);
+    },
+  );
+
+  it.each(fixedCases)(
+    '$reason 파일 이름이 Object 원형의 속성 이름이어도 받는 파일로 보지 않는다',
+    ({ reason }) => {
+      const problems = findAllowlistProblems(found([['constructor', '#0078d4', 1]]), [
+        { file: 'constructor', value: '#0078d4', count: 1, reason },
+      ]);
+      expect(problems).toEqual([expect.stringContaining(`${reason}는 `)]);
+    },
+  );
 
   it('상수에 적힌 파일과 값은 대소문자와 상관없이 통과한다', () => {
     const problems = findAllowlistProblems(

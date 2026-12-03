@@ -89,14 +89,18 @@ export type FoundColors = Map<string, Map<string, number>>;
 
 const EXCLUDED_DIR = 'packages/design-system/src/';
 
-// 6, 8자리 앞에 글자나 &가 붙으면 URL 프래그먼트(a.html#abcdef)나 숫자 엔티티(&#128640;)라 뺀다
-const HEX_LONG = /(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![0-9a-zA-Z_-])/g;
+// 6, 8자리 앞에 글자나 &가 붙으면 URL 프래그먼트(a.html#abcdef)나 숫자 엔티티(&#128640;)라 뺀다.
+// 다만 solid#ff0000처럼 테두리 모양 키워드에 바로 붙은 값은 CSS가 색으로 읽으므로 잡는다
+const HEX_LONG =
+  /(?:(?<![&\w])|(?<=\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset)))#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![0-9a-zA-Z_-])/g;
 // 3, 4자리는 href="#abc" 같은 앵커와 헷갈려서 CSS 값 자리 뒤에서만 잡는다. href 값은 앵커 자리라 뺀다. fill="#fff" 같은 SVG 속성 값은 색이라 남긴다
 const HEX_SHORT =
   /(?<=[:\s'"`(,])(?<!\bhref=['"]?)#(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z_-])/g;
-// 괄호 안이 숫자로 시작할 때만 색으로 본다. figma-script.ts의 rgb(h) 같은 함수 호출은 빠진다.
+// 괄호 안이 숫자나 calc(, var(로 시작할 때만 색으로 본다. figma-script.ts의 rgb(h) 같은 함수 호출은 빠진다.
+// rgba(0,0,0,var(--a))나 calc(1 - var(--a))처럼 두 겹까지 안긴 괄호도 받는다.
 // CSS 함수 이름은 대소문자를 안 가리므로 RGB(도 잡는다. oklch, lab, color()는 지금 코드에 없어 범위 밖이다
-const COLOR_FN = /\b(?:rgba?|hsla?)\(\s*[\d.][^()]*\)/gi;
+const COLOR_FN =
+  /\b(?:rgba?|hsla?)\(\s*(?=[\d.]|calc\(|var\()(?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi;
 
 /** 비교 키. hex는 대소문자가 같은 색이라 소문자로 맞춘다. 돌려주는 값과 메시지는 원래 표기를 쓴다 */
 function colorKey(value: string): string {
@@ -183,14 +187,16 @@ function isEntryShape(value: unknown): value is AllowEntry {
 function findFixedValueProblems(entry: AllowEntry, where: string): string[] {
   const reason = entry.reason as Exclude<AllowReason, 'pending'>;
   const constName = reason === 'brand' ? 'BRAND_VALUES' : 'EXTERNAL_DOM_VALUES';
-  const values = FIXED_VALUES[reason][entry.file];
+  const byFile = FIXED_VALUES[reason];
+  const values = Object.hasOwn(byFile, entry.file) ? byFile[entry.file] : undefined;
   if (!values) {
     const files = Object.keys(FIXED_VALUES[reason]).join(', ');
     return [
       `${where}: ${reason}는 ${files}에서만 받는다. 새 외부 연동이면 ${constName}에 파일과 값을 더한다`,
     ];
   }
-  const max = values[colorKey(entry.value)];
+  const key = colorKey(entry.value);
+  const max = Object.hasOwn(values, key) ? values[key] : undefined;
   if (max === undefined) {
     return [
       `${where}: ${constName}에 없는 값이라 ${reason}로 받지 않는다. 브랜드 색이 아니면 토큰으로 바꾼다`,
