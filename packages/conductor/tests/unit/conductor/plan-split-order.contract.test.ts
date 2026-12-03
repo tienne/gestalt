@@ -6,6 +6,7 @@ import { validateDAG } from '#engine/execute/dag-validator.js';
 import { computeParallelGroups } from '#engine/execute/parallel-groups.js';
 import { inboxDirOf, tick, writeReport, type EngineDeps } from '#conductor/conductor/engine.js';
 import { resolveGate } from '#conductor/conductor/gates.js';
+import { cancelOrder } from '#conductor/conductor/ownership.js';
 import { intakeOrder } from '#conductor/conductor/intake.js';
 import type { Launcher, LaunchSpec } from '#conductor/conductor/launcher.js';
 import { intakePreparedPlan, sharedBranchName } from '#conductor/conductor/plan-intake.js';
@@ -335,7 +336,9 @@ describe('계획 자식이 실패했을 때', () => {
       expect(report.launched).toEqual([]);
       expect(report.escalated).toEqual([]);
       expect(store.openGates()).toEqual([]);
-      expect(report.warnings).toContainEqual(expect.stringContaining('다시 띄우지 않고 취소했어요'));
+      expect(report.warnings).toContainEqual(
+        expect.stringContaining('다시 띄우지 않고 취소했어요'),
+      );
     },
   );
 
@@ -419,6 +422,25 @@ describe('계획 자식이 실패했을 때', () => {
     const reopened = ConductorStore.open(store.dir);
     expect(reopened.order(first)!.status).toBe('cancelled');
     expect(reopened.order(parent.id)!.status).toBe('cancelled');
+  });
+
+  it('자식 하나를 손으로 취소하면 다음 tick이 그 자식을 기다리던 형제와 부모를 같이 취소한다', async () => {
+    const { store, d, parent, children } = setup({ a: [], b: ['a'], c: ['a'] });
+    const [a, b, c] = children.map((o) => o.id) as [string, string, string];
+    expect(await launchedBy(store, d)).toEqual([a]);
+
+    await cancelOrder(store, a, d.launchers, '범위를 다시 잡을게요');
+    const report = await tick(store, d, { force: true });
+
+    expect(report.launched).toEqual([]);
+    expect([a, b, c, parent.id].map((id) => store.order(id)!.status)).toEqual([
+      'cancelled',
+      'cancelled',
+      'cancelled',
+      'cancelled',
+    ]);
+    expect(store.order(b)!.cancelReason).toContain(a);
+    expect(report.warnings.filter((w) => w.includes('이 계획 주문도 취소했어요'))).toHaveLength(3);
   });
 
   it('계획 칸이 없는 일반 주문의 실패는 지금처럼 failed로 끝나고 다시 띄우지 않는다', async () => {

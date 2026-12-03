@@ -1,6 +1,6 @@
 import type { GestaltConfig } from '#core/core/config.js';
-import type { ConductorStore } from './store.js';
-import type { Order } from './types.js';
+import { planParentEnded, type ConductorStore } from './store.js';
+import { TERMINAL_ORDER_STATUSES, type Order } from './types.js';
 import {
   mapClasses,
   orderWorkClass,
@@ -19,6 +19,7 @@ import {
  * tick부터 그 유형의 새 워커를 덜 띄운다. 이미 도는 워커를 상한 때문에 멈추지는 않는다.
  * 한 유형이 꽉 차도 다른 유형에 자리가 있으면 그 유형의 대기 주문을 먼저 들어온 순서대로 꺼낸다.
  * 계획을 쪼갠 주문은 계획 순서가 올 때까지 자리를 잡지 않고 큐에 남는다(waitsForPlan).
+ * 기다리던 주문이 done 없이 끝나 영영 못 뜨는 계획 주문은 strandedPlanOrders로 골라 tick이 취소한다.
  */
 
 export type ConductorConfig = GestaltConfig['conductor'];
@@ -37,10 +38,8 @@ export interface SlotPlan {
   byClass: Record<WorkClass, ClassSlot>;
   /** 이번 tick에 띄울 주문. 유형마다 빈 자리만큼, 먼저 들어온 순서다 */
   toStart: Order[];
-  /** 자기 유형에 자리가 없어 큐에 남는 주문 */
+  /** 자기 유형에 자리가 없어 큐에 남는 주문. 계획 순서를 기다리는 주문은 여기에도 안 넣는다 */
   waiting: Order[];
-  /** 계획 순서를 기다리느라 큐에 남는 주문. 자리를 차지하지 않는다 */
-  blocked: Order[];
 }
 
 /**
@@ -58,6 +57,51 @@ export function waitsForPlan(
   if (!order.planSplit) return false;
   const children = childrenOf.get(order.id) ?? [];
   return children.length !== order.planSplit.children || children.some((c) => c.status !== 'done');
+}
+
+export interface StrandedPlanOrder {
+  order: Order;
+  /** 경고 문장 앞부분. 무엇이 어떤 상태로 끝나서 못 뜨는지 */
+  reason: string;
+}
+
+/**
+ * 다시는 풀릴 수 없는 queued 계획 주문. 기다리던 자식이 done이 아닌 채로 끝났거나 부모가 끝났으면
+ * waitsForPlan이 영영 참이라 tick이 취소로 정리한다. 앞 자식이 아직 queued나 running이면 정상 대기라 넣지 않는다.
+ * 워커가 살아 있는 주문도 넣지 않는다. 취소로 바꾸면 그 워커의 끝남 보고가 버려져 정리가 안 돈다
+ */
+export function strandedPlanOrders(store: ConductorStore): StrandedPlanOrder[] {
+  const childrenOf = planChildrenByParent(store.orders());
+  const out: StrandedPlanOrder[] = [];
+  for (const order of store.queuedOrders()) {
+    if (!order.planUnit && !order.planSplit) continue;
+    const worker = order.workerId ? store.worker(order.workerId) : undefined;
+    if (worker && (worker.status === 'running' || worker.status === 'starting')) continue;
+    const reason = strandedReason(store, order, childrenOf);
+    if (reason) out.push({ order, reason });
+  }
+  return out;
+}
+
+function strandedReason(
+  store: ConductorStore,
+  order: Order,
+  childrenOf: ReadonlyMap<string, readonly Order[]>,
+): string | undefined {
+  const endedWithoutDone = (o: Order | undefined): o is Order =>
+    o !== undefined && o.status !== 'done' && TERMINAL_ORDER_STATUSES.has(o.status);
+  if (order.planUnit) {
+    if (planParentEnded(order, (id) => store.order(id))) {
+      const parent = order.parentOrderId ? store.order(order.parentOrderId) : undefined;
+      return parent
+        ? `계획 부모 주문(${parent.id})이 ${parent.status}로 끝나서`
+        : `계획 부모 주문(${order.parentOrderId ?? '없음'})이 저장소에 없어서`;
+    }
+    const dep = order.planUnit.dependsOn.map((id) => store.order(id)).find(endedWithoutDone);
+    return dep ? `기다리던 자식 주문(${dep.id})이 ${dep.status}로 끝나서` : undefined;
+  }
+  const child = (childrenOf.get(order.id) ?? []).find(endedWithoutDone);
+  return child ? `계획 자식 주문(${child.id})이 ${child.status}로 끝나서` : undefined;
 }
 
 /** 쪼갠 부모 id별 계획 자식. 부모를 만날 때마다 주문 전체를 다시 훑지 않게 한 번에 묶는다 */
@@ -89,13 +133,9 @@ export function planSlots(store: ConductorStore, limits: Readonly<WorkerLimits>)
   const left = mapClasses((c) => byClass[c].free);
   const toStart: Order[] = [];
   const waiting: Order[] = [];
-  const blocked: Order[] = [];
   const childrenOf = planChildrenByParent(store.orders());
   for (const order of store.queuedOrders()) {
-    if (waitsForPlan(store, order, childrenOf)) {
-      blocked.push(order);
-      continue;
-    }
+    if (waitsForPlan(store, order, childrenOf)) continue;
     const c = orderWorkClass(order);
     if (left[c] > 0) {
       left[c]--;
@@ -110,6 +150,5 @@ export function planSlots(store: ConductorStore, limits: Readonly<WorkerLimits>)
     byClass,
     toStart,
     waiting,
-    blocked,
   };
 }
