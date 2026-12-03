@@ -74,7 +74,9 @@ export function computePlanMetrics(input: PlanMetricsInput): PlanMetrics | undef
   const counted = new Map(all.map((w) => [w.id, tokenOf(w)]));
   const kept = [...parentWorkers, ...childWorkers.flatMap((ws) => lastAttempt(ws))];
 
-  // 아직 열린 게이트는 끝날 때까지 기다린 것으로 본다
+  // 아직 열린 게이트는 끝날 때까지 기다린 것으로 본다.
+  // 사람이 답하지 않고 PR을 직접 머지하거나 넘겨받아 컨덕터가 닫은 게이트(superseded, taken-over)도 센다.
+  // 그 시간도 사람이 언제 움직였느냐에 따라 달라지기 때문이다
   const waitsOf = (orderId: string): Span[] =>
     gatesOf(orderId).map((g) => ({ from: g.openedAt, to: g.resolvedAt ?? endedAt }));
   const allWaits = [parent, ...children].flatMap((o) => waitsOf(o.id));

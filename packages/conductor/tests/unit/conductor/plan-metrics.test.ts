@@ -130,6 +130,22 @@ describe('computePlanMetrics', () => {
     expect(m?.baselineWallClockMs).toBe(50 * 60_000);
   });
 
+  it('자식 게이트끼리 겹치면 걸린 시간에서는 한 번만 빼고 기준값에서는 워커마다 제 주문 게이트만 뺀다', () => {
+    const m = metrics(undefined, [gate('ord-a', 15, 20), gate('ord-b', 18, 25)]);
+    // 15~25분 합집합
+    expect(m?.humanWaitMs).toBe(10 * 60_000);
+    expect(m?.wallClockMs).toBe(50 * 60_000);
+    // 부모 10분 + a 20분에서 제 게이트 5분을 뺀 15분 + b 마지막 시도 25분에서 제 게이트 7분을 뺀 18분.
+    // ord-a 게이트는 b2 시간(12~37분)과도 겹치지만 b2 기준값에서는 빼지 않는다
+    expect(m?.baselineWallClockMs).toBe(43 * 60_000);
+  });
+
+  it('사람이 답하지 않아 컨덕터가 닫은 게이트도 열려 있던 동안을 센다', () => {
+    const m = metrics(undefined, [{ ...gate('ord-parent', 45, 58), decision: 'superseded' }]);
+    expect(m?.humanWaitMs).toBe(13 * 60_000);
+    expect(m?.wallClockMs).toBe(47 * 60_000);
+  });
+
   it('쪼갠 부모가 아니거나 계획 id가 없으면 셈하지 않는다', () => {
     const base = {
       children: [],
