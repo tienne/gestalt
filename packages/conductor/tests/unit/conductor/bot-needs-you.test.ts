@@ -140,6 +140,12 @@ describe('readNeedsYou', () => {
         item(17, {
           question: JSON.stringify([ORCA_ITEM_BINDING, 'g-4', 'merge', '2026-12-02T08:00:00Z']),
         }),
+        item(18, {
+          question: JSON.stringify([ORCA_ITEM_BINDING, 'g-1', 'merge', '2026-12-02T09:00:00Z']),
+        }),
+        item(19, {
+          question: JSON.stringify([ORCA_ITEM_BINDING, 'g-3', 'merge', '2026-12-02T09:00:00Z']),
+        }),
       ]),
     );
     const gates = [
@@ -179,8 +185,10 @@ describe('readNeedsYou', () => {
       }),
     ];
     const report = await readNeedsYou({ env, gates, cli, now });
-    expect(report.items.map((i) => i.number)).toEqual([10, 14, 15, 16, 17]);
-    expect(report.gateItems).toEqual([11, 12, 13]);
+    // 18은 g-1이 기록한 항목 11이 아닌데 g-1 바인딩 줄을 복사해 붙인 항목이라 남긴다.
+    // 19는 다른 봇의 안내만 기록한 g-3을 가리켜 이 봇 기준 기록이 없으므로 게이트 항목으로 본다
+    expect(report.items.map((i) => i.number)).toEqual([10, 14, 15, 16, 17, 18]);
+    expect(report.gateItems).toEqual([11, 12, 13, 19]);
   });
 
   it('페이지가 너무 많으면 끊고 truncated를 붙인다', async () => {
