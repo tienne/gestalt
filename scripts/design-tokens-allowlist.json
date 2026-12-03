@@ -1,0 +1,848 @@
+[
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#000000",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#003545",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#005571",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#0078D4",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#00A4A6",
+    "count": 2,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#00bfb3",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#0369a1",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#0f766e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#3ddc84",
+    "count": 2,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#3f4753",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4053d6",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4169e1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4285F4",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4479a1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#475569",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#47a248",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4d7c0f",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#5fa8bd",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#5fbf60",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#6b9bd1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#6d28d9",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#7AA116",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#7b8af0",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#7b98ee",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#8C4FFF",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#92400e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#A4CBFB",
+    "count": 2,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#be185d",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#c2410c",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#c925d1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#cdd2d9",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#e06ae6",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#ff4438",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#ff6b61",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#fff",
+    "count": 5,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#ffffff",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(0, 0, 0, 0.04)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(0, 0, 0, 0.05)",
+    "count": 2,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(0, 0, 0, 0.06)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(0, 0, 0, 0.1)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(0, 0, 0, 0.14)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(0, 0, 0, 0.4)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(0, 0, 0, 0.55)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "rgba(27, 31, 36, 0.05)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#047857",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#65a30d",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#6ee7b7",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#a16207",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#a3e635",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#c026d3",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#e879f9",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/harness.ts",
+    "value": "#facc15",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#0891b2",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#0f766e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#22d3ee",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#2563eb",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#475569",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#4f46e5",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#57534e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#5eead4",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#60a5fa",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#65a30d",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#818cf8",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#9333ea",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#94a3b8",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#a3e635",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#a8a29e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#b45309",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#c026d3",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#c084fc",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#dc2626",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#e879f9",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#f87171",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/render-classes.ts",
+    "value": "#fbbf24",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#0284c7",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#0369a1",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#059669",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#0891b2",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#0d9488",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#16a34a",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#22d3ee",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#2563eb",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#2dd4bf",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#34d399",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#38bdf8",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#4338ca",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#475569",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#4ade80",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#4f46e5",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#57534e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#60a5fa",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#7c3aed",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#7dd3fc",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#818cf8",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#9333ea",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#94a3b8",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#a5b4fc",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#a78bfa",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#a8a29e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#be123c",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#c084fc",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#d97706",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#db2777",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#dc2626",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#ea580c",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#f472b6",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#f87171",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#fb7185",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#fb923c",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/web-product.ts",
+    "value": "#fbbf24",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/prd-css.ts",
+    "value": "rgba(0,0,0,.25)",
+    "count": 2,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "value": "#000",
+    "count": 2,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "value": "#fff",
+    "count": 2,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "value": "rgba(0,0,0,.18)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "value": "rgba(0,0,0,.35)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "value": "rgba(0,0,0,.5)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "value": "rgba(0,0,0,.6)",
+    "count": 2,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-lens.ts",
+    "value": "#57534e",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-lens.ts",
+    "value": "#fff",
+    "count": 3,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-lens.ts",
+    "value": "rgba(0,0,0,.2)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-lens.ts",
+    "value": "rgba(0,0,0,.25)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-lens.ts",
+    "value": "rgba(0,0,0,.3)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-lens.ts",
+    "value": "rgba(255,255,255,.8)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-slides.ts",
+    "value": "#0009",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-widgets.ts",
+    "value": "#fff",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "#1f7a7a",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "#555",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "#fdfdfb",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "rgba(0,0,0,.08)",
+    "count": 3,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "rgba(0,0,0,.12)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "rgba(0,0,0,.16)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "rgba(0,0,0,.18)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/digest/theme-diary.ts",
+    "value": "rgba(60,40,10,.12)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/research/canvas-view.ts",
+    "value": "rgba(0,0,0,.08)",
+    "count": 2,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#111827",
+    "count": 1,
+    "reason": "external-dom"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#9ca3af",
+    "count": 2,
+    "reason": "external-dom"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#e5e7eb",
+    "count": 1,
+    "reason": "external-dom"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#fff",
+    "count": 1,
+    "reason": "external-dom"
+  },
+  {
+    "file": "packages/viewer/src/research/render-html.ts",
+    "value": "rgba(0,0,0,.2)",
+    "count": 1,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/visual-system/presentation.ts",
+    "value": "#000000",
+    "count": 2,
+    "reason": "pending"
+  },
+  {
+    "file": "packages/viewer/src/visual-system/presentation.ts",
+    "value": "#FFFFFF",
+    "count": 2,
+    "reason": "pending"
+  }
+]

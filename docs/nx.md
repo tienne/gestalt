@@ -162,7 +162,7 @@ pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
 | test | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
 | test:plugin-install | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
 
-build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `schemas/`, `package.json`을 `dist/`로 복사한 뒤 verify:plugin, verify:rules, verify:rule-overlap, verify:output-style, verify:routing, verify:agents를 돈다. 이 스크립트들이 `plugin/`과 `docs/`의 md, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md`, `src/`와 `scripts/`와 `tests/`의 ts, 루트 `agents/`를 읽는다. 그래서 문서만 고쳐도 build 캐시가 갈린다.
+build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `schemas/`, `package.json`을 `dist/`로 복사한 뒤 verify:plugin, verify:rules, verify:rule-overlap, verify:output-style, verify:routing, verify:agents, verify:design-tokens를 돈다. 이 스크립트들이 `plugin/`과 `docs/`의 md, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md`, `src/`와 `packages/*/src/`, `scripts/`, `tests/`의 ts, 루트 `agents/`를 읽는다. 그래서 문서만 고쳐도 build 캐시가 갈린다.
 
 `lintConfig`와 `testConfig`가 가리키는 파일은 `allCode`와 `default`의 글롭에도 걸린다. 설정 파일이 입력이라는 게 `nx.json`에서 바로 보이게 이름을 따로 붙였다.
 
