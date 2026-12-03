@@ -1,6 +1,5 @@
 import { isPlainObject } from '#core/core/json-file.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
-import { ORCA_ITEM_BINDING } from './orca-item-approval.js';
 import type { Gate } from './types.js';
 
 /** 이보다 오래 답이 없으면 다시 알릴 후보로 표시한다 */
@@ -105,38 +104,6 @@ function itemNumbersOf(gate: Gate, botId: string): number[] {
 /** 게이트 안내나 결정에 쓴 Orca 항목 번호. 닫힌 게이트도 센다 */
 function gateItemNumbers(gates: Gate[], botId: string): Set<number> {
   return new Set(gates.flatMap((gate) => itemNumbersOf(gate, botId)));
-}
-
-/**
- * 질문의 바인딩 줄이 가리키는 게이트. 줄 하나가 통째로 itemBinding 배열이고
- * 게이트 id와 종류, 연 시각이 저장소의 게이트와 같을 때만 돌려준다.
- * 게이트 id는 순번이라 짐작할 수 있어서 id만으로는 남이 쓴 질문을 걸러내지 못한다
- */
-function boundGate(question: string | undefined, gates: Map<string, Gate>): Gate | undefined {
-  if (!question) return undefined;
-  for (const line of question.split('\n')) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line.trim());
-    } catch {
-      continue;
-    }
-    if (!Array.isArray(parsed) || parsed[0] !== ORCA_ITEM_BINDING) continue;
-    const gate = typeof parsed[1] === 'string' ? gates.get(parsed[1]) : undefined;
-    if (gate && parsed[2] === gate.type && parsed[3] === gate.openedAt) return gate;
-  }
-  return undefined;
-}
-
-/**
- * 바인딩 줄로 게이트 항목인지 본다. 바인딩 줄은 승인 질문과 gate list에 그대로 보여서
- * 다른 항목에 복사해 붙일 수 있다. 게이트가 항목 번호를 기록했으면 그 번호와 같을 때만 인정한다
- */
-function isBoundGateItem(item: NeedsYouItem, gates: Map<string, Gate>, botId?: string): boolean {
-  const gate = boundGate(item.question, gates);
-  if (!gate) return false;
-  const numbers = botId ? itemNumbersOf(gate, botId) : [];
-  return numbers.length === 0 || numbers.includes(item.number);
 }
 
 class NotBotChat extends Error {}
@@ -255,17 +222,16 @@ export async function readNeedsYou(input: {
   }
 
   const fromGates = bot ? gateItemNumbers(gates, bot.id) : new Set<number>();
-  const byId = new Map(gates.map((g) => [g.id, g]));
   const items: NeedsYouItem[] = [];
   const gateItems: number[] = [];
   for (const row of rows) {
     const item = parseItem(row, now, staleMs);
     if (!item) continue;
-    if (fromGates.has(item.number) || isBoundGateItem(item, byId, bot?.id)) {
+    // 질문의 바인딩 줄은 다른 항목에 복사해 붙일 수 있어 근거로 쓰지 않는다
+    if (fromGates.has(item.number)) {
       gateItems.push(item.number);
       continue;
     }
-    // 바인딩 판정은 줄 단위라 원문으로 하고 내보낼 때만 한 줄로 접는다
     items.push({
       ...item,
       title: oneLine(item.title, TITLE_MAX),
