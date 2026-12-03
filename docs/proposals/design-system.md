@@ -295,7 +295,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 1. `packages/*/src/**/*.ts`와 `src/**/*.ts`에서 `packages/design-system/src/`를 빼고 읽는다. 파일 목록은 `readdirSync({ recursive: true })`로 모은다(레포 컨벤션).
 2. 3, 4, 6, 8자리 hex(4자리는 `render-slides.ts:59`의 `#0009`처럼 투명도를 담은 꼴), `rgb()`, `rgba()`, `hsl()`, `hsla()`를 찾는다. 3자리는 `href="#abc"` 같은 앵커와 헷갈리지 않게 CSS 값 자리(`:`, 공백, 따옴표, `(`, `,` 뒤)에 있을 때만 잡는다. 함수 이름은 CSS처럼 대소문자를 안 가리고 hex는 소문자로 바꿔 허용 목록과 맞춘다. `oklch()`, `lab()`, `color()`는 레포에 쓰는 자리가 없어서 범위에 넣지 않는다.
-3. 찾은 값을 `scripts/design-tokens-allowlist.json`과 대조한다. 항목은 `{ file, value, count, reason }`이고 `reason`은 `brand`, `external-dom`, `pending` 셋 중 하나다. `brand`와 `external-dom`은 스크립트의 `REASON_FILES`에 적힌 파일에서만 받는다.
+3. 찾은 값을 `scripts/design-tokens-allowlist.json`과 대조한다. 항목은 `{ file, value, count, reason }`이고 `reason`은 `brand`, `external-dom`, `pending` 셋 중 하나다. `brand`와 `external-dom`은 스크립트의 `BRAND_VALUES`, `EXTERNAL_DOM_VALUES`에 적힌 파일과 값으로만 받고 `count`는 거기 적힌 최대 개수를 넘지 못한다.
 4. 허용 목록에 없는 값이 나오거나 파일의 개수가 `count`보다 많으면 종료 코드 1로 끝난다.
 5. 허용 목록 항목이 코드에서 사라졌거나 개수가 줄었는데 목록을 안 고쳤으면 그것도 실패다. 그래야 목록이 코드보다 커진 채로 남지 않고 PR마다 줄어든 숫자가 목록에 남는다.
 6. `pending` 합계를 `origin/main`의 허용 목록과 견준다. 같은 PR 안의 숫자와 견주면 그 숫자도 같이 올릴 수 있어서다. `origin/main`에 목록 파일이 없으면 기준은 0이고 ref를 못 읽으면 0으로 넘기지 않고 실패한다.
@@ -305,7 +305,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 - 코드 안 주석으로 끄는 방법(`// design-tokens-ignore`)을 두지 않는다. 끄는 수단이 코드 곳곳에 퍼지면 검사 범위를 그 주석이 정하게 된다. 예외는 허용 목록 한 파일에서만 받는다.
 - 허용 목록에 와일드카드(파일 패턴, 값 패턴)를 받지 않는다. 파일과 값이 정확히 맞아야 한다.
 - `pending` 항목은 늘어나면 안 된다. 검사가 `pending` 합계를 `origin/main` 허용 목록의 합계와 견주고 늘었으면 실패한다(위 6번). 테스트(`tests/unit/scripts/verify-design-tokens.test.ts`)는 그 비교 함수를 임시 레포로 확인한다. `main`에 push한 빌드에서는 `origin/main`이 자기 자신이라 이 비교는 PR 단계에서만 막는다.
-- `brand`와 `external-dom`은 `origin/main`과 견주지 않는다. 외부 브랜드 색은 새 연동이 생기면 정당하게 늘어나는 값이어서다. 대신 두 `reason`은 `scripts/verify-design-tokens.ts`의 `REASON_FILES` 상수에 적힌 파일에서만 받고 다른 파일에 붙이면 실패한다. 새 연동 파일을 더하려면 이 상수를 고쳐야 해서 diff에 드러난다. 테스트에 적힌 두 합계(28, 5)는 지금 목록 상태를 확인하는 값이지 늘어나는 걸 막는 장치가 아니다.
+- `brand`와 `external-dom`은 `origin/main`과 견주지 않는다. 외부 브랜드 색은 새 연동이 생기면 정당하게 늘어나는 값이어서다. 대신 두 `reason`은 `scripts/verify-design-tokens.ts`의 `BRAND_VALUES`, `EXTERNAL_DOM_VALUES` 상수에 파일과 값, 최대 개수를 묶어 두고 그 안에서만 받는다. 다른 파일에 붙이거나 상수에 없는 값을 `brand`로 달거나 `count`를 최대 개수보다 크게 적으면 실패한다. 브랜드가 아닌 색을 `brand`로 달아 `pending` 비교를 피해 가지 못하게 하려는 것이다. 새 브랜드 색을 더하려면 이 상수를 고쳐야 해서 diff에 드러난다. 테스트는 상수의 최대 개수 합계가 지금 목록 합계(28, 5)와 같은지도 본다. 상수에 여유분을 두면 그만큼 목록만 고쳐 늘릴 수 있어서다.
 
 ESLint의 `no-restricted-syntax`로 문자열 리터럴과 템플릿 조각을 잡는 방법도 봤다. 린트는 이미 gate에 있고 바뀐 파일만 보는 affected 경로에도 맞는다. 그런데 `eslint-disable` 주석이 그대로 우회로가 되고 "개수가 줄면 목록도 줄인다"는 검사를 넣을 자리가 없어서 스크립트로 둔다.
 

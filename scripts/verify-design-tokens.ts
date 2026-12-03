@@ -22,13 +22,59 @@ export const BASELINE_REF = 'origin/main';
 export const REASONS = ['brand', 'external-dom', 'pending'] as const;
 export type AllowReason = (typeof REASONS)[number];
 
+/** 파일별로 받을 수 있는 값과 최대 개수. 값은 소문자 hex로 적는다 */
+type FixedValues = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
 /**
- * brand와 external-dom을 받는 파일. pending과 달리 기준 브랜치와 합계를 비교하지 않으므로
- * 받을 수 있는 파일을 여기서 묶는다. 새 외부 연동 파일을 더하면 이 상수가 diff에 같이 드러난다
+ * brand로 받을 수 있는 파일과 값, 최대 개수. pending과 달리 기준 브랜치와 합계를 비교하지 않으므로
+ * 브랜드가 아닌 색을 brand로 달아 넘기지 못하게 값까지 여기서 묶는다.
+ * 새 브랜드 색을 더하면 이 상수가 diff에 같이 드러난다
  */
-export const REASON_FILES: Record<Exclude<AllowReason, 'pending'>, readonly string[]> = {
-  brand: ['packages/viewer/src/architecture/html-theme.ts'],
-  'external-dom': ['packages/viewer/src/research/pii-dom.ts'],
+export const BRAND_VALUES: FixedValues = {
+  'packages/viewer/src/architecture/html-theme.ts': {
+    // 기술 로고 색(android, documentdb, dynamodb, elasticsearch, ios, mariadb, mongodb, mysql, postgresql, redis)의 라이트, 다크
+    '#3ddc84': 2,
+    '#c925d1': 1,
+    '#e06ae6': 1,
+    '#4053d6': 1,
+    '#7b8af0': 1,
+    '#005571': 1,
+    '#00bfb3': 1,
+    '#000000': 1,
+    '#ffffff': 1,
+    '#003545': 1,
+    '#5fa8bd': 1,
+    '#47a248': 1,
+    '#5fbf60': 1,
+    '#4479a1': 1,
+    '#6b9bd1': 1,
+    '#4169e1': 1,
+    '#7b98ee': 1,
+    '#ff4438': 1,
+    '#ff6b61': 1,
+    // 클라우드 그룹 테두리(AWS region, vpc, private, public과 GCP, Azure vnet, subnet)
+    '#00a4a6': 2,
+    '#8c4fff': 1,
+    '#7aa116': 1,
+    '#4285f4': 1,
+    '#0078d4': 1,
+    '#a4cbfb': 2,
+  },
+};
+
+/** external-dom으로 받을 수 있는 파일과 값, 최대 개수. 남의 페이지 DOM에 넣는 그림이라 우리 토큰을 못 읽는다 */
+export const EXTERNAL_DOM_VALUES: FixedValues = {
+  'packages/viewer/src/research/pii-dom.ts': {
+    '#111827': 1,
+    '#9ca3af': 2,
+    '#e5e7eb': 1,
+    '#fff': 1,
+  },
+};
+
+const FIXED_VALUES: Record<Exclude<AllowReason, 'pending'>, FixedValues> = {
+  brand: BRAND_VALUES,
+  'external-dom': EXTERNAL_DOM_VALUES,
 };
 
 export interface AllowEntry {
@@ -133,6 +179,29 @@ function isEntryShape(value: unknown): value is AllowEntry {
   );
 }
 
+/** brand와 external-dom 항목이 상수에 적힌 파일과 값, 최대 개수 안에 드는지 본다 */
+function findFixedValueProblems(entry: AllowEntry, where: string): string[] {
+  const reason = entry.reason as Exclude<AllowReason, 'pending'>;
+  const constName = reason === 'brand' ? 'BRAND_VALUES' : 'EXTERNAL_DOM_VALUES';
+  const values = FIXED_VALUES[reason][entry.file];
+  if (!values) {
+    const files = Object.keys(FIXED_VALUES[reason]).join(', ');
+    return [
+      `${where}: ${reason}는 ${files}에서만 받는다. 새 외부 연동이면 ${constName}에 파일과 값을 더한다`,
+    ];
+  }
+  const max = values[colorKey(entry.value)];
+  if (max === undefined) {
+    return [
+      `${where}: ${constName}에 없는 값이라 ${reason}로 받지 않는다. 브랜드 색이 아니면 토큰으로 바꾼다`,
+    ];
+  }
+  if (entry.count > max) {
+    return [`${where}: count ${entry.count}가 ${constName}의 최대 ${max}개보다 많다`];
+  }
+  return [];
+}
+
 /** 목록 자체의 모양을 본다. 칸의 타입, 와일드카드, 모르는 reason, 중복, 0 이하 count를 막는다 */
 export function findAllowlistShapeProblems(entries: unknown): string[] {
   if (!Array.isArray(entries)) return ['허용 목록은 배열이다'];
@@ -152,12 +221,7 @@ export function findAllowlistShapeProblems(entries: unknown): string[] {
         `${where}: reason은 ${REASONS.join(', ')} 중 하나다 (받은 값: ${String(entry.reason)})`,
       );
     } else if (entry.reason !== 'pending') {
-      const files = REASON_FILES[entry.reason];
-      if (!files.includes(entry.file)) {
-        problems.push(
-          `${where}: ${entry.reason}는 ${files.join(', ')}에서만 받는다. 새 외부 연동이면 REASON_FILES에 파일을 더한다`,
-        );
-      }
+      problems.push(...findFixedValueProblems(entry, where));
     }
     if (!Number.isInteger(entry.count) || entry.count < 1) {
       problems.push(`${where}: count는 1 이상의 정수다`);

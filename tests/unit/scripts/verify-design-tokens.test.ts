@@ -6,12 +6,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type AllowEntry,
+  BRAND_VALUES,
   collectFiles,
+  EXTERNAL_DOM_VALUES,
   findAllowlistProblems,
   findPendingProblems,
   readAllowlist,
   readPendingBaseline,
-  REASON_FILES,
   run,
   scanFiles,
   scanSource,
@@ -144,29 +145,45 @@ describe('findAllowlistProblems', () => {
     expect(findAllowlistProblems(counts, [entry('#0078D4', 2)])).toEqual([]);
   });
 
-  it('brand와 external-dom은 REASON_FILES에 적힌 파일에서만 받는다', () => {
+  it('brand와 external-dom은 상수에 적힌 파일에서만 받는다', () => {
     const brand = findAllowlistProblems(found([[FILE, '#0078d4', 1]]), [
       entry('#0078d4', 1, 'brand'),
     ]);
     expect(brand).toEqual([expect.stringContaining('brand는 ')]);
-    expect(brand[0]).toContain('REASON_FILES에 파일을 더한다');
+    expect(brand[0]).toContain('BRAND_VALUES에 파일과 값을 더한다');
     const dom = findAllowlistProblems(found([[FILE, '#0078d4', 1]]), [
       entry('#0078d4', 1, 'external-dom'),
     ]);
     expect(dom).toEqual([expect.stringContaining('external-dom는 ')]);
+    expect(dom[0]).toContain('EXTERNAL_DOM_VALUES에 파일과 값을 더한다');
   });
 
-  it('REASON_FILES에 적힌 파일의 brand와 external-dom 항목은 통과한다', () => {
-    const brandFile = REASON_FILES.brand[0]!;
-    const domFile = REASON_FILES['external-dom'][0]!;
+  const brandFile = Object.keys(BRAND_VALUES)[0]!;
+  const domFile = Object.keys(EXTERNAL_DOM_VALUES)[0]!;
+
+  it('brand 파일이어도 BRAND_VALUES에 없는 값을 brand로 달면 실패다', () => {
+    const problems = findAllowlistProblems(found([[brandFile, '#123456', 1]]), [
+      { file: brandFile, value: '#123456', count: 1, reason: 'brand' },
+    ]);
+    expect(problems).toEqual([expect.stringContaining('BRAND_VALUES에 없는 값이라 brand로')]);
+  });
+
+  it('count가 상수에 적힌 최대 개수보다 많으면 실패다', () => {
+    const problems = findAllowlistProblems(found([[brandFile, '#0078d4', 3]]), [
+      { file: brandFile, value: '#0078d4', count: 3, reason: 'brand' },
+    ]);
+    expect(problems).toEqual([expect.stringContaining('BRAND_VALUES의 최대 1개보다 많다')]);
+  });
+
+  it('상수에 적힌 파일과 값은 대소문자와 상관없이 통과한다', () => {
     const problems = findAllowlistProblems(
       found([
         [brandFile, '#0078d4', 1],
-        [domFile, '#ffffff', 1],
+        [domFile, '#111827', 1],
       ]),
       [
-        { file: brandFile, value: '#0078d4', count: 1, reason: 'brand' },
-        { file: domFile, value: '#ffffff', count: 1, reason: 'external-dom' },
+        { file: brandFile, value: '#0078D4', count: 1, reason: 'brand' },
+        { file: domFile, value: '#111827', count: 1, reason: 'external-dom' },
       ],
     );
     expect(problems).toEqual([]);
@@ -393,10 +410,19 @@ describe('레포 허용 목록', () => {
     expect(findAllowlistProblems(found, entries)).toEqual([]);
   });
 
-  // 지금 목록 상태를 확인하는 값이다. 늘어나는 걸 막는 장치가 아니고 늘리면 목록 diff가 리뷰에 드러난다
+  // 지금 목록 상태를 확인하는 값이다. 늘어나는 걸 막는 건 BRAND_VALUES와 EXTERNAL_DOM_VALUES다
   it('지금 목록의 brand 합계는 28개, external-dom 합계는 5개다', () => {
     const sums = sumByReason(entries);
     expect(sums.brand).toBe(28);
     expect(sums['external-dom']).toBe(5);
+  });
+
+  it('상수의 최대 개수 합계가 지금 목록 합계와 같다. 상수에 여유분을 두지 않는다', () => {
+    const total = (values: Record<string, Record<string, number>>) =>
+      Object.values(values)
+        .flatMap((byValue) => Object.values(byValue))
+        .reduce((a, b) => a + b, 0);
+    expect(total(BRAND_VALUES)).toBe(28);
+    expect(total(EXTERNAL_DOM_VALUES)).toBe(5);
   });
 });
