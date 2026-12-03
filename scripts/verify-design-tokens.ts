@@ -6,7 +6,8 @@
  * 끄는 방법을 두면 검사 범위를 그 주석이 정하게 되므로 두지 않는다.
  * 목록이 코드보다 커진 채로 남지 않도록 개수가 줄었는데 목록을 안 고쳐도 실패한다.
  * pending 합계는 origin/main의 목록과 비교한다. 같은 PR 안의 숫자와 비교하면 그 숫자를
- * 함께 올리는 것으로 검사를 넘길 수 있어서다.
+ * 함께 올리는 것으로 검사를 넘길 수 있어서다. main에 push한 빌드에서는 origin/main이 HEAD와
+ * 같아 자기 자신과 비교하므로 pending 증가는 PR 단계에서만 막힌다.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
@@ -212,7 +213,7 @@ function hasRef(root: string, ref: string): boolean {
 
 /**
  * 기준 ref의 허용 목록에서 pending 합계를 읽는다. ref에 목록 파일이 없으면 0이다.
- * ref를 못 읽으면 0으로 넘기지 않고 예외를 던진다. 얕은 체크아웃이면 그 브랜치만 받아 온다.
+ * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 0으로 넘기지 않고 예외를 던진다.
  */
 export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_REF): number {
   if (!hasRef(root, ref)) {
@@ -221,10 +222,12 @@ export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_
       const remote = ref.slice(0, slash);
       const branch = ref.slice(slash + 1);
       try {
+        // 전체 클론에 --depth를 붙이면 로컬 이력이 얕아지므로 이미 얕은 체크아웃일 때만 붙인다
+        const shallow = git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
         git(root, [
           'fetch',
           '--no-tags',
-          '--depth=1',
+          ...(shallow ? ['--depth=1'] : []),
           remote,
           `${branch}:refs/remotes/${remote}/${branch}`,
         ]);
@@ -233,7 +236,9 @@ export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_
       }
     }
     if (!hasRef(root, ref)) {
-      throw new Error(`pending 기준을 읽을 ${ref}가 없다. git fetch origin main 뒤에 다시 돌린다`);
+      throw new Error(
+        `pending 기준을 읽을 ${ref}가 없다. 오프라인이면 받아 올 수 없다. git fetch origin main 뒤에 다시 돌린다`,
+      );
     }
   }
   const tree = git(root, ['ls-tree', '--name-only', ref, '--', ALLOWLIST_PATH]).trim();

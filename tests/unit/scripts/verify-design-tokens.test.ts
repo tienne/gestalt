@@ -288,6 +288,72 @@ describe('run', () => {
   });
 });
 
+describe('readPendingBaseline의 fetch 폴백', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  function tempDir(prefix: string): string {
+    const d = mkdtempSync(join(tmpdir(), prefix));
+    dirs.push(d);
+    return d;
+  }
+
+  // main에는 pending 1개와 brand 2개가 든 목록을 두고 PR 브랜치는 커밋을 하나 더 둔다
+  function makeRemote(): string {
+    const remote = tempDir('design-tokens-remote-');
+    git(remote, ['init', '-q', '-b', 'main']);
+    mkdirSync(join(remote, 'scripts'), { recursive: true });
+    writeFileSync(
+      join(remote, 'scripts/design-tokens-allowlist.json'),
+      JSON.stringify([entry('#123456', 1), entry('#0078d4', 2, 'brand')]),
+    );
+    git(remote, ['add', '.']);
+    git(remote, ['commit', '-q', '-m', 'base']);
+    git(remote, ['checkout', '-q', '-b', 'pr']);
+    writeFileSync(join(remote, 'pr.txt'), 'pr');
+    git(remote, ['add', '.']);
+    git(remote, ['commit', '-q', '-m', 'pr']);
+    return remote;
+  }
+
+  function isShallow(root: string): boolean {
+    return git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
+  }
+
+  function hasOriginMain(root: string): boolean {
+    const result = spawnSync('git', ['rev-parse', '--verify', '--quiet', 'origin/main^{commit}'], {
+      cwd: root,
+    });
+    return result.status === 0;
+  }
+
+  it('PR 브랜치만 얕게 받은 체크아웃에서 origin/main을 받아 와 pending만 센다', () => {
+    const remote = makeRemote();
+    const work = tempDir('design-tokens-shallow-');
+    git(work, ['init', '-q']);
+    git(work, ['remote', 'add', 'origin', `file://${remote}`]);
+    git(work, ['fetch', '-q', '--depth=1', 'origin', 'pr']);
+    git(work, ['checkout', '-q', 'FETCH_HEAD']);
+    expect(hasOriginMain(work)).toBe(false);
+
+    expect(readPendingBaseline(work)).toBe(1);
+    expect(hasOriginMain(work)).toBe(true);
+  });
+
+  it('얕지 않은 클론은 폴백 fetch 뒤에도 얕아지지 않는다', () => {
+    const remote = makeRemote();
+    const work = join(tempDir('design-tokens-full-'), 'clone');
+    git(tmpdir(), ['clone', '-q', '--single-branch', '--branch', 'pr', `file://${remote}`, work]);
+    expect(hasOriginMain(work)).toBe(false);
+    expect(isShallow(work)).toBe(false);
+
+    expect(readPendingBaseline(work)).toBe(1);
+    expect(isShallow(work)).toBe(false);
+  });
+});
+
 describe('레포 허용 목록', () => {
   const entries = readAllowlist(ROOT);
 
