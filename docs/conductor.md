@@ -111,8 +111,8 @@ tick은 `GESTALT_CONDUCTOR_WORKER_ID`가 있는 세션이나 살아 있는 워�
 
 - 자식 주문은 계획 하나에 6개까지다. 줄기가 6개를 넘으면 큰 줄기부터 지금 가장 가벼운 자식에 담는다. 층 안 단위가 6개를 넘으면 같은 층의 단위끼리 합치는데 어느 층을 접을지는 6개에 가장 가깝게 남는 조합으로 고른다. 합치고 나서 단위가 하나만 남으면 쪼개지 않는다.
 - 쪼개지 않는 계획은 주문 칸까지 예전 단일 주문 접수와 똑같다.
-- 같은 계획을 다시 접수해도 주문이 늘지 않는다. 부모만 만들고 끊긴 접수라면 빠진 자식만 채운다. 이미 단일 주문으로 받은 계획은 도중에 쪼개지 않는다.
-- 접수 결과 JSON에는 `split: { unit, sharedBranch, expected, children, missing }`이 붙는다. `expected`는 쪼갠 단위 수, `children`은 자식 주문 id를 단위 순서로 담는다. `missing`은 자식 주문이 없는 단위 번호다. 사람이 지우거나 보관한 자식은 다시 접수해도 채우지 않으므로 여기 남는다.
+- 같은 계획을 다시 접수해도 주문이 늘지 않는다. 부모만 만들고 끊긴 접수라면 운영 채팅이 `order add --prepared-plan <계획-ID>`로 다시 접수할 때 빠진 자식만 채운다. `plan submit`을 다시 부르면 기존 접수 결과만 돌려주고 채우지 않는다. 이미 단일 주문으로 받은 계획은 도중에 쪼개지 않는다.
+- 접수 결과 JSON에는 `split: { unit, sharedBranch, expected, children, missing }`이 붙는다. `expected`는 쪼갠 단위 수, `children`은 자식 주문 id를 단위 순서로 담는다. `missing`은 자식 주문이 없는 단위 번호다. 사람이 지우거나 보관한 단위와 접수가 끊겼거나 아직 자식을 넣는 중이라 안 만든 단위가 여기 든다. 끊긴 접수의 단위는 위의 운영 채팅 재접수로 채워지지만 지우거나 보관한 자식은 다시 접수해도 채우지 않는다.
 
 **부모와 자식 칸.** 부모 주문은 예전처럼 `prepared-plan:<계획-ID>` 출처와 준비된 계획을 들고 `planSplit: { unit, sharedBranch, children }`을 더 싣는다. 체인은 `ship` 하나다. 자식 주문은 `plan-unit:<계획-ID>:<번호>` 출처와 `parentOrderId`, `planUnit: { index, taskIds, sharedBranch, dependsOn, retries }`를 싣는다. `dependsOn`에는 먼저 끝나야 하는 자식 주문 id가 들어간다. 체인은 `execute`, 범위는 `approval`, 유형은 작업, 워커 종류는 오르카 워크트리다. 자식은 계획을 따로 들고 있지 않고 `gestalt conductor plan load <자식 주문 id>`가 부모의 계획을 복원해 준다. 이 칸들은 컨덕터 세션이 계획 접수로 넣을 때만 받고 `order add`에 손으로 넣거나 바깥 출처가 실어 보내면 거절한다.
 

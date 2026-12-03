@@ -109,8 +109,8 @@ function verifySource({ prepared, dbPath }: StagedPlan, cwd?: string): void {
 }
 
 /**
- * 쪼갠 계획이면 단위와 공용 브랜치, 기대 자식 수, 자식 주문 id를 단위 순서로 싣는다. 사람이 지우거나 보관해
- * 주문이 없는 단위는 missing에 단위 번호로 싣는다
+ * 쪼갠 계획이면 단위와 공용 브랜치, 기대 자식 수, 자식 주문 id를 단위 순서로 싣는다. 저장소에 자식 주문이 없는
+ * 단위는 missing에 단위 번호로 싣는다. 사람이 지우거나 보관한 단위와 접수가 끊겨 아직 안 만든 단위가 여기 든다
  */
 function accepted(store: ConductorStore, order: Order) {
   const split = order.planSplit;

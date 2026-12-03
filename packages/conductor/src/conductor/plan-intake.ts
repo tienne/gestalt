@@ -12,13 +12,16 @@ export interface PlanIntakeResult {
   /** 이번 호출까지 만들어진 자식 주문. 단위 순서다 */
   children: Order[];
   /**
-   * 쪼갰는데 주문이 없는 단위 번호. 사람이 지우거나 보관한 자식과 그 자식을 기다리던 뒤 단위라
-   * 다시 넣어도 채워지지 않는다
+   * 쪼갰는데 저장소에 자식 주문이 없는 단위 번호. 이 함수가 끊긴 접수의 자식을 먼저 채우므로 여기에는 사람이
+   * 지우거나 보관한 자식과 그 자식을 기다리던 뒤 단위만 남는다
    */
   missing: number[];
 }
 
-/** 쪼갠 부모의 단위 가운데 저장소에 자식 주문이 없는 단위 번호. 오름차순이다 */
+/**
+ * 쪼갠 부모의 단위 가운데 저장소에 자식 주문이 없는 단위 번호. 오름차순이다. 사람이 지우거나 보관한 단위에
+ * 더해 접수가 끊겼거나 아직 자식을 넣는 중이면 안 만든 단위도 들어간다
+ */
 export function missingPlanUnits(store: ConductorStore, parent: Order): number[] {
   if (!parent.planSplit) return [];
   const have = new Set(
@@ -33,7 +36,9 @@ export function missingPlanUnits(store: ConductorStore, parent: Order): number[]
 /**
  * 준비된 계획을 주문으로 받는다. 쪼갤 이득이 없으면 지금 단일 주문 접수와 같다. 쪼개면 부모 하나와
  * 단위마다 자식 하나를 만들고 게이트는 열지 않는다. 승인은 운영 채팅이 계획을 넘길 때 받았다.
- * 같은 계획을 다시 넣으면 sourceRef로 걸러 주문을 더 만들지 않고 중간에 끊겨 빠진 자식만 채운다
+ * 같은 계획을 다시 넣으면 sourceRef로 걸러 주문을 더 만들지 않고 중간에 끊겨 빠진 자식만 채운다.
+ * 이 함수를 부르는 건 운영 채팅의 접수뿐이다. 이미 받은 계획을 `plan submit`으로 다시 내면 접수 결과만 읽고
+ * 이 함수를 안 부르므로 끊겨 빠진 자식은 운영 채팅이 `order add --prepared-plan`으로 다시 접수해야 채워진다
  */
 export function intakePreparedPlan(
   store: ConductorStore,
