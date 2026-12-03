@@ -216,7 +216,7 @@ describe('intakeOrder의 계획 칸 검사', () => {
       intakeOrder(store, { ...base, sourceRef: 'plan-unit:x:0', parentOrderId: 'ord-p' }, config, {
         trusted: true,
       }),
-    ).toThrow('계획 단위 주문만');
+    ).toThrow('`plan-unit:` 출처는');
     expect(() =>
       intakeOrder(
         store,

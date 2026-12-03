@@ -232,7 +232,7 @@ export function intakeOrder(
   if (input.planUnit && (opts.trusted !== true || !input.parentOrderId || prepared))
     throw new Error('계획 단위 주문은 컨덕터 세션이 부모 주문과 함께 넣을 때만 받아요');
   if ((input.sourceRef?.startsWith(PLAN_UNIT_SOURCE_PREFIX) ?? false) !== Boolean(input.planUnit))
-    throw new Error('계획 단위 주문만 쓰는 주문 출처예요');
+    throw new Error('`plan-unit:` 출처는 계획 단위 주문에만 쓸 수 있어요');
   const sourceRef = prepared
     ? preparedPlanSourceRef(prepared.plan.planId)
     : (input.sourceRef ?? `${input.source}:${id}`);
