@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.170.0] - 2026-12-03
+
+### Added
+
+- **운영 채팅에서 dev, stage 배포를 요청받아 승인까지 이어요(#232).** 전에는 운영 채팅 봇이 `order add --deploys`를 대신 불러서 누가 요청했고 무엇을 승인했는지가 안 남았고 머지 전 주문도 배포 주문으로 들어갔어요. 이제 봇은 `gestalt conductor bot deploy-request`만 부르고 컨덕터가 홈 채팅인지와 GitHub 머지 여부를 확인한 뒤 배포 범위를 고정한 게이트로 승인을 받아요.
+  - 레포, 대상 주문, 앱, 환경, 머지 PR과 커밋을 게이트 payload에 고정해서 승인 대상 해시에 넣었어요. 승인을 전달하는 자리에서 tick이 배포 주문을 한 번만 만들어요.
+  - 환경은 `--env`가 먼저이고 없으면 하위 버그 환경, 그다음 상위 이슈의 QA진행단계로 정해요. 못 정하면 사용자에게 물을 문장을 돌려줘요.
+  - 같은 범위로 다시 요청하면 기존 게이트나 승인을 돌려주고 범위가 바뀌면 앞 게이트를 superseded로 닫아요. 배포 주문이 실패나 취소로 끝났으면 다시 요청받아요.
+  - 운영 배포와 패키지 릴리스 권한은 이번 범위에 안 넣었어요.
+- **봇 채팅의 Needs you 항목을 읽는 `bot needs-you` 명령을 더했어요(#233).** 운영 봇 채팅에서 `orca bot item list --status needs-you`로 그 봇의 항목을 읽어서 감시 주기마다 새 항목과 오래 기다린 항목만 알려요. 이미 `bot gate`가 안내하는 게이트 항목은 겹치지 않게 빼요.
+  - Orca 호출이 느려도 tick 잠금을 붙잡지 않게 tick 밖 읽기 전용 명령으로 뒀어요. 봇 채팅이 아니거나 Orca CLI가 없거나 호출이 실패하면 skipped로 끝내서 감시를 막지 않아요.
+  - 게이트 항목은 Orca 응답의 봇 id로 게이트에 기록된 항목 번호만 빼요. 승인 질문의 바인딩 줄은 다른 항목에 복사해 붙일 수 있어서 근거로 안 써요. 봇 id가 안 오면 항목을 전부 남겨요.
+  - 전체 읽기는 10초로 묶고 일부 페이지만 읽었으면 `truncated`로 알려요. 제목과 질문은 제어 문자를 걷어내고 한 줄로 접어요.
+  - conductor 스킬은 "변화 없음"으로 보고를 줄일 때도 새 Needs you 알림은 함께 내요.
+
+### Fixed
+
+- **끝난 대상도 배포 실패 신호를 확인한 뒤에만 지라를 In-QA로 옮겨요(#232).** 지라 전환이 실패하면 배포 주문을 다시 보게 남겨요.
+- **같은 범위를 새로 승인했으면 옛 배포 주문은 옛 승인으로 배포를 시작하지 않아요(#232).** 새 승인이 전달 단계에서 superseded로 끝났으면 옛 승인을 막지 않아요.
+
+### 검증 범위
+
+- #233은 로컬 리뷰를 다섯 라운드 돌려 Pass로 끝냈어요. 라운드 4의 Block은 바인딩 줄 판정이 복사한 줄에 속는 문제였고 판정 근거에서 바인딩 줄을 빼서 풀었어요.
+
+### 남긴 것
+
+- `bot needs-you`는 실제 Orca에서 아직 확인 못 한 게 셋 있어요. `--bot` 없이 부를 때 봇 id가 오는지, `lastActivityAt`과 `updatedAt`의 단위, invalid_argument 문구에 `--bot`이 들어가는지예요. `docs/conductor.md`에 목록으로 남겼어요.
+
 ## [0.169.1] - 2026-12-02
 
 ### Changed
