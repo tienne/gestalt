@@ -2098,7 +2098,7 @@ async function recordPlanMetrics(
         workersOf: (id) => store.workersOf(id),
         tokensOf:
           deps.planTokens ?? ((w) => workerTranscriptTokens(store.dir, w, deps.transcriptRoots)),
-        gatesOf: (id) => store.gates().filter((g) => g.orderId === id),
+        gatesOf: (id) => store.gatesOf(id),
         endedAt: parent.mergedAt ?? parent.updatedAt,
       });
       if (metrics) writePlanMetrics(store.dir, metrics);
