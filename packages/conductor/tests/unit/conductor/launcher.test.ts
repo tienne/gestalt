@@ -371,6 +371,30 @@ describe('워커 지시서', () => {
     expect(p).not.toContain('## 맡은 계획 단위');
   });
 
+  it('공용 브랜치 이름이 접수 때 지은 꼴이 아니면 부모와 자식 지시서를 만들지 않는다', () => {
+    const bad = 'feat/plan-1; rm -rf ~';
+    const parent = order({
+      id: 'ord-1',
+      sourceRef: 'prepared-plan:plan-1',
+      skillChain: ['ship'],
+      preparedPlan: prepared,
+      planSplit: { unit: 'stream', sharedBranch: bad, children: 2 },
+    });
+    const child = order({
+      id: 'ord-1-u0',
+      parentOrderId: 'ord-1',
+      sourceRef: 'plan-unit:plan-1:0',
+      skillChain: ['execute'],
+      planUnit: { index: 0, taskIds: ['task-1'], sharedBranch: bad, dependsOn: [], retries: 0 },
+    });
+    expect(() => buildWorkerPrompt(parent, worker('ord-1', { id: 'wrk-1' }))).toThrow(
+      '공용 브랜치 이름 꼴이 아니라',
+    );
+    expect(() => buildWorkerPrompt(child, worker('ord-1-u0', { id: 'wrk-2' }))).toThrow(
+      '공용 브랜치 이름 꼴이 아니라',
+    );
+  });
+
   it('두 칸이 없는 계획 주문 지시서는 지금 그대로다', () => {
     const plain = order({
       id: 'ord-1',

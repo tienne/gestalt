@@ -35,6 +35,11 @@ export function sharedBranchName(planId: string): string {
   return `feat/plan-${planId.replace(/[^A-Za-z0-9-]/g, '').slice(0, 8)}`;
 }
 
+/** sharedBranchName이 만드는 꼴인지. 저장소에서 읽은 값을 지시서의 셸 명령에 넣기 전에 본다 */
+export function isSharedBranchName(branch: string): boolean {
+  return /^feat\/plan-[A-Za-z0-9-]{1,8}$/.test(branch);
+}
+
 /**
  * 준비된 계획을 주문으로 받는다. 쪼갤 이득이 없으면 지금 단일 주문 접수와 같다. 쪼개면 부모 하나와
  * 단위마다 자식 하나를 만들고 게이트는 열지 않는다. 승인은 운영 채팅이 계획을 넘길 때 받았다.

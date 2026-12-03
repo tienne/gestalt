@@ -16,6 +16,7 @@ import {
 import { RESUME_MARKER } from './metrics.js';
 import { SAFE_HANDLE } from './worker-completion.js';
 import { real, worktreeField } from '#core/utils/parent-worktree.js';
+import { isSharedBranchName } from './plan-intake.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';
@@ -501,9 +502,16 @@ function accountLines(worker: Worker): string[] {
   ];
 }
 
+/** 공용 브랜치 이름은 지시서의 git 명령에 그대로 들어가서 접수 때 지은 꼴이 아니면 띄우지 않는다 */
+function sharedBranchOf(branch: string): string {
+  if (!isSharedBranchName(branch))
+    throw new Error(`공용 브랜치 이름 꼴이 아니라 지시서에 못 넣어요: ${oneLine(branch, 80)}`);
+  return branch;
+}
+
 /** 계획을 쪼갠 부모 주문. 자식들이 공용 브랜치에 모은 결과로 PR 하나를 만든다 */
 function splitParentLines(split: PlanSplit): string[] {
-  const branch = oneLine(split.sharedBranch);
+  const branch = sharedBranchOf(split.sharedBranch);
   return [
     `- 이 계획은 자식 주문 ${split.children}개로 나눠 실행했고 자식이 모두 공용 브랜치 \`${branch}\`에 결과를 올린 뒤에 이 워커가 떴다. 태스크 코드를 새로 짜지 않는다.`,
     `- 수정 전 화면이 필요하면 공용 브랜치로 바꾸기 전에 지금 워크트리(기준 브랜치)에서 찍는다. 그다음 \`git fetch origin ${branch}\`와 \`git switch -C ${branch} origin/${branch}\`로 공용 브랜치에서 일한다.`,
@@ -514,7 +522,7 @@ function splitParentLines(split: PlanSplit): string[] {
 
 /** 계획을 쪼갠 자식 주문. 맡은 태스크만 하고 공용 브랜치에 올린 뒤 끝낸다 */
 function planChildLines(order: Order, unit: PlanUnit, at: string, report: string): string[] {
-  const branch = oneLine(unit.sharedBranch);
+  const branch = sharedBranchOf(unit.sharedBranch);
   const parent = order.parentOrderId ? oneLine(order.parentOrderId) : '부모 주문';
   return [
     '',
