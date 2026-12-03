@@ -135,7 +135,7 @@
 - 카드를 쓰는 기준이 없어서 같은 카드가 화면마다 다르다. 모서리는 영상 요약 10px(`render-html.ts:721`), 로컬 PR 8px(`html-generator.ts:98`), 컨덕터 8px(`html.ts:121`)이고 바탕은 영상 요약과 로컬 PR만 `--card`를 칠한다.
 - 경계가 이중이다. 컨덕터 카드 본문은 카드 테두리 안에 `border-top`을 한 번 더 긋는다(`html.ts:125`). 로컬 PR 스레드는 왼쪽 선(`html-generator.ts:107`)과 댓글 사이 점선(`:108`)을 같이 쓴다.
 
-제안 토큰(primitive): `--gestalt-radius-sm`(4px), `-md`(8px), `-lg`(12px), `-full`(999px). 화면이 읽는 semantic은 역할 이름으로 `--gestalt-radius-control`(sm), `-card`(md), `-overlay`(lg), `-pill`(full)을 둔다. 지금 쓰는 14개 값 중 8px(49번), 6px(39번), 10px(34번), 4px(25번), 999px(23번)이 대부분이라 6px은 `md`(8px)로, 10px은 `lg`(12px)로 붙인다([정한 것](#정한-것) 2번).
+제안 토큰(primitive): `--gestalt-radius-sm`(4px), `-md`(8px), `-lg`(12px), `-full`(999px). 화면이 읽는 semantic은 역할 이름으로 `--gestalt-radius-control`(sm), `-card`(md), `-panel`(lg), `-overlay`(lg), `-pill`(full) 다섯을 둔다. panel과 overlay는 값이 같지만 뜻이 다르다. overlay는 대화상자와 팝오버처럼 한 번 더 뜬 것에만 쓰고 그 밖에 12px 모서리를 쓰는 묶음 상자(렌즈의 요약 상자, 구조도 안내 상자 같은 자리)는 panel을 읽는다. 지금 쓰는 14개 값 중 8px(49번), 6px(39번), 10px(34번), 4px(25번), 999px(23번)이 대부분이라 6px은 `md`(8px)로, 10px은 `lg`(12px)로 붙인다([정한 것](#정한-것) 2번).
 
 ### 2. 토큰 층
 
@@ -145,7 +145,7 @@ semantic    역할. 화면 코드가 읽는 이름 (--gestalt-color-text, --gest
 component   컴포넌트 하나가 여러 화면에서 같은 결정을 반복할 때만 둔다 (--gestalt-control-height)
 ```
 
-간격은 예외다. 8px, 12px, 24px gap은 `--gestalt-gap-inline`, `-stack`, `-section`을 읽는다. 형제 요소 사이나 제목과 본문 사이를 띄우는 margin과 padding도 같은 뜻이라 gap 이름을 읽는다(`theme/css.ts`의 `.vs-card+.vs-card` 카드 사이 여백, 로컬 PR 댓글 사이 구분선 위아래 여백 같은 자리). 요소 안쪽 여백인 padding과 margin, semantic 이름이 없는 gap(2px, 4px, 16px), 크기(width, height), `outline-offset`과 inset 그림자 같은 오프셋은 `--gestalt-space-*` 단계를 바로 읽는다.
+간격은 예외다. 8px, 12px, 24px gap은 `--gestalt-gap-inline`, `-stack`, `-section`을 읽는다. margin과 padding도 gap 이름을 읽는 자리가 있다. 형제 요소 사이나 제목과 본문 사이를 띄우는 것은 gap과 뜻이 같아서다(`theme/css.ts`의 `.vs-card+.vs-card` 카드 사이 여백, 로컬 PR 댓글 사이 구분선 위아래 여백 같은 자리). 요소 안쪽 여백인 padding과 margin, semantic 이름이 없는 gap(2px, 4px, 16px), 크기(width, height), `outline-offset`과 inset 그림자 같은 오프셋은 `--gestalt-space-*` 단계를 바로 읽는다.
 
 #### 지금 코드가 있는 층
 
@@ -167,14 +167,14 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 | 간격         | `space-half`, `1`~`8`         | `--gestalt-gap-inline`, `--gestalt-gap-stack`, `--gestalt-gap-section` | 없음. `gap` 12개 값                                                                                                                        |
 | 글자 크기    | 11, 12, 13, 14, 16, 20, 24px  | `--gestalt-text-caption`, `-body`, `-title`                            | 없음. px 19개, em과 rem 45개                                                                                                               |
 | 글꼴         | sans, mono 두 벌              | `--gestalt-font-sans`, `--gestalt-font-mono`                           | sans 스택이 화면마다 다르다. 영상 요약은 Pretendard를 넣고(`render-html.ts:611`) 로컬 PR은 빼고 `system-ui`를 쓴다(`html-generator.ts:60`) |
-| 모서리       | `sm`, `md`, `lg`, `full`      | `--gestalt-radius-control`, `-card`, `-overlay`, `-pill`               | 없음. 14개 값                                                                                                                              |
+| 모서리       | `sm`, `md`, `lg`, `full`      | `--gestalt-radius-control`, `-card`, `-panel`, `-overlay`, `-pill`     | 없음. 14개 값                                                                                                                              |
 | 높이(그림자) | 두 단계                       | `--gestalt-shadow-raised`, `-overlay`                                  | 없음. `rgba()` 직접 적음                                                                                                                   |
 | 셋째 표면    | 해석기가 섞어서 만듦          | `--gestalt-color-surface-raised`, `-border-strong`                     | 구조도와 다이어리가 각자 `color-mix`로 만듦                                                                                                |
 | 포커스 색    | 해석기가 강조색에서 만듦      | `--gestalt-color-focus`                                                | 없음. 영상 요약과 로컬 PR이 `--accent`를 바로 쓴다                                                                                         |
 | 범주색       | 노드 종류와 제품 브릭 색 원색 | `--gestalt-color-category-<n>-text`, `-fill`                           | 구조도 팩마다 hex. 대비 검사 밖                                                                                                            |
 | 선           | 1, 1.5, 2.5px                 | `--gestalt-stroke-*`                                                   | 없음                                                                                                                                       |
 
-이름은 층마다 규칙을 하나로 맞춘다. primitive는 크기(`sm`, `md`, `lg`, `full`)나 숫자 단계로, semantic은 역할(`control`, `card`, `overlay`, `pill`)로 짓는다. 같은 이름이 두 층에 나오지 않게 한다.
+이름은 층마다 규칙을 하나로 맞춘다. primitive는 크기(`sm`, `md`, `lg`, `full`)나 숫자 단계로, semantic은 역할(`control`, `card`, `panel`, `overlay`, `pill`)로 짓는다. 같은 이름이 두 층에 나오지 않게 한다.
 
 셋째 표면과 `border-strong`, `focus`는 색 역할이라 해석기에 더하고 `CONTRAST_RULES`에 기준을 건다. `border-strong`과 `focus`는 3:1, `surface-raised` 위 글자는 4.5:1이다.
 
@@ -273,7 +273,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 #### 토큰과 잇기
 
-컴포넌트는 2절의 semantic 토큰을 읽고 숫자를 직접 적지 않는다. 2절에서 space 단계를 바로 읽게 둔 자리(안쪽 여백인 padding과 margin, semantic 이름이 없는 gap, 크기, 오프셋)는 예외다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다. 모서리는 semantic에 이미 역할 이름(`--gestalt-radius-control`, `-overlay`)이 있어서 component 토큰을 따로 두지 않는다. 버튼과 입력칸, 선택은 `--gestalt-radius-control`을, 대화상자와 팝오버는 `--gestalt-radius-overlay`를 바로 읽는다.
+컴포넌트는 2절의 semantic 토큰을 읽고 숫자를 직접 적지 않는다. 2절에서 space 단계를 바로 읽게 둔 자리(안쪽 여백인 padding과 margin, semantic 이름이 없는 gap, 크기, 오프셋)는 예외다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다. 모서리는 semantic에 이미 역할 이름(`--gestalt-radius-control`, `-card`, `-panel`, `-overlay`, `-pill`)이 있어서 component 토큰을 따로 두지 않는다. 버튼과 입력칸, 선택은 `--gestalt-radius-control`을, 대화상자와 팝오버는 `--gestalt-radius-overlay`를 바로 읽는다. 카드는 `-card`를, 그 밖의 묶음 상자는 `-panel`을, 배지 같은 알약 모양은 `-pill`을 읽는다.
 
 | component 토큰                 | 값                                          | 쓰는 곳                                                         |
 | ------------------------------ | ------------------------------------------- | --------------------------------------------------------------- |
@@ -361,7 +361,7 @@ hex 변화는 6자리와 6자리 밖 값을 합친 개수다. 1번에서 161개(
 처음 제안서에서 열린 질문으로 남겼던 것을 아래처럼 정했다.
 
 1. **범주색은 해석기에 넣지 않는다.** 라이트, 다크 두 벌 고정값으로 두고 `contrast.ts`에 대비 검사를 건다. 구조도는 204벌 테마를 다 쓰지 않고 해석기에 넣으면 정적 HTML마다 실리는 `THEME_BOOT_JS`(`theme-color.ts:45`)가 커진다. 대비 검사가 4번 PR에 같이 들어가서 기준을 못 넘는 색은 그 PR에서 고친다.
-2. **단계 밖의 값은 가장 가까운 단계로 붙이고 두 단계 한가운데면 위 단계로 간다.** `gap`과 모서리 모두 6px은 8px로, 10px은 12px로 간다(`spaceStepFor`, `theme/tokens.ts`). 모서리는 lg(12px)와 full(999px) 사이 값을 lg로 붙이고 999px과 50%는 그대로 full과 원으로 둔다. full은 알약 모양을 뜻하는 단계라 거리로 고르지 않는다. 단계를 더 두지 않는다. 화면이 1~2px씩 바뀌므로 화면이 바뀌는 PR은 전후 스크린샷을 붙인다([8. 실행 순서](#8-실행-순서)).
+2. **단계 밖의 값은 가장 가까운 단계로 붙이고 두 단계 한가운데면 위 단계로 간다.** `gap`과 모서리 모두 6px은 8px로, 10px은 12px로 간다(`spaceStepFor`, `theme/tokens.ts`). 모서리는 lg(12px)와 full(999px) 사이 값을 lg로 붙이고 999px과 50%는 그대로 full과 원으로 둔다. full은 알약 모양을 뜻하는 단계라 거리로 고르지 않는다. 대신 모서리 값이 요소 높이의 절반 이상이면 거리와 상관없이 pill로 간다. 높이 20px 배지에 10px 모서리를 준 자리는 이미 알약 모양이라서다(구조도 `html-theme.ts`의 `.badge`, `.bp-more`, `.sw-b`). 단계를 더 두지 않는다. 화면이 1~2px씩 바뀌므로 화면이 바뀌는 PR은 전후 스크린샷을 붙인다([8. 실행 순서](#8-실행-순서)).
 3. **문서 사이트는 viewer에 그대로 둔다.** 토큰과 컴포넌트 페이지만 design-system으로 옮기면 사이트가 두 패키지로 갈린다. `docs-site.ts`에 페이지를 더한다.
 4. **범주색 PR은 4번 그대로 둔다.** hex가 가장 많이 줄어드는 PR이고 해석기 `onFill`(3번) 뒤에 와야 채운 브릭 위 글자를 같이 옮길 수 있다.
 5. **점선은 "빈 자리" 하나로 쓴다.** 사람 단계 노드(`.vs-node.is-human`)와 그 모양을 쓰는 조합(`cycleHuman`, `render-combo.ts:215`)은 기호와 라벨로 바꾼다. 6번 PR에서 한다.
