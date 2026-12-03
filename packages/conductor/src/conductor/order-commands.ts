@@ -62,6 +62,7 @@ export interface OrderAddOptions extends JsonOption {
   issueType?: string;
   jiraStatus?: string;
   pr?: string;
+  commentOnly?: boolean;
   /** 이 배포 주문이 배포할 주문 id. 쉼표로 이어 적어도 받는다 */
   deploys?: string[];
 }
@@ -84,6 +85,9 @@ function resolveParent(
 /** `order add` — 신뢰 경로(컨덕터 세션)로 주문을 받는다 */
 export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
   assertConductorSession(ctx, 'order add');
+  const skills = opts.skills ? skillList(opts.skills, '--skills') : undefined;
+  if (opts.commentOnly && (skills?.length !== 1 || skills[0] !== 'review' || !opts.pr))
+    throw new Error('--comment-only는 --skills review와 --pr을 함께 쓸 때 받을 수 있어요');
   const source = oneOf<IntakeKind>(opts.source ?? 'spoken', INTAKE_KINDS, '--source');
   if (opts.description !== undefined && opts.descriptionFile !== undefined)
     throw new Error('--description과 --description-file은 하나만 써 주세요');
@@ -102,7 +106,8 @@ export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
       ...(opts.sourceRef ? { sourceRef: opts.sourceRef } : {}),
       ...(description ? { description } : {}),
       ...(opts.scope ? { scope: oneOf<OrderScope>(opts.scope, ORDER_SCOPES, '--scope') } : {}),
-      ...(opts.skills ? { skillChain: skillList(opts.skills, '--skills') } : {}),
+      ...(skills ? { skillChain: skills } : {}),
+      ...(opts.commentOnly ? { reviewCommentOnly: true } : {}),
       ...(opts.workerKind
         ? { workerKind: oneOf<WorkerKind>(opts.workerKind, WORKER_KINDS, '--worker-kind') }
         : {}),

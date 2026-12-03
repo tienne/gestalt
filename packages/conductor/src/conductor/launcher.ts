@@ -346,6 +346,8 @@ export function buildWorkerPrompt(
   lines.push(`- 스킬 체인: ${order.skillChain.map((s) => oneLine(s)).join(' → ')}`);
   if (order.issueKey) lines.push(`- 지라: ${oneLine(order.issueKey)}`);
   if (order.prRef) lines.push(`- PR: ${oneLine(order.prRef)}`);
+  if (order.reviewCommentOnly)
+    lines.push('- 단일 리뷰에서 `postVerdict: false`를 사용해 인라인 코멘트만 게시한다.');
   if (worker.account) lines.push(`- gh 계정: ${oneLine(worker.account)}`);
   if (opts.repoContextFile)
     lines.push(

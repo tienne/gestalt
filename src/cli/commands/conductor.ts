@@ -15,6 +15,7 @@ import {
   botNeedsYouCommand,
   botReleaseCommand,
   checkBotMutation,
+  checkedOrderAdd,
   type BotApprovalPolicyOptions,
   type BotBindOptions,
   type BotDecideOptions,
@@ -154,6 +155,12 @@ function emit(out: CommandOutput): void {
 
 export function conductorOrderAddCommand(opts: ConductorOrderAddOptions): void {
   run(() => emit(orderAdd(runContext(open(opts)), opts)));
+}
+
+export async function conductorCheckedOrderAddCommand(
+  opts: ConductorOrderAddOptions,
+): Promise<void> {
+  await runAsync(() => checkedOrderAdd(runContext(open(opts)), opts));
 }
 
 /** 끝난 주문을 저장소에서 지운다. 하나도 못 지웠으면 출력 뒤 이유를 stderr에 쓰고 1로 끝난다 */

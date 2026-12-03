@@ -2,6 +2,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createCli } from '../../../src/cli/index.js';
 import {
   conductorBotChatDecideCommand,
   conductorBotChatOfferCommand,
@@ -10,6 +11,7 @@ import {
   conductorBotGateCommand,
   conductorBotGithubCommand,
   conductorCheckBotMutation,
+  conductorCheckedOrderAddCommand,
   conductorGateResolveCommand,
   conductorWorkerDecisionCommand,
 } from '../../../src/cli/commands/conductor.js';
@@ -23,7 +25,11 @@ import {
 } from '#conductor/conductor/bot-owner.js';
 import { acquireLock, tick } from '#conductor/conductor/engine.js';
 import { openOrReuse } from '#conductor/conductor/gates.js';
-import { GitWorktreeLauncher, OrcaLauncher } from '#conductor/conductor/launcher.js';
+import {
+  buildWorkerPrompt,
+  GitWorktreeLauncher,
+  OrcaLauncher,
+} from '#conductor/conductor/launcher.js';
 import { pollQueue } from '#conductor/conductor/intake.js';
 import { loadConfig } from '#core/core/config.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
@@ -150,6 +156,147 @@ describe('Orca 봇 운영권', () => {
     changeBotOwner(store.dir, delegate.chatId);
     expect(() => assertBotOwner(store.dir, undefined)).not.toThrow();
     expect(() => assertBotOwner(store.dir, owner)).toThrow('인계한');
+  });
+});
+
+describe('운영 홈의 리뷰 주문 접수', () => {
+  function fixture() {
+    const store = ConductorStore.open(tempStateDir());
+    changeBotOwner(store.dir, undefined, owner);
+    fakeOrca(owner);
+    return {
+      store,
+      opts: {
+        stateDir: store.dir,
+        json: true,
+        repo,
+        title: 'PR 리뷰',
+        pr: `https://github.com/${repo}/pull/42`,
+        skills: 'review',
+        sourceRef: 'chat:example-review-request',
+      },
+    };
+  }
+
+  it.each(['review', 'review-loop'])('%s를 승인 범위의 리뷰 슬롯으로 접수한다', async (skills) => {
+    const { store, opts } = fixture();
+    await conductorCheckedOrderAddCommand({ ...opts, skills, scope: 'approval' });
+    expect(last()).toMatchObject({
+      created: true,
+      order: {
+        scope: 'approval',
+        status: 'queued',
+        workClass: 'review',
+        skillChain: [skills],
+        prRef: pr,
+        sourceRef: opts.sourceRef,
+      },
+    });
+    const initial = last().order;
+    await conductorCheckedOrderAddCommand({ ...opts, skills, pr });
+    expect(last()).toMatchObject({ created: false, order: { id: initial.id } });
+    store.reload();
+    expect(store.orders()).toHaveLength(1);
+    expect(store.gates()).toHaveLength(0);
+  });
+
+  it('코멘트 전용을 워커가 쓰는 기존 리뷰 입력으로 전달한다', async () => {
+    const { store, opts } = fixture();
+    await createCli().parseAsync(
+      [
+        'conductor',
+        'order',
+        'add',
+        '--state-dir',
+        store.dir,
+        '--json',
+        '--repo',
+        repo,
+        '--title',
+        opts.title,
+        '--skills',
+        'review',
+        '--pr',
+        opts.pr,
+        '--source-ref',
+        opts.sourceRef,
+        '--comment-only',
+      ],
+      { from: 'user' },
+    );
+    store.reload();
+    const [queued] = store.orders();
+    expect(queued).toMatchObject({ reviewCommentOnly: true, scope: 'approval' });
+    const prompt = buildWorkerPrompt(queued!, worker(queued!.id));
+    expect(prompt).toContain(`- PR: ${pr}`);
+    expect(prompt).toContain('`postVerdict: false`');
+  });
+
+  it('기본 주문은 승인 범위의 solve,ship으로 접수한다', async () => {
+    const { opts } = fixture();
+    const { skills: _skills, ...basic } = opts;
+    await conductorCheckedOrderAddCommand(basic);
+    expect(last()).toMatchObject({
+      created: true,
+      order: { scope: 'approval', workClass: 'work', skillChain: ['solve', 'ship'] },
+    });
+  });
+
+  it('인계나 tick이 저장소를 쓰는 중이면 접수를 기다렸다가 같은 키로 다시 넣을 수 있다', async () => {
+    const { store, opts } = fixture();
+    const lock = acquireLock(store.dir);
+    if (!lock.ok) throw new Error('fixture lock');
+    try {
+      await expect(conductorCheckedOrderAddCommand(opts)).rejects.toThrow('exit 1');
+      expect(lines.at(-1)).toContain('같은 주문으로 접수');
+    } finally {
+      lock.release();
+    }
+    await conductorCheckedOrderAddCommand(opts);
+    expect(last()).toMatchObject({ created: true });
+    store.reload();
+    expect(store.orders()).toHaveLength(1);
+  });
+
+  it.each([delegate, team, owner])('운영권 없는 $botId/$chatId는 거절한다', async (caller) => {
+    const { store, opts } = fixture();
+    if (caller === owner) changeBotOwner(store.dir, owner.chatId);
+    fakeOrca(caller);
+    await expect(conductorCheckedOrderAddCommand(opts)).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toMatch(/운영권|인계한/);
+    store.reload();
+    expect(store.orders()).toHaveLength(0);
+  });
+
+  it('운영 홈으로 식별돼도 워커 ID가 있으면 거절한다', async () => {
+    const { store, opts } = fixture();
+    vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', 'wrk-review');
+    await expect(conductorCheckedOrderAddCommand(opts)).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain('워커');
+    store.reload();
+    expect(store.orders()).toHaveLength(0);
+  });
+
+  it.each([
+    { scope: 'merge-through' },
+    { scope: 'interview-first' },
+    { skills: 'review,ship' },
+    { skills: 'review-loop,review' },
+    { skills: 'repo:deploy' },
+    { deploys: ['ord-example'] },
+    { workClass: 'lookup' },
+    { workClass: 'work' },
+    { pr: '' },
+    { pr: 'acme/elsewhere#42' },
+    { pr: 'not-a-pr' },
+    { skills: 'review-loop', commentOnly: true },
+  ])('리뷰 주문의 허용 범위를 넘으면 거절한다 %j', async (override) => {
+    const { store, opts } = fixture();
+    await expect(conductorCheckedOrderAddCommand({ ...opts, ...override })).rejects.toThrow(
+      'exit 1',
+    );
+    store.reload();
+    expect(store.orders()).toHaveLength(0);
   });
 });
 

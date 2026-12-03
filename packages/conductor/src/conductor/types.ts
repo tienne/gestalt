@@ -91,6 +91,8 @@ export interface Order {
   updatedAt: string;
   workerId?: string;
   prRef?: string;
+  /** 단일 리뷰에서 review의 postVerdict 입력을 끈다 */
+  reviewCommentOnly?: boolean;
   jiraStatus?: JiraStatus;
   /** 사용자가 컨덕터 세션에서 직접 정한 지라 상태. 기본 규칙보다 먼저 본다 */
   explicitJiraStatus?: JiraStatus;
