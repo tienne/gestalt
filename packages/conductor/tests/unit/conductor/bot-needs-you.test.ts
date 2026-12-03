@@ -185,10 +185,32 @@ describe('readNeedsYou', () => {
       }),
     ];
     const report = await readNeedsYou({ env, gates, cli, now });
-    // 18은 g-1이 기록한 항목 11이 아닌데 g-1 바인딩 줄을 복사해 붙인 항목이라 남긴다.
-    // 19는 다른 봇의 안내만 기록한 g-3을 가리켜 이 봇 기준 기록이 없으므로 게이트 항목으로 본다
-    expect(report.items.map((i) => i.number)).toEqual([10, 14, 15, 16, 17, 18]);
-    expect(report.gateItems).toEqual([11, 12, 13, 19]);
+    // 바인딩 줄은 복사해 붙일 수 있어서 13, 18, 19처럼 저장소 게이트를 가리켜도 남긴다
+    expect(report.items.map((i) => i.number)).toEqual([10, 13, 14, 15, 16, 17, 18, 19]);
+    expect(report.gateItems).toEqual([11, 12]);
+  });
+
+  it('응답에 봇 id가 없으면 게이트 기록과 대조하지 않고 항목을 모두 남긴다', async () => {
+    const cli = runner({
+      code: 0,
+      stdout: JSON.stringify({ ok: true, result: { items: [item(11)], nextCursor: null } }),
+      stderr: '',
+    });
+    const gates = [
+      gate({
+        chatApprovalOffer: {
+          id: 'o-1',
+          botId: 'bot-1',
+          chatId: 'chat-1',
+          target: 'x',
+          offeredAt: '2026-12-02T09:00:00Z',
+          item: { number: 11, uid: 'uid-11' },
+        },
+      }),
+    ];
+    const report = await readNeedsYou({ env, gates, cli, now });
+    expect(report.items.map((i) => i.number)).toEqual([11]);
+    expect(report.gateItems).toEqual([]);
   });
 
   it('페이지가 너무 많으면 끊고 truncated를 붙인다', async () => {
