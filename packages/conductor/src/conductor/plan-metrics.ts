@@ -1,6 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readsClaudeTranscript, readWorkerInfo, safeId, worktreeOf } from './activity.js';
+import {
+  readsClaudeTranscript,
+  readWorkerInfo,
+  safeId,
+  updateWorkerInfo,
+  worktreeOf,
+} from './activity.js';
+import type { Launcher } from './launcher.js';
 import { locateWorkerTranscript } from './transcript.js';
 import type { Order, PlanSplitUnit, Worker } from './types.js';
 
@@ -177,6 +184,22 @@ export function transcriptTokens(text: string): number {
 
 function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+}
+
+/**
+ * 워크트리 경로가 안 남은 워커를 런처에 한 번 더 물어 기록한다. 착수 응답에 경로가 없었고 tick 활동 갱신도
+ * 못 보고 끝난 워커가 여기 걸린다. 못 찾으면 그대로 두고 토큰 셈이 못 센 워커로 친다
+ */
+export async function fillWorkerWorktreePaths(
+  stateDir: string,
+  workers: Worker[],
+  launchers: Partial<Record<Worker['kind'], Pick<Launcher, 'worktreePath'>>>,
+): Promise<void> {
+  for (const w of workers) {
+    if (!readsClaudeTranscript(w) || worktreeOf(w, readWorkerInfo(stateDir, w.id))) continue;
+    const path = await launchers[w.kind]?.worktreePath?.(w).catch(() => undefined);
+    if (path) updateWorkerInfo(stateDir, w.id, { worktreePath: path });
+  }
 }
 
 /** 엔진 기본 토큰 셈. 워커 워크트리의 Claude Code 트랜스크립트를 찾아 센다. 못 찾으면 undefined */

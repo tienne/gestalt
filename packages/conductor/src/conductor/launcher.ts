@@ -138,6 +138,11 @@ export interface LaunchResult {
   warnings?: string[];
   /** 띄운 응답이 알려 준 Claude Code 세션 id. 트랜스크립트를 바로 찾는 데 쓴다 */
   sessionId?: string;
+  /**
+   * 착수 때 이미 아는 워커 워크트리 경로. 엔진이 바로 기록한다. tick이 한 번도 못 보고 끝난 워커도
+   * 트랜스크립트를 찾을 수 있게 하려는 것이다
+   */
+  worktreePath?: string;
 }
 
 export interface Launcher {
@@ -984,6 +989,7 @@ export class OrcaLauncher implements Launcher {
       handle,
       ...this.sessionOf(handle),
       ...(used ? { branch: used } : {}),
+      ...(created.path ? { worktreePath: created.path } : {}),
       ...(warnings.length ? { warnings } : {}),
     };
   }

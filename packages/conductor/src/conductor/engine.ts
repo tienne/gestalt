@@ -27,6 +27,7 @@ import {
 import { updateWorkerInfo } from './activity.js';
 import {
   computePlanMetrics,
+  fillWorkerWorktreePaths,
   notePlanMetricsFailure,
   PLAN_METRICS_MAX_FAILURES,
   planMetricsFailures,
@@ -538,7 +539,7 @@ async function runTick(
   await step(report, () => recordDeployTargets(store, deps, report));
   await step(report, () => settleMerged(store, deps, report));
   await step(report, () => reconcileDeployments(store, deps.deploymentEvidence, report));
-  await step(report, async () => recordPlanMetrics(store, deps, report));
+  await step(report, () => recordPlanMetrics(store, deps, report));
   if (deps.slack) {
     const slack = deps.slack;
     await step(report, async () => {
@@ -1599,6 +1600,14 @@ async function launchQueued(
         ...(started.sessionId ? { sessionId: started.sessionId } : {}),
         status: started.hostAction ? 'starting' : 'running',
       });
+      if (started.worktreePath) {
+        // 워커는 이미 떴으니 경로 기록이 실패해도 착수 실패로 돌리지 않는다. 다음 tick 활동 갱신이 다시 찾는다
+        try {
+          updateWorkerInfo(store.dir, worker.id, { worktreePath: started.worktreePath });
+        } catch (err) {
+          report.warnings.push(`${order.id}: 워커 워크트리 경로를 못 남겼어요: ${message(err)}`);
+        }
+      }
       store.updateOrder(order.id, { status: 'running', workerId: worker.id });
       if (started.hostAction) report.hostActions.push(started.hostAction);
       if (started.warnings) report.warnings.push(...started.warnings);
@@ -2063,22 +2072,29 @@ async function cleanupWorkers(
 /**
  * 쪼갠 부모가 머지되거나 done이 되면 계획 측정을 한 번 남긴다. 파일이 이미 있으면 건너뛰어 tick마다
  * 트랜스크립트를 다시 읽지 않는다. 측정은 주문 진행과 무관하니 실패해도 경고만 남기고 다음 tick에 다시 해 본다.
- * 세 번 실패하면 그 계획은 포기한다
+ * 세 번 실패하면 그 계획은 포기한다. 워크트리 경로가 안 남은 워커는 세기 전에 런처로 한 번 더 찾는다
  */
-function recordPlanMetrics(
+async function recordPlanMetrics(
   store: ConductorStore,
-  deps: Pick<EngineDeps, 'planTokens' | 'transcriptRoots'>,
+  deps: Pick<EngineDeps, 'planTokens' | 'transcriptRoots' | 'launchers'>,
   report: Pick<TickReport, 'warnings'>,
-): void {
+): Promise<void> {
   for (const parent of store.orders()) {
     if (!parent.planSplit || (parent.status !== 'merged' && parent.status !== 'done')) continue;
     const planId = parent.preparedPlan?.plan.planId;
     if (!planId || existsSync(planMetricsPath(store.dir, planId))) continue;
     if (planMetricsFailures(store.dir, planId) >= PLAN_METRICS_MAX_FAILURES) continue;
+    const children = store.orders().filter((c) => c.parentOrderId === parent.id && c.planUnit);
     try {
+      if (!deps.planTokens)
+        await fillWorkerWorktreePaths(
+          store.dir,
+          [parent, ...children].flatMap((o) => store.workersOf(o.id)),
+          deps.launchers,
+        );
       const metrics = computePlanMetrics({
         parent,
-        children: store.orders().filter((c) => c.parentOrderId === parent.id && c.planUnit),
+        children,
         workersOf: (id) => store.workersOf(id),
         tokensOf:
           deps.planTokens ?? ((w) => workerTranscriptTokens(store.dir, w, deps.transcriptRoots)),

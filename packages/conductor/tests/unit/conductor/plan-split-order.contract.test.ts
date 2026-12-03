@@ -1,7 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtomicTask } from '#core/core/types.js';
+import { cwdSlug } from '#core/utils/claude-session/locate.js';
 import { validateDAG } from '#engine/execute/dag-validator.js';
 import { computeParallelGroups } from '#engine/execute/parallel-groups.js';
 import { inboxDirOf, tick, writeReport, type EngineDeps } from '#conductor/conductor/engine.js';
@@ -14,7 +16,7 @@ import { planMetricsPath } from '#conductor/conductor/plan-metrics.js';
 import type { PreparedPlan } from '#conductor/conductor/prepared-plan.js';
 import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { PLAN_CHILD_FAILED, sharedBranchName } from '#conductor/conductor/types.js';
+import { PLAN_CHILD_FAILED, sharedBranchName, type Worker } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, clockedStore, noShip, tempStateDir } from './fixtures.js';
 
 /**
@@ -611,6 +613,70 @@ describe('계획 측정 기록', () => {
     expect(reads).toBe(3);
     expect(fourth.warnings.some((w) => w.startsWith('계획 측정 기록 실패'))).toBe(false);
     expect(existsSync(planMetricsPath(store.dir, PLAN_ID))).toBe(false);
+  });
+
+  /**
+   * 오르카 워커는 handle이 경로가 아니라 tick 활동 갱신이 경로를 남겨야 트랜스크립트를 찾는다. 착수는 그 tick의
+   * 활동 갱신 뒤에 있고 다음 tick은 done을 먼저 받아 활동 갱신이 그 워커를 안 본다
+   */
+  function orcaRun(opts: { pathAtLaunch: boolean }) {
+    const ctx = setup({ a: [], b: [] });
+    const root = resolve(tempStateDir(), 'projects');
+    const pathOf = (w: Pick<Worker, 'id'>) => `/work/${w.id}`;
+    const lookups: string[] = [];
+    const launcher: Launcher = {
+      kind: 'orca-worktree',
+      start: async (spec) => {
+        const sessionId = randomUUID();
+        const dir = join(root, cwdSlug(pathOf(spec.worker)));
+        mkdirSync(dir, { recursive: true });
+        const line = { type: 'assistant', message: { id: 'm1', usage: { input_tokens: 100 } } };
+        writeFileSync(join(dir, `${sessionId}.jsonl`), `${JSON.stringify(line)}\n`);
+        return {
+          handle: `disp-${spec.worker.id}`,
+          sessionId,
+          ...(opts.pathAtLaunch ? { worktreePath: pathOf(spec.worker) } : {}),
+        };
+      },
+      send: async () => undefined,
+      release: async () => undefined,
+      ...(opts.pathAtLaunch
+        ? {}
+        : {
+            worktreePath: async (w: Worker) => {
+              lookups.push(w.id);
+              return pathOf(w);
+            },
+          }),
+    };
+    ctx.d.launchers = { 'orca-worktree': launcher };
+    ctx.d.orcaAvailable = true;
+    ctx.d.transcriptRoots = [root];
+    return { ...ctx, lookups };
+  }
+
+  async function finishAll(ctx: ReturnType<typeof orcaRun>) {
+    const { store, d, children, parent } = ctx;
+    expect(await launchedBy(store, d)).toEqual(children.map((c) => c.id));
+    for (const c of children) finish(store, d, c.id);
+    expect(await launchedBy(store, d)).toEqual([parent.id]);
+    finish(store, d, parent.id);
+    await tick(store, d, { force: true });
+    expect(store.order(parent.id)!.status).toBe('done');
+    return JSON.parse(readFileSync(planMetricsPath(store.dir, PLAN_ID), 'utf-8'));
+  }
+
+  it('착수 응답이 준 워크트리 경로로 tick 없이 done이 된 워커의 토큰도 센다', async () => {
+    const m = await finishAll(orcaRun({ pathAtLaunch: true }));
+    expect(m).toMatchObject({ tokens: 300, baselineTokens: 300, tokenMisses: 0 });
+  });
+
+  it('착수 때 경로를 몰랐으면 측정 직전에 런처로 다시 찾아 센다', async () => {
+    const ctx = orcaRun({ pathAtLaunch: false });
+    const m = await finishAll(ctx);
+    expect(m).toMatchObject({ tokens: 300, baselineTokens: 300, tokenMisses: 0 });
+    // 활동 갱신은 끝난 워커를 안 봤으니 측정 직전에 워커마다 한 번씩만 물었다
+    expect(ctx.lookups).toHaveLength(3);
   });
 
   it('쪼개지 않은 계획 주문은 기록하지 않는다', async () => {

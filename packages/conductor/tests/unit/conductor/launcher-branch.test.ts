@@ -345,7 +345,8 @@ describe('오르카 런처의 지라 주문', () => {
     expect(flag(start, '--agent')).toBe('codex');
     for (const creation of ['--name', '--repo', '--display-name', '--setup', '--base-branch'])
       expect(start).not.toContain(creation);
-    expect(r).toEqual({ handle: 'ctx_1', branch: 'fix/PROJ-1' });
+    // 만든 워크트리 경로를 실어 보내 엔진이 착수 때 바로 기록한다
+    expect(r).toEqual({ handle: 'ctx_1', branch: 'fix/PROJ-1', worktreePath: '/wt/ord-1-1' });
   });
 
   it('바깥 출처의 기준 브랜치면 셋업을 건너뛰는 정책을 그대로 둔다', async () => {
