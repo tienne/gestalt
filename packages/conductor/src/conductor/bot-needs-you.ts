@@ -92,36 +92,51 @@ function toMillis(value: unknown): number | undefined {
   return value < 1e12 ? value * 1000 : value;
 }
 
-/** 게이트 안내나 결정에 쓴 Orca 항목 번호. 같은 봇의 것만 세고 닫힌 게이트도 센다 */
-function gateItemNumbers(gates: Gate[], botId: string): Set<number> {
-  const numbers = new Set<number>();
-  for (const gate of gates) {
-    const offer = gate.chatApprovalOffer;
-    if (offer?.item && offer.botId === botId) numbers.add(offer.item.number);
-    const source = gate.decisionSource;
-    if (source && source.botId === botId) numbers.add(source.item);
-  }
+/** 게이트 하나가 안내나 결정에 쓴 Orca 항목 번호. 같은 봇의 것만 센다 */
+function itemNumbersOf(gate: Gate, botId: string): number[] {
+  const numbers: number[] = [];
+  const offer = gate.chatApprovalOffer;
+  if (offer?.item && offer.botId === botId) numbers.push(offer.item.number);
+  const source = gate.decisionSource;
+  if (source && source.botId === botId) numbers.push(source.item);
   return numbers;
 }
 
+/** 게이트 안내나 결정에 쓴 Orca 항목 번호. 닫힌 게이트도 센다 */
+function gateItemNumbers(gates: Gate[], botId: string): Set<number> {
+  return new Set(gates.flatMap((gate) => itemNumbersOf(gate, botId)));
+}
+
 /**
- * 질문에 컨덕터가 실은 바인딩 줄이 있는지. 줄 하나가 통째로 itemBinding 배열이고
- * 게이트 id와 종류, 연 시각이 저장소의 게이트와 같을 때만 인정한다.
+ * 질문의 바인딩 줄이 가리키는 게이트. 줄 하나가 통째로 itemBinding 배열이고
+ * 게이트 id와 종류, 연 시각이 저장소의 게이트와 같을 때만 돌려준다.
  * 게이트 id는 순번이라 짐작할 수 있어서 id만으로는 남이 쓴 질문을 걸러내지 못한다
  */
-function hasGateBinding(question: string | undefined, gates: Map<string, Gate>): boolean {
-  if (!question) return false;
-  return question.split('\n').some((line) => {
+function boundGate(question: string | undefined, gates: Map<string, Gate>): Gate | undefined {
+  if (!question) return undefined;
+  for (const line of question.split('\n')) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(line.trim());
     } catch {
-      return false;
+      continue;
     }
-    if (!Array.isArray(parsed) || parsed[0] !== ORCA_ITEM_BINDING) return false;
+    if (!Array.isArray(parsed) || parsed[0] !== ORCA_ITEM_BINDING) continue;
     const gate = typeof parsed[1] === 'string' ? gates.get(parsed[1]) : undefined;
-    return gate !== undefined && parsed[2] === gate.type && parsed[3] === gate.openedAt;
-  });
+    if (gate && parsed[2] === gate.type && parsed[3] === gate.openedAt) return gate;
+  }
+  return undefined;
+}
+
+/**
+ * 바인딩 줄로 게이트 항목인지 본다. 바인딩 줄은 승인 질문과 gate list에 그대로 보여서
+ * 다른 항목에 복사해 붙일 수 있다. 게이트가 항목 번호를 기록했으면 그 번호와 같을 때만 인정한다
+ */
+function isBoundGateItem(item: NeedsYouItem, gates: Map<string, Gate>, botId?: string): boolean {
+  const gate = boundGate(item.question, gates);
+  if (!gate) return false;
+  const numbers = botId ? itemNumbersOf(gate, botId) : [];
+  return numbers.length === 0 || numbers.includes(item.number);
 }
 
 class NotBotChat extends Error {}
@@ -246,7 +261,7 @@ export async function readNeedsYou(input: {
   for (const row of rows) {
     const item = parseItem(row, now, staleMs);
     if (!item) continue;
-    if (fromGates.has(item.number) || hasGateBinding(item.question, byId)) {
+    if (fromGates.has(item.number) || isBoundGateItem(item, byId, bot?.id)) {
       gateItems.push(item.number);
       continue;
     }
