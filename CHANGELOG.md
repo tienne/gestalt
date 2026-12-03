@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.173.0] - 2026-12-04
+
+### Added
+
+- **세 웹 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 쓰는 디자인 시스템을 `packages/design-system`에 만들었어요(#236).** 화면마다 따로 적던 색과 간격, 모서리, 그림자, 상태 표시를 토큰과 공통 컴포넌트로 모았어요. 설계는 `docs/proposals/design-system.md` 제안서에 적었어요.
+  - 토큰은 primitive, semantic, component 세 층이에요. 간격 `--gestalt-space-*`(2~32px 7단계)와 묶음 간격 `--gestalt-gap-inline/stack/section`, 모서리 `--gestalt-radius-*`(sm/md/lg/full과 control/card/panel/overlay/pill), 그림자 두 단계, 선 굵기 세 단계를 더했어요. 점선은 `--gestalt-dash-pending` 하나로 빈 자리 뜻에만 써요.
+  - 구조도 범주색을 `theme/category.ts`에 라이트와 다크 두 벌로 두고 대비 검사를 붙였어요. 흰 바탕과 영상 위 고정색은 `paper`, `media` 토큰으로 옮겼어요.
+  - 상태 배지(`.vs-badge`)와 카드, 표, 탭을 공통 컴포넌트로 옮겼어요. 버튼과 토글 묶음, 입력칸, 대화상자, 팝오버, 접기, 빈 상태는 `.ui-` 접두어의 `UI_CSS`로 묶었고 상태는 클래스 대신 `aria-pressed` 같은 ARIA 속성으로 표시해요.
+  - 대화상자는 `DIALOG_JS`가 `showModal()`로 열어요. 닫기 버튼에 초점을 두고 닫기 버튼이 없으면 상자 자체에 둬요. 닫히면 연 버튼으로 초점을 돌려주는데 opener를 안 넘기면 열 때 초점이 있던 요소로 돌려줘요.
+- **문서 사이트에 토큰 페이지와 컴포넌트 페이지를 더했어요.** 라이트와 다크를 나란히 보여줘요.
+- **design-system 밖의 하드코딩 색을 막는 `verify:design-tokens` 검사를 붙였어요.** `pnpm build`의 postbuild 끝에서 돌고 `scripts/design-tokens-allowlist.json`과 대조해요.
+  - 흩어져 있던 하드코딩 색 161개를 토큰으로 옮겼어요. 허용 목록에는 외부 브랜드 색 28개와 남의 페이지 DOM에 넣는 그림 5개만 이유와 함께 남았어요.
+  - 새 색이 생기거나 개수가 줄었는데 목록을 안 고치면 실패해요. `brand`와 `external-dom`은 상수에 묶은 파일과 값, 최대 개수 안에서만 받고 예외를 코드 주석으로 끄는 방법은 두지 않았어요.
+  - 괄호가 여러 겹 안긴 색 함수(`rgba(0,0,0,var(--a))`)와 테두리 키워드나 길이 단위에 바로 붙은 hex(`solid#fff`, `1px#ff0000`)도 잡아요.
+
+### Changed
+
+- **화면에서 보이는 값이 조금 바뀌었어요.** 6px은 8px로, 10px은 12px로 단계에 붙였어요.
+  - 마크다운 복사 버튼 높이가 36px에서 28px(`--gestalt-control-height`)로 줄었어요.
+  - 영상 요약 카드 모서리가 10px에서 8px로, 컨덕터 배지 모서리가 4px에서 pill로 바뀌었어요.
+  - 장표 계열색 위 글자 38개 조합이 `#000000`에서 `#171717`로 바뀌었어요. 모두 4.5:1 이상이에요.
+  - 사람이 맡는 단계 노드는 점선 대신 👤 기호와 `aria-label`로 알려요. 로컬 PR 댓글 사이 구분선은 실선으로 바꿨어요.
+- **다이어리와 구조도가 같은 이름을 다른 값으로 다시 정의하던 옛 변수 별칭(`--bg`, `--card`, `--warn`)을 `DIGEST_VAR_BRIDGE` 한 곳에서만 이어요.** 겹치면 테스트가 잡아요.
+
+### Fixed
+
+- 대화상자가 뒷배경을 누르고 뗀 클릭에서만 닫혀요. 상자 안에서 글자를 끌어 고르다 밖에서 떼면 안 닫혀요. 대화상자가 열려 있으면 팝오버는 Escape를 넘겨요.
+- 컨덕터 작업 상자의 키보드 포커스 링을 되살렸어요. 인라인 스크립트에 싣는 주문 상태 표 JSON은 `</script>`를 이스케이프해요.
+
+### 검증 범위
+
+- 로컬 리뷰를 아홉 라운드 돌았어요. 라운드 8에서 제안서 모서리 규칙의 문장 충돌로 변경 요청을 받아 고쳤고 라운드 9는 이슈 0건으로 승인됐어요.
+- 단위마다 세 화면과 구조도를 라이트, 다크로 전후를 찍어 비교했어요. 단계에 붙이며 생긴 1~2px 차이와 위에 적은 값 말고 다른 차이는 없었어요.
+
+### 남긴 것
+
+- 글자 크기와 글꼴 토큰은 정의만 했어요. 지금은 문서 사이트만 읽고 세 화면은 리터럴 그대로예요.
+- 모서리와 gap 리터럴이 구조도 `html-theme.ts`에 64개 남는 등 화면 곳곳에 남아 있어요.
+- `verify:design-tokens`는 pending이 0개여도 `origin/main`이 없으면 `git fetch`를 시도해서 원격에 닿지 않는 환경에서는 빌드가 막혀요. pending이 있을 때만 받아 오게 좁힐 수 있어요.
+- `POPOVER_JS`는 모달이 아닌 대화상자가 같은 화면에서 열려 있어도 Escape를 넘겨요. 지금은 그런 화면이 없어요.
+
 ## [0.172.0] - 2026-12-04
 
 ### Added
