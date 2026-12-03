@@ -1,4 +1,4 @@
-import { BADGE_CSS } from '#design-system/theme/css.js';
+import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { slideCiteHtml, slideDialogHtml, SLIDE_CSS, SLIDE_VIEWER_JS } from './render-slides.js';
 import { SLIDES_FAILED_NOTICE, type SlideContext, type SlideSource } from './slides.js';
 import { extensionKey } from './blocks.js';
@@ -543,7 +543,7 @@ ${skippedHtml}</div>`;
         )}</ul><div id="more-cmd-box" hidden><p id="more-msg" role="status" aria-live="polite"></p><span id="more-cmd-wrap"><code id="more-cmd"></code> <button type="button" id="more-copy">명령 복사</button></span></div></div>`
     : '</div>';
   const tabRow = hasTabs
-    ? `<div class="tab-row"><div class="tabs" role="tablist" aria-label="리포트 종류">${tab('panel-summary', '요약', true)}${extensions
+    ? `<div class="tab-row"><div class="tabs vs-tabs" role="tablist" aria-label="리포트 종류">${tab('panel-summary', '요약', true)}${extensions
         .map((x) => tab(extensionPanelId(x), x.title, false))
         .join('')}</div>${moreMenu}`
     : '';
@@ -606,7 +606,7 @@ ${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}
 // 영상이 없는 문서형(is-doc)과 팟캐스트(is-audio)는 render-lens.ts에서 데스크톱 폭을 420px로 덮는다.
 const CSS = `
 ${digestThemeCss()}
-${BADGE_CSS}
+${SHARED_COMPONENT_CSS}
 :root{--scale:1;--float-w:min(360px,60vw,calc(40vh * 16 / 9))}
 *{box-sizing:border-box}
 html{font-size:calc(100% * var(--scale))}
@@ -678,9 +678,7 @@ a.ts:hover{text-decoration:underline}
 .report-missing button{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:2px 10px;cursor:pointer}
 .report-scope{color:var(--muted);font-size:.9em;margin:12px 0 0}
 .tab-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-bottom:1px solid var(--line);margin:12px 0 8px}
-.tabs{display:flex;flex-wrap:wrap;gap:2px}
-.tabs [role="tab"]{border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);padding:6px 12px;font:inherit;font-size:.92em;cursor:pointer}
-.tabs [role="tab"][aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent);font-weight:600}
+.tabs{font-size:.92em}
 .tabs [role="tab"].is-pending{font-style:italic}
 .tabs [role="tab"].is-new{color:var(--accent)}
 .busy-dot{display:inline-block;width:.75em;height:.75em;margin-right:6px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;vertical-align:-.08em;animation:busy-spin .9s linear infinite}
@@ -719,14 +717,9 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .qa dt{font-weight:600;margin-top:12px}
 .qa dt::before{content:"Q. ";color:var(--accent)}
 .qa dd{margin:4px 0 0}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:12px 0}
-.card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px 14px}
-.card summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px}
-.card summary::-webkit-details-marker{display:none}
-.card summary::after{content:"";flex:none;width:7px;height:7px;margin-top:.4em;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
-.card[open] summary{color:var(--muted);font-weight:400;font-size:.9em}
-.card[open] summary::after{transform:rotate(-135deg);margin-top:.6em}
-.card-back{margin-top:8px}
+.cards{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));margin:var(--gestalt-space-3) 0}
+/* 뒤집기 카드는 답이 열리면 앞면 질문을 흐리게 줄여 답이 먼저 읽히게 한다 */
+.cards>details[open]>summary{color:var(--muted);font-weight:400;font-size:.9em}
 .quiz{padding-left:20px}
 .quiz-q{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 14px;margin:0 0 12px}
 .quiz-q legend{font-weight:600;padding:0 4px}

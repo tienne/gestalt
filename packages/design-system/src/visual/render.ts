@@ -436,7 +436,7 @@ export function durationBar(
     )
     .join('');
   const dev = d.deviation
-    ? `<table class="vs-table"><thead><tr><th>구간</th><th>계획</th><th>실제</th><th>편차</th></tr></thead><tbody>${d.segments
+    ? `<table class="vs-table is-grid is-compact"><thead><tr><th>구간</th><th>계획</th><th>실제</th><th>편차</th></tr></thead><tbody>${d.segments
         .map((s) => {
           const diff = s.actual - s.plan;
           const kind: StatusKind = diff > 0 ? 'warning' : 'success';
@@ -483,7 +483,7 @@ export function statusMatrix(
     .join('');
   return frame(
     id,
-    `<table class="vs-table vs-matrix"><thead><tr><th></th>${d.cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`,
+    `<table class="vs-table is-grid is-compact vs-matrix"><thead><tr><th></th>${d.cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`,
     { source: d.source, steps: d.reveal ? steps : undefined },
   );
 }

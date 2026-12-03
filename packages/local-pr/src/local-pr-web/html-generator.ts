@@ -6,7 +6,7 @@ import {
   digestThemeCss,
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
-import { BADGE_CSS } from '#design-system/theme/css.js';
+import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import {
   PR_STATUS_ROLE,
   PR_VERDICT_ROLE,
@@ -57,7 +57,7 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <style>${digestThemeCss()}${THEME_POP_CSS}${BADGE_CSS}</style>
+  <style>${digestThemeCss()}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}</style>
   <script${nonceAttr}>${THEME_BOOT_JS}</script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -76,22 +76,12 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
     .topbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
     h1 { font-size: 20px; margin-bottom: 16px; }
     h2 { font-size: 15px; color: var(--muted); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
-    tr:hover td, tr:focus-within td { background: var(--card); }
+    table { width: 100%; }
     .meta { color: var(--muted); font-size: 13px; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     /* 빈 상태를 알리는 유일한 문구라 흐린 장식색 말고 대비가 보장되는 보조 글자색을 쓴다 */
     .empty { color: var(--muted); padding: 40px 0; text-align: center; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 16px 18px;
-      margin-bottom: 12px;
-    }
-    .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+    .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--gestalt-space-2); }
     .body-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
     .thread { border-left: 2px solid var(--line); padding-left: 14px; margin-bottom: 18px; }
     .comment + .comment { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
@@ -308,7 +298,7 @@ export function generatePrListHtml(prs: PullRequest[], repos: RepoTab[] = [], no
   ${
     prs.length === 0
       ? '<p class="empty">아직 PR이 없어요</p>'
-      : `<table>
+      : `<table class="vs-table">
     <caption class="sr-only">로컬 PR 목록</caption>
     <thead>
       <tr><th scope="col">ID</th><th scope="col">제목</th><th scope="col">상태</th><th scope="col">라운드</th><th scope="col">미해결</th><th scope="col">작성자</th></tr>
@@ -331,7 +321,7 @@ function renderRounds(pr: PullRequest): string {
           ? '<div class="meta">판정 없음</div>'
           : reviews
               .map(
-                (r: Review) => `<div class="card">
+                (r: Review) => `<div class="vs-card">
         <div class="card-header">
           <strong>${escapeHtml(r.reviewer)}</strong>
           ${verdictBadge(r.verdict)}
@@ -409,7 +399,7 @@ ${HLJS_TOKEN_CSS}</style>
     base ${escapeHtml(pr.baseRef ?? pr.baseSha.slice(0, 8))} &rarr;
     head ${escapeHtml(pr.headRef ?? pr.headSha.slice(0, 8))}
   </p>
-  ${pr.body ? `<div class="card body-text">${escapeHtml(pr.body)}</div>` : ''}
+  ${pr.body ? `<div class="vs-card body-text">${escapeHtml(pr.body)}</div>` : ''}
 
   <h2>Diff</h2>
   <section id="diff-container" role="region" aria-label="변경 내용" aria-busy="true"></section>

@@ -168,7 +168,7 @@ function tableGridHtml(table: SourceTable, ctx: LensHtmlContext): string {
           `<${tag} data-cell="${ctx.escape(`${table.id}:${r}:${k}`)}">${ctx.escape(c)}</${tag}>`,
       )
       .join('')}</tr>`;
-  return `<div class="src-grid"><table><thead>${head ? row(head, 'th', 0) : ''}</thead><tbody>${body
+  return `<div class="src-grid"><table class="vs-table is-compact"><thead>${head ? row(head, 'th', 0) : ''}</thead><tbody>${body
     .map((cells, k) => row(cells, 'td', k + 1))
     .join('')}</tbody></table></div>`;
 }
@@ -411,8 +411,8 @@ li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;
 .src-table,.src-figure{margin:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px}
 .src-table figcaption,.src-figure figcaption{font-size:.9em;margin-bottom:6px}
 .src-grid{overflow-x:auto}
-.src-grid table{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
-.src-grid th,.src-grid td{border-bottom:1px solid var(--line);padding:3px 10px;text-align:left;white-space:nowrap}
+.src-grid .vs-table{font-size:.86em;font-variant-numeric:tabular-nums}
+.src-grid th,.src-grid td{text-align:left;white-space:nowrap}
 .src-grid td.is-ref{background:var(--hl);outline:2px solid var(--warn)}
 .src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--gestalt-color-paper)}
 .src-original summary,.src-table details summary{cursor:pointer;color:var(--muted);font-size:.88em;margin-top:6px}

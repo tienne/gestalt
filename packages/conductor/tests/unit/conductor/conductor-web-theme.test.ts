@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderBrowsePage } from '#conductor/conductor-web/html.js';
 import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#design-system/theme/theme-color.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
-import { BADGE_CSS } from '#design-system/theme/css.js';
+import { BADGE_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 
 const NONCE = 'test-nonce';
 const html = renderBrowsePage(NONCE, '/state');
@@ -34,6 +34,16 @@ describe('컨덕터 결과 웹 테마', () => {
     expect(ownCss).not.toMatch(/\.badge\b/);
     expect(html).toContain(`var ROLE = ${JSON.stringify(ORDER_STATUS_ROLE)};`);
     expect(html).toContain("el('span', 'vs-badge vs-badge-' + role, status)");
+  });
+
+  it('카드, 표, 탭은 공통 CSS를 싣고 고유 규칙에 모양을 다시 적지 않는다', () => {
+    expect(ownCss).toContain(SHARED_COMPONENT_CSS);
+    const screenOnly = ownCss.replace(SHARED_COMPONENT_CSS, '');
+    expect(screenOnly).not.toMatch(/(?:^|[\s,}])\.card\b/);
+    expect(screenOnly).not.toMatch(/(?:^|[\s,}>])(?:th|td)\s*[,{]/);
+    expect(screenOnly).not.toMatch(/\.tabs\s+a\b/);
+    expect(html).toContain("el('nav', 'tabs vs-tabs')");
+    expect(html).not.toContain("className = 'sel'");
   });
 
   it('선택한 주문과 초점 보고는 바탕 대신 강조선으로 보인다', () => {

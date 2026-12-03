@@ -246,7 +246,7 @@ function renderTable(rows: string[], sep: string): string {
         `<tr>${Array.from({ length: width }, (_, i) => cell('td', r[i] ?? '', i)).join('')}</tr>`,
     )
     .join('');
-  return `<table><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`;
+  return `<table class="vs-table is-grid is-compact"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`;
 }
 
 // 주소에 괄호를 안 받고 칸마다 길이 상한을 둔다. 닫는 괄호 없는 `[a](`가 줄마다 끝까지 훑어 제곱으로 느려지지 않게 한다

@@ -6,7 +6,7 @@ import {
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
-import { BADGE_CSS } from '#design-system/theme/css.js';
+import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 
 /**
  * 컨덕터 결과 웹 뷰어의 페이지 한 장. 데이터는 페이지가 `/api/*`에서 받아 그린다.
@@ -63,7 +63,7 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 
 const STYLE = `
 /* 글자 역할은 배경과 표면 위에서만 대비가 보장된다. 선택과 초점은 바탕을 칠하지 않고 왼쪽 강조선으로 보인다 */
-:root { --side:var(--card); --code:var(--card); --mark:inset 3px 0 0 var(--accent); }
+:root { --side:var(--card); --code:var(--chip); --mark:inset 3px 0 0 var(--accent); }
 * { box-sizing: border-box; }
 body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
 .top { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:1; }
@@ -87,7 +87,7 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .main { flex:1; overflow:auto; padding:24px 40px 80px; }
 .main h1 { font-size:24px; margin:0 0 8px; }
 .meta { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); margin-bottom:20px; }
-${BADGE_CSS}
+${SHARED_COMPONENT_CSS}
 .muted { color:var(--muted); }
 .small { font-size:12px; }
 section { margin:28px 0; }
@@ -103,16 +103,12 @@ section > h2 { font-size:16px; border-bottom:1px solid var(--line); padding-bott
 .md > :last-child { margin-bottom:0; }
 .md h1, .md h2, .md h3, .md h4 { font-size:15px; margin:12px 0 4px; border:0; padding:0; }
 .md p, .md ul, .md ol { margin:4px 0; }
-.card { border:1px solid var(--line); border-radius:8px; margin:8px 0; }
-.card > summary { padding:8px 12px; cursor:pointer; overflow-wrap:anywhere; }
-.card.focus { outline:2px solid var(--gestalt-color-focus); }
+.vs-card.focus { outline:var(--gestalt-focus-ring); }
 .work-box:focus { outline:none; }
-.card .body { padding:4px 16px 12px; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.body { overflow-wrap:anywhere; }
 .body pre { background:var(--code); padding:10px; border-radius:6px; overflow:auto; }
 .body code { background:var(--code); padding:0 3px; border-radius:3px; }
 .body pre code { padding:0; }
-.body table { border-collapse:collapse; }
-.body th, .body td { border:1px solid var(--line); padding:4px 8px; }
 .body blockquote { margin:0; padding-left:12px; border-left:3px solid var(--line); color:var(--muted); }
 .raw { white-space:pre-wrap; font-family: ui-monospace, Menlo, monospace; font-size:12px; }
 mark { background:var(--hl); color:inherit; }
@@ -120,9 +116,7 @@ mark { background:var(--hl); color:inherit; }
 .hits li { padding:8px 0; border-bottom:1px solid var(--line); }
 .hits a { color:inherit; }
 .ex { font-size:13px; overflow-wrap:anywhere; }
-.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:0 0 16px; }
-.tabs a { padding:6px 12px; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; }
-.tabs a.sel { color:var(--fg); border-bottom-color:var(--accent); }
+.tabs { border-bottom:var(--gestalt-stroke-thin) solid var(--line); margin:0 0 var(--gestalt-space-4); }
 .work-tl { list-style:none; padding:0; margin:0; font-size:13px; }
 .work-tl li { display:flex; gap:8px; padding:3px 0; border-bottom:1px solid var(--line); }
 .work-tl .at { color:var(--muted); white-space:nowrap; font-family: ui-monospace, Menlo, monospace; }
@@ -293,7 +287,7 @@ function markSelected() {
 }
 
 function bodyCard(title, url, open, focus) {
-  var d = el('details', 'card' + (focus ? ' focus' : ''));
+  var d = el('details', 'vs-card' + (focus ? ' focus' : ''));
   var s = el('summary');
   if (typeof title === 'string') s.textContent = title; else s.appendChild(title);
   d.appendChild(s);
@@ -341,7 +335,7 @@ function showOrder(id, focus) {
     if (o.prRef) { var pu = prUrl(o.prRef); add(meta, pu ? link(pu, o.prRef) : el('span', '', o.prRef)); }
     add(meta, el('span', '', '생성 ' + stamp(o.createdAt)), el('span', '', '갱신 ' + stamp(o.updatedAt)));
     nodes.push(meta);
-    var tabs = el('nav', 'tabs');
+    var tabs = el('nav', 'tabs vs-tabs');
     tabs.setAttribute('aria-label', '주문 보기');
     var onWork = focus && focus.type === 'work';
     var t1 = el('a', '', '결과');
@@ -349,7 +343,6 @@ function showOrder(id, focus) {
     t1.href = '#order/' + encodeURIComponent(o.id);
     t2.href = t1.href + '/work';
     var cur = onWork ? t2 : t1;
-    cur.className = 'sel';
     cur.setAttribute('aria-current', 'page');
     add(tabs, t1, t2);
     nodes.push(tabs);
@@ -366,7 +359,7 @@ function showOrder(id, focus) {
     var desc = null;
     if (o.description) {
       // 설명은 주문 지시문이라 길다. 보고 이력이 먼저 보이게 접어 두고 보고가 없을 때만 펼친다
-      desc = el('details', 'card');
+      desc = el('details', 'vs-card');
       if (!d.reports.length) desc.open = true;
       var ds = el('summary', '', '설명');
       var db = el('div', 'body md');
@@ -421,7 +414,7 @@ function showOrder(id, focus) {
         c.id = 'ref-' + r.index;
         rs.appendChild(c);
       } else if (r.kind === 'dir') {
-        var box = el('div', 'card' + (isFocus ? ' focus' : ''));
+        var box = el('div', 'vs-card' + (isFocus ? ' focus' : ''));
         box.id = 'ref-' + r.index;
         add(box, add(el('div', 'body'), label));
         if (r.entriesTotal > (r.entries || []).length) {
@@ -432,11 +425,11 @@ function showOrder(id, focus) {
         });
         rs.appendChild(box);
       } else if (r.kind === 'url' && safeUrl(r.display)) {
-        var p = el('div', 'card');
+        var p = el('div', 'vs-card');
         add(p, add(el('div', 'body'), add(label, document.createTextNode(' '), link(r.display, '열기'))));
         rs.appendChild(p);
       } else {
-        rs.appendChild(add(el('div', 'card'), add(el('div', 'body'), label)));
+        rs.appendChild(add(el('div', 'vs-card'), add(el('div', 'body'), label)));
       }
     });
     nodes.push(rs);

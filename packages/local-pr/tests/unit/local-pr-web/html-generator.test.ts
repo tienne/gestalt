@@ -6,7 +6,7 @@ import {
 } from '#local-pr/local-pr-web/html-generator.js';
 import type { PullRequest } from '#local-pr/local-pr/types.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
-import { BADGE_CSS } from '#design-system/theme/css.js';
+import { BADGE_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 
 /**
  * html-generator는 순수 함수라 진짜 PR을 만들지 않고 팩토리로 값만 채운다.
@@ -302,6 +302,24 @@ describe('generatePrDetailHtml', () => {
     expect(html).toContain('<span class="vs-badge vs-badge-success">merged</span>');
     expect(html).not.toMatch(/\.badge\b/);
   });
+  it('카드와 표는 공통 CSS를 싣고 화면 CSS에 모양을 다시 적지 않는다', () => {
+    const list = generatePrListHtml([makePr({})]);
+    const detail = generatePrDetailHtml(
+      makePr({ body: '본문' }),
+      'diff --git a/x b/x',
+      'aaaaaaaa',
+      'r',
+    );
+    for (const html of [list, detail]) {
+      expect(html).toContain(SHARED_COMPONENT_CSS);
+      const screenCss = html.replace(SHARED_COMPONENT_CSS, '');
+      expect(screenCss).not.toMatch(/(?:^|[\s,}])\.card\s*\{/);
+      expect(screenCss).not.toMatch(/(?:^|[\s,}])(?:th|td)\s*[,{]/);
+    }
+    expect(list).toContain('<table class="vs-table">');
+    expect(detail).toContain('class="vs-card');
+  });
+
   it('diff2html 색 변수를 밝은 쪽과 어두운 쪽 모두 역할 값으로 덮는다', () => {
     const html = generatePrDetailHtml(makePr({}), 'diff --git a/x b/x', 'aaaaaaaa', 'r');
 

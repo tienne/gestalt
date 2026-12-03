@@ -180,8 +180,10 @@ describe('renderMarkdown 문법', () => {
   });
 
   it('표 구분선은 셀마다 :?-+:? 꼴이어야 한다', () => {
-    expect(renderMarkdown('| a | b |\n| -- | x |\n| 1 | 2 |')).not.toContain('<table>');
-    expect(renderMarkdown('a | b\n--- | :---:\n1 | 2')).toContain('<table>');
+    expect(renderMarkdown('| a | b |\n| -- | x |\n| 1 | 2 |')).not.toContain('<table');
+    expect(renderMarkdown('a | b\n--- | :---:\n1 | 2')).toContain(
+      '<table class="vs-table is-grid is-compact">',
+    );
   });
 
   it('링크 칸이 상한을 넘으면 링크를 걸지 않고 글자로 둔다', () => {

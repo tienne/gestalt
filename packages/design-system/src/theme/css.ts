@@ -31,7 +31,7 @@ export const DIGEST_VAR_BRIDGE = [
   `--accent-fill:${v('accent-fill')}`,
   `--on-accent:${v('on-accent')}`,
   `--warn:${v('warning-text')}`,
-  `--chip:${v('surface')}`,
+  `--chip:${v('surface-raised')}`,
   `--hl:${v('highlight')}`,
 ].join(';');
 
@@ -45,6 +45,47 @@ export const BADGE_CSS =
   (['info', 'success', 'warning', 'danger'] as const)
     .map((k) => `.vs-badge-${k}{color:${v(`${k}-text`)}}`)
     .join('');
+
+/**
+ * 카드. 따로 열고 닫히는 묶음에만 쓴다. 테두리는 카드 바깥 한 줄뿐이고 안쪽은 간격으로만 가른다.
+ * 카드 안 간격(space-2)이 카드 사이 간격(space-3)보다 한 단계 작다.
+ * 접기 카드는 details.vs-card로 쓰고 열림 표시는 summary 오른쪽 꺾쇠가 돌아가는 것으로 보인다
+ */
+export const CARD_CSS =
+  `.vs-card{border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);padding:var(--gestalt-space-3);background:${v('surface')};overflow-wrap:anywhere}` +
+  `.vs-card+.vs-card{margin-top:var(--gestalt-space-3)}` +
+  `.vs-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--gestalt-space-3)}` +
+  `.vs-cards>.vs-card{margin:0}` +
+  `.vs-card.is-accent{border-color:${v('accent-fill')};box-shadow:inset var(--gestalt-space-1) 0 0 ${v('accent-fill')}}` +
+  `details.vs-card>summary{display:flex;justify-content:space-between;align-items:center;gap:var(--gestalt-space-2);cursor:pointer;font-weight:600;list-style:none}` +
+  `details.vs-card>summary::-webkit-details-marker{display:none}` +
+  `details.vs-card>summary::after{content:"";flex:none;width:var(--gestalt-space-2);height:var(--gestalt-space-2);border-right:var(--gestalt-stroke-base) solid ${v('text-muted')};border-bottom:var(--gestalt-stroke-base) solid ${v('text-muted')};transform:translateY(-25%) rotate(45deg)}` +
+  `details.vs-card[open]>summary{margin-bottom:var(--gestalt-space-2)}` +
+  `details.vs-card[open]>summary::after{transform:translateY(25%) rotate(-135deg)}`;
+
+/**
+ * 표. 목록 칸이라 행 사이 구분선 한 줄로만 가른다.
+ * is-grid는 행과 열을 같이 읽어야 하는 표(대조표, 마크다운 표)에만 붙여 칸마다 닫는다. is-compact는 칸 여백을 한 단계 줄인다
+ */
+export const TABLE_CSS =
+  `.vs-table{border-collapse:collapse;font-size:var(--gestalt-text-body)}` +
+  `.vs-table th,.vs-table td{padding:var(--gestalt-space-2) var(--gestalt-space-3);border-bottom:var(--gestalt-stroke-thin) solid ${v('border')};text-align:left}` +
+  `.vs-table thead th{color:${v('text-muted')};font-size:var(--gestalt-text-caption);font-weight:600}` +
+  `.vs-table tbody tr:has(a):hover td,.vs-table tbody tr:focus-within td{background:${v('surface')}}` +
+  `.vs-table.is-compact th,.vs-table.is-compact td{padding:var(--gestalt-space-1) var(--gestalt-space-2)}` +
+  `.vs-table.is-grid th,.vs-table.is-grid td{border:var(--gestalt-stroke-thin) solid ${v('border')}}` +
+  `.vs-table.is-grid thead th{background:${v('surface')};color:${v('text')}}`;
+
+/**
+ * 탭. 선택은 클래스가 아니라 aria-selected(탭 목록)나 aria-current(주소로 바뀌는 탭 링크)로 표시하고 아래 강조선으로 보인다
+ */
+export const TAB_CSS =
+  `.vs-tabs{display:flex;flex-wrap:wrap;gap:var(--gestalt-space-half)}` +
+  `.vs-tabs>[role="tab"],.vs-tabs>a{border:0;border-bottom:var(--gestalt-stroke-strong) solid transparent;background:none;color:${v('text-muted')};padding:var(--gestalt-space-2) var(--gestalt-space-3);font:inherit;text-decoration:none;cursor:pointer}` +
+  `.vs-tabs>[aria-selected="true"],.vs-tabs>[aria-current="page"]{color:${v('text')};border-bottom-color:var(--gestalt-control-pressed-bg);font-weight:600}`;
+
+/** 세 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 싣는 배지, 카드, 표, 탭 */
+export const SHARED_COMPONENT_CSS = `${BADGE_CSS}${CARD_CSS}${TABLE_CSS}${TAB_CSS}`;
 
 export const VISUAL_CSS = `
 .vs-fig{margin:0;padding:16px;border:1px solid ${v('border')};border-radius:12px;background:${v('background')};color:${v('text')};font:14px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif;display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -104,9 +145,7 @@ ${[1, 2, 3, 4, 5, 6].map((n) => `.vs-s${n}{--vs-c:${v(`series-${n}`)}}`).join(''
 .vs-donut-c{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:2px}
 .vs-donut-c b{font-size:32px;font-variant-numeric:tabular-nums}
 .vs-donut-l{margin:0}
-.vs-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
-.vs-card{border:1px solid ${v('border')};border-radius:10px;padding:12px;background:${v('surface')}}
-.vs-card.is-accent{border-color:${v('accent-fill')};box-shadow:inset 4px 0 0 ${v('accent-fill')}}
+${CARD_CSS}
 .vs-card h4{margin:0 0 6px}
 .vs-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px}
 .vs-card dt{color:${v('text-muted')}}.vs-card dd{margin:0}
@@ -141,11 +180,11 @@ ${[1, 2, 3, 4, 5, 6].map((n) => `.vs-s${n}{--vs-c:${v(`series-${n}`)}}`).join(''
 .vs-src-badge{font-size:11px;padding:0 6px;border:1px solid ${v('border')};border-radius:4px}
 .vs-live-ctl{display:flex;gap:8px;align-items:center}
 ${BADGE_CSS}
+${TAB_CSS}
 ${['success', 'warning', 'danger', 'info'].map((k) => `.vs-${k}-text{color:${v(`${k}-text`)}}`).join('')}
 .vs-badges{display:flex;flex-wrap:wrap;gap:8px;margin:0}
-.vs-table{border-collapse:collapse;font-size:13px;width:100%}
-.vs-table th,.vs-table td{border:1px solid ${v('border')};padding:6px 8px;text-align:left}
-.vs-table thead th{background:${v('surface')}}
+${TABLE_CSS}
+.vs-fig .vs-table{width:100%}
 .vs-table td.vs-off{opacity:.15;transform:none}
 .vs-dur{display:flex;border-radius:6px;overflow:hidden;min-height:34px}
 .vs-seg{display:flex;align-items:center;gap:4px;padding:4px 8px;font-size:12px;color:${v('background')};background:var(--vs-c);white-space:nowrap;overflow:hidden}

@@ -380,10 +380,10 @@ export function blockHtml(block: Block, ctx: BlockHtmlContext, id = 'b'): string
         )
         .join('')}</dl>`;
     case 'flashcards':
-      return `<div class="cards">${block.cards
+      return `<div class="cards vs-cards">${block.cards
         .map(
           (c) =>
-            `<details class="card"><summary>${htmlInline(c.front, ctx)}</summary><div class="card-back">${htmlInline(c.back, ctx)}${htmlCite(c.cite, ctx)}</div></details>`,
+            `<details class="vs-card"><summary>${htmlInline(c.front, ctx)}</summary><div class="card-back">${htmlInline(c.back, ctx)}${htmlCite(c.cite, ctx)}</div></details>`,
         )
         .join('')}</div>`;
     case 'quiz':
