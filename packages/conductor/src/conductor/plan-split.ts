@@ -182,7 +182,8 @@ interface FitState {
 function fitBlocks(blocks: Block[], limit: number): Block[] {
   if (unitCount(blocks) <= limit) return blocks;
 
-  // 남는 단위 수는 앞 층이 단위 하나인지만 알면 이어서 셀 수 있다
+  // 접을 층 조합을 다 늘어놓으면 층 하나마다 경우가 두 배로 는다. 남는 단위 수는 앞 층이 단위 하나인지만
+  // 알면 이어서 셀 수 있어서 앞 층 상태와 최소 단위 수가 같은 조합은 가장 나은 하나만 남긴다
   let states = new Map<string, FitState>([
     ['start', { previousSingle: false, min: 0, max: 0, collapsed: [] }],
   ]);
@@ -221,6 +222,11 @@ function fitBlocks(blocks: Block[], limit: number): Block[] {
     fitted.forEach((b, i) => {
       if (b.length > 2 && (target < 0 || b.length > fitted[target]!.length)) target = i;
     });
+    // 고른 조합은 넓은 층을 단위 2개로 줄이면 상한 안에 들어서 여기 오면 판정 쪽 버그다
+    if (target < 0)
+      throw new Error(
+        `계획을 자식 ${limit}개 안으로 나누지 못했어요. 지금 단위 ${unitCount(fitted)}개에서 더 합칠 층이 없어요`,
+      );
     fitted = fitted.map((b, i) => (i === target ? mergeSmallestPair(b) : b));
   }
   return fitted;

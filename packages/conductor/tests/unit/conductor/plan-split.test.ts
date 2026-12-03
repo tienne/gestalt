@@ -183,6 +183,23 @@ describe('decidePlanSplit', () => {
     }
   });
 
+  it('넓은 층과 좁은 층이 여럿 번갈아도 단위는 상한 안이고 앞 단위에만 의존한다', () => {
+    // 층 12개: 너비 1과 너비 3이 번갈아 온다. 접지 않으면 단위 24개다
+    const deps: Record<string, string[]> = {};
+    let previous: string[] = [];
+    for (let layer = 0; layer < 12; layer++) {
+      const ids = Array.from({ length: layer % 2 ? 3 : 1 }, (_, i) => `t${layer}-${i}`);
+      for (const id of ids) deps[id] = [...previous];
+      previous = ids;
+    }
+    const d = decidePlanSplit(plan(deps));
+    expect(d.unit).toBe('layer-task');
+    expect(d.units.length).toBeGreaterThanOrEqual(2);
+    expect(d.units.length).toBeLessThanOrEqual(MAX_PLAN_CHILDREN);
+    expect(d.units.flatMap((u) => u.taskIds).sort()).toEqual(Object.keys(deps).sort());
+    for (const u of d.units) for (const dep of u.dependsOn) expect(dep).toBeLessThan(u.index);
+  });
+
   it('계획에 없는 id는 걷어내고 parallelGroups에 빠진 태스크는 마지막 층으로 붙인다', () => {
     const base = plan({ a: [], b: [], c: [] });
     const d = decidePlanSplit({ atomicTasks: base.atomicTasks, parallelGroups: [['a', 'ghost']] });
