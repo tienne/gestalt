@@ -555,6 +555,25 @@ describe('계획 측정 기록', () => {
     expect(existsSync(planMetricsPath(store.dir, PLAN_ID))).toBe(false);
   });
 
+  it('측정이 세 번 실패하면 그 계획은 포기하고 트랜스크립트를 더 읽지 않는다', async () => {
+    const { store, d, parent } = await runToEnd({ a: [], b: [] });
+    let reads = 0;
+    d.planTokens = () => {
+      reads++;
+      throw new Error('트랜스크립트를 못 읽었어요');
+    };
+    finish(store, d, parent.id);
+    const warnings: string[] = [];
+    for (let i = 0; i < 3; i++) warnings.push(...(await tick(store, d, { force: true })).warnings);
+    expect(reads).toBe(3);
+    expect(warnings.filter((w) => w.includes('측정을 포기했어요'))).toHaveLength(1);
+
+    const fourth = await tick(store, d, { force: true });
+    expect(reads).toBe(3);
+    expect(fourth.warnings.some((w) => w.startsWith('계획 측정 기록 실패'))).toBe(false);
+    expect(existsSync(planMetricsPath(store.dir, PLAN_ID))).toBe(false);
+  });
+
   it('쪼개지 않은 계획 주문은 기록하지 않는다', async () => {
     const { store } = clockedStore();
     const { d } = setupDeps();

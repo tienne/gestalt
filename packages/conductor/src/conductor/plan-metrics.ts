@@ -97,6 +97,35 @@ export function planMetricsPath(stateDir: string, planId: string): string {
   return join(stateDir, 'plan-metrics', `${safeId(planId)}.json`);
 }
 
+/** 측정이 이만큼 실패하면 그 계획은 더 시도하지 않는다. tick마다 트랜스크립트를 다시 읽지 않게 막는다 */
+export const PLAN_METRICS_MAX_FAILURES = 3;
+
+function failuresPath(stateDir: string, planId: string): string {
+  return join(stateDir, 'plan-metrics', `${safeId(planId)}.failures`);
+}
+
+/** 지금까지 측정이 실패한 횟수. tick은 매번 새 프로세스라 저장소에 남긴 값을 읽는다 */
+export function planMetricsFailures(stateDir: string, planId: string): number {
+  try {
+    const n = Number(readFileSync(failuresPath(stateDir, planId), 'utf-8').trim());
+    return Number.isInteger(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** 실패 횟수를 하나 올려 쓰고 새 값을 돌려준다. 못 써도 던지지 않는다. 측정은 주문 진행과 무관해서다 */
+export function notePlanMetricsFailure(stateDir: string, planId: string): number {
+  const n = planMetricsFailures(stateDir, planId) + 1;
+  try {
+    mkdirSync(join(stateDir, 'plan-metrics'), { recursive: true, mode: 0o700 });
+    writeFileSync(failuresPath(stateDir, planId), `${n}\n`, { mode: 0o600 });
+  } catch {
+    // 다음 tick이 같은 횟수부터 다시 센다
+  }
+  return n;
+}
+
 /** 계획마다 한 번만 쓴다. 이미 있으면 덮어쓰지 않고 false를 돌려준다 */
 export function writePlanMetrics(stateDir: string, metrics: PlanMetrics): boolean {
   const file = planMetricsPath(stateDir, metrics.planId);

@@ -27,6 +27,9 @@ import {
 import { updateWorkerInfo } from './activity.js';
 import {
   computePlanMetrics,
+  notePlanMetricsFailure,
+  PLAN_METRICS_MAX_FAILURES,
+  planMetricsFailures,
   planMetricsPath,
   workerTranscriptTokens,
   writePlanMetrics,
@@ -2049,7 +2052,8 @@ async function cleanupWorkers(
 
 /**
  * 쪼갠 부모가 머지되거나 done이 되면 계획 측정을 한 번 남긴다. 파일이 이미 있으면 건너뛰어 tick마다
- * 트랜스크립트를 다시 읽지 않는다. 측정은 주문 진행과 무관하니 실패해도 경고만 남기고 다음 tick에 다시 해 본다
+ * 트랜스크립트를 다시 읽지 않는다. 측정은 주문 진행과 무관하니 실패해도 경고만 남기고 다음 tick에 다시 해 본다.
+ * 세 번 실패하면 그 계획은 포기한다
  */
 function recordPlanMetrics(
   store: ConductorStore,
@@ -2060,6 +2064,7 @@ function recordPlanMetrics(
     if (!parent.planSplit || (parent.status !== 'merged' && parent.status !== 'done')) continue;
     const planId = parent.preparedPlan?.plan.planId;
     if (!planId || existsSync(planMetricsPath(store.dir, planId))) continue;
+    if (planMetricsFailures(store.dir, planId) >= PLAN_METRICS_MAX_FAILURES) continue;
     try {
       const metrics = computePlanMetrics({
         parent,
@@ -2071,7 +2076,14 @@ function recordPlanMetrics(
       });
       if (metrics) writePlanMetrics(store.dir, metrics);
     } catch (err) {
-      report.warnings.push(`계획 측정 기록 실패 ${parent.id}: ${message(err)}`);
+      const failures = notePlanMetricsFailure(store.dir, planId);
+      report.warnings.push(
+        `계획 측정 기록 실패 ${parent.id}: ${message(err)}${
+          failures >= PLAN_METRICS_MAX_FAILURES
+            ? `. ${failures}번 실패해서 이 계획은 측정을 포기했어요`
+            : ''
+        }`,
+      );
     }
   }
 }
