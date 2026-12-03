@@ -302,7 +302,8 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 - 코드 안 주석으로 끄는 방법(`// design-tokens-ignore`)을 두지 않는다. 끄는 수단이 코드 곳곳에 퍼지면 검사 범위를 그 주석이 정하게 된다. 예외는 허용 목록 한 파일에서만 받는다.
 - 허용 목록에 와일드카드(파일 패턴, 값 패턴)를 받지 않는다. 파일과 값이 정확히 맞아야 한다.
-- `pending` 항목은 늘어나면 안 된다. 검사가 `pending` 합계를 출력하고 테스트(`tests/unit/scripts/verify-design-tokens.test.ts`)가 main 기준 숫자보다 커지면 실패하게 한다.
+- `pending` 항목은 늘어나면 안 된다. 검사가 `pending` 합계를 `origin/main` 허용 목록의 합계와 견주고 늘었으면 실패한다(위 6번). 테스트(`tests/unit/scripts/verify-design-tokens.test.ts`)는 그 비교 함수를 임시 레포로 확인한다. `main`에 push한 빌드에서는 `origin/main`이 자기 자신이라 이 비교는 PR 단계에서만 막는다.
+- `brand`와 `external-dom`은 `origin/main`과 견주지 않는다. 외부 브랜드 색은 새 연동이 생기면 정당하게 늘어나는 값이고 늘어나면 허용 목록 diff와 `reason` 칸이 리뷰에 그대로 드러난다. 테스트에 적힌 두 합계(28, 5)는 지금 목록 상태를 확인하는 값이지 늘어나는 걸 막는 장치가 아니다.
 
 ESLint의 `no-restricted-syntax`로 문자열 리터럴과 템플릿 조각을 잡는 방법도 봤다. 린트는 이미 gate에 있고 바뀐 파일만 보는 affected 경로에도 맞는다. 그런데 `eslint-disable` 주석이 그대로 우회로가 되고 "개수가 줄면 목록도 줄인다"는 검사를 넣을 자리가 없어서 스크립트로 둔다.
 

@@ -362,7 +362,8 @@ describe('레포 허용 목록', () => {
     expect(findAllowlistProblems(found, entries)).toEqual([]);
   });
 
-  it('brand와 external-dom은 줄일 대상이 아니라 숫자가 고정이다', () => {
+  // 지금 목록 상태를 확인하는 값이다. 늘어나는 걸 막는 장치가 아니고 늘리면 목록 diff가 리뷰에 드러난다
+  it('지금 목록의 brand 합계는 28개, external-dom 합계는 5개다', () => {
     const sums = sumByReason(entries);
     expect(sums.brand).toBe(28);
     expect(sums['external-dom']).toBe(5);
