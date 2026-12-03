@@ -89,18 +89,48 @@ export type FoundColors = Map<string, Map<string, number>>;
 
 const EXCLUDED_DIR = 'packages/design-system/src/';
 
-// 6, 8자리 앞에 글자나 &가 붙으면 URL 프래그먼트(a.html#abcdef)나 숫자 엔티티(&#128640;)라 뺀다.
-// 다만 solid#ff0000처럼 테두리 모양 키워드에 바로 붙은 값은 CSS가 색으로 읽으므로 잡는다
-const HEX_LONG =
-  /(?:(?<![&\w])|(?<=\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset)))#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![0-9a-zA-Z_-])/g;
+// CSS는 # 앞에서 토큰을 끊는다. 그래서 테두리 모양 키워드(solid#ff0000, GROOVE#ff0000)나
+// 길이 단위(1px#ff0000)에 바로 붙은 hex도 색으로 읽힌다. 키워드는 대소문자를 안 가린다
+const GLUED_HEX_PREFIX = String.raw`(?<=(?<![\w-])(?:solid|dashed|dotted|double|groove|ridge|inset|outset|hidden|none)|\d(?:px|em|rem|%|pt|vh|vw|ch|ex))`;
+// 6, 8자리 앞에 글자나 &가 붙으면 URL 프래그먼트(a.html#abcdef)나 숫자 엔티티(&#128640;)라 뺀다. 위 키워드와 단위 뒤는 예외다
+const HEX_LONG = new RegExp(
+  String.raw`(?:(?<![&\w])|${GLUED_HEX_PREFIX})#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![0-9a-z_-])`,
+  'gi',
+);
 // 3, 4자리는 href="#abc" 같은 앵커와 헷갈려서 CSS 값 자리 뒤에서만 잡는다. href 값은 앵커 자리라 뺀다. fill="#fff" 같은 SVG 속성 값은 색이라 남긴다
-const HEX_SHORT =
-  /(?<=[:\s'"`(,])(?<!\bhref=['"]?)#(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z_-])/g;
-// 괄호 안이 숫자나 calc(, var(로 시작할 때만 색으로 본다. figma-script.ts의 rgb(h) 같은 함수 호출은 빠진다.
-// rgba(0,0,0,var(--a))나 calc(1 - var(--a))처럼 두 겹까지 안긴 괄호도 받는다.
+const HEX_SHORT = new RegExp(
+  String.raw`(?:(?<=[:\s'"${'`'}(,])|${GLUED_HEX_PREFIX})(?<!\bhref=['"]?)#(?:[0-9a-f]{4}|[0-9a-f]{3})(?![0-9a-z_-])`,
+  'gi',
+);
 // CSS 함수 이름은 대소문자를 안 가리므로 RGB(도 잡는다. oklch, lab, color()는 지금 코드에 없어 범위 밖이다
-const COLOR_FN =
-  /\b(?:rgba?|hsla?)\(\s*(?=[\d.]|calc\(|var\()(?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi;
+const COLOR_FN_START = /\b(?:rgba?|hsla?)\(/gi;
+// 첫 인자가 숫자, CSS 수학 함수, var(), env(), 상대 색 문법(from)일 때만 색으로 본다. figma-script.ts의 rgb(h) 같은 함수 호출은 빠진다
+const COLOR_FN_FIRST_ARG = /^\s*(?:[-+]?[\d.]|(?:calc|var|min|max|clamp|env)\(|from\b)/i;
+// 닫는 괄호를 못 찾은 호출을 끝까지 훑지 않게 길이를 묶는다
+const COLOR_FN_MAX_LENGTH = 512;
+
+/** 색 함수를 여는 괄호부터 짝이 맞는 닫는 괄호까지 읽는다. 괄호가 몇 겹 안겨도 받는다 */
+function scanColorFunctions(text: string): { index: number; value: string }[] {
+  const found: { index: number; value: string }[] = [];
+  let consumedTo = 0;
+  for (const m of text.matchAll(COLOR_FN_START)) {
+    // rgb(from rgb(0 0 0) r g b)의 안쪽 호출은 바깥 값에 들어 있으니 따로 세지 않는다
+    if (m.index < consumedTo) continue;
+    const open = m.index + m[0].length;
+    if (!COLOR_FN_FIRST_ARG.test(text.slice(open, open + 64))) continue;
+    const limit = Math.min(text.length, m.index + COLOR_FN_MAX_LENGTH);
+    let depth = 1;
+    let i = open;
+    for (; i < limit && depth > 0; i++) {
+      if (text[i] === '(') depth++;
+      else if (text[i] === ')') depth--;
+    }
+    if (depth !== 0) continue;
+    found.push({ index: m.index, value: text.slice(m.index, i) });
+    consumedTo = i;
+  }
+  return found;
+}
 
 /** 비교 키. hex는 대소문자가 같은 색이라 소문자로 맞춘다. 돌려주는 값과 메시지는 원래 표기를 쓴다 */
 function colorKey(value: string): string {
@@ -114,11 +144,12 @@ function entryKey(file: string, value: string): string {
 /** 소스 문자열에서 색 값을 나온 순서대로 돌려준다 */
 export function scanSource(text: string): string[] {
   const values: { index: number; value: string }[] = [];
-  for (const re of [HEX_LONG, HEX_SHORT, COLOR_FN]) {
+  for (const re of [HEX_LONG, HEX_SHORT]) {
     for (const m of text.matchAll(re)) {
       values.push({ index: m.index, value: m[0] });
     }
   }
+  values.push(...scanColorFunctions(text));
   return values.sort((a, b) => a.index - b.index).map((v) => v.value);
 }
 

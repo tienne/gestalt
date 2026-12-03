@@ -82,6 +82,45 @@ describe('scanSource', () => {
     ]);
   });
 
+  it('테두리 키워드는 대소문자를 안 가리고 hidden과 길이 단위 뒤에 붙은 hex도 잡는다', () => {
+    expect(
+      scanSource('a{border:1px GROOVE#ff0000} b{border-top:hidden#00ff00} c{outline:1px#0000ff}'),
+    ).toEqual(['#ff0000', '#00ff00', '#0000ff']);
+  });
+
+  it('키워드에 바로 붙은 3, 4자리 hex도 잡는다', () => {
+    expect(scanSource('a{border:1px solid#fff} b{border:2px Dashed#f00a}')).toEqual([
+      '#fff',
+      '#f00a',
+    ]);
+  });
+
+  it('키워드가 더 긴 단어의 끝이면 URL 프래그먼트로 보고 잡지 않는다', () => {
+    expect(scanSource('href="/notsolid#abcdef" x-hidden#abcdef')).toEqual([]);
+  });
+
+  it('괄호가 세 겹 넘게 안긴 색 함수와 음수, min, clamp, env, from으로 여는 색 함수도 잡는다', () => {
+    const fns = [
+      'rgba(0,0,0,calc(1 - min(var(--a), var(--b))))',
+      'rgb(-1, 0, 0)',
+      'rgb(min(10, 20), 0, 0)',
+      'hsl(clamp(0, var(--h), 360) 50% 50%)',
+      'rgb(env(--x, 0) 0 0)',
+      'rgb(from var(--base) r g b / 50%)',
+    ];
+    expect(scanSource(fns.map((f) => `a{color:${f}}`).join(' '))).toEqual(fns);
+  });
+
+  it('상대 색 문법 안의 색 함수는 바깥 값 하나로 센다', () => {
+    expect(scanSource('a{color:rgb(from rgb(0 0 0) r g b)}')).toEqual([
+      'rgb(from rgb(0 0 0) r g b)',
+    ]);
+  });
+
+  it('닫는 괄호가 없는 색 함수는 잡지 않는다', () => {
+    expect(scanSource('a{color:rgb(0, 0, 0')).toEqual([]);
+  });
+
   it('hex 뒤에 글자가 이어지면 잡지 않는다', () => {
     expect(scanSource('#abcdefg #fffz')).toEqual([]);
   });
@@ -212,12 +251,28 @@ describe('findAllowlistProblems', () => {
   );
 
   it.each(fixedCases)(
-    '$reason 파일 이름이 Object 원형의 속성 이름이어도 받는 파일로 보지 않는다',
+    '$reason 파일 이름이 __proto__나 constructor여도 받는 파일로 보지 않는다',
     ({ reason }) => {
-      const problems = findAllowlistProblems(found([['constructor', '#0078d4', 1]]), [
-        { file: 'constructor', value: '#0078d4', count: 1, reason },
-      ]);
-      expect(problems).toEqual([expect.stringContaining(`${reason}는 `)]);
+      for (const file of ['__proto__', 'constructor']) {
+        const problems = findAllowlistProblems(found([[file, '#0078d4', 1]]), [
+          { file, value: '#0078d4', count: 1, reason },
+        ]);
+        expect(problems).toEqual([expect.stringContaining(`${reason}는 `)]);
+      }
+    },
+  );
+
+  it.each(fixedCases)(
+    '$reason 값이 constructor나 __proto__여도 $constName에 있는 값으로 보지 않는다',
+    ({ reason, constName, file }) => {
+      for (const value of ['constructor', '__proto__']) {
+        const problems = findAllowlistProblems(found([[file, value, 1]]), [
+          { file, value, count: 1, reason },
+        ]);
+        expect(problems).toEqual([
+          expect.stringContaining(`${constName}에 없는 값이라 ${reason}로`),
+        ]);
+      }
     },
   );
 
