@@ -1,4 +1,14 @@
 import type { MotionId } from '../theme/motion.js';
+import { BADGE_CSS, CARD_CSS, TABLE_CSS, TAB_CSS } from '../theme/css.js';
+import {
+  BUTTON_CSS,
+  DIALOG_CSS,
+  DISCLOSURE_CSS,
+  EMPTY_CSS,
+  FIELD_CSS,
+  POPOVER_CSS,
+  TOGGLE_GROUP_CSS,
+} from '../ui/css.js';
 
 /**
  * 시각화 카탈로그. 모든 요소가 안정적인 ID를 갖고 문서 사이트, 제품 렌더러, 이행표가 같은 ID로 서로를 찾는다.
@@ -891,3 +901,195 @@ export const CATALOG: CatalogItem[] = [
 
 export const catalogById = (id: string): CatalogItem | undefined =>
   CATALOG.find((c) => c.id === id);
+
+/** 컴포넌트 견본에서 그리는 상태. 상태는 클래스가 아니라 ARIA 속성이나 네이티브 속성으로 만든다 */
+export type ComponentState =
+  | 'default'
+  | 'hover'
+  | 'focus'
+  | 'pressed'
+  | 'selected'
+  | 'open'
+  | 'disabled';
+
+export interface ComponentEntry {
+  id: string;
+  name: string;
+  /** 대표 클래스. 문서 견본과 쓰는 화면이 이 이름으로 찾는다 */
+  className: string;
+  purpose: string;
+  /** 이 컴포넌트의 CSS. 읽는 토큰은 여기서 뽑아 손으로 적은 목록이 CSS와 어긋나지 않게 한다 */
+  css: string;
+  states: ComponentState[];
+  /** 같은 상태 안에서 모양만 다른 변형(조용한 버튼, 강조 카드 같은 것) */
+  variants: string[];
+  /** 쓰는 화면. 시각화 카탈로그와 같은 꼴로 출처를 단다 */
+  origins: CatalogOrigin[];
+}
+
+const DIGEST: CatalogOrigin = {
+  product: 'Video Digest',
+  file: 'packages/viewer/src/digest/render-html.ts',
+};
+const LENS: CatalogOrigin = { product: 'Lens', file: 'packages/viewer/src/digest/render-lens.ts' };
+const LOCAL_PR: CatalogOrigin = {
+  product: '로컬 PR',
+  file: 'packages/local-pr/src/local-pr-web/html-generator.ts',
+};
+const CONDUCTOR: CatalogOrigin = {
+  product: '컨덕터',
+  file: 'packages/conductor/src/conductor-web/html.ts',
+};
+const THEME_PICKER: CatalogOrigin = {
+  product: '로컬 PR, 컨덕터, peer 테마 선택기',
+  file: 'packages/design-system/src/theme/graph-theme.ts',
+};
+
+/** 세 화면이 같이 쓰는 배지, 카드, 표, 탭과 일반 UI. 문서 사이트 컴포넌트 페이지가 이 순서로 그린다 */
+export const COMPONENTS: ComponentEntry[] = [
+  {
+    id: 'badge',
+    name: '상태 배지',
+    className: 'vs-badge',
+    purpose: '상태를 색과 글자로 같이 보인다. 안에 늘 상태 이름을 둔다',
+    css: BADGE_CSS,
+    states: ['default'],
+    variants: ['neutral', 'info', 'success', 'warning', 'danger'],
+    origins: [
+      LENS,
+      LOCAL_PR,
+      CONDUCTOR,
+      { product: 'Lens 위젯', file: 'packages/viewer/src/digest/render-widgets.ts' },
+    ],
+  },
+  {
+    id: 'card',
+    name: '카드',
+    className: 'vs-card',
+    purpose: '따로 열고 닫히는 묶음을 바깥 테두리 한 줄로 닫는다',
+    css: CARD_CSS,
+    states: ['default', 'open'],
+    variants: ['접기', '강조(is-accent)'],
+    origins: [
+      { product: 'Video Digest', file: 'packages/viewer/src/digest/render-blocks.ts' },
+      LOCAL_PR,
+      CONDUCTOR,
+    ],
+  },
+  {
+    id: 'table',
+    name: '표',
+    className: 'vs-table',
+    purpose: '목록 칸은 행 구분선으로만 가르고 행과 열을 같이 읽는 표만 칸을 닫는다',
+    css: TABLE_CSS,
+    states: ['default'],
+    variants: ['기본', '칸 닫기(is-grid)', '좁게(is-compact)'],
+    origins: [
+      LENS,
+      LOCAL_PR,
+      { product: '컨덕터', file: 'packages/conductor/src/conductor/results-markdown.ts' },
+    ],
+  },
+  {
+    id: 'tabs',
+    name: '탭',
+    className: 'vs-tabs',
+    purpose: '같은 자리의 내용을 바꿔 보인다. 선택은 aria-selected나 aria-current로 표시한다',
+    css: TAB_CSS,
+    states: ['default', 'selected'],
+    variants: [],
+    origins: [DIGEST, CONDUCTOR],
+  },
+  {
+    id: 'button',
+    name: '버튼',
+    className: 'ui-button',
+    purpose: '누르면 바로 일이 일어나는 자리. 켜고 끄는 버튼은 aria-pressed를 단다',
+    css: BUTTON_CSS,
+    states: ['default', 'hover', 'focus', 'pressed', 'disabled'],
+    variants: ['기본', '조용한 버튼(is-quiet)'],
+    origins: [
+      DIGEST,
+      LENS,
+      CONDUCTOR,
+      { product: 'Video Digest', file: 'packages/viewer/src/digest/render-slides.ts' },
+    ],
+  },
+  {
+    id: 'toggle-group',
+    name: '토글 묶음',
+    className: 'ui-toggle-group',
+    purpose: '하나만 고르는 보기 전환. 묶음에 이름을 달고 버튼마다 aria-pressed를 둔다',
+    css: TOGGLE_GROUP_CSS,
+    states: ['default'],
+    variants: [],
+    origins: [
+      DIGEST,
+      LENS,
+      { product: 'Lens 위젯', file: 'packages/viewer/src/digest/render-widgets.ts' },
+    ],
+  },
+  {
+    id: 'field',
+    name: '입력칸과 선택',
+    className: 'ui-input',
+    purpose: '글자를 넣거나 목록에서 고르는 자리. 높이는 버튼과 같다',
+    css: FIELD_CSS,
+    states: ['default', 'hover', 'focus', 'disabled'],
+    variants: ['입력칸(ui-input)', '선택(ui-select)'],
+    origins: [DIGEST, CONDUCTOR],
+  },
+  {
+    id: 'disclosure',
+    name: '접기',
+    className: 'ui-disclosure',
+    purpose: '본문 곁의 덧붙임을 접어 둔다. 네이티브 details를 쓴다',
+    css: DISCLOSURE_CSS,
+    states: ['default', 'open'],
+    variants: ['기본', '작은 접기(is-quiet)'],
+    origins: [LENS],
+  },
+  {
+    id: 'popover',
+    name: '팝오버',
+    className: 'ui-popover',
+    purpose: '버튼 곁에 한 번 더 떠서 보이는 패널. Escape와 바깥 클릭으로 닫는다',
+    css: POPOVER_CSS,
+    states: ['open'],
+    variants: [],
+    origins: [
+      THEME_PICKER,
+      { product: 'Video Digest', file: 'packages/viewer/src/digest/viewer-js.ts' },
+      { product: 'PRD 뷰어', file: 'packages/viewer/src/digest/render-prd.ts' },
+      { product: '리서치', file: 'packages/viewer/src/research/render-html.ts' },
+    ],
+  },
+  {
+    id: 'dialog',
+    name: '대화상자',
+    className: 'ui-dialog',
+    purpose: '화면 위를 덮는 창. showModal()로만 열고 닫히면 연 버튼으로 초점을 돌려준다',
+    css: DIALOG_CSS,
+    states: ['open'],
+    variants: [],
+    origins: [
+      { product: 'Video Digest', file: 'packages/viewer/src/digest/viewer-js.ts' },
+      { product: 'Video Digest', file: 'packages/viewer/src/digest/render-slides.ts' },
+    ],
+  },
+  {
+    id: 'empty',
+    name: '비어 있음',
+    className: 'ui-empty',
+    purpose: '목록이나 본문 자리에 내용이 없다는 걸 알린다',
+    css: EMPTY_CSS,
+    states: ['default'],
+    variants: [],
+    origins: [LOCAL_PR],
+  },
+];
+
+/** 컴포넌트가 읽는 --gestalt- 변수. CSS에 나온 순서대로 한 번씩 */
+export function componentTokens(c: ComponentEntry): string[] {
+  return [...new Set([...c.css.matchAll(/var\((--gestalt-[\w-]+)\)/g)].map((m) => m[1]!))];
+}
