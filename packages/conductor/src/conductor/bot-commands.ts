@@ -23,11 +23,14 @@ import {
   currentBotOwner,
   readBotOwnership,
   targetBotOwner,
+  type BotOwner,
 } from './bot-owner.js';
 import { type BotChatOfferOptions, chatDecide, chatOffer } from './chat-approval.js';
 import { oneOf } from './command-options.js';
 import { assertConductorSession } from './conductor-session.js';
-import type { JsonOption, OrderAddOptions } from './order-commands.js';
+import { acquireLock } from './engine.js';
+import { orderAdd, type JsonOption, type OrderAddOptions } from './order-commands.js';
+import { repoOfPrRef } from './pr-ref.js';
 import type { CommandOutput, Ctx } from './run-context.js';
 import { tickBotCaller } from './tick.js';
 import type { ApprovalPolicy } from './trusted-chat-approval.js';
@@ -255,26 +258,55 @@ export async function botGithubCommand(ctx: Ctx, link: string): Promise<CommandO
 
 /**
  * 봇 채팅에서 부른 변경 명령을 거른다. 봇 채팅이 아니면 그대로 통과한다.
- * 봇 채팅의 `order add`는 승인 범위의 기본 주문만 받고 opts의 scope와 skills를 그 값으로 채운다
+ * 봇 채팅에서 접수할 주문은 승인 범위로 고정한다. 리뷰 주문은 저장 직전 운영권 재확인에 쓸 호출자를 돌려준다.
  */
 export async function checkBotMutation(
   ctx: Ctx,
   command: string,
   opts: Partial<OrderAddOptions>,
-): Promise<void> {
+): Promise<BotOwner | undefined> {
   const caller = await tickBotCaller(ctx);
   if (!caller) return;
   if (command === 'order add') {
     assertBotOwner(ctx.store.dir, caller);
-    if (
-      !opts.deploys?.length &&
-      (opts.scope === undefined || opts.scope === 'approval') &&
-      (opts.skills === undefined || opts.skills === 'solve,ship')
-    ) {
-      opts.scope = 'approval';
-      opts.skills = 'solve,ship';
-      return;
+    if (!opts.deploys?.length && (opts.scope === undefined || opts.scope === 'approval')) {
+      if (opts.skills === undefined || opts.skills === 'solve,ship') {
+        opts.scope = 'approval';
+        opts.skills = 'solve,ship';
+        return;
+      }
+      if (isBotReviewOrder(opts)) {
+        opts.scope = 'approval';
+        return caller;
+      }
     }
   }
   throw new Error('이 변경은 운영자 터미널에서 실행해 주세요');
+}
+
+function isBotReviewOrder(opts: Partial<OrderAddOptions>): boolean {
+  const repo = opts.pr ? repoOfPrRef(opts.pr) : null;
+  return (
+    (opts.skills === 'review' || opts.skills === 'review-loop') &&
+    (opts.workClass === undefined || opts.workClass === 'review') &&
+    repo !== null &&
+    repo.toLowerCase() === opts.repo?.toLowerCase()
+  );
+}
+
+/** 운영 홈의 리뷰 전용 주문은 운영권과 출처를 같은 잠금 아래 다시 확인하고 접수한다. */
+export async function checkedOrderAdd(ctx: Ctx, opts: OrderAddOptions): Promise<CommandOutput> {
+  assertConductorSession(ctx, 'order add');
+  const caller = await checkBotMutation(ctx, 'order add', opts);
+  if (!caller) return orderAdd(ctx, opts);
+
+  const lock = acquireLock(ctx.store.dir);
+  if (!lock.ok) throw new Error('컨덕터가 처리 중이에요. 같은 주문으로 접수를 다시 시도해 주세요');
+  try {
+    assertBotOwner(ctx.store.dir, caller);
+    ctx.store.reload();
+    return orderAdd(ctx, opts);
+  } finally {
+    lock.release();
+  }
 }

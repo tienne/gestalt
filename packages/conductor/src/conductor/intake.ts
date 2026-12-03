@@ -133,6 +133,7 @@ export interface IntakeInput {
   baseBranch?: string;
   explicitJiraStatus?: JiraStatus;
   prRef?: string;
+  reviewCommentOnly?: boolean;
   parentOrderId?: string;
   /** 배포 주문이 배포할 주문 id. 컨덕터 세션이 order add로 넣을 때만 받는다 */
   deploys?: string[];
@@ -272,6 +273,7 @@ export function intakeOrder(
     ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
     ...(input.explicitJiraStatus ? { explicitJiraStatus: input.explicitJiraStatus } : {}),
     ...(input.prRef ? { prRef: input.prRef } : {}),
+    ...(opts.trusted && input.reviewCommentOnly ? { reviewCommentOnly: true } : {}),
     ...(input.parentOrderId ? { parentOrderId: input.parentOrderId } : {}),
     ...(deploys ? { deploys } : {}),
   };

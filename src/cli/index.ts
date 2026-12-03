@@ -50,7 +50,7 @@ import {
   conductorGateResolveCommand,
   conductorHandoffCommand,
   conductorMetricsCommand,
-  conductorOrderAddCommand,
+  conductorCheckedOrderAddCommand,
   conductorOrderCancelCommand,
   conductorOrderMarkMergedCommand,
   conductorOrderRemoveCommand,
@@ -1283,6 +1283,7 @@ export function createCli(): Command {
     .option('--issue-type <type>', 'sub-task, task, bug, sub-bug, story, other')
     .option('--jira-status <status>', '사용자가 정한 지라 상태. 기본 규칙보다 먼저다')
     .option('--pr <ref>', '연결된 PR (owner/name#번호나 GitHub PR 주소)')
+    .option('--comment-only', '단일 PR 리뷰에서 판정 없이 인라인 코멘트만 게시')
     .option(
       '--deploys <orderIds...>',
       '배포 주문이면 이 배포에 들어가는 주문 id. 워커가 done으로 끝나면 tick이 대상마다 배포 성공을 남긴다. 같은 레포 주문만 받는다',
@@ -1290,10 +1291,12 @@ export function createCli(): Command {
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action(async (o) => {
-      if (o.preparedPlan) return conductorAcceptPreparedPlan(o.preparedPlan, o);
+      if (o.preparedPlan) {
+        if (o.commentOnly) throw new Error('--comment-only는 --prepared-plan과 함께 쓸 수 없어요');
+        return conductorAcceptPreparedPlan(o.preparedPlan, o);
+      }
       if (!o.repo || !o.title) throw new Error('--repo와 --title을 주세요');
-      await conductorCheckBotMutation('order add', o);
-      conductorOrderAddCommand(o);
+      await conductorCheckedOrderAddCommand(o);
     });
   conductorOrder
     .command('remove <orderIds...>')
