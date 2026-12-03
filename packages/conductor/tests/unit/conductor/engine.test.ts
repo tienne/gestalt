@@ -2006,8 +2006,7 @@ describe('컨덕터 tick', () => {
     store.addOrder(
       order({
         id: 'ord-1',
-        status: 'done',
-        planSplit: { unit: 'stream', sharedBranch: 'plan/p1', children: 2 },
+        planSplit: { unit: 'stream', sharedBranch: 'feat/plan-p1', children: 2 },
       }),
     );
     store.addOrder(
