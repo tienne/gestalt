@@ -380,7 +380,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
   --thick: var(--card-shadow);
   position: absolute; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--gestalt-gap-inline); row-gap: 2px; align-content: center;
   padding: 0 20px 0 12px; cursor: pointer;
-  background: var(--card); border: 1px solid var(--card-edge); border-radius: var(--gestalt-radius-overlay); box-shadow: var(--thick);
+  background: var(--card); border: 1px solid var(--card-edge); border-radius: var(--gestalt-radius-panel); box-shadow: var(--thick);
   transition: box-shadow 0.15s, border-color 0.15s, opacity 0.15s;
 }
 .node.outside { border-style: dashed; border-color: var(--border-strong); }
@@ -555,12 +555,12 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .hint {
   position: absolute; left: 16px; bottom: 16px; z-index: 5; max-width: min(560px, calc(100% - 32px));
   display: flex; align-items: flex-start; gap: var(--gestalt-gap-inline); margin: 0; padding: 8px 8px 8px 12px;
-  font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--gestalt-radius-overlay); box-shadow: var(--shadow);
+  font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); box-shadow: var(--shadow);
 }
 .hint[hidden] { display: none; }
 .overview {
   position: absolute; top: 12px; right: 16px; z-index: 5; width: max-content; max-width: min(320px, calc(100% - 32px));
-  font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--gestalt-radius-overlay); box-shadow: var(--shadow);
+  font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); box-shadow: var(--shadow);
 }
 .overview > summary { padding: 6px 12px; font-weight: 650; color: var(--text); cursor: pointer; list-style: none; }
 .overview > summary::-webkit-details-marker { display: none; }
@@ -628,7 +628,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .dr-body h3, .pop h3 { margin: 0 0 8px; font-size: 12px; font-weight: 650; color: var(--text-3); }
 .evidence { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gestalt-gap-inline); }
 .evidence li { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
-.badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; margin: 0 6px 4px 0; border-radius: var(--gestalt-radius-overlay); font-size: 11px; font-weight: 600; vertical-align: middle; }
+.badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; margin: 0 6px 4px 0; border-radius: var(--gestalt-radius-pill); font-size: 11px; font-weight: 600; vertical-align: middle; }
 .badge.t-code, .badge.t-spec { color: var(--ok); background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .badge.t-doc, .badge.t-user, .badge.guess { color: var(--warn); background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .badge.t-live { color: var(--live); background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
@@ -853,7 +853,7 @@ export const BLUEPRINT_CSS = `.bp-row rect { fill: var(--surface); stroke: var(-
 .bp-row-t span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--text-3); }
 .bp-stage {
   position: absolute; display: flex; align-items: center; gap: var(--gestalt-gap-inline); padding: 0 12px; box-sizing: border-box; pointer-events: none;
-  border: 1px solid var(--lane-line); border-radius: var(--gestalt-radius-overlay); background: var(--lane);
+  border: 1px solid var(--lane-line); border-radius: var(--gestalt-radius-panel); background: var(--lane);
 }
 .bp-stage-n {
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
@@ -862,7 +862,7 @@ export const BLUEPRINT_CSS = `.bp-row rect { fill: var(--surface); stroke: var(-
 .bp-stage-t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 700; color: var(--text); }
 .bp-empty { position: absolute; height: 28px; font-size: 14px; line-height: 28px; text-align: center; color: var(--text-3); }
 .bp-more {
-  position: absolute; height: 20px; padding: 0 8px; border-radius: var(--gestalt-radius-overlay); font-size: 11px; font-weight: 700; line-height: 20px;
+  position: absolute; height: 20px; padding: 0 8px; border-radius: var(--gestalt-radius-pill); font-size: 11px; font-weight: 700; line-height: 20px;
   color: var(--text); background: var(--surface); border: 1px solid var(--border-strong);
 }
 .node.bp-card { padding-right: 10px; }
@@ -996,7 +996,7 @@ export const VIEW_STRIP_CSS = `.view-strip { position: absolute; }
 .view-card {
   position: absolute; top: 0; box-sizing: border-box; height: 92px; padding: 10px 12px;
   display: flex; flex-direction: column; gap: 2px; overflow: hidden;
-  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--gestalt-radius-overlay);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--gestalt-radius-panel);
   color: var(--text); text-decoration: none; font-size: 13px;
 }
 .view-card:hover, .view-card:focus-visible { border-color: var(--accent); }
@@ -1039,7 +1039,7 @@ export const SEQ_VIEW_CSS = `#seq-bar:not([hidden]) ~ .overview { display: none;
 .seq-bar {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 12; box-sizing: border-box;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--gestalt-gap-inline); max-width: calc(100% - 32px); padding: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--gestalt-radius-overlay); box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); box-shadow: var(--shadow);
 }
 .seq-bar[hidden], .seq-cap[hidden], .seq-steps[hidden], .seq-steps .ss-list[hidden], .sw-b[hidden] { display: none; }
 .seq-modes { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
@@ -1051,7 +1051,7 @@ export const SEQ_VIEW_CSS = `#seq-bar:not([hidden]) ~ .overview { display: none;
 .sw-n { color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sw-p { color: var(--text-3); white-space: nowrap; }
 .sw-t { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--text); }
-.sw-b { padding: 1px 8px; border-radius: var(--gestalt-radius-overlay); font-size: 12px; white-space: nowrap; color: var(--warn); background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+.sw-b { padding: 1px 8px; border-radius: var(--gestalt-radius-pill); font-size: 12px; white-space: nowrap; color: var(--warn); background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .sw-ctl { display: inline-flex; gap: 4px; flex: none; }
 .sw-ctl .btn { font-size: 12px; }
 .sw-play[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: inset 0 0 0 1px currentColor; }

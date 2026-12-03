@@ -55,10 +55,11 @@ export const RADIUS_STEPS = {
   '--gestalt-radius-full': '999px',
 } as const;
 
-/** 모서리 semantic. 버튼, 입력칸, 선택은 control을, 대화상자와 팝오버는 overlay를 바로 읽는다 */
+/** 모서리 semantic. 버튼, 입력칸, 선택은 control을, 대화상자와 팝오버는 overlay를, 그 밖에 lg 모서리를 쓰는 묶음 상자는 panel을 바로 읽는다 */
 export const RADIUS_TOKENS = {
   '--gestalt-radius-control': ref('--gestalt-radius-sm'),
   '--gestalt-radius-card': ref('--gestalt-radius-md'),
+  '--gestalt-radius-panel': ref('--gestalt-radius-lg'),
   '--gestalt-radius-overlay': ref('--gestalt-radius-lg'),
   '--gestalt-radius-pill': ref('--gestalt-radius-full'),
 } as const;

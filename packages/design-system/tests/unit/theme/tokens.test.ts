@@ -41,6 +41,7 @@ describe('디자인 토큰', () => {
     expect(RADIUS_TOKENS).toEqual({
       '--gestalt-radius-control': 'var(--gestalt-radius-sm)',
       '--gestalt-radius-card': 'var(--gestalt-radius-md)',
+      '--gestalt-radius-panel': 'var(--gestalt-radius-lg)',
       '--gestalt-radius-overlay': 'var(--gestalt-radius-lg)',
       '--gestalt-radius-pill': 'var(--gestalt-radius-full)',
     });

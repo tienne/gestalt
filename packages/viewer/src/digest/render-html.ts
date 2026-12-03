@@ -713,7 +713,7 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 /* 뒤집기 카드는 답이 열리면 앞면 질문을 흐리게 줄여 답이 먼저 읽히게 한다 */
 .cards>details[open]>summary{color:var(--muted);font-weight:400;font-size:.9em}
 .quiz{padding-left:20px}
-.quiz-q{border:1px solid var(--line);border-radius:var(--gestalt-radius-overlay);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 12px}
+.quiz-q{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 12px}
 .quiz-q legend{font-weight:600;padding:0 4px}
 .quiz-choice{display:block;padding:3px 0;cursor:pointer}
 .quiz-check{margin-top:6px;border:1px solid var(--line);background:var(--bg);border-radius:var(--gestalt-radius-card);padding:2px 10px;cursor:pointer;color:inherit;font:inherit}
@@ -745,7 +745,7 @@ ${diagramMotionCss()}
 .cm-overview{font-size:1.05em}
 .cm-meta{color:var(--muted);font-size:.9em}
 .cm-groups{list-style:none;padding:0}
-.cm-group{border:1px solid var(--line);border-radius:var(--gestalt-radius-overlay);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 10px}
+.cm-group{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 10px}
 .cm-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--gestalt-gap-inline)}
 .cm-tone{font-size:.8em;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted)}
 .cm-positive .cm-tone{color:var(--accent)}

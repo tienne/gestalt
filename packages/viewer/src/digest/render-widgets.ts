@@ -258,7 +258,7 @@ export function widgetMarkdown(w: Widget, ctx: { cell: (v: WidgetValue) => strin
 }
 
 export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
-.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-overlay);background:var(--gestalt-color-background);padding:10px 14px}
+.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px}
 .w-head{margin:0 0 6px}
 /* 출처 등급은 상태가 아니라 모양만 상태 배지를 따르고 색은 등급마다 둔다 */
 .w-badge-A{color:var(--accent)}

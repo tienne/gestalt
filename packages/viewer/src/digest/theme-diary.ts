@@ -13,7 +13,7 @@ export const DIARY_FONT_LINK =
 
 export const DIARY_CSS = `
 .is-diary{--page:var(--gestalt-color-surface);--sticky:var(--gestalt-color-highlight);--rule:color-mix(in srgb,var(--gestalt-color-info-text) 14%,transparent);--margin:color-mix(in srgb,var(--gestalt-color-danger-text) 40%,transparent);--tape:color-mix(in srgb,var(--gestalt-color-accent-fill) 35%,transparent);--ink-red:var(--gestalt-color-danger-text);--ink-blue:var(--gestalt-color-info-text);--ink-green:var(--gestalt-color-success-text);--ink-orange:var(--gestalt-color-warning-text);--hand:"Nanum Pen Script","Gaegu","AppleMyungjo",serif;--polaroid:var(--gestalt-color-paper);--polaroid-ink:var(--gestalt-color-paper-text-muted);--polaroid-accent:var(--gestalt-color-paper-accent);--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif}
-.is-diary .main{--lh:1.85em;--mx:60px;max-width:52rem;margin:20px 0 40px;padding:32px 44px 96px calc(var(--mx) + 24px);font-size:1.0625rem;line-height:1.85;letter-spacing:-.005em;word-break:keep-all;overflow-wrap:break-word;background-color:var(--page);background-image:radial-gradient(circle at 26px 36px,var(--bg) 0 8px,transparent 9px),linear-gradient(90deg,transparent var(--mx),var(--margin) var(--mx),var(--margin) calc(var(--mx) + 1px),transparent calc(var(--mx) + 1px),transparent calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 5px),transparent calc(var(--mx) + 5px)),repeating-linear-gradient(transparent 0,transparent calc(var(--lh) - 1px),var(--rule) calc(var(--lh) - 1px),var(--rule) var(--lh));background-size:52px 72px,100% 100%,100% var(--lh);background-repeat:repeat-y,no-repeat,repeat;border-radius:3px var(--gestalt-radius-overlay) var(--gestalt-radius-overlay) 3px;box-shadow:var(--gestalt-shadow-overlay)}
+.is-diary .main{--lh:1.85em;--mx:60px;max-width:52rem;margin:20px 0 40px;padding:32px 44px 96px calc(var(--mx) + 24px);font-size:1.0625rem;line-height:1.85;letter-spacing:-.005em;word-break:keep-all;overflow-wrap:break-word;background-color:var(--page);background-image:radial-gradient(circle at 26px 36px,var(--bg) 0 8px,transparent 9px),linear-gradient(90deg,transparent var(--mx),var(--margin) var(--mx),var(--margin) calc(var(--mx) + 1px),transparent calc(var(--mx) + 1px),transparent calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 5px),transparent calc(var(--mx) + 5px)),repeating-linear-gradient(transparent 0,transparent calc(var(--lh) - 1px),var(--rule) calc(var(--lh) - 1px),var(--rule) var(--lh));background-size:52px 72px,100% 100%,100% var(--lh);background-repeat:repeat-y,no-repeat,repeat;border-radius:3px var(--gestalt-radius-panel) var(--gestalt-radius-panel) 3px;box-shadow:var(--gestalt-shadow-overlay)}
 .is-diary .head{padding-bottom:18px;border-bottom:2px dashed var(--line)}
 .is-diary .head h1{font-family:var(--hand);font-weight:400;font-size:2.7em;line-height:1.15;letter-spacing:0;margin-top:8px}
 .is-diary .head h1::before{display:block;width:max-content;margin-bottom:12px;padding:1px 10px;border:2px solid var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-card);color:var(--gestalt-color-danger-text);font-family:var(--sans);font-size:.26em;font-weight:800;letter-spacing:.2em;line-height:1.6;transform:rotate(-3deg)}
@@ -56,7 +56,7 @@ export const DIARY_CSS = `
 .is-diary .sec-card>.conclusion strong,.is-diary .sec-intro strong,.is-diary .lead strong{background:linear-gradient(100deg,transparent 0,var(--hl) 4%,var(--hl) 96%,transparent 100%) 0 70%/100% 42% no-repeat}
 .is-diary .cite{color:var(--muted);font-size:.7em}
 .is-diary .cite:hover,.is-diary .cite[aria-expanded="true"]{color:var(--accent)}
-.is-diary .doubt{margin:8px 0 10px;padding:8px 12px;border:1.5px dashed var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-overlay);background:none;font-size:.9em}
+.is-diary .doubt{margin:8px 0 10px;padding:8px 12px;border:1.5px dashed var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-panel);background:none;font-size:.9em}
 .is-diary .doubt-badge{border:0;padding:0;margin-right:6px;font-family:var(--hand);font-size:1.35em;font-weight:400}
 .is-diary .doubt-badge::before{content:"✎ "}
 .is-diary .doubt .ev-list{display:flex;margin:6px 0 0}
@@ -82,7 +82,7 @@ export const DIARY_CSS = `
 .is-diary h2 .ts,.is-diary h3 .ts{display:inline-block;font-family:var(--sans);font-size:.68rem;font-weight:500;line-height:1.6;background:var(--gestalt-color-background);border:1px solid var(--line);border-radius:4px;padding:0 5px;vertical-align:.3em;margin-left:4px}
 .is-diary .ts{color:var(--accent)}
 .is-diary .player{border-radius:var(--gestalt-radius-card);box-shadow:var(--gestalt-shadow-overlay)}
-.is-diary .script{background:var(--page);border-color:var(--line);border-radius:var(--gestalt-radius-overlay);box-shadow:var(--gestalt-shadow-raised)}
+.is-diary .script{background:var(--page);border-color:var(--line);border-radius:var(--gestalt-radius-panel);box-shadow:var(--gestalt-shadow-raised)}
 .is-diary .script h2{font-family:var(--hand);font-size:1.5em;font-weight:400;border-bottom-style:dashed}
 .is-diary .script h2 small{font-family:var(--sans);font-size:.5em}
 .is-diary .frame,.is-diary .shot{position:relative;background:var(--polaroid);padding:10px 10px 6px;box-shadow:var(--gestalt-shadow-overlay)}
