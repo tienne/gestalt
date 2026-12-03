@@ -291,15 +291,17 @@ describe('비어 있는 브랜치 고르기', () => {
 });
 
 describe('오르카 런처의 지라 주문', () => {
-  it('지라 키가 없으면 지금처럼 worker-start 한 번으로 띄운다', async () => {
+  it('지라 키가 없으면 워크트리를 따로 만들지 않고 worker-start로 바로 띄운다', async () => {
     const f = fake();
     const r = await orcaLauncher(f.runner).start({
       order: order({ id: 'ord-1' }),
       worker: worker('ord-1'),
       prompt: 'p',
     });
+    // 착수 응답에 경로가 없어 worker-show로 한 번 더 묻는다
     expect(f.calls.map((c) => c.args.slice(0, 2).join(' '))).toEqual([
       'orchestration worker-start',
+      'orchestration worker-show',
     ]);
     expect(r).toEqual({ handle: 'ctx_1' });
   });
@@ -314,6 +316,7 @@ describe('오르카 런처의 지라 주문', () => {
     });
     expect(f.calls.map((c) => c.args.slice(0, 2).join(' '))).toEqual([
       'orchestration worker-start',
+      'orchestration worker-show',
     ]);
     expect(r.warnings).toEqual([
       'ord-1: 지라 키가 없는 주문이라 앞 워커가 쓰던 브랜치 tienne/ord-1-1를 이어받지 않고 새 워크트리로 띄웠어요',

@@ -473,7 +473,48 @@ describe('런처', () => {
     expect(calls[0]?.args).toContain('new-top-level');
     expect(calls[0]?.args).toContain('name:app');
     await l.send(worker('ord-1', { handle: 'ctx_1' }), '머지 승인됨');
-    expect(calls[1]?.args).toContain('dispatch:ctx_1');
+    expect(calls.at(-1)?.args).toContain('dispatch:ctx_1');
+  });
+
+  it('독립 워크트리로 띄우면 착수 응답의 workspace에서 경로를 꺼내 돌려준다', async () => {
+    const { calls, runner } = recorder(
+      JSON.stringify({ result: { dispatchId: 'ctx_1', workspace: 'repo-1::/ws/app/ord-1-1' } }),
+    );
+    const l = new OrcaLauncher({ orcaCommand: 'orca', promptDir: tempStateDir(), runner });
+    const r = await l.start({
+      order: order({ id: 'ord-1' }),
+      worker: worker('ord-1', { id: 'wrk-1' }),
+      prompt: 'p',
+    });
+    expect(r.worktreePath).toBe('/ws/app/ord-1-1');
+    expect(calls.some((c) => c.args[1] === 'worker-show')).toBe(false);
+  });
+
+  it('착수 응답에 workspace가 없으면 worker-show로 한 번 더 묻고 못 찾으면 경로 없이 띄운다', async () => {
+    const runner =
+      (show: { code: number; stdout: string }): CommandRunner =>
+      async (_cmd, args) =>
+        args[1] === 'worker-show'
+          ? { ...show, stderr: '' }
+          : { code: 0, stdout: '{"dispatchId":"ctx_1"}', stderr: '' };
+    const start = (r: CommandRunner) =>
+      new OrcaLauncher({ orcaCommand: 'orca', promptDir: tempStateDir(), runner: r }).start({
+        order: order({ id: 'ord-1' }),
+        worker: worker('ord-1', { id: 'wrk-1' }),
+        prompt: 'p',
+      });
+
+    const found = await start(
+      runner({
+        code: 0,
+        stdout: JSON.stringify({ ok: true, result: { workspace: 'repo-1::/ws/app/ord-1-1' } }),
+      }),
+    );
+    expect(found).toMatchObject({ handle: 'ctx_1', worktreePath: '/ws/app/ord-1-1' });
+
+    const missing = await start(runner({ code: 1, stdout: '' }));
+    expect(missing.handle).toBe('ctx_1');
+    expect(missing.worktreePath).toBeUndefined();
   });
 
   it('git 런처는 워크트리를 만들고 세션 열기를 호스트에 맡긴다', async () => {
