@@ -1,4 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AtomicTask } from '#core/core/types.js';
+import { validateDAG } from '#engine/execute/dag-validator.js';
+import { computeParallelGroups } from '#engine/execute/parallel-groups.js';
 import {
   deliverGateDecision,
   inboxDirOf,
@@ -10,13 +15,16 @@ import { resolveGate } from '#conductor/conductor/gates.js';
 import { intakeOrder, type JiraTicket, type QueueMessage } from '#conductor/conductor/intake.js';
 import type { DeploySignal } from '#conductor/conductor/jira.js';
 import type { AccountSwitcher, Launcher, LaunchSpec } from '#conductor/conductor/launcher.js';
+import { intakePreparedPlan } from '#conductor/conductor/plan-intake.js';
+import { planMetricsPath } from '#conductor/conductor/plan-metrics.js';
+import type { PreparedPlan } from '#conductor/conductor/prepared-plan.js';
 import type { WatchedPr } from '#conductor/conductor/pr-watch.js';
 import { saveSkillCheckpoint, type ShipReader } from '#conductor/conductor/resume.js';
 import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import type { Worker, WorkerKind } from '#conductor/conductor/types.js';
+import { PLAN_CHILD_FAILED, type Worker, type WorkerKind } from '#conductor/conductor/types.js';
 import type { ShipCheckpoint } from '#engine/ship/checkpoint.js';
-import { cleanupStateDirs, clockedStore, order, noShip } from './fixtures.js';
+import { cleanupStateDirs, clockedStore, order, noShip, tempStateDir } from './fixtures.js';
 
 /**
  * 스펙의 수용 장면을 가짜 어댑터로 끝까지 돌린다.
@@ -465,5 +473,166 @@ describe('저장소만으로 복원', () => {
     h.report(h.workerOf('ord-b'), { status: 'done', merged: true });
     await tick(reopened, h.deps, { force: true });
     expect(reopened.order('ord-b')!.status).toBe('done');
+  });
+});
+
+describe('장면 5: 확정 계획을 쪼개 공용 브랜치 하나로 끝내기', () => {
+  // 계획 접수는 계획 id마다 GESTALT_HOME 아래에 접수한 저장소를 남긴다
+  beforeEach(() => vi.stubEnv('GESTALT_HOME', resolve(tempStateDir())));
+  afterEach(() => vi.unstubAllEnvs());
+
+  const PLAN_ID = 'feed0123-1111-2222-3333-444444444444';
+  const BRANCH = 'feat/plan-feed0123';
+
+  function prepared(deps: Record<string, string[]>): PreparedPlan {
+    const atomicTasks: AtomicTask[] = Object.entries(deps).map(([taskId, dependsOn]) => ({
+      taskId,
+      title: taskId,
+      description: taskId,
+      sourceAC: [0],
+      isImplicit: false,
+      estimatedComplexity: 'low',
+      dependsOn,
+    }));
+    const ids = atomicTasks.map((t) => t.taskId);
+    const dag = validateDAG(atomicTasks, [
+      { groupId: 'g', name: 'g', domain: 'd', taskIds: ids, reasoning: '' },
+    ]);
+    // 접수는 계획 모양만, 지시서는 Spec ID와 계획 ID만 읽는다
+    return {
+      repo: 'acme/app',
+      sessionId: 'exec-1',
+      spec: { goal: '계획 실행', metadata: { specId: 'spec-1', interviewSessionId: 'int-1' } },
+      plan: {
+        planId: PLAN_ID,
+        atomicTasks,
+        parallelGroups: computeParallelGroups(atomicTasks, dag.topologicalOrder),
+      },
+    } as unknown as PreparedPlan;
+  }
+
+  function accept(h: ReturnType<typeof harness>, deps: Record<string, string[]>) {
+    h.deps.planTokens = () => 10;
+    const out = intakePreparedPlan(
+      h.store,
+      {
+        source: 'spoken',
+        repo: 'acme/app',
+        title: '계획 실행',
+        description: '확정된 Spec과 계획으로 구현한다.',
+        issueKey: 'APP-7',
+        preparedPlan: prepared(deps),
+      },
+      { defaultScope: 'approval' },
+      { trusted: true },
+    );
+    if (!('order' in out.parent)) throw new Error('부모가 없어요');
+    return {
+      parent: out.parent.order,
+      children: out.children.map((c) => c.id),
+      unit: out.decision.unit,
+    };
+  }
+
+  const launched = async (h: ReturnType<typeof harness>) =>
+    (await h.run()).launched.map((l) => l.orderId);
+  const pushed = (h: ReturnType<typeof harness>, id: string) =>
+    h.report(h.workerOf(id), { status: 'done', refs: [`${BRANCH}@${'b'.repeat(40)}`] });
+  const failed = (h: ReturnType<typeof harness>, id: string) =>
+    h.report(h.workerOf(id), { status: 'failed', summary: '푸시 충돌이 안 풀렸어요' });
+  const allGates = (h: ReturnType<typeof harness>) => Object.values(h.store.snapshot.gates);
+
+  it('층 두 개 계획을 층 순서대로 돌리고 부모가 ship해 머지 게이트 하나로 끝낸다', async () => {
+    const h = harness();
+    const { parent, children, unit } = accept(h, { a: [], b: ['a'], c: ['a'] });
+    const [a, b, c] = children as [string, string, string];
+    expect(unit).toBe('layer-task');
+    expect(h.store.orders()).toHaveLength(4);
+    expect(allGates(h)).toEqual([]);
+
+    expect(await launched(h)).toEqual([a]);
+    expect(h.orca.started.map((s) => s.order.id)).toEqual([a]);
+    pushed(h, a);
+    expect(await launched(h)).toEqual([b, c]);
+    pushed(h, b);
+    expect(await launched(h)).toEqual([]);
+    pushed(h, c);
+    expect(await launched(h)).toEqual([parent.id]);
+    expect(h.store.order(parent.id)!.skillChain).toEqual(['ship']);
+    expect(allGates(h)).toEqual([]);
+
+    h.report(h.workerOf(parent.id), {
+      status: 'needs',
+      need: { kind: 'merge-approval', detail: '머지할까요' },
+    });
+    await h.run();
+    const [merge] = h.store.openGates();
+    expect(merge).toMatchObject({ orderId: parent.id, type: 'merge' });
+    await deliverGateDecision(h.store, resolveGate(h.store, merge!.id, 'approved'), h.deps);
+    h.report(h.workerOf(parent.id), {
+      status: 'progress',
+      skill: 'ship',
+      summary: 'draft PR 생성',
+      prRef: 'acme/app#9',
+    });
+    await h.run();
+    h.report(h.workerOf(parent.id), { status: 'done', merged: true });
+    await h.run();
+
+    expect(h.store.order(parent.id)!.mergedAt).toBeDefined();
+    // 접수 승인은 운영 채팅이 받았고 사람에게 묻는 자리는 머지 한 번뿐이다
+    expect(allGates(h).map((g) => g.type)).toEqual(['merge']);
+    expect(h.jiraMoves).toEqual(['APP-7:TODO', 'APP-7:In Progress', 'APP-7:PR']);
+    expect(existsSync(planMetricsPath(h.store.dir, PLAN_ID))).toBe(true);
+  });
+
+  it('자식이 한 번 실패하면 다시 띄워 끝내고 사람에게 묻지 않는다', async () => {
+    const h = harness();
+    const { parent, children } = accept(h, { a: [], b: [] });
+    const [first, second] = children as [string, string];
+    expect(await launched(h)).toEqual([first, second]);
+
+    failed(h, first);
+    pushed(h, second);
+    expect(await launched(h)).toEqual([first]);
+    expect(h.store.order(first)!.planUnit!.retries).toBe(1);
+    pushed(h, first);
+    expect(await launched(h)).toEqual([parent.id]);
+    expect(allGates(h)).toEqual([]);
+  });
+
+  it('다시 돌려도 실패하면 실패 게이트 하나만 열고 부모는 띄우지 않는다', async () => {
+    const h = harness();
+    const { parent, children } = accept(h, { a: [], b: [] });
+    const [first, second] = children as [string, string];
+    await h.run();
+    failed(h, first);
+    pushed(h, second);
+    await h.run();
+    failed(h, first);
+    expect(await launched(h)).toEqual([]);
+
+    expect(allGates(h)).toHaveLength(1);
+    expect(h.store.openGates()[0]).toMatchObject({
+      orderId: first,
+      payload: { kind: PLAN_CHILD_FAILED },
+    });
+    expect(h.store.order(parent.id)!.status).toBe('queued');
+    expect(h.store.workersOf(parent.id)).toEqual([]);
+  });
+
+  it('일직선 계획은 쪼개지 않고 주문 하나로 지금처럼 돈다', async () => {
+    const h = harness();
+    const { parent, children, unit } = accept(h, { a: [], b: ['a'] });
+    expect(unit).toBe('single');
+    expect(children).toEqual([]);
+    expect(h.store.orders()).toHaveLength(1);
+    expect(parent.planSplit).toBeUndefined();
+    expect(parent.skillChain).not.toEqual(['ship']);
+    expect(await launched(h)).toEqual([parent.id]);
+    pushed(h, parent.id);
+    await h.run();
+    expect(h.store.order(parent.id)!.status).toBe('done');
+    expect(existsSync(planMetricsPath(h.store.dir, PLAN_ID))).toBe(false);
   });
 });
