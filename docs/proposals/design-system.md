@@ -55,7 +55,7 @@
 
 #### 근접 → 간격 단계
 
-규칙: 묶음 안 간격은 묶음 사이 간격보다 한 단계 이상 작다. 같은 카드 안 제목과 본문은 `space-2`, 카드끼리는 `space-3`, 섹션끼리는 `space-6`처럼 단계로 고른다.
+규칙: 묶음 안 간격은 묶음 사이 간격보다 한 단계 이상 작다. 같은 카드 안 제목과 본문은 `gap-inline`(8px), 카드끼리는 `gap-stack`(12px), 섹션끼리는 `gap-section`(24px)처럼 단계로 고른다.
 
 있는 것
 
@@ -67,7 +67,7 @@
 - 간격 단계가 없다. 6px과 10px처럼 4px 배수가 아닌 값이 59번 나와서 단계로 모은다. 6px은 8px(`space-2`)로, 10px은 12px(`space-3`)로 붙인다([정한 것](#정한-것) 2번).
 - 묶음 안과 밖을 가르는 기준이 없다. 컨덕터 `.card .body`(`packages/conductor/src/conductor-web/html.ts:125`)는 안쪽 여백이 `4px 16px 12px`이고 카드 사이(`html.ts:121`)는 `8px`이다. 카드 사이가 카드 안보다 좁아서 근접 규칙과 반대로 읽힌다.
 
-제안 토큰(primitive): `--gestalt-space-1`(4px), `-2`(8px), `-3`(12px), `-4`(16px), `-6`(24px), `-8`(32px). 2px은 `--gestalt-space-half`로 둔다. 배지와 칩 안쪽 세로 여백(`1px`, `2px`)에 쓰여서다.
+제안 토큰(primitive): `--gestalt-space-1`(4px), `-2`(8px), `-3`(12px), `-4`(16px), `-6`(24px), `-8`(32px). 2px은 `--gestalt-space-half`로 둔다. 배지와 칩 안쪽 세로 여백(`1px`, `2px`)에 쓰여서다. 여백은 semantic 이름 없이 이 단계를 바로 읽는다([2절](#2-토큰-층)의 간격 예외).
 
 #### 유사 → 같은 역할은 같은 색과 모양
 
@@ -144,6 +144,8 @@ primitive   원색, 숫자 단계. 화면 코드는 직접 안 읽는다
 semantic    역할. 화면 코드가 읽는 이름 (--gestalt-color-text, --gestalt-gap-stack)
 component   컴포넌트 하나가 여러 화면에서 같은 결정을 반복할 때만 둔다 (--gestalt-control-height)
 ```
+
+간격은 예외다. 8px, 12px, 24px gap은 `--gestalt-gap-inline`, `-stack`, `-section`을 읽는다. padding과 margin, semantic 이름이 없는 gap(2px, 4px, 16px), 크기(width, height), `outline-offset`과 inset 그림자 같은 오프셋은 `--gestalt-space-*` 단계를 바로 읽는다.
 
 #### 지금 코드가 있는 층
 
@@ -271,7 +273,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 #### 토큰과 잇기
 
-컴포넌트는 2절의 semantic 토큰만 읽고 숫자를 직접 적지 않는다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다. 모서리는 semantic에 이미 역할 이름(`--gestalt-radius-control`, `-overlay`)이 있어서 component 토큰을 따로 두지 않는다. 버튼과 입력칸, 선택은 `--gestalt-radius-control`을, 대화상자와 팝오버는 `--gestalt-radius-overlay`를 바로 읽는다.
+컴포넌트는 2절의 semantic 토큰을 읽고 숫자를 직접 적지 않는다. 2절에서 space 단계를 바로 읽게 둔 자리(padding과 margin, semantic 이름이 없는 gap, 크기, 오프셋)는 예외다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다. 모서리는 semantic에 이미 역할 이름(`--gestalt-radius-control`, `-overlay`)이 있어서 component 토큰을 따로 두지 않는다. 버튼과 입력칸, 선택은 `--gestalt-radius-control`을, 대화상자와 팝오버는 `--gestalt-radius-overlay`를 바로 읽는다.
 
 | component 토큰                 | 값                                          | 쓰는 곳                                                         |
 | ------------------------------ | ------------------------------------------- | --------------------------------------------------------------- |
@@ -293,7 +295,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 1. `packages/*/src/**/*.ts`와 `src/**/*.ts`에서 `packages/design-system/src/`를 빼고 읽는다. 파일 목록은 `readdirSync({ recursive: true })`로 모은다(레포 컨벤션).
 2. 3, 4, 6, 8자리 hex(4자리는 `render-slides.ts:59`의 `#0009`처럼 투명도를 담은 꼴), `rgb()`, `rgba()`, `hsl()`, `hsla()`를 찾는다. 3자리는 `href="#abc"` 같은 앵커와 헷갈리지 않게 CSS 값 자리(`:`, 공백, 따옴표, `(`, `,` 뒤)에 있을 때만 잡는다. 함수 이름은 CSS처럼 대소문자를 안 가리고 hex는 소문자로 바꿔 허용 목록과 맞춘다. `oklch()`, `lab()`, `color()`는 레포에 쓰는 자리가 없어서 범위에 넣지 않는다.
-3. 찾은 값을 `scripts/design-tokens-allowlist.json`과 대조한다. 항목은 `{ file, value, count, reason }`이고 `reason`은 `brand`, `external-dom`, `pending` 셋 중 하나다.
+3. 찾은 값을 `scripts/design-tokens-allowlist.json`과 대조한다. 항목은 `{ file, value, count, reason }`이고 `reason`은 `brand`, `external-dom`, `pending` 셋 중 하나다. `brand`와 `external-dom`은 스크립트의 `REASON_FILES`에 적힌 파일에서만 받는다.
 4. 허용 목록에 없는 값이 나오거나 파일의 개수가 `count`보다 많으면 종료 코드 1로 끝난다.
 5. 허용 목록 항목이 코드에서 사라졌거나 개수가 줄었는데 목록을 안 고쳤으면 그것도 실패다. 그래야 목록이 코드보다 커진 채로 남지 않고 PR마다 줄어든 숫자가 목록에 남는다.
 6. `pending` 합계를 `origin/main`의 허용 목록과 견준다. 같은 PR 안의 숫자와 견주면 그 숫자도 같이 올릴 수 있어서다. `origin/main`에 목록 파일이 없으면 기준은 0이고 ref를 못 읽으면 0으로 넘기지 않고 실패한다.
@@ -303,7 +305,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 - 코드 안 주석으로 끄는 방법(`// design-tokens-ignore`)을 두지 않는다. 끄는 수단이 코드 곳곳에 퍼지면 검사 범위를 그 주석이 정하게 된다. 예외는 허용 목록 한 파일에서만 받는다.
 - 허용 목록에 와일드카드(파일 패턴, 값 패턴)를 받지 않는다. 파일과 값이 정확히 맞아야 한다.
 - `pending` 항목은 늘어나면 안 된다. 검사가 `pending` 합계를 `origin/main` 허용 목록의 합계와 견주고 늘었으면 실패한다(위 6번). 테스트(`tests/unit/scripts/verify-design-tokens.test.ts`)는 그 비교 함수를 임시 레포로 확인한다. `main`에 push한 빌드에서는 `origin/main`이 자기 자신이라 이 비교는 PR 단계에서만 막는다.
-- `brand`와 `external-dom`은 `origin/main`과 견주지 않는다. 외부 브랜드 색은 새 연동이 생기면 정당하게 늘어나는 값이고 늘어나면 허용 목록 diff와 `reason` 칸이 리뷰에 그대로 드러난다. 테스트에 적힌 두 합계(28, 5)는 지금 목록 상태를 확인하는 값이지 늘어나는 걸 막는 장치가 아니다.
+- `brand`와 `external-dom`은 `origin/main`과 견주지 않는다. 외부 브랜드 색은 새 연동이 생기면 정당하게 늘어나는 값이어서다. 대신 두 `reason`은 `scripts/verify-design-tokens.ts`의 `REASON_FILES` 상수에 적힌 파일에서만 받고 다른 파일에 붙이면 실패한다. 새 연동 파일을 더하려면 이 상수를 고쳐야 해서 diff에 드러난다. 테스트에 적힌 두 합계(28, 5)는 지금 목록 상태를 확인하는 값이지 늘어나는 걸 막는 장치가 아니다.
 
 ESLint의 `no-restricted-syntax`로 문자열 리터럴과 템플릿 조각을 잡는 방법도 봤다. 린트는 이미 gate에 있고 바뀐 파일만 보는 affected 경로에도 맞는다. 그런데 `eslint-disable` 주석이 그대로 우회로가 되고 "개수가 줄면 목록도 줄인다"는 검사를 넣을 자리가 없어서 스크립트로 둔다.
 
@@ -351,6 +353,8 @@ PR 하나가 한 가지만 바꾸고 각 PR이 끝나면 허용 목록 숫자가
 | 12   | 별칭 정리                                     | `DIGEST_VAR_BRIDGE`, 구조도 `ROLE_TOKENS`, 다이어리 `.is-diary`의 겹치는 이름을 하나로 모은다                                                                                                                                                                                      | 0               |
 
 hex 변화는 6자리와 6자리 밖 값을 합친 개수다. 1번에서 161개(6자리 115, 3자리 15, 4자리 1, `rgba()` 30)를 올리고 10번이 끝나면 `brand` 28개와 `external-dom` 5개만 남는다. 토큰을 실제로 화면에 쓰는 일(7번부터 10번)은 검사와 토큰이 먼저 들어간 뒤에 해야 옮기는 동안 새 하드코딩이 안 생긴다.
+
+실제로는 12개 단위를 PR 하나에 단위별 커밋으로 나눠 올렸다. 순서는 위 표와 같고 전후 스크린샷도 단위마다 찍었다.
 
 ## 정한 것
 
