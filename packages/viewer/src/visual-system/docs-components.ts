@@ -60,14 +60,14 @@ export const DOCS_PANE_CSS =
     (p) =>
       `.ds-pane-${p.id}{${colorCssText(paneTheme(p.background))};color-scheme:${paneTheme(p.background).tone}}`,
   ).join('') +
-  `.ds-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--gestalt-space-3);margin:var(--gestalt-space-2) 0 var(--gestalt-space-4)}` +
+  `.ds-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--gestalt-gap-stack);margin:var(--gestalt-space-2) 0 var(--gestalt-space-4)}` +
   `.ds-pane{min-width:0;padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);color:var(--gestalt-color-text)}` +
   `.ds-pane-name{margin:0 0 var(--gestalt-space-2);font-size:var(--gestalt-text-caption);color:var(--gestalt-color-text-muted)}` +
   `.ds-pane table.grid thead th{position:static}` +
-  `.ds-states{display:flex;flex-wrap:wrap;gap:var(--gestalt-space-3);align-items:flex-start}` +
+  `.ds-states{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-stack);align-items:flex-start}` +
   `.ds-state{margin:0;display:grid;gap:var(--gestalt-space-1);justify-items:start}` +
   `.ds-state>figcaption{font-size:var(--gestalt-text-caption);color:var(--gestalt-color-text-muted)}` +
-  `.ds-block{display:grid;gap:var(--gestalt-space-2);width:100%}` +
+  `.ds-block{display:grid;gap:var(--gestalt-gap-inline);width:100%}` +
   `.ds-bar{display:inline-block;height:var(--gestalt-space-2);background:var(--gestalt-color-accent-fill);border-radius:var(--gestalt-radius-sm)}` +
   `.ds-box{display:inline-block;width:var(--gestalt-space-8);height:var(--gestalt-space-6);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border-strong);background:var(--gestalt-color-surface)}` +
   `.ds-line{display:block;width:var(--gestalt-space-8);height:var(--gestalt-space-2);overflow:visible}` +
