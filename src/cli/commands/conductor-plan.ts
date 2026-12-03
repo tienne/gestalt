@@ -18,7 +18,7 @@ import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { readBotOwnership, targetBotOwner, type BotOwner } from '#conductor/conductor/bot-owner.js';
 import { acquireLock } from '#conductor/conductor/engine.js';
-import { intakeOrder } from '#conductor/conductor/intake.js';
+import { intakePreparedPlan } from '#conductor/conductor/plan-intake.js';
 import { detectOrca, execRunner, OrcaLauncher, workerAt } from '#conductor/conductor/launcher.js';
 import {
   prepareOrderPlan,
@@ -30,7 +30,7 @@ import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { real } from '#core/utils/parent-worktree.js';
 import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { ACTIVE_WORKER_STATUSES } from '#conductor/conductor/types.js';
+import { ACTIVE_WORKER_STATUSES, type Order } from '#conductor/conductor/types.js';
 import {
   assertConductorSession,
   exitWithError,
@@ -108,6 +108,24 @@ function verifySource({ prepared, dbPath }: StagedPlan, cwd?: string): void {
   }
 }
 
+/** 쪼갠 계획이면 단위와 공용 브랜치, 자식 주문 id를 단위 순서로 싣는다 */
+function accepted(store: ConductorStore, order: Order) {
+  const split = order.planSplit;
+  const children = split
+    ? store
+        .orders()
+        .filter((c) => c.parentOrderId === order.id && c.planUnit)
+        .sort((a, b) => a.planUnit!.index - b.planUnit!.index)
+        .map((c) => c.id)
+    : [];
+  return {
+    status: 'accepted',
+    orderId: order.id,
+    scope: order.scope,
+    ...(split ? { split: { unit: split.unit, sharedBranch: split.sharedBranch, children } } : {}),
+  };
+}
+
 function receipt(dir: string, prepared: PreparedPlan) {
   const store = ConductorStore.open(dir);
   const ref = preparedPlanSourceRef(prepared.plan.planId);
@@ -117,7 +135,7 @@ function receipt(dir: string, prepared: PreparedPlan) {
       throw new Error('같은 계획 ID가 다른 주문에 이미 연결돼 있어요');
     // 이전 주문의 접수 기록을 되읽을 때도 원본 계획의 실행 목적지를 복구한다.
     confirmOrderDestination(dir, prepared.plan.planId, order.id);
-    return { status: 'accepted', orderId: order.id, scope: order.scope };
+    return accepted(store, order);
   }
   const retired =
     Object.entries(store.snapshot.removedOrders).find(([, order]) => order.sourceRef === ref) ??
@@ -142,10 +160,12 @@ async function accept(ctx: Ctx, caller: BotOwner | undefined, { prepared, dbPath
     if (caller.botId !== active?.botId || caller.chatId !== active.chatId)
       throw new Error('계획을 접수할 운영권이 이 채팅에 없어요');
     const existing = receipt(ctx.store.dir, prepared);
-    if (existing) return existing;
-    verifySource({ prepared, dbPath });
-    const out = intakeOrder(
-      ConductorStore.open(ctx.store.dir),
+    if (existing && existing.status !== 'accepted') return existing;
+    if (!existing) verifySource({ prepared, dbPath });
+    // 이미 받은 계획도 다시 부른다. 쪼갠 부모만 만들고 끊겼으면 빠진 자식을 여기서 채운다
+    const store = ConductorStore.open(ctx.store.dir);
+    const out = intakePreparedPlan(
+      store,
       {
         source: 'spoken',
         repo: prepared.repo,
@@ -157,9 +177,7 @@ async function accept(ctx: Ctx, caller: BotOwner | undefined, { prepared, dbPath
       ctx.config,
       { trusted: true },
     );
-    return 'order' in out
-      ? { status: 'accepted', orderId: out.order.id, scope: out.order.scope }
-      : { status: 'retired' };
+    return 'order' in out.parent ? accepted(store, out.parent.order) : { status: 'retired' };
   } finally {
     lock.release();
   }
@@ -320,7 +338,11 @@ export async function conductorPlanLoadCommand(
   try {
     const ctx = open(opts);
     const order = ctx.store.order(orderId);
-    if (!order?.preparedPlan) throw new Error('이 주문에는 확정된 실행 계획이 없어요');
+    // 계획 자식은 계획을 따로 들고 있지 않고 부모 주문의 계획을 같이 쓴다
+    const holder =
+      order?.planUnit && order.parentOrderId ? ctx.store.order(order.parentOrderId) : order;
+    if (!order || !holder?.preparedPlan || (order.planUnit && !holder.planSplit))
+      throw new Error('이 주문에는 확정된 실행 계획이 없어요');
     const cwd = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
     const worker = workerAt(cwd, ctx.store.workers());
     if (!worker || worker.id !== order.workerId || !ACTIVE_WORKER_STATUSES.has(worker.status))
@@ -337,9 +359,9 @@ export async function conductorPlanLoadCommand(
       if (!assigned || real(assigned) !== real(cwd))
         throw new Error('Orca에서 이 주문의 워크트리 배정을 확인하지 못했어요');
     }
-    const prepared = readPreparedPlan(order.preparedPlan);
+    const prepared = readPreparedPlan(holder.preparedPlan);
     if (prepared.repo !== order.repo) throw new Error('보관된 계획의 레포가 주문과 달라요');
-    confirmOrderDestination(ctx.store.dir, prepared.plan.planId, order.id);
+    confirmOrderDestination(ctx.store.dir, prepared.plan.planId, holder.id);
     const events = new EventStore(loadConfig().dbPath);
     try {
       const session = new ExecuteSessionManager(events).restorePreparedPlan(
@@ -355,6 +377,9 @@ export async function conductorPlanLoadCommand(
         cwd,
         specId: session.specId,
         planId: prepared.plan.planId,
+        ...(order.planUnit
+          ? { taskIds: order.planUnit.taskIds, sharedBranch: order.planUnit.sharedBranch }
+          : {}),
       });
     } finally {
       events.close();

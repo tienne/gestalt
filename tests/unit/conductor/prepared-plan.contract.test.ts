@@ -18,7 +18,11 @@ import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthr
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import type { Order } from '#conductor/conductor/types.js';
-import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
+import {
+  createExecuteFixture,
+  makeTask,
+  type ExecuteFixture,
+} from '../../helpers/execute-fixture.js';
 import {
   cleanupStateDirs,
   order as fixtureOrder,
@@ -160,6 +164,9 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
       scope: 'approval',
       planId: plan.planId,
     });
+    // 한 줄로 이어진 계획은 쪼갤 이득이 없어 지금처럼 단일 주문 하나로 받는다
+    expect(last()).not.toHaveProperty('split');
+    expect(order.planSplit).toBeUndefined();
     expect(order).toMatchObject({
       repo: 'acme/app',
       title: spec.goal,
@@ -269,6 +276,59 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     orcaWorktree = worktree;
     await load();
     expect(last()).toMatchObject({ cwd: process.cwd(), sessionId: `conductor-${assigned.id}` });
+  });
+
+  it('줄기가 둘인 계획은 부모와 자식으로 받고 자식은 부모 계획으로 맡은 태스크만 복원한다', async () => {
+    changeBotOwner(stateDir, undefined, owner);
+    const tasks = [
+      makeTask('task-0', [], 0),
+      makeTask('task-1', [], 1),
+      makeTask('task-2', ['task-0'], 2),
+    ];
+    const { sessionId } = fx.plannedSession(tasks, undefined, dir);
+    const plan = fx.engine.getSession(sessionId).executionPlan!;
+    await submit(sessionId, '--repo', 'acme/app');
+    const parent = orders().find((o) => o.planSplit)!;
+    const children = orders()
+      .filter((o) => o.parentOrderId === parent.id)
+      .sort((a, b) => a.planUnit!.index - b.planUnit!.index);
+    const sharedBranch = `feat/plan-${plan.planId.slice(0, 8)}`;
+    expect(last()).toMatchObject({
+      status: 'accepted',
+      orderId: parent.id,
+      split: { unit: 'stream', sharedBranch, children: children.map((c) => c.id) },
+    });
+    expect(parent).toMatchObject({
+      skillChain: ['ship'],
+      planSplit: { unit: 'stream', children: 2 },
+    });
+    expect(children.map((c) => c.planUnit!.taskIds)).toEqual([['task-0', 'task-2'], ['task-1']]);
+
+    // 같은 계획을 다시 넘겨도 주문이 늘지 않는다
+    await submit(sessionId, '--repo', 'acme/app');
+    expect(orders()).toHaveLength(3);
+
+    const child = children[1]!;
+    const worktree = join(dir, 'child-worktree');
+    mkdirSync(worktree);
+    execFileSync('git', ['init', '-q', worktree]);
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/app.git'], {
+      cwd: worktree,
+    });
+    const assigned = worker(child.id, { kind: 'git-worktree', handle: worktree });
+    const store = ConductorStore.open(stateDir);
+    store.startWorker(assigned);
+    store.updateOrder(child.id, { workerId: assigned.id, status: 'running' });
+    process.chdir(worktree);
+    vi.stubEnv('GESTALT_DB_PATH', join(worktree, 'worker.db'));
+    await cli('conductor', 'plan', 'load', child.id, '--state-dir', stateDir);
+    expect(last()).toMatchObject({
+      sessionId: `conductor-${assigned.id}`,
+      planId: plan.planId,
+      taskIds: ['task-1'],
+      sharedBranch,
+    });
+    process.chdir(dir);
   });
 
   it('플랜 검증 실패, 운영권 부재, 워커 호출, 미확인 전달에서는 주문을 만들지 않는다', async () => {

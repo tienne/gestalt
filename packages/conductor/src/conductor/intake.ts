@@ -12,11 +12,14 @@ import {
   isJiraStatus,
   isOrderScope,
   isWorkerKind,
+  PLAN_UNIT_SOURCE_PREFIX,
   type IntakeKind,
   type IssueType,
   type JiraStatus,
   type Order,
   type OrderScope,
+  type PlanSplit,
+  type PlanUnit,
   type WorkerKind,
 } from './types.js';
 import { resolveWorkClass, type WorkClass } from './work-class.js';
@@ -134,6 +137,10 @@ export interface IntakeInput {
   explicitJiraStatus?: JiraStatus;
   prRef?: string;
   parentOrderId?: string;
+  /** 계획을 쪼갠 부모. 준비된 계획과 함께만 받는다. intakePreparedPlan만 넣는다 */
+  planSplit?: PlanSplit;
+  /** 계획을 쪼갠 자식. 컨덕터 세션이 부모와 함께 넣을 때만 받는다. intakePreparedPlan만 넣는다 */
+  planUnit?: PlanUnit;
   /** 배포 주문이 배포할 주문 id. 컨덕터 세션이 order add로 넣을 때만 받는다 */
   deploys?: string[];
 }
@@ -221,6 +228,11 @@ export function intakeOrder(
     throw new Error('준비된 계획은 운영 채팅에서 같은 레포의 일반 주문으로만 받아요');
   if (input.sourceRef?.startsWith('prepared-plan:'))
     throw new Error('준비된 계획이 사용하는 주문 출처예요');
+  if (input.planSplit && !prepared) throw new Error('계획 쪼개기는 준비된 계획 주문에만 붙어요');
+  if (input.planUnit && (opts.trusted !== true || !input.parentOrderId || prepared))
+    throw new Error('계획 단위 주문은 컨덕터 세션이 부모 주문과 함께 넣을 때만 받아요');
+  if ((input.sourceRef?.startsWith(PLAN_UNIT_SOURCE_PREFIX) ?? false) !== Boolean(input.planUnit))
+    throw new Error('계획 단위 주문만 쓰는 주문 출처예요');
   const sourceRef = prepared
     ? preparedPlanSourceRef(prepared.plan.planId)
     : (input.sourceRef ?? `${input.source}:${id}`);
@@ -233,8 +245,11 @@ export function intakeOrder(
   // 같은 주문을 다시 넣은 경우는 위에서 돌려준다. 그사이 파일이 지워졌어도 이미 만든 주문은 그대로다
   if (trusted && skills?.some(isRepoSkill)) checkRepoSkills(skills, input, config.repoPaths ?? {});
 
+  // 쪼갠 부모는 자식들이 코드를 다 올린 뒤에 돌아 평가와 PR만 맡는다
   const skillChain = prepared
-    ? ['execute', 'ship']
+    ? input.planSplit
+      ? ['ship']
+      : ['execute', 'ship']
     : skills?.length
       ? skills
       : [...DEFAULT_SKILL_CHAIN];
@@ -273,6 +288,8 @@ export function intakeOrder(
     ...(input.explicitJiraStatus ? { explicitJiraStatus: input.explicitJiraStatus } : {}),
     ...(input.prRef ? { prRef: input.prRef } : {}),
     ...(input.parentOrderId ? { parentOrderId: input.parentOrderId } : {}),
+    ...(input.planSplit ? { planSplit: input.planSplit } : {}),
+    ...(input.planUnit ? { planUnit: input.planUnit } : {}),
     ...(deploys ? { deploys } : {}),
   };
   return { order: store.addOrder(order), created: true };
