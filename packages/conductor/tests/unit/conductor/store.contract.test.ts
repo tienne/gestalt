@@ -5,7 +5,13 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { foldEvents } from '#conductor/conductor/fold.js';
 import { resolveGate } from '#conductor/conductor/gates.js';
-import { EVENTS_FILE, ConductorStore, SNAPSHOT_FILE, replay } from '#conductor/conductor/store.js';
+import {
+  EVENTS_FILE,
+  ConductorStore,
+  SNAPSHOT_FILE,
+  removalBlocker,
+  replay,
+} from '#conductor/conductor/store.js';
 import type { Worker } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
@@ -379,6 +385,36 @@ describe('ConductorStore', () => {
     expect(a.findOrderBySourceRef('jira:APP-1')).toBeUndefined();
   });
 
+  it('쪼갠 부모가 아직 안 끝났으면 끝난 계획 자식도 못 지우고 못 옮긴다', () => {
+    const a = ConductorStore.open(tempStateDir());
+    a.addOrder(
+      order({
+        id: 'ord-p',
+        planSplit: { unit: 'stream', sharedBranch: 'feat/plan-x', children: 1 },
+      }),
+    );
+    a.addOrder(
+      order({
+        id: 'ord-c',
+        status: 'done',
+        parentOrderId: 'ord-p',
+        planUnit: {
+          index: 0,
+          taskIds: ['t0'],
+          sharedBranch: 'feat/plan-x',
+          dependsOn: [],
+          retries: 0,
+        },
+      }),
+    );
+    expect(removalBlocker(a.snapshot, 'ord-c')).toMatch(
+      /계획 부모 주문이 아직 안 끝나서 못 지워요/,
+    );
+    expect(removalBlocker(a.snapshot, 'ord-c', 'archive')).toMatch(/못 옮겨요/);
+    a.updateOrder('ord-p', { status: 'done' });
+    expect(removalBlocker(a.snapshot, 'ord-c')).toBeUndefined();
+  });
+
   it('도는 워커가 남은 주문은 끝난 상태여도 못 지운다', () => {
     const a = ConductorStore.open(tempStateDir());
     a.addOrder(order({ id: 'ord-1', status: 'failed' }));
@@ -434,6 +470,66 @@ describe('ConductorStore', () => {
     b.removeOrder('ord-2');
     a.reload();
     expect(a.removedAtOf('jira:APP-2')).toBeDefined();
+  });
+
+  it('계획 쪼개기 칸은 다시 열어도 그대로고 칸이 없는 옛 주문은 그대로 읽힌다', () => {
+    const dir = tempStateDir();
+    const a = ConductorStore.open(dir);
+    a.addOrder(
+      order({
+        id: 'ord-p',
+        planSplit: { unit: 'layer-task', sharedBranch: 'conductor/plan-abc', children: 2 },
+      }),
+    );
+    a.addOrder(
+      order({
+        id: 'ord-c1',
+        parentOrderId: 'ord-p',
+        sourceRef: 'plan-unit:abc:0',
+        planUnit: {
+          index: 0,
+          taskIds: ['task-0'],
+          sharedBranch: 'feat/plan-p1',
+          dependsOn: [],
+          retries: 0,
+        },
+      }),
+    );
+    a.addOrder(order({ id: 'ord-old' }));
+    a.updateOrder('ord-c1', {
+      planUnit: {
+        index: 0,
+        taskIds: ['task-0'],
+        sharedBranch: 'feat/plan-p1',
+        dependsOn: [],
+        retries: 1,
+      },
+    });
+
+    const b = ConductorStore.open(dir);
+    expect(b.snapshot.orders['ord-p']?.planSplit).toEqual({
+      unit: 'layer-task',
+      sharedBranch: 'conductor/plan-abc',
+      children: 2,
+    });
+    expect(b.snapshot.orders['ord-c1']?.planUnit?.retries).toBe(1);
+    expect(b.snapshot.orders['ord-old']).toEqual(a.snapshot.orders['ord-old']);
+    expect(b.snapshot.orders['ord-old']).not.toHaveProperty('planSplit');
+    expect(b.snapshot.orders['ord-old']).not.toHaveProperty('planUnit');
+  });
+
+  it('하위 주문 수는 접수 출처 접두어로 나눠 셀 수 있고 지운 주문도 센다', () => {
+    const dir = tempStateDir();
+    const s = ConductorStore.open(dir);
+    s.addOrder(order({ id: 'ord-p' }));
+    s.addOrder(order({ id: 'ord-c1', parentOrderId: 'ord-p', sourceRef: 'plan-unit:abc:0' }));
+    s.addOrder(
+      order({ id: 'ord-s1', parentOrderId: 'ord-p', sourceRef: 'spawn:ord-p:a', status: 'done' }),
+    );
+    s.removeOrder('ord-s1');
+    expect(s.childOrderCount('ord-p')).toBe(2);
+    expect(s.childOrderCount('ord-p', 'spawn:')).toBe(1);
+    expect(s.childOrderCount('ord-p', 'plan-unit:')).toBe(1);
   });
 });
 

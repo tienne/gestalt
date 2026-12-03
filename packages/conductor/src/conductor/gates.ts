@@ -307,6 +307,7 @@ export function resolveGate(
     store.updateWorker(effects.workerId, { lastSeenAt: store.timestamp(), waiting: undefined });
   }
   store.updateOrder(effects.orderId, { status: effects.status });
+  for (const id of effects.alsoCancel ?? []) store.updateOrder(id, { status: 'cancelled' });
   return gate;
 }
 

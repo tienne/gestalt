@@ -30,6 +30,7 @@ import {
 import {
   ACTIVE_WORKER_STATUSES,
   BOT_GATE_TYPES,
+  PLAN_CHILD_FAILED,
   TERMINAL_ORDER_STATUSES,
   type Checkpoint,
   type Gate,
@@ -336,6 +337,8 @@ function applyDecisionToOrder(
   if (!effects) return;
   const order = s.orders[effects.orderId]!;
   s.orders[order.id] = { ...order, status: effects.status, updatedAt: at };
+  for (const id of effects.alsoCancel ?? [])
+    s.orders[id] = { ...s.orders[id]!, status: 'cancelled', updatedAt: at };
   if (effects.workerId) {
     const next = { ...s.workers[effects.workerId]!, lastSeenAt: at };
     delete next.waiting;
@@ -347,7 +350,9 @@ export function decisionOrderEffects(
   s: Readonly<ConductorSnapshot>,
   gate: Gate,
   decision: 'approved' | 'rejected',
-): { orderId: string; status: Order['status']; workerId?: string } | undefined {
+):
+  | { orderId: string; status: Order['status']; workerId?: string; alsoCancel?: string[] }
+  | undefined {
   const order = gate.orderId ? s.orders[gate.orderId] : undefined;
   if (!order || (order.status !== 'waiting-gate' && order.status !== 'escalated')) return;
   if (Object.values(s.gates).some((g) => g.orderId === order.id && g.status === 'open')) return;
@@ -359,7 +364,25 @@ export function decisionOrderEffects(
   const worker = order.workerId ? s.workers[order.workerId] : undefined;
   if (worker && (worker.status === 'running' || worker.status === 'starting'))
     return { orderId: order.id, status: 'running', workerId: worker.id };
-  return { orderId: order.id, status: decision === 'approved' ? 'queued' : 'cancelled' };
+  if (decision === 'approved') return { orderId: order.id, status: 'queued' };
+  const alsoCancel = gate.payload?.kind === PLAN_CHILD_FAILED ? planCancellation(s, order) : [];
+  return { orderId: order.id, status: 'cancelled', ...(alsoCancel.length ? { alsoCancel } : {}) };
+}
+
+/**
+ * 실패한 계획 자식을 거절하면 PR을 낼 부모도 할 일이 없다. 부모와 아직 안 뜬 형제를 같이 취소한다.
+ * 도는 형제는 그대로 둔다. 워커가 살아 있는 주문을 취소로 바꾸면 그 워커의 끝남 보고를 버려 정리가 안 돈다
+ */
+function planCancellation(s: Readonly<ConductorSnapshot>, child: Order): string[] {
+  const parentId = child.planUnit ? child.parentOrderId : undefined;
+  if (!parentId) return [];
+  const ids: string[] = [];
+  const parent = s.orders[parentId];
+  if (parent && !TERMINAL_ORDER_STATUSES.has(parent.status)) ids.push(parent.id);
+  for (const o of Object.values(s.orders))
+    if (o.id !== child.id && o.parentOrderId === parentId && o.planUnit && o.status === 'queued')
+      ids.push(o.id);
+  return ids;
 }
 
 const REMOVAL_WORDS = {
@@ -428,6 +451,10 @@ export function removalBlocker(
   if (!o) return `모르는 주문이에요: ${orderId}`;
   if (!TERMINAL_ORDER_STATUSES.has(o.status))
     return `끝난 주문만 ${can} 수 있어요: ${orderId}(${o.status})`;
+  // 쪼갠 부모는 상태에 남은 계획 자식을 세고 뜬다. 부모가 끝나기 전에 자식을 빼면 부모가 영영 안 뜬다
+  const parent = o.planUnit && o.parentOrderId ? s.orders[o.parentOrderId] : undefined;
+  if (parent && !TERMINAL_ORDER_STATUSES.has(parent.status))
+    return `계획 부모 주문이 아직 안 끝나서 못 ${cannot}: ${orderId}`;
   const gates = gatesOfOrder(s, o.id, index);
   if (gates.some((g) => g.status === 'open'))
     return `열린 게이트가 있어서 못 ${cannot}: ${orderId}`;
@@ -752,14 +779,21 @@ export class ConductorStore {
     );
   }
 
-  /** 지우거나 보관한 하위 주문까지 센다. 안 그러면 끝난 하위 주문을 치울 때마다 상한이 다시 열린다 */
-  childOrderCount(parentOrderId: string): number {
+  /**
+   * 지우거나 보관한 하위 주문까지 센다. 안 그러면 끝난 하위 주문을 치울 때마다 상한이 다시 열린다.
+   * sourceRefPrefix를 주면 그 접두어로 접수한 하위 주문만 센다. spawnRequest와 계획 쪼개기의 상한을 따로 셀 때 쓴다
+   */
+  childOrderCount(parentOrderId: string, sourceRefPrefix?: string): number {
     const { orders, removedOrders, archivedOrders } = this.state;
     return [
       ...Object.values(orders),
       ...Object.values(removedOrders),
       ...Object.values(archivedOrders),
-    ].filter((o) => o.parentOrderId === parentOrderId).length;
+    ].filter(
+      (o) =>
+        o.parentOrderId === parentOrderId &&
+        (sourceRefPrefix === undefined || o.sourceRef.startsWith(sourceRefPrefix)),
+    ).length;
   }
 
   /** 사람에게 넘긴 채 보관한 주문의 PR. PR 감시가 그 PR로 주문을 다시 만들지 않게 한다 */
