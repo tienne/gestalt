@@ -1,3 +1,8 @@
+import {
+  categoryCssVars,
+  categoryVar,
+  PRODUCT_CATEGORY_ORDER,
+} from '#design-system/theme/category.js';
 import { digestThemeCss } from '#design-system/theme/theme-color.js';
 import { LEGACY_PACK_IDS, vocabularyOf, type Vocabulary } from './packs/index.js';
 import type { NodeKind } from './types.js';
@@ -163,27 +168,21 @@ export function iconUse(id: string, cls = ''): string {
   return `<svg${c} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
 }
 
-// 제품 브릭 색. 흰 글자를 올리므로 두 테마 다 같은 진한 색을 쓴다. 제품이 이보다 많으면 처음 색부터 다시 돈다
-export const PRODUCT_PALETTE = [
-  '#0f766e',
-  '#c2410c',
-  '#be185d',
-  '#0369a1',
-  '#4d7c0f',
-  '#92400e',
-  '#6d28d9',
-  '#475569',
-] as const;
-export const PRODUCT_COLORS = PRODUCT_PALETTE.length;
+// 제품 브릭은 범주색의 채운 면을 쓴다. 면 색이 두 테마 같은 값이라 브릭 색도 테마를 바꿔도 그대로다
+export const PRODUCT_COLORS = PRODUCT_CATEGORY_ORDER.length;
 
 function productRules(): string {
-  return PRODUCT_PALETTE.map((c, i) => `.p-${i}{--p:${c};}`).join('');
+  return PRODUCT_CATEGORY_ORDER.map(
+    (id, i) =>
+      `.p-${i}{--p:var(${categoryVar(id, 'fill')});--p-on:var(${categoryVar(id, 'on-fill')});}`,
+  ).join('');
 }
 
-function kindRules(vocab: Vocabulary, theme: 'light' | 'dark'): string {
+// 범주색 text 변수가 테마마다 값을 바꾸므로 종류 규칙은 한 벌만 둔다
+function kindRules(vocab: Vocabulary): string {
   return Object.keys(vocab.looks)
     .sort()
-    .map((k) => `.k-${k}{--kind:${vocab.looks[k]!.color[theme]};}`)
+    .map((k) => `.k-${k}{--kind:var(${categoryVar(vocab.looks[k]!.category, 'text')});}`)
     .join('');
 }
 
@@ -244,6 +243,7 @@ const ROLE_TOKENS = `
 `;
 
 const LIGHT_TOKENS = `
+  ${categoryCssVars('light')}
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.1);
@@ -251,6 +251,7 @@ const LIGHT_TOKENS = `
 `;
 
 const DARK_TOKENS = `
+  ${categoryCssVars('dark')}
   --card-shadow: 0 0 0 transparent;
   --shadow: none;
   --shadow-hover: 0 6px 18px rgba(0, 0, 0, 0.4);
@@ -394,7 +395,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .pbricks { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 1px); display: flex; gap: 2px; }
 .pb {
   flex: none; height: 17px; padding: 0 6px; border-radius: 3px 3px 0 0;
-  font: 700 10.5px/17px var(--font); color: #fff; background: var(--p); white-space: nowrap;
+  font: 700 10.5px/17px var(--font); color: var(--p-on); background: var(--p); white-space: nowrap;
 }
 .pb.more {
   border: 1px solid var(--border-strong); border-bottom: 0; line-height: 15px; cursor: pointer;
@@ -1149,19 +1150,16 @@ export function renderTokenCss(): string {
 export function renderCss(vocab: Vocabulary = LEGACY_VOCABULARY): string {
   return [
     ROOT_TOKENS,
-    `@media (prefers-color-scheme: dark) {\n:root:not([data-theme="light"]) {${DARK_TOKENS}}\n${scoped(vocab, ':root:not([data-theme="light"])', 'dark')}\n}`,
+    `@media (prefers-color-scheme: dark) {\n:root:not([data-theme="light"]) {${DARK_TOKENS}}\n${darkBrandRules(':root:not([data-theme="light"])')}\n}`,
     `:root[data-theme="dark"] {${DARK_TOKENS}}`,
-    kindRules(vocab, 'light'),
+    kindRules(vocab),
     brandRules('light'),
     productRules(),
-    scoped(vocab, ':root[data-theme="dark"]', 'dark'),
+    darkBrandRules(':root[data-theme="dark"]'),
     LAYOUT_CSS,
   ].join('\n');
 }
 
-function scoped(vocab: Vocabulary, prefix: string, theme: 'light' | 'dark'): string {
-  return (
-    kindRules(vocab, theme).replace(/\.k-/g, `${prefix} .k-`) +
-    brandRules(theme).replace(/\.b-/g, `${prefix} .b-`)
-  );
+function darkBrandRules(prefix: string): string {
+  return brandRules('dark').replace(/\.b-/g, `${prefix} .b-`);
 }

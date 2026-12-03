@@ -1,3 +1,5 @@
+import type { CategoryId } from '#design-system/theme/category.js';
+
 /**
  * 카드 색과 아이콘을 고르는 작은 고정 분류. 팩의 kind는 이 중 하나에 걸린다.
  * 팩 kind는 자기 색과 아이콘을 쓴다. 범용 component만 이 분류의 모양을 그대로 받는다
@@ -17,11 +19,6 @@ export const RENDER_CLASSES = [
 ] as const;
 export type RenderClass = (typeof RENDER_CLASSES)[number];
 
-export interface KindColor {
-  light: string;
-  dark: string;
-}
-
 /** 카드에 보이는 모양. 칩 글자, 읽는 사람 말, 색, 24 격자 선 아이콘 path */
 export interface KindLook {
   renderClass: RenderClass;
@@ -29,7 +26,8 @@ export interface KindLook {
   text: string;
   /** 서랍의 "이 종류는" 문장. 없으면 text를 문장으로 맺어 쓴다. text가 이름뿐인 kind만 채운다 */
   about?: string;
-  color: KindColor;
+  /** 범주색 번호. 라이트, 다크 값은 design-system의 theme/category.ts에 있다 */
+  category: CategoryId;
   icon: string;
 }
 

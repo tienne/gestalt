@@ -1,6 +1,12 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DRILL_CSS, renderCss, PRODUCT_PALETTE } from '#viewer/architecture/html-theme.js';
+import {
+  categoryFill,
+  categoryOnFill,
+  categoryText,
+  PRODUCT_CATEGORY_ORDER,
+} from '#design-system/theme/category.js';
+import { DRILL_CSS, renderCss } from '#viewer/architecture/html-theme.js';
 import { BUILTIN_PACKS, vocabularyOf } from '#viewer/architecture/packs/index.js';
 import {
   ALL_THEMES,
@@ -32,7 +38,10 @@ const KIND_COLORS = new Map<string, { light: string; dark: string }>();
 for (const pack of BUILTIN_PACKS) {
   const vocab = vocabularyOf([pack.id]);
   for (const [kind, look] of Object.entries(vocab.looks))
-    KIND_COLORS.set(`${pack.id}/${kind}`, look.color);
+    KIND_COLORS.set(`${pack.id}/${kind}`, {
+      light: categoryText(look.category, 'light'),
+      dark: categoryText(look.category, 'dark'),
+    });
 }
 
 const MIN_TEXT_CONTRAST = 4.5;
@@ -77,11 +86,11 @@ function cardRows(t: Theme): Row[] {
     const bg = over(mix(kind, KC_BG, [0, 0, 0, 0]), card);
     rows.push({ theme, text: `.kc 칩 ${key}`, ratio: contrast(fg, bg) });
   }
-  for (const [i, p] of PRODUCT_PALETTE.entries()) {
+  for (const [i, id] of PRODUCT_CATEGORY_ORDER.entries()) {
     rows.push({
       theme,
       text: `.pb 제품 브릭 p-${i}`,
-      ratio: contrast([255, 255, 255, 1], parseColor(p)),
+      ratio: contrast(parseColor(categoryOnFill(id)), parseColor(categoryFill(id))),
     });
   }
   return rows;
@@ -209,6 +218,10 @@ describe('카드 위 글자 대비', () => {
   it('kc 칩은 본문 글자색에 kind 색을 옅게 깐다', () => {
     expect(KC).toContain('color: var(--text)');
     expect(KC_BG).toBeGreaterThan(0);
+  });
+
+  it('제품 브릭 글자는 범주색 on-fill을 읽는다', () => {
+    expect(ruleBody(LAYOUT, '.pb')).toContain('color: var(--p-on)');
   });
 
   it('모든 팩의 kind 색이 대상에 들어 있다', () => {

@@ -5,6 +5,7 @@ import {
   resolveColorTheme,
   type ResolvedTheme,
 } from '../theme/color.js';
+import { CATEGORY_COLORS, categoryOnFill } from '../theme/category.js';
 
 /**
  * 색 역할마다 어느 표면 위에서 몇 대비를 넘어야 하는지. 글자는 4.5:1, 도형과 차트 계열은 3:1(WCAG 1.4.3, 1.4.11).
@@ -113,4 +114,50 @@ export function checkAllThemes(): CatalogContrastSummary {
     }
   }
   return { themes, checks, failures, adjustedRoles };
+}
+
+/**
+ * 범주색 대비 기준. text는 노드 아이콘과 선에 쓰는 도형 색이라 3:1, 브릭 위 글자는 4.5:1이다.
+ * 범주색은 해석기 밖 고정값이라 CONTRAST_RULES 대신 배경 6개의 바탕과 면 위에서 따로 잰다
+ */
+export const CATEGORY_CONTRAST = { text: 3, onFill: 4.5 } as const;
+
+export interface CategoryContrastFailure {
+  category: string;
+  part: 'text' | 'on-fill';
+  on: string;
+  ratio: number;
+  min: number;
+}
+
+export function checkCategoryContrast(): CategoryContrastFailure[] {
+  const failures: CategoryContrastFailure[] = [];
+  for (const bg of BACKGROUND_PRESETS) {
+    const { tone, colors } = resolveColorTheme({ background: bg.id });
+    for (const [i, c] of CATEGORY_COLORS.entries()) {
+      for (const on of ['background', 'surface'] as const) {
+        const ratio = contrastRatio(c[tone], colors[on]!);
+        if (ratio < CATEGORY_CONTRAST.text - 1e-9)
+          failures.push({
+            category: `${i + 1} ${c.name}`,
+            part: 'text',
+            on: `${bg.id} ${on}`,
+            ratio: Math.round(ratio * 100) / 100,
+            min: CATEGORY_CONTRAST.text,
+          });
+      }
+    }
+  }
+  for (const [i, c] of CATEGORY_COLORS.entries()) {
+    const ratio = contrastRatio(categoryOnFill(i + 1), c.fill);
+    if (ratio < CATEGORY_CONTRAST.onFill - 1e-9)
+      failures.push({
+        category: `${i + 1} ${c.name}`,
+        part: 'on-fill',
+        on: 'fill',
+        ratio: Math.round(ratio * 100) / 100,
+        min: CATEGORY_CONTRAST.onFill,
+      });
+  }
+  return failures;
 }

@@ -1,3 +1,4 @@
+import { CATEGORY } from '#design-system/theme/category.js';
 import type { VocabularyPack } from './types.js';
 
 /**
@@ -19,7 +20,7 @@ export const HARNESS_PACK = {
       short: 'AI 클라이언트',
       text: 'AI 클라이언트',
       about: 'Claude Code나 Codex처럼 스킬을 읽고 MCP 도구를 부르는 AI 앱이에요.',
-      color: { light: '#a16207', dark: '#facc15' },
+      category: CATEGORY['ai-client'],
       icon: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 10l3 2.5L7 15M12.5 15h4.5"/>',
       lane: 'client',
       rank: -1,
@@ -29,7 +30,7 @@ export const HARNESS_PACK = {
       short: '스킬',
       text: '스킬',
       about: 'AI가 상황에 맞춰 읽고 따르는 작업 지시문이에요.',
-      color: { light: '#c026d3', dark: '#e879f9' },
+      category: CATEGORY.document,
       icon: '<path d="M6 3.5h9.5l3 3v14H6z"/><path d="M15.5 3.5v3h3M9 11h6M9 14.5h6M9 18h3.5"/>',
       lane: 'skill',
       rank: 0,
@@ -41,7 +42,7 @@ export const HARNESS_PACK = {
       short: '에이전트',
       text: '에이전트',
       about: '스킬이 일을 맡기려고 띄우는 AI예요. 맡은 역할과 지시문이 따로 있어요.',
-      color: { light: '#65a30d', dark: '#a3e635' },
+      category: CATEGORY.state,
       icon: '<rect x="4.5" y="7.5" width="15" height="12" rx="3"/><path d="M12 4v3.5M9 12.5h.01M15 12.5h.01M9.5 16h5"/>',
       lane: 'agent',
       rank: 1,
@@ -54,7 +55,7 @@ export const HARNESS_PACK = {
       short: 'MCP 도구',
       text: 'MCP 도구',
       about: 'AI가 MCP 서버에 보내는 명령이에요. 도구 하나가 action 여러 개를 받기도 해요.',
-      color: { light: '#047857', dark: '#6ee7b7' },
+      category: CATEGORY.mcp,
       icon: '<rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V5.5h6V8M3.5 13h17M11 12v2.5h2V12"/>',
     },
   },
