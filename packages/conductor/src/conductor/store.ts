@@ -364,9 +364,23 @@ export function decisionOrderEffects(
   const worker = order.workerId ? s.workers[order.workerId] : undefined;
   if (worker && (worker.status === 'running' || worker.status === 'starting'))
     return { orderId: order.id, status: 'running', workerId: worker.id };
-  if (decision === 'approved') return { orderId: order.id, status: 'queued' };
+  if (decision === 'approved')
+    return {
+      orderId: order.id,
+      status: planParentEnded(order, (id) => s.orders[id]) ? 'cancelled' : 'queued',
+    };
   const alsoCancel = gate.payload?.kind === PLAN_CHILD_FAILED ? planCancellation(s, order) : [];
   return { orderId: order.id, status: 'cancelled', ...(alsoCancel.length ? { alsoCancel } : {}) };
+}
+
+/**
+ * 계획 자식인데 부모가 없거나 이미 끝났으면 true다. 그 자식은 다시 띄워도 결과를 받아 PR을 낼 부모가 없다.
+ * 게이트 승인과 실패 보고, tick의 대기 정리가 이 판정 하나를 같이 쓴다
+ */
+export function planParentEnded(order: Order, find: (id: string) => Order | undefined): boolean {
+  if (!order.planUnit) return false;
+  const parent = order.parentOrderId ? find(order.parentOrderId) : undefined;
+  return !parent || TERMINAL_ORDER_STATUSES.has(parent.status);
 }
 
 /**

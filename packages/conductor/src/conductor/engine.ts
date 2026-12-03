@@ -98,7 +98,7 @@ import { mapClasses, orderWorkClass, WORK_CLASSES, type WorkClass } from './work
 import { publishApprovedSlack, type SlackClient } from './slack.js';
 import { splitOrderEndGates, supersedeGates, sweepOrderEndGates } from './order-end-gates.js';
 import { orderHasPendingSlack, orderSlackBlocker } from './slack-state.js';
-import { newId, type ConductorStore } from './store.js';
+import { newId, planParentEnded, type ConductorStore } from './store.js';
 import { recordSuccessfulTick } from './successful-tick.js';
 import { CLEANUP_FAILED, CLEANUP_ORDER_STATUSES } from './worker-completion.js';
 import { DEPLOY_APPROVED_STEP, PLAN_CHILD_FAILED, PLAN_CHILD_MAX_RETRIES } from './types.js';
@@ -1018,7 +1018,8 @@ const PLAN_GATE_SUMMARY_MAX = 200;
 /**
  * 계획 자식이 실패하면 사람에게 묻기 전에 새 워커로 한 번 다시 띄운다. 다시 돌려도 실패하면 그 자식에만
  * 게이트를 연다. 주문은 waiting-gate가 되고 승인하면 queued로 돌아가 다시 뜨고 거절하면 부모와 함께 취소된다
- * (decisionOrderEffects). failed로 두면 게이트 결정이 주문을 못 움직인다
+ * (decisionOrderEffects). failed로 두면 게이트 결정이 주문을 못 움직인다.
+ * 부모가 이미 끝났으면 다시 띄워도 받을 곳이 없어서 재실행도 게이트도 없이 취소한다
  */
 function failPlanChild(
   store: ConductorStore,
@@ -1027,6 +1028,13 @@ function failPlanChild(
   unit: PlanUnit,
   summary: string,
 ): void {
+  if (planParentEnded(order, (id) => store.order(id))) {
+    store.updateOrder(order.id, { status: 'cancelled' });
+    report.warnings.push(
+      `${order.id}: 계획 부모 주문이 이미 끝나서 단위 ${unit.index + 1}을 다시 띄우지 않고 취소했어요`,
+    );
+    return;
+  }
   if (unit.retries < PLAN_CHILD_MAX_RETRIES) {
     store.updateOrder(order.id, {
       status: 'queued',

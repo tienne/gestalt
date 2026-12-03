@@ -312,6 +312,54 @@ describe('계획 자식이 실패했을 때', () => {
     expect(await launchedBy(store, d)).toEqual([]);
   });
 
+  it.each([0, 1])(
+    '거절 뒤 도는 형제가 실패하면 재실행 %i회째여도 다시 띄우지 않고 게이트도 안 연다',
+    async (siblingRetries) => {
+      const { store, d, parent, children } = setup({ a: [], b: [] });
+      const [first, second] = children.map((o) => o.id) as [string, string];
+      await launchedBy(store, d);
+      if (siblingRetries === 1) fail(store, d, second);
+      fail(store, d, first);
+      await launchedBy(store, d);
+      fail(store, d, first);
+      await tick(store, d, { force: true });
+      expect(store.order(second)!.planUnit!.retries).toBe(siblingRetries);
+      resolveGate(store, store.openGates()[0]!.id, 'rejected');
+      expect(store.order(parent.id)!.status).toBe('cancelled');
+      expect(store.order(second)!.status).toBe('running');
+
+      fail(store, d, second);
+      const report = await tick(store, d, { force: true });
+      expect(store.order(second)!.status).toBe('cancelled');
+      expect(store.order(second)!.planUnit!.retries).toBe(siblingRetries);
+      expect(report.launched).toEqual([]);
+      expect(report.escalated).toEqual([]);
+      expect(store.openGates()).toEqual([]);
+      expect(report.warnings).toContainEqual(expect.stringContaining('다시 띄우지 않고 취소했어요'));
+    },
+  );
+
+  it('부모가 취소된 뒤 게이트를 기다리던 형제는 승인해도 다시 띄우지 않고 취소한다', async () => {
+    const { store, d, parent, children } = setup({ a: [], b: [] });
+    const [first, second] = children.map((o) => o.id) as [string, string];
+    await launchedBy(store, d);
+    fail(store, d, first);
+    fail(store, d, second);
+    await launchedBy(store, d);
+    fail(store, d, first);
+    fail(store, d, second);
+    await tick(store, d, { force: true });
+    const gateOf = (id: string) => store.openGates().find((g) => g.orderId === id)!;
+    const secondGate = gateOf(second);
+    resolveGate(store, gateOf(first).id, 'rejected');
+    expect(store.order(parent.id)!.status).toBe('cancelled');
+    expect(store.order(second)!.status).toBe('waiting-gate');
+
+    resolveGate(store, secondGate.id, 'approved');
+    expect(store.order(second)!.status).toBe('cancelled');
+    expect(await launchedBy(store, d)).toEqual([]);
+  });
+
   it('계획 자식이 다시 돌려도 실패한 게이트에는 워커 요약을 한 줄로 줄여 싣는다', async () => {
     const { store, d, children } = setup({ a: [], b: [] });
     const [first] = children.map((o) => o.id) as [string, string];
