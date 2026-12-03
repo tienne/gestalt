@@ -12,7 +12,7 @@ describe('읽기 렌즈 뷰어', () => {
     expect(out).toContain('<body class="is-diary is-lens is-doc">');
     expect(out).toContain('id="doc-open" class="doc-open" aria-controls="side"');
     expect(out).toContain('<aside class="side" id="side">');
-    expect(out).toContain('class="doc-close"');
+    expect(out).toContain('class="ui-button doc-close"');
   });
 
   it('문서형 뷰어는 데스크톱에서 영상 뷰어의 폭 식 대신 420px를 쓴다', () => {
@@ -71,7 +71,9 @@ describe('읽기 렌즈 뷰어', () => {
     source.tables[0]!.grid = 'loose';
     const out = renderDigestHtml(lensDigest(), lensTranscript(), { source }).html;
     expect(out).toContain('class="src-table is-loose"');
-    expect(out).toMatch(/is-loose[^]*?<img class="src-crop"[^]*?<details>/);
+    expect(out).toMatch(
+      /is-loose[^]*?<img class="src-crop"[^]*?<details class="ui-disclosure is-quiet">/,
+    );
   });
 
   it('원문 그림은 크롭과 쪽 썸네일을 나란히 두고 그림 자리를 칠한다', () => {

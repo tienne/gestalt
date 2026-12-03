@@ -1,0 +1,176 @@
+[
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#000000",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#003545",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#005571",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#0078D4",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#00A4A6",
+    "count": 2,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#00bfb3",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#3ddc84",
+    "count": 2,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4053d6",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4169e1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4285F4",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#4479a1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#47a248",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#5fa8bd",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#5fbf60",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#6b9bd1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#7AA116",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#7b8af0",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#7b98ee",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#8C4FFF",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#A4CBFB",
+    "count": 2,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#c925d1",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#e06ae6",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#ff4438",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#ff6b61",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-theme.ts",
+    "value": "#ffffff",
+    "count": 1,
+    "reason": "brand"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#111827",
+    "count": 1,
+    "reason": "external-dom"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#9ca3af",
+    "count": 2,
+    "reason": "external-dom"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#e5e7eb",
+    "count": 1,
+    "reason": "external-dom"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-dom.ts",
+    "value": "#fff",
+    "count": 1,
+    "reason": "external-dom"
+  }
+]

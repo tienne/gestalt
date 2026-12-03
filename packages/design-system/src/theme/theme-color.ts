@@ -7,7 +7,9 @@ import {
   colorCssText,
   resolveColorTheme,
 } from './color.js';
-import { DIGEST_VAR_BRIDGE } from './css.js';
+import { DIGEST_VAR_BRIDGE, MOTION_CSS_VARS } from './css.js';
+import { DESIGN_TOKEN_CSS_VARS } from './tokens.js';
+import { POPOVER_JS } from '../ui/script.js';
 
 /**
  * 영상 요약과 읽기 렌즈가 같이 쓰는 Gestalt 색 테마. 배경과 강조색을 따로 고르고 배경을 안 고르면(자동) OS 설정을 따른다.
@@ -35,7 +37,7 @@ const darkTheme = () =>
 let themeCssCache: string | undefined;
 export function digestThemeCss(): string {
   themeCssCache ??=
-    `:root{color-scheme:light;${colorCssText(lightTheme())};${DIGEST_VAR_BRIDGE}}` +
+    `:root{color-scheme:light;${colorCssText(lightTheme())};${DIGEST_VAR_BRIDGE};${MOTION_CSS_VARS};${DESIGN_TOKEN_CSS_VARS}}` +
     `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;${colorCssText(darkTheme())}}}` +
     ':root[data-theme="dark"]{color-scheme:dark}';
   return themeCssCache;
@@ -102,13 +104,12 @@ export const THEME_BOOT_JS_SHA256 = createHash('sha256')
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-/** themeSwitchHtml 선택기를 window.gestaltDigestTheme에 잇는다. 다른 곳에서 테마가 바뀌면 gestalt-theme 이벤트로 표시를 맞춘다. 선택기를 감싼 details.theme-pop은 Escape와 바깥 클릭으로 닫는다 */
+/** themeSwitchHtml 선택기를 window.gestaltDigestTheme에 잇는다. 다른 곳에서 테마가 바뀌면 gestalt-theme 이벤트로 표시를 맞춘다. 선택기를 감싼 팝오버(details.ui-popover)를 닫는 일은 뒤에 붙인 POPOVER_JS가 맡는다 */
 export const THEME_SWITCH_JS = `(function(){var api=window.gestaltDigestTheme;if(!api)return;var root=document.documentElement,auto=document.querySelector('[data-theme-set="auto"]'),bg=document.getElementById('theme-bg'),ac=document.getElementById('theme-accent');
 function sync(){if(auto)auto.setAttribute('aria-pressed',api.get().background?'false':'true');if(bg)bg.value=root.getAttribute('data-gestalt-background')||'';if(ac)ac.value=root.getAttribute('data-gestalt-accent')||'';}
 if(auto)auto.addEventListener('click',function(){api.set({background:null});});if(bg)bg.addEventListener('change',function(){api.set({background:bg.value});});if(ac)ac.addEventListener('change',function(){api.set({accent:ac.value});});
-document.addEventListener('gestalt-theme',sync);sync();
-document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var d=document.querySelector('details.theme-pop[open]');if(!d)return;d.removeAttribute('open');var s=d.querySelector('summary');if(s)s.focus();});
-document.addEventListener('click',function(e){var d=document.querySelector('details.theme-pop[open]');if(d&&!d.contains(e.target))d.removeAttribute('open');});})();`;
+document.addEventListener('gestalt-theme',sync);sync();})();
+${POPOVER_JS}`;
 
 /** 헤더의 테마 선택기. 자동 버튼과 배경, 강조색 고르기. 처음 선택값은 VIEWER_JS가 현재 상태로 맞춘다 */
 export function themeSwitchHtml(): string {
@@ -118,9 +119,9 @@ export function themeSwitchHtml(): string {
   const ac = ACCENT_PRESETS.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
   return (
     '<span class="theme-switch" role="group" aria-label="테마">' +
-    '<button type="button" data-theme-set="auto" aria-pressed="true">자동</button>' +
-    `<label>배경 <select id="theme-bg">${bg}</select></label>` +
-    `<label>강조색 <select id="theme-accent">${ac}</select></label>` +
+    '<button type="button" class="ui-button is-quiet" data-theme-set="auto" aria-pressed="true">자동</button>' +
+    `<label>배경 <select id="theme-bg" class="ui-select">${bg}</select></label>` +
+    `<label>강조색 <select id="theme-accent" class="ui-select">${ac}</select></label>` +
     '</span>'
   );
 }

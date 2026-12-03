@@ -1,5 +1,6 @@
 import { PRD_COPY as C } from './prd-copy.js';
 import { digestThemeCss } from '#design-system/theme/theme-color.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 
 const role = (name: string) => `var(--gestalt-color-${name})`;
 const tint = (name: string, pct: number) => `color-mix(in srgb,${role(name)} ${pct}%,transparent)`;
@@ -8,6 +9,7 @@ const tint = (name: string, pct: number) => `color-mix(in srgb,${role(name)} ${p
 // 흐린 글자(--mute)도 대비 기준을 넘겨야 해서 보조 글자 역할로 합쳤다.
 const PRD_THEME_CSS =
   digestThemeCss() +
+  UI_CSS +
   `:root{${[
     `--text:${role('text')}`,
     `--sub:${role('text-muted')}`,
@@ -117,7 +119,6 @@ section.sec>h2{font-size:1.2rem;margin:0 0 12px;padding-bottom:6px;border-bottom
 .xmatrix th[scope="row"]{text-align:left;font-weight:500}
 .xmatrix td{color:var(--accent)}
 .xmatrix .orphan td{color:var(--warn)}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (max-width:860px){.layout{grid-template-columns:1fr}.toc{position:static;height:auto;padding-bottom:0}.cells{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 
@@ -224,7 +225,7 @@ code{font-size:.88em;background:var(--bg);border:1px solid var(--line);padding:0
 .slot .k{font-size:12px;color:var(--sub);font-weight:600;margin-bottom:2px}
 .slot .v{font-size:14px}
 .slot .v.none{color:var(--mute);font-size:13px}
-.bottombar{position:fixed;bottom:18px;left:50%;transform:translateX(calc(-50% + 160px));background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:7px 10px;display:flex;gap:10px;align-items:center;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.bottombar{position:fixed;bottom:18px;left:50%;transform:translateX(calc(-50% + 160px));background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:7px 10px;display:flex;gap:10px;align-items:center;font-size:13px;box-shadow:var(--gestalt-shadow-overlay)}
 .bottombar button{padding:4px 10px;border-radius:7px;border:1px solid var(--line)}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:24px}
@@ -280,7 +281,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .theme-pop>summary{list-style:none;width:52px;padding:8px 0;border-radius:10px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
 .theme-pop>summary::-webkit-details-marker{display:none}
 .theme-pop[open]>summary{background:var(--accentbg);color:var(--text)}
-.theme-pop .theme-switch{position:absolute;left:calc(100% + 8px);bottom:0;z-index:10;display:grid;gap:8px;width:220px;padding:12px;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.theme-pop .theme-switch{position:absolute;left:calc(100% + 8px);bottom:0;z-index:10;display:grid;gap:8px;width:220px;padding:12px;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:var(--gestalt-shadow-overlay)}
 .theme-pop .theme-switch label{display:grid;gap:4px;font-size:12px;color:var(--sub)}
 .theme-pop .theme-switch select{font:inherit;font-size:13px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px}
 .rail .theme-pop .theme-switch button{width:auto;flex-direction:row;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;color:var(--text)}

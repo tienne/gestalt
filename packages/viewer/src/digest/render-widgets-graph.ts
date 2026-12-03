@@ -495,8 +495,8 @@ export function graphWidgetMarkdown(w: GraphWidget): string[] {
 export const GRAPH_WIDGET_CSS = `
 .wg-svg{display:block;height:auto;max-width:none}
 .wg-svg text{fill:var(--fg);font-size:11px}
-.wg-node rect,.wg-actor rect{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
-.wg-node.w-focus rect,.wg-actor.w-focus rect{fill:color-mix(in srgb, var(--accent-fill) 18%, var(--card));stroke-width:2.5}
+.wg-node rect,.wg-actor rect{fill:var(--gestalt-color-background);stroke:var(--accent);stroke-width:1.5}
+.wg-node.w-focus rect,.wg-actor.w-focus rect{fill:color-mix(in srgb, var(--accent-fill) 18%, var(--gestalt-color-background));stroke-width:2.5}
 .wg-node.w-ill rect,.wg-actor.w-ill rect{stroke-dasharray:4 3;stroke:var(--muted)}
 .wg-node.w-gone rect,.wg-actor.w-gone rect{stroke-dasharray:1 4}
 .wg-final{fill:none;stroke:var(--accent);stroke-width:1}
@@ -508,8 +508,8 @@ export const GRAPH_WIDGET_CSS = `
 .wg-edge.w-focus .wg-head,.wg-msg.w-focus .wg-head{fill:var(--accent-fill)}
 .wg-edge.w-ill path,.wg-msg.w-ill line,.wg-msg.w-ill path,.wg-reply line,.wg-reply path{stroke-dasharray:4 3}
 .wg-edge.w-gone path,.wg-msg.w-gone line,.wg-msg.w-gone path{stroke-dasharray:1 4}
-.wg-back path{stroke:var(--warn)}.wg-back .wg-head{fill:var(--warn)}
-.wg-svg .wg-elabel{font-size:10.5px;stroke:var(--card);stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
+.wg-back path{stroke:var(--gestalt-color-danger-text)}.wg-back .wg-head{fill:var(--gestalt-color-danger-text)}
+.wg-svg .wg-elabel{font-size:10.5px;stroke:var(--gestalt-color-background);stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
 .wg-svg .w-gone text{fill:var(--muted);text-decoration:line-through}
 .wg-life{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
 .wsw-lane rect{stroke:var(--line);stroke-width:1}

@@ -5,7 +5,18 @@ import {
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
-import { ORDER_STATUS_ROLE, type StatusRole } from '#design-system/theme/status.js';
+import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
+import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
+
+// 인라인 <script>에 싣는 JSON이 `</script>`나 줄 구분 문자로 스크립트를 끊지 못하게 이스케이프한다.
+// viewer의 embedJson과 같은 일이지만 기능 그룹끼리는 서로 부르지 않아서 여기 따로 둔다
+export function jsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
 
 /**
  * 컨덕터 결과 웹 뷰어의 페이지 한 장. 데이터는 페이지가 `/api/*`에서 받아 그린다.
@@ -27,7 +38,7 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <body>
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  <input id="q" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <input id="q" class="ui-input" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
   <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>
   <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
   ${graphThemePicker()}
@@ -35,18 +46,18 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <div class="layout">
   <aside class="side">
     <div class="filters">
-      <select id="f-repo"><option value="">모든 레포</option></select>
-      <select id="f-status"><option value="">모든 상태</option></select>
-      <input id="f-since" type="date" title="이 날 이후 갱신">
-      <input id="f-issue" type="text" placeholder="지라 키" autocomplete="off">
-      <select id="f-group" title="목록 묶기">
+      <select id="f-repo" class="ui-select"><option value="">모든 레포</option></select>
+      <select id="f-status" class="ui-select"><option value="">모든 상태</option></select>
+      <input id="f-since" class="ui-input" type="date" title="이 날 이후 갱신">
+      <input id="f-issue" class="ui-input" type="text" placeholder="지라 키" autocomplete="off">
+      <select id="f-group" class="ui-select" title="목록 묶기">
         <option value="repo">레포별로 묶기</option>
         <option value="ticket">티켓, PR별로 묶기</option>
         <option value="date">날짜별로 묶기</option>
         <option value="status">상태별로 묶기</option>
         <option value="">묶지 않기</option>
       </select>
-      <input id="f-text" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
+      <input id="f-text" class="ui-input" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
     <ul id="orders" class="orders"></ul>
@@ -60,49 +71,33 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 </html>`;
 }
 
-// 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
-export function badgeRoleCss(): string {
-  const byRole = new Map<StatusRole, string[]>();
-  for (const [status, role] of Object.entries(ORDER_STATUS_ROLE)) {
-    if (role === 'neutral') continue;
-    byRole.set(role, [...(byRole.get(role) ?? []), `.badge.${status}`]);
-  }
-  return [...byRole]
-    .map(
-      ([role, sels]) =>
-        `${sels.join(', ')} { border-color:var(--gestalt-color-${role}-text); color:var(--gestalt-color-${role}-text); }`,
-    )
-    .join('\n');
-}
-
 const STYLE = `
 /* 글자 역할은 배경과 표면 위에서만 대비가 보장된다. 선택과 초점은 바탕을 칠하지 않고 왼쪽 강조선으로 보인다 */
-:root { --side:var(--card); --code:var(--card); --mark:inset 3px 0 0 var(--accent); }
+:root { --side:var(--card); --code:var(--chip); --mark:inset 3px 0 0 var(--accent); }
 * { box-sizing: border-box; }
 body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
-.top { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:1; }
+.top { display:flex; gap:var(--gestalt-gap-stack); align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:1; }
 .brand { white-space:nowrap; }
-#q { flex:1; max-width:640px; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+#q { flex:1; max-width:640px; }
 .chk { white-space:nowrap; }
 .layout { display:flex; height:calc(100vh - 49px); }
 .side { width:340px; min-width:260px; border-right:1px solid var(--line); background:var(--side); display:flex; flex-direction:column; }
-.filters { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:10px; }
-.filters select, .filters input { width:100%; padding:4px 6px; border:1px solid var(--line); border-radius:4px; background:var(--bg); color:var(--fg); }
+.filters { display:grid; grid-template-columns:1fr 1fr; gap:var(--gestalt-gap-inline); padding:10px; }
+.filters .ui-select, .filters .ui-input { width:100%; }
 #count { padding:0 12px 6px; }
 .orders { list-style:none; margin:0; padding:0; overflow:auto; flex:1; }
 .orders li a { display:block; padding:8px 12px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
 .orders li a:hover { background:var(--bg); }
 .orders li a.sel { background:var(--bg); box-shadow:var(--mark); }
 .orders .t { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-weight:500; overflow:hidden; overflow-wrap:anywhere; }
-.orders .grp { position:sticky; top:0; z-index:1; display:flex; gap:6px; align-items:center; width:100%; padding:6px 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--muted); font:inherit; font-size:12px; font-weight:600; text-align:left; cursor:pointer; }
+.orders .grp { position:sticky; top:0; z-index:1; display:flex; gap:var(--gestalt-gap-inline); align-items:center; width:100%; padding:6px 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--muted); font:inherit; font-size:12px; font-weight:600; text-align:left; cursor:pointer; }
 .orders .grp .n { margin-left:auto; font-weight:400; }
 .orders .grp .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .unlinked { display:block; padding:10px 12px; border-top:1px solid var(--line); color:inherit; }
 .main { flex:1; overflow:auto; padding:24px 40px 80px; }
 .main h1 { font-size:24px; margin:0 0 8px; }
-.meta { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); margin-bottom:20px; }
-.badge { display:inline-block; padding:0 6px; border-radius:4px; font-size:12px; border:1px solid var(--line); color:var(--fg); }
-${badgeRoleCss()}
+.meta { display:flex; flex-wrap:wrap; gap:var(--gestalt-gap-inline) 16px; color:var(--muted); margin-bottom:20px; }
+${UI_CSS}${SHARED_COMPONENT_CSS}
 .muted { color:var(--muted); }
 .small { font-size:12px; }
 section { margin:28px 0; }
@@ -118,16 +113,12 @@ section > h2 { font-size:16px; border-bottom:1px solid var(--line); padding-bott
 .md > :last-child { margin-bottom:0; }
 .md h1, .md h2, .md h3, .md h4 { font-size:15px; margin:12px 0 4px; border:0; padding:0; }
 .md p, .md ul, .md ol { margin:4px 0; }
-.card { border:1px solid var(--line); border-radius:8px; margin:8px 0; }
-.card > summary { padding:8px 12px; cursor:pointer; overflow-wrap:anywhere; }
-.card.focus { outline:2px solid var(--gestalt-color-focus); }
-.work-box:focus { outline:none; }
-.card .body { padding:4px 16px 12px; border-top:1px solid var(--line); overflow-wrap:anywhere; }
-.body pre { background:var(--code); padding:10px; border-radius:6px; overflow:auto; }
+.vs-card.focus { outline:var(--gestalt-focus-ring); }
+.work-box:focus:not(:focus-visible) { outline:none; }
+.body { overflow-wrap:anywhere; }
+.body pre { background:var(--code); padding:10px; border-radius:var(--gestalt-radius-card); overflow:auto; }
 .body code { background:var(--code); padding:0 3px; border-radius:3px; }
 .body pre code { padding:0; }
-.body table { border-collapse:collapse; }
-.body th, .body td { border:1px solid var(--line); padding:4px 8px; }
 .body blockquote { margin:0; padding-left:12px; border-left:3px solid var(--line); color:var(--muted); }
 .raw { white-space:pre-wrap; font-family: ui-monospace, Menlo, monospace; font-size:12px; }
 mark { background:var(--hl); color:inherit; }
@@ -135,17 +126,15 @@ mark { background:var(--hl); color:inherit; }
 .hits li { padding:8px 0; border-bottom:1px solid var(--line); }
 .hits a { color:inherit; }
 .ex { font-size:13px; overflow-wrap:anywhere; }
-.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:0 0 16px; }
-.tabs a { padding:6px 12px; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; }
-.tabs a.sel { color:var(--fg); border-bottom-color:var(--accent); }
+.tabs { border-bottom:var(--gestalt-stroke-thin) solid var(--line); margin:0 0 var(--gestalt-space-4); }
 .work-tl { list-style:none; padding:0; margin:0; font-size:13px; }
-.work-tl li { display:flex; gap:8px; padding:3px 0; border-bottom:1px solid var(--line); }
+.work-tl li { display:flex; gap:var(--gestalt-gap-inline); padding:3px 0; border-bottom:1px solid var(--line); }
 .work-tl .at { color:var(--muted); white-space:nowrap; font-family: ui-monospace, Menlo, monospace; }
 .work-tl .tool { font-weight:600; white-space:nowrap; }
 .work-tl .d { overflow-wrap:anywhere; font-family: ui-monospace, Menlo, monospace; }
 .work-tl .bad { color:var(--gestalt-color-danger-text); }
 .work-tl li.say { display:block; padding:6px 8px; background:var(--side); white-space:pre-wrap; overflow-wrap:anywhere; }
-.work-lists { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin:8px 0 12px; }
+.work-lists { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:var(--gestalt-gap-stack); margin:8px 0 12px; }
 .work-lists ul { margin:4px 0; padding-left:18px; font-size:13px; overflow-wrap:anywhere; }
 .work-lists .files li::marker { color:var(--gestalt-color-diff-changed-text); }
 .live::before { content:""; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--gestalt-color-success-text); vertical-align:1px; }
@@ -205,7 +194,12 @@ function link(href, text) {
   a.href = href; a.rel = 'noreferrer noopener'; a.target = '_blank';
   return a;
 }
-function badge(status) { return el('span', 'badge ' + String(status).replace(/[^a-z-]/g, ''), status); }
+// 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
+var ROLE = ${jsonForScript(ORDER_STATUS_ROLE)};
+function badge(status) {
+  var role = Object.prototype.hasOwnProperty.call(ROLE, status) ? ROLE[status] : 'neutral';
+  return el('span', 'vs-badge vs-badge-' + role, status);
+}
 function highlight(parent, text, start, len) {
   add(parent, document.createTextNode(text.slice(0, start)), el('mark', '', text.slice(start, start + len)), document.createTextNode(text.slice(start + len)));
   return parent;
@@ -303,7 +297,7 @@ function markSelected() {
 }
 
 function bodyCard(title, url, open, focus) {
-  var d = el('details', 'card' + (focus ? ' focus' : ''));
+  var d = el('details', 'vs-card' + (focus ? ' focus' : ''));
   var s = el('summary');
   if (typeof title === 'string') s.textContent = title; else s.appendChild(title);
   d.appendChild(s);
@@ -351,7 +345,7 @@ function showOrder(id, focus) {
     if (o.prRef) { var pu = prUrl(o.prRef); add(meta, pu ? link(pu, o.prRef) : el('span', '', o.prRef)); }
     add(meta, el('span', '', '생성 ' + stamp(o.createdAt)), el('span', '', '갱신 ' + stamp(o.updatedAt)));
     nodes.push(meta);
-    var tabs = el('nav', 'tabs');
+    var tabs = el('nav', 'tabs vs-tabs');
     tabs.setAttribute('aria-label', '주문 보기');
     var onWork = focus && focus.type === 'work';
     var t1 = el('a', '', '결과');
@@ -359,7 +353,6 @@ function showOrder(id, focus) {
     t1.href = '#order/' + encodeURIComponent(o.id);
     t2.href = t1.href + '/work';
     var cur = onWork ? t2 : t1;
-    cur.className = 'sel';
     cur.setAttribute('aria-current', 'page');
     add(tabs, t1, t2);
     nodes.push(tabs);
@@ -376,7 +369,7 @@ function showOrder(id, focus) {
     var desc = null;
     if (o.description) {
       // 설명은 주문 지시문이라 길다. 보고 이력이 먼저 보이게 접어 두고 보고가 없을 때만 펼친다
-      desc = el('details', 'card');
+      desc = el('details', 'vs-card');
       if (!d.reports.length) desc.open = true;
       var ds = el('summary', '', '설명');
       var db = el('div', 'body md');
@@ -424,14 +417,14 @@ function showOrder(id, focus) {
     d.refs.forEach(function (r) {
       var isFocus = focus && focus.type === 'ref' && focus.n === r.index;
       var label = el('span');
-      add(label, el('span', 'badge', KIND[r.kind] || r.kind), document.createTextNode(' [' + r.index + '] '), el('span', '', r.display), el('span', 'muted small', '  보고 #' + r.firstReport));
+      add(label, el('span', 'vs-badge vs-badge-neutral', KIND[r.kind] || r.kind), document.createTextNode(' [' + r.index + '] '), el('span', '', r.display), el('span', 'muted small', '  보고 #' + r.firstReport));
       var base = '/api/orders/' + encodeURIComponent(o.id) + '/refs/' + r.index;
       if (r.kind === 'file') {
         var c = bodyCard(label, base, isFocus && focus.entry === undefined, isFocus);
         c.id = 'ref-' + r.index;
         rs.appendChild(c);
       } else if (r.kind === 'dir') {
-        var box = el('div', 'card' + (isFocus ? ' focus' : ''));
+        var box = el('div', 'vs-card' + (isFocus ? ' focus' : ''));
         box.id = 'ref-' + r.index;
         add(box, add(el('div', 'body'), label));
         if (r.entriesTotal > (r.entries || []).length) {
@@ -442,11 +435,11 @@ function showOrder(id, focus) {
         });
         rs.appendChild(box);
       } else if (r.kind === 'url' && safeUrl(r.display)) {
-        var p = el('div', 'card');
+        var p = el('div', 'vs-card');
         add(p, add(el('div', 'body'), add(label, document.createTextNode(' '), link(r.display, '열기'))));
         rs.appendChild(p);
       } else {
-        rs.appendChild(add(el('div', 'card'), add(el('div', 'body'), label)));
+        rs.appendChild(add(el('div', 'vs-card'), add(el('div', 'body'), label)));
       }
     });
     nodes.push(rs);
@@ -547,7 +540,7 @@ function loadWork(id, box) {
       if (!giveUp) return next();
       // 문구 안에 두면 다음 실패 때 textContent로 덮여 사라져서 형제로 둔다
       if (!box.querySelector('.work-retry')) {
-        var retry = el('button', 'work-retry', '다시 읽기');
+        var retry = el('button', 'ui-button work-retry', '다시 읽기');
         retry.type = 'button';
         retry.addEventListener('click', function () {
           // 요청 중에 또 누르면 폴링이 둘로 갈라져서 막아 둔다. 다시 실패하면 아래에서 새 버튼을 단다

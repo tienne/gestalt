@@ -15,7 +15,8 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # Nx를 부르기 전에 scripts/verify-gate-targets.ts가 타깃 일곱 개에 package.json 스크립트가 다 있는지 본다 (Nx는 스크립트 없는 타깃을 건너뛰고 0으로 끝난다)
                    # Nx(nx run-many)를 거쳐 돈다. typecheck, verify:skill-confusion, lint, format:check, build는 .nx/cache에 캐시되고 test와 test:plugin-install은 매번 돈다
                    # 캐시를 지우려면 pnpm exec nx reset
-                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents는 build의 postbuild가 돈다
+                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens는 build의 postbuild가 돈다
+                   # verify:design-tokens는 design-system 밖의 하드코딩 색을 scripts/design-tokens-allowlist.json과 대조한다. 색을 토큰으로 옮겼으면 목록 count도 같이 줄인다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
                    # PR CI는 scripts/ci-plan.ts가 바뀐 파일과 nx affected로 검사와 테스트 범위를 좁힌다. 애매하면 전체를 돈다(docs/nx.md의 "PR CI의 affected")
                    # gate는 늘 전체를 돈다. main push와 nightly, 릴리스도 전체다
@@ -55,7 +56,7 @@ Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
 ## Project Structure
 디렉토리 구성은 `ls src packages/*/src plugin`으로 본다. 코드만 봐선 헷갈리는 자리만 적는다.
 - core 그룹(core, utils, events, resilience, llm, memory, registry, gestalt)은 워크스페이스 패키지 `packages/core`에 있고 밖에서는 `#core/` 접두어로 import한다. 따로 배포하지 않고 `@tienne/gestalt`에 함께 실린다. core 테스트는 `packages/core/tests`에 있고 core가 쓰는 의존성은 루트와 core `package.json` 양쪽에 같은 범위로 적는다. 그룹과 방향 규칙은 [`docs/module-boundaries.md`](./docs/module-boundaries.md)에 있다.
-- design-system 그룹(theme, visual)은 테마 토큰과 공통 시각화 렌더러로 `packages/design-system`에 있고 밖에서는 `#design-system/` 접두어로 import한다. 패키지 구성과 배포는 core와 같다. core 위, engine과 기능 그룹 아래 층이라 기능 그룹 다섯이 다 같이 쓴다. 문서 사이트와 이행표처럼 digest 렌더러를 부르는 코드는 viewer의 `visual-system/`에 남아 있다.
+- design-system 그룹(theme, visual, ui)은 테마 토큰과 공통 시각화 렌더러, 일반 UI로 `packages/design-system`에 있고 밖에서는 `#design-system/` 접두어로 import한다. 패키지 구성과 배포는 core와 같다. core 위, engine과 기능 그룹 아래 층이라 기능 그룹 다섯이 다 같이 쓴다. 문서 사이트와 이행표처럼 digest 렌더러를 부르는 코드는 viewer의 `visual-system/`에 남아 있다.
 - engine 그룹(interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync)은 `packages/engine`에 있고 밖에서는 `#engine/` 접두어로 import한다. 패키지 구성은 core와 같다. engine 안에서 core는 `packages/engine/package.json`의 `imports`가 `@gestalt/core/src/*`로 잇는다. 패키지 `src` 안에서는 상대 경로를, 패키지 `tests`에서는 접두어를 쓴다.
 - 기능 그룹 다섯은 같은 방식으로 떼어낸 패키지다. local-pr(local-pr, local-pr-web)은 `packages/local-pr`, peer는 `packages/peer`, code-graph(code-graph, knowledge-base, graph-viz)는 `packages/code-graph`, conductor(conductor, conductor-web)는 `packages/conductor`, viewer(digest, lens, visual-system, architecture, research)는 `packages/viewer`에 있고 밖에서는 그룹 이름 접두어(`#local-pr/`, `#peer/`, `#code-graph/`, `#conductor/`, `#viewer/`)로 import한다. 기능 그룹끼리는 서로 부르지 않고 루트 `src`도 부르지 않는다. 루트 `src`에는 apps(cli, mcp)만 남아 있다.
 - `packages/engine/src/skills/`는 Skill System 엔진(SKILL.md 파서와 실행기)이고 최상위 `skills/`와는 별개다.

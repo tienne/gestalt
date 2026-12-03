@@ -21,6 +21,8 @@ export const COLOR_RESOLVER_JS = `function gestaltColorSystem(catalog){
     var colors={},adjust=[];
     function put(role,seed,min){var v=fit(seed,bg,min);colors[role]=v;adjust.push({role:role,seed:seed,value:v,min:min,before:worst(seed,bg),after:worst(v,bg)});return v;}
     colors.background=bg.color;colors.surface=bg.panel;colors.text=bg.ink;colors['text-muted']=bg.muted;colors.border=bg.line;
+    var lift=bg.light?0.7:0.06;var raised=mix(bg.panel,'#FFFFFF',lift);while(lift>0&&Math.min(contrast(bg.ink,raised),contrast(bg.muted,raised))<4.5){lift-=0.01;raised=mix(bg.panel,'#FFFFFF',Math.max(lift,0));}colors['surface-raised']=raised;
+    put('border-strong',mix(bg.line,bg.muted,0.35),3);
     var textSeed=bg.light?(ac.light||ac.dark):ac.dark;var fillSeed=bg.light?(ac.lightFill||ac.dark):ac.dark;
     put('accent-text',textSeed,4.5);var fill=put('accent-fill',fillSeed,3);colors['on-accent']=onFill(fill);
     colors.focus=fill;
@@ -36,5 +38,5 @@ export const COLOR_RESOLVER_JS = `function gestaltColorSystem(catalog){
   function cssVars(theme){var out={};for(var r in theme.colors){if(Object.prototype.hasOwnProperty.call(theme.colors,r))out['--gestalt-color-'+r]=theme.colors[r];}return out;}
   function cssText(theme){var v=cssVars(theme);var parts=[];for(var k in v){if(Object.prototype.hasOwnProperty.call(v,k))parts.push(k+':'+v[k]);}return parts.join(';');}
   function apply(el,theme){var v=cssVars(theme);for(var k in v){if(Object.prototype.hasOwnProperty.call(v,k))el.style.setProperty(k,v[k]);}el.setAttribute('data-gestalt-theme',theme.id);el.setAttribute('data-gestalt-tone',theme.tone);}
-  return {resolve:resolve,has:has,contrast:contrast,mix:mix,cssVars:cssVars,cssText:cssText,apply:apply,catalog:catalog};
+  return {resolve:resolve,has:has,contrast:contrast,mix:mix,onFill:onFill,cssVars:cssVars,cssText:cssText,apply:apply,catalog:catalog};
 }`;

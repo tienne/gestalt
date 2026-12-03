@@ -15,6 +15,8 @@ import {
   checkThemeContrast,
 } from '#design-system/visual/contrast.js';
 import { VISUAL_CSS, defaultThemeCss } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
+import { DOCS_PANE_CSS, componentsPage, tokensPage } from './docs-components.js';
 import { examplesFor, type Example } from './examples.js';
 import { SCREENS, SURVEY, type ScreenEntry } from './inventory.js';
 import { MOTIONS, MOTION_TOKENS } from '#design-system/theme/motion.js';
@@ -66,7 +68,6 @@ a{color:var(--gestalt-color-accent-text)}
 .side nav a:hover{background:var(--gestalt-color-highlight)}
 .side nav .tag{font-size:10px;color:var(--gestalt-color-text-muted);margin-left:4px}
 .menu-btn{display:none}
-.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 main{padding:24px clamp(16px,4vw,48px) 80px;max-width:1080px;min-width:0}
 .page{margin-bottom:56px}
 .page>h2{font-size:26px;margin:0 0 4px}
@@ -314,7 +315,7 @@ function sidebar(): string {
 <label for="q" class="vs-muted" style="font-size:12px">항목 검색</label><input type="search" id="q" placeholder="이름, 목적, ID" autocomplete="off">
 <button type="button" class="btn menu-btn" aria-expanded="false" aria-controls="side-nav">목록</button>
 <p id="q-count" class="sr-only" role="status"></p>
-<nav id="side-nav" aria-label="문서 목록"><h2>시작</h2><ul><li><a href="#overview">개요</a></li><li><a href="#color">색상 실습</a></li><li><a href="#motion">모션 실습</a></li><li><a href="#migration">제품 이행표</a></li></ul>${groups}</nav></aside>`;
+<nav id="side-nav" aria-label="문서 목록"><h2>시작</h2><ul><li><a href="#overview">개요</a></li><li><a href="#color">색상 실습</a></li><li><a href="#motion">모션 실습</a></li><li><a href="#migration">제품 이행표</a></li><li><a href="#tokens">토큰</a></li><li><a href="#components">컴포넌트</a></li></ul>${groups}</nav></aside>`;
 }
 
 /** 페이지 전환과 검색, 색 실습, 모션 토글. 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다 */
@@ -479,6 +480,8 @@ export function buildDocsSite(): DocsSite {
     colorPage(sum),
     motionPage(),
     migrationPage(),
+    tokensPage(),
+    componentsPage(),
     ...CATALOG.map((c) => itemPage(c, motionSpec(c.id))),
   ];
   const html = `<!doctype html>
@@ -488,7 +491,7 @@ export function buildDocsSite(): DocsSite {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Gestalt 시각 시스템</title>
-<style>${defaultThemeCss()}${SITE_CSS}${VISUAL_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}</style>
+<style>${defaultThemeCss()}${UI_CSS}${SITE_CSS}${VISUAL_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}${DOCS_PANE_CSS}</style>
 <script>${themeRuntimeJs(DOCS_STORAGE_KEY)}</script>
 </head>
 <body>

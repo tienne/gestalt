@@ -1,0 +1,357 @@
+import {
+  COMPONENTS,
+  componentTokens,
+  type ComponentEntry,
+  type ComponentState,
+} from '#design-system/visual/catalog.js';
+import { colorCssText, resolveColorTheme } from '#design-system/theme/color.js';
+import { CARD_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { MEDIA_TOKENS, PAPER_TOKENS } from '#design-system/theme/fixed-color.js';
+import { badgeClass, type StatusRole } from '#design-system/theme/status.js';
+import {
+  COMPONENT_TOKENS,
+  DESIGN_TOKENS,
+  FONT_SIZE_STEPS,
+  FONT_TOKENS,
+  GAP_TOKENS,
+  RADIUS_STEPS,
+  RADIUS_TOKENS,
+  SHADOW_TOKENS,
+  SPACE_STEPS,
+  STROKE_TOKENS,
+  TEXT_TOKENS,
+} from '#design-system/theme/tokens.js';
+import { CONTRAST_RULES } from '#design-system/visual/contrast.js';
+import { UI_CSS } from '#design-system/ui/css.js';
+import { disclosureHtml, toggleGroupHtml } from '#design-system/ui/html.js';
+import { esc } from '#design-system/visual/render.js';
+
+/**
+ * 문서 사이트의 토큰 페이지와 컴포넌트 페이지. 견본은 같은 마크업을 라이트와 다크 두 칸에 그리고
+ * 칸마다 다른 테마 변수를 범위로 깐다. 사이트 전체 테마 선택기와 상관없이 두 칸은 늘 종이와 차콜이다.
+ */
+
+export type PaneId = 'light' | 'dark';
+
+const PANES: readonly { id: PaneId; name: string; background: string }[] = [
+  { id: 'light', name: '라이트 (종이)', background: 'paper' },
+  { id: 'dark', name: '다크 (차콜)', background: 'charcoal' },
+];
+
+const paneTheme = (background: string) => resolveColorTheme({ background });
+
+/**
+ * hover와 포커스는 마우스나 키보드가 있어야 보이는 상태라 정지 견본에서는 data 속성으로 같은 규칙을 건다.
+ * 규칙을 손으로 다시 적으면 컴포넌트 CSS와 어긋나서 컴포넌트 CSS에서 해당 규칙만 뽑아 선택자만 바꾼다
+ */
+export function forcedStateCss(css: string): string {
+  return css
+    .split('}')
+    .filter((rule) => /:hover|:focus-visible/.test(rule))
+    .map(
+      (rule) =>
+        `${rule.replace(/:hover/g, '[data-demo-hover]').replace(/:focus-visible/g, '[data-demo-focus]')}}`,
+    )
+    .join('');
+}
+
+export const DOCS_PANE_CSS =
+  PANES.map(
+    (p) =>
+      `.ds-pane-${p.id}{${colorCssText(paneTheme(p.background))};color-scheme:${paneTheme(p.background).tone}}`,
+  ).join('') +
+  `.ds-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--gestalt-gap-stack);margin:var(--gestalt-space-2) 0 var(--gestalt-space-4)}` +
+  `.ds-pane{min-width:0;padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);color:var(--gestalt-color-text)}` +
+  `.ds-pane-name{margin:0 0 var(--gestalt-space-2);font-size:var(--gestalt-text-caption);color:var(--gestalt-color-text-muted)}` +
+  `.ds-pane table.grid thead th{position:static}` +
+  `.ds-states{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-stack);align-items:flex-start}` +
+  `.ds-state{margin:0;display:grid;gap:var(--gestalt-space-1);justify-items:start}` +
+  `.ds-state>figcaption{font-size:var(--gestalt-text-caption);color:var(--gestalt-color-text-muted)}` +
+  `.ds-block{display:grid;gap:var(--gestalt-gap-inline);width:100%}` +
+  `.ds-bar{display:inline-block;height:var(--gestalt-space-2);background:var(--gestalt-color-accent-fill);border-radius:var(--gestalt-radius-sm)}` +
+  `.ds-box{display:inline-block;width:var(--gestalt-space-8);height:var(--gestalt-space-6);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border-strong);background:var(--gestalt-color-surface)}` +
+  `.ds-line{display:block;width:var(--gestalt-space-8);height:var(--gestalt-space-2);overflow:visible}` +
+  `.ds-line line{stroke:currentColor}` +
+  `.ds-backdrop{padding:var(--gestalt-space-4);border-radius:var(--gestalt-radius-card);background:var(--gestalt-dialog-backdrop)}` +
+  `.ds-pane dialog.ui-dialog,.ds-pane .ui-popover-panel{position:static;margin:0}` +
+  `.ds-pane .ui-popover-panel{margin-top:var(--gestalt-space-1)}` +
+  // 문서 사이트의 VISUAL_CSS에는 카드 규칙이 없어서 견본용으로 따로 싣는다
+  CARD_CSS +
+  forcedStateCss(UI_CSS + SHARED_COMPONENT_CSS);
+
+function pair(render: (pane: PaneId) => string): string {
+  return `<div class="ds-pair">${PANES.map(
+    (p) =>
+      `<div class="ds-pane ds-pane-${p.id}" data-pane="${p.id}"><p class="ds-pane-name">${esc(p.name)}</p>${render(p.id)}</div>`,
+  ).join('')}</div>`;
+}
+
+// 토큰 페이지
+
+type SampleKind =
+  | 'space'
+  | 'text'
+  | 'font'
+  | 'radius'
+  | 'shadow'
+  | 'stroke'
+  | 'component'
+  | 'color';
+
+const TOKEN_GROUPS: readonly { title: string; kind: SampleKind; names: readonly string[] }[] = [
+  { title: '간격 primitive', kind: 'space', names: Object.keys(SPACE_STEPS) },
+  { title: '간격 semantic', kind: 'space', names: Object.keys(GAP_TOKENS) },
+  { title: '글자 크기 primitive', kind: 'text', names: Object.keys(FONT_SIZE_STEPS) },
+  { title: '글자 semantic', kind: 'text', names: Object.keys(TEXT_TOKENS) },
+  { title: '글꼴', kind: 'font', names: Object.keys(FONT_TOKENS) },
+  { title: '모서리 primitive', kind: 'radius', names: Object.keys(RADIUS_STEPS) },
+  { title: '모서리 semantic', kind: 'radius', names: Object.keys(RADIUS_TOKENS) },
+  { title: '그림자', kind: 'shadow', names: Object.keys(SHADOW_TOKENS) },
+  { title: '선', kind: 'stroke', names: Object.keys(STROKE_TOKENS) },
+  { title: 'component', kind: 'component', names: Object.keys(COMPONENT_TOKENS) },
+  {
+    title: '바탕이 정해진 고정색',
+    kind: 'color',
+    names: [...Object.keys(PAPER_TOKENS), ...Object.keys(MEDIA_TOKENS)],
+  },
+];
+
+/** 토큰 페이지에 그리는 이름 전부. 검사가 DESIGN_TOKENS와 맞대어 빠진 그룹을 찾는다 */
+export const TOKEN_PAGE_NAMES: readonly string[] = TOKEN_GROUPS.flatMap((g) => g.names);
+
+function componentSample(name: string): string {
+  const v = `var(${name})`;
+  if (name.endsWith('-height'))
+    return `<span class="ds-box" style="height:${v};width:var(--gestalt-space-8)"></span>`;
+  if (name.endsWith('-bg') || name.endsWith('-backdrop'))
+    return `<span class="sw" style="background:${v}"></span>`;
+  if (name.endsWith('-ring'))
+    return `<span class="ds-box" style="outline:${v};outline-offset:var(--gestalt-space-half)"></span>`;
+  if (name.endsWith('-shadow')) return `<span class="ds-box" style="box-shadow:${v}"></span>`;
+  return '';
+}
+
+function tokenSample(kind: SampleKind, name: string): string {
+  const v = `var(${name})`;
+  switch (kind) {
+    case 'space':
+      return `<span class="ds-bar" style="width:${v}"></span>`;
+    case 'text':
+      return `<span style="font-size:${v}">가나다 Aa 123</span>`;
+    case 'font':
+      return `<span style="font-family:${v}">가나다 Aa 0O1l</span>`;
+    case 'radius':
+      return `<span class="ds-box" style="border-radius:${v}"></span>`;
+    case 'shadow':
+      return `<span class="ds-box" style="box-shadow:${v}"></span>`;
+    case 'stroke': {
+      const style = name.includes('dash')
+        ? `stroke-width:var(--gestalt-stroke-base);stroke-dasharray:${v}`
+        : `stroke-width:${v}`;
+      return `<svg class="ds-line" viewBox="0 0 32 8" aria-hidden="true"><line x1="0" y1="4" x2="32" y2="4" style="${style}"/></svg>`;
+    }
+    case 'component':
+      return componentSample(name);
+    case 'color':
+      return `<span class="sw" style="background:${v}"></span>`;
+  }
+}
+
+function tokenTable(group: (typeof TOKEN_GROUPS)[number]): string {
+  const rows = group.names
+    .map(
+      (n) =>
+        `<tr data-token="${esc(n)}"><th scope="row"><code>${esc(n)}</code></th><td><code>${esc(DESIGN_TOKENS[n] ?? '')}</code></td><td>${tokenSample(group.kind, n)}</td></tr>`,
+    )
+    .join('');
+  return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">이름</th><th scope="col">값</th><th scope="col">견본</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function roleTable(pane: PaneId): string {
+  const theme = paneTheme(PANES.find((p) => p.id === pane)!.background);
+  const rows = Object.entries(theme.colors)
+    .map(
+      ([role, value]) =>
+        `<tr><th scope="row"><code>${esc(role)}</code></th><td><span class="sw" style="background:var(--gestalt-color-${esc(role)})"></span>${esc(value)}</td></tr>`,
+    )
+    .join('');
+  return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">값</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+export function tokensPage(): string {
+  const groups = TOKEN_GROUPS.map(
+    (g) => `<h3>${esc(g.title)}</h3>${pair(() => tokenTable(g))}`,
+  ).join('');
+  const rules = CONTRAST_RULES.map(
+    (r) =>
+      `<tr><th scope="row"><code>${esc(r.role)}</code></th><td>${r.on.map((o) => `<code>${esc(o)}</code>`).join(', ')}</td><td>${r.min}:1</td></tr>`,
+  ).join('');
+  return `<section class="page" id="tokens" data-search="토큰 간격 글자 모서리 그림자 선 component tokens" aria-labelledby="h-tokens">
+<h2 id="h-tokens">토큰</h2>
+<p class="lede">primitive는 크기나 숫자 단계 이름이고 화면 코드는 semantic 이름만 읽어요. component 토큰은 화면 여럿이 같은 결정을 되풀이하는 자리에만 둬요. 같은 표를 라이트와 다크에 나란히 그려요.</p>
+${groups}
+<h3>색 역할</h3>
+<p>테마마다 해석기가 값을 정해요. CSS 변수는 <code>--gestalt-color-역할</code>이에요.</p>
+${pair(roleTable)}
+<h3>대비 기준</h3>
+<p>역할마다 어느 바탕 위에서 몇 대비를 넘어야 하는지예요. 글자는 4.5:1, 도형과 선은 3:1이에요.</p>
+<div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">바탕</th><th scope="col">기준</th></tr></thead><tbody>${rules}</tbody></table></div>
+</section>`;
+}
+
+// 컴포넌트 페이지
+
+const STATE_LABEL: Record<ComponentState, string> = {
+  default: '기본',
+  hover: 'hover',
+  focus: '포커스',
+  pressed: '눌림',
+  selected: '선택',
+  open: '열림',
+  disabled: '쓸 수 없음',
+};
+
+const BADGE_LABEL: Record<StatusRole, string> = {
+  neutral: '대기',
+  info: '진행',
+  success: '완료',
+  warning: '주의',
+  danger: '실패',
+};
+
+const BUTTON_STATE: Record<ComponentState, string> = {
+  default: '',
+  hover: ' data-demo-hover',
+  focus: ' data-demo-focus',
+  pressed: ' aria-pressed="true"',
+  selected: '',
+  open: '',
+  disabled: ' aria-disabled="true"',
+};
+
+function stateCell(c: ComponentEntry, state: ComponentState, body: string): string {
+  return `<figure class="ds-state" data-component-state="${c.id}:${state}"><figcaption>${STATE_LABEL[state]}</figcaption>${body}</figure>`;
+}
+
+const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
+  badge: (c) =>
+    stateCell(
+      c,
+      'default',
+      `<span class="ds-states">${(Object.keys(BADGE_LABEL) as StatusRole[])
+        .map((r) => `<span class="${badgeClass(r)}">${BADGE_LABEL[r]}</span>`)
+        .join('')}</span>`,
+    ),
+  card: (c) =>
+    stateCell(
+      c,
+      'default',
+      `<div class="ds-block"><div class="vs-card">기본 카드</div><div class="vs-card is-accent">강조 카드</div><details class="vs-card"><summary>접기 카드</summary><p>열린 내용</p></details></div>`,
+    ) +
+    stateCell(
+      c,
+      'open',
+      `<details class="vs-card" open><summary>접기 카드</summary>열린 내용이에요</details>`,
+    ),
+  table: (c) => {
+    const t = (cls: string) =>
+      `<table class="vs-table${cls}"><thead><tr><th scope="col">이름</th><th scope="col">상태</th></tr></thead><tbody><tr><td>첫 줄</td><td>완료</td></tr><tr><td>둘째 줄</td><td>대기</td></tr></tbody></table>`;
+    return stateCell(
+      c,
+      'default',
+      `<div class="ds-block">${t('')}${t(' is-grid')}${t(' is-compact')}</div>`,
+    );
+  },
+  tabs: (c) => {
+    const tabs = (selected: number) =>
+      `<div class="vs-tabs" role="tablist" aria-label="예시 탭">${['요약', '원문', '노트']
+        .map(
+          (l, i) =>
+            `<button type="button" role="tab" aria-selected="${i === selected ? 'true' : 'false'}">${l}</button>`,
+        )
+        .join('')}</div>`;
+    return stateCell(c, 'default', tabs(-1)) + stateCell(c, 'selected', tabs(0));
+  },
+  button: (c) =>
+    c.states
+      .map((s) =>
+        stateCell(
+          c,
+          s,
+          `<span class="ds-states"><button type="button" class="ui-button"${BUTTON_STATE[s]}>버튼</button><button type="button" class="ui-button is-quiet"${BUTTON_STATE[s]}>조용한 버튼</button></span>`,
+        ),
+      )
+      .join(''),
+  'toggle-group': (c) =>
+    stateCell(
+      c,
+      'default',
+      toggleGroupHtml('보기', [
+        { label: '쪽', pressed: true },
+        { label: '글' },
+        { label: '둘 다' },
+      ]),
+    ),
+  field: (c, pane) =>
+    c.states
+      .map((s) => {
+        const attr = s === 'disabled' ? ' disabled' : BUTTON_STATE[s];
+        const id = `ds-field-${pane}-${s}`;
+        return stateCell(
+          c,
+          s,
+          `<span class="ds-states"><label class="sr-only" for="${id}">예시 입력칸</label><input id="${id}" class="ui-input" placeholder="검색어"${attr}><select class="ui-select" aria-label="예시 선택"${attr}><option>모든 상태</option></select></span>`,
+        );
+      })
+      .join(''),
+  disclosure: (c) =>
+    stateCell(
+      c,
+      'default',
+      `<div class="ds-block">${disclosureHtml('옮긴 칸 보기', '<p>접힌 내용</p>')}${disclosureHtml('원문 표 보기', '<p>접힌 내용</p>', { quiet: true })}</div>`,
+    ) +
+    stateCell(c, 'open', disclosureHtml('옮긴 칸 보기', '<p>열린 내용이에요</p>', { open: true })),
+  popover: (c) =>
+    stateCell(
+      c,
+      'open',
+      `<details class="ui-popover" open><summary class="ui-button">테마</summary><div class="ui-popover-panel">배경과 강조색을 고르는 자리</div></details>`,
+    ),
+  dialog: (c, pane) => {
+    const id = `ds-dialog-${pane}-title`;
+    return stateCell(
+      c,
+      'open',
+      `<div class="ds-backdrop"><dialog class="ui-dialog" open aria-labelledby="${id}"><h4 id="${id}">그림 크게 보기</h4><p>뒷배경은 --gestalt-dialog-backdrop이에요</p><button type="button" class="ui-button ui-dialog-close">닫기</button></dialog></div>`,
+    );
+  },
+  empty: (c) => stateCell(c, 'default', `<p class="ui-empty">아직 열린 PR이 없어요</p>`),
+};
+
+function componentDemo(c: ComponentEntry, pane: PaneId): string {
+  const demo = DEMOS[c.id];
+  // 견본 함수가 없으면 아무것도 안 그려서 검사가 "페이지에 안 그려짐"으로 잡는다
+  if (!demo) return '';
+  return `<div class="ds-states" data-component="${c.id}" data-pane="${pane}">${demo(c, pane)}</div>`;
+}
+
+function componentSection(c: ComponentEntry): string {
+  const origins = c.origins
+    .map((o) => `<li>${esc(o.product)} <code>${esc(o.file)}</code></li>`)
+    .join('');
+  const tokens = componentTokens(c)
+    .map((t) => `<li><code>${esc(t)}</code></li>`)
+    .join('');
+  return `<h3 id="component-${c.id}">${esc(c.name)} <code>.${esc(c.className)}</code></h3>
+<p>${esc(c.purpose)}</p>
+<dl class="meta"><dt>상태</dt><dd>${c.states.map((s) => STATE_LABEL[s]).join(', ')}</dd>${c.variants.length ? `<dt>변형</dt><dd>${c.variants.map(esc).join(', ')}</dd>` : ''}<dt>읽는 토큰</dt><dd><ul class="chips">${tokens}</ul></dd><dt>쓰는 화면</dt><dd><ul>${origins}</ul></dd></dl>
+${pair((pane) => componentDemo(c, pane))}`;
+}
+
+export function componentsPage(): string {
+  return `<section class="page" id="components" data-search="컴포넌트 배지 카드 표 탭 버튼 입력칸 접기 팝오버 대화상자 components" aria-labelledby="h-components">
+<h2 id="h-components">컴포넌트</h2>
+<p class="lede">세 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 쓰는 컴포넌트예요. 상태는 클래스 대신 ARIA 속성으로 만들고 hover와 포커스 견본은 같은 규칙을 data 속성에 걸어 정지 화면에 보여요.</p>
+${COMPONENTS.map(componentSection).join('\n')}
+</section>`;
+}

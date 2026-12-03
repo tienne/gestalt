@@ -156,7 +156,7 @@ describe('D 그림 렌더', () => {
     const html = renderDigestHtml(lensDigest(withWidget(w)), deployTranscript(), {
       source: lensSource(),
     }).html;
-    expect(html).toContain('<span class="w-badge w-badge-D">원문 설명을 그림으로 옮김</span>');
+    expect(html).toContain('<span class="vs-badge w-badge-D">원문 설명을 그림으로 옮김</span>');
     expect(html).toContain('내 수정 커밋 (예시)');
     expect(html).toContain('class="w-ill"');
     const md = renderDigestMarkdown(lensDigest(withWidget(w)), deployTranscript(), {

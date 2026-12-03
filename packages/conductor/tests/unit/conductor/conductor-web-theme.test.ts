@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { renderBrowsePage } from '#conductor/conductor-web/html.js';
+import { jsonForScript, renderBrowsePage } from '#conductor/conductor-web/html.js';
 import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#design-system/theme/theme-color.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
+import { BADGE_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 
 const NONCE = 'test-nonce';
 const html = renderBrowsePage(NONCE, '/state');
@@ -20,7 +22,9 @@ describe('컨덕터 결과 웹 테마', () => {
   });
 
   it('머리줄에 테마 선택기가 있다', () => {
-    expect(html).toMatch(/<header class="top">[\s\S]*<details class="theme-pop">[\s\S]*<\/header>/);
+    expect(html).toMatch(
+      /<header class="top">[\s\S]*<details class="theme-pop ui-popover">[\s\S]*<\/header>/,
+    );
   });
 
   it('결과 웹 고유 규칙에는 원색이 없고 역할 변수만 쓴다', () => {
@@ -28,17 +32,28 @@ describe('컨덕터 결과 웹 테마', () => {
     expect(ownRoot).not.toMatch(/--(?:bg|fg|muted|line|hl):/);
   });
 
-  it('상태 배지는 바탕을 채우지 않고 주문 상태 표의 역할 글자색과 테두리로 구분한다', () => {
-    const rules = [...ownCss.matchAll(/(\.badge[^{]*)\{([^}]*)\}/g)];
-    expect(rules.length).toBe(5);
-    for (const [, , body] of rules) expect(body).not.toMatch(/background/);
-    for (const [status, role] of Object.entries(ORDER_STATUS_ROLE)) {
-      const rule = rules.find(([, sel]) =>
-        sel!.split(',').some((x) => x.trim() === `.badge.${status}`),
-      );
-      if (role === 'neutral') expect(rule, status).toBeUndefined();
-      else expect(rule?.[2], status).toContain(`color:var(--gestalt-color-${role}-text)`);
-    }
+  it('상태 배지는 공통 배지 CSS를 싣고 주문 상태 표에서 역할을 찾는다', () => {
+    expect(ownCss).toContain(BADGE_CSS);
+    expect(ownCss).not.toMatch(/\.badge\b/);
+    expect(html).toContain(`var ROLE = ${jsonForScript(ORDER_STATUS_ROLE)};`);
+    expect(html).toContain("el('span', 'vs-badge vs-badge-' + role, status)");
+  });
+
+  it('인라인 스크립트에 싣는 JSON은 태그를 닫는 꺾쇠와 줄 구분 문자를 이스케이프한다', () => {
+    const out = jsonForScript({ s: '</script>\u2028\u2029' });
+    expect(out).not.toContain('<');
+    expect(out).not.toMatch(/[\u2028\u2029]/);
+    expect(JSON.parse(out)).toEqual({ s: '</script>\u2028\u2029' });
+  });
+
+  it('카드, 표, 탭은 공통 CSS를 싣고 고유 규칙에 모양을 다시 적지 않는다', () => {
+    expect(ownCss).toContain(SHARED_COMPONENT_CSS);
+    const screenOnly = ownCss.replace(SHARED_COMPONENT_CSS, '');
+    expect(screenOnly).not.toMatch(/(?:^|[\s,}])\.card\b/);
+    expect(screenOnly).not.toMatch(/(?:^|[\s,}>])(?:th|td)\s*[,{]/);
+    expect(screenOnly).not.toMatch(/\.tabs\s+a\b/);
+    expect(html).toContain("el('nav', 'tabs vs-tabs')");
+    expect(html).not.toContain("className = 'sel'");
   });
 
   it('선택한 주문과 초점 보고는 바탕 대신 강조선으로 보인다', () => {
@@ -58,6 +73,20 @@ describe('컨덕터 결과 웹 테마', () => {
     expect(ownCss).toMatch(
       /@media \(max-width: 640px\) \{[\s\S]*\.layout \{ flex-direction:column; height:auto; \}/,
     );
+  });
+
+  it('일반 UI CSS를 싣고 버튼과 입력칸은 .ui- 클래스를 쓴다', () => {
+    expect(ownCss).toContain(UI_CSS);
+    // 마우스 초점에서 윤곽선만 끄는 :not(:focus-visible)은 포커스 링 정의가 아니라서 뺀다
+    expect(ownCss.replace(UI_CSS, '').replace(/:not\(:focus-visible\)/g, '')).not.toMatch(
+      /:focus-visible|\.sr-only/,
+    );
+    // 다시 읽기 뒤 초점을 받는 자리라 키보드 초점의 링까지 끄면 안 된다
+    expect(ownCss).toContain('.work-box:focus:not(:focus-visible) { outline:none; }');
+    expect(ownCss).not.toContain('.work-box:focus { outline:none; }');
+    expect(html).toContain("el('button', 'ui-button work-retry', '다시 읽기')");
+    expect(html).toMatch(/id="q"[^>]*class="ui-input"|class="ui-input"[^>]*id="q"/);
+    expect(html).toMatch(/id="f-status"[^>]*class="ui-select"|class="ui-select"[^>]*id="f-status"/);
   });
 
   it('고친 파일 목록과 도는 중 표시에 역할 클래스를 단다', () => {

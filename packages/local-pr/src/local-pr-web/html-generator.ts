@@ -6,6 +6,14 @@ import {
   digestThemeCss,
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
+import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
+import {
+  PR_STATUS_ROLE,
+  PR_VERDICT_ROLE,
+  badgeClass,
+  statusRole,
+} from '#design-system/theme/status.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**
@@ -50,7 +58,7 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <style>${digestThemeCss()}${THEME_POP_CSS}</style>
+  <style>${digestThemeCss()}${THEME_POP_CSS}${UI_CSS}${SHARED_COMPONENT_CSS}</style>
   <script${nonceAttr}>${THEME_BOOT_JS}</script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -63,52 +71,21 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
     }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    /* 어두운 배경 위 브라우저 기본 포커스 링은 거의 안 보인다. 키보드로 훑는 사람이
-       지금 어디 있는지 알아야 한다 */
-    a:focus-visible { outline: 2px solid var(--gestalt-color-focus); outline-offset: 2px; text-decoration: underline; }
+    /* 포커스 링은 UI_CSS가 깐다. 링크는 마우스를 올렸을 때와 같게 밑줄도 띄운다 */
+    a:focus-visible { text-decoration: underline; }
     .topbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
     h1 { font-size: 20px; margin-bottom: 16px; }
     h2 { font-size: 15px; color: var(--muted); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
-    tr:hover td, tr:focus-within td { background: var(--card); }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      background: var(--card);
-      box-shadow: inset 0 0 0 1px currentColor;
-    }
-    /* 상태 글자색은 background와 surface 위에서만 대비가 보장돼서 옅은 상태색 바탕 대신 테두리로 구분한다 */
-    .badge-open { color: var(--gestalt-color-info-text); }
-    .badge-changes_requested { color: var(--gestalt-color-danger-text); }
-    .badge-merged { color: var(--gestalt-color-success-text); }
-    .badge-closed { color: var(--muted); }
-    .badge-approve { color: var(--gestalt-color-success-text); }
-    .badge-request_changes { color: var(--gestalt-color-danger-text); }
-    .badge-comment { color: var(--muted); }
+    table { width: 100%; }
     .meta { color: var(--muted); font-size: 13px; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     /* 빈 상태를 알리는 유일한 문구라 흐린 장식색 말고 대비가 보장되는 보조 글자색을 쓴다 */
-    .empty { color: var(--muted); padding: 40px 0; text-align: center; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 16px 18px;
-      margin-bottom: 12px;
-    }
-    .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+    .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--gestalt-gap-inline); }
     .body-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
     .thread { border-left: 2px solid var(--line); padding-left: 14px; margin-bottom: 18px; }
-    .comment + .comment { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+    .comment + .comment { margin-top: var(--gestalt-gap-stack); padding-top: var(--gestalt-gap-stack); border-top: var(--gestalt-stroke-thin) solid var(--line); }
     .path { font-family: 'JetBrains Mono', 'Fira Code', monospace; color: var(--muted); font-size: 12px; }
     #diff-container { margin-top: 8px; }
-    ul.repos { list-style: none; padding: 0; margin: 0 0 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+    ul.repos { list-style: none; padding: 0; margin: 0 0 16px; display: flex; gap: var(--gestalt-gap-stack); flex-wrap: wrap; }
     ul.repos li { font-size: 13px; }
     @media (max-width: 640px) {
       body { padding: 16px 14px 48px; }
@@ -127,26 +104,6 @@ ${body}
 </html>`;
 }
 
-/**
- * 배지 클래스는 아는 값에서만 고른다.
- *
- * escapeHtml은 공백을 안 건드리므로 값에 공백이 섞이면 class 자리에 다른 클래스가
- * 함께 들어간다. 지금은 타입이 유니온이라 안 나지만 이 값은 디스크의 이벤트를
- * 되감아 만든 것이고 타입은 런타임 보증이 아니다.
- */
-const STATUS_CLASS: Record<string, string> = {
-  open: 'badge-open',
-  changes_requested: 'badge-changes_requested',
-  merged: 'badge-merged',
-  closed: 'badge-closed',
-};
-
-const VERDICT_CLASS: Record<string, string> = {
-  approve: 'badge-approve',
-  request_changes: 'badge-request_changes',
-  comment: 'badge-comment',
-};
-
 /** ISO 원문은 읽기 부담이 크다. datetime 속성에 원본을 남기고 화면에는 짧게 보인다 */
 function formatTime(iso: string): string {
   const at = new Date(iso);
@@ -154,14 +111,19 @@ function formatTime(iso: string): string {
   return at.toISOString().replace('T', ' ').slice(0, 16);
 }
 
+/**
+ * 배지 클래스는 상태 표에 있는 역할에서만 고른다.
+ *
+ * escapeHtml은 공백을 안 건드리므로 값을 class에 그대로 넣으면 공백 뒤에 다른 클래스가
+ * 함께 들어간다. 지금은 타입이 유니온이라 안 나지만 이 값은 디스크의 이벤트를
+ * 되감아 만든 것이고 타입은 런타임 보증이 아니다.
+ */
 function statusBadge(status: string): string {
-  const cls = STATUS_CLASS[status] ?? 'badge-closed';
-  return `<span class="badge ${cls}">${escapeHtml(status)}</span>`;
+  return `<span class="${badgeClass(statusRole(PR_STATUS_ROLE, status))}">${escapeHtml(status)}</span>`;
 }
 
 function verdictBadge(verdict: string): string {
-  const cls = VERDICT_CLASS[verdict] ?? 'badge-comment';
-  return `<span class="badge ${cls}">${escapeHtml(verdict)}</span>`;
+  return `<span class="${badgeClass(statusRole(PR_VERDICT_ROLE, verdict))}">${escapeHtml(verdict)}</span>`;
 }
 
 /**
@@ -333,8 +295,8 @@ export function generatePrListHtml(prs: PullRequest[], repos: RepoTab[] = [], no
   <h1>로컬 PR</h1>
   ${
     prs.length === 0
-      ? '<p class="empty">아직 PR이 없어요</p>'
-      : `<table>
+      ? '<p class="ui-empty">아직 PR이 없어요</p>'
+      : `<table class="vs-table">
     <caption class="sr-only">로컬 PR 목록</caption>
     <thead>
       <tr><th scope="col">ID</th><th scope="col">제목</th><th scope="col">상태</th><th scope="col">라운드</th><th scope="col">미해결</th><th scope="col">작성자</th></tr>
@@ -357,7 +319,7 @@ function renderRounds(pr: PullRequest): string {
           ? '<div class="meta">판정 없음</div>'
           : reviews
               .map(
-                (r: Review) => `<div class="card">
+                (r: Review) => `<div class="vs-card">
         <div class="card-header">
           <strong>${escapeHtml(r.reviewer)}</strong>
           ${verdictBadge(r.verdict)}
@@ -375,7 +337,7 @@ function renderRounds(pr: PullRequest): string {
 
 function renderThreads(pr: PullRequest): string {
   const threads = threadsOf(pr);
-  if (threads.length === 0) return '<p class="empty">코멘트가 없어요</p>';
+  if (threads.length === 0) return '<p class="ui-empty">코멘트가 없어요</p>';
 
   return threads
     .map((thread) => {
@@ -435,7 +397,7 @@ ${HLJS_TOKEN_CSS}</style>
     base ${escapeHtml(pr.baseRef ?? pr.baseSha.slice(0, 8))} &rarr;
     head ${escapeHtml(pr.headRef ?? pr.headSha.slice(0, 8))}
   </p>
-  ${pr.body ? `<div class="card body-text">${escapeHtml(pr.body)}</div>` : ''}
+  ${pr.body ? `<div class="vs-card body-text">${escapeHtml(pr.body)}</div>` : ''}
 
   <h2>Diff</h2>
   <section id="diff-container" role="region" aria-label="변경 내용" aria-busy="true"></section>
@@ -478,7 +440,7 @@ ${HLJS_TOKEN_CSS}</style>
       };
 
       if (!diffString) {
-        target.innerHTML = '<p class="empty">변경 없음</p>';
+        target.innerHTML = '<p class="ui-empty">변경 없음</p>';
         done();
         return;
       }
@@ -489,7 +451,7 @@ ${HLJS_TOKEN_CSS}</style>
         var pre = document.createElement('pre');
         pre.className = 'path';
         pre.textContent = diffString;
-        target.innerHTML = '<p class="empty">diff 렌더러를 못 불러왔어요 — 원본을 그대로 보여드려요</p>';
+        target.innerHTML = '<p class="ui-empty">diff 렌더러를 못 불러왔어요 — 원본을 그대로 보여드려요</p>';
         target.appendChild(pre);
         done();
         return;

@@ -349,9 +349,9 @@ describe('인터랙티브 그림 렌더', () => {
 
   it('구분마다 렌더러가 배지를 붙인다', () => {
     const out = html();
-    expect(out).toContain('<span class="w-badge w-badge-A">원문 표 데이터</span>');
-    expect(out).toContain('<span class="w-badge w-badge-B">설명용, 원문 데이터 아님</span>');
-    expect(out).toContain('<span class="w-badge w-badge-C">AI가 이해한 대로 다시 그림</span>');
+    expect(out).toContain('<span class="vs-badge w-badge-A">원문 표 데이터</span>');
+    expect(out).toContain('<span class="vs-badge w-badge-B">설명용, 원문 데이터 아님</span>');
+    expect(out).toContain('<span class="vs-badge w-badge-C">AI가 이해한 대로 다시 그림</span>');
   });
 
   it('토글 막대는 두 상태를 미리 그리고 값은 원문 칸 글자 그대로다', () => {
@@ -384,8 +384,8 @@ describe('인터랙티브 그림 렌더', () => {
     const w = parsed.value.reports[0]!.sections[1]!.subsections[0]!.widgets![0]!;
     expect('badge' in w).toBe(false);
     const out = renderDigestHtml(parsed.value, lensTranscript(), { source: lensSource() }).html;
-    expect(out).toContain('<span class="w-badge w-badge-B">설명용, 원문 데이터 아님</span>');
-    expect(out).not.toContain('<span class="w-badge w-badge-A">');
+    expect(out).toContain('<span class="vs-badge w-badge-B">설명용, 원문 데이터 아님</span>');
+    expect(out).not.toContain('<span class="vs-badge w-badge-A">');
   });
 
   it('렌더러는 값을 만들지 않는다. 값 글자는 원문 칸 글자뿐이다', () => {

@@ -294,7 +294,7 @@ export const PRESENTATION_STORAGE_KEY = 'gestalt-presentation-color';
 /**
  * 반대 밝기 테마와 계열색 위 글자색을 계산하는 ES5 함수. 브라우저 런타임과 Node(정적 기본값)가 같은 문자열을 실행한다.
  * 계열색에는 짝 글자색이 없어서 배경색과 본문색 중 대비가 큰 쪽을 고른다.
- * 밝은 배경의 중간 밝기 계열색은 둘 다 4.5에 못 미쳐서 그때만 검정이나 흰색으로 내린다.
+ * 밝은 배경의 중간 밝기 계열색은 둘 다 4.5에 못 미쳐서 그때만 해석기의 onFill(채운 면 위 글자색)로 내린다.
  */
 export const PRESENTATION_EXTRA_JS = `function gestaltPresentationVars(sys, t){
   var out = {};
@@ -303,7 +303,7 @@ export const PRESENTATION_EXTRA_JS = `function gestaltPresentationVars(sys, t){
   for (var n = 1; n <= 6; n++) {
     var s = t.colors['series-' + n];
     var on = sys.contrast(s, t.colors.background) >= sys.contrast(s, t.colors.text) ? t.colors.background : t.colors.text;
-    if (sys.contrast(s, on) < 4.5) on = sys.contrast(s, '#000000') >= sys.contrast(s, '#FFFFFF') ? '#000000' : '#FFFFFF';
+    if (sys.contrast(s, on) < 4.5) on = sys.onFill(s);
     out['--gestalt-on-series-' + n] = on;
   }
   return out;

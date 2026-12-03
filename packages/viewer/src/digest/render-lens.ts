@@ -1,3 +1,5 @@
+import { disclosureHtml, toggleGroupHtml } from '#design-system/ui/html.js';
+import { badgeClass, type StatusRole } from '#design-system/theme/status.js';
 import { pdfTextNotices } from './lens-source.js';
 import {
   isCellRef,
@@ -124,7 +126,7 @@ export function evidenceHtml(ev: Evidence, ctx: LensHtmlContext): string {
 
 /** 설명 장치 불릿 앞에 붙는 배지. 모델이 끌 수 없게 렌더러가 붙인다 */
 export function asideBadgeHtml(aside: AsideKind): string {
-  return `<span class="aside-badge">${ASIDE_LABEL[aside]}</span> `;
+  return `<span class="vs-badge aside-badge">${ASIDE_LABEL[aside]}</span> `;
 }
 
 /** 한눈에 보기 아래 먼저 보기. 규칙 줄은 원문 주장이라 출처 칩을 달고 비유 표는 렌더된 위젯을 받는다 */
@@ -140,7 +142,7 @@ export function primerHtml(primer: Primer, analogyHtml: string, ctx: LensHtmlCon
 
 /** 의심 표시는 접지 않고 그 불릿 바로 아래에 둔다. 카드에 넣으면 본문만 읽는 사람이 못 본다 */
 export function doubtHtml(doubt: Doubt, ctx: LensHtmlContext): string {
-  return `<div class="doubt" role="note"><span class="doubt-badge">원문과 어긋남</span> ${ctx.inline(doubt.note)}<span class="ev-list">${doubt.evidence
+  return `<div class="doubt" role="note"><span class="vs-badge vs-badge-warning doubt-badge">원문과 어긋남</span> ${ctx.inline(doubt.note)}<span class="ev-list">${doubt.evidence
     .map((ev) => evidenceHtml(ev, ctx))
     .join('')}</span></div>`;
 }
@@ -167,7 +169,7 @@ function tableGridHtml(table: SourceTable, ctx: LensHtmlContext): string {
           `<${tag} data-cell="${ctx.escape(`${table.id}:${r}:${k}`)}">${ctx.escape(c)}</${tag}>`,
       )
       .join('')}</tr>`;
-  return `<div class="src-grid"><table><thead>${head ? row(head, 'th', 0) : ''}</thead><tbody>${body
+  return `<div class="src-grid"><table class="vs-table is-compact"><thead>${head ? row(head, 'th', 0) : ''}</thead><tbody>${body
     .map((cells, k) => row(cells, 'td', k + 1))
     .join('')}</tbody></table></div>`;
 }
@@ -188,10 +190,10 @@ export function sourceTableHtml(
       : '';
   const noteHtml = note ? `<p class="src-note">${ctx.inline(note)}</p>` : '';
   if (table.grid === 'loose') {
-    return `<figure class="src-table is-loose" id="src-${ctx.escape(table.id)}">${caption}${crop}<details><summary>옮긴 칸 보기(칸 경계가 틀렸을 수 있어요)</summary>${tableGridHtml(table, ctx)}</details>${noteHtml}</figure>`;
+    return `<figure class="src-table is-loose" id="src-${ctx.escape(table.id)}">${caption}${crop}${disclosureHtml('옮긴 칸 보기(칸 경계가 틀렸을 수 있어요)', tableGridHtml(table, ctx), { quiet: true })}${noteHtml}</figure>`;
   }
   const original = crop
-    ? `<details class="src-original"><summary>원문 표 보기</summary>${crop}</details>`
+    ? disclosureHtml('원문 표 보기', crop, { quiet: true, className: 'src-original' })
     : '';
   return `<figure class="src-table" id="src-${ctx.escape(table.id)}">${caption}${tableGridHtml(table, ctx)}${original}${noteHtml}</figure>`;
 }
@@ -238,11 +240,18 @@ export function docPaneHtml(transcript: Transcript, ctx: LensHtmlContext): strin
       ? `<a class="doc-link" href="${ctx.escape(meta.url)}" target="_blank" rel="noopener noreferrer">원문 열기</a>`
       : '';
   // 좁은 화면에서 원문 창은 아래에서 올라오는 시트라 닫는 버튼을 둔다. 넓은 화면에서는 CSS가 숨긴다
-  const close = '<button type="button" class="doc-close" aria-label="원문 창 닫기">닫기</button>';
+  const close =
+    '<button type="button" class="ui-button doc-close" aria-label="원문 창 닫기">닫기</button>';
   // 크롭을 빼면 쪽 그림도 원문 그대로라 함께 빼고 추출 텍스트만 둔다
   const pages = ctx.omitCrops ? [] : (ctx.source?.pages ?? []);
   if (meta.source === 'pdf' && pages.length > 0) {
-    return `<div class="doc-pane" id="doc-pane"><div class="doc-bar" role="group" aria-label="원문 보기"><button type="button" data-view="pages" aria-pressed="true">원문 쪽</button><button type="button" data-view="text" aria-pressed="false">추출 텍스트</button>${link}${close}</div>${status}<div id="doc-pages" class="doc-pages" tabindex="0" role="region" aria-label="원문 쪽">${pages
+    return `<div class="doc-pane" id="doc-pane"><div class="doc-bar">${toggleGroupHtml(
+      '원문 보기',
+      [
+        { label: '원문 쪽', pressed: true, data: { view: 'pages' } },
+        { label: '추출 텍스트', data: { view: 'text' } },
+      ],
+    )}${link}${close}</div>${status}<div id="doc-pages" class="doc-pages" tabindex="0" role="region" aria-label="원문 쪽">${pages
       .map(
         (p) =>
           `<div class="doc-page" data-page="${p.n}" style="aspect-ratio:${p.width}/${p.height}"><img src="${ctx.escape(p.image)}" alt="${p.n}쪽" loading="lazy"><span class="page-no">${p.n}</span></div>`,
@@ -288,6 +297,13 @@ export const CARD_VERDICT_LABEL: Record<CardVerdict, string> = {
   unverifiable: '확인 못함',
 };
 
+const CARD_VERDICT_ROLE: Record<CardVerdict, StatusRole> = {
+  correct: 'success',
+  depends: 'warning',
+  incorrect: 'danger',
+  unverifiable: 'neutral',
+};
+
 const LINEAGE_ROLE_LABEL = {
   foundation: '토대',
   component: '구성 요소',
@@ -320,7 +336,7 @@ export function contextCardHtml(card: ContextCard, ctx: LensHtmlContext): string
   const points = `<ul class="ctx-points">${card.points
     .map((pt) => {
       const badge = pt.verdict
-        ? `<span class="ctx-verdict ctx-verdict-${pt.verdict}">${CARD_VERDICT_LABEL[pt.verdict]}</span> `
+        ? `<span class="${badgeClass(CARD_VERDICT_ROLE[pt.verdict])} ctx-verdict-${pt.verdict}">${CARD_VERDICT_LABEL[pt.verdict]}</span> `
         : '';
       return `<li>${badge}${ctx.inline(pt.text)}${pt.sources.map(ref).join('')}</li>`;
     })
@@ -335,7 +351,11 @@ export function contextCardHtml(card: ContextCard, ctx: LensHtmlContext): string
   const anchor = video
     ? `영상 자리 ${ctx.loc(card.anchor.key)}${ctx.cite(card.anchor)} <small>영상에서 한 말을 바깥 자료로 확인한 카드예요.</small>`
     : `원문 자리 ${ctx.loc(card.anchor.key)}${ctx.cite(card.anchor)} <small>바깥 자료로 쓴 카드예요. 원문 안의 어긋남은 본문 의심 표시에 있어요.</small>`;
-  return `<details class="ctx-card ctx-${card.kind}" id="${ctx.pfx ?? ''}card-${ctx.escape(card.id)}"><summary><span class="ctx-kind">${cardKindLabel(card.kind, video)}</span> ${ctx.escape(card.title)}</summary><p class="ctx-anchor">${anchor}</p>${lineage}${points}${sources}</details>`;
+  return disclosureHtml(
+    `<span class="ctx-kind">${cardKindLabel(card.kind, video)}</span> ${ctx.escape(card.title)}`,
+    `<p class="ctx-anchor">${anchor}</p>${lineage}${points}${sources}`,
+    { className: `ctx-card ctx-${card.kind}`, id: `${ctx.pfx ?? ''}card-${card.id}` },
+  );
 }
 
 /** 노트 경로는 홈 폴더를 ~로 줄여 보인다. 뷰어가 http로 열려서 file 링크는 걸지 않는다 */
@@ -360,76 +380,71 @@ export function sectionContextHtml(
 
 // 색은 공용 테마의 역할 변수만 읽는다. 원문 쪽 그림과 잘라낸 표, 그림은 종이 원본이라 흰 바탕과 쪽 번호 색을 테마와 상관없이 둔다
 export const LENS_CSS = `
-.doc-pane{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.doc-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:.85em;color:var(--muted)}
-.doc-bar button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 10px;cursor:pointer}
-.doc-bar button[aria-pressed="true"]{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.doc-pane{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:8px;background:var(--gestalt-color-background)}
+.doc-bar{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-inline);align-items:center;padding:var(--gestalt-space-2) var(--gestalt-space-3);border-bottom:1px solid var(--line);font-size:.85em;color:var(--muted)}
 .doc-link{margin-left:auto}
-.doc-pages{position:relative;overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:10px;background:var(--chip)}
-.doc-page{position:relative;width:100%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.doc-pages{position:relative;overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:var(--gestalt-gap-stack);background:var(--chip-soft)}
+.doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:var(--gestalt-shadow-raised)}
 .doc-page img{display:block;width:100%;height:100%}
-.page-no{position:absolute;right:6px;bottom:4px;font-size:11px;color:#57534e;background:rgba(255,255,255,.8);padding:0 4px;border-radius:3px}
+.page-no{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--gestalt-color-paper-text-muted);background:color-mix(in srgb,var(--gestalt-color-paper) 80%,transparent);padding:0 4px;border-radius:3px}
 .doc-hl{position:absolute;background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent);outline:2px solid var(--gestalt-color-warning-fill);border-radius:2px;pointer-events:none}
 .doc-hl.is-key{background:color-mix(in srgb,var(--gestalt-color-highlight) 70%,transparent)}
 #script-list li.is-cited{background:var(--hl)}
 #script-list li.u-heading .src{font-weight:700}
 #script-list li.u-caption .src{font-style:italic;color:var(--muted)}
-.loc{border:1px solid var(--line);background:var(--card);color:var(--accent);border-radius:4px;padding:0 5px;font-size:.78em;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.loc{border:1px solid var(--line);background:var(--gestalt-color-background);color:var(--accent);border-radius:4px;padding:0 5px;font-size:.78em;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
 .loc:hover{text-decoration:underline}
-.glance{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px 16px;margin:16px 0}
+.glance{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:6px 16px;margin:16px 0}
 .glance h2{font-size:1em;margin:8px 0}
-.glance dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 8px}
+.glance dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--gestalt-gap-stack);margin:0 0 8px}
 .glance dl>div{border-top:2px solid var(--accent);padding-top:4px}
-.glance .glance-limit{border-top-color:var(--warn)}
+.glance .glance-limit{border-top-color:var(--gestalt-color-danger-text)}
 .glance dt{font-weight:700;font-size:.9em;color:var(--muted)}
 .glance dd{margin:2px 0 0}
-.coverage{display:inline-block;margin:8px 0 0;padding:3px 12px;border-radius:999px;background:var(--chip);font-size:.85em;color:var(--muted)}
+.coverage{display:inline-block;margin:8px 0 0;padding:3px 12px;border-radius:999px;background:var(--chip-soft);font-size:.85em;color:var(--muted)}
 .sec-intro{color:var(--muted);margin:4px 0 8px;font-size:.95em}
-.primer{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px 16px;margin:16px 0}
+.primer{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:6px 16px;margin:16px 0}
 .primer h2{font-size:1em;margin:8px 0}
 .primer-rules{margin:0 0 8px;padding-left:20px}
 .primer-rules li{margin:4px 0}
-li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;padding:2px 8px;margin:4px 0}
-.aside-badge{display:inline-block;font-size:.78em;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:0 8px;margin-right:2px}
-.doubt{margin:6px 0 8px;padding:6px 10px;border-left:3px solid var(--warn);background:var(--hl);border-radius:0 6px 6px 0;font-size:.93em}
-.doubt-badge{display:inline-block;font-size:.78em;font-weight:700;color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:0 8px;margin-right:4px}
+li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line);border-radius:var(--gestalt-radius-card);padding:2px 8px;margin:4px 0}
+/* 곁가지 배지는 상태가 아니라 글의 갈래 표시라 모양만 상태 배지를 따르고 색은 강조색으로 둔다 */
+.aside-badge{color:var(--accent);margin-right:2px}
+.doubt{margin:6px 0 8px;padding:6px 10px;border-left:3px solid var(--gestalt-color-danger-text);background:var(--hl);border-radius:0 var(--gestalt-radius-card) var(--gestalt-radius-card) 0;font-size:.93em}
+.doubt-badge{margin-right:4px}
 .ev-list{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:baseline}
 .ev{font-size:.85em}
 .cell-ref b{color:var(--fg)}
-.limits{border:1px solid var(--warn);border-radius:10px;padding:4px 16px 8px;margin:24px 0;background:var(--card)}
-.limits h2{font-size:1.1em;color:var(--warn)}
+.limits{border:1px solid var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-panel);padding:4px 16px 8px;margin:24px 0;background:var(--gestalt-color-background)}
+.limits h2{font-size:1.1em;color:var(--gestalt-color-danger-text)}
 .limits li{margin:4px 0}
-.src-table,.src-figure{margin:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px}
+.src-table,.src-figure{margin:12px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 12px}
 .src-table figcaption,.src-figure figcaption{font-size:.9em;margin-bottom:6px}
 .src-grid{overflow-x:auto}
-.src-grid table{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
-.src-grid th,.src-grid td{border-bottom:1px solid var(--line);padding:3px 10px;text-align:left;white-space:nowrap}
-.src-grid td.is-ref{background:var(--hl);outline:2px solid var(--warn)}
-.src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
-.src-original summary,.src-table details summary{cursor:pointer;color:var(--muted);font-size:.88em;margin-top:6px}
+.src-grid .vs-table{font-size:.86em;font-variant-numeric:tabular-nums}
+.src-grid th,.src-grid td{text-align:left;white-space:nowrap}
+.src-grid td.is-ref{background:var(--hl);outline:2px solid var(--gestalt-color-danger-text)}
+.src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-paper)}
 .src-note{color:var(--muted);font-size:.9em;margin:6px 0 0}
-.fig-pair{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:10px;align-items:start}
-.page-thumb{position:relative;padding:0;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer;display:block}
+.fig-pair{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:var(--gestalt-gap-stack);align-items:start}
+.page-thumb{position:relative;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--gestalt-color-paper);cursor:pointer;display:block}
 .page-thumb img{display:block;width:100%;height:auto}
 .thumb-hl{position:absolute;outline:2px solid var(--gestalt-color-warning-fill);background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent)}
-.player-audio .player{background:var(--card)}
-.ctx{display:flex;flex-direction:column;gap:8px;margin:16px 0}
-.ctx-card{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--card);padding:6px 12px}
-.ctx-card summary{cursor:pointer;font-weight:600}
-.ctx-kind{display:inline-block;font-size:.75em;font-weight:700;border-radius:999px;padding:0 8px;background:var(--chip);color:var(--muted);margin-right:4px}
-.ctx-counter{border-left-color:var(--warn)}
+.player-audio .player{background:var(--gestalt-color-background)}
+.ctx{display:flex;flex-direction:column;gap:var(--gestalt-gap-inline);margin:16px 0}
+.ctx-card{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
+.ctx-card>summary{font-weight:600}
+.ctx-kind{display:inline-block;font-size:.75em;font-weight:700;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted);margin-right:4px}
+.ctx-counter{border-left-color:var(--gestalt-color-danger-text)}
 .ctx-background{border-left-color:var(--muted)}
-.ctx-verdict{display:inline-block;font-size:.75em;font-weight:700;border:1px solid currentColor;border-radius:999px;padding:0 7px;margin-right:2px;white-space:nowrap}
-.ctx-verdict-correct{color:var(--accent)}
-.ctx-verdict-depends{color:var(--warn)}
-.ctx-verdict-incorrect{color:var(--warn);background:var(--hl)}
-.ctx-verdict-unverifiable{color:var(--muted);border-style:dashed}
+/* 확인 못 한 판정은 아직 빈 자리라 점선 테두리를 둔다 */
+.ctx-verdict-unverifiable{border-style:dashed}
 .ctx-anchor{font-size:.88em;color:var(--muted)}
 .ctx-lineage{border-collapse:collapse;font-size:.86em;margin:6px 0;width:100%}
 .ctx-lineage th,.ctx-lineage td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
 .ctx-ref{color:var(--muted);font-size:.75em}
 .ctx-sources{font-size:.85em;color:var(--muted)}
-.kn-card{border:1px dashed var(--accent);border-radius:8px;background:var(--card);padding:6px 12px}
+.kn-card{border:1px dashed var(--accent);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
 .kn-card blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--line);color:var(--muted)}
 .kn-path{font-size:.8em;margin:0}
 .doc-open,.doc-close{display:none}
@@ -438,10 +453,10 @@ li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;
 .is-doc .layout{display:block}
 .is-doc .side{position:fixed;left:0;right:0;bottom:0;top:auto;height:75vh;z-index:30;padding:0;transform:translateY(100%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s}
 .is-doc.doc-sheet-open .side{transform:none;visibility:visible;transition:transform .25s ease}
-.is-doc .doc-pane{border-radius:14px 14px 0 0;border-bottom:0;box-shadow:0 -8px 32px rgba(0,0,0,.3)}
-.is-doc .doc-close{display:inline-block;margin-left:auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 12px;cursor:pointer}
+.is-doc .doc-pane{border-radius:14px 14px 0 0;border-bottom:0;box-shadow:var(--gestalt-shadow-overlay)}
+.is-doc .doc-close{display:inline-flex;margin-left:auto;border-radius:var(--gestalt-radius-pill)}
 .is-doc .doc-link+.doc-close{margin-left:8px}
-.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:600;font-size:.9em;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer}
+.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:600;font-size:.9em;box-shadow:var(--gestalt-shadow-overlay);cursor:pointer}
 .is-doc.doc-sheet-open .doc-open{display:none}
 .is-doc .main{padding-bottom:96px}
 }

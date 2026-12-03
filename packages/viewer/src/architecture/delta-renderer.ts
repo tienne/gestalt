@@ -385,15 +385,15 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(
 .dl-head h1 { margin: 0; font-size: 18px; font-weight: 700; }
 .dl-sum { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
 .dl-note { margin: 4px 0 0; color: var(--warn); font-size: 13px; }
-.dl-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-3); }
-.dl-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.dl-legend { display: flex; flex-wrap: wrap; gap: var(--gestalt-gap-inline) 16px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-3); }
+.dl-legend li { display: inline-flex; align-items: center; gap: var(--gestalt-gap-inline); }
 .dl-badge { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; line-height: 18px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); }
 .dl-badge.b-removed { border-style: dashed; }
 .dl-scroll { overflow-x: auto; padding: 8px 24px 16px; }
 .dl-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dl-grid { display: grid; gap: 16px; align-items: start; }
 .dl-panel, .dl-ledger { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
-.dl-panel h2, .dl-ledger h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 700; border-bottom: 1px solid var(--border); }
+.dl-panel h2, .dl-ledger h2 { display: flex; align-items: baseline; gap: var(--gestalt-gap-inline); margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 700; border-bottom: 1px solid var(--border); }
 .dl-panel h2 span, .dl-ledger h2 span { font-size: 12px; font-weight: 400; color: var(--text-3); }
 .dl-svg { display: block; width: 100%; height: auto; }
 .dl-lane { fill: var(--lane); stroke: var(--lane-line); stroke-width: 1; }

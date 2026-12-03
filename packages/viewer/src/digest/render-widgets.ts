@@ -1,3 +1,4 @@
+import { toggleGroupHtml } from '#design-system/ui/html.js';
 import type { LensHtmlContext } from './render-lens.js';
 import { mdCell } from './format.js';
 import { mdInline } from './render-blocks.js';
@@ -75,7 +76,14 @@ function toggleBarsHtml(w: Extract<Widget, { kind: 'toggleBars' }>, ctx: LensHtm
         return `<div class="wb-row"><span class="wb-label">${ctx.escape(it.label)}</span>${track}<span class="wb-val"${valueSrc(v, ctx)}>${ctx.escape(valueText(v, ctx))}</span></div>`;
       })
       .join('')}</div>`;
-  return `<div class="w-toggle" role="group" aria-label="조건 바꾸기"><button type="button" data-w-toggle="off" aria-pressed="true">${ctx.escape(w.toggle.off)}</button><button type="button" data-w-toggle="on" aria-pressed="false">${ctx.escape(w.toggle.on)}</button></div>${state('off', false)}${state('on', true)}`;
+  return `${toggleGroupHtml(
+    '조건 바꾸기',
+    [
+      { label: w.toggle.off, pressed: true, data: { 'w-toggle': 'off' } },
+      { label: w.toggle.on, data: { 'w-toggle': 'on' } },
+    ],
+    { className: 'w-toggle' },
+  )}${state('off', false)}${state('on', true)}`;
 }
 
 function heatmapHtml(w: Extract<Widget, { kind: 'heatmap' }>, ctx: LensHtmlContext): string {
@@ -201,7 +209,7 @@ export function widgetHtml(w: Widget, ctx: LensHtmlContext): string {
     fig?.image && !ctx.omitCrops
       ? `<figure class="w-original"><img src="${ctx.escape(fig.image)}" alt="그림 ${ctx.escape(fig.number)} 원문" loading="lazy"><figcaption>원문 그림 ${ctx.escape(fig.number)} ${ctx.loc(fig.unit)}</figcaption></figure>`
       : '';
-  const head = `<p class="w-head"><span class="w-badge w-badge-${badge.cls}">${badge.label}</span> <b>${ctx.escape(w.title)}</b>${ctx.cite(w.cite)}</p>${diffs}${w.caption ? `<p class="w-caption">${ctx.inline(w.caption)}</p>` : ''}`;
+  const head = `<p class="w-head"><span class="vs-badge w-badge-${badge.cls}">${badge.label}</span> <b>${ctx.escape(w.title)}</b>${ctx.cite(w.cite)}</p>${diffs}${w.caption ? `<p class="w-caption">${ctx.inline(w.caption)}</p>` : ''}`;
   const inner = `<div class="w-body">${body}</div>`;
   return `<figure class="widget w-${w.class}" data-widget id="${ctx.pfx ?? ''}w-${ctx.escape(w.id)}">${head}${original ? `<div class="w-pair">${original}${inner}</div>` : inner}</figure>`;
 }
@@ -250,46 +258,44 @@ export function widgetMarkdown(w: Widget, ctx: { cell: (v: WidgetValue) => strin
 }
 
 export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
-.widget{margin:16px 0;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 14px}
+.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px}
 .w-head{margin:0 0 6px}
-.w-badge{display:inline-block;font-size:.75em;font-weight:700;border-radius:999px;padding:1px 9px;border:1px solid currentColor}
+/* 출처 등급은 상태가 아니라 모양만 상태 배지를 따르고 색은 등급마다 둔다 */
 .w-badge-A{color:var(--accent)}
 .w-badge-B{color:var(--muted)}
-.w-badge-C{color:var(--warn)}
+.w-badge-C{color:var(--gestalt-color-danger-text)}
 .w-badge-D{color:var(--fg)}
-.w-badge-analogy{color:var(--warn);border-style:dashed}
+.w-badge-analogy{color:var(--gestalt-color-danger-text);border-style:dashed}
 .w-ill-tag{font-size:.75em;color:var(--muted);border:1px dashed var(--muted);border-radius:4px;padding:0 4px}
 li.w-ill{color:var(--muted)}
 .ws-svg .w-ill circle{stroke-dasharray:3 2;stroke:var(--muted)}
-.w-diffs{font-size:.9em;border-left:3px solid var(--warn);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 6px 6px 0}
+.w-diffs{font-size:.9em;border-left:3px solid var(--gestalt-color-danger-text);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 var(--gestalt-radius-card) var(--gestalt-radius-card) 0}
 .w-diffs ul{margin:2px 0;padding-left:18px}
 .w-caption,.w-legend{color:var(--muted);font-size:.88em;margin:6px 0}
-.w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}
-.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--gestalt-gap-stack);align-items:start}
+.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-paper)}
 .w-original figcaption{font-size:.85em;color:var(--muted)}
-.w-toggle{display:flex;gap:6px;margin:6px 0}
-.w-toggle button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 12px;cursor:pointer}
-.w-toggle button[aria-pressed="true"]{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
-.wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:8px;align-items:center;font-size:.88em;margin:3px 0}
-.wb-track{background:var(--chip);border-radius:3px;height:12px;overflow:hidden}
+.w-toggle{display:flex;margin:var(--gestalt-gap-inline) 0}
+.wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:var(--gestalt-gap-inline);align-items:center;font-size:.88em;margin:3px 0}
+.wb-track{background:var(--chip-soft);border-radius:3px;height:12px;overflow:hidden}
 .wb-bar{display:block;height:100%;background:var(--accent-fill)}
 .wb-neg{display:flex;align-items:center;justify-content:flex-end}
-.wb-neg .wb-bar{background:var(--warn)}
-.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:700;color:var(--warn)}
+.wb-neg .wb-bar{background:var(--gestalt-color-danger-text)}
+.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:700;color:var(--gestalt-color-danger-text)}
 .wb-val{font-variant-numeric:tabular-nums;cursor:pointer}
 .wh-scroll{overflow-x:auto}.wh{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
 .wh th,.wh td{padding:4px 10px;border:1px solid var(--line);text-align:center}
 .wh td{cursor:pointer}
-.ws-range{display:flex;gap:8px;align-items:center;font-size:.9em}
+.ws-range{display:flex;gap:var(--gestalt-gap-inline);align-items:center;font-size:.9em}
 .ws-range input{flex:1;accent-color:var(--accent-fill)}
 .ws-ticks{display:flex;justify-content:space-between;list-style:none;padding:0;margin:0 0 4px;font-size:.75em;color:var(--muted)}
 .ws-step{margin:4px 0;font-size:.9em}
 .ws-svg{display:block;width:100%;max-width:420px;height:auto}
-.ws-svg circle{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
+.ws-svg circle{fill:var(--gestalt-color-background);stroke:var(--accent);stroke-width:1.5}
 .ws-svg text{fill:var(--fg);font-size:11px}
-.ws-svg line.ws-strong{stroke:var(--warn);stroke-width:2.5}
+.ws-svg line.ws-strong{stroke:var(--gestalt-color-danger-text);stroke-width:2.5}
 .ws-svg line.ws-weak{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
-.wba{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.wba{display:grid;grid-template-columns:1fr auto 1fr;gap:var(--gestalt-gap-stack);align-items:center}
 .wba-side{border:1px solid var(--line);border-radius:8px;padding:4px 10px}
 .wba-side h5{margin:4px 0}
 .wba-arrow{font-size:1.4em;color:var(--muted)}

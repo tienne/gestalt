@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { DIALOG_JS } from '#design-system/ui/script.js';
 import { pdfTextNotices } from './lens-source.js';
 import { unitLabel } from './render-lens.js';
 import type { Cite } from './schema.js';
@@ -48,31 +49,27 @@ export function slideDialogHtml(id: string, deck: SlideSource, omitCrops?: boole
     url && /^https?:\/\//.test(url)
       ? ` <a class="slide-open-original" href="${e(url)}" target="_blank" rel="noopener noreferrer">PDF 열기</a>`
       : '';
-  return `<dialog class="slide-dialog" id="${e(id)}" aria-labelledby="${e(id)}-title"><header><h2 id="${e(id)}-title">${e(deck.transcript.meta.title)}</h2><div>${open} <button type="button" class="slide-close" autofocus>닫기</button></div></header>${status}${sections}</dialog>`;
+  return `<dialog class="ui-dialog slide-dialog" id="${e(id)}" aria-labelledby="${e(id)}-title"><header><h2 id="${e(id)}-title">${e(deck.transcript.meta.title)}</h2><div>${open} <button type="button" class="ui-button ui-dialog-close slide-close">닫기</button></div></header>${status}${sections}</dialog>`;
 }
 
 export const SLIDE_CSS = `
-.slide-cite{display:inline-block;margin-inline:.3em;padding:.1em .4em;border:1px solid var(--line);border-radius:.35em;background:var(--card);color:var(--accent);font:inherit;font-size:.8em;cursor:pointer}
-.slide-comparison{margin:.45em 0;padding:.5em .75em;border-inline-start:3px solid var(--accent);background:var(--chip)}
+.slide-cite{display:inline-block;margin-inline:.3em;padding:.1em .4em;border:1px solid var(--line);border-radius:.35em;background:var(--gestalt-color-background);color:var(--accent);font:inherit;font-size:.8em;cursor:pointer}
+.slide-comparison{margin:.45em 0;padding:.5em .75em;border-inline-start:3px solid var(--accent);background:var(--chip-soft)}
 .slide-comparison p{margin:.2em 0}.slide-comparison blockquote{margin:.2em 0 .4em 1em}
-.slide-dialog{width:min(68rem,90vw);max-height:85dvh;padding:1rem;border:1px solid var(--line);border-radius:.6rem;background:var(--bg);color:var(--fg)}
-.slide-dialog::backdrop{background:#0009}
-.slide-dialog header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.slide-dialog{width:min(68rem,90vw);max-height:85dvh}
+.slide-dialog header{display:flex;align-items:center;justify-content:space-between;gap:var(--gestalt-space-4)}
 .slide-dialog img{display:block;width:100%;height:auto;border:1px solid var(--line)}
 .slide-original{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}
 .slide-original ol{padding-inline-start:2rem;margin:0}.slide-original li{padding:.35em}
 .slide-original .is-slide-key{background:var(--hl);outline:2px solid var(--accent);scroll-margin:1rem}
 `;
 
-export const SLIDE_VIEWER_JS = `
+// 대화상자 여닫기는 DIALOG_JS가 맡는다. 영상 요약 뷰어와 같이 실려도 한 번만 돈다
+export const SLIDE_VIEWER_JS = `${DIALOG_JS}
 (function(){
   document.addEventListener('click', async function(event){
     var button = event.target.closest('.slide-cite');
-    if (!button) {
-      var close = event.target.closest('.slide-close');
-      if (close) close.closest('dialog').close();
-      return;
-    }
+    if (!button) return;
     var id = button.dataset.slideSource;
     var deck = document.getElementById(id);
     // 리포트가 뷰어에 바로 들어올 때 새 원문 창이 아직 없으면 그 창만 가져온다.
@@ -100,8 +97,8 @@ export const SLIDE_VIEWER_JS = `
     deck.querySelectorAll('[data-slide-page]').forEach(function(section){ section.hidden = section !== page; });
     deck.querySelectorAll('.is-slide-key').forEach(function(line){ line.classList.remove('is-slide-key'); });
     unit.classList.add('is-slide-key');
-    if (!deck.open) deck.showModal();
-    unit.focus({preventScroll:true});
+    // 처음 초점은 닫기 버튼에 두고 짚은 문단은 강조와 스크롤로 보여 준다
+    window.gestaltDialog.open(deck, button);
     unit.scrollIntoView({block:'nearest'});
   });
 })();

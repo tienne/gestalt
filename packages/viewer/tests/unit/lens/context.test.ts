@@ -144,7 +144,9 @@ describe('카드 렌더', () => {
     r.limits!.push({ text: '카드 줄', evidence: [], card: 'lineage' });
     const html = renderDigestHtml(lensDigest(r), lensTranscript(), { source: lensSource() }).html;
     expect(html).toMatch(/<section class="sec" id="sec-s1">[^]*<aside class="ctx"[^]*<\/section>/);
-    expect(html).toContain('<details class="ctx-card ctx-lineage" id="card-lineage">');
+    expect(html).toContain(
+      '<details class="ui-disclosure ctx-card ctx-lineage" id="card-lineage">',
+    );
     expect(html).toContain(
       'href="https://doi.org/10.1038/s41598-020-79422-8" target="_blank" rel="noopener noreferrer"',
     );
@@ -552,13 +554,15 @@ describe('영상 맥락 카드와 상한', () => {
     const r = lensReport();
     r.cards = [verdictCard()];
     const html = renderDigestHtml(lensDigest(r), lensTranscript(), { source: lensSource() }).html;
-    for (const [v, label] of [
-      ['correct', '맞음'],
-      ['depends', '기준 따라 다름'],
-      ['incorrect', '다름'],
-      ['unverifiable', '확인 못함'],
+    for (const [v, role, label] of [
+      ['correct', 'success', '맞음'],
+      ['depends', 'warning', '기준 따라 다름'],
+      ['incorrect', 'danger', '다름'],
+      ['unverifiable', 'neutral', '확인 못함'],
     ]) {
-      expect(html).toContain(`<span class="ctx-verdict ctx-verdict-${v}">${label}</span>`);
+      expect(html).toContain(
+        `<span class="vs-badge vs-badge-${role} ctx-verdict-${v}">${label}</span>`,
+      );
     }
     expect(html).toContain('알면 좋은 배경');
   });

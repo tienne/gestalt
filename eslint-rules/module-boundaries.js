@@ -5,7 +5,7 @@ import { dirname, relative, resolve, sep } from 'node:path';
 /** 그룹 → src 최상위 디렉토리 */
 export const MODULE_GROUPS = {
   core: ['core', 'utils', 'events', 'resilience', 'llm', 'memory', 'registry', 'gestalt'],
-  'design-system': ['theme', 'visual'],
+  'design-system': ['theme', 'visual', 'ui'],
   engine: [
     'interview',
     'spec',

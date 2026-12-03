@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { DIALOG_JS } from '#design-system/ui/script.js';
 import { VIEWER_LOGIC_JS } from './viewer-logic.js';
 
 // 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다. 바깥 값은 문자열 연결로 끼운다
 export const VIEWER_JS =
   VIEWER_LOGIC_JS +
+  DIALOG_JS +
   `
 (function(){
   var dataEl = document.getElementById('digest-data');
@@ -377,7 +379,7 @@ export const VIEWER_JS =
   function setupPopups(docPane, player) {
     var pop = document.createElement('div');
     pop.id = 'digest-pop';
-    pop.className = 'pop';
+    pop.className = 'ui-popover-panel pop';
     pop.hidden = true;
     pop.tabIndex = -1;
     pop.setAttribute('role', 'dialog');
@@ -1385,26 +1387,28 @@ export const VIEWER_JS =
     wrapShots(document);
     var dialog = document.createElement('dialog');
     dialog.id = 'zoom-dialog';
-    dialog.setAttribute('aria-label', '그림 크게 보기');
+    dialog.className = 'ui-dialog';
+    dialog.setAttribute('aria-labelledby', 'zoom-dialog-title');
+    // 그림이 제목 노릇을 해서 제목 글자는 화면에 띄우지 않고 스크린 리더에만 읽힌다
+    var title = document.createElement('h2');
+    title.id = 'zoom-dialog-title';
+    title.className = 'sr-only';
+    title.textContent = '그림 크게 보기';
     var close = document.createElement('button');
     close.type = 'button';
-    close.className = 'zoom-btn zoom-close';
+    close.className = 'ui-button ui-dialog-close zoom-close';
     close.textContent = '닫기';
     var body = document.createElement('div');
     body.className = 'zoom-body';
+    dialog.appendChild(title);
     dialog.appendChild(close);
     dialog.appendChild(body);
     document.body.appendChild(dialog);
-    var opener = null;
-    close.addEventListener('click', function(){ dialog.close(); });
+    // 닫기 버튼과 뒷배경, 초점 돌려주기는 DIALOG_JS가 맡는다. 노드를 눌러 영상으로 가는 것만 여기서 닫는다
     dialog.addEventListener('click', function(ev){
-      if (ev.target === dialog) dialog.close();
-      else if (ev.target.closest && ev.target.closest('[data-sec], [data-unit]')) dialog.close();
+      if (ev.target !== dialog && ev.target.closest && ev.target.closest('[data-sec], [data-unit]')) dialog.close();
     });
-    dialog.addEventListener('close', function(){
-      body.textContent = '';
-      if (opener) opener.focus();
-    });
+    dialog.addEventListener('close', function(){ body.textContent = ''; });
     document.addEventListener('click', function(ev){
       var btn = ev.target.closest ? ev.target.closest('[data-zoom]') : null;
       if (!btn || typeof dialog.showModal !== 'function') return;
@@ -1417,8 +1421,7 @@ export const VIEWER_JS =
       // 이미 화면에 뜬 사진의 복제본이라 지연 로딩이 필요 없다
       if (copy.removeAttribute) copy.removeAttribute('loading');
       body.appendChild(copy);
-      opener = btn;
-      dialog.showModal();
+      window.gestaltDialog.open(dialog, btn);
     });
     return { isOpen: function(){ return dialog.open; }, wrap: wrapShots };
   }

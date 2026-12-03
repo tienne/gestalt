@@ -1,4 +1,11 @@
-import { CATALOG, catalogById } from '#design-system/visual/catalog.js';
+import {
+  CATALOG,
+  COMPONENTS,
+  catalogById,
+  componentTokens,
+} from '#design-system/visual/catalog.js';
+import { DESIGN_TOKENS } from '#design-system/theme/tokens.js';
+import { TOKEN_PAGE_NAMES } from './docs-components.js';
 import { ACCENT_PRESETS, BACKGROUND_PRESETS, STATUS_CUES } from '#design-system/theme/color.js';
 import { checkAllThemes } from '#design-system/visual/contrast.js';
 import { buildDocsSite } from './docs-site.js';
@@ -30,6 +37,49 @@ export function statusBadgeProblems(html: string): string[] {
     .map((k) => `상태 ${k}가 문서에 안 보임`);
 }
 
+const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+/**
+ * 토큰 페이지 검사. 토큰마다 라이트와 다크 두 칸에 한 줄씩 그려야 하고
+ * 토큰 페이지 목록이 DESIGN_TOKENS와 어긋나면 새 토큰이 문서에서 빠진 것이다
+ */
+export function tokenPageProblems(html: string): string[] {
+  const problems: string[] = [];
+  const listed = new Set(TOKEN_PAGE_NAMES);
+  for (const name of Object.keys(DESIGN_TOKENS)) {
+    if (!listed.has(name)) problems.push(`토큰 ${name}: 토큰 페이지 목록에 없음`);
+    else if (count(html, `data-token="${name}"`) < 2)
+      problems.push(`토큰 ${name}: 라이트와 다크 양쪽에 안 그려짐`);
+  }
+  for (const name of listed)
+    if (!(name in DESIGN_TOKENS)) problems.push(`토큰 ${name}: DESIGN_TOKENS에 없는 이름`);
+  return problems;
+}
+
+/**
+ * 컴포넌트 페이지 검사. 컴포넌트마다 라이트와 다크 칸에 견본이 있고 적어 둔 상태가 칸마다 하나씩 그려져야 한다.
+ * 컴포넌트 CSS가 읽는 토큰은 DESIGN_TOKENS나 색 역할이어야 한다
+ */
+export function componentPageProblems(html: string): string[] {
+  const problems: string[] = [];
+  for (const c of COMPONENTS) {
+    const light = html.includes(`data-component="${c.id}" data-pane="light"`);
+    const dark = html.includes(`data-component="${c.id}" data-pane="dark"`);
+    if (!light && !dark) problems.push(`${c.id}: 컴포넌트 페이지에 안 그려짐`);
+    else if (!dark) problems.push(`${c.id}: 라이트에만 그려짐`);
+    else if (!light) problems.push(`${c.id}: 다크에만 그려짐`);
+    for (const s of c.states)
+      if (count(html, `data-component-state="${c.id}:${s}"`) < 2)
+        problems.push(`${c.id}: 상태 ${s} 견본이 두 칸에 다 없음`);
+    const tokens = componentTokens(c);
+    if (!tokens.length) problems.push(`${c.id}: 읽는 토큰 없음`);
+    for (const t of tokens)
+      if (!(t in DESIGN_TOKENS) && !t.startsWith('--gestalt-color-'))
+        problems.push(`${c.id}: 정의 없는 토큰 ${t}`);
+  }
+  return problems;
+}
+
 export function verifyVisualSystem(): VerifyReport {
   const problems: string[] = [];
   const site = buildDocsSite();
@@ -48,7 +98,7 @@ export function verifyVisualSystem(): VerifyReport {
       if (!MOTIONS.some((x) => x.id === m)) problems.push(`${c.id}: 모션 ${m} 정의 없음`);
     if (!c.purpose || !c.data.length) problems.push(`${c.id}: 목적이나 데이터 필드 비어 있음`);
   }
-  for (const id of ['overview', 'color', 'motion', 'migration'])
+  for (const id of ['overview', 'color', 'motion', 'migration', 'tokens', 'components'])
     if (!rendered.has(id)) problems.push(`문서 ${id} 페이지 없음`);
 
   for (const m of MOTIONS) {
@@ -64,6 +114,8 @@ export function verifyVisualSystem(): VerifyReport {
     problems.push(`대비 실패 ${f.id} ${f.role}/${f.on} ${f.ratio.toFixed(2)} < ${f.min}`);
 
   problems.push(...statusBadgeProblems(site.html));
+  problems.push(...tokenPageProblems(site.html));
+  problems.push(...componentPageProblems(site.html));
 
   const surveyIds = new Set(SURVEY.map((s) => s.id));
   for (const s of SCREENS) {

@@ -298,7 +298,7 @@ describe('renderViewerHtml', () => {
     expect(tags.length).toBeGreaterThanOrEqual(4);
     for (const tag of tags) expect(tag).toMatch(/ nonce="abc">$/);
     expect(html).toContain('gestaltDigestTheme');
-    expect(html).toContain('class="theme-pop"');
+    expect(html).toContain('class="theme-pop ui-popover"');
     // 인라인 이벤트 속성과 style 속성은 nonce로 못 풀어서 CSP에 막힌다
     expect(html).not.toMatch(/\son[a-z]+="/);
     expect(html).not.toMatch(/\sstyle="/);

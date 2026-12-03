@@ -168,10 +168,10 @@ describe('설명 장치 렌더', () => {
   it('비유, 예시 배지를 렌더러가 붙이고 바탕을 바꾼다', () => {
     const html = renderDigestHtml(lensDigest(easyReport()), deployTranscript(), opts).html;
     expect(html).toContain(
-      '<li class="aside aside-analogy"><span class="aside-badge">비유</span> ',
+      '<li class="aside aside-analogy"><span class="vs-badge aside-badge">비유</span> ',
     );
     expect(html).toContain(
-      '<li class="aside aside-example"><span class="aside-badge">예시</span> ',
+      '<li class="aside aside-example"><span class="vs-badge aside-badge">예시</span> ',
     );
   });
 
@@ -183,7 +183,7 @@ describe('설명 장치 렌더', () => {
     expect(primer).toBeGreaterThan(glance);
     const block = html.slice(primer, html.indexOf('</section>', primer));
     expect(block).toContain('data-cell="table-4:1:1"');
-    expect(html.slice(primer)).toContain('<span class="w-badge w-badge-analogy">');
+    expect(html.slice(primer)).toContain('<span class="vs-badge w-badge-analogy">');
   });
 
   it('마크다운에도 배지와 먼저 보기를 낸다', () => {

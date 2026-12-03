@@ -233,7 +233,8 @@ export function cycleHuman(d: { steps: string[]; human: number; source?: Source 
     from: `s${i}`,
     to: `s${(i + 1) % n}`,
     at: i === n - 1 ? 2 : 1,
-    dashed: i === n - 1,
+    // 닫는 선은 점선 대신 라벨로 알린다. 점선은 빈 자리 뜻에만 쓴다
+    ...(i === n - 1 ? { label: '다시' } : {}),
   }));
   return nodeGraph(
     {

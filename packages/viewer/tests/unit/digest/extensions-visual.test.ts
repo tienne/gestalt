@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -374,9 +375,18 @@ describe('시각 블록 렌더', () => {
     renderDigestHtml(withExt(flashcards(), quiz(), mindmap(), commentsExt()), sampleTranscript())
       .html;
 
+  it('카드와 표는 공통 CSS를 싣고 화면 CSS에 모양을 다시 적지 않는다', () => {
+    const out = html();
+    expect(out).toContain(SHARED_COMPONENT_CSS);
+    const css = out.replace(SHARED_COMPONENT_CSS, '');
+    expect(css).not.toMatch(/(?:^|[\s,}>])\.card\s*\{/);
+    expect(css).not.toMatch(/\.tabs \[role="tab"\]\{[^}]*(?:border|padding)/);
+    expect(css).not.toMatch(/\.src-grid (?:th|td)[^{]*\{[^}]*(?:border|padding)/);
+  });
+
   it('카드, 퀴즈, 마인드맵, 댓글을 그린다', () => {
     const out = html();
-    expect(out).toContain('<details class="card">');
+    expect(out).toContain('<div class="cards vs-cards"><details class="vs-card">');
     expect(out).toMatch(/<fieldset class="quiz-q" data-answer="0">/);
     expect(out).toMatch(/<input type="radio" name="[^"]+-b0-q0"/);
     expect(out).toMatch(
