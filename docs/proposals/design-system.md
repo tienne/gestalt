@@ -135,7 +135,7 @@
 - 카드를 쓰는 기준이 없어서 같은 카드가 화면마다 다르다. 모서리는 영상 요약 10px(`render-html.ts:721`), 로컬 PR 8px(`html-generator.ts:98`), 컨덕터 8px(`html.ts:121`)이고 바탕은 영상 요약과 로컬 PR만 `--card`를 칠한다.
 - 경계가 이중이다. 컨덕터 카드 본문은 카드 테두리 안에 `border-top`을 한 번 더 긋는다(`html.ts:125`). 로컬 PR 스레드는 왼쪽 선(`html-generator.ts:107`)과 댓글 사이 점선(`:108`)을 같이 쓴다.
 
-제안 토큰(primitive): `--gestalt-radius-sm`(4px), `-md`(8px), `-lg`(12px), `-full`(999px). 화면이 읽는 semantic은 역할 이름으로 `--gestalt-radius-control`(sm), `-card`(md), `-panel`(lg), `-overlay`(lg), `-pill`(full) 다섯을 둔다. panel과 overlay는 값이 같지만 뜻이 다르다. overlay는 대화상자와 팝오버처럼 한 번 더 뜬 것에만 쓰고 그 밖에 12px 모서리를 쓰는 묶음 상자(렌즈의 요약 상자, 구조도 안내 상자 같은 자리)는 panel을 읽는다. 지금 쓰는 14개 값 중 8px(49번), 6px(39번), 10px(34번), 4px(25번), 999px(23번)이 대부분이라 6px은 `md`(8px)로, 10px은 `lg`(12px)로 붙인다([정한 것](#정한-것) 2번).
+제안 토큰(primitive): `--gestalt-radius-sm`(4px), `-md`(8px), `-lg`(12px), `-full`(999px). 화면이 읽는 semantic은 역할 이름으로 `--gestalt-radius-control`(sm), `-card`(md), `-panel`(lg), `-overlay`(lg), `-pill`(full) 다섯을 둔다. semantic은 값을 먼저, 역할을 그다음에 고른다. [정한 것](#정한-것) 2번 규칙으로 primitive 단계를 고른 뒤 그 단계를 가리키는 semantic 중에서 역할로 고른다. sm은 control, md는 card, full은 pill이다. lg는 대화상자와 팝오버처럼 한 번 더 뜬 것이면 overlay, 아니면 panel이다. panel과 overlay는 값이 같고 쓰는 자리만 다르다. 지금 쓰는 14개 값 중 8px(49번), 6px(39번), 10px(34번), 4px(25번), 999px(23번)이 대부분이라 6px은 `md`(8px)로, 10px은 `lg`(12px)로 붙인다([정한 것](#정한-것) 2번).
 
 ### 2. 토큰 층
 
@@ -273,7 +273,7 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 
 #### 토큰과 잇기
 
-컴포넌트는 2절의 semantic 토큰을 읽고 숫자를 직접 적지 않는다. 2절에서 space 단계를 바로 읽게 둔 자리(안쪽 여백인 padding과 margin, semantic 이름이 없는 gap, 크기, 오프셋)는 예외다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다. 모서리는 semantic에 이미 역할 이름(`--gestalt-radius-control`, `-card`, `-panel`, `-overlay`, `-pill`)이 있어서 component 토큰을 따로 두지 않는다. 버튼과 입력칸, 선택은 `--gestalt-radius-control`을, 대화상자와 팝오버는 `--gestalt-radius-overlay`를 바로 읽는다. 카드는 `-card`를, 그 밖의 묶음 상자는 `-panel`을, 배지 같은 알약 모양은 `-pill`을 읽는다.
+컴포넌트는 2절의 semantic 토큰을 읽고 숫자를 직접 적지 않는다. 2절에서 space 단계를 바로 읽게 둔 자리(안쪽 여백인 padding과 margin, semantic 이름이 없는 gap, 크기, 오프셋)는 예외다. 화면 여럿이 같은 결정을 되풀이하는 자리만 component 토큰으로 둔다. 모서리는 semantic에 이미 역할 이름(`--gestalt-radius-control`, `-card`, `-panel`, `-overlay`, `-pill`)이 있어서 component 토큰을 따로 두지 않는다. 버튼과 입력칸, 선택은 `--gestalt-radius-control`을, 대화상자와 팝오버는 `--gestalt-radius-overlay`를 바로 읽는다. 그 밖의 자리는 [1절](#1-지각-원리와-토큰)의 순서대로 고른다. 먼저 [정한 것](#정한-것) 2번 규칙으로 primitive 단계를 고르고 그 단계를 가리키는 semantic 중에서 역할로 고른다. 그래서 6px과 8px 묶음 상자는 md 단계라 `-card`를 읽는다. 12px 묶음 상자는 lg 단계에 떠 있지 않으니 `-panel`을 읽는다.
 
 | component 토큰                 | 값                                          | 쓰는 곳                                                         |
 | ------------------------------ | ------------------------------------------- | --------------------------------------------------------------- |
@@ -361,7 +361,7 @@ hex 변화는 6자리와 6자리 밖 값을 합친 개수다. 1번에서 161개(
 처음 제안서에서 열린 질문으로 남겼던 것을 아래처럼 정했다.
 
 1. **범주색은 해석기에 넣지 않는다.** 라이트, 다크 두 벌 고정값으로 두고 `contrast.ts`에 대비 검사를 건다. 구조도는 204벌 테마를 다 쓰지 않고 해석기에 넣으면 정적 HTML마다 실리는 `THEME_BOOT_JS`(`theme-color.ts:45`)가 커진다. 대비 검사가 4번 PR에 같이 들어가서 기준을 못 넘는 색은 그 PR에서 고친다.
-2. **단계 밖의 값은 가장 가까운 단계로 붙이고 두 단계 한가운데면 위 단계로 간다.** `gap`과 모서리 모두 6px은 8px로, 10px은 12px로 간다(`spaceStepFor`, `theme/tokens.ts`). 모서리는 lg(12px)와 full(999px) 사이 값을 lg로 붙이고 999px과 50%는 그대로 full과 원으로 둔다. full은 알약 모양을 뜻하는 단계라 거리로 고르지 않는다. 대신 모서리 값이 요소 높이의 절반 이상이면 거리와 상관없이 pill로 간다. 높이 20px 배지에 10px 모서리를 준 자리는 이미 알약 모양이라서다(구조도 `html-theme.ts`의 `.badge`, `.bp-more`, `.sw-b`). 단계를 더 두지 않는다. 화면이 1~2px씩 바뀌므로 화면이 바뀌는 PR은 전후 스크린샷을 붙인다([8. 실행 순서](#8-실행-순서)).
+2. **단계 밖의 값은 가장 가까운 단계로 붙이고 두 단계 한가운데면 위 단계로 간다.** `gap`과 모서리 모두 6px은 8px로, 10px은 12px로 간다(`spaceStepFor`, `theme/tokens.ts`). 모서리는 lg(12px)와 full(999px) 사이 값을 lg로 붙이고 999px과 50%는 그대로 full과 원으로 둔다. full은 알약 모양을 뜻하는 단계라 거리로 고르지 않는다. 대신 모서리 값이 요소 높이의 절반 이상이면 거리와 상관없이 pill로 간다. 높이 20px 배지에 10px 모서리를 준 자리는 이미 알약 모양이라서다(구조도 `html-theme.ts`의 `.badge`, `.bp-more`, `.sw-b`). 이 규칙은 primitive 단계만 고른다. 단계를 고른 뒤 어느 semantic 이름을 읽을지는 역할로 정한다([1절](#1-지각-원리와-토큰)의 모서리 문단). 단계를 더 두지 않는다. 화면이 1~2px씩 바뀌므로 화면이 바뀌는 PR은 전후 스크린샷을 붙인다([8. 실행 순서](#8-실행-순서)).
 3. **문서 사이트는 viewer에 그대로 둔다.** 토큰과 컴포넌트 페이지만 design-system으로 옮기면 사이트가 두 패키지로 갈린다. `docs-site.ts`에 페이지를 더한다.
 4. **범주색 PR은 4번 그대로 둔다.** hex가 가장 많이 줄어드는 PR이고 해석기 `onFill`(3번) 뒤에 와야 채운 브릭 위 글자를 같이 옮길 수 있다.
 5. **점선은 "빈 자리" 하나로 쓴다.** 사람 단계 노드(`.vs-node.is-human`)와 그 모양을 쓰는 조합(`cycleHuman`, `render-combo.ts:215`)은 기호와 라벨로 바꾼다. 6번 PR에서 한다.
