@@ -1042,7 +1042,7 @@ running, waiting-gate, escalated ── PR CLOSED(머지 없음) ──▶ cance
 
 - 워커가 사람 답이 필요한 게이트를 열어 둔 채 `--status done`을 보고하면 `done` 대신 `escalated`로 둔다. `waiting-gate`가 아니라 `escalated`인 건 워커가 이미 끝나 슬롯을 비워야 하기 때문이다. 게이트를 승인하면 머지 전 주문은 `queued`로 돌아가 다시 띄운 워커가 승인받은 일을 잇는다. 이미 머지된 주문은 `merged`로 돌아가 정산을 탄다. 거절하면 머지 전 주문은 `cancelled`, 머지된 주문은 `escalated`로 남는다. `--merged`와 함께 왔으면 `mergedAt`과 지라 전환은 그대로 남긴다.
 - 머지 게이트를 둔 채 워커가 `--merged`로 보고하면 게이트를 닫고 tick 출력의 `warnings`에 한 줄 남긴다. 머지 승인 없이 머지했다는 뜻이라 사람이 확인할 자리다.
-- 계획 자식이 다시 띄워도 실패해 열린 `no-procedure` 게이트는 승인하면 그 자식을 `queued`로 돌려 한 번 더 띄우고 거절하면 그 자식과 부모, 아직 `queued`인 형제 자식을 함께 취소한다. 이미 돌고 있는 형제는 건드리지 않는다. 자세한 흐름은 [계획 쪼개기](#계획-쪼개기)에 있다.
+- 계획 자식이 다시 띄워도 실패하면 `no-procedure` 게이트가 열린다. 승인하면 그 자식을 `queued`로 돌려 한 번 더 띄우고 거절하면 그 자식과 부모, 아직 `queued`인 형제 자식을 함께 취소한다. 이미 돌고 있는 형제는 건드리지 않는다. 자세한 흐름은 [계획 쪼개기](#계획-쪼개기)에 있다.
 - `order cancel`은 `rejected`, `take-over`는 `taken-over`로 열린 게이트를 닫는다. 사람이 주문 자체를 정리한 경우라 `superseded`와 구분한다.
 - tick은 결과 반영 뒤, 머지 뒤 처리 앞에서 끝난 주문에 남은 열린 게이트를 한 번 더 훑는다. 위 규칙이 생기기 전에 쌓인 게이트나 다른 경로로 끝난 주문이 대상이다. `failed`, `cancelled`, `parked` 주문의 게이트는 다 `superseded`로 닫는다. `merged`, `done` 주문은 위 표대로 나눠 사람 답이 남으면 `escalated`로 올린다. 닫거나 올린 게이트는 tick 출력의 `warnings`와 `escalated`에 실린다.
 
