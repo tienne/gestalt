@@ -105,7 +105,7 @@ section > h2 { font-size:16px; border-bottom:1px solid var(--line); padding-bott
 .md h1, .md h2, .md h3, .md h4 { font-size:15px; margin:12px 0 4px; border:0; padding:0; }
 .md p, .md ul, .md ol { margin:4px 0; }
 .vs-card.focus { outline:var(--gestalt-focus-ring); }
-.work-box:focus { outline:none; }
+.work-box:focus:not(:focus-visible) { outline:none; }
 .body { overflow-wrap:anywhere; }
 .body pre { background:var(--code); padding:10px; border-radius:6px; overflow:auto; }
 .body code { background:var(--code); padding:0 3px; border-radius:3px; }

@@ -70,7 +70,13 @@ describe('컨덕터 결과 웹 테마', () => {
 
   it('일반 UI CSS를 싣고 버튼과 입력칸은 .ui- 클래스를 쓴다', () => {
     expect(ownCss).toContain(UI_CSS);
-    expect(ownCss.replace(UI_CSS, '')).not.toMatch(/:focus-visible|\.sr-only/);
+    // 마우스 초점에서 윤곽선만 끄는 :not(:focus-visible)은 포커스 링 정의가 아니라서 뺀다
+    expect(ownCss.replace(UI_CSS, '').replace(/:not\(:focus-visible\)/g, '')).not.toMatch(
+      /:focus-visible|\.sr-only/,
+    );
+    // 다시 읽기 뒤 초점을 받는 자리라 키보드 초점의 링까지 끄면 안 된다
+    expect(ownCss).toContain('.work-box:focus:not(:focus-visible) { outline:none; }');
+    expect(ownCss).not.toContain('.work-box:focus { outline:none; }');
     expect(html).toContain("el('button', 'ui-button work-retry', '다시 읽기')");
     expect(html).toMatch(/id="q"[^>]*class="ui-input"|class="ui-input"[^>]*id="q"/);
     expect(html).toMatch(/id="f-status"[^>]*class="ui-select"|class="ui-select"[^>]*id="f-status"/);
