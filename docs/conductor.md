@@ -938,6 +938,8 @@ tick 마지막 단계는 `finished`나 `failed` 워커를 거두고 `released`�
 | `auth`, `account-switch`         | `~/.gestalt/conductor.json`의 `accounts`에 적힌 레포만 그 계정으로 맞춘다. 없으면 사람에게                                                                                             |
 | `other`                          | 사람에게 (`no-procedure`)                                                                                                                                                              |
 
+표에 없는 종류(`--need blocked` 같은 값)를 보내면 보고 명령이 결과를 받지 않는다. 거절 메시지에 받은 값과 위 표의 종류를 함께 적어서 워커가 맞는 값으로 다시 보낼 수 있다. 워커 지시서에는 종류 목록을 따로 싣지 않는다.
+
 사람에게 가는 자리는 확인 자리(gate)로 열리고 그 주문은 `waiting-gate`가 된다. `gestalt conductor gate resolve`로 종료하면 결정이 그 워커에 바로 전달된다. bypass로 넘긴 일은 저장소에 기록만 남고 컨덕터가 모아서 사후 보고한다. `gestalt conductor status`가 주문마다 bypass 내역을 붙여 보여 주고 주문에 묶이지 않은 것은 `unassignedBypasses`로 따로 싣는다. 끝난 주문까지 보려면 `--all`을 붙인다.
 
 ### 워커 안의 ship 승인 단계

@@ -4,6 +4,7 @@ import { normalizePrRef } from './pr-ref.js';
 import {
   isNeedKind,
   isApprovalStep,
+  NEED_KINDS,
   isStopReason,
   isWorkerId,
   REPORT_STATUSES,
@@ -148,7 +149,12 @@ export function parseWorkerReport(raw: unknown, maxChars: number): WorkerReport 
         if (typeof step === 'string' && isApprovalStep(step)) report.need.step = step;
         else problems.push(`need.step을 모르겠어요: ${String(step).slice(0, 80)}`);
       }
-    } else problems.push('need.kind를 모르겠어요');
+    } else {
+      // 워커가 없는 종류(blocked 등)를 지어 보내면 고를 값을 몰라 같은 실수를 되풀이한다. 지시서마다 목록을 싣는 대신 거절할 때만 보여 준다
+      problems.push(
+        `need.kind를 모르겠어요: ${String(n?.['kind']).slice(0, 80)}. 쓸 수 있는 종류: ${NEED_KINDS.join(', ')}`,
+      );
+    }
   }
   const wait = r['wait'];
   if (wait !== undefined && status !== 'waiting')
