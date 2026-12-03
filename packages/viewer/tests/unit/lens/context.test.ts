@@ -144,7 +144,9 @@ describe('카드 렌더', () => {
     r.limits!.push({ text: '카드 줄', evidence: [], card: 'lineage' });
     const html = renderDigestHtml(lensDigest(r), lensTranscript(), { source: lensSource() }).html;
     expect(html).toMatch(/<section class="sec" id="sec-s1">[^]*<aside class="ctx"[^]*<\/section>/);
-    expect(html).toContain('<details class="ctx-card ctx-lineage" id="card-lineage">');
+    expect(html).toContain(
+      '<details class="ui-disclosure ctx-card ctx-lineage" id="card-lineage">',
+    );
     expect(html).toContain(
       'href="https://doi.org/10.1038/s41598-020-79422-8" target="_blank" rel="noopener noreferrer"',
     );

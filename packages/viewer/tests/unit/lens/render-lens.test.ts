@@ -71,7 +71,9 @@ describe('읽기 렌즈 뷰어', () => {
     source.tables[0]!.grid = 'loose';
     const out = renderDigestHtml(lensDigest(), lensTranscript(), { source }).html;
     expect(out).toContain('class="src-table is-loose"');
-    expect(out).toMatch(/is-loose[^]*?<img class="src-crop"[^]*?<details>/);
+    expect(out).toMatch(
+      /is-loose[^]*?<img class="src-crop"[^]*?<details class="ui-disclosure is-quiet">/,
+    );
   });
 
   it('원문 그림은 크롭과 쪽 썸네일을 나란히 두고 그림 자리를 칠한다', () => {

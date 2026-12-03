@@ -22,7 +22,9 @@ describe('컨덕터 결과 웹 테마', () => {
   });
 
   it('머리줄에 테마 선택기가 있다', () => {
-    expect(html).toMatch(/<header class="top">[\s\S]*<details class="theme-pop">[\s\S]*<\/header>/);
+    expect(html).toMatch(
+      /<header class="top">[\s\S]*<details class="theme-pop ui-popover">[\s\S]*<\/header>/,
+    );
   });
 
   it('결과 웹 고유 규칙에는 원색이 없고 역할 변수만 쓴다', () => {

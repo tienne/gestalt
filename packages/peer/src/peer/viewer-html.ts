@@ -4,6 +4,7 @@ import {
   digestThemeCss,
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 
 export const VIEWER_WARNING = '비밀값 패턴은 가리지만 전부 잡지는 못해요.';
 
@@ -40,7 +41,7 @@ export function renderViewerHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>gestalt peer</title>
-<style nonce="${nonce}">${digestThemeCss()}${THEME_POP_CSS}</style>
+<style nonce="${nonce}">${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}</style>
 <style nonce="${nonce}">
   body { font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0;
     background: var(--bg); color: var(--fg); }

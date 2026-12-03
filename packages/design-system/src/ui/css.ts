@@ -32,4 +32,24 @@ export const FIELD_CSS =
   `.ui-input:hover,.ui-select:hover{border-color:${v('border-strong')}}` +
   `.ui-input::placeholder{color:${v('text-muted')}}`;
 
-export const UI_CSS = `${FOCUS_CSS}${SR_ONLY_CSS}${BUTTON_CSS}${TOGGLE_GROUP_CSS}${FIELD_CSS}`;
+/** 접기. 네이티브 details의 열림 표시를 그대로 쓰고 summary 모양만 맞춘다. is-quiet는 본문 곁에 붙는 작은 접기다 */
+export const DISCLOSURE_CSS =
+  `.ui-disclosure>summary{cursor:pointer}` +
+  `.ui-disclosure.is-quiet>summary{margin-top:var(--gestalt-space-2);color:${v('text-muted')};font-size:var(--gestalt-text-caption)}`;
+
+/** 팝오버. details.ui-popover 안에 .ui-popover-panel을 띄운다. 닫기 동작은 POPOVER_JS가 맡는다 */
+export const POPOVER_CSS =
+  `.ui-popover{position:relative}` +
+  `.ui-popover>summary{list-style:none;cursor:pointer}` +
+  `.ui-popover>summary::-webkit-details-marker{display:none}` +
+  `.ui-popover-panel{position:absolute;z-index:var(--gestalt-layer-popover);padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-overlay);background:${v('surface-raised')};color:${v('text')};box-shadow:var(--gestalt-popover-shadow)}`;
+
+/** 대화상자. showModal()이 맨 위 층에 올리므로 layer-dialog는 모달이 아닌 자리를 위해 둔다 */
+export const DIALOG_CSS =
+  `.ui-dialog{z-index:var(--gestalt-layer-dialog);padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-overlay);background:${v('surface')};color:${v('text')}}` +
+  `.ui-dialog::backdrop{background:var(--gestalt-dialog-backdrop)}`;
+
+/** 비어 있음 상태. 목록이나 본문 자리에 내용이 없다는 걸 가운데 흐린 글자로 알린다 */
+export const EMPTY_CSS = `.ui-empty{padding:var(--gestalt-space-8) 0;text-align:center;color:${v('text-muted')}}`;
+
+export const UI_CSS = `${FOCUS_CSS}${SR_ONLY_CSS}${BUTTON_CSS}${TOGGLE_GROUP_CSS}${FIELD_CSS}${DISCLOSURE_CSS}${POPOVER_CSS}${DIALOG_CSS}${EMPTY_CSS}`;

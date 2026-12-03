@@ -31,3 +31,20 @@ export function toggleGroupHtml(
     .join('');
   return `<div class="${cls}" role="group" aria-label="${esc(label)}">${buttons}</div>`;
 }
+
+/**
+ * 접기. summaryHtml과 bodyHtml은 부르는 쪽이 이미 이스케이프한 HTML이다.
+ * quiet는 본문 곁에 붙는 작은 접기(원문 표 보기 같은 것)다
+ */
+export function disclosureHtml(
+  summaryHtml: string,
+  bodyHtml: string,
+  opts: { className?: string; id?: string; quiet?: boolean; open?: boolean } = {},
+): string {
+  const cls = ['ui-disclosure', opts.quiet ? 'is-quiet' : '', opts.className ?? '']
+    .filter(Boolean)
+    .join(' ');
+  const id = opts.id ? ` id="${esc(opts.id)}"` : '';
+  const open = opts.open ? ' open' : '';
+  return `<details class="${esc(cls)}"${id}${open}><summary>${summaryHtml}</summary>${bodyHtml}</details>`;
+}

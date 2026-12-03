@@ -1,4 +1,4 @@
-import { toggleGroupHtml } from '#design-system/ui/html.js';
+import { disclosureHtml, toggleGroupHtml } from '#design-system/ui/html.js';
 import { badgeClass, type StatusRole } from '#design-system/theme/status.js';
 import { pdfTextNotices } from './lens-source.js';
 import {
@@ -190,10 +190,10 @@ export function sourceTableHtml(
       : '';
   const noteHtml = note ? `<p class="src-note">${ctx.inline(note)}</p>` : '';
   if (table.grid === 'loose') {
-    return `<figure class="src-table is-loose" id="src-${ctx.escape(table.id)}">${caption}${crop}<details><summary>옮긴 칸 보기(칸 경계가 틀렸을 수 있어요)</summary>${tableGridHtml(table, ctx)}</details>${noteHtml}</figure>`;
+    return `<figure class="src-table is-loose" id="src-${ctx.escape(table.id)}">${caption}${crop}${disclosureHtml('옮긴 칸 보기(칸 경계가 틀렸을 수 있어요)', tableGridHtml(table, ctx), { quiet: true })}${noteHtml}</figure>`;
   }
   const original = crop
-    ? `<details class="src-original"><summary>원문 표 보기</summary>${crop}</details>`
+    ? disclosureHtml('원문 표 보기', crop, { quiet: true, className: 'src-original' })
     : '';
   return `<figure class="src-table" id="src-${ctx.escape(table.id)}">${caption}${tableGridHtml(table, ctx)}${original}${noteHtml}</figure>`;
 }
@@ -351,7 +351,11 @@ export function contextCardHtml(card: ContextCard, ctx: LensHtmlContext): string
   const anchor = video
     ? `영상 자리 ${ctx.loc(card.anchor.key)}${ctx.cite(card.anchor)} <small>영상에서 한 말을 바깥 자료로 확인한 카드예요.</small>`
     : `원문 자리 ${ctx.loc(card.anchor.key)}${ctx.cite(card.anchor)} <small>바깥 자료로 쓴 카드예요. 원문 안의 어긋남은 본문 의심 표시에 있어요.</small>`;
-  return `<details class="ctx-card ctx-${card.kind}" id="${ctx.pfx ?? ''}card-${ctx.escape(card.id)}"><summary><span class="ctx-kind">${cardKindLabel(card.kind, video)}</span> ${ctx.escape(card.title)}</summary><p class="ctx-anchor">${anchor}</p>${lineage}${points}${sources}</details>`;
+  return disclosureHtml(
+    `<span class="ctx-kind">${cardKindLabel(card.kind, video)}</span> ${ctx.escape(card.title)}`,
+    `<p class="ctx-anchor">${anchor}</p>${lineage}${points}${sources}`,
+    { className: `ctx-card ctx-${card.kind}`, id: `${ctx.pfx ?? ''}card-${card.id}` },
+  );
 }
 
 /** 노트 경로는 홈 폴더를 ~로 줄여 보인다. 뷰어가 http로 열려서 file 링크는 걸지 않는다 */
@@ -421,7 +425,6 @@ li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;
 .src-grid th,.src-grid td{text-align:left;white-space:nowrap}
 .src-grid td.is-ref{background:var(--hl);outline:2px solid var(--warn)}
 .src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--gestalt-color-paper)}
-.src-original summary,.src-table details summary{cursor:pointer;color:var(--muted);font-size:.88em;margin-top:6px}
 .src-note{color:var(--muted);font-size:.9em;margin:6px 0 0}
 .fig-pair{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:10px;align-items:start}
 .page-thumb{position:relative;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--gestalt-color-paper);cursor:pointer;display:block}
@@ -430,7 +433,7 @@ li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;
 .player-audio .player{background:var(--card)}
 .ctx{display:flex;flex-direction:column;gap:8px;margin:16px 0}
 .ctx-card{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--card);padding:6px 12px}
-.ctx-card summary{cursor:pointer;font-weight:600}
+.ctx-card>summary{font-weight:600}
 .ctx-kind{display:inline-block;font-size:.75em;font-weight:700;border-radius:999px;padding:0 8px;background:var(--chip);color:var(--muted);margin-right:4px}
 .ctx-counter{border-left-color:var(--warn)}
 .ctx-background{border-left-color:var(--muted)}

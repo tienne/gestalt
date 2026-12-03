@@ -150,18 +150,6 @@
     "reason": "brand"
   },
   {
-    "file": "packages/viewer/src/digest/render-html.ts",
-    "value": "rgba(0,0,0,.5)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-slides.ts",
-    "value": "#0009",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
     "file": "packages/viewer/src/research/pii-dom.ts",
     "value": "#111827",
     "count": 1,
