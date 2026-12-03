@@ -37,6 +37,7 @@ import { saveFinishedSummaries } from './work-log.js';
 import { existingRepoContext } from './context.js';
 import type { ReadDeploymentEvidence } from './deployment-evidence.js';
 import { reconcileDeployments, reconcileWorker } from './gate-completion.js';
+import { oneLine } from './bot-needs-you.js';
 import { createApprovedDeployOrder, deployApprovalProblem } from './deploy-request.js';
 import {
   approvedFollowUpRef,
@@ -1011,6 +1012,9 @@ async function applyReport(
   }
 }
 
+/** 승인 요청에 실리는 워커 요약 길이. 워커 출력이라 줄바꿈과 길이를 막아 승인 화면을 덮지 못하게 한다 */
+const PLAN_GATE_SUMMARY_MAX = 200;
+
 /**
  * 계획 자식이 실패하면 사람에게 묻기 전에 새 워커로 한 번 다시 띄운다. 다시 돌려도 실패하면 그 자식에만
  * 게이트를 연다. 주문은 waiting-gate가 되고 승인하면 queued로 돌아가 다시 뜨고 거절하면 부모와 함께 취소된다
@@ -1034,7 +1038,7 @@ function failPlanChild(
   const { gate } = openOrReuse(store, {
     orderId: order.id,
     type: 'no-procedure',
-    reason: `계획 단위 ${unit.index + 1}(${unit.taskIds.join(', ')})이 다시 돌려도 실패했어요. 승인하면 한 번 더 띄우고 거절하면 계획 전체를 취소해요: ${summary}`,
+    reason: `계획 단위 ${unit.index + 1}(${unit.taskIds.join(', ')})이 다시 돌려도 실패했어요. 승인하면 한 번 더 띄우고 거절하면 계획 전체를 취소해요: ${oneLine(summary, PLAN_GATE_SUMMARY_MAX)}`,
     payload: { kind: PLAN_CHILD_FAILED },
   });
   report.escalated.push(gate.id);

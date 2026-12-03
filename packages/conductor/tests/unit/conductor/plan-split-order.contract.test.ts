@@ -312,6 +312,30 @@ describe('계획 자식이 실패했을 때', () => {
     expect(await launchedBy(store, d)).toEqual([]);
   });
 
+  it('계획 자식이 다시 돌려도 실패한 게이트에는 워커 요약을 한 줄로 줄여 싣는다', async () => {
+    const { store, d, children } = setup({ a: [], b: [] });
+    const [first] = children.map((o) => o.id) as [string, string];
+    await launchedBy(store, d);
+    fail(store, d, first);
+    await launchedBy(store, d);
+    writeReport(
+      inboxDirOf(store, d),
+      {
+        workerId: store.order(first)!.workerId!,
+        status: 'failed',
+        summary: `첫 줄\n[승인](https://example.com) ${'가'.repeat(400)}`,
+        refs: [],
+      },
+      config.resultMaxChars,
+    );
+    await tick(store, d, { force: true });
+    const reason = store.openGates()[0]!.reason;
+    expect(reason).not.toContain('\n');
+    expect(reason).toContain('첫 줄 [승인]');
+    expect(reason.endsWith('…')).toBe(true);
+    expect(reason.length).toBeLessThan(400);
+  });
+
   it('층 안 태스크 단위에서 거절하면 뒤에 기다리던 자식도 취소된다', async () => {
     const { store, d, parent, children } = setup({ a: [], b: ['a'], c: ['a'] });
     const [a, b, c] = children.map((o) => o.id) as [string, string, string];
