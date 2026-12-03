@@ -14,12 +14,12 @@ import { isAwaitingDeploy } from './jira.js';
 import { orcaWorktreeName } from './launcher.js';
 import { readRecentEvents, type RecentEvent } from './recent-events.js';
 import type { Ctx } from './run-context.js';
-import { planSlots } from './scheduler.js';
+import { planChildrenByParent, planSlots } from './scheduler.js';
 import { findActiveConductor } from './session-owner.js';
 import type { ConductorStore } from './store.js';
 import { readLastSuccessfulTick } from './successful-tick.js';
 import { activeConductorWindowMs, legacyLimitWarning } from './tick.js';
-import { TERMINAL_ORDER_STATUSES } from './types.js';
+import { TERMINAL_ORDER_STATUSES, type Order, type PlanSplitUnit } from './types.js';
 import {
   mapClasses,
   orderWorkClass,
@@ -104,6 +104,8 @@ export function buildStatusReport(
             // 바깥 도구가 주문 위계를 그릴 때 쓴다. 하위 주문과 부모 워크트리 둘 다 비면 뿌리 주문이다
             ...(o.parentOrderId ? { parentOrderId: o.parentOrderId } : {}),
             ...(o.parentWorktree ? { parentWorktree: o.parentWorktree } : {}),
+            ...(o.planSplit ? { planSplit: o.planSplit } : {}),
+            ...(o.planUnit ? { planUnit: o.planUnit } : {}),
             ...(o.baseBranch ? { baseBranch: o.baseBranch } : {}),
             ...(o.prRef ? { pr: o.prRef } : {}),
             ...(o.issueKey ? { issue: o.issueKey } : {}),
@@ -158,22 +160,40 @@ export function buildStatusReport(
     config.staleAfterSec * 1000,
   );
   if (staleWarning) lines.push(`경고: ${staleWarning}`);
-  for (const o of orders) {
+  const allPlanChildren = planChildrenByParent(store.orders());
+  const orderLines = (o: Order, child: boolean) => {
+    const head = child ? '  └ ' : '';
+    const sub = child ? '      ' : '  ';
     const summary =
       opts.all && TERMINAL_ORDER_STATUSES.has(o.status)
         ? store.snapshot.reports[o.id]?.at(-1)?.summary
         : undefined;
     lines.push(
-      `${o.id}  ${o.status}  ${o.scope}  ${o.repo}  ${o.title}  [${WORK_CLASS_LABEL[orderWorkClass(o)]}]${summary ? `  ${oneLine(summary, 100)}` : ''}`,
+      `${head}${o.id}  ${o.status}  ${o.scope}  ${o.repo}  ${o.title}  [${WORK_CLASS_LABEL[orderWorkClass(o)]}]${planLabel(o, allPlanChildren)}${summary ? `  ${oneLine(summary, 100)}` : ''}`,
     );
     const limit = limited.get(o.id);
-    if (limit) lines.push(`  ${rateLimitLine(limit)}`);
+    if (limit) lines.push(`${sub}${rateLimitLine(limit)}`);
     if (o.status === 'human-owned' || o.status === 'parked')
       lines.push(
-        `  사람 담당: ${o.humanOwnedAt ?? '-'}부터, PR ${o.prRef ?? '없음'}${o.status === 'parked' ? ' (tick이 더 안 봐요. 머지했으면 order mark-merged)' : ''}`,
+        `${sub}사람 담당: ${o.humanOwnedAt ?? '-'}부터, PR ${o.prRef ?? '없음'}${o.status === 'parked' ? ' (tick이 더 안 봐요. 머지했으면 order mark-merged)' : ''}`,
       );
     for (const b of bypassesOf.get(o.id) ?? [])
-      lines.push(`  bypass ${b.at}  ${b.need}  ${b.action}`);
+      lines.push(`${sub}bypass ${b.at}  ${b.need}  ${b.action}`);
+  };
+  // 부모가 목록에 있을 때만 계획 자식을 그 아래로 모은다. 부모가 빠지면 자식이 사라지지 않게 평평하게 찍는다
+  const shown = new Set(orders.map((o) => o.id));
+  const planChildrenOf = new Map<string, Order[]>();
+  for (const o of orders) {
+    if (!o.planUnit || !o.parentOrderId || !shown.has(o.parentOrderId)) continue;
+    planChildrenOf.set(o.parentOrderId, [...(planChildrenOf.get(o.parentOrderId) ?? []), o]);
+  }
+  for (const o of orders) {
+    if (o.planUnit && o.parentOrderId && shown.has(o.parentOrderId)) continue;
+    orderLines(o, false);
+    const children = (planChildrenOf.get(o.id) ?? []).sort(
+      (a, b) => a.planUnit!.index - b.planUnit!.index,
+    );
+    for (const c of children) orderLines(c, true);
   }
   for (const b of bypassesOf.get('') ?? []) lines.push(`bypass ${b.at}  ${b.need}  ${b.action}`);
   const approvers = statusApprovers(ctx, orders);
@@ -190,6 +210,21 @@ export function buildStatusReport(
     }
   for (const g of gates) lines.push(`게이트 ${g.id}  ${g.type}  ${g.reason}`);
   return { lines };
+}
+
+const PLAN_UNIT_LABEL: Record<PlanSplitUnit, string> = {
+  stream: '줄기 단위로 쪼갬',
+  'layer-task': '층 안 태스크 단위로 쪼갬',
+};
+
+/** 쪼갠 부모에는 단위와 끝난 자식 수, 계획 자식에는 단위 번호와 재실행 수를 붙인다 */
+function planLabel(o: Order, childrenOf: ReadonlyMap<string, readonly Order[]>): string {
+  if (o.planSplit) {
+    const done = (childrenOf.get(o.id) ?? []).filter((c) => c.status === 'done').length;
+    return `  ${PLAN_UNIT_LABEL[o.planSplit.unit]}, ${done}/${o.planSplit.children} 끝`;
+  }
+  if (o.planUnit) return `  단위 ${o.planUnit.index + 1}  재실행 ${o.planUnit.retries}`;
+  return '';
 }
 
 /** 주문의 마지막 체크포인트. 재개에만 쓰는 refs와 shipDir는 싣지 않는다 */

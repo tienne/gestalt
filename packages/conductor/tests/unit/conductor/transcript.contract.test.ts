@@ -16,7 +16,12 @@ import {
   reviewCount,
   updateWorkerInfo,
 } from '#conductor/conductor/activity.js';
-import { changedFilesOf, refreshWorkerActivity } from '#conductor/conductor/activity-tick.js';
+import {
+  changedFilesOf,
+  changedFilesOfOrder,
+  fileOverlaps,
+  refreshWorkerActivity,
+} from '#conductor/conductor/activity-tick.js';
 import { execRunner } from '#conductor/conductor/launcher.js';
 import {
   isWorkerTranscriptPath,
@@ -625,6 +630,94 @@ describe('작업 내용 저장과 status 필드', () => {
     expect(await changedFilesOf(execRunner, repo, 'main')).toEqual({
       files: ['a.txt', 'new.txt'],
       base: 'main',
+    });
+  });
+
+  describe('계획 자식', () => {
+    const BRANCH = 'feat/plan-p1';
+    const run = (dir: string, ...args: string[]) =>
+      execFileSync('git', args, { cwd: dir, stdio: 'pipe' });
+
+    /** 앞 층 자식이 파일 여섯 개를 공용 브랜치에 올린 원격과 그 위로 rebase한 형제 둘 */
+    function siblings(): { a: string; b: string } {
+      const remote = resolve(tempStateDir());
+      run(remote, 'init', '-q', '--bare', '-b', 'main');
+      const clone = (name: string) => {
+        const dir = resolve(tempStateDir());
+        run(dir, 'clone', '-q', remote, name);
+        const repo = join(dir, name);
+        run(repo, 'config', 'user.email', 't@example.com');
+        run(repo, 'config', 'user.name', 't');
+        return repo;
+      };
+      const first = clone('first');
+      writeFileSync(join(first, 'base.txt'), 'b');
+      run(first, 'add', '.');
+      run(first, 'commit', '-qm', 'init');
+      run(first, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+      for (let i = 0; i < 6; i++) writeFileSync(join(first, `t1-${i}.txt`), 'x');
+      run(first, 'add', '.');
+      run(first, 'commit', '-qm', 't1');
+      run(first, 'push', '-q', 'origin', `HEAD:refs/heads/${BRANCH}`);
+      const sibling = (name: string) => {
+        const repo = clone(name);
+        run(repo, 'fetch', '-q', 'origin');
+        run(repo, 'rebase', '-q', `origin/${BRANCH}`);
+        return repo;
+      };
+      return { a: sibling('a'), b: sibling('b') };
+    }
+
+    const child = (id: string, index: number) =>
+      order({
+        id,
+        baseBranch: 'main',
+        parentOrderId: 'ord-1',
+        planUnit: {
+          index,
+          taskIds: [`task-${index}`],
+          sharedBranch: BRANCH,
+          dependsOn: [],
+          retries: 0,
+        },
+      });
+    const workerOf = (id: string, handle: string, startedAt: string) =>
+      ({ id: `wrk-${id}`, orderId: id, kind: 'git-worktree', handle, startedAt }) as Worker;
+
+    async function overlapOf(a: string, b: string) {
+      const [fa, fb] = await Promise.all([
+        changedFilesOfOrder(execRunner, a, child('ord-1-u1', 1)),
+        changedFilesOfOrder(execRunner, b, child('ord-1-u2', 2)),
+      ]);
+      const files = new Map([
+        ['wrk-ord-1-u1', fa?.files],
+        ['wrk-ord-1-u2', fb?.files],
+      ]);
+      const overlaps = fileOverlaps(
+        [workerOf('ord-1-u1', a, at(0)), workerOf('ord-1-u2', b, at(1))],
+        () => 'repo',
+        (w) => files.get(w.id),
+      );
+      return { fa, fb, overlaps };
+    }
+
+    it('공용 브랜치에서 갈라진 뒤 고친 파일만 세어 앞 층 커밋으로는 형제가 겹치지 않는다', async () => {
+      const { a, b } = siblings();
+      writeFileSync(join(a, 'a.txt'), 'a');
+      writeFileSync(join(b, 'b.txt'), 'b');
+      const { fa, fb, overlaps } = await overlapOf(a, b);
+      expect(fa).toEqual({ files: ['a.txt'], base: `origin/${BRANCH}` });
+      expect(fb).toEqual({ files: ['b.txt'], base: `origin/${BRANCH}` });
+      expect(overlaps).toEqual([]);
+      expect((await changedFilesOf(execRunner, a, 'main', true))?.files).toHaveLength(7);
+    });
+
+    it('형제가 같은 파일을 고치면 겹침이 그대로 남는다', async () => {
+      const { a, b } = siblings();
+      writeFileSync(join(a, 't1-0.txt'), 'a');
+      writeFileSync(join(b, 't1-0.txt'), 'b');
+      const { overlaps } = await overlapOf(a, b);
+      expect(overlaps.map((o) => o.files)).toEqual([['t1-0.txt']]);
     });
   });
 

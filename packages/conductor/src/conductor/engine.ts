@@ -25,12 +25,23 @@ import {
   type WorkerActivitySnapshot,
 } from './activity-tick.js';
 import { updateWorkerInfo } from './activity.js';
+import {
+  computePlanMetrics,
+  fillWorkerWorktreePaths,
+  notePlanMetricsFailure,
+  PLAN_METRICS_MAX_FAILURES,
+  planMetricsFailures,
+  planMetricsPath,
+  workerTranscriptTokens,
+  writePlanMetrics,
+} from './plan-metrics.js';
 import { changedApprovalOverlap, overlapScope } from './approval-overlap.js';
 import { changedApprovalTarget, type ReadApprovalEvidence } from './bot-approval.js';
 import { saveFinishedSummaries } from './work-log.js';
 import { existingRepoContext } from './context.js';
 import type { ReadDeploymentEvidence } from './deployment-evidence.js';
 import { reconcileDeployments, reconcileWorker } from './gate-completion.js';
+import { oneLine } from './bot-needs-you.js';
 import { createApprovedDeployOrder, deployApprovalProblem } from './deploy-request.js';
 import {
   approvedFollowUpRef,
@@ -86,21 +97,28 @@ import {
   type ShipReader,
 } from './resume.js';
 import type { ConductorConfig } from './scheduler.js';
-import { planSlots } from './scheduler.js';
+import { planSlots, strandedPlanOrders } from './scheduler.js';
 import { mapClasses, orderWorkClass, WORK_CLASSES, type WorkClass } from './work-class.js';
 import { publishApprovedSlack, type SlackClient } from './slack.js';
 import { splitOrderEndGates, supersedeGates, sweepOrderEndGates } from './order-end-gates.js';
 import { orderHasPendingSlack, orderSlackBlocker } from './slack-state.js';
-import { newId, type ConductorStore } from './store.js';
+import {
+  newId,
+  planCancelReason,
+  planParentEnded,
+  planParentEndedReason,
+  type ConductorStore,
+} from './store.js';
 import { recordSuccessfulTick } from './successful-tick.js';
 import { CLEANUP_FAILED, CLEANUP_ORDER_STATUSES } from './worker-completion.js';
-import { DEPLOY_APPROVED_STEP } from './types.js';
+import { DEPLOY_APPROVED_STEP, PLAN_CHILD_FAILED, PLAN_CHILD_MAX_RETRIES } from './types.js';
 import type {
   Gate,
   GateDeliveryOutcome,
   JiraStatus,
   Order,
   OrderScope,
+  PlanUnit,
   RefCopy,
   StoredReport,
   Worker,
@@ -144,6 +162,8 @@ export interface EngineDeps {
   gitRunner?: CommandRunner;
   /** 워커 트랜스크립트를 찾을 projects 폴더. 테스트가 바꿔 끼운다 */
   transcriptRoots?: string[];
+  /** 계획 측정에서 워커 하나의 토큰을 센다. 기본은 워커 트랜스크립트를 읽는다. 테스트가 바꿔 끼운다 */
+  planTokens?: (worker: Worker) => number | undefined;
   /**
    * tick이 잠금을 놓은 뒤 부르는 보관. 하루에 한 번만 실제로 돌고 나머지는 undefined다.
    * 보관이 엔진을 가져다 쓰므로 CLI가 끼운다. 없으면 보관하지 않는다
@@ -259,8 +279,13 @@ const RELEASE_RETRIES = 20;
 const RELEASE_RETRY_MS = 50;
 /** 정리에 실패한 워커의 게이트를 알아보는 표식 */
 export { CLEANUP_FAILED };
-/** 주문 하나의 워커들이 spawnRequest로 만들 수 있는 하위 주문 수. 넘는 요청은 거절해 워커에 알린다 */
-export const MAX_SPAWN_PER_ORDER = 3;
+/**
+ * 주문 하나의 워커들이 spawnRequest로 만들 수 있는 하위 주문 수. 넘는 요청은 거절해 워커에 알린다.
+ * 계획을 쪼개 만든 자식(MAX_PLAN_CHILDREN)과 따로 세서 맨 위 주문 하나에 둘을 합쳐 12개까지 붙는다
+ */
+export const MAX_SPAWN_PER_ORDER = 6;
+/** spawnRequest로 만든 하위 주문의 sourceRef 접두어. 계획 자식(`plan-unit:`)과 나눠 셀 때 쓴다 */
+export const SPAWN_SOURCE_PREFIX = 'spawn:';
 /** 보고를 적용하다 실패한 원문을 남기는 자리. inbox 아래에 둔다 */
 export const FAILED_REPORTS_DIR = 'failed';
 /** 적용은 끝났는데 report-applied 기록만 실패한 원문. 다음 tick이 다시 적용하지 않고 기록만 남긴다 */
@@ -489,6 +514,7 @@ async function runTick(
     }
   });
   await step(report, () => deliverPendingDecisions(store, deps, report));
+  await step(report, async () => cancelStrandedPlanOrders(store, report));
   await step(report, () => launchQueued(store, deps, report));
   // 사람이 넘겨받은 주문의 PR을 확인만 하고 바뀐 게 없으면 prCheckedAt 기록만 남는다. 이건 idle 판정에서 뺀다
   let prCheckEvents = 0;
@@ -513,6 +539,7 @@ async function runTick(
   await step(report, () => recordDeployTargets(store, deps, report));
   await step(report, () => settleMerged(store, deps, report));
   await step(report, () => reconcileDeployments(store, deps.deploymentEvidence, report));
+  await step(report, () => recordPlanMetrics(store, deps, report));
   if (deps.slack) {
     const slack = deps.slack;
     await step(report, async () => {
@@ -961,6 +988,10 @@ async function applyReport(
     }
     case 'failed':
       store.updateWorker(worker.id, { status: 'failed' });
+      if (order.planUnit) {
+        failPlanChild(store, report, order, order.planUnit, r.summary);
+        return;
+      }
       store.updateOrder(order.id, { status: 'failed' });
       return;
     case 'stopped':
@@ -993,12 +1024,73 @@ async function applyReport(
 }
 
 /**
+ * 영영 못 뜨는 queued 계획 주문을 취소한다. 하나를 취소하면 그걸 기다리던 주문이 또 걸리므로 더 걸리는 게
+ * 없을 때까지 돈다. 한 바퀴마다 queued 주문이 하나 이상 줄어서 반드시 끝난다
+ */
+function cancelStrandedPlanOrders(store: ConductorStore, report: TickReport): void {
+  for (
+    let stranded = strandedPlanOrders(store);
+    stranded.length > 0;
+    stranded = strandedPlanOrders(store)
+  )
+    for (const { order, reason } of stranded) {
+      store.updateOrder(order.id, { status: 'cancelled', cancelReason: planCancelReason(reason) });
+      report.warnings.push(`${order.id}: ${reason} 이 계획 주문도 취소했어요`);
+    }
+}
+
+/** 승인 요청에 실리는 워커 요약 길이. 워커 출력이라 줄바꿈과 길이를 막아 승인 화면을 덮지 못하게 한다 */
+const PLAN_GATE_SUMMARY_MAX = 200;
+
+/**
+ * 계획 자식이 실패하면 사람에게 묻기 전에 새 워커로 한 번 다시 띄운다. 다시 돌려도 실패하면 그 자식에만
+ * 게이트를 연다. 주문은 waiting-gate가 되고 승인하면 queued로 돌아가 다시 뜨고 거절하면 부모와 함께 취소된다
+ * (decisionOrderEffects). failed로 두면 게이트 결정이 주문을 못 움직인다.
+ * 부모가 이미 끝났으면 다시 띄워도 받을 곳이 없어서 재실행도 게이트도 없이 취소한다
+ */
+function failPlanChild(
+  store: ConductorStore,
+  report: TickReport,
+  order: Order,
+  unit: PlanUnit,
+  summary: string,
+): void {
+  const find = (id: string) => store.order(id);
+  if (planParentEnded(order, find)) {
+    store.updateOrder(order.id, {
+      status: 'cancelled',
+      cancelReason: planCancelReason(planParentEndedReason(order, find)),
+    });
+    report.warnings.push(
+      `${order.id}: 계획 부모 주문이 이미 끝나서 단위 ${unit.index + 1}을 다시 띄우지 않고 취소했어요`,
+    );
+    return;
+  }
+  if (unit.retries < PLAN_CHILD_MAX_RETRIES) {
+    store.updateOrder(order.id, {
+      status: 'queued',
+      planUnit: { ...unit, retries: unit.retries + 1 },
+    });
+    report.warnings.push(`${order.id}: 계획 단위 ${unit.index + 1}이 실패해 새 워커로 다시 띄워요`);
+    return;
+  }
+  const { gate } = openOrReuse(store, {
+    orderId: order.id,
+    type: 'no-procedure',
+    reason: `계획 단위 ${unit.index + 1}(${unit.taskIds.join(', ')})이 다시 돌려도 실패했어요. 승인하면 한 번 더 띄우고 거절하면 계획 전체를 취소해요: ${oneLine(summary, PLAN_GATE_SUMMARY_MAX)}`,
+    payload: { kind: PLAN_CHILD_FAILED },
+  });
+  report.escalated.push(gate.id);
+}
+
+/**
  * 워커가 요청한 하위 작업을 새 주문으로 받는다.
  *
  * 워커는 하위 워커를 직접 못 띄우는데 이 길로 사람 확인 없이 주문을 늘릴 수 있다. 그래서
  * 자식 주문은 부모가 merge-through여도 approval로 낮춰 머지 전에 사람을 거치게 한다.
- * 한 단계만 받는다. 자식 주문의 워커가 또 요청하면 3, 9, 27개로 불어나므로 거절한다.
- * 수는 부모 주문 기준으로 센다. 워커 기준이면 재개로 새 워커가 뜰 때마다 몫이 다시 생긴다.
+ * 한 단계만 받는다. 자식 주문의 워커가 또 요청하면 단계마다 상한 배수로 불어나므로 거절한다.
+ * 계획을 쪼갠 자식 주문도 부모가 있으니 같이 거절한다.
+ * 수는 부모 주문 기준으로 spawn 하위 주문만 센다. 워커 기준이면 재개로 새 워커가 뜰 때마다 몫이 다시 생긴다.
  * 거절은 게이트로 올리지 않고 워커에 알린다. 사람이 승인해도 상한이 그대로라 할 일이 없다.
  * 거절은 기록하지 않아서 같은 요청을 다시 내면 매번 같은 거절을 돌려준다. 재개로 새로 뜬 워커도
  * 거절 이유를 들어야 해서 워커 id 없이 요청만으로 막지 않는다.
@@ -1016,9 +1108,9 @@ async function spawnFromReport(
     await sendTo(deps, report, worker, `하위 주문을 만들지 않았어요(${why}): ${req.title}`);
   };
   if (order.parentOrderId) return refuse('하위 주문의 하위 주문은 만들 수 없어요');
-  const sourceRef = `spawn:${order.id}:${req.title}`;
+  const sourceRef = `${SPAWN_SOURCE_PREFIX}${order.id}:${req.title}`;
   if (store.hasSourceRef(sourceRef)) return;
-  const made = store.childOrderCount(order.id);
+  const made = store.childOrderCount(order.id, SPAWN_SOURCE_PREFIX);
   if (made >= MAX_SPAWN_PER_ORDER)
     return refuse(`주문 하나에 ${MAX_SPAWN_PER_ORDER}개까지만 만들어요`);
   const scope: OrderScope = order.scope === 'merge-through' ? 'approval' : order.scope;
@@ -1508,6 +1600,14 @@ async function launchQueued(
         ...(started.sessionId ? { sessionId: started.sessionId } : {}),
         status: started.hostAction ? 'starting' : 'running',
       });
+      if (started.worktreePath) {
+        // 워커는 이미 떴으니 경로 기록이 실패해도 착수 실패로 돌리지 않는다. 다음 tick 활동 갱신이 다시 찾는다
+        try {
+          updateWorkerInfo(store.dir, worker.id, { worktreePath: started.worktreePath });
+        } catch (err) {
+          report.warnings.push(`${order.id}: 워커 워크트리 경로를 못 남겼어요: ${message(err)}`);
+        }
+      }
       store.updateOrder(order.id, { status: 'running', workerId: worker.id });
       if (started.hostAction) report.hostActions.push(started.hostAction);
       if (started.warnings) report.warnings.push(...started.warnings);
@@ -1969,6 +2069,51 @@ async function cleanupWorkers(
   });
 }
 
+/**
+ * 쪼갠 부모가 머지되거나 done이 되면 계획 측정을 한 번 남긴다. 파일이 이미 있으면 건너뛰어 tick마다
+ * 트랜스크립트를 다시 읽지 않는다. 측정은 주문 진행과 무관하니 실패해도 경고만 남기고 다음 tick에 다시 해 본다.
+ * 세 번 실패하면 그 계획은 포기한다. 워크트리 경로가 안 남은 워커는 세기 전에 런처로 한 번 더 찾는다
+ */
+async function recordPlanMetrics(
+  store: ConductorStore,
+  deps: Pick<EngineDeps, 'planTokens' | 'transcriptRoots' | 'launchers'>,
+  report: Pick<TickReport, 'warnings'>,
+): Promise<void> {
+  for (const parent of store.orders()) {
+    if (!parent.planSplit || (parent.status !== 'merged' && parent.status !== 'done')) continue;
+    const planId = parent.preparedPlan?.plan.planId;
+    if (!planId || existsSync(planMetricsPath(store.dir, planId))) continue;
+    if (planMetricsFailures(store.dir, planId) >= PLAN_METRICS_MAX_FAILURES) continue;
+    const children = store.orders().filter((c) => c.parentOrderId === parent.id && c.planUnit);
+    try {
+      if (!deps.planTokens)
+        await fillWorkerWorktreePaths(
+          store.dir,
+          [parent, ...children].flatMap((o) => store.workersOf(o.id)),
+          deps.launchers,
+        );
+      const metrics = computePlanMetrics({
+        parent,
+        children,
+        workersOf: (id) => store.workersOf(id),
+        tokensOf:
+          deps.planTokens ?? ((w) => workerTranscriptTokens(store.dir, w, deps.transcriptRoots)),
+        endedAt: parent.mergedAt ?? parent.updatedAt,
+      });
+      if (metrics) writePlanMetrics(store.dir, metrics);
+    } catch (err) {
+      const failures = notePlanMetricsFailure(store.dir, planId);
+      report.warnings.push(
+        `계획 측정 기록 실패 ${parent.id}: ${message(err)}${
+          failures >= PLAN_METRICS_MAX_FAILURES
+            ? `. ${failures}번 실패해서 이 계획은 측정을 포기했어요`
+            : ''
+        }`,
+      );
+    }
+  }
+}
+
 async function moveJira(
   store: ConductorStore,
   deps: Pick<EngineDeps, 'jira'>,
@@ -1978,6 +2123,13 @@ async function moveJira(
   signal?: Parameters<typeof syncJira>[4],
 ): Promise<boolean> {
   if (!deps.jira) return true;
+  const order = store.order(orderId);
+  if (order?.planUnit && order.parentOrderId) {
+    // 계획 자식은 이슈를 따로 안 가진다. 착수만 부모 이슈를 진행 중으로 옮기고 PR 이후 단계는 부모가 옮긴다.
+    // 부모 이슈가 이미 진행 중이면 syncJira가 같은 전환을 건너뛰어 자식 수만큼 되풀이되지 않는다
+    if (stage !== 'started') return true;
+    orderId = order.parentOrderId;
+  }
   try {
     const to = await syncJira(store, orderId, stage, deps.jira, signal);
     if (to) report.jira.push({ orderId, to });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkSummary, parseWorkerReport, ReportRejected } from '#conductor/conductor/result.js';
+import { NEED_KINDS } from '#conductor/conductor/types.js';
 
 const ok = {
   workerId: 'wrk-1',
@@ -64,6 +65,22 @@ describe('워커 결과 검증', () => {
       2000,
     );
     expect(n.need).toEqual({ kind: 'cleanup', detail: '워크트리 삭제' });
+  });
+
+  it('없는 need 종류는 받은 값과 쓸 수 있는 종류를 함께 보여 주고 거절한다', () => {
+    let error: unknown;
+    try {
+      parseWorkerReport(
+        { ...ok, status: 'needs', need: { kind: 'blocked', detail: '인증 막힘' } },
+        2000,
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ReportRejected);
+    const msg = (error as Error).message;
+    expect(msg).toContain('need.kind를 모르겠어요: blocked');
+    for (const kind of NEED_KINDS) expect(msg).toContain(kind);
   });
 
   it('waiting은 무엇을 기다리는지 있어야 하고 기한은 ISO 시각만 받는다', () => {

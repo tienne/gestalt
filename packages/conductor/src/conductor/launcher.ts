@@ -21,10 +21,13 @@ import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';
 import {
   ACTIVE_WORKER_STATUSES,
+  isSharedBranchName,
   type Checkpoint,
   type IssueType,
   type JiraStatus,
   type Order,
+  type PlanSplit,
+  type PlanUnit,
   type Worker,
   type WorkerKind,
 } from './types.js';
@@ -135,6 +138,11 @@ export interface LaunchResult {
   warnings?: string[];
   /** 띄운 응답이 알려 준 Claude Code 세션 id. 트랜스크립트를 바로 찾는 데 쓴다 */
   sessionId?: string;
+  /**
+   * 착수 때 이미 아는 워커 워크트리 경로. 엔진이 바로 기록한다. tick이 한 번도 못 보고 끝난 워커도
+   * 트랜스크립트를 찾을 수 있게 하려는 것이다
+   */
+  worktreePath?: string;
 }
 
 export interface Launcher {
@@ -364,10 +372,15 @@ export function buildWorkerPrompt(
       `- Spec ID: ${oneLine(spec.metadata.specId)}`,
       `- 계획 ID: ${plan.planId} (원래 실행 세션 ${sessionId})`,
       `- 컨덕터가 배정한 워크트리에서 \`gestalt conductor plan load ${order.id}${at} --json\`으로 계획을 복원한다. 명령이 반환한 실행 세션 ID와 cwd를 사용한다.`,
-      '- 새 인터뷰나 플래닝 없이 execute의 실행 단계부터 시작한다. 재개한 세션은 현재 상태에서 이어 간다.',
-      '- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 PR 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.',
     );
+    if (order.planSplit) lines.push(...splitParentLines(order.planSplit));
+    else
+      lines.push(
+        '- 새 인터뷰나 플래닝 없이 execute의 실행 단계부터 시작한다. 재개한 세션은 현재 상태에서 이어 간다.',
+        '- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 PR 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.',
+      );
   }
+  if (order.planUnit) lines.push(...planChildLines(order, order.planUnit, at, report));
 
   if (resume) {
     const cp = resume.checkpoint;
@@ -392,7 +405,11 @@ export function buildWorkerPrompt(
   }
 
   lines.push('', '## 규칙');
-  lines.push('- 하위 워커를 띄우지 않는다. 더 필요하면 결과의 spawnRequest로 컨덕터에 올린다.');
+  lines.push(
+    order.planUnit
+      ? '- 하위 워커를 띄우지 않고 spawnRequest도 내지 않는다. 계획을 쪼갠 자식 주문이라 컨덕터가 거절한다. 맡은 단위로 모자라면 needs로 올린다.'
+      : '- 하위 워커를 띄우지 않는다. 더 필요하면 결과의 spawnRequest로 컨덕터에 올린다.',
+  );
   lines.push(
     '- `gestalt conductor tick`, `gate resolve`, `order add`, `deploy report`는 컨덕터 전용이라 부르지 않는다.',
   );
@@ -402,10 +419,13 @@ export function buildWorkerPrompt(
   lines.push(
     `- 사람의 답이나 CI, 리뷰처럼 바깥을 기다리기 전에는 \`${report} --status waiting --summary "<한 줄>" --wait-for "<무엇을 기다리는지>" --wait-until <ISO 시각>\`로 알린다. 기한을 모르면 --wait-until은 뺀다. 알리지 않고 오래 조용하면 컨덕터가 끊긴 워커로 본다. 체크포인트를 먼저 남기고 waiting 보고를 맨 마지막에 한다. 체크포인트나 다른 보고가 오면 대기가 풀리기 때문이다. 대기가 끝나면 체크포인트나 다음 보고를 남긴다.`,
   );
-  lines.push(
-    `- 결과는 \`${report} --status done --summary "<결과 요약>" --ref "<파일 경로>"\`로 낸다. 요약과 refs만 싣고 diff나 로그 원문은 파일로 두고 경로만 적는다.`,
-  );
-  lines.push('- PR을 만들거나 다루면 결과 보고에 `--pr owner/name#번호` 꼴로 싣는다.');
+  // 계획 자식은 맡은 계획 단위 절이 done 보고 꼴(공용 브랜치@커밋)을 정하고 PR을 안 다룬다
+  if (!order.planUnit) {
+    lines.push(
+      `- 결과는 \`${report} --status done --summary "<결과 요약>" --ref "<파일 경로>"\`로 낸다. 요약과 refs만 싣고 diff나 로그 원문은 파일로 두고 경로만 적는다.`,
+    );
+    lines.push('- PR을 만들거나 다루면 결과 보고에 `--pr owner/name#번호` 꼴로 싣는다.');
+  }
   if (order.deploys?.length)
     lines.push(
       `- 배포 주문이다. 배포가 성공하면 결과 보고에 \`--deploy-ref <배포 실행 URL>\`을 함께 싣는다. 컨덕터가 그 주소로 대상 주문(${order.deploys.map((d) => oneLine(d)).join(', ')})에 배포 성공을 남긴다. 실패했으면 --status failed로 낸다.`,
@@ -415,6 +435,14 @@ export function buildWorkerPrompt(
     lines.push(
       `- 운영 채팅에서 승인한 배포 범위다: ${oneLine(a.repo)}, 대상 주문 ${oneLine(a.target)}, 앱 ${oneLine(a.app)}, 환경 ${a.environment}, 머지 PR ${oneLine(a.prRef)}, 머지 커밋 ${oneLine(a.commit)}. 이 범위의 배포는 다시 묻지 않는다. 배포를 시작하기 직전에 \`${report} --status needs --need simple-approval --need-step deploy-approved --need-detail "<무엇을 배포하는지 한 줄>"\`로 남기고 답을 기다리지 않고 이어 간다. 배포할 코드에 머지 커밋이 없거나 앱, 환경이 다르거나 운영 배포가 필요하면 배포하지 말고 --need-step 없이 올린다. 배포 실행 URL 없이 끝내면 대상 주문에 배포 성공이 남지 않는다.`,
     );
+  }
+  // 계획 자식은 공용 브랜치에 푸시만 하고 PR과 머지는 부모가 한 번에 한다
+  if (order.planUnit) {
+    lines.push(...accountLines(worker));
+    lines.push(
+      '- 혼자 못 넘는 자리(승인, 인증, 정리)는 status needs와 need로 올리고 컨덕터 지시를 기다린다.',
+    );
+    return `${lines.join('\n')}\n`;
   }
   lines.push(
     `- ship이 GitHub PR을 만들면 Copilot 리뷰를 요청하기 전에 바로 \`${report} --status progress --skill ship --summary "draft PR 생성" --pr owner/name#번호\`로 보고한다. 컨덕터의 PR 감시가 이 보고로 처리 중인 PR을 알아본다. 늦으면 Copilot 코멘트를 남의 코멘트로 읽고 같은 PR에 주문을 하나 더 만든다.`,
@@ -426,9 +454,10 @@ export function buildWorkerPrompt(
     lines.push(
       `- 화면을 바꿀 수 있는 주문이면(\`${judge}\`의 후보 기준. 확장자는 단서이고 HTML 문자열을 만드는 \`.ts\`나 화면 문구, 표시 조건도 근거가 있으면 후보다) 주문 설명이 단계를 직접 적었어도 코드를 고치기 전에 \`${doc}\`대로 수정 전 화면을 찍는다. 후보가 없으면 manifest에 판정만 남긴다.`,
     );
-    lines.push(
-      '- 수정 전 화면은 `shotTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-pr/shots/$(git rev-parse --abbrev-ref HEAD | tr \'/\' \'_\')"` 아래에 저장하고 `$shotTmp/manifest.json`을 남긴다. 레포 작업 트리나 다른 임시 경로에 두지 않는다.',
-    );
+    if (!order.planSplit)
+      lines.push(
+        '- 수정 전 화면은 `shotTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-pr/shots/$(git rev-parse --abbrev-ref HEAD | tr \'/\' \'_\')"` 아래에 저장하고 `$shotTmp/manifest.json`을 남긴다. 레포 작업 트리나 다른 임시 경로에 두지 않는다.',
+      );
     lines.push('- 검증에서 띄운 주소는 PR 단계에서 수정 후 캡처에 다시 쓰니 기억해 둔다.');
   }
   const repoSkills = order.skillChain.flatMap((s) => {
@@ -466,18 +495,59 @@ export function buildWorkerPrompt(
   lines.push(
     `- ship의 ⓐ(draft PR 올리기), ⓑ(Copilot 반영 계획), ⓒ(ready 전환)는 머지가 아니라 사람에게 묻지 않고 진행한다. 넘길 때마다 \`${report} --status needs --summary "draft PR 생성 진행" --need simple-approval --need-step ship-draft --need-detail "ship ⓐ draft PR 올리기"\`처럼 남기고 답을 기다리지 않고 이어 간다. --need-step은 ⓐ ship-draft, ⓑ ship-plan, ⓒ ship-ready다. 컨덕터는 이 값이 붙은 요청만 bypass로 기록하고 나머지 simple-approval은 사람에게 올린다. 머지만 위 승인 절차를 탄다.`,
   );
-  if (worker.account) {
-    // 계정 이름이 셸 명령 예시에 그대로 들어간다. ensureAccount가 거르지만 다른 길로 들어온 값도 막는다
-    if (!isAccountName(worker.account))
-      throw new Error(`계정 이름 꼴이 아니라 지시서에 못 넣어요: ${oneLine(worker.account)}`);
-    lines.push(
-      `- gh와 git push는 \`${oneLine(worker.account)}\` 계정으로 한다. 머신 전역 계정을 바꾸는 \`gh auth switch\`는 쓰지 않고 명령마다 \`GH_TOKEN=$(gh auth token --user ${oneLine(worker.account)}) gh ...\`처럼 그 명령에만 토큰을 넘긴다.`,
-    );
-  }
+  lines.push(...accountLines(worker));
   lines.push(
     '- 혼자 못 넘는 자리(승인, 인증, 정리)는 status needs와 need로 올리고 컨덕터 지시를 기다린다.',
   );
   return `${lines.join('\n')}\n`;
+}
+
+/** 워커에 정한 계정이 있으면 gh와 git push를 그 계정으로 하라는 줄. 계획 자식도 공용 브랜치에 push하니 같이 싣는다 */
+function accountLines(worker: Worker): string[] {
+  if (!worker.account) return [];
+  // 계정 이름이 셸 명령 예시에 그대로 들어간다. ensureAccount가 거르지만 다른 길로 들어온 값도 막는다
+  if (!isAccountName(worker.account))
+    throw new Error(`계정 이름 꼴이 아니라 지시서에 못 넣어요: ${oneLine(worker.account)}`);
+  return [
+    `- gh와 git push는 \`${oneLine(worker.account)}\` 계정으로 한다. 머신 전역 계정을 바꾸는 \`gh auth switch\`는 쓰지 않고 명령마다 \`GH_TOKEN=$(gh auth token --user ${oneLine(worker.account)}) gh ...\`처럼 그 명령에만 토큰을 넘긴다.`,
+  ];
+}
+
+/** 공용 브랜치 이름은 지시서의 git 명령에 그대로 들어가서 접수 때 지은 꼴이 아니면 띄우지 않는다 */
+function sharedBranchOf(branch: string): string {
+  if (!isSharedBranchName(branch))
+    throw new Error(`공용 브랜치 이름 꼴이 아니라 지시서에 못 넣어요: ${oneLine(branch, 80)}`);
+  return branch;
+}
+
+/** 계획을 쪼갠 부모 주문. 자식들이 공용 브랜치에 모은 결과로 PR 하나를 만든다 */
+function splitParentLines(split: PlanSplit): string[] {
+  const branch = sharedBranchOf(split.sharedBranch);
+  return [
+    `- 이 계획은 자식 주문 ${split.children}개로 나눠 실행했고 자식이 모두 공용 브랜치 \`${branch}\`에 결과를 올린 뒤에 이 워커가 떴다. 태스크 코드를 새로 짜지 않는다.`,
+    `- 수정 전 화면이 필요하면 공용 브랜치로 바꾸기 전에 지금 워크트리(기준 브랜치)에서 찍는다. 그다음 \`git fetch origin ${branch}\`와 \`git switch -C ${branch} origin/${branch}\`로 공용 브랜치에서 일한다.`,
+    // 찍는 시점의 브랜치는 기준 브랜치라 그 이름으로 경로를 지으면 ship이 공용 브랜치 이름으로 찾는 자리와 갈린다
+    `- 수정 전 화면은 \`shotTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-pr/shots/${branch.replace(/\//g, '_')}"\` 아래에 저장하고 \`$shotTmp/manifest.json\`을 남긴다. 찍을 때의 브랜치 이름으로 경로를 짓지 않는다.`,
+    '- 복원한 실행 세션의 태스크는 자식이 이미 끝냈다. 태스크마다 공용 브랜치의 커밋을 보고 `execute_task`에 결과 요약과 `noCodeChange: true`를 내고 Evaluate를 돌린다. Evaluate가 실패하면 공용 브랜치에서 고친다.',
+    `- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 \`${branch}\`에서 PR 하나를 만들고 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.`,
+  ];
+}
+
+/** 계획을 쪼갠 자식 주문. 맡은 태스크만 하고 공용 브랜치에 올린 뒤 끝낸다 */
+function planChildLines(order: Order, unit: PlanUnit, at: string, report: string): string[] {
+  const branch = sharedBranchOf(unit.sharedBranch);
+  const parent = order.parentOrderId ? oneLine(order.parentOrderId) : '부모 주문';
+  return [
+    '',
+    '## 맡은 계획 단위',
+    `- 부모 주문 ${parent}의 확정 계획을 쪼갠 ${unit.index + 1}번째 단위다. 맡은 태스크: ${unit.taskIds.map((t) => oneLine(t)).join(', ')}`,
+    `- \`gestalt conductor plan load ${order.id}${at} --json\`으로 부모의 계획을 복원한다. 명령이 반환한 실행 세션 ID와 cwd를 사용하고 새 인터뷰나 플래닝 없이 execute의 실행 단계부터 시작한다.`,
+    '- 맡은 태스크만 `execute_task`로 실행한다. 다른 태스크는 다른 자식 주문이 맡으니 건드리지 않는다. Evaluate와 ship, PR 생성, 머지 승인 요청은 하지 않는다. 부모 주문이 한 번에 한다.',
+    `- 코드를 고치기 전에 \`git fetch origin\`으로 공용 브랜치 \`${branch}\`를 받는다. 원격에 있으면 \`git rebase origin/${branch}\`로 그 위에서 시작한다. 없으면 지금 기준 브랜치에서 시작한다.`,
+    '- 끝나면 맡은 태스크에 걸리는 레포 검증(타입 검사, 테스트)을 통과시키고 레포 커밋 규칙대로 커밋한다.',
+    `- 커밋을 \`git push origin HEAD:refs/heads/${branch}\`로 공용 브랜치에 올린다. 다른 자식이 먼저 올려 거절되면 \`git fetch origin\`과 \`git rebase origin/${branch}\` 뒤에 한 번 더 올린다. 충돌을 못 풀거나 두 번째도 거절되면 강제로 올리지 말고 \`${report} --status failed --summary "<이유 한 줄>"\`로 낸다. 컨덕터가 이 주문만 다시 띄운다.`,
+    `- 올렸으면 \`${report} --status done --summary "<결과 요약>" --ref "${branch}@<올린 커밋>"\`로 낸다.`,
+  ];
 }
 
 /**
@@ -924,6 +994,7 @@ export class OrcaLauncher implements Launcher {
       handle,
       ...this.sessionOf(handle),
       ...(used ? { branch: used } : {}),
+      ...(created.path ? { worktreePath: created.path } : {}),
       ...(warnings.length ? { warnings } : {}),
     };
   }

@@ -306,7 +306,14 @@ export function resolveGate(
     // 게이트 답을 기다린다고 알린 대기도 여기서 끝난다. 남겨 두면 다음 tick이 그 대기를 상한 초과로 다시 올린다
     store.updateWorker(effects.workerId, { lastSeenAt: store.timestamp(), waiting: undefined });
   }
-  store.updateOrder(effects.orderId, { status: effects.status });
+  store.updateOrder(effects.orderId, {
+    status: effects.status,
+    ...(effects.cancelReason ? { cancelReason: effects.cancelReason } : {}),
+  });
+  if (effects.alsoCancel) {
+    const { orderIds, cancelReason } = effects.alsoCancel;
+    for (const id of orderIds) store.updateOrder(id, { status: 'cancelled', cancelReason });
+  }
   return gate;
 }
 

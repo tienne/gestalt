@@ -33,6 +33,7 @@ import {
   readDeploymentEvidence,
 } from '#conductor/conductor/deployment-evidence.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
+import { MAX_PLAN_CHILDREN } from '#conductor/conductor/plan-split.js';
 import { saveSkillCheckpoint } from '#conductor/conductor/resume.js';
 import {
   confirmSlackDelivery,
@@ -1949,6 +1950,90 @@ describe('컨덕터 tick', () => {
     });
     const r = await tick(store, d, { force: true });
     expect(r.created).toEqual([]);
+    expect(git.sent.at(-1)?.message).toContain('하위 주문을 만들지 않았어요');
+  });
+
+  it('계획을 쪼갠 자식은 spawn 상한에 세지 않아 맨 위 주문에 두 상한을 합쳐 붙고 넘는 spawn은 거절한다', async () => {
+    const { store } = clockedStore();
+    store.addOrder(
+      order({
+        id: 'ord-1',
+        planSplit: { unit: 'stream', sharedBranch: 'plan/p1', children: MAX_PLAN_CHILDREN },
+      }),
+    );
+    for (let i = 0; i < MAX_PLAN_CHILDREN; i++) {
+      store.addOrder(
+        order({
+          id: `ord-1-u${i}`,
+          sourceRef: `plan-unit:p1:${i}`,
+          parentOrderId: 'ord-1',
+          status: 'done',
+          planUnit: {
+            index: i,
+            taskIds: [`task-${i}`],
+            sharedBranch: 'plan/p1',
+            dependsOn: [],
+            retries: 0,
+          },
+        }),
+      );
+    }
+    const { deps: d, git } = deps({
+      config: { ...config, workerLimits: { lookup: 1, review: 1, work: 1 } },
+    });
+    await tick(store, d, { force: true });
+    const wid = store.order('ord-1')!.workerId!;
+    expect(wid).toBeDefined();
+    for (let i = 0; i <= MAX_SPAWN_PER_ORDER; i++) {
+      report(store, d, {
+        workerId: wid,
+        status: 'progress',
+        spawnRequest: { title: `하위 ${i}`, detail: '따로' },
+      });
+    }
+    const r = await tick(store, d, { force: true });
+    expect(r.created).toHaveLength(MAX_SPAWN_PER_ORDER);
+    expect(store.childOrderCount('ord-1')).toBe(MAX_PLAN_CHILDREN + MAX_SPAWN_PER_ORDER);
+    expect(store.childOrderCount('ord-1')).toBe(12);
+    expect(r.errors.join()).toContain(`${MAX_SPAWN_PER_ORDER}개까지만`);
+    expect(git.sent.filter((m) => m.workerId === wid).at(-1)?.message).toContain(
+      '하위 주문을 만들지 않았어요',
+    );
+  });
+
+  it('계획을 쪼갠 자식의 워커도 하위 주문을 만들지 못한다', async () => {
+    const { store } = clockedStore();
+    store.addOrder(
+      order({
+        id: 'ord-1',
+        planSplit: { unit: 'stream', sharedBranch: 'feat/plan-p1', children: 2 },
+      }),
+    );
+    store.addOrder(
+      order({
+        id: 'ord-1-u0',
+        sourceRef: 'plan-unit:p1:0',
+        parentOrderId: 'ord-1',
+        planUnit: {
+          index: 0,
+          taskIds: ['task-0'],
+          sharedBranch: 'feat/plan-p1',
+          dependsOn: [],
+          retries: 0,
+        },
+      }),
+    );
+    const { deps: d, git } = deps();
+    await tick(store, d, { force: true });
+    const wid = store.order('ord-1-u0')!.workerId!;
+    report(store, d, {
+      workerId: wid,
+      status: 'progress',
+      spawnRequest: { title: '손자', detail: 'x' },
+    });
+    const r = await tick(store, d, { force: true });
+    expect(r.created).toEqual([]);
+    expect(r.errors.join()).toContain('하위 주문의 하위 주문은');
     expect(git.sent.at(-1)?.message).toContain('하위 주문을 만들지 않았어요');
   });
 

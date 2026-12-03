@@ -131,6 +131,48 @@ function seededCtx(): Ctx {
   return ctx;
 }
 
+/** 계획을 줄기 둘로 쪼갠 부모와 자식 사이에 상관없는 주문을 끼워 넣는다. 자식 둘째는 한 번 다시 띄웠다 */
+function splitCtx(parentStatus: 'running' | 'done' = 'running'): Ctx {
+  const store = ConductorStore.open(tempStateDir());
+  const ctx = runCtx(store);
+  const sharedBranch = 'feat/plan-abcd1234';
+  store.addOrder(
+    order({
+      id: 'ord-parent',
+      title: '계획 실행',
+      status: parentStatus,
+      planSplit: { unit: 'stream', sharedBranch, children: 2 },
+    }),
+  );
+  store.addOrder(order({ id: 'ord-other', title: '다른 일' }));
+  const unit = (index: number, retries: number) => ({
+    index,
+    taskIds: [`task-${index}`],
+    sharedBranch,
+    dependsOn: [],
+    retries,
+  });
+  store.addOrder(
+    order({
+      id: 'ord-u2',
+      title: '단위 2',
+      status: 'running',
+      parentOrderId: 'ord-parent',
+      planUnit: unit(1, 1),
+    }),
+  );
+  store.addOrder(
+    order({
+      id: 'ord-u1',
+      title: '단위 1',
+      status: 'done',
+      parentOrderId: 'ord-parent',
+      planUnit: unit(0, 0),
+    }),
+  );
+  return ctx;
+}
+
 function jsonOf(ctx: Ctx, opts: StatusReportOptions = {}): StatusJson {
   const report = buildStatusReport(ctx, { ...opts, json: true });
   if (!('json' in report)) throw new Error('JSON 보고서가 아니에요');
@@ -269,6 +311,22 @@ describe('buildStatusReport JSON', () => {
     expect(body.recentEvents.length).toBeGreaterThan(0);
   });
 
+  it('계획을 쪼갠 부모에는 planSplit, 자식에는 planUnit을 싣는다', () => {
+    const orders = jsonOf(splitCtx(), { all: true }).orders;
+    const byId = new Map(orders.map((o) => [o['id'], o]));
+    expect(byId.get('ord-parent')?.['planSplit']).toEqual({
+      unit: 'stream',
+      sharedBranch: 'feat/plan-abcd1234',
+      children: 2,
+    });
+    expect(byId.get('ord-u2')).toMatchObject({
+      parentOrderId: 'ord-parent',
+      planUnit: { index: 1, taskIds: ['task-1'], retries: 1 },
+    });
+    expect(byId.get('ord-other')).not.toHaveProperty('planSplit');
+    expect(byId.get('ord-other')).not.toHaveProperty('planUnit');
+  });
+
   it('all이면 끝난 주문과 마지막 요약을 싣는다', () => {
     const body = jsonOf(seededCtx(), { all: true });
     expect(body.orders.map((o) => [o['id'], o['lastSummary']])).toEqual([
@@ -365,6 +423,28 @@ describe('buildStatusReport 텍스트', () => {
     expect(lines.slice(parkedAt, parkedAt + 2)).toEqual([
       'ord-parked  parked  merge-through  acme/app  멈춘 일  [작업]',
       '  사람 담당: 2026-11-01T02:00:00.000Z부터, PR acme/app#11 (tick이 더 안 봐요. 머지했으면 order mark-merged)',
+    ]);
+  });
+
+  it('계획 자식은 부모 줄 아래에 단위 순서로 들여 찍는다', () => {
+    const lines = linesOf(splitCtx(), { all: true }).filter(
+      (l) => l.startsWith('ord-') || l.startsWith('  └'),
+    );
+    expect(lines).toEqual([
+      'ord-parent  running  merge-through  acme/app  계획 실행  [작업]  줄기 단위로 쪼갬, 1/2 끝',
+      '  └ ord-u1  done  merge-through  acme/app  단위 1  [작업]  단위 1  재실행 0',
+      '  └ ord-u2  running  merge-through  acme/app  단위 2  [작업]  단위 2  재실행 1',
+      'ord-other  queued  merge-through  acme/app  다른 일  [작업]',
+    ]);
+  });
+
+  it('부모가 목록에서 빠지면 계획 자식을 평평하게 찍는다', () => {
+    const lines = linesOf(splitCtx('done')).filter(
+      (l) => l.startsWith('ord-') || l.startsWith('  └'),
+    );
+    expect(lines).toEqual([
+      'ord-other  queued  merge-through  acme/app  다른 일  [작업]',
+      'ord-u2  running  merge-through  acme/app  단위 2  [작업]  단위 2  재실행 1',
     ]);
   });
 

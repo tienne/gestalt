@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { changedFilesOf } from './activity-tick.js';
+import { changedFilesOfOrder } from './activity-tick.js';
 import { readWorkerInfo } from './activity.js';
 import type { CommandRunner, LauncherSet } from './launcher.js';
 import type { ConductorStore } from './store.js';
@@ -41,7 +41,7 @@ export async function changedApprovalOverlap(
             : (readWorkerInfo(store.dir, worker.id).worktreePath ??
               (await launchers[worker.kind]?.worktreePath?.(worker)));
         return cwd && existsSync(cwd)
-          ? (await changedFilesOf(runner, cwd, o.baseBranch, true))?.files
+          ? (await changedFilesOfOrder(runner, cwd, o))?.files
           : undefined;
       }),
     );
