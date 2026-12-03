@@ -309,6 +309,9 @@ describe('계획 자식이 실패했을 때', () => {
     resolveGate(store, gate!.id, 'rejected');
     expect(store.order(first)!.status).toBe('cancelled');
     expect(store.order(parent.id)!.status).toBe('cancelled');
+    expect(store.order(parent.id)!.cancelReason).toBe(
+      `계획 자식 주문(${first})의 실패 게이트를 거절해서 같이 취소`,
+    );
     expect(store.order(second)!.status).toBe('running');
     expect(await launchedBy(store, d)).toEqual([]);
   });
@@ -433,6 +436,9 @@ describe('계획 자식이 실패했을 때', () => {
       'cancelled',
       'cancelled',
     ]);
+    expect([b, c, parent.id].map((id) => store.order(id)!.cancelReason)).toEqual(
+      Array(3).fill(`계획 자식 주문(${a})의 실패 게이트를 거절해서 같이 취소`),
+    );
   });
 
   it('결정 수신 이벤트로 거절이 들어와도 다시 읽은 저장소에서 부모까지 취소돼 있다', async () => {
@@ -452,6 +458,9 @@ describe('계획 자식이 실패했을 때', () => {
     const reopened = ConductorStore.open(store.dir);
     expect(reopened.order(first)!.status).toBe('cancelled');
     expect(reopened.order(parent.id)!.status).toBe('cancelled');
+    expect(reopened.order(parent.id)!.cancelReason).toBe(
+      `계획 자식 주문(${first})의 실패 게이트를 거절해서 같이 취소`,
+    );
   });
 
   it('자식 하나를 손으로 취소하면 다음 tick이 그 자식을 기다리던 형제와 부모를 같이 취소한다', async () => {

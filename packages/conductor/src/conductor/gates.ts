@@ -310,7 +310,10 @@ export function resolveGate(
     status: effects.status,
     ...(effects.cancelReason ? { cancelReason: effects.cancelReason } : {}),
   });
-  for (const id of effects.alsoCancel ?? []) store.updateOrder(id, { status: 'cancelled' });
+  if (effects.alsoCancel) {
+    const { orderIds, cancelReason } = effects.alsoCancel;
+    for (const id of orderIds) store.updateOrder(id, { status: 'cancelled', cancelReason });
+  }
   return gate;
 }
 

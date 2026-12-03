@@ -342,8 +342,11 @@ function applyDecisionToOrder(
     ...(effects.cancelReason ? { cancelReason: effects.cancelReason } : {}),
     updatedAt: at,
   };
-  for (const id of effects.alsoCancel ?? [])
-    s.orders[id] = { ...s.orders[id]!, status: 'cancelled', updatedAt: at };
+  if (effects.alsoCancel) {
+    const { orderIds, cancelReason } = effects.alsoCancel;
+    for (const id of orderIds)
+      s.orders[id] = { ...s.orders[id]!, status: 'cancelled', cancelReason, updatedAt: at };
+  }
   if (effects.workerId) {
     const next = { ...s.workers[effects.workerId]!, lastSeenAt: at };
     delete next.waiting;
@@ -360,7 +363,7 @@ export function decisionOrderEffects(
       orderId: string;
       status: Order['status'];
       workerId?: string;
-      alsoCancel?: string[];
+      alsoCancel?: PlanCancellation;
       cancelReason?: string;
     }
   | undefined {
@@ -384,8 +387,9 @@ export function decisionOrderEffects(
       cancelReason: planCancelReason(planParentEndedReason(order, find)),
     };
   }
-  const alsoCancel = gate.payload?.kind === PLAN_CHILD_FAILED ? planCancellation(s, order) : [];
-  return { orderId: order.id, status: 'cancelled', ...(alsoCancel.length ? { alsoCancel } : {}) };
+  const alsoCancel =
+    gate.payload?.kind === PLAN_CHILD_FAILED ? planCancellation(s, order) : undefined;
+  return { orderId: order.id, status: 'cancelled', ...(alsoCancel ? { alsoCancel } : {}) };
 }
 
 /**
@@ -410,27 +414,39 @@ export function planParentEndedReason(
 }
 
 /**
- * 계획 주문을 따라 취소할 때 cancelReason에 남기는 문구. 게이트 승인과 tick의 대기 정리, 실패 보고 처리가
- * 같은 꼴로 남겨야 `order show`에서 왜 취소됐는지 한 가지로 읽힌다
+ * 계획 주문을 따라 취소할 때 cancelReason에 남기는 문구. 게이트 승인과 거절, tick의 대기 정리, 실패 보고
+ * 처리가 같은 꼴로 남겨야 `order show`에서 왜 취소됐는지 한 가지로 읽힌다
  */
 export function planCancelReason(why: string): string {
   return `${why} 같이 취소`;
+}
+
+interface PlanCancellation {
+  orderIds: string[];
+  cancelReason: string;
 }
 
 /**
  * 실패한 계획 자식을 거절하면 PR을 낼 부모도 할 일이 없다. 부모와 아직 안 뜬 형제를 같이 취소한다.
  * 도는 형제는 그대로 둔다. 워커가 살아 있는 주문을 취소로 바꾸면 그 워커의 끝남 보고를 버려 정리가 안 돈다
  */
-function planCancellation(s: Readonly<ConductorSnapshot>, child: Order): string[] {
+function planCancellation(
+  s: Readonly<ConductorSnapshot>,
+  child: Order,
+): PlanCancellation | undefined {
   const parentId = child.planUnit ? child.parentOrderId : undefined;
-  if (!parentId) return [];
-  const ids: string[] = [];
+  if (!parentId) return;
+  const orderIds: string[] = [];
   const parent = s.orders[parentId];
-  if (parent && !TERMINAL_ORDER_STATUSES.has(parent.status)) ids.push(parent.id);
+  if (parent && !TERMINAL_ORDER_STATUSES.has(parent.status)) orderIds.push(parent.id);
   for (const o of Object.values(s.orders))
     if (o.id !== child.id && o.parentOrderId === parentId && o.planUnit && o.status === 'queued')
-      ids.push(o.id);
-  return ids;
+      orderIds.push(o.id);
+  if (orderIds.length === 0) return;
+  return {
+    orderIds,
+    cancelReason: planCancelReason(`계획 자식 주문(${child.id})의 실패 게이트를 거절해서`),
+  };
 }
 
 const REMOVAL_WORDS = {
