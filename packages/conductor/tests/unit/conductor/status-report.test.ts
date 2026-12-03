@@ -431,7 +431,7 @@ describe('buildStatusReport 텍스트', () => {
       (l) => l.startsWith('ord-') || l.startsWith('  └'),
     );
     expect(lines).toEqual([
-      'ord-parent  running  merge-through  acme/app  계획 실행  [작업]  계획 줄기 단위 1/2 끝',
+      'ord-parent  running  merge-through  acme/app  계획 실행  [작업]  줄기 단위로 쪼갬, 1/2 끝',
       '  └ ord-u1  done  merge-through  acme/app  단위 1  [작업]  단위 1  재실행 0',
       '  └ ord-u2  running  merge-through  acme/app  단위 2  [작업]  단위 2  재실행 1',
       'ord-other  queued  merge-through  acme/app  다른 일  [작업]',

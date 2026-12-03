@@ -213,15 +213,15 @@ export function buildStatusReport(
 }
 
 const PLAN_UNIT_LABEL: Record<PlanSplitUnit, string> = {
-  stream: '줄기 단위',
-  'layer-task': '층 안 태스크 단위',
+  stream: '줄기 단위로 쪼갬',
+  'layer-task': '층 안 태스크 단위로 쪼갬',
 };
 
 /** 쪼갠 부모에는 단위와 끝난 자식 수, 계획 자식에는 단위 번호와 재실행 수를 붙인다 */
 function planLabel(o: Order, childrenOf: ReadonlyMap<string, readonly Order[]>): string {
   if (o.planSplit) {
     const done = (childrenOf.get(o.id) ?? []).filter((c) => c.status === 'done').length;
-    return `  계획 ${PLAN_UNIT_LABEL[o.planSplit.unit]} ${done}/${o.planSplit.children} 끝`;
+    return `  ${PLAN_UNIT_LABEL[o.planSplit.unit]}, ${done}/${o.planSplit.children} 끝`;
   }
   if (o.planUnit) return `  단위 ${o.planUnit.index + 1}  재실행 ${o.planUnit.retries}`;
   return '';
