@@ -375,7 +375,7 @@ export function decisionOrderEffects(
 
 /**
  * 계획 자식인데 부모가 없거나 이미 끝났으면 true다. 그 자식은 다시 띄워도 결과를 받아 PR을 낼 부모가 없다.
- * 게이트 승인과 실패 보고, tick의 대기 정리가 이 판정 하나를 같이 쓴다
+ * 게이트 승인과 tick의 대기 정리, 실패 보고 처리가 이 판정 하나를 같이 쓴다
  */
 export function planParentEnded(order: Order, find: (id: string) => Order | undefined): boolean {
   if (!order.planUnit) return false;
