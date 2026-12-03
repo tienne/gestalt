@@ -7,6 +7,7 @@ import {
 import type { PullRequest } from '#local-pr/local-pr/types.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 import { BADGE_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 
 /**
  * html-generator는 순수 함수라 진짜 PR을 만들지 않고 팩토리로 값만 채운다.
@@ -318,6 +319,17 @@ describe('generatePrDetailHtml', () => {
     }
     expect(list).toContain('<table class="vs-table">');
     expect(detail).toContain('class="vs-card');
+  });
+
+  it('포커스 링과 sr-only는 일반 UI CSS에서만 온다', () => {
+    const list = generatePrListHtml([makePr({})]);
+    const detail = generatePrDetailHtml(makePr({}), 'diff --git a/x b/x', 'aaaaaaaa', 'r');
+    for (const html of [list, detail]) {
+      expect(html).toContain(UI_CSS);
+      const screenCss = html.replace(UI_CSS, '');
+      expect(screenCss).not.toContain('.sr-only');
+      expect(screenCss).not.toMatch(/(?<![\w-]):focus-visible\s*\{/);
+    }
   });
 
   it('diff2html 색 변수를 밝은 쪽과 어두운 쪽 모두 역할 값으로 덮는다', () => {

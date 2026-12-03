@@ -1,4 +1,5 @@
 import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 import { slideCiteHtml, slideDialogHtml, SLIDE_CSS, SLIDE_VIEWER_JS } from './render-slides.js';
 import { SLIDES_FAILED_NOTICE, type SlideContext, type SlideSource } from './slides.js';
 import { extensionKey } from './blocks.js';
@@ -412,16 +413,16 @@ ${skippedHtml}</div>`;
   const otherReports = reportsMeta.filter(
     ({ report }) => !isPreset(report.options, base) || report.options.length !== 'long',
   );
-  const reportBar = `<div class="report-bar" role="group" aria-label="리포트 고르기"><button type="button" id="easy-toggle" ${pressed(shown.difficulty === (isLensKind(kind) ? 'normal' : 'easy'))}>${isLensKind(kind) ? '원문 가까이 보기' : '쉽게 보기'}</button>${
+  const reportBar = `<div class="report-bar ui-toggle-group" role="group" aria-label="리포트 고르기"><button type="button" id="easy-toggle" class="ui-button" ${pressed(shown.difficulty === (isLensKind(kind) ? 'normal' : 'easy'))}>${isLensKind(kind) ? '원문 가까이 보기' : '쉽게 보기'}</button>${
     otherReports.length && reportsMeta.length > 1
-      ? `<label class="bar-label">다른 리포트 <select id="report-select">${reportsMeta
+      ? `<label class="bar-label">다른 리포트 <select id="report-select" class="ui-select">${reportsMeta
           .map(
             ({ report, key }, ri) =>
               `<option value="${ri}" data-report="${e(key)}"${ri === initial ? ' selected' : ''}>${e(reportLabel(report.options, long))}</option>`,
           )
           .join('')}</select></label>`
       : ''
-  }</div><p id="report-status" class="sr-only" role="status" aria-live="polite"></p><div id="report-missing" class="report-missing" hidden><p id="report-missing-msg"></p><span id="report-cmd-wrap"><code id="report-cmd"></code> <button type="button" id="copy-cmd">명령 복사</button></span></div>`;
+  }</div><p id="report-status" class="sr-only" role="status" aria-live="polite"></p><div id="report-missing" class="report-missing" hidden><p id="report-missing-msg"></p><span id="report-cmd-wrap"><code id="report-cmd"></code> <button type="button" id="copy-cmd" class="ui-button">명령 복사</button></span></div>`;
 
   const watchBase = isYoutube ? youtubeWatchUrl(meta.videoId!) : null;
   // 팟캐스트는 로컬 영상과 같은 길로 serve가 내려받은 오디오를 내준다
@@ -436,13 +437,13 @@ ${skippedHtml}</div>`;
   const trLang = meta.translationLang;
   const hasTr = trLang !== undefined && segments.some((s) => s.translation);
   const trToggle = hasTr
-    ? ` <button type="button" id="tr-toggle" class="tr-toggle" aria-pressed="true" hidden>번역</button>`
+    ? ` <button type="button" id="tr-toggle" class="ui-button tr-toggle" aria-pressed="true" hidden>번역</button>`
     : '';
   const tr = (s: Segment) =>
     hasTr && s.translation
       ? `<span class="tr" lang="${e(trLang ?? '')}">${e(s.translation)}</span>`
       : '';
-  const foldToggle = ` <button type="button" id="script-fold" class="script-toggle" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>`;
+  const foldToggle = ` <button type="button" id="script-fold" class="ui-button script-toggle" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>`;
   const script = `<div class="script"><h2>스크립트 <small>${e(CAPTION_LABEL[meta.captionSource])}</small>${trToggle}${foldToggle}</h2><div id="script-body" class="script-body" tabindex="0" role="region" aria-label="영상 스크립트"><ol id="script-list">${segments
     .map(
       (s) =>
@@ -533,14 +534,14 @@ ${skippedHtml}</div>`;
   const tab = (id: string, label: string, on: boolean) =>
     `<button type="button" role="tab" id="tab-${e(id)}" data-tab="${e(id)}" aria-controls="${e(id)}" aria-selected="${on ? 'true' : 'false'}"${on ? '' : ' tabindex="-1"'}>${e(label)}</button>`;
   const moreMenu = menuTemplates.length
-    ? `<button type="button" id="more-btn" class="more-btn" aria-expanded="false" aria-controls="more-menu">+ 더 만들기</button></div><div id="more-menu" class="more-menu" hidden><p id="more-hint">템플릿을 고르면 세션에 붙여 넣을 명령을 복사해요.</p><ul>${menuTemplates
+    ? `<button type="button" id="more-btn" class="ui-button more-btn" aria-expanded="false" aria-controls="more-menu">+ 더 만들기</button></div><div id="more-menu" class="more-menu" hidden><p id="more-hint">템플릿을 고르면 세션에 붙여 넣을 명령을 복사해요.</p><ul>${menuTemplates
         .map(
           (t) =>
             `<li><button type="button" data-template="${e(t.id)}"><b>${e(t.title)}</b><small>${e(t.description)}</small></button></li>`,
         )
         .join(
           '',
-        )}</ul><div id="more-cmd-box" hidden><p id="more-msg" role="status" aria-live="polite"></p><span id="more-cmd-wrap"><code id="more-cmd"></code> <button type="button" id="more-copy">명령 복사</button></span></div></div>`
+        )}</ul><div id="more-cmd-box" hidden><p id="more-msg" role="status" aria-live="polite"></p><span id="more-cmd-wrap"><code id="more-cmd"></code> <button type="button" id="more-copy" class="ui-button">명령 복사</button></span></div></div>`
     : '</div>';
   const tabRow = hasTabs
     ? `<div class="tab-row"><div class="tabs vs-tabs" role="tablist" aria-label="리포트 종류">${tab('panel-summary', '요약', true)}${extensions
@@ -580,7 +581,7 @@ ${hasTabs ? '<noscript><style>.ext{display:block!important}.tabs,.more-btn,.quiz
 <aside class="side" id="side">${side}</aside>
 ${textKind ? '<button type="button" id="doc-open" class="doc-open" aria-controls="side" aria-expanded="false">원문 보기</button>' : ''}
 <main class="main">
-<header class="head"><h1>${e(meta.title)}</h1><p class="facts">${facts}</p>${opts.slidesFailed ? `<p class="note">${SLIDES_FAILED_NOTICE}</p>` : ''}<div class="head-row">${hasTabs ? '' : reportBar}<div class="tools"><button type="button" id="copy-md">마크다운 복사</button><label>글자 크기 <input id="font-range" type="range" min="85" max="145" step="5" value="100"> <output id="font-value">100%</output></label>${themeSwitchHtml()}<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p></div></div>
+<header class="head"><h1>${e(meta.title)}</h1><p class="facts">${facts}</p>${opts.slidesFailed ? `<p class="note">${SLIDES_FAILED_NOTICE}</p>` : ''}<div class="head-row">${hasTabs ? '' : reportBar}<div class="tools"><button type="button" id="copy-md" class="ui-button">마크다운 복사</button><label>글자 크기 <input id="font-range" type="range" min="85" max="145" step="5" value="100"> <output id="font-value">100%</output></label>${themeSwitchHtml()}<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p></div></div>
 <noscript><p class="note">자바스크립트가 꺼져 있어 출처 툴팁과 키워드 팝업, 재생 따라가기, 리포트 전환이 동작하지 않아요.${isYoutube ? ' 시각 링크는 유튜브 새 탭으로 열려요.' : ''}</p></noscript></header>
 ${tabRow}
 ${summaryPanel}
@@ -606,7 +607,7 @@ ${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}
 // 영상이 없는 문서형(is-doc)과 팟캐스트(is-audio)는 render-lens.ts에서 데스크톱 폭을 420px로 덮는다.
 const CSS = `
 ${digestThemeCss()}
-${SHARED_COMPONENT_CSS}
+${UI_CSS}${SHARED_COMPONENT_CSS}
 :root{--scale:1;--float-w:min(360px,60vw,calc(40vh * 16 / 9))}
 *{box-sizing:border-box}
 html{font-size:calc(100% * var(--scale))}
@@ -645,9 +646,8 @@ button{font:inherit;color:inherit}
 .script.is-focus .script-body{flex:none;overflow:hidden}
 .script.is-focus #script-list li:not(.is-playing){display:none}
 .script.is-focus:not(.has-cur) #script-list li:first-child{display:flex}
-.tr-toggle,.script-toggle{float:right;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 8px;font-size:.85em;font-weight:400;cursor:pointer}
-.tr-toggle[aria-pressed="true"],.script-toggle[aria-pressed="true"]{background:var(--accent-fill);color:var(--on-accent);border-color:var(--accent-fill)}
-.tr-toggle + .script-toggle{margin-right:6px}
+.tr-toggle,.script-toggle{float:right;padding:0 var(--gestalt-space-2);font-size:.85em;font-weight:400}
+.tr-toggle + .script-toggle{margin-right:var(--gestalt-space-2)}
 .ts{font-variant-numeric:tabular-nums;color:var(--accent);text-decoration:none;font-size:.85em;white-space:nowrap;cursor:pointer}
 a.ts:hover{text-decoration:underline}
 .main{padding:24px 0 96px;min-width:0}
@@ -658,24 +658,16 @@ a.ts:hover{text-decoration:underline}
 .tools{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:0;font-size:.85em;color:var(--muted)}
 .head-row .report-bar{margin:0}
 .head-row .report-bar~.tools{margin-left:auto}
-.tools button{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:4px 10px;cursor:pointer}
 .theme-switch{display:inline-flex;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-radius:12px;padding:2px;gap:2px 6px}
 .theme-switch label{display:inline-flex;align-items:center;gap:4px;font-size:.85em;padding:0 4px}
-.theme-switch select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 4px;min-height:28px}
-.tools .theme-switch button{border:0;border-radius:999px;padding:2px 10px;background:none}
-.tools .theme-switch button[aria-pressed="true"]{background:var(--accent-fill);color:var(--on-accent)}
+.tools .theme-switch .ui-button{border-radius:var(--gestalt-radius-pill)}
 .note{color:var(--warn);font-size:.9em}
-.report-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;font-size:.85em}
-.report-bar .bar-label{color:var(--muted);margin-left:6px}
-.report-bar button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:3px 12px;cursor:pointer}
-.report-bar button[aria-pressed="true"]{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
-.report-bar select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.report-bar{margin:var(--gestalt-space-2) 0;font-size:.85em}
+.report-bar .bar-label{color:var(--muted);margin-left:var(--gestalt-space-2)}
 .report-missing{border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:.88em;background:var(--card)}
 .report-missing p{margin:0 0 6px}
 .report-missing code{display:block;white-space:nowrap;overflow-x:auto;background:var(--chip);padding:4px 8px;border-radius:4px;margin:0 0 6px}
 #report-cmd{user-select:all}
-.report-missing button{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:2px 10px;cursor:pointer}
 .report-scope{color:var(--muted);font-size:.9em;margin:12px 0 0}
 .tab-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-bottom:1px solid var(--line);margin:12px 0 8px}
 .tabs{font-size:.92em}
@@ -689,14 +681,14 @@ a.ts:hover{text-decoration:underline}
 .ext-pending .pending-hint{color:var(--muted);font-size:.85em}
 .busy-chip{display:inline-flex;align-items:center;margin-left:8px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:.85em;color:var(--muted);background:var(--card)}
 button.busy-chip{cursor:pointer;color:var(--accent)}
-.more-btn{margin-left:auto;margin-bottom:4px;border:1px dashed var(--line);background:var(--card);border-radius:999px;padding:3px 12px;font-size:.85em;cursor:pointer}
+/* 더 만들기는 아직 없는 리포트 자리를 여는 버튼이라 빈 자리 뜻의 점선 테두리를 둔다 */
+.more-btn{margin-left:auto;margin-bottom:var(--gestalt-space-1);border-style:dashed;border-radius:var(--gestalt-radius-pill);font-size:.85em}
 .more-menu{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 8px;background:var(--card);font-size:.88em}
 .more-menu p{margin:0 0 6px;color:var(--muted)}
 .more-menu ul{list-style:none;margin:0 0 6px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
 .more-menu li button{width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 8px;cursor:pointer;color:inherit;font:inherit}
 .more-menu li small{display:block;color:var(--muted);font-size:.85em}
 .more-menu code{display:block;white-space:nowrap;overflow-x:auto;background:var(--chip);padding:4px 8px;border-radius:4px;margin:0 0 6px}
-#more-copy{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:2px 10px;cursor:pointer}
 #more-msg{color:inherit}
 #more-msg:empty{display:none}
 .ext h2{font-size:1.35em;border-bottom:1px solid var(--line);padding-bottom:6px}

@@ -1,3 +1,4 @@
+import { toggleGroupHtml } from '#design-system/ui/html.js';
 import { badgeClass, type StatusRole } from '#design-system/theme/status.js';
 import { pdfTextNotices } from './lens-source.js';
 import {
@@ -239,11 +240,18 @@ export function docPaneHtml(transcript: Transcript, ctx: LensHtmlContext): strin
       ? `<a class="doc-link" href="${ctx.escape(meta.url)}" target="_blank" rel="noopener noreferrer">원문 열기</a>`
       : '';
   // 좁은 화면에서 원문 창은 아래에서 올라오는 시트라 닫는 버튼을 둔다. 넓은 화면에서는 CSS가 숨긴다
-  const close = '<button type="button" class="doc-close" aria-label="원문 창 닫기">닫기</button>';
+  const close =
+    '<button type="button" class="ui-button doc-close" aria-label="원문 창 닫기">닫기</button>';
   // 크롭을 빼면 쪽 그림도 원문 그대로라 함께 빼고 추출 텍스트만 둔다
   const pages = ctx.omitCrops ? [] : (ctx.source?.pages ?? []);
   if (meta.source === 'pdf' && pages.length > 0) {
-    return `<div class="doc-pane" id="doc-pane"><div class="doc-bar" role="group" aria-label="원문 보기"><button type="button" data-view="pages" aria-pressed="true">원문 쪽</button><button type="button" data-view="text" aria-pressed="false">추출 텍스트</button>${link}${close}</div>${status}<div id="doc-pages" class="doc-pages" tabindex="0" role="region" aria-label="원문 쪽">${pages
+    return `<div class="doc-pane" id="doc-pane"><div class="doc-bar">${toggleGroupHtml(
+      '원문 보기',
+      [
+        { label: '원문 쪽', pressed: true, data: { view: 'pages' } },
+        { label: '추출 텍스트', data: { view: 'text' } },
+      ],
+    )}${link}${close}</div>${status}<div id="doc-pages" class="doc-pages" tabindex="0" role="region" aria-label="원문 쪽">${pages
       .map(
         (p) =>
           `<div class="doc-page" data-page="${p.n}" style="aspect-ratio:${p.width}/${p.height}"><img src="${ctx.escape(p.image)}" alt="${p.n}쪽" loading="lazy"><span class="page-no">${p.n}</span></div>`,
@@ -369,9 +377,7 @@ export function sectionContextHtml(
 // 색은 공용 테마의 역할 변수만 읽는다. 원문 쪽 그림과 잘라낸 표, 그림은 종이 원본이라 흰 바탕과 쪽 번호 색을 테마와 상관없이 둔다
 export const LENS_CSS = `
 .doc-pane{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.doc-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:.85em;color:var(--muted)}
-.doc-bar button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 10px;cursor:pointer}
-.doc-bar button[aria-pressed="true"]{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.doc-bar{display:flex;flex-wrap:wrap;gap:var(--gestalt-space-2);align-items:center;padding:var(--gestalt-space-2) var(--gestalt-space-3);border-bottom:1px solid var(--line);font-size:.85em;color:var(--muted)}
 .doc-link{margin-left:auto}
 .doc-pages{position:relative;overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:10px;background:var(--chip)}
 .doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:var(--gestalt-shadow-raised)}
@@ -445,7 +451,7 @@ li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;
 .is-doc .side{position:fixed;left:0;right:0;bottom:0;top:auto;height:75vh;z-index:30;padding:0;transform:translateY(100%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s}
 .is-doc.doc-sheet-open .side{transform:none;visibility:visible;transition:transform .25s ease}
 .is-doc .doc-pane{border-radius:14px 14px 0 0;border-bottom:0;box-shadow:var(--gestalt-shadow-overlay)}
-.is-doc .doc-close{display:inline-block;margin-left:auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 12px;cursor:pointer}
+.is-doc .doc-close{display:inline-flex;margin-left:auto;border-radius:var(--gestalt-radius-pill)}
 .is-doc .doc-link+.doc-close{margin-left:8px}
 .is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:600;font-size:.9em;box-shadow:var(--gestalt-shadow-overlay);cursor:pointer}
 .is-doc.doc-sheet-open .doc-open{display:none}

@@ -7,6 +7,7 @@ import {
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 import {
   PR_STATUS_ROLE,
   PR_VERDICT_ROLE,
@@ -57,7 +58,7 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <style>${digestThemeCss()}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}</style>
+  <style>${digestThemeCss()}${THEME_POP_CSS}${UI_CSS}${SHARED_COMPONENT_CSS}</style>
   <script${nonceAttr}>${THEME_BOOT_JS}</script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -70,15 +71,13 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
     }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    /* 어두운 배경 위 브라우저 기본 포커스 링은 거의 안 보인다. 키보드로 훑는 사람이
-       지금 어디 있는지 알아야 한다 */
-    a:focus-visible { outline: 2px solid var(--gestalt-color-focus); outline-offset: 2px; text-decoration: underline; }
+    /* 포커스 링은 UI_CSS가 깐다. 링크는 마우스를 올렸을 때와 같게 밑줄도 띄운다 */
+    a:focus-visible { text-decoration: underline; }
     .topbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
     h1 { font-size: 20px; margin-bottom: 16px; }
     h2 { font-size: 15px; color: var(--muted); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
     table { width: 100%; }
     .meta { color: var(--muted); font-size: 13px; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     /* 빈 상태를 알리는 유일한 문구라 흐린 장식색 말고 대비가 보장되는 보조 글자색을 쓴다 */
     .empty { color: var(--muted); padding: 40px 0; text-align: center; }
     .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--gestalt-space-2); }

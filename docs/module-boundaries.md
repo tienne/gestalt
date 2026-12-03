@@ -7,7 +7,7 @@
 | 그룹          | 층  | 디렉토리                                                                                                                                     |
 | ------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | core          | 0   | `packages/core/src` 아래 core, utils, events, resilience, llm, memory, registry, gestalt                                                     |
-| design-system | 1   | `packages/design-system/src` 아래 theme, visual                                                                                              |
+| design-system | 1   | `packages/design-system/src` 아래 theme, visual, ui                                                                                          |
 | engine        | 2   | `packages/engine/src` 아래 interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync |
 | code-graph    | 3   | `packages/code-graph/src` 아래 code-graph, knowledge-base, graph-viz                                                                         |
 | conductor     | 3   | `packages/conductor/src` 아래 conductor, conductor-web                                                                                       |
@@ -27,7 +27,7 @@ core ← design-system ← engine ← 기능 그룹(code-graph, conductor, peer,
 - 층이 낮은 그룹만 import할 수 있다. engine이 code-graph를 부르거나 core가 engine을 부르면 걸린다.
 - 같은 층의 기능 그룹끼리는 서로 import하지 않는다. conductor가 local-pr을 부르면 걸린다.
 - 같은 그룹 안에서는 디렉토리끼리 자유롭게 import한다.
-- design-system은 테마 토큰(theme)과 공통 시각화 렌더러(visual)다. 기능 그룹 다섯이 다 같이 쓰므로 기능 그룹보다 아래에 둔다. engine과 apps도 필요하면 부를 수 있게 engine보다 아래 층이다. core는 design-system을 모른다.
+- design-system은 테마 토큰(theme)과 공통 시각화 렌더러(visual), 세 화면이 같이 쓰는 일반 UI(ui)다. 기능 그룹 다섯이 다 같이 쓰므로 기능 그룹보다 아래에 둔다. engine과 apps도 필요하면 부를 수 있게 engine보다 아래 층이다. core는 design-system을 모른다.
 
 ## 떼어낸 패키지
 

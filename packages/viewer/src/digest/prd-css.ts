@@ -1,5 +1,6 @@
 import { PRD_COPY as C } from './prd-copy.js';
 import { digestThemeCss } from '#design-system/theme/theme-color.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 
 const role = (name: string) => `var(--gestalt-color-${name})`;
 const tint = (name: string, pct: number) => `color-mix(in srgb,${role(name)} ${pct}%,transparent)`;
@@ -8,6 +9,7 @@ const tint = (name: string, pct: number) => `color-mix(in srgb,${role(name)} ${p
 // 흐린 글자(--mute)도 대비 기준을 넘겨야 해서 보조 글자 역할로 합쳤다.
 const PRD_THEME_CSS =
   digestThemeCss() +
+  UI_CSS +
   `:root{${[
     `--text:${role('text')}`,
     `--sub:${role('text-muted')}`,
@@ -117,7 +119,6 @@ section.sec>h2{font-size:1.2rem;margin:0 0 12px;padding-bottom:6px;border-bottom
 .xmatrix th[scope="row"]{text-align:left;font-weight:500}
 .xmatrix td{color:var(--accent)}
 .xmatrix .orphan td{color:var(--warn)}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (max-width:860px){.layout{grid-template-columns:1fr}.toc{position:static;height:auto;padding-bottom:0}.cells{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 

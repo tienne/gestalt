@@ -12,7 +12,7 @@ describe('읽기 렌즈 뷰어', () => {
     expect(out).toContain('<body class="is-diary is-lens is-doc">');
     expect(out).toContain('id="doc-open" class="doc-open" aria-controls="side"');
     expect(out).toContain('<aside class="side" id="side">');
-    expect(out).toContain('class="doc-close"');
+    expect(out).toContain('class="ui-button doc-close"');
   });
 
   it('문서형 뷰어는 데스크톱에서 영상 뷰어의 폭 식 대신 420px를 쓴다', () => {

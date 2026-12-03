@@ -17,7 +17,7 @@ export const DIARY_CSS = `
 .is-diary .head{padding-bottom:18px;border-bottom:2px dashed var(--line)}
 .is-diary .head h1{font-family:var(--hand);font-weight:400;font-size:2.7em;line-height:1.15;letter-spacing:0;margin-top:8px}
 .is-diary .head h1::before{display:block;width:max-content;margin-bottom:12px;padding:1px 10px;border:2px solid var(--warn);border-radius:6px;color:var(--warn);font-family:var(--sans);font-size:.26em;font-weight:800;letter-spacing:.2em;line-height:1.6;transform:rotate(-3deg)}
-.is-diary .tools button,.is-diary .report-bar button:not([aria-pressed="true"]){background:none}
+.is-diary .tools button:not([aria-pressed="true"]),.is-diary .report-bar button:not([aria-pressed="true"]){background:none}
 .is-diary .lead{border-left:0;padding:0;margin:30px 0 40px}
 .is-diary .lead .q{font-family:var(--hand);font-size:1.55em;font-weight:400;line-height:1.3;color:var(--accent);margin:0 0 10px}
 .is-diary .lead .q::before{content:"Q. "}

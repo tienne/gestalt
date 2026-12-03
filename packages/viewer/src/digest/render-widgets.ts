@@ -1,3 +1,4 @@
+import { toggleGroupHtml } from '#design-system/ui/html.js';
 import type { LensHtmlContext } from './render-lens.js';
 import { mdCell } from './format.js';
 import { mdInline } from './render-blocks.js';
@@ -75,7 +76,14 @@ function toggleBarsHtml(w: Extract<Widget, { kind: 'toggleBars' }>, ctx: LensHtm
         return `<div class="wb-row"><span class="wb-label">${ctx.escape(it.label)}</span>${track}<span class="wb-val"${valueSrc(v, ctx)}>${ctx.escape(valueText(v, ctx))}</span></div>`;
       })
       .join('')}</div>`;
-  return `<div class="w-toggle" role="group" aria-label="조건 바꾸기"><button type="button" data-w-toggle="off" aria-pressed="true">${ctx.escape(w.toggle.off)}</button><button type="button" data-w-toggle="on" aria-pressed="false">${ctx.escape(w.toggle.on)}</button></div>${state('off', false)}${state('on', true)}`;
+  return `${toggleGroupHtml(
+    '조건 바꾸기',
+    [
+      { label: w.toggle.off, pressed: true, data: { 'w-toggle': 'off' } },
+      { label: w.toggle.on, data: { 'w-toggle': 'on' } },
+    ],
+    { className: 'w-toggle' },
+  )}${state('off', false)}${state('on', true)}`;
 }
 
 function heatmapHtml(w: Extract<Widget, { kind: 'heatmap' }>, ctx: LensHtmlContext): string {
@@ -267,9 +275,7 @@ li.w-ill{color:var(--muted)}
 .w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}
 .w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--gestalt-color-paper)}
 .w-original figcaption{font-size:.85em;color:var(--muted)}
-.w-toggle{display:flex;gap:6px;margin:6px 0}
-.w-toggle button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 12px;cursor:pointer}
-.w-toggle button[aria-pressed="true"]{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
+.w-toggle{display:flex;margin:var(--gestalt-space-2) 0}
 .wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:8px;align-items:center;font-size:.88em;margin:3px 0}
 .wb-track{background:var(--chip);border-radius:3px;height:12px;overflow:hidden}
 .wb-bar{display:block;height:100%;background:var(--accent-fill)}

@@ -17,6 +17,7 @@ import {
 } from '#design-system/theme/theme-color.js';
 import { VIEWER_JS, VIEWER_JS_SHA256 } from '#viewer/digest/viewer-js.js';
 import { DIARY_FONT_LINK } from '#viewer/digest/theme-diary.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 import { findSegmentIndex, viewerLogic } from '#viewer/digest/viewer-logic.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
@@ -156,7 +157,9 @@ describe('renderDigestHtml 플레이어', () => {
     expect(html).toContain(
       '<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>',
     );
-    expect(html).toContain('.sr-only{position:absolute;');
+    // sr-only 규칙은 화면이 따로 적지 않고 일반 UI CSS에서 한 번만 온다
+    expect(html).toContain(UI_CSS);
+    expect(html.match(/\.sr-only\{/g)).toHaveLength(1);
     expect(VIEWER_JS).toContain("getElementById('copy-status')");
     expect(VIEWER_JS).toContain('복사하지 못했어요. 직접 선택해 복사해 주세요');
   });
@@ -201,14 +204,14 @@ describe('renderDigestHtml 플레이어', () => {
     );
     expect(html).toContain('<span class="txt"><span class="src">Sentence number 0.</span></span>');
     expect(html).toContain(
-      'id="tr-toggle" class="tr-toggle" aria-pressed="true" hidden>번역</button>',
+      'id="tr-toggle" class="ui-button tr-toggle" aria-pressed="true" hidden>번역</button>',
     );
   });
 
   it('스크립트 헤더에 현재 구간만 보기 버튼을 싣는다', () => {
     const { html } = renderDigestHtml(sampleDigest(), sampleTranscript());
     expect(html).toContain(
-      'id="script-fold" class="script-toggle" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>',
+      'id="script-fold" class="ui-button script-toggle" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>',
     );
     expect(html).toContain('.script.is-focus #script-list li:not(.is-playing){display:none}');
     expect(html).toContain(
@@ -225,7 +228,7 @@ describe('renderDigestHtml 플레이어', () => {
     const { html } = renderDigestHtml(sampleDigest(), t);
     expect(html.indexOf('id="tr-toggle"')).toBeGreaterThan(-1);
     expect(html.indexOf('id="script-fold"')).toBeGreaterThan(html.indexOf('id="tr-toggle"'));
-    expect(html).toContain('.tr-toggle + .script-toggle{margin-right:6px}');
+    expect(html).toContain('.tr-toggle + .script-toggle{margin-right:var(--gestalt-space-2)}');
   });
 
   it('현재 구간만 보기 스크립트가 켠 상태만 저장하고 접힌 패널은 포커스에서 뺀다', () => {
@@ -579,8 +582,8 @@ describe('viewer-js', () => {
     expect(VIEWER_JS).toContain('window.gestaltDigestTheme');
     const { html } = renderDigestHtml(sampleDigest(), sampleTranscript());
     expect(html).toContain('data-theme-set="auto"');
-    expect(html).toContain('<select id="theme-bg">');
-    expect(html).toContain('<select id="theme-accent">');
+    expect(html).toContain('<select id="theme-bg" class="ui-select">');
+    expect(html).toContain('<select id="theme-accent" class="ui-select">');
     expect(html).toMatch(/:root\{color-scheme:light;--gestalt-color-background:/);
   });
 });

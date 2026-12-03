@@ -3,6 +3,7 @@ import { renderBrowsePage } from '#conductor/conductor-web/html.js';
 import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#design-system/theme/theme-color.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { BADGE_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 
 const NONCE = 'test-nonce';
 const html = renderBrowsePage(NONCE, '/state');
@@ -63,6 +64,14 @@ describe('컨덕터 결과 웹 테마', () => {
     expect(ownCss).toMatch(
       /@media \(max-width: 640px\) \{[\s\S]*\.layout \{ flex-direction:column; height:auto; \}/,
     );
+  });
+
+  it('일반 UI CSS를 싣고 버튼과 입력칸은 .ui- 클래스를 쓴다', () => {
+    expect(ownCss).toContain(UI_CSS);
+    expect(ownCss.replace(UI_CSS, '')).not.toMatch(/:focus-visible|\.sr-only/);
+    expect(html).toContain("el('button', 'ui-button work-retry', '다시 읽기')");
+    expect(html).toMatch(/id="q"[^>]*class="ui-input"|class="ui-input"[^>]*id="q"/);
+    expect(html).toMatch(/id="f-status"[^>]*class="ui-select"|class="ui-select"[^>]*id="f-status"/);
   });
 
   it('고친 파일 목록과 도는 중 표시에 역할 클래스를 단다', () => {

@@ -15,6 +15,7 @@ import {
   checkThemeContrast,
 } from '#design-system/visual/contrast.js';
 import { VISUAL_CSS, defaultThemeCss } from '#design-system/theme/css.js';
+import { UI_CSS } from '#design-system/ui/css.js';
 import { examplesFor, type Example } from './examples.js';
 import { SCREENS, SURVEY, type ScreenEntry } from './inventory.js';
 import { MOTIONS, MOTION_TOKENS } from '#design-system/theme/motion.js';
@@ -66,7 +67,6 @@ a{color:var(--gestalt-color-accent-text)}
 .side nav a:hover{background:var(--gestalt-color-highlight)}
 .side nav .tag{font-size:10px;color:var(--gestalt-color-text-muted);margin-left:4px}
 .menu-btn{display:none}
-.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 main{padding:24px clamp(16px,4vw,48px) 80px;max-width:1080px;min-width:0}
 .page{margin-bottom:56px}
 .page>h2{font-size:26px;margin:0 0 4px}
@@ -488,7 +488,7 @@ export function buildDocsSite(): DocsSite {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Gestalt 시각 시스템</title>
-<style>${defaultThemeCss()}${SITE_CSS}${VISUAL_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}</style>
+<style>${defaultThemeCss()}${UI_CSS}${SITE_CSS}${VISUAL_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}</style>
 <script>${themeRuntimeJs(DOCS_STORAGE_KEY)}</script>
 </head>
 <body>
