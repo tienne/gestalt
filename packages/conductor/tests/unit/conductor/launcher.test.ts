@@ -19,6 +19,7 @@ import {
 } from '#conductor/conductor/launcher.js';
 import { RESUME_MARKER } from '#conductor/conductor/metrics.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Order } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 import { packagePath } from '#core/core/package-root.js';
 
@@ -286,6 +287,85 @@ describe('워커 지시서', () => {
       expect(line, file).toBeDefined();
       expect(prompt).toContain(line!);
     }
+  });
+
+  const prepared = {
+    version: 1,
+    sessionId: 'sess-1',
+    repo: 'acme/app',
+    spec: { metadata: { interviewSessionId: 'int-1', specId: 'spec-1' } },
+    plan: { planId: 'plan-1' },
+  } as unknown as NonNullable<Order['preparedPlan']>;
+
+  it('계획 자식 지시서는 맡은 태스크와 공용 브랜치 푸시만 싣고 PR과 머지, spawnRequest는 막는다', () => {
+    const child = order({
+      id: 'ord-1-u1',
+      parentOrderId: 'ord-1',
+      sourceRef: 'plan-unit:plan-1:1',
+      skillChain: ['execute'],
+      scope: 'approval',
+      planUnit: {
+        index: 1,
+        taskIds: ['task-2', 'task-3'],
+        sharedBranch: 'feat/plan-1',
+        dependsOn: ['ord-1-u0'],
+        retries: 0,
+      },
+    });
+    const p = buildWorkerPrompt(child, worker('ord-1-u1', { id: 'wrk-9' }), undefined, {
+      stateDir: '/state',
+    });
+    expect(p).toContain('## 맡은 계획 단위');
+    expect(p).toContain('맡은 태스크: task-2, task-3');
+    expect(p).toContain('gestalt conductor plan load ord-1-u1 --state-dir "/state" --json');
+    expect(p).toContain('git rebase origin/feat/plan-1');
+    expect(p).toContain('git push origin HEAD:refs/heads/feat/plan-1');
+    expect(p).toContain('--status failed');
+    expect(p).toContain('spawnRequest도 내지 않는다');
+    expect(p).toContain('Evaluate와 ship, PR 생성, 머지 승인 요청은 하지 않는다');
+    expect(p).not.toContain('--need merge-approval');
+    expect(p).not.toContain('Copilot');
+    expect(p).not.toContain('ship-draft');
+    expect(p).not.toContain('결과의 spawnRequest로 컨덕터에 올린다');
+  });
+
+  it('쪼갠 부모 지시서는 공용 브랜치로 바꿔 Evaluate와 ship으로 PR 하나를 만들고 머지는 승인 게이트를 따른다', () => {
+    const parent = order({
+      id: 'ord-1',
+      sourceRef: 'prepared-plan:plan-1',
+      skillChain: ['ship'],
+      scope: 'approval',
+      preparedPlan: prepared,
+      planSplit: { unit: 'layer-task', sharedBranch: 'feat/plan-1', children: 3 },
+    });
+    const p = buildWorkerPrompt(parent, worker('ord-1', { id: 'wrk-1' }));
+    expect(p).toContain('## 확정된 실행 계획');
+    expect(p).toContain('자식 주문 3개로 나눠 실행했고');
+    expect(p).toContain('git switch -C feat/plan-1 origin/feat/plan-1');
+    expect(p).toContain('noCodeChange: true');
+    expect(p).toContain('ship으로 `feat/plan-1`에서 PR 하나를 만들고');
+    expect(p).toContain('--need merge-approval');
+    expect(p).not.toContain('execute의 실행 단계부터 시작한다');
+    expect(p).not.toContain('## 맡은 계획 단위');
+  });
+
+  it('두 칸이 없는 계획 주문 지시서는 지금 그대로다', () => {
+    const plain = order({
+      id: 'ord-1',
+      sourceRef: 'prepared-plan:plan-1',
+      skillChain: ['execute', 'ship'],
+      scope: 'approval',
+      preparedPlan: prepared,
+    });
+    const p = buildWorkerPrompt(plain, worker('ord-1', { id: 'wrk-1' }));
+    expect(p).toContain(
+      '- 새 인터뷰나 플래닝 없이 execute의 실행 단계부터 시작한다. 재개한 세션은 현재 상태에서 이어 간다.',
+    );
+    expect(p).toContain(
+      '- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 PR 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.',
+    );
+    expect(p).toContain('결과의 spawnRequest로 컨덕터에 올린다');
+    expect(p).not.toContain('공용 브랜치');
   });
 
   it('계정 이름 꼴이 아니면 지시서를 만들지 않는다', () => {

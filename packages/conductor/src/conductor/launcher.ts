@@ -25,6 +25,8 @@ import {
   type IssueType,
   type JiraStatus,
   type Order,
+  type PlanSplit,
+  type PlanUnit,
   type Worker,
   type WorkerKind,
 } from './types.js';
@@ -362,10 +364,15 @@ export function buildWorkerPrompt(
       `- Spec ID: ${oneLine(spec.metadata.specId)}`,
       `- 계획 ID: ${plan.planId} (원래 실행 세션 ${sessionId})`,
       `- 컨덕터가 배정한 워크트리에서 \`gestalt conductor plan load ${order.id}${at} --json\`으로 계획을 복원한다. 명령이 반환한 실행 세션 ID와 cwd를 사용한다.`,
-      '- 새 인터뷰나 플래닝 없이 execute의 실행 단계부터 시작한다. 재개한 세션은 현재 상태에서 이어 간다.',
-      '- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 PR 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.',
     );
+    if (order.planSplit) lines.push(...splitParentLines(order.planSplit));
+    else
+      lines.push(
+        '- 새 인터뷰나 플래닝 없이 execute의 실행 단계부터 시작한다. 재개한 세션은 현재 상태에서 이어 간다.',
+        '- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 PR 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.',
+      );
   }
+  if (order.planUnit) lines.push(...planChildLines(order, order.planUnit, at, report));
 
   if (resume) {
     const cp = resume.checkpoint;
@@ -390,7 +397,11 @@ export function buildWorkerPrompt(
   }
 
   lines.push('', '## 규칙');
-  lines.push('- 하위 워커를 띄우지 않는다. 더 필요하면 결과의 spawnRequest로 컨덕터에 올린다.');
+  lines.push(
+    order.planUnit
+      ? '- 하위 워커를 띄우지 않고 spawnRequest도 내지 않는다. 계획을 쪼갠 자식 주문이라 컨덕터가 거절한다. 맡은 단위로 모자라면 needs로 올린다.'
+      : '- 하위 워커를 띄우지 않는다. 더 필요하면 결과의 spawnRequest로 컨덕터에 올린다.',
+  );
   lines.push(
     '- `gestalt conductor tick`, `gate resolve`, `order add`, `deploy report`는 컨덕터 전용이라 부르지 않는다.',
   );
@@ -413,6 +424,13 @@ export function buildWorkerPrompt(
     lines.push(
       `- 운영 채팅에서 승인한 배포 범위다: ${oneLine(a.repo)}, 대상 주문 ${oneLine(a.target)}, 앱 ${oneLine(a.app)}, 환경 ${a.environment}, 머지 PR ${oneLine(a.prRef)}, 머지 커밋 ${oneLine(a.commit)}. 이 범위의 배포는 다시 묻지 않는다. 배포를 시작하기 직전에 \`${report} --status needs --need simple-approval --need-step deploy-approved --need-detail "<무엇을 배포하는지 한 줄>"\`로 남기고 답을 기다리지 않고 이어 간다. 배포할 코드에 머지 커밋이 없거나 앱, 환경이 다르거나 운영 배포가 필요하면 배포하지 말고 --need-step 없이 올린다. 배포 실행 URL 없이 끝내면 대상 주문에 배포 성공이 남지 않는다.`,
     );
+  }
+  // 계획 자식은 공용 브랜치에 푸시만 하고 PR과 머지는 부모가 한 번에 한다
+  if (order.planUnit) {
+    lines.push(
+      '- 혼자 못 넘는 자리(승인, 인증, 정리)는 status needs와 need로 올리고 컨덕터 지시를 기다린다.',
+    );
+    return `${lines.join('\n')}\n`;
   }
   lines.push(
     `- ship이 GitHub PR을 만들면 Copilot 리뷰를 요청하기 전에 바로 \`${report} --status progress --skill ship --summary "draft PR 생성" --pr owner/name#번호\`로 보고한다. 컨덕터의 PR 감시가 이 보고로 처리 중인 PR을 알아본다. 늦으면 Copilot 코멘트를 남의 코멘트로 읽고 같은 PR에 주문을 하나 더 만든다.`,
@@ -476,6 +494,34 @@ export function buildWorkerPrompt(
     '- 혼자 못 넘는 자리(승인, 인증, 정리)는 status needs와 need로 올리고 컨덕터 지시를 기다린다.',
   );
   return `${lines.join('\n')}\n`;
+}
+
+/** 계획을 쪼갠 부모 주문. 자식들이 공용 브랜치에 모은 결과로 PR 하나를 만든다 */
+function splitParentLines(split: PlanSplit): string[] {
+  const branch = oneLine(split.sharedBranch);
+  return [
+    `- 이 계획은 자식 주문 ${split.children}개로 나눠 실행했고 자식이 모두 공용 브랜치 \`${branch}\`에 결과를 올린 뒤에 이 워커가 떴다. 태스크 코드를 새로 짜지 않는다.`,
+    `- 수정 전 화면이 필요하면 공용 브랜치로 바꾸기 전에 지금 워크트리(기준 브랜치)에서 찍는다. 그다음 \`git fetch origin ${branch}\`와 \`git switch -C ${branch} origin/${branch}\`로 공용 브랜치에서 일한다.`,
+    '- 복원한 실행 세션의 태스크는 자식이 이미 끝냈다. 태스크마다 공용 브랜치의 커밋을 보고 `execute_task`에 결과 요약과 `noCodeChange: true`를 내고 Evaluate를 돌린다. Evaluate가 실패하면 공용 브랜치에서 고친다.',
+    `- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 \`${branch}\`에서 PR 하나를 만들고 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.`,
+  ];
+}
+
+/** 계획을 쪼갠 자식 주문. 맡은 태스크만 하고 공용 브랜치에 올린 뒤 끝낸다 */
+function planChildLines(order: Order, unit: PlanUnit, at: string, report: string): string[] {
+  const branch = oneLine(unit.sharedBranch);
+  const parent = order.parentOrderId ? oneLine(order.parentOrderId) : '부모 주문';
+  return [
+    '',
+    '## 맡은 계획 단위',
+    `- 부모 주문 ${parent}의 확정 계획을 쪼갠 ${unit.index + 1}번째 단위다. 맡은 태스크: ${unit.taskIds.map((t) => oneLine(t)).join(', ')}`,
+    `- \`gestalt conductor plan load ${order.id}${at} --json\`으로 부모의 계획을 복원한다. 명령이 반환한 실행 세션 ID와 cwd를 사용하고 새 인터뷰나 플래닝 없이 execute의 실행 단계부터 시작한다.`,
+    '- 맡은 태스크만 `execute_task`로 실행한다. 다른 태스크는 다른 자식 주문이 맡으니 건드리지 않는다. Evaluate와 ship, PR 생성, 머지 승인 요청은 하지 않는다. 부모 주문이 한 번에 한다.',
+    `- 코드를 고치기 전에 \`git fetch origin\`으로 공용 브랜치 \`${branch}\`를 받는다. 원격에 있으면 \`git rebase origin/${branch}\`로 그 위에서 시작한다. 없으면 지금 기준 브랜치에서 시작한다.`,
+    '- 끝나면 맡은 태스크에 걸리는 레포 검증(타입 검사, 테스트)을 통과시키고 레포 커밋 규칙대로 커밋한다.',
+    `- 커밋을 \`git push origin HEAD:refs/heads/${branch}\`로 공용 브랜치에 올린다. 다른 자식이 먼저 올려 거절되면 \`git fetch origin\`과 \`git rebase origin/${branch}\` 뒤에 한 번 더 올린다. 충돌을 못 풀거나 두 번째도 거절되면 강제로 올리지 말고 \`${report} --status failed --summary "<이유 한 줄>"\`로 낸다. 컨덕터가 이 주문만 다시 띄운다.`,
+    `- 올렸으면 \`${report} --status done --summary "<결과 요약>" --ref "${branch}@<올린 커밋>"\`로 낸다.`,
+  ];
 }
 
 /**
