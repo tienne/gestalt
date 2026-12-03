@@ -82,7 +82,7 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
     .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--gestalt-space-2); }
     .body-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
     .thread { border-left: 2px solid var(--line); padding-left: 14px; margin-bottom: 18px; }
-    .comment + .comment { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+    .comment + .comment { margin-top: var(--gestalt-gap-stack); padding-top: var(--gestalt-gap-stack); border-top: var(--gestalt-stroke-thin) solid var(--line); }
     .path { font-family: 'JetBrains Mono', 'Fira Code', monospace; color: var(--muted); font-size: 12px; }
     #diff-container { margin-top: 8px; }
     ul.repos { list-style: none; padding: 0; margin: 0 0 16px; display: flex; gap: 12px; flex-wrap: wrap; }
