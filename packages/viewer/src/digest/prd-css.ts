@@ -224,7 +224,7 @@ code{font-size:.88em;background:var(--bg);border:1px solid var(--line);padding:0
 .slot .k{font-size:12px;color:var(--sub);font-weight:600;margin-bottom:2px}
 .slot .v{font-size:14px}
 .slot .v.none{color:var(--mute);font-size:13px}
-.bottombar{position:fixed;bottom:18px;left:50%;transform:translateX(calc(-50% + 160px));background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:7px 10px;display:flex;gap:10px;align-items:center;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.bottombar{position:fixed;bottom:18px;left:50%;transform:translateX(calc(-50% + 160px));background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:7px 10px;display:flex;gap:10px;align-items:center;font-size:13px;box-shadow:var(--gestalt-shadow-overlay)}
 .bottombar button{padding:4px 10px;border-radius:7px;border:1px solid var(--line)}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:24px}
@@ -280,7 +280,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .theme-pop>summary{list-style:none;width:52px;padding:8px 0;border-radius:10px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
 .theme-pop>summary::-webkit-details-marker{display:none}
 .theme-pop[open]>summary{background:var(--accentbg);color:var(--text)}
-.theme-pop .theme-switch{position:absolute;left:calc(100% + 8px);bottom:0;z-index:10;display:grid;gap:8px;width:220px;padding:12px;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.theme-pop .theme-switch{position:absolute;left:calc(100% + 8px);bottom:0;z-index:10;display:grid;gap:8px;width:220px;padding:12px;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:var(--gestalt-shadow-overlay)}
 .theme-pop .theme-switch label{display:grid;gap:4px;font-size:12px;color:var(--sub)}
 .theme-pop .theme-switch select{font:inherit;font-size:13px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-height:30px}
 .rail .theme-pop .theme-switch button{width:auto;flex-direction:row;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;color:var(--text)}

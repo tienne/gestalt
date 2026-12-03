@@ -150,92 +150,8 @@
     "reason": "brand"
   },
   {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(0, 0, 0, 0.04)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(0, 0, 0, 0.05)",
-    "count": 2,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(0, 0, 0, 0.06)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(0, 0, 0, 0.1)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(0, 0, 0, 0.14)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(0, 0, 0, 0.4)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(0, 0, 0, 0.55)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "rgba(27, 31, 36, 0.05)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/prd-css.ts",
-    "value": "rgba(0,0,0,.25)",
-    "count": 2,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-html.ts",
-    "value": "rgba(0,0,0,.18)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-html.ts",
-    "value": "rgba(0,0,0,.35)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
     "file": "packages/viewer/src/digest/render-html.ts",
     "value": "rgba(0,0,0,.5)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-lens.ts",
-    "value": "rgba(0,0,0,.2)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-lens.ts",
-    "value": "rgba(0,0,0,.25)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-lens.ts",
-    "value": "rgba(0,0,0,.3)",
     "count": 1,
     "reason": "pending"
   },
@@ -243,42 +159,6 @@
     "file": "packages/viewer/src/digest/render-slides.ts",
     "value": "#0009",
     "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "rgba(0,0,0,.08)",
-    "count": 3,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "rgba(0,0,0,.12)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "rgba(0,0,0,.16)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "rgba(0,0,0,.18)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "rgba(60,40,10,.12)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/research/canvas-view.ts",
-    "value": "rgba(0,0,0,.08)",
-    "count": 2,
     "reason": "pending"
   },
   {
@@ -304,11 +184,5 @@
     "value": "#fff",
     "count": 1,
     "reason": "external-dom"
-  },
-  {
-    "file": "packages/viewer/src/research/render-html.ts",
-    "value": "rgba(0,0,0,.2)",
-    "count": 1,
-    "reason": "pending"
   }
 ]

@@ -344,7 +344,8 @@ export interface GraphEdge {
   from: string;
   to: string;
   label?: string;
-  dashed?: boolean;
+  /** 아직 정해지지 않은 연결. 점선은 이 뜻 하나에만 쓴다 */
+  pending?: boolean;
   at?: number;
 }
 
@@ -368,17 +369,19 @@ export function nodeGraph(
       const a = byId.get(e.from);
       const b = byId.get(e.to);
       if (!a || !b) return '';
-      return `<g class="vs-edge"${at(e.at)}><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"${e.dashed ? ' stroke-dasharray="5 4"' : ''} marker-end="url(#vs-arrow)"/>${e.label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6}" text-anchor="middle">${esc(e.label)}</text>` : ''}</g>`;
+      return `<g class="vs-edge${e.pending ? ' is-pending' : ''}"${at(e.at)}><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" marker-end="url(#vs-arrow)"/>${e.label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6}" text-anchor="middle">${esc(e.label)}</text>` : ''}</g>`;
     })
     .join('');
   const nodes = d.nodes
     .map((n) => {
       const fi = d.focus?.indexOf(n.id) ?? -1;
       const w = Math.max(64, n.label.length * 13 + 20);
-      return `<g class="vs-node vs-s${n.group + 1}${n.human ? ' is-human' : ''}"${at(n.at)}${fi >= 0 ? focusAt(fi + 1) : ''} tabindex="0" role="listitem" aria-label="${esc(`${n.label}, ${d.groups[n.group] ?? ''}`)}"><rect x="${n.x - w / 2}" y="${n.y - 15}" width="${w}" height="30" rx="6"/><text x="${n.x}" y="${n.y + 5}" text-anchor="middle">${n.human ? '👤 ' : ''}${esc(n.label)}</text></g>`;
+      return `<g class="vs-node vs-s${n.group + 1}${n.human ? ' is-human' : ''}"${at(n.at)}${fi >= 0 ? focusAt(fi + 1) : ''} tabindex="0" role="listitem" aria-label="${esc(`${n.label}, ${d.groups[n.group] ?? ''}${n.human ? ', 사람이 맡는 단계' : ''}`)}"><rect x="${n.x - w / 2}" y="${n.y - 15}" width="${w}" height="30" rx="6"/><text x="${n.x}" y="${n.y + 5}" text-anchor="middle">${n.human ? '👤 ' : ''}${esc(n.label)}</text></g>`;
     })
     .join('');
-  const legend = `<ul class="vs-legend">${d.groups.map((g, i) => `<li class="vs-s${i + 1}"><span class="vs-key"></span>${esc(g)}</li>`).join('')}</ul>`;
+  // 사람 단계는 색만으로 가르지 않는다. 노드 글자와 범례에 같은 기호를 붙여 둘을 잇는다
+  const humanGroups = new Set(d.nodes.filter((n) => n.human).map((n) => n.group));
+  const legend = `<ul class="vs-legend">${d.groups.map((g, i) => `<li class="vs-s${i + 1}"><span class="vs-key"></span>${humanGroups.has(i) ? '👤 ' : ''}${esc(g)}</li>`).join('')}</ul>`;
   return frame(
     id,
     `<svg viewBox="0 0 ${W} ${H}" class="vs-svg" role="list" aria-label="${esc(d.title ?? '관계 그래프')}"><defs><marker id="vs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="vs-arrowhead"/></marker></defs>${edges}${nodes}</svg>${legend}`,

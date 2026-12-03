@@ -244,18 +244,16 @@ const ROLE_TOKENS = `
 
 const LIGHT_TOKENS = `
   ${categoryCssVars('light')}
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.04);
-  --shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.1);
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --card-shadow: var(--gestalt-shadow-raised);
+  --shadow: var(--gestalt-shadow-raised);
+  --shadow-hover: var(--gestalt-shadow-overlay);
+  --shadow-pop: var(--gestalt-shadow-overlay);
 `;
 
 const DARK_TOKENS = `
   ${categoryCssVars('dark')}
   --card-shadow: 0 0 0 transparent;
   --shadow: none;
-  --shadow-hover: 0 6px 18px rgba(0, 0, 0, 0.4);
-  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.55);
 `;
 
 const LAYOUT_CSS = `
@@ -959,7 +957,7 @@ export const INFRA_CSS = `.group { position: absolute; box-sizing: border-box; b
 .node.inode .tile {
   width: 60px; height: 60px; margin: 0 auto; display: grid; place-items: center; box-sizing: border-box;
   color: var(--gestalt-color-paper-text); background: var(--gestalt-color-paper); border: 1px solid var(--gestalt-color-paper-border); border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(27, 31, 36, 0.05); transition: border-color var(--gestalt-motion-fast), box-shadow var(--gestalt-motion-fast);
+  box-shadow: var(--gestalt-shadow-raised); transition: border-color var(--gestalt-motion-fast), box-shadow var(--gestalt-motion-fast);
 }
 .node.inode .tile img { width: 34px; height: 34px; object-fit: contain; }
 .node.inode .tile svg { width: 30px; height: 30px; }

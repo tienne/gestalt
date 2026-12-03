@@ -262,7 +262,7 @@ function build(): Example[] {
           { from: 'c', to: 'r' },
           { from: 'cat', to: 'd' },
           { from: 'r', to: 'ex' },
-          { from: 'ex', to: 'd', dashed: true, label: '예제' },
+          { from: 'ex', to: 'd', label: '예제' },
         ],
         focus: ['r'],
         source: GS,

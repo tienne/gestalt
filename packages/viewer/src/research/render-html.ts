@@ -550,7 +550,7 @@ a:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{
 .theme-pop>summary{list-style:none;cursor:pointer;border-radius:6px;padding:4px 8px;color:var(--fg)}
 .theme-pop>summary:hover,.theme-pop[open]>summary{background:var(--chip)}
 .theme-pop>summary::-webkit-details-marker{display:none}
-.theme-pop .theme-switch{position:absolute;top:calc(100% + 8px);right:-4px;display:grid;gap:8px;width:220px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.theme-pop .theme-switch{position:absolute;top:calc(100% + 8px);right:-4px;display:grid;gap:8px;width:220px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--gestalt-shadow-overlay)}
 .theme-pop .theme-switch label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
 .theme-pop .theme-switch select,.theme-pop .theme-switch button{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 .theme-pop .theme-switch button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
