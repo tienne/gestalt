@@ -8,6 +8,7 @@ import {
   resolveColorTheme,
 } from './color.js';
 import { DIGEST_VAR_BRIDGE } from './css.js';
+import { DESIGN_TOKEN_CSS_VARS } from './tokens.js';
 
 /**
  * 영상 요약과 읽기 렌즈가 같이 쓰는 Gestalt 색 테마. 배경과 강조색을 따로 고르고 배경을 안 고르면(자동) OS 설정을 따른다.
@@ -35,7 +36,7 @@ const darkTheme = () =>
 let themeCssCache: string | undefined;
 export function digestThemeCss(): string {
   themeCssCache ??=
-    `:root{color-scheme:light;${colorCssText(lightTheme())};${DIGEST_VAR_BRIDGE}}` +
+    `:root{color-scheme:light;${colorCssText(lightTheme())};${DIGEST_VAR_BRIDGE};${DESIGN_TOKEN_CSS_VARS}}` +
     `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;${colorCssText(darkTheme())}}}` +
     ':root[data-theme="dark"]{color-scheme:dark}';
   return themeCssCache;

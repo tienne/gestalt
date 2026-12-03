@@ -1,5 +1,6 @@
 import { colorCssText, resolveColorTheme } from './color.js';
 import { MOTION_TOKENS } from './motion.js';
+import { DESIGN_TOKEN_CSS_VARS } from './tokens.js';
 
 /**
  * 공통 시각화 CSS. 색은 `--gestalt-color-*`만 읽는다. 기본 테마 값을 :root에 깔아 두어서
@@ -13,7 +14,7 @@ export const MOTION_CSS_VARS = Object.entries(MOTION_TOKENS)
   .join(';');
 
 export function defaultThemeCss(selector = ':root'): string {
-  return `${selector}{${colorCssText(resolveColorTheme())};${MOTION_CSS_VARS}}`;
+  return `${selector}{${colorCssText(resolveColorTheme())};${MOTION_CSS_VARS};${DESIGN_TOKEN_CSS_VARS}}`;
 }
 
 /**

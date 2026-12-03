@@ -8,7 +8,7 @@ import {
 
 /**
  * 색 역할마다 어느 표면 위에서 몇 대비를 넘어야 하는지. 글자는 4.5:1, 도형과 차트 계열은 3:1(WCAG 1.4.3, 1.4.11).
- * 경계선(border)은 장식용 구분이라 대비 기준을 두지 않고 구분이 필요한 자리는 표면 차이나 라벨로 잡는다.
+ * 경계선(border)은 장식용 구분이라 대비 기준을 두지 않는다. 구분이 필요한 자리는 border-strong(3:1)이나 표면 차이, 라벨로 잡는다.
  */
 export interface ContrastRule {
   role: string;
@@ -22,6 +22,10 @@ const DIFF = ['added', 'removed', 'changed'] as const;
 export const CONTRAST_RULES: ContrastRule[] = [
   { role: 'text', on: ['background', 'surface'], min: 4.5 },
   { role: 'text-muted', on: ['background', 'surface'], min: 4.5 },
+  { role: 'text', on: ['surface-raised'], min: 4.5 },
+  { role: 'text-muted', on: ['surface-raised'], min: 4.5 },
+  { role: 'border-strong', on: ['background', 'surface'], min: 3 },
+  { role: 'focus', on: ['background', 'surface'], min: 3 },
   { role: 'accent-text', on: ['background', 'surface'], min: 4.5 },
   { role: 'accent-fill', on: ['background', 'surface'], min: 3 },
   { role: 'on-accent', on: ['accent-fill'], min: 4.5 },
