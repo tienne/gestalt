@@ -80,6 +80,18 @@ tick은 `GESTALT_CONDUCTOR_WORKER_ID`가 있는 세션이나 살아 있는 워�
 
 범위를 말로 정해 주면 그 값으로 넣고 말하지 않으면 `defaultScope`를 쓴다. 범위마다 사람에게 묻는 자리는 [주문 범위와 사람 확인](#주문-범위와-사람-확인)의 표에 있다.
 
+#### 운영 홈에서 PR 리뷰 주문 넣기
+
+등록된 Orca 운영 홈에서는 `--scope approval`로 `--skills review` 또는 `--skills review-loop`를 접수할 수 있다. `--pr`에는 `--repo`의 PR을 적는다. `review`는 한 라운드를 맡는다. `review-loop`는 기존 재리뷰 절차를 따른다. 둘 다 리뷰 슬롯을 쓴다. 같은 `--source-ref`로 다시 접수하면 기존 주문을 돌려준다.
+
+```bash
+gestalt conductor order add --repo acme/app --title "PR 리뷰" --scope approval \
+  --skills review --pr https://github.com/acme/app/pull/42 --source-ref chat:review-42 \
+  --comment-only
+```
+
+사용자가 코멘트만 요청하면 단일 리뷰에 `--comment-only`를 붙인다. 기존 `review`의 `postVerdict: false` 입력으로 전달돼 승인이나 변경 요청 판정 없이 인라인 코멘트를 게시한다.
+
 #### 인터뷰, 스펙, 실행에서 계획 넘기기
 
 플러그인 스킬에서 `--conductor`를 붙이면 공식 실행 계획을 확정한 다음 [등록된 Orca 운영 채팅](#orca-봇-운영과-인계)에 승인 범위 주문을 보낸다. 세 진입점 모두 이미 확정된 계획이 있으면 재사용한다.

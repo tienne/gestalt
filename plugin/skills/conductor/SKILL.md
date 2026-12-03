@@ -61,6 +61,8 @@ gestalt conductor order add --repo acme/app --title "배너 문구 고치기" --
   --description-file "$tmp/order.md" --json
 ```
 
+등록된 운영 홈에서 사용자가 PR 리뷰를 직접 부탁하면 `order add --scope approval --skills review --pr <PR-주소>`를 쓴다. `--repo`를 PR의 레포로 맞추고 같은 요청을 다시 접수할 때는 `--source-ref`를 유지한다. 한 라운드에서 코멘트만 요청하면 `--comment-only`를 붙인다. 작성자 대응까지 따라가는 재리뷰 요청에는 `--skills review-loop`를 쓴다.
+
 사용자가 "codex로 넘겨줘"처럼 에이전트를 지정하면 `order add`에 `--agent codex`를 붙인다. 지정하지 않으면 사용자 전역 설정의 `repoAgents[레포]`, `defaultAgent`, `claude` 순으로 정한다. 주문에 지정한 값이 설정보다 먼저다. 이 값은 오르카 워크트리에만 적용하고 subagent와 git-worktree는 호스트 방식을 따른다. 재개는 앞 워커의 에이전트를 유지한다.
 
 넣은 뒤에는 그 주문 얘기를 대화 기억으로 이어 가지 않는다. 진행은 `gestalt conductor status`와 워커 보고로만 본다.
