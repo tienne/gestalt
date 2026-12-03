@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderBrowsePage } from '#conductor/conductor-web/html.js';
+import { jsonForScript, renderBrowsePage } from '#conductor/conductor-web/html.js';
 import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#design-system/theme/theme-color.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { BADGE_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
@@ -35,8 +35,15 @@ describe('컨덕터 결과 웹 테마', () => {
   it('상태 배지는 공통 배지 CSS를 싣고 주문 상태 표에서 역할을 찾는다', () => {
     expect(ownCss).toContain(BADGE_CSS);
     expect(ownCss).not.toMatch(/\.badge\b/);
-    expect(html).toContain(`var ROLE = ${JSON.stringify(ORDER_STATUS_ROLE)};`);
+    expect(html).toContain(`var ROLE = ${jsonForScript(ORDER_STATUS_ROLE)};`);
     expect(html).toContain("el('span', 'vs-badge vs-badge-' + role, status)");
+  });
+
+  it('인라인 스크립트에 싣는 JSON은 태그를 닫는 꺾쇠와 줄 구분 문자를 이스케이프한다', () => {
+    const out = jsonForScript({ s: '</script>\u2028\u2029' });
+    expect(out).not.toContain('<');
+    expect(out).not.toMatch(/[\u2028\u2029]/);
+    expect(JSON.parse(out)).toEqual({ s: '</script>\u2028\u2029' });
   });
 
   it('카드, 표, 탭은 공통 CSS를 싣고 고유 규칙에 모양을 다시 적지 않는다', () => {

@@ -9,6 +9,15 @@ import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
 
+// 인라인 <script>에 싣는 JSON이 `</script>`나 줄 구분 문자로 스크립트를 끊지 못하게 이스케이프한다.
+// viewer의 embedJson과 같은 일이지만 기능 그룹끼리는 서로 부르지 않아서 여기 따로 둔다
+export function jsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 /**
  * 컨덕터 결과 웹 뷰어의 페이지 한 장. 데이터는 페이지가 `/api/*`에서 받아 그린다.
  *
@@ -186,7 +195,7 @@ function link(href, text) {
   return a;
 }
 // 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
-var ROLE = ${JSON.stringify(ORDER_STATUS_ROLE)};
+var ROLE = ${jsonForScript(ORDER_STATUS_ROLE)};
 function badge(status) {
   var role = Object.prototype.hasOwnProperty.call(ROLE, status) ? ROLE[status] : 'neutral';
   return el('span', 'vs-badge vs-badge-' + role, status);
