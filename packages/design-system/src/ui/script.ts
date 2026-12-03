@@ -4,7 +4,9 @@ const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('b
 
 /**
  * 대화상자 여닫기. window.gestaltDialog.open(dialog, opener)로 연다.
- * showModal()로 열고 .ui-dialog-close 버튼에 초점을 둔다. 닫기 버튼과 뒷배경 클릭, Escape로 닫히고 닫히면 연 버튼으로 초점을 돌려준다.
+ * showModal()로 열고 .ui-dialog-close 버튼에 초점을 둔다. 닫기 버튼이 없고 브라우저가 상자 안으로 초점을 옮기지 않았으면 상자 자체에 초점을 둔다.
+ * 닫기 버튼과 뒷배경 클릭, Escape로 닫히고 닫히면 연 버튼으로 초점을 돌려준다. opener를 안 넘기면 열 때 초점이 있던 요소로 돌려준다.
+ * Tab이 상자 밖으로 나가지 않는 건 showModal()이 뒤 문서를 inert로 만드는 브라우저 동작에 맡긴다.
  * 뒷배경 클릭은 누른 자리와 뗀 자리가 둘 다 상자 밖일 때만 닫는다. 상자 안에서 글자를 끌어 고르다 밖에서 떼도 닫히지 않게 하려는 것이다.
  * 같은 화면에 이 문자열이 여러 번 실려도 처음 한 번만 돈다
  */
@@ -15,7 +17,10 @@ function outside(e){if(e.target!==d)return false;var r=d.getBoundingClientRect()
 var downOutside=false;d.addEventListener('pointerdown',function(e){downOutside=outside(e);});
 d.addEventListener('click',function(e){var fromOutside=downOutside;downOutside=false;if(e.target===d){if(fromOutside&&outside(e))d.close();return;}
 if(e.target.closest&&e.target.closest('.ui-dialog-close'))d.close();});}
-function open(d,opener){if(!d||typeof d.showModal!=='function')return false;wire(d);if(opener)openers.set(d,opener);if(!d.open)d.showModal();var c=d.querySelector('.ui-dialog-close');if(c)c.focus();return true;}
+function open(d,opener){if(!d||typeof d.showModal!=='function')return false;wire(d);
+var prev=opener||document.activeElement;if(prev&&prev!==document.body&&!d.contains(prev))openers.set(d,prev);
+if(!d.open)d.showModal();var c=d.querySelector('.ui-dialog-close');if(c)c.focus();
+else if(!d.contains(document.activeElement)){if(!d.hasAttribute('tabindex'))d.setAttribute('tabindex','-1');d.focus();}return true;}
 window.gestaltDialog={open:open,close:function(d){if(d&&d.open)d.close();}};})();`;
 
 export const DIALOG_JS_SHA256 = sha256(DIALOG_JS);

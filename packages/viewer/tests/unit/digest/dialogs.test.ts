@@ -74,6 +74,23 @@ describe('DIALOG_JS', () => {
     expect(window.document.activeElement).toBe(opener);
   });
 
+  it('닫기 버튼이 없으면 상자 자체에 초점을 두고 opener를 안 넘겨도 열 때 초점이 있던 요소로 돌려준다', () => {
+    const { window, query } = page(
+      '<button id="opener">열기</button><dialog class="ui-dialog"><p>본문</p></dialog>',
+    );
+    window.eval(DIALOG_JS);
+    const dialog = query('dialog') as unknown as HTMLDialogElement;
+    const opener = query('#opener');
+    opener.focus();
+    (window as unknown as { gestaltDialog: { open(d: unknown): boolean } }).gestaltDialog.open(
+      dialog,
+    );
+    expect(dialog.open).toBe(true);
+    expect(dialog.contains(window.document.activeElement as unknown as Node)).toBe(true);
+    dialog.close();
+    expect(window.document.activeElement).toBe(opener);
+  });
+
   it('뒷배경을 누르고 뗀 클릭만 닫고 상자 안에서 누른 채 끌어 밖에서 떼면 안 닫는다', () => {
     const { window, query } = page(
       '<dialog class="ui-dialog"><p>본문</p><button class="ui-dialog-close">닫기</button></dialog>',
