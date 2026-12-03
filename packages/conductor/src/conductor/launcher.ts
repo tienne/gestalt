@@ -444,9 +444,10 @@ export function buildWorkerPrompt(
     lines.push(
       `- 화면을 바꿀 수 있는 주문이면(\`${judge}\`의 후보 기준. 확장자는 단서이고 HTML 문자열을 만드는 \`.ts\`나 화면 문구, 표시 조건도 근거가 있으면 후보다) 주문 설명이 단계를 직접 적었어도 코드를 고치기 전에 \`${doc}\`대로 수정 전 화면을 찍는다. 후보가 없으면 manifest에 판정만 남긴다.`,
     );
-    lines.push(
-      '- 수정 전 화면은 `shotTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-pr/shots/$(git rev-parse --abbrev-ref HEAD | tr \'/\' \'_\')"` 아래에 저장하고 `$shotTmp/manifest.json`을 남긴다. 레포 작업 트리나 다른 임시 경로에 두지 않는다.',
-    );
+    if (!order.planSplit)
+      lines.push(
+        '- 수정 전 화면은 `shotTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-pr/shots/$(git rev-parse --abbrev-ref HEAD | tr \'/\' \'_\')"` 아래에 저장하고 `$shotTmp/manifest.json`을 남긴다. 레포 작업 트리나 다른 임시 경로에 두지 않는다.',
+      );
     lines.push('- 검증에서 띄운 주소는 PR 단계에서 수정 후 캡처에 다시 쓰니 기억해 둔다.');
   }
   const repoSkills = order.skillChain.flatMap((s) => {
@@ -515,6 +516,8 @@ function splitParentLines(split: PlanSplit): string[] {
   return [
     `- 이 계획은 자식 주문 ${split.children}개로 나눠 실행했고 자식이 모두 공용 브랜치 \`${branch}\`에 결과를 올린 뒤에 이 워커가 떴다. 태스크 코드를 새로 짜지 않는다.`,
     `- 수정 전 화면이 필요하면 공용 브랜치로 바꾸기 전에 지금 워크트리(기준 브랜치)에서 찍는다. 그다음 \`git fetch origin ${branch}\`와 \`git switch -C ${branch} origin/${branch}\`로 공용 브랜치에서 일한다.`,
+    // 찍을 때는 기준 브랜치에 있어 브랜치 이름으로 경로를 지으면 ship이 공용 브랜치 이름으로 찾는 자리와 갈린다
+    `- 수정 전 화면은 \`shotTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-pr/shots/${branch.replace(/\//g, '_')}"\` 아래에 저장하고 \`$shotTmp/manifest.json\`을 남긴다. 찍을 때의 브랜치 이름으로 경로를 짓지 않는다.`,
     '- 복원한 실행 세션의 태스크는 자식이 이미 끝냈다. 태스크마다 공용 브랜치의 커밋을 보고 `execute_task`에 결과 요약과 `noCodeChange: true`를 내고 Evaluate를 돌린다. Evaluate가 실패하면 공용 브랜치에서 고친다.',
     `- Spec 수용 기준과 레포 검증을 통과한 뒤 ship으로 \`${branch}\`에서 PR 하나를 만들고 리뷰와 CI를 마친다. 머지는 별도 승인 게이트를 따른다.`,
   ];

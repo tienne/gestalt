@@ -364,6 +364,8 @@ describe('워커 지시서', () => {
     expect(p).toContain('## 확정된 실행 계획');
     expect(p).toContain('자식 주문 3개로 나눠 실행했고');
     expect(p).toContain('git switch -C feat/plan-1 origin/feat/plan-1');
+    expect(p).toContain('gestalt-pr/shots/feat_plan-1"');
+    expect(p).not.toContain('git rev-parse --abbrev-ref HEAD | tr');
     expect(p).toContain('noCodeChange: true');
     expect(p).toContain('ship으로 `feat/plan-1`에서 PR 하나를 만들고');
     expect(p).toContain('--need merge-approval');
