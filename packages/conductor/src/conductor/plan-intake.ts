@@ -3,7 +3,7 @@ import { decidePlanSplit, type PlanSplitDecision } from './plan-split.js';
 import type { PreparedPlan } from './prepared-plan.js';
 import type { ConductorConfig } from './scheduler.js';
 import type { ConductorStore } from './store.js';
-import { planUnitSourceRef, type Order } from './types.js';
+import { planUnitSourceRef, sharedBranchName, type Order } from './types.js';
 
 export interface PlanIntakeResult {
   decision: PlanSplitDecision;
@@ -28,16 +28,6 @@ export function missingPlanUnits(store: ConductorStore, parent: Order): number[]
       .map((c) => c.planUnit?.index),
   );
   return Array.from({ length: parent.planSplit.children }, (_, i) => i).filter((i) => !have.has(i));
-}
-
-/** 쪼갠 자식이 결과를 모으는 원격 브랜치. 계획 id 앞 8자로 짓는다 */
-export function sharedBranchName(planId: string): string {
-  return `feat/plan-${planId.replace(/[^A-Za-z0-9-]/g, '').slice(0, 8)}`;
-}
-
-/** sharedBranchName이 만드는 꼴인지. 저장소에서 읽은 값을 지시서의 셸 명령에 넣기 전에 본다 */
-export function isSharedBranchName(branch: string): boolean {
-  return /^feat\/plan-[A-Za-z0-9-]{1,8}$/.test(branch);
 }
 
 /**

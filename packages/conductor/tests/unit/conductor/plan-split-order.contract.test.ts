@@ -9,12 +9,12 @@ import { resolveGate } from '#conductor/conductor/gates.js';
 import { cancelOrder } from '#conductor/conductor/ownership.js';
 import { intakeOrder } from '#conductor/conductor/intake.js';
 import type { Launcher, LaunchSpec } from '#conductor/conductor/launcher.js';
-import { intakePreparedPlan, sharedBranchName } from '#conductor/conductor/plan-intake.js';
+import { intakePreparedPlan } from '#conductor/conductor/plan-intake.js';
 import { planMetricsPath } from '#conductor/conductor/plan-metrics.js';
 import type { PreparedPlan } from '#conductor/conductor/prepared-plan.js';
 import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { PLAN_CHILD_FAILED } from '#conductor/conductor/types.js';
+import { PLAN_CHILD_FAILED, sharedBranchName } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, clockedStore, noShip, tempStateDir } from './fixtures.js';
 
 /**

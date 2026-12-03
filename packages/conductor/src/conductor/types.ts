@@ -130,6 +130,16 @@ export function planUnitSourceRef(planId: string, index: number): string {
   return `${PLAN_UNIT_SOURCE_PREFIX}${planId}:${index}`;
 }
 
+/** 쪼갠 자식이 결과를 모으는 원격 브랜치. 계획 id 앞 8자로 짓는다 */
+export function sharedBranchName(planId: string): string {
+  return `feat/plan-${planId.replace(/[^A-Za-z0-9-]/g, '').slice(0, 8)}`;
+}
+
+/** sharedBranchName이 만드는 꼴인지. 저장소에서 읽은 값을 지시서의 셸 명령에 넣기 전에 본다 */
+export function isSharedBranchName(branch: string): boolean {
+  return /^feat\/plan-[A-Za-z0-9-]{1,8}$/.test(branch);
+}
+
 /** 다시 돌려도 실패한 계획 자식에 여는 no-procedure 게이트의 payload kind */
 export const PLAN_CHILD_FAILED = 'plan-child-failed';
 

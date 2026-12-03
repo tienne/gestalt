@@ -16,12 +16,12 @@ import {
 import { RESUME_MARKER } from './metrics.js';
 import { SAFE_HANDLE } from './worker-completion.js';
 import { real, worktreeField } from '#core/utils/parent-worktree.js';
-import { isSharedBranchName } from './plan-intake.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';
 import {
   ACTIVE_WORKER_STATUSES,
+  isSharedBranchName,
   type Checkpoint,
   type IssueType,
   type JiraStatus,
