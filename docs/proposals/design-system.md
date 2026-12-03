@@ -292,10 +292,11 @@ color.ts 하나가 primitive이고 semantic 층은 해석기 문자열 안에 �
 `scripts/verify-design-tokens.ts`를 새로 둔다. 검사는 아래 순서로 한다.
 
 1. `packages/*/src/**/*.ts`와 `src/**/*.ts`에서 `packages/design-system/src/`를 빼고 읽는다. 파일 목록은 `readdirSync({ recursive: true })`로 모은다(레포 컨벤션).
-2. 3, 4, 6, 8자리 hex(4자리는 `render-slides.ts:59`의 `#0009`처럼 투명도를 담은 꼴), `rgb()`, `rgba()`, `hsl()`를 찾는다. 3자리는 `href="#abc"` 같은 앵커와 헷갈리지 않게 CSS 값 자리(`:`, 공백, 따옴표, `(`, `,` 뒤)에 있을 때만 잡는다.
+2. 3, 4, 6, 8자리 hex(4자리는 `render-slides.ts:59`의 `#0009`처럼 투명도를 담은 꼴), `rgb()`, `rgba()`, `hsl()`, `hsla()`를 찾는다. 3자리는 `href="#abc"` 같은 앵커와 헷갈리지 않게 CSS 값 자리(`:`, 공백, 따옴표, `(`, `,` 뒤)에 있을 때만 잡는다. 함수 이름은 CSS처럼 대소문자를 안 가리고 hex는 소문자로 바꿔 허용 목록과 맞춘다. `oklch()`, `lab()`, `color()`는 레포에 쓰는 자리가 없어서 범위에 넣지 않는다.
 3. 찾은 값을 `scripts/design-tokens-allowlist.json`과 대조한다. 항목은 `{ file, value, count, reason }`이고 `reason`은 `brand`, `external-dom`, `pending` 셋 중 하나다.
 4. 허용 목록에 없는 값이 나오거나 파일의 개수가 `count`보다 많으면 종료 코드 1로 끝난다.
 5. 허용 목록 항목이 코드에서 사라졌거나 개수가 줄었는데 목록을 안 고쳤으면 그것도 실패다. 그래야 목록이 코드보다 커진 채로 남지 않고 PR마다 줄어든 숫자가 목록에 남는다.
+6. `pending` 합계를 `origin/main`의 허용 목록과 견준다. 같은 PR 안의 숫자와 견주면 그 숫자도 같이 올릴 수 있어서다. `origin/main`에 목록 파일이 없으면 기준은 0이고 ref를 못 읽으면 0으로 넘기지 않고 실패한다.
 
 우회로는 아래처럼 막는다.
 

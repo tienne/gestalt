@@ -5,8 +5,11 @@
  * 예외는 scripts/design-tokens-allowlist.json 한 파일에서만 받는다. 코드 안 주석으로
  * 끄는 방법을 두면 검사 범위를 그 주석이 정하게 되므로 두지 않는다.
  * 목록이 코드보다 커진 채로 남지 않도록 개수가 줄었는데 목록을 안 고쳐도 실패한다.
+ * pending 합계는 origin/main의 목록과 비교한다. 같은 PR 안의 숫자와 비교하면 그 숫자를
+ * 함께 올리는 것으로 검사를 넘길 수 있어서다.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +17,7 @@ const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
 
 export const ALLOWLIST_PATH = 'scripts/design-tokens-allowlist.json';
+export const BASELINE_REF = 'origin/main';
 export const REASONS = ['brand', 'external-dom', 'pending'] as const;
 export type AllowReason = (typeof REASONS)[number];
 
@@ -29,12 +33,23 @@ export type FoundColors = Map<string, Map<string, number>>;
 
 const EXCLUDED_DIR = 'packages/design-system/src/';
 
+// 6, 8자리 앞에 글자나 &가 붙으면 URL 프래그먼트(a.html#abcdef)나 숫자 엔티티(&#128640;)라 뺀다
+const HEX_LONG = /(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![0-9a-zA-Z_-])/g;
 // 3, 4자리는 href="#abc" 같은 앵커와 헷갈려서 CSS 값 자리 뒤에서만 잡는다. href 값은 앵커 자리라 뺀다. fill="#fff" 같은 SVG 속성 값은 색이라 남긴다
-const HEX_LONG = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![0-9a-zA-Z_-])/g;
 const HEX_SHORT =
   /(?<=[:\s'"`(,])(?<!\bhref=['"]?)#(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z_-])/g;
-// 괄호 안이 숫자로 시작할 때만 색으로 본다. figma-script.ts의 rgb(h) 같은 함수 호출은 빠진다
-const COLOR_FN = /\b(?:rgba?|hsla?)\(\s*[\d.][^()]*\)/g;
+// 괄호 안이 숫자로 시작할 때만 색으로 본다. figma-script.ts의 rgb(h) 같은 함수 호출은 빠진다.
+// CSS 함수 이름은 대소문자를 안 가리므로 RGB(도 잡는다. oklch, lab, color()는 지금 코드에 없어 범위 밖이다
+const COLOR_FN = /\b(?:rgba?|hsla?)\(\s*[\d.][^()]*\)/gi;
+
+/** 비교 키. hex는 대소문자가 같은 색이라 소문자로 맞춘다. 돌려주는 값과 메시지는 원래 표기를 쓴다 */
+function colorKey(value: string): string {
+  return value.startsWith('#') ? value.toLowerCase() : value;
+}
+
+function entryKey(file: string, value: string): string {
+  return `${file}\u0000${colorKey(value)}`;
+}
 
 /** 소스 문자열에서 색 값을 나온 순서대로 돌려준다 */
 export function scanSource(text: string): string[] {
@@ -50,6 +65,8 @@ export function scanSource(text: string): string[] {
 /** 검사 범위 파일을 레포 기준 상대 경로(슬래시 구분)로 모은다 */
 export function collectFiles(root: string = ROOT): string[] {
   const files: string[] = [];
+  // 심링크로 레포 밖을 가리키는 파일과 디렉토리는 범위에 넣지 않는다
+  const realRoot = realpathSync(root);
   const bases = [join(root, 'src')];
   for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
     if (entry.isDirectory()) bases.push(join(root, 'packages', entry.name, 'src'));
@@ -62,8 +79,17 @@ export function collectFiles(root: string = ROOT): string[] {
       continue;
     }
     for (const entry of entries) {
-      if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
-      const rel = relative(root, join(entry.parentPath, entry.name)).split(sep).join('/');
+      if (!entry.name.endsWith('.ts')) continue;
+      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+      const full = join(entry.parentPath, entry.name);
+      let real: string;
+      try {
+        real = realpathSync(full);
+      } catch {
+        continue;
+      }
+      if (!real.startsWith(realRoot + sep)) continue;
+      const rel = relative(root, full).split(sep).join('/');
       if (rel.startsWith(EXCLUDED_DIR)) continue;
       files.push(rel);
     }
@@ -77,17 +103,36 @@ export function scanFiles(files: string[], read: (file: string) => string): Foun
     const values = scanSource(read(file));
     if (values.length === 0) continue;
     const counts = new Map<string, number>();
-    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+    for (const value of values) {
+      const key = colorKey(value);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     found.set(file, counts);
   }
   return found;
 }
 
-/** 목록 자체의 모양을 본다. 와일드카드, 모르는 reason, 중복, 0 이하 count를 막는다 */
-export function findAllowlistShapeProblems(entries: AllowEntry[]): string[] {
+function isEntryShape(value: unknown): value is AllowEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.file === 'string' &&
+    typeof v.value === 'string' &&
+    typeof v.count === 'number' &&
+    typeof v.reason === 'string'
+  );
+}
+
+/** 목록 자체의 모양을 본다. 칸의 타입, 와일드카드, 모르는 reason, 중복, 0 이하 count를 막는다 */
+export function findAllowlistShapeProblems(entries: unknown): string[] {
+  if (!Array.isArray(entries)) return ['허용 목록은 배열이다'];
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const [i, entry] of entries.entries()) {
+    if (!isEntryShape(entry)) {
+      problems.push(`허용 목록 ${i}번 항목: file, value, reason은 문자열이고 count는 숫자다`);
+      continue;
+    }
     const where = `허용 목록 ${i}번 항목(${entry.file} ${entry.value})`;
     if (/[*?[\]{}]/.test(entry.file) || /[*?]/.test(entry.value)) {
       problems.push(`${where}: 와일드카드는 받지 않는다. 파일과 값을 정확히 적는다`);
@@ -100,7 +145,7 @@ export function findAllowlistShapeProblems(entries: AllowEntry[]): string[] {
     if (!Number.isInteger(entry.count) || entry.count < 1) {
       problems.push(`${where}: count는 1 이상의 정수다`);
     }
-    const key = `${entry.file}\u0000${entry.value}`;
+    const key = entryKey(entry.file, entry.value);
     if (seen.has(key)) problems.push(`${where}: 같은 파일과 값의 항목이 두 번 있다`);
     seen.add(key);
   }
@@ -108,14 +153,15 @@ export function findAllowlistShapeProblems(entries: AllowEntry[]): string[] {
 }
 
 /** 찾은 값과 목록을 양방향으로 대조한다 */
-export function findAllowlistProblems(found: FoundColors, entries: AllowEntry[]): string[] {
-  const problems = findAllowlistShapeProblems(entries);
+export function findAllowlistProblems(found: FoundColors, list: unknown): string[] {
+  const problems = findAllowlistShapeProblems(list);
+  const entries = Array.isArray(list) ? list.filter(isEntryShape) : [];
   const allowed = new Map<string, AllowEntry>();
-  for (const entry of entries) allowed.set(`${entry.file}\u0000${entry.value}`, entry);
+  for (const entry of entries) allowed.set(entryKey(entry.file, entry.value), entry);
 
   for (const [file, counts] of found) {
     for (const [value, count] of counts) {
-      const entry = allowed.get(`${file}\u0000${value}`);
+      const entry = allowed.get(entryKey(file, value));
       if (!entry) {
         problems.push(`${file}: 허용 목록에 없는 색 ${value} ${count}개. 토큰으로 바꾼다`);
       } else if (count > entry.count) {
@@ -124,7 +170,7 @@ export function findAllowlistProblems(found: FoundColors, entries: AllowEntry[])
     }
   }
   for (const entry of entries) {
-    const count = found.get(entry.file)?.get(entry.value) ?? 0;
+    const count = found.get(entry.file)?.get(colorKey(entry.value)) ?? 0;
     if (count < entry.count) {
       problems.push(
         `${entry.file}: ${entry.value}가 ${count}개로 줄었다. 허용 목록 count(${entry.count})를 ${count === 0 ? '지운다' : `${count}로 고친다`}`,
@@ -134,16 +180,74 @@ export function findAllowlistProblems(found: FoundColors, entries: AllowEntry[])
   return problems;
 }
 
-export function sumByReason(entries: AllowEntry[]): Record<AllowReason, number> {
+export function sumByReason(entries: unknown): Record<AllowReason, number> {
   const sums: Record<AllowReason, number> = { brand: 0, 'external-dom': 0, pending: 0 };
-  for (const entry of entries) {
+  if (!Array.isArray(entries)) return sums;
+  for (const entry of entries.filter(isEntryShape)) {
     if (entry.reason in sums) sums[entry.reason] += entry.count;
   }
   return sums;
 }
 
-export function readAllowlist(root: string = ROOT): AllowEntry[] {
-  return JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), 'utf8')) as AllowEntry[];
+/** 모양은 findAllowlistShapeProblems가 본다. 여기서는 JSON으로 읽기만 한다 */
+export function readAllowlist(root: string = ROOT): unknown {
+  return JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), 'utf8')) as unknown;
+}
+
+function git(root: string, args: string[]): string {
+  return execFileSync('git', ['-C', root, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function hasRef(root: string, ref: string): boolean {
+  try {
+    git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 기준 ref의 허용 목록에서 pending 합계를 읽는다. ref에 목록 파일이 없으면 0이다.
+ * ref를 못 읽으면 0으로 넘기지 않고 예외를 던진다. 얕은 체크아웃이면 그 브랜치만 받아 온다.
+ */
+export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_REF): number {
+  if (!hasRef(root, ref)) {
+    const slash = ref.indexOf('/');
+    if (slash > 0) {
+      const remote = ref.slice(0, slash);
+      const branch = ref.slice(slash + 1);
+      try {
+        git(root, [
+          'fetch',
+          '--no-tags',
+          '--depth=1',
+          remote,
+          `${branch}:refs/remotes/${remote}/${branch}`,
+        ]);
+      } catch {
+        // 아래 확인에서 실패로 끝낸다
+      }
+    }
+    if (!hasRef(root, ref)) {
+      throw new Error(`pending 기준을 읽을 ${ref}가 없다. git fetch origin main 뒤에 다시 돌린다`);
+    }
+  }
+  const tree = git(root, ['ls-tree', '--name-only', ref, '--', ALLOWLIST_PATH]).trim();
+  if (tree === '') return 0;
+  const text = git(root, ['show', `${ref}:${ALLOWLIST_PATH}`]);
+  return sumByReason(JSON.parse(text) as unknown).pending;
+}
+
+export function findPendingProblems(entries: unknown, baseline: number): string[] {
+  const pending = sumByReason(entries).pending;
+  if (pending <= baseline) return [];
+  return [
+    `pending 합계가 ${pending}개로 ${BASELINE_REF} 기준(${baseline}개)보다 많다. 새 색은 토큰으로 바꾼다`,
+  ];
 }
 
 /** 검사를 돌려 종료 코드를 돌려준다. 테스트가 임시 레포로 부를 수 있게 root를 받는다 */
@@ -151,6 +255,11 @@ export function run(root: string = ROOT): number {
   const entries = readAllowlist(root);
   const found = scanFiles(collectFiles(root), (file) => readFileSync(join(root, file), 'utf8'));
   const problems = findAllowlistProblems(found, entries);
+  try {
+    problems.push(...findPendingProblems(entries, readPendingBaseline(root)));
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
   const sums = sumByReason(entries);
   const total = sums.brand + sums['external-dom'] + sums.pending;
   if (problems.length > 0) {

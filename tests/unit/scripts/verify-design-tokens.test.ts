@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,9 @@ import {
   type AllowEntry,
   collectFiles,
   findAllowlistProblems,
+  findPendingProblems,
   readAllowlist,
+  readPendingBaseline,
   run,
   scanFiles,
   scanSource,
@@ -16,9 +18,6 @@ import {
 } from '../../../scripts/verify-design-tokens.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-
-// pending은 PR마다 줄기만 한다. 줄였으면 이 숫자도 같이 내린다
-const PENDING_BASELINE = 0;
 
 const FILE = 'packages/viewer/src/a.ts';
 
@@ -65,6 +64,38 @@ describe('scanSource', () => {
   it('hex 뒤에 글자가 이어지면 잡지 않는다', () => {
     expect(scanSource('#abcdefg #fffz')).toEqual([]);
   });
+
+  it('숫자 엔티티와 URL 프래그먼트는 잡지 않고 CSS 값 자리의 색은 계속 잡는다', () => {
+    expect(scanSource('<p>&#128640;</p>')).toEqual([]);
+    expect(scanSource('a { background: url(a.html#abcdef); }')).toEqual([]);
+    expect(scanSource('color:#000')).toEqual(['#000']);
+    expect(scanSource('background:#0009')).toEqual(['#0009']);
+    expect(scanSource('color:#123456')).toEqual(['#123456']);
+  });
+
+  it('색 함수는 대소문자를 안 가리고 hsla도 잡는다', () => {
+    expect(scanSource('a: RGB(1,2,3); b: Rgba(0,0,0,.5); c: hsla(10, 20%, 30%, .4)')).toEqual([
+      'RGB(1,2,3)',
+      'Rgba(0,0,0,.5)',
+      'hsla(10, 20%, 30%, .4)',
+    ]);
+  });
+
+  it('oklch, lab, color()는 범위 밖이라 잡지 않는다', () => {
+    expect(scanSource('a: oklch(70% 0.1 200); b: lab(50% 20 30); c: color(srgb 1 0 0)')).toEqual(
+      [],
+    );
+  });
+
+  it('검사를 끄는 주석이 붙어 있어도 그 줄의 색을 잡는다', () => {
+    const src = [
+      '// eslint-disable-next-line',
+      "const a = 'color: #123456';",
+      "const b = 'color: #234567'; // design-tokens-ignore",
+      "/* allow */ const c = 'color: #345678';",
+    ].join('\n');
+    expect(scanSource(src)).toEqual(['#123456', '#234567', '#345678']);
+  });
 });
 
 describe('findAllowlistProblems', () => {
@@ -105,7 +136,72 @@ describe('findAllowlistProblems', () => {
   it('맞으면 문제가 없다', () => {
     expect(findAllowlistProblems(found([[FILE, '#123456', 2]]), [entry('#123456', 2)])).toEqual([]);
   });
+
+  it('hex는 대소문자를 안 가리고 맞춘다', () => {
+    const counts = scanFiles([FILE], () => 'a { color: #0078d4; b: #0078D4; }');
+    expect(counts.get(FILE)?.get('#0078d4')).toBe(2);
+    expect(findAllowlistProblems(counts, [entry('#0078D4', 2, 'brand')])).toEqual([]);
+  });
+
+  it('같은 파일과 값의 항목이 두 번 있으면 실패다. 대소문자만 달라도 같은 항목이다', () => {
+    const problems = findAllowlistProblems(found([[FILE, '#abcdef', 2]]), [
+      entry('#abcdef', 1),
+      entry('#ABCDEF', 1),
+    ]);
+    expect(problems.filter((p) => p.includes('두 번 있다'))).toHaveLength(1);
+  });
+
+  it('count가 1 이상의 정수가 아니면 실패다', () => {
+    for (const count of [0, -1, 1.5]) {
+      const problems = findAllowlistProblems(found([[FILE, '#123456', 1]]), [
+        entry('#123456', count),
+      ]);
+      expect(problems.filter((p) => p.includes('count는 1 이상의 정수'))).toHaveLength(1);
+    }
+  });
+
+  it('목록이 배열이 아니거나 칸의 타입이 틀리면 예외 대신 문제로 돌려준다', () => {
+    expect(findAllowlistProblems(found([]), { file: FILE })).toEqual(['허용 목록은 배열이다']);
+    const problems = findAllowlistProblems(found([]), [
+      { file: 1, value: '#123456', count: 1, reason: 'brand' },
+      null,
+    ]);
+    expect(problems).toEqual([
+      expect.stringContaining('0번 항목: file, value, reason은 문자열'),
+      expect.stringContaining('1번 항목: file, value, reason은 문자열'),
+    ]);
+  });
 });
+
+describe('findPendingProblems', () => {
+  it('pending 합계가 기준 이하면 문제가 없다', () => {
+    expect(findPendingProblems([entry('#123456', 2)], 2)).toEqual([]);
+  });
+
+  it('pending 합계가 기준보다 많으면 실패다', () => {
+    expect(findPendingProblems([entry('#123456', 3)], 2)).toEqual([
+      expect.stringContaining('기준(2개)보다 많다'),
+    ]);
+  });
+});
+
+function git(cwd: string, args: string[]) {
+  const result = spawnSync(
+    'git',
+    [
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      '-c',
+      'commit.gpgsign=false',
+      ...args,
+    ],
+    { cwd, encoding: 'utf8' },
+  );
+  if (result.status !== 0) throw new Error(result.stderr);
+  return result.stdout;
+}
 
 describe('run', () => {
   let dir = '';
@@ -113,19 +209,28 @@ describe('run', () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  function makeRepo(source: string, allowlist: AllowEntry[]): string {
+  // baseline이 있으면 그 목록을 origin/main에 올린 git 레포로 만든다
+  function makeRepo(source: string, allowlist: AllowEntry[], baseline?: AllowEntry[]): string {
     dir = mkdtempSync(join(tmpdir(), 'design-tokens-'));
     mkdirSync(join(dir, 'packages/viewer/src'), { recursive: true });
     mkdirSync(join(dir, 'packages/design-system/src'), { recursive: true });
     mkdirSync(join(dir, 'scripts'), { recursive: true });
     writeFileSync(join(dir, FILE), source);
     writeFileSync(join(dir, 'packages/design-system/src/tokens.ts'), "export const C = '#abcdef';");
-    writeFileSync(join(dir, 'scripts/design-tokens-allowlist.json'), JSON.stringify(allowlist));
+    const listPath = join(dir, 'scripts/design-tokens-allowlist.json');
+    if (baseline) {
+      git(dir, ['init', '-q']);
+      writeFileSync(listPath, JSON.stringify(baseline));
+      git(dir, ['add', '.']);
+      git(dir, ['commit', '-q', '-m', 'base']);
+      git(dir, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    }
+    writeFileSync(listPath, JSON.stringify(allowlist));
     return dir;
   }
 
   it('목록 밖 색을 더하면 종료 코드 1로 끝난다', () => {
-    const root = makeRepo("export const a = 'color: #123456';", []);
+    const root = makeRepo("export const a = 'color: #123456';", [], []);
     const result = spawnSync(
       process.execPath,
       ['--import', 'tsx', join(ROOT, 'scripts/verify-design-tokens.ts'), '--root', root],
@@ -136,9 +241,50 @@ describe('run', () => {
   });
 
   it('design-system 안의 색은 검사하지 않는다', () => {
-    const root = makeRepo("export const a = 'color: #123456';", [entry('#123456', 1)]);
+    const root = makeRepo(
+      "export const a = 'color: #123456';",
+      [entry('#123456', 1)],
+      [entry('#123456', 1)],
+    );
     expect(collectFiles(root)).toEqual([FILE]);
     expect(run(root)).toBe(0);
+  });
+
+  it('레포 밖을 가리키는 심링크 디렉토리의 파일은 범위에 넣지 않는다', () => {
+    const root = makeRepo("export const a = 'color: #123456';", [entry('#123456', 1)], []);
+    const outside = mkdtempSync(join(tmpdir(), 'design-tokens-outside-'));
+    try {
+      writeFileSync(join(outside, 'b.ts'), "export const b = 'color: #654321';");
+      symlinkSync(outside, join(root, 'packages/viewer/src/linked'), 'dir');
+      symlinkSync(join(outside, 'b.ts'), join(root, 'packages/viewer/src/c.ts'));
+      expect(collectFiles(root)).toEqual([FILE]);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('pending 합계가 origin/main보다 늘면 실패한다', () => {
+    const root = makeRepo(
+      "export const a = 'color: #123456; b: #234567';",
+      [entry('#123456', 1), entry('#234567', 1)],
+      [entry('#123456', 1)],
+    );
+    expect(readPendingBaseline(root)).toBe(1);
+    expect(run(root)).toBe(1);
+  });
+
+  it('origin/main에 목록 파일이 없으면 기준은 0이다', () => {
+    const root = makeRepo("export const a = 'color: #123456';", [entry('#123456', 1, 'brand')], []);
+    git(root, ['rm', '-q', '--cached', 'scripts/design-tokens-allowlist.json']);
+    git(root, ['commit', '-q', '-m', 'drop']);
+    git(root, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    expect(readPendingBaseline(root)).toBe(0);
+  });
+
+  it('origin/main을 못 읽으면 0으로 넘기지 않고 실패한다', () => {
+    const root = makeRepo("export const a = 'color: #123456';", [entry('#123456', 1)]);
+    expect(() => readPendingBaseline(root)).toThrow('origin/main');
+    expect(run(root)).toBe(1);
   });
 });
 
@@ -148,10 +294,6 @@ describe('레포 허용 목록', () => {
   it('지금 코드와 맞는다', () => {
     const found = scanFiles(collectFiles(ROOT), (file) => readFileSync(join(ROOT, file), 'utf8'));
     expect(findAllowlistProblems(found, entries)).toEqual([]);
-  });
-
-  it('pending 합계가 기준보다 커지지 않는다', () => {
-    expect(sumByReason(entries).pending).toBeLessThanOrEqual(PENDING_BASELINE);
   });
 
   it('brand와 external-dom은 줄일 대상이 아니라 숫자가 고정이다', () => {
