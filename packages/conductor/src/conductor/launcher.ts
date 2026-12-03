@@ -1834,7 +1834,9 @@ function workspaceField(stdout: string): string | undefined {
 function workspacePath(stdout: string): string | undefined {
   const workspace = workspaceField(stdout);
   const at = workspace?.indexOf('::') ?? -1;
-  return workspace && at > 0 ? workspace.slice(at + 2) : undefined;
+  if (!workspace || at <= 0) return undefined;
+  const path = workspace.slice(at + 2);
+  return isAbsolute(path) ? path : undefined;
 }
 
 function errorCode(stdout: string): string | undefined {

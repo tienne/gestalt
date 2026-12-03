@@ -517,6 +517,20 @@ describe('런처', () => {
     expect(missing.worktreePath).toBeUndefined();
   });
 
+  it('착수 응답의 workspace 경로가 절대 경로가 아니면 경로로 쓰지 않는다', async () => {
+    const { runner } = recorder(
+      JSON.stringify({ result: { dispatchId: 'ctx_1', workspace: 'repo-1::ws/app' } }),
+    );
+    const l = new OrcaLauncher({ orcaCommand: 'orca', promptDir: tempStateDir(), runner });
+    const r = await l.start({
+      order: order({ id: 'ord-1' }),
+      worker: worker('ord-1', { id: 'wrk-1' }),
+      prompt: 'p',
+    });
+    expect(r.handle).toBe('ctx_1');
+    expect(r.worktreePath).toBeUndefined();
+  });
+
   it('git 런처는 워크트리를 만들고 세션 열기를 호스트에 맡긴다', async () => {
     const calls: string[][] = [];
     // 브랜치가 아직 없다: rev-parse만 실패한다
