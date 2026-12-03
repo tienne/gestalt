@@ -102,8 +102,14 @@ export interface Order {
   prCheckedAt?: string;
   /** order cancel에 적은 이유 */
   cancelReason?: string;
-  /** 워커의 spawnRequest로 생긴 주문이면 그 워커가 맡았던 주문. 이 주문의 워커는 더 못 늘린다 */
+  /**
+   * 워커의 spawnRequest로 생긴 주문이나 계획을 쪼갠 자식 주문이면 그 부모 주문. 이 주문의 워커는 더 못 늘린다
+   */
   parentOrderId?: string;
+  /** 확정 계획을 쪼개 접수한 부모 주문이면 쪼갠 방식. 자식이 다 끝난 뒤에야 이 주문의 워커가 뜬다 */
+  planSplit?: PlanSplit;
+  /** 계획을 쪼갠 자식 주문이면 맡은 단위. 계획은 부모의 preparedPlan에 있다 */
+  planUnit?: PlanUnit;
   /**
    * 배포 주문이면 이 배포에 들어가는 주문 id. 워커가 done으로 끝나면 tick이 대상 주문마다 배포 성공 신호를 남긴다.
    * 접수 때 같은 레포의 있는 주문인지 확인했다
@@ -115,6 +121,42 @@ export interface Order {
   deploysRecordedAt?: string;
   /** 운영 채팅에서 승인한 배포 요청으로 만든 배포 주문이면 그 승인 범위. 워커가 이 범위의 배포를 다시 묻지 않는다 */
   deployApproval?: DeployApproval;
+}
+
+/** 계획 자식 주문의 sourceRef 접두어. 뒤에 `<planId>:<index>`가 붙는다 */
+export const PLAN_UNIT_SOURCE_PREFIX = 'plan-unit:';
+
+export function planUnitSourceRef(planId: string, index: number): string {
+  return `${PLAN_UNIT_SOURCE_PREFIX}${planId}:${index}`;
+}
+
+/** 다시 돌려도 실패한 계획 자식에 여는 no-procedure 게이트의 payload kind */
+export const PLAN_CHILD_FAILED = 'plan-child-failed';
+
+/** 계획 자식은 실패하면 사람에게 묻기 전에 이만큼 다시 띄운다 */
+export const PLAN_CHILD_MAX_RETRIES = 1;
+
+/** 줄기(서로 의존이 없는 태스크 덩어리) 단위와 층 안 태스크 단위 */
+export type PlanSplitUnit = 'stream' | 'layer-task';
+
+export interface PlanSplit {
+  unit: PlanSplitUnit;
+  /** 자식 워커들이 결과를 모으는 원격 브랜치. 부모 워커가 이 브랜치로 PR 하나를 만든다 */
+  sharedBranch: string;
+  /** 접수 때 만든 자식 주문 수 */
+  children: number;
+}
+
+export interface PlanUnit {
+  /** 계획 안에서 몇 번째 단위인지. 0부터 센다 */
+  index: number;
+  taskIds: string[];
+  /** 결과를 올릴 원격 브랜치. 부모의 planSplit.sharedBranch와 같고 지시서가 부모를 안 찾아도 되게 같이 둔다 */
+  sharedBranch: string;
+  /** 먼저 공용 브랜치에 올라가야 착수할 수 있는 자식 주문 id */
+  dependsOn: string[];
+  /** 실패해서 다시 띄운 횟수. 자식당 1번까지다 */
+  retries: number;
 }
 
 /** 배포 요청 게이트가 고정한 범위. 승인 대상 해시에 그대로 들어간다 */
