@@ -490,16 +490,27 @@ describe('런처', () => {
     expect(calls.some((c) => c.args[1] === 'worker-show')).toBe(false);
   });
 
-  it('착수 응답에 workspace가 없으면 worker-show로 한 번 더 묻고 못 찾으면 경로 없이 띄운다', async () => {
+  it('계획 주문은 착수 응답에 workspace가 없으면 worker-show로 한 번 더 묻고 못 찾으면 경로 없이 띄운다', async () => {
     const runner =
       (show: { code: number; stdout: string }): CommandRunner =>
       async (_cmd, args) =>
         args[1] === 'worker-show'
           ? { ...show, stderr: '' }
           : { code: 0, stdout: '{"dispatchId":"ctx_1"}', stderr: '' };
+    const planChild = order({
+      id: 'ord-1',
+      parentOrderId: 'ord-p',
+      planUnit: {
+        index: 0,
+        taskIds: ['task-0'],
+        sharedBranch: 'feat/plan',
+        dependsOn: [],
+        retries: 0,
+      },
+    });
     const start = (r: CommandRunner) =>
       new OrcaLauncher({ orcaCommand: 'orca', promptDir: tempStateDir(), runner: r }).start({
-        order: order({ id: 'ord-1' }),
+        order: planChild,
         worker: worker('ord-1', { id: 'wrk-1' }),
         prompt: 'p',
       });
@@ -515,6 +526,18 @@ describe('런처', () => {
     const missing = await start(runner({ code: 1, stdout: '' }));
     expect(missing.handle).toBe('ctx_1');
     expect(missing.worktreePath).toBeUndefined();
+  });
+
+  it('계획이 아닌 주문은 착수 응답에 workspace가 없어도 worker-show로 다시 묻지 않는다', async () => {
+    const { calls, runner } = recorder('{"dispatchId":"ctx_1"}');
+    const l = new OrcaLauncher({ orcaCommand: 'orca', promptDir: tempStateDir(), runner });
+    const r = await l.start({
+      order: order({ id: 'ord-1' }),
+      worker: worker('ord-1', { id: 'wrk-1' }),
+      prompt: 'p',
+    });
+    expect(r.worktreePath).toBeUndefined();
+    expect(calls.some((c) => c.args[1] === 'worker-show')).toBe(false);
   });
 
   it('착수 응답의 workspace 경로가 절대 경로가 아니면 경로로 쓰지 않는다', async () => {

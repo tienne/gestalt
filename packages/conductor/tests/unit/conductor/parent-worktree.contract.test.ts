@@ -379,10 +379,7 @@ describe('런처가 부모와 기준 브랜치를 따른다', () => {
       worker: worker('ord-1'),
       prompt: 'p',
     });
-    expect(calls.map((c) => c.slice(0, 2).join(' '))).toEqual([
-      'orchestration worker-start',
-      'orchestration worker-show',
-    ]);
+    expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual(
       expect.arrayContaining(['new-top-level', '--base-branch', 'release/1']),
     );
