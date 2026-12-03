@@ -101,7 +101,13 @@ import { mapClasses, orderWorkClass, WORK_CLASSES, type WorkClass } from './work
 import { publishApprovedSlack, type SlackClient } from './slack.js';
 import { splitOrderEndGates, supersedeGates, sweepOrderEndGates } from './order-end-gates.js';
 import { orderHasPendingSlack, orderSlackBlocker } from './slack-state.js';
-import { newId, planParentEnded, type ConductorStore } from './store.js';
+import {
+  newId,
+  planCancelReason,
+  planParentEnded,
+  planParentEndedReason,
+  type ConductorStore,
+} from './store.js';
 import { recordSuccessfulTick } from './successful-tick.js';
 import { CLEANUP_FAILED, CLEANUP_ORDER_STATUSES } from './worker-completion.js';
 import { DEPLOY_APPROVED_STEP, PLAN_CHILD_FAILED, PLAN_CHILD_MAX_RETRIES } from './types.js';
@@ -1027,7 +1033,7 @@ function cancelStrandedPlanOrders(store: ConductorStore, report: TickReport): vo
     stranded = strandedPlanOrders(store)
   )
     for (const { order, reason } of stranded) {
-      store.updateOrder(order.id, { status: 'cancelled', cancelReason: `${reason} 같이 취소` });
+      store.updateOrder(order.id, { status: 'cancelled', cancelReason: planCancelReason(reason) });
       report.warnings.push(`${order.id}: ${reason} 이 계획 주문도 취소했어요`);
     }
 }
@@ -1048,8 +1054,12 @@ function failPlanChild(
   unit: PlanUnit,
   summary: string,
 ): void {
-  if (planParentEnded(order, (id) => store.order(id))) {
-    store.updateOrder(order.id, { status: 'cancelled' });
+  const find = (id: string) => store.order(id);
+  if (planParentEnded(order, find)) {
+    store.updateOrder(order.id, {
+      status: 'cancelled',
+      cancelReason: planCancelReason(planParentEndedReason(order, find)),
+    });
     report.warnings.push(
       `${order.id}: 계획 부모 주문이 이미 끝나서 단위 ${unit.index + 1}을 다시 띄우지 않고 취소했어요`,
     );

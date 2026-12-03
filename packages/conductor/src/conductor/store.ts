@@ -336,7 +336,12 @@ function applyDecisionToOrder(
   const effects = decisionOrderEffects(s, gate, decision);
   if (!effects) return;
   const order = s.orders[effects.orderId]!;
-  s.orders[order.id] = { ...order, status: effects.status, updatedAt: at };
+  s.orders[order.id] = {
+    ...order,
+    status: effects.status,
+    ...(effects.cancelReason ? { cancelReason: effects.cancelReason } : {}),
+    updatedAt: at,
+  };
   for (const id of effects.alsoCancel ?? [])
     s.orders[id] = { ...s.orders[id]!, status: 'cancelled', updatedAt: at };
   if (effects.workerId) {
@@ -351,7 +356,13 @@ export function decisionOrderEffects(
   gate: Gate,
   decision: 'approved' | 'rejected',
 ):
-  | { orderId: string; status: Order['status']; workerId?: string; alsoCancel?: string[] }
+  | {
+      orderId: string;
+      status: Order['status'];
+      workerId?: string;
+      alsoCancel?: string[];
+      cancelReason?: string;
+    }
   | undefined {
   const order = gate.orderId ? s.orders[gate.orderId] : undefined;
   if (!order || (order.status !== 'waiting-gate' && order.status !== 'escalated')) return;
@@ -364,11 +375,15 @@ export function decisionOrderEffects(
   const worker = order.workerId ? s.workers[order.workerId] : undefined;
   if (worker && (worker.status === 'running' || worker.status === 'starting'))
     return { orderId: order.id, status: 'running', workerId: worker.id };
-  if (decision === 'approved')
+  if (decision === 'approved') {
+    const find = (id: string) => s.orders[id];
+    if (!planParentEnded(order, find)) return { orderId: order.id, status: 'queued' };
     return {
       orderId: order.id,
-      status: planParentEnded(order, (id) => s.orders[id]) ? 'cancelled' : 'queued',
+      status: 'cancelled',
+      cancelReason: planCancelReason(planParentEndedReason(order, find)),
     };
+  }
   const alsoCancel = gate.payload?.kind === PLAN_CHILD_FAILED ? planCancellation(s, order) : [];
   return { orderId: order.id, status: 'cancelled', ...(alsoCancel.length ? { alsoCancel } : {}) };
 }
@@ -381,6 +396,25 @@ export function planParentEnded(order: Order, find: (id: string) => Order | unde
   if (!order.planUnit) return false;
   const parent = order.parentOrderId ? find(order.parentOrderId) : undefined;
   return !parent || TERMINAL_ORDER_STATUSES.has(parent.status);
+}
+
+/** planParentEnded가 참인 자식에 붙일 이유. 부모가 어떤 상태로 끝났는지, 저장소에 없는지를 적는다 */
+export function planParentEndedReason(
+  order: Order,
+  find: (id: string) => Order | undefined,
+): string {
+  const parent = order.parentOrderId ? find(order.parentOrderId) : undefined;
+  return parent
+    ? `계획 부모 주문(${parent.id})이 ${parent.status}로 끝나서`
+    : `계획 부모 주문(${order.parentOrderId ?? '없음'})이 저장소에 없어서`;
+}
+
+/**
+ * 계획 주문을 따라 취소할 때 cancelReason에 남기는 문구. 게이트 승인과 tick의 대기 정리, 실패 보고 처리가
+ * 같은 꼴로 남겨야 `order show`에서 왜 취소됐는지 한 가지로 읽힌다
+ */
+export function planCancelReason(why: string): string {
+  return `${why} 같이 취소`;
 }
 
 /**

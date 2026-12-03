@@ -1,5 +1,5 @@
 import type { GestaltConfig } from '#core/core/config.js';
-import { planParentEnded, type ConductorStore } from './store.js';
+import { planParentEnded, planParentEndedReason, type ConductorStore } from './store.js';
 import { TERMINAL_ORDER_STATUSES, type Order } from './types.js';
 import {
   mapClasses,
@@ -91,12 +91,8 @@ function strandedReason(
   const endedWithoutDone = (o: Order | undefined): o is Order =>
     o !== undefined && o.status !== 'done' && TERMINAL_ORDER_STATUSES.has(o.status);
   if (order.planUnit) {
-    if (planParentEnded(order, (id) => store.order(id))) {
-      const parent = order.parentOrderId ? store.order(order.parentOrderId) : undefined;
-      return parent
-        ? `계획 부모 주문(${parent.id})이 ${parent.status}로 끝나서`
-        : `계획 부모 주문(${order.parentOrderId ?? '없음'})이 저장소에 없어서`;
-    }
+    const find = (id: string) => store.order(id);
+    if (planParentEnded(order, find)) return planParentEndedReason(order, find);
     const dep = order.planUnit.dependsOn.map((id) => store.order(id)).find(endedWithoutDone);
     return dep ? `기다리던 자식 주문(${dep.id})이 ${dep.status}로 끝나서` : undefined;
   }

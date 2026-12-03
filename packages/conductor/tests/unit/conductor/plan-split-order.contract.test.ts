@@ -332,6 +332,9 @@ describe('계획 자식이 실패했을 때', () => {
       fail(store, d, second);
       const report = await tick(store, d, { force: true });
       expect(store.order(second)!.status).toBe('cancelled');
+      expect(store.order(second)!.cancelReason).toBe(
+        `계획 부모 주문(${parent.id})이 cancelled로 끝나서 같이 취소`,
+      );
       expect(store.order(second)!.planUnit!.retries).toBe(siblingRetries);
       expect(report.launched).toEqual([]);
       expect(report.escalated).toEqual([]);
@@ -360,7 +363,34 @@ describe('계획 자식이 실패했을 때', () => {
 
     resolveGate(store, secondGate.id, 'approved');
     expect(store.order(second)!.status).toBe('cancelled');
+    expect(store.order(second)!.cancelReason).toBe(
+      `계획 부모 주문(${parent.id})이 cancelled로 끝나서 같이 취소`,
+    );
     expect(await launchedBy(store, d)).toEqual([]);
+  });
+
+  it('결정 수신 이벤트로 승인이 들어와도 부모가 끝난 자식은 다시 읽은 저장소에 취소 이유가 남는다', async () => {
+    const { store, d, parent, children } = setup({ a: [], b: [] });
+    const [first, second] = children.map((o) => o.id) as [string, string];
+    await launchedBy(store, d);
+    fail(store, d, first);
+    fail(store, d, second);
+    await launchedBy(store, d);
+    fail(store, d, first);
+    fail(store, d, second);
+    await tick(store, d, { force: true });
+    const gateOf = (id: string) => store.openGates().find((g) => g.orderId === id)!;
+    const secondGate = gateOf(second);
+    resolveGate(store, gateOf(first).id, 'rejected');
+
+    resolveGate(store, secondGate.id, 'approved', undefined, {
+      receipt: { id: 'dec-2', deliveryId: 'd-2', target: 't', repo: 'acme/app' },
+    });
+    const reopened = ConductorStore.open(store.dir);
+    expect(reopened.order(second)!.status).toBe('cancelled');
+    expect(reopened.order(second)!.cancelReason).toBe(
+      `계획 부모 주문(${parent.id})이 cancelled로 끝나서 같이 취소`,
+    );
   });
 
   it('계획 자식이 다시 돌려도 실패한 게이트에는 워커 요약을 한 줄로 줄여 싣는다', async () => {
