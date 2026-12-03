@@ -38,5 +38,5 @@ export const COLOR_RESOLVER_JS = `function gestaltColorSystem(catalog){
   function cssVars(theme){var out={};for(var r in theme.colors){if(Object.prototype.hasOwnProperty.call(theme.colors,r))out['--gestalt-color-'+r]=theme.colors[r];}return out;}
   function cssText(theme){var v=cssVars(theme);var parts=[];for(var k in v){if(Object.prototype.hasOwnProperty.call(v,k))parts.push(k+':'+v[k]);}return parts.join(';');}
   function apply(el,theme){var v=cssVars(theme);for(var k in v){if(Object.prototype.hasOwnProperty.call(v,k))el.style.setProperty(k,v[k]);}el.setAttribute('data-gestalt-theme',theme.id);el.setAttribute('data-gestalt-tone',theme.tone);}
-  return {resolve:resolve,has:has,contrast:contrast,mix:mix,cssVars:cssVars,cssText:cssText,apply:apply,catalog:catalog};
+  return {resolve:resolve,has:has,contrast:contrast,mix:mix,onFill:onFill,cssVars:cssVars,cssText:cssText,apply:apply,catalog:catalog};
 }`;

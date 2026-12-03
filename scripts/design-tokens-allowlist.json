@@ -832,17 +832,5 @@
     "value": "rgba(0,0,0,.2)",
     "count": 1,
     "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/visual-system/presentation.ts",
-    "value": "#000000",
-    "count": 2,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/visual-system/presentation.ts",
-    "value": "#FFFFFF",
-    "count": 2,
-    "reason": "pending"
   }
 ]

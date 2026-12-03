@@ -18,7 +18,7 @@ import {
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 // pending은 PR마다 줄기만 한다. 줄였으면 이 숫자도 같이 내린다
-const PENDING_BASELINE = 128;
+const PENDING_BASELINE = 124;
 
 const FILE = 'packages/viewer/src/a.ts';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultThemeCss } from '#design-system/theme/css.js';
 import { digestThemeCss } from '#design-system/theme/theme-color.js';
-import { resolveColorTheme } from '#design-system/theme/color.js';
+import { contrastRatio, onFillColor, resolveColorTheme } from '#design-system/theme/color.js';
 import {
   COMPONENT_TOKENS,
   DESIGN_TOKENS,
@@ -101,5 +101,13 @@ describe('새 색 역할', () => {
     expect(find('text', 'surface-raised')).toBe(4.5);
     expect(find('text-muted', 'surface-raised')).toBe(4.5);
     expect(checkAllThemes().failures).toEqual([]);
+  });
+
+  it('onFill을 API로 내서 채운 면 위 글자색을 해석기와 같은 규칙으로 고른다', () => {
+    const { colors } = resolveColorTheme();
+    expect(onFillColor(colors['accent-fill']!)).toBe(colors['on-accent']);
+    for (const fill of ['#FFFFFF', '#000000', '#808080', '#3366CC']) {
+      expect(contrastRatio(onFillColor(fill), fill)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

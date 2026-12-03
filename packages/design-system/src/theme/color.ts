@@ -222,6 +222,7 @@ interface ResolverApi {
   has(kind: 'background' | 'accent', id: string): boolean;
   contrast(a: string, b: string): number;
   mix(color: string, target: string, amount: number): string;
+  onFill(fill: string): string;
   cssVars(theme: ResolvedTheme): Record<string, string>;
   cssText(theme: ResolvedTheme): string;
 }
@@ -239,6 +240,9 @@ export function resolveColorTheme(selection: ThemeSelection = {}): ResolvedTheme
 export const contrastRatio = (a: string, b: string): number => api.contrast(a, b);
 export const mixColor = (color: string, target: string, amount: number): string =>
   api.mix(color, target, amount);
+
+/** 채운 면 위 글자색. 기본 글자색(#171717)이 4.5:1을 넘으면 그걸, 아니면 검정과 흰색 중 대비가 큰 쪽을 고른다 */
+export const onFillColor = (fill: string): string => api.onFill(fill);
 
 /** `--gestalt-color-<역할>` CSS 변수 맵 */
 export function toColorCssVariables(theme: ResolvedTheme): Record<string, string> {
