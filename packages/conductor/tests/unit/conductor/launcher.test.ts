@@ -327,6 +327,10 @@ describe('워커 지시서', () => {
     expect(p).not.toContain('Copilot');
     expect(p).not.toContain('ship-draft');
     expect(p).not.toContain('결과의 spawnRequest로 컨덕터에 올린다');
+    // done 보고 꼴은 맡은 계획 단위 절의 공용 브랜치@커밋 하나만 남는다
+    expect(p).toContain('--ref "feat/plan-1@<올린 커밋>"');
+    expect(p).not.toContain('--ref "<파일 경로>"');
+    expect(p).not.toContain('--pr owner/name#번호');
   });
 
   it('계정을 정한 계획 자식도 공용 브랜치 push를 그 계정 토큰으로 한다', () => {
@@ -371,6 +375,9 @@ describe('워커 지시서', () => {
     expect(p).toContain('--need merge-approval');
     expect(p).not.toContain('execute의 실행 단계부터 시작한다');
     expect(p).not.toContain('## 맡은 계획 단위');
+    // PR을 만드는 부모는 일반 주문과 같은 결과 보고 규칙을 받는다
+    expect(p).toContain('--ref "<파일 경로>"');
+    expect(p).toContain('--pr owner/name#번호');
   });
 
   it('공용 브랜치 이름이 접수 때 지은 꼴이 아니면 부모와 자식 지시서를 만들지 않는다', () => {

@@ -417,10 +417,13 @@ export function buildWorkerPrompt(
   lines.push(
     `- 사람의 답이나 CI, 리뷰처럼 바깥을 기다리기 전에는 \`${report} --status waiting --summary "<한 줄>" --wait-for "<무엇을 기다리는지>" --wait-until <ISO 시각>\`로 알린다. 기한을 모르면 --wait-until은 뺀다. 알리지 않고 오래 조용하면 컨덕터가 끊긴 워커로 본다. 체크포인트를 먼저 남기고 waiting 보고를 맨 마지막에 한다. 체크포인트나 다른 보고가 오면 대기가 풀리기 때문이다. 대기가 끝나면 체크포인트나 다음 보고를 남긴다.`,
   );
-  lines.push(
-    `- 결과는 \`${report} --status done --summary "<결과 요약>" --ref "<파일 경로>"\`로 낸다. 요약과 refs만 싣고 diff나 로그 원문은 파일로 두고 경로만 적는다.`,
-  );
-  lines.push('- PR을 만들거나 다루면 결과 보고에 `--pr owner/name#번호` 꼴로 싣는다.');
+  // 계획 자식은 맡은 계획 단위 절이 done 보고 꼴(공용 브랜치@커밋)을 정하고 PR을 안 다룬다
+  if (!order.planUnit) {
+    lines.push(
+      `- 결과는 \`${report} --status done --summary "<결과 요약>" --ref "<파일 경로>"\`로 낸다. 요약과 refs만 싣고 diff나 로그 원문은 파일로 두고 경로만 적는다.`,
+    );
+    lines.push('- PR을 만들거나 다루면 결과 보고에 `--pr owner/name#번호` 꼴로 싣는다.');
+  }
   if (order.deploys?.length)
     lines.push(
       `- 배포 주문이다. 배포가 성공하면 결과 보고에 \`--deploy-ref <배포 실행 URL>\`을 함께 싣는다. 컨덕터가 그 주소로 대상 주문(${order.deploys.map((d) => oneLine(d)).join(', ')})에 배포 성공을 남긴다. 실패했으면 --status failed로 낸다.`,
