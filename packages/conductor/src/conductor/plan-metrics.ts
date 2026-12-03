@@ -118,7 +118,8 @@ export function transcriptTokens(text: string): number {
   const seen = new Set<string>();
   let total = 0;
   for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
+    // usage가 없는 줄은 셀 게 없어서 파싱하지 않는다. 트랜스크립트 대부분이 이런 줄이다
+    if (!line.includes('"usage"')) continue;
     let entry: unknown;
     try {
       entry = JSON.parse(line);
