@@ -1,0 +1,174 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readsClaudeTranscript, readWorkerInfo, safeId, worktreeOf } from './activity.js';
+import { locateWorkerTranscript } from './transcript.js';
+import type { Order, PlanSplitUnit, Worker } from './types.js';
+
+/**
+ * 계획 하나를 쪼개 돌린 결과. 단일 주문 기준값은 실제로 따로 돌린 값이 아니라 이번 실행에서 미루어 셈한 값이다.
+ * 자식 워커들이 차례로 돌았다고 보고 소요 시간을 더한다. 실패해서 버린 시도는 뺀다
+ */
+export interface PlanMetrics {
+  planId: string;
+  parentOrderId: string;
+  unit: PlanSplitUnit;
+  /** 부모 접수부터 부모가 끝날 때까지 */
+  wallClockMs: number;
+  /** 부모와 자식의 모든 워커 토큰 합. 한 워커라도 못 셌으면 null */
+  tokens: number | null;
+  /** 자식마다 마지막 시도 워커의 소요 시간 합에 부모 워커 소요 시간을 더한 값 */
+  baselineWallClockMs: number;
+  /** 자식마다 마지막 시도 워커의 토큰 합에 부모 워커 토큰을 더한 값. 한 워커라도 못 셌으면 null */
+  baselineTokens: number | null;
+  children: number;
+  /** 실패해서 다시 띄운 자식 수의 합 */
+  retries: number;
+  /** retries / children */
+  retryRate: number;
+  /** 토큰을 못 센 워커 수 */
+  tokenMisses: number;
+  startedAt: string;
+  endedAt: string;
+}
+
+export interface PlanMetricsInput {
+  parent: Order;
+  children: Order[];
+  workersOf: (orderId: string) => Worker[];
+  /** 워커 하나의 토큰. 트랜스크립트를 못 찾으면 undefined */
+  tokensOf: (worker: Worker) => number | undefined;
+  endedAt: string;
+}
+
+/** 쪼갠 부모가 아니거나 계획이 없으면 undefined */
+export function computePlanMetrics(input: PlanMetricsInput): PlanMetrics | undefined {
+  const { parent, children, workersOf, tokensOf, endedAt } = input;
+  const planId = parent.preparedPlan?.plan.planId;
+  if (!parent.planSplit || !planId) return undefined;
+
+  let misses = 0;
+  const tokenOf = (w: Worker): number | undefined => {
+    const n = tokensOf(w);
+    if (n === undefined) misses++;
+    return n;
+  };
+  const sum = (list: (number | undefined)[]): number | null =>
+    list.some((n) => n === undefined) ? null : list.reduce<number>((a, n) => a + n!, 0);
+
+  const parentWorkers = workersOf(parent.id);
+  const childWorkers = children.map((c) => workersOf(c.id));
+  const all = [...parentWorkers, ...childWorkers.flat()];
+  const counted = new Map(all.map((w) => [w.id, tokenOf(w)]));
+  const kept = [...parentWorkers, ...childWorkers.flatMap((ws) => lastAttempt(ws))];
+
+  const retries = children.reduce((n, c) => n + (c.planUnit?.retries ?? 0), 0);
+  return {
+    planId,
+    parentOrderId: parent.id,
+    unit: parent.planSplit.unit,
+    wallClockMs: elapsed(parent.createdAt, endedAt),
+    tokens: sum(all.map((w) => counted.get(w.id))),
+    baselineWallClockMs: kept.reduce((n, w) => n + elapsed(w.startedAt, w.lastSeenAt), 0),
+    baselineTokens: sum(kept.map((w) => counted.get(w.id))),
+    children: children.length,
+    retries,
+    retryRate: children.length ? retries / children.length : 0,
+    tokenMisses: misses,
+    startedAt: parent.createdAt,
+    endedAt,
+  };
+}
+
+/** 마지막 시도 하나만 남긴다. 앞 시도는 실패해서 버렸거나 끊겨서 이어받은 것이다 */
+function lastAttempt(workers: Worker[]): Worker[] {
+  const last = workers.reduce<Worker | undefined>(
+    (a, w) => (!a || w.attempt > a.attempt ? w : a),
+    undefined,
+  );
+  return last ? [last] : [];
+}
+
+function elapsed(from: string, to: string): number {
+  const ms = Date.parse(to) - Date.parse(from);
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
+export function planMetricsPath(stateDir: string, planId: string): string {
+  return join(stateDir, 'plan-metrics', `${safeId(planId)}.json`);
+}
+
+/** 계획마다 한 번만 쓴다. 이미 있으면 덮어쓰지 않고 false를 돌려준다 */
+export function writePlanMetrics(stateDir: string, metrics: PlanMetrics): boolean {
+  const file = planMetricsPath(stateDir, metrics.planId);
+  mkdirSync(join(stateDir, 'plan-metrics'), { recursive: true, mode: 0o700 });
+  try {
+    writeFileSync(file, `${JSON.stringify(metrics, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw e;
+  }
+}
+
+/**
+ * 트랜스크립트 한 파일의 토큰 합. 입력, 캐시 쓰기, 캐시 읽기, 출력을 다 센다.
+ * 응답 하나가 내용 블록마다 줄을 따로 남기고 usage를 되풀이하므로 메시지 id로 한 번만 센다
+ */
+export function transcriptTokens(text: string): number {
+  const seen = new Set<string>();
+  let total = 0;
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let entry: unknown;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const e = entry as {
+      type?: unknown;
+      message?: { id?: unknown; usage?: Record<string, unknown> };
+    };
+    if (e.type !== 'assistant' || !e.message?.usage) continue;
+    const id = typeof e.message.id === 'string' ? e.message.id : undefined;
+    if (id) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    const u = e.message.usage;
+    total +=
+      num(u['input_tokens']) +
+      num(u['cache_creation_input_tokens']) +
+      num(u['cache_read_input_tokens']) +
+      num(u['output_tokens']);
+  }
+  return total;
+}
+
+function num(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+}
+
+/** 엔진 기본 토큰 셈. 워커 워크트리의 Claude Code 트랜스크립트를 찾아 센다. 못 찾으면 undefined */
+export function workerTranscriptTokens(
+  stateDir: string,
+  w: Worker,
+  roots?: string[],
+): number | undefined {
+  if (!readsClaudeTranscript(w)) return undefined;
+  const cwd = worktreeOf(w, readWorkerInfo(stateDir, w.id));
+  if (!cwd) return undefined;
+  const file = locateWorkerTranscript({
+    cwd,
+    startedAt: w.startedAt,
+    endedAt: w.lastSeenAt,
+    ...(w.sessionId ? { sessionId: w.sessionId } : {}),
+    ...(roots ? { roots } : {}),
+  });
+  if (!file) return undefined;
+  try {
+    return transcriptTokens(readFileSync(file, 'utf-8'));
+  } catch {
+    return undefined;
+  }
+}
