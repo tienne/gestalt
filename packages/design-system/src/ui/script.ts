@@ -5,12 +5,15 @@ const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('b
 /**
  * 대화상자 여닫기. window.gestaltDialog.open(dialog, opener)로 연다.
  * showModal()로 열고 .ui-dialog-close 버튼에 초점을 둔다. 닫기 버튼과 뒷배경 클릭, Escape로 닫히고 닫히면 연 버튼으로 초점을 돌려준다.
+ * 뒷배경 클릭은 누른 자리와 뗀 자리가 둘 다 상자 밖일 때만 닫는다. 상자 안에서 글자를 끌어 고르다 밖에서 떼도 닫히지 않게 하려는 것이다.
  * 같은 화면에 이 문자열이 여러 번 실려도 처음 한 번만 돈다
  */
 export const DIALOG_JS = `(function(){if(window.gestaltDialog)return;var openers=new WeakMap();
 function wire(d){if(d.__uiDialog)return;d.__uiDialog=true;
 d.addEventListener('close',function(){var o=openers.get(d);openers.delete(d);if(o&&o.isConnected&&o.focus)o.focus();});
-d.addEventListener('click',function(e){if(e.target===d){var r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();return;}
+function outside(e){if(e.target!==d)return false;var r=d.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;}
+var downOutside=false;d.addEventListener('pointerdown',function(e){downOutside=outside(e);});
+d.addEventListener('click',function(e){var fromOutside=downOutside;downOutside=false;if(e.target===d){if(fromOutside&&outside(e))d.close();return;}
 if(e.target.closest&&e.target.closest('.ui-dialog-close'))d.close();});}
 function open(d,opener){if(!d||typeof d.showModal!=='function')return false;wire(d);if(opener)openers.set(d,opener);if(!d.open)d.showModal();var c=d.querySelector('.ui-dialog-close');if(c)c.focus();return true;}
 window.gestaltDialog={open:open,close:function(d){if(d&&d.open)d.close();}};})();`;
@@ -19,10 +22,11 @@ export const DIALOG_JS_SHA256 = sha256(DIALOG_JS);
 
 /**
  * 팝오버 닫기. 열린 details.ui-popover를 Escape와 바깥 클릭으로 닫고 Escape로 닫으면 summary로 초점을 돌려준다.
+ * 대화상자가 열려 있으면 Escape는 대화상자 몫이라 팝오버를 건드리지 않는다.
  * 같은 화면에 이 문자열이 여러 번 실려도 처음 한 번만 돈다
  */
 export const POPOVER_JS = `(function(){if(window.__gestaltPopover)return;window.__gestaltPopover=true;
-document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var d=document.querySelector('details.ui-popover[open]');if(!d)return;d.removeAttribute('open');var s=d.querySelector('summary');if(s)s.focus();});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(document.querySelector('dialog[open]'))return;var d=document.querySelector('details.ui-popover[open]');if(!d)return;d.removeAttribute('open');var s=d.querySelector('summary');if(s)s.focus();});
 document.addEventListener('click',function(e){var ds=document.querySelectorAll('details.ui-popover[open]');for(var i=0;i<ds.length;i++)if(!ds[i].contains(e.target))ds[i].removeAttribute('open');});})();`;
 
 export const POPOVER_JS_SHA256 = sha256(POPOVER_JS);

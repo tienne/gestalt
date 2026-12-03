@@ -74,6 +74,35 @@ describe('DIALOG_JS', () => {
     expect(window.document.activeElement).toBe(opener);
   });
 
+  it('뒷배경을 누르고 뗀 클릭만 닫고 상자 안에서 누른 채 끌어 밖에서 떼면 안 닫는다', () => {
+    const { window, query } = page(
+      '<dialog class="ui-dialog"><p>본문</p><button class="ui-dialog-close">닫기</button></dialog>',
+    );
+    window.eval(DIALOG_JS);
+    const dialog = query('dialog') as unknown as HTMLDialogElement;
+    (window as unknown as { gestaltDialog: { open(d: unknown): boolean } }).gestaltDialog.open(
+      dialog,
+    );
+    dialog.getBoundingClientRect = () =>
+      ({ left: 100, right: 300, top: 100, bottom: 300 }) as DOMRect;
+    const at = (type: string, target: Element, x: number, y: number) =>
+      target.dispatchEvent(
+        new window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }) as unknown as Event,
+      );
+
+    at('pointerdown', query('p'), 150, 150);
+    at('click', dialog, 10, 10);
+    expect(dialog.open).toBe(true);
+
+    // 앞 클릭의 기록이 다음 클릭으로 넘어가지 않는다
+    at('click', dialog, 10, 10);
+    expect(dialog.open).toBe(true);
+
+    at('pointerdown', dialog, 10, 10);
+    at('click', dialog, 10, 10);
+    expect(dialog.open).toBe(false);
+  });
+
   it('여러 번 실려도 처음 한 번만 돈다', () => {
     const { window } = page('');
     window.eval(DIALOG_JS);
@@ -149,6 +178,15 @@ describe('POPOVER_JS', () => {
     expect(pop.hasAttribute('open')).toBe(true);
     query('main').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     expect(pop.hasAttribute('open')).toBe(false);
+  });
+
+  it('대화상자가 열려 있으면 Escape로 팝오버를 닫지 않는다', () => {
+    const { window, query } = page(
+      '<details class="ui-popover" open><summary>테마</summary></details><dialog open><button>안</button></dialog>',
+    );
+    window.eval(POPOVER_JS);
+    window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(query('details').hasAttribute('open')).toBe(true);
   });
 });
 
