@@ -6,6 +6,7 @@ import {
 } from '#local-pr/local-pr-web/html-generator.js';
 import type { PullRequest } from '#local-pr/local-pr/types.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
+import { BADGE_CSS } from '#design-system/theme/css.js';
 
 /**
  * html-generator는 순수 함수라 진짜 PR을 만들지 않고 팩토리로 값만 채운다.
@@ -103,7 +104,7 @@ describe('generatePrListHtml', () => {
 
     const html = generatePrListHtml([pr]);
     expect(html).toContain('두 번째 줄 추가');
-    expect(html).toContain('badge-changes_requested');
+    expect(html).toContain('<span class="vs-badge vs-badge-danger">changes_requested</span>');
     expect(html).toContain('/prs/abcd1234');
     expect(unresolvedCell(html)).toBe('1');
   });
@@ -216,7 +217,7 @@ describe('generatePrDetailHtml', () => {
     expect(html).not.toContain('<script>evil()</script>');
     expect(html).not.toContain('<b>위험함</b>');
     expect(html).toContain('&lt;b&gt;위험함&lt;/b&gt;');
-    expect(html).toContain('badge-request_changes');
+    expect(html).toContain('<span class="vs-badge vs-badge-danger">request_changes</span>');
   });
 
   it('diff에 </script>가 섞여도 스크립트 태그가 조기 종료되지 않는다', () => {
@@ -286,14 +287,20 @@ describe('generatePrDetailHtml', () => {
     expect(html).toContain('focus-visible');
   });
 
-  it('배지 클래스는 아는 값에서만 고른다', () => {
+  it('배지 클래스는 상태 표의 역할에서만 고른다', () => {
     // escapeHtml은 공백을 안 건드려서 class 자리에 다른 클래스가 함께 들어갈 수 있다
-    const pr = makePr({ status: 'open evil-class' as never });
+    for (const status of ['open evil-class', 'constructor']) {
+      const html = generatePrListHtml([makePr({ status: status as never })]);
+      expect(html).not.toContain('evil-class"');
+      expect(html).toContain('<span class="vs-badge vs-badge-neutral">');
+    }
+  });
 
-    const html = generatePrListHtml([pr]);
-
-    expect(html).not.toContain('badge-open evil-class');
-    expect(html).toContain('class="badge badge-closed"');
+  it('상태 배지는 공통 배지 CSS를 싣고 대문자로 바꾸지 않는다', () => {
+    const html = generatePrListHtml([makePr({ status: 'merged' })]);
+    expect(html).toContain(BADGE_CSS);
+    expect(html).toContain('<span class="vs-badge vs-badge-success">merged</span>');
+    expect(html).not.toMatch(/\.badge\b/);
   });
   it('diff2html 색 변수를 밝은 쪽과 어두운 쪽 모두 역할 값으로 덮는다', () => {
     const html = generatePrDetailHtml(makePr({}), 'diff --git a/x b/x', 'aaaaaaaa', 'r');

@@ -24,3 +24,27 @@ export type OrcaTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 
 // Orca tone에는 info가 없어서 진행 중 상태는 호스트의 accent로 그린다
 export const orcaTone = (role: StatusRole): OrcaTone => (role === 'info' ? 'accent' : role);
+
+/**
+ * 로컬 PR 상태별 상태 역할. 머지는 끝까지 간 것, 변경 요청은 사람이 손대야 막힌 것, 닫힘은 거둔 것이다
+ */
+export const PR_STATUS_ROLE: Readonly<Record<string, StatusRole>> = {
+  open: 'info',
+  changes_requested: 'danger',
+  merged: 'success',
+  closed: 'neutral',
+};
+
+/** 로컬 PR 리뷰 판정별 상태 역할 */
+export const PR_VERDICT_ROLE: Readonly<Record<string, StatusRole>> = {
+  approve: 'success',
+  request_changes: 'danger',
+  comment: 'neutral',
+};
+
+/** 표에 없는 상태는 neutral로 그린다. constructor 같은 키가 프로토타입 값을 집어오지 않게 자기 키만 본다 */
+export const statusRole = (table: Readonly<Record<string, StatusRole>>, key: string): StatusRole =>
+  Object.hasOwn(table, key) ? table[key]! : 'neutral';
+
+/** 세 화면이 같이 쓰는 상태 배지 클래스 */
+export const badgeClass = (role: StatusRole): string => `vs-badge vs-badge-${role}`;

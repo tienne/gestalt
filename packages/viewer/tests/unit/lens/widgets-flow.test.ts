@@ -258,7 +258,7 @@ describe('새 위젯 렌더', () => {
 
   it('비유 표는 구분과 상관없이 비유 배지를 달고 안 맞는 지점을 펼친다', () => {
     const out = html(parcel());
-    expect(out).toContain('<span class="w-badge w-badge-analogy">비유, 원문에 없는 설명</span>');
+    expect(out).toContain('<span class="vs-badge w-badge-analogy">비유, 원문에 없는 설명</span>');
     expect(out).toContain('<b>비유가 안 맞는 곳</b>');
     expect(out).toContain('택배 출고에 빗대면');
   });

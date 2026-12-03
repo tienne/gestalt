@@ -552,13 +552,15 @@ describe('영상 맥락 카드와 상한', () => {
     const r = lensReport();
     r.cards = [verdictCard()];
     const html = renderDigestHtml(lensDigest(r), lensTranscript(), { source: lensSource() }).html;
-    for (const [v, label] of [
-      ['correct', '맞음'],
-      ['depends', '기준 따라 다름'],
-      ['incorrect', '다름'],
-      ['unverifiable', '확인 못함'],
+    for (const [v, role, label] of [
+      ['correct', 'success', '맞음'],
+      ['depends', 'warning', '기준 따라 다름'],
+      ['incorrect', 'danger', '다름'],
+      ['unverifiable', 'neutral', '확인 못함'],
     ]) {
-      expect(html).toContain(`<span class="ctx-verdict ctx-verdict-${v}">${label}</span>`);
+      expect(html).toContain(
+        `<span class="vs-badge vs-badge-${role} ctx-verdict-${v}">${label}</span>`,
+      );
     }
     expect(html).toContain('알면 좋은 배경');
   });

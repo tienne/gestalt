@@ -35,6 +35,17 @@ export const DIGEST_VAR_BRIDGE = [
   `--hl:${v('highlight')}`,
 ].join(';');
 
+/**
+ * 상태 배지 한 모양. 바탕을 채우지 않고 역할 글자색과 같은 색 테두리로 구분한다.
+ * 색만으로 상태를 가르지 않도록 배지 안에는 늘 상태 이름 글자를 둔다
+ */
+export const BADGE_CSS =
+  `.vs-badge{display:inline-flex;align-items:center;gap:var(--gestalt-space-1);font-size:var(--gestalt-text-caption);font-weight:600;line-height:1.5;padding:0 var(--gestalt-space-2);border-radius:var(--gestalt-radius-pill);border:var(--gestalt-stroke-thin) solid currentColor;white-space:nowrap}` +
+  `.vs-badge-neutral{color:${v('text-muted')}}` +
+  (['info', 'success', 'warning', 'danger'] as const)
+    .map((k) => `.vs-badge-${k}{color:${v(`${k}-text`)}}`)
+    .join('');
+
 export const VISUAL_CSS = `
 .vs-fig{margin:0;padding:16px;border:1px solid ${v('border')};border-radius:12px;background:${v('background')};color:${v('text')};font:14px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif;display:flex;flex-direction:column;gap:10px;min-width:0}
 .vs-fig:focus-visible,.vs-fig [tabindex]:focus-visible,.vs-fig button:focus-visible,.vs-fig a:focus-visible{outline:2px solid ${v('focus')};outline-offset:2px}
@@ -129,8 +140,8 @@ ${[1, 2, 3, 4, 5, 6].map((n) => `.vs-s${n}{--vs-c:${v(`series-${n}`)}}`).join(''
 @keyframes vs-new{from{background:${v('highlight')}}to{background:transparent}}
 .vs-src-badge{font-size:11px;padding:0 6px;border:1px solid ${v('border')};border-radius:4px}
 .vs-live-ctl{display:flex;gap:8px;align-items:center}
-.vs-badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid currentColor}
-${['success', 'warning', 'danger', 'info'].map((k) => `.vs-badge-${k}{color:${v(`${k}-text`)}}.vs-${k}-text{color:${v(`${k}-text`)}}`).join('')}
+${BADGE_CSS}
+${['success', 'warning', 'danger', 'info'].map((k) => `.vs-${k}-text{color:${v(`${k}-text`)}}`).join('')}
 .vs-badges{display:flex;flex-wrap:wrap;gap:8px;margin:0}
 .vs-table{border-collapse:collapse;font-size:13px;width:100%}
 .vs-table th,.vs-table td{border:1px solid ${v('border')};padding:6px 8px;text-align:left}

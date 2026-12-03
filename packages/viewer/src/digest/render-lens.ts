@@ -1,3 +1,4 @@
+import { badgeClass, type StatusRole } from '#design-system/theme/status.js';
 import { pdfTextNotices } from './lens-source.js';
 import {
   isCellRef,
@@ -124,7 +125,7 @@ export function evidenceHtml(ev: Evidence, ctx: LensHtmlContext): string {
 
 /** 설명 장치 불릿 앞에 붙는 배지. 모델이 끌 수 없게 렌더러가 붙인다 */
 export function asideBadgeHtml(aside: AsideKind): string {
-  return `<span class="aside-badge">${ASIDE_LABEL[aside]}</span> `;
+  return `<span class="vs-badge aside-badge">${ASIDE_LABEL[aside]}</span> `;
 }
 
 /** 한눈에 보기 아래 먼저 보기. 규칙 줄은 원문 주장이라 출처 칩을 달고 비유 표는 렌더된 위젯을 받는다 */
@@ -140,7 +141,7 @@ export function primerHtml(primer: Primer, analogyHtml: string, ctx: LensHtmlCon
 
 /** 의심 표시는 접지 않고 그 불릿 바로 아래에 둔다. 카드에 넣으면 본문만 읽는 사람이 못 본다 */
 export function doubtHtml(doubt: Doubt, ctx: LensHtmlContext): string {
-  return `<div class="doubt" role="note"><span class="doubt-badge">원문과 어긋남</span> ${ctx.inline(doubt.note)}<span class="ev-list">${doubt.evidence
+  return `<div class="doubt" role="note"><span class="vs-badge vs-badge-warning doubt-badge">원문과 어긋남</span> ${ctx.inline(doubt.note)}<span class="ev-list">${doubt.evidence
     .map((ev) => evidenceHtml(ev, ctx))
     .join('')}</span></div>`;
 }
@@ -288,6 +289,13 @@ export const CARD_VERDICT_LABEL: Record<CardVerdict, string> = {
   unverifiable: '확인 못함',
 };
 
+const CARD_VERDICT_ROLE: Record<CardVerdict, StatusRole> = {
+  correct: 'success',
+  depends: 'warning',
+  incorrect: 'danger',
+  unverifiable: 'neutral',
+};
+
 const LINEAGE_ROLE_LABEL = {
   foundation: '토대',
   component: '구성 요소',
@@ -320,7 +328,7 @@ export function contextCardHtml(card: ContextCard, ctx: LensHtmlContext): string
   const points = `<ul class="ctx-points">${card.points
     .map((pt) => {
       const badge = pt.verdict
-        ? `<span class="ctx-verdict ctx-verdict-${pt.verdict}">${CARD_VERDICT_LABEL[pt.verdict]}</span> `
+        ? `<span class="${badgeClass(CARD_VERDICT_ROLE[pt.verdict])} ctx-verdict-${pt.verdict}">${CARD_VERDICT_LABEL[pt.verdict]}</span> `
         : '';
       return `<li>${badge}${ctx.inline(pt.text)}${pt.sources.map(ref).join('')}</li>`;
     })
@@ -390,9 +398,10 @@ export const LENS_CSS = `
 .primer-rules{margin:0 0 8px;padding-left:20px}
 .primer-rules li{margin:4px 0}
 li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;padding:2px 8px;margin:4px 0}
-.aside-badge{display:inline-block;font-size:.78em;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:0 8px;margin-right:2px}
+/* 곁가지 배지는 상태가 아니라 글의 갈래 표시라 모양만 상태 배지를 따르고 색은 강조색으로 둔다 */
+.aside-badge{color:var(--accent);margin-right:2px}
 .doubt{margin:6px 0 8px;padding:6px 10px;border-left:3px solid var(--warn);background:var(--hl);border-radius:0 6px 6px 0;font-size:.93em}
-.doubt-badge{display:inline-block;font-size:.78em;font-weight:700;color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:0 8px;margin-right:4px}
+.doubt-badge{margin-right:4px}
 .ev-list{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:baseline}
 .ev{font-size:.85em}
 .cell-ref b{color:var(--fg)}
@@ -419,11 +428,8 @@ li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;
 .ctx-kind{display:inline-block;font-size:.75em;font-weight:700;border-radius:999px;padding:0 8px;background:var(--chip);color:var(--muted);margin-right:4px}
 .ctx-counter{border-left-color:var(--warn)}
 .ctx-background{border-left-color:var(--muted)}
-.ctx-verdict{display:inline-block;font-size:.75em;font-weight:700;border:1px solid currentColor;border-radius:999px;padding:0 7px;margin-right:2px;white-space:nowrap}
-.ctx-verdict-correct{color:var(--accent)}
-.ctx-verdict-depends{color:var(--warn)}
-.ctx-verdict-incorrect{color:var(--warn);background:var(--hl)}
-.ctx-verdict-unverifiable{color:var(--muted);border-style:dashed}
+/* 확인 못 한 판정은 아직 빈 자리라 점선 테두리를 둔다 */
+.ctx-verdict-unverifiable{border-style:dashed}
 .ctx-anchor{font-size:.88em;color:var(--muted)}
 .ctx-lineage{border-collapse:collapse;font-size:.86em;margin:6px 0;width:100%}
 .ctx-lineage th,.ctx-lineage td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}

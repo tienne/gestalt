@@ -201,7 +201,7 @@ export function widgetHtml(w: Widget, ctx: LensHtmlContext): string {
     fig?.image && !ctx.omitCrops
       ? `<figure class="w-original"><img src="${ctx.escape(fig.image)}" alt="그림 ${ctx.escape(fig.number)} 원문" loading="lazy"><figcaption>원문 그림 ${ctx.escape(fig.number)} ${ctx.loc(fig.unit)}</figcaption></figure>`
       : '';
-  const head = `<p class="w-head"><span class="w-badge w-badge-${badge.cls}">${badge.label}</span> <b>${ctx.escape(w.title)}</b>${ctx.cite(w.cite)}</p>${diffs}${w.caption ? `<p class="w-caption">${ctx.inline(w.caption)}</p>` : ''}`;
+  const head = `<p class="w-head"><span class="vs-badge w-badge-${badge.cls}">${badge.label}</span> <b>${ctx.escape(w.title)}</b>${ctx.cite(w.cite)}</p>${diffs}${w.caption ? `<p class="w-caption">${ctx.inline(w.caption)}</p>` : ''}`;
   const inner = `<div class="w-body">${body}</div>`;
   return `<figure class="widget w-${w.class}" data-widget id="${ctx.pfx ?? ''}w-${ctx.escape(w.id)}">${head}${original ? `<div class="w-pair">${original}${inner}</div>` : inner}</figure>`;
 }
@@ -252,7 +252,7 @@ export function widgetMarkdown(w: Widget, ctx: { cell: (v: WidgetValue) => strin
 export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
 .widget{margin:16px 0;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 14px}
 .w-head{margin:0 0 6px}
-.w-badge{display:inline-block;font-size:.75em;font-weight:700;border-radius:999px;padding:1px 9px;border:1px solid currentColor}
+/* 출처 등급은 상태가 아니라 모양만 상태 배지를 따르고 색은 등급마다 둔다 */
 .w-badge-A{color:var(--accent)}
 .w-badge-B{color:var(--muted)}
 .w-badge-C{color:var(--warn)}

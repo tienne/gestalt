@@ -6,6 +6,13 @@ import {
   digestThemeCss,
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
+import { BADGE_CSS } from '#design-system/theme/css.js';
+import {
+  PR_STATUS_ROLE,
+  PR_VERDICT_ROLE,
+  badgeClass,
+  statusRole,
+} from '#design-system/theme/status.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 
 /**
@@ -50,7 +57,7 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <style>${digestThemeCss()}${THEME_POP_CSS}</style>
+  <style>${digestThemeCss()}${THEME_POP_CSS}${BADGE_CSS}</style>
   <script${nonceAttr}>${THEME_BOOT_JS}</script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -73,24 +80,6 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
     th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
     th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
     tr:hover td, tr:focus-within td { background: var(--card); }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      background: var(--card);
-      box-shadow: inset 0 0 0 1px currentColor;
-    }
-    /* 상태 글자색은 background와 surface 위에서만 대비가 보장돼서 옅은 상태색 바탕 대신 테두리로 구분한다 */
-    .badge-open { color: var(--gestalt-color-info-text); }
-    .badge-changes_requested { color: var(--gestalt-color-danger-text); }
-    .badge-merged { color: var(--gestalt-color-success-text); }
-    .badge-closed { color: var(--muted); }
-    .badge-approve { color: var(--gestalt-color-success-text); }
-    .badge-request_changes { color: var(--gestalt-color-danger-text); }
-    .badge-comment { color: var(--muted); }
     .meta { color: var(--muted); font-size: 13px; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     /* 빈 상태를 알리는 유일한 문구라 흐린 장식색 말고 대비가 보장되는 보조 글자색을 쓴다 */
@@ -127,26 +116,6 @@ ${body}
 </html>`;
 }
 
-/**
- * 배지 클래스는 아는 값에서만 고른다.
- *
- * escapeHtml은 공백을 안 건드리므로 값에 공백이 섞이면 class 자리에 다른 클래스가
- * 함께 들어간다. 지금은 타입이 유니온이라 안 나지만 이 값은 디스크의 이벤트를
- * 되감아 만든 것이고 타입은 런타임 보증이 아니다.
- */
-const STATUS_CLASS: Record<string, string> = {
-  open: 'badge-open',
-  changes_requested: 'badge-changes_requested',
-  merged: 'badge-merged',
-  closed: 'badge-closed',
-};
-
-const VERDICT_CLASS: Record<string, string> = {
-  approve: 'badge-approve',
-  request_changes: 'badge-request_changes',
-  comment: 'badge-comment',
-};
-
 /** ISO 원문은 읽기 부담이 크다. datetime 속성에 원본을 남기고 화면에는 짧게 보인다 */
 function formatTime(iso: string): string {
   const at = new Date(iso);
@@ -154,14 +123,19 @@ function formatTime(iso: string): string {
   return at.toISOString().replace('T', ' ').slice(0, 16);
 }
 
+/**
+ * 배지 클래스는 상태 표에 있는 역할에서만 고른다.
+ *
+ * escapeHtml은 공백을 안 건드리므로 값을 class에 그대로 넣으면 공백 뒤에 다른 클래스가
+ * 함께 들어간다. 지금은 타입이 유니온이라 안 나지만 이 값은 디스크의 이벤트를
+ * 되감아 만든 것이고 타입은 런타임 보증이 아니다.
+ */
 function statusBadge(status: string): string {
-  const cls = STATUS_CLASS[status] ?? 'badge-closed';
-  return `<span class="badge ${cls}">${escapeHtml(status)}</span>`;
+  return `<span class="${badgeClass(statusRole(PR_STATUS_ROLE, status))}">${escapeHtml(status)}</span>`;
 }
 
 function verdictBadge(verdict: string): string {
-  const cls = VERDICT_CLASS[verdict] ?? 'badge-comment';
-  return `<span class="badge ${cls}">${escapeHtml(verdict)}</span>`;
+  return `<span class="${badgeClass(statusRole(PR_VERDICT_ROLE, verdict))}">${escapeHtml(verdict)}</span>`;
 }
 
 /**

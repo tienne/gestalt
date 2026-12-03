@@ -5,7 +5,8 @@ import {
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
-import { ORDER_STATUS_ROLE, type StatusRole } from '#design-system/theme/status.js';
+import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
+import { BADGE_CSS } from '#design-system/theme/css.js';
 
 /**
  * 컨덕터 결과 웹 뷰어의 페이지 한 장. 데이터는 페이지가 `/api/*`에서 받아 그린다.
@@ -60,21 +61,6 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 </html>`;
 }
 
-// 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
-export function badgeRoleCss(): string {
-  const byRole = new Map<StatusRole, string[]>();
-  for (const [status, role] of Object.entries(ORDER_STATUS_ROLE)) {
-    if (role === 'neutral') continue;
-    byRole.set(role, [...(byRole.get(role) ?? []), `.badge.${status}`]);
-  }
-  return [...byRole]
-    .map(
-      ([role, sels]) =>
-        `${sels.join(', ')} { border-color:var(--gestalt-color-${role}-text); color:var(--gestalt-color-${role}-text); }`,
-    )
-    .join('\n');
-}
-
 const STYLE = `
 /* 글자 역할은 배경과 표면 위에서만 대비가 보장된다. 선택과 초점은 바탕을 칠하지 않고 왼쪽 강조선으로 보인다 */
 :root { --side:var(--card); --code:var(--card); --mark:inset 3px 0 0 var(--accent); }
@@ -101,8 +87,7 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .main { flex:1; overflow:auto; padding:24px 40px 80px; }
 .main h1 { font-size:24px; margin:0 0 8px; }
 .meta { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); margin-bottom:20px; }
-.badge { display:inline-block; padding:0 6px; border-radius:4px; font-size:12px; border:1px solid var(--line); color:var(--fg); }
-${badgeRoleCss()}
+${BADGE_CSS}
 .muted { color:var(--muted); }
 .small { font-size:12px; }
 section { margin:28px 0; }
@@ -205,7 +190,12 @@ function link(href, text) {
   a.href = href; a.rel = 'noreferrer noopener'; a.target = '_blank';
   return a;
 }
-function badge(status) { return el('span', 'badge ' + String(status).replace(/[^a-z-]/g, ''), status); }
+// 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
+var ROLE = ${JSON.stringify(ORDER_STATUS_ROLE)};
+function badge(status) {
+  var role = Object.prototype.hasOwnProperty.call(ROLE, status) ? ROLE[status] : 'neutral';
+  return el('span', 'vs-badge vs-badge-' + role, status);
+}
 function highlight(parent, text, start, len) {
   add(parent, document.createTextNode(text.slice(0, start)), el('mark', '', text.slice(start, start + len)), document.createTextNode(text.slice(start + len)));
   return parent;
@@ -424,7 +414,7 @@ function showOrder(id, focus) {
     d.refs.forEach(function (r) {
       var isFocus = focus && focus.type === 'ref' && focus.n === r.index;
       var label = el('span');
-      add(label, el('span', 'badge', KIND[r.kind] || r.kind), document.createTextNode(' [' + r.index + '] '), el('span', '', r.display), el('span', 'muted small', '  보고 #' + r.firstReport));
+      add(label, el('span', 'vs-badge vs-badge-neutral', KIND[r.kind] || r.kind), document.createTextNode(' [' + r.index + '] '), el('span', '', r.display), el('span', 'muted small', '  보고 #' + r.firstReport));
       var base = '/api/orders/' + encodeURIComponent(o.id) + '/refs/' + r.index;
       if (r.kind === 'file') {
         var c = bodyCard(label, base, isFocus && focus.entry === undefined, isFocus);

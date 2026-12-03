@@ -1,3 +1,4 @@
+import { BADGE_CSS } from '#design-system/theme/css.js';
 import { slideCiteHtml, slideDialogHtml, SLIDE_CSS, SLIDE_VIEWER_JS } from './render-slides.js';
 import { SLIDES_FAILED_NOTICE, type SlideContext, type SlideSource } from './slides.js';
 import { extensionKey } from './blocks.js';
@@ -605,6 +606,7 @@ ${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}
 // 영상이 없는 문서형(is-doc)과 팟캐스트(is-audio)는 render-lens.ts에서 데스크톱 폭을 420px로 덮는다.
 const CSS = `
 ${digestThemeCss()}
+${BADGE_CSS}
 :root{--scale:1;--float-w:min(360px,60vw,calc(40vh * 16 / 9))}
 *{box-sizing:border-box}
 html{font-size:calc(100% * var(--scale))}
