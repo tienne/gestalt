@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { planSlots } from '#conductor/conductor/scheduler.js';
+import { planSlots, waitsForPlan } from '#conductor/conductor/scheduler.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Order } from '#conductor/conductor/types.js';
 import {
@@ -104,6 +104,56 @@ describe('planSlots', () => {
     expect(plan.toStart.map((o) => o.id)).toEqual(['rev-0']);
     expect(plan.waiting.map((o) => o.id)).toEqual(['ord-0', 'ord-1']);
     expect(plan.byClass.work).toEqual({ limit: 0, active: 0, free: 0 });
+  });
+
+  it('계획 순서를 기다리는 주문은 blocked로 빼고 일반 주문 순서는 그대로 둔다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    const branch = 'feat/plan-x';
+    const unit = (index: number, dependsOn: string[]) => ({
+      index,
+      taskIds: [`t${index}`],
+      sharedBranch: branch,
+      dependsOn,
+      retries: 0,
+    });
+    s.addOrder(
+      order({
+        id: 'ord-p',
+        createdAt: at(0),
+        planSplit: { unit: 'layer-task', sharedBranch: branch, children: 2 },
+      }),
+    );
+    s.addOrder(
+      order({ id: 'ord-c0', createdAt: at(1), parentOrderId: 'ord-p', planUnit: unit(0, []) }),
+    );
+    s.addOrder(
+      order({
+        id: 'ord-c1',
+        createdAt: at(2),
+        parentOrderId: 'ord-p',
+        planUnit: unit(1, ['ord-c0']),
+      }),
+    );
+    add(s, 2, {}, 'ord-n', 3);
+    const plan = planSlots(s, limits(2));
+    expect(plan.toStart.map((o) => o.id)).toEqual(['ord-c0', 'ord-n-0']);
+    expect(plan.waiting.map((o) => o.id)).toEqual(['ord-n-1']);
+    expect(plan.blocked.map((o) => o.id)).toEqual(['ord-p', 'ord-c1']);
+
+    s.updateOrder('ord-c0', { status: 'done' });
+    expect(waitsForPlan(s, s.order('ord-c1')!)).toBe(false);
+    expect(waitsForPlan(s, s.order('ord-p')!)).toBe(true);
+    s.updateOrder('ord-c1', { status: 'done' });
+    expect(waitsForPlan(s, s.order('ord-p')!)).toBe(false);
+    // 실패하거나 취소된 자식은 done이 아니라 뒤를 풀지 않는다
+    s.updateOrder('ord-c0', { status: 'failed' });
+    expect(waitsForPlan(s, s.order('ord-c1')!)).toBe(true);
+  });
+
+  it('계획 칸이 없는 주문은 기다리지 않는다', () => {
+    const s = seed(1);
+    expect(waitsForPlan(s, s.order('ord-0')!)).toBe(false);
+    expect(planSlots(s, limits(1)).blocked).toEqual([]);
   });
 
   it('워커가 띄울 때 남긴 유형이 주문 칸보다 먼저다', () => {
