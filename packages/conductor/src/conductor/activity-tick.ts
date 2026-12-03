@@ -16,6 +16,7 @@ const GIT_TIMEOUT_MS = 15_000;
 
 /**
  * 워크트리에서 기준 브랜치와 갈라진 지점 이후 고친 파일을 모은다. 커밋 안 한 변경과 추적 안 한 새 파일도 넣는다.
+ * firstBase가 있으면 그 ref를 기준 브랜치보다 먼저 본다.
  * 기준을 못 찾거나 git이 실패하면 undefined라 부르는 쪽은 앞 값을 그대로 둔다
  */
 export async function changedFilesOf(
@@ -23,9 +24,11 @@ export async function changedFilesOf(
   cwd: string,
   baseBranch: string | undefined,
   complete = false,
+  firstBase?: string,
 ): Promise<{ files: string[]; base: string } | undefined> {
   const git = (args: string[]) => runner('git', args, { cwd, timeoutMs: GIT_TIMEOUT_MS });
   const candidates = [
+    ...(firstBase ? [firstBase] : []),
     ...(baseBranch ? [`origin/${baseBranch}`, baseBranch] : []),
     'origin/HEAD',
     'origin/main',
@@ -59,6 +62,19 @@ export async function changedFilesOf(
     ...new Set([...paths(diff.stdout), ...(untracked.code === 0 ? paths(untracked.stdout) : [])]),
   ].sort();
   return { files: complete ? files : files.slice(0, MAX_CHANGED_FILES), base };
+}
+
+/**
+ * 주문 워커가 고친 파일. 계획 자식은 공용 브랜치 위로 rebase해서 기준 브랜치와 비교하면 앞 단위가 올린 파일까지
+ * 섞여 형제끼리 겹친다고 본다. 그래서 공용 브랜치에서 갈라진 뒤를 먼저 보고 원격에 아직 없으면 기준 브랜치로 본다
+ */
+export function changedFilesOfOrder(
+  runner: CommandRunner,
+  cwd: string,
+  order: Order | undefined,
+): Promise<{ files: string[]; base: string } | undefined> {
+  const shared = order?.planUnit ? `origin/${order.planUnit.sharedBranch}` : undefined;
+  return changedFilesOf(runner, cwd, order?.baseBranch, true, shared);
 }
 
 function sameChanged(info: WorkerActivityInfo, next: { files: string[]; base: string }): boolean {
@@ -110,7 +126,7 @@ export async function refreshWorkerActivity(
       const cwd = info.worktreePath;
       let changedFiles: string[] | undefined;
       if (cwd && existsSync(cwd)) {
-        const current = await changedFilesOf(deps.runner, cwd, orderOf(w)?.baseBranch, true);
+        const current = await changedFilesOfOrder(deps.runner, cwd, orderOf(w));
         changedFiles = current?.files;
         const changed = current && { ...current, files: current.files.slice(0, MAX_CHANGED_FILES) };
         // 목록이 그대로면 쓰지 않는다. tick마다 같은 파일을 다시 쓰면 changedAt만 바뀐다
