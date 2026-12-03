@@ -43,12 +43,6 @@
   },
   {
     "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "#3f4753",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
     "value": "#4053d6",
     "count": 1,
     "reason": "brand"
@@ -133,12 +127,6 @@
   },
   {
     "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "#cdd2d9",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
     "value": "#e06ae6",
     "count": 1,
     "reason": "brand"
@@ -154,12 +142,6 @@
     "value": "#ff6b61",
     "count": 1,
     "reason": "brand"
-  },
-  {
-    "file": "packages/viewer/src/architecture/html-theme.ts",
-    "value": "#fff",
-    "count": 4,
-    "reason": "pending"
   },
   {
     "file": "packages/viewer/src/architecture/html-theme.ts",
@@ -223,18 +205,6 @@
   },
   {
     "file": "packages/viewer/src/digest/render-html.ts",
-    "value": "#000",
-    "count": 2,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-html.ts",
-    "value": "#fff",
-    "count": 2,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-html.ts",
     "value": "rgba(0,0,0,.18)",
     "count": 1,
     "reason": "pending"
@@ -249,24 +219,6 @@
     "file": "packages/viewer/src/digest/render-html.ts",
     "value": "rgba(0,0,0,.5)",
     "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-html.ts",
-    "value": "rgba(0,0,0,.6)",
-    "count": 2,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-lens.ts",
-    "value": "#57534e",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-lens.ts",
-    "value": "#fff",
-    "count": 3,
     "reason": "pending"
   },
   {
@@ -288,38 +240,8 @@
     "reason": "pending"
   },
   {
-    "file": "packages/viewer/src/digest/render-lens.ts",
-    "value": "rgba(255,255,255,.8)",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
     "file": "packages/viewer/src/digest/render-slides.ts",
     "value": "#0009",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/render-widgets.ts",
-    "value": "#fff",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "#1f7a7a",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "#555",
-    "count": 1,
-    "reason": "pending"
-  },
-  {
-    "file": "packages/viewer/src/digest/theme-diary.ts",
-    "value": "#fdfdfb",
     "count": 1,
     "reason": "pending"
   },

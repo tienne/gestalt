@@ -366,9 +366,9 @@ export const LENS_CSS = `
 .doc-bar button[aria-pressed="true"]{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent)}
 .doc-link{margin-left:auto}
 .doc-pages{position:relative;overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:10px;background:var(--chip)}
-.doc-page{position:relative;width:100%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .doc-page img{display:block;width:100%;height:100%}
-.page-no{position:absolute;right:6px;bottom:4px;font-size:11px;color:#57534e;background:rgba(255,255,255,.8);padding:0 4px;border-radius:3px}
+.page-no{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--gestalt-color-paper-text-muted);background:color-mix(in srgb,var(--gestalt-color-paper) 80%,transparent);padding:0 4px;border-radius:3px}
 .doc-hl{position:absolute;background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent);outline:2px solid var(--gestalt-color-warning-fill);border-radius:2px;pointer-events:none}
 .doc-hl.is-key{background:color-mix(in srgb,var(--gestalt-color-highlight) 70%,transparent)}
 #script-list li.is-cited{background:var(--hl)}
@@ -405,11 +405,11 @@ li.aside{background:var(--card);border:1px dashed var(--line);border-radius:6px;
 .src-grid table{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
 .src-grid th,.src-grid td{border-bottom:1px solid var(--line);padding:3px 10px;text-align:left;white-space:nowrap}
 .src-grid td.is-ref{background:var(--hl);outline:2px solid var(--warn)}
-.src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--gestalt-color-paper)}
 .src-original summary,.src-table details summary{cursor:pointer;color:var(--muted);font-size:.88em;margin-top:6px}
 .src-note{color:var(--muted);font-size:.9em;margin:6px 0 0}
 .fig-pair{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:10px;align-items:start}
-.page-thumb{position:relative;padding:0;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer;display:block}
+.page-thumb{position:relative;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--gestalt-color-paper);cursor:pointer;display:block}
 .page-thumb img{display:block;width:100%;height:auto}
 .thumb-hl{position:absolute;outline:2px solid var(--gestalt-color-warning-fill);background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent)}
 .player-audio .player{background:var(--card)}

@@ -265,7 +265,7 @@ li.w-ill{color:var(--muted)}
 .w-diffs ul{margin:2px 0;padding-left:18px}
 .w-caption,.w-legend{color:var(--muted);font-size:.88em;margin:6px 0}
 .w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}
-.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--gestalt-color-paper)}
 .w-original figcaption{font-size:.85em;color:var(--muted)}
 .w-toggle{display:flex;gap:6px;margin:6px 0}
 .w-toggle button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 12px;cursor:pointer}

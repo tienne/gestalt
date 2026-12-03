@@ -433,7 +433,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 /* 붉은 저장소 칩 위에서 파란 로고가 흐려져서 흰 바탕을 깐다 */
 .kc svg.brand {
   width: 16px; height: 16px; padding: 2px; margin-left: -2px; border-radius: 4px;
-  color: var(--brand-on-white); background: #fff;
+  color: var(--brand-on-white); background: var(--gestalt-color-paper);
 }
 .nm { grid-row: 1; grid-column: 2; display: flex; align-items: center; min-width: 0; font-size: 13px; font-weight: 600; line-height: 18px; }
 .nm .t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -958,8 +958,8 @@ export const INFRA_CSS = `.group { position: absolute; box-sizing: border-box; b
 .node.inode:hover, .node.inode.selected, .node.inode.hit, .node.inode.hit.current, .node.inode.focus-root, .node.inode.is-focus { box-shadow: none; }
 .node.inode .tile {
   width: 60px; height: 60px; margin: 0 auto; display: grid; place-items: center; box-sizing: border-box;
-  color: #3f4753; background: #fff; border: 1px solid #cdd2d9; border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(27, 31, 36, 0.05); transition: border-color 0.15s, box-shadow 0.15s;
+  color: var(--gestalt-color-paper-text); background: var(--gestalt-color-paper); border: 1px solid var(--gestalt-color-paper-border); border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(27, 31, 36, 0.05); transition: border-color var(--gestalt-motion-fast), box-shadow var(--gestalt-motion-fast);
 }
 .node.inode .tile img { width: 34px; height: 34px; object-fit: contain; }
 .node.inode .tile svg { width: 30px; height: 30px; }
@@ -991,9 +991,9 @@ export const INFRA_CSS = `.group { position: absolute; box-sizing: border-box; b
 }
 .infra-credit { position: absolute; margin: 0; font: 10px/1.4 var(--mono); color: var(--text-3); }
 @media (prefers-color-scheme: dark) {
-:root:not([data-theme="light"]) .g-label img { background: #fff; border-radius: 3px; }
+:root:not([data-theme="light"]) .g-label img { background: var(--gestalt-color-paper); border-radius: 3px; }
 }
-:root[data-theme="dark"] .g-label img { background: #fff; border-radius: 3px; }`;
+:root[data-theme="dark"] .g-label img { background: var(--gestalt-color-paper); border-radius: 3px; }`;
 
 /** 지도 위 카드 줄. 질문별 그림이나 인프라 레벨이 있을 때만 싣는다 */
 export const VIEW_STRIP_CSS = `.view-strip { position: absolute; }

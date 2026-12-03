@@ -1,5 +1,8 @@
+import { MEDIA_TOKENS, PAPER_TOKENS } from './fixed-color.js';
+
 /**
- * 색이 아닌 디자인 토큰. 테마에 따라 바뀌지 않아 해석기를 거치지 않고 :root에 그대로 깐다.
+ * 테마에 따라 바뀌지 않는 디자인 토큰. 해석기를 거치지 않고 :root에 그대로 깐다.
+ * 색은 바탕이 정해진 자리(paper, media)만 여기 들어오고 나머지 색은 해석기 역할이다.
  *
  * 층은 셋이다. primitive는 크기나 숫자 단계 이름이고 화면 코드는 직접 읽지 않는다.
  * semantic은 역할 이름이고 화면 코드가 읽는다. component는 화면 여럿이 같은 결정을 되풀이하는 자리에만 둔다.
@@ -119,6 +122,8 @@ export const DESIGN_TOKENS: Record<string, string> = {
   ...SHADOW_TOKENS,
   ...STROKE_TOKENS,
   ...COMPONENT_TOKENS,
+  ...PAPER_TOKENS,
+  ...MEDIA_TOKENS,
 };
 
 /** `:root{...}` 선언 블록 안에 넣을 문자열 */
