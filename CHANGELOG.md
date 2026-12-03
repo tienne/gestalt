@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.171.0] - 2026-12-03
+
+### Added
+
+- **등록된 Orca 운영 홈에서 PR 리뷰를 주문할 수 있어요(#235).** `--scope approval`로 `--skills review`를 요청하면 리뷰 한 라운드를 맡아요. `--skills review-loop`는 기존 재리뷰 절차로 이어져요. 두 주문 모두 리뷰 슬롯을 써요.
+  - 단일 리뷰에서 인라인 코멘트만 남기려면 `--comment-only`를 붙여요. 워커가 `postVerdict: false`를 받아 승인이나 변경 요청 판정 없이 코멘트를 게시해요.
+  - 접수할 때 등록된 홈인지와 PR이 대상 레포에 속하는지 확인해요. 같은 `--source-ref`로 다시 요청하면 기존 주문을 돌려줘요.
+
+### 검증 범위
+
+- 두 리뷰 체인의 접수, 운영 홈 권한, 코멘트 전용 입력 전달, 중복 출처와 잠금 충돌 뒤 재시도를 계약 테스트로 확인했어요.
+
 ## [0.170.0] - 2026-12-03
 
 ### Added
