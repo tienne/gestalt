@@ -11,6 +11,7 @@ import {
   findPendingProblems,
   readAllowlist,
   readPendingBaseline,
+  REASON_FILES,
   run,
   scanFiles,
   scanSource,
@@ -140,7 +141,35 @@ describe('findAllowlistProblems', () => {
   it('hex는 대소문자를 안 가리고 맞춘다', () => {
     const counts = scanFiles([FILE], () => 'a { color: #0078d4; b: #0078D4; }');
     expect(counts.get(FILE)?.get('#0078d4')).toBe(2);
-    expect(findAllowlistProblems(counts, [entry('#0078D4', 2, 'brand')])).toEqual([]);
+    expect(findAllowlistProblems(counts, [entry('#0078D4', 2)])).toEqual([]);
+  });
+
+  it('brand와 external-dom은 REASON_FILES에 적힌 파일에서만 받는다', () => {
+    const brand = findAllowlistProblems(found([[FILE, '#0078d4', 1]]), [
+      entry('#0078d4', 1, 'brand'),
+    ]);
+    expect(brand).toEqual([expect.stringContaining('brand는 ')]);
+    expect(brand[0]).toContain('REASON_FILES에 파일을 더한다');
+    const dom = findAllowlistProblems(found([[FILE, '#0078d4', 1]]), [
+      entry('#0078d4', 1, 'external-dom'),
+    ]);
+    expect(dom).toEqual([expect.stringContaining('external-dom는 ')]);
+  });
+
+  it('REASON_FILES에 적힌 파일의 brand와 external-dom 항목은 통과한다', () => {
+    const brandFile = REASON_FILES.brand[0]!;
+    const domFile = REASON_FILES['external-dom'][0]!;
+    const problems = findAllowlistProblems(
+      found([
+        [brandFile, '#0078d4', 1],
+        [domFile, '#ffffff', 1],
+      ]),
+      [
+        { file: brandFile, value: '#0078d4', count: 1, reason: 'brand' },
+        { file: domFile, value: '#ffffff', count: 1, reason: 'external-dom' },
+      ],
+    );
+    expect(problems).toEqual([]);
   });
 
   it('같은 파일과 값의 항목이 두 번 있으면 실패다. 대소문자만 달라도 같은 항목이다', () => {
@@ -284,6 +313,8 @@ describe('run', () => {
   it('origin/main을 못 읽으면 0으로 넘기지 않고 실패한다', () => {
     const root = makeRepo("export const a = 'color: #123456';", [entry('#123456', 1)]);
     expect(() => readPendingBaseline(root)).toThrow('origin/main');
+    // 원격 이름이나 저장소 문제를 오프라인과 가를 수 있게 git 메시지를 같이 싣는다
+    expect(() => readPendingBaseline(root)).toThrow(/fetch 실패: fatal:/);
     expect(run(root)).toBe(1);
   });
 });

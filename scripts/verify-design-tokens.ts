@@ -22,6 +22,15 @@ export const BASELINE_REF = 'origin/main';
 export const REASONS = ['brand', 'external-dom', 'pending'] as const;
 export type AllowReason = (typeof REASONS)[number];
 
+/**
+ * brand와 external-dom을 받는 파일. pending과 달리 기준 브랜치와 합계를 비교하지 않으므로
+ * 받을 수 있는 파일을 여기서 묶는다. 새 외부 연동 파일을 더하면 이 상수가 diff에 같이 드러난다
+ */
+export const REASON_FILES: Record<Exclude<AllowReason, 'pending'>, readonly string[]> = {
+  brand: ['packages/viewer/src/architecture/html-theme.ts'],
+  'external-dom': ['packages/viewer/src/research/pii-dom.ts'],
+};
+
 export interface AllowEntry {
   file: string;
   value: string;
@@ -142,6 +151,13 @@ export function findAllowlistShapeProblems(entries: unknown): string[] {
       problems.push(
         `${where}: reason은 ${REASONS.join(', ')} 중 하나다 (받은 값: ${String(entry.reason)})`,
       );
+    } else if (entry.reason !== 'pending') {
+      const files = REASON_FILES[entry.reason];
+      if (!files.includes(entry.file)) {
+        problems.push(
+          `${where}: ${entry.reason}는 ${files.join(', ')}에서만 받는다. 새 외부 연동이면 REASON_FILES에 파일을 더한다`,
+        );
+      }
     }
     if (!Number.isInteger(entry.count) || entry.count < 1) {
       problems.push(`${where}: count는 1 이상의 정수다`);
@@ -217,6 +233,7 @@ function hasRef(root: string, ref: string): boolean {
  */
 export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_REF): number {
   if (!hasRef(root, ref)) {
+    let fetchError = '';
     const slash = ref.indexOf('/');
     if (slash > 0) {
       const remote = ref.slice(0, slash);
@@ -231,13 +248,19 @@ export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_
           remote,
           `${branch}:refs/remotes/${remote}/${branch}`,
         ]);
-      } catch {
-        // 아래 확인에서 실패로 끝낸다
+      } catch (e) {
+        // 끝내는 건 아래 확인이 한다. 원격 이름이나 인증 문제를 오프라인과 가르려고 git 메시지만 남긴다
+        const stderr = String((e as { stderr?: unknown }).stderr ?? '');
+        fetchError =
+          stderr
+            .split('\n')
+            .map((line) => line.trim())
+            .find(Boolean) ?? (e instanceof Error ? e.message.split('\n').at(-1)! : String(e));
       }
     }
     if (!hasRef(root, ref)) {
       throw new Error(
-        `pending 기준을 읽을 ${ref}가 없다. 오프라인이면 받아 올 수 없다. git fetch origin main 뒤에 다시 돌린다`,
+        `pending 기준을 읽을 ${ref}가 없다${fetchError ? ` (fetch 실패: ${fetchError})` : ''}. 오프라인이면 받아 올 수 없다. git fetch origin main 뒤에 다시 돌린다`,
       );
     }
   }
