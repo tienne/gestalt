@@ -14,7 +14,7 @@ import { isAwaitingDeploy } from './jira.js';
 import { orcaWorktreeName } from './launcher.js';
 import { readRecentEvents, type RecentEvent } from './recent-events.js';
 import type { Ctx } from './run-context.js';
-import { planSlots } from './scheduler.js';
+import { planChildrenByParent, planSlots } from './scheduler.js';
 import { findActiveConductor } from './session-owner.js';
 import type { ConductorStore } from './store.js';
 import { readLastSuccessfulTick } from './successful-tick.js';
@@ -160,6 +160,7 @@ export function buildStatusReport(
     config.staleAfterSec * 1000,
   );
   if (staleWarning) lines.push(`경고: ${staleWarning}`);
+  const allPlanChildren = planChildrenByParent(store.orders());
   const orderLines = (o: Order, child: boolean) => {
     const head = child ? '  └ ' : '';
     const sub = child ? '      ' : '  ';
@@ -168,7 +169,7 @@ export function buildStatusReport(
         ? store.snapshot.reports[o.id]?.at(-1)?.summary
         : undefined;
     lines.push(
-      `${head}${o.id}  ${o.status}  ${o.scope}  ${o.repo}  ${o.title}  [${WORK_CLASS_LABEL[orderWorkClass(o)]}]${planLabel(store, o)}${summary ? `  ${oneLine(summary, 100)}` : ''}`,
+      `${head}${o.id}  ${o.status}  ${o.scope}  ${o.repo}  ${o.title}  [${WORK_CLASS_LABEL[orderWorkClass(o)]}]${planLabel(o, allPlanChildren)}${summary ? `  ${oneLine(summary, 100)}` : ''}`,
     );
     const limit = limited.get(o.id);
     if (limit) lines.push(`${sub}${rateLimitLine(limit)}`);
@@ -217,11 +218,9 @@ const PLAN_UNIT_LABEL: Record<PlanSplitUnit, string> = {
 };
 
 /** 쪼갠 부모에는 단위와 끝난 자식 수, 계획 자식에는 단위 번호와 재실행 수를 붙인다 */
-function planLabel(store: ConductorStore, o: Order): string {
+function planLabel(o: Order, childrenOf: ReadonlyMap<string, readonly Order[]>): string {
   if (o.planSplit) {
-    const done = store
-      .orders()
-      .filter((c) => c.parentOrderId === o.id && c.planUnit && c.status === 'done').length;
+    const done = (childrenOf.get(o.id) ?? []).filter((c) => c.status === 'done').length;
     return `  계획 ${PLAN_UNIT_LABEL[o.planSplit.unit]} ${done}/${o.planSplit.children} 끝`;
   }
   if (o.planUnit) return `  단위 ${o.planUnit.index + 1}  재실행 ${o.planUnit.retries}`;

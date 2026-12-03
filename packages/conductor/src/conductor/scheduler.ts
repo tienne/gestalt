@@ -48,12 +48,28 @@ export interface SlotPlan {
  * 쪼갠 부모는 계획 자식이 다 만들어지고 다 done이어야 뜬다. 접수가 자식을 다 만들기 전에 끊겼으면
  * 다시 접수할 때까지 기다린다
  */
-export function waitsForPlan(store: ConductorStore, order: Order): boolean {
+export function waitsForPlan(
+  store: ConductorStore,
+  order: Order,
+  childrenOf: ReadonlyMap<string, readonly Order[]> = planChildrenByParent(store.orders()),
+): boolean {
   if (order.planUnit)
     return order.planUnit.dependsOn.some((id) => store.order(id)?.status !== 'done');
   if (!order.planSplit) return false;
-  const children = store.orders().filter((c) => c.parentOrderId === order.id && c.planUnit);
+  const children = childrenOf.get(order.id) ?? [];
   return children.length !== order.planSplit.children || children.some((c) => c.status !== 'done');
+}
+
+/** 쪼갠 부모 id별 계획 자식. 부모를 만날 때마다 주문 전체를 다시 훑지 않게 한 번에 묶는다 */
+export function planChildrenByParent(orders: readonly Order[]): Map<string, Order[]> {
+  const out = new Map<string, Order[]>();
+  for (const o of orders) {
+    if (!o.planUnit || !o.parentOrderId) continue;
+    const list = out.get(o.parentOrderId);
+    if (list) list.push(o);
+    else out.set(o.parentOrderId, [o]);
+  }
+  return out;
 }
 
 /** 유형별로 도는 워커 수. 옛 워커는 주문의 스킬 체인으로 유형을 고른다 */
@@ -74,8 +90,9 @@ export function planSlots(store: ConductorStore, limits: Readonly<WorkerLimits>)
   const toStart: Order[] = [];
   const waiting: Order[] = [];
   const blocked: Order[] = [];
+  const childrenOf = planChildrenByParent(store.orders());
   for (const order of store.queuedOrders()) {
-    if (waitsForPlan(store, order)) {
+    if (waitsForPlan(store, order, childrenOf)) {
       blocked.push(order);
       continue;
     }

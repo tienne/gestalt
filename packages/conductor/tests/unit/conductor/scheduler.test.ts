@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { planSlots, waitsForPlan } from '#conductor/conductor/scheduler.js';
+import { planChildrenByParent, planSlots, waitsForPlan } from '#conductor/conductor/scheduler.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Order } from '#conductor/conductor/types.js';
 import {
@@ -148,6 +148,18 @@ describe('planSlots', () => {
     // 실패하거나 취소된 자식은 done이 아니라 뒤를 풀지 않는다
     s.updateOrder('ord-c0', { status: 'failed' });
     expect(waitsForPlan(s, s.order('ord-c1')!)).toBe(true);
+  });
+
+  it('계획 자식은 한 번 훑어 부모별로 묶고 다른 주문은 넣지 않는다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    const unit = { taskIds: ['t'], sharedBranch: 'feat/plan-x', dependsOn: [], retries: 0 };
+    s.addOrder(order({ id: 'ord-a1', parentOrderId: 'ord-a', planUnit: { ...unit, index: 0 } }));
+    s.addOrder(order({ id: 'ord-spawn', parentOrderId: 'ord-a' }));
+    s.addOrder(order({ id: 'ord-b1', parentOrderId: 'ord-b', planUnit: { ...unit, index: 0 } }));
+    s.addOrder(order({ id: 'ord-a2', parentOrderId: 'ord-a', planUnit: { ...unit, index: 1 } }));
+    const byParent = planChildrenByParent(s.orders());
+    expect([...byParent.keys()].sort()).toEqual(['ord-a', 'ord-b']);
+    expect(byParent.get('ord-a')!.map((o) => o.id)).toEqual(['ord-a1', 'ord-a2']);
   });
 
   it('계획 칸이 없는 주문은 기다리지 않는다', () => {
