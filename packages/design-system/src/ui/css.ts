@@ -35,7 +35,7 @@ export const FIELD_CSS =
 /** 접기. 네이티브 details의 열림 표시를 그대로 쓰고 summary 모양만 맞춘다. is-quiet는 본문 곁에 붙는 작은 접기다 */
 export const DISCLOSURE_CSS =
   `.ui-disclosure>summary{cursor:pointer}` +
-  `.ui-disclosure.is-quiet>summary{margin-top:var(--gestalt-space-2);color:${v('text-muted')};font-size:var(--gestalt-text-caption)}`;
+  `.ui-disclosure.is-quiet>summary{margin-top:var(--gestalt-gap-inline);color:${v('text-muted')};font-size:var(--gestalt-text-caption)}`;
 
 /** 팝오버. details.ui-popover 안에 .ui-popover-panel을 띄운다. 닫기 동작은 POPOVER_JS가 맡는다 */
 export const POPOVER_CSS =

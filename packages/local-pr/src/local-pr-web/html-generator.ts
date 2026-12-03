@@ -79,13 +79,13 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
     table { width: 100%; }
     .meta { color: var(--muted); font-size: 13px; }
     /* 빈 상태를 알리는 유일한 문구라 흐린 장식색 말고 대비가 보장되는 보조 글자색을 쓴다 */
-    .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--gestalt-space-2); }
+    .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--gestalt-gap-inline); }
     .body-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
     .thread { border-left: 2px solid var(--line); padding-left: 14px; margin-bottom: 18px; }
     .comment + .comment { margin-top: var(--gestalt-gap-stack); padding-top: var(--gestalt-gap-stack); border-top: var(--gestalt-stroke-thin) solid var(--line); }
     .path { font-family: 'JetBrains Mono', 'Fira Code', monospace; color: var(--muted); font-size: 12px; }
     #diff-container { margin-top: 8px; }
-    ul.repos { list-style: none; padding: 0; margin: 0 0 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+    ul.repos { list-style: none; padding: 0; margin: 0 0 16px; display: flex; gap: var(--gestalt-gap-stack); flex-wrap: wrap; }
     ul.repos li { font-size: 13px; }
     @media (max-width: 640px) {
       body { padding: 16px 14px 48px; }

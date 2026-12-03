@@ -28,11 +28,11 @@ const WAIT_LIMIT_MS = 10 * 60_000;
  */
 export const LIVE_FORM_CSS = `.live-ask-toggle { position: fixed; right: 16px; bottom: 16px; z-index: 40; padding: 8px 14px; font: inherit; font-weight: 650; color: var(--on-accent); background: var(--accent-fill); border: 0; border-radius: 999px; box-shadow: var(--shadow-pop); cursor: pointer; }
 .live-ask-toggle:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.live-ask { position: fixed; right: 16px; bottom: 64px; z-index: 40; width: min(360px, calc(100vw - 32px)); display: grid; gap: 6px; padding: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow-pop); font: inherit; }
+.live-ask { position: fixed; right: 16px; bottom: 64px; z-index: 40; width: min(360px, calc(100vw - 32px)); display: grid; gap: var(--gestalt-gap-inline); padding: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--gestalt-radius-overlay); box-shadow: var(--shadow-pop); font: inherit; }
 .live-ask label { font-weight: 650; font-size: 13px; }
-.live-ask textarea { width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
-.live-ask .live-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.live-ask button { padding: 4px 12px; font: inherit; color: var(--on-accent); background: var(--accent-fill); border: 0; border-radius: 6px; cursor: pointer; }
+.live-ask textarea { width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--gestalt-radius-card); }
+.live-ask .live-row { display: flex; align-items: center; justify-content: space-between; gap: var(--gestalt-gap-inline); }
+.live-ask button { padding: 4px 12px; font: inherit; color: var(--on-accent); background: var(--accent-fill); border: 0; border-radius: var(--gestalt-radius-card); cursor: pointer; }
 .live-ask button[disabled] { opacity: 0.5; cursor: default; }
 .live-ask[hidden] { display: none; }
 .live-ask .live-msg { margin: 0; font-size: 12px; color: var(--text-3); }

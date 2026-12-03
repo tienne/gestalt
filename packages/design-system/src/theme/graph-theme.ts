@@ -10,7 +10,7 @@ export const THEME_POP_CSS = `
 .theme-pop>summary{font-size:var(--gestalt-text-caption)}
 .theme-pop[open]>summary{background:var(--gestalt-color-surface-raised)}
 .theme-pop .ui-popover-panel{top:calc(100% + var(--gestalt-space-2));right:0;width:220px;font-size:var(--gestalt-text-caption)}
-.theme-pop .theme-switch{display:grid;gap:var(--gestalt-space-2)}
+.theme-pop .theme-switch{display:grid;gap:var(--gestalt-gap-inline)}
 .theme-pop .theme-switch label{display:grid;gap:var(--gestalt-space-1);color:var(--gestalt-color-text-muted)}
 `;
 

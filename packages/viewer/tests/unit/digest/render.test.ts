@@ -228,7 +228,7 @@ describe('renderDigestHtml 플레이어', () => {
     const { html } = renderDigestHtml(sampleDigest(), t);
     expect(html.indexOf('id="tr-toggle"')).toBeGreaterThan(-1);
     expect(html.indexOf('id="script-fold"')).toBeGreaterThan(html.indexOf('id="tr-toggle"'));
-    expect(html).toContain('.tr-toggle + .script-toggle{margin-right:var(--gestalt-space-2)}');
+    expect(html).toContain('.tr-toggle + .script-toggle{margin-right:var(--gestalt-gap-inline)}');
   });
 
   it('현재 구간만 보기 스크립트가 켠 상태만 저장하고 접힌 패널은 포커스에서 뺀다', () => {

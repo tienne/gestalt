@@ -258,7 +258,7 @@ export function widgetMarkdown(w: Widget, ctx: { cell: (v: WidgetValue) => strin
 }
 
 export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
-.widget{margin:16px 0;border:1px solid var(--line);border-radius:10px;background:var(--gestalt-color-background);padding:10px 14px}
+.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-overlay);background:var(--gestalt-color-background);padding:10px 14px}
 .w-head{margin:0 0 6px}
 /* 출처 등급은 상태가 아니라 모양만 상태 배지를 따르고 색은 등급마다 둔다 */
 .w-badge-A{color:var(--accent)}
@@ -269,14 +269,14 @@ export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
 .w-ill-tag{font-size:.75em;color:var(--muted);border:1px dashed var(--muted);border-radius:4px;padding:0 4px}
 li.w-ill{color:var(--muted)}
 .ws-svg .w-ill circle{stroke-dasharray:3 2;stroke:var(--muted)}
-.w-diffs{font-size:.9em;border-left:3px solid var(--gestalt-color-danger-text);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 6px 6px 0}
+.w-diffs{font-size:.9em;border-left:3px solid var(--gestalt-color-danger-text);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 var(--gestalt-radius-card) var(--gestalt-radius-card) 0}
 .w-diffs ul{margin:2px 0;padding-left:18px}
 .w-caption,.w-legend{color:var(--muted);font-size:.88em;margin:6px 0}
-.w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}
-.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--gestalt-color-paper)}
+.w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--gestalt-gap-stack);align-items:start}
+.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-paper)}
 .w-original figcaption{font-size:.85em;color:var(--muted)}
-.w-toggle{display:flex;margin:var(--gestalt-space-2) 0}
-.wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:8px;align-items:center;font-size:.88em;margin:3px 0}
+.w-toggle{display:flex;margin:var(--gestalt-gap-inline) 0}
+.wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:var(--gestalt-gap-inline);align-items:center;font-size:.88em;margin:3px 0}
 .wb-track{background:var(--chip-soft);border-radius:3px;height:12px;overflow:hidden}
 .wb-bar{display:block;height:100%;background:var(--accent-fill)}
 .wb-neg{display:flex;align-items:center;justify-content:flex-end}
@@ -286,7 +286,7 @@ li.w-ill{color:var(--muted)}
 .wh-scroll{overflow-x:auto}.wh{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
 .wh th,.wh td{padding:4px 10px;border:1px solid var(--line);text-align:center}
 .wh td{cursor:pointer}
-.ws-range{display:flex;gap:8px;align-items:center;font-size:.9em}
+.ws-range{display:flex;gap:var(--gestalt-gap-inline);align-items:center;font-size:.9em}
 .ws-range input{flex:1;accent-color:var(--accent-fill)}
 .ws-ticks{display:flex;justify-content:space-between;list-style:none;padding:0;margin:0 0 4px;font-size:.75em;color:var(--muted)}
 .ws-step{margin:4px 0;font-size:.9em}
@@ -295,7 +295,7 @@ li.w-ill{color:var(--muted)}
 .ws-svg text{fill:var(--fg);font-size:11px}
 .ws-svg line.ws-strong{stroke:var(--gestalt-color-danger-text);stroke-width:2.5}
 .ws-svg line.ws-weak{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
-.wba{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.wba{display:grid;grid-template-columns:1fr auto 1fr;gap:var(--gestalt-gap-stack);align-items:center}
 .wba-side{border:1px solid var(--line);border-radius:8px;padding:4px 10px}
 .wba-side h5{margin:4px 0}
 .wba-arrow{font-size:1.4em;color:var(--muted)}
