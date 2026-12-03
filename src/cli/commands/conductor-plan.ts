@@ -18,7 +18,7 @@ import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { readBotOwnership, targetBotOwner, type BotOwner } from '#conductor/conductor/bot-owner.js';
 import { acquireLock } from '#conductor/conductor/engine.js';
-import { intakePreparedPlan } from '#conductor/conductor/plan-intake.js';
+import { intakePreparedPlan, missingPlanUnits } from '#conductor/conductor/plan-intake.js';
 import { detectOrca, execRunner, OrcaLauncher, workerAt } from '#conductor/conductor/launcher.js';
 import {
   prepareOrderPlan,
@@ -108,7 +108,10 @@ function verifySource({ prepared, dbPath }: StagedPlan, cwd?: string): void {
   }
 }
 
-/** 쪼갠 계획이면 단위와 공용 브랜치, 자식 주문 id를 단위 순서로 싣는다 */
+/**
+ * 쪼갠 계획이면 단위와 공용 브랜치, 기대 자식 수, 자식 주문 id를 단위 순서로 싣는다. 사람이 지우거나 보관해
+ * 주문이 없는 단위는 missing에 단위 번호로 싣는다
+ */
 function accepted(store: ConductorStore, order: Order) {
   const split = order.planSplit;
   const children = split
@@ -116,13 +119,22 @@ function accepted(store: ConductorStore, order: Order) {
         .orders()
         .filter((c) => c.parentOrderId === order.id && c.planUnit)
         .sort((a, b) => a.planUnit!.index - b.planUnit!.index)
-        .map((c) => c.id)
     : [];
   return {
     status: 'accepted',
     orderId: order.id,
     scope: order.scope,
-    ...(split ? { split: { unit: split.unit, sharedBranch: split.sharedBranch, children } } : {}),
+    ...(split
+      ? {
+          split: {
+            unit: split.unit,
+            sharedBranch: split.sharedBranch,
+            expected: split.children,
+            children: children.map((c) => c.id),
+            missing: missingPlanUnits(store, order),
+          },
+        }
+      : {}),
   };
 }
 

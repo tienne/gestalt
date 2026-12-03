@@ -296,7 +296,13 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     expect(last()).toMatchObject({
       status: 'accepted',
       orderId: parent.id,
-      split: { unit: 'stream', sharedBranch, children: children.map((c) => c.id) },
+      split: {
+        unit: 'stream',
+        sharedBranch,
+        expected: 2,
+        children: children.map((c) => c.id),
+        missing: [],
+      },
     });
     expect(parent).toMatchObject({
       skillChain: ['ship'],

@@ -11,6 +11,23 @@ export interface PlanIntakeResult {
   parent: IntakeResult;
   /** 이번 호출까지 만들어진 자식 주문. 단위 순서다 */
   children: Order[];
+  /**
+   * 쪼갰는데 주문이 없는 단위 번호. 사람이 지우거나 보관한 자식과 그 자식을 기다리던 뒤 단위라
+   * 다시 넣어도 채워지지 않는다
+   */
+  missing: number[];
+}
+
+/** 쪼갠 부모의 단위 가운데 저장소에 자식 주문이 없는 단위 번호. 오름차순이다 */
+export function missingPlanUnits(store: ConductorStore, parent: Order): number[] {
+  if (!parent.planSplit) return [];
+  const have = new Set(
+    store
+      .orders()
+      .filter((c) => c.parentOrderId === parent.id)
+      .map((c) => c.planUnit?.index),
+  );
+  return Array.from({ length: parent.planSplit.children }, (_, i) => i).filter((i) => !have.has(i));
 }
 
 /** 쪼갠 자식이 결과를 모으는 원격 브랜치. 계획 id 앞 8자로 짓는다 */
@@ -32,7 +49,7 @@ export function intakePreparedPlan(
   const prepared = input.preparedPlan;
   const decision = decidePlanSplit(prepared.plan);
   if (decision.unit === 'single') {
-    return { decision, parent: intakeOrder(store, input, config, opts), children: [] };
+    return { decision, parent: intakeOrder(store, input, config, opts), children: [], missing: [] };
   }
 
   const sharedBranch = sharedBranchName(prepared.plan.planId);
@@ -42,9 +59,9 @@ export function intakePreparedPlan(
     config,
     opts,
   );
-  if (!('order' in parent)) return { decision, parent, children: [] };
+  if (!('order' in parent)) return { decision, parent, children: [], missing: [] };
   // 이미 단일 주문으로 받은 계획이면 그대로 둔다. 도중에 쪼개면 같은 일을 두 번 하게 된다
-  if (!parent.order.planSplit) return { decision, parent, children: [] };
+  if (!parent.order.planSplit) return { decision, parent, children: [], missing: [] };
 
   const idOf = new Map<number, string>();
   const children: Order[] = [];
@@ -81,5 +98,5 @@ export function intakePreparedPlan(
     idOf.set(unit.index, out.order.id);
     children.push(out.order);
   }
-  return { decision, parent, children };
+  return { decision, parent, children, missing: missingPlanUnits(store, parent.order) };
 }

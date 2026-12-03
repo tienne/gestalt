@@ -167,6 +167,25 @@ describe('intakePreparedPlan', () => {
     expect(cut.orders()).toHaveLength(4);
   });
 
+  it('사람이 지운 자식은 다시 넣어도 채우지 않고 빠진 단위 번호를 missing에 싣는다', () => {
+    const store = ConductorStore.open(tempStateDir());
+    const first = intakePreparedPlan(store, input(prepared({ a: [], b: [], c: [] })), config, {
+      trusted: true,
+    });
+    expect(first.missing).toEqual([]);
+    // 계획 자식은 부모가 끝나야 지울 수 있다
+    const removed = first.children[1]!.id;
+    store.updateOrder(removed, { status: 'cancelled' });
+    if ('order' in first.parent) store.updateOrder(first.parent.order.id, { status: 'cancelled' });
+    store.removeOrder(removed);
+
+    const again = intakePreparedPlan(store, input(prepared({ a: [], b: [], c: [] })), config, {
+      trusted: true,
+    });
+    expect(again.missing).toEqual([1]);
+    expect(store.orders()).toHaveLength(3);
+  });
+
   it('이미 단일 주문으로 받은 계획은 도중에 쪼개지 않는다', () => {
     const store = ConductorStore.open(tempStateDir());
     const p = prepared({ a: [], b: [] });
