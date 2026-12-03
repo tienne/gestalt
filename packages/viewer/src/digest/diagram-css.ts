@@ -9,7 +9,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.diagram', 'margin:8px 0'],
   [
     '.dg-scroll',
-    'overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px',
+    'overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--gestalt-color-background);padding:8px',
   ],
   ['.dg-svg', 'display:block;max-width:none'],
   ['.dg-svg text', 'fill:var(--fg);font-size:13px;font-family:inherit'],
@@ -27,7 +27,10 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
     '.dg-svg .mm-d1 rect,.dg-flow rect,.dg-cycle rect,.dg-timeline rect',
     'stroke:var(--accent-fill)',
   ],
-  ['.dg-svg rect.dg-cell', 'fill:var(--card);stroke:var(--line);stroke-dasharray:4 3'],
+  [
+    '.dg-svg rect.dg-cell',
+    'fill:var(--gestalt-color-background);stroke:var(--line);stroke-dasharray:4 3',
+  ],
   ['.dg-svg .dg-dot', 'fill:var(--accent-fill);stroke:none'],
   ['.dg-svg .dg-when text', 'fill:var(--accent);font-weight:600'],
   ['.dg-svg .dg-axis text', 'fill:var(--muted)'],

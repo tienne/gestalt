@@ -12,11 +12,11 @@ export const DIARY_FONT_LINK =
   '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap">\n';
 
 export const DIARY_CSS = `
-.is-diary{--bg:var(--gestalt-color-background);--page:var(--gestalt-color-surface);--card:var(--gestalt-color-background);--chip:color-mix(in srgb,var(--gestalt-color-text) 6%,var(--gestalt-color-surface));--fg:var(--gestalt-color-text);--muted:var(--gestalt-color-text-muted);--line:var(--gestalt-color-border);--accent:var(--gestalt-color-accent-text);--accent-fill:var(--gestalt-color-accent-fill);--on-accent:var(--gestalt-color-on-accent);--warn:var(--gestalt-color-danger-text);--hl:var(--gestalt-color-highlight);--sticky:var(--gestalt-color-highlight);--rule:color-mix(in srgb,var(--gestalt-color-info-text) 14%,transparent);--margin:color-mix(in srgb,var(--gestalt-color-danger-text) 40%,transparent);--tape:color-mix(in srgb,var(--gestalt-color-accent-fill) 35%,transparent);--ink-red:var(--gestalt-color-danger-text);--ink-blue:var(--gestalt-color-info-text);--ink-green:var(--gestalt-color-success-text);--ink-orange:var(--gestalt-color-warning-text);--hand:"Nanum Pen Script","Gaegu","AppleMyungjo",serif;--polaroid:var(--gestalt-color-paper);--polaroid-ink:var(--gestalt-color-paper-text-muted);--polaroid-accent:var(--gestalt-color-paper-accent);--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif}
+.is-diary{--page:var(--gestalt-color-surface);--sticky:var(--gestalt-color-highlight);--rule:color-mix(in srgb,var(--gestalt-color-info-text) 14%,transparent);--margin:color-mix(in srgb,var(--gestalt-color-danger-text) 40%,transparent);--tape:color-mix(in srgb,var(--gestalt-color-accent-fill) 35%,transparent);--ink-red:var(--gestalt-color-danger-text);--ink-blue:var(--gestalt-color-info-text);--ink-green:var(--gestalt-color-success-text);--ink-orange:var(--gestalt-color-warning-text);--hand:"Nanum Pen Script","Gaegu","AppleMyungjo",serif;--polaroid:var(--gestalt-color-paper);--polaroid-ink:var(--gestalt-color-paper-text-muted);--polaroid-accent:var(--gestalt-color-paper-accent);--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif}
 .is-diary .main{--lh:1.85em;--mx:60px;max-width:52rem;margin:20px 0 40px;padding:32px 44px 96px calc(var(--mx) + 24px);font-size:1.0625rem;line-height:1.85;letter-spacing:-.005em;word-break:keep-all;overflow-wrap:break-word;background-color:var(--page);background-image:radial-gradient(circle at 26px 36px,var(--bg) 0 8px,transparent 9px),linear-gradient(90deg,transparent var(--mx),var(--margin) var(--mx),var(--margin) calc(var(--mx) + 1px),transparent calc(var(--mx) + 1px),transparent calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 5px),transparent calc(var(--mx) + 5px)),repeating-linear-gradient(transparent 0,transparent calc(var(--lh) - 1px),var(--rule) calc(var(--lh) - 1px),var(--rule) var(--lh));background-size:52px 72px,100% 100%,100% var(--lh);background-repeat:repeat-y,no-repeat,repeat;border-radius:3px 10px 10px 3px;box-shadow:var(--gestalt-shadow-overlay)}
 .is-diary .head{padding-bottom:18px;border-bottom:2px dashed var(--line)}
 .is-diary .head h1{font-family:var(--hand);font-weight:400;font-size:2.7em;line-height:1.15;letter-spacing:0;margin-top:8px}
-.is-diary .head h1::before{display:block;width:max-content;margin-bottom:12px;padding:1px 10px;border:2px solid var(--warn);border-radius:6px;color:var(--warn);font-family:var(--sans);font-size:.26em;font-weight:800;letter-spacing:.2em;line-height:1.6;transform:rotate(-3deg)}
+.is-diary .head h1::before{display:block;width:max-content;margin-bottom:12px;padding:1px 10px;border:2px solid var(--gestalt-color-danger-text);border-radius:6px;color:var(--gestalt-color-danger-text);font-family:var(--sans);font-size:.26em;font-weight:800;letter-spacing:.2em;line-height:1.6;transform:rotate(-3deg)}
 .is-diary .tools button:not([aria-pressed="true"]),.is-diary .report-bar button:not([aria-pressed="true"]){background:none}
 .is-diary .lead{border-left:0;padding:0;margin:30px 0 40px}
 .is-diary .lead .q{font-family:var(--hand);font-size:1.55em;font-weight:400;line-height:1.3;color:var(--accent);margin:0 0 10px}
@@ -56,16 +56,16 @@ export const DIARY_CSS = `
 .is-diary .sec-card>.conclusion strong,.is-diary .sec-intro strong,.is-diary .lead strong{background:linear-gradient(100deg,transparent 0,var(--hl) 4%,var(--hl) 96%,transparent 100%) 0 70%/100% 42% no-repeat}
 .is-diary .cite{color:var(--muted);font-size:.7em}
 .is-diary .cite:hover,.is-diary .cite[aria-expanded="true"]{color:var(--accent)}
-.is-diary .doubt{margin:8px 0 10px;padding:8px 12px;border:1.5px dashed var(--warn);border-radius:10px;background:none;font-size:.9em}
+.is-diary .doubt{margin:8px 0 10px;padding:8px 12px;border:1.5px dashed var(--gestalt-color-danger-text);border-radius:10px;background:none;font-size:.9em}
 .is-diary .doubt-badge{border:0;padding:0;margin-right:6px;font-family:var(--hand);font-size:1.35em;font-weight:400}
 .is-diary .doubt-badge::before{content:"✎ "}
 .is-diary .doubt .ev-list{display:flex;margin:6px 0 0}
-.is-diary .src-table,.is-diary .src-figure{position:relative;border:0;border-radius:2px;background:var(--card);padding:20px 16px 12px;margin:30px 0;box-shadow:var(--gestalt-shadow-raised)}
+.is-diary .src-table,.is-diary .src-figure{position:relative;border:0;border-radius:2px;background:var(--gestalt-color-background);padding:20px 16px 12px;margin:30px 0;box-shadow:var(--gestalt-shadow-raised)}
 .is-diary .src-table::before,.is-diary .src-figure::before{content:"";position:absolute;top:-10px;left:22px;width:84px;height:20px;background:var(--tape);transform:rotate(-4deg)}
 .is-diary .src-table figcaption,.is-diary .src-figure figcaption{color:var(--muted);font-size:.85em}
 .is-diary .src-table figcaption b,.is-diary .src-figure figcaption b{font-family:var(--hand);font-size:1.45em;font-weight:400;color:var(--accent)}
 .is-diary .src-grid th{font-weight:600}
-.is-diary .limits{border:2px dashed var(--warn);border-radius:14px;background:none;padding:6px 18px 10px;margin:52px 0 24px}
+.is-diary .limits{border:2px dashed var(--gestalt-color-danger-text);border-radius:14px;background:none;padding:6px 18px 10px;margin:52px 0 24px}
 .is-diary .limits h2{font-family:var(--hand);font-size:1.7em;font-weight:400}
 .is-diary .limits h2::before{content:"✎ "}
 .is-diary .ctx-card,.is-diary .kn-card{border-radius:6px}
@@ -79,7 +79,7 @@ export const DIARY_CSS = `
 .is-diary :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .is-lens .head h1::before{content:"읽기 렌즈";content:"읽기 렌즈" / ""}
 .is-diary:not(.is-lens) .head h1::before{content:"영상 요약";content:"영상 요약" / ""}
-.is-diary h2 .ts,.is-diary h3 .ts{display:inline-block;font-family:var(--sans);font-size:.68rem;font-weight:500;line-height:1.6;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 5px;vertical-align:.3em;margin-left:4px}
+.is-diary h2 .ts,.is-diary h3 .ts{display:inline-block;font-family:var(--sans);font-size:.68rem;font-weight:500;line-height:1.6;background:var(--gestalt-color-background);border:1px solid var(--line);border-radius:4px;padding:0 5px;vertical-align:.3em;margin-left:4px}
 .is-diary .ts{color:var(--accent)}
 .is-diary .player{border-radius:6px;box-shadow:var(--gestalt-shadow-overlay)}
 .is-diary .script{background:var(--page);border-color:var(--line);border-radius:10px;box-shadow:var(--gestalt-shadow-raised)}
@@ -97,7 +97,7 @@ export const DIARY_CSS = `
 .is-diary .tabs [role="tab"]{font-family:var(--hand);font-size:1.4em;line-height:1.2}
 .is-diary .ext h2{font-family:var(--hand);font-size:2.1em;font-weight:400;border-bottom:2px dashed var(--line)}
 .is-diary .ext h3{font-family:var(--hand);font-size:1.55em;font-weight:400}
-.is-diary .quiz-q{background:var(--card);border:1.5px dashed var(--line)}
+.is-diary .quiz-q{background:var(--gestalt-color-background);border:1.5px dashed var(--line)}
 @media (max-width:900px){
 .is-diary .main{--mx:28px;max-width:none;margin:8px -8px 24px;padding-top:20px;padding-right:18px;padding-left:calc(var(--mx) + 12px);background-size:0 0,100% 100%,100% var(--lh);background-image:none,linear-gradient(90deg,transparent var(--mx),var(--margin) var(--mx),var(--margin) calc(var(--mx) + 1px),transparent calc(var(--mx) + 1px)),repeating-linear-gradient(transparent 0,transparent calc(var(--lh) - 1px),var(--rule) calc(var(--lh) - 1px),var(--rule) var(--lh))}
 .is-diary .head h1{font-size:2.2em;margin-top:4px}

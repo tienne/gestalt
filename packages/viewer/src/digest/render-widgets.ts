@@ -258,18 +258,18 @@ export function widgetMarkdown(w: Widget, ctx: { cell: (v: WidgetValue) => strin
 }
 
 export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
-.widget{margin:16px 0;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 14px}
+.widget{margin:16px 0;border:1px solid var(--line);border-radius:10px;background:var(--gestalt-color-background);padding:10px 14px}
 .w-head{margin:0 0 6px}
 /* 출처 등급은 상태가 아니라 모양만 상태 배지를 따르고 색은 등급마다 둔다 */
 .w-badge-A{color:var(--accent)}
 .w-badge-B{color:var(--muted)}
-.w-badge-C{color:var(--warn)}
+.w-badge-C{color:var(--gestalt-color-danger-text)}
 .w-badge-D{color:var(--fg)}
-.w-badge-analogy{color:var(--warn);border-style:dashed}
+.w-badge-analogy{color:var(--gestalt-color-danger-text);border-style:dashed}
 .w-ill-tag{font-size:.75em;color:var(--muted);border:1px dashed var(--muted);border-radius:4px;padding:0 4px}
 li.w-ill{color:var(--muted)}
 .ws-svg .w-ill circle{stroke-dasharray:3 2;stroke:var(--muted)}
-.w-diffs{font-size:.9em;border-left:3px solid var(--warn);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 6px 6px 0}
+.w-diffs{font-size:.9em;border-left:3px solid var(--gestalt-color-danger-text);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 6px 6px 0}
 .w-diffs ul{margin:2px 0;padding-left:18px}
 .w-caption,.w-legend{color:var(--muted);font-size:.88em;margin:6px 0}
 .w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}
@@ -277,11 +277,11 @@ li.w-ill{color:var(--muted)}
 .w-original figcaption{font-size:.85em;color:var(--muted)}
 .w-toggle{display:flex;margin:var(--gestalt-space-2) 0}
 .wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:8px;align-items:center;font-size:.88em;margin:3px 0}
-.wb-track{background:var(--chip);border-radius:3px;height:12px;overflow:hidden}
+.wb-track{background:var(--chip-soft);border-radius:3px;height:12px;overflow:hidden}
 .wb-bar{display:block;height:100%;background:var(--accent-fill)}
 .wb-neg{display:flex;align-items:center;justify-content:flex-end}
-.wb-neg .wb-bar{background:var(--warn)}
-.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:700;color:var(--warn)}
+.wb-neg .wb-bar{background:var(--gestalt-color-danger-text)}
+.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:700;color:var(--gestalt-color-danger-text)}
 .wb-val{font-variant-numeric:tabular-nums;cursor:pointer}
 .wh-scroll{overflow-x:auto}.wh{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
 .wh th,.wh td{padding:4px 10px;border:1px solid var(--line);text-align:center}
@@ -291,9 +291,9 @@ li.w-ill{color:var(--muted)}
 .ws-ticks{display:flex;justify-content:space-between;list-style:none;padding:0;margin:0 0 4px;font-size:.75em;color:var(--muted)}
 .ws-step{margin:4px 0;font-size:.9em}
 .ws-svg{display:block;width:100%;max-width:420px;height:auto}
-.ws-svg circle{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
+.ws-svg circle{fill:var(--gestalt-color-background);stroke:var(--accent);stroke-width:1.5}
 .ws-svg text{fill:var(--fg);font-size:11px}
-.ws-svg line.ws-strong{stroke:var(--warn);stroke-width:2.5}
+.ws-svg line.ws-strong{stroke:var(--gestalt-color-danger-text);stroke-width:2.5}
 .ws-svg line.ws-weak{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
 .wba{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
 .wba-side{border:1px solid var(--line);border-radius:8px;padding:4px 10px}

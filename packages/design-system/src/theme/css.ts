@@ -20,6 +20,8 @@ export function defaultThemeCss(selector = ':root'): string {
 /**
  * Digest와 Lens가 원래 쓰던 변수(--bg, --fg, --accent …)를 Gestalt 역할에 잇는다. 제품 CSS를 다시 쓰지 않고
  * 변수 이름만 이어서 기존 규칙과 SVG 클래스가 그대로 동작한다.
+ * 옛 이름은 여기 한 곳에서만 잇는다. 구조도와 다이어리가 같은 이름을 다른 값으로 다시 이으면 --card 하나가
+ * 화면마다 다른 색이 돼서, 다른 뜻이 필요하면 새 이름(--chip-soft)을 더하거나 역할 변수를 바로 읽는다
  */
 export const DIGEST_VAR_BRIDGE = [
   `--bg:${v('background')}`,
@@ -32,6 +34,7 @@ export const DIGEST_VAR_BRIDGE = [
   `--on-accent:${v('on-accent')}`,
   `--warn:${v('warning-text')}`,
   `--chip:${v('surface-raised')}`,
+  `--chip-soft:color-mix(in srgb,${v('text')} 6%,${v('surface')})`,
   `--hl:${v('highlight')}`,
 ].join(';');
 

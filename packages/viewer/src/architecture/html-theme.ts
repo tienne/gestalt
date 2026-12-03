@@ -205,25 +205,21 @@ const toward = (name: string, target: string, pct: number) =>
   `color-mix(in srgb,${role(name)} ${100 - pct}%,${role(target)})`;
 
 // 구조도가 원래 쓰던 변수 이름을 Gestalt 색 역할에 잇는다. 테마마다 값이 바뀌는 건 역할이 맡고 여기 남는 건 그림자처럼 밝기에만 따르는 값이다.
+// 영상 요약과 같이 쓰는 옛 이름(--bg, --card, --accent, --warn)은 ROOT_TOKENS 앞의 digestThemeCss()가 DIGEST_VAR_BRIDGE로 깔아서 여기 다시 적지 않는다.
 // 글자로 쓰는 --text-2, --text-3은 대비가 보장되는 본문과 보조 글자 역할에서 고른다. --text-4는 비활성 표시에만 쓴다
-const ROLE_TOKENS = `
-  --bg: ${role('background')};
+export const ROLE_TOKENS = `
   --surface: ${role('surface')};
   --surface-2: ${toward('surface', 'border', 50)};
   --border: ${role('border')};
   --border-strong: ${toward('border', 'text-muted', 35)};
   --text: ${role('text')};
-  --accent: ${role('accent-text')};
   --accent-soft: ${tint('accent-fill', 12)};
-  --accent-fill: ${role('accent-fill')};
-  --on-accent: ${role('on-accent')};
   --focus: ${role('focus')};
   --edge: ${toward('text-muted', 'background', 25)};
   --edge-alpha: 0.5;
   --edge-strong: ${role('text')};
   --lane: ${tint('text', 3)};
   --lane-line: ${tint('text', 8)};
-  --warn: ${role('warning-text')};
   --warn-soft: ${tint('warning-fill', 14)};
   --ok: ${role('success-text')};
   --ok-soft: ${tint('success-fill', 12)};
@@ -238,7 +234,6 @@ const ROLE_TOKENS = `
   --text-3: ${role('text-muted')};
   --text-4: ${toward('text-muted', 'background', 40)};
   --grid-dot: ${role('border')};
-  --card: ${role('surface')};
   --card-edge: ${role('border')};
 `;
 
