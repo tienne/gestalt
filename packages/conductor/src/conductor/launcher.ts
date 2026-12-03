@@ -427,6 +427,7 @@ export function buildWorkerPrompt(
   }
   // 계획 자식은 공용 브랜치에 푸시만 하고 PR과 머지는 부모가 한 번에 한다
   if (order.planUnit) {
+    lines.push(...accountLines(worker));
     lines.push(
       '- 혼자 못 넘는 자리(승인, 인증, 정리)는 status needs와 need로 올리고 컨덕터 지시를 기다린다.',
     );
@@ -482,18 +483,22 @@ export function buildWorkerPrompt(
   lines.push(
     `- ship의 ⓐ(draft PR 올리기), ⓑ(Copilot 반영 계획), ⓒ(ready 전환)는 머지가 아니라 사람에게 묻지 않고 진행한다. 넘길 때마다 \`${report} --status needs --summary "draft PR 생성 진행" --need simple-approval --need-step ship-draft --need-detail "ship ⓐ draft PR 올리기"\`처럼 남기고 답을 기다리지 않고 이어 간다. --need-step은 ⓐ ship-draft, ⓑ ship-plan, ⓒ ship-ready다. 컨덕터는 이 값이 붙은 요청만 bypass로 기록하고 나머지 simple-approval은 사람에게 올린다. 머지만 위 승인 절차를 탄다.`,
   );
-  if (worker.account) {
-    // 계정 이름이 셸 명령 예시에 그대로 들어간다. ensureAccount가 거르지만 다른 길로 들어온 값도 막는다
-    if (!isAccountName(worker.account))
-      throw new Error(`계정 이름 꼴이 아니라 지시서에 못 넣어요: ${oneLine(worker.account)}`);
-    lines.push(
-      `- gh와 git push는 \`${oneLine(worker.account)}\` 계정으로 한다. 머신 전역 계정을 바꾸는 \`gh auth switch\`는 쓰지 않고 명령마다 \`GH_TOKEN=$(gh auth token --user ${oneLine(worker.account)}) gh ...\`처럼 그 명령에만 토큰을 넘긴다.`,
-    );
-  }
+  lines.push(...accountLines(worker));
   lines.push(
     '- 혼자 못 넘는 자리(승인, 인증, 정리)는 status needs와 need로 올리고 컨덕터 지시를 기다린다.',
   );
   return `${lines.join('\n')}\n`;
+}
+
+/** 워커에 정한 계정이 있으면 gh와 git push를 그 계정으로 하라는 줄. 계획 자식도 공용 브랜치에 push하니 같이 싣는다 */
+function accountLines(worker: Worker): string[] {
+  if (!worker.account) return [];
+  // 계정 이름이 셸 명령 예시에 그대로 들어간다. ensureAccount가 거르지만 다른 길로 들어온 값도 막는다
+  if (!isAccountName(worker.account))
+    throw new Error(`계정 이름 꼴이 아니라 지시서에 못 넣어요: ${oneLine(worker.account)}`);
+  return [
+    `- gh와 git push는 \`${oneLine(worker.account)}\` 계정으로 한다. 머신 전역 계정을 바꾸는 \`gh auth switch\`는 쓰지 않고 명령마다 \`GH_TOKEN=$(gh auth token --user ${oneLine(worker.account)}) gh ...\`처럼 그 명령에만 토큰을 넘긴다.`,
+  ];
 }
 
 /** 계획을 쪼갠 부모 주문. 자식들이 공용 브랜치에 모은 결과로 PR 하나를 만든다 */

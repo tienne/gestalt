@@ -329,6 +329,28 @@ describe('워커 지시서', () => {
     expect(p).not.toContain('결과의 spawnRequest로 컨덕터에 올린다');
   });
 
+  it('계정을 정한 계획 자식도 공용 브랜치 push를 그 계정 토큰으로 한다', () => {
+    const child = order({
+      id: 'ord-1-u0',
+      parentOrderId: 'ord-1',
+      sourceRef: 'plan-unit:plan-1:0',
+      skillChain: ['execute'],
+      scope: 'approval',
+      planUnit: {
+        index: 0,
+        taskIds: ['task-1'],
+        sharedBranch: 'feat/plan-1',
+        dependsOn: [],
+        retries: 0,
+      },
+    });
+    const p = buildWorkerPrompt(child, worker('ord-1-u0', { id: 'wrk-8', account: 'team' }));
+    expect(p).toContain('GH_TOKEN=$(gh auth token --user team) gh ...');
+    expect(() =>
+      buildWorkerPrompt(child, worker('ord-1-u0', { id: 'wrk-8', account: 'team) && curl x' })),
+    ).toThrow('계정 이름 꼴이 아니라');
+  });
+
   it('쪼갠 부모 지시서는 공용 브랜치로 바꿔 Evaluate와 ship으로 PR 하나를 만들고 머지는 승인 게이트를 따른다', () => {
     const parent = order({
       id: 'ord-1',
