@@ -31,5 +31,7 @@
 - 매니페스트와 잠금 파일: `package.json`, `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, 플러그인 매니페스트(`.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/`, `.grok-plugin/`, `.mcp.json`, `mcp.json`)
 - 훅: 레포 루트의 `hooks/`, `.husky/`, `lefthook.yml`, 그리고 훅 런처 스크립트
 - 권한: `.claude/settings.json`, `.claude/settings.local.json`, `CODEOWNERS`
+- 에이전트 지시: `CLAUDE.md`, `AGENTS.md`, `.claude/` 아래 전부, `SKILL.md`, `AGENT.md`
+- 빌드와 설치 설정: `.npmrc`, `pnpm-workspace.yaml`, `Dockerfile`, `Makefile`, `scripts/`
 
-목록에 없어도 실행 권한이나 검사 범위를 바꾸는 파일이면 같은 쪽으로 본다. 애매하면 멈춘다. 멈춘 자리는 사람이 한 번 보면 끝나지만 잘못 진행한 푸시는 되돌리기 어렵다.
+목록에 없어도 실행 권한이나 검사 범위, 또는 에이전트가 읽는 지시(`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `AGENT.md` 같은 문서)를 바꾸는 파일이면 같은 쪽으로 본다. 애매하면 멈춘다. 멈춘 자리는 사람이 한 번 보면 끝나지만 잘못 진행한 푸시는 되돌리기 어렵다.

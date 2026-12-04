@@ -39,9 +39,15 @@ describe('공용 autoConfirm 규칙', () => {
       '`hooks/`',
       '`.claude/settings.json`',
       '`CODEOWNERS`',
+      '`CLAUDE.md`',
+      '`AGENTS.md`',
+      '`SKILL.md`',
+      '`.npmrc`',
+      '`scripts/`',
     ]) {
       expect(shared).toContain(path);
     }
+    expect(shared).toMatch(/또는 에이전트가 읽는 지시\(`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `AGENT.md` 같은 문서\)/);
     expect(shared).toMatch(/애매하면 멈춘다/);
   });
 });
