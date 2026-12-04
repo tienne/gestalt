@@ -752,7 +752,9 @@ export function createCli(): Command {
 
   const profile = program
     .command('profile')
-    .description('사용자 전역 프로필(~/.gestalt/profile.json). 리뷰 스킬이 기본값을 여기서 읽는다');
+    .description(
+      '사용자 전역 프로필(~/.gestalt/profile.json). review와 ship 스킬이 기본값을 여기서 읽는다',
+    );
 
   profile
     .command('show')
