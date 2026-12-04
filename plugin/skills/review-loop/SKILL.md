@@ -91,7 +91,7 @@ PR 식별 → [리뷰 → 인라인 코멘트 → 판정 게시 → 대응 대�
 
 첫 인자가 `target`이고 `--max-rounds`가 `maxRounds`다.
 
-**`audience` 기본값이 `review` 스킬과 반대다.** 그쪽은 `peer`가 기본이고 여기는 `junior`다. 이 스킬은 작성자가 코멘트를 읽고 스스로 고쳐 오는 것이 루프의 전제라, 코멘트가 무엇을 왜 고쳐야 하는지까지 말해야 다음 라운드가 돈다. `--peer`로 되돌릴 수 있다.
+**`audience` 기본값은 `review` 스킬과 같은 `junior`다.** 다만 이 스킬은 1.2에서 `--audience`를 늘 넘기므로 `review`의 기본값이 바뀌어도 여기 값은 따로 간다. 이 스킬은 작성자가 코멘트를 읽고 스스로 고쳐 오는 것이 루프의 전제라, 코멘트가 무엇을 왜 고쳐야 하는지까지 말해야 다음 라운드가 돈다. `--peer`로 되돌릴 수 있다.
 
 **사용자 프로필(`~/.gestalt/profile.json`)의 `review.audience`는 안 본다.** 이 스킬이 1.2에서 `--audience`를 늘 넘기므로 `review` 쪽에서도 그 값이 호출 인자로 프로필보다 앞선다. 프로필에 `peer`를 적어 둔 사용자여도 여기서는 `junior`로 나간다.
 
@@ -549,7 +549,7 @@ Write <상태 조회가 낸 stateDir 값>/issues-r<N>.md
 
 `verdict`는 `review` 스킬이 4단계에서 돌려주는 값이다. `ship`이 자기 2.2에서 쓰는 것과 같은 필드다. **왜 변경 요청과 코멘트는 안 묻고 승인만 묻는지**는 [`CONTRACT.md`](./CONTRACT.md) "판정은 자동으로 나간다"에 있다.
 
-**사용자 프로필의 `approveWhenNoBlocking`은 이 표에 안 걸린다.** 켜 둔 사용자여도 내가 연 열린 스레드가 남은 Pass는 `--comment`다. 이 루프는 작성자가 대응할 때까지 따라가는 게 일이라 경미한 이슈가 남은 채 승인하면 지켜볼 이유가 없어진다([`CONTRACT.md`](./CONTRACT.md) "Pass인데 이슈가 남았으면 approve가 아니다"). `review`는 1.2에서 `postVerdict: false`로 부르므로 그쪽에서도 이 값이 판정에 안 걸린다. 막힘을 보는 `approve-gate`는 두 스킬이 같은 명령을 쓰고 프로필 값을 명시로 치지 않는 것도 같다.
+**`approveWhenNoBlocking`은 이 표에 안 걸린다.** `review`의 기본값이 켜짐이고 프로필에서 켜 둔 사용자여도 내가 연 열린 스레드가 남은 Pass는 `--comment`다. 이 루프는 작성자가 대응할 때까지 따라가는 게 일이라 경미한 이슈가 남은 채 승인하면 지켜볼 이유가 없어진다([`CONTRACT.md`](./CONTRACT.md) "Pass인데 이슈가 남았으면 approve가 아니다"). `review`는 1.2에서 `postVerdict: false`로 부르므로 그쪽에서도 이 값이 판정에 안 걸린다. 막힘을 보는 `approve-gate`는 두 스킬이 같은 명령을 쓰고 프로필 값을 명시로 치지 않는 것도 같다.
 
 **내가 연 열린 스레드 수**는 Phase 1의 게시가 끝난 뒤 상태 조회로 다시 센다 — 이번 라운드에 새로 단 코멘트가 그 수에 들어간다.
 
