@@ -71,6 +71,11 @@ export function pipelineStatusProblems(html: string): string[] {
     .map((k) => `실행 상태 ${k}: 라이트와 다크 양쪽에 안 그려짐`);
 }
 
+/** 진행 중 선 견본 검사. 라이트와 다크 두 칸에 한 벌씩 있어야 한다 */
+export function flowSampleProblems(html: string): string[] {
+  return count(html, 'data-flow-sample') < 2 ? ['진행 중 선: 라이트와 다크 양쪽에 안 그려짐'] : [];
+}
+
 /**
  * 컴포넌트 페이지 검사. 컴포넌트마다 라이트와 다크 칸에 견본이 있고 적어 둔 상태가 칸마다 하나씩 그려져야 한다.
  * 컴포넌트 CSS가 읽는 토큰은 DESIGN_TOKENS나 색 역할이어야 한다
@@ -132,6 +137,7 @@ export function verifyVisualSystem(): VerifyReport {
   problems.push(...tokenPageProblems(site.html));
   problems.push(...subtleSampleProblems(site.html));
   problems.push(...pipelineStatusProblems(site.html));
+  problems.push(...flowSampleProblems(site.html));
   problems.push(...componentPageProblems(site.html));
 
   const surveyIds = new Set(SURVEY.map((s) => s.id));

@@ -686,6 +686,30 @@ function build(): Example[] {
       ),
       '새 이벤트 받기 버튼이 행을 끝에 붙인다',
     ),
+    ex(
+      'motion-activity',
+      '진행 중 단계',
+      `<p class="vs-muted"><span class="vs-activity" aria-hidden="true"></span> 실행 중</p>` +
+        R.nodeGraph(
+          {
+            title: '실행 흐름',
+            groups: ['끝남', '진행 중', '시작 전'],
+            nodes: [
+              { id: 'p', label: '계획', group: 0, x: 90, y: 125 },
+              { id: 'x', label: '실행', group: 1, x: 280, y: 125 },
+              { id: 'v', label: '평가', group: 2, x: 470, y: 125 },
+            ],
+            edges: [
+              { from: 'p', to: 'x', active: true, label: '진행 중' },
+              { from: 'x', to: 'v', pending: true, label: '시작 전' },
+            ],
+            focus: ['x'],
+            source: GS,
+          },
+          'motion-activity',
+        ),
+      '진행 중 선에 점 하나가 흐르고 기호가 돈다. 모션을 줄이면 둘 다 멈추고 라벨만 남는다',
+    ),
   );
   return out;
 }

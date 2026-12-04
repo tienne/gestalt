@@ -82,6 +82,8 @@ export const DOCS_PANE_CSS =
   `.ds-pane .ui-popover-panel{margin-top:var(--gestalt-space-1)}` +
   `.ds-subtle{display:inline-flex;gap:var(--gestalt-space-2);padding:var(--gestalt-space-2) var(--gestalt-space-3);border-radius:var(--gestalt-radius-sm);color:var(--gestalt-color-text)}` +
   `.ds-active{background:var(--gestalt-color-info-subtle);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-info-fill);box-shadow:var(--gestalt-shadow-active)}` +
+  // 두 칸이 같이 돌면 한 화면에 하나라는 규칙을 어기므로 색 견본은 멈춘 모습으로 그린다. 움직임은 모션 예제에서 본다
+  `.ds-flow{display:flex;align-items:center;gap:var(--gestalt-space-3)}.ds-flow svg{width:160px;height:24px}.ds-flow .vs-activity{animation:none;border-top-color:var(--gestalt-color-info-fill)}.ds-flow .vs-edge-dot{animation:none}` +
   // 문서 사이트의 VISUAL_CSS에는 카드 규칙이 없어서 견본용으로 따로 싣는다
   CARD_CSS +
   forcedStateCss(UI_CSS + SHARED_COMPONENT_CSS);
@@ -215,6 +217,11 @@ function pipelineBadges(): string {
   return `<p class="vs-badges">${badges}</p>`;
 }
 
+/** 진행 중 선과 시작 전 선, 진행 중 기호 견본. 칸마다 한 벌씩 그린다 */
+function flowSample(): string {
+  return `<div class="ds-flow" data-flow-sample><span><span class="vs-activity" aria-hidden="true"></span> 진행 중</span><svg viewBox="0 0 160 24" aria-label="진행 중 선과 시작 전 선"><g class="vs-edge is-active"><line x1="4" y1="12" x2="76" y2="12"/><circle class="vs-edge-dot" cx="40" cy="12" r="3"/></g><g class="vs-edge is-pending"><line x1="84" y1="12" x2="156" y2="12"/></g></svg></div>`;
+}
+
 export function tokensPage(): string {
   const groups = TOKEN_GROUPS.map(
     (g) => `<h3>${esc(g.title)}</h3>${pair(() => tokenTable(g))}`,
@@ -236,6 +243,9 @@ ${pair(subtleSamples)}
 <h3>실행 상태 배지</h3>
 <p>실행 세션과 태스크, 종료 사유를 <code>PIPELINE_STATUS_ROLE</code> 표로 칠해요. 진행 중이면 info, 사람 차례면 warning, 끝나면 success, 멈추면 danger, 아직 안 돌았거나 거뒀으면 neutral이에요.</p>
 ${pair(pipelineBadges)}
+<h3>진행 중 선</h3>
+<p>진행 중인 연결은 info-fill 실선에 점 하나가 흐르고 시작 전 대상으로 가는 선만 점선이에요. 계속 도는 요소는 한 화면에 하나라서 여기서는 멈춘 모습으로 그려요. 움직임은 모션 실습의 진행 중 표시 예제에서 볼 수 있어요.</p>
+${pair(flowSample)}
 <h3>대비 기준</h3>
 <p>역할마다 어느 바탕 위에서 몇 대비를 넘어야 하는지예요. 글자는 4.5:1, 도형과 선은 3:1이에요.</p>
 <div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">바탕</th><th scope="col">기준</th></tr></thead><tbody>${rules}</tbody></table></div>

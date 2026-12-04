@@ -13,6 +13,7 @@ import {
 } from '#viewer/visual-system/docs-components.js';
 import {
   componentPageProblems,
+  flowSampleProblems,
   pipelineStatusProblems,
   subtleSampleProblems,
   tokenPageProblems,
@@ -56,6 +57,13 @@ describe('문서 토큰 페이지', () => {
     expect(pipelineStatusProblems(html)).toContain(
       '실행 상태 hard_cap: 라이트와 다크 양쪽에 안 그려짐',
     );
+  });
+
+  it('진행 중 선과 시작 전 선을 라이트와 다크에 멈춘 모습으로 그린다', () => {
+    expect(flowSampleProblems(site.html)).toEqual([]);
+    expect(DOCS_PANE_CSS).toContain('.ds-flow .vs-edge-dot{animation:none}');
+    const html = site.html.split('data-flow-sample').slice(0, 2).join('');
+    expect(flowSampleProblems(html)).toEqual(['진행 중 선: 라이트와 다크 양쪽에 안 그려짐']);
   });
 
   it('두 칸은 사이트 테마와 상관없이 라이트와 다크 변수를 범위로 깐다', () => {
