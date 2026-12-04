@@ -18,7 +18,7 @@ import {
 import { findCopyDrift, type OpenCoChangeReader } from './copy-drift.js';
 import { forwardSearch } from './forward-search.js';
 import type { BlockReason } from './github-backend.js';
-import { CodeSearchResultCache } from './code-search-cache.js';
+import { CodeSearchResultCache, SEARCH_CACHE_TTL_MS } from './code-search-cache.js';
 import { GithubCodeSearchAdapter, isOrgWildcard, orgWildcard } from './github-code-search.js';
 import { HybridSearchBackend } from './hybrid-search.js';
 import { extractIdentifiersFromGit, isHarnessPath, isRuleDocPath } from './identifiers.js';
@@ -343,9 +343,10 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
   } else {
     let backend: CodeSearchBackend;
     if (opts.backend === 'github' && found && org !== null) {
+      const cacheNow = () => opts.now?.getTime() ?? Date.now();
       searchCache = opts.refresh
-        ? new CodeSearchResultCache()
-        : CodeSearchResultCache.load(repoRoot, Date.now());
+        ? new CodeSearchResultCache(SEARCH_CACHE_TTL_MS, cacheNow)
+        : CodeSearchResultCache.load(repoRoot, cacheNow);
       adapter = new GithubCodeSearchAdapter({
         owner: org,
         selfRepo: repo,
@@ -401,7 +402,7 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
     }
     if (searchCache) {
       try {
-        searchCache.save(repoRoot, Date.now());
+        searchCache.save(repoRoot);
       } catch (e) {
         limitations.push(
           `코드 검색 결과를 남기지 못했다. 다시 부르면 처음 질의부터 보낸다: ${errorMessage(e)}`,

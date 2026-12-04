@@ -10,6 +10,7 @@ import {
   parseRepoDirs,
   type CollectResult,
 } from '#engine/harness-review/collect.js';
+import { SEARCH_CACHE_TTL_MS } from '#engine/harness-review/code-search-cache.js';
 import { GithubCodeSearchAdapter, orgWildcard } from '#engine/harness-review/github-code-search.js';
 import { worktreeCloneRoot } from '#engine/harness-review/related-clones.js';
 import { DETECTION_CACHE_PATH } from '#engine/harness-review/related-repos.js';
@@ -233,7 +234,7 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
       }
       throw new Error('not found');
     };
-    const run = (repoRoot = s.org.repos[s.receiver]!.root, refresh = false) =>
+    const run = (repoRoot = s.org.repos[s.receiver]!.root, refresh = false, now?: Date) =>
       collectReferenceCandidates({
         repoRoot,
         base: s.rename.baseSha,
@@ -243,6 +244,7 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
         cloneRoot,
         gh,
         refresh,
+        ...(now ? { now } : {}),
         sleep: async () => {},
       });
     return { s, run, searches, clones, cloneRoot };
@@ -357,6 +359,15 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     expect(second.backwardSearchCoverage!.searched).toBeGreaterThan(
       first.backwardSearchCoverage!.searched,
     );
+  });
+
+  it('받아 둔 검색 결과의 만료는 수집에 넘긴 시각을 따른다', async () => {
+    const { run, searches } = setup({ remaining: 1, resetInSec: 600, cloneFails: true });
+    const t0 = new Date();
+    await run(undefined, false, t0);
+    await run(undefined, false, new Date(t0.getTime() + SEARCH_CACHE_TTL_MS));
+    expect(searches).toHaveLength(2);
+    expect(searches[1]).toBe(searches[0]);
   });
 
   it('refresh를 주면 받아 둔 검색 결과를 안 쓰고 처음 질의부터 보낸다', async () => {

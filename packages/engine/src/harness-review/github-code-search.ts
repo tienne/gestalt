@@ -222,8 +222,7 @@ export class GithubCodeSearchAdapter implements CodeSearchBackend {
 
     const query = buildQuery(identifier, opts);
     // 막힌 뒤에도 받아 둔 질의는 꺼내 쓴다. 한도를 안 쓴다
-    const cached =
-      this.owner === null ? null : (this.cache?.get(this.owner, query, this.now()) ?? null);
+    const cached = this.owner === null ? null : (this.cache?.get(this.owner, query) ?? null);
     if (cached) {
       this.searched++;
       this.reused++;
@@ -241,7 +240,7 @@ export class GithubCodeSearchAdapter implements CodeSearchBackend {
         this.blocked = { reason: outcome.reason, detail: outcome.detail };
       } else {
         this.searched++;
-        if (this.owner !== null) this.cache?.set(this.owner, query, outcome.hits, this.now());
+        if (this.owner !== null) this.cache?.set(this.owner, query, outcome.hits);
         result.hits = this.filterHits(outcome.hits, identifier, repos, opts);
         return result;
       }

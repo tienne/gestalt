@@ -165,25 +165,26 @@ describe('GithubCodeSearchAdapter 결과 캐시', () => {
   });
 
   it('1시간이 지난 결과는 다시 보낸다', async () => {
-    const cache = new CodeSearchResultCache();
+    let clock = NOW;
+    const cache = new CodeSearchResultCache(SEARCH_CACHE_TTL_MS, () => clock);
     await adapterWith(fakeGh([rateLimitJson(10, 60)], []), [], { cache }).search('t', WILD);
 
+    clock = NOW + SEARCH_CACHE_TTL_MS;
     const queries: string[] = [];
-    const later = adapterWith(fakeGh([rateLimitJson(10, 60)], queries), [], {
-      cache,
-      now: () => NOW + SEARCH_CACHE_TTL_MS,
-    });
+    const later = adapterWith(fakeGh([rateLimitJson(10, 60)], queries), [], { cache });
     await later.search('t', WILD);
     expect(queries).toEqual(['"t"']);
   });
 
   it('파일로 남겼다가 읽어 쓰고 만료된 결과와 깨진 항목은 버린다', () => {
     const repo = createFakeRepo({ name: 'design' });
-    const cache = new CodeSearchResultCache();
+    let clock = NOW - SEARCH_CACHE_TTL_MS;
+    const cache = new CodeSearchResultCache(SEARCH_CACHE_TTL_MS, () => clock);
     const hit = { repo: 'acme/kb', path: 'a.md', fragments: ['x'] };
-    cache.set('ACME', '"old"', [hit], NOW - SEARCH_CACHE_TTL_MS);
-    cache.set('acme', '"new"', [hit], NOW);
-    cache.save(repo.root, NOW);
+    cache.set('ACME', '"old"', [hit]);
+    clock = NOW;
+    cache.set('acme', '"new"', [hit]);
+    cache.save(repo.root);
 
     const abs = join(repo.root, SEARCH_CACHE_PATH);
     expect(statSync(abs).mode & 0o777).toBe(0o600);
@@ -192,13 +193,13 @@ describe('GithubCodeSearchAdapter 결과 캐시', () => {
     body.entries.push({ owner: 'acme', query: '"bad"', fetchedAt: NOW, hits: [{ repo: 1 }] });
     writeFileSync(abs, JSON.stringify(body));
 
-    const loaded = CodeSearchResultCache.load(repo.root, NOW + 1_000);
-    expect(loaded.get('Acme', '"new"', NOW + 1_000)).toEqual([hit]);
-    expect(loaded.get('acme', '"old"', NOW + 1_000)).toBeNull();
-    expect(loaded.get('acme', '"bad"', NOW + 1_000)).toBeNull();
+    const loaded = CodeSearchResultCache.load(repo.root, () => NOW + 1_000);
+    expect(loaded.get('Acme', '"new"')).toEqual([hit]);
+    expect(loaded.get('acme', '"old"')).toBeNull();
+    expect(loaded.get('acme', '"bad"')).toBeNull();
 
     writeFileSync(abs, '{broken');
-    expect(CodeSearchResultCache.load(repo.root, NOW).get('acme', '"new"', NOW)).toBeNull();
+    expect(CodeSearchResultCache.load(repo.root, () => NOW).get('acme', '"new"')).toBeNull();
   });
 });
 
