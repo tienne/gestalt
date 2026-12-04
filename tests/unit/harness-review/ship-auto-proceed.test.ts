@@ -130,6 +130,28 @@ describe('크리티컬 멈춤 표', () => {
       'git diff --quiet "$(git merge-base "$baseRef" HEAD)" HEAD -- "$verifySrc"',
     );
     expect(body).toMatch(/merge-base 대조도 같이 통과해야 한다/);
+    // 정의 파일만 보면 gate가 부르는 스크립트와 훅, 러너 설정 변경을 놓친다
+    for (const spec of [
+      "':(top)scripts/'",
+      "':(top)hooks/'",
+      "':(top).github/workflows/'",
+      "':(top,glob)*.config.*'",
+    ]) {
+      expect(body).toContain(spec);
+    }
+    expect(body).toMatch(/검증 명령이 부르는 소스와 테스트 파일은 이 대조로 못 본다/);
+  });
+
+  it('라운드 대조는 패키지 스크립트면 package.json도 해시에 넣는다', () => {
+    expect(body).toContain(
+      'while IFS= read -r f; do git hash-object "$f"; done < "$shipTmp/verify-src" > "$shipTmp/verify-src-hash"',
+    );
+    expect(body).not.toContain('git hash-object "$(cat "$shipTmp/verify-src")"');
+  });
+
+  it('4.5는 검증을 prePushCheck로 넘겨 푸시 앞에서 돌린다', () => {
+    expect(body).toMatch(/\*\*모드와 상관없이 `prePushCheck`를 넘긴다\.\*\*/);
+    expect(body).toMatch(/대조와 검증을 `review-reply`가 돌아온 뒤로 미루면/);
   });
 
   it('Copilot 접수 안 됨과 대기 초과는 크리티컬이 아니다', () => {
