@@ -140,5 +140,45 @@ export function makeExecute(
 }
 
 export function emptyData(): TrailData {
-  return { executes: [], interviews: [], specs: [] };
+  return { executes: [], interviews: [], specs: [], activity: {} };
+}
+
+/** 그룹 셋: g1 → g2, g1 → g3, g2 → g3 */
+export function threeGroupPlan(specId: string): ExecutionPlan {
+  const tasks = [
+    makeTask('t1', { sourceAC: [0] }),
+    makeTask('t2', { sourceAC: [0], dependsOn: ['t1'] }),
+    makeTask('t3', { sourceAC: [1], dependsOn: ['t1'] }),
+    makeTask('t4', { sourceAC: [1], dependsOn: ['t2', 't3'] }),
+    makeTask('t5', { sourceAC: [1], dependsOn: ['t3'] }),
+  ];
+  return {
+    planId: `plan-${specId}`,
+    specId,
+    classifiedACs: [
+      {
+        acIndex: 0,
+        acText: 'AC 하나',
+        classification: 'figure',
+        priority: 'critical',
+        reasoning: '',
+      },
+      { acIndex: 1, acText: 'AC 둘', classification: 'ground', priority: 'low', reasoning: '' },
+    ],
+    atomicTasks: tasks,
+    taskGroups: [
+      { groupId: 'g1', name: '바탕', domain: 'core', taskIds: ['t1', 't2'], reasoning: '' },
+      { groupId: 'g2', name: '화면', domain: 'ui', taskIds: ['t3'], reasoning: '' },
+      { groupId: 'g3', name: '서버', domain: 'server', taskIds: ['t4', 't5'], reasoning: '' },
+    ],
+    dagValidation: {
+      isValid: true,
+      hasCycles: false,
+      hasConflicts: false,
+      topologicalOrder: tasks.map((t) => t.taskId),
+      criticalPath: [],
+    },
+    parallelGroups: [],
+    createdAt: minutesAgo(50),
+  } as ExecutionPlan;
 }
