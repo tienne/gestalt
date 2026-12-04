@@ -89,6 +89,7 @@ describe('멈추는 자리 표', () => {
       .find((l) => l.startsWith('|') && l.includes('`review-reply` 4단계'));
     expect(pushRow).toMatch(/일반 푸시만 한다\. 거절이나 force가 필요하면 멈춘다/);
     expect(pushRow).toMatch(/2\.3은 로컬 PR이라 푸시하지 않는다/);
+    expect(pushRow).toMatch(/모드와 상관없이 `prePushCheck`를 넘기고/);
     expect(stops()).toContain('../_shared/auto-confirm.md');
   });
 
@@ -135,7 +136,9 @@ describe('크리티컬 멈춤 표', () => {
       "':(top)scripts/'",
       "':(top)hooks/'",
       "':(top).github/workflows/'",
-      "':(top,glob)*.config.*'",
+      "':(top,glob)**/package.json'",
+      "':(top,glob)**/*.config.*'",
+      "':(top,glob)**/tsconfig*.json'",
     ]) {
       expect(body).toContain(spec);
     }
@@ -204,6 +207,21 @@ describe('부르는 자리에 autoConfirm이 실린다', () => {
     const b = section(body, '### 4.5 승인 단계 ⓑ와 대응');
     expect(b).toMatch(/\*\*자동 진행이면 `autoConfirm: true`를 넘긴다\.\*\*/);
     expect(b).toMatch(/push가 거절되면 force로 밀지 않고 멈춘다/);
+  });
+
+  it('4.5는 직접 푸시하지 않고 review-reply가 푸시 없이 돌아오면 멈춘다', () => {
+    const b = section(body, '### 4.5 승인 단계 ⓑ와 대응');
+    // review-reply가 prePushCheck로 막은 커밋을 ship이 다시 밀면 검증이 우회된다
+    expect(b).not.toMatch(/```bash\ngit push\n/);
+    expect(b).toMatch(/푸시는 `review-reply` 4단계만 한다/);
+    expect(b).toMatch(/푸시 없이 돌아오면 ship도 멈추고 사용자에게 묻는다/);
+    expect(b).toMatch(
+      /ahead가 0이 아니면 검증을 안 거친 커밋이 남은 것이라 밀지 않고 멈춰서 묻는다/,
+    );
+    const row = stops()
+      .split('\n')
+      .find((l) => l.startsWith('|') && l.includes('`review-reply`가 푸시 없이 돌아옴'));
+    expect(row, '크리티컬 멈춤 표에 4.5 행이 없다').toBeDefined();
   });
 
   it('ⓒ 메시지가 자동으로 정한 것과 뺀 연관 PR 후보를 보인다', () => {
