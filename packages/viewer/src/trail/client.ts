@@ -33,3 +33,43 @@ T.applyFilter(T.filter);
 })();`;
 
 export const TRAIL_LIST_JS_SHA256 = sha256(TRAIL_LIST_JS);
+
+/**
+ * 해시 라우팅. #s/<id>면 그 세션의 template을 꺼내 상세를 보이고 아니면 목록으로 돌아와 고른 필터를 다시 건다.
+ * 펼친 카드는 window.gestaltTrail.open에 남겨 같은 상세를 다시 그려도 이어 쓴다
+ */
+export const TRAIL_DETAIL_JS = `(function(){
+var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
+T.open=T.open||{};
+function template(id){var ts=document.querySelectorAll('template[data-detail]');for(var i=0;i<ts.length;i++)if(ts[i].getAttribute('data-detail')===id)return ts[i];return null;}
+function setOpen(card,open){var head=card.querySelector('[data-toggle]'),list=card.querySelector('.trail-tasks');if(!head||!list)return;head.setAttribute('aria-expanded',open?'true':'false');list.hidden=!open;if(open)card.classList.add('is-open');else card.classList.remove('is-open');}
+T.showDetail=function(id){
+  var list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');if(!view)return;
+  var tpl=template(id);view.textContent='';
+  if(tpl)view.appendChild(tpl.content.cloneNode(true));
+  else{var p=document.createElement('div');p.className='ui-empty trail-detail-missing';p.textContent='이 세션을 찾을 수 없어요: '+id;var b=document.createElement('button');b.type='button';b.className='ui-button trail-back';b.setAttribute('data-back','');b.textContent='← 목록';view.appendChild(b);view.appendChild(p);}
+  var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
+  for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
+  if(list)list.hidden=true;view.hidden=false;T.current=id;
+  if(typeof T.onDetail==='function')T.onDetail(view);
+};
+T.route=function(){
+  var m=/^#s\\/(.+)$/.exec(location.hash||''),list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');
+  if(m){var id;try{id=decodeURIComponent(m[1]);}catch(e){id=m[1];}var first=T.current!==id;T.showDetail(id);if(first&&view){var back=view.querySelector('[data-back]');if(back)back.focus();}return;}
+  var was=T.current;T.current=null;
+  if(view){view.hidden=true;view.textContent='';}
+  if(list)list.hidden=false;
+  if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
+  if(was&&list){var rows=list.querySelectorAll('tr[data-id]');for(var r=0;r<rows.length;r++)if(rows[r].getAttribute('data-id')===was){var a=rows[r].querySelector('a.trail-link');if(a)a.focus();break;}}
+};
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest)return;
+  if(t.closest('#trail-detail [data-back]')){e.preventDefault();if(history.pushState)history.pushState(null,'',location.pathname+location.search);else location.hash='';T.route();return;}
+  var head=t.closest('#trail-detail [data-toggle]');
+  if(head){var card=head.closest('[data-group]');if(!card)return;var open=head.getAttribute('aria-expanded')!=='true';setOpen(card,open);var o=T.open[T.current]=T.open[T.current]||{};o[card.getAttribute('data-group')]=open;}
+});
+window.addEventListener('hashchange',T.route);
+T.route();
+})();`;
+
+export const TRAIL_DETAIL_JS_SHA256 = sha256(TRAIL_DETAIL_JS);

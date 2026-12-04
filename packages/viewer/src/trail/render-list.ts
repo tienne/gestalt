@@ -22,7 +22,7 @@ const PHASE_WORD: Record<PhaseMark, string> = {
 };
 
 /** 상태 아이콘. 색만으로 가르지 않게 모양을 다르게 두고 스크린 리더용 글자를 붙인다 */
-function stateIcon(state: TrailState, stale: boolean): string {
+export function stateIcon(state: TrailState, stale: boolean): string {
   const label = stale ? '멈춤' : STATE_LABEL[state];
   const shape: Record<TrailState, string> = {
     running: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>',
@@ -34,7 +34,7 @@ function stateIcon(state: TrailState, stale: boolean): string {
   return `<span class="trail-icon is-${state}" title="${esc(label)}">${shape[state]}<span class="sr-only">${esc(label)}</span></span>`;
 }
 
-function phaseStrip(phases: PhaseMark[]): string {
+export function phaseStrip(phases: PhaseMark[]): string {
   const items = PHASES.map((p, i) => {
     const mark = phases[i] ?? '';
     const current = mark === 'active' || mark === 'gate' ? ' aria-current="step"' : '';

@@ -13,18 +13,22 @@ import { UI_CSS } from '#design-system/ui/css.js';
 import { AGO_JS } from '#design-system/ui/script.js';
 import { createHash } from 'node:crypto';
 import { TRAIL_CSS } from './css.js';
-import { TRAIL_LIST_JS } from './client.js';
+import { TRAIL_DETAIL_JS, TRAIL_LIST_JS } from './client.js';
+import type { TrailDetail } from './detail-model.js';
 import { esc } from './html.js';
 import type { TrailList } from './list-model.js';
+import { renderDetailTemplates } from './render-detail.js';
 import { renderListSection } from './render-list.js';
 
 export interface TrailPageOptions {
   /** db 파일이 없을 때 그 경로. 빈 목록 안내에 쓴다 */
   missingDb?: string;
+  /** 목록 행마다 하나. 비우면 상세 없이 목록만 그린다 */
+  details?: TrailDetail[];
 }
 
 // 테마 부트는 head에서 먼저 돌아야 첫 화면이 깜빡이지 않는다. 나머지는 body 끝에 한 덩어리로 싣는다
-const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${TRAIL_LIST_JS}`;
+const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${TRAIL_LIST_JS}\n${TRAIL_DETAIL_JS}`;
 const BODY_JS_SHA256 = createHash('sha256').update(BODY_JS, 'utf8').digest('base64');
 
 const CSP = [
@@ -49,7 +53,8 @@ export function renderTrailPage(list: TrailList, opts: TrailPageOptions = {}): s
     `<title>trail</title><script>${THEME_BOOT_JS}</script><style>${STYLE}</style></head>` +
     '<body><div class="trail-app" id="trail-app">' +
     `<header class="trail-head"><h1>trail</h1><span class="trail-sub" title="${scope}">${scope}</span>${graphThemePicker()}</header>` +
-    `<main class="trail-main">${renderListSection(list, opts)}</main>` +
+    `<main class="trail-main">${renderListSection(list, opts)}<div id="trail-detail" class="trail-view" hidden></div>` +
+    `${renderDetailTemplates(opts.details ?? [])}</main>` +
     `</div><script>${BODY_JS}</script></body></html>`
   );
 }

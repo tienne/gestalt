@@ -1,4 +1,5 @@
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
+import { buildTrailDetails } from './detail-model.js';
 import { buildTrailList, type TrailList } from './list-model.js';
 import { renderTrailPage } from './page.js';
 import {
@@ -58,5 +59,8 @@ export function snapshotTrail(opts: TrailBuildOptions = {}): TrailSnapshot {
 /** 서버 없이 열리는 HTML 한 장 */
 export function buildTrailHtml(opts: TrailBuildOptions = {}): string {
   const snap = snapshotTrail(opts);
-  return renderTrailPage(snap.list, snap.missingDb ? { missingDb: snap.missingDb } : {});
+  return renderTrailPage(snap.list, {
+    details: buildTrailDetails(snap.data, snap.list),
+    ...(snap.missingDb ? { missingDb: snap.missingDb } : {}),
+  });
 }
