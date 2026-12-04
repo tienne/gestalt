@@ -5,7 +5,7 @@ import {
   componentTokens,
 } from '#design-system/visual/catalog.js';
 import { DESIGN_TOKENS } from '#design-system/theme/tokens.js';
-import { TOKEN_PAGE_NAMES } from './docs-components.js';
+import { SUBTLE_SAMPLE_IDS, TOKEN_PAGE_NAMES } from './docs-components.js';
 import { ACCENT_PRESETS, BACKGROUND_PRESETS, STATUS_CUES } from '#design-system/theme/color.js';
 import { checkAllThemes } from '#design-system/visual/contrast.js';
 import { buildDocsSite } from './docs-site.js';
@@ -54,6 +54,13 @@ export function tokenPageProblems(html: string): string[] {
   for (const name of listed)
     if (!(name in DESIGN_TOKENS)) problems.push(`토큰 ${name}: DESIGN_TOKENS에 없는 이름`);
   return problems;
+}
+
+/** 옅은 상태 바탕 견본 검사. 역할과 활성 견본이 라이트와 다크 두 칸에 다 있어야 한다 */
+export function subtleSampleProblems(html: string): string[] {
+  return SUBTLE_SAMPLE_IDS.filter((id) => count(html, `data-subtle="${id}"`) < 2).map(
+    (id) => `옅은 바탕 ${id}: 라이트와 다크 양쪽에 안 그려짐`,
+  );
 }
 
 /**
@@ -115,6 +122,7 @@ export function verifyVisualSystem(): VerifyReport {
 
   problems.push(...statusBadgeProblems(site.html));
   problems.push(...tokenPageProblems(site.html));
+  problems.push(...subtleSampleProblems(site.html));
   problems.push(...componentPageProblems(site.html));
 
   const surveyIds = new Set(SURVEY.map((s) => s.id));

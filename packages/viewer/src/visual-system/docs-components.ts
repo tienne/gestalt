@@ -75,6 +75,8 @@ export const DOCS_PANE_CSS =
   `.ds-backdrop{padding:var(--gestalt-space-4);border-radius:var(--gestalt-radius-card);background:var(--gestalt-dialog-backdrop)}` +
   `.ds-pane dialog.ui-dialog,.ds-pane .ui-popover-panel{position:static;margin:0}` +
   `.ds-pane .ui-popover-panel{margin-top:var(--gestalt-space-1)}` +
+  `.ds-subtle{display:inline-flex;gap:var(--gestalt-space-2);padding:var(--gestalt-space-2) var(--gestalt-space-3);border-radius:var(--gestalt-radius-sm);color:var(--gestalt-color-text)}` +
+  `.ds-active{background:var(--gestalt-color-info-subtle);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-info-fill);box-shadow:var(--gestalt-shadow-active)}` +
   // 문서 사이트의 VISUAL_CSS에는 카드 규칙이 없어서 견본용으로 따로 싣는다
   CARD_CSS +
   forcedStateCss(UI_CSS + SHARED_COMPONENT_CSS);
@@ -178,6 +180,25 @@ function roleTable(pane: PaneId): string {
   return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">값</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+/** 옅은 상태 바탕 견본. 검사가 칸마다 하나씩 그려졌는지 본다 */
+export const SUBTLE_SAMPLE_IDS = [
+  'info',
+  'success',
+  'warning',
+  'danger',
+  'accent',
+  'active',
+] as const;
+
+function subtleSamples(): string {
+  const cells = SUBTLE_SAMPLE_IDS.map((id) => {
+    if (id === 'active')
+      return `<figure class="ds-state" data-subtle="active"><span class="ds-subtle ds-active">진행 중인 작업</span><figcaption>활성: info-subtle, info-fill, shadow-active</figcaption></figure>`;
+    return `<figure class="ds-state" data-subtle="${id}"><span class="ds-subtle" style="background:var(--gestalt-color-${id}-subtle)"><span>본문 글자</span><span style="color:var(--gestalt-color-${id}-text)">${id}-text</span></span><figcaption><code>${id}-subtle</code></figcaption></figure>`;
+  }).join('');
+  return `<div class="ds-states">${cells}</div>`;
+}
+
 export function tokensPage(): string {
   const groups = TOKEN_GROUPS.map(
     (g) => `<h3>${esc(g.title)}</h3>${pair(() => tokenTable(g))}`,
@@ -193,6 +214,9 @@ ${groups}
 <h3>색 역할</h3>
 <p>테마마다 해석기가 값을 정해요. CSS 변수는 <code>--gestalt-color-역할</code>이에요.</p>
 ${pair(roleTable)}
+<h3>옅은 상태 바탕</h3>
+<p>상태 역할의 <code>-fill</code>을 surface에 14%로 섞고 본문 글자와 <code>-text</code>가 둘 다 4.5:1을 넘을 때까지 2%씩 줄여요. 4%에서도 못 넘으면 바탕을 글자 반대쪽으로 조금 밀어요. 활성 표시는 그림자만 쓰지 않고 info-subtle 바탕과 info-fill 테두리를 같이 써요.</p>
+${pair(subtleSamples)}
 <h3>대비 기준</h3>
 <p>역할마다 어느 바탕 위에서 몇 대비를 넘어야 하는지예요. 글자는 4.5:1, 도형과 선은 3:1이에요.</p>
 <div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">바탕</th><th scope="col">기준</th></tr></thead><tbody>${rules}</tbody></table></div>

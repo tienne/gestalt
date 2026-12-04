@@ -4,12 +4,17 @@ import { COMPONENTS } from '#design-system/visual/catalog.js';
 import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
 import {
   DOCS_PANE_CSS,
+  SUBTLE_SAMPLE_IDS,
   TOKEN_PAGE_NAMES,
   componentsPage,
   forcedStateCss,
   tokensPage,
 } from '#viewer/visual-system/docs-components.js';
-import { componentPageProblems, tokenPageProblems } from '#viewer/visual-system/verify.js';
+import {
+  componentPageProblems,
+  subtleSampleProblems,
+  tokenPageProblems,
+} from '#viewer/visual-system/verify.js';
 
 const site = buildDocsSite();
 
@@ -29,6 +34,16 @@ describe('문서 토큰 페이지', () => {
     const name = TOKEN_PAGE_NAMES[0]!;
     const html = site.html.split(`data-token="${name}"`).slice(0, 2).join('');
     expect(tokenPageProblems(html)).toContain(`토큰 ${name}: 라이트와 다크 양쪽에 안 그려짐`);
+  });
+
+  it('옅은 상태 바탕 다섯과 활성 견본을 라이트와 다크에 그린다', () => {
+    expect(subtleSampleProblems(site.html)).toEqual([]);
+    for (const role of ['info', 'success', 'warning', 'danger', 'accent'])
+      expect(site.html).toContain(`background:var(--gestalt-color-${role}-subtle)`);
+    expect(site.html).toContain('box-shadow:var(--gestalt-shadow-active)');
+    const id = SUBTLE_SAMPLE_IDS[0];
+    const html = site.html.split(`data-subtle="${id}"`).slice(0, 2).join('');
+    expect(subtleSampleProblems(html)).toContain(`옅은 바탕 ${id}: 라이트와 다크 양쪽에 안 그려짐`);
   });
 
   it('두 칸은 사이트 테마와 상관없이 라이트와 다크 변수를 범위로 깐다', () => {
