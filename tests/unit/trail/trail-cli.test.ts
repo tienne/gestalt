@@ -8,7 +8,7 @@ import { EventStore } from '#core/events/store.js';
 import { SessionManager } from '#engine/interview/session.js';
 import { buildTrailHtml } from '#viewer/trail/build.js';
 import { trailDbPath } from '#viewer/trail/store.js';
-import { trailCommand } from '../../../src/cli/commands/trail.js';
+import { serveTrail, trailCommand } from '../../../src/cli/commands/trail.js';
 
 describe('gestalt trail --out', () => {
   let home: string;
@@ -52,15 +52,15 @@ describe('gestalt trail --out', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it('db가 없으면 db를 만들지 않고 빈 목록 안내 HTML을 쓴다', () => {
+  it('db가 없으면 db를 만들지 않고 빈 목록 안내 HTML을 쓴다', async () => {
     const out = join(home, 'out', 'trail.html');
-    trailCommand({ out });
+    await trailCommand({ out });
     expect(process.exitCode ?? 0).toBe(0);
     expect(readFileSync(out, 'utf8')).toContain('아직 기록된 세션이 없어요');
     expect(existsSync(trailDbPath())).toBe(false);
   });
 
-  it('현재 레포 세션만 담고 --all이면 전부 담는다', () => {
+  it('현재 레포 세션만 담고 --all이면 전부 담는다', async () => {
     const writer = new EventStore(trailDbPath());
     const manager = new SessionManager(writer);
     const a = manager.create('레포 A 인터뷰', 'greenfield', {
@@ -80,9 +80,25 @@ describe('gestalt trail --out', () => {
     expect(scoped.split(b.sessionId)).toHaveLength(1);
 
     const out = join(home, 'all.html');
-    trailCommand({ out, all: true });
+    await trailCommand({ out, all: true });
     const all = readFileSync(out, 'utf8');
     expect(all).toContain(a.sessionId);
     expect(all).toContain(b.sessionId);
+  });
+
+  it('--out이 없으면 127.0.0.1 서버를 띄우고 주소를 찍는다', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const server = await serveTrail({ all: true, port: '0' });
+    try {
+      expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+      expect(log).toHaveBeenCalledWith(`trail: ${server.url}`);
+      expect(existsSync(trailDbPath())).toBe(false);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('--port가 정수가 아니면 서버를 안 띄운다', async () => {
+    await expect(serveTrail({ port: 'abc' })).rejects.toThrow('--port');
   });
 });

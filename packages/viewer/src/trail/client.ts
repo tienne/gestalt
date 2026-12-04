@@ -43,7 +43,7 @@ var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
 T.open=T.open||{};
 function template(id){var ts=document.querySelectorAll('template[data-detail]');for(var i=0;i<ts.length;i++)if(ts[i].getAttribute('data-detail')===id)return ts[i];return null;}
 function setOpen(card,open){var head=card.querySelector('[data-toggle]'),list=card.querySelector('.trail-tasks');if(!head||!list)return;head.setAttribute('aria-expanded',open?'true':'false');list.hidden=!open;if(open)card.classList.add('is-open');else card.classList.remove('is-open');}
-T.showDetail=function(id){
+T.showDetail=function(id,refresh){
   var list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');if(!view)return;
   var tpl=template(id);view.textContent='';
   if(tpl)view.appendChild(tpl.content.cloneNode(true));
@@ -51,7 +51,7 @@ T.showDetail=function(id){
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
   if(list)list.hidden=true;view.hidden=false;T.current=id;
-  if(typeof T.onDetail==='function')T.onDetail(view);
+  if(typeof T.onDetail==='function')T.onDetail(view,!!refresh);
 };
 T.route=function(){
   var m=/^#s\\/(.+)$/.exec(location.hash||''),list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');
@@ -73,3 +73,54 @@ T.route();
 })();`;
 
 export const TRAIL_DETAIL_JS_SHA256 = sha256(TRAIL_DETAIL_JS);
+
+/** 브라우저가 서버에 바뀐 게 있는지 묻는 주기. 서버는 db가 그대로면 204만 돌려준다 */
+export const TRAIL_POLL_MS = 1000;
+
+/**
+ * 실시간 갱신. 서버가 띄운 화면(body[data-trail-live])에서만 돈다.
+ * 바뀐 조각이 오면 목록과 상세 template을 갈아 끼우고 고른 필터, 펼친 카드, 포커스를 이어 쓴다
+ */
+export const TRAIL_LIVE_JS = `(function(){
+var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
+var body=document.body;if(!body||!body.hasAttribute('data-trail-live')||typeof fetch!=='function')return;
+var stamp=body.getAttribute('data-trail-stamp')||'',busy=false;
+function focusKey(){
+  var a=document.activeElement;if(!a||!a.closest)return null;
+  var row=a.closest('#trail-list tr[data-id]');if(row)return {row:row.getAttribute('data-id')};
+  var chip=a.closest('#trail-list [data-filter]');if(chip)return {chip:chip.getAttribute('data-filter')};
+  var head=a.closest('#trail-detail [data-toggle]');if(head){var c=head.closest('[data-group]');return c?{group:c.getAttribute('data-group')}:null;}
+  if(a.closest('#trail-detail [data-back]'))return {back:true};
+  return null;
+}
+function restore(k){
+  if(!k)return;var el=null,i,list;
+  if(k.row){list=document.querySelectorAll('#trail-list tr[data-id]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-id')===k.row){el=list[i].querySelector('a.trail-link');break;}}
+  else if(k.chip){list=document.querySelectorAll('#trail-list [data-filter]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-filter')===k.chip){el=list[i];break;}}
+  else if(k.group){list=document.querySelectorAll('#trail-detail [data-group]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-group')===k.group){el=list[i].querySelector('[data-toggle]');break;}}
+  else if(k.back)el=document.querySelector('#trail-detail [data-back]');
+  if(el&&el.focus)el.focus();
+}
+T.applyView=function(v){
+  if(!v||typeof v.stamp!=='string')return;
+  stamp=v.stamp;var k=focusKey();
+  var old=document.getElementById('trail-list'),box=document.createElement('div');box.innerHTML=v.list;
+  var fresh=box.firstElementChild;
+  if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);}
+  var tpl=document.getElementById('trail-templates');if(tpl)tpl.innerHTML=v.details;
+  if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
+  if(T.current&&typeof T.showDetail==='function')T.showDetail(T.current,true);
+  restore(k);
+};
+T.poll=function(){
+  if(busy)return Promise.resolve();busy=true;
+  return fetch('api/view?since='+encodeURIComponent(stamp),{cache:'no-store'})
+    .then(function(r){return r.status===200?r.json().then(T.applyView):null;})
+    .catch(function(){})
+    .then(function(){busy=false;});
+};
+function tick(){T.poll().then(function(){setTimeout(tick,${TRAIL_POLL_MS});});}
+setTimeout(tick,${TRAIL_POLL_MS});
+})();`;
+
+export const TRAIL_LIVE_JS_SHA256 = sha256(TRAIL_LIVE_JS);
