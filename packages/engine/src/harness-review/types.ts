@@ -80,9 +80,18 @@ export interface RelatedRepo {
   lastDetectedAt: Date | null;
 }
 
+/** 순방향 언급으로 잡았지만 GitHub에서 조회되지 않아 관련 레포에서 뺀 후보 */
+export interface UnresolvedRepo {
+  owner: string;
+  name: string;
+  /** gh 실패 출력의 첫 줄 */
+  detail: string;
+}
+
 // DetectionCache
 export interface DetectionCache {
   relatedRepos: RelatedRepo[];
+  unresolvedRepos: UnresolvedRepo[];
   identifiers: Identifier[];
   harnessDocsHash: string;
   expiresAt: Date;

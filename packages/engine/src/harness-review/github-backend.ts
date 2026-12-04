@@ -64,7 +64,7 @@ export function classifyGhFailure(text: string): BlockReason | null {
   return null;
 }
 
-function failureText(e: unknown): string {
+export function failureText(e: unknown): string {
   if (typeof e !== 'object' || e === null) return String(e);
   const { stderr, stdout, message } = e as {
     stderr?: unknown;

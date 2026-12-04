@@ -27,6 +27,22 @@ function fakeGh(branches: Record<string, string> = {}) {
   return { run, calls };
 }
 
+/** missing에 든 레포는 gh repo view가 실제로 내는 GraphQL 실패를 던진다 */
+function missingGh(missing: string[]) {
+  const calls: string[][] = [];
+  const run: GhRunner = (args) => {
+    calls.push(args);
+    const target = args[2] ?? '';
+    if (missing.includes(target)) {
+      throw Object.assign(new Error(`Command failed: gh repo view ${target}`), {
+        stderr: `GraphQL: Could not resolve to a Repository with the name '${target}'. (repository)\n`,
+      });
+    }
+    return 'main\n';
+  };
+  return { run, calls };
+}
+
 const NO_PKG = () => null;
 
 function names(repos: { owner: string; name: string }[]): string[] {
@@ -362,8 +378,101 @@ describe('detectRelatedRepos', () => {
       const res = run(new Date(now.getTime() + 3_000));
       expect(!res.noGitHubRemote && res.fromCache).toBe(false);
       expect(JSON.parse(readFileSync(join(repo.root, DETECTION_CACHE_PATH), 'utf-8')).version).toBe(
-        1,
+        2,
       );
+    });
+
+    it('버전 1 캐시는 조회 안 되는 레포가 남아 있을 수 있어 버리고 다시 탐지한다', () => {
+      const { repo, run } = setup();
+      run(now);
+      const abs = join(repo.root, DETECTION_CACHE_PATH);
+      const stored = JSON.parse(readFileSync(abs, 'utf-8')) as Record<string, unknown>;
+      writeFileSync(abs, JSON.stringify({ ...stored, version: 1 }));
+      expect(readDetectionCache(repo.root)).toBeNull();
+      const res = run(new Date(now.getTime() + 1_000));
+      expect(!res.noGitHubRemote && res.fromCache).toBe(false);
+    });
+
+    it('뺀 레포도 캐시에 남기고 캐시로 읽을 때 그대로 돌려준다', () => {
+      const repo = createFakeRepo({ files: { 'CLAUDE.md': 'acme/design-kit 과 경로 acme/chart' } });
+      const gh = missingGh(['acme/chart']);
+      const opts = { gh: gh.run, resolvePackageRepository: NO_PKG, ttlMs: 60_000 };
+      detectRelatedRepos(repo.root, { ...opts, now });
+      expect(readDetectionCache(repo.root)!.unresolvedRepos.map((u) => u.name)).toEqual(['chart']);
+
+      const callsAfterFirst = gh.calls.length;
+      const second = detectRelatedRepos(repo.root, {
+        ...opts,
+        now: new Date(now.getTime() + 1_000),
+      });
+      if (second.noGitHubRemote) throw new Error('원격이 있어야 한다');
+      expect(second.fromCache).toBe(true);
+      expect(gh.calls.length).toBe(callsAfterFirst);
+      expect(names(second.relatedRepos)).toEqual(['acme/design-kit']);
+      expect(names(second.unresolvedRepos)).toEqual(['acme/chart']);
+    });
+
+    it('unresolvedRepos가 없는 캐시 파일도 빈 목록으로 읽는다', () => {
+      const { repo, run } = setup();
+      run(now);
+      const abs = join(repo.root, DETECTION_CACHE_PATH);
+      const { unresolvedRepos: _drop, ...rest } = JSON.parse(readFileSync(abs, 'utf-8')) as Record<
+        string,
+        unknown
+      >;
+      writeFileSync(abs, JSON.stringify(rest));
+      expect(readDetectionCache(repo.root)!.unresolvedRepos).toEqual([]);
+    });
+  });
+
+  describe('조회 안 되는 언급', () => {
+    it('gh가 레포를 못 찾으면 관련 레포에서 빼고 unresolvedRepos에 실패 문구와 함께 남긴다', () => {
+      const repo = createFakeRepo({
+        files: { 'CLAUDE.md': '토큰은 acme/design-kit, 차트 디렉토리는 `acme/chart` 아래에 있다.' },
+      });
+      const res = detectRelatedRepos(repo.root, {
+        gh: missingGh(['acme/chart']).run,
+        resolvePackageRepository: NO_PKG,
+      });
+      if (res.noGitHubRemote) throw new Error('원격이 있어야 한다');
+      expect(names(res.relatedRepos)).toEqual(['acme/design-kit']);
+      expect(res.unresolvedRepos).toEqual([
+        {
+          owner: 'acme',
+          name: 'chart',
+          detail:
+            "GraphQL: Could not resolve to a Repository with the name 'acme/chart'. (repository)",
+        },
+      ]);
+    });
+
+    it('로그인이나 한도처럼 레포 존재와 무관한 실패면 관련 레포에 남기고 main으로 둔다', () => {
+      const repo = createFakeRepo({ files: { 'CLAUDE.md': 'acme/design-kit' } });
+      const gh: GhRunner = () => {
+        throw Object.assign(new Error('Command failed'), {
+          stderr: 'API rate limit exceeded for user ID 1.',
+        });
+      };
+      const res = detectRelatedRepos(repo.root, { gh, resolvePackageRepository: NO_PKG });
+      if (res.noGitHubRemote) throw new Error('원격이 있어야 한다');
+      expect(res.relatedRepos.map((r) => [r.name, r.defaultBranch])).toEqual([
+        ['design-kit', 'main'],
+      ]);
+      expect(res.unresolvedRepos).toEqual([]);
+    });
+
+    it('설정에 적은 레포는 조회가 안 돼도 관련 레포로 남기고 뺀 목록에도 안 넣는다', () => {
+      const repo = createFakeRepo({ files: { 'CLAUDE.md': 'acme/private-rules' } });
+      const res = detectRelatedRepos(repo.root, {
+        gh: missingGh(['acme/private-rules']).run,
+        resolvePackageRepository: NO_PKG,
+        extraRepos: ['acme/private-rules'],
+      });
+      if (res.noGitHubRemote) throw new Error('원격이 있어야 한다');
+      expect(
+        res.relatedRepos.map((r) => [`${r.owner}/${r.name}`, r.discoveredBy, r.defaultBranch]),
+      ).toEqual([['acme/private-rules', 'config', 'main']]);
+      expect(res.unresolvedRepos).toEqual([]);
     });
   });
 

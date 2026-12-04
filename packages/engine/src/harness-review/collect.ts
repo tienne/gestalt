@@ -103,6 +103,12 @@ export interface CollectOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+export interface UnresolvedRepoEntry {
+  repo: string;
+  /** gh가 돌려준 실패 문구 */
+  detail: string;
+}
+
 export interface CollectResult {
   version: 1;
   base: string;
@@ -112,6 +118,11 @@ export interface CollectResult {
   org: string | null;
   backendUsed: SearchBackendKind;
   relatedRepos: string[];
+  /**
+   * 하네스 문서에 `owner/name` 꼴로 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺀 언급.
+   * 없는 레포와 볼 권한이 없는 비공개 레포가 섞여 있다
+   */
+  unresolvedRepos: UnresolvedRepoEntry[];
   /** 역방향 검색에 실제로 넘긴 레포. 조직 전체를 찾을 땐 `owner/*`가 들어 있다 */
   searchedRepos: string[];
   identifiers: Identifier[];
@@ -237,6 +248,13 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
   const org = found?.org ?? null;
   const repo = found ? `${found.self.owner}/${found.self.name}` : basename(repoRoot);
   const relatedRepos = found?.relatedRepos.map((r) => `${r.owner}/${r.name}`) ?? [];
+  const unresolvedRepos: UnresolvedRepoEntry[] =
+    found?.unresolvedRepos.map((r) => ({ repo: `${r.owner}/${r.name}`, detail: r.detail })) ?? [];
+  for (const u of unresolvedRepos) {
+    limitations.push(
+      `${u.repo}는 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺐다. 없는 레포거나 볼 권한이 없는 비공개 레포다 (${u.detail}). 실제 레포면 gestalt.json relatedRepos에 적는다`,
+    );
+  }
 
   const repoDirs = parseRepoDirs(opts.repoDirs ?? [], org).filter((d) => d.repo !== repo);
 
@@ -408,6 +426,7 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
     org,
     backendUsed,
     relatedRepos,
+    unresolvedRepos,
     searchedRepos,
     identifiers,
     candidates,

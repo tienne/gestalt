@@ -40,6 +40,9 @@ export function formatCollectSummary(r: CollectResult): string {
   const lines = [
     `레포: ${r.repo} (백엔드 ${r.backendUsed})`,
     `관련 레포: ${r.relatedRepos.length > 0 ? r.relatedRepos.join(', ') : '없음'}`,
+    ...(r.unresolvedRepos.length > 0
+      ? [`조회 안 돼 뺀 언급: ${r.unresolvedRepos.map((u) => u.repo).join(', ')}`]
+      : []),
     ...REFERENCE_CANDIDATE_KINDS.map((k) => `${k}: ${r.counts[k]}`),
   ];
   const cov = r.backwardSearchCoverage;

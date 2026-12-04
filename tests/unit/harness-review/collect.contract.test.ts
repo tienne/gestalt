@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -194,6 +194,8 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     resetInSec: number;
     cloneFails?: boolean;
     ownFixture?: boolean;
+    /** gh repo view가 레포를 못 찾는 레포 */
+    missingRepos?: string[];
   }) {
     const s = opts.ownFixture ? buildReceiveOnlyOrg() : receiveOnly;
     const caller = s.org.repos[s.caller.repo]!;
@@ -212,7 +214,14 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
         searches.push(args[2]!);
         return '[]';
       }
-      if (args[0] === 'repo' && args[1] === 'view') return 'main\n';
+      if (args[0] === 'repo' && args[1] === 'view') {
+        if (opts.missingRepos?.includes(args[2]!)) {
+          throw Object.assign(new Error('x'), {
+            stderr: `GraphQL: Could not resolve to a Repository with the name '${args[2]}'. (repository)`,
+          });
+        }
+        return 'main\n';
+      }
       if (args[0] === 'repo' && args[1] === 'clone') {
         clones.push(args[2]!);
         if (opts.cloneFails) throw Object.assign(new Error('x'), { stderr: 'HTTP 404' });
@@ -299,6 +308,36 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     expect(result.limitations).toContainEqual(
       expect.stringMatching(/^조직 전체 검색은 질의 0\/\d+개만 봤다\. 관련 레포는 전부 찾았다/),
     );
+  });
+
+  it('하네스 문서의 경로가 레포처럼 읽혀도 GitHub에서 조회가 안 되면 관련 레포에서 빼고 클론도 안 받는다', async () => {
+    const { s, run, clones, searches } = setup({
+      remaining: 0,
+      resetInSec: 600,
+      ownFixture: true,
+      missingRepos: ['acme/chart'],
+    });
+    const receiver = s.org.repos[s.receiver]!.root;
+    writeFileSync(join(receiver, 'CLAUDE.md'), '차트 코드는 `acme/chart` 디렉토리에 있다.\n');
+    const result = await run(receiver);
+
+    expect(result.relatedRepos).toEqual(['acme/acme-app']);
+    expect(result.unresolvedRepos).toEqual([
+      {
+        repo: 'acme/chart',
+        detail:
+          "GraphQL: Could not resolve to a Repository with the name 'acme/chart'. (repository)",
+      },
+    ]);
+    expect(result.limitations).toContainEqual(
+      expect.stringMatching(
+        /^acme\/chart는 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아/,
+      ),
+    );
+    expect(clones).toEqual(['acme/acme-app']);
+    expect(searches).toEqual([]);
+    expect(result.lookupBlocked).toEqual([]);
+    expect(result.referenceCheckSkipped).toBe(false);
   });
 
   it('클론을 못 받은 관련 레포가 한도에 걸리면 지금처럼 조회 막힘으로 올린다', async () => {
