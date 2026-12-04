@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './detail-model.js';
 
 const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
 
@@ -124,3 +125,78 @@ setTimeout(tick,${TRAIL_POLL_MS});
 })();`;
 
 export const TRAIL_LIVE_JS_SHA256 = sha256(TRAIL_LIVE_JS);
+
+/**
+ * 캔버스 카메라. 화면 맞춤이 눌린 동안은 그래프 전체를 맞추되 40%로도 안 들어가면 지금 고치는 카드를 가운데 둔다.
+ * 갱신으로 그 카드가 바뀌면 motion-slow 동안 옮겨 간다. 끌거나 줌하면 따라가기를 멈추고 그 자리를 세션별로 기억한다
+ */
+export const TRAIL_CAMERA_JS = `(function(){
+var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
+var MIN=${ZOOM_MIN},MAX=${ZOOM_MAX},PAD=${CANVAS_PAD},CW=${CARD_W},CH=${CARD_H},STEP=1.2;
+T.cam=T.cam||{};
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function num(el,k){return Number(el.getAttribute(k))||0;}
+function parts(){var view=document.getElementById('trail-detail');if(!view||view.hidden)return null;var c=view.querySelector('.trail-canvas[data-w]');if(!c)return null;var w=c.querySelector('.trail-world');return w?{canvas:c,world:w}:null;}
+function size(c){return {w:c.clientWidth||num(c,'data-w')+PAD*2,h:c.clientHeight||num(c,'data-h')+PAD*2};}
+function target(p){
+  var c=p.canvas,v=size(c),W=num(c,'data-w'),H=num(c,'data-h');
+  var z=clamp(Math.min((v.w-PAD*2)/W,(v.h-PAD*2)/H,1),MIN,1);
+  var card=p.world.querySelector('.trail-card.is-active');
+  function axis(view,full,at){
+    if(full*z<=view-PAD*2)return (view-full*z)/2;
+    if(at===null)return PAD;
+    return clamp(view/2-at*z,view-full*z-PAD,PAD);
+  }
+  var cx=card?parseFloat(card.style.left)+CW/2:null,cy=card?parseFloat(card.style.top)+CH/2:null;
+  return {follow:true,z:z,x:axis(v.w,W,cx),y:axis(v.h,H,cy)};
+}
+function r2(n){return Math.round(n*100)/100;}
+function apply(p,st,animate){
+  // 옮겨 가는 모습은 따라가기 중에 자리가 바뀔 때만 보인다. 이전 자리를 먼저 그려 둔 뒤 전환을 켜야 거기서 출발한다
+  if(st.follow&&animate){p.world.getBoundingClientRect();p.canvas.classList.add('is-follow');}
+  else p.canvas.classList.remove('is-follow');
+  p.world.style.transform='translate('+r2(st.x)+'px,'+r2(st.y)+'px) scale('+r2(st.z*1e4)/1e4+')';
+  p.canvas.setAttribute('data-follow',st.follow?'true':'false');
+  var zl=p.canvas.querySelector('[data-cam-zoom]');if(zl)zl.textContent=Math.round(st.z*100)+'%';
+  var fit=p.canvas.querySelector('[data-cam="fit"]');if(fit)fit.setAttribute('aria-pressed',st.follow?'true':'false');
+}
+function state(){return T.current?T.cam[T.current]:null;}
+function save(st){if(T.current)T.cam[T.current]=st;}
+T.follow=function(){var p=parts();if(!p)return;var st=target(p);save(st);apply(p,st,true);};
+T.zoomBy=function(f,px,py){
+  var p=parts();if(!p)return;var st=state()||target(p),v=size(p.canvas);
+  if(!isFinite(px)||!isFinite(py)){px=v.w/2;py=v.h/2;}
+  var z=clamp(st.z*f,MIN,MAX),k=z/st.z;
+  st={follow:false,z:z,x:px-(px-st.x)*k,y:py-(py-st.y)*k};save(st);apply(p,st,false);
+};
+T.panBy=function(dx,dy){var p=parts();if(!p)return;var st=state()||target(p);st={follow:false,z:st.z,x:st.x+dx,y:st.y+dy};save(st);apply(p,st,false);};
+var prev=T.onDetail;
+T.onDetail=function(view,refresh){
+  if(typeof prev==='function')prev(view,refresh);
+  var p=parts();if(!p)return;var st=state();
+  // 갱신이면 DOM이 새로 그려져 template 자리에서 출발한다. 기억한 자리를 먼저 놓는다
+  if(st)apply(p,st,false);
+  if(!st||st.follow){var next=target(p);save(next);apply(p,next,!!(st&&refresh));}
+};
+var drag=null;
+document.addEventListener('pointerdown',function(e){
+  var t=e.target;if(!t||!t.closest||e.button>0)return;
+  var c=t.closest('#trail-detail .trail-canvas[data-w]');if(!c||t.closest('button,.trail-cam,.trail-tasks'))return;
+  drag={x:e.clientX,y:e.clientY};c.classList.add('is-dragging');
+});
+document.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};T.panBy(dx,dy);});
+document.addEventListener('pointerup',function(){if(!drag)return;drag=null;var p=parts();if(p)p.canvas.classList.remove('is-dragging');});
+document.addEventListener('wheel',function(e){
+  var t=e.target;if(!t||!t.closest)return;var c=t.closest('#trail-detail .trail-canvas[data-w]');if(!c)return;
+  e.preventDefault();var r=c.getBoundingClientRect();
+  T.zoomBy(e.deltaY<0?STEP:1/STEP,e.clientX-r.left,e.clientY-r.top);
+},{passive:false});
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest)return;var b=t.closest('#trail-detail [data-cam]');if(!b)return;
+  var k=b.getAttribute('data-cam');
+  if(k==='fit')T.follow();else if(k==='in')T.zoomBy(STEP);else if(k==='out')T.zoomBy(1/STEP);
+});
+if(T.current)T.onDetail(document.getElementById('trail-detail'),false);
+})();`;
+
+export const TRAIL_CAMERA_JS_SHA256 = sha256(TRAIL_CAMERA_JS);

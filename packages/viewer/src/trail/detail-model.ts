@@ -93,6 +93,11 @@ export interface TrailDetail {
 
 export const CARD_W = 264;
 export const CARD_H = 124;
+/** 캔버스 가장자리와 카드 사이 여백 */
+export const CANVAS_PAD = 16;
+/** 줌 하한은 제안서 본문 값 40%다. 이보다 작으면 글자가 font-size-11 아래로 줄어 읽히지 않는다 */
+export const ZOOM_MIN = 0.4;
+export const ZOOM_MAX = 1.5;
 const GAP_X = 72;
 const GAP_Y = 32;
 

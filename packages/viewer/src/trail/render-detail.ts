@@ -1,4 +1,5 @@
 import {
+  CANVAS_PAD,
   CARD_H,
   CARD_W,
   type DetailCard,
@@ -105,17 +106,29 @@ function renderEdges(detail: TrailDetail): string {
   return `<svg class="trail-edges" width="${detail.width}" height="${detail.height}" aria-hidden="true">${lines}</svg>`;
 }
 
+// 화면 맞춤이 눌린 동안은 지금 고치는 카드를 따라간다. 끌거나 줌하면 풀리고 다시 누르면 따라간다
+const CAMERA_BAR =
+  '<div class="trail-cam" role="toolbar" aria-label="캔버스 보기">' +
+  '<button type="button" class="ui-button" data-cam="out" aria-label="축소">−</button>' +
+  '<output class="trail-cam-zoom" data-cam-zoom>100%</output>' +
+  '<button type="button" class="ui-button" data-cam="in" aria-label="확대">+</button>' +
+  '<button type="button" class="ui-button" data-cam="fit" aria-pressed="true">화면 맞춤</button>' +
+  '</div>';
+
 function renderCanvas(detail: TrailDetail, ring: boolean): string {
   if (detail.cards.length === 0) {
     return '<div class="trail-canvas is-empty"><div class="ui-empty">아직 실행 계획이 없어요.</div></div>';
   }
   const activeIds = new Set(detail.activity.activeTaskIds);
+  const height = detail.height + CANVAS_PAD * 2;
   return (
-    `<div class="trail-canvas" data-w="${detail.width}" data-h="${detail.height}">` +
-    `<div class="trail-world" style="width:${detail.width}px;height:${detail.height}px">` +
+    `<div class="trail-canvas" data-w="${detail.width}" data-h="${detail.height}" data-follow="true" style="height:${height}px">` +
+    `<div class="trail-world" style="width:${detail.width}px;height:${detail.height}px;transform:translate(${CANVAS_PAD}px,${CANVAS_PAD}px)">` +
     renderEdges(detail) +
     detail.cards.map((c) => renderCard(c, activeIds, ring)).join('') +
-    '</div></div>'
+    '</div>' +
+    CAMERA_BAR +
+    '</div>'
   );
 }
 

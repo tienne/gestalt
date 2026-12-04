@@ -13,7 +13,7 @@ import { UI_CSS } from '#design-system/ui/css.js';
 import { AGO_JS } from '#design-system/ui/script.js';
 import { createHash } from 'node:crypto';
 import { TRAIL_CSS } from './css.js';
-import { TRAIL_DETAIL_JS, TRAIL_LIST_JS, TRAIL_LIVE_JS } from './client.js';
+import { TRAIL_CAMERA_JS, TRAIL_DETAIL_JS, TRAIL_LIST_JS, TRAIL_LIVE_JS } from './client.js';
 import type { TrailDetail } from './detail-model.js';
 import { esc } from './html.js';
 import type { TrailList } from './list-model.js';
@@ -36,7 +36,7 @@ export interface TrailParts {
 }
 
 // 테마 부트는 head에서 먼저 돌아야 첫 화면이 깜빡이지 않는다. 나머지는 body 끝에 한 덩어리로 싣는다
-const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${TRAIL_LIST_JS}\n${TRAIL_DETAIL_JS}\n${TRAIL_LIVE_JS}`;
+const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${TRAIL_LIST_JS}\n${TRAIL_DETAIL_JS}\n${TRAIL_CAMERA_JS}\n${TRAIL_LIVE_JS}`;
 const BODY_JS_SHA256 = createHash('sha256').update(BODY_JS, 'utf8').digest('base64');
 
 const CSP = [

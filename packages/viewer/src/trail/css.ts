@@ -81,9 +81,14 @@ const DETAIL_CSS =
   `.trail-panel dd{margin:0 0 var(--gestalt-space-2);overflow-wrap:anywhere}` +
   `.trail-panel [data-score]{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-20);font-variant-numeric:tabular-nums}` +
   `.trail-panel .trail-muted[data-score]{font-size:var(--gestalt-text-caption)}` +
-  `.trail-canvas{position:relative;overflow:auto;min-height:${CARD_MIN}px;max-height:70vh;padding:var(--gestalt-space-4);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-panel);background:${v('background')}}` +
-  `.trail-canvas.is-empty{display:flex;align-items:center;justify-content:center}` +
-  `.trail-world{position:relative;transform-origin:0 0}` +
+  `.trail-canvas{position:relative;overflow:hidden;min-height:${CARD_MIN}px;max-height:70vh;border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-panel);background:${v('background')};touch-action:none;cursor:grab}` +
+  `.trail-canvas.is-dragging{cursor:grabbing}` +
+  `.trail-canvas.is-follow .trail-world{transition:transform var(--gestalt-motion-slow) var(--gestalt-ease-move)}` +
+  `.trail-cam{position:absolute;right:var(--gestalt-space-2);bottom:var(--gestalt-space-2);z-index:3;display:flex;align-items:center;gap:var(--gestalt-space-1);padding:var(--gestalt-space-1);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-control);background:${v('surface')};cursor:auto}` +
+  `.trail-cam .ui-button{min-width:var(--gestalt-control-height);padding:0 var(--gestalt-space-2)}` +
+  `.trail-cam-zoom{min-width:5ch;text-align:center;font-variant-numeric:tabular-nums;font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
+  `.trail-canvas.is-empty{display:flex;align-items:center;justify-content:center;cursor:auto}` +
+  `.trail-world{position:absolute;left:0;top:0;transform-origin:0 0}` +
   `.trail-edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}` +
   `.trail-card{position:absolute;width:${CARD_W_PX}px;z-index:1}` +
   `.trail-card.is-open{z-index:2}` +
