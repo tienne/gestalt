@@ -244,6 +244,8 @@ export const execRunner: CommandRunner = (cmd, args, opts) =>
 
 /** worker-start는 워크트리 setup까지 기다려 기본 시간보다 길게 둔다 */
 const ORCA_TIMEOUT_MS = 300_000;
+/** 착수 직후 워크트리 경로를 한 번 더 물을 때. 착수를 오래 붙잡지 않게 짧게 둔다 */
+const START_WORKTREE_QUERY_TIMEOUT_MS = 15_000;
 
 async function mustRun(
   runner: CommandRunner,
@@ -956,10 +958,21 @@ export class OrcaLauncher implements Launcher {
         `${spec.order.id}: 지라 키가 없는 주문이라 앞 워커가 쓰던 브랜치 ${oneLine(spec.previousBranch, 120)}를 이어받지 않고 새 워크트리로 띄웠어요`,
       );
     // 부모 워크트리도 없고 브랜치 이름이나 참조를 붙일 일도 없으면 한 번에 띄우던 길을 그대로 둔다.
-    // 지라 키가 없는 PR 감시 주문이 여기로 온다
+    // 지라 키가 없는 PR 감시 주문과 계획 부모, 자식이 여기로 온다
     if (!spec.order.parentWorktree && !planned && refs.length === 0) {
-      const handle = await this.startTopLevel(spec.order, file, name, displayName, agent);
-      return { handle, ...this.sessionOf(handle), ...(warnings.length ? { warnings } : {}) };
+      const { handle, worktreePath } = await this.startTopLevel(
+        spec.order,
+        file,
+        name,
+        displayName,
+        agent,
+      );
+      return {
+        handle,
+        ...this.sessionOf(handle),
+        ...(worktreePath ? { worktreePath } : {}),
+        ...(warnings.length ? { warnings } : {}),
+      };
     }
     const branch = planned ? await this.planBranch(spec, planned, warnings) : undefined;
     const created = await this.createWorktree(spec.order, name, displayName, branch);
@@ -1015,16 +1028,19 @@ export class OrcaLauncher implements Launcher {
    * 못 읽으면 undefined라 작업 내용 필드가 빌 뿐이다
    */
   async worktreePath(worker: Worker): Promise<string | undefined> {
-    if (!worker.handle) return undefined;
+    return worker.handle ? this.dispatchWorktreePath(worker.handle) : undefined;
+  }
+
+  private async dispatchWorktreePath(
+    handle: string,
+    timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS,
+  ): Promise<string | undefined> {
     const r = await this.runner(
       this.opts.orcaCommand,
-      ['orchestration', 'worker-show', `--dispatch=${worker.handle}`, '--json'],
-      { timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS },
+      ['orchestration', 'worker-show', `--dispatch=${handle}`, '--json'],
+      { timeoutMs },
     ).catch(() => undefined);
-    if (r?.code !== 0) return undefined;
-    const workspace = workspaceField(r.stdout);
-    const at = workspace?.indexOf('::') ?? -1;
-    return workspace && at > 0 ? workspace.slice(at + 2) : undefined;
+    return r?.code === 0 ? workspacePath(r.stdout) : undefined;
   }
 
   private async startTopLevel(
@@ -1033,7 +1049,7 @@ export class OrcaLauncher implements Launcher {
     name: string,
     displayName: string,
     agent: string,
-  ): Promise<string> {
+  ): Promise<{ handle: string; worktreePath?: string }> {
     const out = await mustRun(
       this.runner,
       this.opts.orcaCommand,
@@ -1058,7 +1074,16 @@ export class OrcaLauncher implements Launcher {
       ],
       { timeoutMs: ORCA_TIMEOUT_MS },
     );
-    return this.recordSession(out, parseDispatchId(out));
+    const handle = this.recordSession(out, parseDispatchId(out));
+    // 계획 주문만 응답에 경로가 없으면 한 번 더 묻는다. 계획 자식처럼 tick 없이 끝나는 워커는 활동 갱신이 경로를 못 남긴다.
+    // 못 얻어도 측정 직전에 다시 찾으므로 짧게 묻고 경고도 안 남긴다
+    const planOrder = order.planSplit !== undefined || order.planUnit !== undefined;
+    const worktreePath =
+      workspacePath(out) ??
+      (planOrder
+        ? await this.dispatchWorktreePath(handle, START_WORKTREE_QUERY_TIMEOUT_MS)
+        : undefined);
+    return { handle, ...(worktreePath ? { worktreePath } : {}) };
   }
 
   private repoSelector(order: Order): string {
@@ -1814,6 +1839,15 @@ function workspaceField(stdout: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** workspace 칸(`<레포 id>::<경로>`)의 경로 부분 */
+function workspacePath(stdout: string): string | undefined {
+  const workspace = workspaceField(stdout);
+  const at = workspace?.indexOf('::') ?? -1;
+  if (!workspace || at <= 0) return undefined;
+  const path = workspace.slice(at + 2);
+  return isAbsolute(path) ? path : undefined;
 }
 
 function errorCode(stdout: string): string | undefined {

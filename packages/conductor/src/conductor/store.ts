@@ -798,6 +798,11 @@ export class ConductorStore {
     return gates.filter((g) => g.status === 'open');
   }
 
+  /** 주문의 게이트 전부. 종료된 것도 싣는다 */
+  gatesOf(orderId: string): Gate[] {
+    return [...(this.byOrder().gates.get(orderId) ?? [])];
+  }
+
   /**
    * 같은 출처로 이미 게이트를 열어 물었는지. 상태에 남은 게이트와 보관하며 색인으로 옮긴 게이트를 함께 본다.
    * 사람이 거절한 것도 물은 것으로 친다

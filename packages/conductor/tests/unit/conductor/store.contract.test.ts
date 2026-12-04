@@ -564,4 +564,34 @@ describe('주문 id 조회 인덱스', () => {
     s.reload();
     expect(s.workersOf('ord-1').map((w) => w.id)).toEqual(['wrk-1', 'wrk-2']);
   });
+
+  it('gatesOf는 그 주문의 게이트를 종료된 것까지 돌려주고 고쳐도 다음 조회에 안 남는 복사본을 준다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    s.addOrder(order({ id: 'ord-a' }));
+    s.addOrder(order({ id: 'ord-b' }));
+    const gate = (id: string, orderId: string) => ({
+      id,
+      orderId,
+      type: 'merge' as const,
+      status: 'open' as const,
+      reason: '확인',
+      refs: [],
+      openedAt: s.timestamp(),
+    });
+    s.openGate(gate('gate-a1', 'ord-a'));
+    s.openGate(gate('gate-a2', 'ord-a'));
+    s.openGate(gate('gate-b1', 'ord-b'));
+    s.append({ type: 'gate-resolved', at: s.timestamp(), gateId: 'gate-a1', decision: 'approved' });
+
+    const ofA = s.gatesOf('ord-a');
+    expect(ofA.map((g) => [g.id, g.status]).sort()).toEqual([
+      ['gate-a1', 'resolved'],
+      ['gate-a2', 'open'],
+    ]);
+    expect(s.gatesOf('ord-b').map((g) => g.id)).toEqual(['gate-b1']);
+    expect(s.gatesOf('ord-none')).toEqual([]);
+
+    ofA.push(gate('gate-x', 'ord-a'));
+    expect(s.gatesOf('ord-a')).toHaveLength(2);
+  });
 });

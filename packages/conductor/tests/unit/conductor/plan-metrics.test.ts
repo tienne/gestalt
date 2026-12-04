@@ -9,7 +9,7 @@ import {
   writePlanMetrics,
   type PlanMetrics,
 } from '#conductor/conductor/plan-metrics.js';
-import type { Order, Worker } from '#conductor/conductor/types.js';
+import type { Gate, Order, Worker } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(() => cleanupStateDirs());
@@ -54,8 +54,22 @@ function workers(): Map<string, Worker[]> {
 
 const TOKENS: Record<string, number> = { 'w-p': 100, 'w-a': 1000, 'w-b1': 400, 'w-b2': 700 };
 
+function gate(orderId: string, from: number, to?: number): Gate {
+  return {
+    id: `gate-${orderId}-${from}`,
+    orderId,
+    type: 'no-procedure',
+    status: to === undefined ? 'open' : 'resolved',
+    reason: '확인해 주세요',
+    refs: [],
+    openedAt: at(from),
+    ...(to === undefined ? {} : { resolvedAt: at(to) }),
+  };
+}
+
 function metrics(
   tokensOf: (w: Worker) => number | undefined = (w) => TOKENS[w.id],
+  gates: Gate[] = [],
 ): PlanMetrics | undefined {
   const byOrder = workers();
   return computePlanMetrics({
@@ -63,6 +77,7 @@ function metrics(
     children: [child('ord-a', 0, 0), child('ord-b', 1, 1)],
     workersOf: (id) => byOrder.get(id) ?? [],
     tokensOf,
+    gatesOf: (id) => gates.filter((g) => g.orderId === id),
     endedAt: at(60),
   });
 }
@@ -74,6 +89,7 @@ describe('computePlanMetrics', () => {
       parentOrderId: 'ord-parent',
       unit: 'stream',
       wallClockMs: 60 * 60_000,
+      humanWaitMs: 0,
       tokens: 2200,
       // 부모 10분 + a 20분 + b 마지막 시도 25분. 실패한 첫 시도는 단일 주문이면 안 들었을 몫이라 뺀다
       baselineWallClockMs: 55 * 60_000,
@@ -95,8 +111,49 @@ describe('computePlanMetrics', () => {
     expect(m?.tokenMisses).toBe(1);
   });
 
+  it('게이트가 열려 사람을 기다린 시간은 걸린 시간과 기준값에서 뺀다', () => {
+    const m = metrics(undefined, [
+      // 부모 ship이 연 확인 자리. 부모 워커가 끝난 뒤까지 열려 있었다
+      gate('ord-parent', 45, 58),
+      // 같은 동안 하나 더 열렸다. 겹친 구간은 한 번만 뺀다
+      gate('ord-parent', 50, 55),
+      // b가 두 번째 시도를 띄우기 전에 연 확인 자리
+      gate('ord-b', 11, 12),
+      // 끝날 때까지 열려 있던 게이트는 끝 시각까지 기다린 것으로 본다
+      gate('ord-a', 59),
+    ]);
+    // 13분 + 1분 + 1분
+    expect(m?.humanWaitMs).toBe(15 * 60_000);
+    expect(m?.wallClockMs).toBe(45 * 60_000);
+    // 부모 10분에서 45~50분 5분을 빼고 a 20분, b 마지막 시도 25분은 그대로다.
+    // b의 게이트는 버린 시도와 마지막 시도 사이라 마지막 시도 시간과 안 겹친다
+    expect(m?.baselineWallClockMs).toBe(50 * 60_000);
+  });
+
+  it('자식 게이트끼리 겹치면 걸린 시간에서는 한 번만 빼고 기준값에서는 워커마다 제 주문 게이트만 뺀다', () => {
+    const m = metrics(undefined, [gate('ord-a', 15, 20), gate('ord-b', 18, 25)]);
+    // 15~25분 합집합
+    expect(m?.humanWaitMs).toBe(10 * 60_000);
+    expect(m?.wallClockMs).toBe(50 * 60_000);
+    // 부모 10분 + a 20분에서 제 게이트 5분을 뺀 15분 + b 마지막 시도 25분에서 제 게이트 7분을 뺀 18분.
+    // ord-a 게이트는 b2 시간(12~37분)과도 겹치지만 b2 기준값에서는 빼지 않는다
+    expect(m?.baselineWallClockMs).toBe(43 * 60_000);
+  });
+
+  it('superseded로 종료한 게이트도 열려 있던 동안을 센다', () => {
+    const m = metrics(undefined, [{ ...gate('ord-parent', 45, 58), decision: 'superseded' }]);
+    expect(m?.humanWaitMs).toBe(13 * 60_000);
+    expect(m?.wallClockMs).toBe(47 * 60_000);
+  });
+
   it('쪼갠 부모가 아니거나 계획 id가 없으면 셈하지 않는다', () => {
-    const base = { children: [], workersOf: () => [], tokensOf: () => 0, endedAt: at(1) };
+    const base = {
+      children: [],
+      workersOf: () => [],
+      tokensOf: () => 0,
+      gatesOf: () => [],
+      endedAt: at(1),
+    };
     expect(
       computePlanMetrics({ ...base, parent: parent({ planSplit: undefined }) }),
     ).toBeUndefined();
