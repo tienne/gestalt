@@ -47,7 +47,9 @@ describe('공용 autoConfirm 규칙', () => {
     ]) {
       expect(shared).toContain(path);
     }
-    expect(shared).toMatch(/또는 에이전트가 읽는 지시\(`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `AGENT.md` 같은 문서\)/);
+    expect(shared).toMatch(
+      /또는 에이전트가 읽는 지시\(`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `AGENT.md` 같은 문서\)/,
+    );
     expect(shared).toMatch(/애매하면 멈춘다/);
   });
 });
@@ -86,6 +88,12 @@ describe('review-reply의 autoConfirm', () => {
   it('4단계는 일반 푸시만 하고 거절이나 force는 멈춘다', () => {
     expect(reply.body).toMatch(
       /`autoConfirm`으로 불렸으면 묻지 않고 일반 푸시를 한다\. 원격이 앞서 있어 거절되거나 force가 필요하면 푸시하지 않고 멈춘다/,
+    );
+    expect(reply.body).toMatch(/upstream이 없어 푸시가 실패해도 멈춘다/);
+    // 로컬 PR은 원격이 없을 수 있다. 첫 푸시는 ship Phase 3 몫이다
+    expect(reply.body).toMatch(/로컬 PR\(`local`\)이면 이 푸시를 통째로 건너뛴다/);
+    expect(reply.frontmatter.inputs?.['autoConfirm']?.description).toMatch(
+      /로컬 PR이면 4단계 푸시는 아예 안 한다/,
     );
   });
 
