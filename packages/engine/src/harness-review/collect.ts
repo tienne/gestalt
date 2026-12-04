@@ -18,6 +18,7 @@ import {
 import { findCopyDrift, type OpenCoChangeReader } from './copy-drift.js';
 import { forwardSearch } from './forward-search.js';
 import type { BlockReason } from './github-backend.js';
+import { CodeSearchResultCache, SEARCH_CACHE_TTL_MS } from './code-search-cache.js';
 import { GithubCodeSearchAdapter, isOrgWildcard, orgWildcard } from './github-code-search.js';
 import { HybridSearchBackend } from './hybrid-search.js';
 import { extractIdentifiersFromGit, isHarnessPath, isRuleDocPath } from './identifiers.js';
@@ -90,7 +91,7 @@ export interface CollectOptions {
   /** 테스트에서 가짜로 바꾼다. 기본은 실제 gh */
   gh?: GhRunner;
   now?: Date;
-  /** 관련 레포 탐지 캐시를 무시한다 */
+  /** 관련 레포 탐지 캐시와 코드 검색 결과 캐시를 무시한다 */
   refresh?: boolean;
   codeGraphDbPath?: string;
   /** copy-drift의 co-change 조회. 없으면 그 경로만 건너뛴다 */
@@ -103,6 +104,12 @@ export interface CollectOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+export interface UnresolvedRepoEntry {
+  repo: string;
+  /** gh가 돌려준 실패 문구 */
+  detail: string;
+}
+
 export interface CollectResult {
   version: 1;
   base: string;
@@ -112,6 +119,11 @@ export interface CollectResult {
   org: string | null;
   backendUsed: SearchBackendKind;
   relatedRepos: string[];
+  /**
+   * GitHub에서 조회가 안 돼 관련 레포에서 뺀 언급이다. 하네스 문서에 `owner/name` 꼴로 적혀 있었다.
+   * 없는 레포와 볼 권한이 없는 비공개 레포가 섞여 있다
+   */
+  unresolvedRepos: UnresolvedRepoEntry[];
   /** 역방향 검색에 실제로 넘긴 레포. 조직 전체를 찾을 땐 `owner/*`가 들어 있다 */
   searchedRepos: string[];
   identifiers: Identifier[];
@@ -237,6 +249,18 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
   const org = found?.org ?? null;
   const repo = found ? `${found.self.owner}/${found.self.name}` : basename(repoRoot);
   const relatedRepos = found?.relatedRepos.map((r) => `${r.owner}/${r.name}`) ?? [];
+  const unresolvedRepos: UnresolvedRepoEntry[] =
+    found?.unresolvedRepos.map((r) => ({ repo: `${r.owner}/${r.name}`, detail: r.detail })) ?? [];
+  for (const u of unresolvedRepos) {
+    limitations.push(
+      `${u.repo}는 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺐다. 없는 레포거나 볼 권한이 없는 비공개 레포다 (${u.detail}). 권한을 받았으면 1시간 안에 다시 확인한다. 바로 넣으려면 gestalt.json relatedRepos에 적는다`,
+    );
+  }
+  for (const f of found?.lookupFailures ?? []) {
+    limitations.push(
+      `${f.owner}/${f.name} 기본 브랜치를 조회하지 못해 main으로 두고 진행했다 (${f.detail})`,
+    );
+  }
 
   const repoDirs = parseRepoDirs(opts.repoDirs ?? [], org).filter((d) => d.repo !== repo);
 
@@ -315,6 +339,7 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
   let searchedRepos: string[] = [];
   let backward: BackwardSearchResult | undefined;
   let adapter: GithubCodeSearchAdapter | undefined;
+  let searchCache: CodeSearchResultCache | undefined;
 
   if (detectors.identifiers.status === 'skipped') {
     skip('backwardSearch', '식별자를 뽑지 못했다');
@@ -323,7 +348,17 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
   } else {
     let backend: CodeSearchBackend;
     if (opts.backend === 'github' && found && org !== null) {
-      adapter = new GithubCodeSearchAdapter({ owner: org, selfRepo: repo, gh, sleep: opts.sleep });
+      const cacheNow = () => opts.now?.getTime() ?? Date.now();
+      searchCache = opts.refresh
+        ? new CodeSearchResultCache(SEARCH_CACHE_TTL_MS, cacheNow)
+        : CodeSearchResultCache.load(repoRoot, cacheNow);
+      adapter = new GithubCodeSearchAdapter({
+        owner: org,
+        selfRepo: repo,
+        gh,
+        sleep: opts.sleep,
+        cache: searchCache,
+      });
       // 관련 레포는 로컬 클론에서 찾고 GitHub 코드 검색(분당 10회)은 클론으로 못 덮는 자리에만 쓴다
       const cloneBase = opts.cloneRoot ?? defaultCloneRoot();
       // 이 워크트리의 쓴 시각을 먼저 갱신한다. 정리를 먼저 돌리면 오래 묵은 자기 클론을 지우고
@@ -370,6 +405,15 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
     } catch (e) {
       skip('backwardSearch', errorMessage(e));
     }
+    if (searchCache) {
+      try {
+        searchCache.save(repoRoot);
+      } catch (e) {
+        limitations.push(
+          `코드 검색 결과를 남기지 못했다. 다시 부르면 처음 질의부터 보낸다: ${errorMessage(e)}`,
+        );
+      }
+    }
     const scopedRepos = searchedRepos.filter((r) => !isOrgWildcard(r));
     if (backward && onlyOrgWideRateLimited(adapter?.blocked, backward.skipped, scopedRepos)) {
       // 관련 레포는 전부 찾았고 한도 때문에 조직 전체 검색만 덜 봤다. 막힘으로 올리면 이름이 수십 개인
@@ -408,6 +452,7 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
     org,
     backendUsed,
     relatedRepos,
+    unresolvedRepos,
     searchedRepos,
     identifiers,
     candidates,

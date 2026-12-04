@@ -80,9 +80,18 @@ export interface RelatedRepo {
   lastDetectedAt: Date | null;
 }
 
+/** GitHub에서 조회가 안 돼 관련 레포에서 뺀 언급이다. 하네스 문서에 `owner/name` 꼴로 적혀 있었다 */
+export interface UnresolvedRepo {
+  owner: string;
+  name: string;
+  /** gh 실패 출력의 첫 줄 */
+  detail: string;
+}
+
 // DetectionCache
 export interface DetectionCache {
   relatedRepos: RelatedRepo[];
+  unresolvedRepos: UnresolvedRepo[];
   identifiers: Identifier[];
   harnessDocsHash: string;
   expiresAt: Date;

@@ -934,7 +934,7 @@ export function createCli(): Command {
       (value: string, previous: string[]) => [...previous, value],
       [] as string[],
     )
-    .option('--refresh', '관련 레포 탐지 캐시를 무시한다')
+    .option('--refresh', '관련 레포 탐지 캐시와 코드 검색 결과 캐시를 무시한다')
     .option('--json', 'stdout에 JSON만')
     .action((o) => harnessRefsCollectCommand(o));
 

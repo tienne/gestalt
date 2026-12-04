@@ -9,8 +9,10 @@
  * 코드 검색은 분당 10회다. 403을 맞고 나서 멈추면 그 뒤 1분이 통째로 막히므로 시작할 때
  * `gh api rate_limit`(한도에서 안 빠진다)으로 남은 횟수를 읽고 그만큼만 보낸다. 다 쓰면 남은 질의가
  * 다음 창 하나로 끝나고 1분 안에 풀릴 때만 한 번 기다린다. 그보다 길게 기다리면 리뷰가 멈춘다.
+ * 결과 캐시를 받으면 받아 둔 질의는 한도를 안 쓰고 캐시에서 꺼낸다. 멈춘 뒤 다시 부르면 남은 질의부터 보낸다.
  */
 import type { GhRunner } from '../review-loop/fetch.js';
+import { SEARCH_CACHE_TTL_MS, type CodeSearchResultCache } from './code-search-cache.js';
 import {
   createGithubSearchBackend,
   GH_SEARCH_LIMITATIONS,
@@ -45,6 +47,8 @@ export interface GithubCodeSearchOptions {
   /** 테스트에서 실제로 자지 않게 바꾼다 */
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** 받은 결과를 남기고 다시 꺼내 쓰는 자리. 없으면 매번 보낸다 */
+  cache?: CodeSearchResultCache;
 }
 
 export interface RateLimitWindow {
@@ -133,10 +137,13 @@ export class GithubCodeSearchAdapter implements CodeSearchBackend {
   private readonly gh: GhRunner | undefined;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly now: () => number;
+  private readonly cache: CodeSearchResultCache | undefined;
   private window: RateLimitWindow | null = null;
   private waited = false;
   private planned: number | null = null;
   private searched = 0;
+  /** searched 가운데 캐시에서 꺼낸 질의 */
+  private reused = 0;
   private skippedQueries = 0;
 
   constructor(opts: GithubCodeSearchOptions) {
@@ -147,6 +154,7 @@ export class GithubCodeSearchAdapter implements CodeSearchBackend {
     this.gh = opts.gh;
     this.sleep = opts.sleep ?? realSleep;
     this.now = opts.now ?? Date.now;
+    this.cache = opts.cache;
   }
 
   plan(queryRepos: string[][]): void {
@@ -186,9 +194,16 @@ export class GithubCodeSearchAdapter implements CodeSearchBackend {
     }
 
     const total = this.planned === null ? '' : `/${this.planned}`;
+    const progress =
+      this.reused > 0
+        ? `질의 ${this.searched}${total}개를 보고 멈췄다(앞선 호출에서 받아 둔 ${this.reused}개 포함)`
+        : `질의 ${this.searched}${total}개를 보내고 멈췄다`;
+    const resume = this.cache
+      ? ` 다시 부르면 받아 둔 결과는 ${SEARCH_CACHE_TTL_MS / 60_000}분 동안 다시 안 보내고 남은 질의부터 보낸다.`
+      : '';
     this.blocked = {
       reason: 'rateLimited',
-      detail: `코드 검색 한도(${this.window.limit}회)를 다 써서 질의 ${this.searched}${total}개를 보내고 멈췄다. 한도가 다시 차는 시각: ${new Date(this.window.resetAt).toISOString()}`,
+      detail: `코드 검색 한도(${this.window.limit}회)를 다 써서 ${progress}.${resume} 한도가 다시 차는 시각: ${new Date(this.window.resetAt).toISOString()}`,
     };
     return false;
   }
@@ -205,9 +220,19 @@ export class GithubCodeSearchAdapter implements CodeSearchBackend {
     const result: SearchResult = { hits: [], skipped: [] };
     if (identifier === '' || repos.length === 0) return result;
 
+    const query = buildQuery(identifier, opts);
+    // 막힌 뒤에도 받아 둔 질의는 꺼내 쓴다. 한도를 안 쓴다
+    const cached = this.owner === null ? null : (this.cache?.get(this.owner, query) ?? null);
+    if (cached) {
+      this.searched++;
+      this.reused++;
+      result.hits = this.filterHits(cached, identifier, repos, opts);
+      return result;
+    }
+
     if (!this.blocked && (await this.takeBudget())) {
       if (this.window) this.window.remaining--;
-      const outcome = this.backend.search(buildQuery(identifier, opts), {
+      const outcome = this.backend.search(query, {
         owner: this.owner,
         limit: GH_SEARCH_MAX_LIMIT,
       });
@@ -215,6 +240,7 @@ export class GithubCodeSearchAdapter implements CodeSearchBackend {
         this.blocked = { reason: outcome.reason, detail: outcome.detail };
       } else {
         this.searched++;
+        if (this.owner !== null) this.cache?.set(this.owner, query, outcome.hits);
         result.hits = this.filterHits(outcome.hits, identifier, repos, opts);
         return result;
       }

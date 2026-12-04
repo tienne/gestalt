@@ -24,8 +24,9 @@ stdout은 JSON 한 줄이고 종료 코드가 1이면 인자를 잘못 준 것�
 | `noGitHubRemote` | GitHub 원격이 없어 레포 간 검사를 못 함 |
 | `referenceCheckSkipped` | 레포 간 참조 검사를 전부 또는 일부 못 봤음 |
 | `backwardSearchCoverage` | 역방향 검색 질의를 몇 개 계획했고(`planned`) 몇 개를 다 봤는지(`searched`). `orgWide`는 조직 전체 검색만 따로 센 값입니다 |
+| `unresolvedRepos` | 관련 레포에서 뺀 언급. 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회가 안 된 것입니다(`repo`, `detail`) |
 
-**막힘이 있으면 사용자에게 묻습니다.** `referenceCheckSkipped`가 `true`이거나 `lookupBlocked`가 비어 있지 않거나 `noGitHubRemote`가 `true`면 3단계 전에 멈추고 묻습니다. 막힌 이유(`reason`)를 한 줄로 알리고 둘 중 하나를 고르게 합니다. `reason`이 `rateLimited`면 `backwardSearchCoverage`로 얼마나 봤는지(질의 `searched`/`planned`개)를 같은 줄에 붙입니다. 다시 돌려도 한도는 분당 10회씩만 차서, 남은 질의가 많으면 기다려도 한 번에 안 끝난다는 걸 사용자가 보고 고르게 합니다.
+**막힘이 있으면 사용자에게 묻습니다.** `referenceCheckSkipped`가 `true`이거나 `lookupBlocked`가 비어 있지 않거나 `noGitHubRemote`가 `true`면 3단계 전에 멈추고 묻습니다. 막힌 이유(`reason`)를 한 줄로 알리고 둘 중 하나를 고르게 합니다. `reason`이 `rateLimited`면 `backwardSearchCoverage`로 얼마나 봤는지(질의 `searched`/`planned`개)를 같은 줄에 붙입니다. 받아 둔 검색 결과는 레포의 `.gestalt/`에 60분 동안 남아서 한도가 찬 뒤 다시 부르면 남은 질의부터 보냅니다. 한도는 분당 10회씩만 차니까 남은 질의가 많으면 몇 번 더 불러야 끝난다는 걸 사용자가 보고 고르게 합니다.
 
 1. **기다린다.** 로그인이나 권한, 속도 제한을 풀고 다시 부르게 하고 여기서 멈춥니다.
 2. **참조 검사만 비워둔 채 진행한다.** 3단계로 넘어갑니다. 스크립트가 못 본 레포 간 참조는 이번 리뷰가 안 본 채로 남습니다.
@@ -39,6 +40,12 @@ gestalt review-loop rounds --pr <번호>       # 로컬 PR이나 PR 없는 브�
 응답의 `noRemoteChoice`가 `proceedWithoutRefs`면 질문을 건너뛰고 그 답을 그대로 씁니다. '기다린다'는 재사용하지 않습니다. 기다리겠다던 사용자가 다시 불렀다는 것이 새 답이 필요하다는 신호입니다. 조회 막힘(`lookupBlocked`)은 원인이 풀릴 수 있어서 라운드마다 다시 묻습니다. 사용자의 답은 4.7단계 이벤트 결정에서 `gestalt review-loop approve-gate --record`에 `--user-choice`로 넘겨 라운드 기록에 남깁니다.
 
 **조직 전체 검색을 덜 본 것은 막힘이 아닙니다.** 관련 레포를 전부 찾았는데 한도 때문에 조직 전체 검색만 덜 봤으면 CLI가 `lookupBlocked`에 올리지 않고 `limitations`에 "조직 전체 검색은 질의 N/M개만 봤다"를 남깁니다. 묻지 않고 진행하되, `backwardSearchCoverage.orgWide`의 `searched`가 `planned`보다 작으면 [결과 표시](../SKILL.md#결과-표시)의 **판정** 줄 아래에 그 수치를 한 줄로 남깁니다. 관련 레포 목록 밖은 그만큼 안 봤다는 뜻이라 조용히 빠지면 안 됩니다.
+
+**조회 안 되는 언급도 막힘이 아닙니다.** 하네스 문서의 경로(`acme/chart` 같은)가 레포 이름처럼 읽혔는데 GitHub에 그런 레포가 없으면 CLI가 관련 레포에서 빼고 `unresolvedRepos`와 `limitations`에 남깁니다. 없는 레포를 클론하려다 실패하면 그 질의가 전부 코드 검색으로 넘어가 한도를 먼저 써 버려서 뺍니다. 묻지 않고 진행하되 `unresolvedRepos`가 비어 있지 않으면 [결과 표시](../SKILL.md#결과-표시)의 **판정** 줄 아래에 레포 이름을 한 줄로 남깁니다. 볼 권한이 없는 비공개 레포도 GitHub이 같은 답을 줘서 둘을 못 가립니다. 같은 줄에는 권한을 받았으면 1시간 안에 다시 확인한다고 적습니다. 바로 넣으려면 `gestalt.json`의 `relatedRepos`에 적으면 된다는 것도 같은 줄에 적습니다.
+
+```
+GitHub에서 조회가 안 돼 관련 레포에서 뺐어요: <repo를 쉼표로>. 권한을 받았으면 1시간 안에 다시 확인해요. 바로 넣으려면 gestalt.json relatedRepos에 적어 주세요
+```
 
 **비워둔 채 진행하면 리포트에 그 사실을 남깁니다.** [결과 표시](../SKILL.md#결과-표시)의 **판정** 줄 아래 한 줄입니다. 조용히 빠지면 사용자는 다른 레포 참조까지 봤다고 여깁니다. 이 상태의 라운드는 approve를 낼 수 없는 라운드가 되고 그 판정은 4.7단계 이벤트 결정이 `approve-gate`로 합니다.
 

@@ -3,15 +3,22 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { log } from '#core/core/log.js';
+import { failureText } from './github-backend.js';
 import { isHarnessPath } from './identifiers.js';
-import type { DetectionCache, Identifier, RelatedRepo } from './types.js';
+import type { DetectionCache, Identifier, RelatedRepo, UnresolvedRepo } from './types.js';
 import { resolveRemoteUrl } from './remote-url.js';
 
 export { isHarnessPath };
 
 export const DETECTION_CACHE_PATH = join('.gestalt', 'harness-refs-cache.json');
 export const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const CACHE_VERSION = 1;
+/**
+ * 권한 없는 비공개 레포도 없는 레포와 같이 빠지므로 권한을 받은 뒤 하루씩 기다리지 않게 짧게 둔다.
+ * 기본 브랜치 조회가 실패한 탐지도 이 값을 쓴다. 그 실패는 다시 탐지할 때만 limitations에 남아서다
+ */
+export const UNRESOLVED_CACHE_TTL_MS = 60 * 60 * 1000;
+// 2: unresolvedRepos를 더했다. 1에는 조회 안 되는 레포가 관련 레포로 남아 있을 수 있어 버린다
+const CACHE_VERSION = 2;
 
 export interface RepoRef {
   owner: string;
@@ -47,6 +54,13 @@ export interface DetectRelatedReposOptions {
   refresh?: boolean;
 }
 
+export interface BranchLookupFailure {
+  owner: string;
+  name: string;
+  /** gh 실패 출력의 첫 줄 */
+  detail: string;
+}
+
 export type RelatedRepoDetection =
   | { noGitHubRemote: true; reason: string }
   | {
@@ -54,6 +68,13 @@ export type RelatedRepoDetection =
       org: string;
       self: RepoRef;
       relatedRepos: RelatedRepo[];
+      /** GitHub에서 조회가 안 돼 관련 레포에서 뺀 언급이다. 하네스 문서에 `owner/name` 꼴로 적혀 있었다 */
+      unresolvedRepos: UnresolvedRepo[];
+      /**
+       * 이번 탐지에서 기본 브랜치를 못 읽어 main으로 둔 레포. 캐시에는 안 남긴다. gh 문구가 바뀌어
+       * 없는 레포 판정이 빗나가면 여기로 드러난다
+       */
+      lookupFailures: BranchLookupFailure[];
       identifiers: Identifier[];
       fromCache: boolean;
       cache: DetectionCache;
@@ -85,33 +106,58 @@ export function detectRelatedRepos(
   const cached = opts.refresh ? null : readDetectionCache(repoRoot);
   if (cached && cached.selfRepo === repoKey(self) && isCacheFresh(cached, hash, now)) {
     const autoRepos = cached.relatedRepos.filter((r) => r.discoveredBy !== 'config');
-    const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now, cached.relatedRepos);
+    const lookupFailures: BranchLookupFailure[] = [];
+    const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now, lookupFailures, {
+      previous: cached.relatedRepos,
+    });
+    const unresolvedRepos = withoutRelated(cached.unresolvedRepos, relatedRepos);
     return {
       noGitHubRemote: false,
       org: self.owner,
       self,
       relatedRepos,
+      unresolvedRepos,
+      lookupFailures,
       identifiers: cached.identifiers,
       fromCache: true,
-      cache: { ...cached, relatedRepos },
+      cache: { ...cached, relatedRepos, unresolvedRepos },
     };
   }
 
   const mentioned = findForwardMentions(repoRoot, self.owner, inputs, {
     resolvePackageRepository: opts.resolvePackageRepository ?? defaultPackageRepositoryResolver,
   });
-  const autoRepos = mentioned
-    .filter((r) => !sameRepo(r, self))
-    .map((r) => toRelatedRepo(r, 'forwardMention', gh, now));
-  const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now);
+  const autoRepos: RelatedRepo[] = [];
+  const unresolved: UnresolvedRepo[] = [];
+  const lookupFailures: BranchLookupFailure[] = [];
+  for (const r of mentioned.filter((m) => !sameRepo(m, self))) {
+    // 문서 속 경로(`acme/chart` 같은 디렉토리)도 owner/repo 꼴이라 언급으로 잡힌다. 그대로 두면 클론을
+    // 못 받아 그 몫의 질의가 전부 GitHub 코드 검색으로 넘어가고 한도를 다 쓴다
+    const lookup = lookupDefaultBranch(gh, r);
+    if (lookup.missing) {
+      unresolved.push({ owner: r.owner, name: r.name, detail: lookup.detail });
+      continue;
+    }
+    if (lookup.failure)
+      lookupFailures.push({ owner: r.owner, name: r.name, detail: lookup.failure });
+    autoRepos.push(toRelatedRepo(r, 'forwardMention', lookup.branch, now));
+  }
+  const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now, lookupFailures);
+  const unresolvedRepos = withoutRelated(unresolved, relatedRepos);
   const identifiers =
     opts.extractIdentifiers?.({ repoRoot, harnessDocs: inputs.harnessDocs }) ?? [];
 
+  const baseTtl = opts.ttlMs ?? DEFAULT_CACHE_TTL_MS;
+  const ttlMs =
+    unresolvedRepos.length > 0 || lookupFailures.length > 0
+      ? Math.min(baseTtl, UNRESOLVED_CACHE_TTL_MS)
+      : baseTtl;
   const cache: DetectionCache = {
     relatedRepos,
+    unresolvedRepos,
     identifiers,
     harnessDocsHash: hash,
-    expiresAt: new Date(now.getTime() + (opts.ttlMs ?? DEFAULT_CACHE_TTL_MS)),
+    expiresAt: new Date(now.getTime() + ttlMs),
   };
   writeDetectionCache(repoRoot, cache, self);
 
@@ -120,6 +166,8 @@ export function detectRelatedRepos(
     org: self.owner,
     self,
     relatedRepos,
+    unresolvedRepos,
+    lookupFailures,
     identifiers,
     fromCache: false,
     cache,
@@ -416,37 +464,58 @@ function normalizeConfigRepos(entries: ReadonlyArray<string | RepoRef>): RepoRef
   return dedupeRepos(out);
 }
 
-function resolveDefaultBranch(gh: GhRunner, repo: RepoRef): string {
+type BranchLookup =
+  | { missing: false; branch: string; failure?: string }
+  | { missing: true; detail: string };
+
+const REPO_NOT_FOUND_RE = /could not resolve to a repository/i;
+
+// 없는 레포는 404가 아니라 GraphQL의 "Could not resolve to a Repository"로 온다. 볼 권한이 없는 비공개
+// 레포도 같은 문구라 둘은 못 가른다. 그 밖의 실패(로그인, 한도, 네트워크)는 레포가 있을 수 있어 main으로 둔다
+function lookupDefaultBranch(gh: GhRunner, repo: RepoRef): BranchLookup {
+  const slug = `${repo.owner}/${repo.name}`;
   try {
     const out = gh([
       'repo',
       'view',
-      `${repo.owner}/${repo.name}`,
+      slug,
       '--json',
       'defaultBranchRef',
       '-q',
       '.defaultBranchRef.name',
     ]).trim();
-    if (out) return out;
+    if (out) return { missing: false, branch: out };
   } catch (e) {
-    log(`[harness-review] ${repo.owner}/${repo.name} 기본 브랜치 조회 실패, main으로 둔다:`, e);
+    const text = failureText(e);
+    if (REPO_NOT_FOUND_RE.test(text)) {
+      const line = text.split('\n').find((l) => REPO_NOT_FOUND_RE.test(l)) ?? '';
+      return { missing: true, detail: line.trim() };
+    }
+    log(`[harness-review] ${slug} 기본 브랜치 조회 실패, main으로 둔다:`, e);
+    const first = text.split('\n').find((l) => l.trim() !== '') ?? '';
+    return { missing: false, branch: 'main', failure: first.trim() };
   }
-  return 'main';
+  return { missing: false, branch: 'main', failure: '기본 브랜치 이름이 비어 있다' };
 }
 
 function toRelatedRepo(
   repo: RepoRef,
   discoveredBy: RelatedRepo['discoveredBy'],
-  gh: GhRunner,
+  defaultBranch: string,
   now: Date,
 ): RelatedRepo {
   return {
     owner: repo.owner,
     name: repo.name,
     discoveredBy,
-    defaultBranch: resolveDefaultBranch(gh, repo),
+    defaultBranch,
     lastDetectedAt: now,
   };
+}
+
+// 설정에 적은 레포는 조회가 안 돼도 관련 레포로 남으니 뺀 목록에서도 지운다
+function withoutRelated(unresolved: UnresolvedRepo[], related: RelatedRepo[]): UnresolvedRepo[] {
+  return unresolved.filter((u) => !related.some((r) => sameRepo(r, u)));
 }
 
 // 자동 탐지와 설정 양쪽에 있는 레포는 자동 탐지 쪽을 남긴다. 설정은 목록을 늘리기만 한다.
@@ -456,16 +525,26 @@ function mergeRepos(
   self: RepoRef,
   gh: GhRunner,
   now: Date,
-  previous: RelatedRepo[] = [],
+  failures: BranchLookupFailure[],
+  { previous = [] }: { previous?: RelatedRepo[] } = {},
 ): RelatedRepo[] {
   const merged = [...autoRepos];
   const keys = new Set(autoRepos.map(repoKey));
   for (const r of configRepos) {
     if (sameRepo(r, self) || keys.has(repoKey(r))) continue;
     keys.add(repoKey(r));
-    // 캐시에 이미 있던 설정 레포는 기본 브랜치를 다시 묻지 않는다.
+    // 캐시에 이미 있던 설정 레포는 기본 브랜치를 다시 묻지 않는다. 설정은 사람이 적은 목록이라
+    // 조회가 안 돼도 빼지 않는다
     const known = previous.find((p) => p.discoveredBy === 'config' && sameRepo(p, r));
-    merged.push(known ?? toRelatedRepo(r, 'config', gh, now));
+    if (known) {
+      merged.push(known);
+    } else {
+      const lookup = lookupDefaultBranch(gh, r);
+      if (!lookup.missing && lookup.failure) {
+        failures.push({ owner: r.owner, name: r.name, detail: lookup.failure });
+      }
+      merged.push(toRelatedRepo(r, 'config', lookup.missing ? 'main' : lookup.branch, now));
+    }
   }
   return merged;
 }
@@ -503,6 +582,9 @@ export function readDetectionCache(repoRoot: string): StoredDetectionCache | nul
       ...(r as unknown as RelatedRepo),
       lastDetectedAt: typeof r.lastDetectedAt === 'string' ? new Date(r.lastDetectedAt) : null,
     })),
+    unresolvedRepos: Array.isArray(json.unresolvedRepos)
+      ? (json.unresolvedRepos as UnresolvedRepo[])
+      : [],
   };
 }
 

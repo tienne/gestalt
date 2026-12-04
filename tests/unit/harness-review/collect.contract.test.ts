@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import {
   parseRepoDirs,
   type CollectResult,
 } from '#engine/harness-review/collect.js';
+import { SEARCH_CACHE_TTL_MS } from '#engine/harness-review/code-search-cache.js';
 import { GithubCodeSearchAdapter, orgWildcard } from '#engine/harness-review/github-code-search.js';
 import { worktreeCloneRoot } from '#engine/harness-review/related-clones.js';
 import { DETECTION_CACHE_PATH } from '#engine/harness-review/related-repos.js';
@@ -38,7 +39,8 @@ function crossRepoCount(r: CollectResult): number {
 /**
  * fixture 레포는 만들 때마다 git 커밋을 여럿 쌓아서 케이스마다 새로 만들면 느리다. 파일 전체가 시나리오마다
  * 한 벌을 같이 쓰고 레포에 워크트리를 붙이는 케이스만 따로 만든다.
- * 수집이 레포에 남기는 건 관련 레포 탐지 캐시뿐이라 케이스가 끝날 때마다 지워 캐시 없는 상태에서 시작하게 한다
+ * 수집이 레포에 남기는 건 `.gestalt/` 아래 캐시 둘(관련 레포 탐지, 코드 검색 결과)뿐이라 케이스가 끝날 때마다
+ * 디렉토리째 지워 캐시 없는 상태에서 시작하게 한다
  */
 let isolated: IsolatedScenario;
 let receiveOnly: ReceiveOnlyScenario;
@@ -194,6 +196,10 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     resetInSec: number;
     cloneFails?: boolean;
     ownFixture?: boolean;
+    /** gh repo view가 레포를 못 찾는 레포 */
+    missingRepos?: string[];
+    /** gh repo view가 레포 존재와 무관한 이유로 실패하는 레포 */
+    failingRepos?: string[];
   }) {
     const s = opts.ownFixture ? buildReceiveOnlyOrg() : receiveOnly;
     const caller = s.org.repos[s.caller.repo]!;
@@ -212,7 +218,17 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
         searches.push(args[2]!);
         return '[]';
       }
-      if (args[0] === 'repo' && args[1] === 'view') return 'main\n';
+      if (args[0] === 'repo' && args[1] === 'view') {
+        if (opts.missingRepos?.includes(args[2]!)) {
+          throw Object.assign(new Error('x'), {
+            stderr: `GraphQL: Could not resolve to a Repository with the name '${args[2]}'. (repository)`,
+          });
+        }
+        if (opts.failingRepos?.includes(args[2]!)) {
+          throw Object.assign(new Error('x'), { stderr: 'API rate limit exceeded for user ID 1.' });
+        }
+        return 'main\n';
+      }
       if (args[0] === 'repo' && args[1] === 'clone') {
         clones.push(args[2]!);
         if (opts.cloneFails) throw Object.assign(new Error('x'), { stderr: 'HTTP 404' });
@@ -223,7 +239,7 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
       }
       throw new Error('not found');
     };
-    const run = (repoRoot = s.org.repos[s.receiver]!.root) =>
+    const run = (repoRoot = s.org.repos[s.receiver]!.root, refresh = false, now?: Date) =>
       collectReferenceCandidates({
         repoRoot,
         base: s.rename.baseSha,
@@ -232,6 +248,8 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
         extraRepos: ['acme/acme-app'],
         cloneRoot,
         gh,
+        refresh,
+        ...(now ? { now } : {}),
         sleep: async () => {},
       });
     return { s, run, searches, clones, cloneRoot };
@@ -299,6 +317,86 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     expect(result.limitations).toContainEqual(
       expect.stringMatching(/^조직 전체 검색은 질의 0\/\d+개만 봤다\. 관련 레포는 전부 찾았다/),
     );
+  });
+
+  it('하네스 문서의 경로가 레포처럼 읽혀도 GitHub에서 조회가 안 되면 관련 레포에서 빼고 클론도 안 받는다', async () => {
+    const { s, run, clones, searches } = setup({
+      remaining: 0,
+      resetInSec: 600,
+      ownFixture: true,
+      missingRepos: ['acme/chart'],
+    });
+    const receiver = s.org.repos[s.receiver]!.root;
+    writeFileSync(join(receiver, 'CLAUDE.md'), '차트 코드는 `acme/chart` 디렉토리에 있다.\n');
+    const result = await run(receiver);
+
+    expect(result.relatedRepos).toEqual(['acme/acme-app']);
+    expect(result.unresolvedRepos).toEqual([
+      {
+        repo: 'acme/chart',
+        detail:
+          "GraphQL: Could not resolve to a Repository with the name 'acme/chart'. (repository)",
+      },
+    ]);
+    expect(result.limitations).toContainEqual(
+      expect.stringMatching(
+        /^acme\/chart는 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아/,
+      ),
+    );
+    expect(clones).toEqual(['acme/acme-app']);
+    expect(searches).toEqual([]);
+    expect(result.lookupBlocked).toEqual([]);
+    expect(result.referenceCheckSkipped).toBe(false);
+  });
+
+  it('기본 브랜치를 못 읽어 main으로 둔 레포는 실패 문구와 함께 limitations에 남긴다', async () => {
+    const { s, run } = setup({
+      remaining: 0,
+      resetInSec: 600,
+      ownFixture: true,
+      failingRepos: ['acme/acme-app'],
+    });
+    const result = await run(s.org.repos[s.receiver]!.root);
+
+    expect(result.relatedRepos).toEqual(['acme/acme-app']);
+    expect(result.unresolvedRepos).toEqual([]);
+    expect(result.limitations).toContainEqual(
+      'acme/acme-app 기본 브랜치를 조회하지 못해 main으로 두고 진행했다 (API rate limit exceeded for user ID 1.)',
+    );
+  });
+
+  it('한도에 걸려 멈춘 뒤 다시 부르면 받아 둔 질의는 다시 안 보내고 남은 질의부터 보낸다', async () => {
+    const { run, searches } = setup({ remaining: 1, resetInSec: 600, cloneFails: true });
+    const first = await run();
+    expect(first.lookupBlocked).toEqual([
+      expect.objectContaining({ source: 'backwardSearch', reason: 'rateLimited' }),
+    ]);
+    const sentFirst = searches.splice(0);
+    expect(sentFirst).toHaveLength(1);
+
+    const second = await run();
+    expect(searches).toHaveLength(1);
+    expect(sentFirst).not.toContain(searches[0]);
+    expect(second.backwardSearchCoverage!.searched).toBeGreaterThan(
+      first.backwardSearchCoverage!.searched,
+    );
+  });
+
+  it('받아 둔 검색 결과의 만료는 수집에 넘긴 시각을 따른다', async () => {
+    const { run, searches } = setup({ remaining: 1, resetInSec: 600, cloneFails: true });
+    const t0 = new Date();
+    await run(undefined, false, t0);
+    await run(undefined, false, new Date(t0.getTime() + SEARCH_CACHE_TTL_MS));
+    expect(searches).toHaveLength(2);
+    expect(searches[1]).toBe(searches[0]);
+  });
+
+  it('refresh를 주면 받아 둔 검색 결과를 안 쓰고 처음 질의부터 보낸다', async () => {
+    const { run, searches } = setup({ remaining: 1, resetInSec: 600, cloneFails: true });
+    await run();
+    await run(undefined, true);
+    expect(searches).toHaveLength(2);
+    expect(searches[1]).toBe(searches[0]);
   });
 
   it('클론을 못 받은 관련 레포가 한도에 걸리면 지금처럼 조회 막힘으로 올린다', async () => {

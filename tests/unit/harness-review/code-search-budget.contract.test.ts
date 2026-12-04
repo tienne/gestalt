@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { backwardSearch } from '#engine/harness-review/backward-search.js';
+import {
+  CodeSearchResultCache,
+  SEARCH_CACHE_PATH,
+  SEARCH_CACHE_TTL_MS,
+} from '#engine/harness-review/code-search-cache.js';
 import { GithubCodeSearchAdapter, orgWildcard } from '#engine/harness-review/github-code-search.js';
 import { HybridSearchBackend } from '#engine/harness-review/hybrid-search.js';
 import {
@@ -40,15 +47,20 @@ function fakeGh(windows: string[], queries: string[], hits = '[]'): GhRunner {
   };
 }
 
-function adapterWith(gh: GhRunner, sleeps: number[] = []): GithubCodeSearchAdapter {
+function adapterWith(
+  gh: GhRunner,
+  sleeps: number[] = [],
+  extra: { cache?: CodeSearchResultCache; now?: () => number } = {},
+): GithubCodeSearchAdapter {
   return new GithubCodeSearchAdapter({
     owner: 'acme',
     selfRepo: 'acme/design',
     gh,
-    now: () => NOW,
+    now: extra.now ?? (() => NOW),
     sleep: async (ms) => {
       sleeps.push(ms);
     },
+    cache: extra.cache,
   });
 }
 
@@ -113,6 +125,81 @@ describe('GithubCodeSearchAdapter 한도 예산', () => {
     const adapter = adapterWith(fakeGh([rateLimitJson(10, 60)], queries));
     await adapter.search('사용 방법', ['acme/kb'], { requireAlso: 'design' });
     expect(queries).toEqual(['"사용 방법" "design"']);
+  });
+});
+
+describe('GithubCodeSearchAdapter 결과 캐시', () => {
+  const kbHit = JSON.stringify([
+    {
+      path: 'skills/x/SKILL.md',
+      repository: { nameWithOwner: 'acme/kb' },
+      textMatches: [{ fragment: 'use term-0' }],
+    },
+  ]);
+
+  it('한도에 걸려 멈춘 뒤 다시 부르면 받아 둔 질의는 안 보내고 남은 질의부터 보낸다', async () => {
+    const cache = new CodeSearchResultCache();
+    const terms = Array.from({ length: 5 }, (_, i) => `term-${i}`);
+
+    const firstQueries: string[] = [];
+    const first = adapterWith(fakeGh([rateLimitJson(2, 120)], firstQueries, kbHit), [], { cache });
+    first.plan(terms.map(() => WILD));
+    for (const t of terms) await first.search(t, WILD);
+    expect(firstQueries).toEqual(['"term-0"', '"term-1"']);
+    expect(first.blocked?.detail).toContain('남은 질의부터 보낸다');
+
+    const secondQueries: string[] = [];
+    const second = adapterWith(fakeGh([rateLimitJson(2, 120)], secondQueries, kbHit), [], {
+      cache,
+    });
+    second.plan(terms.map(() => WILD));
+    const results = [];
+    for (const t of terms) results.push(await second.search(t, WILD));
+
+    expect(secondQueries).toEqual(['"term-2"', '"term-3"']);
+    expect(results[0]!.hits.map((h) => h.repo)).toEqual(['acme/kb']);
+    expect(second.counts()).toEqual({ githubSearch: { searched: 4, skipped: 1 } });
+    expect(second.blocked?.detail).toContain(
+      '질의 4/5개를 보고 멈췄다(앞선 호출에서 받아 둔 2개 포함)',
+    );
+  });
+
+  it('1시간이 지난 결과는 다시 보낸다', async () => {
+    let clock = NOW;
+    const cache = new CodeSearchResultCache(SEARCH_CACHE_TTL_MS, () => clock);
+    await adapterWith(fakeGh([rateLimitJson(10, 60)], []), [], { cache }).search('t', WILD);
+
+    clock = NOW + SEARCH_CACHE_TTL_MS;
+    const queries: string[] = [];
+    const later = adapterWith(fakeGh([rateLimitJson(10, 60)], queries), [], { cache });
+    await later.search('t', WILD);
+    expect(queries).toEqual(['"t"']);
+  });
+
+  it('파일로 남겼다가 읽어 쓰고 만료된 결과와 깨진 항목은 버린다', () => {
+    const repo = createFakeRepo({ name: 'design' });
+    let clock = NOW - SEARCH_CACHE_TTL_MS;
+    const cache = new CodeSearchResultCache(SEARCH_CACHE_TTL_MS, () => clock);
+    const hit = { repo: 'acme/kb', path: 'a.md', fragments: ['x'] };
+    cache.set('ACME', '"old"', [hit]);
+    clock = NOW;
+    cache.set('acme', '"new"', [hit]);
+    cache.save(repo.root);
+
+    const abs = join(repo.root, SEARCH_CACHE_PATH);
+    expect(statSync(abs).mode & 0o777).toBe(0o600);
+    const body = JSON.parse(readFileSync(abs, 'utf-8')) as { entries: unknown[] };
+    expect(body.entries).toHaveLength(1);
+    body.entries.push({ owner: 'acme', query: '"bad"', fetchedAt: NOW, hits: [{ repo: 1 }] });
+    writeFileSync(abs, JSON.stringify(body));
+
+    const loaded = CodeSearchResultCache.load(repo.root, () => NOW + 1_000);
+    expect(loaded.get('Acme', '"new"')).toEqual([hit]);
+    expect(loaded.get('acme', '"old"')).toBeNull();
+    expect(loaded.get('acme', '"bad"')).toBeNull();
+
+    writeFileSync(abs, '{broken');
+    expect(CodeSearchResultCache.load(repo.root, () => NOW).get('acme', '"new"')).toBeNull();
   });
 });
 
