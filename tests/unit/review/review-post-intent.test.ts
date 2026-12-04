@@ -46,16 +46,19 @@ describe('게시 의사를 밝혔으면 다시 묻지 않기', () => {
 
   it('로컬 PR의 approve 판정도 같은 기준으로 묻는다', () => {
     expect(confirm()).toMatch(
-      /판정이 `approve`인데 approve 명시도 켜진 `approveWhenNoBlocking`도 없으면 이렇게 묻습니다/,
+      /판정이 `approve`인데 approve 명시도 켜진 `approveWhenNoBlocking`도 없으면 묻습니다/,
     );
   });
 
   it('로컬 PR은 COMMENT로 내렸을 막힘이 있으면 기본값이 켜져 있어도 묻는다', () => {
     expect(confirm()).toMatch(
-      /켜진 `approveWhenNoBlocking`이 있어도 `--scope`가 `none`이고[^\n]*`COMMENT`로 내렸을 막힘[^\n]*같이 묻습니다/,
+      /`approveWhenNoBlocking`이 켜져 있어도 `--scope`가 `none`이고 이번 라운드에 막힘이 있으면 같이 묻습니다/,
     );
     expect(skill.body).toMatch(
-      /\| 로컬 PR인데 `approve-gate`가 `COMMENT`로 내렸을 막힘이 있는 라운드 \| `review_publish`는 그대로 부릅니다/,
+      /\| 로컬 PR이고 `--scope`가 `none`인데 이번 라운드에 위 막힘이 있을 때 \| `review_publish`는 그대로 부릅니다/,
+    );
+    expect(confirm()).toMatch(
+      /막힘은 조회 막힘, 원격 없는 레포, 연관 PR 미확정, 비워 둔 참조 검사입니다/,
     );
     expect(skill.body).toContain('(로컬 PR approve: <막힘 이유>인데 approve로 올렸어요)');
   });
