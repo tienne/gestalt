@@ -85,12 +85,13 @@ export class PlanningOrchestrator {
 
   start(
     spec: Spec,
-    opts: { codeGraphRepoRoot?: string; conductorPlan?: boolean } = {},
+    opts: { codeGraphRepoRoot?: string; conductorPlan?: boolean; cwd?: string } = {},
   ): Result<PassthroughStartResult, ExecuteError> {
     try {
       const session = this.sessionManager.create(spec, {
         codeGraphRepoRoot: opts.codeGraphRepoRoot,
         conductorPlan: opts.conductorPlan,
+        cwd: opts.cwd,
       });
 
       const executeContext = this.buildExecuteContext(spec, 1, []);

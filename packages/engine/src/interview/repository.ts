@@ -10,6 +10,7 @@ import type {
   CompressedContext,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
+import { readSessionOrigin } from '#core/utils/session-origin.js';
 import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 
 /**
@@ -68,12 +69,14 @@ export class InterviewSessionRepository {
     // 초기 상태 — SESSION_STARTED 이벤트에서 시작
     const firstEvent = events[0]!;
     const startPayload = firstEvent.payload as { topic: string; projectType: ProjectType };
+    const origin = readSessionOrigin(firstEvent.payload);
 
     const session: InterviewSession = {
       sessionId,
       topic: startPayload.topic ?? '',
       status: 'in_progress',
       projectType: startPayload.projectType ?? 'greenfield',
+      ...(Object.keys(origin).length > 0 ? { origin } : {}),
       rounds: [],
       resolutionScore: null,
       createdAt: firstEvent.timestamp,

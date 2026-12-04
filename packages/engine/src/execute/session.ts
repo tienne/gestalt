@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { real } from '#core/utils/parent-worktree.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { githubRepositoryName } from '../harness-review/related-repos.js';
 import { claimPlanDestination } from './plan-destination.js';
 import { randomUUID } from 'node:crypto';
@@ -112,8 +113,9 @@ export class ExecuteSessionManager {
 
   create(
     spec: Spec,
-    opts: { codeGraphRepoRoot?: string; conductorPlan?: boolean } = {},
+    opts: { codeGraphRepoRoot?: string; conductorPlan?: boolean; cwd?: string } = {},
   ): ExecuteSession {
+    const origin = resolveSessionOrigin(opts.cwd ?? opts.codeGraphRepoRoot);
     const root = opts.codeGraphRepoRoot ? resolve(opts.codeGraphRepoRoot) : undefined;
     const name = root ? githubRepositoryName(root) : undefined;
     const targetRepository = name && root ? { name, root } : undefined;
@@ -142,6 +144,7 @@ export class ExecuteSessionManager {
       humanGates: [],
       codeGraphRepoRoot: opts.codeGraphRepoRoot,
       targetRepository,
+      ...(Object.keys(origin).length > 0 ? { origin } : {}),
       ...(opts.conductorPlan ? { conductorPlan: true as const } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -156,6 +159,7 @@ export class ExecuteSessionManager {
       spec,
       codeGraphRepoRoot: opts.codeGraphRepoRoot,
       targetRepository,
+      ...origin,
       ...(opts.conductorPlan ? { conductorPlan: true as const } : {}),
     });
 
@@ -186,6 +190,7 @@ export class ExecuteSessionManager {
         codeGraphRepoRoot: cwd,
         preparedPlan: plan,
         targetRepository: { name: repo, root: cwd },
+        ...resolveSessionOrigin(cwd),
       });
     }
     const session = this.get(sessionId);

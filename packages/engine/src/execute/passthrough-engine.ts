@@ -140,7 +140,7 @@ export class PassthroughExecuteEngine {
 
   start(
     spec: Spec,
-    opts: { codeGraphRepoRoot?: string; conductorPlan?: boolean } = {},
+    opts: { codeGraphRepoRoot?: string; conductorPlan?: boolean; cwd?: string } = {},
   ): Result<PassthroughStartResult, ExecuteError> {
     return this.planningOrch.start(spec, opts);
   }

@@ -8,6 +8,7 @@ import { SpecExtractor } from './extractor.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import type { InterviewOptions } from '../interview/session.js';
 
 export class SpecGenerator {
@@ -89,6 +90,8 @@ export class SpecGenerator {
           goal: spec.goal,
           constraintCount: spec.constraints.length,
           criteriaCount: spec.acceptanceCriteria.length,
+          // 인터뷰가 남긴 자리를 이어받는다. 옛 인터뷰라 없으면 지금 자리를 남긴다
+          ...(session.origin ?? resolveSessionOrigin()),
         });
 
         return ok(spec);

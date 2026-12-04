@@ -7,6 +7,7 @@ import { type Result, ok, err } from '#core/core/result.js';
 import { specSchema } from './schema.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { INTERVIEW_SYSTEM_PROMPT, buildSpecPrompt } from '#core/llm/prompts.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import { mergeSystemPrompt, getActiveAgentNames } from '../agent/prompt-resolver.js';
@@ -134,6 +135,8 @@ export class PassthroughSpecGenerator {
         constraintCount: spec.constraints.length,
         criteriaCount: spec.acceptanceCriteria.length,
         source: 'passthrough',
+        // 인터뷰가 남긴 자리를 이어받는다. 옛 인터뷰라 없으면 지금 자리를 남긴다
+        ...(session.origin ?? resolveSessionOrigin()),
       });
 
       logger.info('spec.generated', {
@@ -182,6 +185,7 @@ export class PassthroughSpecGenerator {
         constraintCount: spec.constraints.length,
         criteriaCount: spec.acceptanceCriteria.length,
         source: 'text',
+        ...resolveSessionOrigin(),
       });
 
       logger.info('spec.generated', {
