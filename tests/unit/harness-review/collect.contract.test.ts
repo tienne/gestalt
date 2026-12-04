@@ -198,6 +198,8 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     ownFixture?: boolean;
     /** gh repo view가 레포를 못 찾는 레포 */
     missingRepos?: string[];
+    /** gh repo view가 레포 존재와 무관한 이유로 실패하는 레포 */
+    failingRepos?: string[];
   }) {
     const s = opts.ownFixture ? buildReceiveOnlyOrg() : receiveOnly;
     const caller = s.org.repos[s.caller.repo]!;
@@ -221,6 +223,9 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
           throw Object.assign(new Error('x'), {
             stderr: `GraphQL: Could not resolve to a Repository with the name '${args[2]}'. (repository)`,
           });
+        }
+        if (opts.failingRepos?.includes(args[2]!)) {
+          throw Object.assign(new Error('x'), { stderr: 'API rate limit exceeded for user ID 1.' });
         }
         return 'main\n';
       }
@@ -342,6 +347,22 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     expect(searches).toEqual([]);
     expect(result.lookupBlocked).toEqual([]);
     expect(result.referenceCheckSkipped).toBe(false);
+  });
+
+  it('기본 브랜치를 못 읽어 main으로 둔 레포는 실패 문구와 함께 limitations에 남긴다', async () => {
+    const { s, run } = setup({
+      remaining: 0,
+      resetInSec: 600,
+      ownFixture: true,
+      failingRepos: ['acme/acme-app'],
+    });
+    const result = await run(s.org.repos[s.receiver]!.root);
+
+    expect(result.relatedRepos).toEqual(['acme/acme-app']);
+    expect(result.unresolvedRepos).toEqual([]);
+    expect(result.limitations).toContainEqual(
+      'acme/acme-app 기본 브랜치를 조회하지 못해 main으로 두고 진행했다 (API rate limit exceeded for user ID 1.)',
+    );
   });
 
   it('한도에 걸려 멈춘 뒤 다시 부르면 받아 둔 질의는 다시 안 보내고 남은 질의부터 보낸다', async () => {

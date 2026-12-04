@@ -256,6 +256,11 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
       `${u.repo}는 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺐다. 없는 레포거나 볼 권한이 없는 비공개 레포다 (${u.detail}). 실제 레포면 gestalt.json relatedRepos에 적는다`,
     );
   }
+  for (const f of found?.lookupFailures ?? []) {
+    limitations.push(
+      `${f.owner}/${f.name} 기본 브랜치를 조회하지 못해 main으로 두고 진행했다 (${f.detail})`,
+    );
+  }
 
   const repoDirs = parseRepoDirs(opts.repoDirs ?? [], org).filter((d) => d.repo !== repo);
 

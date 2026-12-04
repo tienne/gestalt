@@ -459,6 +459,9 @@ describe('detectRelatedRepos', () => {
         ['design-kit', 'main'],
       ]);
       expect(res.unresolvedRepos).toEqual([]);
+      expect(res.lookupFailures).toEqual([
+        { owner: 'acme', name: 'design-kit', detail: 'API rate limit exceeded for user ID 1.' },
+      ]);
     });
 
     it('설정에 적은 레포는 조회가 안 돼도 관련 레포로 남기고 뺀 목록에도 안 넣는다', () => {

@@ -416,7 +416,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 자동 탐지는 현재 레포 `origin` 원격의 owner를 조직으로 본다. 하네스 문서에서 `owner/repo` 표기, GitHub URL, `gh repo clone` 대상, 매니페스트의 플러그인 이름(marketplace 레포), MCP 패키지의 `package.json` `repository`를 순방향 언급으로 뽑아 같은 조직 레포만 남긴다. `relatedRepos`에 적은 레포는 이 결과에 합쳐진다.
 
-뽑은 언급은 `gh repo view`로 하나씩 확인한다. GitHub이 `Could not resolve to a Repository`로 답하면 관련 레포에서 빼고 수집 결과의 `unresolvedRepos`와 `limitations`에 남긴다. 하네스 문서의 디렉토리 경로(`acme/chart` 같은)가 레포 이름처럼 읽히는 경우가 여기 걸린다. 그대로 두면 클론이 실패해 그 레포 질의가 전부 코드 검색으로 넘어가고 한도를 먼저 써 버린다. 볼 권한이 없는 비공개 레포도 같은 답을 받아 함께 빠지므로 그런 레포는 `relatedRepos`에 적는다. `relatedRepos`에 적은 레포는 조회가 안 돼도 빼지 않는다. 권한 없음이나 속도 제한처럼 다른 이유로 조회가 실패하면 레포를 그대로 두고 기본 브랜치를 `main`으로 본다.
+뽑은 언급은 `gh repo view`로 하나씩 확인한다. GitHub이 `Could not resolve to a Repository`로 답하면 관련 레포에서 빼고 수집 결과의 `unresolvedRepos`와 `limitations`에 남긴다. 하네스 문서의 디렉토리 경로(`acme/chart` 같은)가 레포 이름처럼 읽히는 경우가 여기 걸린다. 그대로 두면 클론이 실패해 그 레포 질의가 전부 코드 검색으로 넘어가고 한도를 먼저 써 버린다. 볼 권한이 없는 비공개 레포도 같은 답을 받아 함께 빠지므로 그런 레포는 `relatedRepos`에 적는다. `relatedRepos`에 적은 레포는 조회가 안 돼도 빼지 않는다. 권한 없음이나 속도 제한처럼 다른 이유로 조회가 실패하면 레포를 그대로 두고 기본 브랜치를 `main`으로 본다. 이때도 어느 레포를 `main`으로 뒀는지 실패 문구 첫 줄과 함께 `limitations`에 남긴다. gh 문구가 바뀌어 없는 레포 판정이 빗나가도 여기서 드러난다.
 
 이 필드는 추가만 받는다. `excludeRepos`, `ignoreRepos`, `skipRepos`, `disableXxx`처럼 제외로 읽히는 키(`exclude*`, `ignore*`, `skip*`, `disable*`, `remove*`, `blacklist*`, `deny*`)는 `loadConfig()`가 경고를 찍고 버린다. 제외가 곧 리뷰를 끄는 스위치가 되기 때문이다. JSON Schema도 `additionalProperties: false`라 IDE에서 먼저 걸린다.
 

@@ -49,6 +49,13 @@ export interface DetectRelatedReposOptions {
   refresh?: boolean;
 }
 
+export interface BranchLookupFailure {
+  owner: string;
+  name: string;
+  /** gh 실패 출력의 첫 줄 */
+  detail: string;
+}
+
 export type RelatedRepoDetection =
   | { noGitHubRemote: true; reason: string }
   | {
@@ -58,6 +65,11 @@ export type RelatedRepoDetection =
       relatedRepos: RelatedRepo[];
       /** 순방향 언급으로 잡았지만 GitHub에서 조회되지 않아 뺀 후보 */
       unresolvedRepos: UnresolvedRepo[];
+      /**
+       * 이번 탐지에서 기본 브랜치를 못 읽어 main으로 둔 레포. 캐시에는 안 남긴다. gh 문구가 바뀌어
+       * 없는 레포 판정이 빗나가면 여기로 드러난다
+       */
+      lookupFailures: BranchLookupFailure[];
       identifiers: Identifier[];
       fromCache: boolean;
       cache: DetectionCache;
@@ -89,7 +101,10 @@ export function detectRelatedRepos(
   const cached = opts.refresh ? null : readDetectionCache(repoRoot);
   if (cached && cached.selfRepo === repoKey(self) && isCacheFresh(cached, hash, now)) {
     const autoRepos = cached.relatedRepos.filter((r) => r.discoveredBy !== 'config');
-    const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now, cached.relatedRepos);
+    const lookupFailures: BranchLookupFailure[] = [];
+    const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now, lookupFailures, {
+      previous: cached.relatedRepos,
+    });
     const unresolvedRepos = withoutRelated(cached.unresolvedRepos, relatedRepos);
     return {
       noGitHubRemote: false,
@@ -97,6 +112,7 @@ export function detectRelatedRepos(
       self,
       relatedRepos,
       unresolvedRepos,
+      lookupFailures,
       identifiers: cached.identifiers,
       fromCache: true,
       cache: { ...cached, relatedRepos, unresolvedRepos },
@@ -108,14 +124,20 @@ export function detectRelatedRepos(
   });
   const autoRepos: RelatedRepo[] = [];
   const unresolved: UnresolvedRepo[] = [];
+  const lookupFailures: BranchLookupFailure[] = [];
   for (const r of mentioned.filter((m) => !sameRepo(m, self))) {
     // 문서 속 경로(`acme/chart` 같은 디렉토리)도 owner/repo 꼴이라 언급으로 잡힌다. 그대로 두면 클론을
     // 못 받아 그 몫의 질의가 전부 GitHub 코드 검색으로 넘어가고 한도를 다 쓴다
     const lookup = lookupDefaultBranch(gh, r);
-    if (lookup.missing) unresolved.push({ owner: r.owner, name: r.name, detail: lookup.detail });
-    else autoRepos.push(toRelatedRepo(r, 'forwardMention', lookup.branch, now));
+    if (lookup.missing) {
+      unresolved.push({ owner: r.owner, name: r.name, detail: lookup.detail });
+      continue;
+    }
+    if (lookup.failure)
+      lookupFailures.push({ owner: r.owner, name: r.name, detail: lookup.failure });
+    autoRepos.push(toRelatedRepo(r, 'forwardMention', lookup.branch, now));
   }
-  const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now);
+  const relatedRepos = mergeRepos(autoRepos, configRepos, self, gh, now, lookupFailures);
   const unresolvedRepos = withoutRelated(unresolved, relatedRepos);
   const identifiers =
     opts.extractIdentifiers?.({ repoRoot, harnessDocs: inputs.harnessDocs }) ?? [];
@@ -135,6 +157,7 @@ export function detectRelatedRepos(
     self,
     relatedRepos,
     unresolvedRepos,
+    lookupFailures,
     identifiers,
     fromCache: false,
     cache,
@@ -431,7 +454,9 @@ function normalizeConfigRepos(entries: ReadonlyArray<string | RepoRef>): RepoRef
   return dedupeRepos(out);
 }
 
-type BranchLookup = { missing: false; branch: string } | { missing: true; detail: string };
+type BranchLookup =
+  | { missing: false; branch: string; failure?: string }
+  | { missing: true; detail: string };
 
 const REPO_NOT_FOUND_RE = /could not resolve to a repository/i;
 
@@ -457,6 +482,8 @@ function lookupDefaultBranch(gh: GhRunner, repo: RepoRef): BranchLookup {
       return { missing: true, detail: line.trim() };
     }
     log(`[harness-review] ${slug} 기본 브랜치 조회 실패, main으로 둔다:`, e);
+    const first = text.split('\n').find((l) => l.trim() !== '') ?? '';
+    return { missing: false, branch: 'main', failure: first.trim() };
   }
   return { missing: false, branch: 'main' };
 }
@@ -488,7 +515,8 @@ function mergeRepos(
   self: RepoRef,
   gh: GhRunner,
   now: Date,
-  previous: RelatedRepo[] = [],
+  failures: BranchLookupFailure[],
+  { previous = [] }: { previous?: RelatedRepo[] } = {},
 ): RelatedRepo[] {
   const merged = [...autoRepos];
   const keys = new Set(autoRepos.map(repoKey));
@@ -502,6 +530,9 @@ function mergeRepos(
       merged.push(known);
     } else {
       const lookup = lookupDefaultBranch(gh, r);
+      if (!lookup.missing && lookup.failure) {
+        failures.push({ owner: r.owner, name: r.name, detail: lookup.failure });
+      }
       merged.push(toRelatedRepo(r, 'config', lookup.missing ? 'main' : lookup.branch, now));
     }
   }
