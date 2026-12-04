@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.173.2] - 2026-12-05
+
+### Fixed
+
+- **`gestalt harness-refs collect`가 하네스 문서의 디렉토리 경로를 관련 레포로 잡지 않아요(#238).** `acme/chart` 같은 경로는 `owner/name` 꼴이라 언급으로 잡혔고 없는 레포라 클론이 실패하면 그 레포 질의가 전부 GitHub 코드 검색으로 넘어갔어요. 코드 검색은 분당 10회라 이 질의가 한도를 먼저 써 버려 조회 막힘(`lookupBlocked`)으로 끝났어요.
+  - 언급 레포를 `gh repo view`로 확인해서 "Could not resolve to a Repository"가 오면 관련 레포에서 빼고 `unresolvedRepos`와 `limitations`에 남겨요. `gestalt.json` `relatedRepos`에 적은 레포는 조회가 안 돼도 빼지 않아요.
+  - 권한 없음이나 속도 제한처럼 다른 이유로 조회가 실패하면 레포는 두고 기본 브랜치를 `main`으로 봐요. 어느 레포를 `main`으로 뒀는지 실패 문구 첫 줄과 함께 `limitations`에 남겨요. gh가 기본 브랜치 이름을 비워 돌려줄 때도 같아요.
+  - 뺀 언급이나 기본 브랜치 조회 실패가 있으면 탐지 캐시 만료를 하루에서 1시간으로 줄였어요. 나중에 권한을 받은 레포가 하루 동안 빠져 있지 않게 하려는 거예요. 탐지 캐시 버전을 2로 올려서 배포 뒤 첫 호출은 탐지를 다시 돌아요.
+  - CLI 요약에 `조회 안 돼 뺀 언급: ...` 줄이 붙어요. 뺀 언급이 있을 때만 나와요.
+  - 언급을 잡는 정규식은 그대로 두고 잘못 잡힌 언급을 조회 결과로 걸러요.
+- **코드 검색이 한도에 막힌 뒤 다시 부르면 남은 질의부터 보내요.** 받은 결과를 남기지 않아서 다시 불러도 처음 질의부터 보냈고 매번 같은 자리에서 멈췄어요.
+  - 결과를 `.gestalt/harness-refs-search-cache.json`에 조직과 질의별로 60분 동안 남겨요. 받아 둔 질의는 한도를 안 쓰고 꺼내 써요.
+  - 결과에 비공개 레포 코드 조각이 담길 수 있어서 파일 권한을 0600으로 두고 임시 파일에 쓴 뒤 바꿔치는 방식으로 저장해요. 저장이 실패해도 수집은 멈추지 않고 `limitations`에 남겨요.
+  - `--refresh`는 탐지 캐시와 검색 결과 캐시를 함께 무시해요.
+
+### 검증 범위
+
+- 로컬 리뷰를 세 라운드 돌았어요. 1라운드 7건과 2라운드 3건을 모두 반영했고 3라운드는 새 이슈 없이 통과했어요.
+- 계약 테스트로 조회 안 되는 언급이 빠지는지, 탐지 캐시 만료가 조건에 따라 1시간과 하루로 갈리는지, 막힌 실행 뒤 두 번째 실행이 새 질의만 보내는지 확인했어요.
+
+### 남긴 것
+
+- `gh repo view`는 없는 레포와 볼 권한이 없는 비공개 레포에 같은 답을 줘요. 그래서 권한 없는 비공개 레포도 함께 빠져요. `limitations`와 CLI 요약, 리뷰 판정 줄에서 이 사실을 알리고 `relatedRepos`에 적으라고 안내해요.
+- 없는 레포 판정은 gh 영문 문구에 기대요. 문구가 바뀌면 `main`으로 두는 쪽으로 빠지는데 그때도 `limitations`에 실패 문구가 남고 1시간 뒤 다시 탐지해요.
+
 ## [0.173.1] - 2026-12-04
 
 ### Fixed
