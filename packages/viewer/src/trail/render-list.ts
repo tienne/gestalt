@@ -1,0 +1,115 @@
+import type { StatusRole } from '#design-system/theme/status.js';
+import { esc, shortId, stampLabel } from './html.js';
+import { FILTERS, PHASES, type PhaseMark, type TrailList, type TrailRow } from './list-model.js';
+import { ROLE_BY_STATE, STATE_LABEL, type TrailState } from './status.js';
+
+export const LIST_COLUMNS = ['상태', '세션', '단계', '지금', '점수', '워크트리', '갱신'] as const;
+
+const PHASE_CLASS: Record<PhaseMark, string> = {
+  done: ' is-done',
+  active: ' is-active',
+  gate: ' is-gate',
+  fail: ' is-fail',
+  '': '',
+};
+
+const PHASE_WORD: Record<PhaseMark, string> = {
+  done: '끝남',
+  active: '진행 중',
+  gate: '사람 판단 대기',
+  fail: '실패',
+  '': '아직',
+};
+
+/** 상태 아이콘. 색만으로 가르지 않게 모양을 다르게 두고 스크린 리더용 글자를 붙인다 */
+function stateIcon(state: TrailState, stale: boolean): string {
+  const label = stale ? '멈춤' : STATE_LABEL[state];
+  const shape: Record<TrailState, string> = {
+    running: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>',
+    gate: '<span aria-hidden="true">!</span>',
+    done: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5l2.5 2.5L12 5.5"/></svg>',
+    failed: '<span aria-hidden="true">×</span>',
+    idle: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>',
+  };
+  return `<span class="trail-icon is-${state}" title="${esc(label)}">${shape[state]}<span class="sr-only">${esc(label)}</span></span>`;
+}
+
+function phaseStrip(phases: PhaseMark[]): string {
+  const items = PHASES.map((p, i) => {
+    const mark = phases[i] ?? '';
+    const current = mark === 'active' || mark === 'gate' ? ' aria-current="step"' : '';
+    return `<li class="ui-step${PHASE_CLASS[mark]}"${current} title="${p.name} ${PHASE_WORD[mark]}">${p.key}</li>`;
+  }).join('');
+  return `<ol class="ui-steps trail-ms" aria-label="단계">${items}</ol>`;
+}
+
+function roleClass(role: StatusRole): string {
+  return `trail-role-${role}`;
+}
+
+export function renderListRow(row: TrailRow): string {
+  const role = ROLE_BY_STATE[row.state];
+  const branch = row.origin.branch;
+  const worktree = branch
+    ? `<span class="trail-wt" title="${esc(row.origin.worktreePath ?? '')}">${esc(branch)}</span>`
+    : '<span class="trail-wt is-empty" title="레포 정보 없음">—</span>';
+  return (
+    `<tr class="trail-row" data-id="${esc(row.id)}" data-state="${row.state}" data-role="${role}" data-kind="${row.kind}">` +
+    `<td class="trail-c-icon">${stateIcon(row.state, row.stale)}</td>` +
+    `<td class="trail-c-title"><a class="trail-link" href="#s/${encodeURIComponent(row.id)}">${esc(row.title || '(제목 없음)')}</a>` +
+    `<small><em>${row.entrySkill}</em><span title="${esc(row.id)}">${esc(shortId(row.id))}</span></small></td>` +
+    `<td class="trail-c-phase">${phaseStrip(row.phases)}</td>` +
+    `<td class="trail-c-now"><span class="vs-badge vs-badge-${row.nowRole}">${esc(row.nowCode)}</span><span class="trail-now-detail">${esc(row.nowDetail)}</span></td>` +
+    `<td class="trail-c-score ${roleClass(row.scoreRole)}">${esc(row.score)}</td>` +
+    `<td class="trail-c-wt">${worktree}</td>` +
+    `<td class="trail-c-ago"><time class="ui-ago" datetime="${esc(row.updatedAt)}">${esc(stampLabel(row.updatedAt))}</time></td>` +
+    '</tr>'
+  );
+}
+
+function filterChips(list: TrailList): string {
+  const chips = FILTERS.map(
+    (f) =>
+      `<button type="button" class="ui-button is-quiet trail-chip" data-filter="${f.key}" aria-pressed="${f.key === 'all'}">${f.label}<b class="trail-chip-count">${list.counts[f.key]}</b></button>`,
+  ).join('');
+  return `<div class="trail-filters" role="group" aria-label="상태로 거르기">${chips}</div>`;
+}
+
+export interface ListSectionOptions {
+  /** db 파일이 없을 때 안내에 보일 경로 */
+  missingDb?: string;
+}
+
+/** 목록 화면 본문. 필터 칩과 7열 표, 빈 목록 안내까지 */
+export function renderListSection(list: TrailList, opts: ListSectionOptions = {}): string {
+  const notice =
+    list.hiddenCount > 0
+      ? `<p class="trail-notice">다른 레포 세션 ${list.hiddenCount}개는 숨겼어요. <code>gestalt trail --all</code>로 전부 볼 수 있어요.</p>`
+      : '';
+  if (list.rows.length === 0) {
+    const why = opts.missingDb
+      ? `아직 기록된 세션이 없어요. <code>${esc(opts.missingDb)}</code> 파일이 없어요.`
+      : '이 레포에서 기록된 세션이 없어요.';
+    return `<section id="trail-list" class="trail-list" data-empty="true"><div class="ui-empty">${why}</div>${notice}</section>`;
+  }
+  const head = LIST_COLUMNS.map(
+    (c, i) =>
+      `<th scope="col"${i === 0 ? ' class="trail-c-icon"' : ''}>${i === 0 ? `<span class="sr-only">${c}</span>` : c}</th>`,
+  ).join('');
+  const bodies = list.groups
+    .map((g) => {
+      const spinner =
+        g.key === 'running' ? '<span class="vs-activity" aria-hidden="true"></span>' : '';
+      return (
+        `<tbody class="trail-group" data-group="${g.key}">` +
+        `<tr class="trail-group-head"><th colspan="${LIST_COLUMNS.length}" scope="rowgroup">${spinner}${g.label}<span class="trail-count">${g.rows.length}</span></th></tr>` +
+        g.rows.map(renderListRow).join('') +
+        '</tbody>'
+      );
+    })
+    .join('');
+  return (
+    `<section id="trail-list" class="trail-list">${filterChips(list)}${notice}` +
+    `<table class="vs-table trail-table"><thead><tr>${head}</tr></thead>${bodies}</table></section>`
+  );
+}
