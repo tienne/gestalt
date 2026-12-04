@@ -473,10 +473,13 @@ echo "$shipTmp"
 자동 진행의 첫 실행에는 사람이 승인한 기준선이 없다. 남의 브랜치를 받아 이 스킬을 부르거나 이 브랜치가 이미 `package.json` scripts나 `CLAUDE.md`를 바꿔 뒀으면 아래 해시 대조로는 못 막는다. 그래서 알리기 전에 base와 갈라진 지점부터 이 브랜치가 정의 파일을 바꿨는지 본다. `baseRef`는 [`pr-base.md`](../_shared/pr-base.md) 4절로 구한 비교 기준 ref이고 같은 호출 안에서 구해 붙여 돌린다.
 
 ```bash
-git diff --quiet "$(git merge-base "$baseRef" HEAD)" HEAD -- "$verifySrc" <정의 파일>
+git diff --quiet "$(git merge-base "$baseRef" HEAD)" HEAD -- "$verifySrc" \
+  ':(top)package.json' ':(top)scripts/' ':(top)hooks/' ':(top).husky/' ':(top)lefthook.yml' \
+  ':(top).github/workflows/' ':(top)Makefile' ':(top)pnpm-workspace.yaml' ':(top).npmrc' \
+  ':(top)nx.json' ':(top)turbo.json' ':(top,glob)*.config.*' ':(top,glob).eslintrc*' ':(top,glob)tsconfig*.json'
 ```
 
-정의 파일은 `verifyCmd`가 패키지 스크립트(`pnpm <이름>`, `npm run <이름>`, `yarn <이름>`)를 부르면 `package.json`이고 아니면 `verifySrc` 하나다. `CLAUDE.md`에서 `pnpm gate`를 찾았으면 둘 다 본다. base 끝과 워킹트리를 비교하면 base 쪽 변경까지 걸려서 merge-base로 잡는다. 종료 코드가 0이 아니면 [크리티컬 멈춤](#크리티컬-멈춤)이라 ⓥ를 묻는다. 4번(사용자가 준 명령)은 대조할 파일이 없고 사람이 직접 준 명령이라 이 검사를 건너뛴다.
+이 대조는 검증 명령이 실행하거나 읽는 파일을 본다. `verifySrc`와 `package.json`에 더해 [`auto-confirm.md`](../_shared/auto-confirm.md)의 민감한 파일 가운데 실행과 검사에 닿는 묶음(CI 워크플로, 훅, 빌드와 설치 설정)과 레포 루트의 러너, 린트 설정이 들어간다. 에이전트 지시와 권한 묶음은 검증 명령이 실행하지 않으므로 넣지 않는다. `:(top)`은 cwd와 상관없이 레포 루트 기준으로 풀리게 붙인다. base 끝과 워킹트리를 비교하면 base 쪽 변경까지 걸려서 merge-base로 잡는다. 종료 코드가 0이 아니면 [크리티컬 멈춤](#크리티컬-멈춤)이라 ⓥ를 묻는다. 4번(사용자가 준 명령)은 대조할 파일이 없고 사람이 직접 준 명령이라 이 검사를 건너뛴다. 검증 명령이 부르는 소스와 테스트 파일은 이 대조로 못 본다. 실행 중 외부 텍스트로 생긴 변경은 `review-reply`의 민감한 파일 멈춤이 막는다.
 
 `pnpm gate` 같은 스크립트 이름을 승인받은 것은 이름이지 그 이름이 실행할 내용이 아니다. 이 루프는 라운드마다 코드를 커밋하고 그중 4.5는 외부 텍스트에서 나온 변경이다. `package.json`의 그 스크립트 줄이 바뀌면 승인받은 적 없는 명령이 검증이라는 이름으로 돈다.
 
