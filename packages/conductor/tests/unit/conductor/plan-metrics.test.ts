@@ -119,7 +119,7 @@ describe('computePlanMetrics', () => {
       gate('ord-parent', 50, 55),
       // b가 두 번째 시도를 띄우기 전에 연 확인 자리
       gate('ord-b', 11, 12),
-      // 끝날 때까지 안 닫힌 게이트는 끝 시각까지 기다린 것으로 본다
+      // 끝날 때까지 열려 있던 게이트는 끝 시각까지 기다린 것으로 본다
       gate('ord-a', 59),
     ]);
     // 13분 + 1분 + 1분
@@ -140,7 +140,7 @@ describe('computePlanMetrics', () => {
     expect(m?.baselineWallClockMs).toBe(43 * 60_000);
   });
 
-  it('사람이 답하지 않아 컨덕터가 닫은 게이트도 열려 있던 동안을 센다', () => {
+  it('superseded로 종료한 게이트도 열려 있던 동안을 센다', () => {
     const m = metrics(undefined, [{ ...gate('ord-parent', 45, 58), decision: 'superseded' }]);
     expect(m?.humanWaitMs).toBe(13 * 60_000);
     expect(m?.wallClockMs).toBe(47 * 60_000);

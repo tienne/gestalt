@@ -798,7 +798,7 @@ export class ConductorStore {
     return gates.filter((g) => g.status === 'open');
   }
 
-  /** 주문의 게이트 전부. 닫힌 것도 싣는다 */
+  /** 주문의 게이트 전부. 종료된 것도 싣는다 */
   gatesOf(orderId: string): Gate[] {
     return [...(this.byOrder().gates.get(orderId) ?? [])];
   }

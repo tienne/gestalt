@@ -581,7 +581,7 @@ describe('계획 측정 기록', () => {
     expect(JSON.parse(readFileSync(file, 'utf-8')).tokens).toBe(300);
   });
 
-  it('부모가 연 게이트를 사람이 닫기까지 기다린 시간은 걸린 시간에서 빼고 따로 남긴다', async () => {
+  it('부모가 연 게이트를 사람이 답하기까지 기다린 시간은 걸린 시간에서 빼고 따로 남긴다', async () => {
     const { store, d, parent, advance } = await runToEnd({ a: [], b: [] });
     const at = (o: { createdAt: string }) => Date.parse(o.createdAt);
     advance(3 * 60_000);

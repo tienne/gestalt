@@ -48,7 +48,7 @@ export interface PlanMetricsInput {
   workersOf: (orderId: string) => Worker[];
   /** 워커 하나의 토큰. 트랜스크립트를 못 찾으면 undefined */
   tokensOf: (worker: Worker) => number | undefined;
-  /** 주문의 게이트. 닫힌 것도 싣는다 */
+  /** 주문의 게이트. 종료된 것도 싣는다 */
   gatesOf: (orderId: string) => Gate[];
   endedAt: string;
 }
@@ -75,8 +75,9 @@ export function computePlanMetrics(input: PlanMetricsInput): PlanMetrics | undef
   const kept = [...parentWorkers, ...childWorkers.flatMap((ws) => lastAttempt(ws))];
 
   // 아직 열린 게이트는 끝날 때까지 기다린 것으로 본다.
-  // 사람이 답하지 않고 PR을 직접 머지하거나 넘겨받아 컨덕터가 닫은 게이트(superseded, taken-over)도 센다.
-  // 그 시간도 사람이 언제 움직였느냐에 따라 달라지기 때문이다
+  // 게이트 결정이 superseded나 taken-over여도 열려 있던 동안을 센다.
+  // 사람이 답하지 않고 PR을 직접 머지했거나 넘겨받으면 컨덕터가 게이트를 이 결정으로 종료한다.
+  // 이때도 열려 있던 시간은 사람이 언제 움직였느냐에 따라 달라진다
   const waitsOf = (orderId: string): Span[] =>
     gatesOf(orderId).map((g) => ({ from: g.openedAt, to: g.resolvedAt ?? endedAt }));
   const allWaits = [parent, ...children].flatMap((o) => waitsOf(o.id));
