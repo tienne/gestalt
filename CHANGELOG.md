@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.173.1] - 2026-12-04
+
+### Fixed
+
+- **계획 쪼개기 측정 파일이 사람을 기다린 시간을 빼고 재요(#237).** 사람이 확인 게이트에 답하기까지 걸린 시간이 `wallClockMs`에 섞여 있어서 언제 답했느냐에 따라 값이 몇 분씩 흔들렸어요. 그 시간을 `humanWaitMs`로 따로 남기고 `wallClockMs`와 `baselineWallClockMs`에서는 뺐어요.
+  - 부모와 자식 게이트가 겹치면 한 번만 세요. 끝까지 열려 있던 게이트는 끝 시각(`endedAt`)까지 기다린 것으로 봐요.
+  - 컨덕터가 `superseded`나 `taken-over`로 종료한 게이트도 열려 있던 동안은 사람을 기다린 시간으로 세요. 종료되기 전까지는 실제로 그 게이트에서 기다렸기 때문이에요.
+  - 기준값은 워커마다 제 주문의 게이트만 빼요. `ConductorStore.gatesOf(orderId)`가 주문별 색인에서 종료된 게이트까지 복사본으로 돌려줘요.
+  - 이미 쓰인 `plan-metrics/*.json`은 덮어쓰지 않아요. 새 파일에만 `humanWaitMs` 칸이 붙어요.
+- **`worker-start`로 바로 뜬 오르카 워커가 착수 때 워크트리 경로를 남겨요.** 계획 부모와 자식, 지라 키가 없는 PR 감시 주문이 이 길로 뜨는데 지금까지는 핸들만 남겼어요. 실환경 E2E에서 세 워커 모두 경로가 비어 있던 걸 찾았어요.
+  - 착수 응답의 `workspace`(`<레포 id>::<경로>`)에서 경로를 꺼내요. 계획 주문인데 응답에 경로가 없으면 `worker-show`를 한 번 더 불러요(타임아웃 15초).
+  - `::` 뒤가 절대 경로가 아니면 쓰지 않아요. 기존 `worktreePath()`도 같은 함수를 거쳐서 tick 활동 갱신과 승인 겹침 판정에도 같은 검사가 걸려요.
+
+### 검증 범위
+
+- 로컬 리뷰를 세 라운드 돌았어요. 1라운드 경고 6건과 2라운드 경고 3건을 모두 반영했고 3라운드는 이슈 0건으로 승인됐어요.
+- 로컬 bare 원격과 실제 오르카 워커로 부모 1개와 자식 2개짜리 계획을 돌렸어요. 게이트를 216,286ms 열어 뒀다 닫았더니 `humanWaitMs`가 216,286이고 `wallClockMs` 623,706은 전체 839,992에서 그만큼 뺀 값이었어요. `tokenMisses`는 0이었어요.
+
+### 남긴 것
+
+- 자식 게이트가 열린 동안 다른 자식이 돌고 있었다면 그 구간도 `wallClockMs`에서 빠져서 실제보다 짧게 나올 수 있어요.
+- 끝 시각과 워커 소요 시간은 보고를 받은 tick 시각이라 워커마다 tick 간격만큼 늘어날 수 있어요.
+- 착수 직후 `worker-show`가 경로를 바로 돌려주는지는 실환경에서 다시 돌리지 않았어요. 못 돌려줘도 측정 직전 재조회로 넘어가요.
+
 ## [0.173.0] - 2026-12-04
 
 ### Added
