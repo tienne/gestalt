@@ -87,10 +87,15 @@ export const FONT_TOKENS = {
   '--gestalt-font-mono': 'ui-monospace,SFMono-Regular,Menlo,monospace',
 } as const;
 
-/** 높이 두 단계. raised는 표면 위에 한 번 뜬 것, overlay는 화면 위를 덮는 팝오버와 떠 있는 플레이어다 */
+/**
+ * 높이 두 단계와 활성 하나. raised는 표면 위에 한 번 뜬 것, overlay는 화면 위를 덮는 팝오버와 떠 있는 플레이어다.
+ * active는 에이전트가 지금 작업하는 자리를 띄운다. 그림자만으로 표시하지 않고 info-subtle 바탕, info-fill 테두리와 같이 쓴다
+ */
 export const SHADOW_TOKENS = {
   '--gestalt-shadow-raised': '0 1px 3px rgba(0,0,0,.12)',
   '--gestalt-shadow-overlay': '0 8px 24px rgba(0,0,0,.24)',
+  '--gestalt-shadow-active':
+    '0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
 } as const;
 
 /** 선 굵기. 점선 패턴은 빈 자리(아직 정해지지 않음) 뜻 하나에만 쓴다 */
