@@ -7,7 +7,12 @@ import {
 import { colorCssText, resolveColorTheme } from '#design-system/theme/color.js';
 import { CARD_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { MEDIA_TOKENS, PAPER_TOKENS } from '#design-system/theme/fixed-color.js';
-import { badgeClass, type StatusRole } from '#design-system/theme/status.js';
+import {
+  PIPELINE_STATUS_ROLE,
+  badgeClass,
+  statusRole,
+  type StatusRole,
+} from '#design-system/theme/status.js';
 import {
   COMPONENT_TOKENS,
   DESIGN_TOKENS,
@@ -199,6 +204,17 @@ function subtleSamples(): string {
   return `<div class="ds-states">${cells}</div>`;
 }
 
+/** 실행 세션 상태 배지 견본. 표의 키를 칸마다 하나씩 그린다 */
+function pipelineBadges(): string {
+  const badges = Object.keys(PIPELINE_STATUS_ROLE)
+    .map(
+      (k) =>
+        `<span class="${badgeClass(statusRole(PIPELINE_STATUS_ROLE, k))}" data-pipeline-status="${esc(k)}">${esc(k)}</span>`,
+    )
+    .join('');
+  return `<p class="vs-badges">${badges}</p>`;
+}
+
 export function tokensPage(): string {
   const groups = TOKEN_GROUPS.map(
     (g) => `<h3>${esc(g.title)}</h3>${pair(() => tokenTable(g))}`,
@@ -217,6 +233,9 @@ ${pair(roleTable)}
 <h3>옅은 상태 바탕</h3>
 <p>상태 역할의 <code>-fill</code>을 surface에 14%로 섞고 본문 글자와 <code>-text</code>가 둘 다 4.5:1을 넘을 때까지 2%씩 줄여요. 4%에서도 못 넘으면 바탕을 글자 반대쪽으로 조금 밀어요. 활성 표시는 그림자만 쓰지 않고 info-subtle 바탕과 info-fill 테두리를 같이 써요.</p>
 ${pair(subtleSamples)}
+<h3>실행 상태 배지</h3>
+<p>실행 세션과 태스크, 종료 사유를 <code>PIPELINE_STATUS_ROLE</code> 표로 칠해요. 진행 중이면 info, 사람 차례면 warning, 끝나면 success, 멈추면 danger, 아직 안 돌았거나 거뒀으면 neutral이에요.</p>
+${pair(pipelineBadges)}
 <h3>대비 기준</h3>
 <p>역할마다 어느 바탕 위에서 몇 대비를 넘어야 하는지예요. 글자는 4.5:1, 도형과 선은 3:1이에요.</p>
 <div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">바탕</th><th scope="col">기준</th></tr></thead><tbody>${rules}</tbody></table></div>

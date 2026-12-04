@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DESIGN_TOKENS } from '#design-system/theme/tokens.js';
 import { COMPONENTS } from '#design-system/visual/catalog.js';
+import { PIPELINE_STATUS_ROLE } from '#design-system/theme/status.js';
 import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
 import {
   DOCS_PANE_CSS,
@@ -12,6 +13,7 @@ import {
 } from '#viewer/visual-system/docs-components.js';
 import {
   componentPageProblems,
+  pipelineStatusProblems,
   subtleSampleProblems,
   tokenPageProblems,
 } from '#viewer/visual-system/verify.js';
@@ -44,6 +46,16 @@ describe('문서 토큰 페이지', () => {
     const id = SUBTLE_SAMPLE_IDS[0];
     const html = site.html.split(`data-subtle="${id}"`).slice(0, 2).join('');
     expect(subtleSampleProblems(html)).toContain(`옅은 바탕 ${id}: 라이트와 다크 양쪽에 안 그려짐`);
+  });
+
+  it('실행 상태 배지를 표의 역할대로 라이트와 다크에 그린다', () => {
+    expect(pipelineStatusProblems(site.html)).toEqual([]);
+    for (const [k, role] of Object.entries(PIPELINE_STATUS_ROLE))
+      expect(site.html).toContain(`class="vs-badge vs-badge-${role}" data-pipeline-status="${k}"`);
+    const html = site.html.split('data-pipeline-status="hard_cap"').slice(0, 2).join('');
+    expect(pipelineStatusProblems(html)).toContain(
+      '실행 상태 hard_cap: 라이트와 다크 양쪽에 안 그려짐',
+    );
   });
 
   it('두 칸은 사이트 테마와 상관없이 라이트와 다크 변수를 범위로 깐다', () => {

@@ -12,6 +12,7 @@ import { buildDocsSite } from './docs-site.js';
 import { examplesFor } from './examples.js';
 import { SCREENS, SURVEY, type ScreenEntry } from './inventory.js';
 import { MOTIONS } from '#design-system/theme/motion.js';
+import { PIPELINE_STATUS_ROLE } from '#design-system/theme/status.js';
 
 /**
  * 공통 시스템 전수 검사. 제품 전환에 들어가기 전에 이 결과의 problems가 비어 있어야 한다.
@@ -61,6 +62,13 @@ export function subtleSampleProblems(html: string): string[] {
   return SUBTLE_SAMPLE_IDS.filter((id) => count(html, `data-subtle="${id}"`) < 2).map(
     (id) => `옅은 바탕 ${id}: 라이트와 다크 양쪽에 안 그려짐`,
   );
+}
+
+/** 실행 상태 배지 검사. 표의 키마다 라이트와 다크 두 칸에 배지가 있어야 한다 */
+export function pipelineStatusProblems(html: string): string[] {
+  return Object.keys(PIPELINE_STATUS_ROLE)
+    .filter((k) => count(html, `data-pipeline-status="${k}"`) < 2)
+    .map((k) => `실행 상태 ${k}: 라이트와 다크 양쪽에 안 그려짐`);
 }
 
 /**
@@ -123,6 +131,7 @@ export function verifyVisualSystem(): VerifyReport {
   problems.push(...statusBadgeProblems(site.html));
   problems.push(...tokenPageProblems(site.html));
   problems.push(...subtleSampleProblems(site.html));
+  problems.push(...pipelineStatusProblems(site.html));
   problems.push(...componentPageProblems(site.html));
 
   const surveyIds = new Set(SURVEY.map((s) => s.id));
