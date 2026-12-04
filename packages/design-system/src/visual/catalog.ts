@@ -99,6 +99,12 @@ const PRD = (name: string): CatalogOrigin => ({
 
 const SERIES = ['series-1', 'series-2', 'series-3', 'series-4', 'series-5', 'series-6'];
 const BASE = ['text', 'text-muted', 'border', 'surface'];
+// 진행 중과 시작 전을 선 모양으로 가르는 규칙. 노드 그래프와 레인 그래프가 같이 따른다
+const FLOW_NOTATION = [
+  '진행 중 선은 info-fill 실선이고 흐르는 점이 붙는다',
+  '흐르는 점은 한 화면에 하나다',
+  '시작 전 대상으로 가는 선만 점선(dash-pending)이다',
+];
 const STATUS = [
   'success-fill',
   'warning-fill',
@@ -361,11 +367,11 @@ export const CATALOG: CatalogItem[] = [
     name: '노드 그래프',
     purpose: '여러 종류의 노드와 관계를 범례와 함께 탐색한다',
     data: ['node', 'relation', 'group', 'source'],
-    notation: ['노드 종류 범례', '관계 종류는 선 모양으로도 구분'],
+    notation: ['노드 종류 범례', '관계 종류는 선 모양으로도 구분', ...FLOW_NOTATION],
     states: ['정지', '초점', '이웃 강조'],
     operations: ['검색', '초점', '확대와 이동'],
-    motions: ['motion-emphasis', 'motion-navigate'],
-    colorRoles: [...BASE, ...SERIES, 'focus'],
+    motions: ['motion-emphasis', 'motion-navigate', 'motion-activity'],
+    colorRoles: [...BASE, ...SERIES, 'focus', 'info-fill'],
     origins: [
       { product: 'Architecture', file: 'packages/viewer/src/architecture/html-renderer.ts' },
       { product: 'Code Graph', file: 'packages/code-graph/src/graph-viz/html-generator.ts' },
@@ -416,10 +422,11 @@ export const CATALOG: CatalogItem[] = [
     name: '레인 그래프',
     purpose: '여러 갈래가 나뉘고 합쳐지는 흐름을 줄 단위로 보인다',
     data: ['group', 'node', 'relation', 'step'],
+    notation: FLOW_NOTATION,
     states: ['단계 n'],
     operations: ['단계 이전과 다음'],
-    motions: ['motion-reveal'],
-    colorRoles: [...BASE, ...SERIES.slice(0, 4)],
+    motions: ['motion-reveal', 'motion-activity'],
+    colorRoles: [...BASE, ...SERIES.slice(0, 4), 'info-fill'],
     origins: [LENS_WIDGET('laneGraph')],
   }),
   item({
@@ -673,7 +680,7 @@ export const CATALOG: CatalogItem[] = [
   ),
 
   // 모션
-  ...(['enter', 'reveal', 'emphasis', 'data', 'navigate', 'live'] as const).map((m) =>
+  ...(['enter', 'reveal', 'emphasis', 'data', 'navigate', 'live', 'activity'] as const).map((m) =>
     item({
       id: `motion-${m}`,
       category: 'motion-interaction',
@@ -684,6 +691,7 @@ export const CATALOG: CatalogItem[] = [
         data: '데이터 전환',
         navigate: '탐색',
         live: '실시간 갱신',
+        activity: '진행 중 표시',
       }[m],
       purpose: '공통 모션 정의(motion.ts)를 그대로 보인다',
       data: ['step', 'state'],

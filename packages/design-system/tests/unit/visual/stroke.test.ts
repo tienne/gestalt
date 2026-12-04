@@ -32,6 +32,59 @@ describe('선과 점선', () => {
     expect(html).not.toContain('stroke-dasharray');
   });
 
+  it('진행 중 선은 info-fill 실선이고 흐르는 점은 첫 진행 중 선 하나에만 붙는다', () => {
+    const html = nodeGraph({
+      nodes: [
+        { id: 'a', label: 'A', group: 0, x: 10, y: 10 },
+        { id: 'b', label: 'B', group: 0, x: 90, y: 10 },
+        { id: 'c', label: 'C', group: 0, x: 90, y: 70 },
+      ],
+      edges: [
+        { from: 'a', to: 'b', active: true },
+        { from: 'a', to: 'c', active: true },
+        { from: 'b', to: 'c', pending: true },
+      ],
+      groups: ['묶음'],
+    });
+    expect(html.match(/class="vs-edge is-active"/g)).toHaveLength(2);
+    expect(html.match(/class="vs-edge-dot"/g)).toHaveLength(1);
+    expect(html).toContain(
+      '<circle class="vs-edge-dot" cx="10" cy="10" r="3" style="--vs-dx:80px;--vs-dy:0px"/>',
+    );
+    expect(html.match(/class="vs-edge is-pending"/g)).toHaveLength(1);
+    expect(VISUAL_CSS).toContain('.vs-edge.is-active line{stroke:var(--gestalt-color-info-fill)}');
+    expect(VISUAL_CSS).not.toMatch(/\.vs-edge\.is-active[^{]*\{[^}]*dasharray/);
+  });
+
+  it('진행 중 표시를 더해도 시작 전 선의 출력은 그대로다', () => {
+    const html = nodeGraph({
+      nodes: [
+        { id: 'a', label: 'A', group: 0, x: 10, y: 10 },
+        { id: 'b', label: 'B', group: 0, x: 90, y: 10 },
+      ],
+      edges: [{ from: 'a', to: 'b', pending: true, label: '다음' }],
+      groups: ['묶음'],
+    });
+    expect(html).toContain(
+      '<g class="vs-edge is-pending"><line x1="10" y1="10" x2="90" y2="10" marker-end="url(#vs-arrow)"/><text x="50" y="4" text-anchor="middle">다음</text></g>',
+    );
+    expect(html).not.toContain('vs-edge-dot');
+    expect(VISUAL_CSS).toContain(
+      '.vs-edge.is-pending line{stroke-dasharray:var(--gestalt-dash-pending)}',
+    );
+  });
+
+  it('모션을 줄이면 진행 중 기호는 멈추고 흐르는 점은 사라진다', () => {
+    const media = VISUAL_CSS.match(/@media \(prefers-reduced-motion:reduce\)\{(.*)\}\n/)![1]!;
+    expect(media).toMatch(/\.vs-activity\{animation:none/);
+    expect(media).toMatch(/\.vs-edge-dot\{display:none\}/);
+    expect(VISUAL_CSS).toMatch(/\[data-gestalt-motion="reduce"\] \.vs-activity\{animation:none/);
+    expect(VISUAL_CSS).toMatch(/\[data-gestalt-motion="reduce"\] \.vs-edge-dot\{display:none\}/);
+    expect(VISUAL_CSS).toMatch(
+      /\.vs-activity\{[^}]*animation:vs-spin var\(--gestalt-motion-activity,1200ms\) var\(--gestalt-ease-linear,linear\) infinite/,
+    );
+  });
+
   it('사람 단계는 점선 대신 기호와 라벨로 알린다', () => {
     const html = cycleHuman({ steps: ['계획', '실행', '평가', '승인'], human: 3 });
     expect(html).not.toContain('stroke-dasharray');
