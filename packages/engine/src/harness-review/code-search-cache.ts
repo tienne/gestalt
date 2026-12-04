@@ -46,7 +46,7 @@ function isHit(v: unknown): v is GithubSearchHit {
 export class CodeSearchResultCache {
   private readonly entries = new Map<string, CacheEntry>();
   private readonly ttlMs: number;
-  /** 수집이 테스트 시각을 받으면 만료도 그 시각을 따라야 해서 시계를 따로 쥔다 */
+  /** 수집이 테스트 시각을 받으면 만료도 그 시각을 따라야 해서 시계를 생성자에서 받아 둔다 */
   private readonly now: () => number;
 
   constructor(ttlMs = SEARCH_CACHE_TTL_MS, now: () => number = Date.now) {
