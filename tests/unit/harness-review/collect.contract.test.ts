@@ -38,7 +38,8 @@ function crossRepoCount(r: CollectResult): number {
 /**
  * fixture 레포는 만들 때마다 git 커밋을 여럿 쌓아서 케이스마다 새로 만들면 느리다. 파일 전체가 시나리오마다
  * 한 벌을 같이 쓰고 레포에 워크트리를 붙이는 케이스만 따로 만든다.
- * 수집이 레포에 남기는 건 관련 레포 탐지 캐시뿐이라 케이스가 끝날 때마다 지워 캐시 없는 상태에서 시작하게 한다
+ * 수집이 레포에 남기는 건 `.gestalt/` 아래 캐시 둘(관련 레포 탐지, 코드 검색 결과)뿐이라 케이스가 끝날 때마다
+ * 디렉토리째 지워 캐시 없는 상태에서 시작하게 한다
  */
 let isolated: IsolatedScenario;
 let receiveOnly: ReceiveOnlyScenario;
@@ -232,7 +233,7 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
       }
       throw new Error('not found');
     };
-    const run = (repoRoot = s.org.repos[s.receiver]!.root) =>
+    const run = (repoRoot = s.org.repos[s.receiver]!.root, refresh = false) =>
       collectReferenceCandidates({
         repoRoot,
         base: s.rename.baseSha,
@@ -241,6 +242,7 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
         extraRepos: ['acme/acme-app'],
         cloneRoot,
         gh,
+        refresh,
         sleep: async () => {},
       });
     return { s, run, searches, clones, cloneRoot };
@@ -338,6 +340,31 @@ describe('collectReferenceCandidates — github 백엔드와 관련 레포 클�
     expect(searches).toEqual([]);
     expect(result.lookupBlocked).toEqual([]);
     expect(result.referenceCheckSkipped).toBe(false);
+  });
+
+  it('한도에 걸려 멈춘 뒤 다시 부르면 받아 둔 질의는 다시 안 보내고 남은 질의부터 보낸다', async () => {
+    const { run, searches } = setup({ remaining: 1, resetInSec: 600, cloneFails: true });
+    const first = await run();
+    expect(first.lookupBlocked).toEqual([
+      expect.objectContaining({ source: 'backwardSearch', reason: 'rateLimited' }),
+    ]);
+    const sentFirst = searches.splice(0);
+    expect(sentFirst).toHaveLength(1);
+
+    const second = await run();
+    expect(searches).toHaveLength(1);
+    expect(sentFirst).not.toContain(searches[0]);
+    expect(second.backwardSearchCoverage!.searched).toBeGreaterThan(
+      first.backwardSearchCoverage!.searched,
+    );
+  });
+
+  it('refresh를 주면 받아 둔 검색 결과를 안 쓰고 처음 질의부터 보낸다', async () => {
+    const { run, searches } = setup({ remaining: 1, resetInSec: 600, cloneFails: true });
+    await run();
+    await run(undefined, true);
+    expect(searches).toHaveLength(2);
+    expect(searches[1]).toBe(searches[0]);
   });
 
   it('클론을 못 받은 관련 레포가 한도에 걸리면 지금처럼 조회 막힘으로 올린다', async () => {

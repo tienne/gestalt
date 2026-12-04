@@ -18,6 +18,7 @@ import {
 import { findCopyDrift, type OpenCoChangeReader } from './copy-drift.js';
 import { forwardSearch } from './forward-search.js';
 import type { BlockReason } from './github-backend.js';
+import { CodeSearchResultCache } from './code-search-cache.js';
 import { GithubCodeSearchAdapter, isOrgWildcard, orgWildcard } from './github-code-search.js';
 import { HybridSearchBackend } from './hybrid-search.js';
 import { extractIdentifiersFromGit, isHarnessPath, isRuleDocPath } from './identifiers.js';
@@ -90,7 +91,7 @@ export interface CollectOptions {
   /** 테스트에서 가짜로 바꾼다. 기본은 실제 gh */
   gh?: GhRunner;
   now?: Date;
-  /** 관련 레포 탐지 캐시를 무시한다 */
+  /** 관련 레포 탐지 캐시와 코드 검색 결과 캐시를 무시한다 */
   refresh?: boolean;
   codeGraphDbPath?: string;
   /** copy-drift의 co-change 조회. 없으면 그 경로만 건너뛴다 */
@@ -333,6 +334,7 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
   let searchedRepos: string[] = [];
   let backward: BackwardSearchResult | undefined;
   let adapter: GithubCodeSearchAdapter | undefined;
+  let searchCache: CodeSearchResultCache | undefined;
 
   if (detectors.identifiers.status === 'skipped') {
     skip('backwardSearch', '식별자를 뽑지 못했다');
@@ -341,7 +343,16 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
   } else {
     let backend: CodeSearchBackend;
     if (opts.backend === 'github' && found && org !== null) {
-      adapter = new GithubCodeSearchAdapter({ owner: org, selfRepo: repo, gh, sleep: opts.sleep });
+      searchCache = opts.refresh
+        ? new CodeSearchResultCache()
+        : CodeSearchResultCache.load(repoRoot, Date.now());
+      adapter = new GithubCodeSearchAdapter({
+        owner: org,
+        selfRepo: repo,
+        gh,
+        sleep: opts.sleep,
+        cache: searchCache,
+      });
       // 관련 레포는 로컬 클론에서 찾고 GitHub 코드 검색(분당 10회)은 클론으로 못 덮는 자리에만 쓴다
       const cloneBase = opts.cloneRoot ?? defaultCloneRoot();
       // 이 워크트리의 쓴 시각을 먼저 갱신한다. 정리를 먼저 돌리면 오래 묵은 자기 클론을 지우고
@@ -387,6 +398,15 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
       detectors.backwardSearch = { status: 'ok' };
     } catch (e) {
       skip('backwardSearch', errorMessage(e));
+    }
+    if (searchCache) {
+      try {
+        searchCache.save(repoRoot, Date.now());
+      } catch (e) {
+        limitations.push(
+          `코드 검색 결과를 남기지 못했다. 다시 부르면 처음 질의부터 보낸다: ${errorMessage(e)}`,
+        );
+      }
     }
     const scopedRepos = searchedRepos.filter((r) => !isOrgWildcard(r));
     if (backward && onlyOrgWideRateLimited(adapter?.blocked, backward.skipped, scopedRepos)) {
