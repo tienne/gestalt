@@ -1,6 +1,9 @@
 /**
  * 테마 해석 로직을 ES5 문자열 하나로 둔다. Node 쪽 해석(color.ts)과 정적 HTML에 싣는 런타임(runtime.ts)이
  * 같은 문자열을 실행하므로 해석 결과가 갈라지지 않는다. 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다.
+ *
+ * {role}-subtle은 비율을 하한 4%까지 줄여도 미달이면 바탕을 글자 반대쪽(밝은 테마는 흰색, 어두운 테마는 검정)으로 민다.
+ * {role}-text가 표면 대비 4.5:1에 거의 붙게 맞춰져 있어서 밝은 배경의 accent와 graphite의 danger는 물들이기만으로 못 넘는다.
  */
 export const COLOR_RESOLVER_JS = `function gestaltColorSystem(catalog){
   function ch(c){return [1,3,5].map(function(o){return parseInt(c.slice(o,o+2),16);});}
@@ -29,6 +32,8 @@ export const COLOR_RESOLVER_JS = `function gestaltColorSystem(catalog){
     var hl=0.24;var h=mix(bg.color,fill,hl);while(contrast(bg.ink,h)<4.5&&hl>0.04){hl-=0.02;h=mix(bg.color,fill,hl);}colors.highlight=h;
     var names=['success','warning','danger','info'];
     for(var i=0;i<names.length;i++){var k=names[i];var p=catalog.status[k];var s=bg.light?p.light:p.dark;put(k+'-text',s,4.5);var f=put(k+'-fill',s,3);colors['on-'+k]=onFill(f);}
+    var subtle=['info','success','warning','danger','accent'];
+    for(var j=0;j<subtle.length;j++){var r=subtle[j];var sa=0.14;var sb=mix(bg.panel,colors[r+'-fill'],sa);var low=function(x){return Math.min(contrast(bg.ink,x),contrast(colors[r+'-text'],x))<4.5;};while(low(sb)&&sa>0.04){sa-=0.02;sb=mix(bg.panel,colors[r+'-fill'],sa);}var tint=sb;for(var q=1;q<=20&&(low(sb)||sb===bg.panel);q++){sb=mix(tint,bg.light?'#FFFFFF':'#000000',q/20);}colors[r+'-subtle']=sb;}
     var diff=catalog.diff;
     for(var d in diff){if(!Object.prototype.hasOwnProperty.call(diff,d))continue;var st=diff[d].status;colors['diff-'+d+'-text']=colors[st+'-text'];var amt=0.18;var row=mix(bg.color,colors[st+'-fill'],amt);while(contrast(bg.ink,row)<4.5&&amt>0.04){amt-=0.02;row=mix(bg.color,colors[st+'-fill'],amt);}colors['diff-'+d+'-bg']=row;}
     var seeds=bg.light?catalog.series.light:catalog.series.dark;colors['series-1']=fill;

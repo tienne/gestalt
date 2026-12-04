@@ -101,6 +101,11 @@ describe('새 색 역할', () => {
     expect(find('focus', 'surface')).toBe(3);
     expect(find('text', 'surface-raised')).toBe(4.5);
     expect(find('text-muted', 'surface-raised')).toBe(4.5);
+    for (const s of ['info', 'success', 'warning', 'danger', 'accent']) {
+      expect(find('text', `${s}-subtle`)).toBe(4.5);
+      expect(find(`${s}-text`, `${s}-subtle`)).toBe(4.5);
+    }
+    expect(CONTRAST_RULES).toHaveLength(44);
     expect(checkAllThemes().failures).toEqual([]);
   });
 

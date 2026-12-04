@@ -4,6 +4,7 @@ import {
   BACKGROUND_PRESETS,
   DEFAULT_THEME,
   contrastRatio,
+  mixColor,
   resolveColorTheme,
   updateSelection,
 } from '#design-system/theme/color.js';
@@ -41,6 +42,45 @@ describe('컬러 시스템', () => {
     const s = checkAllThemes();
     expect(s.themes).toBe(204);
     expect(s.failures).toEqual([]);
+  });
+
+  it('옅은 상태 바탕은 다섯 역할에만 있고 범주색에는 없다', () => {
+    const keys = Object.keys(resolveColorTheme().colors).filter((k) => k.endsWith('-subtle'));
+    expect(keys.sort()).toEqual(
+      ['accent-subtle', 'danger-subtle', 'info-subtle', 'success-subtle', 'warning-subtle'].sort(),
+    );
+    expect(keys.filter((k) => k.startsWith('series-'))).toEqual([]);
+  });
+
+  it('옅은 상태 바탕은 14%에서 2%씩 줄이고 4% 밑으로 내려가지 않으며 surface와 다르다', () => {
+    const ratios: number[] = [];
+    for (let a = 0.14; ; a -= 0.02) {
+      ratios.push(a);
+      if (a <= 0.04) break;
+    }
+    expect(ratios.map((a) => Math.round(a * 100))).toEqual([14, 12, 10, 8, 6, 4]);
+    let pushed = 0;
+    for (const b of BACKGROUND_PRESETS) {
+      for (const a of ACCENT_PRESETS) {
+        const { colors } = resolveColorTheme({ background: b.id, accent: a.id });
+        for (const role of ['info', 'success', 'warning', 'danger', 'accent']) {
+          const subtle = colors[`${role}-subtle`]!;
+          expect(subtle).not.toBe(colors.surface);
+          const passes = (c: string) =>
+            Math.min(contrastRatio(colors.text!, c), contrastRatio(colors[`${role}-text`]!, c)) >=
+            4.5;
+          const tints = ratios.map((r) => mixColor(colors.surface!, colors[`${role}-fill`]!, r));
+          const first = tints.find(passes);
+          if (first && first !== colors.surface) {
+            expect(subtle).toBe(first);
+          } else {
+            pushed++;
+            expect(passes(subtle)).toBe(true);
+          }
+        }
+      }
+    }
+    expect(pushed).toBeGreaterThan(0);
   });
 
   it('대비 판정은 반올림 전 값으로 해서 4.495 이상 4.5 미만을 통과시키지 않는다', () => {

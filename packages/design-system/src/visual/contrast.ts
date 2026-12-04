@@ -19,6 +19,8 @@ export interface ContrastRule {
 
 const STATUS = ['success', 'warning', 'danger', 'info'] as const;
 const DIFF = ['added', 'removed', 'changed'] as const;
+// accent는 STATUS에 없지만 옅은 바탕은 같은 규칙을 받는다.
+const SUBTLE = [...STATUS, 'accent'] as const;
 
 export const CONTRAST_RULES: ContrastRule[] = [
   { role: 'text', on: ['background', 'surface'], min: 4.5 },
@@ -35,6 +37,10 @@ export const CONTRAST_RULES: ContrastRule[] = [
     { role: `${s}-text`, on: ['background', 'surface'], min: 4.5 },
     { role: `${s}-fill`, on: ['background', 'surface'], min: 3 },
     { role: `on-${s}`, on: [`${s}-fill`], min: 4.5 },
+  ]),
+  ...SUBTLE.flatMap((s): ContrastRule[] => [
+    { role: 'text', on: [`${s}-subtle`], min: 4.5 },
+    { role: `${s}-text`, on: [`${s}-subtle`], min: 4.5 },
   ]),
   ...DIFF.flatMap((d): ContrastRule[] => [
     { role: 'text', on: [`diff-${d}-bg`], min: 4.5 },
