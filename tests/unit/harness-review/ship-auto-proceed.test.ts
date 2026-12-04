@@ -83,6 +83,12 @@ describe('멈추는 자리 표', () => {
       expect(row, `${where} 행을 못 찾았다`).toBeDefined();
       expect(row).toMatch(/자동 진행이면 `autoConfirm`을 넘긴다/);
     }
+    // 4단계 푸시도 autoConfirm으로 묻지 않는다. 로컬 라운드는 원격이 없을 수 있어 푸시하지 않는다
+    const pushRow = stops()
+      .split('\n')
+      .find((l) => l.startsWith('|') && l.includes('`review-reply` 4단계'));
+    expect(pushRow).toMatch(/일반 푸시만 한다\. 거절이나 force가 필요하면 멈춘다/);
+    expect(pushRow).toMatch(/2\.3은 로컬 PR이라 푸시하지 않는다/);
     expect(stops()).toContain('../_shared/auto-confirm.md');
   });
 

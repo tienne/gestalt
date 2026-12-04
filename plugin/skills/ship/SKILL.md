@@ -97,7 +97,7 @@ routing:
 /ship main                # base 지정
 /ship --max-local 3       # 로컬 라운드 상한
 /ship --max-copilot 8     # Copilot 라운드 상한
-/ship --interactive       # ⓥ, ⓐ, ⓑ와 review 4.7단계, review-reply 3단계와 5단계에서도 묻는다
+/ship --interactive       # ⓥ, ⓐ, ⓑ와 review 4.7단계, review-reply 3단계, 4단계 푸시, 5단계에서도 묻는다
 ```
 
 첫 인자가 `base`이고 `--max-local`이 `maxLocalRounds`, `--max-copilot`이 `maxCopilotRounds`, `--interactive`가 `interactive`다.
@@ -158,6 +158,7 @@ routing:
 | 리뷰 의도 확인 | 2.1 라운드마다 | `review` 0단계 | **미리 답한다.** 아래 규약대로 넘긴다 |
 | 리뷰 결과를 PR에 게시할지 | 2.1 라운드마다 | `review` 4.7단계 | 자동 진행이면 `autoConfirm`을 넘긴다. `interactive`면 그대로 받는다 |
 | 코멘트를 어떤 유형으로 처리할지 | 2.3과 4.5 | `review-reply` 3단계 | 자동 진행이면 `autoConfirm`을 넘긴다. Phase 4에서는 ⓑ와 같은 자리다 |
+| 고친 커밋을 푸시할지 | 4.5 | `review-reply` 4단계 | 자동 진행이면 `autoConfirm`을 넘겨 일반 푸시만 한다. 거절이나 force가 필요하면 멈춘다. 2.3은 로컬 PR이라 푸시하지 않는다 |
 | 답글을 게시할지 | 2.3과 4.5 | `review-reply` 5단계 | 자동 진행이면 `autoConfirm`을 넘긴다. 미리보기는 그대로 보인다 |
 | PR 의도 확인 | Phase 1과 Phase 3 | `pr` 1단계 | **미리 답한다.** 같은 규약이다 |
 | 안 끝난 로컬 PR이 있다는 알림 | Phase 3 | `pr` 스킬의 사전 점검 | **미리 답한다.** 아래 규약이다 |
@@ -264,7 +265,7 @@ Phase 3은 Phase 1에서 지은 목적을 그대로 쓰고 그 뒤 라운드에�
 대신 라운드당 구조를 적는다.
 
 - **로컬 라운드**: `review` 4.7단계 하나. 그 라운드가 안 수렴해 2.3으로 내려가면 `review-reply` 3단계와 5단계가 더 붙는다
-- **Copilot 라운드**: ⓑ(= `review-reply` 3단계) 하나. 답글을 게시하면 5단계가 더 붙는다
+- **Copilot 라운드**: ⓑ(= `review-reply` 3단계) 하나. 고친 커밋이 있으면 4단계 푸시 확인이, 답글을 게시하면 5단계가 더 붙는다
 - **여기에 ⓥ와 ⓐ와 ⓒ가 각각 한 번씩**
 
 수렴하는 라운드는 판정에서 바로 빠지므로 대응 자리가 안 열린다. 상한에 걸리면 ⓐ부터가 안 열린다.
