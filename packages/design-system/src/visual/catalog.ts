@@ -5,6 +5,9 @@ import {
   DIALOG_CSS,
   DISCLOSURE_CSS,
   EMPTY_CSS,
+  AGO_CSS,
+  STEPS_CSS,
+  TASK_ROW_CSS,
   FIELD_CSS,
   POPOVER_CSS,
   TOGGLE_GROUP_CSS,
@@ -953,6 +956,12 @@ const THEME_PICKER: CatalogOrigin = {
   file: 'packages/design-system/src/theme/graph-theme.ts',
 };
 
+// 실행 흐름 뷰어가 처음 쓸 조각이라 아직 쓰는 제품 화면이 없다. 뷰어가 붙기 전까지는 문서 견본을 가리킨다
+const TRAIL_SAMPLE: CatalogOrigin = {
+  product: '문서 사이트 견본 (실행 흐름 뷰어가 쓸 예정)',
+  file: 'packages/viewer/src/visual-system/docs-components.ts',
+};
+
 /** 세 화면이 같이 쓰는 배지, 카드, 표, 탭과 일반 UI. 문서 사이트 컴포넌트 페이지가 이 순서로 그린다 */
 export const COMPONENTS: ComponentEntry[] = [
   {
@@ -1094,6 +1103,38 @@ export const COMPONENTS: ComponentEntry[] = [
     states: ['default'],
     variants: [],
     origins: [LOCAL_PR],
+  },
+  {
+    id: 'steps',
+    name: '단계 띠',
+    className: 'ui-steps',
+    purpose:
+      '실행 단계를 한 줄로 늘어놓고 어디까지 왔는지 보인다. 지금 단계에는 aria-current="step"을 같이 단다',
+    css: STEPS_CSS,
+    states: ['default', 'focus'],
+    variants: ['끝남(is-done)', '진행 중(is-active)', '사람 확인 대기(is-gate)', '실패(is-fail)'],
+    origins: [TRAIL_SAMPLE],
+  },
+  {
+    id: 'task-row',
+    name: '작업 행',
+    className: 'ui-task-row',
+    purpose:
+      '작업 이름과 상태 배지, 상대 시간을 한 줄에 놓는다. 진행 중인 행은 aria-busy="true"를 단다',
+    css: TASK_ROW_CSS,
+    states: ['default', 'focus'],
+    variants: ['기본', '진행 중(aria-busy)'],
+    origins: [TRAIL_SAMPLE],
+  },
+  {
+    id: 'ago',
+    name: '상대 시간',
+    className: 'ui-ago',
+    purpose: 'time 요소에 datetime을 두고 "N분 전"처럼 보인다. 글자 갱신은 AGO_JS가 맡는다',
+    css: AGO_CSS,
+    states: ['default'],
+    variants: [],
+    origins: [TRAIL_SAMPLE],
   },
 ];
 
