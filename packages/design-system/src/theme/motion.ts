@@ -1,6 +1,7 @@
 /**
- * 공통 모션 여섯 종류. 모션은 데이터에 명시된 상태를 바꾸는 수단이라 상태마다 무엇을 남기고 무엇을 움직이는지 정한다.
+ * 공통 모션 일곱 종류. 모션은 데이터에 명시된 상태를 바꾸는 수단이라 상태마다 무엇을 남기고 무엇을 움직이는지 정한다.
  * 모션 축소(prefers-reduced-motion)나 정지 출력(인쇄, PDF)에서는 최종 상태를 바로 그린다.
+ * motion-activity만 끝나는 상태 없이 계속 돈다. 그래서 한 화면에 하나만 돌고 motion-live 하이라이트와 같이 돌지 않는다.
  */
 
 export type MotionId =
@@ -9,7 +10,8 @@ export type MotionId =
   | 'motion-emphasis'
   | 'motion-data'
   | 'motion-navigate'
-  | 'motion-live';
+  | 'motion-live'
+  | 'motion-activity';
 
 export interface MotionSpec {
   id: MotionId;
@@ -37,8 +39,10 @@ export const MOTION_TOKENS = {
   '--gestalt-motion-base': '280ms',
   '--gestalt-motion-slow': '800ms',
   '--gestalt-motion-stagger': '80ms',
+  '--gestalt-motion-activity': '1200ms',
   '--gestalt-ease-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
   '--gestalt-ease-move': 'cubic-bezier(0.4, 0, 0.2, 1)',
+  '--gestalt-ease-linear': 'linear',
 } as const;
 
 export const MOTIONS: MotionSpec[] = [
@@ -140,6 +144,21 @@ export const MOTIONS: MotionSpec[] = [
     replay: '이벤트는 시간순으로만 쌓인다. 되감기는 하지 않고 필터로 좁힌다',
     timing: { duration: '--gestalt-motion-slow', easing: '--gestalt-ease-move' },
     existing: ['Peer 도구 호출과 메시지', 'Conductor 작업 회차 타임라인'],
+  },
+  {
+    id: 'motion-activity',
+    name: '진행 중 표시',
+    trigger: '대상이 진행 중 상태로 바뀔 때 시작하고 다른 상태로 바뀌면 멈춘다',
+    start: '진행 중 기호와 라벨이 붙은 대상',
+    end: '끝나는 상태가 없다. 대상 상태가 바뀌면 기호가 그 상태의 정지 기호로 바뀐다',
+    keep: ['대상 배치', '진행 중 라벨', '연결선 색'],
+    moving: ['진행 중 기호의 회전', '진행 중 연결선 위를 흐르는 점 하나'],
+    reduced:
+      '회전과 흐르는 점을 멈춘다. 멈춘 기호와 진행 중 라벨은 그대로 보이고 연결선은 info-fill 실선 색만 남는다',
+    replay:
+      '1.2초 주기로 끊김 없이 반복한다. 한 화면에 하나만 돌고 진행 중인 대상이 여럿이면 사용자가 보는 대상만 돌고 나머지는 멈춘 기호로 그린다. motion-live 새 행 하이라이트와 겹치면 하이라이트가 끝난 뒤 돈다',
+    timing: { duration: '--gestalt-motion-activity', easing: '--gestalt-ease-linear' },
+    existing: ['실행 흐름 뷰어 목업의 진행 중 카드와 흐르는 선'],
   },
 ];
 
