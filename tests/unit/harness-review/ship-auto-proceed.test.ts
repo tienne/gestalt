@@ -224,6 +224,17 @@ describe('부르는 자리에 autoConfirm이 실린다', () => {
     expect(row, '크리티컬 멈춤 표에 4.5 행이 없다').toBeDefined();
   });
 
+  it('이어서 하기는 phase 4 뒤 쌓인 커밋을 직접 push하지 않는다', () => {
+    const b = section(body, '### 이어서 하기');
+    expect(b).not.toMatch(/push부터 한다/);
+    expect(b).toMatch(/`phase`가 `4`면 ship이 직접 push하지 않는다/);
+    expect(b).toMatch(/`phase`가 `ci`면 \[CI 확인\]\(#ci-확인\)의 ⓒ "고친다" 순서를 따른다/);
+    const row = stops()
+      .split('\n')
+      .find((l) => l.startsWith('|') && l.includes('`review-reply`가 푸시 없이 돌아옴'));
+    expect(row).toMatch(/이어서 하기에서 phase 4 뒤에 쌓인 커밋/);
+  });
+
   it('ⓒ 메시지가 자동으로 정한 것과 뺀 연관 PR 후보를 보인다', () => {
     const c = section(body, '## 승인 단계 ⓒ — ready 전환');
     expect(c).toContain('- 자동으로 정한 것:');
