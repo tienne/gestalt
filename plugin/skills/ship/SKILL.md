@@ -495,10 +495,14 @@ Phase 0에서 정의가 실린 파일을 함께 잡아둔다. 위 탐색 순번�
 **절대 경로로 적어둔다.** 대조하는 자리의 cwd가 레포 루트가 아니면 상대 경로로는 파일을 못 찾아 거짓 판정이 난다. 해시는 `git hash-object`를 쓴다 — git은 이미 전제 조건이고 `shasum`은 perl이 없는 환경에 없다.
 
 ```bash
-verifySrc="$(cd "$(git rev-parse --show-toplevel)" && pwd)/<찾은 파일>"
-echo "$verifySrc" > "$shipTmp/verify-src"
-git hash-object "$verifySrc" > "$shipTmp/verify-src-hash"
+verifyRoot="$(cd "$(git rev-parse --show-toplevel)" && pwd)"
+verifySrc="$verifyRoot/<찾은 파일>"
+printf '%s\n' "$verifySrc" > "$shipTmp/verify-src"
+printf '%s\n' "$verifyRoot/package.json" >> "$shipTmp/verify-src"   # 패키지 스크립트이고 verifySrc가 package.json이 아닐 때만
+while IFS= read -r f; do git hash-object "$f"; done < "$shipTmp/verify-src" > "$shipTmp/verify-src-hash"
 ```
+
+`verifyCmd`가 패키지 스크립트를 부르면 `package.json`도 한 줄 더 적는다. `CLAUDE.md`에서 `pnpm gate`를 찾은 경우가 그렇다. 안 적으면 실행 중에 gate 스크립트 줄이 바뀌어도 아래 대조가 못 본다.
 
 ### 검증 명령 대조 — 2.3과 4.5가 이 절을 쓴다
 
@@ -508,7 +512,7 @@ git hash-object "$verifySrc" > "$shipTmp/verify-src-hash"
 shipTmp=<Phase 0에서 출력된 절대 경로>
 
 if [ -f "$shipTmp/verify-src" ] \
-   && ! git hash-object "$(cat "$shipTmp/verify-src")" \
+   && ! while IFS= read -r f; do git hash-object "$f"; done < "$shipTmp/verify-src" \
         | diff -q - "$shipTmp/verify-src-hash" > /dev/null; then
   echo "검증 명령의 정의가 바뀌었습니다 — 돌리기 전에 확인이 필요합니다"
 fi
@@ -519,10 +523,12 @@ fi
 받고 나면 해시를 새로 적는다. **이 줄을 빠뜨리면 남은 라운드가 전부 같은 자리에서 걸린다.**
 
 ```bash
-git hash-object "$(cat "$shipTmp/verify-src")" > "$shipTmp/verify-src-hash"
+while IFS= read -r f; do git hash-object "$f"; done < "$shipTmp/verify-src" > "$shipTmp/verify-src-hash"
 ```
 
 Phase 0에서 4번(사용자가 직접 준 명령)으로 정했으면 `verify-src`가 없으므로 이 절 전체를 건너뛴다.
+
+이 대조는 `verify-src`에 적은 파일의 해시만 본다. 첫 실행의 merge-base 대조가 보는 넓은 범위는 여기 안 걸린다. 검증 명령이 부르는 소스와 테스트 파일은 이 대조로 못 본다. 실행 중 외부 텍스트로 생긴 변경은 `review-reply`의 민감한 파일 멈춤이 막는다.
 
 게슈탈트 레포에서는 1번에 걸려 `pnpm gate`가 된다. 아래 예시는 전부 그 경우다.
 
