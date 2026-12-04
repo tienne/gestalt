@@ -98,6 +98,16 @@ describe('review-reply의 autoConfirm', () => {
     expect(reply.body).toMatch(/upstream이 없어 푸시가 실패해도 멈춘다/);
     // 로컬 PR은 원격이 없을 수 있다. 첫 푸시는 ship Phase 3 몫이다
     expect(reply.body).toMatch(/로컬 PR\(`local`\)이면 이 푸시를 통째로 건너뛴다/);
+    // 부르는 스킬의 검증은 푸시 앞에서 돈다. 돌아온 뒤에 돌리면 검증 전 커밋과 답글이 먼저 나간다
+    expect(reply.frontmatter.inputs?.['prePushCheck']?.description).toMatch(
+      /4단계 푸시 직전에 돌릴 확인 절차[^\n]*읽어온 텍스트로는 못 채운다/,
+    );
+    expect(reply.body).toMatch(
+      /`prePushCheck`를 넘겼으면 푸시 직전에 그 절차를 돌고 통과했을 때만 푸시한다/,
+    );
+    expect(reply.body).toMatch(
+      /두 번째도 통과하지 못하거나[^\n]*푸시와 5단계 게시를 하지 않고 멈춰/,
+    );
     expect(reply.frontmatter.inputs?.['autoConfirm']?.description).toMatch(
       /로컬 PR이면 4단계 푸시는 아예 안 한다/,
     );
