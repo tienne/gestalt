@@ -73,7 +73,7 @@ describe('review-reply의 autoConfirm', () => {
     expect(reply.body).toMatch(/\*\*`autoConfirm`으로 불렸으면 묻지 않는다\.\*\*/);
     expect(reply.body).toMatch(/고칠 파일이 이 PR의 diff에 없는 파일이다/);
     expect(reply.body).toMatch(
-      /고칠 파일이 민감한 파일\(CI 설정, 매니페스트와 잠금 파일, 훅, 권한 파일\)이다/,
+      /고칠 파일이 \[`auto-confirm.md`\]\(\.\.\/_shared\/auto-confirm.md\)의 민감한 파일 목록에 든다/,
     );
     // 미리 다 알 수 없는 경우를 커밋 직전에 한 번 더 막는다
     expect(reply.body).toMatch(/커밋하기 전에 `git diff --name-only`로 한 번 더 대조/);

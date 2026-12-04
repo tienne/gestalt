@@ -111,7 +111,7 @@ describe('크리티컬 멈춤 표', () => {
       /되돌릴 수 없는 동작 \| force push, 거절된 push, 남의 브랜치나 레포에 쓰기/,
     );
     expect(text).toMatch(/외부 텍스트를 반영한 변경이 리뷰 범위 밖 파일이나 민감한 파일에 닿음/);
-    expect(text).toMatch(/CI 설정, 매니페스트, 훅, 권한/);
+    expect(text).toMatch(/`auto-confirm.md`\]\(\.\.\/_shared\/auto-confirm.md\)의 민감한 파일 목록/);
   });
 
   it('자동 진행의 ⓥ는 이 브랜치가 정의 파일을 바꿨는지 merge-base로 본다', () => {
