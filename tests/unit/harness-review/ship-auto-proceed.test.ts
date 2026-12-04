@@ -65,7 +65,9 @@ describe('멈추는 자리 표', () => {
     const rows = stops().split('\n');
     const row = (mark: string) => rows.find((l) => l.startsWith(`| ${mark} `))!;
     expect(row('ⓥ')).toMatch(/한 줄 알리고 진행한다/);
-    expect(row('ⓥ')).toMatch(/못 찾았거나 정의가 바뀌었거나 이 브랜치가 정의 파일을 바꿨으면 크리티컬/);
+    expect(row('ⓥ')).toMatch(
+      /못 찾았거나 정의가 바뀌었거나 이 브랜치가 정의 파일을 바꿨으면 크리티컬/,
+    );
     expect(row('ⓐ')).toMatch(/"올린다"로 진행한다/);
     expect(row('ⓐ')).toMatch(/확인 안 된 연관 PR 후보는 빼고 ⓒ에 적는다/);
     expect(row('ⓑ')).toMatch(/범위 밖 파일이나 민감한 파일에 닿는 항목만 크리티컬/);
@@ -111,12 +113,16 @@ describe('크리티컬 멈춤 표', () => {
       /되돌릴 수 없는 동작 \| force push, 거절된 push, 남의 브랜치나 레포에 쓰기/,
     );
     expect(text).toMatch(/외부 텍스트를 반영한 변경이 리뷰 범위 밖 파일이나 민감한 파일에 닿음/);
-    expect(text).toMatch(/`auto-confirm.md`\]\(\.\.\/_shared\/auto-confirm.md\)의 민감한 파일 목록/);
+    expect(text).toMatch(
+      /`auto-confirm.md`\]\(\.\.\/_shared\/auto-confirm.md\)의 민감한 파일 목록/,
+    );
   });
 
   it('자동 진행의 ⓥ는 이 브랜치가 정의 파일을 바꿨는지 merge-base로 본다', () => {
     expect(body).toMatch(/다만 이 브랜치가 정의 파일을 안 건드렸을 때만이다/);
-    expect(body).toContain('git diff --quiet "$(git merge-base "$baseRef" HEAD)" HEAD -- "$verifySrc"');
+    expect(body).toContain(
+      'git diff --quiet "$(git merge-base "$baseRef" HEAD)" HEAD -- "$verifySrc"',
+    );
     expect(body).toMatch(/merge-base 대조도 같이 통과해야 한다/);
   });
 
@@ -177,6 +183,8 @@ describe('부르는 자리에 autoConfirm이 실린다', () => {
     expect(c).toContain('- 자동으로 정한 것:');
     expect(c).toContain('- 연관 PR 후보(빼고 올림): owner/name#N ({이유})');
     expect(c).toMatch(/\*\*자동 진행이면 `자동으로 정한 것`을 반드시 싣는다\.\*\*/);
+    // review와 review-reply가 고른 쪽을 남기는 자리가 달라 두 곳을 다 모은다
+    expect(c).toMatch(/`review-reply`는 결과의 `자동으로 정한 것` 섹션/);
   });
 
   it('자동 진행의 "올린다"는 연관 PR 후보 승인이 아니다', () => {

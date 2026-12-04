@@ -27,6 +27,12 @@ describe('공용 autoConfirm 규칙', () => {
 
   it('고른 쪽을 결과에 남겨 부르는 스킬이 보여주게 한다', () => {
     expect(shared).toMatch(/\*\*고른 쪽을 결과에 한 줄씩 남긴다\.\*\*/);
+    // 두 스킬이 남기는 자리가 달라서 ship이 어디서 모을지 공용 문서에 적는다
+    expect(shared).toMatch(/`review-reply`는 결과의 `자동으로 정한 것` 섹션/);
+    expect(reply.body).toMatch(/### 자동으로 정한 것/);
+    expect(reply.body).toMatch(
+      /게시에서 빼고 무엇이 걸렸는지 \[결과 표시\]\(#결과-표시\)의 `자동으로 정한 것`/,
+    );
   });
 
   it('켜져도 멈추는 자리에 되돌릴 수 없는 동작과 범위 밖, 민감한 파일이 있다', () => {
