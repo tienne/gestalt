@@ -1,14 +1,19 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  AGO_CSS,
   BUTTON_CSS,
   DIALOG_CSS,
   DISCLOSURE_CSS,
   EMPTY_CSS,
   FIELD_CSS,
   POPOVER_CSS,
+  STEPS_CSS,
+  TASK_ROW_CSS,
   TOGGLE_GROUP_CSS,
   UI_CSS,
 } from '#design-system/ui/css.js';
+import { AGO_JS, AGO_JS_SHA256 } from '#design-system/ui/script.js';
 import { disclosureHtml, toggleGroupHtml } from '#design-system/ui/html.js';
 
 describe('일반 UI CSS', () => {
@@ -39,6 +44,9 @@ describe('일반 UI CSS', () => {
       POPOVER_CSS,
       DIALOG_CSS,
       EMPTY_CSS,
+      STEPS_CSS,
+      TASK_ROW_CSS,
+      AGO_CSS,
     ]) {
       expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|\d+px/i);
     }
@@ -50,7 +58,10 @@ describe('일반 UI CSS', () => {
     expect(BUTTON_CSS).toContain('var(--gestalt-control-pressed-bg)');
     // 조용한 버튼 규칙이 눌림 바탕을 덮지 않는다
     expect(BUTTON_CSS).not.toMatch(/\.is-quiet\{[^}]*background/);
-    expect(UI_CSS).not.toMatch(/\.(?:is-)?(?:active|selected|pressed|disabled)\b/);
+    // 단계 띠의 네 상태는 대응하는 ARIA 속성이 없어서 이 검사에서 뺀다
+    expect(UI_CSS.replace(STEPS_CSS, '')).not.toMatch(
+      /\.(?:is-)?(?:active|selected|pressed|disabled)\b/,
+    );
   });
 
   it('대화상자와 팝오버는 층과 뒷배경, 그림자를 component 토큰으로 읽는다', () => {
@@ -60,6 +71,44 @@ describe('일반 UI CSS', () => {
     expect(POPOVER_CSS).toContain('z-index:var(--gestalt-layer-popover)');
     expect(POPOVER_CSS).toContain('box-shadow:var(--gestalt-popover-shadow)');
     expect(POPOVER_CSS).toContain('var(--gestalt-color-surface-raised)');
+  });
+
+  it('단계 띠는 상태마다 옅은 상태 바탕과 상태 글자색을 읽고 진행 중은 테두리를 같이 쓴다', () => {
+    for (const [state, role] of [
+      ['is-done', 'success'],
+      ['is-active', 'info'],
+      ['is-gate', 'warning'],
+      ['is-fail', 'danger'],
+    ] as const) {
+      const rule = STEPS_CSS.match(new RegExp(`\\.ui-step\\.${state}\\{([^}]*)\\}`))![1]!;
+      expect(rule, state).toContain(`background:var(--gestalt-color-${role}-subtle)`);
+      expect(rule, state).toContain(`color:var(--gestalt-color-${role}-text)`);
+    }
+    expect(STEPS_CSS).toMatch(
+      /\.ui-step\.is-active\{[^}]*border-color:var\(--gestalt-color-info-fill\)/,
+    );
+    expect(
+      [...new Set([...STEPS_CSS.matchAll(/\.ui-step\.(is-[\w-]+)/g)].map((m) => m[1]))].sort(),
+    ).toEqual(['is-active', 'is-done', 'is-fail', 'is-gate']);
+  });
+
+  it('진행 중인 작업 행은 aria-busy로 고르고 초점은 테두리 바깥에 그린다', () => {
+    expect(TASK_ROW_CSS).toMatch(
+      /\.ui-task-row\[aria-busy="true"\]\{[^}]*border-color:var\(--gestalt-color-info-fill\);background:var\(--gestalt-color-info-subtle\)/,
+    );
+    expect(TASK_ROW_CSS).toContain(
+      '.ui-task-row[aria-busy="true"]:focus-visible{outline-offset:var(--gestalt-space-half)}',
+    );
+    expect(STEPS_CSS).toContain(
+      '.ui-step.is-active:focus-visible{outline-offset:var(--gestalt-space-half)}',
+    );
+  });
+
+  it('상대 시간은 mono 글꼴과 가장 작은 글자 단계, text-muted를 읽는다', () => {
+    expect(AGO_CSS).toContain('font-family:var(--gestalt-font-mono)');
+    expect(AGO_CSS).toContain('font-size:var(--gestalt-font-size-11)');
+    expect(AGO_CSS).toContain('color:var(--gestalt-color-text-muted)');
+    expect(UI_CSS).not.toContain('text-subtle');
   });
 
   it('클래스 이름은 sr-only를 빼면 전부 .ui-로 시작한다', () => {
@@ -117,5 +166,48 @@ describe('disclosureHtml', () => {
     expect(html).toBe(
       '<details class="ui-disclosure is-quiet" id="&quot;x" open><summary>원문</summary></details>',
     );
+  });
+});
+
+describe('AGO_JS', () => {
+  const run = (now: number, datetimes: string[]) => {
+    const els = datetimes.map((d) => ({
+      textContent: '처음',
+      getAttribute: () => d,
+    }));
+    const win: Record<string, unknown> = {};
+    const doc = {
+      hidden: false,
+      querySelectorAll: (sel: string) => (sel === 'time.ui-ago[datetime]' ? els : []),
+      addEventListener: () => {},
+    };
+    const fakeDate = { now: () => now, parse: Date.parse };
+    const timers: number[] = [];
+    const exec = new Function('window', 'document', 'setInterval', 'Date', AGO_JS);
+    exec(win, doc, (_: unknown, ms: number) => timers.push(ms), fakeDate);
+    exec(win, doc, (_: unknown, ms: number) => timers.push(ms), fakeDate);
+    return { texts: els.map((e) => e.textContent), timers };
+  };
+
+  it('경과 시간을 한국어 상대 시간으로 바꾸고 읽을 수 없는 값은 그대로 둔다', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    const at = (s: number) => new Date(now - s * 1000).toISOString();
+    const { texts, timers } = run(now, [
+      at(2),
+      at(42),
+      at(5 * 60),
+      at(3 * 3600),
+      at(2 * 86400),
+      'nope',
+    ]);
+    expect(texts).toEqual(['방금', '42초 전', '5분 전', '3시간 전', '2일 전', '처음']);
+    // 두 번 실어도 한 번만 돈다
+    expect(timers).toEqual([1000]);
+  });
+
+  it('ES5로 해석되고 CSP 해시 상수가 본문과 맞는다', () => {
+    expect(() => new Function(AGO_JS)).not.toThrow();
+    expect(AGO_JS).not.toMatch(/=>|`|\blet\b|\bconst\b/);
+    expect(AGO_JS_SHA256).toBe(createHash('sha256').update(AGO_JS, 'utf8').digest('base64'));
   });
 });
