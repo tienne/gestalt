@@ -16,12 +16,19 @@ export const SEARCH_CACHE_TTL_MS = 60 * 60 * 1000;
 const SEARCH_CACHE_VERSION = 1;
 
 interface CacheEntry {
+  /** 조직 이름은 대소문자를 안 가리므로 소문자로 둔다 */
+  owner: string;
+  query: string;
   hits: GithubSearchHit[];
   fetchedAt: number;
 }
 
 function cacheKey(owner: string, query: string): string {
   return `${owner.toLowerCase()}\u0000${query}`;
+}
+
+function makeEntry(owner: string, query: string, hits: GithubSearchHit[], fetchedAt: number) {
+  return { owner: owner.toLowerCase(), query, hits, fetchedAt } satisfies CacheEntry;
 }
 
 function isHit(v: unknown): v is GithubSearchHit {
@@ -53,7 +60,7 @@ export class CodeSearchResultCache {
   }
 
   set(owner: string, query: string, hits: GithubSearchHit[], now: number): void {
-    this.entries.set(cacheKey(owner, query), { hits, fetchedAt: now });
+    this.entries.set(cacheKey(owner, query), makeEntry(owner, query, hits, now));
   }
 
   /** 파일이 없거나 깨졌으면 빈 캐시를 돌려준다. 캐시 때문에 리뷰를 멈추지 않는다 */
@@ -76,7 +83,7 @@ export class CodeSearchResultCache {
       if (typeof e.fetchedAt !== 'number' || !Array.isArray(e.hits) || !e.hits.every(isHit)) {
         continue;
       }
-      const entry: CacheEntry = { hits: e.hits, fetchedAt: e.fetchedAt };
+      const entry = makeEntry(e.owner, e.query, e.hits, e.fetchedAt);
       if (cache.fresh(entry, now)) cache.entries.set(cacheKey(e.owner, e.query), entry);
     }
     return cache;
@@ -84,12 +91,7 @@ export class CodeSearchResultCache {
 
   /** 만료된 결과는 버리고 쓴다 */
   save(repoRoot: string, now: number): void {
-    const entries = [...this.entries]
-      .filter(([, entry]) => this.fresh(entry, now))
-      .map(([key, entry]) => {
-        const [owner, query] = key.split('\u0000') as [string, string];
-        return { owner, query, fetchedAt: entry.fetchedAt, hits: entry.hits };
-      });
+    const entries = [...this.entries.values()].filter((entry) => this.fresh(entry, now));
     mkdirSync(join(repoRoot, '.gestalt'), { recursive: true });
     const body = { version: SEARCH_CACHE_VERSION, entries };
     writeFileSync(join(repoRoot, SEARCH_CACHE_PATH), `${JSON.stringify(body)}\n`);
