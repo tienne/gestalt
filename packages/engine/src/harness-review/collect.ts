@@ -120,7 +120,7 @@ export interface CollectResult {
   backendUsed: SearchBackendKind;
   relatedRepos: string[];
   /**
-   * 하네스 문서에 `owner/name` 꼴로 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺀 언급.
+   * GitHub에서 조회가 안 돼 관련 레포에서 뺀 언급이다. 하네스 문서에 `owner/name` 꼴로 적혀 있었다.
    * 없는 레포와 볼 권한이 없는 비공개 레포가 섞여 있다
    */
   unresolvedRepos: UnresolvedRepoEntry[];

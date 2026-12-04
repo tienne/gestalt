@@ -24,7 +24,7 @@ stdout은 JSON 한 줄이고 종료 코드가 1이면 인자를 잘못 준 것�
 | `noGitHubRemote` | GitHub 원격이 없어 레포 간 검사를 못 함 |
 | `referenceCheckSkipped` | 레포 간 참조 검사를 전부 또는 일부 못 봤음 |
 | `backwardSearchCoverage` | 역방향 검색 질의를 몇 개 계획했고(`planned`) 몇 개를 다 봤는지(`searched`). `orgWide`는 조직 전체 검색만 따로 센 값입니다 |
-| `unresolvedRepos` | 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺀 언급(`repo`, `detail`) |
+| `unresolvedRepos` | 관련 레포에서 뺀 언급. 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회가 안 된 것입니다(`repo`, `detail`) |
 
 **막힘이 있으면 사용자에게 묻습니다.** `referenceCheckSkipped`가 `true`이거나 `lookupBlocked`가 비어 있지 않거나 `noGitHubRemote`가 `true`면 3단계 전에 멈추고 묻습니다. 막힌 이유(`reason`)를 한 줄로 알리고 둘 중 하나를 고르게 합니다. `reason`이 `rateLimited`면 `backwardSearchCoverage`로 얼마나 봤는지(질의 `searched`/`planned`개)를 같은 줄에 붙입니다. 받아 둔 검색 결과는 레포의 `.gestalt/`에 60분 동안 남아서 한도가 찬 뒤 다시 부르면 남은 질의부터 보냅니다. 한도는 분당 10회씩만 차니까 남은 질의가 많으면 몇 번 더 불러야 끝난다는 걸 사용자가 보고 고르게 합니다.
 

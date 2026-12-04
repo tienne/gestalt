@@ -65,7 +65,7 @@ export type RelatedRepoDetection =
       org: string;
       self: RepoRef;
       relatedRepos: RelatedRepo[];
-      /** 순방향 언급으로 잡았지만 GitHub에서 조회되지 않아 뺀 후보 */
+      /** GitHub에서 조회가 안 돼 관련 레포에서 뺀 언급이다. 하네스 문서에 `owner/name` 꼴로 적혀 있었다 */
       unresolvedRepos: UnresolvedRepo[];
       /**
        * 이번 탐지에서 기본 브랜치를 못 읽어 main으로 둔 레포. 캐시에는 안 남긴다. gh 문구가 바뀌어
