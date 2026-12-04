@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DESIGN_TOKENS } from '#design-system/theme/tokens.js';
-import { COMPONENTS } from '#design-system/visual/catalog.js';
+import { COMPONENTS, componentTokens } from '#design-system/visual/catalog.js';
 import { PIPELINE_STATUS_ROLE } from '#design-system/theme/status.js';
 import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
 import {
@@ -95,6 +95,29 @@ describe('문서 컴포넌트 페이지', () => {
       'data-component="x" data-pane="dark"',
     );
     expect(componentPageProblems(lightOnly)).toContain(`${c.id}: 라이트에만 그려짐`);
+  });
+
+  it('단계 띠와 작업 행, 상대 시간을 라이트와 다크에 그리고 읽는 토큰을 적는다', () => {
+    for (const id of ['steps', 'task-row', 'ago']) {
+      const c = COMPONENTS.find((x) => x.id === id)!;
+      expect(site.html).toContain(`data-component="${id}" data-pane="light"`);
+      expect(site.html).toContain(`data-component="${id}" data-pane="dark"`);
+      expect(componentTokens(c).length, id).toBeGreaterThan(0);
+    }
+    const steps = componentTokens(COMPONENTS.find((x) => x.id === 'steps')!);
+    for (const role of ['info', 'success', 'warning', 'danger'])
+      expect(steps).toContain(`--gestalt-color-${role}-subtle`);
+    const ago = componentTokens(COMPONENTS.find((x) => x.id === 'ago')!);
+    expect(ago).toEqual(
+      expect.arrayContaining([
+        '--gestalt-font-mono',
+        '--gestalt-font-size-11',
+        '--gestalt-color-text-muted',
+      ]),
+    );
+    expect(site.html.split('class="ui-step is-active" aria-current="step"').length - 1).toBe(4);
+    expect(site.html).toContain('class="ui-task-row" aria-busy="true"');
+    expect(DOCS_PANE_CSS).toContain('[data-component] .vs-activity{animation:none');
   });
 
   it('칸마다 id를 따로 둬서 토큰과 컴포넌트 페이지 안에서 id가 겹치지 않는다', () => {

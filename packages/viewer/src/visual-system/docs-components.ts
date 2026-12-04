@@ -83,7 +83,7 @@ export const DOCS_PANE_CSS =
   `.ds-subtle{display:inline-flex;gap:var(--gestalt-space-2);padding:var(--gestalt-space-2) var(--gestalt-space-3);border-radius:var(--gestalt-radius-sm);color:var(--gestalt-color-text)}` +
   `.ds-active{background:var(--gestalt-color-info-subtle);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-info-fill);box-shadow:var(--gestalt-shadow-active)}` +
   // 두 칸이 같이 돌면 한 화면에 하나라는 규칙을 어기므로 색 견본은 멈춘 모습으로 그린다. 움직임은 모션 예제에서 본다
-  `.ds-flow{display:flex;align-items:center;gap:var(--gestalt-space-3)}.ds-flow svg{width:160px;height:24px}.ds-flow .vs-activity{animation:none;border-top-color:var(--gestalt-color-info-fill)}.ds-flow .vs-edge-dot{animation:none}` +
+  `.ds-flow{display:flex;align-items:center;gap:var(--gestalt-space-3)}.ds-flow svg{width:160px;height:24px}.ds-flow .vs-activity,[data-component] .vs-activity{animation:none;border-top-color:var(--gestalt-color-info-fill)}.ds-flow .vs-edge-dot{animation:none}` +
   // 문서 사이트의 VISUAL_CSS에는 카드 규칙이 없어서 견본용으로 따로 싣는다
   CARD_CSS +
   forcedStateCss(UI_CSS + SHARED_COMPONENT_CSS);
@@ -379,6 +379,23 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
     );
   },
   empty: (c) => stateCell(c, 'default', `<p class="ui-empty">아직 열린 PR이 없어요</p>`),
+  steps: (c) => {
+    // 진행 중 단계의 회전 표시는 문서에서 멈춘 모습으로 그린다. 한 화면에 도는 요소는 하나여야 해서다
+    const steps = (focus: boolean) =>
+      `<ol class="ui-steps" aria-label="실행 단계"><li class="ui-step is-done">계획</li><li class="ui-step is-active" aria-current="step"${focus ? ' tabindex="0" data-demo-focus' : ''}><span class="vs-activity" aria-hidden="true"></span>실행</li><li class="ui-step is-gate">사람 확인</li><li class="ui-step is-fail">평가</li><li class="ui-step">개선</li></ol>`;
+    return stateCell(c, 'default', steps(false)) + stateCell(c, 'focus', steps(true));
+  },
+  'task-row': (c) => {
+    const rows = (focus: boolean) =>
+      `<div class="ds-block"><div class="ui-task-row"><span>토큰 추가</span><span class="${badgeClass('success')}">완료</span><time class="ui-ago" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div class="ui-task-row" aria-busy="true"${focus ? ' tabindex="0" data-demo-focus' : ''}><span>문서 견본</span><span class="${badgeClass('info')}">진행</span><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
+    return stateCell(c, 'default', rows(false)) + stateCell(c, 'focus', rows(true));
+  },
+  ago: (c) =>
+    stateCell(
+      c,
+      'default',
+      `<span class="ds-states"><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time><time class="ui-ago" datetime="2026-12-05T02:55:00Z">5분 전</time><time class="ui-ago" datetime="2026-12-05T00:00:00Z">3시간 전</time></span>`,
+    ),
 };
 
 function componentDemo(c: ComponentEntry, pane: PaneId): string {
@@ -402,7 +419,7 @@ ${pair((pane) => componentDemo(c, pane))}`;
 }
 
 export function componentsPage(): string {
-  return `<section class="page" id="components" data-search="컴포넌트 배지 카드 표 탭 버튼 입력칸 접기 팝오버 대화상자 components" aria-labelledby="h-components">
+  return `<section class="page" id="components" data-search="컴포넌트 배지 카드 표 탭 버튼 입력칸 접기 팝오버 대화상자 단계 작업 행 상대 시간 components" aria-labelledby="h-components">
 <h2 id="h-components">컴포넌트</h2>
 <p class="lede">세 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 쓰는 컴포넌트예요. 상태는 클래스 대신 ARIA 속성으로 만들고 hover와 포커스 견본은 같은 규칙을 data 속성에 걸어 정지 화면에 보여요.</p>
 ${COMPONENTS.map(componentSection).join('\n')}
