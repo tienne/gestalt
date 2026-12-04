@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { backwardSearch } from '#engine/harness-review/backward-search.js';
 import {
@@ -186,6 +186,7 @@ describe('GithubCodeSearchAdapter 결과 캐시', () => {
     cache.save(repo.root, NOW);
 
     const abs = join(repo.root, SEARCH_CACHE_PATH);
+    expect(statSync(abs).mode & 0o777).toBe(0o600);
     const body = JSON.parse(readFileSync(abs, 'utf-8')) as { entries: unknown[] };
     expect(body.entries).toHaveLength(1);
     body.entries.push({ owner: 'acme', query: '"bad"', fetchedAt: NOW, hits: [{ repo: 1 }] });

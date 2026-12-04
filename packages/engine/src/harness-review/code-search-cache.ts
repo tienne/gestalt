@@ -5,8 +5,9 @@
  * 다시 찬 뒤에 불러도 처음 질의부터 다시 보내서 매번 같은 자리에서 멈춘다. 받아 둔 질의는 다시 안
  * 보내고 남은 질의부터 보내려고 둔다.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { log } from '#core/core/log.js';
 import type { GithubSearchHit } from './github-backend.js';
 
@@ -89,11 +90,13 @@ export class CodeSearchResultCache {
     return cache;
   }
 
-  /** 만료된 결과는 버리고 쓴다 */
+  /**
+   * 만료된 결과는 버리고 쓴다. 비공개 레포의 코드 조각이 섞일 수 있어 본인만 읽게 두고 워크트리 여럿이
+   * 같이 써도 반쯤 쓰인 파일이 남지 않게 갈아 끼운다
+   */
   save(repoRoot: string, now: number): void {
     const entries = [...this.entries.values()].filter((entry) => this.fresh(entry, now));
-    mkdirSync(join(repoRoot, '.gestalt'), { recursive: true });
     const body = { version: SEARCH_CACHE_VERSION, entries };
-    writeFileSync(join(repoRoot, SEARCH_CACHE_PATH), `${JSON.stringify(body)}\n`);
+    writeJsonAtomic(join(repoRoot, SEARCH_CACHE_PATH), body, { mode: 0o600, indent: 0 });
   }
 }
