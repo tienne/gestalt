@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BADGE_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import {
   ORDER_STATUS_ROLE,
+  PIPELINE_STATUS_ROLE,
   PR_STATUS_ROLE,
   PR_VERDICT_ROLE,
   badgeClass,
@@ -29,6 +31,32 @@ describe('상태 표와 상태 배지', () => {
   it('같은 뜻의 상태는 화면이 달라도 같은 역할로 칠한다', () => {
     expect(PR_STATUS_ROLE.merged).toBe(ORDER_STATUS_ROLE.merged);
     expect(PR_VERDICT_ROLE.approve).toBe(ORDER_STATUS_ROLE.done);
+  });
+
+  it('실행 상태 표의 키는 core 상태 타입 세 개의 값을 빠짐없이 그대로 쓴다', () => {
+    // design-system은 core를 import하지 않는 층이라 타입 선언을 글자로 읽어 값을 모은다
+    const src = readFileSync(
+      new URL('../../../../core/src/core/types.ts', import.meta.url),
+      'utf8',
+    );
+    const values = ['ExecuteStatus', 'TaskExecutionStatus', 'TerminationReason'].flatMap((name) => {
+      const body = src.match(new RegExp(`export type ${name} =([^;]+);`))![1]!;
+      return [...body.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+    });
+    expect(values.length).toBeGreaterThan(10);
+    expect(Object.keys(PIPELINE_STATUS_ROLE).sort()).toEqual([...new Set(values)].sort());
+  });
+
+  it('실행 상태는 진행 중이면 info, 사람 차례면 warning, 멈추면 danger다', () => {
+    expect(statusRole(PIPELINE_STATUS_ROLE, 'executing')).toBe('info');
+    expect(statusRole(PIPELINE_STATUS_ROLE, 'plan_complete')).toBe('neutral');
+    expect(statusRole(PIPELINE_STATUS_ROLE, 'awaiting_human')).toBe('warning');
+    expect(statusRole(PIPELINE_STATUS_ROLE, 'constructor')).toBe('neutral');
+    expect(badgeClass(statusRole(PIPELINE_STATUS_ROLE, 'hard_cap'))).toBe(
+      'vs-badge vs-badge-danger',
+    );
+    expect(PIPELINE_STATUS_ROLE.completed).toBe(ORDER_STATUS_ROLE.done);
+    expect(PIPELINE_STATUS_ROLE.failed).toBe(ORDER_STATUS_ROLE.failed);
   });
 
   it('표에 없거나 프로토타입에 있는 키는 neutral로 떨어진다', () => {
