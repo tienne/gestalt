@@ -112,8 +112,18 @@ export interface InterviewSession {
   compressedContext?: CompressedContext;
   /** 해상도 임계값을 못 넘긴 채 force로 완료한 세션 */
   forcedComplete?: boolean;
+  /** 시작 이벤트에 남긴 레포 정보. 옛 세션에는 없다 */
+  origin?: SessionOrigin;
   createdAt: string;
   updatedAt: string;
+}
+
+/** 세션을 시작한 자리. 시작 이벤트 payload에는 세 필드가 펼쳐져 들어간다 */
+export interface SessionOrigin {
+  /** 메인 체크아웃 경로. 같은 레포의 워크트리끼리 같다 */
+  repoRoot?: string;
+  worktreePath?: string;
+  branch?: string;
 }
 
 // ─── Spec ───────────────────────────────────────────────────────
@@ -550,6 +560,8 @@ export interface ExecuteSession {
   targetRepository?: { name: string; root: string };
   planBoundaryError?: string;
   codeGraphRepoRoot?: string;
+  /** 시작 이벤트에 남긴 레포 정보. 옛 세션에는 없다 */
+  origin?: SessionOrigin;
   workingTreeBaseline?: WorkingTreeBaseline;
   workingTreeBaselineSkipped?: BaselineSkipReason;
   createdAt: string;
