@@ -75,6 +75,10 @@ describe('review-reply의 autoConfirm', () => {
     expect(reply.body).toMatch(
       /고칠 파일이 \[`auto-confirm.md`\]\(\.\.\/_shared\/auto-confirm.md\)의 민감한 파일 목록에 든다/,
     );
+    expect(reply.body).toMatch(
+      /멈춘 항목이 하나라도 있으면 그 라운드의 커밋과 푸시는 사용자 답을 받을 때까지 미룬다\. 걸리지 않은 항목도 같이 기다린다/,
+    );
+    expect(reply.body).not.toMatch(/진행해도 되지만/);
     // 미리 다 알 수 없는 경우를 커밋 직전에 한 번 더 막는다
     expect(reply.body).toMatch(/커밋하기 전에 `git diff --name-only`로 한 번 더 대조/);
   });
