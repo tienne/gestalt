@@ -12,7 +12,10 @@ export { isHarnessPath };
 
 export const DETECTION_CACHE_PATH = join('.gestalt', 'harness-refs-cache.json');
 export const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-/** 권한 없는 비공개 레포도 없는 레포와 같이 빠지므로 권한을 받은 뒤 하루씩 기다리지 않게 짧게 둔다 */
+/**
+ * 권한 없는 비공개 레포도 없는 레포와 같이 빠지므로 권한을 받은 뒤 하루씩 기다리지 않게 짧게 둔다.
+ * 기본 브랜치 조회가 실패한 탐지도 이 값을 쓴다. 그 실패는 다시 탐지할 때만 limitations에 남아서다
+ */
 export const UNRESOLVED_CACHE_TTL_MS = 60 * 60 * 1000;
 // 2: unresolvedRepos를 더했다. 1에는 조회 안 되는 레포가 관련 레포로 남아 있을 수 있어 버린다
 const CACHE_VERSION = 2;
@@ -145,7 +148,10 @@ export function detectRelatedRepos(
     opts.extractIdentifiers?.({ repoRoot, harnessDocs: inputs.harnessDocs }) ?? [];
 
   const baseTtl = opts.ttlMs ?? DEFAULT_CACHE_TTL_MS;
-  const ttlMs = unresolvedRepos.length > 0 ? Math.min(baseTtl, UNRESOLVED_CACHE_TTL_MS) : baseTtl;
+  const ttlMs =
+    unresolvedRepos.length > 0 || lookupFailures.length > 0
+      ? Math.min(baseTtl, UNRESOLVED_CACHE_TTL_MS)
+      : baseTtl;
   const cache: DetectionCache = {
     relatedRepos,
     unresolvedRepos,
@@ -489,7 +495,7 @@ function lookupDefaultBranch(gh: GhRunner, repo: RepoRef): BranchLookup {
     const first = text.split('\n').find((l) => l.trim() !== '') ?? '';
     return { missing: false, branch: 'main', failure: first.trim() };
   }
-  return { missing: false, branch: 'main' };
+  return { missing: false, branch: 'main', failure: '기본 브랜치 이름이 비어 있다' };
 }
 
 function toRelatedRepo(

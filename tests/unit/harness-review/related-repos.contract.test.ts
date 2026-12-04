@@ -438,6 +438,19 @@ describe('detectRelatedRepos', () => {
       );
     });
 
+    it('기본 브랜치 조회가 실패한 탐지도 다음 탐지에서 다시 확인하도록 만료를 1시간으로 줄인다', () => {
+      const repo = createFakeRepo({ files: { 'CLAUDE.md': 'acme/design-kit' } });
+      const gh: GhRunner = () => {
+        throw Object.assign(new Error('Command failed'), {
+          stderr: 'API rate limit exceeded for user ID 1.',
+        });
+      };
+      detectRelatedRepos(repo.root, { gh, resolvePackageRepository: NO_PKG, now });
+      expect(readDetectionCache(repo.root)!.expiresAt).toEqual(
+        new Date(now.getTime() + UNRESOLVED_CACHE_TTL_MS),
+      );
+    });
+
     it('unresolvedRepos가 없는 캐시 파일도 빈 목록으로 읽는다', () => {
       const { repo, run } = setup();
       run(now);
@@ -487,6 +500,19 @@ describe('detectRelatedRepos', () => {
       expect(res.unresolvedRepos).toEqual([]);
       expect(res.lookupFailures).toEqual([
         { owner: 'acme', name: 'design-kit', detail: 'API rate limit exceeded for user ID 1.' },
+      ]);
+    });
+
+    it('gh가 기본 브랜치 이름을 비워 돌려주면 main으로 두고 조회 실패로 남긴다', () => {
+      const repo = createFakeRepo({ files: { 'CLAUDE.md': 'acme/design-kit' } });
+      const gh: GhRunner = () => '';
+      const res = detectRelatedRepos(repo.root, { gh, resolvePackageRepository: NO_PKG });
+      if (res.noGitHubRemote) throw new Error('원격이 있어야 한다');
+      expect(res.relatedRepos.map((r) => [r.name, r.defaultBranch])).toEqual([
+        ['design-kit', 'main'],
+      ]);
+      expect(res.lookupFailures).toEqual([
+        { owner: 'acme', name: 'design-kit', detail: '기본 브랜치 이름이 비어 있다' },
       ]);
     });
 

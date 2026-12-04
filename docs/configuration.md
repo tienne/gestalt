@@ -416,7 +416,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 자동 탐지는 현재 레포 `origin` 원격의 owner를 조직으로 본다. 하네스 문서에서 `owner/repo` 표기, GitHub URL, `gh repo clone` 대상, 매니페스트의 플러그인 이름(marketplace 레포), MCP 패키지의 `package.json` `repository`를 순방향 언급으로 뽑아 같은 조직 레포만 남긴다. `relatedRepos`에 적은 레포는 이 결과에 합쳐진다.
 
-뽑은 언급은 `gh repo view`로 하나씩 확인한다. GitHub이 `Could not resolve to a Repository`로 답하면 관련 레포에서 빼고 수집 결과의 `unresolvedRepos`와 `limitations`에 남긴다. 하네스 문서의 디렉토리 경로(`acme/chart` 같은)가 레포 이름처럼 읽히는 경우가 여기 걸린다. 그대로 두면 클론이 실패해 그 레포 질의가 전부 코드 검색으로 넘어가고 한도를 먼저 써 버린다. 볼 권한이 없는 비공개 레포도 같은 답을 받아 함께 빠지므로 그런 레포는 `relatedRepos`에 적는다. `relatedRepos`에 적은 레포는 조회가 안 돼도 빼지 않는다. 권한 없음이나 속도 제한처럼 다른 이유로 조회가 실패하면 레포를 그대로 두고 기본 브랜치를 `main`으로 본다. 이때도 어느 레포를 `main`으로 뒀는지 실패 문구 첫 줄과 함께 `limitations`에 남긴다. gh 문구가 바뀌어 없는 레포 판정이 빗나가도 여기서 드러난다.
+뽑은 언급은 `gh repo view`로 하나씩 확인한다. GitHub이 `Could not resolve to a Repository`로 답하면 관련 레포에서 빼고 수집 결과의 `unresolvedRepos`와 `limitations`에 남긴다. 하네스 문서의 디렉토리 경로(`acme/chart` 같은)가 레포 이름처럼 읽히는 경우가 여기 걸린다. 그대로 두면 클론이 실패해 그 레포 질의가 전부 코드 검색으로 넘어가고 한도를 먼저 써 버린다. 볼 권한이 없는 비공개 레포도 같은 답을 받아 함께 빠지므로 그런 레포는 `relatedRepos`에 적는다. `relatedRepos`에 적은 레포는 조회가 안 돼도 빼지 않는다. 권한 없음이나 속도 제한처럼 다른 이유로 조회가 실패하면 레포를 그대로 두고 기본 브랜치를 `main`으로 본다. 이때도 어느 레포를 `main`으로 뒀는지 실패 문구 첫 줄과 함께 `limitations`에 남긴다. 이 기록은 다시 탐지한 실행에만 붙고 캐시를 쓰는 실행에는 안 붙는다. 그래서 조회가 실패한 탐지는 만료를 1시간으로 줄여 다음 탐지에서 다시 확인한다. gh 문구가 바뀌어 없는 레포 판정이 빗나가도 그 탐지에서 드러난다.
 
 이 필드는 추가만 받는다. `excludeRepos`, `ignoreRepos`, `skipRepos`, `disableXxx`처럼 제외로 읽히는 키(`exclude*`, `ignore*`, `skip*`, `disable*`, `remove*`, `blacklist*`, `deny*`)는 `loadConfig()`가 경고를 찍고 버린다. 제외가 곧 리뷰를 끄는 스위치가 되기 때문이다. JSON Schema도 `additionalProperties: false`라 IDE에서 먼저 걸린다.
 
@@ -431,7 +431,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 역방향 검색은 `gh search code`를 쓰고 속도 제한이 걸려 있다. 그래서 탐지를 매 리뷰마다 돌리지 않고 캐시를 쓴다. 다음 셋 중 하나면 다시 탐지한다.
 
 - 하네스 문서 해시가 캐시와 다를 때 (`SKILL.md`, `AGENT.md`, `CLAUDE.md`, 매니페스트 같은 탐지 입력이 바뀐 경우)
-- `expiresAt`이 지났을 때 (기본 24시간. 조회 안 돼 뺀 언급이 있으면 1시간이다. 볼 권한을 받은 비공개 레포가 하루씩 빠져 있지 않게 줄였다)
+- `expiresAt`이 지났을 때 (기본 24시간. 조회 안 돼 뺀 언급이 있으면 1시간이다. 볼 권한을 받은 비공개 레포가 하루씩 빠져 있지 않게 줄였다. 기본 브랜치 조회가 실패한 레포가 있어도 1시간이다)
 - 캐시에 적힌 현재 레포가 지금 `origin` 원격과 다를 때
 
 `relatedRepos` 설정값은 캐시가 유효해도 매번 새로 합쳐지므로, 설정을 고친 뒤 캐시를 지울 필요는 없다. `origin`이 없거나 GitHub 주소가 아닌 레포는 조직을 정할 수 없어 탐지를 건너뛰고 리뷰는 참조 검사를 비워둘지 사용자에게 묻는다.
