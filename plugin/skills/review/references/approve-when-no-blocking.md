@@ -13,5 +13,5 @@
 따로 묻지 않는 이유는 이렇습니다.
 
 - 사용자가 원하는 기본 동작이 "`r:`이 없으면 승인"입니다. 매번 물으면 기본값을 켜 둔 의미가 없고 `ship`처럼 대화 없이 라운드를 도는 쪽에서는 쓸 수가 없습니다.
-- 승인이 나가면 안 되는 자리는 이미 따로 막혀 있습니다. critical이나 high는 `REQUEST_CHANGES`이고 다른 레포 참조를 못 본 라운드는 `approve-gate`가 `COMMENT`로 내립니다. 본인 PR은 GitHub가 막아서 `COMMENT`로 폴백합니다.
+- 승인이 나가면 안 되는 자리는 이미 따로 막혀 있습니다. critical이나 high는 `REQUEST_CHANGES`이고 다른 레포 참조를 못 본 라운드는 `approve-gate`가 `COMMENT`로 내립니다. 본인 PR은 GitHub가 막아서 `COMMENT`로 폴백합니다. 로컬 PR은 이 `COMMENT` 폴백이 없어서 그런 막힘이 있는 라운드면 켜져 있어도 따로 묻습니다([`post-confirm.md`](./post-confirm.md)).
 - 승인을 한 번 더 보고 싶은 사람은 끄면 됩니다. 끈 채 suggestion만 남아 나온 `APPROVE`는 예전처럼 승인으로 낼지 따로 묻습니다.

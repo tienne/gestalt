@@ -25,7 +25,7 @@ N은 `mergedIssues` 수입니다. 3.7단계에서 뺀 이슈는 세지 않습니
 
 사용자가 `approveWhenNoBlocking`을 끈 채 suggestion만 남거나 이슈가 없어 나온 `APPROVE`는 미리보기 끝에서 묻습니다: **"이벤트를 APPROVE로 낼까요? 아니면 COMMENT로 올릴게요."** 거절하면 `COMMENT`로 게시합니다. `approve-gate`를 `--record`로 부르는 라운드면 `--event`도 `COMMENT`로 넘깁니다. "코멘트 달아줘"는 코멘트를 남기라는 말이지 승인하라는 말이 아니어서요.
 
-**로컬 PR에는 이 `COMMENT` 폴백이 없습니다.** `review_publish`가 받는 인자는 `reviewSessionId`, `prId`, `prReviewer`, `repoRoot`뿐이고 판정은 합의 결과로 `approve`나 `request_changes`가 정해집니다. 이벤트를 고르는 인자가 없어서 `COMMENT`로 바꿔 부를 수 없습니다. 그래서 `prTarget`이 `local`이고 판정이 `approve`인데 approve 명시도 켜진 `approveWhenNoBlocking`도 없으면 이렇게 묻습니다: **"로컬 PR에는 approve 판정으로 올라가요. 이대로 올릴까요?"** 거절하면 `review_publish`를 부르지 않고 써 둔 코멘트는 버린 채 리포트만 보여줍니다. 코멘트만 남기려고 `gestalt pr comment`를 이슈마다 돌지 않습니다. 그 경로를 안 쓰는 이유는 `게시 — 로컬 PR` 절에 있습니다.
+**로컬 PR에는 이 `COMMENT` 폴백이 없습니다.** `review_publish`가 받는 인자는 `reviewSessionId`, `prId`, `prReviewer`, `repoRoot`뿐이고 판정은 합의 결과로 `approve`나 `request_changes`가 정해집니다. 이벤트를 고르는 인자가 없어서 `COMMENT`로 바꿔 부를 수 없습니다. 그래서 `prTarget`이 `local`이고 판정이 `approve`인데 approve 명시도 켜진 `approveWhenNoBlocking`도 없으면 이렇게 묻습니다. 켜진 `approveWhenNoBlocking`이 있어도 `--scope`가 `none`이고 이번 라운드에 GitHub PR이었으면 `approve-gate`가 `APPROVE`를 `COMMENT`로 내렸을 막힘(조회 막힘, 원격 없는 레포, 연관 PR 미확정, 비워 둔 참조 검사)이 있으면 같이 묻습니다: **"로컬 PR에는 approve 판정으로 올라가요. 이대로 올릴까요?"** 거절하면 `review_publish`를 부르지 않고 써 둔 코멘트는 버린 채 리포트만 보여줍니다. 코멘트만 남기려고 `gestalt pr comment`를 이슈마다 돌지 않습니다. 그 경로를 안 쓰는 이유는 `게시 — 로컬 PR` 절에 있습니다.
 
 **게시 의사가 있어도 묻는 자리는 남습니다.** 게시 의사는 이번 PR에 이번 리뷰를 올리는 것까지만 덮습니다.
 
@@ -33,6 +33,7 @@ N은 `mergedIssues` 수입니다. 3.7단계에서 뺀 이슈는 세지 않습니
 - `audience`가 `junior`인데 대상이 로컬 PR이면 1.05단계나 `게시 준비`의 확인을 그대로 받습니다. 그 값이 기본값이나 프로필에서 왔으면 1.05단계 예외대로 묻지 않고 한 줄 알린 뒤 `peer`로 내립니다.
 - 1.04단계가 넘긴 연관 PR 쪽 알림(`relatedRemovesUsed`)은 다른 PR에 남는 글이라 미리보기 끝에서 따로 묻습니다. 거절해도 이번 PR 게시는 그대로 나갑니다.
 - 이벤트가 `APPROVE`인데 사용자가 approve를 명시하지 않았고 `approveWhenNoBlocking`도 꺼 두었으면 승인으로 낼지 따로 묻습니다. GitHub PR은 거절해도 코멘트가 `COMMENT`로 나갑니다. 로컬 PR은 거절하면 위에서 적은 대로 게시하지 않습니다.
+- 로컬 PR인데 `approve-gate`가 `COMMENT`로 내렸을 막힘이 있고 `--scope`가 `none`이면 `approveWhenNoBlocking`이 켜져 있어도 승인으로 올릴지 묻습니다. 로컬 PR에는 `COMMENT` 폴백이 없어서 기본값이 이 질문을 덮으면 막힘이 있는 라운드에도 approve가 그대로 나갑니다.
 
 ## autoConfirm으로 불렸을 때
 
@@ -44,6 +45,7 @@ N은 `mergedIssues` 수입니다. 3.7단계에서 뺀 이슈는 세지 않습니
 | 어투 검사가 두 번 걸린 코멘트 | GitHub PR이면 그 코멘트를 빼고 게시하고 뺀 자리를 리포트에 적습니다. 로컬 PR이면 게시 본문이 합의 이슈라 그대로 진행하고 걸린 사실만 적습니다 |
 | 이번 호출에 준 `junior`가 로컬 PR에 안 먹을 때 | 묻지 않고 `peer`로 내리고 한 줄 알립니다 |
 | 연관 PR 쪽 알림(`relatedRemovesUsed`) | 올리지 않고 리포트에만 남깁니다 |
+| 로컬 PR인데 `approve-gate`가 `COMMENT`로 내렸을 막힘이 있는 라운드 | `review_publish`는 그대로 부릅니다. 게시를 건너뛰면 `ship` 2.2가 스레드 없이 수렴으로 판정해 이슈가 사라져서요. 게시 의사 줄 꼬리말에 `(로컬 PR approve: <막힘 이유>인데 approve로 올렸어요)`를 붙입니다 |
 | 따로 확인받아야 하는 `APPROVE` (`approveWhenNoBlocking`을 끈 경우) | GitHub PR이면 `COMMENT`로 게시합니다. 로컬 PR이면 레포 안에서 끝나는 기록이라 그대로 게시합니다 |
 
 어느 쪽을 골랐는지는 [결과 표시](../SKILL.md#결과-표시)의 게시 의사 줄에 붙여 부르는 스킬이 모아 보여주게 합니다.

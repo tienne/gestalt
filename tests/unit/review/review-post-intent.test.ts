@@ -50,6 +50,16 @@ describe('게시 의사를 밝혔으면 다시 묻지 않기', () => {
     );
   });
 
+  it('로컬 PR은 COMMENT로 내렸을 막힘이 있으면 기본값이 켜져 있어도 묻는다', () => {
+    expect(confirm()).toMatch(
+      /켜진 `approveWhenNoBlocking`이 있어도 `--scope`가 `none`이고[^\n]*`COMMENT`로 내렸을 막힘[^\n]*같이 묻습니다/,
+    );
+    expect(skill.body).toMatch(
+      /\| 로컬 PR인데 `approve-gate`가 `COMMENT`로 내렸을 막힘이 있는 라운드 \| `review_publish`는 그대로 부릅니다/,
+    );
+    expect(skill.body).toContain('(로컬 PR approve: <막힘 이유>인데 approve로 올렸어요)');
+  });
+
   it('의사가 없으면 지금처럼 묻고 거절하면 코멘트를 버린다', () => {
     expect(confirm()).toMatch(/게시 의사가 없으면 미리보기 끝에 묻습니다/);
     expect(confirm()).toMatch(/동의하지 않으면 써 둔 코멘트는 버리고/);
