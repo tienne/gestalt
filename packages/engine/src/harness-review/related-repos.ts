@@ -12,6 +12,8 @@ export { isHarnessPath };
 
 export const DETECTION_CACHE_PATH = join('.gestalt', 'harness-refs-cache.json');
 export const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+/** 권한 없는 비공개 레포도 없는 레포와 같이 빠지므로 권한을 받은 뒤 하루씩 기다리지 않게 짧게 둔다 */
+export const UNRESOLVED_CACHE_TTL_MS = 60 * 60 * 1000;
 // 2: unresolvedRepos를 더했다. 1에는 조회 안 되는 레포가 관련 레포로 남아 있을 수 있어 버린다
 const CACHE_VERSION = 2;
 
@@ -142,12 +144,14 @@ export function detectRelatedRepos(
   const identifiers =
     opts.extractIdentifiers?.({ repoRoot, harnessDocs: inputs.harnessDocs }) ?? [];
 
+  const baseTtl = opts.ttlMs ?? DEFAULT_CACHE_TTL_MS;
+  const ttlMs = unresolvedRepos.length > 0 ? Math.min(baseTtl, UNRESOLVED_CACHE_TTL_MS) : baseTtl;
   const cache: DetectionCache = {
     relatedRepos,
     unresolvedRepos,
     identifiers,
     harnessDocsHash: hash,
-    expiresAt: new Date(now.getTime() + (opts.ttlMs ?? DEFAULT_CACHE_TTL_MS)),
+    expiresAt: new Date(now.getTime() + ttlMs),
   };
   writeDetectionCache(repoRoot, cache, self);
 

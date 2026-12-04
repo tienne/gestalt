@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_CACHE_TTL_MS,
   DETECTION_CACHE_PATH,
   detectRelatedRepos,
   extractMcpPackages,
@@ -10,6 +11,7 @@ import {
   isHarnessPath,
   parseGitHubRepo,
   readDetectionCache,
+  UNRESOLVED_CACHE_TTL_MS,
   type GhRunner,
 } from '#engine/harness-review/related-repos.js';
 import type { Identifier } from '#engine/harness-review/types.js';
@@ -410,6 +412,30 @@ describe('detectRelatedRepos', () => {
       expect(gh.calls.length).toBe(callsAfterFirst);
       expect(names(second.relatedRepos)).toEqual(['acme/design-kit']);
       expect(names(second.unresolvedRepos)).toEqual(['acme/chart']);
+    });
+
+    it('뺀 레포가 있으면 권한을 받은 뒤 다시 확인하도록 만료를 1시간으로 줄인다', () => {
+      const repo = createFakeRepo({ files: { 'CLAUDE.md': 'acme/design-kit 과 경로 acme/chart' } });
+      detectRelatedRepos(repo.root, {
+        gh: missingGh(['acme/chart']).run,
+        resolvePackageRepository: NO_PKG,
+        now,
+      });
+      expect(readDetectionCache(repo.root)!.expiresAt).toEqual(
+        new Date(now.getTime() + UNRESOLVED_CACHE_TTL_MS),
+      );
+    });
+
+    it('뺀 레포가 없으면 만료는 기본 하루 그대로다', () => {
+      const repo = createFakeRepo({ files: { 'CLAUDE.md': 'acme/design-kit' } });
+      detectRelatedRepos(repo.root, {
+        gh: missingGh([]).run,
+        resolvePackageRepository: NO_PKG,
+        now,
+      });
+      expect(readDetectionCache(repo.root)!.expiresAt).toEqual(
+        new Date(now.getTime() + DEFAULT_CACHE_TTL_MS),
+      );
     });
 
     it('unresolvedRepos가 없는 캐시 파일도 빈 목록으로 읽는다', () => {

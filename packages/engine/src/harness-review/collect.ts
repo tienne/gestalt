@@ -253,7 +253,7 @@ export async function collectReferenceCandidates(opts: CollectOptions): Promise<
     found?.unresolvedRepos.map((r) => ({ repo: `${r.owner}/${r.name}`, detail: r.detail })) ?? [];
   for (const u of unresolvedRepos) {
     limitations.push(
-      `${u.repo}는 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺐다. 없는 레포거나 볼 권한이 없는 비공개 레포다 (${u.detail}). 실제 레포면 gestalt.json relatedRepos에 적는다`,
+      `${u.repo}는 하네스 문서에 레포처럼 적혀 있지만 GitHub에서 조회되지 않아 관련 레포에서 뺐다. 없는 레포거나 볼 권한이 없는 비공개 레포다 (${u.detail}). 권한을 받았으면 1시간 안에 다시 확인한다. 바로 넣으려면 gestalt.json relatedRepos에 적는다`,
     );
   }
   for (const f of found?.lookupFailures ?? []) {
