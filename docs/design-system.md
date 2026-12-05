@@ -11,9 +11,9 @@
 | 토큰        | `theme/`                                  | 색과 간격, 글자 같은 값을 CSS 변수로 낸다                              | 없음                       |
 
 - 스크립트(`DIALOG_JS`, `POPOVER_JS`, `AGO_JS`)는 클래스를 읽지 않는다. `.ui-` 선택자와 `classList`, `className`을 쓰지 않고 data 속성과 ARIA 속성으로 요소를 찾는다.
-- 열림 상태는 브라우저 기본 기능이 들고 있다. `dialog[open]`과 `details[open]`이 바뀌면 스크립트가 같은 요소의 `data-state`를 `open`이나 `closed`로 맞춘다. 눌림 상태도 `aria-pressed`가 기준이고 `data-state`는 거기 맞춰 `on`이나 `off`가 된다.
+- 열림 상태는 브라우저 기본 기능이 들고 있다. `dialog[open]`과 `details[open]`이 바뀌면 같은 요소의 `data-state`를 `open`이나 `closed`로, `aria-pressed`가 바뀌면 `on`이나 `off`로 맞춘다. 이 맞추기는 `DIALOG_JS`나 `POPOVER_JS`를 실은 화면에서만 스크립트가 한다. 그 밖의 화면에서는 `open`, `closed`, `on`, `off`가 처음 값에 머문다. 그래서 `ui/css.ts`는 이 네 값을 선택자로 쓰지 않고 눌림과 열림을 ARIA와 `[open]`으로 고른다.
 - 기능 그룹 화면은 조각에 자기 클래스(`trail-pill`, `zoom-close` 등)를 더 붙여 위치나 크기를 고친다. 이 클래스는 약속 밖이라 스크립트와 `ui/css.ts`가 읽지 않는다.
-- `ui/css.ts`는 scope를 `:where()`에 넣어 `:where([data-scope="dialog"])[data-part="content"]` 꼴로 쓴다. 우선순위가 클래스 하나와 같아서 기능 그룹이 자기 클래스 하나로 조각 규칙을 덮던 자리가 그대로 이긴다. 기능 그룹 CSS가 조각을 고를 때도 `.trail-cam [data-scope="button"]`처럼 자기 클래스 하나에 data 속성 하나를 붙인다.
+- `ui/css.ts`는 scope를 `:where()`에 넣어 `:where([data-scope="dialog"])[data-part="content"]` 꼴로 쓴다. 기본 규칙의 우선순위는 클래스 하나와 같다. 그래서 기능 그룹이 자기 클래스 하나로 위치나 크기를 고치는 규칙이 전처럼 이긴다. `(0,1,0)`인 것은 기본 규칙뿐이다. `:hover`, `[aria-pressed="true"]`, `[aria-disabled="true"]`, `:disabled`, 조용한 버튼의 `:not([aria-pressed="true"])`는 `:where()` 밖에 조건이 더 붙어 클래스 하나보다 높다. 기능 그룹이 상태 모양을 바꾸려면 `.trail-chip[aria-pressed="true"]`처럼 자기 클래스에 같은 상태를 붙여 `UI_CSS` 뒤에 싣는다. 기능 그룹 CSS가 조각을 고를 때도 `.trail-cam [data-scope="button"]`처럼 자기 클래스 하나에 data 속성 하나를 붙인다.
 
 ## 스킨 토큰
 
@@ -31,7 +31,7 @@
 | 선과 깊이 | `--gestalt-hairline`, `--gestalt-shadow-edge`, `shadow-overlay`, `shadow-active` | 헤어라인 굵기, border를 못 쓰는 자리의 안쪽 선, 팝오버와 대화상자의 바깥 그림자, 활성 고리        |
 
 - 예전 역할 이름(`background`, `surface`, `surface-raised`, `text`, `text-muted`, `border`, `border-strong`)은 사다리 값을 그대로 가리키는 별칭으로 남아 있다. 기능 그룹 화면이 아직 읽고 있어서 지우지 않는다. 새 규칙은 사다리 이름을 쓴다.
-- 바깥으로 번지는 그림자는 `shadow-overlay` 하나이고 팝오버와 대화상자, 떠 있는 플레이어에만 쓴다. 카드와 패널은 테두리로 구분한다. `packages/design-system/tests/unit/ui/skin.test.ts`가 스킨 CSS를 읽어 굵기 600 이상, 16px 이상 모서리, 팝오버와 대화상자 밖의 바깥 그림자, 그라데이션이 없는지 확인한다.
+- 바깥으로 번지는 그림자는 `shadow-overlay` 하나이고 팝오버와 대화상자, 떠 있는 플레이어에만 쓴다. 카드와 패널은 테두리로 구분한다. 다이어리 테마(`packages/viewer/src/digest/theme-diary.ts`)의 공책 쪽, 메모지, 사진틀, 플레이어는 예외로 남겼다. 종이 위에 물건을 올려놓은 연출이라 그림자를 걷으면 테마가 성립하지 않는다. `packages/design-system/tests/unit/ui/skin.test.ts`가 스킨 CSS를 읽어 굵기 600 이상, 16px 이상 모서리, 팝오버와 대화상자 밖의 바깥 그림자, 그라데이션이 없는지 확인한다.
 - 강조색은 눌린 버튼과 활성 탭 밑줄, 진행 중 표시처럼 화면당 주요 액션과 활성 표시에만 쓴다.
 
 ## data-scope
@@ -168,12 +168,12 @@
 
 ## 남겨 둔 `.ui-*` 클래스
 
-예전에는 층 사이를 `.ui-button`, `.ui-dialog` 같은 클래스로 이었다. 지금 `ui/css.ts`와 스크립트는 클래스를 읽지 않는다. 다른 패키지 테스트가 클래스로 요소를 찾는 자리 세 곳만 표식으로 남겼다.
+예전에는 층 사이를 `.ui-button`, `.ui-dialog` 같은 클래스로 이었다. 지금 `ui/css.ts`와 스크립트는 클래스를 읽지 않는다. 다른 패키지 테스트가 클래스로 요소를 찾는 자리 세 곳만 클래스를 그대로 남겼다.
 
-| 파일                                              | 클래스       | 남긴 까닭                                           |
-| ------------------------------------------------- | ------------ | --------------------------------------------------- |
-| `packages/design-system/src/theme/graph-theme.ts` | `ui-popover` | peer 뷰어 테스트가 테마 팝오버를 이 클래스로 찾는다 |
-| `packages/viewer/src/digest/render-slides.ts`     | `ui-dialog`  | 대화상자 키보드 테스트가 이 클래스를 확인한다       |
-| `packages/viewer/src/digest/viewer-js.ts`         | `ui-dialog`  | 위와 같다                                           |
+| 파일                                              | 클래스       | 남긴 까닭                                                                                                    |
+| ------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| `packages/design-system/src/theme/graph-theme.ts` | `ui-popover` | peer 패키지의 뷰어 테스트(`packages/peer/tests/unit/peer/viewer.test.ts`)가 테마 팝오버를 이 클래스로 찾는다 |
+| `packages/viewer/src/digest/render-slides.ts`     | `ui-dialog`  | 대화상자 키보드 테스트가 이 클래스를 확인한다                                                                |
+| `packages/viewer/src/digest/viewer-js.ts`         | `ui-dialog`  | 위와 같다                                                                                                    |
 
 그 테스트를 data 속성으로 옮기면 이 클래스도 지운다. 새 마크업에는 `.ui-*` 클래스를 달지 않는다.
