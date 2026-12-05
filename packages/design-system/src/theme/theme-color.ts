@@ -104,7 +104,7 @@ export const THEME_BOOT_JS_SHA256 = createHash('sha256')
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-/** themeSwitchHtml 선택기를 window.gestaltDigestTheme에 잇는다. 다른 곳에서 테마가 바뀌면 gestalt-theme 이벤트로 표시를 맞춘다. 선택기를 감싼 팝오버(details.ui-popover)를 닫는 일은 뒤에 붙인 POPOVER_JS가 맡는다 */
+/** themeSwitchHtml 선택기를 window.gestaltDigestTheme에 잇는다. 다른 곳에서 테마가 바뀌면 gestalt-theme 이벤트로 표시를 맞춘다. 선택기를 감싼 팝오버(details[data-scope="popover"])를 닫는 일은 뒤에 붙인 POPOVER_JS가 맡는다 */
 export const THEME_SWITCH_JS = `(function(){var api=window.gestaltDigestTheme;if(!api)return;var root=document.documentElement,auto=document.querySelector('[data-theme-set="auto"]'),bg=document.getElementById('theme-bg'),ac=document.getElementById('theme-accent');
 function sync(){if(auto)auto.setAttribute('aria-pressed',api.get().background?'false':'true');if(bg)bg.value=root.getAttribute('data-gestalt-background')||'';if(ac)ac.value=root.getAttribute('data-gestalt-accent')||'';}
 if(auto)auto.addEventListener('click',function(){api.set({background:null});});if(bg)bg.addEventListener('change',function(){api.set({background:bg.value});});if(ac)ac.addEventListener('change',function(){api.set({accent:ac.value});});
