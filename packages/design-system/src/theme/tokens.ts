@@ -132,18 +132,19 @@ export const FONT_TOKENS = {
 } as const;
 
 /**
- * 높이 두 단계와 활성 하나. raised는 표면 위에 한 번 뜬 것, overlay는 화면 위를 덮는 팝오버와 떠 있는 플레이어다.
+ * 깊이는 표면 단계와 헤어라인 테두리로 나누고 바깥 그림자는 overlay 하나만 둔다. overlay는 화면 위를 덮는 팝오버와 대화상자,
+ * 떠 있는 플레이어에만 쓴다. edge는 border를 둘 수 없는 자리(종이 쪽, 캔버스 보드)에 안쪽으로 긋는 헤어라인이다.
  * active는 에이전트가 지금 작업하는 자리를 띄운다. 그림자만으로 표시하지 않고 info-subtle 바탕, info-fill 테두리와 같이 쓴다
  */
 export const SHADOW_TOKENS = {
-  '--gestalt-shadow-raised': '0 1px 3px rgba(0,0,0,.12)',
   '--gestalt-shadow-overlay': '0 8px 24px rgba(0,0,0,.24)',
-  '--gestalt-shadow-active':
-    '0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+  '--gestalt-shadow-edge': 'inset 0 0 0 var(--gestalt-hairline) var(--gestalt-color-line-subtle)',
+  '--gestalt-shadow-active': '0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
 } as const;
 
 /** 선 굵기. 점선 패턴은 빈 자리(아직 정해지지 않음) 뜻 하나에만 쓴다 */
 export const STROKE_TOKENS = {
+  '--gestalt-hairline': '1px',
   '--gestalt-stroke-thin': '1px',
   '--gestalt-stroke-base': '1.5px',
   '--gestalt-stroke-strong': '2.5px',

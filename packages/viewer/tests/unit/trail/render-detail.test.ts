@@ -322,7 +322,7 @@ describe('상세 상태 색', () => {
       '.trail-icon.is-idle circle{stroke-dasharray:var(--gestalt-dash-pending)}',
     );
     expect(SHARED_COMPONENT_CSS).toContain(
-      '.vs-badge-neutral{color:var(--gestalt-color-text-muted)}',
+      '.vs-badge-neutral{color:var(--gestalt-color-text-secondary)}',
     );
   });
 

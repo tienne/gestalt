@@ -112,7 +112,7 @@ describe('문서 컴포넌트 페이지', () => {
       expect.arrayContaining([
         '--gestalt-font-mono',
         '--gestalt-font-size-11',
-        '--gestalt-color-text-muted',
+        '--gestalt-color-text-tertiary',
       ]),
     );
     expect(

@@ -15,6 +15,25 @@
 - 기능 그룹 화면은 조각에 자기 클래스(`trail-pill`, `zoom-close` 등)를 더 붙여 위치나 크기를 고친다. 이 클래스는 약속 밖이라 스크립트와 `ui/css.ts`가 읽지 않는다.
 - `ui/css.ts`는 scope를 `:where()`에 넣어 `:where([data-scope="dialog"])[data-part="content"]` 꼴로 쓴다. 우선순위가 클래스 하나와 같아서 기능 그룹이 자기 클래스 하나로 조각 규칙을 덮던 자리가 그대로 이긴다. 기능 그룹 CSS가 조각을 고를 때도 `.trail-cam [data-scope="button"]`처럼 자기 클래스 하나에 data 속성 하나를 붙인다.
 
+## 스킨 토큰
+
+`ui/css.ts`와 `theme/css.ts`의 공용 조각(배지, 카드, 표, 탭, 공통 시각화)은 아래 토큰만 읽는다. 깊이는 그림자가 아니라 표면 단계와 헤어라인 테두리로 나눈다.
+
+| 묶음      | 토큰                                                                             | 쓰는 자리                                                                                         |
+| --------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 표면      | `--gestalt-color-surface-0`부터 `surface-3`까지                                  | 0 캔버스, 1 카드와 내비, 2 팝오버와 대화상자, 3 버튼에 마우스를 올렸을 때 바탕                    |
+| 글자      | `text-primary`, `text-secondary`, `text-tertiary`, `text-disabled`               | 제목과 본문, 보조 설명, 상대 시간과 빈 상태와 placeholder, 꺼진 버튼                              |
+| 테두리    | `line-subtle`, `line-strong`                                                     | 카드와 표의 기본 선, 마우스를 올린 컨트롤                                                         |
+| 모서리    | `--gestalt-radius-control` 6px, `card` 12px, `pill` 999px, `badge` 4px           | 버튼과 입력칸, 카드와 패널과 대화상자, 알약과 토글 묶음, 작은 표식                                |
+| 굵기      | `--gestalt-weight-regular` 400, `medium` 510, `strong` 590                       | 본문, 버튼과 배지와 탭과 표 머리, 제목                                                            |
+| 자간      | `--gestalt-tracking-display` -0.022em, `title` -0.012em, `body` -0.011em         | 48px 이상, 20~32px, 15px 글자. 그 밖의 크기에는 붙이지 않는다                                     |
+| 반투명    | `--gestalt-tint-badge` 5%, `tint-card` 2%, `tint-input-line` 8%                  | 배지와 단계 띠 바탕, 작은 카드 바탕, 입력칸 테두리. 모두 `text-primary`를 섞어 배경 밝기를 따른다 |
+| 선과 깊이 | `--gestalt-hairline`, `--gestalt-shadow-edge`, `shadow-overlay`, `shadow-active` | 헤어라인 굵기, border를 못 쓰는 자리의 안쪽 선, 팝오버와 대화상자의 바깥 그림자, 활성 고리        |
+
+- 예전 역할 이름(`background`, `surface`, `surface-raised`, `text`, `text-muted`, `border`, `border-strong`)은 사다리 값을 그대로 가리키는 별칭으로 남아 있다. 기능 그룹 화면이 아직 읽고 있어서 지우지 않는다. 새 규칙은 사다리 이름을 쓴다.
+- 바깥으로 번지는 그림자는 `shadow-overlay` 하나이고 팝오버와 대화상자, 떠 있는 플레이어에만 쓴다. 카드와 패널은 테두리로 구분한다. `packages/design-system/tests/unit/ui/skin.test.ts`가 스킨 CSS를 읽어 굵기 600 이상, 16px 이상 모서리, 팝오버와 대화상자 밖의 바깥 그림자, 그라데이션이 없는지 확인한다.
+- 강조색은 눌린 버튼과 활성 탭 밑줄, 진행 중 표시처럼 화면당 주요 액션과 활성 표시에만 쓴다.
+
 ## data-scope
 
 조각의 종류다. 조각을 이루는 요소마다 같은 값을 단다.

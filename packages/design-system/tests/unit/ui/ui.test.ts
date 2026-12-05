@@ -82,7 +82,9 @@ describe('일반 UI CSS', () => {
     expect(DIALOG_CSS).toContain('border-radius:var(--gestalt-radius-card)');
     expect(POPOVER_CSS).toContain('z-index:var(--gestalt-layer-popover)');
     expect(POPOVER_CSS).toContain('box-shadow:var(--gestalt-popover-shadow)');
-    expect(POPOVER_CSS).toContain('var(--gestalt-color-surface-raised)');
+    expect(POPOVER_CSS).toContain('var(--gestalt-color-surface-2)');
+    expect(DIALOG_CSS).toContain('var(--gestalt-color-surface-2)');
+    expect(DIALOG_CSS).toContain('box-shadow:var(--gestalt-shadow-overlay)');
   });
 
   it('단계 띠는 상태마다 옅은 상태 바탕과 상태 글자색을 읽고 진행 중은 테두리를 같이 쓴다', () => {
@@ -145,10 +147,10 @@ describe('일반 UI CSS', () => {
     expect(UI_CSS).not.toMatch(/(?<!:where\()\[data-scope=/);
   });
 
-  it('상대 시간은 mono 글꼴과 가장 작은 글자 단계, text-muted를 읽는다', () => {
+  it('상대 시간은 mono 글꼴과 가장 작은 글자 단계, text-tertiary를 읽는다', () => {
     expect(AGO_CSS).toContain('font-family:var(--gestalt-font-mono)');
     expect(AGO_CSS).toContain('font-size:var(--gestalt-font-size-11)');
-    expect(AGO_CSS).toContain('color:var(--gestalt-color-text-muted)');
+    expect(AGO_CSS).toContain('color:var(--gestalt-color-text-tertiary)');
     expect(UI_CSS).not.toContain('text-subtle');
   });
 

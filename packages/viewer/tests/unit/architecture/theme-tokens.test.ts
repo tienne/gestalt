@@ -47,9 +47,9 @@ describe('무채색 바탕', () => {
 
   it('바탕과 면, 선은 Gestalt 색 역할을 읽는다', () => {
     const t = DEFAULTS[0]!;
-    expect(t.raw('--bg')).toBe('var(--gestalt-color-background)');
+    expect(t.raw('--bg')).toBe('var(--gestalt-color-surface-0)');
     expect(t.raw('--surface')).toBe('var(--gestalt-color-surface)');
-    expect(t.raw('--card')).toBe('var(--gestalt-color-surface)');
+    expect(t.raw('--card')).toBe('var(--gestalt-color-surface-1)');
     expect(t.raw('--border')).toBe('var(--gestalt-color-border)');
   });
 });

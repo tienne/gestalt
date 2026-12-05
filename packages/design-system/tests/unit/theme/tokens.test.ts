@@ -145,13 +145,22 @@ describe('디자인 토큰', () => {
     expect(spaceStepFor(20)).toBe('--gestalt-space-6');
   });
 
-  it('활성 그림자는 info-fill 1px 테두리에 overlay 그림자를 겹친다', () => {
+  it('활성 그림자는 info-fill 헤어라인 고리만 두고 바깥 그림자를 겹치지 않는다', () => {
     expect(SHADOW_TOKENS['--gestalt-shadow-active']).toBe(
-      '0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+      '0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
     );
     expect(DESIGN_TOKEN_CSS_VARS).toContain(
-      '--gestalt-shadow-active:0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+      '--gestalt-shadow-active:0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
     );
+  });
+
+  it('바깥으로 번지는 그림자 토큰은 overlay 하나뿐이고 edge는 안쪽 헤어라인이다', () => {
+    expect(Object.keys(SHADOW_TOKENS)).not.toContain('--gestalt-shadow-raised');
+    const spread = Object.entries(SHADOW_TOKENS).filter(
+      ([, val]) => !val.startsWith('inset') && !val.startsWith('0 0 0 '),
+    );
+    expect(spread.map(([k]) => k)).toEqual(['--gestalt-shadow-overlay']);
+    expect(SHADOW_TOKENS['--gestalt-shadow-edge']).toMatch(/^inset /);
   });
 
   it('defaultThemeCss와 digestThemeCss가 :root에 토큰을 깐다', () => {
