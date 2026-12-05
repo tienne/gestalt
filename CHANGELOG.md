@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.175.1] - 2026-12-06
+
+### Changed
+
+- **npm publish를 트러스티드 퍼블리싱으로 바꿨어요(#243).** 릴리스 잡이 `NPM_TOKEN` 대신 GitHub OIDC로 npm에 인증해요. 패키지 코드는 0.175.0과 같고, 이 버전은 새 인증 경로를 확정하려고 낸 릴리스예요.
+  - 90일마다 만료되던 장기 토큰을 안 써요. 2FA를 우회하는 직접 publish 토큰은 npm이 2027년 1월에 무효화해서 어차피 옮겨야 했어요.
+  - 릴리스 잡에 `id-token: write` 권한을 더하고 `NODE_AUTH_TOKEN` 주입을 걷었어요. 릴리스 빌드는 의존성 캐시를 쓰지 않아요.
+
 ## [0.175.0] - 2026-12-05
 
 ### Changed
