@@ -6,10 +6,10 @@ import {
   placeOrder,
   renderOrderList,
 } from '#conductor/conductor-web/list.js';
-import { renderOrderDetail } from '#conductor/conductor-web/detail.js';
-import { getOrderDetail, loadResults } from '#conductor/conductor/results.js';
+import { detailHashes, renderOrderDetail } from '#conductor/conductor-web/detail.js';
+import { getOrderDetail, loadResults, type LoadedResults } from '#conductor/conductor/results.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { ORDER_STATUSES } from '#conductor/conductor/types.js';
+import { ORDER_STATUSES, type Worker } from '#conductor/conductor/types.js';
 import { FILTERS } from '#design-system/ui/blick/view.js';
 import { cleanupStateDirs, tempStateDir } from './fixtures.js';
 import { cleanupOutsideDirs, put, seed } from './results-fixtures.js';
@@ -237,5 +237,74 @@ describe('주문 상세 조각', () => {
     const { dir } = seed([{ order: { id: 'ord-b', description: '설명' } }]);
     const html = renderOrderDetail(getOrderDetail(loadResults({ stateDir: dir }), 'ord-b')!);
     expect(html).toContain('<details class="vs-card" data-keep="desc" open>');
+  });
+});
+
+describe('주문 상세 해시', () => {
+  function store() {
+    const { dir } = seed([
+      {
+        order: { id: 'ord-a', status: 'done', updatedAt: '2026-11-02T00:00:00.000Z' },
+        worker: { status: 'finished' },
+        reports: [{ summary: '끝' }],
+      },
+      {
+        order: { id: 'ord-b', status: 'done', updatedAt: '2026-11-01T00:00:00.000Z' },
+        worker: { status: 'finished' },
+      },
+    ]);
+    return dir;
+  }
+  const workKey = (w: Worker) => w.id;
+  const workerOf = (r: LoadedResults, orderId: string) =>
+    Object.values(r.snapshot.workers).find((w) => w.orderId === orderId)!;
+
+  // 상세가 그리는 값을 하나씩 바꿔 그 주문 해시만 바뀌는지 본다. 하나라도 payload에서 빠지면 화면이 상세를 다시 받지 않는다
+  const changes: Array<[string, (r: LoadedResults) => void, ((w: Worker) => string)?]> = [
+    ['주문', (r) => void (r.snapshot.orders['ord-a']!.title = '바뀐 제목')],
+    ['보고', (r) => void (r.snapshot.reports['ord-a'] = [])],
+    [
+      '사람 확인',
+      (r) =>
+        void (r.snapshot.gates['gate-a'] = {
+          id: 'gate-a',
+          orderId: 'ord-a',
+          type: 'merge',
+          status: 'open',
+          reason: '머지 확인',
+          refs: [],
+          openedAt: '2026-11-02T00:00:00.000Z',
+        } as never),
+    ],
+    [
+      'bypass',
+      (r) =>
+        void r.snapshot.bypasses.push({
+          orderId: 'ord-a',
+          need: 'merge',
+          action: 'x',
+          at: '2026-11-02T00:00:00.000Z',
+        } as never),
+    ],
+    ['refs', (r) => void r.orderRefs.set('ord-a', { refs: [] } as never)],
+    [
+      '관련 파일',
+      (r) =>
+        void r.filesByOrder.set('ord-a', [
+          { key: 'k', rel: 'a.md', size: 1, mtime: 1, orderId: 'ord-a' } as never,
+        ]),
+    ],
+    ['워커', (r) => void (workerOf(r, 'ord-a').status = 'running' as never)],
+    ['작업 내용 키', () => {}, (w) => (w.orderId === 'ord-a' ? 'grown' : w.id)],
+  ];
+
+  it.each(changes)('%s 값이 바뀌면 그 주문 해시만 바뀐다', (_, change, key) => {
+    const dir = store();
+    const before = detailHashes(loadResults({ stateDir: dir }), workKey);
+    const r = loadResults({ stateDir: dir });
+    change(r);
+    const after = detailHashes(r, key ?? workKey);
+    expect(after['ord-a']).not.toBe(before['ord-a']);
+    expect(after['ord-b']).toBe(before['ord-b']);
   });
 });

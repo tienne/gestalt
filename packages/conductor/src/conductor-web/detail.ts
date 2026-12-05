@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { ORDER_STATUS_ROLE, statusRole } from '#design-system/theme/status.js';
 import { esc } from '#design-system/ui/blick/html.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
-import type { OrderDetail } from '../conductor/results.js';
+import type { LoadedResults, OrderDetail } from '../conductor/results.js';
+import type { Worker } from '../conductor/types.js';
 
 /**
  * browse 주문 상세의 결과 탭 조각. 서버가 그려 template으로 내주고 화면은 열 때와 해시가 바뀔 때만 받아 간다.
@@ -175,5 +177,55 @@ export function renderOrderDetail(d: OrderDetail): string {
   return (
     head(d) +
     `<div class="order-result">${desc}${reports(d)}${gates(d)}${bypasses(d)}${refs(d)}${related(d)}</div>`
+  );
+}
+
+function groupBy<T>(items: Iterable<T>, key: (item: T) => string | undefined): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    if (k === undefined) continue;
+    const list = out.get(k);
+    if (list) list.push(item);
+    else out.set(k, [item]);
+  }
+  return out;
+}
+
+/**
+ * 주문별 상세 해시. 상세를 다 그려서 해시하면 목록을 다시 모을 때마다 모든 주문의 마크다운을 렌더하게 되니
+ * renderOrderDetail이 그리는 값(주문, 사람 확인, bypass, refs 분류, 관련 파일, 워커, 워커 보고)과 작업 내용 파일의 상태로 해시한다.
+ * 상세가 새 값을 그리기 시작하면 여기 payload에도 넣는다. 빠지면 그 값이 바뀌어도 화면이 상세를 다시 받지 않는다
+ */
+export function detailHashes(
+  results: LoadedResults,
+  workKey: (w: Worker) => string,
+): Record<string, string> {
+  const s = results.snapshot;
+  const workers = groupBy(Object.values(s.workers), (w) => w.orderId);
+  const gates = groupBy(Object.values(s.gates), (g) => g.orderId);
+  const bypasses = groupBy(s.bypasses, (b) => b.orderId);
+  // 주문 id를 키로 쓰는 객체라 __proto__ 같은 id가 프로토타입을 건드리지 않게 fromEntries로 만든다
+  return Object.fromEntries(
+    Object.values(s.orders).map((o) => {
+      const ws = workers.get(o.id) ?? [];
+      const related = (results.filesByOrder.get(o.id) ?? []).map((f) => [
+        f.key,
+        f.rel,
+        f.size,
+        f.mtime,
+      ]);
+      const payload = JSON.stringify([
+        o,
+        s.reports[o.id] ?? [],
+        gates.get(o.id) ?? [],
+        bypasses.get(o.id) ?? [],
+        results.orderRefs.get(o.id) ?? null,
+        related,
+        ws,
+        ws.map(workKey),
+      ]);
+      return [o.id, createHash('sha256').update(payload, 'utf8').digest('base64url').slice(0, 16)];
+    }),
   );
 }

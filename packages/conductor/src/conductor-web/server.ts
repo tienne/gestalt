@@ -23,7 +23,7 @@ import {
 import { statKey, storeStamp } from '../conductor/store.js';
 import { orderWork, workSummaryPath, type WorkReaderCache } from '../conductor/work-log.js';
 import { ORDER_STATUSES, type Worker } from '../conductor/types.js';
-import { renderOrderDetail } from './detail.js';
+import { detailHashes, renderOrderDetail } from './detail.js';
 import { renderBrowsePage } from './html.js';
 import { renderOrderList } from './list.js';
 
@@ -59,7 +59,7 @@ export interface WebServerOptions extends LoadOptions {
   minFoldMs?: number;
 }
 
-/** 한 번 접은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
+/** 마지막으로 저장소를 읽어 모은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
 interface Folded {
   stamp: string;
   results: LoadedResults;
@@ -112,7 +112,7 @@ export class ConductorWebServer {
 
   constructor(private readonly opts: WebServerOptions) {}
 
-  /** 시작 전에 저장소를 한 번 접는다. 저장소가 없으면 여기서 던져 서버를 안 띄운다 */
+  /** 시작 전에 저장소를 한 번 읽어 목록을 모은다. 저장소가 없으면 여기서 던져 서버를 안 띄운다 */
   start(port: number): Promise<void> {
     try {
       this.view();
@@ -163,7 +163,7 @@ export class ConductorWebServer {
     return addr && typeof addr === 'object' ? addr.port : undefined;
   }
 
-  /** 목록을 다시 접은 횟수. 테스트가 204 경로에서 다시 모으지 않는지 본다 */
+  /** 목록을 다시 모은 횟수. 테스트가 204 경로에서 다시 모으지 않는지 본다 */
   get folds(): number {
     return this.foldCount;
   }
@@ -196,7 +196,7 @@ export class ConductorWebServer {
   private view(): Folded {
     const stamp = this.stamp();
     if (this.folded?.stamp === stamp) return this.folded;
-    // 간격 안에서는 이전 접기를 그대로 돌려준다. stamp를 새 값으로 덮으면 화면이 204만 받고 갱신을 놓친다
+    // 간격 안에서는 직전에 모은 결과를 그대로 돌려준다. stamp를 새 값으로 덮으면 화면이 204만 받고 갱신을 놓친다
     if (this.folded && Date.now() - this.foldedAt < (this.opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS)) {
       return this.folded;
     }
@@ -279,9 +279,7 @@ export class ConductorWebServer {
     if (rawPath === '/api/view') {
       const v = this.view();
       if (query.get('since') === v.stamp) {
-        res.writeHead(204, SECURITY_HEADERS);
-        res.end();
-        return;
+        return sendNoContent(res);
       }
       return send(res, 200, JSON_TYPE, v.json);
     }
@@ -460,6 +458,11 @@ export class ConductorWebServer {
   }
 }
 
+function sendNoContent(res: ServerResponse): void {
+  res.writeHead(204, SECURITY_HEADERS);
+  res.end();
+}
+
 function send(
   res: ServerResponse,
   status: number,
@@ -469,55 +472,6 @@ function send(
 ): void {
   res.writeHead(status, { 'Content-Type': type, ...SECURITY_HEADERS, ...extra });
   res.end(body);
-}
-
-function groupBy<T>(items: Iterable<T>, key: (item: T) => string | undefined): Map<string, T[]> {
-  const out = new Map<string, T[]>();
-  for (const item of items) {
-    const k = key(item);
-    if (k === undefined) continue;
-    const list = out.get(k);
-    if (list) list.push(item);
-    else out.set(k, [item]);
-  }
-  return out;
-}
-
-/**
- * 주문별 상세 해시. 상세를 다 그려서 해시하면 접을 때마다 모든 주문의 마크다운을 렌더하게 되니
- * 상세가 그리는 값(주문과 사람 확인, bypass, refs 분류, 관련 파일, 워커 보고)과 작업 내용 파일의 상태로 해시한다
- */
-function detailHashes(
-  results: LoadedResults,
-  workKey: (w: Worker) => string,
-): Record<string, string> {
-  const s = results.snapshot;
-  const workers = groupBy(Object.values(s.workers), (w) => w.orderId);
-  const gates = groupBy(Object.values(s.gates), (g) => g.orderId);
-  const bypasses = groupBy(s.bypasses, (b) => b.orderId);
-  // 주문 id를 키로 쓰는 객체라 __proto__ 같은 id가 프로토타입을 건드리지 않게 fromEntries로 만든다
-  return Object.fromEntries(
-    Object.values(s.orders).map((o) => {
-      const ws = workers.get(o.id) ?? [];
-      const related = (results.filesByOrder.get(o.id) ?? []).map((f) => [
-        f.key,
-        f.rel,
-        f.size,
-        f.mtime,
-      ]);
-      const payload = JSON.stringify([
-        o,
-        s.reports[o.id] ?? [],
-        gates.get(o.id) ?? [],
-        bypasses.get(o.id) ?? [],
-        results.orderRefs.get(o.id) ?? null,
-        related,
-        ws,
-        ws.map(workKey),
-      ]);
-      return [o.id, sha(payload).slice(0, 16)];
-    }),
-  );
 }
 
 function filtersOf(query: URLSearchParams): ResultFilters {

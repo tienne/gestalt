@@ -177,6 +177,7 @@ describe('보안 헤더와 요청 거절', () => {
       await raw(port, '/api/orders/%E0%A4%A', host),
     ];
     expect(all.map((r) => r.status)).toEqual([200, 200, 204, 200, 200, 404, 405, 403, 400]);
+    expect(all[2]!.headers['content-type']).toBeUndefined();
     for (const r of all) {
       expect(r.headers['cache-control'], String(r.status)).toBe('no-store');
       expect(r.headers['content-security-policy'], String(r.status)).toContain(
@@ -593,7 +594,7 @@ describe('실시간 갱신', () => {
     expect(page).toContain('<div id="blick-templates" hidden></div>');
   });
 
-  it('스탬프가 같으면 다시 접지 않고 204를 낸다. 저장소가 바뀌면 한 번만 다시 접는다', async () => {
+  it('스탬프가 같으면 다시 모으지 않고 204를 낸다. 저장소가 바뀌면 한 번만 다시 모은다', async () => {
     const { dir } = fixture();
     const { server, base } = await boot(dir, undefined, 0);
     expect(server.folds).toBe(1);
@@ -619,7 +620,7 @@ describe('실시간 갱신', () => {
     expect(server.folds).toBe(2);
   });
 
-  it('접기 사이 간격 안에서는 이전 접기를 돌려주고 스탬프를 덮지 않는다', async () => {
+  it('모으기 사이 간격 안에서는 직전 결과를 돌려주고 스탬프를 덮지 않는다', async () => {
     const { dir } = fixture();
     const { server, base } = await boot(dir, undefined, 60_000);
     const first = await getJson<View>(base, '/api/view');
