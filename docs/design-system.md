@@ -31,8 +31,9 @@
 | 선과 깊이 | `--gestalt-hairline`, `--gestalt-shadow-edge`, `shadow-overlay`, `shadow-active` | 헤어라인 굵기, border를 못 쓰는 자리의 안쪽 선, 팝오버와 대화상자의 바깥 그림자, 활성 고리        |
 
 - 예전 역할 이름(`background`, `surface`, `surface-raised`, `text`, `text-muted`, `border`, `border-strong`)은 사다리 값을 그대로 가리키는 별칭으로 남아 있다. 기능 그룹 화면이 아직 읽고 있어서 지우지 않는다. 새 규칙은 사다리 이름을 쓴다.
-- 바깥으로 번지는 그림자는 `shadow-overlay` 하나이고 팝오버와 대화상자, 떠 있는 플레이어에만 쓴다. 카드와 패널은 테두리로 구분한다. 다이어리 테마(`packages/viewer/src/digest/theme-diary.ts`)의 공책 쪽, 메모지, 사진틀, 플레이어는 예외로 남겼다. 종이 위에 물건을 올려놓은 연출이라 그림자를 걷으면 테마가 성립하지 않는다. `packages/design-system/tests/unit/ui/skin.test.ts`가 스킨 CSS를 읽어 굵기 600 이상, 16px 이상 모서리, 팝오버와 대화상자 밖의 바깥 그림자, 그라데이션이 없는지 확인한다.
-- 강조색은 눌린 버튼과 활성 탭 밑줄, 진행 중 표시처럼 화면당 주요 액션과 활성 표시에만 쓴다.
+- 바깥으로 번지는 그림자는 `shadow-overlay` 하나이고 스킨에서는 팝오버와 대화상자에만 쓴다. 카드와 패널은 테두리로 구분한다. `packages/design-system/tests/unit/ui/skin.test.ts`가 스킨 CSS(`UI_CSS`, `SHARED_COMPONENT_CSS`, `VISUAL_CSS`)를 읽어 굵기 600 이상, 네 토큰과 0, 50% 밖의 모서리, 팝오버와 대화상자 밖의 바깥 그림자, 그라데이션이 없는지 확인한다.
+- 이 그림자 규칙은 스킨에만 걸린다. 기능 그룹 화면의 떠 있는 컨트롤과 시트는 `shadow-overlay`를 그대로 쓴다. 떠 있는 플레이어(`packages/viewer/src/digest/render-html.ts`), 렌즈의 떠 있는 버튼과 아래 시트(`render-lens.ts`의 `.doc-open`, `.doc-pane`), PRD 아래 막대(`prd-css.ts`의 `.bottombar`)가 그렇다. 다이어리 테마(`theme-diary.ts`)의 공책 쪽, 메모지, 사진틀, 플레이어도 종이 위에 물건을 올려놓은 연출이라 그림자를 남겼다. 새 기능 그룹 화면은 이 목록을 늘리지 말고 테두리로 구분한다.
+- 강조색은 눌린 버튼과 활성 탭 밑줄, 진행 중 표시처럼 화면당 주요 액션과 활성 표시에만 쓴다. `VISUAL_CSS`의 인용 테두리(`.vs-quote`, `.sl-quote`)와 단계 목록, 강조 카드, 머리글과 숫자 글자(`.sl-kicker`, `.vs-verdict`, `.vs-stat-v`, `.vs-big b`, `.sl-num`)는 아직 강조색을 쓴다. 고치면 리포트 화면 전반이 달라져서 따로 다룬다.
 
 ## data-scope
 

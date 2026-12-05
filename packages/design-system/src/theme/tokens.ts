@@ -132,8 +132,8 @@ export const FONT_TOKENS = {
 } as const;
 
 /**
- * 깊이는 표면 단계와 헤어라인 테두리로 나누고 바깥 그림자는 overlay 하나만 둔다. overlay는 화면 위를 덮는 팝오버와 대화상자,
- * 떠 있는 플레이어에만 쓴다. edge는 border를 둘 수 없는 자리(종이 쪽, 캔버스 보드)에 안쪽으로 긋는 헤어라인이다.
+ * 깊이는 표면 단계와 헤어라인 테두리로 나누고 바깥 그림자는 overlay 하나만 둔다. overlay는 스킨에서 화면 위를 덮는 팝오버와
+ * 대화상자에만 쓴다. 기능 그룹 화면의 떠 있는 컨트롤과 시트는 docs/design-system.md에 목록을 둔다. edge는 border를 둘 수 없는 자리(종이 쪽, 캔버스 보드)에 안쪽으로 긋는 헤어라인이다.
  * active는 에이전트가 지금 작업하는 자리를 띄운다. 그림자만으로 표시하지 않고 info-subtle 바탕, info-fill 테두리와 같이 쓴다
  */
 export const SHADOW_TOKENS = {
