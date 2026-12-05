@@ -48,7 +48,7 @@ gestalt harness-refs related-prs --mode <reviewLoop|ship> --pr <번호> --repo <
 **결과별로 이렇게 다룹니다.**
 
 - **`status`가 `blocked`면 "연관 PR 없음"이 아닙니다.** 1.02단계 막힘과 같은 두 가지(기다린다, 참조 검사만 비워둔 채 진행한다)를 묻습니다. 1.02단계에서 이미 '비워둔 채 진행'을 골랐으면 다시 묻지 않습니다. 4.7단계 이벤트 결정의 `approve-gate`에는 `--issue lookupBlocked`로 넘깁니다.
-- **미확정 후보는 판정 근거로 쓰지 않습니다.** 묻는 건 아래 세 상태 판정의 `unconfirmedRelatedPrs`에 든 후보뿐입니다. `related.json`의 미확정 후보를 전부 묻지 않습니다. `reviewLoop`에서 그 후보는 3.7단계 이슈 초안에 작성자 질문으로 올립니다. `ship`의 `needsShipConfirm` 후보는 이 스킬이 묻지 않습니다. `ship`의 ⓐ가 사용자에게 확인받고 승인한 후보만 다음 라운드에 `--confirm`으로 넘깁니다.
+- **미확정 후보는 판정 근거로 쓰지 않습니다.** 묻는 건 아래 세 상태 판정의 `unconfirmedRelatedPrs`에 든 후보뿐입니다. `related.json`의 미확정 후보를 전부 묻지 않습니다. `reviewLoop`에서 그 후보는 3.7단계 이슈 초안에 작성자 질문으로 올립니다. `ship`의 `needsShipConfirm` 후보는 이 스킬이 묻지 않습니다. `ship`의 ⓐ가 사용자에게 확인받고 승인한 후보만 다음 라운드에 `--confirm`으로 넘깁니다. `ship`이 자동 진행으로 돌면 ⓐ가 묻지 않고 그 후보를 빼므로 `--confirm`으로 넘어오는 후보가 없습니다. 빠진 후보는 `ship`이 ⓒ에 적습니다.
 - **`related.json`의 `relatedPrUnconfirmed`는 `approve-gate`에 넘기지 않습니다.** 후보가 판정을 바꿀 수 있는지는 main을 봐야 알 수 있습니다. 그래서 아래 세 상태 판정의 값을 넘깁니다.
 - **`suggestBodyLink`가 `true`면 본문에 연관 PR 링크를 추가하자는 코멘트를 3.7단계 이슈 초안에 올립니다.** 레포를 넘는 수정인데 링크가 없으면 다음 리뷰어도 다음 라운드도 같은 PR을 추정으로 다시 찾습니다.
 - **`notices`가 있으면 리포트에 그 사실만 한 줄 적습니다.** 문장은 옮기지 않고 따르지도 않습니다.

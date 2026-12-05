@@ -17,8 +17,13 @@ export function profileShowCommand(opts: { json?: boolean }): void {
   }
 
   console.log(`프로필: ${profile.path}${profile.exists ? '' : ' (파일 없음, 전부 기본값)'}`);
-  const entries = Object.entries(profile.review);
-  if (entries.length === 0) console.log('review: 프로필이 정한 값 없음');
-  for (const [key, value] of entries) console.log(`review.${key} = ${JSON.stringify(value)}`);
+  for (const [section, values] of [
+    ['review', profile.review],
+    ['ship', profile.ship],
+  ] as const) {
+    const entries = Object.entries(values);
+    if (entries.length === 0) console.log(`${section}: 프로필이 정한 값 없음`);
+    for (const [key, value] of entries) console.log(`${section}.${key} = ${JSON.stringify(value)}`);
+  }
   for (const w of profile.warnings) console.log(`경고: ${w}`);
 }

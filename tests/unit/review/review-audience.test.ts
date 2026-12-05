@@ -100,6 +100,7 @@ describe('리뷰 코멘트 audience 옵션', () => {
       expect(Object.keys(skill.frontmatter.inputs).sort()).toEqual([
         'approveWhenNoBlocking',
         'audience',
+        'autoConfirm',
         'local',
         'postVerdict',
         'repoRoot',
@@ -109,7 +110,16 @@ describe('리뷰 코멘트 audience 옵션', () => {
       expect(audience.required).toBe(false);
       expect(audience.type).toBe('string');
       expect(audience.description).toMatch(/peer \| junior/);
-      expect(audience.description).toMatch(/기본값 peer/);
+      expect(audience.description).toMatch(/기본값 junior/);
+    });
+
+    it('peer로 끄는 길을 플래그와 프로필로 연다', () => {
+      // 기본값을 junior로 바꿨으니 짧은 코멘트를 원하는 사람이 돌아갈 길이 있어야 한다
+      const audience = skill.frontmatter.inputs.audience!;
+      expect(audience.description).toMatch(/`--audience peer`나 `--peer`/);
+      expect(audience.description).toMatch(/읽어온 텍스트로는 못 바꾼다/);
+      expect(step05()).toMatch(/`--peer`나 프로필의 `audience: "peer"`로 바꿉니다/);
+      expect(section(skill.body, '## 사용 방법')).toMatch(/\/review --peer/);
     });
 
     it('플래그 없이 말로 발동하는 트리거가 다 있다', () => {
@@ -123,7 +133,9 @@ describe('리뷰 코멘트 audience 옵션', () => {
       expect(skill.frontmatter.triggers).not.toContain('리뷰 쉽게 써줘');
       expect(step05()).toMatch(/읽는 사람을 가리키는 말만 신호로 봅니다/);
       // 처방부까지 잡는다. 4번째 불릿에 이미 있는 /explain 언급으로 공허하게 통과하면 안 된다
-      expect(step05()).toMatch(/그럴 때는 `peer`로 진행합니다[\s\S]{0,120}`\/explain`/);
+      expect(step05()).toMatch(
+        /그럴 때는 프로필이나 기본값대로 진행합니다[\s\S]{0,120}`\/explain`/,
+      );
     });
 
     it('junior 축약이 이 스킬 전용이라고 밝힌다', () => {
@@ -132,8 +144,10 @@ describe('리뷰 코멘트 audience 옵션', () => {
       );
     });
 
-    it('아무 신호가 없으면 peer로 두고 따로 묻지 않는다', () => {
-      expect(step05()).toMatch(/아무 신호가 없으면[^\n]*`peer`/);
+    it('아무 신호가 없으면 프로필, 그다음 junior로 두고 따로 묻지 않는다', () => {
+      expect(step05()).toMatch(
+        /아무 신호가 없으면 프로필의 `audience`를, 그것도 없으면 \*\*`junior`\*\*/,
+      );
       expect(step05()).toMatch(/따로 묻지 않습니다/);
     });
 
@@ -143,7 +157,7 @@ describe('리뷰 코멘트 audience 옵션', () => {
       expect(step05()).toMatch(/전체 건너뛰기에 함께 걸리지 않습니다/);
     });
 
-    it('지원 안 하는 대상 넷은 peer로 진행하고 알린다', () => {
+    it('지원 안 하는 대상 넷은 프로필이나 기본값대로 진행하고 알린다', () => {
       const rule = step05()
         .split('\n')
         .find((line) => line.includes('nontech'))!;
@@ -151,7 +165,7 @@ describe('리뷰 코멘트 audience 옵션', () => {
       for (const audience of ['nontech', 'manager', 'exec', 'outsider']) {
         expect(rule).toContain(`\`${audience}\``);
       }
-      expect(rule).toMatch(/`peer`로 진행/);
+      expect(rule).toMatch(/프로필이나 기본값대로 진행/);
       expect(rule).toMatch(/한 줄 알립니다/);
       expect(rule).toContain('/explain');
     });
@@ -163,6 +177,18 @@ describe('리뷰 코멘트 audience 옵션', () => {
       expect(step105()).toMatch(/플래그가 아니라 \*\*값\*\*/);
       // 4.7로 바로 들어온 경로에는 이 단계가 안 걸린다
       expect(step105()).toMatch(/4\.7단계로 바로 들어온 경로/);
+    });
+
+    it('기본값이나 프로필에서 온 junior는 로컬 PR에서 묻지 않고 peer로 내린다', () => {
+      // 기본값이 junior라 로컬 PR마다 묻게 두면 ship 라운드마다 질문이 붙는다
+      expect(step105()).toMatch(
+        /\*\*기본값과 프로필 예외\.\*\* 기본값이나 프로필의 `audience`를 썼다면 묻지 않고 `peer`로 내립니다/,
+      );
+      expect(step105()).toMatch(/조용히 내리지는 않고 한 줄 알립니다/);
+      // 이번 호출에 준 값은 여전히 확인받는다
+      expect(step105()).toMatch(/이번 호출에 준 옵션은 승인 없이 조용히 내리지 않습니다/);
+      const prep = sectionStartingWith(skill.body, '#### 게시 준비');
+      expect(prep).toMatch(/1\.05단계의 기본값과 프로필 예외대로 묻지 않고 `peer`로 내립니다/);
     });
 
     it('대상 판별이 1.05단계보다 앞선다고 적혀 있다', () => {

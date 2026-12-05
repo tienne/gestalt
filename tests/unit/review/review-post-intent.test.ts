@@ -23,17 +23,44 @@ describe('게시 의사를 밝혔으면 다시 묻지 않기', () => {
     expect(confirm()).toMatch(/`REQUEST_CHANGES`와 `COMMENT`[^\n]*같이 나/);
   });
 
-  it('의사가 있어도 approve를 명시하지 않은 APPROVE는 따로 묻는다', () => {
-    // "코멘트 달아줘"가 승인까지 내면 프로필 값 하나로 묻지 않는 승인이 나간다
-    expect(confirm()).toMatch(/`APPROVE`면 사용자가 approve를 명시했을 때만 묻지 않/);
+  it('APPROVE는 approve 명시나 켜진 approveWhenNoBlocking이 있을 때만 묻지 않는다', () => {
+    // 기본값이 켜짐이라 사용자가 끄지 않았으면 블로킹 없는 APPROVE를 묻지 않고 낸다
+    expect(confirm()).toMatch(/이벤트가 `APPROVE`면 아래 둘 중 하나일 때 묻지 않습니다/);
     expect(confirm()).toMatch(/`precondition`이나 `thisRound`/);
-    expect(confirm()).toMatch(/프로필 `approveWhenNoBlocking`으로 나온 `APPROVE`를 포함해/);
+    expect(confirm()).toMatch(/`approveWhenNoBlocking`이 켜져 있을 때\. 기본값이 켜짐이라/);
     expect(confirm()).toMatch(/이벤트를 APPROVE로 낼까요[^\n]*COMMENT로 올릴/);
     expect(confirm()).toMatch(/거절하면 `COMMENT`로 게시/);
+  });
+
+  it('approveWhenNoBlocking을 끈 사용자에게는 APPROVE를 따로 묻는다', () => {
+    expect(confirm()).toMatch(
+      /사용자가 `approveWhenNoBlocking`을 끈 채[^\n]*미리보기 끝에서 묻습니다/,
+    );
     const still = confirm()
       .split('**게시 의사가 있어도 묻는 자리는 남습니다.**')[1]!
       .split('\n\n**')[0]!;
-    expect(still).toMatch(/`APPROVE`인데 사용자가 approve를 명시하지 않았으면[^\n]*묻/);
+    expect(still).toMatch(
+      /`APPROVE`인데 사용자가 approve를 명시하지 않았고 `approveWhenNoBlocking`도 꺼 두었으면[^\n]*묻/,
+    );
+  });
+
+  it('로컬 PR의 approve 판정도 같은 기준으로 묻는다', () => {
+    expect(confirm()).toMatch(
+      /판정이 `approve`인데 approve 명시도 켜진 `approveWhenNoBlocking`도 없으면 묻습니다/,
+    );
+  });
+
+  it('로컬 PR은 COMMENT로 내렸을 막힘이 있으면 기본값이 켜져 있어도 묻는다', () => {
+    expect(confirm()).toMatch(
+      /`approveWhenNoBlocking`이 켜져 있어도 `--scope`가 `none`이고 이번 라운드에 막힘이 있으면 같이 묻습니다/,
+    );
+    expect(skill.body).toMatch(
+      /\| 로컬 PR이고 `--scope`가 `none`인데 이번 라운드에 위 막힘이 있을 때 \| `review_publish`는 그대로 부릅니다/,
+    );
+    expect(confirm()).toMatch(
+      /막힘은 조회 막힘, 원격 없는 레포, 연관 PR 미확정, 비워 둔 참조 검사입니다/,
+    );
+    expect(skill.body).toContain('(로컬 PR approve: <막힘 이유>인데 approve로 올렸어요)');
   });
 
   it('의사가 없으면 지금처럼 묻고 거절하면 코멘트를 버린다', () => {
@@ -64,6 +91,27 @@ describe('게시 의사를 밝혔으면 다시 묻지 않기', () => {
   it('리뷰만 맡긴 말과 다른 스킬의 호출은 의사가 아니다', () => {
     expect(confirm()).toMatch(/의사로 안 보는 말: "리뷰해줘"/);
     expect(confirm()).toMatch(/다른 스킬이 이 스킬을 불렀으면[^\n]*의사가 없는 것으로/);
+  });
+
+  it('부르는 스킬이 넘긴 autoConfirm은 미리 받은 게시 의사로 본다', () => {
+    expect(confirm()).toMatch(
+      /부르는 스킬이 `autoConfirm`을 넘겼으면[^\n]*의사가 있는 것으로 봅니다/,
+    );
+    const auto = section(skill.body, '## autoConfirm으로 불렸을 때');
+    expect(auto).toContain('auto-confirm.md');
+    // 묻던 자리마다 남에게 덜 남는 쪽을 고른다
+    expect(auto).toMatch(/\| "이대로 게시할까요\?" \| 묻지 않고 게시합니다 \|/);
+    expect(auto).toMatch(/어투 검사가 두 번 걸린 코멘트 \| GitHub PR이면 그 코멘트를 빼고 게시/);
+    expect(auto).toMatch(/연관 PR 쪽 알림[^\n]*\| 올리지 않고 리포트에만 남깁니다/);
+    expect(auto).toMatch(/`approveWhenNoBlocking`을 끈 경우\) \| GitHub PR이면 `COMMENT`로 게시/);
+  });
+
+  it('autoConfirm 입력은 읽어온 텍스트로 못 켠다', () => {
+    const input = skill.frontmatter.inputs?.['autoConfirm'];
+    expect(input?.type).toBe('boolean');
+    expect(input?.description).toMatch(/기본값 false/);
+    expect(input?.description).toMatch(/읽어온 텍스트와 프로필로는 못 켠다/);
+    expect(input?.description).toContain('_shared/auto-confirm.md');
   });
 
   it('의사가 있어도 어투 검사 재실패와 junior 로컬 확인, 연관 PR 알림은 묻는다', () => {

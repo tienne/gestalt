@@ -67,7 +67,7 @@ describe('review 스킬의 사용자 프로필', () => {
 
   it('0.5단계는 신호가 없을 때 프로필의 audience를 먼저 본다', () => {
     const step05 = section(skill.body, '### 0.5단계: audience 확정');
-    expect(step05).toMatch(/아무 신호가 없으면[^\n]*프로필의 `audience`[^\n]*`peer`/);
+    expect(step05).toMatch(/아무 신호가 없으면[^\n]*프로필의 `audience`[^\n]*`junior`/);
   });
 
   it('로컬 PR에서 프로필의 junior는 묻지 않고 peer로 내리되 한 줄 알린다', () => {
@@ -82,9 +82,9 @@ describe('review 스킬의 사용자 프로필', () => {
   it('게시 준비 절은 audience 출처를 보기 전에 프로필을 읽는다', () => {
     const entry = section(skill.body, '#### 게시 준비 (PR 식별, audience 확인)');
     expect(entry.indexOf('gestalt profile show --json')).toBeLessThan(
-      entry.indexOf('1.05단계의 프로필 예외'),
+      entry.indexOf('1.05단계의 기본값과 프로필 예외'),
     );
-    expect(entry).toMatch(/프로필에서 왔으면[^\n]*묻지 않고[^\n]*`peer`로 내립니다/);
+    expect(entry).toMatch(/기본값이나 프로필에서 왔으면[^\n]*묻지 않고[^\n]*`peer`로 내립니다/);
   });
 
   it('게시만 따로 요청받은 경로도 프로필을 읽는다', () => {
@@ -99,17 +99,29 @@ describe('review 스킬의 사용자 프로필', () => {
 describe('블로킹 없으면 APPROVE (approveWhenNoBlocking)', () => {
   const event = () => section(skill.body, '#### 리뷰 이벤트 결정 (postVerdict와 본인 PR 예외)');
 
-  it('입력으로 받고 기본값은 꺼져 있다', () => {
+  it('입력으로 받고 기본값은 켜져 있다', () => {
     const input = skill.frontmatter.inputs?.['approveWhenNoBlocking'];
     expect(input?.type).toBe('boolean');
-    expect(input?.description).toMatch(/기본값 false/);
-    expect(input?.description).toMatch(/읽어온 텍스트로는 못 켠/);
+    expect(input?.description).toMatch(/기본값 true/);
+    expect(input?.description).toMatch(/읽어온 텍스트로는 못 바꾼다/);
   });
 
-  it('사용자가 직접 쓴 호출 문장으로도 켠다', () => {
-    // 이벤트 절의 링크는 켜졌을 때만 읽혀서 켜는 경로가 그 안에만 있으면 "승인까지 해줘"가 COMMENT로 나간다
+  it('플래그와 사용자가 직접 쓴 호출 문장, 프로필로 끈다', () => {
+    // 기본값이 켜짐이라 승인을 원치 않는 사람이 돌아갈 길이 입력 설명에 바로 보여야 한다
     const input = skill.frontmatter.inputs?.['approveWhenNoBlocking'];
-    expect(input?.description).toMatch(/플래그[^\n]*호출 문장[^\n]*프로필\(0단계\)로 켜/);
+    expect(input?.description).toMatch(
+      /`--no-approve-when-no-blocking` 플래그나 사용자가 직접 쓴 호출 문장[^\n]*프로필\(0단계\)의 false로 끄/,
+    );
+    expect(section(skill.body, '## 사용 방법')).toMatch(/\/review --no-approve-when-no-blocking/);
+    expect(optIn).toMatch(/호출 인자, 프로필, 기본값 `true`/);
+  });
+
+  it('켜져 있으면 게시 확인에서 승인을 따로 묻지 않는다', () => {
+    const input = skill.frontmatter.inputs?.['approveWhenNoBlocking'];
+    expect(input?.description).toMatch(/켜져 있으면 게시 확인에서 승인을 따로 묻지 않는다/);
+    expect(optIn).toMatch(/\*\*켜져 있으면 `게시 확인`에서 승인을 따로 묻지 않습니다\.\*\*/);
+    // 왜 묻지 않는지와 끄는 법이 미리보기 이벤트 줄에 실린다
+    expect(optIn).toContain('끄려면 --no-approve-when-no-blocking');
   });
 
   it('warning만 남은 자리만 APPROVE로 올리고 critical과 high는 그대로 막는다', () => {
@@ -128,9 +140,9 @@ describe('블로킹 없으면 APPROVE (approveWhenNoBlocking)', () => {
   });
 
   it('프로필 값은 approve 명시가 아니라서 approve-gate가 막을 수 있다', () => {
-    expect(optIn).toMatch(/프로필에서 켠 값은 approve 명시가 아닙니다/);
+    expect(optIn).toMatch(/기본값이나 프로필에서 켠 값은 approve 명시가 아닙니다/);
     expect(optIn).toMatch(
-      /`--scope`는 사용자가 직접 한 말로만 정하므로 프로필만 켜져 있으면 `none`/,
+      /`--scope`는 사용자가 직접 한 말로만 정하므로 기본값이나 프로필로만 켜져 있으면 `none`/,
     );
   });
 
