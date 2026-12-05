@@ -1,6 +1,7 @@
 import { request, type IncomingHttpHeaders } from 'node:http';
 import {
   existsSync,
+  mkdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,6 +14,7 @@ import type { Spec } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
+import { updateWorkerInfo } from '#conductor/conductor/activity.js';
 import type { BodyCache } from '#conductor/conductor/results.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
@@ -809,6 +811,36 @@ describe('단계 캔버스', () => {
     expect(second.hashes[A]).toBe(first.hashes[A]);
     // 안 받은 상세는 세션을 찾지 않고 events.db 스탬프로 가른다
     expect(second.hashes[B]).not.toBe(first.hashes[B]);
+  });
+
+  it('repoPaths에 없는 레포도 받은 상세면 워커 워크트리의 reviews.db가 바뀔 때 해시가 바뀐다', async () => {
+    const { dir, abs } = fixture();
+    const wt = join(abs, 'wt-a');
+    mkdirSync(wt);
+    const store = ConductorStore.open(dir);
+    updateWorkerInfo(dir, store.workers().find((w) => w.orderId === A)!.id, {
+      worktreePath: wt,
+    });
+    const roots = new Set<string>();
+    let reviews = 'r1';
+    const base = await bootWith(dir, {
+      reviewRounds: {
+        stamp: (root) => {
+          roots.add(root);
+          return root === wt ? reviews : '-';
+        },
+        rounds: () => null,
+      },
+    });
+    await get(base, `/api/detail/${A}`);
+    const first = await getJson<View>(base, '/api/view');
+    expect(roots).toContain(wt);
+    reviews = 'r2';
+    const res = await get(base, `/api/view?since=${encodeURIComponent(first.stamp)}`);
+    expect(res.status).toBe(200);
+    const second = (await res.json()) as View;
+    expect(second.hashes[A]).not.toBe(first.hashes[A]);
+    expect(second.hashes[B]).toBe(first.hashes[B]);
   });
 });
 
