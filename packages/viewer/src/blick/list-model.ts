@@ -6,6 +6,7 @@ import { TEXT_INPUT_SESSION_ID } from '#engine/spec/passthrough-generator.js';
 import type { SpecRecord } from '#engine/spec/repository.js';
 import type { BlickData } from './store.js';
 import { pipelineRole, stateOf } from '#design-system/ui/blick/status.js';
+import { executeStatusKey } from '#design-system/ui/blick/execute-facts.js';
 import {
   FILTERS,
   type BlickList,
@@ -16,6 +17,7 @@ import {
   type PhaseMark,
 } from '#design-system/ui/blick/view.js';
 
+export { executeStatusKey } from '#design-system/ui/blick/execute-facts.js';
 export {
   FILTERS,
   PHASES,
@@ -166,13 +168,6 @@ function interviewPhase(interview: InterviewSession | undefined): PhaseMark {
   if (interview.status === 'completed') return 'done';
   if (interview.status === 'aborted') return 'fail';
   return 'active';
-}
-
-/** 실행 세션의 상태 이름. 종료 사유가 있으면 그게 우선이다 */
-export function executeStatusKey(execute: ExecuteSession): string {
-  const reason = execute.terminationReason;
-  if (reason && reason !== 'success') return reason;
-  return execute.status;
 }
 
 export function executePhases(
