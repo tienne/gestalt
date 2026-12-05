@@ -453,10 +453,10 @@ li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line
 .is-doc .layout{display:block}
 .is-doc .side{position:fixed;left:0;right:0;bottom:0;top:auto;height:75vh;z-index:30;padding:0;transform:translateY(100%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s}
 .is-doc.doc-sheet-open .side{transform:none;visibility:visible;transition:transform .25s ease}
-.is-doc .doc-pane{border-radius:14px 14px 0 0;border-bottom:0;box-shadow:var(--gestalt-shadow-overlay)}
+.is-doc .doc-pane{border-radius:14px 14px 0 0;border-bottom:0;border-color:var(--gestalt-color-line-strong);background:var(--gestalt-color-surface-2)}
 .is-doc .doc-close{display:inline-flex;margin-left:auto;border-radius:var(--gestalt-radius-pill)}
 .is-doc .doc-link+.doc-close{margin-left:8px}
-.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:590;font-size:.9em;box-shadow:var(--gestalt-shadow-overlay);cursor:pointer}
+.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:590;font-size:.9em;cursor:pointer}
 .is-doc.doc-sheet-open .doc-open{display:none}
 .is-doc .main{padding-bottom:96px}
 }

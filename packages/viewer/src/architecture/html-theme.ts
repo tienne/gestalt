@@ -597,7 +597,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .hint svg { width: 16px; height: 16px; display: block; }
 .drawer {
   position: absolute; top: 0; right: 0; bottom: 0; width: 380px; max-width: 100%; z-index: 15;
-  display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-pop);
+  display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border-strong);
   transform: translateX(100%); visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s;
 }
 .drawer.open { transform: none; visibility: visible; transition: transform 0.2s ease; }
@@ -678,7 +678,7 @@ a.loc:hover { text-decoration-color: currentColor; }
 .q-text { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .sheet {
   position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 10; max-height: 45%; display: flex; flex-direction: column;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-pop);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px;
 }
 .sheet[hidden] { display: none; }
 .sheet summary { padding: 10px 14px; font-size: 13px; font-weight: 590; cursor: pointer; }
@@ -710,7 +710,7 @@ a.loc:hover { text-decoration-color: currentColor; }
 @media (max-width: ${SIDE_PANEL_SHEET_MAX}px) {
   .overview[open] {
     top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 60%;
-    border-width: 1px 0 0; border-radius: 12px 12px 0 0; box-shadow: var(--shadow-pop);
+    border-width: 1px 0 0; border-color: var(--border-strong); border-radius: 12px 12px 0 0;
   }
   .overview[open] > .ov-body { max-height: calc(60vh - 40px); }
   .main:has(> .overview[open]) > .canvas-col { right: 0; }

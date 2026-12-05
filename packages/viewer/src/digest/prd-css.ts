@@ -225,7 +225,7 @@ code{font-size:.88em;background:var(--bg);border:1px solid var(--line);padding:0
 .slot .k{font-size:12px;color:var(--sub);font-weight:590;margin-bottom:2px}
 .slot .v{font-size:14px}
 .slot .v.none{color:var(--mute);font-size:13px}
-.bottombar{position:fixed;bottom:18px;left:50%;transform:translateX(calc(-50% + 160px));background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:7px 10px;display:flex;gap:10px;align-items:center;font-size:13px;box-shadow:var(--gestalt-shadow-overlay)}
+.bottombar{position:fixed;bottom:18px;left:50%;transform:translateX(calc(-50% + 160px));background:var(--gestalt-color-surface-2);border:var(--gestalt-hairline) solid var(--gestalt-color-line-strong);border-radius:12px;padding:7px 10px;display:flex;gap:10px;align-items:center;font-size:13px}
 .bottombar button{padding:4px 10px;border-radius:7px;border:1px solid var(--line)}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:24px}

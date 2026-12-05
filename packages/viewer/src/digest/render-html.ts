@@ -630,7 +630,7 @@ button{font:inherit;color:inherit}
 .player-local.is-live .player-note{display:none}
 .player-slot{flex:none}
 .player-slot.is-floating{aspect-ratio:16/9}
-.player.is-floating{position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));width:var(--float-w);z-index:15;box-shadow:var(--gestalt-shadow-overlay)}
+.player.is-floating{position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));width:var(--float-w);z-index:15;border:var(--gestalt-hairline) solid var(--gestalt-color-line-strong)}
 .player-dock{display:none;position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;border-radius:50%;background:var(--gestalt-color-media-scrim);color:var(--gestalt-color-media-text);cursor:pointer;align-items:center;justify-content:center;font-size:18px;line-height:1}
 .player.is-floating .player-dock{display:flex}
 .script{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:8px;background:var(--gestalt-color-background)}
