@@ -1,7 +1,14 @@
 import type { StatusRole } from '../../theme/status.js';
 import { uiAttrs } from '../contract.js';
 import { esc, finite, shortId, stampLabel } from './html.js';
-import { FILTERS, PHASES, type PhaseMark, type BlickList, type BlickRow } from './view.js';
+import {
+  FILTERS,
+  PHASES,
+  type PhaseMark,
+  type BlickList,
+  type BlickRow,
+  type OrderLink,
+} from './view.js';
 import { ROLE_BY_STATE, STATE_LABEL, type BlickState } from './status.js';
 
 export const LIST_COLUMNS = ['상태', '세션', '단계', '지금', '점수', '워크트리', '갱신'] as const;
@@ -50,6 +57,17 @@ export function phaseStrip(phases: PhaseMark[]): string {
   return `<ol class="blick-ms"${uiAttrs('steps', 'root')} aria-label="단계">${items}</ol>`;
 }
 
+// 주소는 컨덕터 상태에서 오는 바깥 값이라 javascript: 같은 스킴이나 다른 호스트로 새지 않게 모양을 좁힌다.
+// 브라우저는 주소 안의 공백과 제어 문자를 지우고 역슬래시를 슬래시로 읽어서 그런 글자가 있으면 아예 받지 않는다
+const ORDER_HREF = /^(#|\/(?!\/)|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$))/;
+const ORDER_HREF_BAD = /[\s\\\p{Cc}]/u;
+
+/** 컨덕터 주문으로 돌아가는 칸. 값이 없거나 주소 모양이 어긋나면 칸 요소 자체를 그리지 않는다 */
+export function renderOrderLink(link: OrderLink | undefined): string {
+  if (!link || ORDER_HREF_BAD.test(link.href) || !ORDER_HREF.test(link.href)) return '';
+  return `<a class="blick-order-link" href="${esc(link.href)}">주문 보기</a>`;
+}
+
 function roleClass(role: StatusRole): string {
   return `blick-role-${role}`;
 }
@@ -64,7 +82,7 @@ export function renderListRow(row: BlickRow): string {
     `<tr class="blick-row" data-id="${esc(row.id)}" data-state="${esc(row.state)}" data-role="${esc(role)}" data-kind="${esc(row.kind)}">` +
     `<td class="blick-c-icon">${stateIcon(row.state, row.stale)}</td>` +
     `<td class="blick-c-title"><a class="blick-link" href="#s/${encodeURIComponent(row.id)}">${esc(row.title || '(제목 없음)')}</a>` +
-    `<small><em>${esc(row.entrySkill)}</em><span title="${esc(row.id)}">${esc(shortId(row.id))}</span></small></td>` +
+    `<small><em>${esc(row.entrySkill)}</em><span title="${esc(row.id)}">${esc(shortId(row.id))}</span></small>${renderOrderLink(row.orderLink)}</td>` +
     `<td class="blick-c-phase">${phaseStrip(row.phases)}</td>` +
     `<td class="blick-c-now"><span class="vs-badge vs-badge-${esc(row.nowRole)}">${esc(row.nowCode)}</span><span class="blick-now-detail">${esc(row.nowDetail)}</span></td>` +
     `<td class="blick-c-score ${esc(roleClass(row.scoreRole))}">${esc(row.score)}</td>` +

@@ -12,7 +12,8 @@ import {
 } from './view.js';
 import { esc, finite, shortId, stampLabel } from './html.js';
 import { uiAttrs } from '../contract.js';
-import { STEP_ATTRS, stateIcon } from './render-list.js';
+import { STEP_ATTRS, renderOrderLink, stateIcon } from './render-list.js';
+import { renderStageDetails } from './stage.js';
 import { ROLE_BY_STATE, STATE_LABEL } from './status.js';
 
 const PILL_WORD: Record<PhaseMark, string> = {
@@ -178,8 +179,10 @@ export function renderDetail(detail: BlickDetail): string {
     `<h2>${esc(detail.title || '(제목 없음)')}</h2>` +
     `<span class="vs-badge vs-badge-${esc(role)}">${esc(STATE_LABEL[detail.state])}</span>` +
     `<small class="blick-mono" title="${esc(detail.id)}">${esc(shortId(detail.id))}</small>` +
+    renderOrderLink(detail.orderLink) +
     '</div>' +
     renderPills(detail.pills, owner === 'pill') +
+    renderStageDetails(detail.stages) +
     '<div class="blick-d-body">' +
     renderFiles(detail) +
     renderCanvas(detail, owner === 'card') +
