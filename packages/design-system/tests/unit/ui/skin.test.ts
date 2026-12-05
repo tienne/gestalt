@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { trackingFor } from '#design-system/theme/tokens.js';
-import { UI_CSS } from '#design-system/ui/css.js';
+import { BUTTON_CSS, UI_CSS } from '#design-system/ui/css.js';
 
 type Rule = { sel: string; decls: Map<string, string> };
 
@@ -28,6 +28,22 @@ describe('Linear 원칙 스킨', () => {
       return ['400', 'normal'].includes(w) ? [] : [`${sel} ${w}`];
     });
     expect(bad).toEqual([]);
+  });
+
+  it('버튼 상태 조건은 :where() 밖에 붙어 기능 그룹의 클래스 하나보다 높다', () => {
+    // 기본 규칙만 클래스 하나와 같다. 상태 모양을 바꾸려면 기능 그룹도 같은 상태를 붙여야 한다(docs/design-system.md)
+    const sels = rules(BUTTON_CSS).flatMap(({ sel }) => sel.split(','));
+    for (const state of [
+      ':hover',
+      '[aria-pressed="true"]',
+      '[aria-disabled="true"]',
+      ':disabled',
+      ':not([aria-pressed="true"])',
+    ]) {
+      const hit = sels.filter((x) => x.includes(state));
+      expect(hit.length, state).toBeGreaterThan(0);
+      for (const x of hit) expect(x.replace(/:where\([^)]*\)/g, ''), x).toContain(state);
+    }
   });
 
   it('모서리는 16px 이상 날값이 없다 (알약과 원은 뺀다)', () => {

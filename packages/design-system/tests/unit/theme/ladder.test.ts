@@ -73,6 +73,58 @@ describe('표면, 텍스트, 테두리 사다리', () => {
     }
   });
 
+  it('tertiary와 disabled, 두 테두리의 출발값은 기준 사다리의 비율과 간격을 따른다', () => {
+    // fit이 최종값을 대비 하한까지 밀어 바꾸므로 비율은 adjustments의 seed로 대조한다
+    const ref = COLOR_CATALOG.ladder;
+    const L0 = oklabL(ref.surfaces[0]);
+    const gap = (c: string) => oklabL(c) - L0;
+    const ratio = {
+      'text-tertiary': gap(ref.text.tertiary) / gap(ref.text.primary),
+      'text-disabled': gap(ref.text.disabled) / gap(ref.text.primary),
+    };
+    for (const b of BACKGROUND_PRESETS) {
+      const theme = resolveColorTheme({ background: b.id });
+      const seed = (role: string) => theme.adjustments.find((a) => a.role === role)!.seed;
+      const l0 = oklabL(b.color);
+      const li = oklabL(b.ink);
+      for (const role of ['text-tertiary', 'text-disabled'] as const) {
+        expect(
+          Math.abs(oklabL(seed(role)) - (l0 + (li - l0) * ratio[role])),
+          `${b.id} ${role}`,
+        ).toBeLessThan(0.01);
+      }
+      const dir = b.light ? -1 : 1;
+      const scale = Math.abs(oklabL(theme.colors['surface-3']!) - l0) / gap(ref.surfaces[3]);
+      const lineAt = (i: 0 | 1) => l0 + dir * gap(ref.lines[i]) * scale;
+      expect(
+        Math.abs(oklabL(theme.colors['line-subtle']!) - lineAt(0)),
+        `${b.id} line-subtle`,
+      ).toBeLessThan(0.01);
+      expect(Math.abs(oklabL(seed('line-strong')) - lineAt(1)), `${b.id} line-strong`).toBeLessThan(
+        0.01,
+      );
+    }
+  });
+
+  it('tertiary와 disabled, line-strong의 최종값은 네 표면 모두에서 대비 하한을 지킨다', () => {
+    const floors = {
+      'text-tertiary': COLOR_CATALOG.ladder.floors.tertiary,
+      'text-disabled': COLOR_CATALOG.ladder.floors.disabled,
+      'line-strong': 3,
+    };
+    for (const b of BACKGROUND_PRESETS) {
+      const { colors } = resolveColorTheme({ background: b.id });
+      for (const [role, min] of Object.entries(floors)) {
+        for (const s of SURFACES) {
+          expect(
+            contrastRatio(colors[role]!, colors[s]!),
+            `${b.id} ${role} ${s}`,
+          ).toBeGreaterThanOrEqual(min);
+        }
+      }
+    }
+  });
+
   it('white는 뜬 표면이 line 테두리로 구분된다', () => {
     const { colors } = resolveColorTheme({ background: 'white' });
     const line = oklabL(colors['line-subtle']!);

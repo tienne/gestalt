@@ -82,7 +82,7 @@ const dynamic = (v: string) => v.includes('${') || v.includes("'+") || v.include
 /** data-scope가 붙은 태그마다 약속 표에 없는 값을 찾는다. 템플릿 변수로 채운 값은 건너뛴다 */
 function contractProblems(html: string, where = ''): string[] {
   const out: string[] = [];
-  for (const m of html.matchAll(/<[a-zA-Z][^<>]*\sdata-scope="([^"]*)"[^<>]*>/g)) {
+  for (const m of html.matchAll(TAG)) {
     const tag = m[0];
     const scope = m[1]!;
     if (dynamic(scope)) continue;
@@ -137,6 +137,40 @@ function callProblems(text: string, where: string): string[] {
       if (!allowed.has(m[1]!)) out.push(`${where}표에 없는 ${name}="${m[1]}": ${m[0]}`);
   }
   return out;
+}
+
+const TAG = /<[a-zA-Z][^<>]*\sdata-scope="([^"]*)"[^<>]*>/g;
+const CHECKED = [
+  'data-scope',
+  'data-part',
+  'data-state',
+  'data-orientation',
+  'data-tone',
+  'data-variant',
+];
+
+/** contractProblems가 템플릿 변수라서 건너뛴 값 */
+function skippedValues(text: string): string[] {
+  return [...text.matchAll(TAG)].flatMap((m) =>
+    CHECKED.flatMap((name) => {
+      const v = attr(m[0], name);
+      return v !== undefined && dynamic(v) ? [`${name}=${v}`] : [];
+    }),
+  );
+}
+
+/**
+ * 태그 정규식이 못 잡은 data-scope="를 찾는다. 속성값 안에 >가 든 태그는 정규식에서 빠져 검사 없이 지나가므로,
+ * 태그 밖의 출현은 선택자([data-scope=...])일 때만 허용한다
+ */
+function strayScopes(text: string): string[] {
+  const spans = [...text.matchAll(TAG)].map((m) => [m.index, m.index + m[0].length] as const);
+  return [...text.matchAll(/data-scope="/g)]
+    .filter((m) => !spans.some(([a, b]) => m.index >= a && m.index < b))
+    .filter((m) => text[m.index - 1] !== '[')
+    .map((m) =>
+      text.slice(text.lastIndexOf('\n', m.index) + 1, text.indexOf('\n', m.index)).trim(),
+    );
 }
 
 function sourceFiles(): string[] {
@@ -239,7 +273,7 @@ describe('빌더 출력', () => {
 
 describe('화면 마크업 리터럴', () => {
   it('.ui-* 클래스는 CSS가 읽지 않고 다른 패키지 테스트가 표식으로 읽는 자리에만 남는다', () => {
-    // graph-theme은 peer 뷰어 테스트가, 두 대화상자는 키보드 테스트(dialogs.test)가 클래스로 찾는다
+    // graph-theme은 peer 패키지의 뷰어 테스트(viewer.test)가, 두 대화상자는 키보드 테스트(dialogs.test)가 클래스로 찾는다
     const kept = [
       'packages/design-system/src/theme/graph-theme.ts: ui-popover',
       'packages/viewer/src/digest/render-slides.ts: ui-dialog',
@@ -262,5 +296,29 @@ describe('화면 마크업 리터럴', () => {
       return [...contractProblems(text, where), ...callProblems(text, where)];
     });
     expect(problems).toEqual([]);
+  });
+
+  it('템플릿 변수라 건너뛴 값은 허용 목록에 있는 것뿐이다', () => {
+    // 늘었으면 그 값이 표 안의 값만 찍는지 확인하고 여기 더한다
+    const allowed = [
+      "packages/viewer/src/digest/render-html.ts: data-state=${easyOn ? 'on' : 'off'}",
+    ];
+    const skipped = sourceFiles().flatMap((f) =>
+      skippedValues(readFileSync(f, 'utf8')).map((v) => `${relative(REPO, f)}: ${v}`),
+    );
+    expect(skipped).toEqual(allowed);
+  });
+
+  it('태그 밖의 data-scope는 선택자와 uiAttrs 본체에만 있다', () => {
+    const stray = sourceFiles().flatMap((f) =>
+      strayScopes(readFileSync(f, 'utf8')).map((v) => `${relative(REPO, f)}: ${v}`),
+    );
+    expect(stray).toEqual([
+      'packages/design-system/src/ui/contract.ts: let out = ` data-scope="${scope}" data-part="${part}"`;',
+    ]);
+  });
+
+  it('속성값에 >가 든 태그는 검사를 못 받아 태그 밖 출현으로 걸린다', () => {
+    expect(strayScopes('<button title="a>b" data-scope="nope" data-part="root">')).toHaveLength(1);
   });
 });
