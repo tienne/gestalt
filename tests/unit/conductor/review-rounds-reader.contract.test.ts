@@ -105,6 +105,23 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       rmSync(plain, { recursive: true, force: true });
     }
   });
+
+  it('로컬 PR을 쓴 적 없는 git 레포는 모름으로 두고 reviews.db와 디렉토리를 만들지 않는다', () => {
+    const fresh = mkdtempSync(join(tmpdir(), 'gestalt-rounds-fresh-'));
+    try {
+      run(fresh, ['init', '-q']);
+      const db = reviewsDbPath(fresh);
+      const reader = localPrReviewRounds();
+      reader.stamp(fresh);
+      expect(reader.rounds(fresh, 'main')).toBeNull();
+      expect(existsSync(db)).toBe(false);
+      expect(existsSync(join(db, '..'))).toBe(false);
+      expect(existsSync(join(fresh, '.gestalt'))).toBe(false);
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
   it('git을 띄우지 않고 읽는다', () => {
     const pr = engine.create({ title: 't', author: 'codex:worker-1' });
     engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
