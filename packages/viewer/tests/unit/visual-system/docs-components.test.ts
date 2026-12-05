@@ -116,7 +116,8 @@ describe('문서 컴포넌트 페이지', () => {
       ]),
     );
     expect(site.html.split('class="ui-step is-active" aria-current="step"').length - 1).toBe(4);
-    expect(site.html).toContain('class="ui-task-row" aria-busy="true"');
+    expect(site.html).toContain('class="ui-task-row is-busy"');
+    expect(site.html).not.toContain('aria-busy');
     expect(DOCS_PANE_CSS).toContain('[data-component] .vs-activity{animation:none');
   });
 

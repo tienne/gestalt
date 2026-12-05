@@ -1,6 +1,6 @@
 /**
- * 세 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 싣는 일반 UI 규칙.
- * 네이티브 요소(button, select, input)에 .ui- 클래스를 달아 쓰고 상태는 클래스 대신 ARIA 속성으로 고른다.
+ * 제품 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터, 실행 흐름 뷰어)이 같이 싣는 일반 UI 규칙.
+ * 네이티브 요소(button, select, input)에 .ui- 클래스를 달아 쓰고 상태는 뜻이 맞는 ARIA 속성이 있으면 그걸로, 없으면 is- 클래스로 고른다.
  * 숫자를 직접 적지 않고 semantic 토큰과 component 토큰만 읽는다.
  */
 const v = (role: string) => `var(--gestalt-color-${role})`;
@@ -69,12 +69,13 @@ export const STEPS_CSS =
 
 /**
  * 작업 행. 제목과 배지, 상대 시간을 한 줄에 놓고 상대 시간은 오른쪽 끝에 붙인다.
- * 진행 중인 행은 aria-busy="true"로 고르고 info-subtle 바탕과 info-fill 테두리를 같이 쓴다
+ * 진행 중인 행은 is-busy 클래스로 고르고 info-subtle 바탕과 info-fill 테두리를 같이 쓴다.
+ * aria-busy는 안을 갱신 중이니 읽기를 미루라는 뜻이라 보조기기가 행을 건너뛸 수 있어서 스타일 훅으로 쓰지 않는다
  */
 export const TASK_ROW_CSS =
   `.ui-task-row{display:flex;align-items:center;gap:var(--gestalt-gap-inline);padding:var(--gestalt-space-1) var(--gestalt-space-2);border:var(--gestalt-stroke-thin) solid transparent;border-radius:var(--gestalt-radius-control);color:${v('text')}}` +
-  `.ui-task-row[aria-busy="true"]{border-color:${v('info-fill')};background:${v('info-subtle')}}` +
-  `.ui-task-row[aria-busy="true"]:focus-visible{outline-offset:var(--gestalt-space-half)}` +
+  `.ui-task-row.is-busy{border-color:${v('info-fill')};background:${v('info-subtle')}}` +
+  `.ui-task-row.is-busy:focus-visible{outline-offset:var(--gestalt-space-half)}` +
   `.ui-task-row>.ui-ago{margin-left:auto}`;
 
 /**

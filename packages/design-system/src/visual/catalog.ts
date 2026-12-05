@@ -956,13 +956,16 @@ const THEME_PICKER: CatalogOrigin = {
   file: 'packages/design-system/src/theme/graph-theme.ts',
 };
 
-// 실행 흐름 뷰어가 처음 쓸 조각이라 아직 쓰는 제품 화면이 없다. 뷰어가 붙기 전까지는 문서 견본을 가리킨다
-const TRAIL_SAMPLE: CatalogOrigin = {
-  product: '문서 사이트 견본 (실행 흐름 뷰어가 쓸 예정)',
+const TRAIL: CatalogOrigin = {
+  product: '실행 흐름 뷰어 (trail)',
+  file: 'packages/viewer/src/trail/render-detail.ts',
+};
+const DOCS_SAMPLE: CatalogOrigin = {
+  product: '문서 사이트 견본',
   file: 'packages/viewer/src/visual-system/docs-components.ts',
 };
 
-/** 세 화면이 같이 쓰는 배지, 카드, 표, 탭과 일반 UI. 문서 사이트 컴포넌트 페이지가 이 순서로 그린다 */
+/** 제품 화면들이 같이 쓰는 배지, 카드, 표, 탭과 일반 UI. 문서 사이트 컴포넌트 페이지가 이 순서로 그린다 */
 export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'badge',
@@ -1113,18 +1116,18 @@ export const COMPONENTS: ComponentEntry[] = [
     css: STEPS_CSS,
     states: ['default', 'focus'],
     variants: ['끝남(is-done)', '진행 중(is-active)', '사람 확인 대기(is-gate)', '실패(is-fail)'],
-    origins: [TRAIL_SAMPLE],
+    origins: [TRAIL, DOCS_SAMPLE],
   },
   {
     id: 'task-row',
     name: '작업 행',
     className: 'ui-task-row',
     purpose:
-      '작업 이름과 상태 배지, 상대 시간을 한 줄에 놓는다. 진행 중인 행은 aria-busy="true"를 단다',
+      '작업 이름과 상태 배지, 상대 시간을 한 줄에 놓는다. 진행 중인 행은 is-busy 클래스를 단다',
     css: TASK_ROW_CSS,
     states: ['default', 'focus'],
-    variants: ['기본', '진행 중(aria-busy)'],
-    origins: [TRAIL_SAMPLE],
+    variants: ['기본', '진행 중(is-busy)'],
+    origins: [TRAIL, DOCS_SAMPLE],
   },
   {
     id: 'ago',
@@ -1134,7 +1137,7 @@ export const COMPONENTS: ComponentEntry[] = [
     css: AGO_CSS,
     states: ['default'],
     variants: [],
-    origins: [TRAIL_SAMPLE],
+    origins: [TRAIL, DOCS_SAMPLE],
   },
 ];
 

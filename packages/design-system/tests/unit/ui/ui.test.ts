@@ -92,12 +92,12 @@ describe('일반 UI CSS', () => {
     ).toEqual(['is-active', 'is-done', 'is-fail', 'is-gate']);
   });
 
-  it('진행 중인 작업 행은 aria-busy로 고르고 초점은 테두리 바깥에 그린다', () => {
+  it('진행 중인 작업 행은 is-busy 클래스로 고르고 초점은 테두리 바깥에 그린다', () => {
     expect(TASK_ROW_CSS).toMatch(
-      /\.ui-task-row\[aria-busy="true"\]\{[^}]*border-color:var\(--gestalt-color-info-fill\);background:var\(--gestalt-color-info-subtle\)/,
+      /\.ui-task-row\.is-busy\{[^}]*border-color:var\(--gestalt-color-info-fill\);background:var\(--gestalt-color-info-subtle\)/,
     );
     expect(TASK_ROW_CSS).toContain(
-      '.ui-task-row[aria-busy="true"]:focus-visible{outline-offset:var(--gestalt-space-half)}',
+      '.ui-task-row.is-busy:focus-visible{outline-offset:var(--gestalt-space-half)}',
     );
     expect(STEPS_CSS).toContain(
       '.ui-step.is-active:focus-visible{outline-offset:var(--gestalt-space-half)}',

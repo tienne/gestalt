@@ -387,7 +387,7 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
   },
   'task-row': (c) => {
     const rows = (focus: boolean) =>
-      `<div class="ds-block"><div class="ui-task-row"><span>토큰 추가</span><span class="${badgeClass('success')}">완료</span><time class="ui-ago" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div class="ui-task-row" aria-busy="true"${focus ? ' tabindex="0" data-demo-focus' : ''}><span>문서 견본</span><span class="${badgeClass('info')}">진행</span><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
+      `<div class="ds-block"><div class="ui-task-row"><span>토큰 추가</span><span class="${badgeClass('success')}">완료</span><time class="ui-ago" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div class="ui-task-row is-busy"${focus ? ' tabindex="0" data-demo-focus' : ''}><span>문서 견본</span><span class="${badgeClass('info')}">진행</span><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
     return stateCell(c, 'default', rows(false)) + stateCell(c, 'focus', rows(true));
   },
   ago: (c) =>
@@ -421,7 +421,7 @@ ${pair((pane) => componentDemo(c, pane))}`;
 export function componentsPage(): string {
   return `<section class="page" id="components" data-search="컴포넌트 배지 카드 표 탭 버튼 입력칸 접기 팝오버 대화상자 단계 작업 행 상대 시간 components" aria-labelledby="h-components">
 <h2 id="h-components">컴포넌트</h2>
-<p class="lede">세 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 쓰는 컴포넌트예요. 상태는 클래스 대신 ARIA 속성으로 만들고 hover와 포커스 견본은 같은 규칙을 data 속성에 걸어 정지 화면에 보여요.</p>
+<p class="lede">제품 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터, 실행 흐름 뷰어)이 같이 쓰는 컴포넌트예요. 상태는 뜻이 맞는 ARIA 속성이 있으면 그걸로, 없으면 is- 클래스로 만들고 hover와 포커스 견본은 같은 규칙을 data 속성에 걸어 정지 화면에 보여요.</p>
 ${COMPONENTS.map(componentSection).join('\n')}
 </section>`;
 }
