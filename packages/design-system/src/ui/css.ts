@@ -54,7 +54,7 @@ export const EMPTY_CSS = `.ui-empty{padding:var(--gestalt-space-8) 0;text-align:
 
 /**
  * 단계 띠. ol.ui-steps 안에 li.ui-step을 둔다.
- * 끝남, 진행 중, 사람 확인 대기, 실패는 대응하는 ARIA 속성이 없어 is-done, is-active, is-gate, is-fail 클래스로 고르고
+ * 끝남, 진행 중, 사람 판단 대기, 실패는 대응하는 ARIA 속성이 없어 is-done, is-active, is-gate, is-fail 클래스로 고르고
  * 지금 단계에는 aria-current="step"을 같이 단다. 진행 중은 바탕만이 아니라 info-fill 테두리로도 보인다
  */
 export const STEPS_CSS =

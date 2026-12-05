@@ -1115,7 +1115,7 @@ export const COMPONENTS: ComponentEntry[] = [
       '실행 단계를 한 줄로 늘어놓고 어디까지 왔는지 보인다. 지금 단계에는 aria-current="step"을 같이 단다',
     css: STEPS_CSS,
     states: ['default', 'focus'],
-    variants: ['끝남(is-done)', '진행 중(is-active)', '사람 확인 대기(is-gate)', '실패(is-fail)'],
+    variants: ['끝남(is-done)', '진행 중(is-active)', '사람 판단 대기(is-gate)', '실패(is-fail)'],
     origins: [TRAIL, DOCS_SAMPLE],
   },
   {
