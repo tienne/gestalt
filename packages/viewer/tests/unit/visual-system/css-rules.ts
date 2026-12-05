@@ -56,10 +56,10 @@ export function matchingSelectors(text: string, match: (decl: string) => boolean
   return out;
 }
 
-/** dir 아래 .ts 파일을 돌며 [상대 경로, 내용]을 낸다 */
-export function* tsSources(dir: string, only?: RegExp): Generator<[string, string]> {
+export function* tsSources(dir: string, nameFilter?: RegExp): Generator<[string, string]> {
   for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!e.isFile() || !e.name.endsWith('.ts') || (only && !only.test(e.name))) continue;
+    if (!e.isFile() || !e.name.endsWith('.ts') || (nameFilter && !nameFilter.test(e.name)))
+      continue;
     const file = join(e.parentPath, e.name);
     yield [file.slice(dir.length + 1), readFileSync(file, 'utf8')];
   }
