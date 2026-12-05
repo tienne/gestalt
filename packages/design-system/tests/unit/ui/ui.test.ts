@@ -111,16 +111,20 @@ describe('일반 UI CSS', () => {
     );
   });
 
-  it('진행 중인 작업 행은 data-state="active"로 고르고 초점은 테두리 바깥에 그린다', () => {
+  it('진행 중인 작업 행은 data-state="active"로 고르고 초점은 공용 포커스 링만 쓴다', () => {
     const row = `${item('task-row', 'root')}[data-state="active"]`;
     expect(ruleOf(TASK_ROW_CSS, row)).toBe(
       'border-color:var(--gestalt-color-info-fill);background:var(--gestalt-color-info-subtle)',
     );
-    for (const [css, sel] of [
-      [TASK_ROW_CSS, `${row}:focus-visible`],
-      [STEPS_CSS, `${item('steps', 'item')}[data-state="current"]:focus-visible`],
-    ] as const) {
-      expect(ruleOf(css, sel), sel).toBe('outline-offset:var(--gestalt-space-half)');
+    // FOCUS_CSS와 같은 값을 조각마다 다시 적으면 포커스 링을 바꿀 때 옛 값이 남는다
+    expect(TASK_ROW_CSS).not.toContain(':focus-visible');
+    expect(STEPS_CSS).not.toContain(':focus-visible');
+  });
+
+  it('스크립트가 맞추는 data-state 값(open, closed, on, off)은 CSS 선택자로 쓰지 않는다', () => {
+    // 이 값은 DIALOG_JS나 POPOVER_JS를 실은 화면에서만 갱신된다. 눌림과 열림은 ARIA와 [open]으로 고른다
+    for (const state of ['open', 'closed', 'on', 'off']) {
+      expect(UI_CSS, state).not.toContain(`[data-state="${state}"]`);
     }
   });
 

@@ -9,10 +9,10 @@ import { uiAttrs } from '../ui/contract.js';
 export const THEME_POP_CSS = `
 .theme-pop{flex:none}
 .theme-pop>summary{font-size:var(--gestalt-text-caption)}
-.theme-pop[open]>summary{background:var(--gestalt-color-surface-raised)}
-.theme-pop [data-part="content"]{top:calc(100% + var(--gestalt-space-2));right:0;width:220px;font-size:var(--gestalt-text-caption)}
+.theme-pop[open]>summary{background:var(--gestalt-color-surface-2)}
+.theme-pop>[data-part="content"]{top:calc(100% + var(--gestalt-space-2));right:0;width:220px;font-size:var(--gestalt-text-caption)}
 .theme-pop .theme-switch{display:grid;gap:var(--gestalt-gap-inline)}
-.theme-pop .theme-switch label{display:grid;gap:var(--gestalt-space-1);color:var(--gestalt-color-text-muted)}
+.theme-pop .theme-switch label{display:grid;gap:var(--gestalt-space-1);color:var(--gestalt-color-text-secondary)}
 `;
 
 /** head에 넣는 공용 테마. 역할 변수와 선택기 스타일을 깔고 저장된 선택을 첫 화면 전에 적용한다 */

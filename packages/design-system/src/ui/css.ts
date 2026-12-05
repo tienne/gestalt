@@ -1,7 +1,7 @@
 /**
  * 제품 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터, 실행 흐름 뷰어)이 같이 싣는 일반 UI 규칙.
  * 요소는 docs/design-system.md의 data-scope와 data-part로 고르고 상태는 뜻이 맞는 ARIA 속성이 있으면 그걸로, 없으면 data-state와 data-tone으로 고른다.
- * 숫자를 직접 적지 않고 semantic 토큰과 component 토큰만 읽는다.
+ * 숫자를 직접 적지 않고 역할 이름 토큰과 component 토큰만 읽는다.
  */
 const v = (role: string) => `var(--gestalt-color-${role})`;
 
@@ -12,8 +12,9 @@ const FOCUS_CSS = `:focus-visible{outline:var(--gestalt-focus-ring);outline-offs
 const SR_ONLY_CSS = `.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}`;
 
 /**
- * 조각 요소 선택자. scope는 :where()에 넣어 우선순위를 속성 하나 몫(클래스 하나와 같다)으로 맞춘다.
- * 기능 그룹 화면이 자기 클래스 하나로 위치나 크기를 고치던 규칙이 지금처럼 이기게 하려는 것이다
+ * 조각 요소 선택자. scope는 :where()에 넣어 기본 규칙의 우선순위를 속성 하나 몫(클래스 하나와 같다)으로 맞춘다.
+ * 그래서 기능 그룹이 자기 클래스 하나로 위치나 크기를 고치는 규칙이 전처럼 이긴다.
+ * :hover나 aria-pressed 같은 상태 조건은 :where() 밖에 붙어 클래스 하나보다 높다. 기능 그룹이 상태 모양을 바꾸려면 자기 클래스에 같은 상태를 붙인다
  */
 const part = (scope: string, p: string) => `:where([data-scope="${scope}"])[data-part="${p}"]`;
 
@@ -105,9 +106,7 @@ export const STEPS_CSS =
   `${on(S.stepDone)}{border-color:transparent;background:${v('success-subtle')};color:${v('success-text')}}` +
   `${on(S.stepCurrent)}{border-color:${v('info-fill')};background:${v('info-subtle')};color:${v('info-text')}}` +
   `${on(S.stepWarning)}{border-color:transparent;background:${v('warning-subtle')};color:${v('warning-text')}}` +
-  `${on(S.stepDanger)}{border-color:transparent;background:${v('danger-subtle')};color:${v('danger-text')}}` +
-  // 진행 중 테두리와 초점이 겹치면 테두리 위에 그리지 않고 바깥으로 띄운다
-  `${on(S.stepCurrent, ':focus-visible')}{outline-offset:var(--gestalt-space-half)}`;
+  `${on(S.stepDanger)}{border-color:transparent;background:${v('danger-subtle')};color:${v('danger-text')}}`;
 
 /**
  * 작업 행. 제목과 배지, 상대 시간을 한 줄에 놓고 상대 시간은 오른쪽 끝에 붙인다.
@@ -117,7 +116,6 @@ export const STEPS_CSS =
 export const TASK_ROW_CSS =
   `${on(S.taskRow)}{display:flex;align-items:center;gap:var(--gestalt-gap-inline);padding:var(--gestalt-space-1) var(--gestalt-space-2);border:var(--gestalt-stroke-thin) solid transparent;border-radius:var(--gestalt-radius-control);color:${v('text-primary')}}` +
   `${on(S.taskRowActive)}{border-color:${v('info-fill')};background:${v('info-subtle')}}` +
-  `${on(S.taskRowActive, ':focus-visible')}{outline-offset:var(--gestalt-space-half)}` +
   `${on(S.taskRowAgo)}{margin-left:auto}`;
 
 /**
