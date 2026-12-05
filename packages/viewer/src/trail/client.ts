@@ -154,7 +154,7 @@ function restore(k){
   if(el&&el.focus)el.focus({preventScroll:true});
 }
 T.missing={};
-// 404를 받은 세션은 보고 있는 동안 목록 해시에 나타날 때까지 다시 묻지 않는다
+// 404를 받은 세션은 목록 해시에 나타날 때까지 다시 묻지 않는다. 보고 있지 않은 세션의 기록은 다음 목록 갱신(204가 아닌 폴링 응답) 때 지운다
 T.staleDetail=function(id){var t=T.template(id),h=T.hashes&&T.hashes[id];if(!t)return !(T.missing[id]&&!h);return !!h&&t.getAttribute('data-hash')!==h;};
 // 'ok', 'missing'(404), 'error'(그 밖의 응답이나 네트워크 오류, 시간 초과) 가운데 하나로 끝난다
 T.loadDetail=function(id){
