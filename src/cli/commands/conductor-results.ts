@@ -370,7 +370,7 @@ export function commonGitDir(root: string): string | null {
   }
 }
 
-/** 로컬 PR 저장소 경로. local-pr의 reviewsDbPath와 같은 자리를 git 없이 구한다 */
+/** 로컬 PR의 reviews.db 경로. local-pr의 reviewsDbPath와 같은 자리를 git 없이 구한다 */
 function reviewsDbOf(root: string): string | null {
   const common = commonGitDir(root);
   return common ? join(common, '..', '.gestalt', 'reviews.db') : null;
