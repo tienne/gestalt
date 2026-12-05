@@ -1,35 +1,50 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { matchingSelectors, tsSources } from './css-rules.js';
 
 const SRC = join(import.meta.dirname, '../../../src');
-const SHADOW = /var\(--(?:gestalt-shadow-overlay|shadow-pop|gestalt-popover-shadow)\)/;
-const POPOVER = /pop|menu|search-list|theme-switch/;
+const SHADOW_VAR = /var\(--(?:gestalt-shadow-overlay|shadow-pop|gestalt-popover-shadow)\)/;
+/** 화면 위를 덮는 팝오버: 아키텍처 메뉴(.pmenu, .pop), 검색 목록, 테마 고르개 */
+const POPOVER = /(\.pmenu|\.pop|\.search-list|\.theme-switch)(?![\w-])/;
 
-/** 템플릿 보간(${...})을 지워 CSS 중괄호만 남긴 뒤 그림자 선언이 든 규칙의 선택자를 모은다 */
-function shadowSelectors(text: string): string[] {
-  const css = text.replace(/\$\{[^{}]*\}/g, '');
-  const out: string[] = [];
-  for (const m of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
-    const used = m[2]!.split(';').some((d) => !d.trim().startsWith('--') && SHADOW.test(d));
-    if (used) out.push(m[1]!.trim().split('\n').pop()!.trim());
-  }
-  return out;
+/** 흐림 값이 0보다 큰 바깥 그림자 층이 있는지. inset, 0 0 0 Npx 고리, 흐림 없는 한 줄 선은 테두리 대용이라 뺀다 */
+function hasDropShadow(decl: string): boolean {
+  const m = /^\s*box-shadow\s*:(.*)$/s.exec(decl);
+  if (!m) return false;
+  return m[1]!.split(/,(?![^(]*\))/).some((layer) => {
+    const l = layer.trim();
+    if (l.startsWith('inset')) return false;
+    const len = /^(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+([\d.]+)(?:px)?/.exec(l);
+    return len !== null && Number(len[3]) > 0;
+  });
+}
+
+const isOuterShadow = (d: string) => SHADOW_VAR.test(d) || hasDropShadow(d);
+
+function misuse(text: string): string[] {
+  return matchingSelectors(text, isOuterShadow).filter((sel) => !POPOVER.test(sel));
 }
 
 describe('viewer 화면의 바깥 그림자', () => {
   it('overlay 그림자는 팝오버(메뉴, 검색 목록, 테마 선택)에만 쓰고 떠 있는 컨트롤과 시트는 테두리로 나눈다', () => {
-    const misuse: string[] = [];
-    let found = 0;
-    for (const e of readdirSync(SRC, { recursive: true, withFileTypes: true })) {
-      if (!e.isFile() || !e.name.endsWith('.ts')) continue;
-      const file = join(e.parentPath, e.name);
-      for (const sel of shadowSelectors(readFileSync(file, 'utf8'))) {
-        found += 1;
-        if (!POPOVER.test(sel)) misuse.push(`${file.slice(SRC.length + 1)}: ${sel}`);
-      }
+    const found: string[] = [];
+    let used = 0;
+    for (const [name, text] of tsSources(SRC)) {
+      used += matchingSelectors(text, isOuterShadow).length;
+      found.push(...misuse(text).map((sel) => `${name}: ${sel}`));
     }
-    expect(found).toBeGreaterThan(0);
-    expect(misuse).toEqual([]);
+    expect(used).toBeGreaterThan(0);
+    expect(found).toEqual([]);
+  });
+
+  it('이름만 비슷한 선택자와 여러 줄 선택자, 숫자로 적은 그림자도 잡는다', () => {
+    const css = [
+      '.popular{box-shadow:var(--shadow-pop)}',
+      '.drawer,\n.pmenu{box-shadow:var(--gestalt-shadow-overlay)}',
+      '.card{box-shadow:0 8px 24px rgba(0,0,0,.2)}',
+      '.ring{box-shadow:0 0 0 3px var(--line)}',
+      '.edge{box-shadow:inset 0 0 0 1px var(--line)}',
+    ].join('\n');
+    expect(misuse(css)).toEqual(['.popular', '.drawer', '.card']);
   });
 });
