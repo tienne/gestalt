@@ -1,6 +1,11 @@
 import { existsSync, realpathSync } from 'node:fs';
-import type { ExecuteSession, InterviewSession, SessionOrigin } from '#core/core/types.js';
-import { EventStore } from '#core/events/store.js';
+import type {
+  DomainEvent,
+  ExecuteSession,
+  InterviewSession,
+  SessionOrigin,
+} from '#core/core/types.js';
+import { EventStore, type IEventStore } from '#core/events/store.js';
 import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { InterviewSessionRepository } from '#engine/interview/repository.js';
 import { listSpecRecords, type SpecRecord } from '#engine/spec/repository.js';
@@ -44,6 +49,43 @@ export function dbStamp(dbPath: string): string {
 }
 
 /**
+ * execute 이벤트를 한 번 읽어 둔 맵으로 답하는 저장소. ExecuteSessionRepository가 세션마다 replay를 불러
+ * 같은 테이블을 세션 수만큼 다시 읽지 않게 한다. 다른 종류는 바탕 저장소로 넘기고 쓰기는 막는다
+ */
+class PreloadedExecute implements IEventStore {
+  constructor(
+    private readonly base: IEventStore,
+    private readonly execute: Map<string, DomainEvent[]>,
+  ) {}
+
+  append(): never {
+    throw new Error('단계 캔버스 저장소는 읽기 전용이에요');
+  }
+  emit(): never {
+    throw new Error('단계 캔버스 저장소는 읽기 전용이에요');
+  }
+  getByAggregate(type: string, id: string): DomainEvent[] {
+    return type === 'execute' ? (this.execute.get(id) ?? []) : this.base.getByAggregate(type, id);
+  }
+  replay(type: string, id: string): DomainEvent[] {
+    return this.getByAggregate(type, id);
+  }
+  countByAggregate(type: string, id: string): number {
+    return type === 'execute'
+      ? (this.execute.get(id)?.length ?? 0)
+      : this.base.countByAggregate(type, id);
+  }
+  listAggregates(type: string): string[] {
+    return type === 'execute' ? [...this.execute.keys()] : this.base.listAggregates(type);
+  }
+  getAllByAggregateType(type: string): Map<string, DomainEvent[]> {
+    return type === 'execute' ? this.execute : this.base.getAllByAggregateType(type);
+  }
+  /** 바탕 저장소는 연 쪽이 닫는다 */
+  close(): void {}
+}
+
+/**
  * events.db를 읽기 전용으로 열어 세션을 모은다. 파일이 없거나 못 읽으면 null이다.
  * 읽기 전용 연결이라 디렉토리 생성과 WAL 전환, 테이블 생성이 일어나지 않는다
  */
@@ -53,12 +95,13 @@ export function readStageSessions(dbPath: string): StageSessions | null {
   try {
     store = new EventStore(dbPath, { readOnly: true });
     const lastEvent: StageSessions['lastEvent'] = new Map();
-    for (const [id, events] of store.getAllByAggregateType('execute')) {
+    const execute = store.getAllByAggregateType('execute');
+    for (const [id, events] of execute) {
       const last = events.at(-1);
       if (last) lastEvent.set(id, { lastEventType: last.eventType, lastEventAt: last.timestamp });
     }
     return {
-      executes: new ExecuteSessionRepository(store).reconstructAll(),
+      executes: new ExecuteSessionRepository(new PreloadedExecute(store, execute)).reconstructAll(),
       interviews: new InterviewSessionRepository(store).reconstructAll(),
       specs: listSpecRecords(store),
       lastEvent,
@@ -71,13 +114,21 @@ export function readStageSessions(dbPath: string): StageSessions | null {
   }
 }
 
-/** 워커 하나가 세션을 남겼을 자리. 워크트리는 링크 경로와 실제 경로를 둘 다 둔다 */
+/**
+ * 워커 하나가 세션을 남겼을 자리. 워크트리는 링크 경로와 실제 경로를 둘 다 둔다.
+ * until은 같은 워크트리에서 다음 워커가 뜬 시각이다. 그 뒤에 시작한 세션은 이 워커 것이 아니다
+ */
 export interface WorkerPlace {
   worker: Worker;
   paths: Set<string>;
+  until?: string;
 }
 
-export function workerPlace(worker: Worker, worktree: string | undefined): WorkerPlace {
+export function workerPlace(
+  worker: Worker,
+  worktree: string | undefined,
+  until?: string,
+): WorkerPlace {
   const paths = new Set<string>();
   if (worktree) {
     paths.add(worktree);
@@ -87,13 +138,21 @@ export function workerPlace(worker: Worker, worktree: string | undefined): Worke
       // 워크트리를 지웠으면 적힌 경로로만 맞춘다
     }
   }
-  return { worker, paths };
+  return { worker, paths, ...(until ? { until } : {}) };
 }
 
-function placedIn(origin: SessionOrigin | undefined, at: string, place: WorkerPlace): boolean {
+/**
+ * 세션이 이 워커 것인지 시작 시각으로 가른다. 같은 워크트리를 다음 주문이 다시 쓰기도 해서
+ * 워커가 뜨기 전이나 다음 워커가 뜬 뒤에 시작한 세션은 빼고 본다
+ */
+function placedIn(
+  origin: SessionOrigin | undefined,
+  startedAt: string,
+  place: WorkerPlace,
+): boolean {
   const wt = origin?.worktreePath;
-  // 같은 워크트리를 다음 주문이 다시 쓰기도 해서 워커가 뜨기 전에 끝난 세션은 이 워커 것이 아니다
-  return !!wt && place.paths.has(wt) && at >= place.worker.startedAt;
+  if (!wt || !place.paths.has(wt) || startedAt < place.worker.startedAt) return false;
+  return !place.until || startedAt < place.until;
 }
 
 function latest<T>(items: readonly T[], at: (t: T) => string): T | undefined {
@@ -116,7 +175,7 @@ export function findExecuteSession(
     const named = byId.get(`conductor-${place.worker.id}`);
     if (named) return named;
     const found = latest(
-      sessions.executes.filter((e) => placedIn(e.origin, e.updatedAt, place)),
+      sessions.executes.filter((e) => placedIn(e.origin, e.createdAt, place)),
       (e) => e.updatedAt,
     );
     if (found) return found;
@@ -131,7 +190,7 @@ export function findInterview(
 ): InterviewSession | undefined {
   for (const place of places) {
     const found = latest(
-      sessions.interviews.filter((i) => placedIn(i.origin, i.updatedAt, place)),
+      sessions.interviews.filter((i) => placedIn(i.origin, i.createdAt, place)),
       (i) => i.updatedAt,
     );
     if (found) return found;

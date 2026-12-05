@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ExecuteSession, InterviewSession, Spec } from '#core/core/types.js';
+import { EventStore } from '#core/events/store.js';
+import { ExecuteSessionRepository } from '#engine/execute/repository.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { buildOrderStage, type StageInput } from '#conductor/conductor-web/stage.js';
 import {
   dbStamp,
@@ -155,14 +158,79 @@ describe('단일 주문 단계 캔버스', () => {
     ]);
   });
 
-  it('워커가 뜨기 전에 끝난 세션은 같은 워크트리여도 이 주문 것으로 안 본다', () => {
-    const old = execute({ updatedAt: '2026-10-31T00:00:00.000Z' });
+  it('워커가 뜨기 전에 시작한 세션은 같은 워크트리에서 뒤에 바뀌었어도 이 주문 것으로 안 본다', () => {
+    const old = execute({ createdAt: '2026-10-31T00:00:00.000Z', updatedAt: LATER });
     const v = buildOrderStage(
       input(order({ id: 'ord-1', status: 'running' }), {
         sessions: sessions({ executes: [old], interviews: [] }),
       }),
     );
     expect(v.canvas.cards.find((c) => c.kind === 'execute')!.execute!.sessionId).toBeNull();
+  });
+
+  it('같은 워크트리를 다음 워커가 쓰기 시작한 뒤의 세션은 앞 워커 것으로 안 본다', () => {
+    const MID = '2026-11-01T00:30:00.000Z';
+    const o = order({ id: 'ord-1', status: 'running' });
+    const place = workerPlace(worker(o.id, { id: 'wrk-1', startedAt: AT }), WT, MID);
+    const before = execute({ sessionId: 'ex-before', createdAt: AT, updatedAt: LATER });
+    const after = execute({ sessionId: 'ex-after', createdAt: LATER, updatedAt: LATER });
+    const found = (executes: ExecuteSession[]) =>
+      buildOrderStage(
+        input(o, { places: [place], sessions: sessions({ executes }) }),
+      ).canvas.cards.find((c) => c.kind === 'execute')!.execute!.sessionId;
+    expect(found([before, after])).toBe('ex-before');
+    expect(found([after])).toBeNull();
+    // 상한이 없는 최신 워커는 뒤에 시작한 세션도 제 것으로 본다
+    expect(
+      buildOrderStage(input(o, { sessions: sessions({ executes: [after] }) })).canvas.cards.find(
+        (c) => c.kind === 'execute',
+      )!.execute!.sessionId,
+    ).toBe('ex-after');
+  });
+
+  it('세션은 도는 중이어도 주문이 멈췄으면 주문 상태로 그린다', () => {
+    const at = (status: Order['status']) =>
+      cards(buildOrderStage(input(order({ id: 'ord-1', status }), { sessions: sessions() })))[2];
+    expect(at('running')).toEqual(['execute', 'running']);
+    expect(at('failed')).toEqual(['execute', 'failed']);
+    expect(at('waiting-gate')).toEqual(['execute', 'gate']);
+    expect(at('human-owned')).toEqual(['execute', 'gate']);
+  });
+
+  it('계획을 확정해 넘긴 주문은 실행 앞에 인터뷰와 스펙을 끝난 단계로 붙인다', () => {
+    const o = order({
+      id: 'ord-1',
+      status: 'running',
+      skillChain: ['execute', 'ship'],
+      preparedPlan: { spec: spec() } as Order['preparedPlan'],
+    });
+    expect(cards(buildOrderStage(input(o)))).toEqual([
+      ['interview', 'done'],
+      ['spec', 'done'],
+      ['execute', 'running'],
+      ['ship', 'idle'],
+    ]);
+  });
+
+  it('체크포인트가 체인에 없는 스킬을 적었으면 어느 카드도 진행 중으로 두지 않는다', () => {
+    const cp = {
+      orderId: 'ord-1',
+      workerId: 'wrk-1',
+      skill: 'review-reply',
+      next: '답글',
+      completedSkills: [],
+      refs: [],
+      savedAt: LATER,
+    } as Checkpoint;
+    const v = buildOrderStage(
+      input(order({ id: 'ord-1', status: 'running', skillChain: ['execute', 'ship'] }), {
+        checkpoint: cp,
+      }),
+    );
+    expect(cards(v)).toEqual([
+      ['execute', 'idle'],
+      ['ship', 'idle'],
+    ]);
   });
 
   it('계획 주문은 conductor-<워커 id> 세션을 먼저 찾는다', () => {
@@ -218,6 +286,30 @@ describe('단일 주문 단계 캔버스', () => {
       ['spec', 'done'],
       ['execute', 'done'],
     ]);
+  });
+
+  it('CI는 아는 값이고 지금 PR에서 남긴 것만 싣는다', () => {
+    const ci = (saved: Checkpoint['ci'], prRef = 'acme/app#7') =>
+      buildOrderStage(
+        input(order({ id: 'ord-1', status: 'running', prRef }), {
+          checkpoint: {
+            orderId: 'ord-1',
+            workerId: 'wrk-1',
+            skill: 'ship',
+            next: 'ready',
+            completedSkills: [],
+            refs: [],
+            ...(saved ? { ci: saved } : {}),
+            savedAt: LATER,
+          } as Checkpoint,
+        }),
+      ).canvas.cards.at(-1)!.ship!.ci;
+    expect(ci({ state: 'passed', at: LATER, prRef: 'acme/app#7' })).toBe('passed');
+    expect(ci({ state: 'passed', at: LATER, prRef: 'acme/app#6' })).toBeNull();
+    // prRef가 없는 값은 이 필드를 넣기 전에 남긴 것이라 그대로 믿는다
+    expect(ci({ state: 'failed', at: LATER })).toBe('failed');
+    expect(ci({ state: 'green' as never, at: LATER })).toBeNull();
+    expect(ci(undefined)).toBeNull();
   });
 
   it('끝난 주문은 모든 단계를 끝으로 그린다', () => {
@@ -278,6 +370,18 @@ describe('분할 부모 단계 캔버스', () => {
     expect(v.origin.branch).toBe('feat/plan-abcd1234');
   });
 
+  it('부모 체인에 ship이 없으면 끝난 주문에서만 대신 그린 ship 카드를 끝으로 둔다', () => {
+    const noShip = (status: Order['status']) =>
+      buildOrderStage(
+        input(
+          { ...parent, status, skillChain: ['execute'] },
+          { places: [], children: [child('ord-u1', 0, [], 'done')] },
+        ),
+      ).canvas.cards.at(-1)!;
+    expect(noShip('merged')).toMatchObject({ kind: 'ship', state: 'done' });
+    expect(noShip('running')).toMatchObject({ kind: 'ship', state: 'idle' });
+  });
+
   it('자식 실행 세션을 하나도 못 찾았으면 파일과 활동을 모름으로 둔다', () => {
     const v = buildOrderStage(
       input(parent, {
@@ -306,5 +410,26 @@ describe('단계 캔버스 출처', () => {
     expect(dbStamp(db)).toBe(dbStamp(join(dir, 'other.db')));
     expect(existsSync(db)).toBe(false);
     expect(existsSync(`${db}-wal`)).toBe(false);
+  });
+
+  it('실행 이벤트를 한 번만 읽어도 저장소가 세션마다 읽은 결과와 같다', () => {
+    const dir = resolve('.gestalt-test', `stage-sources-${randomUUID()}`);
+    mkdirSync(dir, { recursive: true });
+    dirs.push(dir);
+    const db = join(dir, 'events.db');
+    const store = new EventStore(db);
+    const m = new ExecuteSessionManager(store);
+    const a = m.create(spec('iv-a'));
+    m.create(spec('iv-b'));
+    m.addTaskResult(a.sessionId, { taskId: 't1', status: 'completed', output: '', artifacts: [] });
+    store.close();
+
+    const read = new EventStore(db, { readOnly: true });
+    const direct = new ExecuteSessionRepository(read).reconstructAll();
+    read.close();
+    const got = readStageSessions(db)!;
+    expect(direct).toHaveLength(2);
+    expect(got.executes).toEqual(direct);
+    expect(got.lastEvent.get(a.sessionId)?.lastEventType).toBeTruthy();
   });
 });

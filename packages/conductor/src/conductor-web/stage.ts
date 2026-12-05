@@ -25,14 +25,15 @@ import {
   type StageSessions,
   type WorkerPlace,
 } from '../conductor/stage-sources.js';
-import type { Checkpoint, Order } from '../conductor/types.js';
+import { isCiState, type Checkpoint, type Order } from '../conductor/types.js';
 
 /**
- * 주문을 단계 캔버스 화면 모델로 바꾼다. 값은 전부 로컬에서 읽은 것만 쓰고 못 찾은 값은 null로 넘겨 '모름'으로 그린다.
+ * 주문을 단계 캔버스가 그릴 값으로 바꾼다. 값은 전부 로컬에서 읽은 것만 쓰고 못 찾은 값은 null로 넘겨 '모름'으로 그린다.
  *
  * 단계 상태는 이 순서로 정한다.
  * 1. 주문이 done이나 merged면 모든 단계가 끝난 것이다
- * 2. 그 단계의 세션(interview, spec, execute)을 찾았으면 세션 상태를 쓴다
+ * 2. 그 단계의 세션(interview, spec, execute)을 찾았으면 세션 상태를 쓴다. 세션은 도는 중인데 주문이 돌지 않으면
+ *    워커가 죽었거나 사람에게 넘어간 것이라 주문 상태를 쓴다
  * 3. 못 찾았으면 워커 체크포인트를 쓴다. completedSkills는 끝, 지금 스킬은 진행 중, 나머지는 시작 전이다
  */
 
@@ -151,6 +152,11 @@ function skillState(input: StageOrderInput, skill: string, index: number): Blick
   return orderState(order);
 }
 
+/** 세션이 남긴 상태. 도는 중이라는 값은 주문도 돌 때만 믿는다 */
+function sessionState(order: Order, state: BlickState): BlickState {
+  return state === 'running' && order.status !== 'running' ? orderState(order) : state;
+}
+
 function stepState(
   input: StageOrderInput,
   step: ChainStep,
@@ -160,8 +166,11 @@ function stepState(
 ): BlickState {
   if (DONE_ORDER.has(input.order.status) || step.passed) return 'done';
   const bySkill = skillState(input, step.skill, skillIndex);
-  if (step.kind === 'execute' && found.execute) return stateOf(executeStatusKey(found.execute));
-  if (step.kind === 'interview' && found.interview) return stateOf(found.interview.status);
+  const { order } = input;
+  if (step.kind === 'execute' && found.execute)
+    return sessionState(order, stateOf(executeStatusKey(found.execute)));
+  if (step.kind === 'interview' && found.interview)
+    return sessionState(order, stateOf(found.interview.status));
   // 스펙이나 실행 세션이 있으면 그 앞 단계는 지났다
   if (step.kind === 'interview' && (found.spec || found.execute)) return 'done';
   if (step.kind === 'spec' && (found.spec || found.execute)) return 'done';
@@ -201,7 +210,12 @@ function executeSummary(e: ExecuteSession | undefined): StageCardInput['execute'
 }
 
 function shipSummary(input: StageInput): StageCardInput['ship'] {
-  const ci = input.checkpoint?.ci;
+  const saved = input.checkpoint?.ci;
+  // 저장소를 손으로 고쳤거나 다른 버전이 쓴 값, 앞 PR 때 남긴 값은 믿지 않고 '모름'으로 둔다
+  const ci =
+    saved && isCiState(saved.state) && (!saved.prRef || saved.prRef === input.order.prRef)
+      ? saved
+      : undefined;
   return {
     rounds: input.rounds,
     ci: ci?.state ?? null,
@@ -244,9 +258,8 @@ function orderState(order: Order): BlickState {
   return 'idle';
 }
 
-function childCard(child: StageOrderInput, sessions: StageSessions | null): StageCardInput {
+function childCard(child: StageOrderInput, found: Found): StageCardInput {
   const o = child.order;
-  const found = findSessions(child, sessions);
   const summary: ChildOrderSummary = {
     id: o.id,
     status: o.status,
@@ -296,6 +309,29 @@ function sessionFacts(
   };
 }
 
+/**
+ * 이 주문의 캔버스가 쓰는 세션만 골라 만든 값. 다른 주문의 세션이 바뀌어도 그대로라 열어 둔 상세를 다시 받지 않는다.
+ * 실행 세션은 마지막 이벤트 시각까지 본다. 활동 패널이 그 값을 그린다
+ */
+export function stageSessionKey(
+  own: StageOrderInput,
+  children: readonly StageOrderInput[],
+  sessions: StageSessions | null,
+): string {
+  if (!sessions) return '-';
+  const keyOf = (o: StageOrderInput): string => {
+    const f = findSessions(o, sessions);
+    const e = f.execute;
+    const last = e ? (sessions.lastEvent.get(e.sessionId)?.lastEventAt ?? '') : '';
+    return [
+      e ? `${e.sessionId}@${e.updatedAt}@${last}` : '-',
+      f.interview ? `${f.interview.sessionId}@${f.interview.updatedAt}` : '-',
+      f.spec?.metadata.specId ?? '-',
+    ].join(',');
+  };
+  return [own, ...children].map(keyOf).join('|');
+}
+
 export function buildOrderStage(input: StageInput): OrderStageView {
   const found = findSessions(input, input.sessions);
   const ship = (card: StageCardInput): StageCardInput => ({ ...card, ship: shipSummary(input) });
@@ -311,8 +347,10 @@ export function buildOrderStage(input: StageInput): OrderStageView {
   }
 
   // 분할 부모는 자식 주문을 의존 순으로 놓고 부모 체인의 ship 카드를 오른쪽 끝에 하나만 둔다
-  const children = input.children.map((c) => ({
-    card: childCard(c, input.sessions),
+  // 자식마다 세션을 한 번만 찾아 카드와 파일 목록이 같은 결과를 쓰게 한다
+  const childFound = input.children.map((c) => findSessions(c, input.sessions));
+  const children = input.children.map((c, i) => ({
+    card: childCard(c, childFound[i]!),
     dependsOn: c.order.planUnit?.dependsOn ?? [],
   }));
   const own = cardsOf(input, found, ship);
@@ -322,16 +360,12 @@ export function buildOrderStage(input: StageInput): OrderStageView {
       id: `${input.order.id}:ship`,
       kind: 'ship',
       name: STAGE_NAME.ship!,
-      state: 'idle',
+      state: DONE_ORDER.has(input.order.status) ? 'done' : 'idle',
       active: false,
     });
 
   // 부모는 실행을 안 하니 파일과 활동은 자식 세션에서 모은다. 하나도 못 찾았으면 '모름'이다
-  const childSessions = input.sessions
-    ? input.children
-        .map((c) => findExecuteSession(input.sessions!, c.places))
-        .filter((e): e is ExecuteSession => !!e)
-    : [];
+  const childSessions = childFound.map((f) => f.execute).filter((e): e is ExecuteSession => !!e);
   const files =
     childSessions.length > 0
       ? [...new Set(childSessions.flatMap((e) => completedFiles(e)))].sort()
