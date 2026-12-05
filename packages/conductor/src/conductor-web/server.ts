@@ -33,7 +33,19 @@ import { ORDER_STATUSES, type Order, type Worker } from '../conductor/types.js';
 import { detailHashes, renderOrderDetail } from './detail.js';
 import { renderBrowsePage } from './html.js';
 import { renderOrderList } from './list.js';
-import { buildOrderStage, type OrderStageView, type StageOrderInput } from './stage.js';
+import {
+  buildOrderStage,
+  stageSessionKey,
+  type OrderStageView,
+  type StageOrderInput,
+} from './stage.js';
+
+/** 단계 캔버스가 읽는 로컬 db의 스탬프. reviews는 repoPaths의 레포 이름별이다 */
+interface Sources {
+  db: string;
+  reviews: Record<string, string>;
+  all: string;
+}
 
 const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
@@ -124,6 +136,8 @@ export class ConductorWebServer {
   private foldCount = 0;
   private readonly details = new Map<string, { hash: string; html: string }>();
   private sessions: { stamp: string; value: StageSessions | null } | null = null;
+  /** 워커별 워크트리. 한 번 모은 결과 안에서만 쓰고 결과가 바뀌면 버린다 */
+  private worktrees: { results: LoadedResults; byWorker: Map<string, Set<string>> } | null = null;
 
   constructor(private readonly opts: WebServerOptions) {}
 
@@ -198,7 +212,7 @@ export class ConductorWebServer {
    * - 작업 내용 탭을 연 워커의 트랜스크립트. 도는 워커는 저장소를 안 건드리고 트랜스크립트만 자란다
    * refs 본문과 주문 없는 파일은 안 본다. 본문은 열 때 mtime으로 새로 읽는다. 파일 목록은 저장소가 바뀔 때 다시 모은다
    */
-  private stamp(): string {
+  private stamp(sources: Sources): string {
     const dir = this.opts.stateDir;
     const transcripts = [...this.readers.entries()]
       .map(([id, s]) => `${id}=${statKey(s.cursor.file)}`)
@@ -206,7 +220,7 @@ export class ConductorWebServer {
       .join(',');
     // 세그먼트가 늘면 길어져서 주소에 실을 수 있게 줄인다
     return sha(
-      `${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}|${this.sourcesStamp()}`,
+      `${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}|${sources.all}`,
     ).slice(0, 22);
   }
 
@@ -214,15 +228,16 @@ export class ConductorWebServer {
    * 단계 캔버스가 읽는 로컬 db의 스탬프. events.db와 WAL, 레포별 reviews.db를 본다.
    * 워커 체크포인트(CI 값)는 저장소에 들어 있어서 storeStamp가 이미 본다
    */
-  private sourcesStamp(): string {
+  private sourcesStamp(): Sources {
     const db = this.opts.eventsDb ? dbStamp(this.opts.eventsDb) : '-';
     const reader = this.opts.reviewRounds;
-    const reviews = reader
-      ? Object.values(this.opts.repoPaths ?? {})
-          .map((root) => reader.stamp(root))
-          .join(',')
-      : '-';
-    return `${db}|${reviews}`;
+    const reviews: Record<string, string> = {};
+    if (reader) {
+      for (const [repo, root] of Object.entries(this.opts.repoPaths ?? {})) {
+        reviews[repo] = reader.stamp(root);
+      }
+    }
+    return { db, reviews, all: `${db}|${Object.values(reviews).join(',')}` };
   }
 
   /** events.db를 스탬프가 바뀔 때만 다시 읽는다 */
@@ -234,15 +249,35 @@ export class ConductorWebServer {
     return this.sessions.value;
   }
 
+  /** 워커가 쓴 워크트리 경로(링크와 실경로). 같은 결과 안에서는 워커마다 한 번만 읽는다 */
+  private worktreeOf(results: LoadedResults, w: Worker): Set<string> {
+    if (this.worktrees?.results !== results) this.worktrees = { results, byWorker: new Map() };
+    let paths = this.worktrees.byWorker.get(w.id);
+    if (!paths) {
+      paths = workerPlace(w, worktreeOf(w, readWorkerInfo(this.opts.stateDir, w.id))).paths;
+      this.worktrees.byWorker.set(w.id, paths);
+    }
+    return paths;
+  }
+
   private stageInput(results: LoadedResults, order: Order): StageOrderInput {
-    const dir = this.opts.stateDir;
     const s = results.snapshot;
-    const workers = Object.values(s.workers)
+    const all = Object.values(s.workers);
+    const workers = all
       .filter((w) => w.orderId === order.id)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     return {
       order,
-      places: workers.map((w) => workerPlace(w, worktreeOf(w, readWorkerInfo(dir, w.id)))),
+      places: workers.map((w) => {
+        const paths = this.worktreeOf(results, w);
+        // 같은 워크트리를 다음에 쓴 워커가 뜨면 거기서 이 워커의 구간을 끊는다. 다른 주문의 워커도 본다
+        const until = all
+          .filter((n) => n.id !== w.id && n.startedAt > w.startedAt)
+          .filter((n) => [...this.worktreeOf(results, n)].some((p) => paths.has(p)))
+          .map((n) => n.startedAt)
+          .sort()[0];
+        return { worker: w, paths, ...(until ? { until } : {}) };
+      }),
       checkpoint: s.checkpoints[order.id],
     };
   }
@@ -274,19 +309,35 @@ export class ConductorWebServer {
    * 단계 캔버스가 바뀌었는지 가르는 값. 모델을 주문마다 다 만들면 목록을 모을 때마다 db를 훑으니
    * 캔버스가 읽는 출처의 스탬프와 체크포인트, 분할 자식 주문의 상태로 대신한다
    */
-  private stageKey(results: LoadedResults, orderId: string, sources: string): unknown {
+  private stageKey(results: LoadedResults, orderId: string, sources: Sources): unknown {
     const s = results.snapshot;
     const order = s.orders[orderId];
-    const children = order?.planSplit
-      ? Object.values(s.orders)
-          .filter((c) => c.parentOrderId === orderId)
-          .map((c) => [c.id, c.status, c.updatedAt, c.prRef ?? null, s.checkpoints[c.id] ?? null])
+    const childOrders = order?.planSplit
+      ? Object.values(s.orders).filter((c) => c.parentOrderId === orderId)
       : [];
-    return [sources, s.checkpoints[orderId] ?? null, children];
+    const children = childOrders.map((c) => [
+      c.id,
+      c.status,
+      c.updatedAt,
+      c.prRef ?? null,
+      s.checkpoints[c.id] ?? null,
+    ]);
+    // 열어 둔 상세만 그 주문이 쓰는 세션으로 좁힌다. 안 연 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
+    const db =
+      order && this.details.has(orderId)
+        ? stageSessionKey(
+            this.stageInput(results, order),
+            childOrders.filter((c) => c.planUnit).map((c) => this.stageInput(results, c)),
+            this.stageSessions(),
+          )
+        : sources.db;
+    const reviews = order ? (sources.reviews[order.repo] ?? '-') : '-';
+    return [db, reviews, s.checkpoints[orderId] ?? null, children];
   }
 
   private view(): Folded {
-    const stamp = this.stamp();
+    const sources = this.sourcesStamp();
+    const stamp = this.stamp(sources);
     if (this.folded?.stamp === stamp) return this.folded;
     // 간격 안에서는 직전에 모은 결과를 그대로 돌려준다. stamp를 새 값으로 덮으면 화면이 204만 받고 갱신을 놓친다
     if (this.folded && Date.now() - this.foldedAt < (this.opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS)) {
@@ -296,7 +347,6 @@ export class ConductorWebServer {
     this.foldCount++;
     this.foldedAt = Date.now();
     const list = renderOrderList(results);
-    const sources = this.sourcesStamp();
     const hashes = detailHashes(
       results,
       (w) => this.workKey(w),

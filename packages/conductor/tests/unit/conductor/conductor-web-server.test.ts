@@ -9,6 +9,9 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Spec } from '#core/core/types.js';
+import { EventStore } from '#core/events/store.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
 import type { BodyCache } from '#conductor/conductor/results.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
@@ -771,6 +774,41 @@ describe('단계 캔버스', () => {
     expect((await get(base, `/api/view?since=${encodeURIComponent(third.stamp)}`)).status).toBe(
       204,
     );
+  });
+
+  it('받은 상세는 다른 주문의 세션이 바뀌어도 해시가 그대로다', async () => {
+    const { dir, abs } = fixture();
+    const db = join(abs, 'events.db');
+    // 이 테스트 프로세스의 cwd로 기록돼서 어느 주문 워커의 워크트리와도 안 맞는 세션이다
+    const addSession = () => {
+      const store = new EventStore(db);
+      new ExecuteSessionManager(store).create({
+        version: '1',
+        goal: '다른 일',
+        constraints: [],
+        acceptanceCriteria: ['된다'],
+        ontologySchema: { entities: [], relations: [] },
+        gestaltAnalysis: [],
+        metadata: {
+          specId: `sp-${Math.random()}`,
+          interviewSessionId: 'iv-x',
+          resolutionScore: 0.9,
+          generatedAt: new Date().toISOString(),
+        },
+      } as Spec);
+      store.close();
+    };
+    addSession();
+    const base = await bootWith(dir, { eventsDb: db });
+    await get(base, `/api/detail/${A}`);
+    addSession();
+    const first = await getJson<View>(base, '/api/view');
+    addSession();
+    const second = await getJson<View>(base, '/api/view');
+    expect(second.stamp).not.toBe(first.stamp);
+    expect(second.hashes[A]).toBe(first.hashes[A]);
+    // 안 받은 상세는 세션을 찾지 않고 events.db 스탬프로 가른다
+    expect(second.hashes[B]).not.toBe(first.hashes[B]);
   });
 });
 
