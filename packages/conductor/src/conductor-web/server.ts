@@ -86,6 +86,17 @@ export interface WebServerOptions extends LoadOptions {
   reviewRounds?: ReviewRoundsReader;
 }
 
+/**
+ * 결과 하나에 묶인 워커 자리. 워커별 워크트리 경로, 같은 워크트리를 다음에 쓴 워커의 시작 시각,
+ * 주문별 워커 목록(최신이 앞)이다. 결과가 바뀌면 통째로 버린다
+ */
+interface PlaceCache {
+  results: LoadedResults;
+  byWorker: Map<string, Set<string>>;
+  until?: Map<string, string>;
+  byOrder?: Map<string, Worker[]>;
+}
+
 /** 마지막으로 저장소를 읽어 모은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
 interface Folded {
   stamp: string;
@@ -124,13 +135,6 @@ const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('
  *   GET /api/unlinked              → 주문 없는 파일 목록
  *   GET /api/file?id=<키>          → 저장소 파일 본문
  */
-/** 결과 하나에 묶인 워커 자리. 워크트리 경로와 같은 워크트리를 다음에 쓴 워커의 시작 시각이다 */
-interface PlaceCache {
-  results: LoadedResults;
-  byWorker: Map<string, Set<string>>;
-  until?: Map<string, string>;
-}
-
 export class ConductorWebServer {
   private server: Server | null = null;
   private sigintHandler: (() => void) | null = null;
@@ -144,8 +148,7 @@ export class ConductorWebServer {
   private foldCount = 0;
   private readonly details = new Map<string, { hash: string; html: string }>();
   private sessions: { stamp: string; value: StageSessions | null } | null = null;
-  /** 워커별 워크트리. 한 번 모은 결과 안에서만 쓰고 결과가 바뀌면 버린다 */
-  private worktrees: PlaceCache | null = null;
+  private places: PlaceCache | null = null;
   private sessionKeys: {
     results: LoadedResults;
     stamp: string;
@@ -276,10 +279,10 @@ export class ConductorWebServer {
     return this.sessions.value;
   }
 
-  /** 워크트리 경로와 다음 워커 시각은 같은 결과 안에서 한 번만 구한다 */
+  /** 워커 자리는 같은 결과 안에서 한 번만 구한다 */
   private placeCache(results: LoadedResults): PlaceCache {
-    if (this.worktrees?.results !== results) this.worktrees = { results, byWorker: new Map() };
-    return this.worktrees;
+    if (this.places?.results !== results) this.places = { results, byWorker: new Map() };
+    return this.places;
   }
 
   /** 워커가 쓴 워크트리 경로(링크와 실경로) */
@@ -293,11 +296,21 @@ export class ConductorWebServer {
     return paths;
   }
 
-  /** 주문의 워커. 최신 워커가 앞이다 */
-  private workersOf(results: LoadedResults, order: Order): Worker[] {
-    return Object.values(results.snapshot.workers)
-      .filter((w) => w.orderId === order.id)
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  /** 주문의 워커. 최신 워커가 앞이다. 돌려준 배열은 캐시라 고치지 않는다 */
+  private workersOf(results: LoadedResults, order: Order): readonly Worker[] {
+    const cache = this.placeCache(results);
+    if (!cache.byOrder) {
+      const byOrder = new Map<string, Worker[]>();
+      for (const w of Object.values(results.snapshot.workers)) {
+        const list = byOrder.get(w.orderId);
+        if (list) list.push(w);
+        else byOrder.set(w.orderId, [w]);
+      }
+      for (const list of byOrder.values())
+        list.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      cache.byOrder = byOrder;
+    }
+    return cache.byOrder.get(order.id) ?? [];
   }
 
   private stageInput(results: LoadedResults, order: Order): StageOrderInput {
@@ -368,7 +381,12 @@ export class ConductorWebServer {
       order && this.details.has(orderId)
         ? this.sessionKey(results, order, childOrders)
         : sources.db;
-    const root = order ? this.reviewRootOf(results, order) : undefined;
+    // reviews.db도 sourcesStamp가 repoPaths 레포와 받은 상세만 찍는다. 안 받은 상세는 워커 워크트리를 찾지 않는다
+    const root = !order
+      ? undefined
+      : this.details.has(orderId)
+        ? this.reviewRootOf(results, order)
+        : this.opts.repoPaths?.[order.repo];
     const reviews = root ? (sources.reviews[root] ?? '-') : '-';
     return [db, reviews, s.checkpoints[orderId] ?? null, children];
   }

@@ -813,6 +813,18 @@ describe('단계 캔버스', () => {
     expect(second.hashes[B]).not.toBe(first.hashes[B]);
   });
 
+  it('안 받은 상세는 repoPaths 밖 레포의 워커 워크트리를 찾지 않는다', async () => {
+    const { dir } = fixture();
+    const base = await bootWith(dir, { reviewRounds: { stamp: () => '-', rounds: () => null } });
+    const inner = servers.at(-1) as unknown as {
+      places: { byWorker: Map<string, unknown> } | null;
+    };
+    await getJson<View>(base, '/api/view');
+    expect(inner.places?.byWorker.size ?? 0).toBe(0);
+    await get(base, `/api/detail/${A}`);
+    expect(inner.places?.byWorker.size).toBeGreaterThan(0);
+  });
+
   it('repoPaths에 없는 레포도 받은 상세면 워커 워크트리의 reviews.db가 바뀔 때 해시가 바뀐다', async () => {
     const { dir, abs } = fixture();
     const wt = join(abs, 'wt-a');
