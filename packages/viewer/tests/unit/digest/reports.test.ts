@@ -521,7 +521,7 @@ describe('초기 리포트 렌더', () => {
     const d = withLong();
     d.reports.push(variant({ length: 'short' }));
     const { html } = renderDigestHtml(d, sampleTranscript());
-    const select = /<select id="report-select" class="ui-select">([\s\S]*?)<\/select>/.exec(
+    const select = /<select id="report-select" class="ui-select"[^>]*>([\s\S]*?)<\/select>/.exec(
       html,
     )![1]!;
     expect(select).toContain('짧게, 보통');

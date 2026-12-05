@@ -295,7 +295,7 @@ export function generatePrListHtml(prs: PullRequest[], repos: RepoTab[] = [], no
   <h1>로컬 PR</h1>
   ${
     prs.length === 0
-      ? '<p class="ui-empty">아직 PR이 없어요</p>'
+      ? '<p class="ui-empty" data-scope="empty" data-part="root">아직 PR이 없어요</p>'
       : `<table class="vs-table">
     <caption class="sr-only">로컬 PR 목록</caption>
     <thead>
@@ -337,7 +337,8 @@ function renderRounds(pr: PullRequest): string {
 
 function renderThreads(pr: PullRequest): string {
   const threads = threadsOf(pr);
-  if (threads.length === 0) return '<p class="ui-empty">코멘트가 없어요</p>';
+  if (threads.length === 0)
+    return '<p class="ui-empty" data-scope="empty" data-part="root">코멘트가 없어요</p>';
 
   return threads
     .map((thread) => {
@@ -440,7 +441,7 @@ ${HLJS_TOKEN_CSS}</style>
       };
 
       if (!diffString) {
-        target.innerHTML = '<p class="ui-empty">변경 없음</p>';
+        target.innerHTML = '<p class="ui-empty" data-scope="empty" data-part="root">변경 없음</p>';
         done();
         return;
       }
@@ -451,7 +452,7 @@ ${HLJS_TOKEN_CSS}</style>
         var pre = document.createElement('pre');
         pre.className = 'path';
         pre.textContent = diffString;
-        target.innerHTML = '<p class="ui-empty">diff 렌더러를 못 불러왔어요 — 원본을 그대로 보여드려요</p>';
+        target.innerHTML = '<p class="ui-empty" data-scope="empty" data-part="root">diff 렌더러를 못 불러왔어요 — 원본을 그대로 보여드려요</p>';
         target.appendChild(pre);
         done();
         return;

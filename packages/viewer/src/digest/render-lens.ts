@@ -241,7 +241,7 @@ export function docPaneHtml(transcript: Transcript, ctx: LensHtmlContext): strin
       : '';
   // 좁은 화면에서 원문 창은 아래에서 올라오는 시트라 닫는 버튼을 둔다. 넓은 화면에서는 CSS가 숨긴다
   const close =
-    '<button type="button" class="ui-button doc-close" aria-label="원문 창 닫기">닫기</button>';
+    '<button type="button" class="ui-button doc-close" data-scope="button" data-part="root" aria-label="원문 창 닫기">닫기</button>';
   // 크롭을 빼면 쪽 그림도 원문 그대로라 함께 빼고 추출 텍스트만 둔다
   const pages = ctx.omitCrops ? [] : (ctx.source?.pages ?? []);
   if (meta.source === 'pdf' && pages.length > 0) {

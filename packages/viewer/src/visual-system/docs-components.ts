@@ -276,10 +276,10 @@ const BUTTON_STATE: Record<ComponentState, string> = {
   default: '',
   hover: ' data-demo-hover',
   focus: ' data-demo-focus',
-  pressed: ' aria-pressed="true"',
+  pressed: ' data-state="on" aria-pressed="true"',
   selected: '',
   open: '',
-  disabled: ' aria-disabled="true"',
+  disabled: ' data-disabled="" aria-disabled="true"',
 };
 
 function stateCell(c: ComponentEntry, state: ComponentState, body: string): string {
@@ -331,7 +331,7 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
         stateCell(
           c,
           s,
-          `<span class="ds-states"><button type="button" class="ui-button"${BUTTON_STATE[s]}>버튼</button><button type="button" class="ui-button is-quiet"${BUTTON_STATE[s]}>조용한 버튼</button></span>`,
+          `<span class="ds-states"><button type="button" class="ui-button" data-scope="button" data-part="root"${BUTTON_STATE[s]}>버튼</button><button type="button" class="ui-button is-quiet" data-scope="button" data-part="root" data-variant="quiet"${BUTTON_STATE[s]}>조용한 버튼</button></span>`,
         ),
       )
       .join(''),
@@ -348,12 +348,12 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
   field: (c, pane) =>
     c.states
       .map((s) => {
-        const attr = s === 'disabled' ? ' disabled' : BUTTON_STATE[s];
+        const attr = s === 'disabled' ? ' data-disabled="" disabled' : BUTTON_STATE[s];
         const id = `ds-field-${pane}-${s}`;
         return stateCell(
           c,
           s,
-          `<span class="ds-states"><label class="sr-only" for="${id}">예시 입력칸</label><input id="${id}" class="ui-input" placeholder="검색어"${attr}><select class="ui-select" aria-label="예시 선택"${attr}><option>모든 상태</option></select></span>`,
+          `<span class="ds-states"><label class="sr-only" for="${id}">예시 입력칸</label><input id="${id}" class="ui-input" data-scope="field" data-part="root" placeholder="검색어"${attr}><select class="ui-select" data-scope="field" data-part="root" aria-label="예시 선택"${attr}><option>모든 상태</option></select></span>`,
         );
       })
       .join(''),
@@ -378,23 +378,28 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
       `<div class="ds-backdrop"><dialog class="ui-dialog" data-scope="dialog" data-part="content" data-state="open" open aria-labelledby="${id}"><h4 id="${id}" data-scope="dialog" data-part="label">그림 크게 보기</h4><p>뒷배경은 --gestalt-dialog-backdrop이에요</p><button type="button" class="ui-button ui-dialog-close" data-scope="dialog" data-part="close">닫기</button></dialog></div>`,
     );
   },
-  empty: (c) => stateCell(c, 'default', `<p class="ui-empty">아직 열린 PR이 없어요</p>`),
+  empty: (c) =>
+    stateCell(
+      c,
+      'default',
+      `<p class="ui-empty" data-scope="empty" data-part="root">아직 열린 PR이 없어요</p>`,
+    ),
   steps: (c) => {
     // 진행 중 단계의 회전 표시는 문서에서 멈춘 모습으로 그린다. 한 화면에 도는 요소는 하나여야 해서다
     const steps = (focus: boolean) =>
-      `<ol class="ui-steps" aria-label="실행 단계"><li class="ui-step is-done">계획</li><li class="ui-step is-active" aria-current="step"${focus ? ' tabindex="0" data-demo-focus' : ''}><span class="vs-activity" aria-hidden="true"></span>실행</li><li class="ui-step is-gate">사람 확인</li><li class="ui-step is-fail">평가</li><li class="ui-step">개선</li></ol>`;
+      `<ol class="ui-steps" data-scope="steps" data-part="root" aria-label="실행 단계"><li class="ui-step is-done" data-scope="steps" data-part="item" data-state="done">계획</li><li class="ui-step is-active" data-scope="steps" data-part="item" data-state="current" aria-current="step"${focus ? ' tabindex="0" data-demo-focus' : ''}><span class="vs-activity" data-scope="steps" data-part="indicator" aria-hidden="true"></span>실행</li><li class="ui-step is-gate" data-scope="steps" data-part="item" data-state="current" data-tone="warning">사람 확인</li><li class="ui-step is-fail" data-scope="steps" data-part="item" data-state="done" data-tone="danger">평가</li><li class="ui-step" data-scope="steps" data-part="item" data-state="pending">개선</li></ol>`;
     return stateCell(c, 'default', steps(false)) + stateCell(c, 'focus', steps(true));
   },
   'task-row': (c) => {
     const rows = (focus: boolean) =>
-      `<div class="ds-block"><div class="ui-task-row"><span>토큰 추가</span><span class="${badgeClass('success')}">완료</span><time class="ui-ago" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div class="ui-task-row is-busy"${focus ? ' tabindex="0" data-demo-focus' : ''}><span>문서 견본</span><span class="${badgeClass('info')}">진행</span><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
+      `<div class="ds-block"><div class="ui-task-row" data-scope="task-row" data-part="root" data-state="inactive"><span data-scope="task-row" data-part="label">토큰 추가</span><span class="${badgeClass('success')}">완료</span><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div class="ui-task-row is-busy" data-scope="task-row" data-part="root" data-state="active"${focus ? ' tabindex="0" data-demo-focus' : ''}><span data-scope="task-row" data-part="label">문서 견본</span><span class="${badgeClass('info')}">진행</span><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
     return stateCell(c, 'default', rows(false)) + stateCell(c, 'focus', rows(true));
   },
   ago: (c) =>
     stateCell(
       c,
       'default',
-      `<span class="ds-states"><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time><time class="ui-ago" datetime="2026-12-05T02:55:00Z">5분 전</time><time class="ui-ago" datetime="2026-12-05T00:00:00Z">3시간 전</time></span>`,
+      `<span class="ds-states"><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T03:00:00Z">방금</time><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T02:55:00Z">5분 전</time><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T00:00:00Z">3시간 전</time></span>`,
     ),
 };
 

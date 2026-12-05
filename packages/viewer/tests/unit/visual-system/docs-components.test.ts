@@ -115,8 +115,14 @@ describe('문서 컴포넌트 페이지', () => {
         '--gestalt-color-text-muted',
       ]),
     );
-    expect(site.html.split('class="ui-step is-active" aria-current="step"').length - 1).toBe(4);
-    expect(site.html).toContain('class="ui-task-row is-busy"');
+    expect(
+      site.html.split(
+        'class="ui-step is-active" data-scope="steps" data-part="item" data-state="current" aria-current="step"',
+      ).length - 1,
+    ).toBe(4);
+    expect(site.html).toContain(
+      'class="ui-task-row is-busy" data-scope="task-row" data-part="root" data-state="active"',
+    );
     expect(site.html).not.toContain('aria-busy');
     expect(DOCS_PANE_CSS).toContain('[data-component] .vs-activity{animation:none');
   });
@@ -132,6 +138,8 @@ describe('문서 컴포넌트 페이지', () => {
     const css = forcedStateCss('.a:hover{color:red}.b{color:blue}.c:focus-visible{outline:0}');
     expect(css).toBe('.a[data-demo-hover]{color:red}.c[data-demo-focus]{outline:0}');
     expect(DOCS_PANE_CSS).toContain('.ui-button[data-demo-hover]{');
-    expect(site.html).toContain('class="ui-button" data-demo-focus');
+    expect(site.html).toContain(
+      'class="ui-button" data-scope="button" data-part="root" data-demo-focus',
+    );
   });
 });

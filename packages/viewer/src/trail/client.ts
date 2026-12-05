@@ -50,7 +50,7 @@ var index=null;
 T.reindex=function(){index=new Map();var ts=document.querySelectorAll('#trail-templates template[data-detail]');for(var i=0;i<ts.length;i++)index.set(ts[i].getAttribute('data-detail'),ts[i]);};
 T.template=function(id){var t=index?index.get(id):null;if(!t||!t.isConnected){T.reindex();t=index.get(id);}return t||null;};
 function setOpen(card,open){var head=card.querySelector('[data-toggle]'),list=card.querySelector('.trail-tasks');if(!head||!list)return;head.setAttribute('aria-expanded',open?'true':'false');list.hidden=!open;if(open)card.classList.add('is-open');else card.classList.remove('is-open');}
-function notice(view,text,cls){var b=document.createElement('button');b.type='button';b.className='ui-button trail-back';b.setAttribute('data-back','');b.textContent='← 목록';var p=document.createElement('div');p.className='ui-empty '+cls;p.setAttribute('role','status');view.appendChild(b);view.appendChild(p);p.textContent=text;}
+function notice(view,text,cls){var b=document.createElement('button');b.type='button';b.className='ui-button trail-back';b.setAttribute('data-scope','button');b.setAttribute('data-part','root');b.setAttribute('data-back','');b.textContent='← 목록';var p=document.createElement('div');p.className='ui-empty '+cls;p.setAttribute('data-scope','empty');p.setAttribute('data-part','root');p.setAttribute('role','status');view.appendChild(b);view.appendChild(p);p.textContent=text;}
 function keep(view){
   var k={files:0,tasks:{},focus:null},f=view.querySelector('.trail-files'),i;if(f)k.files=f.scrollTop;
   var ts=view.querySelectorAll('[data-group] .trail-tasks');

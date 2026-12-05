@@ -416,14 +416,14 @@ ${skippedHtml}</div>`;
   const easyOn = shown.difficulty === (isLensKind(kind) ? 'normal' : 'easy');
   const reportBar = `<div class="report-bar ui-toggle-group" data-scope="toggle-group" data-part="root" role="group" aria-label="리포트 고르기"><button type="button" id="easy-toggle" class="ui-button" data-scope="toggle-group" data-part="item" data-state="${easyOn ? 'on' : 'off'}" ${pressed(easyOn)}>${isLensKind(kind) ? '원문 가까이 보기' : '쉽게 보기'}</button>${
     otherReports.length && reportsMeta.length > 1
-      ? `<label class="bar-label">다른 리포트 <select id="report-select" class="ui-select">${reportsMeta
+      ? `<label class="bar-label">다른 리포트 <select id="report-select" class="ui-select" data-scope="field" data-part="root">${reportsMeta
           .map(
             ({ report, key }, ri) =>
               `<option value="${ri}" data-report="${e(key)}"${ri === initial ? ' selected' : ''}>${e(reportLabel(report.options, long))}</option>`,
           )
           .join('')}</select></label>`
       : ''
-  }</div><p id="report-status" class="sr-only" role="status" aria-live="polite"></p><div id="report-missing" class="report-missing" hidden><p id="report-missing-msg"></p><span id="report-cmd-wrap"><code id="report-cmd"></code> <button type="button" id="copy-cmd" class="ui-button">명령 복사</button></span></div>`;
+  }</div><p id="report-status" class="sr-only" role="status" aria-live="polite"></p><div id="report-missing" class="report-missing" hidden><p id="report-missing-msg"></p><span id="report-cmd-wrap"><code id="report-cmd"></code> <button type="button" id="copy-cmd" class="ui-button" data-scope="button" data-part="root">명령 복사</button></span></div>`;
 
   const watchBase = isYoutube ? youtubeWatchUrl(meta.videoId!) : null;
   // 팟캐스트는 로컬 영상과 같은 길로 serve가 내려받은 오디오를 내준다
@@ -438,13 +438,13 @@ ${skippedHtml}</div>`;
   const trLang = meta.translationLang;
   const hasTr = trLang !== undefined && segments.some((s) => s.translation);
   const trToggle = hasTr
-    ? ` <button type="button" id="tr-toggle" class="ui-button tr-toggle" aria-pressed="true" hidden>번역</button>`
+    ? ` <button type="button" id="tr-toggle" class="ui-button tr-toggle" data-scope="button" data-part="root" data-state="on" aria-pressed="true" hidden>번역</button>`
     : '';
   const tr = (s: Segment) =>
     hasTr && s.translation
       ? `<span class="tr" lang="${e(trLang ?? '')}">${e(s.translation)}</span>`
       : '';
-  const foldToggle = ` <button type="button" id="script-fold" class="ui-button script-toggle" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>`;
+  const foldToggle = ` <button type="button" id="script-fold" class="ui-button script-toggle" data-scope="button" data-part="root" data-state="off" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>`;
   const script = `<div class="script"><h2>스크립트 <small>${e(CAPTION_LABEL[meta.captionSource])}</small>${trToggle}${foldToggle}</h2><div id="script-body" class="script-body" tabindex="0" role="region" aria-label="영상 스크립트"><ol id="script-list">${segments
     .map(
       (s) =>
@@ -535,14 +535,14 @@ ${skippedHtml}</div>`;
   const tab = (id: string, label: string, on: boolean) =>
     `<button type="button" role="tab" id="tab-${e(id)}" data-tab="${e(id)}" aria-controls="${e(id)}" aria-selected="${on ? 'true' : 'false'}"${on ? '' : ' tabindex="-1"'}>${e(label)}</button>`;
   const moreMenu = menuTemplates.length
-    ? `<button type="button" id="more-btn" class="ui-button more-btn" aria-expanded="false" aria-controls="more-menu">+ 더 만들기</button></div><div id="more-menu" class="more-menu" hidden><p id="more-hint">템플릿을 고르면 세션에 붙여 넣을 명령을 복사해요.</p><ul>${menuTemplates
+    ? `<button type="button" id="more-btn" class="ui-button more-btn" data-scope="button" data-part="root" aria-expanded="false" aria-controls="more-menu">+ 더 만들기</button></div><div id="more-menu" class="more-menu" hidden><p id="more-hint">템플릿을 고르면 세션에 붙여 넣을 명령을 복사해요.</p><ul>${menuTemplates
         .map(
           (t) =>
             `<li><button type="button" data-template="${e(t.id)}"><b>${e(t.title)}</b><small>${e(t.description)}</small></button></li>`,
         )
         .join(
           '',
-        )}</ul><div id="more-cmd-box" hidden><p id="more-msg" role="status" aria-live="polite"></p><span id="more-cmd-wrap"><code id="more-cmd"></code> <button type="button" id="more-copy" class="ui-button">명령 복사</button></span></div></div>`
+        )}</ul><div id="more-cmd-box" hidden><p id="more-msg" role="status" aria-live="polite"></p><span id="more-cmd-wrap"><code id="more-cmd"></code> <button type="button" id="more-copy" class="ui-button" data-scope="button" data-part="root">명령 복사</button></span></div></div>`
     : '</div>';
   const tabRow = hasTabs
     ? `<div class="tab-row"><div class="tabs vs-tabs" role="tablist" aria-label="리포트 종류">${tab('panel-summary', '요약', true)}${extensions
@@ -582,7 +582,7 @@ ${hasTabs ? '<noscript><style>.ext{display:block!important}.tabs,.more-btn,.quiz
 <aside class="side" id="side">${side}</aside>
 ${textKind ? '<button type="button" id="doc-open" class="doc-open" aria-controls="side" aria-expanded="false">원문 보기</button>' : ''}
 <main class="main">
-<header class="head"><h1>${e(meta.title)}</h1><p class="facts">${facts}</p>${opts.slidesFailed ? `<p class="note">${SLIDES_FAILED_NOTICE}</p>` : ''}<div class="head-row">${hasTabs ? '' : reportBar}<div class="tools"><button type="button" id="copy-md" class="ui-button">마크다운 복사</button><label>글자 크기 <input id="font-range" type="range" min="85" max="145" step="5" value="100"> <output id="font-value">100%</output></label>${themeSwitchHtml()}<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p></div></div>
+<header class="head"><h1>${e(meta.title)}</h1><p class="facts">${facts}</p>${opts.slidesFailed ? `<p class="note">${SLIDES_FAILED_NOTICE}</p>` : ''}<div class="head-row">${hasTabs ? '' : reportBar}<div class="tools"><button type="button" id="copy-md" class="ui-button" data-scope="button" data-part="root">마크다운 복사</button><label>글자 크기 <input id="font-range" type="range" min="85" max="145" step="5" value="100"> <output id="font-value">100%</output></label>${themeSwitchHtml()}<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p></div></div>
 <noscript><p class="note">자바스크립트가 꺼져 있어 출처 툴팁과 키워드 팝업, 재생 따라가기, 리포트 전환이 동작하지 않아요.${isYoutube ? ' 시각 링크는 유튜브 새 탭으로 열려요.' : ''}</p></noscript></header>
 ${tabRow}
 ${summaryPanel}

@@ -38,7 +38,7 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <body>
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  <input id="q" class="ui-input" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <input id="q" class="ui-input" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
   <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>
   <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
   ${graphThemePicker()}
@@ -46,18 +46,18 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <div class="layout">
   <aside class="side">
     <div class="filters">
-      <select id="f-repo" class="ui-select"><option value="">모든 레포</option></select>
-      <select id="f-status" class="ui-select"><option value="">모든 상태</option></select>
-      <input id="f-since" class="ui-input" type="date" title="이 날 이후 갱신">
-      <input id="f-issue" class="ui-input" type="text" placeholder="지라 키" autocomplete="off">
-      <select id="f-group" class="ui-select" title="목록 묶기">
+      <select id="f-repo" class="ui-select" data-scope="field" data-part="root"><option value="">모든 레포</option></select>
+      <select id="f-status" class="ui-select" data-scope="field" data-part="root"><option value="">모든 상태</option></select>
+      <input id="f-since" class="ui-input" data-scope="field" data-part="root" type="date" title="이 날 이후 갱신">
+      <input id="f-issue" class="ui-input" data-scope="field" data-part="root" type="text" placeholder="지라 키" autocomplete="off">
+      <select id="f-group" class="ui-select" data-scope="field" data-part="root" title="목록 묶기">
         <option value="repo">레포별로 묶기</option>
         <option value="ticket">티켓, PR별로 묶기</option>
         <option value="date">날짜별로 묶기</option>
         <option value="status">상태별로 묶기</option>
         <option value="">묶지 않기</option>
       </select>
-      <input id="f-text" class="ui-input" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
+      <input id="f-text" class="ui-input" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
     <ul id="orders" class="orders"></ul>
@@ -542,6 +542,8 @@ function loadWork(id, box) {
       if (!box.querySelector('.work-retry')) {
         var retry = el('button', 'ui-button work-retry', '다시 읽기');
         retry.type = 'button';
+        retry.setAttribute('data-scope', 'button');
+        retry.setAttribute('data-part', 'root');
         retry.addEventListener('click', function () {
           // 요청 중에 또 누르면 폴링이 둘로 갈라져서 막아 둔다. 다시 실패하면 아래에서 새 버튼을 단다
           retry.remove();
