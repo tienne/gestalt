@@ -154,3 +154,6 @@ const MOTION_CSS =
   `:root[data-gestalt-motion="reduce"] .blick-app *{transition:none!important;animation:none!important}`;
 
 export const BLICK_CSS = `${BASE_CSS}${LIST_CSS}${DETAIL_CSS}${MOTION_CSS}`;
+
+/** 묶음 목록(renderGroupedList)만 쓰는 화면용. body와 머리줄 규칙(BASE_CSS)은 싣지 않는다 */
+export const BLICK_LIST_CSS = LIST_CSS;
