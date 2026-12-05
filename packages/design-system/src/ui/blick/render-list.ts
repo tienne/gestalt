@@ -129,7 +129,7 @@ export interface GroupedListOptions<R> {
   renderRow: (row: R) => string;
   counts: Record<FilterKey, number>;
   /**
-   * 표를 감싼 가로 스크롤 영역의 aria-label. 비우면 상자를 스크롤 영역과 탭 정지로 두지 않는다.
+   * 표를 감싼 가로 스크롤 영역의 aria-label. 비우면 상자를 스크롤 영역으로 두지 않고 탭 키로 멈추는 자리도 만들지 않는다.
    * 열이 적어 가로로 넘칠 일이 없고 바깥 상자가 세로 스크롤을 맡아 묶음 머리를 고정하는 화면이 비운다
    */
   regionLabel?: string;

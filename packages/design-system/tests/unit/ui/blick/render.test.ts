@@ -127,7 +127,7 @@ describe('Blick 공유 조각', () => {
     expect(doc.querySelector('[data-filter="running"] .blick-chip-count')!.textContent).toBe('2');
   });
 
-  it('도는 표시는 키가 아니라 spinner로 켜고 영역 이름이 없으면 상자를 탭 정지로 두지 않는다', () => {
+  it('도는 표시는 키가 아니라 spinner로 켜고 영역 이름이 없으면 상자에 탭 키가 멈추지 않는다', () => {
     const doc = parse(
       renderGroupedList([{ key: 'running', label: '진행 중', rows: [{ id: 'a' }] }], {
         columns: ['상태', '주문'],
