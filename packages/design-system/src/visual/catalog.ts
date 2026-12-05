@@ -281,7 +281,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['label', 'group', 'value', 'unit', 'source'],
     notation: ['칸마다 값 숫자', '농도 범례'],
     operations: ['칸 초점'],
-    colorRoles: [...BASE, 'accent-fill', 'highlight'],
+    colorRoles: [...BASE, 'series-1', 'highlight'],
     origins: [LENS_WIDGET('heatmap')],
   }),
   item({
