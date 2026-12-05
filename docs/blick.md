@@ -21,7 +21,7 @@ gestalt blick --out blick.html  # 서버 없이 열리는 HTML 한 장으로 뽑
 
 `~/.gestalt/events.db` 하나만 읽는다. `GESTALT_HOME`을 바꾸면 그 아래 `events.db`를 읽는다. 레포 안 `.gestalt/events.db`는 보지 않는다.
 
-MCP 서버를 거치지 않는다. engine의 복원 경로(`reconstruct`, `reconstructAll`)로 세션을 그대로 복원해 화면용 모델로 바꾼다. 세션을 읽어 화면 모양으로 바꾸는 코드와 서버는 `packages/viewer/src/blick/`에 있고 루트 `src/cli/commands/blick.ts`는 인자 해석과 서버 기동만 한다. `packages/design-system/src/ui/blick/`에는 화면 모양(`view.ts`)을 받아 HTML을 그리는 조각과 CSS가 있다. 브라우저에서 도는 목록, 상세, 갱신, 카메라 스크립트도 여기 있다. 컨덕터 화면도 같은 조각을 쓸 수 있게 기능 그룹 아래 층으로 내렸다. 조각은 세션 모델을 모르고 화면 모양만 받는다. 컨덕터 `browse` 목록은 여기서 묶음 목록(`renderGroupedList`)과 목록 CSS(`BLICK_LIST_CSS`), 목록과 갱신 스크립트를 가져다 쓴다. 묶음 목록은 행 모양을 부르는 쪽에서 받아서 세션 행이 아닌 주문 행도 그린다.
+MCP 서버를 거치지 않는다. engine의 복원 경로(`reconstruct`, `reconstructAll`)로 세션을 그대로 복원해 화면용 모델로 바꾼다. 세션을 읽어 화면 모양으로 바꾸는 코드와 서버는 `packages/viewer/src/blick/`에 있고 루트 `src/cli/commands/blick.ts`는 인자 해석과 서버 기동만 한다. `packages/design-system/src/ui/blick/`에는 화면 모양(`view.ts`)을 받아 HTML을 그리는 조각과 CSS가 있다. 브라우저에서 도는 목록, 상세, 갱신, 카메라 스크립트도 여기 있다. 컨덕터 화면도 같은 조각을 쓸 수 있게 기능 그룹 아래 층으로 내렸다. 조각은 세션 모델을 모르고 화면 모양만 받는다. 컨덕터 `browse` 목록은 여기서 묶음 목록(`renderGroupedList`)과 목록 CSS(`BLICK_LIST_CSS`), 목록과 갱신 스크립트를 가져다 쓴다. 묶음 목록은 행 모양을 부르는 쪽에서 받아서 세션 행이 아닌 주문 행도 그린다. 주문 상세는 단계 캔버스(`stage-canvas.ts`)와 고친 파일 트리(`file-tree.ts`), 활동 패널을 가져다 쓴다. 실행 세션에서 고친 파일과 진행 중 태스크, 활동을 꺼내는 계산(`execute-facts.ts`)은 Blick 상세와 컨덕터 단계 캔버스가 같은 세션에서 같은 값을 내도록 둘이 같이 쓴다.
 
 ### 읽기 전용
 
