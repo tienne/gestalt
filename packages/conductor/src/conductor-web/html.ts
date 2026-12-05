@@ -32,13 +32,13 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>컨덕터 결과</title>
-<style>${digestThemeCss()}${THEME_POP_CSS}${STYLE}</style>
+<style>${digestThemeCss()}${STYLE}${THEME_POP_CSS}</style>
 <script nonce="${nonce}">${THEME_BOOT_JS}</script>
 </head>
 <body>
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  <input id="q" class="ui-input" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
   <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>
   <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
   ${graphThemePicker()}
@@ -46,18 +46,18 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <div class="layout">
   <aside class="side">
     <div class="filters">
-      <select id="f-repo" class="ui-select"><option value="">모든 레포</option></select>
-      <select id="f-status" class="ui-select"><option value="">모든 상태</option></select>
-      <input id="f-since" class="ui-input" type="date" title="이 날 이후 갱신">
-      <input id="f-issue" class="ui-input" type="text" placeholder="지라 키" autocomplete="off">
-      <select id="f-group" class="ui-select" title="목록 묶기">
+      <select id="f-repo" data-scope="field" data-part="root"><option value="">모든 레포</option></select>
+      <select id="f-status" data-scope="field" data-part="root"><option value="">모든 상태</option></select>
+      <input id="f-since" data-scope="field" data-part="root" type="date" title="이 날 이후 갱신">
+      <input id="f-issue" data-scope="field" data-part="root" type="text" placeholder="지라 키" autocomplete="off">
+      <select id="f-group" data-scope="field" data-part="root" title="목록 묶기">
         <option value="repo">레포별로 묶기</option>
         <option value="ticket">티켓, PR별로 묶기</option>
         <option value="date">날짜별로 묶기</option>
         <option value="status">상태별로 묶기</option>
         <option value="">묶지 않기</option>
       </select>
-      <input id="f-text" class="ui-input" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
+      <input id="f-text" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
     <ul id="orders" class="orders"></ul>
@@ -83,14 +83,14 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .layout { display:flex; height:calc(100vh - 49px); }
 .side { width:340px; min-width:260px; border-right:1px solid var(--line); background:var(--side); display:flex; flex-direction:column; }
 .filters { display:grid; grid-template-columns:1fr 1fr; gap:var(--gestalt-gap-inline); padding:10px; }
-.filters .ui-select, .filters .ui-input { width:100%; }
+.filters [data-scope="field"] { width:100%; }
 #count { padding:0 12px 6px; }
 .orders { list-style:none; margin:0; padding:0; overflow:auto; flex:1; }
 .orders li a { display:block; padding:8px 12px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
 .orders li a:hover { background:var(--bg); }
 .orders li a.sel { background:var(--bg); box-shadow:var(--mark); }
-.orders .t { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-weight:500; overflow:hidden; overflow-wrap:anywhere; }
-.orders .grp { position:sticky; top:0; z-index:1; display:flex; gap:var(--gestalt-gap-inline); align-items:center; width:100%; padding:6px 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--muted); font:inherit; font-size:12px; font-weight:600; text-align:left; cursor:pointer; }
+.orders .t { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-weight:510; overflow:hidden; overflow-wrap:anywhere; }
+.orders .grp { position:sticky; top:0; z-index:1; display:flex; gap:var(--gestalt-gap-inline); align-items:center; width:100%; padding:6px 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--muted); font:inherit; font-size:12px; font-weight:590; text-align:left; cursor:pointer; }
 .orders .grp .n { margin-left:auto; font-weight:400; }
 .orders .grp .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .unlinked { display:block; padding:10px 12px; border-top:1px solid var(--line); color:inherit; }
@@ -130,7 +130,7 @@ mark { background:var(--hl); color:inherit; }
 .work-tl { list-style:none; padding:0; margin:0; font-size:13px; }
 .work-tl li { display:flex; gap:var(--gestalt-gap-inline); padding:3px 0; border-bottom:1px solid var(--line); }
 .work-tl .at { color:var(--muted); white-space:nowrap; font-family: ui-monospace, Menlo, monospace; }
-.work-tl .tool { font-weight:600; white-space:nowrap; }
+.work-tl .tool { font-weight:590; white-space:nowrap; }
 .work-tl .d { overflow-wrap:anywhere; font-family: ui-monospace, Menlo, monospace; }
 .work-tl .bad { color:var(--gestalt-color-danger-text); }
 .work-tl li.say { display:block; padding:6px 8px; background:var(--side); white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -540,8 +540,10 @@ function loadWork(id, box) {
       if (!giveUp) return next();
       // 문구 안에 두면 다음 실패 때 textContent로 덮여 사라져서 형제로 둔다
       if (!box.querySelector('.work-retry')) {
-        var retry = el('button', 'ui-button work-retry', '다시 읽기');
+        var retry = el('button', 'work-retry', '다시 읽기');
         retry.type = 'button';
+        retry.setAttribute('data-scope', 'button');
+        retry.setAttribute('data-part', 'root');
         retry.addEventListener('click', function () {
           // 요청 중에 또 누르면 폴링이 둘로 갈라져서 막아 둔다. 다시 실패하면 아래에서 새 버튼을 단다
           retry.remove();

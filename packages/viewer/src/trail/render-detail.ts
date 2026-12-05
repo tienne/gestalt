@@ -11,16 +11,9 @@ import {
 } from './detail-model.js';
 import { esc, finite, shortId, stampLabel } from './html.js';
 import type { PhaseMark } from './list-model.js';
-import { stateIcon } from './render-list.js';
+import { uiAttrs } from '#design-system/ui/contract.js';
+import { STEP_ATTRS, stateIcon } from './render-list.js';
 import { ROLE_BY_STATE, STATE_LABEL } from './status.js';
-
-const PILL_CLASS: Record<PhaseMark, string> = {
-  done: ' is-done',
-  active: ' is-active',
-  gate: ' is-gate',
-  fail: ' is-fail',
-  '': ' is-empty',
-};
 
 const PILL_WORD: Record<PhaseMark, string> = {
   done: '끝남',
@@ -50,13 +43,13 @@ function renderPills(pills: DetailPill[], withSpinner: boolean): string {
       const spin = withSpinner && !spun && p.mark === 'active';
       if (spin) spun = true;
       return (
-        `<li class="ui-step trail-pill${esc(PILL_CLASS[p.mark])}" data-phase="${esc(p.key)}"${current ? ' aria-current="step"' : ''}>` +
-        `${spin ? SPINNER : ''}<b>${esc(p.name)}</b>${p.metric ? `<em>${esc(p.metric)}</em>` : ''}` +
+        `<li class="trail-pill${p.mark === '' ? ' is-empty' : ''}"${STEP_ATTRS[p.mark]} data-phase="${esc(p.key)}"${current ? ' aria-current="step"' : ''}>` +
+        `${spin ? SPINNER : ''}<b${uiAttrs('steps', 'label')}>${esc(p.name)}</b>${p.metric ? `<em>${esc(p.metric)}</em>` : ''}` +
         `<span class="sr-only">${esc(PILL_WORD[p.mark])}</span></li>`
       );
     })
     .join('');
-  return `<ol class="ui-steps trail-pills" aria-label="단계">${items}</ol>`;
+  return `<ol class="trail-pills"${uiAttrs('steps', 'root')} aria-label="단계">${items}</ol>`;
 }
 
 function renderTask(task: DetailTask, activeIds: Set<string>): string {
@@ -67,9 +60,9 @@ function renderTask(task: DetailTask, activeIds: Set<string>): string {
       ? `<span class="trail-tag is-evolve">Gen ${finite(task.generation)}</span>`
       : '');
   return (
-    `<li class="ui-task-row trail-task${busy ? ' is-busy' : ''}" data-task="${esc(task.taskId)}" data-state="${esc(task.state)}" data-role="${esc(ROLE_BY_STATE[task.state])}">` +
-    `${stateIcon(task.state, false)}<code>${esc(task.taskId)}</code>` +
-    `<span class="trail-task-title">${esc(task.title)}</span>${tags}</li>`
+    `<li class="trail-task"${uiAttrs('task-row', 'root', { state: busy ? 'active' : 'inactive' })} data-task="${esc(task.taskId)}" data-task-state="${esc(task.state)}" data-role="${esc(ROLE_BY_STATE[task.state])}">` +
+    `${stateIcon(task.state, false, uiAttrs('task-row', 'indicator'))}<code>${esc(task.taskId)}</code>` +
+    `<span class="trail-task-title"${uiAttrs('task-row', 'label')}>${esc(task.title)}</span>${tags}</li>`
   );
 }
 
@@ -110,17 +103,19 @@ function renderEdges(detail: TrailDetail): string {
 
 // 화면 맞춤이 눌린 동안은 지금 고치는 카드를 따라간다. 끌거나 줌하면 풀리고 다시 누르면 따라간다.
 // 줌 퍼센트는 휠과 따라가기마다 바뀌어서 output의 기본 live 알림을 끈다
+const BUTTON = uiAttrs('button', 'root');
+
 const CAMERA_BAR =
   '<div class="trail-cam" role="toolbar" aria-label="캔버스 보기">' +
-  '<button type="button" class="ui-button" data-cam="out" aria-label="축소">−</button>' +
+  `<button type="button"${BUTTON} data-cam="out" aria-label="축소">−</button>` +
   '<output class="trail-cam-zoom" data-cam-zoom aria-live="off">100%</output>' +
-  '<button type="button" class="ui-button" data-cam="in" aria-label="확대">+</button>' +
-  '<button type="button" class="ui-button" data-cam="fit" aria-pressed="true">화면 맞춤</button>' +
+  `<button type="button"${BUTTON} data-cam="in" aria-label="확대">+</button>` +
+  `<button type="button"${uiAttrs('button', 'root', { state: 'on' })} data-cam="fit" aria-pressed="true">화면 맞춤</button>` +
   '</div>';
 
 function renderCanvas(detail: TrailDetail, ring: boolean): string {
   if (detail.cards.length === 0) {
-    return '<div class="trail-canvas is-empty"><div class="ui-empty">아직 실행 계획이 없어요.</div></div>';
+    return `<div class="trail-canvas is-empty"><div${uiAttrs('empty', 'root')}>아직 실행 계획이 없어요.</div></div>`;
   }
   const activeIds = new Set(detail.activity.activeTaskIds);
   const w = finite(detail.width);
@@ -162,7 +157,7 @@ function renderPanel(detail: TrailDetail): string {
     : '<dd class="trail-muted" data-score>평가 전</dd>';
   return (
     '<aside class="trail-panel" aria-label="지금 상태"><dl>' +
-    `<dt>마지막 이벤트</dt><dd><code data-last-event>${esc(a.lastEventType)}</code> <time class="ui-ago" datetime="${esc(a.lastEventAt)}">${esc(stampLabel(a.lastEventAt))}</time></dd>` +
+    `<dt>마지막 이벤트</dt><dd><code data-last-event>${esc(a.lastEventType)}</code> <time${uiAttrs('ago', 'root')} datetime="${esc(a.lastEventAt)}">${esc(stampLabel(a.lastEventAt))}</time></dd>` +
     `<dt>진행 중 태스크</dt><dd data-active-tasks>${active}</dd>` +
     `<dt>평가 점수</dt>${score}` +
     (detail.origin.branch
@@ -179,7 +174,7 @@ export function renderDetail(detail: TrailDetail): string {
   return (
     `<section class="trail-detail" data-id="${esc(detail.id)}" data-state="${esc(detail.state)}" data-role="${esc(role)}">` +
     '<div class="trail-d-head">' +
-    '<button type="button" class="ui-button trail-back" data-back>← 목록</button>' +
+    `<button type="button" class="trail-back"${BUTTON} data-back>← 목록</button>` +
     `<h2>${esc(detail.title || '(제목 없음)')}</h2>` +
     `<span class="vs-badge vs-badge-${esc(role)}">${esc(STATE_LABEL[detail.state])}</span>` +
     `<small class="trail-mono" title="${esc(detail.id)}">${esc(shortId(detail.id))}</small>` +

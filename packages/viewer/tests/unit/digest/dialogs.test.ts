@@ -51,7 +51,7 @@ function zoomSetupJs(): string {
 describe('DIALOG_JS', () => {
   it('showModal로 열고 닫기 버튼에 초점을 두며 닫히면 연 버튼으로 초점을 돌려준다', () => {
     const { window, query } = page(
-      '<button id="opener">열기</button><dialog class="ui-dialog" aria-labelledby="t"><h2 id="t">제목</h2><button class="ui-button ui-dialog-close">닫기</button></dialog>',
+      '<button id="opener">열기</button><dialog class="ui-dialog" data-scope="dialog" data-part="content" data-state="closed" aria-labelledby="t"><h2 id="t" data-scope="dialog" data-part="label">제목</h2><button class="ui-button ui-dialog-close" data-scope="dialog" data-part="close">닫기</button></dialog>',
     );
     window.eval(DIALOG_JS);
     const dialog = query('dialog') as unknown as HTMLDialogElement;
@@ -76,7 +76,7 @@ describe('DIALOG_JS', () => {
 
   it('닫기 버튼이 없으면 상자 자체에 초점을 두고 opener를 안 넘겨도 열 때 초점이 있던 요소로 돌려준다', () => {
     const { window, query } = page(
-      '<button id="opener">열기</button><dialog class="ui-dialog"><p>본문</p></dialog>',
+      '<button id="opener">열기</button><dialog class="ui-dialog" data-scope="dialog" data-part="content" data-state="closed"><p>본문</p></dialog>',
     );
     window.eval(DIALOG_JS);
     const dialog = query('dialog') as unknown as HTMLDialogElement;
@@ -93,7 +93,7 @@ describe('DIALOG_JS', () => {
 
   it('뒷배경을 누르고 뗀 클릭만 닫고 상자 안에서 누른 채 끌어 밖에서 떼면 안 닫는다', () => {
     const { window, query } = page(
-      '<dialog class="ui-dialog"><p>본문</p><button class="ui-dialog-close">닫기</button></dialog>',
+      '<dialog class="ui-dialog" data-scope="dialog" data-part="content" data-state="closed"><p>본문</p><button class="ui-dialog-close" data-scope="dialog" data-part="close">닫기</button></dialog>',
     );
     window.eval(DIALOG_JS);
     const dialog = query('dialog') as unknown as HTMLDialogElement;
@@ -180,7 +180,7 @@ describe('슬라이드 원문 대화상자', () => {
 describe('POPOVER_JS', () => {
   it('Escape로 닫고 summary로 초점을 돌려주며 바깥 클릭으로도 닫는다', () => {
     const { window, query } = page(
-      '<details class="ui-popover" open><summary>테마</summary><div class="ui-popover-panel"><button>안</button></div></details><main>바깥</main>',
+      '<details class="ui-popover" data-scope="popover" data-part="root" data-state="open" open><summary data-scope="popover" data-part="trigger">테마</summary><div class="ui-popover-panel" data-scope="popover" data-part="content"><button>안</button></div></details><main>바깥</main>',
     );
     window.eval(POPOVER_JS);
     const pop = query('details');
@@ -199,7 +199,7 @@ describe('POPOVER_JS', () => {
 
   it('대화상자가 열려 있으면 Escape로 팝오버를 닫지 않는다', () => {
     const { window, query } = page(
-      '<details class="ui-popover" open><summary>테마</summary></details><dialog open><button>안</button></dialog>',
+      '<details class="ui-popover" data-scope="popover" data-part="root" data-state="open" open><summary data-scope="popover" data-part="trigger">테마</summary></details><dialog open><button>안</button></dialog>',
     );
     window.eval(POPOVER_JS);
     window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));

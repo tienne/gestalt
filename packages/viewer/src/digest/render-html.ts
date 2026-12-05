@@ -413,16 +413,17 @@ ${skippedHtml}</div>`;
   const otherReports = reportsMeta.filter(
     ({ report }) => !isPreset(report.options, base) || report.options.length !== 'long',
   );
-  const reportBar = `<div class="report-bar ui-toggle-group" role="group" aria-label="리포트 고르기"><button type="button" id="easy-toggle" class="ui-button" ${pressed(shown.difficulty === (isLensKind(kind) ? 'normal' : 'easy'))}>${isLensKind(kind) ? '원문 가까이 보기' : '쉽게 보기'}</button>${
+  const easyOn = shown.difficulty === (isLensKind(kind) ? 'normal' : 'easy');
+  const reportBar = `<div class="report-bar" data-scope="toggle-group" data-part="root" role="group" aria-label="리포트 고르기"><button type="button" id="easy-toggle" data-scope="toggle-group" data-part="item" data-state="${easyOn ? 'on' : 'off'}" ${pressed(easyOn)}>${isLensKind(kind) ? '원문 가까이 보기' : '쉽게 보기'}</button>${
     otherReports.length && reportsMeta.length > 1
-      ? `<label class="bar-label">다른 리포트 <select id="report-select" class="ui-select">${reportsMeta
+      ? `<label class="bar-label">다른 리포트 <select id="report-select" data-scope="field" data-part="root">${reportsMeta
           .map(
             ({ report, key }, ri) =>
               `<option value="${ri}" data-report="${e(key)}"${ri === initial ? ' selected' : ''}>${e(reportLabel(report.options, long))}</option>`,
           )
           .join('')}</select></label>`
       : ''
-  }</div><p id="report-status" class="sr-only" role="status" aria-live="polite"></p><div id="report-missing" class="report-missing" hidden><p id="report-missing-msg"></p><span id="report-cmd-wrap"><code id="report-cmd"></code> <button type="button" id="copy-cmd" class="ui-button">명령 복사</button></span></div>`;
+  }</div><p id="report-status" class="sr-only" role="status" aria-live="polite"></p><div id="report-missing" class="report-missing" hidden><p id="report-missing-msg"></p><span id="report-cmd-wrap"><code id="report-cmd"></code> <button type="button" id="copy-cmd" data-scope="button" data-part="root">명령 복사</button></span></div>`;
 
   const watchBase = isYoutube ? youtubeWatchUrl(meta.videoId!) : null;
   // 팟캐스트는 로컬 영상과 같은 길로 serve가 내려받은 오디오를 내준다
@@ -437,13 +438,13 @@ ${skippedHtml}</div>`;
   const trLang = meta.translationLang;
   const hasTr = trLang !== undefined && segments.some((s) => s.translation);
   const trToggle = hasTr
-    ? ` <button type="button" id="tr-toggle" class="ui-button tr-toggle" aria-pressed="true" hidden>번역</button>`
+    ? ` <button type="button" id="tr-toggle" class="tr-toggle" data-scope="button" data-part="root" data-state="on" aria-pressed="true" hidden>번역</button>`
     : '';
   const tr = (s: Segment) =>
     hasTr && s.translation
       ? `<span class="tr" lang="${e(trLang ?? '')}">${e(s.translation)}</span>`
       : '';
-  const foldToggle = ` <button type="button" id="script-fold" class="ui-button script-toggle" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>`;
+  const foldToggle = ` <button type="button" id="script-fold" class="script-toggle" data-scope="button" data-part="root" data-state="off" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>`;
   const script = `<div class="script"><h2>스크립트 <small>${e(CAPTION_LABEL[meta.captionSource])}</small>${trToggle}${foldToggle}</h2><div id="script-body" class="script-body" tabindex="0" role="region" aria-label="영상 스크립트"><ol id="script-list">${segments
     .map(
       (s) =>
@@ -534,14 +535,14 @@ ${skippedHtml}</div>`;
   const tab = (id: string, label: string, on: boolean) =>
     `<button type="button" role="tab" id="tab-${e(id)}" data-tab="${e(id)}" aria-controls="${e(id)}" aria-selected="${on ? 'true' : 'false'}"${on ? '' : ' tabindex="-1"'}>${e(label)}</button>`;
   const moreMenu = menuTemplates.length
-    ? `<button type="button" id="more-btn" class="ui-button more-btn" aria-expanded="false" aria-controls="more-menu">+ 더 만들기</button></div><div id="more-menu" class="more-menu" hidden><p id="more-hint">템플릿을 고르면 세션에 붙여 넣을 명령을 복사해요.</p><ul>${menuTemplates
+    ? `<button type="button" id="more-btn" class="more-btn" data-scope="button" data-part="root" aria-expanded="false" aria-controls="more-menu">+ 더 만들기</button></div><div id="more-menu" class="more-menu" hidden><p id="more-hint">템플릿을 고르면 세션에 붙여 넣을 명령을 복사해요.</p><ul>${menuTemplates
         .map(
           (t) =>
             `<li><button type="button" data-template="${e(t.id)}"><b>${e(t.title)}</b><small>${e(t.description)}</small></button></li>`,
         )
         .join(
           '',
-        )}</ul><div id="more-cmd-box" hidden><p id="more-msg" role="status" aria-live="polite"></p><span id="more-cmd-wrap"><code id="more-cmd"></code> <button type="button" id="more-copy" class="ui-button">명령 복사</button></span></div></div>`
+        )}</ul><div id="more-cmd-box" hidden><p id="more-msg" role="status" aria-live="polite"></p><span id="more-cmd-wrap"><code id="more-cmd"></code> <button type="button" id="more-copy" data-scope="button" data-part="root">명령 복사</button></span></div></div>`
     : '</div>';
   const tabRow = hasTabs
     ? `<div class="tab-row"><div class="tabs vs-tabs" role="tablist" aria-label="리포트 종류">${tab('panel-summary', '요약', true)}${extensions
@@ -581,7 +582,7 @@ ${hasTabs ? '<noscript><style>.ext{display:block!important}.tabs,.more-btn,.quiz
 <aside class="side" id="side">${side}</aside>
 ${textKind ? '<button type="button" id="doc-open" class="doc-open" aria-controls="side" aria-expanded="false">원문 보기</button>' : ''}
 <main class="main">
-<header class="head"><h1>${e(meta.title)}</h1><p class="facts">${facts}</p>${opts.slidesFailed ? `<p class="note">${SLIDES_FAILED_NOTICE}</p>` : ''}<div class="head-row">${hasTabs ? '' : reportBar}<div class="tools"><button type="button" id="copy-md" class="ui-button">마크다운 복사</button><label>글자 크기 <input id="font-range" type="range" min="85" max="145" step="5" value="100"> <output id="font-value">100%</output></label>${themeSwitchHtml()}<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p></div></div>
+<header class="head"><h1>${e(meta.title)}</h1><p class="facts">${facts}</p>${opts.slidesFailed ? `<p class="note">${SLIDES_FAILED_NOTICE}</p>` : ''}<div class="head-row">${hasTabs ? '' : reportBar}<div class="tools"><button type="button" id="copy-md" data-scope="button" data-part="root">마크다운 복사</button><label>글자 크기 <input id="font-range" type="range" min="85" max="145" step="5" value="100"> <output id="font-value">100%</output></label>${themeSwitchHtml()}<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p></div></div>
 <noscript><p class="note">자바스크립트가 꺼져 있어 출처 툴팁과 키워드 팝업, 재생 따라가기, 리포트 전환이 동작하지 않아요.${isYoutube ? ' 시각 링크는 유튜브 새 탭으로 열려요.' : ''}</p></noscript></header>
 ${tabRow}
 ${summaryPanel}
@@ -622,14 +623,14 @@ button{font:inherit;color:inherit}
 .player.is-live .player-fallback{display:none}
 .player-fallback{display:block;position:relative;color:var(--gestalt-color-media-text);text-decoration:none}
 .player-fallback img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;opacity:.7}
-.player-fallback span{position:absolute;inset:auto 0 0 0;padding:10px 14px;background:var(--gestalt-color-media-scrim);font-weight:600}
+.player-fallback span{position:absolute;inset:auto 0 0 0;padding:10px 14px;background:var(--gestalt-color-media-scrim);font-weight:590}
 .player-note{background:var(--chip-soft);color:var(--muted);padding:12px 14px;font-size:.9em;margin:0}
 .player-local video{display:none;width:100%;aspect-ratio:16/9;background:var(--gestalt-color-media-bg)}
 .player-local.is-live video{display:block}
 .player-local.is-live .player-note{display:none}
 .player-slot{flex:none}
 .player-slot.is-floating{aspect-ratio:16/9}
-.player.is-floating{position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));width:var(--float-w);z-index:15;box-shadow:var(--gestalt-shadow-overlay)}
+.player.is-floating{position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));width:var(--float-w);z-index:15;border:var(--gestalt-hairline) solid var(--gestalt-color-line-strong)}
 .player-dock{display:none;position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;border-radius:50%;background:var(--gestalt-color-media-scrim);color:var(--gestalt-color-media-text);cursor:pointer;align-items:center;justify-content:center;font-size:18px;line-height:1}
 .player.is-floating .player-dock{display:flex}
 .script{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:8px;background:var(--gestalt-color-background)}
@@ -640,7 +641,7 @@ button{font:inherit;color:inherit}
 #script-list li{display:flex;gap:var(--gestalt-gap-stack);padding:4px 12px;font-size:.9em;line-height:1.55}
 #script-list li.is-playing{background:var(--hl)}#script-list li.is-playing .ts{color:var(--fg)}
 .tr{display:block;color:var(--muted);font-size:.95em}
-.spk{display:inline-block;margin-right:6px;font-size:.78em;font-weight:600;color:var(--accent)}
+.spk{display:inline-block;margin-right:6px;font-size:.78em;font-weight:590;color:var(--muted)}
 .script.hide-tr .tr{display:none}
 .script.is-focus{flex:none}
 .script.is-focus .script-body{flex:none;overflow:hidden}
@@ -660,7 +661,7 @@ a.ts:hover{text-decoration:underline}
 .head-row .report-bar~.tools{margin-left:auto}
 .theme-switch{display:inline-flex;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-radius:12px;padding:2px;gap:2px var(--gestalt-gap-inline)}
 .theme-switch label{display:inline-flex;align-items:center;gap:4px;font-size:.85em;padding:0 4px}
-.tools .theme-switch .ui-button{border-radius:var(--gestalt-radius-pill)}
+.tools .theme-switch [data-scope="button"]{border-radius:var(--gestalt-radius-pill)}
 .note{color:var(--gestalt-color-danger-text);font-size:.9em}
 .report-bar{margin:var(--gestalt-gap-inline) 0;font-size:.85em}
 .report-bar .bar-label{color:var(--muted);margin-left:var(--gestalt-gap-inline)}
@@ -694,7 +695,7 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .ext h2{font-size:1.35em;border-bottom:1px solid var(--line);padding-bottom:6px}
 .ext h3{font-size:1.1em;margin:20px 0 6px}
 .ext h4{font-size:1em;margin:12px 0 4px}
-.quote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--accent);background:var(--chip-soft);border-radius:0 8px 8px 0}
+.quote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--gestalt-color-line-strong);background:var(--chip-soft);border-radius:0 8px 8px 0}
 .quote blockquote{margin:0;font-size:1.05em}
 .quote-tr{margin:6px 0 0;color:var(--muted)}
 .quote figcaption{margin-top:6px;font-size:.9em;color:var(--muted);display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-inline)}
@@ -706,23 +707,23 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .actions li{display:flex;gap:var(--gestalt-gap-stack);padding:4px 0}
 .actions .box{flex:none;width:14px;height:14px;margin-top:6px;border:1.5px solid var(--muted);border-radius:3px}
 .actions small{display:flex;gap:var(--gestalt-gap-stack);color:var(--muted)}
-.qa dt{font-weight:600;margin-top:12px}
-.qa dt::before{content:"Q. ";color:var(--accent)}
+.qa dt{font-weight:590;margin-top:12px}
+.qa dt::before{content:"Q. ";color:var(--muted)}
 .qa dd{margin:4px 0 0}
 .cards{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));margin:var(--gestalt-gap-stack) 0}
 /* 뒤집기 카드는 답이 열리면 앞면 질문을 흐리게 줄여 답이 먼저 읽히게 한다 */
 .cards>details[open]>summary{color:var(--muted);font-weight:400;font-size:.9em}
 .quiz{padding-left:20px}
-.quiz-q{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 12px}
-.quiz-q legend{font-weight:600;padding:0 4px}
+.quiz-q{border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 12px}
+.quiz-q legend{font-weight:590;padding:0 4px}
 .quiz-choice{display:block;padding:3px 0;cursor:pointer}
 .quiz-check{margin-top:6px;border:1px solid var(--line);background:var(--bg);border-radius:var(--gestalt-radius-card);padding:2px 10px;cursor:pointer;color:inherit;font:inherit}
 .quiz-exp{margin-top:8px;border-top:1px solid var(--line)}
 .quiz-exp p{margin:6px 0}
 .quiz-result{margin:6px 0}.quiz-result:empty{margin:0}
-.quiz-q.is-right .quiz-result{color:var(--accent);font-weight:600}
-.quiz-q.is-wrong .quiz-result{color:var(--gestalt-color-danger-text);font-weight:600}
-.quiz-choice.is-answer>span:not(.quiz-mark){background:var(--hl);font-weight:600}
+.quiz-q.is-right .quiz-result{color:var(--gestalt-color-success-text);font-weight:590}
+.quiz-q.is-wrong .quiz-result{color:var(--gestalt-color-danger-text);font-weight:590}
+.quiz-choice.is-answer>span:not(.quiz-mark){background:var(--hl);font-weight:590}
 .quiz-choice.is-picked>span:not(.quiz-mark){outline:2px dashed var(--gestalt-color-danger-text);outline-offset:1px;border-radius:3px}
 .fig-card{margin:24px 0}
 .fig-card .diagram{margin:8px 0}
@@ -745,34 +746,34 @@ ${diagramMotionCss()}
 .cm-overview{font-size:1.05em}
 .cm-meta{color:var(--muted);font-size:.9em}
 .cm-groups{list-style:none;padding:0}
-.cm-group{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 10px}
+.cm-group{border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 10px}
 .cm-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--gestalt-gap-inline)}
 .cm-tone{font-size:.8em;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted)}
-.cm-positive .cm-tone{color:var(--accent)}
+.cm-positive .cm-tone{color:var(--gestalt-color-success-text)}
 .cm-negative .cm-tone{color:var(--gestalt-color-danger-text)}
 .cm-count{margin-left:auto;color:var(--muted);font-size:.9em}
 .cm-bar{height:4px;background:var(--chip-soft);border-radius:2px;margin:6px 0}
 .cm-bar i{display:block;height:100%;background:currentColor;border-radius:2px;color:var(--muted)}
-.cm-positive .cm-bar i{color:var(--accent)}
+.cm-positive .cm-bar i{color:var(--gestalt-color-success-text)}
 .cm-negative .cm-bar i{color:var(--gestalt-color-danger-text)}
 .cm-ex{padding-left:18px;color:var(--muted);font-size:.95em}
 .cm-ex q{white-space:pre-line}
 body[data-tab="ext"] .minimap{display:none}
-.lead{border-left:3px solid var(--accent);padding:4px 16px;margin:20px 0}
-.lead .q{font-weight:700;font-size:1.1em}
+.lead{border-left:3px solid var(--gestalt-color-line-strong);padding:4px 16px;margin:20px 0}
+.lead .q{font-weight:590;font-size:1.1em}
 .lead .takeaway{color:var(--muted)}
 .toc{border:1px solid var(--line);border-radius:8px;padding:8px 20px;background:var(--gestalt-color-background);margin:20px 0}
 .toc h2{font-size:1em;margin:8px 0}
 .toc ol{list-style:none;padding-left:0;margin:4px 0}
 .toc ol ol{padding-left:16px;font-size:.92em}
 .toc a{text-decoration:none;color:var(--fg)}
-.toc a.is-current{color:var(--accent);font-weight:600}
+.toc a.is-current{color:var(--accent);font-weight:590}
 .sec{scroll-margin-top:16px;padding-top:12px}
 .sec h2{font-size:1.35em;border-bottom:1px solid var(--line);padding-bottom:6px}
 .sub{scroll-margin-top:16px;container-type:inline-size}
 .sub h3{font-size:1.1em;margin:24px 0 8px}
 .num{color:var(--muted)}
-.conclusion{font-weight:500}
+.conclusion{font-weight:510}
 .frame{margin:8px 0 12px}
 .frame img{display:block;width:100%;max-width:640px;height:auto;max-height:360px;aspect-ratio:auto 16/9;object-fit:contain;border-radius:var(--gestalt-radius-card);border:1px solid var(--line);cursor:pointer}
 .frame figcaption{margin-top:2px}
@@ -786,13 +787,13 @@ body[data-tab="ext"] .minimap{display:none}
 #zoom-dialog .zoom-body img{display:block;max-width:100%;width:auto;height:auto;max-height:calc(92vh - 64px);object-fit:contain;margin:0 auto}
 .cite{border:0;background:none;padding:0 1px;color:var(--accent);cursor:pointer;font-size:.8em;text-decoration:none}
 .kw{border:0;background:none;padding:0;border-bottom:1px dashed var(--accent);cursor:pointer}
-.extra dt{font-weight:600;margin-top:8px}
+.extra dt{font-weight:590;margin-top:8px}
 .extra dd{margin:0 0 4px 0;color:var(--muted)}
 .pop{max-width:min(420px,calc(100vw - var(--gestalt-space-4)));padding:var(--gestalt-space-2) var(--gestalt-space-3);font-size:.88em}
 .pop-head{display:flex;gap:var(--gestalt-gap-inline);align-items:baseline;margin-bottom:var(--gestalt-space-1)}
 .pop-range,.pop-more{color:var(--muted)}
 .pop-lines{margin:0;padding-left:18px}
-.pop-lines li.is-key{font-weight:600}
+.pop-lines li.is-key{font-weight:590}
 .pop p{margin:4px 0 0}
 .minimap{position:fixed;right:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:var(--gestalt-gap-inline);z-index:10}
 .minimap a{display:flex;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;background:var(--gestalt-color-background);border:1px solid var(--line);color:var(--muted);text-decoration:none;font-size:12px}

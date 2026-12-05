@@ -61,10 +61,10 @@ a{color:var(--gestalt-color-accent-text)}
 .side h1{font-size:16px;margin:0 0 4px}
 .side .ver{margin:0 0 12px;font-size:12px;color:var(--gestalt-color-text-muted)}
 .side input[type=search]{width:100%;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--gestalt-color-border);background:var(--gestalt-color-background);color:var(--gestalt-color-text)}
-.side nav h2{font-size:12px;margin:16px 4px 4px;color:var(--gestalt-color-text-muted);font-weight:600}
+.side nav h2{font-size:12px;margin:16px 4px 4px;color:var(--gestalt-color-text-muted);font-weight:590}
 .side nav ul{list-style:none;margin:0;padding:0}
 .side nav a{display:block;padding:4px 8px;border-radius:6px;text-decoration:none;color:var(--gestalt-color-text);font-size:14px}
-.side nav a[aria-current="page"]{background:var(--gestalt-color-highlight);font-weight:700}
+.side nav a[aria-current="page"]{background:var(--gestalt-color-highlight);font-weight:590}
 .side nav a:hover{background:var(--gestalt-color-highlight)}
 .side nav .tag{font-size:10px;color:var(--gestalt-color-text-muted);margin-left:4px}
 .menu-btn{display:none}
@@ -100,18 +100,18 @@ table.grid thead th{background:var(--gestalt-color-surface);position:sticky;top:
 .sw{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--gestalt-color-border);vertical-align:-2px;margin-right:6px}
 .picker{display:grid;gap:12px}
 .picker fieldset{border:1px solid var(--gestalt-color-border);border-radius:10px;padding:10px 12px;margin:0}
-.picker legend{font-weight:700;padding:0 4px}
+.picker legend{font-weight:590;padding:0 4px}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
 .opts label{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border:1px solid var(--gestalt-color-border);border-radius:999px;cursor:pointer;font-size:13px;background:var(--gestalt-color-background)}
 .opts input{position:absolute;opacity:0;width:1px;height:1px}
 .opts input:checked+.sw{outline:2px solid var(--gestalt-color-text);outline-offset:1px}
-.opts label:has(input:checked){border-color:var(--gestalt-color-accent-fill);font-weight:700}
+.opts label:has(input:checked){border-color:var(--gestalt-color-accent-fill);font-weight:590}
 .opts label:has(input:focus-visible){outline:2px solid var(--gestalt-color-focus);outline-offset:2px}
 .now{font-size:14px;margin:8px 0}
 .btn{font:inherit;padding:6px 12px;min-height:36px;border-radius:8px;border:1px solid var(--gestalt-color-border);background:var(--gestalt-color-background);color:var(--gestalt-color-text);cursor:pointer}
 .ok{color:var(--gestalt-color-success-text)}.ng{color:var(--gestalt-color-danger-text)}
 .status-planned{color:var(--gestalt-color-text-muted)}
-.status-applied,.status-verified{color:var(--gestalt-color-success-text);font-weight:700}
+.status-applied,.status-verified{color:var(--gestalt-color-success-text);font-weight:590}
 .status-in-progress{color:var(--gestalt-color-warning-text)}
 .motion-toggle{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .note{border-left:4px solid var(--gestalt-color-info-fill);background:var(--gestalt-color-surface);padding:8px 12px;border-radius:0 8px 8px 0;font-size:14px}

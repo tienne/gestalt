@@ -45,7 +45,10 @@ describe('컬러 시스템', () => {
   });
 
   it('옅은 상태 바탕은 다섯 역할에만 있고 범주색에는 없다', () => {
-    const keys = Object.keys(resolveColorTheme().colors).filter((k) => k.endsWith('-subtle'));
+    // line-subtle은 테두리 사다리라 옅은 바탕이 아니다
+    const keys = Object.keys(resolveColorTheme().colors).filter(
+      (k) => k.endsWith('-subtle') && k !== 'line-subtle',
+    );
     expect(keys.sort()).toEqual(
       ['accent-subtle', 'danger-subtle', 'info-subtle', 'success-subtle', 'warning-subtle'].sort(),
     );
@@ -59,7 +62,6 @@ describe('컬러 시스템', () => {
       if (a <= 0.04) break;
     }
     expect(ratios.map((a) => Math.round(a * 100))).toEqual([14, 12, 10, 8, 6, 4]);
-    let pushed = 0;
     for (const b of BACKGROUND_PRESETS) {
       for (const a of ACCENT_PRESETS) {
         const { colors } = resolveColorTheme({ background: b.id, accent: a.id });
@@ -74,13 +76,12 @@ describe('컬러 시스템', () => {
           if (first && first !== colors.surface) {
             expect(subtle).toBe(first);
           } else {
-            pushed++;
+            // 글자색이 표면 네 단계 대비로 맞춰지면서 지금 조합에서는 이 길로 오지 않는다. 와도 대비는 지켜야 한다
             expect(passes(subtle)).toBe(true);
           }
         }
       }
     }
-    expect(pushed).toBeGreaterThan(0);
   });
 
   it('대비 판정은 반올림 전 값으로 해서 4.495 이상 4.5 미만을 통과시키지 않는다', () => {
@@ -91,11 +92,10 @@ describe('컬러 시스템', () => {
     const colors = {
       ...base.colors,
       'accent-text': '#7171ad',
-      background: '#ffffff',
-      surface: '#ffffff',
+      'surface-0': '#ffffff',
     };
     const check = checkThemeContrast({ ...base, colors }).checks.find(
-      (c) => c.role === 'accent-text' && c.on === 'background',
+      (c) => c.role === 'accent-text' && c.on === 'surface-0',
     )!;
     expect(check.ratio).toBe(4.5);
     expect(check.pass).toBe(false);

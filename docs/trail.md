@@ -93,4 +93,4 @@ events.db에는 Edit이나 Bash 같은 호스트 도구 호출이 남지 않는�
 
 ## 화면 규칙
 
-색과 모션은 `--gestalt-*` 토큰만 쓴다. 레이아웃 폭과 브레이크포인트는 토큰이 없어 `css.ts` 맨 위 상수로 모아 둔다. 상태 색은 design-system의 `PIPELINE_STATUS_ROLE`을 따르고 단계 띠(`.ui-steps`), 태스크 행(`.ui-task-row`), 상대 시간(`.ui-ago`)은 design-system 것을 가져다 쓴다. 라이트와 다크 테마를 둘 다 지원하고 오른쪽 위 "테마" 버튼으로 바꾼다.
+색과 모션은 `--gestalt-*` 토큰만 쓴다. 레이아웃 폭과 브레이크포인트는 토큰이 없어 `css.ts` 맨 위 상수로 모아 둔다. 상태 색은 design-system의 `PIPELINE_STATUS_ROLE`을 따르고 단계 띠(`data-scope="steps"`), 태스크 행(`data-scope="task-row"`), 상대 시간(`data-scope="ago"`)은 design-system 것을 가져다 쓴다. 라이트와 다크 테마를 둘 다 지원하고 오른쪽 위 "테마" 버튼으로 바꾼다.

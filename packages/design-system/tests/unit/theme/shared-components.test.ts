@@ -37,9 +37,9 @@ describe('카드, 표, 탭 공통 CSS', () => {
 });
 
 describe('칩 별칭', () => {
-  it('--chip은 surface-raised를 읽고 --card는 surface를 읽는다', () => {
-    expect(DIGEST_VAR_BRIDGE).toContain('--chip:var(--gestalt-color-surface-raised)');
-    expect(DIGEST_VAR_BRIDGE).toContain('--card:var(--gestalt-color-surface)');
+  it('--chip은 surface-2를 읽고 --card는 surface-1을 읽는다', () => {
+    expect(DIGEST_VAR_BRIDGE).toContain('--chip:var(--gestalt-color-surface-2)');
+    expect(DIGEST_VAR_BRIDGE).toContain('--card:var(--gestalt-color-surface-1)');
   });
 
   it.each([

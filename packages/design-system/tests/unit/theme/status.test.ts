@@ -65,11 +65,11 @@ describe('상태 표와 상태 배지', () => {
     }
   });
 
-  it('배지 CSS는 역할마다 글자색 규칙 하나를 두고 바탕을 채우지 않는다', () => {
+  it('배지 CSS는 역할마다 글자색 규칙 하나를 두고 바탕은 반투명 토큰 하나로만 채운다', () => {
     for (const role of ROLES) {
       expect(BADGE_CSS).toContain(`.${badgeClass(role).split(' ')[1]}{color:`);
     }
-    expect(BADGE_CSS).not.toMatch(/background/);
+    expect(BADGE_CSS.match(/background:[^;}]+/g)).toEqual(['background:var(--gestalt-tint-badge)']);
     expect(BADGE_CSS).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|\d+px/i);
   });
 

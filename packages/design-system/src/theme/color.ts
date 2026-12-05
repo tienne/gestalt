@@ -5,7 +5,7 @@ import { COLOR_RESOLVER_JS } from './color-resolver-js.js';
  * 저장되는 값은 영문 ID라 표시 이름이나 순서를 바꿔도 사용자가 고른 테마가 유지된다.
  */
 
-export const COLOR_SYSTEM_VERSION = '0.2.0';
+export const COLOR_SYSTEM_VERSION = '0.3.0';
 
 export interface AccentPreset {
   id: string;
@@ -182,8 +182,22 @@ export const DIFF_KINDS = {
 
 export type DiffKind = keyof typeof DIFF_KINDS;
 
+/**
+ * 표면, 테두리, 텍스트 사다리의 명도 간격을 뽑는 기준 색. 배경 프리셋에 단계별 hex를 적지 않고
+ * resolver가 이 색들의 OKLCH 명도 차이를 각 배경의 color에 더하거나 빼서 사다리를 만든다.
+ * surfaces[0]이 캔버스이고 나머지 간격은 모두 캔버스 기준이다. text는 캔버스에서 primary까지 가는 비율로 tertiary와 disabled 자리를 정한다
+ */
+export const LADDER_REFERENCE = {
+  surfaces: ['#08090A', '#0F1011', '#161718', '#23252A'],
+  lines: ['#23252A', '#383B3F'],
+  text: { primary: '#F7F8F8', tertiary: '#8A8F98', disabled: '#62666D' },
+  /** 네 표면 모두에서 지킬 텍스트 대비 하한. tertiary는 4.5이고 disabled는 3이다 */
+  floors: { tertiary: 4.5, disabled: 3 },
+} as const;
+
 export const COLOR_CATALOG = {
   version: COLOR_SYSTEM_VERSION,
+  ladder: LADDER_REFERENCE,
   defaults: DEFAULT_THEME,
   backgrounds: BACKGROUND_PRESETS,
   accents: ACCENT_PRESETS,

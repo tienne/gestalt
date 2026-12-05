@@ -156,7 +156,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '핵심 숫자 하나와 그 숫자가 무엇을 재는지를 함께 보인다',
     data: ['value', 'unit', 'label', 'source'],
     notation: ['단위는 숫자 옆에 붙인다', '원문 정밀도를 바꾸지 않는다'],
-    colorRoles: [...BASE, 'accent-text'],
+    colorRoles: [...BASE],
     origins: [DIGEST_DIAGRAM('stat'), SLIDE('stat')],
     motions: ['motion-enter'],
   }),
@@ -167,7 +167,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '장표 한 장을 숫자 하나와 한 줄 맥락으로 채운다',
     data: ['value', 'unit', 'label', 'source'],
     notation: ['맥락 문장 한 줄', '출처는 하단'],
-    colorRoles: [...BASE, 'accent-text'],
+    colorRoles: [...BASE],
     origins: [SLIDE('number')],
     motions: ['motion-enter', 'motion-data'],
   }),
@@ -192,7 +192,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['label', 'value', 'unit', 'axis', 'source'],
     notation: ['막대 위 값 라벨', '축은 0에서 시작'],
     motions: ['motion-reveal'],
-    colorRoles: [...BASE, 'accent-fill', 'series-2'],
+    colorRoles: [...BASE, 'series-1', 'series-2'],
     origins: [SLIDE('bar-chart')],
   }),
   item({
@@ -220,7 +220,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['value', 'denominator', 'unit', 'label', 'source'],
     notation: ['중앙에 비율 숫자', '분모를 같이 적는다'],
     motions: ['motion-data'],
-    colorRoles: [...BASE, 'accent-fill'],
+    colorRoles: [...BASE, 'series-1'],
   }),
   item({
     id: 'bar-transition',
@@ -244,7 +244,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '두세 대안의 이득과 비용을 나란히 놓는다',
     data: ['group', 'label', 'value', 'source'],
     notation: ['카드마다 같은 칸 순서'],
-    colorRoles: [...BASE, 'accent-text'],
+    colorRoles: [...BASE, 'border-strong'],
     origins: [
       {
         product: 'Research HTML',
@@ -271,7 +271,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['value', 'denominator', 'label', 'source'],
     notation: ['분모가 먼저 보인다', '채운 칸 수를 숫자로도 적는다'],
     motions: ['motion-reveal'],
-    colorRoles: [...BASE, 'accent-fill'],
+    colorRoles: [...BASE, 'series-1'],
   }),
   item({
     id: 'heatmap',
@@ -281,7 +281,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['label', 'group', 'value', 'unit', 'source'],
     notation: ['칸마다 값 숫자', '농도 범례'],
     operations: ['칸 초점'],
-    colorRoles: [...BASE, 'accent-fill', 'highlight'],
+    colorRoles: [...BASE, 'series-1', 'highlight'],
     origins: [LENS_WIDGET('heatmap')],
   }),
   item({
@@ -306,7 +306,7 @@ export const CATALOG: CatalogItem[] = [
     states: ['기준 n개'],
     operations: ['기준 하나씩 올리기'],
     motions: ['motion-data'],
-    colorRoles: [...BASE, 'accent-fill', 'series-2'],
+    colorRoles: [...BASE, 'border-strong', 'series-2'],
   }),
 
   // 흐름, 관계, 구조
@@ -590,7 +590,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '원문 문장을 그대로 옮기고 출처를 붙인다',
     data: ['quote', 'source'],
     notation: ['원문 그대로', '재구성과 구분'],
-    colorRoles: [...BASE, 'accent-fill'],
+    colorRoles: [...BASE, 'border-strong'],
     origins: [
       { product: 'Lens', file: 'packages/viewer/src/digest/render-lens.ts', name: 'quote' },
       SLIDE('quote'),
@@ -669,7 +669,7 @@ export const CATALOG: CatalogItem[] = [
       name,
       purpose,
       data: [...data],
-      colorRoles: ['background', 'text', 'text-muted', 'accent-text', 'accent-fill', 'on-accent'],
+      colorRoles: ['background', 'text', 'text-muted', 'border-strong', 'accent-fill'],
       motions:
         id === 'slide-list' || id === 'slide-process' || id === 'slide-qa'
           ? ['motion-enter', 'motion-reveal']
@@ -769,7 +769,7 @@ export const CATALOG: CatalogItem[] = [
     '계산식의 각 항과 가정을 결과와 한 화면에 둔다',
     ['value', 'unit', 'label', 'source'],
     ['stat-card', 'bar-horizontal'],
-    { states: ['정지'], colorRoles: [...BASE, 'accent-text', 'accent-fill'] },
+    { states: ['정지'], colorRoles: [...BASE, 'border-strong', 'accent-fill'] },
   ),
   combo(
     'combo-duration-deviation',
@@ -821,7 +821,7 @@ export const CATALOG: CatalogItem[] = [
       motions: ['motion-emphasis'],
       states: ['전체', '확대'],
       operations: ['단계 이전과 다음'],
-      colorRoles: [...BASE, 'highlight', 'accent-fill'],
+      colorRoles: [...BASE, 'highlight', 'border-strong'],
     },
   ),
   combo(
@@ -835,7 +835,7 @@ export const CATALOG: CatalogItem[] = [
       motions: ['motion-data'],
       states: ['최초', '근거', '수정'],
       operations: ['단계 이전과 다음'],
-      colorRoles: [...BASE, 'diff-removed-text', 'diff-added-text', 'accent-text'],
+      colorRoles: [...BASE, 'diff-removed-text', 'diff-added-text', 'border-strong'],
     },
   ),
   combo(
@@ -849,7 +849,7 @@ export const CATALOG: CatalogItem[] = [
       motions: ['motion-reveal'],
       states: ['단계 n'],
       operations: ['단계 이전과 다음'],
-      colorRoles: [...BASE, 'accent-fill'],
+      colorRoles: [...BASE],
     },
   ),
   combo(
@@ -926,8 +926,8 @@ export type ComponentState =
 export interface ComponentEntry {
   id: string;
   name: string;
-  /** 대표 클래스. 문서 견본과 쓰는 화면이 이 이름으로 찾는다 */
-  className: string;
+  /** 대표 선택자. 배지, 카드, 표, 탭은 .vs- 클래스이고 일반 UI는 data-scope다(docs/design-system.md) */
+  selector: string;
   purpose: string;
   /** 이 컴포넌트의 CSS. 읽는 토큰은 여기서 뽑아 손으로 적은 목록이 CSS와 어긋나지 않게 한다 */
   css: string;
@@ -970,7 +970,7 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'badge',
     name: '상태 배지',
-    className: 'vs-badge',
+    selector: '.vs-badge',
     purpose: '상태를 색과 글자로 같이 보인다. 안에 늘 상태 이름을 둔다',
     css: BADGE_CSS,
     states: ['default'],
@@ -985,7 +985,7 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'card',
     name: '카드',
-    className: 'vs-card',
+    selector: '.vs-card',
     purpose: '따로 열고 닫히는 묶음을 바깥 테두리 한 줄로 닫는다',
     css: CARD_CSS,
     states: ['default', 'open'],
@@ -999,7 +999,7 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'table',
     name: '표',
-    className: 'vs-table',
+    selector: '.vs-table',
     purpose: '목록 칸은 행 구분선으로만 가르고 행과 열을 같이 읽는 표만 칸을 닫는다',
     css: TABLE_CSS,
     states: ['default'],
@@ -1013,7 +1013,7 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'tabs',
     name: '탭',
-    className: 'vs-tabs',
+    selector: '.vs-tabs',
     purpose: '같은 자리의 내용을 바꿔 보인다. 선택은 aria-selected나 aria-current로 표시한다',
     css: TAB_CSS,
     states: ['default', 'selected'],
@@ -1023,22 +1023,17 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'button',
     name: '버튼',
-    className: 'ui-button',
+    selector: '[data-scope="button"]',
     purpose: '누르면 바로 일이 일어나는 자리. 켜고 끄는 버튼은 aria-pressed를 단다',
     css: BUTTON_CSS,
     states: ['default', 'hover', 'focus', 'pressed', 'disabled'],
-    variants: ['기본', '조용한 버튼(is-quiet)'],
-    origins: [
-      DIGEST,
-      LENS,
-      CONDUCTOR,
-      { product: 'Video Digest', file: 'packages/viewer/src/digest/render-slides.ts' },
-    ],
+    variants: ['기본', '조용한 버튼(data-variant="quiet")'],
+    origins: [DIGEST, LENS, CONDUCTOR],
   },
   {
     id: 'toggle-group',
     name: '토글 묶음',
-    className: 'ui-toggle-group',
+    selector: '[data-scope="toggle-group"]',
     purpose: '하나만 고르는 보기 전환. 묶음에 이름을 달고 버튼마다 aria-pressed를 둔다',
     css: TOGGLE_GROUP_CSS,
     states: ['default'],
@@ -1052,27 +1047,27 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'field',
     name: '입력칸과 선택',
-    className: 'ui-input',
+    selector: '[data-scope="field"]',
     purpose: '글자를 넣거나 목록에서 고르는 자리. 높이는 버튼과 같다',
     css: FIELD_CSS,
     states: ['default', 'hover', 'focus', 'disabled'],
-    variants: ['입력칸(ui-input)', '선택(ui-select)'],
+    variants: ['입력칸(input)', '선택(select)'],
     origins: [DIGEST, CONDUCTOR],
   },
   {
     id: 'disclosure',
     name: '접기',
-    className: 'ui-disclosure',
+    selector: '[data-scope="disclosure"]',
     purpose: '본문 곁의 덧붙임을 접어 둔다. 네이티브 details를 쓴다',
     css: DISCLOSURE_CSS,
     states: ['default', 'open'],
-    variants: ['기본', '작은 접기(is-quiet)'],
+    variants: ['기본', '작은 접기(data-variant="quiet")'],
     origins: [LENS],
   },
   {
     id: 'popover',
     name: '팝오버',
-    className: 'ui-popover',
+    selector: '[data-scope="popover"]',
     purpose: '버튼 곁에 한 번 더 떠서 보이는 패널. Escape와 바깥 클릭으로 닫는다',
     css: POPOVER_CSS,
     states: ['open'],
@@ -1087,7 +1082,7 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'dialog',
     name: '대화상자',
-    className: 'ui-dialog',
+    selector: '[data-scope="dialog"]',
     purpose: '화면 위를 덮는 창. showModal()로만 열고 닫히면 연 버튼으로 초점을 돌려준다',
     css: DIALOG_CSS,
     states: ['open'],
@@ -1100,7 +1095,7 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'empty',
     name: '비어 있음',
-    className: 'ui-empty',
+    selector: '[data-scope="empty"]',
     purpose: '목록이나 본문 자리에 내용이 없다는 걸 알린다',
     css: EMPTY_CSS,
     states: ['default'],
@@ -1110,29 +1105,34 @@ export const COMPONENTS: ComponentEntry[] = [
   {
     id: 'steps',
     name: '단계 띠',
-    className: 'ui-steps',
+    selector: '[data-scope="steps"]',
     purpose:
       '실행 단계를 한 줄로 늘어놓고 어디까지 왔는지 보인다. 지금 단계에는 aria-current="step"을 같이 단다',
     css: STEPS_CSS,
     states: ['default', 'focus'],
-    variants: ['끝남(is-done)', '진행 중(is-active)', '사람 판단 대기(is-gate)', '실패(is-fail)'],
+    variants: [
+      '끝남(data-state="done")',
+      '진행 중(data-state="current")',
+      '사람 판단 대기(data-tone="warning")',
+      '실패(data-tone="danger")',
+    ],
     origins: [TRAIL, DOCS_SAMPLE],
   },
   {
     id: 'task-row',
     name: '작업 행',
-    className: 'ui-task-row',
+    selector: '[data-scope="task-row"]',
     purpose:
-      '작업 이름과 상태 배지, 상대 시간을 한 줄에 놓는다. 진행 중인 행은 is-busy 클래스를 단다',
+      '작업 이름과 상태 배지, 상대 시간을 한 줄에 놓는다. 진행 중인 행은 data-state="active"를 단다',
     css: TASK_ROW_CSS,
     states: ['default', 'focus'],
-    variants: ['기본', '진행 중(is-busy)'],
+    variants: ['기본', '진행 중(data-state="active")'],
     origins: [TRAIL, DOCS_SAMPLE],
   },
   {
     id: 'ago',
     name: '상대 시간',
-    className: 'ui-ago',
+    selector: '[data-scope="ago"]',
     purpose: 'time 요소에 datetime을 두고 "N분 전"처럼 보인다. 글자 갱신은 AGO_JS가 맡는다',
     css: AGO_CSS,
     states: ['default'],

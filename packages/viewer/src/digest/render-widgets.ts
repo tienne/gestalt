@@ -106,7 +106,7 @@ function heatmapHtml(w: Extract<Widget, { kind: 'heatmap' }>, ctx: LensHtmlConte
         `<tr><th>${ctx.escape(w.y.labels[r] ?? '')}</th>${row
           .map(
             (v) =>
-              `<td style="background:color-mix(in srgb, var(--accent-fill) ${shade(v.value)}%, transparent)"${valueSrc(v, ctx)}>${ctx.escape(valueText(v, ctx))}</td>`,
+              `<td style="background:color-mix(in srgb, var(--gestalt-color-series-1) ${shade(v.value)}%, transparent)"${valueSrc(v, ctx)}>${ctx.escape(valueText(v, ctx))}</td>`,
           )
           .join('')}</tr>`,
     )
@@ -258,10 +258,10 @@ export function widgetMarkdown(w: Widget, ctx: { cell: (v: WidgetValue) => strin
 }
 
 export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
-.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px}
+.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:10px 14px}
 .w-head{margin:0 0 6px}
 /* 출처 등급은 상태가 아니라 모양만 상태 배지를 따르고 색은 등급마다 둔다 */
-.w-badge-A{color:var(--accent)}
+.w-badge-A{color:var(--fg)}
 .w-badge-B{color:var(--muted)}
 .w-badge-C{color:var(--gestalt-color-danger-text)}
 .w-badge-D{color:var(--fg)}
@@ -278,10 +278,10 @@ li.w-ill{color:var(--muted)}
 .w-toggle{display:flex;margin:var(--gestalt-gap-inline) 0}
 .wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:var(--gestalt-gap-inline);align-items:center;font-size:.88em;margin:3px 0}
 .wb-track{background:var(--chip-soft);border-radius:3px;height:12px;overflow:hidden}
-.wb-bar{display:block;height:100%;background:var(--accent-fill)}
+.wb-bar{display:block;height:100%;background:var(--muted)}
 .wb-neg{display:flex;align-items:center;justify-content:flex-end}
 .wb-neg .wb-bar{background:var(--gestalt-color-danger-text)}
-.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:700;color:var(--gestalt-color-danger-text)}
+.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:590;color:var(--gestalt-color-danger-text)}
 .wb-val{font-variant-numeric:tabular-nums;cursor:pointer}
 .wh-scroll{overflow-x:auto}.wh{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
 .wh th,.wh td{padding:4px 10px;border:1px solid var(--line);text-align:center}
@@ -291,7 +291,7 @@ li.w-ill{color:var(--muted)}
 .ws-ticks{display:flex;justify-content:space-between;list-style:none;padding:0;margin:0 0 4px;font-size:.75em;color:var(--muted)}
 .ws-step{margin:4px 0;font-size:.9em}
 .ws-svg{display:block;width:100%;max-width:420px;height:auto}
-.ws-svg circle{fill:var(--gestalt-color-background);stroke:var(--accent);stroke-width:1.5}
+.ws-svg circle{fill:var(--gestalt-color-background);stroke:var(--muted);stroke-width:1.5}
 .ws-svg text{fill:var(--fg);font-size:11px}
 .ws-svg line.ws-strong{stroke:var(--gestalt-color-danger-text);stroke-width:2.5}
 .ws-svg line.ws-weak{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7}

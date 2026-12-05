@@ -110,7 +110,7 @@ describe('목록 렌더러', () => {
     expect(wrap.getAttribute('role')).toBe('region');
     expect(wrap.getAttribute('aria-label')).toBe('세션 목록');
     expect(TRAIL_CSS).toContain('.trail-table-wrap:focus-visible');
-    const step = doc.querySelector('.trail-ms .ui-step')!;
+    const step = doc.querySelector('.trail-ms [data-part="item"]')!;
     expect(step.querySelector('[aria-hidden="true"]')!.textContent).toBe('I');
     expect(step.querySelector('.sr-only')!.textContent).toMatch(/^Interview /);
   });
@@ -221,7 +221,9 @@ describe('목록 렌더러', () => {
   it('db 파일이 없으면 빈 목록 안내를 낸다', () => {
     const empty = buildTrailList(emptyData(), { now: NOW, resolveRepo: noGit });
     const { doc } = open(renderTrailPage(empty, { missingDb: '/home/.gestalt/events.db' }));
-    expect(doc.querySelector('.ui-empty')!.textContent).toContain('아직 기록된 세션이 없어요');
+    expect(doc.querySelector('[data-scope="empty"]')!.textContent).toContain(
+      '아직 기록된 세션이 없어요',
+    );
     expect(doc.querySelectorAll('tr[data-id]')).toHaveLength(0);
   });
 

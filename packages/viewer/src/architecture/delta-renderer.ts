@@ -382,7 +382,7 @@ function renderLedger(delta: ArchitectureDelta): string {
 const DELTA_CSS = `* { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
 .dl-head { padding: 20px 24px 8px; }
-.dl-head h1 { margin: 0; font-size: 18px; font-weight: 700; }
+.dl-head h1 { margin: 0; font-size: 18px; font-weight: 590; }
 .dl-sum { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
 .dl-note { margin: 4px 0 0; color: var(--warn); font-size: 13px; }
 .dl-legend { display: flex; flex-wrap: wrap; gap: var(--gestalt-gap-inline) 16px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-3); }
@@ -393,24 +393,24 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(
 .dl-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dl-grid { display: grid; gap: 16px; align-items: start; }
 .dl-panel, .dl-ledger { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
-.dl-panel h2, .dl-ledger h2 { display: flex; align-items: baseline; gap: var(--gestalt-gap-inline); margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 700; border-bottom: 1px solid var(--border); }
+.dl-panel h2, .dl-ledger h2 { display: flex; align-items: baseline; gap: var(--gestalt-gap-inline); margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 590; border-bottom: 1px solid var(--border); }
 .dl-panel h2 span, .dl-ledger h2 span { font-size: 12px; font-weight: 400; color: var(--text-3); }
 .dl-svg { display: block; width: 100%; height: auto; }
 .dl-lane { fill: var(--lane); stroke: var(--lane-line); stroke-width: 1; }
-.dl-lane-t { fill: var(--text-3); font-size: 12px; font-weight: 600; text-anchor: middle; }
+.dl-lane-t { fill: var(--text-3); font-size: 12px; font-weight: 590; text-anchor: middle; }
 .dl-edge { fill: none; stroke: var(--edge); stroke-linecap: round; }
 .dl-edge.c-added { stroke: var(--edge-strong); }
 .dl-edge.c-removed { opacity: 0.8; }
 .dl-tip { fill: var(--edge); stroke: none; }
 .dl-tip.c-removed { opacity: 0.8; }
 .dl-mark circle { fill: var(--surface); stroke: var(--edge-strong); stroke-width: 1.25; }
-.dl-mark text { fill: var(--text); font-size: 11px; font-weight: 700; text-anchor: middle; }
+.dl-mark text { fill: var(--text); font-size: 11px; font-weight: 590; text-anchor: middle; }
 .dl-card { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1; }
 .dl-card.c-added { stroke: var(--edge-strong); stroke-width: 2.5; }
 .dl-card.c-removed { fill: var(--bg); stroke: var(--edge-strong); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
 .dl-inset { fill: var(--edge-strong); }
-.dl-chip { fill: var(--text-3); font-size: 10.5px; font-weight: 600; }
-.dl-name { fill: var(--text); font-size: 13px; font-weight: 650; }
+.dl-chip { fill: var(--text-3); font-size: 10.5px; font-weight: 590; }
+.dl-name { fill: var(--text); font-size: 13px; font-weight: 590; }
 .dl-id { fill: var(--text-3); font: 11px var(--mono); }
 .dl-badge-g rect { fill: var(--surface); stroke: var(--edge-strong); stroke-width: 1; }
 .dl-badge-g.b-removed rect { stroke-dasharray: 3 2; }
@@ -422,11 +422,11 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(
 .dl-badge.b-added { border-color: var(--gestalt-color-diff-added-text); }
 .dl-badge.b-removed { border-color: var(--gestalt-color-diff-removed-text); }
 .dl-badge.b-changed { border-color: var(--gestalt-color-diff-changed-text); }
-.dl-badge-g text { fill: var(--text); font-size: 10.5px; font-weight: 650; text-anchor: middle; }
+.dl-badge-g text { fill: var(--text); font-size: 10.5px; font-weight: 590; text-anchor: middle; }
 .dl-ledger ol { margin: 0; padding: 4px 0; list-style: none; }
 .dl-ledger li { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 .dl-ledger li:last-child { border-bottom: 0; }
-.dl-word { font-weight: 800; font-size: 12px; letter-spacing: 0.04em; color: var(--accent); }
+.dl-word { font-weight: 590; font-size: 12px; letter-spacing: 0.04em; color: var(--accent); }
 .dl-ledger code { font: 12px var(--mono); color: var(--text); word-break: break-all; }
 .dl-ledger p { margin: 4px 0 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
 .dl-empty { margin: 0; padding: 12px 16px; font-size: 13px; color: var(--text-3); }

@@ -286,7 +286,9 @@ describe('리포트 여럿 렌더', () => {
 
   it('툴바는 쉽게 보기 토글 하나만 두고 분량과 난이도 버튼은 그리지 않는다', () => {
     const { html } = renderDigestHtml(multi(), sampleTranscript());
-    expect(html).toContain('class="report-bar ui-toggle-group" role="group"');
+    expect(html).toContain(
+      'class="report-bar" data-scope="toggle-group" data-part="root" role="group"',
+    );
     expect(html).toMatch(/id="easy-toggle"[^>]*aria-pressed="false"[^>]*>쉽게 보기</);
     expect(html).not.toContain('data-length=');
     expect(html).not.toContain('data-difficulty=');
@@ -519,7 +521,7 @@ describe('초기 리포트 렌더', () => {
     const d = withLong();
     d.reports.push(variant({ length: 'short' }));
     const { html } = renderDigestHtml(d, sampleTranscript());
-    const select = /<select id="report-select" class="ui-select">([\s\S]*?)<\/select>/.exec(
+    const select = /<select id="report-select" data-scope="field"[^>]*>([\s\S]*?)<\/select>/.exec(
       html,
     )![1]!;
     expect(select).toContain('짧게, 보통');

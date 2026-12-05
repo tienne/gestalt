@@ -58,7 +58,7 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <style>${digestThemeCss()}${THEME_POP_CSS}${UI_CSS}${SHARED_COMPONENT_CSS}</style>
+  <style>${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}</style>
   <script${nonceAttr}>${THEME_BOOT_JS}</script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -156,10 +156,10 @@ const HLJS_TOKEN_CSS = [
   `.hljs-string,.hljs-regexp,.hljs-name,.hljs-quote,.hljs-selector-pseudo{color:${tok('success-text')}}`,
   `.hljs-symbol,.hljs-bullet{color:${tok('warning-text')}}`,
   `.hljs-comment,.hljs-code,.hljs-formula{color:${tok('text-muted')};font-style:italic}`,
-  `.hljs-section{color:${tok('info-text')};font-weight:700}`,
+  `.hljs-section{color:${tok('info-text')};font-weight:var(--gestalt-weight-strong)}`,
   '.hljs-subst{color:var(--fg)}',
   '.hljs-emphasis{font-style:italic}',
-  '.hljs-strong{font-weight:700}',
+  '.hljs-strong{font-weight:var(--gestalt-weight-strong)}',
 ].join('\n');
 
 /**
@@ -203,7 +203,7 @@ const DIFF_THEME_CSS = `html:root{${Object.entries(D2H_ROLES)
 .d2h-file-name,.d2h-info{color:var(--fg)}
 /* 줄 앞 +, - 기호는 색이 아니라 모양으로 추가와 삭제를 알리는 자리라 diff 바탕 위 대비가 보장되는 본문 글자색으로 둔다 */
 .d2h-code-line-prefix,.d2h-code-linenumber,.d2h-code-side-linenumber{color:var(--fg)}
-.d2h-ins .d2h-code-line-prefix,.d2h-del .d2h-code-line-prefix{font-weight:700}
+.d2h-ins .d2h-code-line-prefix,.d2h-del .d2h-code-line-prefix{font-weight:var(--gestalt-weight-strong)}
 .d2h-file-list-wrapper a{color:var(--accent)}`;
 
 /**
@@ -295,7 +295,7 @@ export function generatePrListHtml(prs: PullRequest[], repos: RepoTab[] = [], no
   <h1>로컬 PR</h1>
   ${
     prs.length === 0
-      ? '<p class="ui-empty">아직 PR이 없어요</p>'
+      ? '<p data-scope="empty" data-part="root">아직 PR이 없어요</p>'
       : `<table class="vs-table">
     <caption class="sr-only">로컬 PR 목록</caption>
     <thead>
@@ -337,7 +337,7 @@ function renderRounds(pr: PullRequest): string {
 
 function renderThreads(pr: PullRequest): string {
   const threads = threadsOf(pr);
-  if (threads.length === 0) return '<p class="ui-empty">코멘트가 없어요</p>';
+  if (threads.length === 0) return '<p data-scope="empty" data-part="root">코멘트가 없어요</p>';
 
   return threads
     .map((thread) => {
@@ -440,7 +440,7 @@ ${HLJS_TOKEN_CSS}</style>
       };
 
       if (!diffString) {
-        target.innerHTML = '<p class="ui-empty">변경 없음</p>';
+        target.innerHTML = '<p data-scope="empty" data-part="root">변경 없음</p>';
         done();
         return;
       }
@@ -451,7 +451,7 @@ ${HLJS_TOKEN_CSS}</style>
         var pre = document.createElement('pre');
         pre.className = 'path';
         pre.textContent = diffString;
-        target.innerHTML = '<p class="ui-empty">diff 렌더러를 못 불러왔어요 — 원본을 그대로 보여드려요</p>';
+        target.innerHTML = '<p data-scope="empty" data-part="root">diff 렌더러를 못 불러왔어요 — 원본을 그대로 보여드려요</p>';
         target.appendChild(pre);
         done();
         return;

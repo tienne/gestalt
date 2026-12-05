@@ -41,7 +41,7 @@ export function spaceStepFor(px: number): SpaceStep {
 const px = (n: number) => `${n}px`;
 const ref = (name: string) => `var(${name})`;
 
-/** 간격 semantic. 묶음 안(inline)이 묶음 사이(stack)보다 한 단계 작고 섹션 사이는 그보다 크다 */
+/** 간격 역할 이름. 묶음 안(inline)이 묶음 사이(stack)보다 한 단계 작고 섹션 사이는 그보다 크다 */
 export const GAP_TOKENS = {
   '--gestalt-gap-inline': ref('--gestalt-space-2'),
   '--gestalt-gap-stack': ref('--gestalt-space-3'),
@@ -50,18 +50,20 @@ export const GAP_TOKENS = {
 
 export const RADIUS_STEPS = {
   '--gestalt-radius-sm': '4px',
-  '--gestalt-radius-md': '8px',
+  '--gestalt-radius-md': '6px',
   '--gestalt-radius-lg': '12px',
   '--gestalt-radius-full': '999px',
 } as const;
 
-/** 모서리 semantic. 버튼, 입력칸, 선택은 control을, 대화상자와 팝오버는 overlay를, 그 밖에 lg 모서리를 쓰는 묶음 상자는 panel을 바로 읽는다 */
+/**
+ * 모서리 역할 이름 네 개. 버튼, 입력칸, 선택은 control, 카드와 패널, 팝오버, 대화상자는 card, 알약은 pill, 배지와 작은 표식은 badge다.
+ * 16px 이상은 두지 않는다
+ */
 export const RADIUS_TOKENS = {
-  '--gestalt-radius-control': ref('--gestalt-radius-sm'),
-  '--gestalt-radius-card': ref('--gestalt-radius-md'),
-  '--gestalt-radius-panel': ref('--gestalt-radius-lg'),
-  '--gestalt-radius-overlay': ref('--gestalt-radius-lg'),
+  '--gestalt-radius-control': ref('--gestalt-radius-md'),
+  '--gestalt-radius-card': ref('--gestalt-radius-lg'),
   '--gestalt-radius-pill': ref('--gestalt-radius-full'),
+  '--gestalt-radius-badge': ref('--gestalt-radius-sm'),
 } as const;
 
 export const FONT_SIZE_STEPS = {
@@ -80,6 +82,48 @@ export const TEXT_TOKENS = {
   '--gestalt-text-title': ref('--gestalt-font-size-20'),
 } as const;
 
+/** 굵기 세 단계. 본문은 regular, 라벨과 강조는 medium, 제목은 strong이다. 700 이상은 쓰지 않는다 */
+export const FONT_WEIGHT_TOKENS = {
+  '--gestalt-weight-regular': '400',
+  '--gestalt-weight-medium': '510',
+  '--gestalt-weight-strong': '590',
+} as const;
+
+/** 자간 세 단계. 48px 이상은 display, 20~32px는 title, 15px는 body를 쓴다. 그 밖의 크기는 자간을 두지 않는다 */
+export const TRACKING_TOKENS = {
+  '--gestalt-tracking-display': '-0.022em',
+  '--gestalt-tracking-title': '-0.012em',
+  '--gestalt-tracking-body': '-0.011em',
+} as const;
+
+export type TrackingToken = keyof typeof TRACKING_TOKENS;
+
+/** 글자 크기(px)에 붙일 자간 토큰. 정한 구간 밖이면 null이다 */
+export function trackingFor(px: number): TrackingToken | null {
+  if (px >= 48) return '--gestalt-tracking-display';
+  if (px >= 20 && px <= 32) return '--gestalt-tracking-title';
+  if (px === 15) return '--gestalt-tracking-body';
+  return null;
+}
+
+/**
+ * 반투명 채움. 글자색을 섞으므로 어두운 배경에서는 밝게, 밝은 배경에서는 어둡게 뒤집힌다.
+ * 배지와 알약 바탕은 5%, 작은 카드는 2%, 입력칸 테두리는 8%다
+ */
+export const TINT_TOKENS = {
+  '--gestalt-tint-badge': 'color-mix(in srgb, var(--gestalt-color-text-primary) 5%, transparent)',
+  '--gestalt-tint-card': 'color-mix(in srgb, var(--gestalt-color-text-primary) 2%, transparent)',
+  '--gestalt-tint-input-line':
+    'color-mix(in srgb, var(--gestalt-color-text-primary) 8%, transparent)',
+} as const;
+
+/** 반투명 채움 비율. 테스트와 문서 견본이 같은 값을 읽는다 */
+export const TINT_RATIOS = {
+  '--gestalt-tint-badge': 0.05,
+  '--gestalt-tint-card': 0.02,
+  '--gestalt-tint-input-line': 0.08,
+} as const;
+
 /** 글꼴 두 벌. 화면마다 sans 스택이 달라 Pretendard 포함 여부가 갈리던 것을 하나로 모은다 */
 export const FONT_TOKENS = {
   '--gestalt-font-sans':
@@ -88,25 +132,26 @@ export const FONT_TOKENS = {
 } as const;
 
 /**
- * 높이 두 단계와 활성 하나. raised는 표면 위에 한 번 뜬 것, overlay는 화면 위를 덮는 팝오버와 떠 있는 플레이어다.
+ * 깊이는 표면 단계와 헤어라인 테두리로 나누고 바깥 그림자는 overlay 하나만 둔다. overlay는 화면 위를 덮는 팝오버와
+ * 대화상자에만 쓴다. 기능 그룹 화면의 떠 있는 컨트롤과 시트도 테두리로 나눈다. edge는 border를 둘 수 없는 자리(종이 쪽, 캔버스 보드)에 안쪽으로 긋는 헤어라인이다.
  * active는 에이전트가 지금 작업하는 자리를 띄운다. 그림자만으로 표시하지 않고 info-subtle 바탕, info-fill 테두리와 같이 쓴다
  */
 export const SHADOW_TOKENS = {
-  '--gestalt-shadow-raised': '0 1px 3px rgba(0,0,0,.12)',
   '--gestalt-shadow-overlay': '0 8px 24px rgba(0,0,0,.24)',
-  '--gestalt-shadow-active':
-    '0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+  '--gestalt-shadow-edge': 'inset 0 0 0 var(--gestalt-hairline) var(--gestalt-color-line-subtle)',
+  '--gestalt-shadow-active': '0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
 } as const;
 
 /** 선 굵기. 점선 패턴은 빈 자리(아직 정해지지 않음) 뜻 하나에만 쓴다 */
 export const STROKE_TOKENS = {
+  '--gestalt-hairline': '1px',
   '--gestalt-stroke-thin': '1px',
   '--gestalt-stroke-base': '1.5px',
   '--gestalt-stroke-strong': '2.5px',
   '--gestalt-dash-pending': '4 3',
 } as const;
 
-/** component 토큰. 모서리는 semantic 이름이 이미 역할이라 여기 두지 않는다 */
+/** component 토큰. 모서리는 역할 이름이 이미 쓰임새를 말해서 여기 두지 않는다 */
 export const COMPONENT_TOKENS = {
   '--gestalt-control-height': '28px',
   '--gestalt-control-pressed-bg': 'var(--gestalt-color-accent-fill)',
@@ -124,7 +169,10 @@ export const DESIGN_TOKENS: Record<string, string> = {
   ...RADIUS_TOKENS,
   ...FONT_SIZE_STEPS,
   ...TEXT_TOKENS,
+  ...FONT_WEIGHT_TOKENS,
+  ...TRACKING_TOKENS,
   ...FONT_TOKENS,
+  ...TINT_TOKENS,
   ...SHADOW_TOKENS,
   ...STROKE_TOKENS,
   ...COMPONENT_TOKENS,

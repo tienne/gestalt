@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { defaultThemeCss } from '#design-system/theme/css.js';
 import { digestThemeCss } from '#design-system/theme/theme-color.js';
-import { contrastRatio, onFillColor, resolveColorTheme } from '#design-system/theme/color.js';
+import {
+  BACKGROUND_PRESETS,
+  COLOR_CATALOG,
+  contrastRatio,
+  mixColor,
+  onFillColor,
+  resolveColorTheme,
+} from '#design-system/theme/color.js';
 import {
   COMPONENT_TOKENS,
   DESIGN_TOKEN_CSS_VARS,
   DESIGN_TOKENS,
+  FONT_WEIGHT_TOKENS,
   RADIUS_STEPS,
   RADIUS_TOKENS,
   SHADOW_TOKENS,
   SPACE_STEPS,
+  TINT_RATIOS,
+  TINT_TOKENS,
+  TRACKING_TOKENS,
   spaceStepFor,
+  trackingFor,
 } from '#design-system/theme/tokens.js';
 import { CONTRAST_RULES, checkAllThemes } from '#design-system/visual/contrast.js';
 
@@ -29,7 +41,7 @@ describe('디자인 토큰', () => {
     });
     expect(RADIUS_STEPS).toEqual({
       '--gestalt-radius-sm': '4px',
-      '--gestalt-radius-md': '8px',
+      '--gestalt-radius-md': '6px',
       '--gestalt-radius-lg': '12px',
       '--gestalt-radius-full': '999px',
     });
@@ -39,14 +51,66 @@ describe('디자인 토큰', () => {
     expect(DESIGN_TOKENS['--gestalt-dash-pending']).toBeDefined();
   });
 
-  it('semantic 모서리는 primitive를 가리킨다', () => {
+  it('semantic 모서리는 control 6, card 12, pill full, badge 4 네 개뿐이다', () => {
     expect(RADIUS_TOKENS).toEqual({
-      '--gestalt-radius-control': 'var(--gestalt-radius-sm)',
-      '--gestalt-radius-card': 'var(--gestalt-radius-md)',
-      '--gestalt-radius-panel': 'var(--gestalt-radius-lg)',
-      '--gestalt-radius-overlay': 'var(--gestalt-radius-lg)',
+      '--gestalt-radius-control': 'var(--gestalt-radius-md)',
+      '--gestalt-radius-card': 'var(--gestalt-radius-lg)',
       '--gestalt-radius-pill': 'var(--gestalt-radius-full)',
+      '--gestalt-radius-badge': 'var(--gestalt-radius-sm)',
     });
+    const px = (name: keyof typeof RADIUS_TOKENS) =>
+      RADIUS_STEPS[RADIUS_TOKENS[name].slice(4, -1) as keyof typeof RADIUS_STEPS];
+    expect(px('--gestalt-radius-control')).toBe('6px');
+    expect(px('--gestalt-radius-card')).toBe('12px');
+    expect(px('--gestalt-radius-badge')).toBe('4px');
+    for (const v of Object.values(RADIUS_STEPS)) {
+      if (v !== '999px') expect(parseFloat(v), v).toBeLessThan(16);
+    }
+  });
+
+  it('굵기 토큰은 400, 510, 590 세 개뿐이다', () => {
+    expect(Object.values(FONT_WEIGHT_TOKENS)).toEqual(['400', '510', '590']);
+    expect(DESIGN_TOKENS['--gestalt-weight-strong']).toBe('590');
+  });
+
+  it('자간은 48px 이상, 20~32px, 15px에만 붙는다', () => {
+    expect(TRACKING_TOKENS).toEqual({
+      '--gestalt-tracking-display': '-0.022em',
+      '--gestalt-tracking-title': '-0.012em',
+      '--gestalt-tracking-body': '-0.011em',
+    });
+    expect(trackingFor(48)).toBe('--gestalt-tracking-display');
+    expect(trackingFor(64)).toBe('--gestalt-tracking-display');
+    expect(trackingFor(20)).toBe('--gestalt-tracking-title');
+    expect(trackingFor(32)).toBe('--gestalt-tracking-title');
+    expect(trackingFor(15)).toBe('--gestalt-tracking-body');
+    for (const n of [11, 12, 13, 14, 16, 18, 33, 40]) expect(trackingFor(n), String(n)).toBeNull();
+  });
+
+  it('반투명 채움은 글자색 5%, 2%, 8%이고 배경 밝기에 따라 뒤집힌다', () => {
+    expect(TINT_RATIOS).toEqual({
+      '--gestalt-tint-badge': 0.05,
+      '--gestalt-tint-card': 0.02,
+      '--gestalt-tint-input-line': 0.08,
+    });
+    for (const [name, ratio] of Object.entries(TINT_RATIOS)) {
+      expect(TINT_TOKENS[name as keyof typeof TINT_TOKENS]).toBe(
+        `color-mix(in srgb, var(--gestalt-color-text-primary) ${Math.round(ratio * 100)}%, transparent)`,
+      );
+    }
+    // color-mix로 섞은 결과를 surface-0 위에 얹은 색. 어두운 배경은 밝아지고 밝은 배경은 어두워진다
+    const lum = (hex: string) => contrastRatio(hex, '#000000');
+    for (const b of BACKGROUND_PRESETS) {
+      const { colors } = resolveColorTheme({ background: b.id });
+      const bg = colors['surface-0']!;
+      const tinted = mixColor(
+        bg,
+        colors['text-primary']!,
+        TINT_RATIOS['--gestalt-tint-input-line'],
+      );
+      if (b.light) expect(lum(tinted), b.id).toBeLessThan(lum(bg));
+      else expect(lum(tinted), b.id).toBeGreaterThan(lum(bg));
+    }
   });
 
   it('component 토큰은 일곱 개이고 모서리 component 토큰은 없다', () => {
@@ -81,13 +145,22 @@ describe('디자인 토큰', () => {
     expect(spaceStepFor(20)).toBe('--gestalt-space-6');
   });
 
-  it('활성 그림자는 info-fill 1px 테두리에 overlay 그림자를 겹친다', () => {
+  it('활성 그림자는 info-fill 헤어라인 고리만 두고 바깥 그림자를 겹치지 않는다', () => {
     expect(SHADOW_TOKENS['--gestalt-shadow-active']).toBe(
-      '0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+      '0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
     );
     expect(DESIGN_TOKEN_CSS_VARS).toContain(
-      '--gestalt-shadow-active:0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+      '--gestalt-shadow-active:0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
     );
+  });
+
+  it('바깥으로 번지는 그림자 토큰은 overlay 하나뿐이고 edge는 안쪽 헤어라인이다', () => {
+    expect(Object.keys(SHADOW_TOKENS)).not.toContain('--gestalt-shadow-raised');
+    const spread = Object.entries(SHADOW_TOKENS).filter(
+      ([, val]) => !val.startsWith('inset') && !val.startsWith('0 0 0 '),
+    );
+    expect(spread.map(([k]) => k)).toEqual(['--gestalt-shadow-overlay']);
+    expect(SHADOW_TOKENS['--gestalt-shadow-edge']).toMatch(/^inset /);
   });
 
   it('defaultThemeCss와 digestThemeCss가 :root에 토큰을 깐다', () => {
@@ -108,10 +181,18 @@ describe('새 색 역할', () => {
   it('CONTRAST_RULES에 기준이 걸려 있고 모든 테마가 통과한다', () => {
     const find = (role: string, on: string) =>
       CONTRAST_RULES.find((r) => r.role === role && r.on.includes(on))?.min;
-    expect(find('border-strong', 'background')).toBe(3);
-    expect(find('focus', 'surface')).toBe(3);
-    expect(find('text', 'surface-raised')).toBe(4.5);
-    expect(find('text-muted', 'surface-raised')).toBe(4.5);
+    for (const on of ['surface-0', 'surface-1', 'surface-2', 'surface-3']) {
+      expect(find('line-strong', on), on).toBe(3);
+      expect(find('focus', on), on).toBe(3);
+      expect(find('text-primary', on), on).toBe(4.5);
+      expect(find('text-secondary', on), on).toBe(4.5);
+      expect(find('text-tertiary', on), on).toBe(COLOR_CATALOG.ladder.floors.tertiary);
+      expect(find('text-disabled', on), on).toBe(COLOR_CATALOG.ladder.floors.disabled);
+      expect(find('accent-text', on), on).toBe(4.5);
+      expect(find('accent-fill', on), on).toBe(3);
+    }
+    // line-subtle은 장식용 구분이라 기준이 없다
+    expect(CONTRAST_RULES.some((r) => r.role === 'line-subtle')).toBe(false);
     for (const s of ['info', 'success', 'warning', 'danger', 'accent']) {
       expect(find('text', `${s}-subtle`)).toBe(4.5);
       expect(find(`${s}-text`, `${s}-subtle`)).toBe(4.5);

@@ -495,11 +495,11 @@ export function graphWidgetMarkdown(w: GraphWidget): string[] {
 export const GRAPH_WIDGET_CSS = `
 .wg-svg{display:block;height:auto;max-width:none}
 .wg-svg text{fill:var(--fg);font-size:11px}
-.wg-node rect,.wg-actor rect{fill:var(--gestalt-color-background);stroke:var(--accent);stroke-width:1.5}
+.wg-node rect,.wg-actor rect{fill:var(--gestalt-color-background);stroke:var(--gestalt-color-line-strong);stroke-width:1.5}
 .wg-node.w-focus rect,.wg-actor.w-focus rect{fill:color-mix(in srgb, var(--accent-fill) 18%, var(--gestalt-color-background));stroke-width:2.5}
 .wg-node.w-ill rect,.wg-actor.w-ill rect{stroke-dasharray:4 3;stroke:var(--muted)}
 .wg-node.w-gone rect,.wg-actor.w-gone rect{stroke-dasharray:1 4}
-.wg-final{fill:none;stroke:var(--accent);stroke-width:1}
+.wg-final{fill:none;stroke:var(--gestalt-color-line-strong);stroke-width:1}
 .wg-start{fill:var(--fg)}
 .wg-line{stroke:var(--muted);stroke-width:1.5}
 .wg-edge path,.wg-msg line,.wg-msg path{fill:none;stroke:var(--muted);stroke-width:1.5}
@@ -513,7 +513,7 @@ export const GRAPH_WIDGET_CSS = `
 .wg-svg .w-gone text{fill:var(--muted);text-decoration:line-through}
 .wg-life{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
 .wsw-lane rect{stroke:var(--line);stroke-width:1}
-.wsw-even rect{fill:color-mix(in srgb, var(--accent-fill) 5%, transparent)}
+.wsw-even rect{fill:var(--gestalt-tint-badge)}
 .wsw-odd rect{fill:transparent}
-.wg-svg .wsw-name{font-weight:600;font-size:11px}
+.wg-svg .wsw-name{font-weight:590;font-size:11px}
 `;
