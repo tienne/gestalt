@@ -1,18 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
 import type { ExecuteSession } from '#core/core/types.js';
-import { buildTrailDetails } from '#viewer/trail/detail-model.js';
-import { buildTrailList } from '#viewer/trail/list-model.js';
-import { renderTrailPage } from '#viewer/trail/page.js';
-import { renderDetail, renderDetailTemplate } from '#viewer/trail/render-detail.js';
-import { renderListSection } from '#viewer/trail/render-list.js';
+import { buildBlickDetails } from '#viewer/blick/detail-model.js';
+import { buildBlickList } from '#viewer/blick/list-model.js';
+import { renderBlickPage } from '#viewer/blick/page.js';
+import { renderDetail, renderDetailTemplate } from '#viewer/blick/render-detail.js';
+import { renderListSection } from '#viewer/blick/render-list.js';
 import {
-  TRAIL_DETAIL_JS,
-  TRAIL_LIST_JS,
-  TRAIL_LIVE_JS,
-  TRAIL_POLL_MS,
-} from '#viewer/trail/client.js';
-import type { TrailData } from '#viewer/trail/store.js';
+  BLICK_DETAIL_JS,
+  BLICK_LIST_JS,
+  BLICK_LIVE_JS,
+  BLICK_POLL_MS,
+} from '#viewer/blick/client.js';
+import type { BlickData } from '#viewer/blick/store.js';
 import {
   NOW,
   REPO_A,
@@ -23,7 +23,7 @@ import {
   threeGroupPlan,
 } from './fixtures.js';
 
-interface TrailApi {
+interface BlickApi {
   route(): void;
   poll(): Promise<void>;
   applyFilter(f: string): void;
@@ -51,7 +51,7 @@ function running(id: string, done: string[], over: Partial<ExecuteSession> = {})
   });
 }
 
-function dataWith(executes: ExecuteSession[]): TrailData {
+function dataWith(executes: ExecuteSession[]): BlickData {
   return { ...emptyData(), executes };
 }
 
@@ -62,17 +62,17 @@ interface Served {
 }
 
 /** 서버와 같은 꼴. 첫 화면에는 상세가 없고 /api/view는 목록과 상세 해시만 싣는다 */
-function view(data: TrailData, stamp: string): Served {
-  const list = buildTrailList(data, { now: NOW });
+function view(data: BlickData, stamp: string): Served {
+  const list = buildBlickList(data, { now: NOW });
   const details = new Map<string, string>();
   const hashes: Record<string, string> = {};
-  for (const d of buildTrailDetails(data, list)) {
+  for (const d of buildBlickDetails(data, list)) {
     const body = renderDetail(d);
     hashes[d.id] = `${stamp}-${body.length}`;
     details.set(d.id, renderDetailTemplate(d.id, body, hashes[d.id]));
   }
   return {
-    page: renderTrailPage(list, { liveStamp: stamp }),
+    page: renderBlickPage(list, { liveStamp: stamp }),
     parts: { stamp, list: renderListSection(list), hashes },
     details,
   };
@@ -109,10 +109,10 @@ function open(
     return Promise.resolve({ status: r.status, json: () => Promise.resolve(r.body) });
   };
   window.document.write(html.replace(/<script>[\s\S]*?<\/script>/g, ''));
-  window.eval(TRAIL_LIST_JS);
-  window.eval(TRAIL_DETAIL_JS);
-  window.eval(TRAIL_LIVE_JS);
-  const T = (window as unknown as { gestaltTrail: TrailApi }).gestaltTrail;
+  window.eval(BLICK_LIST_JS);
+  window.eval(BLICK_DETAIL_JS);
+  window.eval(BLICK_LIVE_JS);
+  const T = (window as unknown as { gestaltBlick: BlickApi }).gestaltBlick;
   const go = (hash: string) => {
     window.location.hash = hash;
     T.route();
@@ -125,14 +125,14 @@ const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe('실시간 갱신 클라이언트', () => {
   it('폴링 주기는 1초다', () => {
-    expect(TRAIL_POLL_MS).toBe(1000);
-    expect(TRAIL_LIVE_JS).toContain('setTimeout(tick,1000)');
+    expect(BLICK_POLL_MS).toBe(1000);
+    expect(BLICK_LIVE_JS).toContain('setTimeout(tick,1000)');
   });
 
   it('정적 화면에서는 서버에 묻지 않는다', () => {
     const data = dataWith([running('ex-1', [])]);
-    const list = buildTrailList(data, { now: NOW });
-    const html = renderTrailPage(list, { details: buildTrailDetails(data, list) });
+    const list = buildBlickList(data, { now: NOW });
+    const html = renderBlickPage(list, { details: buildBlickDetails(data, list) });
     const { T, asked } = open(html, []);
     expect(T.poll).toBeUndefined();
     expect(asked).toEqual([]);
@@ -141,10 +141,10 @@ describe('실시간 갱신 클라이언트', () => {
   it('지난 스탬프를 실어 묻고 204면 아무것도 바꾸지 않는다', async () => {
     const first = view(dataWith([running('ex-1', [])]), 's1');
     const { doc, T, asked } = open(first.page, [{ status: 204 }]);
-    const before = doc.getElementById('trail-list');
+    const before = doc.getElementById('blick-list');
     await T.poll();
     expect(asked).toEqual(['api/view?since=s1']);
-    expect(doc.getElementById('trail-list')).toBe(before);
+    expect(doc.getElementById('blick-list')).toBe(before);
   });
 
   it('바뀐 조각으로 목록을 갈아 끼우고 고른 필터를 이어 쓴다', async () => {
@@ -158,12 +158,12 @@ describe('실시간 갱신 클라이언트', () => {
     const { doc, T, asked } = open(first.page, [{ status: 200, body: next.parts }]);
     T.applyFilter('running');
     await T.poll();
-    const rows = [...doc.querySelectorAll('#trail-list tr[data-id]')];
+    const rows = [...doc.querySelectorAll('#blick-list tr[data-id]')];
     expect(rows.map((r) => r.getAttribute('data-id')).sort()).toEqual(['ex-1', 'ex-2']);
     const ex2 = rows.find((r) => r.getAttribute('data-id') === 'ex-2')!;
     expect((ex2 as unknown as { hidden: boolean }).hidden).toBe(true);
     expect(
-      doc.querySelector('#trail-list [data-filter="running"]')!.getAttribute('aria-pressed'),
+      doc.querySelector('#blick-list [data-filter="running"]')!.getAttribute('aria-pressed'),
     ).toBe('true');
     await T.poll();
     expect(asked[1]).toBe('api/view?since=s2');
@@ -173,11 +173,11 @@ describe('실시간 갱신 클라이언트', () => {
     const first = view(dataWith([running('ex-1', [])]), 's1');
     const next = view(dataWith([running('ex-1', ['t1'])]), 's2');
     const { doc, T } = open(first.page, [{ status: 200, body: next.parts }]);
-    const wrap = doc.querySelector<HTMLElement>('#trail-list .trail-table-wrap')!;
+    const wrap = doc.querySelector<HTMLElement>('#blick-list .blick-table-wrap')!;
     wrap.focus();
     wrap.scrollLeft = 40;
     await T.poll();
-    const fresh = doc.querySelector<HTMLElement>('#trail-list .trail-table-wrap')!;
+    const fresh = doc.querySelector<HTMLElement>('#blick-list .blick-table-wrap')!;
     expect(fresh).not.toBe(wrap);
     expect(doc.activeElement).toBe(fresh);
     expect(fresh.scrollLeft).toBe(40);
@@ -192,12 +192,12 @@ describe('실시간 갱신 클라이언트', () => {
     await settle();
     await settle();
     expect(asked).toEqual(['api/detail/ex-1']);
-    expect(doc.querySelector('#trail-detail .trail-detail')!.getAttribute('data-id')).toBe('ex-1');
-    expect(doc.activeElement).toBe(doc.querySelector('#trail-detail [data-back]'));
+    expect(doc.querySelector('#blick-detail .blick-detail')!.getAttribute('data-id')).toBe('ex-1');
+    expect(doc.activeElement).toBe(doc.querySelector('#blick-detail [data-back]'));
 
     go('#s/ghost');
     await settle();
-    expect(doc.querySelector('#trail-detail .trail-detail-missing')).not.toBeNull();
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')).not.toBeNull();
   });
 
   it('네트워크 오류면 없는 세션과 다른 안내를 띄운다', async () => {
@@ -205,10 +205,10 @@ describe('실시간 갱신 클라이언트', () => {
     const { doc, go } = open(first.page, [], { ...first, fail: 'reject' });
     go('#s/ex-1');
     await settle();
-    const note = doc.querySelector('#trail-detail .trail-detail-error');
+    const note = doc.querySelector('#blick-detail .blick-detail-error');
     expect(note!.textContent).toContain('불러오지 못했어요');
     expect(note!.getAttribute('role')).toBe('status');
-    expect(doc.querySelector('#trail-detail .trail-detail-missing')).toBeNull();
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')).toBeNull();
   });
 
   it('보던 상세를 다시 받다 실패하면 보던 상세를 그대로 둔다', async () => {
@@ -223,8 +223,8 @@ describe('실시간 갱신 클라이언트', () => {
     served.fail = 500;
     await T.poll();
     await settle();
-    expect(doc.querySelector('#trail-detail .trail-detail')!.getAttribute('data-id')).toBe('ex-1');
-    expect(doc.querySelector('#trail-detail .trail-detail-error')).toBeNull();
+    expect(doc.querySelector('#blick-detail .blick-detail')!.getAttribute('data-id')).toBe('ex-1');
+    expect(doc.querySelector('#blick-detail .blick-detail-error')).toBeNull();
   });
 
   it('404를 받은 세션은 목록 해시에 나타날 때까지 다시 묻지 않는다', async () => {
@@ -241,18 +241,18 @@ describe('실시간 갱신 클라이언트', () => {
     );
     go('#s/ghost');
     await settle();
-    const note = doc.querySelector('#trail-detail .trail-detail-missing');
+    const note = doc.querySelector('#blick-detail .blick-detail-missing');
     expect(note).not.toBeNull();
     await T.poll();
     await settle();
     expect(asked.filter((u) => u === 'api/detail/ghost')).toHaveLength(1);
-    expect(doc.querySelector('#trail-detail .trail-detail-missing')).toBe(note);
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')).toBe(note);
 
     served.details = later.details;
     await T.poll();
     await settle();
     expect(asked.filter((u) => u === 'api/detail/ghost')).toHaveLength(2);
-    expect(doc.querySelector('#trail-detail .trail-detail')!.getAttribute('data-id')).toBe('ghost');
+    expect(doc.querySelector('#blick-detail .blick-detail')!.getAttribute('data-id')).toBe('ghost');
   });
 
   it('목록으로 나간 뒤 폴링하면 404 기록을 지워 다시 열 때 한 번 더 묻는다', async () => {
@@ -283,10 +283,10 @@ describe('실시간 갱신 클라이언트', () => {
     const { doc, T, go, asked } = open(first.page, [{ status: 200, body: next }], first);
     go('#s/ex-1');
     await settle();
-    const section = doc.querySelector('#trail-detail .trail-detail');
+    const section = doc.querySelector('#blick-detail .blick-detail');
     await T.poll();
     await settle();
-    expect(doc.querySelector('#trail-detail .trail-detail')).toBe(section);
+    expect(doc.querySelector('#blick-detail .blick-detail')).toBe(section);
     expect(asked.filter((u) => u.startsWith('api/detail/'))).toEqual(['api/detail/ex-1']);
   });
 
@@ -297,26 +297,26 @@ describe('실시간 갱신 클라이언트', () => {
     const { doc, T, go } = open(first.page, [{ status: 200, body: next.parts }], served);
     go('#s/ex-1');
     await settle();
-    const head = doc.querySelector<HTMLElement>('#trail-detail [data-group="g1"] [data-toggle]')!;
+    const head = doc.querySelector<HTMLElement>('#blick-detail [data-group="g1"] [data-toggle]')!;
     head.click();
     head.focus();
     expect(
-      doc.querySelector('#trail-detail [data-group="g1"] .trail-card-progress')!.textContent,
+      doc.querySelector('#blick-detail [data-group="g1"] .blick-card-progress')!.textContent,
     ).toBe('0/2');
-    doc.querySelector<HTMLElement>('#trail-detail [data-group="g1"] .trail-tasks')!.scrollTop = 24;
-    doc.querySelector<HTMLElement>('#trail-detail .trail-files')!.scrollTop = 12;
+    doc.querySelector<HTMLElement>('#blick-detail [data-group="g1"] .blick-tasks')!.scrollTop = 24;
+    doc.querySelector<HTMLElement>('#blick-detail .blick-files')!.scrollTop = 12;
 
     served.details = next.details;
     await T.poll();
     await settle();
     expect(T.current).toBe('ex-1');
-    const card = doc.querySelector('#trail-detail [data-group="g1"]')!;
-    expect(card.querySelector('.trail-card-progress')!.textContent).toBe('2/2');
+    const card = doc.querySelector('#blick-detail [data-group="g1"]')!;
+    expect(card.querySelector('.blick-card-progress')!.textContent).toBe('2/2');
     expect(card.querySelector('[data-toggle]')!.getAttribute('aria-expanded')).toBe('true');
     expect(doc.activeElement).toBe(card.querySelector('[data-toggle]'));
-    expect(card.querySelector<HTMLElement>('.trail-tasks')!.scrollTop).toBe(24);
-    expect(doc.querySelector<HTMLElement>('#trail-detail .trail-files')!.scrollTop).toBe(12);
-    expect(doc.querySelector<HTMLElement>('#trail-list')!.hidden).toBe(true);
+    expect(card.querySelector<HTMLElement>('.blick-tasks')!.scrollTop).toBe(24);
+    expect(doc.querySelector<HTMLElement>('#blick-detail .blick-files')!.scrollTop).toBe(12);
+    expect(doc.querySelector<HTMLElement>('#blick-list')!.hidden).toBe(true);
   });
 
   it('파일 목록에 초점이 있으면 상세를 다시 그려도 파일 목록에 초점을 둔다', async () => {
@@ -326,20 +326,20 @@ describe('실시간 갱신 클라이언트', () => {
     const { doc, T, go } = open(first.page, [{ status: 200, body: next.parts }], served);
     go('#s/ex-1');
     await settle();
-    const files = doc.querySelector<HTMLElement>('#trail-detail .trail-files')!;
+    const files = doc.querySelector<HTMLElement>('#blick-detail .blick-files')!;
     expect(files.getAttribute('tabindex')).toBe('0');
     files.focus();
     served.details = next.details;
     await T.poll();
     await settle();
-    const fresh = doc.querySelector<HTMLElement>('#trail-detail .trail-files')!;
+    const fresh = doc.querySelector<HTMLElement>('#blick-detail .blick-files')!;
     expect(fresh).not.toBe(files);
     expect(doc.activeElement).toBe(fresh);
   });
 
   it('탭이 숨겨져 있으면 묻지 않고 다시 보이면 한 번만 묻는다', async () => {
     const first = view(dataWith([running('ex-1', [])]), 's1');
-    expect(TRAIL_LIVE_JS).toContain('document.hidden?Promise.resolve():T.poll()');
+    expect(BLICK_LIVE_JS).toContain('document.hidden?Promise.resolve():T.poll()');
     const { window, doc, asked } = open(first.page, []);
     Object.defineProperty(doc, 'hidden', { configurable: true, get: () => false });
     doc.dispatchEvent(new window.Event('visibilitychange'));

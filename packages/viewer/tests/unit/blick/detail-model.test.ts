@@ -3,10 +3,10 @@ import type { ExecuteSession } from '#core/core/types.js';
 import {
   buildExecuteDetail,
   buildFileTree,
-  buildTrailDetails,
-} from '#viewer/trail/detail-model.js';
-import { buildTrailList } from '#viewer/trail/list-model.js';
-import { readExecuteActivity } from '#viewer/trail/store.js';
+  buildBlickDetails,
+} from '#viewer/blick/detail-model.js';
+import { buildBlickList } from '#viewer/blick/list-model.js';
+import { readExecuteActivity } from '#viewer/blick/store.js';
 import {
   REPO_A,
   NOW,
@@ -165,7 +165,7 @@ describe('buildExecuteDetail', () => {
   });
 });
 
-describe('buildTrailDetails', () => {
+describe('buildBlickDetails', () => {
   it('목록 행마다 상세를 하나씩 만든다', () => {
     const spec = makeSpec('sp-alone');
     const data = {
@@ -174,8 +174,8 @@ describe('buildTrailDetails', () => {
       specs: [{ spec, origin: REPO_A, generatedAt: minutesAgo(2) }],
       interviews: [makeInterview('iv-1', { origin: REPO_A })],
     };
-    const list = buildTrailList(data, { now: NOW });
-    const details = buildTrailDetails(data, list);
+    const list = buildBlickList(data, { now: NOW });
+    const details = buildBlickDetails(data, list);
     expect(details.map((d) => d.id)).toEqual(list.rows.map((r) => r.id));
     const specDetail = details.find((d) => d.id === 'sp-alone')!;
     expect(specDetail.cards).toEqual([]);
@@ -197,10 +197,10 @@ describe('buildTrailDetails', () => {
       executionPlan: plan,
     });
     const data = { ...emptyData(), executes: [e] };
-    const list = buildTrailList(data, { now: NOW });
-    let details: ReturnType<typeof buildTrailDetails> = [];
+    const list = buildBlickList(data, { now: NOW });
+    let details: ReturnType<typeof buildBlickDetails> = [];
     expect(() => {
-      details = buildTrailDetails(data, list);
+      details = buildBlickDetails(data, list);
     }).not.toThrow();
     const cards = details.find((d) => d.id === 'ex-cycle')!.cards;
     expect(cards).toHaveLength(2);

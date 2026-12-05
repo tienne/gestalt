@@ -3,17 +3,17 @@ import { Window } from 'happy-dom';
 import type { ExecuteSession } from '#core/core/types.js';
 import { SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
-import { CARD_H, CARD_W, ZOOM_MIN, buildTrailDetails } from '#viewer/trail/detail-model.js';
-import { buildTrailList } from '#viewer/trail/list-model.js';
-import { renderTrailPage } from '#viewer/trail/page.js';
-import { TRAIL_CSS } from '#viewer/trail/css.js';
+import { CARD_H, CARD_W, ZOOM_MIN, buildBlickDetails } from '#viewer/blick/detail-model.js';
+import { buildBlickList } from '#viewer/blick/list-model.js';
+import { renderBlickPage } from '#viewer/blick/page.js';
+import { BLICK_CSS } from '#viewer/blick/css.js';
 import {
-  TRAIL_CAMERA_JS,
-  TRAIL_DETAIL_JS,
-  TRAIL_LIST_JS,
-  TRAIL_PAN_PX,
-} from '#viewer/trail/client.js';
-import type { TrailData } from '#viewer/trail/store.js';
+  BLICK_CAMERA_JS,
+  BLICK_DETAIL_JS,
+  BLICK_LIST_JS,
+  BLICK_PAN_PX,
+} from '#viewer/blick/client.js';
+import type { BlickData } from '#viewer/blick/store.js';
 import { NOW, REPO_A, emptyData, makeExecute, makeSpec, threeGroupPlan } from './fixtures.js';
 
 interface Cam {
@@ -45,9 +45,9 @@ function execute(done: string[], next: string[], over: Partial<ExecuteSession> =
   });
 }
 
-function page(data: TrailData): string {
-  const list = buildTrailList(data, { now: NOW });
-  return renderTrailPage(list, { details: buildTrailDetails(data, list) });
+function page(data: BlickData): string {
+  const list = buildBlickList(data, { now: NOW });
+  return renderBlickPage(list, { details: buildBlickDetails(data, list) });
 }
 
 function open(html: string) {
@@ -60,17 +60,17 @@ function open(html: string) {
   });
   windows.push(window);
   window.document.write(html.replace(/<script>[\s\S]*?<\/script>/g, ''));
-  window.eval(TRAIL_LIST_JS);
-  window.eval(TRAIL_DETAIL_JS);
-  window.eval(TRAIL_CAMERA_JS);
-  const T = (window as unknown as { gestaltTrail: Cam }).gestaltTrail;
+  window.eval(BLICK_LIST_JS);
+  window.eval(BLICK_DETAIL_JS);
+  window.eval(BLICK_CAMERA_JS);
+  const T = (window as unknown as { gestaltBlick: Cam }).gestaltBlick;
   const doc = window.document;
   const go = (hash: string) => {
     window.location.hash = hash;
     T.route();
   };
-  const canvas = () => doc.querySelector<HTMLElement>('#trail-detail .trail-canvas')!;
-  const world = () => doc.querySelector<HTMLElement>('#trail-detail .trail-world')!;
+  const canvas = () => doc.querySelector<HTMLElement>('#blick-detail .blick-canvas')!;
+  const world = () => doc.querySelector<HTMLElement>('#blick-detail .blick-world')!;
   const cam = () => {
     const m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(
       world().style.transform,
@@ -78,7 +78,7 @@ function open(html: string) {
     return m ? { x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) } : null;
   };
   const press = (key: string) =>
-    doc.querySelector<HTMLElement>(`#trail-detail [data-cam="${key}"]`)!.click();
+    doc.querySelector<HTMLElement>(`#blick-detail [data-cam="${key}"]`)!.click();
   const resize = (w: number, h: number) => {
     Object.defineProperty(canvas(), 'clientWidth', { configurable: true, value: w });
     Object.defineProperty(canvas(), 'clientHeight', { configurable: true, value: h });
@@ -102,7 +102,7 @@ describe('캔버스 카메라', () => {
     v.go('#s/ex-1');
     v.resize(320, 200);
     v.press('fit');
-    const active = v.doc.querySelector<HTMLElement>('#trail-detail .trail-card.is-active')!;
+    const active = v.doc.querySelector<HTMLElement>('#blick-detail .blick-card.is-active')!;
     const cx = parseFloat(active.style.left) + CARD_W / 2;
     const cy = parseFloat(active.style.top) + CARD_H / 2;
     const c = v.cam()!;
@@ -118,7 +118,7 @@ describe('캔버스 카메라', () => {
     for (let i = 0; i < 20; i++) v.press('out');
     expect(v.cam()!.z).toBe(ZOOM_MIN);
     v.window.document
-      .querySelector('#trail-detail .trail-canvas')!
+      .querySelector('#blick-detail .blick-canvas')!
       .dispatchEvent(
         Object.defineProperty(
           new v.window.WheelEvent('wheel', { bubbles: true, deltaY: 120 }),
@@ -167,8 +167,8 @@ describe('캔버스 카메라', () => {
     expect(key('ArrowRight').defaultPrevented).toBe(true);
     key('ArrowDown');
     const moved = v.cam()!;
-    expect(moved.x).toBe(before.x - TRAIL_PAN_PX);
-    expect(moved.y).toBe(before.y - TRAIL_PAN_PX);
+    expect(moved.x).toBe(before.x - BLICK_PAN_PX);
+    expect(moved.y).toBe(before.y - BLICK_PAN_PX);
     expect(v.canvas().getAttribute('data-follow')).toBe('false');
     key('+');
     expect(v.cam()!.z).toBeCloseTo(1.2, 5);
@@ -182,9 +182,9 @@ describe('캔버스 카메라', () => {
     v.go('#s/ex-1');
     v.resize(320, 200);
     v.press('fit');
-    const heads = [...v.doc.querySelectorAll<HTMLElement>('#trail-detail .trail-card-head')];
+    const heads = [...v.doc.querySelectorAll<HTMLElement>('#blick-detail .blick-card-head')];
     const inView = (el: HTMLElement) => {
-      const card = el.closest<HTMLElement>('.trail-card')!;
+      const card = el.closest<HTMLElement>('.blick-card')!;
       const c = v.cam()!;
       const l = c.x + parseFloat(card.style.left) * c.z;
       const t = c.y + parseFloat(card.style.top) * c.z;
@@ -215,7 +215,7 @@ describe('캔버스 카메라', () => {
       Object.defineProperty(proto, name, {
         configurable: true,
         get(this: HTMLElement) {
-          return this.classList.contains('trail-canvas') ? value : 0;
+          return this.classList.contains('blick-canvas') ? value : 0;
         },
       });
     }
@@ -224,7 +224,7 @@ describe('캔버스 카메라', () => {
       v.go('#s/ex-1');
       const outside = () => {
         const c = v.cam()!;
-        return [...v.doc.querySelectorAll<HTMLElement>('#trail-detail .trail-card')].find(
+        return [...v.doc.querySelectorAll<HTMLElement>('#blick-detail .blick-card')].find(
           (card) => {
             const l = c.x + parseFloat(card.style.left) * c.z;
             const t = c.y + parseFloat(card.style.top) * c.z;
@@ -313,7 +313,7 @@ describe('캔버스 카메라', () => {
       Object.defineProperty(proto, name, {
         configurable: true,
         get(this: HTMLElement) {
-          return this.classList.contains('trail-canvas') ? value : 0;
+          return this.classList.contains('blick-canvas') ? value : 0;
         },
       });
     size('clientWidth', 320);
@@ -324,8 +324,8 @@ describe('캔버스 카메라', () => {
 
     const after = page({ ...emptyData(), executes: [execute(['t1', 't2', 't3'], ['t4'])] });
     const fresh = new v.window.DOMParser().parseFromString(after, 'text/html');
-    v.doc.getElementById('trail-templates')!.innerHTML =
-      fresh.getElementById('trail-templates')!.innerHTML;
+    v.doc.getElementById('blick-templates')!.innerHTML =
+      fresh.getElementById('blick-templates')!.innerHTML;
     v.T.showDetail('ex-1', true);
     const next = v.cam()!;
     expect(next.x).toBeLessThan(first.x);
@@ -334,22 +334,22 @@ describe('캔버스 카메라', () => {
   });
 
   it('카메라 이동은 motion-slow를 쓰고 카메라 전용 토큰은 없다', () => {
-    expect(TRAIL_CSS).toContain(
-      '.trail-canvas.is-follow .trail-world{transition:transform var(--gestalt-motion-slow)',
+    expect(BLICK_CSS).toContain(
+      '.blick-canvas.is-follow .blick-world{transition:transform var(--gestalt-motion-slow)',
     );
-    expect(TRAIL_CSS).not.toMatch(/--gestalt-motion-camera|--gestalt-camera/);
+    expect(BLICK_CSS).not.toMatch(/--gestalt-motion-camera|--gestalt-camera/);
   });
 });
 
 describe('계속 도는 애니메이션', () => {
   const infiniteSelectors = () =>
-    [UI_CSS, SHARED_COMPONENT_CSS, VISUAL_CSS, TRAIL_CSS]
+    [UI_CSS, SHARED_COMPONENT_CSS, VISUAL_CSS, BLICK_CSS]
       .join('')
       .split('}')
       .filter((rule) => /animation:[^;]*infinite/.test(rule))
       .map((rule) => rule.slice(0, rule.indexOf('{')).trim());
 
-  it('trail이 싣는 CSS에서 계속 도는 건 vs-activity와 쓰지 않는 vs-edge-dot뿐이다', () => {
+  it('blick이 싣는 CSS에서 계속 도는 건 vs-activity와 쓰지 않는 vs-edge-dot뿐이다', () => {
     expect(infiniteSelectors().sort()).toEqual(['.vs-activity', '.vs-edge-dot']);
   });
 
@@ -360,7 +360,7 @@ describe('계속 도는 애니메이션', () => {
   }
 
   it('목록, 실행 중 상세, 평가 중 상세 화면마다 하나를 넘지 않는다. 카드를 다 펼쳐도 같다', () => {
-    const data: TrailData = {
+    const data: BlickData = {
       ...emptyData(),
       executes: [
         execute(['t1', 't2'], ['t3']),
@@ -377,7 +377,7 @@ describe('계속 도는 애니메이션', () => {
     expect(visibleSpinners(v.doc)).toBeLessThanOrEqual(1);
     for (const id of ['ex-1', 'ex-eval']) {
       v.go(`#s/${id}`);
-      for (const head of v.doc.querySelectorAll<HTMLElement>('#trail-detail [data-toggle]')) {
+      for (const head of v.doc.querySelectorAll<HTMLElement>('#blick-detail [data-toggle]')) {
         head.click();
       }
       expect(visibleSpinners(v.doc)).toBe(1);

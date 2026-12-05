@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CACHE_MAX_ENTRIES } from '#core/utils/session-origin.js';
 import {
-  buildTrailList,
+  buildBlickList,
   cachedRepoResolver,
   defaultResolveRepo,
   STALE_AFTER_MS,
-} from '#viewer/trail/list-model.js';
-import { ROLE_BY_STATE, roleTextVar } from '#viewer/trail/status.js';
+} from '#viewer/blick/list-model.js';
+import { ROLE_BY_STATE, roleTextVar } from '#viewer/blick/status.js';
 import {
   emptyData,
   makeExecute,
@@ -26,7 +26,7 @@ import {
 
 const noGit = () => undefined;
 
-describe('buildTrailList — 행 합치기', () => {
+describe('buildBlickList — 행 합치기', () => {
   it('실행 세션과 그 스펙, 인터뷰를 한 행으로 합친다', () => {
     const interview = makeInterview('iv-1');
     const spec = makeSpec('sp-1', { interviewSessionId: 'iv-1' });
@@ -35,7 +35,7 @@ describe('buildTrailList — 행 합치기', () => {
       interviews: [interview],
       specs: [makeSpecRecord(spec)],
     };
-    const list = buildTrailList(data, { now: NOW, resolveRepo: noGit });
+    const list = buildBlickList(data, { now: NOW, resolveRepo: noGit });
     expect(list.rows).toHaveLength(1);
     const row = list.rows[0]!;
     expect(row).toMatchObject({
@@ -53,7 +53,7 @@ describe('buildTrailList — 행 합치기', () => {
     const iv = makeInterview('iv-2', { status: 'in_progress', updatedAt: minutesAgo(1) });
     const spec = makeSpec('sp-2');
     const data = { executes: [], interviews: [iv], specs: [makeSpecRecord(spec)] };
-    const list = buildTrailList(data, { now: NOW, resolveRepo: noGit });
+    const list = buildBlickList(data, { now: NOW, resolveRepo: noGit });
     const byId = new Map(list.rows.map((r) => [r.id, r]));
     expect(byId.get('sp-2')).toMatchObject({ kind: 'spec', entrySkill: 'spec' });
     expect(byId.get('sp-2')!.phases).toEqual(['', 'done', '', '', '']);
@@ -72,14 +72,14 @@ describe('buildTrailList — 행 합치기', () => {
       executes: [makeExecute('ex-3', spec)],
       specs: [makeSpecRecord(spec)],
     };
-    const row = buildTrailList(data, { now: NOW, resolveRepo: noGit }).rows[0]!;
+    const row = buildBlickList(data, { now: NOW, resolveRepo: noGit }).rows[0]!;
     expect(row.entrySkill).toBe('execute');
     expect(row.phases[0]).toBe('');
     expect(row.interviewId).toBeUndefined();
   });
 });
 
-describe('buildTrailList — 묶음과 필터 개수', () => {
+describe('buildBlickList — 묶음과 필터 개수', () => {
   const spec = (id: string) => makeSpec(id);
   const data = {
     executes: [
@@ -94,7 +94,7 @@ describe('buildTrailList — 묶음과 필터 개수', () => {
     interviews: [],
     specs: [],
   };
-  const list = buildTrailList(data, { now: NOW, resolveRepo: noGit });
+  const list = buildBlickList(data, { now: NOW, resolveRepo: noGit });
 
   it('진행 중, 사람 판단 대기, 최근 순서로 묶고 묶음 행 수를 센다', () => {
     expect(list.groups.map((g) => [g.key, g.rows.length])).toEqual([
@@ -121,7 +121,7 @@ describe('buildTrailList — 묶음과 필터 개수', () => {
       terminationReason: 'human_escalation',
       evaluationResult: { verifications: [], overallScore: 0.4 } as never,
     });
-    const row = buildTrailList(
+    const row = buildBlickList(
       { ...emptyData(), executes: [ended] },
       { now: NOW, resolveRepo: noGit },
     ).rows[0]!;
@@ -134,7 +134,7 @@ describe('buildTrailList — 묶음과 필터 개수', () => {
   });
 
   it('행이 없는 묶음은 뺀다', () => {
-    const only = buildTrailList(
+    const only = buildBlickList(
       { ...emptyData(), executes: [makeExecute('x', spec('s9'), { status: 'completed' })] },
       { now: NOW, resolveRepo: noGit },
     );
@@ -142,7 +142,7 @@ describe('buildTrailList — 묶음과 필터 개수', () => {
   });
 });
 
-describe('buildTrailList — 레포 필터', () => {
+describe('buildBlickList — 레포 필터', () => {
   const a = makeSpec('sp-a');
   const b = makeSpec('sp-b');
   const data = {
@@ -156,14 +156,14 @@ describe('buildTrailList — 레포 필터', () => {
   };
 
   it('현재 레포를 주면 그 레포 행만 남기고 나머지 수를 센다', () => {
-    const list = buildTrailList(data, { repoRoot: REPO_A.repoRoot, now: NOW, resolveRepo: noGit });
+    const list = buildBlickList(data, { repoRoot: REPO_A.repoRoot, now: NOW, resolveRepo: noGit });
     expect(list.rows.map((r) => r.id)).toEqual(['ex-a']);
     expect(list.hiddenCount).toBe(2);
     expect(list.repoRoot).toBe(REPO_A.repoRoot);
   });
 
   it('레포를 주지 않으면 전부 남긴다', () => {
-    const list = buildTrailList(data, { now: NOW, resolveRepo: noGit });
+    const list = buildBlickList(data, { now: NOW, resolveRepo: noGit });
     expect(list.rows.map((r) => r.id).sort()).toEqual(['ex-a', 'ex-b', 'ex-old']);
     expect(list.hiddenCount).toBe(0);
   });
@@ -172,7 +172,7 @@ describe('buildTrailList — 레포 필터', () => {
     const old = makeExecute('ex-guess', makeSpec('sp-g'), {
       targetRepository: { name: 'repo-a', root: '/work/repo-a-wt/other' },
     });
-    const list = buildTrailList(
+    const list = buildBlickList(
       { ...emptyData(), executes: [old] },
       { repoRoot: REPO_A.repoRoot, now: NOW, resolveRepo: () => REPO_A.repoRoot },
     );
@@ -181,7 +181,7 @@ describe('buildTrailList — 레포 필터', () => {
   });
 
   it('추정할 단서도 없으면 레포 미상으로 두고 origin이 비어 있다', () => {
-    const row = buildTrailList(data, { now: NOW, resolveRepo: noGit }).rows.find(
+    const row = buildBlickList(data, { now: NOW, resolveRepo: noGit }).rows.find(
       (r) => r.id === 'ex-old',
     )!;
     expect(row.repoRoot).toBeUndefined();
@@ -189,7 +189,7 @@ describe('buildTrailList — 레포 필터', () => {
   });
 });
 
-describe('buildTrailList — 상태 역할', () => {
+describe('buildBlickList — 상태 역할', () => {
   it('다섯 상태가 PIPELINE_STATUS_ROLE의 역할로 이어진다', () => {
     const spec = (id: string) => makeSpec(id);
     const data = {
@@ -203,7 +203,7 @@ describe('buildTrailList — 상태 역할', () => {
       specs: [makeSpecRecord(spec('idle'))],
     };
     const rows = new Map(
-      buildTrailList(data, { now: NOW, resolveRepo: noGit }).rows.map((r) => [r.id, r]),
+      buildBlickList(data, { now: NOW, resolveRepo: noGit }).rows.map((r) => [r.id, r]),
     );
     const roles = Object.fromEntries(
       ['running', 'gate', 'done', 'failed', 'idle'].map((id) => [
@@ -225,7 +225,7 @@ describe('buildTrailList — 상태 역할', () => {
     const stale = makeExecute('ex-stale', spec, {
       updatedAt: new Date(NOW - STALE_AFTER_MS - 60_000).toISOString(),
     });
-    const list = buildTrailList(
+    const list = buildBlickList(
       { ...emptyData(), executes: [stale] },
       { now: NOW, resolveRepo: noGit },
     );
@@ -237,7 +237,7 @@ describe('buildTrailList — 상태 역할', () => {
 describe('레포 resolver', () => {
   it('.git이 있는 절대 경로가 아니면 git을 부르지 않고 비워 둔다', () => {
     expect(defaultResolveRepo('relative/repo')).toBeUndefined();
-    const plain = resolve(`.gestalt-test/trail-no-git-${randomUUID()}`);
+    const plain = resolve(`.gestalt-test/blick-no-git-${randomUUID()}`);
     mkdirSync(plain, { recursive: true });
     try {
       expect(defaultResolveRepo(plain)).toBeUndefined();
@@ -275,7 +275,7 @@ describe('레포 resolver', () => {
   });
 
   describe('git 워크트리', () => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'trail-wt-')));
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'blick-wt-')));
     afterAll(() => rmSync(base, { recursive: true, force: true }));
 
     it('.git이 파일인 워크트리 경로도 메인 레포로 묶는다', () => {

@@ -12,11 +12,11 @@ import {
   executePhases,
   executeStatusKey,
   type PhaseMark,
-  type TrailList,
-  type TrailRow,
+  type BlickList,
+  type BlickRow,
 } from './list-model.js';
-import { ROLE_BY_STATE, type TrailState } from './status.js';
-import type { ExecuteActivity, TrailData } from './store.js';
+import { ROLE_BY_STATE, type BlickState } from './status.js';
+import type { ExecuteActivity, BlickData } from './store.js';
 
 export interface DetailPill {
   key: string;
@@ -29,7 +29,7 @@ export interface DetailPill {
 export interface DetailTask {
   taskId: string;
   title: string;
-  state: TrailState;
+  state: BlickState;
   /** sub_tasks_spawned로 생긴 태스크 */
   spawned: boolean;
   /** Evolve가 다시 실행시킨 세대. 처음 실행분은 비어 있다 */
@@ -41,7 +41,7 @@ export interface DetailCard {
   name: string;
   domain: string;
   principle: 'figure' | 'ground';
-  state: TrailState;
+  state: BlickState;
   /** 지금 고치는 태스크가 이 카드에 있다. 계속 도는 링은 이 카드에만 준다 */
   active: boolean;
   done: number;
@@ -72,11 +72,11 @@ export interface DetailActivity {
   scoreRole: StatusRole;
 }
 
-export interface TrailDetail {
+export interface BlickDetail {
   id: string;
   title: string;
   statusKey: string;
-  state: TrailState;
+  state: BlickState;
   pills: DetailPill[];
   cards: DetailCard[];
   edges: DetailEdge[];
@@ -102,7 +102,7 @@ const GAP_X = 72;
 const GAP_Y = 32;
 
 /** 목록 행마다 상세를 만든다. 실행이 없는 행은 알약과 활동 패널만 채운다 */
-export function buildTrailDetails(data: TrailData, list: TrailList): TrailDetail[] {
+export function buildBlickDetails(data: BlickData, list: BlickList): BlickDetail[] {
   const executeById = new Map(data.executes.map((e) => [e.sessionId, e]));
   const specById = new Map(data.specs.map((s) => [s.spec.metadata.specId, s]));
   const interviewById = new Map(data.interviews.map((i) => [i.sessionId, i]));
@@ -117,11 +117,11 @@ export function buildTrailDetails(data: TrailData, list: TrailList): TrailDetail
 }
 
 export function buildExecuteDetail(
-  row: Pick<TrailRow, 'id' | 'title' | 'statusKey' | 'state' | 'origin' | 'updatedAt'>,
+  row: Pick<BlickRow, 'id' | 'title' | 'statusKey' | 'state' | 'origin' | 'updatedAt'>,
   execute: ExecuteSession,
   interview: InterviewSession | undefined,
   activity: ExecuteActivity | undefined,
-): TrailDetail {
+): BlickDetail {
   const plan = execute.executionPlan;
   const groups = plan?.taskGroups ?? [];
   const taskById = new Map((plan?.atomicTasks ?? []).map((t) => [t.taskId, t]));
@@ -144,7 +144,7 @@ export function buildExecuteDetail(
   const groupOfTask = new Map<string, string>();
   for (const g of groups) for (const id of g.taskIds) groupOfTask.set(id, g.groupId);
 
-  const taskState = (taskId: string, subStatus?: string): TrailState => {
+  const taskState = (taskId: string, subStatus?: string): BlickState => {
     const result = resultById.get(taskId);
     if (result?.status === 'completed' || subStatus === 'completed') return 'done';
     if (result?.status === 'failed' || subStatus === 'failed') return 'failed';
@@ -263,10 +263,10 @@ export function buildExecuteDetail(
 
 /** 실행 전인 스펙 행이나 인터뷰만 있는 행 */
 function buildSummaryDetail(
-  row: TrailRow,
+  row: BlickRow,
   spec: SpecRecord | undefined,
   interview: InterviewSession | undefined,
-): TrailDetail {
+): BlickDetail {
   const resolution = interview?.resolutionScore?.overall ?? spec?.spec.metadata.resolutionScore;
   const textInput = spec?.spec.metadata.interviewSessionId === TEXT_INPUT_SESSION_ID;
   const metrics = [
@@ -304,7 +304,7 @@ function buildSummaryDetail(
   };
 }
 
-function cardState(tasks: DetailTask[], live: boolean): TrailState {
+function cardState(tasks: DetailTask[], live: boolean): BlickState {
   if (tasks.some((t) => t.state === 'running')) return 'running';
   if (tasks.some((t) => t.state === 'failed')) return 'failed';
   if (tasks.length > 0 && tasks.every((t) => t.state === 'done')) return 'done';
@@ -402,6 +402,6 @@ export function buildFileTree(paths: string[]): FileNode[] {
 }
 
 /** 상태 역할 표 확인용. 카드와 행의 색 역할은 상태에서만 나온다 */
-export function detailRole(state: TrailState): StatusRole {
+export function detailRole(state: BlickState): StatusRole {
   return ROLE_BY_STATE[state];
 }

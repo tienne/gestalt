@@ -1,8 +1,8 @@
 import type { StatusRole } from '#design-system/theme/status.js';
 import { uiAttrs } from '#design-system/ui/contract.js';
 import { esc, finite, shortId, stampLabel } from './html.js';
-import { FILTERS, PHASES, type PhaseMark, type TrailList, type TrailRow } from './list-model.js';
-import { ROLE_BY_STATE, STATE_LABEL, type TrailState } from './status.js';
+import { FILTERS, PHASES, type PhaseMark, type BlickList, type BlickRow } from './list-model.js';
+import { ROLE_BY_STATE, STATE_LABEL, type BlickState } from './status.js';
 
 export const LIST_COLUMNS = ['상태', '세션', '단계', '지금', '점수', '워크트리', '갱신'] as const;
 
@@ -24,16 +24,16 @@ const PHASE_WORD: Record<PhaseMark, string> = {
 };
 
 /** 상태 아이콘. 색만으로 가르지 않게 모양을 다르게 두고 스크린 리더용 글자를 붙인다 */
-export function stateIcon(state: TrailState, stale: boolean, attrs = ''): string {
+export function stateIcon(state: BlickState, stale: boolean, attrs = ''): string {
   const label = stale ? '멈춤' : STATE_LABEL[state];
-  const shape: Record<TrailState, string> = {
+  const shape: Record<BlickState, string> = {
     running: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>',
     gate: '<span aria-hidden="true">!</span>',
     done: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5l2.5 2.5L12 5.5"/></svg>',
     failed: '<span aria-hidden="true">×</span>',
     idle: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>',
   };
-  return `<span class="trail-icon is-${esc(state)}"${attrs} title="${esc(label)}">${shape[state]}<span class="sr-only">${esc(label)}</span></span>`;
+  return `<span class="blick-icon is-${esc(state)}"${attrs} title="${esc(label)}">${shape[state]}<span class="sr-only">${esc(label)}</span></span>`;
 }
 
 export function phaseStrip(phases: PhaseMark[]): string {
@@ -47,39 +47,39 @@ export function phaseStrip(phases: PhaseMark[]): string {
       `<span aria-hidden="true">${esc(p.key)}</span><span class="sr-only">${word}</span></li>`
     );
   }).join('');
-  return `<ol class="trail-ms"${uiAttrs('steps', 'root')} aria-label="단계">${items}</ol>`;
+  return `<ol class="blick-ms"${uiAttrs('steps', 'root')} aria-label="단계">${items}</ol>`;
 }
 
 function roleClass(role: StatusRole): string {
-  return `trail-role-${role}`;
+  return `blick-role-${role}`;
 }
 
-export function renderListRow(row: TrailRow): string {
+export function renderListRow(row: BlickRow): string {
   const role = ROLE_BY_STATE[row.state];
   const branch = row.origin.branch;
   const worktree = branch
-    ? `<span class="trail-wt" title="${esc(row.origin.worktreePath ?? '')}">${esc(branch)}</span>`
-    : '<span class="trail-wt is-empty" title="레포 정보 없음">—</span>';
+    ? `<span class="blick-wt" title="${esc(row.origin.worktreePath ?? '')}">${esc(branch)}</span>`
+    : '<span class="blick-wt is-empty" title="레포 정보 없음">—</span>';
   return (
-    `<tr class="trail-row" data-id="${esc(row.id)}" data-state="${esc(row.state)}" data-role="${esc(role)}" data-kind="${esc(row.kind)}">` +
-    `<td class="trail-c-icon">${stateIcon(row.state, row.stale)}</td>` +
-    `<td class="trail-c-title"><a class="trail-link" href="#s/${encodeURIComponent(row.id)}">${esc(row.title || '(제목 없음)')}</a>` +
+    `<tr class="blick-row" data-id="${esc(row.id)}" data-state="${esc(row.state)}" data-role="${esc(role)}" data-kind="${esc(row.kind)}">` +
+    `<td class="blick-c-icon">${stateIcon(row.state, row.stale)}</td>` +
+    `<td class="blick-c-title"><a class="blick-link" href="#s/${encodeURIComponent(row.id)}">${esc(row.title || '(제목 없음)')}</a>` +
     `<small><em>${esc(row.entrySkill)}</em><span title="${esc(row.id)}">${esc(shortId(row.id))}</span></small></td>` +
-    `<td class="trail-c-phase">${phaseStrip(row.phases)}</td>` +
-    `<td class="trail-c-now"><span class="vs-badge vs-badge-${esc(row.nowRole)}">${esc(row.nowCode)}</span><span class="trail-now-detail">${esc(row.nowDetail)}</span></td>` +
-    `<td class="trail-c-score ${esc(roleClass(row.scoreRole))}">${esc(row.score)}</td>` +
-    `<td class="trail-c-wt">${worktree}</td>` +
-    `<td class="trail-c-ago"><time${uiAttrs('ago', 'root')} datetime="${esc(row.updatedAt)}">${esc(stampLabel(row.updatedAt))}</time></td>` +
+    `<td class="blick-c-phase">${phaseStrip(row.phases)}</td>` +
+    `<td class="blick-c-now"><span class="vs-badge vs-badge-${esc(row.nowRole)}">${esc(row.nowCode)}</span><span class="blick-now-detail">${esc(row.nowDetail)}</span></td>` +
+    `<td class="blick-c-score ${esc(roleClass(row.scoreRole))}">${esc(row.score)}</td>` +
+    `<td class="blick-c-wt">${worktree}</td>` +
+    `<td class="blick-c-ago"><time${uiAttrs('ago', 'root')} datetime="${esc(row.updatedAt)}">${esc(stampLabel(row.updatedAt))}</time></td>` +
     '</tr>'
   );
 }
 
-function filterChips(list: TrailList): string {
+function filterChips(list: BlickList): string {
   const chips = FILTERS.map(
     (f) =>
-      `<button type="button" class="trail-chip"${uiAttrs('button', 'root', { state: f.key === 'all' ? 'on' : 'off', variant: 'quiet' })} data-filter="${esc(f.key)}" aria-pressed="${f.key === 'all'}">${esc(f.label)}<b class="trail-chip-count">${finite(list.counts[f.key])}</b></button>`,
+      `<button type="button" class="blick-chip"${uiAttrs('button', 'root', { state: f.key === 'all' ? 'on' : 'off', variant: 'quiet' })} data-filter="${esc(f.key)}" aria-pressed="${f.key === 'all'}">${esc(f.label)}<b class="blick-chip-count">${finite(list.counts[f.key])}</b></button>`,
   ).join('');
-  return `<div class="trail-filters" role="group" aria-label="상태로 거르기">${chips}</div>`;
+  return `<div class="blick-filters" role="group" aria-label="상태로 거르기">${chips}</div>`;
 }
 
 export interface ListSectionOptions {
@@ -88,36 +88,36 @@ export interface ListSectionOptions {
 }
 
 /** 목록 화면 본문. 필터 칩과 7열 표, 빈 목록 안내까지 */
-export function renderListSection(list: TrailList, opts: ListSectionOptions = {}): string {
+export function renderListSection(list: BlickList, opts: ListSectionOptions = {}): string {
   const notice =
     list.hiddenCount > 0
-      ? `<p class="trail-notice">다른 레포 세션 ${list.hiddenCount}개는 숨겼어요. <code>gestalt trail --all</code>로 전부 볼 수 있어요.</p>`
+      ? `<p class="blick-notice">다른 레포 세션 ${list.hiddenCount}개는 숨겼어요. <code>gestalt blick --all</code>로 전부 볼 수 있어요.</p>`
       : '';
   if (list.rows.length === 0) {
     const why = opts.missingDb
       ? `아직 기록된 세션이 없어요. <code>${esc(opts.missingDb)}</code> 파일이 없어요.`
       : '이 레포에서 기록된 세션이 없어요.';
-    return `<section id="trail-list" class="trail-list" data-empty="true"><div${uiAttrs('empty', 'root')}>${why}</div>${notice}</section>`;
+    return `<section id="blick-list" class="blick-list" data-empty="true"><div${uiAttrs('empty', 'root')}>${why}</div>${notice}</section>`;
   }
   const head = LIST_COLUMNS.map(
     (c, i) =>
-      `<th scope="col"${i === 0 ? ' class="trail-c-icon"' : ''}>${i === 0 ? `<span class="sr-only">${esc(c)}</span>` : esc(c)}</th>`,
+      `<th scope="col"${i === 0 ? ' class="blick-c-icon"' : ''}>${i === 0 ? `<span class="sr-only">${esc(c)}</span>` : esc(c)}</th>`,
   ).join('');
   const bodies = list.groups
     .map((g) => {
       const spinner =
         g.key === 'running' ? '<span class="vs-activity" aria-hidden="true"></span>' : '';
       return (
-        `<tbody class="trail-group" data-group="${esc(g.key)}">` +
-        `<tr class="trail-group-head"><th colspan="${LIST_COLUMNS.length}" scope="rowgroup">${spinner}${esc(g.label)}<span class="trail-count">${g.rows.length}</span></th></tr>` +
+        `<tbody class="blick-group" data-group="${esc(g.key)}">` +
+        `<tr class="blick-group-head"><th colspan="${LIST_COLUMNS.length}" scope="rowgroup">${spinner}${esc(g.label)}<span class="blick-count">${g.rows.length}</span></th></tr>` +
         g.rows.map(renderListRow).join('') +
         '</tbody>'
       );
     })
     .join('');
   return (
-    `<section id="trail-list" class="trail-list">${filterChips(list)}${notice}` +
+    `<section id="blick-list" class="blick-list">${filterChips(list)}${notice}` +
     // 좁은 폭에서 표만 가로로 밀리게 감싼다. 실시간 갱신이 section째 갈아 끼우므로 래퍼는 section 안에 둔다
-    `<div class="trail-table-wrap" tabindex="0" role="region" aria-label="세션 목록"><table class="vs-table trail-table"><thead><tr>${head}</tr></thead>${bodies}</table></div></section>`
+    `<div class="blick-table-wrap" tabindex="0" role="region" aria-label="세션 목록"><table class="vs-table blick-table"><thead><tr>${head}</tr></thead>${bodies}</table></div></section>`
   );
 }

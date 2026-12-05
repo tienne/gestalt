@@ -158,7 +158,7 @@ export const MOTIONS: MotionSpec[] = [
     replay:
       '1.2초 주기로 끊김 없이 반복한다. 한 화면에 하나만 돌고 진행 중인 대상이 여럿이면 사용자가 보는 대상만 돌고 나머지는 멈춘 기호로 그린다. motion-live 새 행 하이라이트와 겹치면 하이라이트가 끝난 뒤 돈다',
     timing: { duration: '--gestalt-motion-activity', easing: '--gestalt-ease-linear' },
-    existing: ['실행 흐름 뷰어(trail)의 진행 중 묶음 제목과 지금 고치는 카드 배지, 진행 중 알약'],
+    existing: ['실행 흐름 뷰어(blick)의 진행 중 묶음 제목과 지금 고치는 카드 배지, 진행 중 알약'],
   },
 ];
 
