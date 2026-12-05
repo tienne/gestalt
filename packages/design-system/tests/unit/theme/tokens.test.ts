@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { defaultThemeCss } from '#design-system/theme/css.js';
 import { digestThemeCss } from '#design-system/theme/theme-color.js';
-import { contrastRatio, onFillColor, resolveColorTheme } from '#design-system/theme/color.js';
+import {
+  COLOR_CATALOG,
+  contrastRatio,
+  onFillColor,
+  resolveColorTheme,
+} from '#design-system/theme/color.js';
 import {
   COMPONENT_TOKENS,
   DESIGN_TOKEN_CSS_VARS,
@@ -108,10 +113,18 @@ describe('새 색 역할', () => {
   it('CONTRAST_RULES에 기준이 걸려 있고 모든 테마가 통과한다', () => {
     const find = (role: string, on: string) =>
       CONTRAST_RULES.find((r) => r.role === role && r.on.includes(on))?.min;
-    expect(find('border-strong', 'background')).toBe(3);
-    expect(find('focus', 'surface')).toBe(3);
-    expect(find('text', 'surface-raised')).toBe(4.5);
-    expect(find('text-muted', 'surface-raised')).toBe(4.5);
+    for (const on of ['surface-0', 'surface-1', 'surface-2', 'surface-3']) {
+      expect(find('line-strong', on), on).toBe(3);
+      expect(find('focus', on), on).toBe(3);
+      expect(find('text-primary', on), on).toBe(4.5);
+      expect(find('text-secondary', on), on).toBe(4.5);
+      expect(find('text-tertiary', on), on).toBe(COLOR_CATALOG.ladder.floors.tertiary);
+      expect(find('text-disabled', on), on).toBe(COLOR_CATALOG.ladder.floors.disabled);
+      expect(find('accent-text', on), on).toBe(4.5);
+      expect(find('accent-fill', on), on).toBe(3);
+    }
+    // line-subtle은 장식용 구분이라 기준이 없다
+    expect(CONTRAST_RULES.some((r) => r.role === 'line-subtle')).toBe(false);
     for (const s of ['info', 'success', 'warning', 'danger', 'accent']) {
       expect(find('text', `${s}-subtle`)).toBe(4.5);
       expect(find(`${s}-text`, `${s}-subtle`)).toBe(4.5);

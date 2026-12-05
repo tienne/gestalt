@@ -92,11 +92,10 @@ describe('컬러 시스템', () => {
     const colors = {
       ...base.colors,
       'accent-text': '#7171ad',
-      background: '#ffffff',
-      surface: '#ffffff',
+      'surface-0': '#ffffff',
     };
     const check = checkThemeContrast({ ...base, colors }).checks.find(
-      (c) => c.role === 'accent-text' && c.on === 'background',
+      (c) => c.role === 'accent-text' && c.on === 'surface-0',
     )!;
     expect(check.ratio).toBe(4.5);
     expect(check.pass).toBe(false);
