@@ -201,7 +201,8 @@ describe('trail 서버', () => {
     const view = JSON.parse((await call(server.port, '/api/view')).body) as View;
     const detail = await call(server.port, `/api/detail/${encodeURIComponent(id)}`);
     expect(detail.status).toBe(200);
-    expect(detail.headers['content-type']).toContain('text/html');
+    expect(detail.headers['content-type']).toContain('text/plain');
+    expect(detail.headers['x-content-type-options']).toBe('nosniff');
     expect(detail.body).toContain(`data-detail="${id}"`);
     expect(detail.body).toContain(`data-hash="${view.hashes[id]}"`);
     expect((await call(server.port, '/api/detail/nope')).status).toBe(404);

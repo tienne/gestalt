@@ -175,7 +175,8 @@ export async function startTrailServer(opts: TrailServerOptions = {}): Promise<T
       }
       const tpl = view().details.get(id);
       if (tpl === undefined) return send(res, 404, TEXT, 'Not Found');
-      return send(res, 200, 'text/html; charset=utf-8', tpl);
+      // 조각에는 script를 막는 meta CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
+      return send(res, 200, TEXT, tpl);
     }
     return send(res, 404, TEXT, 'Not Found');
   };
