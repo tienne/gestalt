@@ -172,14 +172,15 @@ function related(d: OrderDetail): string {
 }
 
 /**
- * 스킬 체인 단계 캔버스와 양옆 칸. Blick 상세와 같은 조각을 쓰고 id도 같게 둬서 카메라와 펼침 스크립트가 그대로 돈다.
+ * 단계 캔버스와 그 아래 파일 칸, 활동 칸. Blick 상세와 같은 조각을 쓰고 id도 같게 둬서 카메라와 펼침 스크립트가 그대로 돈다.
+ * 눈에 보이는 순서대로 Tab이 돌게 캔버스를 먼저 둔다.
  * 계속 도는 애니메이션은 목록 행의 것 하나만 두려고 캔버스에는 스피너를 그리지 않는다
  */
 function stage(v: OrderStageView): string {
   return (
     `<div id="blick-detail" class="order-stage"><div class="blick-d-body">` +
-    renderFilesPane(v.files, v.tree) +
     renderStageCanvas(v.canvas, { spinner: false }) +
+    renderFilesPane(v.files, v.tree) +
     renderActivityPanel(v.activity, v.origin) +
     '</div></div>'
   );
@@ -211,7 +212,7 @@ function groupBy<T>(items: Iterable<T>, key: (item: T) => string | undefined): M
 
 /**
  * 주문별 상세 해시. 상세를 다 그려서 해시하면 목록을 다시 모을 때마다 모든 주문의 마크다운을 렌더하게 되니
- * renderOrderDetail이 그리는 값(주문, 사람 확인, bypass, refs 분류, 관련 파일, 워커, 단계 캔버스 모델, 워커 보고)과
+ * renderOrderDetail이 그리는 값(주문, 사람 확인, bypass, refs 분류, 관련 파일, 워커, 캔버스에 넘길 모델, 워커 보고)과
  * 작업 내용 파일의 상태로 해시한다.
  * 상세가 새 값을 그리기 시작하면 여기 payload에도 넣는다. 빠지면 그 값이 바뀌어도 화면이 상세를 다시 받지 않는다
  */

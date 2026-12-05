@@ -196,4 +196,34 @@ describe('컨덕터 browse 단계 캔버스 갱신', () => {
     expect(doc.querySelector('#main [data-fresh]')).toBeNull();
     expect(files().scrollTop).toBe(60);
   });
+
+  it('펼친 카드 안 링크에 초점이 있었으면 갈아 끼운 뒤에도 같은 링크로 돌아간다', async () => {
+    const later = new Map<string, string>();
+    const replies: Array<{ status: number; body?: unknown }> = [];
+    const { window, list, tpl } = boot(replies, later);
+    const doc = window.document;
+    show(window, PARENT.id);
+    await settle();
+
+    const card = () => doc.querySelector<HTMLElement>('#blick-detail [data-stage-card="ord-u2"]')!;
+    card().querySelector<HTMLElement>('[data-toggle]')!.click();
+    const link = () => card().querySelector<HTMLElement>('a[data-child-order="ord-u2"]')!;
+    link().focus();
+    expect(doc.activeElement).toBe(link());
+
+    later.set(
+      PARENT.id,
+      tpl(PARENT.id, 'h2').replace('</template>', '<p data-fresh>새 조각</p></template>'),
+    );
+    replies.push({
+      status: 200,
+      body: { stamp: 's2', list, hashes: { [SINGLE.id]: 'h1', [PARENT.id]: 'h2' } },
+    });
+    await (window as unknown as { gestaltBlick: Live }).gestaltBlick.poll();
+    await settle();
+
+    expect(doc.querySelector('#main [data-fresh]')).not.toBeNull();
+    expect(card().querySelector<HTMLElement>('.blick-stage-body')!.hidden).toBe(false);
+    expect(doc.activeElement).toBe(link());
+  });
 });
