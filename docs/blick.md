@@ -80,7 +80,11 @@ events.db에는 Edit이나 Bash 같은 호스트 도구 호출이 남지 않는�
 - 오른쪽 아래 "화면 맞춤" 버튼을 누르면 다시 따라간다. 따라가는 중이면 버튼이 눌린 상태로 보인다.
 - 줌은 40%에서 150% 사이다.
 
-키보드 조작 검사는 `packages/design-system/tests/unit/ui/blick/camera-keyboard.ts`의 `describeCameraKeyboard`에 모아 두었다. 카드 캔버스를 그리는 화면은 페이지를 여는 함수만 넘기고 상세는 같은 파일의 `showDetail(window, id)`로 열어 같은 검사를 돌린다. 카메라 스크립트가 `#blick-detail` 안의 `.blick-canvas`와 `.blick-world`, `.blick-card`를 찾으므로 이 검사를 쓰는 화면은 상세를 같은 id와 클래스로 그려야 한다.
+키보드 조작 검사는 `packages/design-system/tests/unit/ui/blick/camera-keyboard.ts`의 `describeCameraKeyboard`에 모아 두었다. 카드 캔버스를 그리는 화면은 페이지를 여는 함수만 넘기면 같은 검사를 돌린다.
+
+- 상세는 `client.ts`의 상세 스크립트와 카메라 스크립트가 찾는 id와 클래스(`#blick-detail` 안의 `.blick-canvas`, `.blick-world`, `.blick-card`)로 그려야 한다. 검사가 찾는 카드 머리 버튼 `.blick-card-head`는 `render-detail.ts`가 그린다.
+- 카메라는 상세를 연 쪽이 `gestaltBlick.current`에 상세 id를 넣고 `gestaltBlick.onDetail(view, refresh)`를 불러야 돈다. Blick 상세 스크립트는 상세를 그릴 때 둘 다 한다.
+- 같은 파일의 `showDetail(window, id)`는 Blick의 `#s/<id>` 라우터를 쓰는 화면 전용이다. 라우터가 다른 화면은 `show()`에서 상세를 직접 연다.
 
 계속 도는 애니메이션은 한 화면에 하나만 둔다. 목록에서는 진행 중 묶음 제목에, 상세에서는 진행 중 카드에(평가 중이면 단계 띠에) 둔다. `prefers-reduced-motion`이면 움직임 없이 상태 글자만 보인다.
 

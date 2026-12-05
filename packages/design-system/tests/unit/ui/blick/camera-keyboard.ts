@@ -10,13 +10,13 @@ import { CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from '#design-system/ui/blick/view
 
 // 카드 캔버스를 그리는 화면이면 어디서든 같은 키보드 조작이 돌아야 한다.
 // 화면마다 페이지를 여는 방법만 넘기고 검사 내용은 여기 하나만 둔다.
-// `#blick-detail`, `.blick-canvas[data-w]`, `.blick-world`, `.blick-card`, `.blick-card-head`,
-// `[data-cam]`, `[data-cam-zoom]`은 client.ts의 BLICK_DETAIL_JS와 BLICK_CAMERA_JS가 정한 계약이다.
-// 이 검사를 쓰는 화면은 상세를 이 id와 클래스로 그려야 하고 컨테이너를 바꾸려면 client.ts 스크립트부터 고친다
+// 상세는 client.ts의 BLICK_DETAIL_JS와 BLICK_CAMERA_JS가 찾는 id와 클래스로 그려야 하고 컨테이너를 바꾸려면 그 스크립트부터 고친다.
+// 카메라는 상세를 연 쪽이 gestaltBlick.current에 상세 id를 넣고 gestaltBlick.onDetail(view, refresh)를 불러야 돈다.
+// 카드 머리 버튼 `.blick-card-head`는 client.ts가 아니라 render-detail.ts가 그리고 이 파일의 두 검사가 찾는다
 
 export interface CameraPage {
   window: Window;
-  /** 상세 캔버스가 #blick-detail 안에 보이게 만든다. 위 머리 주석의 id와 클래스 계약을 따른다 */
+  /** 상세 캔버스가 #blick-detail 안에 보이게 만든다. 머리 주석이 가리키는 스크립트와 render-detail.ts의 id와 클래스를 따른다 */
   show(): void;
 }
 
@@ -36,7 +36,7 @@ export function openWithBlickScripts(html: string, extraScripts: string[] = []):
   return window;
 }
 
-/** 상세 id로 해시를 바꾸고 BLICK_DETAIL_JS의 라우터를 돌려 그 상세를 #blick-detail에 연다 */
+/** Blick의 `#s/<id>` 라우터를 쓰는 화면 전용이다. 해시를 바꾸고 BLICK_DETAIL_JS의 라우터를 돌려 그 상세를 #blick-detail에 연다 */
 export function showDetail(window: Window, id: string): void {
   const T = (window as unknown as { gestaltBlick: { route(): void } }).gestaltBlick;
   window.location.hash = `#s/${id}`;
