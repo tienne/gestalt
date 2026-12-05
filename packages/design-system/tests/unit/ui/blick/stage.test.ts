@@ -116,17 +116,18 @@ describe('주문 보기 칸', () => {
     expect(detailDoc.querySelectorAll('.blick-order-link')).toHaveLength(1);
   });
 
-  it('해시, 같은 서버 경로, 127.0.0.1과 localhost 주소만 그린다', () => {
+  it('127.0.0.1과 localhost의 http 주소만 그린다', () => {
     for (const ok of [
-      '#order/o-1',
-      '/order/o-1',
       'http://127.0.0.1:4100/#order/o-1',
+      'http://127.0.0.1#order/o-1',
       'http://localhost:4100/',
       'http://localhost',
     ]) {
       expect(renderOrderLink({ href: ok }), ok).toContain('blick-order-link');
     }
     for (const bad of [
+      '#order/o-1',
+      '/order/o-1',
       'javascript:alert(1)',
       'JAVASCRIPT:alert(1)',
       '//example.com/x',

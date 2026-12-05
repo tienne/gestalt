@@ -57,9 +57,10 @@ export function phaseStrip(phases: PhaseMark[]): string {
   return `<ol class="blick-ms"${uiAttrs('steps', 'root')} aria-label="단계">${items}</ol>`;
 }
 
-// 주소는 컨덕터 상태에서 오는 바깥 값이라 javascript: 같은 스킴이나 다른 호스트로 새지 않게 모양을 좁힌다.
+// 주소는 컨덕터 주문 상태에서 그대로 읽어 온 값이라 javascript: 같은 스킴이나 다른 호스트로 새지 않게 모양을 좁힌다.
+// 주문 상세는 Blick과 다른 포트에서 도는 browse 서버가 그려서 해시나 경로만 있는 주소는 Blick 서버로 풀려 받지 않는다.
 // 브라우저는 주소 안의 공백과 제어 문자를 지우고 역슬래시를 슬래시로 읽어서 그런 글자가 있으면 아예 받지 않는다
-const ORDER_HREF = /^(#|\/(?!\/)|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$))/;
+const ORDER_HREF = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|#|$)/;
 const ORDER_HREF_BAD = /[\s\\\p{Cc}]/u;
 
 /** 컨덕터 주문으로 돌아가는 칸. 값이 없거나 주소 모양이 어긋나면 칸 요소 자체를 그리지 않는다 */
