@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
-import type { Spec } from '#core/core/types.js';
+import type { SessionOrigin, Spec } from '#core/core/types.js';
 import { SessionManager } from '#engine/interview/session.js';
 import { InterviewSessionRepository } from '#engine/interview/repository.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
@@ -79,6 +79,18 @@ describe('세션 생성 이벤트의 레포 정보', () => {
     expect(started.payload).toMatchObject(expected());
     const restored = new InterviewSessionRepository(store).reconstruct(session.sessionId);
     expect(restored?.origin).toEqual(expected());
+  });
+
+  it('인터뷰 시작 때 넘긴 origin의 여분 키는 payload와 세션에 싣지 않는다', () => {
+    const manager = new SessionManager(store);
+    const dirty = { ...expected(), secret: 'x', topic: 'x' } as SessionOrigin;
+    const session = manager.create('topic', 'greenfield', dirty);
+    const started = store.getByAggregate('interview', session.sessionId)[0]!;
+    const payload = started.payload as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('secret');
+    expect(payload.topic).toBe('topic');
+    expect(payload).toMatchObject(expected());
+    expect(session.origin).toEqual(expected());
   });
 
   it('실행 시작 이벤트에 cwd의 레포 정보를 남기고 복원 결과에서 읽힌다', () => {
