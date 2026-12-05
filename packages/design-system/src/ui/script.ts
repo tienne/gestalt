@@ -54,13 +54,13 @@ document.addEventListener('click',function(e){var ds=document.querySelectorAll(O
 export const POPOVER_JS_SHA256 = sha256(POPOVER_JS);
 
 /**
- * 상대 시간 갱신. time.ui-ago[datetime]의 글자를 1초마다 "방금", "N초 전", "N분 전", "N시간 전", "N일 전"으로 바꾼다.
+ * 상대 시간 갱신. time[data-scope="ago"][datetime]의 글자를 1초마다 "방금", "N초 전", "N분 전", "N시간 전", "N일 전"으로 바꾼다.
  * 매번 문서에서 다시 찾으므로 나중에 붙은 행도 따로 등록하지 않는다. 탭이 숨어 있으면 건너뛴다.
  * 읽을 수 없는 datetime은 처음 글자를 그대로 둔다. 같은 화면에 이 문자열이 여러 번 실려도 처음 한 번만 돈다
  */
 export const AGO_JS = `(function(){if(window.__gestaltAgo)return;window.__gestaltAgo=true;
 function label(ms){var s=Math.max(0,Math.floor(ms/1000));if(s<5)return '방금';if(s<60)return s+'초 전';var m=Math.floor(s/60);if(m<60)return m+'분 전';var h=Math.floor(m/60);if(h<24)return h+'시간 전';return Math.floor(h/24)+'일 전';}
-function tick(){if(document.hidden)return;var now=Date.now();var els=document.querySelectorAll('time.ui-ago[datetime]');
+function tick(){if(document.hidden)return;var now=Date.now();var els=document.querySelectorAll('time[data-scope="ago"][datetime]');
 for(var i=0;i<els.length;i++){var t=Date.parse(els[i].getAttribute('datetime'));if(isNaN(t))continue;var text=label(now-t);if(els[i].textContent!==text)els[i].textContent=text;}}
 tick();setInterval(tick,1000);document.addEventListener('visibilitychange',tick);})();`;
 

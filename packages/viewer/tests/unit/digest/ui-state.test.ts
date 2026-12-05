@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
 import { THEME_SWITCH_JS } from '#design-system/theme/theme-color.js';
 import {
+  AGO_JS,
   DIALOG_JS,
   DIALOG_JS_SHA256,
   POPOVER_JS,
@@ -13,6 +14,7 @@ import { SLIDE_VIEWER_JS } from '#viewer/digest/render-slides.js';
 import { DIGEST_CSP } from '#viewer/digest/server.js';
 import { VIEWER_JS } from '#viewer/digest/viewer-js.js';
 import { buildTrailList } from '#viewer/trail/list-model.js';
+import { phaseStrip } from '#viewer/trail/render-list.js';
 import { renderTrailPage } from '#viewer/trail/page.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 
@@ -120,7 +122,7 @@ describe('data-state 동기화', () => {
 
 describe('동작 스크립트와 약속', () => {
   it('스크립트는 클래스를 읽지 않는다', () => {
-    for (const [name, js] of Object.entries({ DIALOG_JS, POPOVER_JS })) {
+    for (const [name, js] of Object.entries({ DIALOG_JS, POPOVER_JS, AGO_JS })) {
       expect(js, name).not.toMatch(/\.ui-|classList|className/);
     }
   });
@@ -138,6 +140,38 @@ describe('동작 스크립트와 약속', () => {
     expect(VIEWER_JS).toContain(DIALOG_JS);
     expect(SLIDE_VIEWER_JS).toContain(DIALOG_JS);
     expect(THEME_SWITCH_JS).toContain(POPOVER_JS);
+  });
+});
+
+describe('동작 없는 조각', () => {
+  it('단계 표시를 steps의 상태와 data-tone으로 옮긴다', () => {
+    const html = phaseStrip(['done', 'active', 'gate', 'fail', '']);
+    expect(html).toContain('<ol class="ui-steps trail-ms" data-scope="steps" data-part="root"');
+    const items = [...html.matchAll(/<li[^>]*>/g)].map((m) => m[0]);
+    expect(items.map((t) => /data-state="([^"]+)"/.exec(t)?.[1])).toEqual([
+      'done',
+      'current',
+      'current',
+      'done',
+      'pending',
+    ]);
+    expect(items.map((t) => /data-tone="([^"]+)"/.exec(t)?.[1])).toEqual([
+      undefined,
+      undefined,
+      'warning',
+      'danger',
+      undefined,
+    ]);
+    expect(items.filter((t) => t.includes('aria-current="step"'))).toHaveLength(2);
+  });
+
+  it('AGO_JS는 data-scope="ago"가 붙은 time만 고친다', () => {
+    const { window, query } = page(
+      '<time id="a" data-scope="ago" data-part="root" datetime="2000-01-01T00:00:00Z">처음</time><time id="b" class="ui-ago" datetime="2000-01-01T00:00:00Z">처음</time>',
+    );
+    window.eval(AGO_JS);
+    expect(query('#a').textContent).toMatch(/일 전$/);
+    expect(query('#b').textContent).toBe('처음');
   });
 });
 
@@ -165,6 +199,7 @@ describe('CSP 해시', () => {
     const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)![1]!;
     const scripts = inlineScripts(html);
     expect(scripts.some((s) => s.includes(POPOVER_JS))).toBe(true);
+    expect(scripts.some((s) => s.includes(AGO_JS))).toBe(true);
     for (const s of scripts) expect(csp).toContain(`'sha256-${sha(s)}'`);
   });
 });

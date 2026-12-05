@@ -191,7 +191,7 @@ describe('AGO_JS', () => {
     const win: Record<string, unknown> = {};
     const doc = {
       hidden: false,
-      querySelectorAll: (sel: string) => (sel === 'time.ui-ago[datetime]' ? els : []),
+      querySelectorAll: (sel: string) => (sel === 'time[data-scope="ago"][datetime]' ? els : []),
       addEventListener: () => {},
     };
     const fakeDate = { now: () => now, parse: Date.parse };
