@@ -197,7 +197,9 @@ describe('상세 화면과 해시 라우팅', () => {
       (t) => t.textContent,
     );
     expect(tags).toEqual(['Spawned', 'Gen 2']);
-    const busy = [...doc.querySelectorAll('#trail-detail .ui-task-row.is-busy')];
+    const busy = [
+      ...doc.querySelectorAll('#trail-detail [data-scope="task-row"][data-state="active"]'),
+    ];
     expect(busy.length).toBeGreaterThan(0);
     expect(doc.querySelector('#trail-detail [aria-busy]')).toBeNull();
     for (const b of doc.querySelectorAll('#trail-detail .trail-card-title b')) {

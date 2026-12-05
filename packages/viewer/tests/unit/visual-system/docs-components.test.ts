@@ -117,12 +117,10 @@ describe('문서 컴포넌트 페이지', () => {
     );
     expect(
       site.html.split(
-        'class="ui-step is-active" data-scope="steps" data-part="item" data-state="current" aria-current="step"',
+        '<li data-scope="steps" data-part="item" data-state="current" aria-current="step"',
       ).length - 1,
     ).toBe(4);
-    expect(site.html).toContain(
-      'class="ui-task-row is-busy" data-scope="task-row" data-part="root" data-state="active"',
-    );
+    expect(site.html).toContain('data-scope="task-row" data-part="root" data-state="active"');
     expect(site.html).not.toContain('aria-busy');
     expect(DOCS_PANE_CSS).toContain('[data-component] .vs-activity{animation:none');
   });
@@ -137,12 +135,11 @@ describe('문서 컴포넌트 페이지', () => {
   it('견본 상태는 hover와 포커스 규칙을 data 속성으로 옮겨 건다', () => {
     const css = forcedStateCss('.a:hover{color:red}.b{color:blue}.c:focus-visible{outline:0}');
     expect(css).toBe('.a[data-demo-hover]{color:red}.c[data-demo-focus]{outline:0}');
-    expect(DOCS_PANE_CSS).toContain('.ui-button[data-demo-hover],');
     expect(DOCS_PANE_CSS).toContain(
       ':where([data-scope="button"])[data-part="root"][data-demo-hover]',
     );
     expect(site.html).toContain(
-      'class="ui-button" data-scope="button" data-part="root" data-demo-focus',
+      '<button type="button" data-scope="button" data-part="root" data-demo-focus',
     );
   });
 });

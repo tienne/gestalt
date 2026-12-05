@@ -78,8 +78,8 @@ export const DOCS_PANE_CSS =
   `.ds-line{display:block;width:var(--gestalt-space-8);height:var(--gestalt-space-2);overflow:visible}` +
   `.ds-line line{stroke:currentColor}` +
   `.ds-backdrop{padding:var(--gestalt-space-4);border-radius:var(--gestalt-radius-card);background:var(--gestalt-dialog-backdrop)}` +
-  `.ds-pane dialog.ui-dialog,.ds-pane .ui-popover-panel{position:static;margin:0}` +
-  `.ds-pane .ui-popover-panel{margin-top:var(--gestalt-space-1)}` +
+  `.ds-pane dialog[data-scope="dialog"],.ds-pane :where([data-scope="popover"])[data-part="content"]{position:static;margin:0}` +
+  `.ds-pane :where([data-scope="popover"])[data-part="content"]{margin-top:var(--gestalt-space-1)}` +
   `.ds-subtle{display:inline-flex;gap:var(--gestalt-space-2);padding:var(--gestalt-space-2) var(--gestalt-space-3);border-radius:var(--gestalt-radius-sm);color:var(--gestalt-color-text)}` +
   `.ds-active{background:var(--gestalt-color-info-subtle);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-info-fill);box-shadow:var(--gestalt-shadow-active)}` +
   // 두 칸이 같이 돌면 한 화면에 하나라는 규칙을 어기므로 색 견본은 멈춘 모습으로 그린다. 움직임은 모션 예제에서 본다
@@ -331,7 +331,7 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
         stateCell(
           c,
           s,
-          `<span class="ds-states"><button type="button" class="ui-button" data-scope="button" data-part="root"${BUTTON_STATE[s]}>버튼</button><button type="button" class="ui-button is-quiet" data-scope="button" data-part="root" data-variant="quiet"${BUTTON_STATE[s]}>조용한 버튼</button></span>`,
+          `<span class="ds-states"><button type="button" data-scope="button" data-part="root"${BUTTON_STATE[s]}>버튼</button><button type="button" data-scope="button" data-part="root" data-variant="quiet"${BUTTON_STATE[s]}>조용한 버튼</button></span>`,
         ),
       )
       .join(''),
@@ -353,7 +353,7 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
         return stateCell(
           c,
           s,
-          `<span class="ds-states"><label class="sr-only" for="${id}">예시 입력칸</label><input id="${id}" class="ui-input" data-scope="field" data-part="root" placeholder="검색어"${attr}><select class="ui-select" data-scope="field" data-part="root" aria-label="예시 선택"${attr}><option>모든 상태</option></select></span>`,
+          `<span class="ds-states"><label class="sr-only" for="${id}">예시 입력칸</label><input id="${id}" data-scope="field" data-part="root" placeholder="검색어"${attr}><select data-scope="field" data-part="root" aria-label="예시 선택"${attr}><option>모든 상태</option></select></span>`,
         );
       })
       .join(''),
@@ -368,38 +368,34 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
     stateCell(
       c,
       'open',
-      `<details class="ui-popover" data-scope="popover" data-part="root" data-state="open" open><summary class="ui-button" data-scope="popover" data-part="trigger" data-variant="button">테마</summary><div class="ui-popover-panel" data-scope="popover" data-part="content">배경과 강조색을 고르는 자리</div></details>`,
+      `<details data-scope="popover" data-part="root" data-state="open" open><summary data-scope="popover" data-part="trigger" data-variant="button">테마</summary><div data-scope="popover" data-part="content">배경과 강조색을 고르는 자리</div></details>`,
     ),
   dialog: (c, pane) => {
     const id = `ds-dialog-${pane}-title`;
     return stateCell(
       c,
       'open',
-      `<div class="ds-backdrop"><dialog class="ui-dialog" data-scope="dialog" data-part="content" data-state="open" open aria-labelledby="${id}"><h4 id="${id}" data-scope="dialog" data-part="label">그림 크게 보기</h4><p>뒷배경은 --gestalt-dialog-backdrop이에요</p><button type="button" class="ui-button ui-dialog-close" data-scope="dialog" data-part="close">닫기</button></dialog></div>`,
+      `<div class="ds-backdrop"><dialog data-scope="dialog" data-part="content" data-state="open" open aria-labelledby="${id}"><h4 id="${id}" data-scope="dialog" data-part="label">그림 크게 보기</h4><p>뒷배경은 --gestalt-dialog-backdrop이에요</p><button type="button" data-scope="dialog" data-part="close">닫기</button></dialog></div>`,
     );
   },
   empty: (c) =>
-    stateCell(
-      c,
-      'default',
-      `<p class="ui-empty" data-scope="empty" data-part="root">아직 열린 PR이 없어요</p>`,
-    ),
+    stateCell(c, 'default', `<p data-scope="empty" data-part="root">아직 열린 PR이 없어요</p>`),
   steps: (c) => {
     // 진행 중 단계의 회전 표시는 문서에서 멈춘 모습으로 그린다. 한 화면에 도는 요소는 하나여야 해서다
     const steps = (focus: boolean) =>
-      `<ol class="ui-steps" data-scope="steps" data-part="root" aria-label="실행 단계"><li class="ui-step is-done" data-scope="steps" data-part="item" data-state="done">계획</li><li class="ui-step is-active" data-scope="steps" data-part="item" data-state="current" aria-current="step"${focus ? ' tabindex="0" data-demo-focus' : ''}><span class="vs-activity" data-scope="steps" data-part="indicator" aria-hidden="true"></span>실행</li><li class="ui-step is-gate" data-scope="steps" data-part="item" data-state="current" data-tone="warning">사람 확인</li><li class="ui-step is-fail" data-scope="steps" data-part="item" data-state="done" data-tone="danger">평가</li><li class="ui-step" data-scope="steps" data-part="item" data-state="pending">개선</li></ol>`;
+      `<ol data-scope="steps" data-part="root" aria-label="실행 단계"><li data-scope="steps" data-part="item" data-state="done">계획</li><li data-scope="steps" data-part="item" data-state="current" aria-current="step"${focus ? ' tabindex="0" data-demo-focus' : ''}><span class="vs-activity" data-scope="steps" data-part="indicator" aria-hidden="true"></span>실행</li><li data-scope="steps" data-part="item" data-state="current" data-tone="warning">사람 확인</li><li data-scope="steps" data-part="item" data-state="done" data-tone="danger">평가</li><li data-scope="steps" data-part="item" data-state="pending">개선</li></ol>`;
     return stateCell(c, 'default', steps(false)) + stateCell(c, 'focus', steps(true));
   },
   'task-row': (c) => {
     const rows = (focus: boolean) =>
-      `<div class="ds-block"><div class="ui-task-row" data-scope="task-row" data-part="root" data-state="inactive"><span data-scope="task-row" data-part="label">토큰 추가</span><span class="${badgeClass('success')}">완료</span><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div class="ui-task-row is-busy" data-scope="task-row" data-part="root" data-state="active"${focus ? ' tabindex="0" data-demo-focus' : ''}><span data-scope="task-row" data-part="label">문서 견본</span><span class="${badgeClass('info')}">진행</span><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
+      `<div class="ds-block"><div data-scope="task-row" data-part="root" data-state="inactive"><span data-scope="task-row" data-part="label">토큰 추가</span><span class="${badgeClass('success')}">완료</span><time data-scope="ago" data-part="root" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div data-scope="task-row" data-part="root" data-state="active"${focus ? ' tabindex="0" data-demo-focus' : ''}><span data-scope="task-row" data-part="label">문서 견본</span><span class="${badgeClass('info')}">진행</span><time data-scope="ago" data-part="root" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
     return stateCell(c, 'default', rows(false)) + stateCell(c, 'focus', rows(true));
   },
   ago: (c) =>
     stateCell(
       c,
       'default',
-      `<span class="ds-states"><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T03:00:00Z">방금</time><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T02:55:00Z">5분 전</time><time class="ui-ago" data-scope="ago" data-part="root" datetime="2026-12-05T00:00:00Z">3시간 전</time></span>`,
+      `<span class="ds-states"><time data-scope="ago" data-part="root" datetime="2026-12-05T03:00:00Z">방금</time><time data-scope="ago" data-part="root" datetime="2026-12-05T02:55:00Z">5분 전</time><time data-scope="ago" data-part="root" datetime="2026-12-05T00:00:00Z">3시간 전</time></span>`,
     ),
 };
 
@@ -417,7 +413,7 @@ function componentSection(c: ComponentEntry): string {
   const tokens = componentTokens(c)
     .map((t) => `<li><code>${esc(t)}</code></li>`)
     .join('');
-  return `<h3 id="component-${c.id}">${esc(c.name)} <code>.${esc(c.className)}</code></h3>
+  return `<h3 id="component-${c.id}">${esc(c.name)} <code>${esc(c.selector)}</code></h3>
 <p>${esc(c.purpose)}</p>
 <dl class="meta"><dt>상태</dt><dd>${c.states.map((s) => STATE_LABEL[s]).join(', ')}</dd>${c.variants.length ? `<dt>변형</dt><dd>${c.variants.map(esc).join(', ')}</dd>` : ''}<dt>읽는 토큰</dt><dd><ul class="chips">${tokens}</ul></dd><dt>쓰는 화면</dt><dd><ul>${origins}</ul></dd></dl>
 ${pair((pane) => componentDemo(c, pane))}`;

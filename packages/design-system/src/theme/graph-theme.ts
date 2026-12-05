@@ -10,7 +10,7 @@ export const THEME_POP_CSS = `
 .theme-pop{flex:none}
 .theme-pop>summary{font-size:var(--gestalt-text-caption)}
 .theme-pop[open]>summary{background:var(--gestalt-color-surface-raised)}
-.theme-pop .ui-popover-panel{top:calc(100% + var(--gestalt-space-2));right:0;width:220px;font-size:var(--gestalt-text-caption)}
+.theme-pop [data-part="content"]{top:calc(100% + var(--gestalt-space-2));right:0;width:220px;font-size:var(--gestalt-text-caption)}
 .theme-pop .theme-switch{display:grid;gap:var(--gestalt-gap-inline)}
 .theme-pop .theme-switch label{display:grid;gap:var(--gestalt-space-1);color:var(--gestalt-color-text-muted)}
 `;
@@ -20,7 +20,7 @@ export const GRAPH_THEME_HEAD = `<style>${digestThemeCss()}${UI_CSS}${THEME_POP_
   <script>${THEME_BOOT_JS}</script>`;
 
 export function graphThemePicker(): string {
-  return `<details class="theme-pop ui-popover"${uiAttrs('popover', 'root', { state: 'closed' })}><summary class="ui-button"${uiAttrs('popover', 'trigger', { variant: 'button' })}>테마</summary><div class="ui-popover-panel"${uiAttrs('popover', 'content')}>${themeSwitchHtml()}</div></details>`;
+  return `<details class="theme-pop ui-popover"${uiAttrs('popover', 'root', { state: 'closed' })}><summary${uiAttrs('popover', 'trigger', { variant: 'button' })}>테마</summary><div${uiAttrs('popover', 'content')}>${themeSwitchHtml()}</div></details>`;
 }
 
 // 캔버스로 그리는 차트는 CSS 변수를 못 읽어서 역할 값을 꺼내 주는 함수를 같이 싣는다

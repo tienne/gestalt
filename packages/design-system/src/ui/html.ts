@@ -30,7 +30,7 @@ export function toggleGroupHtml(
   items: readonly ToggleItem[],
   opts: { className?: string; orientation?: UiOrientation } = {},
 ): string {
-  const cls = opts.className ? `ui-toggle-group ${opts.className}` : 'ui-toggle-group';
+  const cls = opts.className ? ` class="${esc(opts.className)}"` : '';
   const buttons = items
     .map((it) => {
       const data = Object.entries(it.data ?? {})
@@ -41,12 +41,12 @@ export function toggleGroupHtml(
         })
         .join('');
       const item = uiAttrs('toggle-group', 'item', { state: it.pressed ? 'on' : 'off' });
-      return `<button type="button" class="ui-button"${item} aria-pressed="${it.pressed ? 'true' : 'false'}"${data}>${esc(it.label)}</button>`;
+      return `<button type="button"${item} aria-pressed="${it.pressed ? 'true' : 'false'}"${data}>${esc(it.label)}</button>`;
     })
     .join('');
   const root = uiAttrs('toggle-group', 'root', { orientation: opts.orientation });
   const ariaOrientation = opts.orientation ? ` aria-orientation="${opts.orientation}"` : '';
-  return `<div class="${cls}"${root} role="group" aria-label="${esc(label)}"${ariaOrientation}>${buttons}</div>`;
+  return `<div${cls}${root} role="group" aria-label="${esc(label)}"${ariaOrientation}>${buttons}</div>`;
 }
 
 /**
@@ -58,14 +58,12 @@ export function disclosureHtml(
   bodyHtml: string,
   opts: { className?: string; id?: string; quiet?: boolean; open?: boolean } = {},
 ): string {
-  const cls = ['ui-disclosure', opts.quiet ? 'is-quiet' : '', opts.className ?? '']
-    .filter(Boolean)
-    .join(' ');
+  const cls = opts.className ? ` class="${esc(opts.className)}"` : '';
   const id = opts.id ? ` id="${esc(opts.id)}"` : '';
   const open = opts.open ? ' open' : '';
   const root = uiAttrs('disclosure', 'root', {
     state: opts.open ? 'open' : 'closed',
     variant: opts.quiet ? 'quiet' : undefined,
   });
-  return `<details class="${esc(cls)}"${root}${id}${open}><summary${uiAttrs('disclosure', 'trigger')}>${summaryHtml}</summary>${bodyHtml}</details>`;
+  return `<details${cls}${root}${id}${open}><summary${uiAttrs('disclosure', 'trigger')}>${summaryHtml}</summary>${bodyHtml}</details>`;
 }

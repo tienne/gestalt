@@ -17,41 +17,34 @@ const SR_ONLY_CSS = `.sr-only{position:absolute;width:1px;height:1px;padding:0;m
  */
 const part = (scope: string, p: string) => `:where([data-scope="${scope}"])[data-part="${p}"]`;
 
-/** 옮기는 동안은 예전 .ui-* 클래스와 data 속성 선택자를 같이 건다 */
+/** 조각 요소마다 고르는 선택자. 버튼 모양은 다른 scope의 item, close, trigger도 같이 받는다 */
 const S = {
   button: [
-    '.ui-button',
     part('button', 'root'),
     part('toggle-group', 'item'),
     part('dialog', 'close'),
     `:where([data-scope="popover"][data-part="trigger"])[data-variant="button"]`,
   ],
-  quietButton: ['.ui-button.is-quiet', `${part('button', 'root')}[data-variant="quiet"]`],
-  toggleGroup: ['.ui-toggle-group', part('toggle-group', 'root')],
-  toggleItem: [
-    '.ui-toggle-group>.ui-button',
-    `${part('toggle-group', 'root')}>${part('toggle-group', 'item')}`,
-  ],
-  field: ['.ui-input', '.ui-select', part('field', 'root')],
-  disclosure: ['.ui-disclosure', part('disclosure', 'root')],
-  quietDisclosure: [
-    '.ui-disclosure.is-quiet',
-    `${part('disclosure', 'root')}[data-variant="quiet"]`,
-  ],
-  popover: ['.ui-popover', part('popover', 'root')],
-  popoverPanel: ['.ui-popover-panel', part('popover', 'content')],
-  dialog: ['.ui-dialog', part('dialog', 'content')],
-  empty: ['.ui-empty', part('empty', 'root')],
-  steps: ['.ui-steps', part('steps', 'root')],
-  step: ['.ui-step', part('steps', 'item')],
-  stepDone: ['.ui-step.is-done', `${part('steps', 'item')}[data-state="done"]`],
-  stepCurrent: ['.ui-step.is-active', `${part('steps', 'item')}[data-state="current"]`],
-  stepWarning: ['.ui-step.is-gate', `${part('steps', 'item')}[data-tone="warning"]`],
-  stepDanger: ['.ui-step.is-fail', `${part('steps', 'item')}[data-tone="danger"]`],
-  taskRow: ['.ui-task-row', part('task-row', 'root')],
-  taskRowActive: ['.ui-task-row.is-busy', `${part('task-row', 'root')}[data-state="active"]`],
-  taskRowAgo: ['.ui-task-row>.ui-ago', `${part('task-row', 'root')}>${part('ago', 'root')}`],
-  ago: ['.ui-ago', part('ago', 'root')],
+  quietButton: [`${part('button', 'root')}[data-variant="quiet"]`],
+  toggleGroup: [part('toggle-group', 'root')],
+  toggleItem: [`${part('toggle-group', 'root')}>${part('toggle-group', 'item')}`],
+  field: [part('field', 'root')],
+  disclosure: [part('disclosure', 'root')],
+  quietDisclosure: [`${part('disclosure', 'root')}[data-variant="quiet"]`],
+  popover: [part('popover', 'root')],
+  popoverPanel: [part('popover', 'content')],
+  dialog: [part('dialog', 'content')],
+  empty: [part('empty', 'root')],
+  steps: [part('steps', 'root')],
+  step: [part('steps', 'item')],
+  stepDone: [`${part('steps', 'item')}[data-state="done"]`],
+  stepCurrent: [`${part('steps', 'item')}[data-state="current"]`],
+  stepWarning: [`${part('steps', 'item')}[data-tone="warning"]`],
+  stepDanger: [`${part('steps', 'item')}[data-tone="danger"]`],
+  taskRow: [part('task-row', 'root')],
+  taskRowActive: [`${part('task-row', 'root')}[data-state="active"]`],
+  taskRowAgo: [`${part('task-row', 'root')}>${part('ago', 'root')}`],
+  ago: [part('ago', 'root')],
 } as const;
 
 /** 선택자 목록마다 같은 꼬리(:hover 같은 것)를 붙여 쉼표로 잇는다 */

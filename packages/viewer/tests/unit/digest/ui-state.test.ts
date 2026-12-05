@@ -146,7 +146,7 @@ describe('동작 스크립트와 약속', () => {
 describe('동작 없는 조각', () => {
   it('단계 표시를 steps의 상태와 data-tone으로 옮긴다', () => {
     const html = phaseStrip(['done', 'active', 'gate', 'fail', '']);
-    expect(html).toContain('<ol class="ui-steps trail-ms" data-scope="steps" data-part="root"');
+    expect(html).toContain('<ol class="trail-ms" data-scope="steps" data-part="root"');
     const items = [...html.matchAll(/<li[^>]*>/g)].map((m) => m[0]);
     expect(items.map((t) => /data-state="([^"]+)"/.exec(t)?.[1])).toEqual([
       'done',
@@ -167,7 +167,7 @@ describe('동작 없는 조각', () => {
 
   it('AGO_JS는 data-scope="ago"가 붙은 time만 고친다', () => {
     const { window, query } = page(
-      '<time id="a" data-scope="ago" data-part="root" datetime="2000-01-01T00:00:00Z">처음</time><time id="b" class="ui-ago" datetime="2000-01-01T00:00:00Z">처음</time>',
+      '<time id="a" data-scope="ago" data-part="root" datetime="2000-01-01T00:00:00Z">처음</time><time id="b" class="ago" datetime="2000-01-01T00:00:00Z">처음</time>',
     );
     window.eval(AGO_JS);
     expect(query('#a').textContent).toMatch(/일 전$/);

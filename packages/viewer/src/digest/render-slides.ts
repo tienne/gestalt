@@ -49,7 +49,7 @@ export function slideDialogHtml(id: string, deck: SlideSource, omitCrops?: boole
     url && /^https?:\/\//.test(url)
       ? ` <a class="slide-open-original" href="${e(url)}" target="_blank" rel="noopener noreferrer">PDF 열기</a>`
       : '';
-  return `<dialog class="ui-dialog slide-dialog" data-scope="dialog" data-part="content" data-state="closed" id="${e(id)}" aria-labelledby="${e(id)}-title"><header><h2 id="${e(id)}-title" data-scope="dialog" data-part="label">${e(deck.transcript.meta.title)}</h2><div>${open} <button type="button" class="ui-button ui-dialog-close slide-close" data-scope="dialog" data-part="close">닫기</button></div></header>${status}${sections}</dialog>`;
+  return `<dialog class="ui-dialog slide-dialog" data-scope="dialog" data-part="content" data-state="closed" id="${e(id)}" aria-labelledby="${e(id)}-title"><header><h2 id="${e(id)}-title" data-scope="dialog" data-part="label">${e(deck.transcript.meta.title)}</h2><div>${open} <button type="button" class="slide-close" data-scope="dialog" data-part="close">닫기</button></div></header>${status}${sections}</dialog>`;
 }
 
 export const SLIDE_CSS = `

@@ -59,7 +59,7 @@ const LIST_CSS =
   `.trail-c-title small{display:flex;gap:var(--gestalt-space-2);color:${v('text-muted')};font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
   `.trail-c-title em{font-style:normal;color:${v('accent-text')}}` +
   `.trail-ms{flex-wrap:nowrap;gap:var(--gestalt-space-half)}` +
-  `.trail-ms .ui-step{justify-content:center;min-width:var(--gestalt-space-4);padding:0 var(--gestalt-space-1);font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
+  `.trail-ms>[data-part="item"]{justify-content:center;min-width:var(--gestalt-space-4);padding:0 var(--gestalt-space-1);font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
   `.trail-c-now{min-width:0}` +
   `.trail-c-now .vs-badge{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);margin-right:var(--gestalt-space-2)}` +
   `.trail-now-detail{color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
@@ -97,7 +97,7 @@ const DETAIL_CSS =
   `.trail-canvas.is-dragging{cursor:grabbing}` +
   `.trail-canvas.is-follow .trail-world{transition:transform var(--gestalt-motion-slow) var(--gestalt-ease-move)}` +
   `.trail-cam{position:absolute;right:var(--gestalt-space-2);bottom:var(--gestalt-space-2);z-index:3;display:flex;align-items:center;gap:var(--gestalt-space-1);padding:var(--gestalt-space-1);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-control);background:${v('surface')};cursor:auto}` +
-  `.trail-cam .ui-button{min-width:var(--gestalt-control-height);padding:0 var(--gestalt-space-2)}` +
+  `.trail-cam [data-scope="button"]{min-width:var(--gestalt-control-height);padding:0 var(--gestalt-space-2)}` +
   `.trail-cam-zoom{min-width:5ch;text-align:center;font-variant-numeric:tabular-nums;font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.trail-canvas.is-empty{display:flex;align-items:center;justify-content:center;cursor:auto}` +
   `.trail-world{position:absolute;left:0;top:0;transform-origin:0 0}` +

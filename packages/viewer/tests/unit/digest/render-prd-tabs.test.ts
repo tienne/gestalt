@@ -31,7 +31,7 @@ describe('탭형 PRD 렌더', () => {
     expect(html).toContain('<html lang="ko">');
     expect(html).toContain('data-source-toggle aria-pressed="false"');
     expect(html).toContain(
-      '<details class="theme-pop ui-popover" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger">',
+      '<details class="theme-pop" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger">',
     );
     expect(html).toContain('id="theme-bg"');
     expect(html).toContain('value="100" aria-label="원문 반영"');

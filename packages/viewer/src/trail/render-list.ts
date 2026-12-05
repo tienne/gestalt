@@ -6,14 +6,6 @@ import { ROLE_BY_STATE, STATE_LABEL, type TrailState } from './status.js';
 
 export const LIST_COLUMNS = ['상태', '세션', '단계', '지금', '점수', '워크트리', '갱신'] as const;
 
-const PHASE_CLASS: Record<PhaseMark, string> = {
-  done: ' is-done',
-  active: ' is-active',
-  gate: ' is-gate',
-  fail: ' is-fail',
-  '': '',
-};
-
 /** 단계 표시를 steps 조각의 상태로 옮긴다. 판단 대기와 실패는 상태 셋으로 못 가르므로 data-tone을 같이 찍는다 */
 export const STEP_ATTRS: Record<PhaseMark, string> = {
   done: uiAttrs('steps', 'item', { state: 'done' }),
@@ -51,11 +43,11 @@ export function phaseStrip(phases: PhaseMark[]): string {
     const word = `${esc(p.name)} ${esc(PHASE_WORD[mark])}`;
     // title은 스크린 리더와 터치에서 안정적으로 안 읽혀서 상태는 sr-only 글자로 따로 싣는다
     return (
-      `<li class="ui-step${esc(PHASE_CLASS[mark])}"${STEP_ATTRS[mark]}${current} title="${word}">` +
+      `<li${STEP_ATTRS[mark]}${current} title="${word}">` +
       `<span aria-hidden="true">${esc(p.key)}</span><span class="sr-only">${word}</span></li>`
     );
   }).join('');
-  return `<ol class="ui-steps trail-ms"${uiAttrs('steps', 'root')} aria-label="단계">${items}</ol>`;
+  return `<ol class="trail-ms"${uiAttrs('steps', 'root')} aria-label="단계">${items}</ol>`;
 }
 
 function roleClass(role: StatusRole): string {
@@ -77,7 +69,7 @@ export function renderListRow(row: TrailRow): string {
     `<td class="trail-c-now"><span class="vs-badge vs-badge-${esc(row.nowRole)}">${esc(row.nowCode)}</span><span class="trail-now-detail">${esc(row.nowDetail)}</span></td>` +
     `<td class="trail-c-score ${esc(roleClass(row.scoreRole))}">${esc(row.score)}</td>` +
     `<td class="trail-c-wt">${worktree}</td>` +
-    `<td class="trail-c-ago"><time class="ui-ago"${uiAttrs('ago', 'root')} datetime="${esc(row.updatedAt)}">${esc(stampLabel(row.updatedAt))}</time></td>` +
+    `<td class="trail-c-ago"><time${uiAttrs('ago', 'root')} datetime="${esc(row.updatedAt)}">${esc(stampLabel(row.updatedAt))}</time></td>` +
     '</tr>'
   );
 }
@@ -85,7 +77,7 @@ export function renderListRow(row: TrailRow): string {
 function filterChips(list: TrailList): string {
   const chips = FILTERS.map(
     (f) =>
-      `<button type="button" class="ui-button is-quiet trail-chip"${uiAttrs('button', 'root', { state: f.key === 'all' ? 'on' : 'off', variant: 'quiet' })} data-filter="${esc(f.key)}" aria-pressed="${f.key === 'all'}">${esc(f.label)}<b class="trail-chip-count">${finite(list.counts[f.key])}</b></button>`,
+      `<button type="button" class="trail-chip"${uiAttrs('button', 'root', { state: f.key === 'all' ? 'on' : 'off', variant: 'quiet' })} data-filter="${esc(f.key)}" aria-pressed="${f.key === 'all'}">${esc(f.label)}<b class="trail-chip-count">${finite(list.counts[f.key])}</b></button>`,
   ).join('');
   return `<div class="trail-filters" role="group" aria-label="상태로 거르기">${chips}</div>`;
 }
@@ -105,7 +97,7 @@ export function renderListSection(list: TrailList, opts: ListSectionOptions = {}
     const why = opts.missingDb
       ? `아직 기록된 세션이 없어요. <code>${esc(opts.missingDb)}</code> 파일이 없어요.`
       : '이 레포에서 기록된 세션이 없어요.';
-    return `<section id="trail-list" class="trail-list" data-empty="true"><div class="ui-empty"${uiAttrs('empty', 'root')}>${why}</div>${notice}</section>`;
+    return `<section id="trail-list" class="trail-list" data-empty="true"><div${uiAttrs('empty', 'root')}>${why}</div>${notice}</section>`;
   }
   const head = LIST_COLUMNS.map(
     (c, i) =>

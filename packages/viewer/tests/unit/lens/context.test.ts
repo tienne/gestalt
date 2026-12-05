@@ -145,7 +145,7 @@ describe('카드 렌더', () => {
     const html = renderDigestHtml(lensDigest(r), lensTranscript(), { source: lensSource() }).html;
     expect(html).toMatch(/<section class="sec" id="sec-s1">[^]*<aside class="ctx"[^]*<\/section>/);
     expect(html).toContain(
-      '<details class="ui-disclosure ctx-card ctx-lineage" data-scope="disclosure" data-part="root" data-state="closed" id="card-lineage">',
+      '<details class="ctx-card ctx-lineage" data-scope="disclosure" data-part="root" data-state="closed" id="card-lineage">',
     );
     expect(html).toContain(
       'href="https://doi.org/10.1038/s41598-020-79422-8" target="_blank" rel="noopener noreferrer"',

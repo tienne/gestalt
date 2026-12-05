@@ -1123,7 +1123,7 @@ export function renderResearchHtml(research: Research, opts: RenderOptions): Ren
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
     `<title>${e(research.meta.title)}</title>\n<script>${THEME_BOOT_JS}</script>\n` +
     `<style>${CSS}${CANVAS_CSS}</style>\n</head>\n<body>\n` +
-    `<details class="theme-pop ui-popover" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger">테마</summary>${themeSwitchHtml()}</details>\n<main>\n` +
+    `<details class="theme-pop" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger">테마</summary>${themeSwitchHtml()}</details>\n<main>\n` +
     boardMarkup(parts, e(research.meta.title)) +
     `\n</main>\n<script>${CANVAS_JS}${RESEARCH_THEME_JS}</script>\n</body>\n</html>\n`;
   return { ok: true, html, warnings };

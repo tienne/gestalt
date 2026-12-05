@@ -6,20 +6,33 @@ import { COMPONENTS, componentTokens } from '#design-system/visual/catalog.js';
 
 const ROOT = resolve(import.meta.dirname, '../../../../..');
 
-// 클래스 이름 대신 만드는 함수를 부르는 화면이 있어서 그 함수 이름도 같이 찾는다
+// 클래스 이름이나 data-scope 대신 만드는 함수를 부르는 화면이 있어서 그 함수 이름도 같이 찾는다
 const MARKERS: Record<string, string[]> = {
   badge: ['badgeClass'],
   'toggle-group': ['toggleGroupHtml'],
-  field: ['ui-select'],
   disclosure: ['disclosureHtml'],
   popover: ['graphThemePicker'],
 };
 
+/** 화면 소스에서 그 컴포넌트를 찍는 흔적. .vs- 클래스는 이름, 일반 UI는 data-scope를 찍는 세 꼴이다 */
+function markers(selector: string, id: string): string[] {
+  const scope = /^\[data-scope="([\w-]+)"\]$/.exec(selector)?.[1];
+  if (!scope) return [selector.slice(1), ...(MARKERS[id] ?? [])];
+  return [
+    `data-scope="${scope}"`,
+    `uiAttrs('${scope}'`,
+    `'data-scope', '${scope}'`,
+    `'data-scope','${scope}'`,
+    ...(MARKERS[id] ?? []),
+  ];
+}
+
 describe('COMPONENTS', () => {
-  it('id가 겹치지 않고 클래스는 .ui-나 .vs- 접두어다', () => {
+  it('id가 겹치지 않고 선택자는 .vs- 클래스나 data-scope다', () => {
     const ids = COMPONENTS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const c of COMPONENTS) expect(c.className, c.id).toMatch(/^(ui|vs)-/);
+    for (const c of COMPONENTS)
+      expect(c.selector, c.id).toMatch(/^\.vs-[\w-]+$|^\[data-scope="[\w-]+"\]$/);
   });
 
   it('쓰는 화면 파일이 있고 그 파일이 컴포넌트를 실제로 부른다', () => {
@@ -29,7 +42,7 @@ describe('COMPONENTS', () => {
         const path = resolve(ROOT, o.file);
         expect(existsSync(path), `${c.id} ${o.file}`).toBe(true);
         const text = readFileSync(path, 'utf8');
-        const found = [c.className, ...(MARKERS[c.id] ?? [])].some((m) => text.includes(m));
+        const found = markers(c.selector, c.id).some((m) => text.includes(m));
         expect(found, `${c.id} ${o.file}`).toBe(true);
       }
     }

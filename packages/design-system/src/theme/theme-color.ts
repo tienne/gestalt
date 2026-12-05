@@ -119,9 +119,9 @@ export function themeSwitchHtml(): string {
   const ac = ACCENT_PRESETS.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
   return (
     '<span class="theme-switch" role="group" aria-label="테마">' +
-    '<button type="button" class="ui-button is-quiet" data-scope="button" data-part="root" data-state="on" data-variant="quiet" data-theme-set="auto" aria-pressed="true">자동</button>' +
-    `<label>배경 <select id="theme-bg" class="ui-select" data-scope="field" data-part="root">${bg}</select></label>` +
-    `<label>강조색 <select id="theme-accent" class="ui-select" data-scope="field" data-part="root">${ac}</select></label>` +
+    '<button type="button" data-scope="button" data-part="root" data-state="on" data-variant="quiet" data-theme-set="auto" aria-pressed="true">자동</button>' +
+    `<label>배경 <select id="theme-bg" data-scope="field" data-part="root">${bg}</select></label>` +
+    `<label>강조색 <select id="theme-accent" data-scope="field" data-part="root">${ac}</select></label>` +
     '</span>'
   );
 }

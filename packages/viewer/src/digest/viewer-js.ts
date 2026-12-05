@@ -379,7 +379,7 @@ export const VIEWER_JS =
   function setupPopups(docPane, player) {
     var pop = document.createElement('div');
     pop.id = 'digest-pop';
-    pop.className = 'ui-popover-panel pop';
+    pop.className = 'pop';
     pop.setAttribute('data-scope', 'popover');
     pop.setAttribute('data-part', 'content');
     pop.hidden = true;
@@ -1403,7 +1403,7 @@ export const VIEWER_JS =
     title.textContent = '그림 크게 보기';
     var close = document.createElement('button');
     close.type = 'button';
-    close.className = 'ui-button ui-dialog-close zoom-close';
+    close.className = 'zoom-close';
     close.setAttribute('data-scope', 'dialog');
     close.setAttribute('data-part', 'close');
     close.textContent = '닫기';

@@ -13,6 +13,7 @@
 - 스크립트(`DIALOG_JS`, `POPOVER_JS`, `AGO_JS`)는 클래스를 읽지 않는다. `.ui-` 선택자와 `classList`, `className`을 쓰지 않고 data 속성과 ARIA 속성으로 요소를 찾는다.
 - 열림 상태는 브라우저 기본 기능이 들고 있다. `dialog[open]`과 `details[open]`이 바뀌면 스크립트가 같은 요소의 `data-state`를 `open`이나 `closed`로 맞춘다. 눌림 상태도 `aria-pressed`가 기준이고 `data-state`는 거기 맞춰 `on`이나 `off`가 된다.
 - 기능 그룹 화면은 조각에 자기 클래스(`trail-pill`, `zoom-close` 등)를 더 붙여 위치나 크기를 고친다. 이 클래스는 약속 밖이라 스크립트와 `ui/css.ts`가 읽지 않는다.
+- `ui/css.ts`는 scope를 `:where()`에 넣어 `:where([data-scope="dialog"])[data-part="content"]` 꼴로 쓴다. 우선순위가 클래스 하나와 같아서 기능 그룹이 자기 클래스 하나로 조각 규칙을 덮던 자리가 그대로 이긴다. 기능 그룹 CSS가 조각을 고를 때도 `.trail-cam [data-scope="button"]`처럼 자기 클래스 하나에 data 속성 하나를 붙인다.
 
 ## data-scope
 
@@ -142,5 +143,18 @@
 - 이 문서의 표 값이 `ui/contract.ts`의 상수와 같다.
 - `ui/html.ts` 빌더 출력에서 `data-scope`가 붙은 요소의 `data-part`와 `data-state`가 표에서 그 scope에 허용한 값이다.
 - `packages/design-system`, `packages/viewer`, `packages/local-pr`, `packages/conductor` 소스에 적힌 `data-scope` 리터럴과 같은 태그의 `data-part`, `data-state` 리터럴이 표에 있는 값이다.
+- 같은 소스에 예전 `.ui-*` 클래스가 아래 표의 자리에만 남아 있다.
 
 빌더는 `toggleGroupHtml`과 `disclosureHtml`만 있고 대화상자나 단계 띠는 화면이 마크업을 직접 쓴다. 그래서 테스트는 빌더 출력과 함께 소스에 적힌 마크업 리터럴도 본다.
+
+## 남겨 둔 `.ui-*` 클래스
+
+예전에는 층 사이를 `.ui-button`, `.ui-dialog` 같은 클래스로 이었다. 지금 `ui/css.ts`와 스크립트는 클래스를 읽지 않는다. 다른 패키지 테스트가 클래스로 요소를 찾는 자리 세 곳만 표식으로 남겼다.
+
+| 파일                                              | 클래스       | 남긴 까닭                                           |
+| ------------------------------------------------- | ------------ | --------------------------------------------------- |
+| `packages/design-system/src/theme/graph-theme.ts` | `ui-popover` | peer 뷰어 테스트가 테마 팝오버를 이 클래스로 찾는다 |
+| `packages/viewer/src/digest/render-slides.ts`     | `ui-dialog`  | 대화상자 키보드 테스트가 이 클래스를 확인한다       |
+| `packages/viewer/src/digest/viewer-js.ts`         | `ui-dialog`  | 위와 같다                                           |
+
+그 테스트를 data 속성으로 옮기면 이 클래스도 지운다. 새 마크업에는 `.ui-*` 클래스를 달지 않는다.

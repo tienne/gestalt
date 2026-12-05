@@ -204,14 +204,14 @@ describe('renderDigestHtml 플레이어', () => {
     );
     expect(html).toContain('<span class="txt"><span class="src">Sentence number 0.</span></span>');
     expect(html).toContain(
-      'id="tr-toggle" class="ui-button tr-toggle" data-scope="button" data-part="root" data-state="on" aria-pressed="true" hidden>번역</button>',
+      'id="tr-toggle" class="tr-toggle" data-scope="button" data-part="root" data-state="on" aria-pressed="true" hidden>번역</button>',
     );
   });
 
   it('스크립트 헤더에 현재 구간만 보기 버튼을 싣는다', () => {
     const { html } = renderDigestHtml(sampleDigest(), sampleTranscript());
     expect(html).toContain(
-      'id="script-fold" class="ui-button script-toggle" data-scope="button" data-part="root" data-state="off" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>',
+      'id="script-fold" class="script-toggle" data-scope="button" data-part="root" data-state="off" aria-pressed="false" aria-controls="script-body" hidden>현재 구간만</button>',
     );
     expect(html).toContain('.script.is-focus #script-list li:not(.is-playing){display:none}');
     expect(html).toContain(
@@ -582,12 +582,8 @@ describe('viewer-js', () => {
     expect(VIEWER_JS).toContain('window.gestaltDigestTheme');
     const { html } = renderDigestHtml(sampleDigest(), sampleTranscript());
     expect(html).toContain('data-theme-set="auto"');
-    expect(html).toContain(
-      '<select id="theme-bg" class="ui-select" data-scope="field" data-part="root">',
-    );
-    expect(html).toContain(
-      '<select id="theme-accent" class="ui-select" data-scope="field" data-part="root">',
-    );
+    expect(html).toContain('<select id="theme-bg" data-scope="field" data-part="root">');
+    expect(html).toContain('<select id="theme-accent" data-scope="field" data-part="root">');
     expect(html).toMatch(/:root\{color-scheme:light;--gestalt-color-background:/);
   });
 });

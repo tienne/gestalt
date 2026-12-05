@@ -238,16 +238,21 @@ describe('빌더 출력', () => {
 });
 
 describe('화면 마크업 리터럴', () => {
-  it('옮기는 동안 .ui-* 클래스를 단 태그는 data 속성도 같이 단다', () => {
-    const ui =
-      /(?:^|\s)ui-(?:button|toggle-group|input|select|disclosure|popover|popover-panel|dialog|empty|steps|step|task-row|ago)(?=\s|$)/;
-    const missing = sourceFiles().flatMap((f) =>
-      [...readFileSync(f, 'utf8').matchAll(/<[a-z][a-z0-9]*\s[^<>]*?class="([^"]*)"[^<>]*>/g)]
-        // 약속 속성을 ${uiAttrs(...)} 같은 보간으로 찍는 태그는 빌더 테스트가 본다
-        .filter((m) => ui.test(m[1]!) && !/data-scope=|\$\{/.test(m[0]))
-        .map((m) => `${relative(REPO, f)}: ${m[0]}`),
+  it('.ui-* 클래스는 CSS가 읽지 않고 다른 패키지 테스트가 표식으로 읽는 자리에만 남는다', () => {
+    // graph-theme은 peer 뷰어 테스트가, 두 대화상자는 키보드 테스트(dialogs.test)가 클래스로 찾는다
+    const kept = [
+      'packages/design-system/src/theme/graph-theme.ts: ui-popover',
+      'packages/viewer/src/digest/render-slides.ts: ui-dialog',
+      'packages/viewer/src/digest/viewer-js.ts: ui-dialog',
+    ];
+    const found = sourceFiles().flatMap((f) =>
+      [
+        ...readFileSync(f, 'utf8').matchAll(
+          /(?<![\w-])ui-(?:button|toggle-group|input|select|disclosure|popover|popover-panel|dialog|empty|steps|step|task-row|ago)(?![\w-])/g,
+        ),
+      ].map((m) => `${relative(REPO, f)}: ${m[0]}`),
     );
-    expect(missing).toEqual([]);
+    expect(found.sort()).toEqual(kept);
   });
 
   it('design-system과 기능 그룹 소스에 적힌 data-scope 마크업이 표에 있는 값만 쓴다', () => {

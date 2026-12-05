@@ -38,7 +38,7 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <body>
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  <input id="q" class="ui-input" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
   <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>
   <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
   ${graphThemePicker()}
@@ -46,18 +46,18 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <div class="layout">
   <aside class="side">
     <div class="filters">
-      <select id="f-repo" class="ui-select" data-scope="field" data-part="root"><option value="">모든 레포</option></select>
-      <select id="f-status" class="ui-select" data-scope="field" data-part="root"><option value="">모든 상태</option></select>
-      <input id="f-since" class="ui-input" data-scope="field" data-part="root" type="date" title="이 날 이후 갱신">
-      <input id="f-issue" class="ui-input" data-scope="field" data-part="root" type="text" placeholder="지라 키" autocomplete="off">
-      <select id="f-group" class="ui-select" data-scope="field" data-part="root" title="목록 묶기">
+      <select id="f-repo" data-scope="field" data-part="root"><option value="">모든 레포</option></select>
+      <select id="f-status" data-scope="field" data-part="root"><option value="">모든 상태</option></select>
+      <input id="f-since" data-scope="field" data-part="root" type="date" title="이 날 이후 갱신">
+      <input id="f-issue" data-scope="field" data-part="root" type="text" placeholder="지라 키" autocomplete="off">
+      <select id="f-group" data-scope="field" data-part="root" title="목록 묶기">
         <option value="repo">레포별로 묶기</option>
         <option value="ticket">티켓, PR별로 묶기</option>
         <option value="date">날짜별로 묶기</option>
         <option value="status">상태별로 묶기</option>
         <option value="">묶지 않기</option>
       </select>
-      <input id="f-text" class="ui-input" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
+      <input id="f-text" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
     <ul id="orders" class="orders"></ul>
@@ -83,7 +83,7 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .layout { display:flex; height:calc(100vh - 49px); }
 .side { width:340px; min-width:260px; border-right:1px solid var(--line); background:var(--side); display:flex; flex-direction:column; }
 .filters { display:grid; grid-template-columns:1fr 1fr; gap:var(--gestalt-gap-inline); padding:10px; }
-.filters .ui-select, .filters .ui-input { width:100%; }
+.filters [data-scope="field"] { width:100%; }
 #count { padding:0 12px 6px; }
 .orders { list-style:none; margin:0; padding:0; overflow:auto; flex:1; }
 .orders li a { display:block; padding:8px 12px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
@@ -540,7 +540,7 @@ function loadWork(id, box) {
       if (!giveUp) return next();
       // 문구 안에 두면 다음 실패 때 textContent로 덮여 사라져서 형제로 둔다
       if (!box.querySelector('.work-retry')) {
-        var retry = el('button', 'ui-button work-retry', '다시 읽기');
+        var retry = el('button', 'work-retry', '다시 읽기');
         retry.type = 'button';
         retry.setAttribute('data-scope', 'button');
         retry.setAttribute('data-part', 'root');
