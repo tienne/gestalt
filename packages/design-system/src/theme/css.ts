@@ -163,7 +163,7 @@ ${CARD_CSS}
 .vs-layer.vs-focus::before{content:"현재";font-size:11px;color:${v('on-accent')};background:${v('accent-fill')};padding:0 6px;border-radius:4px;margin-right:auto;order:-1}
 .vs-scale{display:grid;grid-template-columns:1fr 1fr;gap:var(--gestalt-gap-stack);position:relative;padding-top:18px}
 .vs-beam{position:absolute;top:6px;left:10%;right:10%;height:4px;background:${v('text-muted')};transform:rotate(var(--vs-tilt));border-radius:2px}
-.vs-pan{border:1px solid ${v('border')};border-radius:var(--gestalt-radius-panel);padding:10px;background:${v('surface')}}
+.vs-pan{border:1px solid ${v('border')};border-radius:var(--gestalt-radius-card);padding:10px;background:${v('surface')}}
 .vs-pan h4{margin:0 0 6px}.vs-pan ul{margin:0;padding-left:18px}
 .vs-pan-l{border-top:4px solid ${v('accent-fill')}}.vs-pan-r{border-top:4px solid ${v('series-2')}}
 .vs-verdict{margin:0;font-weight:700;color:${v('accent-text')}}
@@ -234,7 +234,7 @@ ${['added', 'removed', 'changed'].map((d) => `.vs-diff-${d}{background:${v(`diff
 .vs-slots{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--gestalt-gap-inline)}
 .vs-slots li{border:var(--gestalt-stroke-thin) dashed ${v('border')};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:4px}
 .vs-slots b{color:${v('accent-text')}}
-.vs-slide{position:relative;aspect-ratio:16/9;width:100%;max-width:640px;background:${v('background')};color:${v('text')};border:1px solid ${v('border')};border-radius:var(--gestalt-radius-panel);padding:6% 7%;display:flex;flex-direction:column;justify-content:center;gap:var(--gestalt-gap-stack);overflow:hidden}
+.vs-slide{position:relative;aspect-ratio:16/9;width:100%;max-width:640px;background:${v('background')};color:${v('text')};border:1px solid ${v('border')};border-radius:var(--gestalt-radius-card);padding:6% 7%;display:flex;flex-direction:column;justify-content:center;gap:var(--gestalt-gap-stack);overflow:hidden}
 .vs-slide.is-inverse{background:${v('accent-fill')};color:${v('on-accent')};border-color:${v('accent-fill')}}
 .vs-slide.is-inverse .sl-sub,.vs-slide.is-inverse footer{color:${v('on-accent')};opacity:.85}
 .vs-slide footer{position:absolute;left:7%;right:7%;bottom:4%;display:flex;justify-content:space-between;font-size:11px;color:${v('text-muted')}}

@@ -50,18 +50,20 @@ export const GAP_TOKENS = {
 
 export const RADIUS_STEPS = {
   '--gestalt-radius-sm': '4px',
-  '--gestalt-radius-md': '8px',
+  '--gestalt-radius-md': '6px',
   '--gestalt-radius-lg': '12px',
   '--gestalt-radius-full': '999px',
 } as const;
 
-/** 모서리 semantic. 버튼, 입력칸, 선택은 control을, 대화상자와 팝오버는 overlay를, 그 밖에 lg 모서리를 쓰는 묶음 상자는 panel을 바로 읽는다 */
+/**
+ * 모서리 semantic 네 개. 버튼, 입력칸, 선택은 control, 카드와 패널, 팝오버, 대화상자는 card, 알약은 pill, 배지와 작은 표식은 badge다.
+ * 16px 이상은 두지 않는다
+ */
 export const RADIUS_TOKENS = {
-  '--gestalt-radius-control': ref('--gestalt-radius-sm'),
-  '--gestalt-radius-card': ref('--gestalt-radius-md'),
-  '--gestalt-radius-panel': ref('--gestalt-radius-lg'),
-  '--gestalt-radius-overlay': ref('--gestalt-radius-lg'),
+  '--gestalt-radius-control': ref('--gestalt-radius-md'),
+  '--gestalt-radius-card': ref('--gestalt-radius-lg'),
   '--gestalt-radius-pill': ref('--gestalt-radius-full'),
+  '--gestalt-radius-badge': ref('--gestalt-radius-sm'),
 } as const;
 
 export const FONT_SIZE_STEPS = {
@@ -78,6 +80,48 @@ export const TEXT_TOKENS = {
   '--gestalt-text-caption': ref('--gestalt-font-size-12'),
   '--gestalt-text-body': ref('--gestalt-font-size-14'),
   '--gestalt-text-title': ref('--gestalt-font-size-20'),
+} as const;
+
+/** 굵기 세 단계. 본문은 regular, 라벨과 강조는 medium, 제목은 strong이다. 700 이상은 쓰지 않는다 */
+export const FONT_WEIGHT_TOKENS = {
+  '--gestalt-weight-regular': '400',
+  '--gestalt-weight-medium': '510',
+  '--gestalt-weight-strong': '590',
+} as const;
+
+/** 자간 세 단계. 48px 이상은 display, 20~32px는 title, 15px는 body를 쓴다. 그 밖의 크기는 자간을 두지 않는다 */
+export const TRACKING_TOKENS = {
+  '--gestalt-tracking-display': '-0.022em',
+  '--gestalt-tracking-title': '-0.012em',
+  '--gestalt-tracking-body': '-0.011em',
+} as const;
+
+export type TrackingToken = keyof typeof TRACKING_TOKENS;
+
+/** 글자 크기(px)에 붙일 자간 토큰. 정한 구간 밖이면 null이다 */
+export function trackingFor(px: number): TrackingToken | null {
+  if (px >= 48) return '--gestalt-tracking-display';
+  if (px >= 20 && px <= 32) return '--gestalt-tracking-title';
+  if (px === 15) return '--gestalt-tracking-body';
+  return null;
+}
+
+/**
+ * 반투명 채움. 글자색을 섞으므로 어두운 배경에서는 밝게, 밝은 배경에서는 어둡게 뒤집힌다.
+ * 배지와 알약 바탕은 5%, 작은 카드는 2%, 입력칸 테두리는 8%다
+ */
+export const TINT_TOKENS = {
+  '--gestalt-tint-badge': 'color-mix(in srgb, var(--gestalt-color-text-primary) 5%, transparent)',
+  '--gestalt-tint-card': 'color-mix(in srgb, var(--gestalt-color-text-primary) 2%, transparent)',
+  '--gestalt-tint-input-line':
+    'color-mix(in srgb, var(--gestalt-color-text-primary) 8%, transparent)',
+} as const;
+
+/** 반투명 채움 비율. 테스트와 문서 견본이 같은 값을 읽는다 */
+export const TINT_RATIOS = {
+  '--gestalt-tint-badge': 0.05,
+  '--gestalt-tint-card': 0.02,
+  '--gestalt-tint-input-line': 0.08,
 } as const;
 
 /** 글꼴 두 벌. 화면마다 sans 스택이 달라 Pretendard 포함 여부가 갈리던 것을 하나로 모은다 */
@@ -124,7 +168,10 @@ export const DESIGN_TOKENS: Record<string, string> = {
   ...RADIUS_TOKENS,
   ...FONT_SIZE_STEPS,
   ...TEXT_TOKENS,
+  ...FONT_WEIGHT_TOKENS,
+  ...TRACKING_TOKENS,
   ...FONT_TOKENS,
+  ...TINT_TOKENS,
   ...SHADOW_TOKENS,
   ...STROKE_TOKENS,
   ...COMPONENT_TOKENS,

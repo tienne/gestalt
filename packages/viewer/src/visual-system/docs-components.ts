@@ -18,6 +18,7 @@ import {
   DESIGN_TOKENS,
   FONT_SIZE_STEPS,
   FONT_TOKENS,
+  FONT_WEIGHT_TOKENS,
   GAP_TOKENS,
   RADIUS_STEPS,
   RADIUS_TOKENS,
@@ -25,6 +26,8 @@ import {
   SPACE_STEPS,
   STROKE_TOKENS,
   TEXT_TOKENS,
+  TINT_TOKENS,
+  TRACKING_TOKENS,
 } from '#design-system/theme/tokens.js';
 import { CONTRAST_RULES } from '#design-system/visual/contrast.js';
 import { UI_CSS } from '#design-system/ui/css.js';
@@ -101,7 +104,10 @@ type SampleKind =
   | 'space'
   | 'text'
   | 'font'
+  | 'weight'
+  | 'tracking'
   | 'radius'
+  | 'tint'
   | 'shadow'
   | 'stroke'
   | 'component'
@@ -113,8 +119,11 @@ const TOKEN_GROUPS: readonly { title: string; kind: SampleKind; names: readonly 
   { title: '글자 크기 primitive', kind: 'text', names: Object.keys(FONT_SIZE_STEPS) },
   { title: '글자 semantic', kind: 'text', names: Object.keys(TEXT_TOKENS) },
   { title: '글꼴', kind: 'font', names: Object.keys(FONT_TOKENS) },
+  { title: '굵기', kind: 'weight', names: Object.keys(FONT_WEIGHT_TOKENS) },
+  { title: '자간', kind: 'tracking', names: Object.keys(TRACKING_TOKENS) },
   { title: '모서리 primitive', kind: 'radius', names: Object.keys(RADIUS_STEPS) },
   { title: '모서리 semantic', kind: 'radius', names: Object.keys(RADIUS_TOKENS) },
+  { title: '반투명 채움', kind: 'tint', names: Object.keys(TINT_TOKENS) },
   { title: '그림자', kind: 'shadow', names: Object.keys(SHADOW_TOKENS) },
   { title: '선', kind: 'stroke', names: Object.keys(STROKE_TOKENS) },
   { title: 'component', kind: 'component', names: Object.keys(COMPONENT_TOKENS) },
@@ -149,6 +158,14 @@ function tokenSample(kind: SampleKind, name: string): string {
       return `<span style="font-size:${v}">가나다 Aa 123</span>`;
     case 'font':
       return `<span style="font-family:${v}">가나다 Aa 0O1l</span>`;
+    case 'weight':
+      return `<span style="font-weight:${v}">가나다 Aa 123</span>`;
+    case 'tracking':
+      return `<span style="font-size:var(--gestalt-font-size-24);letter-spacing:${v}">가나다 Aa</span>`;
+    case 'tint':
+      return name.endsWith('-line')
+        ? `<span class="ds-box" style="border:var(--gestalt-stroke-thin) solid ${v}"></span>`
+        : `<span class="ds-box" style="background:${v}"></span>`;
     case 'radius':
       return `<span class="ds-box" style="border-radius:${v}"></span>`;
     case 'shadow':

@@ -81,11 +81,11 @@ export const POPOVER_CSS =
   `${on(S.popover)}{position:relative}` +
   `${on(S.popover, '>summary')}{list-style:none;cursor:pointer}` +
   `${on(S.popover, '>summary::-webkit-details-marker')}{display:none}` +
-  `${on(S.popoverPanel)}{position:absolute;z-index:var(--gestalt-layer-popover);padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-overlay);background:${v('surface-raised')};color:${v('text')};box-shadow:var(--gestalt-popover-shadow)}`;
+  `${on(S.popoverPanel)}{position:absolute;z-index:var(--gestalt-layer-popover);padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('surface-raised')};color:${v('text')};box-shadow:var(--gestalt-popover-shadow)}`;
 
 /** 대화상자. showModal()이 맨 위 층에 올리므로 layer-dialog는 모달이 아닌 자리를 위해 둔다 */
 export const DIALOG_CSS =
-  `${on(S.dialog)}{z-index:var(--gestalt-layer-dialog);padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-overlay);background:${v('surface')};color:${v('text')}}` +
+  `${on(S.dialog)}{z-index:var(--gestalt-layer-dialog);padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('surface')};color:${v('text')}}` +
   `${on(S.dialog, '::backdrop')}{background:var(--gestalt-dialog-backdrop)}`;
 
 /** 비어 있음 상태. 목록이나 본문 자리에 내용이 없다는 걸 가운데 흐린 글자로 알린다 */

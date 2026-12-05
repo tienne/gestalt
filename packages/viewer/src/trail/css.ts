@@ -80,7 +80,7 @@ const DETAIL_CSS =
   `.trail-pill em{font-style:normal;font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.trail-pill.is-empty{color:${v('text-muted')};border-style:dashed}` +
   `.trail-d-body{display:grid;grid-template-columns:${FILES_COL} minmax(0,1fr) ${PANEL_COL};gap:var(--gestalt-gap-stack);align-items:start}` +
-  `.trail-files,.trail-panel{padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-panel);background:${v('surface')};min-width:0}` +
+  `.trail-files,.trail-panel{padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('surface')};min-width:0}` +
   `.trail-files{max-height:${PANE_MAX};overflow:auto}` +
   `.trail-files h3{margin:0 0 var(--gestalt-space-2);font-size:var(--gestalt-text-caption);color:${v('text-muted')}}` +
   `.trail-tree{margin:0;padding-left:var(--gestalt-space-3);list-style:none;font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
@@ -92,7 +92,7 @@ const DETAIL_CSS =
   `.trail-panel dd{margin:0 0 var(--gestalt-space-2);overflow-wrap:anywhere}` +
   `.trail-panel [data-score]{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-20);font-variant-numeric:tabular-nums}` +
   `.trail-panel .trail-muted[data-score]{font-size:var(--gestalt-text-caption)}` +
-  `.trail-canvas{position:relative;overflow:hidden;min-height:${CARD_MIN}px;max-height:${PANE_MAX};border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-panel);background:${v('background')};touch-action:pan-y;cursor:grab}` +
+  `.trail-canvas{position:relative;overflow:hidden;min-height:${CARD_MIN}px;max-height:${PANE_MAX};border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('background')};touch-action:pan-y;cursor:grab}` +
   `.trail-canvas:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
   `.trail-canvas.is-dragging{cursor:grabbing}` +
   `.trail-canvas.is-follow .trail-world{transition:transform var(--gestalt-motion-slow) var(--gestalt-ease-move)}` +

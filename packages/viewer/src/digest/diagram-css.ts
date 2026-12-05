@@ -9,7 +9,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.diagram', 'margin:8px 0'],
   [
     '.dg-scroll',
-    'overflow-x:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:8px',
+    'overflow-x:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:8px',
   ],
   ['.dg-svg', 'display:block;max-width:none'],
   ['.dg-svg text', 'fill:var(--fg);font-size:13px;font-family:inherit'],

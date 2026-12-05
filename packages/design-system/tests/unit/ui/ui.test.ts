@@ -79,7 +79,7 @@ describe('일반 UI CSS', () => {
       'background:var(--gestalt-dialog-backdrop)',
     );
     expect(DIALOG_CSS).toContain('z-index:var(--gestalt-layer-dialog)');
-    expect(DIALOG_CSS).toContain('border-radius:var(--gestalt-radius-overlay)');
+    expect(DIALOG_CSS).toContain('border-radius:var(--gestalt-radius-card)');
     expect(POPOVER_CSS).toContain('z-index:var(--gestalt-layer-popover)');
     expect(POPOVER_CSS).toContain('box-shadow:var(--gestalt-popover-shadow)');
     expect(POPOVER_CSS).toContain('var(--gestalt-color-surface-raised)');
