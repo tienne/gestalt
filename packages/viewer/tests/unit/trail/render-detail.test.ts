@@ -197,6 +197,12 @@ describe('상세 화면과 해시 라우팅', () => {
       (t) => t.textContent,
     );
     expect(tags).toEqual(['Spawned', 'Gen 2']);
+    const busy = [...doc.querySelectorAll('#trail-detail .ui-task-row.is-busy')];
+    expect(busy.length).toBeGreaterThan(0);
+    expect(doc.querySelector('#trail-detail [aria-busy]')).toBeNull();
+    for (const b of doc.querySelectorAll('#trail-detail .trail-card-title b')) {
+      expect(b.getAttribute('title')).toBe(b.textContent);
+    }
     expect(TRAIL_CSS).toContain('.trail-tag.is-evolve{color:var(--gestalt-color-series-4)');
   });
 

@@ -9,7 +9,7 @@ import {
   type FileNode,
   type TrailDetail,
 } from './detail-model.js';
-import { esc, shortId, stampLabel } from './html.js';
+import { esc, finite, shortId, stampLabel } from './html.js';
 import type { PhaseMark } from './list-model.js';
 import { stateIcon } from './render-list.js';
 import { ROLE_BY_STATE, STATE_LABEL } from './status.js';
@@ -50,9 +50,9 @@ function renderPills(pills: DetailPill[], withSpinner: boolean): string {
       const spin = withSpinner && !spun && p.mark === 'active';
       if (spin) spun = true;
       return (
-        `<li class="ui-step trail-pill${PILL_CLASS[p.mark]}" data-phase="${p.key}"${current ? ' aria-current="step"' : ''}>` +
-        `${spin ? SPINNER : ''}<b>${p.name}</b>${p.metric ? `<em>${esc(p.metric)}</em>` : ''}` +
-        `<span class="sr-only">${PILL_WORD[p.mark]}</span></li>`
+        `<li class="ui-step trail-pill${esc(PILL_CLASS[p.mark])}" data-phase="${esc(p.key)}"${current ? ' aria-current="step"' : ''}>` +
+        `${spin ? SPINNER : ''}<b>${esc(p.name)}</b>${p.metric ? `<em>${esc(p.metric)}</em>` : ''}` +
+        `<span class="sr-only">${esc(PILL_WORD[p.mark])}</span></li>`
       );
     })
     .join('');
@@ -63,9 +63,11 @@ function renderTask(task: DetailTask, activeIds: Set<string>): string {
   const busy = task.state === 'running' && activeIds.has(task.taskId);
   const tags =
     (task.spawned ? '<span class="trail-tag is-evolve">Spawned</span>' : '') +
-    (task.generation ? `<span class="trail-tag is-evolve">Gen ${task.generation}</span>` : '');
+    (task.generation
+      ? `<span class="trail-tag is-evolve">Gen ${finite(task.generation)}</span>`
+      : '');
   return (
-    `<li class="ui-task-row trail-task" data-task="${esc(task.taskId)}" data-state="${task.state}" data-role="${ROLE_BY_STATE[task.state]}"${busy ? ' aria-busy="true"' : ''}>` +
+    `<li class="ui-task-row trail-task${busy ? ' is-busy' : ''}" data-task="${esc(task.taskId)}" data-state="${esc(task.state)}" data-role="${esc(ROLE_BY_STATE[task.state])}">` +
     `${stateIcon(task.state, false)}<code>${esc(task.taskId)}</code>` +
     `<span class="trail-task-title">${esc(task.title)}</span>${tags}</li>`
   );
@@ -75,14 +77,14 @@ function renderCard(card: DetailCard, activeIds: Set<string>, ring: boolean): st
   const role = ROLE_BY_STATE[card.state];
   const pct = card.total > 0 ? Math.round((card.done / card.total) * 100) : 0;
   const tag = card.principle === 'figure' ? 'FIGURE' : 'GROUND';
-  const badge = `<span class="vs-badge vs-badge-${role}">${ring && card.active ? SPINNER : ''}${STATE_LABEL[card.state]}</span>`;
+  const badge = `<span class="vs-badge vs-badge-${esc(role)}">${ring && card.active ? SPINNER : ''}${esc(STATE_LABEL[card.state])}</span>`;
   return (
-    `<div class="trail-card is-${card.state}${card.active ? ' is-active' : ''} is-${card.principle}" data-group="${esc(card.groupId)}" data-state="${card.state}" data-role="${role}" style="left:${card.x}px;top:${card.y}px">` +
+    `<div class="trail-card is-${esc(card.state)}${card.active ? ' is-active' : ''} is-${esc(card.principle)}" data-group="${esc(card.groupId)}" data-state="${esc(card.state)}" data-role="${esc(role)}" style="left:${finite(card.x)}px;top:${finite(card.y)}px">` +
     `<button type="button" class="trail-card-head" data-toggle aria-expanded="false">` +
-    `<span class="trail-card-tech"><span>#${esc(card.groupId)} · ${esc(card.domain)}</span><span class="trail-tag is-${card.principle}">${tag}</span></span>` +
-    `<span class="trail-card-title"><b>${esc(card.name)}</b>${badge}</span>` +
-    `<span class="trail-card-meta"><span class="trail-card-progress">${card.done}/${card.total}</span><span>파일 ${card.files}</span></span>` +
-    `<span class="trail-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>` +
+    `<span class="trail-card-tech"><span>#${esc(card.groupId)} · ${esc(card.domain)}</span><span class="trail-tag is-${esc(card.principle)}">${esc(tag)}</span></span>` +
+    `<span class="trail-card-title"><b title="${esc(card.name)}">${esc(card.name)}</b>${badge}</span>` +
+    `<span class="trail-card-meta"><span class="trail-card-progress">${finite(card.done)}/${finite(card.total)}</span><span>파일 ${finite(card.files)}</span></span>` +
+    `<span class="trail-bar" aria-hidden="true"><i style="width:${finite(pct)}%"></i></span>` +
     `</button>` +
     `<ol class="trail-tasks" hidden>${card.tasks.map((t) => renderTask(t, activeIds)).join('')}</ol>` +
     `</div>`
@@ -99,18 +101,19 @@ function renderEdges(detail: TrailDetail): string {
       const cls = to.active ? ' is-active' : to.state === 'idle' ? ' is-pending' : '';
       return (
         `<g class="vs-edge${cls}" data-from="${esc(e.from)}" data-to="${esc(e.to)}">` +
-        `<line x1="${from.x + CARD_W}" y1="${from.y + CARD_H / 2}" x2="${to.x}" y2="${to.y + CARD_H / 2}"/></g>`
+        `<line x1="${finite(from.x + CARD_W)}" y1="${finite(from.y + CARD_H / 2)}" x2="${finite(to.x)}" y2="${finite(to.y + CARD_H / 2)}"/></g>`
       );
     })
     .join('');
-  return `<svg class="trail-edges" width="${detail.width}" height="${detail.height}" aria-hidden="true">${lines}</svg>`;
+  return `<svg class="trail-edges" width="${finite(detail.width)}" height="${finite(detail.height)}" aria-hidden="true">${lines}</svg>`;
 }
 
-// 화면 맞춤이 눌린 동안은 지금 고치는 카드를 따라간다. 끌거나 줌하면 풀리고 다시 누르면 따라간다
+// 화면 맞춤이 눌린 동안은 지금 고치는 카드를 따라간다. 끌거나 줌하면 풀리고 다시 누르면 따라간다.
+// 줌 퍼센트는 휠과 따라가기마다 바뀌어서 output의 기본 live 알림을 끈다
 const CAMERA_BAR =
   '<div class="trail-cam" role="toolbar" aria-label="캔버스 보기">' +
   '<button type="button" class="ui-button" data-cam="out" aria-label="축소">−</button>' +
-  '<output class="trail-cam-zoom" data-cam-zoom>100%</output>' +
+  '<output class="trail-cam-zoom" data-cam-zoom aria-live="off">100%</output>' +
   '<button type="button" class="ui-button" data-cam="in" aria-label="확대">+</button>' +
   '<button type="button" class="ui-button" data-cam="fit" aria-pressed="true">화면 맞춤</button>' +
   '</div>';
@@ -120,10 +123,11 @@ function renderCanvas(detail: TrailDetail, ring: boolean): string {
     return '<div class="trail-canvas is-empty"><div class="ui-empty">아직 실행 계획이 없어요.</div></div>';
   }
   const activeIds = new Set(detail.activity.activeTaskIds);
-  const height = detail.height + CANVAS_PAD * 2;
+  const w = finite(detail.width);
+  const h = finite(detail.height);
   return (
-    `<div class="trail-canvas" data-w="${detail.width}" data-h="${detail.height}" data-follow="true" style="height:${height}px">` +
-    `<div class="trail-world" style="width:${detail.width}px;height:${detail.height}px;transform:translate(${CANVAS_PAD}px,${CANVAS_PAD}px)">` +
+    `<div class="trail-canvas" tabindex="0" role="group" aria-label="실행 계획 캔버스. 방향키로 옮기고 +와 -로 확대, 축소해요" data-w="${w}" data-h="${h}" data-follow="true" style="height:${h + CANVAS_PAD * 2}px">` +
+    `<div class="trail-world" style="width:${w}px;height:${h}px;transform:translate(${CANVAS_PAD}px,${CANVAS_PAD}px)">` +
     renderEdges(detail) +
     detail.cards.map((c) => renderCard(c, activeIds, ring)).join('') +
     '</div>' +
@@ -154,7 +158,7 @@ function renderPanel(detail: TrailDetail): string {
   const a = detail.activity;
   const active = a.activeTaskIds.length > 0 ? a.activeTaskIds.map(esc).join(', ') : '—';
   const score = a.score
-    ? `<dd class="trail-role-${a.scoreRole}" data-score>${esc(a.score)}</dd>`
+    ? `<dd class="trail-role-${esc(a.scoreRole)}" data-score>${esc(a.score)}</dd>`
     : '<dd class="trail-muted" data-score>평가 전</dd>';
   return (
     '<aside class="trail-panel" aria-label="지금 상태"><dl>' +
@@ -173,11 +177,11 @@ export function renderDetail(detail: TrailDetail): string {
   const owner = spinnerOwner(detail);
   const role = ROLE_BY_STATE[detail.state];
   return (
-    `<section class="trail-detail" data-id="${esc(detail.id)}" data-state="${detail.state}" data-role="${role}">` +
+    `<section class="trail-detail" data-id="${esc(detail.id)}" data-state="${esc(detail.state)}" data-role="${esc(role)}">` +
     '<div class="trail-d-head">' +
     '<button type="button" class="ui-button trail-back" data-back>← 목록</button>' +
     `<h2>${esc(detail.title || '(제목 없음)')}</h2>` +
-    `<span class="vs-badge vs-badge-${role}">${STATE_LABEL[detail.state]}</span>` +
+    `<span class="vs-badge vs-badge-${esc(role)}">${esc(STATE_LABEL[detail.state])}</span>` +
     `<small class="trail-mono" title="${esc(detail.id)}">${esc(shortId(detail.id))}</small>` +
     '</div>' +
     renderPills(detail.pills, owner === 'pill') +
@@ -189,9 +193,13 @@ export function renderDetail(detail: TrailDetail): string {
   );
 }
 
+/** 상세 하나를 template으로 감싼다. 서버는 해시를 붙여 클라이언트가 바뀐 상세만 다시 받게 한다 */
+export function renderDetailTemplate(id: string, body: string, hash?: string): string {
+  const h = hash !== undefined ? ` data-hash="${esc(hash)}"` : '';
+  return `<template data-detail="${esc(id)}"${h}>${body}</template>`;
+}
+
 /** 상세 전부를 template으로 싣는다. 보이는 상세 하나만 DOM에 올라가 계속 도는 표시가 겹치지 않는다 */
 export function renderDetailTemplates(details: TrailDetail[]): string {
-  return details
-    .map((d) => `<template data-detail="${esc(d.id)}">${renderDetail(d)}</template>`)
-    .join('');
+  return details.map((d) => renderDetailTemplate(d.id, renderDetail(d))).join('');
 }

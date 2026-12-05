@@ -1,5 +1,5 @@
 import type { StatusRole } from '#design-system/theme/status.js';
-import { esc, shortId, stampLabel } from './html.js';
+import { esc, finite, shortId, stampLabel } from './html.js';
 import { FILTERS, PHASES, type PhaseMark, type TrailList, type TrailRow } from './list-model.js';
 import { ROLE_BY_STATE, STATE_LABEL, type TrailState } from './status.js';
 
@@ -31,14 +31,19 @@ export function stateIcon(state: TrailState, stale: boolean): string {
     failed: '<span aria-hidden="true">×</span>',
     idle: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>',
   };
-  return `<span class="trail-icon is-${state}" title="${esc(label)}">${shape[state]}<span class="sr-only">${esc(label)}</span></span>`;
+  return `<span class="trail-icon is-${esc(state)}" title="${esc(label)}">${shape[state]}<span class="sr-only">${esc(label)}</span></span>`;
 }
 
 export function phaseStrip(phases: PhaseMark[]): string {
   const items = PHASES.map((p, i) => {
     const mark = phases[i] ?? '';
     const current = mark === 'active' || mark === 'gate' ? ' aria-current="step"' : '';
-    return `<li class="ui-step${PHASE_CLASS[mark]}"${current} title="${p.name} ${PHASE_WORD[mark]}">${p.key}</li>`;
+    const word = `${esc(p.name)} ${esc(PHASE_WORD[mark])}`;
+    // title은 스크린 리더와 터치에서 안정적으로 안 읽혀서 상태는 sr-only 글자로 따로 싣는다
+    return (
+      `<li class="ui-step${esc(PHASE_CLASS[mark])}"${current} title="${word}">` +
+      `<span aria-hidden="true">${esc(p.key)}</span><span class="sr-only">${word}</span></li>`
+    );
   }).join('');
   return `<ol class="ui-steps trail-ms" aria-label="단계">${items}</ol>`;
 }
@@ -54,13 +59,13 @@ export function renderListRow(row: TrailRow): string {
     ? `<span class="trail-wt" title="${esc(row.origin.worktreePath ?? '')}">${esc(branch)}</span>`
     : '<span class="trail-wt is-empty" title="레포 정보 없음">—</span>';
   return (
-    `<tr class="trail-row" data-id="${esc(row.id)}" data-state="${row.state}" data-role="${role}" data-kind="${row.kind}">` +
+    `<tr class="trail-row" data-id="${esc(row.id)}" data-state="${esc(row.state)}" data-role="${esc(role)}" data-kind="${esc(row.kind)}">` +
     `<td class="trail-c-icon">${stateIcon(row.state, row.stale)}</td>` +
     `<td class="trail-c-title"><a class="trail-link" href="#s/${encodeURIComponent(row.id)}">${esc(row.title || '(제목 없음)')}</a>` +
-    `<small><em>${row.entrySkill}</em><span title="${esc(row.id)}">${esc(shortId(row.id))}</span></small></td>` +
+    `<small><em>${esc(row.entrySkill)}</em><span title="${esc(row.id)}">${esc(shortId(row.id))}</span></small></td>` +
     `<td class="trail-c-phase">${phaseStrip(row.phases)}</td>` +
-    `<td class="trail-c-now"><span class="vs-badge vs-badge-${row.nowRole}">${esc(row.nowCode)}</span><span class="trail-now-detail">${esc(row.nowDetail)}</span></td>` +
-    `<td class="trail-c-score ${roleClass(row.scoreRole)}">${esc(row.score)}</td>` +
+    `<td class="trail-c-now"><span class="vs-badge vs-badge-${esc(row.nowRole)}">${esc(row.nowCode)}</span><span class="trail-now-detail">${esc(row.nowDetail)}</span></td>` +
+    `<td class="trail-c-score ${esc(roleClass(row.scoreRole))}">${esc(row.score)}</td>` +
     `<td class="trail-c-wt">${worktree}</td>` +
     `<td class="trail-c-ago"><time class="ui-ago" datetime="${esc(row.updatedAt)}">${esc(stampLabel(row.updatedAt))}</time></td>` +
     '</tr>'
@@ -70,7 +75,7 @@ export function renderListRow(row: TrailRow): string {
 function filterChips(list: TrailList): string {
   const chips = FILTERS.map(
     (f) =>
-      `<button type="button" class="ui-button is-quiet trail-chip" data-filter="${f.key}" aria-pressed="${f.key === 'all'}">${f.label}<b class="trail-chip-count">${list.counts[f.key]}</b></button>`,
+      `<button type="button" class="ui-button is-quiet trail-chip" data-filter="${esc(f.key)}" aria-pressed="${f.key === 'all'}">${esc(f.label)}<b class="trail-chip-count">${finite(list.counts[f.key])}</b></button>`,
   ).join('');
   return `<div class="trail-filters" role="group" aria-label="상태로 거르기">${chips}</div>`;
 }
@@ -94,15 +99,15 @@ export function renderListSection(list: TrailList, opts: ListSectionOptions = {}
   }
   const head = LIST_COLUMNS.map(
     (c, i) =>
-      `<th scope="col"${i === 0 ? ' class="trail-c-icon"' : ''}>${i === 0 ? `<span class="sr-only">${c}</span>` : c}</th>`,
+      `<th scope="col"${i === 0 ? ' class="trail-c-icon"' : ''}>${i === 0 ? `<span class="sr-only">${esc(c)}</span>` : esc(c)}</th>`,
   ).join('');
   const bodies = list.groups
     .map((g) => {
       const spinner =
         g.key === 'running' ? '<span class="vs-activity" aria-hidden="true"></span>' : '';
       return (
-        `<tbody class="trail-group" data-group="${g.key}">` +
-        `<tr class="trail-group-head"><th colspan="${LIST_COLUMNS.length}" scope="rowgroup">${spinner}${g.label}<span class="trail-count">${g.rows.length}</span></th></tr>` +
+        `<tbody class="trail-group" data-group="${esc(g.key)}">` +
+        `<tr class="trail-group-head"><th colspan="${LIST_COLUMNS.length}" scope="rowgroup">${spinner}${esc(g.label)}<span class="trail-count">${g.rows.length}</span></th></tr>` +
         g.rows.map(renderListRow).join('') +
         '</tbody>'
       );
@@ -110,6 +115,7 @@ export function renderListSection(list: TrailList, opts: ListSectionOptions = {}
     .join('');
   return (
     `<section id="trail-list" class="trail-list">${filterChips(list)}${notice}` +
-    `<table class="vs-table trail-table"><thead><tr>${head}</tr></thead>${bodies}</table></section>`
+    // 좁은 폭에서 표만 가로로 밀리게 감싼다. 실시간 갱신이 section째 갈아 끼우므로 래퍼는 section 안에 둔다
+    `<div class="trail-table-wrap"><table class="vs-table trail-table"><thead><tr>${head}</tr></thead>${bodies}</table></div></section>`
   );
 }

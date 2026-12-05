@@ -10,13 +10,22 @@ const CARD_W_PX = CARD_W;
 const CARD_H_PX = CARD_H;
 const CARD_MIN = CARD_H + 64;
 
+// 레이아웃 폭과 중단점은 토큰이 없는 trail 고유 값이라 여기 한곳에 모은다
+const MAIN_MAX_PX = 1600;
+const WORKTREE_MAX_PX = 180;
+const FILES_COL = 'minmax(160px,220px)';
+const PANEL_COL = 'minmax(200px,260px)';
+const PANE_MAX = '70vh';
+const BP_NARROW_PX = 760;
+const BP_STACK_PX = 960;
+
 const BASE_CSS =
   `*,*::before,*::after{box-sizing:border-box}` +
   `body{margin:0;background:${v('background')};color:${v('text')};font-family:var(--gestalt-font-sans);font-size:var(--gestalt-text-body);line-height:1.5}` +
   `.trail-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:var(--gestalt-gap-inline);padding:var(--gestalt-space-3) var(--gestalt-space-6);border-bottom:var(--gestalt-stroke-thin) solid ${v('border')};background:${v('background')}}` +
   `.trail-head h1{margin:0;font-size:var(--gestalt-font-size-16)}` +
   `.trail-sub{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
-  `.trail-main{padding:var(--gestalt-space-4) var(--gestalt-space-6);max-width:1600px;margin:0 auto}` +
+  `.trail-main{padding:var(--gestalt-space-4) var(--gestalt-space-6);max-width:${MAIN_MAX_PX}px;margin:0 auto}` +
   `code{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-text-caption)}` +
   ROLES.map((r) => `.trail-role-${r}{color:${roleTextVar(r)}}`).join('');
 
@@ -26,6 +35,7 @@ const LIST_CSS =
   `.trail-chip[aria-pressed="true"]{background:${v('accent-subtle')};color:${v('accent-text')}}` +
   `.trail-chip-count{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.trail-notice{margin:0 0 var(--gestalt-space-3);color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
+  `.trail-table-wrap{overflow-x:auto}` +
   `.trail-table{width:100%;table-layout:auto}` +
   `.trail-table td{vertical-align:middle}` +
   `.trail-table thead th{white-space:nowrap}` +
@@ -53,10 +63,10 @@ const LIST_CSS =
   `.trail-c-now .vs-badge{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);margin-right:var(--gestalt-space-2)}` +
   `.trail-now-detail{color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
   `.trail-c-score{text-align:right;font-family:var(--gestalt-font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}` +
-  `.trail-c-wt{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-text-caption);color:${v('text-muted')};white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}` +
+  `.trail-c-wt{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-text-caption);color:${v('text-muted')};white-space:nowrap;max-width:${WORKTREE_MAX_PX}px;overflow:hidden;text-overflow:ellipsis}` +
   `.trail-c-ago{text-align:right}` +
   `.trail-row[hidden],.trail-group[hidden]{display:none}` +
-  `@media (max-width:760px){.trail-c-wt,.trail-table thead th:nth-child(6){display:none}}`;
+  `@media (max-width:${BP_NARROW_PX}px){.trail-c-wt,.trail-table thead th:nth-child(6){display:none}}`;
 
 const DETAIL_CSS =
   `.trail-detail{display:flex;flex-direction:column;gap:var(--gestalt-gap-stack)}` +
@@ -68,9 +78,9 @@ const DETAIL_CSS =
   `.trail-pill b{font-weight:600}` +
   `.trail-pill em{font-style:normal;font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.trail-pill.is-empty{color:${v('text-muted')};border-style:dashed}` +
-  `.trail-d-body{display:grid;grid-template-columns:minmax(160px,220px) minmax(0,1fr) minmax(200px,260px);gap:var(--gestalt-gap-stack);align-items:start}` +
+  `.trail-d-body{display:grid;grid-template-columns:${FILES_COL} minmax(0,1fr) ${PANEL_COL};gap:var(--gestalt-gap-stack);align-items:start}` +
   `.trail-files,.trail-panel{padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-panel);background:${v('surface')};min-width:0}` +
-  `.trail-files{max-height:70vh;overflow:auto}` +
+  `.trail-files{max-height:${PANE_MAX};overflow:auto}` +
   `.trail-files h3{margin:0 0 var(--gestalt-space-2);font-size:var(--gestalt-text-caption);color:${v('text-muted')}}` +
   `.trail-tree{margin:0;padding-left:var(--gestalt-space-3);list-style:none;font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
   `.trail-files>.trail-tree{padding-left:0}` +
@@ -81,7 +91,8 @@ const DETAIL_CSS =
   `.trail-panel dd{margin:0 0 var(--gestalt-space-2);overflow-wrap:anywhere}` +
   `.trail-panel [data-score]{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-20);font-variant-numeric:tabular-nums}` +
   `.trail-panel .trail-muted[data-score]{font-size:var(--gestalt-text-caption)}` +
-  `.trail-canvas{position:relative;overflow:hidden;min-height:${CARD_MIN}px;max-height:70vh;border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-panel);background:${v('background')};touch-action:none;cursor:grab}` +
+  `.trail-canvas{position:relative;overflow:hidden;min-height:${CARD_MIN}px;max-height:${PANE_MAX};border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-panel);background:${v('background')};touch-action:pan-y;cursor:grab}` +
+  `.trail-canvas:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
   `.trail-canvas.is-dragging{cursor:grabbing}` +
   `.trail-canvas.is-follow .trail-world{transition:transform var(--gestalt-motion-slow) var(--gestalt-ease-move)}` +
   `.trail-cam{position:absolute;right:var(--gestalt-space-2);bottom:var(--gestalt-space-2);z-index:3;display:flex;align-items:center;gap:var(--gestalt-space-1);padding:var(--gestalt-space-1);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-control);background:${v('surface')};cursor:auto}` +
@@ -121,7 +132,7 @@ const DETAIL_CSS =
   `.trail-task-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
   `.trail-detail-missing{padding:var(--gestalt-space-6) 0}` +
   `.trail-view[hidden],.trail-list[hidden]{display:none}` +
-  `@media (max-width:960px){.trail-d-body{grid-template-columns:minmax(0,1fr)}}`;
+  `@media (max-width:${BP_STACK_PX}px){.trail-d-body{grid-template-columns:minmax(0,1fr)}}`;
 
 // 줄인 모션: 계속 도는 표시는 design-system VISUAL_CSS가 멈추고 여기서는 trail이 더한 전환을 끈다
 const MOTION_CSS =

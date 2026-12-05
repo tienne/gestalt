@@ -3,6 +3,9 @@ import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './detail-model.j
 
 const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
 
+/** 방향키 한 번에 캔버스를 옮기는 거리(px) */
+export const TRAIL_PAN_PX = 40;
+
 /**
  * 목록 필터 칩. 고른 필터는 window.gestaltTrail.filter에 남겨 목록을 다시 그려도(실시간 갱신, 상세에서 돌아오기) 이어 쓴다.
  * 행을 누르면 그 행의 링크(#s/<id>)로 간다
@@ -37,26 +40,59 @@ export const TRAIL_LIST_JS_SHA256 = sha256(TRAIL_LIST_JS);
 
 /**
  * 해시 라우팅. #s/<id>면 그 세션의 template을 꺼내 상세를 보이고 아니면 목록으로 돌아와 고른 필터를 다시 건다.
- * 펼친 카드는 window.gestaltTrail.open에 남겨 같은 상세를 다시 그려도 이어 쓴다
+ * 펼친 카드는 window.gestaltTrail.open에 남겨 같은 상세를 다시 그려도 이어 쓴다.
+ * 서버 화면은 template을 처음부터 싣지 않아서 T.loadDetail(실시간 갱신 스크립트)로 받아 온 뒤 그린다
  */
 export const TRAIL_DETAIL_JS = `(function(){
 var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
 T.open=T.open||{};
-function template(id){var ts=document.querySelectorAll('template[data-detail]');for(var i=0;i<ts.length;i++)if(ts[i].getAttribute('data-detail')===id)return ts[i];return null;}
+var index=null;
+T.reindex=function(){index=new Map();var ts=document.querySelectorAll('#trail-templates template[data-detail]');for(var i=0;i<ts.length;i++)index.set(ts[i].getAttribute('data-detail'),ts[i]);};
+T.template=function(id){var t=index?index.get(id):null;if(!t||!t.isConnected){T.reindex();t=index.get(id);}return t||null;};
 function setOpen(card,open){var head=card.querySelector('[data-toggle]'),list=card.querySelector('.trail-tasks');if(!head||!list)return;head.setAttribute('aria-expanded',open?'true':'false');list.hidden=!open;if(open)card.classList.add('is-open');else card.classList.remove('is-open');}
-T.showDetail=function(id,refresh){
+function notice(view,text,cls){var b=document.createElement('button');b.type='button';b.className='ui-button trail-back';b.setAttribute('data-back','');b.textContent='← 목록';var p=document.createElement('div');p.className='ui-empty '+cls;p.textContent=text;view.appendChild(b);view.appendChild(p);}
+function keep(view){
+  var k={files:0,tasks:{},focus:null},f=view.querySelector('.trail-files'),i;if(f)k.files=f.scrollTop;
+  var ts=view.querySelectorAll('[data-group] .trail-tasks');
+  for(i=0;i<ts.length;i++){var g=ts[i].closest('[data-group]');if(g&&ts[i].scrollTop)k.tasks[g.getAttribute('data-group')]=ts[i].scrollTop;}
+  var a=document.activeElement;
+  if(a&&a.closest&&view.contains(a)){var h=a.closest('[data-toggle]'),c=h&&h.closest('[data-group]');if(c)k.focus={group:c.getAttribute('data-group')};else if(a.closest('[data-back]'))k.focus={back:true};else if(a.classList.contains('trail-canvas'))k.focus={canvas:true};}
+  return k;
+}
+function put(view,k){
+  var f=view.querySelector('.trail-files'),cards=view.querySelectorAll('[data-group]'),el=null,i;if(f&&k.files)f.scrollTop=k.files;
+  for(i=0;i<cards.length;i++){var g=cards[i].getAttribute('data-group'),l=cards[i].querySelector('.trail-tasks');if(l&&k.tasks[g])l.scrollTop=k.tasks[g];if(k.focus&&k.focus.group===g)el=cards[i].querySelector('[data-toggle]');}
+  if(k.focus&&k.focus.back)el=view.querySelector('[data-back]');
+  if(k.focus&&k.focus.canvas)el=view.querySelector('.trail-canvas');
+  if(el&&el.focus)el.focus({preventScroll:true});
+}
+function paint(id,refresh,focusBack){
   var list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');if(!view)return;
-  var tpl=template(id);view.textContent='';
+  // 다시 그리면 펼친 카드 안과 파일 목록의 스크롤, 초점이 날아가서 같은 상세면 담아 두었다 되돌린다
+  var k=refresh&&!view.hidden&&T.current===id?keep(view):null;
+  var tpl=T.template(id);view.textContent='';
   if(tpl)view.appendChild(tpl.content.cloneNode(true));
-  else{var p=document.createElement('div');p.className='ui-empty trail-detail-missing';p.textContent='이 세션을 찾을 수 없어요: '+id;var b=document.createElement('button');b.type='button';b.className='ui-button trail-back';b.setAttribute('data-back','');b.textContent='← 목록';view.appendChild(b);view.appendChild(p);}
+  else notice(view,'이 세션을 찾을 수 없어요: '+id,'trail-detail-missing');
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
   if(list)list.hidden=true;view.hidden=false;T.current=id;
   if(typeof T.onDetail==='function')T.onDetail(view,!!refresh);
+  if(k)put(view,k);
+  if(focusBack){var back=view.querySelector('[data-back]');if(back)back.focus();}
+}
+T.showDetail=function(id,refresh,focusBack){
+  var view=document.getElementById('trail-detail');if(!view)return;
+  if(typeof T.loadDetail==='function'&&typeof T.staleDetail==='function'&&T.staleDetail(id)){
+    if(!refresh||T.current!==id){var list=document.getElementById('trail-list');view.textContent='';notice(view,'불러오는 중이에요','trail-detail-loading');if(list)list.hidden=true;view.hidden=false;}
+    T.current=id;
+    T.loadDetail(id).then(function(){if(T.current===id)paint(id,refresh,focusBack);});
+    return;
+  }
+  paint(id,refresh,focusBack);
 };
 T.route=function(){
   var m=/^#s\\/(.+)$/.exec(location.hash||''),list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');
-  if(m){var id;try{id=decodeURIComponent(m[1]);}catch(e){id=m[1];}var first=T.current!==id;T.showDetail(id);if(first&&view){var back=view.querySelector('[data-back]');if(back)back.focus();}return;}
+  if(m){var id;try{id=decodeURIComponent(m[1]);}catch(e){id=m[1];}T.showDetail(id,false,T.current!==id);return;}
   var was=T.current;T.current=null;
   if(view){view.hidden=true;view.textContent='';}
   if(list)list.hidden=false;
@@ -78,61 +114,84 @@ export const TRAIL_DETAIL_JS_SHA256 = sha256(TRAIL_DETAIL_JS);
 /** 브라우저가 서버에 바뀐 게 있는지 묻는 주기. 서버는 db가 그대로면 204만 돌려준다 */
 export const TRAIL_POLL_MS = 1000;
 
+/** 응답이 이보다 늦으면 끊는다. 끊지 않으면 busy가 안 풀려 폴링이 멈춘다 */
+export const TRAIL_FETCH_TIMEOUT_MS = 5000;
+
 /**
  * 실시간 갱신. 서버가 띄운 화면(body[data-trail-live])에서만 돈다.
- * 바뀐 조각이 오면 목록과 상세 template을 갈아 끼우고 고른 필터, 펼친 카드, 포커스를 이어 쓴다
+ * 목록과 세션별 상세 해시를 받아 목록을 갈아 끼우고, 보던 상세는 해시가 바뀌었을 때만 다시 받아 그린다.
+ * 탭이 숨겨져 있으면 묻지 않는다
  */
 export const TRAIL_LIVE_JS = `(function(){
 var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
 var body=document.body;if(!body||!body.hasAttribute('data-trail-live')||typeof fetch!=='function')return;
 var stamp=body.getAttribute('data-trail-stamp')||'',busy=false;
+function get(url,kind){
+  var ac=typeof AbortController==='function'?new AbortController():null,timer=0,opts={cache:'no-store'};
+  if(ac){opts.signal=ac.signal;timer=setTimeout(function(){ac.abort();},${TRAIL_FETCH_TIMEOUT_MS});}
+  function done(){if(timer)clearTimeout(timer);}
+  return fetch(url,opts).then(function(r){return r.status===200?r[kind]():null;}).then(function(v){done();return v;},function(e){done();throw e;});
+}
 function focusKey(){
   var a=document.activeElement;if(!a||!a.closest)return null;
   var row=a.closest('#trail-list tr[data-id]');if(row)return {row:row.getAttribute('data-id')};
   var chip=a.closest('#trail-list [data-filter]');if(chip)return {chip:chip.getAttribute('data-filter')};
-  var head=a.closest('#trail-detail [data-toggle]');if(head){var c=head.closest('[data-group]');return c?{group:c.getAttribute('data-group')}:null;}
-  if(a.closest('#trail-detail [data-back]'))return {back:true};
   return null;
 }
 function restore(k){
   if(!k)return;var el=null,i,list;
   if(k.row){list=document.querySelectorAll('#trail-list tr[data-id]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-id')===k.row){el=list[i].querySelector('a.trail-link');break;}}
   else if(k.chip){list=document.querySelectorAll('#trail-list [data-filter]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-filter')===k.chip){el=list[i];break;}}
-  else if(k.group){list=document.querySelectorAll('#trail-detail [data-group]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-group')===k.group){el=list[i].querySelector('[data-toggle]');break;}}
-  else if(k.back)el=document.querySelector('#trail-detail [data-back]');
-  if(el&&el.focus)el.focus();
+  if(el&&el.focus)el.focus({preventScroll:true});
 }
+T.staleDetail=function(id){var t=T.template(id);if(!t)return true;var h=T.hashes&&T.hashes[id];return !!h&&t.getAttribute('data-hash')!==h;};
+T.loadDetail=function(id){
+  return get('api/detail/'+encodeURIComponent(id),'text').then(function(html){
+    var box=document.getElementById('trail-templates');if(typeof html!=='string'||!box)return;
+    var tmp=document.createElement('div');tmp.innerHTML=html;
+    var fresh=tmp.querySelector('template[data-detail]');if(!fresh)return;
+    var old=T.template(id);if(old&&old.parentNode===box)box.replaceChild(fresh,old);else box.appendChild(fresh);
+    T.reindex();
+  }).catch(function(){});
+};
 T.applyView=function(v){
   if(!v||typeof v.stamp!=='string')return;
-  stamp=v.stamp;var k=focusKey();
+  // 끄는 중에 상세를 갈아 끼우면 캔버스가 바뀌어 드래그가 끊긴다. 놓을 때 카메라가 미뤄 둔 걸 한 번 적용한다
+  if(T.dragging){T.deferred=v;return;}
+  stamp=v.stamp;T.hashes=v.hashes||{};var k=focusKey();
   var old=document.getElementById('trail-list'),box=document.createElement('div');box.innerHTML=v.list;
   var fresh=box.firstElementChild;
   if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);}
-  var tpl=document.getElementById('trail-templates');if(tpl)tpl.innerHTML=v.details;
   if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
-  if(T.current&&typeof T.showDetail==='function')T.showDetail(T.current,true);
+  // 보던 상세가 그대로면 다시 그리지 않는다. 카드를 새로 만들면 드래그나 줌 도중 한 프레임 깜박인다
+  if(T.current&&typeof T.showDetail==='function'&&T.staleDetail(T.current))T.showDetail(T.current,true);
   restore(k);
 };
 T.poll=function(){
   if(busy)return Promise.resolve();busy=true;
-  return fetch('api/view?since='+encodeURIComponent(stamp),{cache:'no-store'})
-    .then(function(r){return r.status===200?r.json().then(T.applyView):null;})
+  return get('api/view?since='+encodeURIComponent(stamp),'json')
+    .then(function(v){if(v)T.applyView(v);})
     .catch(function(){})
     .then(function(){busy=false;});
 };
-function tick(){T.poll().then(function(){setTimeout(tick,${TRAIL_POLL_MS});});}
+function tick(){(document.hidden?Promise.resolve():T.poll()).then(function(){setTimeout(tick,${TRAIL_POLL_MS});});}
+// 돌아오면 다음 주기를 기다리지 않고 한 번만 묻는다. 여기서 tick을 부르면 폴링 루프가 둘이 된다
+document.addEventListener('visibilitychange',function(){if(!document.hidden)T.poll();});
 setTimeout(tick,${TRAIL_POLL_MS});
+// 주소에 #s/<id>를 달고 들어오면 라우팅이 이 스크립트보다 먼저 돌아 template 없이 그려 둔 상세를 받아 와 다시 그린다
+if(T.current&&T.staleDetail(T.current))T.showDetail(T.current,false,true);
 })();`;
 
 export const TRAIL_LIVE_JS_SHA256 = sha256(TRAIL_LIVE_JS);
 
 /**
  * 캔버스 카메라. 화면 맞춤이 눌린 동안은 그래프 전체를 맞추되 40%로도 안 들어가면 지금 고치는 카드를 가운데 둔다.
- * 갱신으로 그 카드가 바뀌면 motion-slow 동안 옮겨 간다. 끌거나 줌하면 따라가기를 멈추고 그 자리를 세션별로 기억한다
+ * 갱신으로 그 카드가 바뀌면 motion-slow 동안 옮겨 간다. 끌거나 줌하면 따라가기를 멈추고 그 자리를 세션별로 기억한다.
+ * 휠 줌은 Ctrl이나 ⌘을 누를 때만 받아 페이지 스크롤을 가로채지 않는다
  */
 export const TRAIL_CAMERA_JS = `(function(){
 var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
-var MIN=${ZOOM_MIN},MAX=${ZOOM_MAX},PAD=${CANVAS_PAD},CW=${CARD_W},CH=${CARD_H},STEP=1.2;
+var MIN=${ZOOM_MIN},MAX=${ZOOM_MAX},PAD=${CANVAS_PAD},CW=${CARD_W},CH=${CARD_H},STEP=1.2,PAN=${TRAIL_PAN_PX};
 T.cam=T.cam||{};
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function num(el,k){return Number(el.getAttribute(k))||0;}
@@ -174,23 +233,51 @@ var prev=T.onDetail;
 T.onDetail=function(view,refresh){
   if(typeof prev==='function')prev(view,refresh);
   var p=parts();if(!p)return;var st=state();
+  if(T.dragging)p.canvas.classList.add('is-dragging');
   // 갱신이면 DOM이 새로 그려져 template 자리에서 출발한다. 기억한 자리를 먼저 놓는다
   if(st)apply(p,st,false);
   if(!st||st.follow){var next=target(p);save(next);apply(p,next,!!(st&&refresh));}
 };
-var drag=null;
+var drag=null;T.dragging=false;
+function endDrag(){
+  if(!drag)return;drag=null;T.dragging=false;
+  var p=parts();if(p)p.canvas.classList.remove('is-dragging');
+  var v=T.deferred;T.deferred=null;if(v&&typeof T.applyView==='function')T.applyView(v);
+}
 document.addEventListener('pointerdown',function(e){
   var t=e.target;if(!t||!t.closest||e.button>0)return;
   var c=t.closest('#trail-detail .trail-canvas[data-w]');if(!c||t.closest('button,.trail-cam,.trail-tasks'))return;
-  drag={x:e.clientX,y:e.clientY};c.classList.add('is-dragging');
+  drag={x:e.clientX,y:e.clientY};T.dragging=true;c.classList.add('is-dragging');
+  // 캔버스는 갱신 때 DOM에서 빠져 캡처가 풀리므로 교체되지 않는 바깥 상자에 건다. 활성 포인터가 아니면 던져서 감싼다
+  try{document.getElementById('trail-detail').setPointerCapture(e.pointerId);}catch(err){}
 });
 document.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};T.panBy(dx,dy);});
-document.addEventListener('pointerup',function(){if(!drag)return;drag=null;var p=parts();if(p)p.canvas.classList.remove('is-dragging');});
+document.addEventListener('pointerup',endDrag);
+document.addEventListener('pointercancel',endDrag);
+document.addEventListener('lostpointercapture',endDrag);
 document.addEventListener('wheel',function(e){
+  if(!e.ctrlKey&&!e.metaKey)return;
   var t=e.target;if(!t||!t.closest)return;var c=t.closest('#trail-detail .trail-canvas[data-w]');if(!c)return;
   e.preventDefault();var r=c.getBoundingClientRect();
   T.zoomBy(e.deltaY<0?STEP:1/STEP,e.clientX-r.left,e.clientY-r.top);
 },{passive:false});
+document.addEventListener('keydown',function(e){
+  var c=e.target;if(!c||!c.matches||!c.matches('#trail-detail .trail-canvas[data-w]')||e.altKey||e.ctrlKey||e.metaKey)return;
+  var k=e.key,d={ArrowLeft:[PAN,0],ArrowRight:[-PAN,0],ArrowUp:[0,PAN],ArrowDown:[0,-PAN]}[k];
+  if(d)T.panBy(d[0],d[1]);else if(k==='+'||k==='=')T.zoomBy(STEP);else if(k==='-'||k==='_')T.zoomBy(1/STEP);else return;
+  e.preventDefault();
+});
+// 화면 밖 카드에 Tab으로 닿으면 브라우저가 캔버스를 직접 스크롤해 카메라와 어긋난다. 뷰 밖일 때만 카메라로 가운데로 옮긴다
+document.addEventListener('focusin',function(e){
+  var t=e.target;if(!t||!t.closest)return;var card=t.closest('#trail-detail .trail-card');var p=parts();if(!card||!p||!p.canvas.contains(card))return;
+  p.canvas.scrollLeft=0;p.canvas.scrollTop=0;
+  var st=state()||target(p),v=size(p.canvas);
+  var l=st.x+parseFloat(card.style.left)*st.z,top=st.y+parseFloat(card.style.top)*st.z,r=l+CW*st.z,b=top+CH*st.z;
+  if(l>=0&&top>=0&&r<=v.w&&b<=v.h)return;
+  T.panBy(v.w/2-(l+r)/2,v.h/2-(top+b)/2);
+});
+// 초점을 옮긴 뒤 브라우저가 스크롤을 한 번 더 밀 수 있어서 캔버스 스크롤은 늘 0으로 되돌린다
+document.addEventListener('scroll',function(e){var t=e.target;if(t&&t.classList&&t.classList.contains('trail-canvas')){t.scrollLeft=0;t.scrollTop=0;}},true);
 document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest)return;var b=t.closest('#trail-detail [data-cam]');if(!b)return;
   var k=b.getAttribute('data-cam');

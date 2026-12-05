@@ -93,6 +93,16 @@ describe('목록 렌더러', () => {
     );
   });
 
+  it('표는 section 안쪽의 가로 스크롤 래퍼에 들고 단계 띠는 상태를 sr-only 글자로 싣는다', () => {
+    const { doc } = open(html);
+    const wrap = doc.querySelector('#trail-list > .trail-table-wrap')!;
+    expect(wrap.querySelector('table.trail-table')).not.toBeNull();
+    expect(TRAIL_CSS).toContain('.trail-table-wrap{overflow-x:auto}');
+    const step = doc.querySelector('.trail-ms .ui-step')!;
+    expect(step.querySelector('[aria-hidden="true"]')!.textContent).toBe('I');
+    expect(step.querySelector('.sr-only')!.textContent).toMatch(/^Interview /);
+  });
+
   it('묶음을 진행 중, 사람 판단 대기, 최근 순서로 그리고 제목 옆 숫자가 행 수와 같다', () => {
     const { doc } = open(html);
     const groups = [...doc.querySelectorAll('tbody[data-group]')];

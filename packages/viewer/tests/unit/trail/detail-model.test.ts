@@ -13,7 +13,9 @@ import {
   emptyData,
   makeExecute,
   makeInterview,
+  makePlan,
   makeSpec,
+  makeTask,
   minutesAgo,
   threeGroupPlan,
 } from './fixtures.js';
@@ -178,6 +180,31 @@ describe('buildTrailDetails', () => {
     const specDetail = details.find((d) => d.id === 'sp-alone')!;
     expect(specDetail.cards).toEqual([]);
     expect(specDetail.pills[1]).toMatchObject({ mark: 'done', metric: 'AC 2개' });
+  });
+
+  it('그룹 의존이 순환이어도 던지지 않고 카드를 놓는다', () => {
+    // 같은 그룹 안의 의존은 선으로 안 잇기 때문에 서로 다른 그룹에 둬야 순환 가드를 탄다
+    const plan = makePlan('sp-cycle', [
+      makeTask('t1', { dependsOn: ['t2'] }),
+      makeTask('t2', { dependsOn: ['t1'] }),
+    ]);
+    plan.taskGroups = [
+      { groupId: 'g1', name: '앞', domain: 'core', taskIds: ['t1'], reasoning: '' },
+      { groupId: 'g2', name: '뒤', domain: 'ui', taskIds: ['t2'], reasoning: '' },
+    ];
+    const e = makeExecute('ex-cycle', makeSpec('sp-cycle'), {
+      origin: REPO_A,
+      executionPlan: plan,
+    });
+    const data = { ...emptyData(), executes: [e] };
+    const list = buildTrailList(data, { now: NOW });
+    let details: ReturnType<typeof buildTrailDetails> = [];
+    expect(() => {
+      details = buildTrailDetails(data, list);
+    }).not.toThrow();
+    const cards = details.find((d) => d.id === 'ex-cycle')!.cards;
+    expect(cards).toHaveLength(2);
+    for (const c of cards) expect(Number.isFinite(c.x)).toBe(true);
   });
 });
 

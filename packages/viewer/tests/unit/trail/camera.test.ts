@@ -7,7 +7,12 @@ import { CARD_H, CARD_W, ZOOM_MIN, buildTrailDetails } from '#viewer/trail/detai
 import { buildTrailList } from '#viewer/trail/list-model.js';
 import { renderTrailPage } from '#viewer/trail/page.js';
 import { TRAIL_CSS } from '#viewer/trail/css.js';
-import { TRAIL_CAMERA_JS, TRAIL_DETAIL_JS, TRAIL_LIST_JS } from '#viewer/trail/client.js';
+import {
+  TRAIL_CAMERA_JS,
+  TRAIL_DETAIL_JS,
+  TRAIL_LIST_JS,
+  TRAIL_PAN_PX,
+} from '#viewer/trail/client.js';
 import type { TrailData } from '#viewer/trail/store.js';
 import { NOW, REPO_A, emptyData, makeExecute, makeSpec, threeGroupPlan } from './fixtures.js';
 
@@ -114,8 +119,89 @@ describe('캔버스 카메라', () => {
     expect(v.cam()!.z).toBe(ZOOM_MIN);
     v.window.document
       .querySelector('#trail-detail .trail-canvas')!
-      .dispatchEvent(new v.window.WheelEvent('wheel', { bubbles: true, deltaY: 120 }));
+      .dispatchEvent(
+        Object.defineProperty(
+          new v.window.WheelEvent('wheel', { bubbles: true, deltaY: 120 }),
+          'ctrlKey',
+          { value: true },
+        ),
+      );
     expect(v.cam()!.z).toBe(ZOOM_MIN);
+  });
+
+  it('수식키 없는 휠은 줌하지 않고 페이지 스크롤에 맡긴다', () => {
+    const v = open(page({ ...emptyData(), executes: [execute([], ['t1'])] }));
+    v.go('#s/ex-1');
+    const wheel = (over: Record<string, unknown>) => {
+      const e = new v.window.WheelEvent('wheel', {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -120,
+      });
+      // happy-dom의 WheelEvent는 init의 수식키를 버려서 직접 얹는다
+      for (const [k, value] of Object.entries(over)) Object.defineProperty(e, k, { value });
+      v.canvas().dispatchEvent(e);
+      return e;
+    };
+    const plain = wheel({});
+    expect(plain.defaultPrevented).toBe(false);
+    expect(v.cam()!.z).toBe(1);
+    const meta = wheel({ metaKey: true });
+    expect(meta.defaultPrevented).toBe(true);
+    expect(v.cam()!.z).toBeCloseTo(1.2, 5);
+  });
+
+  it('캔버스에 초점이 있으면 방향키로 옮기고 +와 -로 줌한다', () => {
+    const v = open(page({ ...emptyData(), executes: [execute(['t1', 't2'], ['t3'])] }));
+    v.go('#s/ex-1');
+    const c = v.canvas();
+    expect(c.getAttribute('tabindex')).toBe('0');
+    expect(c.getAttribute('role')).toBe('group');
+    expect(c.getAttribute('aria-label')).toBeTruthy();
+    const key = (k: string) => {
+      const e = new v.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+      v.canvas().dispatchEvent(e);
+      return e;
+    };
+    const before = v.cam()!;
+    expect(key('ArrowRight').defaultPrevented).toBe(true);
+    key('ArrowDown');
+    const moved = v.cam()!;
+    expect(moved.x).toBe(before.x - TRAIL_PAN_PX);
+    expect(moved.y).toBe(before.y - TRAIL_PAN_PX);
+    expect(v.canvas().getAttribute('data-follow')).toBe('false');
+    key('+');
+    expect(v.cam()!.z).toBeCloseTo(1.2, 5);
+    key('-');
+    expect(v.cam()!.z).toBeCloseTo(1, 5);
+    expect(key('a').defaultPrevented).toBe(false);
+  });
+
+  it('뷰 밖 카드의 버튼에 초점이 가면 카메라로 가운데에 옮기고 뷰 안이면 그대로 둔다', () => {
+    const v = open(page({ ...emptyData(), executes: [execute(['t1', 't2'], ['t3'])] }));
+    v.go('#s/ex-1');
+    v.resize(320, 200);
+    v.press('fit');
+    const heads = [...v.doc.querySelectorAll<HTMLElement>('#trail-detail .trail-card-head')];
+    const inView = (el: HTMLElement) => {
+      const card = el.closest<HTMLElement>('.trail-card')!;
+      const c = v.cam()!;
+      const l = c.x + parseFloat(card.style.left) * c.z;
+      const t = c.y + parseFloat(card.style.top) * c.z;
+      return l >= 0 && t >= 0 && l + CARD_W * c.z <= 320 && t + CARD_H * c.z <= 200;
+    };
+    const outside = heads.find((h) => !inView(h))!;
+    expect(outside).toBeDefined();
+    v.canvas().scrollLeft = 30;
+    outside.focus();
+    expect(inView(outside)).toBe(true);
+    expect(v.canvas().scrollLeft).toBe(0);
+    expect(v.canvas().getAttribute('data-follow')).toBe('false');
+
+    const settled = v.cam();
+    outside.blur();
+    outside.focus();
+    expect(v.cam()).toEqual(settled);
   });
 
   it('끌면 따라가기를 멈추고 갱신이 와도 그 자리를 지킨다', () => {
@@ -130,6 +216,7 @@ describe('캔버스 카메라', () => {
       new v.window.PointerEvent('pointermove', { bubbles: true, clientX: 60, clientY: 90 }),
     );
     v.doc.dispatchEvent(new v.window.PointerEvent('pointerup', { bubbles: true }));
+    expect(v.canvas().classList.contains('is-dragging')).toBe(false);
     const moved = v.cam()!;
     expect(moved.x).toBe(before.x - 40);
     expect(moved.y).toBe(before.y - 10);
@@ -140,6 +227,24 @@ describe('캔버스 카메라', () => {
     v.T.showDetail('ex-1', true);
     expect(v.cam()).toEqual(moved);
     expect(v.canvas().getAttribute('data-follow')).toBe('false');
+  });
+
+  it('포인터가 취소되거나 캡처를 잃으면 드래그를 끝낸다', () => {
+    const v = open(page({ ...emptyData(), executes: [execute(['t1', 't2'], ['t3'])] }));
+    v.go('#s/ex-1');
+    for (const end of ['pointercancel', 'lostpointercapture']) {
+      v.canvas().dispatchEvent(
+        new v.window.PointerEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 }),
+      );
+      expect(v.canvas().classList.contains('is-dragging')).toBe(true);
+      v.doc.dispatchEvent(new v.window.PointerEvent(end, { bubbles: true }));
+      expect(v.canvas().classList.contains('is-dragging')).toBe(false);
+      const still = v.cam();
+      v.doc.dispatchEvent(
+        new v.window.PointerEvent('pointermove', { bubbles: true, clientX: 10, clientY: 10 }),
+      );
+      expect(v.cam()).toEqual(still);
+    }
   });
 
   it('줌 버튼도 따라가기를 멈추고 화면 맞춤을 누르면 다시 따라간다', () => {
