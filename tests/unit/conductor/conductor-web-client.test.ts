@@ -232,6 +232,21 @@ describe('browse 목록', () => {
     expect(doc.querySelectorAll('#blick-list .vs-activity')).toHaveLength(1);
   });
 
+  it('값이 없는 행은 키를 비운 채 없다고 적은 묶음에 모은다', () => {
+    const { doc, choose, groups } = open(view(store(), 's1'));
+    doc.querySelector('#blick-list tr[data-id="ord-run"]')!.setAttribute('data-repo', '');
+    choose('f-group', 'repo');
+    expect(groups()).toContain('repo:');
+    expect(doc.querySelector('#blick-list tbody[data-group="repo:"] th')!.textContent).toBe(
+      '레포 없음 1',
+    );
+    doc.querySelector('#blick-list tr[data-id="ord-run"]')!.setAttribute('data-status', '');
+    choose('f-group', 'status');
+    expect(doc.querySelector('#blick-list tbody[data-group="status:"] th')!.textContent).toBe(
+      '모름 1',
+    );
+  });
+
   it('남겨 둔 묶는 방식으로 시작하고 모르는 값이면 기본 세 묶음으로 둔다', () => {
     const dir = store();
     expect(open(view(dir, 's1'), [], { saved: 'repo' }).groups()).toEqual([
@@ -384,6 +399,41 @@ describe('browse 실시간 갱신', () => {
     expect(refs()).toHaveLength(1);
     expect($('#main').scrollTop).toBe(50);
     expect(doc.activeElement).toBe(desc2.querySelector('summary'));
+  });
+
+  it('되돌릴 자리가 없는 초점은 그 카드의 summary나 main으로 보낸다', async () => {
+    const dir = store();
+    const second = view(dir, 's2', () => 'h2');
+    const third = view(dir, 's3', () => 'h3');
+    const { window, doc, T, served, $ } = open(view(dir, 's1'), [
+      { status: 200, body: second.parts },
+      { status: 200, body: third.parts },
+    ]);
+    window.location.hash = '#order/ord-done';
+    await settle();
+    const ref = $<HTMLDetailsElement>('#main details[data-keep="ref-1"]');
+    ref.open = true;
+    ref.dispatchEvent(new window.Event('toggle'));
+    await settle();
+    const link = doc.createElement('a');
+    link.href = '#x';
+    ref.querySelector('.body')!.appendChild(link);
+    link.focus();
+    expect(doc.activeElement).toBe(link);
+
+    served.details = second.details;
+    await T.poll();
+    await settle();
+    const ref2 = $<HTMLDetailsElement>('#main details[data-keep="ref-1"]');
+    expect(ref2).not.toBe(ref);
+    expect(doc.activeElement).toBe(ref2.querySelector('summary'));
+
+    $('#main').focus();
+    served.details = third.details;
+    await T.poll();
+    await settle();
+    expect(doc.activeElement).toBe($('#main'));
+    expect($('#main').getAttribute('tabindex')).toBe('-1');
   });
 
   it('작업 내용은 열 때 한 번 읽고 주기로 다시 묻지 않으며 상세 해시가 바뀔 때만 다시 읽는다', async () => {

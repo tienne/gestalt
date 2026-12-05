@@ -108,6 +108,7 @@ describe('컨덕터 결과 웹 테마', () => {
     // 다시 읽기 뒤 초점을 받는 자리라 키보드 초점의 링까지 끄면 안 된다
     expect(ownCss).toContain('.work-box:focus:not(:focus-visible) { outline:none; }');
     expect(ownCss).not.toContain('.work-box:focus { outline:none; }');
+    expect(ownCss).toContain('#main:focus:not(:focus-visible) { outline:none; }');
     expect(html).toMatch(/retry\.setAttribute\('data-scope', ?'button'\)/);
     expect(html).toContain('<input id="q" data-scope="field" data-part="root"');
     expect(html).toContain('<select id="f-status" data-scope="field" data-part="root">');

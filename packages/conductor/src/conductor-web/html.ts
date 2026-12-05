@@ -13,7 +13,7 @@ import { BLICK_LIST_JS, BLICK_LIVE_JS } from '#design-system/ui/blick/client.js'
 import { STATE_LABEL, type BlickState } from '#design-system/ui/blick/status.js';
 import { FILTERS, type BlickRow } from '#design-system/ui/blick/view.js';
 import { ORDER_STATUSES } from '../conductor/types.js';
-import { BUCKET_LABEL, BUCKET_ORDER } from './list.js';
+import { BUCKET_LABEL, BUCKET_ORDER, SPINNER_BUCKET } from './list.js';
 
 // 인라인 <script>에 싣는 JSON이 `</script>`나 줄 구분 문자로 스크립트를 끊지 못하게 이스케이프한다.
 // viewer의 embedJson과 같은 일이지만 기능 그룹끼리는 서로 부르지 않아서 여기 따로 둔다
@@ -24,7 +24,7 @@ export function jsonForScript(value: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-/** 서버가 접어 둔 목록 조각과 그때의 스탬프. 화면은 이 스탬프로 바뀐 것만 받아 온다 */
+/** 서버가 모아 둔 목록 조각과 그때의 스탬프. 화면은 이 스탬프로 바뀐 것만 받아 온다 */
 export interface BrowseView {
   list: string;
   stamp: string;
@@ -37,7 +37,7 @@ export interface BrowseView {
  * 주문 제목, 요약, 경로 같은 값은 워커와 바깥이 적은 글자라 서버가 이스케이프해 조각에 싣거나 화면이 textContent로만 넣는다.
  * innerHTML로 넣는 건 서버가 그린 목록과 상세 조각, 마크다운 렌더러가 만든 본문 HTML뿐이다.
  * 스크립트는 nonce를 단 인라인(테마 부트, 목록 필터, 화면 본문, 실시간 갱신, 테마 선택기)뿐이고 바깥 자산을 끌어오지 않는다.
- * innerHTML로 넣은 조각 안의 script는 브라우저가 돌리지 않고 nonce도 없어 CSP에도 막힌다.
+ * 조각에 실린 바깥 글자의 script는 서버가 이스케이프해 태그로 나가지 않는다. 페이지 CSP의 script-src는 이 nonce 하나만 받는다.
  */
 export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseView): string {
   return `<!doctype html>
@@ -78,7 +78,7 @@ export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseVi
     <div id="orders" class="orders" data-mode="state">${view.list}</div>
     <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>
   </aside>
-  <main id="main" class="main"><p class="muted">왼쪽에서 주문을 고르거나 위에서 검색하세요.</p></main>
+  <main id="main" class="main" tabindex="-1"><p class="muted">왼쪽에서 주문을 고르거나 위에서 검색하세요.</p></main>
 </div>
 <div id="blick-templates" hidden></div>
 <script nonce="${nonce}">${BLICK_LIST_JS}</script>
@@ -133,6 +133,7 @@ section > h2 { font-size:16px; border-bottom:1px solid var(--line); padding-bott
 .md p, .md ul, .md ol { margin:4px 0; }
 .vs-card.focus { outline:var(--gestalt-focus-ring); }
 .work-box:focus:not(:focus-visible) { outline:none; }
+#main:focus:not(:focus-visible) { outline:none; }
 .body { overflow-wrap:anywhere; }
 .body pre { background:var(--code); padding:10px; border-radius:var(--gestalt-radius-card); overflow:auto; }
 .body code { background:var(--code); padding:0 3px; border-radius:3px; }
@@ -190,6 +191,7 @@ var MAX_TEMPLATES = 40;
 var CHIP_STATES = ${jsonForScript(CHIP_STATES)};
 var STATUSES = ${jsonForScript(ORDER_STATUSES)};
 var BUCKETS = ${jsonForScript(BUCKET_ORDER.map((k) => [k, BUCKET_LABEL[k]]))};
+var SPINNER_BUCKET = ${jsonForScript(SPINNER_BUCKET)};
 // 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
 var ROLE = ${jsonForScript(ORDER_STATUS_ROLE)};
 var route = { kind: 'home' };
@@ -275,6 +277,12 @@ function bucketLabel(k) {
   for (var i = 0; i < BUCKETS.length; i++) if (BUCKETS[i][0] === k) return BUCKETS[i][1];
   return k;
 }
+// 값이 없는 행은 추정해 채우지 않고 없다고 보이게 묶는다. 키는 빈 값 그대로 둬서 다른 묶음과 섞이지 않는다
+var EMPTY_GROUP = { repo: '레포 없음', date: '날짜 없음', status: '모름' };
+function groupLabel(mode, k) {
+  if (mode === 'state') return bucketLabel(k);
+  return k || EMPTY_GROUP[mode] || '모름';
+}
 // 서버는 늘 기본 세 묶음으로 그린다. 다른 방식을 고르면 행을 옮겨 묶음을 다시 만든다.
 // 묶음 안과 묶음 사이 순서는 갱신순이라 가장 최근 주문이 든 묶음부터 나온다
 function regroup(mode) {
@@ -306,12 +314,12 @@ function regroup(mode) {
       var head = el('tr', 'blick-group-head'), th = el('th');
       th.setAttribute('colspan', String(cols));
       th.setAttribute('scope', 'rowgroup');
-      if (mode === 'state' && k === 'running') {
+      if (mode === 'state' && k === SPINNER_BUCKET) {
         var spin = el('span', 'vs-activity');
         spin.setAttribute('aria-hidden', 'true');
         th.appendChild(spin);
       }
-      add(th, document.createTextNode((mode === 'state' ? bucketLabel(k) : k) + ' '), el('span', 'blick-count', rs.length));
+      add(th, document.createTextNode(groupLabel(mode, k) + ' '), el('span', 'blick-count', rs.length));
       tb.appendChild(add(head, th));
     }
     rs.forEach(function (tr) { tb.appendChild(tr); });
@@ -444,7 +452,8 @@ function keep(main) {
     var tab = a.closest('[data-tab]'), card = a.closest('details[data-keep]');
     if (tab) k.focus = { tab: tab.getAttribute('data-tab') };
     else if (a.closest('.work-box')) k.focus = { work: true };
-    else if (card && a.tagName === 'SUMMARY') k.focus = { keep: card.getAttribute('data-keep') };
+    else if (card) k.focus = { keep: card.getAttribute('data-keep') };
+    else k.focus = { main: true };
   }
   return k;
 }
@@ -462,6 +471,8 @@ function put(main, k) {
   });
   if (k.focus && k.focus.tab) each(main.querySelectorAll('[data-tab]'), function (t) { if (t.getAttribute('data-tab') === k.focus.tab) target = t; });
   if (k.focus && k.focus.work) target = main.querySelector('.work-box');
+  // 되돌릴 자리가 사라졌으면 초점이 body로 떨어지지 않게 main에 둔다
+  if (!target && k.focus) target = main;
   main.scrollTop = k.top;
   if (target && target.focus) target.focus({ preventScroll: true });
 }
@@ -578,7 +589,7 @@ function workSection(s) {
   sec.appendChild(ul);
   return sec;
 }
-// 주기를 따로 두지 않는다. 열 때 한 번 읽고, 트랜스크립트가 자라 상세 해시가 바뀌면 paint가 다시 부른다
+// 주기를 따로 두지 않는다. 열 때 한 번 읽고 트랜스크립트가 자라 상세 해시가 바뀌면 paint가 다시 부른다
 function loadWork(id, box) {
   stopWork();
   // 화면을 옮기면 세대가 바뀐다. 늦게 온 옛 응답은 새 화면을 건드리지 않는다
