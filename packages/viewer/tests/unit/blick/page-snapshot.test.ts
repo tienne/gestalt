@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ExecuteSession } from '#core/core/types.js';
+import { GestaltPrinciple, type ExecuteSession } from '#core/core/types.js';
 import { buildBlickDetails } from '#viewer/blick/detail-model.js';
 import { buildBlickList } from '#viewer/blick/list-model.js';
 import { renderBlickPage, renderBlickParts } from '#viewer/blick/page.js';
@@ -72,7 +72,25 @@ function sample(): BlickData {
       }),
     ],
     interviews: [
-      makeInterview('iv-1', { origin: REPO_A }),
+      makeInterview('iv-1', {
+        origin: REPO_A,
+        rounds: [
+          {
+            roundNumber: 1,
+            question: '누가 이 화면을 보나요?',
+            userResponse: '실행을 지켜보는 개발자',
+            gestaltFocus: GestaltPrinciple.CLOSURE,
+            timestamp: minutesAgo(58),
+          },
+          {
+            roundNumber: 2,
+            question: '<b>굵게</b> 보이면 안 되는 답도 있나요?',
+            userResponse: null,
+            gestaltFocus: GestaltPrinciple.PROXIMITY,
+            timestamp: minutesAgo(55),
+          },
+        ],
+      }),
       makeInterview('iv-solo', { origin: REPO_B }),
     ],
     specs: [makeSpecRecord(makeSpec('sp-solo', { interviewSessionId: 'iv-solo' }), REPO_B)],

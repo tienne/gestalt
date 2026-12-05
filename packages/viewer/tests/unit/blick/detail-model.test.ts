@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ExecuteSession } from '#core/core/types.js';
+import { GestaltPrinciple, type ExecuteSession } from '#core/core/types.js';
 import {
   buildExecuteDetail,
   buildFileTree,
@@ -156,6 +156,40 @@ describe('buildExecuteDetail', () => {
     expect(d.activity.lastEventType).toBe('executing');
   });
 
+  it('단계 세부에 인터뷰 라운드 전부와 스펙의 목표, 제약, AC를 순서대로 싣는다', () => {
+    const rounds = [1, 2, 3].map((n) => ({
+      roundNumber: n,
+      question: `질문 ${n}`,
+      userResponse: n === 3 ? null : `답 ${n}`,
+      gestaltFocus: GestaltPrinciple.CLOSURE,
+      timestamp: minutesAgo(50 - n),
+    }));
+    const base = running();
+    const e = { ...base, spec: { ...base.spec, constraints: ['제약 하나'] } };
+    const d = buildExecuteDetail(row(e), e, makeInterview('iv-1', { rounds }), activity);
+    expect(d.stages.map((s) => s.key)).toEqual(['interview', 'spec']);
+    expect(d.stages[0]!.items).toEqual([
+      { question: '질문 1', answer: '답 1' },
+      { question: '질문 2', answer: '답 2' },
+      { question: '질문 3' },
+    ]);
+    expect(d.stages[1]!.items).toEqual([
+      { question: '목표', answer: '목표 sp-1' },
+      { question: '제약 1', answer: '제약 하나' },
+      { question: 'AC 1', answer: 'AC 하나' },
+      { question: 'AC 2', answer: 'AC 둘' },
+    ]);
+  });
+
+  it('인터뷰 세션을 못 찾으면 인터뷰 단계를 모름으로 두고 텍스트 입력 스펙이면 인터뷰 단계를 뺀다', () => {
+    const missing = buildExecuteDetail(row(running()), running(), undefined, activity);
+    expect(missing.stages[0]).toEqual({ key: 'interview', items: null });
+    const spec = makeSpec('sp-t');
+    const e = makeExecute('ex-t', spec, { executionPlan: threeGroupPlan('sp-t') });
+    const text = buildExecuteDetail(row(e), e, undefined, undefined);
+    expect(text.stages.map((s) => s.key)).toEqual(['spec']);
+  });
+
   it('의존 깊이에 따라 카드를 열로 놓는다', () => {
     const d = buildExecuteDetail(row(running()), running(), interview, activity);
     const [g1, g2, g3] = d.cards;
@@ -180,6 +214,23 @@ describe('buildBlickDetails', () => {
     const specDetail = details.find((d) => d.id === 'sp-alone')!;
     expect(specDetail.cards).toEqual([]);
     expect(specDetail.pills[1]).toMatchObject({ mark: 'done', metric: 'AC 2개' });
+  });
+
+  it('인터뷰만 있는 행은 인터뷰 단계만, 실행 전 스펙 행은 두 단계를 싣는다', () => {
+    const spec = makeSpec('sp-iv', { interviewSessionId: 'iv-2' });
+    const data = {
+      ...emptyData(),
+      specs: [{ spec, origin: REPO_A, generatedAt: minutesAgo(2) }],
+      interviews: [
+        makeInterview('iv-2', { origin: REPO_A }),
+        makeInterview('iv-alone', { origin: REPO_A, status: 'in_progress' }),
+      ],
+    };
+    const details = buildBlickDetails(data, buildBlickList(data, { now: NOW }));
+    const byId = (id: string) => details.find((d) => d.id === id)!;
+    expect(byId('iv-alone').stages).toEqual([{ key: 'interview', items: [] }]);
+    expect(byId('sp-iv').stages.map((s) => s.key)).toEqual(['interview', 'spec']);
+    expect(byId('sp-iv').stages[1]!.items).toHaveLength(3);
   });
 
   it('그룹 의존이 순환이어도 던지지 않고 카드를 놓는다', () => {
