@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { cachedRepoResolver } from '#viewer/trail/build.js';
-import { buildTrailList, defaultResolveRepo, STALE_AFTER_MS } from '#viewer/trail/list-model.js';
+import {
+  buildTrailList,
+  cachedRepoResolver,
+  defaultResolveRepo,
+  STALE_AFTER_MS,
+} from '#viewer/trail/list-model.js';
 import { ROLE_BY_STATE, roleTextVar } from '#viewer/trail/status.js';
 import {
   emptyData,
@@ -251,5 +257,36 @@ describe('레포 resolver', () => {
     expect(cached('/gone')).toBeUndefined();
     expect(cached('/gone')).toBeUndefined();
     expect(asked).toEqual(['/work/a', '/gone']);
+  });
+
+  describe('git 워크트리', () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'trail-wt-')));
+    afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+    it('.git이 파일인 워크트리 경로도 메인 레포로 묶는다', () => {
+      const repo = join(base, 'repo');
+      const wt = join(base, 'repo-wt');
+      const git = (cwd: string, ...args: string[]) =>
+        execFileSync(
+          'git',
+          [
+            '-c',
+            'user.name=t',
+            '-c',
+            'user.email=t@example.com',
+            '-c',
+            'commit.gpgsign=false',
+            ...args,
+          ],
+          { cwd, stdio: 'pipe' },
+        );
+      mkdirSync(repo);
+      git(repo, 'init', '-q', '-b', 'main');
+      git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
+      git(repo, 'worktree', 'add', '-q', '-b', 'b', wt);
+      expect(statSync(join(wt, '.git')).isFile()).toBe(true);
+      expect(defaultResolveRepo(repo)).toBe(repo);
+      expect(defaultResolveRepo(wt)).toBe(repo);
+    });
   });
 });

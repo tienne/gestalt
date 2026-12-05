@@ -2,13 +2,9 @@ import { findAvailablePort } from '#core/utils/port-finder.js';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import {
-  cachedRepoResolver,
-  snapshotTrail,
-  type TrailBuildOptions,
-  type TrailSnapshot,
-} from './build.js';
+import { snapshotTrail, type TrailBuildOptions, type TrailSnapshot } from './build.js';
 import { buildTrailDetails } from './detail-model.js';
+import { cachedRepoResolver } from './list-model.js';
 import { renderTrailPage } from './page.js';
 import { renderDetail, renderDetailTemplate } from './render-detail.js';
 import { renderListSection } from './render-list.js';

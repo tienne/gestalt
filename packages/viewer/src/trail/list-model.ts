@@ -1,5 +1,5 @@
 import type { ExecuteSession, InterviewSession, SessionOrigin } from '#core/core/types.js';
-import { hasOrigin, resolveSessionOrigin } from '#core/utils/session-origin.js';
+import { CACHE_MAX_ENTRIES, hasOrigin, resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { TEXT_INPUT_SESSION_ID } from '#engine/spec/passthrough-generator.js';
@@ -105,6 +105,24 @@ export const defaultResolveRepo = (path: string): string | undefined =>
   isAbsolute(path) && existsSync(join(path, '.git'))
     ? resolveSessionOrigin(path).repoRoot
     : undefined;
+
+/**
+ * 경로별 결과를 기억하는 resolver. 서버가 하나 만들어 접을 때마다 같은 걸 넘긴다.
+ * 옛 세션의 레포는 시작 이벤트를 다시 쓰지 않는 한 안 바뀌고 사라진 경로의 결과도 그대로라 만료 없이 둔다.
+ * 상한은 core의 git 조회 캐시와 같은 값을 써서 경로가 끝없이 늘어나는 db에서도 메모리를 묶어 둔다
+ */
+export function cachedRepoResolver(
+  resolve: (path: string) => string | undefined = defaultResolveRepo,
+): (path: string) => string | undefined {
+  const cache = new Map<string, string | undefined>();
+  return (path) => {
+    if (cache.has(path)) return cache.get(path);
+    const repo = resolve(path);
+    if (cache.size >= CACHE_MAX_ENTRIES) cache.clear();
+    cache.set(path, repo);
+    return repo;
+  };
+}
 
 export function buildTrailList(data: TrailData, opts: BuildListOptions = {}): TrailList {
   const now = opts.now ?? Date.now();
