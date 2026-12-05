@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { real } from '#core/utils/parent-worktree.js';
-import { resolveSessionOrigin } from '#core/utils/session-origin.js';
+import { originField, resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { githubRepositoryName } from '../harness-review/related-repos.js';
 import { claimPlanDestination } from './plan-destination.js';
 import { randomUUID } from 'node:crypto';
@@ -144,7 +144,7 @@ export class ExecuteSessionManager {
       humanGates: [],
       codeGraphRepoRoot: opts.codeGraphRepoRoot,
       targetRepository,
-      ...(Object.keys(origin).length > 0 ? { origin } : {}),
+      ...originField(origin),
       ...(opts.conductorPlan ? { conductorPlan: true as const } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

@@ -10,7 +10,7 @@ import type {
   CompressedContext,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
-import { readSessionOrigin } from '#core/utils/session-origin.js';
+import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 
 /**
@@ -76,7 +76,7 @@ export class InterviewSessionRepository {
       topic: startPayload.topic ?? '',
       status: 'in_progress',
       projectType: startPayload.projectType ?? 'greenfield',
-      ...(Object.keys(origin).length > 0 ? { origin } : {}),
+      ...originField(origin),
       rounds: [],
       resolutionScore: null,
       createdAt: firstEvent.timestamp,
