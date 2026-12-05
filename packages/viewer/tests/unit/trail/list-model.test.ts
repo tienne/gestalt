@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { CACHE_MAX_ENTRIES } from '#core/utils/session-origin.js';
 import {
   buildTrailList,
   cachedRepoResolver,
@@ -257,6 +258,20 @@ describe('레포 resolver', () => {
     expect(cached('/gone')).toBeUndefined();
     expect(cached('/gone')).toBeUndefined();
     expect(asked).toEqual(['/work/a', '/gone']);
+  });
+
+  it('상한에 닿으면 기억을 통째로 비운다', () => {
+    let calls = 0;
+    const cached = cachedRepoResolver((p) => {
+      calls += 1;
+      return p;
+    });
+    for (let i = 0; i <= CACHE_MAX_ENTRIES; i++) cached(`/work/${i}`);
+    expect(calls).toBe(CACHE_MAX_ENTRIES + 1);
+    cached(`/work/${CACHE_MAX_ENTRIES}`);
+    expect(calls).toBe(CACHE_MAX_ENTRIES + 1);
+    cached('/work/0');
+    expect(calls).toBe(CACHE_MAX_ENTRIES + 2);
   });
 
   describe('git 워크트리', () => {
