@@ -226,4 +226,49 @@ describe('컨덕터 browse 단계 캔버스 갱신', () => {
     expect(card().querySelector<HTMLElement>('.blick-stage-body')!.hidden).toBe(false);
     expect(doc.activeElement).toBe(link());
   });
+
+  // 링크가 사라진 조각과 카드가 닫힌 채 끼운 조각 둘 다 같은 카드 머리로 초점을 돌린다
+  for (const [name, change] of [
+    ['링크가 없어지면', 'drop'],
+    ['카드가 닫혀 있으면', 'close'],
+  ] as const) {
+    it(`카드 안 링크에 초점이 있었는데 갈아 끼운 뒤 ${name} 같은 카드 머리로 돌아간다`, async () => {
+      const later = new Map<string, string>();
+      const replies: Array<{ status: number; body?: unknown }> = [];
+      const { window, list, tpl } = boot(replies, later);
+      const doc = window.document;
+      show(window, PARENT.id);
+      await settle();
+
+      const card = () =>
+        doc.querySelector<HTMLElement>('#blick-detail [data-stage-card="ord-u2"]')!;
+      card().querySelector<HTMLElement>('[data-toggle]')!.click();
+      card().querySelector<HTMLElement>('a[data-child-order="ord-u2"]')!.focus();
+
+      let next = tpl(PARENT.id, 'h2');
+      if (change === 'drop') {
+        next = next.replace(
+          /<a class="blick-order-link"[^>]*data-child-order="ord-u2">[^<]*<\/a>/,
+          '',
+        );
+      } else {
+        const t = window as unknown as { gestaltBlick: { stageOpen: Record<string, object> } };
+        t.gestaltBlick.stageOpen[PARENT.id] = {};
+      }
+      later.set(PARENT.id, next);
+      replies.push({
+        status: 200,
+        body: { stamp: 's2', list, hashes: { [SINGLE.id]: 'h1', [PARENT.id]: 'h2' } },
+      });
+      await (window as unknown as { gestaltBlick: Live }).gestaltBlick.poll();
+      await settle();
+
+      if (change === 'drop') {
+        expect(card().querySelector('a[data-child-order="ord-u2"]')).toBeNull();
+      } else {
+        expect(card().querySelector<HTMLElement>('.blick-stage-body')!.hidden).toBe(true);
+      }
+      expect(doc.activeElement).toBe(card().querySelector('[data-toggle]'));
+    });
+  }
 });

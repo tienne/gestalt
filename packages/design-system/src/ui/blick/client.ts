@@ -360,7 +360,11 @@ T.stagePut=function(view,k,fallback){
     if(opened[id])setOpen(cards[i],true);
     if(k&&b&&k.bodies[id])b.scrollTop=k.bodies[id];
     if(k&&k.focus&&k.focus.card===id)el=cards[i].querySelector('[data-toggle]');
-    if(k&&k.focus&&k.focus.link===id){var ls=cards[i].querySelectorAll('.blick-stage-body a[href]'),j;for(j=0;j<ls.length;j++)if(ls[j].getAttribute('href')===k.focus.href){el=ls[j];break;}}
+    if(k&&k.focus&&k.focus.link===id){
+      var ls=cards[i].querySelectorAll('.blick-stage-body a[href]'),j;for(j=0;j<ls.length;j++)if(ls[j].getAttribute('href')===k.focus.href){el=ls[j];break;}
+      // 링크가 없어졌거나 카드가 닫혀 있으면 상세 밖으로 튀지 않게 같은 카드의 머리로 보낸다
+      if(!el||(b&&b.hidden))el=cards[i].querySelector('[data-toggle]');
+    }
   }
   var f=d.querySelector('.blick-files');if(f&&k&&k.files)f.scrollTop=k.files;
   if(!k||!k.focus)return;
