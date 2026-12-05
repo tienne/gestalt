@@ -265,7 +265,7 @@ describe('단일 주문 단계 캔버스', () => {
       next: 'ready',
       completedSkills: ['solve'],
       refs: [],
-      ci: { state: 'failed', at: LATER },
+      ci: { state: 'failed', at: LATER, prRef: 'acme/app#7' },
       savedAt: LATER,
     } as Checkpoint;
     const v = buildOrderStage(
@@ -291,9 +291,9 @@ describe('단일 주문 단계 캔버스', () => {
   });
 
   it('CI는 아는 값이고 지금 PR에서 남긴 것만 싣는다', () => {
-    const ci = (saved: Checkpoint['ci'], prRef = 'acme/app#7') =>
+    const ci = (saved: Checkpoint['ci'], prRef: string | null = 'acme/app#7') =>
       buildOrderStage(
-        input(order({ id: 'ord-1', status: 'running', prRef }), {
+        input(order({ id: 'ord-1', status: 'running', ...(prRef ? { prRef } : {}) }), {
           checkpoint: {
             orderId: 'ord-1',
             workerId: 'wrk-1',
@@ -308,8 +308,9 @@ describe('단일 주문 단계 캔버스', () => {
       ).canvas.cards.at(-1)!.ship!.ci;
     expect(ci({ state: 'passed', at: LATER, prRef: 'acme/app#7' })).toBe('passed');
     expect(ci({ state: 'passed', at: LATER, prRef: 'acme/app#6' })).toBeNull();
-    // prRef가 없는 값은 이 필드를 넣기 전에 남긴 것이라 그대로 믿는다
-    expect(ci({ state: 'failed', at: LATER })).toBe('failed');
+    // PR이 없을 때 남긴 값은 PR 없는 주문에서만 믿는다. PR이 붙은 뒤에는 그 PR의 결과가 아니다
+    expect(ci({ state: 'failed', at: LATER }, null)).toBe('failed');
+    expect(ci({ state: 'failed', at: LATER })).toBeNull();
     expect(ci({ state: 'green' as never, at: LATER })).toBeNull();
     expect(ci(undefined)).toBeNull();
   });

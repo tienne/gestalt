@@ -123,6 +123,23 @@ describe('체크포인트', () => {
     );
     expect(saved.ci).toEqual({ state: 'passed', at: saved.savedAt, prRef: 'acme/app#7' });
   });
+
+  it('CI 값을 남긴 뒤 주문에 PR이 붙으면 다음 체크포인트는 앞 값을 잇지 않는다', () => {
+    const { store } = running();
+    const before = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'PR 만들기', ci: 'failed' },
+      noShip,
+    );
+    expect(before.ci).toEqual({ state: 'failed', at: before.savedAt });
+    store.updateOrder('ord-1', { prRef: 'acme/app#7' });
+    const after = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'CI 확인' },
+      noShip,
+    );
+    expect(after.ci).toBeUndefined();
+  });
 });
 
 describe('끊김 감지와 재개', () => {

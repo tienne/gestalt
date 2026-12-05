@@ -211,11 +211,10 @@ function executeSummary(e: ExecuteSession | undefined): StageCardInput['execute'
 
 function shipSummary(input: StageInput): StageCardInput['ship'] {
   const saved = input.checkpoint?.ci;
-  // 저장소를 손으로 고쳤거나 다른 버전이 쓴 값, 앞 PR 때 남긴 값은 믿지 않고 '모름'으로 둔다
+  // 저장소를 손으로 고쳤거나 다른 버전이 쓴 값, 다른 PR 때 남긴 값은 믿지 않고 '모름'으로 둔다.
+  // PR이 없을 때 남긴 값도 주문에 PR이 붙고 나면 그 PR의 결과가 아니라서 버린다
   const ci =
-    saved && isCiState(saved.state) && (!saved.prRef || saved.prRef === input.order.prRef)
-      ? saved
-      : undefined;
+    saved && isCiState(saved.state) && saved.prRef === input.order.prRef ? saved : undefined;
   return {
     rounds: input.rounds,
     ci: ci?.state ?? null,
