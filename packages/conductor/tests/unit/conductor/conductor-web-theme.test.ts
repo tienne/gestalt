@@ -4,7 +4,7 @@ import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#design-system/theme/theme-color
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { BADGE_CSS, SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
-import { BLICK_LIST_CSS, BLICK_STAGE_CSS } from '#design-system/ui/blick/css.js';
+import { BLICK_LIST_CSS, BLICK_STAGE_CSS, BP_STACK_PX } from '#design-system/ui/blick/css.js';
 import {
   BLICK_CAMERA_JS,
   BLICK_LIST_JS,
@@ -105,6 +105,13 @@ describe('컨덕터 결과 웹 테마', () => {
     expect(ownCss).toMatch(
       /@media \(max-width: 640px\) \{[\s\S]*\.layout \{ flex-direction:column; height:auto; \}/,
     );
+  });
+
+  it('단계 캔버스 아래 두 칸은 창 폭과 상세 칸 폭 어느 쪽이 좁아도 한 줄씩 쌓는다', () => {
+    const stack = '{ .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }';
+    expect(ownCss).toContain(`@media (max-width:${BP_STACK_PX}px) ${stack}`);
+    expect(ownCss).toContain('.order-stage { container-type:inline-size; }');
+    expect(ownCss).toMatch(/@container \(max-width:\d+px\) \{ \.order-stage \.blick-d-body \{/);
   });
 
   it('일반 UI CSS를 싣고 버튼과 입력칸은 data-scope로 고른다', () => {

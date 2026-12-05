@@ -96,6 +96,8 @@ export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseVi
 </html>`;
 }
 
+const STAGE_TWO_COL_PX = 640;
+
 const STYLE = `
 /* 글자 역할은 배경과 표면 위에서만 대비가 보장된다. 선택과 초점은 바탕을 칠하지 않고 왼쪽 강조선으로 보인다 */
 :root { --side:var(--card); --code:var(--chip); --mark:inset 3px 0 0 var(--accent); }
@@ -116,10 +118,13 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .meta { display:flex; flex-wrap:wrap; gap:var(--gestalt-gap-inline) 16px; color:var(--muted); margin-bottom:20px; }
 ${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}${BLICK_STAGE_CSS}
 /* 상세 칸은 사이드바 옆이라 Blick보다 좁다. 캔버스를 한 줄 위로 올리고 파일과 활동은 그 아래 두 칸으로 둔다 */
+.order-stage { container-type:inline-size; }
 .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-/* 창이 Blick 상세가 쌓는 폭보다 좁으면 파일 칸과 활동 칸도 한 줄씩 쌓는다 */
 .order-stage .blick-canvas { grid-column:1/-1; }
+/* 창이 Blick 상세가 쌓는 폭보다 좁으면 파일 칸과 활동 칸도 한 줄씩 쌓는다 */
 @media (max-width:${BP_STACK_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
+/* 창은 넓어도 사이드바를 뺀 상세 칸이 좁으면 두 칸이 각각 300px 아래로 줄어서 상세 칸 폭으로도 쌓는다 */
+@container (max-width:${STAGE_TWO_COL_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
 /* 목록은 실시간 갱신이 #blick-list째 갈아 끼운다. 세로 스크롤은 그 바깥 .orders가 맡아야 갈아 끼워도 위치가 남는다 */
 .orders { overflow:auto; flex:1; padding:0 10px 10px; scroll-padding-top:calc(var(--gestalt-space-4) + var(--gestalt-space-2) + 1.6 * var(--gestalt-text-caption) + var(--gestalt-stroke-thin)); }
 .orders .blick-group-head th { position:sticky; top:0; z-index:1; background:var(--side); }
