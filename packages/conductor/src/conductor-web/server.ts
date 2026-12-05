@@ -41,7 +41,8 @@ const TEXT = 'text/plain; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
 
 // 이 서버는 상태를 바꾸지 않지만 다른 페이지가 iframe으로 감싸거나 교차 출처로 읽어 가지 못하게 막는다.
-// Blick 서버와 같은 묶음에 컨덕터가 전부터 붙이던 Referrer-Policy를 남겼다. 맞추느라 빼면 전보다 막는 게 줄어든다
+// Referrer-Policy는 컨덕터만 붙인다. 이 화면은 워커 보고와 참조, PR의 바깥 링크를 싣는데
+// 링크에 rel=noreferrer가 빠져도 이 서버 주소가 Referer로 나가지 않게 한다
 const SECURITY_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
