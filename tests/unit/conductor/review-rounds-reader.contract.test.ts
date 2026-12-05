@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as childProcess from 'node:child_process';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { EventStore } from '#core/events/store.js';
 import { LocalPrEngine } from '#local-pr/local-pr/engine.js';
 import { reviewsDbPath } from '#local-pr/local-pr/git.js';
@@ -146,6 +146,48 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       expect(reader.stamp(wt)).toBe(reader.stamp(repo));
     } finally {
       rmSync(join(wt, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('지운 워크트리는 위 디렉토리의 바깥 레포를 잡지 않고 모름으로 둔다', () => {
+    const outer = mkdtempSync(join(tmpdir(), 'gestalt-rounds-outer-'));
+    try {
+      run(outer, ['init', '-q']);
+      const wt = join(outer, 'wt');
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/gone', wt]);
+      expect(commonGitDir(wt)).toBe(commonGitDir(repo));
+      rmSync(wt, { recursive: true, force: true });
+      expect(commonGitDir(wt)).toBeNull();
+      expect(localPrReviewRounds().rounds(wt, 'feat/x')).toBeNull();
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+
+  it('commondir가 있는데 gitdir이 공용 디렉토리의 worktrees 아래가 아니면 믿지 않는다', () => {
+    const forged = mkdtempSync(join(tmpdir(), 'gestalt-rounds-forged-'));
+    try {
+      const gitdir = join(forged, 'meta');
+      mkdirSync(gitdir);
+      writeFileSync(join(gitdir, 'commondir'), `${join(repo, '.git')}\n`);
+      const wt = join(forged, 'wt');
+      mkdirSync(wt);
+      writeFileSync(join(wt, '.git'), `gitdir: ${gitdir}\n`);
+      expect(commonGitDir(wt)).toBeNull();
+    } finally {
+      rmSync(forged, { recursive: true, force: true });
+    }
+  });
+
+  it('commondir가 없는 .git 파일(--separate-git-dir)은 rev-parse --git-common-dir와 같은 자리를 쓴다', () => {
+    const base = mkdtempSync(join(tmpdir(), 'gestalt-rounds-sep-'));
+    try {
+      const wt = join(base, 'wt');
+      run(base, ['init', '-q', '--separate-git-dir', join(base, 'sep.git'), wt]);
+      const viaGit = realpathSync(resolve(wt, run(wt, ['rev-parse', '--git-common-dir'])));
+      expect(commonGitDir(wt)).toBe(viaGit);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
     }
   });
 

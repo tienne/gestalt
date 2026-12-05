@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
 import { EventStore } from '#core/events/store.js';
 import { findAvailablePort } from '#core/utils/port-finder.js';
@@ -343,11 +343,15 @@ export interface BrowseOptions {
 /**
  * git을 띄우지 않고 파일만 읽어 공용 git 디렉토리를 찾는다. 못 찾으면 null이다.
  * 화면 서버는 프로세스를 띄우지 않아서 reviewsDbPath의 rev-parse 대신 이걸 쓴다.
- * 루트에서 위로 올라가며 .git을 찾고 파일이면 gitdir을 따라간 뒤 commondir이 있으면 한 번 더 따라간다
+ * 루트에서 위로 올라가며 .git을 찾고 파일이면 gitdir을 따라간 뒤 commondir이 있으면 한 번 더 따라간다.
+ * 루트가 없으면(지운 워커 워크트리) 위로 올라가지 않는다. 올라가면 상관없는 바깥 레포의 db를 잡는다.
+ * commondir이 있으면 워크트리 자리라 gitdir이 공용 디렉토리의 worktrees 아래일 때만 믿는다.
+ * commondir이 없는 .git 파일(서브모듈, --separate-git-dir)은 rev-parse처럼 gitdir을 그대로 쓴다
  */
 export function commonGitDir(root: string): string | null {
   try {
     let dir = resolve(root);
+    if (!existsSync(dir)) return null;
     for (;;) {
       const dotGit = join(dir, '.git');
       const st = statSync(dotGit, { throwIfNoEntry: false });
@@ -355,11 +359,11 @@ export function commonGitDir(root: string): string | null {
       if (st?.isFile()) {
         const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
         if (!m) return null;
-        const gitdir = resolve(dir, m[1]!.trim());
-        const common = join(gitdir, 'commondir');
-        return realpathSync(
-          existsSync(common) ? resolve(gitdir, readFileSync(common, 'utf8').trim()) : gitdir,
-        );
+        const gitdir = realpathSync(resolve(dir, m[1]!.trim()));
+        const commondir = join(gitdir, 'commondir');
+        if (!existsSync(commondir)) return gitdir;
+        const common = realpathSync(resolve(gitdir, readFileSync(commondir, 'utf8').trim()));
+        return gitdir.startsWith(join(common, 'worktrees') + sep) ? common : null;
       }
       const parent = dirname(dir);
       if (parent === dir) return null;
