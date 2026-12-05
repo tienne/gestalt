@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { extname } from 'node:path';
 import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
-import { activityDir, workerInfoPath } from '../conductor/activity.js';
+import { activityDir, readWorkerInfo, workerInfoPath, worktreeOf } from '../conductor/activity.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import {
   BodyCache,
@@ -20,12 +20,20 @@ import {
   type ResultFile,
   type ResultFilters,
 } from '../conductor/results.js';
+import {
+  dbStamp,
+  readStageSessions,
+  workerPlace,
+  type ReviewRoundsReader,
+  type StageSessions,
+} from '../conductor/stage-sources.js';
 import { statKey, storeStamp } from '../conductor/store.js';
 import { orderWork, workSummaryPath, type WorkReaderCache } from '../conductor/work-log.js';
-import { ORDER_STATUSES, type Worker } from '../conductor/types.js';
+import { ORDER_STATUSES, type Order, type Worker } from '../conductor/types.js';
 import { detailHashes, renderOrderDetail } from './detail.js';
 import { renderBrowsePage } from './html.js';
 import { renderOrderList } from './list.js';
+import { buildOrderStage, type OrderStageView, type StageOrderInput } from './stage.js';
 
 const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
@@ -59,6 +67,10 @@ export interface WebServerOptions extends LoadOptions {
   transcriptRoots?: string[];
   /** 목록을 다시 그리는 최소 간격(ms). 테스트만 넘긴다 */
   minFoldMs?: number;
+  /** 단계 캔버스가 질문 답변과 실행 세션을 읽는 events.db. 비우면 그 칸을 '모름'으로 그린다 */
+  eventsDb?: string;
+  /** 레포의 로컬 PR 리뷰 라운드를 읽는 자리. conductor는 local-pr를 못 불러서 앱이 넣어 준다 */
+  reviewRounds?: ReviewRoundsReader;
 }
 
 /** 마지막으로 저장소를 읽어 모은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
@@ -111,6 +123,7 @@ export class ConductorWebServer {
   private foldedAt = 0;
   private foldCount = 0;
   private readonly details = new Map<string, { hash: string; html: string }>();
+  private sessions: { stamp: string; value: StageSessions | null } | null = null;
 
   constructor(private readonly opts: WebServerOptions) {}
 
@@ -192,7 +205,84 @@ export class ConductorWebServer {
       .sort()
       .join(',');
     // 세그먼트가 늘면 길어져서 주소에 실을 수 있게 줄인다
-    return sha(`${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}`).slice(0, 22);
+    return sha(
+      `${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}|${this.sourcesStamp()}`,
+    ).slice(0, 22);
+  }
+
+  /**
+   * 단계 캔버스가 읽는 로컬 db의 스탬프. events.db와 WAL, 레포별 reviews.db를 본다.
+   * 워커 체크포인트(CI 값)는 저장소에 들어 있어서 storeStamp가 이미 본다
+   */
+  private sourcesStamp(): string {
+    const db = this.opts.eventsDb ? dbStamp(this.opts.eventsDb) : '-';
+    const reader = this.opts.reviewRounds;
+    const reviews = reader
+      ? Object.values(this.opts.repoPaths ?? {})
+          .map((root) => reader.stamp(root))
+          .join(',')
+      : '-';
+    return `${db}|${reviews}`;
+  }
+
+  /** events.db를 스탬프가 바뀔 때만 다시 읽는다 */
+  private stageSessions(): StageSessions | null {
+    const db = this.opts.eventsDb;
+    if (!db) return null;
+    const stamp = dbStamp(db);
+    if (this.sessions?.stamp !== stamp) this.sessions = { stamp, value: readStageSessions(db) };
+    return this.sessions.value;
+  }
+
+  private stageInput(results: LoadedResults, order: Order): StageOrderInput {
+    const dir = this.opts.stateDir;
+    const s = results.snapshot;
+    const workers = Object.values(s.workers)
+      .filter((w) => w.orderId === order.id)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    return {
+      order,
+      places: workers.map((w) => workerPlace(w, worktreeOf(w, readWorkerInfo(dir, w.id)))),
+      checkpoint: s.checkpoints[order.id],
+    };
+  }
+
+  private stageView(results: LoadedResults, order: Order): OrderStageView {
+    const own = this.stageInput(results, order);
+    const latest = own.places[0];
+    const repoRoot = this.opts.repoPaths?.[order.repo];
+    // repoPaths에 없는 레포면 워커 워크트리로 reviews.db를 찾는다. 같은 git 디렉토리를 가리킨다
+    const reviewRoot = repoRoot ?? (latest ? [...latest.paths][0] : undefined);
+    const branch = order.planSplit?.sharedBranch ?? latest?.worker.branch;
+    const reader = this.opts.reviewRounds;
+    const children = order.planSplit
+      ? Object.values(results.snapshot.orders)
+          .filter((c) => c.parentOrderId === order.id && c.planUnit)
+          .sort((a, b) => a.planUnit!.index - b.planUnit!.index)
+          .map((c) => this.stageInput(results, c))
+      : [];
+    return buildOrderStage({
+      ...own,
+      sessions: this.stageSessions(),
+      rounds: reader && reviewRoot && branch ? reader.rounds(reviewRoot, branch) : null,
+      children,
+      ...(repoRoot ? { repoRoot } : {}),
+    });
+  }
+
+  /**
+   * 단계 캔버스가 바뀌었는지 가르는 값. 모델을 주문마다 다 만들면 목록을 모을 때마다 db를 훑으니
+   * 캔버스가 읽는 출처의 스탬프와 체크포인트, 분할 자식 주문의 상태로 대신한다
+   */
+  private stageKey(results: LoadedResults, orderId: string, sources: string): unknown {
+    const s = results.snapshot;
+    const order = s.orders[orderId];
+    const children = order?.planSplit
+      ? Object.values(s.orders)
+          .filter((c) => c.parentOrderId === orderId)
+          .map((c) => [c.id, c.status, c.updatedAt, c.prRef ?? null, s.checkpoints[c.id] ?? null])
+      : [];
+    return [sources, s.checkpoints[orderId] ?? null, children];
   }
 
   private view(): Folded {
@@ -206,7 +296,12 @@ export class ConductorWebServer {
     this.foldCount++;
     this.foldedAt = Date.now();
     const list = renderOrderList(results);
-    const hashes = detailHashes(results, (w) => this.workKey(w));
+    const sources = this.sourcesStamp();
+    const hashes = detailHashes(
+      results,
+      (w) => this.workKey(w),
+      (id) => this.stageKey(results, id, sources),
+    );
     this.folded = { stamp, results, list, hashes, json: JSON.stringify({ stamp, list, hashes }) };
     return this.folded;
   }
@@ -235,7 +330,11 @@ export class ConductorWebServer {
     }
     const detail = getOrderDetail(view.results, id);
     if (!detail) return undefined;
-    const html = renderDetailTemplate(id, renderOrderDetail(detail), hash);
+    const html = renderDetailTemplate(
+      id,
+      renderOrderDetail(detail, this.stageView(view.results, detail.order)),
+      hash,
+    );
     this.details.delete(id);
     this.details.set(id, { hash, html });
     if (this.details.size > DETAIL_CACHE_MAX) {

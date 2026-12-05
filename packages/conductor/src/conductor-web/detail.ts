@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
 import { ORDER_STATUS_ROLE, statusRole } from '#design-system/theme/status.js';
 import { esc } from '#design-system/ui/blick/html.js';
+import { renderActivityPanel, renderFilesPane } from '#design-system/ui/blick/render-detail.js';
+import { renderStageCanvas } from '#design-system/ui/blick/stage-canvas.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import type { LoadedResults, OrderDetail } from '../conductor/results.js';
 import type { Worker } from '../conductor/types.js';
+import type { OrderStageView } from './stage.js';
 
 /**
  * browse 주문 상세의 결과 탭 조각. 서버가 그려 template으로 내주고 화면은 열 때와 해시가 바뀔 때만 받아 간다.
@@ -168,7 +171,21 @@ function related(d: OrderDetail): string {
   );
 }
 
-export function renderOrderDetail(d: OrderDetail): string {
+/**
+ * 스킬 체인 단계 캔버스와 양옆 칸. Blick 상세와 같은 조각을 쓰고 id도 같게 둬서 카메라와 펼침 스크립트가 그대로 돈다.
+ * 계속 도는 애니메이션은 목록 행의 것 하나만 두려고 캔버스에는 스피너를 그리지 않는다
+ */
+function stage(v: OrderStageView): string {
+  return (
+    `<div id="blick-detail" class="order-stage"><div class="blick-d-body">` +
+    renderFilesPane(v.files, v.tree) +
+    renderStageCanvas(v.canvas, { spinner: false }) +
+    renderActivityPanel(v.activity, v.origin) +
+    '</div></div>'
+  );
+}
+
+export function renderOrderDetail(d: OrderDetail, view?: OrderStageView): string {
   const o = d.order;
   // 설명은 주문 지시문이라 길다. 보고 이력이 먼저 보이게 접어 두고 보고가 없을 때만 펼친다
   const desc = o.description
@@ -176,7 +193,7 @@ export function renderOrderDetail(d: OrderDetail): string {
     : '';
   return (
     head(d) +
-    `<div class="order-result">${desc}${reports(d)}${gates(d)}${bypasses(d)}${refs(d)}${related(d)}</div>`
+    `<div class="order-result">${view ? stage(view) : ''}${desc}${reports(d)}${gates(d)}${bypasses(d)}${refs(d)}${related(d)}</div>`
   );
 }
 
@@ -194,12 +211,14 @@ function groupBy<T>(items: Iterable<T>, key: (item: T) => string | undefined): M
 
 /**
  * 주문별 상세 해시. 상세를 다 그려서 해시하면 목록을 다시 모을 때마다 모든 주문의 마크다운을 렌더하게 되니
- * renderOrderDetail이 그리는 값(주문, 사람 확인, bypass, refs 분류, 관련 파일, 워커, 워커 보고)과 작업 내용 파일의 상태로 해시한다.
+ * renderOrderDetail이 그리는 값(주문, 사람 확인, bypass, refs 분류, 관련 파일, 워커, 단계 캔버스 모델, 워커 보고)과
+ * 작업 내용 파일의 상태로 해시한다.
  * 상세가 새 값을 그리기 시작하면 여기 payload에도 넣는다. 빠지면 그 값이 바뀌어도 화면이 상세를 다시 받지 않는다
  */
 export function detailHashes(
   results: LoadedResults,
   workKey: (w: Worker) => string,
+  stageKey: (orderId: string) => unknown = () => null,
 ): Record<string, string> {
   const s = results.snapshot;
   const workers = groupBy(Object.values(s.workers), (w) => w.orderId);
@@ -224,6 +243,7 @@ export function detailHashes(
         related,
         ws,
         ws.map(workKey),
+        stageKey(o.id),
       ]);
       return [o.id, createHash('sha256').update(payload, 'utf8').digest('base64url').slice(0, 16)];
     }),

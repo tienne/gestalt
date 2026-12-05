@@ -8,8 +8,13 @@ import { escapeHtml } from '#core/utils/html-escape.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
-import { BLICK_LIST_CSS } from '#design-system/ui/blick/css.js';
-import { BLICK_LIST_JS, BLICK_LIVE_JS } from '#design-system/ui/blick/client.js';
+import { BLICK_LIST_CSS, BLICK_STAGE_CSS } from '#design-system/ui/blick/css.js';
+import {
+  BLICK_CAMERA_JS,
+  BLICK_LIST_JS,
+  BLICK_LIVE_JS,
+  STAGE_CANVAS_JS,
+} from '#design-system/ui/blick/client.js';
 import { STATE_LABEL, type BlickState } from '#design-system/ui/blick/status.js';
 import { FILTERS, type BlickRow } from '#design-system/ui/blick/view.js';
 import { ORDER_STATUSES } from '../conductor/types.js';
@@ -83,11 +88,16 @@ export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseVi
 <div id="blick-templates" hidden></div>
 <script nonce="${nonce}">${BLICK_LIST_JS}</script>
 <script nonce="${nonce}">${SCRIPT}</script>
+<script nonce="${nonce}">${BLICK_CAMERA_JS}</script>
+<script nonce="${nonce}">${STAGE_CANVAS_JS}</script>
 <script nonce="${nonce}">${BLICK_LIVE_JS}</script>
 <script nonce="${nonce}">${THEME_SWITCH_JS}</script>
 </body>
 </html>`;
 }
+
+// 창이 이보다 좁으면 상세의 파일 칸과 활동 칸도 한 줄씩 쌓는다. Blick 상세가 쌓는 폭과 같다
+const STAGE_STACK_PX = 960;
 
 const STYLE = `
 /* 글자 역할은 배경과 표면 위에서만 대비가 보장된다. 선택과 초점은 바탕을 칠하지 않고 왼쪽 강조선으로 보인다 */
@@ -107,7 +117,11 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .main { flex:1; overflow:auto; padding:24px 40px 80px; }
 .main h1 { font-size:24px; margin:0 0 8px; }
 .meta { display:flex; flex-wrap:wrap; gap:var(--gestalt-gap-inline) 16px; color:var(--muted); margin-bottom:20px; }
-${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}
+${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}${BLICK_STAGE_CSS}
+/* 상세 칸은 사이드바 옆이라 Blick보다 좁다. 캔버스를 한 줄 위로 올리고 파일과 활동은 그 아래 두 칸으로 둔다 */
+.order-stage .blick-d-body { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.order-stage .blick-canvas { grid-column:1/-1; order:-1; }
+@media (max-width:${STAGE_STACK_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
 /* 목록은 실시간 갱신이 #blick-list째 갈아 끼운다. 세로 스크롤은 그 바깥 .orders가 맡아야 갈아 끼워도 위치가 남는다 */
 .orders { overflow:auto; flex:1; padding:0 10px 10px; scroll-padding-top:calc(var(--gestalt-space-4) + var(--gestalt-space-2) + 1.6 * var(--gestalt-text-caption) + var(--gestalt-stroke-thin)); }
 .orders .blick-group-head th { position:sticky; top:0; z-index:1; background:var(--side); }
@@ -451,6 +465,8 @@ function keep(main) {
   if (a && a.closest && main.contains(a)) {
     var tab = a.closest('[data-tab]'), card = a.closest('details[data-keep]');
     if (tab) k.focus = { tab: tab.getAttribute('data-tab') };
+    // 단계 캔버스 안의 초점은 T.stageKeep이 따로 담고 T.stagePut이 되돌린다
+    else if (a.closest('#blick-detail')) k.focus = { stage: true };
     else if (a.closest('.work-box')) k.focus = { work: true };
     else if (card) k.focus = { keep: card.getAttribute('data-keep') };
     else k.focus = { main: true };
@@ -472,7 +488,7 @@ function put(main, k) {
   if (k.focus && k.focus.tab) each(main.querySelectorAll('[data-tab]'), function (t) { if (t.getAttribute('data-tab') === k.focus.tab) target = t; });
   if (k.focus && k.focus.work) target = main.querySelector('.work-box');
   // 되돌릴 자리가 사라졌으면 초점이 body로 떨어지지 않게 main에 둔다
-  if (!target && k.focus) target = main;
+  if (!target && k.focus && !k.focus.stage) target = main;
   main.scrollTop = k.top;
   if (target && target.focus) target.focus({ preventScroll: true });
 }
@@ -503,6 +519,7 @@ function paint(id, refresh, res) {
   }
   var same = refresh && main.getAttribute('data-order') === id;
   var k = same ? keep(main) : null;
+  var ks = same && typeof T.stageKeep === 'function' ? T.stageKeep(main) : null;
   var box = same && route.tab === 'work' ? main.querySelector('.work-box') : null;
   main.textContent = '';
   main.appendChild(tpl.content.cloneNode(true));
@@ -528,6 +545,8 @@ function paint(id, refresh, res) {
     main.scrollTop = 0;
     if (route.focus) focusTarget(main, route.focus);
   }
+  if (typeof T.stagePut === 'function') T.stagePut(main, ks, main);
+  if (typeof T.onDetail === 'function') T.onDetail(main, !!refresh);
   markSelected();
 }
 // 실시간 갱신(BLICK_LIVE_JS)이 보던 주문의 해시가 바뀌면 refresh로 부른다. 조각이 없거나 낡았으면 받아 온 뒤 그린다

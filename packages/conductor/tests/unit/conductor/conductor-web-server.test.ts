@@ -1,5 +1,12 @@
 import { request, type IncomingHttpHeaders } from 'node:http';
-import { readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
@@ -693,6 +700,77 @@ describe('실시간 갱신', () => {
     expect(first).toBeDefined();
     await get(base, `/api/detail/${A}`);
     expect(inner.details.get(A)).toBe(first);
+  });
+});
+
+describe('단계 캔버스', () => {
+  async function bootWith(
+    dir: string,
+    opts: Partial<ConstructorParameters<typeof ConductorWebServer>[0]>,
+  ): Promise<string> {
+    const server = new ConductorWebServer({ stateDir: dir, minFoldMs: 0, ...opts });
+    servers.push(server);
+    await server.start(0);
+    return `http://127.0.0.1:${server.port}`;
+  }
+
+  it('상세 조각 맨 앞에 단계 캔버스를 싣고 못 찾은 출처는 모름으로 그린다', async () => {
+    const { dir } = fixture();
+    const base = await bootWith(dir, {});
+    const body = await (await get(base, `/api/detail/${A}`)).text();
+    expect(body).toMatch(
+      /<div class="order-result"[^>]*><div id="blick-detail" class="order-stage">/,
+    );
+    expect(body.match(/data-stage-card=/g)).toHaveLength(4);
+    expect(body).toContain('리뷰 라운드 모름');
+    // 캔버스에는 도는 표시를 두지 않는다. 한 화면에 하나만 두는 자리는 목록 행이다
+    expect(body.slice(body.indexOf('blick-stage-canvas'))).not.toContain('vs-activity');
+  });
+
+  it('리뷰 라운드는 repoPaths의 레포와 주문 브랜치로 묻고 결과를 ship 카드에 싣는다', async () => {
+    const { dir, abs } = fixture();
+    const asked: [string, string][] = [];
+    const store = ConductorStore.open(dir);
+    store.updateOrder(A, { prRef: 'acme/app#3' });
+    store.updateWorker(store.workers().find((w) => w.orderId === A)!.id, { branch: 'feat/view' });
+    const base = await bootWith(dir, {
+      repoPaths: { 'acme/app': abs },
+      reviewRounds: {
+        stamp: () => 'r1',
+        rounds: (root, branch) => {
+          asked.push([root, branch]);
+          return [{ round: 1, verdict: 'approve', comments: 0 }];
+        },
+      },
+    });
+    const body = await (await get(base, `/api/detail/${A}`)).text();
+    expect(asked).toContainEqual([abs, 'feat/view']);
+    expect(asked.every(([root, branch]) => root === abs && branch === 'feat/view')).toBe(true);
+    expect(body).toContain('리뷰 1라운드');
+    expect(body).toContain('acme/app#3');
+  });
+
+  it('events.db나 reviews.db가 바뀌면 스탬프와 상세 해시가 바뀐다', async () => {
+    const { dir, abs } = fixture();
+    const db = join(abs, 'events.db');
+    let reviews = 'r1';
+    const base = await bootWith(dir, {
+      eventsDb: db,
+      repoPaths: { 'acme/app': abs },
+      reviewRounds: { stamp: () => reviews, rounds: () => null },
+    });
+    const first = await getJson<View>(base, '/api/view');
+    expect(existsSync(db)).toBe(false);
+    writeFileSync(db, 'x');
+    const second = await getJson<View>(base, '/api/view');
+    expect(second.stamp).not.toBe(first.stamp);
+    expect(second.hashes[A]).not.toBe(first.hashes[A]);
+    reviews = 'r2';
+    const third = await getJson<View>(base, '/api/view');
+    expect(third.stamp).not.toBe(second.stamp);
+    expect((await get(base, `/api/view?since=${encodeURIComponent(third.stamp)}`)).status).toBe(
+      204,
+    );
   });
 });
 

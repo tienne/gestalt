@@ -159,8 +159,8 @@ function open(
   };
   const scripts = [...first.page.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
   window.document.write(first.page.replace(/<script[^>]*>[\s\S]*?<\/script>/g, ''));
-  // 테마 부트와 선택기는 빼고 목록 필터, 화면 본문, 실시간 갱신을 페이지 순서대로 돌린다
-  for (const s of scripts.slice(1, 4)) window.eval(s);
+  // 테마 부트와 선택기는 빼고 목록 필터, 화면 본문, 카메라, 단계 캔버스, 실시간 갱신을 페이지 순서대로 돌린다
+  for (const s of scripts.slice(1, -1)) window.eval(s);
   const T = (window as unknown as { gestaltBlick: BrowseApi }).gestaltBlick;
   const doc = window.document;
   const $ = <E extends Element = HTMLElement>(sel: string) =>

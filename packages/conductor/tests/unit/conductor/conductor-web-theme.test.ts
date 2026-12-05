@@ -4,8 +4,13 @@ import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#design-system/theme/theme-color
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { BADGE_CSS, SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
-import { BLICK_LIST_CSS } from '#design-system/ui/blick/css.js';
-import { BLICK_LIST_JS, BLICK_LIVE_JS } from '#design-system/ui/blick/client.js';
+import { BLICK_LIST_CSS, BLICK_STAGE_CSS } from '#design-system/ui/blick/css.js';
+import {
+  BLICK_CAMERA_JS,
+  BLICK_LIST_JS,
+  BLICK_LIVE_JS,
+  STAGE_CANVAS_JS,
+} from '#design-system/ui/blick/client.js';
 
 const NONCE = 'test-nonce';
 const html = renderBrowsePage(NONCE, '/state', {
@@ -22,15 +27,17 @@ const ownRoot = /\/\*[^*]*\*\/\s*:root \{[^}]*\}/.exec(pageCss)![0];
 
 describe('컨덕터 결과 웹 테마', () => {
   it('스크립트는 전부 nonce를 달고 테마 부트가 본문보다 먼저 돈다', () => {
-    expect(scripts.map((m) => m[1])).toEqual(Array(5).fill(` nonce="${NONCE}"`));
+    expect(scripts.map((m) => m[1])).toEqual(Array(7).fill(` nonce="${NONCE}"`));
     expect(scripts[0]![2]).toBe(THEME_BOOT_JS);
-    expect(scripts[4]![2]).toBe(THEME_SWITCH_JS);
+    expect(scripts[6]![2]).toBe(THEME_SWITCH_JS);
     expect(html.indexOf(THEME_BOOT_JS)).toBeLessThan(html.indexOf('<body'));
   });
 
-  it('목록 필터와 실시간 갱신은 Blick 스크립트를 그대로 싣고 갱신이 화면 본문보다 뒤에 돈다', () => {
+  it('목록 필터와 카메라, 단계 캔버스, 실시간 갱신은 Blick 스크립트를 그대로 싣고 갱신이 화면 본문보다 뒤에 돈다', () => {
     expect(scripts[1]![2]).toBe(BLICK_LIST_JS);
-    expect(scripts[3]![2]).toBe(BLICK_LIVE_JS);
+    expect(scripts[3]![2]).toBe(BLICK_CAMERA_JS);
+    expect(scripts[4]![2]).toBe(STAGE_CANVAS_JS);
+    expect(scripts[5]![2]).toBe(BLICK_LIVE_JS);
     expect(html).toContain('<body data-blick-live data-blick-stamp="st&quot;amp">');
     expect(html).toContain('<div id="blick-templates" hidden></div>');
   });
@@ -103,7 +110,11 @@ describe('컨덕터 결과 웹 테마', () => {
   it('일반 UI CSS를 싣고 버튼과 입력칸은 data-scope로 고른다', () => {
     expect(ownCss).toContain(UI_CSS);
     // 마우스 초점에서 윤곽선만 끄는 :not(:focus-visible)은 포커스 링 정의가 아니라서 뺀다
-    const own = ownCss.replace(UI_CSS, '').replace(VISUAL_CSS, '').replace(BLICK_LIST_CSS, '');
+    const own = ownCss
+      .replace(UI_CSS, '')
+      .replace(VISUAL_CSS, '')
+      .replace(BLICK_LIST_CSS, '')
+      .replace(BLICK_STAGE_CSS, '');
     expect(own.replace(/:not\(:focus-visible\)/g, '')).not.toMatch(/:focus-visible|\.sr-only/);
     // 다시 읽기 뒤 초점을 받는 자리라 키보드 초점의 링까지 끄면 안 된다
     expect(ownCss).toContain('.work-box:focus:not(:focus-visible) { outline:none; }');
