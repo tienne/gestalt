@@ -70,7 +70,7 @@ describe('Linear 원칙 스킨', () => {
   });
 
   it('시각화 CSS는 강조색을 활성 표시와 링크에만 쓰고 장식 테두리와 글자색에는 쓰지 않는다', () => {
-    const active = /vs-focus|is-focus|is-on|is-last|vs-donut-arc|\.vs-src a|\.vs-cite/;
+    const active = /(\.vs-focus|\.is-focus|\.vs-src a|\.vs-cite)(?![\w-])/;
     const misuse = rules(VISUAL_CSS).flatMap(({ sel, decls }) =>
       [...decls]
         .filter(([k, val]) => !k.startsWith('--') && /accent-(fill|text)|on-accent/.test(val))

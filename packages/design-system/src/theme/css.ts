@@ -122,7 +122,7 @@ svg .vs-off{transform:none}
 .vs-cols{display:flex;align-items:flex-end;gap:14px;height:calc(var(--vs-h) + 48px)}
 .vs-col{display:flex;flex-direction:column;align-items:center;gap:4px;flex:1}
 .vs-col-bar{width:100%;max-width:48px;background:${v('series-2')};border-radius:var(--gestalt-radius-badge) var(--gestalt-radius-badge) 0 0}
-.vs-col-bar.is-last{background:${v('accent-fill')}}
+.vs-col-bar.is-last{background:${v('series-1')}}
 .vs-svg{display:block;width:100%;height:auto;max-width:640px}
 .vs-svg text{fill:${v('text-primary')};font-size:12px;font-family:inherit}
 .vs-svg .vs-tick{fill:${v('text-secondary')};font-size:11px}
@@ -144,7 +144,7 @@ ${[1, 2, 3, 4, 5, 6].map((n) => `.vs-s${n}{--vs-c:${v(`series-${n}`)}}`).join(''
 .vs-donut{position:relative;width:180px;height:180px}
 .vs-donut svg{width:180px;height:180px}
 .vs-donut-track{fill:none;stroke:${v('surface-1')};stroke-width:22}
-.vs-donut-arc{fill:none;stroke:${v('accent-fill')};stroke-width:22;transition:stroke-dasharray var(--gestalt-motion-slow,800ms) var(--gestalt-ease-move,ease)}
+.vs-donut-arc{fill:none;stroke:${v('series-1')};stroke-width:22;transition:stroke-dasharray var(--gestalt-motion-slow,800ms) var(--gestalt-ease-move,ease)}
 .vs-donut-c{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:2px}
 .vs-donut-c b{font-size:32px;letter-spacing:var(--gestalt-tracking-title);font-variant-numeric:tabular-nums}
 .vs-donut-l{margin:0}
@@ -154,7 +154,7 @@ ${CARD_CSS}
 .vs-card dt{color:${v('text-secondary')}}.vs-card dd{margin:0}
 .vs-dots{display:grid;grid-template-columns:repeat(10,16px);gap:4px}
 .vs-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid ${v('text-secondary')}}
-.vs-dot.is-on{background:${v('accent-fill')};border-color:${v('accent-fill')}}
+.vs-dot.is-on{background:${v('series-1')};border-color:${v('series-1')}}
 .vs-dot.vs-off{opacity:1;transform:none;background:transparent;border-color:${v('text-secondary')}}
 .vs-dots-l{margin:0}
 .vs-layers{display:flex;flex-direction:column;gap:4px}

@@ -192,7 +192,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['label', 'value', 'unit', 'axis', 'source'],
     notation: ['막대 위 값 라벨', '축은 0에서 시작'],
     motions: ['motion-reveal'],
-    colorRoles: [...BASE, 'accent-fill', 'series-2'],
+    colorRoles: [...BASE, 'series-1', 'series-2'],
     origins: [SLIDE('bar-chart')],
   }),
   item({
@@ -220,7 +220,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['value', 'denominator', 'unit', 'label', 'source'],
     notation: ['중앙에 비율 숫자', '분모를 같이 적는다'],
     motions: ['motion-data'],
-    colorRoles: [...BASE, 'accent-fill'],
+    colorRoles: [...BASE, 'series-1'],
   }),
   item({
     id: 'bar-transition',
@@ -271,7 +271,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['value', 'denominator', 'label', 'source'],
     notation: ['분모가 먼저 보인다', '채운 칸 수를 숫자로도 적는다'],
     motions: ['motion-reveal'],
-    colorRoles: [...BASE, 'accent-fill'],
+    colorRoles: [...BASE, 'series-1'],
   }),
   item({
     id: 'heatmap',
