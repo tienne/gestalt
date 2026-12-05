@@ -165,10 +165,12 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 **`start`** — 실행 계획 세션 시작
 
 ```json
-{ "action": "start", "spec": { ... } }
+{ "action": "start", "spec": { ... }, "cwd": "/path/to/project" }
 ```
 
 → `{ status, sessionId, specId, executeContext, message }`
+
+`cwd`에는 지금 작업 중인 디렉토리를 넘긴다. 서버가 이 자리의 레포 루트와 워크트리, 브랜치를 실행 시작 이벤트에 남긴다. 비우면 `codeGraphRepoRoot`를, 그것도 없으면 서버 프로세스의 cwd를 쓴다.
 
 **`plan_step`** — 각 계획 단계 결과 제출
 
