@@ -242,7 +242,7 @@ export class ConductorWebServer {
 
   /**
    * 단계 캔버스가 읽는 로컬 db의 스탬프. events.db와 WAL, reviews.db를 본다.
-   * reviews.db는 repoPaths의 레포와 열어 둔 상세 가운데 repoPaths에 없는 주문의 워크트리에서 찾는다.
+   * reviews.db는 repoPaths의 레포와 받은 상세(최근 64개) 가운데 repoPaths에 없는 주문의 워크트리에서 찾는다.
    * 워커 체크포인트(CI 값)는 저장소에 들어 있어서 storeStamp가 이미 본다
    */
   private sourcesStamp(): Sources {
@@ -329,6 +329,19 @@ export class ConductorWebServer {
     };
   }
 
+  /**
+   * stageKey가 reviews 스탬프를 꺼낼 루트. sourcesStamp는 repoPaths 레포와 받은 상세의 reviewRootOf만 찍으므로
+   * 같은 키를 고른다. 안 받은 상세는 워커 워크트리를 찾지 않는다. 찾아도 스탬프에 없는 루트라 '-'가 된다
+   */
+  private reviewKeyRoot(
+    results: LoadedResults,
+    order: Order,
+    fetched: boolean,
+  ): string | undefined {
+    if (fetched) return this.reviewRootOf(results, order);
+    return this.opts.repoPaths?.[order.repo];
+  }
+
   /** reviews.db를 찾을 레포 경로. repoPaths에 없는 레포면 최신 워커의 워크트리로 찾는다. 같은 git 디렉토리를 가리킨다 */
   private reviewRootOf(results: LoadedResults, order: Order): string | undefined {
     const repoRoot = this.opts.repoPaths?.[order.repo];
@@ -376,22 +389,15 @@ export class ConductorWebServer {
       c.prRef ?? null,
       s.checkpoints[c.id] ?? null,
     ]);
-    // 열어 둔 상세만 그 주문이 쓰는 세션으로 좁힌다. 안 연 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
-    const db =
-      order && this.details.has(orderId)
-        ? this.sessionKey(results, order, childOrders)
-        : sources.db;
-    // reviews.db도 sourcesStamp가 repoPaths 레포와 받은 상세만 찍는다. 안 받은 상세는 워커 워크트리를 찾지 않는다
-    const root = !order
-      ? undefined
-      : this.details.has(orderId)
-        ? this.reviewRootOf(results, order)
-        : this.opts.repoPaths?.[order.repo];
+    const fetched = this.details.has(orderId);
+    // 받은 상세(최근 64개)만 그 주문이 쓰는 세션으로 좁힌다. 안 받은 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
+    const db = order && fetched ? this.sessionKey(results, order, childOrders) : sources.db;
+    const root = order ? this.reviewKeyRoot(results, order, fetched) : undefined;
     const reviews = root ? (sources.reviews[root] ?? '-') : '-';
     return [db, reviews, s.checkpoints[orderId] ?? null, children];
   }
 
-  /** 열어 둔 상세가 쓰는 세션의 키. 결과와 events.db가 그대로면 접을 때마다 세션을 다시 찾지 않는다 */
+  /** 받은 상세가 쓰는 세션의 키. 결과와 events.db가 그대로면 접을 때마다 세션을 다시 찾지 않는다 */
   private sessionKey(results: LoadedResults, order: Order, childOrders: Order[]): string {
     const sessions = this.stageSessions();
     const stamp = this.sessions?.stamp ?? '-';
