@@ -191,7 +191,7 @@ export const LADDER_REFERENCE = {
   surfaces: ['#08090A', '#0F1011', '#161718', '#23252A'],
   lines: ['#23252A', '#383B3F'],
   text: { primary: '#F7F8F8', tertiary: '#8A8F98', disabled: '#62666D' },
-  /** 네 표면 모두에서 지킬 대비 하한. primary와 secondary는 4.5이고 line-strong은 3이다 */
+  /** 네 표면 모두에서 지킬 텍스트 대비 하한. tertiary는 4.5이고 disabled는 3이다 */
   floors: { tertiary: 4.5, disabled: 3 },
 } as const;
 

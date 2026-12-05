@@ -131,7 +131,7 @@ export function checkAllThemes(): CatalogContrastSummary {
 /**
  * 범주색 대비 기준. text는 노드 아이콘과 선에 쓰는 도형 색이라 3:1, 브릭 위 글자는 4.5:1이다.
  * 범주색은 해석기 밖 고정값이라 CONTRAST_RULES 대신 배경 6개의 바탕과 면 위에서 따로 잰다.
- * 구조도 노드는 surface-0과 surface-1 위에만 올라간다. surface-2와 3 위에서는 밝은 배경 몇 곳이 3:1 밑이라 그 자리에 범주색을 쓰지 않는다
+ * 구조도 노드는 surface-0과 surface-1 위에만 올라간다. surface-2와 3 위에서는 범주색 3:1을 보장하지 않아 그 자리에 범주색을 쓰지 않는다
  */
 export const CATEGORY_CONTRAST = { text: 3, onFill: 4.5 } as const;
 

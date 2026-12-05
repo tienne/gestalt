@@ -41,7 +41,7 @@ export function spaceStepFor(px: number): SpaceStep {
 const px = (n: number) => `${n}px`;
 const ref = (name: string) => `var(${name})`;
 
-/** 간격 semantic. 묶음 안(inline)이 묶음 사이(stack)보다 한 단계 작고 섹션 사이는 그보다 크다 */
+/** 간격 역할 이름. 묶음 안(inline)이 묶음 사이(stack)보다 한 단계 작고 섹션 사이는 그보다 크다 */
 export const GAP_TOKENS = {
   '--gestalt-gap-inline': ref('--gestalt-space-2'),
   '--gestalt-gap-stack': ref('--gestalt-space-3'),
@@ -56,7 +56,7 @@ export const RADIUS_STEPS = {
 } as const;
 
 /**
- * 모서리 semantic 네 개. 버튼, 입력칸, 선택은 control, 카드와 패널, 팝오버, 대화상자는 card, 알약은 pill, 배지와 작은 표식은 badge다.
+ * 모서리 역할 이름 네 개. 버튼, 입력칸, 선택은 control, 카드와 패널, 팝오버, 대화상자는 card, 알약은 pill, 배지와 작은 표식은 badge다.
  * 16px 이상은 두지 않는다
  */
 export const RADIUS_TOKENS = {
@@ -151,7 +151,7 @@ export const STROKE_TOKENS = {
   '--gestalt-dash-pending': '4 3',
 } as const;
 
-/** component 토큰. 모서리는 semantic 이름이 이미 역할이라 여기 두지 않는다 */
+/** component 토큰. 모서리는 역할 이름이 이미 쓰임새를 말해서 여기 두지 않는다 */
 export const COMPONENT_TOKENS = {
   '--gestalt-control-height': '28px',
   '--gestalt-control-pressed-bg': 'var(--gestalt-color-accent-fill)',
