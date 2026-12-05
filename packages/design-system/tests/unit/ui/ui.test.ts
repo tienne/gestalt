@@ -16,20 +16,34 @@ import {
 import { AGO_JS, AGO_JS_SHA256 } from '#design-system/ui/script.js';
 import { disclosureHtml, toggleGroupHtml } from '#design-system/ui/html.js';
 
+/** 선택자 목록에 sel이 들어 있는 규칙의 본문. :where() 안에 쉼표를 쓰지 않아서 쉼표로 나눠도 된다 */
+const ruleOf = (css: string, sel: string) => {
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (m[1]!.split(',').includes(sel)) return m[2]!;
+  }
+  return undefined;
+};
+
+const item = (scope: string, part: string) =>
+  `:where([data-scope="${scope}"])[data-part="${part}"]`;
+
 describe('일반 UI CSS', () => {
   it('포커스 링 규칙이 맨 앞에 오고 component 토큰을 읽는다', () => {
     expect(UI_CSS.startsWith(':focus-visible{outline:var(--gestalt-focus-ring)')).toBe(true);
   });
 
   it('sr-only와 버튼, 토글 묶음, 입력칸, 선택을 다 담는다', () => {
+    expect(UI_CSS).toContain('.sr-only{');
     for (const sel of [
-      '.sr-only{',
-      '.ui-button{',
-      '.ui-toggle-group{',
+      '.ui-button',
+      item('button', 'root'),
+      '.ui-toggle-group',
+      item('toggle-group', 'root'),
       '.ui-input',
       '.ui-select',
+      item('field', 'root'),
     ]) {
-      expect(UI_CSS).toContain(sel);
+      expect(ruleOf(UI_CSS, sel), sel).toBeDefined();
     }
     expect(UI_CSS.match(/\.sr-only\{/g)).toHaveLength(1);
   });
@@ -65,7 +79,9 @@ describe('일반 UI CSS', () => {
   });
 
   it('대화상자와 팝오버는 층과 뒷배경, 그림자를 component 토큰으로 읽는다', () => {
-    expect(DIALOG_CSS).toContain('.ui-dialog::backdrop{background:var(--gestalt-dialog-backdrop)}');
+    for (const sel of ['.ui-dialog::backdrop', `${item('dialog', 'content')}::backdrop`]) {
+      expect(ruleOf(DIALOG_CSS, sel), sel).toBe('background:var(--gestalt-dialog-backdrop)');
+    }
     expect(DIALOG_CSS).toContain('z-index:var(--gestalt-layer-dialog)');
     expect(DIALOG_CSS).toContain('border-radius:var(--gestalt-radius-overlay)');
     expect(POPOVER_CSS).toContain('z-index:var(--gestalt-layer-popover)');
@@ -74,34 +90,85 @@ describe('일반 UI CSS', () => {
   });
 
   it('단계 띠는 상태마다 옅은 상태 바탕과 상태 글자색을 읽고 진행 중은 테두리를 같이 쓴다', () => {
-    for (const [state, role] of [
-      ['is-done', 'success'],
-      ['is-active', 'info'],
-      ['is-gate', 'warning'],
-      ['is-fail', 'danger'],
+    const step = item('steps', 'item');
+    for (const [cls, attr, role] of [
+      ['is-done', '[data-state="done"]', 'success'],
+      ['is-active', '[data-state="current"]', 'info'],
+      ['is-gate', '[data-tone="warning"]', 'warning'],
+      ['is-fail', '[data-tone="danger"]', 'danger'],
     ] as const) {
-      const rule = STEPS_CSS.match(new RegExp(`\\.ui-step\\.${state}\\{([^}]*)\\}`))![1]!;
-      expect(rule, state).toContain(`background:var(--gestalt-color-${role}-subtle)`);
-      expect(rule, state).toContain(`color:var(--gestalt-color-${role}-text)`);
+      for (const sel of [`.ui-step.${cls}`, `${step}${attr}`]) {
+        const rule = ruleOf(STEPS_CSS, sel);
+        expect(rule, sel).toContain(`background:var(--gestalt-color-${role}-subtle)`);
+        expect(rule, sel).toContain(`color:var(--gestalt-color-${role}-text)`);
+      }
     }
-    expect(STEPS_CSS).toMatch(
-      /\.ui-step\.is-active\{[^}]*border-color:var\(--gestalt-color-info-fill\)/,
+    expect(ruleOf(STEPS_CSS, `${step}[data-state="current"]`)).toContain(
+      'border-color:var(--gestalt-color-info-fill)',
     );
-    expect(
-      [...new Set([...STEPS_CSS.matchAll(/\.ui-step\.(is-[\w-]+)/g)].map((m) => m[1]))].sort(),
-    ).toEqual(['is-active', 'is-done', 'is-fail', 'is-gate']);
+    // 판단 대기와 실패는 current와 done 규칙 뒤에 와야 색을 덮는다
+    expect(STEPS_CSS.indexOf(`${step}[data-tone="warning"]`)).toBeGreaterThan(
+      STEPS_CSS.indexOf(`${step}[data-state="current"]`),
+    );
+    expect(STEPS_CSS.indexOf(`${step}[data-tone="danger"]`)).toBeGreaterThan(
+      STEPS_CSS.indexOf(`${step}[data-state="done"]`),
+    );
   });
 
-  it('진행 중인 작업 행은 is-busy 클래스로 고르고 초점은 테두리 바깥에 그린다', () => {
-    expect(TASK_ROW_CSS).toMatch(
-      /\.ui-task-row\.is-busy\{[^}]*border-color:var\(--gestalt-color-info-fill\);background:var\(--gestalt-color-info-subtle\)/,
-    );
-    expect(TASK_ROW_CSS).toContain(
-      '.ui-task-row.is-busy:focus-visible{outline-offset:var(--gestalt-space-half)}',
-    );
-    expect(STEPS_CSS).toContain(
-      '.ui-step.is-active:focus-visible{outline-offset:var(--gestalt-space-half)}',
-    );
+  it('진행 중인 작업 행은 data-state="active"로 고르고 초점은 테두리 바깥에 그린다', () => {
+    const row = `${item('task-row', 'root')}[data-state="active"]`;
+    for (const sel of ['.ui-task-row.is-busy', row]) {
+      expect(ruleOf(TASK_ROW_CSS, sel), sel).toBe(
+        'border-color:var(--gestalt-color-info-fill);background:var(--gestalt-color-info-subtle)',
+      );
+    }
+    for (const [css, sel] of [
+      [TASK_ROW_CSS, `${row}:focus-visible`],
+      [STEPS_CSS, `${item('steps', 'item')}[data-state="current"]:focus-visible`],
+    ] as const) {
+      expect(ruleOf(css, sel), sel).toBe('outline-offset:var(--gestalt-space-half)');
+    }
+  });
+
+  it('옮기는 동안은 .ui-* 클래스 선택자와 data 속성 선택자가 같은 규칙을 받는다', () => {
+    for (const [cls, data] of [
+      ['.ui-button', item('button', 'root')],
+      ['.ui-button', item('toggle-group', 'item')],
+      ['.ui-button', item('dialog', 'close')],
+      ['.ui-button', ':where([data-scope="popover"][data-part="trigger"])[data-variant="button"]'],
+      [
+        '.ui-button.is-quiet:not([aria-pressed="true"])',
+        `${item('button', 'root')}[data-variant="quiet"]:not([aria-pressed="true"])`,
+      ],
+      [
+        '.ui-toggle-group>.ui-button',
+        `${item('toggle-group', 'root')}>${item('toggle-group', 'item')}`,
+      ],
+      ['.ui-input', item('field', 'root')],
+      ['.ui-disclosure>summary', `${item('disclosure', 'root')}>summary`],
+      [
+        '.ui-disclosure.is-quiet>summary',
+        `${item('disclosure', 'root')}[data-variant="quiet"]>summary`,
+      ],
+      ['.ui-popover', item('popover', 'root')],
+      ['.ui-popover-panel', item('popover', 'content')],
+      ['.ui-dialog', item('dialog', 'content')],
+      ['.ui-empty', item('empty', 'root')],
+      ['.ui-steps', item('steps', 'root')],
+      ['.ui-step', item('steps', 'item')],
+      ['.ui-task-row', item('task-row', 'root')],
+      ['.ui-task-row>.ui-ago', `${item('task-row', 'root')}>${item('ago', 'root')}`],
+      ['.ui-ago', item('ago', 'root')],
+    ] as const) {
+      const rule = ruleOf(UI_CSS, cls);
+      expect(rule, cls).toBeDefined();
+      expect(ruleOf(UI_CSS, data), data).toBe(rule);
+    }
+  });
+
+  it('scope를 :where()에 넣어 data 선택자의 우선순위를 클래스 선택자와 맞춘다', () => {
+    // 기능 그룹 화면이 클래스 하나로 조각 규칙을 덮던 자리가 그대로 이기게 하려는 것이다
+    expect(UI_CSS).not.toMatch(/(?<!:where\()\[data-scope=/);
   });
 
   it('상대 시간은 mono 글꼴과 가장 작은 글자 단계, text-muted를 읽는다', () => {
