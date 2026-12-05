@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
   generatePrDetailHtml,
@@ -8,6 +10,7 @@ import type { PullRequest } from '#local-pr/local-pr/types.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 import { BADGE_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
+import { THEME_POP_CSS } from '#design-system/theme/graph-theme.js';
 
 /**
  * html-generator는 순수 함수라 진짜 PR을 만들지 않고 팩토리로 값만 채운다.
@@ -319,6 +322,20 @@ describe('generatePrDetailHtml', () => {
     }
     expect(list).toContain('<table class="vs-table">');
     expect(detail).toContain('class="vs-card');
+  });
+
+  it('테마 팝오버 CSS는 일반 UI CSS 뒤에 실린다', () => {
+    // 같은 우선순위끼리는 뒤에 실린 규칙이 이긴다. 팝오버 자리와 폭은 THEME_POP_CSS가 정한다
+    const html = generatePrDetailHtml(makePr({}), 'diff --git a/x b/x', 'aaaaaaaa', 'r');
+    expect(html.indexOf(THEME_POP_CSS)).toBeGreaterThan(html.indexOf(UI_CSS));
+  });
+
+  it('화면 CSS는 굵기를 숫자로 적지 않고 굵기 토큰을 읽는다', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../../../src/local-pr-web/html-generator.ts', import.meta.url)),
+      'utf8',
+    );
+    expect(source).not.toMatch(/font-weight:\s*\d/);
   });
 
   it('포커스 링과 sr-only는 일반 UI CSS에서만 온다', () => {
