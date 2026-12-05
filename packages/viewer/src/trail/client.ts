@@ -50,7 +50,7 @@ var index=null;
 T.reindex=function(){index=new Map();var ts=document.querySelectorAll('#trail-templates template[data-detail]');for(var i=0;i<ts.length;i++)index.set(ts[i].getAttribute('data-detail'),ts[i]);};
 T.template=function(id){var t=index?index.get(id):null;if(!t||!t.isConnected){T.reindex();t=index.get(id);}return t||null;};
 function setOpen(card,open){var head=card.querySelector('[data-toggle]'),list=card.querySelector('.trail-tasks');if(!head||!list)return;head.setAttribute('aria-expanded',open?'true':'false');list.hidden=!open;if(open)card.classList.add('is-open');else card.classList.remove('is-open');}
-function notice(view,text,cls){var b=document.createElement('button');b.type='button';b.className='ui-button trail-back';b.setAttribute('data-back','');b.textContent='← 목록';var p=document.createElement('div');p.className='ui-empty '+cls;p.textContent=text;view.appendChild(b);view.appendChild(p);}
+function notice(view,text,cls){var b=document.createElement('button');b.type='button';b.className='ui-button trail-back';b.setAttribute('data-back','');b.textContent='← 목록';var p=document.createElement('div');p.className='ui-empty '+cls;p.setAttribute('role','status');view.appendChild(b);view.appendChild(p);p.textContent=text;}
 function keep(view){
   var k={files:0,tasks:{},focus:null},f=view.querySelector('.trail-files'),i;if(f)k.files=f.scrollTop;
   var ts=view.querySelectorAll('[data-group] .trail-tasks');
@@ -66,12 +66,16 @@ function put(view,k){
   if(k.focus&&k.focus.canvas)el=view.querySelector('.trail-canvas');
   if(el&&el.focus)el.focus({preventScroll:true});
 }
-function paint(id,refresh,focusBack){
+function paint(id,refresh,focusBack,res){
   var list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');if(!view)return;
+  var tpl=T.template(id),cls=res==='error'?'trail-detail-error':'trail-detail-missing';
+  // 같은 안내가 떠 있으면 다시 그리지 않는다. 갈아 끼우면 화면 읽기 프로그램이 같은 문장을 또 읽는다
+  if(!tpl&&refresh&&!view.hidden&&T.current===id&&view.querySelector('.'+cls))return;
   // 다시 그리면 펼친 카드 안과 파일 목록의 스크롤, 초점이 날아가서 같은 상세면 담아 두었다 되돌린다
   var k=refresh&&!view.hidden&&T.current===id?keep(view):null;
-  var tpl=T.template(id);view.textContent='';
+  view.textContent='';
   if(tpl)view.appendChild(tpl.content.cloneNode(true));
+  else if(res==='error')notice(view,'상세를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요','trail-detail-error');
   else notice(view,'이 세션을 찾을 수 없어요: '+id,'trail-detail-missing');
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
@@ -85,7 +89,7 @@ T.showDetail=function(id,refresh,focusBack){
   if(typeof T.loadDetail==='function'&&typeof T.staleDetail==='function'&&T.staleDetail(id)){
     if(!refresh||T.current!==id){var list=document.getElementById('trail-list');view.textContent='';notice(view,'불러오는 중이에요','trail-detail-loading');if(list)list.hidden=true;view.hidden=false;}
     T.current=id;
-    T.loadDetail(id).then(function(){if(T.current===id)paint(id,refresh,focusBack);});
+    T.loadDetail(id).then(function(res){if(T.current===id)paint(id,refresh,focusBack,res);});
     return;
   }
   paint(id,refresh,focusBack);
@@ -126,12 +130,13 @@ export const TRAIL_LIVE_JS = `(function(){
 var T=window.gestaltTrail=window.gestaltTrail||{filter:'all'};
 var body=document.body;if(!body||!body.hasAttribute('data-trail-live')||typeof fetch!=='function')return;
 var stamp=body.getAttribute('data-trail-stamp')||'',busy=false;
-function get(url,kind){
+function req(url,read){
   var ac=typeof AbortController==='function'?new AbortController():null,timer=0,opts={cache:'no-store'};
   if(ac){opts.signal=ac.signal;timer=setTimeout(function(){ac.abort();},${TRAIL_FETCH_TIMEOUT_MS});}
   function done(){if(timer)clearTimeout(timer);}
-  return fetch(url,opts).then(function(r){return r.status===200?r[kind]():null;}).then(function(v){done();return v;},function(e){done();throw e;});
+  return fetch(url,opts).then(read).then(function(v){done();return v;},function(e){done();throw e;});
 }
+function get(url,kind){return req(url,function(r){return r.status===200?r[kind]():null;});}
 function focusKey(){
   var a=document.activeElement;if(!a||!a.closest)return null;
   var row=a.closest('#trail-list tr[data-id]');if(row)return {row:row.getAttribute('data-id')};
@@ -144,15 +149,22 @@ function restore(k){
   else if(k.chip){list=document.querySelectorAll('#trail-list [data-filter]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-filter')===k.chip){el=list[i];break;}}
   if(el&&el.focus)el.focus({preventScroll:true});
 }
-T.staleDetail=function(id){var t=T.template(id);if(!t)return true;var h=T.hashes&&T.hashes[id];return !!h&&t.getAttribute('data-hash')!==h;};
+T.missing={};
+// 404를 받은 세션은 목록 해시에 나타날 때까지 다시 묻지 않는다
+T.staleDetail=function(id){var t=T.template(id),h=T.hashes&&T.hashes[id];if(!t)return !(T.missing[id]&&!h);return !!h&&t.getAttribute('data-hash')!==h;};
+// 'ok', 'missing'(404), 'error'(그 밖의 응답이나 네트워크 오류, 시간 초과) 가운데 하나로 끝난다
 T.loadDetail=function(id){
-  return get('api/detail/'+encodeURIComponent(id),'text').then(function(html){
-    var box=document.getElementById('trail-templates');if(typeof html!=='string'||!box)return;
+  return req('api/detail/'+encodeURIComponent(id),function(r){
+    if(r.status===404)return 'missing';
+    return r.status===200?r.text():'error';
+  }).then(function(html){
+    if(html==='missing'){T.missing[id]=true;return 'missing';}
+    var box=document.getElementById('trail-templates');if(html==='error'||typeof html!=='string'||!box)return 'error';
     var tmp=document.createElement('div');tmp.innerHTML=html;
-    var fresh=tmp.querySelector('template[data-detail]');if(!fresh)return;
+    var fresh=tmp.querySelector('template[data-detail]');if(!fresh)return 'error';
     var old=T.template(id);if(old&&old.parentNode===box)box.replaceChild(fresh,old);else box.appendChild(fresh);
-    T.reindex();
-  }).catch(function(){});
+    delete T.missing[id];T.reindex();return 'ok';
+  },function(){return 'error';});
 };
 T.applyView=function(v){
   if(!v||typeof v.stamp!=='string')return;

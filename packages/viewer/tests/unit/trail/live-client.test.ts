@@ -81,7 +81,7 @@ function view(data: TrailData, stamp: string): Served {
 function open(
   html: string,
   replies: Array<{ status: number; body?: unknown }>,
-  served: { details: Map<string, string> } = { details: new Map() },
+  served: { details: Map<string, string>; fail?: 'reject' | number } = { details: new Map() },
 ) {
   const window = new Window({
     url: 'http://127.0.0.1:7931/',
@@ -95,6 +95,10 @@ function open(
   (window as unknown as { fetch: unknown }).fetch = (url: string) => {
     asked.push(url);
     if (url.startsWith('api/detail/')) {
+      if (served.fail === 'reject') return Promise.reject(new Error('network'));
+      if (typeof served.fail === 'number') {
+        return Promise.resolve({ status: served.fail, text: () => Promise.resolve('') });
+      }
       const tpl = served.details.get(decodeURIComponent(url.slice('api/detail/'.length)));
       return Promise.resolve({
         status: tpl === undefined ? 404 : 200,
@@ -180,6 +184,61 @@ describe('실시간 갱신 클라이언트', () => {
     go('#s/ghost');
     await settle();
     expect(doc.querySelector('#trail-detail .trail-detail-missing')).not.toBeNull();
+  });
+
+  it('네트워크 오류면 없는 세션과 다른 안내를 띄운다', async () => {
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const { doc, go } = open(first.page, [], { ...first, fail: 'reject' });
+    go('#s/ex-1');
+    await settle();
+    const note = doc.querySelector('#trail-detail .trail-detail-error');
+    expect(note!.textContent).toContain('불러오지 못했어요');
+    expect(note!.getAttribute('role')).toBe('status');
+    expect(doc.querySelector('#trail-detail .trail-detail-missing')).toBeNull();
+  });
+
+  it('보던 상세를 다시 받다 실패하면 보던 상세를 그대로 둔다', async () => {
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = { ...first.parts, stamp: 's2', hashes: { 'ex-1': 'changed' } };
+    const served: { details: Map<string, string>; fail?: 'reject' | number } = {
+      details: first.details,
+    };
+    const { doc, T, go } = open(first.page, [{ status: 200, body: next }], served);
+    go('#s/ex-1');
+    await settle();
+    served.fail = 500;
+    await T.poll();
+    await settle();
+    expect(doc.querySelector('#trail-detail .trail-detail')!.getAttribute('data-id')).toBe('ex-1');
+    expect(doc.querySelector('#trail-detail .trail-detail-error')).toBeNull();
+  });
+
+  it('404를 받은 세션은 목록 해시에 나타날 때까지 다시 묻지 않는다', async () => {
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const later = view(dataWith([running('ex-1', []), running('ghost', [])]), 's3');
+    const served = { details: first.details };
+    const { doc, T, go, asked } = open(
+      first.page,
+      [
+        { status: 200, body: { ...first.parts, stamp: 's2' } },
+        { status: 200, body: later.parts },
+      ],
+      served,
+    );
+    go('#s/ghost');
+    await settle();
+    const note = doc.querySelector('#trail-detail .trail-detail-missing');
+    expect(note).not.toBeNull();
+    await T.poll();
+    await settle();
+    expect(asked.filter((u) => u === 'api/detail/ghost')).toHaveLength(1);
+    expect(doc.querySelector('#trail-detail .trail-detail-missing')).toBe(note);
+
+    served.details = later.details;
+    await T.poll();
+    await settle();
+    expect(asked.filter((u) => u === 'api/detail/ghost')).toHaveLength(2);
+    expect(doc.querySelector('#trail-detail .trail-detail')!.getAttribute('data-id')).toBe('ghost');
   });
 
   it('보던 상세의 해시가 그대로면 다시 그리지 않는다', async () => {

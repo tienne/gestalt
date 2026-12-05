@@ -130,7 +130,7 @@ const DETAIL_CSS =
   `.trail-task{font-size:var(--gestalt-text-caption)}` +
   `.trail-task code{font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.trail-task-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
-  `.trail-detail-missing{padding:var(--gestalt-space-6) 0}` +
+  `.trail-detail-missing,.trail-detail-error{padding:var(--gestalt-space-6) 0}` +
   `.trail-view[hidden],.trail-list[hidden]{display:none}` +
   `@media (max-width:${BP_STACK_PX}px){.trail-d-body{grid-template-columns:minmax(0,1fr)}}`;
 
