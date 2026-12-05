@@ -8,6 +8,12 @@ import { SessionManager } from '#engine/interview/session.js';
 import { snapshotTrail, type TrailBuildOptions } from '#viewer/trail/build.js';
 import { startTrailServer, trailStamp, type TrailServer } from '#viewer/trail/server.js';
 
+interface View {
+  stamp: string;
+  list: string;
+  hashes: Record<string, string>;
+}
+
 interface Reply {
   status: number;
   headers: Record<string, string | string[] | undefined>;
@@ -98,8 +104,33 @@ describe('trail 서버', () => {
     expect((await call(server.port, '/', { host: 'evil.example' })).status).toBe(403);
     expect((await call(server.port, '/api/view', { host: 'evil.example:80' })).status).toBe(403);
     expect((await call(server.port, '/', { host: `localhost:${server.port}` })).status).toBe(200);
-    const cross = await call(server.port, '/', { headers: { 'sec-fetch-site': 'cross-site' } });
-    expect(cross.status).toBe(403);
+  });
+
+  it('Sec-Fetch-Site는 same-origin과 none, 헤더 없음만 받는다', async () => {
+    seed('출처');
+    server = await startTrailServer({ dbPath, all: true, port: 0 });
+    const site = (value: string) =>
+      call(server!.port, '/', { headers: { 'sec-fetch-site': value } });
+    expect((await site('cross-site')).status).toBe(403);
+    expect((await site('same-site')).status).toBe(403);
+    expect((await site('same-origin')).status).toBe(200);
+    expect((await site('none')).status).toBe(200);
+    expect((await call(server.port, '/')).status).toBe(200);
+  });
+
+  it('응답마다 iframe과 교차 출처 읽기를 막는 헤더를 싣는다. 204도 같다', async () => {
+    seed('헤더');
+    server = await startTrailServer({ dbPath, all: true, port: 0 });
+    const page = await call(server.port, '/');
+    const stamp = trailStamp(dbPath);
+    const same = await call(server.port, `/api/view?since=${encodeURIComponent(stamp)}`);
+    expect(same.status).toBe(204);
+    for (const res of [page, same]) {
+      expect(res.headers['x-frame-options']).toBe('DENY');
+      expect(res.headers['cross-origin-resource-policy']).toBe('same-origin');
+      expect(res.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
   });
 
   it('GET이 아니면 405를 내고 쓰기 엔드포인트가 없다', async () => {
@@ -115,14 +146,16 @@ describe('trail 서버', () => {
 
   it('db가 그대로면 다시 접지 않고 204를 낸다. 쓰기가 생기면 한 번만 다시 접는다', async () => {
     seed('처음');
-    server = await startTrailServer({ dbPath, all: true, port: 0, snapshot: countingSnapshot });
+    server = await startTrailServer({
+      dbPath,
+      all: true,
+      port: 0,
+      snapshot: countingSnapshot,
+      minFoldMs: 0,
+    });
     expect(folds).toBe(1);
 
-    const first = JSON.parse((await call(server.port, '/api/view')).body) as {
-      stamp: string;
-      list: string;
-      details: string;
-    };
+    const first = JSON.parse((await call(server.port, '/api/view')).body) as View;
     await call(server.port, '/');
     const same = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
     expect(same.status).toBe(204);
@@ -132,15 +165,68 @@ describe('trail 서버', () => {
     const added = seed('새로 생긴 인터뷰');
     const changed = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
     expect(changed.status).toBe(200);
-    const next = JSON.parse(changed.body) as { stamp: string; list: string; details: string };
+    const next = JSON.parse(changed.body) as View;
     expect(next.stamp).not.toBe(first.stamp);
     expect(next.list).toContain(added);
-    expect(next.details).toContain(`data-detail="${added}"`);
+    expect(next).not.toHaveProperty('details');
+    expect(Object.keys(next.hashes).sort()).toEqual(Object.keys(first.hashes).concat(added).sort());
     expect(folds).toBe(2);
 
     const again = await call(server.port, `/api/view?since=${encodeURIComponent(next.stamp)}`);
     expect(again.status).toBe(204);
     expect(folds).toBe(2);
+  });
+
+  it('접기 사이 간격 안에서는 이전 접기를 돌려주고 스탬프를 덮지 않는다', async () => {
+    seed('간격');
+    server = await startTrailServer({
+      dbPath,
+      all: true,
+      port: 0,
+      snapshot: countingSnapshot,
+      minFoldMs: 60_000,
+    });
+    const first = JSON.parse((await call(server.port, '/api/view')).body) as View;
+    seed('간격 안에 생긴 인터뷰');
+    const held = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
+    expect(held.status).toBe(204);
+    expect(folds).toBe(1);
+  });
+
+  it('상세는 /api/detail/<id>로 하나씩 내주고 첫 화면에는 싣지 않는다', async () => {
+    const id = seed('상세');
+    server = await startTrailServer({ dbPath, all: true, port: 0 });
+    const page = await call(server.port, '/');
+    expect(page.body).not.toContain('data-detail=');
+    const view = JSON.parse((await call(server.port, '/api/view')).body) as View;
+    const detail = await call(server.port, `/api/detail/${encodeURIComponent(id)}`);
+    expect(detail.status).toBe(200);
+    expect(detail.headers['content-type']).toContain('text/html');
+    expect(detail.body).toContain(`data-detail="${id}"`);
+    expect(detail.body).toContain(`data-hash="${view.hashes[id]}"`);
+    expect((await call(server.port, '/api/detail/nope')).status).toBe(404);
+    expect((await call(server.port, '/api/detail/%E0%A4%A')).status).toBe(404);
+    expect((await call(server.port, `/api/detail/${id}`, { method: 'POST' })).status).toBe(405);
+  });
+
+  it('접을 때마다 서버 수명 동안 같은 레포 resolver를 넘긴다', async () => {
+    seed('리졸버');
+    const seen: TrailBuildOptions['resolveRepo'][] = [];
+    server = await startTrailServer({
+      dbPath,
+      all: true,
+      port: 0,
+      minFoldMs: 0,
+      snapshot: (opts) => {
+        seen.push(opts.resolveRepo);
+        return snapshotTrail(opts);
+      },
+    });
+    seed('리졸버 둘');
+    await call(server.port, '/api/view');
+    expect(seen).toHaveLength(2);
+    expect(typeof seen[0]).toBe('function');
+    expect(seen[1]).toBe(seen[0]);
   });
 
   it('스탬프는 본 파일과 -wal의 시각과 크기를 함께 본다', () => {
@@ -152,7 +238,7 @@ describe('trail 서버', () => {
   });
 
   it('db가 없으면 만들지 않고 빈 목록을 보이다가 생기면 갱신한다', async () => {
-    server = await startTrailServer({ dbPath, all: true, port: 0 });
+    server = await startTrailServer({ dbPath, all: true, port: 0, minFoldMs: 0 });
     const empty = await call(server.port, '/');
     expect(empty.body).toContain('아직 기록된 세션이 없어요');
     expect(existsSync(dbPath)).toBe(false);

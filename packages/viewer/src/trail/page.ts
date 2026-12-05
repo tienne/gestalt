@@ -27,9 +27,11 @@ export interface TrailPageOptions {
   details?: TrailDetail[];
   /** 서버가 띄운 화면이면 이 스탬프로 1초마다 바뀐 것만 받아 온다. 비우면 정적 화면이다 */
   liveStamp?: string;
+  /** 이미 그려 둔 조각. 서버가 같은 접기에서 조각을 두 번 그리지 않게 넘긴다 */
+  parts?: TrailParts;
 }
 
-/** 실시간 갱신이 갈아 끼우는 두 조각. 처음 그리는 화면과 같은 렌더러를 쓴다 */
+/** 화면에 싣는 두 조각. 서버 화면은 상세를 열 때 따로 받아 와서 details가 비어 있다 */
 export interface TrailParts {
   list: string;
   details: string;
@@ -58,10 +60,14 @@ export function renderTrailParts(list: TrailList, opts: TrailPageOptions = {}): 
   };
 }
 
-/** trail 화면 한 장. liveStamp가 없으면 서버 없이도 열린다 */
+/** trail 화면 한 장. liveStamp가 없으면 상세를 전부 실어 서버 없이도 열린다 */
 export function renderTrailPage(list: TrailList, opts: TrailPageOptions = {}): string {
   const scope = list.repoRoot ? esc(list.repoRoot) : '모든 레포';
-  const parts = renderTrailParts(list, opts);
+  const parts =
+    opts.parts ??
+    (opts.liveStamp !== undefined
+      ? { list: renderListSection(list, opts), details: '' }
+      : renderTrailParts(list, opts));
   const live =
     opts.liveStamp !== undefined
       ? ` data-trail-live data-trail-stamp="${esc(opts.liveStamp)}"`

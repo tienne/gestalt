@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildTrailList, STALE_AFTER_MS } from '#viewer/trail/list-model.js';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { cachedRepoResolver } from '#viewer/trail/build.js';
+import { buildTrailList, defaultResolveRepo, STALE_AFTER_MS } from '#viewer/trail/list-model.js';
 import { ROLE_BY_STATE, roleTextVar } from '#viewer/trail/status.js';
 import {
   emptyData,
@@ -220,5 +224,32 @@ describe('buildTrailList — 상태 역할', () => {
     );
     expect(list.rows[0]).toMatchObject({ state: 'idle', stale: true, nowCode: '멈춤' });
     expect(list.groups.map((g) => g.key)).toEqual(['recent']);
+  });
+});
+
+describe('레포 resolver', () => {
+  it('.git이 있는 절대 경로가 아니면 git을 부르지 않고 비워 둔다', () => {
+    expect(defaultResolveRepo('relative/repo')).toBeUndefined();
+    const plain = resolve(`.gestalt-test/trail-no-git-${randomUUID()}`);
+    mkdirSync(plain, { recursive: true });
+    try {
+      expect(defaultResolveRepo(plain)).toBeUndefined();
+      expect(defaultResolveRepo(join(plain, 'gone'))).toBeUndefined();
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  it('경로별 결과를 만료 없이 기억하고 못 찾은 결과도 기억한다', () => {
+    const asked: string[] = [];
+    const cached = cachedRepoResolver((p) => {
+      asked.push(p);
+      return p === '/work/a' ? '/work/a' : undefined;
+    });
+    expect(cached('/work/a')).toBe('/work/a');
+    expect(cached('/work/a')).toBe('/work/a');
+    expect(cached('/gone')).toBeUndefined();
+    expect(cached('/gone')).toBeUndefined();
+    expect(asked).toEqual(['/work/a', '/gone']);
   });
 });

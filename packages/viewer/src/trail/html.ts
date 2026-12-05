@@ -19,3 +19,8 @@ export function stampLabel(iso: string): string {
   if (Number.isNaN(t)) return '—';
   return new Date(t).toISOString().slice(0, 16).replace('T', ' ');
 }
+
+/** style과 좌표 속성에 넣을 숫자. NaN이나 Infinity가 마크업에 그대로 새지 않게 0으로 둔다 */
+export function finite(n: number): number {
+  return Number.isFinite(n) ? n : 0;
+}

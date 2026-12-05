@@ -1,5 +1,7 @@
 import type { ExecuteSession, InterviewSession, SessionOrigin } from '#core/core/types.js';
-import { resolveSessionOrigin } from '#core/utils/session-origin.js';
+import { hasOrigin, resolveSessionOrigin } from '#core/utils/session-origin.js';
+import { existsSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { TEXT_INPUT_SESSION_ID } from '#engine/spec/passthrough-generator.js';
 import type { SpecRecord } from '#engine/spec/repository.js';
 import type { StatusRole } from '#design-system/theme/status.js';
@@ -95,7 +97,14 @@ export const FILTERS: { key: FilterKey; label: string; match: (row: TrailRow) =>
   },
 ];
 
-const defaultResolveRepo = (path: string) => resolveSessionOrigin(path).repoRoot;
+/**
+ * 옛 세션의 대상 경로를 레포 루트로 바꾼다. 이벤트에 적힌 경로라 사라졌거나 레포가 아닐 수 있어서
+ * `.git`이 있는 절대 경로일 때만 git을 부른다. 워크트리는 `.git`이 파일이어도 걸려서 메인 레포로 묶인다
+ */
+export const defaultResolveRepo = (path: string): string | undefined =>
+  isAbsolute(path) && existsSync(join(path, '.git'))
+    ? resolveSessionOrigin(path).repoRoot
+    : undefined;
 
 export function buildTrailList(data: TrailData, opts: BuildListOptions = {}): TrailList {
   const now = opts.now ?? Date.now();
@@ -237,7 +246,7 @@ function executeRow(
   const total = execute.executionPlan?.atomicTasks.length ?? 0;
   const done = execute.completedTaskIds.length;
   const evaluation = execute.evaluationResult;
-  const now_ = executeNow(execute, statusKey, stale);
+  const current = executeNow(execute, statusKey, stale);
   if (stale) statusKey = 'pending';
   return {
     id: execute.sessionId,
@@ -248,7 +257,9 @@ function executeRow(
     state,
     stale,
     phases: executePhases(execute, interview),
-    ...now_,
+    nowCode: current.nowCode,
+    nowRole: current.nowRole,
+    nowDetail: current.nowDetail,
     score: evaluation ? evaluation.overallScore.toFixed(2) : total > 0 ? `${done}/${total}` : '—',
     scoreRole: evaluation ? (evaluation.overallScore >= 0.85 ? 'success' : 'warning') : 'neutral',
     origin,
@@ -265,7 +276,7 @@ function executeNow(
   statusKey: string,
   stale: boolean,
 ): Pick<TrailRow, 'nowCode' | 'nowRole' | 'nowDetail'> {
-  const gen = execute.currentGeneration > 0 ? ` · Gen ${execute.currentGeneration}` : '';
+  const gen = execute.currentGeneration > 0 ? `, Gen ${execute.currentGeneration}` : '';
   if (stale) return { nowCode: '멈춤', nowRole: 'neutral', nowDetail: `${execute.status}${gen}` };
   if (execute.status === 'awaiting_human') {
     const gate = execute.humanGates.find((g) => g.status === 'open');
@@ -310,7 +321,7 @@ function executeNow(
     nowDetail: evaluation
       ? `AC ${satisfied}/${evaluation.verifications.length} 충족${gen}`
       : execute.status === 'plan_complete'
-        ? '계획 완료 · 실행 전'
+        ? '계획 완료, 실행 전'
         : `${execute.status}${gen}`,
   };
 }
@@ -329,7 +340,7 @@ function specRow(spec: SpecRecord, interview: InterviewSession | undefined): Tra
     phases: [interviewPhase(interview), 'done', '', '', ''],
     nowCode: `AC ${acCount}`,
     nowRole: 'neutral',
-    nowDetail: '스펙 완료 · 실행 전',
+    nowDetail: '스펙 완료, 실행 전',
     score: '—',
     scoreRole: 'neutral',
     origin,
@@ -374,7 +385,7 @@ function interviewRow(interview: InterviewSession, now: number): TrailRow {
 }
 
 function pickOrigin(...origins: (SessionOrigin | undefined)[]): SessionOrigin {
-  return origins.find((o) => o && Object.keys(o).length > 0) ?? {};
+  return origins.find(hasOrigin) ?? {};
 }
 
 function optionalRepo(repoRoot: string | undefined): { repoRoot?: string } {

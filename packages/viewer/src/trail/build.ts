@@ -1,6 +1,6 @@
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { buildTrailDetails } from './detail-model.js';
-import { buildTrailList, type TrailList } from './list-model.js';
+import { buildTrailList, defaultResolveRepo, type TrailList } from './list-model.js';
 import { renderTrailPage } from './page.js';
 import {
   emptyTrailData,
@@ -17,6 +17,8 @@ export interface TrailBuildOptions {
   cwd?: string;
   dbPath?: string;
   now?: number;
+  /** 옛 세션의 대상 경로를 레포로 바꾼다. 서버는 수명 동안 결과를 기억하는 resolver를 넣는다 */
+  resolveRepo?: (path: string) => string | undefined;
 }
 
 export interface TrailSnapshot {
@@ -52,8 +54,27 @@ export function snapshotTrail(opts: TrailBuildOptions = {}): TrailSnapshot {
   const list = buildTrailList(data, {
     ...(repoRoot ? { repoRoot } : {}),
     ...(opts.now !== undefined ? { now: opts.now } : {}),
+    ...(opts.resolveRepo ? { resolveRepo: opts.resolveRepo } : {}),
   });
   return { data, list, ...(missing ? { missingDb: dbPath } : {}) };
+}
+
+// 옛 세션의 레포는 시작 이벤트를 다시 쓰지 않는 한 안 바뀌고 사라진 경로의 결과도 그대로라 만료 없이 둔다.
+// 상한은 경로가 끝없이 늘어나는 db에서 메모리를 묶어 두려는 값이다
+const REPO_CACHE_MAX = 256;
+
+/** 경로별 결과를 기억하는 resolver. 서버가 하나 만들어 접을 때마다 같은 걸 넘긴다 */
+export function cachedRepoResolver(
+  resolve: (path: string) => string | undefined = defaultResolveRepo,
+): (path: string) => string | undefined {
+  const cache = new Map<string, string | undefined>();
+  return (path) => {
+    if (cache.has(path)) return cache.get(path);
+    const repo = resolve(path);
+    if (cache.size >= REPO_CACHE_MAX) cache.clear();
+    cache.set(path, repo);
+    return repo;
+  };
 }
 
 /** 서버 없이 열리는 HTML 한 장 */
