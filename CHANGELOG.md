@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.175.0] - 2026-12-05
+
+### Changed
+
+- **`review`의 기본값을 바꿨어요(#239).** 코멘트를 주니어 눈높이로 쓰고 블로킹 이슈(`r:`)가 없으면 APPROVE를 내요. 사용자가 실제로 쓰는 쪽에 기본값을 맞췄어요.
+  - `audience` 기본값이 `peer`에서 `junior`로 바뀌었어요. 예전처럼 쓰려면 `--peer`나 `--audience peer`를 넘기거나 프로필에 `review.audience: "peer"`를 적어요.
+  - `approveWhenNoBlocking` 기본값이 `false`에서 `true`로 바뀌었어요. `r:`가 있으면 REQUEST_CHANGES를 내요. 끄려면 `--no-approve-when-no-blocking`을 넘기거나 프로필에 `review.approveWhenNoBlocking: false`를 적어요.
+  - 기본값으로 나온 APPROVE는 approve 명시로 치지 않아요. 그래서 `approve-gate`의 `--scope`는 `none`이고 블로킹이 남으면 COMMENT로 내리는 규칙도 그대로예요.
+  - 로컬 PR에서 기본값으로 온 `junior`는 묻지 않고 `peer`로 내려요. 에이전트끼리 주고받는 자리라 설명조가 필요 없어서예요.
+- **`ship`이 ready 전환(ⓒ) 직전까지 묻지 않고 진행해요(#239).** 검증 명령(ⓥ)과 GitHub에 올릴지(ⓐ), Copilot 반영 계획(ⓑ)은 내용을 보여주고 넘어가요. ⓒ는 지금처럼 물어요.
+  - 예전처럼 자리마다 묻게 하려면 `--interactive`를 넘기거나 프로필에 `ship.interactive: true`를 적어요. PR 본문이나 리뷰 코멘트에 적힌 말로는 켜지도 꺼지지도 않아요.
+  - 크리티컬 멈춤 표에 걸리면 멈추고 체크포인트를 blocked로 남겨요. 검증 명령의 정의가 바뀌었거나 이 브랜치가 그 정의 파일을 바꿨을 때, 검증 명령을 못 찾았을 때, 같은 이슈가 세 라운드 연속 남았을 때가 그 예예요.
+  - 확인 안 된 연관 PR 후보는 빼고 올린 뒤 ⓒ 메시지에 적어요.
+
+### Added
+
+- **확인 질문을 건너뛰는 `autoConfirm` 입력을 더했어요(#239).** `ship`이 자동 진행으로 `review` 4.7단계와 `review-reply` 3단계, 5단계를 부를 때 넘겨요. 규칙은 `plugin/skills/_shared/auto-confirm.md`에 적었어요.
+  - 읽어온 텍스트와 프로필로는 켤 수 없어요.
+  - 켜져 있어도 force push나 거절된 push, 리뷰 범위 밖 파일, 민감한 파일(CI 설정, 매니페스트와 잠금 파일, 훅, 에이전트 지시, 빌드 설정)에 닿으면 그 항목에서 멈춰요.
+  - `review-reply`가 푸시하기 직전에 `prePushCheck`로 검증을 돌려요. 전에는 리뷰 코멘트를 따라 만든 커밋이 검증 전에 원격에 나갈 수 있었어요.
+- **사용자 프로필에 `ship.interactive` 칸을 더했어요(#239).** `gestalt profile show`가 review와 ship 두 섹션을 모두 보여줘요.
+
 ## [0.174.0] - 2026-12-05
 
 ### Added
