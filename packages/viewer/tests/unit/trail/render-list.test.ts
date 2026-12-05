@@ -98,6 +98,11 @@ describe('목록 렌더러', () => {
     const wrap = doc.querySelector('#trail-list > .trail-table-wrap')!;
     expect(wrap.querySelector('table.trail-table')).not.toBeNull();
     expect(TRAIL_CSS).toContain('.trail-table-wrap{overflow-x:auto}');
+    // 키보드로만 쓰는 사람도 가로로 넘길 수 있게 초점을 받는다
+    expect(wrap.getAttribute('tabindex')).toBe('0');
+    expect(wrap.getAttribute('role')).toBe('region');
+    expect(wrap.getAttribute('aria-label')).toBe('세션 목록');
+    expect(TRAIL_CSS).toContain('.trail-table-wrap:focus-visible');
     const step = doc.querySelector('.trail-ms .ui-step')!;
     expect(step.querySelector('[aria-hidden="true"]')!.textContent).toBe('I');
     expect(step.querySelector('.sr-only')!.textContent).toMatch(/^Interview /);

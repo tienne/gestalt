@@ -116,6 +116,6 @@ export function renderListSection(list: TrailList, opts: ListSectionOptions = {}
   return (
     `<section id="trail-list" class="trail-list">${filterChips(list)}${notice}` +
     // 좁은 폭에서 표만 가로로 밀리게 감싼다. 실시간 갱신이 section째 갈아 끼우므로 래퍼는 section 안에 둔다
-    `<div class="trail-table-wrap"><table class="vs-table trail-table"><thead><tr>${head}</tr></thead>${bodies}</table></div></section>`
+    `<div class="trail-table-wrap" tabindex="0" role="region" aria-label="세션 목록"><table class="vs-table trail-table"><thead><tr>${head}</tr></thead>${bodies}</table></div></section>`
   );
 }

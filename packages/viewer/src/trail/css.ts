@@ -36,6 +36,7 @@ const LIST_CSS =
   `.trail-chip-count{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.trail-notice{margin:0 0 var(--gestalt-space-3);color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
   `.trail-table-wrap{overflow-x:auto}` +
+  `.trail-table-wrap:focus-visible,.trail-files:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
   `.trail-table{width:100%;table-layout:auto}` +
   `.trail-table td{vertical-align:middle}` +
   `.trail-table thead th{white-space:nowrap}` +

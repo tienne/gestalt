@@ -169,6 +169,20 @@ describe('실시간 갱신 클라이언트', () => {
     expect(asked[1]).toBe('api/view?since=s2');
   });
 
+  it('목록을 갈아 끼워도 가로 스크롤 래퍼의 초점과 가로 위치를 유지한다', async () => {
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1'])]), 's2');
+    const { doc, T } = open(first.page, [{ status: 200, body: next.parts }]);
+    const wrap = doc.querySelector<HTMLElement>('#trail-list .trail-table-wrap')!;
+    wrap.focus();
+    wrap.scrollLeft = 40;
+    await T.poll();
+    const fresh = doc.querySelector<HTMLElement>('#trail-list .trail-table-wrap')!;
+    expect(fresh).not.toBe(wrap);
+    expect(doc.activeElement).toBe(fresh);
+    expect(fresh.scrollLeft).toBe(40);
+  });
+
   it('첫 화면에는 상세가 없고 열 때 그 세션 상세만 받아 온다', async () => {
     const first = view(dataWith([running('ex-1', []), running('ex-2', [])]), 's1');
     const { window, doc, go, asked } = open(first.page, [], first);
@@ -285,6 +299,24 @@ describe('실시간 갱신 클라이언트', () => {
     expect(card.querySelector<HTMLElement>('.trail-tasks')!.scrollTop).toBe(24);
     expect(doc.querySelector<HTMLElement>('#trail-detail .trail-files')!.scrollTop).toBe(12);
     expect(doc.querySelector<HTMLElement>('#trail-list')!.hidden).toBe(true);
+  });
+
+  it('파일 목록에 초점이 있으면 상세를 다시 그려도 파일 목록에 초점을 둔다', async () => {
+    const first = view(dataWith([running('ex-1', ['t1'])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1', 't2'])]), 's2');
+    const served = { details: first.details };
+    const { doc, T, go } = open(first.page, [{ status: 200, body: next.parts }], served);
+    go('#s/ex-1');
+    await settle();
+    const files = doc.querySelector<HTMLElement>('#trail-detail .trail-files')!;
+    expect(files.getAttribute('tabindex')).toBe('0');
+    files.focus();
+    served.details = next.details;
+    await T.poll();
+    await settle();
+    const fresh = doc.querySelector<HTMLElement>('#trail-detail .trail-files')!;
+    expect(fresh).not.toBe(files);
+    expect(doc.activeElement).toBe(fresh);
   });
 
   it('탭이 숨겨져 있으면 묻지 않고 다시 보이면 한 번만 묻는다', async () => {

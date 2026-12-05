@@ -56,7 +56,7 @@ function keep(view){
   var ts=view.querySelectorAll('[data-group] .trail-tasks');
   for(i=0;i<ts.length;i++){var g=ts[i].closest('[data-group]');if(g&&ts[i].scrollTop)k.tasks[g.getAttribute('data-group')]=ts[i].scrollTop;}
   var a=document.activeElement;
-  if(a&&a.closest&&view.contains(a)){var h=a.closest('[data-toggle]'),c=h&&h.closest('[data-group]');if(c)k.focus={group:c.getAttribute('data-group')};else if(a.closest('[data-back]'))k.focus={back:true};else if(a.classList.contains('trail-canvas'))k.focus={canvas:true};}
+  if(a&&a.closest&&view.contains(a)){var h=a.closest('[data-toggle]'),c=h&&h.closest('[data-group]');if(c)k.focus={group:c.getAttribute('data-group')};else if(a.closest('[data-back]'))k.focus={back:true};else if(a.classList.contains('trail-canvas'))k.focus={canvas:true};else if(a.classList.contains('trail-files'))k.focus={files:true};}
   return k;
 }
 function put(view,k){
@@ -64,6 +64,7 @@ function put(view,k){
   for(i=0;i<cards.length;i++){var g=cards[i].getAttribute('data-group'),l=cards[i].querySelector('.trail-tasks');if(l&&k.tasks[g])l.scrollTop=k.tasks[g];if(k.focus&&k.focus.group===g)el=cards[i].querySelector('[data-toggle]');}
   if(k.focus&&k.focus.back)el=view.querySelector('[data-back]');
   if(k.focus&&k.focus.canvas)el=view.querySelector('.trail-canvas');
+  if(k.focus&&k.focus.files)el=f;
   // 되돌리는 초점이라 카메라가 따라 옮기면 안 된다. focusin이 이 표시를 보고 건너뛴다
   if(el&&el.focus){T.restoring=true;try{el.focus({preventScroll:true});}finally{T.restoring=false;}}
 }
@@ -142,12 +143,14 @@ function focusKey(){
   var a=document.activeElement;if(!a||!a.closest)return null;
   var row=a.closest('#trail-list tr[data-id]');if(row)return {row:row.getAttribute('data-id')};
   var chip=a.closest('#trail-list [data-filter]');if(chip)return {chip:chip.getAttribute('data-filter')};
+  if(a.classList&&a.classList.contains('trail-table-wrap')&&a.closest('#trail-list'))return {wrap:true};
   return null;
 }
 function restore(k){
   if(!k)return;var el=null,i,list;
   if(k.row){list=document.querySelectorAll('#trail-list tr[data-id]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-id')===k.row){el=list[i].querySelector('a.trail-link');break;}}
   else if(k.chip){list=document.querySelectorAll('#trail-list [data-filter]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-filter')===k.chip){el=list[i];break;}}
+  else if(k.wrap)el=document.querySelector('#trail-list .trail-table-wrap');
   if(el&&el.focus)el.focus({preventScroll:true});
 }
 T.missing={};
@@ -173,8 +176,8 @@ T.applyView=function(v){
   if(T.dragging){T.deferred=v;return;}
   stamp=v.stamp;T.hashes=v.hashes||{};var k=focusKey();
   var old=document.getElementById('trail-list'),box=document.createElement('div');box.innerHTML=v.list;
-  var fresh=box.firstElementChild;
-  if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);}
+  var fresh=box.firstElementChild,ow=old&&old.querySelector('.trail-table-wrap'),sx=ow?ow.scrollLeft:0;
+  if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.trail-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
   if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
   // 보던 상세가 그대로면 다시 그리지 않는다. 카드를 새로 만들면 드래그나 줌 도중 한 프레임 깜박인다
   if(T.current&&typeof T.showDetail==='function'&&T.staleDetail(T.current))T.showDetail(T.current,true);

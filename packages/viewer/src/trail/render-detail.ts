@@ -151,7 +151,7 @@ function renderFiles(detail: TrailDetail): string {
     detail.files.length > 0
       ? renderTree(detail.fileTree)
       : '<p class="trail-muted">아직 완료된 태스크가 고친 파일이 없어요.</p>';
-  return `<aside class="trail-files" aria-label="고친 파일"><h3>고친 파일 <span class="trail-count">${detail.files.length}</span></h3>${body}</aside>`;
+  return `<aside class="trail-files" aria-label="고친 파일" tabindex="0"><h3>고친 파일 <span class="trail-count">${detail.files.length}</span></h3>${body}</aside>`;
 }
 
 function renderPanel(detail: TrailDetail): string {
