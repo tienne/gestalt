@@ -6,13 +6,13 @@ import { UI_CSS } from '#design-system/ui/css.js';
 import { CARD_H, CARD_W, ZOOM_MIN, buildBlickDetails } from '#viewer/blick/detail-model.js';
 import { buildBlickList } from '#viewer/blick/list-model.js';
 import { renderBlickPage } from '#viewer/blick/page.js';
-import { BLICK_CSS } from '#viewer/blick/css.js';
+import { BLICK_CSS } from '#design-system/ui/blick/css.js';
 import {
   BLICK_CAMERA_JS,
   BLICK_DETAIL_JS,
   BLICK_LIST_JS,
   BLICK_PAN_PX,
-} from '#viewer/blick/client.js';
+} from '#design-system/ui/blick/client.js';
 import type { BlickData } from '#viewer/blick/store.js';
 import { NOW, REPO_A, emptyData, makeExecute, makeSpec, threeGroupPlan } from './fixtures.js';
 

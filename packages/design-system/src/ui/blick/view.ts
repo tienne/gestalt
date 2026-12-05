@@ -1,0 +1,164 @@
+import type { StatusRole } from '../../theme/status.js';
+import type { BlickState } from './status.js';
+
+// Blick 화면 조각이 받는 모양이다. 세션이나 주문을 이 모양으로 바꾸는 일은 화면을 쓰는 쪽 패키지가 한다
+
+/** I S P E V 다섯 칸 하나의 표시. 빈 문자열은 아직 안 온 단계다 */
+export type PhaseMark = 'done' | 'active' | 'gate' | 'fail' | '';
+
+export const PHASES = [
+  { key: 'I', name: 'Interview' },
+  { key: 'S', name: 'Spec' },
+  { key: 'P', name: 'Plan' },
+  { key: 'E', name: 'Execute' },
+  { key: 'V', name: 'Evolve' },
+] as const;
+
+/** 행이나 상세를 시작한 자리. core의 SessionOrigin과 같은 모양인지는 viewer의 list-model.ts가 typecheck로 지킨다 */
+export interface BlickOrigin {
+  /** 메인 체크아웃 경로. 같은 레포의 워크트리끼리 같다 */
+  repoRoot?: string;
+  worktreePath?: string;
+  branch?: string;
+}
+
+export type EntrySkill = 'solve' | 'interview' | 'spec' | 'execute';
+export type RowKind = 'execute' | 'spec' | 'interview';
+
+export interface BlickRow {
+  /** 행의 대표 세션 ID. 실행이 있으면 실행, 없으면 스펙, 그것도 없으면 인터뷰다 */
+  id: string;
+  kind: RowKind;
+  title: string;
+  entrySkill: EntrySkill;
+  /** PIPELINE_STATUS_ROLE의 키 */
+  statusKey: string;
+  state: BlickState;
+  /** 마지막 이벤트가 오래된 진행 중 세션. 상태는 idle로 내리고 표시만 남긴다 */
+  stale: boolean;
+  phases: PhaseMark[];
+  nowCode: string;
+  nowRole: StatusRole;
+  nowDetail: string;
+  score: string;
+  scoreRole: StatusRole;
+  origin: BlickOrigin;
+  /** 묶는 기준 레포. origin이 없으면 실행 세션의 대상 레포로 추정하고 그것도 없으면 비어 있다 */
+  repoRoot?: string;
+  updatedAt: string;
+  executeId?: string;
+  specId?: string;
+  interviewId?: string;
+}
+
+export type GroupKey = 'running' | 'gate' | 'recent';
+export type FilterKey = 'all' | 'running' | 'gate' | 'done';
+
+export interface BlickGroup {
+  key: GroupKey;
+  label: string;
+  rows: BlickRow[];
+}
+
+export interface BlickList {
+  rows: BlickRow[];
+  /** 빈 묶음은 뺀다 */
+  groups: BlickGroup[];
+  counts: Record<FilterKey, number>;
+  /** 좁힌 레포. 전체 보기거나 현재 위치가 레포가 아니면 비어 있다 */
+  repoRoot?: string;
+  /** 레포 필터로 숨긴 행 수 */
+  hiddenCount: number;
+}
+
+export const FILTERS: { key: FilterKey; label: string; match: (row: BlickRow) => boolean }[] = [
+  { key: 'all', label: '전체', match: () => true },
+  { key: 'running', label: '진행 중', match: (r) => r.state === 'running' },
+  { key: 'gate', label: '사람 대기', match: (r) => r.state === 'gate' },
+  {
+    key: 'done',
+    label: '완료',
+    match: (r) => r.state === 'done' || r.state === 'failed' || r.state === 'idle',
+  },
+];
+
+export interface DetailPill {
+  key: string;
+  name: string;
+  mark: PhaseMark;
+  /** 알약 옆 요약 수치. 비어 있으면 그리지 않는다 */
+  metric: string;
+}
+
+export interface DetailTask {
+  taskId: string;
+  title: string;
+  state: BlickState;
+  /** sub_tasks_spawned로 생긴 태스크 */
+  spawned: boolean;
+  /** Evolve가 다시 실행시킨 세대. 처음 실행분은 비어 있다 */
+  generation?: number;
+}
+
+export interface DetailCard {
+  groupId: string;
+  name: string;
+  domain: string;
+  principle: 'figure' | 'ground';
+  state: BlickState;
+  /** 지금 고치는 태스크가 이 카드에 있다. 계속 도는 링은 이 카드에만 준다 */
+  active: boolean;
+  done: number;
+  total: number;
+  files: number;
+  tasks: DetailTask[];
+  x: number;
+  y: number;
+}
+
+export interface DetailEdge {
+  from: string;
+  to: string;
+}
+
+export interface FileNode {
+  name: string;
+  path: string;
+  children: FileNode[];
+}
+
+export interface DetailActivity {
+  lastEventType: string;
+  lastEventAt: string;
+  activeTaskIds: string[];
+  /** 최신 평가 점수. 평가가 없으면 비어 있다 */
+  score?: string;
+  scoreRole: StatusRole;
+}
+
+export interface BlickDetail {
+  id: string;
+  title: string;
+  statusKey: string;
+  state: BlickState;
+  pills: DetailPill[];
+  cards: DetailCard[];
+  edges: DetailEdge[];
+  /** 완료된 태스크 artifacts의 중복 없는 합집합, 경로 순 */
+  files: string[];
+  fileTree: FileNode[];
+  activity: DetailActivity;
+  origin: BlickOrigin;
+  updatedAt: string;
+  /** 캔버스 크기(px) */
+  width: number;
+  height: number;
+}
+
+export const CARD_W = 264;
+export const CARD_H = 124;
+/** 캔버스 가장자리와 카드 사이 여백 */
+export const CANVAS_PAD = 16;
+/** 줌 하한은 제안서 본문 값 40%다. 이보다 작으면 글자가 font-size-11 아래로 줄어 읽히지 않는다 */
+export const ZOOM_MIN = 0.4;
+export const ZOOM_MAX = 1.5;

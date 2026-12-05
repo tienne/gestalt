@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './detail-model.js';
+import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './view.js';
 
 const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
 

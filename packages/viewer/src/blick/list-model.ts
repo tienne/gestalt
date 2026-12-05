@@ -4,69 +4,36 @@ import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { TEXT_INPUT_SESSION_ID } from '#engine/spec/passthrough-generator.js';
 import type { SpecRecord } from '#engine/spec/repository.js';
-import type { StatusRole } from '#design-system/theme/status.js';
 import type { BlickData } from './store.js';
-import { pipelineRole, stateOf, type BlickState } from './status.js';
+import { pipelineRole, stateOf } from '#design-system/ui/blick/status.js';
+import {
+  FILTERS,
+  type BlickList,
+  type BlickOrigin,
+  type BlickRow,
+  type FilterKey,
+  type GroupKey,
+  type PhaseMark,
+} from '#design-system/ui/blick/view.js';
 
-/** I S P E V 다섯 칸 하나의 표시. 빈 문자열은 아직 안 온 단계다 */
-export type PhaseMark = 'done' | 'active' | 'gate' | 'fail' | '';
+export {
+  FILTERS,
+  PHASES,
+  type BlickGroup,
+  type BlickList,
+  type BlickRow,
+  type EntrySkill,
+  type FilterKey,
+  type GroupKey,
+  type PhaseMark,
+  type RowKind,
+} from '#design-system/ui/blick/view.js';
 
-export const PHASES = [
-  { key: 'I', name: 'Interview' },
-  { key: 'S', name: 'Spec' },
-  { key: 'P', name: 'Plan' },
-  { key: 'E', name: 'Execute' },
-  { key: 'V', name: 'Evolve' },
-] as const;
-
-export type EntrySkill = 'solve' | 'interview' | 'spec' | 'execute';
-export type RowKind = 'execute' | 'spec' | 'interview';
-
-export interface BlickRow {
-  /** 행의 대표 세션 ID. 실행이 있으면 실행, 없으면 스펙, 그것도 없으면 인터뷰다 */
-  id: string;
-  kind: RowKind;
-  title: string;
-  entrySkill: EntrySkill;
-  /** PIPELINE_STATUS_ROLE의 키 */
-  statusKey: string;
-  state: BlickState;
-  /** 마지막 이벤트가 오래된 진행 중 세션. 상태는 idle로 내리고 표시만 남긴다 */
-  stale: boolean;
-  phases: PhaseMark[];
-  nowCode: string;
-  nowRole: StatusRole;
-  nowDetail: string;
-  score: string;
-  scoreRole: StatusRole;
-  origin: SessionOrigin;
-  /** 묶는 기준 레포. origin이 없으면 실행 세션의 대상 레포로 추정하고 그것도 없으면 비어 있다 */
-  repoRoot?: string;
-  updatedAt: string;
-  executeId?: string;
-  specId?: string;
-  interviewId?: string;
-}
-
-export type GroupKey = 'running' | 'gate' | 'recent';
-export type FilterKey = 'all' | 'running' | 'gate' | 'done';
-
-export interface BlickGroup {
-  key: GroupKey;
-  label: string;
-  rows: BlickRow[];
-}
-
-export interface BlickList {
-  rows: BlickRow[];
-  /** 빈 묶음은 뺀다 */
-  groups: BlickGroup[];
-  counts: Record<FilterKey, number>;
-  /** 좁힌 레포. 전체 보기거나 현재 위치가 레포가 아니면 비어 있다 */
-  repoRoot?: string;
-  /** 레포 필터로 숨긴 행 수 */
-  hiddenCount: number;
-}
+// design-system은 core 타입을 못 불러 BlickOrigin을 따로 정의한다. 둘 다 선택 필드뿐이라
+// 서로 대입되는지만 보면 한쪽에 필드가 늘어도 통과하므로 두 타입이 똑같은지 여기서 본다
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+void (true satisfies Same<BlickOrigin, SessionOrigin>);
 
 export interface BuildListOptions {
   /** 현재 레포. 주면 이 레포 행만 남긴다. 레포를 모르는 행은 숨긴다 */
@@ -84,17 +51,6 @@ const GROUPS: { key: GroupKey; label: string; match: (row: BlickRow) => boolean 
   { key: 'running', label: '진행 중', match: (r) => r.state === 'running' },
   { key: 'gate', label: '사람 판단 대기', match: (r) => r.state === 'gate' },
   { key: 'recent', label: '최근', match: (r) => r.state !== 'running' && r.state !== 'gate' },
-];
-
-export const FILTERS: { key: FilterKey; label: string; match: (row: BlickRow) => boolean }[] = [
-  { key: 'all', label: '전체', match: () => true },
-  { key: 'running', label: '진행 중', match: (r) => r.state === 'running' },
-  { key: 'gate', label: '사람 대기', match: (r) => r.state === 'gate' },
-  {
-    key: 'done',
-    label: '완료',
-    match: (r) => r.state === 'done' || r.state === 'failed' || r.state === 'idle',
-  },
 ];
 
 /**

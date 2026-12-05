@@ -14,7 +14,7 @@ import { SLIDE_VIEWER_JS } from '#viewer/digest/render-slides.js';
 import { DIGEST_CSP } from '#viewer/digest/server.js';
 import { VIEWER_JS } from '#viewer/digest/viewer-js.js';
 import { buildBlickList } from '#viewer/blick/list-model.js';
-import { phaseStrip } from '#viewer/blick/render-list.js';
+import { phaseStrip } from '#design-system/ui/blick/render-list.js';
 import { renderBlickPage } from '#viewer/blick/page.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 

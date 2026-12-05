@@ -4,14 +4,14 @@ import type { ExecuteSession } from '#core/core/types.js';
 import { buildBlickDetails } from '#viewer/blick/detail-model.js';
 import { buildBlickList } from '#viewer/blick/list-model.js';
 import { renderBlickPage } from '#viewer/blick/page.js';
-import { renderDetail, renderDetailTemplate } from '#viewer/blick/render-detail.js';
-import { renderListSection } from '#viewer/blick/render-list.js';
+import { renderDetail, renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
+import { renderListSection } from '#design-system/ui/blick/render-list.js';
 import {
   BLICK_DETAIL_JS,
   BLICK_LIST_JS,
   BLICK_LIVE_JS,
   BLICK_POLL_MS,
-} from '#viewer/blick/client.js';
+} from '#design-system/ui/blick/client.js';
 import type { BlickData } from '#viewer/blick/store.js';
 import {
   NOW,

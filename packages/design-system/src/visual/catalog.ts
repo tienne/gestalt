@@ -958,7 +958,7 @@ const THEME_PICKER: CatalogOrigin = {
 
 const BLICK: CatalogOrigin = {
   product: '실행 흐름 뷰어 (blick)',
-  file: 'packages/viewer/src/blick/render-detail.ts',
+  file: 'packages/design-system/src/ui/blick/render-detail.ts',
 };
 const DOCS_SAMPLE: CatalogOrigin = {
   product: '문서 사이트 견본',

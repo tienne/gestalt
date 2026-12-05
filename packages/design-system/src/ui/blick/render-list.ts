@@ -1,7 +1,7 @@
-import type { StatusRole } from '#design-system/theme/status.js';
-import { uiAttrs } from '#design-system/ui/contract.js';
+import type { StatusRole } from '../../theme/status.js';
+import { uiAttrs } from '../contract.js';
 import { esc, finite, shortId, stampLabel } from './html.js';
-import { FILTERS, PHASES, type PhaseMark, type BlickList, type BlickRow } from './list-model.js';
+import { FILTERS, PHASES, type PhaseMark, type BlickList, type BlickRow } from './view.js';
 import { ROLE_BY_STATE, STATE_LABEL, type BlickState } from './status.js';
 
 export const LIST_COLUMNS = ['상태', '세션', '단계', '지금', '점수', '워크트리', '갱신'] as const;

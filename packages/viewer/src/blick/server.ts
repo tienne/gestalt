@@ -6,8 +6,8 @@ import { snapshotBlick, type BlickBuildOptions, type BlickSnapshot } from './bui
 import { buildBlickDetails } from './detail-model.js';
 import { cachedRepoResolver } from './list-model.js';
 import { renderBlickPage } from './page.js';
-import { renderDetail, renderDetailTemplate } from './render-detail.js';
-import { renderListSection } from './render-list.js';
+import { renderDetail, renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
+import { renderListSection } from '#design-system/ui/blick/render-list.js';
 import { blickDbPath } from './store.js';
 
 const HOST = '127.0.0.1';
