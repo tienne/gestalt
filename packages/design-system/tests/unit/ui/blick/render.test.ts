@@ -101,7 +101,7 @@ describe('Blick 공유 조각', () => {
     const rows = (ids: string[]) => ids.map((id) => ({ id }));
     const html = renderGroupedList(
       [
-        { key: 'running', label: '진행 중', rows: rows(['a', 'b']) },
+        { key: 'running', label: '진행 중', rows: rows(['a', 'b']), spinner: true },
         { key: 'recent', label: '<최근>', rows: rows(['c']) },
       ],
       {
@@ -127,6 +127,22 @@ describe('Blick 공유 조각', () => {
     expect(doc.querySelector('[data-filter="running"] .blick-chip-count')!.textContent).toBe('2');
   });
 
+  it('도는 표시는 키가 아니라 spinner로 켜고 영역 이름이 없으면 상자를 탭 정지로 두지 않는다', () => {
+    const doc = parse(
+      renderGroupedList([{ key: 'running', label: '진행 중', rows: [{ id: 'a' }] }], {
+        columns: ['상태', '주문'],
+        renderRow: (r) => `<tr class="blick-row" data-id="${r.id}"><td></td><td></td></tr>`,
+        counts: { all: 1, running: 1, gate: 0, done: 0 },
+        empty: '비어 있어요',
+      }),
+    );
+    expect(doc.querySelectorAll('.vs-activity')).toHaveLength(0);
+    const wrap = doc.querySelector('.blick-table-wrap')!;
+    expect(wrap.classList.contains('is-static')).toBe(true);
+    expect(wrap.hasAttribute('tabindex')).toBe(false);
+    expect(wrap.hasAttribute('role')).toBe(false);
+  });
+
   it('묶음 목록은 행이 하나도 없으면 표 없이 빈 안내만 싣는다', () => {
     const html = renderGroupedList([{ key: 'running', label: '진행 중', rows: [] }], {
       columns: ['상태'],
@@ -142,7 +158,7 @@ describe('Blick 공유 조각', () => {
   });
 
   it('상태 아이콘은 넘겨받은 글자를 스크린 리더 글자로 싣고 이스케이프한다', () => {
-    const doc = parse(stateIcon('idle', false, '', '<보류>'));
+    const doc = parse(stateIcon('idle', false, { label: '<보류>' }));
     const icon = doc.querySelector('.blick-icon')!;
     expect(icon.classList.contains('is-idle')).toBe(true);
     expect(icon.getAttribute('title')).toBe('<보류>');

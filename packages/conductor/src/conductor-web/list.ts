@@ -6,10 +6,13 @@ import type { FilterKey } from '#design-system/ui/blick/view.js';
 import { summarize, type LoadedResults, type OrderSummary } from '../conductor/results.js';
 import type { OrderStatus } from '../conductor/types.js';
 
-/** browse 목록의 기본 묶음. 키는 Blick 묶음 키와 같아서 진행 중 묶음 머리에만 도는 표시가 붙는다 */
+/** browse 목록의 기본 묶음. 키는 Blick 묶음 키와 같다 */
 export type OrderBucket = 'running' | 'gate' | 'recent';
 
 export const BUCKET_ORDER: readonly OrderBucket[] = ['running', 'gate', 'recent'];
+
+/** 머리에 도는 표시를 다는 묶음. 서버가 그릴 때와 화면이 다시 묶을 때 둘 다 이 값을 본다 */
+export const SPINNER_BUCKET: OrderBucket = 'running';
 
 export const BUCKET_LABEL: Record<OrderBucket, string> = {
   running: '진행 중',
@@ -27,7 +30,12 @@ export interface OrderPlacement {
   label: string;
 }
 
-const place = (bucket: OrderBucket, state: BlickState, icon: BlickState, label: string) => ({
+const place = (
+  bucket: OrderBucket,
+  state: BlickState,
+  icon: BlickState,
+  label: string,
+): OrderPlacement => ({
   bucket,
   state,
   icon,
@@ -52,7 +60,7 @@ export const STATUS_PLACEMENT: Record<OrderStatus, OrderPlacement> = {
   parked: place('recent', 'idle', 'idle', '보류'),
 };
 
-const OPEN_GATE = place('gate', 'gate', 'gate', '사람 판단 대기');
+const OPEN_GATE = STATUS_PLACEMENT['waiting-gate'];
 // 저장소에 표에 없는 상태가 실려 있으면 도는지 멈췄는지 추정하지 않고 최근에 '모름'으로 둔다
 const UNKNOWN = place('recent', 'idle', 'idle', '모름');
 
@@ -88,7 +96,7 @@ export function renderOrderRow({ summary: o, place: p }: OrderRow): string {
     `<tr class="blick-row" data-id="${esc(o.id)}" data-state="${p.state}" data-bucket="${p.bucket}"` +
     ` data-status="${esc(o.status)}" data-repo="${esc(o.repo)}" data-issue="${esc(o.issueKey ?? '')}"` +
     ` data-pr="${esc(o.prRef ?? '')}" data-updated="${esc(o.updatedAt)}">` +
-    `<td class="blick-c-icon">${stateIcon(p.icon, false, '', p.label)}</td>` +
+    `<td class="blick-c-icon">${stateIcon(p.icon, false, { label: p.label })}</td>` +
     `<td class="blick-c-title"><a class="blick-link" href="#order/${encodeURIComponent(o.id)}">${esc(o.title || '(제목 없음)')}</a>` +
     `<span class="order-meta"><span class="vs-badge vs-badge-${role}" data-meta="status">${esc(o.status)}</span>` +
     ` <span data-meta="repo">${esc(o.repo)}</span>` +
@@ -132,12 +140,12 @@ export function renderOrderList(results: LoadedResults): string {
       key: k,
       label: BUCKET_LABEL[k],
       rows: groups[k],
+      ...(k === SPINNER_BUCKET ? { spinner: true } : {}),
     })),
     {
       columns: COLUMNS,
       renderRow: renderOrderRow,
       counts,
-      regionLabel: '주문 목록',
       empty: '아직 주문이 없어요.',
       attrs: ` data-mode="state" data-unlinked="${unlinked}"`,
     },

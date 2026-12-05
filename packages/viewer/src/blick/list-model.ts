@@ -47,8 +47,13 @@ export interface BuildListOptions {
 /** 이보다 오래 이벤트가 없는 진행 중 세션은 멈춘 것으로 본다 */
 export const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
-const GROUPS: { key: GroupKey; label: string; match: (row: BlickRow) => boolean }[] = [
-  { key: 'running', label: '진행 중', match: (r) => r.state === 'running' },
+const GROUPS: {
+  key: GroupKey;
+  label: string;
+  match: (row: BlickRow) => boolean;
+  spinner?: boolean;
+}[] = [
+  { key: 'running', label: '진행 중', match: (r) => r.state === 'running', spinner: true },
   { key: 'gate', label: '사람 판단 대기', match: (r) => r.state === 'gate' },
   { key: 'recent', label: '최근', match: (r) => r.state !== 'running' && r.state !== 'gate' },
 ];
@@ -117,6 +122,7 @@ export function buildBlickList(data: BlickData, opts: BuildListOptions = {}): Bl
     key: g.key,
     label: g.label,
     rows: visible.filter(g.match),
+    ...(g.spinner ? { spinner: true } : {}),
   })).filter((g) => g.rows.length > 0);
 
   return {

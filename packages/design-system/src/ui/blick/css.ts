@@ -38,6 +38,7 @@ const LIST_CSS =
   `.blick-chip-count{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.blick-notice{margin:0 0 var(--gestalt-space-3);color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
   `.blick-table-wrap{overflow-x:auto}` +
+  `.blick-table-wrap.is-static{overflow:visible}` +
   `.blick-table-wrap:focus-visible,.blick-files:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
   `.blick-table{width:100%;table-layout:auto}` +
   `.blick-table td{vertical-align:middle}` +

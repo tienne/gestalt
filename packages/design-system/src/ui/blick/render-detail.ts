@@ -62,7 +62,7 @@ function renderTask(task: DetailTask, activeIds: Set<string>): string {
       : '');
   return (
     `<li class="blick-task"${uiAttrs('task-row', 'root', { state: busy ? 'active' : 'inactive' })} data-task="${esc(task.taskId)}" data-task-state="${esc(task.state)}" data-role="${esc(ROLE_BY_STATE[task.state])}">` +
-    `${stateIcon(task.state, false, uiAttrs('task-row', 'indicator'))}<code>${esc(task.taskId)}</code>` +
+    `${stateIcon(task.state, false, { attrs: uiAttrs('task-row', 'indicator') })}<code>${esc(task.taskId)}</code>` +
     `<span class="blick-task-title"${uiAttrs('task-row', 'label')}>${esc(task.title)}</span>${tags}</li>`
   );
 }

@@ -31,11 +31,19 @@ const PHASE_WORD: Record<PhaseMark, string> = {
   '': '아직',
 };
 
-/**
- * 상태 아이콘. 색만으로 가르지 않게 모양을 다르게 두고 스크린 리더용 글자를 붙인다.
- * label을 주면 다섯 상태 글자 대신 그 글자를 싣는다. 주문 상태처럼 모양은 같아도 뜻이 다른 값을 가를 때 쓴다
- */
-export function stateIcon(state: BlickState, stale: boolean, attrs = '', label?: string): string {
+export interface StateIconOptions {
+  /** 아이콘 span에 붙일 속성 문자열. uiAttrs 결과처럼 앞에 공백이 있어야 한다 */
+  attrs?: string;
+  /** 다섯 상태 글자 대신 실을 글자. 주문 상태처럼 모양은 같아도 뜻이 다른 값을 가를 때 쓴다 */
+  label?: string;
+}
+
+/** 상태 아이콘. 색만으로 가르지 않게 모양을 다르게 두고 스크린 리더용 글자를 붙인다 */
+export function stateIcon(
+  state: BlickState,
+  stale: boolean,
+  { attrs = '', label }: StateIconOptions = {},
+): string {
   label ??= stale ? '멈춤' : STATE_LABEL[state];
   const shape: Record<BlickState, string> = {
     running: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>',
@@ -107,10 +115,12 @@ export function renderFilterChips(counts: Record<FilterKey, number>): string {
 }
 
 export interface GroupedListGroup<R> {
-  /** tbody의 data-group. running 묶음 머리에만 도는 표시를 단다 */
+  /** tbody의 data-group */
   key: string;
   label: string;
   rows: R[];
+  /** 묶음 머리에 도는 표시를 단다. 계속 도는 애니메이션은 한 화면에 하나라 진행 중 묶음에만 켠다 */
+  spinner?: boolean;
 }
 
 export interface GroupedListOptions<R> {
@@ -118,8 +128,11 @@ export interface GroupedListOptions<R> {
   columns: readonly string[];
   renderRow: (row: R) => string;
   counts: Record<FilterKey, number>;
-  /** 표를 감싼 영역의 aria-label */
-  regionLabel: string;
+  /**
+   * 표를 감싼 가로 스크롤 영역의 aria-label. 비우면 상자를 스크롤 영역과 탭 정지로 두지 않는다.
+   * 열이 적어 가로로 넘칠 일이 없고 바깥 상자가 세로 스크롤을 맡아 묶음 머리를 고정하는 화면이 비운다
+   */
+  regionLabel?: string;
   /** 칩 아래 안내. 이스케이프를 마친 HTML이다 */
   notice?: string;
   /** 행이 하나도 없을 때 안내. 이스케이프를 마친 HTML이다 */
@@ -147,10 +160,12 @@ export function renderGroupedList<R>(
         `<th scope="col"${i === 0 ? ' class="blick-c-icon"' : ''}>${i === 0 ? `<span class="sr-only">${esc(c)}</span>` : esc(c)}</th>`,
     )
     .join('');
+  const wrap = opts.regionLabel
+    ? `<div class="blick-table-wrap" tabindex="0" role="region" aria-label="${esc(opts.regionLabel)}">`
+    : '<div class="blick-table-wrap is-static">';
   const bodies = groups
     .map((g) => {
-      const spinner =
-        g.key === 'running' ? '<span class="vs-activity" aria-hidden="true"></span>' : '';
+      const spinner = g.spinner ? '<span class="vs-activity" aria-hidden="true"></span>' : '';
       return (
         `<tbody class="blick-group" data-group="${esc(g.key)}">` +
         `<tr class="blick-group-head"><th colspan="${opts.columns.length}" scope="rowgroup">${spinner}${esc(g.label)} <span class="blick-count">${g.rows.length}</span></th></tr>` +
@@ -162,7 +177,7 @@ export function renderGroupedList<R>(
   return (
     `<section id="blick-list" class="blick-list"${attrs}>${renderFilterChips(opts.counts)}${notice}` +
     // 좁은 폭에서 표만 가로로 밀리게 감싼다. 실시간 갱신이 section째 갈아 끼우므로 래퍼는 section 안에 둔다
-    `<div class="blick-table-wrap" tabindex="0" role="region" aria-label="${esc(opts.regionLabel)}"><table class="vs-table blick-table"><thead><tr>${head}</tr></thead>${bodies}</table></div></section>`
+    `${wrap}<table class="vs-table blick-table"><thead><tr>${head}</tr></thead>${bodies}</table></div></section>`
   );
 }
 

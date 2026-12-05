@@ -65,6 +65,7 @@ export interface BlickGroup {
   key: GroupKey;
   label: string;
   rows: BlickRow[];
+  spinner?: boolean;
 }
 
 export interface BlickList {
