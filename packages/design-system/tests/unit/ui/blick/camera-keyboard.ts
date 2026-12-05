@@ -9,11 +9,14 @@ import {
 import { CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from '#design-system/ui/blick/view.js';
 
 // 카드 캔버스를 그리는 화면이면 어디서든 같은 키보드 조작이 돌아야 한다.
-// 화면마다 페이지를 여는 방법만 넘기고 검사 내용은 여기 하나만 둔다
+// 화면마다 페이지를 여는 방법만 넘기고 검사 내용은 여기 하나만 둔다.
+// `#blick-detail`, `.blick-canvas[data-w]`, `.blick-world`, `.blick-card`, `.blick-card-head`,
+// `[data-cam]`, `[data-cam-zoom]`은 client.ts의 BLICK_DETAIL_JS와 BLICK_CAMERA_JS가 정한 계약이다.
+// 이 검사를 쓰는 화면은 상세를 이 id와 클래스로 그려야 하고 컨테이너를 바꾸려면 client.ts 스크립트부터 고친다
 
 export interface CameraPage {
   window: Window;
-  /** 상세 캔버스가 #blick-detail 안에 보이게 만든다 */
+  /** 상세 캔버스가 #blick-detail 안에 보이게 만든다. 위 머리 주석의 id와 클래스 계약을 따른다 */
   show(): void;
 }
 
@@ -31,6 +34,13 @@ export function openWithBlickScripts(html: string, extraScripts: string[] = []):
     window.eval(js);
   }
   return window;
+}
+
+/** 상세 id로 해시를 바꾸고 BLICK_DETAIL_JS의 라우터를 돌려 그 상세를 #blick-detail에 연다 */
+export function showDetail(window: Window, id: string): void {
+  const T = (window as unknown as { gestaltBlick: { route(): void } }).gestaltBlick;
+  window.location.hash = `#s/${id}`;
+  T.route();
 }
 
 export function describeCameraKeyboard(label: string, openPage: () => CameraPage): void {
@@ -73,7 +83,8 @@ export function describeCameraKeyboard(label: string, openPage: () => CameraPage
       await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
     });
 
-    it('캔버스가 Tab 순서에 들고 카드 머리도 버튼이라 차례로 초점을 받는다', () => {
+    // happy-dom은 Tab 키로 초점을 옮기지 않아 순서 자체는 보지 않는다
+    it('캔버스와 카드 머리가 Tab 순서에 들 수 있는 속성을 갖는다', () => {
       const v = open();
       const c = v.canvas();
       expect(c.getAttribute('tabindex')).toBe('0');
@@ -120,7 +131,7 @@ export function describeCameraKeyboard(label: string, openPage: () => CameraPage
       expect(v.canvas().getAttribute('data-follow')).toBe('true');
     });
 
-    it('뷰 밖 카드로 초점이 가면 가운데로 옮기고 다시 초점이 와도 그 자리를 지킨다', () => {
+    it('화면 밖 카드로 초점이 가면 가운데로 옮기고 다시 초점이 와도 그 자리를 지킨다', () => {
       const v = open();
       v.resize(320, 200);
       v.press('fit');
