@@ -82,7 +82,7 @@ events.db에는 Edit이나 Bash 같은 호스트 도구 호출이 남지 않는�
 
 키보드 조작 검사는 `packages/design-system/tests/unit/ui/blick/camera-keyboard.ts`의 `describeCameraKeyboard`에 모아 두었다. 카드 캔버스를 그리는 화면은 페이지를 여는 함수만 넘기면 같은 검사를 돌린다.
 
-- 상세는 `client.ts`의 상세 스크립트와 카메라 스크립트가 찾는 id와 클래스(`#blick-detail` 안의 `.blick-canvas`, `.blick-world`, `.blick-card`)로 그려야 한다. 검사가 찾는 카드 머리 버튼 `.blick-card-head`는 `render-detail.ts`가 그린다.
+- 상세는 `client.ts`의 상세 스크립트와 카메라 스크립트가 찾는 id와 클래스, data 속성대로 그려야 한다. `#blick-detail` 안의 `.blick-canvas`, `.blick-world`, `.blick-card`에 더해 캔버스의 `data-w`와 `data-h`, 카메라 버튼의 `data-cam`, 배율 글자의 `data-cam-zoom`까지 본다. `data-w`가 빠지면 카메라가 오류 없이 멈춘다. 이 속성과 검사가 찾는 카드 머리 버튼 `.blick-card-head`는 `render-detail.ts`가 그린다.
 - 카메라는 상세를 연 쪽이 `gestaltBlick.current`에 상세 id를 넣고 `gestaltBlick.onDetail(view, refresh)`를 불러야 돈다. Blick 상세 스크립트는 상세를 그릴 때 둘 다 한다.
 - 같은 파일의 `showDetail(window, id)`는 Blick의 `#s/<id>` 라우터를 쓰는 화면 전용이다. 라우터가 다른 화면은 `show()`에서 상세를 직접 연다.
 
