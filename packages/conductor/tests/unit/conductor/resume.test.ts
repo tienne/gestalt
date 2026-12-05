@@ -140,6 +140,29 @@ describe('체크포인트', () => {
     );
     expect(after.ci).toBeUndefined();
   });
+
+  it('같은 PR이면 앞 CI 값을 잇고 주문 PR이 다른 번호로 바뀌면 잇지 않는다', () => {
+    const { store } = running();
+    store.updateOrder('ord-1', { prRef: 'acme/app#6' });
+    const seen = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'CI 확인', ci: 'passed' },
+      noShip,
+    );
+    const kept = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'ready' },
+      noShip,
+    );
+    expect(kept.ci).toEqual({ state: 'passed', at: seen.savedAt, prRef: 'acme/app#6' });
+    store.updateOrder('ord-1', { prRef: 'acme/app#7' });
+    const moved = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'CI 확인' },
+      noShip,
+    );
+    expect(moved.ci).toBeUndefined();
+  });
 });
 
 describe('끊김 감지와 재개', () => {

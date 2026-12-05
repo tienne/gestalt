@@ -294,6 +294,14 @@ export function isCiState(v: string): v is CiState {
   return (CI_STATES as readonly string[]).includes(v);
 }
 
+/** CI 값이 주문의 지금 PR에서 남긴 것인지. 둘 다 PR이 없으면 같은 PR로 본다 */
+export function ciBelongsTo(
+  ci: Checkpoint['ci'],
+  prRef: string | undefined,
+): ci is NonNullable<Checkpoint['ci']> {
+  return ci !== undefined && ci.prRef === prRef;
+}
+
 export const GATE_TYPES = [
   'merge',
   'slack-post',
