@@ -5,14 +5,14 @@ import { join, resolve } from 'node:path';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { SessionManager } from '#engine/interview/session.js';
-import { loadTrailData, openTrailStore, trailDbPath } from '#viewer/trail/store.js';
+import { loadBlickData, openBlickStore, blickDbPath } from '#viewer/blick/store.js';
 
-describe('trail 저장소 열기', () => {
+describe('blick 저장소 열기', () => {
   let home: string;
   let prevHome: string | undefined;
 
   beforeEach(() => {
-    home = resolve(`.gestalt-test/trail-home-${randomUUID()}`);
+    home = resolve(`.gestalt-test/blick-home-${randomUUID()}`);
     prevHome = process.env.GESTALT_HOME;
     process.env.GESTALT_HOME = home;
   });
@@ -24,17 +24,17 @@ describe('trail 저장소 열기', () => {
   });
 
   it('GESTALT_HOME 아래 events.db를 본다', () => {
-    expect(trailDbPath()).toBe(join(home, '.gestalt', 'events.db'));
+    expect(blickDbPath()).toBe(join(home, '.gestalt', 'events.db'));
   });
 
   it('db가 없으면 null을 돌려주고 파일도 디렉토리도 만들지 않는다', () => {
-    expect(openTrailStore()).toBeNull();
-    expect(existsSync(trailDbPath())).toBe(false);
+    expect(openBlickStore()).toBeNull();
+    expect(existsSync(blickDbPath())).toBe(false);
     expect(existsSync(home)).toBe(false);
   });
 
   it('쓰는 쪽이 남긴 세션을 읽기 전용으로 복원한다. 레포 정보가 없는 옛 이벤트도 읽힌다', () => {
-    const writer = new EventStore(trailDbPath());
+    const writer = new EventStore(blickDbPath());
     new SessionManager(writer).create('새 인터뷰', 'greenfield', {
       repoRoot: '/work/repo-a',
       worktreePath: '/work/repo-a',
@@ -46,9 +46,9 @@ describe('trail 저장소 열기', () => {
     });
     writer.close();
 
-    const store = openTrailStore()!;
+    const store = openBlickStore()!;
     try {
-      const data = loadTrailData(store);
+      const data = loadBlickData(store);
       expect(data.executes).toEqual([]);
       expect(data.specs).toEqual([]);
       const byTopic = new Map(data.interviews.map((i) => [i.topic, i]));

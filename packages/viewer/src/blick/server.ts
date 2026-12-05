@@ -2,13 +2,13 @@ import { findAvailablePort } from '#core/utils/port-finder.js';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { snapshotTrail, type TrailBuildOptions, type TrailSnapshot } from './build.js';
-import { buildTrailDetails } from './detail-model.js';
+import { snapshotBlick, type BlickBuildOptions, type BlickSnapshot } from './build.js';
+import { buildBlickDetails } from './detail-model.js';
 import { cachedRepoResolver } from './list-model.js';
-import { renderTrailPage } from './page.js';
+import { renderBlickPage } from './page.js';
 import { renderDetail, renderDetailTemplate } from './render-detail.js';
 import { renderListSection } from './render-list.js';
-import { trailDbPath } from './store.js';
+import { blickDbPath } from './store.js';
 
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = 7931;
@@ -17,17 +17,17 @@ const DEFAULT_MIN_FOLD_MS = 500;
 const DETAIL_PATH = '/api/detail/';
 const TEXT = 'text/plain; charset=utf-8';
 
-export interface TrailServerOptions extends Omit<TrailBuildOptions, 'dbPath'> {
+export interface BlickServerOptions extends Omit<BlickBuildOptions, 'dbPath'> {
   dbPath?: string;
   /** 비우면 7931부터 빈 포트를 찾는다 */
   port?: number;
   /** 세션을 접는 자리. 테스트가 호출 횟수를 세려고 바꿔 끼운다 */
-  snapshot?: (opts: TrailBuildOptions) => TrailSnapshot;
+  snapshot?: (opts: BlickBuildOptions) => BlickSnapshot;
   /** 다시 접기 사이의 최소 간격(ms). 그 안에서는 이전 접기를 돌려준다. 테스트는 0을 넘긴다 */
   minFoldMs?: number;
 }
 
-export interface TrailServer {
+export interface BlickServer {
   url: string;
   port: number;
   /** 지금까지 세션을 다시 접은 횟수 */
@@ -58,7 +58,7 @@ function statKey(path: string, emptyIsMissing = false): string {
  * db가 바뀌었는지 가르는 값. WAL 모드에서는 본 파일이 그대로여도 -wal에 쓰기가 쌓이므로 둘 다 본다.
  * 쓰는 쪽이 없을 때 읽기 전용으로 열면 SQLite가 빈 -wal을 만든다. 빈 -wal은 없는 것과 같게 쳐야 읽기만으로 다시 접지 않는다
  */
-export function trailStamp(dbPath: string): string {
+export function blickStamp(dbPath: string): string {
   return `${statKey(dbPath)}|${statKey(`${dbPath}-wal`, true)}`;
 }
 
@@ -66,12 +66,12 @@ function detailHash(body: string): string {
   return createHash('sha256').update(body, 'utf8').digest('base64url').slice(0, 16);
 }
 
-function fold(snap: TrailSnapshot, stamp: string): FoldedView {
+function fold(snap: BlickSnapshot, stamp: string): FoldedView {
   const missing = snap.missingDb ? { missingDb: snap.missingDb } : {};
   const list = renderListSection(snap.list, missing);
   const details = new Map<string, string>();
   const hashes: Record<string, string> = {};
-  for (const d of buildTrailDetails(snap.data, snap.list)) {
+  for (const d of buildBlickDetails(snap.data, snap.list)) {
     const body = renderDetail(d);
     const hash = detailHash(body);
     hashes[d.id] = hash;
@@ -79,7 +79,7 @@ function fold(snap: TrailSnapshot, stamp: string): FoldedView {
   }
   return {
     stamp,
-    page: renderTrailPage(snap.list, {
+    page: renderBlickPage(snap.list, {
       ...missing,
       liveStamp: stamp,
       parts: { list, details: '' },
@@ -109,12 +109,12 @@ function send(
   res.end(body);
 }
 
-/** 읽기 전용 trail 서버. 127.0.0.1에만 붙고 GET만 받는다 */
-export async function startTrailServer(opts: TrailServerOptions = {}): Promise<TrailServer> {
-  const dbPath = opts.dbPath ?? trailDbPath();
-  const snapshot = opts.snapshot ?? snapshotTrail;
+/** 읽기 전용 blick 서버. 127.0.0.1에만 붙고 GET만 받는다 */
+export async function startBlickServer(opts: BlickServerOptions = {}): Promise<BlickServer> {
+  const dbPath = opts.dbPath ?? blickDbPath();
+  const snapshot = opts.snapshot ?? snapshotBlick;
   const minFoldMs = opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS;
-  const build: TrailBuildOptions = {
+  const build: BlickBuildOptions = {
     dbPath,
     ...(opts.all ? { all: true } : {}),
     ...(opts.cwd ? { cwd: opts.cwd } : {}),
@@ -126,7 +126,7 @@ export async function startTrailServer(opts: TrailServerOptions = {}): Promise<T
   let folds = 0;
 
   const view = (): FoldedView => {
-    const stamp = trailStamp(dbPath);
+    const stamp = blickStamp(dbPath);
     if (cache?.stamp === stamp) return cache;
     // 간격 안에서는 이전 접기를 그대로 돌려준다. stamp를 새 값으로 덮으면 클라이언트가 204만 받고 갱신을 놓친다
     if (cache && Date.now() - foldedAt < minFoldMs) return cache;
@@ -186,7 +186,7 @@ export async function startTrailServer(opts: TrailServerOptions = {}): Promise<T
       handle(req, res);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[trail] request failed: ${msg}\n`);
+      process.stderr.write(`[blick] request failed: ${msg}\n`);
       if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
       else res.end();
     }

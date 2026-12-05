@@ -13,9 +13,9 @@ import { renderDigestHtml } from '#viewer/digest/render-html.js';
 import { SLIDE_VIEWER_JS } from '#viewer/digest/render-slides.js';
 import { DIGEST_CSP } from '#viewer/digest/server.js';
 import { VIEWER_JS } from '#viewer/digest/viewer-js.js';
-import { buildTrailList } from '#viewer/trail/list-model.js';
-import { phaseStrip } from '#viewer/trail/render-list.js';
-import { renderTrailPage } from '#viewer/trail/page.js';
+import { buildBlickList } from '#viewer/blick/list-model.js';
+import { phaseStrip } from '#viewer/blick/render-list.js';
+import { renderBlickPage } from '#viewer/blick/page.js';
 import { sampleDigest, sampleTranscript } from './fixture.js';
 
 const sha = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
@@ -146,7 +146,7 @@ describe('동작 스크립트와 약속', () => {
 describe('동작 없는 조각', () => {
   it('단계 표시를 steps의 상태와 data-tone으로 옮긴다', () => {
     const html = phaseStrip(['done', 'active', 'gate', 'fail', '']);
-    expect(html).toContain('<ol class="trail-ms" data-scope="steps" data-part="root"');
+    expect(html).toContain('<ol class="blick-ms" data-scope="steps" data-part="root"');
     const items = [...html.matchAll(/<li[^>]*>/g)].map((m) => m[0]);
     expect(items.map((t) => /data-state="([^"]+)"/.exec(t)?.[1])).toEqual([
       'done',
@@ -191,11 +191,11 @@ describe('CSP 해시', () => {
   });
 
   it('작업 기록 화면의 인라인 스크립트 해시가 meta CSP에 다 있다', () => {
-    const list = buildTrailList(
+    const list = buildBlickList(
       { executes: [], interviews: [], specs: [], activity: {} },
       { now: Date.parse('2026-12-05T00:00:00Z') },
     );
-    const html = renderTrailPage(list);
+    const html = renderBlickPage(list);
     const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)![1]!;
     const scripts = inlineScripts(html);
     expect(scripts.some((s) => s.includes(POPOVER_JS))).toBe(true);

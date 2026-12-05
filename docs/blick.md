@@ -1,14 +1,14 @@
-# trail 뷰어
+# Blick 뷰어
 
-interview, spec, execute로 이어지는 실행 흐름을 브라우저에서 읽는 읽기 전용 화면이다. 세션 목록에서 행을 누르면 그 세션의 상세로 들어가고 뒤로 버튼이나 브라우저 뒤로 가기로 목록에 돌아온다.
+Blick은 독일어로 시선이라는 뜻이다. interview, spec, execute로 이어지는 실행 흐름을 브라우저에서 읽는 읽기 전용 화면이다. 세션 목록에서 행을 누르면 그 세션의 상세로 들어가고 뒤로 버튼이나 브라우저 뒤로 가기로 목록에 돌아온다.
 
 ## 여는 법
 
 ```bash
-gestalt trail                 # 127.0.0.1 빈 포트에 서버를 띄우고 주소를 찍는다
-gestalt trail --all           # 현재 레포로 좁히지 않고 모든 세션을 보인다
-gestalt trail --port 8000     # 포트를 정한다. 비우면 7931부터 빈 포트를 찾는다
-gestalt trail --out trail.html  # 서버 없이 열리는 HTML 한 장으로 뽑는다
+gestalt blick                 # 127.0.0.1 빈 포트에 서버를 띄우고 주소를 찍는다
+gestalt blick --all           # 현재 레포로 좁히지 않고 모든 세션을 보인다
+gestalt blick --port 8000     # 포트를 정한다. 비우면 7931부터 빈 포트를 찾는다
+gestalt blick --out blick.html  # 서버 없이 열리는 HTML 한 장으로 뽑는다
 ```
 
 브라우저는 자동으로 열지 않는다. 찍힌 주소를 직접 연다. Ctrl+C로 서버를 멈춘다.
@@ -21,7 +21,7 @@ gestalt trail --out trail.html  # 서버 없이 열리는 HTML 한 장으로 뽑
 
 `~/.gestalt/events.db` 하나만 읽는다. `GESTALT_HOME`을 바꾸면 그 아래 `events.db`를 읽는다. 레포 안 `.gestalt/events.db`는 보지 않는다.
 
-MCP 서버를 거치지 않는다. engine의 복원 경로(`reconstruct`, `reconstructAll`)로 세션을 그대로 복원해 화면용 모델로 바꾼다. 코드는 `packages/viewer/src/trail/`에 있고 루트 `src/cli/commands/trail.ts`는 인자 해석과 서버 기동만 한다.
+MCP 서버를 거치지 않는다. engine의 복원 경로(`reconstruct`, `reconstructAll`)로 세션을 그대로 복원해 화면용 모델로 바꾼다. 코드는 `packages/viewer/src/blick/`에 있고 루트 `src/cli/commands/blick.ts`는 인자 해석과 서버 기동만 한다.
 
 ### 읽기 전용
 

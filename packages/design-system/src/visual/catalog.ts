@@ -956,9 +956,9 @@ const THEME_PICKER: CatalogOrigin = {
   file: 'packages/design-system/src/theme/graph-theme.ts',
 };
 
-const TRAIL: CatalogOrigin = {
-  product: '실행 흐름 뷰어 (trail)',
-  file: 'packages/viewer/src/trail/render-detail.ts',
+const BLICK: CatalogOrigin = {
+  product: '실행 흐름 뷰어 (blick)',
+  file: 'packages/viewer/src/blick/render-detail.ts',
 };
 const DOCS_SAMPLE: CatalogOrigin = {
   product: '문서 사이트 견본',
@@ -1116,7 +1116,7 @@ export const COMPONENTS: ComponentEntry[] = [
       '사람 판단 대기(data-tone="warning")',
       '실패(data-tone="danger")',
     ],
-    origins: [TRAIL, DOCS_SAMPLE],
+    origins: [BLICK, DOCS_SAMPLE],
   },
   {
     id: 'task-row',
@@ -1127,7 +1127,7 @@ export const COMPONENTS: ComponentEntry[] = [
     css: TASK_ROW_CSS,
     states: ['default', 'focus'],
     variants: ['기본', '진행 중(data-state="active")'],
-    origins: [TRAIL, DOCS_SAMPLE],
+    origins: [BLICK, DOCS_SAMPLE],
   },
   {
     id: 'ago',
@@ -1137,7 +1137,7 @@ export const COMPONENTS: ComponentEntry[] = [
     css: AGO_CSS,
     states: ['default'],
     variants: [],
-    origins: [TRAIL, DOCS_SAMPLE],
+    origins: [BLICK, DOCS_SAMPLE],
   },
 ];
 

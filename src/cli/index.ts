@@ -115,7 +115,7 @@ import {
   lensNotesCommand,
   lensPanelsCommand,
 } from './commands/lens.js';
-import { trailCommand } from './commands/trail.js';
+import { blickCommand } from './commands/blick.js';
 import { getVersion } from '#core/core/version.js';
 import {
   prCheckoutCommand,
@@ -552,12 +552,12 @@ export function createCli(): Command {
     .action((o) => peerRelayCommand(o));
 
   program
-    .command('trail')
+    .command('blick')
     .description('interview, spec, execute 흐름을 읽는 읽기 전용 뷰어 (~/.gestalt/events.db)')
     .option('--out <file>', '서버 없이 열리는 HTML 파일로 뽑는다')
     .option('--all', '현재 레포로 좁히지 않고 모든 세션을 보인다')
     .option('--port <port>', '서버 포트. 비우면 7931부터 빈 포트를 찾는다')
-    .action((o) => trailCommand(o));
+    .action((o) => blickCommand(o));
 
   const lens = program
     .command('lens')

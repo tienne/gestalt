@@ -7,7 +7,7 @@ import type {
   Spec,
 } from '#core/core/types.js';
 import type { SpecRecord } from '#engine/spec/repository.js';
-import type { TrailData } from '#viewer/trail/store.js';
+import type { BlickData } from '#viewer/blick/store.js';
 
 export const NOW = Date.parse('2026-12-05T12:00:00.000Z');
 export const minutesAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
@@ -139,7 +139,7 @@ export function makeExecute(
   } as ExecuteSession;
 }
 
-export function emptyData(): TrailData {
+export function emptyData(): BlickData {
   return { executes: [], interviews: [], specs: [], activity: {} };
 }
 

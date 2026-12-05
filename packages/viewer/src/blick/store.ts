@@ -7,8 +7,8 @@ import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { InterviewSessionRepository } from '#engine/interview/repository.js';
 import { listSpecRecords, type SpecRecord } from '#engine/spec/repository.js';
 
-/** trail이 읽는 db. GESTALT_HOME을 따르고 레포 안 .gestalt/events.db는 보지 않는다 */
-export function trailDbPath(): string {
+/** blick이 읽는 db. GESTALT_HOME을 따르고 레포 안 .gestalt/events.db는 보지 않는다 */
+export function blickDbPath(): string {
   return gestaltPath('events.db');
 }
 
@@ -16,7 +16,7 @@ export function trailDbPath(): string {
  * db를 읽기 전용으로 연다. 파일이 없으면 만들지 않고 null을 돌려준다.
  * 읽기 전용 연결이라 디렉토리 생성과 WAL 전환, 테이블 생성이 일어나지 않는다
  */
-export function openTrailStore(dbPath: string = trailDbPath()): EventStore | null {
+export function openBlickStore(dbPath: string = blickDbPath()): EventStore | null {
   if (!existsSync(dbPath)) return null;
   return new EventStore(dbPath, { readOnly: true });
 }
@@ -29,7 +29,7 @@ export interface ExecuteActivity {
   taskGeneration: Record<string, number>;
 }
 
-export interface TrailData {
+export interface BlickData {
   executes: ExecuteSession[];
   interviews: InterviewSession[];
   specs: SpecRecord[];
@@ -37,12 +37,12 @@ export interface TrailData {
   activity?: Record<string, ExecuteActivity>;
 }
 
-export function emptyTrailData(): TrailData {
+export function emptyBlickData(): BlickData {
   return { executes: [], interviews: [], specs: [], activity: {} };
 }
 
 /** engine의 복원 경로로 세 종류 세션을 전부 읽는다 */
-export function loadTrailData(store: EventStore): TrailData {
+export function loadBlickData(store: EventStore): BlickData {
   return {
     executes: new ExecuteSessionRepository(store).reconstructAll(),
     interviews: new InterviewSessionRepository(store).reconstructAll(),

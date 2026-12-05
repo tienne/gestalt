@@ -12,8 +12,8 @@
 
 - 스크립트(`DIALOG_JS`, `POPOVER_JS`, `AGO_JS`)는 클래스를 읽지 않는다. `.ui-` 선택자와 `classList`, `className`을 쓰지 않고 data 속성과 ARIA 속성으로 요소를 찾는다.
 - 열림 상태는 브라우저 기본 기능이 들고 있다. `dialog[open]`과 `details[open]`이 바뀌면 같은 요소의 `data-state`를 `open`이나 `closed`로, `aria-pressed`가 바뀌면 `on`이나 `off`로 맞춘다. 이 맞추기는 `DIALOG_JS`나 `POPOVER_JS`를 실은 화면에서만 스크립트가 한다. 그 밖의 화면에서는 `open`, `closed`, `on`, `off`가 처음 값에 머문다. 그래서 `ui/css.ts`는 이 네 값을 선택자로 쓰지 않고 눌림과 열림을 ARIA와 `[open]`으로 고른다.
-- 기능 그룹 화면은 조각에 자기 클래스(`trail-pill`, `zoom-close` 등)를 더 붙여 위치나 크기를 고친다. 이 클래스는 약속 밖이라 스크립트와 `ui/css.ts`가 읽지 않는다.
-- `ui/css.ts`는 scope를 `:where()`에 넣어 `:where([data-scope="dialog"])[data-part="content"]` 꼴로 쓴다. 기본 규칙의 우선순위는 클래스 하나와 같다. 그래서 기능 그룹이 자기 클래스 하나로 위치나 크기를 고치는 규칙이 전처럼 이긴다. `(0,1,0)`인 것은 기본 규칙뿐이다. `:hover`, `[aria-pressed="true"]`, `[aria-disabled="true"]`, `:disabled`, 조용한 버튼의 `:not([aria-pressed="true"])`는 `:where()` 밖에 조건이 더 붙어 클래스 하나보다 높다. 기능 그룹이 상태 모양을 바꾸려면 `.trail-chip[aria-pressed="true"]`처럼 자기 클래스에 같은 상태를 붙여 `UI_CSS` 뒤에 싣는다. 기능 그룹 CSS가 조각을 고를 때도 `.trail-cam [data-scope="button"]`처럼 자기 클래스 하나에 data 속성 하나를 붙인다.
+- 기능 그룹 화면은 조각에 자기 클래스(`blick-pill`, `zoom-close` 등)를 더 붙여 위치나 크기를 고친다. 이 클래스는 약속 밖이라 스크립트와 `ui/css.ts`가 읽지 않는다.
+- `ui/css.ts`는 scope를 `:where()`에 넣어 `:where([data-scope="dialog"])[data-part="content"]` 꼴로 쓴다. 기본 규칙의 우선순위는 클래스 하나와 같다. 그래서 기능 그룹이 자기 클래스 하나로 위치나 크기를 고치는 규칙이 전처럼 이긴다. `(0,1,0)`인 것은 기본 규칙뿐이다. `:hover`, `[aria-pressed="true"]`, `[aria-disabled="true"]`, `:disabled`, 조용한 버튼의 `:not([aria-pressed="true"])`는 `:where()` 밖에 조건이 더 붙어 클래스 하나보다 높다. 기능 그룹이 상태 모양을 바꾸려면 `.blick-chip[aria-pressed="true"]`처럼 자기 클래스에 같은 상태를 붙여 `UI_CSS` 뒤에 싣는다. 기능 그룹 CSS가 조각을 고를 때도 `.blick-cam [data-scope="button"]`처럼 자기 클래스 하나에 data 속성 하나를 붙인다.
 
 ## 스킨 토큰
 
