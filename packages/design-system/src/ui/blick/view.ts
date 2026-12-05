@@ -14,7 +14,7 @@ export const PHASES = [
   { key: 'V', name: 'Evolve' },
 ] as const;
 
-/** 행이나 상세를 시작한 자리. core의 SessionOrigin과 같은 모양이다 */
+/** 행이나 상세를 시작한 자리. core의 SessionOrigin과 같은 모양인지는 viewer의 list-model.ts가 typecheck로 지킨다 */
 export interface BlickOrigin {
   /** 메인 체크아웃 경로. 같은 레포의 워크트리끼리 같다 */
   repoRoot?: string;

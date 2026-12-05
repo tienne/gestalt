@@ -9,6 +9,7 @@ import { pipelineRole, stateOf } from '#design-system/ui/blick/status.js';
 import {
   FILTERS,
   type BlickList,
+  type BlickOrigin,
   type BlickRow,
   type FilterKey,
   type GroupKey,
@@ -27,6 +28,12 @@ export {
   type PhaseMark,
   type RowKind,
 } from '#design-system/ui/blick/view.js';
+
+// design-system은 core 타입을 못 불러 BlickOrigin을 따로 정의한다. 둘 다 선택 필드뿐이라
+// 서로 대입되는지만 보면 한쪽에 필드가 늘어도 통과하므로 두 타입이 똑같은지 여기서 본다
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+void (true satisfies Same<BlickOrigin, SessionOrigin>);
 
 export interface BuildListOptions {
   /** 현재 레포. 주면 이 레포 행만 남긴다. 레포를 모르는 행은 숨긴다 */
