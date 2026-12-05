@@ -204,6 +204,52 @@ describe('캔버스 카메라', () => {
     expect(v.cam()).toEqual(settled);
   });
 
+  it('갱신 뒤 초점을 되돌릴 때는 카메라를 옮기지 않고 따라가기를 유지한다', () => {
+    const v = open(page({ ...emptyData(), executes: [execute(['t1', 't2'], ['t3'])] }));
+    // 갱신마다 캔버스가 새로 그려지므로 크기를 원형에 걸어 둔다
+    const proto = v.window.HTMLElement.prototype;
+    for (const [name, value] of [
+      ['clientWidth', 320],
+      ['clientHeight', 200],
+    ] as const) {
+      Object.defineProperty(proto, name, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('trail-canvas') ? value : 0;
+        },
+      });
+    }
+    // happy-dom 창끼리 원형을 같이 써서 끝나면 지운다. 안 지우면 다음 테스트의 캔버스 크기가 바뀐다
+    try {
+      v.go('#s/ex-1');
+      const outside = () => {
+        const c = v.cam()!;
+        return [...v.doc.querySelectorAll<HTMLElement>('#trail-detail .trail-card')].find(
+          (card) => {
+            const l = c.x + parseFloat(card.style.left) * c.z;
+            const t = c.y + parseFloat(card.style.top) * c.z;
+            return l < 0 || t < 0 || l + CARD_W * c.z > 320 || t + CARD_H * c.z > 200;
+          },
+        );
+      };
+      const card = outside()!;
+      expect(card).toBeDefined();
+      const group = card.getAttribute('data-group');
+      card.querySelector<HTMLElement>('[data-toggle]')!.focus();
+      v.press('fit');
+      expect(v.canvas().getAttribute('data-follow')).toBe('true');
+      const settled = v.cam();
+
+      v.T.showDetail('ex-1', true);
+      expect(v.doc.activeElement!.closest('[data-group]')!.getAttribute('data-group')).toBe(group);
+      expect(v.canvas().getAttribute('data-follow')).toBe('true');
+      expect(v.cam()).toEqual(settled);
+    } finally {
+      delete (proto as { clientWidth?: number }).clientWidth;
+      delete (proto as { clientHeight?: number }).clientHeight;
+    }
+  });
+
   it('끌면 따라가기를 멈추고 갱신이 와도 그 자리를 지킨다', () => {
     const v = open(page({ ...emptyData(), executes: [execute(['t1', 't2'], ['t3'])] }));
     v.go('#s/ex-1');

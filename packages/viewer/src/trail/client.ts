@@ -64,7 +64,8 @@ function put(view,k){
   for(i=0;i<cards.length;i++){var g=cards[i].getAttribute('data-group'),l=cards[i].querySelector('.trail-tasks');if(l&&k.tasks[g])l.scrollTop=k.tasks[g];if(k.focus&&k.focus.group===g)el=cards[i].querySelector('[data-toggle]');}
   if(k.focus&&k.focus.back)el=view.querySelector('[data-back]');
   if(k.focus&&k.focus.canvas)el=view.querySelector('.trail-canvas');
-  if(el&&el.focus)el.focus({preventScroll:true});
+  // 되돌리는 초점이라 카메라가 따라 옮기면 안 된다. focusin이 이 표시를 보고 건너뛴다
+  if(el&&el.focus){T.restoring=true;try{el.focus({preventScroll:true});}finally{T.restoring=false;}}
 }
 function paint(id,refresh,focusBack,res){
   var list=document.getElementById('trail-list'),view=document.getElementById('trail-detail');if(!view)return;
@@ -281,6 +282,7 @@ document.addEventListener('keydown',function(e){
 });
 // 화면 밖 카드에 Tab으로 닿으면 브라우저가 캔버스를 직접 스크롤해 카메라와 어긋난다. 뷰 밖일 때만 카메라로 가운데로 옮긴다
 document.addEventListener('focusin',function(e){
+  if(T.restoring)return;
   var t=e.target;if(!t||!t.closest)return;var card=t.closest('#trail-detail .trail-card');var p=parts();if(!card||!p||!p.canvas.contains(card))return;
   p.canvas.scrollLeft=0;p.canvas.scrollTop=0;
   var st=state()||target(p),v=size(p.canvas);
