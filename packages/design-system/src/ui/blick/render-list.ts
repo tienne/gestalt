@@ -128,7 +128,7 @@ export function renderListSection(list: BlickList, opts: ListSectionOptions = {}
         g.key === 'running' ? '<span class="vs-activity" aria-hidden="true"></span>' : '';
       return (
         `<tbody class="blick-group" data-group="${esc(g.key)}">` +
-        `<tr class="blick-group-head"><th colspan="${LIST_COLUMNS.length}" scope="rowgroup">${spinner}${esc(g.label)}<span class="blick-count">${g.rows.length}</span></th></tr>` +
+        `<tr class="blick-group-head"><th colspan="${LIST_COLUMNS.length}" scope="rowgroup">${spinner}${esc(g.label)} <span class="blick-count">${g.rows.length}</span></th></tr>` +
         g.rows.map(renderListRow).join('') +
         '</tbody>'
       );

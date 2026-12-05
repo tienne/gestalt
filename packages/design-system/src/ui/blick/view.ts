@@ -143,10 +143,10 @@ export interface DetailActivity {
   scoreRole: StatusRole;
 }
 
-/** 단계 세부의 한 줄. 둘 다 세션이 남긴 바깥 텍스트라 그릴 때 이스케이프한다 */
+/** 단계 세부의 한 줄. 세션이 남긴 글을 그대로 받으므로 그릴 때 이스케이프한다 */
 export interface StageQa {
   question: string;
-  /** 답을 안 받은 질문이면 비어 있다 */
+  /** 답을 안 받았거나 답이 공백뿐이면 비어 있다 */
   answer?: string;
 }
 

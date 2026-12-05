@@ -6,7 +6,12 @@ import {
   renderListSection,
   renderOrderLink,
 } from '#design-system/ui/blick/render-list.js';
-import { interviewStage, renderStageQa, specStage } from '#design-system/ui/blick/stage.js';
+import {
+  interviewStage,
+  renderStageQa,
+  selectStages,
+  specStage,
+} from '#design-system/ui/blick/stage.js';
 import { openWithBlickScripts, showDetail } from './camera-keyboard.js';
 import { sampleDetail, sampleList } from './fixtures.js';
 
@@ -17,12 +22,13 @@ function parse(html: string) {
 }
 
 describe('단계 세부 조각', () => {
-  it('인터뷰 라운드를 순서대로 모두 옮기고 답을 안 받은 질문은 답을 비운다', () => {
+  it('인터뷰 라운드를 순서대로 모두 옮기고 답을 안 받았거나 공백뿐인 질문은 답을 비운다', () => {
     const stage = interviewStage({
       rounds: [
         { question: '첫 질문', userResponse: '첫 답' },
         { question: '둘째 질문', userResponse: null },
         { question: '셋째 질문', userResponse: '' },
+        { question: '넷째 질문', userResponse: ' \n ' },
       ],
     });
     expect(stage).toEqual({
@@ -30,7 +36,8 @@ describe('단계 세부 조각', () => {
       items: [
         { question: '첫 질문', answer: '첫 답' },
         { question: '둘째 질문' },
-        { question: '셋째 질문', answer: '' },
+        { question: '셋째 질문' },
+        { question: '넷째 질문' },
       ],
     });
   });
@@ -49,6 +56,17 @@ describe('단계 세부 조각', () => {
     ]);
   });
 
+  it('텍스트 입력 스펙은 인터뷰 단계를 빼고 스펙까지 못 간 행은 스펙 단계를 뺀다', () => {
+    const interview = { rounds: [{ question: '질문', userResponse: '답' }] };
+    const spec = { goal: '목표 글', constraints: [], acceptanceCriteria: [] };
+    const keys = (textInput: boolean, specReached: boolean) =>
+      selectStages({ textInput, specReached, interview, spec }).map((s) => s.key);
+    expect(keys(false, true)).toEqual(['interview', 'spec']);
+    expect(keys(false, false)).toEqual(['interview']);
+    expect(keys(true, true)).toEqual(['spec']);
+    expect(keys(true, false)).toEqual([]);
+  });
+
   it('출처를 못 찾으면 items가 null이고 모름으로 그린다. 빈 목록은 모름과 다르게 그린다', () => {
     expect(interviewStage(undefined)).toEqual({ key: 'interview', items: null });
     expect(specStage(undefined)).toEqual({ key: 'spec', items: null });
@@ -59,7 +77,7 @@ describe('단계 세부 조각', () => {
     expect(empty.querySelector('.blick-qa-none')!.textContent).toBe('기록된 질문이 없어요.');
   });
 
-  it('질문 답변의 원시 HTML은 태그로 살아나지 않고 글자 그대로 보인다', () => {
+  it('질문 답변의 원시 HTML은 태그로 해석하지 않고 글자 그대로 보인다', () => {
     const raw = '<script>alert(1)</script><img src=x onerror="alert(2)">';
     const doc = parse(
       renderStageQa({ key: 'interview', items: [{ question: raw, answer: `${raw}\n둘째 줄` }] }),
@@ -68,6 +86,20 @@ describe('단계 세부 조각', () => {
     expect(doc.querySelector('img')).toBeNull();
     expect(doc.querySelector('.blick-qa-q')!.textContent).toBe(raw);
     expect(doc.querySelector('.blick-qa-a')!.textContent).toBe(`${raw}\n둘째 줄`);
+  });
+
+  it('질문은 dt, 답은 dd로 짝지어 그린다', () => {
+    const doc = parse(
+      renderStageQa({
+        key: 'interview',
+        items: [{ question: '질문', answer: '답' }, { question: '빈 질문' }],
+      }),
+    );
+    const pairs = [...doc.querySelectorAll('dl.blick-qa > div')];
+    expect(pairs.map((p) => [...p.children].map((c) => c.tagName))).toEqual([
+      ['DT', 'DD'],
+      ['DT', 'DD'],
+    ]);
   });
 
   it('상세는 단계 띠 아래에 단계 세부를 접어 두고 펼치면 질문 답변이 전부 있다', () => {
@@ -86,6 +118,8 @@ describe('단계 세부 조각', () => {
     ]);
     expect(interview.querySelector('.blick-qa-a.is-empty')!.textContent).toBe('답 없음');
     expect(interview.querySelector('summary .blick-count')!.textContent).toBe('2');
+    expect(interview.querySelector('summary')!.textContent).toBe('Interview 질문 답변 2');
+    expect(boxes[1]!.querySelector('summary')!.textContent).toMatch(/^Spec 목표, 제약, AC \d+$/);
   });
 
   it('실을 단계가 없으면 단계 세부 줄을 그리지 않는다', () => {
