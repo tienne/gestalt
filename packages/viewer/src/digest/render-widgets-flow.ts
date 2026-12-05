@@ -419,7 +419,7 @@ path.w-gone{stroke-dasharray:3 3}
 .wc{border-collapse:collapse;font-size:.86em;min-width:100%}
 .wc th,.wc td{border:1px solid var(--line);padding:4px 6px;text-align:center;vertical-align:middle}
 .wc thead th{color:var(--muted);font-weight:590}
-.wc-span{display:block;background:var(--chip);border-radius:var(--gestalt-radius-card);padding:2px 6px}
+.wc-span{display:block;background:var(--chip);border:1px solid var(--line);border-radius:var(--gestalt-radius-card);padding:2px 6px}
 .wc-at{background:none;border:1px solid var(--gestalt-color-line-strong)}
 .wc-release{background:var(--fg);color:var(--bg)}
 .wc-warn{background:color-mix(in srgb, var(--gestalt-color-danger-text) 22%, transparent)}
