@@ -13,7 +13,12 @@ import { UI_CSS } from '#design-system/ui/css.js';
 import { AGO_JS } from '#design-system/ui/script.js';
 import { createHash } from 'node:crypto';
 import { BLICK_CSS } from '#design-system/ui/blick/css.js';
-import { BLICK_CAMERA_JS, BLICK_DETAIL_JS, BLICK_LIST_JS, BLICK_LIVE_JS } from './client.js';
+import {
+  BLICK_CAMERA_JS,
+  BLICK_DETAIL_JS,
+  BLICK_LIST_JS,
+  BLICK_LIVE_JS,
+} from '#design-system/ui/blick/client.js';
 import type { BlickDetail } from './detail-model.js';
 import { esc } from '#design-system/ui/blick/html.js';
 import type { BlickList } from './list-model.js';

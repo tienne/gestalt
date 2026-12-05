@@ -9,7 +9,7 @@ import { buildBlickList } from '#viewer/blick/list-model.js';
 import { renderBlickPage } from '#viewer/blick/page.js';
 import { renderDetail } from '#design-system/ui/blick/render-detail.js';
 import { BLICK_CSS } from '#design-system/ui/blick/css.js';
-import { BLICK_DETAIL_JS, BLICK_LIST_JS } from '#viewer/blick/client.js';
+import { BLICK_DETAIL_JS, BLICK_LIST_JS } from '#design-system/ui/blick/client.js';
 import type { BlickData } from '#viewer/blick/store.js';
 import {
   NOW,

@@ -11,7 +11,7 @@ import {
   BLICK_LIST_JS,
   BLICK_LIVE_JS,
   BLICK_POLL_MS,
-} from '#viewer/blick/client.js';
+} from '#design-system/ui/blick/client.js';
 import type { BlickData } from '#viewer/blick/store.js';
 import {
   NOW,

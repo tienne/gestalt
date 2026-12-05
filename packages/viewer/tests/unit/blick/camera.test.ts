@@ -12,7 +12,7 @@ import {
   BLICK_DETAIL_JS,
   BLICK_LIST_JS,
   BLICK_PAN_PX,
-} from '#viewer/blick/client.js';
+} from '#design-system/ui/blick/client.js';
 import type { BlickData } from '#viewer/blick/store.js';
 import { NOW, REPO_A, emptyData, makeExecute, makeSpec, threeGroupPlan } from './fixtures.js';
 
