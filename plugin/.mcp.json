@@ -2,7 +2,7 @@
   "mcpServers": {
     "gestalt": {
       "command": "npx",
-      "args": ["-y", "@tienne/gestalt@0.173.2", "serve"],
+      "args": ["-y", "@tienne/gestalt@0.174.0", "serve"],
       "startup_timeout_sec": 180,
       "tool_timeout_sec": 900,
       "env": {
