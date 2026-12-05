@@ -100,6 +100,12 @@ export const specInputSchema = guardObject(
       .optional()
       .describe('Template ID to use as base (rest-api, react-dashboard, cli-tool)'),
     force: z.boolean().optional().default(false),
+    cwd: z
+      .string()
+      .optional()
+      .describe(
+        "Caller's current working directory. Recorded as the spec's origin (repo root, worktree, branch) when the interview has none or for text input. Omitted: the MCP server's process.cwd()",
+      ),
     verbose: z
       .boolean()
       .optional()
@@ -285,7 +291,12 @@ export const executeInputSchema = guardObject(
       .describe(
         'Repo root path for blast-radius based test filtering (optional, requires code-graph.db)',
       ),
-    cwd: z.string().optional().describe('Working directory for rule file creation'),
+    cwd: z
+      .string()
+      .optional()
+      .describe(
+        "Caller's current working directory. Recorded as the session origin (repo root, worktree, branch) at start, and used for active-session, baseline and rule files. Omitted: codeGraphRepoRoot, then the MCP server's process.cwd()",
+      ),
     client: z
       .enum(['claude-code', 'codex', 'both', 'grok'])
       .optional()

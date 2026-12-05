@@ -114,6 +114,24 @@ describe('세션 생성 이벤트의 레포 정보', () => {
     expect(records[0]!.origin).toEqual(expected());
   });
 
+  it('텍스트 입력 스펙은 넘긴 cwd의 레포 정보를 남긴다', () => {
+    const s = spec();
+    const result = new PassthroughSpecGenerator(store).validateAndStoreFromText(
+      {
+        goal: s.goal,
+        constraints: s.constraints,
+        acceptanceCriteria: s.acceptanceCriteria,
+        ontologySchema: s.ontologySchema,
+        gestaltAnalysis: s.gestaltAnalysis,
+      },
+      worktreeDir,
+    );
+    if (!result.ok) throw result.error;
+    const records = listSpecRecords(store);
+    expect(records).toHaveLength(1);
+    expect(records[0]!.origin).toEqual(expected());
+  });
+
   it('레포 정보가 없는 옛 이벤트도 복원되고 origin이 비어 있다', () => {
     const interviewId = randomUUID();
     store.append('interview', interviewId, EventType.INTERVIEW_SESSION_STARTED, {

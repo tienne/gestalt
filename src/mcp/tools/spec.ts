@@ -32,7 +32,7 @@ export async function handleSpec(
       const existing = findExistingSpec(store, { sessionId: session.sessionId });
       if (existing) return JSON.stringify({ status: 'existing', spec: existing });
     }
-    const result = await generator.generate(session, input.force);
+    const result = await generator.generate(session, input.force, input.cwd);
 
     if (!result.ok) {
       return JSON.stringify({ error: result.error.message }, null, 2);
