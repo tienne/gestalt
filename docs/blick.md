@@ -21,7 +21,7 @@ gestalt blick --out blick.html  # 서버 없이 열리는 HTML 한 장으로 뽑
 
 `~/.gestalt/events.db` 하나만 읽는다. `GESTALT_HOME`을 바꾸면 그 아래 `events.db`를 읽는다. 레포 안 `.gestalt/events.db`는 보지 않는다.
 
-MCP 서버를 거치지 않는다. engine의 복원 경로(`reconstruct`, `reconstructAll`)로 세션을 그대로 복원해 화면용 모델로 바꾼다. 세션을 읽어 화면 모양으로 바꾸는 코드와 서버는 `packages/viewer/src/blick/`에 있고 루트 `src/cli/commands/blick.ts`는 인자 해석과 서버 기동만 한다. 화면 모양(`view.ts`)을 받아 HTML을 그리는 조각과 CSS, 브라우저에서 도는 목록과 상세, 갱신, 카메라 스크립트는 `packages/design-system/src/ui/blick/`에 있다. 컨덕터 화면도 같은 조각을 쓸 수 있게 기능 그룹 아래 층으로 내렸다. 조각은 세션 모델을 모르고 화면 모양만 받는다.
+MCP 서버를 거치지 않는다. engine의 복원 경로(`reconstruct`, `reconstructAll`)로 세션을 그대로 복원해 화면용 모델로 바꾼다. 세션을 읽어 화면 모양으로 바꾸는 코드와 서버는 `packages/viewer/src/blick/`에 있고 루트 `src/cli/commands/blick.ts`는 인자 해석과 서버 기동만 한다. `packages/design-system/src/ui/blick/`에는 화면 모양(`view.ts`)을 받아 HTML을 그리는 조각과 CSS가 있다. 브라우저에서 도는 목록, 상세, 갱신, 카메라 스크립트도 여기 있다. 컨덕터 화면도 같은 조각을 쓸 수 있게 기능 그룹 아래 층으로 내렸다. 조각은 세션 모델을 모르고 화면 모양만 받는다.
 
 ### 읽기 전용
 
@@ -80,7 +80,7 @@ events.db에는 Edit이나 Bash 같은 호스트 도구 호출이 남지 않는�
 - 오른쪽 아래 "화면 맞춤" 버튼을 누르면 다시 따라간다. 따라가는 중이면 버튼이 눌린 상태로 보인다.
 - 줌은 40%에서 150% 사이다.
 
-키보드 조작 검사는 `packages/design-system/tests/unit/ui/blick/camera-keyboard.ts`의 `describeCameraKeyboard`에 모아 두었다. 카드 캔버스를 그리는 화면은 페이지를 여는 함수만 넘겨 같은 검사를 돌린다.
+키보드 조작 검사는 `packages/design-system/tests/unit/ui/blick/camera-keyboard.ts`의 `describeCameraKeyboard`에 모아 두었다. 카드 캔버스를 그리는 화면은 페이지를 여는 함수만 넘기고 상세는 같은 파일의 `showDetail(window, id)`로 열어 같은 검사를 돌린다. 카메라 스크립트가 `#blick-detail` 안의 `.blick-canvas`와 `.blick-world`, `.blick-card`를 찾으므로 이 검사를 쓰는 화면은 상세를 같은 id와 클래스로 그려야 한다.
 
 계속 도는 애니메이션은 한 화면에 하나만 둔다. 목록에서는 진행 중 묶음 제목에, 상세에서는 진행 중 카드에(평가 중이면 단계 띠에) 둔다. `prefers-reduced-motion`이면 움직임 없이 상태 글자만 보인다.
 
