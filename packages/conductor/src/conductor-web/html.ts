@@ -109,7 +109,7 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .meta { display:flex; flex-wrap:wrap; gap:var(--gestalt-gap-inline) 16px; color:var(--muted); margin-bottom:20px; }
 ${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}
 /* 목록은 실시간 갱신이 #blick-list째 갈아 끼운다. 세로 스크롤은 그 바깥 .orders가 맡아야 갈아 끼워도 위치가 남는다 */
-.orders { overflow:auto; flex:1; padding:0 10px 10px; }
+.orders { overflow:auto; flex:1; padding:0 10px 10px; scroll-padding-top:calc(var(--gestalt-space-4) + var(--gestalt-space-2) + 1.6 * var(--gestalt-text-caption) + var(--gestalt-stroke-thin)); }
 .orders .blick-group-head th { position:sticky; top:0; z-index:1; background:var(--side); }
 .orders .blick-link { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .orders .blick-row.sel .blick-c-icon { box-shadow:var(--mark); }
@@ -270,7 +270,7 @@ function groupOf(tr, mode) {
   if (mode === 'repo') return tr.getAttribute('data-repo') || '';
   if (mode === 'date') return stamp(tr.getAttribute('data-updated')).slice(0, 10);
   if (mode === 'status') return tr.getAttribute('data-status') || '';
-  if (mode === 'ticket') return tr.getAttribute('data-issue') || tr.getAttribute('data-pr') || '티켓 없음';
+  if (mode === 'ticket') return tr.getAttribute('data-issue') || tr.getAttribute('data-pr') || '';
   return '';
 }
 function bucketLabel(k) {
@@ -278,7 +278,7 @@ function bucketLabel(k) {
   return k;
 }
 // 값이 없는 행은 추정해 채우지 않고 없다고 보이게 묶는다. 키는 빈 값 그대로 둬서 다른 묶음과 섞이지 않는다
-var EMPTY_GROUP = { repo: '레포 없음', date: '날짜 없음', status: '모름' };
+var EMPTY_GROUP = { repo: '레포 없음', ticket: '티켓 없음', date: '날짜 없음', status: '모름' };
 function groupLabel(mode, k) {
   if (mode === 'state') return bucketLabel(k);
   return k || EMPTY_GROUP[mode] || '모름';

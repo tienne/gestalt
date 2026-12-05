@@ -209,7 +209,7 @@ describe('browse 목록', () => {
       'acme/app 2',
     );
     choose('f-group', 'ticket');
-    expect(groups()).toEqual(['ticket:티켓 없음', 'ticket:ACME-1']);
+    expect(groups()).toEqual(['ticket:', 'ticket:ACME-1']);
     choose('f-group', 'date');
     expect(groups()).toEqual([
       'date:2026-11-04',
@@ -239,6 +239,10 @@ describe('browse 목록', () => {
     expect(groups()).toContain('repo:');
     expect(doc.querySelector('#blick-list tbody[data-group="repo:"] th')!.textContent).toBe(
       '레포 없음 1',
+    );
+    choose('f-group', 'ticket');
+    expect(doc.querySelector('#blick-list tbody[data-group="ticket:"] th')!.textContent).toMatch(
+      /^티켓 없음 \d+$/,
     );
     doc.querySelector('#blick-list tr[data-id="ord-run"]')!.setAttribute('data-status', '');
     choose('f-group', 'status');
