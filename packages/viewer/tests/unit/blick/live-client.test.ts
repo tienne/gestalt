@@ -290,6 +290,36 @@ describe('실시간 갱신 클라이언트', () => {
     expect(asked.filter((u) => u.startsWith('api/detail/'))).toEqual(['api/detail/ex-1']);
   });
 
+  it('목록 조각이 직전과 같으면 목록은 그대로 두고 바뀐 상세만 다시 받는다', async () => {
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1'])]), 's2');
+    const again = { ...next.parts, stamp: 's3', hashes: { 'ex-1': 'changed' } };
+    const { doc, T, go, asked } = open(
+      first.page,
+      [
+        { status: 200, body: next.parts },
+        { status: 200, body: again },
+      ],
+      next,
+    );
+    go('#s/ex-1');
+    await settle();
+    await T.poll();
+    await settle();
+    const list = doc.getElementById('blick-list');
+    const detail = doc.querySelector('#blick-detail .blick-detail');
+    await T.poll();
+    await settle();
+    expect(doc.getElementById('blick-list')).toBe(list);
+    expect(doc.querySelector('#blick-detail .blick-detail')).not.toBe(detail);
+    expect(asked.filter((u) => u.startsWith('api/detail/'))).toEqual([
+      'api/detail/ex-1',
+      'api/detail/ex-1',
+    ]);
+    await T.poll();
+    expect(asked.at(-1)).toBe('api/view?since=s3');
+  });
+
   it('보던 상세를 새 데이터로 다시 그리고 펼친 카드와 스크롤을 유지한다', async () => {
     const first = view(dataWith([running('ex-1', [])]), 's1');
     const next = view(dataWith([running('ex-1', ['t1', 't2'])]), 's2');

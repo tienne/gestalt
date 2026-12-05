@@ -142,6 +142,8 @@ export const BLICK_LIVE_JS = `(function(){
 var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
 var body=document.body;if(!body||!body.hasAttribute('data-blick-live')||typeof fetch!=='function')return;
 var stamp=body.getAttribute('data-blick-stamp')||'',busy=false;
+// 직전에 받은 목록 조각. 트랜스크립트처럼 상세만 바뀐 갱신은 목록이 글자 하나 다르지 않아서 갈아 끼우지 않는다
+var lastList=null;
 function req(url,read){
   var ac=typeof AbortController==='function'?new AbortController():null,timer=0,opts={cache:'no-store'};
   if(ac){opts.signal=ac.signal;timer=setTimeout(function(){ac.abort();},${BLICK_FETCH_TIMEOUT_MS});}
@@ -184,12 +186,15 @@ T.applyView=function(v){
   if(!v||typeof v.stamp!=='string')return;
   // 끄는 중에 상세를 갈아 끼우면 캔버스가 바뀌어 드래그가 끊긴다. 놓을 때 카메라가 미뤄 둔 걸 한 번 적용한다
   if(T.dragging){T.deferred=v;return;}
-  stamp=v.stamp;T.hashes=v.hashes||{};var k=focusKey();
+  stamp=v.stamp;T.hashes=v.hashes||{};
   for(var m in T.missing)if(m!==T.current)delete T.missing[m];
-  var old=document.getElementById('blick-list'),box=document.createElement('div');box.innerHTML=v.list;
-  var fresh=box.firstElementChild,ow=old&&old.querySelector('.blick-table-wrap'),sx=ow?ow.scrollLeft:0;
-  if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
-  if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
+  var same=typeof v.list==='string'&&v.list===lastList,k=same?null:focusKey();lastList=v.list;
+  if(!same){
+    var old=document.getElementById('blick-list'),box=document.createElement('div');box.innerHTML=v.list;
+    var fresh=box.firstElementChild,ow=old&&old.querySelector('.blick-table-wrap'),sx=ow?ow.scrollLeft:0;
+    if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
+    if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
+  }
   // 보던 상세가 그대로면 다시 그리지 않는다. 카드를 새로 만들면 드래그나 줌 도중 한 프레임 깜박인다
   if(T.current&&typeof T.showDetail==='function'&&T.staleDetail(T.current))T.showDetail(T.current,true);
   restore(k);
