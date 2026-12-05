@@ -584,7 +584,7 @@ describe('viewer-js', () => {
     expect(html).toContain('data-theme-set="auto"');
     expect(html).toContain('<select id="theme-bg" data-scope="field" data-part="root">');
     expect(html).toContain('<select id="theme-accent" data-scope="field" data-part="root">');
-    expect(html).toMatch(/:root\{color-scheme:light;--gestalt-color-background:/);
+    expect(html).toMatch(/:root\{color-scheme:light;--gestalt-color-surface-0:/);
   });
 });
 
