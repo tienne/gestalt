@@ -18,7 +18,9 @@ import {
   type DetailEdge,
   type DetailTask,
   type FileNode,
+  type StageDetail,
 } from '#design-system/ui/blick/view.js';
+import { interviewStage, specStage } from '#design-system/ui/blick/stage.js';
 import type { ExecuteActivity, BlickData } from './store.js';
 
 export {
@@ -181,6 +183,9 @@ export function buildExecuteDetail(
       mark: textInput && i === 0 ? '' : marks[i]!,
       metric: metrics[i]!,
     })),
+    stages: textInput
+      ? [specStage(execute.spec)]
+      : [interviewStage(interview), specStage(execute.spec)],
     cards,
     edges: groupEdges(groups, taskById, groupOfTask),
     files,
@@ -225,6 +230,7 @@ function buildSummaryDetail(
       mark: row.phases[i]!,
       metric: metrics[i]!,
     })),
+    stages: summaryStages(row, spec, interview, textInput),
     cards: [],
     edges: [],
     files: [],
@@ -240,6 +246,18 @@ function buildSummaryDetail(
     width: 0,
     height: 0,
   };
+}
+
+/** 인터뷰만 있는 행은 스펙 단계가 아직 안 왔다. 텍스트 입력으로 만든 스펙은 인터뷰 단계를 건너뛴다 */
+function summaryStages(
+  row: BlickRow,
+  spec: SpecRecord | undefined,
+  interview: InterviewSession | undefined,
+  textInput: boolean,
+): StageDetail[] {
+  const stages: StageDetail[] = textInput ? [] : [interviewStage(interview)];
+  if (row.kind !== 'interview') stages.push(specStage(spec?.spec));
+  return stages;
 }
 
 function cardState(tasks: DetailTask[], live: boolean): BlickState {
