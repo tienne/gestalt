@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
 import { EventStore } from '#core/events/store.js';
@@ -347,21 +347,18 @@ export interface BrowseOptions {
  * 루트가 없으면(지운 워커 워크트리) 위로 올라가지 않는다. 올라가면 상관없는 바깥 레포의 db를 잡는다.
  * commondir이 있으면 워크트리 자리라 gitdir이 공용 디렉토리의 worktrees 아래일 때만 믿는다.
  * commondir이 없는 .git 파일(서브모듈, --separate-git-dir)은 rev-parse처럼 gitdir을 그대로 쓴다.
- * worktreeOnly는 워커가 고칠 수 있는 워크트리를 루트로 받을 때 켠다. .git 파일 하나로 다른 레포의
- * reviews.db를 가리키지 못하게, 루트 바로 아래의 .git 파일만 보고 commondir이 있어야 하며
- * 공용 디렉토리의 worktrees/<이름>/gitdir이 그 .git 파일을 되가리킬 때만 믿는다
+ * worktreeOnly는 워커가 고칠 수 있는 워크트리를 루트로 받을 때 켠다. 믿는 조건은 worktreeGit에 있다
  */
 export function commonGitDir(root: string, opts: { worktreeOnly?: boolean } = {}): string | null {
-  const worktreeOnly = opts.worktreeOnly === true;
+  if (opts.worktreeOnly === true) return worktreeGit(root)?.common ?? null;
   try {
     let dir = resolve(root);
     if (!existsSync(dir)) return null;
     for (;;) {
       const dotGit = join(dir, '.git');
       const st = statSync(dotGit, { throwIfNoEntry: false });
-      if (st?.isDirectory()) return worktreeOnly ? null : realpathSync(dotGit);
-      if (st?.isFile()) return commonOfGitFile(dotGit, worktreeOnly);
-      if (worktreeOnly) return null;
+      if (st?.isDirectory()) return realpathSync(dotGit);
+      if (st?.isFile()) return commonOfGitFile(dotGit);
       const parent = dirname(dir);
       if (parent === dir) return null;
       dir = parent;
@@ -371,36 +368,62 @@ export function commonGitDir(root: string, opts: { worktreeOnly?: boolean } = {}
   }
 }
 
-function commonOfGitFile(dotGit: string, worktreeOnly: boolean): string | null {
+function commonOfGitFile(dotGit: string): string | null {
   const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
   if (!m) return null;
   const gitdir = realpathSync(resolve(dirname(dotGit), m[1]!.trim()));
   const commondir = join(gitdir, 'commondir');
-  if (!existsSync(commondir)) return worktreeOnly ? null : gitdir;
+  if (!existsSync(commondir)) return gitdir;
   const common = realpathSync(resolve(gitdir, readFileSync(commondir, 'utf8').trim()));
-  if (!gitdir.startsWith(join(common, 'worktrees') + sep)) return null;
-  if (!worktreeOnly) return common;
-  const back = join(gitdir, 'gitdir');
-  if (!existsSync(back)) return null;
-  const target = realpathSync(resolve(gitdir, readFileSync(back, 'utf8').trim()));
-  return target === realpathSync(dotGit) ? common : null;
+  return gitdir.startsWith(join(common, 'worktrees') + sep) ? common : null;
+}
+
+/**
+ * 워커 워크트리 루트의 gitdir과 공용 git 디렉토리. 워커가 .git 파일 하나로 다른 레포의 reviews.db를
+ * 가리키지 못하게 아래를 다 만족할 때만 돌려준다.
+ * 루트 바로 아래 .git이 심링크가 아닌 일반 파일이다. 심링크를 따라가면 다른 레포 워크트리의 .git 파일을
+ * 제 것처럼 쓰게 된다. gitdir 아래에 commondir과 gitdir(역참조) 파일이 있고 gitdir이 공용 디렉토리의
+ * worktrees 아래다. 역참조가 이 루트 자리의 .git을 가리킨다
+ */
+function worktreeGit(root: string): { gitdir: string; common: string } | null {
+  try {
+    const dir = resolve(root);
+    const dotGit = join(dir, '.git');
+    if (!lstatSync(dotGit, { throwIfNoEntry: false })?.isFile()) return null;
+    const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
+    if (!m) return null;
+    const gitdir = realpathSync(resolve(dir, m[1]!.trim()));
+    const commondir = join(gitdir, 'commondir');
+    const back = join(gitdir, 'gitdir');
+    if (!existsSync(commondir) || !existsSync(back)) return null;
+    const common = realpathSync(resolve(gitdir, readFileSync(commondir, 'utf8').trim()));
+    if (!gitdir.startsWith(join(common, 'worktrees') + sep)) return null;
+    const target = realpathSync(resolve(gitdir, readFileSync(back, 'utf8').trim()));
+    // git은 역참조에 실경로를 적는다. 루트를 /tmp 같은 링크 경로로 받아도 맞도록 루트 쪽도 실경로로 바꾼다
+    return target === join(realpathSync(dir), '.git') ? { gitdir, common } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 로컬 PR의 reviews.db 경로. local-pr의 reviewsDbPath와 같은 자리를 git 없이 구한다 */
-function reviewsDbOf(root: string, worktreeOnly: boolean): string | null {
-  const common = commonGitDir(root, { worktreeOnly });
-  return common ? join(common, '..', '.gestalt', 'reviews.db') : null;
+function reviewsDbAt(common: string): string {
+  return join(common, '..', '.gestalt', 'reviews.db');
 }
 
 /**
  * ship 카드에 실을 리뷰 라운드를 로컬 PR의 reviews.db에서 읽는다. db는 읽기 전용으로 열고 없으면 만들지 않는다.
  * 같은 브랜치로 로컬 PR을 여러 번 올렸으면 가장 늦게 바뀐 것을 쓴다.
  * db 하나를 한 번 읽으면 브랜치별 라운드를 다 모아 두고 db 스탬프가 바뀔 때만 다시 읽는다.
- * trustedRoots(설정의 repoPaths)에 없는 루트는 워커 워크트리로 보고 commonGitDir의 worktreeOnly로 찾는다
+ * trustedRoots(설정의 repoPaths)에 없는 루트는 워커 워크트리로 보고 worktreeGit의 조건을 만족할 때만 찾는다
  */
 export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoundsReader {
   const trusted = new Set(trustedRoots.map((r) => resolve(r)));
-  const dbOf = (root: string): string | null => reviewsDbOf(root, !trusted.has(resolve(root)));
+  const dbOf = (root: string): string | null => {
+    const r = resolve(root);
+    const common = trusted.has(r) ? commonGitDir(r) : worktreeGit(r)?.common;
+    return common ? reviewsDbAt(common) : null;
+  };
   const cache = new Map<string, { stamp: string; byBranch: Map<string, ShipRound[]> }>();
   const warned = new Set<string>();
   const read = (db: string): Map<string, ShipRound[]> | null => {

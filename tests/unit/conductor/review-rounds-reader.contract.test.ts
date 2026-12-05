@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as childProcess from 'node:child_process';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { EventStore } from '#core/events/store.js';
 import { LocalPrEngine } from '#local-pr/local-pr/engine.js';
 import { reviewsDbPath } from '#local-pr/local-pr/git.js';
@@ -209,6 +217,52 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       expect(commonGitDir(forged, { worktreeOnly: true })).toBeNull();
       expect(localPrReviewRounds([]).rounds(forged, 'feat/x')).toBeNull();
       expect(localPrReviewRounds([]).rounds(other, 'feat/x')).not.toBeNull();
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+
+  it('워커 워크트리 자리의 .git이 다른 워크트리 .git으로 가는 심링크면 믿지 않는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    const outer = mkdtempSync(join(tmpdir(), 'gestalt-rounds-forged-link-'));
+    try {
+      const other = join(outer, 'other');
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/other', other]);
+      const absolute = join(outer, 'absolute');
+      mkdirSync(absolute);
+      symlinkSync(join(other, '.git'), join(absolute, '.git'));
+      const relative = join(outer, 'relative');
+      mkdirSync(relative);
+      symlinkSync(join('..', 'other', '.git'), join(relative, '.git'));
+      for (const forged of [absolute, relative]) {
+        expect(commonGitDir(forged, { worktreeOnly: true })).toBeNull();
+        expect(localPrReviewRounds([]).rounds(forged, 'feat/x')).toBeNull();
+      }
+      expect(localPrReviewRounds([]).rounds(other, 'feat/x')).not.toBeNull();
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+
+  it('워커 워크트리의 역참조 파일이 없으면 믿지 않고 같은 reader도 앞 결과를 다시 쓰지 않는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    const outer = mkdtempSync(join(tmpdir(), 'gestalt-rounds-back-'));
+    try {
+      const wt = join(outer, 'wt');
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/back', wt]);
+      const reader = localPrReviewRounds([]);
+      reader.stamp(wt);
+      expect(reader.rounds(wt, 'feat/x')).not.toBeNull();
+
+      rmSync(join(commonGitDir(repo)!, 'worktrees', basename(wt), 'gitdir'));
+      expect(commonGitDir(wt, { worktreeOnly: true })).toBeNull();
+      expect(reader.rounds(wt, 'feat/x')).toBeNull();
+      expect(reader.stamp(wt)).toBe('-');
+      expect(localPrReviewRounds([]).rounds(wt, 'feat/x')).toBeNull();
+      // repoPaths에 적은 자리면 역참조 없이도 rev-parse처럼 따라간다
+      expect(localPrReviewRounds([wt]).rounds(wt, 'feat/x')).not.toBeNull();
     } finally {
       rmSync(outer, { recursive: true, force: true });
     }
