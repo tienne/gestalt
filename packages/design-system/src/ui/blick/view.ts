@@ -22,6 +22,12 @@ export interface BlickOrigin {
   branch?: string;
 }
 
+/** 세션을 시작한 컨덕터 주문으로 돌아가는 링크. 컨덕터 밖에서 시작한 세션에는 없다 */
+export interface OrderLink {
+  /** 127.0.0.1이나 localhost의 http 주소만 그린다. 그 밖이면 칸을 그리지 않는다 */
+  href: string;
+}
+
 export type EntrySkill = 'solve' | 'interview' | 'spec' | 'execute';
 export type RowKind = 'execute' | 'spec' | 'interview';
 
@@ -49,6 +55,7 @@ export interface BlickRow {
   executeId?: string;
   specId?: string;
   interviewId?: string;
+  orderLink?: OrderLink;
 }
 
 export type GroupKey = 'running' | 'gate' | 'recent';
@@ -136,12 +143,31 @@ export interface DetailActivity {
   scoreRole: StatusRole;
 }
 
+/** 단계 세부의 한 줄. 세션이 남긴 글을 그대로 받으므로 그릴 때 이스케이프한다 */
+export interface StageQa {
+  question: string;
+  /** 답을 안 받았거나 답이 공백뿐이면 비어 있다 */
+  answer?: string;
+}
+
+export type StageKey = 'interview' | 'spec';
+
+/** interview나 spec 단계 카드를 펼치면 보이는 질문 답변 */
+export interface StageDetail {
+  key: StageKey;
+  /** null은 단계는 지났는데 로컬에서 기록을 못 찾은 경우다. 빈 배열과 달리 '모름'으로 그린다 */
+  items: StageQa[] | null;
+}
+
 export interface BlickDetail {
   id: string;
   title: string;
   statusKey: string;
   state: BlickState;
   pills: DetailPill[];
+  /** interview, spec 순으로 싣고 아직 안 왔거나 건너뛴 단계는 뺀다 */
+  stages: StageDetail[];
+  orderLink?: OrderLink;
   cards: DetailCard[];
   edges: DetailEdge[];
   /** 완료된 태스크 artifacts의 중복 없는 합집합, 경로 순 */

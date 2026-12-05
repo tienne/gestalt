@@ -18,6 +18,8 @@ const PANEL_COL = 'minmax(200px,260px)';
 const PANE_MAX = '70vh';
 const BP_NARROW_PX = 760;
 const BP_STACK_PX = 960;
+/** 단계 세부 칸 하나의 최소 폭. 이보다 좁으면 interview와 spec 칸을 한 줄에 하나씩 쌓는다 */
+const STAGE_MIN_PX = 360;
 
 const BASE_CSS =
   `*,*::before,*::after{box-sizing:border-box}` +
@@ -40,13 +42,13 @@ const LIST_CSS =
   `.blick-table{width:100%;table-layout:auto}` +
   `.blick-table td{vertical-align:middle}` +
   `.blick-table thead th{white-space:nowrap}` +
-  `.blick-group-head th{padding-top:var(--gestalt-space-4);font-size:var(--gestalt-text-caption);font-weight:590;color:${v('text-muted')};border-bottom-color:${v('border-strong')}}` +
+  `.blick-group-head th{padding-top:var(--gestalt-space-4);font-size:var(--gestalt-text-caption);font-weight:var(--gestalt-weight-strong);color:${v('text-muted')};border-bottom-color:${v('border-strong')}}` +
   `.blick-group-head .vs-activity{margin-right:var(--gestalt-space-2)}` +
   `.blick-count{margin-left:var(--gestalt-space-2);font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
   `.blick-row{cursor:pointer}` +
   `.blick-row:hover td,.blick-row:focus-within td{background:${v('surface')}}` +
   `.blick-c-icon{width:var(--gestalt-space-6)}` +
-  `.blick-icon{display:inline-flex;align-items:center;justify-content:center;width:var(--gestalt-space-4);height:var(--gestalt-space-4);font-weight:590;line-height:1}` +
+  `.blick-icon{display:inline-flex;align-items:center;justify-content:center;width:var(--gestalt-space-4);height:var(--gestalt-space-4);font-weight:var(--gestalt-weight-strong);line-height:1}` +
   `.blick-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:var(--gestalt-stroke-base)}` +
   `.blick-icon.is-running{color:${roleTextVar('info')}}` +
   `.blick-icon.is-gate{color:${roleTextVar('warning')}}` +
@@ -55,7 +57,7 @@ const LIST_CSS =
   `.blick-icon.is-idle{color:${roleTextVar('neutral')}}` +
   `.blick-icon.is-idle circle{stroke-dasharray:var(--gestalt-dash-pending)}` +
   `.blick-c-title{min-width:0}` +
-  `.blick-link{display:block;color:${v('text')};font-weight:590;text-decoration:none;overflow-wrap:anywhere}` +
+  `.blick-link{display:block;color:${v('text')};font-weight:var(--gestalt-weight-strong);text-decoration:none;overflow-wrap:anywhere}` +
   `.blick-c-title small{display:flex;gap:var(--gestalt-space-2);color:${v('text-muted')};font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
   `.blick-c-title em{font-style:normal;color:${v('accent-text')}}` +
   `.blick-ms{flex-wrap:nowrap;gap:var(--gestalt-space-half)}` +
@@ -76,9 +78,20 @@ const DETAIL_CSS =
   `.blick-mono{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.blick-muted{margin:0;color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
   `.blick-pills{gap:var(--gestalt-space-2)}` +
-  `.blick-pill b{font-weight:590}` +
+  `.blick-pill b{font-weight:var(--gestalt-weight-strong)}` +
   `.blick-pill em{font-style:normal;font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.blick-pill.is-empty{color:${v('text-muted')};border-style:dashed}` +
+  `.blick-order-link{font-size:var(--gestalt-text-caption);color:${v('accent-text')};text-decoration:none}` +
+  `.blick-order-link:hover{text-decoration:underline}` +
+  `.blick-order-link:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
+  `.blick-stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${STAGE_MIN_PX}px),1fr));gap:var(--gestalt-space-2);align-items:start}` +
+  `.blick-stage>details{padding:var(--gestalt-space-2) var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('surface')}}` +
+  `.blick-stage summary b{margin-right:var(--gestalt-space-1);font-weight:var(--gestalt-weight-strong)}` +
+  `.blick-qa{margin:var(--gestalt-space-2) 0 0;display:grid;gap:var(--gestalt-space-2)}` +
+  `.blick-qa dt,.blick-qa dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}` +
+  `.blick-qa-q{font-weight:var(--gestalt-weight-strong)}` +
+  `.blick-qa-a.is-empty,.blick-qa-none{color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
+  `.blick-qa-none{margin:var(--gestalt-space-2) 0 0}` +
   `.blick-d-body{display:grid;grid-template-columns:${FILES_COL} minmax(0,1fr) ${PANEL_COL};gap:var(--gestalt-gap-stack);align-items:start}` +
   `.blick-files,.blick-panel{padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('surface')};min-width:0}` +
   `.blick-files{max-height:${PANE_MAX};overflow:auto}` +

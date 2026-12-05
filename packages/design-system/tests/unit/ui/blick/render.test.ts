@@ -52,7 +52,7 @@ describe('Blick 공유 조각', () => {
     expect(doc.querySelector('[data-cam]')).toBeNull();
   });
 
-  it('바깥 글자는 이스케이프해서 태그로 살아나지 않는다', () => {
+  it('세션이 남긴 글은 이스케이프해서 태그로 해석되지 않는다', () => {
     const detail = sampleDetail();
     detail.title = '<img src=x onerror=alert(1)>';
     detail.cards[0]!.name = '<script>x</script>';

@@ -19,6 +19,7 @@ import {
   type DetailTask,
   type FileNode,
 } from '#design-system/ui/blick/view.js';
+import { selectStages } from '#design-system/ui/blick/stage.js';
 import type { ExecuteActivity, BlickData } from './store.js';
 
 export {
@@ -55,7 +56,10 @@ export function buildBlickDetails(data: BlickData, list: BlickList): BlickDetail
 }
 
 export function buildExecuteDetail(
-  row: Pick<BlickRow, 'id' | 'title' | 'statusKey' | 'state' | 'origin' | 'updatedAt'>,
+  row: Pick<
+    BlickRow,
+    'id' | 'title' | 'statusKey' | 'state' | 'origin' | 'updatedAt' | 'orderLink'
+  >,
   execute: ExecuteSession,
   interview: InterviewSession | undefined,
   activity: ExecuteActivity | undefined,
@@ -181,6 +185,8 @@ export function buildExecuteDetail(
       mark: textInput && i === 0 ? '' : marks[i]!,
       metric: metrics[i]!,
     })),
+    stages: selectStages({ textInput, specReached: true, interview, spec: execute.spec }),
+    ...(row.orderLink ? { orderLink: row.orderLink } : {}),
     cards,
     edges: groupEdges(groups, taskById, groupOfTask),
     files,
@@ -225,6 +231,13 @@ function buildSummaryDetail(
       mark: row.phases[i]!,
       metric: metrics[i]!,
     })),
+    stages: selectStages({
+      textInput,
+      specReached: row.kind !== 'interview',
+      interview,
+      spec: spec?.spec,
+    }),
+    ...(row.orderLink ? { orderLink: row.orderLink } : {}),
     cards: [],
     edges: [],
     files: [],

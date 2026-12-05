@@ -40,28 +40,31 @@ export const BLICK_LIST_JS_SHA256 = sha256(BLICK_LIST_JS);
 
 /**
  * 해시 라우팅. #s/<id>면 그 세션의 template을 꺼내 상세를 보이고 아니면 목록으로 돌아와 고른 필터를 다시 건다.
- * 펼친 카드는 window.gestaltBlick.open에 남겨 같은 상세를 다시 그려도 이어 쓴다.
+ * 펼친 카드는 window.gestaltBlick.open에, 펼친 단계 세부는 window.gestaltBlick.stages에 남겨 같은 상세를 다시 그려도 이어 쓴다.
  * 서버 화면은 template을 처음부터 싣지 않아서 T.loadDetail(실시간 갱신 스크립트)로 받아 온 뒤 그린다
  */
 export const BLICK_DETAIL_JS = `(function(){
 var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
 T.open=T.open||{};
+T.stages=T.stages||{};
 var index=null;
 T.reindex=function(){index=new Map();var ts=document.querySelectorAll('#blick-templates template[data-detail]');for(var i=0;i<ts.length;i++)index.set(ts[i].getAttribute('data-detail'),ts[i]);};
 T.template=function(id){var t=index?index.get(id):null;if(!t||!t.isConnected){T.reindex();t=index.get(id);}return t||null;};
 function setOpen(card,open){var head=card.querySelector('[data-toggle]'),list=card.querySelector('.blick-tasks');if(!head||!list)return;head.setAttribute('aria-expanded',open?'true':'false');list.hidden=!open;if(open)card.classList.add('is-open');else card.classList.remove('is-open');}
+function setStage(box,open){var d=box.querySelector('details');if(!d)return;d.open=open;d.setAttribute('data-state',open?'open':'closed');}
 function notice(view,text,cls){var b=document.createElement('button');b.type='button';b.className='blick-back';b.setAttribute('data-scope','button');b.setAttribute('data-part','root');b.setAttribute('data-back','');b.textContent='← 목록';var p=document.createElement('div');p.className=cls;p.setAttribute('data-scope','empty');p.setAttribute('data-part','root');p.setAttribute('role','status');view.appendChild(b);view.appendChild(p);p.textContent=text;}
 function keep(view){
   var k={files:0,tasks:{},focus:null},f=view.querySelector('.blick-files'),i;if(f)k.files=f.scrollTop;
   var ts=view.querySelectorAll('[data-group] .blick-tasks');
   for(i=0;i<ts.length;i++){var g=ts[i].closest('[data-group]');if(g&&ts[i].scrollTop)k.tasks[g.getAttribute('data-group')]=ts[i].scrollTop;}
   var a=document.activeElement;
-  if(a&&a.closest&&view.contains(a)){var h=a.closest('[data-toggle]'),c=h&&h.closest('[data-group]');if(c)k.focus={group:c.getAttribute('data-group')};else if(a.closest('[data-back]'))k.focus={back:true};else if(a.classList.contains('blick-canvas'))k.focus={canvas:true};else if(a.classList.contains('blick-files'))k.focus={files:true};}
+  if(a&&a.closest&&view.contains(a)){var h=a.closest('[data-toggle]'),c=h&&h.closest('[data-group]');var st=a.closest('[data-stage]');if(c)k.focus={group:c.getAttribute('data-group')};else if(st)k.focus={stage:st.getAttribute('data-stage')};else if(a.closest('[data-back]'))k.focus={back:true};else if(a.classList.contains('blick-canvas'))k.focus={canvas:true};else if(a.classList.contains('blick-files'))k.focus={files:true};}
   return k;
 }
 function put(view,k){
   var f=view.querySelector('.blick-files'),cards=view.querySelectorAll('[data-group]'),el=null,i;if(f&&k.files)f.scrollTop=k.files;
   for(i=0;i<cards.length;i++){var g=cards[i].getAttribute('data-group'),l=cards[i].querySelector('.blick-tasks');if(l&&k.tasks[g])l.scrollTop=k.tasks[g];if(k.focus&&k.focus.group===g)el=cards[i].querySelector('[data-toggle]');}
+  if(k.focus&&k.focus.stage){var ss=view.querySelectorAll('[data-stage]');for(i=0;i<ss.length;i++)if(ss[i].getAttribute('data-stage')===k.focus.stage)el=ss[i].querySelector('summary');}
   if(k.focus&&k.focus.back)el=view.querySelector('[data-back]');
   if(k.focus&&k.focus.canvas)el=view.querySelector('.blick-canvas');
   if(k.focus&&k.focus.files)el=f;
@@ -81,6 +84,8 @@ function paint(id,refresh,focusBack,res){
   else notice(view,'이 세션을 찾을 수 없어요: '+id,'blick-detail-missing');
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
+  var staged=T.stages[id]||{},stages=view.querySelectorAll('[data-stage]');
+  for(i=0;i<stages.length;i++)if(staged[stages[i].getAttribute('data-stage')])setStage(stages[i],true);
   if(list)list.hidden=true;view.hidden=false;T.current=id;
   if(typeof T.onDetail==='function')T.onDetail(view,!!refresh);
   if(k)put(view,k);
@@ -111,6 +116,11 @@ document.addEventListener('click',function(e){
   var head=t.closest('#blick-detail [data-toggle]');
   if(head){var card=head.closest('[data-group]');if(!card)return;var open=head.getAttribute('aria-expanded')!=='true';setOpen(card,open);var o=T.open[T.current]=T.open[T.current]||{};o[card.getAttribute('data-group')]=open;}
 });
+// toggle은 버블링하지 않아서 캡처로 받는다
+document.addEventListener('toggle',function(e){
+  var d=e.target;if(!d||!d.closest)return;var box=d.closest('#blick-detail [data-stage]');if(!box||box.querySelector('details')!==d)return;
+  d.setAttribute('data-state',d.open?'open':'closed');var o=T.stages[T.current]=T.stages[T.current]||{};o[box.getAttribute('data-stage')]=d.open;
+},true);
 window.addEventListener('hashchange',T.route);
 T.route();
 })();`;
