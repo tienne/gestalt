@@ -1,4 +1,4 @@
-import { request } from 'node:http';
+import { request, type IncomingHttpHeaders } from 'node:http';
 import { readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,8 +22,13 @@ const B = 'ord-bbbbbbbb';
 async function boot(
   stateDir: string,
   repoPaths?: Record<string, string>,
+  minFoldMs?: number,
 ): Promise<{ server: ConductorWebServer; base: string }> {
-  const server = new ConductorWebServer({ stateDir, repoPaths });
+  const server = new ConductorWebServer({
+    stateDir,
+    repoPaths,
+    ...(minFoldMs !== undefined ? { minFoldMs } : {}),
+  });
   servers.push(server);
   await server.start(0);
   return { server, base: `http://127.0.0.1:${server.port}` };
@@ -45,12 +50,12 @@ function raw(
   path: string,
   headers: Record<string, string>,
   method = 'GET',
-): Promise<{ status: number; body: string }> {
+): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path, method, headers }, (res) => {
       let body = '';
       res.on('data', (c) => (body += c));
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body, headers: res.headers }));
     });
     req.on('error', reject);
     req.end();
@@ -143,14 +148,48 @@ describe('보안 헤더와 요청 거절', () => {
     expect([...res.headers.keys()].filter((k) => k.startsWith('access-control-'))).toEqual([]);
   });
 
-  it('GET과 HEAD 외 메서드는 405와 Allow', async () => {
-    const { base } = await boot(fixture().dir);
-    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
-      const res = await fetch(`${base}/api/orders`, { method });
-      expect(res.status, method).toBe(405);
-      expect(res.headers.get('allow')).toBe('GET, HEAD');
+  it('GET이 아니면 HEAD까지 405와 Allow: GET이고 쓰기 엔드포인트가 없다', async () => {
+    const { server } = await boot(fixture().dir);
+    const port = server.port!;
+    for (const path of ['/', '/api/view', `/api/detail/${A}`, '/api/orders']) {
+      for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'HEAD']) {
+        const r = await raw(port, path, { Host: `127.0.0.1:${port}` }, method);
+        expect(r.status, `${method} ${path}`).toBe(405);
+        expect(r.headers.allow).toBe('GET');
+      }
     }
-    expect((await fetch(`${base}/api/orders`, { method: 'HEAD' })).status).toBe(200);
+  });
+
+  it('응답마다 no-store와 frame-ancestors를 싣는다. 204, 404, 405, 403, 400도 같다', async () => {
+    const { server } = await boot(fixture().dir);
+    const port = server.port!;
+    const host = { Host: `127.0.0.1:${port}` };
+    const view = JSON.parse((await raw(port, '/api/view', host)).body) as { stamp: string };
+    const all = [
+      await raw(port, '/', host),
+      await raw(port, '/api/view', host),
+      await raw(port, `/api/view?since=${encodeURIComponent(view.stamp)}`, host),
+      await raw(port, `/api/detail/${A}`, host),
+      await raw(port, '/api/orders', host),
+      await raw(port, '/nope', host),
+      await raw(port, '/api/view', host, 'POST'),
+      await raw(port, '/api/view', { Host: 'evil.example.com' }),
+      await raw(port, '/api/orders/%E0%A4%A', host),
+    ];
+    expect(all.map((r) => r.status)).toEqual([200, 200, 204, 200, 200, 404, 405, 403, 400]);
+    for (const r of all) {
+      expect(r.headers['cache-control'], String(r.status)).toBe('no-store');
+      expect(r.headers['content-security-policy'], String(r.status)).toContain(
+        "frame-ancestors 'none'",
+      );
+      expect(r.headers['x-content-type-options']).toBe('nosniff');
+      expect(r.headers['x-frame-options']).toBe('DENY');
+      expect(r.headers['cross-origin-resource-policy']).toBe('same-origin');
+    }
+    // 페이지만 nonce를 단 CSP 전체를 싣고 나머지는 frame-ancestors 하나만 싣는다
+    expect(all.slice(1).map((r) => r.headers['content-security-policy'])).toEqual(
+      Array(all.length - 1).fill("frame-ancestors 'none'"),
+    );
   });
 
   it('Host가 다르면 403(DNS 리바인딩)이고 localhost와 127.0.0.1은 통과', async () => {
@@ -164,10 +203,16 @@ describe('보안 헤더와 요청 거절', () => {
     expect((await raw(port, '/api/orders', { Host: `127.0.0.1:${port}` })).status).toBe(200);
   });
 
-  it('Sec-Fetch-Site: cross-site는 403, same-origin과 none은 통과', async () => {
+  it('Sec-Fetch-Site는 same-origin과 none, 헤더 없음만 받는다', async () => {
     const { base } = await boot(fixture().dir);
-    expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
-    expect((await get(base, '/', { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
+    for (const path of ['/', '/api/view', `/api/detail/${A}`, '/api/orders']) {
+      for (const site of ['cross-site', 'same-site']) {
+        expect((await get(base, path, { 'Sec-Fetch-Site': site })).status, `${site} ${path}`).toBe(
+          403,
+        );
+      }
+    }
+    expect((await get(base, '/api/view')).status).toBe(200);
     expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200);
     expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'none' })).status).toBe(200);
   });
@@ -513,7 +558,140 @@ describe('읽기 전용', () => {
     await getJson(base, `/api/orders/${A}/refs/3?entry=0`);
     await getJson(base, '/api/search?q=needle');
     await getJson(base, '/api/unlinked');
+    await get(base, '/');
+    await getJson(base, '/api/view');
+    expect((await get(base, `/api/detail/${A}`)).status).toBe(200);
+    await getJson(base, `/api/orders/${A}/work`);
     expect(snapshotTree(dir)).toEqual(before);
+  });
+
+  it('없는 상태 저장소 안에 db나 디렉토리를 만들지 않는다', async () => {
+    const { dir } = fixture();
+    const { base } = await boot(dir);
+    const before = snapshotTree(dir);
+    for (const p of ['/', '/api/view', `/api/detail/${A}`, `/api/orders/${A}/work`, '/nope']) {
+      await get(base, p);
+    }
+    expect(snapshotTree(dir).filter((e) => !before.includes(e))).toEqual([]);
+  });
+});
+
+interface View {
+  stamp: string;
+  list: string;
+  hashes: Record<string, string>;
+}
+
+describe('실시간 갱신', () => {
+  it('첫 화면은 목록 조각과 스탬프를 싣고 상세 조각은 싣지 않는다', async () => {
+    const { base } = await boot(fixture().dir);
+    const page = await (await get(base, '/')).text();
+    const view = await getJson<View>(base, '/api/view');
+    expect(page).toContain(`<body data-blick-live data-blick-stamp="${view.stamp}">`);
+    expect(page).toContain(view.list);
+    expect(page).not.toContain('data-detail=');
+    expect(page).toContain('<div id="blick-templates" hidden></div>');
+  });
+
+  it('스탬프가 같으면 다시 접지 않고 204를 낸다. 저장소가 바뀌면 한 번만 다시 접는다', async () => {
+    const { dir } = fixture();
+    const { server, base } = await boot(dir, undefined, 0);
+    expect(server.folds).toBe(1);
+    const first = await getJson<View>(base, '/api/view');
+    await get(base, '/');
+    const same = await get(base, `/api/view?since=${encodeURIComponent(first.stamp)}`);
+    expect(same.status).toBe(204);
+    expect(await same.text()).toBe('');
+    expect(server.folds).toBe(1);
+
+    ConductorStore.open(dir).addOrder(order({ id: 'ord-cccccccc', title: '새 주문' }));
+    const changed = await get(base, `/api/view?since=${encodeURIComponent(first.stamp)}`);
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get('content-type')).toContain('application/json');
+    const next = (await changed.json()) as View;
+    expect(next.stamp).not.toBe(first.stamp);
+    expect(next.list).toContain('새 주문');
+    expect(next).not.toHaveProperty('details');
+    expect(Object.keys(next.hashes).sort()).toEqual([A, B, 'ord-cccccccc']);
+    expect(server.folds).toBe(2);
+
+    expect((await get(base, `/api/view?since=${encodeURIComponent(next.stamp)}`)).status).toBe(204);
+    expect(server.folds).toBe(2);
+  });
+
+  it('접기 사이 간격 안에서는 이전 접기를 돌려주고 스탬프를 덮지 않는다', async () => {
+    const { dir } = fixture();
+    const { server, base } = await boot(dir, undefined, 60_000);
+    const first = await getJson<View>(base, '/api/view');
+    ConductorStore.open(dir).addOrder(order({ id: 'ord-cccccccc' }));
+    expect((await get(base, `/api/view?since=${encodeURIComponent(first.stamp)}`)).status).toBe(
+      204,
+    );
+    expect(server.folds).toBe(1);
+  });
+
+  it('바뀐 주문의 상세 해시만 바뀐다', async () => {
+    const { dir } = fixture();
+    const { base } = await boot(dir, undefined, 0);
+    const first = await getJson<View>(base, '/api/view');
+    ConductorStore.open(dir).updateOrder(B, { title: '다른 일 고침' });
+    const next = await getJson<View>(base, '/api/view');
+    expect(next.hashes[A]).toBe(first.hashes[A]);
+    expect(next.hashes[B]).not.toBe(first.hashes[B]);
+  });
+
+  it('상세는 /api/detail/<id>로 하나씩 text/plain으로 내주고 해시를 template에 싣는다', async () => {
+    const { base } = await boot(fixture().dir);
+    const view = await getJson<View>(base, '/api/view');
+    const res = await get(base, `/api/detail/${A}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/plain');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    const body = await res.text();
+    expect(body).toMatch(
+      new RegExp(`^<template data-detail="${A}" data-hash="${view.hashes[A]}">`),
+    );
+    expect(body).toContain('<h1>뷰어 만들기</h1>');
+    for (const p of [
+      '/api/detail/nope',
+      '/api/detail/__proto__',
+      '/api/detail/',
+      '/api/detail/constructor',
+    ]) {
+      expect((await get(base, p)).status, p).toBe(404);
+    }
+    expect((await get(base, '/api/detail/%E0%A4%A')).status).toBe(400);
+  });
+
+  it('상세 조각에 실린 바깥 글자는 이스케이프한다', async () => {
+    const { dir } = seed([
+      {
+        order: {
+          id: A,
+          title: '<img src=x onerror=alert(1)>',
+          description: '<script>x()</script>',
+        },
+        worker: { status: 'finished' },
+        reports: [{ summary: '<iframe src="//evil.example.com"></iframe>' }],
+      },
+    ]);
+    const { base } = await boot(dir);
+    const body = await (await get(base, `/api/detail/${A}`)).text();
+    const list = (await getJson<View>(base, '/api/view')).list;
+    for (const html of [body, list]) {
+      expect(html).not.toMatch(/<(?:img|script|iframe)\b/i);
+    }
+    expect(body).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+
+  it('해시가 그대로면 상세를 다시 그리지 않고 앞서 그린 조각을 돌려준다', async () => {
+    const { server, base } = await boot(fixture().dir);
+    const inner = server as unknown as { details: Map<string, { hash: string; html: string }> };
+    await get(base, `/api/detail/${A}`);
+    const first = inner.details.get(A);
+    expect(first).toBeDefined();
+    await get(base, `/api/detail/${A}`);
+    expect(inner.details.get(A)).toBe(first);
   });
 });
 

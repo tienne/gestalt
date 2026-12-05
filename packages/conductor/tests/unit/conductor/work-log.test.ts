@@ -187,4 +187,42 @@ describe('작업 내용 탭', () => {
       ).status,
     ).toBe(403);
   });
+
+  it('작업 내용을 연 워커의 트랜스크립트가 자라면 스탬프와 그 주문의 상세 해시가 바뀐다', async () => {
+    const stateDir = tempStateDir();
+    const roots = [join(tempStateDir(), 'projects')];
+    const file = writeTranscript(roots[0]!, 'sess-1', 0);
+    const o = order({ id: 'ord-aaaaaaaa' });
+    const other = order({ id: 'ord-bbbbbbbb' });
+    const store = ConductorStore.open(stateDir);
+    store.addOrder(o);
+    store.addOrder(other);
+    store.startWorker(worker('wrk-1', o.id, 1, 0, 'running'));
+    updateWorkerInfo(stateDir, 'wrk-1', { worktreePath: CWD });
+    const server = new ConductorWebServer({ stateDir, transcriptRoots: roots, minFoldMs: 0 });
+    servers.push(server);
+    await server.start(0);
+    const base = `http://127.0.0.1:${server.port}`;
+    type View = { stamp: string; hashes: Record<string, string> };
+    const view = async () => (await (await fetch(`${base}/api/view`)).json()) as View;
+
+    expect((await fetch(`${base}/api/orders/${o.id}/work`)).status).toBe(200);
+    const before = await view();
+    expect((await fetch(`${base}/api/view?since=${encodeURIComponent(before.stamp)}`)).status).toBe(
+      204,
+    );
+    // 도는 워커는 저장소를 안 건드리고 트랜스크립트만 키운다
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8') +
+        rows(10)
+          .map((r) => JSON.stringify(r))
+          .join('\n') +
+        '\n',
+    );
+    const after = await view();
+    expect(after.stamp).not.toBe(before.stamp);
+    expect(after.hashes[o.id]).not.toBe(before.hashes[o.id]);
+    expect(after.hashes[other.id]).toBe(before.hashes[other.id]);
+  });
 });

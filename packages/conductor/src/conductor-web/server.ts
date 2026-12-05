@@ -1,7 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { extname } from 'node:path';
+import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
+import { activityDir, workerInfoPath } from '../conductor/activity.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import {
   BodyCache,
@@ -18,38 +20,77 @@ import {
   type ResultFile,
   type ResultFilters,
 } from '../conductor/results.js';
-import { storeStamp } from '../conductor/store.js';
-import { orderWork, type WorkReaderCache } from '../conductor/work-log.js';
-import { ORDER_STATUSES } from '../conductor/types.js';
+import { statKey, storeStamp } from '../conductor/store.js';
+import { orderWork, workSummaryPath, type WorkReaderCache } from '../conductor/work-log.js';
+import { ORDER_STATUSES, type Worker } from '../conductor/types.js';
+import { renderOrderDetail } from './detail.js';
 import { renderBrowsePage } from './html.js';
+import { renderOrderList } from './list.js';
 
 const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
 const WORK_PATH = /^\/api\/orders\/([^/]+)\/work$/;
+const DETAIL_PATH = '/api/detail/';
 /** 웹 검색 결과 상한. 화면이 한 번에 그릴 만큼만 보낸다 */
 const SEARCH_LIMIT = 200;
+/** 저장소가 계속 바뀌는 동안 목록을 다시 그리는 최소 간격. 워커가 몰려 쓸 때 요청마다 다시 모으지 않는다 */
+const DEFAULT_MIN_FOLD_MS = 500;
+/** 그려 둔 상세 조각을 들고 있는 개수. 넘으면 가장 오래 안 쓴 것부터 버린다 */
+const DETAIL_CACHE_MAX = 64;
+const TEXT = 'text/plain; charset=utf-8';
+const JSON_TYPE = 'application/json; charset=utf-8';
+
+// 이 서버는 상태를 바꾸지 않지만 다른 페이지가 iframe으로 감싸거나 교차 출처로 읽어 가지 못하게 막는다. Blick 서버와 같은 묶음이다
+const SECURITY_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Referrer-Policy': 'no-referrer',
+};
 
 class BadRequest extends Error {}
 
 export interface WebServerOptions extends LoadOptions {
   /** 트랜스크립트를 찾을 projects 폴더. 테스트만 넘기고 평소엔 CLAUDE_CONFIG_DIR와 ~/.claude 아래를 본다 */
   transcriptRoots?: string[];
+  /** 목록을 다시 그리는 최소 간격(ms). 테스트만 넘긴다 */
+  minFoldMs?: number;
 }
+
+/** 한 번 접은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
+interface Folded {
+  stamp: string;
+  results: LoadedResults;
+  list: string;
+  hashes: Record<string, string>;
+  /** /api/view 응답 본문. 목록 조각과 주문별 상세 해시만 싣는다 */
+  json: string;
+}
+
+const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('base64url');
 
 /**
  * 컨덕터 결과를 브라우저에서 읽는 HTTP 서버. 읽기 전용이고 127.0.0.1에만 붙는다.
  *
- * local-pr-web/server.ts와 같은 방어선을 둔다. 다른 점은 파일 본문을 내준다는 것이다.
+ * 보안 규칙은 Blick 서버와 같다. 다른 점은 파일 본문을 내준다는 것이다.
  * 요청이 경로를 정하면 인증 없는 이 서버가 이 머신의 아무 파일이나 읽어 주는 도구가 되니
  * 경로는 받지 않는다. 주문 id와 refs 번호, 수집 때 발급한 파일 키로만 고른다.
+ *
+ * 화면 갱신은 Blick 방식이다. 화면이 1초마다 스탬프를 들고 /api/view를 묻는다. 스탬프가 같으면 204만 돌려준다.
+ * 바뀌었으면 목록 조각과 주문별 상세 해시만 보내고 상세는 화면이 열 때와 해시가 바뀔 때만 /api/detail로 따로 받아 간다.
+ * 스탬프가 보는 자리는 stamp()에 적었다.
  *
  * 저장소는 base.json과 segment 목록, events.jsonl 중 하나가 바뀌었을 때만 다시 읽는다. 파일 본문은 경로와 mtime, 크기로 캐시해
  * 이벤트 없이 파일만 바뀌어도 다음 요청에서 새로 읽는다.
  *
  * Routes:
- *   GET /                          → 단일 페이지
- *   GET /api/orders                → 주문 목록 (repo, status, since, issue, q)
- *   GET /api/orders/:id            → 주문 상세
+ *   GET /                          → 단일 페이지 (목록 조각과 스탬프를 싣는다)
+ *   GET /api/view?since=<스탬프>   → 스탬프가 같으면 204, 다르면 목록 조각과 상세 해시
+ *   GET /api/detail/:id            → 주문 상세 조각 (template, text/plain)
+ *   GET /api/orders                → 주문 목록 JSON (repo, status, since, issue, q)
+ *   GET /api/orders/:id            → 주문 상세 JSON
  *   GET /api/orders/:id/refs/:i    → refs i번째 본문 (디렉토리면 ?entry=n)
  *   GET /api/orders/:id/work       → 워커 작업 내용 (재개 회차별 tool 타임라인, assistant 글, todo, 파일)
  *   GET /api/search?q=             → 검색 (repo, status, since, issue, body=0)
@@ -64,13 +105,17 @@ export class ConductorWebServer {
   private readonly bodies = new BodyCache();
   private readonly readers: WorkReaderCache = new Map();
   private readonly readerMisses = new Map<string, number>();
+  private folded: Folded | null = null;
+  private foldedAt = 0;
+  private foldCount = 0;
+  private readonly details = new Map<string, { hash: string; html: string }>();
 
   constructor(private readonly opts: WebServerOptions) {}
 
-  /** 시작 전에 저장소를 한 번 읽는다. 저장소가 없으면 여기서 던져 서버를 안 띄운다 */
+  /** 시작 전에 저장소를 한 번 접는다. 저장소가 없으면 여기서 던져 서버를 안 띄운다 */
   start(port: number): Promise<void> {
     try {
-      this.results();
+      this.view();
     } catch (err) {
       return Promise.reject(err);
     }
@@ -80,10 +125,10 @@ export class ConductorWebServer {
         try {
           this.handleRequest(req, res);
         } catch (err) {
-          if (err instanceof BadRequest) return this.text(res, 400, err.message);
+          if (err instanceof BadRequest) return send(res, 400, TEXT, err.message);
           const msg = err instanceof Error ? err.message : String(err);
           process.stderr.write(`[conductor-web] request failed: ${msg}\n`);
-          if (!res.headersSent) this.text(res, 500, 'Internal Server Error');
+          if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
           else res.end();
         }
       });
@@ -103,6 +148,8 @@ export class ConductorWebServer {
     this.removeSigintHandler();
     return new Promise((resolve, reject) => {
       if (!this.server) return resolve();
+      // 화면이 1초마다 묻느라 keep-alive 연결이 늘 열려 있다. 끊지 않으면 close가 연결이 닫힐 때까지 안 끝난다
+      this.server.closeAllConnections();
       this.server.close((err) => {
         if (err) return reject(err);
         this.server = null;
@@ -116,12 +163,83 @@ export class ConductorWebServer {
     return addr && typeof addr === 'object' ? addr.port : undefined;
   }
 
+  /** 목록을 다시 접은 횟수. 테스트가 204 경로에서 다시 모으지 않는지 본다 */
+  get folds(): number {
+    return this.foldCount;
+  }
+
   private results(): LoadedResults {
     const stamp = storeStamp(this.opts.stateDir);
     if (this.cache?.stamp === stamp) return this.cache.results;
     const results = loadResults({ ...this.opts, bodies: this.bodies });
     this.cache = { results, stamp };
     return results;
+  }
+
+  /**
+   * 화면에 보이는 것이 바뀌었는지 가르는 값. 다음 셋의 mtime과 크기, inode를 본다.
+   * - 저장소(base.json, segment, events.jsonl). 주문과 사람 확인, 워커 보고가 여기 있다
+   * - 활동 디렉토리. 워커 활동 정보와 끝난 워커 요약을 원자적 rename으로 갈아 끼워서 하나라도 바뀌면 디렉토리 시각이 바뀐다
+   * - 작업 내용 탭을 연 워커의 트랜스크립트. 도는 워커는 저장소를 안 건드리고 트랜스크립트만 자란다
+   * refs 본문과 주문 없는 파일은 안 본다. 본문은 열 때 mtime으로 새로 읽는다. 파일 목록은 저장소가 바뀔 때 다시 모은다
+   */
+  private stamp(): string {
+    const dir = this.opts.stateDir;
+    const transcripts = [...this.readers.entries()]
+      .map(([id, s]) => `${id}=${statKey(s.cursor.file)}`)
+      .sort()
+      .join(',');
+    // 세그먼트가 늘면 길어져서 주소에 실을 수 있게 줄인다
+    return sha(`${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}`).slice(0, 22);
+  }
+
+  private view(): Folded {
+    const stamp = this.stamp();
+    if (this.folded?.stamp === stamp) return this.folded;
+    // 간격 안에서는 이전 접기를 그대로 돌려준다. stamp를 새 값으로 덮으면 화면이 204만 받고 갱신을 놓친다
+    if (this.folded && Date.now() - this.foldedAt < (this.opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS)) {
+      return this.folded;
+    }
+    const results = this.results();
+    this.foldCount++;
+    this.foldedAt = Date.now();
+    const list = renderOrderList(results);
+    const hashes = detailHashes(results, (w) => this.workKey(w));
+    this.folded = { stamp, results, list, hashes, json: JSON.stringify({ stamp, list, hashes }) };
+    return this.folded;
+  }
+
+  /** 작업 내용 탭이 읽는 파일들. 바뀌면 그 주문의 상세 해시가 바뀌어 화면이 작업 내용을 다시 받는다 */
+  private workKey(w: Worker): string {
+    if (w.kind === 'subagent') return '';
+    const dir = this.opts.stateDir;
+    const t = this.readers.get(w.id);
+    return [
+      statKey(workerInfoPath(dir, w.id)),
+      statKey(workSummaryPath(dir, w.id)),
+      t ? statKey(t.cursor.file) : '-',
+    ].join('/');
+  }
+
+  /** 상세 조각은 열 때만 그린다. 해시가 같으면 앞서 그린 것을 돌려준다 */
+  private detailTemplate(view: Folded, id: string): string | undefined {
+    if (!Object.hasOwn(view.hashes, id)) return undefined;
+    const hash = view.hashes[id]!;
+    const hit = this.details.get(id);
+    if (hit?.hash === hash) {
+      this.details.delete(id);
+      this.details.set(id, hit);
+      return hit.html;
+    }
+    const detail = getOrderDetail(view.results, id);
+    if (!detail) return undefined;
+    const html = renderDetailTemplate(id, renderOrderDetail(detail), hash);
+    this.details.delete(id);
+    this.details.set(id, { hash, html });
+    if (this.details.size > DETAIL_CACHE_MAX) {
+      this.details.delete(this.details.keys().next().value!);
+    }
+    return html;
   }
 
   private static safeDecode(raw: string): string | null {
@@ -133,22 +251,46 @@ export class ConductorWebServer {
   }
 
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      return this.text(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
-    }
     // 127.0.0.1에만 붙어도 DNS 리바인딩이면 남의 이름으로 여기 닿는다
     const host = (req.headers.host ?? '').split(':')[0]!.toLowerCase();
-    if (host !== '127.0.0.1' && host !== 'localhost') return this.text(res, 403, 'Forbidden');
-    // 다른 사이트가 연 페이지에서 보낸 요청은 응답을 못 읽어도 서버 일을 시킨다. 처음부터 받지 않는다
-    if (req.headers['sec-fetch-site'] === 'cross-site') return this.text(res, 403, 'Forbidden');
+    if (host !== '127.0.0.1' && host !== 'localhost') return send(res, 403, TEXT, 'Forbidden');
+    // 주소창으로 열면 none, 화면의 요청은 same-origin이다. 같은 localhost의 다른 포트(same-site)도 막는다
+    const site = req.headers['sec-fetch-site'];
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+      return send(res, 403, TEXT, 'Forbidden');
+    }
+    if (req.method !== 'GET') {
+      return send(res, 405, TEXT, 'Method Not Allowed', { Allow: 'GET' });
+    }
 
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
-    if (ConductorWebServer.safeDecode(rawPath) === null) return this.text(res, 400, 'Bad Request');
+    if (ConductorWebServer.safeDecode(rawPath) === null) return send(res, 400, TEXT, 'Bad Request');
     const query = new URLSearchParams(rawQuery);
 
     if (rawPath === '/') {
+      const v = this.view();
       const nonce = randomBytes(16).toString('base64');
-      return this.html(res, renderBrowsePage(nonce, this.opts.stateDir), nonce);
+      return this.html(
+        res,
+        renderBrowsePage(nonce, this.opts.stateDir, { list: v.list, stamp: v.stamp }),
+        nonce,
+      );
+    }
+    if (rawPath === '/api/view') {
+      const v = this.view();
+      if (query.get('since') === v.stamp) {
+        res.writeHead(204, SECURITY_HEADERS);
+        res.end();
+        return;
+      }
+      return send(res, 200, JSON_TYPE, v.json);
+    }
+    if (rawPath.startsWith(DETAIL_PATH)) {
+      const id = ConductorWebServer.safeDecode(rawPath.slice(DETAIL_PATH.length))!;
+      const tpl = this.detailTemplate(this.view(), id);
+      if (tpl === undefined) return this.notFound(res);
+      // 조각에는 페이지의 CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
+      return send(res, 200, TEXT, tpl);
     }
     if (rawPath === '/api/orders') return this.json(res, this.orders(query));
     if (rawPath === '/api/search') {
@@ -198,7 +340,7 @@ export class ConductorWebServer {
       if (!r) return this.notFound(res);
       const rawEntry = query.get('entry');
       if (rawEntry !== null && !/^\d{1,4}$/.test(rawEntry))
-        return this.text(res, 400, 'Bad Request');
+        return send(res, 400, TEXT, 'Bad Request');
       const entry = rawEntry === null ? undefined : Number(rawEntry);
       const body = readRefBody(results, id, r, entry);
       if (!body) return this.notFound(res);
@@ -279,11 +421,7 @@ export class ConductorWebServer {
    * nonce를 단 인라인 스크립트만 허용한다. 바깥 출처는 하나도 열지 않는다.
    */
   private html(res: ServerResponse, body: string, nonce: string): void {
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
+    send(res, 200, 'text/html; charset=utf-8', body, {
       'Content-Security-Policy': [
         "default-src 'none'",
         `script-src 'nonce-${nonce}'`,
@@ -295,37 +433,15 @@ export class ConductorWebServer {
         "form-action 'none'",
       ].join('; '),
     });
-    res.end(body);
   }
 
   /** CORS 헤더를 안 붙인다. 이 API는 같은 오리진의 자기 페이지만 부른다 */
   private json(res: ServerResponse, value: unknown): void {
-    res.writeHead(200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-    });
-    res.end(JSON.stringify(value));
-  }
-
-  private text(
-    res: ServerResponse,
-    status: number,
-    message: string,
-    extra: Record<string, string> = {},
-  ): void {
-    res.writeHead(status, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      ...extra,
-    });
-    res.end(message);
+    send(res, 200, JSON_TYPE, JSON.stringify(value));
   }
 
   private notFound(res: ServerResponse): void {
-    this.text(res, 404, 'Not Found');
+    send(res, 404, TEXT, 'Not Found');
   }
 
   private registerSigintHandler(): void {
@@ -342,6 +458,66 @@ export class ConductorWebServer {
       this.sigintHandler = null;
     }
   }
+}
+
+function send(
+  res: ServerResponse,
+  status: number,
+  type: string,
+  body: string,
+  extra: Record<string, string> = {},
+): void {
+  res.writeHead(status, { 'Content-Type': type, ...SECURITY_HEADERS, ...extra });
+  res.end(body);
+}
+
+function groupBy<T>(items: Iterable<T>, key: (item: T) => string | undefined): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    if (k === undefined) continue;
+    const list = out.get(k);
+    if (list) list.push(item);
+    else out.set(k, [item]);
+  }
+  return out;
+}
+
+/**
+ * 주문별 상세 해시. 상세를 다 그려서 해시하면 접을 때마다 모든 주문의 마크다운을 렌더하게 되니
+ * 상세가 그리는 값(주문과 사람 확인, bypass, refs 분류, 관련 파일, 워커 보고)과 작업 내용 파일의 상태로 해시한다
+ */
+function detailHashes(
+  results: LoadedResults,
+  workKey: (w: Worker) => string,
+): Record<string, string> {
+  const s = results.snapshot;
+  const workers = groupBy(Object.values(s.workers), (w) => w.orderId);
+  const gates = groupBy(Object.values(s.gates), (g) => g.orderId);
+  const bypasses = groupBy(s.bypasses, (b) => b.orderId);
+  // 주문 id를 키로 쓰는 객체라 __proto__ 같은 id가 프로토타입을 건드리지 않게 fromEntries로 만든다
+  return Object.fromEntries(
+    Object.values(s.orders).map((o) => {
+      const ws = workers.get(o.id) ?? [];
+      const related = (results.filesByOrder.get(o.id) ?? []).map((f) => [
+        f.key,
+        f.rel,
+        f.size,
+        f.mtime,
+      ]);
+      const payload = JSON.stringify([
+        o,
+        s.reports[o.id] ?? [],
+        gates.get(o.id) ?? [],
+        bypasses.get(o.id) ?? [],
+        results.orderRefs.get(o.id) ?? null,
+        related,
+        ws,
+        ws.map(workKey),
+      ]);
+      return [o.id, sha(payload).slice(0, 16)];
+    }),
+  );
 }
 
 function filtersOf(query: URLSearchParams): ResultFilters {
