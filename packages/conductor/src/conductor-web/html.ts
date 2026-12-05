@@ -32,7 +32,7 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>컨덕터 결과</title>
-<style>${digestThemeCss()}${THEME_POP_CSS}${STYLE}</style>
+<style>${digestThemeCss()}${STYLE}${THEME_POP_CSS}</style>
 <script nonce="${nonce}">${THEME_BOOT_JS}</script>
 </head>
 <body>
