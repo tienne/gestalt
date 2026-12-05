@@ -162,7 +162,7 @@ ${CARD_CSS}
 .vs-layer.vs-focus{background:${v('highlight')};border-color:${v('accent-fill')};font-weight:var(--gestalt-weight-strong)}
 .vs-layer.vs-focus::before{content:"현재";font-size:11px;color:${v('on-accent')};background:${v('accent-fill')};padding:0 6px;border-radius:var(--gestalt-radius-badge);margin-right:auto;order:-1}
 .vs-scale{display:grid;grid-template-columns:1fr 1fr;gap:var(--gestalt-gap-stack);position:relative;padding-top:18px}
-.vs-beam{position:absolute;top:6px;left:10%;right:10%;height:4px;background:${v('text-secondary')};transform:rotate(var(--vs-tilt));border-radius:2px}
+.vs-beam{position:absolute;top:6px;left:10%;right:10%;height:4px;background:${v('text-secondary')};transform:rotate(var(--vs-tilt));border-radius:var(--gestalt-radius-pill)}
 .vs-pan{border:1px solid ${v('line-subtle')};border-radius:var(--gestalt-radius-card);padding:10px;background:${v('surface-1')}}
 .vs-pan h4{margin:0 0 6px}.vs-pan ul{margin:0;padding-left:18px}
 .vs-pan-l{border-top:4px solid ${v('accent-fill')}}.vs-pan-r{border-top:4px solid ${v('series-2')}}

@@ -46,11 +46,12 @@ describe('Linear 원칙 스킨', () => {
     }
   });
 
-  it('모서리는 16px 이상 날값이 없다 (알약과 원은 뺀다)', () => {
+  it('모서리는 네 토큰(control, card, pill, badge)과 0, 원(50%)만 쓴다', () => {
+    const ok = /^(var\(--gestalt-radius-(control|card|pill|badge)\)|0|50%)$/;
     const bad = SKIN.flatMap(({ sel, decls }) => {
-      const r = decls.get('border-radius') ?? '';
-      const px = [...r.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
-      return px.some((n) => n >= 16) ? [`${sel} ${r}`] : [];
+      const r = decls.get('border-radius');
+      if (r === undefined) return [];
+      return r.split(/\s+(?![^(]*\))/).every((v) => ok.test(v)) ? [] : [`${sel} ${r}`];
     });
     expect(bad).toEqual([]);
   });
