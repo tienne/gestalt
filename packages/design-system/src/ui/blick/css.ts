@@ -1,5 +1,6 @@
 import type { StatusRole } from '../../theme/status.js';
 import { CARD_H, CARD_W } from './view.js';
+import { STAGE_BODY_PX } from './stage-canvas.js';
 import { roleTextVar } from './status.js';
 
 // blick 화면 고유의 자리와 간격만 둔다. 색은 전부 --gestalt-* 역할 변수이고 배지, 단계 띠, 상대 시간 모양은 design-system 것을 그대로 쓴다
@@ -158,3 +159,22 @@ export const BLICK_CSS = `${BASE_CSS}${LIST_CSS}${DETAIL_CSS}${MOTION_CSS}`;
 
 /** 묶음 목록(renderGroupedList)만 쓰는 화면용. body와 머리줄 규칙(BASE_CSS)은 싣지 않는다 */
 export const BLICK_LIST_CSS = LIST_CSS;
+
+const STAGE_CSS =
+  `.blick-stage-body{max-height:${STAGE_BODY_PX - 8}px;overflow:auto;padding:var(--gestalt-space-2);font-size:var(--gestalt-text-caption)}` +
+  `.blick-stage-body .blick-qa{margin:0}` +
+  `.blick-stage-facts{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--gestalt-space-1) var(--gestalt-space-2)}` +
+  `.blick-stage-facts dt{color:${v('text-muted')}}` +
+  `.blick-stage-facts dd{margin:0;overflow-wrap:anywhere}` +
+  `.blick-rounds,.blick-stage-steps{margin:0 0 var(--gestalt-space-2);padding:0;list-style:none;display:grid;gap:var(--gestalt-space-1)}` +
+  `.blick-rounds li,.blick-stage-steps li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--gestalt-space-2)}` +
+  `.blick-stage-body .blick-order-link{display:inline-block;margin-top:var(--gestalt-space-2)}` +
+  `[data-unknown]{color:${v('text-muted')}}` +
+  `@media (prefers-reduced-motion:reduce){:root:not([data-gestalt-motion="full"]) .blick-stage-canvas *{transition:none!important;animation:none!important}}` +
+  `:root[data-gestalt-motion="reduce"] .blick-stage-canvas *{transition:none!important;animation:none!important}`;
+
+/**
+ * 단계 캔버스(renderStageCanvas)와 상세 칸(renderFilesPane, renderActivityPanel)을 쓰는 화면용.
+ * body와 머리줄 규칙(BASE_CSS)은 싣지 않는다. 파일 칸의 초점 테두리는 목록 표와 한 규칙이라 BLICK_LIST_CSS에 있다
+ */
+export const BLICK_STAGE_CSS = `${DETAIL_CSS}${STAGE_CSS}`;

@@ -320,3 +320,58 @@ if(T.current)T.onDetail(document.getElementById('blick-detail'),false);
 })();`;
 
 export const BLICK_CAMERA_JS_SHA256 = sha256(BLICK_CAMERA_JS);
+
+/**
+ * 단계 캔버스(renderStageCanvas)의 펼침과 갱신 때 지킬 자리. 카메라(BLICK_CAMERA_JS)와 같이 싣는다.
+ * 화면이 상세를 갈아 끼우기 전에 T.stageKeep으로 담고 끼운 뒤 T.stagePut으로 되돌린다.
+ * 펼친 카드는 주문(T.current)별로 기억해 다른 주문을 보고 돌아와도 그대로 열려 있다
+ */
+export const STAGE_CANVAS_JS = `(function(){
+var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
+T.stageOpen=T.stageOpen||{};
+function setOpen(card,open){
+  var h=card.querySelector('[data-toggle]'),b=card.querySelector('.blick-stage-body');if(!h||!b)return;
+  h.setAttribute('aria-expanded',open?'true':'false');b.hidden=!open;card.classList.toggle('is-open',open);
+}
+function detail(view){return view&&(view.id==='blick-detail'?view:view.querySelector('#blick-detail'));}
+T.stageKeep=function(view){
+  var d=detail(view);if(!d)return null;
+  var k={files:0,bodies:{},focus:null},f=d.querySelector('.blick-files'),i;if(f)k.files=f.scrollTop;
+  var bs=d.querySelectorAll('[data-stage-card] .blick-stage-body');
+  for(i=0;i<bs.length;i++){var c=bs[i].closest('[data-stage-card]');if(c&&bs[i].scrollTop)k.bodies[c.getAttribute('data-stage-card')]=bs[i].scrollTop;}
+  var a=document.activeElement;
+  if(a&&a.closest&&d.contains(a)){
+    var h=a.closest('[data-toggle]'),card=h&&h.closest('[data-stage-card]'),cam=a.closest('[data-cam]');
+    if(card)k.focus={card:card.getAttribute('data-stage-card')};
+    else if(cam)k.focus={cam:cam.getAttribute('data-cam')};
+    else if(a.classList.contains('blick-canvas'))k.focus={canvas:true};
+    else if(a.classList.contains('blick-files'))k.focus={files:true};
+    else k.focus={other:true};
+  }
+  return k;
+};
+T.stagePut=function(view,k,fallback){
+  var d=detail(view);if(!d)return;
+  var opened=T.stageOpen[T.current]||{},cards=d.querySelectorAll('[data-stage-card]'),el=null,i;
+  for(i=0;i<cards.length;i++){
+    var id=cards[i].getAttribute('data-stage-card'),b=cards[i].querySelector('.blick-stage-body');
+    if(opened[id])setOpen(cards[i],true);
+    if(k&&b&&k.bodies[id])b.scrollTop=k.bodies[id];
+    if(k&&k.focus&&k.focus.card===id)el=cards[i].querySelector('[data-toggle]');
+  }
+  if(!k||!k.focus)return;
+  var f=d.querySelector('.blick-files');if(f&&k.files)f.scrollTop=k.files;
+  if(k.focus.canvas)el=d.querySelector('.blick-canvas[data-w]');
+  else if(k.focus.files)el=f;
+  else if(k.focus.cam){var bs=d.querySelectorAll('[data-cam]');for(i=0;i<bs.length;i++)if(bs[i].getAttribute('data-cam')===k.focus.cam)el=bs[i];}
+  if(!el)el=fallback;
+  if(el&&el.focus){T.restoring=true;try{el.focus({preventScroll:true});}finally{T.restoring=false;}}
+};
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest)return;var h=t.closest('#blick-detail [data-stage-card] [data-toggle]');if(!h)return;
+  var card=h.closest('[data-stage-card]'),open=h.getAttribute('aria-expanded')!=='true';setOpen(card,open);
+  var o=T.stageOpen[T.current]=T.stageOpen[T.current]||{};o[card.getAttribute('data-stage-card')]=open;
+});
+})();`;
+
+export const STAGE_CANVAS_JS_SHA256 = sha256(STAGE_CANVAS_JS);
