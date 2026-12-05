@@ -268,6 +268,28 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
     }
   });
 
+  it('같은 reader가 읽은 워커 워크트리의 .git을 심링크로 바꾸면 앞 결과를 다시 쓰지 않는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    const outer = mkdtempSync(join(tmpdir(), 'gestalt-rounds-swap-'));
+    try {
+      const wt = join(outer, 'wt');
+      const other = join(outer, 'other');
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/swap', wt]);
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/other', other]);
+      const reader = localPrReviewRounds([]);
+      reader.stamp(wt);
+      expect(reader.rounds(wt, 'feat/x')).not.toBeNull();
+
+      rmSync(join(wt, '.git'));
+      symlinkSync(join(other, '.git'), join(wt, '.git'));
+      expect(reader.rounds(wt, 'feat/x')).toBeNull();
+      expect(reader.rounds(other, 'feat/x')).not.toBeNull();
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+
   it('commondir가 없는 .git 파일(--separate-git-dir)은 rev-parse --git-common-dir와 같은 자리를 쓴다', () => {
     const base = mkdtempSync(join(tmpdir(), 'gestalt-rounds-sep-'));
     try {

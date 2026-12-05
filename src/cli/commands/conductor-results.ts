@@ -406,6 +406,30 @@ function worktreeGit(root: string): { gitdir: string; common: string } | null {
   }
 }
 
+/**
+ * worktreeGit 결과를 다시 써도 되는지 가르는 값. 루트의 .git과 gitdir 아래 commondir, 역참조 파일 중
+ * 하나라도 사라지거나 바뀌면 달라진다. .git을 심링크로 바꿔도 lstat의 inode가 달라져 다시 계산한다
+ */
+function worktreeKey(root: string, gitdir: string): string | null {
+  const parts: string[] = [];
+  try {
+    for (const [file, follow] of [
+      [join(root, '.git'), false],
+      [join(gitdir, 'commondir'), true],
+      [join(gitdir, 'gitdir'), true],
+    ] as const) {
+      const st = follow
+        ? statSync(file, { throwIfNoEntry: false })
+        : lstatSync(file, { throwIfNoEntry: false });
+      if (!st) return null;
+      parts.push(`${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`);
+    }
+  } catch {
+    return null;
+  }
+  return parts.join('|');
+}
+
 /** 로컬 PR의 reviews.db 경로. local-pr의 reviewsDbPath와 같은 자리를 git 없이 구한다 */
 function reviewsDbAt(common: string): string {
   return join(common, '..', '.gestalt', 'reviews.db');
@@ -419,9 +443,24 @@ function reviewsDbAt(common: string): string {
  */
 export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoundsReader {
   const trusted = new Set(trustedRoots.map((r) => resolve(r)));
+  // 워커 워크트리는 폴링마다 파일 여러 개를 다시 읽어야 해서 결과를 기억해 둔다. null은 기억하지 않는다.
+  // git worktree add 도중에 읽어 null이 나와도 다음 폴링에서 다시 찾게 하려는 것이다
+  const worktreeDbs = new Map<string, { key: string; gitdir: string; db: string }>();
+  const worktreeDbOf = (root: string): string | null => {
+    const hit = worktreeDbs.get(root);
+    if (hit && worktreeKey(root, hit.gitdir) === hit.key) return hit.db;
+    worktreeDbs.delete(root);
+    const wt = worktreeGit(root);
+    if (!wt) return null;
+    const db = reviewsDbAt(wt.common);
+    const key = worktreeKey(root, wt.gitdir);
+    if (key) worktreeDbs.set(root, { key, gitdir: wt.gitdir, db });
+    return db;
+  };
   const dbOf = (root: string): string | null => {
     const r = resolve(root);
-    const common = trusted.has(r) ? commonGitDir(r) : worktreeGit(r)?.common;
+    if (!trusted.has(r)) return worktreeDbOf(r);
+    const common = commonGitDir(r);
     return common ? reviewsDbAt(common) : null;
   };
   const cache = new Map<string, { stamp: string; byBranch: Map<string, ShipRound[]> }>();
