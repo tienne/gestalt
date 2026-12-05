@@ -217,6 +217,25 @@ describe('상세 화면과 해시 라우팅', () => {
     ).toBe(false);
   });
 
+  it('좌표와 수치가 NaN이나 Infinity여도 마크업에 그 글자가 새지 않는다', () => {
+    const data = sample();
+    const list = buildTrailList(data, { now: NOW });
+    const d = buildTrailDetails(data, list).find((x) => x.id === 'ex-run')!;
+    const card = d.cards[0]!;
+    d.width = Infinity;
+    d.height = NaN;
+    card.x = NaN;
+    card.y = Infinity;
+    card.done = NaN;
+    card.total = Infinity;
+    card.files = NaN;
+    card.tasks[0]!.generation = Infinity;
+    const html = renderDetail(d);
+    expect(html).not.toContain('NaN');
+    expect(html).not.toContain('Infinity');
+    expect(html).toContain('left:0px;top:0px');
+  });
+
   it('파일 트리가 완료된 태스크 artifacts의 합집합과 같다', () => {
     const { doc, go } = open(page());
     go('#s/ex-run');

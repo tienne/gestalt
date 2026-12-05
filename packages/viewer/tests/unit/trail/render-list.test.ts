@@ -81,6 +81,13 @@ describe('목록 렌더러', () => {
   });
   const html = renderTrailPage(list);
 
+  it('필터 칩 개수가 NaN이어도 마크업에 그 글자가 새지 않는다', () => {
+    const broken = { ...list, counts: { ...list.counts, all: NaN, running: Infinity } };
+    const section = renderListSection(broken);
+    expect(section).not.toContain('NaN');
+    expect(section).not.toContain('Infinity');
+  });
+
   it('열이 7개이고 행마다 data-id에 세션 ID가 있다', () => {
     const { doc } = open(html);
     expect(LIST_COLUMNS).toHaveLength(7);
