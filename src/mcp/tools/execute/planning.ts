@@ -24,6 +24,7 @@ export function handleStart(
   const result = engine.start(input.spec as Parameters<typeof engine.start>[0], {
     codeGraphRepoRoot: input.codeGraphRepoRoot,
     conductorPlan: input.action === 'prepare_conductor',
+    cwd: input.cwd,
   });
   if (!result.ok) return formatPlanError(result.error);
 

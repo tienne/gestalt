@@ -1,6 +1,6 @@
 /**
- * 세 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 싣는 일반 UI 규칙.
- * 네이티브 요소(button, select, input)에 .ui- 클래스를 달아 쓰고 상태는 클래스 대신 ARIA 속성으로 고른다.
+ * 제품 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터, 실행 흐름 뷰어)이 같이 싣는 일반 UI 규칙.
+ * 네이티브 요소(button, select, input)에 .ui- 클래스를 달아 쓰고 상태는 뜻이 맞는 ARIA 속성이 있으면 그걸로, 없으면 is- 클래스로 고른다.
  * 숫자를 직접 적지 않고 semantic 토큰과 component 토큰만 읽는다.
  */
 const v = (role: string) => `var(--gestalt-color-${role})`;
@@ -52,4 +52,36 @@ export const DIALOG_CSS =
 /** 비어 있음 상태. 목록이나 본문 자리에 내용이 없다는 걸 가운데 흐린 글자로 알린다 */
 export const EMPTY_CSS = `.ui-empty{padding:var(--gestalt-space-8) 0;text-align:center;color:${v('text-muted')}}`;
 
-export const UI_CSS = `${FOCUS_CSS}${SR_ONLY_CSS}${BUTTON_CSS}${TOGGLE_GROUP_CSS}${FIELD_CSS}${DISCLOSURE_CSS}${POPOVER_CSS}${DIALOG_CSS}${EMPTY_CSS}`;
+/**
+ * 단계 띠. ol.ui-steps 안에 li.ui-step을 둔다.
+ * 끝남, 진행 중, 사람 판단 대기, 실패는 대응하는 ARIA 속성이 없어 is-done, is-active, is-gate, is-fail 클래스로 고르고
+ * 지금 단계에는 aria-current="step"을 같이 단다. 진행 중은 바탕만이 아니라 info-fill 테두리로도 보인다
+ */
+export const STEPS_CSS =
+  `.ui-steps{display:flex;flex-wrap:wrap;align-items:center;gap:var(--gestalt-space-1);margin:0;padding:0;list-style:none}` +
+  `.ui-step{display:inline-flex;align-items:center;gap:var(--gestalt-space-1);padding:var(--gestalt-space-half) var(--gestalt-space-2);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-pill);background:${v('surface')};color:${v('text-muted')};font-size:var(--gestalt-text-caption);white-space:nowrap}` +
+  `.ui-step.is-done{border-color:transparent;background:${v('success-subtle')};color:${v('success-text')}}` +
+  `.ui-step.is-active{border-color:${v('info-fill')};background:${v('info-subtle')};color:${v('info-text')}}` +
+  `.ui-step.is-gate{border-color:transparent;background:${v('warning-subtle')};color:${v('warning-text')}}` +
+  `.ui-step.is-fail{border-color:transparent;background:${v('danger-subtle')};color:${v('danger-text')}}` +
+  // 진행 중 테두리와 초점이 겹치면 테두리 위에 그리지 않고 바깥으로 띄운다
+  `.ui-step.is-active:focus-visible{outline-offset:var(--gestalt-space-half)}`;
+
+/**
+ * 작업 행. 제목과 배지, 상대 시간을 한 줄에 놓고 상대 시간은 오른쪽 끝에 붙인다.
+ * 진행 중인 행은 is-busy 클래스로 고르고 info-subtle 바탕과 info-fill 테두리를 같이 쓴다.
+ * aria-busy는 안을 갱신 중이니 읽기를 미루라는 뜻이라 보조기기가 행을 건너뛸 수 있어서 스타일 훅으로 쓰지 않는다
+ */
+export const TASK_ROW_CSS =
+  `.ui-task-row{display:flex;align-items:center;gap:var(--gestalt-gap-inline);padding:var(--gestalt-space-1) var(--gestalt-space-2);border:var(--gestalt-stroke-thin) solid transparent;border-radius:var(--gestalt-radius-control);color:${v('text')}}` +
+  `.ui-task-row.is-busy{border-color:${v('info-fill')};background:${v('info-subtle')}}` +
+  `.ui-task-row.is-busy:focus-visible{outline-offset:var(--gestalt-space-half)}` +
+  `.ui-task-row>.ui-ago{margin-left:auto}`;
+
+/**
+ * 상대 시간. time.ui-ago[datetime]에 쓰고 글자는 AGO_JS가 갱신한다.
+ * 셋째 단계 글자라 색 토큰을 새로 두지 않고 mono 글꼴과 가장 작은 글자 단계로 나누며 색은 text-muted를 쓴다
+ */
+export const AGO_CSS = `.ui-ago{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);font-variant-numeric:tabular-nums;color:${v('text-muted')};white-space:nowrap}`;
+
+export const UI_CSS = `${FOCUS_CSS}${SR_ONLY_CSS}${BUTTON_CSS}${TOGGLE_GROUP_CSS}${FIELD_CSS}${DISCLOSURE_CSS}${POPOVER_CSS}${DIALOG_CSS}${EMPTY_CSS}${STEPS_CSS}${TASK_ROW_CSS}${AGO_CSS}`;

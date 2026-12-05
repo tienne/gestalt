@@ -26,6 +26,7 @@ import type {
 import { EventType } from '#core/events/types.js';
 import { computeReadyTaskIds } from './parallel-groups.js';
 import { classifyDrift } from './drift-detector.js';
+import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 
 /** 구조 평가가 실패해 맥락 평가를 건너뛸 때의 평가 결과. 라이브와 replay가 같이 쓴다. */
@@ -99,6 +100,7 @@ export class ExecuteSessionRepository {
       targetRepository?: ExecuteSession['targetRepository'];
       conductorPlan?: true;
     };
+    const origin = readSessionOrigin(firstEvent.payload);
 
     const session: ExecuteSession = {
       sessionId,
@@ -126,6 +128,7 @@ export class ExecuteSessionRepository {
       humanGates: [],
       codeGraphRepoRoot: startPayload.codeGraphRepoRoot,
       targetRepository: startPayload.targetRepository,
+      ...originField(origin),
       ...(startPayload.conductorPlan ? { conductorPlan: true } : {}),
       createdAt: firstEvent.timestamp,
       updatedAt: firstEvent.timestamp,

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import type {
   InterviewSession,
   InterviewRound,
@@ -7,6 +8,7 @@ import type {
   GestaltPrinciple,
   CompressedContext,
   RescoreResult,
+  SessionOrigin,
 } from '#core/core/types.js';
 import {
   SessionNotFoundError,
@@ -75,12 +77,15 @@ export class SessionManager {
     return event.timestamp;
   }
 
-  create(topic: string, projectType: ProjectType): InterviewSession {
+  create(topic: string, projectType: ProjectType, origin: SessionOrigin = {}): InterviewSession {
+    // 호출자가 넘긴 객체의 여분 키가 시작 이벤트 payload에 실리지 않게 다시 거른다
+    const recorded = readSessionOrigin(origin);
     const session: InterviewSession = {
       sessionId: randomUUID(),
       topic,
       status: 'in_progress',
       projectType,
+      ...originField(recorded),
       rounds: [],
       resolutionScore: null,
       createdAt: new Date().toISOString(),
@@ -92,6 +97,7 @@ export class SessionManager {
     this.record(session.sessionId, EventType.INTERVIEW_SESSION_STARTED, {
       topic,
       projectType,
+      ...recorded,
     });
 
     logger.info('interview.started', {

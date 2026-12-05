@@ -13,7 +13,7 @@
 | conductor     | 3   | `packages/conductor/src` 아래 conductor, conductor-web                                                                                       |
 | peer          | 3   | `packages/peer/src` 아래 peer                                                                                                                |
 | local-pr      | 3   | `packages/local-pr/src` 아래 local-pr, local-pr-web                                                                                          |
-| viewer        | 3   | `packages/viewer/src` 아래 digest, lens, visual-system, architecture, research                                                               |
+| viewer        | 3   | `packages/viewer/src` 아래 digest, lens, visual-system, architecture, research, trail                                                        |
 | apps          | 4   | cli, mcp, `src/index.ts`                                                                                                                     |
 
 apps는 루트 `src` 아래 디렉토리다. graph-viz는 코드 그래프를 그리는 뷰어라 code-graph 그룹에 넣었다. `bin/`은 `src` 밖이라 규칙이 보지 않지만 apps처럼 아무 그룹이나 import해도 된다.

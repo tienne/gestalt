@@ -4,9 +4,11 @@ import { digestThemeCss } from '#design-system/theme/theme-color.js';
 import { contrastRatio, onFillColor, resolveColorTheme } from '#design-system/theme/color.js';
 import {
   COMPONENT_TOKENS,
+  DESIGN_TOKEN_CSS_VARS,
   DESIGN_TOKENS,
   RADIUS_STEPS,
   RADIUS_TOKENS,
+  SHADOW_TOKENS,
   SPACE_STEPS,
   spaceStepFor,
 } from '#design-system/theme/tokens.js';
@@ -79,6 +81,15 @@ describe('디자인 토큰', () => {
     expect(spaceStepFor(20)).toBe('--gestalt-space-6');
   });
 
+  it('활성 그림자는 info-fill 1px 테두리에 overlay 그림자를 겹친다', () => {
+    expect(SHADOW_TOKENS['--gestalt-shadow-active']).toBe(
+      '0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+    );
+    expect(DESIGN_TOKEN_CSS_VARS).toContain(
+      '--gestalt-shadow-active:0 0 0 1px var(--gestalt-color-info-fill), var(--gestalt-shadow-overlay)',
+    );
+  });
+
   it('defaultThemeCss와 digestThemeCss가 :root에 토큰을 깐다', () => {
     for (const css of [defaultThemeCss(), digestThemeCss()]) {
       for (const name of Object.keys(DESIGN_TOKENS)) expect(declared(css, name), name).toBe(true);
@@ -101,6 +112,11 @@ describe('새 색 역할', () => {
     expect(find('focus', 'surface')).toBe(3);
     expect(find('text', 'surface-raised')).toBe(4.5);
     expect(find('text-muted', 'surface-raised')).toBe(4.5);
+    for (const s of ['info', 'success', 'warning', 'danger', 'accent']) {
+      expect(find('text', `${s}-subtle`)).toBe(4.5);
+      expect(find(`${s}-text`, `${s}-subtle`)).toBe(4.5);
+    }
+    expect(CONTRAST_RULES).toHaveLength(44);
     expect(checkAllThemes().failures).toEqual([]);
   });
 

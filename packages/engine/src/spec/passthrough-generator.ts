@@ -7,6 +7,7 @@ import { type Result, ok, err } from '#core/core/result.js';
 import { specSchema } from './schema.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { INTERVIEW_SYSTEM_PROMPT, buildSpecPrompt } from '#core/llm/prompts.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import { mergeSystemPrompt, getActiveAgentNames } from '../agent/prompt-resolver.js';
@@ -78,6 +79,7 @@ export class PassthroughSpecGenerator {
     session: InterviewSession,
     externalSpec: ExternalSpec,
     force = false,
+    cwd?: string,
   ): Result<Spec, SpecGenerationError | ResolutionThresholdError> {
     // Validate resolution threshold
     const resolution = session.resolutionScore?.overall ?? 0.0;
@@ -134,6 +136,8 @@ export class PassthroughSpecGenerator {
         constraintCount: spec.constraints.length,
         criteriaCount: spec.acceptanceCriteria.length,
         source: 'passthrough',
+        // 인터뷰가 남긴 자리를 이어받는다. 옛 인터뷰라 없으면 지금 자리를 남긴다
+        ...(session.origin ?? resolveSessionOrigin(cwd)),
       });
 
       logger.info('spec.generated', {
@@ -152,7 +156,10 @@ export class PassthroughSpecGenerator {
     }
   }
 
-  validateAndStoreFromText(externalSpec: ExternalSpec): Result<Spec, SpecGenerationError> {
+  validateAndStoreFromText(
+    externalSpec: ExternalSpec,
+    cwd?: string,
+  ): Result<Spec, SpecGenerationError> {
     try {
       const draft: Spec = {
         version: '1.0.0',
@@ -182,6 +189,7 @@ export class PassthroughSpecGenerator {
         constraintCount: spec.constraints.length,
         criteriaCount: spec.acceptanceCriteria.length,
         source: 'text',
+        ...resolveSessionOrigin(cwd),
       });
 
       logger.info('spec.generated', {

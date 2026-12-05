@@ -40,7 +40,7 @@ export function handleSpecPassthrough(
 
       // Call 2: spec provided → validate and store
       if (input.spec) {
-        const result = generator.validateAndStoreFromText(input.spec);
+        const result = generator.validateAndStoreFromText(input.spec, input.cwd);
         if (!result.ok) {
           return JSON.stringify({ error: result.error.message }, null, 2);
         }
@@ -111,7 +111,7 @@ export function handleSpecPassthrough(
 
     // Call 2: external spec provided → validate and store
     if (input.spec) {
-      const result = generator.validateAndStore(session, input.spec, input.force);
+      const result = generator.validateAndStore(session, input.spec, input.force, input.cwd);
       if (!result.ok) {
         return JSON.stringify({ error: result.error.message }, null, 2);
       }

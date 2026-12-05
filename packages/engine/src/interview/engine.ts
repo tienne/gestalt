@@ -17,6 +17,7 @@ import { type RescoreSetting, recordScoreWithRescore, applyRescore } from './res
 import type { LLMAdapter } from '#core/llm/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 
 export interface StartResult {
   session: InterviewSession;
@@ -68,7 +69,7 @@ export class InterviewEngine {
         });
       }
 
-      const session = this.sessionManager.create(topic, projectType);
+      const session = this.sessionManager.create(topic, projectType, resolveSessionOrigin(cwd));
       const principle = selectNextPrinciple({
         roundNumber: 1,
         dimensions: [],

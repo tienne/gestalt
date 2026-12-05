@@ -124,7 +124,7 @@ description: "Phase 1/3 — 인터뷰 완료 | 해상도: {finalScore}"
 인터뷰 완료 직후 자동으로 스펙을 생성한다. 사람에게 묻지 않는다.
 
 ```json
-{ "sessionId": "..." }
+{ "sessionId": "...", "cwd": "{현재 작업 디렉토리}" }
 ```
 
 (`ges_generate_spec` MCP 도구 호출)

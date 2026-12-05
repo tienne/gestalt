@@ -23,10 +23,18 @@ interface SqliteDatabase {
   close(): void;
 }
 
-type SqliteConstructor = new (path: string) => SqliteDatabase;
+type SqliteConstructor = new (
+  path: string,
+  options?: { readonly?: boolean; fileMustExist?: boolean },
+) => SqliteDatabase;
 
 export interface EventStoreOptions {
   forceJsonl?: boolean;
+  /**
+   * 이미 있는 db를 읽기만 한다. 디렉토리와 파일을 만들지 않고 WAL 전환과 테이블 생성도 건너뛴다.
+   * 파일이 없거나 sqlite를 못 쓰면 JSONL로 넘어가지 않고 던진다. append는 늘 던진다
+   */
+  readOnly?: boolean;
 }
 
 /**
@@ -68,7 +76,22 @@ export class EventStore implements IEventStore {
    */
   private appendStmt: SqliteStatement | null = null;
 
+  private readonly readOnly: boolean;
+
   constructor(dbPath: string, options: EventStoreOptions = {}) {
+    this.readOnly = options.readOnly === true;
+    if (this.readOnly) {
+      try {
+        const Database = loadSqliteDatabase();
+        this.db = new Database(dbPath, { readonly: true, fileMustExist: true });
+        this.db.pragma(`busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
+        return;
+      } catch (e) {
+        throw new EventStoreError(
+          `Failed to open event store read-only: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    }
     if (!options.forceJsonl) {
       try {
         const dir = dirname(dbPath);
@@ -120,6 +143,7 @@ export class EventStore implements IEventStore {
     eventType: string,
     payload: T,
   ): DomainEvent<T> {
+    if (this.readOnly) throw new EventStoreError('Event store was opened read-only');
     const event: DomainEvent<T> = {
       id: randomUUID(),
       aggregateType,

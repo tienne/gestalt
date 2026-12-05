@@ -19,6 +19,28 @@ export const ORDER_STATUS_ROLE: Readonly<Record<string, StatusRole>> = {
   parked: 'neutral',
 };
 
+/**
+ * 실행 세션과 태스크, 종료 사유별 상태 역할. 키는 core의 ExecuteStatus, TaskExecutionStatus, TerminationReason 값을 합친 것이다.
+ * 계획이 끝났을 뿐 아직 안 돈 plan_complete는 pending과 같이 neutral이고 사람이 멈춘 caller도 거둔 것이라 neutral이다
+ */
+export const PIPELINE_STATUS_ROLE: Readonly<Record<string, StatusRole>> = {
+  pending: 'neutral',
+  plan_complete: 'neutral',
+  skipped: 'neutral',
+  caller: 'neutral',
+  planning: 'info',
+  executing: 'info',
+  in_progress: 'info',
+  awaiting_human: 'warning',
+  human_escalation: 'warning',
+  completed: 'success',
+  success: 'success',
+  failed: 'danger',
+  stagnation: 'danger',
+  oscillation: 'danger',
+  hard_cap: 'danger',
+};
+
 /** Orca 컴포넌트와 상태줄이 받는 tone */
 export type OrcaTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 

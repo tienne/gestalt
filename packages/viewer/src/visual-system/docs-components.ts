@@ -7,7 +7,12 @@ import {
 import { colorCssText, resolveColorTheme } from '#design-system/theme/color.js';
 import { CARD_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { MEDIA_TOKENS, PAPER_TOKENS } from '#design-system/theme/fixed-color.js';
-import { badgeClass, type StatusRole } from '#design-system/theme/status.js';
+import {
+  PIPELINE_STATUS_ROLE,
+  badgeClass,
+  statusRole,
+  type StatusRole,
+} from '#design-system/theme/status.js';
 import {
   COMPONENT_TOKENS,
   DESIGN_TOKENS,
@@ -75,6 +80,10 @@ export const DOCS_PANE_CSS =
   `.ds-backdrop{padding:var(--gestalt-space-4);border-radius:var(--gestalt-radius-card);background:var(--gestalt-dialog-backdrop)}` +
   `.ds-pane dialog.ui-dialog,.ds-pane .ui-popover-panel{position:static;margin:0}` +
   `.ds-pane .ui-popover-panel{margin-top:var(--gestalt-space-1)}` +
+  `.ds-subtle{display:inline-flex;gap:var(--gestalt-space-2);padding:var(--gestalt-space-2) var(--gestalt-space-3);border-radius:var(--gestalt-radius-sm);color:var(--gestalt-color-text)}` +
+  `.ds-active{background:var(--gestalt-color-info-subtle);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-info-fill);box-shadow:var(--gestalt-shadow-active)}` +
+  // 두 칸이 같이 돌면 한 화면에 하나라는 규칙을 어기므로 색 견본은 멈춘 모습으로 그린다. 움직임은 모션 예제에서 본다
+  `.ds-flow{display:flex;align-items:center;gap:var(--gestalt-space-3)}.ds-flow svg{width:160px;height:24px}.ds-flow .vs-activity,[data-component] .vs-activity{animation:none;border-top-color:var(--gestalt-color-info-fill)}.ds-flow .vs-edge-dot{animation:none}` +
   // 문서 사이트의 VISUAL_CSS에는 카드 규칙이 없어서 견본용으로 따로 싣는다
   CARD_CSS +
   forcedStateCss(UI_CSS + SHARED_COMPONENT_CSS);
@@ -178,6 +187,41 @@ function roleTable(pane: PaneId): string {
   return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">값</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+/** 옅은 상태 바탕 견본. 검사가 칸마다 하나씩 그려졌는지 본다 */
+export const SUBTLE_SAMPLE_IDS = [
+  'info',
+  'success',
+  'warning',
+  'danger',
+  'accent',
+  'active',
+] as const;
+
+function subtleSamples(): string {
+  const cells = SUBTLE_SAMPLE_IDS.map((id) => {
+    if (id === 'active')
+      return `<figure class="ds-state" data-subtle="active"><span class="ds-subtle ds-active">진행 중인 작업</span><figcaption>활성: info-subtle, info-fill, shadow-active</figcaption></figure>`;
+    return `<figure class="ds-state" data-subtle="${id}"><span class="ds-subtle" style="background:var(--gestalt-color-${id}-subtle)"><span>본문 글자</span><span style="color:var(--gestalt-color-${id}-text)">${id}-text</span></span><figcaption><code>${id}-subtle</code></figcaption></figure>`;
+  }).join('');
+  return `<div class="ds-states">${cells}</div>`;
+}
+
+/** 실행 세션 상태 배지 견본. 표의 키를 칸마다 하나씩 그린다 */
+function pipelineBadges(): string {
+  const badges = Object.keys(PIPELINE_STATUS_ROLE)
+    .map(
+      (k) =>
+        `<span class="${badgeClass(statusRole(PIPELINE_STATUS_ROLE, k))}" data-pipeline-status="${esc(k)}">${esc(k)}</span>`,
+    )
+    .join('');
+  return `<p class="vs-badges">${badges}</p>`;
+}
+
+/** 진행 중 선과 시작 전 선, 진행 중 기호 견본. 칸마다 한 벌씩 그린다 */
+function flowSample(): string {
+  return `<div class="ds-flow" data-flow-sample><span><span class="vs-activity" aria-hidden="true"></span> 진행 중</span><svg viewBox="0 0 160 24" aria-label="진행 중 선과 시작 전 선"><g class="vs-edge is-active"><line x1="4" y1="12" x2="76" y2="12"/><circle class="vs-edge-dot" cx="40" cy="12" r="3"/></g><g class="vs-edge is-pending"><line x1="84" y1="12" x2="156" y2="12"/></g></svg></div>`;
+}
+
 export function tokensPage(): string {
   const groups = TOKEN_GROUPS.map(
     (g) => `<h3>${esc(g.title)}</h3>${pair(() => tokenTable(g))}`,
@@ -193,6 +237,15 @@ ${groups}
 <h3>색 역할</h3>
 <p>테마마다 해석기가 값을 정해요. CSS 변수는 <code>--gestalt-color-역할</code>이에요.</p>
 ${pair(roleTable)}
+<h3>옅은 상태 바탕</h3>
+<p>상태 역할의 <code>-fill</code>을 surface에 14%로 섞고 본문 글자와 <code>-text</code>가 둘 다 4.5:1을 넘을 때까지 2%씩 줄여요. 4%에서도 못 넘으면 바탕을 글자 반대쪽으로 조금 밀어요. 활성 표시는 그림자만 쓰지 않고 info-subtle 바탕과 info-fill 테두리를 같이 써요.</p>
+${pair(subtleSamples)}
+<h3>실행 상태 배지</h3>
+<p>실행 세션과 태스크, 종료 사유를 <code>PIPELINE_STATUS_ROLE</code> 표로 칠해요. 진행 중이면 info, 사람 차례면 warning, 끝나면 success, 멈추면 danger, 아직 안 돌았거나 거뒀으면 neutral이에요.</p>
+${pair(pipelineBadges)}
+<h3>진행 중 선</h3>
+<p>진행 중인 연결은 info-fill 실선에 점 하나가 흐르고 시작 전 대상으로 가는 선만 점선이에요. 계속 도는 요소는 한 화면에 하나라서 여기서는 멈춘 모습으로 그려요. 움직임은 모션 실습의 진행 중 표시 예제에서 볼 수 있어요.</p>
+${pair(flowSample)}
 <h3>대비 기준</h3>
 <p>역할마다 어느 바탕 위에서 몇 대비를 넘어야 하는지예요. 글자는 4.5:1, 도형과 선은 3:1이에요.</p>
 <div class="tbl"><table class="grid"><thead><tr><th scope="col">역할</th><th scope="col">바탕</th><th scope="col">기준</th></tr></thead><tbody>${rules}</tbody></table></div>
@@ -326,6 +379,23 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
     );
   },
   empty: (c) => stateCell(c, 'default', `<p class="ui-empty">아직 열린 PR이 없어요</p>`),
+  steps: (c) => {
+    // 진행 중 단계의 회전 표시는 문서에서 멈춘 모습으로 그린다. 한 화면에 도는 요소는 하나여야 해서다
+    const steps = (focus: boolean) =>
+      `<ol class="ui-steps" aria-label="실행 단계"><li class="ui-step is-done">계획</li><li class="ui-step is-active" aria-current="step"${focus ? ' tabindex="0" data-demo-focus' : ''}><span class="vs-activity" aria-hidden="true"></span>실행</li><li class="ui-step is-gate">사람 확인</li><li class="ui-step is-fail">평가</li><li class="ui-step">개선</li></ol>`;
+    return stateCell(c, 'default', steps(false)) + stateCell(c, 'focus', steps(true));
+  },
+  'task-row': (c) => {
+    const rows = (focus: boolean) =>
+      `<div class="ds-block"><div class="ui-task-row"><span>토큰 추가</span><span class="${badgeClass('success')}">완료</span><time class="ui-ago" datetime="2026-12-05T02:58:00Z">2분 전</time></div><div class="ui-task-row is-busy"${focus ? ' tabindex="0" data-demo-focus' : ''}><span>문서 견본</span><span class="${badgeClass('info')}">진행</span><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time></div></div>`;
+    return stateCell(c, 'default', rows(false)) + stateCell(c, 'focus', rows(true));
+  },
+  ago: (c) =>
+    stateCell(
+      c,
+      'default',
+      `<span class="ds-states"><time class="ui-ago" datetime="2026-12-05T03:00:00Z">방금</time><time class="ui-ago" datetime="2026-12-05T02:55:00Z">5분 전</time><time class="ui-ago" datetime="2026-12-05T00:00:00Z">3시간 전</time></span>`,
+    ),
 };
 
 function componentDemo(c: ComponentEntry, pane: PaneId): string {
@@ -349,9 +419,9 @@ ${pair((pane) => componentDemo(c, pane))}`;
 }
 
 export function componentsPage(): string {
-  return `<section class="page" id="components" data-search="컴포넌트 배지 카드 표 탭 버튼 입력칸 접기 팝오버 대화상자 components" aria-labelledby="h-components">
+  return `<section class="page" id="components" data-search="컴포넌트 배지 카드 표 탭 버튼 입력칸 접기 팝오버 대화상자 단계 작업 행 상대 시간 components" aria-labelledby="h-components">
 <h2 id="h-components">컴포넌트</h2>
-<p class="lede">세 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터)이 같이 쓰는 컴포넌트예요. 상태는 클래스 대신 ARIA 속성으로 만들고 hover와 포커스 견본은 같은 규칙을 data 속성에 걸어 정지 화면에 보여요.</p>
+<p class="lede">제품 화면(영상 요약과 렌즈, 로컬 PR, 컨덕터, 실행 흐름 뷰어)이 같이 쓰는 컴포넌트예요. 상태는 뜻이 맞는 ARIA 속성이 있으면 그걸로, 없으면 is- 클래스로 만들고 hover와 포커스 견본은 같은 규칙을 data 속성에 걸어 정지 화면에 보여요.</p>
 ${COMPONENTS.map(componentSection).join('\n')}
 </section>`;
 }

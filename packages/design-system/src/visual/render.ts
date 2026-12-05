@@ -346,6 +346,8 @@ export interface GraphEdge {
   label?: string;
   /** 아직 정해지지 않은 연결. 점선은 이 뜻 하나에만 쓴다 */
   pending?: boolean;
+  /** 진행 중인 연결. info-fill 실선으로 그리고 흐르는 점은 그래프에서 처음 나온 진행 중 선 하나에만 붙인다 */
+  active?: boolean;
   at?: number;
 }
 
@@ -364,12 +366,20 @@ export function nodeGraph(
   const W = 560;
   const H = 260;
   const byId = new Map(d.nodes.map((n) => [n.id, n]));
+  // 계속 도는 요소는 한 화면에 하나라서 흐르는 점은 첫 진행 중 선에만 그린다
+  let dotDrawn = false;
   const edges = d.edges
     .map((e) => {
       const a = byId.get(e.from);
       const b = byId.get(e.to);
       if (!a || !b) return '';
-      return `<g class="vs-edge${e.pending ? ' is-pending' : ''}"${at(e.at)}><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" marker-end="url(#vs-arrow)"/>${e.label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6}" text-anchor="middle">${esc(e.label)}</text>` : ''}</g>`;
+      const state = e.active ? ' is-active' : e.pending ? ' is-pending' : '';
+      const dot =
+        e.active && !dotDrawn
+          ? `<circle class="vs-edge-dot" cx="${a.x}" cy="${a.y}" r="3" style="--vs-dx:${b.x - a.x}px;--vs-dy:${b.y - a.y}px"/>`
+          : '';
+      if (dot) dotDrawn = true;
+      return `<g class="vs-edge${state}"${at(e.at)}><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" marker-end="url(#vs-arrow)"/>${dot}${e.label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6}" text-anchor="middle">${esc(e.label)}</text>` : ''}</g>`;
     })
     .join('');
   const nodes = d.nodes

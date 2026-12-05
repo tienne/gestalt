@@ -169,6 +169,11 @@ ${CARD_CSS}
 .vs-verdict{margin:0;font-weight:700;color:${v('accent-text')}}
 .vs-edge line{stroke:${v('text-muted')};stroke-width:var(--gestalt-stroke-base)}
 .vs-edge.is-pending line{stroke-dasharray:var(--gestalt-dash-pending)}
+.vs-edge.is-active line{stroke:${v('info-fill')}}
+.vs-edge-dot{fill:${v('info-fill')};animation:vs-flow var(--gestalt-motion-activity,1200ms) var(--gestalt-ease-linear,linear) infinite}
+@keyframes vs-flow{from{transform:translate(0,0)}to{transform:translate(var(--vs-dx),var(--vs-dy))}}
+.vs-activity{display:inline-block;width:10px;height:10px;border-radius:50%;border:var(--gestalt-stroke-base) solid ${v('info-fill')};border-top-color:transparent;vertical-align:middle;animation:vs-spin var(--gestalt-motion-activity,1200ms) var(--gestalt-ease-linear,linear) infinite}
+@keyframes vs-spin{to{transform:rotate(360deg)}}
 .vs-edge text{fill:${v('text-muted')};font-size:11px}
 .vs-arrowhead{fill:${v('text-muted')}}
 .vs-node rect{fill:${v('surface')};stroke:var(--vs-c);stroke-width:var(--gestalt-stroke-base)}
@@ -251,9 +256,11 @@ ${['added', 'removed', 'changed'].map((d) => `.vs-diff-${d}{background:${v(`diff
 .sl-img{flex:1;border:var(--gestalt-stroke-thin) dashed ${v('border')};border-radius:8px;display:flex;align-items:center;justify-content:center;color:${v('text-muted')};min-height:80px}
 .sl-qa{margin:0;display:grid;gap:4px}.sl-qa dt{font-weight:700}.sl-qa dd{margin:0 0 6px;color:${v('text-muted')}}
 .vs-product{${DIGEST_VAR_BRIDGE};color:${v('text')}}
-@media (prefers-reduced-motion:reduce){:root:not([data-gestalt-motion="full"]) :is([data-at],[data-focus-at],.vs-strike,.vs-donut-arc){transition:none!important}:root:not([data-gestalt-motion="full"]) .vs-ev.is-new{animation:none}}
+@media (prefers-reduced-motion:reduce){:root:not([data-gestalt-motion="full"]) :is([data-at],[data-focus-at],.vs-strike,.vs-donut-arc){transition:none!important}:root:not([data-gestalt-motion="full"]) .vs-ev.is-new{animation:none}:root:not([data-gestalt-motion="full"]) .vs-activity{animation:none;border-top-color:${v('info-fill')}}:root:not([data-gestalt-motion="full"]) .vs-edge-dot{display:none}}
 :root[data-gestalt-motion="reduce"] [data-at],:root[data-gestalt-motion="reduce"] [data-focus-at],:root[data-gestalt-motion="reduce"] .vs-donut-arc{transition:none!important}
 :root[data-gestalt-motion="reduce"] .vs-ev.is-new{animation:none}
-@media print{.vs-ctl,.vs-live-ctl{display:none}.vs-off{opacity:1!important;transform:none!important}}
+:root[data-gestalt-motion="reduce"] .vs-activity{animation:none;border-top-color:${v('info-fill')}}
+:root[data-gestalt-motion="reduce"] .vs-edge-dot{display:none}
+@media print{.vs-ctl,.vs-live-ctl,.vs-edge-dot{display:none}.vs-activity{animation:none;border-top-color:${v('info-fill')}}.vs-off{opacity:1!important;transform:none!important}}
 @media (max-width:520px){.vs-fig{padding:12px}.sl-2col{grid-template-columns:1fr}.sl-proc{grid-auto-flow:row}.vs-bar-row{grid-template-columns:1fr auto}.vs-bar-t{grid-column:1/-1;grid-row:2}.vs-ev{grid-template-columns:auto 1fr}.vs-dots{grid-template-columns:repeat(10,12px)}.vs-dot{width:12px;height:12px}}
 `;

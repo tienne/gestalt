@@ -21,6 +21,7 @@ import { detectProjectType } from './brownfield.js';
 import { type RescoreSetting, recordScoreWithRescore, applyRescore } from './rescore.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import {
   INTERVIEW_SYSTEM_PROMPT,
   buildQuestionPrompt,
@@ -127,7 +128,7 @@ export class PassthroughEngine {
         });
       }
 
-      const session = this.sessionManager.create(topic, projectType);
+      const session = this.sessionManager.create(topic, projectType, resolveSessionOrigin(cwd));
       const principle = selectNextPrinciple({
         roundNumber: 1,
         dimensions: [],
