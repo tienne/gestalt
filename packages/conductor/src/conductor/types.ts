@@ -279,9 +279,10 @@ export interface Checkpoint {
   refs: string[];
   /**
    * 워커가 마지막으로 본 PR CI 결과와 그 시각. none은 CI가 없는 레포다. 화면 서버가 gh를 부르지 않고
-   * CI를 그리는 출처라 비어 있으면 화면은 '모름'으로 그린다
+   * CI를 그리는 출처라 비어 있으면 화면은 '모름'으로 그린다.
+   * prRef는 그 결과를 남길 때 주문의 PR이다. 주문 PR이 바뀌면 화면은 앞 PR의 값을 버린다
    */
-  ci?: { state: CiState; at: string };
+  ci?: { state: CiState; at: string; prRef?: string };
   savedAt: string;
 }
 

@@ -70,7 +70,9 @@ export function saveSkillCheckpoint(
   ]);
   const savedAt = store.timestamp();
   // CI는 ship 중 한 번 확인하고 나면 다음 스킬로 넘어가도 그 PR의 값이라 안 넘기면 앞 값을 잇는다
-  const ci = input.ci ? { state: input.ci, at: savedAt } : previous?.ci;
+  const ci = input.ci
+    ? { state: input.ci, at: savedAt, ...(order.prRef ? { prRef: order.prRef } : {}) }
+    : previous?.ci;
   const checkpoint: Checkpoint = {
     orderId: order.id,
     workerId: worker.id,

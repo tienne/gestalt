@@ -112,6 +112,17 @@ describe('체크포인트', () => {
     expect(passed.ci).toEqual({ state: 'passed', at: passed.savedAt });
     expect(store.snapshot.checkpoints['ord-1']!.ci!.state).toBe('passed');
   });
+
+  it('CI 값에 남길 때의 주문 PR을 같이 적어 PR이 바뀌면 화면이 앞 값을 버릴 수 있게 한다', () => {
+    const { store } = running();
+    store.updateOrder('ord-1', { prRef: 'acme/app#7' });
+    const saved = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'ready', ci: 'passed' },
+      noShip,
+    );
+    expect(saved.ci).toEqual({ state: 'passed', at: saved.savedAt, prRef: 'acme/app#7' });
+  });
 });
 
 describe('끊김 감지와 재개', () => {
