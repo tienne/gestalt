@@ -29,7 +29,12 @@ export interface StageSessions {
   lastEvent: Map<string, { lastEventType: string; lastEventAt: string }>;
 }
 
-/** 레포의 로컬 PR 리뷰 기록을 읽는 자리. 앱이 local-pr 저장소로 구현해 넣는다 */
+/**
+ * 레포의 로컬 PR 리뷰 기록을 읽는 자리. 앱이 local-pr 저장소로 구현해 넣는다.
+ * repoRoot에는 설정의 repoPaths 값을 그대로 넘기고 repoPaths 밖 레포면 워커 워크트리 경로를 넘긴다.
+ * 구현은 repoPaths 값과 같은 경로만 레포 체크아웃으로 믿고 나머지는 git worktree add로 만든 자리일 때만 읽는다.
+ * 그래서 repoPaths 레포를 실경로처럼 다른 꼴로 넘기면 워커 워크트리로 보고 '모름'이 된다
+ */
 export interface ReviewRoundsReader {
   /** reviews.db가 바뀌었는지 가르는 값. 화면 스탬프에 섞는다. db가 없으면 '-'다 */
   stamp(repoRoot: string): string;
