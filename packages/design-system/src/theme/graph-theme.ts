@@ -1,5 +1,6 @@
 import { THEME_BOOT_JS, THEME_SWITCH_JS, digestThemeCss, themeSwitchHtml } from './theme-color.js';
 import { UI_CSS } from '../ui/css.js';
+import { uiAttrs } from '../ui/contract.js';
 
 /**
  * 테마 버튼을 누르면 펼쳐지는 선택기 팝업. CSP 때문에 head를 따로 짜는 화면도 같이 쓴다.
@@ -19,7 +20,7 @@ export const GRAPH_THEME_HEAD = `<style>${digestThemeCss()}${UI_CSS}${THEME_POP_
   <script>${THEME_BOOT_JS}</script>`;
 
 export function graphThemePicker(): string {
-  return `<details class="theme-pop ui-popover"><summary class="ui-button">테마</summary><div class="ui-popover-panel">${themeSwitchHtml()}</div></details>`;
+  return `<details class="theme-pop ui-popover"${uiAttrs('popover', 'root', { state: 'closed' })}><summary class="ui-button"${uiAttrs('popover', 'trigger', { variant: 'button' })}>테마</summary><div class="ui-popover-panel"${uiAttrs('popover', 'content')}>${themeSwitchHtml()}</div></details>`;
 }
 
 // 캔버스로 그리는 차트는 CSS 변수를 못 읽어서 역할 값을 꺼내 주는 함수를 같이 싣는다

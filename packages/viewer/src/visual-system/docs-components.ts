@@ -368,14 +368,14 @@ const DEMOS: Record<string, (c: ComponentEntry, pane: PaneId) => string> = {
     stateCell(
       c,
       'open',
-      `<details class="ui-popover" open><summary class="ui-button">테마</summary><div class="ui-popover-panel">배경과 강조색을 고르는 자리</div></details>`,
+      `<details class="ui-popover" data-scope="popover" data-part="root" data-state="open" open><summary class="ui-button" data-scope="popover" data-part="trigger" data-variant="button">테마</summary><div class="ui-popover-panel" data-scope="popover" data-part="content">배경과 강조색을 고르는 자리</div></details>`,
     ),
   dialog: (c, pane) => {
     const id = `ds-dialog-${pane}-title`;
     return stateCell(
       c,
       'open',
-      `<div class="ds-backdrop"><dialog class="ui-dialog" open aria-labelledby="${id}"><h4 id="${id}">그림 크게 보기</h4><p>뒷배경은 --gestalt-dialog-backdrop이에요</p><button type="button" class="ui-button ui-dialog-close">닫기</button></dialog></div>`,
+      `<div class="ds-backdrop"><dialog class="ui-dialog" data-scope="dialog" data-part="content" data-state="open" open aria-labelledby="${id}"><h4 id="${id}" data-scope="dialog" data-part="label">그림 크게 보기</h4><p>뒷배경은 --gestalt-dialog-backdrop이에요</p><button type="button" class="ui-button ui-dialog-close" data-scope="dialog" data-part="close">닫기</button></dialog></div>`,
     );
   },
   empty: (c) => stateCell(c, 'default', `<p class="ui-empty">아직 열린 PR이 없어요</p>`),

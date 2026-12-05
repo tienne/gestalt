@@ -413,7 +413,8 @@ ${skippedHtml}</div>`;
   const otherReports = reportsMeta.filter(
     ({ report }) => !isPreset(report.options, base) || report.options.length !== 'long',
   );
-  const reportBar = `<div class="report-bar ui-toggle-group" role="group" aria-label="리포트 고르기"><button type="button" id="easy-toggle" class="ui-button" ${pressed(shown.difficulty === (isLensKind(kind) ? 'normal' : 'easy'))}>${isLensKind(kind) ? '원문 가까이 보기' : '쉽게 보기'}</button>${
+  const easyOn = shown.difficulty === (isLensKind(kind) ? 'normal' : 'easy');
+  const reportBar = `<div class="report-bar ui-toggle-group" data-scope="toggle-group" data-part="root" role="group" aria-label="리포트 고르기"><button type="button" id="easy-toggle" class="ui-button" data-scope="toggle-group" data-part="item" data-state="${easyOn ? 'on' : 'off'}" ${pressed(easyOn)}>${isLensKind(kind) ? '원문 가까이 보기' : '쉽게 보기'}</button>${
     otherReports.length && reportsMeta.length > 1
       ? `<label class="bar-label">다른 리포트 <select id="report-select" class="ui-select">${reportsMeta
           .map(

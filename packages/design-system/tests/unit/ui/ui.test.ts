@@ -127,11 +127,24 @@ describe('toggleGroupHtml', () => {
       { label: '글', data: { view: 'text' } },
     ]);
     expect(html).toBe(
-      '<div class="ui-toggle-group" role="group" aria-label="보기">' +
-        '<button type="button" class="ui-button" aria-pressed="true" data-view="pages">쪽</button>' +
-        '<button type="button" class="ui-button" aria-pressed="false" data-view="text">글</button>' +
+      '<div class="ui-toggle-group" data-scope="toggle-group" data-part="root" role="group" aria-label="보기">' +
+        '<button type="button" class="ui-button" data-scope="toggle-group" data-part="item" data-state="on" aria-pressed="true" data-view="pages">쪽</button>' +
+        '<button type="button" class="ui-button" data-scope="toggle-group" data-part="item" data-state="off" aria-pressed="false" data-view="text">글</button>' +
         '</div>',
     );
+  });
+
+  it('방향은 정했을 때만 data-orientation과 aria-orientation으로 찍는다', () => {
+    expect(toggleGroupHtml('x', [])).not.toContain('orientation');
+    const html = toggleGroupHtml('x', [], { orientation: 'vertical' });
+    expect(html).toContain(' data-orientation="vertical"');
+    expect(html).toContain(' aria-orientation="vertical"');
+  });
+
+  it('약속에 쓰는 data 키를 항목 data로 덮어쓰려 하면 던진다', () => {
+    for (const key of ['scope', 'part', 'state', 'disabled', 'orientation', 'tone', 'variant']) {
+      expect(() => toggleGroupHtml('x', [{ label: 'a', data: { [key]: 'v' } }])).toThrow();
+    }
   });
 
   it('화면 클래스를 덧붙일 수 있다', () => {
@@ -157,14 +170,14 @@ describe('toggleGroupHtml', () => {
 describe('disclosureHtml', () => {
   it('details와 summary로 접기를 만들고 화면 클래스와 id를 덧붙인다', () => {
     expect(disclosureHtml('<b>제목</b>', '<p>본문</p>', { className: 'ctx-card', id: 'c-1' })).toBe(
-      '<details class="ui-disclosure ctx-card" id="c-1"><summary><b>제목</b></summary><p>본문</p></details>',
+      '<details class="ui-disclosure ctx-card" data-scope="disclosure" data-part="root" data-state="closed" id="c-1"><summary data-scope="disclosure" data-part="trigger"><b>제목</b></summary><p>본문</p></details>',
     );
   });
 
   it('작은 접기와 열린 상태를 고를 수 있고 id를 이스케이프한다', () => {
     const html = disclosureHtml('원문', '', { quiet: true, open: true, id: '"x' });
     expect(html).toBe(
-      '<details class="ui-disclosure is-quiet" id="&quot;x" open><summary>원문</summary></details>',
+      '<details class="ui-disclosure is-quiet" data-scope="disclosure" data-part="root" data-state="open" data-variant="quiet" id="&quot;x" open><summary data-scope="disclosure" data-part="trigger">원문</summary></details>',
     );
   });
 });

@@ -23,7 +23,7 @@ describe('컨덕터 결과 웹 테마', () => {
 
   it('머리줄에 테마 선택기가 있다', () => {
     expect(html).toMatch(
-      /<header class="top">[\s\S]*<details class="theme-pop ui-popover">[\s\S]*<\/header>/,
+      /<header class="top">[\s\S]*<details class="theme-pop ui-popover" data-scope="popover" data-part="root"[^>]*>[\s\S]*<\/header>/,
     );
   });
 

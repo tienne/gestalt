@@ -380,6 +380,8 @@ export const VIEWER_JS =
     var pop = document.createElement('div');
     pop.id = 'digest-pop';
     pop.className = 'ui-popover-panel pop';
+    pop.setAttribute('data-scope', 'popover');
+    pop.setAttribute('data-part', 'content');
     pop.hidden = true;
     pop.tabIndex = -1;
     pop.setAttribute('role', 'dialog');
@@ -1388,15 +1390,22 @@ export const VIEWER_JS =
     var dialog = document.createElement('dialog');
     dialog.id = 'zoom-dialog';
     dialog.className = 'ui-dialog';
+    dialog.setAttribute('data-scope', 'dialog');
+    dialog.setAttribute('data-part', 'content');
+    dialog.setAttribute('data-state', 'closed');
     dialog.setAttribute('aria-labelledby', 'zoom-dialog-title');
     // 그림이 제목 노릇을 해서 제목 글자는 화면에 띄우지 않고 스크린 리더에만 읽힌다
     var title = document.createElement('h2');
     title.id = 'zoom-dialog-title';
     title.className = 'sr-only';
+    title.setAttribute('data-scope', 'dialog');
+    title.setAttribute('data-part', 'label');
     title.textContent = '그림 크게 보기';
     var close = document.createElement('button');
     close.type = 'button';
     close.className = 'ui-button ui-dialog-close zoom-close';
+    close.setAttribute('data-scope', 'dialog');
+    close.setAttribute('data-part', 'close');
     close.textContent = '닫기';
     var body = document.createElement('div');
     body.className = 'zoom-body';

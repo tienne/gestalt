@@ -230,6 +230,10 @@ describe('빌더 출력', () => {
       disclosureHtml('표 보기', '<p>표</p>', { quiet: true, open: true, id: 'd1' }),
     ].join('');
     expect(contractProblems(html)).toEqual([]);
+    // 토글 묶음 둘(root 2, item 3)과 접기 둘(root 2, trigger 2)
+    expect(html.match(/data-scope="toggle-group"/g)).toHaveLength(5);
+    expect(html.match(/data-scope="disclosure"/g)).toHaveLength(4);
+    expect(html.match(/data-part="item" data-state="(on|off)"/g)).toHaveLength(3);
   });
 });
 

@@ -72,7 +72,7 @@ describe('읽기 렌즈 뷰어', () => {
     const out = renderDigestHtml(lensDigest(), lensTranscript(), { source }).html;
     expect(out).toContain('class="src-table is-loose"');
     expect(out).toMatch(
-      /is-loose[^]*?<img class="src-crop"[^]*?<details class="ui-disclosure is-quiet">/,
+      /is-loose[^]*?<img class="src-crop"[^]*?<details class="ui-disclosure is-quiet" data-scope="disclosure"[^>]*data-variant="quiet">/,
     );
   });
 
