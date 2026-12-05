@@ -84,6 +84,26 @@ describe('layoutSplit', () => {
     expect(x.b).toBe(0);
     expect(x.c).toBe(0);
     expect(c.edges.some((e) => e.from === 'nope')).toBe(false);
+    // 같은 열에 모인 순환 자식끼리 간선을 그리면 거꾸로 가는 선이 생겨서 ship으로만 잇는다
+    expect(c.edges.filter((e) => e.to !== 'ship')).toEqual([]);
+    expect(c.edges.map((e) => e.from).sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('순환 자식에 기댄 자식도 첫 열에 두고 순환 쪽과 간선을 잇지 않는다', () => {
+    const c = layoutSplit(
+      [
+        { card: card('a'), dependsOn: ['b'] },
+        { card: card('b'), dependsOn: ['a'] },
+        { card: card('d'), dependsOn: ['a'] },
+      ],
+      ship,
+    );
+    expect(c.cards.find((k) => k.id === 'd')!.x).toBe(0);
+    expect(c.edges).toEqual([
+      { from: 'a', to: 'ship' },
+      { from: 'b', to: 'ship' },
+      { from: 'd', to: 'ship' },
+    ]);
   });
 
   it('자식이 없어도 ship 카드는 그린다', () => {

@@ -7,7 +7,7 @@ import { ROLE_BY_STATE, STATE_LABEL, type BlickState } from './status.js';
 import { CANVAS_PAD, CARD_H, CARD_W, type StageDetail } from './view.js';
 
 /**
- * 주문 하나의 스킬 체인을 단계 카드로 늘어놓는 캔버스. 컨덕터 browse 상세와 오르카 터미널 상세가 같이 쓴다.
+ * 주문 하나의 스킬 체인을 단계 카드로 늘어놓는 캔버스. 컨덕터 browse 상세가 쓴다.
  * 카드 모양과 카메라는 Blick 실행 캔버스를 따르고 카드를 펼치면 단계별 세부가 아래로 열린다.
  *
  * 값은 전부 화면용 모델로 받는다. 로컬에서 못 찾은 값은 null로 와서 '모름'으로 그린다
@@ -148,9 +148,11 @@ export function layoutSplit(
   cards.push({ ...ship, x: columns.length * (CARD_W + STAGE_GAP_X), y: shipY });
   const edges: StageEdge[] = [];
   const awaited = new Set<string>();
+  // 순환에 걸린 자식은 첫 열에 모여 있어서 그 사이 간선을 그리면 거꾸로 가는 선이 생긴다. ship으로만 잇는다
+  const placed = (id: string): boolean => (depth.get(id) ?? 0) >= 0;
   for (const c of children)
     for (const dep of c.dependsOn)
-      if (byId.has(dep) && dep !== c.card.id) {
+      if (byId.has(dep) && dep !== c.card.id && placed(dep) && placed(c.card.id)) {
         edges.push({ from: dep, to: c.card.id });
         awaited.add(dep);
       }
@@ -323,13 +325,13 @@ function renderStageCard(card: StageCard, spinner: boolean): string {
       : `<span class="blick-bar" aria-hidden="true"><i style="width:${finite(progress)}%"></i></span>`;
   return (
     `<div class="blick-card blick-stage-card is-${esc(card.state)}${card.active ? ' is-active' : ''} is-${esc(card.kind)}" data-stage-card="${esc(card.id)}" data-kind="${esc(card.kind)}" data-state="${esc(card.state)}" data-role="${esc(role)}" style="left:${finite(card.x)}px;top:${finite(card.y)}px">` +
-    `<button type="button" class="blick-card-head" data-toggle aria-expanded="false">` +
+    `<button type="button" class="blick-card-head" id="stage-head-${esc(card.id)}" data-toggle aria-expanded="false" aria-controls="stage-body-${esc(card.id)}">` +
     `<span class="blick-card-tech"><span>${esc(KIND_LABEL[card.kind])}</span></span>` +
     `<span class="blick-card-title"><b title="${esc(card.name)}">${esc(card.name)}</b>${badge(role, STATE_LABEL[card.state], ring)}</span>` +
     `<span class="blick-card-meta">${meta(card)}</span>` +
     bar +
     `</button>` +
-    `<div class="blick-tasks blick-stage-body" hidden>${body(card)}</div>` +
+    `<div class="blick-tasks blick-stage-body" id="stage-body-${esc(card.id)}" role="region" aria-labelledby="stage-head-${esc(card.id)}" hidden>${body(card)}</div>` +
     `</div>`
   );
 }

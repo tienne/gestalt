@@ -342,7 +342,9 @@ T.stageKeep=function(view){
   var a=document.activeElement;
   if(a&&a.closest&&d.contains(a)){
     var h=a.closest('[data-toggle]'),card=h&&h.closest('[data-stage-card]'),cam=a.closest('[data-cam]');
+    var lc=!h&&a.tagName==='A'&&a.closest('[data-stage-card]');
     if(card)k.focus={card:card.getAttribute('data-stage-card')};
+    else if(lc)k.focus={link:lc.getAttribute('data-stage-card'),href:a.getAttribute('href')};
     else if(cam)k.focus={cam:cam.getAttribute('data-cam')};
     else if(a.classList.contains('blick-canvas'))k.focus={canvas:true};
     else if(a.classList.contains('blick-files'))k.focus={files:true};
@@ -358,6 +360,7 @@ T.stagePut=function(view,k,fallback){
     if(opened[id])setOpen(cards[i],true);
     if(k&&b&&k.bodies[id])b.scrollTop=k.bodies[id];
     if(k&&k.focus&&k.focus.card===id)el=cards[i].querySelector('[data-toggle]');
+    if(k&&k.focus&&k.focus.link===id){var ls=cards[i].querySelectorAll('.blick-stage-body a[href]'),j;for(j=0;j<ls.length;j++)if(ls[j].getAttribute('href')===k.focus.href){el=ls[j];break;}}
   }
   var f=d.querySelector('.blick-files');if(f&&k&&k.files)f.scrollTop=k.files;
   if(!k||!k.focus)return;

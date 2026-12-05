@@ -18,7 +18,7 @@ const FILES_COL = 'minmax(160px,220px)';
 const PANEL_COL = 'minmax(200px,260px)';
 const PANE_MAX = '70vh';
 const BP_NARROW_PX = 760;
-const BP_STACK_PX = 960;
+export const BP_STACK_PX = 960;
 /** 단계 세부 칸 하나의 최소 폭. 이보다 좁으면 interview와 spec 칸을 한 줄에 하나씩 쌓는다 */
 const STAGE_MIN_PX = 360;
 
