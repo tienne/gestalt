@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
 import { EventStore } from '#core/events/store.js';
 import { findAvailablePort } from '#core/utils/port-finder.js';
@@ -22,7 +23,6 @@ import { terminalBody, terminalText } from '#conductor/conductor/terminal-text.j
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
 import { dbStamp, type ReviewRoundsReader } from '#conductor/conductor/stage-sources.js';
 import type { ShipRound } from '#design-system/ui/blick/stage-canvas.js';
-import { reviewsDbPath } from '#local-pr/local-pr/git.js';
 import { PullRequestRepository } from '#local-pr/local-pr/repository.js';
 import { processScope } from './conductor.js';
 
@@ -341,48 +341,95 @@ export interface BrowseOptions {
 }
 
 /**
- * browse 단계 캔버스의 ship 카드가 읽는 로컬 PR 리뷰 라운드. reviews.db를 읽기 전용으로 열고 없으면 만들지 않는다.
- * 같은 브랜치로 로컬 PR을 여러 번 올렸으면 가장 늦게 바뀐 것을 쓴다
+ * git을 띄우지 않고 파일만 읽어 공용 git 디렉토리를 찾는다. 못 찾으면 null이다.
+ * 화면 서버는 프로세스를 띄우지 않아서 reviewsDbPath의 rev-parse 대신 이걸 쓴다.
+ * 루트에서 위로 올라가며 .git을 찾고 파일이면 gitdir을 따라간 뒤 commondir이 있으면 한 번 더 따라간다
+ */
+export function commonGitDir(root: string): string | null {
+  try {
+    let dir = resolve(root);
+    for (;;) {
+      const dotGit = join(dir, '.git');
+      const st = statSync(dotGit, { throwIfNoEntry: false });
+      if (st?.isDirectory()) return realpathSync(dotGit);
+      if (st?.isFile()) {
+        const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
+        if (!m) return null;
+        const gitdir = resolve(dir, m[1]!.trim());
+        const common = join(gitdir, 'commondir');
+        return realpathSync(
+          existsSync(common) ? resolve(gitdir, readFileSync(common, 'utf8').trim()) : gitdir,
+        );
+      }
+      const parent = dirname(dir);
+      if (parent === dir) return null;
+      dir = parent;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** 로컬 PR 저장소 경로. local-pr의 reviewsDbPath와 같은 자리를 git 없이 구한다 */
+function reviewsDbOf(root: string): string | null {
+  const common = commonGitDir(root);
+  return common ? join(common, '..', '.gestalt', 'reviews.db') : null;
+}
+
+/**
+ * ship 카드에 실을 리뷰 라운드를 로컬 PR의 reviews.db에서 읽는다. db는 읽기 전용으로 열고 없으면 만들지 않는다.
+ * 같은 브랜치로 로컬 PR을 여러 번 올렸으면 가장 늦게 바뀐 것을 쓴다.
+ * db 하나를 한 번 읽으면 브랜치별 라운드를 다 모아 두고 db 스탬프가 바뀔 때만 다시 읽는다
  */
 export function localPrReviewRounds(): ReviewRoundsReader {
-  // git 레포가 아닌 경로는 git을 다시 띄우지 않게 못 찾은 것도 기억한다
-  const paths = new Map<string, string | null>();
-  const dbOf = (root: string): string | null => {
-    if (!paths.has(root)) {
-      try {
-        paths.set(root, reviewsDbPath(root));
-      } catch {
-        paths.set(root, null);
+  const cache = new Map<string, { stamp: string; byBranch: Map<string, ShipRound[]> }>();
+  const warned = new Set<string>();
+  const read = (db: string): Map<string, ShipRound[]> | null => {
+    const stamp = dbStamp(db);
+    const hit = cache.get(db);
+    if (hit?.stamp === stamp) return hit.byBranch;
+    let store: EventStore | undefined;
+    try {
+      store = new EventStore(db, { readOnly: true });
+      const latest = new Map<string, ReturnType<PullRequestRepository['reconstructAll']>[number]>();
+      for (const p of new PullRequestRepository(store).reconstructAll()) {
+        if (!p.headRef) continue;
+        const prev = latest.get(p.headRef);
+        if (!prev || p.updatedAt > prev.updatedAt) latest.set(p.headRef, p);
       }
+      const byBranch = new Map<string, ShipRound[]>();
+      for (const [branch, pr] of latest) {
+        byBranch.set(
+          branch,
+          pr.rounds.map((r) => ({ round: r.number, verdict: r.verdict, comments: r.commentCount })),
+        );
+      }
+      cache.set(db, { stamp, byBranch });
+      return byBranch;
+    } catch (e) {
+      // 다른 프로세스가 쓰는 중이거나 스키마가 달라 못 읽으면 화면은 그 자리를 '모름'으로 그린다.
+      // 실패는 기억하지 않고 다음에 다시 읽는다. 사유는 같은 db마다 한 번만 남긴다
+      cache.delete(db);
+      if (!warned.has(db)) {
+        warned.add(db);
+        console.error(
+          `리뷰 기록을 못 읽었어요 (${db}): ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+      return null;
+    } finally {
+      store?.close();
     }
-    return paths.get(root) ?? null;
   };
   return {
     stamp(root) {
-      const db = dbOf(root);
+      const db = reviewsDbOf(root);
       return db ? dbStamp(db) : '-';
     },
     rounds(root, branch): ShipRound[] | null {
-      const db = dbOf(root);
+      const db = reviewsDbOf(root);
       if (!db || !existsSync(db)) return null;
-      let store: EventStore | undefined;
-      try {
-        store = new EventStore(db, { readOnly: true });
-        let pr: ReturnType<PullRequestRepository['reconstructAll']>[number] | undefined;
-        for (const p of new PullRequestRepository(store).reconstructAll()) {
-          if (p.headRef === branch && (!pr || p.updatedAt > pr.updatedAt)) pr = p;
-        }
-        if (!pr) return null;
-        return pr.rounds.map((r) => ({
-          round: r.number,
-          verdict: r.verdict,
-          comments: r.commentCount,
-        }));
-      } catch {
-        return null;
-      } finally {
-        store?.close();
-      }
+      return read(db)?.get(branch) ?? null;
     },
   };
 }

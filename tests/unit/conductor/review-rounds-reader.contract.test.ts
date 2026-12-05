@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as childProcess from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,33 @@ import { join } from 'node:path';
 import { EventStore } from '#core/events/store.js';
 import { LocalPrEngine } from '#local-pr/local-pr/engine.js';
 import { reviewsDbPath } from '#local-pr/local-pr/git.js';
-import { localPrReviewRounds } from '../../../src/cli/commands/conductor-results.js';
+import { commonGitDir, localPrReviewRounds } from '../../../src/cli/commands/conductor-results.js';
+
+// 화면 서버는 프로세스를 띄우지 않는다. reader가 git을 부르면 바로 드러나게 함수마다 기록을 단다
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>();
+  return {
+    ...real,
+    execFileSync: vi.fn(real.execFileSync),
+    execFile: vi.fn(real.execFile),
+    execSync: vi.fn(real.execSync),
+    exec: vi.fn(real.exec),
+    spawnSync: vi.fn(real.spawnSync),
+    spawn: vi.fn(real.spawn),
+  };
+});
+
+function spawnCalls(): number {
+  const fns = [
+    childProcess.execFileSync,
+    childProcess.execFile,
+    childProcess.execSync,
+    childProcess.exec,
+    childProcess.spawnSync,
+    childProcess.spawn,
+  ] as unknown as { mock: { calls: unknown[] } }[];
+  return fns.reduce((n, f) => n + f.mock.calls.length, 0);
+}
 
 // 컨덕터 상세의 ship 카드는 레포의 reviews.db를 읽기 전용으로 연다. 실제 git 레포와 로컬 PR
 // 엔진이 쓴 db를 그대로 읽어야 라운드 번호와 판정이 화면과 어긋나지 않는다
@@ -77,5 +104,46 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
     } finally {
       rmSync(plain, { recursive: true, force: true });
     }
+  });
+  it('git을 띄우지 않고 읽는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    vi.clearAllMocks();
+    const reader = localPrReviewRounds();
+    reader.stamp(repo);
+    expect(reader.rounds(repo, 'feat/x')).not.toBeNull();
+    expect(spawnCalls()).toBe(0);
+  });
+
+  it('워크트리에서 불러도 본체와 같은 reviews.db를 읽는다', () => {
+    const wt = join(mkdtempSync(join(tmpdir(), 'gestalt-rounds-wt-')), 'wt');
+    try {
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/wt', wt]);
+      expect(join(commonGitDir(wt)!, '..', '.gestalt', 'reviews.db')).toBe(reviewsDbPath(wt));
+      expect(commonGitDir(wt)).toBe(commonGitDir(repo));
+
+      const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+      engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+      const reader = localPrReviewRounds();
+      expect(reader.rounds(wt, 'feat/x')).toEqual(reader.rounds(repo, 'feat/x'));
+      expect(reader.stamp(wt)).toBe(reader.stamp(repo));
+    } finally {
+      rmSync(join(wt, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('리뷰가 더 쌓이면 같은 reader도 새 라운드를 읽는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    const reader = localPrReviewRounds();
+    expect(reader.rounds(repo, 'feat/x')).toEqual([{ round: 1, verdict: null, comments: 0 }]);
+    engine.review(pr.id, {
+      reviewer: 'gestalt:review',
+      verdict: 'request_changes',
+      summary: '고칠 게 있어요',
+    });
+    expect(reader.rounds(repo, 'feat/x')).toEqual([
+      { round: 1, verdict: 'request_changes', comments: 0 },
+      { round: 2, verdict: null, comments: 0 },
+    ]);
   });
 });
