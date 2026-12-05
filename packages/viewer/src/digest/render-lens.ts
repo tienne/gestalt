@@ -397,7 +397,7 @@ export const LENS_CSS = `
 .glance{border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:6px 16px;margin:16px 0}
 .glance h2{font-size:1em;margin:8px 0}
 .glance dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--gestalt-gap-stack);margin:0 0 8px}
-.glance dl>div{border-top:2px solid var(--accent);padding-top:4px}
+.glance dl>div{border-top:2px solid var(--gestalt-color-line-strong);padding-top:4px}
 .glance .glance-limit{border-top-color:var(--gestalt-color-danger-text)}
 .glance dt{font-weight:590;font-size:.9em;color:var(--muted)}
 .glance dd{margin:2px 0 0}
@@ -409,7 +409,7 @@ export const LENS_CSS = `
 .primer-rules li{margin:4px 0}
 li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line);border-radius:var(--gestalt-radius-card);padding:2px 8px;margin:4px 0}
 /* 곁가지 배지는 상태가 아니라 글의 갈래 표시라 모양만 상태 배지를 따르고 색은 강조색으로 둔다 */
-.aside-badge{color:var(--accent);margin-right:2px}
+.aside-badge{color:var(--muted);margin-right:2px}
 .doubt{margin:6px 0 8px;padding:6px 10px;border-left:3px solid var(--gestalt-color-danger-text);background:var(--hl);border-radius:0 var(--gestalt-radius-card) var(--gestalt-radius-card) 0;font-size:.93em}
 .doubt-badge{margin-right:4px}
 .ev-list{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:baseline}
@@ -432,7 +432,7 @@ li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line
 .thumb-hl{position:absolute;outline:2px solid var(--gestalt-color-warning-fill);background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent)}
 .player-audio .player{background:var(--gestalt-color-background)}
 .ctx{display:flex;flex-direction:column;gap:var(--gestalt-gap-inline);margin:16px 0}
-.ctx-card{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
+.ctx-card{border:1px solid var(--line);border-left:3px solid var(--gestalt-color-line-strong);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
 .ctx-card>summary{font-weight:590}
 .ctx-kind{display:inline-block;font-size:.75em;font-weight:590;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted);margin-right:4px}
 .ctx-counter{border-left-color:var(--gestalt-color-danger-text)}
@@ -444,7 +444,7 @@ li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line
 .ctx-lineage th,.ctx-lineage td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
 .ctx-ref{color:var(--muted);font-size:.75em}
 .ctx-sources{font-size:.85em;color:var(--muted)}
-.kn-card{border:1px dashed var(--accent);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
+.kn-card{border:1px dashed var(--gestalt-color-line-strong);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
 .kn-card blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--line);color:var(--muted)}
 .kn-path{font-size:.8em;margin:0}
 .doc-open,.doc-close{display:none}

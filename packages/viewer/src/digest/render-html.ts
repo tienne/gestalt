@@ -641,7 +641,7 @@ button{font:inherit;color:inherit}
 #script-list li{display:flex;gap:var(--gestalt-gap-stack);padding:4px 12px;font-size:.9em;line-height:1.55}
 #script-list li.is-playing{background:var(--hl)}#script-list li.is-playing .ts{color:var(--fg)}
 .tr{display:block;color:var(--muted);font-size:.95em}
-.spk{display:inline-block;margin-right:6px;font-size:.78em;font-weight:590;color:var(--accent)}
+.spk{display:inline-block;margin-right:6px;font-size:.78em;font-weight:590;color:var(--muted)}
 .script.hide-tr .tr{display:none}
 .script.is-focus{flex:none}
 .script.is-focus .script-body{flex:none;overflow:hidden}
@@ -695,7 +695,7 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .ext h2{font-size:1.35em;border-bottom:1px solid var(--line);padding-bottom:6px}
 .ext h3{font-size:1.1em;margin:20px 0 6px}
 .ext h4{font-size:1em;margin:12px 0 4px}
-.quote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--accent);background:var(--chip-soft);border-radius:0 8px 8px 0}
+.quote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--gestalt-color-line-strong);background:var(--chip-soft);border-radius:0 8px 8px 0}
 .quote blockquote{margin:0;font-size:1.05em}
 .quote-tr{margin:6px 0 0;color:var(--muted)}
 .quote figcaption{margin-top:6px;font-size:.9em;color:var(--muted);display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-inline)}
@@ -708,7 +708,7 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .actions .box{flex:none;width:14px;height:14px;margin-top:6px;border:1.5px solid var(--muted);border-radius:3px}
 .actions small{display:flex;gap:var(--gestalt-gap-stack);color:var(--muted)}
 .qa dt{font-weight:590;margin-top:12px}
-.qa dt::before{content:"Q. ";color:var(--accent)}
+.qa dt::before{content:"Q. ";color:var(--muted)}
 .qa dd{margin:4px 0 0}
 .cards{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));margin:var(--gestalt-gap-stack) 0}
 /* 뒤집기 카드는 답이 열리면 앞면 질문을 흐리게 줄여 답이 먼저 읽히게 한다 */
@@ -721,7 +721,7 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .quiz-exp{margin-top:8px;border-top:1px solid var(--line)}
 .quiz-exp p{margin:6px 0}
 .quiz-result{margin:6px 0}.quiz-result:empty{margin:0}
-.quiz-q.is-right .quiz-result{color:var(--accent);font-weight:590}
+.quiz-q.is-right .quiz-result{color:var(--gestalt-color-success-text);font-weight:590}
 .quiz-q.is-wrong .quiz-result{color:var(--gestalt-color-danger-text);font-weight:590}
 .quiz-choice.is-answer>span:not(.quiz-mark){background:var(--hl);font-weight:590}
 .quiz-choice.is-picked>span:not(.quiz-mark){outline:2px dashed var(--gestalt-color-danger-text);outline-offset:1px;border-radius:3px}
@@ -749,17 +749,17 @@ ${diagramMotionCss()}
 .cm-group{border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:10px 14px;margin:0 0 10px}
 .cm-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--gestalt-gap-inline)}
 .cm-tone{font-size:.8em;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted)}
-.cm-positive .cm-tone{color:var(--accent)}
+.cm-positive .cm-tone{color:var(--gestalt-color-success-text)}
 .cm-negative .cm-tone{color:var(--gestalt-color-danger-text)}
 .cm-count{margin-left:auto;color:var(--muted);font-size:.9em}
 .cm-bar{height:4px;background:var(--chip-soft);border-radius:2px;margin:6px 0}
 .cm-bar i{display:block;height:100%;background:currentColor;border-radius:2px;color:var(--muted)}
-.cm-positive .cm-bar i{color:var(--accent)}
+.cm-positive .cm-bar i{color:var(--gestalt-color-success-text)}
 .cm-negative .cm-bar i{color:var(--gestalt-color-danger-text)}
 .cm-ex{padding-left:18px;color:var(--muted);font-size:.95em}
 .cm-ex q{white-space:pre-line}
 body[data-tab="ext"] .minimap{display:none}
-.lead{border-left:3px solid var(--accent);padding:4px 16px;margin:20px 0}
+.lead{border-left:3px solid var(--gestalt-color-line-strong);padding:4px 16px;margin:20px 0}
 .lead .q{font-weight:590;font-size:1.1em}
 .lead .takeaway{color:var(--muted)}
 .toc{border:1px solid var(--line);border-radius:8px;padding:8px 20px;background:var(--gestalt-color-background);margin:20px 0}

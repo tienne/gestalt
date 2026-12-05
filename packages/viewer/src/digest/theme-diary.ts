@@ -12,14 +12,14 @@ export const DIARY_FONT_LINK =
   '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap">\n';
 
 export const DIARY_CSS = `
-.is-diary{--page:var(--gestalt-color-surface);--sticky:var(--gestalt-color-highlight);--rule:color-mix(in srgb,var(--gestalt-color-info-text) 14%,transparent);--margin:color-mix(in srgb,var(--gestalt-color-danger-text) 40%,transparent);--tape:color-mix(in srgb,var(--gestalt-color-accent-fill) 35%,transparent);--ink-red:var(--gestalt-color-danger-text);--ink-blue:var(--gestalt-color-info-text);--ink-green:var(--gestalt-color-success-text);--ink-orange:var(--gestalt-color-warning-text);--hand:"Nanum Pen Script","Gaegu","AppleMyungjo",serif;--polaroid:var(--gestalt-color-paper);--polaroid-ink:var(--gestalt-color-paper-text-muted);--polaroid-accent:var(--gestalt-color-paper-accent);--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif}
+.is-diary{--page:var(--gestalt-color-surface);--sticky:var(--gestalt-color-highlight);--rule:color-mix(in srgb,var(--gestalt-color-info-text) 14%,transparent);--margin:color-mix(in srgb,var(--gestalt-color-danger-text) 40%,transparent);--tape:color-mix(in srgb,var(--gestalt-color-text-primary) 14%,transparent);--ink-red:var(--gestalt-color-danger-text);--ink-blue:var(--gestalt-color-info-text);--ink-green:var(--gestalt-color-success-text);--ink-orange:var(--gestalt-color-warning-text);--hand:"Nanum Pen Script","Gaegu","AppleMyungjo",serif;--polaroid:var(--gestalt-color-paper);--polaroid-ink:var(--gestalt-color-paper-text-muted);--polaroid-accent:var(--gestalt-color-paper-accent);--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif}
 .is-diary .main{--lh:1.85em;--mx:60px;max-width:52rem;margin:20px 0 40px;padding:32px 44px 96px calc(var(--mx) + 24px);font-size:1.0625rem;line-height:1.85;letter-spacing:-.005em;word-break:keep-all;overflow-wrap:break-word;background-color:var(--page);background-image:radial-gradient(circle at 26px 36px,var(--bg) 0 8px,transparent 9px),linear-gradient(90deg,transparent var(--mx),var(--margin) var(--mx),var(--margin) calc(var(--mx) + 1px),transparent calc(var(--mx) + 1px),transparent calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 5px),transparent calc(var(--mx) + 5px)),repeating-linear-gradient(transparent 0,transparent calc(var(--lh) - 1px),var(--rule) calc(var(--lh) - 1px),var(--rule) var(--lh));background-size:52px 72px,100% 100%,100% var(--lh);background-repeat:repeat-y,no-repeat,repeat;border-radius:3px var(--gestalt-radius-card) var(--gestalt-radius-card) 3px;border:var(--gestalt-hairline) solid var(--gestalt-color-line-subtle)}
 .is-diary .head{padding-bottom:18px;border-bottom:2px dashed var(--line)}
 .is-diary .head h1{font-family:var(--hand);font-weight:400;font-size:2.7em;line-height:1.15;letter-spacing:0;margin-top:8px}
 .is-diary .head h1::before{display:block;width:max-content;margin-bottom:12px;padding:1px 10px;border:2px solid var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-card);color:var(--gestalt-color-danger-text);font-family:var(--sans);font-size:.26em;font-weight:590;letter-spacing:.2em;line-height:1.6;transform:rotate(-3deg)}
 .is-diary .tools button:not([aria-pressed="true"]),.is-diary .report-bar button:not([aria-pressed="true"]){background:none}
 .is-diary .lead{border-left:0;padding:0;margin:30px 0 40px}
-.is-diary .lead .q{font-family:var(--hand);font-size:1.55em;font-weight:400;line-height:1.3;color:var(--accent);margin:0 0 10px}
+.is-diary .lead .q{font-family:var(--hand);font-size:1.55em;font-weight:400;line-height:1.3;color:var(--fg);margin:0 0 10px}
 .is-diary .lead .q::before{content:"Q. "}
 .is-diary .lead .q+p{font-size:1.08em;line-height:1.85;font-weight:510;margin:0 0 22px}
 .is-diary .lead .takeaway{position:relative;margin:8px 4px 0;padding:18px 20px 14px;background:var(--sticky);color:var(--fg);font-family:var(--hand);font-size:1.45em;line-height:1.4;transform:rotate(-1deg);border:var(--gestalt-hairline) solid var(--gestalt-color-line-subtle)}
@@ -29,7 +29,7 @@ export const DIARY_CSS = `
 .is-diary .glance h2,.is-diary .toc h2,.is-diary .extra h2{display:inline-block;font-family:var(--hand);font-size:1.7em;font-weight:400;letter-spacing:0;color:var(--fg);margin:0 0 6px;background:linear-gradient(transparent 58%,var(--hl) 58%,var(--hl) 92%,transparent 92%)}
 .is-diary .glance dl{display:block;margin:0;border-top:0}
 .is-diary .glance dl>div{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:var(--gestalt-gap-stack);border-top:0;border-bottom:1px dashed var(--line);padding:8px 0}
-.is-diary .glance dt{font-family:var(--hand);font-size:1.45em;font-weight:400;line-height:1.2;color:var(--accent)}
+.is-diary .glance dt{font-family:var(--hand);font-size:1.45em;font-weight:400;line-height:1.2;color:var(--fg)}
 .is-diary .glance .glance-problem dt,.is-diary .glance .glance-claim dt{color:var(--ink-red)}
 .is-diary .glance .glance-method dt,.is-diary .glance .glance-evidence dt{color:var(--ink-blue)}
 .is-diary .glance .glance-result dt,.is-diary .glance .glance-topic dt{color:var(--ink-green)}
@@ -44,15 +44,15 @@ export const DIARY_CSS = `
 .is-diary .toc a:hover{color:var(--accent)}
 .is-diary .sec{padding-top:30px;margin-top:24px;border-top:2px dashed var(--line)}
 .is-diary .sec h2{font-family:var(--hand);font-size:2.3em;font-weight:400;line-height:1.2;letter-spacing:0;border-bottom:0;padding-bottom:0;margin:4px 0 12px}
-.is-diary .sec h2 .num{display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.25em;margin-right:.2em;border:2px solid var(--accent);border-radius:50%;color:var(--accent);font-size:.7em;vertical-align:.12em}
+.is-diary .sec h2 .num{display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.25em;margin-right:.2em;border:2px solid var(--gestalt-color-line-strong);border-radius:50%;color:var(--fg);font-size:.7em;vertical-align:.12em}
 .is-diary .sub h3{font-family:var(--hand);font-size:1.65em;font-weight:400;line-height:1.25;margin:30px 0 4px}
-.is-diary .sub h3 .num{color:var(--accent)}
+.is-diary .sub h3 .num{color:var(--muted)}
 .is-diary h2 .loc,.is-diary h3 .loc{font-family:var(--sans);font-size:.68rem;font-weight:510;vertical-align:.3em;margin-left:4px}
 .is-diary .sec-intro{font-size:.92em}
 .is-diary .conclusion{font-size:1.05em}
 .is-diary .main ul{padding-left:1.2em}
 .is-diary .main li{margin:4px 0}
-.is-diary .main li::marker{color:var(--accent)}
+.is-diary .main li::marker{color:var(--muted)}
 .is-diary .sec-card>.conclusion strong,.is-diary .sec-intro strong,.is-diary .lead strong{background:linear-gradient(100deg,transparent 0,var(--hl) 4%,var(--hl) 96%,transparent 100%) 0 70%/100% 42% no-repeat}
 .is-diary .cite{color:var(--muted);font-size:.7em}
 .is-diary .cite:hover,.is-diary .cite[aria-expanded="true"]{color:var(--accent)}
@@ -63,7 +63,7 @@ export const DIARY_CSS = `
 .is-diary .src-table,.is-diary .src-figure{position:relative;border:0;border-radius:2px;background:var(--gestalt-color-background);padding:20px 16px 12px;margin:30px 0;box-shadow:var(--gestalt-shadow-edge)}
 .is-diary .src-table::before,.is-diary .src-figure::before{content:"";position:absolute;top:-10px;left:22px;width:84px;height:20px;background:var(--tape);transform:rotate(-4deg)}
 .is-diary .src-table figcaption,.is-diary .src-figure figcaption{color:var(--muted);font-size:.85em}
-.is-diary .src-table figcaption b,.is-diary .src-figure figcaption b{font-family:var(--hand);font-size:1.45em;font-weight:400;color:var(--accent)}
+.is-diary .src-table figcaption b,.is-diary .src-figure figcaption b{font-family:var(--hand);font-size:1.45em;font-weight:400;color:var(--fg)}
 .is-diary .src-grid th{font-weight:590}
 .is-diary .limits{border:2px dashed var(--gestalt-color-danger-text);border-radius:14px;background:none;padding:6px 18px 10px;margin:52px 0 24px}
 .is-diary .limits h2{font-family:var(--hand);font-size:1.7em;font-weight:400}
