@@ -359,8 +359,8 @@ T.stagePut=function(view,k,fallback){
     if(k&&b&&k.bodies[id])b.scrollTop=k.bodies[id];
     if(k&&k.focus&&k.focus.card===id)el=cards[i].querySelector('[data-toggle]');
   }
+  var f=d.querySelector('.blick-files');if(f&&k&&k.files)f.scrollTop=k.files;
   if(!k||!k.focus)return;
-  var f=d.querySelector('.blick-files');if(f&&k.files)f.scrollTop=k.files;
   if(k.focus.canvas)el=d.querySelector('.blick-canvas[data-w]');
   else if(k.focus.files)el=f;
   else if(k.focus.cam){var bs=d.querySelectorAll('[data-cam]');for(i=0;i<bs.length;i++)if(bs[i].getAttribute('data-cam')===k.focus.cam)el=bs[i];}
