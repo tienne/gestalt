@@ -50,9 +50,9 @@ export function dbStamp(dbPath: string): string {
 
 /**
  * execute 이벤트를 한 번 읽어 둔 맵으로 답하는 저장소. ExecuteSessionRepository가 세션마다 replay를 불러
- * 같은 테이블을 세션 수만큼 다시 읽지 않게 한다. 다른 종류는 바탕 저장소로 넘기고 쓰기는 막는다
+ * 같은 테이블을 세션 수만큼 다시 읽지 않게 한다. 다른 종류는 바탕 저장소로 넘기고 append와 emit은 던진다
  */
-class PreloadedExecute implements IEventStore {
+export class PreloadedExecute implements IEventStore {
   constructor(
     private readonly base: IEventStore,
     private readonly execute: Map<string, DomainEvent[]>,
@@ -87,7 +87,8 @@ class PreloadedExecute implements IEventStore {
 
 /**
  * events.db를 읽기 전용으로 열어 세션을 모은다. 파일이 없거나 못 읽으면 null이다.
- * 읽기 전용 연결이라 디렉토리 생성과 WAL 전환, 테이블 생성이 일어나지 않는다
+ * 읽기 전용 연결이라 파일이 없을 때 만들지 않고 있는 db의 저널을 WAL로 바꾸지 않는다.
+ * 테이블을 만들지 않는 건 packages/core/tests/unit/events/store-read-only.test.ts가 본다
  */
 export function readStageSessions(dbPath: string): StageSessions | null {
   if (!existsSync(dbPath)) return null;
@@ -122,6 +123,32 @@ export interface WorkerPlace {
   worker: Worker;
   paths: Set<string>;
   until?: string;
+}
+
+/**
+ * 워커마다 같은 워크트리를 다음에 쓰기 시작한 워커의 시작 시각. 다른 주문의 워커도 본다.
+ * 경로는 링크와 실경로 중 하나만 겹쳐도 같은 워크트리로 본다. 다음 워커가 없으면 맵에 넣지 않는다
+ */
+export function nextWorkerStarts(
+  workers: readonly Worker[],
+  pathsOf: (w: Worker) => ReadonlySet<string>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const w of workers) {
+    const mine = pathsOf(w);
+    let until: string | undefined;
+    for (const n of workers) {
+      if (n.startedAt <= w.startedAt || (until && n.startedAt >= until)) continue;
+      for (const p of pathsOf(n)) {
+        if (mine.has(p)) {
+          until = n.startedAt;
+          break;
+        }
+      }
+    }
+    if (until) out.set(w.id, until);
+  }
+  return out;
 }
 
 export function workerPlace(
@@ -161,6 +188,9 @@ function latest<T>(items: readonly T[], at: (t: T) => string): T | undefined {
   return best;
 }
 
+/** 세션 목록마다 id 맵을 한 번만 만든다. 서버는 events.db가 바뀔 때만 목록을 새로 읽는다 */
+const executeIds = new WeakMap<StageSessions, Map<string, ExecuteSession>>();
+
 /**
  * 주문의 워커가 돌린 실행 세션. 최신 워커부터 본다.
  * 계획 주문은 plan load가 conductor-<워커 id>로 세션을 만들어 그 id를 먼저 찾고 없으면 워크트리가 같은 세션 중
@@ -170,7 +200,11 @@ export function findExecuteSession(
   sessions: StageSessions,
   places: readonly WorkerPlace[],
 ): ExecuteSession | undefined {
-  const byId = new Map(sessions.executes.map((e) => [e.sessionId, e]));
+  let byId = executeIds.get(sessions);
+  if (!byId) {
+    byId = new Map(sessions.executes.map((e) => [e.sessionId, e]));
+    executeIds.set(sessions, byId);
+  }
   for (const place of places) {
     const named = byId.get(`conductor-${place.worker.id}`);
     if (named) return named;

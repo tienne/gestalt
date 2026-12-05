@@ -9,6 +9,8 @@ import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { buildOrderStage, type StageInput } from '#conductor/conductor-web/stage.js';
 import {
   dbStamp,
+  nextWorkerStarts,
+  PreloadedExecute,
   readStageSessions,
   workerPlace,
   type StageSessions,
@@ -429,7 +431,59 @@ describe('단계 캔버스 출처', () => {
     read.close();
     const got = readStageSessions(db)!;
     expect(direct).toHaveLength(2);
-    expect(got.executes).toEqual(direct);
+    // 같은 밀리초에 만든 세션은 db의 목록 순서가 정해지지 않아 id 순으로 맞춰 비교한다
+    const byId = (xs: ExecuteSession[]) =>
+      [...xs].sort((x, y) => x.sessionId.localeCompare(y.sessionId));
+    expect(byId(got.executes)).toEqual(byId(direct));
     expect(got.lastEvent.get(a.sessionId)?.lastEventType).toBeTruthy();
+  });
+
+  it('저널이 WAL이 아닌 events.db를 읽어도 저널 모드를 바꾸지 않는다', () => {
+    const dir = resolve('.gestalt-test', `stage-sources-${randomUUID()}`);
+    mkdirSync(dir, { recursive: true });
+    dirs.push(dir);
+    const db = join(dir, 'events.db');
+    const store = new EventStore(db);
+    new ExecuteSessionManager(store).create(spec());
+    type Raw = { db: { pragma(s: string, o?: { simple: boolean }): unknown } };
+    (store as unknown as Raw).db.pragma('journal_mode = DELETE');
+    store.close();
+
+    expect(readStageSessions(db)!.executes).toHaveLength(1);
+    const read = new EventStore(db, { readOnly: true });
+    expect((read as unknown as Raw).db.pragma('journal_mode', { simple: true })).toBe('delete');
+    read.close();
+    expect(existsSync(`${db}-wal`)).toBe(false);
+  });
+
+  it('미리 읽은 실행 이벤트 저장소는 쓰기를 던진다', () => {
+    const store = new PreloadedExecute({} as never, new Map());
+    expect(() => store.append()).toThrow('읽기 전용');
+    expect(() => store.emit()).toThrow('읽기 전용');
+  });
+
+  it('같은 워크트리를 다음에 쓰기 시작한 워커의 시각을 다른 주문 워커까지 보고 고른다', () => {
+    const paths = new Map<string, Set<string>>();
+    const at = (id: string, orderId: string, startedAt: string, p: string[]) => {
+      paths.set(id, new Set(p));
+      return worker(orderId, { id, startedAt });
+    };
+    const workers = [
+      at('w1', 'ord-a', '2026-11-01T00:00:00.000Z', ['/wt/a', '/real/a']),
+      // 링크 경로만 겹친다
+      at('w2', 'ord-b', '2026-11-01T02:00:00.000Z', ['/wt/a']),
+      // 실경로만 겹치고 w2보다 먼저 떴다
+      at('w3', 'ord-c', '2026-11-01T01:00:00.000Z', ['/real/a']),
+      // w1과 같은 시각이라 서로 다음 워커가 아니다
+      at('w4', 'ord-d', '2026-11-01T00:00:00.000Z', ['/wt/a']),
+      at('w5', 'ord-e', '2026-11-01T00:30:00.000Z', ['/wt/other']),
+    ];
+    const out = nextWorkerStarts(workers, (w) => paths.get(w.id)!);
+    expect(out).toEqual(
+      new Map([
+        ['w1', '2026-11-01T01:00:00.000Z'],
+        ['w4', '2026-11-01T02:00:00.000Z'],
+      ]),
+    );
   });
 });
