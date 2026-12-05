@@ -255,6 +255,24 @@ describe('실시간 갱신 클라이언트', () => {
     expect(doc.querySelector('#trail-detail .trail-detail')!.getAttribute('data-id')).toBe('ghost');
   });
 
+  it('목록으로 나간 뒤 폴링하면 404 기록을 지워 다시 열 때 한 번 더 묻는다', async () => {
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const served = { details: first.details };
+    const { T, go, asked } = open(
+      first.page,
+      [{ status: 200, body: { ...first.parts, stamp: 's2' } }],
+      served,
+    );
+    go('#s/ghost');
+    await settle();
+    go('');
+    await T.poll();
+    await settle();
+    go('#s/ghost');
+    await settle();
+    expect(asked.filter((u) => u === 'api/detail/ghost')).toHaveLength(2);
+  });
+
   it('보던 상세의 해시가 그대로면 다시 그리지 않는다', async () => {
     const first = view(dataWith([running('ex-1', []), running('ex-2', [])]), 's1');
     const next = {

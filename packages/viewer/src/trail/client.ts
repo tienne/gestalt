@@ -154,7 +154,7 @@ function restore(k){
   if(el&&el.focus)el.focus({preventScroll:true});
 }
 T.missing={};
-// 404를 받은 세션은 목록 해시에 나타날 때까지 다시 묻지 않는다
+// 404를 받은 세션은 보고 있는 동안 목록 해시에 나타날 때까지 다시 묻지 않는다
 T.staleDetail=function(id){var t=T.template(id),h=T.hashes&&T.hashes[id];if(!t)return !(T.missing[id]&&!h);return !!h&&t.getAttribute('data-hash')!==h;};
 // 'ok', 'missing'(404), 'error'(그 밖의 응답이나 네트워크 오류, 시간 초과) 가운데 하나로 끝난다
 T.loadDetail=function(id){
@@ -175,6 +175,7 @@ T.applyView=function(v){
   // 끄는 중에 상세를 갈아 끼우면 캔버스가 바뀌어 드래그가 끊긴다. 놓을 때 카메라가 미뤄 둔 걸 한 번 적용한다
   if(T.dragging){T.deferred=v;return;}
   stamp=v.stamp;T.hashes=v.hashes||{};var k=focusKey();
+  for(var m in T.missing)if(m!==T.current)delete T.missing[m];
   var old=document.getElementById('trail-list'),box=document.createElement('div');box.innerHTML=v.list;
   var fresh=box.firstElementChild,ow=old&&old.querySelector('.trail-table-wrap'),sx=ow?ow.scrollLeft:0;
   if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.trail-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
