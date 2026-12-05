@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.174.0] - 2026-12-05
+
+### Added
+
+- **실행 흐름 뷰어 `gestalt blick`을 더했어요(#240, #242).** interview와 spec, execute로 이어지는 흐름을 읽기 전용 웹 화면으로 봐요. 지금까지는 `ges_execute status`를 부르거나 임시 폴더에 써 둔 HTML 한 장을 열어야 했고 세션 목록도 갱신도 없었어요. 이름은 독일어로 시선이라는 뜻이에요.
+  - 세션 목록은 레포와 워크트리로 묶여요. 행을 누르면 단계 띠와 태스크 카드 캔버스와 고친 파일 트리, 평가 점수가 있는 상세 화면이 열려요.
+  - 127.0.0.1에 로컬 서버를 띄우고 브라우저가 1초마다 스탬프를 물어요. `events.db`나 `-wal`의 크기와 수정 시각이 바뀌었을 때만 서버가 세션을 다시 접어요.
+  - `--all`은 모든 레포의 세션을 보이고 `--port`는 포트를 정하고 `--out <파일>`은 서버 없이 정적 HTML로 뽑아요. 브라우저는 자동으로 열지 않아요.
+  - `~/.gestalt/events.db`만 읽고 쓰기 엔드포인트가 없어요. db 파일이 없으면 만들지 않고 빈 목록 안내를 띄워요. `EventStore`에 읽기 전용 열기 옵션을 더해서 가능했어요.
+  - 세션 시작 이벤트(`execute.session.started`, `interview.session.started`, `spec.generated`)에 `repoRoot`와 `worktreePath`와 `branch`를 남겨요. 옛 이벤트는 고치지 않았고 레포 정보가 없는 세션은 `targetRepository`나 `codeGraphRepoRoot`로 추정하고 그것도 없으면 레포 미상으로 묶어요.
+  - 이 뷰어는 개발 중에 `trail`이라는 이름이었고 배포된 적이 없어요. 그래서 옛 이름의 별칭이나 안내는 두지 않았어요.
+- **디자인 시스템에 상태 표현 조각을 더했어요(#240).** 뷰어가 쓰는 조각을 viewer 안에 따로 만들지 않고 디자인 시스템에 먼저 넣었어요.
+  - 상태 역할 다섯 개(info, success, warning, danger, accent)마다 옅은 바탕 `{role}-subtle`과 활성 그림자 `--gestalt-shadow-active`가 생겼어요. 글자와 4.5:1이 안 나오면 섞는 비율을 줄여서 204개 테마 전부 대비 규칙을 통과해요.
+  - `PIPELINE_STATUS_ROLE`이 core의 실행 상태 값 15개를 상태 역할에 이어요. 테스트가 core 타입 선언을 읽어 키를 대조하므로 core에 값이 늘면 테스트가 깨져서 알려줘요.
+  - 모션 `motion-activity`(1.2초 주기 회전)와 진행 중 연결선을 더했어요. 모션을 줄이는 설정이면 회전과 흐르는 점이 멈춰요.
+  - `.ui-steps`와 `.ui-task-row`와 `.ui-ago` 조각을 더했어요. 진행 중인 작업 행은 `aria-busy` 대신 `.is-busy`로 골라요. 보조기기가 행을 건너뛰지 않게 하려는 거예요.
+- **디자인 시스템 ui 조각을 data 속성 약속으로 갈랐어요(#241).** 스크립트와 CSS와 마크업을 잇는 약속이 `.ui-*` 클래스 이름 하나라서 모양을 바꾸려면 스크립트가 기대하는 클래스까지 건드려야 했어요.
+  - `data-scope`와 `data-part`와 `data-state`로 구조와 상태를 나타내고 `data-tone`과 `data-variant`로 보조 값을 줘요. 약속은 `docs/design-system.md`에 표로 있고 `contract.test.ts`가 빌더 출력과 화면 소스의 마크업을 그 표와 대조해요.
+  - `ui/script.ts`는 `data-state`와 ARIA만 바꾸고 클래스를 읽지 않아요. `<dialog>`와 `<details>`처럼 브라우저가 상태를 들고 있는 자리는 `data-state`를 거기 맞춰요.
+  - 위에 Linear 원칙으로 다듬은 스킨을 올렸어요. 배경 여섯 개마다 표면 네 단계와 글자 네 단계, 테두리 두 색을 OKLCH 명도 간격으로 계산하고 모서리와 굵기와 자간, 반투명 채움 토큰이 생겼어요. 강조색과 상태색은 그대로예요.
+
+### Changed
+
+- **디자인 시스템 ui 조각의 CSS에서 `.ui-*` 클래스 선택자를 걷어냈어요(#241).** 선택자는 `:where([data-scope="x"])[data-part="y"]` 꼴이고 우선순위는 클래스 하나와 같아서 기능 그룹의 클래스 하나짜리 덮어쓰기가 지금처럼 이겨요. 카탈로그의 `ComponentEntry.className`은 `selector`로 바뀌었어요. 디자인 시스템은 내부용이라 밖에서 이 클래스에 기대던 곳은 없어요.
+- **trail 작업 행의 도메인 상태를 `data-task-state`로 옮겼어요(#241).** 공용 `data-state`와 겹치지 않게 하려는 거예요.
+
+### 검증 범위
+
+- trail 뷰어(#240)는 로컬 리뷰를 네 라운드 돌았고 이름을 바꾼 #242는 한 라운드에 이슈 없이 통과했어요. 리뷰어 다섯 명이 모두 승인했고 정합 심급도 어긋난 곳을 못 찾았어요.
+- #242는 이름만 바꿨고 로직은 건드리지 않았어요. 클래스 이름과 data 속성, 클라이언트 셀렉터가 서로 맞는지 렌더러와 클라이언트, CSS를 나란히 봤고 옛 `trail`이 남은 파일은 없었어요.
+- #242의 CI는 전부 통과했어요. test 두 조각과 두 OS의 native 검사를 포함해요.
+
+### 남긴 것
+
+- `.ui-*` 클래스 두 곳은 CSS가 읽지 않는 표식으로 남겼어요. `theme/graph-theme.ts`의 `ui-popover`는 peer 뷰어 테스트가 이 클래스로 팝오버를 찾고 `digest/render-slides.ts`와 `digest/viewer-js.ts`의 `ui-dialog`는 `dialogs.test.ts`가 `classList.contains('ui-dialog')`를 단언해서예요.
+- `packages/viewer/src/architecture/`의 `trail` 배열과 `ownerTrail`, `trailOf`, `trailItems`는 빵부스러기 경로라 이름을 안 바꿨어요. `docs/architecture/screen-chain.html`도 같은 코드가 들어간 생성물이라 그대로예요.
+- 로컬에서 `tests/unit/conductor/handoff.contract.test.ts`의 "launch 응답에서 새 탭을 못 읽으면…" 한 건이 실패해요. origin/main에서도 똑같고 CI에서는 통과하는 로컬 환경 쪽 문제라 이번에 손대지 않았어요.
+
 ## [0.173.2] - 2026-12-05
 
 ### Fixed
