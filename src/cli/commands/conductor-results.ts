@@ -346,25 +346,22 @@ export interface BrowseOptions {
  * 루트에서 위로 올라가며 .git을 찾고 파일이면 gitdir을 따라간 뒤 commondir이 있으면 한 번 더 따라간다.
  * 루트가 없으면(지운 워커 워크트리) 위로 올라가지 않는다. 올라가면 상관없는 바깥 레포의 db를 잡는다.
  * commondir이 있으면 워크트리 자리라 gitdir이 공용 디렉토리의 worktrees 아래일 때만 믿는다.
- * commondir이 없는 .git 파일(서브모듈, --separate-git-dir)은 rev-parse처럼 gitdir을 그대로 쓴다
+ * commondir이 없는 .git 파일(서브모듈, --separate-git-dir)은 rev-parse처럼 gitdir을 그대로 쓴다.
+ * worktreeOnly는 워커가 고칠 수 있는 워크트리를 루트로 받을 때 켠다. .git 파일 하나로 다른 레포의
+ * reviews.db를 가리키지 못하게, 루트 바로 아래의 .git 파일만 보고 commondir이 있어야 하며
+ * 공용 디렉토리의 worktrees/<이름>/gitdir이 그 .git 파일을 되가리킬 때만 믿는다
  */
-export function commonGitDir(root: string): string | null {
+export function commonGitDir(root: string, opts: { worktreeOnly?: boolean } = {}): string | null {
+  const worktreeOnly = opts.worktreeOnly === true;
   try {
     let dir = resolve(root);
     if (!existsSync(dir)) return null;
     for (;;) {
       const dotGit = join(dir, '.git');
       const st = statSync(dotGit, { throwIfNoEntry: false });
-      if (st?.isDirectory()) return realpathSync(dotGit);
-      if (st?.isFile()) {
-        const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
-        if (!m) return null;
-        const gitdir = realpathSync(resolve(dir, m[1]!.trim()));
-        const commondir = join(gitdir, 'commondir');
-        if (!existsSync(commondir)) return gitdir;
-        const common = realpathSync(resolve(gitdir, readFileSync(commondir, 'utf8').trim()));
-        return gitdir.startsWith(join(common, 'worktrees') + sep) ? common : null;
-      }
+      if (st?.isDirectory()) return worktreeOnly ? null : realpathSync(dotGit);
+      if (st?.isFile()) return commonOfGitFile(dotGit, worktreeOnly);
+      if (worktreeOnly) return null;
       const parent = dirname(dir);
       if (parent === dir) return null;
       dir = parent;
@@ -374,18 +371,36 @@ export function commonGitDir(root: string): string | null {
   }
 }
 
+function commonOfGitFile(dotGit: string, worktreeOnly: boolean): string | null {
+  const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
+  if (!m) return null;
+  const gitdir = realpathSync(resolve(dirname(dotGit), m[1]!.trim()));
+  const commondir = join(gitdir, 'commondir');
+  if (!existsSync(commondir)) return worktreeOnly ? null : gitdir;
+  const common = realpathSync(resolve(gitdir, readFileSync(commondir, 'utf8').trim()));
+  if (!gitdir.startsWith(join(common, 'worktrees') + sep)) return null;
+  if (!worktreeOnly) return common;
+  const back = join(gitdir, 'gitdir');
+  if (!existsSync(back)) return null;
+  const target = realpathSync(resolve(gitdir, readFileSync(back, 'utf8').trim()));
+  return target === realpathSync(dotGit) ? common : null;
+}
+
 /** 로컬 PR의 reviews.db 경로. local-pr의 reviewsDbPath와 같은 자리를 git 없이 구한다 */
-function reviewsDbOf(root: string): string | null {
-  const common = commonGitDir(root);
+function reviewsDbOf(root: string, worktreeOnly: boolean): string | null {
+  const common = commonGitDir(root, { worktreeOnly });
   return common ? join(common, '..', '.gestalt', 'reviews.db') : null;
 }
 
 /**
  * ship 카드에 실을 리뷰 라운드를 로컬 PR의 reviews.db에서 읽는다. db는 읽기 전용으로 열고 없으면 만들지 않는다.
  * 같은 브랜치로 로컬 PR을 여러 번 올렸으면 가장 늦게 바뀐 것을 쓴다.
- * db 하나를 한 번 읽으면 브랜치별 라운드를 다 모아 두고 db 스탬프가 바뀔 때만 다시 읽는다
+ * db 하나를 한 번 읽으면 브랜치별 라운드를 다 모아 두고 db 스탬프가 바뀔 때만 다시 읽는다.
+ * trustedRoots(설정의 repoPaths)에 없는 루트는 워커 워크트리로 보고 commonGitDir의 worktreeOnly로 찾는다
  */
-export function localPrReviewRounds(): ReviewRoundsReader {
+export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoundsReader {
+  const trusted = new Set(trustedRoots.map((r) => resolve(r)));
+  const dbOf = (root: string): string | null => reviewsDbOf(root, !trusted.has(resolve(root)));
   const cache = new Map<string, { stamp: string; byBranch: Map<string, ShipRound[]> }>();
   const warned = new Set<string>();
   const read = (db: string): Map<string, ShipRound[]> | null => {
@@ -427,11 +442,11 @@ export function localPrReviewRounds(): ReviewRoundsReader {
   };
   return {
     stamp(root) {
-      const db = reviewsDbOf(root);
+      const db = dbOf(root);
       return db ? dbStamp(db) : '-';
     },
     rounds(root, branch): ShipRound[] | null {
-      const db = reviewsDbOf(root);
+      const db = dbOf(root);
       if (!db || !existsSync(db)) return null;
       return read(db)?.get(branch) ?? null;
     },
@@ -452,7 +467,7 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
       stateDir: resolveStateDir(opts.stateDir, config, processScope().env),
       repoPaths: config.repoPaths,
       eventsDb: all.dbPath,
-      reviewRounds: localPrReviewRounds(),
+      reviewRounds: localPrReviewRounds(Object.values(config.repoPaths)),
     });
     port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
     await server.start(port);

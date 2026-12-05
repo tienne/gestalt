@@ -78,7 +78,7 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       summary: '고칠 게 있어요',
     });
 
-    const reader = localPrReviewRounds();
+    const reader = localPrReviewRounds([repo]);
     expect(reader.rounds(repo, 'feat/x')).toEqual([
       { round: 1, verdict: 'request_changes', comments: 2 },
       { round: 2, verdict: null, comments: 0 },
@@ -88,7 +88,7 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
 
   it('리뷰 이벤트가 쌓이면 스탬프가 바뀐다', () => {
     const pr = engine.create({ title: 't', author: 'codex:worker-1' });
-    const reader = localPrReviewRounds();
+    const reader = localPrReviewRounds([repo]);
     const before = reader.stamp(repo);
     engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
     expect(reader.stamp(repo)).not.toBe(before);
@@ -97,7 +97,7 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
   it('git 레포가 아닌 경로는 모름으로 두고 db를 만들지 않는다', () => {
     const plain = mkdtempSync(join(tmpdir(), 'gestalt-rounds-plain-'));
     try {
-      const reader = localPrReviewRounds();
+      const reader = localPrReviewRounds([plain]);
       expect(reader.stamp(plain)).toBe('-');
       expect(reader.rounds(plain, 'feat/x')).toBeNull();
       expect(existsSync(join(plain, '.gestalt'))).toBe(false);
@@ -111,7 +111,7 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
     try {
       run(fresh, ['init', '-q']);
       const db = reviewsDbPath(fresh);
-      const reader = localPrReviewRounds();
+      const reader = localPrReviewRounds([fresh]);
       reader.stamp(fresh);
       expect(reader.rounds(fresh, 'main')).toBeNull();
       expect(existsSync(db)).toBe(false);
@@ -126,7 +126,7 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
     const pr = engine.create({ title: 't', author: 'codex:worker-1' });
     engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
     vi.clearAllMocks();
-    const reader = localPrReviewRounds();
+    const reader = localPrReviewRounds([repo]);
     reader.stamp(repo);
     expect(reader.rounds(repo, 'feat/x')).not.toBeNull();
     expect(spawnCalls()).toBe(0);
@@ -138,10 +138,12 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       run(repo, ['worktree', 'add', '-q', '-b', 'feat/wt', wt]);
       expect(join(commonGitDir(wt)!, '..', '.gestalt', 'reviews.db')).toBe(reviewsDbPath(wt));
       expect(commonGitDir(wt)).toBe(commonGitDir(repo));
+      expect(commonGitDir(wt, { worktreeOnly: true })).toBe(commonGitDir(repo));
 
       const pr = engine.create({ title: 't', author: 'codex:worker-1' });
       engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
-      const reader = localPrReviewRounds();
+      // 워커 워크트리는 repoPaths에 없어 worktreeOnly로 찾는다
+      const reader = localPrReviewRounds([repo]);
       expect(reader.rounds(wt, 'feat/x')).toEqual(reader.rounds(repo, 'feat/x'));
       expect(reader.stamp(wt)).toBe(reader.stamp(repo));
     } finally {
@@ -158,7 +160,7 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       expect(commonGitDir(wt)).toBe(commonGitDir(repo));
       rmSync(wt, { recursive: true, force: true });
       expect(commonGitDir(wt)).toBeNull();
-      expect(localPrReviewRounds().rounds(wt, 'feat/x')).toBeNull();
+      expect(localPrReviewRounds([]).rounds(wt, 'feat/x')).toBeNull();
     } finally {
       rmSync(outer, { recursive: true, force: true });
     }
@@ -179,6 +181,39 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
     }
   });
 
+  it('워커 워크트리 자리에서는 다른 레포의 .git을 가리키게 고친 .git 파일을 믿지 않는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    const forged = mkdtempSync(join(tmpdir(), 'gestalt-rounds-forged-git-'));
+    try {
+      writeFileSync(join(forged, '.git'), `gitdir: ${join(repo, '.git')}\n`);
+      expect(commonGitDir(forged, { worktreeOnly: true })).toBeNull();
+      expect(localPrReviewRounds([]).rounds(forged, 'feat/x')).toBeNull();
+      // repoPaths에 적은 레포는 사람이 고른 자리라 rev-parse처럼 따라간다
+      expect(localPrReviewRounds([forged]).rounds(forged, 'feat/x')).not.toBeNull();
+    } finally {
+      rmSync(forged, { recursive: true, force: true });
+    }
+  });
+
+  it('워커 워크트리 자리에서는 다른 레포의 worktrees 자리를 가리키게 고친 .git 파일을 믿지 않는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    const outer = mkdtempSync(join(tmpdir(), 'gestalt-rounds-forged-wt-'));
+    try {
+      const other = join(outer, 'other');
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/other', other]);
+      const forged = join(outer, 'forged');
+      mkdirSync(forged);
+      writeFileSync(join(forged, '.git'), `gitdir: ${join(repo, '.git', 'worktrees', 'other')}\n`);
+      expect(commonGitDir(forged, { worktreeOnly: true })).toBeNull();
+      expect(localPrReviewRounds([]).rounds(forged, 'feat/x')).toBeNull();
+      expect(localPrReviewRounds([]).rounds(other, 'feat/x')).not.toBeNull();
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+
   it('commondir가 없는 .git 파일(--separate-git-dir)은 rev-parse --git-common-dir와 같은 자리를 쓴다', () => {
     const base = mkdtempSync(join(tmpdir(), 'gestalt-rounds-sep-'));
     try {
@@ -186,6 +221,8 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       run(base, ['init', '-q', '--separate-git-dir', join(base, 'sep.git'), wt]);
       const viaGit = realpathSync(resolve(wt, run(wt, ['rev-parse', '--git-common-dir'])));
       expect(commonGitDir(wt)).toBe(viaGit);
+      // 워커 워크트리로 받은 루트면 git worktree add로 만든 자리가 아니라서 믿지 않는다
+      expect(commonGitDir(wt, { worktreeOnly: true })).toBeNull();
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
@@ -193,7 +230,7 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
 
   it('리뷰가 더 쌓이면 같은 reader도 새 라운드를 읽는다', () => {
     const pr = engine.create({ title: 't', author: 'codex:worker-1' });
-    const reader = localPrReviewRounds();
+    const reader = localPrReviewRounds([repo]);
     expect(reader.rounds(repo, 'feat/x')).toEqual([{ round: 1, verdict: null, comments: 0 }]);
     engine.review(pr.id, {
       reviewer: 'gestalt:review',
