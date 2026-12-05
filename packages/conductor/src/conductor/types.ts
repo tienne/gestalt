@@ -277,7 +277,19 @@ export interface Checkpoint {
   shipDir?: string;
   /** 워커가 남긴 파일 경로나 PR 주소. 재개 프롬프트에는 본문이 아니라 이 참조만 싣는다 */
   refs: string[];
+  /**
+   * 워커가 마지막으로 본 PR CI 결과와 그 시각. none은 CI가 없는 레포다. 화면 서버가 gh를 부르지 않고
+   * CI를 그리는 출처라 비어 있으면 화면은 '모름'으로 그린다
+   */
+  ci?: { state: CiState; at: string };
   savedAt: string;
+}
+
+export const CI_STATES = ['passed', 'failed', 'pending', 'none'] as const;
+export type CiState = (typeof CI_STATES)[number];
+
+export function isCiState(v: string): v is CiState {
+  return (CI_STATES as readonly string[]).includes(v);
 }
 
 export const GATE_TYPES = [

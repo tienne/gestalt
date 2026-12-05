@@ -1589,6 +1589,7 @@ export function createCli(): Command {
     .option('--done <a,b>', '끝낸 스킬')
     .option('--ship-dir <path>', 'ship 체크포인트 자리')
     .option('--ref <ref>', '참조 (여러 번)', collect)
+    .option('--ci <state>', 'PR CI 결과 (passed, failed, pending, none). 안 넘기면 앞 값을 잇는다')
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action((o) => conductorCheckpointSaveCommand(o));

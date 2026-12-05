@@ -83,6 +83,35 @@ describe('체크포인트', () => {
       saveSkillCheckpoint(store, { workerId: '../wrk-1', skill: 'solve', next: 'x' }, noShip),
     ).toThrow(/워커 id 꼴/);
   });
+
+  it('CI 값은 넘긴 시각과 함께 남기고 안 넘기면 앞 값을 잇는다', () => {
+    const { store } = running();
+    const first = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'solve', next: '실행' },
+      noShip,
+    );
+    expect(first.ci).toBeUndefined();
+    const seen = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'CI 확인', ci: 'pending' },
+      noShip,
+    );
+    expect(seen.ci).toEqual({ state: 'pending', at: seen.savedAt });
+    const kept = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: 'ready' },
+      noShip,
+    );
+    expect(kept.ci).toEqual(seen.ci);
+    const passed = saveSkillCheckpoint(
+      store,
+      { workerId: 'wrk-1', skill: 'ship', next: '끝', ci: 'passed' },
+      noShip,
+    );
+    expect(passed.ci).toEqual({ state: 'passed', at: passed.savedAt });
+    expect(store.snapshot.checkpoints['ord-1']!.ci!.state).toBe('passed');
+  });
 });
 
 describe('끊김 감지와 재개', () => {
