@@ -16,12 +16,12 @@ export const DIARY_CSS = `
 .is-diary .main{--lh:1.85em;--mx:60px;max-width:52rem;margin:20px 0 40px;padding:32px 44px 96px calc(var(--mx) + 24px);font-size:1.0625rem;line-height:1.85;letter-spacing:-.005em;word-break:keep-all;overflow-wrap:break-word;background-color:var(--page);background-image:radial-gradient(circle at 26px 36px,var(--bg) 0 8px,transparent 9px),linear-gradient(90deg,transparent var(--mx),var(--margin) var(--mx),var(--margin) calc(var(--mx) + 1px),transparent calc(var(--mx) + 1px),transparent calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 4px),var(--margin) calc(var(--mx) + 5px),transparent calc(var(--mx) + 5px)),repeating-linear-gradient(transparent 0,transparent calc(var(--lh) - 1px),var(--rule) calc(var(--lh) - 1px),var(--rule) var(--lh));background-size:52px 72px,100% 100%,100% var(--lh);background-repeat:repeat-y,no-repeat,repeat;border-radius:3px var(--gestalt-radius-card) var(--gestalt-radius-card) 3px;box-shadow:var(--gestalt-shadow-overlay)}
 .is-diary .head{padding-bottom:18px;border-bottom:2px dashed var(--line)}
 .is-diary .head h1{font-family:var(--hand);font-weight:400;font-size:2.7em;line-height:1.15;letter-spacing:0;margin-top:8px}
-.is-diary .head h1::before{display:block;width:max-content;margin-bottom:12px;padding:1px 10px;border:2px solid var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-card);color:var(--gestalt-color-danger-text);font-family:var(--sans);font-size:.26em;font-weight:800;letter-spacing:.2em;line-height:1.6;transform:rotate(-3deg)}
+.is-diary .head h1::before{display:block;width:max-content;margin-bottom:12px;padding:1px 10px;border:2px solid var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-card);color:var(--gestalt-color-danger-text);font-family:var(--sans);font-size:.26em;font-weight:590;letter-spacing:.2em;line-height:1.6;transform:rotate(-3deg)}
 .is-diary .tools button:not([aria-pressed="true"]),.is-diary .report-bar button:not([aria-pressed="true"]){background:none}
 .is-diary .lead{border-left:0;padding:0;margin:30px 0 40px}
 .is-diary .lead .q{font-family:var(--hand);font-size:1.55em;font-weight:400;line-height:1.3;color:var(--accent);margin:0 0 10px}
 .is-diary .lead .q::before{content:"Q. "}
-.is-diary .lead .q+p{font-size:1.08em;line-height:1.85;font-weight:500;margin:0 0 22px}
+.is-diary .lead .q+p{font-size:1.08em;line-height:1.85;font-weight:510;margin:0 0 22px}
 .is-diary .lead .takeaway{position:relative;margin:8px 4px 0;padding:18px 20px 14px;background:var(--sticky);color:var(--fg);font-family:var(--hand);font-size:1.45em;line-height:1.4;transform:rotate(-1deg);box-shadow:var(--gestalt-shadow-overlay)}
 .is-diary .lead .takeaway::before{content:"";position:absolute;top:-11px;left:50%;width:96px;height:22px;margin-left:-48px;background:var(--tape);transform:rotate(2deg)}
 .is-diary .coverage{margin-top:22px;padding:0;background:none;font-size:.8em}
@@ -47,7 +47,7 @@ export const DIARY_CSS = `
 .is-diary .sec h2 .num{display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.25em;margin-right:.2em;border:2px solid var(--accent);border-radius:50%;color:var(--accent);font-size:.7em;vertical-align:.12em}
 .is-diary .sub h3{font-family:var(--hand);font-size:1.65em;font-weight:400;line-height:1.25;margin:30px 0 4px}
 .is-diary .sub h3 .num{color:var(--accent)}
-.is-diary h2 .loc,.is-diary h3 .loc{font-family:var(--sans);font-size:.68rem;font-weight:500;vertical-align:.3em;margin-left:4px}
+.is-diary h2 .loc,.is-diary h3 .loc{font-family:var(--sans);font-size:.68rem;font-weight:510;vertical-align:.3em;margin-left:4px}
 .is-diary .sec-intro{font-size:.92em}
 .is-diary .conclusion{font-size:1.05em}
 .is-diary .main ul{padding-left:1.2em}
@@ -60,11 +60,11 @@ export const DIARY_CSS = `
 .is-diary .doubt-badge{border:0;padding:0;margin-right:6px;font-family:var(--hand);font-size:1.35em;font-weight:400}
 .is-diary .doubt-badge::before{content:"✎ "}
 .is-diary .doubt .ev-list{display:flex;margin:6px 0 0}
-.is-diary .src-table,.is-diary .src-figure{position:relative;border:0;border-radius:2px;background:var(--gestalt-color-background);padding:20px 16px 12px;margin:30px 0;box-shadow:var(--gestalt-shadow-raised)}
+.is-diary .src-table,.is-diary .src-figure{position:relative;border:0;border-radius:2px;background:var(--gestalt-color-background);padding:20px 16px 12px;margin:30px 0;box-shadow:var(--gestalt-shadow-edge)}
 .is-diary .src-table::before,.is-diary .src-figure::before{content:"";position:absolute;top:-10px;left:22px;width:84px;height:20px;background:var(--tape);transform:rotate(-4deg)}
 .is-diary .src-table figcaption,.is-diary .src-figure figcaption{color:var(--muted);font-size:.85em}
 .is-diary .src-table figcaption b,.is-diary .src-figure figcaption b{font-family:var(--hand);font-size:1.45em;font-weight:400;color:var(--accent)}
-.is-diary .src-grid th{font-weight:600}
+.is-diary .src-grid th{font-weight:590}
 .is-diary .limits{border:2px dashed var(--gestalt-color-danger-text);border-radius:14px;background:none;padding:6px 18px 10px;margin:52px 0 24px}
 .is-diary .limits h2{font-family:var(--hand);font-size:1.7em;font-weight:400}
 .is-diary .limits h2::before{content:"✎ "}
@@ -79,10 +79,10 @@ export const DIARY_CSS = `
 .is-diary :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .is-lens .head h1::before{content:"읽기 렌즈";content:"읽기 렌즈" / ""}
 .is-diary:not(.is-lens) .head h1::before{content:"영상 요약";content:"영상 요약" / ""}
-.is-diary h2 .ts,.is-diary h3 .ts{display:inline-block;font-family:var(--sans);font-size:.68rem;font-weight:500;line-height:1.6;background:var(--gestalt-color-background);border:1px solid var(--line);border-radius:4px;padding:0 5px;vertical-align:.3em;margin-left:4px}
+.is-diary h2 .ts,.is-diary h3 .ts{display:inline-block;font-family:var(--sans);font-size:.68rem;font-weight:510;line-height:1.6;background:var(--gestalt-color-background);border:1px solid var(--line);border-radius:4px;padding:0 5px;vertical-align:.3em;margin-left:4px}
 .is-diary .ts{color:var(--accent)}
 .is-diary .player{border-radius:var(--gestalt-radius-card);box-shadow:var(--gestalt-shadow-overlay)}
-.is-diary .script{background:var(--page);border-color:var(--line);border-radius:var(--gestalt-radius-card);box-shadow:var(--gestalt-shadow-raised)}
+.is-diary .script{background:var(--page);border-color:var(--line);border-radius:var(--gestalt-radius-card)}
 .is-diary .script h2{font-family:var(--hand);font-size:1.5em;font-weight:400;border-bottom-style:dashed}
 .is-diary .script h2 small{font-family:var(--sans);font-size:.5em}
 .is-diary .frame,.is-diary .shot{position:relative;background:var(--polaroid);padding:10px 10px 6px;box-shadow:var(--gestalt-shadow-overlay)}

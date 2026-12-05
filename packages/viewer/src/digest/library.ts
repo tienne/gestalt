@@ -87,12 +87,12 @@ h1{font-size:clamp(1.75rem,5vw,2.6rem);margin:0 0 1.25rem}
 form{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap}
 label{display:grid;gap:.25rem;color:var(--muted)}label:first-child{flex:1 1 15rem}
 input,select,button{font:inherit;padding:.5rem .65rem;border:1px solid var(--line);border-radius:.35rem;background:var(--card);color:var(--fg)}
-button{cursor:pointer;background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent);font-weight:650}
+button{cursor:pointer;background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on-accent);font-weight:590}
 :is(input,select,button,a):focus-visible{outline:2px solid var(--gestalt-color-focus);outline-offset:2px}
 ul{list-style:none;padding:0;margin:1.5rem 0;display:grid;gap:.65rem}
 li{position:relative;padding:.9rem 1rem;background:var(--card);border:1px solid var(--line);border-radius:.5rem;transition:border-color .15s}
 li:hover,li:focus-within{border-color:var(--accent)}
-a{color:var(--accent);font-weight:650;overflow-wrap:anywhere;text-decoration:none}
+a{color:var(--accent);font-weight:590;overflow-wrap:anywhere;text-decoration:none}
 a::after{content:"";position:absolute;inset:0}
 small{display:flex;align-items:center;gap:.7rem;margin-top:.35rem;color:var(--muted)}
 .kind{display:inline-flex;align-items:center;gap:.35rem;padding:0 .5rem;border:1px solid var(--line);border-radius:999px;color:var(--fg)}

@@ -384,13 +384,13 @@ export const LENS_CSS = `
 .doc-bar{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-inline);align-items:center;padding:var(--gestalt-space-2) var(--gestalt-space-3);border-bottom:1px solid var(--line);font-size:.85em;color:var(--muted)}
 .doc-link{margin-left:auto}
 .doc-pages{position:relative;overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:var(--gestalt-gap-stack);background:var(--chip-soft)}
-.doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:var(--gestalt-shadow-raised)}
+.doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:var(--gestalt-shadow-edge)}
 .doc-page img{display:block;width:100%;height:100%}
 .page-no{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--gestalt-color-paper-text-muted);background:color-mix(in srgb,var(--gestalt-color-paper) 80%,transparent);padding:0 4px;border-radius:3px}
 .doc-hl{position:absolute;background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent);outline:2px solid var(--gestalt-color-warning-fill);border-radius:2px;pointer-events:none}
 .doc-hl.is-key{background:color-mix(in srgb,var(--gestalt-color-highlight) 70%,transparent)}
 #script-list li.is-cited{background:var(--hl)}
-#script-list li.u-heading .src{font-weight:700}
+#script-list li.u-heading .src{font-weight:590}
 #script-list li.u-caption .src{font-style:italic;color:var(--muted)}
 .loc{border:1px solid var(--line);background:var(--gestalt-color-background);color:var(--accent);border-radius:4px;padding:0 5px;font-size:.78em;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
 .loc:hover{text-decoration:underline}
@@ -399,7 +399,7 @@ export const LENS_CSS = `
 .glance dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--gestalt-gap-stack);margin:0 0 8px}
 .glance dl>div{border-top:2px solid var(--accent);padding-top:4px}
 .glance .glance-limit{border-top-color:var(--gestalt-color-danger-text)}
-.glance dt{font-weight:700;font-size:.9em;color:var(--muted)}
+.glance dt{font-weight:590;font-size:.9em;color:var(--muted)}
 .glance dd{margin:2px 0 0}
 .coverage{display:inline-block;margin:8px 0 0;padding:3px 12px;border-radius:999px;background:var(--chip-soft);font-size:.85em;color:var(--muted)}
 .sec-intro{color:var(--muted);margin:4px 0 8px;font-size:.95em}
@@ -433,8 +433,8 @@ li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line
 .player-audio .player{background:var(--gestalt-color-background)}
 .ctx{display:flex;flex-direction:column;gap:var(--gestalt-gap-inline);margin:16px 0}
 .ctx-card{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
-.ctx-card>summary{font-weight:600}
-.ctx-kind{display:inline-block;font-size:.75em;font-weight:700;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted);margin-right:4px}
+.ctx-card>summary{font-weight:590}
+.ctx-kind{display:inline-block;font-size:.75em;font-weight:590;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted);margin-right:4px}
 .ctx-counter{border-left-color:var(--gestalt-color-danger-text)}
 .ctx-background{border-left-color:var(--muted)}
 /* 확인 못 한 판정은 아직 빈 자리라 점선 테두리를 둔다 */
@@ -456,7 +456,7 @@ li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line
 .is-doc .doc-pane{border-radius:14px 14px 0 0;border-bottom:0;box-shadow:var(--gestalt-shadow-overlay)}
 .is-doc .doc-close{display:inline-flex;margin-left:auto;border-radius:var(--gestalt-radius-pill)}
 .is-doc .doc-link+.doc-close{margin-left:8px}
-.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:600;font-size:.9em;box-shadow:var(--gestalt-shadow-overlay);cursor:pointer}
+.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:590;font-size:.9em;box-shadow:var(--gestalt-shadow-overlay);cursor:pointer}
 .is-doc.doc-sheet-open .doc-open{display:none}
 .is-doc .main{padding-bottom:96px}
 }

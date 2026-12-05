@@ -21,7 +21,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     '.dg-svg .mm-d0 text,.dg-svg .dg-head text',
-    'fill:var(--on-accent);font-size:14px;font-weight:600',
+    'fill:var(--on-accent);font-size:14px;font-weight:590',
   ],
   [
     '.dg-svg .mm-d1 rect,.dg-flow rect,.dg-cycle rect,.dg-timeline rect',
@@ -32,7 +32,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
     'fill:var(--gestalt-color-background);stroke:var(--line);stroke-dasharray:4 3',
   ],
   ['.dg-svg .dg-dot', 'fill:var(--accent-fill);stroke:none'],
-  ['.dg-svg .dg-when text', 'fill:var(--accent);font-weight:600'],
+  ['.dg-svg .dg-when text', 'fill:var(--accent);font-weight:590'],
   ['.dg-svg .dg-axis text', 'fill:var(--muted)'],
   ['.dg-svg .dg-arrow', 'fill:var(--muted);stroke:none'],
   [
@@ -43,12 +43,12 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.dg-outline', 'margin-top:4px;font-size:.92em'],
   ['.dg-outline summary', 'cursor:pointer;color:var(--muted)'],
   ['.dg-svg .dg-focus rect', 'fill:var(--hl);stroke:var(--accent-fill);stroke-width:2'],
-  ['.dg-svg .dg-focus text', 'font-weight:600'],
-  ['.dg-svg .dg-stat-value text', 'fill:var(--accent);font-size:40px;font-weight:700'],
+  ['.dg-svg .dg-focus text', 'font-weight:590'],
+  ['.dg-svg .dg-stat-value text', 'fill:var(--accent);font-size:40px;font-weight:590'],
   ['.dg-svg .dg-stat-label rect', 'fill:none;stroke:none'],
   ['.dg-svg .dg-spark circle', 'fill:var(--accent-fill);opacity:.45'],
   ['.dg-svg .dg-picked rect', 'fill:var(--hl);stroke:var(--accent-fill);stroke-width:3'],
-  ['.dg-svg .dg-picked text', 'font-weight:600'],
+  ['.dg-svg .dg-picked text', 'font-weight:590'],
   [
     '.dg-svg .dg-check',
     'stroke:var(--accent-fill);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none',
@@ -94,7 +94,7 @@ const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
 @keyframes dg-scan{0%{opacity:0;transform:translateX(0)}10%,90%{opacity:.7}100%{opacity:0;transform:translateX(var(--w,0px))}}
 @keyframes dg-pick{from{fill:var(--bg);stroke:var(--line);stroke-width:1}to{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3}}
 @keyframes dg-dim{from{opacity:1}to{opacity:.5}}
-@media (prefers-reduced-motion:reduce),print{.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-focus{opacity:1!important;animation:none!important}.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}.armed .dg-svg .dg-picked text{font-weight:600}.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}.armed .dg-svg path.dg-line{stroke-dasharray:none;animation:none!important}.armed>.conclusion strong{background-size:100% 42%;animation:none!important}}`;
+@media (prefers-reduced-motion:reduce),print{.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-focus{opacity:1!important;animation:none!important}.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}.armed .dg-svg .dg-picked text{font-weight:590}.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}.armed .dg-svg path.dg-line{stroke-dasharray:none;animation:none!important}.armed>.conclusion strong{background-size:100% 42%;animation:none!important}}`;
 
 /**
  * 도식 진입 모션. 스크립트가 카드에 .armed를 붙이면 시작 상태로 숨기고 .play가 붙을 때 차례로 띄운다.

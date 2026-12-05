@@ -89,8 +89,8 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .orders li a { display:block; padding:8px 12px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
 .orders li a:hover { background:var(--bg); }
 .orders li a.sel { background:var(--bg); box-shadow:var(--mark); }
-.orders .t { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-weight:500; overflow:hidden; overflow-wrap:anywhere; }
-.orders .grp { position:sticky; top:0; z-index:1; display:flex; gap:var(--gestalt-gap-inline); align-items:center; width:100%; padding:6px 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--muted); font:inherit; font-size:12px; font-weight:600; text-align:left; cursor:pointer; }
+.orders .t { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-weight:510; overflow:hidden; overflow-wrap:anywhere; }
+.orders .grp { position:sticky; top:0; z-index:1; display:flex; gap:var(--gestalt-gap-inline); align-items:center; width:100%; padding:6px 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--muted); font:inherit; font-size:12px; font-weight:590; text-align:left; cursor:pointer; }
 .orders .grp .n { margin-left:auto; font-weight:400; }
 .orders .grp .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .unlinked { display:block; padding:10px 12px; border-top:1px solid var(--line); color:inherit; }
@@ -130,7 +130,7 @@ mark { background:var(--hl); color:inherit; }
 .work-tl { list-style:none; padding:0; margin:0; font-size:13px; }
 .work-tl li { display:flex; gap:var(--gestalt-gap-inline); padding:3px 0; border-bottom:1px solid var(--line); }
 .work-tl .at { color:var(--muted); white-space:nowrap; font-family: ui-monospace, Menlo, monospace; }
-.work-tl .tool { font-weight:600; white-space:nowrap; }
+.work-tl .tool { font-weight:590; white-space:nowrap; }
 .work-tl .d { overflow-wrap:anywhere; font-family: ui-monospace, Menlo, monospace; }
 .work-tl .bad { color:var(--gestalt-color-danger-text); }
 .work-tl li.say { display:block; padding:6px 8px; background:var(--side); white-space:pre-wrap; overflow-wrap:anywhere; }

@@ -281,7 +281,7 @@ li.w-ill{color:var(--muted)}
 .wb-bar{display:block;height:100%;background:var(--accent-fill)}
 .wb-neg{display:flex;align-items:center;justify-content:flex-end}
 .wb-neg .wb-bar{background:var(--gestalt-color-danger-text)}
-.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:700;color:var(--gestalt-color-danger-text)}
+.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:590;color:var(--gestalt-color-danger-text)}
 .wb-val{font-variant-numeric:tabular-nums;cursor:pointer}
 .wh-scroll{overflow-x:auto}.wh{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
 .wh th,.wh td{padding:4px 10px;border:1px solid var(--line);text-align:center}

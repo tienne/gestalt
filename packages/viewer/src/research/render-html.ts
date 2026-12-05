@@ -507,11 +507,11 @@ p{margin:6px 0}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px;background:var(--card)}
 th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}
-th{background:var(--chip);font-weight:600}
+th{background:var(--chip);font-weight:590}
 td{white-space:pre-line}
 .cmp th:first-child,.cmp td:first-child{white-space:nowrap}
 .chip{display:inline-block;background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;color:var(--muted);margin-right:4px}
-.sym{font-weight:700;margin-right:4px}
+.sym{font-weight:590;margin-right:4px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
 figure img{display:block;width:100%;height:auto;border-radius:4px}

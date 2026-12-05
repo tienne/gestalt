@@ -515,5 +515,5 @@ export const GRAPH_WIDGET_CSS = `
 .wsw-lane rect{stroke:var(--line);stroke-width:1}
 .wsw-even rect{fill:color-mix(in srgb, var(--accent-fill) 5%, transparent)}
 .wsw-odd rect{fill:transparent}
-.wg-svg .wsw-name{font-weight:600;font-size:11px}
+.wg-svg .wsw-name{font-weight:590;font-size:11px}
 `;

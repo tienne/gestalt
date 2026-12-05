@@ -156,10 +156,10 @@ const HLJS_TOKEN_CSS = [
   `.hljs-string,.hljs-regexp,.hljs-name,.hljs-quote,.hljs-selector-pseudo{color:${tok('success-text')}}`,
   `.hljs-symbol,.hljs-bullet{color:${tok('warning-text')}}`,
   `.hljs-comment,.hljs-code,.hljs-formula{color:${tok('text-muted')};font-style:italic}`,
-  `.hljs-section{color:${tok('info-text')};font-weight:700}`,
+  `.hljs-section{color:${tok('info-text')};font-weight:590}`,
   '.hljs-subst{color:var(--fg)}',
   '.hljs-emphasis{font-style:italic}',
-  '.hljs-strong{font-weight:700}',
+  '.hljs-strong{font-weight:590}',
 ].join('\n');
 
 /**
@@ -203,7 +203,7 @@ const DIFF_THEME_CSS = `html:root{${Object.entries(D2H_ROLES)
 .d2h-file-name,.d2h-info{color:var(--fg)}
 /* 줄 앞 +, - 기호는 색이 아니라 모양으로 추가와 삭제를 알리는 자리라 diff 바탕 위 대비가 보장되는 본문 글자색으로 둔다 */
 .d2h-code-line-prefix,.d2h-code-linenumber,.d2h-code-side-linenumber{color:var(--fg)}
-.d2h-ins .d2h-code-line-prefix,.d2h-del .d2h-code-line-prefix{font-weight:700}
+.d2h-ins .d2h-code-line-prefix,.d2h-del .d2h-code-line-prefix{font-weight:590}
 .d2h-file-list-wrapper a{color:var(--accent)}`;
 
 /**
