@@ -1,5 +1,5 @@
-import type { StatusRole } from '#design-system/theme/status.js';
-import { CARD_H, CARD_W } from './detail-model.js';
+import type { StatusRole } from '../../theme/status.js';
+import { CARD_H, CARD_W } from './view.js';
 import { roleTextVar } from './status.js';
 
 // blick 화면 고유의 자리와 간격만 둔다. 색은 전부 --gestalt-* 역할 변수이고 배지, 단계 띠, 상대 시간 모양은 design-system 것을 그대로 쓴다

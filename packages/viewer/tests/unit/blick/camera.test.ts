@@ -6,7 +6,7 @@ import { UI_CSS } from '#design-system/ui/css.js';
 import { CARD_H, CARD_W, ZOOM_MIN, buildBlickDetails } from '#viewer/blick/detail-model.js';
 import { buildBlickList } from '#viewer/blick/list-model.js';
 import { renderBlickPage } from '#viewer/blick/page.js';
-import { BLICK_CSS } from '#viewer/blick/css.js';
+import { BLICK_CSS } from '#design-system/ui/blick/css.js';
 import {
   BLICK_CAMERA_JS,
   BLICK_DETAIL_JS,

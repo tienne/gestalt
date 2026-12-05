@@ -1,9 +1,4 @@
-import type {
-  ExecuteSession,
-  InterviewSession,
-  SessionOrigin,
-  TaskGroup,
-} from '#core/core/types.js';
+import type { ExecuteSession, InterviewSession, TaskGroup } from '#core/core/types.js';
 import { TEXT_INPUT_SESSION_ID } from '#engine/spec/passthrough-generator.js';
 import type { SpecRecord } from '#engine/spec/repository.js';
 import type { StatusRole } from '#design-system/theme/status.js';
@@ -11,93 +6,36 @@ import {
   PHASES,
   executePhases,
   executeStatusKey,
-  type PhaseMark,
   type BlickList,
   type BlickRow,
 } from './list-model.js';
-import { ROLE_BY_STATE, type BlickState } from './status.js';
+import { ROLE_BY_STATE, type BlickState } from '#design-system/ui/blick/status.js';
+import {
+  CARD_H,
+  CARD_W,
+  type BlickDetail,
+  type DetailCard,
+  type DetailEdge,
+  type DetailTask,
+  type FileNode,
+} from '#design-system/ui/blick/view.js';
 import type { ExecuteActivity, BlickData } from './store.js';
 
-export interface DetailPill {
-  key: string;
-  name: string;
-  mark: PhaseMark;
-  /** 알약 옆 요약 수치. 비어 있으면 그리지 않는다 */
-  metric: string;
-}
+export {
+  CANVAS_PAD,
+  CARD_H,
+  CARD_W,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  type BlickDetail,
+  type DetailActivity,
+  type DetailCard,
+  type DetailEdge,
+  type DetailPill,
+  type DetailTask,
+  type FileNode,
+} from '#design-system/ui/blick/view.js';
 
-export interface DetailTask {
-  taskId: string;
-  title: string;
-  state: BlickState;
-  /** sub_tasks_spawned로 생긴 태스크 */
-  spawned: boolean;
-  /** Evolve가 다시 실행시킨 세대. 처음 실행분은 비어 있다 */
-  generation?: number;
-}
-
-export interface DetailCard {
-  groupId: string;
-  name: string;
-  domain: string;
-  principle: 'figure' | 'ground';
-  state: BlickState;
-  /** 지금 고치는 태스크가 이 카드에 있다. 계속 도는 링은 이 카드에만 준다 */
-  active: boolean;
-  done: number;
-  total: number;
-  files: number;
-  tasks: DetailTask[];
-  x: number;
-  y: number;
-}
-
-export interface DetailEdge {
-  from: string;
-  to: string;
-}
-
-export interface FileNode {
-  name: string;
-  path: string;
-  children: FileNode[];
-}
-
-export interface DetailActivity {
-  lastEventType: string;
-  lastEventAt: string;
-  activeTaskIds: string[];
-  /** 최신 평가 점수. 평가가 없으면 비어 있다 */
-  score?: string;
-  scoreRole: StatusRole;
-}
-
-export interface BlickDetail {
-  id: string;
-  title: string;
-  statusKey: string;
-  state: BlickState;
-  pills: DetailPill[];
-  cards: DetailCard[];
-  edges: DetailEdge[];
-  /** 완료된 태스크 artifacts의 중복 없는 합집합, 경로 순 */
-  files: string[];
-  fileTree: FileNode[];
-  activity: DetailActivity;
-  origin: SessionOrigin;
-  updatedAt: string;
-  /** 캔버스 크기(px) */
-  width: number;
-  height: number;
-}
-
-export const CARD_W = 264;
-export const CARD_H = 124;
-/** 캔버스 가장자리와 카드 사이 여백 */
-export const CANVAS_PAD = 16;
-/** 줌 하한은 제안서 본문 값 40%다. 이보다 작으면 글자가 font-size-11 아래로 줄어 읽히지 않는다 */
-export const ZOOM_MIN = 0.4;
-export const ZOOM_MAX = 1.5;
 const GAP_X = 72;
 const GAP_Y = 32;
 

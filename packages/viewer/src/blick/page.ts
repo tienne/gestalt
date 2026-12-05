@@ -12,13 +12,13 @@ import {
 import { UI_CSS } from '#design-system/ui/css.js';
 import { AGO_JS } from '#design-system/ui/script.js';
 import { createHash } from 'node:crypto';
-import { BLICK_CSS } from './css.js';
+import { BLICK_CSS } from '#design-system/ui/blick/css.js';
 import { BLICK_CAMERA_JS, BLICK_DETAIL_JS, BLICK_LIST_JS, BLICK_LIVE_JS } from './client.js';
 import type { BlickDetail } from './detail-model.js';
-import { esc } from './html.js';
+import { esc } from '#design-system/ui/blick/html.js';
 import type { BlickList } from './list-model.js';
-import { renderDetailTemplates } from './render-detail.js';
-import { renderListSection } from './render-list.js';
+import { renderDetailTemplates } from '#design-system/ui/blick/render-detail.js';
+import { renderListSection } from '#design-system/ui/blick/render-list.js';
 
 export interface BlickPageOptions {
   /** db 파일이 없을 때 그 경로. 빈 목록 안내에 쓴다 */

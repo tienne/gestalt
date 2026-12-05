@@ -6,8 +6,8 @@ import { THEME_BOOT_JS } from '#design-system/theme/theme-color.js';
 import { GRAPH_THEME_JS } from '#design-system/theme/graph-theme.js';
 import { buildBlickList } from '#viewer/blick/list-model.js';
 import { renderBlickPage } from '#viewer/blick/page.js';
-import { renderListSection, LIST_COLUMNS } from '#viewer/blick/render-list.js';
-import { BLICK_CSS } from '#viewer/blick/css.js';
+import { renderListSection, LIST_COLUMNS } from '#design-system/ui/blick/render-list.js';
+import { BLICK_CSS } from '#design-system/ui/blick/css.js';
 import { BLICK_LIST_JS } from '#viewer/blick/client.js';
 import {
   emptyData,

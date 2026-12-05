@@ -8,10 +8,10 @@ import {
   type DetailTask,
   type FileNode,
   type BlickDetail,
-} from './detail-model.js';
+  type PhaseMark,
+} from './view.js';
 import { esc, finite, shortId, stampLabel } from './html.js';
-import type { PhaseMark } from './list-model.js';
-import { uiAttrs } from '#design-system/ui/contract.js';
+import { uiAttrs } from '../contract.js';
 import { STEP_ATTRS, stateIcon } from './render-list.js';
 import { ROLE_BY_STATE, STATE_LABEL } from './status.js';
 

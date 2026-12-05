@@ -11,7 +11,7 @@ import {
   defaultResolveRepo,
   STALE_AFTER_MS,
 } from '#viewer/blick/list-model.js';
-import { ROLE_BY_STATE, roleTextVar } from '#viewer/blick/status.js';
+import { ROLE_BY_STATE, roleTextVar } from '#design-system/ui/blick/status.js';
 import {
   emptyData,
   makeExecute,
