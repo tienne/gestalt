@@ -119,7 +119,7 @@ export const TRAIL_FETCH_TIMEOUT_MS = 5000;
 
 /**
  * 실시간 갱신. 서버가 띄운 화면(body[data-trail-live])에서만 돈다.
- * 목록과 세션별 상세 해시를 받아 목록을 갈아 끼우고, 보던 상세는 해시가 바뀌었을 때만 다시 받아 그린다.
+ * 목록과 세션별 상세 해시를 받아 목록을 갈아 끼우고 보던 상세는 해시가 바뀌었을 때만 다시 받아 그린다.
  * 탭이 숨겨져 있으면 묻지 않는다
  */
 export const TRAIL_LIVE_JS = `(function(){
