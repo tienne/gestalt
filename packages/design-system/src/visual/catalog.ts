@@ -156,7 +156,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '핵심 숫자 하나와 그 숫자가 무엇을 재는지를 함께 보인다',
     data: ['value', 'unit', 'label', 'source'],
     notation: ['단위는 숫자 옆에 붙인다', '원문 정밀도를 바꾸지 않는다'],
-    colorRoles: [...BASE, 'accent-text'],
+    colorRoles: [...BASE],
     origins: [DIGEST_DIAGRAM('stat'), SLIDE('stat')],
     motions: ['motion-enter'],
   }),
@@ -167,7 +167,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '장표 한 장을 숫자 하나와 한 줄 맥락으로 채운다',
     data: ['value', 'unit', 'label', 'source'],
     notation: ['맥락 문장 한 줄', '출처는 하단'],
-    colorRoles: [...BASE, 'accent-text'],
+    colorRoles: [...BASE],
     origins: [SLIDE('number')],
     motions: ['motion-enter', 'motion-data'],
   }),
@@ -244,7 +244,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '두세 대안의 이득과 비용을 나란히 놓는다',
     data: ['group', 'label', 'value', 'source'],
     notation: ['카드마다 같은 칸 순서'],
-    colorRoles: [...BASE, 'accent-text'],
+    colorRoles: [...BASE, 'border-strong'],
     origins: [
       {
         product: 'Research HTML',
@@ -306,7 +306,7 @@ export const CATALOG: CatalogItem[] = [
     states: ['기준 n개'],
     operations: ['기준 하나씩 올리기'],
     motions: ['motion-data'],
-    colorRoles: [...BASE, 'accent-fill', 'series-2'],
+    colorRoles: [...BASE, 'border-strong', 'series-2'],
   }),
 
   // 흐름, 관계, 구조
@@ -590,7 +590,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '원문 문장을 그대로 옮기고 출처를 붙인다',
     data: ['quote', 'source'],
     notation: ['원문 그대로', '재구성과 구분'],
-    colorRoles: [...BASE, 'accent-fill'],
+    colorRoles: [...BASE, 'border-strong'],
     origins: [
       { product: 'Lens', file: 'packages/viewer/src/digest/render-lens.ts', name: 'quote' },
       SLIDE('quote'),
@@ -669,7 +669,7 @@ export const CATALOG: CatalogItem[] = [
       name,
       purpose,
       data: [...data],
-      colorRoles: ['background', 'text', 'text-muted', 'accent-text', 'accent-fill', 'on-accent'],
+      colorRoles: ['background', 'text', 'text-muted', 'border-strong', 'accent-fill'],
       motions:
         id === 'slide-list' || id === 'slide-process' || id === 'slide-qa'
           ? ['motion-enter', 'motion-reveal']
@@ -769,7 +769,7 @@ export const CATALOG: CatalogItem[] = [
     '계산식의 각 항과 가정을 결과와 한 화면에 둔다',
     ['value', 'unit', 'label', 'source'],
     ['stat-card', 'bar-horizontal'],
-    { states: ['정지'], colorRoles: [...BASE, 'accent-text', 'accent-fill'] },
+    { states: ['정지'], colorRoles: [...BASE, 'border-strong', 'accent-fill'] },
   ),
   combo(
     'combo-duration-deviation',
@@ -821,7 +821,7 @@ export const CATALOG: CatalogItem[] = [
       motions: ['motion-emphasis'],
       states: ['전체', '확대'],
       operations: ['단계 이전과 다음'],
-      colorRoles: [...BASE, 'highlight', 'accent-fill'],
+      colorRoles: [...BASE, 'highlight', 'border-strong'],
     },
   ),
   combo(
@@ -835,7 +835,7 @@ export const CATALOG: CatalogItem[] = [
       motions: ['motion-data'],
       states: ['최초', '근거', '수정'],
       operations: ['단계 이전과 다음'],
-      colorRoles: [...BASE, 'diff-removed-text', 'diff-added-text', 'accent-text'],
+      colorRoles: [...BASE, 'diff-removed-text', 'diff-added-text', 'border-strong'],
     },
   ),
   combo(
@@ -849,7 +849,7 @@ export const CATALOG: CatalogItem[] = [
       motions: ['motion-reveal'],
       states: ['단계 n'],
       operations: ['단계 이전과 다음'],
-      colorRoles: [...BASE, 'accent-fill'],
+      colorRoles: [...BASE],
     },
   ),
   combo(

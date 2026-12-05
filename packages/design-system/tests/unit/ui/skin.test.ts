@@ -69,6 +69,17 @@ describe('Linear 원칙 스킨', () => {
     );
   });
 
+  it('시각화 CSS는 강조색을 활성 표시와 링크에만 쓰고 장식 테두리와 글자색에는 쓰지 않는다', () => {
+    const active = /vs-focus|is-focus|is-on|is-last|vs-donut-arc|\.vs-src a|\.vs-cite/;
+    const misuse = rules(VISUAL_CSS).flatMap(({ sel, decls }) =>
+      [...decls]
+        .filter(([k, val]) => !k.startsWith('--') && /accent-(fill|text)|on-accent/.test(val))
+        .filter(() => !active.test(sel))
+        .map(([k]) => `${sel} ${k}`),
+    );
+    expect(misuse).toEqual([]);
+  });
+
   it('버튼, 카드, 글자 규칙에 그라데이션이 없다', () => {
     expect(UI_CSS + SHARED_COMPONENT_CSS + VISUAL_CSS).not.toMatch(/gradient\(/);
   });
