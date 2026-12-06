@@ -98,6 +98,7 @@ export class PassthroughExecuteEngine {
       eventStore,
       agentRegistry,
       roleAgentRegistry,
+      codeGraph,
     );
     this.executionOrch = new ExecutionOrchestrator(
       this.sessionManager,
