@@ -6,8 +6,9 @@ import type { ExecuteSession, InterviewSession, Spec } from '#core/core/types.js
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
-import { BASE_FILE } from '#conductor/conductor/store.js';
+import { BASE_FILE, replayStore } from '#conductor/conductor/store.js';
 import {
+  readStageSessions,
   sessionOrderKey,
   sessionOrders,
   workerPlace,
@@ -15,6 +16,16 @@ import {
 } from '#conductor/conductor/stage-sources.js';
 import { cleanupStateDirs, worker } from './fixtures.js';
 import { seed, snapshotTree } from './results-fixtures.js';
+
+// 저장소를 되감거나 세션을 다시 읽었는지는 찾은 결과만 봐서는 안 드러나서 호출을 센다
+vi.mock('#conductor/conductor/store.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#conductor/conductor/store.js')>();
+  return { ...actual, replayStore: vi.fn(actual.replayStore) };
+});
+vi.mock('#conductor/conductor/stage-sources.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#conductor/conductor/stage-sources.js')>();
+  return { ...actual, readStageSessions: vi.fn(actual.readStageSessions) };
+});
 
 const WT = '/work/app-wt/ord-a';
 const AT = '2026-11-01T00:00:00.000Z';
@@ -213,22 +224,88 @@ describe('SessionOrderIndex', () => {
   it('db만 바뀐 재구성에서는 상태 저장소를 다시 되감지 않는다', () => {
     const { dir, db, wtA } = fixture();
     const index = new SessionOrderIndex({ stateDir: dir, eventsDb: db, minRebuildMs: 0 });
+    vi.mocked(replayStore).mockClear();
     index.lookup();
-    const inner = index as unknown as { orders: { list: unknown } | null };
-    const list = inner.orders!.list;
     addExecute(db, 'ex-new', wtA);
     expect(index.lookup()('execute', 'ex-new')).toBe('ord-a');
-    expect(inner.orders!.list).toBe(list);
+    expect(replayStore).toHaveBeenCalledTimes(1);
   });
 
   it('스탬프가 그대로면 맵을 다시 만들지 않는다', () => {
     const { dir, db } = fixture();
     const index = new SessionOrderIndex({ stateDir: dir, eventsDb: db });
+    vi.mocked(readStageSessions).mockClear();
     index.lookup();
-    const inner = index as unknown as { cache: { map: unknown } | null };
-    const map = inner.cache!.map;
     index.lookup();
-    expect(inner.cache!.map).toBe(map);
+    expect(readStageSessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('시계가 뒤로 가면 간격을 믿지 않고 db 변경을 바로 다시 읽는다', () => {
+    const { dir, db, wtA } = fixture();
+    let now = 100_000;
+    const index = new SessionOrderIndex({
+      stateDir: dir,
+      eventsDb: db,
+      minRebuildMs: 5_000,
+      now: () => now,
+    });
+    const first = index.stamp();
+    index.lookup(first);
+    addExecute(db, 'ex-new', wtA);
+    expect(index.stamp()).toBe(first);
+    now -= 60_000;
+    const next = index.stamp();
+    expect(next).not.toBe(first);
+    expect(index.lookup(next)('execute', 'ex-new')).toBe('ord-a');
+  });
+
+  it('저장소를 못 읽은 색인은 자료가 그대로여도 간격이 지나면 다시 읽는다', () => {
+    const { dir, db } = fixture();
+    let now = 1_000;
+    const index = new SessionOrderIndex({
+      stateDir: dir,
+      eventsDb: db,
+      minRebuildMs: 5_000,
+      now: () => now,
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(replayStore).mockClear();
+    vi.mocked(replayStore).mockImplementationOnce(() => {
+      throw new Error('잠깐 못 읽음');
+    });
+    try {
+      const first = index.stamp();
+      expect(index.lookup(first)('execute', 'ex-in')).toBeUndefined();
+      now += 4_999;
+      expect(index.stamp()).toBe(first);
+      expect(replayStore).toHaveBeenCalledTimes(1);
+      now += 1;
+      const next = index.stamp();
+      expect(next).not.toBe(first);
+      expect(index.lookup(next)('execute', 'ex-in')).toBe('ord-a');
+      expect(replayStore).toHaveBeenCalledTimes(2);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it('되감기 오류 문구에 줄바꿈이나 제어문자가 있어도 stderr에는 한 줄로 남긴다', () => {
+    const { dir, db } = fixture();
+    vi.mocked(replayStore).mockImplementationOnce(() => {
+      throw new Error('깨짐\n\u001b[31m가짜 줄\r끝');
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      new SessionOrderIndex({ stateDir: dir, eventsDb: db }).lookup();
+      const line = err.mock.calls
+        .map((c) => c.join(' '))
+        .find((l) => l.includes('주문 보기 색인을 못 만들었어요'))!;
+      expect(line).toContain('깨짐 [31m가짜 줄 끝');
+      // eslint-disable-next-line no-control-regex
+      expect(line).not.toMatch(/[\u0000-\u001f\u007f]/);
+    } finally {
+      err.mockRestore();
+    }
   });
 
   it('상태 저장소나 events.db가 없으면 빈 색인이고 아무것도 만들지 않는다', () => {
