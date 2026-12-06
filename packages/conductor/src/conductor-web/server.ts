@@ -541,8 +541,8 @@ export class ConductorWebServer {
     }
 
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
-    // 경로 전체가 여기서 디코드되면 %가 없는 접두어를 뗀 뒷부분과 / 사이 한 칸도 디코드된다.
-    // 아래에서 그 조각을 safeDecode(...)!로 받는 근거다
+    // 경로 전체를 여기서 한 번 디코드해 본다. 아래 조각은 %가 없는 접두어를 떼거나 / 사이 한 칸만 잘라 %XX 묶음을 가르지 않는다.
+    // 그래서 여기를 지나면 그 조각의 safeDecode도 null이 아니고 아래 safeDecode(...)!는 이 검사에 기댄다
     if (ConductorWebServer.safeDecode(rawPath) === null) return send(res, 400, TEXT, 'Bad Request');
     const query = new URLSearchParams(rawQuery);
 
