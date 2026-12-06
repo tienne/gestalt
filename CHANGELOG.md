@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.177.0] - 2026-12-07
+
+### Added
+
+- **실행 계획 태스크에 의존 근거를 적는 칸과 의존 경고를 더했어요(#251).** closure 태스크가 선택 필드 `files`와 `dependencyEvidence`(`{ taskId, uses, reason }`)를 받아요. 엔진은 계획이 한 줄로 늘어섰거나 근거 없는 의존이 보이면 경고만 내고 계획을 막지는 않아요.
+  - `linear_plan`은 태스크가 8개 이상이고 critical path가 전체의 80%를 넘을 때 나와요. `unsupported_dependency`는 양쪽 태스크가 모두 `files`를 적었는데 겹치는 파일도 근거도 코드 그래프 연결도 없을 때 나와요.
+  - 경고는 closure 응답과 마지막 단계(continuity) 응답, plan_complete 응답의 `dependencyWarnings`에 실려요. 뒤 단계로 넘어간 뒤에도 closure를 다시 낼 수 있어요(`caller_resubmitted_closure`).
+  - closure 프롬프트에 머지 순서나 리뷰 순서, 브랜치를 쌓는 순서는 의존이 아니라는 문장과 스펙 제약을 넣었어요.
+  - Blick 작업 계획을 다시 보니 태스크 34개 가운데 32개(94%)가 critical path 한 줄에 서 있었어요. 실제 의존은 1 → {1.5, 2}와 2 → 3 → {3.5, 4, 5}뿐이었어요.
+
+### Changed
+
+- **PR 여러 개로 나뉘는 일의 의존 기준과 PR마다 워커 세션 하나를 쓰는 규칙을 스킬 문서에 정했어요(#252).** 공용 문서 `plugin/skills/_shared/multi-pr.md`를 새로 두고 spec과 handoff, dispatch가 이 문서를 가리켜요.
+  - spec은 `constraints`에 머지 순서와 PR 사이 의존을 따로 적어요. 의존이 없으면 "의존 없음"을 적고 이유를 괄호에 달아요.
+  - handoff는 실제 의존이 있는 자리에서만 브랜치를 쌓고 PR 하나에 워커 세션 하나를 써요. 워커는 인계 문서를 쓰고 멈춰요.
+  - dispatch는 한 PR에 들어가는 태스크를 PR 묶음으로 모아 handoff로 보내요. 코디네이터가 워커 대신 `noCodeChange`로 제출하고 evaluate는 머지 뒤로 미뤄요.
+  - 워커 하나가 한 세션에서 PR 7개를 21시간 동안 돌린 일이 있어서 이렇게 나눴어요.
+
+### Fixed
+
+- **PR 머지 뒤로 미룬 evaluate를 다른 세션이 이어 받을 때 막히거나 틀리게 평가하던 자리를 고쳤어요(#253).**
+  - 테스트 선택이 `HEAD~1`만 봐서 PR 여럿을 머지한 뒤 평가하면 마지막 머지 하나만 잡혔어요. 이제 실행을 시작할 때 잡아 둔 커밋(`workingTreeBaseline.head`)부터 지금 HEAD까지를 더해요. 해시 꼴이 아니거나 HEAD의 조상이 아니면 건너뛰어요.
+  - 계획을 세운 체크아웃이 지워졌으면 구조 검사를 `cwd`에서 돌려요. 그때 `cwd`가 없으면 다시 부를 방법(`nextStep`)을 알려 주고 거절해요. GitHub 대상 레포가 기록된 세션은 `cwd`의 origin이 같은 레포인지 맞춰 봐요.
+  - `noCodeChange`로 대신 낸 결과는 평가 프롬프트에서 줄 끝에 `(noCodeChange)`가 붙고 안내 문단이 따라와요. 빈 `artifacts`를 빠진 작업으로 읽지 않게 하려고 넣었어요.
+  - 끝날 때 활성 세션 기록을 지우는 자리(evaluate 마지막 호출, evolve 종료, lateral 종료, gate 해소 종료)가 기록이 다른 세션을 가리키면 남기고 로그만 찍어요. 전에는 미루는 사이 같은 자리에서 시작한 다른 실행의 기록과 호스트 규칙 파일까지 지웠어요.
+  - execute 스킬에 "미룬 evaluate 이어 받기" 절을 새로 뒀어요. 세션 확인, PR 머지 확인, 평가 자리 준비, evaluate 호출, Evolve 순서로 가요. `multi-pr.md` 5절에 미룬 사실을 남기는 `evaluate-deferred.md` 꼴을 정했고 dispatch와 handoff가 이 절을 가리켜요.
+
+### 검증 범위
+
+- #251은 `pnpm gate`에서 574개 파일 11297건이 통과했고 `dependency-check.test.ts`에 테스트 17개를 더했어요. 로컬 리뷰는 2라운드를 돌았고 리뷰어 경고가 2건에서 0건으로 줄었어요. 그 경고를 받아 의존 경고 문구를 `files`가 있을 때와 없을 때로 나눴어요.
+- #252는 `multi-pr.test.ts`에 테스트 14개를 더했어요.
+- #253은 `pnpm gate`에서 576개 파일 11329건이 통과했고 3건을 건너뛰었어요. 엔진과 MCP 수정을 되돌리면 새 계약 테스트 5건이 깨지는 걸 확인했어요. 로컬 리뷰는 3라운드를 돌아 이슈가 8건, 3건, 0건으로 줄었고 CI는 4분 41초 만에 통과했어요.
+
+### 남긴 것
+
+- `files`에 적은 파일을 실제로 바뀐 파일과 대조하지 않아요. `linear_plan` 기준(`LINEAR_PLAN_MIN_TASKS`, `LINEAR_PLAN_RATIO`)은 계획 하나를 보고 정한 값이에요.
+- 코디네이터가 worker_done을 받아 대신 제출하는 경로는 실제로 돌려보지 않았어요. handoff를 동시에 몇 개까지 띄울지 상한도 아직 없어요.
+- 실제 PR을 머지하고 미룬 evaluate를 이어 받는 흐름 전체는 돌려보지 않았어요. PR 머지 확인과 기본 브랜치 받기는 문서 절차로만 있어요.
+- 다른 머신에서는 이어 받을 수 없어요. 세션 기록이 계획한 머신의 `events.db`에만 있어서 기록 파일에 머신 이름을 같이 적게 했어요.
+- Flow B, C에서 다시 내는 태스크의 `artifacts`를 PR diff로 채우는 경로는 엔진 테스트가 없어요. 쌓은 PR이 아래 브랜치로 머지된 뒤 아래 브랜치를 강제로 덮어쓴 경우는 `mergedAt` 비교가 놓쳐요.
+
 ## [0.176.0] - 2026-12-06
 
 ### Added
