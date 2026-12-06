@@ -90,7 +90,15 @@ class HashedCache {
     return this.map.keys();
   }
 
-  get(id: string, hash: string, make: (hash: string) => string | undefined): string | undefined {
+  /**
+   * 해시가 같으면 남긴 조각을, 다르면 make로 새로 만들어 남긴다.
+   * make가 undefined를 돌려주면 전에 남긴 조각도 버린다. 그러면 has()가 false가 되어 그 주문의 상세 해시가 주문이 쓰는 세션 대신 events.db 전체 스탬프를 따른다
+   */
+  getOrMake(
+    id: string,
+    hash: string,
+    make: (hash: string) => string | undefined,
+  ): string | undefined {
     const hit = this.map.get(id);
     // 지웠다 다시 넣어 Map의 넣은 순서를 최근에 쓴 순서로 맞춘다
     this.map.delete(id);
@@ -462,7 +470,7 @@ export class ConductorWebServer {
   /** 상세 조각은 열 때만 그린다. 해시가 같으면 앞서 그린 것을 돌려준다 */
   private detailTemplate(view: Folded, id: string): string | undefined {
     if (!Object.hasOwn(view.hashes, id)) return undefined;
-    return this.details.get(id, view.hashes[id]!, (hash) =>
+    return this.details.getOrMake(id, view.hashes[id]!, (hash) =>
       this.renderTemplate(view.results, id, hash, this.opts.blickBase),
     );
   }
@@ -470,7 +478,7 @@ export class ConductorWebServer {
   /** 단계 캔버스 모델만 싣는 상세. 상세 조각과 같은 해시를 쓰고 해시가 같으면 앞서 만든 JSON을 돌려준다 */
   private stageJson(view: Folded, id: string): string | undefined {
     if (!Object.hasOwn(view.hashes, id)) return undefined;
-    return this.stages.get(id, view.hashes[id]!, (hash) => {
+    return this.stages.getOrMake(id, view.hashes[id]!, (hash) => {
       const order = view.results.snapshot.orders[id];
       if (!order) return undefined;
       const { canvas } = this.stageView(view.results, order, this.opts.blickBase);

@@ -760,6 +760,30 @@ describe('실시간 갱신', () => {
     expect(render).toHaveBeenCalledTimes(1);
   });
 
+  it('조각을 못 만들면 남기지 않고 전에 남긴 조각도 버린다', async () => {
+    const { server, base } = await boot(fixture().dir);
+    const render = vi
+      .spyOn(
+        server as unknown as { renderTemplate: (...args: unknown[]) => string | undefined },
+        'renderTemplate',
+      )
+      .mockReturnValueOnce(undefined);
+    expect((await get(base, `/api/detail/${A}`)).status).toBe(404);
+    expect((await get(base, `/api/detail/${A}`)).status).toBe(200);
+    expect(render).toHaveBeenCalledTimes(2);
+
+    type Cache = {
+      getOrMake(id: string, hash: string, make: () => string | undefined): string | undefined;
+      has(id: string): boolean;
+    };
+    const cache = (server as unknown as { details: Cache }).details;
+    expect(cache.getOrMake('o', 'h1', () => 'a')).toBe('a');
+    expect(cache.getOrMake('o', 'h1', () => 'b')).toBe('a');
+    expect(cache.getOrMake('o', 'h2', () => undefined)).toBeUndefined();
+    expect(cache.has('o')).toBe(false);
+    expect(cache.getOrMake('o', 'h1', () => 'c')).toBe('c');
+  });
+
   it('단계 모델도 해시가 그대로면 다시 만들지 않는다', async () => {
     const { server, base } = await boot(fixture().dir);
     const make = vi.spyOn(
