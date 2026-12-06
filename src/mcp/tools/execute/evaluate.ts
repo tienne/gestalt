@@ -3,10 +3,14 @@ import type { ExecuteInput } from '../../schemas.js';
 import type { NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
-import { deleteActiveSession } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { log } from '#core/core/log.js';
-import { formatError, formatPlanError, stripContextPrompts } from './utils.js';
+import {
+  formatError,
+  formatPlanError,
+  releaseActiveSession,
+  stripContextPrompts,
+} from './utils.js';
 
 export function handleEvaluate(
   engine: PassthroughExecuteEngine,
@@ -51,8 +55,7 @@ export function handleEvaluate(
 
     if (input.cwd) {
       try {
-        void adapter.clearActiveContext();
-        deleteActiveSession(input.cwd);
+        releaseActiveSession(adapter, input.cwd, completedSession.sessionId);
       } catch (e) {
         // 정리가 실패해도 평가 응답은 돌려준다
         log(

@@ -6,10 +6,10 @@ import type { ExecuteInput } from '../../schemas.js';
 import type { NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
-import { deleteActiveSession, formatRuleContent } from '#engine/execute/rule-writer.js';
+import { formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
-import { formatError, asMemoryNote } from './utils.js';
+import { formatError, asMemoryNote, releaseActiveSession } from './utils.js';
 
 export function handleEvolveFix(
   engine: PassthroughExecuteEngine,
@@ -97,8 +97,7 @@ export function handleEvolve(
   if (evolveResult.value.terminated) {
     if (input.cwd) {
       try {
-        void adapter.clearActiveContext();
-        deleteActiveSession(input.cwd);
+        releaseActiveSession(adapter, input.cwd, evolveResult.value.session.sessionId);
       } catch {
         /* ignore */
       }
@@ -275,8 +274,7 @@ export function handleEvolveLateral(
   if (lateralResult.value.terminated) {
     if (input.cwd) {
       try {
-        void adapter.clearActiveContext();
-        deleteActiveSession(input.cwd);
+        releaseActiveSession(adapter, input.cwd, lateralResult.value.session.sessionId);
       } catch {
         /* ignore */
       }
@@ -426,8 +424,7 @@ export function handleGateResolve(
 
   if (!resumes && input.cwd) {
     try {
-      void adapter.clearActiveContext();
-      deleteActiveSession(input.cwd);
+      releaseActiveSession(adapter, input.cwd, session.sessionId);
     } catch {
       /* ignore */
     }
