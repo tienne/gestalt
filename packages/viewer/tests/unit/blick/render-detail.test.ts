@@ -152,6 +152,19 @@ describe('상세 화면과 해시 라우팅', () => {
     expect(doc.querySelector('#blick-detail [data-back]')).not.toBeNull();
   });
 
+  it('레포 안에서 뽑은 정적 파일도 scoped 표시와 --all 힌트가 없다', () => {
+    const data = sample();
+    const list = buildBlickList(data, { now: NOW, repoRoot: REPO_A.repoRoot! });
+    expect(list.repoRoot).toBe(REPO_A.repoRoot);
+    const { doc, go } = open(renderBlickPage(list, { details: buildBlickDetails(data, list) }));
+    expect(doc.body.hasAttribute('data-blick-scoped')).toBe(false);
+    go('#s/nope');
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain('nope');
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).not.toContain(
+      '--all',
+    );
+  });
+
   it('알약 다섯 개와 요약 수치를 그리고 text-input이면 Interview 알약이 빈다', () => {
     const { doc, go } = open(page());
     go('#s/ex-run');
