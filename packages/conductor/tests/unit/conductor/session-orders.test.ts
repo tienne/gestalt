@@ -337,6 +337,41 @@ describe('SessionOrderIndex', () => {
     }
   });
 
+  it('연속 실패의 재시도 간격은 첫 간격의 16배에서 더 늘지 않는다', () => {
+    const { dir, db } = fixture();
+    let now = 1_000;
+    const index = new SessionOrderIndex({
+      stateDir: dir,
+      eventsDb: db,
+      minRebuildMs: 5_000,
+      now: () => now,
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = (): never => {
+      throw new Error('잠깐 못 읽음');
+    };
+    vi.mocked(replayStore).mockClear();
+    // mockImplementation으로 걸면 실패가 뒤 테스트까지 이어져서 한 번씩 건다
+    for (let i = 0; i < 6; i++) vi.mocked(replayStore).mockImplementationOnce(broken);
+    try {
+      let stamp = index.stamp();
+      index.lookup(stamp);
+      for (const gap of [5_000, 10_000, 20_000, 40_000, 80_000, 80_000]) {
+        now += gap - 1;
+        expect(index.stamp()).toBe(stamp);
+        now += 1;
+        const next = index.stamp();
+        expect(next).not.toBe(stamp);
+        stamp = next;
+        index.lookup(stamp);
+      }
+      expect(replayStore).toHaveBeenCalledTimes(7);
+      expect(index.lookup(stamp)('execute', 'ex-in')).toBe('ord-a');
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it('되감기 오류 문구에 줄바꿈이나 제어문자가 있어도 stderr에는 한 줄로 남긴다', () => {
     const { dir, db } = fixture();
     vi.mocked(replayStore).mockImplementationOnce(() => {
