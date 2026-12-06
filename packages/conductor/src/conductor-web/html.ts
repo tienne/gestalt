@@ -44,8 +44,8 @@ export interface BrowseSnapshot {
   at: Date;
 }
 
-// 셸이 처음 그리는 홈 문구와 SCRIPT가 홈으로 돌아올 때 그리는 문구를 맞추려고 한 곳에 둔다.
-// 파일 화면에는 검색칸이 없어 문구가 둘이다. SCRIPT가 모듈을 읽을 때 이 값을 박으므로 SCRIPT보다 위에 둔다
+// 홈 문구는 셸이 처음 그릴 때와 SCRIPT가 홈으로 돌아와 다시 그릴 때 같아야 해서 한 곳에 둔다.
+// 파일 화면에는 검색칸이 없어 화면마다 문구가 다르다. SCRIPT가 모듈을 읽을 때 이 값을 박으므로 SCRIPT보다 위에 둔다
 const HOME_LIVE = '왼쪽에서 주문을 고르거나 위에서 검색하세요.';
 const HOME_FILE = '왼쪽에서 주문을 고르세요.';
 
