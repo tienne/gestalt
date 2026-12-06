@@ -235,9 +235,9 @@ describe('buildBlickList — 상태 역할', () => {
   });
 });
 
-describe('buildBlickList — 주문 역링크', () => {
+describe('buildBlickList — 주문 보기 링크', () => {
   const href = (order: string) => `http://127.0.0.1:7894/#order/${order}`;
-  /** 열쇠는 '종류:id'다. 찾은 주문이 있으면 그 주문 상세 주소를 돌려준다 */
+  /** 키는 '종류:id'다. 찾은 주문이 있으면 그 주문 상세 주소를 돌려준다 */
   const links = (map: Record<string, string>, asked: string[] = []): OrderLinkSource => ({
     stamp: () => 'links-1',
     resolver: () => (kind, id) => {
@@ -296,7 +296,7 @@ describe('buildBlickList — 주문 역링크', () => {
     expect(asked).not.toContain('spec:sp-1');
   });
 
-  it('역링크 출처가 없으면 어느 행에도 칸이 없다', () => {
+  it('주문 보기 출처가 없으면 어느 행에도 칸이 없다', () => {
     const list = buildBlickList(data(), { now: NOW, resolveRepo: noGit });
     for (const row of list.rows) expect(row).not.toHaveProperty('orderLink');
   });

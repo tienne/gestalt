@@ -6,7 +6,7 @@ import type { StageOrderInput } from './stage.js';
 /**
  * 스냅샷 하나에 묶인 워커 자리. 워커별 워크트리 경로, 같은 워크트리를 다음에 쓴 워커의 시작 시각,
  * 주문별 워커 목록(최신이 앞)을 처음 물을 때 구해 둔다. 스냅샷이 바뀌면 통째로 새로 만든다.
- * browse 상세와 Blick 역링크가 같은 자리로 세션을 찾게 둘이 함께 쓴다
+ * browse 상세와 Blick의 '주문 보기' 링크가 같은 자리로 세션을 찾게 둘이 함께 쓴다
  */
 export class OrderPlaces {
   private readonly byWorker = new Map<string, Set<string>>();

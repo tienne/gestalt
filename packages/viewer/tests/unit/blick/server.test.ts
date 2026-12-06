@@ -141,7 +141,7 @@ describe('blick 서버', () => {
     expect((await call(server.port, '/', { method: 'POST', headers: nav })).status).toBe(403);
   });
 
-  it('역링크 출처의 스탬프가 바뀌면 db가 그대로여도 다시 접고 새 링크를 싣는다', async () => {
+  it('주문 보기 출처의 스탬프가 바뀌면 db가 그대로여도 다시 접고 새 링크를 싣는다', async () => {
     const id = seed('컨덕터 세션');
     let links: Record<string, string> = {};
     let stamp = 'links-1';

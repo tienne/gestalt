@@ -129,7 +129,7 @@ export function buildBlickList(data: BlickData, opts: BuildListOptions = {}): Bl
   const linkOf = opts.orderLinks?.resolver();
   if (linkOf) {
     for (const row of rows) {
-      // 주문 상세가 이 행의 스펙이나 인터뷰만 단계 카드로 잡았어도 돌아가는 길이 있게 실행, 스펙, 인터뷰 순으로 찾는다
+      // 주문 상세가 이 행의 스펙이나 인터뷰만 단계 카드로 잡은 경우에도 주문으로 돌아갈 수 있게 실행, 스펙, 인터뷰 순으로 찾는다
       const link =
         (row.executeId ? linkOf('execute', row.executeId) : undefined) ??
         (row.specId ? linkOf('spec', row.specId) : undefined) ??
