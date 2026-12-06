@@ -750,12 +750,26 @@ describe('실시간 갱신', () => {
 
   it('해시가 그대로면 상세를 다시 그리지 않고 앞서 그린 조각을 돌려준다', async () => {
     const { server, base } = await boot(fixture().dir);
-    const inner = server as unknown as { details: Map<string, { hash: string; html: string }> };
-    await get(base, `/api/detail/${A}`);
-    const first = inner.details.get(A);
-    expect(first).toBeDefined();
-    await get(base, `/api/detail/${A}`);
-    expect(inner.details.get(A)).toBe(first);
+    const render = vi.spyOn(
+      server as unknown as { renderTemplate: (...args: unknown[]) => string | undefined },
+      'renderTemplate',
+    );
+    const first = await (await get(base, `/api/detail/${A}`)).text();
+    const second = await (await get(base, `/api/detail/${A}`)).text();
+    expect(second).toBe(first);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it('단계 모델도 해시가 그대로면 다시 만들지 않는다', async () => {
+    const { server, base } = await boot(fixture().dir);
+    const make = vi.spyOn(
+      server as unknown as { stageView: (...args: unknown[]) => unknown },
+      'stageView',
+    );
+    const first = await (await get(base, `/api/stage/${A}`)).text();
+    const second = await (await get(base, `/api/stage/${A}`)).text();
+    expect(second).toBe(first);
+    expect(make).toHaveBeenCalledTimes(1);
   });
 });
 

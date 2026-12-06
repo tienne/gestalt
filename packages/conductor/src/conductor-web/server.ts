@@ -77,6 +77,34 @@ const SEARCH_LIMIT = 200;
 const DEFAULT_MIN_FOLD_MS = 500;
 /** 그려 둔 상세 조각을 들고 있는 개수. 넘으면 가장 오래 안 쓴 것부터 버린다 */
 const DETAIL_CACHE_MAX = 64;
+
+/** 주문별로 해시가 같은 동안만 다시 쓰는 조각. 최근에 쓴 것부터 DETAIL_CACHE_MAX개까지 남긴다 */
+class HashedCache {
+  private readonly map = new Map<string, { hash: string; value: string }>();
+
+  has(id: string): boolean {
+    return this.map.has(id);
+  }
+
+  keys(): IterableIterator<string> {
+    return this.map.keys();
+  }
+
+  get(id: string, hash: string, make: (hash: string) => string | undefined): string | undefined {
+    const hit = this.map.get(id);
+    // 지웠다 다시 넣어 Map의 넣은 순서를 최근에 쓴 순서로 맞춘다
+    this.map.delete(id);
+    if (hit?.hash === hash) {
+      this.map.set(id, hit);
+      return hit.value;
+    }
+    const value = make(hash);
+    if (value === undefined) return undefined;
+    this.map.set(id, { hash, value });
+    if (this.map.size > DETAIL_CACHE_MAX) this.map.delete(this.map.keys().next().value!);
+    return value;
+  }
+}
 const TEXT = 'text/plain; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
 
@@ -159,8 +187,8 @@ export class ConductorWebServer {
   private folded: Folded | null = null;
   private foldedAt = 0;
   private foldCount = 0;
-  private readonly details = new Map<string, { hash: string; html: string }>();
-  private readonly stages = new Map<string, { hash: string; json: string }>();
+  private readonly details = new HashedCache();
+  private readonly stages = new HashedCache();
   private sessions: { stamp: string; value: StageSessions | null } | null = null;
   private places: { results: LoadedResults; value: OrderPlaces } | null = null;
   private sessionKeys: {
@@ -434,43 +462,20 @@ export class ConductorWebServer {
   /** 상세 조각은 열 때만 그린다. 해시가 같으면 앞서 그린 것을 돌려준다 */
   private detailTemplate(view: Folded, id: string): string | undefined {
     if (!Object.hasOwn(view.hashes, id)) return undefined;
-    const hash = view.hashes[id]!;
-    const hit = this.details.get(id);
-    if (hit?.hash === hash) {
-      this.details.delete(id);
-      this.details.set(id, hit);
-      return hit.html;
-    }
-    const html = this.renderTemplate(view.results, id, hash, this.opts.blickBase);
-    if (html === undefined) return undefined;
-    this.details.delete(id);
-    this.details.set(id, { hash, html });
-    if (this.details.size > DETAIL_CACHE_MAX) {
-      this.details.delete(this.details.keys().next().value!);
-    }
-    return html;
+    return this.details.get(id, view.hashes[id]!, (hash) =>
+      this.renderTemplate(view.results, id, hash, this.opts.blickBase),
+    );
   }
 
   /** 단계 캔버스 모델만 싣는 상세. 상세 조각과 같은 해시를 쓰고 해시가 같으면 앞서 만든 JSON을 돌려준다 */
   private stageJson(view: Folded, id: string): string | undefined {
     if (!Object.hasOwn(view.hashes, id)) return undefined;
-    const hash = view.hashes[id]!;
-    const hit = this.stages.get(id);
-    if (hit?.hash === hash) {
-      this.stages.delete(id);
-      this.stages.set(id, hit);
-      return hit.json;
-    }
-    const order = view.results.snapshot.orders[id];
-    if (!order) return undefined;
-    const { canvas } = this.stageView(view.results, order, this.opts.blickBase);
-    const json = JSON.stringify({ hash, canvas });
-    this.stages.delete(id);
-    this.stages.set(id, { hash, json });
-    if (this.stages.size > DETAIL_CACHE_MAX) {
-      this.stages.delete(this.stages.keys().next().value!);
-    }
-    return json;
+    return this.stages.get(id, view.hashes[id]!, (hash) => {
+      const order = view.results.snapshot.orders[id];
+      if (!order) return undefined;
+      const { canvas } = this.stageView(view.results, order, this.opts.blickBase);
+      return JSON.stringify({ hash, canvas });
+    });
   }
 
   private renderTemplate(
@@ -536,6 +541,8 @@ export class ConductorWebServer {
     }
 
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
+    // 경로 전체가 여기서 디코드되면 %가 없는 접두어를 뗀 뒷부분과 / 사이 한 칸도 디코드된다.
+    // 아래에서 그 조각을 safeDecode(...)!로 받는 근거다
     if (ConductorWebServer.safeDecode(rawPath) === null) return send(res, 400, TEXT, 'Bad Request');
     const query = new URLSearchParams(rawQuery);
 
