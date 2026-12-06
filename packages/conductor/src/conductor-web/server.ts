@@ -316,7 +316,11 @@ export class ConductorWebServer {
     return latest ? [...places.worktree(latest)][0] : undefined;
   }
 
-  private stageView(results: LoadedResults, order: Order): OrderStageView {
+  private stageView(
+    results: LoadedResults,
+    order: Order,
+    blickBase: string | undefined,
+  ): OrderStageView {
     const places = this.placesOf(results);
     const own = places.input(order);
     const latest = own.places[0];
@@ -336,7 +340,7 @@ export class ConductorWebServer {
       rounds: reader && reviewRoot && branch ? reader.rounds(reviewRoot, branch) : null,
       children,
       ...(repoRoot ? { repoRoot } : {}),
-      ...(this.opts.blickBase ? { blickBase: this.opts.blickBase } : {}),
+      ...(blickBase ? { blickBase } : {}),
     });
   }
 
@@ -428,7 +432,7 @@ export class ConductorWebServer {
       this.details.set(id, hit);
       return hit.html;
     }
-    const html = this.renderTemplate(view.results, id, hash);
+    const html = this.renderTemplate(view.results, id, hash, this.opts.blickBase);
     if (html === undefined) return undefined;
     this.details.delete(id);
     this.details.set(id, { hash, html });
@@ -438,12 +442,17 @@ export class ConductorWebServer {
     return html;
   }
 
-  private renderTemplate(results: LoadedResults, id: string, hash: string): string | undefined {
+  private renderTemplate(
+    results: LoadedResults,
+    id: string,
+    hash: string,
+    blickBase: string | undefined,
+  ): string | undefined {
     const detail = getOrderDetail(results, id);
     if (!detail) return undefined;
     return renderDetailTemplate(
       id,
-      renderOrderDetail(detail, this.stageView(results, detail.order)),
+      renderOrderDetail(detail, this.stageView(results, detail.order, blickBase)),
       hash,
     );
   }
@@ -451,13 +460,14 @@ export class ConductorWebServer {
   /**
    * 서버 없이 여는 결과 화면 한 장. 지금 모은 목록과 주문 상세를 전부 그려 싣는다.
    * 한 번 그리고 끝나는 자리라 상세 캐시를 채우지 않는다.
-   * 남에게 넘기는 파일이라 머리의 상태 저장소 경로는 홈 아래면 ~로 줄인다
+   * 남에게 넘기는 파일이라 머리의 상태 저장소 경로는 홈 아래면 ~로 줄인다.
+   * 실행 카드의 Blick 링크는 싣지 않는다. file://에서 누른 이동은 cross-site라 Blick 서버가 403으로 막는다
    */
   snapshot(at: Date = new Date(), home: string = homedir()): string {
     const view = this.view();
     const details: string[] = [];
     for (const [id, hash] of Object.entries(view.hashes)) {
-      const html = this.renderTemplate(view.results, id, hash);
+      const html = this.renderTemplate(view.results, id, hash, undefined);
       if (html !== undefined) details.push(html);
     }
     return renderBrowseSnapshot(tildify(this.opts.stateDir, home), {
