@@ -98,6 +98,27 @@ This skill transforms completed interview data into a structured project specifi
 
 **읽은 내용을 `acceptanceCriteria`나 `goal`에 넣지 않는다.** 규칙 소스는 무엇을 만들지가 아니라 어떤 테두리 안에서 만들지를 정한다. 목표와 수용 기준은 사용자에게서 온다.
 
+## 일이 PR 여러 개로 나뉠 때
+
+`constraints`에 **머지 순서와 PR끼리의 의존을 따로** 적는다. 순서만 적고 의존을 빼면 실행 계획을 짜는 쪽이 그 순서를 의존으로 읽는다. 그러면 PR마다 앞 PR이 끝나야 시작하는 일렬 계획이 나온다. 의존이 없는 PR도 "의존 없음"이라고 적는다.
+
+```json
+"constraints": [
+  "머지 순서(의존 아님): PR 1 → PR 2 → PR 3 → PR 4",
+  "PR 의존: PR 1은 의존 없음",
+  "PR 의존: PR 2는 PR 1에 의존 (PR 1이 만든 공용 카드 컴포넌트를 import한다)",
+  "PR 의존: PR 3은 의존 없음 (PR 1, PR 2와 고치는 파일이 안 겹친다)",
+  "PR 의존: PR 4는 PR 2에 의존 (PR 2가 바꾼 라우트 타입을 쓴다)"
+]
+```
+
+- 의존은 뒤 PR이 앞 PR의 산출물(파일, 타입, 스키마, 컴포넌트, 생성물)을 쓰거나 같은 파일을 고칠 때만 적는다. 리뷰하기 편한 차례나 작은 것부터 넣고 싶은 차례는 머지 순서다.
+- 의존마다 괄호에 무엇을 쓰는지 적는다. 이유가 없는 의존은 계획을 짜는 쪽이 진짜인지 가릴 수 없다.
+- 인터뷰에서 PR 나누기만 정하고 의존은 안 정했으면 Spec을 제출하기 전에 사용자에게 PR마다 앞 PR의 무엇을 쓰는지 묻는다. 지어내서 채우지 않는다.
+- Spec 스키마에는 이걸 따로 담는 칸이 없다. `constraints` 문자열로 적는다.
+
+판단 기준과 이 스펙을 받아 PR마다 워커를 띄우는 규칙은 [`../_shared/multi-pr.md`](../_shared/multi-pr.md)에 있다.
+
 ## Passthrough Mode
 
 API 키 없이 MCP 서버 실행 시 자동 활성화. Spec 생성을 caller가 직접 수행한다.
@@ -158,7 +179,7 @@ Spec 생성은 인터뷰 조각들을 하나의 완전한 구조로 결정화하
 ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ... }
 ```
 
-**스폰.** Agent 도구로 서브에이전트를 띄우되 `model` 파라미터에 `reasoningModel` 값을 넘긴다. 서브에이전트에는 1단계에서 받은 `systemPrompt`, `specPrompt`, `allRounds[]`를 그대로 전달하고 위 Spec 검증 스키마에 맞는 Spec JSON을 산출하게 한다. 서브에이전트 결과를 2단계 `ges_generate_spec({ sessionId, cwd, spec })`로 제출한다.
+**스폰.** Agent 도구로 서브에이전트를 띄우되 `model` 파라미터에 `reasoningModel` 값을 넘긴다. 서브에이전트에는 1단계에서 받은 `systemPrompt`, `specPrompt`, `allRounds[]`를 그대로 전달하고 위 Spec 검증 스키마에 맞는 Spec JSON을 산출하게 한다. 일이 PR 여러 개로 나뉘면 위 "일이 PR 여러 개로 나뉠 때" 절도 함께 넘긴다. 서브에이전트는 이 스킬 본문을 못 보니 안 넘기면 머지 순서만 적힌 constraints가 다시 나온다. 서브에이전트 결과를 2단계 `ges_generate_spec({ sessionId, cwd, spec })`로 제출한다.
 
 **폴백은 스킬 런타임에서 발동한다.** 서버는 폴백 대상(`reasoningModelFallback`)만 알려줄 뿐, 모델 가용성을 감지하거나 재시도하지 않는다. Agent 도구가 `reasoningModel`(예: `fable`)을 지원하지 않아 스폰이 거부/실패하면, 그때 스킬이 직접 `model`을 `reasoningModelFallback`(예: `opus`)로 바꿔 1회 재시도한다. 폴백 판단과 재시도는 전적으로 이 스킬 런타임의 책임이다. Codex의 폴백 선택과 상속은 `host-runtime.md`를 따른다.
 
