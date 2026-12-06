@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
+  closeSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -601,11 +603,21 @@ function writeSnapshotFile(out: string, html: string): void {
     throw new Error(`출력 경로가 심링크라 쓰지 않아요: ${out}`);
   }
   const tmp = `${out}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, html, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  // wx로 못 열었으면 이 호출이 만든 파일이 아니라 지우지 않는다
+  const fd = openSync(tmp, 'wx', 0o600);
   try {
+    try {
+      writeFileSync(fd, html, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
     renameSync(tmp, out);
   } catch (e) {
-    unlinkSync(tmp);
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // 정리가 실패해도 처음 난 오류를 알린다
+    }
     throw e;
   }
 }
