@@ -81,7 +81,7 @@ function paint(id,refresh,focusBack,res){
   view.textContent='';
   if(tpl)view.appendChild(tpl.content.cloneNode(true));
   else if(res==='error')notice(view,'상세를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요','blick-detail-error');
-  else notice(view,'이 세션을 찾을 수 없어요: '+id,'blick-detail-missing');
+  else notice(view,'이 세션을 찾을 수 없어요: '+id+'. 다른 레포 세션이면 gestalt blick --all로 띄워야 보여요','blick-detail-missing');
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
   var staged=T.stages[id]||{},stages=view.querySelectorAll('[data-stage]');

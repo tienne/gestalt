@@ -146,6 +146,9 @@ describe('상세 화면과 해시 라우팅', () => {
     const { doc, go } = open(page());
     go('#s/nope');
     expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain('nope');
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain(
+      '--all',
+    );
     expect(doc.querySelector('#blick-detail [data-back]')).not.toBeNull();
   });
 
