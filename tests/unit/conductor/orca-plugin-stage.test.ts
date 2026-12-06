@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import * as source from '#design-system/ui/blick/stage-canvas.js';
 import * as view from '#design-system/ui/blick/view.js';
 import * as copy from '../../../orca-plugin/src/stage-canvas.js';
+import { renderStageLine } from '../../../orca-plugin/src/stage-line.js';
+import { TERMINAL_STYLE } from '../../../orca-plugin/src/terminal-markup.js';
 
 // 오르카 플러그인은 레포 코드를 import하지 못해서 단계 캔버스 렌더 코드를 orca-plugin/src에 복사해 둔다.
 // 한쪽만 고치면 browse 상세와 오르카 터미널 상세가 다른 카드를 그리니 같은 모델을 양쪽에 넣어 마크업을 맞춰 본다
@@ -151,8 +153,45 @@ describe('오르카 플러그인 단계 캔버스 복사본', () => {
     expect(pick(copy)).toEqual(pick({ ...view, ...source }));
   });
 
-  it('복사본은 import 없이 혼자 선다', () => {
+  it('복사본은 다른 파일을 import하지 않는다', () => {
     const text = readFileSync(join(__dirname, '../../../orca-plugin/src/stage-canvas.ts'), 'utf8');
     expect(text).not.toMatch(/^import\s/m);
+  });
+});
+
+describe('오르카 터미널 CSS', () => {
+  // 터미널 상세는 design-system의 css.ts를 못 싣고 terminal-markup.ts에 옮겨 둔 CSS로 그린다.
+  // 단계 캔버스나 타임라인에 클래스가 새로 생기면 그 규칙도 옮겨 와야 해서 빠진 클래스를 찾는다
+  // 아래 클래스는 css.ts에도 단계 캔버스용 규칙이 없다. 겉모양은 blick-canvas, blick-card와
+  // data-role, data-kind 속성으로 잡고 이 이름들은 스크립트와 테스트가 고를 때만 쓴다
+  const HOOK_ONLY = new Set([
+    'blick-stage-canvas',
+    'blick-stage-card',
+    'is-done',
+    'is-interview',
+    'is-spec',
+    'is-execute',
+    'is-gate',
+    'is-ship',
+    'is-skill',
+    'is-order',
+  ]);
+
+  it('단계 캔버스와 타임라인이 쓰는 클래스마다 규칙이 있다', () => {
+    const chainCanvas = copy.layoutChain(chain());
+    const splitCanvas = copy.layoutSplit(...split());
+    // 터미널은 스피너 없이 그린다(terminal-markup.ts의 stageBlock)
+    const html = [chainCanvas, splitCanvas, copy.layoutChain([])]
+      .map((c) => copy.renderStageCanvas(c, { spinner: false }) + renderStageLine(c))
+      .join('');
+    const classes = new Set<string>();
+    for (const m of html.matchAll(/class="([^"]+)"/g)) {
+      for (const k of m[1]!.split(/\s+/)) if (k) classes.add(k);
+    }
+    expect(classes.size).toBeGreaterThan(10);
+    const missing = [...classes].filter(
+      (k) => !HOOK_ONLY.has(k) && !new RegExp(`\\.${k}(?![\\w-])`).test(TERMINAL_STYLE),
+    );
+    expect(missing).toEqual([]);
   });
 });
