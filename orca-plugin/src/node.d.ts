@@ -84,6 +84,7 @@ declare module 'node:http' {
     headers: Record<string, string | string[] | undefined>
   }
   export type ServerResponse = {
+    readonly headersSent: boolean
     writeHead(status: number, headers?: Record<string, string | number>): ServerResponse
     end(body?: string): void
   }

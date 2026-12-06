@@ -32,7 +32,21 @@ function orderLine(o: OrderView, gates: number, now: number, depth: number): str
   return `<div class="order tone-${tone}${kind}">
 <div class="order-title"><span class="dot"></span><span>${esc(o.title || o.id)}</span></div>
 <div class="meta">${pill(status, tone)}${meta.map((m) => `<span class="m">${m}</span>`).join('')}</div>
-</div>`
+${isTerminal(o.status) ? '' : stripBox(o.id)}</div>`
+}
+
+/**
+ * 단계 띠 자리. 띠는 펼칠 때와 해시가 바뀔 때만 ?stage=<id>로 따로 받는다.
+ * 목록 갱신이 1초마다 돌아도 띠를 매번 다시 그리지 않으려는 것이다
+ */
+function stripBox(id: string): string {
+  return `<details class="strip-box" data-key="${esc(`stage:${id}`)}" data-stage="${esc(id)}"><summary>단계</summary><div data-strip>펼치면 불러와요</div></details>`
+}
+
+/** 목록에 단계 띠 자리를 둔 주문. 서버가 이 주문들의 상세 해시로 스탬프를 만든다 */
+export function stripOrderIds(v: ConductorView | null): string[] {
+  if (!v || v.state === 'missing') return []
+  return v.orders.filter((o) => !isTerminal(o.status)).map((o) => o.id)
 }
 
 function tree(nodes: readonly HierarchyNode[], gateCount: Map<string, number>, now: number, depth = 0): string {
@@ -259,33 +273,96 @@ summary::-webkit-details-marker { display: none; }
 .foot { margin-top: 32px; text-align: center; font-size: 12px; color: var(--ink-3); }
 #offline { display: none; }
 body.offline #offline { display: inline-flex; }
+
+.strip-box { margin: 8px 0 0 17px; }
+.strip-box > summary { display: inline-flex; gap: 6px; font-size: 12px; color: var(--ink-subtle); cursor: pointer; list-style: none; }
+.strip-box > summary::-webkit-details-marker { display: none; }
+.strip-box > summary::after { content: '펼치기'; color: var(--ink-3); }
+.strip-box[open] > summary::after { content: '접기'; }
+.strip-box [data-strip] { margin-top: 6px; font-size: 12px; color: var(--ink-subtle); }
+.strip { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.strip li { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; padding: 5px 8px; background: var(--s2); border: 1px solid var(--line); border-radius: 6px; }
+.strip li[data-active] { border-color: var(--line-3); background: var(--s3); }
+.strip-depth { font-size: 11px; color: var(--ink-subtle); background: var(--s3); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.strip-name { font-weight: 500; color: var(--ink-muted); }
+.strip-state, .strip-num { color: var(--ink-subtle); white-space: nowrap; }
+.strip [data-unknown], .strip-empty [data-unknown] { color: var(--ink-3); }
+.strip-empty { margin: 0; color: var(--ink-subtle); }
 `
 
-// 같은 주소에 헤더만 붙여 본문을 다시 받는다. 테일스케일이 붙인 경로 접두사를 몰라도 된다.
-// 사람이 펼치고 접은 칸은 data-key로 기억했다가 갈아 끼운 뒤 되돌린다.
+// 같은 주소에 헤더와 since=<스탬프>를 붙여 1초마다 묻는다. 테일스케일이 붙인 경로 접두사를 몰라도 된다.
+// 스탬프가 같으면 서버가 204를 주고 바뀌었으면 목록 조각과 띠 해시 표를 준다. 띠는 펼쳐 둔 것 가운데 해시가 바뀐 것만 다시 받는다.
+// 사람이 펼치고 접은 칸은 data-key로, 스크롤은 창 위치로 기억했다가 갈아 끼운 뒤 되돌린다.
 export const SCRIPT = `
 (() => {
   const main = document.getElementById('main');
-  const INTERVAL = 10000;
-  async function pull() {
-    if (document.hidden) return;
+  const INTERVAL = 1000;
+  const strips = new Map();
+  const loading = new Set();
+  let stamp = main.dataset.stamp || null;
+  let hashes = {};
+  let busy = false;
+  const ask = (url) => fetch(url, { headers: { 'x-conductor-fragment': '1' }, cache: 'no-store' });
+  function at(key, value) {
+    const u = new URL(location.href);
+    u.searchParams.set(key, value);
+    return u.href;
+  }
+  function put(id, html) {
+    for (const b of main.querySelectorAll('details[data-stage]')) {
+      if (b.dataset.stage !== id || !b.open) continue;
+      const slot = b.querySelector('[data-strip]');
+      if (slot) slot.innerHTML = html;
+    }
+  }
+  async function fill(box) {
+    const id = box.dataset.stage;
+    if (!id) return;
+    const hit = strips.get(id);
+    if (hit) put(id, hit.html);
+    if ((hit && hit.hash === hashes[id]) || loading.has(id)) return;
+    loading.add(id);
     try {
-      const res = await fetch(location.href, { headers: { 'x-conductor-fragment': '1' }, cache: 'no-store' });
+      const res = await ask(at('stage', id));
       if (!res.ok) throw new Error(String(res.status));
       const html = await res.text();
+      strips.set(id, { hash: res.headers.get('x-stage-hash') || '', html });
+      put(id, html);
+    } catch {
+      if (!hit) put(id, '<p class="strip-empty"><span data-unknown>단계 모름</span></p>');
+    } finally { loading.delete(id); }
+  }
+  async function pull() {
+    if (document.hidden || busy) return;
+    busy = true;
+    try {
+      const res = await ask(stamp ? at('since', stamp) : location.href);
+      if (res.status === 204) { document.body.classList.remove('offline'); return; }
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      stamp = data.stamp;
+      hashes = data.hashes || {};
       const open = new Map();
       for (const d of main.querySelectorAll('details[data-key]')) open.set(d.dataset.key, d.open);
-      main.innerHTML = html;
+      const y = window.scrollY;
+      main.innerHTML = data.list;
       for (const d of main.querySelectorAll('details[data-key]')) if (open.has(d.dataset.key)) d.open = open.get(d.dataset.key);
+      for (const d of main.querySelectorAll('details[data-stage]')) if (d.open) fill(d);
+      window.scrollTo(0, y);
       document.body.classList.remove('offline');
-    } catch { document.body.classList.add('offline'); }
+    } catch { document.body.classList.add('offline'); } finally { busy = false; }
   }
+  main.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d && d.matches && d.matches('details[data-stage]') && d.open) fill(d);
+  }, true);
   setInterval(pull, INTERVAL);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
 })();
 `
 
-export function mobilePage(fragment: string): string {
+/** stamp는 서버가 본문을 그린 시점의 스탬프다. 첫 갱신부터 since로 물어 같은 본문을 다시 받지 않는다 */
+export function mobilePage(fragment: string, stamp = ''): string {
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -300,7 +377,7 @@ export function mobilePage(fragment: string): string {
 </head>
 <body>
 <header><h1>컨덕터</h1><span id="offline" class="pill tone-danger">연결 끊김</span><a class="view-link" href="?view=terminal">터미널</a></header>
-<main id="main">${fragment}</main>
+<main id="main" data-stamp="${esc(stamp)}">${fragment}</main>
 <script>${SCRIPT}</script>
 </body>
 </html>`
@@ -330,7 +407,7 @@ body.offline #offline { display: inline; }
 .log .r:nth-last-child(n + 13) { display: none; }
 `
 
-export function terminalPage(fragment: string): string {
+export function terminalPage(fragment: string, stamp = ''): string {
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -344,7 +421,7 @@ export function terminalPage(fragment: string): string {
 </head>
 <body>
 <nav class="webnav"><a href="?">← 기본 보기</a><span id="offline">연결 끊김</span></nav>
-<main id="main" class="term">${fragment}</main>
+<main id="main" class="term" data-stamp="${esc(stamp)}">${fragment}</main>
 <script>${SCRIPT}</script>
 </body>
 </html>`
