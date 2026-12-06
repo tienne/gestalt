@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -30,6 +31,16 @@ vi.mock('node:child_process', async (importOriginal) => {
     spawn: vi.fn(real.spawn),
   };
 });
+
+// 같은 reader가 워커 워크트리 판정을 다시 쓰는지 보려고 readFileSync에 기록만 단다
+vi.mock('node:fs', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs')>();
+  return { ...real, readFileSync: vi.fn(real.readFileSync) };
+});
+
+function readsOf(file: string): number {
+  return vi.mocked(readFileSync).mock.calls.filter(([f]) => String(f) === file).length;
+}
 
 function spawnCalls(): number {
   const fns = [
@@ -317,5 +328,46 @@ describe('로컬 PR 리뷰 라운드 reader', () => {
       { round: 1, verdict: 'request_changes', comments: 0 },
       { round: 2, verdict: null, comments: 0 },
     ]);
+  });
+
+  it('같은 reader는 워커 워크트리의 .git이 그대로면 앞 결과를 다시 쓰고 .git을 고치면 다시 찾는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    const outer = mkdtempSync(join(tmpdir(), 'gestalt-rounds-hit-'));
+    try {
+      const wt = join(outer, 'wt');
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/hit', wt]);
+      const reader = localPrReviewRounds([]);
+      expect(reader.rounds(wt, 'feat/x')).not.toBeNull();
+
+      vi.mocked(readFileSync).mockClear();
+      expect(reader.rounds(wt, 'feat/x')).not.toBeNull();
+      reader.stamp(wt);
+      expect(readsOf(join(wt, '.git'))).toBe(0);
+
+      writeFileSync(join(wt, '.git'), readFileSync(join(wt, '.git'), 'utf8'));
+      vi.mocked(readFileSync).mockClear();
+      expect(reader.rounds(wt, 'feat/x')).not.toBeNull();
+      expect(readsOf(join(wt, '.git'))).toBeGreaterThan(0);
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+
+  it('워커 워크트리를 못 찾은 결과는 기억하지 않아 나중에 만들면 같은 reader가 찾는다', () => {
+    const pr = engine.create({ title: 't', author: 'codex:worker-1' });
+    engine.review(pr.id, { reviewer: 'gestalt:review', verdict: 'approve', summary: '좋아요' });
+    const outer = mkdtempSync(join(tmpdir(), 'gestalt-rounds-late-'));
+    try {
+      const wt = join(outer, 'wt');
+      const reader = localPrReviewRounds([]);
+      expect(reader.rounds(wt, 'feat/x')).toBeNull();
+      expect(reader.stamp(wt)).toBe('-');
+
+      run(repo, ['worktree', 'add', '-q', '-b', 'feat/late', wt]);
+      expect(reader.rounds(wt, 'feat/x')).not.toBeNull();
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
   });
 });
