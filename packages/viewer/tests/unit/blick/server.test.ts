@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
@@ -249,6 +249,30 @@ describe('blick 서버', () => {
     const held = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
     expect(held.status).toBe(204);
     expect(folds).toBe(1);
+  });
+
+  it('시계가 뒤로 가면 간격을 믿지 않고 바로 다시 접는다', async () => {
+    // http와 타이머는 그대로 두고 Date만 바꾼다
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-01T01:00:00.000Z'));
+      seed('시계');
+      server = await startBlickServer({
+        dbPath,
+        all: true,
+        port: 0,
+        snapshot: countingSnapshot,
+        minFoldMs: 60_000,
+      });
+      const first = JSON.parse((await call(server.port, '/api/view')).body) as View;
+      vi.setSystemTime(new Date('2026-11-01T00:00:00.000Z'));
+      seed('시계를 되돌린 뒤 생긴 인터뷰');
+      const changed = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
+      expect(changed.status).toBe(200);
+      expect(folds).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('상세는 /api/detail/<id>로 하나씩 내주고 첫 화면에는 싣지 않는다', async () => {

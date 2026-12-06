@@ -146,11 +146,13 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
   let folds = 0;
 
   const view = (): FoldedView => {
-    // '주문 보기' 링크는 컨덕터 저장소에서 온다. 세션 db가 그대로여도 주문이 생기거나 워커가 뜨면 다시 접는다
+    // '주문 보기' 링크는 컨덕터 저장소에서 온다. 세션 db가 그대로여도 주문이 생기거나 워커가 뜨면 세션을 다시 접어 목록을 다시 만든다
     const stamp = links ? `${blickStamp(dbPath)}|${links.stamp()}` : blickStamp(dbPath);
     if (cache?.stamp === stamp) return cache;
     // 간격 안에서는 이전 접기를 그대로 돌려준다. stamp를 새 값으로 덮으면 클라이언트가 204만 받고 갱신을 놓친다
-    if (cache && Date.now() - foldedAt < minFoldMs) return cache;
+    // 시계가 뒤로 가면 차이가 음수라 간격 안으로 읽힌다. 그때는 기다리지 않고 다시 접는다
+    const sinceFold = Date.now() - foldedAt;
+    if (cache && sinceFold >= 0 && sinceFold < minFoldMs) return cache;
     const snap = snapshot(build);
     folds++;
     foldedAt = Date.now();
