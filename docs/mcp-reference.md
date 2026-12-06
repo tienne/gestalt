@@ -470,7 +470,7 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
 | `kind` | 조건 | 함께 오는 필드 |
 | --- | --- | --- |
 | `linear_plan` | 태스크 8개 이상이고 크리티컬 패스가 전체의 80%를 넘는다 | `criticalPath`, `totalTasks` |
-| `unsupported_dependency` | 두 태스크가 다 `files`를 밝혔는데 겹치는 파일이 없고 `uses`도 앞 태스크 파일을 가리키지 않는다. 코드 그래프가 있으면 앞 태스크 파일의 영향 범위도 본다 | `taskId`, `dependsOn` |
+| `unsupported_dependency` | 두 태스크가 다 `files`를 밝혔는데 겹치는 파일이 없고 `uses`도 앞 태스크 파일을 가리키지 않는다. 코드 그래프가 있으면 앞 태스크 파일의 영향 범위도 본다. 앞 태스크 `files`가 `[]`면 `reason`이 적혀 있는지만 본다 | `taskId`, `dependsOn` |
 
 경고는 계획을 막지 않는다. 고칠 의존이 있으면 proximity나 continuity를 낸 뒤에도 `principle: "closure"`로 `plan_step`을 다시 낸다. 새 closure가 검증을 통과하면 서버가 세션을 figure_ground와 새 closure만 남기고 되감는다(이벤트 reason `caller_resubmitted_closure`). 그 뒤 proximity와 continuity를 다시 낸다.
 
