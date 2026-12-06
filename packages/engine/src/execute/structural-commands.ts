@@ -123,14 +123,33 @@ function hasParentCommit(repoRoot: string): boolean {
   }
 }
 
+function isAncestorOfHead(repoRoot: string, commit: string): boolean {
+  // 이벤트에서 읽은 값이라 git 옵션으로 읽힐 문자열을 넘기지 않는다
+  if (!/^[0-9a-f]{7,64}$/i.test(commit)) return false;
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], {
+      ...GIT_OPTIONS,
+      cwd: repoRoot,
+      stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 직전 커밋과 작업 트리(스테이징, 미스테이징, 추적 안 된 새 파일)의 변경 파일을 합친다.
+ * since를 주면 그 커밋부터 HEAD까지 바뀐 파일도 더한다. HEAD의 조상이 아니면 건너뛴다.
  * 삭제된 파일도 남긴다. 그 파일을 import하던 테스트를 blast-radius가 찾아야 해서다.
  * 첫 커밋뿐인 레포에서는 HEAD~1 조회만 건너뛴다. 그 밖의 git 실패는 그대로 던진다.
  */
-export function collectChangedFiles(repoRoot: string): string[] {
+export function collectChangedFiles(repoRoot: string, since?: string): string[] {
   // --relative로 diff도 ls-files처럼 repoRoot 기준 경로를 낸다. repoRoot가 레포 하위 디렉터리여도 어긋나지 않는다
   const files = new Set<string>([
+    ...(since && isAncestorOfHead(repoRoot, since)
+      ? gitPaths(repoRoot, ['diff', '--name-only', '--relative', since, 'HEAD'])
+      : []),
     ...(hasParentCommit(repoRoot)
       ? gitPaths(repoRoot, ['diff', '--name-only', '--relative', 'HEAD~1', 'HEAD'])
       : []),

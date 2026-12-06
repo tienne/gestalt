@@ -234,7 +234,9 @@ export class EvaluationOrchestrator {
     const graph = this.codeGraph;
     if (!repoRoot || !graph?.dbExists(repoRoot)) return [];
     try {
-      const changedFiles = collectChangedFiles(repoRoot);
+      // PR 여러 개를 머지한 뒤 기본 브랜치를 받아 와 평가하면 HEAD~1은 마지막 머지 하나뿐이다. 실행 시작 커밋부터 본다
+      const since = session.workingTreeBaseline?.head ?? undefined;
+      const changedFiles = collectChangedFiles(repoRoot, since);
       if (changedFiles.length === 0) return [];
       // rankedFiles에는 co-change로만 걸린 md, json이 섞여 있어 테스트 러너 인자로 못 쓴다
       const { impactedFiles } = graph.blastRadius(repoRoot, { changedFiles });
