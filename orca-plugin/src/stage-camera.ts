@@ -1,7 +1,7 @@
 // 단계 캔버스의 카메라와 카드 펼침. packages/design-system/src/ui/blick/client.ts의 BLICK_CAMERA_JS와 STAGE_CANVAS_JS를 옮겼다.
 // 오르카 프레임은 레포 스크립트를 싣지 못하고 터미널 상세 여러 개가 한 화면에 같이 펼쳐진다.
 // 그래서 #blick-detail 하나 대신 [data-stage-order] 상자마다 돌고 카메라 자리와 펼친 카드를 주문별로 기억한다.
-// 원본 동작을 바꾸면 여기도 같이 고친다. tests/unit/conductor/orca-plugin-stage-camera.test.ts가 원본과 같은 키보드 하네스를 돌린다
+// client.ts의 카메라 동작을 바꾸면 여기도 같이 고친다. tests/unit/conductor/orca-plugin-stage-camera.test.ts가 browse와 Blick 상세에 돌리는 키보드 하네스를 여기에도 돌린다
 import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './stage-canvas'
 import { STAGE_NARROW_QUERY } from './stage-line'
 
@@ -19,10 +19,18 @@ type Focus =
   | { key: string; link: string; href: string }
   | { key: string; cam: string }
   | { key: string; canvas: true }
+  | { key: string; line: string }
+  | { key: string; lineCard: string; href: string }
 
 /** 다시 그리기 전에 담아 두는 자리. 카메라와 펼친 카드는 StageCamera가 늘 들고 있어서 여기엔 없다 */
 /** lines는 사이드바 타임라인에서 펼쳐 둔 질문 답변이다. 값은 주문 id와 카드 id를 줄바꿈으로 이은 것이다 */
-export type StageKept = { bodies: Map<string, number>; focus: Focus | null; lines: Set<string> }
+/** nodes는 data-stage-hash가 붙은 주문 상자다. 해시가 그대로면 put이 새 상자 대신 이 상자를 다시 끼운다 */
+export type StageKept = {
+  bodies: Map<string, number>
+  focus: Focus | null
+  lines: Set<string>
+  nodes: Map<string, { hash: string; el: Element }>
+}
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const num = (el: Element, k: string) => Number(el.getAttribute(k)) || 0
@@ -78,6 +86,7 @@ export class StageCamera {
   private readonly opened = new Map<string, Set<string>>()
   private drag: { x: number; y: number; key: string } | null = null
   private restoring = false
+  private mounted = false
   /** 사이드바에서 마지막으로 스크롤해 보인 도는 카드. 도는 카드가 바뀔 때만 다시 스크롤해서 사람이 옮긴 스크롤을 1초마다 빼앗지 않는다 */
   private readonly shown = new Map<string, string>()
 
@@ -140,7 +149,13 @@ export class StageCamera {
       const key = d.closest(STAGE_SCOPE)?.getAttribute('data-stage-order')
       if (key && d.open) lines.add(`${key}\n${d.getAttribute('data-line-key')}`)
     }
-    return { bodies, focus: this.focusOf(this.root.ownerDocument.activeElement), lines }
+    const nodes = new Map<string, { hash: string; el: Element }>()
+    for (const box of Array.from(this.root.querySelectorAll(STAGE_SCOPE))) {
+      const key = box.getAttribute('data-stage-order')
+      const hash = box.getAttribute('data-stage-hash')
+      if (key && hash) nodes.set(key, { hash, el: box })
+    }
+    return { bodies, focus: this.focusOf(this.root.ownerDocument.activeElement), lines, nodes }
   }
 
   private focusOf(a: Element | null): Focus | null {
@@ -152,6 +167,10 @@ export class StageCamera {
     if (card) return { key, card: card.getAttribute('data-stage-card') ?? '' }
     const linkCard = a.tagName === 'A' ? a.closest('[data-stage-card]') : null
     if (linkCard) return { key, link: linkCard.getAttribute('data-stage-card') ?? '', href: a.getAttribute('href') ?? '' }
+    const qa = a.tagName === 'SUMMARY' ? a.closest('details[data-line-key]') : null
+    if (qa) return { key, line: qa.getAttribute('data-line-key') ?? '' }
+    const item = a.tagName === 'A' ? a.closest('[data-line-card]') : null
+    if (item) return { key, lineCard: item.getAttribute('data-line-card') ?? '', href: a.getAttribute('href') ?? '' }
     const cam = a.closest('[data-cam]')
     if (cam) return { key, cam: cam.getAttribute('data-cam') ?? '' }
     if (a.matches(CANVAS)) return { key, canvas: true }
@@ -160,10 +179,19 @@ export class StageCamera {
 
   /**
    * 다시 그린 뒤 부른다. 주문별 카메라 자리와 펼친 카드, 본문 스크롤, 초점을 되돌린다.
-   * 따라가기 중이던 캔버스는 지금 도는 카드로 옮겨 간다. refresh가 false면(처음 펼칠 때) 옮겨 가는 모습 없이 바로 놓는다
+   * 따라가기 중이던 캔버스는 지금 도는 카드로 옮겨 간다. refresh가 false면(처음 펼칠 때) 옮겨 가는 모습 없이 바로 놓는다.
+   * 초점을 되돌렸으면 true를 돌려준다
    */
-  put(kept: StageKept | null, refresh = true): void {
+  put(kept: StageKept | null, refresh = true): boolean {
     let el: HTMLElement | null = null
+    // 단계 자료가 그대로인 주문은 새로 그린 상자 대신 전 상자를 다시 끼운다. 터미널 출력만 바뀌어도 1초마다 캔버스 DOM을 새로 만들던 것을 막는다
+    if (kept) {
+      for (const box of Array.from(this.root.querySelectorAll(STAGE_SCOPE))) {
+        const old = kept.nodes.get(box.getAttribute('data-stage-order') ?? '')
+        if (old && !old.el.isConnected && old.hash === box.getAttribute('data-stage-hash')) box.replaceWith(old.el)
+      }
+    }
+    const narrow = !!this.root.ownerDocument.defaultView?.matchMedia?.(STAGE_NARROW_QUERY).matches
     for (const box of Array.from(this.root.querySelectorAll(STAGE_SCOPE))) {
       const key = box.getAttribute('data-stage-order')
       if (!key) continue
@@ -182,15 +210,22 @@ export class StageCamera {
           if (!el || b?.hidden) el = card.querySelector<HTMLElement>('[data-toggle]')
         }
       }
-      for (const d of Array.from(box.querySelectorAll<HTMLDetailsElement>('details[data-line-key]')))
+      for (const d of Array.from(box.querySelectorAll<HTMLDetailsElement>('details[data-line-key]'))) {
         if (kept?.lines.has(`${key}\n${d.getAttribute('data-line-key')}`)) d.open = true
+        if (focus && 'line' in focus && focus.line === d.getAttribute('data-line-key')) el = d.querySelector<HTMLElement>('summary')
+      }
+      if (focus && 'lineCard' in focus) {
+        const item = Array.from(box.querySelectorAll('[data-line-card]')).find((n) => n.getAttribute('data-line-card') === focus.lineCard)
+        el = (item && Array.from(item.querySelectorAll<HTMLElement>('a[href]')).find((a) => a.getAttribute('href') === focus.href)) ?? null
+      }
       this.showActive(box, key)
       const p = this.partsOf(box.querySelector(CANVAS))
       if (p) {
         const st = this.cams.get(key)
         // 다시 그리면 DOM이 새로 생겨 마크업의 첫 자리에서 출발한다. 기억한 자리를 먼저 놓는다
         if (st) apply(p, st, false)
-        if (!st || st.follow) {
+        // 사이드바 폭에서는 CSS가 캔버스를 숨겨 폭이 0이다. 그 폭으로 맞춘 자리는 넓어졌을 때 틀리니 넓어질 때(mount의 change)까지 미룬다
+        if (!narrow && (!st || st.follow)) {
           const next = target(p)
           this.save(p, next)
           apply(p, next, !!st && refresh)
@@ -200,13 +235,25 @@ export class StageCamera {
         if (focus && 'cam' in focus) el = p.canvas.querySelector<HTMLElement>(`[data-cam="${focus.cam}"]`)
       }
     }
-    if (el) {
-      this.restoring = true
-      try {
-        el.focus({ preventScroll: true })
-      } finally {
-        this.restoring = false
-      }
+    if (!el) return false
+    this.restoring = true
+    try {
+      el.focus({ preventScroll: true })
+    } finally {
+      this.restoring = false
+    }
+    return true
+  }
+
+  /** 숨어 있던 캔버스가 다시 보일 때 따라가기 중인 캔버스를 지금 폭에 맞춘다 */
+  private refit(): void {
+    for (const box of Array.from(this.root.querySelectorAll(STAGE_SCOPE))) {
+      const p = this.partsOf(box.querySelector(CANVAS))
+      const st = p ? this.cams.get(p.key) : undefined
+      if (!p || (st && !st.follow)) continue
+      const next = target(p)
+      this.save(p, next)
+      apply(p, next, false)
     }
   }
 
@@ -228,9 +275,15 @@ export class StageCamera {
     for (const k of Array.from(this.opened.keys())) if (!keep.has(k)) this.opened.delete(k)
   }
 
-  /** root와 그 문서에 이벤트를 건다. 한 번만 부른다 */
+  /** root와 그 문서에 이벤트를 건다. 두 번 불러도 한 번만 건다 */
   mount(): void {
+    if (this.mounted) return
+    this.mounted = true
     const doc = this.root.ownerDocument
+    // 사이드바 폭에서 넓어지면 숨어 있던 캔버스가 보인다. 마크업이 그대로면 다시 그리지 않으니 여기서 맞춘다
+    doc.defaultView?.matchMedia?.(STAGE_NARROW_QUERY).addEventListener?.('change', (e) => {
+      if (!e.matches) this.refit()
+    })
     this.root.addEventListener('click', (e) => {
       const t = asEl(e.target)
       const head = t?.closest(`${STAGE_SCOPE} [data-stage-card] [data-toggle]`)

@@ -377,10 +377,10 @@ function render(): void {
   const keep = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset['focus'] : undefined
   const openLinkMenu = root.querySelector('.link-actions:popover-open')?.id
   // 읽던 터미널 출력이 맨 아래에 있었으면 새 줄을 따라가고 위로 올려 읽던 중이면 그 자리를 지킨다
-  const tails = new Map<string, number | 'end'>()
+  const tails = new Map<string, { end: boolean; top: number; left: number }>()
   for (const t of Array.from(root.querySelectorAll<HTMLElement>('.tail[data-tail]'))) {
-    const atEnd = t.scrollTop + t.clientHeight >= t.scrollHeight - 4
-    tails.set(t.dataset['tail']!, atEnd ? 'end' : t.scrollTop)
+    const end = t.scrollTop + t.clientHeight >= t.scrollHeight - 4
+    tails.set(t.dataset['tail']!, { end, top: t.scrollTop, left: t.scrollLeft })
   }
   const stage = camera.keep()
   root.innerHTML = markup
@@ -393,11 +393,12 @@ function render(): void {
   if (log) log.scrollTop = log.scrollHeight
   for (const t of Array.from(root.querySelectorAll<HTMLElement>('.tail[data-tail]'))) {
     const was = tails.get(t.dataset['tail']!)
-    t.scrollTop = was === undefined || was === 'end' ? t.scrollHeight : was
+    t.scrollTop = !was || was.end ? t.scrollHeight : was.top
+    if (was) t.scrollLeft = was.left
   }
-  // 단계 캔버스의 카메라 자리와 펼친 카드, 캔버스 안 초점을 되돌린다
-  camera.put(stage)
-  if (!keep) return
+  // 단계 캔버스의 카메라 자리와 펼친 카드, 캔버스 안 초점을 되돌린다.
+  // 초점은 한 곳에만 되돌린다. 단계 캔버스 안에 있던 초점을 put이 되돌렸으면 data-focus는 보지 않는다
+  if (camera.put(stage) || !keep) return
   for (const n of Array.from(root.querySelectorAll<HTMLElement>('[data-focus]'))) {
     if (n.dataset['focus'] === keep) return n.focus()
   }

@@ -230,7 +230,9 @@ function stageBlock(id: string, s: ShownStage | 'loading' | undefined): string {
       : 'error' in s
         ? div('muted', esc(s.error))
         : (s.stale ? div('muted', esc(s.stale)) : '') + renderStageCanvas(s.canvas, { spinner: false }) + renderStageLine(s.canvas)
-  return `<div class="stage" data-stage-order="${esc(id)}">${body}</div>`
+  // 해시가 같으면 터미널 뷰가 전에 그린 상자를 다시 끼운다(stage-camera.ts의 put). 불러오는 중에는 해시가 없다
+  const hash = s === 'loading' ? '' : ` data-stage-hash="${esc(s.hash)}"`
+  return `<div class="stage" data-stage-order="${esc(id)}"${hash}>${body}</div>`
 }
 
 /** todo가 없다고 보고된 워커는 빗금 막대와 "모름"을 그린다. 0개 목록과 구분한다 */

@@ -145,12 +145,12 @@ test('펼친 카드는 데스크톱에서 browse 상세와 같은 단계 캔버�
   }
   const open = new Set(['ord-a', 'ord-b', 'ord-c', 'ord-d', 'ord-e'])
   const html = terminalMarkup(v, { now: NOW, interactive: true, private: true, open, stages })
-  has(html, `<div class="stage" data-stage-order="ord-a">${renderStageCanvas(canvas, { spinner: false })}${renderStageLine(canvas)}</div>`)
+  has(html, `<div class="stage" data-stage-order="ord-a" data-stage-hash="h">${renderStageCanvas(canvas, { spinner: false })}${renderStageLine(canvas)}</div>`)
   has(html, '<div class="stage" data-stage-order="ord-b"><div class="muted">단계를 불러오는 중이에요</div></div>')
-  has(html, '<div class="stage" data-stage-order="ord-c"><div class="muted">결과 뷰어에 못 닿았어요. &lt;img&gt;</div></div>')
+  has(html, '<div class="stage" data-stage-order="ord-c" data-stage-hash="!x"><div class="muted">결과 뷰어에 못 닿았어요. &lt;img&gt;</div></div>')
   lacks(html, 'data-stage-order="ord-d"')
   // 워커에 못 닿아도 받아 둔 캔버스는 남기고 그 위에 오류 줄을 얹는다
-  has(html, `<div class="stage" data-stage-order="ord-e"><div class="muted">워커에 못 닿았어요. &lt;x&gt;</div>${renderStageCanvas(canvas, { spinner: false })}`)
+  has(html, `<div class="stage" data-stage-order="ord-e" data-stage-hash="!y"><div class="muted">워커에 못 닿았어요. &lt;x&gt;</div>${renderStageCanvas(canvas, { spinner: false })}`)
   lacks(html, '<b>화면</b>')
   lacks(html, 'vs-activity')
   lacks(terminalMarkup(v, { now: NOW, interactive: false, private: false, open, stages }), 'data-stage-order')

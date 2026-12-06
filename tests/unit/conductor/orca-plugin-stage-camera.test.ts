@@ -73,8 +73,8 @@ function split(): string {
   );
 }
 
-const box = (id: string, canvas: string) =>
-  `<div class="stage" data-stage-order="${id}">${canvas}</div>`;
+const box = (id: string, canvas: string, hash?: string) =>
+  `<div class="stage" data-stage-order="${id}"${hash ? ` data-stage-hash="${hash}"` : ''}>${canvas}</div>`;
 
 const windows: Window[] = [];
 afterEach(async () => {
@@ -90,12 +90,15 @@ function terminal(size: { width: number; height: number } = { width: 1024, heigh
   doc.body.appendChild(root);
   const camera = new StageCamera(root as unknown as HTMLElement);
   camera.mount();
+  // 두 번 불러도 이벤트는 한 번만 걸린다. 아래 키보드 검사가 옮기는 간격으로 이걸 같이 본다
+  camera.mount();
   let first = true;
   const render = (markup: string) => {
     const kept = first ? null : camera.keep();
     root.innerHTML = markup;
-    camera.put(kept, !first);
+    const focused = camera.put(kept, !first);
     first = false;
+    return focused;
   };
   return { window, doc, root, camera, render };
 }
@@ -205,6 +208,20 @@ describe('오르카 터미널 단계 캔버스 카메라', () => {
     t.render(both());
     expect(transform(t.doc, 'o1')).toBe(fresh);
   });
+
+  it('단계 해시가 그대로면 전 상자를 다시 끼우고 바뀌면 새로 그린다', () => {
+    const t = terminal();
+    t.render(box('o1', chainCanvas(), 'h1'));
+    const canvas = () => t.doc.querySelector('[data-stage-order="o1"] .blick-canvas')!;
+    const first = canvas();
+    const head = t.doc.querySelector<HTMLElement>('[data-stage-card="iv"] [data-toggle]')!;
+    head.focus();
+    expect(t.render(box('o1', chainCanvas(), 'h1'))).toBe(true);
+    expect(canvas()).toBe(first);
+    expect(t.doc.activeElement).toBe(head);
+    t.render(box('o1', chainCanvas('sh'), 'h2'));
+    expect(canvas()).not.toBe(first);
+  });
 });
 
 describe('오르카 사이드바 폭의 단계 타임라인', () => {
@@ -277,5 +294,72 @@ describe('오르카 사이드바 폭의 단계 타임라인', () => {
     qa('o1').open = false;
     t.render(two());
     expect(qa('o1').open).toBe(false);
+  });
+
+  it('질문 답변 머리와 실행 세션 링크에 있던 초점은 다시 그려도 그 자리로 돌아온다', () => {
+    const t = narrow();
+    spyScroll(t);
+    const cards = chain('ex').map((c) =>
+      c.id === 'ex' ? { ...c, execute: { ...c.execute!, href: '#session/s1' } } : c,
+    );
+    const markup = () => {
+      const canvas = layoutChain(cards);
+      return box('o1', renderStageCanvas(canvas, { spinner: false }) + renderStageLine(canvas));
+    };
+    t.render(markup());
+    const summary = () =>
+      t.doc.querySelector<HTMLElement>(
+        '[data-stage-order="o1"] details[data-line-key="iv"] > summary',
+      )!;
+    const first = summary();
+    first.focus();
+    expect(t.render(markup())).toBe(true);
+    expect(summary()).not.toBe(first);
+    expect(t.doc.activeElement).toBe(summary());
+
+    const link = () =>
+      t.doc.querySelector<HTMLElement>(
+        '[data-stage-order="o1"] [data-line-card="ex"] a[href="#session/s1"]',
+      )!;
+    link().focus();
+    t.render(markup());
+    expect(t.doc.activeElement).toBe(link());
+  });
+
+  it('사이드바 폭에서 넓어지면 숨어 있던 캔버스를 넓어진 폭에 맞춘다', () => {
+    const transform = (t: ReturnType<typeof terminal>) =>
+      t.doc.querySelector<HTMLElement>('[data-stage-order="o1"] .blick-world')!.style.transform;
+    // 실제 화면에서는 CSS가 캔버스 크기를 정한다. happy-dom은 늘 0이라 보이는 폭을 직접 준다
+    const sized = (t: ReturnType<typeof terminal>) => {
+      const proto = t.window.HTMLElement.prototype as object;
+      Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 320 });
+      Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 200 });
+      return () => {
+        delete (proto as Record<string, unknown>)['clientWidth'];
+        delete (proto as Record<string, unknown>)['clientHeight'];
+      };
+    };
+    const wide = terminal();
+    const undoWide = sized(wide);
+    const t = narrow();
+    spyScroll(t);
+    const undo = sized(t);
+    try {
+      wide.render(both('ex'));
+      const fitted = transform(wide);
+      t.render(both('ex'));
+      expect(transform(t)).not.toBe(fitted);
+      // happy-dom은 change를 처음에 좁지 않은 상태에서 출발한 것으로 셈해서 좁은 폭에서 시작하면 첫 넓힘을 알리지 않는다.
+      // 한 번 더 좁혀 그 셈을 맞춘 뒤 넓힌다. 브라우저는 처음부터 알린다
+      t.window.happyDOM.setViewport({ width: 360, height: 800 });
+      t.window.happyDOM.setViewport({ width: 1024, height: 768 });
+      expect(transform(t)).toBe(fitted);
+      expect(
+        t.doc.querySelector('[data-stage-order="o1"] .blick-canvas')!.getAttribute('data-follow'),
+      ).toBe('true');
+    } finally {
+      undo();
+      undoWide();
+    }
   });
 });
