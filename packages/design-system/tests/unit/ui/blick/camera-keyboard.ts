@@ -17,7 +17,7 @@ import { CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from '#design-system/ui/blick/view
 
 export interface CameraPage {
   window: Window;
-  /** 상세 캔버스가 #blick-detail 안에 보이게 만든다. 이때 쓰는 id와 클래스, data 속성은 위 머리 주석을 따른다 */
+  /** 상세 캔버스가 scope(기본 #blick-detail) 안에 보이게 만든다. 이때 쓰는 id와 클래스, data 속성은 위 머리 주석을 따른다 */
   show(): void;
 }
 
@@ -44,16 +44,26 @@ export function showDetail(window: Window, id: string): void {
   T.route();
 }
 
-export function describeCameraKeyboard(label: string, openPage: () => CameraPage): void {
+export interface CameraKeyboardOptions {
+  /** 캔버스를 감싸는 상자의 선택자. 오르카 터미널처럼 상세가 #blick-detail 밖에 그려지는 화면이 바꾼다 */
+  scope?: string;
+}
+
+export function describeCameraKeyboard(
+  label: string,
+  openPage: () => CameraPage,
+  opts: CameraKeyboardOptions = {},
+): void {
   const windows: Window[] = [];
+  const scope = opts.scope ?? '#blick-detail';
 
   function open() {
     const page = openPage();
     windows.push(page.window);
     page.show();
     const doc = page.window.document;
-    const canvas = () => doc.querySelector<HTMLElement>('#blick-detail .blick-canvas')!;
-    const world = () => doc.querySelector<HTMLElement>('#blick-detail .blick-world')!;
+    const canvas = () => doc.querySelector<HTMLElement>(`${scope} .blick-canvas`)!;
+    const world = () => doc.querySelector<HTMLElement>(`${scope} .blick-world`)!;
     const cam = () => {
       const m = /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(
         world().style.transform,
@@ -61,7 +71,7 @@ export function describeCameraKeyboard(label: string, openPage: () => CameraPage
       return m ? { x: Number(m[1]!), y: Number(m[2]!), z: Number(m[3]!) } : null;
     };
     const press = (key: 'fit' | 'in' | 'out') =>
-      doc.querySelector<HTMLElement>(`#blick-detail [data-cam="${key}"]`)!.click();
+      doc.querySelector<HTMLElement>(`${scope} [data-cam="${key}"]`)!.click();
     const resize = (w: number, h: number) => {
       Object.defineProperty(canvas(), 'clientWidth', { configurable: true, value: w });
       Object.defineProperty(canvas(), 'clientHeight', { configurable: true, value: h });
@@ -75,7 +85,7 @@ export function describeCameraKeyboard(label: string, openPage: () => CameraPage
       canvas().dispatchEvent(e);
       return e;
     };
-    const zoomLabel = () => doc.querySelector('#blick-detail [data-cam-zoom]')!.textContent;
+    const zoomLabel = () => doc.querySelector(`${scope} [data-cam-zoom]`)!.textContent;
     return { doc, canvas, cam, press, resize, key, zoomLabel };
   }
 
@@ -91,7 +101,7 @@ export function describeCameraKeyboard(label: string, openPage: () => CameraPage
       expect(c.getAttribute('tabindex')).toBe('0');
       expect(c.getAttribute('role')).toBe('group');
       expect(c.getAttribute('aria-label')).toBeTruthy();
-      const heads = [...v.doc.querySelectorAll('#blick-detail .blick-card-head')];
+      const heads = [...v.doc.querySelectorAll(`${scope} .blick-card-head`)];
       expect(heads.length).toBeGreaterThan(1);
       for (const h of heads) {
         expect(h.tagName).toBe('BUTTON');
@@ -143,7 +153,7 @@ export function describeCameraKeyboard(label: string, openPage: () => CameraPage
         const t = c.y + parseFloat(card.style.top) * c.z;
         return l >= 0 && t >= 0 && l + CARD_W * c.z <= 320 && t + CARD_H * c.z <= 200;
       };
-      const heads = [...v.doc.querySelectorAll<HTMLElement>('#blick-detail .blick-card-head')];
+      const heads = [...v.doc.querySelectorAll<HTMLElement>(`${scope} .blick-card-head`)];
       const outside = heads.find((h) => !inView(h))!;
       expect(outside).toBeDefined();
       v.canvas().scrollLeft = 30;

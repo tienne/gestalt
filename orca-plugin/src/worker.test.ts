@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rm
 import { tmpdir } from 'node:os'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import type { ConductorView } from './protocol'
+import { STAGE_MAX_ORDERS, type ConductorView } from './protocol'
 import * as main from './worker'
 
 const FAKE = decodeURIComponent(new URL('../test/fake-gestalt.mjs', import.meta.url).pathname)
@@ -699,6 +699,65 @@ test('worker.detail은 에이전트 상태와 터미널 마지막 줄을 읽는�
     assert.equal(live.lines?.at(-1), `${'x'.repeat(400)}…`)
     assert.deepEqual(h.callsOf('terminal.read'), [{ terminalId: 'term-worker', maxLines: 80 }])
     assert.equal((await worker.request('worker.detail', { orderId: 'ord-b' })).found, false)
+  })
+})
+
+test('stage.sync는 뷰어에서 단계를 받고 프레임이 든 해시와 같은 단계와 터미널은 빼고 준다', async () => {
+  const s = store(STATUS)
+  const canvas = { cards: [], edges: [], width: 10, height: 10 }
+  writeFileSync(join(s.dir, 'fake-stage.json'), JSON.stringify({ stamp: 't1', orders: { 'ord-a': { hash: 'ha', canvas } } }))
+  writeFileSync(join(s.dir, 'fake-http.jsonl'), '')
+  const h = liveHost(s.dir, { 'agents.list': AGENTS, 'terminal.read': { lines: ['line 1'], truncated: false } })
+  await run(s, h, async (worker) => {
+    await worker.request('conductor.refresh')
+    const first = await worker.request('stage.sync', {
+      orders: [
+        { id: 'ord-a', stage: null, live: null },
+        { id: 'ord-b', stage: null, live: false }
+      ]
+    })
+    assert.deepEqual(first.stages['ord-a'], { hash: 'ha', canvas })
+    const unknown = first.stages['ord-b']
+    assert.ok(unknown && 'error' in unknown)
+    assert.match(unknown.error, /아직 몰라요/)
+    const live = first.live['ord-a']
+    assert.ok(live)
+    assert.equal(live.live.found, true)
+    assert.deepEqual(Object.keys(first.live), ['ord-a'])
+
+    const again = await worker.request('stage.sync', { orders: [{ id: 'ord-a', stage: 'ha', live: live.hash }] })
+    assert.deepEqual(again, { stages: {}, live: {} })
+    assert.equal(browseCalls(s).length, 1)
+    // 꼴이 어긋난 요청은 빈 결과가 아니라 오류로 돌려줘야 프레임이 불러오는 중 표시를 푼다
+    const rejected = await worker.request('stage.sync', { orders: [{ id: '--all', stage: null, live: false }] })
+    assert.deepEqual([rejected.stages, rejected.live], [{}, {}])
+    assert.match(rejected.error ?? '', /주문 id 꼴이 아닌/)
+    const tooMany = Array.from({ length: STAGE_MAX_ORDERS + 1 }, (_, i) => ({ id: `ord-${i}`, stage: null, live: false as const }))
+    assert.match((await worker.request('stage.sync', { orders: tooMany })).error ?? '', /24개까지/)
+
+    const http = readFileSync(join(s.dir, 'fake-http.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { method: string; url: string; host: string })
+    assert.ok(http.length > 0)
+    for (const r of http) {
+      assert.equal(r.method, 'GET')
+      assert.match(r.url, /^\/api\/(view|stage\/)/)
+      assert.match(r.host, /^127\.0\.0\.1:\d+$/)
+    }
+  })
+})
+
+test('stage.sync는 여러 프레임이 같은 주문을 한꺼번에 물어도 워커 터미널을 한 번만 읽는다', async () => {
+  const s = store(STATUS)
+  writeFileSync(join(s.dir, 'fake-stage.json'), JSON.stringify({ stamp: 't1', orders: {} }))
+  const h = liveHost(s.dir, { 'agents.list': AGENTS, 'terminal.read': { lines: ['line 1'], truncated: false } })
+  await run(s, h, async (worker) => {
+    await worker.request('conductor.refresh')
+    const ask = () => worker.request('stage.sync', { orders: [{ id: 'ord-a', stage: null, live: null }] })
+    const [a, b] = await Promise.all([ask(), ask()])
+    assert.deepEqual(a.live, b.live)
+    assert.equal(h.callsOf('terminal.read').length, 1)
   })
 })
 

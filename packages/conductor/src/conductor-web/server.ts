@@ -70,12 +70,50 @@ const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
 const WORK_PATH = /^\/api\/orders\/([^/]+)\/work$/;
 const DETAIL_PATH = '/api/detail/';
+const STAGE_PATH = '/api/stage/';
 /** 웹 검색 결과 상한. 화면이 한 번에 그릴 만큼만 보낸다 */
 const SEARCH_LIMIT = 200;
 /** 저장소가 계속 바뀌는 동안 목록을 다시 그리는 최소 간격. 워커가 몰려 쓸 때 요청마다 다시 모으지 않는다 */
 const DEFAULT_MIN_FOLD_MS = 500;
 /** 그려 둔 상세 조각을 들고 있는 개수. 넘으면 가장 오래 안 쓴 것부터 버린다 */
 const DETAIL_CACHE_MAX = 64;
+
+/** 주문별로 해시가 같은 동안만 다시 쓰는 조각. 최근에 쓴 것부터 DETAIL_CACHE_MAX개까지 남긴다 */
+class HashedCache {
+  private readonly map = new Map<string, { hash: string; value: string }>();
+
+  has(id: string): boolean {
+    return this.map.has(id);
+  }
+
+  keys(): IterableIterator<string> {
+    return this.map.keys();
+  }
+
+  /**
+   * 해시가 같으면 남긴 조각을, 다르면 make로 새로 만들어 남긴다.
+   * make가 undefined를 돌려주면 전에 남긴 조각도 버려 has()가 false가 된다.
+   * 그러면 그 주문의 상세 해시는 events.db 전체 스탬프를 따른다. 주문이 쓰는 세션으로 좁히지 않는다
+   */
+  getOrMake(
+    id: string,
+    hash: string,
+    make: (hash: string) => string | undefined,
+  ): string | undefined {
+    const hit = this.map.get(id);
+    // 지웠다 다시 넣어 Map의 넣은 순서를 최근에 쓴 순서로 맞춘다
+    this.map.delete(id);
+    if (hit?.hash === hash) {
+      this.map.set(id, hit);
+      return hit.value;
+    }
+    const value = make(hash);
+    if (value === undefined) return undefined;
+    this.map.set(id, { hash, value });
+    if (this.map.size > DETAIL_CACHE_MAX) this.map.delete(this.map.keys().next().value!);
+    return value;
+  }
+}
 const TEXT = 'text/plain; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
 
@@ -138,6 +176,7 @@ const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('
  *   GET /                          → 단일 페이지 (목록 조각과 스탬프를 싣는다)
  *   GET /api/view?since=<스탬프>   → 스탬프가 같으면 204, 다르면 목록 조각과 상세 해시
  *   GET /api/detail/:id            → 주문 상세 조각 (template, text/plain)
+ *   GET /api/stage/:id             → 주문 단계 캔버스 모델과 상세 해시 JSON (오르카 터미널 상세가 자기 렌더러로 그린다)
  *   GET /api/orders                → 주문 목록 JSON (repo, status, since, issue, q)
  *   GET /api/orders/:id            → 주문 상세 JSON
  *   GET /api/orders/:id/refs/:i    → refs i번째 본문 (디렉토리면 ?entry=n)
@@ -157,7 +196,8 @@ export class ConductorWebServer {
   private folded: Folded | null = null;
   private foldedAt = 0;
   private foldCount = 0;
-  private readonly details = new Map<string, { hash: string; html: string }>();
+  private readonly details = new HashedCache();
+  private readonly stages = new HashedCache();
   private sessions: { stamp: string; value: StageSessions | null } | null = null;
   private places: { results: LoadedResults; value: OrderPlaces } | null = null;
   private sessionKeys: {
@@ -265,7 +305,7 @@ export class ConductorWebServer {
       // 직전에 모은 결과로 고른다. 주문이나 워커가 바뀌었으면 저장소 스탬프가 먼저 바뀌어 다음 요청에서 다시 고른다
       const results = this.cache?.results;
       if (results) {
-        for (const id of this.details.keys()) {
+        for (const id of new Set([...this.details.keys(), ...this.stages.keys()])) {
           const order = results.snapshot.orders[id];
           const root = order ? this.reviewRootOf(results, order) : undefined;
           if (root) roots.add(root);
@@ -365,8 +405,8 @@ export class ConductorWebServer {
       c.prRef ?? null,
       s.checkpoints[c.id] ?? null,
     ]);
-    const fetched = this.details.has(orderId);
-    // 받은 상세(최근 64개)만 그 주문이 쓰는 세션으로 좁힌다. 안 받은 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
+    const fetched = this.details.has(orderId) || this.stages.has(orderId);
+    // 받은 상세(최근 64개)와 단계 캔버스만 그 주문이 쓰는 세션으로 좁힌다. 안 받은 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
     const db = order && fetched ? this.sessionKey(results, order, childOrders) : sources.db;
     const root = order ? this.reviewKeyRoot(results, order, fetched) : undefined;
     const reviews = root ? (sources.reviews[root] ?? '-') : '-';
@@ -431,21 +471,20 @@ export class ConductorWebServer {
   /** 상세 조각은 열 때만 그린다. 해시가 같으면 앞서 그린 것을 돌려준다 */
   private detailTemplate(view: Folded, id: string): string | undefined {
     if (!Object.hasOwn(view.hashes, id)) return undefined;
-    const hash = view.hashes[id]!;
-    const hit = this.details.get(id);
-    if (hit?.hash === hash) {
-      this.details.delete(id);
-      this.details.set(id, hit);
-      return hit.html;
-    }
-    const html = this.renderTemplate(view.results, id, hash, this.opts.blickBase);
-    if (html === undefined) return undefined;
-    this.details.delete(id);
-    this.details.set(id, { hash, html });
-    if (this.details.size > DETAIL_CACHE_MAX) {
-      this.details.delete(this.details.keys().next().value!);
-    }
-    return html;
+    return this.details.getOrMake(id, view.hashes[id]!, (hash) =>
+      this.renderTemplate(view.results, id, hash, this.opts.blickBase),
+    );
+  }
+
+  /** 단계 캔버스 모델만 싣는 상세. 상세 조각과 같은 해시를 쓰고 해시가 같으면 앞서 만든 JSON을 돌려준다 */
+  private stageJson(view: Folded, id: string): string | undefined {
+    if (!Object.hasOwn(view.hashes, id)) return undefined;
+    return this.stages.getOrMake(id, view.hashes[id]!, (hash) => {
+      const order = view.results.snapshot.orders[id];
+      if (!order) return undefined;
+      const { canvas } = this.stageView(view.results, order, this.opts.blickBase);
+      return JSON.stringify({ hash, canvas });
+    });
   }
 
   private renderTemplate(
@@ -511,6 +550,8 @@ export class ConductorWebServer {
     }
 
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
+    // 경로 전체를 여기서 한 번 디코드해 본다. 아래 조각은 %가 없는 접두어를 떼거나 / 사이 한 칸만 잘라 %XX 묶음을 가르지 않는다.
+    // 그래서 여기를 지나면 그 조각의 safeDecode도 null이 아니고 아래 safeDecode(...)!는 이 검사에 기댄다
     if (ConductorWebServer.safeDecode(rawPath) === null) return send(res, 400, TEXT, 'Bad Request');
     const query = new URLSearchParams(rawQuery);
 
@@ -536,6 +577,12 @@ export class ConductorWebServer {
       if (tpl === undefined) return this.notFound(res);
       // 조각에는 페이지의 CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
       return send(res, 200, TEXT, tpl);
+    }
+    if (rawPath.startsWith(STAGE_PATH)) {
+      const id = ConductorWebServer.safeDecode(rawPath.slice(STAGE_PATH.length))!;
+      const json = this.stageJson(this.view(), id);
+      if (json === undefined) return this.notFound(res);
+      return send(res, 200, JSON_TYPE, json);
     }
     if (rawPath === '/api/orders') return this.json(res, this.orders(query));
     if (rawPath === '/api/search') {
