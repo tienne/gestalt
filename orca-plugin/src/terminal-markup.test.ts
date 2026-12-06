@@ -166,6 +166,11 @@ test('사이드바 폭에서는 같은 단계 자료를 캔버스 대신 세로 
   has(wide, '.stage-line { display: none;')
 })
 
+test('움직임을 줄이면 단계 캔버스 밖의 도는 점과 커서 깜박임도 멈춘다', () => {
+  has(TERMINAL_STYLE, '@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }')
+  lacks(TERMINAL_STYLE, '.stage * { transition: none')
+})
+
 test('웹 페이지의 상세는 컨덕터가 아는 것만 싣고 터미널과 버튼, 경로가 없다', () => {
   const o = order('ord-a', { workspaceId: 'ws-1', worktreePath: '/Users/someone/w/ord-a', branch: 'ord-a' })
   const html = terminalMarkup(view([o]), {

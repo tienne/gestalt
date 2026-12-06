@@ -592,7 +592,6 @@ html, body { margin: 0; min-height: 100%; background: var(--t-bg); color: var(--
 .copy { font: inherit; font-size: 11px; font-weight: 400; color: var(--t-dim); background: transparent; border: 1px solid var(--t-line); padding: 0 6px; flex: none; cursor: pointer; }
 .toast { position: fixed; left: 50%; bottom: 44px; transform: translate(-50%, 6px); padding: 9px 18px; font-size: 14px; font-weight: 600; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; color: var(--t-pop-fg); background: var(--t-pop); border: 1px solid var(--t-pop-line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 10; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
-@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 .copy:hover { color: var(--t-hover-fg); background: var(--t-hover); border-color: var(--t-dim); }
 .meta-link { justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--t-info); text-decoration: underline; text-underline-offset: 2px; font: inherit; cursor: pointer; }
 .link-actions { position: fixed; inset: auto; position-area: bottom span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin: 4px 0; padding: 4px; border: 1px solid var(--t-pop-line); border-radius: 6px; background: var(--t-pop); color: var(--t-pop-fg); box-shadow: 0 4px 12px rgba(0,0,0,.33); }
@@ -677,9 +676,11 @@ html, body { margin: 0; min-height: 100%; background: var(--t-bg); color: var(--
 .blick-stage-body .blick-order-link { display: inline-block; margin-top: 6px; }
 .vs-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1.5; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; white-space: nowrap; }
 .vs-badge-neutral { color: var(--t-dim); } .vs-badge-info { color: var(--t-info); } .vs-badge-success { color: var(--t-success); } .vs-badge-warning { color: var(--t-warning); } .vs-badge-danger { color: var(--t-danger); } 
-@media (prefers-reduced-motion: reduce) { .stage * { transition: none !important; animation: none !important; } }
+/* 터미널의 도는 점과 커서 깜박임까지 멈춘다. 움직임을 줄이면 상태 글자만 남는다 */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .stage-line { display: none; list-style: none; margin: 0; padding: 0; }
 .stage-line .line-head { margin: 8px 0 2px; font-size: 11px; color: var(--t-dim); }
+.stage-line .line-empty { padding: 4px 0; font-size: 11px; color: var(--t-dim); }
 .stage-line .line-item { position: relative; margin: 0; padding: 4px 0 6px 14px; border-left: 1px solid var(--t-line); }
 .stage-line .line-item[data-line-active] { background: color-mix(in srgb, var(--t-info) 10%, transparent); }
 .stage-line .line-dot { position: absolute; left: -4px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
