@@ -156,6 +156,32 @@ test('펼친 카드는 데스크톱에서 browse 상세와 같은 단계 캔버�
   lacks(terminalMarkup(v, { now: NOW, interactive: false, private: false, open, stages }), 'data-stage-order')
 })
 
+test('같은 단계 자료면 시계만 넘어가도 캔버스를 새로 짓지 않고 해시가 같아도 오류 줄이 얹힌 새 자료는 새로 짓는다', () => {
+  const canvas = layoutChain([
+    { id: 'ex', kind: 'execute', state: 'running', name: 'execute', active: true, execute: { sessionId: null, done: null, total: null } }
+  ])
+  let reads = 0
+  const got = {
+    hash: 'h',
+    get canvas() {
+      reads++
+      return canvas
+    }
+  }
+  const v = view([order('ord-a')])
+  const open = new Set(['ord-a'])
+  const draw = (stage: typeof got | { hash: string; canvas: typeof canvas; stale: string }, now = NOW) =>
+    terminalMarkup(v, { now, interactive: true, private: true, open, stages: { 'ord-a': stage } })
+  const first = draw(got)
+  const once = reads
+  assert.ok(once > 0)
+  draw(got, NOW + 1000)
+  draw(got, NOW + 2000)
+  assert.equal(reads, once, '같은 자료면 다시 짓지 않는다')
+  has(first, 'data-stage-hash="h"')
+  has(draw({ hash: 'h', canvas, stale: '워커에 못 닿았어요.' }), '<div class="muted">워커에 못 닿았어요.</div>')
+})
+
 test('사이드바 폭에서는 같은 단계 자료를 캔버스 대신 세로 타임라인으로 보인다', () => {
   const media = TERMINAL_STYLE.indexOf('@media (max-width: 480px) {')
   assert.ok(media >= 0, '사이드바 미디어 쿼리가 480px이다')

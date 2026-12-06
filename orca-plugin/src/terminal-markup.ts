@@ -217,6 +217,9 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
   return `<details class="more" data-key="${esc(`ord:${o.id}`)}"${open}><summary data-focus="${esc(`sum:${o.id}`)}">상세</summary>${div('d', body)}</details>`
 }
 
+// 단계 자료가 바뀌면 터미널 뷰가 새 객체를 넣는다. 같은 객체면 지은 글을 다시 써서 '몇 초 전' 글자만 바뀌는 1초 틱마다 캔버스를 새로 짓지 않는다
+const stageMarkup = new WeakMap<ShownStage, { id: string; html: string }>()
+
 /**
  * 펼친 상세의 단계 캔버스. browse 상세와 같은 렌더 코드(stage-canvas.ts 복사본)로 그린다.
  * 터미널에는 이미 깜박이는 표시가 있어서 카드 스피너는 끈다. 아직 안 물어본 주문은 칸을 안 그린다.
@@ -224,6 +227,8 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
  */
 function stageBlock(id: string, s: ShownStage | 'loading' | undefined): string {
   if (s === undefined) return ''
+  const hit = s === 'loading' ? undefined : stageMarkup.get(s)
+  if (hit?.id === id) return hit.html
   const body =
     s === 'loading'
       ? div('muted', '단계를 불러오는 중이에요')
@@ -232,7 +237,9 @@ function stageBlock(id: string, s: ShownStage | 'loading' | undefined): string {
         : (s.stale ? div('muted', esc(s.stale)) : '') + renderStageCanvas(s.canvas, { spinner: false }) + renderStageLine(s.canvas)
   // 해시가 같으면 터미널 뷰가 전에 그린 상자를 다시 끼운다(stage-camera.ts의 put). 불러오는 중에는 해시가 없다
   const hash = s === 'loading' ? '' : ` data-stage-hash="${esc(s.hash)}"`
-  return `<div class="stage" data-stage-order="${esc(id)}"${hash}>${body}</div>`
+  const html = `<div class="stage" data-stage-order="${esc(id)}"${hash}>${body}</div>`
+  if (s !== 'loading') stageMarkup.set(s, { id, html })
+  return html
 }
 
 /** todo가 없다고 보고된 워커는 빗금 막대와 "모름"을 그린다. 0개 목록과 구분한다 */
