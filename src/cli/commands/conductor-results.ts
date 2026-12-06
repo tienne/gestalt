@@ -1,10 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -576,15 +579,34 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
 
 // 저장소를 다 읽고 그린 뒤에 파일을 쓴다. 읽다가 실패하면 출력 자리에 아무것도 안 남는다
 function browseOut(opts: BrowseOptions, file: string): void {
+  // stdout에는 뽑은 경로 한 줄만 남긴다. 부르는 쪽이 그 줄을 받아 쓴다
+  if (opts.port !== undefined)
+    console.error('--out에는 --port를 쓰지 않아요. 무시하고 파일만 뽑아요.');
   try {
     const out = resolve(file);
     const html = browseServer(opts).snapshot();
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, html, 'utf8');
+    writeSnapshotFile(out, html);
     console.log(out);
   } catch (e) {
     console.error(`결과 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
+  }
+}
+
+// 상태 저장소 경로와 워커 보고가 실린 파일이라 남이 미리 걸어 둔 링크를 따라 다른 자리를 덮지 않는다.
+// 같은 디렉토리에 새 이름으로 만든 뒤 옮겨서 쓰다 끊겨도 반쯤 쓴 파일이 출력 자리에 남지 않는다
+function writeSnapshotFile(out: string, html: string): void {
+  if (lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(`출력 경로가 심링크라 쓰지 않아요: ${out}`);
+  }
+  const tmp = `${out}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(tmp, html, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  try {
+    renameSync(tmp, out);
+  } catch (e) {
+    unlinkSync(tmp);
+    throw e;
   }
 }
 
