@@ -77,6 +77,15 @@ routing:
 - 워크트리는 만들기는 쉽고 정리는 잊기 쉽다. 끝난 워크트리는 확인한 뒤 `worktree rm`으로 지운다.
 - 지시문을 길게 말로 넘기면 흔들린다. 길면 파일로 쓰고 경로만 넘긴다.
 
+### PR 여러 개로 나뉘는 일
+
+PR마다 하위 워크트리 워커를 하나씩 띄운다. 기준은 [`_shared/multi-pr.md`](../_shared/multi-pr.md)에 있고 여기에는 맡길 때 지킬 것만 적는다.
+
+- **브랜치는 PR끼리의 실제 의존을 따라서만 쌓는다.** 스펙의 머지 순서는 쌓는 순서가 아니다. 의존이 없는 PR은 기본 브랜치를 base로 각자 워커를 띄워 동시에 돌린다. 여러 PR이 같은 PR에 의존하면 그 PR의 브랜치를 base로 띄운다. 의존하는 PR은 앞 PR 워커의 `worker_done`을 받은 뒤 띄운다.
+- 스펙에 머지 순서만 있고 PR끼리의 의존이 없으면 순서대로 일렬로 띄우지 않는다. PR마다 앞 PR의 무엇을 쓰는지 먼저 확인하고 판단이 안 서면 사용자에게 묻는다.
+- **워커 하나는 PR 하나로 끝난다.** PR을 올리고 인계 문서를 남긴 뒤 `worker_done`으로 멈춘다. 다음 PR은 새 워커 세션으로 띄우고 지시서와 앞 PR 인계 문서의 경로만 넘긴다. 같은 세션이 다음 PR로 이어가면 앞 PR의 diff와 리뷰 왕복이 컨텍스트에 쌓인다. 그러면 압축이 되풀이되고 뒤 PR일수록 품질이 흔들린다.
+- 인계 문서는 지시서와 같은 폴더(`~/.gestalt/handoffs/<묶음 이름>/`)에 `<PR 이름>-handoff.md`로 둔다. 적을 것과 이 자리로 정한 이유는 공용 문서의 4절에 있다.
+
 ## 2단계: model과 effort는 쌍으로 정한다
 
 서브에이전트든 워크트리든 둘을 함께 정해서 넘긴다. 한쪽만 정하면 상속값이나 기본값이 조용히 들어간다.
@@ -100,13 +109,14 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 
 ## 3단계: 지시서(brief)를 쓴다
 
-긴 지시는 파일로 쓰고 프롬프트에는 경로만 넘긴다. 파일명은 `<티켓>-brief.md` 꼴이 좋다. 지시서에 들어갈 것은 다섯 가지다.
+긴 지시는 파일로 쓰고 프롬프트에는 경로만 넘긴다. 파일명은 `<티켓>-brief.md` 꼴이 좋다. 일 여러 개를 한 번에 맡기면 지시서를 `~/.gestalt/handoffs/<묶음 이름>/`에 모은다. 지시서에는 아래를 적는다.
 
 1. 목표
 2. 완료 조건
 3. 건드릴 파일과 건드리면 안 되는 범위
 4. 검증 명령
 5. 보고 형식
+6. 끝나는 자리. 끝이 PR이면 "PR 하나를 올리고 인계 문서를 쓴 뒤 `worker_done`으로 멈춘다. 다음 PR로 이어가지 않는다"를 적고 인계 문서 경로를 함께 준다. 앞 PR에 의존하는 PR이면 앞 PR 인계 문서 경로를 적고 먼저 읽게 한다
 
 끝이 PR이고 화면을 바꿀 수 있는 일이면([`_shared/screen-change.md`](../_shared/screen-change.md)의 후보 기준) 3번 범위 아래에 한 줄을 더 적는다. "코드를 고치기 전에 `_shared/before-screenshot.md`대로 수정 전 화면을 찍는다." 워커가 `execute`를 안 거치고 바로 고치면 이 단계가 빠지기 때문이다. 찍을 주소를 알면 함께 적는다.
 
@@ -126,6 +136,8 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 ```bash
 orca orchestration worker-start --spec "<지시서 경로를 읽고 시작>" --worktree new-child --agent claude --model <별칭|전체ID> --effort <low|medium|high|xhigh> --json
 ```
+
+   PR 여러 개를 맡길 때는 `--base-branch`로 워크트리를 딸 브랜치를 고른다. 의존이 없는 PR은 기본 브랜치를, 의존하는 PR은 앞 PR의 브랜치를 준다. 이 플래그는 `worker-start --help`에서 확인했고 base를 바꿔 띄워보지는 않았다. 띄운 뒤 `orca worktree show --worktree <선택자> --json`의 `result.worktree.baseRef`가 준 브랜치를 가리키는지 본다. 다르면 사용자에게 알린다.
 
 3. 접수증의 `result.launch.requested`와 `result.launch.effective`를 비교한다. 같으면 model과 effort가 먹힌 것이다. 다르면 완료 보고에 그대로 적는다.
 4. 워커가 끝나면 `worker_done` 메시지가 Run 메일함에 온다. `orca orchestration check --run <id>`로 읽는다.
@@ -198,6 +210,7 @@ Agent { subagent_type: "general-purpose", model: "<표에서 고른 tier의 모�
 - 정리한 워크트리와 남은 Run
 - 값이 먹혔다는 근거: 감독형은 접수증, full handoff 우회는 터미널 머리글
 - 원격으로 보냈다면 서버 이름, 원격 레포 선택자, 원격 워크트리 경로와 정리 여부, 워커가 보고한 기준 커밋
+- PR 여러 개를 맡겼다면 PR마다 base 브랜치와 근거가 된 의존, 인계 문서 경로
 
 ## Do-NOT
 
@@ -208,6 +221,8 @@ Agent { subagent_type: "general-purpose", model: "<표에서 고른 tier의 모�
 - Agent 호출에서 `model`을 빼지 않는다.
 - 범위를 안 적은 지시서로 워크트리 워커를 띄우지 않는다.
 - 사용자와 주고받아야 하는 일을 넘기지 않는다.
+- 머지 순서대로 브랜치를 쌓지 않는다. 쌓는 근거는 PR끼리의 실제 의존뿐이다.
+- 워커 세션 하나에 PR 여러 개를 이어 맡기지 않는다.
 - 원격에 맡긴 워커를 `--on`이나 원격 터미널 핸들로 다시 부르지 않는다. Dispatch ID로만 부른다.
 
 ## 에러 처리
