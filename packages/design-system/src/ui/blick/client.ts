@@ -383,3 +383,27 @@ document.addEventListener('click',function(e){
 })();`;
 
 export const STAGE_CANVAS_JS_SHA256 = sha256(STAGE_CANVAS_JS);
+
+/**
+ * 다른 서버 화면으로 가는 링크(a.blick-order-link)의 호스트를 지금 연 페이지의 호스트로 맞춘다.
+ * 링크 주소는 CLI가 127.0.0.1로 만든다. 페이지를 localhost로 열었으면 그 링크는 cross-site 이동이라 상대 서버가 403으로 막는다.
+ * 같은 호스트의 다른 포트면 same-site라 두 서버가 받는 첫 화면 이동이 된다(crossPortNavigation).
+ * 링크는 실시간 갱신이 목록과 상세를 갈아 끼울 때마다 새로 그려지므로 그릴 때가 아니라 누르기 직전에 고친다.
+ * 마우스를 올리거나 초점이 올 때도 고쳐서 새 탭 열기와 주소 복사도 같은 주소를 쓴다.
+ * file://로 연 페이지는 호스트가 비어 있어 그대로 둔다
+ */
+export const ORDER_LINK_HOST_JS = `(function(){
+if(window.__gestaltOrderLinkHost)return;window.__gestaltOrderLinkHost=true;
+var LOOP={'127.0.0.1':true,'localhost':true};
+function align(e){
+  var t=e.target;if(!t||!t.closest)return;
+  var a=t.closest('a.blick-order-link');if(!a)return;
+  var h=location.hostname;
+  if(LOOP[h]!==true||LOOP[a.hostname]!==true||a.hostname===h)return;
+  a.hostname=h;
+}
+var KINDS=['pointerover','focusin','click','auxclick','contextmenu'];
+for(var i=0;i<KINDS.length;i++)document.addEventListener(KINDS[i],align,true);
+})();`;
+
+export const ORDER_LINK_HOST_JS_SHA256 = sha256(ORDER_LINK_HOST_JS);

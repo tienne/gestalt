@@ -18,6 +18,7 @@ import {
   BLICK_DETAIL_JS,
   BLICK_LIST_JS,
   BLICK_LIVE_JS,
+  ORDER_LINK_HOST_JS,
 } from '#design-system/ui/blick/client.js';
 import type { BlickDetail } from './detail-model.js';
 import { esc } from '#design-system/ui/blick/html.js';
@@ -43,7 +44,7 @@ export interface BlickParts {
 }
 
 // 테마 부트는 head에서 먼저 돌아야 첫 화면이 깜빡이지 않는다. 나머지는 body 끝에 한 덩어리로 싣는다
-const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${BLICK_LIST_JS}\n${BLICK_DETAIL_JS}\n${BLICK_CAMERA_JS}\n${BLICK_LIVE_JS}`;
+const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${BLICK_LIST_JS}\n${BLICK_DETAIL_JS}\n${BLICK_CAMERA_JS}\n${BLICK_LIVE_JS}\n${ORDER_LINK_HOST_JS}`;
 const BODY_JS_SHA256 = createHash('sha256').update(BODY_JS, 'utf8').digest('base64');
 
 const CSP = [

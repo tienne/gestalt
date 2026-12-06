@@ -14,6 +14,7 @@ import {
   BLICK_CAMERA_JS,
   BLICK_LIST_JS,
   BLICK_LIVE_JS,
+  ORDER_LINK_HOST_JS,
   STAGE_CANVAS_JS,
 } from '#design-system/ui/blick/client.js';
 import { STATE_LABEL, type BlickState } from '#design-system/ui/blick/status.js';
@@ -848,6 +849,7 @@ function pageScripts(live: boolean): readonly string[] {
     SCRIPT,
     BLICK_CAMERA_JS,
     STAGE_CANVAS_JS,
+    ORDER_LINK_HOST_JS,
     ...(live ? [BLICK_LIVE_JS] : []),
     THEME_SWITCH_JS,
   ];
