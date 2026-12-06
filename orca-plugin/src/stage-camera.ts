@@ -59,13 +59,15 @@ function target(p: Parts): Cam {
   return { follow: true, z, x: axis(v.w, W, cx), y: axis(v.h, H, cy) }
 }
 
+const transformOf = (st: Cam) => `translate(${r2(st.x)}px,${r2(st.y)}px) scale(${r2(st.z * 1e4) / 1e4})`
+
 function apply(p: Parts, st: Cam, animate: boolean): void {
   // 옮겨 가는 모습은 따라가기 중에 자리가 바뀔 때만 보인다. 이전 자리를 먼저 그려 둔 뒤 전환을 켜야 거기서 출발한다
   if (st.follow && animate) {
     p.world.getBoundingClientRect()
     p.canvas.classList.add('is-follow')
   } else p.canvas.classList.remove('is-follow')
-  p.world.style.transform = `translate(${r2(st.x)}px,${r2(st.y)}px) scale(${r2(st.z * 1e4) / 1e4})`
+  p.world.style.transform = transformOf(st)
   p.canvas.setAttribute('data-follow', st.follow ? 'true' : 'false')
   const zl = p.canvas.querySelector('[data-cam-zoom]')
   if (zl) zl.textContent = `${Math.round(st.z * 100)}%`
@@ -192,7 +194,18 @@ export class StageCamera {
       }
     }
     const narrow = !!this.root.ownerDocument.defaultView?.matchMedia?.(STAGE_NARROW_QUERY).matches
-    for (const box of Array.from(this.root.querySelectorAll(STAGE_SCOPE))) {
+    const boxes = Array.from(this.root.querySelectorAll(STAGE_SCOPE))
+    // 맞출 자리를 먼저 다 읽고 나서 쓴다. 상자마다 읽기와 쓰기를 번갈아 하면 상자 수만큼 레이아웃을 다시 계산한다.
+    // 사이드바 폭에서는 CSS가 캔버스를 숨겨 폭이 0이다. 그 폭으로 맞춘 자리는 넓어졌을 때 틀리니 넓어질 때(mount의 change)까지 미룬다
+    const fits = new Map<string, Cam>()
+    if (!narrow) {
+      for (const box of boxes) {
+        const p = this.partsOf(box.querySelector(CANVAS))
+        const st = p ? this.cams.get(p.key) : undefined
+        if (p && (!st || st.follow)) fits.set(p.key, target(p))
+      }
+    }
+    for (const box of boxes) {
       const key = box.getAttribute('data-stage-order')
       if (!key) continue
       const opened = this.opened.get(key)
@@ -224,11 +237,11 @@ export class StageCamera {
         const st = this.cams.get(key)
         // 다시 그리면 DOM이 새로 생겨 마크업의 첫 자리에서 출발한다. 기억한 자리를 먼저 놓는다
         if (st) apply(p, st, false)
-        // 사이드바 폭에서는 CSS가 캔버스를 숨겨 폭이 0이다. 그 폭으로 맞춘 자리는 넓어졌을 때 틀리니 넓어질 때(mount의 change)까지 미룬다
-        if (!narrow && (!st || st.follow)) {
-          const next = target(p)
+        const next = fits.get(key)
+        if (next) {
           this.save(p, next)
-          apply(p, next, !!st && refresh)
+          // 자리가 그대로면 옮겨 가는 모습을 켜지 않는다. 켜면 출발 자리를 그리려고 레이아웃을 한 번 더 계산한다
+          if (!st || transformOf(st) !== transformOf(next)) apply(p, next, !!st && refresh)
         }
         if (this.drag?.key === key) p.canvas.classList.add('is-dragging')
         if (focus && 'canvas' in focus) el = p.canvas

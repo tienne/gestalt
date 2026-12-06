@@ -185,11 +185,39 @@ describe('오르카 터미널 단계 캔버스 카메라', () => {
       t.render(box('o1', chainCanvas('sh')));
       expect(canvas().getAttribute('data-follow')).toBe('true');
       expect(transform(t.doc, 'o1')).not.toBe(atExecute);
+      expect(canvas().classList.contains('is-follow')).toBe(true);
     } finally {
       for (const k of ['clientWidth', 'clientHeight'] as const) {
         if (restore[k]) Object.defineProperty(proto, k, restore[k]);
         else delete (proto as Record<string, unknown>)[k];
       }
+    }
+  });
+
+  it('따라가기 중인 자리가 그대로면 다시 그려도 옮겨 가는 모습을 켜지 않고 레이아웃도 읽지 않는다', () => {
+    const t = terminal();
+    const both = () => box('o1', chainCanvas(), 'h1') + box('o2', chainCanvas(), 'h2');
+    t.render(both());
+    const proto = t.window.HTMLElement.prototype as unknown as {
+      getBoundingClientRect: () => unknown;
+    };
+    const original = proto.getBoundingClientRect;
+    let reads = 0;
+    proto.getBoundingClientRect = function (this: unknown) {
+      reads++;
+      return original.call(this);
+    };
+    try {
+      t.render(both());
+      t.render(both());
+    } finally {
+      proto.getBoundingClientRect = original;
+    }
+    expect(reads).toBe(0);
+    for (const id of ['o1', 'o2']) {
+      const canvas = t.doc.querySelector(`[data-stage-order="${id}"] .blick-canvas`)!;
+      expect(canvas.getAttribute('data-follow')).toBe('true');
+      expect(canvas.classList.contains('is-follow')).toBe(false);
     }
   });
 
