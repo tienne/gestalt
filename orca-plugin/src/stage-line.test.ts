@@ -132,6 +132,35 @@ test('사이드바 타임라인은 지금 도는 카드에 표시를 달고 질�
   assert.ok(html.includes('질문 답변 모름'))
   assert.ok(html.includes('&lt;b&gt;목록&lt;/b&gt;'), '워커가 받은 답은 이스케이프한다')
   assert.ok(html.includes('href="http://127.0.0.1:7931/#session/s1"'))
+  assert.ok(html.startsWith('<ol class="stage-line" aria-label="단계 타임라인">'))
+  assert.match(html, /data-line-card="ex" data-line-active aria-current="step"/)
+  assert.equal([...html.matchAll(/aria-current/g)].length, 1, '도는 카드 하나에만 단다')
+})
+
+test('사이드바 타임라인은 127.0.0.1 주소와 #으로 시작하는 주소만 링크로 그린다', () => {
+  const linked = (href: string) =>
+    renderStageLine(
+      layoutChain([
+        card('ex', { kind: 'execute', execute: { sessionId: 's1', done: 1, total: 2, href } }),
+        card('u1', { kind: 'order', order: { id: 'u1', status: 'running', href, steps: [] } })
+      ])
+    )
+  for (const href of ['https://example.com/', 'javascript:alert(1)', '#a"b', 'http://127.0.0.1:7931/ x']) {
+    const html = linked(href)
+    assert.ok(!html.includes('<a '), href)
+    assert.ok(!html.includes('example.com') && !html.includes('javascript:'), href)
+  }
+  assert.ok(linked('#order/u1').includes('href="#order/u1"'))
+})
+
+test('표에 없는 상태가 든 카드는 속성에 표 밖 값을 넣지 않고 중립 색과 모름으로 그린다', () => {
+  const canvas = layoutChain([card('x', { state: 'constructor' as never }), card('y', { state: '"><img>' as never })])
+  const line = renderStageLine(canvas)
+  const strip = renderStageStrip(canvas)
+  assert.deepEqual(order(line, /data-role="([^"]*)"/g), ['neutral', 'neutral'])
+  assert.deepEqual(order(strip, /class="tone-([^"]*)"/g), ['neutral', 'neutral'])
+  assert.ok(!line.includes('<img>') && !strip.includes('<img>'))
+  assert.equal([...line.matchAll(/class="line-state">모름</g)].length, 2)
 })
 
 test('폰 단계 띠는 단계별 상태와 숫자만 싣고 질문 답변이나 캔버스, 링크는 싣지 않는다', () => {
