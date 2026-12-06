@@ -261,15 +261,45 @@ export type SessionKind = 'execute' | 'spec' | 'interview';
 
 export const sessionOrderKey = (kind: SessionKind, id: string): string => `${kind}:${id}`;
 
+/** 세션 색인에 넘기는 주문 하나. 워커 자리는 최신 워커가 앞이 아니어도 된다 */
+export interface SessionOrderInput {
+  orderId: string;
+  places: readonly WorkerPlace[];
+}
+
+interface WorktreeSessions {
+  executes: ExecuteSession[];
+  interviews: InterviewSession[];
+  specs: SpecRecord[];
+}
+
+/** 세션을 시작한 워크트리 경로로 묶는다. 워커 자리는 자기 경로의 묶음만 보면 된다 */
+function sessionsByWorktree(sessions: StageSessions): Map<string, WorktreeSessions> {
+  const groups = new Map<string, WorktreeSessions>();
+  const group = (wt: string | undefined): WorktreeSessions | undefined => {
+    if (!wt) return undefined;
+    let g = groups.get(wt);
+    if (!g) {
+      g = { executes: [], interviews: [], specs: [] };
+      groups.set(wt, g);
+    }
+    return g;
+  };
+  for (const e of sessions.executes) group(e.origin?.worktreePath)?.executes.push(e);
+  for (const i of sessions.interviews) group(i.origin?.worktreePath)?.interviews.push(i);
+  for (const r of sessions.specs) group(r.origin?.worktreePath)?.specs.push(r);
+  return groups;
+}
+
 /**
- * 컨덕터 워커가 시작한 세션마다 그 주문 id. 열쇠는 sessionOrderKey다. Blick 역링크가 쓴다.
+ * 컨덕터 워커가 시작한 세션마다 그 주문 id. 키는 sessionOrderKey다. Blick의 '주문 보기' 링크가 쓴다.
  * 근거는 단계 캔버스와 같다. plan load가 만든 conductor-<워커 id> 실행 세션이거나 워커의 워크트리에서
  * 워커가 뜬 뒤(같은 워크트리를 다음 워커가 쓰기 전)에 시작한 세션이다. 둘 다 아니면 컨덕터 밖 세션이라 맵에 없다.
  * 재개해서 워커가 여럿인 주문은 워커마다 다 본다. 두 주문에 다 걸리면 더 늦게 뜬 워커의 주문을 쓴다
  */
 export function sessionOrders(
   sessions: StageSessions,
-  orders: readonly { orderId: string; places: readonly WorkerPlace[] }[],
+  orders: readonly SessionOrderInput[],
 ): Map<string, string> {
   const found = new Map<string, { orderId: string; at: string }>();
   const put = (key: string, orderId: string, at: string) => {
@@ -277,22 +307,27 @@ export function sessionOrders(
     if (!prev || at > prev.at) found.set(key, { orderId, at });
   };
   const byId = executeById(sessions);
+  const byWorktree = sessionsByWorktree(sessions);
   for (const { orderId, places } of orders) {
     for (const place of places) {
       const at = place.worker.startedAt;
       const named = byId.get(`conductor-${place.worker.id}`);
       if (named) put(sessionOrderKey('execute', named.sessionId), orderId, at);
-      for (const e of sessions.executes) {
-        if (placedIn(e.origin, e.createdAt, place))
-          put(sessionOrderKey('execute', e.sessionId), orderId, at);
-      }
-      for (const i of sessions.interviews) {
-        if (placedIn(i.origin, i.createdAt, place))
-          put(sessionOrderKey('interview', i.sessionId), orderId, at);
-      }
-      for (const r of sessions.specs) {
-        if (placedIn(r.origin, r.generatedAt, place))
-          put(sessionOrderKey('spec', r.spec.metadata.specId), orderId, at);
+      for (const path of place.paths) {
+        const g = byWorktree.get(path);
+        if (!g) continue;
+        for (const e of g.executes) {
+          if (placedIn(e.origin, e.createdAt, place))
+            put(sessionOrderKey('execute', e.sessionId), orderId, at);
+        }
+        for (const i of g.interviews) {
+          if (placedIn(i.origin, i.createdAt, place))
+            put(sessionOrderKey('interview', i.sessionId), orderId, at);
+        }
+        for (const r of g.specs) {
+          if (placedIn(r.origin, r.generatedAt, place))
+            put(sessionOrderKey('spec', r.spec.metadata.specId), orderId, at);
+        }
       }
     }
   }
