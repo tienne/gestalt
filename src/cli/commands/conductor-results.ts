@@ -368,14 +368,24 @@ export function commonGitDir(root: string, opts: { worktreeOnly?: boolean } = {}
   }
 }
 
-function commonOfGitFile(dotGit: string): string | null {
+/**
+ * .git 파일이 가리키는 gitdir과 공용 git 디렉토리. commondir이 없으면 common이 null이다.
+ * commondir이 있는데 gitdir이 공용 디렉토리의 worktrees 밖이면 위조로 보고 통째로 null이다.
+ * 두 경우를 같은 null로 뭉치면 commondir을 위조한 .git을 gitdir 그대로 믿게 된다
+ */
+function readGitFile(dotGit: string): { gitdir: string; common: string | null } | null {
   const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
   if (!m) return null;
   const gitdir = realpathSync(resolve(dirname(dotGit), m[1]!.trim()));
   const commondir = join(gitdir, 'commondir');
-  if (!existsSync(commondir)) return gitdir;
+  if (!existsSync(commondir)) return { gitdir, common: null };
   const common = realpathSync(resolve(gitdir, readFileSync(commondir, 'utf8').trim()));
-  return gitdir.startsWith(join(common, 'worktrees') + sep) ? common : null;
+  return gitdir.startsWith(join(common, 'worktrees') + sep) ? { gitdir, common } : null;
+}
+
+function commonOfGitFile(dotGit: string): string | null {
+  const g = readGitFile(dotGit);
+  return g ? (g.common ?? g.gitdir) : null;
 }
 
 /**
@@ -390,17 +400,15 @@ function worktreeGit(root: string): { gitdir: string; common: string } | null {
     const dir = resolve(root);
     const dotGit = join(dir, '.git');
     if (!lstatSync(dotGit, { throwIfNoEntry: false })?.isFile()) return null;
-    const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
-    if (!m) return null;
-    const gitdir = realpathSync(resolve(dir, m[1]!.trim()));
-    const commondir = join(gitdir, 'commondir');
-    const back = join(gitdir, 'gitdir');
-    if (!existsSync(commondir) || !existsSync(back)) return null;
-    const common = realpathSync(resolve(gitdir, readFileSync(commondir, 'utf8').trim()));
-    if (!gitdir.startsWith(join(common, 'worktrees') + sep)) return null;
-    const target = realpathSync(resolve(gitdir, readFileSync(back, 'utf8').trim()));
+    const g = readGitFile(dotGit);
+    if (!g?.common) return null;
+    const back = join(g.gitdir, 'gitdir');
+    if (!existsSync(back)) return null;
+    const target = realpathSync(resolve(g.gitdir, readFileSync(back, 'utf8').trim()));
     // git은 역참조에 실경로를 적는다. 루트를 /tmp 같은 링크 경로로 받아도 맞도록 루트 쪽도 실경로로 바꾼다
-    return target === join(realpathSync(dir), '.git') ? { gitdir, common } : null;
+    return target === join(realpathSync(dir), '.git')
+      ? { gitdir: g.gitdir, common: g.common }
+      : null;
   } catch {
     return null;
   }
