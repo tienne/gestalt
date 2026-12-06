@@ -100,6 +100,8 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(route).toContain('noCodeChange: true');
     const brief = section(raw, '3단계');
     expect(brief).toContain('이 브리핑으로 넣지 않는다');
+    expect(brief).toContain('`sourceAC`가 가리키는 스펙의 완료 조건');
+    expect(brief).not.toContain('PR 묶음의 태스크마다 `taskContext.taskPrompt`를');
     expect(brief).toContain('앞 PR이 남긴 인계 문서의 경로');
     expect(brief).toContain('워커가 아니라 코디네이터가 낸다');
     const next = section(raw, '5단계');
