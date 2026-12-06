@@ -44,7 +44,10 @@ interface Sources {
   all: string;
 }
 
-/** 비워 두면 여기서부터 빈 포트를 찾는다. Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다 */
+/**
+ * 비워 두면 여기서부터 빈 포트를 찾는다. digest serve가 7893부터 찾아서 그 다음 자리로 잡았다.
+ * Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다
+ */
 export const DEFAULT_BROWSE_PORT = 7894;
 
 /**

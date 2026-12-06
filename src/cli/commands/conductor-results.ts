@@ -58,8 +58,6 @@ export interface ResultsFilterOptions extends ResultsCommonOptions {
   limit?: string;
 }
 
-/** 이 browse 서버는 digest serve(7893부터)와 겹치지 않게 7894부터 빈 포트를 찾는다 */
-
 const KIND_LABEL: Record<ClassifiedRef['kind'], string> = {
   file: '파일',
   dir: '디렉토리',
