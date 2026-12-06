@@ -22,6 +22,37 @@ import {
   findCommandMismatches,
 } from '../structural-commands.js';
 import type { ContextualEvaluateContext, PassthroughEvaluateResult } from './types.js';
+import { githubRepositoryName } from '../../harness-review/related-repos.js';
+
+/**
+ * 구조 검사 명령을 만들 디렉토리를 고른다. 평가를 PR 머지 뒤로 미루면 계획을 세운 체크아웃이
+ * 그 사이 지워질 수 있다. 없는 디렉토리로 만들면 package.json을 못 읽어 npm 명령이 나가므로
+ * 그때는 호출한 cwd를 쓰되 계획의 대상 레포를 체크아웃한 자리인지 먼저 확인한다.
+ */
+function resolveProjectRoot(session: ExecuteSession, cwd?: string): Result<string, ExecuteError> {
+  if (session.assignedWorktree) return ok(session.assignedWorktree);
+  const recorded = session.codeGraphRepoRoot;
+  if (!recorded || existsSync(recorded)) return ok(recorded ?? cwd ?? process.cwd());
+  if (!cwd) {
+    return err(
+      new EvaluationError(
+        `The recorded checkout ${recorded} no longer exists. Call evaluate again with cwd set to a checkout of the same repository`,
+      ),
+    );
+  }
+  const target = session.targetRepository?.name;
+  if (target) {
+    const actual = githubRepositoryName(cwd);
+    if (actual !== target) {
+      return err(
+        new EvaluationError(
+          `The recorded checkout ${recorded} no longer exists and cwd ${cwd} is not a checkout of ${target} (found ${actual ?? 'no GitHub origin'})`,
+        ),
+      );
+    }
+  }
+  return ok(cwd);
+}
 
 export class EvaluationOrchestrator {
   constructor(
@@ -55,9 +86,9 @@ export class EvaluationOrchestrator {
       }
 
       this.sessionManager.assertPlanRepository(sessionId, cwd);
-      const projectRoot =
-        session.assignedWorktree ?? session.codeGraphRepoRoot ?? cwd ?? process.cwd();
-      const commands = buildStructuralCommands(projectRoot, this.findAffectedTests(session));
+      const projectRoot = resolveProjectRoot(session, cwd);
+      if (!projectRoot.ok) return projectRoot;
+      const commands = buildStructuralCommands(projectRoot.value, this.findAffectedTests(session));
       this.sessionManager.startStructuralEvaluation(sessionId, commands);
 
       return ok({
