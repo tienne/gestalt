@@ -637,7 +637,7 @@ html, body { margin: 0; min-height: 100%; background: var(--t-bg); color: var(--
 .empty { color: var(--t-dim); padding: 24px; text-align: center; }
 .wc { flex: none; padding: 0 7px; border-radius: 8px; background: transparent; border: 1px solid var(--t-dim); color: var(--t-dim); font-size: 11px; font-weight: 400; }
 .kv.slot { padding-left: 6px; }
-/* 단계 캔버스. 원본은 design-system ui/blick/css.ts의 DETAIL_CSS와 STAGE_CSS이고 색과 크기만 터미널 변수로 옮겼다 */
+/* 단계 캔버스. design-system ui/blick/css.ts의 DETAIL_CSS와 STAGE_CSS를 옮겨 왔고 색과 크기만 터미널 변수로 바꿨다 */
 .stage { margin-top: 6px; border-top: 1px dashed var(--t-line); padding-top: 6px; min-width: 0; }
 .stage .blick-muted, .stage [data-unknown] { margin: 0; color: var(--t-dim); }
 .blick-order-link { color: var(--t-blue); text-decoration: none; } .blick-order-link:hover { text-decoration: underline; }

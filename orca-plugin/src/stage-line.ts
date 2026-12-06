@@ -1,6 +1,6 @@
 // 좁은 화면에서 단계 캔버스 대신 그리는 꼴. 자료는 browse 상세와 같은 StageCanvas를 그대로 쓴다.
 // 사이드바(폭 480px 이하)는 세로 타임라인으로, 폰 보기 페이지는 단계 띠와 숫자로만 그린다.
-// 캔버스 렌더 코드는 원본과 대조하는 복사본이라 손대지 않고 이 파일이 따로 읽는다
+// 캔버스 렌더 코드(stage-canvas.ts)는 #design-system/ui와 대조하는 복사본이라 손대지 않고 이 파일이 따로 읽는다
 import {
   esc,
   finite,
@@ -26,7 +26,7 @@ const UNKNOWN_TEXT = (text: string) => `<span data-unknown>${esc(text)}</span>`
 const roleOf = (state: string): StatusRole => (Object.hasOwn(ROLE_BY_STATE, state) ? ROLE_BY_STATE[state as BlickState] : 'neutral')
 const labelOf = (state: string): string => (Object.hasOwn(STATE_LABEL, state) ? STATE_LABEL[state as BlickState] : '모름')
 
-/** stage-canvas.ts의 safeHref와 같은 검사다. 그 파일은 원본과 대조하는 복사본이라 export를 더하지 않고 여기 다시 둔다 */
+/** stage-canvas.ts의 safeHref와 같은 검사다. 그 파일은 #design-system/ui와 대조하는 복사본이라 export를 더하지 않고 여기 다시 둔다 */
 function safeHref(href: string | undefined): string | null {
   if (!href) return null
   if (/^#[^\s"'<>]*$/.test(href)) return href
