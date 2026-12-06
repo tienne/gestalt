@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { extname } from 'node:path';
 import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
 import { tildify } from '#engine/agent-sync/paths.js';
-import { activityDir, readWorkerInfo, workerInfoPath, worktreeOf } from '../conductor/activity.js';
+import { activityDir, workerInfoPath } from '../conductor/activity.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import {
   BodyCache,
@@ -24,9 +24,7 @@ import {
 } from '../conductor/results.js';
 import {
   dbStamp,
-  nextWorkerStarts,
   readStageSessions,
-  workerPlace,
   type ReviewRoundsReader,
   type StageSessions,
 } from '../conductor/stage-sources.js';
@@ -36,12 +34,8 @@ import { ORDER_STATUSES, type Order, type Worker } from '../conductor/types.js';
 import { detailHashes, renderOrderDetail } from './detail.js';
 import { renderBrowsePage, renderBrowseSnapshot } from './html.js';
 import { renderOrderList } from './list.js';
-import {
-  buildOrderStage,
-  stageSessionKey,
-  type OrderStageView,
-  type StageOrderInput,
-} from './stage.js';
+import { OrderPlaces } from './places.js';
+import { buildOrderStage, stageSessionKey, type OrderStageView } from './stage.js';
 
 /** 단계 캔버스가 읽는 로컬 db의 스탬프. reviews는 reviews.db를 찾은 레포 경로별이다 */
 interface Sources {
@@ -86,17 +80,6 @@ export interface WebServerOptions extends LoadOptions {
   eventsDb?: string;
   /** 레포의 로컬 PR 리뷰 라운드를 읽는 자리. conductor는 local-pr를 못 불러서 앱이 넣어 준다 */
   reviewRounds?: ReviewRoundsReader;
-}
-
-/**
- * 결과 하나에 묶인 워커 자리. 워커별 워크트리 경로, 같은 워크트리를 다음에 쓴 워커의 시작 시각,
- * 주문별 워커 목록(최신이 앞)이다. 결과가 바뀌면 통째로 버린다
- */
-interface PlaceCache {
-  results: LoadedResults;
-  byWorker: Map<string, Set<string>>;
-  until?: Map<string, string>;
-  byOrder?: Map<string, Worker[]>;
 }
 
 /** 마지막으로 저장소를 읽어 모은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
@@ -152,7 +135,7 @@ export class ConductorWebServer {
   private foldCount = 0;
   private readonly details = new Map<string, { hash: string; html: string }>();
   private sessions: { stamp: string; value: StageSessions | null } | null = null;
-  private places: PlaceCache | null = null;
+  private places: { results: LoadedResults; value: OrderPlaces } | null = null;
   private sessionKeys: {
     results: LoadedResults;
     stamp: string;
@@ -284,53 +267,11 @@ export class ConductorWebServer {
   }
 
   /** 워커 자리는 같은 결과 안에서 한 번만 구한다 */
-  private placeCache(results: LoadedResults): PlaceCache {
-    if (this.places?.results !== results) this.places = { results, byWorker: new Map() };
-    return this.places;
-  }
-
-  /** 워커가 쓴 워크트리 경로(링크와 실경로) */
-  private worktreeOf(results: LoadedResults, w: Worker): Set<string> {
-    const cache = this.placeCache(results);
-    let paths = cache.byWorker.get(w.id);
-    if (!paths) {
-      paths = workerPlace(w, worktreeOf(w, readWorkerInfo(this.opts.stateDir, w.id))).paths;
-      cache.byWorker.set(w.id, paths);
+  private placesOf(results: LoadedResults): OrderPlaces {
+    if (this.places?.results !== results) {
+      this.places = { results, value: new OrderPlaces(results.snapshot, this.opts.stateDir) };
     }
-    return paths;
-  }
-
-  /** 주문의 워커. 최신 워커가 앞이다. 돌려준 배열은 캐시라 고치지 않는다 */
-  private workersOf(results: LoadedResults, order: Order): readonly Worker[] {
-    const cache = this.placeCache(results);
-    if (!cache.byOrder) {
-      const byOrder = new Map<string, Worker[]>();
-      for (const w of Object.values(results.snapshot.workers)) {
-        const list = byOrder.get(w.orderId);
-        if (list) list.push(w);
-        else byOrder.set(w.orderId, [w]);
-      }
-      for (const list of byOrder.values())
-        list.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-      cache.byOrder = byOrder;
-    }
-    return cache.byOrder.get(order.id) ?? [];
-  }
-
-  private stageInput(results: LoadedResults, order: Order): StageOrderInput {
-    const cache = this.placeCache(results);
-    cache.until ??= nextWorkerStarts(Object.values(results.snapshot.workers), (w) =>
-      this.worktreeOf(results, w),
-    );
-    const until = cache.until;
-    return {
-      order,
-      places: this.workersOf(results, order).map((w) => {
-        const u = until.get(w.id);
-        return { worker: w, paths: this.worktreeOf(results, w), ...(u ? { until: u } : {}) };
-      }),
-      checkpoint: results.snapshot.checkpoints[order.id],
-    };
+    return this.places.value;
   }
 
   /**
@@ -350,12 +291,14 @@ export class ConductorWebServer {
   private reviewRootOf(results: LoadedResults, order: Order): string | undefined {
     const repoRoot = this.opts.repoPaths?.[order.repo];
     if (repoRoot) return repoRoot;
-    const latest = this.workersOf(results, order)[0];
-    return latest ? [...this.worktreeOf(results, latest)][0] : undefined;
+    const places = this.placesOf(results);
+    const latest = places.workers(order)[0];
+    return latest ? [...places.worktree(latest)][0] : undefined;
   }
 
   private stageView(results: LoadedResults, order: Order): OrderStageView {
-    const own = this.stageInput(results, order);
+    const places = this.placesOf(results);
+    const own = places.input(order);
     const latest = own.places[0];
     const repoRoot = this.opts.repoPaths?.[order.repo];
     const reviewRoot = this.reviewRootOf(results, order);
@@ -365,7 +308,7 @@ export class ConductorWebServer {
       ? Object.values(results.snapshot.orders)
           .filter((c) => c.parentOrderId === order.id && c.planUnit)
           .sort((a, b) => a.planUnit!.index - b.planUnit!.index)
-          .map((c) => this.stageInput(results, c))
+          .map((c) => places.input(c))
       : [];
     return buildOrderStage({
       ...own,
@@ -410,9 +353,10 @@ export class ConductorWebServer {
     }
     let key = this.sessionKeys.byOrder.get(order.id);
     if (key === undefined) {
+      const places = this.placesOf(results);
       key = stageSessionKey(
-        this.stageInput(results, order),
-        childOrders.filter((c) => c.planUnit).map((c) => this.stageInput(results, c)),
+        places.input(order),
+        childOrders.filter((c) => c.planUnit).map((c) => places.input(c)),
         sessions,
       );
       this.sessionKeys.byOrder.set(order.id, key);
