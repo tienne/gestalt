@@ -1,6 +1,19 @@
+import { createServer } from 'node:http'
 import { assert, test } from 'orca/testing'
+import { STAGE_MAX_ORDERS } from './protocol'
 import type { StageCanvas } from './stage-canvas'
-import { STAGE_MAX_ORDERS, STAGE_MIN_GAP_MS, STAGE_RETRY_MS, StageSync, fingerprint, httpGet, parseStageOrders, type HttpReply } from './stage-sync'
+import {
+  STAGE_CACHE_MAX,
+  STAGE_MAX_BODY,
+  STAGE_MIN_GAP_MS,
+  STAGE_MISS_MS,
+  STAGE_RETRY_MS,
+  StageSync,
+  fingerprint,
+  httpGet,
+  parseStageOrders,
+  type HttpReply
+} from './stage-sync'
 
 const BASE = 'http://127.0.0.1:7914'
 const canvas = (width: number): StageCanvas => ({ cards: [], edges: [], width, height: 50 })
@@ -226,4 +239,169 @@ test('뷰어에 못 닿으면 해시 표도 stages와 같은 오류 해시를 �
   const out = await sync.stages({ a: null })
   assert.equal(hashes['a'], out['a']!.hash)
   assert.match(hashes['a']!, /^!결과 뷰어에 못 닿았어요/)
+})
+
+test('방금 받은 주소로도 뷰어에 못 닿으면 10초 동안 다시 띄우지 않는다', async () => {
+  const clock = { t: 0 }
+  let bases = 0
+  const sync = new StageSync({
+    base: async () => {
+      bases++
+      return BASE
+    },
+    get: async () => {
+      throw new Error('연결이 거부됐어요')
+    },
+    now: () => clock.t
+  })
+  const out = await sync.stages({ a: null })
+  assert.match((out['a'] as { error: string }).error, /결과 뷰어에 못 닿았어요/)
+  clock.t = STAGE_MIN_GAP_MS
+  await sync.stages({ a: null })
+  assert.equal(bases, 1)
+  clock.t = STAGE_RETRY_MS + 1
+  await sync.stages({ a: null })
+  assert.equal(bases, 2)
+})
+
+test('뷰어 응답 꼴이 어긋나면 연결 오류와 문구를 가르고 스탬프를 버린다', async () => {
+  for (const reply of [
+    { status: 500, body: '' },
+    { status: 200, body: '{깨진' },
+    { status: 200, body: JSON.stringify({ hashes: { a: 'h1' } }) }
+  ]) {
+    const v = fakeViewer()
+    const clock = { t: 0 }
+    let broken = false
+    let bases = 0
+    const sync = new StageSync({
+      base: async () => {
+        bases++
+        return BASE
+      },
+      get: async (base, path) => (broken && path.startsWith('/api/view') ? reply : v.get(base, path)),
+      now: () => clock.t
+    })
+    await sync.stages({ a: null })
+    broken = true
+    clock.t = STAGE_MIN_GAP_MS
+    const out = await sync.stages({ a: 'h1' })
+    const error = (out['a'] as { error: string }).error
+    assert.match(error, /^결과 뷰어 응답을 못 읽었어요/, reply.body)
+    assert.equal(bases, 1, '이미 쓰던 주소에서 처음 실패했으면 바로 다시 받아 본다')
+    broken = false
+    v.calls.length = 0
+    clock.t = STAGE_MIN_GAP_MS * 2
+    await sync.stages({ a: 'h1' })
+    assert.equal(bases, 2)
+    assert.equal(v.calls[0], '/api/view', '스탬프를 버렸으니 since 없이 묻는다')
+  }
+})
+
+test('404나 오류가 난 단계는 표가 그대로인 동안 잠시 다시 묻지 않는다', async () => {
+  const { v, clock, sync } = setup()
+  v.state.hashes = { a: 'h1', gone: 'hx' }
+  await sync.stages({ gone: null })
+  const stageCalls = () => v.calls.filter((c) => c === '/api/stage/gone').length
+  assert.equal(stageCalls(), 1)
+  clock.t = STAGE_MIN_GAP_MS
+  await sync.stages({ gone: null })
+  assert.equal(stageCalls(), 1)
+  clock.t = STAGE_MISS_MS + 1
+  await sync.stages({ gone: null })
+  assert.equal(stageCalls(), 2)
+  v.state.hashes = { a: 'h1', gone: 'hy' }
+  v.state.stamp = 's2'
+  clock.t = STAGE_MISS_MS + 1 + STAGE_MIN_GAP_MS
+  await sync.stages({ gone: null })
+  assert.equal(stageCalls(), 3, '표 해시가 바뀌면 바로 다시 묻는다')
+})
+
+test('받는 사이 상세가 바뀌어 해시가 어긋나도 1초마다 다시 받지 않고 새 표가 오면 그대로 쓴다', async () => {
+  const v = fakeViewer()
+  const clock = { t: 0 }
+  const stageCalls = () => v.calls.filter((c) => c === '/api/stage/a').length
+  const sync = new StageSync({
+    base: async () => BASE,
+    get: async (base, path) => {
+      const r = await v.get(base, path)
+      return path === '/api/stage/a' ? { status: 200, body: JSON.stringify({ hash: 'h9', canvas: canvas(9) }) } : r
+    },
+    now: () => clock.t
+  })
+  const out = await sync.stages({ a: null })
+  assert.deepEqual(out['a'], { hash: 'h9', canvas: canvas(9) })
+  clock.t = STAGE_MIN_GAP_MS
+  assert.deepEqual(await sync.stages({ a: 'h9' }), {})
+  assert.equal(stageCalls(), 1)
+  v.state.hashes = { a: 'h9', b: 'h2' }
+  v.state.stamp = 's2'
+  clock.t = STAGE_MIN_GAP_MS * 2
+  assert.deepEqual(await sync.stages({ a: 'h9' }), {})
+  assert.equal(stageCalls(), 1, '새 표 해시가 받아 둔 캔버스와 같으면 다시 받지 않는다')
+})
+
+test('받아 둔 단계는 상한을 넘으면 가장 오래 안 쓴 것부터 버린다', async () => {
+  const { v, clock, sync } = setup()
+  const ids = Array.from({ length: STAGE_CACHE_MAX + 1 }, (_, i) => `o${i}`)
+  for (const id of ids) {
+    v.state.hashes[id] = `h-${id}`
+    v.state.canvases[id] = canvas(1)
+  }
+  for (const id of ids) await sync.stages({ [id]: null })
+  clock.t = STAGE_MIN_GAP_MS
+  v.calls.length = 0
+  await sync.stages({ [ids[ids.length - 1]!]: null })
+  await sync.stages({ o0: null })
+  assert.deepEqual(v.calls, ['/api/view?since=s1', '/api/stage/o0'])
+})
+
+test('표에 없는 상태나 종류가 든 캔버스는 그리지 않고 오류로 돌려준다', async () => {
+  const card = (extra: Record<string, unknown>) => ({ id: 'c', name: 'c', kind: 'skill', state: 'idle', active: false, x: 0, y: 0, ...extra })
+  for (const bad of [{ state: 'constructor' }, { state: 'paused' }, { kind: 'script' }, { x: 'left' }, { order: { id: 'o', href: '#', steps: [{ name: 's', state: '__proto__' }] } }]) {
+    const { v, sync } = setup()
+    v.state.canvases['a'] = { cards: [card(bad)], edges: [], width: 1, height: 1 } as unknown as StageCanvas
+    const out = await sync.stages({ a: null })
+    assert.ok(out['a'] && 'error' in out['a'], JSON.stringify(bad))
+    assert.match(out['a'].error, /단계 캔버스 응답 꼴이 달라요/)
+  }
+  const { v, sync } = setup()
+  v.state.canvases['a'] = { cards: [card({})], edges: [{ from: 'c', to: 'c' }], width: 1, height: 1 } as unknown as StageCanvas
+  const ok = await sync.stages({ a: null })
+  assert.ok(ok['a'] && 'canvas' in ok['a'])
+})
+
+/** 127.0.0.1에 잠깐 띄우는 서버. body를 한 번에 보내도 받는 쪽은 여러 조각으로 나눠 받는다 */
+async function serve(body: string, run: (base: string) => Promise<void>): Promise<void> {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+    res.end(body)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const addr = server.address()
+  try {
+    await run(`http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`)
+  } finally {
+    server.closeAllConnections?.()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+}
+
+test('뷰어 응답은 글자 수가 아니라 바이트로 4MiB를 넘으면 받지 않는다', async () => {
+  // 한글 한 글자는 UTF-8로 3바이트라 글자 수로는 상한 안이어도 바이트로는 넘는다
+  const big = '가'.repeat(Math.floor(STAGE_MAX_BODY / 3) + 1)
+  assert.ok(big.length < STAGE_MAX_BODY)
+  await serve(big, async (base) => {
+    await assert.rejects(httpGet(base, '/api/view'), /너무 커요/)
+  })
+})
+
+test('조각 경계가 한글 가운데를 지나도 응답 글자가 그대로 온다', async () => {
+  // 받는 쪽 조각은 64KiB 단위라 3바이트 글자가 조각 사이에 걸친다
+  const text = '가나다'.repeat(100_000)
+  await serve(text, async (base) => {
+    const r = await httpGet(base, '/api/view')
+    assert.equal(r.status, 200)
+    assert.equal(r.body, text)
+  })
 })

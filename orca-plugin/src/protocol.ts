@@ -230,16 +230,23 @@ export type WorkerLive = {
 /** 터미널 상세의 단계 캔버스. hash는 결과 뷰어가 준 상세 해시이고 못 받았으면 오류 문장으로 지은 해시와 error가 온다 */
 export type StageResult = { hash: string; canvas: StageCanvas } | { hash: string; error: string }
 
+/** 오류 결과의 해시. 프레임과 워커가 같은 규약을 써야 같은 오류를 다시 그리지 않는다. 뷰어 해시는 !로 시작하지 않는다 */
+export const stageErrorHash = (error: string): string => `!${error}`
+
+/** stage.sync 한 번에 받는 주문 수. 넘기면 워커가 통째로 거절하므로 프레임도 이만큼만 보낸다 */
+export const STAGE_MAX_ORDERS = 24
+
 /**
  * 프레임이 펼친 주문마다 들고 있는 해시. 처음이면 null이다.
  * live가 false면 워커 터미널을 안 읽는다. 워커가 끝나 워크트리가 없을 수 있는 주문이다
  */
 export type StageSyncOrder = { id: string; stage: string | null; live: string | null | false }
 
-/** 해시가 바뀐 것만 싣는다. 둘 다 비면 프레임은 다시 그리지 않는다 */
+/** 해시가 바뀐 것만 싣는다. 둘 다 비면 프레임은 다시 그리지 않는다. 입력 꼴이 어긋나 통째로 거절했으면 error가 온다 */
 export type StageSyncResult = {
   stages: Record<string, StageResult>
   live: Record<string, { hash: string; live: WorkerLive }>
+  error?: string
 }
 
 export type OrderBrowseResult = { ok: true; url: string } | { ok: false; error: string }

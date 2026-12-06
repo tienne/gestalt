@@ -3,17 +3,19 @@
 // 프레임은 레포 코드를 못 불러 같은 자료를 다시 모을 수 없고 CLI를 1초마다 띄우면 프로세스 비용이 커서 이 길을 골랐다.
 // 갱신은 browse 화면과 같다. 스탬프가 같으면 뷰어가 204를 주고 바뀌었으면 상세 해시 표를 받아 해시가 바뀐 주문만 다시 받는다
 import { request } from 'node:http'
-import type { StageResult, StageSyncOrder } from './protocol'
-import type { StageCanvas } from './stage-canvas'
+import { STAGE_MAX_ORDERS, stageErrorHash, type StageResult, type StageSyncOrder } from './protocol'
+import { ROLE_BY_STATE, type StageCanvas } from './stage-canvas'
 
-/** 뷰어 한 번 묻기에 기다리는 시간. 넘기면 그 틱은 못 받은 것으로 친다 */
+/** 뷰어 한 번 묻기에 기다리는 시간. 연결부터 응답을 다 받을 때까지의 시한이고 넘기면 그번에는 못 받은 것으로 친다 */
 export const STAGE_FETCH_MS = 3000
-/** 뷰어 스탬프를 다시 묻는 최소 간격. 여러 프레임이 같은 틱에 물어도 한 번만 묻는다 */
+/** 뷰어 스탬프를 다시 묻는 최소 간격. 1초 안에 여러 프레임이 물어도 한 번만 묻는다 */
 export const STAGE_MIN_GAP_MS = 1000
 /** 뷰어 주소를 못 얻었을 때 다시 띄워 보기까지 기다리는 시간. 프레임이 1초마다 물어도 뷰어를 1초마다 띄우지 않는다 */
 export const STAGE_RETRY_MS = 10_000
-/** 한 번에 받는 주문 수 상한. 펼친 카드만 묻는데 이보다 많으면 프레임이 잘못 보낸 것이다 */
-export const STAGE_MAX_ORDERS = 24
+/** 못 받은 단계를 다시 묻기까지 기다리는 시간. 404나 오류가 난 주문을 1초마다 다시 묻지 않는다 */
+export const STAGE_MISS_MS = STAGE_MIN_GAP_MS * 5
+/** 받아 둔 단계 수 상한. 터미널 프레임과 폰 페이지가 함께 물어도 남게 한 번에 받는 주문 수의 두 배로 두고 넘치면 가장 오래 안 쓴 것부터 버린다 */
+export const STAGE_CACHE_MAX = STAGE_MAX_ORDERS * 2
 
 export type HttpReply = { status: number; body: string }
 export type HttpGet = (base: string, path: string) => Promise<HttpReply>
@@ -25,8 +27,8 @@ export type StageSyncDeps = {
   now?: () => number
 }
 
-/** 바깥 텍스트를 받는 자리라 크기를 막는다. 상세 하나가 이보다 크면 뷰어가 이상한 것이다 */
-const MAX_BODY = 4 * 1024 * 1024
+/** 바깥 텍스트를 받는 자리라 크기를 막는다. 상세 하나가 이보다 크면 뷰어가 이상한 것이다. 글자 수가 아니라 바이트로 센다 */
+export const STAGE_MAX_BODY = 4 * 1024 * 1024
 
 /** 127.0.0.1 뷰어에 GET 한 번. 주소가 127.0.0.1이 아니면 묻지 않는다 */
 export const httpGet: HttpGet = (base, path) =>
@@ -34,26 +36,34 @@ export const httpGet: HttpGet = (base, path) =>
     const m = /^http:\/\/127\.0\.0\.1:(\d{1,5})$/.exec(base)
     if (!m) return reject(new Error(`뷰어 주소 꼴이 아니에요: ${base}`))
     let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
     const fail = (error: Error) => {
       if (settled) return
       settled = true
+      clearTimeout(timer)
       req.destroy()
       reject(error)
     }
+    const encoder = new TextEncoder()
     const req = request({ host: '127.0.0.1', port: Number(m[1]), path, method: 'GET' }, (res) => {
       res.setEncoding('utf8')
       let body = ''
+      let bytes = 0
       res.on('data', (c) => {
+        if (settled) return
+        bytes += encoder.encode(c).length
+        if (bytes > STAGE_MAX_BODY) return fail(new Error('뷰어 응답이 너무 커요'))
         body += c
-        if (body.length > MAX_BODY) fail(new Error('뷰어 응답이 너무 커요'))
       })
       res.on('end', () => {
         if (settled) return
         settled = true
+        clearTimeout(timer)
         resolve({ status: res.statusCode ?? 0, body })
       })
     })
-    req.setTimeout(STAGE_FETCH_MS, () => fail(new Error('뷰어가 제때 답하지 않았어요')))
+    // 소켓이 쉬는 시간이 아니라 전체 시간을 잰다. 조금씩 흘려 보내는 응답도 시한 안에 끝나야 한다
+    timer = setTimeout(() => fail(new Error('뷰어가 제때 답하지 않았어요')), STAGE_FETCH_MS)
     req.on('error', fail)
     req.end()
   })
@@ -73,13 +83,66 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const NOT_KNOWN = '결과 뷰어가 이 주문을 아직 몰라요.'
 
 /** 오류도 해시를 가진다. 같은 오류가 이어지면 프레임에 다시 보내지 않는다 */
-const failed = (error: string): StageResult => ({ hash: `!${error}`, error })
+const failed = (error: string): StageResult => ({ hash: stageErrorHash(error), error })
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+const isState = (v: unknown) => typeof v === 'string' && Object.hasOwn(ROLE_BY_STATE, v)
+const optional = (v: unknown, ok: (o: Record<string, unknown>) => boolean) => v === undefined || (isObj(v) && ok(v))
+const STAGE_KINDS: ReadonlySet<unknown> = new Set(['interview', 'spec', 'execute', 'ship', 'skill', 'order'])
+
+/** 렌더러가 표에서 값을 찾거나 배열로 다루는 칸만 본다. 글자 칸은 렌더러가 이스케이프한다 */
+function isCard(v: unknown): boolean {
+  if (!isObj(v)) return false
+  return (
+    typeof v['id'] === 'string' &&
+    typeof v['name'] === 'string' &&
+    isState(v['state']) &&
+    STAGE_KINDS.has(v['kind']) &&
+    isNum(v['x']) &&
+    isNum(v['y']) &&
+    typeof v['active'] === 'boolean' &&
+    optional(v['qa'], (q) => q['items'] === null || Array.isArray(q['items'])) &&
+    optional(v['execute'], () => true) &&
+    optional(v['ship'], (s) => s['rounds'] === null || Array.isArray(s['rounds'])) &&
+    optional(
+      v['order'],
+      (o) =>
+        typeof o['id'] === 'string' &&
+        typeof o['href'] === 'string' &&
+        Array.isArray(o['steps']) &&
+        o['steps'].every((s) => isObj(s) && typeof s['name'] === 'string' && isState(s['state']))
+    )
+  )
+}
 
 function isCanvas(v: unknown): v is StageCanvas {
-  if (typeof v !== 'object' || v === null) return false
-  const c = v as Record<string, unknown>
-  return Array.isArray(c['cards']) && Array.isArray(c['edges']) && typeof c['width'] === 'number' && typeof c['height'] === 'number'
+  if (!isObj(v) || !isNum(v['width']) || !isNum(v['height'])) return false
+  const { cards, edges } = v
+  return (
+    Array.isArray(cards) &&
+    cards.every(isCard) &&
+    Array.isArray(edges) &&
+    edges.every((e) => isObj(e) && typeof e['from'] === 'string' && typeof e['to'] === 'string')
+  )
 }
+
+/** 뷰어 해시 표 응답. 꼴이 어긋나면 그 이유를 글로 돌려준다 */
+function readTable(text: string): { stamp: string; hashes: Record<string, string> } | string {
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch {
+    return 'JSON이 아니에요'
+  }
+  if (!isObj(body) || typeof body['stamp'] !== 'string' || !isObj(body['hashes'])) return '스탬프나 해시 표가 없어요'
+  const hashes: Record<string, string> = {}
+  for (const [id, h] of Object.entries(body['hashes'])) if (typeof h === 'string') hashes[id] = h
+  return { stamp: body['stamp'], hashes }
+}
+
+/** 받아 둔 단계. want는 받을 때의 표 해시이고 at은 받은 시각이다 */
+type Cached = { want: string; result: StageResult; at: number }
 
 export class StageSync {
   private stamp: string | null = null
@@ -88,10 +151,12 @@ export class StageSync {
   private checkedAt = Number.NEGATIVE_INFINITY
   private checking: Promise<void> | null = null
   private baseUrl: string | null = null
-  private baseFailedAt = Number.NEGATIVE_INFINITY
+  /** 뷰어를 다시 띄우지 않고 기다리는 중이면 그 시작 시각과 그때 오류 */
+  private held: { from: number; error: string } | null = null
   /** 누가 단계를 한 번이라도 물었는지. 묻기 전에는 해시 표만 보려고 뷰어를 띄우지 않는다 */
   private asked = false
-  private readonly cache = new Map<string, { hash: string; canvas: StageCanvas }>()
+  /** Map은 넣은 순서를 지키므로 쓸 때마다 다시 넣어 맨 앞을 가장 오래 안 쓴 것으로 둔다 */
+  private readonly cache = new Map<string, Cached>()
   private readonly fetching = new Map<string, Promise<StageResult>>()
 
   constructor(private readonly deps: StageSyncDeps) {}
@@ -100,7 +165,7 @@ export class StageSync {
     return (this.deps.now ?? Date.now)()
   }
 
-  private get get(): HttpGet {
+  private get http(): HttpGet {
     return this.deps.get ?? httpGet
   }
 
@@ -155,44 +220,55 @@ export class StageSync {
 
   private async checkNow(): Promise<void> {
     const base = await this.base()
-    if (typeof base !== 'string') {
+    if ('error' in base) {
       this.viewError = base.error
       return
     }
+    let r: HttpReply
     try {
       const since = this.stamp ? `?since=${encodeURIComponent(this.stamp)}` : ''
-      const r = await this.get(base, `/api/view${since}`)
-      if (r.status === 204) {
-        this.viewError = null
-        return
-      }
-      if (r.status !== 200) throw new Error(`뷰어가 ${r.status}로 답했어요`)
-      const body = JSON.parse(r.body) as { stamp?: unknown; hashes?: unknown }
-      if (typeof body.stamp !== 'string' || typeof body.hashes !== 'object' || body.hashes === null) throw new Error('뷰어 응답 꼴이 달라요')
-      const hashes: Record<string, string> = {}
-      for (const [id, h] of Object.entries(body.hashes as Record<string, unknown>)) if (typeof h === 'string') hashes[id] = h
-      this.stamp = body.stamp
-      this.hashes = hashes
-      this.viewError = null
-      for (const id of this.cache.keys()) if (!Object.hasOwn(hashes, id)) this.cache.delete(id)
+      r = await this.http(base.url, `/api/view${since}`)
     } catch (e) {
-      // 뷰어가 내려갔으면 다음에 주소부터 다시 받는다. 스탬프도 버려야 새 뷰어가 204를 잘못 주지 않는다
-      this.baseUrl = null
-      this.stamp = null
-      this.viewError = `결과 뷰어에 못 닿았어요. ${errorText(e)}`
+      return this.lose(base.fresh, `결과 뷰어에 못 닿았어요. ${errorText(e)}`)
     }
+    if (r.status === 204) {
+      this.viewError = null
+      return
+    }
+    const table = r.status === 200 ? readTable(r.body) : `뷰어가 ${r.status}로 답했어요`
+    if (typeof table === 'string') return this.lose(base.fresh, `결과 뷰어 응답을 못 읽었어요. ${table}`)
+    this.stamp = table.stamp
+    this.hashes = table.hashes
+    this.viewError = null
+    for (const id of this.cache.keys()) if (!Object.hasOwn(table.hashes, id)) this.cache.delete(id)
   }
 
-  private async base(): Promise<string | { error: string }> {
-    if (this.baseUrl) return this.baseUrl
-    const dt = this.now() - this.baseFailedAt
-    if (dt >= 0 && dt < STAGE_RETRY_MS && this.viewError) return { error: this.viewError }
+  /**
+   * 뷰어를 못 쓰게 됐다. 주소와 스탬프를 버려 다음에 새로 받는다. 스탬프를 남기면 새로 뜬 뷰어가 204를 잘못 줄 수 있다.
+   * 방금 받은 주소로도 실패했으면 다시 띄워도 같을 테니 STAGE_RETRY_MS 동안 기다린다
+   */
+  private lose(fresh: boolean, error: string): void {
+    this.baseUrl = null
+    this.stamp = null
+    this.viewError = error
+    if (fresh) this.held = { from: this.now(), error }
+  }
+
+  private async base(): Promise<{ url: string; fresh: boolean } | { error: string }> {
+    if (this.baseUrl) return { url: this.baseUrl, fresh: false }
+    if (this.held) {
+      const dt = this.now() - this.held.from
+      // 시계가 뒤로 가 차이가 음수면 기다리지 않고 다시 띄운다
+      if (dt >= 0 && dt < STAGE_RETRY_MS) return { error: this.held.error }
+      this.held = null
+    }
     try {
       this.baseUrl = await this.deps.base()
-      return this.baseUrl
+      return { url: this.baseUrl, fresh: true }
     } catch (e) {
-      this.baseFailedAt = this.now()
-      return { error: errorText(e) }
+      const error = errorText(e)
+      this.held = { from: this.now(), error }
+      return { error }
     }
   }
 
@@ -201,30 +277,53 @@ export class StageSync {
     if (!Object.hasOwn(this.hashes, id)) return failed(NOT_KNOWN)
     const hash = this.hashes[id]!
     const hit = this.cache.get(id)
-    if (hit?.hash === hash) return { hash, canvas: hit.canvas }
+    if (hit && this.usable(hit, hash)) {
+      this.cache.delete(id)
+      this.cache.set(id, hit)
+      return hit.result
+    }
     const key = `${id}\n${hash}`
     let p = this.fetching.get(key)
     if (!p) {
-      p = this.fetchStage(id).finally(() => this.fetching.delete(key))
+      p = this.fetchStage(id, hash).finally(() => this.fetching.delete(key))
       this.fetching.set(key, p)
     }
     return p
   }
 
-  private async fetchStage(id: string): Promise<StageResult> {
+  /**
+   * 받아 둔 캔버스의 해시가 표와 같으면 그대로 쓴다.
+   * 오류이거나 받는 사이 상세가 또 바뀌어 해시가 어긋난 결과는 표가 그대로인 동안 STAGE_MISS_MS만 쓰고 다시 묻는다
+   */
+  private usable(hit: Cached, hash: string): boolean {
+    if (!('error' in hit.result) && hit.result.hash === hash) return true
+    const dt = this.now() - hit.at
+    return hit.want === hash && dt >= 0 && dt < STAGE_MISS_MS
+  }
+
+  private async fetchStage(id: string, want: string): Promise<StageResult> {
     const base = this.baseUrl
     if (!base) return failed('결과 뷰어 주소를 몰라요.')
+    let result: StageResult
     try {
-      const r = await this.get(base, `/api/stage/${encodeURIComponent(id)}`)
-      if (r.status === 404) return failed(NOT_KNOWN)
-      if (r.status !== 200) throw new Error(`뷰어가 ${r.status}로 답했어요`)
-      const body = JSON.parse(r.body) as { hash?: unknown; canvas?: unknown }
-      if (typeof body.hash !== 'string' || !isCanvas(body.canvas)) throw new Error('단계 캔버스 응답 꼴이 달라요')
-      this.cache.set(id, { hash: body.hash, canvas: body.canvas })
-      return { hash: body.hash, canvas: body.canvas }
+      const r = await this.http(base, `/api/stage/${encodeURIComponent(id)}`)
+      if (r.status === 404) result = failed(NOT_KNOWN)
+      else if (r.status !== 200) throw new Error(`뷰어가 ${r.status}로 답했어요`)
+      else {
+        const body = JSON.parse(r.body) as unknown
+        if (!isObj(body) || typeof body['hash'] !== 'string' || !isCanvas(body['canvas'])) throw new Error('단계 캔버스 응답 꼴이 달라요')
+        result = { hash: body['hash'], canvas: body['canvas'] }
+      }
     } catch (e) {
-      return failed(`단계를 못 받았어요. ${errorText(e)}`)
+      result = failed(`단계를 못 받았어요. ${errorText(e)}`)
     }
+    this.cache.delete(id)
+    this.cache.set(id, { want, result, at: this.now() })
+    for (const old of this.cache.keys()) {
+      if (this.cache.size <= STAGE_CACHE_MAX) break
+      this.cache.delete(old)
+    }
+    return result
   }
 }
 
