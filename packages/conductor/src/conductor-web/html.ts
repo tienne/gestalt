@@ -54,19 +54,7 @@ export interface BrowseSnapshot {
  * 조각에 실린 바깥 글자의 script는 서버가 이스케이프해 태그로 나가지 않는다. 페이지 CSP의 script-src는 이 nonce 하나만 받는다.
  */
 export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseView): string {
-  return shell({
-    head: '',
-    scriptAttr: ` nonce="${nonce}"`,
-    bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(view.stamp)}"`,
-    search: `<input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
-  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`,
-    stateDir,
-    list: view.list,
-    unlinked: '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>',
-    home: '왼쪽에서 주문을 고르거나 위에서 검색하세요.',
-    templates: '',
-    scripts: liveScripts(),
-  });
+  return shell({ kind: 'live', nonce, stamp: view.stamp }, stateDir, view.list);
 }
 
 /**
@@ -76,36 +64,43 @@ export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseVi
  * nonce를 쓸 응답 헤더가 없어서 meta CSP가 인라인 스크립트를 해시로 하나씩 허락하고 바깥 연결은 막는다.
  */
 export function renderBrowseSnapshot(stateDir: string, snap: BrowseSnapshot): string {
-  const at = snapshotLabel(snap.at);
-  return shell({
-    head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
-    scriptAttr: '',
-    bodyAttrs: '',
-    search: `<span class="muted small snap" title="뽑은 뒤로는 갱신하지 않아요">${at}에 뽑은 파일</span>`,
+  return shell(
+    { kind: 'file', at: snap.at, templates: snap.details.join('') },
     stateDir,
-    list: snap.list,
-    unlinked: '',
-    home: '왼쪽에서 주문을 고르세요.',
-    templates: snap.details.join(''),
-    scripts: snapshotScripts(),
-  });
+    snap.list,
+  );
 }
 
-interface Shell {
-  head: string;
-  scriptAttr: string;
-  bodyAttrs: string;
-  search: string;
-  stateDir: string;
-  list: string;
-  unlinked: string;
-  home: string;
-  templates: string;
-  scripts: readonly string[];
-}
+type ShellMode =
+  | { kind: 'live'; nonce: string; stamp: string }
+  | { kind: 'file'; at: Date; templates: string };
 
-function shell(o: Shell): string {
-  const scripts = o.scripts.map((js) => `<script${o.scriptAttr}>${js}</script>`).join('\n');
+function shell(mode: ShellMode, stateDir: string, list: string): string {
+  const o =
+    mode.kind === 'live'
+      ? {
+          scriptAttr: ` nonce="${mode.nonce}"`,
+          head: '',
+          bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(mode.stamp)}"`,
+          search: `<input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`,
+          unlinked:
+            '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>',
+          home: '왼쪽에서 주문을 고르거나 위에서 검색하세요.',
+          templates: '',
+        }
+      : {
+          scriptAttr: '',
+          head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
+          bodyAttrs: '',
+          search: `<span class="muted small snap" title="뽑은 뒤로는 갱신하지 않아요">${snapshotLabel(mode.at)}에 뽑은 파일</span>`,
+          unlinked: '',
+          home: '왼쪽에서 주문을 고르세요.',
+          templates: mode.templates,
+        };
+  const scripts = pageScripts(mode.kind === 'live')
+    .map((js) => `<script${o.scriptAttr}>${js}</script>`)
+    .join('\n');
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -119,7 +114,7 @@ function shell(o: Shell): string {
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
   ${o.search}
-  <span class="muted small path" title="상태 저장소">${escapeHtml(o.stateDir)}</span>
+  <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
   ${graphThemePicker()}
 </header>
 <div class="layout">
@@ -140,7 +135,7 @@ function shell(o: Shell): string {
       <input id="f-text" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
-    <div id="orders" class="orders" data-mode="state">${o.list}</div>${o.unlinked}
+    <div id="orders" class="orders" data-mode="state">${list}</div>${o.unlinked}
   </aside>
   <main id="main" class="main" tabindex="-1"><p class="muted">${o.home}</p></main>
 </div>
@@ -834,25 +829,28 @@ refilter();
 onRoute();
 })();`;
 
-// SCRIPT가 위에서 정의된 뒤라야 묶을 수 있어서 맨 끝에 둔다
-function liveScripts(): readonly string[] {
-  return [BLICK_LIST_JS, SCRIPT, BLICK_CAMERA_JS, STAGE_CANVAS_JS, BLICK_LIVE_JS, THEME_SWITCH_JS];
-}
 // 파일에는 갱신 스크립트를 싣지 않는다. 물을 서버가 없다
-function snapshotScripts(): readonly string[] {
-  return liveScripts().filter((js) => js !== BLICK_LIVE_JS);
+function pageScripts(live: boolean): readonly string[] {
+  return [
+    BLICK_LIST_JS,
+    SCRIPT,
+    BLICK_CAMERA_JS,
+    STAGE_CANVAS_JS,
+    ...(live ? [BLICK_LIVE_JS] : []),
+    THEME_SWITCH_JS,
+  ];
 }
 const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
-let csp: string | undefined;
+let snapshotCspCache: string | undefined;
 function snapshotCsp(): string {
-  csp ??= [
+  snapshotCspCache ??= [
     "default-src 'none'",
     "style-src 'unsafe-inline'",
-    `script-src ${[THEME_BOOT_JS, ...snapshotScripts()].map((js) => `'sha256-${sha256(js)}'`).join(' ')}`,
+    `script-src ${[THEME_BOOT_JS, ...pageScripts(false)].map((js) => `'sha256-${sha256(js)}'`).join(' ')}`,
     "connect-src 'none'",
     'img-src data:',
     "base-uri 'none'",
     "form-action 'none'",
   ].join('; ');
-  return csp;
+  return snapshotCspCache;
 }
