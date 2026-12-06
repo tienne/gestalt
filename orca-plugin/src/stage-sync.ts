@@ -96,10 +96,13 @@ const STAGE_KINDS: Record<StageKind, true> = { interview: true, spec: true, exec
 const CI_STATES: Record<CiState, true> = { passed: true, failed: true, pending: true, none: true }
 const VERDICTS: Record<ShipVerdict, true> = { approve: true, request_changes: true, comment: true }
 
-/** CI와 리뷰 판정은 비어 있으면 렌더러가 '모름'과 '판정 전'으로 그리고 값이 있으면 표에서 꺼낸다 */
+/**
+ * CI와 리뷰 판정은 null이면 '모름'과 '판정 전'이고 값이 있으면 표에서 꺼낸다.
+ * 빈 글자나 칸 없음은 받지 않는다. 캔버스는 그걸 '판정 전'으로 그리고 세로 타임라인과 폰 띠는 null만 판정 전으로 세서 두 화면 숫자가 갈린다
+ */
 const isShip = (s: Record<string, unknown>) =>
-  (!s['ci'] || isKey(CI_STATES, s['ci'])) &&
-  (s['rounds'] === null || (Array.isArray(s['rounds']) && s['rounds'].every((r) => isObj(r) && (!r['verdict'] || isKey(VERDICTS, r['verdict'])))))
+  (s['ci'] === null || isKey(CI_STATES, s['ci'])) &&
+  (s['rounds'] === null || (Array.isArray(s['rounds']) && s['rounds'].every((r) => isObj(r) && (r['verdict'] === null || isKey(VERDICTS, r['verdict'])))))
 
 /** 렌더러가 표에서 값을 찾거나 배열로 다루는 칸만 본다. 글자 칸은 렌더러가 이스케이프한다 */
 function isCard(v: unknown): boolean {

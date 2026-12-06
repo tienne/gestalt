@@ -373,7 +373,12 @@ test('표에 없는 상태나 종류, CI, 리뷰 판정이 든 캔버스는 그�
     ship({ ci: 'skipped' }),
     ship({ ci: 'constructor' }),
     ship({ rounds: [{ round: 1, verdict: 'dismissed', comments: 0 }] }),
-    ship({ rounds: [null] })
+    ship({ rounds: [null] }),
+    // 빈 값은 null만 받는다. 칸이 없거나 빈 글자면 캔버스와 타임라인이 판정 전인지를 다르게 센다
+    ship({ ci: undefined }),
+    ship({ ci: '' }),
+    ship({ rounds: [{ round: 1, comments: 0 }] }),
+    ship({ rounds: [{ round: 1, verdict: '', comments: 0 }] })
   ]) {
     const { v, sync } = setup()
     v.state.canvases['a'] = { cards: [card(bad)], edges: [], width: 1, height: 1 } as unknown as StageCanvas
