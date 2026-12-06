@@ -32,15 +32,16 @@ function orderLine(o: OrderView, gates: number, now: number, depth: number): str
   return `<div class="order tone-${tone}${kind}">
 <div class="order-title"><span class="dot"></span><span>${esc(o.title || o.id)}</span></div>
 <div class="meta">${pill(status, tone)}${meta.map((m) => `<span class="m">${m}</span>`).join('')}</div>
-${isTerminal(o.status) ? '' : stripBox(o.id)}</div>`
+${isTerminal(o.status) ? '' : stripBox(o.id, o.title)}</div>`
 }
 
 /**
  * 단계 띠 자리. 띠는 펼칠 때와 해시가 바뀔 때만 ?stage=<id>로 따로 받는다.
  * 목록 갱신이 1초마다 돌아도 띠를 매번 다시 그리지 않으려는 것이다
  */
-function stripBox(id: string): string {
-  return `<details class="strip-box" data-key="${esc(`stage:${id}`)}" data-stage="${esc(id)}"><summary>단계</summary><div data-strip>펼치면 불러와요</div></details>`
+function stripBox(id: string, title: string): string {
+  // 주문마다 '단계' 칸이 하나씩 있어서 화면 읽기 프로그램이 칸을 가를 수 있게 주문 제목을 이름에 붙인다
+  return `<details class="strip-box" data-key="${esc(`stage:${id}`)}" data-stage="${esc(id)}"><summary aria-label="${esc(`단계, ${title || id}`)}">단계</summary><div data-strip aria-live="polite">펼치면 불러와요</div></details>`
 }
 
 /** 목록에 단계 띠 자리를 둔 주문. 서버가 이 주문들의 상세 해시로 스탬프를 만든다 */
@@ -277,6 +278,7 @@ body.offline #offline { display: inline-flex; }
 .strip-box { margin: 8px 0 0 17px; }
 .strip-box > summary { display: inline-flex; gap: 6px; font-size: 12px; color: var(--ink-subtle); cursor: pointer; list-style: none; }
 .strip-box > summary::-webkit-details-marker { display: none; }
+.strip-box > summary:focus-visible { outline: 2px solid var(--ink-muted); outline-offset: 2px; border-radius: 4px; }
 .strip-box > summary::after { content: '펼치기'; color: var(--ink-3); }
 .strip-box[open] > summary::after { content: '접기'; }
 .strip-box [data-strip] { margin-top: 6px; font-size: 12px; color: var(--ink-subtle); }
@@ -312,7 +314,8 @@ export const SCRIPT = `
     for (const b of main.querySelectorAll('details[data-stage]')) {
       if (b.dataset.stage !== id || !b.open) continue;
       const slot = b.querySelector('[data-strip]');
-      if (slot) slot.innerHTML = html;
+      // 같은 띠를 다시 넣으면 화면 읽기 프로그램이 같은 내용을 또 읽는다
+      if (slot && slot.shown !== html) { slot.innerHTML = html; slot.shown = html; }
     }
   }
   async function fill(box) {
@@ -344,11 +347,29 @@ export const SCRIPT = `
       hashes = data.hashes || {};
       const open = new Map();
       for (const d of main.querySelectorAll('details[data-key]')) open.set(d.dataset.key, d.open);
+      const a = document.activeElement;
+      const focusKey = a && a.tagName === 'SUMMARY' && main.contains(a) ? a.parentElement.dataset.key : null;
       const y = window.scrollY;
-      main.innerHTML = data.list;
-      for (const d of main.querySelectorAll('details[data-key]')) if (open.has(d.dataset.key)) d.open = open.get(d.dataset.key);
+      // 펼침과 받아 둔 띠는 붙이기 전에 채운다. 붙인 뒤에 채우면 목록이 바뀔 때마다 띠 칸이 바뀐 것으로 읽혀 화면 읽기 프로그램이 띠를 다시 읽는다
+      const tpl = document.createElement('template');
+      tpl.innerHTML = data.list;
+      for (const d of tpl.content.querySelectorAll('details[data-key]')) if (open.has(d.dataset.key)) d.open = open.get(d.dataset.key);
+      for (const d of tpl.content.querySelectorAll('details[data-stage]')) {
+        const hit = d.open && strips.get(d.dataset.stage);
+        const slot = d.querySelector('[data-strip]');
+        if (hit && slot) { slot.innerHTML = hit.html; slot.shown = hit.html; }
+      }
+      main.replaceChildren(tpl.content);
       for (const d of main.querySelectorAll('details[data-stage]')) if (d.open) fill(d);
       window.scrollTo(0, y);
+      // 갈아 끼우면 초점이 몸통으로 빠진다. 펼침 칸 머리에 있던 초점은 같은 칸 머리로 되돌린다
+      if (focusKey) {
+        for (const d of main.querySelectorAll('details[data-key]')) {
+          if (d.dataset.key !== focusKey) continue;
+          const head = d.querySelector('summary');
+          if (head) head.focus({ preventScroll: true });
+        }
+      }
       document.body.classList.remove('offline');
     } catch { document.body.classList.add('offline'); } finally { busy = false; }
   }

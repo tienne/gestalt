@@ -310,7 +310,7 @@ test('두 페이지 모두 쓰는 CSS 변수를 페이지 안에서 정의하고
 test('진행 중인 주문에만 단계 띠 자리를 두고 띠는 펼칠 때 따로 받는다', () => {
   const v = view({ orders: [order('ord-a'), order('ord-b', { status: 'done' })] })
   const html = mobileFragment(v, NOW)
-  has(html, '<details class="strip-box" data-key="stage:ord-a" data-stage="ord-a"><summary>단계</summary>')
+  has(html, '<details class="strip-box" data-key="stage:ord-a" data-stage="ord-a"><summary aria-label="단계, ord-a">단계</summary><div data-strip aria-live="polite">')
   lacks(html, 'data-stage="ord-b"')
   assert.deepEqual(stripOrderIds(v), ['ord-a'])
   assert.deepEqual(stripOrderIds(view({ state: 'missing', orders: [order('ord-a')] })), [])
@@ -341,6 +341,8 @@ test('갱신은 1초마다 since로 묻고 10초 통째 갱신은 걷었다', ()
   has(SCRIPT, "res.headers.get('x-stage-hash')")
   has(SCRIPT, "addEventListener('toggle'")
   has(SCRIPT, 'window.scrollTo(0, y)')
+  has(SCRIPT, 'main.replaceChildren(tpl.content)')
+  has(SCRIPT, 'head.focus({ preventScroll: true })')
   for (const html of [mobilePage('', 'st'), terminalPage('', 'st')]) has(html, 'data-stamp="st"')
 })
 
