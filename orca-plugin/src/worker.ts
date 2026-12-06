@@ -25,6 +25,7 @@ import type {
   WorkerLive,
   WorkerOpenResult
 } from './protocol'
+import { STAGE_MAX_ORDERS } from './protocol'
 import {
   diffGates,
   emptyView,
@@ -89,6 +90,8 @@ export function pickAgent(agents: readonly AgentRow[]): AgentRow | undefined {
 }
 
 /** 터미널에서 읽는 줄 수. 끝의 빈 줄을 걷고 나면 TAIL_SHOW줄만 보여 준다 */
+/** 워커 터미널 읽기를 합치는 시간. 프레임이 1초마다 묻는 주기와 맞춘다 */
+const LIVE_MEMO_MS = 1000
 const TAIL_READ = 80
 const TAIL_SHOW = 24
 const LINE_MAX = 400
@@ -623,13 +626,14 @@ class Conductor {
   async stageSync(input: unknown): Promise<StageSyncResult> {
     const out: StageSyncResult = { stages: {}, live: {} }
     const orders = parseStageOrders(input, isSafeId)
-    if (!orders || orders.length === 0) return out
+    if (!orders) return { ...out, error: `단계 요청 꼴이 아니에요. 주문은 한 번에 ${STAGE_MAX_ORDERS}개까지 받아요.` }
+    if (orders.length === 0) return out
     const lives = Promise.all(
       orders.map(async (o) => {
         if (o.live === false) return
         let live: WorkerLive
         try {
-          live = await this.workerDetail(o.id)
+          live = await this.liveOf(o.id)
         } catch (e) {
           live = { found: true, error: `워커에 못 닿았어요. ${message(e)}` }
         }
@@ -640,6 +644,24 @@ class Conductor {
     out.stages = await this.stageSource.stages(Object.fromEntries(orders.map((o) => [o.id, o.stage])))
     await lives
     return out
+  }
+
+  /** 주문별 워커 터미널 읽기. 터미널 상세가 여럿 열려 같은 주문을 1초 안에 물어도 호스트에는 한 번만 묻는다 */
+  private readonly lives = new Map<string, { at: number; live: Promise<WorkerLive> }>()
+
+  private liveOf(id: string): Promise<WorkerLive> {
+    const now = Date.now()
+    const fresh = (at: number) => now - at >= 0 && now - at < LIVE_MEMO_MS
+    const hit = this.lives.get(id)
+    if (hit && fresh(hit.at)) return hit.live
+    for (const [k, v] of this.lives) if (!fresh(v.at)) this.lives.delete(k)
+    const entry = { at: now, live: this.workerDetail(id) }
+    this.lives.set(id, entry)
+    // 실패는 남기지 않는다. 다음 물음에서 바로 다시 읽는다
+    entry.live.catch(() => {
+      if (this.lives.get(id) === entry) this.lives.delete(id)
+    })
+    return entry.live
   }
 
   private readonly stageSource = new StageSync({

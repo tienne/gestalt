@@ -28,8 +28,11 @@ export type TerminalMarkupOptions = {
   /** 펼친 카드에 붙일 워커 터미널. interactive일 때만 그린다 */
   live?: Readonly<Record<string, WorkerLive | 'loading'>>
   /** 펼친 카드에 붙일 단계 캔버스. interactive일 때만 그린다. 폰 페이지는 단계 띠만 싣는다 */
-  stages?: Readonly<Record<string, StageResult | 'loading'>>
+  stages?: Readonly<Record<string, ShownStage | 'loading'>>
 }
+
+/** 프레임이 들고 있는 단계. 워커에 못 닿으면 받아 둔 캔버스에 stale로 오류 문구를 얹는다 */
+export type ShownStage = StageResult & { stale?: string }
 
 type Part = string | false | null | undefined
 const join = (...parts: Part[]) => parts.filter(Boolean).join('')
@@ -219,14 +222,14 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
  * 터미널에는 이미 깜박이는 표시가 있어서 카드 스피너는 끈다. 아직 안 물어본 주문은 칸을 안 그린다.
  * 사이드바 폭에서는 CSS가 캔버스를 숨기고 같은 자료로 그린 세로 타임라인을 보인다
  */
-function stageBlock(id: string, s: StageResult | 'loading' | undefined): string {
+function stageBlock(id: string, s: ShownStage | 'loading' | undefined): string {
   if (s === undefined) return ''
   const body =
     s === 'loading'
       ? div('muted', '단계를 불러오는 중이에요')
       : 'error' in s
         ? div('muted', esc(s.error))
-        : renderStageCanvas(s.canvas, { spinner: false }) + renderStageLine(s.canvas)
+        : (s.stale ? div('muted', esc(s.stale)) : '') + renderStageCanvas(s.canvas, { spinner: false }) + renderStageLine(s.canvas)
   return `<div class="stage" data-stage-order="${esc(id)}">${body}</div>`
 }
 

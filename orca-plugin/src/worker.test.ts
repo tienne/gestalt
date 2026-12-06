@@ -728,7 +728,10 @@ test('stage.sync는 뷰어에서 단계를 받고 프레임이 든 해시와 같
     const again = await worker.request('stage.sync', { orders: [{ id: 'ord-a', stage: 'ha', live: live.hash }] })
     assert.deepEqual(again, { stages: {}, live: {} })
     assert.equal(browseCalls(s).length, 1)
-    assert.deepEqual(await worker.request('stage.sync', { orders: [{ id: '--all', stage: null, live: false }] }), { stages: {}, live: {} })
+    // 꼴이 어긋난 요청은 빈 결과가 아니라 오류로 돌려줘야 프레임이 불러오는 중 표시를 푼다
+    const rejected = await worker.request('stage.sync', { orders: [{ id: '--all', stage: null, live: false }] })
+    assert.deepEqual([rejected.stages, rejected.live], [{}, {}])
+    assert.match(rejected.error ?? '', /24개까지/)
 
     const http = readFileSync(join(s.dir, 'fake-http.jsonl'), 'utf8')
       .split('\n')
@@ -740,6 +743,19 @@ test('stage.sync는 뷰어에서 단계를 받고 프레임이 든 해시와 같
       assert.match(r.url, /^\/api\/(view|stage\/)/)
       assert.match(r.host, /^127\.0\.0\.1:\d+$/)
     }
+  })
+})
+
+test('stage.sync는 여러 프레임이 같은 주문을 한꺼번에 물어도 워커 터미널을 한 번만 읽는다', async () => {
+  const s = store(STATUS)
+  writeFileSync(join(s.dir, 'fake-stage.json'), JSON.stringify({ stamp: 't1', orders: {} }))
+  const h = liveHost(s.dir, { 'agents.list': AGENTS, 'terminal.read': { lines: ['line 1'], truncated: false } })
+  await run(s, h, async (worker) => {
+    await worker.request('conductor.refresh')
+    const ask = () => worker.request('stage.sync', { orders: [{ id: 'ord-a', stage: null, live: null }] })
+    const [a, b] = await Promise.all([ask(), ask()])
+    assert.deepEqual(a.live, b.live)
+    assert.equal(h.callsOf('terminal.read').length, 1)
   })
 })
 

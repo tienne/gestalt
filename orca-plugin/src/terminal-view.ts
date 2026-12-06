@@ -1,8 +1,8 @@
 // 에디터 탭과 사이드바 패널의 컨덕터 터미널. 마크업은 terminal-markup이 문자열로 만들고 여기는 띄우기와 클릭만 맡는다.
 // 폭에 따른 차이는 TERMINAL_STYLE의 미디어 쿼리에만 있다.
-import type { ConductorView, StageResult, WorkerLive } from './protocol'
+import { STAGE_MAX_ORDERS, stageErrorHash, type ConductorView, type WorkerLive } from './protocol'
 import { StageCamera } from './stage-camera'
-import { TERMINAL_STYLE, terminalMarkup } from './terminal-markup'
+import { TERMINAL_STYLE, terminalMarkup, type ShownStage } from './terminal-markup'
 import { canReachWorker, terminalModel } from './terminal-model'
 
 /**
@@ -23,7 +23,7 @@ type State = {
   /** 펼쳐 둔 대기, 끝남 칸. 다시 그릴 때마다 접히지 않게 기억한다 */
   lanes: Set<string>
   live: Record<string, WorkerLive | 'loading'>
-  stages: Record<string, StageResult | 'loading'>
+  stages: Record<string, ShownStage | 'loading'>
 }
 const state: State = { view: null, loadError: null, openError: null, openNote: null, viewerNote: null, open: new Set(), lanes: new Set(), live: {}, stages: {} }
 /** 프레임이 들고 있는 해시. 워커는 이것과 같은 것은 빼고 준다 */
@@ -269,9 +269,32 @@ async function syncOpen(): Promise<void> {
   }
   syncing = true
   let changed = false
+  // 같은 오류가 이어지면 해시가 같아 다시 그리지 않는다
+  const fail = (ids: Iterable<string>, error: string) => {
+    const hash = stageErrorHash(error)
+    for (const id of ids) {
+      if (stageHash.get(id) !== hash) {
+        // 받아 둔 캔버스는 지우지 않고 오류 줄만 얹는다. 워커가 잠깐 끊겨도 보던 단계가 사라지지 않는다
+        const prev = state.stages[id]
+        state.stages[id] = prev && prev !== 'loading' && 'canvas' in prev ? { ...prev, hash, stale: error } : { hash, error }
+        stageHash.set(id, hash)
+        changed = true
+      }
+      if (hasLiveWorker(id) && liveHash.get(id) !== hash) {
+        state.live[id] = { found: true, error }
+        liveHash.set(id, hash)
+        changed = true
+      }
+    }
+  }
   try {
-    const orders = Array.from(state.open, (id) => ({ id, stage: stageHash.get(id) ?? null, live: hasLiveWorker(id) ? (liveHash.get(id) ?? null) : (false as const) }))
+    // 워커는 상한을 넘는 요청을 통째로 거절한다. 넘는 주문은 묻지 않고 접으라고 알린다
+    const open = Array.from(state.open)
+    fail(open.slice(STAGE_MAX_ORDERS), `한 번에 ${STAGE_MAX_ORDERS}개까지만 그려요. 다른 주문을 접으면 보여요.`)
+    const sent = open.slice(0, STAGE_MAX_ORDERS)
+    const orders = sent.map((id) => ({ id, stage: stageHash.get(id) ?? null, live: hasLiveWorker(id) ? (liveHash.get(id) ?? null) : (false as const) }))
     const out = await orca.plugin.request('stage.sync', { orders })
+    if (out.error) fail(sent.filter((id) => state.open.has(id)), out.error)
     for (const [id, got] of Object.entries(out.stages)) {
       if (!state.open.has(id)) continue
       state.stages[id] = got
@@ -285,21 +308,7 @@ async function syncOpen(): Promise<void> {
       changed = true
     }
   } catch (e) {
-    // 같은 오류가 이어지면 해시가 같아 다시 그리지 않는다
-    const error = `워커에 못 닿았어요. ${errorText(e)}`
-    const hash = `!${error}`
-    for (const id of state.open) {
-      if (stageHash.get(id) !== hash) {
-        state.stages[id] = { hash, error }
-        stageHash.set(id, hash)
-        changed = true
-      }
-      if (hasLiveWorker(id) && liveHash.get(id) !== hash) {
-        state.live[id] = { found: true, error }
-        liveHash.set(id, hash)
-        changed = true
-      }
-    }
+    fail(state.open, `워커에 못 닿았어요. ${errorText(e)}`)
   } finally {
     syncing = false
   }
