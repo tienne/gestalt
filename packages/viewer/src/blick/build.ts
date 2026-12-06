@@ -67,8 +67,8 @@ export function snapshotBlick(opts: BlickBuildOptions = {}): BlickSnapshot {
  * file://에서 누른 이동은 cross-site라 컨덕터 browse 서버가 403으로 막는다
  */
 export function buildBlickHtml(opts: Omit<BlickBuildOptions, 'orderLinks'> = {}): string {
-  const { orderLinks: _links, ...rest } = opts as BlickBuildOptions;
-  const snap = snapshotBlick(rest);
+  // 타입이 막아도 캐스트로 들어온 링크까지 여기서 걷어 낸다
+  const snap = snapshotBlick({ ...opts, orderLinks: undefined });
   return renderBlickPage(snap.list, {
     details: buildBlickDetails(snap.data, snap.list),
     ...(snap.missingDb ? { missingDb: snap.missingDb } : {}),
