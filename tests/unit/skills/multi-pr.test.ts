@@ -89,17 +89,30 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(section(raw, '4단계')).toContain('--base-branch');
   });
 
-  it('dispatch가 PR 하나 크기의 태스크를 handoff로 보내 PR마다 새 세션을 띄운다', () => {
+  it('dispatch가 PR 여러 개로 나뉜 계획을 PR 단위 묶음으로 handoff에 넘겨 PR마다 새 세션을 띄운다', () => {
     const raw = read(DISPATCH);
+    expect(section(raw, '1단계')).toContain('개수로 거르지 않고 2단계로 간다');
     const route = section(raw, '2단계');
-    expect(route).toContain('### PR 하나 크기의 태스크는 handoff로 보낸다');
-    expect(route).toContain('`worker_done`');
+    expect(route).toContain('### PR 여러 개로 나뉜 계획은 PR마다 handoff로 보낸다');
+    expect(route).toContain('PR 단위 묶음으로 나눠 넘긴다');
+    expect(route).toContain('워커는 `execute_task`를 내지 않는다');
     expect(route).toContain('noCodeChange: true');
-    expect(section(raw, '3단계')).toContain('인계 문서');
-    expect(raw).toContain('### PR 하나 크기의 태스크는 태스크마다 새 세션');
+    const brief = section(raw, '3단계');
+    expect(brief).toContain('이 브리핑으로 넣지 않는다');
+    expect(brief).toContain('앞 PR이 남긴 인계 문서의 경로');
+    expect(brief).toContain('워커가 아니라 코디네이터가 낸다');
+    const next = section(raw, '5단계');
+    expect(next).toContain('### PR 여러 개로 나뉜 계획은 PR마다 새 세션');
+    expect(next).toContain('다시 handoff로 보내');
     const doNot = section(raw, 'Do-NOT');
     expect(doNot).toContain('같은 워크트리 터미널에 뿌리지 않는다');
     expect(doNot).toContain('끝난 워커 터미널에 이어 넣지 않는다');
+    const errors = section(raw, '에러 처리');
+    expect(errors).toContain('PR 단위 묶음으로 나눠');
+    expect(errors).toContain('handoff의 PR 여러 개 경로');
+    const report = section(raw, '완료 보고');
+    expect(report).toContain('PR마다 URL과 브랜치, 인계 문서 경로');
+    expect(report).toContain('그 묶음에 넣은 태스크');
   });
 
   it('공용 문서가 인계 문서에 적을 것을 정한다', () => {
