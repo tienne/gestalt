@@ -44,6 +44,9 @@ interface Sources {
   all: string;
 }
 
+/** 비워 두면 여기서부터 빈 포트를 찾는다. Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다 */
+export const DEFAULT_BROWSE_PORT = 7894;
+
 const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
 const WORK_PATH = /^\/api\/orders\/([^/]+)\/work$/;
@@ -80,6 +83,8 @@ export interface WebServerOptions extends LoadOptions {
   eventsDb?: string;
   /** 레포의 로컬 PR 리뷰 라운드를 읽는 자리. conductor는 local-pr를 못 불러서 앱이 넣어 준다 */
   reviewRounds?: ReviewRoundsReader;
+  /** 실행 카드의 세션 링크가 갈 Blick 화면 주소(`http://127.0.0.1:<포트>/`). 비우면 링크 없이 세션 id만 적는다 */
+  blickBase?: string;
 }
 
 /** 마지막으로 저장소를 읽어 모은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
@@ -316,6 +321,7 @@ export class ConductorWebServer {
       rounds: reader && reviewRoot && branch ? reader.rounds(reviewRoot, branch) : null,
       children,
       ...(repoRoot ? { repoRoot } : {}),
+      ...(this.opts.blickBase ? { blickBase: this.opts.blickBase } : {}),
     });
   }
 
