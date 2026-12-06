@@ -458,11 +458,17 @@ export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoun
     const hit = worktreeDbs.get(root);
     if (hit && worktreeKey(root, hit.gitdir) === hit.key) return hit.db;
     worktreeDbs.delete(root);
+    const first = worktreeGit(root);
+    if (!first) return null;
+    // 키는 gitdir을 알아야 구한다. 키를 구한 뒤 다시 검증한 결과만 기억해야 검증과 키 사이에 바뀐 상태를
+    // 바뀐 뒤의 키로 남기지 않는다
+    const key = worktreeKey(root, first.gitdir);
     const wt = worktreeGit(root);
     if (!wt) return null;
     const db = reviewsDbAt(wt.common);
-    const key = worktreeKey(root, wt.gitdir);
-    if (key) worktreeDbs.set(root, { key, gitdir: wt.gitdir, db });
+    if (key && wt.gitdir === first.gitdir && wt.common === first.common) {
+      worktreeDbs.set(root, { key, gitdir: wt.gitdir, db });
+    }
     return db;
   };
   const dbOf = (root: string): string | null => {
