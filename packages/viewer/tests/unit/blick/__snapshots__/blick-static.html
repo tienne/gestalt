@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-mAv5QJd6A9whRl9ItSTcXBCurbYmyASO7OTQUnGxKMI='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-ChnjzosX/j/jZvuoNxFto1sYnIz0z+rqGBv6kS2nad8='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
   function ch(c){return [1,3,5].map(function(o){return parseInt(c.slice(o,o+2),16);});}
   function lin(v){var l=v/255;return l<=0.04045?l/12.92:Math.pow((l+0.055)/1.055,2.4);}
   function lum(c){var w=[0.2126,0.7152,0.0722];return ch(c).map(lin).reduce(function(t,v,i){return t+v*w[i];},0);}
@@ -381,7 +381,8 @@ function paint(id,refresh,focusBack,res){
   view.textContent='';
   if(tpl)view.appendChild(tpl.content.cloneNode(true));
   else if(res==='error')notice(view,'상세를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요','blick-detail-error');
-  else notice(view,'이 세션을 찾을 수 없어요: '+id,'blick-detail-missing');
+  // --all 힌트는 레포로 좁힌 서버 화면(body[data-blick-scoped])에만 붙인다. 전부 띄운 화면은 다시 띄워도 더 보일 게 없고 정적 파일에는 컨덕터 링크가 없어 다른 레포 세션으로 올 일이 없다
+  else notice(view,'이 세션을 찾을 수 없어요: '+id+(document.body.hasAttribute('data-blick-scoped')?'. 다른 레포 세션이면 gestalt blick --all로 띄워야 보여요':''),'blick-detail-missing');
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
   var staged=T.stages[id]||{},stages=view.querySelectorAll('[data-stage]');
@@ -595,4 +596,17 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)T.po
 setTimeout(tick,1000);
 // 주소에 #s/<id>를 달고 들어오면 라우팅이 이 스크립트보다 먼저 돌아 template 없이 그려 둔 상세를 받아 와 다시 그린다
 if(T.current&&T.staleDetail(T.current))T.showDetail(T.current,false,true);
+})();
+(function(){
+if(window.__gestaltOrderLinkHost)return;window.__gestaltOrderLinkHost=true;
+var LOOP={'127.0.0.1':true,'localhost':true};
+function align(e){
+  var t=e.target;if(!t||!t.closest)return;
+  var a=t.closest('a.blick-order-link');if(!a)return;
+  var h=location.hostname;
+  if(LOOP[h]!==true||LOOP[a.hostname]!==true||a.hostname===h)return;
+  a.hostname=h;
+}
+var KINDS=['pointerover','focusin','click','auxclick','contextmenu'];
+for(var i=0;i<KINDS.length;i++)document.addEventListener(KINDS[i],align,true);
 })();</script></body></html>

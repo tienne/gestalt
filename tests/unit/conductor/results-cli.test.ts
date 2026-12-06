@@ -395,6 +395,16 @@ describe('browse 인자 검증', () => {
     }
   });
 
+  it('잘못된 --blick-port는 안내하고 exit 1', async () => {
+    const { dir } = fixture();
+    for (const blickPort of ['abc', '0', '65536']) {
+      await expect(
+        conductorBrowseCommand({ stateDir: dir, port: '0', blickPort, open: false }),
+      ).rejects.toThrow('exit 1');
+      expect(err.at(-1)).toContain('--blick-port는');
+    }
+  });
+
   it('없는 저장소는 서버를 띄우지 않고 exit 1', async () => {
     const missing = join('.gestalt-test', 'conductor-없는경로-browse');
     await expect(
@@ -417,6 +427,14 @@ describe('browse --out', () => {
     expect(html).toContain(`<template data-detail="${A}"`);
     expect(html).toContain('<body>');
     expect(snapshotTree(dir)).toEqual(before);
+  });
+
+  it('파일에는 Blick 링크를 싣지 않아서 --blick-port를 무시한다고 알린다', async () => {
+    const { dir } = fixture();
+    const file = join(outsideDir(), 'browse.html');
+    await conductorBrowseCommand({ stateDir: dir, out: file, blickPort: 'abc' });
+    expect(out).toEqual([file]);
+    expect(err).toEqual(['--out에는 --blick-port를 쓰지 않아요. 무시하고 파일만 뽑아요.']);
   });
 
   it('있던 파일 위에 다시 뽑으면 내용을 바꾸고 나만 읽게 둔다', async () => {

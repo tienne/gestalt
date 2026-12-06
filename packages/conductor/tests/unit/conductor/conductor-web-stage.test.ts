@@ -247,6 +247,37 @@ describe('단일 주문 단계 캔버스', () => {
     );
   });
 
+  it('Blick 주소를 받으면 실행 카드가 찾은 세션의 Blick 상세 주소를 싣는다', () => {
+    const exec = (over: Partial<StageInput>) =>
+      buildOrderStage(
+        input(order({ id: 'ord-1', status: 'running' }), {
+          sessions: sessions({ executes: [execute({ sessionId: 'ex 1/a' })] }),
+          ...over,
+        }),
+      ).canvas.cards.find((c) => c.kind === 'execute')!.execute!;
+    expect(exec({ blickBase: 'http://127.0.0.1:7931/' }).href).toBe(
+      'http://127.0.0.1:7931/#s/ex%201%2Fa',
+    );
+    expect(exec({}).href).toBeUndefined();
+    // 주소로 못 읽는 값이면 링크 없이 세션 id만 둔다
+    expect(exec({ blickBase: 'not a url' })).toMatchObject({ sessionId: 'ex 1/a' });
+    expect(exec({ blickBase: 'not a url' }).href).toBeUndefined();
+  });
+
+  it('세션을 못 찾은 실행 카드는 Blick 주소가 있어도 링크 없이 모름이다', () => {
+    const v = buildOrderStage(
+      input(order({ id: 'ord-1', status: 'running' }), {
+        sessions: sessions({ executes: [], interviews: [] }),
+        blickBase: 'http://127.0.0.1:7931/',
+      }),
+    );
+    expect(v.canvas.cards.find((c) => c.kind === 'execute')!.execute).toEqual({
+      sessionId: null,
+      done: null,
+      total: null,
+    });
+  });
+
   it('텍스트로 만든 스펙이면 인터뷰 카드를 그리지 않는다', () => {
     const e = execute({ spec: spec('text-input') });
     const v = buildOrderStage(

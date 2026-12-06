@@ -62,6 +62,8 @@ export interface StageInput extends StageOrderInput {
   children: StageOrderInput[];
   /** 주문 레포의 로컬 경로. repoPaths에 없으면 비어 있다 */
   repoRoot?: string;
+  /** 실행 카드의 세션 링크가 갈 Blick 화면 주소. 비우면 링크 없이 세션 id만 적는다 */
+  blickBase?: string;
 }
 
 const DONE_ORDER = new Set(['done', 'merged']);
@@ -199,10 +201,25 @@ function steps(input: StageOrderInput, found: Found): { step: ChainStep; state: 
   });
 }
 
-function executeSummary(e: ExecuteSession | undefined): StageCardInput['execute'] {
+/** Blick 화면에서 그 세션 상세를 여는 주소. 주소가 잘못됐으면 링크를 달지 않는다 */
+function sessionHref(base: string | undefined, sessionId: string): string | undefined {
+  if (!base) return undefined;
+  try {
+    return new URL(`#s/${encodeURIComponent(sessionId)}`, base).href;
+  } catch {
+    return undefined;
+  }
+}
+
+function executeSummary(
+  e: ExecuteSession | undefined,
+  blickBase: string | undefined,
+): StageCardInput['execute'] {
   if (!e) return { sessionId: null, done: null, total: null };
+  const href = sessionHref(blickBase, e.sessionId);
   return {
     sessionId: e.sessionId,
+    ...(href ? { href } : {}),
     done: e.completedTaskIds.length,
     total: e.executionPlan ? e.executionPlan.atomicTasks.length : null,
     ...(e.evaluationResult ? { score: e.evaluationResult.overallScore.toFixed(2) } : {}),
@@ -226,6 +243,7 @@ function cardsOf(
   input: StageOrderInput,
   found: Found,
   ship: (card: StageCardInput) => StageCardInput,
+  blickBase?: string,
 ): StageCardInput[] {
   return steps(input, found).map(({ step, state }, i) => {
     const card: StageCardInput = {
@@ -237,7 +255,8 @@ function cardsOf(
     };
     if (step.kind === 'interview') return { ...card, qa: interviewStage(found.interview) };
     if (step.kind === 'spec') return { ...card, qa: specStage(found.spec) };
-    if (step.kind === 'execute') return { ...card, execute: executeSummary(found.execute) };
+    if (step.kind === 'execute')
+      return { ...card, execute: executeSummary(found.execute, blickBase) };
     if (step.kind === 'ship') return ship(card);
     return card;
   });
@@ -337,7 +356,7 @@ export function buildOrderStage(input: StageInput): OrderStageView {
   if (!input.order.planSplit) {
     const facts = sessionFacts(found.execute, input.sessions);
     return {
-      canvas: layoutChain(cardsOf(input, found, ship)),
+      canvas: layoutChain(cardsOf(input, found, ship, input.blickBase)),
       ...facts,
       tree: buildFileTree(facts.files ?? []),
       origin: originOf(input, found.execute),
