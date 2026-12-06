@@ -38,8 +38,8 @@ import { dbStamp, type ReviewRoundsReader } from '#conductor/conductor/stage-sou
 import type { ShipRound } from '#design-system/ui/blick/stage-canvas.js';
 import { PullRequestRepository } from '#local-pr/local-pr/repository.js';
 import { DEFAULT_BLICK_PORT } from '#viewer/blick/server.js';
-import { portOf } from './blick.js';
 import { processScope } from './conductor.js';
+import { linkPortOf, movedPortNotice, portOf } from './port-flags.js';
 
 /**
  * `gestalt conductor results`와 `browse` — 컨덕터 결과를 찾아보는 읽기 전용 명령.
@@ -560,10 +560,11 @@ function browseServer(opts: BrowseOptions, blickBase?: string): ConductorWebServ
 export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void> {
   if (opts.out !== undefined) return browseOut(opts, opts.out);
   let port: number;
+  let requested: number | undefined;
   let server: ConductorWebServer;
   try {
-    const requested = portOf('--port', opts.port);
-    const blickPort = portOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
+    requested = portOf('--port', opts.port);
+    const blickPort = linkPortOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
     server = browseServer(opts, `http://127.0.0.1:${blickPort}/`);
     port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
     await server.start(port);
@@ -573,6 +574,13 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
   }
   const url = `http://127.0.0.1:${server.port ?? port}`;
   console.log(`컨덕터 결과 뷰어: ${url}`);
+  const moved = movedPortNotice(
+    requested,
+    server.port ?? port,
+    DEFAULT_BROWSE_PORT,
+    `Blick의 '주문 보기' 링크가 여기로 오려면 gestalt blick --conductor-port ${server.port ?? port}로 띄워요.`,
+  );
+  if (moved) console.error(moved);
   console.log('Ctrl+C로 멈춰요.');
   if (opts.open !== false) await openUrl(url);
   // 서버의 SIGINT 핸들러가 프로세스를 끝낼 때까지 살려 둔다

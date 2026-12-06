@@ -7,7 +7,8 @@ import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
 import { buildBlickHtml } from '#viewer/blick/build.js';
 import type { OrderLinkSource } from '#viewer/blick/list-model.js';
 import { blickDbPath } from '#viewer/blick/store.js';
-import { startBlickServer, type BlickServer } from '#viewer/blick/server.js';
+import { DEFAULT_BLICK_PORT, startBlickServer, type BlickServer } from '#viewer/blick/server.js';
+import { linkPortOf, movedPortNotice, portOf } from './port-flags.js';
 
 export interface BlickCommandOptions {
   out?: string;
@@ -15,15 +16,6 @@ export interface BlickCommandOptions {
   port?: string;
   /** '주문 보기' 링크가 갈 컨덕터 browse 포트 */
   conductorPort?: string;
-}
-
-/** 포트 플래그 값을 읽는다. 0은 아무 빈 포트다. 비었으면 undefined라 부르는 쪽이 기본 포트를 고른다 */
-export function portOf(flag: string, value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  if (!/^\d{1,5}$/.test(value) || Number(value) > 65535) {
-    throw new Error(`${flag}는 0부터 65535 사이의 정수여야 해요: ${value}`);
-  }
-  return Number(value);
 }
 
 /**
@@ -52,7 +44,9 @@ export function conductorOrderLinks(
 }
 
 function linksOf(opts: BlickCommandOptions): OrderLinkSource | undefined {
-  return conductorOrderLinks(portOf('--conductor-port', opts.conductorPort) ?? DEFAULT_BROWSE_PORT);
+  return conductorOrderLinks(
+    linkPortOf('--conductor-port', opts.conductorPort) ?? DEFAULT_BROWSE_PORT,
+  );
 }
 
 /** 127.0.0.1에 읽기 전용 서버를 띄우고 주소를 찍는다. 끝낼 때까지 기다리는 일은 부르는 쪽이 한다 */
@@ -66,6 +60,13 @@ export async function serveBlick(opts: BlickCommandOptions): Promise<BlickServer
   });
   console.log(`blick: ${server.url}`);
   console.log('1초마다 events.db를 다시 읽어요. Ctrl+C로 멈춰요.');
+  const moved = movedPortNotice(
+    port,
+    server.port,
+    DEFAULT_BLICK_PORT,
+    `browse 실행 카드의 Blick 링크가 여기로 오려면 gestalt conductor browse --blick-port ${server.port}로 띄워요.`,
+  );
+  if (moved) console.error(moved);
   return server;
 }
 

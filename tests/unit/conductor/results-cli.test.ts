@@ -397,7 +397,7 @@ describe('browse 인자 검증', () => {
 
   it('잘못된 --blick-port는 안내하고 exit 1', async () => {
     const { dir } = fixture();
-    for (const blickPort of ['abc', '65536']) {
+    for (const blickPort of ['abc', '0', '65536']) {
       await expect(
         conductorBrowseCommand({ stateDir: dir, port: '0', blickPort, open: false }),
       ).rejects.toThrow('exit 1');

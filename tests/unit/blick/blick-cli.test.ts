@@ -103,9 +103,9 @@ describe('gestalt blick --out', () => {
   });
 
   it('--conductor-port가 포트 범위 밖이면 서버를 안 띄운다', async () => {
-    await expect(serveBlick({ port: '0', conductorPort: 'abc' })).rejects.toThrow(
-      '--conductor-port는',
-    );
+    for (const conductorPort of ['abc', '0']) {
+      await expect(serveBlick({ port: '0', conductorPort })).rejects.toThrow('--conductor-port는');
+    }
   });
 
   it('--out은 주문 링크를 싣지 않아서 --conductor-port를 무시한다고 알리고 파일을 뽑는다', async () => {

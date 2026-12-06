@@ -9,7 +9,8 @@ import { ConductorWebServer } from '#conductor/conductor-web/server.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { buildBlickHtml } from '#viewer/blick/build.js';
 import { startBlickServer, type BlickServer } from '#viewer/blick/server.js';
-import { conductorOrderLinks, portOf } from '../../../src/cli/commands/blick.js';
+import { conductorOrderLinks } from '../../../src/cli/commands/blick.js';
+import { linkPortOf, movedPortNotice, portOf } from '../../../src/cli/commands/port-flags.js';
 import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
 // 컨덕터 browse의 실행 카드와 Blick 행의 '주문 보기'는 서로 다른 패키지가 그린다. 둘을 잇는 건 CLI라
@@ -136,12 +137,32 @@ describe('Blick과 컨덕터 browse의 양방향 링크', () => {
     expect(existsSync(missing)).toBe(false);
   });
 
-  it('포트 값은 0부터 65535 사이의 정수만 받는다', () => {
-    expect(portOf('--conductor-port', undefined)).toBeUndefined();
-    expect(portOf('--conductor-port', '0')).toBe(0);
-    expect(portOf('--conductor-port', '65535')).toBe(65535);
+  it('서버 포트는 0부터 65535까지 받고 0은 아무 빈 포트다', () => {
+    expect(portOf('--port', undefined)).toBeUndefined();
+    expect(portOf('--port', '0')).toBe(0);
+    expect(portOf('--port', '65535')).toBe(65535);
     for (const bad of ['abc', '-1', '1.5', '65536', '123456', '']) {
-      expect(() => portOf('--conductor-port', bad), bad).toThrow('--conductor-port는');
+      expect(() => portOf('--port', bad), bad).toThrow('--port는');
     }
+  });
+
+  it('링크 포트는 실제로 떠 있는 포트를 가리켜야 해서 0을 받지 않는다', () => {
+    expect(linkPortOf('--conductor-port', undefined)).toBeUndefined();
+    expect(linkPortOf('--conductor-port', '1')).toBe(1);
+    expect(linkPortOf('--conductor-port', '65535')).toBe(65535);
+    for (const bad of ['0', '00', 'abc', '-1', '1.5', '65536', '']) {
+      expect(() => linkPortOf('--conductor-port', bad), bad).toThrow(
+        '--conductor-port는 1부터 65535',
+      );
+    }
+  });
+
+  it('포트를 안 줬는데 기본 포트가 차서 옮겨 떴을 때만 상대 서버 포트를 알린다', () => {
+    expect(movedPortNotice(undefined, 7895, 7894, '힌트')).toBe(
+      '7894가 차서 7895에 띄웠어요. 힌트',
+    );
+    expect(movedPortNotice(undefined, 7894, 7894, '힌트')).toBeUndefined();
+    expect(movedPortNotice(8000, 8001, 7894, '힌트')).toBeUndefined();
+    expect(movedPortNotice(0, 51234, 7894, '힌트')).toBeUndefined();
   });
 });
