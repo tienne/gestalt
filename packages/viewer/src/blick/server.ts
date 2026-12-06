@@ -19,6 +19,21 @@ const DEFAULT_MIN_FOLD_MS = 500;
 const DETAIL_PATH = '/api/detail/';
 const TEXT = 'text/plain; charset=utf-8';
 
+/**
+ * 포트가 다른 컨덕터 browse의 링크를 눌러 첫 화면을 여는 최상위 이동. 읽기 전용 페이지라 열기만으로는 아무것도 안 바뀌고
+ * frame-ancestors로 감싸기도 막혀 있다. 목록 갱신과 상세 조각, fetch로 오는 요청은 그대로 막는다.
+ * 주소의 해시는 서버에 안 와서 세션 상세로 가는 이동도 경로가 `/` 하나다
+ */
+export function crossPortNavigation(req: IncomingMessage): boolean {
+  return (
+    req.method === 'GET' &&
+    req.url === '/' &&
+    req.headers['sec-fetch-site'] === 'same-site' &&
+    req.headers['sec-fetch-mode'] === 'navigate' &&
+    req.headers['sec-fetch-dest'] === 'document'
+  );
+}
+
 export interface BlickServerOptions extends Omit<BlickBuildOptions, 'dbPath'> {
   dbPath?: string;
   /** 비우면 7931부터 빈 포트를 찾는다 */
@@ -148,9 +163,15 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
     if (host !== '127.0.0.1' && host !== 'localhost') {
       return send(res, 403, TEXT, 'Forbidden');
     }
-    // 주소창으로 열면 none, 화면의 폴링은 same-origin이다. 같은 localhost의 다른 포트(same-site)도 막는다
+    // 주소창으로 열면 none, 화면의 폴링은 same-origin이다. 같은 127.0.0.1의 다른 포트(same-site)는
+    // 컨덕터 browse의 실행 카드 링크로 첫 화면을 여는 이동만 받는다(crossPortNavigation)
     const site = req.headers['sec-fetch-site'];
-    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+    if (
+      site !== undefined &&
+      site !== 'same-origin' &&
+      site !== 'none' &&
+      !crossPortNavigation(req)
+    ) {
       return send(res, 403, TEXT, 'Forbidden');
     }
     if (req.method !== 'GET') {
