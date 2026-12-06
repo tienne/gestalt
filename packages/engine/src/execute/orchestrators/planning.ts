@@ -9,6 +9,7 @@ import type {
   ProximityResult,
   ContinuityResult,
   DAGValidation,
+  AtomicTask,
 } from '#core/core/types.js';
 import { GestaltPrinciple } from '#core/core/types.js';
 import {
@@ -32,6 +33,8 @@ import { EXECUTE_SYSTEM_PROMPT, buildPlanningStepPrompt } from '../prompts.js';
 import { validateDAG } from '../dag-validator.js';
 import { computeParallelGroups } from '../parallel-groups.js';
 import { assignModelHints } from '../model-hint.js';
+import { checkDependencies, type DependencyWarning } from '../dependency-check.js';
+import type { ExecuteCodeGraph } from '../code-graph-port.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
@@ -59,6 +62,7 @@ export class PlanningRewoundError extends InvalidPlanningStepError {
 }
 
 const REWIND_PRINCIPLE = GestaltPrinciple.CLOSURE;
+const CLOSURE_STEP_INDEX = PLANNING_PRINCIPLE_SEQUENCE.indexOf(GestaltPrinciple.CLOSURE);
 
 function findClosureStep(session: ExecuteSession): ClosureResult | undefined {
   return session.planningSteps.find((s) => s.principle === 'closure') as ClosureResult | undefined;
@@ -81,6 +85,7 @@ export class PlanningOrchestrator {
     private eventStore: EventStore,
     private agentRegistry?: AgentRegistry,
     _roleAgentRegistry?: RoleAgentRegistry,
+    private codeGraph?: ExecuteCodeGraph,
   ) {}
 
   start(
@@ -118,17 +123,21 @@ export class PlanningOrchestrator {
     stepResult: PlanningStepResult,
   ): Result<PassthroughPlanStepResult, ExecuteError> {
     try {
-      const session = this.sessionManager.get(sessionId);
+      let session = this.sessionManager.get(sessionId);
       this.sessionManager.assertPlanRepository(sessionId);
 
       if (session.status !== 'planning') {
         return err(new ExecuteError(`Session is not in planning state: ${session.status}`));
       }
 
+      // 의존 경고를 받은 호출자가 뒤 단계로 넘어간 뒤에도 closure를 고쳐 다시 낼 수 있게 한다
+      const resubmitsClosure =
+        stepResult.principle === 'closure' && session.planningSteps.length > CLOSURE_STEP_INDEX;
+
       // Validate step order
       const expectedStep = session.planningSteps.length + 1;
       const expectedPrinciple = PLANNING_PRINCIPLE_SEQUENCE[expectedStep - 1];
-      if (stepResult.principle !== expectedPrinciple) {
+      if (!resubmitsClosure && stepResult.principle !== expectedPrinciple) {
         return err(
           new InvalidPlanningStepError(
             `Expected principle "${expectedPrinciple}" for step ${expectedStep}, got "${stepResult.principle}"`,
@@ -140,6 +149,15 @@ export class PlanningOrchestrator {
       const validationError = this.validateStepResult(session, stepResult);
       if (validationError) {
         return err(new InvalidPlanningStepError(validationError));
+      }
+
+      // 새 closure가 검증을 통과한 뒤에 되감아야 잘못 낸 closure 때문에 앞 결과를 잃지 않는다
+      if (resubmitsClosure) {
+        this.sessionManager.rewindPlanning(sessionId, CLOSURE_STEP_INDEX, {
+          toPrinciple: GestaltPrinciple.CLOSURE,
+          reason: 'caller_resubmitted_closure',
+        });
+        session = this.sessionManager.get(sessionId);
       }
 
       if (stepResult.principle === 'continuity') {
@@ -161,11 +179,17 @@ export class PlanningOrchestrator {
       this.sessionManager.addPlanningStep(sessionId, stepResult);
 
       const isLastStep = session.planningSteps.length >= PLANNING_TOTAL_STEPS;
+      const closureStep = findClosureStep(session);
+      const dependencyWarnings =
+        closureStep && (stepResult.principle === 'closure' || isLastStep)
+          ? this.checkDependencies(session, closureStep.atomicTasks)
+          : undefined;
 
       if (isLastStep) {
         return ok({
           session: this.sessionManager.get(sessionId),
           isLastStep: true,
+          dependencyWarnings,
         });
       }
 
@@ -180,6 +204,7 @@ export class PlanningOrchestrator {
         session: this.sessionManager.get(sessionId),
         executeContext,
         isLastStep: false,
+        dependencyWarnings,
       });
     } catch (e) {
       if (
@@ -203,7 +228,11 @@ export class PlanningOrchestrator {
       this.sessionManager.assertPlanRepository(sessionId);
 
       if (session.status === 'plan_complete' && session.executionPlan)
-        return ok({ session, executionPlan: session.executionPlan });
+        return ok({
+          session,
+          executionPlan: session.executionPlan,
+          dependencyWarnings: this.checkDependencies(session, session.executionPlan.atomicTasks),
+        });
       if (session.status !== 'planning')
         return err(new ExecuteError(`Cannot finalize plan in state "${session.status}"`));
 
@@ -230,10 +259,14 @@ export class PlanningOrchestrator {
       }
 
       const serverDAG = validateServerDAG(closureStep, proximityStep);
+      const dependencyWarnings = serverDAG.isValid
+        ? this.checkDependencies(session, closureStep.atomicTasks)
+        : [];
 
       this.eventStore.append('execute', sessionId, EventType.EXECUTE_PLAN_VALIDATED, {
         callerValid: continuityStep.dagValidation.isValid,
         serverValid: serverDAG.isValid,
+        dependencyWarnings: dependencyWarnings.map((w) => w.kind),
       });
 
       // 저장된 continuity가 검증 없이 들어온 무효 DAG일 수 있다
@@ -262,6 +295,7 @@ export class PlanningOrchestrator {
       return ok({
         session: this.sessionManager.get(sessionId),
         executionPlan: plan,
+        dependencyWarnings,
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError || e instanceof PlanRepositoryError) {
@@ -274,6 +308,13 @@ export class PlanningOrchestrator {
   }
 
   // ─── Validation helpers ───────────────────────────────────────
+
+  private checkDependencies(session: ExecuteSession, tasks: AtomicTask[]): DependencyWarning[] {
+    return checkDependencies(tasks, {
+      codeGraph: this.codeGraph,
+      repoRoot: session.codeGraphRepoRoot,
+    });
+  }
 
   private validateStepResult(
     session: ExecuteSession,

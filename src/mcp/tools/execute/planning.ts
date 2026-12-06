@@ -11,6 +11,7 @@ import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-lab
 import { specSchema } from '#engine/spec/schema.js';
 import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';
 import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
+import type { DependencyWarning } from '#engine/execute/dependency-check.js';
 
 export function handleStart(
   engine: PassthroughExecuteEngine,
@@ -137,7 +138,10 @@ export function handlePrepareConductor(
   }
 }
 
-function formatConductorReady(session: ExecuteSession): string {
+function formatConductorReady(
+  session: ExecuteSession,
+  dependencyWarnings: DependencyWarning[] = [],
+): string {
   if (!session.conductorPlan || !session.targetRepository)
     throw new Error(
       '계획의 기준 레포가 기록되지 않았어요. 현재 레포에서 Spec으로 계획을 다시 준비해 주세요',
@@ -148,8 +152,19 @@ function formatConductorReady(session: ExecuteSession): string {
     sessionId: session.sessionId,
     specId: plan.specId,
     planId: plan.planId,
+    ...warningFields(dependencyWarnings),
   });
 }
+
+// 경고가 없으면 필드를 아예 싣지 않아 기존 응답 모양을 그대로 둔다
+function warningFields(warnings: DependencyWarning[] | undefined): {
+  dependencyWarnings?: DependencyWarning[];
+} {
+  return warnings && warnings.length > 0 ? { dependencyWarnings: warnings } : {};
+}
+
+const RESUBMIT_CLOSURE_HINT =
+  'dependencyWarnings를 보고 고칠 의존이 있으면 stepResult.principle을 closure로 두고 plan_step을 다시 내세요. 그 뒤 proximity와 continuity를 다시 냅니다. 경고가 맞지 않으면 그대로 다음 단계를 내도 됩니다.';
 
 export function handlePlanStep(
   engine: PassthroughExecuteEngine,
@@ -173,13 +188,16 @@ export function handlePlanStep(
     return formatPlanError(result.error, input.sessionId);
   }
 
-  const { session, executeContext, isLastStep } = result.value;
+  const { session, executeContext, isLastStep, dependencyWarnings } = result.value;
+  const hasWarnings = (dependencyWarnings?.length ?? 0) > 0;
 
   if (isLastStep) {
     const planStepLastGuide: NextActionGuide = {
       nextAction: 'plan_complete',
       nextActionParams: { sessionId: session.sessionId },
-      hint: '4단계 Planning 완료. plan_complete를 호출하세요.',
+      hint: hasWarnings
+        ? `4단계 Planning 완료. plan_complete 전에 의존 경고를 확인하세요. ${RESUBMIT_CLOSURE_HINT}`
+        : '4단계 Planning 완료. plan_complete를 호출하세요.',
     };
     return JSON.stringify(
       {
@@ -188,6 +206,7 @@ export function handlePlanStep(
         stepsCompleted: session.planningSteps.length,
         isLastStep: true,
         message: 'All planning steps completed. Call plan_complete to assemble the execution plan.',
+        ...warningFields(dependencyWarnings),
         ...planStepLastGuide,
       },
       null,
@@ -199,7 +218,9 @@ export function handlePlanStep(
   const planStepGuide: NextActionGuide = {
     nextAction: 'plan_step',
     nextActionParams: { sessionId: session.sessionId },
-    hint: `다음 단계: ${currentStage}. executeContext.planningPrompt를 사용하세요.`,
+    hint: hasWarnings
+      ? `다음 단계: ${currentStage}. ${RESUBMIT_CLOSURE_HINT}`
+      : `다음 단계: ${currentStage}. executeContext.planningPrompt를 사용하세요.`,
   };
   const sanitizedStepContext = sanitizeSurfaceContext(
     executeContext as unknown as Record<string, unknown>,
@@ -212,6 +233,7 @@ export function handlePlanStep(
       isLastStep: false,
       executeContext: verbose ? sanitizedStepContext : stripContextPrompts(sanitizedStepContext),
       message: `Step ${session.planningSteps.length}/${4} complete. Use the executeContext.planningPrompt to generate the next step.`,
+      ...warningFields(dependencyWarnings),
       ...planStepGuide,
     },
     null,
@@ -247,13 +269,13 @@ export function handlePlanComplete(
 
   if (input.conductor) {
     try {
-      return formatConductorReady(result.value.session);
+      return formatConductorReady(result.value.session, result.value.dependencyWarnings);
     } catch (error) {
       return formatPlanError(error, input.sessionId);
     }
   }
 
-  const { executionPlan } = result.value;
+  const { executionPlan, dependencyWarnings } = result.value;
   const planSummary = {
     totalTasks: executionPlan.atomicTasks.length,
     groupCount: executionPlan.taskGroups.length,
@@ -263,7 +285,10 @@ export function handlePlanComplete(
   const planCompleteGuide: NextActionGuide = {
     nextAction: 'execute_start',
     nextActionParams: { sessionId: result.value.session.sessionId },
-    hint: '실행 계획이 준비됐습니다. execute_start를 호출하세요.',
+    hint:
+      dependencyWarnings.length > 0
+        ? '실행 계획이 확정됐습니다. 남은 의존 경고(dependencyWarnings)를 진행 패널에 함께 보여주고 execute_start를 호출하세요.'
+        : '실행 계획이 준비됐습니다. execute_start를 호출하세요.',
   };
   return JSON.stringify(
     {
@@ -289,6 +314,7 @@ export function handlePlanComplete(
         ' tasks.',
       message:
         'Execution plan assembled and validated. Call execute_start to begin task execution.',
+      ...warningFields(dependencyWarnings),
       ...planCompleteGuide,
     },
     null,

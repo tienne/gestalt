@@ -10,6 +10,16 @@ const classifiedACs = z.array(
   }),
 );
 
+const dependencyEvidence = z.object({
+  taskId: z.string().describe('The dependsOn entry this evidence is for'),
+  uses: z
+    .array(z.string())
+    .describe(
+      "What this task uses from that task's output: paths from its files, symbols as path#Name",
+    ),
+  reason: z.string().describe('Why this task cannot start before that task is done'),
+});
+
 const atomicTask = z.object({
   taskId: z.string(),
   title: z.string(),
@@ -18,6 +28,14 @@ const atomicTask = z.object({
   isImplicit: z.boolean(),
   estimatedComplexity: z.enum(['low', 'medium', 'high']),
   dependsOn: z.array(z.string()),
+  files: z
+    .array(z.string())
+    .optional()
+    .describe('Files this task creates or changes, relative to the repo root. [] if none'),
+  dependencyEvidence: z
+    .array(dependencyEvidence)
+    .optional()
+    .describe('One entry per dependsOn item'),
   model: z.enum(['haiku', 'sonnet', 'opus']).optional(),
 });
 

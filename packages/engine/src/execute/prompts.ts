@@ -53,7 +53,8 @@ export const EXECUTE_SYSTEM_PROMPT = `You are a Gestalt-trained execution planne
 3. Atomic tasks must be independently executable units
 4. All tasks must belong to exactly one group
 5. The final DAG must be acyclic with a valid topological ordering
-6. Always respond with ONLY a JSON object matching the specified schema
+6. A dependency means a task uses what an earlier task produces. Merge, review or release order is not a dependency
+7. Always respond with ONLY a JSON object matching the specified schema
 
 ${KOREAN_TONE_GUIDE}`;
 
@@ -107,6 +108,9 @@ Decompose the classified acceptance criteria into atomic, independently executab
 
 **Spec Goal**: ${spec.goal}
 
+**Constraints**:
+${spec.constraints.map((c) => `- ${c}`).join('\n')}
+
 **Classified ACs**:
 ${classified}
 
@@ -125,7 +129,15 @@ Respond with ONLY a JSON object:
       "sourceAC": [0, 1],
       "isImplicit": false,
       "estimatedComplexity": "low" | "medium" | "high",
-      "dependsOn": ["task-0"]
+      "files": ["src/feature/service.ts"],
+      "dependsOn": ["task-0"],
+      "dependencyEvidence": [
+        {
+          "taskId": "task-0",
+          "uses": ["src/feature/types.ts#FeatureConfig"],
+          "reason": "service.ts imports the FeatureConfig type that task-0 creates"
+        }
+      ]
     }
   ]
 }
@@ -134,7 +146,13 @@ Rules:
 - taskId must be unique (use "task-0", "task-1", ...)
 - sourceAC references AC indices from the classification step
 - isImplicit=true for tasks inferred but not directly stated in any AC
+- files lists the files the task creates or changes, relative to the repo root. Use [] for tasks that change no files (research, decisions, opening a PR)
 - dependsOn references other taskIds (can be empty)
+- Add a dependency only when the task must use something the earlier task produces: a file, type, schema or generated artifact
+- Merge order, review order and the order branches are stacked in are not dependencies, even when a constraint lists them in sequence
+- Tasks that do not use each other's output get no dependency between them, so they can run in parallel
+- When a later PR builds on an earlier PR, depend on the earlier tasks whose files you use, not on the earlier PR's ship or review task
+- dependencyEvidence has one entry per dependsOn item. uses names the earlier task's files you use; write symbols as path#Name. When the earlier task changes no files (files: []), say in reason what you take from it
 - Each task should be a single, testable unit of work`;
 }
 
