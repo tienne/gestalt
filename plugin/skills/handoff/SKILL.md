@@ -81,7 +81,7 @@ routing:
 
 PR마다 하위 워크트리 워커를 하나씩 띄운다. 기준은 [`_shared/multi-pr.md`](../_shared/multi-pr.md)에 있고 여기에는 맡길 때 지킬 것만 적는다.
 
-- **브랜치는 PR끼리의 실제 의존을 따라서만 쌓는다.** 스펙의 머지 순서는 쌓는 순서가 아니다. 의존이 없는 PR은 기본 브랜치를 base로 각자 워커를 띄워 동시에 돌린다. 여러 PR이 같은 PR에 의존하면 그 PR의 브랜치를 base로 띄운다. 의존하는 PR은 앞 PR 워커의 `worker_done`을 받은 뒤 띄운다.
+- **브랜치는 PR끼리의 실제 의존을 따라서만 쌓는다.** 스펙의 머지 순서는 쌓는 순서가 아니다. 의존이 없는 PR은 기본 브랜치를 base로 각자 워커를 띄워 동시에 돌린다. 여러 PR이 같은 PR에 의존하면 그 PR의 브랜치를 base로 띄운다. 의존하는 PR은 앞 PR 워커의 `worker_done`을 받은 뒤 띄운다. 의존한 PR이 이미 머지됐으면 기본 브랜치를 base로 바로 띄운다. PR 둘 이상에 의존하면 띄우기 전에 사용자에게 묻는다(공용 문서 2절 표).
 - 스펙에 머지 순서만 있고 PR끼리의 의존이 없으면 순서대로 일렬로 띄우지 않는다. PR마다 앞 PR의 무엇을 쓰는지 먼저 확인하고 판단이 안 서면 사용자에게 묻는다.
 - **워커 하나는 PR 하나로 끝난다.** PR을 올리고 인계 문서를 남긴 뒤 `worker_done`으로 멈춘다. 다음 PR은 새 워커 세션으로 띄우고 지시서와 앞 PR 인계 문서의 경로만 넘긴다. 같은 세션이 다음 PR로 이어가면 앞 PR의 diff와 리뷰 왕복이 컨텍스트에 쌓인다. 그러면 압축이 되풀이되고 뒤 PR일수록 품질이 흔들린다.
 - 인계 문서는 지시서와 같은 폴더(`~/.gestalt/handoffs/<묶음 이름>/`)에 `<PR 이름>-handoff.md`로 둔다. 적을 것과 이 자리로 정한 이유는 공용 문서의 4절에 있다.
@@ -137,7 +137,7 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 orca orchestration worker-start --spec "<지시서 경로를 읽고 시작>" --worktree new-child --agent claude --model <별칭|전체ID> --effort <low|medium|high|xhigh> --json
 ```
 
-   PR 여러 개를 맡길 때는 `--base-branch`로 워크트리를 딸 브랜치를 고른다. 의존이 없는 PR은 기본 브랜치를, 의존하는 PR은 앞 PR의 브랜치를 준다. 이 플래그는 `worker-start --help`에서 확인했고 base를 바꿔 띄워보지는 않았다. 띄운 뒤 `orca worktree show --worktree <선택자> --json`의 `result.worktree.baseRef`가 준 브랜치를 가리키는지 본다. 다르면 사용자에게 알린다.
+   PR 여러 개를 맡길 때는 `--base-branch`로 워크트리를 딸 브랜치를 고른다. 의존이 없거나 의존한 PR이 이미 머지된 PR은 기본 브랜치를, 아직 머지 안 된 PR 하나에 의존하는 PR은 그 PR의 브랜치를 준다. 둘 이상에 의존하면 사용자가 정한 브랜치를 준다. 이 플래그는 `worker-start --help`에서 확인했고 base를 바꿔 띄워보지는 않았다. 띄운 뒤 `orca worktree show --worktree <선택자> --json`의 `result.worktree.baseRef`가 준 브랜치를 가리키는지 본다. 다르면 사용자에게 알린다.
 
 3. 접수증의 `result.launch.requested`와 `result.launch.effective`를 비교한다. 같으면 model과 effort가 먹힌 것이다. 다르면 완료 보고에 그대로 적는다.
 4. 워커가 끝나면 `worker_done` 메시지가 Run 메일함에 온다. `orca orchestration check --run <id>`로 읽는다.
@@ -210,7 +210,7 @@ Agent { subagent_type: "general-purpose", model: "<표에서 고른 tier의 모�
 - 정리한 워크트리와 남은 Run
 - 값이 먹혔다는 근거: 감독형은 접수증, full handoff 우회는 터미널 머리글
 - 원격으로 보냈다면 서버 이름, 원격 레포 선택자, 원격 워크트리 경로와 정리 여부, 워커가 보고한 기준 커밋
-- PR 여러 개를 맡겼다면 PR마다 base 브랜치와 근거가 된 의존, 인계 문서 경로
+- PR 여러 개를 맡겼다면 PR마다 base 브랜치와 근거가 된 의존(의존 없음, 이미 머지됨, 사용자가 정함도 그대로 적는다), 인계 문서 경로
 
 ## Do-NOT
 
