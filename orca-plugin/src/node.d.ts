@@ -86,6 +86,7 @@ declare module 'node:http' {
   export type ServerResponse = {
     readonly headersSent: boolean
     writeHead(status: number, headers?: Record<string, string | number>): ServerResponse
+    write(chunk: string): boolean
     end(body?: string): void
   }
   export type Server = {

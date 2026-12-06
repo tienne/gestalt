@@ -391,6 +391,24 @@ async function serve(body: string, run: (base: string) => Promise<void>): Promis
   }
 }
 
+test('뷰어가 시한보다 짧은 간격으로 조금씩 흘려 보내도 전체 시한이 지나면 끊는다', async () => {
+  let drip: ReturnType<typeof setInterval> | undefined
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+    drip = setInterval(() => res.write('.'), 20)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const addr = server.address()
+  try {
+    const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`
+    await assert.rejects(httpGet(base, '/api/view', 150), /제때 답하지 않았어요/)
+  } finally {
+    clearInterval(drip)
+    server.closeAllConnections?.()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
 test('뷰어 응답은 글자 수가 아니라 바이트로 4MiB를 넘으면 받지 않는다', async () => {
   // 한글 한 글자는 UTF-8로 3바이트라 글자 수로는 상한 안이어도 바이트로는 넘는다
   const big = '가'.repeat(Math.floor(STAGE_MAX_BODY / 3) + 1)

@@ -18,7 +18,7 @@ export const STAGE_MISS_MS = STAGE_MIN_GAP_MS * 5
 export const STAGE_CACHE_MAX = STAGE_MAX_ORDERS * 2
 
 export type HttpReply = { status: number; body: string }
-export type HttpGet = (base: string, path: string) => Promise<HttpReply>
+export type HttpGet = (base: string, path: string, ms?: number) => Promise<HttpReply>
 
 export type StageSyncDeps = {
   /** 떠 있는 뷰어 주소(http://127.0.0.1:<port>). 없으면 띄운다 */
@@ -31,7 +31,7 @@ export type StageSyncDeps = {
 export const STAGE_MAX_BODY = 4 * 1024 * 1024
 
 /** 127.0.0.1 뷰어에 GET 한 번. 주소가 127.0.0.1이 아니면 묻지 않는다 */
-export const httpGet: HttpGet = (base, path) =>
+export const httpGet: HttpGet = (base, path, ms = STAGE_FETCH_MS) =>
   new Promise((resolve, reject) => {
     const m = /^http:\/\/127\.0\.0\.1:(\d{1,5})$/.exec(base)
     if (!m) return reject(new Error(`뷰어 주소 꼴이 아니에요: ${base}`))
@@ -63,7 +63,7 @@ export const httpGet: HttpGet = (base, path) =>
       })
     })
     // 소켓이 쉬는 시간이 아니라 전체 시간을 잰다. 조금씩 흘려 보내는 응답도 시한 안에 끝나야 한다
-    timer = setTimeout(() => fail(new Error('뷰어가 제때 답하지 않았어요')), STAGE_FETCH_MS)
+    timer = setTimeout(() => fail(new Error('뷰어가 제때 답하지 않았어요')), ms)
     req.on('error', fail)
     req.end()
   })
