@@ -12,7 +12,8 @@ import {
   fingerprint,
   httpGet,
   parseStageOrders,
-  type HttpReply
+  type HttpReply,
+  type StageOrdersReject
 } from './stage-sync'
 
 const BASE = 'http://127.0.0.1:7914'
@@ -166,7 +167,7 @@ test('뷰어가 내려가면 스탬프를 버리고 주소부터 다시 받는�
   assert.equal(v.calls[0], '/api/view')
 })
 
-test('stage.sync 입력은 꼴이 하나라도 어긋나면 받지 않는다', () => {
+test('stage.sync 입력은 꼴이 하나라도 어긋나면 그 이유와 함께 받지 않는다', () => {
   const isId = (id: string) => /^[a-z0-9-]+$/.test(id)
   assert.deepEqual(
     parseStageOrders(
@@ -179,22 +180,25 @@ test('stage.sync 입력은 꼴이 하나라도 어긋나면 받지 않는다', (
       },
       isId
     ),
-    [
-      { id: 'a', stage: null, live: false },
-      { id: 'b', stage: 'h', live: 'x' }
-    ]
+    {
+      orders: [
+        { id: 'a', stage: null, live: false },
+        { id: 'b', stage: 'h', live: 'x' }
+      ]
+    }
   )
-  const bad: unknown[] = [
-    null,
-    {},
-    { orders: 'a' },
-    { orders: [{ id: '../x', stage: null, live: false }] },
-    { orders: [{ id: 'a', stage: 1, live: false }] },
-    { orders: [{ id: 'a', stage: null, live: true }] },
-    { orders: [{ id: 'a', stage: 'h'.repeat(513), live: false }] },
-    { orders: Array.from({ length: STAGE_MAX_ORDERS + 1 }, (_, i) => ({ id: `o${i}`, stage: null, live: false })) }
+  const bad: Array<[unknown, StageOrdersReject]> = [
+    [null, 'shape'],
+    [{}, 'shape'],
+    [{ orders: 'a' }, 'shape'],
+    [{ orders: [null] }, 'shape'],
+    [{ orders: [{ id: '../x', stage: null, live: false }] }, 'id'],
+    [{ orders: [{ id: 'a', stage: 1, live: false }] }, 'hash'],
+    [{ orders: [{ id: 'a', stage: null, live: true }] }, 'hash'],
+    [{ orders: [{ id: 'a', stage: 'h'.repeat(513), live: false }] }, 'hash'],
+    [{ orders: Array.from({ length: STAGE_MAX_ORDERS + 1 }, (_, i) => ({ id: `o${i}`, stage: null, live: false })) }, 'too-many']
   ]
-  for (const input of bad) assert.equal(parseStageOrders(input, isId), null, JSON.stringify(input)?.slice(0, 60))
+  for (const [input, reject] of bad) assert.deepEqual(parseStageOrders(input, isId), { reject }, JSON.stringify(input)?.slice(0, 60))
 })
 
 test('127.0.0.1 뷰어 주소가 아니면 묻지 않는다', async () => {

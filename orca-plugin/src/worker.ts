@@ -10,7 +10,7 @@ import { readJiraSite } from './jira-site'
 import { LiveMemo } from './live-memo'
 import { MobileServer } from './mobile-server'
 import { isClosed } from './model'
-import { fingerprint, parseStageOrders, StageSync } from './stage-sync'
+import { fingerprint, parseStageOrders, STAGE_ORDERS_ERROR, StageSync } from './stage-sync'
 import { ResultsViewer, type ViewerRecord } from './viewer'
 import type {
   AgentState,
@@ -26,7 +26,6 @@ import type {
   WorkerLive,
   WorkerOpenResult
 } from './protocol'
-import { STAGE_MAX_ORDERS } from './protocol'
 import {
   diffGates,
   emptyView,
@@ -628,8 +627,9 @@ class Conductor {
    */
   async stageSync(input: unknown): Promise<StageSyncResult> {
     const out: StageSyncResult = { stages: {}, live: {} }
-    const orders = parseStageOrders(input, isSafeId)
-    if (!orders) return { ...out, error: `단계 요청 꼴이 아니에요. 주문은 한 번에 ${STAGE_MAX_ORDERS}개까지 받아요.` }
+    const parsed = parseStageOrders(input, isSafeId)
+    if ('reject' in parsed) return { ...out, error: STAGE_ORDERS_ERROR[parsed.reject] }
+    const orders = parsed.orders
     if (orders.length === 0) return out
     const lives = Promise.all(
       orders.map(async (o) => {

@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rm
 import { tmpdir } from 'node:os'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import type { ConductorView } from './protocol'
+import { STAGE_MAX_ORDERS, type ConductorView } from './protocol'
 import * as main from './worker'
 
 const FAKE = decodeURIComponent(new URL('../test/fake-gestalt.mjs', import.meta.url).pathname)
@@ -731,7 +731,9 @@ test('stage.sync는 뷰어에서 단계를 받고 프레임이 든 해시와 같
     // 꼴이 어긋난 요청은 빈 결과가 아니라 오류로 돌려줘야 프레임이 불러오는 중 표시를 푼다
     const rejected = await worker.request('stage.sync', { orders: [{ id: '--all', stage: null, live: false }] })
     assert.deepEqual([rejected.stages, rejected.live], [{}, {}])
-    assert.match(rejected.error ?? '', /24개까지/)
+    assert.match(rejected.error ?? '', /주문 id 꼴이 아닌/)
+    const tooMany = Array.from({ length: STAGE_MAX_ORDERS + 1 }, (_, i) => ({ id: `ord-${i}`, stage: null, live: false as const }))
+    assert.match((await worker.request('stage.sync', { orders: tooMany })).error ?? '', /24개까지/)
 
     const http = readFileSync(join(s.dir, 'fake-http.jsonl'), 'utf8')
       .split('\n')

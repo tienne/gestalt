@@ -330,21 +330,36 @@ export class StageSync {
 /** 해시 글자 길이 상한. 프레임이 보낸 값을 되돌려 비교만 하지만 큰 값을 받아 둘 이유는 없다 */
 const MAX_HASH = 512
 
-/** 프레임이 보낸 stage.sync 입력. 꼴이 하나라도 어긋나면 null이고 같은 주문이 두 번 오면 앞의 것만 쓴다 */
-export function parseStageOrders(input: unknown, isId: (id: string) => boolean): StageSyncOrder[] | null {
-  if (typeof input !== 'object' || input === null) return null
+export type StageOrdersReject = 'shape' | 'too-many' | 'id' | 'hash'
+
+/** stage.sync를 거절한 이유. 프레임이 불러오는 중 표시 대신 이 문구를 화면에 그대로 띄운다 */
+export const STAGE_ORDERS_ERROR: Record<StageOrdersReject, string> = {
+  shape: '단계 요청 꼴이 아니에요.',
+  'too-many': `주문은 한 번에 ${STAGE_MAX_ORDERS}개까지 받아요.`,
+  id: '단계 요청에 주문 id 꼴이 아닌 값이 있어요.',
+  hash: '단계 요청의 해시가 꼴이 아니거나 너무 길어요.'
+}
+
+/** 프레임이 보낸 stage.sync 입력. 꼴이 하나라도 어긋나면 그 이유를 돌려주고 같은 주문이 두 번 오면 앞의 것만 쓴다 */
+export function parseStageOrders(
+  input: unknown,
+  isId: (id: string) => boolean
+): { orders: StageSyncOrder[] } | { reject: StageOrdersReject } {
+  if (typeof input !== 'object' || input === null) return { reject: 'shape' }
   const list = (input as { orders?: unknown }).orders
-  if (!Array.isArray(list) || list.length > STAGE_MAX_ORDERS) return null
+  if (!Array.isArray(list)) return { reject: 'shape' }
+  if (list.length > STAGE_MAX_ORDERS) return { reject: 'too-many' }
   const hash = (v: unknown) => v === null || (typeof v === 'string' && v.length <= MAX_HASH)
   const out: StageSyncOrder[] = []
   const seen = new Set<string>()
   for (const raw of list) {
-    if (typeof raw !== 'object' || raw === null) return null
+    if (typeof raw !== 'object' || raw === null) return { reject: 'shape' }
     const { id, stage, live } = raw as Record<string, unknown>
-    if (typeof id !== 'string' || !isId(id) || !hash(stage) || !(live === false || hash(live))) return null
+    if (typeof id !== 'string' || !isId(id)) return { reject: 'id' }
+    if (!hash(stage) || !(live === false || hash(live))) return { reject: 'hash' }
     if (seen.has(id)) continue
     seen.add(id)
     out.push({ id, stage: stage as string | null, live: live as string | null | false })
   }
-  return out
+  return { orders: out }
 }
