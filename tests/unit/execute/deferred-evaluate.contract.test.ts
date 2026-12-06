@@ -312,7 +312,7 @@ describe('deferred evaluate after a multi-PR plan', () => {
       expect(adapter.cleared).toBe(0);
     });
 
-    it('clears its own pointer as before', async () => {
+    it('clears the pointer that names this session', async () => {
       const sessionId = await proxySubmittedSession();
       expect(readActiveSession(repo.root)?.sessionId).toBe(sessionId);
       const adapter = new RecordingAdapter();
