@@ -5,6 +5,7 @@ import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js'
 import { readActiveSession, writeActiveSession } from '#engine/execute/rule-writer.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
+import { PlanRepositoryError } from '#core/core/errors.js';
 import type { StructuralCommand } from '#core/core/types.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
@@ -206,7 +207,11 @@ describe('deferred evaluate after a multi-PR plan', () => {
       const start = laterEngine().startEvaluation(sessionId);
 
       expect(start.ok).toBe(false);
-      if (!start.ok) expect(start.error.message).toContain('Call evaluate again with cwd');
+      if (!start.ok) {
+        expect(start.error).toBeInstanceOf(PlanRepositoryError);
+        expect(start.error.message).toContain(repo.root);
+        expect((start.error as PlanRepositoryError).nextStep).toContain('cwd');
+      }
     });
 
     it('builds commands from another checkout of the same repository', async () => {
@@ -237,7 +242,36 @@ describe('deferred evaluate after a multi-PR plan', () => {
       const start = laterEngine().startEvaluation(sessionId, other.root);
 
       expect(start.ok).toBe(false);
-      if (!start.ok) expect(start.error.message).toContain('is not a checkout of acme/widget-kit');
+      if (!start.ok) {
+        expect(start.error).toBeInstanceOf(PlanRepositoryError);
+        expect(start.error.message).toContain('acme/widget-kit의 체크아웃이 아니에요');
+        expect(start.error.message).toContain('someone-else/widget-kit');
+      }
+    });
+
+    it('uses cwd without an origin check when the plan was made outside GitHub', async () => {
+      repo = createFakeRepo({
+        remote: 'https://gitlab.com/acme/widget-kit.git',
+        files: { 'package.json': PKG, 'pnpm-lock.yaml': '' },
+      });
+      const sessionId = await proxySubmittedSession();
+      expect(laterEngine().getSession(sessionId).targetRepository).toBeUndefined();
+      rmSync(repo.root, { recursive: true, force: true });
+      const other = createFakeRepo({
+        remote: 'https://gitlab.com/acme/widget-kit.git',
+        files: { 'package.json': PKG, 'pnpm-lock.yaml': '' },
+      });
+
+      const start = laterEngine().startEvaluation(sessionId, other.root);
+
+      expect(start.ok).toBe(true);
+      if (start.ok) {
+        expect(start.value.structuralContext!.commands.map((c) => c.command)).toEqual([
+          'pnpm run lint',
+          'pnpm run build',
+          'pnpm run test',
+        ]);
+      }
     });
   });
 

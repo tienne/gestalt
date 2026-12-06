@@ -28,28 +28,37 @@ import { githubRepositoryName } from '../../harness-review/related-repos.js';
  * 구조 검사 명령을 만들 디렉토리를 고른다. 평가를 PR 머지 뒤로 미루면 계획을 세운 체크아웃이
  * 그 사이 지워질 수 있다. 없는 디렉토리로 만들면 package.json을 못 읽어 npm 명령이 나가므로
  * 그때는 호출한 cwd를 쓰되 계획의 대상 레포를 체크아웃한 자리인지 먼저 확인한다.
+ * 세션에 대상 레포가 없으면 맞춰 볼 기준이 없어 로그만 남기고 cwd를 쓴다.
  */
 function resolveProjectRoot(session: ExecuteSession, cwd?: string): Result<string, ExecuteError> {
   if (session.assignedWorktree) return ok(session.assignedWorktree);
   const recorded = session.codeGraphRepoRoot;
-  if (!recorded || existsSync(recorded)) return ok(recorded ?? cwd ?? process.cwd());
+  if (!recorded) return ok(cwd ?? process.cwd());
+  if (existsSync(recorded)) return ok(recorded);
   if (!cwd) {
     return err(
-      new EvaluationError(
-        `The recorded checkout ${recorded} no longer exists. Call evaluate again with cwd set to a checkout of the same repository`,
+      new PlanRepositoryError(
+        `계획을 세운 체크아웃 ${recorded}이 없어졌어요`,
+        '같은 레포를 체크아웃한 경로를 cwd로 실어 evaluate를 다시 불러 주세요',
       ),
     );
   }
   const target = session.targetRepository?.name;
-  if (target) {
-    const actual = githubRepositoryName(cwd);
-    if (actual !== target) {
-      return err(
-        new EvaluationError(
-          `The recorded checkout ${recorded} no longer exists and cwd ${cwd} is not a checkout of ${target} (found ${actual ?? 'no GitHub origin'})`,
-        ),
-      );
-    }
+  // origin이 github.com이 아니면 새 세션도 targetRepository가 비어 있다. 여기서 거절하면 그런 레포는 이어 받을 길이 없다
+  if (!target) {
+    log(
+      `[evaluate] recorded checkout ${recorded} is gone and the session has no GitHub target repository; using cwd ${cwd} without an origin check`,
+    );
+    return ok(cwd);
+  }
+  const actual = githubRepositoryName(cwd);
+  if (actual !== target) {
+    return err(
+      new PlanRepositoryError(
+        `계획을 세운 체크아웃 ${recorded}이 없어졌고 cwd ${cwd}는 ${target}의 체크아웃이 아니에요 (origin: ${actual ?? '확인 못 함'})`,
+        `origin이 ${target}인 체크아웃 경로를 cwd로 실어 다시 불러 주세요`,
+      ),
+    );
   }
   return ok(cwd);
 }
