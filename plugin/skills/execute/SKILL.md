@@ -74,6 +74,8 @@ After all tasks complete, run a 2-stage evaluation:
 
 Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80`
 
+PR 여러 개로 나눈 계획은 PR이 다 머지된 뒤에 평가한다. 절차는 [미룬 evaluate 이어 받기](#미룬-evaluate-이어-받기)에 있다.
+
 ### Phase 4 — Evolve (when evaluation fails)
 
 - **Flow A — Structural Fix**: fix lint/build/test failures → re-evaluate
@@ -625,6 +627,60 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 → `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80)
 → 미달 시 `{ evolveContext }` → Evolve Flow B 진입
+
+### 미룬 evaluate 이어 받기
+
+PR 여러 개로 나눈 계획은 코디네이터가 태스크마다 PR 주소만 남겨 제출하고 evaluate는 PR이 다 머지될 때까지 미룬다([`dispatch`](../dispatch/SKILL.md) 2단계). 그 세션을 나중에 이어 받아 평가하는 절차다. 미룬 세션이 직접 하든 새로 뜬 세션이 하든 같다.
+
+**1. 세션 확인**
+
+- 세션 id는 미룬 기록([`_shared/multi-pr.md`](../_shared/multi-pr.md) 5절)에 적힌 UUID를 쓴다. `active`나 `latest`로 부르지 않는다. `active`는 워크트리마다 따로 기록되고 `latest`는 그 사이 다른 실행이 시작됐으면 그 세션을 고른다.
+- `{ "action": "status", "sessionId": "<UUID>" }`로 상태를 본다. `status`가 `executing`이고 `hasEvaluation`이 `false`이고 `resumeContext.completedTaskIds` 개수가 `totalTasks`와 같아야 이어 받는다. 개수가 모자라면 제출 안 한 PR 묶음이 남은 것이라 dispatch로 돌아간다. `awaiting_human`이면 Flow D부터 한다.
+- 세션 기록은 계획을 세운 머신의 이벤트 저장소(`~/.gestalt/events.db`, `GESTALT_HOME`을 줬으면 그 아래)에 기한 없이 남는다. 다른 머신에서는 같은 UUID로 못 찾으니 그 머신에서 이어 받는다.
+
+**2. PR이 다 머지됐는지 확인**
+
+엔진은 PR을 모른다. 일부만 머지된 채 evaluate를 부르면 받아 온 변경만 보고 평가하니 부르기 전에 미룬 기록의 PR마다 확인한다.
+
+```bash
+gh repo view --json defaultBranchRef -q .defaultBranchRef.name
+gh pr view <PR URL> --json state,mergedAt,baseRefName
+```
+
+| 결과 | 할 일 |
+|---|---|
+| 모두 `MERGED`이고 `baseRefName`이 기본 브랜치 | 3으로 간다 |
+| `MERGED`인데 `baseRefName`이 다른 PR의 브랜치 | 쌓은 PR이 아래 PR 브랜치로 머지된 경우다. 아래 PR이 그 뒤에 기본 브랜치로 머지됐으면(아래 PR의 `mergedAt`이 더 늦으면) 머지된 것으로 본다. 아니면 그 변경이 기본 브랜치에 없으니 사람에게 묻는다 |
+| 하나라도 `OPEN` | evaluate를 부르지 않는다. 안 머지된 PR 목록을 보고하고 멈춘다 |
+| `CLOSED` | 머지 없이 닫힌 PR이다. 그 PR의 태스크는 결과가 없는 셈이니 다시 올릴지 스펙에서 뺄지 사람에게 묻는다. 정하기 전에는 evaluate를 부르지 않는다 |
+
+**3. 평가할 자리에 기본 브랜치 받기**
+
+- 계획을 세운 코디네이터 워크트리가 남아 있으면 거기서 한다. 엔진이 구조 검사 명령을 그 자리의 package.json으로 만든다.
+- 지워졌으면 같은 레포의 다른 체크아웃에서 하고 evaluate마다 `cwd`를 싣는다. 엔진이 origin으로 같은 레포인지 확인하고 다르면 거절한다. `cwd` 없이 부르면 `cwd`를 실어 다시 부르라는 에러가 온다.
+- `git status --porcelain`으로 작업 트리가 깨끗한지 본다. 커밋 안 한 변경이 있으면 받지 말고 사람에게 묻는다.
+- `git fetch origin` 뒤 `git merge --ff-only origin/<기본 브랜치>`로 받는다. 빨리 감기가 안 되면 멈추고 사람에게 묻는다. 이렇게 받아야 실행을 시작한 커밋 이후 머지된 PR이 전부 테스트 선택에 들어간다.
+
+**4. evaluate 부르기**
+
+Call 1~3을 위와 같이 하되 `sessionId`는 UUID로 싣고 `cwd`는 3에서 고른 자리로 싣는다.
+
+```json
+{ "action": "evaluate", "sessionId": "<UUID>", "cwd": "<평가할 체크아웃>" }
+```
+
+contextual 단계의 태스크 결과에는 파일 목록 대신 `(noCodeChange)` 표시와 PR 주소가 있다. AC마다 근거는 받아 온 코드에서 찾는다. PR이 바꾼 파일은 `gh pr diff <PR URL> --name-only`로 보고 지금 코드에서 연다. 태스크 결과의 문장만 보고 충족으로 적지 않는다.
+
+Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리킬 때만 지워진다. 그 사이 같은 자리에서 다른 실행을 시작했으면 그 기록은 남는다.
+
+**5. Evolve로 가면**
+
+고칠 코드도 PR로 들어가야 한다. 평가한 자리에서 바로 고쳐 커밋하지 않는다.
+
+| 흐름 | 할 일 |
+|---|---|
+| Flow A | `evolve_fix`로 `fixContext`를 받고 실패한 명령과 출력을 지시서에 담아 고칠 PR 하나를 [`handoff`](../handoff/SKILL.md)로 띄운다. PR이 머지되면 3대로 기본 브랜치를 받고 `fixTasks`를 낸 뒤 4로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다 |
+| Flow B, C | 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. `output`에 PR URL과 브랜치를 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 1부터 다시 한다 |
 
 ---
 
