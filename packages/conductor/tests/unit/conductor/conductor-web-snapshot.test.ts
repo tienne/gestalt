@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { dirname, resolve, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderBrowsePage, renderBrowseSnapshot } from '#conductor/conductor-web/html.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
@@ -89,6 +90,15 @@ describe('browse 파일 뽑기', () => {
       if (tz === undefined) delete process.env.TZ;
       else process.env.TZ = tz;
     }
+  });
+
+  it('머리의 상태 저장소 경로를 홈 아래면 ~로 줄인다', () => {
+    const { dir } = fixture();
+    const abs = resolve(dir);
+    const home = dirname(abs);
+    const html = new ConductorWebServer({ stateDir: abs, minFoldMs: 0 }).snapshot(AT, home);
+    expect(html).toContain(`~${sep}${abs.slice(home.length + 1)}`);
+    expect(html).not.toContain(abs);
   });
 
   it('저장소 파일을 건드리지 않는다', () => {

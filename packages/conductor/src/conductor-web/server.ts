@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { homedir } from 'node:os';
 import { extname } from 'node:path';
 import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
+import { tildify } from '#engine/agent-sync/paths.js';
 import { activityDir, readWorkerInfo, workerInfoPath, worktreeOf } from '../conductor/activity.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import {
@@ -483,16 +485,21 @@ export class ConductorWebServer {
 
   /**
    * 서버 없이 여는 결과 화면 한 장. 지금 모은 목록과 주문 상세를 전부 그려 싣는다.
-   * 한 번 그리고 끝나는 자리라 상세 캐시를 채우지 않는다
+   * 한 번 그리고 끝나는 자리라 상세 캐시를 채우지 않는다.
+   * 남에게 넘기는 파일이라 머리의 상태 저장소 경로는 홈 아래면 ~로 줄인다
    */
-  snapshot(at: Date = new Date()): string {
+  snapshot(at: Date = new Date(), home: string = homedir()): string {
     const view = this.view();
     const details: string[] = [];
     for (const [id, hash] of Object.entries(view.hashes)) {
       const html = this.renderTemplate(view.results, id, hash);
       if (html !== undefined) details.push(html);
     }
-    return renderBrowseSnapshot(this.opts.stateDir, { list: view.list, details, at });
+    return renderBrowseSnapshot(tildify(this.opts.stateDir, home), {
+      list: view.list,
+      details,
+      at,
+    });
   }
 
   private static safeDecode(raw: string): string | null {
