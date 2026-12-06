@@ -1442,6 +1442,7 @@ export function createCli(): Command {
     .description('결과를 브라우저에서 찾아 읽는 로컬 웹 뷰어를 띄운다 (127.0.0.1, 읽기 전용)')
     .option('--port <n>', '포트 (기본: 7894부터 빈 곳)')
     .option('--no-open', '브라우저를 열지 않고 주소만 출력')
+    .option('--out <file>', '서버 없이 열리는 HTML 파일로 뽑는다 (뽑은 시점에 멈춘다)')
     .addOption(stateDir())
     .action(async (o) => {
       await conductorBrowseCommand(o);

@@ -1,4 +1,12 @@
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
 import { EventStore } from '#core/events/store.js';
@@ -338,6 +346,8 @@ export interface BrowseOptions {
   port?: string;
   /** commander가 `--no-open`을 open: false로 준다 */
   open?: boolean;
+  /** 주면 서버를 띄우지 않고 이 경로에 HTML 한 장을 쓴다. port와 open은 안 쓴다 */
+  out?: string;
 }
 
 /**
@@ -529,7 +539,19 @@ export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoun
   };
 }
 
+function browseServer(opts: BrowseOptions): ConductorWebServer {
+  const all = loadConfig();
+  const config = all.conductor;
+  return new ConductorWebServer({
+    stateDir: resolveStateDir(opts.stateDir, config, processScope().env),
+    repoPaths: config.repoPaths,
+    eventsDb: all.dbPath,
+    reviewRounds: localPrReviewRounds(Object.values(config.repoPaths)),
+  });
+}
+
 export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void> {
+  if (opts.out !== undefined) return browseOut(opts, opts.out);
   let port: number;
   let server: ConductorWebServer;
   try {
@@ -537,14 +559,7 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
       throw new Error(`--port는 0 이상의 정수여야 해요: ${opts.port}`);
     }
     const requested = opts.port === undefined ? undefined : Number(opts.port);
-    const all = loadConfig();
-    const config = all.conductor;
-    server = new ConductorWebServer({
-      stateDir: resolveStateDir(opts.stateDir, config, processScope().env),
-      repoPaths: config.repoPaths,
-      eventsDb: all.dbPath,
-      reviewRounds: localPrReviewRounds(Object.values(config.repoPaths)),
-    });
+    server = browseServer(opts);
     port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
     await server.start(port);
   } catch (e) {
@@ -557,6 +572,20 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
   if (opts.open !== false) await openUrl(url);
   // 서버의 SIGINT 핸들러가 프로세스를 끝낼 때까지 살려 둔다
   await new Promise<void>(() => {});
+}
+
+// 저장소를 다 읽고 그린 뒤에 파일을 쓴다. 읽다가 실패하면 출력 자리에 아무것도 안 남는다
+function browseOut(opts: BrowseOptions, file: string): void {
+  try {
+    const out = resolve(file);
+    const html = browseServer(opts).snapshot();
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, html, 'utf8');
+    console.log(out);
+  } catch (e) {
+    console.error(`결과 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
+    process.exit(1);
+  }
 }
 
 async function openUrl(url: string): Promise<void> {

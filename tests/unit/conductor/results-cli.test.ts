@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_DIR_ENTRIES, MAX_FULL_READ_BYTES } from '#conductor/conductor/results.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -392,6 +392,31 @@ describe('browse 인자 검증', () => {
       conductorBrowseCommand({ stateDir: missing, port: '0', open: false }),
     ).rejects.toThrow('exit 1');
     expect(err.at(-1)).toContain('결과 뷰어를 못 띄웠어요');
+    expect(existsSync(missing)).toBe(false);
+  });
+});
+
+describe('browse --out', () => {
+  it('서버를 띄우지 않고 없는 디렉토리까지 만들어 파일 한 장을 쓰고 경로를 알린다', async () => {
+    const { dir } = fixture();
+    const before = snapshotTree(dir);
+    const file = join(outsideDir(), 'sub', 'browse.html');
+    await conductorBrowseCommand({ stateDir: dir, out: file, port: 'abc' });
+    expect(out).toEqual([file]);
+    const html = readFileSync(file, 'utf8');
+    expect(html).toContain(`<template data-detail="${A}"`);
+    expect(html).toContain('<body>');
+    expect(snapshotTree(dir)).toEqual(before);
+  });
+
+  it('없는 저장소는 파일을 안 쓰고 exit 1', async () => {
+    const missing = join('.gestalt-test', 'conductor-없는경로-browse-out');
+    const file = join(outsideDir(), 'sub', 'browse.html');
+    await expect(conductorBrowseCommand({ stateDir: missing, out: file })).rejects.toThrow(
+      'exit 1',
+    );
+    expect(err.at(-1)).toContain('결과 파일을 못 뽑았어요');
+    expect(existsSync(file)).toBe(false);
     expect(existsSync(missing)).toBe(false);
   });
 });
