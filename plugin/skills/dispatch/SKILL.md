@@ -155,7 +155,7 @@ PR 하나로 끝나는 계획은 지금처럼 이 스킬대로 같은 워크트�
 - 완료 후 `ges_execute action=execute_task`로 결과를 제출하라는 지시. 바꾼 파일은 전부 `artifacts`에 적고 파일을 안 바꾸는 태스크면 `noCodeChange: true`를 같이 낸다. `verification_failed`가 오면 고쳐서 다시 제출하고 끝내지 못했으면 `status: "failed"`로 낸다. `serverError: true`가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 `status: "failed"`로 낸다
 - **다른 태스크는 건드리지 말라는 경계** — 워커가 ready 집합을 보고 남의 태스크까지 하려 들면 충돌한다
 
-PR 여러 개로 나뉜 계획의 태스크는 이 브리핑으로 넣지 않는다. handoff 지시서가 그 자리를 맡는다. 맡은 PR 묶음의 태스크마다 `taskContext.taskPrompt`를 적고 이 PR이 인계 문서를 쓸 경로와 앞 PR이 남긴 인계 문서의 경로도 거기 적는다. `execute_task`는 워커가 아니라 코디네이터가 낸다는 것도 적는다(2단계 아래 "PR 여러 개로 나뉜 계획은 PR마다 handoff로 보낸다" 소절).
+PR 여러 개로 나뉜 계획의 태스크는 이 브리핑으로 넣지 않는다. handoff 지시서가 그 자리를 맡는다. 맡은 PR 묶음의 태스크를 지시서에 다 적는다. 마지막으로 받은 `taskContext`가 그 태스크 것이면 `taskContext.taskPrompt`를 적고 아니면 실행 계획에 있는 제목과 설명, `sourceAC`가 가리키는 스펙의 완료 조건을 적는다. 엔진은 아직 안 끝난 첫 태스크의 `taskContext` 하나만 주고 PR 묶음의 태스크는 `worker_done` 전에 제출하지 않아서 PR 묶음에서 뒤에 오는 태스크의 `taskPrompt`는 지시서를 쓸 때 받을 길이 없다. 이 PR이 인계 문서를 쓸 경로와 앞 PR이 남긴 인계 문서의 경로도 거기 적는다. `execute_task`는 워커가 아니라 코디네이터가 낸다는 것도 적는다(2단계 아래 "PR 여러 개로 나뉜 계획은 PR마다 handoff로 보낸다" 소절).
 
 동시 워커 수는 `maxConcurrent`로 제한한다. 지정이 없으면 ready 집합 크기와 4 중 작은 값을 쓴다. 워커마다 에이전트 프로세스와 게슈탈트 MCP 서버가 하나씩 뜨므로 무제한으로 띄우지 않는다.
 
