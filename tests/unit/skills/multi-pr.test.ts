@@ -186,8 +186,12 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(body).toContain('`totalTasks`와 같아야 이어 받는다');
     // Evolve로 새 PR을 기다리는 세션도 같은 자리에서 이어 받는다
     expect(body).toContain('| `true` | `fix` |');
+    expect(body).toContain('| `false` | `fix` |');
     expect(body).toContain('| `true` | `re_executing` |');
     expect(body).toContain('status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다');
+    // 표 밖 조합에서는 멈춘다. 표 뒤에 빈 줄이 있어야 다음 불릿이 표 행으로 안 읽힌다
+    expect(body).toMatch(/\| 그 밖의 조합 \|[^\n]*보고하고 멈춘다 \|\n\n- 세션 기록은/);
+    expect(body).toContain('`evolveStage`가 `fix`인 두 행 가운데');
     // 머지 확인과 일부만 머지됐을 때
     expect(body).toContain('gh pr view <PR URL> --json state,mergedAt,baseRefName');
     expect(body).toContain('| 하나라도 `OPEN` | evaluate를 부르지 않는다');
