@@ -217,7 +217,7 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
   return `<details class="more" data-key="${esc(`ord:${o.id}`)}"${open}><summary data-focus="${esc(`sum:${o.id}`)}">상세</summary>${div('d', body)}</details>`
 }
 
-// 단계 자료가 바뀌면 터미널 뷰가 새 객체를 넣는다. 다른 주문의 터미널 출력이나 경과 시간만 바뀌어 다시 그릴 때 단계 자료가 같은 객체면 지은 글을 다시 쓴다
+// 단계 자료가 바뀌면 터미널 뷰가 새 객체를 넣는다. 펼친 주문의 터미널 출력이나 컨덕터 상태, 경과 시간처럼 단계 밖의 것만 바뀌어 다시 그릴 때는 단계 자료가 같은 객체로 오므로 새로 짓지 않고 전에 지은 글을 돌려준다
 const stageMarkup = new WeakMap<ShownStage, { id: string; html: string }>()
 
 /**
