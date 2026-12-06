@@ -1,6 +1,6 @@
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { buildBlickDetails } from './detail-model.js';
-import { buildBlickList, type BlickList } from './list-model.js';
+import { buildBlickList, type BlickList, type OrderLinkSource } from './list-model.js';
 import { renderBlickPage } from './page.js';
 import {
   emptyBlickData,
@@ -19,6 +19,8 @@ export interface BlickBuildOptions {
   now?: number;
   /** 옛 세션의 대상 경로를 레포로 바꾼다. 서버는 수명 동안 결과를 기억하는 resolver를 넣는다 */
   resolveRepo?: (path: string) => string | undefined;
+  /** 컨덕터에서 시작한 세션의 '주문 보기' 링크. 앱이 넣어 준다 */
+  orderLinks?: OrderLinkSource;
 }
 
 export interface BlickSnapshot {
@@ -55,6 +57,7 @@ export function snapshotBlick(opts: BlickBuildOptions = {}): BlickSnapshot {
     ...(repoRoot ? { repoRoot } : {}),
     ...(opts.now !== undefined ? { now: opts.now } : {}),
     ...(opts.resolveRepo ? { resolveRepo: opts.resolveRepo } : {}),
+    ...(opts.orderLinks ? { orderLinks: opts.orderLinks } : {}),
   });
   return { data, list, ...(missing ? { missingDb: dbPath } : {}) };
 }

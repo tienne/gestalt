@@ -14,7 +14,9 @@ import {
   type BlickRow,
   type FilterKey,
   type GroupKey,
+  type OrderLink,
   type PhaseMark,
+  type RowKind,
 } from '#design-system/ui/blick/view.js';
 
 export { executeStatusKey } from '#design-system/ui/blick/execute-facts.js';
@@ -44,6 +46,15 @@ export interface BuildListOptions {
   now?: number;
   /** 옛 세션의 대상 경로를 레포로 바꾼다. 테스트가 git 없이 바꿔 끼운다 */
   resolveRepo?: (path: string) => string | undefined;
+  /** 행을 띄운 컨덕터 주문으로 가는 링크. viewer는 컨덕터를 못 불러서 앱이 넣어 준다. 비우면 '주문 보기' 칸이 없다 */
+  orderLinks?: OrderLinkSource;
+}
+
+export interface OrderLinkSource {
+  /** 링크 자료가 바뀌었는지 가르는 값. 서버가 화면 스탬프에 이어 붙인다 */
+  stamp(): string;
+  /** 지금 자료로 행마다 링크를 찾는 함수. 목록을 한 번 모을 때 한 번 부른다. 컨덕터 밖 세션이면 undefined를 돌려준다 */
+  resolver(): (kind: RowKind, id: string) => OrderLink | undefined;
 }
 
 /** 이보다 오래 이벤트가 없는 진행 중 세션은 멈춘 것으로 본다 */
@@ -113,6 +124,19 @@ export function buildBlickList(data: BlickData, opts: BuildListOptions = {}): Bl
   for (const interview of data.interviews) {
     if (usedInterviews.has(interview.sessionId)) continue;
     rows.push(interviewRow(interview, now));
+  }
+
+  const linkOf = opts.orderLinks?.resolver();
+  if (linkOf) {
+    for (const row of rows) {
+      // 주문 상세가 이 행의 스펙이나 인터뷰만 단계 카드로 잡았어도 돌아가는 길이 있게 실행, 스펙, 인터뷰 순으로 찾는다
+      const link =
+        (row.executeId ? linkOf('execute', row.executeId) : undefined) ??
+        (row.specId ? linkOf('spec', row.specId) : undefined) ??
+        (row.interviewId ? linkOf('interview', row.interviewId) : undefined) ??
+        linkOf(row.kind, row.id);
+      if (link) row.orderLink = link;
+    }
   }
 
   rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

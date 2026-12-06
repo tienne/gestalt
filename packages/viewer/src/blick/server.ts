@@ -11,7 +11,9 @@ import { renderListSection } from '#design-system/ui/blick/render-list.js';
 import { blickDbPath } from './store.js';
 
 const HOST = '127.0.0.1';
-const DEFAULT_PORT = 7931;
+/** 비워 두면 여기서부터 빈 포트를 찾는다. 컨덕터 browse의 실행 카드 링크가 기본으로 이 포트를 가리킨다 */
+export const DEFAULT_BLICK_PORT = 7931;
+
 // 세션이 도는 동안은 db가 거의 매초 바뀐다. 접기는 요청 핸들러 안에서 동기로 돌아서 간격을 둬 이벤트 루프를 덜 막는다
 const DEFAULT_MIN_FOLD_MS = 500;
 const DETAIL_PATH = '/api/detail/';
@@ -120,13 +122,16 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
     ...(opts.cwd ? { cwd: opts.cwd } : {}),
     // 서버 수명 동안 같은 resolver를 써야 옛 세션 경로마다 git을 다시 부르지 않는다
     resolveRepo: opts.resolveRepo ?? cachedRepoResolver(),
+    ...(opts.orderLinks ? { orderLinks: opts.orderLinks } : {}),
   };
+  const links = opts.orderLinks;
   let cache: FoldedView | null = null;
   let foldedAt = 0;
   let folds = 0;
 
   const view = (): FoldedView => {
-    const stamp = blickStamp(dbPath);
+    // 역링크는 컨덕터 저장소에서 온다. 세션 db가 그대로여도 주문이 생기거나 워커가 뜨면 다시 접는다
+    const stamp = links ? `${blickStamp(dbPath)}|${links.stamp()}` : blickStamp(dbPath);
     if (cache?.stamp === stamp) return cache;
     // 간격 안에서는 이전 접기를 그대로 돌려준다. stamp를 새 값으로 덮으면 클라이언트가 204만 받고 갱신을 놓친다
     if (cache && Date.now() - foldedAt < minFoldMs) return cache;
@@ -180,7 +185,7 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
   // 첫 요청을 기다리지 않고 미리 접어 db를 못 읽으면 서버를 띄우기 전에 던진다
   view();
 
-  const port = opts.port ?? (await findAvailablePort(DEFAULT_PORT));
+  const port = opts.port ?? (await findAvailablePort(DEFAULT_BLICK_PORT));
   const server: Server = createServer((req, res) => {
     try {
       handle(req, res);
