@@ -184,6 +184,10 @@ describe('PR 여러 개로 나뉘는 일', () => {
     // 진입 조건: UUID로 부르고 상태와 제출 개수를 본다
     expect(body).toContain('`active`나 `latest`로 부르지 않는다');
     expect(body).toContain('`totalTasks`와 같아야 이어 받는다');
+    // Evolve로 새 PR을 기다리는 세션도 같은 자리에서 이어 받는다
+    expect(body).toContain('| `true` | `fix` |');
+    expect(body).toContain('| `true` | `re_executing` |');
+    expect(body).toContain('status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다');
     // 머지 확인과 일부만 머지됐을 때
     expect(body).toContain('gh pr view <PR URL> --json state,mergedAt,baseRefName');
     expect(body).toContain('| 하나라도 `OPEN` | evaluate를 부르지 않는다');
@@ -191,11 +195,13 @@ describe('PR 여러 개로 나뉘는 일', () => {
     // 기본 브랜치 받기와 지워진 체크아웃
     expect(body).toContain('git merge --ff-only origin/<기본 브랜치>');
     expect(body).toContain('evaluate마다 `cwd`를 싣는다');
+    expect(body).toContain('`git remote get-url origin`');
     expect(body).toContain('"cwd": "<평가할 체크아웃>"');
     expect(body).toContain('gh pr diff <PR URL> --name-only');
     // Evolve로 가면 PR로 다시 돈다
     expect(body).toContain('바로 고쳐 커밋하지 않는다');
     expect(body).toContain('| Flow A |');
+    expect(body).toContain('고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다');
     expect(body).toContain('| Flow B, C |');
     expect(body).toContain('handoff의 PR 여러 개 경로');
     expect(body).toContain('`evolve_re_execute`');
