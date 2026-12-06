@@ -62,9 +62,13 @@ export function snapshotBlick(opts: BlickBuildOptions = {}): BlickSnapshot {
   return { data, list, ...(missing ? { missingDb: dbPath } : {}) };
 }
 
-/** 서버 없이 열리는 HTML 한 장 */
-export function buildBlickHtml(opts: BlickBuildOptions = {}): string {
-  const snap = snapshotBlick(opts);
+/**
+ * 서버 없이 열리는 HTML 한 장. '주문 보기' 링크는 싣지 않는다.
+ * file://에서 누른 이동은 cross-site라 컨덕터 browse 서버가 403으로 막는다
+ */
+export function buildBlickHtml(opts: Omit<BlickBuildOptions, 'orderLinks'> = {}): string {
+  const { orderLinks: _links, ...rest } = opts as BlickBuildOptions;
+  const snap = snapshotBlick(rest);
   return renderBlickPage(snap.list, {
     details: buildBlickDetails(snap.data, snap.list),
     ...(snap.missingDb ? { missingDb: snap.missingDb } : {}),
