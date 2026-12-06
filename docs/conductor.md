@@ -602,7 +602,7 @@ orca plugin dev load ./orca-plugin --json
 gestalt conductor results list [--repo <owner/name>] [--status <s>] [--since <날짜>] [--limit N] [--json]
 gestalt conductor results search <키워드> [--repo] [--status] [--since] [--limit N] [--no-body] [--json]
 gestalt conductor results show <주문 id> [--report <n>] [--no-body] [--json]
-gestalt conductor browse [--port N] [--no-open]
+gestalt conductor browse [--port N] [--blick-port N] [--no-open]
 gestalt conductor browse --out <파일>
 ```
 
@@ -655,6 +655,7 @@ refs는 워커가 적은 값이라 아무 파일이나 읽지 않는다. 본문�
 
 - 단일 주문은 스킬 체인 순서대로 카드를 잇는다. `solve`는 인터뷰, 스펙, 실행 세 카드로 펼친다. 텍스트로 바로 만든 스펙이면 인터뷰 카드를 그리지 않는다.
 - 인터뷰와 스펙 카드는 질문 답변을 전부 싣는다. 실행 카드는 태스크 진행(완료 수와 전체 수)만 두고 자세한 내용은 Blick 실행 세션에서 본다. ship 카드는 리뷰 라운드별 판정과 코멘트 수, CI 결과, PR을 싣는다.
+- 실행 카드의 세션 칸은 Blick의 그 세션 상세(`http://127.0.0.1:<Blick 포트>/#s/<세션 id>`)로 가는 링크다. Blick 포트는 `--blick-port`로 정하고 비우면 7931이다. `gestalt blick`이 그 포트에 떠 있어야 열린다. 세션을 못 찾았으면 링크 없이 '모름'으로 둔다. Blick 쪽 행과 상세의 [주문 보기](./blick.md#주문-보기)를 누르면 이 주문 상세로 돌아온다.
 - 분할 부모 주문(계획을 나눠 자식 주문을 만든 주문)은 한 캔버스에 자식 주문 카드를 `planUnit.dependsOn` 깊이 순으로 열을 나눠 놓고 오른쪽 끝에 부모의 ship 카드를 하나 잇는다. 자식 카드를 누르면 그 자식 주문 상세(`#order/<자식 id>`)로 간다. 고친 파일과 활동은 자식 주문들의 실행 세션에서 모은다. `dependsOn`이 순환하면 거기 걸린 자식과 그 뒤 자식을 첫 열에 두고 서로 잇지 않고 ship 카드로만 잇는다. 부모 체인에 ship이 없으면 ship 카드를 대신 그리고 부모가 끝났을 때만 끝으로 둔다.
 - 카드를 펼치면 본문이 카드 아래로 열린다. 캔버스는 맨 아래 줄이 펼쳐져도 잘리지 않게 본문 높이만큼 아래 여백을 늘 둔다. 분할 부모에서 같은 열의 위 카드를 펼치면 본문이 바로 아래 카드를 덮는다. 위 카드를 접거나 Tab으로 아래 카드 제목 줄에 가서 펼치면 아래 카드가 위로 올라온다.
 
@@ -710,7 +711,7 @@ refs 분류(없는 파일, 허용 범위 밖)와 관련 파일 목록도 상태 
 
 - 127.0.0.1에만 붙는다.
 - `Host` 헤더가 `127.0.0.1`이나 `localhost`가 아니면 403을 낸다.
-- `Sec-Fetch-Site`는 `same-origin`과 `none`, 헤더 없음만 받는다. `same-site`와 `cross-site`는 403이다.
+- `Sec-Fetch-Site`는 `same-origin`과 `none`, 헤더 없음만 받는다. `same-site`와 `cross-site`는 403이다. 예외는 Blick의 '주문 보기' 링크로 첫 화면을 여는 이동 하나다. Blick과 같은 조건(경로가 정확히 `/`인 GET, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`)일 때만 `same-site`를 받고 목록 갱신과 상세 조각, refs 본문은 `same-site`면 그대로 403이다. browse를 localhost로 열면 Blick으로 가는 127.0.0.1 링크가 `cross-site`로 막히니 127.0.0.1 주소로 연다.
 - GET이 아니면(HEAD 포함) 405와 `Allow: GET`을 낸다.
 - 모든 응답에 `Cache-Control: no-store`와 `Content-Security-Policy: frame-ancestors 'none'`을 붙인다. 204와 오류 응답도 같다. `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`도 함께 붙인다.
 - 상세 조각은 `text/plain`으로 낸다. 주소창으로 바로 열어도 페이지 CSP가 없는 HTML로 렌더되지 않는다.
@@ -722,6 +723,7 @@ refs 분류(없는 파일, 허용 범위 밖)와 관련 파일 목록도 상태 
 
 - 목록과 모든 주문의 상세 조각을 처음부터 파일에 싣는다. 파일만 열어도(`file://`) 상세 전환과 단계 캔버스, 카메라 조작이 돈다. 묶는 방식과 필터도 서버 화면과 같다.
 - 머리의 검색칸 자리에는 뽑은 시각을 뽑은 쪽 시간대와 UTC 오프셋으로 적는다(`2026-12-06 09:05 (UTC+09:00)에 뽑은 파일`). 목록과 상세의 시각은 파일을 연 쪽 시간대로 그려지므로 오프셋을 보고 둘을 맞춰 읽는다. 주문 없는 파일 링크는 그리지 않는다.
+- 실행 카드의 세션 칸은 Blick 링크 없이 세션 id만 적는다. `file://`에서 누른 이동은 cross-site라 Blick 서버가 403으로 막는다. `--blick-port`를 같이 주면 무시한다고 알리고 파일만 뽑는다.
 - 서버에 물어야 하는 자리는 `gestalt conductor browse`로 띄우라는 안내만 띄운다. refs 본문과 관련 파일 본문 펼치기, 작업 내용 탭, 검색(`#search`), 주문 없는 파일(`#unlinked`) 주소가 그렇다.
 - 갱신 스크립트는 싣지 않는다. 페이지에 박힌 스크립트는 `<meta>` CSP에 적은 sha256 해시가 맞을 때만 돈다. `connect-src 'none'`이라 파일이 바깥으로 요청을 내지 못하고 링크를 눌러 나갈 때 referrer도 보내지 않는다. `<meta>` CSP라서 `frame-ancestors`는 걸리지 않는다. 파일을 웹에 올려 둘 거면 올리는 쪽 응답 헤더로 막는다.
 - 저장소를 다 읽고 그린 뒤에 파일을 쓴다. 읽다가 실패하면 `결과 파일을 못 뽑았어요`를 찍고 exit 1로 끝난다. 출력 자리에는 아무것도 남지 않는다. 출력 파일의 상위 디렉토리가 없으면 만들지만 저장소와 db는 만들지 않는다.
