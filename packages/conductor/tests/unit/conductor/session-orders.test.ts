@@ -289,6 +289,54 @@ describe('SessionOrderIndex', () => {
     }
   });
 
+  it('연속으로 못 읽으면 재시도 간격을 두 배로 늘리고 읽은 뒤 다시 못 읽으면 첫 간격부터 센다', () => {
+    const { dir, db, wtA } = fixture();
+    let now = 1_000;
+    const index = new SessionOrderIndex({
+      stateDir: dir,
+      eventsDb: db,
+      minRebuildMs: 5_000,
+      now: () => now,
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = (): never => {
+      throw new Error('잠깐 못 읽음');
+    };
+    vi.mocked(replayStore).mockClear();
+    vi.mocked(replayStore).mockImplementationOnce(broken).mockImplementationOnce(broken);
+    try {
+      const first = index.stamp();
+      index.lookup(first);
+      now += 5_000;
+      const second = index.stamp();
+      expect(second).not.toBe(first);
+      index.lookup(second);
+      expect(replayStore).toHaveBeenCalledTimes(2);
+      now += 9_999;
+      expect(index.stamp()).toBe(second);
+      now += 1;
+      const third = index.stamp();
+      expect(third).not.toBe(second);
+      expect(index.lookup(third)('execute', 'ex-in')).toBe('ord-a');
+      expect(replayStore).toHaveBeenCalledTimes(3);
+
+      vi.mocked(readStageSessions).mockImplementationOnce(() => null);
+      addExecute(db, 'ex-new', wtA);
+      now += 5_000;
+      const fourth = index.stamp();
+      expect(fourth).not.toBe(third);
+      expect(index.lookup(fourth)('execute', 'ex-new')).toBeUndefined();
+      now += 4_999;
+      expect(index.stamp()).toBe(fourth);
+      now += 1;
+      const fifth = index.stamp();
+      expect(fifth).not.toBe(fourth);
+      expect(index.lookup(fifth)('execute', 'ex-new')).toBe('ord-a');
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it('되감기 오류 문구에 줄바꿈이나 제어문자가 있어도 stderr에는 한 줄로 남긴다', () => {
     const { dir, db } = fixture();
     vi.mocked(replayStore).mockImplementationOnce(() => {

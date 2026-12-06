@@ -20,13 +20,16 @@ export interface SessionOrderOptions {
   eventsDb: string;
   /**
    * events.db만 바뀌었을 때 색인을 다시 만드는 최소 간격(ms). 실행 중 세션은 이벤트를 계속 붙이는데
-   * 그때마다 세션 전체를 다시 묶으면 이벤트 루프가 막힌다. 기본 5000이고 저장소가 바뀌면 간격과 상관없이 바로 만든다
+   * 그때마다 세션 전체를 다시 묶으면 이벤트 루프가 막힌다. 기본 5000이고 저장소가 바뀌면 간격과 상관없이 바로 만든다.
+   * 못 읽은 색인을 다시 읽는 첫 간격이기도 하다
    */
   minRebuildMs?: number;
   now?: () => number;
 }
 
 const DEFAULT_MIN_REBUILD_MS = 5000;
+/** 실패 재시도 간격이 첫 간격의 몇 배에서 멈추는지. 기본값이면 80초다 */
+const MAX_RETRY_FACTOR = 16;
 
 /** 앞 시각에서 간격이 지났는지. 시계가 뒤로 가 차이가 음수면 간격을 믿지 않고 지난 것으로 본다 */
 function gapPassed(at: number, now: number, gap: number): boolean {
@@ -39,7 +42,8 @@ export type SessionOrderLookup = (kind: SessionKind, id: string) => string | und
 
 /**
  * Blick 행에서 그 세션을 띄운 컨덕터 주문을 찾는 색인. 상태 저장소와 events.db를 읽기만 하고
- * 둘 중 하나가 바뀌었을 때만 다시 만든다. 저장소나 db가 없거나 못 읽으면 빈 색인이라 '주문 보기' 칸이 안 뜬다.
+ * 둘 중 하나가 바뀌었을 때만 다시 만든다. 못 읽었을 때만 둘이 그대로여도 간격을 늘려 가며 다시 읽는다.
+ * 저장소나 db가 없거나 못 읽으면 빈 색인이라 '주문 보기' 칸이 안 뜬다.
  * 세션을 주문에 잇는 근거는 sessionOrders에 적었다
  */
 export class SessionOrderIndex {
@@ -52,6 +56,8 @@ export class SessionOrderIndex {
   private last: { storeKey: string; dbKey: string; stamp: string; at: number } | null = null;
   private orders: { storeKey: string; list: SessionOrderInput[] } | null = null;
   private retries = 0;
+  /** 연속으로 못 읽은 횟수. retries는 스탬프 해시에 들어가서 줄이지 않고 이건 성공하면 0으로 돌린다 */
+  private failStreak = 0;
 
   constructor(private readonly opts: SessionOrderOptions) {}
 
@@ -68,10 +74,12 @@ export class SessionOrderIndex {
     const now = (this.opts.now ?? Date.now)();
     const last = this.last;
     const gap = this.opts.minRebuildMs ?? DEFAULT_MIN_REBUILD_MS;
-    // 못 읽은 색인은 저장소와 db가 그대로여도 간격마다 다시 읽는다. 스탬프가 바뀌어야 Blick이 다시 접고 lookup을 부른다
+    // 못 읽은 색인은 저장소와 db가 그대로여도 다시 읽는다. 스탬프가 바뀌어야 Blick이 다시 접고 lookup을 부른다.
+    // 다시 읽을 때마다 Blick이 events.db를 통째로 다시 접으니 연속 실패마다 간격을 두 배로 늘리고 16배에서 멈춘다
     const cache = this.cache;
+    const retryGap = gap * Math.min(2 ** Math.max(this.failStreak - 1, 0), MAX_RETRY_FACTOR);
     const retry =
-      cache?.failed === true && cache.stamp === last?.stamp && gapPassed(cache.at, now, gap);
+      cache?.failed === true && cache.stamp === last?.stamp && gapPassed(cache.at, now, retryGap);
     if (
       !retry &&
       last?.storeKey === storeKey &&
@@ -95,6 +103,7 @@ export class SessionOrderIndex {
   lookup(stamp: string = this.stamp()): SessionOrderLookup {
     if (this.cache?.stamp !== stamp) {
       this.cache = { stamp, at: (this.opts.now ?? Date.now)(), ...this.build() };
+      this.failStreak = this.cache.failed ? this.failStreak + 1 : 0;
     }
     const map = this.cache.map;
     return (kind, id) => map.get(sessionOrderKey(kind, id));
