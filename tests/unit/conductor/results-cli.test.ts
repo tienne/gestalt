@@ -395,6 +395,16 @@ describe('browse 인자 검증', () => {
     }
   });
 
+  it('잘못된 --blick-port는 안내하고 exit 1', async () => {
+    const { dir } = fixture();
+    for (const blickPort of ['abc', '65536']) {
+      await expect(
+        conductorBrowseCommand({ stateDir: dir, port: '0', blickPort, open: false }),
+      ).rejects.toThrow('exit 1');
+      expect(err.at(-1)).toContain('--blick-port는');
+    }
+  });
+
   it('없는 저장소는 서버를 띄우지 않고 exit 1', async () => {
     const missing = join('.gestalt-test', 'conductor-없는경로-browse');
     await expect(
