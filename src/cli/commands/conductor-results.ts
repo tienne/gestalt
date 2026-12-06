@@ -1,4 +1,17 @@
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
 import { EventStore } from '#core/events/store.js';
@@ -20,11 +33,13 @@ import { archiveLocation } from '#conductor/conductor/archive.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { ORDER_STATUSES } from '#conductor/conductor/types.js';
 import { terminalBody, terminalText } from '#conductor/conductor/terminal-text.js';
-import { ConductorWebServer } from '#conductor/conductor-web/server.js';
+import { ConductorWebServer, DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
 import { dbStamp, type ReviewRoundsReader } from '#conductor/conductor/stage-sources.js';
 import type { ShipRound } from '#design-system/ui/blick/stage-canvas.js';
 import { PullRequestRepository } from '#local-pr/local-pr/repository.js';
+import { DEFAULT_BLICK_PORT } from '#viewer/blick/server.js';
 import { processScope } from './conductor.js';
+import { linkPortOf, movedPortNotice, portOf } from './port-flags.js';
 
 /**
  * `gestalt conductor results`와 `browse` — 컨덕터 결과를 찾아보는 읽기 전용 명령.
@@ -42,9 +57,6 @@ export interface ResultsFilterOptions extends ResultsCommonOptions {
   since?: string;
   limit?: string;
 }
-
-/** 이 browse 서버는 digest serve(7893부터)와 겹치지 않게 7894부터 빈 포트를 찾는다 */
-const DEFAULT_BROWSE_PORT = 7894;
 
 const KIND_LABEL: Record<ClassifiedRef['kind'], string> = {
   file: '파일',
@@ -338,6 +350,10 @@ export interface BrowseOptions {
   port?: string;
   /** commander가 `--no-open`을 open: false로 준다 */
   open?: boolean;
+  /** 주면 서버를 띄우지 않고 이 경로에 HTML 한 장을 쓴다. port와 open은 안 쓴다 */
+  out?: string;
+  /** 실행 카드의 세션 링크가 갈 Blick 포트 */
+  blickPort?: string;
 }
 
 /**
@@ -529,34 +545,100 @@ export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoun
   };
 }
 
+function browseServer(opts: BrowseOptions, blickBase?: string): ConductorWebServer {
+  const all = loadConfig();
+  const config = all.conductor;
+  return new ConductorWebServer({
+    stateDir: resolveStateDir(opts.stateDir, config, processScope().env),
+    repoPaths: config.repoPaths,
+    eventsDb: all.dbPath,
+    reviewRounds: localPrReviewRounds(Object.values(config.repoPaths)),
+    ...(blickBase ? { blickBase } : {}),
+  });
+}
+
+/** browse 서버를 띄우고 주소와 포트 안내를 찍는다. 끝낼 때까지 기다리는 일은 부르는 쪽이 한다 */
+export async function serveBrowse(
+  opts: BrowseOptions,
+): Promise<{ server: ConductorWebServer; url: string }> {
+  const requested = portOf('--port', opts.port);
+  const blickPort = linkPortOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
+  const server = browseServer(opts, `http://127.0.0.1:${blickPort}/`);
+  const port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
+  await server.start(port);
+  const actual = server.port ?? port;
+  const url = `http://127.0.0.1:${actual}`;
+  console.log(`컨덕터 결과 뷰어: ${url}`);
+  const moved = movedPortNotice(
+    requested,
+    actual,
+    DEFAULT_BROWSE_PORT,
+    "Blick의 '주문 보기' 링크가 여기로 오게 하려면 컨덕터 포트를 넘겨서",
+    `gestalt blick --conductor-port ${actual}`,
+  );
+  if (moved) console.error(moved);
+  return { server, url };
+}
+
 export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void> {
-  let port: number;
-  let server: ConductorWebServer;
+  if (opts.out !== undefined) return browseOut(opts, opts.out);
+  let url: string;
   try {
-    if (opts.port !== undefined && !/^\d{1,5}$/.test(opts.port)) {
-      throw new Error(`--port는 0 이상의 정수여야 해요: ${opts.port}`);
-    }
-    const requested = opts.port === undefined ? undefined : Number(opts.port);
-    const all = loadConfig();
-    const config = all.conductor;
-    server = new ConductorWebServer({
-      stateDir: resolveStateDir(opts.stateDir, config, processScope().env),
-      repoPaths: config.repoPaths,
-      eventsDb: all.dbPath,
-      reviewRounds: localPrReviewRounds(Object.values(config.repoPaths)),
-    });
-    port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
-    await server.start(port);
+    ({ url } = await serveBrowse(opts));
   } catch (e) {
     console.error(`결과 뷰어를 못 띄웠어요: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
   }
-  const url = `http://127.0.0.1:${server.port ?? port}`;
-  console.log(`컨덕터 결과 뷰어: ${url}`);
   console.log('Ctrl+C로 멈춰요.');
   if (opts.open !== false) await openUrl(url);
   // 서버의 SIGINT 핸들러가 프로세스를 끝낼 때까지 살려 둔다
   await new Promise<void>(() => {});
+}
+
+// 저장소를 다 읽고 그린 뒤에 파일을 쓴다. 읽다가 실패하면 출력 자리에 아무것도 안 남는다
+function browseOut(opts: BrowseOptions, file: string): void {
+  // stdout에는 뽑은 경로 한 줄만 남긴다. 부르는 쪽이 그 줄을 받아 쓴다
+  if (opts.port !== undefined)
+    console.error('--out에는 --port를 쓰지 않아요. 무시하고 파일만 뽑아요.');
+  // 파일에는 실행 카드의 Blick 링크를 싣지 않아서 Blick 포트가 쓰일 자리가 없다
+  if (opts.blickPort !== undefined)
+    console.error('--out에는 --blick-port를 쓰지 않아요. 무시하고 파일만 뽑아요.');
+  try {
+    const out = resolve(file);
+    const html = browseServer(opts).snapshot();
+    mkdirSync(dirname(out), { recursive: true });
+    writeSnapshotFile(out, html);
+    console.log(out);
+  } catch (e) {
+    console.error(`결과 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
+    process.exit(1);
+  }
+}
+
+// 상태 저장소 경로와 워커 보고가 실린 파일이라 남이 미리 걸어 둔 링크를 따라 다른 자리를 덮지 않는다.
+// 같은 디렉토리에 새 이름으로 만든 뒤 옮겨서 쓰다 끊겨도 반쯤 쓴 파일이 출력 자리에 남지 않는다
+function writeSnapshotFile(out: string, html: string): void {
+  if (lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(`출력 경로가 심링크라 쓰지 않아요: ${out}`);
+  }
+  const tmp = `${out}.${process.pid}.${randomUUID()}.tmp`;
+  // wx로 못 열었으면 이 호출이 만든 파일이 아니라 지우지 않는다
+  const fd = openSync(tmp, 'wx', 0o600);
+  try {
+    try {
+      writeFileSync(fd, html, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, out);
+  } catch (e) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // 정리가 실패해도 처음 난 오류를 알린다
+    }
+    throw e;
+  }
 }
 
 async function openUrl(url: string): Promise<void> {

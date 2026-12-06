@@ -101,4 +101,21 @@ describe('gestalt blick --out', () => {
   it('--port가 정수가 아니면 서버를 안 띄운다', async () => {
     await expect(serveBlick({ port: 'abc' })).rejects.toThrow('--port');
   });
+
+  it('--conductor-port가 포트 범위 밖이면 서버를 안 띄운다', async () => {
+    for (const conductorPort of ['abc', '0']) {
+      await expect(serveBlick({ port: '0', conductorPort })).rejects.toThrow('--conductor-port는');
+    }
+  });
+
+  it('--out은 주문 링크를 싣지 않아서 --conductor-port를 무시한다고 알리고 파일을 뽑는다', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = join(home, 'out', 'blick.html');
+    await blickCommand({ out, conductorPort: '65536' });
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(err.mock.calls.map((c) => c[0])).toEqual([
+      '--out에는 --conductor-port를 쓰지 않아요. 무시하고 파일만 뽑아요.',
+    ]);
+    expect(existsSync(out)).toBe(true);
+  });
 });

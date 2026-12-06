@@ -10,6 +10,7 @@ import {
   cachedRepoResolver,
   defaultResolveRepo,
   STALE_AFTER_MS,
+  type OrderLinkSource,
 } from '#viewer/blick/list-model.js';
 import { ROLE_BY_STATE, roleTextVar } from '#design-system/ui/blick/status.js';
 import {
@@ -231,6 +232,72 @@ describe('buildBlickList — 상태 역할', () => {
     );
     expect(list.rows[0]).toMatchObject({ state: 'idle', stale: true, nowCode: '멈춤' });
     expect(list.groups.map((g) => g.key)).toEqual(['recent']);
+  });
+});
+
+describe('buildBlickList — 주문 보기 링크', () => {
+  const href = (order: string) => `http://127.0.0.1:7914/#order/${order}`;
+  const links = (map: Record<string, string>, asked: string[] = []): OrderLinkSource => ({
+    stamp: () => 'links-1',
+    resolver: () => (kind, id) => {
+      asked.push(`${kind}:${id}`);
+      const order = map[`${kind}:${id}`];
+      return order ? { href: href(order) } : undefined;
+    },
+  });
+
+  function data() {
+    const spec = makeSpec('sp-1', { interviewSessionId: 'iv-1' });
+    const free = makeSpec('sp-free');
+    return {
+      executes: [makeExecute('ex-1', spec), makeExecute('ex-free', free)],
+      interviews: [makeInterview('iv-1')],
+      specs: [makeSpecRecord(spec), makeSpecRecord(free)],
+    };
+  }
+
+  it('컨덕터가 띄운 세션 행에만 그 주문 상세 주소를 달고 밖에서 시작한 행에는 칸 자체가 없다', () => {
+    const list = buildBlickList(data(), {
+      now: NOW,
+      resolveRepo: noGit,
+      orderLinks: links({ 'execute:ex-1': 'ord-a' }),
+    });
+    const rows = new Map(list.rows.map((r) => [r.id, r]));
+    expect(rows.get('ex-1')!.orderLink).toEqual({ href: href('ord-a') });
+    expect(rows.get('ex-free')).not.toHaveProperty('orderLink');
+  });
+
+  it('주문이 실행 세션 대신 스펙이나 인터뷰만 잡았어도 그 행에 링크를 단다', () => {
+    const viaSpec = buildBlickList(data(), {
+      now: NOW,
+      resolveRepo: noGit,
+      orderLinks: links({ 'spec:sp-1': 'ord-s' }),
+    });
+    expect(viaSpec.rows.find((r) => r.id === 'ex-1')!.orderLink).toEqual({ href: href('ord-s') });
+    const viaInterview = buildBlickList(data(), {
+      now: NOW,
+      resolveRepo: noGit,
+      orderLinks: links({ 'interview:iv-1': 'ord-i' }),
+    });
+    expect(viaInterview.rows.find((r) => r.id === 'ex-1')!.orderLink).toEqual({
+      href: href('ord-i'),
+    });
+  });
+
+  it('실행 세션으로 찾은 주문이 스펙으로 찾은 주문보다 앞선다', () => {
+    const asked: string[] = [];
+    const list = buildBlickList(data(), {
+      now: NOW,
+      resolveRepo: noGit,
+      orderLinks: links({ 'execute:ex-1': 'ord-e', 'spec:sp-1': 'ord-s' }, asked),
+    });
+    expect(list.rows.find((r) => r.id === 'ex-1')!.orderLink).toEqual({ href: href('ord-e') });
+    expect(asked).not.toContain('spec:sp-1');
+  });
+
+  it('주문 보기 출처가 없으면 어느 행에도 칸이 없다', () => {
+    const list = buildBlickList(data(), { now: NOW, resolveRepo: noGit });
+    for (const row of list.rows) expect(row).not.toHaveProperty('orderLink');
   });
 });
 

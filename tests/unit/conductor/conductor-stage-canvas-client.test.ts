@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { renderBrowsePage } from '#conductor/conductor-web/html.js';
+import { renderBrowsePage, renderBrowseSnapshot } from '#conductor/conductor-web/html.js';
 import { renderOrderDetail } from '#conductor/conductor-web/detail.js';
 import { renderOrderList } from '#conductor/conductor-web/list.js';
 import { buildOrderStage, type StageInput } from '#conductor/conductor-web/stage.js';
@@ -115,6 +115,36 @@ function boot(
   return { window, list, tpl };
 }
 
+/** 파일로 뽑은 화면. 상세 조각이 처음부터 셸에 실려 있고 갱신 스크립트가 없어 서버에 묻지 않는다 */
+function bootFile(hash = '') {
+  const { dir } = seed([{ order: SINGLE }, { order: PARENT }]);
+  const results = loadResults({ stateDir: dir });
+  const tpl = (id: string) =>
+    renderDetailTemplate(id, renderOrderDetail(getOrderDetail(results, id)!, STAGES[id]), 'h1');
+  const html = renderBrowseSnapshot('/state', {
+    list: renderOrderList(results),
+    details: [tpl(SINGLE.id), tpl(PARENT.id)],
+    at: new Date(2026, 11, 6, 9, 5),
+  });
+  const window = new Window({
+    url: `http://127.0.0.1:7990/${hash}`,
+    settings: {
+      enableJavaScriptEvaluation: true,
+      suppressInsecureJavaScriptEnvironmentWarning: true,
+    },
+  });
+  windows.push(window);
+  const asked: string[] = [];
+  (window as unknown as { fetch: unknown }).fetch = (url: string) => {
+    asked.push(url);
+    return Promise.reject(new Error('파일 화면은 서버에 묻지 않는다'));
+  };
+  const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+  window.document.write(html.replace(/<script[^>]*>[\s\S]*?<\/script>/g, ''));
+  for (const s of scripts.slice(1, -1)) window.eval(s);
+  return { window, asked };
+}
+
 // 카메라 공용 검사는 show 직후 바로 그려져 있기를 바란다. happy-dom은 주소가 바뀌면 hashchange를 다음 틱에
 // 한 번 더 쏘므로 바로 그리려고 한 번 직접 보내고 갱신 검사는 그 늦은 이벤트까지 흘려보낸 뒤 시작한다
 function show(window: Window, id: string) {
@@ -132,9 +162,34 @@ describeCameraKeyboard('컨덕터 browse 분할 부모 상세', () => {
   return { window, show: () => show(window, PARENT.id) };
 });
 
+describeCameraKeyboard('컨덕터 browse 파일의 단일 주문 상세', () => {
+  const { window } = bootFile();
+  return { window, show: () => show(window, SINGLE.id) };
+});
+
+describeCameraKeyboard('컨덕터 browse 파일의 분할 부모 상세', () => {
+  const { window } = bootFile();
+  return { window, show: () => show(window, PARENT.id) };
+});
+
 const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise((done) => setTimeout(done, 0));
 };
+
+describe('컨덕터 browse 파일 첫 그리기', () => {
+  it('주소에 주문을 단 채 열어도 카메라가 그 상세에 붙는다', async () => {
+    const { window, asked } = bootFile(`#order/${PARENT.id}`);
+    await settle();
+    const doc = window.document;
+    const canvas = doc.querySelector<HTMLElement>('#blick-detail .blick-canvas')!;
+    expect(canvas).not.toBeNull();
+    expect(canvas.getAttribute('data-follow')).toBe('true');
+    expect(doc.querySelector<HTMLElement>('#blick-detail .blick-world')!.style.transform).toMatch(
+      /translate\([-\d.]+px, ?[-\d.]+px\) scale\([\d.]+\)/,
+    );
+    expect(asked).toEqual([]);
+  });
+});
 
 describe('컨덕터 browse 단계 캔버스 갱신', () => {
   it('상세를 갈아 끼워도 펼친 카드와 카메라 자리, 캔버스 초점, 파일 스크롤을 지킨다', async () => {

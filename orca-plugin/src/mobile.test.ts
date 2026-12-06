@@ -1,10 +1,12 @@
 import { assert, test } from 'orca/testing'
 import { createHash } from 'node:crypto'
 import { request } from 'node:http'
-import { mobileFragment, mobilePage, screenOf, shortPr, terminalFragment, terminalPage } from './mobile'
-import { allowedHost, MobileServer } from './mobile-server'
+import { mobileFragment, mobilePage, screenOf, SCRIPT, shortPr, stripOrderIds, terminalFragment, terminalPage } from './mobile'
+import { allowedHost, MobileServer, type MobileStages } from './mobile-server'
 import { STATUS_COLORS } from './palette'
-import type { ConductorView, OrderView } from './protocol'
+import type { ConductorView, OrderView, StageResult } from './protocol'
+import type { StageCanvas, StageCard } from './stage-canvas'
+import { fingerprint } from './stage-sync'
 
 const NOW = Date.parse('2026-11-13T03:00:00.000Z')
 
@@ -114,7 +116,7 @@ test('CLI 실패 원문과 저장소 경로는 인증 없는 폰 페이지에 �
 
 test('페이지는 본문을 감싸고 같은 주소로 본문만 다시 받아 온다', () => {
   const page = mobilePage('<p>본문</p>')
-  has(page, '<main id="main"><p>본문</p></main>')
+  has(page, '<main id="main" data-stamp=""><p>본문</p></main>')
   has(page, 'name="viewport"')
   has(page, "'x-conductor-fragment': '1'")
 })
@@ -186,7 +188,7 @@ test('터미널 화면은 경로 대신 쿼리로 가려서 테일스케일 접�
   has(mobilePage('<p>본문</p>'), 'href="?view=terminal"')
   const page = terminalPage('<p>본문</p>')
   has(page, 'href="?"')
-  has(page, '<main id="main" class="term"><p>본문</p></main>')
+  has(page, '<main id="main" class="term" data-stamp=""><p>본문</p></main>')
   has(page, "'x-conductor-fragment': '1'")
 })
 
@@ -303,4 +305,223 @@ test('두 페이지 모두 쓰는 CSS 변수를 페이지 안에서 정의하고
     }
   }
   assert.ok(mobilePage('').includes('.tone-accent { --tone: var(--info); }'))
+})
+
+test('진행 중인 주문에만 단계 띠 자리를 두고 띠는 펼칠 때 따로 받는다', () => {
+  const v = view({ orders: [order('ord-a'), order('ord-b', { status: 'done' })] })
+  const html = mobileFragment(v, NOW)
+  has(html, '<details class="strip-box" data-key="stage:ord-a" data-stage="ord-a"><summary aria-label="단계, ord-a">단계</summary><div data-strip aria-live="polite">')
+  lacks(html, 'data-stage="ord-b"')
+  assert.deepEqual(stripOrderIds(v), ['ord-a'])
+  assert.deepEqual(stripOrderIds(view({ state: 'missing', orders: [order('ord-a')] })), [])
+  assert.deepEqual(stripOrderIds(null), [])
+})
+
+test('폰 페이지에는 단계 캔버스 마크업과 워커가 쓴 글이 없다', () => {
+  const v = view({
+    orders: [
+      order('ord-a', {
+        checkpoint: { skill: 'ship', phase: 'ci', next: 'cat /Users/someone/.npmrc', completedSkills: [], savedAt: '' },
+        waiting: { reason: 'ghp_waitTOKEN 만료', since: '2026-11-13T02:00:00.000Z' }
+      })
+    ],
+    recentEvents: [{ at: '2026-11-13T02:20:00.000Z', type: 'report', orderId: 'ord-a', summary: 'done · ghp_reportTOKEN' }]
+  })
+  const page = mobilePage(mobileFragment(v, NOW), 'st')
+  for (const part of ['blick-canvas', 'blick-world', 'stage-line', 'line-qa', '/Users/someone', 'TOKEN']) lacks(page, part)
+  has(page, 'data-stage="ord-a"')
+})
+
+test('갱신은 1초마다 since로 묻고 10초 통째 갱신은 걷었다', () => {
+  has(SCRIPT, 'const INTERVAL = 1000;')
+  lacks(SCRIPT, '10000')
+  has(SCRIPT, "at('since', stamp)")
+  has(SCRIPT, 'res.status === 204')
+  has(SCRIPT, "at('stage', id)")
+  has(SCRIPT, "res.headers.get('x-stage-hash')")
+  has(SCRIPT, 'hashes[id] === undefined')
+  has(SCRIPT, "addEventListener('toggle'")
+  has(SCRIPT, 'window.scrollTo(0, y)')
+  has(SCRIPT, 'main.replaceChildren(tpl.content)')
+  has(SCRIPT, 'head.focus({ preventScroll: true })')
+  for (const html of [mobilePage('', 'st'), terminalPage('', 'st')]) has(html, 'data-stamp="st"')
+})
+
+const strip = (cards: StageCanvas['cards']): StageCanvas => ({ cards, edges: [], width: 100, height: 50 })
+
+/** 워커 StageSync 흉내. 누가 띠를 묻기 전에는 해시 표가 비어 있다 */
+function fakeStages(results: Record<string, StageCanvas | { error: string }>) {
+  const state = { hash: 'h1', asked: false, hashCalls: 0, stageCalls: [] as string[] }
+  const source: MobileStages = {
+    async currentHashes(ids) {
+      state.hashCalls++
+      if (!state.asked) return {}
+      return Object.fromEntries(ids.filter((id) => Object.hasOwn(results, id)).map((id) => [id, state.hash]))
+    },
+    async stages(known) {
+      state.asked = true
+      const out: Record<string, StageResult> = {}
+      for (const id of Object.keys(known)) {
+        state.stageCalls.push(id)
+        const r = results[id]
+        if (!r) continue
+        out[id] = 'error' in r ? { hash: `!${r.error}`, error: r.error } : { hash: state.hash, canvas: r }
+      }
+      return out
+    }
+  }
+  return { state, source }
+}
+
+const FRAGMENT = { 'x-conductor-fragment': '1' }
+const stampOf = (html: string) => /data-stamp="([^"]*)"/.exec(html)![1]!
+
+function securityHeaders(r: Reply) {
+  assert.equal(r.headers['cache-control'], 'no-store')
+  has(String(r.headers['content-security-policy']), "frame-ancestors 'none'")
+  assert.equal(r.headers['x-frame-options'], 'DENY')
+}
+
+test('폰 목록은 스탬프가 같으면 204를 주고 바뀌면 목록 조각과 띠 해시 표를 준다', async () => {
+  let current = view({ orders: [order('ord-a', { title: '처음 제목' })] })
+  const ship: StageCard = {
+    id: 'sh',
+    kind: 'ship',
+    name: 'Ship',
+    state: 'idle',
+    active: false,
+    x: 0,
+    y: 0,
+    ship: { rounds: [{ round: 1, verdict: 'approve', comments: 0 }], ci: null }
+  }
+  const fake = fakeStages({ 'ord-a': strip([ship]) })
+  const server = new MobileServer(() => current, fake.source)
+  const port = await server.start(0)
+  try {
+    const page = await hit(port)
+    const first = stampOf(page.body)
+    assert.ok(first.length > 0)
+    const same = await hit(port, { path: `/?since=${encodeURIComponent(first)}`, headers: FRAGMENT })
+    assert.equal(same.status, 204)
+    assert.equal(same.body, '')
+    securityHeaders(same)
+
+    current = view({ orders: [order('ord-a', { title: '바뀐 제목' })] })
+    const changed = await hit(port, { path: `/?since=${encodeURIComponent(first)}`, headers: FRAGMENT })
+    assert.equal(changed.status, 200)
+    has(String(changed.headers['content-type']), 'application/json')
+    securityHeaders(changed)
+    const body = JSON.parse(changed.body) as { stamp: string; list: string; hashes: Record<string, string> }
+    assert.notEqual(body.stamp, first)
+    has(body.list, '바뀐 제목')
+    assert.deepEqual(body.hashes, {}, '아무도 띠를 묻기 전에는 뷰어를 띄우지 않는다')
+
+    const got = await hit(port, { path: '/?stage=ord-a', headers: FRAGMENT })
+    assert.equal(got.status, 200)
+    has(String(got.headers['content-type']), 'text/plain')
+    securityHeaders(got)
+    assert.equal(got.headers['x-stage-hash'], fingerprint('h1'))
+    has(got.body, '<ol class="strip">')
+    has(got.body, '리뷰 1/1')
+    has(got.body, 'CI 모름')
+    lacks(got.body, 'blick-canvas')
+
+    const withHashes = await hit(port, { path: `/?since=${encodeURIComponent(body.stamp)}`, headers: FRAGMENT })
+    assert.equal(withHashes.status, 200, '띠를 물은 뒤에는 해시 표가 생겨 스탬프가 바뀐다')
+    const second = JSON.parse(withHashes.body) as { stamp: string; hashes: Record<string, string> }
+    assert.deepEqual(second.hashes, { 'ord-a': fingerprint('h1') })
+    assert.equal((await hit(port, { path: `/?since=${encodeURIComponent(second.stamp)}`, headers: FRAGMENT })).status, 204)
+
+    fake.state.hash = 'h2'
+    const moved = await hit(port, { path: `/?since=${encodeURIComponent(second.stamp)}`, headers: FRAGMENT })
+    assert.equal(moved.status, 200, '띠 해시만 바뀌어도 스탬프가 바뀐다')
+    assert.deepEqual((JSON.parse(moved.body) as { hashes: Record<string, string> }).hashes, { 'ord-a': fingerprint('h2') })
+
+    const calls = fake.state.hashCalls
+    await hit(port, { path: '/?view=terminal', headers: FRAGMENT })
+    assert.equal(fake.state.hashCalls, calls, '띠 자리가 없는 터미널 화면은 해시를 묻지 않는다')
+  } finally {
+    await server.stop()
+  }
+})
+
+test('띠는 목록에 있는 주문만 주고 뷰어 오류 원문은 싣지 않는다', async () => {
+  const fake = fakeStages({ 'ord-a': strip([]), 'ord-b': { error: '뷰어를 못 띄웠어요 /Users/someone/x' } })
+  const server = new MobileServer(
+    () => view({ orders: [order('ord-a'), order('ord-b'), order('ord-done', { status: 'done' })] }),
+    fake.source
+  )
+  const port = await server.start(0)
+  try {
+    // 끝난 주문은 목록에 띠 자리가 없으니 주소를 직접 열어도 뷰어에 묻지 않는다
+    for (const id of ['nope', '..%2Fx', '', '-a', 'a'.repeat(65), 'ord-done']) {
+      const r = await hit(port, { path: `/?stage=${id}`, headers: FRAGMENT })
+      assert.equal(r.status, 404, id)
+      securityHeaders(r)
+    }
+    assert.deepEqual(fake.state.stageCalls, [], '꼴이 아니거나 목록에 없는 id로는 뷰어에 묻지 않는다')
+
+    const empty = await hit(port, { path: '/?stage=ord-a' })
+    has(empty.body, '아직 단계가 없어요')
+    const failed = await hit(port, { path: '/?stage=ord-b' })
+    assert.equal(failed.status, 200)
+    has(failed.body, '단계 모름')
+    lacks(failed.body, '/Users/someone')
+    assert.equal(failed.headers['x-stage-hash'], fingerprint('!뷰어를 못 띄웠어요 /Users/someone/x'))
+
+    assert.equal((await hit(port, { path: '/?stage=ord-a', method: 'HEAD' })).body, '')
+    assert.equal((await hit(port, { path: '/?stage=ord-a', method: 'POST' })).status, 405)
+    assert.equal((await hit(port, { path: '/?stage=ord-a', headers: { host: 'evil.example.com' } })).status, 403)
+  } finally {
+    await server.stop()
+  }
+
+  const bare = new MobileServer(() => view({ orders: [order('ord-a')] }))
+  const barePort = await bare.start(0)
+  try {
+    assert.equal((await hit(barePort, { path: '/?stage=ord-a' })).status, 404, '띠를 받을 자리가 없으면 404다')
+  } finally {
+    await bare.stop()
+  }
+})
+
+test('띠를 못 받은 모름 조각은 해시 표에 실린 값을 싣고 표에 값이 없으면 빈 해시를 싣는다', async () => {
+  const silent = () => {}
+  const missing: MobileStages = {
+    async currentHashes(ids) {
+      return Object.fromEntries(ids.map((id) => [id, '!뷰어가 모르는 주문이에요']))
+    },
+    async stages() {
+      return {}
+    }
+  }
+  const broken: MobileStages = {
+    async currentHashes() {
+      throw new Error('뷰어가 죽었어요 /Users/someone/x')
+    },
+    async stages() {
+      throw new Error('뷰어가 죽었어요 /Users/someone/x')
+    }
+  }
+  const cases: Array<[string, MobileStages, string]> = [
+    ['표에 값이 있으면 그 값', missing, fingerprint('!뷰어가 모르는 주문이에요')],
+    ['표도 못 받으면 빈 해시', broken, '']
+  ]
+  for (const [name, source, hash] of cases) {
+    const server = new MobileServer(() => view({ orders: [order('ord-a')] }), source, silent)
+    const port = await server.start(0)
+    try {
+      const got = await hit(port, { path: '/?stage=ord-a', headers: FRAGMENT })
+      assert.equal(got.status, 200, name)
+      has(got.body, '단계 모름')
+      lacks(got.body, '/Users/someone')
+      assert.equal(got.headers['x-stage-hash'], hash, name)
+      const page = await hit(port)
+      const list = await hit(port, { path: `/?since=${encodeURIComponent(`${stampOf(page.body)}x`)}`, headers: FRAGMENT })
+      const hashes = (JSON.parse(list.body) as { hashes: Record<string, string> }).hashes
+      assert.equal(hashes['ord-a'], hash === '' ? undefined : hash, `${name}: 받는 쪽이 견주는 표와 조각 해시가 같다`)
+    } finally {
+      await server.stop()
+    }
+  }
 })
