@@ -210,9 +210,11 @@ describe('checkDependencies', () => {
           dependencyEvidence: [{ taskId: 'a', uses: ['src/other.ts'], reason: 'import' }],
         }),
       ];
-      expect(checkDependencies(tasks)).toEqual([
+      const warnings = checkDependencies(tasks);
+      expect(warnings).toEqual([
         expect.objectContaining({ kind: 'unsupported_dependency', taskId: 'b', dependsOn: 'a' }),
       ]);
+      expect(warnings[0]!.message).toContain('dependencyEvidence.uses');
     });
 
     it('파일을 안 바꾸는 앞 태스크는 근거가 적혀 있으면 믿는다', () => {
@@ -226,6 +228,8 @@ describe('checkDependencies', () => {
       const withoutReason = task('impl-2', ['research'], { files: ['src/impl-2.ts'] });
       const warnings = checkDependencies([research, withReason, withoutReason]);
       expect(warnings.map((w) => 'taskId' in w && w.taskId)).toEqual(['impl-2']);
+      expect(warnings[0]!.message).toContain('dependencyEvidence.reason');
+      expect(warnings[0]!.message).not.toContain('dependencyEvidence.uses');
     });
   });
 

@@ -152,7 +152,7 @@ Rules:
 - Merge order, review order and the order branches are stacked in are not dependencies, even when a constraint lists them in sequence
 - Tasks that do not use each other's output get no dependency between them, so they can run in parallel
 - When a later PR builds on an earlier PR, depend on the earlier tasks whose files you use, not on the earlier PR's ship or review task
-- dependencyEvidence has one entry per dependsOn item. uses names the earlier task's files you use; write symbols as path#Name
+- dependencyEvidence has one entry per dependsOn item. uses names the earlier task's files you use; write symbols as path#Name. When the earlier task changes no files (files: []), say in reason what you take from it
 - Each task should be a single, testable unit of work`;
 }
 

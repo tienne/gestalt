@@ -76,7 +76,10 @@ function unsupportedDependencyWarnings(
         kind: 'unsupported_dependency',
         message:
           `${task.taskId}의 의존 ${depId}에는 겹치는 파일도, 앞 태스크가 만든 것을 쓴다는 근거도 없어요. ` +
-          '앞 태스크의 산출물을 안 쓰면 dependsOn에서 빼 주세요. 쓴다면 dependencyEvidence.uses에 그 파일 경로를 적어 주세요.',
+          '앞 태스크의 산출물을 안 쓰면 dependsOn에서 빼 주세요. ' +
+          (dep.files.length === 0
+            ? '쓴다면 앞 태스크가 파일을 안 바꾸니 dependencyEvidence.reason에 무엇을 넘겨받는지 적어 주세요.'
+            : '쓴다면 dependencyEvidence.uses에 그 파일 경로를 적어 주세요.'),
         taskId: task.taskId,
         dependsOn: depId,
       });
