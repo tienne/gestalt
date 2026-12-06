@@ -56,40 +56,7 @@ export function validateDAG(tasks: AtomicTask[], groups: TaskGroup[]): DAGValida
     }
   }
 
-  // Kahn's algorithm for topological sort + cycle detection
-  const adj = new Map<string, string[]>();
-  const inDegree = new Map<string, number>();
-
-  for (const task of tasks) {
-    adj.set(task.taskId, []);
-    inDegree.set(task.taskId, 0);
-  }
-
-  for (const task of tasks) {
-    for (const dep of task.dependsOn) {
-      if (taskIds.has(dep) && dep !== task.taskId) {
-        adj.get(dep)!.push(task.taskId);
-        inDegree.set(task.taskId, (inDegree.get(task.taskId) ?? 0) + 1);
-      }
-    }
-  }
-
-  const queue: string[] = [];
-  for (const [id, deg] of inDegree.entries()) {
-    if (deg === 0) queue.push(id);
-  }
-
-  const topologicalOrder: string[] = [];
-  while (queue.length > 0) {
-    const node = queue.shift()!;
-    topologicalOrder.push(node);
-    for (const neighbor of adj.get(node) ?? []) {
-      const newDeg = (inDegree.get(neighbor) ?? 1) - 1;
-      inDegree.set(neighbor, newDeg);
-      if (newDeg === 0) queue.push(neighbor);
-    }
-  }
-
+  const topologicalOrder = kahnOrder(tasks, taskIds);
   const hasCycles = topologicalOrder.length !== tasks.length;
   if (hasCycles) {
     const remainingNodes = tasks
@@ -114,6 +81,56 @@ export function validateDAG(tasks: AtomicTask[], groups: TaskGroup[]): DAGValida
     topologicalOrder: anyCycles ? [] : topologicalOrder,
     criticalPath,
   };
+}
+
+/**
+ * 그룹 없이 dependsOn만 보고 크리티컬 패스를 구한다. 순환이나 자기참조가 있으면 null이다.
+ * closure 단계에서는 아직 그룹이 없어 validateDAG를 부를 수 없어서 따로 둔다.
+ */
+export function criticalPathOf(tasks: AtomicTask[]): string[] | null {
+  if (tasks.length === 0) return [];
+  if (tasks.some((t) => t.dependsOn.includes(t.taskId))) return null;
+  const order = kahnOrder(tasks, new Set(tasks.map((t) => t.taskId)));
+  if (order.length !== tasks.length) return null;
+  return computeCriticalPath(tasks, order);
+}
+
+// Kahn's algorithm. 순환에 걸린 태스크는 결과에서 빠지므로 길이로 순환을 판정한다
+function kahnOrder(tasks: AtomicTask[], taskIds: Set<string>): string[] {
+  const adj = new Map<string, string[]>();
+  const inDegree = new Map<string, number>();
+
+  for (const task of tasks) {
+    adj.set(task.taskId, []);
+    inDegree.set(task.taskId, 0);
+  }
+
+  for (const task of tasks) {
+    for (const dep of task.dependsOn) {
+      if (taskIds.has(dep) && dep !== task.taskId) {
+        adj.get(dep)!.push(task.taskId);
+        inDegree.set(task.taskId, (inDegree.get(task.taskId) ?? 0) + 1);
+      }
+    }
+  }
+
+  const queue: string[] = [];
+  for (const [id, deg] of inDegree.entries()) {
+    if (deg === 0) queue.push(id);
+  }
+
+  const order: string[] = [];
+  while (queue.length > 0) {
+    const node = queue.shift()!;
+    order.push(node);
+    for (const neighbor of adj.get(node) ?? []) {
+      const newDeg = (inDegree.get(neighbor) ?? 1) - 1;
+      inDegree.set(neighbor, newDeg);
+      if (newDeg === 0) queue.push(neighbor);
+    }
+  }
+
+  return order;
 }
 
 function computeCriticalPath(tasks: AtomicTask[], topologicalOrder: string[]): string[] {

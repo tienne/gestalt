@@ -178,7 +178,9 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 { "action": "plan_step", "sessionId": "...", "stepResult": { "principle": "figure_ground", "classifiedACs": [...] } }
 ```
 
-→ `{ status, sessionId, stepsCompleted, isLastStep, executeContext?, message }`
+→ `{ status, sessionId, stepsCompleted, isLastStep, executeContext?, dependencyWarnings?, message }`
+
+closure 단계와 마지막 단계 응답에는 의존 경고(`dependencyWarnings`)가 실릴 수 있다. 경고가 없으면 필드가 아예 없다. [의존 경고를 받았을 때](#의존-경고를-받았을-때)를 본다.
 
 continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewound"` 응답이 온다. [DAG가 무효일 때](#dag가-무효일-때--closure로-되감기)를 본다.
 
@@ -188,9 +190,9 @@ continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewoun
 { "action": "plan_complete", "sessionId": "..." }
 ```
 
-→ `{ status, sessionId, executionPlan, message }`
+→ `{ status, sessionId, executionPlan, dependencyWarnings?, message }`
 
-저장된 계획의 DAG가 무효면 확정하지 않고 같은 `plan_rewound` 응답을 돌려준다.
+남은 의존 경고가 있으면 `dependencyWarnings`에 실린다. 경고가 있어도 계획은 확정된다. 저장된 계획의 DAG가 무효면 확정하지 않고 같은 `plan_rewound` 응답을 돌려준다.
 
 **`status`** — 세션 상태 확인
 
@@ -215,16 +217,60 @@ continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewoun
 ### Planning Principle 순서
 
 1. `figure_ground` → ClassifiedAC 배열
-2. `closure` → AtomicTask 배열
+2. `closure` → AtomicTask 배열 (태스크마다 `files`와 `dependencyEvidence`를 단다. [closure의 의존 근거](#closure의-의존-근거))
 3. `proximity` → TaskGroup 배열
 4. `continuity` → DAGValidation 객체
 
 ### 검증 규칙
 
-- 순서가 강제됨: figure_ground → closure → proximity → continuity
+- 순서가 강제됨: figure_ground → closure → proximity → continuity. closure만 뒤 단계를 낸 뒤에도 다시 낼 수 있다([의존 경고를 받았을 때](#의존-경고를-받았을-때))
 - 각 단계 결과는 이전 단계 데이터와 교차 검증됨
 - Continuity 단계에서는 서버 측 DAG 검증이 추가로 수행됨
 - 모든 AC가 분류되어야 하고 모든 Task가 그룹에 포함되어야 함
+
+### closure의 의존 근거
+
+closure의 `atomicTasks`에는 태스크마다 아래 필드를 단다. 둘 다 optional이라 빼도 검증은 통과하지만 빼면 서버가 그 태스크의 의존을 판단하지 못한다.
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `files` | string[] | 이 태스크가 만들거나 고칠 파일. 레포 루트 기준 경로다. 조사나 판단, PR 열기처럼 파일을 안 바꾸는 태스크는 `[]` |
+| `dependencyEvidence` | `{ taskId, uses, reason }[]` | `dependsOn` 항목마다 하나. `uses`에는 앞 태스크 `files` 중 이 태스크가 쓰는 경로를 적고 심볼은 `경로#이름`으로 붙인다 |
+
+```json
+{
+  "taskId": "task-1",
+  "dependsOn": ["task-0"],
+  "files": ["src/feature/service.ts"],
+  "dependencyEvidence": [
+    {
+      "taskId": "task-0",
+      "uses": ["src/feature/types.ts#FeatureConfig"],
+      "reason": "service.ts가 task-0이 만드는 FeatureConfig 타입을 import한다"
+    }
+  ]
+}
+```
+
+`dependsOn`에는 앞 태스크가 만든 것(파일, 타입, 스키마, 생성물)을 실제로 쓸 때만 넣는다. 머지 순서나 리뷰 순서, 브랜치를 쌓는 순서는 의존이 아니다. 스펙 제약에 PR 순서가 적혀 있어도 마찬가지다. 뒤 PR의 첫 태스크는 앞 PR의 ship이나 리뷰 태스크에 걸지 않고 자기가 쓰는 파일을 만든 태스크에 건다. 서로 산출물을 안 쓰는 태스크끼리는 의존을 두지 않는다.
+
+### 의존 경고를 받았을 때
+
+서버는 closure를 받을 때와 마지막 단계, `plan_complete`에서 의존을 다시 본다. 경고는 계획을 막지 않는다.
+
+| `kind` | 뜨는 조건 | 함께 오는 필드 |
+| --- | --- | --- |
+| `linear_plan` | 태스크가 8개 이상이고 크리티컬 패스가 전체 태스크의 80%를 넘는다 | `criticalPath`, `totalTasks` |
+| `unsupported_dependency` | 두 태스크가 다 `files`를 밝혔는데 겹치는 파일이 없고 `uses`도 앞 태스크 파일을 가리키지 않는다. 코드 그래프가 있으면 앞 태스크 파일의 영향 범위에 이 태스크 파일이 드는지도 본다. 앞 태스크 `files`가 `[]`면 `reason`이 적혀 있는지만 본다 | `taskId`, `dependsOn` |
+
+- 경고마다 `message`를 읽고 그 `dependsOn`을 다시 본다. 앞 태스크가 만든 것을 안 쓰면 뺀다. 쓰면 `dependencyEvidence.uses`에 그 파일 경로를 적는다. 앞 태스크 `files`가 `[]`면 `uses`로는 경고가 안 풀리니 `dependencyEvidence.reason`에 무엇을 넘겨받는지 적는다.
+- 고칠 게 있으면 `stepResult.principle`을 `closure`로 두고 `plan_step`을 다시 낸다. proximity나 continuity를 낸 뒤여도 된다. 서버가 세션을 figure_ground와 새 closure만 남기고 되감으므로 proximity와 continuity를 다시 낸다.
+- 새로 낸 closure가 검증에서 떨어지면 되감지 않는다. 앞서 낸 단계는 그대로 남는다.
+- 서브에이전트로 다시 낼 때는 `dependencyWarnings`와 직전에 제출한 `atomicTasks`를 함께 넘긴다. closure 프롬프트에는 경고가 안 실린다.
+- 경고가 맞지 않으면 고치지 않고 다음 단계를 낸다. 정말 순서대로만 할 수 있는 작업도 있다.
+- closure를 한 번 다시 냈는데 같은 경고가 또 오면 더 고치지 않는다. 경고를 사용자에게 보여주고 다음 단계로 넘어간다.
+- `plan_complete` 뒤에는 closure를 다시 낼 수 없다. 남은 경고는 사용자와 진행 패널에 보여주고 `execute_start`로 넘어간다.
+- `files`가 없는 옛 계획은 근거 판단을 건너뛰고 일렬 경고만 받는다. 코드 그래프가 없으면 그래프 확인만 건너뛴다.
 
 ### DAG가 무효일 때 — closure로 되감기
 
@@ -742,6 +788,8 @@ activeForm: "실행 계획 수립 중"
 description: "Planning 중 | 단계 {stepsCompleted}/4 | {executeContext.currentStage}"
 ```
 
+응답에 `dependencyWarnings`가 있으면 description 끝에 ` | 의존 경고 {dependencyWarnings.length}개`를 붙인다.
+
 `plan_rewound`를 받으면 `stepsCompleted`가 없으므로 이렇게 바꾼다.
 
 ```
@@ -758,7 +806,7 @@ description: "0/{totalTasks} 완료 | 실패: 0개 | 그룹 0/{parallelGroupCoun
 activeForm: "실행 중: {taskContext.currentTask.title}"
 ```
 
-`plan_complete` 응답의 `planSummary.totalTasks`와 `planSummary.parallelGroupCount`를 활용한다.
+`plan_complete` 응답의 `planSummary.totalTasks`와 `planSummary.parallelGroupCount`를 활용한다. 그 응답에 `dependencyWarnings`가 남아 있으면 description 끝에 ` | 의존 경고 {개수}개`를 붙이고 경고 `message`를 사용자에게 한 번 보여준다.
 `taskContext.currentTask.title`은 `execute_start` 응답에서 바로 꺼내 쓴다.
 
 ### 병렬 그룹 실행 시작 시 (Agent 툴 동시 호출 직전)

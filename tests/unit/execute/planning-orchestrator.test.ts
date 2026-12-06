@@ -408,6 +408,118 @@ describe('PlanningOrchestrator', () => {
     });
   });
 
+  describe('planStep — 의존 경고와 closure 다시 내기', () => {
+    /** 파일은 밝혔지만 앞 태스크 파일을 쓴다는 근거가 없는 여덟 태스크 일렬 계획 */
+    const unsupportedChain: AtomicTask[] = Array.from({ length: 8 }, (_, i) => ({
+      ...makeTask(`task-${i}`, i === 0 ? [] : [`task-${i - 1}`], 0),
+      files: [`src/piece-${i}.ts`],
+    }));
+    const parallelTasks: AtomicTask[] = unsupportedChain.map((t) => ({ ...t, dependsOn: [] }));
+
+    function submitClosure(tasks: AtomicTask[]) {
+      const spec = makeSpec();
+      const id = start(spec);
+      submit(id, [figureGround(spec)]);
+      return { id, spec, r: orch.planStep(id, { principle: 'closure', atomicTasks: tasks }) };
+    }
+
+    it('closure 응답에 일렬 계획과 근거 없는 의존 경고를 싣는다', () => {
+      const { r } = submitClosure(unsupportedChain);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      const kinds = r.value.dependencyWarnings?.map((w) => w.kind);
+      expect(kinds?.filter((k) => k === 'linear_plan')).toHaveLength(1);
+      expect(kinds?.filter((k) => k === 'unsupported_dependency')).toHaveLength(7);
+    });
+
+    it('근거 필드가 없는 옛 closure도 받고 의존 경고는 비어 있다', () => {
+      const { r } = submitClosure(linearTasks);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.value.dependencyWarnings).toEqual([]);
+    });
+
+    it('closure가 아닌 중간 단계 응답에는 의존 경고를 싣지 않는다', () => {
+      const { id } = submitClosure(unsupportedChain);
+      const r = orch.planStep(id, {
+        principle: 'proximity',
+        taskGroups: singleGroup(unsupportedChain),
+      });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.value.dependencyWarnings).toBeUndefined();
+    });
+
+    it('마지막 단계 응답에 경고를 다시 실어 plan_complete 전에 closure를 고칠 수 있게 한다', () => {
+      const spec = makeSpec();
+      const id = start(spec);
+      const [fg, closure, proximity, continuity] = planningSteps(spec, unsupportedChain);
+      submit(id, [fg, closure, proximity]);
+      const r = orch.planStep(id, continuity);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.value.isLastStep).toBe(true);
+      expect(r.value.dependencyWarnings?.length).toBeGreaterThan(0);
+    });
+
+    it('뒤 단계까지 낸 뒤 closure를 다시 내면 figure_ground까지 되감고 새 closure를 받는다', () => {
+      const spec = makeSpec();
+      const id = start(spec);
+      const [fg, closure, proximity, continuity] = planningSteps(spec, unsupportedChain);
+      submit(id, [fg, closure, proximity, continuity]);
+
+      const r = orch.planStep(id, { principle: 'closure', atomicTasks: parallelTasks });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.value.dependencyWarnings).toEqual([]);
+      expect(r.value.executeContext?.currentPrinciple).toBe('proximity');
+      expect(sessions.get(id).planningSteps.map((step) => step.principle)).toEqual([
+        'figure_ground',
+        'closure',
+      ]);
+
+      const rewound = store
+        .replay('execute', id)
+        .filter((e) => e.eventType === EventType.EXECUTE_PLANNING_REWOUND);
+      expect(rewound.at(-1)?.payload).toMatchObject({
+        keepSteps: 1,
+        toPrinciple: 'closure',
+        reason: 'caller_resubmitted_closure',
+      });
+
+      const [, , newProximity, newContinuity] = planningSteps(spec, parallelTasks);
+      submit(id, [newProximity, newContinuity]);
+      const complete = orch.planComplete(id);
+      expect(complete.ok).toBe(true);
+      if (!complete.ok) return;
+      expect(complete.value.dependencyWarnings).toEqual([]);
+      expect(complete.value.executionPlan.parallelGroups).toHaveLength(1);
+    });
+
+    it('다시 낸 closure가 검증에 걸리면 앞서 낸 단계를 잃지 않는다', () => {
+      const spec = makeSpec();
+      const id = start(spec);
+      const [fg, closure, proximity] = planningSteps(spec, unsupportedChain);
+      submit(id, [fg, closure, proximity]);
+
+      const r = orch.planStep(id, { principle: 'closure', atomicTasks: [] });
+      expect(r.ok).toBe(false);
+      expect(sessions.get(id).planningSteps.map((step) => step.principle)).toEqual([
+        'figure_ground',
+        'closure',
+        'proximity',
+      ]);
+    });
+
+    it('closure 앞 단계는 여전히 다시 낼 수 없다', () => {
+      const { id, spec } = submitClosure(linearTasks);
+      const r = orch.planStep(id, figureGround(spec));
+      expect(r.ok).toBe(false);
+      if (r.ok) return;
+      expect(r.error).toBeInstanceOf(InvalidPlanningStepError);
+    });
+  });
+
   describe('planComplete', () => {
     it('단계가 모자라면 진행 수를 담아 막는다', () => {
       const spec = makeSpec();
@@ -526,7 +638,36 @@ describe('PlanningOrchestrator', () => {
         .replay('execute', id)
         .filter((e) => e.eventType === EventType.EXECUTE_PLAN_VALIDATED);
       expect(validated).toHaveLength(1);
-      expect(validated[0]!.payload).toEqual({ callerValid: true, serverValid: true });
+      expect(validated[0]!.payload).toEqual({
+        callerValid: true,
+        serverValid: true,
+        dependencyWarnings: [],
+      });
+    });
+
+    it('의존 경고가 있어도 계획을 확정하고 경고를 함께 돌려준다', () => {
+      const spec = makeSpec();
+      const id = start(spec);
+      const chain: AtomicTask[] = Array.from({ length: 8 }, (_, i) =>
+        makeTask(`task-${i}`, i === 0 ? [] : [`task-${i - 1}`], 0),
+      );
+      submit(id, planningSteps(spec, chain));
+
+      const r = orch.planComplete(id);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(sessions.get(id).status).toBe('plan_complete');
+      expect(r.value.dependencyWarnings.map((w) => w.kind)).toEqual(['linear_plan']);
+
+      const validated = store
+        .replay('execute', id)
+        .filter((e) => e.eventType === EventType.EXECUTE_PLAN_VALIDATED);
+      expect(validated[0]!.payload).toMatchObject({ dependencyWarnings: ['linear_plan'] });
+
+      const again = orch.planComplete(id);
+      expect(again.ok && again.value.dependencyWarnings.map((w) => w.kind)).toEqual([
+        'linear_plan',
+      ]);
     });
   });
 });

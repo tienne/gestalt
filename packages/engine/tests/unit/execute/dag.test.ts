@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateDAG } from '#engine/execute/dag-validator.js';
+import { criticalPathOf, validateDAG } from '#engine/execute/dag-validator.js';
 import type { AtomicTask, TaskGroup } from '#core/core/types.js';
 
 function task(id: string, dependsOn: string[] = []): AtomicTask {
@@ -138,5 +138,37 @@ describe('validateDAG', () => {
     expect(result.isValid).toBe(true);
     expect(result.topologicalOrder).toEqual(['t-0']);
     expect(result.criticalPath).toEqual(['t-0']);
+  });
+});
+
+describe('criticalPathOf', () => {
+  it('returns an empty path for no tasks', () => {
+    expect(criticalPathOf([])).toEqual([]);
+  });
+
+  it('matches the critical path validateDAG computes', () => {
+    const tasks = [
+      task('a'),
+      task('b', ['a']),
+      task('c', ['a']),
+      task('d', ['c']),
+      task('e', ['b', 'd']),
+    ];
+    const dag = validateDAG(tasks, [
+      group(
+        'g',
+        tasks.map((t) => t.taskId),
+      ),
+    ]);
+    expect(criticalPathOf(tasks)).toEqual(dag.criticalPath);
+    expect(criticalPathOf(tasks)).toEqual(['a', 'c', 'd', 'e']);
+  });
+
+  it('returns null for a cycle', () => {
+    expect(criticalPathOf([task('a', ['b']), task('b', ['a'])])).toBeNull();
+  });
+
+  it('returns null for a self-reference', () => {
+    expect(criticalPathOf([task('a', ['a'])])).toBeNull();
   });
 });

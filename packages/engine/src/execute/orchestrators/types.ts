@@ -17,6 +17,7 @@ import type {
   HumanGate,
 } from '#core/core/types.js';
 import type { LateralContext, EscalationContext } from '#core/resilience/types.js';
+import type { DependencyWarning } from '../dependency-check.js';
 import type { MatchContext } from '../../agent/role-match-engine.js';
 import type { PerspectivePrompt } from '../../agent/role-prompt-generator.js';
 import type { SynthesisContext } from '../../agent/role-consensus-engine.js';
@@ -44,11 +45,14 @@ export interface PassthroughPlanStepResult {
   session: ExecuteSession;
   executeContext?: ExecuteContext;
   isLastStep: boolean;
+  /** closure 단계와 마지막 단계에서만 싣는다. 경고가 있으면 closure를 다시 낼 수 있다 */
+  dependencyWarnings?: DependencyWarning[];
 }
 
 export interface PassthroughPlanCompleteResult {
   session: ExecuteSession;
   executionPlan: ExecutionPlan;
+  dependencyWarnings: DependencyWarning[];
 }
 
 export interface TaskExecutionContext {

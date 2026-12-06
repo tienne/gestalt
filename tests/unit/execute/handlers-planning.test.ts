@@ -8,6 +8,8 @@ import {
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
 import { BANNED_SURFACE_TERMS } from '#core/gestalt/surface-labels.js';
+import { executeInputSchema } from '../../../src/mcp/schemas.js';
+import type { AtomicTask } from '#core/core/types.js';
 
 /**
  * plan_step, plan_complete를 핸들러 입구(handleExecutePassthrough)에서 부른다.
@@ -26,6 +28,7 @@ interface PlanStepResponse {
   cycleDetails?: string[];
   conflictDetails?: string[];
   hint?: string;
+  dependencyWarnings?: Array<{ kind: string }>;
 }
 
 interface PlanCompleteResponse {
@@ -45,6 +48,8 @@ interface PlanCompleteResponse {
     parallelGroups?: string[][];
   };
   nextAction?: string;
+  hint?: string;
+  dependencyWarnings?: Array<{ kind: string }>;
 }
 
 describe('ges_execute plan_step 핸들러', () => {
@@ -358,5 +363,108 @@ describe('ges_execute 무효 DAG 되감기', () => {
     });
 
     expect(res.executeContext).not.toHaveProperty('planningPrompt');
+  });
+});
+
+describe('ges_execute 의존 경고', () => {
+  let fx: ExecuteFixture;
+
+  beforeEach(() => {
+    fx = createExecuteFixture('handlers-dependency-warnings');
+  });
+  afterEach(() => fx.close());
+
+  /** 파일을 밝혔지만 서로 쓰는 게 없는 여덟 태스크를 한 줄로 이은 계획 */
+  const unsupportedChain: AtomicTask[] = Array.from({ length: 8 }, (_, i) => ({
+    ...makeTask(`task-${i}`, i === 0 ? [] : [`task-${i - 1}`], 0),
+    files: [`src/piece-${i}.ts`],
+  }));
+
+  async function submitClosure(tasks: AtomicTask[]) {
+    const { sessionId, spec } = fx.startedSession();
+    await fx.call({ action: 'plan_step', sessionId, stepResult: figureGround(spec) });
+    const res = await fx.call<PlanStepResponse>({
+      action: 'plan_step',
+      sessionId,
+      stepResult: { principle: 'closure', atomicTasks: tasks },
+    });
+    return { sessionId, spec, res };
+  }
+
+  it('closure 응답에 의존 경고와 closure를 다시 내는 안내를 싣는다', async () => {
+    const { res } = await submitClosure(unsupportedChain);
+
+    expect(res.status).toBe('planning');
+    expect(res.dependencyWarnings?.map((w) => w.kind)).toContain('linear_plan');
+    expect(res.hint).toContain('closure');
+  });
+
+  it('경고가 없으면 dependencyWarnings 필드를 싣지 않는다', async () => {
+    const { res } = await submitClosure(linearTasks);
+
+    expect(res.status).toBe('planning');
+    expect(res).not.toHaveProperty('dependencyWarnings');
+  });
+
+  it('closure에 담은 files와 dependencyEvidence가 세션 계획까지 남는다', async () => {
+    const tasks: AtomicTask[] = [
+      { ...makeTask('task-0', [], 0), files: ['src/types.ts'] },
+      {
+        ...makeTask('task-1', ['task-0'], 1),
+        files: ['src/service.ts'],
+        dependencyEvidence: [{ taskId: 'task-0', uses: ['src/types.ts#Config'], reason: 'import' }],
+      },
+    ];
+    const { sessionId } = await submitClosure(tasks);
+
+    const closure = fx.engine
+      .getSession(sessionId)
+      .planningSteps.find((s) => s.principle === 'closure');
+    expect(closure && 'atomicTasks' in closure && closure.atomicTasks[1]).toMatchObject({
+      files: ['src/service.ts'],
+      dependencyEvidence: [{ taskId: 'task-0', uses: ['src/types.ts#Config'] }],
+    });
+  });
+
+  it('MCP 입력 스키마가 files와 dependencyEvidence를 걷어내지 않는다', () => {
+    const task = {
+      ...makeTask('task-1', ['task-0'], 0),
+      files: ['src/service.ts'],
+      dependencyEvidence: [{ taskId: 'task-0', uses: ['src/types.ts'], reason: 'import' }],
+    };
+    const parsed = executeInputSchema.parse({
+      action: 'plan_step',
+      sessionId: 's',
+      stepResult: { principle: 'closure', atomicTasks: [task] },
+    });
+
+    expect(parsed.stepResult?.atomicTasks?.[0]).toMatchObject({
+      files: task.files,
+      dependencyEvidence: task.dependencyEvidence,
+    });
+  });
+
+  it('plan_complete는 경고가 남아도 계획을 확정하고 경고를 함께 돌려준다', async () => {
+    const { sessionId, spec } = fx.startedSession();
+    for (const step of planningSteps(spec, unsupportedChain)) {
+      await fx.call({ action: 'plan_step', sessionId, stepResult: step });
+    }
+    const res = await fx.call<PlanCompleteResponse>({ action: 'plan_complete', sessionId });
+
+    expect(res.status).toBe('plan_complete');
+    expect(res.nextAction).toBe('execute_start');
+    expect(res.dependencyWarnings?.map((w) => w.kind)).toContain('unsupported_dependency');
+    expect(res.hint).toContain('dependencyWarnings');
+  });
+
+  it('경고가 없는 plan_complete 응답에는 필드를 싣지 않는다', async () => {
+    const { sessionId, spec } = fx.startedSession();
+    for (const step of planningSteps(spec, linearTasks)) {
+      await fx.call({ action: 'plan_step', sessionId, stepResult: step });
+    }
+    const res = await fx.call<PlanCompleteResponse>({ action: 'plan_complete', sessionId });
+
+    expect(res.status).toBe('plan_complete');
+    expect(res).not.toHaveProperty('dependencyWarnings');
   });
 });
