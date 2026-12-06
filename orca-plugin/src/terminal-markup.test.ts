@@ -1,6 +1,8 @@
 import { assert, test } from 'orca/testing'
 import type { ConductorView, OrderView } from './protocol'
 import { STATUS_COLORS } from './palette'
+import { layoutChain, renderStageCanvas } from './stage-canvas'
+import { renderStageLine } from './stage-line'
 import { TERMINAL_STYLE, terminalMarkup } from './terminal-markup'
 
 const NOW = Date.parse('2026-11-12T02:00:00.000Z')
@@ -127,6 +129,38 @@ test('펼친 카드는 데스크톱에서 워커 터미널을 이스케이프해
   has(html, '<pre class="tail" data-tail="ord-a">$ pnpm test\n&lt;script&gt;x&lt;/script&gt;</pre>')
   has(html, '<button class="go" data-go="ord-a" data-focus="go:ord-a">터미널로 이동</button>')
   lacks(html, '<script>')
+})
+
+test('펼친 카드는 데스크톱에서 browse 상세와 같은 단계 캔버스를 붙이고 폰 페이지에는 안 싣는다', () => {
+  const canvas = layoutChain([
+    { id: 'iv', kind: 'interview', name: 'interview', state: 'done', active: false, qa: { key: 'interview', items: [{ question: '어느 <b>화면</b>?' }] } },
+    { id: 'ex', kind: 'execute', state: 'running', name: 'execute', active: true, execute: { sessionId: null, done: null, total: null } }
+  ])
+  const v = view([order('ord-a'), order('ord-b'), order('ord-c'), order('ord-d')])
+  const stages = {
+    'ord-a': { hash: 'h', canvas },
+    'ord-b': 'loading' as const,
+    'ord-c': { hash: '!x', error: '결과 뷰어에 못 닿았어요. <img>' }
+  }
+  const open = new Set(['ord-a', 'ord-b', 'ord-c', 'ord-d'])
+  const html = terminalMarkup(v, { now: NOW, interactive: true, private: true, open, stages })
+  has(html, `<div class="stage" data-stage-order="ord-a">${renderStageCanvas(canvas, { spinner: false })}${renderStageLine(canvas)}</div>`)
+  has(html, '<div class="stage" data-stage-order="ord-b"><div class="muted">단계를 불러오는 중이에요</div></div>')
+  has(html, '<div class="stage" data-stage-order="ord-c"><div class="muted">결과 뷰어에 못 닿았어요. &lt;img&gt;</div></div>')
+  lacks(html, 'data-stage-order="ord-d"')
+  lacks(html, '<b>화면</b>')
+  lacks(html, 'vs-activity')
+  lacks(terminalMarkup(v, { now: NOW, interactive: false, private: false, open, stages }), 'data-stage-order')
+})
+
+test('사이드바 폭에서는 같은 단계 자료를 캔버스 대신 세로 타임라인으로 보인다', () => {
+  const media = TERMINAL_STYLE.indexOf('@media (max-width: 480px) {')
+  assert.ok(media >= 0, '사이드바 미디어 쿼리가 480px이다')
+  const inside = TERMINAL_STYLE.slice(media)
+  has(inside, '.stage .blick-canvas { display: none; }')
+  has(inside, '.stage .stage-line { display: block; }')
+  const wide = TERMINAL_STYLE.slice(0, media)
+  has(wide, '.stage-line { display: none;')
 })
 
 test('웹 페이지의 상세는 컨덕터가 아는 것만 싣고 터미널과 버튼, 경로가 없다', () => {

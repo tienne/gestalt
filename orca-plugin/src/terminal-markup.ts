@@ -4,7 +4,9 @@
 import { esc } from './html'
 import { statusVars } from './palette'
 import { displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
-import type { AgentState, ConductorView, EventView, OrderView, WorkerLive, WorkView } from './protocol'
+import type { AgentState, ConductorView, EventView, OrderView, StageResult, WorkerLive, WorkView } from './protocol'
+import { renderStageCanvas } from './stage-canvas'
+import { renderStageLine, STAGE_NARROW_PX } from './stage-line'
 import { canReachWorker, clock, duration, eventText, gateLabel, groupByRepo, lookup, orderWaitText, reviewText, slotText, terminalModel, waitText, workerEnded, type ApprovalEntry, type Card, type GateItem, type TerminalModel } from './terminal-model'
 
 export type TerminalMarkupOptions = {
@@ -25,6 +27,8 @@ export type TerminalMarkupOptions = {
   lanes?: ReadonlySet<string>
   /** 펼친 카드에 붙일 워커 터미널. interactive일 때만 그린다 */
   live?: Readonly<Record<string, WorkerLive | 'loading'>>
+  /** 펼친 카드에 붙일 단계 캔버스. interactive일 때만 그린다. 폰 페이지는 단계 띠만 싣는다 */
+  stages?: Readonly<Record<string, StageResult | 'loading'>>
 }
 
 type Part = string | false | null | undefined
@@ -201,12 +205,29 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
     o.branch && dkv('브랜치', o.branch),
     opts.private && o.worktreePath && dkv('경로', o.worktreePath),
     ...v.gates.filter((g) => g.orderId === o.id).map((g) => dkv(gateLabel(g.type), opts.private ? g.reason : '사람 승인 대기')),
+    opts.interactive && stageBlock(o.id, opts.stages?.[o.id]),
     events.length > 0 && div('d-ev', div('muted', '최근 이벤트'), ...events.map((e) => detailEvent(e, opts.private))),
     o.work && workBlock(o.id, o.work, opts),
     opts.interactive && div('live', liveBlock(o, opts.live?.[o.id], opts.now))
   )
   const open = opts.open?.has(o.id) ? ' open' : ''
   return `<details class="more" data-key="${esc(`ord:${o.id}`)}"${open}><summary data-focus="${esc(`sum:${o.id}`)}">상세</summary>${div('d', body)}</details>`
+}
+
+/**
+ * 펼친 상세의 단계 캔버스. browse 상세와 같은 렌더 코드(stage-canvas.ts 복사본)로 그린다.
+ * 터미널에는 이미 깜박이는 표시가 있어서 카드 스피너는 끈다. 아직 안 물어본 주문은 칸을 안 그린다.
+ * 사이드바 폭에서는 CSS가 캔버스를 숨기고 같은 자료로 그린 세로 타임라인을 보인다
+ */
+function stageBlock(id: string, s: StageResult | 'loading' | undefined): string {
+  if (s === undefined) return ''
+  const body =
+    s === 'loading'
+      ? div('muted', '단계를 불러오는 중이에요')
+      : 'error' in s
+        ? div('muted', esc(s.error))
+        : renderStageCanvas(s.canvas, { spinner: false }) + renderStageLine(s.canvas)
+  return `<div class="stage" data-stage-order="${esc(id)}">${body}</div>`
 }
 
 /** todo가 없다고 보고된 워커는 빗금 막대와 "모름"을 그린다. 0개 목록과 구분한다 */
@@ -473,7 +494,7 @@ export function terminalMarkup(v: ConductorView | null, opts: TerminalMarkupOpti
   )
 }
 
-/** 터미널 화면의 CSS. 480px 이하면 사이드바 레이아웃(세로로 쌓기, 최근 이벤트 8줄)으로 바뀐다 */
+/** 터미널 화면의 CSS. STAGE_NARROW_PX(480px) 이하면 사이드바 레이아웃(세로로 쌓기, 최근 이벤트 8줄)으로 바뀐다 */
 export const TERMINAL_STYLE = `
 /* 중립색은 오르카 테마의 --orca-* 변수를 따르고 변수가 없는 웹 페이지에서는 원래 다크 색으로 그린다.
    상태(승인 필요, 진행, 완료, 실패)는 Gestalt 상태 역할 --t-success, --t-warning, --t-danger, --t-info로 그린다.
@@ -612,10 +633,64 @@ html, body { margin: 0; min-height: 100%; background: var(--t-bg); color: var(--
 .empty { color: var(--t-dim); padding: 24px; text-align: center; }
 .wc { flex: none; padding: 0 7px; border-radius: 8px; background: transparent; border: 1px solid var(--t-dim); color: var(--t-dim); font-size: 11px; font-weight: 400; }
 .kv.slot { padding-left: 6px; }
+/* 단계 캔버스. 원본은 design-system ui/blick/css.ts의 DETAIL_CSS와 STAGE_CSS이고 색과 크기만 터미널 변수로 옮겼다 */
+.stage { margin-top: 6px; border-top: 1px dashed var(--t-line); padding-top: 6px; min-width: 0; }
+.stage .blick-muted, .stage [data-unknown] { margin: 0; color: var(--t-dim); }
+.blick-order-link { color: var(--t-blue); text-decoration: none; } .blick-order-link:hover { text-decoration: underline; }
+.blick-order-link:focus-visible, .blick-canvas:focus-visible, .blick-card-head:focus-visible, .blick-cam button:focus-visible { outline: 1px solid var(--t-ring); outline-offset: 2px; }
+.blick-canvas { position: relative; overflow: hidden; min-height: 188px; max-height: 70vh; border: 1px solid var(--t-line); background: var(--t-bg); touch-action: pan-y; cursor: grab; }
+.blick-canvas.is-dragging { cursor: grabbing; }
+.blick-canvas.is-follow .blick-world { transition: transform .32s ease; }
+.blick-canvas.is-empty { display: flex; align-items: center; justify-content: center; cursor: auto; }
+.blick-cam { position: absolute; right: 6px; bottom: 6px; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--t-line); background: var(--t-card); cursor: auto; }
+.blick-cam button { font: inherit; font-size: 11px; min-width: 24px; padding: 0 6px; color: var(--t-fg); background: transparent; border: 1px solid var(--t-line); cursor: pointer; }
+.blick-cam button[aria-pressed="true"] { color: var(--t-info); border-color: var(--t-info); }
+.blick-cam-zoom { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--t-dim); }
+.blick-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.blick-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.vs-edge line { stroke: var(--t-dim); stroke-width: 1.5; } .vs-edge.is-pending line { stroke-dasharray: 4 4; } .vs-edge.is-active line { stroke: var(--t-info); }
+.blick-card { position: absolute; width: 264px; z-index: 1; } .blick-card.is-open { z-index: 2; }
+.blick-card-head { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; width: 100%; height: 124px; padding: 10px; border: 1px solid var(--t-line); background: var(--t-card); cursor: pointer; }
+.blick-card.is-running .blick-card-head { border-color: var(--t-info); }
+.blick-card.is-active .blick-card-head { background: color-mix(in srgb, var(--t-info) 12%, var(--t-card)); }
+.blick-card.is-failed .blick-card-head { border-color: var(--t-danger); }
+.blick-card.is-idle .blick-card-head { border-style: dashed; color: var(--t-dim); }
+.blick-card-tech, .blick-card-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--t-dim); }
+.blick-card-meta { justify-content: flex-start; gap: 10px; }
+.blick-card-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.blick-card-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blick-card-progress { color: var(--t-fg); }
+.blick-bar { display: block; margin-top: auto; height: 4px; background: var(--t-line); overflow: hidden; } .blick-bar i { display: block; height: 100%; background: currentColor; }
+.blick-card[data-role="neutral"] .blick-bar { color: var(--t-dim); } .blick-card[data-role="info"] .blick-bar { color: var(--t-info); } .blick-card[data-role="success"] .blick-bar { color: var(--t-success); } .blick-card[data-role="warning"] .blick-bar { color: var(--t-warning); } .blick-card[data-role="danger"] .blick-bar { color: var(--t-danger); } 
+.blick-tasks { margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--t-line); background: var(--t-card); } .blick-tasks[hidden] { display: none; }
+.blick-stage-body { max-height: 232px; overflow: auto; padding: 8px; font-size: 11px; }
+.blick-qa { margin: 0; display: grid; gap: 6px; } .blick-qa dt, .blick-qa dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.blick-qa-q { font-weight: 700; } .blick-qa-a.is-empty, .blick-qa-none { margin: 0; color: var(--t-dim); }
+.blick-stage-facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; } .blick-stage-facts dt { color: var(--t-dim); } .blick-stage-facts dd { margin: 0; overflow-wrap: anywhere; }
+.blick-rounds, .blick-stage-steps { margin: 0 0 6px; padding: 0; list-style: none; display: grid; gap: 4px; }
+.blick-rounds li, .blick-stage-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.blick-stage-body .blick-order-link { display: inline-block; margin-top: 6px; }
+.vs-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1.5; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; white-space: nowrap; }
+.vs-badge-neutral { color: var(--t-dim); } .vs-badge-info { color: var(--t-info); } .vs-badge-success { color: var(--t-success); } .vs-badge-warning { color: var(--t-warning); } .vs-badge-danger { color: var(--t-danger); } 
+@media (prefers-reduced-motion: reduce) { .stage * { transition: none !important; animation: none !important; } }
+.stage-line { display: none; list-style: none; margin: 0; padding: 0; }
+.stage-line .line-head { margin: 8px 0 2px; font-size: 11px; color: var(--t-dim); }
+.stage-line .line-item { position: relative; margin: 0; padding: 4px 0 6px 14px; border-left: 1px solid var(--t-line); }
+.stage-line .line-item[data-line-active] { background: color-mix(in srgb, var(--t-info) 10%, transparent); }
+.stage-line .line-dot { position: absolute; left: -4px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.stage-line .line-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.stage-line .line-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--t-fg); }
+.stage-line .line-state, .stage-line .line-nums { font-size: 11px; color: var(--t-dim); }
+.stage-line .line-nums { display: flex; flex-wrap: wrap; gap: 8px; }
+.stage-line .line-qa summary { cursor: pointer; font-size: 11px; color: var(--t-dim); }
+.stage-line .line-item[data-role="neutral"] { color: var(--t-dim); } .stage-line .line-item[data-role="info"] { color: var(--t-info); } .stage-line .line-item[data-role="success"] { color: var(--t-success); } .stage-line .line-item[data-role="warning"] { color: var(--t-warning); } .stage-line .line-item[data-role="danger"] { color: var(--t-danger); }
 @media (max-width: 720px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 /* 사이드바 폭. 머리글 한 줄, 컨덕터 요약, 네 칸, 최근 이벤트 8줄, 상태줄 순으로 쌓는다 */
-@media (max-width: 480px) {
+@media (max-width: ${STAGE_NARROW_PX}px) {
   .term { font-size: 11px; }
+  /* 같은 단계 자료를 캔버스 대신 세로 타임라인으로 그린다. 팬과 줌이 없고 지금 도는 카드로 스크롤만 한다 */
+  .stage .blick-canvas { display: none; }
+  .stage .stage-line { display: block; }
   .bar, .legend, .motto, .cmd { display: none; }
   .head { justify-content: flex-start; gap: 10px; padding: 8px 8px 6px; letter-spacing: 0; }
   .tools { justify-content: flex-start; padding: 8px 8px 0; }

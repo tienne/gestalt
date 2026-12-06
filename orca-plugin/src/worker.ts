@@ -9,6 +9,7 @@ import { CliError, CliResolver } from './cli'
 import { readJiraSite } from './jira-site'
 import { MobileServer } from './mobile-server'
 import { isClosed } from './model'
+import { fingerprint, parseStageOrders, StageSync } from './stage-sync'
 import { ResultsViewer, type ViewerRecord } from './viewer'
 import type {
   AgentState,
@@ -20,6 +21,7 @@ import type {
   OrderBrowseResult,
   ViewerOpenResult,
   OrderRemoveResult,
+  StageSyncResult,
   WorkerLive,
   WorkerOpenResult
 } from './protocol'
@@ -610,6 +612,40 @@ class Conductor {
     return out
   }
 
+  /**
+   * 펼친 상세의 단계 캔버스와 워커 터미널. 프레임이 가진 해시와 같은 것은 빼고 준다.
+   * 단계는 결과 뷰어에서 받고 터미널은 오르카 호스트에서 읽는다. 둘 다 이 기계 안에서 끝난다
+   */
+  async stageSync(input: unknown): Promise<StageSyncResult> {
+    const out: StageSyncResult = { stages: {}, live: {} }
+    const orders = parseStageOrders(input, isSafeId)
+    if (!orders || orders.length === 0) return out
+    const lives = Promise.all(
+      orders.map(async (o) => {
+        if (o.live === false) return
+        let live: WorkerLive
+        try {
+          live = await this.workerDetail(o.id)
+        } catch (e) {
+          live = { found: true, error: `워커에 못 닿았어요. ${message(e)}` }
+        }
+        const hash = fingerprint(JSON.stringify(live))
+        if (hash !== o.live) out.live[o.id] = { hash, live }
+      })
+    )
+    out.stages = await this.stageSource.stages(Object.fromEntries(orders.map((o) => [o.id, o.stage])))
+    await lives
+    return out
+  }
+
+  private readonly stageSource = new StageSync({
+    base: async () => {
+      const out = await this.viewerUrl()
+      if (!out.ok) throw new Error(out.error)
+      return out.url
+    }
+  })
+
   private closeWatcher(): void {
     this.watcher?.close()
     this.watcher = null
@@ -711,6 +747,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('gate.resolve', (input) => conductor.resolveGate(input))
   orca.panels.handle('worker.open', (input) => conductor.openWorker(input.orderId))
   orca.panels.handle('worker.detail', (input) => conductor.workerDetail(input.orderId))
+  orca.panels.handle('stage.sync', (input) => conductor.stageSync(input))
   orca.panels.handle('order.remove', (input) => conductor.removeOrders(input.orderIds))
   orca.panels.handle('order.browse', (input) => conductor.browseUrl(input.orderId))
   orca.panels.handle('viewer.open', () => conductor.viewerUrl())

@@ -702,6 +702,47 @@ test('worker.detail은 에이전트 상태와 터미널 마지막 줄을 읽는�
   })
 })
 
+test('stage.sync는 뷰어에서 단계를 받고 프레임이 든 해시와 같은 단계와 터미널은 빼고 준다', async () => {
+  const s = store(STATUS)
+  const canvas = { cards: [], edges: [], width: 10, height: 10 }
+  writeFileSync(join(s.dir, 'fake-stage.json'), JSON.stringify({ stamp: 't1', orders: { 'ord-a': { hash: 'ha', canvas } } }))
+  writeFileSync(join(s.dir, 'fake-http.jsonl'), '')
+  const h = liveHost(s.dir, { 'agents.list': AGENTS, 'terminal.read': { lines: ['line 1'], truncated: false } })
+  await run(s, h, async (worker) => {
+    await worker.request('conductor.refresh')
+    const first = await worker.request('stage.sync', {
+      orders: [
+        { id: 'ord-a', stage: null, live: null },
+        { id: 'ord-b', stage: null, live: false }
+      ]
+    })
+    assert.deepEqual(first.stages['ord-a'], { hash: 'ha', canvas })
+    const unknown = first.stages['ord-b']
+    assert.ok(unknown && 'error' in unknown)
+    assert.match(unknown.error, /아직 몰라요/)
+    const live = first.live['ord-a']
+    assert.ok(live)
+    assert.equal(live.live.found, true)
+    assert.deepEqual(Object.keys(first.live), ['ord-a'])
+
+    const again = await worker.request('stage.sync', { orders: [{ id: 'ord-a', stage: 'ha', live: live.hash }] })
+    assert.deepEqual(again, { stages: {}, live: {} })
+    assert.equal(browseCalls(s).length, 1)
+    assert.deepEqual(await worker.request('stage.sync', { orders: [{ id: '--all', stage: null, live: false }] }), { stages: {}, live: {} })
+
+    const http = readFileSync(join(s.dir, 'fake-http.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { method: string; url: string; host: string })
+    assert.ok(http.length > 0)
+    for (const r of http) {
+      assert.equal(r.method, 'GET')
+      assert.match(r.url, /^\/api\/(view|stage\/)/)
+      assert.match(r.host, /^127\.0\.0\.1:\d+$/)
+    }
+  })
+})
+
 test('worker.detail은 터미널을 못 읽어도 읽은 데까지 돌려준다', async () => {
   const s = store(STATUS)
   const h = liveHost(s.dir, { 'agents.list': AGENTS }, ['notifications:show', 'workspace:read', 'workspace:write', 'settings:own', 'storage:own', 'agent:read'])

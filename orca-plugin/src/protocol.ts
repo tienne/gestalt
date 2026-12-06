@@ -1,4 +1,5 @@
 // 패널과 워커가 함께 읽는 약속. 값의 꼴은 `gestalt conductor status --all --json` 출력을 따른다.
+import type { StageCanvas } from './stage-canvas'
 
 /** `packages/conductor/src/conductor/types.ts`의 ORDER_STATUSES와 같은 순서. 레포 테스트가 둘을 맞춰 본다 */
 export const ORDER_STATUSES = [
@@ -226,6 +227,21 @@ export type WorkerLive = {
   error?: string
 }
 
+/** 터미널 상세의 단계 캔버스. hash는 결과 뷰어가 준 상세 해시이고 못 받았으면 오류 문장으로 지은 해시와 error가 온다 */
+export type StageResult = { hash: string; canvas: StageCanvas } | { hash: string; error: string }
+
+/**
+ * 프레임이 펼친 주문마다 들고 있는 해시. 처음이면 null이다.
+ * live가 false면 워커 터미널을 안 읽는다. 워커가 끝나 워크트리가 없을 수 있는 주문이다
+ */
+export type StageSyncOrder = { id: string; stage: string | null; live: string | null | false }
+
+/** 해시가 바뀐 것만 싣는다. 둘 다 비면 프레임은 다시 그리지 않는다 */
+export type StageSyncResult = {
+  stages: Record<string, StageResult>
+  live: Record<string, { hash: string; live: WorkerLive }>
+}
+
 export type OrderBrowseResult = { ok: true; url: string } | { ok: false; error: string }
 export type ViewerOpenResult = OrderBrowseResult
 
@@ -254,6 +270,8 @@ declare module 'orca' {
     'worker.open': { input: { orderId: string }; output: WorkerOpenResult }
     /** 주문을 맡은 워커의 에이전트 상태와 터미널 마지막 줄을 읽는다 */
     'worker.detail': { input: { orderId: string }; output: WorkerLive }
+    /** 펼친 상세의 단계 캔버스와 워커 터미널 중 프레임이 가진 해시와 다른 것만 준다. 프레임이 1초마다 부른다 */
+    'stage.sync': { input: { orders: StageSyncOrder[] }; output: StageSyncResult }
     /** `gestalt conductor browse`를 한 번 띄워 두고 주문의 작업 내용 탭 주소를 준다. 데스크톱 상세의 "전체 보기"가 부른다 */
     'order.browse': { input: { orderId: string }; output: OrderBrowseResult }
     /** 결과 뷰어 첫 화면 주소를 준다. 떠 있으면 그대로 쓰고 없으면 띄운다. 터미널 화면 머리의 "결과 페이지 열기"가 부른다 */

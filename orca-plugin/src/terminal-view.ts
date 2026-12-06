@@ -1,11 +1,15 @@
 // 에디터 탭과 사이드바 패널의 컨덕터 터미널. 마크업은 terminal-markup이 문자열로 만들고 여기는 띄우기와 클릭만 맡는다.
 // 폭에 따른 차이는 TERMINAL_STYLE의 미디어 쿼리에만 있다.
-import type { ConductorView, WorkerLive } from './protocol'
+import type { ConductorView, StageResult, WorkerLive } from './protocol'
+import { StageCamera } from './stage-camera'
 import { TERMINAL_STYLE, terminalMarkup } from './terminal-markup'
 import { canReachWorker, terminalModel } from './terminal-model'
 
-/** 상세를 펼쳐 둔 동안 워커 터미널을 다시 읽는 간격 */
-const LIVE_POLL_MS = 4000
+/**
+ * 펼친 상세의 단계 캔버스와 워커 터미널을 워커에 맞춰 보는 간격. browse 화면처럼 가진 해시를 보내고
+ * 바뀐 것만 받는다. 아무것도 안 바뀌었으면 빈 결과가 와서 다시 그리지 않는다
+ */
+const SYNC_MS = 1000
 /** 상태가 안 바뀌어도 경과 시간과 마지막 tick 표시를 새로 그리는 간격 */
 const CLOCK_MS = 30_000
 
@@ -19,10 +23,16 @@ type State = {
   /** 펼쳐 둔 대기, 끝남 칸. 다시 그릴 때마다 접히지 않게 기억한다 */
   lanes: Set<string>
   live: Record<string, WorkerLive | 'loading'>
+  stages: Record<string, StageResult | 'loading'>
 }
-const state: State = { view: null, loadError: null, openError: null, openNote: null, viewerNote: null, open: new Set(), lanes: new Set(), live: {} }
-const inflight = new Set<string>()
-let poll: ReturnType<typeof setInterval> | null = null
+const state: State = { view: null, loadError: null, openError: null, openNote: null, viewerNote: null, open: new Set(), lanes: new Set(), live: {}, stages: {} }
+/** 프레임이 들고 있는 해시. 워커는 이것과 같은 것은 빼고 준다 */
+const stageHash = new Map<string, string>()
+const liveHash = new Map<string, string>()
+let syncTimer: ReturnType<typeof setInterval> | null = null
+let syncing = false
+/** 맞춰 보는 사이 새로 펼친 주문이 있으면 끝나자마자 한 번 더 맞춘다 */
+let syncAgain = false
 let clockTimer: ReturnType<typeof setInterval> | null = null
 let lastMarkup = ''
 
@@ -30,6 +40,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 const root = document.createElement('div')
 root.className = 'term'
+const camera = new StageCamera(root)
 // root는 다시 그릴 때마다 통째로 바뀌어서 스크린 리더가 안내를 놓친다. 안내는 바깥의 고정 영역에 따로 싣는다
 const SR_ONLY = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap'
 const statusRegion = document.createElement('div')
@@ -238,34 +249,75 @@ const hasLiveWorker = (orderId: string) => {
   return o !== undefined && canReachWorker(o)
 }
 
-/** 워커 터미널을 다시 읽는다. 그리기는 부른 쪽이 한 번에 한다 */
-async function readLive(orderId: string): Promise<void> {
-  if (inflight.has(orderId) || !hasLiveWorker(orderId)) return
-  inflight.add(orderId)
-  // 읽는 사이 접었으면 결과를 버린다. 남겨 두면 다시 펼칠 때 지난 출력이 잠깐 보인다
+/** 펼친 주문의 단계와 터미널을 떼어 낸다. 다시 펼치면 처음부터 받는다 */
+function dropOrder(id: string): void {
+  delete state.live[id]
+  delete state.stages[id]
+  stageHash.delete(id)
+  liveHash.delete(id)
+}
+
+/**
+ * 펼친 주문마다 가진 해시를 워커에 보내고 바뀐 단계와 터미널만 받아 그린다.
+ * 받는 사이 접은 주문은 버린다. 남겨 두면 다시 펼칠 때 지난 내용이 잠깐 보인다
+ */
+async function syncOpen(): Promise<void> {
+  if (state.open.size === 0) return
+  if (syncing) {
+    syncAgain = true
+    return
+  }
+  syncing = true
+  let changed = false
   try {
-    const live = await orca.plugin.request('worker.detail', { orderId })
-    if (state.open.has(orderId)) state.live[orderId] = live
+    const orders = Array.from(state.open, (id) => ({ id, stage: stageHash.get(id) ?? null, live: hasLiveWorker(id) ? (liveHash.get(id) ?? null) : (false as const) }))
+    const out = await orca.plugin.request('stage.sync', { orders })
+    for (const [id, got] of Object.entries(out.stages)) {
+      if (!state.open.has(id)) continue
+      state.stages[id] = got
+      stageHash.set(id, got.hash)
+      changed = true
+    }
+    for (const [id, got] of Object.entries(out.live)) {
+      if (!state.open.has(id)) continue
+      state.live[id] = got.live
+      liveHash.set(id, got.hash)
+      changed = true
+    }
   } catch (e) {
-    if (state.open.has(orderId)) state.live[orderId] = { found: true, error: `워커에 못 닿았어요. ${errorText(e)}` }
+    // 같은 오류가 이어지면 해시가 같아 다시 그리지 않는다
+    const error = `워커에 못 닿았어요. ${errorText(e)}`
+    const hash = `!${error}`
+    for (const id of state.open) {
+      if (stageHash.get(id) !== hash) {
+        state.stages[id] = { hash, error }
+        stageHash.set(id, hash)
+        changed = true
+      }
+      if (hasLiveWorker(id) && liveHash.get(id) !== hash) {
+        state.live[id] = { found: true, error }
+        liveHash.set(id, hash)
+        changed = true
+      }
+    }
   } finally {
-    inflight.delete(orderId)
+    syncing = false
+  }
+  if (changed) render()
+  if (syncAgain) {
+    syncAgain = false
+    void syncOpen()
   }
 }
 
-async function readOpen(): Promise<void> {
-  await Promise.all(Array.from(state.open, (id) => readLive(id)))
-  // 결과가 같아도 경과 시간은 흐르니 다시 그린다. 마크업이 그대로면 render가 건너뛴다
-  render()
-}
-
-/** 끝나서 카드가 사라진 주문은 펼침과 읽어 둔 터미널을 걷는다. 안 걷으면 안 보이는 카드를 4초마다 읽는다 */
+/** 끝나서 카드가 사라진 주문은 펼침과 받아 둔 단계, 터미널을 걷는다. 안 걷으면 안 보이는 카드를 1초마다 묻는다 */
 function pruneOpen(): void {
   if (state.open.size > 0) {
     const cards = state.view ? new Set(terminalModel(state.view, Date.now()).cards.map((c) => c.order.id)) : new Set<string>()
     for (const id of state.open) if (!cards.has(id)) state.open.delete(id)
   }
-  for (const id of Object.keys(state.live)) if (!state.open.has(id)) delete state.live[id]
+  for (const id of new Set([...Object.keys(state.live), ...Object.keys(state.stages)])) if (!state.open.has(id)) dropOrder(id)
+  camera.forget(state.open)
   syncPoll()
 }
 
@@ -276,21 +328,21 @@ function startClock(): void {
 }
 
 function stopTimers(): void {
-  if (poll) clearInterval(poll)
+  if (syncTimer) clearInterval(syncTimer)
   if (clockTimer) clearInterval(clockTimer)
-  poll = null
+  syncTimer = null
   clockTimer = null
 }
 
 function syncPoll(): void {
-  if (state.open.size > 0 && !poll) {
-    poll = setInterval(() => {
+  if (state.open.size > 0 && !syncTimer) {
+    syncTimer = setInterval(() => {
       if (document.visibilityState === 'hidden') return
-      void readOpen()
-    }, LIVE_POLL_MS)
-  } else if (state.open.size === 0 && poll) {
-    clearInterval(poll)
-    poll = null
+      void syncOpen()
+    }, SYNC_MS)
+  } else if (state.open.size === 0 && syncTimer) {
+    clearInterval(syncTimer)
+    syncTimer = null
   }
 }
 
@@ -306,7 +358,8 @@ function render(): void {
     viewerNote: state.viewerNote,
     open: state.open,
     lanes: state.lanes,
-    live: state.live
+    live: state.live,
+    stages: state.stages
   })
   // 같은 마크업을 다시 넣으면 터미널 출력에서 고르던 글자와 포커스가 날아간다
   if (markup === lastMarkup) return
@@ -320,6 +373,7 @@ function render(): void {
     const atEnd = t.scrollTop + t.clientHeight >= t.scrollHeight - 4
     tails.set(t.dataset['tail']!, atEnd ? 'end' : t.scrollTop)
   }
+  const stage = camera.keep()
   root.innerHTML = markup
   if (openLinkMenu) {
     const trigger = Array.from(root.querySelectorAll<HTMLButtonElement>('.meta-link'))
@@ -332,6 +386,8 @@ function render(): void {
     const was = tails.get(t.dataset['tail']!)
     t.scrollTop = was === undefined || was === 'end' ? t.scrollHeight : was
   }
+  // 단계 캔버스의 카메라 자리와 펼친 카드, 캔버스 안 초점을 되돌린다
+  camera.put(stage)
   if (!keep) return
   for (const n of Array.from(root.querySelectorAll<HTMLElement>('[data-focus]'))) {
     if (n.dataset['focus'] === keep) return n.focus()
@@ -360,10 +416,14 @@ function onToggle(e: Event): void {
   if (!id) return
   if (d.open && !state.open.has(id)) {
     state.open.add(id)
-    if (!state.live[id]) state.live[id] = 'loading'
-    void readLive(id).then(() => render())
+    state.live[id] ??= 'loading'
+    state.stages[id] ??= 'loading'
+    render()
+    void syncOpen()
   } else if (!d.open && state.open.has(id)) {
     state.open.delete(id)
+    dropOrder(id)
+    camera.forget(state.open)
   }
   syncPoll()
 }
@@ -375,7 +435,18 @@ export function mountTerminal(): void {
   document.head.append(style)
   document.body.append(root, toast, statusRegion, alertRegion)
   root.addEventListener('toggle', onToggle, true)
+  camera.mount()
   root.addEventListener('click', (e) => {
+    // 단계 캔버스의 링크는 프레임 안에서 열지 않는다. 자식 주문은 결과 뷰어의 그 주문으로, 나머지는 시스템 브라우저로 연다
+    const stageLink = (e.target as Element | null)?.closest<HTMLAnchorElement>('[data-stage-order] a[href]')
+    if (stageLink) {
+      e.preventDefault()
+      const child = stageLink.dataset['childOrder']
+      const href = stageLink.getAttribute('href') ?? ''
+      if (child) void openBrowse(child)
+      else if (/^https?:\/\//.test(href)) void once('링크를 여는 중이에요', () => openLink(href))
+      return
+    }
     const go = (e.target as Element | null)?.closest<HTMLElement>('[data-go]')
     if (go?.dataset['go']) void openWorker(go.dataset['go'])
     const browse = (e.target as Element | null)?.closest<HTMLElement>('[data-browse]')
@@ -414,15 +485,16 @@ export function mountTerminal(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return
     void load()
-    if (state.open.size > 0) void readOpen()
+    void syncOpen()
   })
   window.addEventListener('pagehide', stopTimers)
   // 뒤로 가기 캐시에서 돌아오면 pagehide가 멈춘 타이머를 다시 건다
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return
     startClock()
+    syncPoll()
     void load()
-    if (state.open.size > 0) void readOpen()
+    void syncOpen()
   })
   startClock()
   render()
