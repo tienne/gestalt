@@ -460,8 +460,8 @@ export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoun
     worktreeDbs.delete(root);
     const first = worktreeGit(root);
     if (!first) return null;
-    // 키는 gitdir을 알아야 구한다. 키를 구한 뒤 다시 검증한 결과만 기억해야 검증과 키 사이에 바뀐 상태를
-    // 바뀐 뒤의 키로 남기지 않는다
+    // 키를 구하려면 gitdir이 있어야 해서 검증부터 한다. 그사이 키가 보는 파일이 바뀌면 키는 검증하지 않은
+    // 상태를 가리킨다. 그래서 키를 구한 뒤 한 번 더 검증하고 두 결과가 같을 때만 기억한다
     const key = worktreeKey(root, first.gitdir);
     const wt = worktreeGit(root);
     if (!wt) return null;
