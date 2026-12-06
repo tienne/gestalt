@@ -162,6 +162,11 @@ describeCameraKeyboard('컨덕터 browse 분할 부모 상세', () => {
   return { window, show: () => show(window, PARENT.id) };
 });
 
+describeCameraKeyboard('컨덕터 browse 파일의 단일 주문 상세', () => {
+  const { window } = bootFile();
+  return { window, show: () => show(window, SINGLE.id) };
+});
+
 describeCameraKeyboard('컨덕터 browse 파일의 분할 부모 상세', () => {
   const { window } = bootFile();
   return { window, show: () => show(window, PARENT.id) };
