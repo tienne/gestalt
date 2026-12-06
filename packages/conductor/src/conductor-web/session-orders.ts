@@ -79,8 +79,8 @@ export class SessionOrderIndex {
     const gap = this.opts.minRebuildMs ?? DEFAULT_MIN_REBUILD_MS;
     // 못 읽은 색인은 저장소와 db가 그대로여도 다시 읽는다. 스탬프가 바뀌어야 Blick이 다시 접고 lookup을 부른다.
     // 다시 읽을 때마다 Blick이 events.db를 통째로 다시 접으니 연속 실패마다 간격을 늘린다(retryGap).
-    // db가 바뀐 경우는 늘리지 않고 minRebuildMs를 따른다. Blick 스탬프 앞쪽이 같은 db를 봐서 어차피 다시 접고
-    // db 쪽 실패는 db가 바뀌는 게 회복 신호라 늦추면 '주문 보기' 칸도 그만큼 늦게 뜬다
+    // db가 바뀐 경우는 늘리지 않고 minRebuildMs를 따른다. 간격을 늘려도 Blick 스탬프 앞쪽이 같은 db를 봐서 어차피 다시 접기 때문이다.
+    // 또 events.db를 못 읽어 실패했으면 db가 바뀌는 게 회복 신호라서 재시도를 늦추는 만큼 '주문 보기' 칸도 늦게 뜬다
     const cache = this.cache;
     const retry =
       cache?.failed === true &&
