@@ -308,6 +308,16 @@ describe('checkpointSave', () => {
       ),
     ).toThrow('--round');
   });
+
+  it('--ci는 정한 값만 받는다', () => {
+    expect(() =>
+      checkpointSave(
+        ctxWith(),
+        { worker: 'wrk-1', skill: 'ship', next: 'push', ci: 'green' },
+        noShip,
+      ),
+    ).toThrow('--ci는 passed, failed, pending, none 중 하나예요: green');
+  });
 });
 
 describe('queueAdd', () => {

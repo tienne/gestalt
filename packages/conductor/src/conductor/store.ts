@@ -1172,7 +1172,8 @@ function isBaseFile(v: unknown): v is BaseFile {
   );
 }
 
-function statKey(path: string): string {
+/** 파일이 바뀌었는지 가르는 값. 원자적 rename으로 갈아 끼우면 크기와 시각이 같아도 inode가 달라진다 */
+export function statKey(path: string): string {
   try {
     const st = statSync(path);
     return `${st.ino}:${st.size}:${st.mtimeMs}`;

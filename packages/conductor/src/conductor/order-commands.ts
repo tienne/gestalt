@@ -25,11 +25,13 @@ import type { CommandOutput, Ctx } from './run-context.js';
 import { terminalText } from './terminal-text.js';
 import { queueDirOf } from './tick.js';
 import {
+  CI_STATES,
   INTAKE_KINDS,
   ISSUE_TYPES,
   JIRA_STATUSES,
   ORDER_SCOPES,
   WORKER_KINDS,
+  isCiState,
   type IntakeKind,
   type IssueType,
   type JiraStatus,
@@ -458,6 +460,7 @@ export interface CheckpointSaveOptions extends JsonOption {
   done?: string;
   shipDir?: string;
   ref?: string[];
+  ci?: string;
 }
 
 /** 워커가 스킬 체크포인트를 남긴다. ship 체크포인트는 readShip으로 대조한다 */
@@ -467,6 +470,10 @@ export function checkpointSave(
   readShip: ShipReader,
 ): CommandOutput {
   assertOwnWorkerId(ctx, opts.worker);
+  const ci = opts.ci;
+  if (ci !== undefined && !isCiState(ci)) {
+    throw new Error(`--ci는 ${CI_STATES.join(', ')} 중 하나예요: ${ci.slice(0, 40)}`);
+  }
   const cp = saveSkillCheckpoint(
     ctx.store,
     {
@@ -478,6 +485,7 @@ export function checkpointSave(
       ...(opts.done ? { completedSkills: list(opts.done) } : {}),
       ...(opts.shipDir ? { shipDir: opts.shipDir } : {}),
       ...(opts.ref?.length ? { refs: opts.ref } : {}),
+      ...(ci ? { ci } : {}),
     },
     readShip,
   );

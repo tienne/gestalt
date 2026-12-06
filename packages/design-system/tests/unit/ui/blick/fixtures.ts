@@ -65,6 +65,16 @@ export function sampleDetail(id = 'ex-1'): BlickDetail {
       mark: i < 3 ? 'done' : i === 3 ? 'active' : '',
       metric: '',
     })),
+    stages: [
+      {
+        key: 'interview',
+        items: [
+          { question: '무엇을 만들까요?', answer: '목록 화면' },
+          { question: '누가 보나요?' },
+        ],
+      },
+      { key: 'spec', items: [{ question: '목표', answer: '견본 목표' }] },
+    ],
     cards,
     edges: [
       { from: 'g1', to: 'g2' },

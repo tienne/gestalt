@@ -62,8 +62,8 @@ interface Served {
 }
 
 /** 서버와 같은 꼴. 첫 화면에는 상세가 없고 /api/view는 목록과 상세 해시만 싣는다 */
-function view(data: BlickData, stamp: string): Served {
-  const list = buildBlickList(data, { now: NOW });
+function view(data: BlickData, stamp: string, repoRoot?: string): Served {
+  const list = { ...buildBlickList(data, { now: NOW }), ...(repoRoot ? { repoRoot } : {}) };
   const details = new Map<string, string>();
   const hashes: Record<string, string> = {};
   for (const d of buildBlickDetails(data, list)) {
@@ -200,6 +200,25 @@ describe('실시간 갱신 클라이언트', () => {
     expect(doc.querySelector('#blick-detail .blick-detail-missing')).not.toBeNull();
   });
 
+  it('레포로 좁힌 서버 화면에서만 없는 세션 안내에 --all 힌트를 붙인다', async () => {
+    const data = dataWith([running('ex-1', [])]);
+    const scoped = view(data, 's1', '/work/app');
+    const a = open(scoped.page, [], scoped);
+    a.go('#s/ghost');
+    await settle();
+    expect(a.doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain(
+      'gestalt blick --all',
+    );
+
+    const all = view(data, 's1');
+    const b = open(all.page, [], all);
+    b.go('#s/ghost');
+    await settle();
+    const note = b.doc.querySelector('#blick-detail .blick-detail-missing')!.textContent;
+    expect(note).toContain('ghost');
+    expect(note).not.toContain('--all');
+  });
+
   it('네트워크 오류면 없는 세션과 다른 안내를 띄운다', async () => {
     const first = view(dataWith([running('ex-1', [])]), 's1');
     const { doc, go } = open(first.page, [], { ...first, fail: 'reject' });
@@ -288,6 +307,36 @@ describe('실시간 갱신 클라이언트', () => {
     await settle();
     expect(doc.querySelector('#blick-detail .blick-detail')).toBe(section);
     expect(asked.filter((u) => u.startsWith('api/detail/'))).toEqual(['api/detail/ex-1']);
+  });
+
+  it('목록 조각이 직전과 같으면 목록은 그대로 두고 바뀐 상세만 다시 받는다', async () => {
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1'])]), 's2');
+    const again = { ...next.parts, stamp: 's3', hashes: { 'ex-1': 'changed' } };
+    const { doc, T, go, asked } = open(
+      first.page,
+      [
+        { status: 200, body: next.parts },
+        { status: 200, body: again },
+      ],
+      next,
+    );
+    go('#s/ex-1');
+    await settle();
+    await T.poll();
+    await settle();
+    const list = doc.getElementById('blick-list');
+    const detail = doc.querySelector('#blick-detail .blick-detail');
+    await T.poll();
+    await settle();
+    expect(doc.getElementById('blick-list')).toBe(list);
+    expect(doc.querySelector('#blick-detail .blick-detail')).not.toBe(detail);
+    expect(asked.filter((u) => u.startsWith('api/detail/'))).toEqual([
+      'api/detail/ex-1',
+      'api/detail/ex-1',
+    ]);
+    await T.poll();
+    expect(asked.at(-1)).toBe('api/view?since=s3');
   });
 
   it('보던 상세를 새 데이터로 다시 그리고 펼친 카드와 스크롤을 유지한다', async () => {
