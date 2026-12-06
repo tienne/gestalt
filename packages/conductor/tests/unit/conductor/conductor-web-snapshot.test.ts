@@ -80,16 +80,16 @@ describe('browse 파일 뽑기', () => {
   });
 
   it('뽑은 시각에 뽑은 쪽 UTC 오프셋을 붙인다', () => {
-    const tz = process.env.TZ;
-    process.env.TZ = 'Asia/Kolkata';
-    try {
-      const at = new Date(Date.UTC(2026, 11, 6, 3, 35));
-      const html = renderBrowseSnapshot('/state', { list: '', details: [], at });
-      expect(html).toContain('2026-12-06 09:05 (UTC+05:30)에 뽑은 파일');
-    } finally {
-      if (tz === undefined) delete process.env.TZ;
-      else process.env.TZ = tz;
-    }
+    // 워커를 재사용해서 앞 파일이 process.env를 갈아 끼웠으면 TZ를 바꿔도 시간대가 안 바뀐다. 그래서 오프셋만 흉내 낸다
+    const at = new Date(2026, 11, 6, 9, 5);
+    at.getTimezoneOffset = () => -330;
+    expect(renderBrowseSnapshot('/state', { list: '', details: [], at })).toContain(
+      '2026-12-06 09:05 (UTC+05:30)에 뽑은 파일',
+    );
+    at.getTimezoneOffset = () => 480;
+    expect(renderBrowseSnapshot('/state', { list: '', details: [], at })).toContain(
+      '2026-12-06 09:05 (UTC-08:00)에 뽑은 파일',
+    );
   });
 
   it('머리의 상태 저장소 경로를 홈 아래면 ~로 줄인다', () => {
