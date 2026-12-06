@@ -90,6 +90,10 @@ describe('browse 파일 뽑기', () => {
     expect(renderBrowseSnapshot('/state', { list: '', details: [], at })).toContain(
       '2026-12-06 09:05 (UTC-08:00)에 뽑은 파일',
     );
+    at.getTimezoneOffset = () => 0;
+    expect(renderBrowseSnapshot('/state', { list: '', details: [], at })).toContain(
+      '2026-12-06 09:05 (UTC+00:00)에 뽑은 파일',
+    );
   });
 
   it('머리의 상태 저장소 경로를 홈 아래면 ~로 줄인다', () => {
