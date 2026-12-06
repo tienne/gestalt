@@ -118,6 +118,64 @@ describe('blick 서버', () => {
     expect((await call(server.port, '/')).status).toBe(200);
   });
 
+  it('같은 127.0.0.1의 다른 포트(same-site)는 컨덕터 링크로 첫 화면을 여는 이동만 받는다', async () => {
+    const id = seed('포트 너머');
+    server = await startBlickServer({ dbPath, all: true, port: 0 });
+    const nav = {
+      'sec-fetch-site': 'same-site',
+      'sec-fetch-mode': 'navigate',
+      'sec-fetch-dest': 'document',
+    };
+    const page = await call(server.port, '/', { headers: nav });
+    expect(page.status).toBe(200);
+    expect(page.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+    // 목록 갱신과 상세 조각은 이동이어도 막는다
+    for (const path of ['/api/view', `/api/detail/${id}`, '/?x=1']) {
+      expect((await call(server.port, path, { headers: nav })).status, path).toBe(403);
+    }
+    const with_ = (over: Record<string, string>) =>
+      call(server!.port, '/', { headers: { ...nav, ...over } });
+    expect((await with_({ 'sec-fetch-mode': 'cors' })).status).toBe(403);
+    expect((await with_({ 'sec-fetch-dest': 'iframe' })).status).toBe(403);
+    expect((await with_({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await call(server.port, '/', { method: 'POST', headers: nav })).status).toBe(403);
+  });
+
+  it('역링크 출처의 스탬프가 바뀌면 db가 그대로여도 다시 접고 새 링크를 싣는다', async () => {
+    const id = seed('컨덕터 세션');
+    let links: Record<string, string> = {};
+    let stamp = 'links-1';
+    server = await startBlickServer({
+      dbPath,
+      all: true,
+      port: 0,
+      minFoldMs: 0,
+      orderLinks: {
+        stamp: () => stamp,
+        resolver: () => (kind, sid) => {
+          const order = links[`${kind}:${sid}`];
+          return order ? { href: `http://127.0.0.1:7894/#order/${order}` } : undefined;
+        },
+      },
+    });
+    const first = JSON.parse((await call(server.port, '/api/view')).body) as View;
+    expect(first.stamp).toBe(`${blickStamp(dbPath)}|links-1`);
+    expect(first.list).not.toContain('blick-order-link');
+    expect(
+      (await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`)).status,
+    ).toBe(204);
+
+    links = { [`interview:${id}`]: 'ord-a' };
+    stamp = 'links-2';
+    const changed = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
+    expect(changed.status).toBe(200);
+    const next = JSON.parse(changed.body) as View;
+    expect(next.list).toContain('href="http://127.0.0.1:7894/#order/ord-a"');
+    expect(next.hashes[id]).not.toBe(first.hashes[id]);
+    const detail = await call(server.port, `/api/detail/${encodeURIComponent(id)}`);
+    expect(detail.body).toContain('#order/ord-a');
+  });
+
   it('응답마다 iframe과 교차 출처 읽기를 막는 헤더를 싣는다. 204도 같다', async () => {
     seed('헤더');
     server = await startBlickServer({ dbPath, all: true, port: 0 });
