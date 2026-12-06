@@ -55,7 +55,7 @@ function fixture() {
 }
 
 describe('browse --out 쓰기 실패', () => {
-  it('임시 파일에 쓰다 실패하면 임시 파일을 지우고 있던 출력 파일은 그대로 둔다', async () => {
+  it('임시 파일에 쓰다 실패하면 임시 파일은 지우고 원래 있던 출력 파일은 그대로 둔다', async () => {
     const { dir } = fixture();
     const parent = outsideDir();
     const file = join(parent, 'browse.html');
