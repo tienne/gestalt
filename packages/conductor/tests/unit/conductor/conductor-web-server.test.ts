@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Spec } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
 import { updateWorkerInfo } from '#conductor/conductor/activity.js';
@@ -228,6 +229,30 @@ describe('보안 헤더와 요청 거절', () => {
     expect((await get(base, '/api/view')).status).toBe(200);
     expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200);
     expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'none' })).status).toBe(200);
+  });
+
+  it('같은 127.0.0.1의 다른 포트(same-site)는 Blick 링크로 첫 화면을 여는 이동만 받는다', async () => {
+    const { server } = await boot(fixture().dir);
+    const port = server.port!;
+    const nav = {
+      Host: `127.0.0.1:${port}`,
+      'Sec-Fetch-Site': 'same-site',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'document',
+    };
+    const first = await raw(port, '/', nav);
+    expect(first.status).toBe(200);
+    expect(first.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(first.headers['cache-control']).toBe('no-store');
+    // 목록 갱신과 상세 조각, 주문 API는 이동이어도 막는다
+    for (const path of ['/api/view', `/api/detail/${A}`, '/api/orders', '/?x=1']) {
+      expect((await raw(port, path, nav)).status, path).toBe(403);
+    }
+    // fetch나 iframe, 다른 사이트에서 온 이동은 막는다
+    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Mode': 'cors' })).status).toBe(403);
+    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Dest': 'iframe' })).status).toBe(403);
+    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
+    expect((await raw(port, '/', nav, 'POST')).status).toBe(403);
   });
 
   it('깨진 퍼센트 인코딩은 400', async () => {
@@ -730,6 +755,57 @@ describe('단계 캔버스', () => {
     expect(body).toContain('리뷰 라운드 모름');
     // 캔버스에는 도는 표시를 두지 않는다. 한 화면에 하나만 두는 자리는 목록 행이다
     expect(body.slice(body.indexOf('blick-stage-canvas'))).not.toContain('vs-activity');
+  });
+
+  it('blickBase를 받으면 찾은 실행 세션 칸이 Blick 상세 링크가 되고 없으면 세션 id만 둔다', async () => {
+    const { dir, abs } = fixture();
+    const wt = join(abs, 'wt-a');
+    mkdirSync(wt);
+    updateWorkerInfo(
+      dir,
+      ConductorStore.open(dir)
+        .workers()
+        .find((w) => w.orderId === A)!.id,
+      {
+        worktreePath: wt,
+      },
+    );
+    const db = join(tempStateDir(), 'events.db');
+    const store = new EventStore(db);
+    // git 없이 워커 워크트리에서 시작한 실행 세션을 심는다. 시작 시각은 지금이라 워커보다 늦다
+    store.append('execute', 'ex-a', EventType.EXECUTE_SESSION_STARTED, {
+      specId: 'sp-a',
+      goal: '배너 교체',
+      acCount: 1,
+      spec: {
+        version: '1',
+        goal: '배너 교체',
+        constraints: [],
+        acceptanceCriteria: ['배너가 바뀐다'],
+        ontologySchema: { entities: [], relations: [] },
+        gestaltAnalysis: [],
+        metadata: {
+          specId: 'sp-a',
+          interviewSessionId: 'text-input',
+          resolutionScore: 0.9,
+          generatedAt: '2026-11-01T00:00:00.000Z',
+        },
+      } as Spec,
+      worktreePath: wt,
+    });
+    store.close();
+    const plain = await (
+      await get(await bootWith(dir, { eventsDb: db }), `/api/detail/${A}`)
+    ).text();
+    expect(plain).toContain('<code>ex-a</code>');
+    expect(plain).not.toContain('#s/ex-a');
+    const linked = await (
+      await get(
+        await bootWith(dir, { eventsDb: db, blickBase: 'http://127.0.0.1:7931/' }),
+        `/api/detail/${A}`,
+      )
+    ).text();
+    expect(linked).toContain('<a class="blick-order-link" href="http://127.0.0.1:7931/#s/ex-a">');
   });
 
   it('리뷰 라운드는 repoPaths의 레포와 주문 브랜치로 묻고 결과를 ship 카드에 싣는다', async () => {
