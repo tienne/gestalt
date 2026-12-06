@@ -98,7 +98,7 @@ const VERDICTS: Record<ShipVerdict, true> = { approve: true, request_changes: tr
 
 /**
  * CI와 리뷰 판정은 null이면 '모름'과 '판정 전'이고 값이 있으면 표에서 꺼낸다.
- * 빈 글자나 칸 없음은 받지 않는다. 캔버스는 그걸 '판정 전'으로 그리고 세로 타임라인과 폰 띠는 null만 판정 전으로 세서 두 화면 숫자가 갈린다
+ * 빈 글자나 칸 없음은 받지 않는다. 캔버스는 빈 판정을 '판정 전'으로, 빈 CI를 '모름' 배지로 그리지만 세로 타임라인과 폰 띠는 null만 그렇게 다뤄서 리뷰 n/m 숫자와 CI 모름 표시가 두 화면에서 갈린다
  */
 const isShip = (s: Record<string, unknown>) =>
   (s['ci'] === null || isKey(CI_STATES, s['ci'])) &&
