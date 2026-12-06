@@ -44,12 +44,13 @@ export interface WorkSummary {
   partial: boolean;
 }
 
-const summaryPath = (stateDir: string, workerId: string) =>
+/** 끝난 워커의 타임라인 요약 파일. browse 서버는 이 파일의 mtime과 크기만 보고 작업 내용이 바뀌었는지 가른다 */
+export const workSummaryPath = (stateDir: string, workerId: string) =>
   join(activityDir(stateDir), `${safeId(workerId)}.summary.json`);
 
 export function readWorkSummary(stateDir: string, workerId: string): WorkSummary | undefined {
   try {
-    const v = JSON.parse(readFileSync(summaryPath(stateDir, workerId), 'utf-8')) as WorkSummary;
+    const v = JSON.parse(readFileSync(workSummaryPath(stateDir, workerId), 'utf-8')) as WorkSummary;
     return v.version === SUMMARY_VERSION && Array.isArray(v.timeline) ? v : undefined;
   } catch {
     return undefined;
@@ -87,7 +88,7 @@ function summaryOf(
 }
 
 function writeSummary(stateDir: string, summary: WorkSummary): void {
-  const file = summaryPath(stateDir, summary.workerId);
+  const file = workSummaryPath(stateDir, summary.workerId);
   mkdirSync(activityDir(stateDir), { recursive: true, mode: 0o700 });
   chmodSync(activityDir(stateDir), 0o700);
   const tmp = `${file}.${process.pid}.tmp`;
@@ -127,7 +128,7 @@ export function saveFinishedSummaries(
       settled.add(key);
       evictOldest(settled, SETTLED_MAX);
     };
-    if (existsSync(summaryPath(stateDir, w.id))) {
+    if (existsSync(workSummaryPath(stateDir, w.id))) {
       settle();
       continue;
     }
@@ -182,7 +183,7 @@ export interface WorkSection {
 
 export interface OrderWork {
   sections: WorkSection[];
-  /** 아직 도는 워커가 있으면 화면이 몇 초마다 다시 부른다 */
+  /** 아직 도는 워커가 있다. 화면은 트랜스크립트가 자라 상세 해시가 바뀔 때마다 다시 부른다 */
   live: boolean;
 }
 
@@ -190,7 +191,7 @@ export interface OrderWork {
 export type WorkReaderCache = Map<string, TranscriptState>;
 
 const MAX_CACHED_READERS = 64;
-/** 트랜스크립트를 못 찾은 워커를 다시 찾기까지 기다리는 시간. 탭이 5초마다 불러 그때마다 디렉토리를 훑지 않게 한다 */
+/** 트랜스크립트를 못 찾은 워커를 다시 찾기까지 기다리는 시간. 상세가 갱신될 때마다 디렉토리를 훑지 않게 한다 */
 const MISS_RETRY_MS = 60_000;
 
 function toolRow(t: ToolEvent): WorkSection['timeline'][number] {

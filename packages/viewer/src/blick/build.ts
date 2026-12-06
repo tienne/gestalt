@@ -1,6 +1,6 @@
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { buildBlickDetails } from './detail-model.js';
-import { buildBlickList, type BlickList } from './list-model.js';
+import { buildBlickList, type BlickList, type OrderLinkSource } from './list-model.js';
 import { renderBlickPage } from './page.js';
 import {
   emptyBlickData,
@@ -19,6 +19,8 @@ export interface BlickBuildOptions {
   now?: number;
   /** 옛 세션의 대상 경로를 레포로 바꾼다. 서버는 수명 동안 결과를 기억하는 resolver를 넣는다 */
   resolveRepo?: (path: string) => string | undefined;
+  /** 컨덕터에서 시작한 세션의 '주문 보기' 링크. 앱이 넣어 준다 */
+  orderLinks?: OrderLinkSource;
 }
 
 export interface BlickSnapshot {
@@ -55,13 +57,18 @@ export function snapshotBlick(opts: BlickBuildOptions = {}): BlickSnapshot {
     ...(repoRoot ? { repoRoot } : {}),
     ...(opts.now !== undefined ? { now: opts.now } : {}),
     ...(opts.resolveRepo ? { resolveRepo: opts.resolveRepo } : {}),
+    ...(opts.orderLinks ? { orderLinks: opts.orderLinks } : {}),
   });
   return { data, list, ...(missing ? { missingDb: dbPath } : {}) };
 }
 
-/** 서버 없이 열리는 HTML 한 장 */
-export function buildBlickHtml(opts: BlickBuildOptions = {}): string {
-  const snap = snapshotBlick(opts);
+/**
+ * 서버 없이 열리는 HTML 한 장. '주문 보기' 링크는 싣지 않는다.
+ * file://에서 누른 이동은 cross-site라 컨덕터 browse 서버가 403으로 막는다
+ */
+export function buildBlickHtml(opts: Omit<BlickBuildOptions, 'orderLinks'> = {}): string {
+  // 타입이 막아도 캐스트로 들어온 링크까지 여기서 걷어 낸다
+  const snap = snapshotBlick({ ...opts, orderLinks: undefined });
   return renderBlickPage(snap.list, {
     details: buildBlickDetails(snap.data, snap.list),
     ...(snap.missingDb ? { missingDb: snap.missingDb } : {}),

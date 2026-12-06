@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   THEME_BOOT_JS,
   THEME_SWITCH_JS,
@@ -6,8 +7,20 @@ import {
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
-import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
+import { BLICK_LIST_CSS, BLICK_STAGE_CSS, BP_STACK_PX } from '#design-system/ui/blick/css.js';
+import {
+  BLICK_CAMERA_JS,
+  BLICK_LIST_JS,
+  BLICK_LIVE_JS,
+  ORDER_LINK_HOST_JS,
+  STAGE_CANVAS_JS,
+} from '#design-system/ui/blick/client.js';
+import { STATE_LABEL, type BlickState } from '#design-system/ui/blick/status.js';
+import { FILTERS, type BlickRow } from '#design-system/ui/blick/view.js';
+import { ORDER_STATUSES } from '../conductor/types.js';
+import { BUCKET_LABEL, BUCKET_ORDER, SPINNER_BUCKET } from './list.js';
 
 // 인라인 <script>에 싣는 JSON이 `</script>`나 줄 구분 문자로 스크립트를 끊지 못하게 이스케이프한다.
 // viewer의 embedJson과 같은 일이지만 기능 그룹끼리는 서로 부르지 않아서 여기 따로 둔다
@@ -18,28 +31,95 @@ export function jsonForScript(value: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
+/** 서버가 모아 둔 목록 조각과 그때의 스탬프. 화면은 이 스탬프로 바뀐 것만 받아 온다 */
+export interface BrowseView {
+  list: string;
+  stamp: string;
+}
+
+/** 파일로 뽑을 때 싣는 것. 상세 조각은 주문마다 하나씩 전부 싣고 뽑은 시각을 머리에 적는다 */
+export interface BrowseSnapshot {
+  list: string;
+  /** 주문 id마다 renderDetailTemplate로 감싼 상세 조각 */
+  details: readonly string[];
+  at: Date;
+}
+
+// 홈 문구는 셸이 처음 그릴 때와 SCRIPT가 홈으로 돌아와 다시 그릴 때 같아야 해서 한 곳에 둔다.
+// 파일 화면에는 검색칸이 없어 화면마다 문구가 다르다. SCRIPT가 모듈을 읽을 때 이 값을 박으므로 SCRIPT보다 위에 둔다
+const HOME_LIVE = '왼쪽에서 주문을 고르거나 위에서 검색하세요.';
+const HOME_FILE = '왼쪽에서 주문을 고르세요.';
+
 /**
- * 컨덕터 결과 웹 뷰어의 페이지 한 장. 데이터는 페이지가 `/api/*`에서 받아 그린다.
+ * 컨덕터 결과 웹 뷰어의 페이지 한 장. 목록 조각은 처음부터 싣고 주문 상세는 열 때 `/api/detail`에서 받는다.
+ * 검색과 주문 없는 파일, 작업 내용 탭은 `/api/*` JSON을 받아 그린다.
  *
- * 주문 제목, 요약, 경로 같은 값은 워커와 바깥이 적은 글자라 textContent로만 넣는다.
- * innerHTML로 넣는 건 서버가 마크다운 렌더러로 만든 HTML(본문, 주문 설명, 보고 요약)뿐이다.
- * 스크립트는 nonce를 단 인라인(테마 부트, 본문, 테마 선택기)뿐이고 바깥 자산을 끌어오지 않는다.
+ * 주문 제목, 요약, 경로 같은 값은 워커와 바깥이 적은 글자라 서버가 이스케이프해 조각에 싣거나 화면이 textContent로만 넣는다.
+ * innerHTML로 넣는 건 서버가 그린 목록과 상세 조각, 마크다운 렌더러가 만든 본문 HTML뿐이다.
+ * 스크립트는 nonce를 단 인라인(테마 부트, 목록 필터, 화면 본문, 실시간 갱신, 테마 선택기)뿐이고 바깥 자산을 끌어오지 않는다.
+ * 조각에 실린 바깥 글자의 script는 서버가 이스케이프해 태그로 나가지 않는다. 페이지 CSP의 script-src는 이 nonce 하나만 받는다.
  */
-export function renderBrowsePage(nonce: string, stateDir: string): string {
+export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseView): string {
+  return shell({ kind: 'live', nonce, stamp: view.stamp }, stateDir, view.list);
+}
+
+/**
+ * 서버 없이 여는 결과 화면 한 장(`gestalt conductor browse --out`). 뽑은 시점에 멈추고 갱신하지 않는다.
+ * 물을 서버가 없으니 주문 상세를 전부 template으로 싣고 갱신 스크립트와 검색 칸, 주문 없는 파일 링크는 뺀다.
+ * refs 본문과 관련 파일 본문, 작업 내용 탭은 서버가 파일을 읽어 주는 자리라 안내 문구만 보인다.
+ * nonce를 쓸 응답 헤더가 없어서 meta CSP가 인라인 스크립트를 해시로 하나씩 허락하고 바깥 연결은 막는다.
+ */
+export function renderBrowseSnapshot(stateDir: string, snap: BrowseSnapshot): string {
+  return shell(
+    { kind: 'file', at: snap.at, templates: snap.details.join('') },
+    stateDir,
+    snap.list,
+  );
+}
+
+type ShellMode =
+  | { kind: 'live'; nonce: string; stamp: string }
+  | { kind: 'file'; at: Date; templates: string };
+
+function shell(mode: ShellMode, stateDir: string, list: string): string {
+  const o =
+    mode.kind === 'live'
+      ? {
+          scriptAttr: ` nonce="${mode.nonce}"`,
+          head: '',
+          bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(mode.stamp)}"`,
+          search: `<input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`,
+          unlinked:
+            '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>',
+          home: HOME_LIVE,
+          templates: '',
+        }
+      : {
+          scriptAttr: '',
+          head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
+          bodyAttrs: '',
+          search: `<span class="muted small" title="뽑은 뒤로는 갱신하지 않아요">${snapshotLabel(mode.at)}에 뽑은 파일</span>`,
+          unlinked: '',
+          home: HOME_FILE,
+          templates: mode.templates,
+        };
+  const scripts = pageScripts(mode.kind === 'live')
+    .map((js) => `<script${o.scriptAttr}>${js}</script>`)
+    .join('\n');
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${o.head}
 <title>컨덕터 결과</title>
 <style>${digestThemeCss()}${STYLE}${THEME_POP_CSS}</style>
-<script nonce="${nonce}">${THEME_BOOT_JS}</script>
+<script${o.scriptAttr}>${THEME_BOOT_JS}</script>
 </head>
-<body>
+<body${o.bodyAttrs}>
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  <input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
-  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>
+  ${o.search}
   <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
   ${graphThemePicker()}
 </header>
@@ -51,6 +131,7 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
       <input id="f-since" data-scope="field" data-part="root" type="date" title="이 날 이후 갱신">
       <input id="f-issue" data-scope="field" data-part="root" type="text" placeholder="지라 키" autocomplete="off">
       <select id="f-group" data-scope="field" data-part="root" title="목록 묶기">
+        <option value="state">기본 세 묶음</option>
         <option value="repo">레포별로 묶기</option>
         <option value="ticket">티켓, PR별로 묶기</option>
         <option value="date">날짜별로 묶기</option>
@@ -60,16 +141,25 @@ export function renderBrowsePage(nonce: string, stateDir: string): string {
       <input id="f-text" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
-    <ul id="orders" class="orders"></ul>
-    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>
+    <div id="orders" class="orders" data-mode="state">${list}</div>${o.unlinked}
   </aside>
-  <main id="main" class="main"><p class="muted">왼쪽에서 주문을 고르거나 위에서 검색하세요.</p></main>
+  <main id="main" class="main" tabindex="-1"><p class="muted">${o.home}</p></main>
 </div>
-<script nonce="${nonce}">${SCRIPT}</script>
-<script nonce="${nonce}">${THEME_SWITCH_JS}</script>
+<div id="blick-templates" hidden>${o.templates}</div>
+${scripts}
 </body>
 </html>`;
 }
+
+// 파일 이름을 보고 언제 뽑았는지 모를 수 있어서 머리에 적는다. 목록과 상세 시각은 여는 쪽 시간대로 그려지니 뽑은 쪽 오프셋을 같이 적어 둘을 맞춰 읽게 한다
+function snapshotLabel(at: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  const off = -at.getTimezoneOffset();
+  const zone = `UTC${off < 0 ? '-' : '+'}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`;
+  return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}:${p(at.getMinutes())} (${zone})`;
+}
+
+const STAGE_TWO_COL_PX = 640;
 
 const STYLE = `
 /* 글자 역할은 배경과 표면 위에서만 대비가 보장된다. 선택과 초점은 바탕을 칠하지 않고 왼쪽 강조선으로 보인다 */
@@ -85,19 +175,27 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .filters { display:grid; grid-template-columns:1fr 1fr; gap:var(--gestalt-gap-inline); padding:10px; }
 .filters [data-scope="field"] { width:100%; }
 #count { padding:0 12px 6px; }
-.orders { list-style:none; margin:0; padding:0; overflow:auto; flex:1; }
-.orders li a { display:block; padding:8px 12px; border-bottom:1px solid var(--line); color:inherit; text-decoration:none; }
-.orders li a:hover { background:var(--bg); }
-.orders li a.sel { background:var(--bg); box-shadow:var(--mark); }
-.orders .t { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-weight:510; overflow:hidden; overflow-wrap:anywhere; }
-.orders .grp { position:sticky; top:0; z-index:1; display:flex; gap:var(--gestalt-gap-inline); align-items:center; width:100%; padding:6px 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--muted); font:inherit; font-size:12px; font-weight:590; text-align:left; cursor:pointer; }
-.orders .grp .n { margin-left:auto; font-weight:400; }
-.orders .grp .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .unlinked { display:block; padding:10px 12px; border-top:1px solid var(--line); color:inherit; }
 .main { flex:1; overflow:auto; padding:24px 40px 80px; }
 .main h1 { font-size:24px; margin:0 0 8px; }
 .meta { display:flex; flex-wrap:wrap; gap:var(--gestalt-gap-inline) 16px; color:var(--muted); margin-bottom:20px; }
-${UI_CSS}${SHARED_COMPONENT_CSS}
+${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}${BLICK_STAGE_CSS}
+/* 상세 칸은 사이드바 옆이라 Blick보다 좁다. 캔버스를 한 줄 위로 올리고 파일과 활동은 그 아래 두 칸으로 둔다 */
+.order-stage { container-type:inline-size; }
+.order-stage .blick-d-body { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.order-stage .blick-canvas { grid-column:1/-1; }
+/* 창이 Blick 상세가 쌓는 폭보다 좁으면 파일 칸과 활동 칸도 한 줄씩 쌓는다 */
+@media (max-width:${BP_STACK_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
+/* 창은 넓어도 사이드바를 뺀 상세 칸이 좁으면 두 칸이 각각 300px 아래로 줄어서 상세 칸 폭으로도 쌓는다 */
+@container (max-width:${STAGE_TWO_COL_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
+/* 목록은 실시간 갱신이 #blick-list째 갈아 끼운다. 세로 스크롤은 그 바깥 .orders가 맡아야 갈아 끼워도 위치가 남는다 */
+.orders { overflow:auto; flex:1; padding:0 10px 10px; scroll-padding-top:calc(var(--gestalt-space-4) + var(--gestalt-space-2) + 1.6 * var(--gestalt-text-caption) + var(--gestalt-stroke-thin)); }
+.orders .blick-group-head th { position:sticky; top:0; z-index:1; background:var(--side); }
+.orders .blick-link { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.orders .blick-row.sel .blick-c-icon { box-shadow:var(--mark); }
+.order-meta { display:flex; flex-wrap:wrap; gap:0 var(--gestalt-gap-inline); align-items:center; color:var(--muted); font-size:12px; }
+/* 묶는 기준과 같은 값은 묶음 머리에 이미 있어서 행에서는 숨긴다 */
+.orders[data-mode="repo"] [data-meta="repo"], .orders[data-mode="date"] [data-meta="date"], .orders[data-mode="ticket"] [data-meta="ticket"], .orders[data-mode="status"] [data-meta="status"] { display:none; }
 .muted { color:var(--muted); }
 .small { font-size:12px; }
 section { margin:28px 0; }
@@ -115,6 +213,7 @@ section > h2 { font-size:16px; border-bottom:1px solid var(--line); padding-bott
 .md p, .md ul, .md ol { margin:4px 0; }
 .vs-card.focus { outline:var(--gestalt-focus-ring); }
 .work-box:focus:not(:focus-visible) { outline:none; }
+#main:focus:not(:focus-visible) { outline:none; }
 .body { overflow-wrap:anywhere; }
 .body pre { background:var(--code); padding:10px; border-radius:var(--gestalt-radius-card); overflow:auto; }
 .body code { background:var(--code); padding:0 3px; border-radius:3px; }
@@ -126,7 +225,7 @@ mark { background:var(--hl); color:inherit; }
 .hits li { padding:8px 0; border-bottom:1px solid var(--line); }
 .hits a { color:inherit; }
 .ex { font-size:13px; overflow-wrap:anywhere; }
-.tabs { border-bottom:var(--gestalt-stroke-thin) solid var(--line); margin:0 0 var(--gestalt-space-4); }
+.order-head .vs-tabs { border-bottom:var(--gestalt-stroke-thin) solid var(--line); margin:0 0 var(--gestalt-space-4); }
 .work-tl { list-style:none; padding:0; margin:0; font-size:13px; }
 .work-tl li { display:flex; gap:var(--gestalt-gap-inline); padding:3px 0; border-bottom:1px solid var(--line); }
 .work-tl .at { color:var(--muted); white-space:nowrap; font-family: ui-monospace, Menlo, monospace; }
@@ -149,14 +248,38 @@ mark { background:var(--hl); color:inherit; }
 }
 `;
 
+const STATES = Object.keys(STATE_LABEL) as BlickState[];
+// 칩마다 거르는 행 상태를 FILTERS에서 뽑는다. 손으로 다시 적으면 Blick 필터가 바뀔 때 browse 칩 개수만 어긋난다
+const CHIP_STATES = Object.fromEntries(
+  FILTERS.map((f) => [f.key, STATES.filter((s) => f.match({ state: s } as BlickRow))]),
+);
+
 /**
- * 브라우저 스크립트. TS 템플릿 안에 있으니 백틱과 달러-중괄호를 쓰지 않는다.
+ * 화면 본문 스크립트. TS 템플릿 안에 있으니 백틱과 달러-중괄호를 쓰지 않는다.
  * 바깥 값은 전부 text()와 textContent로 넣는다.
+ *
+ * 목록 필터 칩은 BLICK_LIST_JS가, 1초 주기 갱신과 상세 받아 오기는 BLICK_LIVE_JS가 맡는다.
+ * 이 스크립트는 둘 사이에 돌며 T.applyFilter를 감싸 묶는 방식과 select 필터를 더한다.
+ * BLICK_LIVE_JS가 부르는 T.template, T.reindex, T.showDetail도 여기 둔다
  */
-const SCRIPT = `
+const SCRIPT = `(function () {
 'use strict';
-var state = { orders: [], filters: {}, current: '', closed: {} };
+var T = window.gestaltBlick = window.gestaltBlick || { filter: 'all' };
 var GROUP_KEY = 'conductor-results-group';
+// 받아 둔 상세 조각 상한. 넘으면 먼저 받은 것부터 버리고 다시 열 때 새로 받는다
+var MAX_TEMPLATES = 40;
+// 파일로 뽑은 화면(body에 data-blick-live 없음)은 상세를 전부 싣고 물을 서버가 없다
+var LIVE = document.body.hasAttribute('data-blick-live');
+var OFFLINE = '파일로 뽑은 화면이라 여기서는 못 읽어요. gestalt conductor browse로 띄우면 보여요';
+var HOME = LIVE ? ${jsonForScript(HOME_LIVE)} : ${jsonForScript(HOME_FILE)};
+var CHIP_STATES = ${jsonForScript(CHIP_STATES)};
+var STATUSES = ${jsonForScript(ORDER_STATUSES)};
+var BUCKETS = ${jsonForScript(BUCKET_ORDER.map((k) => [k, BUCKET_LABEL[k]]))};
+var SPINNER_BUCKET = ${jsonForScript(SPINNER_BUCKET)};
+// 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
+var ROLE = ${jsonForScript(ORDER_STATUS_ROLE)};
+var route = { kind: 'home' };
+var work = { gen: 0 };
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -165,12 +288,13 @@ function el(tag, cls, text) {
   return e;
 }
 function add(parent) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) parent.appendChild(arguments[i]); return parent; }
+function each(list, fn) { Array.prototype.forEach.call(list, fn); }
+function pad(n) { return n < 10 ? '0' + n : String(n); }
 function stamp(iso) {
   if (!iso) return '';
   var d = new Date(iso);
   if (isNaN(d.getTime())) return String(iso);
-  function p(n) { return n < 10 ? '0' + n : String(n); }
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 function getJson(url) {
   return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) {
@@ -183,19 +307,6 @@ function qs(obj) {
   Object.keys(obj).forEach(function (k) { if (obj[k]) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(obj[k])); });
   return parts.length ? '?' + parts.join('&') : '';
 }
-function safeUrl(u) { return /^https?:\\/\\//i.test(String(u || '')) ? String(u) : null; }
-function prUrl(ref) {
-  var m = /^([\\w.-]+)\\/([\\w.-]+)#(\\d+)$/.exec(String(ref || ''));
-  if (m) return 'https://github.com/' + m[1] + '/' + m[2] + '/pull/' + m[3];
-  return safeUrl(ref);
-}
-function link(href, text) {
-  var a = el('a', '', text);
-  a.href = href; a.rel = 'noreferrer noopener'; a.target = '_blank';
-  return a;
-}
-// 배지 색을 손으로 적으면 주문 상태 표가 바뀔 때 Orca 패널과 결과 웹이 다르게 칠한다. 같은 표에서 뽑는다
-var ROLE = ${jsonForScript(ORDER_STATUS_ROLE)};
 function badge(status) {
   var role = Object.prototype.hasOwnProperty.call(ROLE, status) ? ROLE[status] : 'neutral';
   return el('span', 'vs-badge vs-badge-' + role, status);
@@ -204,272 +315,340 @@ function highlight(parent, text, start, len) {
   add(parent, document.createTextNode(text.slice(0, start)), el('mark', '', text.slice(start, start + len)), document.createTextNode(text.slice(start + len)));
   return parent;
 }
-function stopWorkPoll() {
-  state.workGen = (state.workGen || 0) + 1;
-  if (state.workTimer) { clearTimeout(state.workTimer); state.workTimer = null; }
+// 서버는 시각을 ISO로 싣는다. 서버 시간대를 타지 않게 브라우저 시간대로 바꿔 보인다
+function formatTimes(root) {
+  if (!root) return;
+  each(root.querySelectorAll('time[data-stamp]'), function (t) {
+    var s = stamp(t.getAttribute('datetime'));
+    t.textContent = t.getAttribute('data-stamp') === 'date' ? s.slice(0, 10) : s;
+  });
 }
+function stopWork() { work.gen += 1; }
 function setMain(nodes) {
-  stopWorkPoll();
+  stopWork();
   var main = $('main');
+  main.removeAttribute('data-order');
   main.textContent = '';
   nodes.forEach(function (n) { if (n) main.appendChild(n); });
   main.scrollTop = 0;
 }
 function fail(e) { setMain([el('p', 'muted', '불러오지 못했어요: ' + e.message)]); }
 
+// ---- 목록 ----
 function filters() {
   return { repo: $('f-repo').value, status: $('f-status').value, since: $('f-since').value, issue: $('f-issue').value.trim(), q: $('f-text').value.trim() };
 }
+function rows() { return Array.prototype.slice.call(document.querySelectorAll('#blick-list tr[data-id]')); }
 function fillSelect(sel, values) {
+  var joined = values.join('\\n');
+  if (sel.getAttribute('data-values') === joined) return;
+  sel.setAttribute('data-values', joined);
   var cur = sel.value;
   while (sel.options.length > 1) sel.remove(1);
   values.forEach(function (v) { var o = el('option', '', v); o.value = v; sel.appendChild(o); });
   sel.value = cur;
 }
-function loadOrders() {
-  return getJson('/api/orders' + qs(filters())).then(function (data) {
-    state.orders = data.orders;
-    fillSelect($('f-repo'), data.repos);
-    fillSelect($('f-status'), data.statuses);
-    $('count').textContent = '주문 ' + data.orders.length + '개 / 전체 ' + data.total + '개';
-    $('unlinked-link').textContent = '주문 없는 파일 (' + data.unlinkedCount + ')';
-    renderOrders();
-    markSelected();
-  }).catch(fail);
-}
-function groupOf(o, mode) {
-  if (mode === 'repo') return o.repo;
-  if (mode === 'date') return stamp(o.updatedAt).slice(0, 10);
-  if (mode === 'status') return o.status;
-  if (mode === 'ticket') return o.issueKey || o.prRef || '티켓 없음';
+function groupMode() { return $('f-group').value; }
+function groupOf(tr, mode) {
+  if (mode === 'state') return tr.getAttribute('data-bucket') || '';
+  if (mode === 'repo') return tr.getAttribute('data-repo') || '';
+  if (mode === 'date') return stamp(tr.getAttribute('data-updated')).slice(0, 10);
+  if (mode === 'status') return tr.getAttribute('data-status') || '';
+  if (mode === 'ticket') return tr.getAttribute('data-issue') || tr.getAttribute('data-pr') || '';
   return '';
 }
-function orderItem(o, mode) {
-  var a = el('a');
-  a.href = '#order/' + encodeURIComponent(o.id);
-  a.dataset.id = o.id;
-  add(a, el('span', 't', o.title));
-  var meta = el('span', 'muted small');
-  var bits = [];
-  if (mode !== 'repo') bits.push(o.repo);
-  if (mode !== 'date') bits.push(stamp(o.updatedAt).slice(0, 10));
-  if (mode !== 'ticket' && o.issueKey) bits.push(o.issueKey);
-  bits.push('보고 ' + o.reportCount);
-  add(meta, mode === 'status' ? null : badge(o.status), document.createTextNode(' ' + bits.join('  ')));
-  add(a, meta);
-  return add(el('li'), a);
+function bucketLabel(k) {
+  for (var i = 0; i < BUCKETS.length; i++) if (BUCKETS[i][0] === k) return BUCKETS[i][1];
+  return k;
 }
-// 목록은 갱신순이라 묶음도 가장 최근 주문이 든 묶음부터 나온다
-function renderOrders() {
-  var mode = $('f-group').value;
-  var ul = $('orders');
-  ul.textContent = '';
-  if (!mode) {
-    state.orders.forEach(function (o) { ul.appendChild(orderItem(o, mode)); });
-    return;
-  }
-  var groups = [];
-  var byKey = {};
-  state.orders.forEach(function (o) {
-    var k = groupOf(o, mode);
-    if (!byKey[k]) { byKey[k] = []; groups.push(k); }
-    byKey[k].push(o);
+// 값이 없는 행은 추정해 채우지 않고 없다고 보이게 묶는다. 키는 빈 값 그대로 둬서 다른 묶음과 섞이지 않는다
+var EMPTY_GROUP = { repo: '레포 없음', ticket: '티켓 없음', date: '날짜 없음', status: '모름' };
+function groupLabel(mode, k) {
+  if (mode === 'state') return bucketLabel(k);
+  return k || EMPTY_GROUP[mode] || '모름';
+}
+// 서버는 늘 기본 세 묶음으로 그린다. 다른 방식을 고르면 행을 옮겨 묶음을 다시 만든다.
+// 묶음 안과 묶음 사이 순서는 갱신순이라 가장 최근 주문이 든 묶음부터 나온다
+function regroup(mode) {
+  var sec = $('blick-list');
+  if (!sec || sec.getAttribute('data-empty') === 'true' || sec.getAttribute('data-mode') === mode) return;
+  var table = sec.querySelector('table');
+  if (!table) return;
+  var cols = table.querySelectorAll('thead th').length || 2;
+  var list = rows().sort(function (a, b) {
+    var x = a.getAttribute('data-updated') || '', y = b.getAttribute('data-updated') || '';
+    if (x !== y) return x < y ? 1 : -1;
+    var i = a.getAttribute('data-id') || '', j = b.getAttribute('data-id') || '';
+    return i < j ? -1 : i > j ? 1 : 0;
   });
-  groups.forEach(function (k) {
-    var id = mode + ':' + k;
-    var closed = !!state.closed[id];
-    var btn = el('button', 'grp');
-    btn.type = 'button';
-    btn.setAttribute('aria-expanded', String(!closed));
-    add(btn, el('span', '', closed ? '▸' : '▾'), el('span', 'name', k), el('span', 'n', String(byKey[k].length)));
-    btn.addEventListener('click', function () { state.closed[id] = !closed; renderOrders(); markSelected(); });
-    ul.appendChild(add(el('li'), btn));
-    if (!closed) byKey[k].forEach(function (o) { ul.appendChild(orderItem(o, mode)); });
+  var keys = [], by = Object.create(null);
+  if (mode === 'state') BUCKETS.forEach(function (b) { keys.push(b[0]); by[b[0]] = []; });
+  list.forEach(function (tr) {
+    var k = groupOf(tr, mode);
+    if (!by[k]) { by[k] = []; keys.push(k); }
+    by[k].push(tr);
   });
+  each(table.querySelectorAll('tbody'), function (tb) { tb.remove(); });
+  keys.forEach(function (k) {
+    var rs = by[k];
+    if (!rs.length) return;
+    var tb = el('tbody', 'blick-group');
+    tb.setAttribute('data-group', mode === 'state' ? k : mode ? mode + ':' + k : 'all');
+    if (mode) {
+      var head = el('tr', 'blick-group-head'), th = el('th');
+      th.setAttribute('colspan', String(cols));
+      th.setAttribute('scope', 'rowgroup');
+      if (mode === 'state' && k === SPINNER_BUCKET) {
+        var spin = el('span', 'vs-activity');
+        spin.setAttribute('aria-hidden', 'true');
+        th.appendChild(spin);
+      }
+      add(th, document.createTextNode(groupLabel(mode, k) + ' '), el('span', 'blick-count', rs.length));
+      tb.appendChild(add(head, th));
+    }
+    rs.forEach(function (tr) { tb.appendChild(tr); });
+    table.appendChild(tb);
+  });
+  sec.setAttribute('data-mode', mode);
+}
+function localDay(v) {
+  var m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(v);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : null;
+}
+function matcher() {
+  var f = filters(), since = f.since ? localDay(f.since) : null, q = f.q.toLowerCase();
+  return function (tr) {
+    if (f.repo && tr.getAttribute('data-repo') !== f.repo) return false;
+    if (f.status && tr.getAttribute('data-status') !== f.status) return false;
+    if (f.issue && tr.getAttribute('data-issue') !== f.issue) return false;
+    if (since !== null && Date.parse(tr.getAttribute('data-updated')) < since) return false;
+    if (!q) return true;
+    var a = tr.querySelector('a.blick-link');
+    return [tr.getAttribute('data-id'), a ? a.textContent : '', tr.getAttribute('data-repo'), tr.getAttribute('data-issue'), tr.getAttribute('data-pr')]
+      .some(function (v) { return String(v || '').toLowerCase().indexOf(q) >= 0; });
+  };
 }
 function markSelected() {
-  var id = state.current;
-  Array.prototype.forEach.call(document.querySelectorAll('.orders a'), function (a) {
-    var on = a.dataset.id === id;
-    a.classList.toggle('sel', on);
+  var id = route.kind === 'order' ? route.id : null;
+  rows().forEach(function (tr) {
+    var on = tr.getAttribute('data-id') === id, a = tr.querySelector('a.blick-link');
+    tr.classList.toggle('sel', on);
+    if (!a) return;
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
 }
-
-function bodyCard(title, url, open, focus) {
-  var d = el('details', 'vs-card' + (focus ? ' focus' : ''));
-  var s = el('summary');
-  if (typeof title === 'string') s.textContent = title; else s.appendChild(title);
-  d.appendChild(s);
-  var body = el('div', 'body');
-  d.appendChild(body);
-  var loaded = false;
-  function load() {
-    if (loaded) return;
-    loaded = true;
-    body.textContent = '불러오는 중…';
-    getJson(url).then(function (b) {
-      body.textContent = '';
-      if (b.truncated) body.appendChild(el('p', 'muted small', '파일이 커서 앞 ' + Math.round(b.text.length / 1024) + 'KB만 보여요 (전체 ' + Math.round(b.size / 1024) + 'KB)'));
-      if (b.renderSkipped) body.appendChild(el('p', 'muted small', '문서가 커서 마크다운으로 그리지 않고 원문으로 보여요'));
-      if (typeof b.html !== 'string') {
-        body.appendChild(el('pre', '', b.text));
-        return;
-      }
-      var rendered = el('div');
-      // 서버의 마크다운 렌더러가 이스케이프를 마친 HTML이다
-      rendered.innerHTML = b.html;
-      body.appendChild(rendered);
-      var raw = el('details');
-      add(raw, el('summary', 'muted small', '원문'), el('div', 'raw', b.text));
-      body.appendChild(raw);
-    }).catch(function (e) { body.textContent = '못 읽었어요: ' + e.message; });
-  }
-  d.addEventListener('toggle', function () { if (d.open) load(); });
-  if (open) { d.open = true; load(); }
-  return d;
-}
-
-var KIND = { file: '파일', dir: '디렉토리', url: '링크', outside: '허용 범위 밖', missing: '없는 파일', unsupported: '못 읽는 형식', reference: '참조' };
-
-function showOrder(id, focus) {
-  state.current = id;
+// 칩 필터(BLICK_LIST_JS) 위에 묶는 방식과 select 필터를 더한다. 실시간 갱신이 목록을 갈아 끼운 뒤에도 이 함수를 부르므로
+// 고른 묶음과 필터가 새 목록에 그대로 다시 걸린다
+var chipFilter = T.applyFilter;
+T.applyFilter = function (f) {
+  regroup(groupMode());
+  chipFilter(f);
+  var ok = matcher(), all = rows(), shown = 0, chips = {}, repos = [], present = {};
+  Object.keys(CHIP_STATES).forEach(function (k) { chips[k] = 0; });
+  all.forEach(function (tr) {
+    var repo = tr.getAttribute('data-repo') || '';
+    if (repos.indexOf(repo) < 0) repos.push(repo);
+    present[tr.getAttribute('data-status')] = true;
+    if (!ok(tr)) { tr.hidden = true; return; }
+    var s = tr.getAttribute('data-state');
+    Object.keys(CHIP_STATES).forEach(function (k) { if (CHIP_STATES[k].indexOf(s) >= 0) chips[k] += 1; });
+    if (!tr.hidden) shown += 1;
+  });
+  each(document.querySelectorAll('#blick-list tbody[data-group]'), function (tb) {
+    var n = tb.querySelectorAll('tr[data-id]:not([hidden])').length, c = tb.querySelector('.blick-count');
+    tb.hidden = n === 0;
+    if (c) c.textContent = String(n);
+  });
+  each(document.querySelectorAll('#blick-list [data-filter]'), function (chip) {
+    var c = chip.querySelector('.blick-chip-count'), k = chip.getAttribute('data-filter');
+    if (c && Object.prototype.hasOwnProperty.call(chips, k)) c.textContent = String(chips[k]);
+  });
+  fillSelect($('f-repo'), repos.sort());
+  fillSelect($('f-status'), STATUSES.filter(function (s) { return present[s]; }));
+  $('count').textContent = '주문 ' + shown + '개 / 전체 ' + all.length + '개';
+  var sec = $('blick-list'), unlinked = sec ? sec.getAttribute('data-unlinked') : null, link = $('unlinked-link');
+  if (link) link.textContent = '주문 없는 파일' + (unlinked !== null ? ' (' + unlinked + ')' : '');
+  formatTimes(sec);
   markSelected();
-  getJson('/api/orders/' + encodeURIComponent(id)).then(function (d) {
-    var o = d.order;
-    var nodes = [];
-    nodes.push(el('h1', '', o.title));
-    var meta = el('div', 'meta');
-    add(meta, el('span', '', o.id), badge(o.status), el('span', '', o.repo), el('span', '', '범위 ' + o.scope));
-    if (o.issueKey) add(meta, el('span', '', o.issueKey));
-    if (o.prRef) { var pu = prUrl(o.prRef); add(meta, pu ? link(pu, o.prRef) : el('span', '', o.prRef)); }
-    add(meta, el('span', '', '생성 ' + stamp(o.createdAt)), el('span', '', '갱신 ' + stamp(o.updatedAt)));
-    nodes.push(meta);
-    var tabs = el('nav', 'tabs vs-tabs');
-    tabs.setAttribute('aria-label', '주문 보기');
-    var onWork = focus && focus.type === 'work';
-    var t1 = el('a', '', '결과');
-    var t2 = el('a', '', '작업 내용');
-    t1.href = '#order/' + encodeURIComponent(o.id);
-    t2.href = t1.href + '/work';
-    var cur = onWork ? t2 : t1;
-    cur.setAttribute('aria-current', 'page');
-    add(tabs, t1, t2);
-    nodes.push(tabs);
-    if (onWork) {
-      var box = el('div', 'work-box');
+};
+
+// ---- 상세 ----
+var index = null;
+T.reindex = function () {
+  index = new Map();
+  var box = $('blick-templates');
+  if (!box) return;
+  // 상한은 서버에서 받아 쌓이는 조각을 덜어내는 것이다. 파일로 뽑은 화면은 실린 조각이 전부라 지우면 다시 못 연다
+  var ts = box.querySelectorAll('template[data-detail]'), extra = LIVE ? ts.length - MAX_TEMPLATES : 0;
+  each(ts, function (t) {
+    var id = t.getAttribute('data-detail');
+    if (extra > 0 && id !== T.current) { t.remove(); extra -= 1; return; }
+    index.set(id, t);
+  });
+};
+T.template = function (id) {
+  var t = index ? index.get(id) : null;
+  if (!t || !t.isConnected) { T.reindex(); t = index.get(id); }
+  return t || null;
+};
+function note(text, cls) {
+  setMain([el('p', 'muted ' + cls, text)]);
+  $('main').firstChild.setAttribute('role', 'status');
+}
+function offlineNote() {
+  var p = el('p', 'muted', OFFLINE);
+  p.setAttribute('role', 'status');
+  return p;
+}
+function loadBody(d) {
+  if (d.hasAttribute('data-loaded')) return;
+  var body = d.querySelector('.body'), url = d.getAttribute('data-body');
+  if (!body || !url) return;
+  d.setAttribute('data-loaded', '');
+  if (!LIVE) { body.textContent = ''; body.appendChild(offlineNote()); return; }
+  body.textContent = '불러오는 중…';
+  getJson(url).then(function (b) {
+    body.textContent = '';
+    if (b.truncated) body.appendChild(el('p', 'muted small', '파일이 커서 앞 ' + Math.round(b.text.length / 1024) + 'KB만 보여요 (전체 ' + Math.round(b.size / 1024) + 'KB)'));
+    if (b.renderSkipped) body.appendChild(el('p', 'muted small', '문서가 커서 마크다운으로 그리지 않고 원문으로 보여요'));
+    if (typeof b.html !== 'string') {
+      body.appendChild(el('pre', '', b.text));
+      return;
+    }
+    var rendered = el('div');
+    // 서버의 마크다운 렌더러가 이스케이프를 마친 HTML이다
+    rendered.innerHTML = b.html;
+    body.appendChild(rendered);
+    var raw = el('details');
+    add(raw, el('summary', 'muted small', '원문'), el('div', 'raw', b.text));
+    body.appendChild(raw);
+  }).catch(function (e) {
+    body.textContent = '못 읽었어요: ' + e.message;
+    // 다시 펼치면 새로 읽게 둔다
+    d.removeAttribute('data-loaded');
+  });
+}
+function openBody(d) { if (!d) return; d.open = true; loadBody(d); }
+// 같은 상세를 다시 그릴 때 펼친 카드와 읽어 둔 본문, 스크롤, 초점을 담아 두었다 되돌린다
+function keep(main) {
+  var k = { top: main.scrollTop, seen: {}, open: {}, bodies: {}, focus: null };
+  each(main.querySelectorAll('details[data-keep]'), function (d) {
+    var key = d.getAttribute('data-keep'), b = d.querySelector('.body');
+    k.seen[key] = true;
+    if (d.open) k.open[key] = true;
+    if (d.hasAttribute('data-loaded') && b) k.bodies[key] = b;
+  });
+  var a = document.activeElement;
+  if (a && a.closest && main.contains(a)) {
+    var tab = a.closest('[data-tab]'), card = a.closest('details[data-keep]');
+    if (tab) k.focus = { tab: tab.getAttribute('data-tab') };
+    // 단계 캔버스 안의 초점은 T.stageKeep이 따로 담고 T.stagePut이 되돌린다
+    else if (a.closest('#blick-detail')) k.focus = { stage: true };
+    else if (a.closest('.work-box')) k.focus = { work: true };
+    else if (card) k.focus = { keep: card.getAttribute('data-keep') };
+    else k.focus = { main: true };
+  }
+  return k;
+}
+function put(main, k) {
+  var target = null;
+  each(main.querySelectorAll('details[data-keep]'), function (d) {
+    var key = d.getAttribute('data-keep');
+    if (k.focus && k.focus.keep === key) target = d.querySelector('summary');
+    if (!k.seen[key]) return;
+    var old = k.bodies[key], fresh = d.querySelector('.body');
+    // 펼치기 전에 읽어 둔 본문부터 옮긴다. 펼치면 toggle이 돌아 본문을 또 받아 온다
+    if (old && fresh) { fresh.parentNode.replaceChild(old, fresh); d.setAttribute('data-loaded', ''); }
+    d.open = !!k.open[key];
+    if (d.open) loadBody(d);
+  });
+  if (k.focus && k.focus.tab) each(main.querySelectorAll('[data-tab]'), function (t) { if (t.getAttribute('data-tab') === k.focus.tab) target = t; });
+  if (k.focus && k.focus.work) target = main.querySelector('.work-box');
+  // 되돌릴 자리가 사라졌으면 초점이 body로 떨어지지 않게 main에 둔다
+  if (!target && k.focus && !k.focus.stage) target = main;
+  main.scrollTop = k.top;
+  if (target && target.focus) target.focus({ preventScroll: true });
+}
+function focusTarget(main, f) {
+  var t = null;
+  if (f.type === 'report') t = $('report-' + f.n);
+  else if (f.type === 'ref') {
+    t = $('ref-' + f.n);
+    if (t && f.entry !== undefined) {
+      each(t.querySelectorAll('details[data-entry]'), function (e) { if (Number(e.getAttribute('data-entry')) === f.entry) openBody(e); });
+    } else if (t && t.tagName === 'DETAILS') openBody(t);
+  } else if (f.type === 'file') {
+    t = $('file-' + f.key);
+    openBody(t);
+  }
+  if (!t) return;
+  t.classList.add('focus');
+  if (t.scrollIntoView) t.scrollIntoView({ block: 'center' });
+}
+function paint(id, refresh, res) {
+  var main = $('main'), tpl = T.template(id);
+  if (!tpl) {
+    var cls = res === 'error' ? 'detail-error' : 'detail-missing';
+    // 같은 안내가 떠 있으면 다시 그리지 않는다. 갈아 끼우면 화면 읽기 프로그램이 같은 문장을 또 읽는다
+    if (refresh && main.querySelector('.' + cls)) return;
+    note(res === 'error' ? '상세를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요' : '이 주문을 찾을 수 없어요: ' + id, cls);
+    return;
+  }
+  var same = refresh && main.getAttribute('data-order') === id;
+  var k = same ? keep(main) : null;
+  var ks = same && typeof T.stageKeep === 'function' ? T.stageKeep(main) : null;
+  var box = same && route.tab === 'work' ? main.querySelector('.work-box') : null;
+  main.textContent = '';
+  main.appendChild(tpl.content.cloneNode(true));
+  main.setAttribute('data-order', id);
+  each(main.querySelectorAll('[data-tab]'), function (t) {
+    if (t.getAttribute('data-tab') === route.tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  });
+  if (route.tab === 'work') {
+    var result = main.querySelector('.order-result');
+    if (result) result.remove();
+    if (!box) {
+      box = el('div', 'work-box');
       // 다시 읽기 버튼이 지워질 때 키보드 포커스를 받을 자리다
       box.tabIndex = -1;
       box.appendChild(el('p', 'muted', '읽는 중…'));
-      nodes.push(box);
-      setMain(nodes);
-      loadWork(o.id, box);
-      return;
     }
-    var desc = null;
-    if (o.description) {
-      // 설명은 주문 지시문이라 길다. 보고 이력이 먼저 보이게 접어 두고 보고가 없을 때만 펼친다
-      desc = el('details', 'vs-card');
-      if (!d.reports.length) desc.open = true;
-      var ds = el('summary', '', '설명');
-      var db = el('div', 'body md');
-      db.innerHTML = o.descriptionHtml || '';
-      add(desc, ds, db);
-      nodes.push(desc);
-    }
-
-    var tl = el('section');
-    tl.appendChild(el('h2', '', '보고 이력 (' + d.reports.length + ')'));
-    var ul = el('ul', 'timeline');
-    d.reports.forEach(function (r) {
-      var li = el('li');
-      li.id = 'report-' + r.index;
-      if (focus && focus.type === 'report' && focus.n === r.index) li.className = 'focus';
-      var head = el('div', 'small');
-      add(head, el('strong', '', '#' + r.index + ' '), badge(r.status), document.createTextNode(' ' + stamp(r.at) + '  ' + r.workerId + (r.skill ? '  ' + r.skill : '')));
-      if (r.prRef) { var u = prUrl(r.prRef); head.appendChild(document.createTextNode('  ')); head.appendChild(u ? link(u, r.prRef) : el('span', '', r.prRef)); }
-      if (r.need) head.appendChild(el('span', 'muted', '  필요: ' + r.need.kind + ' ' + r.need.detail));
-      var sm = el('div', 'md');
-      sm.innerHTML = r.summaryHtml || '';
-      add(li, head, sm);
-      ul.appendChild(li);
-    });
-    tl.appendChild(ul);
-    nodes.push(tl);
-
-    if (d.gates.length) {
-      var gs = add(el('section'), el('h2', '', '사람 확인 (' + d.gates.length + ')'));
-      d.gates.forEach(function (g) {
-        var p = el('div', 'small');
-        add(p, el('strong', '', g.type + ' '), badge(g.status), document.createTextNode(' ' + (g.decision || '') + '  ' + stamp(g.openedAt)));
-        add(gs, p, el('div', 'summary', g.reason + (g.answer ? '\\n답: ' + g.answer : '')));
-      });
-      nodes.push(gs);
-    }
-    if (d.bypasses.length) {
-      var bs = add(el('section'), el('h2', '', 'bypass (' + d.bypasses.length + ')'));
-      var bl = el('ul');
-      d.bypasses.forEach(function (b) { bl.appendChild(el('li', 'small', stamp(b.at) + '  ' + b.need + (b.step ? '/' + b.step : '') + '  ' + b.action)); });
-      nodes.push(add(bs, bl));
-    }
-
-    var rs = add(el('section'), el('h2', '', '참조 (' + d.refs.length + ')'));
-    d.refs.forEach(function (r) {
-      var isFocus = focus && focus.type === 'ref' && focus.n === r.index;
-      var label = el('span');
-      add(label, el('span', 'vs-badge vs-badge-neutral', KIND[r.kind] || r.kind), document.createTextNode(' [' + r.index + '] '), el('span', '', r.display), el('span', 'muted small', '  보고 #' + r.firstReport));
-      var base = '/api/orders/' + encodeURIComponent(o.id) + '/refs/' + r.index;
-      if (r.kind === 'file') {
-        var c = bodyCard(label, base, isFocus && focus.entry === undefined, isFocus);
-        c.id = 'ref-' + r.index;
-        rs.appendChild(c);
-      } else if (r.kind === 'dir') {
-        var box = el('div', 'vs-card' + (isFocus ? ' focus' : ''));
-        box.id = 'ref-' + r.index;
-        add(box, add(el('div', 'body'), label));
-        if (r.entriesTotal > (r.entries || []).length) {
-          box.appendChild(el('p', 'muted small', '파일 ' + r.entriesTotal + '개 중 ' + r.entries.length + '개만 보여요'));
-        }
-        (r.entries || []).forEach(function (e) {
-          box.appendChild(bodyCard(e.name, base + '?entry=' + e.index, isFocus && focus.entry === e.index, false));
-        });
-        rs.appendChild(box);
-      } else if (r.kind === 'url' && safeUrl(r.display)) {
-        var p = el('div', 'vs-card');
-        add(p, add(el('div', 'body'), add(label, document.createTextNode(' '), link(r.display, '열기'))));
-        rs.appendChild(p);
-      } else {
-        rs.appendChild(add(el('div', 'vs-card'), add(el('div', 'body'), label)));
-      }
-    });
-    nodes.push(rs);
-
-    if (d.related.length) {
-      var rel = add(el('section'), el('h2', '', '관련 파일 (' + d.related.length + ')'), el('p', 'muted small', '보고 refs에는 없지만 이름에 이 주문 id가 있는 저장소 파일'));
-      d.related.forEach(function (f) {
-        var c = bodyCard(f.rel, '/api/file?id=' + encodeURIComponent(f.key), focus && focus.type === 'file' && focus.key === f.key, focus && focus.key === f.key);
-        c.id = 'file-' + f.key;
-        rel.appendChild(c);
-      });
-      nodes.push(rel);
-    }
-    setMain(nodes);
-    if (focus) {
-      var target = focus.type === 'report' ? $('report-' + focus.n) : focus.type === 'ref' ? $('ref-' + focus.n) : $('file-' + focus.key);
-      if (target) target.scrollIntoView({ block: 'center' });
-    }
-  }).catch(fail);
+    main.appendChild(box);
+    loadWork(id, box);
+  } else stopWork();
+  formatTimes(main);
+  if (k) put(main, k);
+  else {
+    main.scrollTop = 0;
+    if (route.focus) focusTarget(main, route.focus);
+  }
+  if (typeof T.stagePut === 'function') T.stagePut(main, ks, main);
+  if (typeof T.onDetail === 'function') T.onDetail(main, !!refresh);
+  markSelected();
 }
+// 실시간 갱신(BLICK_LIVE_JS)이 보던 주문의 해시가 바뀌면 refresh로 부른다. 조각이 없거나 낡았으면 받아 온 뒤 그린다
+T.showDetail = function (id, refresh) {
+  if (route.kind !== 'order' || route.id !== id) return;
+  T.current = id;
+  if (!LIVE) return paint(id, refresh);
+  var ready = typeof T.loadDetail === 'function' && typeof T.staleDetail === 'function';
+  if (!ready || T.staleDetail(id)) {
+    if (!refresh) note('불러오는 중이에요', 'detail-loading');
+    // 갱신 스크립트는 이 스크립트 뒤에 돈다. 처음 열 때는 그 스크립트 끝에서 다시 불러 받아 온다
+    if (!ready) return;
+    T.loadDetail(id).then(function (r) { if (T.current === id && route.id === id) paint(id, refresh, r); });
+    return;
+  }
+  paint(id, refresh);
+};
 
-var WORK_POLL_MS = 5000;
-var WORK_POLL_RETRIES = 3;
+// ---- 작업 내용 ----
 var SOURCE_LABEL = { transcript: '트랜스크립트', summary: '저장한 요약', none: '기록 없음' };
 var TASK_MARK = { completed: '✓', in_progress: '▸', pending: '·' };
 function clock(iso) {
   var d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  function p(n) { return n < 10 ? '0' + n : String(n); }
-  return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
 }
 function listBlock(title, items, cls) {
   var b = el('div', cls);
@@ -491,12 +670,12 @@ function workSection(s) {
   lists.appendChild(listBlock('서브에이전트', s.subagents.map(function (a) { return a.name + ' · ' + a.state; })));
   if (s.changedFiles) lists.appendChild(listBlock('고친 파일 (' + s.changedFiles.length + ')', s.changedFiles, 'files'));
   sec.appendChild(lists);
-  var rows = s.timeline.map(function (t) { return { at: t.at, tool: t }; })
+  var tl = s.timeline.map(function (t) { return { at: t.at, tool: t }; })
     .concat(s.texts.map(function (x) { return { at: x.at, text: x.text }; }))
     .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
-  if (!rows.length) { sec.appendChild(el('p', 'muted', s.source === 'none' ? '트랜스크립트도 저장한 요약도 없어요' : '아직 기록이 없어요')); return sec; }
+  if (!tl.length) { sec.appendChild(el('p', 'muted', s.source === 'none' ? '트랜스크립트도 저장한 요약도 없어요' : '아직 기록이 없어요')); return sec; }
   var ul = el('ul', 'work-tl');
-  rows.forEach(function (r) {
+  tl.forEach(function (r) {
     if (r.text !== undefined) { ul.appendChild(el('li', 'say', r.text)); return; }
     var t = r.tool;
     var li = el('li');
@@ -507,74 +686,72 @@ function workSection(s) {
   sec.appendChild(ul);
   return sec;
 }
+// 주기를 따로 두지 않는다. 열 때 한 번 읽고 트랜스크립트가 자라 상세 해시가 바뀌면 paint가 다시 부른다
 function loadWork(id, box) {
-  stopWorkPoll();
-  // 화면을 옮기면 세대가 바뀐다. 늦게 온 옛 응답은 새 화면과 새 타이머를 건드리지 않는다
-  var gen = state.workGen;
-  var failures = 0;
-  function next() { state.workTimer = setTimeout(once, WORK_POLL_MS); }
-  function once() {
-    getJson('/api/orders/' + encodeURIComponent(id) + '/work').then(function (d) {
-      if (gen !== state.workGen) return;
-      if (state.current !== id || !box.isConnected) return stopWorkPoll();
-      failures = 0;
-      var main = $('main');
-      var top = main.scrollTop;
-      var atEnd = top + main.clientHeight >= main.scrollHeight - 40;
-      box.textContent = '';
-      if (!d.sections.length) box.appendChild(el('p', 'muted', '이 주문에는 워커가 없어요'));
-      d.sections.forEach(function (s) { box.appendChild(workSection(s)); });
-      if (d.live) box.appendChild(el('p', 'muted small live', '도는 중이라 ' + (WORK_POLL_MS / 1000) + '초마다 이어서 읽어요'));
-      main.scrollTop = atEnd && d.live ? main.scrollHeight : top;
-      if (d.live) next();
-    }).catch(function (e) {
-      if (gen !== state.workGen) return;
-      failures += 1;
-      var note = box.querySelector('.work-error');
-      if (!note) {
-        note = box.insertBefore(el('p', 'muted small work-error'), box.firstChild);
-        note.setAttribute('role', 'status');
-      }
-      var giveUp = failures >= WORK_POLL_RETRIES;
-      note.textContent = '못 읽었어요: ' + e.message + (giveUp ? ' 자동으로 다시 읽기를 멈췄어요' : ' (다시 읽는 중)');
-      if (!giveUp) return next();
-      // 문구 안에 두면 다음 실패 때 textContent로 덮여 사라져서 형제로 둔다
-      if (!box.querySelector('.work-retry')) {
-        var retry = el('button', 'work-retry', '다시 읽기');
-        retry.type = 'button';
-        retry.setAttribute('data-scope', 'button');
-        retry.setAttribute('data-part', 'root');
-        retry.addEventListener('click', function () {
-          // 요청 중에 또 누르면 폴링이 둘로 갈라져서 막아 둔다. 다시 실패하면 아래에서 새 버튼을 단다
-          retry.remove();
-          note.textContent = '다시 읽는 중이에요';
-          box.focus();
-          loadWork(id, box);
-        });
-        note.after(retry);
-      }
+  stopWork();
+  if (!LIVE) { box.textContent = ''; box.appendChild(offlineNote()); return; }
+  // 화면을 옮기면 세대가 바뀐다. 늦게 온 옛 응답은 새 화면을 건드리지 않는다
+  var gen = work.gen;
+  getJson('/api/orders/' + encodeURIComponent(id) + '/work').then(function (d) {
+    if (gen !== work.gen || T.current !== id || !box.isConnected) return;
+    var main = $('main');
+    var top = main.scrollTop;
+    var atEnd = top + main.clientHeight >= main.scrollHeight - 40;
+    box.textContent = '';
+    if (!d.sections.length) box.appendChild(el('p', 'muted', '이 주문에는 워커가 없어요'));
+    d.sections.forEach(function (s) { box.appendChild(workSection(s)); });
+    if (d.live) box.appendChild(el('p', 'muted small live', '도는 중이에요. 트랜스크립트가 자라면 이어서 읽어요'));
+    main.scrollTop = atEnd && d.live ? main.scrollHeight : top;
+  }).catch(function (e) {
+    if (gen !== work.gen) return;
+    var msg = box.querySelector('.work-error');
+    if (!msg) {
+      msg = box.insertBefore(el('p', 'muted small work-error'), box.firstChild);
+      msg.setAttribute('role', 'status');
+    }
+    msg.textContent = '못 읽었어요: ' + e.message;
+    // 문구 안에 두면 다음 실패 때 textContent로 덮여 사라져서 형제로 둔다
+    if (box.querySelector('.work-retry')) return;
+    var retry = el('button', 'work-retry', '다시 읽기');
+    retry.type = 'button';
+    retry.setAttribute('data-scope', 'button');
+    retry.setAttribute('data-part', 'root');
+    retry.addEventListener('click', function () {
+      // 요청 중에 또 누르면 응답이 둘로 갈라져서 막아 둔다. 다시 실패하면 위에서 새 버튼을 단다
+      retry.remove();
+      msg.textContent = '다시 읽는 중이에요';
+      box.focus();
+      loadWork(id, box);
     });
-  }
-  once();
+    msg.after(retry);
+  });
 }
 
+// ---- 검색과 주문 없는 파일 ----
+function bodyCard(title, url, focus) {
+  var d = el('details', 'vs-card' + (focus ? ' focus' : ''));
+  var s = el('summary');
+  if (typeof title === 'string') s.textContent = title; else s.appendChild(title);
+  d.setAttribute('data-body', url);
+  add(d, s, el('div', 'body'));
+  return d;
+}
 function showUnlinked(focusKey) {
-  state.current = '';
-  markSelected();
   getJson('/api/unlinked').then(function (d) {
+    if (route.kind !== 'unlinked') return;
     var nodes = [el('h1', '', '주문 없는 파일'), el('p', 'muted', '상태 저장소에 있지만 어느 주문 보고에도 안 걸리고 이름에 주문 id도 없는 파일 ' + d.files.length + '개')];
     d.files.forEach(function (f) {
       var label = el('span');
       add(label, el('span', '', f.rel), el('span', 'muted small', '  ' + stamp(f.mtime) + '  ' + Math.max(1, Math.round(f.size / 1024)) + 'KB'));
-      var c = bodyCard(label, '/api/file?id=' + encodeURIComponent(f.key), f.key === focusKey, f.key === focusKey);
+      var c = bodyCard(label, '/api/file?id=' + encodeURIComponent(f.key), f.key === focusKey);
       c.id = 'file-' + f.key;
       nodes.push(c);
     });
     setMain(nodes);
-    if (focusKey && $('file-' + focusKey)) $('file-' + focusKey).scrollIntoView({ block: 'center' });
+    var t = focusKey ? $('file-' + focusKey) : null;
+    if (t) { openBody(t); t.scrollIntoView({ block: 'center' }); }
   }).catch(fail);
 }
-
 function hitHref(h) {
   if (!h.orderId) return '#unlinked/' + encodeURIComponent(h.fileKey || '');
   var base = '#order/' + encodeURIComponent(h.orderId);
@@ -585,13 +762,12 @@ function hitHref(h) {
 }
 var WHERE = { title: '제목', summary: '요약', ref: '참조', file: '파일' };
 function showSearch(q) {
-  state.current = '';
-  markSelected();
   $('q').value = q;
   var f = filters();
   var params = { q: q, repo: f.repo, status: f.status, since: f.since, issue: f.issue, body: $('q-body').checked ? '' : '0' };
   setMain([el('p', 'muted', '찾는 중…')]);
   getJson('/api/search' + qs(params)).then(function (d) {
+    if (route.kind !== 'search' || route.q !== q) return;
     var count = d.total > d.hits.length ? '전체 ' + d.total + '건 중 ' + d.hits.length + '건만 보여요' : d.total + '건';
     var partial = d.partialFiles ? '. 큰 파일은 앞부분만 찾았어요' : '';
     var nodes = [el('h1', '', '"' + d.query + '" 검색'), el('p', 'muted', count + partial)];
@@ -610,39 +786,85 @@ function showSearch(q) {
   }).catch(fail);
 }
 
-function route() {
-  var h = location.hash.replace(/^#/, '');
-  var parts = h.split('/').map(function (p) { try { return decodeURIComponent(p); } catch (e) { return ''; } });
+// ---- 라우팅 ----
+function parseRoute() {
+  var parts = location.hash.replace(/^#/, '').split('/').map(function (p) { try { return decodeURIComponent(p); } catch (e) { return ''; } });
   if (parts[0] === 'order' && parts[1]) {
     var focus = null;
     if (parts[2] === 'report') focus = { type: 'report', n: Number(parts[3]) };
     else if (parts[2] === 'ref') focus = { type: 'ref', n: Number(parts[3]), entry: parts[4] !== undefined ? Number(parts[4]) : undefined };
     else if (parts[2] === 'file') focus = { type: 'file', key: parts[3] };
-    else if (parts[2] === 'work') focus = { type: 'work' };
-    return showOrder(parts[1], focus);
+    return { kind: 'order', id: parts[1], tab: parts[2] === 'work' ? 'work' : 'result', focus: focus };
   }
-  if (parts[0] === 'unlinked') return showUnlinked(parts[1]);
-  if (parts[0] === 'search' && parts[1]) return showSearch(parts[1]);
+  if (parts[0] === 'unlinked') return { kind: 'unlinked', key: parts[1] };
+  if (parts[0] === 'search' && parts[1]) return { kind: 'search', q: parts[1] };
+  return { kind: 'home' };
+}
+function onRoute() {
+  route = parseRoute();
+  if (route.kind === 'order') { T.showDetail(route.id, false); markSelected(); return; }
+  T.current = null;
+  markSelected();
+  if (!LIVE && (route.kind === 'unlinked' || route.kind === 'search')) return setMain([offlineNote()]);
+  if (route.kind === 'unlinked') return showUnlinked(route.key);
+  if (route.kind === 'search') return showSearch(route.q);
+  setMain([el('p', 'muted', HOME)]);
 }
 
-$('q').addEventListener('keydown', function (e) {
+// toggle은 버블링하지 않아서 캡처로 받는다. 본문 카드는 펼칠 때 처음 한 번만 읽는다
+document.addEventListener('toggle', function (e) {
+  var d = e.target;
+  if (d && d.matches && d.matches('#main details[data-body]') && d.open) loadBody(d);
+}, true);
+if ($('q')) $('q').addEventListener('keydown', function (e) {
   if (e.key !== 'Enter') return;
   var q = $('q').value.trim();
   if (!q) return;
   var next = '#search/' + encodeURIComponent(q);
   if (location.hash === next) showSearch(q); else location.hash = next;
 });
-['f-repo', 'f-status', 'f-since'].forEach(function (id) { $(id).addEventListener('change', loadOrders); });
-try { var savedGroup = localStorage.getItem(GROUP_KEY); if (savedGroup !== null) $('f-group').value = savedGroup; } catch (e) {}
+function refilter() { T.applyFilter(T.filter); }
+['f-repo', 'f-status', 'f-since'].forEach(function (id) { $(id).addEventListener('change', refilter); });
+['f-issue', 'f-text'].forEach(function (id) { $(id).addEventListener('input', refilter); });
+// 고른 묶는 방식은 브라우저에만 남긴다. 저장한 값이 지금 선택지에 없으면 기본 세 묶음으로 둔다
+try {
+  var saved = localStorage.getItem(GROUP_KEY);
+  if (saved !== null && Array.prototype.some.call($('f-group').options, function (o) { return o.value === saved; })) $('f-group').value = saved;
+} catch (e) {}
+$('orders').setAttribute('data-mode', groupMode());
 $('f-group').addEventListener('change', function () {
-  try { localStorage.setItem(GROUP_KEY, $('f-group').value); } catch (e) {}
-  renderOrders();
-  markSelected();
+  try { localStorage.setItem(GROUP_KEY, groupMode()); } catch (e) {}
+  $('orders').setAttribute('data-mode', groupMode());
+  refilter();
 });
-var timer = null;
-['f-issue', 'f-text'].forEach(function (id) {
-  $(id).addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(loadOrders, 200); });
-});
-window.addEventListener('hashchange', route);
-loadOrders().then(route);
-`;
+window.addEventListener('hashchange', onRoute);
+refilter();
+onRoute();
+})();`;
+
+// 파일에는 갱신 스크립트를 싣지 않는다. 물을 서버가 없다
+function pageScripts(live: boolean): readonly string[] {
+  return [
+    BLICK_LIST_JS,
+    SCRIPT,
+    BLICK_CAMERA_JS,
+    STAGE_CANVAS_JS,
+    ORDER_LINK_HOST_JS,
+    ...(live ? [BLICK_LIVE_JS] : []),
+    THEME_SWITCH_JS,
+  ];
+}
+const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
+let snapshotCspCache: string | undefined;
+function snapshotCsp(): string {
+  snapshotCspCache ??= [
+    "default-src 'none'",
+    "style-src 'unsafe-inline'",
+    `script-src ${[THEME_BOOT_JS, ...pageScripts(false)].map((js) => `'sha256-${sha256(js)}'`).join(' ')}`,
+    "connect-src 'none'",
+    'img-src data:',
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+  return snapshotCspCache;
+}

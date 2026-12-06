@@ -2,6 +2,8 @@ import {
   CANVAS_PAD,
   CARD_H,
   CARD_W,
+  type BlickOrigin,
+  type DetailActivity,
   type DetailCard,
   type DetailEdge,
   type DetailPill,
@@ -34,7 +36,7 @@ function spinnerOwner(detail: BlickDetail): 'card' | 'pill' | null {
   return null;
 }
 
-const SPINNER = '<span class="vs-activity" aria-hidden="true"></span>';
+export const SPINNER = '<span class="vs-activity" aria-hidden="true"></span>';
 
 function renderPills(pills: DetailPill[], withSpinner: boolean): string {
   let spun = false;
@@ -62,7 +64,7 @@ function renderTask(task: DetailTask, activeIds: Set<string>): string {
       : '');
   return (
     `<li class="blick-task"${uiAttrs('task-row', 'root', { state: busy ? 'active' : 'inactive' })} data-task="${esc(task.taskId)}" data-task-state="${esc(task.state)}" data-role="${esc(ROLE_BY_STATE[task.state])}">` +
-    `${stateIcon(task.state, false, uiAttrs('task-row', 'indicator'))}<code>${esc(task.taskId)}</code>` +
+    `${stateIcon(task.state, false, { attrs: uiAttrs('task-row', 'indicator') })}<code>${esc(task.taskId)}</code>` +
     `<span class="blick-task-title"${uiAttrs('task-row', 'label')}>${esc(task.title)}</span>${tags}</li>`
   );
 }
@@ -106,7 +108,7 @@ function renderEdges(detail: BlickDetail): string {
 // 줌 퍼센트는 휠과 따라가기마다 바뀌어서 output의 기본 live 알림을 끈다
 const BUTTON = uiAttrs('button', 'root');
 
-const CAMERA_BAR =
+export const CAMERA_BAR =
   '<div class="blick-cam" role="toolbar" aria-label="캔버스 보기">' +
   `<button type="button"${BUTTON} data-cam="out" aria-label="축소">−</button>` +
   '<output class="blick-cam-zoom" data-cam-zoom aria-live="off">100%</output>' +
@@ -142,27 +144,46 @@ function renderTree(nodes: FileNode[]): string {
     .join('')}</ul>`;
 }
 
-function renderFiles(detail: BlickDetail): string {
+/** 로컬에 없는 값. 추정하거나 기본값으로 채우지 않고 이 글자로 그린다 */
+export const UNKNOWN = '<span data-unknown>모름</span>';
+
+/**
+ * 왼쪽 고친 파일 칸. files가 null이면 연결된 실행 세션을 못 찾은 경우라 '모름'으로 그리고
+ * 빈 배열이면 완료된 태스크가 아직 파일을 안 고친 경우다
+ */
+export function renderFilesPane(files: readonly string[] | null, tree: FileNode[]): string {
+  const count = files === null ? '모름' : String(files.length);
   const body =
-    detail.files.length > 0
-      ? renderTree(detail.fileTree)
-      : '<p class="blick-muted">아직 완료된 태스크가 고친 파일이 없어요.</p>';
-  return `<aside class="blick-files" aria-label="고친 파일" tabindex="0"><h3>고친 파일 <span class="blick-count">${detail.files.length}</span></h3>${body}</aside>`;
+    files === null
+      ? `<p class="blick-muted" data-unknown>모름</p>`
+      : files.length > 0
+        ? renderTree(tree)
+        : '<p class="blick-muted">아직 완료된 태스크가 고친 파일이 없어요.</p>';
+  return `<aside class="blick-files" aria-label="고친 파일" tabindex="0"><h3>고친 파일 <span class="blick-count">${count}</span></h3>${body}</aside>`;
 }
 
-function renderPanel(detail: BlickDetail): string {
-  const a = detail.activity;
-  const active = a.activeTaskIds.length > 0 ? a.activeTaskIds.map(esc).join(', ') : '—';
-  const score = a.score
-    ? `<dd class="blick-role-${esc(a.scoreRole)}" data-score>${esc(a.score)}</dd>`
-    : '<dd class="blick-muted" data-score>평가 전</dd>';
+/** 오른쪽 지금 상태 칸. activity가 null이면 연결된 실행 세션을 못 찾은 경우라 값마다 '모름'으로 그린다 */
+export function renderActivityPanel(a: DetailActivity | null, origin: BlickOrigin): string {
+  const last = a
+    ? `<code data-last-event>${esc(a.lastEventType)}</code> <time${uiAttrs('ago', 'root')} datetime="${esc(a.lastEventAt)}">${esc(stampLabel(a.lastEventAt))}</time>`
+    : UNKNOWN;
+  const active = !a
+    ? UNKNOWN
+    : a.activeTaskIds.length > 0
+      ? a.activeTaskIds.map(esc).join(', ')
+      : '—';
+  const score = !a
+    ? `<dd data-score>${UNKNOWN}</dd>`
+    : a.score
+      ? `<dd class="blick-role-${esc(a.scoreRole)}" data-score>${esc(a.score)}</dd>`
+      : '<dd class="blick-muted" data-score>평가 전</dd>';
   return (
     '<aside class="blick-panel" aria-label="지금 상태"><dl>' +
-    `<dt>마지막 이벤트</dt><dd><code data-last-event>${esc(a.lastEventType)}</code> <time${uiAttrs('ago', 'root')} datetime="${esc(a.lastEventAt)}">${esc(stampLabel(a.lastEventAt))}</time></dd>` +
+    `<dt>마지막 이벤트</dt><dd>${last}</dd>` +
     `<dt>진행 중 태스크</dt><dd data-active-tasks>${active}</dd>` +
     `<dt>평가 점수</dt>${score}` +
-    (detail.origin.branch
-      ? `<dt>워크트리</dt><dd class="blick-mono" title="${esc(detail.origin.worktreePath ?? '')}">${esc(detail.origin.branch)}</dd>`
+    (origin.branch
+      ? `<dt>워크트리</dt><dd class="blick-mono" title="${esc(origin.worktreePath ?? '')}">${esc(origin.branch)}</dd>`
       : '') +
     '</dl></aside>'
   );
@@ -184,9 +205,9 @@ export function renderDetail(detail: BlickDetail): string {
     renderPills(detail.pills, owner === 'pill') +
     renderStageDetails(detail.stages) +
     '<div class="blick-d-body">' +
-    renderFiles(detail) +
+    renderFilesPane(detail.files, detail.fileTree) +
     renderCanvas(detail, owner === 'card') +
-    renderPanel(detail) +
+    renderActivityPanel(detail.activity, detail.origin) +
     '</div></section>'
   );
 }

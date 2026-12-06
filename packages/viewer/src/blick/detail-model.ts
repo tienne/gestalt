@@ -2,13 +2,7 @@ import type { ExecuteSession, InterviewSession, TaskGroup } from '#core/core/typ
 import { TEXT_INPUT_SESSION_ID } from '#engine/spec/passthrough-generator.js';
 import type { SpecRecord } from '#engine/spec/repository.js';
 import type { StatusRole } from '#design-system/theme/status.js';
-import {
-  PHASES,
-  executePhases,
-  executeStatusKey,
-  type BlickList,
-  type BlickRow,
-} from './list-model.js';
+import { PHASES, executePhases, type BlickList, type BlickRow } from './list-model.js';
 import { ROLE_BY_STATE, type BlickState } from '#design-system/ui/blick/status.js';
 import {
   CARD_H,
@@ -17,8 +11,9 @@ import {
   type DetailCard,
   type DetailEdge,
   type DetailTask,
-  type FileNode,
 } from '#design-system/ui/blick/view.js';
+import { buildFileTree } from '#design-system/ui/blick/file-tree.js';
+import { completedFiles, executeActivity } from '#design-system/ui/blick/execute-facts.js';
 import { selectStages } from '#design-system/ui/blick/stage.js';
 import type { ExecuteActivity, BlickData } from './store.js';
 
@@ -36,6 +31,7 @@ export {
   type DetailTask,
   type FileNode,
 } from '#design-system/ui/blick/view.js';
+export { buildFileTree } from '#design-system/ui/blick/file-tree.js';
 
 const GAP_X = 72;
 const GAP_Y = 32;
@@ -68,17 +64,9 @@ export function buildExecuteDetail(
   const groups = plan?.taskGroups ?? [];
   const taskById = new Map((plan?.atomicTasks ?? []).map((t) => [t.taskId, t]));
   const resultById = new Map(execute.taskResults.map((r) => [r.taskId, r]));
-  const evaluating = execute.evaluateStage !== undefined || execute.evolveStage !== undefined;
   const live = execute.status === 'executing' || execute.status === 'awaiting_human';
-  const activeTaskIds =
-    execute.status === 'executing' && !evaluating
-      ? execute.nextTaskIds.length > 0
-        ? execute.nextTaskIds
-        : execute.nextTaskId
-          ? [execute.nextTaskId]
-          : []
-      : [];
-  const active = new Set(activeTaskIds);
+  const facts = executeActivity(execute, activity);
+  const active = new Set(facts.activeTaskIds);
   const generation = activity?.taskGeneration ?? {};
   const figureAC = new Set(
     (plan?.classifiedACs ?? []).filter((c) => c.classification === 'figure').map((c) => c.acIndex),
@@ -149,11 +137,7 @@ export function buildExecuteDetail(
     };
   });
 
-  const files = [
-    ...new Set(
-      execute.taskResults.filter((r) => r.status === 'completed').flatMap((r) => r.artifacts),
-    ),
-  ].sort();
+  const files = completedFiles(execute);
   const evaluation = execute.evaluationResult;
   const total = plan?.atomicTasks.length ?? 0;
   const done = execute.completedTaskIds.length;
@@ -191,13 +175,7 @@ export function buildExecuteDetail(
     edges: groupEdges(groups, taskById, groupOfTask),
     files,
     fileTree: buildFileTree(files),
-    activity: {
-      lastEventType: activity?.lastEventType ?? executeStatusKey(execute),
-      lastEventAt: activity?.lastEventAt ?? execute.updatedAt,
-      activeTaskIds,
-      ...(evaluation ? { score: evaluation.overallScore.toFixed(2) } : {}),
-      scoreRole: evaluation ? (evaluation.overallScore >= 0.85 ? 'success' : 'warning') : 'neutral',
-    },
+    activity: facts,
     origin: row.origin,
     updatedAt: row.updatedAt,
     width: groups.length > 0 ? width : 0,
@@ -323,33 +301,6 @@ function layoutGroups(
     out.set(g.groupId, { x: col * (CARD_W + GAP_X), y: row * (CARD_H + GAP_Y) });
   }
   return out;
-}
-
-export function buildFileTree(paths: string[]): FileNode[] {
-  const root: FileNode = { name: '', path: '', children: [] };
-  for (const path of paths) {
-    let node = root;
-    const parts = path.split('/').filter(Boolean);
-    parts.forEach((part, i) => {
-      const sub = parts.slice(0, i + 1).join('/');
-      let child = node.children.find((c) => c.name === part);
-      if (!child) {
-        child = { name: part, path: sub, children: [] };
-        node.children.push(child);
-      }
-      node = child;
-    });
-  }
-  const sort = (nodes: FileNode[]) => {
-    nodes.sort((a, b) => {
-      const dirA = a.children.length > 0 ? 0 : 1;
-      const dirB = b.children.length > 0 ? 0 : 1;
-      return dirA - dirB || a.name.localeCompare(b.name);
-    });
-    for (const n of nodes) sort(n.children);
-  };
-  sort(root.children);
-  return root.children;
 }
 
 /** 상태 역할 표 확인용. 카드와 행의 색 역할은 상태에서만 나온다 */

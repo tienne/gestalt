@@ -49,7 +49,8 @@ export function activityDir(stateDir: string): string {
   return join(stateDir, ACTIVITY_DIR);
 }
 
-const infoPath = (stateDir: string, workerId: string) =>
+/** 워커 활동 정보 파일. browse 서버는 이 파일의 mtime과 크기만 보고 작업 내용이 바뀌었는지 가른다 */
+export const workerInfoPath = (stateDir: string, workerId: string) =>
   join(activityDir(stateDir), `${safeId(workerId)}.json`);
 const transcriptPath = (stateDir: string, workerId: string) =>
   join(activityDir(stateDir), `${safeId(workerId)}.transcript.json`);
@@ -78,7 +79,7 @@ function writeJson(file: string, value: unknown): void {
 }
 
 export function readWorkerInfo(stateDir: string, workerId: string): WorkerActivityInfo {
-  return readJson<WorkerActivityInfo>(infoPath(stateDir, workerId)) ?? {};
+  return readJson<WorkerActivityInfo>(workerInfoPath(stateDir, workerId)) ?? {};
 }
 
 /** tick만 부른다. 앞 값 위에 덮어쓴다 */
@@ -88,7 +89,7 @@ export function updateWorkerInfo(
   patch: Partial<WorkerActivityInfo>,
 ): WorkerActivityInfo {
   const next = { ...readWorkerInfo(stateDir, workerId), ...patch };
-  writeJson(infoPath(stateDir, workerId), next);
+  writeJson(workerInfoPath(stateDir, workerId), next);
   return next;
 }
 
