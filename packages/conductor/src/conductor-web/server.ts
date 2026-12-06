@@ -92,7 +92,8 @@ class HashedCache {
 
   /**
    * 해시가 같으면 남긴 조각을, 다르면 make로 새로 만들어 남긴다.
-   * make가 undefined를 돌려주면 전에 남긴 조각도 버린다. 그러면 has()가 false가 되어 그 주문의 상세 해시가 주문이 쓰는 세션 대신 events.db 전체 스탬프를 따른다
+   * make가 undefined를 돌려주면 전에 남긴 조각도 버려 has()가 false가 된다.
+   * 그러면 그 주문의 상세 해시는 events.db 전체 스탬프를 따른다. 주문이 쓰는 세션으로 좁히지 않는다
    */
   getOrMake(
     id: string,
