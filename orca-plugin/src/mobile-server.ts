@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mobileFragment, mobilePage, screenOf, SCRIPT, stripOrderIds, terminalFragment, terminalPage } from './mobile'
-import type { ConductorView, StageResult } from './protocol'
+import { stageErrorHash, type ConductorView, type StageResult } from './protocol'
 import { renderStageStrip } from './stage-line'
 import { fingerprint } from './stage-sync'
 import { isSafeId } from './status'
@@ -42,13 +42,17 @@ export type MobileStages = {
 // 인증 없는 페이지라 뷰어 오류 원문은 싣지 않는다. 뷰어를 띄우는 CLI 오류에 홈 경로가 섞일 수 있다
 const STRIP_UNKNOWN = '<p class="strip-empty"><span data-unknown>단계 모름</span> 자세한 건 데스크톱 오르카에서 봐 주세요.</p>'
 
+type Built = { view: ConductorView | null; second: number; list: string; print: string }
+
 export class MobileServer {
   private server: Server | null = null
   private port = 0
+  private readonly built = new Map<'terminal' | 'mobile', Built>()
 
   constructor(
     private readonly view: () => ConductorView | null,
-    private readonly stageSource?: MobileStages
+    private readonly stageSource?: MobileStages,
+    private readonly log: (line: string) => void = () => {}
   ) {}
 
   get listening(): number | null {
@@ -112,9 +116,9 @@ export class MobileServer {
     }
 
     const terminal = screenOf(req.url) === 'terminal'
-    const list = terminal ? terminalFragment(v) : mobileFragment(v)
+    const { list, print } = this.listOf(v, terminal)
     const hashes = await this.hashes(terminal ? [] : stripOrderIds(v))
-    const stamp = fingerprint(`${list}\n${JSON.stringify(hashes)}`)
+    const stamp = fingerprint(`${print}\n${JSON.stringify(hashes)}`)
     if (req.headers[FRAGMENT_HEADER] === '1') {
       if (query.get('since') === stamp) {
         res.writeHead(204, SECURITY_HEADERS)
@@ -126,6 +130,22 @@ export class MobileServer {
     send(200, terminal ? terminalPage(list, stamp) : mobilePage(list, stamp), 'text/html; charset=utf-8')
   }
 
+  /**
+   * 목록 조각은 상태와 '몇 초 전' 글자가 바뀔 때만 다시 짓는다. 폰과 터미널 상세가 1초마다 물어도 같은 초 안에서는 지은 걸 쓴다.
+   * 띠 해시 표는 여기 넣지 않는다. 띠를 처음 묻거나 해시가 바뀌면 같은 초 안에서도 스탬프가 바뀌어야 한다
+   */
+  private listOf(v: ConductorView | null, terminal: boolean): Built {
+    const key = terminal ? 'terminal' : 'mobile'
+    const now = Date.now()
+    const second = Math.floor(now / 1000)
+    const hit = this.built.get(key)
+    if (hit && hit.view === v && hit.second === second) return hit
+    const list = terminal ? terminalFragment(v, now) : mobileFragment(v, now)
+    const made = { view: v, second, list, print: fingerprint(list) }
+    this.built.set(key, made)
+    return made
+  }
+
   /** 띠 해시 표. 값은 지문으로 바꿔 헤더에 실을 수 있는 글자만 남긴다. 오류 해시에는 한글 문장이 들어 있다 */
   private async hashes(ids: readonly string[]): Promise<Record<string, string>> {
     if (!this.stageSource || ids.length === 0) return {}
@@ -134,20 +154,25 @@ export class MobileServer {
       const out: Record<string, string> = {}
       for (const id of ids) if (Object.hasOwn(raw, id)) out[id] = fingerprint(raw[id]!)
       return out
-    } catch {
+    } catch (e) {
+      this.log(`폰 페이지: 단계 해시를 못 받았어요 (${e instanceof Error ? e.message : String(e)})`)
       return {}
     }
   }
 
-  /** 지금 목록에 있는 주문만 띠를 준다. 모르는 id나 꼴이 아닌 id는 null이다 */
+  /** 띠 자리가 있는 주문(끝나지 않은 주문)만 띠를 준다. 모르는 id나 꼴이 아닌 id는 null이다 */
   private async strip(id: string, v: ConductorView | null): Promise<{ html: string; hash: string } | null> {
-    if (!this.stageSource || !isSafeId(id) || !v || v.state === 'missing' || !v.orders.some((o) => o.id === id)) return null
+    if (!this.stageSource || !isSafeId(id) || !stripOrderIds(v).includes(id)) return null
+    // 받는 쪽이 x-stage-hash를 해시 표와 견주므로 모름 조각도 오류 해시의 지문을 싣는다
+    const unknown = (error: string) => ({ html: STRIP_UNKNOWN, hash: fingerprint(stageErrorHash(error)) })
     try {
       const got = (await this.stageSource.stages({ [id]: null }))[id]
-      if (!got) return { html: STRIP_UNKNOWN, hash: '' }
+      if (!got) return unknown('단계를 못 받았어요')
       return { html: 'error' in got ? STRIP_UNKNOWN : renderStageStrip(got.canvas), hash: fingerprint(got.hash) }
-    } catch {
-      return { html: STRIP_UNKNOWN, hash: '' }
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e)
+      this.log(`폰 페이지: ${id} 단계를 못 받았어요 (${error})`)
+      return unknown(error)
     }
   }
 }

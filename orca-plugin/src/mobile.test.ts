@@ -411,7 +411,7 @@ test('폰 목록은 스탬프가 같으면 204를 주고 바뀌면 목록 조각
     const body = JSON.parse(changed.body) as { stamp: string; list: string; hashes: Record<string, string> }
     assert.notEqual(body.stamp, first)
     has(body.list, '바뀐 제목')
-    assert.deepEqual(body.hashes, {}, '아무도 띠를 묻기 전에는 뷰어를 깨우지 않는다')
+    assert.deepEqual(body.hashes, {}, '아무도 띠를 묻기 전에는 뷰어를 띄우지 않는다')
 
     const got = await hit(port, { path: '/?stage=ord-a', headers: FRAGMENT })
     assert.equal(got.status, 200)
@@ -444,10 +444,14 @@ test('폰 목록은 스탬프가 같으면 204를 주고 바뀌면 목록 조각
 
 test('띠는 목록에 있는 주문만 주고 뷰어 오류 원문은 싣지 않는다', async () => {
   const fake = fakeStages({ 'ord-a': strip([]), 'ord-b': { error: '뷰어를 못 띄웠어요 /Users/someone/x' } })
-  const server = new MobileServer(() => view({ orders: [order('ord-a'), order('ord-b')] }), fake.source)
+  const server = new MobileServer(
+    () => view({ orders: [order('ord-a'), order('ord-b'), order('ord-done', { status: 'done' })] }),
+    fake.source
+  )
   const port = await server.start(0)
   try {
-    for (const id of ['nope', '..%2Fx', '', '-a', 'a'.repeat(65)]) {
+    // 끝난 주문은 목록에 띠 자리가 없으니 주소를 직접 열어도 뷰어에 묻지 않는다
+    for (const id of ['nope', '..%2Fx', '', '-a', 'a'.repeat(65), 'ord-done']) {
       const r = await hit(port, { path: `/?stage=${id}`, headers: FRAGMENT })
       assert.equal(r.status, 404, id)
       securityHeaders(r)

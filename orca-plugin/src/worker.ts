@@ -162,10 +162,14 @@ class Conductor {
   private monitorUnsupported = false
   private statusPoll: ReturnType<typeof setTimeout> | null = null
   // stageSource는 아래에서 만들어서 부를 때 읽는다. 폰 페이지와 터미널 상세가 뷰어 묻기를 같이 쓴다
-  private readonly mobile = new MobileServer(() => this.view, {
-    currentHashes: (ids) => this.stageSource.currentHashes(ids),
-    stages: (known) => this.stageSource.stages(known)
-  })
+  private readonly mobile = new MobileServer(
+    () => this.view,
+    {
+      currentHashes: (ids) => this.stageSource.currentHashes(ids),
+      stages: (known) => this.stageSource.stages(known)
+    },
+    (line) => this.orca.log(line)
+  )
   private readonly cli = new CliResolver(STATUS_TIMEOUT_MS)
   private jiraSite: { url: string | undefined; expiresAt: number } | undefined
   private mobilePort = 0
