@@ -154,7 +154,7 @@ describe('blick 서버', () => {
         stamp: () => stamp,
         resolver: () => (kind, sid) => {
           const order = links[`${kind}:${sid}`];
-          return order ? { href: `http://127.0.0.1:7894/#order/${order}` } : undefined;
+          return order ? { href: `http://127.0.0.1:7914/#order/${order}` } : undefined;
         },
       },
     });
@@ -170,7 +170,7 @@ describe('blick 서버', () => {
     const changed = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
     expect(changed.status).toBe(200);
     const next = JSON.parse(changed.body) as View;
-    expect(next.list).toContain('href="http://127.0.0.1:7894/#order/ord-a"');
+    expect(next.list).toContain('href="http://127.0.0.1:7914/#order/ord-a"');
     expect(next.hashes[id]).not.toBe(first.hashes[id]);
     const detail = await call(server.port, `/api/detail/${encodeURIComponent(id)}`);
     expect(detail.body).toContain('#order/ord-a');

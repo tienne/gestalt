@@ -45,10 +45,10 @@ interface Sources {
 }
 
 /**
- * 비워 두면 여기서부터 빈 포트를 찾는다. digest serve가 7893부터 찾아서 그 다음 자리로 잡았다.
- * Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다
+ * 비워 두면 여기서부터 빈 포트를 찾는다. graph-viz 7891, pr 7892, digest 7893, 아키텍처 라이브 7894가 각자 20칸씩
+ * 찾는 범위(7891~7913) 바깥의 첫 자리다. Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다
  */
-export const DEFAULT_BROWSE_PORT = 7894;
+export const DEFAULT_BROWSE_PORT = 7914;
 
 /**
  * 포트가 다른 Blick 화면의 링크를 눌러 browse 첫 화면을 통째로 여는 이동인지 본다. 읽기 전용 페이지라 열기만으로는
