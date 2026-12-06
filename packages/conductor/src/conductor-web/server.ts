@@ -70,6 +70,7 @@ const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
 const WORK_PATH = /^\/api\/orders\/([^/]+)\/work$/;
 const DETAIL_PATH = '/api/detail/';
+const STAGE_PATH = '/api/stage/';
 /** 웹 검색 결과 상한. 화면이 한 번에 그릴 만큼만 보낸다 */
 const SEARCH_LIMIT = 200;
 /** 저장소가 계속 바뀌는 동안 목록을 다시 그리는 최소 간격. 워커가 몰려 쓸 때 요청마다 다시 모으지 않는다 */
@@ -138,6 +139,7 @@ const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('
  *   GET /                          → 단일 페이지 (목록 조각과 스탬프를 싣는다)
  *   GET /api/view?since=<스탬프>   → 스탬프가 같으면 204, 다르면 목록 조각과 상세 해시
  *   GET /api/detail/:id            → 주문 상세 조각 (template, text/plain)
+ *   GET /api/stage/:id             → 주문 단계 캔버스 모델과 상세 해시 JSON (오르카 터미널 상세가 자기 렌더러로 그린다)
  *   GET /api/orders                → 주문 목록 JSON (repo, status, since, issue, q)
  *   GET /api/orders/:id            → 주문 상세 JSON
  *   GET /api/orders/:id/refs/:i    → refs i번째 본문 (디렉토리면 ?entry=n)
@@ -158,6 +160,7 @@ export class ConductorWebServer {
   private foldedAt = 0;
   private foldCount = 0;
   private readonly details = new Map<string, { hash: string; html: string }>();
+  private readonly stages = new Map<string, { hash: string; json: string }>();
   private sessions: { stamp: string; value: StageSessions | null } | null = null;
   private places: { results: LoadedResults; value: OrderPlaces } | null = null;
   private sessionKeys: {
@@ -265,7 +268,7 @@ export class ConductorWebServer {
       // 직전에 모은 결과로 고른다. 주문이나 워커가 바뀌었으면 저장소 스탬프가 먼저 바뀌어 다음 요청에서 다시 고른다
       const results = this.cache?.results;
       if (results) {
-        for (const id of this.details.keys()) {
+        for (const id of new Set([...this.details.keys(), ...this.stages.keys()])) {
           const order = results.snapshot.orders[id];
           const root = order ? this.reviewRootOf(results, order) : undefined;
           if (root) roots.add(root);
@@ -365,8 +368,8 @@ export class ConductorWebServer {
       c.prRef ?? null,
       s.checkpoints[c.id] ?? null,
     ]);
-    const fetched = this.details.has(orderId);
-    // 받은 상세(최근 64개)만 그 주문이 쓰는 세션으로 좁힌다. 안 받은 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
+    const fetched = this.details.has(orderId) || this.stages.has(orderId);
+    // 받은 상세(최근 64개)와 단계 캔버스만 그 주문이 쓰는 세션으로 좁힌다. 안 받은 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
     const db = order && fetched ? this.sessionKey(results, order, childOrders) : sources.db;
     const root = order ? this.reviewKeyRoot(results, order, fetched) : undefined;
     const reviews = root ? (sources.reviews[root] ?? '-') : '-';
@@ -446,6 +449,28 @@ export class ConductorWebServer {
       this.details.delete(this.details.keys().next().value!);
     }
     return html;
+  }
+
+  /** 단계 캔버스 모델만 싣는 상세. 상세 조각과 같은 해시를 쓰고 해시가 같으면 앞서 만든 JSON을 돌려준다 */
+  private stageJson(view: Folded, id: string): string | undefined {
+    if (!Object.hasOwn(view.hashes, id)) return undefined;
+    const hash = view.hashes[id]!;
+    const hit = this.stages.get(id);
+    if (hit?.hash === hash) {
+      this.stages.delete(id);
+      this.stages.set(id, hit);
+      return hit.json;
+    }
+    const order = view.results.snapshot.orders[id];
+    if (!order) return undefined;
+    const { canvas } = this.stageView(view.results, order, this.opts.blickBase);
+    const json = JSON.stringify({ hash, canvas });
+    this.stages.delete(id);
+    this.stages.set(id, { hash, json });
+    if (this.stages.size > DETAIL_CACHE_MAX) {
+      this.stages.delete(this.stages.keys().next().value!);
+    }
+    return json;
   }
 
   private renderTemplate(
@@ -536,6 +561,12 @@ export class ConductorWebServer {
       if (tpl === undefined) return this.notFound(res);
       // 조각에는 페이지의 CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
       return send(res, 200, TEXT, tpl);
+    }
+    if (rawPath.startsWith(STAGE_PATH)) {
+      const id = ConductorWebServer.safeDecode(rawPath.slice(STAGE_PATH.length))!;
+      const json = this.stageJson(this.view(), id);
+      if (json === undefined) return this.notFound(res);
+      return send(res, 200, JSON_TYPE, json);
     }
     if (rawPath === '/api/orders') return this.json(res, this.orders(query));
     if (rawPath === '/api/search') {
