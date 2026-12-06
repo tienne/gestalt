@@ -102,15 +102,20 @@ describe('gestalt blick --out', () => {
     await expect(serveBlick({ port: 'abc' })).rejects.toThrow('--port');
   });
 
-  it('--conductor-port가 포트 범위 밖이면 서버를 안 띄우고 --out도 파일을 안 쓴다', async () => {
+  it('--conductor-port가 포트 범위 밖이면 서버를 안 띄운다', async () => {
     await expect(serveBlick({ port: '0', conductorPort: 'abc' })).rejects.toThrow(
       '--conductor-port는',
     );
+  });
+
+  it('--out은 주문 링크를 싣지 않아서 --conductor-port를 무시한다고 알리고 파일을 뽑는다', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const out = join(home, 'out', 'blick.html');
     await blickCommand({ out, conductorPort: '65536' });
-    expect(process.exitCode).toBe(1);
-    expect(err.mock.calls.at(-1)?.[0]).toContain('--conductor-port는');
-    expect(existsSync(out)).toBe(false);
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(err.mock.calls.map((c) => c[0])).toEqual([
+      '--out에는 --conductor-port를 쓰지 않아요. 무시하고 파일만 뽑아요.',
+    ]);
+    expect(existsSync(out)).toBe(true);
   });
 });

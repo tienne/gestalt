@@ -429,6 +429,14 @@ describe('browse --out', () => {
     expect(snapshotTree(dir)).toEqual(before);
   });
 
+  it('파일에는 Blick 링크를 싣지 않아서 --blick-port를 무시한다고 알린다', async () => {
+    const { dir } = fixture();
+    const file = join(outsideDir(), 'browse.html');
+    await conductorBrowseCommand({ stateDir: dir, out: file, blickPort: 'abc' });
+    expect(out).toEqual([file]);
+    expect(err).toEqual(['--out에는 --blick-port를 쓰지 않아요. 무시하고 파일만 뽑아요.']);
+  });
+
   it('있던 파일 위에 다시 뽑으면 내용을 바꾸고 나만 읽게 둔다', async () => {
     const { dir } = fixture();
     const file = join(outsideDir(), 'browse.html');

@@ -8,6 +8,7 @@ import { EventType } from '#core/events/types.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { buildBlickHtml } from '#viewer/blick/build.js';
+import { startBlickServer, type BlickServer } from '#viewer/blick/server.js';
 import { conductorOrderLinks, portOf } from '../../../src/cli/commands/blick.js';
 import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
@@ -15,8 +16,10 @@ import { order, worker } from '../../../packages/conductor/tests/unit/conductor/
 // 같은 저장소와 events.db에서 양쪽 링크가 서로를 가리키는지 여기서 본다
 const dirs: string[] = [];
 const servers: ConductorWebServer[] = [];
+const blicks: BlickServer[] = [];
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
+  for (const b of blicks.splice(0)) await b.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -73,10 +76,18 @@ function fixture() {
 }
 
 describe('Blick과 컨덕터 browse의 양방향 링크', () => {
-  it('Blick 행의 주문 보기는 browse의 그 주문 상세를, browse 실행 카드는 Blick의 그 세션 상세를 가리킨다', async () => {
+  it('Blick 서버 행의 주문 보기는 browse의 그 주문 상세를, browse 실행 카드는 Blick의 그 세션 상세를 가리킨다', async () => {
     const { stateDir, eventsDb } = fixture();
     const links = conductorOrderLinks(7894, { stateDir, eventsDb })!;
-    const html = buildBlickHtml({ dbPath: eventsDb, all: true, orderLinks: links });
+    const blick = await startBlickServer({
+      dbPath: eventsDb,
+      all: true,
+      port: 0,
+      minFoldMs: 0,
+      orderLinks: links,
+    });
+    blicks.push(blick);
+    const html = await (await fetch(blick.url)).text();
     const row = html.slice(html.indexOf('data-id="ex-a"'));
     expect(row.slice(0, row.indexOf('</tr>'))).toContain(
       '<a class="blick-order-link" href="http://127.0.0.1:7894/#order/ord-a">주문 보기</a>',
@@ -95,6 +106,26 @@ describe('Blick과 컨덕터 browse의 양방향 링크', () => {
     const detail = await (await fetch(`http://127.0.0.1:${server.port}/api/detail/ord-a`)).text();
     expect(detail).toContain('href="http://127.0.0.1:7931/#s/ex-a"');
     expect(detail).not.toContain('#s/ex-free');
+  });
+
+  it('파일로 뽑은 두 화면은 상대 서버로 가는 링크를 싣지 않는다', () => {
+    // file://에서 누른 이동은 cross-site라 상대 서버가 403으로 막는다
+    const { stateDir, eventsDb } = fixture();
+    const links = conductorOrderLinks(7894, { stateDir, eventsDb })!;
+    const blickFile = buildBlickHtml({ dbPath: eventsDb, all: true, orderLinks: links } as never);
+    expect(blickFile).toContain('data-id="ex-a"');
+    expect(blickFile).not.toContain('class="blick-order-link"');
+    expect(blickFile).not.toContain('#order/ord-a');
+
+    const server = new ConductorWebServer({
+      stateDir,
+      eventsDb,
+      blickBase: 'http://127.0.0.1:7931/',
+      minFoldMs: 0,
+    });
+    const browseFile = server.snapshot();
+    expect(browseFile).toContain('<code>ex-a</code>');
+    expect(browseFile).not.toContain('127.0.0.1:7931');
   });
 
   it('상태 저장소가 없으면 링크 출처를 만들지 않고 저장소도 만들지 않는다', () => {
