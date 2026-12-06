@@ -207,6 +207,15 @@ export interface ClassifiedAC {
 
 export type TaskModel = 'haiku' | 'sonnet' | 'opus';
 
+/** dependsOn 항목 하나의 근거. 앞 태스크가 만든 것을 실제로 써야 할 때만 의존이다 */
+export interface DependencyEvidence {
+  /** dependsOn에 적은 앞 태스크 */
+  taskId: string;
+  /** 앞 태스크가 만들거나 바꾸는 것 중 이 태스크가 쓰는 것. 앞 태스크 files의 경로를 쓰고 심볼은 `경로#이름`으로 붙인다 */
+  uses: string[];
+  reason: string;
+}
+
 export interface AtomicTask {
   taskId: string;
   title: string;
@@ -215,6 +224,13 @@ export interface AtomicTask {
   isImplicit: boolean;
   estimatedComplexity: 'low' | 'medium' | 'high';
   dependsOn: string[];
+  /**
+   * 이 태스크가 만들거나 고칠 파일(레포 루트 기준). 파일을 안 바꾸는 태스크는 빈 배열이다.
+   * 옛 계획에는 없어서 optional이다. 없으면 의존 근거 검사가 그 의존을 건너뛴다.
+   */
+  files?: string[];
+  /** dependsOn 항목마다 하나씩 다는 근거. files와 같은 이유로 optional이다 */
+  dependencyEvidence?: DependencyEvidence[];
   /**
    * Legacy tier hint for Passthrough execution: haiku=frugal, sonnet=standard,
    * opus=frontier. Resolve through the connected host's tierModels before
