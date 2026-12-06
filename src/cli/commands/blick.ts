@@ -29,10 +29,12 @@ export function conductorOrderLinks(
   const stateDir = opts.stateDir ?? resolveStateDir(undefined, loadConfig().conductor, process.env);
   if (!existsSync(stateDir)) return undefined;
   const index = new SessionOrderIndex({ stateDir, eventsDb: opts.eventsDb ?? blickDbPath() });
+  // 서버가 요청마다 stamp()를 부르고 접을 때 resolver()를 부른다. 그 사이 스탬프를 다시 구하지 않게 들고 있는다
+  let seen: string | undefined;
   return {
-    stamp: () => index.stamp(),
+    stamp: () => (seen = index.stamp()),
     resolver: () => {
-      const lookup = index.lookup();
+      const lookup = index.lookup(seen);
       return (kind, id) => {
         const order = lookup(kind, id);
         return order

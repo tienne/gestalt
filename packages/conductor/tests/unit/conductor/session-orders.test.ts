@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecuteSession, InterviewSession, Spec } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
+import { BASE_FILE } from '#conductor/conductor/store.js';
 import {
   sessionOrderKey,
   sessionOrders,
@@ -37,7 +38,7 @@ function sessions(over: Partial<StageSessions> = {}): StageSessions {
 }
 
 describe('sessionOrders', () => {
-  it('워커가 뜬 뒤 그 워크트리에서 시작한 실행, 스펙, 인터뷰를 종류별 열쇠로 주문에 잇는다', () => {
+  it('워커가 뜬 뒤 그 워크트리에서 시작한 실행, 스펙, 인터뷰를 종류별 키로 주문에 잇는다', () => {
     const place = workerPlace(worker('ord-a', { id: 'wrk-a', startedAt: AT }), WT);
     const map = sessionOrders(
       sessions({
@@ -162,13 +163,62 @@ describe('SessionOrderIndex', () => {
 
   it('스탬프는 자료가 그대로면 같고 세션이 늘면 바뀌어 새 세션도 찾는다', () => {
     const { dir, db, wtA } = fixture();
-    const index = new SessionOrderIndex({ stateDir: dir, eventsDb: db });
+    const index = new SessionOrderIndex({ stateDir: dir, eventsDb: db, minRebuildMs: 0 });
     const first = index.stamp();
     expect(index.lookup()('execute', 'ex-new')).toBeUndefined();
     expect(index.stamp()).toBe(first);
     addExecute(db, 'ex-new', wtA);
     expect(index.stamp()).not.toBe(first);
     expect(index.lookup()('execute', 'ex-new')).toBe('ord-a');
+  });
+
+  it('events.db만 바뀌면 간격이 지날 때까지 스탬프와 맵을 그대로 두고 지나면 다시 만든다', () => {
+    const { dir, db, wtA } = fixture();
+    let now = 1_000;
+    const index = new SessionOrderIndex({
+      stateDir: dir,
+      eventsDb: db,
+      minRebuildMs: 5_000,
+      now: () => now,
+    });
+    const first = index.stamp();
+    index.lookup(first);
+    addExecute(db, 'ex-new', wtA);
+    now += 4_999;
+    expect(index.stamp()).toBe(first);
+    expect(index.lookup()('execute', 'ex-new')).toBeUndefined();
+    now += 1;
+    const next = index.stamp();
+    expect(next).not.toBe(first);
+    expect(index.lookup(next)('execute', 'ex-new')).toBe('ord-a');
+  });
+
+  it('조용하던 events.db가 바뀌면 간격을 기다리지 않고 바로 다시 만든다', () => {
+    const { dir, db, wtA } = fixture();
+    let now = 1_000;
+    const index = new SessionOrderIndex({
+      stateDir: dir,
+      eventsDb: db,
+      minRebuildMs: 5_000,
+      now: () => now,
+    });
+    const first = index.stamp();
+    now += 60_000;
+    expect(index.stamp()).toBe(first);
+    addExecute(db, 'ex-new', wtA);
+    expect(index.stamp()).not.toBe(first);
+    expect(index.lookup()('execute', 'ex-new')).toBe('ord-a');
+  });
+
+  it('db만 바뀐 재구성에서는 상태 저장소를 다시 되감지 않는다', () => {
+    const { dir, db, wtA } = fixture();
+    const index = new SessionOrderIndex({ stateDir: dir, eventsDb: db, minRebuildMs: 0 });
+    index.lookup();
+    const inner = index as unknown as { orders: { list: unknown } | null };
+    const list = inner.orders!.list;
+    addExecute(db, 'ex-new', wtA);
+    expect(index.lookup()('execute', 'ex-new')).toBe('ord-a');
+    expect(inner.orders!.list).toBe(list);
   });
 
   it('스탬프가 그대로면 맵을 다시 만들지 않는다', () => {
@@ -194,6 +244,21 @@ describe('SessionOrderIndex', () => {
     expect(existsSync(noState)).toBe(false);
     expect(existsSync(noDb)).toBe(false);
     expect(existsSync(`${noDb}-wal`)).toBe(false);
+  });
+
+  it('상태 저장소를 못 되감으면 빈 색인으로 두고 이유를 stderr에 남긴다', () => {
+    const { dir, db } = fixture();
+    writeFileSync(join(dir, BASE_FILE), '{');
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const lookup = new SessionOrderIndex({ stateDir: dir, eventsDb: db }).lookup();
+      expect(lookup('execute', 'ex-in')).toBeUndefined();
+      expect(err.mock.calls.map((c) => c.join(' ')).join('\n')).toContain(
+        '주문 보기 색인을 못 만들었어요',
+      );
+    } finally {
+      err.mockRestore();
+    }
   });
 
   it('찾기만 하고 상태 저장소 파일은 바꾸지 않는다', () => {
