@@ -56,7 +56,10 @@ export class SessionOrderIndex {
   private last: { storeKey: string; dbKey: string; stamp: string; at: number } | null = null;
   private orders: { storeKey: string; list: SessionOrderInput[] } | null = null;
   private retries = 0;
-  /** 연속으로 못 읽은 횟수. retries는 스탬프 해시에 들어가서 줄이지 않고 이건 성공하면 0으로 돌린다 */
+  /**
+   * 연속으로 못 읽은 횟수. lookup이 색인을 새로 만들 때 갱신하고 stamp가 재시도 간격(retryGap)을 정할 때 읽는다.
+   * retries는 스탬프 해시에 들어가서 줄이지 않고 이건 성공하면 0으로 돌린다
+   */
   private failStreak = 0;
 
   constructor(private readonly opts: SessionOrderOptions) {}
@@ -75,11 +78,14 @@ export class SessionOrderIndex {
     const last = this.last;
     const gap = this.opts.minRebuildMs ?? DEFAULT_MIN_REBUILD_MS;
     // 못 읽은 색인은 저장소와 db가 그대로여도 다시 읽는다. 스탬프가 바뀌어야 Blick이 다시 접고 lookup을 부른다.
-    // 다시 읽을 때마다 Blick이 events.db를 통째로 다시 접으니 연속 실패마다 간격을 두 배로 늘리고 16배에서 멈춘다
+    // 다시 읽을 때마다 Blick이 events.db를 통째로 다시 접으니 연속 실패마다 간격을 늘린다(retryGap).
+    // db가 바뀐 경우는 늘리지 않고 minRebuildMs를 따른다. Blick 스탬프 앞쪽이 같은 db를 봐서 어차피 다시 접고
+    // db 쪽 실패는 db가 바뀌는 게 회복 신호라 늦추면 '주문 보기' 칸도 그만큼 늦게 뜬다
     const cache = this.cache;
-    const retryGap = gap * Math.min(2 ** Math.max(this.failStreak - 1, 0), MAX_RETRY_FACTOR);
     const retry =
-      cache?.failed === true && cache.stamp === last?.stamp && gapPassed(cache.at, now, retryGap);
+      cache?.failed === true &&
+      cache.stamp === last?.stamp &&
+      gapPassed(cache.at, now, this.retryGap(gap));
     if (
       !retry &&
       last?.storeKey === storeKey &&
@@ -107,6 +113,11 @@ export class SessionOrderIndex {
     }
     const map = this.cache.map;
     return (kind, id) => map.get(sessionOrderKey(kind, id));
+  }
+
+  /** 실패 재시도 간격. failStreak가 1이면 gap 그대로, 2면 두 배, 3이면 네 배로 늘리고 16배에서 멈춘다 */
+  private retryGap(gap: number): number {
+    return gap * Math.min(2 ** Math.max(this.failStreak - 1, 0), MAX_RETRY_FACTOR);
   }
 
   private storeKey(): string {
