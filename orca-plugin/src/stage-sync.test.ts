@@ -374,7 +374,7 @@ test('표에 없는 상태나 종류, CI, 리뷰 판정이 든 캔버스는 그�
     ship({ ci: 'constructor' }),
     ship({ rounds: [{ round: 1, verdict: 'dismissed', comments: 0 }] }),
     ship({ rounds: [null] }),
-    // 빈 값은 null만 받는다. 칸이 없거나 빈 글자면 캔버스와 타임라인이 판정 전 수와 CI 모름 표시를 다르게 그린다
+    // 빈 값은 null만 받는다. 칸이 없거나 빈 글자면 타임라인과 폰 띠가 캔버스의 판정 전 라운드를 판정 난 수로 세고 CI 모름에서 data-unknown을 뺀다
     ship({ ci: undefined }),
     ship({ ci: '' }),
     ship({ rounds: [{ round: 1, comments: 0 }] }),
