@@ -360,19 +360,37 @@ test('받아 둔 단계는 상한을 넘으면 가장 오래 안 쓴 것부터 �
   assert.deepEqual(v.calls, ['/api/view?since=s1', '/api/stage/o0'])
 })
 
-test('표에 없는 상태나 종류가 든 캔버스는 그리지 않고 오류로 돌려준다', async () => {
+test('표에 없는 상태나 종류, CI, 리뷰 판정이 든 캔버스는 그리지 않고 오류로 돌려준다', async () => {
   const card = (extra: Record<string, unknown>) => ({ id: 'c', name: 'c', kind: 'skill', state: 'idle', active: false, x: 0, y: 0, ...extra })
-  for (const bad of [{ state: 'constructor' }, { state: 'paused' }, { kind: 'script' }, { x: 'left' }, { order: { id: 'o', href: '#', steps: [{ name: 's', state: '__proto__' }] } }]) {
+  const ship = (extra: Record<string, unknown>) => ({ kind: 'ship', ship: { rounds: null, ci: null, ...extra } })
+  for (const bad of [
+    { state: 'constructor' },
+    { state: 'paused' },
+    { kind: 'script' },
+    { kind: 'toString' },
+    { x: 'left' },
+    { order: { id: 'o', href: '#', steps: [{ name: 's', state: '__proto__' }] } },
+    ship({ ci: 'skipped' }),
+    ship({ ci: 'constructor' }),
+    ship({ rounds: [{ round: 1, verdict: 'dismissed', comments: 0 }] }),
+    ship({ rounds: [null] })
+  ]) {
     const { v, sync } = setup()
     v.state.canvases['a'] = { cards: [card(bad)], edges: [], width: 1, height: 1 } as unknown as StageCanvas
     const out = await sync.stages({ a: null })
     assert.ok(out['a'] && 'error' in out['a'], JSON.stringify(bad))
     assert.match(out['a'].error, /단계 캔버스 응답 꼴이 달라요/)
   }
-  const { v, sync } = setup()
-  v.state.canvases['a'] = { cards: [card({})], edges: [{ from: 'c', to: 'c' }], width: 1, height: 1 } as unknown as StageCanvas
-  const ok = await sync.stages({ a: null })
-  assert.ok(ok['a'] && 'canvas' in ok['a'])
+  for (const good of [
+    {},
+    ship({}),
+    ship({ ci: 'passed', rounds: [{ round: 1, verdict: null, comments: 0 }, { round: 2, verdict: 'request_changes', comments: 3 }] })
+  ]) {
+    const { v, sync } = setup()
+    v.state.canvases['a'] = { cards: [card(good)], edges: [{ from: 'c', to: 'c' }], width: 1, height: 1 } as unknown as StageCanvas
+    const ok = await sync.stages({ a: null })
+    assert.ok(ok['a'] && 'canvas' in ok['a'], JSON.stringify(good))
+  }
 })
 
 /** 127.0.0.1에 잠깐 띄우는 서버. body를 한 번에 보내도 받는 쪽은 여러 조각으로 나눠 받는다 */

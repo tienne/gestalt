@@ -4,7 +4,7 @@
 // 갱신은 browse 화면과 같다. 스탬프가 같으면 뷰어가 204를 주고 바뀌었으면 상세 해시 표를 받아 해시가 바뀐 주문만 다시 받는다
 import { request } from 'node:http'
 import { STAGE_MAX_ORDERS, stageErrorHash, type StageResult, type StageSyncOrder } from './protocol'
-import { ROLE_BY_STATE, type StageCanvas } from './stage-canvas'
+import { ROLE_BY_STATE, type CiState, type ShipVerdict, type StageCanvas, type StageKind } from './stage-canvas'
 
 /** 뷰어 한 번 묻기에 기다리는 시간. 연결부터 응답을 다 받을 때까지의 시한이고 넘기면 그번에는 못 받은 것으로 친다 */
 export const STAGE_FETCH_MS = 3000
@@ -87,9 +87,19 @@ const failed = (error: string): StageResult => ({ hash: stageErrorHash(error), e
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
-const isState = (v: unknown) => typeof v === 'string' && Object.hasOwn(ROLE_BY_STATE, v)
+const isKey = (table: object, v: unknown) => typeof v === 'string' && Object.hasOwn(table, v)
+const isState = (v: unknown) => isKey(ROLE_BY_STATE, v)
 const optional = (v: unknown, ok: (o: Record<string, unknown>) => boolean) => v === undefined || (isObj(v) && ok(v))
-const STAGE_KINDS: ReadonlySet<unknown> = new Set(['interview', 'spec', 'execute', 'ship', 'skill', 'order'])
+// 렌더러(stage-canvas.ts)가 표에서 꺼내는 값의 목록. 표 자체는 복사본이라 export를 더하지 않고 그 타입으로 Record를 적는다.
+// 복사본의 타입에 값이 늘거나 줄면 tsc가 여기서 멈춘다
+const STAGE_KINDS: Record<StageKind, true> = { interview: true, spec: true, execute: true, ship: true, skill: true, order: true }
+const CI_STATES: Record<CiState, true> = { passed: true, failed: true, pending: true, none: true }
+const VERDICTS: Record<ShipVerdict, true> = { approve: true, request_changes: true, comment: true }
+
+/** CI와 리뷰 판정은 비어 있으면 렌더러가 '모름'과 '판정 전'으로 그리고 값이 있으면 표에서 꺼낸다 */
+const isShip = (s: Record<string, unknown>) =>
+  (!s['ci'] || isKey(CI_STATES, s['ci'])) &&
+  (s['rounds'] === null || (Array.isArray(s['rounds']) && s['rounds'].every((r) => isObj(r) && (!r['verdict'] || isKey(VERDICTS, r['verdict'])))))
 
 /** 렌더러가 표에서 값을 찾거나 배열로 다루는 칸만 본다. 글자 칸은 렌더러가 이스케이프한다 */
 function isCard(v: unknown): boolean {
@@ -98,13 +108,13 @@ function isCard(v: unknown): boolean {
     typeof v['id'] === 'string' &&
     typeof v['name'] === 'string' &&
     isState(v['state']) &&
-    STAGE_KINDS.has(v['kind']) &&
+    isKey(STAGE_KINDS, v['kind']) &&
     isNum(v['x']) &&
     isNum(v['y']) &&
     typeof v['active'] === 'boolean' &&
     optional(v['qa'], (q) => q['items'] === null || Array.isArray(q['items'])) &&
     optional(v['execute'], () => true) &&
-    optional(v['ship'], (s) => s['rounds'] === null || Array.isArray(s['rounds'])) &&
+    optional(v['ship'], isShip) &&
     optional(
       v['order'],
       (o) =>
