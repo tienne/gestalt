@@ -419,6 +419,10 @@ Rules:
 - correctionSuggestions: actionable items to bring the task back in alignment`;
 }
 
+function isNoCodeChange(result: TaskExecutionResult): boolean {
+  return result.noCodeChange === true && result.artifacts.length === 0;
+}
+
 export function buildContextualEvaluationPrompt(
   spec: Spec,
   classifiedACs: ClassifiedAC[],
@@ -447,9 +451,14 @@ export function buildContextualEvaluationPrompt(
 
   const resultSummary = taskResults
     .map(
-      (r) => `  ${r.taskId}: [${r.status}] ${r.output}\n    artifacts: [${r.artifacts.join(', ')}]`,
+      (r) =>
+        `  ${r.taskId}: [${r.status}] ${r.output}\n    artifacts: [${r.artifacts.join(', ')}]${isNoCodeChange(r) ? ' (noCodeChange)' : ''}`,
     )
     .join('\n');
+  // PR 여러 개로 나눈 계획은 코디네이터가 PR 브랜치의 결과를 파일 목록 없이 대신 제출한다
+  const noCodeChangeNote = taskResults.some(isNoCodeChange)
+    ? `\nTasks marked (noCodeChange) list no files. When such a task's output points to a pull request or branch, check the current code for that change instead of treating the empty list as missing work.\n`
+    : '';
 
   const structuralSummary = structuralResult.commands
     .map((c) => `  ${c.name}: ${c.exitCode === 0 ? 'PASS' : `FAIL (exit ${c.exitCode})`}`)
@@ -467,7 +476,7 @@ ${acList}
 
 **Completed Task Results**:
 ${resultSummary}
-
+${noCodeChangeNote}
 Verify each AC against the task results and assess goal alignment. Respond with ONLY a JSON object:
 {
   "verifications": [
