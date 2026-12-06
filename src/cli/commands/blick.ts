@@ -72,19 +72,11 @@ export async function serveBlick(opts: BlickCommandOptions): Promise<BlickServer
 /** `gestalt blick` — 실행 흐름 뷰어. events.db를 읽기만 한다 */
 export async function blickCommand(opts: BlickCommandOptions): Promise<void> {
   if (opts.out) {
-    let orderLinks: OrderLinkSource | undefined;
-    try {
-      orderLinks = linksOf(opts);
-    } catch (e) {
-      console.error(`blick 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
-      process.exitCode = 1;
-      return;
-    }
+    // 파일에는 '주문 보기' 링크를 싣지 않아서 컨덕터 포트가 쓰일 자리가 없다
+    if (opts.conductorPort !== undefined)
+      console.error('--out에는 --conductor-port를 쓰지 않아요. 무시하고 파일만 뽑아요.');
     const out = resolve(opts.out);
-    const html = buildBlickHtml({
-      ...(opts.all ? { all: true } : {}),
-      ...(orderLinks ? { orderLinks } : {}),
-    });
+    const html = buildBlickHtml(opts.all ? { all: true } : {});
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, html, 'utf8');
     console.log(out);

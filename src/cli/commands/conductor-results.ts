@@ -547,16 +547,15 @@ export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoun
   };
 }
 
-function browseServer(opts: BrowseOptions): ConductorWebServer {
+function browseServer(opts: BrowseOptions, blickBase?: string): ConductorWebServer {
   const all = loadConfig();
   const config = all.conductor;
-  const blickPort = portOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
   return new ConductorWebServer({
     stateDir: resolveStateDir(opts.stateDir, config, processScope().env),
     repoPaths: config.repoPaths,
     eventsDb: all.dbPath,
     reviewRounds: localPrReviewRounds(Object.values(config.repoPaths)),
-    blickBase: `http://127.0.0.1:${blickPort}/`,
+    ...(blickBase ? { blickBase } : {}),
   });
 }
 
@@ -566,7 +565,8 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
   let server: ConductorWebServer;
   try {
     const requested = portOf('--port', opts.port);
-    server = browseServer(opts);
+    const blickPort = portOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
+    server = browseServer(opts, `http://127.0.0.1:${blickPort}/`);
     port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
     await server.start(port);
   } catch (e) {
@@ -586,6 +586,9 @@ function browseOut(opts: BrowseOptions, file: string): void {
   // stdout에는 뽑은 경로 한 줄만 남긴다. 부르는 쪽이 그 줄을 받아 쓴다
   if (opts.port !== undefined)
     console.error('--out에는 --port를 쓰지 않아요. 무시하고 파일만 뽑아요.');
+  // 파일에는 실행 카드의 Blick 링크를 싣지 않아서 Blick 포트가 쓰일 자리가 없다
+  if (opts.blickPort !== undefined)
+    console.error('--out에는 --blick-port를 쓰지 않아요. 무시하고 파일만 뽑아요.');
   try {
     const out = resolve(file);
     const html = browseServer(opts).snapshot();
