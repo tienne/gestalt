@@ -20,9 +20,10 @@ const DETAIL_PATH = '/api/detail/';
 const TEXT = 'text/plain; charset=utf-8';
 
 /**
- * 포트가 다른 컨덕터 browse의 링크를 눌러 첫 화면을 여는 최상위 이동. 읽기 전용 페이지라 열기만으로는 아무것도 안 바뀌고
- * frame-ancestors로 감싸기도 막혀 있다. 목록 갱신과 상세 조각, fetch로 오는 요청은 그대로 막는다.
- * 주소의 해시는 서버에 안 와서 세션 상세로 가는 이동도 경로가 `/` 하나다
+ * 포트가 다른 컨덕터 browse의 링크를 눌러 Blick 첫 화면을 통째로 여는 이동인지 본다. 읽기 전용 페이지라 열기만으로는
+ * 아무것도 안 바뀌고 frame-ancestors로 감싸기도 막혀 있다. 목록 갱신과 상세 조각, fetch로 오는 요청은 그대로 막는다.
+ * 주소의 해시는 서버에 안 와서 세션 상세로 가는 이동도 경로가 `/` 하나다.
+ * 컨덕터 browse 서버에 같은 판정이 있고 루트 tests/unit/conductor/cross-port-navigation.test.ts가 둘을 대조한다
  */
 export function crossPortNavigation(req: IncomingMessage): boolean {
   return (
