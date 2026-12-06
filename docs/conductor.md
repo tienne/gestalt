@@ -711,7 +711,7 @@ refs 분류(없는 파일, 허용 범위 밖)와 관련 파일 목록도 상태 
 
 - 127.0.0.1에만 붙는다.
 - `Host` 헤더가 `127.0.0.1`이나 `localhost`가 아니면 403을 낸다.
-- `Sec-Fetch-Site`는 `same-origin`과 `none`, 헤더 없음만 받는다. `same-site`와 `cross-site`는 403이다. 예외는 Blick의 '주문 보기' 링크로 첫 화면을 여는 이동 하나다. Blick과 같은 조건(경로가 정확히 `/`인 GET, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`)일 때만 `same-site`를 받고 목록 갱신과 상세 조각, refs 본문은 `same-site`면 그대로 403이다. browse를 localhost로 열면 Blick으로 가는 127.0.0.1 링크가 `cross-site`로 막히니 127.0.0.1 주소로 연다.
+- `Sec-Fetch-Site`는 `same-origin`과 `none`, 헤더 없음만 받는다. `same-site`와 `cross-site`는 403이다. 예외는 Blick의 '주문 보기' 링크로 첫 화면을 여는 이동 하나다. Blick과 같은 조건(경로가 정확히 `/`인 GET, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`)일 때만 `same-site`를 받고 목록 갱신과 상세 조각, refs 본문은 `same-site`면 그대로 403이다. browse를 localhost로 열어도 Blick 링크의 호스트가 연 페이지를 따라가서 그대로 열린다([Blick 서버 보안](./blick.md#서버-보안)).
 - GET이 아니면(HEAD 포함) 405와 `Allow: GET`을 낸다.
 - 모든 응답에 `Cache-Control: no-store`와 `Content-Security-Policy: frame-ancestors 'none'`을 붙인다. 204와 오류 응답도 같다. `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`도 함께 붙인다.
 - 상세 조각은 `text/plain`으로 낸다. 주소창으로 바로 열어도 페이지 CSP가 없는 HTML로 렌더되지 않는다.

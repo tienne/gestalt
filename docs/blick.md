@@ -127,7 +127,7 @@ events.db에는 Edit이나 Bash 같은 호스트 도구 호출이 남지 않는�
 - `Host` 헤더가 `127.0.0.1`이나 `localhost`가 아니면 403을 낸다. DNS 리바인딩으로 남의 이름을 달고 들어오는 요청을 막는다.
 - `Sec-Fetch-Site`는 `same-origin`과 `none`, 헤더 없음만 받는다. `cross-site`는 403이다. 같은 사이트의 다른 포트에서 띄운 페이지도 막으려고 `same-site`도 403으로 막는다.
 - `same-site`에서 받는 건 컨덕터 browse의 실행 카드 링크로 첫 화면을 여는 이동 하나다. 경로가 정확히 `/`인 GET이고 `Sec-Fetch-Mode: navigate`와 `Sec-Fetch-Dest: document`가 함께 와야 한다. 주소의 해시는 서버로 오지 않아서 세션 상세로 가는 링크도 경로가 `/`다. 목록 갱신과 상세 조각, 쿼리가 붙은 주소, fetch나 iframe으로 오는 `same-site` 요청은 그대로 403이다. 읽기 전용 페이지라 열기만으로는 아무것도 바뀌지 않고 아래 `frame-ancestors 'none'`으로 감싸기도 막혀 있다.
-- 두 서버는 서로 127.0.0.1 주소로 링크를 건다. 한쪽을 localhost로 열면 127.0.0.1과 다른 사이트라 링크를 눌러도 `cross-site`로 막힌다. 두 화면 다 CLI가 찍은 127.0.0.1 주소로 연다.
+- 두 서버가 서로 거는 링크는 CLI가 127.0.0.1 주소로 만든다. localhost로 연 화면에서 이 링크를 그대로 누르면 다른 사이트라 `cross-site`로 막힌다. 그래서 두 화면은 링크를 누르기 직전(마우스를 올리거나 초점이 오거나 누를 때)에 링크 호스트를 지금 연 페이지의 호스트로 바꾼다. 127.0.0.1과 localhost 사이만 바꾸고 포트와 경로, 해시는 그대로 둔다. 호스트가 같아지면 같은 사이트의 다른 포트라 위 예외로 열린다. 파일로 연 화면은 호스트가 없어 링크를 그대로 둔다.
 - GET이 아니면(HEAD 포함) 405와 `Allow: GET`을 낸다.
 - 응답에는 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy: frame-ancestors 'none'`을 붙인다. 204도 같다. 다른 페이지가 iframe으로 감싸거나 교차 출처로 읽어 가는 걸 막는다.
 - 인증은 없다. 같은 머신의 다른 사용자도 인증 없이 이 포트에 닿는다.
