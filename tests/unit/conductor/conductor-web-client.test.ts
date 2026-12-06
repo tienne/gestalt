@@ -531,15 +531,37 @@ describe('browse 파일', () => {
     ref.dispatchEvent(new window.Event('toggle'));
     await settle();
     expect(ref.querySelector('.body')!.textContent).toBe(OFFLINE);
+    expect(ref.querySelector('.body [role="status"]')).not.toBeNull();
     window.location.hash = '#order/ord-done/work';
     await settle();
     expect($('#main .work-box').textContent).toBe(OFFLINE);
+    expect($('#main .work-box [role="status"]').textContent).toBe(OFFLINE);
     window.location.hash = '#search/needle';
     await settle();
-    expect($('#main p').textContent).toBe(OFFLINE);
+    expect($('#main p[role="status"]').textContent).toBe(OFFLINE);
     window.location.hash = '#unlinked';
     await settle();
-    expect($('#main p').textContent).toBe(OFFLINE);
+    expect($('#main p[role="status"]').textContent).toBe(OFFLINE);
+    expect(asked).toEqual([]);
+  });
+
+  it('관련 파일 본문도 안내만 띄운다', async () => {
+    // 관련 파일은 이름에 든 16진수 주문 id로만 묶여서 위 store()의 주문으로는 안 생긴다
+    const id = 'ord-0000abcd';
+    const { dir } = seed(
+      [{ order: { id, status: 'done', title: '관련 파일 주문', updatedAt: day(2) } }],
+      tempStateDir(),
+    );
+    put(join(dir, 'notes', `${id}-extra.md`), '# 덧붙임');
+    const { window, asked, $ } = open(snapshot(dir));
+    window.location.hash = `#order/${id}`;
+    await settle();
+    const card = $<HTMLDetailsElement>('#main details[data-keep^="file-"]');
+    card.open = true;
+    card.dispatchEvent(new window.Event('toggle'));
+    await settle();
+    expect(card.querySelector('.body')!.textContent).toBe(OFFLINE);
+    expect(card.querySelector('.body [role="status"]')).not.toBeNull();
     expect(asked).toEqual([]);
   });
 
