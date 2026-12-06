@@ -631,7 +631,7 @@ ges_execute({
 })
 ```
 
-구조 검사 명령은 계획을 세운 체크아웃(`start`의 `codeGraphRepoRoot`, 없으면 `cwd`)의 package.json으로 만든다. 그 디렉토리가 지워졌으면 첫 호출에 `cwd`를 실어야 하고 `cwd`의 origin이 계획의 대상 레포와 다르면 거절한다. 코드 그래프가 있으면 test 명령을 바뀐 파일에 걸린 테스트로 좁힌다. 바뀐 파일은 `execute_start` 때 HEAD부터 지금 HEAD까지와 직전 커밋, 작업 트리에서 모은다. 그래서 PR 여러 개를 머지한 뒤 기본 브랜치를 받아 평가해도 앞서 머지된 PR이 빠지지 않는다. 절차는 execute 스킬의 [미룬 evaluate 이어 받기](../plugin/skills/execute/SKILL.md#미룬-evaluate-이어-받기)에 있다.
+구조 검사 명령은 `start`에 `codeGraphRepoRoot`를 줬으면 그 체크아웃의 package.json으로, 안 줬으면 evaluate의 `cwd`(그것도 없으면 서버 프로세스의 cwd)로 만든다. 기록된 체크아웃이 지워졌으면 첫 호출에 `cwd`를 실어야 한다. 안 실으면 `nextStep`과 함께 거절된다. 계획한 레포의 origin이 GitHub이면 `cwd`의 origin도 같은 레포인지 맞춰 보고 다르면 거절한다. GitHub이 아니면 맞춰 볼 기록이 없어 로그만 남기고 `cwd`를 쓴다. 기록된 체크아웃이 남아 있고 그 자리에 코드 그래프가 있으면 test 명령을 바뀐 파일에 걸린 테스트로 좁힌다. 바뀐 파일은 `execute_start` 때 HEAD부터 지금 HEAD까지와 직전 커밋, 작업 트리에서 모은다. 그래서 PR 여러 개를 머지한 뒤 기본 브랜치를 받아 평가해도 앞서 머지된 PR이 빠지지 않는다. 절차는 execute 스킬의 [미룬 evaluate 이어 받기](../plugin/skills/execute/SKILL.md#미룬-evaluate-이어-받기)에 있다.
 
 `noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
 
