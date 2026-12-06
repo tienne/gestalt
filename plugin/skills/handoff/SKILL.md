@@ -137,7 +137,7 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 orca orchestration worker-start --spec "<지시서 경로를 읽고 시작>" --worktree new-child --agent claude --model <별칭|전체ID> --effort <low|medium|high|xhigh> --json
 ```
 
-   PR 여러 개를 맡길 때는 `--base-branch`로 워크트리를 딸 브랜치를 고른다. 의존이 없거나 의존한 PR이 이미 머지된 PR은 기본 브랜치를, 아직 머지 안 된 PR 하나에 의존하는 PR은 그 PR의 브랜치를 준다. 둘 이상에 의존하면 사용자가 정한 브랜치를 준다. 이 플래그는 `worker-start --help`에서 확인했고 base를 바꿔 띄워보지는 않았다. 띄운 뒤 `orca worktree show --worktree <선택자> --json`의 `result.worktree.baseRef`가 준 브랜치를 가리키는지 본다. 다르면 사용자에게 알린다.
+   PR 여러 개를 맡길 때는 `--base-branch`로 워크트리를 딸 브랜치를 고른다. 의존이 없는 PR은 기본 브랜치를 준다. 의존한 PR이 이미 머지됐을 때도 기본 브랜치를 준다. 아직 머지되지 않은 PR 하나에 의존하면 그 PR의 브랜치를 준다. 둘 이상에 의존하면 사용자가 정한 브랜치를 준다. 이 플래그는 `worker-start --help`에서 확인했고 base를 바꿔 띄워보지는 않았다. 띄운 뒤 `orca worktree show --worktree <선택자> --json`의 `result.worktree.baseRef`가 준 브랜치를 가리키는지 본다. 다르면 사용자에게 알린다.
 
 3. 접수증의 `result.launch.requested`와 `result.launch.effective`를 비교한다. 같으면 model과 effort가 먹힌 것이다. 다르면 완료 보고에 그대로 적는다.
 4. 워커가 끝나면 `worker_done` 메시지가 Run 메일함에 온다. `orca orchestration check --run <id>`로 읽는다.
@@ -210,7 +210,7 @@ Agent { subagent_type: "general-purpose", model: "<표에서 고른 tier의 모�
 - 정리한 워크트리와 남은 Run
 - 값이 먹혔다는 근거: 감독형은 접수증, full handoff 우회는 터미널 머리글
 - 원격으로 보냈다면 서버 이름, 원격 레포 선택자, 원격 워크트리 경로와 정리 여부, 워커가 보고한 기준 커밋
-- PR 여러 개를 맡겼다면 PR마다 base 브랜치와 근거가 된 의존(의존 없음, 이미 머지됨, 사용자가 정함도 그대로 적는다), 인계 문서 경로
+- PR 여러 개를 맡겼다면 PR마다 base 브랜치와 근거가 된 의존, 인계 문서 경로. 의존이 없었거나 이미 머지됐거나 사용자가 정했다면 그것도 그대로 적는다
 
 ## Do-NOT
 
