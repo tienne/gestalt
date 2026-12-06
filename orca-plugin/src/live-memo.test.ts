@@ -68,3 +68,32 @@ test('호스트에 동시에 보내는 읽기는 상한을 넘지 않고 줄 선
   assert.deepEqual(await all, ids)
   assert.equal(peak, 2)
 })
+
+test('실패한 읽기도 자리를 넘겨 줄 선 읽기가 이어서 돈다', async () => {
+  const started: string[] = []
+  const gates: Array<{ ok: () => void; fail: (e: Error) => void }> = []
+  const memo = new LiveMemo<string>({
+    limit: 1,
+    read: (id) => {
+      started.push(id)
+      return new Promise<string>((resolve, reject) => gates.push({ ok: () => resolve(id), fail: reject }))
+    }
+  })
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  const a = memo.get('a')
+  const b = memo.get('b')
+  await tick()
+  assert.deepEqual(started, ['a'])
+  gates.shift()!.fail(new Error('호스트가 안 받아요'))
+  await assert.rejects(a, /호스트가 안 받아요/)
+  // 자리가 새면 b가 시작하지 않는다. 기다리지 않고 시작한 id로 바로 가린다
+  await tick()
+  assert.deepEqual(started, ['a', 'b'])
+  gates.shift()!.ok()
+  assert.equal(await b, 'b')
+  const c = memo.get('c')
+  await tick()
+  assert.deepEqual(started, ['a', 'b', 'c'])
+  gates.shift()!.ok()
+  assert.equal(await c, 'c')
+})
