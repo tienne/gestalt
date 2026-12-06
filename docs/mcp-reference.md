@@ -430,6 +430,50 @@ ges_execute({
 
 4개 원리(`figure_ground` → `closure` → `proximity` → `continuity`) 각각에 대해 반복 호출한다.
 
+closure의 태스크에는 의존 근거를 단다. `files`는 그 태스크가 만들거나 고칠 파일이고 파일을 안 바꾸면 `[]`다. `dependencyEvidence`는 `dependsOn` 항목마다 하나씩 달고 `uses`에 앞 태스크 `files` 중 쓰는 경로를 적는다. 둘 다 optional이라 없는 옛 계획도 그대로 받는다.
+
+```javascript
+stepResult: {
+  principle: "closure",
+  atomicTasks: [
+    { taskId: "task-0", dependsOn: [], files: ["src/auth/types.ts"], "...": "..." },
+    {
+      taskId: "task-1",
+      dependsOn: ["task-0"],
+      files: ["src/auth/google.ts"],
+      dependencyEvidence: [
+        { taskId: "task-0", uses: ["src/auth/types.ts#AuthConfig"], reason: "google.ts imports AuthConfig" }
+      ],
+      "...": "..."
+    }
+  ]
+}
+```
+
+closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 수 있다. 경고가 없으면 필드가 없다.
+
+```json
+{
+  "status": "planning",
+  "dependencyWarnings": [
+    {
+      "kind": "unsupported_dependency",
+      "taskId": "task-1",
+      "dependsOn": "task-0",
+      "message": "task-1의 의존 task-0에는 겹치는 파일도, 앞 태스크가 만든 것을 쓴다는 근거도 없어요. ..."
+    }
+  ],
+  "hint": "다음 단계: ... dependencyWarnings를 보고 고칠 의존이 있으면 stepResult.principle을 closure로 두고 plan_step을 다시 내세요. ..."
+}
+```
+
+| `kind` | 조건 | 함께 오는 필드 |
+| --- | --- | --- |
+| `linear_plan` | 태스크 8개 이상이고 크리티컬 패스가 전체의 80%를 넘는다 | `criticalPath`, `totalTasks` |
+| `unsupported_dependency` | 두 태스크가 다 `files`를 밝혔는데 겹치는 파일이 없고 `uses`도 앞 태스크 파일을 가리키지 않는다. 코드 그래프가 있으면 앞 태스크 파일의 영향 범위도 본다 | `taskId`, `dependsOn` |
+
+경고는 계획을 막지 않는다. 고칠 의존이 있으면 proximity나 continuity를 낸 뒤에도 `principle: "closure"`로 `plan_step`을 다시 낸다. 새 closure가 검증을 통과하면 서버가 세션을 figure_ground와 새 closure만 남기고 되감는다(이벤트 reason `caller_resubmitted_closure`). 그 뒤 proximity와 continuity를 다시 낸다.
+
 ### 컨덕터용 플래닝
 
 `prepare_conductor`에 `spec`, `sessionId`, `planId` 중 하나를 준다. 계획이 아직 없으면 응답의 `nextAction`부터 공식 플래닝을 진행한다. 이미 계획이 확정됐거나 `plan_complete`에 `conductor: true`를 붙여 확정하면 `ready_for_conductor`와 Spec, 계획, 실행 세션 ID를 받는다. 실제 접수는 [컨덕터의 일반 주문 경로](conductor.md#인터뷰-스펙-실행에서-계획-넘기기)로 요청한다.
@@ -450,6 +494,8 @@ ges_execute({
   "nextStep": "Call execute_start to begin task execution. Tasks will run in topological order — critical path has 7 tasks."
 }
 ```
+
+남은 의존 경고가 있으면 응답에 `dependencyWarnings`가 같은 모양으로 실리고 계획은 그대로 확정된다. `plan_complete` 뒤에는 closure를 다시 낼 수 없으므로 경고를 사용자에게 보여주고 `execute_start`로 넘어간다.
 
 ### `execute_start` — Response
 
