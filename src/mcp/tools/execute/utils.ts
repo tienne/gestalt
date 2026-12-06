@@ -1,7 +1,10 @@
 import { PlanRepositoryError } from '#core/core/errors.js';
+import { log } from '#core/core/log.js';
 import { getConsistencyHint } from '#core/gestalt/surface-labels.js';
+import { deleteActiveSession, readActiveSession } from '#engine/execute/rule-writer.js';
 import { resolveSessionId, type SessionRef } from '../../session-selector.js';
 import type { ExecuteInput } from '../../schemas.js';
+import type { IHostAdapter } from '../../host-adapter.js';
 
 // ─── Response Slim Helpers ─────────────────────────────────────────────────
 // systemPrompt is static per session (same agent persona every call).
@@ -90,6 +93,21 @@ export function resolveExecuteSessionInput(
   if (!resolved.ok) return { ok: false, error: resolved.error };
 
   return { ok: true, input: { ...input, sessionId: resolved.sessionId } };
+}
+
+/**
+ * 세션이 끝날 때 cwd의 활성 세션 기록과 호스트 규칙 파일을 지운다.
+ * 평가를 PR 머지 뒤로 미루면 그 사이 같은 자리에서 다른 실행이 시작될 수 있다. 기록이 다른 세션을
+ * 가리키면 그 세션 것이라 남겨 둔다. 기록이 없거나 이 세션을 가리키면 지운다.
+ */
+export function releaseActiveSession(adapter: IHostAdapter, cwd: string, sessionId: string): void {
+  const active = readActiveSession(cwd);
+  if (active && active.sessionId !== sessionId) {
+    log(`[execute] kept active session ${active.sessionId} at ${cwd}; ${sessionId} finished`);
+    return;
+  }
+  void adapter.clearActiveContext();
+  deleteActiveSession(cwd);
 }
 
 /**

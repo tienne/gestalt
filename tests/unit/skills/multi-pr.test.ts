@@ -6,6 +6,8 @@ const SHARED = 'plugin/skills/_shared/multi-pr.md';
 const SPEC = 'plugin/skills/spec/SKILL.md';
 const HANDOFF = 'plugin/skills/handoff/SKILL.md';
 const DISPATCH = 'plugin/skills/dispatch/SKILL.md';
+const EXECUTE = 'plugin/skills/execute/SKILL.md';
+const DEFERRED_LINK = '../execute/SKILL.md#미룬-evaluate-이어-받기';
 
 function read(path: string): string {
   return readFileSync(resolve(path), 'utf-8');
@@ -17,6 +19,16 @@ function section(raw: string, heading: string): string {
   expect(start, heading).toBeGreaterThanOrEqual(0);
   const next = raw.indexOf('\n## ', start + 3);
   return next === -1 ? raw.slice(start) : raw.slice(start, next);
+}
+
+/** `### <제목>` 소절 하나를 다음 `### `나 `## `, 구분선 앞까지 자른다 */
+function subsection(raw: string, heading: string): string {
+  const start = raw.indexOf(`### ${heading}`);
+  expect(start, heading).toBeGreaterThanOrEqual(0);
+  const ends = ['\n### ', '\n## ', '\n---']
+    .map((marker) => raw.indexOf(marker, start + 4))
+    .filter((i) => i !== -1);
+  return raw.slice(start, ends.length > 0 ? Math.min(...ends) : undefined);
 }
 
 /** 마크다운 상대 링크를 문서 위치 기준 절대 경로로 푼다. 외부 링크와 앵커만 있는 링크는 뺀다 */
@@ -41,9 +53,9 @@ describe('PR 여러 개로 나뉘는 일', () => {
     }
   });
 
-  it('공용 문서가 1~4절을 모두 갖는다', () => {
+  it('공용 문서가 1~5절을 모두 갖는다', () => {
     const raw = read(SHARED);
-    for (const heading of ['1. ', '2. ', '3. ', '4. ']) {
+    for (const heading of ['1. ', '2. ', '3. ', '4. ', '5. ']) {
       section(raw, heading);
     }
   });
@@ -129,6 +141,80 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(section(raw, '5단계')).toContain('PR 묶음을 다 제출했으면 evaluate로 넘기지 않고');
     expect(section(raw, '에러 처리')).toContain('evaluate는 PR이 다 머지된 뒤에 돌린다');
     expect(section(raw, '완료 보고')).toContain('evaluate를 미뤘다는 사실');
+  });
+
+  it('dispatch가 미룬 evaluate를 기록으로 남기고 이어 받는 절차로 보낸다', () => {
+    const raw = read(DISPATCH);
+    const route = section(raw, '2단계');
+    expect(route).toContain(DEFERRED_LINK);
+    expect(route).toContain('`evaluate-deferred.md`');
+    expect(route).toContain('실행 세션 UUID와 PR 목록');
+    expect(section(raw, '5단계')).toContain('미룬 기록을 남기고');
+    expect(section(raw, '에러 처리')).toContain(DEFERRED_LINK);
+    expect(section(raw, '완료 보고')).toContain('미룬 기록 경로, 실행 세션 UUID');
+  });
+
+  it('handoff가 PR 묶음 워커에 evaluate를 맡기지 않고 미룬 기록을 보고한다', () => {
+    const raw = read(HANDOFF);
+    const multi = subsection(raw, 'PR 여러 개로 나뉘는 일');
+    expect(multi).toContain('워커는 evaluate를 부르지 않는다');
+    expect(multi).toContain(DEFERRED_LINK);
+    expect(section(raw, '완료 보고')).toContain('미룬 evaluate 기록 경로');
+  });
+
+  it('공용 문서 5절이 미룬 evaluate 기록의 자리와 적을 것을 정한다', () => {
+    const body = section(read(SHARED), '5. 미룬 evaluate 기록');
+    expect(body).toContain('`evaluate-deferred.md`');
+    for (const item of [
+      '실행 세션 UUID',
+      '코디네이터 워크트리 경로',
+      '기본 브랜치 이름',
+      'PR마다 URL과 브랜치',
+    ]) {
+      expect(body, item).toContain(item);
+    }
+    expect(body).toContain('같은 파일에 PR을 덧붙인다');
+    expect(body).toContain(DEFERRED_LINK);
+  });
+
+  it('execute가 미룬 evaluate를 이어 받는 절차를 둔다', () => {
+    const raw = read(EXECUTE);
+    expect(section(raw, 'Full Pipeline')).toContain('(#미룬-evaluate-이어-받기)');
+    const body = subsection(raw, '미룬 evaluate 이어 받기');
+    // 진입 조건: UUID로 부르고 상태와 제출 개수를 본다
+    expect(body).toContain('`active`나 `latest`로 부르지 않는다');
+    expect(body).toContain('`totalTasks`와 같아야 이어 받는다');
+    // Evolve로 새 PR을 기다리는 세션도 같은 자리에서 이어 받는다
+    expect(body).toContain('| `true` | `fix` |');
+    expect(body).toContain('| `false` | `fix` |');
+    expect(body).toContain('| `true` | `re_executing` |');
+    expect(body).toContain('status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다');
+    // 표 밖 조합에서는 멈춘다. 표 뒤에 빈 줄이 있어야 다음 불릿이 표 행으로 안 읽힌다
+    expect(body).toMatch(/\| 그 밖의 조합 \|[^\n]*보고하고 멈춘다 \|\n\n- 세션 기록은/);
+    expect(body).toContain('`evolveStage`가 `fix`인 두 행 가운데');
+    // 머지 확인과 일부만 머지됐을 때
+    expect(body).toContain('gh pr view <PR URL> --json state,mergedAt,baseRefName');
+    expect(body).toContain('| 하나라도 `OPEN` | evaluate를 부르지 않는다');
+    expect(body).toContain('| `CLOSED` |');
+    // 기본 브랜치 받기와 지워진 체크아웃
+    expect(body).toContain('git merge --ff-only origin/<기본 브랜치>');
+    // 작업 트리 확인이 엔진이 남긴 활성 기록을 커밋 안 한 변경으로 읽지 않는다
+    expect(body).toContain("':(exclude,glob)**/.gestalt/active-session.json'");
+    expect(body).toContain("':(exclude,glob)**/.claude/rules/gestalt-active.md'");
+    expect(body).toContain("':(exclude,glob)**/.grok/rules/gestalt-active.md'");
+    expect(body).toContain('`git diff -- AGENTS.md`');
+    expect(body).toContain('evaluate마다 `cwd`를 싣는다');
+    expect(body).toContain('`git remote get-url origin`');
+    expect(body).toContain('"cwd": "<평가할 체크아웃>"');
+    expect(body).toContain('gh pr diff <PR URL> --name-only');
+    // Evolve로 가면 PR로 다시 돈다
+    expect(body).toContain('바로 고쳐 커밋하지 않는다');
+    expect(body).toContain('| Flow A |');
+    expect(body).toContain('고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다');
+    expect(body).toContain('| Flow B, C |');
+    expect(body).toContain('handoff의 PR 여러 개 경로');
+    expect(body).toContain('`evolve_re_execute`');
+    expect(relativeLinks(EXECUTE)).toContain(resolve(SHARED));
   });
 
   it('공용 문서가 인계 문서에 적을 것을 정한다', () => {

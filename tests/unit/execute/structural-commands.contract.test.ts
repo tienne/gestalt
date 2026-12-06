@@ -154,6 +154,36 @@ describe('collectChangedFiles', () => {
   it('throws when git fails so the caller can fall back to the full suite', () => {
     expect(() => collectChangedFiles(resolve('.gestalt-test', 'not-a-repo-xyz'))).toThrow();
   });
+
+  it('adds every commit since the given one, not just the last', () => {
+    const repo = createFakeRepo({ files: { 'base.ts': '1' } });
+    const since = repo.head();
+    repo.commit('first merge', { 'first.ts': '1' });
+    repo.commit('second merge', { 'second.ts': '1' });
+
+    expect(collectChangedFiles(repo.root).sort()).toEqual([resolve(repo.root, 'second.ts')]);
+    expect(collectChangedFiles(repo.root, since).sort()).toEqual(
+      ['first.ts', 'second.ts'].map((f) => resolve(repo.root, f)).sort(),
+    );
+  });
+
+  it('ignores a commit that is not an ancestor of HEAD', () => {
+    const repo = createFakeRepo({ files: { 'base.ts': '1' } });
+    repo.branch('side');
+    const sideCommit = repo.commit('side only', { 'side.ts': '1' });
+    repo.checkout('main');
+    repo.commit('main work', { 'main.ts': '1' });
+
+    expect(collectChangedFiles(repo.root, sideCommit)).toEqual([resolve(repo.root, 'main.ts')]);
+  });
+
+  it('ignores a value that is not a commit hash', () => {
+    const repo = createFakeRepo({ files: { 'base.ts': '1' } });
+    repo.commit('next', { 'next.ts': '1' });
+
+    expect(collectChangedFiles(repo.root, '--output=x')).toEqual([resolve(repo.root, 'next.ts')]);
+    expect(collectChangedFiles(repo.root, 'HEAD~1')).toEqual([resolve(repo.root, 'next.ts')]);
+  });
 });
 
 describe('findCommandMismatches', () => {
