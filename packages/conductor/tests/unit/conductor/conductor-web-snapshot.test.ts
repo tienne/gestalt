@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderBrowsePage } from '#conductor/conductor-web/html.js';
+import { renderBrowsePage, renderBrowseSnapshot } from '#conductor/conductor-web/html.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
 import { cleanupStateDirs } from './fixtures.js';
 import { cleanupOutsideDirs, seed, snapshotTree } from './results-fixtures.js';
@@ -34,7 +34,8 @@ const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('b
 describe('browse 파일 뽑기', () => {
   it('갱신 표시 없이 모든 주문 상세를 template으로 싣는다', () => {
     const html = shot(fixture().dir);
-    expect(html).toContain('<body>');
+    // 갱신 스크립트가 물어볼 표시(data-blick-live)가 body에 없다. 화면 스크립트 본문에도 같은 글자가 있어 body 태그만 본다
+    expect(/<body([^>]*)>/.exec(html)?.[1]).toBe('');
     const ids = [...html.matchAll(/<template data-detail="([^"]+)"/g)].map((m) => m[1]!);
     expect(ids.sort()).toEqual([A, B]);
   });
@@ -74,7 +75,20 @@ describe('browse 파일 뽑기', () => {
     const html = shot(fixture().dir);
     expect(html).not.toContain('id="q"');
     expect(html).not.toContain('id="unlinked-link"');
-    expect(html).toContain('2026-12-06 09:05에 뽑은 파일');
+    expect(html).toMatch(/2026-12-06 09:05 \(UTC[+-]\d{2}:\d{2}\)에 뽑은 파일/);
+  });
+
+  it('뽑은 시각에 뽑은 쪽 UTC 오프셋을 붙인다', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'Asia/Kolkata';
+    try {
+      const at = new Date(Date.UTC(2026, 11, 6, 3, 35));
+      const html = renderBrowseSnapshot('/state', { list: '', details: [], at });
+      expect(html).toContain('2026-12-06 09:05 (UTC+05:30)에 뽑은 파일');
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 
   it('저장소 파일을 건드리지 않는다', () => {

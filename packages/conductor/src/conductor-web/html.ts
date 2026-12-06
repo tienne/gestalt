@@ -37,6 +37,9 @@ export interface BrowseView {
 }
 
 /** 파일로 뽑을 때 싣는 것. 상세 조각은 주문마다 하나씩 전부 싣고 뽑은 시각을 머리에 적는다 */
+const HOME_LIVE = '왼쪽에서 주문을 고르거나 위에서 검색하세요.';
+const HOME_FILE = '왼쪽에서 주문을 고르세요.';
+
 export interface BrowseSnapshot {
   list: string;
   /** 주문 id마다 renderDetailTemplate로 감싼 상세 조각 */
@@ -60,7 +63,7 @@ export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseVi
 /**
  * 서버 없이 여는 결과 화면 한 장(`gestalt conductor browse --out`). 뽑은 시점에 멈추고 갱신하지 않는다.
  * 물을 서버가 없으니 주문 상세를 전부 template으로 싣고 갱신 스크립트와 검색 칸, 주문 없는 파일 링크는 뺀다.
- * refs 본문과 작업 내용 탭은 서버가 파일을 읽어 주는 자리라 안내 문구만 보인다.
+ * refs 본문과 관련 파일 본문, 작업 내용 탭은 서버가 파일을 읽어 주는 자리라 안내 문구만 보인다.
  * nonce를 쓸 응답 헤더가 없어서 meta CSP가 인라인 스크립트를 해시로 하나씩 허락하고 바깥 연결은 막는다.
  */
 export function renderBrowseSnapshot(stateDir: string, snap: BrowseSnapshot): string {
@@ -86,16 +89,16 @@ function shell(mode: ShellMode, stateDir: string, list: string): string {
   <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`,
           unlinked:
             '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>',
-          home: '왼쪽에서 주문을 고르거나 위에서 검색하세요.',
+          home: HOME_LIVE,
           templates: '',
         }
       : {
           scriptAttr: '',
           head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
           bodyAttrs: '',
-          search: `<span class="muted small snap" title="뽑은 뒤로는 갱신하지 않아요">${snapshotLabel(mode.at)}에 뽑은 파일</span>`,
+          search: `<span class="muted small" title="뽑은 뒤로는 갱신하지 않아요">${snapshotLabel(mode.at)}에 뽑은 파일</span>`,
           unlinked: '',
-          home: '왼쪽에서 주문을 고르세요.',
+          home: HOME_FILE,
           templates: mode.templates,
         };
   const scripts = pageScripts(mode.kind === 'live')
@@ -145,10 +148,12 @@ ${scripts}
 </html>`;
 }
 
-// 파일 이름을 보고 언제 뽑았는지 모를 수 있어서 머리에 적는다. 연 사람의 시간대가 아니라 뽑은 쪽 시간대로 남긴다
+// 파일 이름을 보고 언제 뽑았는지 모를 수 있어서 머리에 적는다. 목록과 상세 시각은 여는 쪽 시간대로 그려지니 뽑은 쪽 오프셋을 같이 적어 둘을 맞춰 읽게 한다
 function snapshotLabel(at: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}:${p(at.getMinutes())}`;
+  const off = -at.getTimezoneOffset();
+  const zone = `UTC${off < 0 ? '-' : '+'}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`;
+  return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}:${p(at.getMinutes())} (${zone})`;
 }
 
 const STAGE_TWO_COL_PX = 640;
@@ -263,7 +268,7 @@ var MAX_TEMPLATES = 40;
 // 파일로 뽑은 화면(body에 data-blick-live 없음)은 상세를 전부 싣고 물을 서버가 없다
 var LIVE = document.body.hasAttribute('data-blick-live');
 var OFFLINE = '파일로 뽑은 화면이라 여기서는 못 읽어요. gestalt conductor browse로 띄우면 보여요';
-var HOME = LIVE ? '왼쪽에서 주문을 고르거나 위에서 검색하세요.' : '왼쪽에서 주문을 고르세요.';
+var HOME = LIVE ? ${jsonForScript(HOME_LIVE)} : ${jsonForScript(HOME_FILE)};
 var CHIP_STATES = ${jsonForScript(CHIP_STATES)};
 var STATUSES = ${jsonForScript(ORDER_STATUSES)};
 var BUCKETS = ${jsonForScript(BUCKET_ORDER.map((k) => [k, BUCKET_LABEL[k]]))};
@@ -487,12 +492,17 @@ function note(text, cls) {
   setMain([el('p', 'muted ' + cls, text)]);
   $('main').firstChild.setAttribute('role', 'status');
 }
+function offlineNote() {
+  var p = el('p', 'muted', OFFLINE);
+  p.setAttribute('role', 'status');
+  return p;
+}
 function loadBody(d) {
   if (d.hasAttribute('data-loaded')) return;
   var body = d.querySelector('.body'), url = d.getAttribute('data-body');
   if (!body || !url) return;
   d.setAttribute('data-loaded', '');
-  if (!LIVE) { body.textContent = OFFLINE; return; }
+  if (!LIVE) { body.textContent = ''; body.appendChild(offlineNote()); return; }
   body.textContent = '불러오는 중…';
   getJson(url).then(function (b) {
     body.textContent = '';
@@ -676,7 +686,7 @@ function workSection(s) {
 // 주기를 따로 두지 않는다. 열 때 한 번 읽고 트랜스크립트가 자라 상세 해시가 바뀌면 paint가 다시 부른다
 function loadWork(id, box) {
   stopWork();
-  if (!LIVE) { box.textContent = ''; box.appendChild(el('p', 'muted', OFFLINE)); return; }
+  if (!LIVE) { box.textContent = ''; box.appendChild(offlineNote()); return; }
   // 화면을 옮기면 세대가 바뀐다. 늦게 온 옛 응답은 새 화면을 건드리지 않는다
   var gen = work.gen;
   getJson('/api/orders/' + encodeURIComponent(id) + '/work').then(function (d) {
@@ -792,7 +802,7 @@ function onRoute() {
   if (route.kind === 'order') { T.showDetail(route.id, false); markSelected(); return; }
   T.current = null;
   markSelected();
-  if (!LIVE && (route.kind === 'unlinked' || route.kind === 'search')) return setMain([el('p', 'muted', OFFLINE)]);
+  if (!LIVE && (route.kind === 'unlinked' || route.kind === 'search')) return setMain([offlineNote()]);
   if (route.kind === 'unlinked') return showUnlinked(route.key);
   if (route.kind === 'search') return showSearch(route.q);
   setMain([el('p', 'muted', HOME)]);
