@@ -194,6 +194,11 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(body).toContain('| `CLOSED` |');
     // 기본 브랜치 받기와 지워진 체크아웃
     expect(body).toContain('git merge --ff-only origin/<기본 브랜치>');
+    // 작업 트리 확인이 엔진이 남긴 활성 기록을 커밋 안 한 변경으로 읽지 않는다
+    expect(body).toContain("':(exclude,glob)**/.gestalt/active-session.json'");
+    expect(body).toContain("':(exclude,glob)**/.claude/rules/gestalt-active.md'");
+    expect(body).toContain("':(exclude,glob)**/.grok/rules/gestalt-active.md'");
+    expect(body).toContain('`git diff -- AGENTS.md`');
     expect(body).toContain('evaluate마다 `cwd`를 싣는다');
     expect(body).toContain('`git remote get-url origin`');
     expect(body).toContain('"cwd": "<평가할 체크아웃>"');

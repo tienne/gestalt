@@ -664,7 +664,16 @@ gh pr view <PR URL> --json state,mergedAt,baseRefName
 
 - 계획을 세운 코디네이터 워크트리가 남아 있으면 거기서 한다. 엔진이 구조 검사 명령을 그 자리의 package.json으로 만든다.
 - 지워졌으면 같은 레포의 다른 체크아웃에서 하고 evaluate마다 `cwd`를 싣는다. 먼저 `git remote get-url origin`이 미룬 기록의 PR이 있는 레포와 같은지 본다. 엔진도 계획 때 체크아웃 경로(`codeGraphRepoRoot`)와 GitHub origin을 기록한 세션이면 origin을 맞춰 보고 다르면 거절한다. 다만 둘 중 하나라도 기록이 없는 세션은 엔진이 확인하지 않으니 이 확인을 건너뛰지 않는다. 엔진이 거절하거나 `cwd`를 실어 다시 부르라는 에러를 내면 응답의 `nextStep`대로 다시 부른다.
-- `git status --porcelain`으로 작업 트리가 깨끗한지 본다. 커밋 안 한 변경이 있으면 받지 말고 사람에게 묻는다.
+- 레포 루트에서 작업 트리가 깨끗한지 본다. 커밋 안 한 변경이 있으면 받지 말고 사람에게 묻는다. 엔진이 `execute_start` 때 `cwd`에 써 두고 Call 3까지 남기는 활성 기록은 변경으로 치지 않는다. `cwd`가 레포 하위 디렉토리였어도 걸리도록 glob으로 뺀다.
+
+  ```bash
+  git status --porcelain -- . \
+    ':(exclude,glob)**/.gestalt/active-session.json' \
+    ':(exclude,glob)**/.claude/rules/gestalt-active.md' \
+    ':(exclude,glob)**/.grok/rules/gestalt-active.md'
+  ```
+
+  Codex 호스트는 별도 파일 대신 `AGENTS.md` 안의 `<!-- gestalt-active-start -->`와 `<!-- gestalt-active-end -->` 사이를 고친다. `AGENTS.md`가 없으면 그 구간만 담은 파일을 새로 만든다. 그래서 위 출력에 `AGENTS.md`만 남았으면 `git diff -- AGENTS.md`(새 파일이면 파일 내용)를 열어 바뀐 줄이 전부 그 구간 안에 있는지 본다. 구간 안뿐이면 변경으로 치지 않는다.
 - `git fetch origin` 뒤 `git merge --ff-only origin/<기본 브랜치>`로 받는다. 빨리 감기가 안 되면 멈추고 사람에게 묻는다. 구조 검사가 머지된 코드를 보려면 이렇게 받아야 한다. 테스트를 좁히는 건 계획을 세운 체크아웃(`codeGraphRepoRoot`)이 남아 있고 그 자리에 코드 그래프가 있을 때뿐이다. 그때는 실행을 시작한 커밋 이후 머지된 PR이 전부 테스트 선택에 들어간다. 다른 체크아웃에서 평가하거나 코드 그래프가 없으면 test 명령을 좁히지 않고 그대로 돈다.
 
 **4. evaluate 부르기**
