@@ -668,6 +668,25 @@ describe('실시간 갱신', () => {
     expect(server.folds).toBe(1);
   });
 
+  it('시계가 뒤로 가면 간격을 믿지 않고 바로 다시 모은다', async () => {
+    // http와 타이머는 그대로 두고 Date만 바꾼다
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-01T01:00:00.000Z'));
+      const { dir } = fixture();
+      const { server, base } = await boot(dir, undefined, 60_000);
+      const first = await getJson<View>(base, '/api/view');
+      vi.setSystemTime(new Date('2026-11-01T00:00:00.000Z'));
+      ConductorStore.open(dir).addOrder(order({ id: 'ord-cccccccc' }));
+      expect((await get(base, `/api/view?since=${encodeURIComponent(first.stamp)}`)).status).toBe(
+        200,
+      );
+      expect(server.folds).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('바뀐 주문의 상세 해시만 바뀐다', async () => {
     const { dir } = fixture();
     const { base } = await boot(dir, undefined, 0);

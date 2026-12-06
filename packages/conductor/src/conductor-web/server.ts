@@ -398,7 +398,9 @@ export class ConductorWebServer {
     const stamp = this.stamp(sources);
     if (this.folded?.stamp === stamp) return this.folded;
     // 간격 안에서는 직전에 모은 결과를 그대로 돌려준다. stamp를 새 값으로 덮으면 화면이 204만 받고 갱신을 놓친다
-    if (this.folded && Date.now() - this.foldedAt < (this.opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS)) {
+    // 시계가 뒤로 가면 차이가 음수라 간격 안으로 읽힌다. 그때는 기다리지 않고 다시 모은다
+    const sinceFold = Date.now() - this.foldedAt;
+    if (this.folded && sinceFold >= 0 && sinceFold < (this.opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS)) {
       return this.folded;
     }
     const results = this.results();
