@@ -57,7 +57,35 @@ if (args[1] === 'browse') {
   }
   // 결과 뷰어는 주소를 찍고 멈출 때까지 떠 있다. 플러그인이 남은 뷰어를 이어받기 전에 첫 화면을 받아 보니 실제로 연다
   const { createServer } = await import('node:http')
+  // 단계 캔버스 갱신은 fake-stage.json({ stamp, orders: { id: { hash, canvas } } })을 그대로 낸다. 받은 요청은 fake-http.jsonl에 남긴다
+  const stageFile = join(dir, 'fake-stage.json')
+  const httpLog = join(dir, 'fake-http.jsonl')
   const server = createServer((req, res) => {
+    if (existsSync(httpLog)) appendFileSync(httpLog, JSON.stringify({ method: req.method, url: req.url, host: req.headers.host }) + '\n')
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    if (url.pathname === '/api/view' || url.pathname.startsWith('/api/stage/')) {
+      const stage = existsSync(stageFile) ? JSON.parse(readFileSync(stageFile, 'utf8')) : { stamp: 'empty', orders: {} }
+      if (url.pathname === '/api/view') {
+        if (url.searchParams.get('since') === stage.stamp) {
+          res.writeHead(204)
+          res.end()
+          return
+        }
+        const hashes = Object.fromEntries(Object.entries(stage.orders).map(([id, o]) => [id, o.hash]))
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ stamp: stage.stamp, list: '', hashes }))
+        return
+      }
+      const o = stage.orders[decodeURIComponent(url.pathname.slice('/api/stage/'.length))]
+      if (!o) {
+        res.writeHead(404)
+        res.end()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ hash: o.hash, canvas: o.canvas }))
+      return
+    }
     if (req.url === '/api/orders') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
       res.end('{"orders":[]}')

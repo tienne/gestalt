@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { matchingSelectors, tsSources } from './css-rules.js';
 
 const SRC = join(import.meta.dirname, '../../../src');
+/** viewer가 그리는 Blick 화면 CSS는 design-system에 있어서 같이 본다 */
+const BLICK_UI = join(import.meta.dirname, '../../../../design-system/src/ui/blick');
 const SHADOW_VAR = /var\(--(?:gestalt-shadow-overlay|shadow-pop|gestalt-popover-shadow)\)/;
 /** 화면 위를 덮는 팝오버: 아키텍처 메뉴(.pmenu, .pop), 검색 목록, 테마 선택 */
 const POPOVER = /(\.pmenu|\.pop|\.search-list|\.theme-switch)(?![\w-])/;
@@ -35,7 +37,7 @@ describe('viewer 화면의 바깥 그림자', () => {
   it('overlay 그림자는 팝오버(메뉴, 검색 목록, 테마 선택)에만 쓰고 떠 있는 컨트롤과 시트는 테두리로 나눈다', () => {
     const found: string[] = [];
     let used = 0;
-    for (const [name, text] of tsSources(SRC)) {
+    for (const [name, text] of [...tsSources(SRC), ...tsSources(BLICK_UI)]) {
       used += matchingSelectors(text, isOuterShadow).length;
       found.push(...misuse(text).map((sel) => `${name}: ${sel}`));
     }

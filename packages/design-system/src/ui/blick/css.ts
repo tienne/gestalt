@@ -1,5 +1,6 @@
-import type { StatusRole } from '#design-system/theme/status.js';
-import { CARD_H, CARD_W } from './detail-model.js';
+import type { StatusRole } from '../../theme/status.js';
+import { CARD_H, CARD_W } from './view.js';
+import { STAGE_BODY_PX } from './stage-canvas.js';
 import { roleTextVar } from './status.js';
 
 // blick 화면 고유의 자리와 간격만 둔다. 색은 전부 --gestalt-* 역할 변수이고 배지, 단계 띠, 상대 시간 모양은 design-system 것을 그대로 쓴다
@@ -17,7 +18,9 @@ const FILES_COL = 'minmax(160px,220px)';
 const PANEL_COL = 'minmax(200px,260px)';
 const PANE_MAX = '70vh';
 const BP_NARROW_PX = 760;
-const BP_STACK_PX = 960;
+export const BP_STACK_PX = 960;
+/** 단계 세부 칸 하나의 최소 폭. 이보다 좁으면 interview와 spec 칸을 한 줄에 하나씩 쌓는다 */
+const STAGE_MIN_PX = 360;
 
 const BASE_CSS =
   `*,*::before,*::after{box-sizing:border-box}` +
@@ -36,17 +39,18 @@ const LIST_CSS =
   `.blick-chip-count{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.blick-notice{margin:0 0 var(--gestalt-space-3);color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
   `.blick-table-wrap{overflow-x:auto}` +
+  `.blick-table-wrap.is-static{overflow:visible}` +
   `.blick-table-wrap:focus-visible,.blick-files:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
   `.blick-table{width:100%;table-layout:auto}` +
   `.blick-table td{vertical-align:middle}` +
   `.blick-table thead th{white-space:nowrap}` +
-  `.blick-group-head th{padding-top:var(--gestalt-space-4);font-size:var(--gestalt-text-caption);font-weight:590;color:${v('text-muted')};border-bottom-color:${v('border-strong')}}` +
+  `.blick-group-head th{padding-top:var(--gestalt-space-4);font-size:var(--gestalt-text-caption);font-weight:var(--gestalt-weight-strong);color:${v('text-muted')};border-bottom-color:${v('border-strong')}}` +
   `.blick-group-head .vs-activity{margin-right:var(--gestalt-space-2)}` +
   `.blick-count{margin-left:var(--gestalt-space-2);font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
   `.blick-row{cursor:pointer}` +
   `.blick-row:hover td,.blick-row:focus-within td{background:${v('surface')}}` +
   `.blick-c-icon{width:var(--gestalt-space-6)}` +
-  `.blick-icon{display:inline-flex;align-items:center;justify-content:center;width:var(--gestalt-space-4);height:var(--gestalt-space-4);font-weight:590;line-height:1}` +
+  `.blick-icon{display:inline-flex;align-items:center;justify-content:center;width:var(--gestalt-space-4);height:var(--gestalt-space-4);font-weight:var(--gestalt-weight-strong);line-height:1}` +
   `.blick-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:var(--gestalt-stroke-base)}` +
   `.blick-icon.is-running{color:${roleTextVar('info')}}` +
   `.blick-icon.is-gate{color:${roleTextVar('warning')}}` +
@@ -55,7 +59,7 @@ const LIST_CSS =
   `.blick-icon.is-idle{color:${roleTextVar('neutral')}}` +
   `.blick-icon.is-idle circle{stroke-dasharray:var(--gestalt-dash-pending)}` +
   `.blick-c-title{min-width:0}` +
-  `.blick-link{display:block;color:${v('text')};font-weight:590;text-decoration:none;overflow-wrap:anywhere}` +
+  `.blick-link{display:block;color:${v('text')};font-weight:var(--gestalt-weight-strong);text-decoration:none;overflow-wrap:anywhere}` +
   `.blick-c-title small{display:flex;gap:var(--gestalt-space-2);color:${v('text-muted')};font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11)}` +
   `.blick-c-title em{font-style:normal;color:${v('accent-text')}}` +
   `.blick-ms{flex-wrap:nowrap;gap:var(--gestalt-space-half)}` +
@@ -76,9 +80,20 @@ const DETAIL_CSS =
   `.blick-mono{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.blick-muted{margin:0;color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
   `.blick-pills{gap:var(--gestalt-space-2)}` +
-  `.blick-pill b{font-weight:590}` +
+  `.blick-pill b{font-weight:var(--gestalt-weight-strong)}` +
   `.blick-pill em{font-style:normal;font-family:var(--gestalt-font-mono);font-size:var(--gestalt-font-size-11);color:${v('text-muted')}}` +
   `.blick-pill.is-empty{color:${v('text-muted')};border-style:dashed}` +
+  `.blick-order-link{font-size:var(--gestalt-text-caption);color:${v('accent-text')};text-decoration:none}` +
+  `.blick-order-link:hover{text-decoration:underline}` +
+  `.blick-order-link:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
+  `.blick-stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${STAGE_MIN_PX}px),1fr));gap:var(--gestalt-space-2);align-items:start}` +
+  `.blick-stage>details{padding:var(--gestalt-space-2) var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('surface')}}` +
+  `.blick-stage summary b{margin-right:var(--gestalt-space-1);font-weight:var(--gestalt-weight-strong)}` +
+  `.blick-qa{margin:var(--gestalt-space-2) 0 0;display:grid;gap:var(--gestalt-space-2)}` +
+  `.blick-qa dt,.blick-qa dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}` +
+  `.blick-qa-q{font-weight:var(--gestalt-weight-strong)}` +
+  `.blick-qa-a.is-empty,.blick-qa-none{color:${v('text-muted')};font-size:var(--gestalt-text-caption)}` +
+  `.blick-qa-none{margin:var(--gestalt-space-2) 0 0}` +
   `.blick-d-body{display:grid;grid-template-columns:${FILES_COL} minmax(0,1fr) ${PANEL_COL};gap:var(--gestalt-gap-stack);align-items:start}` +
   `.blick-files,.blick-panel{padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid ${v('border')};border-radius:var(--gestalt-radius-card);background:${v('surface')};min-width:0}` +
   `.blick-files{max-height:${PANE_MAX};overflow:auto}` +
@@ -141,3 +156,25 @@ const MOTION_CSS =
   `:root[data-gestalt-motion="reduce"] .blick-app *{transition:none!important;animation:none!important}`;
 
 export const BLICK_CSS = `${BASE_CSS}${LIST_CSS}${DETAIL_CSS}${MOTION_CSS}`;
+
+/** 묶음 목록(renderGroupedList)만 쓰는 화면용. body와 머리줄 규칙(BASE_CSS)은 싣지 않는다 */
+export const BLICK_LIST_CSS = LIST_CSS;
+
+const STAGE_CSS =
+  `.blick-stage-body{max-height:${STAGE_BODY_PX - 8}px;overflow:auto;padding:var(--gestalt-space-2);font-size:var(--gestalt-text-caption)}` +
+  `.blick-stage-body .blick-qa{margin:0}` +
+  `.blick-stage-facts{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--gestalt-space-1) var(--gestalt-space-2)}` +
+  `.blick-stage-facts dt{color:${v('text-muted')}}` +
+  `.blick-stage-facts dd{margin:0;overflow-wrap:anywhere}` +
+  `.blick-rounds,.blick-stage-steps{margin:0 0 var(--gestalt-space-2);padding:0;list-style:none;display:grid;gap:var(--gestalt-space-1)}` +
+  `.blick-rounds li,.blick-stage-steps li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--gestalt-space-2)}` +
+  `.blick-stage-body .blick-order-link{display:inline-block;margin-top:var(--gestalt-space-2)}` +
+  `[data-unknown]{color:${v('text-muted')}}` +
+  `@media (prefers-reduced-motion:reduce){:root:not([data-gestalt-motion="full"]) .blick-stage-canvas *{transition:none!important;animation:none!important}}` +
+  `:root[data-gestalt-motion="reduce"] .blick-stage-canvas *{transition:none!important;animation:none!important}`;
+
+/**
+ * 단계 캔버스(renderStageCanvas)와 상세 칸(renderFilesPane, renderActivityPanel)을 쓰는 화면용.
+ * body와 머리줄 규칙(BASE_CSS)은 싣지 않는다. 파일 칸의 초점 테두리는 목록 표와 한 규칙이라 BLICK_LIST_CSS에 있다
+ */
+export const BLICK_STAGE_CSS = `${DETAIL_CSS}${STAGE_CSS}`;

@@ -1,4 +1,4 @@
-import { PIPELINE_STATUS_ROLE, statusRole, type StatusRole } from '#design-system/theme/status.js';
+import { PIPELINE_STATUS_ROLE, statusRole, type StatusRole } from '../../theme/status.js';
 
 /** 목록 아이콘과 묶음이 쓰는 다섯 상태. 상태 색 역할 하나에 하나씩 대응한다 */
 export type BlickState = 'running' | 'gate' | 'done' | 'failed' | 'idle';

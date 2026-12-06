@@ -12,13 +12,19 @@ import {
 import { UI_CSS } from '#design-system/ui/css.js';
 import { AGO_JS } from '#design-system/ui/script.js';
 import { createHash } from 'node:crypto';
-import { BLICK_CSS } from './css.js';
-import { BLICK_CAMERA_JS, BLICK_DETAIL_JS, BLICK_LIST_JS, BLICK_LIVE_JS } from './client.js';
+import { BLICK_CSS } from '#design-system/ui/blick/css.js';
+import {
+  BLICK_CAMERA_JS,
+  BLICK_DETAIL_JS,
+  BLICK_LIST_JS,
+  BLICK_LIVE_JS,
+  ORDER_LINK_HOST_JS,
+} from '#design-system/ui/blick/client.js';
 import type { BlickDetail } from './detail-model.js';
-import { esc } from './html.js';
+import { esc } from '#design-system/ui/blick/html.js';
 import type { BlickList } from './list-model.js';
-import { renderDetailTemplates } from './render-detail.js';
-import { renderListSection } from './render-list.js';
+import { renderDetailTemplates } from '#design-system/ui/blick/render-detail.js';
+import { renderListSection } from '#design-system/ui/blick/render-list.js';
 
 export interface BlickPageOptions {
   /** db 파일이 없을 때 그 경로. 빈 목록 안내에 쓴다 */
@@ -38,7 +44,7 @@ export interface BlickParts {
 }
 
 // 테마 부트는 head에서 먼저 돌아야 첫 화면이 깜빡이지 않는다. 나머지는 body 끝에 한 덩어리로 싣는다
-const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${BLICK_LIST_JS}\n${BLICK_DETAIL_JS}\n${BLICK_CAMERA_JS}\n${BLICK_LIVE_JS}`;
+const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${BLICK_LIST_JS}\n${BLICK_DETAIL_JS}\n${BLICK_CAMERA_JS}\n${BLICK_LIVE_JS}\n${ORDER_LINK_HOST_JS}`;
 const BODY_JS_SHA256 = createHash('sha256').update(BODY_JS, 'utf8').digest('base64');
 
 const CSP = [
@@ -70,7 +76,7 @@ export function renderBlickPage(list: BlickList, opts: BlickPageOptions = {}): s
       : renderBlickParts(list, opts));
   const live =
     opts.liveStamp !== undefined
-      ? ` data-blick-live data-blick-stamp="${esc(opts.liveStamp)}"`
+      ? ` data-blick-live data-blick-stamp="${esc(opts.liveStamp)}"${list.repoRoot ? ' data-blick-scoped' : ''}`
       : '';
   return (
     '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +

@@ -6,16 +6,34 @@ import { snapshotBlick, type BlickBuildOptions, type BlickSnapshot } from './bui
 import { buildBlickDetails } from './detail-model.js';
 import { cachedRepoResolver } from './list-model.js';
 import { renderBlickPage } from './page.js';
-import { renderDetail, renderDetailTemplate } from './render-detail.js';
-import { renderListSection } from './render-list.js';
+import { renderDetail, renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
+import { renderListSection } from '#design-system/ui/blick/render-list.js';
 import { blickDbPath } from './store.js';
 
 const HOST = '127.0.0.1';
-const DEFAULT_PORT = 7931;
+/** 비워 두면 여기서부터 빈 포트를 찾는다. 컨덕터 browse의 실행 카드 링크가 기본으로 이 포트를 가리킨다 */
+export const DEFAULT_BLICK_PORT = 7931;
+
 // 세션이 도는 동안은 db가 거의 매초 바뀐다. 접기는 요청 핸들러 안에서 동기로 돌아서 간격을 둬 이벤트 루프를 덜 막는다
 const DEFAULT_MIN_FOLD_MS = 500;
 const DETAIL_PATH = '/api/detail/';
 const TEXT = 'text/plain; charset=utf-8';
+
+/**
+ * 포트가 다른 컨덕터 browse의 링크를 눌러 Blick 첫 화면을 통째로 여는 이동인지 본다. 읽기 전용 페이지라 열기만으로는
+ * 아무것도 안 바뀌고 frame-ancestors로 감싸기도 막혀 있다. 목록 갱신과 상세 조각, fetch로 오는 요청은 그대로 막는다.
+ * 주소의 해시는 서버에 안 와서 세션 상세로 가는 이동도 경로가 `/` 하나다.
+ * 컨덕터 browse 서버에 같은 판정이 있고 루트 tests/unit/conductor/cross-port-navigation.test.ts가 둘을 대조한다
+ */
+export function crossPortNavigation(req: IncomingMessage): boolean {
+  return (
+    req.method === 'GET' &&
+    req.url === '/' &&
+    req.headers['sec-fetch-site'] === 'same-site' &&
+    req.headers['sec-fetch-mode'] === 'navigate' &&
+    req.headers['sec-fetch-dest'] === 'document'
+  );
+}
 
 export interface BlickServerOptions extends Omit<BlickBuildOptions, 'dbPath'> {
   dbPath?: string;
@@ -120,16 +138,21 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
     ...(opts.cwd ? { cwd: opts.cwd } : {}),
     // 서버 수명 동안 같은 resolver를 써야 옛 세션 경로마다 git을 다시 부르지 않는다
     resolveRepo: opts.resolveRepo ?? cachedRepoResolver(),
+    ...(opts.orderLinks ? { orderLinks: opts.orderLinks } : {}),
   };
+  const links = opts.orderLinks;
   let cache: FoldedView | null = null;
   let foldedAt = 0;
   let folds = 0;
 
   const view = (): FoldedView => {
-    const stamp = blickStamp(dbPath);
+    // '주문 보기' 링크는 컨덕터 저장소에서 온다. 세션 db가 그대로여도 주문이 생기거나 워커가 뜨면 세션을 다시 접어 목록을 다시 만든다
+    const stamp = links ? `${blickStamp(dbPath)}|${links.stamp()}` : blickStamp(dbPath);
     if (cache?.stamp === stamp) return cache;
     // 간격 안에서는 이전 접기를 그대로 돌려준다. stamp를 새 값으로 덮으면 클라이언트가 204만 받고 갱신을 놓친다
-    if (cache && Date.now() - foldedAt < minFoldMs) return cache;
+    // 시계가 뒤로 가면 차이가 음수라 간격 안으로 읽힌다. 그때는 기다리지 않고 다시 접는다
+    const sinceFold = Date.now() - foldedAt;
+    if (cache && sinceFold >= 0 && sinceFold < minFoldMs) return cache;
     const snap = snapshot(build);
     folds++;
     foldedAt = Date.now();
@@ -143,9 +166,15 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
     if (host !== '127.0.0.1' && host !== 'localhost') {
       return send(res, 403, TEXT, 'Forbidden');
     }
-    // 주소창으로 열면 none, 화면의 폴링은 same-origin이다. 같은 localhost의 다른 포트(same-site)도 막는다
+    // 주소창으로 열면 none, 화면의 폴링은 same-origin이다. 같은 127.0.0.1의 다른 포트(same-site)는
+    // 컨덕터 browse의 실행 카드 링크로 첫 화면을 여는 이동만 받는다(crossPortNavigation)
     const site = req.headers['sec-fetch-site'];
-    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+    if (
+      site !== undefined &&
+      site !== 'same-origin' &&
+      site !== 'none' &&
+      !crossPortNavigation(req)
+    ) {
       return send(res, 403, TEXT, 'Forbidden');
     }
     if (req.method !== 'GET') {
@@ -180,7 +209,7 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
   // 첫 요청을 기다리지 않고 미리 접어 db를 못 읽으면 서버를 띄우기 전에 던진다
   view();
 
-  const port = opts.port ?? (await findAvailablePort(DEFAULT_PORT));
+  const port = opts.port ?? (await findAvailablePort(DEFAULT_BLICK_PORT));
   const server: Server = createServer((req, res) => {
     try {
       handle(req, res);

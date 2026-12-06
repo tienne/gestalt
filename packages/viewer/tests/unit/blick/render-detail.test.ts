@@ -7,9 +7,9 @@ import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { buildExecuteDetail, buildBlickDetails } from '#viewer/blick/detail-model.js';
 import { buildBlickList } from '#viewer/blick/list-model.js';
 import { renderBlickPage } from '#viewer/blick/page.js';
-import { renderDetail } from '#viewer/blick/render-detail.js';
-import { BLICK_CSS } from '#viewer/blick/css.js';
-import { BLICK_DETAIL_JS, BLICK_LIST_JS } from '#viewer/blick/client.js';
+import { renderDetail } from '#design-system/ui/blick/render-detail.js';
+import { BLICK_CSS } from '#design-system/ui/blick/css.js';
+import { BLICK_DETAIL_JS, BLICK_LIST_JS } from '#design-system/ui/blick/client.js';
 import type { BlickData } from '#viewer/blick/store.js';
 import {
   NOW,
@@ -142,11 +142,27 @@ describe('상세 화면과 해시 라우팅', () => {
     expect(visible.map((r) => r.dataset.id)).toEqual(['ex-done']);
   });
 
-  it('없는 세션 해시는 안내와 뒤로 버튼을 그린다', () => {
+  it('없는 세션 해시는 안내와 뒤로 버튼을 그리고 정적 화면에는 --all 힌트를 안 붙인다', () => {
     const { doc, go } = open(page());
     go('#s/nope');
     expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain('nope');
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).not.toContain(
+      '--all',
+    );
     expect(doc.querySelector('#blick-detail [data-back]')).not.toBeNull();
+  });
+
+  it('레포 안에서 뽑은 정적 파일도 scoped 표시와 --all 힌트가 없다', () => {
+    const data = sample();
+    const list = buildBlickList(data, { now: NOW, repoRoot: REPO_A.repoRoot! });
+    expect(list.repoRoot).toBe(REPO_A.repoRoot);
+    const { doc, go } = open(renderBlickPage(list, { details: buildBlickDetails(data, list) }));
+    expect(doc.body.hasAttribute('data-blick-scoped')).toBe(false);
+    go('#s/nope');
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain('nope');
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).not.toContain(
+      '--all',
+    );
   });
 
   it('알약 다섯 개와 요약 수치를 그리고 text-input이면 Interview 알약이 빈다', () => {

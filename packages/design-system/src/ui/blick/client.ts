@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './detail-model.js';
+import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './view.js';
 
 const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
 
@@ -40,28 +40,31 @@ export const BLICK_LIST_JS_SHA256 = sha256(BLICK_LIST_JS);
 
 /**
  * 해시 라우팅. #s/<id>면 그 세션의 template을 꺼내 상세를 보이고 아니면 목록으로 돌아와 고른 필터를 다시 건다.
- * 펼친 카드는 window.gestaltBlick.open에 남겨 같은 상세를 다시 그려도 이어 쓴다.
+ * 펼친 카드는 window.gestaltBlick.open에, 펼친 단계 세부는 window.gestaltBlick.stages에 남겨 같은 상세를 다시 그려도 이어 쓴다.
  * 서버 화면은 template을 처음부터 싣지 않아서 T.loadDetail(실시간 갱신 스크립트)로 받아 온 뒤 그린다
  */
 export const BLICK_DETAIL_JS = `(function(){
 var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
 T.open=T.open||{};
+T.stages=T.stages||{};
 var index=null;
 T.reindex=function(){index=new Map();var ts=document.querySelectorAll('#blick-templates template[data-detail]');for(var i=0;i<ts.length;i++)index.set(ts[i].getAttribute('data-detail'),ts[i]);};
 T.template=function(id){var t=index?index.get(id):null;if(!t||!t.isConnected){T.reindex();t=index.get(id);}return t||null;};
 function setOpen(card,open){var head=card.querySelector('[data-toggle]'),list=card.querySelector('.blick-tasks');if(!head||!list)return;head.setAttribute('aria-expanded',open?'true':'false');list.hidden=!open;if(open)card.classList.add('is-open');else card.classList.remove('is-open');}
+function setStage(box,open){var d=box.querySelector('details');if(!d)return;d.open=open;d.setAttribute('data-state',open?'open':'closed');}
 function notice(view,text,cls){var b=document.createElement('button');b.type='button';b.className='blick-back';b.setAttribute('data-scope','button');b.setAttribute('data-part','root');b.setAttribute('data-back','');b.textContent='← 목록';var p=document.createElement('div');p.className=cls;p.setAttribute('data-scope','empty');p.setAttribute('data-part','root');p.setAttribute('role','status');view.appendChild(b);view.appendChild(p);p.textContent=text;}
 function keep(view){
   var k={files:0,tasks:{},focus:null},f=view.querySelector('.blick-files'),i;if(f)k.files=f.scrollTop;
   var ts=view.querySelectorAll('[data-group] .blick-tasks');
   for(i=0;i<ts.length;i++){var g=ts[i].closest('[data-group]');if(g&&ts[i].scrollTop)k.tasks[g.getAttribute('data-group')]=ts[i].scrollTop;}
   var a=document.activeElement;
-  if(a&&a.closest&&view.contains(a)){var h=a.closest('[data-toggle]'),c=h&&h.closest('[data-group]');if(c)k.focus={group:c.getAttribute('data-group')};else if(a.closest('[data-back]'))k.focus={back:true};else if(a.classList.contains('blick-canvas'))k.focus={canvas:true};else if(a.classList.contains('blick-files'))k.focus={files:true};}
+  if(a&&a.closest&&view.contains(a)){var h=a.closest('[data-toggle]'),c=h&&h.closest('[data-group]');var st=a.closest('[data-stage]');if(c)k.focus={group:c.getAttribute('data-group')};else if(st)k.focus={stage:st.getAttribute('data-stage')};else if(a.closest('[data-back]'))k.focus={back:true};else if(a.classList.contains('blick-canvas'))k.focus={canvas:true};else if(a.classList.contains('blick-files'))k.focus={files:true};}
   return k;
 }
 function put(view,k){
   var f=view.querySelector('.blick-files'),cards=view.querySelectorAll('[data-group]'),el=null,i;if(f&&k.files)f.scrollTop=k.files;
   for(i=0;i<cards.length;i++){var g=cards[i].getAttribute('data-group'),l=cards[i].querySelector('.blick-tasks');if(l&&k.tasks[g])l.scrollTop=k.tasks[g];if(k.focus&&k.focus.group===g)el=cards[i].querySelector('[data-toggle]');}
+  if(k.focus&&k.focus.stage){var ss=view.querySelectorAll('[data-stage]');for(i=0;i<ss.length;i++)if(ss[i].getAttribute('data-stage')===k.focus.stage)el=ss[i].querySelector('summary');}
   if(k.focus&&k.focus.back)el=view.querySelector('[data-back]');
   if(k.focus&&k.focus.canvas)el=view.querySelector('.blick-canvas');
   if(k.focus&&k.focus.files)el=f;
@@ -78,9 +81,12 @@ function paint(id,refresh,focusBack,res){
   view.textContent='';
   if(tpl)view.appendChild(tpl.content.cloneNode(true));
   else if(res==='error')notice(view,'상세를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요','blick-detail-error');
-  else notice(view,'이 세션을 찾을 수 없어요: '+id,'blick-detail-missing');
+  // --all 힌트는 레포로 좁힌 서버 화면(body[data-blick-scoped])에만 붙인다. 전부 띄운 화면은 다시 띄워도 더 보일 게 없고 정적 파일에는 컨덕터 링크가 없어 다른 레포 세션으로 올 일이 없다
+  else notice(view,'이 세션을 찾을 수 없어요: '+id+(document.body.hasAttribute('data-blick-scoped')?'. 다른 레포 세션이면 gestalt blick --all로 띄워야 보여요':''),'blick-detail-missing');
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
+  var staged=T.stages[id]||{},stages=view.querySelectorAll('[data-stage]');
+  for(i=0;i<stages.length;i++)if(staged[stages[i].getAttribute('data-stage')])setStage(stages[i],true);
   if(list)list.hidden=true;view.hidden=false;T.current=id;
   if(typeof T.onDetail==='function')T.onDetail(view,!!refresh);
   if(k)put(view,k);
@@ -111,6 +117,11 @@ document.addEventListener('click',function(e){
   var head=t.closest('#blick-detail [data-toggle]');
   if(head){var card=head.closest('[data-group]');if(!card)return;var open=head.getAttribute('aria-expanded')!=='true';setOpen(card,open);var o=T.open[T.current]=T.open[T.current]||{};o[card.getAttribute('data-group')]=open;}
 });
+// toggle은 버블링하지 않아서 캡처로 받는다
+document.addEventListener('toggle',function(e){
+  var d=e.target;if(!d||!d.closest)return;var box=d.closest('#blick-detail [data-stage]');if(!box||box.querySelector('details')!==d)return;
+  d.setAttribute('data-state',d.open?'open':'closed');var o=T.stages[T.current]=T.stages[T.current]||{};o[box.getAttribute('data-stage')]=d.open;
+},true);
 window.addEventListener('hashchange',T.route);
 T.route();
 })();`;
@@ -132,6 +143,8 @@ export const BLICK_LIVE_JS = `(function(){
 var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
 var body=document.body;if(!body||!body.hasAttribute('data-blick-live')||typeof fetch!=='function')return;
 var stamp=body.getAttribute('data-blick-stamp')||'',busy=false;
+// 직전에 받은 목록 조각. 트랜스크립트처럼 상세만 바뀐 갱신은 목록이 글자 하나 다르지 않아서 갈아 끼우지 않는다
+var lastList=null;
 function req(url,read){
   var ac=typeof AbortController==='function'?new AbortController():null,timer=0,opts={cache:'no-store'};
   if(ac){opts.signal=ac.signal;timer=setTimeout(function(){ac.abort();},${BLICK_FETCH_TIMEOUT_MS});}
@@ -174,12 +187,15 @@ T.applyView=function(v){
   if(!v||typeof v.stamp!=='string')return;
   // 끄는 중에 상세를 갈아 끼우면 캔버스가 바뀌어 드래그가 끊긴다. 놓을 때 카메라가 미뤄 둔 걸 한 번 적용한다
   if(T.dragging){T.deferred=v;return;}
-  stamp=v.stamp;T.hashes=v.hashes||{};var k=focusKey();
+  stamp=v.stamp;T.hashes=v.hashes||{};
   for(var m in T.missing)if(m!==T.current)delete T.missing[m];
-  var old=document.getElementById('blick-list'),box=document.createElement('div');box.innerHTML=v.list;
-  var fresh=box.firstElementChild,ow=old&&old.querySelector('.blick-table-wrap'),sx=ow?ow.scrollLeft:0;
-  if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
-  if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
+  var same=typeof v.list==='string'&&v.list===lastList,k=same?null:focusKey();lastList=v.list;
+  if(!same){
+    var old=document.getElementById('blick-list'),box=document.createElement('div');box.innerHTML=v.list;
+    var fresh=box.firstElementChild,ow=old&&old.querySelector('.blick-table-wrap'),sx=ow?ow.scrollLeft:0;
+    if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
+    if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
+  }
   // 보던 상세가 그대로면 다시 그리지 않는다. 카드를 새로 만들면 드래그나 줌 도중 한 프레임 깜박인다
   if(T.current&&typeof T.showDetail==='function'&&T.staleDetail(T.current))T.showDetail(T.current,true);
   restore(k);
@@ -305,3 +321,89 @@ if(T.current)T.onDetail(document.getElementById('blick-detail'),false);
 })();`;
 
 export const BLICK_CAMERA_JS_SHA256 = sha256(BLICK_CAMERA_JS);
+
+/**
+ * 단계 캔버스(renderStageCanvas)의 펼침과 갱신 때 지킬 자리. 카메라(BLICK_CAMERA_JS)와 같이 싣는다.
+ * 화면이 상세를 갈아 끼우기 전에 T.stageKeep으로 담고 끼운 뒤 T.stagePut으로 되돌린다.
+ * 펼친 카드는 주문(T.current)별로 기억해 다른 주문을 보고 돌아와도 그대로 열려 있다
+ */
+export const STAGE_CANVAS_JS = `(function(){
+var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
+T.stageOpen=T.stageOpen||{};
+function setOpen(card,open){
+  var h=card.querySelector('[data-toggle]'),b=card.querySelector('.blick-stage-body');if(!h||!b)return;
+  h.setAttribute('aria-expanded',open?'true':'false');b.hidden=!open;card.classList.toggle('is-open',open);
+}
+function detail(view){return view&&(view.id==='blick-detail'?view:view.querySelector('#blick-detail'));}
+T.stageKeep=function(view){
+  var d=detail(view);if(!d)return null;
+  var k={files:0,bodies:{},focus:null},f=d.querySelector('.blick-files'),i;if(f)k.files=f.scrollTop;
+  var bs=d.querySelectorAll('[data-stage-card] .blick-stage-body');
+  for(i=0;i<bs.length;i++){var c=bs[i].closest('[data-stage-card]');if(c&&bs[i].scrollTop)k.bodies[c.getAttribute('data-stage-card')]=bs[i].scrollTop;}
+  var a=document.activeElement;
+  if(a&&a.closest&&d.contains(a)){
+    var h=a.closest('[data-toggle]'),card=h&&h.closest('[data-stage-card]'),cam=a.closest('[data-cam]');
+    var lc=!h&&a.tagName==='A'&&a.closest('[data-stage-card]');
+    if(card)k.focus={card:card.getAttribute('data-stage-card')};
+    else if(lc)k.focus={link:lc.getAttribute('data-stage-card'),href:a.getAttribute('href')};
+    else if(cam)k.focus={cam:cam.getAttribute('data-cam')};
+    else if(a.classList.contains('blick-canvas'))k.focus={canvas:true};
+    else if(a.classList.contains('blick-files'))k.focus={files:true};
+    else k.focus={other:true};
+  }
+  return k;
+};
+T.stagePut=function(view,k,fallback){
+  var d=detail(view);if(!d)return;
+  var opened=T.stageOpen[T.current]||{},cards=d.querySelectorAll('[data-stage-card]'),el=null,i;
+  for(i=0;i<cards.length;i++){
+    var id=cards[i].getAttribute('data-stage-card'),b=cards[i].querySelector('.blick-stage-body');
+    if(opened[id])setOpen(cards[i],true);
+    if(k&&b&&k.bodies[id])b.scrollTop=k.bodies[id];
+    if(k&&k.focus&&k.focus.card===id)el=cards[i].querySelector('[data-toggle]');
+    if(k&&k.focus&&k.focus.link===id){
+      var ls=cards[i].querySelectorAll('.blick-stage-body a[href]'),j;for(j=0;j<ls.length;j++)if(ls[j].getAttribute('href')===k.focus.href){el=ls[j];break;}
+      // 링크가 없어졌거나 카드가 닫혀 있으면 상세 밖으로 튀지 않게 같은 카드의 머리로 보낸다
+      if(!el||(b&&b.hidden))el=cards[i].querySelector('[data-toggle]');
+    }
+  }
+  var f=d.querySelector('.blick-files');if(f&&k&&k.files)f.scrollTop=k.files;
+  if(!k||!k.focus)return;
+  if(k.focus.canvas)el=d.querySelector('.blick-canvas[data-w]');
+  else if(k.focus.files)el=f;
+  else if(k.focus.cam){var bs=d.querySelectorAll('[data-cam]');for(i=0;i<bs.length;i++)if(bs[i].getAttribute('data-cam')===k.focus.cam)el=bs[i];}
+  if(!el)el=fallback;
+  if(el&&el.focus){T.restoring=true;try{el.focus({preventScroll:true});}finally{T.restoring=false;}}
+};
+document.addEventListener('click',function(e){
+  var t=e.target;if(!t||!t.closest)return;var h=t.closest('#blick-detail [data-stage-card] [data-toggle]');if(!h)return;
+  var card=h.closest('[data-stage-card]'),open=h.getAttribute('aria-expanded')!=='true';setOpen(card,open);
+  var o=T.stageOpen[T.current]=T.stageOpen[T.current]||{};o[card.getAttribute('data-stage-card')]=open;
+});
+})();`;
+
+export const STAGE_CANVAS_JS_SHA256 = sha256(STAGE_CANVAS_JS);
+
+/**
+ * 다른 서버 화면으로 가는 링크(a.blick-order-link)의 호스트를 지금 연 페이지의 호스트로 맞춘다.
+ * 링크 주소는 CLI가 127.0.0.1로 만든다. 페이지를 localhost로 열었으면 그 링크는 cross-site 이동이라 상대 서버가 403으로 막는다.
+ * 같은 호스트의 다른 포트면 same-site라 두 서버가 받는 첫 화면 이동이 된다(crossPortNavigation).
+ * 링크는 실시간 갱신이 목록과 상세를 갈아 끼울 때마다 새로 그려지므로 그릴 때가 아니라 누르기 직전에 고친다.
+ * 마우스를 올리거나 초점이 올 때도 고쳐서 새 탭 열기와 주소 복사도 같은 주소를 쓴다.
+ * file://로 연 페이지는 호스트가 비어 있어 그대로 둔다
+ */
+export const ORDER_LINK_HOST_JS = `(function(){
+if(window.__gestaltOrderLinkHost)return;window.__gestaltOrderLinkHost=true;
+var LOOP={'127.0.0.1':true,'localhost':true};
+function align(e){
+  var t=e.target;if(!t||!t.closest)return;
+  var a=t.closest('a.blick-order-link');if(!a)return;
+  var h=location.hostname;
+  if(LOOP[h]!==true||LOOP[a.hostname]!==true||a.hostname===h)return;
+  a.hostname=h;
+}
+var KINDS=['pointerover','focusin','click','auxclick','contextmenu'];
+for(var i=0;i<KINDS.length;i++)document.addEventListener(KINDS[i],align,true);
+})();`;
+
+export const ORDER_LINK_HOST_JS_SHA256 = sha256(ORDER_LINK_HOST_JS);

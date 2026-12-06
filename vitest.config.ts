@@ -1,8 +1,13 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'path';
+import ts from 'typescript';
 
 const CONTRACT = '**/*.contract.test.ts';
+
+// 오르카 플러그인의 tsconfig는 오르카가 로컬에만 만드는 .orca/types를 extends해서 CI 체크아웃에는 그 파일이 없다.
+// 루트 테스트가 플러그인 소스를 import하면 vite가 그 tsconfig를 읽다 멈추므로 이 디렉토리만 tsconfig 없이 타입을 걷어낸다
+const ORCA_PLUGIN_SRC = /[\\/]orca-plugin[\\/]src[\\/][^?]*\.ts$/;
 
 // 워크스페이스 패키지 테스트도 여기서 함께 모아 CI 샤딩과 커버리지, test:related가 한 번에 본다.
 // pnpm gate도 GESTALT_TESTS_AT_ROOT=1을 넣어 여기서 한 번에 돌고 패키지 test 타깃은 빈 채로 끝난다.
@@ -76,4 +81,26 @@ export default defineConfig({
       '@': resolve(__dirname, 'src'),
     },
   },
+  esbuild: { exclude: [/\.js$/, ORCA_PLUGIN_SRC] },
+  plugins: [
+    {
+      name: 'orca-plugin-without-tsconfig',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!ORCA_PLUGIN_SRC.test(id)) return null;
+        const out = ts.transpileModule(code, {
+          fileName: id,
+          compilerOptions: {
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ES2022,
+            sourceMap: true,
+          },
+        });
+        return {
+          code: out.outputText.replace(/\n\/\/# sourceMappingURL=.*$/, ''),
+          map: out.sourceMapText ?? null,
+        };
+      },
+    },
+  ],
 });
