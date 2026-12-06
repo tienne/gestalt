@@ -81,7 +81,7 @@ function paint(id,refresh,focusBack,res){
   view.textContent='';
   if(tpl)view.appendChild(tpl.content.cloneNode(true));
   else if(res==='error')notice(view,'상세를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요','blick-detail-error');
-  // --all 힌트는 레포로 좁힌 서버 화면(body[data-blick-scoped])에만 붙인다. 이미 전부 보이거나 정적 파일이면 다시 띄워도 안 보인다
+  // --all 힌트는 레포로 좁힌 서버 화면(body[data-blick-scoped])에만 붙인다. 전부 띄운 화면은 다시 띄워도 더 보일 게 없고 정적 파일에는 컨덕터 링크가 없어 다른 레포 세션으로 올 일이 없다
   else notice(view,'이 세션을 찾을 수 없어요: '+id+(document.body.hasAttribute('data-blick-scoped')?'. 다른 레포 세션이면 gestalt blick --all로 띄워야 보여요':''),'blick-detail-missing');
   var opened=T.open[id]||{},cards=view.querySelectorAll('[data-group]');
   for(var i=0;i<cards.length;i++)if(opened[cards[i].getAttribute('data-group')])setOpen(cards[i],true);
