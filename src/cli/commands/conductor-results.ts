@@ -33,10 +33,12 @@ import { archiveLocation } from '#conductor/conductor/archive.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { ORDER_STATUSES } from '#conductor/conductor/types.js';
 import { terminalBody, terminalText } from '#conductor/conductor/terminal-text.js';
-import { ConductorWebServer } from '#conductor/conductor-web/server.js';
+import { ConductorWebServer, DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
 import { dbStamp, type ReviewRoundsReader } from '#conductor/conductor/stage-sources.js';
 import type { ShipRound } from '#design-system/ui/blick/stage-canvas.js';
 import { PullRequestRepository } from '#local-pr/local-pr/repository.js';
+import { DEFAULT_BLICK_PORT } from '#viewer/blick/server.js';
+import { portOf } from './blick.js';
 import { processScope } from './conductor.js';
 
 /**
@@ -57,7 +59,6 @@ export interface ResultsFilterOptions extends ResultsCommonOptions {
 }
 
 /** 이 browse 서버는 digest serve(7893부터)와 겹치지 않게 7894부터 빈 포트를 찾는다 */
-const DEFAULT_BROWSE_PORT = 7894;
 
 const KIND_LABEL: Record<ClassifiedRef['kind'], string> = {
   file: '파일',
@@ -353,6 +354,8 @@ export interface BrowseOptions {
   open?: boolean;
   /** 주면 서버를 띄우지 않고 이 경로에 HTML 한 장을 쓴다. port와 open은 안 쓴다 */
   out?: string;
+  /** 실행 카드의 세션 링크가 갈 Blick 포트 */
+  blickPort?: string;
 }
 
 /**
@@ -547,11 +550,13 @@ export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoun
 function browseServer(opts: BrowseOptions): ConductorWebServer {
   const all = loadConfig();
   const config = all.conductor;
+  const blickPort = portOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
   return new ConductorWebServer({
     stateDir: resolveStateDir(opts.stateDir, config, processScope().env),
     repoPaths: config.repoPaths,
     eventsDb: all.dbPath,
     reviewRounds: localPrReviewRounds(Object.values(config.repoPaths)),
+    blickBase: `http://127.0.0.1:${blickPort}/`,
   });
 }
 
@@ -560,10 +565,7 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
   let port: number;
   let server: ConductorWebServer;
   try {
-    if (opts.port !== undefined && !/^\d{1,5}$/.test(opts.port)) {
-      throw new Error(`--port는 0 이상의 정수여야 해요: ${opts.port}`);
-    }
-    const requested = opts.port === undefined ? undefined : Number(opts.port);
+    const requested = portOf('--port', opts.port);
     server = browseServer(opts);
     port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
     await server.start(port);
