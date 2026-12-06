@@ -557,30 +557,38 @@ function browseServer(opts: BrowseOptions, blickBase?: string): ConductorWebServ
   });
 }
 
+/** browse 서버를 띄우고 주소와 포트 안내를 찍는다. 끝낼 때까지 기다리는 일은 부르는 쪽이 한다 */
+export async function serveBrowse(
+  opts: BrowseOptions,
+): Promise<{ server: ConductorWebServer; url: string }> {
+  const requested = portOf('--port', opts.port);
+  const blickPort = linkPortOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
+  const server = browseServer(opts, `http://127.0.0.1:${blickPort}/`);
+  const port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
+  await server.start(port);
+  const actual = server.port ?? port;
+  const url = `http://127.0.0.1:${actual}`;
+  console.log(`컨덕터 결과 뷰어: ${url}`);
+  const moved = movedPortNotice(
+    requested,
+    actual,
+    DEFAULT_BROWSE_PORT,
+    "Blick의 '주문 보기' 링크가 여기로 오게 하려면 컨덕터 포트를 넘겨서",
+    `gestalt blick --conductor-port ${actual}`,
+  );
+  if (moved) console.error(moved);
+  return { server, url };
+}
+
 export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void> {
   if (opts.out !== undefined) return browseOut(opts, opts.out);
-  let port: number;
-  let requested: number | undefined;
-  let server: ConductorWebServer;
+  let url: string;
   try {
-    requested = portOf('--port', opts.port);
-    const blickPort = linkPortOf('--blick-port', opts.blickPort) ?? DEFAULT_BLICK_PORT;
-    server = browseServer(opts, `http://127.0.0.1:${blickPort}/`);
-    port = requested === 0 ? 0 : await findAvailablePort(requested ?? DEFAULT_BROWSE_PORT);
-    await server.start(port);
+    ({ url } = await serveBrowse(opts));
   } catch (e) {
     console.error(`결과 뷰어를 못 띄웠어요: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
   }
-  const url = `http://127.0.0.1:${server.port ?? port}`;
-  console.log(`컨덕터 결과 뷰어: ${url}`);
-  const moved = movedPortNotice(
-    requested,
-    server.port ?? port,
-    DEFAULT_BROWSE_PORT,
-    `Blick의 '주문 보기' 링크가 여기로 오려면 gestalt blick --conductor-port ${server.port ?? port}로 띄워요.`,
-  );
-  if (moved) console.error(moved);
   console.log('Ctrl+C로 멈춰요.');
   if (opts.open !== false) await openUrl(url);
   // 서버의 SIGINT 핸들러가 프로세스를 끝낼 때까지 살려 둔다
