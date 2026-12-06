@@ -196,6 +196,15 @@ function latest<T>(items: readonly T[], at: (t: T) => string): T | undefined {
 /** 세션 목록마다 id 맵을 한 번만 만든다. 서버는 events.db가 바뀔 때만 목록을 새로 읽는다 */
 const executeIds = new WeakMap<StageSessions, Map<string, ExecuteSession>>();
 
+function executeById(sessions: StageSessions): Map<string, ExecuteSession> {
+  let byId = executeIds.get(sessions);
+  if (!byId) {
+    byId = new Map(sessions.executes.map((e) => [e.sessionId, e]));
+    executeIds.set(sessions, byId);
+  }
+  return byId;
+}
+
 /**
  * 주문의 워커가 돌린 실행 세션. 최신 워커부터 본다.
  * 계획 주문은 plan load가 conductor-<워커 id>로 세션을 만들어 그 id를 먼저 찾고 없으면 워크트리가 같은 세션 중
@@ -205,11 +214,7 @@ export function findExecuteSession(
   sessions: StageSessions,
   places: readonly WorkerPlace[],
 ): ExecuteSession | undefined {
-  let byId = executeIds.get(sessions);
-  if (!byId) {
-    byId = new Map(sessions.executes.map((e) => [e.sessionId, e]));
-    executeIds.set(sessions, byId);
-  }
+  const byId = executeById(sessions);
   for (const place of places) {
     const named = byId.get(`conductor-${place.worker.id}`);
     if (named) return named;
@@ -249,4 +254,47 @@ export function findSpec(
     if (found) return found;
   }
   return undefined;
+}
+
+/** Blick 목록 행의 종류와 같은 이름이다 */
+export type SessionKind = 'execute' | 'spec' | 'interview';
+
+export const sessionOrderKey = (kind: SessionKind, id: string): string => `${kind}:${id}`;
+
+/**
+ * 컨덕터 워커가 시작한 세션마다 그 주문 id. 열쇠는 sessionOrderKey다. Blick 역링크가 쓴다.
+ * 근거는 단계 캔버스와 같다. plan load가 만든 conductor-<워커 id> 실행 세션이거나 워커의 워크트리에서
+ * 워커가 뜬 뒤(같은 워크트리를 다음 워커가 쓰기 전)에 시작한 세션이다. 둘 다 아니면 컨덕터 밖 세션이라 맵에 없다.
+ * 재개해서 워커가 여럿인 주문은 워커마다 다 본다. 두 주문에 다 걸리면 더 늦게 뜬 워커의 주문을 쓴다
+ */
+export function sessionOrders(
+  sessions: StageSessions,
+  orders: readonly { orderId: string; places: readonly WorkerPlace[] }[],
+): Map<string, string> {
+  const found = new Map<string, { orderId: string; at: string }>();
+  const put = (key: string, orderId: string, at: string) => {
+    const prev = found.get(key);
+    if (!prev || at > prev.at) found.set(key, { orderId, at });
+  };
+  const byId = executeById(sessions);
+  for (const { orderId, places } of orders) {
+    for (const place of places) {
+      const at = place.worker.startedAt;
+      const named = byId.get(`conductor-${place.worker.id}`);
+      if (named) put(sessionOrderKey('execute', named.sessionId), orderId, at);
+      for (const e of sessions.executes) {
+        if (placedIn(e.origin, e.createdAt, place))
+          put(sessionOrderKey('execute', e.sessionId), orderId, at);
+      }
+      for (const i of sessions.interviews) {
+        if (placedIn(i.origin, i.createdAt, place))
+          put(sessionOrderKey('interview', i.sessionId), orderId, at);
+      }
+      for (const r of sessions.specs) {
+        if (placedIn(r.origin, r.generatedAt, place))
+          put(sessionOrderKey('spec', r.spec.metadata.specId), orderId, at);
+      }
+    }
+  }
+  return new Map([...found].map(([key, v]) => [key, v.orderId]));
 }
