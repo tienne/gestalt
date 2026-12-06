@@ -89,11 +89,17 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(section(raw, '4단계')).toContain('--base-branch');
   });
 
-  it('dispatch가 PR 하나 크기의 태스크를 태스크마다 새 세션으로 띄운다', () => {
+  it('dispatch가 PR 하나 크기의 태스크를 handoff로 보내 PR마다 새 세션을 띄운다', () => {
     const raw = read(DISPATCH);
-    expect(raw).toContain('### PR 하나 크기의 태스크는 태스크마다 새 세션');
+    const route = section(raw, '2단계');
+    expect(route).toContain('### PR 하나 크기의 태스크는 handoff로 보낸다');
+    expect(route).toContain('`worker_done`');
+    expect(route).toContain('noCodeChange: true');
     expect(section(raw, '3단계')).toContain('인계 문서');
-    expect(section(raw, 'Do-NOT')).toContain('끝난 워커 터미널에 이어 넣지 않는다');
+    expect(raw).toContain('### PR 하나 크기의 태스크는 태스크마다 새 세션');
+    const doNot = section(raw, 'Do-NOT');
+    expect(doNot).toContain('같은 워크트리 터미널에 뿌리지 않는다');
+    expect(doNot).toContain('끝난 워커 터미널에 이어 넣지 않는다');
   });
 
   it('공용 문서가 인계 문서에 적을 것을 정한다', () => {
