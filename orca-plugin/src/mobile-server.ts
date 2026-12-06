@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mobileFragment, mobilePage, screenOf, SCRIPT, stripOrderIds, terminalFragment, terminalPage } from './mobile'
-import { stageErrorHash, type ConductorView, type StageResult } from './protocol'
+import type { ConductorView, StageResult } from './protocol'
 import { renderStageStrip } from './stage-line'
 import { fingerprint } from './stage-sync'
 import { isSafeId } from './status'
@@ -163,16 +163,16 @@ export class MobileServer {
   /** 띠 자리가 있는 주문(끝나지 않은 주문)만 띠를 준다. 모르는 id나 꼴이 아닌 id는 null이다 */
   private async strip(id: string, v: ConductorView | null): Promise<{ html: string; hash: string } | null> {
     if (!this.stageSource || !isSafeId(id) || !stripOrderIds(v).includes(id)) return null
-    // 받는 쪽이 x-stage-hash를 해시 표와 견주므로 모름 조각도 오류 해시의 지문을 싣는다
-    const unknown = (error: string) => ({ html: STRIP_UNKNOWN, hash: fingerprint(stageErrorHash(error)) })
+    // 받는 쪽이 x-stage-hash를 해시 표와 견주므로 모름 조각은 표에 실린 값을 그대로 싣는다. 표가 바뀔 때까지 다시 묻지 않는다.
+    // 표에 값이 없으면 빈 해시를 싣고 받는 쪽은 견주지 않는다
+    const unknown = async () => ({ html: STRIP_UNKNOWN, hash: (await this.hashes([id]))[id] ?? '' })
     try {
       const got = (await this.stageSource.stages({ [id]: null }))[id]
-      if (!got) return unknown('단계를 못 받았어요')
+      if (!got) return unknown()
       return { html: 'error' in got ? STRIP_UNKNOWN : renderStageStrip(got.canvas), hash: fingerprint(got.hash) }
     } catch (e) {
-      const error = e instanceof Error ? e.message : String(e)
-      this.log(`폰 페이지: ${id} 단계를 못 받았어요 (${error})`)
-      return unknown(error)
+      this.log(`폰 페이지: ${id} 단계를 못 받았어요 (${e instanceof Error ? e.message : String(e)})`)
+      return unknown()
     }
   }
 }

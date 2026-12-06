@@ -339,6 +339,7 @@ test('갱신은 1초마다 since로 묻고 10초 통째 갱신은 걷었다', ()
   has(SCRIPT, 'res.status === 204')
   has(SCRIPT, "at('stage', id)")
   has(SCRIPT, "res.headers.get('x-stage-hash')")
+  has(SCRIPT, 'hashes[id] === undefined')
   has(SCRIPT, "addEventListener('toggle'")
   has(SCRIPT, 'window.scrollTo(0, y)')
   has(SCRIPT, 'main.replaceChildren(tpl.content)')
@@ -481,5 +482,46 @@ test('띠는 목록에 있는 주문만 주고 뷰어 오류 원문은 싣지 �
     assert.equal((await hit(barePort, { path: '/?stage=ord-a' })).status, 404, '띠를 받을 자리가 없으면 404다')
   } finally {
     await bare.stop()
+  }
+})
+
+test('띠를 못 받은 모름 조각은 해시 표에 실린 값을 싣고 표에 값이 없으면 빈 해시를 싣는다', async () => {
+  const silent = () => {}
+  const missing: MobileStages = {
+    async currentHashes(ids) {
+      return Object.fromEntries(ids.map((id) => [id, '!뷰어가 모르는 주문이에요']))
+    },
+    async stages() {
+      return {}
+    }
+  }
+  const broken: MobileStages = {
+    async currentHashes() {
+      throw new Error('뷰어가 죽었어요 /Users/someone/x')
+    },
+    async stages() {
+      throw new Error('뷰어가 죽었어요 /Users/someone/x')
+    }
+  }
+  const cases: Array<[string, MobileStages, string]> = [
+    ['표에 값이 있으면 그 값', missing, fingerprint('!뷰어가 모르는 주문이에요')],
+    ['표도 못 받으면 빈 해시', broken, '']
+  ]
+  for (const [name, source, hash] of cases) {
+    const server = new MobileServer(() => view({ orders: [order('ord-a')] }), source, silent)
+    const port = await server.start(0)
+    try {
+      const got = await hit(port, { path: '/?stage=ord-a', headers: FRAGMENT })
+      assert.equal(got.status, 200, name)
+      has(got.body, '단계 모름')
+      lacks(got.body, '/Users/someone')
+      assert.equal(got.headers['x-stage-hash'], hash, name)
+      const page = await hit(port)
+      const list = await hit(port, { path: `/?since=${encodeURIComponent(`${stampOf(page.body)}x`)}`, headers: FRAGMENT })
+      const hashes = (JSON.parse(list.body) as { hashes: Record<string, string> }).hashes
+      assert.equal(hashes['ord-a'], hash === '' ? undefined : hash, `${name}: 받는 쪽이 견주는 표와 조각 해시가 같다`)
+    } finally {
+      await server.stop()
+    }
   }
 })

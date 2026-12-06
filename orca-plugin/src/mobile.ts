@@ -323,7 +323,8 @@ export const SCRIPT = `
     if (!id) return;
     const hit = strips.get(id);
     if (hit) put(id, hit.html);
-    if ((hit && hit.hash === hashes[id]) || loading.has(id)) return;
+    // 해시 표에 값이 없으면 견줄 게 없어서 받아 둔 띠를 그대로 쓴다. 견주면 빈 해시와 매번 어긋나 1초마다 다시 묻는다
+    if ((hit && (hashes[id] === undefined || hit.hash === hashes[id])) || loading.has(id)) return;
     loading.add(id);
     try {
       const res = await ask(at('stage', id));
