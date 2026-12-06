@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Window } from 'happy-dom';
-import { renderBrowsePage } from '#conductor/conductor-web/html.js';
+import { renderBrowsePage, renderBrowseSnapshot } from '#conductor/conductor-web/html.js';
 import { renderOrderDetail } from '#conductor/conductor-web/detail.js';
 import { renderOrderList } from '#conductor/conductor-web/list.js';
 import { getOrderDetail, loadResults } from '#conductor/conductor/results.js';
@@ -100,6 +100,21 @@ function view(dir: string, stamp: string, hashOf: (id: string) => string = () =>
   };
 }
 
+/** 파일로 뽑은 꼴. 상세 조각을 전부 싣고 갱신 표시가 없다 */
+function snapshot(dir: string, extra: string[] = []): Served {
+  const served = view(dir, 's1');
+  return {
+    ...served,
+    page: renderBrowseSnapshot('/state', {
+      list: served.parts.list,
+      details: [...served.details.values(), ...extra],
+      at: new Date(2026, 11, 6, 9, 5),
+    }),
+  };
+}
+
+const OFFLINE = '파일로 뽑은 화면이라 여기서는 못 읽어요. gestalt conductor browse로 띄우면 보여요';
+
 const WORK = {
   live: true,
   sections: [
@@ -159,8 +174,8 @@ function open(
   };
   const scripts = [...first.page.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
   window.document.write(first.page.replace(/<script[^>]*>[\s\S]*?<\/script>/g, ''));
-  // 테마 부트와 선택기는 빼고 목록 필터, 화면 본문, 실시간 갱신을 페이지 순서대로 돌린다
-  for (const s of scripts.slice(1, 4)) window.eval(s);
+  // 테마 부트와 선택기는 빼고 목록 필터, 화면 본문, 카메라, 단계 캔버스, 실시간 갱신을 페이지 순서대로 돌린다
+  for (const s of scripts.slice(1, -1)) window.eval(s);
   const T = (window as unknown as { gestaltBlick: BrowseApi }).gestaltBlick;
   const doc = window.document;
   const $ = <E extends Element = HTMLElement>(sel: string) =>
@@ -489,5 +504,86 @@ describe('browse 실시간 갱신', () => {
     await T.poll();
     await settle();
     expect(asked.filter((u) => u.startsWith('api/detail/'))).toEqual(['api/detail/ghost']);
+  });
+});
+
+describe('browse 파일', () => {
+  it('서버에 묻지 않고 실린 상세를 바로 그리고 검색 칸 없이도 돈다', async () => {
+    const { window, doc, T, asked, $ } = open(snapshot(store()));
+    expect($('#q')).toBeNull();
+    expect($('#unlinked-link')).toBeNull();
+    expect($('#main p').textContent).toBe('왼쪽에서 주문을 고르세요.');
+    expect(doc.querySelectorAll('template[data-detail]')).toHaveLength(4);
+    window.location.hash = '#order/ord-done';
+    await settle();
+    expect($('#main h1').textContent).toBe('앱 완료');
+    expect(T.current).toBe('ord-done');
+    expect(typeof T.poll).toBe('undefined');
+    expect(asked).toEqual([]);
+  });
+
+  it('refs 본문과 작업 내용, 검색, 주문 없는 파일은 안내만 띄운다', async () => {
+    const { window, asked, $ } = open(snapshot(store()));
+    window.location.hash = '#order/ord-done';
+    await settle();
+    const ref = $<HTMLDetailsElement>('#main details[data-keep="ref-1"]');
+    ref.open = true;
+    ref.dispatchEvent(new window.Event('toggle'));
+    await settle();
+    expect(ref.querySelector('.body')!.textContent).toBe(OFFLINE);
+    expect(ref.querySelector('.body [role="status"]')).not.toBeNull();
+    window.location.hash = '#order/ord-done/work';
+    await settle();
+    expect($('#main .work-box').textContent).toBe(OFFLINE);
+    expect($('#main .work-box [role="status"]').textContent).toBe(OFFLINE);
+    window.location.hash = '#search/needle';
+    await settle();
+    expect($('#main p[role="status"]').textContent).toBe(OFFLINE);
+    window.location.hash = '#unlinked';
+    await settle();
+    expect($('#main p[role="status"]').textContent).toBe(OFFLINE);
+    expect(asked).toEqual([]);
+  });
+
+  it('관련 파일 본문도 안내만 띄운다', async () => {
+    // 관련 파일은 이름에 든 16진수 주문 id로만 묶여서 위 store()의 주문으로는 안 생긴다
+    const id = 'ord-0000abcd';
+    const { dir } = seed(
+      [{ order: { id, status: 'done', title: '관련 파일 주문', updatedAt: day(2) } }],
+      tempStateDir(),
+    );
+    put(join(dir, 'notes', `${id}-extra.md`), '# 덧붙임');
+    const { window, asked, $ } = open(snapshot(dir));
+    window.location.hash = `#order/${id}`;
+    await settle();
+    const card = $<HTMLDetailsElement>('#main details[data-keep^="file-"]');
+    card.open = true;
+    card.dispatchEvent(new window.Event('toggle'));
+    await settle();
+    expect(card.querySelector('.body')!.textContent).toBe(OFFLINE);
+    expect(card.querySelector('.body [role="status"]')).not.toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('실린 상세는 40개를 넘어도 지우지 않는다', async () => {
+    const extra = Array.from({ length: 45 }, (_, i) =>
+      renderDetailTemplate(`ord-x${i}`, `<section><h1>x${i}</h1></section>`),
+    );
+    const { window, doc, $ } = open(snapshot(store(), extra));
+    window.location.hash = '#order/ord-x44';
+    await settle();
+    expect($('#main h1').textContent).toBe('x44');
+    window.location.hash = '#order/ord-x0';
+    await settle();
+    expect($('#main h1').textContent).toBe('x0');
+    expect(doc.querySelectorAll('template[data-detail]')).toHaveLength(49);
+  });
+
+  it('바깥 글자는 파일에서도 글자로 보인다', async () => {
+    const { window, doc, $ } = open(snapshot(store()));
+    window.location.hash = '#order/ord-xss';
+    await settle();
+    expect($('#main h1').textContent).toBe(XSS);
+    expect(doc.querySelector('img')).toBeNull();
   });
 });

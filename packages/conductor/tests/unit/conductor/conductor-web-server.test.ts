@@ -1,8 +1,21 @@
 import { request, type IncomingHttpHeaders } from 'node:http';
-import { readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Spec } from '#core/core/types.js';
+import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
+import { updateWorkerInfo } from '#conductor/conductor/activity.js';
 import type { BodyCache } from '#conductor/conductor/results.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
@@ -151,7 +164,7 @@ describe('보안 헤더와 요청 거절', () => {
   it('GET이 아니면 HEAD까지 405와 Allow: GET이고 쓰기 엔드포인트가 없다', async () => {
     const { server } = await boot(fixture().dir);
     const port = server.port!;
-    for (const path of ['/', '/api/view', `/api/detail/${A}`, '/api/orders']) {
+    for (const path of ['/', '/api/view', `/api/detail/${A}`, `/api/stage/${A}`, '/api/orders']) {
       for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'HEAD']) {
         const r = await raw(port, path, { Host: `127.0.0.1:${port}` }, method);
         expect(r.status, `${method} ${path}`).toBe(405);
@@ -170,13 +183,14 @@ describe('보안 헤더와 요청 거절', () => {
       await raw(port, '/api/view', host),
       await raw(port, `/api/view?since=${encodeURIComponent(view.stamp)}`, host),
       await raw(port, `/api/detail/${A}`, host),
+      await raw(port, `/api/stage/${A}`, host),
       await raw(port, '/api/orders', host),
       await raw(port, '/nope', host),
       await raw(port, '/api/view', host, 'POST'),
       await raw(port, '/api/view', { Host: 'evil.example.com' }),
       await raw(port, '/api/orders/%E0%A4%A', host),
     ];
-    expect(all.map((r) => r.status)).toEqual([200, 200, 204, 200, 200, 404, 405, 403, 400]);
+    expect(all.map((r) => r.status)).toEqual([200, 200, 204, 200, 200, 200, 404, 405, 403, 400]);
     expect(all[2]!.headers['content-type']).toBeUndefined();
     for (const r of all) {
       expect(r.headers['cache-control'], String(r.status)).toBe('no-store');
@@ -206,7 +220,7 @@ describe('보안 헤더와 요청 거절', () => {
 
   it('Sec-Fetch-Site는 same-origin과 none, 헤더 없음만 받는다', async () => {
     const { base } = await boot(fixture().dir);
-    for (const path of ['/', '/api/view', `/api/detail/${A}`, '/api/orders']) {
+    for (const path of ['/', '/api/view', `/api/detail/${A}`, `/api/stage/${A}`, '/api/orders']) {
       for (const site of ['cross-site', 'same-site']) {
         expect((await get(base, path, { 'Sec-Fetch-Site': site })).status, `${site} ${path}`).toBe(
           403,
@@ -216,6 +230,36 @@ describe('보안 헤더와 요청 거절', () => {
     expect((await get(base, '/api/view')).status).toBe(200);
     expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200);
     expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'none' })).status).toBe(200);
+  });
+
+  it('같은 127.0.0.1의 다른 포트(same-site)는 Blick 링크로 첫 화면을 여는 이동만 받는다', async () => {
+    const { server } = await boot(fixture().dir);
+    const port = server.port!;
+    const nav = {
+      Host: `127.0.0.1:${port}`,
+      'Sec-Fetch-Site': 'same-site',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'document',
+    };
+    const first = await raw(port, '/', nav);
+    expect(first.status).toBe(200);
+    expect(first.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(first.headers['cache-control']).toBe('no-store');
+    // 목록 갱신과 상세 조각, 주문 API는 이동이어도 막는다
+    for (const path of [
+      '/api/view',
+      `/api/detail/${A}`,
+      `/api/stage/${A}`,
+      '/api/orders',
+      '/?x=1',
+    ]) {
+      expect((await raw(port, path, nav)).status, path).toBe(403);
+    }
+    // fetch나 iframe, 다른 사이트에서 온 이동은 막는다
+    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Mode': 'cors' })).status).toBe(403);
+    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Dest': 'iframe' })).status).toBe(403);
+    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
+    expect((await raw(port, '/', nav, 'POST')).status).toBe(403);
   });
 
   it('깨진 퍼센트 인코딩은 400', async () => {
@@ -631,6 +675,25 @@ describe('실시간 갱신', () => {
     expect(server.folds).toBe(1);
   });
 
+  it('시계가 뒤로 가면 간격을 믿지 않고 바로 다시 모은다', async () => {
+    // http와 타이머는 그대로 두고 Date만 바꾼다
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-01T01:00:00.000Z'));
+      const { dir } = fixture();
+      const { server, base } = await boot(dir, undefined, 60_000);
+      const first = await getJson<View>(base, '/api/view');
+      vi.setSystemTime(new Date('2026-11-01T00:00:00.000Z'));
+      ConductorStore.open(dir).addOrder(order({ id: 'ord-cccccccc' }));
+      expect((await get(base, `/api/view?since=${encodeURIComponent(first.stamp)}`)).status).toBe(
+        200,
+      );
+      expect(server.folds).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('바뀐 주문의 상세 해시만 바뀐다', async () => {
     const { dir } = fixture();
     const { base } = await boot(dir, undefined, 0);
@@ -687,12 +750,310 @@ describe('실시간 갱신', () => {
 
   it('해시가 그대로면 상세를 다시 그리지 않고 앞서 그린 조각을 돌려준다', async () => {
     const { server, base } = await boot(fixture().dir);
-    const inner = server as unknown as { details: Map<string, { hash: string; html: string }> };
+    const render = vi.spyOn(
+      server as unknown as { renderTemplate: (...args: unknown[]) => string | undefined },
+      'renderTemplate',
+    );
+    const first = await (await get(base, `/api/detail/${A}`)).text();
+    const second = await (await get(base, `/api/detail/${A}`)).text();
+    expect(second).toBe(first);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it('조각을 못 만들면 남기지 않고 전에 남긴 조각도 버린다', async () => {
+    const { server, base } = await boot(fixture().dir);
+    const render = vi
+      .spyOn(
+        server as unknown as { renderTemplate: (...args: unknown[]) => string | undefined },
+        'renderTemplate',
+      )
+      .mockReturnValueOnce(undefined);
+    expect((await get(base, `/api/detail/${A}`)).status).toBe(404);
+    expect((await get(base, `/api/detail/${A}`)).status).toBe(200);
+    expect(render).toHaveBeenCalledTimes(2);
+
+    type Cache = {
+      getOrMake(id: string, hash: string, make: () => string | undefined): string | undefined;
+      has(id: string): boolean;
+    };
+    const cache = (server as unknown as { details: Cache }).details;
+    expect(cache.getOrMake('o', 'h1', () => 'a')).toBe('a');
+    expect(cache.getOrMake('o', 'h1', () => 'b')).toBe('a');
+    expect(cache.getOrMake('o', 'h2', () => undefined)).toBeUndefined();
+    expect(cache.has('o')).toBe(false);
+    expect(cache.getOrMake('o', 'h1', () => 'c')).toBe('c');
+  });
+
+  it('단계 모델도 해시가 그대로면 다시 만들지 않는다', async () => {
+    const { server, base } = await boot(fixture().dir);
+    const make = vi.spyOn(
+      server as unknown as { stageView: (...args: unknown[]) => unknown },
+      'stageView',
+    );
+    const first = await (await get(base, `/api/stage/${A}`)).text();
+    const second = await (await get(base, `/api/stage/${A}`)).text();
+    expect(second).toBe(first);
+    expect(make).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('단계 캔버스', () => {
+  async function bootWith(
+    dir: string,
+    opts: Partial<ConstructorParameters<typeof ConductorWebServer>[0]>,
+  ): Promise<string> {
+    const server = new ConductorWebServer({ stateDir: dir, minFoldMs: 0, ...opts });
+    servers.push(server);
+    await server.start(0);
+    return `http://127.0.0.1:${server.port}`;
+  }
+
+  it('상세 조각 맨 앞에 단계 캔버스를 싣고 못 찾은 출처는 모름으로 그린다', async () => {
+    const { dir } = fixture();
+    const base = await bootWith(dir, {});
+    const body = await (await get(base, `/api/detail/${A}`)).text();
+    expect(body).toMatch(
+      /<div class="order-result"[^>]*><div id="blick-detail" class="order-stage">/,
+    );
+    expect(body.match(/data-stage-card=/g)).toHaveLength(4);
+    expect(body).toContain('리뷰 라운드 모름');
+    // 캔버스에는 도는 표시를 두지 않는다. 한 화면에 하나만 두는 자리는 목록 행이다
+    expect(body.slice(body.indexOf('blick-stage-canvas'))).not.toContain('vs-activity');
+  });
+
+  it('/api/stage/<id>는 상세 해시와 단계 캔버스 모델을 JSON으로 내주고 모르는 주문은 404다', async () => {
+    const { dir } = fixture();
+    const base = await bootWith(dir, {});
+    const view = await getJson<View>(base, '/api/view');
+    const res = await get(base, `/api/stage/${A}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    const body = (await res.json()) as {
+      hash: string;
+      canvas: { cards: { kind: string }[]; edges: unknown[] };
+    };
+    expect(body.hash).toBe(view.hashes[A]);
+    expect(body.canvas.cards).toHaveLength(4);
+    expect(body.canvas.edges).toHaveLength(3);
+    for (const path of [
+      '/api/stage/nope',
+      '/api/stage/__proto__',
+      '/api/stage/',
+      '/api/stage/constructor',
+    ]) {
+      expect((await get(base, path)).status, path).toBe(404);
+    }
+    expect((await get(base, '/api/stage/%E0%A4%A')).status).toBe(400);
+  });
+
+  it('받은 단계 캔버스도 다른 주문의 세션이 바뀌어도 해시가 그대로다', async () => {
+    const { dir, abs } = fixture();
+    const db = join(abs, 'events.db');
+    const addSession = () => {
+      const store = new EventStore(db);
+      new ExecuteSessionManager(store).create({
+        version: '1',
+        goal: '다른 일',
+        constraints: [],
+        acceptanceCriteria: ['된다'],
+        ontologySchema: { entities: [], relations: [] },
+        gestaltAnalysis: [],
+        metadata: {
+          specId: `sp-${Math.random()}`,
+          interviewSessionId: 'iv-x',
+          resolutionScore: 0.9,
+          generatedAt: new Date().toISOString(),
+        },
+      } as Spec);
+      store.close();
+    };
+    addSession();
+    const base = await bootWith(dir, { eventsDb: db });
+    await get(base, `/api/stage/${A}`);
+    addSession();
+    const first = await getJson<View>(base, '/api/view');
+    addSession();
+    const second = await getJson<View>(base, '/api/view');
+    expect(second.stamp).not.toBe(first.stamp);
+    expect(second.hashes[A]).toBe(first.hashes[A]);
+    expect(second.hashes[B]).not.toBe(first.hashes[B]);
+    // 해시가 그대로면 앞서 만든 JSON을 그대로 돌려준다
+    const again = (await getJson<{ hash: string }>(base, `/api/stage/${A}`)).hash;
+    expect(again).toBe(second.hashes[A]);
+  });
+
+  it('blickBase를 받으면 찾은 실행 세션 칸이 Blick 상세 링크가 되고 없으면 세션 id만 둔다', async () => {
+    const { dir, abs } = fixture();
+    const wt = join(abs, 'wt-a');
+    mkdirSync(wt);
+    updateWorkerInfo(
+      dir,
+      ConductorStore.open(dir)
+        .workers()
+        .find((w) => w.orderId === A)!.id,
+      {
+        worktreePath: wt,
+      },
+    );
+    const db = join(tempStateDir(), 'events.db');
+    const store = new EventStore(db);
+    // git 없이 워커 워크트리에서 시작한 실행 세션을 심는다. 시작 시각은 지금이라 워커보다 늦다
+    store.append('execute', 'ex-a', EventType.EXECUTE_SESSION_STARTED, {
+      specId: 'sp-a',
+      goal: '배너 교체',
+      acCount: 1,
+      spec: {
+        version: '1',
+        goal: '배너 교체',
+        constraints: [],
+        acceptanceCriteria: ['배너가 바뀐다'],
+        ontologySchema: { entities: [], relations: [] },
+        gestaltAnalysis: [],
+        metadata: {
+          specId: 'sp-a',
+          interviewSessionId: 'text-input',
+          resolutionScore: 0.9,
+          generatedAt: '2026-11-01T00:00:00.000Z',
+        },
+      } as Spec,
+      worktreePath: wt,
+    });
+    store.close();
+    const plain = await (
+      await get(await bootWith(dir, { eventsDb: db }), `/api/detail/${A}`)
+    ).text();
+    expect(plain).toContain('<code>ex-a</code>');
+    expect(plain).not.toContain('#s/ex-a');
+    const linked = await (
+      await get(
+        await bootWith(dir, { eventsDb: db, blickBase: 'http://127.0.0.1:7931/' }),
+        `/api/detail/${A}`,
+      )
+    ).text();
+    expect(linked).toContain('<a class="blick-order-link" href="http://127.0.0.1:7931/#s/ex-a">');
+  });
+
+  it('리뷰 라운드는 repoPaths의 레포와 주문 브랜치로 묻고 결과를 ship 카드에 싣는다', async () => {
+    const { dir, abs } = fixture();
+    const asked: [string, string][] = [];
+    const store = ConductorStore.open(dir);
+    store.updateOrder(A, { prRef: 'acme/app#3' });
+    store.updateWorker(store.workers().find((w) => w.orderId === A)!.id, { branch: 'feat/view' });
+    const base = await bootWith(dir, {
+      repoPaths: { 'acme/app': abs },
+      reviewRounds: {
+        stamp: () => 'r1',
+        rounds: (root, branch) => {
+          asked.push([root, branch]);
+          return [{ round: 1, verdict: 'approve', comments: 0 }];
+        },
+      },
+    });
+    const body = await (await get(base, `/api/detail/${A}`)).text();
+    expect(asked).toContainEqual([abs, 'feat/view']);
+    expect(asked.every(([root, branch]) => root === abs && branch === 'feat/view')).toBe(true);
+    expect(body).toContain('리뷰 1라운드');
+    expect(body).toContain('acme/app#3');
+  });
+
+  it('events.db나 reviews.db가 바뀌면 스탬프와 상세 해시가 바뀐다', async () => {
+    const { dir, abs } = fixture();
+    const db = join(abs, 'events.db');
+    let reviews = 'r1';
+    const base = await bootWith(dir, {
+      eventsDb: db,
+      repoPaths: { 'acme/app': abs },
+      reviewRounds: { stamp: () => reviews, rounds: () => null },
+    });
+    const first = await getJson<View>(base, '/api/view');
+    expect(existsSync(db)).toBe(false);
+    writeFileSync(db, 'x');
+    const second = await getJson<View>(base, '/api/view');
+    expect(second.stamp).not.toBe(first.stamp);
+    expect(second.hashes[A]).not.toBe(first.hashes[A]);
+    reviews = 'r2';
+    const third = await getJson<View>(base, '/api/view');
+    expect(third.stamp).not.toBe(second.stamp);
+    expect((await get(base, `/api/view?since=${encodeURIComponent(third.stamp)}`)).status).toBe(
+      204,
+    );
+  });
+
+  it('받은 상세는 다른 주문의 세션이 바뀌어도 해시가 그대로다', async () => {
+    const { dir, abs } = fixture();
+    const db = join(abs, 'events.db');
+    // 이 테스트 프로세스의 cwd로 기록돼서 어느 주문 워커의 워크트리와도 안 맞는 세션이다
+    const addSession = () => {
+      const store = new EventStore(db);
+      new ExecuteSessionManager(store).create({
+        version: '1',
+        goal: '다른 일',
+        constraints: [],
+        acceptanceCriteria: ['된다'],
+        ontologySchema: { entities: [], relations: [] },
+        gestaltAnalysis: [],
+        metadata: {
+          specId: `sp-${Math.random()}`,
+          interviewSessionId: 'iv-x',
+          resolutionScore: 0.9,
+          generatedAt: new Date().toISOString(),
+        },
+      } as Spec);
+      store.close();
+    };
+    addSession();
+    const base = await bootWith(dir, { eventsDb: db });
     await get(base, `/api/detail/${A}`);
-    const first = inner.details.get(A);
-    expect(first).toBeDefined();
+    addSession();
+    const first = await getJson<View>(base, '/api/view');
+    addSession();
+    const second = await getJson<View>(base, '/api/view');
+    expect(second.stamp).not.toBe(first.stamp);
+    expect(second.hashes[A]).toBe(first.hashes[A]);
+    // 안 받은 상세는 세션을 찾지 않고 events.db 스탬프로 가른다
+    expect(second.hashes[B]).not.toBe(first.hashes[B]);
+  });
+
+  it('안 받은 상세는 repoPaths 밖 레포의 워커 워크트리를 찾지 않는다', async () => {
+    const { dir } = fixture();
+    const base = await bootWith(dir, { reviewRounds: { stamp: () => '-', rounds: () => null } });
+    const inner = servers.at(-1) as unknown as {
+      places: { value: { byWorker: Map<string, unknown> } } | null;
+    };
+    await getJson<View>(base, '/api/view');
+    expect(inner.places?.value.byWorker.size ?? 0).toBe(0);
     await get(base, `/api/detail/${A}`);
-    expect(inner.details.get(A)).toBe(first);
+    expect(inner.places?.value.byWorker.size).toBeGreaterThan(0);
+  });
+
+  it('repoPaths에 없는 레포도 받은 상세면 워커 워크트리의 reviews.db가 바뀔 때 해시가 바뀐다', async () => {
+    const { dir, abs } = fixture();
+    const wt = join(abs, 'wt-a');
+    mkdirSync(wt);
+    const store = ConductorStore.open(dir);
+    updateWorkerInfo(dir, store.workers().find((w) => w.orderId === A)!.id, {
+      worktreePath: wt,
+    });
+    const roots = new Set<string>();
+    let reviews = 'r1';
+    const base = await bootWith(dir, {
+      reviewRounds: {
+        stamp: (root) => {
+          roots.add(root);
+          return root === wt ? reviews : '-';
+        },
+        rounds: () => null,
+      },
+    });
+    await get(base, `/api/detail/${A}`);
+    const first = await getJson<View>(base, '/api/view');
+    expect(roots).toContain(wt);
+    reviews = 'r2';
+    const res = await get(base, `/api/view?since=${encodeURIComponent(first.stamp)}`);
+    expect(res.status).toBe(200);
+    const second = (await res.json()) as View;
+    expect(second.hashes[A]).not.toBe(first.hashes[A]);
+    expect(second.hashes[B]).toBe(first.hashes[B]);
   });
 });
 

@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { homedir } from 'node:os';
 import { extname } from 'node:path';
 import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
+import { tildify } from '#engine/agent-sync/paths.js';
 import { activityDir, workerInfoPath } from '../conductor/activity.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import {
@@ -20,23 +22,98 @@ import {
   type ResultFile,
   type ResultFilters,
 } from '../conductor/results.js';
+import {
+  dbStamp,
+  readStageSessions,
+  type ReviewRoundsReader,
+  type StageSessions,
+} from '../conductor/stage-sources.js';
 import { statKey, storeStamp } from '../conductor/store.js';
 import { orderWork, workSummaryPath, type WorkReaderCache } from '../conductor/work-log.js';
-import { ORDER_STATUSES, type Worker } from '../conductor/types.js';
+import { ORDER_STATUSES, type Order, type Worker } from '../conductor/types.js';
 import { detailHashes, renderOrderDetail } from './detail.js';
-import { renderBrowsePage } from './html.js';
+import { renderBrowsePage, renderBrowseSnapshot } from './html.js';
 import { renderOrderList } from './list.js';
+import { OrderPlaces } from './places.js';
+import { buildOrderStage, stageSessionKey, type OrderStageView } from './stage.js';
+
+/** 단계 캔버스가 읽는 로컬 db의 스탬프. reviews는 reviews.db를 찾은 레포 경로별이다 */
+interface Sources {
+  db: string;
+  reviews: Record<string, string>;
+  all: string;
+}
+
+/**
+ * 비워 두면 여기서부터 빈 포트를 찾는다. graph-viz 7891, pr 7892, digest 7893, 아키텍처 라이브 7894가 각자 20칸씩
+ * 찾는 범위(7891~7913) 바깥의 첫 자리다. Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다
+ */
+export const DEFAULT_BROWSE_PORT = 7914;
+
+/**
+ * 포트가 다른 Blick 화면의 링크를 눌러 browse 첫 화면을 통째로 여는 이동인지 본다. 읽기 전용 페이지라 열기만으로는
+ * 아무것도 안 바뀌고 frame-ancestors로 감싸기도 막혀 있다. 목록과 상세 조각, fetch로 오는 요청은 그대로 막는다.
+ * 주소의 해시는 서버에 안 와서 상세로 가는 이동도 경로가 `/` 하나다.
+ * Blick 서버에 같은 판정이 있고 루트 tests/unit/conductor/cross-port-navigation.test.ts가 둘을 대조한다
+ */
+export function crossPortNavigation(req: IncomingMessage): boolean {
+  return (
+    req.method === 'GET' &&
+    req.url === '/' &&
+    req.headers['sec-fetch-site'] === 'same-site' &&
+    req.headers['sec-fetch-mode'] === 'navigate' &&
+    req.headers['sec-fetch-dest'] === 'document'
+  );
+}
 
 const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
 const WORK_PATH = /^\/api\/orders\/([^/]+)\/work$/;
 const DETAIL_PATH = '/api/detail/';
+const STAGE_PATH = '/api/stage/';
 /** 웹 검색 결과 상한. 화면이 한 번에 그릴 만큼만 보낸다 */
 const SEARCH_LIMIT = 200;
 /** 저장소가 계속 바뀌는 동안 목록을 다시 그리는 최소 간격. 워커가 몰려 쓸 때 요청마다 다시 모으지 않는다 */
 const DEFAULT_MIN_FOLD_MS = 500;
 /** 그려 둔 상세 조각을 들고 있는 개수. 넘으면 가장 오래 안 쓴 것부터 버린다 */
 const DETAIL_CACHE_MAX = 64;
+
+/** 주문별로 해시가 같은 동안만 다시 쓰는 조각. 최근에 쓴 것부터 DETAIL_CACHE_MAX개까지 남긴다 */
+class HashedCache {
+  private readonly map = new Map<string, { hash: string; value: string }>();
+
+  has(id: string): boolean {
+    return this.map.has(id);
+  }
+
+  keys(): IterableIterator<string> {
+    return this.map.keys();
+  }
+
+  /**
+   * 해시가 같으면 남긴 조각을, 다르면 make로 새로 만들어 남긴다.
+   * make가 undefined를 돌려주면 전에 남긴 조각도 버려 has()가 false가 된다.
+   * 그러면 그 주문의 상세 해시는 events.db 전체 스탬프를 따른다. 주문이 쓰는 세션으로 좁히지 않는다
+   */
+  getOrMake(
+    id: string,
+    hash: string,
+    make: (hash: string) => string | undefined,
+  ): string | undefined {
+    const hit = this.map.get(id);
+    // 지웠다 다시 넣어 Map의 넣은 순서를 최근에 쓴 순서로 맞춘다
+    this.map.delete(id);
+    if (hit?.hash === hash) {
+      this.map.set(id, hit);
+      return hit.value;
+    }
+    const value = make(hash);
+    if (value === undefined) return undefined;
+    this.map.set(id, { hash, value });
+    if (this.map.size > DETAIL_CACHE_MAX) this.map.delete(this.map.keys().next().value!);
+    return value;
+  }
+}
 const TEXT = 'text/plain; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
 
@@ -59,6 +136,12 @@ export interface WebServerOptions extends LoadOptions {
   transcriptRoots?: string[];
   /** 목록을 다시 그리는 최소 간격(ms). 테스트만 넘긴다 */
   minFoldMs?: number;
+  /** 단계 캔버스가 질문 답변과 실행 세션을 읽는 events.db. 비우면 그 칸을 '모름'으로 그린다 */
+  eventsDb?: string;
+  /** 레포의 로컬 PR 리뷰 라운드를 읽는 자리. conductor는 local-pr를 못 불러서 앱이 넣어 준다 */
+  reviewRounds?: ReviewRoundsReader;
+  /** 실행 카드의 세션 링크가 갈 Blick 화면 주소(`http://127.0.0.1:<포트>/`). 비우면 링크 없이 세션 id만 적는다 */
+  blickBase?: string;
 }
 
 /** 마지막으로 저장소를 읽어 모은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
@@ -84,6 +167,8 @@ const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('
  * 바뀌었으면 목록 조각과 주문별 상세 해시만 보내고 상세는 화면이 열 때와 해시가 바뀔 때만 /api/detail로 따로 받아 간다.
  * 스탬프가 보는 자리는 stamp()에 적었다.
  *
+ * snapshot()은 포트를 열지 않고 같은 목록과 상세를 파일 한 장으로 그린다(`browse --out`).
+ *
  * 저장소는 base.json과 segment 목록, events.jsonl 중 하나가 바뀌었을 때만 다시 읽는다. 파일 본문은 경로와 mtime, 크기로 캐시해
  * 이벤트 없이 파일만 바뀌어도 다음 요청에서 새로 읽는다.
  *
@@ -91,6 +176,7 @@ const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('
  *   GET /                          → 단일 페이지 (목록 조각과 스탬프를 싣는다)
  *   GET /api/view?since=<스탬프>   → 스탬프가 같으면 204, 다르면 목록 조각과 상세 해시
  *   GET /api/detail/:id            → 주문 상세 조각 (template, text/plain)
+ *   GET /api/stage/:id             → 주문 단계 캔버스 모델과 상세 해시 JSON (오르카 터미널 상세가 자기 렌더러로 그린다)
  *   GET /api/orders                → 주문 목록 JSON (repo, status, since, issue, q)
  *   GET /api/orders/:id            → 주문 상세 JSON
  *   GET /api/orders/:id/refs/:i    → refs i번째 본문 (디렉토리면 ?entry=n)
@@ -110,7 +196,15 @@ export class ConductorWebServer {
   private folded: Folded | null = null;
   private foldedAt = 0;
   private foldCount = 0;
-  private readonly details = new Map<string, { hash: string; html: string }>();
+  private readonly details = new HashedCache();
+  private readonly stages = new HashedCache();
+  private sessions: { stamp: string; value: StageSessions | null } | null = null;
+  private places: { results: LoadedResults; value: OrderPlaces } | null = null;
+  private sessionKeys: {
+    results: LoadedResults;
+    stamp: string;
+    byOrder: Map<string, string>;
+  } | null = null;
 
   constructor(private readonly opts: WebServerOptions) {}
 
@@ -185,28 +279,179 @@ export class ConductorWebServer {
    * - 작업 내용 탭을 연 워커의 트랜스크립트. 도는 워커는 저장소를 안 건드리고 트랜스크립트만 자란다
    * refs 본문과 주문 없는 파일은 안 본다. 본문은 열 때 mtime으로 새로 읽는다. 파일 목록은 저장소가 바뀔 때 다시 모은다
    */
-  private stamp(): string {
+  private stamp(sources: Sources): string {
     const dir = this.opts.stateDir;
     const transcripts = [...this.readers.entries()]
       .map(([id, s]) => `${id}=${statKey(s.cursor.file)}`)
       .sort()
       .join(',');
     // 세그먼트가 늘면 길어져서 주소에 실을 수 있게 줄인다
-    return sha(`${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}`).slice(0, 22);
+    return sha(
+      `${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}|${sources.all}`,
+    ).slice(0, 22);
+  }
+
+  /**
+   * 단계 캔버스가 읽는 로컬 db의 스탬프. events.db와 WAL, reviews.db를 본다.
+   * reviews.db는 repoPaths의 레포와 받은 상세(최근 64개) 가운데 repoPaths에 없는 주문의 워크트리에서 찾는다.
+   * 워커 체크포인트(CI 값)는 저장소에 들어 있어서 storeStamp가 이미 본다
+   */
+  private sourcesStamp(): Sources {
+    const db = this.opts.eventsDb ? dbStamp(this.opts.eventsDb) : '-';
+    const reader = this.opts.reviewRounds;
+    const reviews: Record<string, string> = {};
+    if (reader) {
+      const roots = new Set(Object.values(this.opts.repoPaths ?? {}));
+      // 직전에 모은 결과로 고른다. 주문이나 워커가 바뀌었으면 저장소 스탬프가 먼저 바뀌어 다음 요청에서 다시 고른다
+      const results = this.cache?.results;
+      if (results) {
+        for (const id of new Set([...this.details.keys(), ...this.stages.keys()])) {
+          const order = results.snapshot.orders[id];
+          const root = order ? this.reviewRootOf(results, order) : undefined;
+          if (root) roots.add(root);
+        }
+      }
+      for (const root of roots) reviews[root] = reader.stamp(root);
+    }
+    // 상세를 열 때마다 details 순서가 바뀌므로 경로 순으로 이어 붙인다
+    const all = Object.keys(reviews)
+      .sort()
+      .map((root) => reviews[root])
+      .join(',');
+    return { db, reviews, all: `${db}|${all}` };
+  }
+
+  /** events.db를 스탬프가 바뀔 때만 다시 읽는다 */
+  private stageSessions(): StageSessions | null {
+    const db = this.opts.eventsDb;
+    if (!db) return null;
+    const stamp = dbStamp(db);
+    if (this.sessions?.stamp !== stamp) this.sessions = { stamp, value: readStageSessions(db) };
+    return this.sessions.value;
+  }
+
+  /** 워커 자리는 같은 결과 안에서 한 번만 구한다 */
+  private placesOf(results: LoadedResults): OrderPlaces {
+    if (this.places?.results !== results) {
+      this.places = { results, value: new OrderPlaces(results.snapshot, this.opts.stateDir) };
+    }
+    return this.places.value;
+  }
+
+  /**
+   * stageKey가 reviews 스탬프를 꺼낼 루트. sourcesStamp는 repoPaths 레포와 받은 상세의 reviewRootOf만 찍으므로
+   * 같은 키를 고른다. 안 받은 상세는 워커 워크트리를 찾지 않는다. 찾아도 스탬프에 없는 루트라 '-'가 된다
+   */
+  private reviewKeyRoot(
+    results: LoadedResults,
+    order: Order,
+    fetched: boolean,
+  ): string | undefined {
+    if (fetched) return this.reviewRootOf(results, order);
+    return this.opts.repoPaths?.[order.repo];
+  }
+
+  /** reviews.db를 찾을 레포 경로. repoPaths에 없는 레포면 최신 워커의 워크트리로 찾는다. 같은 git 디렉토리를 가리킨다 */
+  private reviewRootOf(results: LoadedResults, order: Order): string | undefined {
+    const repoRoot = this.opts.repoPaths?.[order.repo];
+    if (repoRoot) return repoRoot;
+    const places = this.placesOf(results);
+    const latest = places.workers(order)[0];
+    return latest ? [...places.worktree(latest)][0] : undefined;
+  }
+
+  private stageView(
+    results: LoadedResults,
+    order: Order,
+    blickBase: string | undefined,
+  ): OrderStageView {
+    const places = this.placesOf(results);
+    const own = places.input(order);
+    const latest = own.places[0];
+    const repoRoot = this.opts.repoPaths?.[order.repo];
+    const reviewRoot = this.reviewRootOf(results, order);
+    const branch = order.planSplit?.sharedBranch ?? latest?.worker.branch;
+    const reader = this.opts.reviewRounds;
+    const children = order.planSplit
+      ? Object.values(results.snapshot.orders)
+          .filter((c) => c.parentOrderId === order.id && c.planUnit)
+          .sort((a, b) => a.planUnit!.index - b.planUnit!.index)
+          .map((c) => places.input(c))
+      : [];
+    return buildOrderStage({
+      ...own,
+      sessions: this.stageSessions(),
+      rounds: reader && reviewRoot && branch ? reader.rounds(reviewRoot, branch) : null,
+      children,
+      ...(repoRoot ? { repoRoot } : {}),
+      ...(blickBase ? { blickBase } : {}),
+    });
+  }
+
+  /**
+   * 단계 캔버스가 바뀌었는지 가르는 값. 모델을 주문마다 다 만들면 목록을 모을 때마다 db를 훑으니
+   * 캔버스가 읽는 출처의 스탬프와 체크포인트, 분할 자식 주문의 상태로 대신한다
+   */
+  private stageKey(results: LoadedResults, orderId: string, sources: Sources): unknown {
+    const s = results.snapshot;
+    const order = s.orders[orderId];
+    const childOrders = order?.planSplit
+      ? Object.values(s.orders).filter((c) => c.parentOrderId === orderId)
+      : [];
+    const children = childOrders.map((c) => [
+      c.id,
+      c.status,
+      c.updatedAt,
+      c.prRef ?? null,
+      s.checkpoints[c.id] ?? null,
+    ]);
+    const fetched = this.details.has(orderId) || this.stages.has(orderId);
+    // 받은 상세(최근 64개)와 단계 캔버스만 그 주문이 쓰는 세션으로 좁힌다. 안 받은 상세는 해시가 바뀌어도 화면이 받으러 오지 않는다
+    const db = order && fetched ? this.sessionKey(results, order, childOrders) : sources.db;
+    const root = order ? this.reviewKeyRoot(results, order, fetched) : undefined;
+    const reviews = root ? (sources.reviews[root] ?? '-') : '-';
+    return [db, reviews, s.checkpoints[orderId] ?? null, children];
+  }
+
+  /** 받은 상세가 쓰는 세션의 키. 결과와 events.db가 그대로면 접을 때마다 세션을 다시 찾지 않는다 */
+  private sessionKey(results: LoadedResults, order: Order, childOrders: Order[]): string {
+    const sessions = this.stageSessions();
+    const stamp = this.sessions?.stamp ?? '-';
+    if (this.sessionKeys?.results !== results || this.sessionKeys.stamp !== stamp) {
+      this.sessionKeys = { results, stamp, byOrder: new Map() };
+    }
+    let key = this.sessionKeys.byOrder.get(order.id);
+    if (key === undefined) {
+      const places = this.placesOf(results);
+      key = stageSessionKey(
+        places.input(order),
+        childOrders.filter((c) => c.planUnit).map((c) => places.input(c)),
+        sessions,
+      );
+      this.sessionKeys.byOrder.set(order.id, key);
+    }
+    return key;
   }
 
   private view(): Folded {
-    const stamp = this.stamp();
+    const sources = this.sourcesStamp();
+    const stamp = this.stamp(sources);
     if (this.folded?.stamp === stamp) return this.folded;
     // 간격 안에서는 직전에 모은 결과를 그대로 돌려준다. stamp를 새 값으로 덮으면 화면이 204만 받고 갱신을 놓친다
-    if (this.folded && Date.now() - this.foldedAt < (this.opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS)) {
+    // 시계가 뒤로 가면 차이가 음수라 간격 안으로 읽힌다. 그때는 기다리지 않고 다시 모은다
+    const sinceFold = Date.now() - this.foldedAt;
+    if (this.folded && sinceFold >= 0 && sinceFold < (this.opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS)) {
       return this.folded;
     }
     const results = this.results();
     this.foldCount++;
     this.foldedAt = Date.now();
     const list = renderOrderList(results);
-    const hashes = detailHashes(results, (w) => this.workKey(w));
+    const hashes = detailHashes(
+      results,
+      (w) => this.workKey(w),
+      (id) => this.stageKey(results, id, sources),
+    );
     this.folded = { stamp, results, list, hashes, json: JSON.stringify({ stamp, list, hashes }) };
     return this.folded;
   }
@@ -226,22 +471,55 @@ export class ConductorWebServer {
   /** 상세 조각은 열 때만 그린다. 해시가 같으면 앞서 그린 것을 돌려준다 */
   private detailTemplate(view: Folded, id: string): string | undefined {
     if (!Object.hasOwn(view.hashes, id)) return undefined;
-    const hash = view.hashes[id]!;
-    const hit = this.details.get(id);
-    if (hit?.hash === hash) {
-      this.details.delete(id);
-      this.details.set(id, hit);
-      return hit.html;
-    }
-    const detail = getOrderDetail(view.results, id);
+    return this.details.getOrMake(id, view.hashes[id]!, (hash) =>
+      this.renderTemplate(view.results, id, hash, this.opts.blickBase),
+    );
+  }
+
+  /** 단계 캔버스 모델만 싣는 상세. 상세 조각과 같은 해시를 쓰고 해시가 같으면 앞서 만든 JSON을 돌려준다 */
+  private stageJson(view: Folded, id: string): string | undefined {
+    if (!Object.hasOwn(view.hashes, id)) return undefined;
+    return this.stages.getOrMake(id, view.hashes[id]!, (hash) => {
+      const order = view.results.snapshot.orders[id];
+      if (!order) return undefined;
+      const { canvas } = this.stageView(view.results, order, this.opts.blickBase);
+      return JSON.stringify({ hash, canvas });
+    });
+  }
+
+  private renderTemplate(
+    results: LoadedResults,
+    id: string,
+    hash: string,
+    blickBase: string | undefined,
+  ): string | undefined {
+    const detail = getOrderDetail(results, id);
     if (!detail) return undefined;
-    const html = renderDetailTemplate(id, renderOrderDetail(detail), hash);
-    this.details.delete(id);
-    this.details.set(id, { hash, html });
-    if (this.details.size > DETAIL_CACHE_MAX) {
-      this.details.delete(this.details.keys().next().value!);
+    return renderDetailTemplate(
+      id,
+      renderOrderDetail(detail, this.stageView(results, detail.order, blickBase)),
+      hash,
+    );
+  }
+
+  /**
+   * 서버 없이 여는 결과 화면 한 장. 지금 모은 목록과 주문 상세를 전부 그려 싣는다.
+   * 한 번 그리고 끝나는 자리라 상세 캐시를 채우지 않는다.
+   * 남에게 넘기는 파일이라 머리의 상태 저장소 경로는 홈 아래면 ~로 줄인다.
+   * 실행 카드의 Blick 링크는 싣지 않는다. file://에서 누른 이동은 cross-site라 Blick 서버가 403으로 막는다
+   */
+  snapshot(at: Date = new Date(), home: string = homedir()): string {
+    const view = this.view();
+    const details: string[] = [];
+    for (const [id, hash] of Object.entries(view.hashes)) {
+      const html = this.renderTemplate(view.results, id, hash, undefined);
+      if (html !== undefined) details.push(html);
     }
-    return html;
+    return renderBrowseSnapshot(tildify(this.opts.stateDir, home), {
+      list: view.list,
+      details,
+      at,
+    });
   }
 
   private static safeDecode(raw: string): string | null {
@@ -256,9 +534,15 @@ export class ConductorWebServer {
     // 127.0.0.1에만 붙어도 DNS 리바인딩이면 남의 이름으로 여기 닿는다
     const host = (req.headers.host ?? '').split(':')[0]!.toLowerCase();
     if (host !== '127.0.0.1' && host !== 'localhost') return send(res, 403, TEXT, 'Forbidden');
-    // 주소창으로 열면 none, 화면의 요청은 same-origin이다. 같은 localhost의 다른 포트(same-site)도 막는다
+    // 주소창으로 열면 none, 화면의 요청은 same-origin이다. 같은 127.0.0.1의 다른 포트(same-site)는
+    // Blick의 '주문 보기' 링크로 첫 화면을 여는 이동만 받는다(crossPortNavigation)
     const site = req.headers['sec-fetch-site'];
-    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+    if (
+      site !== undefined &&
+      site !== 'same-origin' &&
+      site !== 'none' &&
+      !crossPortNavigation(req)
+    ) {
       return send(res, 403, TEXT, 'Forbidden');
     }
     if (req.method !== 'GET') {
@@ -266,6 +550,8 @@ export class ConductorWebServer {
     }
 
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
+    // 경로 전체를 여기서 한 번 디코드해 본다. 아래 조각은 %가 없는 접두어를 떼거나 / 사이 한 칸만 잘라 %XX 묶음을 가르지 않는다.
+    // 그래서 여기를 지나면 그 조각의 safeDecode도 null이 아니고 아래 safeDecode(...)!는 이 검사에 기댄다
     if (ConductorWebServer.safeDecode(rawPath) === null) return send(res, 400, TEXT, 'Bad Request');
     const query = new URLSearchParams(rawQuery);
 
@@ -291,6 +577,12 @@ export class ConductorWebServer {
       if (tpl === undefined) return this.notFound(res);
       // 조각에는 페이지의 CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
       return send(res, 200, TEXT, tpl);
+    }
+    if (rawPath.startsWith(STAGE_PATH)) {
+      const id = ConductorWebServer.safeDecode(rawPath.slice(STAGE_PATH.length))!;
+      const json = this.stageJson(this.view(), id);
+      if (json === undefined) return this.notFound(res);
+      return send(res, 200, JSON_TYPE, json);
     }
     if (rawPath === '/api/orders') return this.json(res, this.orders(query));
     if (rawPath === '/api/search') {

@@ -75,9 +75,14 @@ export function phaseStrip(phases: PhaseMark[]): string {
 const ORDER_HREF = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|#|$)/;
 const ORDER_HREF_BAD = /[\s\\\p{Cc}]/u;
 
+/** 127.0.0.1이나 localhost의 http 주소인지. 다른 서버 화면으로 가는 링크는 이 모양만 그린다 */
+export function isLocalHref(href: string): boolean {
+  return !ORDER_HREF_BAD.test(href) && ORDER_HREF.test(href);
+}
+
 /** 컨덕터 주문으로 돌아가는 칸. 값이 없거나 주소 모양이 어긋나면 칸 요소 자체를 그리지 않는다 */
 export function renderOrderLink(link: OrderLink | undefined): string {
-  if (!link || ORDER_HREF_BAD.test(link.href) || !ORDER_HREF.test(link.href)) return '';
+  if (!link || !isLocalHref(link.href)) return '';
   return `<a class="blick-order-link" href="${esc(link.href)}">주문 보기</a>`;
 }
 

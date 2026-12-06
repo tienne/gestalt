@@ -151,4 +151,14 @@ describe('바깥으로 나가지 않는다', () => {
     expect(calls).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('파일로 뽑을 때도 프로세스를 띄우거나 네트워크로 나가지 않는다', () => {
+    const fetchSpy = vi.fn(() => Promise.reject(new Error('fetch는 부르면 안 돼요')));
+    vi.stubGlobal('fetch', fetchSpy);
+    const { dir, roots } = fixture();
+    const html = new ConductorWebServer({ stateDir: dir, transcriptRoots: roots }).snapshot();
+    expect(html).toContain(`<template data-detail="${A}"`);
+    expect(calls).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

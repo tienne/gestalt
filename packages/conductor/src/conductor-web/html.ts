@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   THEME_BOOT_JS,
   THEME_SWITCH_JS,
@@ -8,8 +9,14 @@ import { escapeHtml } from '#core/utils/html-escape.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
-import { BLICK_LIST_CSS } from '#design-system/ui/blick/css.js';
-import { BLICK_LIST_JS, BLICK_LIVE_JS } from '#design-system/ui/blick/client.js';
+import { BLICK_LIST_CSS, BLICK_STAGE_CSS, BP_STACK_PX } from '#design-system/ui/blick/css.js';
+import {
+  BLICK_CAMERA_JS,
+  BLICK_LIST_JS,
+  BLICK_LIVE_JS,
+  ORDER_LINK_HOST_JS,
+  STAGE_CANVAS_JS,
+} from '#design-system/ui/blick/client.js';
 import { STATE_LABEL, type BlickState } from '#design-system/ui/blick/status.js';
 import { FILTERS, type BlickRow } from '#design-system/ui/blick/view.js';
 import { ORDER_STATUSES } from '../conductor/types.js';
@@ -30,6 +37,19 @@ export interface BrowseView {
   stamp: string;
 }
 
+/** 파일로 뽑을 때 싣는 것. 상세 조각은 주문마다 하나씩 전부 싣고 뽑은 시각을 머리에 적는다 */
+export interface BrowseSnapshot {
+  list: string;
+  /** 주문 id마다 renderDetailTemplate로 감싼 상세 조각 */
+  details: readonly string[];
+  at: Date;
+}
+
+// 홈 문구는 셸이 처음 그릴 때와 SCRIPT가 홈으로 돌아와 다시 그릴 때 같아야 해서 한 곳에 둔다.
+// 파일 화면에는 검색칸이 없어 화면마다 문구가 다르다. SCRIPT가 모듈을 읽을 때 이 값을 박으므로 SCRIPT보다 위에 둔다
+const HOME_LIVE = '왼쪽에서 주문을 고르거나 위에서 검색하세요.';
+const HOME_FILE = '왼쪽에서 주문을 고르세요.';
+
 /**
  * 컨덕터 결과 웹 뷰어의 페이지 한 장. 목록 조각은 처음부터 싣고 주문 상세는 열 때 `/api/detail`에서 받는다.
  * 검색과 주문 없는 파일, 작업 내용 탭은 `/api/*` JSON을 받아 그린다.
@@ -40,20 +60,66 @@ export interface BrowseView {
  * 조각에 실린 바깥 글자의 script는 서버가 이스케이프해 태그로 나가지 않는다. 페이지 CSP의 script-src는 이 nonce 하나만 받는다.
  */
 export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseView): string {
+  return shell({ kind: 'live', nonce, stamp: view.stamp }, stateDir, view.list);
+}
+
+/**
+ * 서버 없이 여는 결과 화면 한 장(`gestalt conductor browse --out`). 뽑은 시점에 멈추고 갱신하지 않는다.
+ * 물을 서버가 없으니 주문 상세를 전부 template으로 싣고 갱신 스크립트와 검색 칸, 주문 없는 파일 링크는 뺀다.
+ * refs 본문과 관련 파일 본문, 작업 내용 탭은 서버가 파일을 읽어 주는 자리라 안내 문구만 보인다.
+ * nonce를 쓸 응답 헤더가 없어서 meta CSP가 인라인 스크립트를 해시로 하나씩 허락하고 바깥 연결은 막는다.
+ */
+export function renderBrowseSnapshot(stateDir: string, snap: BrowseSnapshot): string {
+  return shell(
+    { kind: 'file', at: snap.at, templates: snap.details.join('') },
+    stateDir,
+    snap.list,
+  );
+}
+
+type ShellMode =
+  | { kind: 'live'; nonce: string; stamp: string }
+  | { kind: 'file'; at: Date; templates: string };
+
+function shell(mode: ShellMode, stateDir: string, list: string): string {
+  const o =
+    mode.kind === 'live'
+      ? {
+          scriptAttr: ` nonce="${mode.nonce}"`,
+          head: '',
+          bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(mode.stamp)}"`,
+          search: `<input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`,
+          unlinked:
+            '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>',
+          home: HOME_LIVE,
+          templates: '',
+        }
+      : {
+          scriptAttr: '',
+          head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
+          bodyAttrs: '',
+          search: `<span class="muted small" title="뽑은 뒤로는 갱신하지 않아요">${snapshotLabel(mode.at)}에 뽑은 파일</span>`,
+          unlinked: '',
+          home: HOME_FILE,
+          templates: mode.templates,
+        };
+  const scripts = pageScripts(mode.kind === 'live')
+    .map((js) => `<script${o.scriptAttr}>${js}</script>`)
+    .join('\n');
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${o.head}
 <title>컨덕터 결과</title>
 <style>${digestThemeCss()}${STYLE}${THEME_POP_CSS}</style>
-<script nonce="${nonce}">${THEME_BOOT_JS}</script>
+<script${o.scriptAttr}>${THEME_BOOT_JS}</script>
 </head>
-<body data-blick-live data-blick-stamp="${escapeHtml(view.stamp)}">
+<body${o.bodyAttrs}>
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  <input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
-  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>
+  ${o.search}
   <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
   ${graphThemePicker()}
 </header>
@@ -75,19 +141,25 @@ export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseVi
       <input id="f-text" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
-    <div id="orders" class="orders" data-mode="state">${view.list}</div>
-    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>
+    <div id="orders" class="orders" data-mode="state">${list}</div>${o.unlinked}
   </aside>
-  <main id="main" class="main" tabindex="-1"><p class="muted">왼쪽에서 주문을 고르거나 위에서 검색하세요.</p></main>
+  <main id="main" class="main" tabindex="-1"><p class="muted">${o.home}</p></main>
 </div>
-<div id="blick-templates" hidden></div>
-<script nonce="${nonce}">${BLICK_LIST_JS}</script>
-<script nonce="${nonce}">${SCRIPT}</script>
-<script nonce="${nonce}">${BLICK_LIVE_JS}</script>
-<script nonce="${nonce}">${THEME_SWITCH_JS}</script>
+<div id="blick-templates" hidden>${o.templates}</div>
+${scripts}
 </body>
 </html>`;
 }
+
+// 파일 이름을 보고 언제 뽑았는지 모를 수 있어서 머리에 적는다. 목록과 상세 시각은 여는 쪽 시간대로 그려지니 뽑은 쪽 오프셋을 같이 적어 둘을 맞춰 읽게 한다
+function snapshotLabel(at: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  const off = -at.getTimezoneOffset();
+  const zone = `UTC${off < 0 ? '-' : '+'}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`;
+  return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}:${p(at.getMinutes())} (${zone})`;
+}
+
+const STAGE_TWO_COL_PX = 640;
 
 const STYLE = `
 /* 글자 역할은 배경과 표면 위에서만 대비가 보장된다. 선택과 초점은 바탕을 칠하지 않고 왼쪽 강조선으로 보인다 */
@@ -107,7 +179,15 @@ body { margin:0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Got
 .main { flex:1; overflow:auto; padding:24px 40px 80px; }
 .main h1 { font-size:24px; margin:0 0 8px; }
 .meta { display:flex; flex-wrap:wrap; gap:var(--gestalt-gap-inline) 16px; color:var(--muted); margin-bottom:20px; }
-${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}
+${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}${BLICK_STAGE_CSS}
+/* 상세 칸은 사이드바 옆이라 Blick보다 좁다. 캔버스를 한 줄 위로 올리고 파일과 활동은 그 아래 두 칸으로 둔다 */
+.order-stage { container-type:inline-size; }
+.order-stage .blick-d-body { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.order-stage .blick-canvas { grid-column:1/-1; }
+/* 창이 Blick 상세가 쌓는 폭보다 좁으면 파일 칸과 활동 칸도 한 줄씩 쌓는다 */
+@media (max-width:${BP_STACK_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
+/* 창은 넓어도 사이드바를 뺀 상세 칸이 좁으면 두 칸이 각각 300px 아래로 줄어서 상세 칸 폭으로도 쌓는다 */
+@container (max-width:${STAGE_TWO_COL_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
 /* 목록은 실시간 갱신이 #blick-list째 갈아 끼운다. 세로 스크롤은 그 바깥 .orders가 맡아야 갈아 끼워도 위치가 남는다 */
 .orders { overflow:auto; flex:1; padding:0 10px 10px; scroll-padding-top:calc(var(--gestalt-space-4) + var(--gestalt-space-2) + 1.6 * var(--gestalt-text-caption) + var(--gestalt-stroke-thin)); }
 .orders .blick-group-head th { position:sticky; top:0; z-index:1; background:var(--side); }
@@ -188,6 +268,10 @@ var T = window.gestaltBlick = window.gestaltBlick || { filter: 'all' };
 var GROUP_KEY = 'conductor-results-group';
 // 받아 둔 상세 조각 상한. 넘으면 먼저 받은 것부터 버리고 다시 열 때 새로 받는다
 var MAX_TEMPLATES = 40;
+// 파일로 뽑은 화면(body에 data-blick-live 없음)은 상세를 전부 싣고 물을 서버가 없다
+var LIVE = document.body.hasAttribute('data-blick-live');
+var OFFLINE = '파일로 뽑은 화면이라 여기서는 못 읽어요. gestalt conductor browse로 띄우면 보여요';
+var HOME = LIVE ? ${jsonForScript(HOME_LIVE)} : ${jsonForScript(HOME_FILE)};
 var CHIP_STATES = ${jsonForScript(CHIP_STATES)};
 var STATUSES = ${jsonForScript(ORDER_STATUSES)};
 var BUCKETS = ${jsonForScript(BUCKET_ORDER.map((k) => [k, BUCKET_LABEL[k]]))};
@@ -382,8 +466,8 @@ T.applyFilter = function (f) {
   fillSelect($('f-repo'), repos.sort());
   fillSelect($('f-status'), STATUSES.filter(function (s) { return present[s]; }));
   $('count').textContent = '주문 ' + shown + '개 / 전체 ' + all.length + '개';
-  var sec = $('blick-list'), unlinked = sec ? sec.getAttribute('data-unlinked') : null;
-  $('unlinked-link').textContent = '주문 없는 파일' + (unlinked !== null ? ' (' + unlinked + ')' : '');
+  var sec = $('blick-list'), unlinked = sec ? sec.getAttribute('data-unlinked') : null, link = $('unlinked-link');
+  if (link) link.textContent = '주문 없는 파일' + (unlinked !== null ? ' (' + unlinked + ')' : '');
   formatTimes(sec);
   markSelected();
 };
@@ -394,7 +478,8 @@ T.reindex = function () {
   index = new Map();
   var box = $('blick-templates');
   if (!box) return;
-  var ts = box.querySelectorAll('template[data-detail]'), extra = ts.length - MAX_TEMPLATES;
+  // 상한은 서버에서 받아 쌓이는 조각을 덜어내는 것이다. 파일로 뽑은 화면은 실린 조각이 전부라 지우면 다시 못 연다
+  var ts = box.querySelectorAll('template[data-detail]'), extra = LIVE ? ts.length - MAX_TEMPLATES : 0;
   each(ts, function (t) {
     var id = t.getAttribute('data-detail');
     if (extra > 0 && id !== T.current) { t.remove(); extra -= 1; return; }
@@ -410,11 +495,17 @@ function note(text, cls) {
   setMain([el('p', 'muted ' + cls, text)]);
   $('main').firstChild.setAttribute('role', 'status');
 }
+function offlineNote() {
+  var p = el('p', 'muted', OFFLINE);
+  p.setAttribute('role', 'status');
+  return p;
+}
 function loadBody(d) {
   if (d.hasAttribute('data-loaded')) return;
   var body = d.querySelector('.body'), url = d.getAttribute('data-body');
   if (!body || !url) return;
   d.setAttribute('data-loaded', '');
+  if (!LIVE) { body.textContent = ''; body.appendChild(offlineNote()); return; }
   body.textContent = '불러오는 중…';
   getJson(url).then(function (b) {
     body.textContent = '';
@@ -451,6 +542,8 @@ function keep(main) {
   if (a && a.closest && main.contains(a)) {
     var tab = a.closest('[data-tab]'), card = a.closest('details[data-keep]');
     if (tab) k.focus = { tab: tab.getAttribute('data-tab') };
+    // 단계 캔버스 안의 초점은 T.stageKeep이 따로 담고 T.stagePut이 되돌린다
+    else if (a.closest('#blick-detail')) k.focus = { stage: true };
     else if (a.closest('.work-box')) k.focus = { work: true };
     else if (card) k.focus = { keep: card.getAttribute('data-keep') };
     else k.focus = { main: true };
@@ -472,7 +565,7 @@ function put(main, k) {
   if (k.focus && k.focus.tab) each(main.querySelectorAll('[data-tab]'), function (t) { if (t.getAttribute('data-tab') === k.focus.tab) target = t; });
   if (k.focus && k.focus.work) target = main.querySelector('.work-box');
   // 되돌릴 자리가 사라졌으면 초점이 body로 떨어지지 않게 main에 둔다
-  if (!target && k.focus) target = main;
+  if (!target && k.focus && !k.focus.stage) target = main;
   main.scrollTop = k.top;
   if (target && target.focus) target.focus({ preventScroll: true });
 }
@@ -503,6 +596,7 @@ function paint(id, refresh, res) {
   }
   var same = refresh && main.getAttribute('data-order') === id;
   var k = same ? keep(main) : null;
+  var ks = same && typeof T.stageKeep === 'function' ? T.stageKeep(main) : null;
   var box = same && route.tab === 'work' ? main.querySelector('.work-box') : null;
   main.textContent = '';
   main.appendChild(tpl.content.cloneNode(true));
@@ -528,12 +622,15 @@ function paint(id, refresh, res) {
     main.scrollTop = 0;
     if (route.focus) focusTarget(main, route.focus);
   }
+  if (typeof T.stagePut === 'function') T.stagePut(main, ks, main);
+  if (typeof T.onDetail === 'function') T.onDetail(main, !!refresh);
   markSelected();
 }
 // 실시간 갱신(BLICK_LIVE_JS)이 보던 주문의 해시가 바뀌면 refresh로 부른다. 조각이 없거나 낡았으면 받아 온 뒤 그린다
 T.showDetail = function (id, refresh) {
   if (route.kind !== 'order' || route.id !== id) return;
   T.current = id;
+  if (!LIVE) return paint(id, refresh);
   var ready = typeof T.loadDetail === 'function' && typeof T.staleDetail === 'function';
   if (!ready || T.staleDetail(id)) {
     if (!refresh) note('불러오는 중이에요', 'detail-loading');
@@ -592,6 +689,7 @@ function workSection(s) {
 // 주기를 따로 두지 않는다. 열 때 한 번 읽고 트랜스크립트가 자라 상세 해시가 바뀌면 paint가 다시 부른다
 function loadWork(id, box) {
   stopWork();
+  if (!LIVE) { box.textContent = ''; box.appendChild(offlineNote()); return; }
   // 화면을 옮기면 세대가 바뀐다. 늦게 온 옛 응답은 새 화면을 건드리지 않는다
   var gen = work.gen;
   getJson('/api/orders/' + encodeURIComponent(id) + '/work').then(function (d) {
@@ -707,9 +805,10 @@ function onRoute() {
   if (route.kind === 'order') { T.showDetail(route.id, false); markSelected(); return; }
   T.current = null;
   markSelected();
+  if (!LIVE && (route.kind === 'unlinked' || route.kind === 'search')) return setMain([offlineNote()]);
   if (route.kind === 'unlinked') return showUnlinked(route.key);
   if (route.kind === 'search') return showSearch(route.q);
-  setMain([el('p', 'muted', '왼쪽에서 주문을 고르거나 위에서 검색하세요.')]);
+  setMain([el('p', 'muted', HOME)]);
 }
 
 // toggle은 버블링하지 않아서 캡처로 받는다. 본문 카드는 펼칠 때 처음 한 번만 읽는다
@@ -717,7 +816,7 @@ document.addEventListener('toggle', function (e) {
   var d = e.target;
   if (d && d.matches && d.matches('#main details[data-body]') && d.open) loadBody(d);
 }, true);
-$('q').addEventListener('keydown', function (e) {
+if ($('q')) $('q').addEventListener('keydown', function (e) {
   if (e.key !== 'Enter') return;
   var q = $('q').value.trim();
   if (!q) return;
@@ -742,3 +841,30 @@ window.addEventListener('hashchange', onRoute);
 refilter();
 onRoute();
 })();`;
+
+// 파일에는 갱신 스크립트를 싣지 않는다. 물을 서버가 없다
+function pageScripts(live: boolean): readonly string[] {
+  return [
+    BLICK_LIST_JS,
+    SCRIPT,
+    BLICK_CAMERA_JS,
+    STAGE_CANVAS_JS,
+    ORDER_LINK_HOST_JS,
+    ...(live ? [BLICK_LIVE_JS] : []),
+    THEME_SWITCH_JS,
+  ];
+}
+const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
+let snapshotCspCache: string | undefined;
+function snapshotCsp(): string {
+  snapshotCspCache ??= [
+    "default-src 'none'",
+    "style-src 'unsafe-inline'",
+    `script-src ${[THEME_BOOT_JS, ...pageScripts(false)].map((js) => `'sha256-${sha256(js)}'`).join(' ')}`,
+    "connect-src 'none'",
+    'img-src data:',
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+  return snapshotCspCache;
+}
