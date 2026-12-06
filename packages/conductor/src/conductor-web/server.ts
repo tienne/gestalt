@@ -47,6 +47,21 @@ interface Sources {
 /** 비워 두면 여기서부터 빈 포트를 찾는다. Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다 */
 export const DEFAULT_BROWSE_PORT = 7894;
 
+/**
+ * 포트가 다른 Blick 화면의 링크를 눌러 첫 화면을 여는 최상위 이동. 읽기 전용 페이지라 열기만으로는 아무것도 안 바뀌고
+ * frame-ancestors로 감싸기도 막혀 있다. 목록과 상세 조각, fetch로 오는 요청은 그대로 막는다.
+ * 주소의 해시는 서버에 안 와서 상세로 가는 이동도 경로가 `/` 하나다
+ */
+export function crossPortNavigation(req: IncomingMessage): boolean {
+  return (
+    req.method === 'GET' &&
+    req.url === '/' &&
+    req.headers['sec-fetch-site'] === 'same-site' &&
+    req.headers['sec-fetch-mode'] === 'navigate' &&
+    req.headers['sec-fetch-dest'] === 'document'
+  );
+}
+
 const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
 const WORK_PATH = /^\/api\/orders\/([^/]+)\/work$/;
@@ -464,9 +479,15 @@ export class ConductorWebServer {
     // 127.0.0.1에만 붙어도 DNS 리바인딩이면 남의 이름으로 여기 닿는다
     const host = (req.headers.host ?? '').split(':')[0]!.toLowerCase();
     if (host !== '127.0.0.1' && host !== 'localhost') return send(res, 403, TEXT, 'Forbidden');
-    // 주소창으로 열면 none, 화면의 요청은 same-origin이다. 같은 localhost의 다른 포트(same-site)도 막는다
+    // 주소창으로 열면 none, 화면의 요청은 same-origin이다. 같은 127.0.0.1의 다른 포트(same-site)는
+    // Blick의 '주문 보기' 링크로 첫 화면을 여는 이동만 받는다(crossPortNavigation)
     const site = req.headers['sec-fetch-site'];
-    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+    if (
+      site !== undefined &&
+      site !== 'same-origin' &&
+      site !== 'none' &&
+      !crossPortNavigation(req)
+    ) {
       return send(res, 403, TEXT, 'Forbidden');
     }
     if (req.method !== 'GET') {
