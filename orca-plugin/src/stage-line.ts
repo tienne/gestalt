@@ -34,7 +34,7 @@ function safeHref(href: string | undefined): string | null {
 }
 
 export interface StageGroup {
-  /** 분할 부모의 묶음 머리. 단일 주문은 null이다 */
+  /** 분할 부모가 자식 주문을 의존 깊이마다 묶을 때 그 묶음의 제목 줄. 단일 주문은 null이다 */
   head: string | null
   cards: StageCard[]
 }

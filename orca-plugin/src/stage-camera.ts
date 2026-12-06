@@ -1,7 +1,7 @@
 // 단계 캔버스의 카메라와 카드 펼침. packages/design-system/src/ui/blick/client.ts의 BLICK_CAMERA_JS와 STAGE_CANVAS_JS를 옮겼다.
 // 오르카 프레임은 레포 스크립트를 싣지 못하고 터미널 상세 여러 개가 한 화면에 같이 펼쳐진다.
 // 그래서 #blick-detail 하나 대신 [data-stage-order] 상자마다 돌고 카메라 자리와 펼친 카드를 주문별로 기억한다.
-// client.ts의 카메라 동작을 바꾸면 여기도 같이 고친다. tests/unit/conductor/orca-plugin-stage-camera.test.ts가 browse와 Blick 상세에 돌리는 키보드 하네스를 여기에도 돌린다
+// client.ts의 카메라 동작을 바꾸면 여기도 같이 고친다. tests/unit/conductor/orca-plugin-stage-camera.test.ts가 browse와 Blick 상세에 돌리는 키보드 시험을 여기에도 돌린다
 import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './stage-canvas'
 import { STAGE_NARROW_QUERY } from './stage-line'
 

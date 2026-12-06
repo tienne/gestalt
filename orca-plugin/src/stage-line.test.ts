@@ -76,7 +76,7 @@ test('사이드바 폭은 터미널 사이드바 미디어 쿼리와 같은 480p
   assert.equal(STAGE_NARROW_QUERY, '(max-width: 480px)')
 })
 
-test('단일 주문은 묶음 머리 없이 스킬 체인 순서대로 늘어놓는다', () => {
+test('단일 주문은 묶음 제목 줄 없이 스킬 체인 순서대로 늘어놓는다', () => {
   const groups = stageGroups(chain())
   assert.equal(groups.length, 1)
   assert.equal(groups[0]!.head, null)
@@ -89,7 +89,7 @@ test('단일 주문은 묶음 머리 없이 스킬 체인 순서대로 늘어놓
   assert.ok(!html.includes('line-head'))
 })
 
-test('분할 부모는 자식 주문을 의존 깊이별 묶음 머리 아래에 두고 ship 카드는 맨 아래에 둔다', () => {
+test('분할 부모는 자식 주문을 의존 깊이마다 묶어 그 묶음의 제목 줄 아래에 두고 ship 카드는 맨 아래에 둔다', () => {
   const groups = stageGroups(split())
   assert.deepEqual(
     groups.map((g) => g.head),

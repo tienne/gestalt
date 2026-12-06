@@ -78,7 +78,7 @@ let opening = false
 
 async function once(label: string, run: () => Promise<void>): Promise<void> {
   if (opening) {
-    // 같은 틱에 비우고 실으면 스크린리더가 바뀐 걸 못 알아채서 다음 틱에 싣는다
+    // 비우자마자 같은 글을 다시 실으면 스크린리더가 바뀐 걸 못 알아채서 100ms 뒤에 싣는다
     statusRegion.textContent = ''
     setTimeout(() => {
       if (opening) statusRegion.textContent = '아직 여는 중이에요'
