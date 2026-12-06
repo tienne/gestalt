@@ -142,11 +142,11 @@ describe('상세 화면과 해시 라우팅', () => {
     expect(visible.map((r) => r.dataset.id)).toEqual(['ex-done']);
   });
 
-  it('없는 세션 해시는 안내와 뒤로 버튼을 그린다', () => {
+  it('없는 세션 해시는 안내와 뒤로 버튼을 그리고 정적 화면에는 --all 힌트를 안 붙인다', () => {
     const { doc, go } = open(page());
     go('#s/nope');
     expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain('nope');
-    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain(
+    expect(doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).not.toContain(
       '--all',
     );
     expect(doc.querySelector('#blick-detail [data-back]')).not.toBeNull();

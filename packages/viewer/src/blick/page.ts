@@ -75,7 +75,7 @@ export function renderBlickPage(list: BlickList, opts: BlickPageOptions = {}): s
       : renderBlickParts(list, opts));
   const live =
     opts.liveStamp !== undefined
-      ? ` data-blick-live data-blick-stamp="${esc(opts.liveStamp)}"`
+      ? ` data-blick-live data-blick-stamp="${esc(opts.liveStamp)}"${list.repoRoot ? ' data-blick-scoped' : ''}`
       : '';
   return (
     '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +

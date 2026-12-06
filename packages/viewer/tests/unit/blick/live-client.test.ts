@@ -62,8 +62,8 @@ interface Served {
 }
 
 /** 서버와 같은 꼴. 첫 화면에는 상세가 없고 /api/view는 목록과 상세 해시만 싣는다 */
-function view(data: BlickData, stamp: string): Served {
-  const list = buildBlickList(data, { now: NOW });
+function view(data: BlickData, stamp: string, repoRoot?: string): Served {
+  const list = { ...buildBlickList(data, { now: NOW }), ...(repoRoot ? { repoRoot } : {}) };
   const details = new Map<string, string>();
   const hashes: Record<string, string> = {};
   for (const d of buildBlickDetails(data, list)) {
@@ -198,6 +198,25 @@ describe('실시간 갱신 클라이언트', () => {
     go('#s/ghost');
     await settle();
     expect(doc.querySelector('#blick-detail .blick-detail-missing')).not.toBeNull();
+  });
+
+  it('레포로 좁힌 서버 화면에서만 없는 세션 안내에 --all 힌트를 붙인다', async () => {
+    const data = dataWith([running('ex-1', [])]);
+    const scoped = view(data, 's1', '/work/app');
+    const a = open(scoped.page, [], scoped);
+    a.go('#s/ghost');
+    await settle();
+    expect(a.doc.querySelector('#blick-detail .blick-detail-missing')!.textContent).toContain(
+      'gestalt blick --all',
+    );
+
+    const all = view(data, 's1');
+    const b = open(all.page, [], all);
+    b.go('#s/ghost');
+    await settle();
+    const note = b.doc.querySelector('#blick-detail .blick-detail-missing')!.textContent;
+    expect(note).toContain('ghost');
+    expect(note).not.toContain('--all');
   });
 
   it('네트워크 오류면 없는 세션과 다른 안내를 띄운다', async () => {
