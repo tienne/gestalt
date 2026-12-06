@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   THEME_BOOT_JS,
   THEME_SWITCH_JS,
@@ -35,6 +36,14 @@ export interface BrowseView {
   stamp: string;
 }
 
+/** 파일로 뽑을 때 싣는 것. 상세 조각은 주문마다 하나씩 전부 싣고 뽑은 시각을 머리에 적는다 */
+export interface BrowseSnapshot {
+  list: string;
+  /** 주문 id마다 renderDetailTemplate로 감싼 상세 조각 */
+  details: readonly string[];
+  at: Date;
+}
+
 /**
  * 컨덕터 결과 웹 뷰어의 페이지 한 장. 목록 조각은 처음부터 싣고 주문 상세는 열 때 `/api/detail`에서 받는다.
  * 검색과 주문 없는 파일, 작업 내용 탭은 `/api/*` JSON을 받아 그린다.
@@ -45,21 +54,72 @@ export interface BrowseView {
  * 조각에 실린 바깥 글자의 script는 서버가 이스케이프해 태그로 나가지 않는다. 페이지 CSP의 script-src는 이 nonce 하나만 받는다.
  */
 export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseView): string {
+  return shell({
+    head: '',
+    scriptAttr: ` nonce="${nonce}"`,
+    bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(view.stamp)}"`,
+    search: `<input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`,
+    stateDir,
+    list: view.list,
+    unlinked: '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>',
+    home: '왼쪽에서 주문을 고르거나 위에서 검색하세요.',
+    templates: '',
+    scripts: liveScripts(),
+  });
+}
+
+/**
+ * 서버 없이 여는 결과 화면 한 장(`gestalt conductor browse --out`). 뽑은 시점에 멈추고 갱신하지 않는다.
+ * 물을 서버가 없으니 주문 상세를 전부 template으로 싣고 갱신 스크립트와 검색 칸, 주문 없는 파일 링크는 뺀다.
+ * refs 본문과 작업 내용 탭은 서버가 파일을 읽어 주는 자리라 안내 문구만 보인다.
+ * nonce를 쓸 응답 헤더가 없어서 meta CSP가 인라인 스크립트를 해시로 하나씩 허락하고 바깥 연결은 막는다.
+ */
+export function renderBrowseSnapshot(stateDir: string, snap: BrowseSnapshot): string {
+  const at = snapshotLabel(snap.at);
+  return shell({
+    head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
+    scriptAttr: '',
+    bodyAttrs: '',
+    search: `<span class="muted small snap" title="뽑은 뒤로는 갱신하지 않아요">${at}에 뽑은 파일</span>`,
+    stateDir,
+    list: snap.list,
+    unlinked: '',
+    home: '왼쪽에서 주문을 고르세요.',
+    templates: snap.details.join(''),
+    scripts: snapshotScripts(),
+  });
+}
+
+interface Shell {
+  head: string;
+  scriptAttr: string;
+  bodyAttrs: string;
+  search: string;
+  stateDir: string;
+  list: string;
+  unlinked: string;
+  home: string;
+  templates: string;
+  scripts: readonly string[];
+}
+
+function shell(o: Shell): string {
+  const scripts = o.scripts.map((js) => `<script${o.scriptAttr}>${js}</script>`).join('\n');
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${o.head}
 <title>컨덕터 결과</title>
 <style>${digestThemeCss()}${STYLE}${THEME_POP_CSS}</style>
-<script nonce="${nonce}">${THEME_BOOT_JS}</script>
+<script${o.scriptAttr}>${THEME_BOOT_JS}</script>
 </head>
-<body data-blick-live data-blick-stamp="${escapeHtml(view.stamp)}">
+<body${o.bodyAttrs}>
 <header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  <input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
-  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>
-  <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
+  ${o.search}
+  <span class="muted small path" title="상태 저장소">${escapeHtml(o.stateDir)}</span>
   ${graphThemePicker()}
 </header>
 <div class="layout">
@@ -80,20 +140,20 @@ export function renderBrowsePage(nonce: string, stateDir: string, view: BrowseVi
       <input id="f-text" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
-    <div id="orders" class="orders" data-mode="state">${view.list}</div>
-    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>
+    <div id="orders" class="orders" data-mode="state">${o.list}</div>${o.unlinked}
   </aside>
-  <main id="main" class="main" tabindex="-1"><p class="muted">왼쪽에서 주문을 고르거나 위에서 검색하세요.</p></main>
+  <main id="main" class="main" tabindex="-1"><p class="muted">${o.home}</p></main>
 </div>
-<div id="blick-templates" hidden></div>
-<script nonce="${nonce}">${BLICK_LIST_JS}</script>
-<script nonce="${nonce}">${SCRIPT}</script>
-<script nonce="${nonce}">${BLICK_CAMERA_JS}</script>
-<script nonce="${nonce}">${STAGE_CANVAS_JS}</script>
-<script nonce="${nonce}">${BLICK_LIVE_JS}</script>
-<script nonce="${nonce}">${THEME_SWITCH_JS}</script>
+<div id="blick-templates" hidden>${o.templates}</div>
+${scripts}
 </body>
 </html>`;
+}
+
+// 파일 이름을 보고 언제 뽑았는지 모를 수 있어서 머리에 적는다. 연 사람의 시간대가 아니라 뽑은 쪽 시간대로 남긴다
+function snapshotLabel(at: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}:${p(at.getMinutes())}`;
 }
 
 const STAGE_TWO_COL_PX = 640;
@@ -205,6 +265,10 @@ var T = window.gestaltBlick = window.gestaltBlick || { filter: 'all' };
 var GROUP_KEY = 'conductor-results-group';
 // 받아 둔 상세 조각 상한. 넘으면 먼저 받은 것부터 버리고 다시 열 때 새로 받는다
 var MAX_TEMPLATES = 40;
+// 파일로 뽑은 화면(body에 data-blick-live 없음)은 상세를 전부 싣고 물을 서버가 없다
+var LIVE = document.body.hasAttribute('data-blick-live');
+var OFFLINE = '파일로 뽑은 화면이라 여기서는 못 읽어요. gestalt conductor browse로 띄우면 보여요';
+var HOME = LIVE ? '왼쪽에서 주문을 고르거나 위에서 검색하세요.' : '왼쪽에서 주문을 고르세요.';
 var CHIP_STATES = ${jsonForScript(CHIP_STATES)};
 var STATUSES = ${jsonForScript(ORDER_STATUSES)};
 var BUCKETS = ${jsonForScript(BUCKET_ORDER.map((k) => [k, BUCKET_LABEL[k]]))};
@@ -399,8 +463,8 @@ T.applyFilter = function (f) {
   fillSelect($('f-repo'), repos.sort());
   fillSelect($('f-status'), STATUSES.filter(function (s) { return present[s]; }));
   $('count').textContent = '주문 ' + shown + '개 / 전체 ' + all.length + '개';
-  var sec = $('blick-list'), unlinked = sec ? sec.getAttribute('data-unlinked') : null;
-  $('unlinked-link').textContent = '주문 없는 파일' + (unlinked !== null ? ' (' + unlinked + ')' : '');
+  var sec = $('blick-list'), unlinked = sec ? sec.getAttribute('data-unlinked') : null, link = $('unlinked-link');
+  if (link) link.textContent = '주문 없는 파일' + (unlinked !== null ? ' (' + unlinked + ')' : '');
   formatTimes(sec);
   markSelected();
 };
@@ -411,7 +475,8 @@ T.reindex = function () {
   index = new Map();
   var box = $('blick-templates');
   if (!box) return;
-  var ts = box.querySelectorAll('template[data-detail]'), extra = ts.length - MAX_TEMPLATES;
+  // 상한은 서버에서 받아 쌓이는 조각을 덜어내는 것이다. 파일로 뽑은 화면은 실린 조각이 전부라 지우면 다시 못 연다
+  var ts = box.querySelectorAll('template[data-detail]'), extra = LIVE ? ts.length - MAX_TEMPLATES : 0;
   each(ts, function (t) {
     var id = t.getAttribute('data-detail');
     if (extra > 0 && id !== T.current) { t.remove(); extra -= 1; return; }
@@ -432,6 +497,7 @@ function loadBody(d) {
   var body = d.querySelector('.body'), url = d.getAttribute('data-body');
   if (!body || !url) return;
   d.setAttribute('data-loaded', '');
+  if (!LIVE) { body.textContent = OFFLINE; return; }
   body.textContent = '불러오는 중…';
   getJson(url).then(function (b) {
     body.textContent = '';
@@ -556,6 +622,7 @@ function paint(id, refresh, res) {
 T.showDetail = function (id, refresh) {
   if (route.kind !== 'order' || route.id !== id) return;
   T.current = id;
+  if (!LIVE) return paint(id, refresh);
   var ready = typeof T.loadDetail === 'function' && typeof T.staleDetail === 'function';
   if (!ready || T.staleDetail(id)) {
     if (!refresh) note('불러오는 중이에요', 'detail-loading');
@@ -614,6 +681,7 @@ function workSection(s) {
 // 주기를 따로 두지 않는다. 열 때 한 번 읽고 트랜스크립트가 자라 상세 해시가 바뀌면 paint가 다시 부른다
 function loadWork(id, box) {
   stopWork();
+  if (!LIVE) { box.textContent = ''; box.appendChild(el('p', 'muted', OFFLINE)); return; }
   // 화면을 옮기면 세대가 바뀐다. 늦게 온 옛 응답은 새 화면을 건드리지 않는다
   var gen = work.gen;
   getJson('/api/orders/' + encodeURIComponent(id) + '/work').then(function (d) {
@@ -729,9 +797,10 @@ function onRoute() {
   if (route.kind === 'order') { T.showDetail(route.id, false); markSelected(); return; }
   T.current = null;
   markSelected();
+  if (!LIVE && (route.kind === 'unlinked' || route.kind === 'search')) return setMain([el('p', 'muted', OFFLINE)]);
   if (route.kind === 'unlinked') return showUnlinked(route.key);
   if (route.kind === 'search') return showSearch(route.q);
-  setMain([el('p', 'muted', '왼쪽에서 주문을 고르거나 위에서 검색하세요.')]);
+  setMain([el('p', 'muted', HOME)]);
 }
 
 // toggle은 버블링하지 않아서 캡처로 받는다. 본문 카드는 펼칠 때 처음 한 번만 읽는다
@@ -739,7 +808,7 @@ document.addEventListener('toggle', function (e) {
   var d = e.target;
   if (d && d.matches && d.matches('#main details[data-body]') && d.open) loadBody(d);
 }, true);
-$('q').addEventListener('keydown', function (e) {
+if ($('q')) $('q').addEventListener('keydown', function (e) {
   if (e.key !== 'Enter') return;
   var q = $('q').value.trim();
   if (!q) return;
@@ -764,3 +833,26 @@ window.addEventListener('hashchange', onRoute);
 refilter();
 onRoute();
 })();`;
+
+// SCRIPT가 위에서 정의된 뒤라야 묶을 수 있어서 맨 끝에 둔다
+function liveScripts(): readonly string[] {
+  return [BLICK_LIST_JS, SCRIPT, BLICK_CAMERA_JS, STAGE_CANVAS_JS, BLICK_LIVE_JS, THEME_SWITCH_JS];
+}
+// 파일에는 갱신 스크립트를 싣지 않는다. 물을 서버가 없다
+function snapshotScripts(): readonly string[] {
+  return liveScripts().filter((js) => js !== BLICK_LIVE_JS);
+}
+const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
+let csp: string | undefined;
+function snapshotCsp(): string {
+  csp ??= [
+    "default-src 'none'",
+    "style-src 'unsafe-inline'",
+    `script-src ${[THEME_BOOT_JS, ...snapshotScripts()].map((js) => `'sha256-${sha256(js)}'`).join(' ')}`,
+    "connect-src 'none'",
+    'img-src data:',
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+  return csp;
+}

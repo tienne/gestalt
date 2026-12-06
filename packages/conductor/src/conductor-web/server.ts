@@ -32,7 +32,7 @@ import { statKey, storeStamp } from '../conductor/store.js';
 import { orderWork, workSummaryPath, type WorkReaderCache } from '../conductor/work-log.js';
 import { ORDER_STATUSES, type Order, type Worker } from '../conductor/types.js';
 import { detailHashes, renderOrderDetail } from './detail.js';
-import { renderBrowsePage } from './html.js';
+import { renderBrowsePage, renderBrowseSnapshot } from './html.js';
 import { renderOrderList } from './list.js';
 import {
   buildOrderStage,
@@ -119,6 +119,8 @@ const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('
  * 화면 갱신은 Blick 방식이다. 화면이 1초마다 스탬프를 들고 /api/view를 묻는다. 스탬프가 같으면 204만 돌려준다.
  * 바뀌었으면 목록 조각과 주문별 상세 해시만 보내고 상세는 화면이 열 때와 해시가 바뀔 때만 /api/detail로 따로 받아 간다.
  * 스탬프가 보는 자리는 stamp()에 적었다.
+ *
+ * snapshot()은 포트를 열지 않고 같은 목록과 상세를 파일 한 장으로 그린다(`browse --out`).
  *
  * 저장소는 base.json과 segment 목록, events.jsonl 중 하나가 바뀌었을 때만 다시 읽는다. 파일 본문은 경로와 mtime, 크기로 캐시해
  * 이벤트 없이 파일만 바뀌어도 다음 요청에서 새로 읽는다.
@@ -459,19 +461,38 @@ export class ConductorWebServer {
       this.details.set(id, hit);
       return hit.html;
     }
-    const detail = getOrderDetail(view.results, id);
-    if (!detail) return undefined;
-    const html = renderDetailTemplate(
-      id,
-      renderOrderDetail(detail, this.stageView(view.results, detail.order)),
-      hash,
-    );
+    const html = this.renderTemplate(view.results, id, hash);
+    if (html === undefined) return undefined;
     this.details.delete(id);
     this.details.set(id, { hash, html });
     if (this.details.size > DETAIL_CACHE_MAX) {
       this.details.delete(this.details.keys().next().value!);
     }
     return html;
+  }
+
+  private renderTemplate(results: LoadedResults, id: string, hash: string): string | undefined {
+    const detail = getOrderDetail(results, id);
+    if (!detail) return undefined;
+    return renderDetailTemplate(
+      id,
+      renderOrderDetail(detail, this.stageView(results, detail.order)),
+      hash,
+    );
+  }
+
+  /**
+   * 서버 없이 여는 결과 화면 한 장. 지금 모은 목록과 주문 상세를 전부 그려 싣는다.
+   * 한 번 그리고 끝나는 자리라 상세 캐시를 채우지 않는다
+   */
+  snapshot(at: Date = new Date()): string {
+    const view = this.view();
+    const details: string[] = [];
+    for (const [id, hash] of Object.entries(view.hashes)) {
+      const html = this.renderTemplate(view.results, id, hash);
+      if (html !== undefined) details.push(html);
+    }
+    return renderBrowseSnapshot(this.opts.stateDir, { list: view.list, details, at });
   }
 
   private static safeDecode(raw: string): string | null {
