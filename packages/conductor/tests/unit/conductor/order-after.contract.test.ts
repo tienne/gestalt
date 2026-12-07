@@ -6,7 +6,7 @@ import type { Launcher, LaunchSpec } from '#conductor/conductor/launcher.js';
 import { cancelOrder } from '#conductor/conductor/ownership.js';
 import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
 import type { ConductorStore } from '#conductor/conductor/store.js';
-import { cleanupStateDirs, clockedStore, noShip, tempStateDir } from './fixtures.js';
+import { cleanupStateDirs, clockedStore, noShip, order, tempStateDir } from './fixtures.js';
 
 /**
  * `order add --after`로 넣은 주문 시리즈를 접수부터 tick으로 돌린다.
@@ -153,6 +153,44 @@ describe('--after 주문 시리즈', () => {
     expect(store.order(second)!.status).toBe('cancelled');
     expect(report.warnings).toContain(
       `${second}: 앞 주문(${first})이 머지 없이 cancelled로 끝나서 --after로 기다리던 이 주문도 취소했어요`,
+    );
+  });
+
+  it('계획 자식이면서 --after도 건 주문은 계획 쪽 사유로 한 번만 취소한다', async () => {
+    const { store, d } = setup();
+    store.addOrder(order({ id: 'ord-prev', status: 'failed' }));
+    store.addOrder(order({ id: 'ord-sib', status: 'failed' }));
+    store.addOrder(
+      order({
+        id: 'ord-kid',
+        parentOrderId: 'ord-parent',
+        after: ['ord-prev'],
+        planUnit: {
+          index: 1,
+          taskIds: [],
+          sharedBranch: 'plan/x',
+          dependsOn: ['ord-sib'],
+          retries: 0,
+        },
+      }),
+    );
+    const report = await tick(store, d, { force: true });
+
+    expect(store.order('ord-kid')!.cancelReason).toBe(
+      '계획 부모 주문(ord-parent)이 저장소에 없어서 같이 취소',
+    );
+    expect(report.warnings.filter((w) => w.startsWith('ord-kid:'))).toHaveLength(1);
+  });
+
+  it('parked 앞 주문 때문에 취소하면 경고에 mark-merged 안내를 붙인다', async () => {
+    const { store, d, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    store.updateOrder(first, { status: 'parked' });
+    const report = await tick(store, d, { force: true });
+
+    expect(report.warnings).toContain(
+      `${second}: 앞 주문(${first})이 머지 없이 parked로 끝나서 --after로 기다리던 이 주문도 취소했어요. 사람이 ${first}를 머지했으면 order mark-merged ${first} 뒤 --after 없이 다시 넣어 주세요`,
     );
   });
 });
