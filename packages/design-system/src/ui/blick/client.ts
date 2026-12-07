@@ -238,7 +238,7 @@ if(T.current&&T.staleDetail(T.current))T.showDetail(T.current,false,true);
 })();`;
 }
 
-/** 서버 하나가 한 화면만 내던 때의 경로. Blick과 browse를 따로 띄우는 패키지 서버가 쓴다 */
+/** 옛 경로(api/view, api/detail/)로 묻는 기본 갱신 스크립트. 혼자 그리는 Blick 페이지(renderBlickPage)와 browse 단독 화면(ConductorWebServer)이 싣는다. 합친 뷰어는 blickLiveJs에 탭별 경로를 직접 넘긴다 */
 export const BLICK_LIVE_JS = blickLiveJs({
   view: 'api/view',
   detail: 'api/detail/',
