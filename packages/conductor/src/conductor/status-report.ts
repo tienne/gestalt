@@ -113,7 +113,7 @@ export function buildStatusReport(
             ...(o.deployResult ? { deployResult: o.deployResult } : {}),
             ...(o.deploysRecordedAt ? { deploysRecordedAt: o.deploysRecordedAt } : {}),
             ...(o.after?.length ? { after: o.after } : {}),
-            // 아직 머지되지 않은 앞 주문. queued 주문만 기다리므로 다른 상태에는 싣지 않는다
+            // 아직 안 풀린 앞 주문. queued 주문만 기다리므로 다른 상태에는 싣지 않는다. 재개로 돌아온 주문은 빈 배열이다(awaitsAfter)
             ...(o.status === 'queued' && o.after?.length
               ? { waitingForOrders: pendingAfter(store, o) }
               : {}),

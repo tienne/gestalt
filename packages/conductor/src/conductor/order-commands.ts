@@ -67,7 +67,7 @@ export interface OrderAddOptions extends JsonOption {
   commentOnly?: boolean;
   /** 이 배포 주문이 배포할 주문 id. 쉼표로 이어 적어도 받는다 */
   deploys?: string[];
-  /** 먼저 머지돼야 하는 앞 주문 id. 쉼표로 이어 적어도 받는다 */
+  /** 먼저 머지되거나 done으로 끝나야 하는 앞 주문 id. 쉼표로 이어 적어도 받는다 */
   after?: string[];
 }
 

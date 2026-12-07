@@ -146,7 +146,7 @@ export interface IntakeInput {
   planUnit?: PlanUnit;
   /** 배포 주문이 배포할 주문 id. 컨덕터 세션이 order add로 넣을 때만 받는다 */
   deploys?: string[];
-  /** 먼저 머지돼야 하는 앞 주문 id. 컨덕터 세션이 order add로 넣을 때만 받는다 */
+  /** 먼저 머지되거나 done으로 끝나야 하는 앞 주문 id. 컨덕터 세션이 order add로 넣을 때만 받는다 */
   after?: string[];
 }
 

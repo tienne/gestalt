@@ -1306,7 +1306,7 @@ export function createCli(): Command {
     )
     .option(
       '--after <orderIds...>',
-      '이 앞 주문이 머지되거나 done으로 끝난 뒤에 착수한다. 여러 개면 다 끝나야 뜨고 하나라도 머지 없이 끝나면 같이 취소된다. 같은 레포 주문만 받는다',
+      '이 앞 주문이 머지되거나 done으로 끝난 뒤에 착수한다. 여러 개면 다 끝나야 뜨고 하나라도 머지 없이 끝나면 같이 취소된다(워커를 띄운 뒤에는 취소하지 않는다). 같은 레포 주문만 받는다',
     )
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')

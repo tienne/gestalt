@@ -161,8 +161,8 @@ function strandedReason(
  * 있으면 mark-merged로도 안 풀려서 그 주문을 이유로 적고 안내를 뺀다. parked가 둘 이상이어도 mark-merged를 한 번씩
  * 해야 해서 안내를 뺀다.
  * 앞 주문이 실패로 escalated가 되면 사람에게 묻는 중이라 끝난 게 아니어서 기다린다. 워커를 한 번 띄운 주문은
- * 앞 주문을 더 기다리지 않으므로(awaitsAfter) 넣지 않는다. 재개로 queued에 돌아와도 그사이 지우거나 보관한 앞 주문
- * 때문에 진행하던 작업을 취소하지 않는다
+ * 앞 주문을 더 기다리지 않으므로(awaitsAfter) 취소할 주문에 넣지 않는다. 재개로 queued에 돌아와도 그사이 지우거나
+ * 보관한 앞 주문 때문에 진행하던 작업을 취소하지 않는다
  */
 export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
   const out: StrandedOrder[] = [];

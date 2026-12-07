@@ -60,8 +60,9 @@ export function afterSatisfied(order: Order): boolean {
 }
 
 /**
- * `--after` 앞 주문을 아직 기다리는 queued 주문인지. 워커를 한 번 띄운 주문은 앞 주문이 풀린 뒤에 떴으므로
- * 재개로 queued에 돌아와도 넣지 않는다. 그래야 그사이 지우거나 보관한 앞 주문을 다시 기다리지 않는다.
+ * `--after` 앞 주문을 아직 기다리는 queued 주문인지. 워커를 한 번 띄운 주문은 앞 주문이 풀린 뒤에 떴다.
+ * 재개로 queued에 돌아와도 기다리는 주문으로 치지 않는다. 그사이 앞 주문을 지우거나 보관했어도 그 주문이
+ * 다시 기다리지 않게 하려고 뺀다.
  * workerId는 착수에 성공해 주문을 running으로 바꿀 때만 붙는다(engine의 launchQueued)
  */
 export function awaitsAfter(order: Order): boolean {
@@ -150,7 +151,8 @@ export interface Order {
   deploys?: string[];
   /**
    * `order add --after`로 건 앞 주문 id. 앞 주문이 다 머지되거나 done으로 끝나야 이 주문의 워커가 뜬다
-   * (afterSatisfied). 앞 주문 하나라도 머지 없이 끝나면 tick이 이 주문을 취소한다. 이 칸이 없는 옛 주문은 기다리지 않는다
+   * (afterSatisfied). 앞 주문 하나라도 머지 없이 끝나면 tick이 이 주문을 취소한다. 워커를 한 번 띄운 뒤에는 이 기다림이
+   * 끝나서 재개로 queued에 돌아와도 취소하지 않는다(awaitsAfter). 이 칸이 없는 옛 주문은 기다리지 않는다
    */
   after?: string[];
   /** 배포 주문의 워커가 done으로 보고한 시각과 배포 실행 주소. 실패나 취소로 끝나면 남지 않는다 */
