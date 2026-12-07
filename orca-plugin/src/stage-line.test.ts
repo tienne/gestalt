@@ -25,7 +25,7 @@ function chain() {
       name: 'Execute',
       state: 'running',
       active: true,
-      execute: { sessionId: 's1', done: 2, total: 5, href: 'http://127.0.0.1:7931/#session/s1' }
+      execute: { sessionId: 's1', done: 2, total: 5, href: 'http://127.0.0.1:7914/#s/s1' }
     }),
     card('sh', {
       kind: 'ship',
@@ -131,7 +131,7 @@ test('사이드바 타임라인은 지금 도는 카드에 표시를 달고 질�
   assert.ok(html.includes('<details class="line-qa" data-line-key="iv"><summary>질문 답변 1개</summary>'))
   assert.ok(html.includes('질문 답변 모름'))
   assert.ok(html.includes('&lt;b&gt;목록&lt;/b&gt;'), '워커가 받은 답은 이스케이프한다')
-  assert.ok(html.includes('href="http://127.0.0.1:7931/#session/s1"'))
+  assert.ok(html.includes('href="http://127.0.0.1:7914/#s/s1"'))
   assert.ok(html.startsWith('<ol class="stage-line" aria-label="단계 타임라인">'))
   assert.match(html, /data-line-card="ex" data-line-active aria-current="step"/)
   assert.equal([...html.matchAll(/aria-current/g)].length, 1, '도는 카드 하나에만 단다')
@@ -145,7 +145,7 @@ test('사이드바 타임라인은 127.0.0.1 주소와 #으로 시작하는 주�
         card('u1', { kind: 'order', order: { id: 'u1', status: 'running', href, steps: [] } })
       ])
     )
-  for (const href of ['https://example.com/', 'javascript:alert(1)', '#a"b', 'http://127.0.0.1:7931/ x']) {
+  for (const href of ['https://example.com/', 'javascript:alert(1)', '#a"b', 'http://127.0.0.1:7914/ x']) {
     const html = linked(href)
     assert.ok(!html.includes('<a '), href)
     assert.ok(!html.includes('example.com') && !html.includes('javascript:'), href)

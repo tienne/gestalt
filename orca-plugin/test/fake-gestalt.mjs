@@ -32,24 +32,10 @@ async function runExecPath() {
 }
 
 async function runBlick() {
-  // Blick은 --state-dir을 안 받는다. 플러그인이 환경변수로 넘긴 저장소에 호출과 환경을 남긴다
-  const blickDir = process.env.GESTALT_CONDUCTOR_STATE_DIR
-  const blickLog = blickDir ? join(blickDir, 'fake-calls.jsonl') : ''
-  if (blickLog && existsSync(blickLog)) appendFileSync(blickLog, JSON.stringify({ args, cwd: process.cwd(), via }) + '\n')
-  // 늦게 뜨다가 결국 실패하는 Blick. 기다림이 끝난 뒤의 실패도 로그와 재시도 억제에 잡히는지 본다
-  // 워커의 3초 기다림보다 넉넉히 늦어야 부하가 큰 CI에서도 기다림 안의 실패로 잡히지 않는다
-  if (blickDir && existsSync(join(blickDir, 'fake-blick-slow-fail'))) {
-    await new Promise((r) => setTimeout(r, 6_000))
-    process.stderr.write(readFileSync(join(blickDir, 'fake-blick-slow-fail'), 'utf8'))
-    process.exit(1)
-  }
-  if (blickDir && existsSync(join(blickDir, 'fake-blick-fail'))) {
-    process.stderr.write(readFileSync(join(blickDir, 'fake-blick-fail'), 'utf8'))
-    process.exit(1)
-  }
-  // 늦게 뜨는 Blick. 플러그인이 기다리다 Blick 포트 없이 결과 뷰어를 먼저 띄우는지 본다
-  if (blickDir && existsSync(join(blickDir, 'fake-blick-slow'))) await new Promise((r) => setTimeout(r, 5_000))
-  // 진짜 Blick처럼 첫 화면과 /api/view만 주고 주문 목록 API는 없다
+  // #254 버전 플러그인이 따로 띄우던 Blick. 지금 CLI의 `gestalt blick`은 합친 서버라 주문 목록 API에도 답한다
+  // 플러그인이 Blick을 더 띄우지 않는지 보려고 실행 폴더의 호출 기록에 남긴다
+  const cwdLog = join(process.cwd(), 'fake-calls.jsonl')
+  if (existsSync(cwdLog)) appendFileSync(cwdLog, JSON.stringify({ args, cwd: process.cwd(), via }) + '\n')
   const { createServer } = await import('node:http')
   const server = createServer((req, res) => {
     if (req.url === '/') {
@@ -57,7 +43,7 @@ async function runBlick() {
       res.end('<!doctype html><title>Blick</title>')
       return
     }
-    if (req.url === '/api/view') {
+    if (req.url === '/api/view' || req.url === '/api/orders') {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
       res.end('{"stamp":"s"}')
       return
@@ -104,11 +90,6 @@ async function runConductor() {
 }
 
 async function runBrowse(dir) {
-  if (existsSync(join(dir, 'fake-no-blick-port')) && args.some((a) => a.startsWith('--blick-port'))) {
-    // Blick 포트 플래그가 없는 옛 CLI(0.176.0 전)
-    process.stderr.write(`error: unknown option '${args.find((a) => a.startsWith('--blick-port'))}'\n`)
-    process.exit(1)
-  }
   if (existsSync(join(dir, 'fake-browse-fail'))) {
     process.stderr.write(readFileSync(join(dir, 'fake-browse-fail'), 'utf8'))
     process.exit(1)
@@ -118,12 +99,26 @@ async function runBrowse(dir) {
   // 단계 캔버스 갱신은 fake-stage.json({ stamp, orders: { id: { hash, canvas } } })을 그대로 낸다. 받은 요청은 fake-http.jsonl에 남긴다
   const stageFile = join(dir, 'fake-stage.json')
   const httpLog = join(dir, 'fake-http.jsonl')
+  // 합친 서버는 새 주문 경로와 옛 경로에 같은 응답을 낸다. fake-old-paths가 있으면 합치기 전 CLI라 옛 경로만 안다
+  const oldOnly = existsSync(join(dir, 'fake-old-paths'))
   const server = createServer((req, res) => {
     if (existsSync(httpLog)) appendFileSync(httpLog, JSON.stringify({ method: req.method, url: req.url, host: req.headers.host }) + '\n')
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-    if (url.pathname === '/api/view' || url.pathname.startsWith('/api/stage/')) {
+    const view = url.pathname === '/api/view' || (!oldOnly && url.pathname === '/api/order-view')
+    const stagePrefix = ['/api/stage/', ...(oldOnly ? [] : ['/api/order-stage/'])].find((p) => url.pathname.startsWith(p))
+    if (!oldOnly && url.pathname === '/api/session-view') {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+      res.end('{"stamp":"s"}')
+      return
+    }
+    if (url.pathname.startsWith('/api/') && !view && !stagePrefix && url.pathname !== '/api/orders') {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    if (view || stagePrefix) {
       const stage = existsSync(stageFile) ? JSON.parse(readFileSync(stageFile, 'utf8')) : { stamp: 'empty', orders: {} }
-      if (url.pathname === '/api/view') {
+      if (view) {
         if (url.searchParams.get('since') === stage.stamp) {
           res.writeHead(204)
           res.end()
@@ -134,7 +129,7 @@ async function runBrowse(dir) {
         res.end(JSON.stringify({ stamp: stage.stamp, list: '', hashes }))
         return
       }
-      const o = stage.orders[decodeURIComponent(url.pathname.slice('/api/stage/'.length))]
+      const o = stage.orders[decodeURIComponent(url.pathname.slice(stagePrefix.length))]
       if (!o) {
         res.writeHead(404)
         res.end()
