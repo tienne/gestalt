@@ -692,7 +692,11 @@ class Conductor {
       clear: () => this.orca.storage.delete(LEGACY_BLICK_KEY).then(() => undefined),
       command: LEGACY_BLICK_COMMAND,
       log: (line) => this.orca.log(line)
-    }).catch((e: unknown) => this.orca.log(`옛 Blick 기록을 정리하지 못했어요: ${message(e)}`))
+    }).catch((e: unknown) => {
+      // 저장소를 잠깐 못 읽은 것일 수 있어서 다음 기동 때 다시 정리한다
+      this.legacyBlick = null
+      this.orca.log(`옛 Blick 기록을 정리하지 못했어요: ${message(e)}`)
+    })
     return this.legacyBlick
   }
 

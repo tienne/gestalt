@@ -1,5 +1,5 @@
 // 진짜 gestalt 대신 test/fake-gestalt.mjs를 부른다. 저장소도 임시 폴더라 실제 컨덕터 상태는 건드리지 않는다.
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -469,6 +469,31 @@ test('#254 버전이 남긴 Blick이 우리가 띄운 Blick이면 처음 뜰 때
   } finally {
     blick.child.kill()
   }
+})
+
+test('옛 Blick 기록 정리가 실패하면 다음에 뷰어를 열 때 다시 정리한다', async () => {
+  const s = store(STATUS)
+  let failed = 0
+  const h: ReturnType<typeof mockHost> = mockHost({
+    settings: { gestaltPath: FAKE, stateDir: s.dir, viewerOnStart: false },
+    storage: { blickViewer: { pid: 2 ** 22 + 1, url: 'http://127.0.0.1:7999', key: 'old' } },
+    results: {
+      'workspace.list': WORKSPACES,
+      'workspace.open': { opened: true },
+      // 저장소를 잠깐 못 읽는 경우. 옛 Blick 기록을 처음 읽을 때만 실패한다
+      'storage.get': ({ key }: { key: string }) => {
+        if (key === 'blickViewer' && failed++ === 0) throw hostError('unavailable', '저장소를 못 읽었어요')
+        return { value: h.data().storage[key] ?? null }
+      }
+    }
+  })
+  await run(s, h, async (worker) => {
+    // 처음 뜰 때 한 번 정리하다 실패하고 뷰어를 열 때 다시 정리한다
+    await until(() => worker.logs.some((l) => /옛 Blick 기록을 정리하지 못했어요/.test(l)))
+    assert.equal((await worker.request('viewer.open')).ok, true)
+    await until(() => !('blickViewer' in h.data().storage))
+    assert.equal(failed, 2)
+  })
 })
 
 test('옛 Blick 기록의 pid가 Blick 명령이 아니면 그 주소가 응답해도 끄지 않고 기록만 지운다', async () => {
