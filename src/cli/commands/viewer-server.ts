@@ -20,6 +20,7 @@ import {
 } from '#conductor/conductor-web/html.js';
 import { ConductorWebServer, type WebServerOptions } from '#conductor/conductor-web/server.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
+import { OrderStoreUnavailableError } from '#conductor/conductor/results.js';
 import { GRAPH_THEME_JS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { THEME_BOOT_JS, digestThemeCss } from '#design-system/theme/theme-color.js';
 import { blickLiveJs } from '#design-system/ui/blick/client.js';
@@ -311,7 +312,20 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
       return { error: `컨덕터 결과를 못 읽었어요: ${errorText(e)}` };
     }
   };
-  const orderReady = (): boolean => !isError(orderTab());
+  let warnedNoStore = false;
+  // 저장소가 아직 없으면 주문 API는 404로 둔다. 그 밖의 오류는 다시 던져 500으로 드러낸다
+  const respondOrder = (rawPath: string, rawQuery: string, res: ServerResponse): boolean => {
+    try {
+      return order.respond(rawPath, rawQuery, res);
+    } catch (e) {
+      if (!(e instanceof OrderStoreUnavailableError)) throw e;
+      if (!warnedNoStore) {
+        warnedNoStore = true;
+        process.stderr.write(`[viewer] 주문 탭 자료가 없어요: ${e.message}\n`);
+      }
+      return false;
+    }
+  };
 
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
     if (rejectLocalRequest(req, res)) return;
@@ -328,7 +342,7 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
     if (respondBlick(session, url, { view: SESSION_VIEW_PATH, detail: SESSION_DETAIL_PATH }, res))
       return;
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
-    if (rawPath.startsWith('/api/') && orderReady() && order.respond(rawPath, rawQuery, res))
+    if (rawPath.startsWith('/api/') && respondOrder(rawPath, rawQuery, res))
       return;
     sendLocal(res, 404, TEXT_TYPE, 'Not Found');
   };

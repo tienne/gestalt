@@ -7,7 +7,7 @@ import type { Spec } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { DEFAULT_VIEWER_PORT } from '#core/utils/local-server.js';
-import { DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
+import { ConductorWebServer, DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { serveBlick } from '../../../src/cli/commands/blick.js';
@@ -247,12 +247,34 @@ describe('합친 뷰어의 세션 탭과 주문 탭 링크', () => {
 
   it('컨덕터 저장소가 없어도 blick은 뜨고 주문 탭에 안내를 싣는다. 주문 API는 404다', async () => {
     const { eventsDb } = fixture();
-    const server = await viewer('s', join(tempDir(), 'no-state'), eventsDb);
-    const page = await (await get(server, '/')).text();
-    expect(page).toContain('컨덕터 결과를 못 읽었어요');
-    expect((await get(server, '/api/order-view')).status).toBe(404);
-    expect((await get(server, '/api/view')).status).toBe(404);
-    expect((await get(server, '/api/session-view')).status).toBe(200);
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const server = await viewer('s', join(tempDir(), 'no-state'), eventsDb);
+      const page = await (await get(server, '/')).text();
+      expect(page).toContain('컨덕터 결과를 못 읽었어요');
+      expect((await get(server, '/api/order-view')).status).toBe(404);
+      expect((await get(server, '/api/view')).status).toBe(404);
+      expect((await get(server, '/api/session-view')).status).toBe(200);
+      const warned = err.mock.calls.filter(([line]) => String(line).includes('주문 탭 자료가 없어요'));
+      expect(warned).toHaveLength(1);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it('주문 API가 저장소 없음 말고 다른 오류로 실패하면 404로 덮지 않고 500을 낸다', async () => {
+    const { stateDir, eventsDb } = fixture();
+    const server = await viewer('o', stateDir, eventsDb);
+    const respond = vi.spyOn(ConductorWebServer.prototype, 'respond').mockImplementation(() => {
+      throw new Error('깨진 저장소');
+    });
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      expect((await get(server, '/api/order-view')).status).toBe(500);
+    } finally {
+      respond.mockRestore();
+      err.mockRestore();
+    }
   });
 
   it('요청마다 구한 스탬프를 목록을 접을 때 다시 구하지 않는다', () => {
