@@ -12,8 +12,8 @@ const PROBE_MS = 1500
 const RECHECK_MS = 5000
 /** 워커가 내려갈 때 뷰어가 SIGTERM으로 끝나기를 기다리는 시간. 넘기면 SIGKILL로 끈다 */
 export const VIEWER_STOP_MS = 2000
-/** 플러그인이 띄우는 뷰어의 명령줄. 기록의 pid가 이 명령으로 떠 있어야 우리가 띄운 뷰어로 본다 */
-export const VIEWER_COMMAND = /(^|\s)conductor\s+browse(\s|$)/
+/** 플러그인이 띄우는 뷰어의 명령줄. 기록의 pid가 이 명령으로 떠 있어야 우리가 띄운 뷰어로 본다. 손으로 띄운 browse는 브라우저를 열어서 `--no-open`이 없다 */
+export const VIEWER_COMMAND = /(^|\s)conductor\s+browse\s(.*\s)?--no-open(\s|$)/
 /** #254 버전 플러그인이 따로 띄우던 Blick의 명령줄 */
 export const LEGACY_BLICK_COMMAND = /(^|\s)blick\s+--all(\s|$)/
 const URL_PATTERN = /http:\/\/127\.0\.0\.1:\d{1,5}/
@@ -35,8 +35,14 @@ type Running = {
 /** 뷰어 프로세스를 띄운다. gestalt 경로 찾기에 실패하면 throw한다 */
 export type LaunchViewer = () => Promise<ChildProcess>
 
-/** pid의 명령줄. 그 pid가 없으면 빈 문자열이고 ps가 없는 환경처럼 읽을 수 없으면 null이다 */
-export type CommandOf = (pid: number) => Promise<string | null>
+/** ps는 있는데 제한 시간을 넘겼거나 다른 이유로 명령줄을 못 읽었다 */
+export const COMMAND_UNREADABLE = Symbol('command-unreadable')
+
+/** 뷰어 이름. 로그 문구가 이 이름으로 부른다 */
+const VIEWER_NAME = '결과 뷰어'
+
+/** pid의 명령줄. 그 pid가 없으면 빈 문자열이고 ps가 없는 환경이면 null이다 */
+export type CommandOf = (pid: number) => Promise<string | null | typeof COMMAND_UNREADABLE>
 
 export type ViewerDeps = {
   load: () => Promise<unknown>
@@ -113,7 +119,7 @@ export class ManagedViewer {
     try {
       rec = asRecord(await this.deps.load())
     } catch (e) {
-      this.deps.log?.(`남은 결과 뷰어 기록을 못 읽었어요: ${errorText(e)}`)
+      this.deps.log?.(`남은 ${VIEWER_NAME} 기록을 못 읽었어요: ${errorText(e)}`)
     }
     if (!rec || this.stopped || gen !== this.generation) return null
     const pid = rec.pid
@@ -138,11 +144,11 @@ export class ManagedViewer {
         stop: () => this.stopAdopted(pid, rec.url)
       }
       this.cur = running
-      this.deps.log?.(`떠 있던 결과 뷰어 프로세스를 이어받았어요: ${rec.url}`)
+      this.deps.log?.(`떠 있던 ${VIEWER_NAME} 프로세스를 이어받았어요: ${rec.url}`)
       return rec.url
     }
     if (viewer) killPid(pid)
-    else if (alive) this.deps.log?.(`남은 결과 뷰어 기록의 pid ${pid}는 살아 있는데 결과 뷰어로 확인되지 않아 끄지 않고 기록만 지워요`)
+    else if (alive) this.deps.log?.(`남은 ${VIEWER_NAME} 기록의 pid ${pid}는 살아 있는데 ${VIEWER_NAME}로 확인되지 않아 끄지 않고 기록만 지워요`)
     await this.forget(pid)
     return null
   }
@@ -152,12 +158,14 @@ export class ManagedViewer {
   }
 
   private owns(pid: number): Promise<boolean> {
-    return runsCommand(pid, VIEWER_COMMAND, this.deps.commandOf)
+    return runsCommand(pid, VIEWER_COMMAND, this.deps.commandOf, this.deps.log)
   }
 
   /** 이어받은 뷰어는 끄기 직전에 한 번 더 본다. 그사이 끝나고 pid가 다른 프로그램에 쓰였으면 끄지 않는다 */
   private async stopAdopted(pid: number, url: string): Promise<void> {
-    if (pidAlive(pid) && (await this.owns(pid)) && (await this.isViewer(url))) killPid(pid)
+    if (!pidAlive(pid)) return
+    if ((await this.owns(pid)) && (await this.isViewer(url))) killPid(pid)
+    else this.deps.log?.(`이어받은 ${VIEWER_NAME}(pid ${pid}, ${url})로 확인되지 않아 끄지 않았어요`)
   }
 
   private drop(r: Running): void {
@@ -172,7 +180,7 @@ export class ManagedViewer {
       const rec = asRecord(await this.deps.load())
       if (rec && rec.pid === pid) await this.deps.save(null)
     } catch (e) {
-      this.deps.log?.(`결과 뷰어 기록을 못 지웠어요: ${errorText(e)}`)
+      this.deps.log?.(`${VIEWER_NAME} 기록을 못 지웠어요: ${errorText(e)}`)
     }
   }
 
@@ -180,7 +188,7 @@ export class ManagedViewer {
     try {
       await this.deps.save(rec)
     } catch (e) {
-      this.deps.log?.(`결과 뷰어 기록을 못 남겼어요: ${errorText(e)}`)
+      this.deps.log?.(`${VIEWER_NAME} 기록을 못 남겼어요: ${errorText(e)}`)
     }
   }
 
@@ -316,6 +324,8 @@ export type LegacyViewerDeps = {
   command: RegExp
   probe?: (url: string) => Promise<boolean>
   commandOf?: CommandOf
+  /** 테스트가 실제로 끄는 대신 넣는다 */
+  kill?: (pid: number) => void
   log?: (line: string) => void
 }
 
@@ -328,9 +338,9 @@ export async function retireLegacyViewer(deps: LegacyViewerDeps): Promise<void> 
   if (raw === undefined || raw === null) return
   const rec = asRecord(raw)
   if (rec && pidAlive(rec.pid)) {
-    const ours = (await runsCommand(rec.pid, deps.command, deps.commandOf)) && (await (deps.probe ?? probeLegacyBlick)(rec.url))
+    const ours = (await runsCommand(rec.pid, deps.command, deps.commandOf, deps.log)) && (await (deps.probe ?? probeLegacyBlick)(rec.url))
     if (ours) {
-      killPid(rec.pid)
+      ;(deps.kill ?? killPid)(rec.pid)
       deps.log?.(`옛 버전이 따로 띄운 Blick(pid ${rec.pid}, ${rec.url})을 껐어요`)
     } else deps.log?.(`옛 Blick 기록의 pid ${rec.pid}는 우리가 띄운 Blick이 아니라 끄지 않고 기록만 지워요`)
   }
@@ -344,21 +354,34 @@ export function portOf(url: string): number {
 
 /**
  * pid가 그 명령줄로 떠 있는지 본다. 주소 응답만으로는 pid가 다른 프로그램에 다시 쓰이고 그 포트를 사용자가 띄운 서버가 잡은 경우를 못 가른다.
- * ps가 없어 명령줄을 못 읽는 환경에서는 응답 확인에만 기댄다
+ * ps가 없는 환경에서는 응답 확인에만 기댄다. ps가 있는데 못 읽었으면 우리 것으로 보지 않는다. 바쁜 순간의 시간 초과로 남의 프로세스를 끄지 않으려는 것이다
  */
-async function runsCommand(pid: number, command: RegExp, commandOf: CommandOf = psCommand): Promise<boolean> {
+async function runsCommand(pid: number, command: RegExp, commandOf: CommandOf = psCommand, log?: (line: string) => void): Promise<boolean> {
   const line = await commandOf(pid)
+  if (line === COMMAND_UNREADABLE) {
+    log?.(`pid ${pid}의 명령줄을 읽지 못해 우리가 띄운 프로세스로 보지 않아요`)
+    return false
+  }
   return line === null || command.test(line)
 }
 
-const psCommand: CommandOf = (pid) =>
-  new Promise((resolve) => {
-    execFile('ps', ['-p', String(pid), '-o', 'command='], { timeout: PROBE_MS, windowsHide: true }, (error, stdout) => {
+/** 바쁜 순간의 시간 초과일 수 있어서 못 읽으면 한 번 더 부른다 */
+const psCommand: CommandOf = async (pid) => {
+  const first = await psOnce(pid)
+  return first === COMMAND_UNREADABLE ? psOnce(pid) : first
+}
+
+function psOnce(pid: number): Promise<string | null | typeof COMMAND_UNREADABLE> {
+  return new Promise((resolve) => {
+    // -ww는 긴 명령줄이 화면 폭에서 잘리지 않게 한다
+    execFile('ps', ['-ww', '-p', String(pid), '-o', 'command='], { timeout: PROBE_MS, windowsHide: true }, (error, stdout) => {
       if (!error) return resolve(stdout.trim())
-      // ps는 그 pid가 없으면 1로 끝난다. 실행 파일이 없거나 제한 시간을 넘겼으면 못 읽은 것이다
-      resolve(typeof error.code === 'number' ? '' : null)
+      // ps는 그 pid가 없으면 1로 끝난다
+      if (typeof error.code === 'number') return resolve('')
+      resolve(error.code === 'ENOENT' ? null : COMMAND_UNREADABLE)
     })
   })
+}
 
 function answers(port: number, path: string, type: string): Promise<boolean> {
   return new Promise((resolve) => {

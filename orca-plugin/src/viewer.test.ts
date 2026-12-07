@@ -2,7 +2,7 @@
 import { assert, test } from 'orca/testing'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:http'
-import { LEGACY_BLICK_COMMAND, ManagedViewer, probeLegacyBlick, retireLegacyViewer, VIEWER_COMMAND, type ViewerRecord } from './viewer'
+import { COMMAND_UNREADABLE, LEGACY_BLICK_COMMAND, ManagedViewer, probeLegacyBlick, retireLegacyViewer, VIEWER_COMMAND, type ViewerRecord } from './viewer'
 
 async function until(check: () => boolean, ms = 2000): Promise<void> {
   const end = Date.now() + ms
@@ -233,6 +233,10 @@ test('옛 Blick 응답 확인은 주문 목록 API가 있는 합친 서버도 Bl
 
 test('명령줄 패턴은 플러그인이 띄우는 인자만 알아본다', () => {
   assert.equal(VIEWER_COMMAND.test('/usr/bin/node /opt/gestalt/bin/gestalt.js conductor browse --no-open --state-dir=/s'), true)
+  assert.equal(VIEWER_COMMAND.test('/usr/bin/node /opt/gestalt/bin/gestalt.js conductor browse --no-open'), true)
+  // 사용자가 손으로 띄운 browse는 브라우저를 열어서 --no-open이 없다
+  assert.equal(VIEWER_COMMAND.test('/usr/bin/node /opt/gestalt/bin/gestalt.js conductor browse --state-dir=/s'), false)
+  assert.equal(VIEWER_COMMAND.test('/usr/bin/node /opt/gestalt/bin/gestalt.js conductor browse --no-opener'), false)
   assert.equal(VIEWER_COMMAND.test('/usr/bin/node /opt/gestalt/bin/gestalt.js blick --all'), false)
   assert.equal(LEGACY_BLICK_COMMAND.test('/usr/bin/node /opt/gestalt/bin/gestalt.js blick --all'), true)
   assert.equal(LEGACY_BLICK_COMMAND.test('/usr/bin/node /opt/gestalt/bin/gestalt.js blick'), false)
@@ -244,12 +248,16 @@ test('옛 뷰어 기록 정리는 명령줄과 응답이 둘 다 맞을 때만 �
     { command: 'node gestalt blick --all', answers: false, killed: false },
     { command: 'node other-server.js', answers: true, killed: false },
     // ps가 없어 명령줄을 못 읽으면 응답 확인에만 기댄다
-    { command: null, answers: true, killed: true }
-  ]
+    { command: null, answers: true, killed: true },
+    // ps는 있는데 시간 초과로 못 읽었으면 우리 것으로 보지 않는다
+    { command: COMMAND_UNREADABLE, answers: true, killed: false }
+  ] as const
   for (const c of cases) {
     const child = longLived()
     try {
       let cleared = 0
+      const killed: number[] = []
+      const logs: string[] = []
       await retireLegacyViewer({
         load: async () => ({ pid: child.pid!, url: 'http://127.0.0.1:7999', key: 'k' }),
         clear: async () => {
@@ -257,14 +265,13 @@ test('옛 뷰어 기록 정리는 명령줄과 응답이 둘 다 맞을 때만 �
         },
         command: LEGACY_BLICK_COMMAND,
         commandOf: async () => c.command,
-        probe: async () => c.answers
+        probe: async () => c.answers,
+        kill: (pid) => killed.push(pid),
+        log: (line) => logs.push(line)
       })
       assert.equal(cleared, 1)
-      if (c.killed) await until(() => ended(child))
-      else {
-        await new Promise((r) => setTimeout(r, 50))
-        assert.equal(ended(child), false, JSON.stringify(c))
-      }
+      assert.deepEqual(killed, c.killed ? [child.pid] : [], JSON.stringify(c))
+      if (c.command === COMMAND_UNREADABLE) assert.ok(logs.some((l) => l.includes(String(child.pid)) && l.includes('명령줄')), logs.join('\n'))
     } finally {
       child.kill()
     }
