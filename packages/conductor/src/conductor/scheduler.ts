@@ -1,6 +1,6 @@
 import type { GestaltConfig } from '#core/core/config.js';
 import { planParentEnded, planParentEndedReason, type ConductorStore } from './store.js';
-import { afterSatisfied, TERMINAL_ORDER_STATUSES, type Order } from './types.js';
+import { afterSatisfied, pendingAfterIds, TERMINAL_ORDER_STATUSES, type Order } from './types.js';
 import {
   mapClasses,
   orderWorkClass,
@@ -63,10 +63,7 @@ export function waitsForPlan(
 
 /** `--after` 앞 주문 중 아직 머지되지 않은 id. 저장소에서 빠진 앞 주문도 넣는다. 다 풀렸으면 빈 배열이다 */
 export function pendingAfter(store: ConductorStore, order: Order): string[] {
-  return (order.after ?? []).filter((id) => {
-    const prev = store.order(id);
-    return !prev || !afterSatisfied(prev);
-  });
+  return pendingAfterIds(order, (id) => store.order(id));
 }
 
 /** 계획 순서나 `--after` 앞 주문 때문에 아직 자리를 잡으면 안 되는 queued 주문인지 */

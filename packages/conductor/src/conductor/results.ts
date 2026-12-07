@@ -16,7 +16,7 @@ import { isControlChar } from './intake.js';
 import { orcaWorktreeName } from './launcher.js';
 import { BASE_FILE, EVENTS_FILE, listSegments, replayStore } from './store.js';
 import {
-  afterSatisfied,
+  pendingAfterIds,
   type BypassRecord,
   type ConductorSnapshot,
   type Gate,
@@ -623,10 +623,7 @@ export function summarize(results: LoadedResults, o: Order): OrderSummary {
 
 function waitingForOrders(results: LoadedResults, o: Order): { waitingForOrders?: string[] } {
   if (o.status !== 'queued' || !o.after?.length) return {};
-  const pending = o.after.filter((id) => {
-    const prev = results.snapshot.orders[id];
-    return !prev || !afterSatisfied(prev);
-  });
+  const pending = pendingAfterIds(o, (id) => results.snapshot.orders[id]);
   return pending.length ? { waitingForOrders: pending } : {};
 }
 

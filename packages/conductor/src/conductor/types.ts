@@ -59,6 +59,14 @@ export function afterSatisfied(order: Order): boolean {
   return order.status === 'done' || order.mergedAt !== undefined;
 }
 
+/** 아직 안 풀린 `--after` 앞 주문 id. 저장소에서 빠진 앞 주문도 안 풀린 것으로 센다 */
+export function pendingAfterIds(order: Order, find: (id: string) => Order | undefined): string[] {
+  return (order.after ?? []).filter((id) => {
+    const prev = find(id);
+    return !prev || !afterSatisfied(prev);
+  });
+}
+
 /** 사람이 PR을 넘겨받은 주문. PR 감시가 이 PR로 답글이나 재리뷰 주문을 새로 만들지 않는다 */
 export const HUMAN_PR_STATUSES: ReadonlySet<OrderStatus> = new Set(['human-owned', 'parked']);
 
