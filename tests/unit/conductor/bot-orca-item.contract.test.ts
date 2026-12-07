@@ -27,6 +27,7 @@ import {
   readItemDecision,
 } from '#conductor/conductor/orca-item-approval.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
+import { trustedItemDecisionId } from '#conductor/conductor/trusted-chat-approval.js';
 import type { Gate } from '#conductor/conductor/types.js';
 import { loadConfig } from '#core/core/config.js';
 import {
@@ -204,6 +205,15 @@ function show(
   };
 }
 
+function setPolicyMode(store: ConductorStore, mode: 'signed' | 'trusted-chat', approvers = true) {
+  const policyPath = join(store.dir, BOT_POLICY_FILE);
+  const current = JSON.parse(readFileSync(policyPath, 'utf8')) as Record<string, unknown>;
+  writeFileSync(
+    policyPath,
+    JSON.stringify({ ...(approvers ? current : {}), defaultApprovalPolicy: mode }),
+  );
+}
+
 const itemOpts = (store: ConductorStore) => ({
   stateDir: store.dir,
   item: '7',
@@ -219,9 +229,10 @@ describe('Orca 항목 답으로 게이트 종료', () => {
     await conductorBotGateCommand(gate.id, { stateDir: store.dir });
     const listed = last();
     expect(listed.orcaItem.binding).toBe(itemBinding(matchBotGate(store, gate.id), sha));
+    // 정책 기본값인 trusted-chat 레포라 선택지 버튼도 함께 켜진다
     expect(listed.orcaItem).toMatchObject({
-      options: [],
-      buttonApproval: { enabled: false, diagnostic: expect.stringContaining('공식 승인 증빙') },
+      options: ['승인', '거절'],
+      buttonApproval: { enabled: true },
     });
     expect(listed.type).toBe('merge');
 
@@ -311,39 +322,23 @@ describe('Orca 항목 답으로 게이트 종료', () => {
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
 
-  it.each([
-    ['signed', '레포별 승인 권한'],
-    ['trusted-chat', '승인해줘"를 보내 주세요'],
-  ] as const)(
-    '%s 레포에서 서명 없는 클릭 답은 게이트를 열어 두고 지금 동작하는 채널 하나만 알린다',
-    async (mode, channel) => {
-      const item = fakeOrca(owner);
-      fakePr();
-      const { store, gate } = fixture('merge');
-      const policyPath = join(store.dir, BOT_POLICY_FILE);
-      writeFileSync(
-        policyPath,
-        JSON.stringify({
-          ...JSON.parse(readFileSync(policyPath, 'utf8')),
-          defaultApprovalPolicy: mode,
-        }),
-      );
-      const reply = show(store, gate, '승인');
-      reply.events[2]!.data = {
-        ...reply.events[2]!.data,
-        attestation: { issuer: 'claimed', authorized: true },
-      };
-      item(reply);
-      await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow(
-        'exit 1',
-      );
-      expect(lines.at(-1)).toContain('승인자 서명이 없어');
-      expect(lines.at(-1)).toContain(channel);
-      if (mode === 'trusted-chat') expect(lines.at(-1)).not.toContain('서명을 받아');
-      store.reload();
-      expect(store.snapshot.gates[gate.id]?.status).toBe('open');
-    },
-  );
+  it('signed 레포에서 서명 없는 클릭 답은 게이트를 열어 두고 서명을 받으라고 알린다', async () => {
+    const item = fakeOrca(owner);
+    fakePr();
+    const { store, gate } = fixture('merge');
+    setPolicyMode(store, 'signed');
+    const reply = show(store, gate, '승인');
+    reply.events[2]!.data = {
+      ...reply.events[2]!.data,
+      attestation: { issuer: 'claimed', authorized: true },
+    };
+    item(reply);
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain('승인자 서명이 없어');
+    expect(lines.at(-1)).toContain('레포별 승인 권한');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
 
   it('PR HEAD가 바뀌었으면 서명된 답이어도 게이트를 그대로 둔다', async () => {
     const item = fakeOrca(owner);
@@ -398,6 +393,124 @@ describe('Orca 항목 답으로 게이트 종료', () => {
     expect(runs.every((r) => r.status === 'fulfilled' || /exit 1/.test(String(r.reason)))).toBe(
       true,
     );
+  });
+});
+
+describe('trusted-chat 레포의 항목 한 줄 답', () => {
+  // 버튼과 직접 쓴 답은 Orca가 같은 owner 댓글로 저장한다. 버튼은 requestId가 함께 남는다
+  it.each([
+    ['한 줄', '승인', 'approved', {}],
+    ['한 줄', '거절', 'rejected', {}],
+    ['한 줄', 'approved', 'approved', {}],
+    ['버튼', '승인', 'approved', { requestId: 'req-1' }],
+    ['버튼', '거절', 'rejected', { requestId: 'req-2' }],
+  ] as const)(
+    '%s 답 %s로 서명 없이 게이트를 닫고 항목 답 경로로 기록한다',
+    async (_via, text, decision, extra) => {
+      const item = fakeOrca(owner);
+      fakePr();
+      const { store, gate } = fixture('merge');
+      setPolicyMode(store, 'trusted-chat', false);
+      const reply = show(store, gate, text);
+      reply.events[2]!.data = { text, answers: 'e11', ...extra };
+      item(reply);
+      await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+      const source = {
+        kind: 'orca-item',
+        botId: owner.botId,
+        chatId: owner.chatId,
+        item: 7,
+        itemUid: 'uid-7',
+        question: 'e11',
+        answer: 'e12',
+      };
+      expect(last()).toMatchObject({
+        decision,
+        signer: `trusted-item:${owner.botId}:${owner.chatId}`,
+        source,
+        via: {
+          kind: 'trusted-item',
+          botId: owner.botId,
+          chatId: owner.chatId,
+          item: 7,
+          question: 'e11',
+          answer: 'e12',
+        },
+        decisionId: trustedItemDecisionId(source, decision),
+        target: { repo, prRef: pr, head: sha, base: 'main' },
+        delivery: 'pending',
+      });
+      expect(last().itemReport).toContain(
+        `운영 채팅 항목 답 trusted-item:${owner.botId}:${owner.chatId}`,
+      );
+      store.reload();
+      const closed = store.snapshot.gates[gate.id]!;
+      expect(closed).toMatchObject({ status: 'resolved', decision });
+      if (decision === 'approved') expect(closed.answer).toContain(`--match-head-commit ${sha}`);
+      // 로그를 처음부터 다시 읽어도 같은 감사 기록이 남는다
+      const replayed = ConductorStore.open(store.dir).snapshot.gates[gate.id]!;
+      expect(replayed.decisionVia).toEqual(closed.decisionVia);
+      expect(replayed.decisionSource).toEqual(closed.decisionSource);
+      expect(replayed.receipt?.id).toBe(closed.receipt?.id);
+    },
+  );
+
+  it('같은 답을 다시 보내면 결정을 새로 쓰지 않고 같은 답이라고 한다', async () => {
+    const item = fakeOrca(owner);
+    fakePr();
+    const { store, gate } = fixture('merge');
+    item(show(store, gate, '승인'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    const decided = last();
+    store.reload();
+    const events = store.snapshot.eventCount;
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({
+      alreadyResolved: true,
+      sameAnswer: true,
+      decisionId: decided.decisionId,
+      deliveryId: decided.deliveryId,
+    });
+    store.reload();
+    expect(store.snapshot.eventCount).toBe(events);
+  });
+
+  it('질문의 binding이 지금 PR HEAD와 다르면 받지 않는다', async () => {
+    const item = fakeOrca(owner);
+    fakePr('b'.repeat(40));
+    const { store, gate } = fixture('merge');
+    item(show(store, gate, '승인', { head: sha }));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain('질문이 아니에요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
+
+  it.each([
+    [{ headRefOid: 'b'.repeat(40) }, 'PR HEAD가 바뀌었어요'],
+    [{ baseRefName: 'release' }, 'PR의 base 브랜치가 바뀌었어요'],
+  ] as const)('잠금 안에서 다시 읽은 PR이 %o로 바뀌면 닫지 않는다', async (change, reason) => {
+    const item = fakeOrca(owner);
+    fakePr(sha, 'main', change);
+    const { store, gate } = fixture('merge');
+    item(show(store, gate, '승인'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain(reason);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
+
+  it('다른 질문에 단 답은 받지 않는다', async () => {
+    const item = fakeOrca(owner);
+    fakePr();
+    const { store, gate } = fixture('merge');
+    const reply = show(store, gate, '승인');
+    reply.events[2]!.data = { text: '승인', answers: 'e10' };
+    item(reply);
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain('답의 질문이 달라요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
 });
 

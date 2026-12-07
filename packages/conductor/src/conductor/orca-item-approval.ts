@@ -129,7 +129,8 @@ interface ItemDecision {
 
 /**
  * 답이 운영 봇의 항목에서 이 게이트를 묻는 마지막 질문에 사람이 단 것인지 본다.
- * 호출한 쪽에서 승인자 서명이나 공식 Orca 증빙을 확인한다. button 결과만으로는 승인 근거가 안 된다(owner 행은 같은 OS 사용자가 쓸 수 있다).
+ * 호출한 쪽에서 승인 근거를 정한다. 서명 정책 레포에서는 button 결과만으로 승인하지 않는다(owner 행은 같은 OS 사용자가 쓸 수 있다).
+ * 채팅 승인 레포는 운영 채팅을 믿는 범위를 항목 답까지 넓혀 button 결과로도 닫는다.
  */
 export function readItemDecision(input: {
   show: OrcaItemShow;

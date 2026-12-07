@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -173,7 +173,7 @@ describe('같은 대상의 승인 안내 유지', () => {
     const { store, gate, w, opts } = fixture();
     await conductorBotChatOfferCommand(gate.id, opts);
     const offered = last();
-    expect(offered.channel).toMatchObject({ kind: 'trusted-chat', itemApproval: false });
+    expect(offered.channel).toMatchObject({ kind: 'trusted-chat', itemApproval: true });
 
     store.reload();
     expect(reReport(store, w.orderId, 2).id).toBe(gate.id);
@@ -226,45 +226,104 @@ describe('같은 대상의 승인 안내 유지', () => {
 });
 
 describe('Orca 항목 증빙', () => {
-  it('공식 증빙이 없으면 bot gate는 운영 채팅 하나만 채널로 안내하고 클릭 답은 승인으로 받지 않는다', async () => {
+  it('공식 증빙이 없어도 trusted-chat 레포는 항목 답을 함께 안내하고 버튼 답으로 닫는다', async () => {
     const { store, gate, opts } = fixture();
     await conductorBotGateCommand(gate.id, opts);
     const view = last();
-    expect(view.channel).toMatchObject({ kind: 'trusted-chat', itemApproval: false });
+    expect(view.channel).toMatchObject({ kind: 'trusted-chat', itemApproval: true });
+    expect(view.channel.instruction).toContain('Needs you');
+    expect(view.channel.instruction).toContain('승인해줘');
+    expect(view.orcaItem.buttonApproval).toEqual({ enabled: true });
+    expect(view.orcaItem.options).toEqual(['승인', '거절']);
+    oneLineAnswer(view, '승인');
+    await conductorBotItemDecideCommand(gate.id, {
+      ...opts,
+      item: '42',
+      question: 'q1',
+      answer: 'a1',
+    });
+    expect(last()).toMatchObject({
+      decision: 'approved',
+      via: { kind: 'trusted-item', item: 42, question: 'q1', answer: 'a1' },
+      target: { head, base },
+    });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+    });
+  });
+
+  it('승인자를 등록하지 않은 채팅 승인 레포도 항목 한 줄 거절로 닫는다', async () => {
+    const { store, gate, opts } = fixture({ approvers: false });
+    await conductorBotGateCommand(gate.id, opts);
+    const view = last();
+    expect(view).toMatchObject({
+      approverReady: false,
+      channel: { kind: 'trusted-chat', itemApproval: true },
+      evidence: { head, base },
+      orcaItem: { options: ['승인', '거절'], buttonApproval: { enabled: true } },
+    });
+    oneLineAnswer(view, '거절');
+    await conductorBotItemDecideCommand(gate.id, {
+      ...opts,
+      item: '42',
+      question: 'q1',
+      answer: 'a1',
+    });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'rejected',
+    });
+  });
+
+  it('chat-offer --item은 그 항목에 달 질문 재료를 싣고 항목 답과 채팅 문구 중 먼저 온 쪽만 결정한다', async () => {
+    const { store, gate, opts } = fixture({ approvers: false });
+    await conductorBotChatOfferCommand(gate.id, { ...opts, item: '42' });
+    const offered = last();
+    await conductorBotGateCommand(gate.id, opts);
+    expect(offered.orcaItem).toMatchObject({
+      item: 42,
+      binding: last().orcaItem.binding,
+      options: ['승인', '거절'],
+      buttonApproval: { enabled: true },
+    });
+    oneLineAnswer(offered, '승인');
+    await conductorBotItemDecideCommand(gate.id, {
+      ...opts,
+      item: '42',
+      question: 'q1',
+      answer: 'a1',
+    });
+    const decided = last();
+    expect(decided).toMatchObject({ decision: 'approved', via: { kind: 'trusted-item' } });
+    await conductorBotChatDecideCommand({ ...opts, message: `${gate.id} 승인해줘` });
+    expect(last()).toMatchObject({ alreadyResolved: true, decisionId: decided.decisionId });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.decisionVia?.kind).toBe('trusted-item');
+  });
+
+  it('signed 레포는 버튼 답을 승인으로 받지 않는다', async () => {
+    const { store, gate, opts } = fixture();
+    const policy = join(store.dir, BOT_POLICY_FILE);
+    writeFileSync(
+      policy,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(policy, 'utf8')),
+        defaultApprovalPolicy: 'signed',
+      }),
+    );
+    await conductorBotGateCommand(gate.id, opts);
+    const view = last();
+    expect(view.channel).toMatchObject({ kind: 'signed', itemApproval: false });
     expect(view.orcaItem.buttonApproval).toMatchObject({ enabled: false });
     expect(view.orcaItem.options).toEqual([]);
-    writeItem([
-      {
-        id: 'q1',
-        kind: 'commented',
-        actor: { kind: 'bot', botId: owner.botId, chatId: owner.chatId },
-        data: { text: `승인 요청\n${view.orcaItem.binding}` },
-      },
-      {
-        id: 'a1',
-        kind: 'commented',
-        actor: { kind: 'owner' },
-        data: { text: '승인', answers: 'q1' },
-      },
-    ]);
+    oneLineAnswer(view, '승인');
     await expect(
       conductorBotItemDecideCommand(gate.id, { ...opts, item: '42', question: 'q1', answer: 'a1' }),
     ).rejects.toThrow('exit 1');
     expect(lines.at(-1)).toContain('승인자 서명이 없어요');
-    expect(lines.at(-1)).toContain(`"${gate.id} 승인해줘"`);
-    store.reload();
-    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
-  });
-
-  it('승인자를 등록하지 않은 채팅 승인 레포는 항목 답을 읽기 전에 채팅 문구로 안내한다', async () => {
-    const { store, gate, opts } = fixture({ approvers: false });
-    await conductorBotGateCommand(gate.id, opts);
-    expect(last().channel).toMatchObject({ kind: 'trusted-chat', itemApproval: false });
-    await expect(
-      conductorBotItemDecideCommand(gate.id, { ...opts, item: '42', question: 'q1', answer: 'a1' }),
-    ).rejects.toThrow('exit 1');
-    expect(lines.at(-1)).not.toContain('승인자 서명이 없어요');
-    expect(lines.at(-1)).toContain(`"${gate.id} 승인해줘"`);
     store.reload();
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
@@ -300,6 +359,23 @@ describe('Orca 항목 증빙', () => {
     expect(approvalChannelKind(input)).toBe(kind);
   });
 });
+
+function oneLineAnswer(view: { orcaItem: { binding: string } }, text: string) {
+  writeItem([
+    {
+      id: 'q1',
+      kind: 'commented',
+      actor: { kind: 'bot', botId: owner.botId, chatId: owner.chatId },
+      data: { text: `승인 요청\n${view.orcaItem.binding}` },
+    },
+    {
+      id: 'a1',
+      kind: 'commented',
+      actor: { kind: 'owner' },
+      data: { text, answers: 'q1' },
+    },
+  ]);
+}
 
 function signedAnswer(
   view: { orcaItem: { binding: string }; messages: { approved: string } },

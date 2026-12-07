@@ -445,7 +445,16 @@ export interface ChatApprovalOffer {
 
 export type DecisionVia =
   | { kind: 'webauthn'; credentialId: string; signCount: number } // 이전 로그 재생 전용
-  | { kind: 'trusted-chat'; offerId: string; botId: string; chatId: string };
+  | { kind: 'trusted-chat'; offerId: string; botId: string; chatId: string }
+  /** trusted-chat 레포에서 운영 봇 항목의 한 줄 답이나 버튼 답으로 닫았다. 서명이나 공식 증빙 없이 운영 채팅의 신뢰를 항목 답까지 넓힌 경로다 */
+  | {
+      kind: 'trusted-item';
+      botId: string;
+      chatId: string;
+      item: number;
+      question: string;
+      answer: string;
+    };
 
 export interface OrcaItemSource {
   kind: 'orca-item';

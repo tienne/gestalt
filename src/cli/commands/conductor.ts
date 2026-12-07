@@ -540,7 +540,7 @@ export async function conductorBotDecideCommand(
 }
 
 /**
- * Orca가 저장한 항목의 답을 확인하고 승인자 서명이나 공식 증빙으로 게이트를 닫는다.
+ * Orca가 저장한 항목의 답을 확인해 게이트를 닫는다. trusted-chat 레포는 서명 없는 한 줄 답과 버튼 답도 받는다.
  */
 export async function conductorBotItemDecideCommand(
   gateId: string,

@@ -11,6 +11,7 @@ import {
   approvalChannel,
   botDecisionStatus,
   botGateEvidence,
+  trustedOrcaItem,
   waitForDecisionLock,
 } from './bot-decision.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
@@ -32,8 +33,12 @@ import type { ChatApprovalOffer, Gate } from './types.js';
 
 type StoreCtx = Pick<Ctx, 'store'>;
 
-/** 이 게이트 하나로만 좁혀지는 ID만 안내한다. 게이트 ID는 늘 남는다. */
-export function chatOfferView(ctx: StoreCtx, gate: Gate, offer: ChatApprovalOffer) {
+/**
+ * 이 게이트 하나로만 좁혀지는 ID만 안내한다. 게이트 ID는 늘 남는다.
+ * 항목을 연결했으면 그 항목에 달 질문 재료(orcaItem)도 싣는다. binding은 안내 때 고정한 HEAD와 base로 만든다
+ */
+export function chatOfferView(ctx: StoreCtx, target: BotGate, offer: ChatApprovalOffer) {
+  const { gate } = target;
   const gates = Object.values(ctx.store.snapshot.gates);
   const owner = { botId: offer.botId, chatId: offer.chatId };
   const ids = [
@@ -58,6 +63,11 @@ export function chatOfferView(ctx: StoreCtx, gate: Gate, offer: ChatApprovalOffe
     offeredAt: offer.offeredAt,
     commands: ids.map((id) => `${id} 승인해줘`),
     channel: approvalChannel('trusted-chat'),
+    ...(offer.item
+      ? {
+          orcaItem: { item: offer.item.number, ...trustedOrcaItem(target, offer.head, offer.base) },
+        }
+      : {}),
   };
 }
 
@@ -110,7 +120,7 @@ export async function chatOffer(
     verifyChatOffer(existing, caller, before.targets);
     if (opts.item !== undefined && String(existing.item?.number) !== opts.item)
       throw new InputError('항목 연결을 바꾸려면 --refresh로 다시 안내해 주세요');
-    return { ...chatOfferView(ctx, before.target.gate, existing), reused: true };
+    return { ...chatOfferView(ctx, before.target, existing), reused: true };
   }
   // 인계 전 채팅의 항목은 새 채팅 소유가 아니라서 같은 채팅의 안내일 때만 연결을 이어받는다
   const inherited =
@@ -170,7 +180,7 @@ export async function chatOffer(
       shown: { reason: now.target.gate.reason, refs: [...now.target.gate.refs] },
     };
     ctx.store.append({ type: 'gate-chat-offered', gateId, at: offer.offeredAt, offer });
-    return chatOfferView(ctx, now.target.gate, offer);
+    return chatOfferView(ctx, now.target, offer);
   } finally {
     lock.release();
   }
