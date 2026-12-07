@@ -1,16 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import {
-  closeSync,
   existsSync,
   lstatSync,
-  mkdirSync,
-  openSync,
   readFileSync,
   realpathSync,
-  renameSync,
   statSync,
-  unlinkSync,
-  writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
@@ -37,9 +30,9 @@ import type { ShipRound } from '#design-system/ui/blick/stage-canvas.js';
 import { PullRequestRepository } from '#local-pr/local-pr/repository.js';
 import { processScope } from './conductor.js';
 import { portOf } from './port-flags.js';
+import { writeViewerFile } from './viewer-file.js';
 import {
   movedPortLine,
-  renderViewerFile,
   startViewerServer,
   type OrderServerOptions,
   type ViewerServer,
@@ -611,40 +604,10 @@ function browseOut(opts: BrowseOptions, file: string): void {
   if (opts.port !== undefined)
     console.error('--out에는 --port를 쓰지 않아요. 무시하고 파일만 뽑아요.');
   try {
-    const out = resolve(file);
-    const html = renderViewerFile(browseSources(opts));
-    mkdirSync(dirname(out), { recursive: true });
-    writeSnapshotFile(out, html);
-    console.log(out);
+    console.log(writeViewerFile(file, browseSources(opts)));
   } catch (e) {
     console.error(`결과 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
-  }
-}
-
-// 상태 저장소 경로와 워커 보고가 실린 파일이라 남이 미리 걸어 둔 링크를 따라 다른 자리를 덮지 않는다.
-// 같은 디렉토리에 새 이름으로 만든 뒤 옮겨서 쓰다 끊겨도 반쯤 쓴 파일이 출력 자리에 남지 않는다
-export function writeSnapshotFile(out: string, html: string): void {
-  if (lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) {
-    throw new Error(`출력 경로가 심링크라 쓰지 않아요: ${out}`);
-  }
-  const tmp = `${out}.${process.pid}.${randomUUID()}.tmp`;
-  // wx로 못 열었으면 이 호출이 만든 파일이 아니라 지우지 않는다
-  const fd = openSync(tmp, 'wx', 0o600);
-  try {
-    try {
-      writeFileSync(fd, html, 'utf8');
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(tmp, out);
-  } catch (e) {
-    try {
-      unlinkSync(tmp);
-    } catch {
-      // 정리가 실패해도 처음 난 오류를 알린다
-    }
-    throw e;
   }
 }
 

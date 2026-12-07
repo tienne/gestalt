@@ -1,13 +1,11 @@
-import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { loadConfig } from '#core/core/config.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { blickDbPath } from '#viewer/blick/store.js';
-import { browseOrderOptions, writeSnapshotFile } from './conductor-results.js';
+import { browseOrderOptions } from './conductor-results.js';
 import { portOf } from './port-flags.js';
+import { writeViewerFile } from './viewer-file.js';
 import {
   movedPortLine,
-  renderViewerFile,
   startViewerServer,
   type ViewerServer,
   type ViewerSources,
@@ -63,11 +61,7 @@ export async function blickCommand(
 ): Promise<void> {
   if (opts.out) {
     try {
-      const out = resolve(opts.out);
-      const html = renderViewerFile(blickSources(opts, sources));
-      mkdirSync(dirname(out), { recursive: true });
-      writeSnapshotFile(out, html);
-      console.log(out);
+      console.log(writeViewerFile(opts.out, blickSources(opts, sources)));
     } catch (e) {
       console.error(`blick 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
       process.exitCode = 1;
