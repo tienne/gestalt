@@ -26,8 +26,9 @@ import {
  * 한 유형이 꽉 차도 다른 유형에 자리가 있으면 그 유형의 대기 주문을 먼저 들어온 순서대로 꺼낸다.
  * 계획을 쪼갠 주문은 계획 순서가 올 때까지 자리를 잡지 않고 큐에 남는다(waitsForPlan).
  * 기다리던 주문이 done 없이 끝나 영영 못 뜨는 계획 주문은 strandedPlanOrders로 골라 tick이 취소한다.
- * `--after`로 앞 주문을 건 주문도 앞 주문이 머지될 때까지 자리를 잡지 않는다(pendingAfter). 앞 주문이 머지 없이
- * 끝나면 strandedAfterOrders로 골라 tick이 취소한다.
+ * `--after`로 앞 주문을 건 주문도 앞 주문이 머지되거나 done이 될 때까지 자리를 잡지 않는다(pendingAfter). 워커를 한 번
+ * 띄운 주문은 재개로 queued에 돌아와도 다시 기다리지 않는다. 앞 주문이 머지 없이 끝나면 strandedAfterOrders로 골라
+ * tick이 취소한다.
  */
 
 export type ConductorConfig = GestaltConfig['conductor'];
@@ -67,12 +68,15 @@ export function waitsForPlan(
   return children.length !== order.planSplit.children || children.some((c) => c.status !== 'done');
 }
 
-/** `--after` 앞 주문 중 아직 머지되지 않은 id. 저장소에서 빠진 앞 주문도 넣는다. 다 풀렸으면 빈 배열이다 */
+/**
+ * `--after` 앞 주문 중 아직 안 풀린 id. 저장소에서 빠진 앞 주문도 넣는다. 다 풀렸으면 빈 배열이다.
+ * 워커를 한 번 띄운 주문은 앞 주문 상태와 상관없이 빈 배열이다(이유는 awaitsAfter)
+ */
 export function pendingAfter(store: ConductorStore, order: Order): string[] {
   return pendingAfterIds(order, (id) => store.order(id));
 }
 
-/** 계획 순서나 `--after` 앞 주문 때문에 아직 자리를 잡으면 안 되는 queued 주문인지 */
+/** 계획 순서나 `--after` 앞 주문 때문에 아직 자리를 잡으면 안 되는 queued 주문인지. 재개로 돌아온 주문은 앞 주문을 다시 기다리지 않는다 */
 export function waitsForOrders(
   store: ConductorStore,
   order: Order,
