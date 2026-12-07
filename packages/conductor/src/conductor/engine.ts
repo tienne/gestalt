@@ -1067,8 +1067,8 @@ function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
 /**
  * `--after`로 취소한 주문의 이유와 다시 넣는 안내를 tick 끝 상태로 정한다. 바퀴 중간에 정하면 같은 tick에 뒤늦게
  * 취소될 앞 주문을 남은 앞 주문으로 적어서 안내대로 다시 넣으면 접수가 거절한다.
- * `cancelled`는 취소한 바퀴 순서다. 연쇄 안내가 붙을 수 있는 주문(안 풀린 앞 주문이 취소를 부른 앞 주문 하나뿐)은
- * 그 앞 주문이 취소된 다음 바퀴에 걸리므로 늘 그 앞 주문 뒤에 온다. 그래서 parkedRoot를 한 번 훑어 채운다
+ * `cancelled`는 취소한 바퀴 순서다. 연쇄 안내가 붙을 수 있는 주문은 안 풀린 앞 주문이 취소를 부른 앞 주문 하나뿐인
+ * 주문이다. 이런 주문은 그 앞 주문이 취소된 다음 바퀴에 걸려서 늘 그 앞 주문 뒤에 온다. 그래서 parkedRoot를 한 번 훑어 채운다
  */
 function explainAfterCancels(
   store: ConductorStore,
@@ -1076,12 +1076,12 @@ function explainAfterCancels(
   cancelled: readonly StrandedOrder[],
 ): void {
   const find = (id: string) => store.order(id);
-  // parked 앞 주문 때문에 취소한 주문 id → 그 parked 주문 id. 연쇄 경로에서는 취소를 부른 앞 주문 말고
-  // 안 풀린 앞 주문이 남은 주문을 넣지 않아 그 뒤로 안내가 끊긴다
+  // parked 앞 주문 때문에 취소한 주문 id → 그 parked 주문 id. 연쇄 경로에서는 취소를 부른 앞 주문 말고도
+  // 아직 안 풀린 앞 주문을 건 주문은 넣지 않는다. 그래서 그 뒤로 안내가 끊긴다
   const parkedRoot = new Map<string, string>();
   for (const atCancel of cancelled) {
     const { order } = atCancel;
-    // 취소된 앞 주문은 이 tick 안에서 다시 안 풀려서 폴백까지 오지 않는다. 와도 취소 시점의 낡은 안내는 안 쓴다
+    // 취소된 앞 주문은 이 tick 안에서 다시 안 풀려서 `?? { … }` 쪽까지 오지 않는다. 와도 취소 시점의 낡은 안내는 안 쓴다
     const { reason, hint, prevId } = strandedAfterReason(store, order.after ?? []) ?? {
       reason: atCancel.reason,
       prevId: atCancel.prevId,
