@@ -3,6 +3,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  conductorBotChatOfferCommand,
   conductorBotDecideCommand,
   conductorBotGateCommand,
   conductorBotItemDecideCommand,
@@ -521,7 +522,7 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
 
-  it('승인자가 없으면 서명 두 줄 답은 잠금 안에서 PR을 다시 읽기 전에 받지 않는다', async () => {
+  it('승인자가 없는 채팅 승인 레포는 서명 두 줄 답을 승인자 준비 오류로 멈추고 게이트를 연 채 둔다', async () => {
     const item = fakeOrca(owner);
     // 질문의 binding을 맞추려면 HEAD가 필요해서 첫 조회는 한다
     const ghReads = fakePr();
@@ -579,24 +580,62 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
     expect(reopened.gate.id).not.toBe(gate.id);
   });
 
-  it('GitHub를 못 읽어도 bot gate는 채팅 승인 안내를 내고 항목 질문 재료는 뺀다', async () => {
-    fakeOrca(owner);
-    const { store, gate } = fixture('merge');
-    setPolicyMode(store, 'trusted-chat', false);
+  function failingGh() {
     const bin = tempStateDir();
     executable(join(bin, 'gh'), `echo 'gh 실패' >&2\nexit 1`);
     vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
-    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
-    const view = last();
-    expect(view).toMatchObject({
-      approverReady: false,
-      approvalPolicy: 'trusted-chat',
-      channel: { kind: 'trusted-chat' },
-      guidance: expect.stringContaining(`chat-offer ${gate.id}`),
-      evidenceError: expect.any(String),
-    });
-    expect(view.orcaItem).toBeUndefined();
-    expect(view.evidence).toBeUndefined();
+  }
+
+  const unavailable = {
+    channel: { kind: 'unavailable', itemApproval: false },
+    guidance: expect.stringContaining('지금은 승인을 받을 수 없어요'),
+    evidenceError: 'GitHub에서 검증 결과를 읽지 못했어요',
+  };
+
+  it.each([
+    ['승인자가 없는', false],
+    ['승인자가 있는', true],
+  ] as const)(
+    'GitHub를 못 읽으면 %s 채팅 승인 레포의 bot gate는 승인 안내 없이 이유만 싣는다',
+    async (_, approvers) => {
+      fakeOrca(owner);
+      const { store, gate } = fixture('merge');
+      setPolicyMode(store, 'trusted-chat', approvers);
+      failingGh();
+      await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+      const view = last();
+      expect(view).toMatchObject({
+        approverReady: approvers,
+        approvalPolicy: 'trusted-chat',
+        ...unavailable,
+      });
+      expect(view.guidance).not.toContain('chat-offer');
+      expect(view.orcaItem).toBeUndefined();
+      expect(view.messages).toBeUndefined();
+      expect(view.evidence).toBeUndefined();
+    },
+  );
+
+  it('GitHub를 못 읽으면 서명 정책 레포의 bot gate는 실패한다', async () => {
+    fakeOrca(owner);
+    const { store, gate } = fixture('merge');
+    setPolicyMode(store, 'signed');
+    failingGh();
+    await expect(conductorBotGateCommand(gate.id, { stateDir: store.dir })).rejects.toThrow(
+      'exit 1',
+    );
+  });
+
+  it('GitHub를 못 읽으면 chat-offer도 실패하고 채팅 승인 안내를 남기지 않는다', async () => {
+    fakeOrca(owner);
+    const { store, gate } = fixture('merge');
+    setPolicyMode(store, 'trusted-chat', false);
+    failingGh();
+    await expect(conductorBotChatOfferCommand(gate.id, { stateDir: store.dir })).rejects.toThrow(
+      'exit 1',
+    );
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.chatApprovalOffer).toBeUndefined();
   });
 });
 

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { writeJsonAtomic } from '#core/core/json-file.js';
+import { log } from '#core/core/log.js';
 import { GhAccounts } from './adapters.js';
 import {
   approverGuidance,
@@ -288,8 +289,7 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
     try {
       evidence = await botGateEvidence(ctx, target);
     } catch (e) {
-      // GitHub를 못 읽어도 채팅 승인 안내는 낸다. HEAD 없는 binding으로 질문을 달게 하지 않으려고 orcaItem은 뺀다
-      return { ...view, evidenceError: e instanceof Error ? e.message : String(e) };
+      return evidenceUnavailableView(view, e);
     }
     const binding = itemBinding(
       target,
@@ -319,7 +319,14 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
         approvalChannelKind({ trustedChat: false, approverReady: false, issuer: false }),
       ),
     };
-  const evidence = await botGateEvidence(ctx, target);
+  let evidence: Awaited<ReturnType<typeof botGateEvidence>>;
+  try {
+    evidence = await botGateEvidence(ctx, target);
+  } catch (e) {
+    // 서명 정책 레포는 HEAD 없이 서명 문자열을 못 만들어서 그대로 던진다
+    if (!trusted) throw e;
+    return evidenceUnavailableView({ ...base, approverReady: true, ...trusted }, e);
+  }
   const issuer = await officialOrcaApprovalIssuer(caller);
   const scope = decisionTarget(ctx.store, target);
   return {
@@ -339,6 +346,29 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
       !!trusted,
       issuer ? orcaApprovalTargetHash(scope, evidence) : undefined,
     ),
+  };
+}
+
+const EVIDENCE_UNAVAILABLE = 'GitHub에서 PR을 읽지 못했어요';
+
+/** 계정 이름과 gh stderr가 운영 채팅에 나가지 않게 원문은 stderr에만 남긴다 */
+function evidenceErrorMessage(e: unknown): string {
+  if (e instanceof InputError) return e.message;
+  log(`[conductor] bot gate GitHub 조회 실패: ${e instanceof Error ? e.message : String(e)}`);
+  return EVIDENCE_UNAVAILABLE;
+}
+
+/**
+ * PR이 걸린 게이트인데 GitHub를 못 읽은 채팅 승인 레포의 응답. chat-offer와 항목 답도 같은 조회에 막히므로
+ * 승인 안내 없이 이유만 싣는다. HEAD 없는 binding으로 질문을 달게 하지 않으려고 orcaItem과 messages는 뺀다
+ */
+function evidenceUnavailableView<T extends object>(view: T, e: unknown) {
+  const channel = approvalChannel('unavailable');
+  return {
+    ...view,
+    guidance: channel.instruction,
+    channel,
+    evidenceError: evidenceErrorMessage(e),
   };
 }
 
@@ -377,7 +407,12 @@ function approverOrcaItem(binding: string, trusted: boolean, issuerHash: string 
   };
 }
 
-export type ApprovalChannelKind = 'orca-item' | 'trusted-chat' | 'signed' | 'terminal';
+export type ApprovalChannelKind =
+  | 'orca-item'
+  | 'trusted-chat'
+  | 'signed'
+  | 'terminal'
+  | 'unavailable';
 
 const CHANNEL_INSTRUCTIONS: Record<ApprovalChannelKind, string> = {
   'orca-item': 'Orca 항목의 Needs you 질문에 승인이나 거절 버튼으로 답해 주세요',
@@ -386,6 +421,8 @@ const CHANNEL_INSTRUCTIONS: Record<ApprovalChannelKind, string> = {
   signed:
     'Orca 항목 질문에 첫 줄 승인 또는 거절, 둘째 줄 "서명 <승인자-ID> <base64>"로 답해 주세요. 버튼이나 한 줄 답은 승인으로 받지 않아요',
   terminal: '운영자 터미널에서 terminal 명령으로 결정해 주세요',
+  unavailable:
+    'GitHub에서 PR을 읽지 못해 지금은 승인을 받을 수 없어요. 잠시 뒤 다시 확인해 안내할게요',
 };
 
 /**
