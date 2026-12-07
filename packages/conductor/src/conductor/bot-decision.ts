@@ -276,7 +276,21 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
       : undefined;
   // trusted-chat 레포에서 approverReady는 서명 경로를 함께 쓸 수 있는지만 뜻한다. 없어도 터미널로 보내지 않는다
   if (trusted && !approverStatus(policy, gate.type, target.repo).ready) {
-    const evidence = await botGateEvidence(ctx, target);
+    const view = {
+      ...base,
+      approverReady: false,
+      ...trusted,
+      channel: approvalChannel(
+        approvalChannelKind({ trustedChat: true, approverReady: false, issuer: false }),
+      ),
+    };
+    let evidence: Awaited<ReturnType<typeof botGateEvidence>>;
+    try {
+      evidence = await botGateEvidence(ctx, target);
+    } catch (e) {
+      // GitHub를 못 읽어도 채팅 승인 안내는 낸다. HEAD 없는 binding으로 질문을 달게 하지 않으려고 orcaItem은 뺀다
+      return { ...view, evidenceError: e instanceof Error ? e.message : String(e) };
+    }
     const binding = itemBinding(
       target,
       decisionTarget(ctx.store, target),
@@ -284,12 +298,7 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
       evidence?.base,
     );
     return {
-      ...base,
-      approverReady: false,
-      ...trusted,
-      channel: approvalChannel(
-        approvalChannelKind({ trustedChat: true, approverReady: false, issuer: false }),
-      ),
+      ...view,
       ...(evidence ? { evidence } : {}),
       orcaItem: trustedOrcaItem(binding),
     };

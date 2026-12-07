@@ -532,6 +532,26 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
     store.reload();
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
+
+  it('GitHub를 못 읽어도 bot gate는 채팅 승인 안내를 내고 항목 질문 재료는 뺀다', async () => {
+    fakeOrca(owner);
+    const { store, gate } = fixture('merge');
+    setPolicyMode(store, 'trusted-chat', false);
+    const bin = tempStateDir();
+    executable(join(bin, 'gh'), `echo 'gh 실패' >&2\nexit 1`);
+    vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    const view = last();
+    expect(view).toMatchObject({
+      approverReady: false,
+      approvalPolicy: 'trusted-chat',
+      channel: { kind: 'trusted-chat' },
+      guidance: expect.stringContaining(`chat-offer ${gate.id}`),
+      evidenceError: expect.any(String),
+    });
+    expect(view.orcaItem).toBeUndefined();
+    expect(view.evidence).toBeUndefined();
+  });
 });
 
 describe('Orca 공식 승인 증빙 계약', () => {
