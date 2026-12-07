@@ -32,6 +32,7 @@ import {
   BOT_GATE_TYPES,
   PLAN_CHILD_FAILED,
   TERMINAL_ORDER_STATUSES,
+  awaitsAfter,
   type Checkpoint,
   type Gate,
   type ConductorEvent,
@@ -461,7 +462,7 @@ const REMOVAL_WORDS = {
 export interface OrderIndex {
   workers: ReadonlyMap<string, Worker[]>;
   gates: ReadonlyMap<string, Gate[]>;
-  /** 앞 주문 id별로 `--after`로 그 주문을 기다리는 queued 주문 하나 */
+  /** 앞 주문 id별로 `--after`로 그 주문을 아직 기다리는 queued 주문 하나(awaitsAfter) */
   awaitedBy: ReadonlyMap<string, string>;
 }
 
@@ -481,7 +482,7 @@ export function indexByOrder(s: ConductorSnapshot): OrderIndex {
   }
   const awaitedBy = new Map<string, string>();
   for (const o of Object.values(s.orders))
-    if (o.status === 'queued')
+    if (awaitsAfter(o))
       for (const id of o.after ?? []) if (!awaitedBy.has(id)) awaitedBy.set(id, o.id);
   return { workers, gates, awaitedBy };
 }
@@ -497,8 +498,7 @@ function awaitingOrder(
   index?: OrderIndex,
 ): string | undefined {
   if (index) return index.awaitedBy.get(orderId);
-  return Object.values(s.orders).find((d) => d.status === 'queued' && d.after?.includes(orderId))
-    ?.id;
+  return Object.values(s.orders).find((d) => awaitsAfter(d) && d.after?.includes(orderId))?.id;
 }
 
 function gatesOfOrder(s: ConductorSnapshot, orderId: string, index?: OrderIndex): Gate[] {
@@ -535,7 +535,8 @@ export function removalBlocker(
   const parent = o.planUnit && o.parentOrderId ? s.orders[o.parentOrderId] : undefined;
   if (parent && !TERMINAL_ORDER_STATUSES.has(parent.status))
     return `계획 부모 주문이 아직 안 끝나서 못 ${cannot}: ${orderId}`;
-  // --after로 기다리는 주문은 앞 주문 상태를 보고 뜬다. 앞 주문을 빼면 머지됐는지 알 길이 없어 취소된다
+  // --after로 아직 기다리는 주문은 앞 주문 상태를 보고 뜬다. 앞 주문을 빼면 머지됐는지 알 길이 없어 취소된다.
+  // 워커를 한 번 띄운 주문은 더 기다리지 않아서 막지 않는다(awaitsAfter)
   const waiting = awaitingOrder(s, o.id, index);
   if (waiting) return `${waiting}가 --after로 기다리는 주문이라 못 ${cannot}: ${orderId}`;
   const gates = gatesOfOrder(s, o.id, index);

@@ -60,9 +60,18 @@ export function afterSatisfied(order: Order): boolean {
 }
 
 /**
+ * `--after` 앞 주문을 아직 기다리는 queued 주문인지. 워커를 한 번 띄운 주문은 앞 주문이 풀린 뒤에 떴으므로
+ * 재개로 queued에 돌아와도 넣지 않는다. 그래야 그사이 지우거나 보관한 앞 주문을 다시 기다리지 않는다.
+ * workerId는 착수에 성공해 주문을 running으로 바꿀 때만 붙는다(engine의 launchQueued)
+ */
+export function awaitsAfter(order: Order): boolean {
+  return order.status === 'queued' && !!order.after?.length && !order.workerId;
+}
+
+/**
  * 아직 안 풀린 `--after` 앞 주문 id. 저장소에서 빠진 앞 주문도 안 풀린 것으로 센다.
- * 워커를 한 번 띄운 주문은 앞 주문이 풀린 뒤에 떴으므로 빈 배열이다. 재개로 queued에 돌아왔을 때
- * 그사이 지우거나 보관한 앞 주문을 다시 기다리지 않게 한다
+ * 워커를 한 번 띄운 주문은 빈 배열이다(이유는 awaitsAfter). status는 보지 않는다. 취소한 주문의 안내를 정할 때도
+ * 이 함수를 부르기 때문이다
  */
 export function pendingAfterIds(order: Order, find: (id: string) => Order | undefined): string[] {
   if (order.workerId) return [];

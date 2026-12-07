@@ -241,6 +241,13 @@ describe('--after 앞 주문 지우기', () => {
     s.updateOrder('ord-b', { status: 'running' });
     expect(removalBlocker(s.snapshot, 'ord-a')).toBeUndefined();
   });
+
+  it('재개로 queued에 돌아온 주문의 앞 주문은 지우거나 보관할 수 있다', () => {
+    const s = chain({ status: 'done' });
+    s.updateOrder('ord-b', { workerId: 'w-1' });
+    expect(removalBlocker(s.snapshot, 'ord-a')).toBeUndefined();
+    expect(removalBlocker(s.snapshot, 'ord-a', 'archive')).toBeUndefined();
+  });
 });
 
 describe('--after 표시', () => {
