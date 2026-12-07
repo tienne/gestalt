@@ -2,7 +2,7 @@
 import { assert, test } from 'orca/testing'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:http'
-import { COMMAND_UNREADABLE, LEGACY_BLICK_COMMAND, ManagedViewer, probeLegacyBlick, retireLegacyViewer, VIEWER_COMMAND, type ViewerRecord } from './viewer'
+import { COMMAND_UNREADABLE, createPsCommand, LEGACY_BLICK_COMMAND, ManagedViewer, probeLegacyBlick, retireLegacyViewer, VIEWER_COMMAND, type ViewerRecord } from './viewer'
 
 async function until(check: () => boolean, ms = 2000): Promise<void> {
   const end = Date.now() + ms
@@ -310,5 +310,27 @@ test('이어받을 기록의 pid가 뷰어 명령이 아니면 주소가 응답�
     await viewer.stop()
   } finally {
     child.kill()
+  }
+})
+
+test('ps 명령줄 읽기는 시간 초과일 때만 한 번 더 부르고 실패 종류마다 다른 답을 낸다', async () => {
+  type Reply = { error: (Error & { code?: string | number; killed?: boolean }) | null; stdout?: string }
+  const failure = (fields: { code?: string | number; killed?: boolean }) => Object.assign(new Error('ps'), fields)
+  const cases: { replies: Reply[]; expected: unknown; calls: number }[] = [
+    { replies: [{ error: failure({ killed: true }) }, { error: failure({ killed: true }) }], expected: COMMAND_UNREADABLE, calls: 2 },
+    { replies: [{ error: failure({ killed: true }) }, { error: null, stdout: '  node gestalt conductor browse --no-open\n' }], expected: 'node gestalt conductor browse --no-open', calls: 2 },
+    // pid가 없으면 ps가 1로 끝난다
+    { replies: [{ error: failure({ code: 1 }) }], expected: '', calls: 1 },
+    { replies: [{ error: failure({ code: 'ENOENT' }) }], expected: null, calls: 1 },
+    { replies: [{ error: failure({ code: 'EACCES' }) }], expected: COMMAND_UNREADABLE, calls: 1 }
+  ]
+  for (const c of cases) {
+    let calls = 0
+    const run = ((_file: string, _args: readonly string[], _options: unknown, callback: (error: Reply['error'], stdout: string, stderr: string) => void) => {
+      const reply = c.replies[calls++]!
+      callback(reply.error, reply.stdout ?? '', '')
+    }) as Parameters<typeof createPsCommand>[0]
+    assert.equal(await createPsCommand(run)(4242), c.expected, JSON.stringify(c.replies))
+    assert.equal(calls, c.calls)
   }
 })

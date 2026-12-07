@@ -372,23 +372,29 @@ async function runsCommand(pid: number, command: RegExp, commandOf: CommandOf = 
   return command.test(line)
 }
 
-/** ps가 없다는 로그는 프로세스마다 한 번만 남긴다 */
+/** ps가 없다는 로그는 워커 프로세스마다 한 번 남긴다(pid마다가 아니다) */
 let warnedNoPs = false
 
 const PS_TIMED_OUT = Symbol('ps-timed-out')
 
-/** 바쁜 순간의 시간 초과일 수 있어서 시간 초과일 때만 한 번 더 부른다 */
-const psCommand: CommandOf = async (pid) => {
-  const first = await psOnce(pid)
-  if (first !== PS_TIMED_OUT) return first
-  const second = await psOnce(pid)
-  return second === PS_TIMED_OUT ? COMMAND_UNREADABLE : second
+type RunFile = typeof execFile
+
+/** 바쁜 순간의 시간 초과일 수 있어서 시간 초과일 때만 한 번 더 부른다. 테스트가 execFile 자리를 바꿔 넣는다 */
+export function createPsCommand(run: RunFile = execFile): CommandOf {
+  return async (pid) => {
+    const first = await psOnce(run, pid)
+    if (first !== PS_TIMED_OUT) return first
+    const second = await psOnce(run, pid)
+    return second === PS_TIMED_OUT ? COMMAND_UNREADABLE : second
+  }
 }
 
-function psOnce(pid: number): Promise<string | null | typeof COMMAND_UNREADABLE | typeof PS_TIMED_OUT> {
+const psCommand = createPsCommand()
+
+function psOnce(run: RunFile, pid: number): Promise<string | null | typeof COMMAND_UNREADABLE | typeof PS_TIMED_OUT> {
   return new Promise((resolve) => {
     // -ww는 긴 명령줄이 화면 폭에서 잘리지 않게 한다
-    execFile('ps', ['-ww', '-p', String(pid), '-o', 'command='], { timeout: PROBE_MS, windowsHide: true }, (error, stdout) => {
+    run('ps', ['-ww', '-p', String(pid), '-o', 'command='], { timeout: PROBE_MS, windowsHide: true }, (error, stdout) => {
       if (!error) return resolve(stdout.trim())
       // 제한 시간을 넘기면 execFile이 ps를 끄고 killed를 세운다
       if (error.killed) return resolve(PS_TIMED_OUT)
