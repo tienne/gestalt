@@ -11,7 +11,7 @@ import { LiveMemo } from './live-memo'
 import { MobileServer } from './mobile-server'
 import { isClosed } from './model'
 import { fingerprint, parseStageOrders, STAGE_ORDERS_ERROR, StageSync } from './stage-sync'
-import { portOf, probeBlick, ManagedViewer, type LaunchViewer, type ViewerRecord } from './viewer'
+import { portOf, probeBlick, ManagedViewer, VIEWER_START_MS, type LaunchViewer, type ViewerRecord } from './viewer'
 import type {
   AgentState,
   BotOwnerView,
@@ -50,7 +50,8 @@ const VIEWER_KEY = 'resultsViewer'
 const BLICK_KEY = 'blickViewer'
 /** Blick을 못 띄웠으면 이만큼은 다시 띄우지 않는다. 결과 뷰어를 부를 때마다 실패를 기다리지 않게 한다 */
 const BLICK_RETRY_MS = 60_000
-// Blick이 늦게 뜨면 결과 뷰어를 이만큼만 기다리게 하고 Blick은 계속 띄운다
+// Blick이 늦게 뜨면 결과 뷰어를 이만큼만 기다리게 하고 Blick은 계속 띄운다.
+// 그러면 다음에 열 때 뜬 포트로 결과 뷰어를 한 번 다시 띄우게 되는데 버튼을 누른 사람을 10초까지 붙잡는 것보다 낫다
 const BLICK_WAIT_MS = 3_000
 const DEBOUNCE_MS = 300
 /** 쓰기가 300ms보다 촘촘히 이어져도 이만큼 지나면 한 번은 다시 읽는다 */
@@ -167,8 +168,15 @@ class Conductor {
   /** browse가 `--blick-port`를 모르는 옛 CLI(0.176.0 전)면 플래그 없이 부른다 */
   private blickPortUnsupported = false
   private blickFailedAt = 0
-  /** Blick이 마지막으로 뜬 포트. 다시 띄우다 실패해도 이 포트를 넘겨 멀쩡한 결과 뷰어를 다시 띄우지 않는다 */
+  /**
+   * Blick이 마지막으로 뜬 포트. 다시 띄우다 실패해도 이 포트를 넘겨 멀쩡한 결과 뷰어를 다시 띄우지 않는다.
+   * 그동안 링크는 아무도 안 듣는 포트를 가리킬 수 있다. 비워도 링크가 7931로 가는데 7931은 Blick이 차 있어서 피해 간 포트라 나을 게 없다
+   */
   private lastBlickPort: number | null = null
+  /** 3초 안에 안 떠서 실패를 따로 지켜보는 Blick. 같은 기동에 지켜보기를 두 번 달지 않는다 */
+  private blickLate: Promise<string> | null = null
+  /** 설정이 바뀌면 오른다. 바뀌기 전에 띄운 Blick의 늦은 실패로 새 Blick을 막지 않는다 */
+  private blickEpoch = 0
   private statusPoll: ReturnType<typeof setTimeout> | null = null
   // stageSource는 아래에서 만들어서 부를 때 읽는다. 폰 페이지와 터미널 상세가 뷰어 묻기를 같이 쓴다
   private readonly mobile = new MobileServer(
@@ -720,13 +728,14 @@ class Conductor {
     const cfg = await this.config()
     if (!cfg.viewerOnStart || this.stopped || this.view?.state !== 'ok') return
     try {
-      await this.ensureViewer(cfg)
+      // 아무도 버튼을 안 누르고 기다리는 중이라 Blick이 늦어도 끝까지 기다려 포트를 넘긴다
+      await this.ensureViewer(cfg, VIEWER_START_MS)
     } catch (e) {
       this.orca.log(`결과 뷰어를 미리 못 띄웠어요: ${message(e)}`)
     }
   }
 
-  private async ensureViewer(cfg: Config): Promise<string> {
+  private async ensureViewer(cfg: Config, blickWaitMs = BLICK_WAIT_MS): Promise<string> {
     // status와 같은 폴더에서 부른다. CLI는 실행 폴더로 저장소를 고르지 않는다
     const cwd = this.cwd(cfg.stateDir || null)
     // 명령이나 저장소가 바뀌면 다른 뷰어다. 저장소 설정이 비면 CLI가 알려 준 저장소로 가른다
@@ -735,7 +744,7 @@ class Conductor {
     // 저장소를 모르는 채로 띄우면 status가 돌아온 뒤 key가 바뀌어 멀쩡한 뷰어를 끄고 다시 띄운다
     if (!stateDir) throw new Error('컨덕터 저장소를 아직 몰라요. 잠시 뒤 다시 눌러 주세요')
     // Blick이 실제로 뜬 포트를 링크에 넣는다. 포트가 바뀌면 key가 달라져 browse도 다시 띄운다
-    const blickPort = this.blickPortUnsupported ? null : ((await this.blickPort(cfg, cwd, stateDir)) ?? this.lastBlickPort)
+    const blickPort = this.blickPortUnsupported ? null : ((await this.blickPort(cfg, cwd, stateDir, blickWaitMs)) ?? this.lastBlickPort)
     const key = JSON.stringify([cfg.command, stateDir, blickPort])
     const args = ['conductor', 'browse', '--no-open', ...(blickPort ? [`--blick-port=${blickPort}`] : []), ...this.dirArgs(cfg)]
     try {
@@ -744,15 +753,15 @@ class Conductor {
       if (!blickPort || !/unknown option '--blick-port/.test(message(e))) throw e
       this.blickPortUnsupported = true
       this.lastBlickPort = null
-      // 옛 browse에는 Blick 링크가 없어서 띄워 둔 Blick은 쓸 데가 없다
+      // 옛 browse에는 Blick 링크가 없어서 띄워 둔 Blick은 쓸 데가 없다. Blick이 아직 뜨는 중이면 끝날 때까지 기다렸다 끈다
       await this.blick.release()
       this.orca.log('옛 gestalt라 결과 뷰어에 Blick 포트를 넘기지 않고 Blick은 꺼요')
-      return this.ensureViewer(cfg)
+      return this.ensureViewer(cfg, blickWaitMs)
     }
   }
 
   /** Blick을 띄우고 포트를 준다. 못 띄우면 이유를 로그에 남기고 null을 줘서 browse는 기본 링크로 띄운다 */
-  private async blickPort(cfg: Config, cwd: string, stateDir: string): Promise<number | null> {
+  private async blickPort(cfg: Config, cwd: string, stateDir: string, waitMs: number): Promise<number | null> {
     if (Date.now() - this.blickFailedAt < BLICK_RETRY_MS) return null
     // Blick은 --state-dir을 안 받아서 '주문 보기' 링크가 볼 저장소를 환경변수로 넘긴다
     const env = { GESTALT_CONDUCTOR_STATE_DIR: stateDir }
@@ -760,11 +769,14 @@ class Conductor {
     try {
       const pending = this.blick.ensure(JSON.stringify([cfg.command, stateDir]), this.launcher(cfg.command, cwd, ['blick', '--all'], env))
       const late = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), BLICK_WAIT_MS)
+        timer = setTimeout(() => resolve(null), waitMs)
       })
       const url = await Promise.race([pending, late])
       // 아직 뜨는 중이면 실패로 치지 않는다. 다음에 부를 때 뜬 포트를 받는다
-      if (url === null) return null
+      if (url === null) {
+        this.watchLateBlick(pending)
+        return null
+      }
       this.blickFailedAt = 0
       this.lastBlickPort = portOf(url)
       return this.lastBlickPort
@@ -776,6 +788,19 @@ class Conductor {
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /** 늦게 뜨던 Blick이 결국 실패해도 이유를 로그에 남기고 1분 동안 다시 띄우지 않는다 */
+  private watchLateBlick(pending: Promise<string>): void {
+    if (this.blickLate === pending) return
+    this.blickLate = pending
+    const epoch = this.blickEpoch
+    pending.catch((e: unknown) => {
+      // 설정이 바뀌어 거절된 기동은 실패가 아니다. 새 설정의 Blick을 막지 않는다
+      if (this.stopped || this.blickPortUnsupported || epoch !== this.blickEpoch || /설정이 바뀌어/.test(message(e))) return
+      this.blickFailedAt = Date.now()
+      this.orca.log(`Blick을 못 띄웠어요. '실행 세션 보기' 링크는 기본 포트로 둬요: ${message(e)}`)
+    })
   }
 
   private launcher(command: string, cwd: string, args: string[], extraEnv: Record<string, string> = {}): LaunchViewer {
@@ -799,6 +824,8 @@ class Conductor {
     this.blickPortUnsupported = false
     this.blickFailedAt = 0
     this.lastBlickPort = null
+    this.blickEpoch++
+    this.blickLate = null
     return this.refresh()
   }
 

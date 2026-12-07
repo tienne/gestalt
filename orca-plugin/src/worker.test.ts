@@ -507,6 +507,31 @@ test('Blick이 늦게 뜨면 기다리지 않고 결과 뷰어부터 띄우고 �
   })
 })
 
+test('늦게 뜨던 Blick이 결국 실패하면 이유를 로그에 남기고 1분 동안 다시 띄우지 않는다', async () => {
+  const s = store(STATUS)
+  writeFileSync(join(s.dir, 'fake-blick-slow-fail'), 'listen EADDRINUSE 127.0.0.1:7931\n')
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    assert.equal((await worker.request('viewer.open')).ok, true)
+    assert.ok(!worker.logs.some((l) => /Blick을 못 띄웠어요/.test(l)), '기다림이 끝난 때는 아직 실패가 아니다')
+    await until(() => worker.logs.some((l) => /Blick을 못 띄웠어요.*EADDRINUSE/.test(l)), 10_000)
+    assert.equal(worker.logs.filter((l) => /Blick을 못 띄웠어요/.test(l)).length, 1)
+    assert.equal((await worker.request('viewer.open')).ok, true)
+    assert.equal(blickCalls(s).length, 1, '늦게 실패한 Blick도 누를 때마다 다시 띄우지 않는다')
+  })
+})
+
+test('미리 띄울 때는 Blick이 늦어도 기다렸다가 결과 뷰어에 포트를 넘긴다', async () => {
+  const s = store(STATUS)
+  writeFileSync(join(s.dir, 'fake-blick-slow'), '')
+  const h = host(s.dir, {}, { viewerOnStart: true })
+  await run(s, h, async () => {
+    await until(() => browseCalls(s).length === 1, 10_000)
+    const blick = h.data().storage['blickViewer'] as { url: string }
+    assert.ok(browseCalls(s)[0]!.args.includes(`--blick-port=${blick.url.slice(blick.url.lastIndexOf(':') + 1)}`))
+  })
+})
+
 test('지난 워커가 남긴 결과 뷰어와 Blick이 살아 있으면 새로 띄우지 않고 이어받는다', async () => {
   const s = store(STATUS)
   // 워커가 비정상으로 죽어 고아로 남은 Blick과 그 포트를 받은 결과 뷰어를 흉내 낸다
