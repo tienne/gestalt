@@ -1,11 +1,12 @@
 // 진짜 gestalt 대신 test/fake-gestalt.mjs를 부른다. 저장소도 임시 폴더라 실제 컨덕터 상태는 건드리지 않는다.
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { STAGE_MAX_ORDERS, type ConductorView } from './protocol'
+import { VIEWER_COMMAND } from './viewer'
 import * as main from './worker'
 
 const FAKE = decodeURIComponent(new URL('../test/fake-gestalt.mjs', import.meta.url).pathname)
@@ -376,6 +377,9 @@ test('결과 페이지 열기는 떠 있는 뷰어를 다시 쓰고 작업 내�
     const rec = h.data().storage['resultsViewer'] as { pid: number; url: string }
     assert.equal(rec.url, url, '다음 워커가 이어받게 뷰어 주소를 남긴다')
     assert.equal(pidAlive(rec.pid), true)
+    // 이어받기 확인은 손으로 만든 명령줄이 아니라 실제로 띄운 프로세스의 명령줄로 맞춰 본다
+    const command = execFileSync('ps', ['-ww', '-p', String(rec.pid), '-o', 'command='], { encoding: 'utf8' }).trim()
+    assert.match(command, VIEWER_COMMAND)
   })
 })
 
@@ -492,6 +496,9 @@ test('옛 Blick 기록 정리가 실패하면 다음에 뷰어를 열 때 다시
     await until(() => worker.logs.some((l) => /옛 Blick 기록을 정리하지 못했어요/.test(l)))
     assert.equal((await worker.request('viewer.open')).ok, true)
     await until(() => !('blickViewer' in h.data().storage))
+    // 실패한 첫 정리와 다시 한 정리, 딱 두 번만 읽는다. 정리에 성공한 뒤로는 뷰어를 열어도 다시 읽지 않는다
+    assert.equal(failed, 2)
+    assert.equal((await worker.request('viewer.open')).ok, true)
     assert.equal(failed, 2)
   })
 })
