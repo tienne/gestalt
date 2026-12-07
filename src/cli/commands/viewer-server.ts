@@ -231,6 +231,16 @@ export function renderViewerPage(p: ViewerPage): string {
   );
 }
 
+/** 탭 하나를 읽는다. 실패하면 그 탭에 띄울 안내로 바꾼다. onFail이 던지면 그대로 올라간다 */
+function tryTab<T>(prefix: string, read: () => T, onFail?: (e: unknown) => void): T | TabError {
+  try {
+    return read();
+  } catch (e) {
+    onFail?.(e);
+    return { error: `${prefix}: ${errorText(e)}` };
+  }
+}
+
 function orderServer(order: OrderServerOptions): ConductorWebServer {
   return new ConductorWebServer({ ...order, blickBase: '' });
 }
@@ -240,36 +250,45 @@ function orderServer(order: OrderServerOptions): ConductorWebServer {
  * 첫 탭을 못 그리면 던진다. 다른 탭은 안내로 비워 둔다
  */
 export function renderViewerFile(src: ViewerSources, at: Date = new Date()): string {
-  let session: SessionTab | TabError;
-  try {
-    const snap = snapshotBlick({
-      ...(src.sessionAll ? { all: true } : {}),
-      dbPath: src.eventsDb,
-      orderLinks: conductorOrderLinks({ stateDir: src.order.stateDir, eventsDb: src.eventsDb }),
-    });
-    session = {
-      list: snap.list,
-      parts: renderBlickParts(snap.list, {
-        details: buildBlickDetails(snap.data, snap.list),
-        ...(snap.missingDb ? { missingDb: snap.missingDb } : {}),
-      }),
-    };
-  } catch (e) {
-    if (src.first === 's') throw e;
-    session = { error: `세션을 못 읽었어요: ${errorText(e)}` };
-  }
-  let order: OrderTab | TabError;
-  try {
-    const parts = orderServer(src.order).snapshotParts(homedir(), '');
-    order = {
-      mode: { kind: 'file', at, templates: parts.details.join('') },
-      stateDir: parts.stateDir,
-      list: parts.list,
-    };
-  } catch (e) {
-    if (src.first === 'o') throw e;
-    order = { error: `컨덕터 결과를 못 읽었어요: ${errorText(e)}` };
-  }
+  // 첫 탭을 못 그리면 파일을 안 쓴다. 다른 탭은 안내로 비우고 저장소가 아직 없는 게 아니면 stderr에 알린다.
+  // 종료 코드는 0 그대로다. 파일은 첫 탭 자료로 쓸 만하다
+  const failed = (tab: TabKey) => (e: unknown) => {
+    if (src.first === tab) throw e;
+    if (e instanceof OrderStoreUnavailableError) return;
+    process.stderr.write(
+      `[viewer] ${tab === 's' ? '세션' : '주문'} 탭은 안내만 실었어요: ${errorText(e)}\n`,
+    );
+  };
+  const session = tryTab<SessionTab>(
+    '세션을 못 읽었어요',
+    () => {
+      const snap = snapshotBlick({
+        ...(src.sessionAll ? { all: true } : {}),
+        dbPath: src.eventsDb,
+        orderLinks: conductorOrderLinks({ stateDir: src.order.stateDir, eventsDb: src.eventsDb }),
+      });
+      return {
+        list: snap.list,
+        parts: renderBlickParts(snap.list, {
+          details: buildBlickDetails(snap.data, snap.list),
+          ...(snap.missingDb ? { missingDb: snap.missingDb } : {}),
+        }),
+      };
+    },
+    failed('s'),
+  );
+  const order = tryTab<OrderTab>(
+    '컨덕터 결과를 못 읽었어요',
+    () => {
+      const parts = orderServer(src.order).snapshotParts(homedir(), '');
+      return {
+        mode: { kind: 'file', at, templates: parts.details.join('') },
+        stateDir: parts.stateDir,
+        list: parts.list,
+      };
+    },
+    failed('o'),
+  );
   return renderViewerPage({ first: src.first, live: false, session, order });
 }
 
@@ -290,16 +309,13 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
   if (opts.first === 's') session.view();
   else order.listView();
 
-  const sessionTab = (): SessionTab | TabError => {
-    try {
+  const sessionTab = (): SessionTab | TabError =>
+    tryTab('세션을 못 읽었어요', () => {
       const v = session.view();
       return { list: v.list, parts: { list: v.listHtml, details: '' }, stamp: v.stamp };
-    } catch (e) {
-      return { error: `세션을 못 읽었어요: ${errorText(e)}` };
-    }
-  };
-  const orderTab = (): OrderTab | TabError => {
-    try {
+    });
+  const orderTab = (): OrderTab | TabError =>
+    tryTab('컨덕터 결과를 못 읽었어요', () => {
       const v = order.listView();
       return {
         mode: { kind: 'live' },
@@ -307,10 +323,7 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
         list: v.list,
         stamp: v.stamp,
       };
-    } catch (e) {
-      return { error: `컨덕터 결과를 못 읽었어요: ${errorText(e)}` };
-    }
-  };
+    });
   let warnedNoStore = false;
   // 저장소가 아직 없으면 주문 API는 404로 둔다. 그 밖의 오류는 다시 던져 500으로 드러낸다
   const respondOrder = (rawPath: string, rawQuery: string, res: ServerResponse): boolean => {
