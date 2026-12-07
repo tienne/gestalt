@@ -296,7 +296,7 @@ export async function chatDecide(ctx: Ctx, caller: BotOwner, message: string) {
   }
   const result = await applyBotDecision(
     ctx,
-    { caller, request: { decision: 'approved', chatOffer: offer, owner: caller, inputId: id } },
+    { caller, request: { decision: 'approved', chatOffer: offer, inputId: id } },
     gate.id,
     offer.target,
     offer.head ? { head: offer.head, base: offer.base } : undefined,

@@ -341,11 +341,10 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
       approved: gateApprovalMessage(target, evidence?.head, 'approved', evidence?.base),
       rejected: gateApprovalMessage(target, evidence?.head, 'rejected', evidence?.base),
     },
-    orcaItem: approverOrcaItem(
-      itemBinding(target, scope, evidence?.head, evidence?.base),
-      !!trusted,
-      issuer ? orcaApprovalTargetHash(scope, evidence) : undefined,
-    ),
+    orcaItem: approverOrcaItem(itemBinding(target, scope, evidence?.head, evidence?.base), {
+      trusted: !!trusted,
+      issuerHash: issuer ? orcaApprovalTargetHash(scope, evidence) : undefined,
+    }),
   };
 }
 
@@ -377,13 +376,19 @@ const TRUSTED_ITEM_ANSWER = '승인 또는 거절 한 줄(선택지 버튼 포�
 
 /**
  * 채팅 승인 레포에서 봇이 Orca 항목에 달 질문 재료. 서명이나 증빙 없이 한 줄 답과 버튼 답을 받는다.
- * signedAnswer는 승인자가 등록돼 서명 두 줄 답도 받는 레포에서 켠다
+ * signedAnswer는 승인자가 등록돼 서명 두 줄 답도 받는 레포에서 켠다. targetHash는 공식 증빙이 있을 때 버튼에 싣는다
  */
-export function trustedOrcaItem(binding: string, opts: { signedAnswer?: boolean } = {}) {
+export function trustedOrcaItem(
+  binding: string,
+  opts: { signedAnswer?: boolean; targetHash?: string } = {},
+) {
   return {
     binding,
     options: ['승인', '거절'],
-    buttonApproval: { enabled: true },
+    buttonApproval:
+      opts.targetHash !== undefined
+        ? { enabled: true, targetHash: opts.targetHash }
+        : { enabled: true },
     answer: opts.signedAnswer
       ? `${TRUSTED_ITEM_ANSWER}. 서명 두 줄 답(${SIGNED_ITEM_ANSWER})도 받아요`
       : TRUSTED_ITEM_ANSWER,
@@ -391,14 +396,18 @@ export function trustedOrcaItem(binding: string, opts: { signedAnswer?: boolean 
 }
 
 /** 승인자가 준비된 레포의 질문 재료. 공식 증빙이 있으면 버튼에 증빙 대상 해시를 싣는다 */
-function approverOrcaItem(binding: string, trusted: boolean, issuerHash: string | undefined) {
-  if (issuerHash !== undefined) {
-    const buttonApproval = { enabled: true, targetHash: issuerHash };
-    return trusted
-      ? { ...trustedOrcaItem(binding, { signedAnswer: true }), buttonApproval }
-      : { binding, options: ['승인', '거절'], buttonApproval, answer: SIGNED_ITEM_ANSWER };
-  }
-  if (trusted) return trustedOrcaItem(binding, { signedAnswer: true });
+function approverOrcaItem(
+  binding: string,
+  { trusted, issuerHash }: { trusted: boolean; issuerHash: string | undefined },
+) {
+  if (trusted) return trustedOrcaItem(binding, { signedAnswer: true, targetHash: issuerHash });
+  if (issuerHash !== undefined)
+    return {
+      binding,
+      options: ['승인', '거절'],
+      buttonApproval: { enabled: true, targetHash: issuerHash },
+      answer: SIGNED_ITEM_ANSWER,
+    };
   return {
     binding,
     options: [],
@@ -455,7 +464,7 @@ export function approvalChannelKind(c: {
 export type BotDecision = { decision: 'approved' | 'rejected' } & (
   | { signer: string; signature: string; source?: Gate['decisionSource'] }
   | { issuer: OrcaApprovalIssuer; proof: unknown; source: NonNullable<Gate['decisionSource']> }
-  | { chatOffer: ChatApprovalOffer; owner: BotOwner; inputId: string }
+  | { chatOffer: ChatApprovalOffer; inputId: string }
   | { trustedItem: OrcaItemSource }
 );
 
@@ -498,7 +507,7 @@ export function verifyBotDecision(
     requireTrustedChat(policy, target.repo);
     if (request.decision !== 'approved')
       throw new InputError('운영 채팅 문구를 신뢰하는 경로는 승인만 처리해요');
-    const offer = verifyChatOffer(target.gate.chatApprovalOffer, request.owner, targets);
+    const offer = verifyChatOffer(target.gate.chatApprovalOffer, caller, targets);
     if (
       offer.id !== request.chatOffer.id ||
       offer.head !== evidence?.head ||
