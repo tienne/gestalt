@@ -1,33 +1,22 @@
-import { findAvailablePort } from '#core/utils/port-finder.js';
 import {
-  DEFAULT_VIEWER_PORT,
-  HTML_TYPE,
   JSON_TYPE,
-  LOCAL_HOST,
   TEXT_TYPE as TEXT,
-  listenLocal,
-  rejectLocalRequest,
   sendLocal as send,
   sendNoContent,
 } from '#core/utils/local-server.js';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import { snapshotBlick, type BlickBuildOptions, type BlickSnapshot } from './build.js';
 import { buildBlickDetails } from './detail-model.js';
 import { cachedRepoResolver } from './list-model.js';
-import { renderBlickPage } from './page.js';
 import type { BlickList } from './list-model.js';
 import { renderDetail, renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
 import { renderListSection } from '#design-system/ui/blick/render-list.js';
 import { blickDbPath } from './store.js';
 
-/** 비워 두면 여기서부터 빈 포트를 찾는다. 컨덕터 결과 뷰어와 같은 포트다 */
-export const DEFAULT_BLICK_PORT = DEFAULT_VIEWER_PORT;
-
 // 세션이 도는 동안은 db가 거의 매초 바뀐다. 접기는 요청 핸들러 안에서 동기로 돌아서 간격을 둬 이벤트 루프를 덜 막는다
 const DEFAULT_MIN_FOLD_MS = 500;
-const DETAIL_PATH = '/api/detail/';
 
 export interface BlickSourceOptions extends Omit<BlickBuildOptions, 'dbPath'> {
   dbPath?: string;
@@ -40,19 +29,6 @@ export interface BlickSourceOptions extends Omit<BlickBuildOptions, 'dbPath'> {
    * 컨덕터가 세션을 띄우면 db에 기록이 쌓여서 링크가 오래 밀리지 않는다
    */
   stampLinks?: boolean;
-}
-
-export interface BlickServerOptions extends BlickSourceOptions {
-  /** 비우면 DEFAULT_BLICK_PORT부터 빈 포트를 찾는다 */
-  port?: number;
-}
-
-export interface BlickServer {
-  url: string;
-  port: number;
-  /** 지금까지 세션을 다시 접은 횟수 */
-  readonly folds: number;
-  close(): Promise<void>;
 }
 
 /** 한 번 접은 세션 화면. 스탬프가 그대로면 다시 접지 않는다 */
@@ -68,7 +44,7 @@ export interface BlickFold {
   details: Map<string, string>;
 }
 
-/** 세션 화면을 접어 들고 있는 자리. 혼자 뜨는 Blick 서버와 합친 뷰어 서버가 같이 쓴다 */
+/** 세션 화면을 접어 들고 있는 자리. 합친 뷰어 서버의 세션 탭이 쓴다 */
 export interface BlickSource {
   /** 지금 접기. 스탬프가 바뀌었고 간격이 지났으면 다시 접는다. db를 못 읽으면 던진다 */
   view(): BlickFold;
@@ -161,7 +137,7 @@ export function createBlickSource(opts: BlickSourceOptions = {}): BlickSource {
 
 /**
  * 갱신 경로와 상세 경로에 답한다. 경로가 아니면 아무것도 안 보내고 false다.
- * 요청 거르기는 부르는 쪽이 먼저 한다. 합친 뷰어 서버도 같은 자리를 다른 경로 이름으로 부른다
+ * 요청 거르기는 부르는 쪽이 먼저 한다
  */
 export function respondBlick(
   source: BlickSource,
@@ -188,59 +164,4 @@ export function respondBlick(
   // 조각에는 script를 막는 meta CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
   else send(res, 200, TEXT, tpl);
   return true;
-}
-
-/** 읽기 전용 blick 서버. 127.0.0.1에만 붙고 GET만 받는다 */
-export async function startBlickServer(opts: BlickServerOptions = {}): Promise<BlickServer> {
-  const source = createBlickSource(opts);
-  let page: { stamp: string; html: string } | null = null;
-  const pageOf = (v: BlickFold): string => {
-    if (page?.stamp !== v.stamp) {
-      page = {
-        stamp: v.stamp,
-        html: renderBlickPage(v.list, {
-          ...(v.missingDb ? { missingDb: v.missingDb } : {}),
-          liveStamp: v.stamp,
-          parts: { list: v.listHtml, details: '' },
-        }),
-      };
-    }
-    return page.html;
-  };
-
-  const handle = (req: IncomingMessage, res: ServerResponse): void => {
-    if (rejectLocalRequest(req, res)) return;
-    const url = new URL(req.url ?? '/', `http://${LOCAL_HOST}`);
-    if (url.pathname === '/') return send(res, 200, HTML_TYPE, pageOf(source.view()));
-    if (respondBlick(source, url, { view: '/api/view', detail: DETAIL_PATH }, res)) return;
-    send(res, 404, TEXT, 'Not Found');
-  };
-
-  // 첫 요청을 기다리지 않고 미리 접어 db를 못 읽으면 서버를 띄우기 전에 던진다
-  source.view();
-
-  const port = opts.port ?? (await findAvailablePort(DEFAULT_BLICK_PORT));
-  const server: Server = createServer((req, res) => {
-    try {
-      handle(req, res);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[blick] request failed: ${msg}\n`);
-      if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
-      else res.end();
-    }
-  });
-  const bound = await listenLocal(server, port);
-  return {
-    url: `http://${LOCAL_HOST}:${bound}/`,
-    port: bound,
-    get folds() {
-      return source.folds;
-    },
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        server.closeAllConnections();
-        server.close((err) => (err ? reject(err) : resolve()));
-      }),
-  };
 }

@@ -10,7 +10,6 @@ import { DEFAULT_VIEWER_PORT } from '#core/utils/local-server.js';
 import { DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { DEFAULT_BLICK_PORT } from '#viewer/blick/server.js';
 import { serveBlick } from '../../../src/cli/commands/blick.js';
 import { serveBrowse } from '../../../src/cli/commands/conductor-results.js';
 import { portOf } from '../../../src/cli/commands/port-flags.js';
@@ -274,8 +273,7 @@ describe('합친 뷰어의 세션 탭과 주문 탭 링크', () => {
     }
   });
 
-  it('blick과 browse는 같은 기본 포트를 쓴다', () => {
-    expect(DEFAULT_BLICK_PORT).toBe(DEFAULT_VIEWER_PORT);
+  it('browse 기본 포트는 합친 뷰어 기본 포트다', () => {
     expect(DEFAULT_BROWSE_PORT).toBe(DEFAULT_VIEWER_PORT);
   });
 

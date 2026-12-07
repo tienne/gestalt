@@ -5,13 +5,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { EventStore } from '#core/events/store.js';
 import { SessionManager } from '#engine/interview/session.js';
 import { ConductorWebServer } from '#conductor/conductor-web/server.js';
-import { startBlickServer, type BlickServer } from '#viewer/blick/server.js';
 import { LOCAL_SECURITY_HEADERS } from '#core/utils/local-server.js';
 import { startViewerServer, type ViewerServer } from '../../../src/cli/commands/viewer-server.js';
 import { cleanupStateDirs } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import { seed } from '../../../packages/conductor/tests/unit/conductor/results-fixtures.js';
 
-// 혼자 뜨는 두 서버와 합친 뷰어가 같은 보안 규칙을 쓰는지 실제 응답으로 본다
+// 혼자 뜨는 browse 서버와 합친 뷰어가 같은 보안 규칙을 쓰는지 실제 응답으로 본다
 
 const NOT_SECURITY = new Set([
   'content-type',
@@ -22,17 +21,14 @@ const NOT_SECURITY = new Set([
   'transfer-encoding',
 ]);
 
-let blick: BlickServer | undefined;
 let conductor: ConductorWebServer | undefined;
 let viewer: ViewerServer | undefined;
 let home: string | undefined;
 
 afterEach(async () => {
-  await blick?.close();
   await conductor?.stop();
   await viewer?.close();
   viewer = undefined;
-  blick = undefined;
   conductor = undefined;
   if (home) rmSync(home, { recursive: true, force: true });
   home = undefined;
@@ -78,10 +74,9 @@ function seedSessionDb(): string {
   return dbPath;
 }
 
-describe('browse와 Blick, 합친 뷰어 서버의 보안 헤더', () => {
-  it('세 서버가 404, 204, 403, 405 응답 모두에 같은 보안 헤더를 붙인다', async () => {
+describe('browse와 합친 뷰어 서버의 보안 헤더', () => {
+  it('두 서버가 404, 204, 403, 405 응답 모두에 같은 보안 헤더를 붙인다', async () => {
     const dbPath = seedSessionDb();
-    blick = await startBlickServer({ dbPath, all: true, port: 0, minFoldMs: 0 });
     const { dir } = seed([{ order: { title: '헤더' } }]);
     conductor = new ConductorWebServer({ stateDir: dir, minFoldMs: 0 });
     await conductor.start(0);
@@ -95,7 +90,6 @@ describe('browse와 Blick, 합친 뷰어 서버의 보안 헤더', () => {
     });
 
     const all = {
-      blick: await replies(`http://127.0.0.1:${blick.port}`),
       conductor: await replies(`http://127.0.0.1:${conductor.port}`),
       viewer: await replies(`http://127.0.0.1:${viewer.port}`),
     };
