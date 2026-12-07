@@ -10,7 +10,8 @@ import { cleanupStateDirs, clockedStore, noShip, order, tempStateDir } from './f
 
 /**
  * `order add --after`로 넣은 주문 시리즈를 접수부터 tick으로 돌린다.
- * 뒤 주문은 앞 주문이 머지되거나 done이 될 때까지 워커를 안 받는다. 앞 주문이 머지 없이 끝나면 같이 취소된다
+ * 뒤 주문은 앞 주문이 머지되거나 done이 될 때까지 워커를 안 받는다. 앞 주문이 머지 없이 끝나면 같이 취소된다.
+ * 워커를 한 번 띄운 뒤 재개로 queued에 돌아온 주문은 앞 주문을 더 기다리지 않아서 취소하지 않는다
  */
 
 beforeEach(() => vi.stubEnv('GESTALT_HOME', resolve(tempStateDir())));
@@ -139,6 +140,20 @@ describe('--after 주문 시리즈', () => {
     expect(store.order(third)!.cancelReason).toBe(
       `앞 주문(${second})이 머지 없이 cancelled로 끝나서 같이 취소`,
     );
+  });
+
+  it('워커를 한 번 띄운 뒤 재개로 queued에 돌아온 주문은 앞 주문이 실패해도 취소하지 않고 다시 띄운다', async () => {
+    const { store, d, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    store.updateOrder(first, { status: 'failed' });
+    store.updateOrder(second, { workerId: 'wrk-old' });
+    const report = await tick(store, d, { force: true });
+
+    expect(report.launched.map((l) => l.orderId)).toEqual([second]);
+    expect(store.order(second)!.status).not.toBe('cancelled');
+    expect(store.order(second)!.cancelReason).toBeUndefined();
+    expect(report.warnings.some((w) => w.includes(second))).toBe(false);
   });
 
   it('앞 주문을 손으로 취소하면 다음 tick이 뒤 주문도 취소한다', async () => {
