@@ -144,7 +144,7 @@ export function botDecisionStatus(gate: Gate) {
     gate.decisionVia?.kind === 'trusted-chat'
       ? '채팅 문구 승인'
       : gate.decisionVia?.kind === 'trusted-item'
-        ? '운영 채팅 항목 답'
+        ? '운영 채팅의 항목 답'
         : source?.attestation
           ? 'Orca 증빙'
           : '서명';

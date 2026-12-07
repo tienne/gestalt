@@ -979,7 +979,7 @@ describe('bot item-decide', () => {
           "  "deliveryPending": true,",
           "  "processing": "pending",",
           "  "nextAction": "다음 tick이 전달 대상을 확인합니다.",",
-          "  "itemReport": "판단: 거절 (운영 채팅 항목 답 trusted-item:ops-bot:ops-home), Orca 항목 1의 답 evt-a\\n결정 접수 및 게이트 반영: 2026-11-01T03:00:00.000Z\\n워커 전달: 대기 중(다음 tick이 전해요)\\n다음 tick이 전달 대상을 확인합니다.",",
+          "  "itemReport": "판단: 거절 (운영 채팅의 항목 답 trusted-item:ops-bot:ops-home), Orca 항목 1의 답 evt-a\\n결정 접수 및 게이트 반영: 2026-11-01T03:00:00.000Z\\n워커 전달: 대기 중(다음 tick이 전해요)\\n다음 tick이 전달 대상을 확인합니다.",",
           "  "errors": []",
           "}",
         ],

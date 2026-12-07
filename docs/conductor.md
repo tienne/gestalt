@@ -389,7 +389,7 @@ Orca 1.4.269의 공식 CLI에서 `bot item show`로 항목과 이벤트를 읽�
 
 이 경로는 운영 채팅 문구를 믿는 trusted-chat의 신뢰 범위를 항목 답까지 넓힌 것이다. 위에서 본 대로 owner 답은 서명 없이 `bot-items.sqlite`의 행으로 남고 같은 OS 사용자로 도는 워커가 그 파일에 owner 답을 직접 써 넣을 수 있다. 그런 답도 Gestalt는 사람의 답과 구분하지 못한다. 사용자가 이 위험을 알고 받아들이기로 한 정책이라 사람의 신원을 확인했다고 주장하지 않는다. 워커가 승인을 스스로 만들어 내면 안 되는 레포는 `approval-policy <레포> --mode signed`로 서명 정책을 쓴다. 서명 정책 레포의 항목 답은 이전처럼 서명 두 줄 답이나 공식 Orca 증빙만 받는다.
 
-감사 기록은 채팅 문구 승인과 구분한다. `decisionBy`는 `trusted-item:<botId>:<chatId>`이고 `decisionVia`는 `kind: trusted-item`에 봇 ID, 채팅 ID, 항목 번호, 질문 이벤트, 답 이벤트를 담는다. `decisionSource`도 서명 답처럼 남겨서 `bot needs-you`가 이 항목을 `gateItems`로 빼고 같은 답이 다시 오면 `sameAnswer: true`가 된다. `itemReport`의 판단 줄은 `운영 채팅 항목 답`으로 적는다.
+감사 기록은 채팅 문구 승인과 구분한다. `decisionBy`는 `trusted-item:<botId>:<chatId>`이고 `decisionVia`는 `kind: trusted-item`에 봇 ID, 채팅 ID, 항목 번호, 질문 이벤트, 답 이벤트를 담는다. `decisionSource`도 서명 답처럼 남겨서 `bot needs-you`가 이 항목을 `gateItems`로 빼고 같은 답이 다시 오면 `sameAnswer: true`가 된다. `itemReport`의 판단 줄은 `운영 채팅의 항목 답`으로 적는다.
 
 항목 답에는 유효 시간이 없다. `parseItemShow`가 `orca bot item show` 응답에서 이벤트 시각을 남기지 않아서 질문이나 답이 얼마나 오래됐는지 따지지 않는다. 대신 binding이 게이트와 PR HEAD, 승인 대상을 고정하므로 그중 하나라도 바뀌면 옛 질문의 답은 받지 않는다.
 

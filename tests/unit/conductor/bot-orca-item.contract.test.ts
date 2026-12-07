@@ -449,7 +449,7 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
         delivery: 'pending',
       });
       expect(last().itemReport).toContain(
-        `운영 채팅 항목 답 trusted-item:${owner.botId}:${owner.chatId}`,
+        `운영 채팅의 항목 답 trusted-item:${owner.botId}:${owner.chatId}`,
       );
       store.reload();
       const closed = store.snapshot.gates[gate.id]!;
