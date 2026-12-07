@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.179.0] - 2026-12-08
+
+### Added
+
+- **컨덕터 주문에 앞 주문이 머지된 뒤 착수하는 `order add --after`를 더했어요(#258).** PR을 시리즈로 쪼갠 일을 넣으려면 앞 PR이 머지될 때까지 기다렸다가 다음 주문을 따로 넣어야 했어요. 이제 시리즈를 한 번에 넣어 두면 뒤 주문은 `queued`로 기다리고 슬롯도 잡지 않아요.
+  - `--after`는 여러 번 주거나 쉼표로 이어 받아요. 없는 주문, 이미 풀린 주문, 머지 없이 끝난 주문, 다른 레포 주문, 바깥 출처의 `--after`는 접수에서 거절해요. `--prepared-plan`과는 같이 못 써요.
+  - 앞 주문이 `done`이 되거나 머지 기록이 생기면 다음 tick에 평소처럼 착수해요. 앞 주문이 머지 없이 끝나면 아직 워커를 안 띄운 뒤 주문을 취소하고 그 뒤를 기다리던 주문도 같은 tick에서 줄줄이 취소해요. 워커를 한 번 띄운 뒤 재개로 `queued`에 돌아온 주문은 앞 주문을 더 기다리지 않아서 취소하지 않아요.
+  - parked 앞 주문 때문에 취소하면 경고와 `cancelReason`에 `order mark-merged` 뒤 다시 넣는 법을 붙여요. 안내대로 해도 접수가 거절할 경우에는 안내를 안 붙여요.
+  - 워커 지시서에 `## 앞 주문` 절을 실어요. 앞 주문 브랜치에 쌓지 말고 기준 브랜치가 앞 머지를 담고 있는지 확인하라고 적어요.
+  - 기다리는 이유는 `status` 텍스트와 `status --json`의 `waitingForOrders`, `order show`, browse 주문 탭 행에 보여요. 기다리는 주문이 있는 앞 주문은 `order remove`와 보관이 막혀요.
+
+### Changed
+
+- **`gestalt blick`과 `gestalt conductor browse`가 같은 서버 하나를 띄워요(#255).** 둘이 다른 서버를 띄워서 '주문 보기'나 실행 카드의 세션 링크를 누르면 다른 포트로 넘어갔고 그 서버가 안 떠 있으면 링크가 열리지 않았어요.
+  - 한 페이지에 세션 탭과 주문 탭을 싣고 주소 해시(`#s/<세션 id>`, `#order/<주문 id>`)로 오가요. 보는 탭만 서버에 묻고 숨은 탭은 그 탭으로 바꿀 때 한 번 물어요.
+  - 기본 포트는 두 명령 모두 7914예요. 차 있으면 다음 빈 포트에 뜨고 stderr로 알려요. `--blick-port`와 `--conductor-port`는 받기만 하고 안 써요.
+  - API는 `/api/session-*`와 `/api/order-*`로 나눴어요. 옛 `/api/view`, `/api/detail/`, `/api/stage/`는 주문 뜻 그대로 계속 받아요.
+  - `Sec-Fetch-Site`는 `same-origin`과 `none`만 받아요. 다른 포트로 넘어가려고 두던 same-site 예외와 링크 호스트를 바꾸는 스크립트를 지웠어요.
+  - `--out`은 두 명령 모두 두 탭을 실은 HTML 한 장을 써요.
+- **오르카 플러그인이 합친 서버 하나만 띄워요(#256).** `gestalt conductor browse --no-open` 하나만 띄우고 0.178.0에서 따로 띄우던 Blick과 그 기록을 정리해요.
+  - 이어받거나 끄기 전에 `ps`로 그 pid가 `conductor browse --no-open`인지 봐요. pid가 다른 프로그램에 다시 쓰였거나 사람이 손으로 띄운 서버를 건드리지 않으려고요.
+  - 단계 캔버스 갱신은 새 경로로 묻고 404면 옛 경로로 한 번 다시 물어요. CLI가 0.179.0 전이어도 갱신이 안 끊겨요.
+- **Blick 뷰어 문서를 `docs/blick.md` 하나로 모았어요(#257).** `docs/conductor.md`의 browse 절은 링크만 남겼어요.
+
+### 검증 범위
+
+- 네 PR 모두 `pnpm gate`와 CI를 통과했어요. #258은 로컬 리뷰를 10라운드 돌려 리뷰어 넷이 모두 승인하고 정합 심급이 coherent로 끝났어요. 재개로 돌아온 주문의 취소 예외가 빠진 주석과 문서가 라운드마다 다른 자리에서 나와서 9라운드 뒤에 전부 훑어 같은 문장으로 맞추고 contract 테스트를 더했어요.
+
+### 남긴 것
+
+- 대기 표시는 오르카 플러그인 화면에 아직 없어요. 큰 플러그인 UI 변경은 범위 밖으로 정했어요.
+- 재개로 `queued`에 돌아온 주문을 두고 `status --json`은 빈 `waitingForOrders`를 싣고 results 주문 목록은 이 칸을 아예 안 실어요. 소비하는 쪽이 같은 뜻으로 읽는지는 따로 볼 만해요.
+- blick은 `GESTALT_HOME`을, browse는 설정의 `dbPath`를 따라 events.db를 골라요. 같은 서버인데 기준이 달라요.
+- 옛 API 경로를 지우는 날에는 서버의 `LEGACY_*_PATH`와 플러그인의 `LEGACY_ORDER_PATHS`, `probeLegacyBlick`을 같이 걷어내야 해요.
+
 ## [0.178.0] - 2026-12-07
 
 ### Added
