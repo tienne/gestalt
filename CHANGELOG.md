@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.178.0] - 2026-12-07
+
+### Added
+
+- **오르카 플러그인이 결과 뷰어를 띄울 때 Blick 서버도 같이 띄워요(#254).** 컨덕터 터미널의 execute 카드에 있는 '실행 세션 보기' 링크는 Blick(`http://127.0.0.1:7931/`)을 가리키는데 아무도 Blick을 안 띄워서 눌러도 열리지 않았어요.
+  - 워커가 `gestalt blick --all`을 먼저 띄우고 실제로 뜬 포트를 browse에 `--blick-port`로 넘겨요. Blick이 다른 포트로 다시 뜨면 browse도 새 포트로 다시 띄워요.
+  - 결과 뷰어를 관리하던 클래스를 `ManagedViewer`로 이름을 바꿔 Blick과 같이 써요. 이어받기 기록은 플러그인 저장소의 `blickViewer` 키에 따로 둬요. 워커가 내려가면 둘 다 SIGTERM으로 끄고 2초 안에 안 끝나면 SIGKILL로 꺼요.
+  - Blick을 못 띄우면 이유를 로그에 남기고 1분 동안 다시 띄우지 않아요. 한 번도 못 띄웠으면 browse를 포트 없이 띄우고 앞서 뜬 포트가 있으면 그 포트를 계속 넘겨서 멀쩡한 결과 뷰어를 다시 띄우지 않아요.
+  - 버튼을 눌렀을 때는 Blick을 3초까지만 기다리고 늦으면 결과 뷰어부터 열어요. `viewerOnStart`로 미리 띄울 때는 기다리는 사람이 없어서 최대 10초까지 기다려요.
+  - browse가 `--blick-port`를 모르는 0.174, 0.175 CLI면 플래그 없이 다시 띄우고 Blick은 뒤에서 꺼요.
+
+### Changed
+
+- **오르카 플러그인 결과 뷰어의 이어받기와 끄기를 손봤어요(#254).** Blick과 같은 클래스를 써서 결과 뷰어에도 걸려요.
+  - 남은 기록의 pid가 살아 있는데 주소가 응답하지 않으면 한 번 더 물어보고 그래도 응답이 없으면 끄지 않고 pid를 로그에 남겨요. pid가 다른 프로그램에 다시 쓰였을 수 있어서요.
+  - 다시 띄울 수 있게 끄는 `release()`를 더했어요. 띄우거나 이어받는 중에 부르면 그 기동이 끝난 뒤에 꺼요.
+
+### 검증 범위
+
+- `orca plugin test`로 테스트 261개가 통과했고 `pnpm gate`와 CI도 통과했어요. 로컬 리뷰는 3라운드를 돌아 approve로 끝났어요.
+
+### 남긴 것
+
+- 이어받은 pid가 정말 그 뷰어인지 시작 시각으로 대조하지 않아요. 이번 변경이 만든 문제가 아니라 후속으로 남겼어요.
+- Blick 쪽 '주문 보기' 링크는 browse 기본 포트(7914)를 가리켜요. browse가 다른 포트에 뜨면 여전히 안 맞아요.
+
 ## [0.177.0] - 2026-12-07
 
 ### Added
