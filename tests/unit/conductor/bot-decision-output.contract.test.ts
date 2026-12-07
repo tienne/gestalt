@@ -188,8 +188,19 @@ describe('bot gate', () => {
           "  "guidance": "chat-offer gate-overlap로 게이트를 안내하고 <ID> 승인해줘 요청을 chat-decide로 처리해 주세요",",
           "  "channel": {",
           "    "kind": "trusted-chat",",
-          "    "itemApproval": false,",
-          "    "instruction": "운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구 하나를 보내 주세요. Orca 항목 답이나 버튼은 승인으로 받지 않아요"",
+          "    "itemApproval": true,",
+          "    "instruction": "Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답하거나 운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구를 보내 주세요"",
+          "  },",
+          "  "orcaItem": {",
+          "    "binding": "[\\"gestalt/orca-item/v1\\",\\"gate-overlap\\",\\"file-overlap\\",\\"2026-11-01T02:00:00.000Z\\",\\"acme/app\\",\\"0f4d53a25f6362c710631b76397f9d241ea73c5357900186cef62e7459c6b219\\"]",",
+          "    "options": [",
+          "      "승인",",
+          "      "거절"",
+          "    ],",
+          "    "buttonApproval": {",
+          "      "enabled": true",
+          "    },",
+          "    "answer": "승인 또는 거절 한 줄(선택지 버튼 포함)"",
           "  }",
           "}",
         ],
@@ -260,21 +271,23 @@ describe('bot gate', () => {
           "  "guidance": "chat-offer gate-overlap로 게이트를 안내하고 <ID> 승인해줘 요청을 chat-decide로 처리해 주세요",",
           "  "channel": {",
           "    "kind": "trusted-chat",",
-          "    "itemApproval": false,",
-          "    "instruction": "운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구 하나를 보내 주세요. Orca 항목 답이나 버튼은 승인으로 받지 않아요"",
+          "    "itemApproval": true,",
+          "    "instruction": "Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답하거나 운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구를 보내 주세요"",
           "  },",
           "  "messages": {",
           "    "approved": "[\\"gestalt/gate-approval/v1\\",\\"gate-overlap\\",\\"file-overlap\\",\\"2026-11-01T02:00:00.000Z\\",\\"acme/app\\",\\"approved\\",\\"1e93105183c467829b1a21c16ba86c2b85d5b3412898508023a6c51d48cc4523\\"]",",
           "    "rejected": "[\\"gestalt/gate-approval/v1\\",\\"gate-overlap\\",\\"file-overlap\\",\\"2026-11-01T02:00:00.000Z\\",\\"acme/app\\",\\"rejected\\",\\"1e93105183c467829b1a21c16ba86c2b85d5b3412898508023a6c51d48cc4523\\"]"",
           "  },",
           "  "orcaItem": {",
-          "    "binding": "[\\"gestalt/orca-item/v1\\",\\"gate-overlap\\",\\"file-overlap\\",\\"2026-11-01T02:00:00.000Z\\",\\"acme/app\\"]",",
-          "    "options": [],",
+          "    "binding": "[\\"gestalt/orca-item/v1\\",\\"gate-overlap\\",\\"file-overlap\\",\\"2026-11-01T02:00:00.000Z\\",\\"acme/app\\",\\"0f4d53a25f6362c710631b76397f9d241ea73c5357900186cef62e7459c6b219\\"]",",
+          "    "options": [",
+          "      "승인",",
+          "      "거절"",
+          "    ],",
           "    "buttonApproval": {",
-          "      "enabled": false,",
-          "      "diagnostic": "Orca 공식 승인 증빙을 확인할 수 없어요. 레포별 승인 권한이 있는 운영자의 서명을 받아 주세요"",
+          "      "enabled": true",
           "    },",
-          "    "answer": "첫 줄에 승인 또는 거절, 둘째 줄에 서명 <승인자-ID> <base64>"",
+          "    "answer": "승인 또는 거절 한 줄(선택지 버튼 포함). 서명 두 줄 답(첫 줄에 승인 또는 거절, 둘째 줄에 서명 <승인자-ID> <base64>)도 받아요"",
           "  }",
           "}",
         ],
@@ -448,8 +461,8 @@ describe('bot chat-offer와 chat-decide', () => {
             "  ],",
             "  "channel": {",
             "    "kind": "trusted-chat",",
-            "    "itemApproval": false,",
-            "    "instruction": "운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구 하나를 보내 주세요. Orca 항목 답이나 버튼은 승인으로 받지 않아요"",
+            "    "itemApproval": true,",
+            "    "instruction": "Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답하거나 운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구를 보내 주세요"",
             "  }",
             "}",
           ],
@@ -481,8 +494,8 @@ describe('bot chat-offer와 chat-decide', () => {
             "  ],",
             "  "channel": {",
             "    "kind": "trusted-chat",",
-            "    "itemApproval": false,",
-            "    "instruction": "운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구 하나를 보내 주세요. Orca 항목 답이나 버튼은 승인으로 받지 않아요"",
+            "    "itemApproval": true,",
+            "    "instruction": "Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답하거나 운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구를 보내 주세요"",
             "  },",
             "  "reused": true",
             "}",
@@ -841,7 +854,7 @@ describe('bot item-decide', () => {
     'evt-a',
   ];
 
-  it('항목 번호가 틀리거나 대상이 없거나 승인자가 없으면 exit 1', async () => {
+  it('항목 번호가 틀리거나 대상이 없거나 항목을 읽을 수 없으면 exit 1', async () => {
     const env = contractEnv();
     seed(env);
     expect(shot(await bot(env, item('0')), env, fixed)).toMatchInlineSnapshot(`
@@ -866,7 +879,7 @@ describe('bot item-decide', () => {
       {
         "status": 1,
         "stderr": [
-          "Orca 항목 답은 증빙을 확인할 수 없어 승인으로 받지 않았어요. 운영 채팅에 "gate-overlap 승인해줘"를 보내 주세요(먼저 chat-offer gate-overlap로 안내)",
+          "Orca 항목 1을 찾지 못했어요",
         ],
         "stdout": [],
       }
@@ -887,15 +900,15 @@ describe('bot item-decide', () => {
     `);
   });
 
-  /** 봇이 항목에 남긴 질문과 승인자가 서명해 단 답. 질문 본문에 게이트 binding 줄이 있어야 답으로 받는다 */
-  async function signedItem(env: ContractEnv) {
+  /** 봇이 항목에 남긴 질문과 사람이 단 답. oneLine이 없으면 승인자가 서명한 두 줄 답이다. 질문 본문에 게이트 binding 줄이 있어야 답으로 받는다 */
+  async function itemReply(env: ContractEnv, oneLine?: '승인' | '거절') {
     const gate = JSON.parse((await bot(env, ['gate', 'gate-overlap'])).stdout) as {
       messages: Record<string, string>;
       orcaItem: { binding: string };
     };
-    const signature = sign(null, Buffer.from(gate.messages.approved!), privateKey).toString(
-      'base64',
-    );
+    const signature = oneLine
+      ? undefined
+      : sign(null, Buffer.from(gate.messages.approved!), privateKey).toString('base64');
     return {
       item: {
         uid: 'item-uid-1',
@@ -914,16 +927,70 @@ describe('bot item-decide', () => {
           id: 'evt-a',
           kind: 'commented',
           actor: { kind: 'owner' },
-          data: { text: `승인\n서명 approver-1 ${signature}`, answers: 'evt-q' },
+          data: {
+            text: signature ? `승인\n서명 approver-1 ${signature}` : oneLine,
+            answers: 'evt-q',
+          },
         },
       ],
     };
   }
 
+  it('trusted-chat 레포는 승인자 없이 한 줄 답으로 닫고 항목 답 경로를 남긴다', async () => {
+    const env = contractEnv();
+    seed(env);
+    const reply = await itemReply(env, '거절');
+    expect(shot(await bot(env, item('1'), OWNER, reply), env, fixed)).toMatchInlineSnapshot(`
+      {
+        "status": 0,
+        "stderr": [],
+        "stdout": [
+          "{",
+          "  "gateId": "gate-overlap",",
+          "  "type": "file-overlap",",
+          "  "decision": "rejected",",
+          "  "signer": "trusted-item:ops-bot:ops-home",",
+          "  "source": {",
+          "    "kind": "orca-item",",
+          "    "botId": "ops-bot",",
+          "    "chatId": "ops-home",",
+          "    "item": 1,",
+          "    "itemUid": "item-uid-1",",
+          "    "question": "evt-q",",
+          "    "answer": "evt-a"",
+          "  },",
+          "  "via": {",
+          "    "kind": "trusted-item",",
+          "    "botId": "ops-bot",",
+          "    "chatId": "ops-home",",
+          "    "item": 1,",
+          "    "question": "evt-q",",
+          "    "answer": "evt-a"",
+          "  },",
+          "  "delivery": "pending",",
+          "  "decisionId": "3dc366d760e4fc47b75ca7f942e582e05d6e4f94060effe6fbc22bd1b9daaddb",",
+          "  "deliveryId": "<uuid>",",
+          "  "receivedAt": "2026-11-01T03:00:00.000Z",",
+          "  "gateApplication": "applied",",
+          "  "appliedAt": "2026-11-01T03:00:00.000Z",",
+          "  "target": {",
+          "    "repo": "acme/app"",
+          "  },",
+          "  "deliveryPending": true,",
+          "  "processing": "pending",",
+          "  "nextAction": "다음 tick이 전달 대상을 확인합니다.",",
+          "  "itemReport": "판단: 거절 (운영 채팅의 항목 답 trusted-item:ops-bot:ops-home), Orca 항목 1의 답 evt-a\\n결정 접수 및 게이트 반영: 2026-11-01T03:00:00.000Z\\n워커 전달: 대기 중(다음 tick이 전해요)\\n다음 tick이 전달 대상을 확인합니다.",",
+          "  "errors": []",
+          "}",
+        ],
+      }
+    `);
+  });
+
   it('서명한 답으로 닫고 같은 답을 다시 내면 같은 결정이라고 한다', async () => {
     const env = contractEnv();
     seed(env, approvers);
-    const reply = await signedItem(env);
+    const reply = await itemReply(env);
     expect(shot(await bot(env, item('1'), OWNER, reply), env, fixed)).toMatchInlineSnapshot(`
       {
         "status": 0,

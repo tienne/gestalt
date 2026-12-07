@@ -170,6 +170,15 @@ describe('readNeedsYou', () => {
           question: 'q',
           answer: '승인',
         },
+        // trusted-chat 레포에서 한 줄 답으로 닫은 게이트도 같은 decisionSource를 남긴다
+        decisionVia: {
+          kind: 'trusted-item',
+          botId: 'bot-1',
+          chatId: 'chat-1',
+          item: 12,
+          question: 'q',
+          answer: '승인',
+        },
       }),
       gate({ id: 'g-4', status: 'resolved' }),
       gate({

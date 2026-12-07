@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isPlainObject } from '#core/core/json-file.js';
 import type { BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
-import { BOT_GATE_TYPES, type ChatApprovalOffer, type Gate } from './types.js';
+import { BOT_GATE_TYPES, type ChatApprovalOffer, type Gate, type OrcaItemSource } from './types.js';
 
 export type ApprovalPolicy = 'signed' | 'trusted-chat';
 
@@ -128,6 +128,26 @@ export function chatDecisionId(offer: ChatApprovalOffer): string {
   return createHash('sha256')
     .update(
       JSON.stringify(['gestalt/trusted-chat/v1', offer.id, offer.botId, offer.chatId, 'approved']),
+    )
+    .digest('hex');
+}
+
+/** 같은 항목 답은 늘 같은 결정 ID가 되게 답의 위치와 결정으로만 만든다 */
+export function trustedItemDecisionId(
+  source: Pick<OrcaItemSource, 'botId' | 'chatId' | 'itemUid' | 'question' | 'answer'>,
+  decision: 'approved' | 'rejected',
+): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        'gestalt/trusted-item/v1',
+        source.botId,
+        source.chatId,
+        source.itemUid,
+        source.question,
+        source.answer,
+        decision,
+      ]),
     )
     .digest('hex');
 }

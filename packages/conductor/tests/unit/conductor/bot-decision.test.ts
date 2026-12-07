@@ -23,7 +23,7 @@ import { acquireLock } from '#conductor/conductor/engine.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { InputError } from '#conductor/conductor/input-error.js';
 import { NestedSpawnRefused } from '#conductor/conductor/launcher.js';
-import type { ChatApprovalOffer, Gate } from '#conductor/conductor/types.js';
+import type { ChatApprovalOffer, Gate, OrcaItemSource } from '#conductor/conductor/types.js';
 import { overlapFixture, owner, repo } from './bot-fixtures.js';
 import { cleanupStateDirs, tempStateDir, worker } from './fixtures.js';
 
@@ -104,12 +104,30 @@ describe('verifyBotDecision', () => {
     const offer = { id: 'offer-1' } as ChatApprovalOffer;
     expect(() =>
       verifyBotDecision(undefined, target, decisionTarget(store, target), undefined, {
-        decision: 'rejected',
-        chatOffer: offer,
-        owner,
-        inputId: gate.id,
+        caller: owner,
+        request: { decision: 'rejected', chatOffer: offer, inputId: gate.id },
       }),
     ).toThrow(new InputError('운영 채팅 문구를 신뢰하는 경로는 승인만 처리해요'));
+  });
+
+  it('다른 채팅이 만든 Orca 항목 답은 받지 않는다', () => {
+    const { store, gate } = overlapFixture();
+    const target = matchBotGate(store, gate.id);
+    const source: OrcaItemSource = {
+      kind: 'orca-item',
+      botId: owner.botId,
+      chatId: 'other-chat',
+      item: 1,
+      itemUid: 'item-1',
+      question: 'q',
+      answer: '승인',
+    };
+    expect(() =>
+      verifyBotDecision(undefined, target, decisionTarget(store, target), undefined, {
+        caller: owner,
+        request: { decision: 'approved', trustedItem: source },
+      }),
+    ).toThrow(new InputError('운영 봇 채팅이 만든 Orca 항목이 아니에요'));
   });
 });
 
@@ -175,7 +193,6 @@ describe('applyBotDecision', () => {
     const request = {
       decision: 'approved' as const,
       chatOffer: { id: 'offer-1' } as ChatApprovalOffer,
-      owner,
       inputId: order.id,
     };
     await expect(
