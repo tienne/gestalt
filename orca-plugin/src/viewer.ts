@@ -1,7 +1,7 @@
-// 결과 뷰어(`gestalt conductor browse`)와 Blick(`gestalt blick --all`) 프로세스를 워커가 종류마다 하나만 맡아 띄우고 끈다.
+// 뷰어(`gestalt conductor browse`) 프로세스를 워커가 하나만 맡아 띄우고 끈다. 세션 탭과 주문 탭을 함께 싣는 합친 서버라 Blick을 따로 띄우지 않는다.
 // 워커가 비정상으로 죽으면 뷰어가 고아로 남는다. 그래서 띄운 뷰어의 pid와 주소를 플러그인 저장소에 남기고
 // 다음에 뜬 워커가 그 뷰어가 살아 있으면 새로 띄우지 않고 이어받는다. 같은 저장소에 뷰어가 둘 뜨지 않게 하려는 것이다.
-import type { ChildProcess } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
 import { request } from 'node:http'
 
 /** 뷰어가 주소를 찍을 때까지 기다리는 시간 */
@@ -12,6 +12,10 @@ const PROBE_MS = 1500
 const RECHECK_MS = 5000
 /** 워커가 내려갈 때 뷰어가 SIGTERM으로 끝나기를 기다리는 시간. 넘기면 SIGKILL로 끈다 */
 export const VIEWER_STOP_MS = 2000
+/** 플러그인이 띄우는 뷰어의 명령줄. 기록의 pid가 이 명령으로 떠 있어야 우리가 띄운 뷰어로 본다 */
+export const VIEWER_COMMAND = /(^|\s)conductor\s+browse(\s|$)/
+/** #254 버전 플러그인이 따로 띄우던 Blick의 명령줄 */
+export const LEGACY_BLICK_COMMAND = /(^|\s)blick\s+--all(\s|$)/
 const URL_PATTERN = /http:\/\/127\.0\.0\.1:\d{1,5}/
 
 /** 저장소에 남기는 뷰어 기록. key는 gestalt 명령과 저장소 폴더를 묶은 값이라 설정이 바뀌면 이어받지 않는다 */
@@ -31,13 +35,16 @@ type Running = {
 /** 뷰어 프로세스를 띄운다. gestalt 경로 찾기에 실패하면 throw한다 */
 export type LaunchViewer = () => Promise<ChildProcess>
 
+/** pid의 명령줄. 그 pid가 없으면 빈 문자열이고 ps가 없는 환경처럼 읽을 수 없으면 null이다 */
+export type CommandOf = (pid: number) => Promise<string | null>
+
 export type ViewerDeps = {
   load: () => Promise<unknown>
   save: (record: ViewerRecord | null) => Promise<void>
-  /** 그 주소에서 이 종류의 뷰어가 응답하는지 본다. 비우면 결과 뷰어로 본다 */
+  /** 그 주소에서 뷰어가 응답하는지 본다. 비우면 첫 화면과 주문 목록 API로 본다 */
   probe?: (url: string) => Promise<boolean>
-  /** 로그에 쓰는 뷰어 이름. 비우면 '결과 뷰어' */
-  label?: string
+  /** 테스트가 ps 대신 넣는다 */
+  commandOf?: CommandOf
   log?: (line: string) => void
 }
 
@@ -48,11 +55,7 @@ export class ManagedViewer {
   private generation = 0
   private stopped = false
 
-  private readonly label: string
-
-  constructor(private readonly deps: ViewerDeps) {
-    this.label = deps.label ?? '결과 뷰어'
-  }
+  constructor(private readonly deps: ViewerDeps) {}
 
   /** 뷰어 주소를 준다. 살아 있으면 그대로 쓰고 key가 바뀌었으면 옛 뷰어를 끄고 다시 띄운다 */
   ensure(key: string, launch: LaunchViewer): Promise<string> {
@@ -102,21 +105,21 @@ export class ManagedViewer {
 
   /**
    * 지난 워커가 남긴 뷰어가 같은 설정으로 떠 있고 응답하면 이어받는다.
-   * 설정이 바뀐 뒤의 기록이어도 그 주소가 이 종류의 뷰어로 응답하면 이 플러그인이 남긴 뷰어라 끈다.
-   * 응답이 없으면 pid가 다른 프로그램에 다시 쓰였을 수 있어서 끄지 않고 기록만 지운다
+   * 설정이 바뀐 뒤의 기록이어도 그 pid가 뷰어 명령으로 떠 있고 주소가 뷰어로 응답하면 이 플러그인이 남긴 뷰어라 끈다.
+   * 둘 중 하나라도 아니면 pid가 다른 프로그램에 다시 쓰였거나 그 포트를 사용자가 손으로 띄운 서버가 잡았을 수 있어서 끄지 않고 기록만 지운다
    */
   private async adopt(key: string, gen: number): Promise<string | null> {
     let rec: ViewerRecord | null = null
     try {
       rec = asRecord(await this.deps.load())
     } catch (e) {
-      this.deps.log?.(`남은 ${this.label} 기록을 못 읽었어요: ${errorText(e)}`)
+      this.deps.log?.(`남은 결과 뷰어 기록을 못 읽었어요: ${errorText(e)}`)
     }
     if (!rec || this.stopped || gen !== this.generation) return null
     const pid = rec.pid
     const alive = pidAlive(pid)
     // 바쁜 순간에 응답이 늦었을 수 있어서 한 번 더 본다
-    const viewer = alive && ((await this.isViewer(rec.url)) || (await this.isViewer(rec.url)))
+    const viewer = alive && (await this.owns(pid)) && ((await this.isViewer(rec.url)) || (await this.isViewer(rec.url)))
     // 응답을 보는 사이 워커가 멈췄으면 이어받을 뻔한 뷰어를 맡을 워커가 없어서 끈다
     if (this.stopped) {
       if (viewer) killPid(pid)
@@ -135,11 +138,11 @@ export class ManagedViewer {
         stop: () => this.stopAdopted(pid, rec.url)
       }
       this.cur = running
-      this.deps.log?.(`떠 있던 ${this.label} 프로세스를 이어받았어요: ${rec.url}`)
+      this.deps.log?.(`떠 있던 결과 뷰어 프로세스를 이어받았어요: ${rec.url}`)
       return rec.url
     }
     if (viewer) killPid(pid)
-    else if (alive) this.deps.log?.(`남은 ${this.label} 기록의 pid ${pid}는 살아 있는데 응답이 없어 끄지 않고 기록만 지워요`)
+    else if (alive) this.deps.log?.(`남은 결과 뷰어 기록의 pid ${pid}는 살아 있는데 결과 뷰어로 확인되지 않아 끄지 않고 기록만 지워요`)
     await this.forget(pid)
     return null
   }
@@ -148,9 +151,13 @@ export class ManagedViewer {
     return (this.deps.probe ?? probe)(url)
   }
 
-  /** 이어받은 뷰어는 끄기 직전에 한 번 더 응답을 본다. 그사이 끝나고 pid가 다른 프로그램에 쓰였으면 끄지 않는다 */
+  private owns(pid: number): Promise<boolean> {
+    return runsCommand(pid, VIEWER_COMMAND, this.deps.commandOf)
+  }
+
+  /** 이어받은 뷰어는 끄기 직전에 한 번 더 본다. 그사이 끝나고 pid가 다른 프로그램에 쓰였으면 끄지 않는다 */
   private async stopAdopted(pid: number, url: string): Promise<void> {
-    if (pidAlive(pid) && (await this.isViewer(url))) killPid(pid)
+    if (pidAlive(pid) && (await this.owns(pid)) && (await this.isViewer(url))) killPid(pid)
   }
 
   private drop(r: Running): void {
@@ -165,7 +172,7 @@ export class ManagedViewer {
       const rec = asRecord(await this.deps.load())
       if (rec && rec.pid === pid) await this.deps.save(null)
     } catch (e) {
-      this.deps.log?.(`${this.label} 기록을 못 지웠어요: ${errorText(e)}`)
+      this.deps.log?.(`결과 뷰어 기록을 못 지웠어요: ${errorText(e)}`)
     }
   }
 
@@ -173,7 +180,7 @@ export class ManagedViewer {
     try {
       await this.deps.save(rec)
     } catch (e) {
-      this.deps.log?.(`${this.label} 기록을 못 남겼어요: ${errorText(e)}`)
+      this.deps.log?.(`결과 뷰어 기록을 못 남겼어요: ${errorText(e)}`)
     }
   }
 
@@ -293,23 +300,65 @@ async function probe(url: string): Promise<boolean> {
 }
 
 /**
- * Blick인지 본다. 결과 뷰어도 첫 화면과 /api/view를 똑같이 주므로 주문 목록 API가 없다는 것까지 봐야
- * 결과 뷰어를 Blick으로 이어받지 않는다
+ * #254 버전이 띄운 Blick이 응답하는지 본다. 옛 Blick은 주문 목록 API가 없고 업데이트된 CLI의 `gestalt blick`은 합친 서버라 있다.
+ * 둘 다 첫 화면과 /api/view를 주므로 주문 목록 API는 따지지 않는다
  */
-export async function probeBlick(url: string): Promise<boolean> {
+export async function probeLegacyBlick(url: string): Promise<boolean> {
   const port = portOf(url)
-  const [page, view, orders] = await Promise.all([
-    answers(port, '/', 'text/html'),
-    answers(port, '/api/view', 'application/json'),
-    answers(port, '/api/orders', 'application/json')
-  ])
-  return page && view && !orders
+  const [page, view] = await Promise.all([answers(port, '/', 'text/html'), answers(port, '/api/view', 'application/json')])
+  return page && view
+}
+
+export type LegacyViewerDeps = {
+  load: () => Promise<unknown>
+  clear: () => Promise<void>
+  /** 그 기록의 pid가 떠 있어야 하는 명령줄 */
+  command: RegExp
+  probe?: (url: string) => Promise<boolean>
+  commandOf?: CommandOf
+  log?: (line: string) => void
+}
+
+/**
+ * 옛 버전 플러그인이 따로 띄우고 남긴 뷰어 기록을 정리한다. 업데이트된 플러그인은 그 뷰어를 더 띄우지 않아서 이어받지 않는다.
+ * pid가 기록의 명령으로 떠 있고 주소가 응답할 때만 끈다. 아니면 다른 프로그램이나 사용자가 손으로 띄운 서버일 수 있어서 기록만 지운다
+ */
+export async function retireLegacyViewer(deps: LegacyViewerDeps): Promise<void> {
+  const raw = await deps.load()
+  if (raw === undefined || raw === null) return
+  const rec = asRecord(raw)
+  if (rec && pidAlive(rec.pid)) {
+    const ours = (await runsCommand(rec.pid, deps.command, deps.commandOf)) && (await (deps.probe ?? probeLegacyBlick)(rec.url))
+    if (ours) {
+      killPid(rec.pid)
+      deps.log?.(`옛 버전이 따로 띄운 Blick(pid ${rec.pid}, ${rec.url})을 껐어요`)
+    } else deps.log?.(`옛 Blick 기록의 pid ${rec.pid}는 우리가 띄운 Blick이 아니라 끄지 않고 기록만 지워요`)
+  }
+  await deps.clear()
 }
 
 /** 뷰어 주소(`http://127.0.0.1:포트`)의 포트 */
 export function portOf(url: string): number {
   return Number(url.slice(url.lastIndexOf(':') + 1))
 }
+
+/**
+ * pid가 그 명령줄로 떠 있는지 본다. 주소 응답만으로는 pid가 다른 프로그램에 다시 쓰이고 그 포트를 사용자가 띄운 서버가 잡은 경우를 못 가른다.
+ * ps가 없어 명령줄을 못 읽는 환경에서는 응답 확인에만 기댄다
+ */
+async function runsCommand(pid: number, command: RegExp, commandOf: CommandOf = psCommand): Promise<boolean> {
+  const line = await commandOf(pid)
+  return line === null || command.test(line)
+}
+
+const psCommand: CommandOf = (pid) =>
+  new Promise((resolve) => {
+    execFile('ps', ['-p', String(pid), '-o', 'command='], { timeout: PROBE_MS, windowsHide: true }, (error, stdout) => {
+      if (!error) return resolve(stdout.trim())
+      // ps는 그 pid가 없으면 1로 끝난다. 실행 파일이 없거나 제한 시간을 넘겼으면 못 읽은 것이다
+      resolve(typeof error.code === 'number' ? '' : null)
+    })
+  })
 
 function answers(port: number, path: string, type: string): Promise<boolean> {
   return new Promise((resolve) => {
