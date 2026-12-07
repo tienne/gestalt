@@ -94,7 +94,7 @@ describe('blick 서버', () => {
   it('빈 포트를 찾아 뜬다', async () => {
     seed('포트');
     server = await startBlickServer({ dbPath, all: true });
-    expect(server.port).toBeGreaterThanOrEqual(7931);
+    expect(server.port).toBeGreaterThanOrEqual(7914);
     expect((await call(server.port, '/')).status).toBe(200);
   });
 
@@ -118,7 +118,7 @@ describe('blick 서버', () => {
     expect((await call(server.port, '/')).status).toBe(200);
   });
 
-  it('같은 127.0.0.1의 다른 포트(same-site)는 컨덕터 링크로 첫 화면을 여는 이동만 받는다', async () => {
+  it('같은 127.0.0.1의 다른 포트(same-site)에서 온 이동도 페이지와 API 모두 막는다', async () => {
     const id = seed('포트 너머');
     server = await startBlickServer({ dbPath, all: true, port: 0 });
     const nav = {
@@ -126,19 +126,9 @@ describe('blick 서버', () => {
       'sec-fetch-mode': 'navigate',
       'sec-fetch-dest': 'document',
     };
-    const page = await call(server.port, '/', { headers: nav });
-    expect(page.status).toBe(200);
-    expect(page.headers['content-security-policy']).toBe("frame-ancestors 'none'");
-    // 목록 갱신과 상세 조각은 이동이어도 막는다
-    for (const path of ['/api/view', `/api/detail/${id}`, '/?x=1']) {
+    for (const path of ['/', '/api/view', `/api/detail/${id}`, '/?x=1']) {
       expect((await call(server.port, path, { headers: nav })).status, path).toBe(403);
     }
-    const with_ = (over: Record<string, string>) =>
-      call(server!.port, '/', { headers: { ...nav, ...over } });
-    expect((await with_({ 'sec-fetch-mode': 'cors' })).status).toBe(403);
-    expect((await with_({ 'sec-fetch-dest': 'iframe' })).status).toBe(403);
-    expect((await with_({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
-    expect((await call(server.port, '/', { method: 'POST', headers: nav })).status).toBe(403);
   });
 
   it('주문 보기 출처의 스탬프가 바뀌면 db가 그대로여도 다시 접고 새 링크를 싣는다', async () => {
@@ -154,7 +144,7 @@ describe('blick 서버', () => {
         stamp: () => stamp,
         resolver: () => (kind, sid) => {
           const order = links[`${kind}:${sid}`];
-          return order ? { href: `http://127.0.0.1:7914/#order/${order}` } : undefined;
+          return order ? { href: `#order/${order}` } : undefined;
         },
       },
     });
@@ -170,7 +160,7 @@ describe('blick 서버', () => {
     const changed = await call(server.port, `/api/view?since=${encodeURIComponent(first.stamp)}`);
     expect(changed.status).toBe(200);
     const next = JSON.parse(changed.body) as View;
-    expect(next.list).toContain('href="http://127.0.0.1:7914/#order/ord-a"');
+    expect(next.list).toContain('href="#order/ord-a"');
     expect(next.hashes[id]).not.toBe(first.hashes[id]);
     const detail = await call(server.port, `/api/detail/${encodeURIComponent(id)}`);
     expect(detail.body).toContain('#order/ord-a');
