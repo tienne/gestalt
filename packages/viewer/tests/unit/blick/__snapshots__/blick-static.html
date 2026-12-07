@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-ChnjzosX/j/jZvuoNxFto1sYnIz0z+rqGBv6kS2nad8='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-nhyOfKH11geHws5K23CR5QVuLOUwcZdO1dd/9RqL7hM='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
   function ch(c){return [1,3,5].map(function(o){return parseInt(c.slice(o,o+2),16);});}
   function lin(v){var l=v/255;return l<=0.04045?l/12.92:Math.pow((l+0.055)/1.055,2.4);}
   function lum(c){var w=[0.2126,0.7152,0.0722];return ch(c).map(lin).reduce(function(t,v,i){return t+v*w[i];},0);}
@@ -397,7 +397,7 @@ T.showDetail=function(id,refresh,focusBack){
   if(typeof T.loadDetail==='function'&&typeof T.staleDetail==='function'&&T.staleDetail(id)){
     if(!refresh||T.current!==id){var list=document.getElementById('blick-list');view.textContent='';notice(view,'불러오는 중이에요','blick-detail-loading');if(list)list.hidden=true;view.hidden=false;}
     T.current=id;
-    T.loadDetail(id).then(function(res){if(T.current===id)paint(id,refresh,focusBack,res);});
+    T.loadDetail(id).then(function(res){if(res!=='stale'&&T.current===id)paint(id,refresh,focusBack,res);});
     return;
   }
   paint(id,refresh,focusBack);
@@ -413,7 +413,7 @@ T.route=function(){
 };
 document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest)return;
-  if(t.closest('#blick-detail [data-back]')){e.preventDefault();if(history.pushState)history.pushState(null,'',location.pathname+location.search);else location.hash='';T.route();return;}
+  if(t.closest('#blick-detail [data-back]')){e.preventDefault();var home=document.body.getAttribute('data-blick-home')||'';if(history.pushState)history.pushState(null,'',location.pathname+location.search+home);else location.hash=home;T.route();if(window.gestaltTabs&&window.gestaltTabs.moved)window.gestaltTabs.moved();return;}
   var head=t.closest('#blick-detail [data-toggle]');
   if(head){var card=head.closest('[data-group]');if(!card)return;var open=head.getAttribute('aria-expanded')!=='true';setOpen(card,open);var o=T.open[T.current]=T.open[T.current]||{};o[card.getAttribute('data-group')]=open;}
 });
@@ -525,7 +525,11 @@ if(T.current)T.onDetail(document.getElementById('blick-detail'),false);
 (function(){
 var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
 var body=document.body;if(!body||!body.hasAttribute('data-blick-live')||typeof fetch!=='function')return;
-var stamp=body.getAttribute('data-blick-stamp')||'',busy=false;
+var stamp=body.getAttribute("data-blick-stamp")||'',busy=false;
+// 탭 셸에 실리면 안 보는 탭의 뿌리는 문서에서 떨어진다. 그때 도착한 응답은 같은 id를 쓰는 다른 탭 요소를 집어서 버린다.
+// 버린 상세는 탭에 돌아와 처음 묻는 갱신 뒤에 다시 받는다
+var own=document.getElementById('blick-list'),root=own&&own.closest?own.closest('[data-tab-root]'):null,dropped=null;
+function away(){return !!root&&!root.isConnected;}
 // 직전에 받은 목록 조각. 트랜스크립트처럼 상세만 바뀐 갱신은 목록이 글자 하나 다르지 않아서 갈아 끼우지 않는다
 var lastList=null;
 function req(url,read){
@@ -552,12 +556,14 @@ function restore(k){
 T.missing={};
 // 404를 받은 세션은 목록 해시에 나타날 때까지 다시 묻지 않는다. 보고 있지 않은 세션의 기록은 다음 목록 갱신(204가 아닌 폴링 응답) 때 지운다
 T.staleDetail=function(id){var t=T.template(id),h=T.hashes&&T.hashes[id];if(!t)return !(T.missing[id]&&!h);return !!h&&t.getAttribute('data-hash')!==h;};
-// 'ok', 'missing'(404), 'error'(그 밖의 응답이나 네트워크 오류, 시간 초과) 가운데 하나로 끝난다
+// 'ok', 'missing'(404), 'error'(그 밖의 응답이나 네트워크 오류, 시간 초과), 'stale'(응답이 올 때 탭을 안 보는 중) 가운데 하나로 끝난다
 T.loadDetail=function(id){
-  return req('api/detail/'+encodeURIComponent(id),function(r){
+  if(dropped===id)dropped=null;
+  return req("api/detail/"+encodeURIComponent(id),function(r){
     if(r.status===404)return 'missing';
     return r.status===200?r.text():'error';
   }).then(function(html){
+    if(away()){dropped=id;return 'stale';}
     if(html==='missing'){T.missing[id]=true;return 'missing';}
     var box=document.getElementById('blick-templates');if(html==='error'||typeof html!=='string'||!box)return 'error';
     var tmp=document.createElement('div');tmp.innerHTML=html;
@@ -585,10 +591,15 @@ T.applyView=function(v){
 };
 T.poll=function(){
   if(busy)return Promise.resolve();busy=true;
-  return get('api/view?since='+encodeURIComponent(stamp),'json')
-    .then(function(v){if(v)T.applyView(v);})
+  return get("api/view"+'?since='+encodeURIComponent(stamp),'json')
+    .then(function(v){if(v&&!away())T.applyView(v);})
     .catch(function(){})
-    .then(function(){busy=false;});
+    .then(function(){
+      busy=false;
+      if(dropped===null||away())return;
+      var d=dropped;dropped=null;
+      if(T.current===d&&typeof T.showDetail==='function')T.showDetail(d,true);
+    });
 };
 function tick(){(document.hidden?Promise.resolve():T.poll()).then(function(){setTimeout(tick,1000);});}
 // 돌아오면 다음 주기를 기다리지 않고 한 번만 묻는다. 여기서 tick을 부르면 폴링 루프가 둘이 된다
@@ -596,17 +607,4 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)T.po
 setTimeout(tick,1000);
 // 주소에 #s/<id>를 달고 들어오면 라우팅이 이 스크립트보다 먼저 돌아 template 없이 그려 둔 상세를 받아 와 다시 그린다
 if(T.current&&T.staleDetail(T.current))T.showDetail(T.current,false,true);
-})();
-(function(){
-if(window.__gestaltOrderLinkHost)return;window.__gestaltOrderLinkHost=true;
-var LOOP={'127.0.0.1':true,'localhost':true};
-function align(e){
-  var t=e.target;if(!t||!t.closest)return;
-  var a=t.closest('a.blick-order-link');if(!a)return;
-  var h=location.hostname;
-  if(LOOP[h]!==true||LOOP[a.hostname]!==true||a.hostname===h)return;
-  a.hostname=h;
-}
-var KINDS=['pointerover','focusin','click','auxclick','contextmenu'];
-for(var i=0;i<KINDS.length;i++)document.addEventListener(KINDS[i],align,true);
 })();</script></body></html>

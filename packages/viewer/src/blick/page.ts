@@ -18,7 +18,6 @@ import {
   BLICK_DETAIL_JS,
   BLICK_LIST_JS,
   BLICK_LIVE_JS,
-  ORDER_LINK_HOST_JS,
 } from '#design-system/ui/blick/client.js';
 import type { BlickDetail } from './detail-model.js';
 import { esc } from '#design-system/ui/blick/html.js';
@@ -43,8 +42,15 @@ export interface BlickParts {
   details: string;
 }
 
+/** 세션 화면만 쓰는 스크립트. 합친 페이지는 여기에 자기 갱신 스크립트를 붙여 세션 탭에 싣는다 */
+export const BLICK_APP_SCRIPTS: readonly string[] = [
+  BLICK_LIST_JS,
+  BLICK_DETAIL_JS,
+  BLICK_CAMERA_JS,
+];
+
 // 테마 부트는 head에서 먼저 돌아야 첫 화면이 깜빡이지 않는다. 나머지는 body 끝에 한 덩어리로 싣는다
-const BODY_JS = `${GRAPH_THEME_JS}\n${AGO_JS}\n${BLICK_LIST_JS}\n${BLICK_DETAIL_JS}\n${BLICK_CAMERA_JS}\n${BLICK_LIVE_JS}\n${ORDER_LINK_HOST_JS}`;
+const BODY_JS = [GRAPH_THEME_JS, AGO_JS, ...BLICK_APP_SCRIPTS, BLICK_LIVE_JS].join('\n');
 const BODY_JS_SHA256 = createHash('sha256').update(BODY_JS, 'utf8').digest('base64');
 
 const CSP = [
@@ -57,7 +63,10 @@ const CSP = [
   "form-action 'none'",
 ].join('; ');
 
-const STYLE = `${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_CSS}`;
+/** 세션 화면 CSS. 테마 토큰(digestThemeCss)은 빼 두어 합친 페이지가 한 번만 싣는다 */
+export const BLICK_APP_CSS = `${UI_CSS}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_CSS}`;
+
+const STYLE = `${digestThemeCss()}${BLICK_APP_CSS}`;
 
 export function renderBlickParts(list: BlickList, opts: BlickPageOptions = {}): BlickParts {
   return {
@@ -66,9 +75,23 @@ export function renderBlickParts(list: BlickList, opts: BlickPageOptions = {}): 
   };
 }
 
+/**
+ * 세션 화면의 뿌리 요소. head는 머리 오른쪽 끝에 붙는다. 혼자 뜨는 화면은 테마 선택기를,
+ * 합친 페이지는 탭 링크와 선택기 자리를 넘긴다
+ */
+export function blickAppMarkup(list: BlickList, parts: BlickParts, head: string): string {
+  const scope = list.repoRoot ? esc(list.repoRoot) : '모든 레포';
+  return (
+    `<div class="blick-app" id="blick-app">` +
+    `<header class="blick-head"><h1>blick</h1><span class="blick-sub" title="${scope}">${scope}</span>${head}</header>` +
+    `<main class="blick-main">${parts.list}<div id="blick-detail" class="blick-view" hidden></div>` +
+    `<div id="blick-templates" hidden>${parts.details}</div></main>` +
+    `</div>`
+  );
+}
+
 /** blick 화면 한 장. liveStamp가 없으면 상세를 전부 실어 서버 없이도 열린다 */
 export function renderBlickPage(list: BlickList, opts: BlickPageOptions = {}): string {
-  const scope = list.repoRoot ? esc(list.repoRoot) : '모든 레포';
   const parts =
     opts.parts ??
     (opts.liveStamp !== undefined
@@ -83,10 +106,7 @@ export function renderBlickPage(list: BlickList, opts: BlickPageOptions = {}): s
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer">` +
     `<title>blick</title><script>${THEME_BOOT_JS}</script><style>${STYLE}</style></head>` +
-    `<body${live}><div class="blick-app" id="blick-app">` +
-    `<header class="blick-head"><h1>blick</h1><span class="blick-sub" title="${scope}">${scope}</span>${graphThemePicker()}</header>` +
-    `<main class="blick-main">${parts.list}<div id="blick-detail" class="blick-view" hidden></div>` +
-    `<div id="blick-templates" hidden>${parts.details}</div></main>` +
-    `</div><script>${BODY_JS}</script></body></html>`
+    `<body${live}>${blickAppMarkup(list, parts, graphThemePicker())}` +
+    `<script>${BODY_JS}</script></body></html>`
   );
 }

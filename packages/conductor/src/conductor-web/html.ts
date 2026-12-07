@@ -14,7 +14,6 @@ import {
   BLICK_CAMERA_JS,
   BLICK_LIST_JS,
   BLICK_LIVE_JS,
-  ORDER_LINK_HOST_JS,
   STAGE_CANVAS_JS,
 } from '#design-system/ui/blick/client.js';
 import { STATE_LABEL, type BlickState } from '#design-system/ui/blick/status.js';
@@ -81,47 +80,32 @@ type ShellMode =
   | { kind: 'live'; nonce: string; stamp: string }
   | { kind: 'file'; at: Date; templates: string };
 
-function shell(mode: ShellMode, stateDir: string, list: string): string {
-  const o =
-    mode.kind === 'live'
-      ? {
-          scriptAttr: ` nonce="${mode.nonce}"`,
-          head: '',
-          bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(mode.stamp)}"`,
-          search: `<input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
-  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`,
-          unlinked:
-            '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>',
-          home: HOME_LIVE,
-          templates: '',
-        }
-      : {
-          scriptAttr: '',
-          head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
-          bodyAttrs: '',
-          search: `<span class="muted small" title="뽑은 뒤로는 갱신하지 않아요">${snapshotLabel(mode.at)}에 뽑은 파일</span>`,
-          unlinked: '',
-          home: HOME_FILE,
-          templates: mode.templates,
-        };
-  const scripts = pageScripts(mode.kind === 'live')
-    .map((js) => `<script${o.scriptAttr}>${js}</script>`)
-    .join('\n');
-  return `<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">${o.head}
-<title>컨덕터 결과</title>
-<style>${digestThemeCss()}${STYLE}${THEME_POP_CSS}</style>
-<script${o.scriptAttr}>${THEME_BOOT_JS}</script>
-</head>
-<body${o.bodyAttrs}>
-<header class="top">
+/** 주문 화면을 그릴 자리. 서버 화면은 상세를 열 때 받아 오고 파일은 상세를 전부 싣는다 */
+export type BrowseAppMode = { kind: 'live' } | { kind: 'file'; at: Date; templates: string };
+
+/**
+ * 주문 화면의 머리와 본문. head는 머리 오른쪽 끝에 붙는다. 혼자 뜨는 화면은 테마 선택기를,
+ * 합친 페이지는 탭 링크와 선택기 자리를 넘긴다
+ */
+export function browseAppMarkup(
+  mode: BrowseAppMode,
+  stateDir: string,
+  list: string,
+  head: string,
+): string {
+  const live = mode.kind === 'live';
+  const search = live
+    ? `<input id="q" data-scope="field" data-part="root" type="search" placeholder="요약과 refs 본문 검색 (Enter)" autocomplete="off">
+  <label class="chk"><input id="q-body" type="checkbox" checked> 본문 포함</label>`
+    : `<span class="muted small" title="뽑은 뒤로는 갱신하지 않아요">${snapshotLabel(mode.at)}에 뽑은 파일</span>`;
+  const unlinked = live
+    ? '\n    <a id="unlinked-link" class="unlinked" href="#unlinked">주문 없는 파일</a>'
+    : '';
+  return `<header class="top">
   <strong class="brand">컨덕터 결과</strong>
-  ${o.search}
+  ${search}
   <span class="muted small path" title="상태 저장소">${escapeHtml(stateDir)}</span>
-  ${graphThemePicker()}
+  ${head}
 </header>
 <div class="layout">
   <aside class="side">
@@ -141,11 +125,44 @@ function shell(mode: ShellMode, stateDir: string, list: string): string {
       <input id="f-text" data-scope="field" data-part="root" type="text" placeholder="목록 안에서 거르기" autocomplete="off">
     </div>
     <div id="count" class="muted small"></div>
-    <div id="orders" class="orders" data-mode="state">${list}</div>${o.unlinked}
+    <div id="orders" class="orders" data-mode="state">${list}</div>${unlinked}
   </aside>
-  <main id="main" class="main" tabindex="-1"><p class="muted">${o.home}</p></main>
+  <main id="main" class="main" tabindex="-1"><p class="muted">${live ? HOME_LIVE : HOME_FILE}</p></main>
 </div>
-<div id="blick-templates" hidden>${o.templates}</div>
+<div id="blick-templates" hidden>${mode.kind === 'file' ? mode.templates : ''}</div>`;
+}
+
+function shell(mode: ShellMode, stateDir: string, list: string): string {
+  const o =
+    mode.kind === 'live'
+      ? {
+          scriptAttr: ` nonce="${mode.nonce}"`,
+          head: '',
+          bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(mode.stamp)}"`,
+        }
+      : {
+          scriptAttr: '',
+          head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
+          bodyAttrs: '',
+        };
+  const app: BrowseAppMode =
+    mode.kind === 'live'
+      ? { kind: 'live' }
+      : { kind: 'file', at: mode.at, templates: mode.templates };
+  const scripts = pageScripts(mode.kind === 'live')
+    .map((js) => `<script${o.scriptAttr}>${js}</script>`)
+    .join('\n');
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">${o.head}
+<title>컨덕터 결과</title>
+<style>${digestThemeCss()}${BROWSE_APP_CSS}</style>
+<script${o.scriptAttr}>${THEME_BOOT_JS}</script>
+</head>
+<body${o.bodyAttrs}>
+${browseAppMarkup(app, stateDir, list, graphThemePicker())}
 ${scripts}
 </body>
 </html>`;
@@ -247,6 +264,9 @@ mark { background:var(--hl); color:inherit; }
   .main { padding:16px 16px 60px; }
 }
 `;
+
+/** 주문 화면 CSS. 테마 토큰(digestThemeCss)은 빼 두어 합친 페이지가 한 번만 싣는다 */
+export const BROWSE_APP_CSS = `${STYLE}${THEME_POP_CSS}`;
 
 const STATES = Object.keys(STATE_LABEL) as BlickState[];
 // 칩마다 거르는 행 상태를 FILTERS에서 뽑는다. 손으로 다시 적으면 Blick 필터가 바뀔 때 browse 칩 개수만 어긋난다
@@ -636,7 +656,7 @@ T.showDetail = function (id, refresh) {
     if (!refresh) note('불러오는 중이에요', 'detail-loading');
     // 갱신 스크립트는 이 스크립트 뒤에 돈다. 처음 열 때는 그 스크립트 끝에서 다시 불러 받아 온다
     if (!ready) return;
-    T.loadDetail(id).then(function (r) { if (T.current === id && route.id === id) paint(id, refresh, r); });
+    T.loadDetail(id).then(function (r) { if (r !== 'stale' && T.current === id && route.id === id) paint(id, refresh, r); });
     return;
   }
   paint(id, refresh);
@@ -842,17 +862,17 @@ refilter();
 onRoute();
 })();`;
 
+/** 주문 화면만 쓰는 스크립트. 합친 페이지는 여기에 자기 갱신 스크립트를 붙여 주문 탭에 싣는다 */
+export const BROWSE_APP_SCRIPTS: readonly string[] = [
+  BLICK_LIST_JS,
+  SCRIPT,
+  BLICK_CAMERA_JS,
+  STAGE_CANVAS_JS,
+];
+
 // 파일에는 갱신 스크립트를 싣지 않는다. 물을 서버가 없다
 function pageScripts(live: boolean): readonly string[] {
-  return [
-    BLICK_LIST_JS,
-    SCRIPT,
-    BLICK_CAMERA_JS,
-    STAGE_CANVAS_JS,
-    ORDER_LINK_HOST_JS,
-    ...(live ? [BLICK_LIVE_JS] : []),
-    THEME_SWITCH_JS,
-  ];
+  return [...BROWSE_APP_SCRIPTS, ...(live ? [BLICK_LIVE_JS] : []), THEME_SWITCH_JS];
 }
 const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
 let snapshotCspCache: string | undefined;

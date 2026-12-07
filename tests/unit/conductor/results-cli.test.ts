@@ -8,6 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { MAX_DIR_ENTRIES, MAX_FULL_READ_BYTES } from '#conductor/conductor/results.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +17,9 @@ import {
   conductorResultsListCommand,
   conductorResultsSearchCommand,
   conductorResultsShowCommand,
+  serveBrowse,
 } from '../../../src/cli/commands/conductor-results.js';
+import { dropLegacyPort } from '../../../src/cli/commands/legacy-flags.js';
 import {
   cleanupStateDirs,
   tempStateDir,
@@ -32,8 +35,12 @@ import {
 
 let out: string[] = [];
 let err: string[] = [];
+let prevDb: string | undefined;
 
 beforeEach(() => {
+  // browse는 세션 탭도 같이 그려서 events.db를 읽는다. 이 머신의 db 대신 없는 자리를 보게 한다
+  prevDb = process.env.GESTALT_DB_PATH;
+  process.env.GESTALT_DB_PATH = join('.gestalt-test', `results-cli-${randomUUID()}.db`);
   out = [];
   err = [];
   vi.spyOn(console, 'log').mockImplementation((v: unknown) => void out.push(String(v)));
@@ -45,6 +52,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  if (prevDb === undefined) delete process.env.GESTALT_DB_PATH;
+  else process.env.GESTALT_DB_PATH = prevDb;
   cleanupStateDirs();
   cleanupOutsideDirs();
 });
@@ -395,13 +404,18 @@ describe('browse 인자 검증', () => {
     }
   });
 
-  it('잘못된 --blick-port는 안내하고 exit 1', async () => {
+  it('--blick-port는 떼어 내 값을 안 쓰고 안 쓴다는 한 줄만 남긴다', async () => {
     const { dir } = fixture();
-    for (const blickPort of ['abc', '0', '65536']) {
-      await expect(
-        conductorBrowseCommand({ stateDir: dir, port: '0', blickPort, open: false }),
-      ).rejects.toThrow('exit 1');
-      expect(err.at(-1)).toContain('--blick-port는');
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const opts = dropLegacyPort('browse', { stateDir: dir, port: '0', blickPort: 'abc' });
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('--blick-port는 이제 쓰지 않아요'));
+    stderr.mockRestore();
+    const { server } = await serveBrowse(opts);
+    try {
+      expect(out.at(-1)).toMatch(/^컨덕터 결과 뷰어: http:\/\/127\.0\.0\.1:\d+$/);
+      expect(err).toEqual([]);
+    } finally {
+      await server.close();
     }
   });
 
@@ -425,16 +439,8 @@ describe('browse --out', () => {
     expect(err).toEqual(['--out에는 --port를 쓰지 않아요. 무시하고 파일만 뽑아요.']);
     const html = readFileSync(file, 'utf8');
     expect(html).toContain(`<template data-detail="${A}"`);
-    expect(html).toContain('<body>');
+    expect(html).toContain('<body data-default-tab="o" data-blick-home="#s">');
     expect(snapshotTree(dir)).toEqual(before);
-  });
-
-  it('파일에는 Blick 링크를 싣지 않아서 --blick-port를 무시한다고 알린다', async () => {
-    const { dir } = fixture();
-    const file = join(outsideDir(), 'browse.html');
-    await conductorBrowseCommand({ stateDir: dir, out: file, blickPort: 'abc' });
-    expect(out).toEqual([file]);
-    expect(err).toEqual(['--out에는 --blick-port를 쓰지 않아요. 무시하고 파일만 뽑아요.']);
   });
 
   it('있던 파일 위에 다시 뽑으면 내용을 바꾸고 나만 읽게 둔다', async () => {

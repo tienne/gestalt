@@ -1,65 +1,55 @@
-import { findAvailablePort } from '#core/utils/port-finder.js';
+import {
+  JSON_TYPE,
+  TEXT_TYPE as TEXT,
+  sendLocal as send,
+  sendNoContent,
+} from '#core/utils/local-server.js';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import { snapshotBlick, type BlickBuildOptions, type BlickSnapshot } from './build.js';
 import { buildBlickDetails } from './detail-model.js';
 import { cachedRepoResolver } from './list-model.js';
-import { renderBlickPage } from './page.js';
+import type { BlickList } from './list-model.js';
 import { renderDetail, renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
 import { renderListSection } from '#design-system/ui/blick/render-list.js';
 import { blickDbPath } from './store.js';
 
-const HOST = '127.0.0.1';
-/** 비워 두면 여기서부터 빈 포트를 찾는다. 컨덕터 browse의 실행 카드 링크가 기본으로 이 포트를 가리킨다 */
-export const DEFAULT_BLICK_PORT = 7931;
-
 // 세션이 도는 동안은 db가 거의 매초 바뀐다. 접기는 요청 핸들러 안에서 동기로 돌아서 간격을 둬 이벤트 루프를 덜 막는다
 const DEFAULT_MIN_FOLD_MS = 500;
-const DETAIL_PATH = '/api/detail/';
-const TEXT = 'text/plain; charset=utf-8';
 
-/**
- * 포트가 다른 컨덕터 browse의 링크를 눌러 Blick 첫 화면을 통째로 여는 이동인지 본다. 읽기 전용 페이지라 열기만으로는
- * 아무것도 안 바뀌고 frame-ancestors로 감싸기도 막혀 있다. 목록 갱신과 상세 조각, fetch로 오는 요청은 그대로 막는다.
- * 주소의 해시는 서버에 안 와서 세션 상세로 가는 이동도 경로가 `/` 하나다.
- * 컨덕터 browse 서버에 같은 판정이 있고 루트 tests/unit/conductor/cross-port-navigation.test.ts가 둘을 대조한다
- */
-export function crossPortNavigation(req: IncomingMessage): boolean {
-  return (
-    req.method === 'GET' &&
-    req.url === '/' &&
-    req.headers['sec-fetch-site'] === 'same-site' &&
-    req.headers['sec-fetch-mode'] === 'navigate' &&
-    req.headers['sec-fetch-dest'] === 'document'
-  );
-}
-
-export interface BlickServerOptions extends Omit<BlickBuildOptions, 'dbPath'> {
+export interface BlickSourceOptions extends Omit<BlickBuildOptions, 'dbPath'> {
   dbPath?: string;
-  /** 비우면 7931부터 빈 포트를 찾는다 */
-  port?: number;
   /** 세션을 접는 자리. 테스트가 호출 횟수를 세려고 바꿔 끼운다 */
   snapshot?: (opts: BlickBuildOptions) => BlickSnapshot;
   /** 다시 접기 사이의 최소 간격(ms). 그 안에서는 이전 접기를 돌려준다. 테스트는 0을 넘긴다 */
   minFoldMs?: number;
+  /**
+   * false면 스탬프가 events.db만 본다. 합친 뷰어의 세션 탭이 그렇다. 주문 링크는 다음에 db가 바뀌어 다시 접을 때 따라온다.
+   * 컨덕터가 세션을 띄우면 db에 기록이 쌓여서 링크가 오래 밀리지 않는다
+   */
+  stampLinks?: boolean;
 }
 
-export interface BlickServer {
-  url: string;
-  port: number;
+/** 한 번 접은 세션 화면. 스탬프가 그대로면 다시 접지 않는다 */
+export interface BlickFold {
+  stamp: string;
+  list: BlickList;
+  /** 목록 조각 */
+  listHtml: string;
+  missingDb?: string;
+  /** 갱신 응답 본문. 목록과 세션별 상세 해시만 싣는다 */
+  json: string;
+  /** 세션 ID별 상세 template. 상세 경로가 하나씩 내준다 */
+  details: Map<string, string>;
+}
+
+/** 세션 화면을 접어 들고 있는 자리. 합친 뷰어 서버의 세션 탭이 쓴다 */
+export interface BlickSource {
+  /** 지금 접기. 스탬프가 바뀌었고 간격이 지났으면 다시 접는다. db를 못 읽으면 던진다 */
+  view(): BlickFold;
   /** 지금까지 세션을 다시 접은 횟수 */
   readonly folds: number;
-  close(): Promise<void>;
-}
-
-interface FoldedView {
-  stamp: string;
-  page: string;
-  /** /api/view 응답 본문. 목록과 세션별 상세 해시만 싣는다 */
-  json: string;
-  /** 세션 ID별 상세 template. /api/detail/<id>가 하나씩 내준다 */
-  details: Map<string, string>;
 }
 
 function statKey(path: string, emptyIsMissing = false): string {
@@ -84,9 +74,9 @@ function detailHash(body: string): string {
   return createHash('sha256').update(body, 'utf8').digest('base64url').slice(0, 16);
 }
 
-function fold(snap: BlickSnapshot, stamp: string): FoldedView {
+function fold(snap: BlickSnapshot, stamp: string): BlickFold {
   const missing = snap.missingDb ? { missingDb: snap.missingDb } : {};
-  const list = renderListSection(snap.list, missing);
+  const listHtml = renderListSection(snap.list, missing);
   const details = new Map<string, string>();
   const hashes: Record<string, string> = {};
   for (const d of buildBlickDetails(snap.data, snap.list)) {
@@ -97,38 +87,16 @@ function fold(snap: BlickSnapshot, stamp: string): FoldedView {
   }
   return {
     stamp,
-    page: renderBlickPage(snap.list, {
-      ...missing,
-      liveStamp: stamp,
-      parts: { list, details: '' },
-    }),
-    json: JSON.stringify({ stamp, list, hashes }),
+    list: snap.list,
+    listHtml,
+    ...missing,
+    json: JSON.stringify({ stamp, list: listHtml, hashes }),
     details,
   };
 }
 
-// 이 서버는 상태를 바꾸지 않지만 다른 페이지가 iframe으로 감싸거나 교차 출처로 읽어 가지 못하게 막는다
-const SECURITY_HEADERS: Record<string, string> = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  'Content-Security-Policy': "frame-ancestors 'none'",
-};
-
-function send(
-  res: ServerResponse,
-  status: number,
-  type: string,
-  body: string,
-  extra: Record<string, string> = {},
-): void {
-  res.writeHead(status, { 'Content-Type': type, ...SECURITY_HEADERS, ...extra });
-  res.end(body);
-}
-
-/** 읽기 전용 blick 서버. 127.0.0.1에만 붙고 GET만 받는다 */
-export async function startBlickServer(opts: BlickServerOptions = {}): Promise<BlickServer> {
+/** 세션 화면을 접는 자리를 만든다. 접기는 처음 view()를 부를 때 한다 */
+export function createBlickSource(opts: BlickSourceOptions = {}): BlickSource {
   const dbPath = opts.dbPath ?? blickDbPath();
   const snapshot = opts.snapshot ?? snapshotBlick;
   const minFoldMs = opts.minFoldMs ?? DEFAULT_MIN_FOLD_MS;
@@ -140,12 +108,12 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
     resolveRepo: opts.resolveRepo ?? cachedRepoResolver(),
     ...(opts.orderLinks ? { orderLinks: opts.orderLinks } : {}),
   };
-  const links = opts.orderLinks;
-  let cache: FoldedView | null = null;
+  const links = opts.stampLinks === false ? undefined : opts.orderLinks;
+  let cache: BlickFold | null = null;
   let foldedAt = 0;
   let folds = 0;
 
-  const view = (): FoldedView => {
+  const view = (): BlickFold => {
     // '주문 보기' 링크는 컨덕터 저장소에서 온다. 세션 db가 그대로여도 주문이 생기거나 워커가 뜨면 세션을 다시 접어 목록을 다시 만든다
     const stamp = links ? `${blickStamp(dbPath)}|${links.stamp()}` : blickStamp(dbPath);
     if (cache?.stamp === stamp) return cache;
@@ -159,86 +127,41 @@ export async function startBlickServer(opts: BlickServerOptions = {}): Promise<B
     cache = fold(snap, stamp);
     return cache;
   };
-
-  const handle = (req: IncomingMessage, res: ServerResponse): void => {
-    // 127.0.0.1에만 붙어도 DNS 리바인딩이면 남의 이름으로 여기 닿는다
-    const host = (req.headers.host ?? '').split(':')[0]!.toLowerCase();
-    if (host !== '127.0.0.1' && host !== 'localhost') {
-      return send(res, 403, TEXT, 'Forbidden');
-    }
-    // 주소창으로 열면 none, 화면의 폴링은 same-origin이다. 같은 127.0.0.1의 다른 포트(same-site)는
-    // 컨덕터 browse의 실행 카드 링크로 첫 화면을 여는 이동만 받는다(crossPortNavigation)
-    const site = req.headers['sec-fetch-site'];
-    if (
-      site !== undefined &&
-      site !== 'same-origin' &&
-      site !== 'none' &&
-      !crossPortNavigation(req)
-    ) {
-      return send(res, 403, TEXT, 'Forbidden');
-    }
-    if (req.method !== 'GET') {
-      return send(res, 405, TEXT, 'Method Not Allowed', { Allow: 'GET' });
-    }
-    const url = new URL(req.url ?? '/', `http://${HOST}`);
-    if (url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', view().page);
-    if (url.pathname === '/api/view') {
-      const v = view();
-      if (url.searchParams.get('since') === v.stamp) {
-        res.writeHead(204, SECURITY_HEADERS);
-        res.end();
-        return;
-      }
-      return send(res, 200, 'application/json; charset=utf-8', v.json);
-    }
-    if (url.pathname.startsWith(DETAIL_PATH)) {
-      let id: string;
-      try {
-        id = decodeURIComponent(url.pathname.slice(DETAIL_PATH.length));
-      } catch {
-        return send(res, 404, TEXT, 'Not Found');
-      }
-      const tpl = view().details.get(id);
-      if (tpl === undefined) return send(res, 404, TEXT, 'Not Found');
-      // 조각에는 script를 막는 meta CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
-      return send(res, 200, TEXT, tpl);
-    }
-    return send(res, 404, TEXT, 'Not Found');
-  };
-
-  // 첫 요청을 기다리지 않고 미리 접어 db를 못 읽으면 서버를 띄우기 전에 던진다
-  view();
-
-  const port = opts.port ?? (await findAvailablePort(DEFAULT_BLICK_PORT));
-  const server: Server = createServer((req, res) => {
-    try {
-      handle(req, res);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[blick] request failed: ${msg}\n`);
-      if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
-      else res.end();
-    }
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, HOST, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-  const addr = server.address();
-  const bound = addr && typeof addr === 'object' ? addr.port : port;
   return {
-    url: `http://${HOST}:${bound}/`,
-    port: bound,
+    view,
     get folds() {
       return folds;
     },
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        server.closeAllConnections();
-        server.close((err) => (err ? reject(err) : resolve()));
-      }),
   };
+}
+
+/**
+ * 갱신 경로와 상세 경로에 답한다. 경로가 아니면 아무것도 안 보내고 false다.
+ * 요청 거르기는 부르는 쪽이 먼저 한다
+ */
+export function respondBlick(
+  source: BlickSource,
+  url: URL,
+  paths: { view: string; detail: string },
+  res: ServerResponse,
+): boolean {
+  if (url.pathname === paths.view) {
+    const v = source.view();
+    if (url.searchParams.get('since') === v.stamp) sendNoContent(res);
+    else send(res, 200, JSON_TYPE, v.json);
+    return true;
+  }
+  if (!url.pathname.startsWith(paths.detail)) return false;
+  let id: string;
+  try {
+    id = decodeURIComponent(url.pathname.slice(paths.detail.length));
+  } catch {
+    send(res, 404, TEXT, 'Not Found');
+    return true;
+  }
+  const tpl = source.view().details.get(id);
+  if (tpl === undefined) send(res, 404, TEXT, 'Not Found');
+  // 조각에는 script를 막는 meta CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
+  else send(res, 200, TEXT, tpl);
+  return true;
 }

@@ -187,9 +187,14 @@ export interface LoadOptions {
   bodies?: BodyCache;
 }
 
+/** 저장소가 아직 없어 읽을 게 없을 때. 합친 뷰어는 이걸 고장이 아니라 빈 주문 탭으로 다룬다 */
+export class OrderStoreUnavailableError extends Error {
+  override name = 'OrderStoreUnavailableError';
+}
+
 export function loadResults(opts: LoadOptions): LoadedResults {
   if (!existsSync(opts.stateDir) || !statSync(opts.stateDir).isDirectory()) {
-    throw new Error(`상태 저장소가 없어요: ${opts.stateDir}`);
+    throw new OrderStoreUnavailableError(`상태 저장소가 없어요: ${opts.stateDir}`);
   }
   const eventsPath = join(opts.stateDir, EVENTS_FILE);
   if (
@@ -197,7 +202,7 @@ export function loadResults(opts: LoadOptions): LoadedResults {
     !existsSync(join(opts.stateDir, BASE_FILE)) &&
     listSegments(opts.stateDir).length === 0
   ) {
-    throw new Error(`${eventsPath}가 없어요. 받은 주문이 아직 없어요`);
+    throw new OrderStoreUnavailableError(`${eventsPath}가 없어요. 받은 주문이 아직 없어요`);
   }
   const stateDir = realpathSync(opts.stateDir);
   const snapshot = replayStore(stateDir);

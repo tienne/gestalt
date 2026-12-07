@@ -62,7 +62,10 @@ export interface StageInput extends StageOrderInput {
   children: StageOrderInput[];
   /** 주문 레포의 로컬 경로. repoPaths에 없으면 비어 있다 */
   repoRoot?: string;
-  /** 실행 카드의 세션 링크가 갈 Blick 화면 주소. 비우면 링크 없이 세션 id만 적는다 */
+  /**
+   * 실행 카드의 세션 링크가 갈 세션 탭 주소. 빈 문자열이면 같은 페이지 안의 `#s/<id>`로 걸고
+   * 안 넘기면 링크 없이 세션 id만 적는다
+   */
   blickBase?: string;
 }
 
@@ -201,9 +204,10 @@ function steps(input: StageOrderInput, found: Found): { step: ChainStep; state: 
   });
 }
 
-/** Blick 화면에서 그 세션 상세를 여는 주소. 주소가 잘못됐으면 링크를 달지 않는다 */
+/** 세션 탭에서 그 세션 상세를 여는 주소. 주소가 잘못됐으면 링크를 달지 않는다 */
 function sessionHref(base: string | undefined, sessionId: string): string | undefined {
-  if (!base) return undefined;
+  if (base === undefined) return undefined;
+  if (base === '') return `#s/${encodeURIComponent(sessionId)}`;
   try {
     return new URL(`#s/${encodeURIComponent(sessionId)}`, base).href;
   } catch {

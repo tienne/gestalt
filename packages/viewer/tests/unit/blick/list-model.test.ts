@@ -236,7 +236,7 @@ describe('buildBlickList — 상태 역할', () => {
 });
 
 describe('buildBlickList — 주문 보기 링크', () => {
-  const href = (order: string) => `http://127.0.0.1:7914/#order/${order}`;
+  const href = (order: string) => `#order/${order}`;
   const links = (map: Record<string, string>, asked: string[] = []): OrderLinkSource => ({
     stamp: () => 'links-1',
     resolver: () => (kind, id) => {
