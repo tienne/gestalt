@@ -656,7 +656,7 @@ T.showDetail = function (id, refresh) {
     if (!refresh) note('불러오는 중이에요', 'detail-loading');
     // 갱신 스크립트는 이 스크립트 뒤에 돈다. 처음 열 때는 그 스크립트 끝에서 다시 불러 받아 온다
     if (!ready) return;
-    T.loadDetail(id).then(function (r) { if (T.current === id && route.id === id) paint(id, refresh, r); });
+    T.loadDetail(id).then(function (r) { if (r !== 'stale' && T.current === id && route.id === id) paint(id, refresh, r); });
     return;
   }
   paint(id, refresh);
