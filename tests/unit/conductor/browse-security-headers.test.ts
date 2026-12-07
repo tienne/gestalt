@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EventStore } from '#core/events/store.js';
@@ -57,6 +58,18 @@ async function replies(base: string): Promise<Record<string, Response>> {
   return { notFound, same, forbidden, notAllowed };
 }
 
+/** fetch는 Host 헤더를 못 바꿔서 http.request로 직접 보낸다 */
+function statusWithHost(port: number, path: string, host: string): Promise<number> {
+  return new Promise((done, fail) => {
+    const req = request({ host: '127.0.0.1', port, path, headers: { host } }, (res) => {
+      res.resume();
+      done(res.statusCode ?? 0);
+    });
+    req.on('error', fail);
+    req.end();
+  });
+}
+
 const expected = Object.fromEntries(
   Object.entries(LOCAL_SECURITY_HEADERS).map(([name, value]) => [name.toLowerCase(), value]),
 );
@@ -104,6 +117,43 @@ describe('browse와 합친 뷰어 서버의 보안 헤더', () => {
       expect(r.same!.status, server).toBe(204);
       expect(r.forbidden!.status, server).toBe(403);
       expect(r.notAllowed!.status, server).toBe(405);
+    }
+  });
+
+  it('합친 뷰어는 Host가 127.0.0.1이나 localhost가 아니면 모든 경로에 403을 낸다', async () => {
+    const dbPath = seedSessionDb();
+    const { dir } = seed([{ order: { title: '호스트' } }]);
+    viewer = await startViewerServer({
+      first: 's',
+      sessionAll: true,
+      eventsDb: dbPath,
+      order: { stateDir: dir, minFoldMs: 0 },
+      minFoldMs: 0,
+      port: 0,
+    });
+    const port = viewer.port;
+    const paths = [
+      '/',
+      '/api/session-view',
+      '/api/session-detail/x',
+      '/api/order-view',
+      '/api/order-detail/x',
+      '/api/order-stage/x',
+      '/api/file?id=x',
+      '/api/orders/x/work',
+    ];
+    for (const host of ['evil.example.com', `evil.example.com:${port}`, '10.0.0.5']) {
+      for (const path of paths) {
+        expect(await statusWithHost(port, path, host), `${host} ${path}`).toBe(403);
+      }
+    }
+    for (const host of [`localhost:${port}`, `127.0.0.1:${port}`]) {
+      for (const path of ['/', '/api/session-view', '/api/order-view', '/api/orders']) {
+        expect(await statusWithHost(port, path, host), `${host} ${path}`).toBe(200);
+      }
+      for (const path of ['/api/session-detail/x', '/api/order-detail/x', '/api/order-stage/x']) {
+        expect(await statusWithHost(port, path, host), `${host} ${path}`).toBe(404);
+      }
     }
   });
 
