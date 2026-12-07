@@ -462,17 +462,48 @@ test('Blick을 못 띄우면 결과 뷰어는 Blick 포트 없이 띄우고 이�
   })
 })
 
-test('browse가 Blick 포트 플래그를 모르는 옛 CLI면 플래그 없이 다시 띄운다', async () => {
+// 옛 CLI 판정은 commander의 "unknown option '--blick-port'" 문구에 기대므로 그 문구가 바뀌면 이 테스트가 먼저 깨진다
+test("browse가 commander의 unknown option '--blick-port'로 끝나면 플래그 없이 다시 띄우고 Blick은 끈다", async () => {
   const s = store(STATUS)
   writeFileSync(join(s.dir, 'fake-no-blick-port'), '')
-  await run(s, host(s.dir), async (worker) => {
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
     const out = await worker.request('viewer.open')
     assert.equal(out.ok, true)
+    assert.equal(h.data().storage['blickViewer'], undefined, '옛 browse에는 Blick 링크가 없어 Blick을 끄고 기록을 지운다')
     const browse = browseCalls(s)
     assert.equal(browse.length, 2)
     assert.deepEqual(browse[1]!.args, ['conductor', 'browse', '--no-open', `--state-dir=${s.dir}`])
     assert.equal((await worker.request('viewer.open')).ok, true)
     assert.equal(browseCalls(s).length, 2)
+    assert.equal(blickCalls(s).length, 1, '옛 CLI로 판정한 뒤에는 Blick을 다시 띄우지 않는다')
+  })
+})
+
+test('떠 있던 Blick이 끝나고 다시 못 띄우면 앞서 뜬 포트를 유지해 결과 뷰어를 다시 띄우지 않는다', async () => {
+  const s = store(STATUS)
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    assert.equal((await worker.request('viewer.open')).ok, true)
+    const blick = h.data().storage['blickViewer'] as { pid: number }
+    writeFileSync(join(s.dir, 'fake-blick-fail'), 'listen EADDRINUSE 127.0.0.1:7931\n')
+    process.kill(blick.pid)
+    await until(() => h.data().storage['blickViewer'] === undefined)
+    assert.equal((await worker.request('viewer.open')).ok, true)
+    assert.ok(worker.logs.some((l) => /Blick을 못 띄웠어요/.test(l)))
+    assert.equal(browseCalls(s).length, 1, 'Blick 실패만으로 멀쩡한 결과 뷰어를 다시 띄우지 않는다')
+  })
+})
+
+test('Blick이 늦게 뜨면 기다리지 않고 결과 뷰어부터 띄우고 실패로 치지 않는다', async () => {
+  const s = store(STATUS)
+  writeFileSync(join(s.dir, 'fake-blick-slow'), '')
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    assert.equal((await worker.request('viewer.open')).ok, true)
+    assert.deepEqual(browseCalls(s)[0]!.args, ['conductor', 'browse', '--no-open', `--state-dir=${s.dir}`])
+    assert.ok(!worker.logs.some((l) => /Blick을 못 띄웠어요/.test(l)))
+    await until(() => h.data().storage['blickViewer'] !== undefined, 10_000)
   })
 })
 

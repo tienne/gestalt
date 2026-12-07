@@ -50,6 +50,8 @@ const VIEWER_KEY = 'resultsViewer'
 const BLICK_KEY = 'blickViewer'
 /** Blick을 못 띄웠으면 이만큼은 다시 띄우지 않는다. 결과 뷰어를 부를 때마다 실패를 기다리지 않게 한다 */
 const BLICK_RETRY_MS = 60_000
+// Blick이 늦게 뜨면 결과 뷰어를 이만큼만 기다리게 하고 Blick은 계속 띄운다
+const BLICK_WAIT_MS = 3_000
 const DEBOUNCE_MS = 300
 /** 쓰기가 300ms보다 촘촘히 이어져도 이만큼 지나면 한 번은 다시 읽는다 */
 const DEBOUNCE_MAX_MS = 2000
@@ -165,6 +167,8 @@ class Conductor {
   /** browse가 `--blick-port`를 모르는 옛 CLI(0.176.0 전)면 플래그 없이 부른다 */
   private blickPortUnsupported = false
   private blickFailedAt = 0
+  /** Blick이 마지막으로 뜬 포트. 다시 띄우다 실패해도 이 포트를 넘겨 멀쩡한 결과 뷰어를 다시 띄우지 않는다 */
+  private lastBlickPort: number | null = null
   private statusPoll: ReturnType<typeof setTimeout> | null = null
   // stageSource는 아래에서 만들어서 부를 때 읽는다. 폰 페이지와 터미널 상세가 뷰어 묻기를 같이 쓴다
   private readonly mobile = new MobileServer(
@@ -731,7 +735,7 @@ class Conductor {
     // 저장소를 모르는 채로 띄우면 status가 돌아온 뒤 key가 바뀌어 멀쩡한 뷰어를 끄고 다시 띄운다
     if (!stateDir) throw new Error('컨덕터 저장소를 아직 몰라요. 잠시 뒤 다시 눌러 주세요')
     // Blick이 실제로 뜬 포트를 링크에 넣는다. 포트가 바뀌면 key가 달라져 browse도 다시 띄운다
-    const blickPort = this.blickPortUnsupported ? null : await this.blickPort(cfg, cwd, stateDir)
+    const blickPort = this.blickPortUnsupported ? null : ((await this.blickPort(cfg, cwd, stateDir)) ?? this.lastBlickPort)
     const key = JSON.stringify([cfg.command, stateDir, blickPort])
     const args = ['conductor', 'browse', '--no-open', ...(blickPort ? [`--blick-port=${blickPort}`] : []), ...this.dirArgs(cfg)]
     try {
@@ -739,7 +743,10 @@ class Conductor {
     } catch (e) {
       if (!blickPort || !/unknown option '--blick-port/.test(message(e))) throw e
       this.blickPortUnsupported = true
-      this.orca.log('옛 gestalt라 결과 뷰어에 Blick 포트를 넘기지 않아요')
+      this.lastBlickPort = null
+      // 옛 browse에는 Blick 링크가 없어서 띄워 둔 Blick은 쓸 데가 없다
+      await this.blick.release()
+      this.orca.log('옛 gestalt라 결과 뷰어에 Blick 포트를 넘기지 않고 Blick은 꺼요')
       return this.ensureViewer(cfg)
     }
   }
@@ -749,15 +756,25 @@ class Conductor {
     if (Date.now() - this.blickFailedAt < BLICK_RETRY_MS) return null
     // Blick은 --state-dir을 안 받아서 '주문 보기' 링크가 볼 저장소를 환경변수로 넘긴다
     const env = { GESTALT_CONDUCTOR_STATE_DIR: stateDir }
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const url = await this.blick.ensure(JSON.stringify([cfg.command, stateDir]), this.launcher(cfg.command, cwd, ['blick', '--all'], env))
+      const pending = this.blick.ensure(JSON.stringify([cfg.command, stateDir]), this.launcher(cfg.command, cwd, ['blick', '--all'], env))
+      const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), BLICK_WAIT_MS)
+      })
+      const url = await Promise.race([pending, late])
+      // 아직 뜨는 중이면 실패로 치지 않는다. 다음에 부를 때 뜬 포트를 받는다
+      if (url === null) return null
       this.blickFailedAt = 0
-      return portOf(url)
+      this.lastBlickPort = portOf(url)
+      return this.lastBlickPort
     } catch (e) {
       if (this.stopped) throw e
       this.blickFailedAt = Date.now()
       this.orca.log(`Blick을 못 띄웠어요. '실행 세션 보기' 링크는 기본 포트로 둬요: ${message(e)}`)
       return null
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -781,6 +798,7 @@ class Conductor {
     this.monitorUnsupported = false
     this.blickPortUnsupported = false
     this.blickFailedAt = 0
+    this.lastBlickPort = null
     return this.refresh()
   }
 
