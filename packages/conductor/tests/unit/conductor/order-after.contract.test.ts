@@ -1,0 +1,158 @@
+import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inboxDirOf, tick, writeReport, type EngineDeps } from '#conductor/conductor/engine.js';
+import { intakeOrder } from '#conductor/conductor/intake.js';
+import type { Launcher, LaunchSpec } from '#conductor/conductor/launcher.js';
+import { cancelOrder } from '#conductor/conductor/ownership.js';
+import type { ConductorConfig } from '#conductor/conductor/scheduler.js';
+import type { ConductorStore } from '#conductor/conductor/store.js';
+import { cleanupStateDirs, clockedStore, noShip, tempStateDir } from './fixtures.js';
+
+/**
+ * `order add --after`로 넣은 주문 시리즈를 접수부터 tick으로 돌린다.
+ * 뒤 주문은 앞 주문이 머지되거나 done이 될 때까지 워커를 안 받는다. 앞 주문이 머지 없이 끝나면 같이 취소된다
+ */
+
+beforeEach(() => vi.stubEnv('GESTALT_HOME', resolve(tempStateDir())));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  cleanupStateDirs();
+});
+
+const config: ConductorConfig = {
+  workerLimits: { lookup: 2, review: 2, work: 4 },
+  pollIntervalSec: 60,
+  maxResumeAttempts: 3,
+  staleAfterSec: 900,
+  rateLimitEscalateAfterSec: 21600,
+  waitingEscalateAfterSec: 21600,
+  deployWaitMaxSec: 86400,
+  orcaReleaseRetryMaxSec: 7200,
+  defaultScope: 'approval',
+  resultMaxChars: 2000,
+  accounts: {},
+  repoPaths: {},
+  defaultAgent: 'claude',
+  repoAgents: {},
+  humanOwnedPollSec: 900,
+  humanOwnedParkAfterSec: 86400,
+};
+
+function setup() {
+  const { store, advance } = clockedStore();
+  const started: LaunchSpec[] = [];
+  const launcher: Launcher = {
+    kind: 'git-worktree',
+    start: async (spec) => {
+      started.push(spec);
+      return { handle: `h-${spec.worker.id}` };
+    },
+    send: async () => undefined,
+    release: async () => undefined,
+  };
+  const d: EngineDeps = {
+    readShip: noShip,
+    config,
+    launchers: { 'git-worktree': launcher },
+    orcaAvailable: false,
+    env: {},
+    prState: { state: async () => ({ state: 'OPEN' }) },
+  };
+  // 시계를 돌려 createdAt이 겹치지 않게 한다. 대기열은 먼저 들어온 순서로 돈다
+  const add = (title: string, after?: string[]) => {
+    advance(1000);
+    const out = intakeOrder(
+      store,
+      {
+        source: 'spoken',
+        repo: 'acme/app',
+        title,
+        skillChain: ['solve', 'ship'],
+        ...(after ? { after } : {}),
+      },
+      config,
+      { trusted: true },
+    );
+    if (!('order' in out)) throw new Error('주문이 없어요');
+    return out.order.id;
+  };
+  return { store, d, started, add };
+}
+
+async function launchedBy(store: ConductorStore, d: EngineDeps): Promise<string[]> {
+  return (await tick(store, d, { force: true })).launched.map((l) => l.orderId);
+}
+
+describe('--after 주문 시리즈', () => {
+  it('앞 주문이 머지되기 전에는 뒤 주문에 워커를 안 붙이고 머지되면 다음 tick에 띄운다', async () => {
+    const { store, d, started, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    const third = add('PR 3', [second]);
+
+    expect(await launchedBy(store, d)).toEqual([first]);
+    expect(await launchedBy(store, d)).toEqual([]);
+    expect(store.order(second)!.workerId).toBeUndefined();
+
+    // 사람이 앞 PR을 머지하면 merged가 되고 배포 신호를 기다려도 뒤 주문은 풀린다
+    store.updateOrder(first, {
+      status: 'merged',
+      mergedAt: store.timestamp(),
+      prRef: 'acme/app#255',
+    });
+    expect(await launchedBy(store, d)).toEqual([second]);
+    expect(store.order(third)!.status).toBe('queued');
+
+    const prompt = started.find((s) => s.order.id === second)!.prompt;
+    expect(prompt).toContain(`- ${first}: PR 1 (PR acme/app#255)`);
+  });
+
+  it('앞 주문이 실패로 끝나면 다음 tick이 뒤 주문을 줄줄이 취소한다', async () => {
+    const { store, d, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    const third = add('PR 3', [second]);
+    expect(await launchedBy(store, d)).toEqual([first]);
+
+    writeReport(
+      inboxDirOf(store, d),
+      {
+        workerId: store.order(first)!.workerId!,
+        status: 'failed',
+        summary: '테스트가 깨졌어요',
+        refs: [],
+      },
+      config.resultMaxChars,
+    );
+    await tick(store, d, { force: true });
+    expect(store.order(first)!.status).toBe('failed');
+    const report = await tick(store, d, { force: true });
+
+    expect(report.launched).toEqual([]);
+    expect([second, third].map((id) => store.order(id)!.status)).toEqual([
+      'cancelled',
+      'cancelled',
+    ]);
+    expect(store.order(second)!.cancelReason).toBe(
+      `앞 주문(${first})이 머지 없이 failed로 끝나서 같이 취소`,
+    );
+    expect(store.order(third)!.cancelReason).toBe(
+      `앞 주문(${second})이 머지 없이 cancelled로 끝나서 같이 취소`,
+    );
+  });
+
+  it('앞 주문을 손으로 취소하면 다음 tick이 뒤 주문도 취소한다', async () => {
+    const { store, d, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    expect(await launchedBy(store, d)).toEqual([first]);
+
+    await cancelOrder(store, first, d.launchers, '방향을 바꿀게요');
+    const report = await tick(store, d, { force: true });
+
+    expect(store.order(second)!.status).toBe('cancelled');
+    expect(report.warnings).toContain(
+      `${second}: 앞 주문(${first})이 머지 없이 cancelled로 끝나서 --after로 기다리던 이 주문도 취소했어요`,
+    );
+  });
+});
