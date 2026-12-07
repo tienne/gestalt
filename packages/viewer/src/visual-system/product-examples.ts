@@ -12,7 +12,7 @@ import {
 import { esc } from '#design-system/visual/render.js';
 
 /**
- * 제품 렌더러로 그린 예제. Video Digest 도식 11종은 render-blocks.ts의 diagramParts를,
+ * 제품 렌더러로 그린 예제. Video Digest 도식 16종은 render-blocks.ts의 diagramParts를,
  * Lens 위젯 11종은 render-widgets.ts의 widgetHtml을 그대로 부른다. 문서 사이트에서 보는 그림이 제품과 같은 코드에서 나온다.
  * 예제 값은 스키마로 한 번 통과시켜 제품이 받지 않는 모양이 문서에 실리지 않게 한다.
  */
@@ -207,6 +207,39 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { label: 'code-graph', value: 9162 },
           { label: 'peer', value: 10998 },
           { label: 'local-pr', value: 3045 },
+        ],
+      },
+      {
+        kind: 'sankey',
+        caption: 'main 커밋의 종류별 scope(2026년 11월)',
+        unit: '개',
+        nodes: [
+          { label: 'feat' },
+          { label: 'fix' },
+          { label: 'docs' },
+          { label: 'test' },
+          { label: 'architecture' },
+          { label: 'conductor' },
+          { label: 'orca-plugin' },
+          { label: '그 밖' },
+        ],
+        links: [
+          { from: 0, to: 4, value: 32 },
+          { from: 0, to: 5, value: 78 },
+          { from: 0, to: 6, value: 36 },
+          { from: 0, to: 7, value: 85 },
+          { from: 1, to: 4, value: 20 },
+          { from: 1, to: 5, value: 163 },
+          { from: 1, to: 6, value: 38 },
+          { from: 1, to: 7, value: 170 },
+          { from: 2, to: 4, value: 45 },
+          { from: 2, to: 5, value: 186 },
+          { from: 2, to: 6, value: 17 },
+          { from: 2, to: 7, value: 210 },
+          { from: 3, to: 4, value: 12 },
+          { from: 3, to: 5, value: 110 },
+          { from: 3, to: 6, value: 14 },
+          { from: 3, to: 7, value: 75 },
         ],
       },
     ] as const

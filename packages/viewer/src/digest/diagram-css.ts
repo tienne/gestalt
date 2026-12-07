@@ -80,6 +80,13 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.dg-svg .dg-tgroup rect', 'fill:none;stroke:var(--dg-c);stroke-width:1.5'],
   ['.dg-svg .dg-tgroup text', 'font-weight:590'],
   ['.dg-svg .dg-tvalue', 'fill:var(--muted);font-size:12px'],
+  ['.dg-svg path.dg-ribbon', 'fill:var(--dg-c);fill-opacity:.35;stroke:none'],
+  ['.dg-svg .dg-snode rect', 'fill:var(--dg-c);stroke:none'],
+  ['.dg-svg .dg-snode.dg-sink rect', 'fill:var(--muted)'],
+  [
+    '.dg-svg .dg-snode text',
+    'paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round',
+  ],
 ];
 
 export function diagramCss(scope = ''): string {
@@ -92,7 +99,7 @@ export function diagramCss(scope = ''): string {
 }
 
 const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
-.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label{opacity:0}
+.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-ribbon{opacity:0}
 .armed .dg-svg path.dg-line{stroke-dasharray:1;stroke-dashoffset:1}
 .armed .dg-svg .dg-picked rect{fill:var(--bg);stroke:var(--line);stroke-width:1}
 .armed .dg-svg .dg-picked text{font-weight:400}
@@ -111,6 +118,7 @@ const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
 .armed.play .dg-svg .dg-picked rect{animation:dg-pick .4s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + 1.4s)}
 .armed.play .dg-svg .dg-check{animation:dg-fade .3s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + 1.4s)}
 .armed.play .dg-svg .dg-dim{animation:dg-dim .4s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + 1.4s)}
+.armed.play .dg-ribbon{animation:dg-fade .5s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s))}
 @keyframes dg-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes dg-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @keyframes dg-fade{from{opacity:0}to{opacity:1}}
@@ -120,7 +128,7 @@ const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
 @keyframes dg-scan{0%{opacity:0;transform:translateX(0)}10%,90%{opacity:.7}100%{opacity:0;transform:translateX(var(--w,0px))}}
 @keyframes dg-pick{from{fill:var(--bg);stroke:var(--line);stroke-width:1}to{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3}}
 @keyframes dg-dim{from{opacity:1}to{opacity:.5}}
-@media (prefers-reduced-motion:reduce),print{.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-focus{opacity:1!important;animation:none!important}.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}.armed .dg-svg .dg-picked text{font-weight:590}.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}.armed .dg-svg path.dg-line{stroke-dasharray:none;animation:none!important}.armed>.conclusion strong{background-size:100% 42%;animation:none!important}}`;
+@media (prefers-reduced-motion:reduce),print{.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-ribbon,.armed .dg-focus{opacity:1!important;animation:none!important}.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}.armed .dg-svg .dg-picked text{font-weight:590}.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}.armed .dg-svg path.dg-line{stroke-dasharray:none;animation:none!important}.armed>.conclusion strong{background-size:100% 42%;animation:none!important}}`;
 
 /**
  * 도식 진입 모션. 스크립트가 카드에 .armed를 붙이면 시작 상태로 숨기고 .play가 붙을 때 차례로 띄운다.

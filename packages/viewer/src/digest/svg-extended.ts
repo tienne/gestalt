@@ -459,3 +459,138 @@ export function treemapSvg(
     ariaLabel,
   );
 }
+
+export interface SankeyLink {
+  from: number;
+  to: number;
+  value: number;
+}
+
+/**
+ * 노드마다 열 번호를 준다. 들어오는 흐름이 없는 노드에서 가장 긴 경로의 길이이고 나가는 흐름이 없는 노드는 마지막 열로 민다.
+ * lint가 순환과 없는 노드를 막지만 들어와도 멈추도록 노드 수만큼만 돈다
+ */
+export function sankeyColumns(count: number, links: SankeyLink[]): number[] {
+  const ok = links.filter((l) => l.from !== l.to && l.from < count && l.to < count);
+  const col = Array.from({ length: count }, () => 0);
+  for (let round = 0; round < count; round++) {
+    let moved = false;
+    for (const l of ok) {
+      if (col[l.to]! < col[l.from]! + 1) {
+        col[l.to] = col[l.from]! + 1;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  const last = Math.max(0, ...col);
+  return col.map((c, n) =>
+    ok.some((l) => l.from === n) || !ok.some((l) => l.to === n) ? c : last,
+  );
+}
+
+/** 노드 양. 들어온 합과 나간 합 중 큰 쪽이다 */
+export const sankeyNodeValue = (n: number, links: SankeyLink[]): number => {
+  const sum = (pick: (l: SankeyLink) => boolean) =>
+    links.filter(pick).reduce((a, l) => a + l.value, 0);
+  return Math.max(
+    sum((l) => l.to === n),
+    sum((l) => l.from === n),
+  );
+};
+
+const SK_H = 280;
+const SK_BAR = 12;
+const SK_GAP = 14;
+const SK_LABEL_MAX = 120;
+const SK_COL_MIN = 220;
+const SK_MIN_H = 3;
+
+/**
+ * 생키. 노드를 열로 세우고 흐름 양을 띠 두께로 잇는다. 띠 색은 출발 노드의 계열색이다.
+ * 첫 열 이름은 막대 왼쪽에, 나머지는 오른쪽에 써서 양 끝 이름이 띠와 안 겹친다.
+ * 가운데 열 이름은 띠 위에 놓이므로 바탕색 테두리를 두른다
+ */
+export function sankeySvg(
+  nodes: DiagramNode[],
+  links: SankeyLink[],
+  unit: string | undefined,
+  opts: SvgOptions = {},
+  ariaLabel = '생키',
+): string {
+  const cols = sankeyColumns(nodes.length, links);
+  const last = Math.max(0, ...cols);
+  const value = nodes.map((_, n) => sankeyNodeValue(n, links));
+  const byCol = Array.from({ length: last + 1 }, (_, c) =>
+    nodes.flatMap((_, n) => (cols[n] === c ? [n] : [])),
+  );
+  const k = Math.min(
+    ...byCol
+      .filter((ns) => ns.length)
+      .map(
+        (ns) =>
+          (SK_H - (ns.length - 1) * SK_GAP) /
+          Math.max(
+            1,
+            ns.reduce((a, n) => a + value[n]!, 0),
+          ),
+      ),
+  );
+  const h = value.map((v) => Math.max(SK_MIN_H, v * k));
+  const widthOf = (c: number) =>
+    Math.max(0, ...(byCol[c] ?? []).map((n) => plainWidth(nodes[n]!.label, SK_LABEL_MAX)));
+  const leftOf = (n: number) => cols[n] === 0 && last > 0;
+  const leftW = last > 0 ? widthOf(0) + 6 : 0;
+  const midW = Math.max(0, ...byCol.slice(1, last).map((_, c) => widthOf(c + 1)));
+  const colGap = Math.max(SK_COL_MIN, midW + PAD_X * 3);
+  const xOf = (c: number) => MARGIN + leftW + c * colGap;
+  const y: number[] = Array.from({ length: nodes.length }, () => 0);
+  for (const ns of byCol) {
+    const total = ns.reduce((a, n) => a + h[n]!, 0) + (ns.length - 1) * SK_GAP;
+    let at = MARGIN + (SK_H - total) / 2;
+    for (const n of ns) {
+      y[n] = at;
+      at += h[n]! + SK_GAP;
+    }
+  }
+  const outAt = [...y];
+  const inAt = [...y];
+  const order = links
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => l.from !== l.to && l.from < nodes.length && l.to < nodes.length)
+    .sort((a, b) => y[a.l.from]! - y[b.l.from]! || y[a.l.to]! - y[b.l.to]!);
+  const ribbons: string[] = [];
+  for (const { l } of order) {
+    const t = l.value * k;
+    const x0 = xOf(cols[l.from]!) + SK_BAR;
+    const x1 = xOf(cols[l.to]!);
+    const y0 = outAt[l.from]!;
+    const y1 = inAt[l.to]!;
+    outAt[l.from] = y0 + t;
+    inAt[l.to] = y1 + t;
+    const mx = (x0 + x1) / 2;
+    const tip = `${nodes[l.from]!.label} → ${nodes[l.to]!.label}: ${treemapValueText(l.value, unit)}`;
+    ribbons.push(
+      `<path class="dg-ribbon dg-s${(l.from % SERIES_COUNT) + 1}" d="M${f(x0)} ${f(y0)}C${f(mx)} ${f(y0)} ${f(mx)} ${f(y1)} ${f(x1)} ${f(y1)}V${f(y1 + t)}C${f(mx)} ${f(y1 + t)} ${f(mx)} ${f(y0 + t)} ${f(x0)} ${f(y0 + t)}Z"><title>${escapeXml(tip)}</title></path>`,
+    );
+  }
+  const bars = nodes.map((n, i) => {
+    const x = xOf(cols[i]!);
+    const note = treemapValueText(value[i]!, unit);
+    const link = linkAttrs(n, opts, note);
+    const sec = link || ` role="img" aria-label="${escapeXml(`${n.label}, ${note}`)}"`;
+    // 도착만 하는 노드는 띠를 안 내보내므로 계열색을 주지 않는다. 같은 색이면 출발 노드로 읽힌다
+    const sink = !links.some((l) => l.from === i);
+    const tone = sink ? 'dg-sink' : `dg-s${(i % SERIES_COUNT) + 1}`;
+    const cls = ['dg-node', 'dg-snode', tone, link ? 'dg-cite' : ''];
+    const end = leftOf(i);
+    const fit = fitLabel(n.label, SK_LABEL_MAX);
+    const tx = end ? x - 6 : x + SK_BAR + 6;
+    return `<g class="${cls.filter(Boolean).join(' ')}"${sec}><title>${escapeXml(`${n.label}, ${note}`)}</title><rect x="${f(x)}" y="${f(y[i]!)}" width="${SK_BAR}" height="${f(h[i]!)}" rx="2"/><text x="${f(tx)}" y="${f(y[i]! + h[i]! / 2)}" text-anchor="${end ? 'end' : 'start'}" dominant-baseline="central">${escapeXml(fit.text)}</text></g>`;
+  });
+  const width = Math.ceil(xOf(last) + SK_BAR + 6 + widthOf(last) + MARGIN);
+  const height = Math.ceil(SK_H + MARGIN * 2);
+  return wrapSvg('sankey', width, height, ribbons.join('') + bars.join(''), ariaLabel, [
+    `--n:${nodes.length}`,
+  ]);
+}

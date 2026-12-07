@@ -59,6 +59,7 @@ const DIAGRAM_FOR: [string, string][] = Object.entries({
   gantt: 'gantt',
   fishbone: 'fishbone',
   treemap: 'treemap',
+  sankey: 'sankey',
 });
 DIAGRAM_FOR.splice(1, 0, ['flow', 'flowBranch']);
 
@@ -568,7 +569,7 @@ function build(): Example[] {
         slots: [
           { label: 'Presentation', value: '템플릿 10종' },
           { label: 'Lens', value: '위젯 11종' },
-          { label: 'Video Digest', value: '도식 11종' },
+          { label: 'Video Digest', value: '도식 16종' },
         ],
         source: GS,
       }),

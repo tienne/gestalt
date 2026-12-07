@@ -10,6 +10,7 @@ import { citeTranscript, type SlideContext } from './slides.js';
 import type { DigestIssue } from './lint.js';
 import { boldPattern, keywordPattern, type Cite, type Diagram, type Transcript } from './schema.js';
 import { statValueFits } from './svg.js';
+import { sankeyColumns } from './svg-extended.js';
 import type { DigestTemplate } from './templates.js';
 
 /**
@@ -174,6 +175,9 @@ export function* walkDiagram(
         yield node(it, ip);
         for (const [j, c] of (it.children ?? []).entries()) yield node(c, `${ip}.children.${j}`);
       }
+      return;
+    case 'sankey':
+      for (const [k, n] of d.nodes.entries()) yield node(n, `${prefix}.nodes.${k}`);
       return;
     default: {
       const never: never = d;
@@ -499,6 +503,7 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
   if (d.kind === 'swimlane') checkSwimlane(d, dp, issues);
   if (d.kind === 'gantt') checkGantt(d, dp, issues);
   if (d.kind === 'treemap') checkTreemap(d, dp, issues);
+  if (d.kind === 'sankey') checkSankey(d, dp, issues);
   if (d.kind === 'fishbone' && d.causes.every((c) => c.items.length === 0)) {
     issues.push({
       path: `${dp}.causes`,
@@ -506,6 +511,75 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
       code: 'DIAGRAM_FISHBONE_BARE',
       message:
         '피시본 원인 뼈에 세부 원인(items)이 하나도 없다. 원인 이름만 늘어놓을 거면 hub나 compare가 더 맞는다',
+    });
+  }
+}
+
+/** 생키 열 수 상한. 열이 이보다 많으면 띠가 길게 늘어져 어느 노드에서 왔는지 안 읽힌다 */
+export const DIAGRAM_SANKEY_MAX_COLUMNS = 4;
+
+function checkSankey(
+  d: Extract<Diagram, { kind: 'sankey' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  const n = d.nodes.length;
+  const bad = new Set<number>();
+  for (const [k, l] of d.links.entries()) {
+    const lp = `${dp}.links.${k}`;
+    const field = l.from >= n ? 'from' : l.to >= n ? 'to' : l.from === l.to ? 'to' : undefined;
+    if (!field) continue;
+    bad.add(k);
+    issues.push({
+      path: `${lp}.${field}`,
+      severity: 'error',
+      code: 'DIAGRAM_SANKEY_NODE',
+      message:
+        l.from === l.to
+          ? `흐름이 같은 노드(${l.from}번)로 돌아온다. from과 to는 다른 노드다`
+          : `없는 노드 ${l[field]}번을 가리킨다. nodes가 ${n}개라 0~${n - 1}만 쓴다`,
+    });
+  }
+  const links = d.links.filter((_, k) => !bad.has(k));
+  // 들어오는 흐름이 없는 노드부터 지워 나가서 끝까지 남는 노드가 있으면 순환이다
+  const indeg = d.nodes.map((_, i) => links.filter((l) => l.to === i).length);
+  const queue = indeg.flatMap((v, i) => (v === 0 ? [i] : []));
+  let seen = 0;
+  while (queue.length) {
+    const i = queue.shift()!;
+    seen += 1;
+    for (const l of links) {
+      if (l.from === i && --indeg[l.to]! === 0) queue.push(l.to);
+    }
+  }
+  if (seen < n) {
+    const loop = indeg.flatMap((v, i) => (v > 0 ? [d.nodes[i]!.label] : []));
+    issues.push({
+      path: `${dp}.links`,
+      severity: 'error',
+      code: 'DIAGRAM_SANKEY_CYCLE',
+      message: `흐름이 돌아서 제자리로 온다(${loop.join(', ')}). 생키는 한 방향 흐름만 그린다. 되돌아오는 흐름은 cycle 도식으로 옮긴다`,
+    });
+    return;
+  }
+  const orphans = d.nodes.flatMap((_, i) =>
+    links.some((l) => l.from === i || l.to === i) ? [] : [i],
+  );
+  if (orphans.length) {
+    issues.push({
+      path: `${dp}.nodes.${orphans[0]!}`,
+      severity: 'warning',
+      code: 'DIAGRAM_SANKEY_ORPHAN',
+      message: `흐름이 하나도 안 닿는 노드가 있다(${orphans.map((i) => d.nodes[i]!.label).join(', ')}). 빼거나 흐름을 잇는다`,
+    });
+  }
+  const cols = Math.max(0, ...sankeyColumns(n, links)) + 1;
+  if (cols > DIAGRAM_SANKEY_MAX_COLUMNS) {
+    issues.push({
+      path: `${dp}.links`,
+      severity: 'warning',
+      code: 'DIAGRAM_SANKEY_DEEP',
+      message: `생키가 ${cols}열이다. ${DIAGRAM_SANKEY_MAX_COLUMNS}열까지 써야 띠가 읽힌다. 중간 단계를 합치거나 flow로 나눈다`,
     });
   }
 }

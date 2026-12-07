@@ -386,6 +386,22 @@ export const CATALOG: CatalogItem[] = [
     origins: [DIGEST_EXTENDED('fishbone')],
   }),
   item({
+    id: 'sankey',
+    category: 'flow-structure',
+    name: '생키',
+    purpose: '출발에서 도착으로 넘어가는 양을 띠 두께로 보여 어디로 얼마나 빠지는지 보인다',
+    data: ['node', 'relation', 'value', 'unit', 'source'],
+    notation: [
+      '띠 두께는 원문 값에 비례',
+      '띠 색은 출발 노드 계열색',
+      '도착만 하는 노드는 중립색',
+      '왼쪽에서 오른쪽 한 방향',
+    ],
+    motions: ['motion-enter'],
+    colorRoles: [...BASE, ...SERIES],
+    origins: [DIGEST_EXTENDED('sankey')],
+  }),
+  item({
     id: 'hub',
     category: 'flow-structure',
     name: '허브',

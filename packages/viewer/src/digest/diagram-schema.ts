@@ -61,6 +61,7 @@ export const DIAGRAM_KINDS = [
   'gantt',
   'fishbone',
   'treemap',
+  'sankey',
 ] as const;
 
 /**
@@ -193,6 +194,26 @@ export const diagramSchema = z.discriminatedUnion('kind', [
       )
       .min(2)
       .max(8),
+  }),
+  /**
+   * links의 from과 to는 nodes 자리 번호이고 value는 흐름 양이다. 띠 두께가 value에 비례한다.
+   * 없는 노드와 순환은 lint가 DIAGRAM_SANKEY_NODE, DIAGRAM_SANKEY_CYCLE로 막는다
+   */
+  z.object({
+    kind: z.literal('sankey'),
+    caption: diagramCaption,
+    unit: z.string().trim().min(1).max(12).optional(),
+    nodes: z.array(diagramNodeSchema).min(2).max(12),
+    links: z
+      .array(
+        z.object({
+          from: z.number().int().min(0).max(11),
+          to: z.number().int().min(0).max(11),
+          value: z.number().positive(),
+        }),
+      )
+      .min(1)
+      .max(20),
   }),
 ]);
 

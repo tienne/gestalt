@@ -28,6 +28,7 @@ import {
   ganttBusy,
   ganttRange,
   ganttSvg,
+  sankeySvg,
   swimlaneSvg,
   treemapSvg,
   treemapValue,
@@ -123,6 +124,7 @@ export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {
   gantt: '간트',
   fishbone: '피시본',
   treemap: '트리맵',
+  sankey: '생키',
 };
 
 const BEFORE = '전';
@@ -181,6 +183,18 @@ const treemapOutline = (d: Extract<Diagram, { kind: 'treemap' }>): MindmapNode[]
     label: tag(it.label, treemapValue(it)),
     cite: it.cite,
     children: it.children?.map((c) => ({ label: tag(c.label, c.value), cite: c.cite })),
+  }));
+};
+
+type Sankey = Extract<Diagram, { kind: 'sankey' }>;
+
+/** 흐름 한 줄. 띠 두께 대신 양을 글자로 읽게 한다. lint가 없는 노드를 막지만 들어오면 번호로 남긴다 */
+const sankeyRows = (d: Sankey) => {
+  const name = (n: number) => d.nodes[n]?.label ?? `${n + 1}번 노드`;
+  return d.links.map((l) => ({
+    from: name(l.from),
+    to: name(l.to),
+    value: treemapValueText(l.value, d.unit),
   }));
 };
 
@@ -342,6 +356,13 @@ export function diagramParts(
         svg: treemapSvg(d.items, d.unit, opts, aria),
         outline: `<ul>${treemapOutline(d).map(li).join('')}</ul>`,
       };
+    case 'sankey':
+      return {
+        svg: sankeySvg(d.nodes, d.links, d.unit, opts, aria),
+        outline: `<ul>${sankeyRows(d)
+          .map((r) => `<li>${ctx.escape(`${r.from} → ${r.to}`)} <b>${ctx.escape(r.value)}</b></li>`)
+          .join('')}</ul>`,
+      };
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -444,6 +465,16 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
       return [...head, ...outlineMd(fishboneOutline(d), ctx), ''];
     case 'treemap':
       return [...head, ...treemapOutline(d).flatMap((n) => outlineMd(n, ctx)), ''];
+    case 'sankey':
+      return [
+        ...head,
+        '| 출발 | 도착 | 양 |',
+        '| --- | --- | --- |',
+        ...sankeyRows(d).map(
+          (r) => `| ${mdInline(r.from)} | ${mdInline(r.to)} | ${mdInline(r.value)} |`,
+        ),
+        '',
+      ];
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
