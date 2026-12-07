@@ -41,7 +41,7 @@ export type ViewerDeps = {
   log?: (line: string) => void
 }
 
-export class ResultsViewer {
+export class ManagedViewer {
   private cur: Running | null = null
   private starting: { key: string; url: Promise<string> } | null = null
   /** 띄우는 사이 설정이 바뀌어 다른 key로 다시 불렸으면 먼저 띄우던 쪽이 결과를 버린다 */
@@ -102,7 +102,7 @@ export class ResultsViewer {
 
   /**
    * 지난 워커가 남긴 뷰어가 같은 설정으로 떠 있고 응답하면 이어받는다.
-   * 설정이 바뀐 뒤의 기록이어도 그 주소가 결과 뷰어로 응답하면 이 플러그인이 남긴 뷰어라 끈다.
+   * 설정이 바뀐 뒤의 기록이어도 그 주소가 이 종류의 뷰어로 응답하면 이 플러그인이 남긴 뷰어라 끈다.
    * 응답이 없으면 pid가 다른 프로그램에 다시 쓰였을 수 있어서 끄지 않고 기록만 지운다
    */
   private async adopt(key: string, gen: number): Promise<string | null> {
@@ -113,8 +113,10 @@ export class ResultsViewer {
       this.deps.log?.(`남은 ${this.label} 기록을 못 읽었어요: ${errorText(e)}`)
     }
     if (!rec || this.stopped || gen !== this.generation) return null
-    const viewer = pidAlive(rec.pid) && (await this.isViewer(rec.url))
     const pid = rec.pid
+    const alive = pidAlive(pid)
+    // 바쁜 순간에 응답이 늦었을 수 있어서 한 번 더 본다
+    const viewer = alive && ((await this.isViewer(rec.url)) || (await this.isViewer(rec.url)))
     // 응답을 보는 사이 워커가 멈췄으면 이어받을 뻔한 뷰어를 맡을 워커가 없어서 끈다
     if (this.stopped) {
       if (viewer) killPid(pid)
@@ -137,6 +139,7 @@ export class ResultsViewer {
       return rec.url
     }
     if (viewer) killPid(pid)
+    else if (alive) this.deps.log?.(`남은 ${this.label} 기록의 pid ${pid}는 살아 있는데 응답이 없어 끄지 않고 기록만 지워요`)
     await this.forget(pid)
     return null
   }
@@ -172,6 +175,18 @@ export class ResultsViewer {
     } catch (e) {
       this.deps.log?.(`${this.label} 기록을 못 남겼어요: ${errorText(e)}`)
     }
+  }
+
+  /** 뷰어를 끄되 stop()과 달리 나중에 다시 띄울 수 있게 둔다 */
+  async release(): Promise<void> {
+    this.generation++
+    this.starting = null
+    const cur = this.cur
+    this.cur = null
+    if (!cur) return
+    const pid = cur.pid()
+    await cur.stop()
+    await this.forget(pid)
   }
 
   /** 워커가 내려갈 때 뷰어를 같이 끈다 */

@@ -11,7 +11,7 @@ import { LiveMemo } from './live-memo'
 import { MobileServer } from './mobile-server'
 import { isClosed } from './model'
 import { fingerprint, parseStageOrders, STAGE_ORDERS_ERROR, StageSync } from './stage-sync'
-import { portOf, probeBlick, ResultsViewer, type LaunchViewer, type ViewerRecord } from './viewer'
+import { portOf, probeBlick, ManagedViewer, type LaunchViewer, type ViewerRecord } from './viewer'
 import type {
   AgentState,
   BotOwnerView,
@@ -678,7 +678,7 @@ class Conductor {
     this.retry = null
   }
 
-  private readonly viewer = new ResultsViewer({
+  private readonly viewer = new ManagedViewer({
     load: () => this.orca.storage.get(VIEWER_KEY),
     save: (rec: ViewerRecord | null) =>
       rec ? this.orca.storage.set(VIEWER_KEY, rec) : this.orca.storage.delete(VIEWER_KEY).then(() => undefined),
@@ -686,7 +686,7 @@ class Conductor {
   })
 
   /** execute 카드의 '실행 세션 보기' 링크가 가는 Blick. 결과 뷰어와 함께 띄우고 함께 끈다 */
-  private readonly blick = new ResultsViewer({
+  private readonly blick = new ManagedViewer({
     load: () => this.orca.storage.get(BLICK_KEY),
     save: (rec: ViewerRecord | null) =>
       rec ? this.orca.storage.set(BLICK_KEY, rec) : this.orca.storage.delete(BLICK_KEY).then(() => undefined),
