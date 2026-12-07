@@ -207,7 +207,7 @@ describe('--after 주문 시리즈', () => {
     const report = await tick(store, d, { force: true });
 
     const chained = (prev: string) =>
-      `사람이 ${first}를 머지했으면 ${prev}를 다시 넣은 뒤 받은 새 id를 --after에 걸어 이 주문을 다시 넣어 주세요`;
+      `사람이 ${first}를 머지했으면 먼저 ${prev}를 다시 넣어 주세요. 그때 받은 새 id를 --after에 걸어 이 주문을 넣으면 됩니다`;
     expect(report.warnings).toContain(
       `${third}: 앞 주문(${second})이 머지 없이 cancelled로 끝나서 --after로 기다리던 이 주문도 취소했어요. ${chained(second)}`,
     );

@@ -1033,7 +1033,8 @@ async function applyReport(
  * 더 걸리는 게 없을 때까지 돈다. 한 바퀴마다 queued 주문이 하나 이상 줄어서 반드시 끝난다
  */
 function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
-  // parked 앞 주문 때문에 이번 tick에 취소한 --after 주문 id → 그 parked 주문 id. 줄줄이 취소된 뒤 주문에도 안내를 잇는다
+  // parked 앞 주문 때문에 이번 tick에 취소한 --after 주문 id → 그 parked 주문 id. 줄줄이 취소된 뒤 주문에도 안내를 잇는다.
+  // 계획 쪽 사유로 먼저 취소된 주문은 여기 넣지 않아서 그 뒤 주문에는 parked 안내를 잇지 않는다
   const parkedRoot = new Map<string, string>();
   for (;;) {
     const plan = strandedPlanOrders(store);
@@ -1047,7 +1048,8 @@ function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
       // 계획 주문이면서 --after도 건 주문은 위에서 먼저 취소됐을 수 있다
       if (store.order(order.id)?.status !== 'queued') continue;
       const root = hint ? prevId : prevId && parkedRoot.get(prevId);
-      const requeue = hint ?? (root && prevId ? parkedRequeueHint(root, prevId) : undefined);
+      const requeue =
+        hint ?? (root && prevId ? parkedRequeueHint(root, { cancelledPrevId: prevId }) : undefined);
       if (root) parkedRoot.set(order.id, root);
       const tail = requeue ? `. ${requeue}` : '';
       store.updateOrder(order.id, {

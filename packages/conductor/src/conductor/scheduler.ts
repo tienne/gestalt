@@ -81,18 +81,29 @@ export interface StrandedOrder {
   reason: string;
   /** 경고 끝에 붙이는 안내. 사람이 손써서 다시 넣을 수 있을 때만 있다 */
   hint?: string;
-  /** `--after` 주문에서 취소를 부른 앞 주문 id. 연쇄 취소 안내가 parked 주문까지 거슬러 올라갈 때 쓴다 */
+  /**
+   * `--after` 주문에서 취소를 부른 앞 주문 id. 연쇄 취소된 주문의 안내에 parked 주문 id를 넣으려고 앞 주문을 따라갈 때 쓴다.
+   * 그 안내에서 먼저 다시 넣을 앞 주문으로도 찍힌다
+   */
   prevId?: string;
 }
 
 /**
- * parked 앞 주문 때문에 취소한 주문을 다시 넣는 안내. 바로 뒤 주문은 --after 없이 넣는다.
- * 그 뒤로 줄줄이 취소된 주문은 다시 넣은 앞 주문의 새 id에 --after를 걸어야 순서가 안 깨진다
+ * parked 앞 주문 때문에 취소한 주문을 다시 넣는 안내. 바로 뒤 주문은 mark-merged 뒤 parked 주문을 뺀 나머지
+ * 앞 주문만 --after에 걸어 다시 넣는다. 나머지가 없으면 --after 없이 넣는다. 그 뒤로 줄줄이 취소된 주문은
+ * 바로 앞 주문을 먼저 다시 넣고 받은 새 id에 --after를 걸어야 순서가 안 깨진다
  */
-export function parkedRequeueHint(parkedId: string, cancelledPrevId?: string): string {
-  return cancelledPrevId
-    ? `사람이 ${parkedId}를 머지했으면 ${cancelledPrevId}를 다시 넣은 뒤 받은 새 id를 --after에 걸어 이 주문을 다시 넣어 주세요`
-    : `사람이 ${parkedId}를 머지했으면 order mark-merged ${parkedId} 뒤 --after 없이 다시 넣어 주세요`;
+export function parkedRequeueHint(
+  parkedId: string,
+  next: { cancelledPrevId: string } | { remaining: readonly string[] } = { remaining: [] },
+): string {
+  if ('cancelledPrevId' in next) {
+    return `사람이 ${parkedId}를 머지했으면 먼저 ${next.cancelledPrevId}를 다시 넣어 주세요. 그때 받은 새 id를 --after에 걸어 이 주문을 넣으면 됩니다`;
+  }
+  const rest = next.remaining.length
+    ? `남은 앞 주문 ${next.remaining.join(', ')}만 --after에 걸어`
+    : '--after 없이';
+  return `사람이 ${parkedId}를 머지했으면 order mark-merged ${parkedId} 뒤 ${rest} 다시 넣어 주세요`;
 }
 
 /**
@@ -134,7 +145,10 @@ function strandedReason(
  * 다시는 풀릴 수 없는 `--after` 주문. 앞 주문이 머지 없이 끝났거나(failed, cancelled, parked) 저장소에서
  * 빠졌으면 tick이 취소로 정리한다. failed와 cancelled는 다시 사는 경로가 없다(재개는 running만 queued로
  * 되돌린다). parked는 사람이 머지한 뒤 order mark-merged로 풀릴 수 있지만 tick이 그 PR을 더 지켜보지 않는다.
- * 기다리게 두면 mark-merged를 잊는 순간 뒤 주문이 queued로 남는다. 그래서 취소하고 경고로 다시 넣는 길을 알린다.
+ * 기다리게 두면 mark-merged를 잊는 순간 뒤 주문이 queued로 남는다. 그래서 취소하고 경고와 취소 이유에 다시 넣는 길을 남긴다.
+ * 그 안내는 앞 주문 가운데 parked 하나만 걸렸을 때 붙인다. failed나 cancelled로 끝났거나 저장소에 없는 앞 주문이 같이
+ * 있으면 mark-merged로도 안 풀려서 그 주문을 이유로 적고 안내를 뺀다. parked가 둘 이상이어도 mark-merged를 한 번씩
+ * 해야 해서 안내를 뺀다.
  * 앞 주문이 실패로 escalated가 되면 사람에게 묻는 중이라 끝난 게 아니어서 기다린다. 워커가 살아 있는 주문은
  * strandedPlanOrders와 같은 이유로 넣지 않는다
  */
@@ -144,25 +158,32 @@ export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
     if (!order.after?.length) continue;
     const worker = order.workerId ? store.worker(order.workerId) : undefined;
     if (worker && (worker.status === 'running' || worker.status === 'starting')) continue;
-    for (const id of order.after) {
-      const prev = store.order(id);
-      const reason = !prev
-        ? `앞 주문(${id})이 저장소에 없어서`
-        : !afterSatisfied(prev) && TERMINAL_ORDER_STATUSES.has(prev.status)
-          ? `앞 주문(${id})이 머지 없이 ${prev.status}로 끝나서`
-          : undefined;
-      if (reason) {
-        out.push({
-          order,
-          reason,
-          prevId: id,
-          ...(prev?.status === 'parked' ? { hint: parkedRequeueHint(id) } : {}),
-        });
-        break;
-      }
-    }
+    const stranded = strandedAfterReason(store, order.after);
+    if (stranded) out.push({ order, ...stranded });
   }
   return out;
+}
+
+function strandedAfterReason(
+  store: ConductorStore,
+  after: readonly string[],
+): Omit<StrandedOrder, 'order'> | undefined {
+  const parked: string[] = [];
+  const pending: string[] = [];
+  for (const id of after) {
+    const prev = store.order(id);
+    if (!prev) return { reason: `앞 주문(${id})이 저장소에 없어서`, prevId: id };
+    if (afterSatisfied(prev)) continue;
+    if (!TERMINAL_ORDER_STATUSES.has(prev.status)) pending.push(id);
+    else if (prev.status === 'parked') parked.push(id);
+    else return { reason: `앞 주문(${id})이 머지 없이 ${prev.status}로 끝나서`, prevId: id };
+  }
+  const first = parked[0];
+  if (first === undefined) return undefined;
+  const reason = `앞 주문(${first})이 머지 없이 parked로 끝나서`;
+  return parked.length === 1
+    ? { reason, prevId: first, hint: parkedRequeueHint(first, { remaining: pending }) }
+    : { reason, prevId: first };
 }
 
 /** 쪼갠 부모 id별 계획 자식. 부모를 만날 때마다 주문 전체를 다시 훑지 않게 한 번에 묶는다 */

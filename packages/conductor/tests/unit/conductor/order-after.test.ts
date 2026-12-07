@@ -93,6 +93,32 @@ describe('strandedAfterOrders', () => {
     expect(strandedAfterOrders(chain({ status: 'failed' }))[0]!.hint).toBeUndefined();
   });
 
+  it('parked 말고 아직 안 끝난 앞 주문이 남았으면 그것만 --after에 걸라고 안내한다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    s.addOrder(order({ id: 'ord-p', status: 'parked' }));
+    s.addOrder(order({ id: 'ord-r', status: 'running' }));
+    s.addOrder(order({ id: 'ord-b', after: ['ord-p', 'ord-r'] }));
+    const [x] = strandedAfterOrders(s);
+    expect(x).toMatchObject({
+      prevId: 'ord-p',
+      hint: '사람이 ord-p를 머지했으면 order mark-merged ord-p 뒤 남은 앞 주문 ord-r만 --after에 걸어 다시 넣어 주세요',
+    });
+    expect(x!.hint).not.toContain('--after 없이');
+  });
+
+  it('mark-merged로 안 풀리는 앞 주문이 같이 걸렸으면 그 주문을 이유로 적고 안내를 뺀다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    s.addOrder(order({ id: 'ord-p', status: 'parked' }));
+    s.addOrder(order({ id: 'ord-f', status: 'failed' }));
+    s.addOrder(order({ id: 'ord-b', after: ['ord-p', 'ord-f'] }));
+    const [x] = strandedAfterOrders(s);
+    expect(x).toMatchObject({
+      prevId: 'ord-f',
+      reason: '앞 주문(ord-f)이 머지 없이 failed로 끝나서',
+    });
+    expect(x!.hint).toBeUndefined();
+  });
+
   it('앞 주문이 저장소에 없으면 고른다', () => {
     const s = ConductorStore.open(tempStateDir());
     s.addOrder(order({ id: 'ord-b', after: ['ord-gone'] }));
