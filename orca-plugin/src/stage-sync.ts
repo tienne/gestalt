@@ -1,4 +1,4 @@
-// 터미널 상세의 단계 캔버스를 결과 뷰어(`gestalt conductor browse`)에서 받아 오는 자리.
+// 터미널 상세의 단계 캔버스를 뷰어(`gestalt conductor browse`가 띄우는 합친 서버)의 주문 경로에서 받아 오는 자리.
 // 워커가 이미 띄워 둔 뷰어에 127.0.0.1로만 GET을 보낸다. 바깥 네트워크와 gh는 안 부르고 뷰어도 로컬 파일만 읽는다.
 // 프레임은 레포 코드를 못 불러 같은 자료를 다시 모을 수 없고 CLI를 1초마다 띄우면 프로세스 비용이 커서 이 길을 골랐다.
 // 갱신은 browse 화면과 같다. 스탬프가 같으면 뷰어가 204를 주고 바뀌었으면 상세 해시 표를 받아 해시가 바뀐 주문만 다시 받는다
@@ -26,6 +26,11 @@ export type StageSyncDeps = {
   get?: HttpGet
   now?: () => number
 }
+
+/** 합친 서버의 주문 경로. 세션 탭 경로와 갈라져 있다 */
+export const ORDER_PATHS = { view: '/api/order-view', stage: '/api/order-stage/' } as const
+/** 합친 서버 전 CLI의 경로. 지금 서버도 같은 응답으로 답하지만 새 경로에 404가 날 때만 쓴다 */
+export const LEGACY_ORDER_PATHS = { view: '/api/view', stage: '/api/stage/' } as const
 
 /** 바깥 텍스트를 받는 자리라 크기를 막는다. 상세 하나가 이보다 크면 뷰어가 이상한 것이다. 글자 수가 아니라 바이트로 센다 */
 export const STAGE_MAX_BODY = 4 * 1024 * 1024
@@ -164,6 +169,8 @@ export class StageSync {
   private checkedAt = Number.NEGATIVE_INFINITY
   private checking: Promise<void> | null = null
   private baseUrl: string | null = null
+  /** 지금 뷰어가 새 주문 경로를 모르는 옛 CLI인지. 뷰어를 다시 받으면 새 경로부터 다시 묻는다 */
+  private paths: typeof ORDER_PATHS | typeof LEGACY_ORDER_PATHS = ORDER_PATHS
   /** 뷰어를 다시 띄우지 않고 기다리는 중이면 그 시작 시각과 그때 오류 */
   private held: { from: number; error: string } | null = null
   /** 누가 단계를 한 번이라도 물었는지. 묻기 전에는 해시 표만 보려고 뷰어를 띄우지 않는다 */
@@ -240,7 +247,11 @@ export class StageSync {
     let r: HttpReply
     try {
       const since = this.stamp ? `?since=${encodeURIComponent(this.stamp)}` : ''
-      r = await this.http(base.url, `/api/view${since}`)
+      r = await this.http(base.url, `${this.paths.view}${since}`)
+      if (r.status === 404 && this.paths === ORDER_PATHS) {
+        this.paths = LEGACY_ORDER_PATHS
+        r = await this.http(base.url, `${this.paths.view}${since}`)
+      }
     } catch (e) {
       return this.lose(base.fresh, `결과 뷰어에 못 닿았어요. ${errorText(e)}`)
     }
@@ -263,6 +274,7 @@ export class StageSync {
    */
   private lose(fresh: boolean, error: string): void {
     this.baseUrl = null
+    this.paths = ORDER_PATHS
     this.stamp = null
     this.viewError = error
     if (fresh) this.held = { from: this.now(), error }
@@ -320,7 +332,7 @@ export class StageSync {
     if (!base) return failed('결과 뷰어 주소를 몰라요.')
     let result: StageResult
     try {
-      const r = await this.http(base, `/api/stage/${encodeURIComponent(id)}`)
+      const r = await this.http(base, `${this.paths.stage}${encodeURIComponent(id)}`)
       if (r.status === 404) result = failed(NOT_KNOWN)
       else if (r.status !== 200) throw new Error(`뷰어가 ${r.status}로 답했어요`)
       else {

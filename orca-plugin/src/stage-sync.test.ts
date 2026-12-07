@@ -19,7 +19,7 @@ import {
 const BASE = 'http://127.0.0.1:7914'
 const canvas = (width: number): StageCanvas => ({ cards: [], edges: [], width, height: 50 })
 
-/** browse 서버 흉내. /api/view는 스탬프가 같으면 204, /api/stage/:id는 모르는 주문이면 404다 */
+/** browse 서버 흉내. /api/order-view는 스탬프가 같으면 204, /api/order-stage/:id는 모르는 주문이면 404다 */
 function fakeViewer() {
   const calls: string[] = []
   const state = {
@@ -32,12 +32,12 @@ function fakeViewer() {
     assert.equal(base, BASE)
     calls.push(path)
     if (state.down) throw new Error('연결이 거부됐어요')
-    if (path.startsWith('/api/view')) {
+    if (path.startsWith('/api/order-view')) {
       const since = /[?&]since=([^&]+)/.exec(path)?.[1]
       if (since !== undefined && decodeURIComponent(since) === state.stamp) return { status: 204, body: '' }
       return { status: 200, body: JSON.stringify({ stamp: state.stamp, list: '', hashes: state.hashes }) }
     }
-    const id = decodeURIComponent(path.slice('/api/stage/'.length))
+    const id = decodeURIComponent(path.slice('/api/order-stage/'.length))
     if (!Object.hasOwn(state.canvases, id)) return { status: 404, body: '' }
     return { status: 200, body: JSON.stringify({ hash: state.hashes[id], canvas: state.canvases[id] }) }
   }
@@ -64,7 +64,7 @@ test('처음엔 해시 표를 받고 프레임이 든 해시와 다른 주문만
   const out = await sync.stages({ a: null, b: 'h2' })
   assert.deepEqual(Object.keys(out), ['a'])
   assert.deepEqual(out['a'], { hash: 'h1', canvas: canvas(1) })
-  assert.deepEqual(v.calls, ['/api/view', '/api/stage/a', '/api/stage/b'])
+  assert.deepEqual(v.calls, ['/api/order-view', '/api/order-stage/a', '/api/order-stage/b'])
 })
 
 test('1초 안에 다시 물으면 뷰어에 안 묻고 같은 해시면 빈 결과를 준다', async () => {
@@ -83,7 +83,7 @@ test('스탬프가 같으면 204를 받고 받아 둔 캔버스를 다시 쓴다
   v.calls.length = 0
   const out = await sync.stages({ a: null })
   assert.deepEqual(out['a'], { hash: 'h1', canvas: canvas(1) })
-  assert.deepEqual(v.calls, ['/api/view?since=s1'])
+  assert.deepEqual(v.calls, ['/api/order-view?since=s1'])
 })
 
 test('스탬프가 바뀌면 해시가 바뀐 주문만 다시 받는다', async () => {
@@ -96,14 +96,14 @@ test('스탬프가 바뀌면 해시가 바뀐 주문만 다시 받는다', async
   v.calls.length = 0
   const out = await sync.stages({ a: 'h1', b: 'h2' })
   assert.deepEqual(out, { a: { hash: 'h1b', canvas: canvas(9) } })
-  assert.deepEqual(v.calls, ['/api/view?since=s1', '/api/stage/a'])
+  assert.deepEqual(v.calls, ['/api/order-view?since=s1', '/api/order-stage/a'])
 })
 
 test('겹친 호출은 뷰어에 한 번만 묻는다', async () => {
   const { v, sync } = setup()
   const [x, y] = await Promise.all([sync.stages({ a: null }), sync.stages({ a: null })])
   assert.deepEqual(x, y)
-  assert.deepEqual(v.calls, ['/api/view', '/api/stage/a'])
+  assert.deepEqual(v.calls, ['/api/order-view', '/api/order-stage/a'])
 })
 
 test('뷰어가 모르는 주문은 모름으로 돌려주고 단계를 묻지 않는다', async () => {
@@ -111,7 +111,7 @@ test('뷰어가 모르는 주문은 모름으로 돌려주고 단계를 묻지 �
   const out = await sync.stages({ zz: null })
   assert.ok(out['zz'] && 'error' in out['zz'])
   assert.match(out['zz'].error, /아직 몰라요/)
-  assert.deepEqual(v.calls, ['/api/view'])
+  assert.deepEqual(v.calls, ['/api/order-view'])
 })
 
 test('해시 표에 있어도 상세가 404면 모름이다', async () => {
@@ -164,7 +164,7 @@ test('뷰어가 내려가면 스탬프를 버리고 주소부터 다시 받는�
   clock.t = STAGE_MIN_GAP_MS * 2
   await sync.stages({ a: 'h1' })
   assert.equal(bases(), 2)
-  assert.equal(v.calls[0], '/api/view')
+  assert.equal(v.calls[0], '/api/order-view')
 })
 
 test('stage.sync 입력은 꼴이 하나라도 어긋나면 그 이유와 함께 받지 않는다', () => {
@@ -203,7 +203,7 @@ test('stage.sync 입력은 꼴이 하나라도 어긋나면 그 이유와 함께
 
 test('127.0.0.1 뷰어 주소가 아니면 묻지 않는다', async () => {
   for (const base of ['http://localhost:7914', 'http://10.0.0.1:7914', 'https://127.0.0.1:7914', 'http://127.0.0.1:7914/x', 'http://127.0.0.1']) {
-    await assert.rejects(httpGet(base, '/api/view'), /뷰어 주소 꼴이 아니에요/)
+    await assert.rejects(httpGet(base, '/api/order-view'), /뷰어 주소 꼴이 아니에요/)
   }
 })
 
@@ -225,7 +225,7 @@ test('단계를 물은 뒤에는 상세를 받지 않고 해시 표만 보고 �
   clock.t = STAGE_MIN_GAP_MS
   v.calls.length = 0
   const hashes = await sync.currentHashes(['a', 'b', 'zz'])
-  assert.deepEqual(v.calls, ['/api/view?since=s1'])
+  assert.deepEqual(v.calls, ['/api/order-view?since=s1'])
   assert.equal(hashes['a'], first['a']!.hash)
   assert.equal(hashes['b'], 'h2')
   const unknown = await sync.stages({ zz: null })
@@ -283,7 +283,7 @@ test('뷰어 응답 꼴이 어긋나면 연결 오류와 문구를 가르고 스
         bases++
         return BASE
       },
-      get: async (base, path) => (broken && path.startsWith('/api/view') ? reply : v.get(base, path)),
+      get: async (base, path) => (broken && path.startsWith('/api/order-view') ? reply : v.get(base, path)),
       now: () => clock.t
     })
     await sync.stages({ a: null })
@@ -298,7 +298,7 @@ test('뷰어 응답 꼴이 어긋나면 연결 오류와 문구를 가르고 스
     clock.t = STAGE_MIN_GAP_MS * 2
     await sync.stages({ a: 'h1' })
     assert.equal(bases, 2)
-    assert.equal(v.calls[0], '/api/view', '스탬프를 버렸으니 since 없이 묻는다')
+    assert.equal(v.calls[0], '/api/order-view', '스탬프를 버렸으니 since 없이 묻는다')
   }
 })
 
@@ -306,7 +306,7 @@ test('404나 오류가 난 단계는 표가 그대로인 동안 잠시 다시 �
   const { v, clock, sync } = setup()
   v.state.hashes = { a: 'h1', gone: 'hx' }
   await sync.stages({ gone: null })
-  const stageCalls = () => v.calls.filter((c) => c === '/api/stage/gone').length
+  const stageCalls = () => v.calls.filter((c) => c === '/api/order-stage/gone').length
   assert.equal(stageCalls(), 1)
   clock.t = STAGE_MIN_GAP_MS
   await sync.stages({ gone: null })
@@ -324,12 +324,12 @@ test('404나 오류가 난 단계는 표가 그대로인 동안 잠시 다시 �
 test('받는 사이 상세가 바뀌어 해시가 어긋나도 1초마다 다시 받지 않고 새 표가 오면 그대로 쓴다', async () => {
   const v = fakeViewer()
   const clock = { t: 0 }
-  const stageCalls = () => v.calls.filter((c) => c === '/api/stage/a').length
+  const stageCalls = () => v.calls.filter((c) => c === '/api/order-stage/a').length
   const sync = new StageSync({
     base: async () => BASE,
     get: async (base, path) => {
       const r = await v.get(base, path)
-      return path === '/api/stage/a' ? { status: 200, body: JSON.stringify({ hash: 'h9', canvas: canvas(9) }) } : r
+      return path === '/api/order-stage/a' ? { status: 200, body: JSON.stringify({ hash: 'h9', canvas: canvas(9) }) } : r
     },
     now: () => clock.t
   })
@@ -357,7 +357,7 @@ test('받아 둔 단계는 상한을 넘으면 가장 오래 안 쓴 것부터 �
   v.calls.length = 0
   await sync.stages({ [ids[ids.length - 1]!]: null })
   await sync.stages({ o0: null })
-  assert.deepEqual(v.calls, ['/api/view?since=s1', '/api/stage/o0'])
+  assert.deepEqual(v.calls, ['/api/order-view?since=s1', '/api/order-stage/o0'])
 })
 
 test('표에 없는 상태나 종류, CI, 리뷰 판정이 든 캔버스는 그리지 않고 오류로 돌려준다', async () => {
@@ -424,7 +424,7 @@ test('뷰어가 시한보다 짧은 간격으로 조금씩 흘려 보내도 전�
   const addr = server.address()
   try {
     const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`
-    await assert.rejects(httpGet(base, '/api/view', 150), /제때 답하지 않았어요/)
+    await assert.rejects(httpGet(base, '/api/order-view', 150), /제때 답하지 않았어요/)
   } finally {
     clearInterval(drip)
     server.closeAllConnections?.()
@@ -437,7 +437,7 @@ test('뷰어 응답은 글자 수가 아니라 바이트로 4MiB를 넘으면 �
   const big = '가'.repeat(Math.floor(STAGE_MAX_BODY / 3) + 1)
   assert.ok(big.length < STAGE_MAX_BODY)
   await serve(big, async (base) => {
-    await assert.rejects(httpGet(base, '/api/view'), /너무 커요/)
+    await assert.rejects(httpGet(base, '/api/order-view'), /너무 커요/)
   })
 })
 
@@ -445,8 +445,46 @@ test('조각 경계가 한글 가운데를 지나도 응답 글자가 그대로 
   // 받는 쪽 조각은 64KiB 단위라 3바이트 글자가 조각 사이에 걸친다
   const text = '가나다'.repeat(100_000)
   await serve(text, async (base) => {
-    const r = await httpGet(base, '/api/view')
+    const r = await httpGet(base, '/api/order-view')
     assert.equal(r.status, 200)
     assert.equal(r.body, text)
   })
+})
+
+test('새 주문 경로에 404를 주는 옛 뷰어면 옛 경로로 묻고 뷰어를 다시 받으면 새 경로부터 묻는다', async () => {
+  const calls: string[] = []
+  let broken = false
+  const clock = { t: 0 }
+  const sync = new StageSync({
+    base: async () => BASE,
+    get: async (_base, path) => {
+      calls.push(path)
+      if (path.startsWith('/api/order-')) return { status: 404, body: '' }
+      if (path.startsWith('/api/view')) {
+        if (broken) return { status: 500, body: '' }
+        if (path.includes('since=s1')) return { status: 204, body: '' }
+        return { status: 200, body: JSON.stringify({ stamp: 's1', list: '', hashes: { a: 'h1' } }) }
+      }
+      return { status: 200, body: JSON.stringify({ hash: 'h1', canvas: canvas(1) }) }
+    },
+    now: () => clock.t
+  })
+  const out = await sync.stages({ a: null })
+  assert.deepEqual(out['a'], { hash: 'h1', canvas: canvas(1) })
+  assert.deepEqual(calls, ['/api/order-view', '/api/view', '/api/stage/a'])
+
+  clock.t += STAGE_MIN_GAP_MS
+  calls.length = 0
+  await sync.stages({ a: 'h1' })
+  assert.deepEqual(calls, ['/api/view?since=s1'], '한 번 옛 뷰어로 본 뒤로는 옛 경로만 묻는다')
+
+  // 응답을 못 읽어 주소를 버리면 다음 뷰어는 새 CLI일 수 있어서 새 경로부터 다시 묻는다
+  broken = true
+  clock.t += STAGE_MIN_GAP_MS
+  await sync.stages({ a: 'h1' })
+  broken = false
+  clock.t += STAGE_MIN_GAP_MS
+  calls.length = 0
+  await sync.stages({ a: 'h1' })
+  assert.equal(calls[0], '/api/order-view')
 })
