@@ -97,7 +97,14 @@ import {
   type ShipReader,
 } from './resume.js';
 import type { ConductorConfig } from './scheduler.js';
-import { planSlots, strandedPlanOrders } from './scheduler.js';
+import {
+  parkedRequeueHint,
+  planSlots,
+  strandedAfterOrders,
+  strandedAfterReason,
+  strandedPlanOrders,
+  type StrandedOrder,
+} from './scheduler.js';
 import { mapClasses, orderWorkClass, WORK_CLASSES, type WorkClass } from './work-class.js';
 import { publishApprovedSlack, type SlackClient } from './slack.js';
 import { splitOrderEndGates, supersedeGates, sweepOrderEndGates } from './order-end-gates.js';
@@ -111,7 +118,12 @@ import {
 } from './store.js';
 import { recordSuccessfulTick } from './successful-tick.js';
 import { CLEANUP_FAILED, CLEANUP_ORDER_STATUSES } from './worker-completion.js';
-import { DEPLOY_APPROVED_STEP, PLAN_CHILD_FAILED, PLAN_CHILD_MAX_RETRIES } from './types.js';
+import {
+  DEPLOY_APPROVED_STEP,
+  pendingAfterIds,
+  PLAN_CHILD_FAILED,
+  PLAN_CHILD_MAX_RETRIES,
+} from './types.js';
 import type {
   Gate,
   GateDeliveryOutcome,
@@ -514,7 +526,7 @@ async function runTick(
     }
   });
   await step(report, () => deliverPendingDecisions(store, deps, report));
-  await step(report, async () => cancelStrandedPlanOrders(store, report));
+  await step(report, async () => cancelStrandedOrders(store, report));
   await step(report, () => launchQueued(store, deps, report));
   // 사람이 넘겨받은 주문의 PR을 확인만 하고 바뀐 게 없으면 prCheckedAt 기록만 남는다. 이건 idle 판정에서 뺀다
   let prCheckEvents = 0;
@@ -1024,19 +1036,68 @@ async function applyReport(
 }
 
 /**
- * 영영 못 뜨는 queued 계획 주문을 취소한다. 하나를 취소하면 그걸 기다리던 주문이 또 걸리므로 더 걸리는 게
- * 없을 때까지 돈다. 한 바퀴마다 queued 주문이 하나 이상 줄어서 반드시 끝난다
+ * 영영 못 뜨는 queued 계획 주문과 `--after` 주문을 취소한다. 워커를 한 번 띄운 뒤 재개로 queued에 돌아온 `--after` 주문은
+ * 앞 주문을 더 기다리지 않아서 취소하지 않는다(strandedAfterOrders). 하나를 취소하면 그걸 기다리던 주문이 또 걸리므로
+ * 더 걸리는 게 없을 때까지 돈다. 한 바퀴마다 queued 주문이 하나 이상 줄어서 반드시 끝난다
  */
-function cancelStrandedPlanOrders(store: ConductorStore, report: TickReport): void {
-  for (
-    let stranded = strandedPlanOrders(store);
-    stranded.length > 0;
-    stranded = strandedPlanOrders(store)
-  )
-    for (const { order, reason } of stranded) {
+function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
+  const cancelledAfter: StrandedOrder[] = [];
+  for (;;) {
+    const plan = strandedPlanOrders(store);
+    const after = strandedAfterOrders(store);
+    if (plan.length === 0 && after.length === 0) break;
+    for (const { order, reason } of plan) {
       store.updateOrder(order.id, { status: 'cancelled', cancelReason: planCancelReason(reason) });
       report.warnings.push(`${order.id}: ${reason} 이 계획 주문도 취소했어요`);
     }
+    for (const stranded of after) {
+      // 계획 주문이면서 --after도 건 주문은 위에서 먼저 취소됐을 수 있다
+      if (store.order(stranded.order.id)?.status !== 'queued') continue;
+      // 안내는 explainAfterCancels가 덧붙인다. 그 단계가 중간에 던지거나 프로세스가 죽어도 이유 없는 취소가 남지 않게
+      // 취소와 기본 이유를 한 번에 적는다
+      store.updateOrder(stranded.order.id, {
+        status: 'cancelled',
+        cancelReason: planCancelReason(stranded.reason),
+      });
+      cancelledAfter.push(stranded);
+    }
+  }
+  explainAfterCancels(store, report, cancelledAfter);
+}
+
+/**
+ * `--after`로 취소한 주문의 이유와 다시 넣는 안내를 tick 끝 상태로 정한다. 바퀴 중간에 정하면 같은 tick에 뒤늦게
+ * 취소될 앞 주문을 남은 앞 주문으로 적어서 안내대로 다시 넣으면 접수가 거절한다.
+ * `cancelled`는 취소한 바퀴 순서다. 연쇄 안내는 안 풀린 앞 주문이 하나뿐인 주문에만 붙을 수 있다. 그 하나가 취소를
+ * 부른 앞 주문이어야 한다. 이런 주문은 그 앞 주문이 취소된 다음 바퀴에 걸려서 늘 그 앞 주문 뒤에 온다. 그래서
+ * parkedRoot를 한 번 훑어 채운다
+ */
+function explainAfterCancels(
+  store: ConductorStore,
+  report: TickReport,
+  cancelled: readonly StrandedOrder[],
+): void {
+  const find = (id: string) => store.order(id);
+  // parked 앞 주문 때문에 취소한 주문 id → 그 parked 주문 id. 연쇄 경로에서는 취소를 부른 앞 주문 말고도
+  // 아직 안 풀린 앞 주문을 건 주문은 넣지 않는다. 그래서 그 뒤로 안내가 끊긴다
+  const parkedRoot = new Map<string, string>();
+  for (const atCancel of cancelled) {
+    const { order } = atCancel;
+    // 취소된 앞 주문은 이 tick 안에서 다시 안 풀려서 `?? { … }` 쪽까지 오지 않는다. 와도 취소 시점의 낡은 안내는 안 쓴다
+    const { reason, hint, prevId } = strandedAfterReason(store, order.after ?? []) ?? {
+      reason: atCancel.reason,
+      prevId: atCancel.prevId,
+    };
+    const chainRoot = prevId && parkedRoot.get(prevId);
+    const othersPending = chainRoot && pendingAfterIds(order, find).some((id) => id !== prevId);
+    const root = hint ? prevId : othersPending ? undefined : chainRoot;
+    const requeue =
+      hint ?? (root && prevId ? parkedRequeueHint(root, { cancelledPrevId: prevId }) : undefined);
+    if (root) parkedRoot.set(order.id, root);
+    const tail = requeue ? `. ${requeue}` : '';
+    store.updateOrder(order.id, { cancelReason: `${planCancelReason(reason)}${tail}` });
+    report.warnings.push(`${order.id}: ${reason} --after로 기다리던 이 주문도 취소했어요${tail}`);
+  }
 }
 
 /** 승인 요청에 실리는 워커 요약 길이. 워커 출력이라 줄바꿈과 길이를 막아 승인 화면을 덮지 못하게 한다 */
@@ -1574,9 +1635,23 @@ async function launchQueued(
     try {
       const stateDir = resolve(store.dir);
       const repoContextFile = existingRepoContext(stateDir, order.repo);
+      const after = (order.after ?? []).flatMap((id) => {
+        const prev = store.order(id);
+        return prev
+          ? [
+              {
+                id,
+                title: prev.title,
+                merged: prev.mergedAt !== undefined,
+                ...(prev.prRef ? { prRef: prev.prRef } : {}),
+              },
+            ]
+          : [];
+      });
       const prompt = buildWorkerPrompt(order, worker, resume?.context, {
         stateDir,
         ...(repoContextFile ? { repoContextFile } : {}),
+        ...(after.length ? { after } : {}),
       });
       const started = await launcher.start({
         order,

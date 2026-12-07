@@ -50,6 +50,38 @@ export const TERMINAL_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set([
   'parked',
 ]);
 
+/**
+ * `--after`로 기다리는 뒤 주문을 풀어 줘도 되는 앞 주문인지. 뒤 주문은 기본 브랜치에서 시작하므로 머지만
+ * 됐으면 된다. 머지 뒤 배포 신호를 기다리는 merged도 풀어 준다. 리뷰만 하는 주문처럼 머지 없이 done으로
+ * 끝나는 주문도 푼다
+ */
+export function afterSatisfied(order: Order): boolean {
+  return order.status === 'done' || order.mergedAt !== undefined;
+}
+
+/**
+ * `--after` 앞 주문을 아직 기다리는 queued 주문인지. 워커를 한 번 띄운 주문은 앞 주문이 풀린 뒤에 떴다.
+ * 재개로 queued에 돌아와도 기다리는 주문으로 치지 않는다. 그래서 그사이 앞 주문을 지우거나 보관해도 뒤 주문은
+ * 앞 주문을 다시 기다리지 않고 취소되지도 않는다.
+ * workerId는 착수에 성공해 주문을 running으로 바꿀 때만 붙는다(engine의 launchQueued)
+ */
+export function awaitsAfter(order: Order): order is Order & { after: string[] } {
+  return order.status === 'queued' && !!order.after?.length && !order.workerId;
+}
+
+/**
+ * 아직 안 풀린 `--after` 앞 주문 id. 저장소에서 빠진 앞 주문도 안 풀린 것으로 센다.
+ * 워커를 한 번 띄운 주문은 빈 배열이다(이유는 awaitsAfter). status는 보지 않는다. 취소한 주문의 안내를 정할 때도
+ * 이 함수를 부르기 때문이다
+ */
+export function pendingAfterIds(order: Order, find: (id: string) => Order | undefined): string[] {
+  if (order.workerId) return [];
+  return (order.after ?? []).filter((id) => {
+    const prev = find(id);
+    return !prev || !afterSatisfied(prev);
+  });
+}
+
 /** 사람이 PR을 넘겨받은 주문. PR 감시가 이 PR로 답글이나 재리뷰 주문을 새로 만들지 않는다 */
 export const HUMAN_PR_STATUSES: ReadonlySet<OrderStatus> = new Set(['human-owned', 'parked']);
 
@@ -117,6 +149,12 @@ export interface Order {
    * 접수 때 같은 레포의 있는 주문인지 확인했다
    */
   deploys?: string[];
+  /**
+   * `order add --after`로 건 앞 주문 id. 앞 주문이 다 머지되거나 done으로 끝나야 이 주문의 워커가 뜬다
+   * (afterSatisfied). 앞 주문 하나라도 머지 없이 끝나면 tick이 이 주문을 취소한다. 워커를 한 번 띄운 뒤에는 재개로 queued에
+   * 돌아와도 앞 주문을 더 기다리지 않아서 취소하지 않는다(awaitsAfter). 이 칸이 없는 옛 주문은 기다리지 않는다
+   */
+  after?: string[];
   /** 배포 주문의 워커가 done으로 보고한 시각과 배포 실행 주소. 실패나 취소로 끝나면 남지 않는다 */
   deployResult?: { at: string; ref?: string };
   /** 대상 주문에 배포 신호를 남긴 시각. 한 번만 남긴다 */

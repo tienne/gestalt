@@ -7,12 +7,14 @@ import { real } from '#core/utils/parent-worktree.js';
 import { preparedPlanSourceRef, type PreparedPlan } from './prepared-plan.js';
 import { newId, type ConductorStore } from './store.js';
 import {
+  afterSatisfied,
   AGENT_ID_RE,
   isIssueType,
   isJiraStatus,
   isOrderScope,
   isWorkerKind,
   PLAN_UNIT_SOURCE_PREFIX,
+  TERMINAL_ORDER_STATUSES,
   type IntakeKind,
   type IssueType,
   type JiraStatus,
@@ -144,6 +146,8 @@ export interface IntakeInput {
   planUnit?: PlanUnit;
   /** 배포 주문이 배포할 주문 id. 컨덕터 세션이 order add로 넣을 때만 받는다 */
   deploys?: string[];
+  /** 먼저 머지되거나 done으로 끝나야 하는 앞 주문 id. 컨덕터 세션이 order add로 넣을 때만 받는다 */
+  after?: string[];
 }
 
 export type IntakeResult =
@@ -245,6 +249,10 @@ export function intakeOrder(
   if (archivedAt) return { created: false, archivedAt };
   // 같은 주문을 다시 넣은 경우는 위에서 돌려준다. 그사이 파일이 지워졌어도 이미 만든 주문은 그대로다
   if (trusted && skills?.some(isRepoSkill)) checkRepoSkills(skills, input, config.repoPaths ?? {});
+  // 같은 주문을 다시 넣을 때 앞 주문이 그사이 끝났어도 거절하지 않게 중복 확인 뒤에 본다
+  const after = input.after?.length
+    ? checkAfterOrders(store, input.repo, input.after, trusted)
+    : undefined;
 
   // 쪼갠 부모는 자식들이 코드를 다 올린 뒤에 돌아 평가와 PR만 맡는다
   const skillChain = prepared
@@ -293,6 +301,7 @@ export function intakeOrder(
     ...(input.planSplit ? { planSplit: input.planSplit } : {}),
     ...(input.planUnit ? { planUnit: input.planUnit } : {}),
     ...(deploys ? { deploys } : {}),
+    ...(after ? { after } : {}),
   };
   return { order: store.addOrder(order), created: true };
 }
@@ -375,6 +384,40 @@ function checkDeployTargets(
     if (!target) throw new Error(`배포 대상 주문이 없어요: ${oneLine(id)}`);
     if (target.repo !== repo)
       throw new Error(`배포 대상 ${id}는 ${target.repo} 주문이라 ${repo} 배포에 못 넣어요`);
+  }
+  return out;
+}
+
+/**
+ * `--after` 앞 주문이 기다릴 수 있는 주문인지 확인하고 겹친 id를 걷어 돌려준다. 이미 머지됐거나 끝난 주문은
+ * 기다릴 게 없거나 영영 안 풀려서 받지 않는다. 뒤 워커는 같은 레포의 기준 브랜치에서 앞 머지를 확인하므로
+ * 다른 레포 주문도 받지 않는다. 앞 주문은 저장소에 이미 있는 주문만 되고 새 주문의 id는 여기서 처음 생기므로
+ * 자기 자신이나 순환은 만들 수 없다
+ */
+function checkAfterOrders(
+  store: ConductorStore,
+  repo: string,
+  ids: string[],
+  trusted: boolean,
+): string[] {
+  // 바깥 출처가 정하면 남의 주문 뒤에 끼워 넣어 착수를 늦출 수 있다
+  if (!trusted) throw new Error('--after는 컨덕터 세션이 order add로 넣을 때만 쓸 수 있어요');
+  const out = [...new Set(ids)];
+  for (const id of out) {
+    const prev = store.order(id);
+    if (!prev) throw new Error(`--after의 앞 주문이 없어요: ${oneLine(id)}`);
+    if (prev.repo !== repo)
+      throw new Error(
+        `--after의 앞 주문 ${id}는 ${prev.repo} 주문이라 ${repo} 주문 앞에 못 걸어요`,
+      );
+    if (afterSatisfied(prev))
+      throw new Error(
+        `--after의 앞 주문 ${id}는 이미 ${prev.mergedAt !== undefined ? '머지돼서' : `${prev.status}로 끝나서`} 기다릴 게 없어요. --after 없이 넣어 주세요`,
+      );
+    if (TERMINAL_ORDER_STATUSES.has(prev.status))
+      throw new Error(
+        `--after의 앞 주문 ${id}는 머지 없이 ${prev.status}로 끝나서 기다려도 안 풀려요`,
+      );
   }
   return out;
 }

@@ -67,6 +67,16 @@ export interface OrderAddOptions extends JsonOption {
   commentOnly?: boolean;
   /** 이 배포 주문이 배포할 주문 id. 쉼표로 이어 적어도 받는다 */
   deploys?: string[];
+  /** 먼저 머지되거나 done으로 끝나야 하는 앞 주문 id. 쉼표로 이어 적어도 받는다 */
+  after?: string[];
+}
+
+/** 여러 번 받거나 쉼표로 이어 적은 주문 id를 펼친다 */
+function orderIds(values: readonly string[]): string[] {
+  return values
+    .flatMap((v) => v.split(','))
+    .map((v) => v.trim())
+    .filter(Boolean);
 }
 
 function resolveParent(
@@ -128,14 +138,8 @@ export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
           }
         : {}),
       ...(opts.pr ? { prRef: prRef(opts.pr) } : {}),
-      ...(opts.deploys?.length
-        ? {
-            deploys: opts.deploys
-              .flatMap((v) => v.split(','))
-              .map((v) => v.trim())
-              .filter(Boolean),
-          }
-        : {}),
+      ...(opts.deploys?.length ? { deploys: orderIds(opts.deploys) } : {}),
+      ...(opts.after?.length ? { after: orderIds(opts.after) } : {}),
     },
     { defaultScope: ctx.config.defaultScope, repoPaths: ctx.config.repoPaths },
     { trusted: true },
@@ -314,6 +318,14 @@ export function orderShow(ctx: Pick<Ctx, 'store'>, id: string, opts: JsonOption)
       ? ` (${order.deploysRecordedAt}에 배포 성공 기록)`
       : '';
     lines.push(`배포 대상: ${order.deploys.join(', ')}${recorded}`);
+  }
+  if (order.after?.length) {
+    const state = (id: string) => {
+      const prev = store.order(id);
+      if (!prev) return '저장소에 없음';
+      return prev.mergedAt !== undefined ? '머지됨' : prev.status;
+    };
+    lines.push(`앞 주문: ${order.after.map((id) => `${id}(${state(id)})`).join(', ')}`);
   }
   if (order.humanOwnedAt) lines.push(`사람이 넘겨받은 시각: ${order.humanOwnedAt}`);
   if (order.cancelReason) lines.push(`취소 이유: ${terminalText(order.cancelReason)}`);

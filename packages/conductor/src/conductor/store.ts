@@ -32,6 +32,7 @@ import {
   BOT_GATE_TYPES,
   PLAN_CHILD_FAILED,
   TERMINAL_ORDER_STATUSES,
+  awaitsAfter,
   type Checkpoint,
   type Gate,
   type ConductorEvent,
@@ -414,8 +415,8 @@ export function planParentEndedReason(
 }
 
 /**
- * 계획 주문을 따라 취소할 때 cancelReason에 남기는 문구. 게이트 승인과 거절, tick의 대기 정리, 실패 보고
- * 처리가 같은 꼴로 남겨야 `order show`에서 왜 취소됐는지 한 가지로 읽힌다
+ * 계획 주문이나 `--after` 주문을 앞 주문을 따라 취소할 때 cancelReason에 남기는 문구. 게이트 승인과 거절,
+ * tick의 대기 정리, 실패 보고 처리가 같은 꼴로 남겨야 `order show`에서 왜 취소됐는지 한 가지로 읽힌다
  */
 export function planCancelReason(why: string): string {
   return `${why} 같이 취소`;
@@ -461,6 +462,8 @@ const REMOVAL_WORDS = {
 export interface OrderIndex {
   workers: ReadonlyMap<string, Worker[]>;
   gates: ReadonlyMap<string, Gate[]>;
+  /** 앞 주문 id별로 `--after`로 그 주문을 아직 기다리는 queued 주문 하나(awaitsAfter) */
+  awaitedBy: ReadonlyMap<string, string>;
 }
 
 export function indexByOrder(s: ConductorSnapshot): OrderIndex {
@@ -477,12 +480,24 @@ export function indexByOrder(s: ConductorSnapshot): OrderIndex {
     if (list) list.push(g);
     else gates.set(g.orderId, [g]);
   }
-  return { workers, gates };
+  const awaitedBy = new Map<string, string>();
+  for (const o of Object.values(s.orders))
+    if (awaitsAfter(o)) for (const id of o.after) if (!awaitedBy.has(id)) awaitedBy.set(id, o.id);
+  return { workers, gates, awaitedBy };
 }
 
 function workersOfOrder(s: ConductorSnapshot, orderId: string, index?: OrderIndex): Worker[] {
   if (index) return index.workers.get(orderId) ?? [];
   return Object.values(s.workers).filter((w) => w.orderId === orderId);
+}
+
+function awaitingOrder(
+  s: ConductorSnapshot,
+  orderId: string,
+  index?: OrderIndex,
+): string | undefined {
+  if (index) return index.awaitedBy.get(orderId);
+  return Object.values(s.orders).find((d) => awaitsAfter(d) && d.after.includes(orderId))?.id;
 }
 
 function gatesOfOrder(s: ConductorSnapshot, orderId: string, index?: OrderIndex): Gate[] {
@@ -519,6 +534,10 @@ export function removalBlocker(
   const parent = o.planUnit && o.parentOrderId ? s.orders[o.parentOrderId] : undefined;
   if (parent && !TERMINAL_ORDER_STATUSES.has(parent.status))
     return `계획 부모 주문이 아직 안 끝나서 못 ${cannot}: ${orderId}`;
+  // --after로 아직 기다리는 주문은 앞 주문 상태를 보고 뜬다. 앞 주문을 빼면 머지됐는지 알 길이 없어 취소된다.
+  // 워커를 한 번 띄운 주문은 더 기다리지 않아서 막지 않는다(awaitsAfter)
+  const waiting = awaitingOrder(s, o.id, index);
+  if (waiting) return `${waiting}가 --after로 기다리는 주문이라 못 ${cannot}: ${orderId}`;
   const gates = gatesOfOrder(s, o.id, index);
   if (gates.some((g) => g.status === 'open'))
     return `열린 게이트가 있어서 못 ${cannot}: ${orderId}`;

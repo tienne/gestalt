@@ -385,6 +385,25 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     expect(last()).toMatchObject({ status: 'accepted', orderId });
   });
 
+  it.each([['--after', 'ord-a'], ['--comment-only']])(
+    '%s는 --prepared-plan과 같이 못 쓴다',
+    async (...flag) => {
+      await expect(
+        cli(
+          'conductor',
+          'order',
+          'add',
+          '--prepared-plan',
+          'plan-x',
+          '--state-dir',
+          stateDir,
+          ...flag,
+        ),
+      ).rejects.toThrow(`${flag[0]}는 --prepared-plan과 함께 쓸 수 없어요`);
+      expect(orders()).toHaveLength(0);
+    },
+  );
+
   it('전달 뒤 로컬 실행을 시작했으면 새 운영 접수 프로세스도 주문을 만들지 못한다', async () => {
     changeBotOwner(stateDir, undefined, owner);
     const { sessionId } = fx.plannedSession(undefined, undefined, dir);

@@ -92,6 +92,9 @@ interface OrderRow {
 export function renderOrderRow({ summary: o, place: p }: OrderRow): string {
   const role = statusRole(ORDER_STATUS_ROLE, o.status);
   const issue = o.issueKey ? ` <span data-meta="ticket">${esc(o.issueKey)}</span>` : '';
+  const after = o.waitingForOrders?.length
+    ? ` <span data-meta="after">${esc(o.waitingForOrders.map((id) => `${id} 머지 대기`).join(', '))}</span>`
+    : '';
   return (
     `<tr class="blick-row" data-id="${esc(o.id)}" data-state="${p.state}" data-bucket="${p.bucket}"` +
     ` data-status="${esc(o.status)}" data-repo="${esc(o.repo)}" data-issue="${esc(o.issueKey ?? '')}"` +
@@ -101,7 +104,7 @@ export function renderOrderRow({ summary: o, place: p }: OrderRow): string {
     `<span class="order-meta"><span class="vs-badge vs-badge-${role}" data-meta="status">${esc(o.status)}</span>` +
     ` <span data-meta="repo">${esc(o.repo)}</span>` +
     ` <time data-meta="date" data-stamp="date" datetime="${esc(o.updatedAt)}">${esc(o.updatedAt.slice(0, 10))}</time>` +
-    `${issue} <span>보고 ${o.reportCount}</span></span></td></tr>`
+    `${issue}${after} <span>보고 ${o.reportCount}</span></span></td></tr>`
   );
 }
 
