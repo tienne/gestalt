@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -92,16 +92,19 @@ function fakePr(head = sha, base = 'main', change?: { headRefOid?: string; baseR
   const first = `echo '${JSON.stringify(evidence)}'`;
   executable(
     join(bin, 'gh'),
-    change
-      ? `if [ -e '${bin}/read' ]; then
+    `echo x >> '${bin}/calls'\n` +
+      (change
+        ? `if [ -e '${bin}/read' ]; then
   echo '${JSON.stringify({ ...evidence, ...change })}'
 else
   touch '${bin}/read'
   ${first}
 fi`
-      : first,
+        : first),
   );
   vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+  const calls = join(bin, 'calls');
+  return () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').length - 1 : 0);
 }
 
 let lines: string[];
@@ -518,6 +521,20 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
 
+  it('승인자가 없으면 서명 두 줄 답은 잠금 안에서 PR을 다시 읽기 전에 받지 않는다', async () => {
+    const item = fakeOrca(owner);
+    // 질문의 binding을 맞추려면 HEAD가 필요해서 첫 조회는 한다
+    const ghReads = fakePr();
+    const { store, gate } = fixture('merge');
+    setPolicyMode(store, 'trusted-chat', false);
+    item(show(store, gate, `승인\n서명 approver-1 ${'A'.repeat(86)}==`));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain(`${repo} 레포에는 게이트를 닫을 승인자가 등록되지 않았어요`);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+    expect(ghReads()).toBe(1);
+  });
+
   it('질문을 단 뒤 담당 워커가 바뀌면 옛 질문의 한 줄 답을 받지 않는다', async () => {
     const item = fakeOrca(owner);
     fakePr();
@@ -531,6 +548,35 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
     expect(lines.at(-1)).toContain('질문이 아니에요');
     store.reload();
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
+
+  it('한 줄 거절로 닫은 뒤에도 워커가 같은 요청을 다시 올리면 다시 승인받을 수 있다', async () => {
+    const item = fakeOrca(owner);
+    fakePr();
+    const { store, gate } = fixture('merge');
+    setPolicyMode(store, 'trusted-chat', false);
+    item(show(store, gate, '거절'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'rejected',
+      deliveryPending: true,
+    });
+    const req = { type: 'merge' as const, orderId: gate.orderId!, reason: '사람 확인' };
+    // 전달을 기다리는 동안 다시 올린 요청은 거절 결정에 붙어 워커가 그 결정을 먼저 받는다
+    expect(openOrReuse(store, req)).toMatchObject({ reused: true, gate: { id: gate.id } });
+    store.append({
+      type: 'gate-delivery',
+      at: store.timestamp(),
+      gateId: gate.id,
+      pending: false,
+      outcome: 'delivered',
+    });
+    const reopened = openOrReuse(store, req);
+    expect(reopened.reused).toBe(false);
+    expect(reopened.gate).toMatchObject({ status: 'open', orderId: gate.orderId, type: 'merge' });
+    expect(reopened.gate.id).not.toBe(gate.id);
   });
 
   it('GitHub를 못 읽어도 bot gate는 채팅 승인 안내를 내고 항목 질문 재료는 뺀다', async () => {
