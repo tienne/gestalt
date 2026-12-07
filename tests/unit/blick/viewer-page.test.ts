@@ -27,6 +27,11 @@ function withoutAssets(html: string): string {
     .replace(/<script>[\s\S]*?<\/script>/g, '<script>…</script>');
 }
 
+// 뽑은 시각은 실행하는 곳의 시간대로 찍혀서 로컬과 CI가 다르다
+function withoutLocalTime(html: string): string {
+  return html.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)/g, '<뽑은 시각>');
+}
+
 describe('합친 뷰어 페이지 스냅샷', () => {
   it('파일 페이지는 두 탭과 상세를 싣는다. 스크립트가 바뀌면 CSP 해시로 걸린다', async () => {
     const d = data();
@@ -42,7 +47,9 @@ describe('합친 뷰어 페이지 스냅샷', () => {
       },
     });
     expect(html).toContain("connect-src 'none'");
-    await expect(withoutAssets(html)).toMatchFileSnapshot(`${SNAP}/viewer-file.html`);
+    await expect(withoutLocalTime(withoutAssets(html))).toMatchFileSnapshot(
+      `${SNAP}/viewer-file.html`,
+    );
   });
 
   it('서버 페이지는 두 탭의 갱신 스탬프를 싣고 자기 출처에만 묻는다', async () => {
