@@ -168,6 +168,13 @@ export function* walkDiagram(
         for (const [k, item] of cause.items.entries()) yield node(item, `${cp}.items.${k}`);
       }
       return;
+    case 'treemap':
+      for (const [k, it] of d.items.entries()) {
+        const ip = `${prefix}.items.${k}`;
+        yield node(it, ip);
+        for (const [j, c] of (it.children ?? []).entries()) yield node(c, `${ip}.children.${j}`);
+      }
+      return;
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -491,6 +498,7 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
   if (d.kind === 'pickGrid') checkPickGrid(d, dp, issues);
   if (d.kind === 'swimlane') checkSwimlane(d, dp, issues);
   if (d.kind === 'gantt') checkGantt(d, dp, issues);
+  if (d.kind === 'treemap') checkTreemap(d, dp, issues);
   if (d.kind === 'fishbone' && d.causes.every((c) => c.items.length === 0)) {
     issues.push({
       path: `${dp}.causes`,
@@ -498,6 +506,48 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
       code: 'DIAGRAM_FISHBONE_BARE',
       message:
         '피시본 원인 뼈에 세부 원인(items)이 하나도 없다. 원인 이름만 늘어놓을 거면 hub나 compare가 더 맞는다',
+    });
+  }
+}
+
+/** 트리맵 칸 수 상한. 이보다 많으면 칸이 작아져 글자가 거의 안 들어간다 */
+export const DIAGRAM_TREEMAP_MAX_CELLS = 24;
+
+function checkTreemap(
+  d: Extract<Diagram, { kind: 'treemap' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  let cells = 0;
+  for (const [k, it] of d.items.entries()) {
+    const kids = it.children ?? [];
+    cells += Math.max(1, kids.length);
+    if (!kids.length && it.value === undefined) {
+      issues.push({
+        path: `${dp}.items.${k}.value`,
+        severity: 'error',
+        code: 'DIAGRAM_TREEMAP_VALUE',
+        message: `"${it.label}"에 value도 children도 없다. 면적을 정할 값이 없으니 원문 숫자를 value에 옮긴다`,
+      });
+    }
+    if (kids.length && it.value !== undefined) {
+      const sum = kids.reduce((a, c) => a + c.value, 0);
+      if (Math.abs(sum - it.value) > Math.abs(it.value) * 0.01) {
+        issues.push({
+          path: `${dp}.items.${k}.value`,
+          severity: 'warning',
+          code: 'DIAGRAM_TREEMAP_SUM',
+          message: `"${it.label}" value ${it.value}와 하위 합 ${sum}이 다르다. 나머지 항목이 빠졌으면 "기타"로 채우거나 value를 뺀다`,
+        });
+      }
+    }
+  }
+  if (cells > DIAGRAM_TREEMAP_MAX_CELLS) {
+    issues.push({
+      path: `${dp}.items`,
+      severity: 'error',
+      code: 'DIAGRAM_SIZE',
+      message: `트리맵 칸이 ${cells}개다. ${DIAGRAM_TREEMAP_MAX_CELLS}개까지 쓴다. 작은 항목은 "기타"로 묶는다`,
     });
   }
 }

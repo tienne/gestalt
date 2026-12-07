@@ -301,3 +301,161 @@ export function fishboneSvg(
   const height = Math.ceil(spineY + boneH[1]! + BOX_H + MARGIN);
   return wrapSvg('fishbone', width, height, parts.join(''), ariaLabel);
 }
+
+export interface TreemapLeaf extends DiagramNode {
+  value: number;
+}
+
+export interface TreemapItem extends DiagramNode {
+  value?: number;
+  children?: TreemapLeaf[];
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * squarified 배치. 큰 값부터 한 줄씩 짧은 변을 따라 쌓고 칸이 정사각형에서 멀어지면 줄을 바꾼다.
+ * 돌려주는 칸은 values와 같은 순서다
+ */
+export function squarify(values: number[], box: Box): Box[] {
+  const out: Box[] = values.map(() => ({ x: box.x, y: box.y, w: 0, h: 0 }));
+  const total = values.reduce((a, b) => a + b, 0);
+  if (total <= 0) return out;
+  const scale = (box.w * box.h) / total;
+  const order = values.map((_, i) => i).sort((a, b) => values[b]! - values[a]!);
+  let rest = { ...box };
+  const area = (row: number[]) => row.reduce((a, i) => a + values[i]! * scale, 0);
+  const worst = (row: number[], side: number) => {
+    const s = area(row);
+    const areas = row.map((i) => values[i]! * scale);
+    return Math.max(
+      (side * side * Math.max(...areas)) / (s * s),
+      (s * s) / (side * side * Math.min(...areas)),
+    );
+  };
+  const lay = (row: number[]) => {
+    const s = area(row);
+    if (rest.w >= rest.h) {
+      const cw = s / rest.h;
+      let y = rest.y;
+      for (const i of row) {
+        const h = (values[i]! * scale) / cw;
+        out[i] = { x: rest.x, y, w: cw, h };
+        y += h;
+      }
+      rest = { x: rest.x + cw, y: rest.y, w: rest.w - cw, h: rest.h };
+    } else {
+      const rh = s / rest.w;
+      let x = rest.x;
+      for (const i of row) {
+        const w = (values[i]! * scale) / rh;
+        out[i] = { x, y: rest.y, w, h: rh };
+        x += w;
+      }
+      rest = { x: rest.x, y: rest.y + rh, w: rest.w, h: rest.h - rh };
+    }
+  };
+  let row: number[] = [];
+  for (const i of order) {
+    const side = Math.min(rest.w, rest.h);
+    if (row.length === 0 || worst([...row, i], side) <= worst(row, side)) {
+      row.push(i);
+    } else {
+      lay(row);
+      row = [i];
+    }
+  }
+  if (row.length) lay(row);
+  return out;
+}
+
+/** 묶음 값. value를 적었으면 그 값을, 안 적었으면 하위 값의 합을 쓴다 */
+export const treemapValue = (item: TreemapItem): number =>
+  item.value ?? (item.children ?? []).reduce((a, c) => a + c.value, 0);
+
+/** 값은 적힌 숫자를 그대로 쓰고 단위만 붙인다. 비율을 계산해 새 숫자를 만들지 않는다 */
+export const treemapValueText = (v: number, unit = ''): string => `${v}${unit}`;
+
+export const TREEMAP_W = 560;
+export const TREEMAP_H = 320;
+const TM_GAP = 2;
+const TM_HEAD = 22;
+const TM_LABEL_MIN_W = 44;
+const TM_LABEL_MIN_H = 22;
+const TM_VALUE_MIN_H = 40;
+
+/**
+ * 트리맵. 값 크기를 면적으로 보인다. 묶음마다 계열색 하나를 쓰고 하위 항목이 있으면 묶음 테두리 안에 다시 나눠 놓는다.
+ * 칸이 작아 글자가 안 들어가면 글자를 빼고 title과 aria에만 남긴다
+ */
+export function treemapSvg(
+  items: TreemapItem[],
+  unit: string | undefined,
+  opts: SvgOptions = {},
+  ariaLabel = '트리맵',
+): string {
+  const parts: string[] = [];
+  const outer = { x: MARGIN, y: MARGIN, w: TREEMAP_W, h: TREEMAP_H };
+  const boxes = squarify(items.map(treemapValue), outer);
+  const node = (n: DiagramNode, v: number, b: Box, cls: string, head = false) => {
+    const note = treemapValueText(v, unit);
+    const link = linkAttrs(n, opts, note);
+    const sec = link || ` role="img" aria-label="${escapeXml(`${n.label}, ${note}`)}"`;
+    const x = b.x + TM_GAP / 2;
+    const y = b.y + TM_GAP / 2;
+    const w = Math.max(0, b.w - TM_GAP);
+    const h = Math.max(0, b.h - TM_GAP);
+    const texts: string[] = [];
+    const room = w - PAD_X;
+    // 숫자가 말줄임으로 잘리면 다른 숫자로 읽힌다. 다 안 들어가면 숫자는 빼고 title과 aria에만 남긴다
+    if (head && w >= TM_LABEL_MIN_W) {
+      const full = fitLabel(`${n.label} ${note}`, room);
+      const fit = full.cut ? fitLabel(n.label, room) : full;
+      texts.push(
+        `<text x="${f(x + 6)}" y="${f(y + TM_HEAD / 2)}" dominant-baseline="central">${escapeXml(fit.text)}</text>`,
+      );
+    } else if (!head && w >= TM_LABEL_MIN_W && h >= TM_LABEL_MIN_H) {
+      const fit = fitLabel(n.label, room);
+      const ly = h >= TM_VALUE_MIN_H ? y + 14 : y + h / 2;
+      texts.push(
+        `<text x="${f(x + 6)}" y="${f(ly)}" dominant-baseline="central">${escapeXml(fit.text)}</text>`,
+      );
+      const vt = fitLabel(note, room);
+      if (h >= TM_VALUE_MIN_H && !vt.cut) {
+        texts.push(
+          `<text class="dg-tvalue" x="${f(x + 6)}" y="${f(y + 32)}" dominant-baseline="central">${escapeXml(vt.text)}</text>`,
+        );
+      }
+    }
+    const all = ['dg-node', ...cls.split(' '), link ? 'dg-cite' : ''].filter(Boolean).join(' ');
+    return `<g class="${all}"${sec}><title>${escapeXml(`${n.label}, ${note}`)}</title><rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="3"/>${texts.join('')}</g>`;
+  };
+  items.forEach((it, k) => {
+    const b = boxes[k]!;
+    const s = `dg-s${(k % SERIES_COUNT) + 1}`;
+    const kids = it.children ?? [];
+    const inner = { x: b.x + 3, y: b.y + TM_HEAD, w: b.w - 6, h: b.h - TM_HEAD - 3 };
+    if (!kids.length || inner.w < TM_LABEL_MIN_W || inner.h < TM_LABEL_MIN_H) {
+      parts.push(node(it, treemapValue(it), b, `dg-tcell ${s}`));
+      return;
+    }
+    parts.push(node(it, treemapValue(it), b, `dg-tgroup ${s}`, true));
+    const kb = squarify(
+      kids.map((c) => c.value),
+      inner,
+    );
+    kids.forEach((c, j) => parts.push(node(c, c.value, kb[j]!, `dg-tcell ${s}`)));
+  });
+  return wrapSvg(
+    'treemap',
+    TREEMAP_W + MARGIN * 2,
+    TREEMAP_H + MARGIN * 2,
+    parts.join(''),
+    ariaLabel,
+  );
+}

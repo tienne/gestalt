@@ -228,6 +228,17 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: [...BASE, 'series-1'],
   }),
   item({
+    id: 'treemap',
+    category: 'chart-number',
+    name: '트리맵',
+    purpose: '값 크기를 면적으로 보여 어느 항목이 큰 몫을 차지하는지 보인다',
+    data: ['value', 'unit', 'label', 'group', 'source'],
+    notation: ['값은 원문 숫자 그대로', '묶음마다 계열색 하나', '작은 칸은 글자를 빼고 title에만'],
+    motions: ['motion-enter'],
+    colorRoles: [...BASE, ...SERIES],
+    origins: [DIGEST_EXTENDED('treemap')],
+  }),
+  item({
     id: 'bar-transition',
     category: 'chart-number',
     name: '막대 전환',

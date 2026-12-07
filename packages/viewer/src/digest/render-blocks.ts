@@ -23,7 +23,16 @@ import {
   timelineSvg,
   treeSvg,
 } from './svg.js';
-import { fishboneSvg, ganttBusy, ganttRange, ganttSvg, swimlaneSvg } from './svg-extended.js';
+import {
+  fishboneSvg,
+  ganttBusy,
+  ganttRange,
+  ganttSvg,
+  swimlaneSvg,
+  treemapSvg,
+  treemapValue,
+  treemapValueText,
+} from './svg-extended.js';
 
 /**
  * 확장 리포트 블록을 HTML과 마크다운으로 그린다. 블록 타입을 더하면 여기와 lint-extension.ts의
@@ -113,6 +122,7 @@ export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {
   swimlane: '스윔레인',
   gantt: '간트',
   fishbone: '피시본',
+  treemap: '트리맵',
 };
 
 const BEFORE = '전';
@@ -163,6 +173,16 @@ const fishboneOutline = (d: Extract<Diagram, { kind: 'fishbone' }>): MindmapNode
   label: `${EFFECT}: ${d.effect.label}`,
   children: d.causes.map((c) => ({ label: c.title, children: c.items })),
 });
+
+/** 트리맵을 값이 붙은 트리로 바꾼다. 면적 대신 숫자를 글자로 읽게 한다 */
+const treemapOutline = (d: Extract<Diagram, { kind: 'treemap' }>): MindmapNode[] => {
+  const tag = (label: string, v: number) => `${label} (${treemapValueText(v, d.unit)})`;
+  return d.items.map((it) => ({
+    label: tag(it.label, treemapValue(it)),
+    cite: it.cite,
+    children: it.children?.map((c) => ({ label: tag(c.label, c.value), cite: c.cite })),
+  }));
+};
 
 type Gantt = Extract<Diagram, { kind: 'gantt' }>;
 
@@ -317,6 +337,11 @@ export function diagramParts(
         svg: fishboneSvg(d.effect, d.causes, opts, aria),
         outline: `<ul>${li(fishboneOutline(d))}</ul>`,
       };
+    case 'treemap':
+      return {
+        svg: treemapSvg(d.items, d.unit, opts, aria),
+        outline: `<ul>${treemapOutline(d).map(li).join('')}</ul>`,
+      };
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -417,6 +442,8 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
     }
     case 'fishbone':
       return [...head, ...outlineMd(fishboneOutline(d), ctx), ''];
+    case 'treemap':
+      return [...head, ...treemapOutline(d).flatMap((n) => outlineMd(n, ctx)), ''];
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);

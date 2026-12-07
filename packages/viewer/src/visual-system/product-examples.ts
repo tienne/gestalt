@@ -181,6 +181,34 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { title: '문서', items: [{ label: '룰과 예시가 다름' }] },
         ],
       },
+      {
+        kind: 'treemap',
+        caption: '패키지별 TS 줄 수(2026년 12월)',
+        unit: '줄',
+        items: [
+          {
+            label: 'viewer',
+            children: [
+              { label: 'digest', value: 19147 },
+              { label: 'lens', value: 2545 },
+              { label: 'visual-system', value: 3733 },
+              { label: 'blick', value: 1132 },
+            ],
+          },
+          {
+            label: 'engine',
+            children: [
+              { label: 'review', value: 1931 },
+              { label: 'execute', value: 6625 },
+              { label: 'interview', value: 1705 },
+            ],
+          },
+          { label: 'conductor', value: 28577 },
+          { label: 'code-graph', value: 9162 },
+          { label: 'peer', value: 10998 },
+          { label: 'local-pr', value: 3045 },
+        ],
+      },
     ] as const
   ).map((d) => [d.kind, diagramSchema.parse(d)]),
 );

@@ -73,6 +73,13 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.dg-svg .dg-cat rect', 'stroke:var(--accent-fill)'],
   ['.dg-svg .dg-cat text', 'font-weight:590'],
   ['.dg-svg .dg-fitem rect', 'fill:none;stroke:none'],
+  [
+    '.dg-svg .dg-tcell rect',
+    'fill:color-mix(in srgb,var(--dg-c) 32%,var(--bg));stroke:var(--dg-c);stroke-width:1',
+  ],
+  ['.dg-svg .dg-tgroup rect', 'fill:none;stroke:var(--dg-c);stroke-width:1.5'],
+  ['.dg-svg .dg-tgroup text', 'font-weight:590'],
+  ['.dg-svg .dg-tvalue', 'fill:var(--muted);font-size:12px'],
 ];
 
 export function diagramCss(scope = ''): string {

@@ -58,6 +58,7 @@ const DIAGRAM_FOR: [string, string][] = Object.entries({
   swimlane: 'swimlane',
   gantt: 'gantt',
   fishbone: 'fishbone',
+  treemap: 'treemap',
 });
 DIAGRAM_FOR.splice(1, 0, ['flow', 'flowBranch']);
 

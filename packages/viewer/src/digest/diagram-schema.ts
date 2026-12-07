@@ -60,6 +60,7 @@ export const DIAGRAM_KINDS = [
   'swimlane',
   'gantt',
   'fishbone',
+  'treemap',
 ] as const;
 
 /**
@@ -171,6 +172,27 @@ export const diagramSchema = z.discriminatedUnion('kind', [
       .array(z.object({ title: textSchema, items: nodes(0, 4).default([]) }))
       .min(4)
       .max(6),
+  }),
+  /**
+   * 값 크기를 면적으로 보인다. 하위 항목(children)이 없는 묶음은 value가 있어야 하고 있으면 value를 빼도 하위 합을 쓴다.
+   * value는 원문 숫자를 그대로 옮기고 렌더러는 비율을 계산해 새 숫자를 만들지 않는다. 하위 항목 수는 lint가 DIAGRAM_SIZE로 본다
+   */
+  z.object({
+    kind: z.literal('treemap'),
+    caption: diagramCaption,
+    unit: z.string().trim().min(1).max(12).optional(),
+    items: z
+      .array(
+        diagramNodeSchema.extend({
+          value: z.number().positive().optional(),
+          children: z
+            .array(diagramNodeSchema.extend({ value: z.number().positive() }))
+            .max(8)
+            .optional(),
+        }),
+      )
+      .min(2)
+      .max(8),
   }),
 ]);
 
