@@ -13,7 +13,7 @@ describe('시각화 시스템', () => {
   it('전수 검사에서 문제가 없다', () => {
     const r = verifyVisualSystem();
     expect(r.problems).toEqual([]);
-    expect(r.catalog).toBe(72);
+    expect(r.catalog).toBe(73);
   });
 
   it('상태 배지는 CSS 규칙만 있고 마크업이 없으면 잡는다', () => {

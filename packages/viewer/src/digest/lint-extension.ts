@@ -154,6 +154,12 @@ export function* walkDiagram(
       }
       for (const [k, s] of d.steps.entries()) yield node(s, `${prefix}.steps.${k}`);
       return;
+    case 'gantt':
+      for (const [k, p] of d.periods.entries()) {
+        yield { label: p, path: `${prefix}.periods`, labelPath: `${prefix}.periods.${k}` };
+      }
+      for (const [k, t] of d.tasks.entries()) yield node(t, `${prefix}.tasks.${k}`);
+      return;
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -476,6 +482,43 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
   if (d.kind === 'stat') checkStat(d, dp, issues);
   if (d.kind === 'pickGrid') checkPickGrid(d, dp, issues);
   if (d.kind === 'swimlane') checkSwimlane(d, dp, issues);
+  if (d.kind === 'gantt') checkGantt(d, dp, issues);
+}
+
+function checkGantt(
+  d: Extract<Diagram, { kind: 'gantt' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  const last = d.periods.length - 1;
+  for (const [k, t] of d.tasks.entries()) {
+    const tp = `${dp}.tasks.${k}`;
+    if (t.end < t.start || t.end > last) {
+      issues.push({
+        path: `${tp}.end`,
+        severity: 'error',
+        code: 'DIAGRAM_GANTT_RANGE',
+        message: `작업 기간이 칸을 벗어났다(start ${t.start}, end ${t.end}). periods가 ${d.periods.length}칸이라 0 <= start <= end <= ${last}로 쓴다`,
+      });
+    }
+    if (t.after === undefined) continue;
+    const dep = d.tasks[t.after];
+    if (t.after >= k || !dep) {
+      issues.push({
+        path: `${tp}.after`,
+        severity: 'error',
+        code: 'DIAGRAM_GANTT_AFTER',
+        message: `after ${t.after}번은 이 작업(${k}번)보다 앞에 적힌 작업만 가리킨다. 선행 작업을 위에 둔다`,
+      });
+    } else if (t.start <= dep.end) {
+      issues.push({
+        path: `${tp}.start`,
+        severity: 'warning',
+        code: 'DIAGRAM_GANTT_AFTER_OVERLAP',
+        message: `"${t.label}"은 "${dep.label}"이 끝난 뒤에 시작한다고 했는데 시작 칸(${t.start})이 앞 작업 끝 칸(${dep.end}) 안에 있다. start를 ${dep.end + 1} 뒤로 미루거나 after를 뺀다`,
+      });
+    }
+  }
 }
 
 function checkSwimlane(

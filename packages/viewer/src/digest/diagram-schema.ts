@@ -58,6 +58,7 @@ export const DIAGRAM_KINDS = [
   'stat',
   'pickGrid',
   'swimlane',
+  'gantt',
 ] as const;
 
 /**
@@ -138,6 +139,25 @@ export const diagramSchema = z.discriminatedUnion('kind', [
     lanes: z.array(textSchema).min(2).max(5),
     steps: z
       .array(diagramNodeSchema.extend({ lane: z.number().int().min(0).max(4) }))
+      .min(2)
+      .max(10),
+  }),
+  /**
+   * periods는 가로 칸 이름("1주", "3월")이다. start와 end는 periods 자리 번호이고 end 칸까지 막대가 닿는다.
+   * after는 먼저 끝나야 하는 앞 작업의 자리 번호다. 칸 범위와 after가 맞는지는 lint가 DIAGRAM_GANTT_*로 본다
+   */
+  z.object({
+    kind: z.literal('gantt'),
+    caption: diagramCaption,
+    periods: z.array(textSchema).min(2).max(12),
+    tasks: z
+      .array(
+        diagramNodeSchema.extend({
+          start: z.number().int().min(0).max(11),
+          end: z.number().int().min(0).max(11),
+          after: z.number().int().min(0).max(9).optional(),
+        }),
+      )
       .min(2)
       .max(10),
   }),

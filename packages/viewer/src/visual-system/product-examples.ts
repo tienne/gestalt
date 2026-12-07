@@ -154,6 +154,18 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { label: '머지', lane: 1 },
         ],
       },
+      {
+        kind: 'gantt',
+        caption: '요약 도식 추가 일정',
+        periods: ['1일', '2일', '3일', '4일', '5일'],
+        tasks: [
+          { label: '스키마와 lint', start: 0, end: 1 },
+          { label: 'SVG 그리기', start: 2, end: 3, after: 0 },
+          { label: '문서 예제', start: 1, end: 3 },
+          { label: '에이전트 기준', start: 3, end: 4 },
+          { label: 'gate와 PR', start: 4, end: 4, after: 1 },
+        ],
+      },
     ] as const
   ).map((d) => [d.kind, diagramSchema.parse(d)]),
 );

@@ -467,6 +467,20 @@ export const CATALOG: CatalogItem[] = [
     origins: [DIGEST_DIAGRAM('timeline'), PRD('timeline')],
   }),
   item({
+    id: 'gantt',
+    category: 'time-event',
+    name: '간트',
+    purpose: '작업마다 시작과 끝 칸에 막대를 놓아 겹치는 기간과 선후 관계를 보인다',
+    data: ['time', 'duration', 'label', 'relation', 'source'],
+    notation: [
+      '작업이 둘 이상 걸친 칸은 바탕을 칠한다',
+      '선행 작업은 막대 끝에서 다음 막대 머리로 화살표',
+    ],
+    motions: ['motion-enter', 'motion-reveal'],
+    colorRoles: [...BASE, 'accent-fill', ...SERIES],
+    origins: [DIGEST_EXTENDED('gantt')],
+  }),
+  item({
     id: 'calendar',
     category: 'time-event',
     name: '달력',

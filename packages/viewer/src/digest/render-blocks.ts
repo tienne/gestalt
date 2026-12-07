@@ -23,7 +23,7 @@ import {
   timelineSvg,
   treeSvg,
 } from './svg.js';
-import { swimlaneSvg } from './svg-extended.js';
+import { ganttBusy, ganttRange, ganttSvg, swimlaneSvg } from './svg-extended.js';
 
 /**
  * 확장 리포트 블록을 HTML과 마크다운으로 그린다. 블록 타입을 더하면 여기와 lint-extension.ts의
@@ -111,6 +111,7 @@ export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {
   stat: '핵심 수치',
   pickGrid: '격자 고르기',
   swimlane: '스윔레인',
+  gantt: '간트',
 };
 
 const BEFORE = '전';
@@ -152,6 +153,24 @@ type Swimlane = Extract<Diagram, { kind: 'swimlane' }>;
 /** 단계가 놓인 줄 이름. lint가 없는 줄을 막지만 그래도 들어오면 빈 줄 이름 대신 표시를 남긴다 */
 const laneOf = (d: Swimlane, s: Swimlane['steps'][number]) =>
   d.lanes[s.lane] ?? `${s.lane + 1}번 줄`;
+
+type Gantt = Extract<Diagram, { kind: 'gantt' }>;
+
+const GANTT_BUSY = '동시 진행';
+
+/** 작업 기간 뒤에 붙는 선행 작업. 그림의 화살표를 글자로 옮긴다 */
+const ganttAfter = (d: Gantt, t: Gantt['tasks'][number]) => {
+  const dep = t.after === undefined ? undefined : d.tasks[t.after];
+  return dep ? ` (${dep.label} 다음)` : '';
+};
+
+/** 작업이 둘 이상 걸친 칸. 그림의 바탕색을 글자로 옮긴다 */
+const ganttBusyText = (d: Gantt): string =>
+  ganttBusy(d.periods, d.tasks)
+    .flatMap((ks, c) =>
+      ks.length > 1 ? [`${d.periods[c]}(${ks.map((k) => d.tasks[k]!.label).join(', ')})`] : [],
+    )
+    .join(', ');
 
 type FlowStep = Extract<Diagram, { kind: 'flow' }>['steps'][number];
 
@@ -270,6 +289,19 @@ export function diagramParts(
           )
           .join('')}</ol>`,
       };
+    // 막대 위치와 겹친 칸의 바탕색은 기간 글자와 동시 진행 줄로 옮긴다
+    case 'gantt': {
+      const busy = ganttBusyText(d);
+      return {
+        svg: ganttSvg(d.periods, d.tasks, opts, aria),
+        outline: `<ol>${d.tasks
+          .map(
+            (t) =>
+              `<li><b>${ctx.escape(ganttRange(d.periods, t))}</b> ${ctx.escape(t.label)}${ctx.escape(ganttAfter(d, t))}${t.cite ? ` ${ctx.time(t.cite)}` : ''}</li>`,
+          )
+          .join('')}</ol>${busy ? `<p>${GANTT_BUSY}: ${ctx.escape(busy)}</p>` : ''}`,
+      };
+    }
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -356,6 +388,18 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
         ),
         '',
       ];
+    case 'gantt': {
+      const busy = ganttBusyText(d);
+      return [
+        ...head,
+        ...d.tasks.map(
+          (t, k) =>
+            `${k + 1}. **${mdInline(ganttRange(d.periods, t))}** ${mdInline(t.label + ganttAfter(d, t))}${at(t)}`,
+        ),
+        ...(busy ? ['', `${GANTT_BUSY}: ${mdInline(busy)}`] : []),
+        '',
+      ];
+    }
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);

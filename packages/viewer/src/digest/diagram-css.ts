@@ -60,6 +60,16 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.dg-svg path.dg-lane-line', 'stroke:var(--line);stroke-width:1'],
   ['.dg-svg .dg-lane-label text', 'fill:var(--muted);font-weight:590'],
   ['.dg-swimlane rect', 'stroke:var(--accent-fill)'],
+  ...Array.from(
+    { length: 6 },
+    (_, i) => [`.dg-svg .dg-s${i + 1}`, `--dg-c:var(--gestalt-color-series-${i + 1})`] as const,
+  ),
+  ['.dg-svg path.dg-grid', 'stroke:var(--line);stroke-width:1'],
+  [
+    '.dg-svg rect.dg-gbusy',
+    'fill:color-mix(in srgb,var(--accent-fill) 10%,transparent);stroke:none',
+  ],
+  ['.dg-svg .dg-gtask rect', 'fill:var(--dg-c);stroke:none'],
 ];
 
 export function diagramCss(scope = ''): string {
