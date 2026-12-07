@@ -1635,7 +1635,14 @@ async function launchQueued(
       const after = (order.after ?? []).flatMap((id) => {
         const prev = store.order(id);
         return prev
-          ? [{ id, title: prev.title, ...(prev.prRef ? { prRef: prev.prRef } : {}) }]
+          ? [
+              {
+                id,
+                title: prev.title,
+                merged: prev.mergedAt !== undefined,
+                ...(prev.prRef ? { prRef: prev.prRef } : {}),
+              },
+            ]
           : [];
       });
       const prompt = buildWorkerPrompt(order, worker, resume?.context, {
