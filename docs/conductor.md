@@ -284,7 +284,7 @@ gestalt conductor bot handoff --bot Conductor --from-chat <기존-ID> --chat <�
 
 봇 채팅에서 닫을 수 있는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`), 배포 요청(`deploy-request`) 넷이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 배포 요청은 [운영 채팅의 배포 요청](#운영-채팅의-배포-요청)에서 따로 다룬다. 다른 게이트와 운영 배포 결정은 운영자 터미널이나 패널에서 처리한다.
 
-`bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(Orca 항목의 버튼이나 한 줄 답, 또는 운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `terminal`(운영자 터미널), `unavailable`(PR이 걸린 게이트인데 GitHub를 못 읽어 지금은 승인을 받지 않음) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`과 `trusted-chat`에서 `true`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
+`bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(Orca 항목의 버튼이나 한 줄 답, 또는 운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `terminal`(운영자 터미널), `unavailable`(PR이 걸린 게이트인데 GitHub를 못 읽어 지금은 승인을 받을 수 없음) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`과 `trusted-chat`에서 `true`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
 
 `gestalt conductor bot gate <게이트-ID>`는 게이트 유형, 레포, 사유와 refs, 승인과 거절에 서명할 문자열(`messages`), Orca 항목 질문에 실을 줄(`orcaItem.binding`)을 반환한다. 머지 게이트면 PR 주소와 GitHub에서 확인한 HEAD, 검사 결과도 싣는다. 승인자는 본인 기기에서 해당 문자열에 서명한다.
 
