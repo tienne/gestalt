@@ -562,7 +562,7 @@ export interface OrderSummary {
   refCount: number;
   relatedCount: number;
   lastReportAt?: string;
-  /** queued 주문의 아직 안 풀린 `--after` 앞 주문(pendingAfterIds). 재개로 queued에 돌아온 주문은 다시 기다리지 않아 빈 배열이다 */
+  /** queued 주문의 아직 안 풀린 `--after` 앞 주문(pendingAfterIds). 다 풀렸거나 재개로 queued에 돌아와 앞 주문을 더 기다리지 않는 주문은 이 칸을 싣지 않는다 */
   waitingForOrders?: string[];
 }
 

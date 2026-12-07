@@ -1036,7 +1036,8 @@ async function applyReport(
 }
 
 /**
- * 영영 못 뜨는 queued 계획 주문과 `--after` 주문을 취소한다. 하나를 취소하면 그걸 기다리던 주문이 또 걸리므로
+ * 영영 못 뜨는 queued 계획 주문과 `--after` 주문을 취소한다. 워커를 한 번 띄운 뒤 재개로 queued에 돌아온 `--after` 주문은
+ * 앞 주문을 더 기다리지 않아서 취소하지 않는다(strandedAfterOrders). 하나를 취소하면 그걸 기다리던 주문이 또 걸리므로
  * 더 걸리는 게 없을 때까지 돈다. 한 바퀴마다 queued 주문이 하나 이상 줄어서 반드시 끝난다
  */
 function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {

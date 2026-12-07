@@ -27,8 +27,8 @@ import {
  * 계획을 쪼갠 주문은 계획 순서가 올 때까지 자리를 잡지 않고 큐에 남는다(waitsForPlan).
  * 기다리던 주문이 done 없이 끝나 영영 못 뜨는 계획 주문은 strandedPlanOrders로 골라 tick이 취소한다.
  * `--after`로 앞 주문을 건 주문도 앞 주문이 머지되거나 done이 될 때까지 자리를 잡지 않는다(pendingAfter). 워커를 한 번
- * 띄운 주문은 재개로 queued에 돌아와도 다시 기다리지 않는다. 앞 주문이 머지 없이 끝나면 strandedAfterOrders로 골라
- * tick이 취소한다.
+ * 띄운 주문은 재개로 queued에 돌아와도 다시 기다리지 않는다. 앞 주문이 머지 없이 끝나면 아직 워커를 안 띄운 주문만
+ * strandedAfterOrders로 골라 tick이 취소한다.
  */
 
 export type ConductorConfig = GestaltConfig['conductor'];
