@@ -197,6 +197,26 @@ describe('--after 주문 시리즈', () => {
     );
   });
 
+  it('안내를 정하다 던져도 줄줄이 취소한 주문에는 기본 이유가 남는다', async () => {
+    const { store, d, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    store.updateOrder(first, { status: 'parked' });
+    const real = store.updateOrder.bind(store);
+    vi.spyOn(store, 'updateOrder').mockImplementation((id, patch) => {
+      if (!('status' in patch) && patch.cancelReason !== undefined)
+        throw new Error('안내 쓰기 실패');
+      return real(id, patch);
+    });
+    const report = await tick(store, d, { force: true });
+
+    expect(report.errors).toContain('안내 쓰기 실패');
+    expect(store.order(second)).toMatchObject({
+      status: 'cancelled',
+      cancelReason: `앞 주문(${first})이 머지 없이 parked로 끝나서 같이 취소`,
+    });
+  });
+
   it('parked 앞 주문 때문에 줄줄이 취소된 주문에는 새로 넣은 앞 주문에 --after를 걸라고 안내한다', async () => {
     const { store, d, add } = setup();
     const first = add('PR 1');

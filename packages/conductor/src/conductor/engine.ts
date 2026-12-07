@@ -1052,7 +1052,8 @@ function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
     for (const stranded of after) {
       // 계획 주문이면서 --after도 건 주문은 위에서 먼저 취소됐을 수 있다
       if (store.order(stranded.order.id)?.status !== 'queued') continue;
-      // 안내는 explainAfterCancels가 덧붙인다. 그 전에 tick이 멈춰도 이유 없는 취소가 남지 않게 이유부터 적는다
+      // 안내는 explainAfterCancels가 덧붙인다. 그 단계가 중간에 던지거나 프로세스가 죽어도 이유 없는 취소가 남지 않게
+      // 취소와 기본 이유를 한 번에 적는다
       store.updateOrder(stranded.order.id, {
         status: 'cancelled',
         cancelReason: planCancelReason(stranded.reason),
