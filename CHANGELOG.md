@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.180.0] - 2026-12-08
+
+### Added
+
+- **trusted-chat 레포에서 Orca 항목의 한 줄 답과 버튼 답으로 게이트를 닫아요(#259).** 운영 채팅을 믿는 정책인데도 항목 답에는 서명 두 줄을 받아야 해서 채팅 문구 승인보다 번거로웠어요.
+  - `bot item-decide`가 서명 없는 한 줄 답(승인, 거절, approved, rejected)과 선택지 버튼 답을 받아요. 항목 소유와 질문 binding, answers, 더 새 질문 검사는 그대로 거치고 머지와 PR에 연결된 재리뷰는 잠금 안에서 HEAD와 base를 다시 대조해요.
+  - 감사 기록은 채팅 문구 승인과 따로 남겨요. `decisionBy`는 `trusted-item:<botId>:<chatId>`이고 `decisionVia.kind`는 `trusted-item`이에요.
+  - trusted-chat 레포의 `bot gate`와 `chat-offer`는 channel에 `itemApproval: true`를 싣고 `chat-offer --item`은 항목에 달 질문 재료(`orcaItem`)를 실어요. 서명 정책 레포는 그대로예요.
+  - 항목 질문 binding에 승인 대상 해시를 넣었어요. 질문을 단 뒤 담당 워커나 주문 범위, payload가 바뀌면 옛 질문에 단 한 줄 답이 게이트를 닫지 않아요.
+
+### Changed
+
+- **GitHub를 못 읽어도 `bot gate`가 명령 전체를 실패로 끝내지 않아요.** 채팅 승인 레포는 승인자가 있든 없든 unavailable 채널과 이유만 싣고 `orcaItem`과 messages, evidence를 빼요. 서명 정책 레포는 HEAD 없이 서명 문자열을 못 만들어서 그대로 실패해요.
+  - `evidenceError`에는 InputError 문구나 고정 문구만 실어요. 계정 이름과 gh stderr가 담긴 원문은 stderr로 보내요.
+
+### 검증 범위
+
+- 로컬 리뷰를 4라운드 돌렸어요. 1라운드와 3라운드가 변경 요청이었고 binding에 대상 해시가 빠진 문제와 GitHub 조회 실패 때 안내가 사라지는 문제, 오류 문구에 계정 이름이 섞이는 문제를 고쳤어요. 2라운드와 4라운드는 승인이었어요. Copilot 리뷰는 이 레포에서 건너뛰어요.
+- `pnpm gate`와 PR CI를 통과했어요.
+
+### 남긴 것
+
+- 같은 OS 사용자로 도는 워커는 `bot-items.sqlite`에 owner 답을 직접 써 넣을 수 있어요. trusted-chat 정책이 운영 채팅을 믿는 범위와 같아서 막지 않고 `docs/conductor.md`에 위험으로 적어 뒀어요.
+- 항목 답에는 유효 시간이 없어요. binding이 승인 대상을 고정하므로 시간 제한을 따로 두지 않았어요.
+
 ## [0.179.0] - 2026-12-08
 
 ### Added
