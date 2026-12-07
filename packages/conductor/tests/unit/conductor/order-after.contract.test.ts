@@ -232,6 +232,41 @@ describe('--after 주문 시리즈', () => {
     expect(report.warnings.find((w) => w.startsWith(`${last}:`))).not.toContain('다시 넣어');
   });
 
+  it('줄줄이 취소된 주문의 다른 앞 주문이 이미 풀렸으면 새로 넣은 앞 주문에 --after를 걸라고 안내한다', async () => {
+    const { store, d, add } = setup();
+    const parked = add('PR 1');
+    const chained = add('PR 2', [parked]);
+    const doneOne = add('PR 3');
+    const last = add('PR 4', [chained, doneOne]);
+    store.updateOrder(parked, { status: 'parked' });
+    store.updateOrder(doneOne, { status: 'done' });
+    const report = await tick(store, d, { force: true });
+
+    const reason = `앞 주문(${chained})이 머지 없이 cancelled로 끝나서`;
+    const hint = `사람이 ${parked}를 머지했으면 먼저 ${chained}를 다시 넣어 주세요. 그때 받은 새 id를 --after에 걸어 이 주문을 넣으면 됩니다`;
+    expect(store.order(last)!.cancelReason).toBe(`${reason} 같이 취소. ${hint}`);
+    expect(report.warnings).toContain(
+      `${last}: ${reason} --after로 기다리던 이 주문도 취소했어요. ${hint}`,
+    );
+  });
+
+  it('parked 말고 아직 안 끝난 앞 주문이 있으면 그 주문만 --after에 걸라고 안내한다', async () => {
+    const { store, d, add } = setup();
+    const parked = add('PR 1');
+    const running = add('PR 2');
+    const next = add('PR 3', [parked, running]);
+    store.updateOrder(parked, { status: 'parked' });
+    store.updateOrder(running, { status: 'running' });
+    const report = await tick(store, d, { force: true });
+
+    const reason = `앞 주문(${parked})이 머지 없이 parked로 끝나서`;
+    const hint = `사람이 ${parked}를 머지했으면 order mark-merged ${parked} 뒤 남은 앞 주문 ${running}만 --after에 걸어 다시 넣어 주세요`;
+    expect(store.order(next)!.cancelReason).toBe(`${reason} 같이 취소. ${hint}`);
+    expect(report.warnings).toContain(
+      `${next}: ${reason} --after로 기다리던 이 주문도 취소했어요. ${hint}`,
+    );
+  });
+
   it('같은 tick에 취소될 앞 주문은 남은 앞 주문으로 안내하지 않는다', async () => {
     const { store, d, add } = setup();
     const first = add('PR 1');
