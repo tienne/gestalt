@@ -12,7 +12,8 @@ const PROBE_MS = 1500
 const RECHECK_MS = 5000
 /** 워커가 내려갈 때 뷰어가 SIGTERM으로 끝나기를 기다리는 시간. 넘기면 SIGKILL로 끈다 */
 export const VIEWER_STOP_MS = 2000
-/** 플러그인이 띄우는 뷰어의 명령줄. 기록의 pid가 이 명령으로 떠 있어야 우리가 띄운 뷰어로 본다. 손으로 띄운 browse는 브라우저를 열어서 `--no-open`이 없다 */
+/** 플러그인이 띄우는 뷰어의 명령줄. 기록의 pid가 이 명령으로 떠 있어야 우리가 띄운 뷰어로 본다. 손으로 띄운 browse는 브라우저를 열어서 `--no-open`이 없다.
+ * ps 출력은 따옴표를 잃어서 다른 인자 값 안에 `--no-open`이 들어 있는 명령줄도 맞는다. 그런 프로세스는 주소 응답 확인에서 걸러진다 */
 export const VIEWER_COMMAND = /(^|\s)conductor\s+browse\s(.*\s)?--no-open(\s|$)/
 /** #254 버전 플러그인이 따로 띄우던 Blick의 명령줄 */
 export const LEGACY_BLICK_COMMAND = /(^|\s)blick\s+--all(\s|$)/
@@ -38,7 +39,7 @@ export type LaunchViewer = () => Promise<ChildProcess>
 /** ps는 있는데 제한 시간을 넘겼거나 다른 이유로 명령줄을 못 읽었다 */
 export const COMMAND_UNREADABLE = Symbol('command-unreadable')
 
-/** 뷰어 이름. 로그 문구가 이 이름으로 부른다 */
+/** 이 파일의 로그 문구가 뷰어를 부르는 이름. 뒤에 `로`를 바로 붙이므로 받침 없는 이름이어야 한다 */
 const VIEWER_NAME = '결과 뷰어'
 
 /** pid의 명령줄. 그 pid가 없으면 빈 문자열이고 ps가 없는 환경이면 null이다 */
@@ -148,7 +149,7 @@ export class ManagedViewer {
       return rec.url
     }
     if (viewer) killPid(pid)
-    else if (alive) this.deps.log?.(`남은 ${VIEWER_NAME} 기록의 pid ${pid}는 살아 있는데 ${VIEWER_NAME}로 확인되지 않아 끄지 않고 기록만 지워요`)
+    else if (alive) this.deps.log?.(`남은 ${VIEWER_NAME} 기록의 pid ${pid}(${rec.url})는 살아 있는데 ${VIEWER_NAME}로 확인되지 않아 끄지 않고 기록만 지워요`)
     await this.forget(pid)
     return null
   }
@@ -340,7 +341,8 @@ export async function retireLegacyViewer(deps: LegacyViewerDeps): Promise<void> 
   if (rec && pidAlive(rec.pid)) {
     const ours = (await runsCommand(rec.pid, deps.command, deps.commandOf, deps.log)) && (await (deps.probe ?? probeLegacyBlick)(rec.url))
     if (ours) {
-      ;(deps.kill ?? killPid)(rec.pid)
+      const kill = deps.kill ?? killPid
+      kill(rec.pid)
       deps.log?.(`옛 버전이 따로 띄운 Blick(pid ${rec.pid}, ${rec.url})을 껐어요`)
     } else deps.log?.(`옛 Blick 기록의 pid ${rec.pid}는 우리가 띄운 Blick이 아니라 끄지 않고 기록만 지워요`)
   }
@@ -362,20 +364,34 @@ async function runsCommand(pid: number, command: RegExp, commandOf: CommandOf = 
     log?.(`pid ${pid}의 명령줄을 읽지 못해 우리가 띄운 프로세스로 보지 않아요`)
     return false
   }
-  return line === null || command.test(line)
+  if (line === null) {
+    if (!warnedNoPs) log?.('ps가 없어서 명령줄은 안 보고 주소 응답만으로 우리가 띄운 프로세스인지 가려요')
+    warnedNoPs = true
+    return true
+  }
+  return command.test(line)
 }
 
-/** 바쁜 순간의 시간 초과일 수 있어서 못 읽으면 한 번 더 부른다 */
+/** ps가 없다는 로그는 프로세스마다 한 번만 남긴다 */
+let warnedNoPs = false
+
+const PS_TIMED_OUT = Symbol('ps-timed-out')
+
+/** 바쁜 순간의 시간 초과일 수 있어서 시간 초과일 때만 한 번 더 부른다 */
 const psCommand: CommandOf = async (pid) => {
   const first = await psOnce(pid)
-  return first === COMMAND_UNREADABLE ? psOnce(pid) : first
+  if (first !== PS_TIMED_OUT) return first
+  const second = await psOnce(pid)
+  return second === PS_TIMED_OUT ? COMMAND_UNREADABLE : second
 }
 
-function psOnce(pid: number): Promise<string | null | typeof COMMAND_UNREADABLE> {
+function psOnce(pid: number): Promise<string | null | typeof COMMAND_UNREADABLE | typeof PS_TIMED_OUT> {
   return new Promise((resolve) => {
     // -ww는 긴 명령줄이 화면 폭에서 잘리지 않게 한다
     execFile('ps', ['-ww', '-p', String(pid), '-o', 'command='], { timeout: PROBE_MS, windowsHide: true }, (error, stdout) => {
       if (!error) return resolve(stdout.trim())
+      // 제한 시간을 넘기면 execFile이 ps를 끄고 killed를 세운다
+      if (error.killed) return resolve(PS_TIMED_OUT)
       // ps는 그 pid가 없으면 1로 끝난다
       if (typeof error.code === 'number') return resolve('')
       resolve(error.code === 'ENOENT' ? null : COMMAND_UNREADABLE)
