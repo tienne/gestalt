@@ -617,26 +617,32 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
     },
   );
 
-  it('GitHub 계정 토큰을 못 꺼내면 계정 이름 없이 고정 문구만 싣고 원문은 stderr에 남긴다', async () => {
-    const { store, gate } = fixture('merge');
-    setPolicyMode(store, 'trusted-chat', false);
-    failingGh();
-    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const ctx = {
-      store,
-      config: { ...loadConfig().conductor, accounts: { [repo]: 'secret-acct' } },
-      env: {},
-      cwd: store.dir,
-      warn: vi.fn(),
-    };
-    const view = await botGateView(ctx, owner, gate.id);
-    expect(view).toMatchObject({
-      channel: { kind: 'unavailable', itemApproval: false },
-      evidenceError: 'GitHub에서 PR을 읽지 못했어요',
-    });
-    expect(JSON.stringify(view)).not.toContain('secret-acct');
-    expect(stderr.mock.calls.flat().join(' ')).toContain('secret-acct');
-  });
+  it.each([
+    ['승인자가 없는', false],
+    ['승인자가 있는', true],
+  ])(
+    'GitHub 계정 토큰을 못 꺼내면 %s 레포도 계정 이름 없이 고정 문구만 싣고 원문은 stderr에 남긴다',
+    async (_, approvers) => {
+      const { store, gate } = fixture('merge');
+      setPolicyMode(store, 'trusted-chat', approvers);
+      failingGh();
+      const ctx = {
+        store,
+        config: { ...loadConfig().conductor, accounts: { [repo]: 'secret-acct' } },
+        env: {},
+        cwd: store.dir,
+        warn: vi.fn(),
+      };
+      const view = await botGateView(ctx, owner, gate.id);
+      expect(view).toMatchObject({
+        approverReady: approvers,
+        channel: { kind: 'unavailable', itemApproval: false },
+        evidenceError: 'GitHub에서 PR을 읽지 못했어요',
+      });
+      expect(JSON.stringify(view)).not.toContain('secret-acct');
+      expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('secret-acct');
+    },
+  );
 
   it('GitHub를 못 읽으면 서명 정책 레포의 bot gate는 실패한다', async () => {
     fakeOrca(owner);
