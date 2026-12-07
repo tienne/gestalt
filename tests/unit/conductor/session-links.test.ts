@@ -224,6 +224,38 @@ describe('합친 뷰어의 세션 탭과 주문 탭 링크', () => {
     expect(firstTabOnly(blick)).toBe(firstTabOnly(browse));
   });
 
+  it('파일에서 첫 탭이 아닌 주문 탭을 못 읽으면 안내를 싣고 stderr에 알린다. 저장소가 아직 없으면 알리지 않는다', () => {
+    const { stateDir, eventsDb } = fixture();
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const notices = () =>
+      err.mock.calls
+        .map(([line]) => String(line))
+        .filter((l) => l.includes('탭은 안내만 실었어요'));
+    try {
+      expect(renderViewerFile(sources('s', join(tempDir(), 'no-state'), eventsDb))).toContain(
+        '컨덕터 결과를 못 읽었어요',
+      );
+      expect(notices()).toEqual([]);
+
+      const snap = vi
+        .spyOn(ConductorWebServer.prototype, 'snapshotParts')
+        .mockImplementation(() => {
+          throw new Error('boom');
+        });
+      try {
+        expect(renderViewerFile(sources('s', stateDir, eventsDb))).toContain(
+          '컨덕터 결과를 못 읽었어요: boom',
+        );
+        expect(notices()).toEqual(['[viewer] 주문 탭은 안내만 실었어요: boom\n']);
+        expect(() => renderViewerFile(sources('o', stateDir, eventsDb))).toThrow('boom');
+      } finally {
+        snap.mockRestore();
+      }
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it('상태 저장소가 없으면 칸을 안 그리고 저장소도 안 만든다. 저장소가 나중에 생기면 다시 띄우지 않아도 칸이 뜬다', () => {
     const { stateDir, eventsDb } = fixture();
     const late = join(dirname(stateDir), 'late-state');
