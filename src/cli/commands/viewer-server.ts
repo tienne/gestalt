@@ -18,7 +18,12 @@ import {
   browseAppMarkup,
   type BrowseAppMode,
 } from '#conductor/conductor-web/html.js';
-import { ConductorWebServer, type WebServerOptions } from '#conductor/conductor-web/server.js';
+import {
+  ConductorWebServer,
+  ORDER_DETAIL_PATH,
+  ORDER_VIEW_PATH,
+  type WebServerOptions,
+} from '#conductor/conductor-web/server.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
 import { OrderStoreUnavailableError } from '#conductor/conductor/results.js';
 import { GRAPH_THEME_JS, graphThemePicker } from '#design-system/theme/graph-theme.js';
@@ -58,9 +63,6 @@ import { createBlickSource, respondBlick, type BlickSource } from '#viewer/blick
 
 export const SESSION_VIEW_PATH = '/api/session-view';
 export const SESSION_DETAIL_PATH = '/api/session-detail/';
-
-/** blick과 browse가 같이 쓰는 기본 포트. 차 있으면 다음 빈 포트에 띄운다 */
-export const DEFAULT_VIEWER_SERVER_PORT = DEFAULT_VIEWER_PORT;
 
 const ORDER_HOME_HASH = (id: string) => `#order/${encodeURIComponent(id)}`;
 
@@ -160,7 +162,10 @@ function pageScripts(p: ViewerPage): string[] {
     // 상대 경로로 묻는다. 페이지가 / 하나라 같은 자리다
     o: isError(p.order)
       ? []
-      : [...BROWSE_APP_SCRIPTS, ...live('api/order-view', 'api/order-detail/', 'data-order-stamp')],
+      : [
+          ...BROWSE_APP_SCRIPTS,
+          ...live(ORDER_VIEW_PATH.slice(1), ORDER_DETAIL_PATH.slice(1), 'data-order-stamp'),
+        ],
   });
 }
 
@@ -226,12 +231,8 @@ export function renderViewerPage(p: ViewerPage): string {
   );
 }
 
-function orderServer(order: OrderServerOptions, stageBlickBase?: string): ConductorWebServer {
-  return new ConductorWebServer({
-    ...order,
-    blickBase: '',
-    ...(stageBlickBase ? { stageBlickBase } : {}),
-  });
+function orderServer(order: OrderServerOptions): ConductorWebServer {
+  return new ConductorWebServer({ ...order, blickBase: '' });
 }
 
 /**
@@ -284,9 +285,7 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
     stampLinks: false,
     ...(opts.minFoldMs !== undefined ? { minFoldMs: opts.minFoldMs } : {}),
   });
-  // 단계 캔버스 JSON의 세션 링크는 오르카 터미널이 열어서 이 서버의 절대 주소여야 한다. 포트는 붙은 뒤에야 알아서 그때 채운다
-  const orderOpts: WebServerOptions = { ...opts.order, blickBase: '' };
-  const order = new ConductorWebServer(orderOpts);
+  const order = orderServer(opts.order);
 
   if (opts.first === 's') session.view();
   else order.listView();
@@ -347,7 +346,7 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
     sendLocal(res, 404, TEXT_TYPE, 'Not Found');
   };
 
-  const wanted = opts.port ?? DEFAULT_VIEWER_SERVER_PORT;
+  const wanted = opts.port ?? DEFAULT_VIEWER_PORT;
   const port = wanted === 0 ? 0 : await findAvailablePort(wanted);
   const server: Server = createServer((req, res) => {
     try {
@@ -359,8 +358,9 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
     }
   });
   const bound = await listenLocal(server, port);
+  // 단계 캔버스 JSON의 세션 링크는 오르카 터미널이 열어서 이 서버의 절대 주소여야 한다.
   // listen 콜백 뒤로 이어지는 이 자리는 첫 요청보다 먼저 돈다
-  orderOpts.stageBlickBase = `http://${LOCAL_HOST}:${bound}/`;
+  order.setStageBlickBase(`http://${LOCAL_HOST}:${bound}/`);
   server.on('error', (err) => process.stderr.write(`[viewer] server error: ${err.message}\n`));
   return {
     url: `http://${LOCAL_HOST}:${bound}/`,
