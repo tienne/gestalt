@@ -168,7 +168,7 @@ export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
   const out: StrandedOrder[] = [];
   for (const order of store.queuedOrders()) {
     if (!awaitsAfter(order)) continue;
-    const stranded = strandedAfterReason(store, order.after!);
+    const stranded = strandedAfterReason(store, order.after);
     if (stranded) out.push({ order, ...stranded });
   }
   return out;

@@ -482,8 +482,7 @@ export function indexByOrder(s: ConductorSnapshot): OrderIndex {
   }
   const awaitedBy = new Map<string, string>();
   for (const o of Object.values(s.orders))
-    if (awaitsAfter(o))
-      for (const id of o.after ?? []) if (!awaitedBy.has(id)) awaitedBy.set(id, o.id);
+    if (awaitsAfter(o)) for (const id of o.after) if (!awaitedBy.has(id)) awaitedBy.set(id, o.id);
   return { workers, gates, awaitedBy };
 }
 
@@ -498,7 +497,7 @@ function awaitingOrder(
   index?: OrderIndex,
 ): string | undefined {
   if (index) return index.awaitedBy.get(orderId);
-  return Object.values(s.orders).find((d) => awaitsAfter(d) && d.after?.includes(orderId))?.id;
+  return Object.values(s.orders).find((d) => awaitsAfter(d) && d.after.includes(orderId))?.id;
 }
 
 function gatesOfOrder(s: ConductorSnapshot, orderId: string, index?: OrderIndex): Gate[] {

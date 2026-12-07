@@ -65,7 +65,7 @@ export function afterSatisfied(order: Order): boolean {
  * 다시 기다리지 않게 하려고 뺀다.
  * workerId는 착수에 성공해 주문을 running으로 바꿀 때만 붙는다(engine의 launchQueued)
  */
-export function awaitsAfter(order: Order): boolean {
+export function awaitsAfter(order: Order): order is Order & { after: string[] } {
   return order.status === 'queued' && !!order.after?.length && !order.workerId;
 }
 
