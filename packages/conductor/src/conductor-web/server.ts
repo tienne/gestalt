@@ -493,11 +493,7 @@ export class ConductorWebServer {
     return this.stages.getOrMake(id, view.hashes[id]!, (hash) => {
       const order = view.results.snapshot.orders[id];
       if (!order) return undefined;
-      const { canvas } = this.stageView(
-        view.results,
-        order,
-        this.stageBase ?? this.opts.blickBase,
-      );
+      const { canvas } = this.stageView(view.results, order, this.stageBase ?? this.opts.blickBase);
       return JSON.stringify({ hash, canvas });
     });
   }

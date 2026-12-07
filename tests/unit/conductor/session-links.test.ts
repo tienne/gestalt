@@ -256,7 +256,9 @@ describe('합친 뷰어의 세션 탭과 주문 탭 링크', () => {
       expect((await get(server, '/api/order-view')).status).toBe(404);
       expect((await get(server, '/api/view')).status).toBe(404);
       expect((await get(server, '/api/session-view')).status).toBe(200);
-      const warned = err.mock.calls.filter(([line]) => String(line).includes('주문 탭 자료가 없어요'));
+      const warned = err.mock.calls.filter(([line]) =>
+        String(line).includes('주문 탭 자료가 없어요'),
+      );
       expect(warned).toHaveLength(1);
     } finally {
       err.mockRestore();

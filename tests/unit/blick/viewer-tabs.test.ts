@@ -174,7 +174,8 @@ describe('합친 뷰어 탭 셸', () => {
   it('세션 상세에서 돌아가기를 누르면 세션 탭 링크가 닫은 상세 말고 목록을 가리킨다', async () => {
     const { w, d, go, sessionId, errs } = await boot('s');
     await go(`#s/${encodeURIComponent(sessionId)}`);
-    const link = () => d.querySelector('[data-tab-root="s"] [data-tab-link="s"]')!.getAttribute('href');
+    const link = () =>
+      d.querySelector('[data-tab-root="s"] [data-tab-link="s"]')!.getAttribute('href');
     expect(link()).toBe(`#s/${encodeURIComponent(sessionId)}`);
     // 브라우저는 pushState에 hashchange를 안 내는데 happy-dom은 낸다. 브라우저처럼 그 이벤트를 막는다
     let pushing = false;
