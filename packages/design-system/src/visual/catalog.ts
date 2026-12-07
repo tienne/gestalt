@@ -364,6 +364,17 @@ export const CATALOG: CatalogItem[] = [
     origins: [DIGEST_DIAGRAM('causal')],
   }),
   item({
+    id: 'fishbone',
+    category: 'flow-structure',
+    name: '피시본',
+    purpose: '결과 하나에 원인 묶음을 뼈로 달아 원인을 한눈에 늘어놓는다',
+    data: ['node', 'group', 'relation', 'source'],
+    notation: ['결과는 오른쪽 머리', '원인 뼈는 위아래 번갈아'],
+    motions: ['motion-enter'],
+    colorRoles: [...BASE, 'accent-fill', 'on-accent'],
+    origins: [DIGEST_EXTENDED('fishbone')],
+  }),
+  item({
     id: 'hub',
     category: 'flow-structure',
     name: '허브',

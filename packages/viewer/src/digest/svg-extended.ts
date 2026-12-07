@@ -8,6 +8,7 @@ import {
   escapeXml,
   fitLabel,
   linkAttrs,
+  measure,
   nodeSvg,
   plainText,
   plainWidth,
@@ -222,4 +223,81 @@ export function ganttSvg(
   const width = Math.ceil(right + MARGIN);
   const height = Math.ceil(bottom + MARGIN);
   return wrapSvg('gantt', width, height, parts.join(''), ariaLabel);
+}
+
+export interface FishboneCause {
+  title: string;
+  items: DiagramNode[];
+}
+
+const FB_TITLE_MAX = 120;
+const FB_ITEM_MAX = 130;
+const FB_ROW = 24;
+const FB_TICK = 8;
+const FB_GAP = 24;
+const FB_SLANT = 0.5;
+
+/**
+ * 피시본. 오른쪽 머리에 결과를 두고 가운데 등뼈에서 원인 뼈가 위아래로 번갈아 비스듬히 뻗는다.
+ * 뼈 끝에는 원인 이름 상자를, 뼈를 따라 왼쪽에는 세부 원인을 짧은 가지와 함께 놓는다
+ */
+export function fishboneSvg(
+  effect: DiagramNode,
+  causes: FishboneCause[],
+  opts: SvgOptions = {},
+  ariaLabel = '피시본',
+): string {
+  const titles = causes.map((c) => measureAt({ label: c.title }, FB_TITLE_MAX));
+  const items = causes.map((c) => c.items.map((n) => measureAt(n, FB_ITEM_MAX)));
+  const rowsOf = (side: number) =>
+    Math.max(1, ...causes.flatMap((c, i) => (i % 2 === side ? [c.items.length] : [])));
+  const boneH = [rowsOf(0) * FB_ROW + 12, rowsOf(1) * FB_ROW + 12];
+  const slant = boneH.map((h) => h * FB_SLANT);
+  const spineY = MARGIN + BOX_H + boneH[0]!;
+  const itemW = (i: number) => Math.max(0, ...items[i]!.map((m) => m.w));
+  const parts: string[] = [];
+  const bones: string[] = [];
+  let colLeft = MARGIN + FB_TICK;
+  for (let j = 0; j * 2 < causes.length; j++) {
+    const pair = [j * 2, j * 2 + 1].filter((i) => i < causes.length);
+    const left = Math.max(...pair.map((i) => Math.max(itemW(i) + FB_TICK, titles[i]!.w / 2)));
+    const topX = colLeft + left;
+    for (const i of pair) {
+      const side = i % 2;
+      const h = boneH[side]!;
+      const sl = slant[side]!;
+      const t = titles[i]!;
+      // 위쪽 뼈는 이름 상자 아래에서 등뼈로 내려오고 아래쪽 뼈는 등뼈에서 이름 상자 위로 내려간다
+      const y0 = side === 0 ? MARGIN + BOX_H : spineY;
+      const boneX = (y: number) => topX + sl * (side === 0 ? (y - y0) / h : 1 - (y - y0) / h);
+      const titleCy = side === 0 ? MARGIN + BOX_H / 2 : spineY + h + BOX_H / 2;
+      const part = [nodeSvg(t, topX - t.w / 2, titleCy, t.w, opts, 'dg-cat')];
+      part.push(
+        `<path d="M${f(topX)} ${f(side === 0 ? y0 : y0 + h)}L${f(topX + sl)} ${f(spineY)}"/>`,
+      );
+      items[i]!.forEach((m, k) => {
+        const y = y0 + 6 + FB_ROW * (k + 0.5);
+        const bx = boneX(y);
+        const x = bx - FB_TICK - m.w;
+        const tick = `<path d="M${f(x + m.w - PAD_X + 4)} ${f(y)}H${f(bx)}"/>`;
+        part.push(
+          nodeSvg(m, x, y, m.w, opts, 'dg-fitem', causes[i]!.title).replace(
+            /<\/g>$/,
+            `${tick}</g>`,
+          ),
+        );
+      });
+      bones.push(part.join(''));
+    }
+    colLeft =
+      Math.max(...pair.map((i) => topX + Math.max(titles[i]!.w / 2, slant[i % 2]!))) + FB_GAP;
+  }
+  const head = measure(effect);
+  const headX = colLeft;
+  parts.push(arrowLine(MARGIN, spineY, headX - 4, spineY));
+  parts.push(nodeSvg(head, headX, spineY, head.w, opts, 'dg-head'));
+  parts.push(...bones);
+  const width = Math.ceil(headX + head.w + MARGIN);
+  const height = Math.ceil(spineY + boneH[1]! + BOX_H + MARGIN);
+  return wrapSvg('fishbone', width, height, parts.join(''), ariaLabel);
 }

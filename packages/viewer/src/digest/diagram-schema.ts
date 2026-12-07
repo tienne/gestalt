@@ -59,6 +59,7 @@ export const DIAGRAM_KINDS = [
   'pickGrid',
   'swimlane',
   'gantt',
+  'fishbone',
 ] as const;
 
 /**
@@ -160,6 +161,16 @@ export const diagramSchema = z.discriminatedUnion('kind', [
       )
       .min(2)
       .max(10),
+  }),
+  /** 원인 뼈는 적은 순서대로 위, 아래를 번갈아 놓인다. 세부 원인이 전부 비면 lint가 DIAGRAM_FISHBONE_BARE로 경고한다 */
+  z.object({
+    kind: z.literal('fishbone'),
+    caption: diagramCaption,
+    effect: diagramNodeSchema,
+    causes: z
+      .array(z.object({ title: textSchema, items: nodes(0, 4).default([]) }))
+      .min(4)
+      .max(6),
   }),
 ]);
 

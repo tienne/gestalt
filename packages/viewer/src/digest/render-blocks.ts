@@ -23,7 +23,7 @@ import {
   timelineSvg,
   treeSvg,
 } from './svg.js';
-import { ganttBusy, ganttRange, ganttSvg, swimlaneSvg } from './svg-extended.js';
+import { fishboneSvg, ganttBusy, ganttRange, ganttSvg, swimlaneSvg } from './svg-extended.js';
 
 /**
  * 확장 리포트 블록을 HTML과 마크다운으로 그린다. 블록 타입을 더하면 여기와 lint-extension.ts의
@@ -112,6 +112,7 @@ export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {
   pickGrid: '격자 고르기',
   swimlane: '스윔레인',
   gantt: '간트',
+  fishbone: '피시본',
 };
 
 const BEFORE = '전';
@@ -153,6 +154,15 @@ type Swimlane = Extract<Diagram, { kind: 'swimlane' }>;
 /** 단계가 놓인 줄 이름. lint가 없는 줄을 막지만 그래도 들어오면 빈 줄 이름 대신 표시를 남긴다 */
 const laneOf = (d: Swimlane, s: Swimlane['steps'][number]) =>
   d.lanes[s.lane] ?? `${s.lane + 1}번 줄`;
+
+const EFFECT = '결과';
+
+/** 피시본을 결과 아래 원인 이름, 그 아래 세부 원인을 단 트리로 바꾼다 */
+const fishboneOutline = (d: Extract<Diagram, { kind: 'fishbone' }>): MindmapNode => ({
+  ...d.effect,
+  label: `${EFFECT}: ${d.effect.label}`,
+  children: d.causes.map((c) => ({ label: c.title, children: c.items })),
+});
 
 type Gantt = Extract<Diagram, { kind: 'gantt' }>;
 
@@ -302,6 +312,11 @@ export function diagramParts(
           .join('')}</ol>${busy ? `<p>${GANTT_BUSY}: ${ctx.escape(busy)}</p>` : ''}`,
       };
     }
+    case 'fishbone':
+      return {
+        svg: fishboneSvg(d.effect, d.causes, opts, aria),
+        outline: `<ul>${li(fishboneOutline(d))}</ul>`,
+      };
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -400,6 +415,8 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
         '',
       ];
     }
+    case 'fishbone':
+      return [...head, ...outlineMd(fishboneOutline(d), ctx), ''];
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);

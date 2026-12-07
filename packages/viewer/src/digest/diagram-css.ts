@@ -70,6 +70,9 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
     'fill:color-mix(in srgb,var(--accent-fill) 10%,transparent);stroke:none',
   ],
   ['.dg-svg .dg-gtask rect', 'fill:var(--dg-c);stroke:none'],
+  ['.dg-svg .dg-cat rect', 'stroke:var(--accent-fill)'],
+  ['.dg-svg .dg-cat text', 'font-weight:590'],
+  ['.dg-svg .dg-fitem rect', 'fill:none;stroke:none'],
 ];
 
 export function diagramCss(scope = ''): string {

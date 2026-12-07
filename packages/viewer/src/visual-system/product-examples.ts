@@ -166,6 +166,21 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { label: 'gate와 PR', start: 4, end: 4, after: 1 },
         ],
       },
+      {
+        kind: 'fishbone',
+        caption: '리뷰 라운드가 길어지는 원인',
+        effect: { label: '리뷰 라운드 반복' },
+        causes: [
+          { title: '제안', items: [{ label: '게시 전 검증 없음' }, { label: '근거 없는 제안' }] },
+          {
+            title: 'PR 크기',
+            items: [{ label: '변경 파일이 많음' }, { label: '한 PR에 여러 목적' }],
+          },
+          { title: '요구사항', items: [{ label: '인터뷰 생략' }] },
+          { title: '게이트', items: [{ label: '예외 플래그' }, { label: '로컬에 없는 CI 검사' }] },
+          { title: '문서', items: [{ label: '룰과 예시가 다름' }] },
+        ],
+      },
     ] as const
   ).map((d) => [d.kind, diagramSchema.parse(d)]),
 );

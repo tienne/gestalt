@@ -160,6 +160,14 @@ export function* walkDiagram(
       }
       for (const [k, t] of d.tasks.entries()) yield node(t, `${prefix}.tasks.${k}`);
       return;
+    case 'fishbone':
+      yield node(d.effect, `${prefix}.effect`);
+      for (const [c, cause] of d.causes.entries()) {
+        const cp = `${prefix}.causes.${c}`;
+        yield { label: cause.title, path: cp, labelPath: `${cp}.title` };
+        for (const [k, item] of cause.items.entries()) yield node(item, `${cp}.items.${k}`);
+      }
+      return;
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -483,6 +491,15 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
   if (d.kind === 'pickGrid') checkPickGrid(d, dp, issues);
   if (d.kind === 'swimlane') checkSwimlane(d, dp, issues);
   if (d.kind === 'gantt') checkGantt(d, dp, issues);
+  if (d.kind === 'fishbone' && d.causes.every((c) => c.items.length === 0)) {
+    issues.push({
+      path: `${dp}.causes`,
+      severity: 'warning',
+      code: 'DIAGRAM_FISHBONE_BARE',
+      message:
+        '피시본 원인 뼈에 세부 원인(items)이 하나도 없다. 원인 이름만 늘어놓을 거면 hub나 compare가 더 맞는다',
+    });
+  }
 }
 
 function checkGantt(

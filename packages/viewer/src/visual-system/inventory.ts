@@ -311,6 +311,7 @@ export const SCREENS: ScreenEntry[] = [
       'sequence',
       'swimlane',
       'gantt',
+      'fishbone',
       'source-cite',
       'quote-card',
     ],
