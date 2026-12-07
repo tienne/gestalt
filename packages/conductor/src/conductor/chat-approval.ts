@@ -16,7 +16,7 @@ import {
 } from './bot-decision.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
-import { readOrcaItem } from './orca-item-approval.js';
+import { itemBinding, readOrcaItem } from './orca-item-approval.js';
 import { prUrlOfRef } from './pr-ref.js';
 import type { Ctx } from './run-context.js';
 import {
@@ -65,7 +65,10 @@ export function chatOfferView(ctx: StoreCtx, target: BotGate, offer: ChatApprova
     channel: approvalChannel('trusted-chat'),
     ...(offer.item
       ? {
-          orcaItem: { item: offer.item.number, ...trustedOrcaItem(target, offer.head, offer.base) },
+          orcaItem: {
+            item: offer.item.number,
+            ...trustedOrcaItem(itemBinding(target, offer.head, offer.base)),
+          },
         }
       : {}),
   };

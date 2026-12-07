@@ -104,10 +104,8 @@ describe('verifyBotDecision', () => {
     const offer = { id: 'offer-1' } as ChatApprovalOffer;
     expect(() =>
       verifyBotDecision(undefined, target, decisionTarget(store, target), undefined, {
-        decision: 'rejected',
-        chatOffer: offer,
-        owner,
-        inputId: gate.id,
+        caller: owner,
+        request: { decision: 'rejected', chatOffer: offer, owner, inputId: gate.id },
       }),
     ).toThrow(new InputError('운영 채팅 문구를 신뢰하는 경로는 승인만 처리해요'));
   });
