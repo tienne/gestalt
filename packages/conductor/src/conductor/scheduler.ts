@@ -1,6 +1,6 @@
 import type { GestaltConfig } from '#core/core/config.js';
 import { planParentEnded, planParentEndedReason, type ConductorStore } from './store.js';
-import { TERMINAL_ORDER_STATUSES, type Order } from './types.js';
+import { afterSatisfied, TERMINAL_ORDER_STATUSES, type Order } from './types.js';
 import {
   mapClasses,
   orderWorkClass,
@@ -20,6 +20,8 @@ import {
  * 한 유형이 꽉 차도 다른 유형에 자리가 있으면 그 유형의 대기 주문을 먼저 들어온 순서대로 꺼낸다.
  * 계획을 쪼갠 주문은 계획 순서가 올 때까지 자리를 잡지 않고 큐에 남는다(waitsForPlan).
  * 기다리던 주문이 done 없이 끝나 영영 못 뜨는 계획 주문은 strandedPlanOrders로 골라 tick이 취소한다.
+ * `--after`로 앞 주문을 건 주문도 앞 주문이 머지될 때까지 자리를 잡지 않는다(pendingAfter). 앞 주문이 머지 없이
+ * 끝나면 strandedAfterOrders로 골라 tick이 취소한다.
  */
 
 export type ConductorConfig = GestaltConfig['conductor'];
@@ -38,7 +40,7 @@ export interface SlotPlan {
   byClass: Record<WorkClass, ClassSlot>;
   /** 이번 tick에 띄울 주문. 유형마다 빈 자리만큼, 먼저 들어온 순서다 */
   toStart: Order[];
-  /** 자기 유형에 자리가 없어 큐에 남는 주문. 계획 순서를 기다리는 주문은 여기에도 안 넣는다 */
+  /** 자기 유형에 자리가 없어 큐에 남는 주문. 계획 순서나 앞 주문을 기다리는 주문은 여기에도 안 넣는다 */
   waiting: Order[];
 }
 
@@ -59,7 +61,24 @@ export function waitsForPlan(
   return children.length !== order.planSplit.children || children.some((c) => c.status !== 'done');
 }
 
-export interface StrandedPlanOrder {
+/** `--after` 앞 주문 중 아직 머지되지 않은 id. 저장소에서 빠진 앞 주문도 넣는다. 다 풀렸으면 빈 배열이다 */
+export function pendingAfter(store: ConductorStore, order: Order): string[] {
+  return (order.after ?? []).filter((id) => {
+    const prev = store.order(id);
+    return !prev || !afterSatisfied(prev);
+  });
+}
+
+/** 계획 순서나 `--after` 앞 주문 때문에 아직 자리를 잡으면 안 되는 queued 주문인지 */
+export function waitsForOrders(
+  store: ConductorStore,
+  order: Order,
+  childrenOf: ReadonlyMap<string, readonly Order[]> = planChildrenByParent(store.orders()),
+): boolean {
+  return waitsForPlan(store, order, childrenOf) || pendingAfter(store, order).length > 0;
+}
+
+export interface StrandedOrder {
   order: Order;
   /** 경고 문장 앞부분. 무엇이 어떤 상태로 끝나서 못 뜨는지 */
   reason: string;
@@ -70,9 +89,9 @@ export interface StrandedPlanOrder {
  * waitsForPlan이 영영 참이라 tick이 취소로 정리한다. 앞 자식이 아직 queued나 running이면 정상 대기라 넣지 않는다.
  * 워커가 살아 있는 주문도 넣지 않는다. 취소로 바꾸면 그 워커의 끝남 보고가 버려져 정리가 안 돈다
  */
-export function strandedPlanOrders(store: ConductorStore): StrandedPlanOrder[] {
+export function strandedPlanOrders(store: ConductorStore): StrandedOrder[] {
   const childrenOf = planChildrenByParent(store.orders());
-  const out: StrandedPlanOrder[] = [];
+  const out: StrandedOrder[] = [];
   for (const order of store.queuedOrders()) {
     if (!order.planUnit && !order.planSplit) continue;
     const worker = order.workerId ? store.worker(order.workerId) : undefined;
@@ -98,6 +117,33 @@ function strandedReason(
   }
   const child = (childrenOf.get(order.id) ?? []).find(endedWithoutDone);
   return child ? `계획 자식 주문(${child.id})이 ${child.status}로 끝나서` : undefined;
+}
+
+/**
+ * 다시는 풀릴 수 없는 `--after` 주문. 앞 주문이 머지 없이 끝났거나(failed, cancelled, parked) 저장소에서
+ * 빠졌으면 tick이 취소로 정리한다. 앞 주문이 실패로 escalated가 되면 사람에게 묻는 중이라 끝난 게 아니어서
+ * 기다린다. 워커가 살아 있는 주문은 strandedPlanOrders와 같은 이유로 넣지 않는다
+ */
+export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
+  const out: StrandedOrder[] = [];
+  for (const order of store.queuedOrders()) {
+    if (!order.after?.length) continue;
+    const worker = order.workerId ? store.worker(order.workerId) : undefined;
+    if (worker && (worker.status === 'running' || worker.status === 'starting')) continue;
+    for (const id of order.after) {
+      const prev = store.order(id);
+      const reason = !prev
+        ? `앞 주문(${id})이 저장소에 없어서`
+        : !afterSatisfied(prev) && TERMINAL_ORDER_STATUSES.has(prev.status)
+          ? `앞 주문(${id})이 머지 없이 ${prev.status}로 끝나서`
+          : undefined;
+      if (reason) {
+        out.push({ order, reason });
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /** 쪼갠 부모 id별 계획 자식. 부모를 만날 때마다 주문 전체를 다시 훑지 않게 한 번에 묶는다 */
@@ -131,7 +177,7 @@ export function planSlots(store: ConductorStore, limits: Readonly<WorkerLimits>)
   const waiting: Order[] = [];
   const childrenOf = planChildrenByParent(store.orders());
   for (const order of store.queuedOrders()) {
-    if (waitsForPlan(store, order, childrenOf)) continue;
+    if (waitsForOrders(store, order, childrenOf)) continue;
     const c = orderWorkClass(order);
     if (left[c] > 0) {
       left[c]--;
