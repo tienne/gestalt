@@ -83,7 +83,7 @@ export interface StrandedOrder {
   hint?: string;
   /**
    * `--after` 주문에서 취소를 부른 앞 주문 id. 연쇄 취소된 주문의 안내에 parked 주문 id를 넣으려고 앞 주문을 따라갈 때 쓴다.
-   * 그 안내에서 먼저 다시 넣을 앞 주문으로도 찍힌다
+   * 그 안내에서 먼저 다시 넣을 앞 주문으로도 찍힌다. 이 앞 주문 말고도 안 풀린 앞 주문이 남은 주문에는 연쇄 안내를 안 붙인다
    */
   prevId?: string;
 }
@@ -164,7 +164,8 @@ export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
   return out;
 }
 
-function strandedAfterReason(
+/** 앞 주문 목록으로 본 취소 이유와 안내. 아직 기다릴 수 있으면 undefined다. tick은 취소를 다 마친 뒤 이걸 다시 불러 안내를 정한다 */
+export function strandedAfterReason(
   store: ConductorStore,
   after: readonly string[],
 ): Omit<StrandedOrder, 'order'> | undefined {
