@@ -55,6 +55,7 @@ const DIAGRAM_FOR: [string, string][] = Object.entries({
   hub: 'hub',
   'stat-card': 'stat',
   'choice-grid': 'pickGrid',
+  swimlane: 'swimlane',
 });
 DIAGRAM_FOR.splice(1, 0, ['flow', 'flowBranch']);
 

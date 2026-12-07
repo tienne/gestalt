@@ -919,3 +919,24 @@ export function pickGridSvg(
   const height = Math.ceil(gridH + MARGIN * 2);
   return wrapSvg('pick-grid', width, height, parts.join(''), ariaLabel, [`--n:${cells.length}`]);
 }
+
+// svg-extended.ts가 새 도식 종류를 같은 상자 크기와 등장 순서 규칙으로 그리려고 꺼내 쓴다
+export {
+  ARROW,
+  BOX_H,
+  FONT,
+  LABEL_MAX,
+  MARGIN,
+  PAD_X,
+  ROOT_FONT,
+  ROW,
+  arrowHead,
+  arrowLine,
+  linkAttrs,
+  measure,
+  nodeSvg,
+  plainText,
+  plainWidth,
+  wrapSvg,
+};
+export type { Measured };

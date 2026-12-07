@@ -23,6 +23,7 @@ import {
   timelineSvg,
   treeSvg,
 } from './svg.js';
+import { swimlaneSvg } from './svg-extended.js';
 
 /**
  * 확장 리포트 블록을 HTML과 마크다운으로 그린다. 블록 타입을 더하면 여기와 lint-extension.ts의
@@ -109,6 +110,7 @@ export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {
   hub: '허브',
   stat: '핵심 수치',
   pickGrid: '격자 고르기',
+  swimlane: '스윔레인',
 };
 
 const BEFORE = '전';
@@ -144,6 +146,12 @@ const PICKED = '선택됨';
 /** 고른 칸은 그림의 색과 표식 대신 글자로도 알린다. 그림에 놓인 순서대로 둔다 */
 const pickOutline = (d: Extract<Diagram, { kind: 'pickGrid' }>): MindmapNode[] =>
   d.cells.map(({ picked, ...c }) => (picked ? { ...c, label: `${c.label} (${PICKED})` } : c));
+
+type Swimlane = Extract<Diagram, { kind: 'swimlane' }>;
+
+/** 단계가 놓인 줄 이름. lint가 없는 줄을 막지만 그래도 들어오면 빈 줄 이름 대신 표시를 남긴다 */
+const laneOf = (d: Swimlane, s: Swimlane['steps'][number]) =>
+  d.lanes[s.lane] ?? `${s.lane + 1}번 줄`;
 
 type FlowStep = Extract<Diagram, { kind: 'flow' }>['steps'][number];
 
@@ -251,6 +259,17 @@ export function diagramParts(
         ),
         outline: `<ul>${pickOutline(d).map(li).join('')}</ul>`,
       };
+    // 줄은 그림의 위치 대신 단계 앞 글자로 알린다
+    case 'swimlane':
+      return {
+        svg: swimlaneSvg(d.lanes, d.steps, opts, aria),
+        outline: `<ol>${d.steps
+          .map(
+            (s) =>
+              `<li><b>${ctx.escape(laneOf(d, s))}</b> ${ctx.escape(s.label)}${s.cite ? ` ${ctx.time(s.cite)}` : ''}</li>`,
+          )
+          .join('')}</ol>`,
+      };
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -329,6 +348,14 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
       return [...head, `**${mdInline(d.value)}** ${mdInline(d.label)}${at(d)}`, ''];
     case 'pickGrid':
       return [...head, ...pickOutline(d).flatMap((n) => outlineMd(n, ctx)), ''];
+    case 'swimlane':
+      return [
+        ...head,
+        ...d.steps.map(
+          (s, k) => `${k + 1}. **${mdInline(laneOf(d, s))}** ${mdInline(s.label)}${at(s)}`,
+        ),
+        '',
+      ];
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);

@@ -79,11 +79,16 @@ export interface CatalogItem {
   combo?: boolean;
 }
 
-const DIGEST_DIAGRAM = (name: string): CatalogOrigin => ({
+const DIGEST_DIAGRAM = (
+  name: string,
+  file = 'packages/viewer/src/digest/svg.ts',
+): CatalogOrigin => ({
   product: 'Video Digest',
-  file: 'packages/viewer/src/digest/svg.ts',
+  file,
   name,
 });
+const DIGEST_EXTENDED = (name: string) =>
+  DIGEST_DIAGRAM(name, 'packages/viewer/src/digest/svg-extended.ts');
 const LENS_WIDGET = (name: string): CatalogOrigin => ({
   product: 'Lens',
   file: 'packages/viewer/src/digest/render-widgets.ts',
@@ -422,7 +427,7 @@ export const CATALOG: CatalogItem[] = [
     operations: ['단계 이전과 다음'],
     motions: ['motion-reveal'],
     colorRoles: [...BASE, 'accent-fill'],
-    origins: [LENS_WIDGET('swimlane')],
+    origins: [LENS_WIDGET('swimlane'), DIGEST_EXTENDED('swimlane')],
   }),
   item({
     id: 'lane-graph',

@@ -57,6 +57,7 @@ export const DIAGRAM_KINDS = [
   'hub',
   'stat',
   'pickGrid',
+  'swimlane',
 ] as const;
 
 /**
@@ -129,6 +130,16 @@ export const diagramSchema = z.discriminatedUnion('kind', [
     kind: z.literal('pickGrid'),
     caption: diagramCaption,
     cells: z.array(pickCellSchema).min(4).max(16),
+  }),
+  /** lane은 lanes의 자리 번호다. 단계는 적은 순서대로 한 열씩 놓인다. 없는 줄을 가리키면 lint가 DIAGRAM_LANE_UNKNOWN으로 막는다 */
+  z.object({
+    kind: z.literal('swimlane'),
+    caption: diagramCaption,
+    lanes: z.array(textSchema).min(2).max(5),
+    steps: z
+      .array(diagramNodeSchema.extend({ lane: z.number().int().min(0).max(4) }))
+      .min(2)
+      .max(10),
   }),
 ]);
 

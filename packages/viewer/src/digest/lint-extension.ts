@@ -148,6 +148,12 @@ export function* walkDiagram(
     case 'pickGrid':
       for (const [k, c] of d.cells.entries()) yield node(c, `${prefix}.cells.${k}`);
       return;
+    case 'swimlane':
+      for (const [k, lane] of d.lanes.entries()) {
+        yield { label: lane, path: `${prefix}.lanes`, labelPath: `${prefix}.lanes.${k}` };
+      }
+      for (const [k, s] of d.steps.entries()) yield node(s, `${prefix}.steps.${k}`);
+      return;
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -469,6 +475,33 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
   if (d.kind === 'flow') checkFlowBranches(d, dp, issues);
   if (d.kind === 'stat') checkStat(d, dp, issues);
   if (d.kind === 'pickGrid') checkPickGrid(d, dp, issues);
+  if (d.kind === 'swimlane') checkSwimlane(d, dp, issues);
+}
+
+function checkSwimlane(
+  d: Extract<Diagram, { kind: 'swimlane' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  for (const [k, s] of d.steps.entries()) {
+    if (s.lane >= d.lanes.length) {
+      issues.push({
+        path: `${dp}.steps.${k}.lane`,
+        severity: 'error',
+        code: 'DIAGRAM_LANE_UNKNOWN',
+        message: `단계 lane ${s.lane}번 줄이 없다. lanes는 ${d.lanes.length}줄이라 0~${d.lanes.length - 1}만 쓴다`,
+      });
+    }
+  }
+  const empty = d.lanes.flatMap((_, l) => (d.steps.some((s) => s.lane === l) ? [] : [l]));
+  if (empty.length) {
+    issues.push({
+      path: `${dp}.lanes.${empty[0]!}`,
+      severity: 'warning',
+      code: 'DIAGRAM_LANE_EMPTY',
+      message: `단계가 하나도 없는 줄이 있다(${empty.map((l) => d.lanes[l]).join(', ')}). 맡은 단계가 없으면 줄을 뺀다`,
+    });
+  }
 }
 
 /** 흐름 하나에 둘 수 있는 조건 단계 수. 아니오 분기가 셋이면 오른쪽 열이 길어져 본 줄이 안 읽힌다 */

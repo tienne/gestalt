@@ -140,6 +140,20 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { label: 'Peer' },
         ],
       },
+      {
+        kind: 'swimlane',
+        caption: '컨덕터 주문 처리',
+        lanes: ['사람', '컨덕터', '워커'],
+        steps: [
+          { label: '주문', lane: 0 },
+          { label: '워커 배정', lane: 1 },
+          { label: '구현과 gate', lane: 2 },
+          { label: 'PR 생성', lane: 2 },
+          { label: '리뷰 확인', lane: 1 },
+          { label: '머지 승인', lane: 0 },
+          { label: '머지', lane: 1 },
+        ],
+      },
     ] as const
   ).map((d) => [d.kind, diagramSchema.parse(d)]),
 );
