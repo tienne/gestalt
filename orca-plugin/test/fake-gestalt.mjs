@@ -37,8 +37,9 @@ async function runBlick() {
   const blickLog = blickDir ? join(blickDir, 'fake-calls.jsonl') : ''
   if (blickLog && existsSync(blickLog)) appendFileSync(blickLog, JSON.stringify({ args, cwd: process.cwd(), via }) + '\n')
   // 늦게 뜨다가 결국 실패하는 Blick. 기다림이 끝난 뒤의 실패도 로그와 재시도 억제에 잡히는지 본다
+  // 워커의 3초 기다림보다 넉넉히 늦어야 부하가 큰 CI에서도 기다림 안의 실패로 잡히지 않는다
   if (blickDir && existsSync(join(blickDir, 'fake-blick-slow-fail'))) {
-    await new Promise((r) => setTimeout(r, 4_000))
+    await new Promise((r) => setTimeout(r, 6_000))
     process.stderr.write(readFileSync(join(blickDir, 'fake-blick-slow-fail'), 'utf8'))
     process.exit(1)
   }

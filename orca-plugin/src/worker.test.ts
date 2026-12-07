@@ -470,7 +470,8 @@ test("browse가 commander의 unknown option '--blick-port'로 끝나면 플래�
   await run(s, h, async (worker) => {
     const out = await worker.request('viewer.open')
     assert.equal(out.ok, true)
-    assert.equal(h.data().storage['blickViewer'], undefined, '옛 browse에는 Blick 링크가 없어 Blick을 끄고 기록을 지운다')
+    // Blick은 뒤에서 끄므로 기록이 지워질 때까지 기다린다
+    await until(() => h.data().storage['blickViewer'] === undefined)
     const browse = browseCalls(s)
     assert.equal(browse.length, 2)
     assert.deepEqual(browse[1]!.args, ['conductor', 'browse', '--no-open', `--state-dir=${s.dir}`])

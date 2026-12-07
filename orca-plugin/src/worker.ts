@@ -753,8 +753,8 @@ class Conductor {
       if (!blickPort || !/unknown option '--blick-port/.test(message(e))) throw e
       this.blickPortUnsupported = true
       this.lastBlickPort = null
-      // 옛 browse에는 Blick 링크가 없어서 띄워 둔 Blick은 쓸 데가 없다. Blick이 아직 뜨는 중이면 끝날 때까지 기다렸다 끈다
-      await this.blick.release()
+      // 옛 browse에는 Blick 링크가 없어서 띄워 둔 Blick은 쓸 데가 없다. Blick이 아직 뜨는 중이면 결과 뷰어를 그만큼 붙잡지 않게 기다리지 않고 뒤에서 끈다
+      void this.blick.release().catch((e: unknown) => this.orca.log(`Blick을 못 껐어요: ${message(e)}`))
       this.orca.log('옛 gestalt라 결과 뷰어에 Blick 포트를 넘기지 않고 Blick은 꺼요')
       return this.ensureViewer(cfg, blickWaitMs)
     }
