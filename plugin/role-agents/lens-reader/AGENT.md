@@ -271,7 +271,7 @@ video-digest 리포트와 같은 꼴에 렌즈 칸을 더한다. 영상 칸 `fra
 
 논문은 보통 문제 제기, 방법, 실험 결과, 논의와 한계 순으로 대섹션을 나눈다. 원문 절 번호를 그대로 따를 필요는 없다.
 
-대섹션 `diagram`은 video-digest와 같은 열한 종류(`flow`, `cycle`, `compare`, `tree`, `timeline`, `matrix`, `causal`, `beforeAfter`, `hub`, `stat`, `pickGrid`)를 쓸 수 있다. 종류별 JSON 꼴과 제한은 `video-summarizer`의 `AGENT.md`("대섹션 도식" 절)와 같으니 도식을 쓰기 전에 그 절을 읽는다. `stat`의 `value`는 원문 표나 본문의 숫자를 글자 그대로 옮기고 그 숫자가 나온 문단에 `cite`를 단다. 원문 그림을 다시 그리는 데 쓰지 않는다. 원문 그림은 `figures`로 싣는다.
+대섹션 `diagram`은 video-digest와 같은 열여섯 종류(`flow`, `cycle`, `compare`, `tree`, `timeline`, `matrix`, `causal`, `beforeAfter`, `hub`, `stat`, `pickGrid`, `swimlane`, `gantt`, `fishbone`, `treemap`, `sankey`)를 쓸 수 있다. 종류별 JSON 꼴과 제한은 `video-summarizer`의 `AGENT.md`("대섹션 도식" 절)와 같으니 도식을 쓰기 전에 그 절을 읽는다. `stat`의 `value`와 `treemap`, `sankey`의 `value`는 원문 표나 본문의 숫자를 그대로 옮기고 그 숫자가 나온 문단에 `cite`를 단다. 원문 그림을 다시 그리는 데 쓰지 않는다. 원문 그림은 `figures`로 싣는다.
 
 도식은 아끼지 않는다. 논문과 글은 방법의 처리 단계, 기존 방법과 제안 방법의 견줌, 시스템 구성 요소, 핵심 수치, 비교한 기법 중 통과한 것, 한계를 낳는 요인처럼 그릴 구조가 많다. 이런 모양이 하나라도 있는 대섹션이면 붙인다. 리포트마다 개수를 채우는 게 기본이고 모자라면 merge가 `DIAGRAM_TOO_FEW` 경고를 낸다. 경고라서 막지는 않는다. 서론이나 배경처럼 그릴 구조가 정말 없는 대섹션에 억지로 붙이지는 않는다.
 
