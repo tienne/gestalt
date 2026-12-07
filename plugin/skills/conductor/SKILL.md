@@ -65,7 +65,7 @@ gestalt conductor order add --repo acme/app --title "배너 문구 고치기" --
 
 사용자가 "codex로 넘겨줘"처럼 에이전트를 지정하면 `order add`에 `--agent codex`를 붙인다. 지정하지 않으면 사용자 전역 설정의 `repoAgents[레포]`, `defaultAgent`, `claude` 순으로 정한다. 주문에 지정한 값이 설정보다 먼저다. 이 값은 오르카 워크트리에만 적용하고 subagent와 git-worktree는 호스트 방식을 따른다. 재개는 앞 워커의 에이전트를 유지한다.
 
-사용자가 "앞 PR 머지되면 이어서"처럼 순서가 있는 시리즈를 말하면 전부 한 번에 넣는다. 첫 주문을 넣고 받은 id를 다음 주문의 `--after <앞 주문 id>`에 건다. 앞 주문이 풀릴 때까지 뒤 주문은 `queued`로 기다리고 기다리는 이유는 `status`에 `ord-a 머지 대기(running)` 꼴로 보인다. 앞 주문이 머지 없이 `failed`, `cancelled`, `parked`로 끝나면 다음 tick이 뒤 주문을 같이 취소하니 사용자에게 어느 주문이 왜 취소됐는지 전한다. 다시 하려면 주문을 새로 넣는다. 이미 끝났거나 머지된 주문은 앞 주문으로 걸 수 없고 지라, 큐, PR 감시 주문과 `--prepared-plan`에는 쓰지 않는다.
+사용자가 "앞 PR 머지되면 이어서"처럼 순서가 있는 시리즈를 말하면 전부 한 번에 넣는다. 첫 주문을 넣고 받은 id를 다음 주문의 `--after <앞 주문 id>`에 건다. 앞 주문이 풀릴 때까지 뒤 주문은 `queued`로 기다리고 기다리는 이유는 `status`에 `ord-a 머지 대기(running)` 꼴로 보인다. 앞 주문이 머지 없이 `failed`, `cancelled`, `parked`로 끝나면 다음 tick이 뒤 주문을 같이 취소하니 사용자에게 어느 주문이 왜 취소됐는지 전한다. `parked` 앞 주문 때문에 취소됐으면 사람이 그 PR을 머지했는지 묻는다. 머지했으면 `order mark-merged` 뒤 뒤 주문을 `--after` 없이 다시 넣는다. 다시 하려면 주문을 새로 넣는다. 이미 끝났거나 머지된 주문과 다른 레포의 주문은 앞 주문으로 걸 수 없고 지라, 큐, PR 감시 주문과 `--prepared-plan`에는 쓰지 않는다.
 
 넣은 뒤에는 그 주문 얘기를 대화 기억으로 이어 가지 않는다. 진행은 `gestalt conductor status`와 워커 보고로만 본다.
 
