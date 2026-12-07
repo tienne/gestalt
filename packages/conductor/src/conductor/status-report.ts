@@ -14,7 +14,7 @@ import { isAwaitingDeploy } from './jira.js';
 import { orcaWorktreeName } from './launcher.js';
 import { readRecentEvents, type RecentEvent } from './recent-events.js';
 import type { Ctx } from './run-context.js';
-import { planChildrenByParent, planSlots } from './scheduler.js';
+import { pendingAfter, planChildrenByParent, planSlots } from './scheduler.js';
 import { findActiveConductor } from './session-owner.js';
 import type { ConductorStore } from './store.js';
 import { readLastSuccessfulTick } from './successful-tick.js';
@@ -112,6 +112,11 @@ export function buildStatusReport(
             ...(o.deploys?.length ? { deploys: o.deploys } : {}),
             ...(o.deployResult ? { deployResult: o.deployResult } : {}),
             ...(o.deploysRecordedAt ? { deploysRecordedAt: o.deploysRecordedAt } : {}),
+            ...(o.after?.length ? { after: o.after } : {}),
+            // 아직 머지되지 않은 앞 주문. queued 주문만 기다리므로 다른 상태에는 싣지 않는다
+            ...(o.status === 'queued' && o.after?.length
+              ? { waitingForOrders: pendingAfter(store, o) }
+              : {}),
             // 상태는 merged 그대로라 바깥 화면이 끝난 주문과 배포 대기를 이 값으로 가른다
             awaitingDeploy: isAwaitingDeploy(o),
             ...(o.humanOwnedAt ? { humanOwnedAt: o.humanOwnedAt } : {}),
@@ -171,6 +176,11 @@ export function buildStatusReport(
     lines.push(
       `${head}${o.id}  ${o.status}  ${o.scope}  ${o.repo}  ${o.title}  [${WORK_CLASS_LABEL[orderWorkClass(o)]}]${planLabel(o, allPlanChildren)}${summary ? `  ${oneLine(summary, 100)}` : ''}`,
     );
+    const pending = o.status === 'queued' ? pendingAfter(store, o) : [];
+    if (pending.length)
+      lines.push(
+        `${sub}${pending.map((id) => `${id} 머지 대기(${store.order(id)?.status ?? '저장소에 없음'})`).join(', ')}`,
+      );
     const limit = limited.get(o.id);
     if (limit) lines.push(`${sub}${rateLimitLine(limit)}`);
     if (o.status === 'human-owned' || o.status === 'parked')

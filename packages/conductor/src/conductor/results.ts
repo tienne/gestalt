@@ -15,13 +15,14 @@ import { basename, extname, isAbsolute, join, relative, sep } from 'node:path';
 import { isControlChar } from './intake.js';
 import { orcaWorktreeName } from './launcher.js';
 import { BASE_FILE, EVENTS_FILE, listSegments, replayStore } from './store.js';
-import type {
-  BypassRecord,
-  ConductorSnapshot,
-  Gate,
-  Order,
-  StoredReport,
-  Worker,
+import {
+  afterSatisfied,
+  type BypassRecord,
+  type ConductorSnapshot,
+  type Gate,
+  type Order,
+  type StoredReport,
+  type Worker,
 } from './types.js';
 
 /**
@@ -561,6 +562,8 @@ export interface OrderSummary {
   refCount: number;
   relatedCount: number;
   lastReportAt?: string;
+  /** queued 주문이 `--after`로 기다리는 아직 머지 안 된 앞 주문 */
+  waitingForOrders?: string[];
 }
 
 /** `--since` 값. 날짜만 적으면 화면의 날짜와 맞게 로컬 자정으로 읽는다. 날짜로 못 읽으면 던진다 */
@@ -614,7 +617,17 @@ export function summarize(results: LoadedResults, o: Order): OrderSummary {
     refCount: results.orderRefs.get(o.id)?.refs.length ?? 0,
     relatedCount: relatedFiles(results, o.id).length,
     ...(last ? { lastReportAt: last.at } : {}),
+    ...waitingForOrders(results, o),
   };
+}
+
+function waitingForOrders(results: LoadedResults, o: Order): { waitingForOrders?: string[] } {
+  if (o.status !== 'queued' || !o.after?.length) return {};
+  const pending = o.after.filter((id) => {
+    const prev = results.snapshot.orders[id];
+    return !prev || !afterSatisfied(prev);
+  });
+  return pending.length ? { waitingForOrders: pending } : {};
 }
 
 export function listOrders(
