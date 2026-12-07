@@ -81,6 +81,17 @@ export function* walkDiagram(
   });
   switch (d.kind) {
     case 'flow':
+      for (const [k, step] of d.steps.entries()) {
+        const sp = `${prefix}.steps.${k}`;
+        yield node(step, sp);
+        const b = step.branch;
+        if (!b) continue;
+        const bp = `${sp}.branch`;
+        if (b.yes) yield { label: b.yes, path: bp, labelPath: `${bp}.yes` };
+        if (b.no) yield { label: b.no, path: bp, labelPath: `${bp}.no` };
+        for (const [j, n] of b.noSteps.entries()) yield node(n, `${bp}.noSteps.${j}`);
+      }
+      return;
     case 'cycle':
       for (const [k, step] of d.steps.entries()) yield node(step, `${prefix}.steps.${k}`);
       return;
@@ -455,8 +466,38 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
       });
     }
   }
+  if (d.kind === 'flow') checkFlowBranches(d, dp, issues);
   if (d.kind === 'stat') checkStat(d, dp, issues);
   if (d.kind === 'pickGrid') checkPickGrid(d, dp, issues);
+}
+
+/** 흐름 하나에 둘 수 있는 조건 단계 수. 아니오 분기가 셋이면 오른쪽 열이 길어져 본 줄이 안 읽힌다 */
+export const DIAGRAM_BRANCH_MAX = 2;
+
+function checkFlowBranches(
+  d: Extract<Diagram, { kind: 'flow' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  const at = d.steps.flatMap((s, k) => (s.branch ? [k] : []));
+  if (at.length > DIAGRAM_BRANCH_MAX) {
+    issues.push({
+      path: `${dp}.steps.${at[DIAGRAM_BRANCH_MAX]!}.branch`,
+      severity: 'error',
+      code: 'DIAGRAM_BRANCH_MANY',
+      message: `흐름의 조건 단계는 ${DIAGRAM_BRANCH_MAX}개까지다. 지금 ${at.length}개다(${at.join(', ')}번). 분기가 많으면 흐름을 나누거나 tree로 그린다`,
+    });
+  }
+  const last = d.steps.length - 1;
+  if (d.steps[last]!.branch) {
+    issues.push({
+      path: `${dp}.steps.${last}.branch`,
+      severity: 'error',
+      code: 'DIAGRAM_BRANCH_LAST',
+      message:
+        '마지막 단계에 분기가 있으면 예 분기가 갈 곳이 없다. 예 분기로 이어질 단계를 뒤에 둔다',
+    });
+  }
 }
 
 /** picked가 이 비율을 넘으면 고른 칸이 다수라서 고른다는 느낌이 약하다 */

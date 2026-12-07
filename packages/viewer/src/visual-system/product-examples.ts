@@ -144,6 +144,28 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
   ).map((d) => [d.kind, diagramSchema.parse(d)]),
 );
 
+/** 같은 kind의 다른 모양. 키가 kind와 달라서 문서 제목에 어떤 모양인지 덧붙인다 */
+export const DIAGRAM_SAMPLE_NOTE: Record<string, string> = { flowBranch: '조건 분기' };
+
+DIAGRAM_SAMPLES.flowBranch = diagramSchema.parse({
+  kind: 'flow',
+  caption: '로컬 PR 머지',
+  steps: [
+    { label: '리뷰 요청' },
+    {
+      label: '승인됐나?',
+      branch: { noSteps: [{ label: '수정 커밋' }, { label: '재리뷰' }], rejoin: true },
+    },
+    {
+      label: '충돌 없나?',
+      branch: { yes: '없음', no: '있음', noSteps: [{ label: '머지 보류' }] },
+    },
+    { label: '머지' },
+  ],
+});
+
+export const diagramSampleKind = (key: string): string => DIAGRAM_SAMPLES[key]?.kind ?? key;
+
 export function renderDiagramSample(kind: string): string {
   const d = DIAGRAM_SAMPLES[kind];
   if (!d) return '';

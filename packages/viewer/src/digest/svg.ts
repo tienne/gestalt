@@ -259,8 +259,125 @@ const wrapSvg = (
   return `<svg class="dg-svg dg-${kind}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="${svgRole(body)}" aria-label="${escapeXml(aria)}"${style ? ` style="${style}"` : ''}>${seq.body}</svg>`;
 };
 
-/** 단계 흐름. 넷까지는 가로로, 그보다 많으면 세로로 잇는다 */
-export function flowSvg(steps: DiagramNode[], opts: SvgOptions = {}, ariaLabel = '흐름도'): string {
+export interface FlowBranch {
+  yes?: string;
+  no?: string;
+  noSteps: DiagramNode[];
+  rejoin?: boolean;
+}
+
+export interface FlowStep extends DiagramNode {
+  branch?: FlowBranch;
+}
+
+export const BRANCH_YES = '예';
+export const BRANCH_NO = '아니오';
+export const DECISION_NOTE = '조건';
+
+/** 조건 상자 양 끝의 뾰족한 부분 폭. 네모 상자와 모양으로도 갈리게 한다 */
+const DECISION_TIP = 12;
+
+/** 조건 단계는 양 끝이 뾰족한 육각형으로 그린다. 마름모는 글자가 길면 그림이 너무 커져서다 */
+function decisionSvg(m: Measured, x: number, cy: number, w: number, opts: SvgOptions): string {
+  const r = (n: number) => Math.round(n * 10) / 10;
+  const t = cy - BOX_H / 2;
+  const b = cy + BOX_H / 2;
+  const pts = [
+    [x, cy],
+    [x + DECISION_TIP, t],
+    [x + w - DECISION_TIP, t],
+    [x + w, cy],
+    [x + w - DECISION_TIP, b],
+    [x + DECISION_TIP, b],
+  ]
+    .map(([px, py]) => `${r(px!)},${r(py!)}`)
+    .join(' ');
+  return nodeSvg(m, x + DECISION_TIP, cy, w - DECISION_TIP * 2, opts, 'dg-decision', DECISION_NOTE)
+    .replace(/<rect [^>]*\/>/, `<polygon points="${pts}"/>`)
+    .replace(/<text x="[^"]*"/, `<text x="${r(x + DECISION_TIP + PAD_X)}"`);
+}
+
+/**
+ * 분기가 있는 흐름. 본 줄은 세로로 내려가고 예 분기는 본 줄을 따라 다음 단계로 간다.
+ * 아니오 분기는 오른쪽 열에 쌓고 rejoin이면 다음 단계 바로 위에서 본 줄로 돌아온다.
+ * 아니오 분기가 겹치지 않게 다음 조건 단계와 돌아올 단계를 아래 줄로 미룬다
+ */
+function flowBranchSvg(steps: FlowStep[], opts: SvgOptions, ariaLabel: string): string {
+  const main = steps.map((s) => measure(s));
+  const sides = steps.map((s) => (s.branch?.noSteps ?? []).map((n) => measure(n)));
+  const w = Math.max(...main.map((m, i) => m.w + (steps[i]!.branch ? DECISION_TIP * 2 : 0)));
+  const sideW = Math.max(...sides.flat().map((m) => m.w));
+  const noW = Math.max(
+    ...steps.map((s) => (s.branch ? plainWidth(s.branch.no ?? BRANCH_NO, 80) : 0)),
+  );
+  const gap = Math.max(48, noW + 20);
+  const row: number[] = [];
+  let free = 0;
+  steps.forEach((s, i) => {
+    const prev = steps[i - 1];
+    let r = i === 0 ? 0 : row[i - 1]! + 1;
+    if (prev?.branch?.rejoin) r = Math.max(r, row[i - 1]! + prev.branch.noSteps.length);
+    if (s.branch) r = Math.max(r, free);
+    row[i] = r;
+    if (s.branch) free = r + s.branch.noSteps.length;
+  });
+  const PITCH = BOX_H + ARROW_V;
+  const top = (r: number) => MARGIN + r * PITCH;
+  const cyOf = (r: number) => top(r) + BOX_H / 2;
+  const cx = MARGIN + w / 2;
+  const sideX = MARGIN + w + gap;
+  const sideCx = sideX + sideW / 2;
+  const parts: string[] = [];
+  let lastRow = 0;
+  steps.forEach((s, i) => {
+    const cy = cyOf(row[i]!);
+    lastRow = Math.max(lastRow, row[i]!);
+    parts.push(
+      s.branch
+        ? decisionSvg(main[i]!, MARGIN, cy, w, opts)
+        : nodeSvg(main[i]!, MARGIN, cy, w, opts),
+    );
+    if (s.branch) {
+      const b = s.branch;
+      parts.push(arrowLine(MARGIN + w + 3, cy, sideX - 4, cy));
+      parts.push(
+        plainText(b.no ?? BRANCH_NO, MARGIN + w + gap / 2, cy - 10, 'dg-branch', 'middle', 80),
+      );
+      sides[i]!.forEach((m, k) => {
+        const r = row[i]! + k;
+        lastRow = Math.max(lastRow, r);
+        if (k > 0) parts.push(arrowLine(sideCx, top(r) - ARROW_V + 3, sideCx, top(r) - 3));
+        parts.push(nodeSvg(m, sideX, cyOf(r), sideW, opts));
+      });
+      if (b.rejoin && i < steps.length - 1) {
+        const from = top(row[i]! + b.noSteps.length - 1) + BOX_H + 3;
+        const y = top(row[i + 1]!) - ARROW_V / 2;
+        const f = (n: number) => Math.round(n * 10) / 10;
+        parts.push(
+          `<path d="M${f(sideCx)} ${f(from)}V${f(y)}H${f(cx + 4)}"/>`,
+          arrowHead(cx + 4, y, Math.PI),
+        );
+      }
+      if (i < steps.length - 1) {
+        parts.push(
+          plainText(b.yes ?? BRANCH_YES, cx + 6, cy + BOX_H / 2 + 9, 'dg-branch', 'start', 80),
+        );
+      }
+    }
+    if (i < steps.length - 1) {
+      const y1 = cy + BOX_H / 2 + 3;
+      const y2 = top(row[i + 1]!) - 3;
+      parts.push(`<path d="M${cx} ${y1}V${y2}"/>`, arrowHead(cx, y2, Math.PI / 2));
+    }
+  });
+  const width = Math.ceil(sideX + sideW + MARGIN);
+  const height = Math.ceil(top(lastRow) + BOX_H + MARGIN);
+  return wrapSvg('flow', width, height, parts.join(''), ariaLabel);
+}
+
+/** 단계 흐름. 넷까지는 가로로, 그보다 많거나 분기가 있으면 세로로 잇는다 */
+export function flowSvg(steps: FlowStep[], opts: SvgOptions = {}, ariaLabel = '흐름도'): string {
+  if (steps.some((s) => s.branch)) return flowBranchSvg(steps, opts, ariaLabel);
   const ms = steps.map((s) => measure(s));
   const w = Math.max(...ms.map((m) => m.w));
   const parts: string[] = [];

@@ -8,6 +8,9 @@ import {
 } from './blocks.js';
 import { boldPattern, keywordPattern, type Cite, type Diagram } from './schema.js';
 import {
+  BRANCH_NO,
+  BRANCH_YES,
+  DECISION_NOTE,
   beforeAfterSvg,
   causalSvg,
   compareSvg,
@@ -142,6 +145,36 @@ const PICKED = '선택됨';
 const pickOutline = (d: Extract<Diagram, { kind: 'pickGrid' }>): MindmapNode[] =>
   d.cells.map(({ picked, ...c }) => (picked ? { ...c, label: `${c.label} (${PICKED})` } : c));
 
+type FlowStep = Extract<Diagram, { kind: 'flow' }>['steps'][number];
+
+/** 조건 단계 아래에 붙는 두 분기. 예 분기는 다음 단계 번호로, 아니오 분기는 단계와 돌아갈 곳이나 끝으로 적는다 */
+const branchArms = (
+  s: FlowStep,
+  k: number,
+): { yes: string; no: string; noSteps: MindmapNode[]; end: string } | null => {
+  if (!s.branch) return null;
+  const b = s.branch;
+  return {
+    yes: `${b.yes ?? BRANCH_YES}: ${k + 2}단계로`,
+    no: b.no ?? BRANCH_NO,
+    noSteps: b.noSteps,
+    end: b.rejoin ? `${k + 2}단계로 돌아감` : '끝',
+  };
+};
+
+/** 흐름 단계 목록. 조건 단계는 그림의 모양 대신 글자로 조건임을 알리고 분기를 하위 목록으로 단다 */
+function flowOutlineHtml(steps: FlowStep[], ctx: BlockHtmlContext): string {
+  const at = (n: { cite?: Cite }) => (n.cite ? ` ${ctx.time(n.cite)}` : '');
+  return `<ol>${steps
+    .map((s, k) => {
+      const arms = branchArms(s, k);
+      if (!arms) return outlineHtml(s, ctx);
+      const no = `${arms.noSteps.map((n) => `${ctx.escape(n.label)}${at(n)}`).join(' → ')} → ${ctx.escape(arms.end)}`;
+      return `<li>${ctx.escape(s.label)} (${DECISION_NOTE})${at(s)}<ul><li>${ctx.escape(arms.yes)}</li><li>${ctx.escape(arms.no)}: ${no}</li></ul></li>`;
+    })
+    .join('')}</ol>`;
+}
+
 /** 그림과 스크립트 없이 읽히는 목록. aria는 그림의 aria-label이다 */
 export function diagramParts(
   d: Diagram,
@@ -152,7 +185,7 @@ export function diagramParts(
   const li = (n: MindmapNode) => outlineHtml(n, ctx);
   switch (d.kind) {
     case 'flow':
-      return { svg: flowSvg(d.steps, opts, aria), outline: `<ol>${d.steps.map(li).join('')}</ol>` };
+      return { svg: flowSvg(d.steps, opts, aria), outline: flowOutlineHtml(d.steps, ctx) };
     case 'cycle':
       return {
         svg: cycleSvg(d.steps, opts, aria),
@@ -238,6 +271,20 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
   const step = (n: MindmapNode, k: number) => `${k + 1}. ${mdInline(n.label)}${at(n)}`;
   switch (d.kind) {
     case 'flow':
+      return [
+        ...head,
+        ...d.steps.flatMap((s, k) => {
+          const arms = branchArms(s, k);
+          if (!arms) return [step(s, k)];
+          const no = arms.noSteps.map((n) => `${mdInline(n.label)}${at(n)}`).join(' → ');
+          return [
+            `${k + 1}. ${mdInline(s.label)} (${DECISION_NOTE})${at(s)}`,
+            `   - ${mdInline(arms.yes)}`,
+            `   - ${mdInline(arms.no)}: ${no} → ${arms.end}`,
+          ];
+        }),
+        '',
+      ];
     case 'cycle':
       return [...head, ...d.steps.map(step), ''];
     case 'compare':

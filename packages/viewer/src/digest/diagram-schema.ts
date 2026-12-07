@@ -32,6 +32,19 @@ const hubSatelliteSchema = diagramNodeSchema.extend({ focus: z.boolean().optiona
 // picked 개수는 고르는 그림이 되려면 하나 이상이고 전부는 아니어야 한다. 어느 칸 문제인지 경로로 알리려고 스키마에서 안 잡고 lint가 DIAGRAM_PICK_*로 막는다
 const pickCellSchema = diagramNodeSchema.extend({ picked: z.boolean().optional() });
 
+/**
+ * 흐름의 조건 분기. 조건 단계의 label이 질문이고 예 분기는 다음 단계로 이어진다.
+ * noSteps는 아니오 분기 단계이고 rejoin이면 그 끝이 다음 단계로 돌아온다. 아니면 거기서 끝난다
+ */
+const flowBranchSchema = z.object({
+  yes: textSchema.optional(),
+  no: textSchema.optional(),
+  noSteps: nodes(1, 3),
+  rejoin: z.boolean().optional(),
+});
+// 마지막 단계의 분기와 분기 개수는 어느 단계 문제인지 경로로 알리려고 스키마에서 안 잡고 lint가 DIAGRAM_BRANCH_*로 막는다
+const flowStepSchema = diagramNodeSchema.extend({ branch: flowBranchSchema.optional() });
+
 export const DIAGRAM_KINDS = [
   'flow',
   'cycle',
@@ -51,7 +64,11 @@ export const DIAGRAM_KINDS = [
  * 모델이 쓴 SVG를 그대로 실으면 스크립트나 외부 링크가 섞일 수 있어서 원문은 받지 않는다
  */
 export const diagramSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('flow'), caption: diagramCaption, steps: nodes(2, 8) }),
+  z.object({
+    kind: z.literal('flow'),
+    caption: diagramCaption,
+    steps: z.array(flowStepSchema).min(2).max(8),
+  }),
   z.object({ kind: z.literal('cycle'), caption: diagramCaption, steps: nodes(3, 8) }),
   z.object({
     kind: z.literal('compare'),
