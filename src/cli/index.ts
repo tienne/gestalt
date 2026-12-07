@@ -1304,11 +1304,16 @@ export function createCli(): Command {
       '--deploys <orderIds...>',
       '배포 주문이면 이 배포에 들어가는 주문 id. 워커가 done으로 끝나면 tick이 대상마다 배포 성공을 남긴다. 같은 레포 주문만 받는다',
     )
+    .option(
+      '--after <orderIds...>',
+      '이 앞 주문이 머지되거나 done으로 끝난 뒤에 착수한다. 여러 개면 다 끝나야 뜨고 하나라도 머지 없이 끝나면 같이 취소된다',
+    )
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action(async (o) => {
       if (o.preparedPlan) {
         if (o.commentOnly) throw new Error('--comment-only는 --prepared-plan과 함께 쓸 수 없어요');
+        if (o.after) throw new Error('--after는 --prepared-plan과 함께 쓸 수 없어요');
         return conductorAcceptPreparedPlan(o.preparedPlan, o);
       }
       if (!o.repo || !o.title) throw new Error('--repo와 --title을 주세요');
