@@ -6,25 +6,34 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Spec } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
-import { ConductorWebServer, DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
+import { DEFAULT_VIEWER_PORT } from '#core/utils/local-server.js';
+import { DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { buildBlickHtml } from '#viewer/blick/build.js';
-import { DEFAULT_BLICK_PORT, startBlickServer, type BlickServer } from '#viewer/blick/server.js';
-import { conductorOrderLinks, serveBlick } from '../../../src/cli/commands/blick.js';
+import { DEFAULT_BLICK_PORT } from '#viewer/blick/server.js';
+import { serveBlick } from '../../../src/cli/commands/blick.js';
 import { serveBrowse } from '../../../src/cli/commands/conductor-results.js';
-import { linkPortOf, movedPortNotice, portOf } from '../../../src/cli/commands/port-flags.js';
+import { portOf } from '../../../src/cli/commands/port-flags.js';
+import {
+  conductorOrderLinks,
+  renderViewerFile,
+  startViewerServer,
+  type ViewerServer,
+  type ViewerSources,
+} from '../../../src/cli/commands/viewer-server.js';
 import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 
-// 컨덕터 browse의 실행 카드와 Blick 행의 '주문 보기'는 서로 다른 패키지가 그린다. 둘을 잇는 건 CLI라
-// 같은 저장소와 events.db에서 양쪽 링크가 서로를 가리키는지 여기서 본다
+// 주문 탭의 실행 카드와 세션 탭 행의 '주문 보기'는 서로 다른 패키지가 그린다. 둘을 잇는 건 CLI의 합친 뷰어라
+// 같은 저장소와 events.db에서 양쪽 링크가 같은 페이지의 서로를 가리키는지 여기서 본다
 const dirs: string[] = [];
-const servers: ConductorWebServer[] = [];
-const blicks: BlickServer[] = [];
+const servers: ViewerServer[] = [];
+let prevDb: string | undefined;
 afterEach(async () => {
   vi.restoreAllMocks();
-  for (const s of servers.splice(0)) await s.stop();
-  for (const b of blicks.splice(0)) await b.close();
+  if (prevDb === undefined) delete process.env.GESTALT_DB_PATH;
+  else process.env.GESTALT_DB_PATH = prevDb;
+  prevDb = undefined;
+  for (const s of servers.splice(0)) await s.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -91,63 +100,134 @@ function fixture() {
   return { stateDir, eventsDb };
 }
 
-describe('Blick과 컨덕터 browse의 양방향 링크', () => {
-  it('Blick 서버 행의 주문 보기는 browse의 그 주문 상세를, browse 실행 카드는 Blick의 그 세션 상세를 가리킨다', async () => {
+function sources(first: 's' | 'o', stateDir: string, eventsDb: string): ViewerSources {
+  return {
+    first,
+    sessionAll: true,
+    eventsDb,
+    order: { stateDir, eventsDb, minFoldMs: 0 },
+    minFoldMs: 0,
+  };
+}
+
+async function viewer(first: 's' | 'o', stateDir: string, eventsDb: string): Promise<ViewerServer> {
+  const server = await startViewerServer({ ...sources(first, stateDir, eventsDb), port: 0 });
+  servers.push(server);
+  return server;
+}
+
+const get = async (server: ViewerServer, path: string) =>
+  fetch(`http://127.0.0.1:${server.port}${path}`);
+
+interface ListView {
+  stamp: string;
+  list: string;
+  hashes: Record<string, string>;
+}
+
+describe('합친 뷰어의 세션 탭과 주문 탭 링크', () => {
+  it('세션 탭 행의 주문 보기는 같은 페이지 주문 탭으로, 주문 상세의 실행 카드는 같은 페이지 세션 탭으로 간다', async () => {
     const { stateDir, eventsDb } = fixture();
-    const links = conductorOrderLinks(7914, { stateDir, eventsDb });
-    const blick = await startBlickServer({
-      dbPath: eventsDb,
-      all: true,
-      port: 0,
-      minFoldMs: 0,
-      orderLinks: links,
-    });
-    blicks.push(blick);
-    const html = await (await fetch(blick.url)).text();
-    const row = html.slice(html.indexOf('data-id="ex-a"'));
+    const server = await viewer('s', stateDir, eventsDb);
+    const view = (await (await get(server, '/api/session-view')).json()) as ListView;
+    const row = view.list.slice(view.list.indexOf('data-id="ex-a"'));
     expect(row.slice(0, row.indexOf('</tr>'))).toContain(
-      '<a class="blick-order-link" href="http://127.0.0.1:7914/#order/ord-a">주문 보기</a>',
+      '<a class="blick-order-link" href="#order/ord-a">주문 보기</a>',
     );
-    const free = html.slice(html.indexOf('data-id="ex-free"'));
+    const free = view.list.slice(view.list.indexOf('data-id="ex-free"'));
     expect(free.slice(0, free.indexOf('</tr>'))).not.toContain('blick-order-link');
 
-    const server = new ConductorWebServer({
-      stateDir,
-      eventsDb,
-      blickBase: 'http://127.0.0.1:7931/',
-      minFoldMs: 0,
-    });
-    servers.push(server);
-    await server.start(0);
-    const detail = await (await fetch(`http://127.0.0.1:${server.port}/api/detail/ord-a`)).text();
-    expect(detail).toContain('href="http://127.0.0.1:7931/#s/ex-a"');
+    const detail = await (await get(server, '/api/order-detail/ord-a')).text();
+    expect(detail).toContain('href="#s/ex-a"');
     expect(detail).not.toContain('#s/ex-free');
+    expect(detail).not.toContain('http://127.0.0.1');
   });
 
-  it('파일로 뽑은 두 화면은 상대 서버로 가는 링크를 싣지 않는다', () => {
-    // file://에서 누른 이동은 cross-site라 상대 서버가 403으로 막는다
+  it('단계 캔버스 JSON은 새 경로와 합치기 전 경로 모두 이 서버의 절대 주소로 세션을 가리킨다', async () => {
+    // 오르카 터미널은 http 주소만 열어서 해시만으로는 못 간다
     const { stateDir, eventsDb } = fixture();
-    const links = conductorOrderLinks(7914, { stateDir, eventsDb });
-    const blickFile = buildBlickHtml({ dbPath: eventsDb, all: true, orderLinks: links } as never);
-    expect(blickFile).toContain('data-id="ex-a"');
-    expect(blickFile).not.toContain('class="blick-order-link"');
-    expect(blickFile).not.toContain('#order/ord-a');
+    const server = await viewer('o', stateDir, eventsDb);
+    const fresh = await (await get(server, '/api/order-stage/ord-a')).text();
+    const legacy = await (await get(server, '/api/stage/ord-a')).text();
+    expect(legacy).toBe(fresh);
+    expect(fresh).toContain(`http://127.0.0.1:${server.port}/#s/ex-a`);
+  });
 
-    const server = new ConductorWebServer({
-      stateDir,
-      eventsDb,
-      blickBase: 'http://127.0.0.1:7931/',
-      minFoldMs: 0,
+  it('합치기 전 browse 경로는 주문 뜻 그대로 같은 본문을 내고 같은 스탬프면 204를 낸다', async () => {
+    const { stateDir, eventsDb } = fixture();
+    const server = await viewer('s', stateDir, eventsDb);
+    const fresh = (await (await get(server, '/api/order-view')).json()) as ListView;
+    const legacyRes = await get(server, '/api/view');
+    expect(legacyRes.status).toBe(200);
+    const legacy = (await legacyRes.json()) as ListView;
+    expect(Object.keys(legacy).sort()).toEqual(['hashes', 'list', 'stamp']);
+    expect(legacy).toEqual(fresh);
+    expect(legacy.hashes['ord-a']).toBeDefined();
+    const since = `?since=${encodeURIComponent(legacy.stamp)}`;
+    expect((await get(server, `/api/view${since}`)).status).toBe(204);
+    expect((await get(server, `/api/order-view${since}`)).status).toBe(204);
+    expect(await (await get(server, '/api/detail/ord-a')).text()).toBe(
+      await (await get(server, '/api/order-detail/ord-a')).text(),
+    );
+    for (const path of ['/api/orders', '/api/search?q=x', '/api/unlinked']) {
+      expect((await get(server, path)).status, path).toBe(200);
+    }
+  });
+
+  it('세션 탭 스탬프는 events.db만 보고 주문 탭 스탬프는 저장소와 events.db를 함께 본다', async () => {
+    const { stateDir, eventsDb } = fixture();
+    const server = await viewer('s', stateDir, eventsDb);
+    const stamps = async () => ({
+      s: ((await (await get(server, '/api/session-view')).json()) as ListView).stamp,
+      o: ((await (await get(server, '/api/order-view')).json()) as ListView).stamp,
     });
-    const browseFile = server.snapshot();
-    expect(browseFile).toContain('<code>ex-a</code>');
-    expect(browseFile).not.toContain('127.0.0.1:7931');
+    const first = await stamps();
+
+    const store = ConductorStore.open(stateDir);
+    store.addOrder(order({ id: 'ord-b', status: 'running' }));
+    store.flushSnapshot();
+    const afterStore = await stamps();
+    expect(afterStore.s).toBe(first.s);
+    expect(afterStore.o).not.toBe(first.o);
+
+    const events = new EventStore(eventsDb);
+    events.append('execute', 'ex-late', EventType.EXECUTE_SESSION_STARTED, {
+      specId: 'sp-late',
+      goal: '늦게 온 세션',
+      acCount: 1,
+      spec: spec('sp-late'),
+      worktreePath: join(dirname(stateDir), 'late'),
+    });
+    events.close();
+    const afterDb = await stamps();
+    expect(afterDb.s).not.toBe(afterStore.s);
+    expect(afterDb.o).not.toBe(afterStore.o);
+  });
+
+  it('파일 한 장에 두 탭을 싣고 링크는 파일 안 해시로 간다. 두 명령의 파일은 첫 탭만 다르다', () => {
+    const { stateDir, eventsDb } = fixture();
+    const at = new Date('2026-11-01T00:00:00.000Z');
+    const blick = renderViewerFile(sources('s', stateDir, eventsDb), at);
+    const browse = renderViewerFile(sources('o', stateDir, eventsDb), at);
+    for (const html of [blick, browse]) {
+      expect(html).toContain('<a class="blick-order-link" href="#order/ord-a">주문 보기</a>');
+      expect(html).toContain('href="#s/ex-a"');
+      expect(html).toContain('<template data-detail="ord-a"');
+      expect(html).not.toMatch(/href="http:\/\/(127\.0\.0\.1|localhost)/);
+      expect(html.match(/<body[^>]*>/)![0]).not.toContain('data-blick-live');
+      expect(html).toContain("connect-src 'none'");
+    }
+    expect(blick).toContain('data-default-tab="s"');
+    expect(browse).toContain('data-default-tab="o"');
+    const firstTabOnly = (html: string) =>
+      html.replace(/data-default-tab="[so]"/, '').replace(/<title>[^<]*<\/title>/, '');
+    expect(firstTabOnly(blick)).toBe(firstTabOnly(browse));
   });
 
   it('상태 저장소가 없으면 칸을 안 그리고 저장소도 안 만든다. 저장소가 나중에 생기면 다시 띄우지 않아도 칸이 뜬다', () => {
     const { stateDir, eventsDb } = fixture();
     const late = join(dirname(stateDir), 'late-state');
-    const links = conductorOrderLinks(7914, { stateDir: late, eventsDb });
+    const links = conductorOrderLinks({ stateDir: late, eventsDb });
     links.stamp();
     expect(links.resolver()('execute', 'ex-a')).toBeUndefined();
     expect(existsSync(late)).toBe(false);
@@ -163,15 +243,23 @@ describe('Blick과 컨덕터 browse의 양방향 링크', () => {
     );
     store.flushSnapshot();
     links.stamp();
-    expect(links.resolver()('execute', 'ex-a')).toEqual({
-      href: 'http://127.0.0.1:7914/#order/ord-a',
-    });
+    expect(links.resolver()('execute', 'ex-a')).toEqual({ href: '#order/ord-a' });
+  });
+
+  it('컨덕터 저장소가 없어도 blick은 뜨고 주문 탭에 안내를 싣는다. 주문 API는 404다', async () => {
+    const { eventsDb } = fixture();
+    const server = await viewer('s', join(tempDir(), 'no-state'), eventsDb);
+    const page = await (await get(server, '/')).text();
+    expect(page).toContain('컨덕터 결과를 못 읽었어요');
+    expect((await get(server, '/api/order-view')).status).toBe(404);
+    expect((await get(server, '/api/view')).status).toBe(404);
+    expect((await get(server, '/api/session-view')).status).toBe(200);
   });
 
   it('요청마다 구한 스탬프를 목록을 접을 때 다시 구하지 않는다', () => {
     const { stateDir, eventsDb } = fixture();
     const stamp = vi.spyOn(SessionOrderIndex.prototype, 'stamp');
-    const links = conductorOrderLinks(7914, { stateDir, eventsDb });
+    const links = conductorOrderLinks({ stateDir, eventsDb });
     links.stamp();
     links.resolver()('execute', 'ex-a');
     expect(stamp).toHaveBeenCalledTimes(1);
@@ -186,77 +274,42 @@ describe('Blick과 컨덕터 browse의 양방향 링크', () => {
     }
   });
 
-  it('링크 포트는 실제로 떠 있는 포트를 가리켜야 해서 0을 받지 않는다', () => {
-    expect(linkPortOf('--conductor-port', undefined)).toBeUndefined();
-    expect(linkPortOf('--conductor-port', '1')).toBe(1);
-    expect(linkPortOf('--conductor-port', '65535')).toBe(65535);
-    for (const bad of ['0', '00', 'abc', '-1', '1.5', '65536', '']) {
-      expect(() => linkPortOf('--conductor-port', bad), bad).toThrow(
-        '--conductor-port는 1부터 65535',
-      );
-    }
+  it('blick과 browse는 같은 기본 포트를 쓴다', () => {
+    expect(DEFAULT_BLICK_PORT).toBe(DEFAULT_VIEWER_PORT);
+    expect(DEFAULT_BROWSE_PORT).toBe(DEFAULT_VIEWER_PORT);
   });
 
-  it('고른 포트(안 줬으면 기본 포트)가 차서 옮겨 떴을 때만 상대 서버를 띄울 명령을 알린다', () => {
-    expect(movedPortNotice(undefined, 7915, 7914, '목적', '명령')).toBe(
-      '7914 포트가 차서 7915 포트에 띄웠어요. 목적 이렇게 띄워요: 명령',
-    );
-    expect(movedPortNotice(undefined, 7914, 7914, '목적', '명령')).toBeUndefined();
-    expect(movedPortNotice(8000, 8001, 7914, '목적', '명령')).toBe(
-      '8000 포트가 차서 8001 포트에 띄웠어요. 목적 이렇게 띄워요: 명령',
-    );
-    expect(movedPortNotice(8000, 8000, 7914, '목적', '명령')).toBeUndefined();
-    expect(movedPortNotice(0, 51234, 7914, '목적', '명령')).toBeUndefined();
-  });
-
-  it('Blick 기본 포트가 차서 옮겨 뜨면 browse에 넘길 Blick 포트를 stderr로 알린다', async () => {
+  it('기본 포트가 차 있으면 두 번째로 띄운 쪽은 다음 빈 포트에 뜨고 그 포트를 알린다', async () => {
     const { stateDir, eventsDb } = fixture();
-    const release = await hold(DEFAULT_BLICK_PORT);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    prevDb = process.env.GESTALT_DB_PATH;
+    process.env.GESTALT_DB_PATH = eventsDb;
+    const release = await hold(DEFAULT_VIEWER_PORT);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const blick = await serveBlick({ all: true }, { stateDir, eventsDb });
-      blicks.push(blick);
-      expect(blick.port).not.toBe(DEFAULT_BLICK_PORT);
-      expect(err.mock.calls.map((c) => c[0])).toContain(
-        `${DEFAULT_BLICK_PORT} 포트가 차서 ${blick.port} 포트에 띄웠어요. browse 실행 카드의 Blick 링크가 여기로 오게 하려면 Blick 포트를 넘겨서 이렇게 띄워요: gestalt conductor browse --blick-port ${blick.port}`,
-      );
+      servers.push(blick);
+      const { server: browse, url } = await serveBrowse({ stateDir });
+      servers.push(browse);
+      expect(blick.port).toBeGreaterThan(DEFAULT_VIEWER_PORT);
+      expect(browse.port).toBeGreaterThan(blick.port);
+      expect(log.mock.calls.map((c) => c[0])).toContain(`blick: ${blick.url}`);
+      expect(log.mock.calls.map((c) => c[0])).toContain(`컨덕터 결과 뷰어: ${url}`);
+      const lines = err.mock.calls.map((c) => c[0]);
+      expect(lines).toContain(`${DEFAULT_VIEWER_PORT} 포트가 차서 ${blick.port} 포트에 띄웠어요.`);
+      expect(lines).toContain(`${DEFAULT_VIEWER_PORT} 포트가 차서 ${browse.port} 포트에 띄웠어요.`);
     } finally {
       await release();
     }
   });
 
-  it('컨덕터 저장소가 없으면 Blick이 옮겨 떠도 browse 포트 안내를 내지 않는다', async () => {
-    const { eventsDb } = fixture();
-    const release = await hold(DEFAULT_BLICK_PORT);
+  it('포트 0은 옮겨 떴다고 알리지 않는다', async () => {
+    const { stateDir, eventsDb } = fixture();
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const blick = await serveBlick(
-        { all: true },
-        { stateDir: join(tempDir(), 'no-state'), eventsDb },
-      );
-      blicks.push(blick);
-      expect(err).not.toHaveBeenCalled();
-    } finally {
-      await release();
-    }
-  });
-
-  it('browse 기본 포트가 차서 옮겨 뜨면 Blick에 넘길 컨덕터 포트를 stderr로 알린다', async () => {
-    const { stateDir } = fixture();
-    const release = await hold(DEFAULT_BROWSE_PORT);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const { server } = await serveBrowse({ stateDir });
-      servers.push(server);
-      expect(server.port).not.toBe(DEFAULT_BROWSE_PORT);
-      expect(err.mock.calls.map((c) => c[0])).toContain(
-        `${DEFAULT_BROWSE_PORT} 포트가 차서 ${server.port} 포트에 띄웠어요. Blick의 '주문 보기' 링크가 여기로 오게 하려면 컨덕터 포트를 넘겨서 이렇게 띄워요: gestalt blick --conductor-port ${server.port}`,
-      );
-    } finally {
-      await release();
-    }
+    const blick = await serveBlick({ all: true, port: '0' }, { stateDir, eventsDb });
+    servers.push(blick);
+    expect(blick.movedFrom).toBeUndefined();
+    expect(err).not.toHaveBeenCalled();
   });
 });

@@ -102,20 +102,28 @@ describe('gestalt blick --out', () => {
     await expect(serveBlick({ port: 'abc' })).rejects.toThrow('--port');
   });
 
-  it('--conductor-port가 포트 범위 밖이면 서버를 안 띄운다', async () => {
-    for (const conductorPort of ['abc', '0']) {
-      await expect(serveBlick({ port: '0', conductorPort })).rejects.toThrow('--conductor-port는');
+  it('--conductor-port는 합치기 전 호출이 깨지지 않게 받기만 하고 값을 안 쓴다', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const server = await serveBlick({ all: true, port: '0', conductorPort: 'abc' });
+    try {
+      expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+      expect(err).not.toHaveBeenCalled();
+    } finally {
+      await server.close();
     }
   });
 
-  it('--out은 주문 링크를 싣지 않아서 --conductor-port를 무시한다고 알리고 파일을 뽑는다', async () => {
+  it('--out은 세션 탭이 먼저 열리는 두 탭 파일을 쓴다. 컨덕터 저장소가 없으면 주문 탭에 안내만 싣는다', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const out = join(home, 'out', 'blick.html');
     await blickCommand({ out, conductorPort: '65536' });
     expect(process.exitCode ?? 0).toBe(0);
-    expect(err.mock.calls.map((c) => c[0])).toEqual([
-      '--out에는 --conductor-port를 쓰지 않아요. 무시하고 파일만 뽑아요.',
-    ]);
-    expect(existsSync(out)).toBe(true);
+    expect(err).not.toHaveBeenCalled();
+    const html = readFileSync(out, 'utf8');
+    expect(html).toContain('data-default-tab="s"');
+    expect(html).toContain('<div data-tab-root="s">');
+    expect(html).toContain('<div data-tab-root="o">');
+    expect(html).toContain('컨덕터 결과를 못 읽었어요');
+    expect(html).not.toContain('data-blick-live');
   });
 });

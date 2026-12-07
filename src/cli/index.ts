@@ -556,8 +556,9 @@ export function createCli(): Command {
     .description('interview, spec, execute 흐름을 읽는 읽기 전용 뷰어 (~/.gestalt/events.db)')
     .option('--out <file>', '서버 없이 열리는 HTML 파일로 뽑는다')
     .option('--all', '현재 레포로 좁히지 않고 모든 세션을 보인다')
-    .option('--port <port>', '서버 포트. 비우면 7931부터 빈 포트를 찾는다')
-    .option('--conductor-port <port>', "'주문 보기' 링크가 갈 컨덕터 browse 포트 (기본 7914)")
+    .option('--port <port>', '서버 포트. 비우면 7914부터 빈 포트를 찾는다 (browse와 같은 서버)')
+    // 합치기 전 플래그. 주문 링크가 같은 페이지로 가서 값은 안 쓰지만 예전 호출이 깨지지 않게 받는다
+    .addOption(new Option('--conductor-port <port>').hideHelp())
     .action((o) => blickCommand(o));
 
   const lens = program
@@ -1441,10 +1442,11 @@ export function createCli(): Command {
   conductor
     .command('browse')
     .description('결과를 브라우저에서 찾아 읽는 로컬 웹 뷰어를 띄운다 (127.0.0.1, 읽기 전용)')
-    .option('--port <n>', '포트 (기본: 7914부터 빈 곳)')
+    .option('--port <n>', '포트. 비우면 7914부터 빈 포트를 찾는다 (blick과 같은 서버)')
     .option('--no-open', '브라우저를 열지 않고 주소만 출력')
     .option('--out <file>', '서버 없이 열리는 HTML 파일로 뽑는다 (뽑은 시점에 멈춘다)')
-    .option('--blick-port <n>', '실행 카드의 세션 링크가 갈 Blick 포트 (기본 7931)')
+    // 합치기 전 플래그. 세션 링크가 같은 페이지로 가서 값은 안 쓰지만 예전 호출(오르카 플러그인)이 깨지지 않게 받는다
+    .addOption(new Option('--blick-port <n>').hideHelp())
     .addOption(stateDir())
     .action(async (o) => {
       await conductorBrowseCommand(o);
