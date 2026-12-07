@@ -342,7 +342,7 @@ gestalt conductor bot approval-policy --default --mode signed     # 기본값을
 gestalt conductor bot chat-offer <게이트-ID> --item 42
 ```
 
-출력의 게이트 유형(`type`)과 사용할 ID(`commands`)를 사용자에게 보여 준다. `--item`으로 항목을 연결했으면 출력에 그 항목 번호와 질문 재료(`orcaItem.item`, `binding`, `options`)가 실린다. 봇은 이 재료로 그 항목에 Needs you 질문을 달 수 있고 운영자는 채팅 문구 대신 항목에 답해도 된다. binding은 안내 때 고정한 HEAD와 base로 만든다. PR이 걸린 게이트면 PR 전체 URL과 HEAD도 함께 보여 주고 PR이 없는 게이트면 사유(`reason`)와 관련 항목(`refs`)으로 무엇을 승인하는지 보여 준다. 예전에 닫힌 게이트와 겹치는 주문 ID나 항목 번호는 이 게이트 하나로 좁혀지지 않으므로 목록에서 빠지고 게이트 ID만 남는다. 사용자는 **`<ID> 승인해줘`** 한 줄만 입력한다. ID는 Orca 항목 번호, 컨덕터 주문 ID, 게이트 ID 중 하나이며 별도 접두어나 확인코드는 없다. 운영 봇은 직접 받은 메시지 전체를 다음 명령에 넘긴다.
+출력의 게이트 유형(`type`)과 사용할 ID(`commands`)를 사용자에게 보여 준다. `--item`으로 항목을 연결했으면 출력에 그 항목 번호와 질문 재료(`orcaItem.item`, `binding`, `options`)가 실린다. 봇은 이 재료로 그 항목에 Needs you 질문을 달 수 있고 운영자는 채팅 문구 대신 항목에 답해도 된다. binding은 안내 때 고정한 HEAD와 base, 승인 대상 해시로 만든다. PR이 걸린 게이트면 PR 전체 URL과 HEAD도 함께 보여 주고 PR이 없는 게이트면 사유(`reason`)와 관련 항목(`refs`)으로 무엇을 승인하는지 보여 준다. 예전에 닫힌 게이트와 겹치는 주문 ID나 항목 번호는 이 게이트 하나로 좁혀지지 않으므로 목록에서 빠지고 게이트 ID만 남는다. 사용자는 **`<ID> 승인해줘`** 한 줄만 입력한다. ID는 Orca 항목 번호, 컨덕터 주문 ID, 게이트 ID 중 하나이며 별도 접두어나 확인코드는 없다. 운영 봇은 직접 받은 메시지 전체를 다음 명령에 넘긴다.
 
 ```sh
 gestalt conductor bot chat-decide --message "42 승인해줘"
@@ -373,7 +373,7 @@ Orca가 답을 알려 주면 봇은 메일에 적힌 항목 번호와 질문, �
 gestalt conductor bot item-decide <게이트-ID> --item <항목-번호> --question <질문-이벤트> --answer <답-이벤트>
 ```
 
-Gestalt는 봇이 옮겨 적은 말 대신 `orca bot item show`로 Orca가 저장한 항목을 직접 읽는다. 항목이 등록된 운영 봇과 채팅의 것인지, 질문이 그 봇이 쓴 것이고 지금 게이트의 `binding` 줄(게이트 ID, 유형, 연 시각, 레포, 머지면 PR과 HEAD, 재리뷰면 PR과 HEAD 및 base 브랜치)를 담았는지, 답이 질문 뒤에 사람(`owner`)이 단 것인지, 사이에 더 새 게이트 질문이 없는지 본다. 그다음 서명 두 줄 답이면 `bot decide`와 같은 승인자 서명 검사를, 채팅 승인 레포의 한 줄 답이면 아래 신뢰 정책을 거쳐 게이트를 닫고 항목, 질문, 답 이벤트를 `decisionSource`로 남긴다. 같은 답이 다시 오면 `alreadyResolved`와 `sameAnswer: true`로 기존 결정을 돌려준다. 다른 경로로 먼저 닫혔으면 `sameAnswer: false`다.
+Gestalt는 봇이 옮겨 적은 말 대신 `orca bot item show`로 Orca가 저장한 항목을 직접 읽는다. 항목이 등록된 운영 봇과 채팅의 것인지, 질문이 그 봇이 쓴 것이고 지금 게이트의 `binding` 줄(게이트 ID, 유형, 연 시각, 레포, 머지면 PR과 HEAD, 재리뷰면 PR과 HEAD 및 base 브랜치, 승인 대상 해시)를 담았는지, 답이 질문 뒤에 사람(`owner`)이 단 것인지, 사이에 더 새 게이트 질문이 없는지 본다. 승인 대상 해시는 주문 범위와 PR, 담당 워커(ID, 종류, 핸들), 게이트 payload의 범위 값으로 만든다. 질문을 단 뒤 담당 워커가 바뀌거나 파일 중첩 재보고로 payload가 바뀌면 binding이 달라져 이전 질문의 답은 받지 않는다. 그때는 `bot gate`가 주는 새 binding으로 질문을 다시 단다. 그다음 서명 두 줄 답이면 `bot decide`와 같은 승인자 서명 검사를, 채팅 승인 레포의 한 줄 답이면 아래 신뢰 정책을 거쳐 게이트를 닫고 항목, 질문, 답 이벤트를 `decisionSource`로 남긴다. 같은 답이 다시 오면 `alreadyResolved`와 `sameAnswer: true`로 기존 결정을 돌려준다. 다른 경로로 먼저 닫혔으면 `sameAnswer: false`다.
 
 Orca 1.4.269의 공식 CLI에서 `bot item show`로 항목과 이벤트를 읽을 수 있다. 답 이벤트에는 `actor.kind: owner`와 질문을 가리키는 `data.answers`가 있다. 이 필드로는 승인자의 신원을 확인할 수 없다. 해당 버전의 항목 CLI와 응답 구현, 플러그인 호스트 API에서 승인 증빙 발행, 조회, 발행 키 확인 기능을 찾지 못했다. 서명 정책 레포에서 `bot gate`는 버튼 승인을 비활성으로 표시하고 그 이유를 `orcaItem.buttonApproval.diagnostic`에 싣는다. 이런 레포는 클릭만 한 답을 받으면 게이트를 열어 둔다. [Orca 1.4.269 항목 CLI](https://github.com/stablyai/orca/blob/v1.4.269/src/cli/specs/bot-items.ts), [Orca 1.4.269 항목 답 기록](https://github.com/stablyai/orca/blob/v1.4.269/src/main/bots/bot-items-owner.ts)
 
@@ -390,6 +390,8 @@ Orca 1.4.269의 공식 CLI에서 `bot item show`로 항목과 이벤트를 읽�
 이 경로는 운영 채팅 문구를 믿는 trusted-chat의 신뢰 범위를 항목 답까지 넓힌 것이다. 위에서 본 대로 owner 답은 서명 없이 `bot-items.sqlite`의 행으로 남고 같은 OS 사용자로 도는 워커가 그 파일에 owner 답을 직접 써 넣을 수 있다. 그런 답도 Gestalt는 사람의 답과 구분하지 못한다. 사용자가 이 위험을 알고 받아들이기로 한 정책이라 사람의 신원을 확인했다고 주장하지 않는다. 워커가 승인을 스스로 만들어 내면 안 되는 레포는 `approval-policy <레포> --mode signed`로 서명 정책을 쓴다. 서명 정책 레포의 항목 답은 이전처럼 서명 두 줄 답이나 공식 Orca 증빙만 받는다.
 
 감사 기록은 채팅 문구 승인과 구분한다. `decisionBy`는 `trusted-item:<botId>:<chatId>`이고 `decisionVia`는 `kind: trusted-item`에 봇 ID, 채팅 ID, 항목 번호, 질문 이벤트, 답 이벤트를 담는다. `decisionSource`도 서명 답처럼 남겨서 `bot needs-you`가 이 항목을 `gateItems`로 빼고 같은 답이 다시 오면 `sameAnswer: true`가 된다. `itemReport`의 판단 줄은 `운영 채팅 항목 답`으로 적는다.
+
+항목 답에는 유효 시간이 없다. `parseItemShow`가 `orca bot item show` 응답에서 이벤트 시각을 남기지 않아서 질문이나 답이 얼마나 오래됐는지 따지지 않는다. 대신 binding이 게이트와 PR HEAD, 승인 대상을 고정하므로 그중 하나라도 바뀌면 옛 질문의 답은 받지 않는다.
 
 ##### 공식 Orca 증빙으로 버튼 답 받기
 

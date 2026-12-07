@@ -67,7 +67,7 @@ export function chatOfferView(ctx: StoreCtx, target: BotGate, offer: ChatApprova
       ? {
           orcaItem: {
             item: offer.item.number,
-            ...trustedOrcaItem(itemBinding(target, offer.head, offer.base)),
+            ...trustedOrcaItem(itemBinding(target, offer.target, offer.head, offer.base)),
           },
         }
       : {}),

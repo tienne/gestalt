@@ -171,13 +171,18 @@ function signFor(
   ).toString('base64');
 }
 
+function bindingOf(store: ConductorStore, gate: Gate, head: string | undefined, base?: string) {
+  const target = matchBotGate(store, gate.id);
+  return itemBinding(target, decisionTarget(store, target), head, base);
+}
+
 function show(
   store: ConductorStore,
   gate: Gate,
   answerText: string,
   over: { head?: string; chat?: string; answerActor?: object; extra?: object[] } = {},
 ): { item: unknown; events: { id: string; kind: string; actor: object; data: object }[] } {
-  const binding = itemBinding(matchBotGate(store, gate.id), over.head ?? sha, 'main');
+  const binding = bindingOf(store, gate, over.head ?? sha, 'main');
   const bot = { kind: 'bot', botId: owner.botId, chatId: owner.chatId };
   return {
     item: {
@@ -228,7 +233,7 @@ describe('Orca 항목 답으로 게이트 종료', () => {
     const { store, gate, privateKey } = fixture('merge');
     await conductorBotGateCommand(gate.id, { stateDir: store.dir });
     const listed = last();
-    expect(listed.orcaItem.binding).toBe(itemBinding(matchBotGate(store, gate.id), sha));
+    expect(listed.orcaItem.binding).toBe(bindingOf(store, gate, sha));
     // 정책 기본값인 trusted-chat 레포라 선택지 버튼도 함께 켜진다
     expect(listed.orcaItem).toMatchObject({
       options: ['승인', '거절'],
@@ -512,6 +517,21 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
     store.reload();
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
+
+  it('질문을 단 뒤 담당 워커가 바뀌면 옛 질문의 한 줄 답을 받지 않는다', async () => {
+    const item = fakeOrca(owner);
+    fakePr();
+    const { store, gate } = fixture('merge');
+    setPolicyMode(store, 'trusted-chat', false);
+    item(show(store, gate, '승인'));
+    const next = worker(gate.orderId!, { kind: 'git-worktree' });
+    store.startWorker(next);
+    store.updateOrder(gate.orderId!, { workerId: next.id });
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.at(-1)).toContain('질문이 아니에요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+  });
 });
 
 describe('Orca 공식 승인 증빙 계약', () => {
@@ -778,7 +798,7 @@ describe('Orca 항목 답 판독', () => {
       item: 7,
       question: 'e11',
       answer: 'e12',
-      binding: itemBinding(matchBotGate(st, gate.id), undefined),
+      binding: bindingOf(st, gate, undefined),
       ...over,
     });
   const sig = 'A'.repeat(86) + '==';
@@ -812,7 +832,7 @@ describe('Orca 항목 답 판독', () => {
       id: 'e115',
       kind: 'commented',
       actor: { kind: 'bot', botId: owner.botId, chatId: owner.chatId },
-      data: { text: `다시 묻습니다\n${itemBinding(matchBotGate(st, gate.id), undefined)}` },
+      data: { text: `다시 묻습니다\n${bindingOf(st, gate, undefined)}` },
     };
     expect(() => read(show(st, gate, `승인\n서명 x ${sig}`, { extra: [newer] }), gate, st)).toThrow(
       '더 새 질문',

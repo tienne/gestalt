@@ -7,8 +7,16 @@ import type { OrcaItemSource } from './types.js';
 
 export const ORCA_ITEM_BINDING = 'gestalt/orca-item/v1';
 
-/** 질문에 그대로 실을 한 줄. 게이트를 다시 열거나 PR HEAD가 바뀌면 값이 달라져 옛 질문의 답이 안 맞는다 */
-export function itemBinding(target: BotGate, head: string | undefined, base?: string): string {
+/**
+ * 질문에 그대로 실을 한 줄. 게이트를 다시 열거나 PR HEAD가 바뀌면 값이 달라져 옛 질문의 답이 안 맞는다.
+ * scope는 decisionTarget 해시다. 질문 뒤 워커나 주문 범위, payload가 바뀌어도 옛 질문의 답이 안 맞게 한다
+ */
+export function itemBinding(
+  target: BotGate,
+  scope: string,
+  head: string | undefined,
+  base?: string,
+): string {
   const { gate, repo, ref } = target;
   const review =
     gate.type === 'review-manual-switch' ? reviewApprovalScope(ref, head, base) : undefined;
@@ -23,6 +31,7 @@ export function itemBinding(target: BotGate, head: string | undefined, base?: st
       : gate.type === 'merge'
         ? [ref ?? '', head ?? '']
         : []),
+    scope,
   ]);
 }
 
