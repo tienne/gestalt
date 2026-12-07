@@ -79,6 +79,8 @@ export interface StrandedOrder {
   order: Order;
   /** 경고 문장 앞부분. 무엇이 어떤 상태로 끝나서 못 뜨는지 */
   reason: string;
+  /** 경고 끝에 붙이는 안내. 사람이 손써서 다시 넣을 수 있을 때만 있다 */
+  hint?: string;
 }
 
 /**
@@ -118,8 +120,11 @@ function strandedReason(
 
 /**
  * 다시는 풀릴 수 없는 `--after` 주문. 앞 주문이 머지 없이 끝났거나(failed, cancelled, parked) 저장소에서
- * 빠졌으면 tick이 취소로 정리한다. 앞 주문이 실패로 escalated가 되면 사람에게 묻는 중이라 끝난 게 아니어서
- * 기다린다. 워커가 살아 있는 주문은 strandedPlanOrders와 같은 이유로 넣지 않는다
+ * 빠졌으면 tick이 취소로 정리한다. failed와 cancelled는 다시 사는 경로가 없다(재개는 running만 queued로
+ * 되돌린다). parked는 사람이 머지한 뒤 order mark-merged로 풀릴 수 있지만 tick이 그 PR을 더 지켜보지 않는다.
+ * 기다리게 두면 mark-merged를 잊는 순간 뒤 주문이 queued로 남는다. 그래서 취소하고 경고로 다시 넣는 길을 알린다.
+ * 앞 주문이 실패로 escalated가 되면 사람에게 묻는 중이라 끝난 게 아니어서 기다린다. 워커가 살아 있는 주문은
+ * strandedPlanOrders와 같은 이유로 넣지 않는다
  */
 export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
   const out: StrandedOrder[] = [];
@@ -135,7 +140,15 @@ export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
           ? `앞 주문(${id})이 머지 없이 ${prev.status}로 끝나서`
           : undefined;
       if (reason) {
-        out.push({ order, reason });
+        out.push({
+          order,
+          reason,
+          ...(prev?.status === 'parked'
+            ? {
+                hint: `사람이 ${id}를 머지했으면 order mark-merged ${id} 뒤 --after 없이 다시 넣어 주세요`,
+              }
+            : {}),
+        });
         break;
       }
     }

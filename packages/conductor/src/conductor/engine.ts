@@ -1036,11 +1036,13 @@ function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
       store.updateOrder(order.id, { status: 'cancelled', cancelReason: planCancelReason(reason) });
       report.warnings.push(`${order.id}: ${reason} 이 계획 주문도 취소했어요`);
     }
-    for (const { order, reason } of after) {
+    for (const { order, reason, hint } of after) {
       // 계획 주문이면서 --after도 건 주문은 위에서 먼저 취소됐을 수 있다
       if (store.order(order.id)?.status !== 'queued') continue;
       store.updateOrder(order.id, { status: 'cancelled', cancelReason: planCancelReason(reason) });
-      report.warnings.push(`${order.id}: ${reason} --after로 기다리던 이 주문도 취소했어요`);
+      report.warnings.push(
+        `${order.id}: ${reason} --after로 기다리던 이 주문도 취소했어요${hint ? `. ${hint}` : ''}`,
+      );
     }
   }
 }
