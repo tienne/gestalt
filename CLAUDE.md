@@ -43,7 +43,7 @@ MCP 도구 목록과 액션 스키마는 `src/mcp/`의 툴 정의가 기준이�
 컨덕터 → [`docs/conductor.md`](./docs/conductor.md)
 아키텍처 그림 → [`docs/architecture-view.md`](./docs/architecture-view.md)
 WebFetch 캐시 훅 → [`docs/webfetch-cache.md`](./docs/webfetch-cache.md)
-Blick 뷰어 → [`docs/blick.md`](./docs/blick.md)
+Blick 뷰어 (세션 탭과 컨덕터 browse 주문 탭) → [`docs/blick.md`](./docs/blick.md)
 Codex 훅 지원 범위 → [`docs/codex-hooks.md`](./docs/codex-hooks.md)
 규칙과 스킬 동기화 → [`docs/agent-sync.md`](./docs/agent-sync.md)
 Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
