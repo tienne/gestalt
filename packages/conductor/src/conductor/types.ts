@@ -59,8 +59,13 @@ export function afterSatisfied(order: Order): boolean {
   return order.status === 'done' || order.mergedAt !== undefined;
 }
 
-/** 아직 안 풀린 `--after` 앞 주문 id. 저장소에서 빠진 앞 주문도 안 풀린 것으로 센다 */
+/**
+ * 아직 안 풀린 `--after` 앞 주문 id. 저장소에서 빠진 앞 주문도 안 풀린 것으로 센다.
+ * 워커를 한 번 띄운 주문은 앞 주문이 풀린 뒤에 떴으므로 빈 배열이다. 재개로 queued에 돌아왔을 때
+ * 그사이 지우거나 보관한 앞 주문을 다시 기다리지 않게 한다
+ */
 export function pendingAfterIds(order: Order, find: (id: string) => Order | undefined): string[] {
+  if (order.workerId) return [];
   return (order.after ?? []).filter((id) => {
     const prev = find(id);
     return !prev || !afterSatisfied(prev);

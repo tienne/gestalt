@@ -150,15 +150,14 @@ function strandedReason(
  * 그 안내는 앞 주문 가운데 parked 하나만 걸렸을 때 붙인다. failed나 cancelled로 끝났거나 저장소에 없는 앞 주문이 같이
  * 있으면 mark-merged로도 안 풀려서 그 주문을 이유로 적고 안내를 뺀다. parked가 둘 이상이어도 mark-merged를 한 번씩
  * 해야 해서 안내를 뺀다.
- * 앞 주문이 실패로 escalated가 되면 사람에게 묻는 중이라 끝난 게 아니어서 기다린다. 워커가 살아 있는 주문은
- * strandedPlanOrders와 같은 이유로 넣지 않는다
+ * 앞 주문이 실패로 escalated가 되면 사람에게 묻는 중이라 끝난 게 아니어서 기다린다. 워커를 한 번 띄운 주문은
+ * 앞 주문이 풀린 뒤에 떴으므로 넣지 않는다. 재개로 queued에 돌아와도 그사이 지우거나 보관한 앞 주문 때문에
+ * 진행하던 작업을 취소하지 않는다
  */
 export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
   const out: StrandedOrder[] = [];
   for (const order of store.queuedOrders()) {
-    if (!order.after?.length) continue;
-    const worker = order.workerId ? store.worker(order.workerId) : undefined;
-    if (worker && (worker.status === 'running' || worker.status === 'starting')) continue;
+    if (!order.after?.length || order.workerId) continue;
     const stranded = strandedAfterReason(store, order.after);
     if (stranded) out.push({ order, ...stranded });
   }

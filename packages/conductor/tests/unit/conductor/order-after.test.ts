@@ -140,6 +140,17 @@ describe('strandedAfterOrders', () => {
     s.updateOrder('ord-b', { workerId: 'wrk-b' });
     expect(strandedAfterOrders(s)).toEqual([]);
   });
+
+  it('재개로 queued에 돌아온 주문은 그사이 지운 앞 주문을 다시 기다리지 않고 취소되지도 않는다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    s.addOrder(order({ id: 'ord-b', after: ['ord-gone'] }));
+    s.startWorker(worker('ord-b', { id: 'wrk-b', status: 'stopped' }));
+    s.updateOrder('ord-b', { workerId: 'wrk-b' });
+    expect(pendingAfter(s, s.order('ord-b')!)).toEqual([]);
+    expect(waitsForOrders(s, s.order('ord-b')!)).toBe(false);
+    expect(strandedAfterOrders(s)).toEqual([]);
+    expect(startIds(s)).toEqual(['ord-b']);
+  });
 });
 
 describe('--after 접수', () => {
