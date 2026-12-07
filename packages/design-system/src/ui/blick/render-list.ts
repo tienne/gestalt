@@ -80,9 +80,14 @@ export function isLocalHref(href: string): boolean {
   return !ORDER_HREF_BAD.test(href) && ORDER_HREF.test(href);
 }
 
-/** 컨덕터 주문으로 돌아가는 칸. 값이 없거나 주소 모양이 어긋나면 칸 요소 자체를 그리지 않는다 */
+const ORDER_HASH = /^#order\/[^\s"'<>\\]+$/;
+
+/**
+ * 컨덕터 주문으로 돌아가는 칸. 같은 페이지 주문 탭의 해시(`#order/<id>`)만 그린다.
+ * 값이 없거나 모양이 어긋나면 칸 요소 자체를 그리지 않는다
+ */
 export function renderOrderLink(link: OrderLink | undefined): string {
-  if (!link || !isLocalHref(link.href)) return '';
+  if (!link || !ORDER_HASH.test(link.href)) return '';
   return `<a class="blick-order-link" href="${esc(link.href)}">주문 보기</a>`;
 }
 

@@ -113,7 +113,7 @@ T.route=function(){
 };
 document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest)return;
-  if(t.closest('#blick-detail [data-back]')){e.preventDefault();if(history.pushState)history.pushState(null,'',location.pathname+location.search);else location.hash='';T.route();return;}
+  if(t.closest('#blick-detail [data-back]')){e.preventDefault();var home=document.body.getAttribute('data-blick-home')||'';if(history.pushState)history.pushState(null,'',location.pathname+location.search+home);else location.hash=home;T.route();return;}
   var head=t.closest('#blick-detail [data-toggle]');
   if(head){var card=head.closest('[data-group]');if(!card)return;var open=head.getAttribute('aria-expanded')!=='true';setOpen(card,open);var o=T.open[T.current]=T.open[T.current]||{};o[card.getAttribute('data-group')]=open;}
 });
@@ -134,15 +134,26 @@ export const BLICK_POLL_MS = 1000;
 /** 응답이 이보다 늦으면 끊는다. 끊지 않으면 busy가 안 풀려 폴링이 멈춘다 */
 export const BLICK_FETCH_TIMEOUT_MS = 5000;
 
+/** 실시간 갱신이 묻는 자리. 경로는 페이지 기준 상대 주소이고 스탬프는 body의 이 속성에서 읽는다 */
+export interface BlickLiveRoutes {
+  view: string;
+  detail: string;
+  stampAttr: string;
+}
+
 /**
  * 실시간 갱신. 서버가 띄운 화면(body[data-blick-live])에서만 돈다.
  * 목록과 세션별 상세 해시를 받아 목록을 갈아 끼우고 보던 상세는 해시가 바뀌었을 때만 다시 받아 그린다.
- * 탭이 숨겨져 있으면 묻지 않는다
+ * 탭이 숨겨져 있으면 묻지 않는다. 경로는 JSON으로 박아 따옴표가 섞여도 스크립트가 안 끊긴다
  */
-export const BLICK_LIVE_JS = `(function(){
+export function blickLiveJs(routes: BlickLiveRoutes): string {
+  const view = JSON.stringify(routes.view);
+  const detail = JSON.stringify(routes.detail);
+  const stampAttr = JSON.stringify(routes.stampAttr);
+  return `(function(){
 var T=window.gestaltBlick=window.gestaltBlick||{filter:'all'};
 var body=document.body;if(!body||!body.hasAttribute('data-blick-live')||typeof fetch!=='function')return;
-var stamp=body.getAttribute('data-blick-stamp')||'',busy=false;
+var stamp=body.getAttribute(${stampAttr})||'',busy=false;
 // 직전에 받은 목록 조각. 트랜스크립트처럼 상세만 바뀐 갱신은 목록이 글자 하나 다르지 않아서 갈아 끼우지 않는다
 var lastList=null;
 function req(url,read){
@@ -171,7 +182,7 @@ T.missing={};
 T.staleDetail=function(id){var t=T.template(id),h=T.hashes&&T.hashes[id];if(!t)return !(T.missing[id]&&!h);return !!h&&t.getAttribute('data-hash')!==h;};
 // 'ok', 'missing'(404), 'error'(그 밖의 응답이나 네트워크 오류, 시간 초과) 가운데 하나로 끝난다
 T.loadDetail=function(id){
-  return req('api/detail/'+encodeURIComponent(id),function(r){
+  return req(${detail}+encodeURIComponent(id),function(r){
     if(r.status===404)return 'missing';
     return r.status===200?r.text():'error';
   }).then(function(html){
@@ -202,7 +213,7 @@ T.applyView=function(v){
 };
 T.poll=function(){
   if(busy)return Promise.resolve();busy=true;
-  return get('api/view?since='+encodeURIComponent(stamp),'json')
+  return get(${view}+'?since='+encodeURIComponent(stamp),'json')
     .then(function(v){if(v)T.applyView(v);})
     .catch(function(){})
     .then(function(){busy=false;});
@@ -214,6 +225,14 @@ setTimeout(tick,${BLICK_POLL_MS});
 // 주소에 #s/<id>를 달고 들어오면 라우팅이 이 스크립트보다 먼저 돌아 template 없이 그려 둔 상세를 받아 와 다시 그린다
 if(T.current&&T.staleDetail(T.current))T.showDetail(T.current,false,true);
 })();`;
+}
+
+/** 서버 하나가 한 화면만 내던 때의 경로. Blick과 browse를 따로 띄우는 패키지 서버가 쓴다 */
+export const BLICK_LIVE_JS = blickLiveJs({
+  view: 'api/view',
+  detail: 'api/detail/',
+  stampAttr: 'data-blick-stamp',
+});
 
 export const BLICK_LIVE_JS_SHA256 = sha256(BLICK_LIVE_JS);
 
@@ -383,27 +402,3 @@ document.addEventListener('click',function(e){
 })();`;
 
 export const STAGE_CANVAS_JS_SHA256 = sha256(STAGE_CANVAS_JS);
-
-/**
- * 다른 서버 화면으로 가는 링크(a.blick-order-link)의 호스트를 지금 연 페이지의 호스트로 맞춘다.
- * 링크 주소는 CLI가 127.0.0.1로 만든다. 페이지를 localhost로 열었으면 그 링크는 cross-site 이동이라 상대 서버가 403으로 막는다.
- * 같은 호스트의 다른 포트면 same-site라 두 서버가 받는 첫 화면 이동이 된다(crossPortNavigation).
- * 링크는 실시간 갱신이 목록과 상세를 갈아 끼울 때마다 새로 그려지므로 그릴 때가 아니라 누르기 직전에 고친다.
- * 마우스를 올리거나 초점이 올 때도 고쳐서 새 탭 열기와 주소 복사도 같은 주소를 쓴다.
- * file://로 연 페이지는 호스트가 비어 있어 그대로 둔다
- */
-export const ORDER_LINK_HOST_JS = `(function(){
-if(window.__gestaltOrderLinkHost)return;window.__gestaltOrderLinkHost=true;
-var LOOP={'127.0.0.1':true,'localhost':true};
-function align(e){
-  var t=e.target;if(!t||!t.closest)return;
-  var a=t.closest('a.blick-order-link');if(!a)return;
-  var h=location.hostname;
-  if(LOOP[h]!==true||LOOP[a.hostname]!==true||a.hostname===h)return;
-  a.hostname=h;
-}
-var KINDS=['pointerover','focusin','click','auxclick','contextmenu'];
-for(var i=0;i<KINDS.length;i++)document.addEventListener(KINDS[i],align,true);
-})();`;
-
-export const ORDER_LINK_HOST_JS_SHA256 = sha256(ORDER_LINK_HOST_JS);

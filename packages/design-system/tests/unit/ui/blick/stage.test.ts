@@ -129,7 +129,7 @@ describe('단계 세부 조각', () => {
 });
 
 describe('주문 보기 칸', () => {
-  const href = 'http://127.0.0.1:4100/#order/o-1';
+  const href = '#order/o-1';
 
   it('값이 없으면 목록 행과 상세 어디에도 칸 요소가 없다', () => {
     const list = sampleList();
@@ -150,17 +150,17 @@ describe('주문 보기 칸', () => {
     expect(detailDoc.querySelectorAll('.blick-order-link')).toHaveLength(1);
   });
 
-  it('127.0.0.1과 localhost의 http 주소만 그린다', () => {
-    for (const ok of [
-      'http://127.0.0.1:4100/#order/o-1',
-      'http://127.0.0.1#order/o-1',
-      'http://localhost:4100/',
-      'http://localhost',
-    ]) {
+  it('같은 페이지 주문 탭의 해시만 그리고 다른 포트로 가는 주소는 안 그린다', () => {
+    for (const ok of ['#order/o-1', '#order/ord-%20a', '#order/o-1/work']) {
       expect(renderOrderLink({ href: ok }), ok).toContain('blick-order-link');
     }
     for (const bad of [
-      '#order/o-1',
+      'http://127.0.0.1:4100/#order/o-1',
+      'http://localhost:4100/',
+      '#s/o-1',
+      '#order/',
+      '#order/o 1',
+      '#order/o"1',
       '/order/o-1',
       'javascript:alert(1)',
       'JAVASCRIPT:alert(1)',
