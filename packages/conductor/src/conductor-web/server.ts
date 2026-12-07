@@ -1,6 +1,16 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import {
+  DEFAULT_VIEWER_PORT,
+  HTML_TYPE,
+  JSON_TYPE,
+  TEXT_TYPE as TEXT,
+  listenLocal,
+  rejectLocalRequest,
+  sendLocal as send,
+  sendNoContent,
+} from '#core/utils/local-server.js';
 import { homedir } from 'node:os';
 import { extname } from 'node:path';
 import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
@@ -44,33 +54,23 @@ interface Sources {
   all: string;
 }
 
-/**
- * 비워 두면 여기서부터 빈 포트를 찾는다. graph-viz 7891, pr 7892, digest 7893, 아키텍처 라이브 7894가 각자 20칸씩
- * 찾는 범위(7891~7913) 바깥의 첫 자리다. Blick의 '주문 보기' 링크가 기본으로 이 포트를 가리킨다
- */
-export const DEFAULT_BROWSE_PORT = 7914;
-
-/**
- * 포트가 다른 Blick 화면의 링크를 눌러 browse 첫 화면을 통째로 여는 이동인지 본다. 읽기 전용 페이지라 열기만으로는
- * 아무것도 안 바뀌고 frame-ancestors로 감싸기도 막혀 있다. 목록과 상세 조각, fetch로 오는 요청은 그대로 막는다.
- * 주소의 해시는 서버에 안 와서 상세로 가는 이동도 경로가 `/` 하나다.
- * Blick 서버에 같은 판정이 있고 루트 tests/unit/conductor/cross-port-navigation.test.ts가 둘을 대조한다
- */
-export function crossPortNavigation(req: IncomingMessage): boolean {
-  return (
-    req.method === 'GET' &&
-    req.url === '/' &&
-    req.headers['sec-fetch-site'] === 'same-site' &&
-    req.headers['sec-fetch-mode'] === 'navigate' &&
-    req.headers['sec-fetch-dest'] === 'document'
-  );
-}
+/** 비워 두면 여기서부터 빈 포트를 찾는다. Blick과 같은 포트다 */
+export const DEFAULT_BROWSE_PORT = DEFAULT_VIEWER_PORT;
 
 const ORDER_PATH = /^\/api\/orders\/([^/]+)$/;
 const REF_PATH = /^\/api\/orders\/([^/]+)\/refs\/(\d{1,4})$/;
 const WORK_PATH = /^\/api\/orders\/([^/]+)\/work$/;
-const DETAIL_PATH = '/api/detail/';
-const STAGE_PATH = '/api/stage/';
+/**
+ * 주문 탭의 갱신 경로. 세션 탭과 한 서버에 붙어서 이름에 order-를 단다.
+ * /api/orders/:id와 안 겹치게 orders 아래에 두지 않는다
+ */
+export const ORDER_VIEW_PATH = '/api/order-view';
+export const ORDER_DETAIL_PATH = '/api/order-detail/';
+export const ORDER_STAGE_PATH = '/api/order-stage/';
+// 합치기 전 browse의 경로. 옛 오르카 플러그인이 무대 갱신에 쓰므로 주문 뜻 그대로 계속 답한다
+const LEGACY_VIEW_PATH = '/api/view';
+const LEGACY_DETAIL_PATH = '/api/detail/';
+const LEGACY_STAGE_PATH = '/api/stage/';
 /** 웹 검색 결과 상한. 화면이 한 번에 그릴 만큼만 보낸다 */
 const SEARCH_LIMIT = 200;
 /** 저장소가 계속 바뀌는 동안 목록을 다시 그리는 최소 간격. 워커가 몰려 쓸 때 요청마다 다시 모으지 않는다 */
@@ -114,21 +114,6 @@ class HashedCache {
     return value;
   }
 }
-const TEXT = 'text/plain; charset=utf-8';
-const JSON_TYPE = 'application/json; charset=utf-8';
-
-// 이 서버는 상태를 바꾸지 않지만 다른 페이지가 iframe으로 감싸거나 교차 출처로 읽어 가지 못하게 막는다.
-// Referrer-Policy는 컨덕터만 붙인다. 이 화면은 워커 보고와 참조, PR의 바깥 링크를 싣는데
-// 링크에 rel=noreferrer가 빠져도 이 서버 주소가 Referer로 나가지 않게 한다
-const SECURITY_HEADERS: Record<string, string> = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  'Content-Security-Policy': "frame-ancestors 'none'",
-  'Referrer-Policy': 'no-referrer',
-};
-
 class BadRequest extends Error {}
 
 export interface WebServerOptions extends LoadOptions {
@@ -140,8 +125,29 @@ export interface WebServerOptions extends LoadOptions {
   eventsDb?: string;
   /** 레포의 로컬 PR 리뷰 라운드를 읽는 자리. conductor는 local-pr를 못 불러서 앱이 넣어 준다 */
   reviewRounds?: ReviewRoundsReader;
-  /** 실행 카드의 세션 링크가 갈 Blick 화면 주소(`http://127.0.0.1:<포트>/`). 비우면 링크 없이 세션 id만 적는다 */
+  /**
+   * 상세 조각에서 실행 카드의 세션 링크가 갈 세션 탭 주소. 빈 문자열이면 같은 페이지의 `#s/<id>`로 걸고
+   * 안 넘기면 링크 없이 세션 id만 적는다
+   */
   blickBase?: string;
+  /**
+   * 단계 캔버스 JSON(/api/stage)의 세션 링크 주소. 오르카 터미널은 http 주소만 열어서 이 서버의 절대 주소를 넘긴다.
+   * 안 넘기면 blickBase를 쓴다
+   */
+  stageBlickBase?: string;
+}
+
+/** 합친 서버가 주문 탭을 그릴 때 받는 것. 목록 조각과 그때의 스탬프 */
+export interface OrderListView {
+  stamp: string;
+  list: string;
+}
+
+/** 파일 한 장에 싣는 주문 탭. 상태 저장소 경로는 홈 아래면 ~로 줄였다 */
+export interface OrderSnapshotParts {
+  stateDir: string;
+  list: string;
+  details: string[];
 }
 
 /** 마지막으로 저장소를 읽어 모은 화면. 스탬프가 그대로면 /api/view가 204만 돌려준다 */
@@ -172,11 +178,11 @@ const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('
  * 저장소는 base.json과 segment 목록, events.jsonl 중 하나가 바뀌었을 때만 다시 읽는다. 파일 본문은 경로와 mtime, 크기로 캐시해
  * 이벤트 없이 파일만 바뀌어도 다음 요청에서 새로 읽는다.
  *
- * Routes:
- *   GET /                          → 단일 페이지 (목록 조각과 스탬프를 싣는다)
- *   GET /api/view?since=<스탬프>   → 스탬프가 같으면 204, 다르면 목록 조각과 상세 해시
- *   GET /api/detail/:id            → 주문 상세 조각 (template, text/plain)
- *   GET /api/stage/:id             → 주문 단계 캔버스 모델과 상세 해시 JSON (오르카 터미널 상세가 자기 렌더러로 그린다)
+ * Routes (/api/view, /api/detail/, /api/stage/는 합치기 전 이름으로 order-가 붙은 경로와 같다):
+ *   GET /                              → 단일 페이지 (목록 조각과 스탬프를 싣는다)
+ *   GET /api/order-view?since=<스탬프> → 스탬프가 같으면 204, 다르면 목록 조각과 상세 해시
+ *   GET /api/order-detail/:id          → 주문 상세 조각 (template, text/plain)
+ *   GET /api/order-stage/:id           → 주문 단계 캔버스 모델과 상세 해시 JSON (오르카 터미널 상세가 자기 렌더러로 그린다)
  *   GET /api/orders                → 주문 목록 JSON (repo, status, since, issue, q)
  *   GET /api/orders/:id            → 주문 상세 JSON
  *   GET /api/orders/:id/refs/:i    → refs i번째 본문 (디렉토리면 ?entry=n)
@@ -209,35 +215,31 @@ export class ConductorWebServer {
   constructor(private readonly opts: WebServerOptions) {}
 
   /** 시작 전에 저장소를 한 번 읽어 목록을 모은다. 저장소가 없으면 여기서 던져 서버를 안 띄운다 */
-  start(port: number): Promise<void> {
-    try {
-      this.view();
-    } catch (err) {
-      return Promise.reject(err);
-    }
-    return new Promise((resolve, reject) => {
-      this.server = createServer((req, res) => {
-        // 핸들러가 던지면 uncaughtException으로 프로세스가 죽는다. 여기서 잡아 오류 응답으로 바꾸고 서버는 계속 돈다
-        try {
-          this.handleRequest(req, res);
-        } catch (err) {
-          if (err instanceof BadRequest) return send(res, 400, TEXT, err.message);
-          const msg = err instanceof Error ? err.message : String(err);
-          process.stderr.write(`[conductor-web] request failed: ${msg}\n`);
-          if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
-          else res.end();
-        }
-      });
-      this.server.once('error', reject);
-      this.server.listen(port, '127.0.0.1', () => {
-        this.server!.off('error', reject);
-        this.server!.on('error', (err) => {
-          process.stderr.write(`[conductor-web] server error: ${err.message}\n`);
-        });
-        this.registerSigintHandler();
-        resolve();
-      });
+  async start(port: number): Promise<void> {
+    this.view();
+    const server = createServer((req, res) => {
+      // 핸들러가 던지면 uncaughtException으로 프로세스가 죽는다. 여기서 잡아 오류 응답으로 바꾸고 서버는 계속 돈다
+      try {
+        this.handleRequest(req, res);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[conductor-web] request failed: ${msg}\n`);
+        if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
+        else res.end();
+      }
     });
+    await listenLocal(server, port);
+    this.server = server;
+    server.on('error', (err) => {
+      process.stderr.write(`[conductor-web] server error: ${err.message}\n`);
+    });
+    this.registerSigintHandler();
+  }
+
+  /** 지금 목록 조각과 스탬프. 저장소를 못 읽으면 던진다 */
+  listView(): OrderListView {
+    const v = this.view();
+    return { stamp: v.stamp, list: v.list };
   }
 
   stop(): Promise<void> {
@@ -384,7 +386,7 @@ export class ConductorWebServer {
       rounds: reader && reviewRoot && branch ? reader.rounds(reviewRoot, branch) : null,
       children,
       ...(repoRoot ? { repoRoot } : {}),
-      ...(blickBase ? { blickBase } : {}),
+      ...(blickBase !== undefined ? { blickBase } : {}),
     });
   }
 
@@ -482,7 +484,11 @@ export class ConductorWebServer {
     return this.stages.getOrMake(id, view.hashes[id]!, (hash) => {
       const order = view.results.snapshot.orders[id];
       if (!order) return undefined;
-      const { canvas } = this.stageView(view.results, order, this.opts.blickBase);
+      const { canvas } = this.stageView(
+        view.results,
+        order,
+        this.opts.stageBlickBase ?? this.opts.blickBase,
+      );
       return JSON.stringify({ hash, canvas });
     });
   }
@@ -503,23 +509,24 @@ export class ConductorWebServer {
   }
 
   /**
-   * 서버 없이 여는 결과 화면 한 장. 지금 모은 목록과 주문 상세를 전부 그려 싣는다.
-   * 한 번 그리고 끝나는 자리라 상세 캐시를 채우지 않는다.
-   * 남에게 넘기는 파일이라 머리의 상태 저장소 경로는 홈 아래면 ~로 줄인다.
-   * 실행 카드의 Blick 링크는 싣지 않는다. file://에서 누른 이동은 cross-site라 Blick 서버가 403으로 막는다
+   * 파일 한 장에 실을 목록과 주문 상세 전부. 한 번 그리고 끝나는 자리라 상세 캐시를 채우지 않는다.
+   * 남에게 넘기는 파일이라 상태 저장소 경로는 홈 아래면 ~로 줄인다.
+   * sessionBase를 넘기면 실행 카드에 세션 링크를 단다. 같은 파일의 세션 탭을 가리키는 ''만 넘긴다
    */
-  snapshot(at: Date = new Date(), home: string = homedir()): string {
+  snapshotParts(home: string = homedir(), sessionBase?: string): OrderSnapshotParts {
     const view = this.view();
     const details: string[] = [];
     for (const [id, hash] of Object.entries(view.hashes)) {
-      const html = this.renderTemplate(view.results, id, hash, undefined);
+      const html = this.renderTemplate(view.results, id, hash, sessionBase);
       if (html !== undefined) details.push(html);
     }
-    return renderBrowseSnapshot(tildify(this.opts.stateDir, home), {
-      list: view.list,
-      details,
-      at,
-    });
+    return { stateDir: tildify(this.opts.stateDir, home), list: view.list, details };
+  }
+
+  /** 서버 없이 여는 결과 화면 한 장. 세션 탭이 없는 화면이라 실행 카드에 세션 링크를 달지 않는다 */
+  snapshot(at: Date = new Date(), home: string = homedir()): string {
+    const { stateDir, list, details } = this.snapshotParts(home);
+    return renderBrowseSnapshot(stateDir, { list, details, at });
   }
 
   private static safeDecode(raw: string): string | null {
@@ -531,30 +538,8 @@ export class ConductorWebServer {
   }
 
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
-    // 127.0.0.1에만 붙어도 DNS 리바인딩이면 남의 이름으로 여기 닿는다
-    const host = (req.headers.host ?? '').split(':')[0]!.toLowerCase();
-    if (host !== '127.0.0.1' && host !== 'localhost') return send(res, 403, TEXT, 'Forbidden');
-    // 주소창으로 열면 none, 화면의 요청은 same-origin이다. 같은 127.0.0.1의 다른 포트(same-site)는
-    // Blick의 '주문 보기' 링크로 첫 화면을 여는 이동만 받는다(crossPortNavigation)
-    const site = req.headers['sec-fetch-site'];
-    if (
-      site !== undefined &&
-      site !== 'same-origin' &&
-      site !== 'none' &&
-      !crossPortNavigation(req)
-    ) {
-      return send(res, 403, TEXT, 'Forbidden');
-    }
-    if (req.method !== 'GET') {
-      return send(res, 405, TEXT, 'Method Not Allowed', { Allow: 'GET' });
-    }
-
+    if (rejectLocalRequest(req, res)) return;
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
-    // 경로 전체를 여기서 한 번 디코드해 본다. 아래 조각은 %가 없는 접두어를 떼거나 / 사이 한 칸만 잘라 %XX 묶음을 가르지 않는다.
-    // 그래서 여기를 지나면 그 조각의 safeDecode도 null이 아니고 아래 safeDecode(...)!는 이 검사에 기댄다
-    if (ConductorWebServer.safeDecode(rawPath) === null) return send(res, 400, TEXT, 'Bad Request');
-    const query = new URLSearchParams(rawQuery);
-
     if (rawPath === '/') {
       const v = this.view();
       const nonce = randomBytes(16).toString('base64');
@@ -564,25 +549,58 @@ export class ConductorWebServer {
         nonce,
       );
     }
-    if (rawPath === '/api/view') {
+    if (!this.respond(rawPath, rawQuery, res)) this.notFound(res);
+  }
+
+  /**
+   * `/` 밖의 API에 답한다. 이 서버 경로가 아니면 아무것도 안 보내고 false를 돌려준다.
+   * 요청 거르기(Host, Sec-Fetch-Site, GET)는 부르는 쪽이 먼저 한다. 합친 뷰어 서버도 이 자리를 부른다
+   */
+  respond(rawPath: string, rawQuery: string, res: ServerResponse): boolean {
+    try {
+      return this.route(rawPath, rawQuery, res);
+    } catch (err) {
+      if (!(err instanceof BadRequest)) throw err;
+      send(res, 400, TEXT, err.message);
+      return true;
+    }
+  }
+
+  private route(rawPath: string, rawQuery: string, res: ServerResponse): boolean {
+    if (!rawPath.startsWith('/api/')) return false;
+    // 경로 전체를 여기서 한 번 디코드해 본다. 아래 조각은 %가 없는 접두어를 떼거나 / 사이 한 칸만 잘라 %XX 묶음을 가르지 않는다.
+    // 그래서 여기를 지나면 그 조각의 safeDecode도 null이 아니고 아래 safeDecode(...)!는 이 검사에 기댄다
+    if (ConductorWebServer.safeDecode(rawPath) === null) {
+      send(res, 400, TEXT, 'Bad Request');
+      return true;
+    }
+    const query = new URLSearchParams(rawQuery);
+
+    if (rawPath === ORDER_VIEW_PATH || rawPath === LEGACY_VIEW_PATH) {
       const v = this.view();
       if (query.get('since') === v.stamp) {
-        return sendNoContent(res);
+        sendNoContent(res);
+        return true;
       }
-      return send(res, 200, JSON_TYPE, v.json);
+      send(res, 200, JSON_TYPE, v.json);
+      return true;
     }
-    if (rawPath.startsWith(DETAIL_PATH)) {
-      const id = ConductorWebServer.safeDecode(rawPath.slice(DETAIL_PATH.length))!;
+    const detailPrefix = [ORDER_DETAIL_PATH, LEGACY_DETAIL_PATH].find((p) => rawPath.startsWith(p));
+    if (detailPrefix) {
+      const id = ConductorWebServer.safeDecode(rawPath.slice(detailPrefix.length))!;
       const tpl = this.detailTemplate(this.view(), id);
-      if (tpl === undefined) return this.notFound(res);
+      if (tpl === undefined) this.notFound(res);
       // 조각에는 페이지의 CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
-      return send(res, 200, TEXT, tpl);
+      else send(res, 200, TEXT, tpl);
+      return true;
     }
-    if (rawPath.startsWith(STAGE_PATH)) {
-      const id = ConductorWebServer.safeDecode(rawPath.slice(STAGE_PATH.length))!;
+    const stagePrefix = [ORDER_STAGE_PATH, LEGACY_STAGE_PATH].find((p) => rawPath.startsWith(p));
+    if (stagePrefix) {
+      const id = ConductorWebServer.safeDecode(rawPath.slice(stagePrefix.length))!;
       const json = this.stageJson(this.view(), id);
-      if (json === undefined) return this.notFound(res);
-      return send(res, 200, JSON_TYPE, json);
+      if (json === undefined) this.notFound(res);
+      else send(res, 200, JSON_TYPE, json);
+      return true;
     }
     if (rawPath === '/api/orders') return this.json(res, this.orders(query));
     if (rawPath === '/api/search') {
@@ -631,8 +649,10 @@ export class ConductorWebServer {
       const r = detail?.refs[Number(ref[2]) - 1];
       if (!r) return this.notFound(res);
       const rawEntry = query.get('entry');
-      if (rawEntry !== null && !/^\d{1,4}$/.test(rawEntry))
-        return send(res, 400, TEXT, 'Bad Request');
+      if (rawEntry !== null && !/^\d{1,4}$/.test(rawEntry)) {
+        send(res, 400, TEXT, 'Bad Request');
+        return true;
+      }
       const entry = rawEntry === null ? undefined : Number(rawEntry);
       const body = readRefBody(results, id, r, entry);
       if (!body) return this.notFound(res);
@@ -683,7 +703,7 @@ export class ConductorWebServer {
       });
     }
 
-    this.notFound(res);
+    return false;
   }
 
   private orders(query: URLSearchParams): unknown {
@@ -713,7 +733,7 @@ export class ConductorWebServer {
    * nonce를 단 인라인 스크립트만 허용한다. 바깥 출처는 하나도 열지 않는다.
    */
   private html(res: ServerResponse, body: string, nonce: string): void {
-    send(res, 200, 'text/html; charset=utf-8', body, {
+    send(res, 200, HTML_TYPE, body, {
       'Content-Security-Policy': [
         "default-src 'none'",
         `script-src 'nonce-${nonce}'`,
@@ -728,12 +748,14 @@ export class ConductorWebServer {
   }
 
   /** CORS 헤더를 안 붙인다. 이 API는 같은 오리진의 자기 페이지만 부른다 */
-  private json(res: ServerResponse, value: unknown): void {
+  private json(res: ServerResponse, value: unknown): true {
     send(res, 200, JSON_TYPE, JSON.stringify(value));
+    return true;
   }
 
-  private notFound(res: ServerResponse): void {
+  private notFound(res: ServerResponse): true {
     send(res, 404, TEXT, 'Not Found');
+    return true;
   }
 
   private registerSigintHandler(): void {
@@ -750,22 +772,6 @@ export class ConductorWebServer {
       this.sigintHandler = null;
     }
   }
-}
-
-function sendNoContent(res: ServerResponse): void {
-  res.writeHead(204, SECURITY_HEADERS);
-  res.end();
-}
-
-function send(
-  res: ServerResponse,
-  status: number,
-  type: string,
-  body: string,
-  extra: Record<string, string> = {},
-): void {
-  res.writeHead(status, { 'Content-Type': type, ...SECURITY_HEADERS, ...extra });
-  res.end(body);
 }
 
 function filtersOf(query: URLSearchParams): ResultFilters {

@@ -9,7 +9,6 @@ import {
   BLICK_CAMERA_JS,
   BLICK_LIST_JS,
   BLICK_LIVE_JS,
-  ORDER_LINK_HOST_JS,
   STAGE_CANVAS_JS,
 } from '#design-system/ui/blick/client.js';
 
@@ -28,18 +27,17 @@ const ownRoot = /\/\*[^*]*\*\/\s*:root \{[^}]*\}/.exec(pageCss)![0];
 
 describe('컨덕터 결과 웹 테마', () => {
   it('스크립트는 전부 nonce를 달고 테마 부트가 본문보다 먼저 돈다', () => {
-    expect(scripts.map((m) => m[1])).toEqual(Array(8).fill(` nonce="${NONCE}"`));
+    expect(scripts.map((m) => m[1])).toEqual(Array(7).fill(` nonce="${NONCE}"`));
     expect(scripts[0]![2]).toBe(THEME_BOOT_JS);
-    expect(scripts[7]![2]).toBe(THEME_SWITCH_JS);
+    expect(scripts[6]![2]).toBe(THEME_SWITCH_JS);
     expect(html.indexOf(THEME_BOOT_JS)).toBeLessThan(html.indexOf('<body'));
   });
 
-  it('목록 필터와 카메라, 단계 캔버스, 링크 호스트 맞춤, 실시간 갱신은 Blick 스크립트를 그대로 싣고 갱신이 화면 본문보다 뒤에 돈다', () => {
+  it('목록 필터와 카메라, 단계 캔버스, 실시간 갱신은 Blick 스크립트를 그대로 싣고 갱신이 화면 본문보다 뒤에 돈다', () => {
     expect(scripts[1]![2]).toBe(BLICK_LIST_JS);
     expect(scripts[3]![2]).toBe(BLICK_CAMERA_JS);
     expect(scripts[4]![2]).toBe(STAGE_CANVAS_JS);
-    expect(scripts[5]![2]).toBe(ORDER_LINK_HOST_JS);
-    expect(scripts[6]![2]).toBe(BLICK_LIVE_JS);
+    expect(scripts[5]![2]).toBe(BLICK_LIVE_JS);
     expect(html).toContain('<body data-blick-live data-blick-stamp="st&quot;amp">');
     expect(html).toContain('<div id="blick-templates" hidden></div>');
   });

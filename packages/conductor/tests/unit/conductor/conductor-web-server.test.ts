@@ -232,7 +232,7 @@ describe('보안 헤더와 요청 거절', () => {
     expect((await get(base, '/api/orders', { 'Sec-Fetch-Site': 'none' })).status).toBe(200);
   });
 
-  it('같은 127.0.0.1의 다른 포트(same-site)는 Blick 링크로 첫 화면을 여는 이동만 받는다', async () => {
+  it('같은 127.0.0.1의 다른 포트(same-site)에서 온 이동도 페이지와 API 모두 막는다', async () => {
     const { server } = await boot(fixture().dir);
     const port = server.port!;
     const nav = {
@@ -241,25 +241,9 @@ describe('보안 헤더와 요청 거절', () => {
       'Sec-Fetch-Mode': 'navigate',
       'Sec-Fetch-Dest': 'document',
     };
-    const first = await raw(port, '/', nav);
-    expect(first.status).toBe(200);
-    expect(first.headers['content-security-policy']).toContain("frame-ancestors 'none'");
-    expect(first.headers['cache-control']).toBe('no-store');
-    // 목록 갱신과 상세 조각, 주문 API는 이동이어도 막는다
-    for (const path of [
-      '/api/view',
-      `/api/detail/${A}`,
-      `/api/stage/${A}`,
-      '/api/orders',
-      '/?x=1',
-    ]) {
+    for (const path of ['/', '/api/view', `/api/detail/${A}`, `/api/stage/${A}`, '/api/orders']) {
       expect((await raw(port, path, nav)).status, path).toBe(403);
     }
-    // fetch나 iframe, 다른 사이트에서 온 이동은 막는다
-    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Mode': 'cors' })).status).toBe(403);
-    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Dest': 'iframe' })).status).toBe(403);
-    expect((await raw(port, '/', { ...nav, 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
-    expect((await raw(port, '/', nav, 'POST')).status).toBe(403);
   });
 
   it('깨진 퍼센트 인코딩은 400', async () => {
