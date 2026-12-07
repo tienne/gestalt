@@ -554,7 +554,9 @@ export function createCli(): Command {
 
   program
     .command('blick')
-    .description('interview, spec, execute 흐름을 읽는 읽기 전용 뷰어 (~/.gestalt/events.db)')
+    .description(
+      'interview, spec, execute 흐름을 읽는 읽기 전용 뷰어 (~/.gestalt/events.db). 같은 포트에 모든 레포의 컨덕터 주문 탭도 연다',
+    )
     .option('--out <file>', '서버 없이 열리는 HTML 파일로 뽑는다')
     .option('--all', '현재 레포로 좁히지 않고 모든 세션을 보인다')
     .option('--port <port>', '서버 포트. 비우면 7914부터 빈 포트를 찾는다 (browse와 같은 서버)')
