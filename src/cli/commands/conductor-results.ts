@@ -350,8 +350,6 @@ export interface BrowseOptions {
   open?: boolean;
   /** 주면 서버를 띄우지 않고 이 경로에 HTML 한 장을 쓴다. port와 open은 안 쓴다 */
   out?: string;
-  /** 합치기 전 실행 카드의 세션 링크가 갈 Blick 포트. 이제 같은 페이지 세션 탭으로 가서 받기만 하고 안 쓴다 */
-  blickPort?: string;
 }
 
 /**

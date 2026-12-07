@@ -15,8 +15,6 @@ export interface BlickCommandOptions {
   out?: string;
   all?: boolean;
   port?: string;
-  /** 합치기 전 '주문 보기' 링크가 갈 browse 포트. 이제 같은 페이지 주문 탭으로 가서 받기만 하고 안 쓴다 */
-  conductorPort?: string;
 }
 
 /** 세션 탭으로 여는 합친 뷰어 자리. sources는 시험이 컨덕터 저장소와 events.db 자리를 넘기는 곳이다 */

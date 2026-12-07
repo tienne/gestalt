@@ -9,6 +9,7 @@ import { SessionManager } from '#engine/interview/session.js';
 import { buildBlickHtml } from '#viewer/blick/build.js';
 import { blickDbPath } from '#viewer/blick/store.js';
 import { serveBlick, blickCommand } from '../../../src/cli/commands/blick.js';
+import { dropLegacyPort } from '../../../src/cli/commands/legacy-flags.js';
 
 describe('gestalt blick --out', () => {
   let home: string;
@@ -102,9 +103,15 @@ describe('gestalt blick --out', () => {
     await expect(serveBlick({ port: 'abc' })).rejects.toThrow('--port');
   });
 
-  it('--conductor-port는 합치기 전 호출이 깨지지 않게 받기만 하고 값을 안 쓴다', async () => {
+  it('--conductor-port는 떼어 내 값을 안 쓰고 안 쓴다는 한 줄만 남긴다', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const server = await serveBlick({ all: true, port: '0', conductorPort: 'abc' });
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const opts = dropLegacyPort('blick', { all: true, port: '0', conductorPort: 'abc' });
+    expect(opts).toEqual({ all: true, port: '0' });
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringContaining('--conductor-port는 이제 쓰지 않아요'),
+    );
+    const server = await serveBlick(opts);
     try {
       expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
       expect(err).not.toHaveBeenCalled();
@@ -113,10 +120,16 @@ describe('gestalt blick --out', () => {
     }
   });
 
+  it('옛 플래그를 안 주면 아무것도 안 남긴다', () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect(dropLegacyPort('blick', { all: true })).toEqual({ all: true });
+    expect(stderr).not.toHaveBeenCalled();
+  });
+
   it('--out은 세션 탭이 먼저 열리는 두 탭 파일을 쓴다. 컨덕터 저장소가 없으면 주문 탭에 안내만 싣는다', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const out = join(home, 'out', 'blick.html');
-    await blickCommand({ out, conductorPort: '65536' });
+    await blickCommand({ out });
     expect(process.exitCode ?? 0).toBe(0);
     expect(err).not.toHaveBeenCalled();
     const html = readFileSync(out, 'utf8');

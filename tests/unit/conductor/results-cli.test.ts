@@ -19,6 +19,7 @@ import {
   conductorResultsShowCommand,
   serveBrowse,
 } from '../../../src/cli/commands/conductor-results.js';
+import { dropLegacyPort } from '../../../src/cli/commands/legacy-flags.js';
 import {
   cleanupStateDirs,
   tempStateDir,
@@ -403,9 +404,13 @@ describe('browse 인자 검증', () => {
     }
   });
 
-  it('--blick-port는 합치기 전 호출(오르카 플러그인)이 깨지지 않게 받기만 하고 값을 안 쓴다', async () => {
+  it('--blick-port는 떼어 내 값을 안 쓰고 안 쓴다는 한 줄만 남긴다', async () => {
     const { dir } = fixture();
-    const { server } = await serveBrowse({ stateDir: dir, port: '0', blickPort: 'abc' });
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const opts = dropLegacyPort('browse', { stateDir: dir, port: '0', blickPort: 'abc' });
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('--blick-port는 이제 쓰지 않아요'));
+    stderr.mockRestore();
+    const { server } = await serveBrowse(opts);
     try {
       expect(out.at(-1)).toMatch(/^컨덕터 결과 뷰어: http:\/\/127\.0\.0\.1:\d+$/);
       expect(err).toEqual([]);
@@ -436,14 +441,6 @@ describe('browse --out', () => {
     expect(html).toContain(`<template data-detail="${A}"`);
     expect(html).toContain('<body data-default-tab="o" data-blick-home="#s">');
     expect(snapshotTree(dir)).toEqual(before);
-  });
-
-  it('--blick-port는 받기만 하고 알리지 않은 채 파일을 뽑는다', async () => {
-    const { dir } = fixture();
-    const file = join(outsideDir(), 'browse.html');
-    await conductorBrowseCommand({ stateDir: dir, out: file, blickPort: 'abc' });
-    expect(out).toEqual([file]);
-    expect(err).toEqual([]);
   });
 
   it('있던 파일 위에 다시 뽑으면 내용을 바꾸고 나만 읽게 둔다', async () => {
