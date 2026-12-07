@@ -212,7 +212,16 @@ export class ConductorWebServer {
     byOrder: Map<string, string>;
   } | null = null;
 
-  constructor(private readonly opts: WebServerOptions) {}
+  private stageBase: string | undefined;
+
+  constructor(private readonly opts: WebServerOptions) {
+    this.stageBase = opts.stageBlickBase;
+  }
+
+  /** 단계 캔버스 JSON의 세션 링크 주소를 바꾼다. 합친 서버는 포트가 붙은 뒤에야 주소를 알아서 그때 부른다 */
+  setStageBlickBase(url: string): void {
+    this.stageBase = url;
+  }
 
   /** 시작 전에 저장소를 한 번 읽어 목록을 모은다. 저장소가 없으면 여기서 던져 서버를 안 띄운다 */
   async start(port: number): Promise<void> {
@@ -487,7 +496,7 @@ export class ConductorWebServer {
       const { canvas } = this.stageView(
         view.results,
         order,
-        this.opts.stageBlickBase ?? this.opts.blickBase,
+        this.stageBase ?? this.opts.blickBase,
       );
       return JSON.stringify({ hash, canvas });
     });
