@@ -192,5 +192,41 @@ describe('--after 주문 시리즈', () => {
     expect(report.warnings).toContain(
       `${second}: 앞 주문(${first})이 머지 없이 parked로 끝나서 --after로 기다리던 이 주문도 취소했어요. 사람이 ${first}를 머지했으면 order mark-merged ${first} 뒤 --after 없이 다시 넣어 주세요`,
     );
+    expect(store.order(second)!.cancelReason).toBe(
+      `앞 주문(${first})이 머지 없이 parked로 끝나서 같이 취소. 사람이 ${first}를 머지했으면 order mark-merged ${first} 뒤 --after 없이 다시 넣어 주세요`,
+    );
+  });
+
+  it('parked 앞 주문 때문에 줄줄이 취소된 주문에는 새로 넣은 앞 주문에 --after를 걸라고 안내한다', async () => {
+    const { store, d, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    const third = add('PR 3', [second]);
+    const fourth = add('PR 4', [third]);
+    store.updateOrder(first, { status: 'parked' });
+    const report = await tick(store, d, { force: true });
+
+    const chained = (prev: string) =>
+      `사람이 ${first}를 머지했으면 ${prev}를 다시 넣은 뒤 받은 새 id를 --after에 걸어 이 주문을 다시 넣어 주세요`;
+    expect(report.warnings).toContain(
+      `${third}: 앞 주문(${second})이 머지 없이 cancelled로 끝나서 --after로 기다리던 이 주문도 취소했어요. ${chained(second)}`,
+    );
+    expect(store.order(fourth)!.cancelReason).toBe(
+      `앞 주문(${third})이 머지 없이 cancelled로 끝나서 같이 취소. ${chained(third)}`,
+    );
+    expect(report.warnings.find((w) => w.startsWith(`${third}:`))).not.toContain('--after 없이');
+  });
+
+  it('parked가 아닌 앞 주문 때문에 줄줄이 취소되면 다시 넣는 안내를 붙이지 않는다', async () => {
+    const { store, d, add } = setup();
+    const first = add('PR 1');
+    const second = add('PR 2', [first]);
+    const third = add('PR 3', [second]);
+    store.updateOrder(first, { status: 'failed' });
+    await tick(store, d, { force: true });
+
+    expect(store.order(third)!.cancelReason).toBe(
+      `앞 주문(${second})이 머지 없이 cancelled로 끝나서 같이 취소`,
+    );
   });
 });

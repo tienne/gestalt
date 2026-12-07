@@ -86,9 +86,10 @@ describe('strandedAfterOrders', () => {
 
   it('parked 앞 주문이면 머지했을 때 다시 넣는 길을 안내한다', () => {
     const s = chain({ status: 'parked' });
-    expect(strandedAfterOrders(s)[0]!.hint).toBe(
-      '사람이 ord-a를 머지했으면 order mark-merged ord-a 뒤 --after 없이 다시 넣어 주세요',
-    );
+    expect(strandedAfterOrders(s)[0]).toMatchObject({
+      prevId: 'ord-a',
+      hint: '사람이 ord-a를 머지했으면 order mark-merged ord-a 뒤 --after 없이 다시 넣어 주세요',
+    });
     expect(strandedAfterOrders(chain({ status: 'failed' }))[0]!.hint).toBeUndefined();
   });
 

@@ -97,7 +97,12 @@ import {
   type ShipReader,
 } from './resume.js';
 import type { ConductorConfig } from './scheduler.js';
-import { planSlots, strandedAfterOrders, strandedPlanOrders } from './scheduler.js';
+import {
+  parkedRequeueHint,
+  planSlots,
+  strandedAfterOrders,
+  strandedPlanOrders,
+} from './scheduler.js';
 import { mapClasses, orderWorkClass, WORK_CLASSES, type WorkClass } from './work-class.js';
 import { publishApprovedSlack, type SlackClient } from './slack.js';
 import { splitOrderEndGates, supersedeGates, sweepOrderEndGates } from './order-end-gates.js';
@@ -1028,6 +1033,8 @@ async function applyReport(
  * 더 걸리는 게 없을 때까지 돈다. 한 바퀴마다 queued 주문이 하나 이상 줄어서 반드시 끝난다
  */
 function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
+  // parked 앞 주문 때문에 이번 tick에 취소한 --after 주문 id → 그 parked 주문 id. 줄줄이 취소된 뒤 주문에도 안내를 잇는다
+  const parkedRoot = new Map<string, string>();
   for (;;) {
     const plan = strandedPlanOrders(store);
     const after = strandedAfterOrders(store);
@@ -1036,13 +1043,18 @@ function cancelStrandedOrders(store: ConductorStore, report: TickReport): void {
       store.updateOrder(order.id, { status: 'cancelled', cancelReason: planCancelReason(reason) });
       report.warnings.push(`${order.id}: ${reason} 이 계획 주문도 취소했어요`);
     }
-    for (const { order, reason, hint } of after) {
+    for (const { order, reason, hint, prevId } of after) {
       // 계획 주문이면서 --after도 건 주문은 위에서 먼저 취소됐을 수 있다
       if (store.order(order.id)?.status !== 'queued') continue;
-      store.updateOrder(order.id, { status: 'cancelled', cancelReason: planCancelReason(reason) });
-      report.warnings.push(
-        `${order.id}: ${reason} --after로 기다리던 이 주문도 취소했어요${hint ? `. ${hint}` : ''}`,
-      );
+      const root = hint ? prevId : prevId && parkedRoot.get(prevId);
+      const requeue = hint ?? (root && prevId ? parkedRequeueHint(root, prevId) : undefined);
+      if (root) parkedRoot.set(order.id, root);
+      const tail = requeue ? `. ${requeue}` : '';
+      store.updateOrder(order.id, {
+        status: 'cancelled',
+        cancelReason: `${planCancelReason(reason)}${tail}`,
+      });
+      report.warnings.push(`${order.id}: ${reason} --after로 기다리던 이 주문도 취소했어요${tail}`);
     }
   }
 }

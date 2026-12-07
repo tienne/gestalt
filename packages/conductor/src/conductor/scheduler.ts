@@ -81,6 +81,18 @@ export interface StrandedOrder {
   reason: string;
   /** 경고 끝에 붙이는 안내. 사람이 손써서 다시 넣을 수 있을 때만 있다 */
   hint?: string;
+  /** `--after` 주문에서 취소를 부른 앞 주문 id. 연쇄 취소 안내가 parked 주문까지 거슬러 올라갈 때 쓴다 */
+  prevId?: string;
+}
+
+/**
+ * parked 앞 주문 때문에 취소한 주문을 다시 넣는 안내. 바로 뒤 주문은 --after 없이 넣는다.
+ * 그 뒤로 줄줄이 취소된 주문은 다시 넣은 앞 주문의 새 id에 --after를 걸어야 순서가 안 깨진다
+ */
+export function parkedRequeueHint(parkedId: string, cancelledPrevId?: string): string {
+  return cancelledPrevId
+    ? `사람이 ${parkedId}를 머지했으면 ${cancelledPrevId}를 다시 넣은 뒤 받은 새 id를 --after에 걸어 이 주문을 다시 넣어 주세요`
+    : `사람이 ${parkedId}를 머지했으면 order mark-merged ${parkedId} 뒤 --after 없이 다시 넣어 주세요`;
 }
 
 /**
@@ -143,11 +155,8 @@ export function strandedAfterOrders(store: ConductorStore): StrandedOrder[] {
         out.push({
           order,
           reason,
-          ...(prev?.status === 'parked'
-            ? {
-                hint: `사람이 ${id}를 머지했으면 order mark-merged ${id} 뒤 --after 없이 다시 넣어 주세요`,
-              }
-            : {}),
+          prevId: id,
+          ...(prev?.status === 'parked' ? { hint: parkedRequeueHint(id) } : {}),
         });
         break;
       }
