@@ -1,4 +1,4 @@
-// 결과 뷰어(`gestalt conductor browse`) 프로세스를 워커가 하나만 맡아 띄우고 끈다.
+// 결과 뷰어(`gestalt conductor browse`)와 Blick(`gestalt blick --all`) 프로세스를 워커가 종류마다 하나만 맡아 띄우고 끈다.
 // 워커가 비정상으로 죽으면 뷰어가 고아로 남는다. 그래서 띄운 뷰어의 pid와 주소를 플러그인 저장소에 남기고
 // 다음에 뜬 워커가 그 뷰어가 살아 있으면 새로 띄우지 않고 이어받는다. 같은 저장소에 뷰어가 둘 뜨지 않게 하려는 것이다.
 import type { ChildProcess } from 'node:child_process'
@@ -34,8 +34,10 @@ export type LaunchViewer = () => Promise<ChildProcess>
 export type ViewerDeps = {
   load: () => Promise<unknown>
   save: (record: ViewerRecord | null) => Promise<void>
-  /** 그 주소에서 결과 뷰어가 응답하는지 본다 */
+  /** 그 주소에서 이 종류의 뷰어가 응답하는지 본다. 비우면 결과 뷰어로 본다 */
   probe?: (url: string) => Promise<boolean>
+  /** 로그에 쓰는 뷰어 이름. 비우면 '결과 뷰어' */
+  label?: string
   log?: (line: string) => void
 }
 
@@ -46,7 +48,11 @@ export class ResultsViewer {
   private generation = 0
   private stopped = false
 
-  constructor(private readonly deps: ViewerDeps) {}
+  private readonly label: string
+
+  constructor(private readonly deps: ViewerDeps) {
+    this.label = deps.label ?? '결과 뷰어'
+  }
 
   /** 뷰어 주소를 준다. 살아 있으면 그대로 쓰고 key가 바뀌었으면 옛 뷰어를 끄고 다시 띄운다 */
   ensure(key: string, launch: LaunchViewer): Promise<string> {
@@ -104,7 +110,7 @@ export class ResultsViewer {
     try {
       rec = asRecord(await this.deps.load())
     } catch (e) {
-      this.deps.log?.(`남은 결과 뷰어 기록을 못 읽었어요: ${errorText(e)}`)
+      this.deps.log?.(`남은 ${this.label} 기록을 못 읽었어요: ${errorText(e)}`)
     }
     if (!rec || this.stopped || gen !== this.generation) return null
     const viewer = pidAlive(rec.pid) && (await this.isViewer(rec.url))
@@ -127,7 +133,7 @@ export class ResultsViewer {
         stop: () => this.stopAdopted(pid, rec.url)
       }
       this.cur = running
-      this.deps.log?.(`떠 있던 결과 뷰어를 이어받았어요: ${rec.url}`)
+      this.deps.log?.(`떠 있던 ${this.label} 프로세스를 이어받았어요: ${rec.url}`)
       return rec.url
     }
     if (viewer) killPid(pid)
@@ -156,7 +162,7 @@ export class ResultsViewer {
       const rec = asRecord(await this.deps.load())
       if (rec && rec.pid === pid) await this.deps.save(null)
     } catch (e) {
-      this.deps.log?.(`결과 뷰어 기록을 못 지웠어요: ${errorText(e)}`)
+      this.deps.log?.(`${this.label} 기록을 못 지웠어요: ${errorText(e)}`)
     }
   }
 
@@ -164,7 +170,7 @@ export class ResultsViewer {
     try {
       await this.deps.save(rec)
     } catch (e) {
-      this.deps.log?.(`결과 뷰어 기록을 못 남겼어요: ${errorText(e)}`)
+      this.deps.log?.(`${this.label} 기록을 못 남겼어요: ${errorText(e)}`)
     }
   }
 
@@ -260,9 +266,28 @@ function killPid(pid: number): void {
  * 첫 화면 HTML만으로는 다른 로컬 서버와 구별이 안 돼 주문 목록 API가 JSON을 주는지도 본다
  */
 async function probe(url: string): Promise<boolean> {
-  const port = Number(url.slice(url.lastIndexOf(':') + 1))
+  const port = portOf(url)
   const [page, api] = await Promise.all([answers(port, '/', 'text/html'), answers(port, '/api/orders', 'application/json')])
   return page && api
+}
+
+/**
+ * Blick인지 본다. 결과 뷰어도 첫 화면과 /api/view를 똑같이 주므로 주문 목록 API가 없다는 것까지 봐야
+ * 결과 뷰어를 Blick으로 이어받지 않는다
+ */
+export async function probeBlick(url: string): Promise<boolean> {
+  const port = portOf(url)
+  const [page, view, orders] = await Promise.all([
+    answers(port, '/', 'text/html'),
+    answers(port, '/api/view', 'application/json'),
+    answers(port, '/api/orders', 'application/json')
+  ])
+  return page && view && !orders
+}
+
+/** 뷰어 주소(`http://127.0.0.1:포트`)의 포트 */
+export function portOf(url: string): number {
+  return Number(url.slice(url.lastIndexOf(':') + 1))
 }
 
 function answers(port: number, path: string, type: string): Promise<boolean> {

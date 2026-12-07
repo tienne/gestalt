@@ -11,7 +11,7 @@ import { LiveMemo } from './live-memo'
 import { MobileServer } from './mobile-server'
 import { isClosed } from './model'
 import { fingerprint, parseStageOrders, STAGE_ORDERS_ERROR, StageSync } from './stage-sync'
-import { ResultsViewer, type ViewerRecord } from './viewer'
+import { portOf, probeBlick, ResultsViewer, type LaunchViewer, type ViewerRecord } from './viewer'
 import type {
   AgentState,
   BotOwnerView,
@@ -46,6 +46,10 @@ const STATUS_BAR_ID = 'conductor'
 const NOTIFIED_KEY = 'notifiedGates'
 /** 띄운 결과 뷰어의 pid와 주소. 워커가 다시 떠도 같은 뷰어를 이어받는다 */
 const VIEWER_KEY = 'resultsViewer'
+/** 띄운 Blick의 pid와 주소. 결과 뷰어 기록과 섞이지 않게 따로 둔다 */
+const BLICK_KEY = 'blickViewer'
+/** Blick을 못 띄웠으면 이만큼은 다시 띄우지 않는다. 결과 뷰어를 부를 때마다 실패를 기다리지 않게 한다 */
+const BLICK_RETRY_MS = 60_000
 const DEBOUNCE_MS = 300
 /** 쓰기가 300ms보다 촘촘히 이어져도 이만큼 지나면 한 번은 다시 읽는다 */
 const DEBOUNCE_MAX_MS = 2000
@@ -158,6 +162,9 @@ class Conductor {
   /** 옛 CLI가 --with-activity를 몰랐다. 워커가 다시 뜰 때까지 플래그 없이 부른다 */
   private activityUnsupported = false
   private monitorUnsupported = false
+  /** browse가 `--blick-port`를 모르는 옛 CLI(0.176.0 전)면 플래그 없이 부른다 */
+  private blickPortUnsupported = false
+  private blickFailedAt = 0
   private statusPoll: ReturnType<typeof setTimeout> | null = null
   // stageSource는 아래에서 만들어서 부를 때 읽는다. 폰 페이지와 터미널 상세가 뷰어 묻기를 같이 쓴다
   private readonly mobile = new MobileServer(
@@ -678,6 +685,16 @@ class Conductor {
     log: (line) => this.orca.log(line)
   })
 
+  /** execute 카드의 '실행 세션 보기' 링크가 가는 Blick. 결과 뷰어와 함께 띄우고 함께 끈다 */
+  private readonly blick = new ResultsViewer({
+    load: () => this.orca.storage.get(BLICK_KEY),
+    save: (rec: ViewerRecord | null) =>
+      rec ? this.orca.storage.set(BLICK_KEY, rec) : this.orca.storage.delete(BLICK_KEY).then(() => undefined),
+    probe: probeBlick,
+    label: 'Blick',
+    log: (line) => this.orca.log(line)
+  })
+
   /** 결과 뷰어를 워커가 살아 있는 동안 하나만 띄워 두고 주문의 작업 내용 탭 주소를 준다 */
   async browseUrl(orderId: unknown): Promise<OrderBrowseResult> {
     if (typeof orderId !== 'string' || !isSafeId(orderId)) return { ok: false, error: '주문 id 꼴이 아니에요' }
@@ -713,29 +730,63 @@ class Conductor {
     const stateDir = cfg.stateDir || view.stateDir
     // 저장소를 모르는 채로 띄우면 status가 돌아온 뒤 key가 바뀌어 멀쩡한 뷰어를 끄고 다시 띄운다
     if (!stateDir) throw new Error('컨덕터 저장소를 아직 몰라요. 잠시 뒤 다시 눌러 주세요')
-    const key = JSON.stringify([cfg.command, stateDir])
-    return this.viewer.ensure(key, async () => {
-      const inv = await this.cli.resolve(cfg.command, cwd)
+    // Blick이 실제로 뜬 포트를 링크에 넣는다. 포트가 바뀌면 key가 달라져 browse도 다시 띄운다
+    const blickPort = this.blickPortUnsupported ? null : await this.blickPort(cfg, cwd, stateDir)
+    const key = JSON.stringify([cfg.command, stateDir, blickPort])
+    const args = ['conductor', 'browse', '--no-open', ...(blickPort ? [`--blick-port=${blickPort}`] : []), ...this.dirArgs(cfg)]
+    try {
+      return await this.viewer.ensure(key, this.launcher(cfg.command, cwd, args))
+    } catch (e) {
+      if (!blickPort || !/unknown option '--blick-port/.test(message(e))) throw e
+      this.blickPortUnsupported = true
+      this.orca.log('옛 gestalt라 결과 뷰어에 Blick 포트를 넘기지 않아요')
+      return this.ensureViewer(cfg)
+    }
+  }
+
+  /** Blick을 띄우고 포트를 준다. 못 띄우면 이유를 로그에 남기고 null을 줘서 browse는 기본 링크로 띄운다 */
+  private async blickPort(cfg: Config, cwd: string, stateDir: string): Promise<number | null> {
+    if (Date.now() - this.blickFailedAt < BLICK_RETRY_MS) return null
+    // Blick은 --state-dir을 안 받아서 '주문 보기' 링크가 볼 저장소를 환경변수로 넘긴다
+    const env = { GESTALT_CONDUCTOR_STATE_DIR: stateDir }
+    try {
+      const url = await this.blick.ensure(JSON.stringify([cfg.command, stateDir]), this.launcher(cfg.command, cwd, ['blick', '--all'], env))
+      this.blickFailedAt = 0
+      return portOf(url)
+    } catch (e) {
+      if (this.stopped) throw e
+      this.blickFailedAt = Date.now()
+      this.orca.log(`Blick을 못 띄웠어요. '실행 세션 보기' 링크는 기본 포트로 둬요: ${message(e)}`)
+      return null
+    }
+  }
+
+  private launcher(command: string, cwd: string, args: string[], extraEnv: Record<string, string> = {}): LaunchViewer {
+    return async () => {
+      const inv = await this.cli.resolve(command, cwd)
       if (this.stopped) throw new Error('플러그인 워커가 멈췄어요')
-      return spawn(inv.file, [...inv.prefix, 'conductor', 'browse', '--no-open', ...this.dirArgs(cfg)], {
+      const env = { ...inv.env, ...extraEnv }
+      return spawn(inv.file, [...inv.prefix, ...args], {
         cwd,
-        ...(Object.keys(inv.env).length > 0 ? { env: { ...process.env, ...inv.env } } : {}),
+        ...(Object.keys(env).length > 0 ? { env: { ...process.env, ...env } } : {}),
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true
       })
-    })
+    }
   }
 
   /** 설정이 바뀌면 gestalt 경로를 다시 찾는다. 명령이 그대로여도 그 뒤의 설치가 바뀌었을 수 있다 */
   settingsChanged(): Promise<void> {
     this.cli.invalidate()
     this.monitorUnsupported = false
+    this.blickPortUnsupported = false
+    this.blickFailedAt = 0
     return this.refresh()
   }
 
   async stop(): Promise<void> {
     this.stopped = true
-    await this.viewer.stop()
+    await Promise.all([this.viewer.stop(), this.blick.stop()])
     this.closeWatcher()
     this.clearRetry()
     if (this.statusPoll) clearTimeout(this.statusPoll)

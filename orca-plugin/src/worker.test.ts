@@ -323,6 +323,8 @@ test('order.remove는 CLI가 하나도 못 지우면 stdout에 남긴 주문별 
 
 const VIEWER_URL = /^http:\/\/127\.0\.0\.1:\d+$/
 const browseCalls = (s: ReturnType<typeof store>) => s.calls().filter((c) => c.args[1] === 'browse')
+const blickCalls = (s: ReturnType<typeof store>) => s.calls().filter((c) => c.args[0] === 'blick')
+const ended = (c: { exitCode: number | null; signalCode: NodeJS.Signals | null }) => c.exitCode !== null || c.signalCode !== null
 
 function pidAlive(pid: number): boolean {
   try {
@@ -352,7 +354,9 @@ test('order.browse는 결과 뷰어를 한 번만 띄우고 작업 내용 탭 �
     assert.deepEqual(second, { ok: true, url: `${base}/#order/ord-b/work` })
     const browse = browseCalls(s)
     assert.equal(browse.length, 1)
-    assert.deepEqual(browse[0]!.args, ['conductor', 'browse', '--no-open', `--state-dir=${s.dir}`])
+    const blickPort = Number(/^--blick-port=(\d+)$/.exec(browse[0]!.args[3] ?? '')?.[1])
+    assert.ok(blickPort > 0, 'Blick이 뜬 포트를 browse에 넘긴다')
+    assert.deepEqual(browse[0]!.args, ['conductor', 'browse', '--no-open', `--blick-port=${blickPort}`, `--state-dir=${s.dir}`])
     const bad = await worker.request('order.browse', { orderId: '--all' })
     assert.equal(bad.ok, false)
   })
@@ -376,50 +380,122 @@ test('결과 페이지 열기는 떠 있는 뷰어를 다시 쓰고 작업 내�
   })
 })
 
-test('워커가 내려가면 띄운 결과 뷰어를 끄고 기록을 지운다', async () => {
+test('워커가 내려가면 띄운 결과 뷰어와 Blick을 끄고 기록을 지운다', async () => {
   const s = store(STATUS)
   const h = host(s.dir)
   const worker = await mountWorker(main, { host: h })
   let pid = 0
+  let blickPid = 0
   try {
     const out = await worker.request('viewer.open')
     assert.equal(out.ok, true)
     pid = (h.data().storage['resultsViewer'] as { pid: number }).pid
+    blickPid = (h.data().storage['blickViewer'] as { pid: number }).pid
   } finally {
     await worker.deactivate()
   }
   try {
-    await until(() => !pidAlive(pid))
+    await until(() => !pidAlive(pid) && !pidAlive(blickPid))
     assert.equal(h.data().storage['resultsViewer'], undefined)
+    assert.equal(h.data().storage['blickViewer'], undefined)
   } finally {
     s.cleanup()
   }
 })
 
-test('지난 워커가 남긴 결과 뷰어가 살아 있으면 새로 띄우지 않고 이어받는다', async () => {
+test('결과 뷰어 앞에 Blick을 띄우고 실제로 뜬 포트를 browse에 넘기며 기록은 따로 둔다', async () => {
   const s = store(STATUS)
-  // 워커가 비정상으로 죽어 고아로 남은 뷰어를 흉내 낸다
-  const orphan = spawn(process.execPath, [FAKE, 'conductor', 'browse', '--no-open', `--state-dir=${s.dir}`], {
-    stdio: ['ignore', 'pipe', 'ignore']
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    const out = await worker.request('viewer.open')
+    assert.equal(out.ok, true)
+    const blick = blickCalls(s)
+    assert.equal(blick.length, 1)
+    assert.deepEqual(blick[0]!.args, ['blick', '--all'], '컨덕터 워커 세션이 다 보이게 레포로 좁히지 않는다')
+    const blickRec = h.data().storage['blickViewer'] as { pid: number; url: string }
+    const viewerRec = h.data().storage['resultsViewer'] as { pid: number; url: string }
+    assert.match(blickRec.url, VIEWER_URL)
+    assert.notEqual(blickRec.pid, viewerRec.pid)
+    assert.equal(out.ok ? out.url : '', viewerRec.url)
+    const port = blickRec.url.slice(blickRec.url.lastIndexOf(':') + 1)
+    assert.ok(browseCalls(s)[0]!.args.includes(`--blick-port=${port}`))
+    await worker.request('viewer.open')
+    assert.equal(blickCalls(s).length, 1, '떠 있는 Blick을 다시 쓴다')
   })
+})
+
+test('Blick이 다른 포트로 다시 뜨면 결과 뷰어도 새 포트로 다시 띄운다', async () => {
+  const s = store(STATUS)
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    const first = await worker.request('viewer.open')
+    assert.equal(first.ok, true)
+    const oldBlick = h.data().storage['blickViewer'] as { pid: number; url: string }
+    const oldViewer = h.data().storage['resultsViewer'] as { pid: number }
+    process.kill(oldBlick.pid)
+    await until(() => !pidAlive(oldBlick.pid))
+    await until(() => h.data().storage['blickViewer'] === undefined)
+    const second = await worker.request('viewer.open')
+    assert.equal(second.ok, true)
+    const newBlick = h.data().storage['blickViewer'] as { pid: number; url: string }
+    assert.notEqual(newBlick.url, oldBlick.url)
+    const browse = browseCalls(s)
+    assert.equal(browse.length, 2)
+    const port = newBlick.url.slice(newBlick.url.lastIndexOf(':') + 1)
+    assert.ok(browse[1]!.args.includes(`--blick-port=${port}`))
+    await until(() => !pidAlive(oldViewer.pid))
+  })
+})
+
+test('Blick을 못 띄우면 결과 뷰어는 Blick 포트 없이 띄우고 이유를 로그에 남긴다', async () => {
+  const s = store(STATUS)
+  writeFileSync(join(s.dir, 'fake-blick-fail'), 'listen EADDRINUSE 127.0.0.1:7931\n')
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    const out = await worker.request('viewer.open')
+    assert.equal(out.ok, true)
+    assert.deepEqual(browseCalls(s)[0]!.args, ['conductor', 'browse', '--no-open', `--state-dir=${s.dir}`])
+    assert.ok(worker.logs.some((l) => /Blick을 못 띄웠어요.*EADDRINUSE/.test(l)))
+    assert.equal(h.data().storage['blickViewer'], undefined)
+    await worker.request('viewer.open')
+    assert.equal(blickCalls(s).length, 1, '실패한 Blick을 누를 때마다 다시 띄우지 않는다')
+  })
+})
+
+test('browse가 Blick 포트 플래그를 모르는 옛 CLI면 플래그 없이 다시 띄운다', async () => {
+  const s = store(STATUS)
+  writeFileSync(join(s.dir, 'fake-no-blick-port'), '')
+  await run(s, host(s.dir), async (worker) => {
+    const out = await worker.request('viewer.open')
+    assert.equal(out.ok, true)
+    const browse = browseCalls(s)
+    assert.equal(browse.length, 2)
+    assert.deepEqual(browse[1]!.args, ['conductor', 'browse', '--no-open', `--state-dir=${s.dir}`])
+    assert.equal((await worker.request('viewer.open')).ok, true)
+    assert.equal(browseCalls(s).length, 2)
+  })
+})
+
+test('지난 워커가 남긴 결과 뷰어와 Blick이 살아 있으면 새로 띄우지 않고 이어받는다', async () => {
+  const s = store(STATUS)
+  // 워커가 비정상으로 죽어 고아로 남은 Blick과 그 포트를 받은 결과 뷰어를 흉내 낸다
+  const blick = await orphanOf([FAKE, 'blick', '--all'], { GESTALT_CONDUCTOR_STATE_DIR: s.dir })
+  const port = Number(blick.url.slice(blick.url.lastIndexOf(':') + 1))
+  const orphan = await orphanOf([FAKE, 'conductor', 'browse', '--no-open', `--blick-port=${port}`, `--state-dir=${s.dir}`])
   try {
-    const url = await new Promise<string>((resolve) => {
-      let out = ''
-      orphan.stdout?.on('data', (d) => {
-        out += d.toString()
-        const m = /http:\/\/127\.0\.0\.1:\d+/.exec(out)
-        if (m) resolve(m[0])
-      })
+    const before = s.calls().length
+    const h = host(s.dir, {
+      resultsViewer: { pid: orphan.child.pid!, url: orphan.url, key: JSON.stringify([FAKE, s.dir, port]) },
+      blickViewer: { pid: blick.child.pid!, url: blick.url, key: JSON.stringify([FAKE, s.dir]) }
     })
-    const before = browseCalls(s).length
-    const h = host(s.dir, { resultsViewer: { pid: orphan.pid!, url, key: JSON.stringify([FAKE, s.dir]) } })
     await run(s, h, async (worker) => {
-      assert.deepEqual(await worker.request('viewer.open'), { ok: true, url })
-      assert.equal(browseCalls(s).length, before, '같은 저장소에 뷰어를 하나 더 띄우지 않는다')
+      assert.deepEqual(await worker.request('viewer.open'), { ok: true, url: orphan.url })
+      assert.equal(browseCalls(s).length + blickCalls(s).length, before, '같은 저장소에 뷰어를 하나 더 띄우지 않는다')
     })
-    await until(() => orphan.exitCode !== null || orphan.signalCode !== null)
+    await until(() => ended(orphan.child) && ended(blick.child))
   } finally {
-    orphan.kill()
+    orphan.child.kill()
+    blick.child.kill()
   }
 })
 
@@ -437,8 +513,8 @@ test('남은 뷰어 기록의 프로세스가 없으면 새로 띄우고 기록�
 })
 
 /** 고아로 남은 프로세스를 흉내 낸다. 찍은 주소를 받을 때까지 기다린다 */
-async function orphanOf(args: string[]) {
-  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'ignore'] })
+async function orphanOf(args: string[], env: Record<string, string> = {}) {
+  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } })
   const url = await new Promise<string>((resolve, reject) => {
     let out = ''
     child.stdout?.on('data', (d) => {
@@ -553,9 +629,11 @@ test('켜 두면 플러그인이 뜰 때 저장소가 있으면 결과 뷰어를
   const s = store(STATUS)
   await run(s, host(s.dir, {}, { viewerOnStart: true }), async (worker) => {
     await until(() => browseCalls(s).length === 1)
+    assert.equal(blickCalls(s).length, 1, 'Blick도 같은 때 미리 띄운다')
     const out = await worker.request('viewer.open')
     assert.equal(out.ok, true)
     assert.equal(browseCalls(s).length, 1, '미리 띄운 뷰어를 버튼이 그대로 쓴다')
+    assert.equal(blickCalls(s).length, 1)
   })
 })
 

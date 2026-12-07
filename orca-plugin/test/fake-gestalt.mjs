@@ -25,6 +25,35 @@ if (args[0] === 'conductor' && args[1] === 'exec-path') {
   process.stdout.write(readFileSync(answer, 'utf8'))
   process.exit(0)
 }
+if (args[0] === 'blick') {
+  // Blick은 --state-dir을 안 받는다. 플러그인이 환경변수로 넘긴 저장소에 호출과 환경을 남긴다
+  const blickDir = process.env.GESTALT_CONDUCTOR_STATE_DIR
+  const blickLog = blickDir ? join(blickDir, 'fake-calls.jsonl') : ''
+  if (blickLog && existsSync(blickLog)) appendFileSync(blickLog, JSON.stringify({ args, cwd: process.cwd(), via }) + '\n')
+  if (blickDir && existsSync(join(blickDir, 'fake-blick-fail'))) {
+    process.stderr.write(readFileSync(join(blickDir, 'fake-blick-fail'), 'utf8'))
+    process.exit(1)
+  }
+  // 진짜 Blick처럼 첫 화면과 /api/view만 주고 주문 목록 API는 없다
+  const { createServer } = await import('node:http')
+  const server = createServer((req, res) => {
+    if (req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end('<!doctype html><title>Blick</title>')
+      return
+    }
+    if (req.url === '/api/view') {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+      res.end('{"stamp":"s"}')
+      return
+    }
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end('Not Found')
+  })
+  server.listen(0, '127.0.0.1', () => {
+    process.stdout.write(`blick: http://127.0.0.1:${server.address().port}/\n1초마다 events.db를 다시 읽어요. Ctrl+C로 멈춰요.\n`)
+  })
+} else {
 const dir = args.find((a) => a.startsWith('--state-dir='))?.slice('--state-dir='.length)
 if (!dir) {
   process.stderr.write('fake-gestalt: --state-dir가 없어요\n')
@@ -51,6 +80,11 @@ if (existsSync(join(dir, 'fake-fail'))) {
   process.exit(1)
 }
 if (args[1] === 'browse') {
+  if (existsSync(join(dir, 'fake-no-blick-port')) && args.some((a) => a.startsWith('--blick-port'))) {
+    // Blick 포트 플래그가 없는 옛 CLI(0.176.0 전)
+    process.stderr.write(`error: unknown option '${args.find((a) => a.startsWith('--blick-port'))}'\n`)
+    process.exit(1)
+  }
   if (existsSync(join(dir, 'fake-browse-fail'))) {
     process.stderr.write(readFileSync(join(dir, 'fake-browse-fail'), 'utf8'))
     process.exit(1)
@@ -100,4 +134,5 @@ if (args[1] === 'browse') {
 } else {
 const file = { gate: 'fake-resolve.json', order: 'fake-remove.json', monitor: 'fake-monitor.json' }[args[1]] ?? 'fake-status.json'
 process.stdout.write(readFileSync(join(dir, file), 'utf8'))
+}
 }

@@ -1,7 +1,8 @@
 // ResultsViewer의 기록 다루기를 진짜 gestalt 없이 본다. 뷰어 대신 node 프로세스를 띄우고 응답 확인은 주입한다.
 import { assert, test } from 'orca/testing'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { ResultsViewer, type ViewerRecord } from './viewer'
+import { createServer } from 'node:http'
+import { probeBlick, ResultsViewer, type ViewerRecord } from './viewer'
 
 async function until(check: () => boolean, ms = 2000): Promise<void> {
   const end = Date.now() + ms
@@ -96,5 +97,35 @@ test('이어받은 뷰어가 끄기 직전에 응답하지 않으면 그 pid를 
     assert.equal(ended(child), false)
   } finally {
     child.kill()
+  }
+})
+
+/** 경로마다 JSON이나 HTML을 주는 로컬 서버. 없는 경로는 404 */
+async function serve(routes: Record<string, string>): Promise<{ url: string; close: () => void }> {
+  const server = createServer((req, res) => {
+    const type = routes[req.url ?? '']
+    res.writeHead(type ? 200 : 404, { 'content-type': type ?? 'text/plain' })
+    res.end(type?.startsWith('application/json') ? '{}' : '')
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const addr = server.address()
+  const port = typeof addr === 'object' && addr ? addr.port : 0
+  return { url: `http://127.0.0.1:${port}`, close: () => server.close() }
+}
+
+test('Blick 응답 확인은 /api/view를 같이 주는 결과 뷰어를 Blick으로 보지 않는다', async () => {
+  const html = 'text/html; charset=utf-8'
+  const json = 'application/json; charset=utf-8'
+  const blick = await serve({ '/': html, '/api/view': json })
+  const browse = await serve({ '/': html, '/api/view': json, '/api/orders': json })
+  const plain = await serve({ '/': html })
+  try {
+    assert.equal(await probeBlick(blick.url), true)
+    assert.equal(await probeBlick(browse.url), false)
+    assert.equal(await probeBlick(plain.url), false)
+  } finally {
+    blick.close()
+    browse.close()
+    plain.close()
   }
 })
