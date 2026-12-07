@@ -24,7 +24,7 @@ export interface BlickOrigin {
 
 /** 세션을 시작한 컨덕터 주문으로 돌아가는 링크. 컨덕터 밖에서 시작한 세션에는 없다 */
 export interface OrderLink {
-  /** 같은 페이지 주문 탭의 해시(`#order/<id>`)만 그린다. 그 밖이면 칸을 그리지 않는다 */
+  /** 같은 페이지 주문 탭의 해시(`#order/<id>`)만 그린다. 그 밖이면 칸을 그리지 않는다. id는 encodeURIComponent한 값이라 `/`나 `%`가 있어도 해시 한 칸이다 */
   href: string;
 }
 

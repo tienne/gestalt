@@ -10,6 +10,7 @@ import { DEFAULT_VIEWER_PORT } from '#core/utils/local-server.js';
 import { ConductorWebServer, DEFAULT_BROWSE_PORT } from '#conductor/conductor-web/server.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
+import { renderOrderLink } from '#design-system/ui/blick/render-list.js';
 import { serveBlick } from '../../../src/cli/commands/blick.js';
 import { serveBrowse } from '../../../src/cli/commands/conductor-results.js';
 import { portOf } from '../../../src/cli/commands/port-flags.js';
@@ -275,6 +276,32 @@ describe('합친 뷰어의 세션 탭과 주문 탭 링크', () => {
       respond.mockRestore();
       err.mockRestore();
     }
+  });
+
+  it('주문 id에 /나 %가 있어도 해시 한 칸으로 인코딩해 주문 보기 칸을 그린다', () => {
+    const base = tempDir();
+    const stateDir = join(base, 'state');
+    const wt = join(base, 'wt-odd');
+    mkdirSync(wt);
+    const store = ConductorStore.open(stateDir);
+    store.addOrder(order({ id: 'ord/a%b', status: 'running' }));
+    store.startWorker(worker('ord/a%b', { id: 'wrk-odd', kind: 'git-worktree', handle: wt }));
+    store.flushSnapshot();
+    const eventsDb = join(base, 'events.db');
+    const events = new EventStore(eventsDb);
+    events.append('execute', 'ex-odd', EventType.EXECUTE_SESSION_STARTED, {
+      specId: 'sp-odd',
+      goal: '배너 교체',
+      acCount: 1,
+      spec: spec('sp-odd'),
+      worktreePath: wt,
+    });
+    events.close();
+    const links = conductorOrderLinks({ stateDir, eventsDb });
+    links.stamp();
+    const link = links.resolver()('execute', 'ex-odd');
+    expect(link).toEqual({ href: '#order/ord%2Fa%25b' });
+    expect(renderOrderLink(link)).toContain('href="#order/ord%2Fa%25b"');
   });
 
   it('요청마다 구한 스탬프를 목록을 접을 때 다시 구하지 않는다', () => {
