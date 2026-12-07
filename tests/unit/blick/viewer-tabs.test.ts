@@ -155,4 +155,46 @@ describe('합친 뷰어 탭 셸', () => {
     expect(d.querySelector(`template[data-detail="${sessionId}"]`)).not.toBeNull();
     expect(errs).toEqual([]);
   });
+
+  it('탭을 바꾸면 제목을 바꾸고 누른 탭 링크의 포커스를 새 탭의 같은 링크로 옮긴다', async () => {
+    const { w, d, attached, errs } = await boot('s');
+    expect(d.title).toBe('blick');
+    const link = d.querySelector<HTMLAnchorElement>('[data-tab-root="s"] [data-tab-link="o"]')!;
+    link.focus();
+    link.click();
+    await wait();
+    expect(attached()).toEqual(['o']);
+    expect(d.title).toBe('컨덕터 결과');
+    expect(d.activeElement?.getAttribute('data-tab-link')).toBe('o');
+    expect(d.activeElement?.closest('[data-tab-root]')?.getAttribute('data-tab-root')).toBe('o');
+    expect(w.location.hash).toBe('#o');
+    expect(errs).toEqual([]);
+  });
+
+  it('세션 상세에서 돌아가기를 누르면 세션 탭 링크가 닫은 상세 말고 목록을 가리킨다', async () => {
+    const { w, d, go, sessionId, errs } = await boot('s');
+    await go(`#s/${encodeURIComponent(sessionId)}`);
+    const link = () => d.querySelector('[data-tab-root="s"] [data-tab-link="s"]')!.getAttribute('href');
+    expect(link()).toBe(`#s/${encodeURIComponent(sessionId)}`);
+    // 브라우저는 pushState에 hashchange를 안 내는데 happy-dom은 낸다. 브라우저처럼 그 이벤트를 막는다
+    let pushing = false;
+    const push = w.history.pushState.bind(w.history);
+    w.history.pushState = (...a: Parameters<typeof push>) => {
+      pushing = true;
+      push(...a);
+      // happy-dom은 이 이벤트를 다음 차례에 낸다
+      setTimeout(() => (pushing = false), 20);
+    };
+    w.addEventListener(
+      'hashchange',
+      (e) => {
+        if (pushing) e.stopImmediatePropagation();
+      },
+      { capture: true },
+    );
+    d.querySelector<HTMLElement>('#blick-detail [data-back]')!.click();
+    await wait();
+    expect(link()).toBe('#s');
+    expect(errs).toEqual([]);
+  });
 });

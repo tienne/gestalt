@@ -113,7 +113,7 @@ T.route=function(){
 };
 document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest)return;
-  if(t.closest('#blick-detail [data-back]')){e.preventDefault();var home=document.body.getAttribute('data-blick-home')||'';if(history.pushState)history.pushState(null,'',location.pathname+location.search+home);else location.hash=home;T.route();return;}
+  if(t.closest('#blick-detail [data-back]')){e.preventDefault();var home=document.body.getAttribute('data-blick-home')||'';if(history.pushState)history.pushState(null,'',location.pathname+location.search+home);else location.hash=home;T.route();if(window.gestaltTabs&&window.gestaltTabs.moved)window.gestaltTabs.moved();return;}
   var head=t.closest('#blick-detail [data-toggle]');
   if(head){var card=head.closest('[data-group]');if(!card)return;var open=head.getAttribute('aria-expanded')!=='true';setOpen(card,open);var o=T.open[T.current]=T.open[T.current]||{};o[card.getAttribute('data-group')]=open;}
 });

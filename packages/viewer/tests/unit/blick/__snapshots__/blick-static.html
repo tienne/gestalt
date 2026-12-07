@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-KYY9wmPaCRdHR2RF8RCwflpDtrvJAGdx3+Rxu4gnvGI='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-nhyOfKH11geHws5K23CR5QVuLOUwcZdO1dd/9RqL7hM='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
   function ch(c){return [1,3,5].map(function(o){return parseInt(c.slice(o,o+2),16);});}
   function lin(v){var l=v/255;return l<=0.04045?l/12.92:Math.pow((l+0.055)/1.055,2.4);}
   function lum(c){var w=[0.2126,0.7152,0.0722];return ch(c).map(lin).reduce(function(t,v,i){return t+v*w[i];},0);}
@@ -413,7 +413,7 @@ T.route=function(){
 };
 document.addEventListener('click',function(e){
   var t=e.target;if(!t||!t.closest)return;
-  if(t.closest('#blick-detail [data-back]')){e.preventDefault();var home=document.body.getAttribute('data-blick-home')||'';if(history.pushState)history.pushState(null,'',location.pathname+location.search+home);else location.hash=home;T.route();return;}
+  if(t.closest('#blick-detail [data-back]')){e.preventDefault();var home=document.body.getAttribute('data-blick-home')||'';if(history.pushState)history.pushState(null,'',location.pathname+location.search+home);else location.hash=home;T.route();if(window.gestaltTabs&&window.gestaltTabs.moved)window.gestaltTabs.moved();return;}
   var head=t.closest('#blick-detail [data-toggle]');
   if(head){var card=head.closest('[data-group]');if(!card)return;var open=head.getAttribute('aria-expanded')!=='true';setOpen(card,open);var o=T.open[T.current]=T.open[T.current]||{};o[card.getAttribute('data-group')]=open;}
 });

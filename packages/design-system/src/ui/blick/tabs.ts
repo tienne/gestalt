@@ -28,6 +28,7 @@ export const TABS_CSS =
   '.tab-nav{display:inline-flex;gap:var(--gestalt-space-1);flex:none}' +
   '.tab-nav a{padding:0 var(--gestalt-space-2);border:var(--gestalt-stroke-thin) solid transparent;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}' +
   '.tab-nav a[aria-current="page"]{border-color:currentColor;font-weight:600}' +
+  '.tab-nav a:focus-visible{outline:2px solid currentColor;outline-offset:2px}' +
   '.tab-theme-slot{display:contents}';
 
 /**
@@ -40,7 +41,7 @@ var def=body.getAttribute('data-default-tab')==='o'?'o':'s';
 var roots={},list=host.querySelectorAll('[data-tab-root]'),i;
 for(i=0;i<list.length;i++)roots[list[i].getAttribute('data-tab-root')]=list[i];
 var holder=document.getElementById('tab-theme'),picker=holder&&holder.firstElementChild;
-var last={s:'#s',o:'#o'},active=null,apps={};
+var last={s:'#s',o:'#o'},active=null,apps={},TITLE={s:'blick',o:'컨덕터 결과'};
 var docAdd=document.addEventListener,winAdd=window.addEventListener;
 function keyOf(h){if(!h||h==='#')return def;return h==='#s'||h.indexOf('#s/')===0?'s':'o';}
 function hashOf(url){var at=String(url||'').indexOf('#');return at<0?'':String(url).slice(at);}
@@ -53,12 +54,18 @@ function sync(){
     for(var j=0;j<ls.length;j++){var t=ls[j].getAttribute('data-tab-link');ls[j].setAttribute('href',last[t]||'#'+t);if(t===active)ls[j].setAttribute('aria-current','page');else ls[j].removeAttribute('aria-current');}}
 }
 function remember(h){if(h&&h!=='#')last[keyOf(h)]=h;}
+// 감싼 함수를 따로 들고 있지 않아서 화면 스크립트가 removeEventListener로 떼거나 once로 걸면 짝이 안 맞는다.
+// 지금 두 화면 스크립트는 둘 다 안 쓴다. 쓰게 되면 감싼 함수를 WeakMap에 두고 떼는 쪽도 감싼다
 function gate(orig,key){return function(type,fn,opt){
   var g=function(e){if(active!==key)return;return typeof fn==='function'?fn.call(this,e):fn&&fn.handleEvent&&fn.handleEvent(e);};
   return orig.call(this,type,g,opt);
 };}
 function switchTo(key,fetchNow){
-  if(active===key)return;active=key;show(key);sync();
+  if(active===key)return;
+  // 누른 탭 링크는 떼어질 뿌리 안에 있어 포커스를 잃는다. 새 뿌리의 같은 탭 링크로 옮긴다
+  var f=document.activeElement,link=f&&f.getAttribute&&f.getAttribute('data-tab-link');
+  active=key;show(key);sync();document.title=TITLE[key];
+  if(link){var to=roots[key].querySelector('[data-tab-link="'+link+'"]');if(to&&to.focus)to.focus({preventScroll:true});}
   var app=apps[key];if(fetchNow&&app&&app.poll)app.poll();
 }
 window.gestaltTabs={
@@ -68,7 +75,9 @@ window.gestaltTabs={
     var T=window.gestaltBlick,app=apps[key]={};
     if(T&&typeof T.poll==='function'){var raw=T.poll;app.poll=function(){return raw();};T.poll=function(){return active===key?raw():Promise.resolve();};}
   },
-  done:function(){active=null;var h=location.hash;remember(h);switchTo(keyOf(h),false);}
+  done:function(){active=null;var h=location.hash;remember(h);switchTo(keyOf(h),false);},
+  // 화면이 pushState로 해시를 바꾼 뒤 부른다. hashchange가 안 나서 탭 링크 주소가 옛 해시에 남는다
+  moved:function(){remember(location.hash);sync();}
 };
 winAdd.call(window,'hashchange',function(e){
   // 세션 상세의 돌아가기는 pushState로 해시를 바꿔 hashchange가 안 난다. 떠나는 주소를 여기서 다시 적는다
