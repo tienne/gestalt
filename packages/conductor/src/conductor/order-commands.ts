@@ -25,7 +25,6 @@ import type { CommandOutput, Ctx } from './run-context.js';
 import { terminalText } from './terminal-text.js';
 import { queueDirOf } from './tick.js';
 import {
-  afterSatisfied,
   CI_STATES,
   INTAKE_KINDS,
   ISSUE_TYPES,
@@ -324,7 +323,7 @@ export function orderShow(ctx: Pick<Ctx, 'store'>, id: string, opts: JsonOption)
     const state = (id: string) => {
       const prev = store.order(id);
       if (!prev) return '저장소에 없음';
-      return afterSatisfied(prev) ? '머지됨' : prev.status;
+      return prev.mergedAt !== undefined ? '머지됨' : prev.status;
     };
     lines.push(`앞 주문: ${order.after.map((id) => `${id}(${state(id)})`).join(', ')}`);
   }

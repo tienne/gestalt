@@ -274,6 +274,12 @@ describe('--after 표시', () => {
     expect('lines' in out && out.lines).toContain('앞 주문: ord-a(머지됨)');
   });
 
+  it('order show가 머지 기록 없이 done으로 끝난 앞 주문을 머지됨으로 적지 않는다', () => {
+    const s = chain({ status: 'done' });
+    const out = orderShow({ store: s }, 'ord-b', {});
+    expect('lines' in out && out.lines).toContain('앞 주문: ord-a(done)');
+  });
+
   it('browse 주문 탭 행에 머지 대기를 붙인다', () => {
     const s = chain({ status: 'running' });
     const results = loadResults({ stateDir: s.dir });
