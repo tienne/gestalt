@@ -161,6 +161,37 @@ test('release는 뷰어를 끄고 기록을 지우되 stop과 달리 다시 띄�
   await viewer.stop()
 })
 
+test('이어받을 뷰어의 응답을 보는 사이 release를 부르면 이어받은 뒤 그 뷰어를 끄고 기록을 지운다', async () => {
+  const child = longLived()
+  try {
+    const rec: ViewerRecord = { pid: child.pid!, url: 'http://127.0.0.1:7999', key: 'k' }
+    const saves: (ViewerRecord | null)[] = []
+    let answer: (ok: boolean) => void = () => undefined
+    let probing = false
+    const viewer = new ManagedViewer({
+      load: async () => (saves.length ? null : rec),
+      save: async (r) => {
+        saves.push(r)
+      },
+      // 이어받을 때의 응답만 붙잡아 두고 끄기 직전 확인에는 바로 답한다
+      probe: () => {
+        if (probing) return Promise.resolve(true)
+        probing = true
+        return new Promise<boolean>((r) => (answer = r))
+      }
+    })
+    void viewer.ensure('k', noLaunch).catch(() => undefined)
+    await until(() => probing)
+    const released = viewer.release()
+    answer(true)
+    await released
+    await until(() => ended(child))
+    assert.deepEqual(saves, [null])
+  } finally {
+    child.kill()
+  }
+})
+
 /** 경로마다 JSON이나 HTML을 주는 로컬 서버. 없는 경로는 404 */
 async function serve(routes: Record<string, string>): Promise<{ url: string; close: () => void }> {
   const server = createServer((req, res) => {

@@ -179,6 +179,8 @@ export class ManagedViewer {
 
   /** 뷰어를 끄되 stop()과 달리 나중에 다시 띄울 수 있게 둔다 */
   async release(): Promise<void> {
+    // 띄우거나 이어받는 중이면 끝날 때까지 기다린다. generation부터 올리면 이어받던 지난 뷰어를 끄지도 기록을 지우지도 않고 빠진다
+    await this.starting?.url.catch(() => undefined)
     this.generation++
     this.starting = null
     const cur = this.cur
