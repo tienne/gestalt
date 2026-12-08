@@ -24,7 +24,7 @@ export const MODULE_GROUPS = {
   conductor: ['conductor', 'conductor-web'],
   peer: ['peer'],
   'local-pr': ['local-pr', 'local-pr-web'],
-  viewer: ['digest', 'lens', 'visual-system', 'architecture', 'research', 'blick'],
+  viewer: ['digest', 'lens', 'visual-system', 'architecture', 'research', 'blick', 'explain-view'],
   apps: ['cli', 'mcp'],
 };
 
