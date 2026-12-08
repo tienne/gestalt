@@ -1,3 +1,4 @@
+import { comparePaths } from './cycles.js';
 import { MAX_MATCHED_ROWS, type CodeGraphStore } from './storage.js';
 import type {
   BlastRadiusResult,
@@ -330,4 +331,58 @@ function buildSummary(
     `still unexplored, so the impact list and risk are lower bounds, not totals. ` +
     `Re-run with a higher maxDepth to see the rest.${history}`
   );
+}
+
+/** blast-radius 결과를 동심원 링으로 그릴 때 쓰는 값. 전부 BlastRadiusResult에서 그대로 센다 */
+export interface BlastRingSummary {
+  /** 바뀐 파일 수. 링 가운데 */
+  changedFiles: number;
+  /** impactedFiles 길이. 바뀐 파일도 들어 있다 */
+  impactedFiles: number;
+  /** 그래프의 전체 파일 수 */
+  totalFiles: number;
+  /** impactedFiles / totalFiles. 0~1, 전체 파일이 0이면 0 */
+  ratio: number;
+  /** 바뀐 파일을 바로 쓰는 파일(한 단계) */
+  directFiles: string[];
+  /** 직접 사용처를 쓰는 파일(두 단계) */
+  twoHopFiles: string[];
+  /** maxDepth를 3 이상으로 돌렸을 때 세 단계 넘어 걸린 파일 */
+  fartherFiles: string[];
+  /** 탐색이 maxDepth에서 끊겼다. true면 네 값 모두 하한이다 */
+  depthExhausted: boolean;
+}
+
+/**
+ * blast-radius 결과를 링 그림의 값으로 줄인다. 파일마다 가장 가까운 단계 하나에만 센다.
+ * 파일 목록은 경로순이다.
+ */
+export function summarizeBlastRing(
+  result: BlastRadiusResult,
+  totalFiles: number,
+): BlastRingSummary {
+  const changed = new Set(result.changedFiles);
+  const hopByFile = new Map<string, number>();
+  for (const node of result.impactedNodes) {
+    if (changed.has(node.filePath)) continue;
+    const prev = hopByFile.get(node.filePath);
+    if (prev === undefined || node.hopDistance < prev)
+      hopByFile.set(node.filePath, node.hopDistance);
+  }
+  const byHop = (match: (hop: number) => boolean): string[] =>
+    [...hopByFile.entries()]
+      .filter(([, hop]) => match(hop))
+      .map(([filePath]) => filePath)
+      .sort(comparePaths);
+
+  return {
+    changedFiles: result.changedFiles.length,
+    impactedFiles: result.impactedFiles.length,
+    totalFiles,
+    ratio: totalFiles > 0 ? Math.min(1, result.impactedFiles.length / totalFiles) : 0,
+    directFiles: byHop((hop) => hop <= 1),
+    twoHopFiles: byHop((hop) => hop === 2),
+    fartherFiles: byHop((hop) => hop > 2),
+    depthExhausted: result.depthExhausted,
+  };
 }
