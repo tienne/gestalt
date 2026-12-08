@@ -138,6 +138,22 @@ describe('classifyRepoFiles — 절반 경계', () => {
     expect(stats.own).toBe(2 + 3 + testsAndDocs.length);
   });
 
+  // 위 테스트는 분모만 본다. 테스트 폴더 안의 vendored 후보가 분자에서도 빠지는지 따로 본다
+  it('테스트 폴더 안의 vendored 후보는 분자에 안 들어간다', () => {
+    const { stats } = classifyRepoFiles([
+      ...own(3),
+      ...vendored(1),
+      'tests/third_party/a.ts',
+      'tests/third_party/b.ts',
+    ]);
+    expect(stats).toMatchObject({
+      own: 3,
+      vendored: 3,
+      vendoredCandidates: 3,
+      vendoredMarked: true,
+    });
+  });
+
   it('주 언어는 vendored 후보와 생성 파일을 빼고 센다', () => {
     const { stats } = classifyRepoFiles([
       'src/a.ts',
