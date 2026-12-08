@@ -5,6 +5,7 @@ import { matchStack } from '#viewer/architecture/stack-match.js';
 import {
   applyTourDescriptions,
   sketchScenario,
+  treemapFiles,
   TOUR_SCHEMA_VERSION,
   type TourData,
   type TourStop,
@@ -45,18 +46,15 @@ function tourData(): TourData {
       { file: 'api/server.ts', specifier: 'express' },
     ],
   });
-  const sketch = buildStructureSketch({
-    files: [
-      { path: 'web/App.tsx', lines: 100, fanIn: 1 },
-      { path: 'web/pages/Cart.tsx', lines: 140, fanIn: 1 },
-      { path: 'api/server.ts', lines: 80, fanIn: 0, entry: true },
-      { path: 'api/routes/order.ts', lines: 90, fanIn: 2 },
-      { path: 'core/order.ts', lines: 200, fanIn: 6 },
-      { path: 'core/pay.ts', lines: 320, fanIn: 3 },
-    ],
-    layers,
-    stack,
-  });
+  const files = [
+    { path: 'web/App.tsx', lines: 100, fanIn: 1 },
+    { path: 'web/pages/Cart.tsx', lines: 140, fanIn: 1 },
+    { path: 'api/server.ts', lines: 80, fanIn: 0, entry: true },
+    { path: 'api/routes/order.ts', lines: 90, fanIn: 2 },
+    { path: 'core/order.ts', lines: 200, fanIn: 6 },
+    { path: 'core/pay.ts', lines: 320, fanIn: 3 },
+  ];
+  const sketch = buildStructureSketch({ files, layers, stack });
   const base: TourData = {
     schemaVersion: TOUR_SCHEMA_VERSION,
     repoName: 'shop',
@@ -76,6 +74,7 @@ function tourData(): TourData {
       stop('core/pay.ts', 'risk'),
     ],
     scenarios: [sketchScenario(sketch)],
+    treemap: treemapFiles(files, layers),
   };
   return applyTourDescriptions(base, {
     stops: { 'web/pages/Cart.tsx': '장바구니 화면을 그린다.' },

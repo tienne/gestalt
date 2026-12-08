@@ -5,14 +5,14 @@
 import { findStaleDocs, type ChangedFile } from './doc-stale.js';
 import type { ScannedDoc } from './doc-scan.js';
 import type { LayerJudgement } from './layer-evidence.js';
-import type { EvidencedLayer } from './stack-catalog.js';
+import { EVIDENCED_LAYERS, type EvidencedLayer } from './stack-catalog.js';
 import type { StackEvidence } from './stack-match.js';
 import { STACK_CATALOG_BY_ID } from './stack-catalog.js';
 import type { TourSketch, TourSketchNode } from './tour-sketch.js';
 import type { ArchitectureEdge, ArchitectureIr, ArchitectureNode, Evidence } from './types.js';
 import type { RenderClass } from './packs/types.js';
 
-export const TOUR_SCHEMA_VERSION = 1;
+export const TOUR_SCHEMA_VERSION = 2;
 
 /** 투어 한 페이지의 섹션. 이 순서대로 그린다 */
 export const TOUR_SECTIONS = [
@@ -92,6 +92,15 @@ export interface TourScenario {
   steps: TourScenarioStep[];
 }
 
+/** 파일 섹션 트리맵의 파일 하나. 줄 수를 센 코드 파일 전부다 */
+export interface TourTreemapFile {
+  /** 레포 기준 상대 경로 */
+  path: string;
+  lines: number;
+  /** PR3 레이어 판정이 이 파일을 증거로 든 레이어. 없으면 레이어 없음으로 칠한다 */
+  layer?: EvidencedLayer;
+}
+
 export interface TourData {
   schemaVersion: typeof TOUR_SCHEMA_VERSION;
   repoName: string;
@@ -107,8 +116,33 @@ export interface TourData {
   /** 진입점, 허브, step, 위험한 곳 순서 */
   stops: TourStop[];
   scenarios: TourScenario[];
+  /** 파일 섹션 트리맵. 경로 순서다 */
+  treemap: TourTreemapFile[];
   /** 세션 모델이 쓴 개요. 없으면 개요 섹션은 숫자 사실만 보인다 */
   overview?: string;
+}
+
+/**
+ * 트리맵에 실을 파일. 레이어는 구조 그림 레이어 상자와 같은 규칙으로 고른다(그 레이어를 import로 보여 준 파일).
+ * 한 파일이 두 레이어의 증거면 EVIDENCED_LAYERS 순서에서 앞선 레이어 하나만 붙인다
+ */
+export function treemapFiles(
+  files: ReadonlyArray<{ path: string; lines: number }>,
+  layers: LayerJudgement,
+): TourTreemapFile[] {
+  const layerOf = new Map<string, EvidencedLayer>();
+  for (const layer of EVIDENCED_LAYERS) {
+    for (const e of layers.evidence[layer]) {
+      if (e.evidenceType === 'import' && !layerOf.has(e.evidenceSource))
+        layerOf.set(e.evidenceSource, layer);
+    }
+  }
+  return [...files]
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map((f) => {
+      const layer = layerOf.get(f.path);
+      return { path: f.path, lines: f.lines, ...(layer !== undefined ? { layer } : {}) };
+    });
 }
 
 /** 세션 모델이 두 번째 호출로 넘기는 설명. 모든 칸이 선택이다 */

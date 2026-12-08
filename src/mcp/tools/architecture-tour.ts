@@ -31,6 +31,7 @@ import {
   applyTourDescriptions,
   markChangedStops,
   sketchScenario,
+  treemapFiles,
   TOUR_SCHEMA_VERSION,
   type TourData,
   type TourDescriptions,
@@ -483,6 +484,11 @@ function buildTourData(repoRoot: string, entryFiles: readonly string[] | undefin
     hotSpots: { sentences: hotSpots.sentences, items: hotSpotItems(repoRoot, hotSpots) },
     stops: buildStops(repoRoot, selection, hotSpots, lines),
     scenarios: [sketchScenario(sketch)],
+    // 줄 수를 센 코드 파일 전부. 스캔 상한(SCAN_FILE_LIMIT)을 넘은 파일과 못 읽은 파일은 빠진다
+    treemap: treemapFiles(
+      [...lines].map(([path, n]) => ({ path, lines: n })),
+      layers,
+    ),
   };
 }
 
@@ -561,6 +567,7 @@ function summaryOf(data: TourData, changedStops: number): object {
     layers: data.layers.layers,
     sketchShape: data.sketch.shape,
     scenarios: data.scenarios.length,
+    treemapFiles: data.treemap.length,
     changedStops,
     ...(data.baseCommit !== undefined ? { baseCommit: data.baseCommit } : {}),
   };
