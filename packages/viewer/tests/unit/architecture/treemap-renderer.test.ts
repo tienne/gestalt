@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { categoryVar } from '#design-system/theme/category.js';
 import { cspHash } from '#viewer/architecture/csp.js';
 import { judgeLayers } from '#viewer/architecture/layer-evidence.js';
+import { EVIDENCED_LAYERS } from '#viewer/architecture/stack-catalog.js';
 import { matchStack } from '#viewer/architecture/stack-match.js';
 import {
   sketchScenario,
@@ -137,6 +138,12 @@ describe('트리맵 색', () => {
     expect(TREEMAP_CSS).toMatch(new RegExp(`\\.l-server \\{[^}]*var\\(${server}\\)`));
     expect(TREEMAP_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(TREEMAP_CSS).not.toMatch(/\b(?:rgb|hsl)a?\(/);
+  });
+
+  it('레이어마다 색 규칙이 있다', () => {
+    for (const layer of EVIDENCED_LAYERS) {
+      expect(TREEMAP_CSS).toContain(`.l-${layer} { --tm-fill:`);
+    }
   });
 
   it('범주색 변수가 투어 HTML의 테마 블록에 실려 있다', () => {

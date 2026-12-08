@@ -1,12 +1,12 @@
 /**
- * 투어 파일 섹션의 트리맵 SVG. 폴더 블록 안에 파일 타일을 놓고 타일 색은 PR3 레이어로 정한다.
+ * 투어 파일 섹션의 트리맵 SVG. 폴더 블록 안에 파일 타일을 놓고 타일 색은 레이어 판정(layer-evidence)으로 정한다.
  * 같은 레이어 타일은 같은 클래스(`l-<레이어>`)를 받아 같은 토큰 색이 된다. 색은 design-system 범주색 토큰만 쓴다.
  * 투어 파일 타일에는 목록 단추와 같은 `data-stop`을 붙여 투어 클라이언트의 서랍 열기를 그대로 탄다.
  * 투어 파일이 아닌 타일은 서랍이 없어 누를 수 없게 그리고 title에 그렇다고 적는다
  */
 import { CATEGORY, categoryVar, type CategoryId } from '#design-system/theme/category.js';
 import { escapeHtml } from './html-renderer.js';
-import type { EvidencedLayer } from './stack-catalog.js';
+import { EVIDENCED_LAYERS, type EvidencedLayer } from './stack-catalog.js';
 import { TOUR_LAYER_NAMES, type TourTreemapFile } from './tour.js';
 import { layoutTreemap, type TreemapBlock } from './treemap-layout.js';
 
@@ -124,7 +124,7 @@ export function renderTourTreemap(
 
   const present = new Set(layout.blocks.flatMap((bl) => bl.tiles.map((t) => t.file.layer)));
   const legend = [
-    ...(['ui', 'server'] as const).filter((l) => present.has(l)),
+    ...EVIDENCED_LAYERS.filter((l) => present.has(l)),
     ...(present.has(undefined) ? [undefined] : []),
   ]
     .map(
@@ -163,8 +163,7 @@ const layerRule = (layer: EvidencedLayer): string => {
 export const TREEMAP_CSS = `.treemap-wrap { margin: 0 0 16px; }
 .treemap-wrap h3 { margin: 0 0 4px; font-size: 14px; }
 .treemap { display: block; width: 100%; height: auto; margin: 8px 0; }
-${layerRule('ui')}
-${layerRule('server')}
+${EVIDENCED_LAYERS.map(layerRule).join('\n')}
 .l-none { --tm-fill: var(--surface-2); --tm-line: var(--border-strong); }
 .tm-tile rect { fill: var(--tm-fill); stroke: var(--bg); stroke-width: 1.5; }
 .tm-tile.is-stop { cursor: pointer; }

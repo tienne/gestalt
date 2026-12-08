@@ -97,7 +97,7 @@ export interface TourTreemapFile {
   /** 레포 기준 상대 경로 */
   path: string;
   lines: number;
-  /** PR3 레이어 판정이 이 파일을 증거로 든 레이어. 없으면 레이어 없음으로 칠한다 */
+  /** 레이어 판정(layer-evidence)이 이 파일을 증거로 든 레이어. 없으면 레이어 없음으로 칠한다 */
   layer?: EvidencedLayer;
 }
 
