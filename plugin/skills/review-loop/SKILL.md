@@ -135,7 +135,7 @@ PR별 자리에 두는 파일은 아래와 같다.
 | `my-login` | 조회 | 내 GitHub 로그인. 비어 있으면 `gh`로 다시 조회한다 |
 | `reviewed-head` | 2.5, Phase 0 재개 2번 | 마지막으로 리뷰한 head sha. `changed`가 이 값과 비교해 정해진다 |
 | `round-start-head` | 1.1 | 이번 라운드를 시작할 때의 head. 2.5가 위로 옮긴다 |
-| `threads-before-r<N>.json` | 1.2 `baseline` 명령 | 리뷰가 코멘트를 달기 직전의 스레드 id와 그때의 head. 2.2가 이번 라운드에 새로 단 스레드를 가른다. 적힌 head가 `round-start-head`와 다르면 없는 것으로 친다 |
+| `threads-before-r<N>.json` | 1.2 `baseline` 명령 | 리뷰가 코멘트를 달기 직전의 스레드 id와 그때의 head. 2.2가 이번 라운드에 새로 단 스레드를 가른다. 적힌 head가 `round-start-head`와 다르거나 `round-start-head`가 비어 있으면 없는 것으로 친다 |
 | `round` | 2.5 | **마지막으로 완료한** 라운드 번호. 재개하면 이 값+1부터 시작한다 |
 | `verdicts` | 2.5 | 라운드마다 낸 판정 한 줄씩. Phase 5가 읽는다 |
 | `issues-r<N>.md` | 1.3 | 그 라운드에 남은 이슈 요지. 조기 종료 판정이 라운드 사이에 대조한다 |
@@ -416,9 +416,13 @@ coords=$(gestalt review-loop resolve --pr "$(cat "$root/target")") \
 read -r prNumber owner repo stateDir <<<"$(echo "$coords" \
   | jq -r '"\(.prNumber) \(.owner) \(.repo) \(.stateDir)"')"
 
-gh pr view "$prNumber" --repo "$owner/$repo" --json headRefOid --jq .headRefOid \
-  > "$stateDir/round-start-head"
+startHead=$(gh pr view "$prNumber" --repo "$owner/$repo" --json headRefOid --jq .headRefOid) \
+  && [ -n "$startHead" ] \
+  || { echo "PR head를 못 읽었습니다 — 진행하지 않는다"; exit 1; }
+echo "$startHead" > "$stateDir/round-start-head"
 ```
+
+조회가 실패한 채로 빈 파일을 남기지 않는다. `verdict`는 이 값이 비면 기준선을 안 쓰고 전부 막는다. 그래도 빈 값이 남으면 왜 막혔는지가 안 보인다.
 
 **셸 변수로 들고 가지 않는다.** 이 값을 잡는 자리와 쓰는 자리 사이에 리뷰 한 번과 승인 한 번이 들어간다. 셸 상태가 도구 호출 사이에 안 남는 런타임이면 빈 문자열로 풀린다.
 
@@ -815,7 +819,7 @@ echo "$state" | jq -r '"\(.signal) pending=\(.pending)/\(.myThreads) changed=\(.
 | 고른 것 | 이 스킬이 하는 일 |
 | --- | --- |
 | 답변을 받아들인다 | 열린 스레드를 `gh api ... -X PUT .../threads/<id>` 로 닫고 2.2로 간다. 새 리뷰 없이 사람이 남은 이슈를 넘긴 자리라 `--overall-approved true`로 부르고 라운드 번호는 `round` 값+1이다. 미대응이 0개가 되므로 `verdict`가 `APPROVE`를 낸다. 승인 검사는 `--scope none --auto-consent`로 부른다. 이 선택은 2.2에서 다시 묻지 않는다는 뜻이고 approve 명시는 아니다. 사용자가 이 자리에서 "approve 해줘"처럼 직접 말했을 때만 2.2의 규칙대로 `thisRound`다. 승인 검사가 `allow`면 다시 묻지 않고 게시하고 `block`이면 `--comment`로 내린다 |
-| 다음 PR에서 한다 | 아래 "다음 PR로 미룬 스레드를 해결 처리한다" 절차로 후속 표시 답글을 먼저 남기고 그 스레드를 해결 처리한 뒤 2.2로 간다. 해결 처리 명령과 그 뒤 흐름은 "답변을 받아들인다"와 같다 |
+| 다음 PR에서 한다 | 아래 "다음 PR로 미룬 스레드를 해결 처리한다" 절차로 후속 표시 답글을 먼저 남기고 그 스레드를 해결 처리한 뒤 2.2로 간다. 해결 처리 뒤에는 "답변을 받아들인다"와 똑같이 `verdict`를 `--overall-approved true`, 라운드 `round` 값+1로 부른다. 승인 검사는 `--scope none --auto-consent`이고 사용자가 이 자리에서 approve를 직접 말했을 때만 `thisRound`다. `allow`면 게시하고 `block`이면 `--comment`로 내린다 |
 | 더 얘기한다 | 받은 문장을 파일로 떨군 뒤 그 스레드에 답글로 남기고 Phase 3의 대기로 돌아간다. **문장은 사용자가 준 것을 그대로 쓴다** — 이 스킬이 답글을 짓지 않는다. 명령은 아래에 있다 |
 | 그대로 재리뷰한다 | Phase 4의 "재리뷰로 갈 때" 절차로 간다. 같은 이슈가 다시 나올 수 있다는 걸 위에서 이미 알렸다 |
 

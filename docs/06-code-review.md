@@ -205,7 +205,7 @@ review-loop는 라운드마다 `gestalt review-loop verdict`로 판정을 정해
 
 - 지난 라운드에 남긴 스레드 중 작성자가 아직 손대지 않은 게 있으면 코멘트로 내요.
 - 이번 라운드에 새로 단 스레드는 `approveWhenNoBlocking`이 켜져 있으면 승인을 안 막아요. Pass 라운드라 그 스레드는 warning이나 suggestion이에요. 값은 호출 인자, 프로필, 기본값 `true` 순서로 정해요.
-- 이번 라운드 스레드는 리뷰가 코멘트를 달기 직전에 `gestalt review-loop baseline`이 적어 둔 스레드 id로 갈라요. 그 기록이 없거나 기록에 적힌 head가 라운드를 시작할 때의 head와 다르면 전부 막는 쪽으로 세요.
+- 이번 라운드 스레드는 리뷰가 코멘트를 달기 직전에 `gestalt review-loop baseline`이 적어 둔 스레드 id로 갈라요. 그 기록이 없거나 기록에 적힌 head가 라운드를 시작할 때의 head와 다르면 전부 막는 쪽으로 세요. 라운드를 시작할 때의 head를 못 읽었을 때도 같아요.
 
 판정이 승인이면 위 approve 게이트를 거쳐 `allow`일 때 사람에게 다시 묻지 않고 게시해요. 승인이 자동으로 나간다는 건 루프를 시작할 때 자동 판정 동의(ⓢ)에서 알려요.
 
