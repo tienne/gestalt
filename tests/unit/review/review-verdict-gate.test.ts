@@ -1,9 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { SIGNAL_ACTION } from '#engine/review-loop/signal.js';
 import { LOGIN_FILE, REVIEWED_HEAD_FILE } from '#engine/review-loop/state.js';
+import { THREAD_BASELINE_FILE } from '#engine/review-loop/verdict.js';
 
 /** 코드가 이름을 들고 있는 상태 파일. 절차가 셸로 안 써도 표에는 있어야 한다 */
-const CODE_WRITTEN = new Set([LOGIN_FILE, REVIEWED_HEAD_FILE]);
+const CODE_WRITTEN = new Set([
+  LOGIN_FILE,
+  REVIEWED_HEAD_FILE,
+  THREAD_BASELINE_FILE.replace(/<N>/g, ''),
+]);
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 import { readFileSync } from 'node:fs';
@@ -97,32 +102,32 @@ describe('판정 게시 경계 (postVerdict)', () => {
     });
   });
 
-  describe('승인 게이트 ⓟ', () => {
+  describe('승인 검사', () => {
     const decide = () => sectionStartingWith(loop.body, '### 2.2 판정 결정');
     const post = () => sectionStartingWith(loop.body, '### 2.5 게시');
+    const gate = () => sectionStartingWith(loop.body, '#### 승인 검사');
 
-    it('판정을 정하는 절 안에 있다', () => {
-      expect(decide(), 'ⓟ가 2.2 절 밖에 있다').toMatch(/ⓟ/);
-      expect(decide()).toMatch(/승인\(approve\) 낼까요\?/);
+    it('판정을 정하는 절 안에 있고 사람에게 승인을 묻지 않는다', () => {
+      expect(decide(), '승인 검사가 2.2 절 밖에 있다').toMatch(/#### 승인 검사/);
+      // 승인만 따로 묻던 질문이 되살아나면 루프가 라운드마다 멈춘다
+      expect(loop.body, '승인 확인 질문이 남아 있다').not.toMatch(/승인\(approve\) 낼까요\?/);
+      expect(contract.body, 'CONTRACT에 승인 확인 질문이 남아 있다').not.toMatch(
+        /승인\(approve\) 낼까요\?/,
+      );
     });
 
-    it('게시 절이 ⓟ 확인 없이는 approve를 못 부르게 한다', () => {
+    it('게시 절이 verdict와 approve-gate를 거쳐야만 approve를 부르게 한다', () => {
       // 토큰만 보면 강제 문장을 참고용으로 바꿔도 통과한다. 조건을 거는 문구까지 본다.
-      expect(post(), '2.5가 ⓟ 없이 approve를 부를 수 있다').toMatch(
-        /`--approve`[^\n]*ⓟ[^\n]*경우에만/,
+      expect(post(), '2.5가 verdict 없이 approve를 부를 수 있다').toMatch(
+        /`--approve`[^\n]*`verdict`[^\n]*`APPROVE`[^\n]*`approve-gate`[^\n]*`allow`[^\n]*경우에만/,
       );
     });
 
-    it('세 선택지와 결과 매핑이 2.2 안에 있다', () => {
-      // 문구만 남고 매핑이 사라지면 답을 받고도 다음에 뭘 할지가 문서에 없다.
-      const d = decide();
-      expect(d, '낸다 → approve 매핑이 없다').toMatch(/낸다[\s\S]{0,120}?--approve/);
-      expect(d, '코멘트로만 남긴다 → comment 매핑이 없다').toMatch(
-        /코멘트로만 남긴다[\s\S]{0,120}?--comment/,
-      );
-      expect(d, '여기서 멈춘다 → waiting 매핑이 없다').toMatch(
-        /여기서 멈춘다[\s\S]{0,160}?waiting/,
-      );
+    it('allow와 block의 결과 매핑이 게이트 절 안에 있다', () => {
+      // 문구만 남고 매핑이 사라지면 게이트 응답을 받고도 다음에 뭘 할지가 문서에 없다.
+      const g = gate();
+      expect(g, 'allow → approve 매핑이 없다').toMatch(/`allow`면 묻지 않고[^\n]*`--approve`/);
+      expect(g, 'block → comment 매핑이 없다').toMatch(/`block`이면[^\n]*`--comment`/);
     });
 
     it('사전 점검이 frontmatter 키를 앵커로 본다', () => {
@@ -135,11 +140,11 @@ describe('판정 게시 경계 (postVerdict)', () => {
       expect(pre, 'frontmatter 키 앵커가 아니다').toMatch(/\^\s+postVerdict:/);
     });
 
-    it('멈추는 자리 일곱 마커가 범례 밖 본문에도 있다', () => {
+    it('멈추는 자리 여섯 마커가 범례 밖 본문에도 있다', () => {
       // 범례는 CONTRACT.md 에 있다. 절차 문서에 마커가 남아 있어야 그 자리가 실제로 선다
       const rest = loop.body;
 
-      for (const mark of ['ⓢ', 'ⓓ', 'ⓝ', 'ⓔ', 'ⓦ', 'ⓟ', 'ⓡ']) {
+      for (const mark of ['ⓢ', 'ⓓ', 'ⓝ', 'ⓔ', 'ⓦ', 'ⓡ']) {
         const hits = rest.split(mark).length - 1;
         expect(hits, `${mark}가 범례에만 있고 절차 본문에 없다`).toBeGreaterThanOrEqual(1);
       }
@@ -172,9 +177,20 @@ describe('판정 게시 경계 (postVerdict)', () => {
       for (const heading of ['### 2.2', '### 신호 계산', '### 출력값 채우기']) {
         const sec = sectionStartingWith(loop.body, heading);
         expect(sec, `${heading} 가 상태 조회를 자기가 안 부른다`).toMatch(
-          /gestalt review-loop state --pr/,
+          /gestalt review-loop (state|verdict) --pr/,
         );
       }
+    });
+
+    it('기준선을 리뷰가 코멘트를 달기 전에 남기고 실패하면 라운드를 멈춘다', () => {
+      // 리뷰 뒤에 남기면 이번 라운드 스레드가 기준선에 섞여 지난 라운드 것으로 세진다
+      const sec = sectionStartingWith(loop.body, '### 1.2');
+      const at = sec.indexOf('gestalt review-loop baseline --pr');
+      expect(at, '1.2가 기준선을 안 남긴다').toBeGreaterThan(-1);
+      const reviewCall = sec.search(/postVerdict:\s*false/);
+      expect(reviewCall, '1.2에서 review 호출 자리를 못 찾았다').toBeGreaterThan(-1);
+      expect(at, '기준선이 review 호출보다 뒤에 있다').toBeLessThan(reviewCall);
+      expect(sec.slice(at, at + 300)).toMatch(/\|\|\s*\{[^}]*exit\s+1\s*;?\s*\}/);
     });
 
     it('조회 실패를 fail-closed로 다룬다', () => {
@@ -183,7 +199,7 @@ describe('판정 게시 경계 (postVerdict)', () => {
       const lines = loop.body.split('\n');
       let seen = 0;
       lines.forEach((line, i) => {
-        if (!/\$\(gestalt review-loop state/.test(line)) return;
+        if (!/\$\(gestalt review-loop (state|verdict)/.test(line)) return;
         seen++;
         // 줄이 이어지면 끝날 때까지 합쳐서 본다. 한 줄만 더 보면 세 줄짜리를 놓친다
         let stmt = line;
