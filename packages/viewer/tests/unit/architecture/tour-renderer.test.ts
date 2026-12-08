@@ -89,6 +89,15 @@ function tourData(): TourData {
   };
 }
 
+/** 개발자 쪽 파일 목록. 기획자 쪽 목록이 같은 파일을 한 번 더 그리므로 개수는 여기서 센다 */
+function developerFiles(html: string): string {
+  const start = html.indexOf('<div class="tour-order" data-side-only="developer">');
+  return html.slice(
+    start,
+    html.indexOf('<div class="tour-order" data-side-only="planner">', start),
+  );
+}
+
 async function walkHtml(data: TourData): Promise<string> {
   const r = await renderTourWalkHtml(data);
   if (!r.ok) throw new Error(r.errors.join('\n'));
@@ -118,16 +127,13 @@ describe('투어 HTML', () => {
     expect(html).toContain('<svg class="sketch"');
     expect(html).toContain('data-node="layer:ui"');
     expect(html).toContain('세션 모델이 쓴 개요가 아직 없다');
-    expect(html.match(/<li class="stop /g)).toHaveLength(2);
+    expect(developerFiles(html).match(/<li class="stop /g)).toHaveLength(2);
   });
 
   it('기준 커밋을 보이고 바뀐 파일에만 바뀜 표시를 붙인다', () => {
     const html = renderTourHtml(markChangedStops(tourData(), ['core/order.ts']));
     expect(html).toContain('기준 커밋 <code>abcdef0</code>');
-    const files = html.slice(
-      html.indexOf('<section id="files"'),
-      html.indexOf('</section>', html.indexOf('<section id="files"')),
-    );
+    const files = developerFiles(html);
     expect(files.match(/class="badge changed"/g)).toHaveLength(1);
     expect(files).toMatch(/core\/order\.ts<\/button><span class="badge changed">/);
   });
@@ -180,14 +186,24 @@ describe('투어 HTML', () => {
 
   it('reader가 peer면 구조 그림 상자에서 기술 용어를 크게 보인다', () => {
     const html = renderTourHtml(tourData(), { reader: 'peer' });
-    expect(html).toContain('<html lang="ko" data-reader="peer">');
-    expect(html).toMatch(/data-node="layer:ui">[\s\S]*?<text class="sk-name"[^>]*>front end</);
+    expect(html).toContain('<html lang="ko" data-reader="peer" data-tour-side="developer">');
+    expect(html).toMatch(
+      /data-node="layer:ui">[\s\S]*?<g class="sk-names" data-side-only="developer"><text class="sk-name"[^>]*>front end</,
+    );
   });
 });
 
 describe('시나리오 따라가기', () => {
   it('walk HTML이 없으면 시나리오 버튼을 그리지 않는다', () => {
     expect(renderTourHtml(tourData())).not.toContain('data-scenario=');
+  });
+
+  it('따라가기 화면은 시나리오를 누르기 전까지 숨어 있다', async () => {
+    const data = tourData();
+    const html = renderTourHtml(data, { walkHtml: await walkHtml(data) });
+    expect(html).toContain('<div id="walk-wrap" class="walk-wrap" hidden>');
+    // .walk-wrap의 display: grid가 hidden 속성을 덮지 않게 한다
+    expect(html).toContain('.walk-wrap[hidden] { display: none; }');
   });
 
   it('시나리오 버튼과 아키텍처 드릴다운 HTML을 담은 iframe을 그린다', async () => {
