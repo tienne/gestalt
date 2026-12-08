@@ -397,7 +397,7 @@ button { font: inherit; color: inherit; }
 .file-link:hover, .file-link[aria-expanded="true"] { text-decoration-color: var(--text); }
 .stop-desc { flex-basis: 100%; color: var(--text-2); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 3; width: min(600px, 100vw); overflow-y: auto; padding: 16px 20px 40px; box-sizing: border-box; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-pop); }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 3; width: min(600px, 100vw); overflow-y: auto; padding: 16px 20px 40px; box-sizing: border-box; background: var(--surface); border-left: 1px solid var(--border-strong); }
 .drawer[hidden] { display: none; }
 .drawer .drawer-close { position: sticky; top: 0; float: right; }
 .stop-detail h2 { margin: 8px 0 0; font: 600 15px var(--mono); word-break: break-all; }
