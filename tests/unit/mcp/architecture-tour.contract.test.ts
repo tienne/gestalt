@@ -148,6 +148,24 @@ describe('ges_architecture tour', () => {
     expect(r.describe?.stops.map((s) => s.path)).toEqual(data.stops.map((s) => s.path));
   });
 
+  it('줄 수를 센 코드 파일과 그 레이어를 트리맵 데이터로 싣고 파일 섹션에 그린다', async () => {
+    const root = appRepo();
+    const r = await tour(root);
+    const data = readData(r.dataPath);
+    const byPath = new Map(data.treemap.map((f) => [f.path, f]));
+
+    expect(data.treemap.map((f) => f.path)).toEqual([...byPath.keys()].sort());
+    expect(byPath.get('src/routes.ts')).toEqual({ path: 'src/routes.ts', lines: 6 });
+    expect(byPath.get('src/web/app.tsx')?.layer).toBe('ui');
+    expect(byPath.get('src/index.ts')?.layer).toBe('server');
+    for (const s of data.stops) expect(byPath.has(s.path)).toBe(true);
+
+    const html = readFileSync(r.htmlPath, 'utf-8');
+    const files = html.slice(html.indexOf('data-section="files"'));
+    expect(files.indexOf('<svg class="treemap"')).toBeGreaterThan(0);
+    expect(files.indexOf('<svg class="treemap"')).toBeLessThan(files.indexOf('</section>'));
+  });
+
   it('투어 파일의 링 값이 blast_radius 응답의 ring과 같다', async () => {
     const root = appRepo();
     const data = readData((await tour(root)).dataPath);
@@ -210,8 +228,9 @@ describe('ges_architecture tour', () => {
     const html = readFileSync(r.htmlPath, 'utf-8');
     expect(html).toMatch(/기준 커밋 <code>[0-9a-f]{7}<\/code>/);
     expect(html.match(/<span class="badge changed">바뀜<\/span>/g)?.length).toBeGreaterThan(0);
+    // 파일 섹션 맨 위 트리맵에도 같은 경로가 있어 목록부터 자른다
     const routesItem = html
-      .slice(html.indexOf('data-section="files"'))
+      .slice(html.indexOf('<div class="tour-order"', html.indexOf('data-section="files"')))
       .split('<li')
       .find((li) => li.includes('src/routes.ts'));
     expect(routesItem).toContain('바뀜');
