@@ -74,3 +74,16 @@ export type {
 } from './hot-spots.js';
 export { summarizeBlastRing } from './blast-radius.js';
 export type { BlastRingSummary } from './blast-radius.js';
+export {
+  selectTourFiles,
+  TOUR_MIN_FILES,
+  TOUR_MAX_FILES,
+  TOUR_ENTRY_LIMIT,
+} from './tour-select.js';
+export type {
+  TourFile,
+  TourFileRole,
+  TourEntrySource,
+  TourSelection,
+  TourSelectOptions,
+} from './tour-select.js';

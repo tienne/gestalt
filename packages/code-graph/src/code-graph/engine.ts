@@ -14,6 +14,7 @@ import {
 import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
 import { computeHotSpots, type HotSpotOptions, type HotSpotReport } from './hot-spots.js';
+import { selectTourFiles, type TourSelectOptions, type TourSelection } from './tour-select.js';
 import { getPluginForFile } from './plugins/index.js';
 import { clearAliasCache } from './plugins/typescript-alias.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
@@ -746,6 +747,24 @@ export class CodeGraphEngine {
       store.getEdgesByKind(EdgeKind.IMPORTS_FROM),
       { ...opts, repoRoot },
     );
+  }
+
+  /** 투어 파일을 고른다. 허브와 위험한 곳은 같은 노드와 엣지로 판정한 hot spot 결과를 그대로 쓴다 */
+  tourFiles(
+    repoRoot: string,
+    opts: Omit<TourSelectOptions, 'repoRoot'> & {
+      hotSpots?: Omit<HotSpotOptions, 'repoRoot'>;
+    } = {},
+  ): { selection: TourSelection; hotSpots: HotSpotReport } {
+    const store = this.getStore(repoRoot);
+    const nodes = store.getNodesByKind(NodeKind.File);
+    const edges = store.getEdgesByKind(EdgeKind.IMPORTS_FROM);
+    const { hotSpots: hotSpotOpts, ...selectOpts } = opts;
+    const hotSpots = computeHotSpots(nodes, edges, { ...hotSpotOpts, repoRoot });
+    return {
+      selection: selectTourFiles(nodes, edges, hotSpots, { ...selectOpts, repoRoot }),
+      hotSpots,
+    };
   }
 
   /**
