@@ -156,6 +156,19 @@ describe('트리맵 도식', () => {
         }
       }
     });
+
+    it.each([
+      ['합이 숫자 범위를 넘는 값', [Number.MAX_VALUE, Number.MAX_VALUE]],
+      ['합이 0인 값', [0, 0]],
+    ])('%s은 NaN 없이 빈 칸으로 돌려준다', (_, values) => {
+      const out = squarify(values, box);
+      expect(out).toHaveLength(2);
+      for (const c of out) {
+        expect(c.w).toBe(0);
+        expect(c.h).toBe(0);
+        for (const v of [c.x, c.y, c.w, c.h]) expect(Number.isNaN(v)).toBe(false);
+      }
+    });
   });
 
   describe('SVG', () => {
