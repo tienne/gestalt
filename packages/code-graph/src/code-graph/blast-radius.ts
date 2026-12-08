@@ -1,4 +1,4 @@
-import { comparePaths } from './cycles.js';
+import { comparePaths } from './file-imports.js';
 import { MAX_MATCHED_ROWS, type CodeGraphStore } from './storage.js';
 import type {
   BlastRadiusResult,

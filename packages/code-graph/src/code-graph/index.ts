@@ -53,7 +53,9 @@ export type { DriftReport, FileStamp } from './freshness.js';
 export { acquireLock, tryAcquireLock, LOCK_STALE_MS } from './lock.js';
 export type { LockHandle, LockOptions } from './lock.js';
 export { NodeKind, EdgeKind } from './types.js';
-export { findImportCycles, compareImportCycles, comparePaths } from './cycles.js';
+export { findImportCycles, compareImportCycles } from './cycles.js';
+export { comparePaths, fileImportEdges } from './file-imports.js';
+export type { FileImportEdge } from './file-imports.js';
 export type { ImportCycle, ImportCycleReport, FindImportCyclesOptions } from './cycles.js';
 export {
   computeHotSpots,

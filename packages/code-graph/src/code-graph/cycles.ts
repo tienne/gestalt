@@ -1,5 +1,5 @@
+import { comparePaths, fileImportEdges } from './file-imports.js';
 import type { CodeGraphEdge } from './types.js';
-import { EdgeKind } from './types.js';
 
 /** 서로 import로 이어진 파일 묶음 하나. 경로는 사전순이다 */
 export interface ImportCycle {
@@ -18,16 +18,9 @@ export interface FindImportCyclesOptions {
   includeTypeOnly?: boolean;
 }
 
-const FILE_PREFIX = 'file:';
-
-/** localeCompare는 ICU 설정을 따라 순서가 바뀔 수 있어 코드 단위로 비교한다 */
-export function comparePaths(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
 /**
- * 파일 사이 IMPORTS_FROM 엣지에서 강결합 요소를 찾아 순환 import를 돌려준다.
- * 파일 둘 이상이 묶인 요소와 자기 자신을 import하는 파일 하나가 고리 하나다.
+ * 파일 사이 IMPORTS_FROM 엣지에서 서로 오가며 import하는 파일 묶음을 찾아 순환 import로 돌려준다.
+ * 파일 둘 이상이 묶인 묶음 하나와 자기 자신을 import하는 파일 하나가 각각 고리 하나다.
  * 결과는 묶음 안 경로를 사전순으로, 묶음끼리는 첫 경로와 크기 순으로 세워 입력 순서와 무관하다.
  */
 export function findImportCycles(
@@ -38,12 +31,8 @@ export function findImportCycles(
   const adjacency = new Map<string, Set<string>>();
   const selfLoops = new Set<string>();
 
-  for (const edge of edges) {
-    if (edge.kind !== EdgeKind.IMPORTS_FROM) continue;
-    if (!includeTypeOnly && edge.typeOnly === true) continue;
-    if (!edge.sourceId.startsWith(FILE_PREFIX) || !edge.targetId.startsWith(FILE_PREFIX)) continue;
-    const from = edge.sourceId.slice(FILE_PREFIX.length);
-    const to = edge.targetId.slice(FILE_PREFIX.length);
+  for (const { from, to, typeOnly } of fileImportEdges(edges)) {
+    if (!includeTypeOnly && typeOnly) continue;
     if (from === to) {
       selfLoops.add(from);
       continue;
@@ -58,12 +47,15 @@ export function findImportCycles(
   }
 
   const cycles: ImportCycle[] = [];
+  const inCycle = new Set<string>();
   for (const component of stronglyConnected(adjacency)) {
-    if (component.length > 1) cycles.push({ files: component.sort(comparePaths) });
+    if (component.length < 2) continue;
+    cycles.push({ files: component.sort(comparePaths) });
+    for (const file of component) inCycle.add(file);
   }
   for (const file of selfLoops) {
     // 자기 자신을 import하는 파일이 더 큰 고리에 이미 들어 있으면 따로 세지 않는다
-    if (!cycles.some((c) => c.files.includes(file))) cycles.push({ files: [file] });
+    if (!inCycle.has(file)) cycles.push({ files: [file] });
   }
 
   return cycles.sort(

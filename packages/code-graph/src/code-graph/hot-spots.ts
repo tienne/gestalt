@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
-import { comparePaths, compareImportCycles, type ImportCycle } from './cycles.js';
+import { compareImportCycles, type ImportCycle } from './cycles.js';
+import { comparePaths } from './file-imports.js';
 import type { CodeGraphEdge, CodeGraphNode } from './types.js';
 import { EdgeKind, NodeKind } from './types.js';
 

@@ -126,6 +126,16 @@ describe('findImportCycles', () => {
     expect(findImportCycles([edge('/r/a.ts', '/r/a.ts')])).toEqual([{ files: ['/r/a.ts'] }]);
   });
 
+  it('고리 안 파일이 자기 자신도 import하면 큰 고리 하나로만 센다', () => {
+    const cycles = findImportCycles([
+      edge('/r/a.ts', '/r/b.ts'),
+      edge('/r/b.ts', '/r/a.ts'),
+      edge('/r/a.ts', '/r/a.ts'),
+    ]);
+
+    expect(cycles).toEqual([{ files: ['/r/a.ts', '/r/b.ts'] }]);
+  });
+
   it('IMPORTS_FROM이 아니거나 파일 노드가 아닌 엣지는 보지 않는다', () => {
     const edges: CodeGraphEdge[] = [
       { kind: EdgeKind.CALLS, sourceId: 'file:/r/a.ts', targetId: 'file:/r/b.ts', updatedAt: 0 },
