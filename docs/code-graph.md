@@ -12,27 +12,27 @@
 
 ### Actions
 
-| Action         | Description                                                    |
-| -------------- | -------------------------------------------------------------- |
-| `build`        | 코드 그래프 빌드 또는 증분 갱신                                |
-| `blast_radius` | 커밋 기준 영향 파일 분석                                       |
-| `diff_radius`  | 미커밋 변경 기준 영향 파일 분석                                |
-| `query`        | 관련 파일 패턴 검색                                            |
-| `co_change`    | git 이력에서 함께 바뀐 파일 조회                               |
-| `stats`        | 그래프 통계 조회                                               |
-| `skeleton`     | 파일 하나의 시그니처와 줄 번호 조회                            |
-| `hot_spots`    | 허브, 큰 파일, 순환 import, 테스트 없는 파일을 측정값으로 판정 |
-| `db_exists`    | DB 존재 여부 확인                                              |
+| Action | Description |
+|--------|-------------|
+| `build` | 코드 그래프 빌드 또는 증분 갱신 |
+| `blast_radius` | 커밋 기준 영향 파일 분석 |
+| `diff_radius` | 미커밋 변경 기준 영향 파일 분석 |
+| `query` | 관련 파일 패턴 검색 |
+| `co_change` | git 이력에서 함께 바뀐 파일 조회 |
+| `stats` | 그래프 통계 조회 |
+| `skeleton` | 파일 하나의 시그니처와 줄 번호 조회 |
+| `hot_spots` | 허브, 큰 파일, 순환 import, 테스트 없는 파일을 측정값으로 판정 |
+| `db_exists` | DB 존재 여부 확인 |
 
 `build`와 `db_exists`를 뺀 나머지는 질의 액션이다. 질의 액션은 답하기 전에 그래프를 작업 트리에 맞추고 응답에 `freshness`를 싣는다 — [질의 시점 최신화](#질의-시점-최신화)를 본다.
 
 ### Common Parameters
 
-| Parameter  | Type      | Required | Default | Description                                         |
-| ---------- | --------- | :------: | ------- | --------------------------------------------------- |
-| `action`   | `string`  |    Y     | —       | 수행할 액션 (위 테이블 참고)                        |
-| `repoRoot` | `string`  |    Y     | —       | 저장소 절대 경로                                    |
-| `refresh`  | `boolean` |    N     | `true`  | 질의 액션 전용. `false`면 질의 전 최신화를 건너뛴다 |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `action` | `string` | Y | — | 수행할 액션 (위 테이블 참고) |
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `refresh` | `boolean` | N | `true` | 질의 액션 전용. `false`면 질의 전 최신화를 건너뛴다 |
 
 ---
 
@@ -58,17 +58,17 @@ TypeScript와 JavaScript 파일의 import는 이렇게 파일 엣지(`IMPORTS_FR
 
 #### Parameters
 
-| Parameter  | Type                      | Required | Default  | Description      |
-| ---------- | ------------------------- | :------: | -------- | ---------------- |
-| `repoRoot` | `string`                  |    Y     | —        | 저장소 절대 경로 |
-| `mode`     | `"full" \| "incremental"` |    N     | `"full"` | 빌드 방식        |
-| `include`  | `string[]`                |    N     | `**/**`  | 포함할 glob 패턴 |
-| `exclude`  | `string[]`                |    N     | —        | 제외할 glob 패턴 |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `mode` | `"full" \| "incremental"` | N | `"full"` | 빌드 방식 |
+| `include` | `string[]` | N | `**/**` | 포함할 glob 패턴 |
+| `exclude` | `string[]` | N | — | 제외할 glob 패턴 |
 
 #### Example
 
 ```javascript
-ges_code_graph({ action: 'build', repoRoot: '/path/to/repo' });
+ges_code_graph({ action: "build", repoRoot: "/path/to/repo" })
 ```
 
 ```json
@@ -99,31 +99,35 @@ ges_code_graph({ action: 'build', repoRoot: '/path/to/repo' });
 
 #### Parameters
 
-| Parameter       | Type       | Required | Default                | Description                                        |
-| --------------- | ---------- | :------: | ---------------------- | -------------------------------------------------- |
-| `repoRoot`      | `string`   |    Y     | —                      | 저장소 절대 경로                                   |
-| `base`          | `string`   |    N     | `"HEAD~1"`             | 비교 기준 커밋 참조                                |
-| `changedFiles`  | `string[]` |    N     | git diff에서 자동 추출 | 분석할 변경 파일 목록 (직접 지정 시 git diff 생략) |
-| `maxDepth`      | `number`   |    N     | `2`                    | 의존성 탐색 최대 깊이                              |
-| `limit`         | `number`   |    N     | `30`                   | 이력 신호에서 가져올 이웃 수 상한(0~500)           |
-| `minPairCount`  | `number`   |    N     | `3`                    | 동시등장이 이 미만인 페어는 버린다                 |
-| `minConfidence` | `number`   |    N     | `0.3`                  | confidence가 이 미만인 페어는 버린다               |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `base` | `string` | N | `"HEAD~1"` | 비교 기준 커밋 참조 |
+| `changedFiles` | `string[]` | N | git diff에서 자동 추출 | 분석할 변경 파일 목록 (직접 지정 시 git diff 생략) |
+| `maxDepth` | `number` | N | `2` | 의존성 탐색 최대 깊이 |
+| `limit` | `number` | N | `30` | 이력 신호에서 가져올 이웃 수 상한(0~500) |
+| `minPairCount` | `number` | N | `3` | 동시등장이 이 미만인 페어는 버린다 |
+| `minConfidence` | `number` | N | `0.3` | confidence가 이 미만인 페어는 버린다 |
 
 #### Example
 
 ```javascript
 ges_code_graph({
-  action: 'blast_radius',
-  repoRoot: '/path/to/repo',
-  base: 'HEAD~1',
-  maxDepth: 2,
-});
+  action: "blast_radius",
+  repoRoot: "/path/to/repo",
+  base: "HEAD~1",
+  maxDepth: 2
+})
 ```
 
 ```json
 {
   "changedFiles": ["src/auth/oauth.ts"],
-  "impactedFiles": ["src/middleware/auth.ts", "src/routes/user.ts", "tests/auth.test.ts"],
+  "impactedFiles": [
+    "src/middleware/auth.ts",
+    "src/routes/user.ts",
+    "tests/auth.test.ts"
+  ],
   "rankedFiles": [
     {
       "filePath": "src/middleware/auth.ts",
@@ -168,20 +172,20 @@ ges_code_graph({
 
 #### 결과 필드
 
-| 필드                    | 설명                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `impactedFiles`         | import 그래프 역방향 BFS 결과. 이력 신호는 여기 안 들어간다                                                                                      |
-| `rankedFiles`           | 두 신호를 합쳐 출처를 붙인 목록. `both` → `history` → `import` 순                                                                                |
-| `coChangeAvailable`     | 이력 신호가 실제로 실렸는지                                                                                                                      |
-| `coChangeReason`        | 신호가 없거나 이웃이 0건일 때 그 사유                                                                                                            |
-| `coChangeTruncated`     | 이력 이웃이 `limit`에 잘렸다. 켜지면 `rankedFiles`의 `history` 항목은 하한이다 — 다만 보인 것은 전체 순위의 상위 접두사다                        |
+| 필드 | 설명 |
+|------|------|
+| `impactedFiles` | import 그래프 역방향 BFS 결과. 이력 신호는 여기 안 들어간다 |
+| `rankedFiles` | 두 신호를 합쳐 출처를 붙인 목록. `both` → `history` → `import` 순 |
+| `coChangeAvailable` | 이력 신호가 실제로 실렸는지 |
+| `coChangeReason` | 신호가 없거나 이웃이 0건일 때 그 사유 |
+| `coChangeTruncated` | 이력 이웃이 `limit`에 잘렸다. 켜지면 `rankedFiles`의 `history` 항목은 하한이다 — 다만 보인 것은 전체 순위의 상위 접두사다 |
 | `coChangeMatchedCapped` | 조회가 질의 단 천장(10,000행)에 걸렸다. `coChangeTruncated`와 사유가 다르다 — 이쪽이 켜지면 접두사 보장이 없고 `coChangeTotalMatched`도 하한이다 |
-| `coChangeTotalMatched`  | 임계를 통과한 이력 이웃 수. 얼마나 잘렸는지 가늠하는 자리다. `coChangeMatchedCapped`가 꺼져 있을 때만 정확한 수다                                |
-| `depthExhausted`        | `maxDepth`에 걸려 탐색이 멈췄고 갈 곳이 남아 있었다                                                                                              |
-| `unexploredNodes`       | 그때 다음 홉에서 기다리던 노드 수                                                                                                                |
-| `riskScore`             | 위험도 0~1. `depthExhausted`면 하한이다                                                                                                          |
-| `ring`                  | 파급 링 그림에 붙는 값. 아래 [파급 링](#파급-링)을 본다. `blast_radius`에만 있다                                                                 |
-| `freshness`             | 질의 전 최신화 결과. [`freshness` 필드](#freshness-필드)를 본다                                                                                  |
+| `coChangeTotalMatched` | 임계를 통과한 이력 이웃 수. 얼마나 잘렸는지 가늠하는 자리다. `coChangeMatchedCapped`가 꺼져 있을 때만 정확한 수다 |
+| `depthExhausted` | `maxDepth`에 걸려 탐색이 멈췄고 갈 곳이 남아 있었다 |
+| `unexploredNodes` | 그때 다음 홉에서 기다리던 노드 수 |
+| `riskScore` | 위험도 0~1. `depthExhausted`면 하한이다 |
+| `ring` | 파급 링 그림에 붙는 값. 아래 [파급 링](#파급-링)을 본다. `blast_radius`에만 있다 |
+| `freshness` | 질의 전 최신화 결과. [`freshness` 필드](#freshness-필드)를 본다 |
 
 `rankedFiles`의 `origin`은 세 값이다. `both`는 import와 이력 양쪽에 걸린 파일이고 가장 먼저 읽어야 할 파일이다. `history`는 이력에만 걸려 import 그래프가 원리상 못 보는 파일이다. `import`는 import 신호만 있는 파일이다.
 
@@ -189,16 +193,16 @@ ges_code_graph({
 
 `ring`은 결과를 동심원 링으로 그릴 때 쓰는 개수다. 가운데가 바뀐 파일이고 안쪽 링이 직접 사용처(`hopDistance` 1), 바깥 링이 두 단계 건너 파일(`hopDistance` 2)이다. 그림의 라벨도 이 말을 쓴다. 값은 전부 같은 응답의 blast-radius 결과에서 센다. 파일 목록은 응답의 `impactedFiles`에 이미 있어 `ring`에는 개수만 싣는다.
 
-| 필드             | 설명                                                           |
-| ---------------- | -------------------------------------------------------------- |
-| `changedCount`   | 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다            |
-| `impactedCount`  | `impactedFiles` 길이. 바뀐 파일도 들어 있다                    |
-| `totalCount`     | 그래프에 노드가 있는 파일 수(`stats`의 `totalFiles`와 같은 값) |
-| `ratio`          | `impactedCount / totalCount`. 0~1이고 전체가 0이면 0이다       |
-| `directCount`    | 직접 사용처 수. 바뀐 파일을 바로 쓰는 파일이다                 |
-| `twoHopCount`    | 두 단계 건너 파일 수. 직접 사용처를 쓰는 파일이다              |
-| `fartherCount`   | `maxDepth`를 3 이상으로 줬을 때 세 단계 넘어 걸린 파일 수      |
-| `depthExhausted` | 결과의 같은 필드. 켜지면 위 개수가 모두 하한이다               |
+| 필드 | 설명 |
+|----|----|
+| `changedCount` | 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다 |
+| `impactedCount` | `impactedFiles` 길이. 바뀐 파일도 들어 있다 |
+| `totalCount` | 그래프에 노드가 있는 파일 수(`stats`의 `totalFiles`와 같은 값) |
+| `ratio` | `impactedCount / totalCount`. 0~1이고 전체가 0이면 0이다 |
+| `directCount` | 직접 사용처 수. 바뀐 파일을 바로 쓰는 파일이다 |
+| `twoHopCount` | 두 단계 건너 파일 수. 직접 사용처를 쓰는 파일이다 |
+| `fartherCount` | `maxDepth`를 3 이상으로 줬을 때 세 단계 넘어 걸린 파일 수 |
+| `depthExhausted` | 결과의 같은 필드. 켜지면 위 개수가 모두 하한이다 |
 
 파일 하나는 가장 가까운 단계 하나에만 센다. 그래서 `changedCount`에 `directCount`, `twoHopCount`, `fartherCount`를 더하면 `impactedCount`와 같다. `diff_radius`에는 `ring`이 없다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않았다.
 
@@ -212,23 +216,23 @@ ges_code_graph({
 
 #### Parameters
 
-| Parameter       | Type                              | Required | Default | Description                              |
-| --------------- | --------------------------------- | :------: | ------- | ---------------------------------------- |
-| `repoRoot`      | `string`                          |    Y     | —       | 저장소 절대 경로                         |
-| `diffMode`      | `"staged" \| "unstaged" \| "all"` |    N     | `"all"` | 분석 대상 diff 범위                      |
-| `maxDepth`      | `number`                          |    N     | `2`     | 의존성 탐색 최대 깊이                    |
-| `limit`         | `number`                          |    N     | `30`    | 이력 신호에서 가져올 이웃 수 상한(0~500) |
-| `minPairCount`  | `number`                          |    N     | `3`     | 동시등장이 이 미만인 페어는 버린다       |
-| `minConfidence` | `number`                          |    N     | `0.3`   | confidence가 이 미만인 페어는 버린다     |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `diffMode` | `"staged" \| "unstaged" \| "all"` | N | `"all"` | 분석 대상 diff 범위 |
+| `maxDepth` | `number` | N | `2` | 의존성 탐색 최대 깊이 |
+| `limit` | `number` | N | `30` | 이력 신호에서 가져올 이웃 수 상한(0~500) |
+| `minPairCount` | `number` | N | `3` | 동시등장이 이 미만인 페어는 버린다 |
+| `minConfidence` | `number` | N | `0.3` | confidence가 이 미만인 페어는 버린다 |
 
 #### Example
 
 ```javascript
 ges_code_graph({
-  action: 'diff_radius',
-  repoRoot: '/path/to/repo',
-  diffMode: 'staged',
-});
+  action: "diff_radius",
+  repoRoot: "/path/to/repo",
+  diffMode: "staged"
+})
 ```
 
 ```json
@@ -236,23 +240,8 @@ ges_code_graph({
   "changedFiles": ["src/auth/oauth.ts", "src/config.ts"],
   "impactedFiles": ["src/middleware/auth.ts", "src/app.ts"],
   "rankedFiles": [
-    {
-      "filePath": "src/middleware/auth.ts",
-      "origin": "both",
-      "hopDistance": 1,
-      "coChangeCount": 9,
-      "confidence": 0.6,
-      "lift": 7.1,
-      "isTest": false
-    },
-    {
-      "filePath": "schemas/gestalt.schema.json",
-      "origin": "history",
-      "coChangeCount": 3,
-      "confidence": 0.43,
-      "lift": 14.0,
-      "isTest": false
-    }
+    { "filePath": "src/middleware/auth.ts", "origin": "both", "hopDistance": 1, "coChangeCount": 9, "confidence": 0.6, "lift": 7.1, "isTest": false },
+    { "filePath": "schemas/gestalt.schema.json", "origin": "history", "coChangeCount": 3, "confidence": 0.43, "lift": 14.0, "isTest": false }
   ],
   "coChangeAvailable": true,
   "coChangeTruncated": false,
@@ -273,21 +262,21 @@ ges_code_graph({
 
 #### Parameters
 
-| Parameter  | Type                                                          | Required | Default | Description                        |
-| ---------- | ------------------------------------------------------------- | :------: | ------- | ---------------------------------- |
-| `repoRoot` | `string`                                                      |    Y     | —       | 저장소 절대 경로                   |
-| `pattern`  | `"callers_of" \| "callees_of" \| "tests_for" \| "imports_of"` |    Y     | —       | 검색 패턴                          |
-| `target`   | `string`                                                      |    Y     | —       | 검색 대상 노드 이름 또는 파일 경로 |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `pattern` | `"callers_of" \| "callees_of" \| "tests_for" \| "imports_of"` | Y | — | 검색 패턴 |
+| `target` | `string` | Y | — | 검색 대상 노드 이름 또는 파일 경로 |
 
 #### Example
 
 ```javascript
 ges_code_graph({
-  action: 'query',
-  repoRoot: '/path/to/repo',
-  pattern: 'callers_of',
-  target: 'validateToken',
-});
+  action: "query",
+  repoRoot: "/path/to/repo",
+  pattern: "callers_of",
+  target: "validateToken"
+})
 ```
 
 ```json
@@ -325,13 +314,13 @@ git 이력이 함께 바뀌었다고 말하는 파일을 조회한다. `target`�
 
 #### Parameters
 
-| Parameter       | Type     | Required | Default     | Description                                                                                       |
-| --------------- | -------- | :------: | ----------- | ------------------------------------------------------------------------------------------------- |
-| `repoRoot`      | `string` |    Y     | —           | 저장소 절대 경로                                                                                  |
-| `target`        | `string` |    N     | —           | 기준 파일. 생략하면 레포 전체 상위 페어                                                           |
-| `limit`         | `number` |    N     | `30` / `50` | 반환 개수(0~500). `target`이 있으면 `DEFAULT_NEIGHBOR_LIMIT`(30), 없으면 `DEFAULT_PAIR_LIMIT`(50) |
-| `minPairCount`  | `number` |    N     | `3`         | 동시등장이 이 미만인 페어는 버린다                                                                |
-| `minConfidence` | `number` |    N     | `0.3`       | confidence가 이 미만인 페어는 버린다                                                              |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `target` | `string` | N | — | 기준 파일. 생략하면 레포 전체 상위 페어 |
+| `limit` | `number` | N | `30` / `50` | 반환 개수(0~500). `target`이 있으면 `DEFAULT_NEIGHBOR_LIMIT`(30), 없으면 `DEFAULT_PAIR_LIMIT`(50) |
+| `minPairCount` | `number` | N | `3` | 동시등장이 이 미만인 페어는 버린다 |
+| `minConfidence` | `number` | N | `0.3` | confidence가 이 미만인 페어는 버린다 |
 
 `target`은 절대 경로와 레포 상대 경로를 모두 받는다. 내부 저장은 절대 경로이므로 응답도 절대 경로로 돌아온다.
 
@@ -339,28 +328,18 @@ git 이력이 함께 바뀌었다고 말하는 파일을 조회한다. `target`�
 
 ```javascript
 ges_code_graph({
-  action: 'co_change',
-  repoRoot: '/path/to/repo',
-  target: 'src/humanize/index.ts',
-});
+  action: "co_change",
+  repoRoot: "/path/to/repo",
+  target: "src/humanize/index.ts"
+})
 ```
 
 ```json
 {
   "target": "/path/to/repo/src/humanize/index.ts",
   "neighbors": [
-    {
-      "filePath": "/path/to/repo/src/humanize/check.ts",
-      "pairCount": 8,
-      "confidence": 0.67,
-      "lift": 30.4
-    },
-    {
-      "filePath": "/path/to/repo/plugin/role-agents/humanize-monolith/AGENT.md",
-      "pairCount": 6,
-      "confidence": 0.5,
-      "lift": 13.0
-    }
+    { "filePath": "/path/to/repo/src/humanize/check.ts", "pairCount": 8, "confidence": 0.67, "lift": 30.4 },
+    { "filePath": "/path/to/repo/plugin/role-agents/humanize-monolith/AGENT.md", "pairCount": 6, "confidence": 0.5, "lift": 13.0 }
   ],
   "pairs": [],
   "commitsUsed": 561,
@@ -373,18 +352,18 @@ ges_code_graph({
 }
 ```
 
-| 필드             | 설명                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| `neighbors`      | `target`을 준 경우의 이웃 목록                                                        |
-| `pairs`          | `target`을 생략한 경우의 상위 페어 목록                                               |
-| `commitsUsed`    | 필터를 통과해 실제로 센 커밋 수                                                       |
-| `commitsScanned` | 읽은 전체 커밋 수                                                                     |
-| `pairsInDb`      | DB에 저장된 전체 페어 수                                                              |
-| `totalMatched`   | 임계를 통과한 행 수. 하한이 아니라 정확한 수다 — `matchedCapped`가 켜졌을 때만 예외다 |
-| `truncated`      | 반환 목록이 `limit`에 잘렸는지. 잘려도 돌려준 목록은 전체 순위의 상위 접두사다        |
-| `matchedCapped`  | 질의가 천장(10,000행)에 걸렸는지. `truncated`와 따로 읽어야 한다                      |
-| `available`      | 수집이 됐는지                                                                         |
-| `reason`         | 결과가 비었을 때 그 사유                                                              |
+| 필드 | 설명 |
+|------|------|
+| `neighbors` | `target`을 준 경우의 이웃 목록 |
+| `pairs` | `target`을 생략한 경우의 상위 페어 목록 |
+| `commitsUsed` | 필터를 통과해 실제로 센 커밋 수 |
+| `commitsScanned` | 읽은 전체 커밋 수 |
+| `pairsInDb` | DB에 저장된 전체 페어 수 |
+| `totalMatched` | 임계를 통과한 행 수. 하한이 아니라 정확한 수다 — `matchedCapped`가 켜졌을 때만 예외다 |
+| `truncated` | 반환 목록이 `limit`에 잘렸는지. 잘려도 돌려준 목록은 전체 순위의 상위 접두사다 |
+| `matchedCapped` | 질의가 천장(10,000행)에 걸렸는지. `truncated`와 따로 읽어야 한다 |
+| `available` | 수집이 됐는지 |
+| `reason` | 결과가 비었을 때 그 사유 |
 
 `available: false`면 수집 자체가 안 된 것이다. `available: true`인데 결과가 비었으면 임계를 넘는 페어가 없거나 경로가 안 맞는 것이다. `pairsInDb`가 그 둘을 가른다.
 
@@ -396,14 +375,14 @@ ges_code_graph({
 
 #### Parameters
 
-| Parameter  | Type     | Required | Default | Description      |
-| ---------- | -------- | :------: | ------- | ---------------- |
-| `repoRoot` | `string` |    Y     | —       | 저장소 절대 경로 |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
 
 #### Example
 
 ```javascript
-ges_code_graph({ action: 'stats', repoRoot: '/path/to/repo' });
+ges_code_graph({ action: "stats", repoRoot: "/path/to/repo" })
 ```
 
 ```json
@@ -426,26 +405,26 @@ ges_code_graph({ action: 'stats', repoRoot: '/path/to/repo' });
 
 #### Parameters
 
-| Parameter  | Type     | Required | Default | Description                                                                  |
-| ---------- | -------- | :------: | ------- | ---------------------------------------------------------------------------- |
-| `repoRoot` | `string` |    Y     | —       | 저장소 절대 경로                                                             |
-| `filePath` | `string` |    Y     | —       | 대상 파일. 절대 경로나 `repoRoot` 기준 상대 경로. `repoRoot` 밖이면 거절한다 |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `filePath` | `string` | Y | — | 대상 파일. 절대 경로나 `repoRoot` 기준 상대 경로. `repoRoot` 밖이면 거절한다 |
 
 #### 언어별 동작
 
-| 언어                                            | 출처               | 내용                                                                                           |
-| ----------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
-| TS/JS (`.ts` `.tsx` `.js` `.jsx` `.mjs` `.cjs`) | 디스크의 현재 내용 | TypeScript 컴파일러 API로 뽑은 시그니처                                                        |
-| 그 밖의 언어                                    | 그래프 store       | 노드 종류와 이름, 줄 범위만. 첫 줄 끝에 `[시그니처 미지원 언어라 그래프 노드 이름만]`이 붙는다 |
+| 언어 | 출처 | 내용 |
+|------|------|------|
+| TS/JS (`.ts` `.tsx` `.js` `.jsx` `.mjs` `.cjs`) | 디스크의 현재 내용 | TypeScript 컴파일러 API로 뽑은 시그니처 |
+| 그 밖의 언어 | 그래프 store | 노드 종류와 이름, 줄 범위만. 첫 줄 끝에 `[시그니처 미지원 언어라 그래프 노드 이름만]`이 붙는다 |
 
 #### Example
 
 ```javascript
 ges_code_graph({
-  action: 'skeleton',
-  repoRoot: '/path/to/repo',
-  filePath: 'packages/code-graph/src/code-graph/lock.ts',
-});
+  action: "skeleton",
+  repoRoot: "/path/to/repo",
+  filePath: "packages/code-graph/src/code-graph/lock.ts"
+})
 ```
 
 응답은 JSON이 아니라 텍스트 그대로다.
@@ -475,12 +454,12 @@ L144-157 export async function acquireLock(path: string, opts: LockOptions & { t
 
 그래프의 노드와 엣지만으로 손볼 곳 네 가지를 판정하고 사실 문장을 만든다. LLM을 부르지 않는다. 정렬 기준 끝에 경로를 둬서 같은 그래프면 결과와 문장이 글자 하나까지 같다.
 
-| 판정        | 기준                                                                                                                                                                                                                    |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 허브        | 테스트가 아닌 파일 5개 이상이 import하는 코드 파일 중 많은 순 상위 10개. 테스트 파일이 import한 것은 안 센다                                                                                                            |
-| 큰 파일     | 800줄 이상인 코드 파일 중 긴 순 상위 10개. 줄 수는 디스크에서 읽고 800줄이 될 수 없을 만큼 작은 파일은 읽지 않는다. 줄 수를 못 읽은 파일은 판정에서 빼고 `counts.unreadableFileCount`로 센다                            |
+| 판정 | 기준 |
+|----|----|
+| 허브 | 테스트가 아닌 파일 5개 이상이 import하는 코드 파일 중 많은 순 상위 10개. 테스트 파일이 import한 것은 안 센다 |
+| 큰 파일 | 800줄 이상인 코드 파일 중 긴 순 상위 10개. 줄 수는 디스크에서 읽고 800줄이 될 수 없을 만큼 작은 파일은 읽지 않는다. 줄 수를 못 읽은 파일은 판정에서 빼고 `counts.unreadableFileCount`로 센다 |
 | 순환 import | 값 import 엣지로 닫히는 고리. 서로 오가며 import하는 파일 묶음 하나를 고리 하나로 센다. 자기 자신을 import하는 파일도 고리 하나지만 더 큰 고리에 이미 들어 있으면 따로 안 센다. 목록은 파일이 많은 고리부터 상위 10개다 |
-| 테스트 없음 | 다른 파일이 import하는데 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일. 아무도 import하지 않는 파일(진입점 같은)은 안 센다. 목록은 import하는 파일이 많은 순 상위 10개고 수가 같으면 경로순이다                |
+| 테스트 없음 | 다른 파일이 import하는데 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일. 아무도 import하지 않는 파일(진입점 같은)은 안 센다. 목록은 import하는 파일이 많은 순 상위 10개고 수가 같으면 경로순이다 |
 
 기준은 절대값과 상위 N이고 파일 수 대비 비율은 안 쓴다. 비율로 잡으면 파일이 많은 레포일수록 기준이 올라가 허브가 하나도 안 잡힌다.
 
@@ -490,10 +469,10 @@ import type과 `import { type X }`만 가져오는 엣지(`typeOnly`)는 순환�
 
 #### Parameters
 
-| Parameter  | Type      | Required | Default | Description                             |
+| Parameter | Type | Required | Default | Description |
 | ---------- | --------- | :------: | ------- | --------------------------------------- |
-| `repoRoot` | `string`  |    Y     | —       | 저장소 절대 경로                        |
-| `refresh`  | `boolean` |    N     | `true`  | 답하기 전에 그래프를 작업 트리에 맞출지 |
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `refresh` | `boolean` | N | `true` | 답하기 전에 그래프를 작업 트리에 맞출지 |
 
 #### Example
 
@@ -547,14 +526,14 @@ ges_code_graph({ action: 'hot_spots', repoRoot: '/path/to/repo' });
 
 #### Parameters
 
-| Parameter  | Type     | Required | Default | Description      |
-| ---------- | -------- | :------: | ------- | ---------------- |
-| `repoRoot` | `string` |    Y     | —       | 저장소 절대 경로 |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
 
 #### Example
 
 ```javascript
-ges_code_graph({ action: 'db_exists', repoRoot: '/path/to/repo' });
+ges_code_graph({ action: "db_exists", repoRoot: "/path/to/repo" })
 ```
 
 ```json
@@ -625,10 +604,10 @@ ges_code_graph({ action: 'db_exists', repoRoot: '/path/to/repo' });
 
 main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열어 잰 결과는 이렇다.
 
-| 상황                                 | 결과                                                                       |
-| ------------------------------------ | -------------------------------------------------------------------------- |
-| 첫 질의의 최신화                     | 22ms, `stale`(`reindex_pending`). `blast_radius`는 이전 그래프로 정상 응답 |
-| 백그라운드 재색인 2.4초 뒤 다음 질의 | `fresh`                                                                    |
+| 상황 | 결과 |
+|------|------|
+| 첫 질의의 최신화 | 22ms, `stale`(`reindex_pending`). `blast_radius`는 이전 그래프로 정상 응답 |
+| 백그라운드 재색인 2.4초 뒤 다음 질의 | `fresh` |
 
 모노레포에서 이걸 질의 자리에서 돌렸다면 콜드 빌드만큼(약 56초) 질의가 멈췄을 것이다.
 
@@ -636,12 +615,12 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 
 질의 액션 응답에 붙는다. `status`에 따라 실리는 필드가 다르다.
 
-| `status`    | 뜻                      | 함께 실리는 필드                                                                                               |
-| ----------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `fresh`     | 바뀐 게 없었다          | `checkedFiles`, `durationMs`                                                                                   |
-| `refreshed` | 바뀐 걸 반영하고 답했다 | `changed`(`added`, `modified`, `removed`, `touched` 개수), `skippedCount`, `durationMs`                        |
-| `stale`     | 이전 그래프로 답했다    | `reason`(`locked`, `refresh_failed`, `reindex_pending` 중 하나), `message`, `pending`, `toParse`, `durationMs` |
-| `skipped`   | 최신화를 안 했다        | `reason`(`no_graph` 또는 `disabled`), `durationMs`                                                             |
+| `status` | 뜻 | 함께 실리는 필드 |
+|----------|----|------------------|
+| `fresh` | 바뀐 게 없었다 | `checkedFiles`, `durationMs` |
+| `refreshed` | 바뀐 걸 반영하고 답했다 | `changed`(`added`, `modified`, `removed`, `touched` 개수), `skippedCount`, `durationMs` |
+| `stale` | 이전 그래프로 답했다 | `reason`(`locked`, `refresh_failed`, `reindex_pending` 중 하나), `message`, `pending`, `toParse`, `durationMs` |
+| `skipped` | 최신화를 안 했다 | `reason`(`no_graph` 또는 `disabled`), `durationMs` |
 
 `pending`은 반영하지 못한 변경의 개수다. 락 대기에서 끝났을 때와 드리프트를 세어 보고 `reindex_pending`으로 넘겼을 때만 있다. 옛 DB라 드리프트 검사를 건너뛴 `reindex_pending`에는 없다. `toParse`는 `reindex_pending`일 때만 있고 다시 파싱해야 할 파일 수다.
 
@@ -660,10 +639,10 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 
 이 레포(그래프 대상 파일 466개)의 `231106e`에서 잰 스냅숏이다. 파일 수가 늘면 함께 움직인다.
 
-| 상황                                             | 시간           |
-| ------------------------------------------------ | -------------- |
-| 바뀐 파일 없음, 드리프트 검사만                  | 중앙값 약 14ms |
-| 파일 하나 고친 뒤 질의 (최신화 + `blast_radius`) | 약 66ms        |
+| 상황 | 시간 |
+|------|------|
+| 바뀐 파일 없음, 드리프트 검사만 | 중앙값 약 14ms |
+| 파일 하나 고친 뒤 질의 (최신화 + `blast_radius`) | 약 66ms |
 
 질의마다 돌려도 되는 크기가 된 건 파일 목록 수집이 제외 디렉토리(`node_modules` 등)를 아예 열지 않게 바뀐 덕이다.
 
@@ -702,12 +681,12 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 
 출력은 `hookSpecificOutput.additionalContext`로 나간다.
 
-| 이벤트             | matcher                   | 넣는 것                                       | 상한   |
-| ------------------ | ------------------------- | --------------------------------------------- | ------ |
-| `SessionStart`     | `startup\|clear\|compact` | 레포 맵                                       | 1500자 |
-| `UserPromptSubmit` | —                         | 프롬프트와 이름이 겹치는 위치 포인터 최대 3개 | 800자  |
-| `PostToolUse`      | `Write\|Edit\|MultiEdit`  | 방금 고친 파일의 참조처와 co-change 파일      | 1200자 |
-| `Stop`             | —                         | 없음. 백그라운드 갱신만 요청한다              | —      |
+| 이벤트 | matcher | 넣는 것 | 상한 |
+|--------|---------|---------|------|
+| `SessionStart` | `startup\|clear\|compact` | 레포 맵 | 1500자 |
+| `UserPromptSubmit` | — | 프롬프트와 이름이 겹치는 위치 포인터 최대 3개 | 800자 |
+| `PostToolUse` | `Write\|Edit\|MultiEdit` | 방금 고친 파일의 참조처와 co-change 파일 | 1200자 |
+| `Stop` | — | 없음. 백그라운드 갱신만 요청한다 | — |
 
 `SessionStart`의 레포 맵에는 이런 게 들어간다.
 
@@ -768,11 +747,11 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 
 **색인하는 곳은 세 군데다.**
 
-| 출처        | 무엇을                                                    | 붙는 곳                            |
-| ----------- | --------------------------------------------------------- | ---------------------------------- |
-| 주석        | 심볼 바로 앞의 JSDoc이나 줄 주석. 파일 머리 주석          | 심볼 노드, 파일 노드               |
-| 커밋 메시지 | 제목과 본문                                               | 그 커밋이 건드린 파일              |
-| 티켓 키     | 커밋 메시지와 브랜치 이름의 `[A-Z][A-Z0-9]{1,15}-\d{1,7}` | 그 커밋이 건드린 파일, 횟수와 함께 |
+| 출처 | 무엇을 | 붙는 곳 |
+|------|--------|---------|
+| 주석 | 심볼 바로 앞의 JSDoc이나 줄 주석. 파일 머리 주석 | 심볼 노드, 파일 노드 |
+| 커밋 메시지 | 제목과 본문 | 그 커밋이 건드린 파일 |
+| 티켓 키 | 커밋 메시지와 브랜치 이름의 `[A-Z][A-Z0-9]{1,15}-\d{1,7}` | 그 커밋이 건드린 파일, 횟수와 함께 |
 
 - **주석**은 TypeScript 플러그인만 뽑는다. 다른 언어 플러그인은 아직 주석을 색인하지 않는다. 선언과 주석 사이에 줄바꿈이 하나까지면 붙은 것으로 보고 빈 줄이 끼면 떼어 본다. 파일 머리 주석은 파일 노드에 붙는다. 단 import가 아닌 첫 문장에 빈 줄 없이 붙어 있으면 그 문장의 주석으로 보고 머리 주석에서 뺀다. 한글이 든 주석만 넣고 주석 하나에 400자까지만 본다
 - **커밋 메시지**는 co-change가 이미 부르는 `git log` 한 번에서 같이 읽는다. 포맷에 `%s`(제목)와 `%b`(본문)를 더했고 본문은 2000자까지 본다. 파일 1~20개를 건드린 커밋만 넣는다. co-change처럼 20개 초과는 버린다. co-change와 달리 파일 하나짜리 커밋도 쓴다. "이 말로 이 파일을 고쳤다"는 가장 깨끗한 신호라서다. 증분 refresh는 새 커밋만 덧붙인다
@@ -812,18 +791,18 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 
 N은 색인한 커밋 수와 주석이 붙은 노드 수 중 큰 쪽이다. `ln(1 + N)`이 IDF 최댓값이니 3.5배는 "가장 드문 bigram 서너 개 몫"이라는 뜻이다. 고정값으로 두면 레포 크기에 따라 뜻이 달라진다.
 
-| 레포                       | N                                      | 문턱  |
-| -------------------------- | -------------------------------------- | ----- |
-| gestalt                    | 약 430                                 | 약 21 |
+| 레포 | N | 문턱 |
+|------|---|------|
+| gestalt | 약 430 | 약 21 |
 | 모노레포 (Nx, 커밋 약 12k) | 약 8천 (커밋 7990개, 주석 노드 4520개) | 약 31 |
 
 배수는 [커밋 재생](#한국어-매칭-평가)의 넣었을 때 정밀도로 골랐다. 두 레포 모두 3.5가 가장 좋았다. 4로 올리면 gestalt는 그대로고 모노레포는 정밀도와 맞힌 비율이 함께 내린다.
 
 | 배수 | gestalt 정밀도 | 모노레포 정밀도 | 모노레포 맞힌 비율 |
-| ---- | -------------- | --------------- | ------------------ |
-| 3    | 63.0%          | 38.3%           | 5.1%               |
-| 3.5  | 70.8%          | 52.8%           | 3.0%               |
-| 4    | 70.8%          | 48.1%           | 2.1%               |
+|------|----------------|----------------------|-------------------------|
+| 3 | 63.0% | 38.3% | 5.1% |
+| 3.5 | 70.8% | 52.8% | 3.0% |
+| 4 | 70.8% | 48.1% | 2.1% |
 
 처음에는 배수가 2였고 한국어로만 걸린 포인터에만 걸었다. gestalt에서는 그 문턱(12 근처) 아래 정밀도가 5%, 위가 26%라 쓸 만했다. 그런데 모노레포에서 2배 문턱은 17.97인데, 문턱을 걸기 전 점수를 구간으로 나눠 보니 25 미만은 정밀도가 7~8%, 25 이상은 34%였다. 2배로는 잡음 구간이 그대로 들어와서 올렸다.
 
@@ -839,12 +818,12 @@ N은 색인한 커밋 수와 주석이 붙은 노드 수 중 큰 쪽이다. `ln(
 
 훅 프로세스 안에서는 [질의 시점 최신화](#질의-시점-최신화)를 돌리지 않는다. 엔진이 typescript 파서까지 불러와서 기동만 260ms가 걸린다. 대신 `gestalt-hook refresh <repoRoot>`를 detached 프로세스로 띄우고 바로 끝난다.
 
-| 이벤트             | 갱신 요청 | 간격 제한 |
-| ------------------ | --------- | --------- |
-| `SessionStart`     | 한다      | —         |
-| `PostToolUse`      | 한다      | 5초       |
-| `UserPromptSubmit` | 한다      | 30초      |
-| `Stop`             | 한다      | —         |
+| 이벤트 | 갱신 요청 | 간격 제한 |
+|--------|-----------|-----------|
+| `SessionStart` | 한다 | — |
+| `PostToolUse` | 한다 | 5초 |
+| `UserPromptSubmit` | 한다 | 30초 |
+| `Stop` | 한다 | — |
 
 갱신 락(`.gestalt/code-graph.lock`)이 잡혀 있으면 띄우지 않는다. 10분 넘은 락은 무시한다. 첫 refresh가 오래 걸리는 큰 레포에서도 `UserPromptSubmit`은 갱신을 기다리지 않고 기존 그래프로 답한다.
 
@@ -852,12 +831,12 @@ N은 색인한 커밋 수와 주석이 붙은 노드 수 중 큰 쪽이다. `ln(
 
 `hooks.json`의 timeout과 훅 안의 자체 데드라인이 따로 있다. 자체 데드라인이 더 짧아서 Claude Code가 훅을 끊기 전에 먼저 끝낸다. 넘기면 아무것도 넣지 않고 조용히 끝난다.
 
-| 이벤트             | `hooks.json` timeout | 자체 데드라인 |
-| ------------------ | -------------------- | ------------- |
-| `SessionStart`     | 5초                  | 2000ms        |
-| `UserPromptSubmit` | 3초                  | 1000ms        |
-| `PostToolUse`      | 3초                  | 1000ms        |
-| `Stop`             | 2초                  | 500ms         |
+| 이벤트 | `hooks.json` timeout | 자체 데드라인 |
+|--------|----------------------|---------------|
+| `SessionStart` | 5초 | 2000ms |
+| `UserPromptSubmit` | 3초 | 1000ms |
+| `PostToolUse` | 3초 | 1000ms |
+| `Stop` | 2초 | 500ms |
 
 모든 경로가 exit 0으로 끝난다. 로그는 stderr로만 쓴다. Claude Code는 exit 0인 훅의 stderr를 디버그 로그에만 남기므로 화면에는 안 뜬다.
 
@@ -889,15 +868,15 @@ pnpm tsx scripts/eval-hook-korean.ts [--repo <path>] [--before 2026-09-04] \
   [--sessions <dir> | --sessions-match <문자열> | --all-sessions] [--worktree <path>] [--keep]
 ```
 
-| 옵션                        | 뜻                                                                                     |
-| --------------------------- | -------------------------------------------------------------------------------------- |
-| `--repo <path>`             | 평가할 레포. 비우면 현재 레포다                                                        |
-| `--before <날짜>`           | 이 날짜 직전의 마지막 커밋을 T로 잡는다. 기본값은 `2026-09-04`다                       |
-| `--sessions <dir>`          | 실제 프롬프트를 꺼낼 세션 디렉토리 하나                                                |
-| `--sessions-match <문자열>` | `~/.claude/projects` 아래에서 이름에 이 문자열이 든 세션 디렉토리를 모두 쓴다          |
-| `--all-sessions`            | `--sessions-match gestalt`와 같다. 예전 동작을 그대로 둔 것이다                        |
-| `--worktree <path>`         | `--keep`으로 남겨둔 T 워크트리를 다시 쓴다. HEAD가 T인지 확인하고 끝나도 지우지 않는다 |
-| `--keep`                    | 끝난 뒤 T 워크트리를 지우지 않는다                                                     |
+| 옵션 | 뜻 |
+|------|----|
+| `--repo <path>` | 평가할 레포. 비우면 현재 레포다 |
+| `--before <날짜>` | 이 날짜 직전의 마지막 커밋을 T로 잡는다. 기본값은 `2026-09-04`다 |
+| `--sessions <dir>` | 실제 프롬프트를 꺼낼 세션 디렉토리 하나 |
+| `--sessions-match <문자열>` | `~/.claude/projects` 아래에서 이름에 이 문자열이 든 세션 디렉토리를 모두 쓴다 |
+| `--all-sessions` | `--sessions-match gestalt`와 같다. 예전 동작을 그대로 둔 것이다 |
+| `--worktree <path>` | `--keep`으로 남겨둔 T 워크트리를 다시 쓴다. HEAD가 T인지 확인하고 끝나도 지우지 않는다 |
+| `--keep` | 끝난 뒤 T 워크트리를 지우지 않는다 |
 
 T에 detached 워크트리를 만들고 거기서 그래프를 처음부터 빌드한다. 주석과 커밋 색인이 T 이후를 못 보게 하려는 것이다. 지금 그래프로 재면 정답 커밋의 메시지가 이미 색인에 들어 있다. 큰 레포는 이 빌드가 1분 가까이 걸리니 한 번 `--keep`으로 남기고 다음부터 `--worktree`로 넘기면 된다.
 
@@ -916,23 +895,23 @@ pnpm tsx scripts/eval-hook-korean.ts --repo ~/work/other-repo-eval --before 2026
 
 티켓 롤링을 따로 두는 건 스쿼시 머지 레포 때문이다. 스쿼시 머지는 티켓 하나에 커밋 하나라서 시점 하나로 자르면 T 이후 커밋의 티켓이 T 이전 이력에 거의 없다. 모노레포에서는 0/223이었다. 그래서 커밋 재생만으로는 티켓 신호를 잴 수 없다.
 
-| 지표             | 뜻                                                      |
-| ---------------- | ------------------------------------------------------- |
-| recall@3         | 케이스마다 `맞힌 정답 수 / min(3, 정답 수)`를 구해 평균 |
-| 맞힌 비율        | 포인터 3개 안에 정답 파일이 하나라도 든 케이스 비율     |
-| 안 넣은 비율     | 포인터를 하나도 안 넣은 케이스 비율                     |
+| 지표 | 뜻 |
+|------|----|
+| recall@3 | 케이스마다 `맞힌 정답 수 / min(3, 정답 수)`를 구해 평균 |
+| 맞힌 비율 | 포인터 3개 안에 정답 파일이 하나라도 든 케이스 비율 |
+| 안 넣은 비율 | 포인터를 하나도 안 넣은 케이스 비율 |
 | 넣었을 때 정밀도 | 포인터를 넣은 케이스만 모아 `맞힌 포인터 / 넣은 포인터` |
 
 gestalt에서 T = `9f47f8af77`(`--before 2026-09-04`, 그 시점 그래프 1839노드)로 잰 결과다.
 
-| 케이스                                                       | n   | 신호        | recall@3 | 맞힌 비율 | 안 넣은 비율 | 넣었을 때 정밀도 |
-| ------------------------------------------------------------ | --- | ----------- | -------- | --------- | ------------ | ---------------- |
-| 커밋 재생                                                    | 299 | 영문만      | 2.5%     | 3.3%      | 90.6%        | 26.8%            |
-|                                                              |     | 영문+한국어 | 1.5%     | 2.0%      | 97.3%        | 70.8%            |
-| 실제 프롬프트, gestalt 메인 체크아웃 세션 디렉토리 1개       | 18  | 영문만      | 0%       | 0%        | 94.4%        | 0%               |
-|                                                              |     | 영문+한국어 | 0%       | 0%        | 100%         | 0%               |
-| 실제 프롬프트, `--all-sessions` (gestalt 세션 디렉토리 29개) | 25  | 영문만      | 8.0%     | 8.0%      | 76.0%        | 22.2%            |
-|                                                              |     | 영문+한국어 | 4.0%     | 4.0%      | 88.0%        | 33.3%            |
+| 케이스 | n | 신호 | recall@3 | 맞힌 비율 | 안 넣은 비율 | 넣었을 때 정밀도 |
+|--------|---|------|----------|-----------|--------------|------------------|
+| 커밋 재생 | 299 | 영문만 | 2.5% | 3.3% | 90.6% | 26.8% |
+| | | 영문+한국어 | 1.5% | 2.0% | 97.3% | 70.8% |
+| 실제 프롬프트, gestalt 메인 체크아웃 세션 디렉토리 1개 | 18 | 영문만 | 0% | 0% | 94.4% | 0% |
+| | | 영문+한국어 | 0% | 0% | 100% | 0% |
+| 실제 프롬프트, `--all-sessions` (gestalt 세션 디렉토리 29개) | 25 | 영문만 | 8.0% | 8.0% | 76.0% | 22.2% |
+| | | 영문+한국어 | 4.0% | 4.0% | 88.0% | 33.3% |
 
 `--all-sessions`에서 영문+한국어 쪽은 정밀도가 더 높고(33.3% 대 22.2%) 맞힌 비율은 더 낮다(4.0% 대 8.0%). [관련성 게이트](#관련성-게이트)의 문턱이 영문으로 걸린 포인터까지 걸러서다.
 
@@ -940,13 +919,13 @@ gestalt의 티켓 롤링은 티켓 키가 든 커밋 8개 중 앞선 이력에 �
 
 모노레포(Nx, 커밋 약 12k, 파일 약 12.6k, 스쿼시 머지)에서 `--before 2026-07-31`로 잰 결과다. T 시점 그래프는 노드 26789개, 파일 6718개다.
 
-| 케이스                             | n   | 신호        | recall@3 | 맞힌 비율 | 안 넣은 비율 | 넣었을 때 정밀도 |
-| ---------------------------------- | --- | ----------- | -------- | --------- | ------------ | ---------------- |
-| 커밋 재생                          | 236 | 영문만      | 0.4%     | 0.8%      | 86.0%        | 2.0%             |
-|                                    |     | 영문+한국어 | 1.6%     | 3.0%      | 94.9%        | 52.8%            |
-| 커밋 재생 중 티켓 키가 든 것       | 223 | 영문+한국어 | 1.7%     | 3.1%      | 95.1%        | 57.6%            |
-| 실제 프롬프트 (세션 디렉토리 49개) | 26  | 영문만      | 0%       | 0%        | 76.9%        | 0%               |
-|                                    |     | 영문+한국어 | 0%       | 0%        | 96.2%        | 0%               |
+| 케이스 | n | 신호 | recall@3 | 맞힌 비율 | 안 넣은 비율 | 넣었을 때 정밀도 |
+|--------|---|------|----------|-----------|--------------|------------------|
+| 커밋 재생 | 236 | 영문만 | 0.4% | 0.8% | 86.0% | 2.0% |
+| | | 영문+한국어 | 1.6% | 3.0% | 94.9% | 52.8% |
+| 커밋 재생 중 티켓 키가 든 것 | 223 | 영문+한국어 | 1.7% | 3.1% | 95.1% | 57.6% |
+| 실제 프롬프트 (세션 디렉토리 49개) | 26 | 영문만 | 0% | 0% | 76.9% | 0% |
+| | | 영문+한국어 | 0% | 0% | 96.2% | 0% |
 
 티켓 키가 든 케이스의 57.6%는 티켓 몫이 아니다. T 이전 이력에 그 티켓이 있던 케이스가 0/223이라 한국어 신호가 낸 정밀도다.
 
@@ -960,64 +939,64 @@ gestalt의 티켓 롤링은 티켓 키가 든 커밋 8개 중 앞선 이력에 �
 
 한국어 매칭을 넣은 뒤 다시 잰 스냅숏이다. 처음과 같이 런처 sh를 띄울 때부터 출력이 나올 때까지를 상황마다 20회 쟀다. 잴 때 머신의 load average가 30을 넘어서 최대값은 잡음이 크다.
 
-| 상황                                              | 중앙값 | 최대  |
-| ------------------------------------------------- | ------ | ----- |
-| `SessionStart`                                    | 201ms  | 896ms |
-| `UserPromptSubmit`, 영문                          | 145ms  | 224ms |
-| `UserPromptSubmit`, 게이트에 걸려 안 넣음         | 123ms  | 166ms |
-| `UserPromptSubmit`, 한국어로 걸림                 | 137ms  | 163ms |
-| `UserPromptSubmit`, 한국어로 걸림 (다른 프롬프트) | 143ms  | 740ms |
-| `UserPromptSubmit`, 한국어가 게이트에 걸림        | 151ms  | 595ms |
-| `UserPromptSubmit`, 긴 한국어 브리프 (약 600자)   | 152ms  | 169ms |
-| `PostToolUse`                                     | 136ms  | 152ms |
-| `Stop`                                            | 129ms  | 230ms |
-| 훅이 꺼진 레포                                    | 18ms   | 148ms |
+| 상황 | 중앙값 | 최대 |
+|------|--------|------|
+| `SessionStart` | 201ms | 896ms |
+| `UserPromptSubmit`, 영문 | 145ms | 224ms |
+| `UserPromptSubmit`, 게이트에 걸려 안 넣음 | 123ms | 166ms |
+| `UserPromptSubmit`, 한국어로 걸림 | 137ms | 163ms |
+| `UserPromptSubmit`, 한국어로 걸림 (다른 프롬프트) | 143ms | 740ms |
+| `UserPromptSubmit`, 한국어가 게이트에 걸림 | 151ms | 595ms |
+| `UserPromptSubmit`, 긴 한국어 브리프 (약 600자) | 152ms | 169ms |
+| `PostToolUse` | 136ms | 152ms |
+| `Stop` | 129ms | 230ms |
+| 훅이 꺼진 레포 | 18ms | 148ms |
 
 랭킹만 프로세스 안에서 재면 짧은 한국어 프롬프트가 0.7ms, 긴 브리프가 6.8ms다. 한국어 조회가 더하는 시간은 프로세스 기동 잡음 안에 든다.
 
 색인을 더한 만큼 빌드는 무거워졌다. 같은 레포 HEAD 트리에서 한국어 색인 전후를 번갈아 6회씩 돌린 중앙값이다.
 
-| 항목                      | 색인 전 | 색인 후       |
-| ------------------------- | ------- | ------------- |
-| 처음 빌드                 | 1383ms  | 1735ms (+25%) |
-| 파일 하나 고친 뒤 refresh | 75ms    | 85ms          |
-| DB 크기                   | 13.4MB  | 18.5MB        |
+| 항목 | 색인 전 | 색인 후 |
+|------|---------|---------|
+| 처음 빌드 | 1383ms | 1735ms (+25%) |
+| 파일 하나 고친 뒤 refresh | 75ms | 85ms |
+| DB 크기 | 13.4MB | 18.5MB |
 
-| 테이블                          | 행 수              |
-| ------------------------------- | ------------------ |
-| `cg_doc_terms` (주석 bigram)    | 약 2.1만           |
+| 테이블 | 행 수 |
+|--------|-------|
+| `cg_doc_terms` (주석 bigram) | 약 2.1만 |
 | `cg_commit_terms` (커밋 bigram) | 약 5만, 커밋 882개 |
-| `cg_commit_files`               | 약 2.9천           |
-| `cg_ticket_files`               | 631                |
+| `cg_commit_files` | 약 2.9천 |
+| `cg_ticket_files` | 631 |
 
 주석 색인은 노드 키로 노드 id 문자열 대신 `cg_nodes`의 rowid를 쓴다. 노드 id는 절대경로가 든 긴 문자열이라 문자열 키를 쓰던 초기 버전은 DB가 37MB까지 커졌다.
 
 **큰 레포에서는.** 모노레포 복제본에서 한국어 색인을 넣기 전 엔진(`2a86b4f`)과 견줬다. 파일 12585개 중 8118개를 파싱하고 노드 34613개, co-change 쌍 73689개가 나오는 크기다.
 
-| 항목                      | 색인 전    | 색인 후                       |
-| ------------------------- | ---------- | ----------------------------- |
-| 처음 빌드                 | 54.0~54.2s | 56.3~56.6s (+4%)              |
-| DB 크기                   | 164.6MB    | 203.8MB (+39MB)               |
-| 파일 하나 고친 뒤 refresh | 398~511ms  | 539ms (증분 빌드 자체는 35ms) |
+| 항목 | 색인 전 | 색인 후 |
+|------|---------|---------|
+| 처음 빌드 | 54.0~54.2s | 56.3~56.6s (+4%) |
+| DB 크기 | 164.6MB | 203.8MB (+39MB) |
+| 파일 하나 고친 뒤 refresh | 398~511ms | 539ms (증분 빌드 자체는 35ms) |
 
 `UserPromptSubmit`은 런처를 거쳐 20회씩 쟀다. node 프로세스를 띄우는 데만 61ms가 든다.
 
-| 상황                                      | 중앙값    | 최대      |
-| ----------------------------------------- | --------- | --------- |
-| 한국어 프롬프트, 포인터 0개로 끝남        | 114~153ms | 213~348ms |
-| 영문 프롬프트, 식별자로 포인터 3개를 넣음 | 246ms     | 454ms     |
+| 상황 | 중앙값 | 최대 |
+|------|--------|------|
+| 한국어 프롬프트, 포인터 0개로 끝남 | 114~153ms | 213~348ms |
+| 영문 프롬프트, 식별자로 포인터 3개를 넣음 | 246ms | 454ms |
 
 300ms를 넘는 건 아래쪽 경로다. 컴포넌트 이름에 handler 같은 영문 일반 단어가 섞인 프롬프트로, 프로세스 안에서 쪼개 보면 중앙값 기준으로 이렇다.
 
-| 구간                                                  | 시간                    |
-| ----------------------------------------------------- | ----------------------- |
-| 모듈 import                                           | 10ms                    |
-| DB 열기                                               | 7ms                     |
-| 랭킹                                                  | 120ms                   |
+| 구간 | 시간 |
+|------|------|
+| 모듈 import | 10ms |
+| DB 열기 | 7ms |
+| 랭킹 | 120ms |
 | └ 영문 후보 검색 (`searchNodesByTokens`, 후보 4350개) | 약 70ms (첫 실행 224ms) |
-| └ 통계                                                | 13ms                    |
-| └ 점수 계산                                           | 30ms                    |
-| importer 수 조회                                      | 6ms                     |
+| └ 통계 | 13ms |
+| └ 점수 계산 | 30ms |
+| importer 수 조회 | 6ms |
 
 색인 전 엔진도 같은 프롬프트의 랭킹이 중앙값 119ms다. 이번 변경으로 늘어난 시간이 아니다. 영문 일반 단어가 후보를 수천 개 끌어오는 기존 경로의 비용이다.
 
@@ -1047,16 +1026,16 @@ import 그래프는 소스에 적힌 것만 안다. 매니페스트 JSON끼리�
 이 절의 숫자는 전부 **`c927188` 한 커밋에서 잰 값이다.** 커밋이 쌓이면 함께 움직이므로 이 문서를 읽는 시점의 값과 다르다. 숫자가 밀렸다고 문서가 틀린 게 아니라 스냅숏이 오래된 것이다. 지금 값이 필요하면 직접 재면 된다.
 
 ```javascript
-ges_code_graph({ action: 'build', repoRoot: '<경로>' }); // 응답의 coChange가 커밋 수와 페어 수다
+ges_code_graph({ action: "build", repoRoot: "<경로>" })   // 응답의 coChange가 커밋 수와 페어 수다
 ```
 
 개수를 전체 이력에 붙여 읽으면 임계가 무엇 위에서 걸린 건지 어긋난다. 페어 계산의 입력은 전체 이력이 아니라 아래 마지막 단계이고 `confidence`와 `lift`의 분모(`commitsUsed`)도 같은 값이다.
 
-| 단계                                        | 커밋 수 (`c927188` 기준) |
-| ------------------------------------------- | ------------------------ |
-| `git rev-list --count HEAD` — 전체          | 938                      |
-| `--no-merges` 적용                          | 906                      |
-| 거기서 파일 2~20개인 커밋만 (`commitsUsed`) | 561                      |
+| 단계 | 커밋 수 (`c927188` 기준) |
+|---|---|
+| `git rev-list --count HEAD` — 전체 | 938 |
+| `--no-merges` 적용 | 906 |
+| 거기서 파일 2~20개인 커밋만 (`commitsUsed`) | 561 |
 
 같은 커밋에서 전체 페어는 4,597개, 그중 `minPairCount` 기본값(3회)만 통과한 것이 485개, confidence 0.3까지 통과한 강한 페어가 416개다. 강한 페어 중 양쪽이 워킹트리에 남은 것이 400개, 대응 import 엣지가 없는 것이 297개(74%)다.
 
@@ -1066,10 +1045,10 @@ ges_code_graph({ action: 'build', repoRoot: '<경로>' }); // 응답의 coChange
 
 ```javascript
 ges_code_graph({
-  action: 'co_change',
-  repoRoot: '<경로>',
-  target: '.claude-plugin/plugin.json',
-});
+  action: "co_change",
+  repoRoot: "<경로>",
+  target: ".claude-plugin/plugin.json"
+})
 ```
 
 ```
@@ -1103,13 +1082,13 @@ src/humanize/index.ts 의 이웃
 
 ### 무엇을 세고 무엇을 버리나
 
-| 규칙                                            | 상수                           | 이유                                                                                                                           |
-| ----------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| 한 커밋이 파일 21개 이상을 건드리면 통째로 제외 | `MAX_FILES_PER_COMMIT = 20`    | 릴리즈나 일괄 포맷팅 커밋 하나가 그 안의 모든 파일을 서로 연결해버린다. 이 레포는 커밋당 변경 파일 중앙값이 2인데 최대가 135다 |
-| 파일이 하나뿐인 커밋 제외                       | `MIN_FILES_PER_COMMIT = 2`     | 페어를 만들 수 없다                                                                                                            |
-| 동시등장 3회 미만 제외                          | `MIN_PAIR_COUNT = 3`           | 우연으로 본다                                                                                                                  |
-| confidence 0.3 미만 제외                        | `DEFAULT_MIN_CONFIDENCE = 0.3` | 한쪽이 바뀔 때 열에 셋도 안 따라오면 같이 읽을 이유가 약하다                                                                   |
-| merge 커밋 제외                                 | `git log --no-merges`          | 머지 커밋의 파일 목록은 함께 고친 흔적이 아니다                                                                                |
+| 규칙 | 상수 | 이유 |
+|------|------|------|
+| 한 커밋이 파일 21개 이상을 건드리면 통째로 제외 | `MAX_FILES_PER_COMMIT = 20` | 릴리즈나 일괄 포맷팅 커밋 하나가 그 안의 모든 파일을 서로 연결해버린다. 이 레포는 커밋당 변경 파일 중앙값이 2인데 최대가 135다 |
+| 파일이 하나뿐인 커밋 제외 | `MIN_FILES_PER_COMMIT = 2` | 페어를 만들 수 없다 |
+| 동시등장 3회 미만 제외 | `MIN_PAIR_COUNT = 3` | 우연으로 본다 |
+| confidence 0.3 미만 제외 | `DEFAULT_MIN_CONFIDENCE = 0.3` | 한쪽이 바뀔 때 열에 셋도 안 따라오면 같이 읽을 이유가 약하다 |
+| merge 커밋 제외 | `git log --no-merges` | 머지 커밋의 파일 목록은 함께 고친 흔적이 아니다 |
 
 임계 셋은 `minPairCount`와 `minConfidence`로 낮출 수 있다. `co_change`뿐 아니라 `blast_radius`와 `diff_radius`도 같은 파라미터를 받는다. 이력 신호를 쓰는 세 액션이 같은 튜닝 면을 공유한다. 반환 개수 상한은 `limit`이고 기본값은 `DEFAULT_NEIGHBOR_LIMIT`(30)과 `DEFAULT_PAIR_LIMIT`(50)이다. 두 임계는 질의가 걸고 `limit`은 랭킹을 다 세운 뒤 걸린다. 커밋 21개 경계는 상수라 코드를 고쳐야 바뀐다.
 
@@ -1198,17 +1177,10 @@ History neighbors hit the 10000-row query ceiling: showing N of at least M match
 `ges_execute` 호출 시 `codeGraphRepoRoot`를 지정하면 각 태스크 실행마다 관련 파일이 자동으로 추출된다.
 
 ```javascript
-ges_execute({
-  action: 'start',
-  spec: {
-    /* ... */
-  },
-  codeGraphRepoRoot: '/path/to/repo',
-});
+ges_execute({ action: "start", spec: { /* ... */ }, codeGraphRepoRoot: "/path/to/repo" })
 ```
 
 동작 순서:
-
 1. 태스크 `title` + `description`에서 키워드 추출 (최대 5개)
 2. `searchByKeywords()`로 관련 파일 검색
 3. `execute_task` 응답의 `suggestedFiles` 필드로 반환 (최대 10개)
@@ -1219,26 +1191,26 @@ ges_execute({
 
 ## Skills
 
-| 슬래시 커맨드   | 파일                           | 설명                                    |
-| --------------- | ------------------------------ | --------------------------------------- |
-| `/build-graph`  | `skills/build-graph/SKILL.md`  | 코드 그래프 빌드 및 증분 갱신           |
+| 슬래시 커맨드 | 파일 | 설명 |
+|---------------|------|------|
+| `/build-graph` | `skills/build-graph/SKILL.md` | 코드 그래프 빌드 및 증분 갱신 |
 | `/blast-radius` | `skills/blast-radius/SKILL.md` | 영향 범위 분석 (커밋 기준), 23개 트리거 |
-| `/diff-radius`  | `skills/diff-radius/SKILL.md`  | 영향 범위 분석 (미커밋 기준)            |
+| `/diff-radius` | `skills/diff-radius/SKILL.md` | 영향 범위 분석 (미커밋 기준) |
 
 ---
 
 ## 지원 언어 플러그인 (8개)
 
-| 언어                    | 확장자                       | 지원 수준                                                                                            |
-| ----------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx` | 1급 지원 — TypeScript Compiler API 기반 AST 정적 분석. 함수·클래스·타입·import 엣지 완전 추출.       |
-| Python                  | `.py`                        | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
-| Go                      | `.go`                        | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
-| Java                    | `.java`                      | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
-| Kotlin                  | `.kt`                        | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
-| Rust                    | `.rs`                        | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
-| Swift                   | `.swift`                     | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
-| Objective-C             | `.m`, `.h`                   | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
+| 언어 | 확장자 | 지원 수준 |
+|------|--------|----------|
+| TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx` | 1급 지원 — TypeScript Compiler API 기반 AST 정적 분석. 함수·클래스·타입·import 엣지 완전 추출. |
+| Python | `.py` | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
+| Go | `.go` | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
+| Java | `.java` | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
+| Kotlin | `.kt` | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
+| Rust | `.rs` | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
+| Swift | `.swift` | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
+| Objective-C | `.m`, `.h` | 정규식 기반 best-effort — 함수·클래스·import 기본 추출. 동적 require·타입 전용 import·매크로 미지원. |
 
 > **지원 수준 안내**: TypeScript/JavaScript는 컴파일러 API 기반으로 정확한 분석을 제공합니다. 나머지 언어는 정규식 기반 휴리스틱으로, 기본적인 함수·클래스·import 추출은 가능하나 복잡한 패턴(동적 import, 매크로, 메타프로그래밍)은 누락될 수 있습니다.
 
