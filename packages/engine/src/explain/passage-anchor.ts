@@ -31,17 +31,27 @@ export type PassageAnchorResult =
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
-const lineNo = z.number().int().min(1);
+const lineNo = z
+  .number({ required_error: '빠졌어요', invalid_type_error: '숫자여야 해요' })
+  .int('정수여야 해요')
+  .min(1, '1 이상이어야 해요');
+
+const text = z.string({ required_error: '빠졌어요', invalid_type_error: '문자열이어야 해요' });
 
 const anchorSchema = z
   .object({
-    id: z.string().regex(ID, '영문, 숫자, -, _만 쓴다'),
-    passage: z.string().trim().min(1, '비어 있다'),
-    file: z.string().trim().min(1, '비어 있다'),
-    lines: z.object({ start: lineNo, end: lineNo }).strict(),
-    note: z.string().trim().min(1, '비어 있다').optional(),
+    id: text.regex(ID, '영문, 숫자, -, _만 쓸 수 있어요'),
+    passage: text.trim().min(1, '비어 있어요'),
+    file: text.trim().min(1, '비어 있어요'),
+    lines: z
+      .object(
+        { start: lineNo, end: lineNo },
+        { required_error: '빠졌어요', invalid_type_error: '{ start, end } 꼴이어야 해요' },
+      )
+      .strict('start와 end 말고 다른 키는 받지 않아요'),
+    note: text.trim().min(1, '비어 있어요').optional(),
   })
-  .strict();
+  .strict('id, passage, file, lines, note 말고 다른 키는 받지 않아요');
 
 const setSchema = z.union([
   z.array(z.unknown()),
@@ -49,15 +59,33 @@ const setSchema = z.union([
 ]);
 
 /**
- * 절대 경로나 레포 밖으로 나가는 경로를 막는다. 뷰어를 만드는 CLI가 이 경로로 파일을 읽어서
- * 짝 파일 하나로 레포 밖 파일 내용이 HTML에 실리면 안 된다
+ * 절대 경로와 ..으로 레포 밖을 가리키는 경로를 막는다. 경로 문자열만 본다.
+ * 심링크로 밖을 가리키는 파일은 CLI의 readInside가 막는다
  */
 function pathProblem(file: string): string | null {
   if (file.startsWith('/') || file.startsWith('\\') || /^[A-Za-z]:/.test(file)) {
-    return '절대 경로는 받지 않는다';
+    return '절대 경로는 받지 않아요';
   }
-  if (file.split(/[\\/]/).includes('..')) return '..로 레포 밖을 가리킬 수 없다';
+  if (file.split(/[\\/]/).includes('..')) return '..로 레포 밖을 가리킬 수 없어요';
   return null;
+}
+
+/**
+ * 짝 묶음이 가리키는 파일 이름. 앞뒤 공백을 걷어낸 이름을 겹치지 않게 돌려준다.
+ * 모양이 틀린 항목과 절대 경로, ..이 든 경로는 뺀다. 파일을 읽을 쪽이 이 목록만 읽게 하려는 것이다
+ */
+export function anchorFiles(input: unknown): string[] {
+  const set = setSchema.safeParse(input);
+  if (!set.success) return [];
+  const raw = Array.isArray(set.data) ? set.data : set.data.anchors;
+  const names = new Set<string>();
+  for (const item of raw) {
+    const file = item && typeof item === 'object' ? (item as { file?: unknown }).file : undefined;
+    if (typeof file !== 'string') continue;
+    const name = file.trim();
+    if (name !== '' && pathProblem(name) === null) names.add(name);
+  }
+  return [...names];
 }
 
 /** 구절 비교용. 줄바꿈과 겹친 공백 차이로 같은 구절을 못 찾는 일을 막는다 */
@@ -75,10 +103,10 @@ export function validatePassageAnchors(
 ): PassageAnchorResult {
   const set = setSchema.safeParse(input);
   if (!set.success) {
-    return { ok: false, errors: ['짝 데이터는 배열이나 { anchors: [...] } 꼴이어야 한다'] };
+    return { ok: false, errors: ['짝 데이터는 배열이나 { anchors: [...] } 꼴이어야 해요'] };
   }
   const raw = Array.isArray(set.data) ? set.data : set.data.anchors;
-  if (raw.length === 0) return { ok: false, errors: ['짝이 하나도 없다'] };
+  if (raw.length === 0) return { ok: false, errors: ['짝이 하나도 없어요'] };
 
   const errors: string[] = [];
   const anchors: PassageAnchor[] = [];
@@ -98,24 +126,24 @@ export function validatePassageAnchors(
     const label = `${i + 1}번째 짝(${a.id})`;
     const before = errors.length;
 
-    if (seen.has(a.id)) errors.push(`${label}: id가 앞 짝과 겹친다`);
+    if (seen.has(a.id)) errors.push(`${label}: id가 앞 짝과 겹쳐요`);
     seen.add(a.id);
 
     const bad = pathProblem(a.file);
     if (bad) errors.push(`${label}의 file: ${bad}`);
 
     if (a.lines.start > a.lines.end) {
-      errors.push(`${label}의 lines: 시작 줄 ${a.lines.start}이 끝 줄 ${a.lines.end}보다 뒤다`);
+      errors.push(`${label}의 lines: 시작 줄 ${a.lines.start}이 끝 줄 ${a.lines.end}보다 뒤예요`);
     }
     if (ctx.lineCounts && !bad) {
       const count = ctx.lineCounts[a.file];
-      if (count === undefined) errors.push(`${label}의 file: ${a.file} 파일을 찾지 못했다`);
+      if (count === undefined) errors.push(`${label}의 file: ${a.file} 파일을 찾지 못했어요`);
       else if (a.lines.end > count) {
-        errors.push(`${label}의 lines: 끝 줄 ${a.lines.end}이 파일 줄 수 ${count}를 넘는다`);
+        errors.push(`${label}의 lines: 끝 줄 ${a.lines.end}이 파일 줄 수 ${count}를 넘어요`);
       }
     }
     if (prose !== undefined && !prose.includes(normalizePassage(a.passage))) {
-      errors.push(`${label}의 passage: 설명본에 없는 구절이다`);
+      errors.push(`${label}의 passage: 설명본에 없는 구절이에요`);
     }
 
     if (errors.length === before) anchors.push(a);

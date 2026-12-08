@@ -53,6 +53,7 @@ export {
   type Verdict,
 } from './check.js';
 export {
+  anchorFiles,
   normalizePassage,
   validatePassageAnchors,
   type PassageAnchor,
