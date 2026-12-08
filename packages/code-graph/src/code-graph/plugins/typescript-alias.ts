@@ -1,13 +1,7 @@
 import ts from 'typescript';
-import { lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs';
-import { dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
-
-/**
- * 상대 경로가 아닌 import를 별칭 설정으로 풀어 실제 파일 경로를 돌려준다.
- * 가장 가까운 tsconfig.json의 paths를 먼저 본다. `#`으로 시작하면 가장 가까운 package.json의
- * imports도 본다. 설정에 안 걸리거나 풀린 파일이 없거나 node_modules 안이면 undefined다.
- * 그래프에 없는 외부 패키지로는 엣지를 만들지 않는다.
- */
+import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { logger } from '#core/core/logger.js';
 
 // TS가 `./x.js`를 풀 때 보는 순서를 따른다. .d.ts는 확장자가 .ts라 색인 대상이다
 const PROBE_EXTS = ['.ts', '.tsx', '.d.ts', '.js', '.jsx', '.mjs', '.cjs'];
@@ -17,8 +11,13 @@ const SOURCE_FOR_JS: Record<string, string[]> = {
   '.mjs': ['.mts'],
   '.cjs': ['.cts'],
 };
-// package.json imports의 조건 객체에서 고르는 조건. 객체 키 순서대로 처음 맞는 것을 쓴다
+// package.json imports의 조건 객체에서 고르는 조건. 객체 키 순서대로 보고 풀리는 첫 대상을 쓴다
 const CONDITIONS = new Set(['types', 'import', 'node', 'module', 'require', 'default']);
+// 남의 레포 설정이 입력이라 extends가 아무리 얽혀도 빌드 하나에서 이 수 넘게 읽지 않는다
+const MAX_CONFIG_LOADS = 64;
+const MAX_EXTENDS_DEPTH = 8;
+// imports의 `*` 자리에 오면 안 되는 경로 조각. Node도 같은 조각을 거절한다
+const BAD_SEGMENTS = new Set(['', '.', '..', 'node_modules']);
 
 interface PackageScope {
   dir: string;
@@ -28,31 +27,58 @@ interface PackageScope {
 interface PathsConfig {
   /** paths 값을 풀 기준 디렉토리. baseUrl이 있으면 그쪽, 없으면 paths를 적은 설정 파일 위치다 */
   baseDir: string;
-  paths: Record<string, string[]>;
+  paths: Record<string, unknown>;
 }
 
 interface TsconfigLayer {
-  paths?: { map: Record<string, string[]>; dir: string };
+  /** paths 키가 extends 체인 어디에도 없으면 undefined, `{}`로 껐으면 빈 map이다 */
+  paths?: { map: Record<string, unknown>; dir: string };
   baseUrl?: string;
+  /** `files: []`와 references만 둔 솔루션 스타일 설정의 참조 대상 */
+  references?: string[];
 }
 
+let repoRoot: string | undefined;
+let configLoads = 0;
 const fileCache = new Map<string, boolean>();
+const dirCache = new Map<string, Set<string> | null>();
 const packageCache = new Map<string, PackageScope | null>();
 const tsconfigCache = new Map<string, PathsConfig | null>();
+const layerCache = new Map<string, TsconfigLayer>();
+const nodeModuleCache = new Map<string, string | null>();
 
-/** 빌드마다 비운다. 오래 도는 MCP 서버가 바뀐 설정 파일을 못 보는 일을 막는다 */
-export function clearAliasCache(): void {
+/**
+ * 빌드를 시작할 때 비운다. 전량 빌드는 바뀐 설정을 본다.
+ * 증분 빌드와 refresh는 설정 파일 변경을 드리프트로 잡지 않아 import하는 파일을 다시 파싱하지 않는다.
+ * root를 주면 tsconfig를 찾아 올라가는 범위와 풀린 파일의 위치를 그 안으로 묶는다.
+ */
+export function clearAliasCache(root?: string): void {
+  repoRoot = root === undefined ? undefined : resolve(root);
+  configLoads = 0;
   fileCache.clear();
+  dirCache.clear();
   packageCache.clear();
   tsconfigCache.clear();
+  layerCache.clear();
+  nodeModuleCache.clear();
 }
 
+/**
+ * 상대 경로가 아닌 import를 별칭 설정으로 풀어 실제 파일 경로를 돌려준다.
+ * 가장 가까운 tsconfig.json의 paths를 먼저 본다. `#`으로 시작하면 가장 가까운 package.json의
+ * imports도 본다. 설정에 안 걸리거나 풀린 파일이 없거나 node_modules 안이거나 레포 밖이면 undefined다.
+ * 그래프에 없는 외부 패키지로는 엣지를 만들지 않는다. 설정이 깨져 있어도 던지지 않는다.
+ */
 export function resolveAliasImport(specifier: string, fromFile: string): string | undefined {
-  const dir = dirname(fromFile);
-  const viaPaths = resolveViaPaths(specifier, dir);
-  if (viaPaths) return viaPaths;
-  if (specifier.startsWith('#')) return resolveViaImports(specifier, dir);
-  return undefined;
+  try {
+    const dir = dirname(fromFile);
+    const viaPaths = resolveViaPaths(specifier, dir);
+    if (viaPaths) return viaPaths;
+    if (specifier.startsWith('#')) return resolveViaImports(specifier, dir);
+    return undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function isFile(p: string): boolean {
@@ -68,13 +94,34 @@ function isFile(p: string): boolean {
   return hit;
 }
 
+/** 디렉토리 목록을 한 번 읽어 두고 없는 이름은 stat 없이 거른다 */
+function isProbeFile(p: string): boolean {
+  const dir = dirname(p);
+  let names = dirCache.get(dir);
+  if (names === undefined) {
+    try {
+      names = new Set(readdirSync(dir));
+    } catch {
+      names = null;
+    }
+    dirCache.set(dir, names);
+  }
+  return names !== null && names.has(basename(p)) && isFile(p);
+}
+
 function inNodeModules(p: string): boolean {
   return p.split(sep).includes('node_modules');
 }
 
+function outsideRoot(p: string): boolean {
+  if (repoRoot === undefined) return false;
+  const rel = relative(repoRoot, p);
+  return rel.startsWith('..') || isAbsolute(rel);
+}
+
 function probe(candidate: string): string | undefined {
   const found = probeFile(candidate);
-  return found && !inNodeModules(found) ? found : undefined;
+  return found && !inNodeModules(found) && !outsideRoot(found) ? found : undefined;
 }
 
 function probeFile(candidate: string): string | undefined {
@@ -82,13 +129,13 @@ function probeFile(candidate: string): string | undefined {
   const sources = SOURCE_FOR_JS[ext];
   if (sources) {
     const stem = candidate.slice(0, -ext.length);
-    for (const s of sources) if (isFile(stem + s)) return stem + s;
+    for (const s of sources) if (isProbeFile(stem + s)) return stem + s;
   }
-  if (PROBE_EXTS.includes(ext) && isFile(candidate)) return candidate;
-  for (const e of PROBE_EXTS) if (isFile(candidate + e)) return candidate + e;
+  if (PROBE_EXTS.includes(ext) && isProbeFile(candidate)) return candidate;
+  for (const e of PROBE_EXTS) if (isProbeFile(candidate + e)) return candidate + e;
   for (const e of PROBE_EXTS) {
     const index = join(candidate, `index${e}`);
-    if (isFile(index)) return index;
+    if (isProbeFile(index)) return index;
   }
   return undefined;
 }
@@ -119,8 +166,6 @@ function pickKey(keys: string[], specifier: string): { key: string; matched: str
   }
   return best;
 }
-
-// ─── package.json imports ─────────────────────────────────────────
 
 function findPackageScope(dir: string): PackageScope | null {
   const visited: string[] = [];
@@ -162,9 +207,14 @@ function resolveViaImports(specifier: string, dir: string): string | undefined {
   if (!scope?.imports) return undefined;
   const hit = pickKey(Object.keys(scope.imports), specifier);
   if (!hit) return undefined;
+  if (hit.matched && hit.matched.split('/').some((s) => BAD_SEGMENTS.has(s))) return undefined;
   return resolveImportTarget(scope.imports[hit.key], hit.matched, scope.dir);
 }
 
+/**
+ * 조건 객체는 Node처럼 첫 일치 조건에서 멈추지 않는다. 그 대상이 파일로 안 풀리면 다음 조건을 본다.
+ * `types`가 빌드 산출물(.d.ts)을 가리켜 아직 없을 때 `default`의 소스로 엣지를 잇기 위해서다.
+ */
 function resolveImportTarget(target: unknown, matched: string, pkgDir: string): string | undefined {
   if (typeof target === 'string') {
     const sub = target.replaceAll('*', matched);
@@ -180,7 +230,9 @@ function resolveImportTarget(target: unknown, matched: string, pkgDir: string): 
   }
   if (target && typeof target === 'object') {
     for (const [cond, t] of Object.entries(target)) {
-      if (CONDITIONS.has(cond)) return resolveImportTarget(t, matched, pkgDir);
+      if (!CONDITIONS.has(cond)) continue;
+      const hit = resolveImportTarget(t, matched, pkgDir);
+      if (hit) return hit;
     }
   }
   return undefined;
@@ -203,15 +255,28 @@ function resolveBarePath(spec: string, fromDir: string): string | undefined {
 }
 
 function findNodeModule(name: string, fromDir: string): string | undefined {
+  const visited: string[] = [];
   let cur = fromDir;
+  let found: string | null = null;
   for (;;) {
-    const candidate = join(cur, 'node_modules', name);
-    const real = followLink(candidate);
-    if (real) return real;
+    const cached = nodeModuleCache.get(`${name}\0${cur}`);
+    if (cached !== undefined) {
+      found = cached;
+      break;
+    }
+    visited.push(cur);
+    const real = followLink(join(cur, 'node_modules', name));
+    if (real) {
+      found = real;
+      break;
+    }
     const parent = dirname(cur);
-    if (parent === cur) return undefined;
+    if (parent === cur) break;
     cur = parent;
   }
+  // 지나온 아래 디렉토리에는 node_modules/<name>이 없어서 위에서 찾은 결과와 같다
+  for (const d of visited) nodeModuleCache.set(`${name}\0${d}`, found);
+  return found ?? undefined;
 }
 
 function followLink(p: string): string | undefined {
@@ -230,8 +295,11 @@ function followLink(p: string): string | undefined {
   return undefined;
 }
 
-// ─── tsconfig paths ───────────────────────────────────────────────
-
+/**
+ * 가장 가까운 tsconfig.json부터 위로 올라가며 별칭 설정을 찾는다.
+ * paths 키가 extends 체인 어디에도 없을 때만 더 올라간다. `paths: {}`로 껐으면 거기서 별칭 없음으로 멈춘다.
+ * clearAliasCache에 root를 줬으면 그 디렉토리 위로는 올라가지 않는다.
+ */
 function findTsconfig(dir: string): PathsConfig | null {
   const visited: string[] = [];
   let cur = dir;
@@ -245,27 +313,51 @@ function findTsconfig(dir: string): PathsConfig | null {
     visited.push(cur);
     const configPath = join(cur, 'tsconfig.json');
     if (isFile(configPath)) {
-      found = toPathsConfig(loadTsconfig(configPath, 0));
-      break;
+      const decided = toPathsConfig(loadTsconfig(configPath, 0, new Set()));
+      if (decided !== undefined) {
+        found = decided;
+        break;
+      }
     }
     const parent = dirname(cur);
-    if (parent === cur) break;
+    if (parent === cur || cur === repoRoot) break;
     cur = parent;
   }
   for (const d of visited) tsconfigCache.set(d, found);
   return found;
 }
 
-function toPathsConfig(layer: TsconfigLayer): PathsConfig | null {
-  if (!layer.paths || Object.keys(layer.paths.map).length === 0) return null;
-  return { baseDir: layer.baseUrl ?? layer.paths.dir, paths: layer.paths.map };
+/** undefined는 이 설정이 별칭을 정하지 않았다는 뜻이라 상위 설정을 더 본다 */
+function toPathsConfig(layer: TsconfigLayer): PathsConfig | null | undefined {
+  if (layer.paths) {
+    if (Object.keys(layer.paths.map).length === 0) return null;
+    return { baseDir: layer.baseUrl ?? layer.paths.dir, paths: layer.paths.map };
+  }
+  // paths 없이 baseUrl만 있으면 TS는 비상대 import를 baseUrl 기준으로 푼다
+  if (layer.baseUrl) return { baseDir: layer.baseUrl, paths: { '*': ['*'] } };
+  for (const ref of layer.references ?? []) {
+    const decided = toPathsConfig(loadTsconfig(ref, 0, new Set()));
+    if (decided) return decided;
+  }
+  return undefined;
 }
 
-/** extends를 따라 paths와 baseUrl을 모은다. 자식 설정이 부모 값을 덮는다 */
-function loadTsconfig(configPath: string, depth: number): TsconfigLayer {
-  if (depth > 8) return {};
+/**
+ * extends를 따라 paths와 baseUrl을 모은다. 뒤 항목과 자식 설정이 앞의 값을 덮는다.
+ * 같은 파일은 한 번만 읽는다. 지금 내려가는 조상 경로(stack)에 다시 나오면 순환이라 건너뛴다.
+ */
+function loadTsconfig(configPath: string, depth: number, stack: Set<string>): TsconfigLayer {
+  const cached = layerCache.get(configPath);
+  if (cached) return cached;
+  if (depth > MAX_EXTENDS_DEPTH || stack.has(configPath)) return {};
+  if (++configLoads > MAX_CONFIG_LOADS) return {};
   const { config } = ts.readConfigFile(configPath, ts.sys.readFile) as {
-    config?: { extends?: unknown; compilerOptions?: { paths?: unknown; baseUrl?: unknown } };
+    config?: {
+      extends?: unknown;
+      files?: unknown;
+      references?: unknown;
+      compilerOptions?: { paths?: unknown; baseUrl?: unknown };
+    };
   };
   if (!config) return {};
   const dir = dirname(configPath);
@@ -276,22 +368,53 @@ function loadTsconfig(configPath: string, depth: number): TsconfigLayer {
       : Array.isArray(config.extends)
         ? config.extends
         : [];
+  stack.add(configPath);
   for (const ext of parents) {
     if (typeof ext !== 'string') continue;
     const parentPath = resolveExtends(ext, dir);
-    if (!parentPath) continue;
-    const parent = loadTsconfig(parentPath, depth + 1);
+    if (!parentPath) {
+      logger.warn('code_graph.tsconfig_extends_unresolved', {
+        module: 'code-graph/typescript-alias',
+        config: configPath,
+        extends: ext,
+      });
+      continue;
+    }
+    const parent = loadTsconfig(parentPath, depth + 1, stack);
     if (parent.paths) merged.paths = parent.paths;
     if (parent.baseUrl) merged.baseUrl = parent.baseUrl;
   }
+  stack.delete(configPath);
   const opts = config.compilerOptions ?? {};
   if (typeof opts.baseUrl === 'string') merged.baseUrl = resolve(dir, opts.baseUrl);
-  if (opts.paths && typeof opts.paths === 'object') {
-    merged.paths = { map: opts.paths as Record<string, string[]>, dir };
+  if (opts.paths && typeof opts.paths === 'object' && !Array.isArray(opts.paths)) {
+    merged.paths = { map: opts.paths as Record<string, unknown>, dir };
   }
+  if (Array.isArray(config.files) && config.files.length === 0) {
+    merged.references = readReferences(config.references, dir);
+  }
+  layerCache.set(configPath, merged);
   return merged;
 }
 
+function readReferences(refs: unknown, dir: string): string[] {
+  if (!Array.isArray(refs)) return [];
+  const out: string[] = [];
+  for (const ref of refs) {
+    const p: unknown =
+      ref && typeof ref === 'object' ? (ref as { path?: unknown }).path : undefined;
+    if (typeof p !== 'string') continue;
+    const abs = resolve(dir, p);
+    const file = abs.endsWith('.json') ? abs : join(abs, 'tsconfig.json');
+    if (isFile(file)) out.push(file);
+  }
+  return out;
+}
+
+/**
+ * extends 값을 설정 파일 경로로 푼다. 상대 경로와 절대 경로는 그대로 쓴다. 패키지 이름은 node_modules에서
+ * `<pkg>/tsconfig.json`이나 적힌 하위 경로만 찾는다. 패키지의 exports와 package.json `tsconfig` 필드는 보지 않는다.
+ */
 function resolveExtends(ext: string, dir: string): string | undefined {
   if (ext.startsWith('.') || isAbsolute(ext)) {
     const p = resolve(dir, ext);
@@ -315,7 +438,9 @@ function resolveViaPaths(specifier: string, dir: string): string | undefined {
   if (!config) return undefined;
   const hit = pickKey(Object.keys(config.paths), specifier);
   if (!hit) return undefined;
-  for (const target of config.paths[hit.key] ?? []) {
+  const targets = config.paths[hit.key];
+  if (!Array.isArray(targets)) return undefined;
+  for (const target of targets) {
     if (typeof target !== 'string') continue;
     const found = probe(resolve(config.baseDir, target.replaceAll('*', hit.matched)));
     if (found) return found;
