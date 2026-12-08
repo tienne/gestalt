@@ -13,12 +13,13 @@ import {
 } from './freshness.js';
 import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
+import { computeHotSpots, type HotSpotOptions, type HotSpotReport } from './hot-spots.js';
 import { getPluginForFile } from './plugins/index.js';
 import { clearAliasCache } from './plugins/typescript-alias.js';
 import { classifyRepoFiles, type FileClassificationStats } from './file-classification.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
 import type { CoChangeQueryOptions } from './cochange.js';
-import { NodeKind } from './types.js';
+import { EdgeKind, NodeKind } from './types.js';
 import { logger } from '#core/core/logger.js';
 import type {
   BuildMode,
@@ -764,6 +765,16 @@ export class CodeGraphEngine {
     return store.getStats(dbPath);
   }
 
+  /** 그래프의 노드와 엣지로 hot spot을 판정한다. 문장의 경로는 repoRoot 기준 상대 경로다 */
+  hotSpots(repoRoot: string, opts: Omit<HotSpotOptions, 'repoRoot'> = {}): HotSpotReport {
+    const store = this.getStore(repoRoot);
+    return computeHotSpots(
+      store.getNodesByKind(NodeKind.File),
+      store.getEdgesByKind(EdgeKind.IMPORTS_FROM),
+      { ...opts, repoRoot },
+    );
+  }
+
   /**
    * Checks if a code-graph.db exists for the given repo root.
    */
@@ -995,6 +1006,11 @@ export class CodeGraphEngine {
       // Not a git repo or no changes — return empty
       return [];
     }
+  }
+
+  /** 그래프에 노드가 있는 파일 수. stats()는 노드와 엣지 수, DB 크기까지 읽어서 파일 수만 필요하면 이쪽을 쓴다 */
+  fileCount(repoRoot: string): number {
+    return this.getStore(repoRoot).countFiles();
   }
 }
 

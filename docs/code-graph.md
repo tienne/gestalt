@@ -21,6 +21,7 @@
 | `co_change` | git 이력에서 함께 바뀐 파일 조회 |
 | `stats` | 그래프 통계 조회 |
 | `skeleton` | 파일 하나의 시그니처와 줄 번호 조회 |
+| `hot_spots` | 허브, 큰 파일, 순환 import, 테스트 없는 파일을 측정값으로 판정 |
 | `db_exists` | DB 존재 여부 확인 |
 
 `build`와 `db_exists`를 뺀 나머지는 질의 액션이다. 질의 액션은 답하기 전에 그래프를 작업 트리에 맞추고 응답에 `freshness`를 싣는다 — [질의 시점 최신화](#질의-시점-최신화)를 본다.
@@ -200,9 +201,29 @@ ges_code_graph({
 | `depthExhausted` | `maxDepth`에 걸려 탐색이 멈췄고 갈 곳이 남아 있었다 |
 | `unexploredNodes` | 그때 다음 홉에서 기다리던 노드 수 |
 | `riskScore` | 위험도 0~1. `depthExhausted`면 하한이다 |
+| `ring` | 파급 링 그림에 붙는 값. 아래 [파급 링](#파급-링)을 본다. `blast_radius`에만 있다 |
 | `freshness` | 질의 전 최신화 결과. [`freshness` 필드](#freshness-필드)를 본다 |
 
 `rankedFiles`의 `origin`은 세 값이다. `both`는 import와 이력 양쪽에 걸린 파일이고 가장 먼저 읽어야 할 파일이다. `history`는 이력에만 걸려 import 그래프가 원리상 못 보는 파일이다. `import`는 import 신호만 있는 파일이다.
+
+#### 파급 링
+
+`ring`은 결과를 동심원 링으로 그릴 때 쓰는 개수다. 가운데가 바뀐 파일이고 링 세 개가 안쪽부터 직접 사용처(`hopDistance` 1), 두 단계 건너 파일(`hopDistance` 2), 세 단계 이상 건너 파일(`hopDistance` 3 이상)이다. 기본 `maxDepth` 2에서는 바깥 링이 빈다. 그림의 라벨도 이 말을 쓴다. 값은 전부 같은 응답의 blast-radius 결과에서 센다. 파일 목록은 응답의 `impactedFiles`에 이미 있어 `ring`에는 개수만 싣는다.
+
+| 필드 | 설명 |
+|----|----|
+| `changedCount` | 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다 |
+| `impactedCount` | `impactedFiles` 길이. 바뀐 파일도 들어 있다 |
+| `totalCount` | 그래프에 노드가 있는 파일 수(`stats`의 `totalFiles`와 같은 값) |
+| `ratio` | `impactedCount / totalCount`. 0~1이고 전체가 0이면 0이다 |
+| `directCount` | 직접 사용처 수. 바뀐 파일을 바로 쓰는 파일이다 |
+| `twoHopCount` | 두 단계 건너 파일 수. 직접 사용처를 쓰는 파일이다 |
+| `fartherCount` | `maxDepth`를 3 이상으로 줬을 때 세 단계 이상 건너 걸린 파일 수 |
+| `depthExhausted` | 결과의 같은 필드. 켜지면 위 개수가 모두 하한이다 |
+
+파일 하나는 가장 가까운 단계 하나에만 센다. 그래서 `changedCount`에 `directCount`, `twoHopCount`, `fartherCount`를 더하면 `impactedCount`와 같다. `diff_radius`에는 `ring`이 없다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않았다.
+
+그림은 `#code-graph/graph-viz/blast-ring.js`의 `renderBlastRingSvg(summarizeBlastRing(result, totalFiles))`가 그린다. 혼자 서는 SVG 문자열이라 다른 화면에 그대로 넣을 수 있다. 색은 `--gestalt-color-*` 변수로 쓰고 기본 테마 값을 대체값으로 단다. 그래서 화면에 넣으면 그 화면 테마를 따르고 파일 하나로 열어도 색이 빠지지 않는다. 영향 파일 수와 비율, 링마다 파일 수는 글자로 적는다. 개수는 전부 `data-changed`, `data-impacted`, `data-total`, `data-ratio`, `data-direct`, `data-two-hop`, `data-farther`, `data-depth-exhausted` 속성으로도 싣는다. 점은 링마다 상한(24, 40, 56개)까지만 찍고 숫자는 전부를 말한다.
 
 ---
 
@@ -446,6 +467,76 @@ L144-157 export async function acquireLock(path: string, opts: LockOptions & { t
 
 ---
 
+### `hot_spots`
+
+그래프의 노드와 엣지만으로 손볼 곳 네 가지를 판정하고 사실 문장을 만든다. LLM을 부르지 않는다. 정렬 기준 끝에 경로를 둬서 같은 그래프면 결과와 문장이 글자 하나까지 같다.
+
+| 판정 | 기준 |
+|----|----|
+| 허브 | 테스트가 아닌 파일 5개 이상이 import하는 코드 파일 중 많은 순 상위 10개. 테스트 파일이 import한 것은 안 센다 |
+| 큰 파일 | 800줄 이상인 코드 파일 중 긴 순 상위 10개. 줄 수는 디스크에서 읽고 800줄이 될 수 없을 만큼 작은 파일은 읽지 않는다. 줄 수를 못 읽은 파일은 판정에서 빼고 `counts.unreadableFileCount`로 센다 |
+| 순환 import | 값 import 엣지로 닫히는 고리. 서로 오가며 import하는 파일 묶음 하나를 고리 하나로 센다. 자기 자신을 import하는 파일도 고리 하나지만 더 큰 고리에 이미 들어 있으면 따로 안 센다. 목록은 파일이 많은 고리부터 상위 10개다 |
+| 테스트 없음 | 다른 파일이 import하는데 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일. 아무도 import하지 않는 파일(진입점 같은)은 안 센다. 목록은 import하는 파일이 많은 순 상위 10개고 수가 같으면 경로순이다 |
+
+기준은 절대값과 상위 N이고 파일 수 대비 비율은 안 쓴다. 비율로 잡으면 파일이 많은 레포일수록 기준이 올라가 허브가 하나도 안 잡힌다.
+
+목록은 상위 N개로 자르지만 `counts`의 `hubCount`, `largeFileCount`, `cycleCount`, `untestedCount`는 판정된 전체 수다. 테스트 파일이 0개면 `untested` 목록은 늘 비고 `untestedCount`만 센다. 잘렸으면 문장에 "목록에는 … k개만 실었다"가 붙는다. 순환 고리 하나의 `files`에는 묶인 파일이 전부 들어 있고 문장에는 앞 5개만 적고 "외 K개"를 붙인다.
+
+import type과 `import { type X }`만 가져오는 엣지(`typeOnly`)는 순환으로 세지 않는다. 런타임에는 없는 의존이라서다. 비교할 수 있게 import type까지 넣어 센 값도 `counts.cycleCountIncludingTypeOnly`에 싣는다. 이 액션을 넣을 때 이 레포에서 세 보니 값 import 고리가 0개, import type까지 넣으면 12개였다.
+
+#### Parameters
+
+| Parameter | Type | Required | Default | Description |
+| ---------- | --------- | :------: | ------- | --------------------------------------- |
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `refresh` | `boolean` | N | `true` | 답하기 전에 그래프를 작업 트리에 맞출지 |
+
+#### Example
+
+```javascript
+ges_code_graph({ action: 'hot_spots', repoRoot: '/path/to/repo' });
+```
+
+```json
+{
+  "hubs": [
+    {
+      "kind": "hub",
+      "filePath": "/path/to/repo/src/core/types.ts",
+      "files": ["/path/to/repo/src/core/types.ts"],
+      "value": 96,
+      "sentence": "src/core/types.ts: 테스트가 아닌 파일 96개가 이 파일을 import한다."
+    }
+  ],
+  "largeFiles": [],
+  "cycles": [],
+  "untested": [],
+  "counts": {
+    "codeFileCount": 776,
+    "testFileCount": 602,
+    "hubCount": 23,
+    "largeFileCount": 14,
+    "unreadableFileCount": 0,
+    "cycleCount": 0,
+    "cycleCountIncludingTypeOnly": 12,
+    "untestedCount": 41
+  },
+  "sentences": [
+    "허브 파일 23개: 테스트가 아닌 파일 5개 이상이 import하는 파일이다. 목록에는 많은 순으로 10개만 실었다. 가장 많은 파일은 96개가 import한다.",
+    "큰 파일 14개: 800줄 이상인 코드 파일이다. 목록에는 긴 순으로 10개만 실었다. 가장 긴 파일은 3350줄이다.",
+    "순환 import 0개: 값 import로 닫히는 고리만 셌다. import type까지 넣으면 12개다.",
+    "테스트 없음 41개: 다른 파일이 import하는 코드 파일인데 직접 import하는 테스트가 없다. 목록에는 import하는 파일이 많은 순으로 10개만 실었다."
+  ],
+  "freshness": { "status": "fresh", "checkedFiles": 1378, "durationMs": 40 }
+}
+```
+
+`sentences`는 허브, 큰 파일, 순환, 테스트 없음 순서로 늘 네 줄이다. 판정된 파일이 없으면 "없음" 문장이 그 자리에 온다. 테스트 파일이 그래프에 하나도 없으면 `untested`는 비고 문장이 그 사실을 말한다. 그래프가 없으면 다른 질의 액션처럼 `freshness`가 `{ "status": "skipped", "reason": "no_graph" }`이고([`freshness` 필드](#freshness-필드)) 목록은 빈다.
+
+코드에서는 `codeGraphEngine.hotSpots(repoRoot)`나 `computeHotSpots(nodes, edges, opts)`를 부른다. 순환만 필요하면 `findImportCycles(edges)`를 쓴다. 셋 다 `#code-graph/code-graph/index.js`에서 export한다.
+
+---
+
 ### `db_exists`
 
 코드 그래프 DB가 존재하는지 확인한다. `build` 전에 호출해 증분 갱신 여부를 판단할 때 사용한다.
@@ -470,7 +561,7 @@ ges_code_graph({ action: "db_exists", repoRoot: "/path/to/repo" })
 
 ## 질의 시점 최신화
 
-질의 액션(`blast_radius`, `diff_radius`, `query`, `co_change`, `stats`, `skeleton`)은 답하기 전에 그래프를 작업 트리에 맞춘다. 커밋 안 한 변경도 반영된다. 예전에는 post-commit 훅이 돌 때만 갱신돼서 커밋 사이에 고친 파일은 그래프에 없었다. 그 상태로 `diff_radius`를 부르면 방금 추가한 import가 영향 범위에서 빠졌다.
+질의 액션(`blast_radius`, `diff_radius`, `query`, `co_change`, `stats`, `skeleton`, `hot_spots`)은 답하기 전에 그래프를 작업 트리에 맞춘다. 커밋 안 한 변경도 반영된다. 예전에는 post-commit 훅이 돌 때만 갱신돼서 커밋 사이에 고친 파일은 그래프에 없었다. 그 상태로 `diff_radius`를 부르면 방금 추가한 import가 영향 범위에서 빠졌다.
 
 `build`와 `db_exists`는 그대로다. 그래프 DB가 아직 없으면 질의가 처음부터 빌드하지 않는다. 그때는 `freshness.status`가 `skipped`로 오고 먼저 `build`를 불러야 한다.
 

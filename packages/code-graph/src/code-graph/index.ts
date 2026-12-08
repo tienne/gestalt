@@ -61,3 +61,24 @@ export type {
   FileClassificationStats,
   RepoClassification,
 } from './file-classification.js';
+export { findImportCycles, compareImportCycles } from './cycles.js';
+export { comparePaths, fileImportEdges } from './file-imports.js';
+export type { FileImportEdge } from './file-imports.js';
+export type { ImportCycle, ImportCycleReport, FindImportCyclesOptions } from './cycles.js';
+export {
+  computeHotSpots,
+  repoRelativePath,
+  HUB_LIMIT,
+  HUB_MIN_FAN_IN,
+  LARGE_FILE_LINES,
+  HOT_SPOT_LIST_LIMIT,
+} from './hot-spots.js';
+export type {
+  HotSpot,
+  HotSpotKind,
+  HotSpotCounts,
+  HotSpotReport,
+  HotSpotOptions,
+} from './hot-spots.js';
+export { summarizeBlastRing } from './blast-radius.js';
+export type { BlastRingSummary } from './blast-radius.js';

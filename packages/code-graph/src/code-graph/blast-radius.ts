@@ -1,3 +1,4 @@
+import { comparePaths } from './file-imports.js';
 import { MAX_MATCHED_ROWS, type CodeGraphStore } from './storage.js';
 import type {
   BlastRadiusResult,
@@ -330,4 +331,58 @@ function buildSummary(
     `still unexplored, so the impact list and risk are lower bounds, not totals. ` +
     `Re-run with a higher maxDepth to see the rest.${history}`
   );
+}
+
+/** blast-radius 결과를 동심원 링으로 그릴 때 쓰는 값. 전부 BlastRadiusResult에서 그대로 센다 */
+export interface BlastRingSummary {
+  /** 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다. 링 가운데 */
+  changedCount: number;
+  /** impactedFiles 길이. 바뀐 파일도 들어 있다 */
+  impactedCount: number;
+  /** 그래프의 전체 파일 수 */
+  totalCount: number;
+  /** impactedCount / totalCount. 0~1, 전체 파일이 0이면 0 */
+  ratio: number;
+  /** 직접 사용처. 바뀐 파일을 바로 쓰는 파일(hopDistance 1) */
+  directFiles: string[];
+  /** 두 단계 건너 파일. 직접 사용처를 쓰는 파일(hopDistance 2) */
+  twoHopFiles: string[];
+  /** 세 단계 이상 건너 파일(hopDistance 3 이상). maxDepth를 3 이상으로 돌렸을 때만 찬다 */
+  fartherFiles: string[];
+  /** 탐색이 maxDepth에서 끊겼다. true면 위 개수가 모두 하한이다 */
+  depthExhausted: boolean;
+}
+
+/**
+ * blast-radius 결과를 링 그림의 값으로 줄인다. 파일마다 가장 가까운 단계 하나에만 센다.
+ * 파일 목록은 경로순이다.
+ */
+export function summarizeBlastRing(
+  result: BlastRadiusResult,
+  totalFiles: number,
+): BlastRingSummary {
+  const changed = new Set(result.changedFiles);
+  const hopByFile = new Map<string, number>();
+  for (const node of result.impactedNodes) {
+    if (changed.has(node.filePath)) continue;
+    const prev = hopByFile.get(node.filePath);
+    if (prev === undefined || node.hopDistance < prev)
+      hopByFile.set(node.filePath, node.hopDistance);
+  }
+  const byHop = (match: (hop: number) => boolean): string[] =>
+    [...hopByFile.entries()]
+      .filter(([, hop]) => match(hop))
+      .map(([filePath]) => filePath)
+      .sort(comparePaths);
+
+  return {
+    changedCount: changed.size,
+    impactedCount: result.impactedFiles.length,
+    totalCount: totalFiles,
+    ratio: totalFiles > 0 ? Math.min(1, result.impactedFiles.length / totalFiles) : 0,
+    directFiles: byHop((hop) => hop <= 1),
+    twoHopFiles: byHop((hop) => hop === 2),
+    fartherFiles: byHop((hop) => hop > 2),
+    depthExhausted: result.depthExhausted,
+  };
 }
