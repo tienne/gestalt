@@ -9,3 +9,6 @@ export * from './drilldown.js';
 export * from './merge.js';
 export * from './flow-layout.js';
 export * from './commit-policy.js';
+export * from './tour.js';
+export * from './tour-sketch.js';
+export * from './tour-renderer.js';

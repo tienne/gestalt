@@ -7,7 +7,10 @@ import type { ScannedDoc } from './doc-scan.js';
 import type { LayerJudgement } from './layer-evidence.js';
 import type { EvidencedLayer } from './stack-catalog.js';
 import type { StackEvidence } from './stack-match.js';
-import type { TourSketch } from './tour-sketch.js';
+import { STACK_CATALOG_BY_ID } from './stack-catalog.js';
+import type { TourSketch, TourSketchNode } from './tour-sketch.js';
+import type { ArchitectureEdge, ArchitectureIr, ArchitectureNode, Evidence } from './types.js';
+import type { RenderClass } from './packs/types.js';
 
 export const TOUR_SCHEMA_VERSION = 1;
 
@@ -189,7 +192,12 @@ export function applyTourDescriptions(
       });
       return;
     }
-    let id = (sc.id ?? '').replace(/[^\w-]/g, '') || `scenario-${i + 1}`;
+    // 시나리오 id는 순서도 투영 id가 되므로 투영 id 규칙(소문자, 숫자, 하이픈)에 맞춘다
+    let id =
+      (sc.id ?? '')
+        .toLowerCase()
+        .replace(/[^a-z0-9-]/g, '')
+        .replace(/^-+/, '') || `scenario-${i + 1}`;
     while (usedIds.has(id)) id = `${id}-${i + 1}`;
     usedIds.add(id);
     const question = clean(sc.question);
@@ -249,3 +257,110 @@ export function markChangedStops(data: TourData, changedPaths: readonly string[]
 
 /** 레이어 이름. 투어 개요와 구조 섹션에 쓴다 */
 export const TOUR_LAYER_NAMES: Record<EvidencedLayer, string> = { ui: '화면', server: '서버' };
+
+/** 투어 IR의 레포 id. 근거 위치가 `tour:<경로>:<줄>` 꼴이 된다 */
+export const TOUR_IR_REPO = TOUR_REPO;
+const SCENARIO_QUESTION = '이 시나리오에서 무엇이 어떤 순서로 지나가나요?';
+
+function renderClassOf(n: TourSketchNode): RenderClass {
+  if (n.kind === 'person') return 'actor';
+  if (n.kind === 'tool')
+    return STACK_CATALOG_BY_ID.get(n.tool ?? '')?.category === 'db' ? 'store' : 'external';
+  if (n.layer === 'ui') return 'client';
+  if (n.layer === 'server') return 'gateway';
+  return 'service';
+}
+
+/**
+ * 구조 그림과 시나리오를 아키텍처 IR로 옮긴다. 시나리오마다 순서도 투영 하나를 두어
+ * 아키텍처 드릴다운 HTML의 walk 모드를 그대로 돌릴 수 있게 한다.
+ * 상자 근거는 그 상자에 실은 파일이고 파일이 없는 사람과 외부 도구 상자는 매니페스트를 근거로 든다
+ */
+export function tourArchitectureIr(data: TourData): ArchitectureIr {
+  const code = (path: string, line = 1): Evidence => ({
+    type: 'code',
+    location: `${TOUR_REPO}:${path}:${line}`,
+    visibility: 'public',
+  });
+  const toolSource = new Map(
+    data.tools.map((t) => [t.toolId, t.evidence.find((e) => e.dev !== true)?.source]),
+  );
+  const byId = new Map(data.sketch.nodes.map((n) => [n.id, n]));
+  const evidenceOf = (n: TourSketchNode): Evidence[] => {
+    if (n.files.length > 0) return n.files.map((f) => code(f));
+    if (n.kind === 'person') {
+      // 근거 없는 상자는 그림에서 빠진다. 사람 상자는 처음 잇는 상자의 근거를 빌려 따라가기 첫 단계를 남긴다
+      const first = byId.get(data.sketch.edges.find((e) => e.from === n.id)?.to ?? '');
+      return first !== undefined && first.kind !== 'person' ? evidenceOf(first).slice(0, 1) : [];
+    }
+    const src = n.tool !== undefined ? toolSource.get(n.tool) : undefined;
+    return src !== undefined ? [code(src)] : [];
+  };
+  const nodes: ArchitectureNode[] = data.sketch.nodes.map((n) => ({
+    id: n.id,
+    kind: 'component',
+    label: n.label,
+    displayName: n.displayName,
+    repo: TOUR_REPO,
+    evidence: evidenceOf(n),
+    renderClass: renderClassOf(n),
+    displayKind: n.label,
+    ...(n.description !== undefined ? { description: n.description } : { description: n.does }),
+  }));
+  const edgeId = (from: string, to: string): string => `e:${from}>${to}`;
+  const edges: ArchitectureEdge[] = data.sketch.edges.map((e) => {
+    // 선의 근거는 받는 쪽 상자의 근거다. 없으면 보내는 쪽 근거를 쓴다
+    const to = byId.get(e.to);
+    const from = byId.get(e.from);
+    const evidence = [
+      ...(to !== undefined ? evidenceOf(to) : []),
+      ...(from !== undefined ? evidenceOf(from) : []),
+    ].slice(0, 1);
+    return {
+      id: edgeId(e.from, e.to),
+      from: e.from,
+      to: e.to,
+      kind: 'connects',
+      evidence,
+      lineStyle: evidence.length > 0 ? 'solid' : 'dashed',
+    };
+  });
+  const edgeIds = new Set(edges.map((e) => e.id));
+  const projections = data.scenarios.map((sc) => {
+    const participants = [...new Set(sc.steps.flatMap((s) => [s.from, s.to]))];
+    return {
+      id: sc.id,
+      shape: 'sequence' as const,
+      title: sc.title,
+      question: sc.question ?? SCENARIO_QUESTION,
+      participants,
+      messages: sc.steps.map((s, i) => {
+        const edge = edgeIds.has(edgeId(s.from, s.to)) ? edgeId(s.from, s.to) : undefined;
+        return {
+          id: `${sc.id}-m${i + 1}`,
+          from: s.from,
+          to: s.to,
+          label: s.label,
+          ...(edge !== undefined ? { edge } : {}),
+          evidence: [],
+          lineStyle: edge !== undefined ? ('solid' as const) : ('dashed' as const),
+        };
+      }),
+    };
+  });
+  return {
+    schemaVersion: '1.0.0',
+    view: 'screen-chain',
+    packs: ['generic'],
+    repos: [{ id: TOUR_REPO, name: data.repoName, root: '.' }],
+    nodes,
+    edges,
+    unresolved: [],
+    sourcesUsed: [],
+    generatedAt: data.generatedAt,
+    summary:
+      data.overview ??
+      `${data.repoName}의 구조 그림이다. 시나리오를 고르면 상자 사이를 차례로 따라간다.`,
+    ...(projections.length > 0 ? { projections } : {}),
+  };
+}
