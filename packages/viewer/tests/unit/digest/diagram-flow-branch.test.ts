@@ -158,6 +158,12 @@ describe('흐름 도식의 조건 분기', () => {
   });
 
   describe('렌더', () => {
+    it('출처 달린 조건 단계도 hover와 키보드 포커스 표시가 육각형에 걸린다', () => {
+      const { html } = renderDigestHtml(withDiagram(order), sampleTranscript());
+      expect(html).toContain('.dg-svg .dg-cite:focus-visible :is(rect,polygon){');
+      expect(html).toContain('.dg-svg .dg-cite:hover :is(rect,polygon){');
+    });
+
     it('목록 보기는 조건 단계에 분기 하위 목록을 단다', () => {
       const { html } = renderDigestHtml(withDiagram(order), sampleTranscript());
       expect(html).toContain('dg-decision');

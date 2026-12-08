@@ -7,11 +7,11 @@ import {
   arrowLine,
   escapeXml,
   fitLabel,
-  linkAttrs,
   measure,
   nodeSvg,
   plainText,
   plainWidth,
+  secAttrs,
   textWidth,
   wrapSvg,
   type DiagramNode,
@@ -25,6 +25,9 @@ import {
  */
 
 const f = (n: number) => Math.round(n * 10) / 10;
+
+/** 부동소수 합의 잡음을 걷는다. 0.1+0.2가 0.30000000000000004로 글자에 나가지 않게 합을 내는 자리에만 씌운다 */
+export const cleanSum = (v: number): number => Number(v.toPrecision(15));
 
 /** 라벨 폭 상한을 종류마다 달리 쓴다. 상자가 여러 열로 늘어서는 그림은 svg.ts의 기본 폭이면 옆으로 너무 길어져서다 */
 const measureAt = (node: DiagramNode, maxPx: number): Measured => {
@@ -204,8 +207,7 @@ export function ganttSvg(
     const cy = cyOf(k);
     const fit = fitLabel(t.label, GANTT_LABEL_MAX);
     const note = ganttRange(periods, t);
-    const link = linkAttrs(t, opts, note);
-    const sec = link || ` role="img" aria-label="${escapeXml(`${t.label}, ${note}`)}"`;
+    const { link, attrs: sec } = secAttrs(t, opts, note);
     const cls = ['dg-node', 'dg-gtask', `dg-s${(k % SERIES_COUNT) + 1}`, link ? 'dg-cite' : ''];
     const x = barX(t.start);
     const w = Math.max(barEnd(t.end) - x, colW / 2);
@@ -280,12 +282,7 @@ export function fishboneSvg(
         const bx = boneX(y);
         const x = bx - FB_TICK - m.w;
         const tick = `<path d="M${f(x + m.w - PAD_X + 4)} ${f(y)}H${f(bx)}"/>`;
-        part.push(
-          nodeSvg(m, x, y, m.w, opts, 'dg-fitem', causes[i]!.title).replace(
-            /<\/g>$/,
-            `${tick}</g>`,
-          ),
-        );
+        part.push(nodeSvg(m, x, y, m.w, opts, 'dg-fitem', causes[i]!.title, { tail: tick }));
       });
       bones.push(part.join(''));
     }
@@ -325,7 +322,8 @@ export interface Box {
 export function squarify(values: number[], box: Box): Box[] {
   const out: Box[] = values.map(() => ({ x: box.x, y: box.y, w: 0, h: 0 }));
   const total = values.reduce((a, b) => a + b, 0);
-  if (total <= 0) return out;
+  // lint를 안 거친 입력에서 합이 넘치면 scale이 0이 되어 좌표가 NaN이 된다. 빈 칸으로 돌려준다
+  if (!Number.isFinite(total) || total <= 0) return out;
   const scale = (box.w * box.h) / total;
   const order = values.map((_, i) => i).sort((a, b) => values[b]! - values[a]!);
   let rest = { ...box };
@@ -376,10 +374,19 @@ export function squarify(values: number[], box: Box): Box[] {
 
 /** 묶음 값. value를 적었으면 그 값을, 안 적었으면 하위 값의 합을 쓴다 */
 export const treemapValue = (item: TreemapItem): number =>
-  item.value ?? (item.children ?? []).reduce((a, c) => a + c.value, 0);
+  item.value ?? cleanSum((item.children ?? []).reduce((a, c) => a + c.value, 0));
 
 /** 값은 적힌 숫자를 그대로 쓰고 단위만 붙인다. 비율을 계산해 새 숫자를 만들지 않는다 */
 export const treemapValueText = (v: number, unit = ''): string => `${v}${unit}`;
+
+/**
+ * 묶음 칸이 작아 못 그린 하위 항목을 읽을 글로 옮긴다. 하위 항목의 출처는 그림에서 누를 수 없게 되니
+ * 출처가 있는 항목은 "출처 있음"을 붙여 목록으로 보기에서 찾아가게 한다
+ */
+export const treemapHidden = (kids: TreemapLeaf[], unit = ''): string =>
+  `하위 ${kids.length}개: ${kids
+    .map((c) => `${c.label} ${treemapValueText(c.value, unit)}${c.cite ? '(출처 있음)' : ''}`)
+    .join(', ')}`;
 
 export const TREEMAP_W = 560;
 export const TREEMAP_H = 320;
@@ -402,10 +409,11 @@ export function treemapSvg(
   const parts: string[] = [];
   const outer = { x: MARGIN, y: MARGIN, w: TREEMAP_W, h: TREEMAP_H };
   const boxes = squarify(items.map(treemapValue), outer);
-  const node = (n: DiagramNode, v: number, b: Box, cls: string, head = false) => {
+  // hidden은 칸이 작아 못 그린 하위 항목 설명이다. 칸에 보이는 값 글자와 섞이지 않게 title과 aria에만 붙인다
+  const node = (n: DiagramNode, v: number, b: Box, cls: string, head = false, hidden = '') => {
     const note = treemapValueText(v, unit);
-    const link = linkAttrs(n, opts, note);
-    const sec = link || ` role="img" aria-label="${escapeXml(`${n.label}, ${note}`)}"`;
+    const spoken = hidden ? `${note}, ${hidden}` : note;
+    const { link, attrs: sec } = secAttrs(n, opts, spoken);
     const x = b.x + TM_GAP / 2;
     const y = b.y + TM_GAP / 2;
     const w = Math.max(0, b.w - TM_GAP);
@@ -433,15 +441,19 @@ export function treemapSvg(
       }
     }
     const all = ['dg-node', ...cls.split(' '), link ? 'dg-cite' : ''].filter(Boolean).join(' ');
-    return `<g class="${all}"${sec}><title>${escapeXml(`${n.label}, ${note}`)}</title><rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="3"/>${texts.join('')}</g>`;
+    return `<g class="${all}"${sec}><title>${escapeXml(`${n.label}, ${spoken}`)}</title><rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="3"/>${texts.join('')}</g>`;
   };
   items.forEach((it, k) => {
     const b = boxes[k]!;
     const s = `dg-s${(k % SERIES_COUNT) + 1}`;
     const kids = it.children ?? [];
     const inner = { x: b.x + 3, y: b.y + TM_HEAD, w: b.w - 6, h: b.h - TM_HEAD - 3 };
-    if (!kids.length || inner.w < TM_LABEL_MIN_W || inner.h < TM_LABEL_MIN_H) {
+    if (!kids.length) {
       parts.push(node(it, treemapValue(it), b, `dg-tcell ${s}`));
+      return;
+    }
+    if (inner.w < TM_LABEL_MIN_W || inner.h < TM_LABEL_MIN_H) {
+      parts.push(node(it, treemapValue(it), b, `dg-tcell ${s}`, false, treemapHidden(kids, unit)));
       return;
     }
     parts.push(node(it, treemapValue(it), b, `dg-tgroup ${s}`, true));
@@ -493,9 +505,11 @@ export function sankeyColumns(count: number, links: SankeyLink[]): number[] {
 export const sankeyNodeValue = (n: number, links: SankeyLink[]): number => {
   const sum = (pick: (l: SankeyLink) => boolean) =>
     links.filter(pick).reduce((a, l) => a + l.value, 0);
-  return Math.max(
-    sum((l) => l.to === n),
-    sum((l) => l.from === n),
+  return cleanSum(
+    Math.max(
+      sum((l) => l.to === n),
+      sum((l) => l.from === n),
+    ),
   );
 };
 
@@ -577,8 +591,7 @@ export function sankeySvg(
   const bars = nodes.map((n, i) => {
     const x = xOf(cols[i]!);
     const note = treemapValueText(value[i]!, unit);
-    const link = linkAttrs(n, opts, note);
-    const sec = link || ` role="img" aria-label="${escapeXml(`${n.label}, ${note}`)}"`;
+    const { link, attrs: sec } = secAttrs(n, opts, note);
     // 도착만 하는 노드는 띠를 안 내보내므로 계열색을 주지 않는다. 같은 색이면 출발 노드로 읽힌다
     const sink = !links.some((l) => l.from === i);
     const tone = sink ? 'dg-sink' : `dg-s${(i % SERIES_COUNT) + 1}`;

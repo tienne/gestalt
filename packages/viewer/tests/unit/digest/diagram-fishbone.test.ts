@@ -104,6 +104,12 @@ describe('피시본 도식', () => {
       expect(svg).toMatch(/aria-label="체험 기간 짧음, 0분 15초로 이동, 가격"/);
     });
 
+    it('세부 원인의 가지 선은 그 노드 g 안, 글자 뒤에 붙는다', () => {
+      const items = svg.match(/<g class="dg-node dg-fitem[^"]*"[^>]*>.*?<\/g>/g)!;
+      expect(items.length).toBeGreaterThan(0);
+      for (const g of items) expect(g).toMatch(/<\/text><path d="M[\d.]+ [\d.]+H[\d.]+"\/><\/g>$/);
+    });
+
     it('뼈마다 비스듬한 선을 하나씩 긋는다', () => {
       expect(svg.match(/<path d="M[\d.]+ [\d.]+L[\d.]+ [\d.]+"/g)!.length).toBeGreaterThanOrEqual(
         4,

@@ -1,4 +1,5 @@
 import { STEP_SEC } from './svg.js';
+import { SERIES_COUNT } from './svg-extended.js';
 
 /**
  * Video Digest 도식의 정지 상태 CSS. 요약 뷰어와 시각화 문서 사이트가 같이 쓴다.
@@ -61,7 +62,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.dg-svg .dg-lane-label text', 'fill:var(--muted);font-weight:590'],
   ['.dg-swimlane rect', 'stroke:var(--accent-fill)'],
   ...Array.from(
-    { length: 6 },
+    { length: SERIES_COUNT },
     (_, i) => [`.dg-svg .dg-s${i + 1}`, `--dg-c:var(--gestalt-color-series-${i + 1})`] as const,
   ),
   ['.dg-svg path.dg-grid', 'stroke:var(--line);stroke-width:1'],
@@ -79,7 +80,8 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ],
   ['.dg-svg .dg-tgroup rect', 'fill:none;stroke:var(--dg-c);stroke-width:1.5'],
   ['.dg-svg .dg-tgroup text', 'font-weight:590'],
-  ['.dg-svg .dg-tvalue', 'fill:var(--muted);font-size:12px'],
+  // 계열색이 섞인 칸 위라 --muted는 다크에서 대비가 모자랄 수 있다. 글자색은 본문과 같이 두고 글자 크기로 이름과 가른다
+  ['.dg-svg .dg-tvalue', 'fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums'],
   ['.dg-svg path.dg-ribbon', 'fill:var(--dg-c);fill-opacity:.35;stroke:none'],
   ['.dg-svg .dg-snode rect', 'fill:var(--dg-c);stroke:none'],
   ['.dg-svg .dg-snode.dg-sink rect', 'fill:var(--muted)'],

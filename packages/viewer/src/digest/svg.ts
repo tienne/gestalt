@@ -158,6 +158,16 @@ const ARROW_V = 22;
 /** 단계가 이보다 많으면 세로로 쌓는다. 가로로 늘어놓으면 좁은 화면에서 옆으로 한참 밀어야 해서다 */
 const FLOW_ROW_MAX = 4;
 
+/** nodeSvg 출력의 바꿀 자리. 정규식으로 출력을 고쳐 쓰면 nodeSvg 모양이 바뀔 때 조용히 안 맞게 되어 슬롯으로 받는다 */
+interface NodeSlot {
+  /** 기본 rect 대신 쓸 모양 */
+  shape?: string;
+  /** 글자 시작 x. 비우면 x + PAD_X */
+  textX?: number;
+  /** 글자 뒤, 닫는 g 앞에 붙일 조각(가지 선, 체크 표식) */
+  tail?: string;
+}
+
 function nodeSvg(
   m: Measured,
   x: number,
@@ -166,14 +176,29 @@ function nodeSvg(
   opts: SvgOptions,
   extra = '',
   note = '',
+  slot: NodeSlot = {},
 ): string {
-  const link = linkAttrs(m.node, opts, note);
+  const { link, attrs } = secAttrs(m.node, opts, note);
   const cls = ['dg-node', extra, link ? 'dg-cite' : ''].filter(Boolean).join(' ');
-  // 누르는 노드가 아니어도 상태는 소리로 알린다. 그림 전체가 img일 때 안쪽 aria-label은 무시되므로 호출한 쪽이 그림 aria에도 싣는다
-  const sec =
-    link || !note ? link : ` role="img" aria-label="${escapeXml(`${m.node.label}, ${note}`)}"`;
   const r = (n: number) => Math.round(n * 10) / 10;
-  return `<g class="${cls}"${sec}><title>${escapeXml(m.node.label)}</title><rect x="${r(x)}" y="${r(cy - BOX_H / 2)}" width="${w}" height="${BOX_H}" rx="6"/><text x="${r(x + PAD_X)}" y="${r(cy)}" dominant-baseline="central">${escapeXml(m.text)}</text></g>`;
+  const shape =
+    slot.shape ??
+    `<rect x="${r(x)}" y="${r(cy - BOX_H / 2)}" width="${w}" height="${BOX_H}" rx="6"/>`;
+  return `<g class="${cls}"${attrs}><title>${escapeXml(m.node.label)}</title>${shape}<text x="${r(slot.textX ?? x + PAD_X)}" y="${r(cy)}" dominant-baseline="central">${escapeXml(m.text)}</text>${slot.tail ?? ''}</g>`;
+}
+
+/**
+ * 노드 g에 붙일 접근성 속성. 출처가 있으면 링크로, 없으면 note를 붙인 img로 읽힌다. note가 비면 아무것도 안 단다.
+ * 누르는 노드가 아니어도 상태는 소리로 알린다. 그림 전체가 img일 때 안쪽 aria-label은 무시되므로 호출한 쪽이 그림 aria에도 싣는다
+ */
+function secAttrs(
+  node: { label: string; cite?: Cite },
+  opts: SvgOptions,
+  note: string,
+): { link: string; attrs: string } {
+  const link = linkAttrs(node, opts, note);
+  if (link || !note) return { link, attrs: link };
+  return { link, attrs: ` role="img" aria-label="${escapeXml(`${node.label}, ${note}`)}"` };
 }
 
 // 노드는 a가 아니라서 키보드와 스크린리더가 링크로 읽게 역할과 탭 순서를 직접 단다.
@@ -292,9 +317,10 @@ function decisionSvg(m: Measured, x: number, cy: number, w: number, opts: SvgOpt
   ]
     .map(([px, py]) => `${r(px!)},${r(py!)}`)
     .join(' ');
-  return nodeSvg(m, x + DECISION_TIP, cy, w - DECISION_TIP * 2, opts, 'dg-decision', DECISION_NOTE)
-    .replace(/<rect [^>]*\/>/, `<polygon points="${pts}"/>`)
-    .replace(/<text x="[^"]*"/, `<text x="${r(x + DECISION_TIP + PAD_X)}"`);
+  return nodeSvg(m, x, cy, w, opts, 'dg-decision', DECISION_NOTE, {
+    shape: `<polygon points="${pts}"/>`,
+    textX: x + DECISION_TIP + PAD_X,
+  });
 }
 
 /**
@@ -908,7 +934,7 @@ export function pickGridSvg(
     if (!cells[i]!.picked) return nodeSvg(m, x, cy, cw, opts, 'dg-dim');
     const kx = x + cw - PICK_CHECK_W + 2;
     const check = `<path class="dg-check" d="M${f(kx)} ${f(cy)}L${f(kx + 4)} ${f(cy + 4)}L${f(kx + 11)} ${f(cy - 4)}" aria-hidden="true"/>`;
-    return nodeSvg(m, x, cy, cw, opts, 'dg-picked', PICK_LABEL).replace(/<\/g>$/, `${check}</g>`);
+    return nodeSvg(m, x, cy, cw, opts, 'dg-picked', PICK_LABEL, { tail: check });
   });
   const gridW = cols * cw + (cols - 1) * PICK_GAP_X;
   const gridH = rows * BOX_H + (rows - 1) * PICK_GAP_Y;
@@ -924,12 +950,8 @@ export function pickGridSvg(
 export {
   ARROW,
   BOX_H,
-  FONT,
-  LABEL_MAX,
   MARGIN,
   PAD_X,
-  ROOT_FONT,
-  ROW,
   arrowHead,
   arrowLine,
   linkAttrs,
@@ -937,6 +959,7 @@ export {
   nodeSvg,
   plainText,
   plainWidth,
+  secAttrs,
   wrapSvg,
 };
 export type { Measured };
