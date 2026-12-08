@@ -176,7 +176,8 @@ export const diagramSchema = z.discriminatedUnion('kind', [
   }),
   /**
    * 값 크기를 면적으로 보인다. 하위 항목(children)이 없는 묶음은 value가 있어야 하고 있으면 value를 빼도 하위 합을 쓴다.
-   * value는 원문 숫자를 그대로 옮기고 렌더러는 비율을 계산해 새 숫자를 만들지 않는다. 하위 항목 수는 lint가 DIAGRAM_SIZE로 본다
+   * value는 원문 숫자를 그대로 옮기고 렌더러는 비율을 계산해 새 숫자를 만들지 않는다. 하위 항목 수는 lint가 DIAGRAM_SIZE로 본다.
+   * 1e400 같은 Infinity는 스키마가 막고 유한한 값끼리 더해 넘치는 합은 lint가 DIAGRAM_VALUE_OVERFLOW로 막는다
    */
   z.object({
     kind: z.literal('treemap'),
@@ -185,9 +186,9 @@ export const diagramSchema = z.discriminatedUnion('kind', [
     items: z
       .array(
         diagramNodeSchema.extend({
-          value: z.number().positive().optional(),
+          value: z.number().positive().finite().optional(),
           children: z
-            .array(diagramNodeSchema.extend({ value: z.number().positive() }))
+            .array(diagramNodeSchema.extend({ value: z.number().positive().finite() }))
             .max(8)
             .optional(),
         }),
@@ -197,7 +198,7 @@ export const diagramSchema = z.discriminatedUnion('kind', [
   }),
   /**
    * links의 from과 to는 nodes 자리 번호이고 value는 흐름 양이다. 띠 두께가 value에 비례한다.
-   * 없는 노드와 순환은 lint가 DIAGRAM_SANKEY_NODE, DIAGRAM_SANKEY_CYCLE로 막는다
+   * 없는 노드와 순환은 lint가 DIAGRAM_SANKEY_NODE, DIAGRAM_SANKEY_CYCLE로 막는다. 링크에는 cite가 없고 출처는 노드에 단다
    */
   z.object({
     kind: z.literal('sankey'),
@@ -209,7 +210,7 @@ export const diagramSchema = z.discriminatedUnion('kind', [
         z.object({
           from: z.number().int().min(0).max(11),
           to: z.number().int().min(0).max(11),
-          value: z.number().positive(),
+          value: z.number().positive().finite(),
         }),
       )
       .min(1)

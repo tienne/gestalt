@@ -10,7 +10,7 @@ import { citeTranscript, type SlideContext } from './slides.js';
 import type { DigestIssue } from './lint.js';
 import { boldPattern, keywordPattern, type Cite, type Diagram, type Transcript } from './schema.js';
 import { statValueFits } from './svg.js';
-import { sankeyColumns } from './svg-extended.js';
+import { cleanSum, sankeyColumns } from './svg-extended.js';
 import type { DigestTemplate } from './templates.js';
 
 /**
@@ -515,7 +515,7 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
   }
 }
 
-/** 생키 열 수 상한. 열이 이보다 많으면 띠가 길게 늘어져 어느 노드에서 왔는지 안 읽힌다 */
+/** 생키에 쓸 수 있는 열 수. 열이 이보다 많으면 띠가 길게 늘어져 어느 노드에서 왔는지 안 읽힌다 */
 export const DIAGRAM_SANKEY_MAX_COLUMNS = 4;
 
 function checkSankey(
@@ -527,20 +527,30 @@ function checkSankey(
   const bad = new Set<number>();
   for (const [k, l] of d.links.entries()) {
     const lp = `${dp}.links.${k}`;
-    const field = l.from >= n ? 'from' : l.to >= n ? 'to' : l.from === l.to ? 'to' : undefined;
-    if (!field) continue;
+    // 범위 밖을 먼저 본다. {from:9, to:9}처럼 둘 다 없는 노드면 자기 순환보다 없는 노드가 먼저 고칠 일이다
+    const missing = l.from >= n ? 'from' : l.to >= n ? 'to' : undefined;
+    if (!missing && l.from !== l.to) continue;
     bad.add(k);
     issues.push({
-      path: `${lp}.${field}`,
+      path: `${lp}.${missing ?? 'to'}`,
       severity: 'error',
       code: 'DIAGRAM_SANKEY_NODE',
-      message:
-        l.from === l.to
-          ? `흐름이 같은 노드(${l.from}번)로 돌아온다. from과 to는 다른 노드다`
-          : `없는 노드 ${l[field]}번을 가리킨다. nodes가 ${n}개라 0~${n - 1}만 쓴다`,
+      message: missing
+        ? `없는 노드 ${l[missing]}번을 가리킨다. nodes가 ${n}개라 0~${n - 1}만 쓴다`
+        : `흐름이 같은 노드(${l.from}번)로 돌아온다. from과 to는 다른 노드다`,
     });
   }
   const links = d.links.filter((_, k) => !bad.has(k));
+  for (const [i, node] of d.nodes.entries()) {
+    const sides = [links.filter((l) => l.to === i), links.filter((l) => l.from === i)];
+    if (sides.every((ls) => Number.isFinite(ls.reduce((a, l) => a + l.value, 0)))) continue;
+    issues.push({
+      path: `${dp}.nodes.${i}`,
+      severity: 'error',
+      code: 'DIAGRAM_VALUE_OVERFLOW',
+      message: `"${node.label}"에 들고 나는 흐름을 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다`,
+    });
+  }
   // 들어오는 흐름이 없는 노드부터 지워 나가서 끝까지 남는 노드가 있으면 순환이다
   const indeg = d.nodes.map((_, i) => links.filter((l) => l.to === i).length);
   const queue = indeg.flatMap((v, i) => (v === 0 ? [i] : []));
@@ -584,7 +594,7 @@ function checkSankey(
   }
 }
 
-/** 트리맵 칸 수 상한. 이보다 많으면 칸이 작아져 글자가 거의 안 들어간다 */
+/** 트리맵에 쓸 수 있는 칸 수. 이보다 많으면 칸이 작아져 글자가 거의 안 들어간다 */
 export const DIAGRAM_TREEMAP_MAX_CELLS = 24;
 
 function checkTreemap(
@@ -604,8 +614,15 @@ function checkTreemap(
         message: `"${it.label}"에 value도 children도 없다. 면적을 정할 값이 없으니 원문 숫자를 value에 옮긴다`,
       });
     }
-    if (kids.length && it.value !== undefined) {
-      const sum = kids.reduce((a, c) => a + c.value, 0);
+    const sum = cleanSum(kids.reduce((a, c) => a + c.value, 0));
+    if (!Number.isFinite(sum)) {
+      issues.push({
+        path: `${dp}.items.${k}.children`,
+        severity: 'error',
+        code: 'DIAGRAM_VALUE_OVERFLOW',
+        message: `"${it.label}" 하위 값을 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다`,
+      });
+    } else if (kids.length && it.value !== undefined) {
       if (Math.abs(sum - it.value) > Math.abs(it.value) * 0.01) {
         issues.push({
           path: `${dp}.items.${k}.value`,
@@ -656,7 +673,7 @@ function checkGantt(
         path: `${tp}.start`,
         severity: 'warning',
         code: 'DIAGRAM_GANTT_AFTER_OVERLAP',
-        message: `"${t.label}"은 "${dep.label}"이 끝난 뒤에 시작한다고 했는데 시작 칸(${t.start})이 앞 작업 끝 칸(${dep.end}) 안에 있다. start를 ${dep.end + 1} 뒤로 미루거나 after를 뺀다`,
+        message: `"${t.label}"은 "${dep.label}"이 끝난 뒤에 시작한다고 했는데 시작 칸(${t.start})이 앞 작업 끝 칸(${dep.end}) 안에 있다. start를 ${dep.end + 1} 이상으로 두거나 after를 뺀다`,
       });
     }
   }

@@ -49,6 +49,18 @@ describe('트리맵 도식', () => {
       zero.items[1]!.value = 0;
       expect(parseDigest(rawWith(zero)).ok).toBe(false);
     });
+
+    it('Infinity는 막고 큰 유한값은 받는다', () => {
+      const inf = structuredClone(budget);
+      inf.items[1]!.value = JSON.parse('1e400') as number;
+      expect(parseDigest(rawWith(inf)).ok).toBe(false);
+      const kid = structuredClone(budget);
+      kid.items[0]!.children![0]!.value = JSON.parse('1e400') as number;
+      expect(parseDigest(rawWith(kid)).ok).toBe(false);
+      const big = structuredClone(budget);
+      big.items[1]!.value = 3000000000000;
+      expect(parseDigest(rawWith(big)).ok).toBe(true);
+    });
   });
 
   describe('lint', () => {
@@ -72,6 +84,28 @@ describe('트리맵 도식', () => {
       ]);
       d.items[0]!.value = 60;
       expect(issuesOf(withDiagram(d), 'DIAGRAM_TREEMAP_SUM')).toEqual([]);
+    });
+
+    it('하위 합이 숫자 범위를 넘으면 DIAGRAM_VALUE_OVERFLOW로 막는다', () => {
+      const d = structuredClone(budget);
+      d.items[0]!.children = [
+        { label: 'a', value: 1e308 },
+        { label: 'b', value: 1e308 },
+      ];
+      expect(issuesOf(withDiagram(d), 'DIAGRAM_VALUE_OVERFLOW')).toMatchObject([
+        { severity: 'error', path: 'reports.0.sections.0.diagram.items.0.children' },
+      ]);
+    });
+
+    it('하위 합 경고 메시지에 부동소수 잡음이 안 나간다', () => {
+      const d = structuredClone(budget);
+      d.items[0]!.value = 1;
+      d.items[0]!.children = [
+        { label: 'a', value: 0.1 },
+        { label: 'b', value: 0.2 },
+      ];
+      const [issue] = issuesOf(withDiagram(d), 'DIAGRAM_TREEMAP_SUM');
+      expect(issue!.message).toContain('하위 합 0.3이');
     });
 
     it('칸이 24개를 넘으면 DIAGRAM_SIZE로 막는다', () => {
@@ -152,6 +186,62 @@ describe('트리맵 도식', () => {
       expect(tiny).toContain('<title>작은 항목, 12.345명</title>');
     });
 
+    it('하위 합은 부동소수 잡음을 걷고 원래 큰 값은 그대로 둔다', () => {
+      const sum = treemapSvg(
+        [
+          {
+            label: '묶음',
+            children: [
+              { label: 'a', value: 0.1 },
+              { label: 'b', value: 0.2 },
+            ],
+          },
+          { label: '큰 값', value: 1234567890123 },
+        ],
+        '',
+        {},
+      );
+      expect(sum).toContain('<title>묶음, 0.3');
+      expect(sum).toMatch(/aria-label="묶음, 0\.3/);
+      expect(sum).not.toContain('0.30000000000000004');
+      expect(sum).toContain('<title>큰 값, 1234567890123</title>');
+    });
+
+    it('묶음 칸이 작아 못 그린 하위 항목은 title과 aria에 적는다', () => {
+      const small = treemapSvg(
+        [
+          { label: '큰 항목', value: 990 },
+          {
+            label: '작은 묶음',
+            children: [
+              { label: '갑', value: 6, cite: { key: 1, from: 1, to: 1 } },
+              { label: '을', value: 4 },
+            ],
+          },
+        ],
+        '명',
+        { sec },
+      );
+      expect(small).not.toContain('<title>갑, 6명</title>');
+      expect(small).toContain(
+        '<title>작은 묶음, 10명, 하위 2개: 갑 6명(출처 있음), 을 4명</title>',
+      );
+      expect(small).toMatch(/aria-label="작은 묶음, 10명, 하위 2개: 갑 6명\(출처 있음\), 을 4명"/);
+      expect(small).not.toMatch(/>10명, 하위/);
+    });
+
+    it('lint 없이 넘치는 값이 들어와도 좌표에 NaN이 안 나온다', () => {
+      const out = treemapSvg(
+        [
+          { label: 'a', value: 1e308 },
+          { label: 'b', value: 1e308 },
+        ],
+        '',
+        {},
+      );
+      expect(out).not.toContain('NaN');
+    });
+
     it('색은 계열색 클래스로만 칠한다', () => {
       expect(svg).not.toMatch(/#[0-9a-f]{3,6}\b/i);
       expect(svg).toMatch(/dg-s4/);
@@ -168,6 +258,17 @@ describe('트리맵 도식', () => {
       expect(html).toContain('dg-treemap');
       expect(html).toContain('인건비 (60억 원)');
       expect(html).toMatch(/<li>개발 \(40억 원\)<\/li>/);
+    });
+
+    it('목록 보기의 묶음 합도 부동소수 잡음을 걷는다', () => {
+      const d = structuredClone(budget);
+      d.items[0]!.children = [
+        { label: '개발', value: 0.1 },
+        { label: '운영', value: 0.2 },
+      ];
+      const { html } = renderDigestHtml(withDiagram(d), sampleTranscript());
+      expect(html).toContain('인건비 (0.3억 원)');
+      expect(html).not.toContain('0.30000000000000004');
     });
 
     it('마크다운은 같은 트리를 들여쓴 목록으로 낸다', () => {

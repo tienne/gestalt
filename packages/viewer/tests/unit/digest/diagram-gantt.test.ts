@@ -80,6 +80,14 @@ describe('간트 도식', () => {
       ]);
     });
 
+    it('앞 작업 끝 칸에서 시작해도 경고하고 그 다음 칸 이상을 안내한다', () => {
+      const d = structuredClone(launch);
+      d.tasks[2]!.start = 0;
+      const [issue] = issuesOf(withDiagram(d), 'DIAGRAM_GANTT_AFTER_OVERLAP');
+      expect(issue).toMatchObject({ path: 'reports.0.sections.0.diagram.tasks.2.start' });
+      expect(issue!.message).toContain('start를 1 이상으로');
+    });
+
     it('figure 블록에서도 걸린다', () => {
       const d = structuredClone(launch);
       d.tasks[0]!.end = 9;

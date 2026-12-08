@@ -47,6 +47,15 @@ describe('생키 도식', () => {
       zero.links[0]!.value = 0;
       expect(parseDigest(rawWith(zero)).ok).toBe(false);
     });
+
+    it('Infinity는 막고 큰 유한값은 받는다', () => {
+      const inf = structuredClone(funnel);
+      inf.links[0]!.value = JSON.parse('1e400') as number;
+      expect(parseDigest(rawWith(inf)).ok).toBe(false);
+      const big = structuredClone(funnel);
+      big.links[0]!.value = 3000000000000;
+      expect(parseDigest(rawWith(big)).ok).toBe(true);
+    });
   });
 
   describe('lint', () => {
@@ -65,6 +74,23 @@ describe('생키 도식', () => {
       expect(issuesOf(withDiagram(d), 'DIAGRAM_SANKEY_NODE')).toMatchObject([
         { severity: 'error', path: 'reports.0.sections.0.diagram.links.1.to' },
         { severity: 'error', path: 'reports.0.sections.0.diagram.links.2.to' },
+      ]);
+    });
+
+    it('없는 노드로 제자리를 가리키면 자기 순환보다 없는 노드로 알린다', () => {
+      const d = structuredClone(funnel);
+      d.links[0] = { from: 9, to: 9, value: 1 };
+      const [issue] = issuesOf(withDiagram(d), 'DIAGRAM_SANKEY_NODE');
+      expect(issue).toMatchObject({ path: 'reports.0.sections.0.diagram.links.0.from' });
+      expect(issue!.message).toContain('없는 노드 9번');
+    });
+
+    it('노드에 들고 나는 합이 숫자 범위를 넘으면 DIAGRAM_VALUE_OVERFLOW로 막는다', () => {
+      const d = structuredClone(funnel);
+      d.links[0]!.value = 1e308;
+      d.links[1]!.value = 1e308;
+      expect(issuesOf(withDiagram(d), 'DIAGRAM_VALUE_OVERFLOW')).toMatchObject([
+        { severity: 'error', path: 'reports.0.sections.0.diagram.nodes.0' },
       ]);
     });
 
@@ -123,6 +149,14 @@ describe('생키 도식', () => {
         { from: 0, to: 3, value: 1 },
       ];
       expect(sankeyColumns(4, skip)).toEqual([0, 1, 2, 2]);
+    });
+
+    it('노드 양은 부동소수 합 잡음을 걷는다', () => {
+      const links = [
+        { from: 0, to: 1, value: 0.1 },
+        { from: 0, to: 1, value: 0.2 },
+      ];
+      expect(sankeyNodeValue(0, links)).toBe(0.3);
     });
 
     it('노드 크기는 들어온 양과 나간 양 중 큰 쪽이다', () => {
