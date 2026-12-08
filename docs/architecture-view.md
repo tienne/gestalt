@@ -218,6 +218,9 @@ parent 노드가 근거가 없어 그려지지 않으면 자식은 parent가 없
 - 패널 제목, 드릴다운 레벨 제목, 빵부스러기, 두 노드 선택 표도 `displayName`을 먼저 쓴다.
 - `.shared.html`에도 이름은 그대로 보인다. 가리는 건 근거뿐이다.
 - 병합 키가 아니다. `displayName`을 바꾸거나 새로 달아도 노드 id는 유지된다. [재실행과 노드 id](#재실행과-노드-id)를 본다.
+- 렌더 옵션 `reader`에 explain audience를 주면 큰 이름과 작은 이름의 순서가 바뀐다. `peer`와 `junior`는 `label`을 크게, 나머지는 `displayName`을 크게 쓴다. 옵션이 없으면 지금 출력 그대로다. 지금은 레벨 지도 카드에만 걸리고 질문별 그림의 카드는 그대로다.
+- `node-label.ts`의 `nodeLabel()`은 두 이름을 늘 다 채워 낸다. `displayName`이 비면 `label`로, `label`이 비면 `displayName`으로, 둘 다 비면 id로 메운다. IR에 원래 빈 쪽이 있던 노드는 `nodeLabelWarnings()`가 `NODE_LABEL_MISSING` 한 건으로 묶는다. validate 경고 목록에는 아직 안 들어가 있다.
+- 노드 설명과 요약에서 뽑는 용어 칩(`termChipsForNodes`)의 뜻풀이는 `packages/engine/src/explain/terms.ts`가 풀어 준 문장으로 판정한 그 문장이다. 사전을 따로 두지 않아서 풀어 준 문장이 없는 용어는 칩이 안 된다.
 - 카드 제목이 경로나 파일 이름 꼴이면 validate가 `NODE_TITLE_PATHLIKE`, 설명 글은 대부분 한글인데 `displayName`에 한글이 없으면 `DISPLAY_NAME_LANGUAGE` 경고를 낸다. 둘 다 render는 막지 않는다 ([검증 규칙](#검증-규칙)).
 
 ### MCP 도구
@@ -508,6 +511,15 @@ id에는 클라우드 계정 ID(12자리 숫자)와 CDN 배포 ID, 저장소의 
 - `packs`를 적었고 `web-product`가 빠진 IR은 제목을 따로 단다. 노드 없이 흐름만 있으면 "업무 흐름"이고 그 밖은 "구성 요소 연결"이다.
 
 ---
+
+## 스택 카탈로그와 레이어 증거
+
+`stack-catalog.ts`는 레포에서 자주 보이는 도구를 항목마다 하는 일, 언제 고르나, 대안과 함께 한글로 적은 표다. [Bento](https://github.com/lhz56/bento)의 카탈로그에서 골라 다시 썼고 고지는 레포 루트 `THIRD_PARTY_NOTICES`에 있다.
+
+- 매처는 `npm:`, `pip:`, `go:`, `env:`, `file:` 다섯 종류다. `env:`는 환경 변수 이름의 앞부분을, `file:`은 경로 정규식을 본다. `matchStack()`이 매니페스트 의존성과 환경 변수 이름, 파일 목록을 받아 맞은 항목과 근거(매처, 출처 파일, 개발 의존성 여부)를 낸다.
+- `judgeLayers()`는 증거가 있을 때만 `ui`와 `server` 레이어를 붙인다. 증거는 항목의 `layers`에 적힌 매처가 운영 의존성으로 걸렸거나 소스에서 import된 경우다. 개발 의존성과 테스트, 문서, 예제 파일의 import는 치지 않는다. 붙인 레이어마다 어떤 파일의 어떤 매처로 붙였는지 남긴다.
+- `tool-card.ts`의 도구 카드는 세 칸 문구를 카탈로그 항목에서 그대로 가져온다.
+- viewer는 매니페스트나 소스를 직접 읽지 않는다. 신호를 모아 넘기는 건 apps 층의 몫이다.
 
 ## 근거와 선 모양
 
