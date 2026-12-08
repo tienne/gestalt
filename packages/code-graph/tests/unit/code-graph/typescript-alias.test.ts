@@ -31,7 +31,7 @@ function targetsOf(edges: CodeGraphEdge[]): string[] {
 beforeEach(() => {
   root = resolve(process.cwd(), '.gestalt-test', `ts-alias-${randomUUID()}`);
   mkdirSync(root, { recursive: true });
-  clearAliasCache();
+  clearAliasCache(root);
 });
 
 afterEach(() => {
@@ -131,6 +131,189 @@ describe('별칭 import 해석', () => {
   it('설정에 없는 이름은 undefined를 돌려준다', () => {
     write('package.json', '{}');
     expect(resolveAliasImport('react', join(root, 'src/main.ts'))).toBeUndefined();
+  });
+});
+
+describe('tsconfig를 찾아 올라가는 범위', () => {
+  it('자식 tsconfig가 paths: {}로 끄면 부모 별칭을 안 쓴다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@app/*": ["./src/*"] } } }');
+    write(
+      'pkg/tsconfig.json',
+      '{ "extends": "../tsconfig.json", "compilerOptions": { "paths": {} } }',
+    );
+    write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@app/util', join(root, 'pkg/main.ts'))).toBeUndefined();
+  });
+
+  it('paths 키가 없는 자식 tsconfig 아래에서는 부모 별칭을 쓴다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@app/*": ["./src/*"] } } }');
+    write('tests/tsconfig.json', '{ "compilerOptions": { "strict": true } }');
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@app/util', join(root, 'tests/main.test.ts'))).toBe(util);
+  });
+
+  it('baseUrl만 있으면 비상대 import를 baseUrl 기준으로 푼다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "baseUrl": "./src" } }');
+    const util = write('src/lib/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('lib/util', join(root, 'src/main.ts'))).toBe(util);
+    expect(resolveAliasImport('react', join(root, 'src/main.ts'))).toBeUndefined();
+  });
+
+  it('files: []와 references만 둔 설정은 paths가 있는 참조 설정을 쓴다', () => {
+    write('tsconfig.json', '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }');
+    write('tsconfig.app.json', '{ "compilerOptions": { "paths": { "~/*": ["./src/*"] } } }');
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('~/util', join(root, 'src/main.ts'))).toBe(util);
+  });
+});
+
+describe('별칭 키와 대상 고르기', () => {
+  it('겹치는 paths 키는 접두가 가장 긴 키를 쓴다', () => {
+    write(
+      'tsconfig.json',
+      '{ "compilerOptions": { "paths": { "@/*": ["./a/*"], "@/lib/*": ["./b/*"] } } }',
+    );
+    write('a/lib/x.ts', 'export {};\n');
+    const b = write('b/x.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@/lib/x', join(root, 'main.ts'))).toBe(b);
+  });
+
+  it('paths 대상 배열은 첫 대상이 없으면 다음 대상을 본다', () => {
+    write(
+      'tsconfig.json',
+      '{ "compilerOptions": { "paths": { "@app/*": ["./gen/*", "./src/*"] } } }',
+    );
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@app/util', join(root, 'main.ts'))).toBe(util);
+  });
+
+  it('.js, .jsx, .mjs 확장자를 소스 확장자로 바꿔 찾는다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@app/*": ["./src/*"] } } }');
+    const a = write('src/a.tsx', 'export {};\n');
+    const b = write('src/b.tsx', 'export {};\n');
+    const c = write('src/c.mts', 'export {};\n');
+    const from = join(root, 'main.ts');
+
+    expect(resolveAliasImport('@app/a.js', from)).toBe(a);
+    expect(resolveAliasImport('@app/b.jsx', from)).toBe(b);
+    expect(resolveAliasImport('@app/c.mjs', from)).toBe(c);
+  });
+
+  it('imports 조건 대상이 파일로 안 풀리면 다음 조건을 본다', () => {
+    write(
+      'package.json',
+      JSON.stringify({
+        imports: { '#util': { types: './dist/util.d.ts', default: './src/util.ts' } },
+      }),
+    );
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('#util', join(root, 'src/main.ts'))).toBe(util);
+  });
+});
+
+describe('별칭 캐시', () => {
+  it('설정을 바꿔도 캐시를 비우기 전에는 옛 결과를, 비운 뒤에는 새 결과를 낸다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@app/*": ["./a/*"] } } }');
+    const a = write('a/x.ts', 'export {};\n');
+    const b = write('b/x.ts', 'export {};\n');
+    const from = join(root, 'main.ts');
+    expect(resolveAliasImport('@app/x', from)).toBe(a);
+
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@app/*": ["./b/*"] } } }');
+    expect(resolveAliasImport('@app/x', from)).toBe(a);
+
+    clearAliasCache(root);
+    expect(resolveAliasImport('@app/x', from)).toBe(b);
+  });
+});
+
+describe('깨지거나 악의적인 설정', () => {
+  it('자기 자신을 여러 번 extends해도 바로 끝난다', { timeout: 2000 }, () => {
+    write(
+      'tsconfig.json',
+      JSON.stringify({
+        extends: Array.from({ length: 10 }, () => './tsconfig.json'),
+        compilerOptions: { paths: { '@app/*': ['./src/*'] } },
+      }),
+    );
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@app/util', join(root, 'main.ts'))).toBe(util);
+  });
+
+  it('서로 extends하는 순환도 바로 끝난다', { timeout: 2000 }, () => {
+    write(
+      'a.json',
+      '{ "extends": "./b.json", "compilerOptions": { "paths": { "@a/*": ["./src/*"] } } }',
+    );
+    write('b.json', '{ "extends": "./a.json" }');
+    write('tsconfig.json', '{ "extends": "./a.json" }');
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@a/util', join(root, 'main.ts'))).toBe(util);
+  });
+
+  it('extends 배열이 같은 부모로 모이면 뒤 항목이 앞을 덮는다', () => {
+    write('base.json', '{ "compilerOptions": { "baseUrl": "." } }');
+    write(
+      'b.json',
+      '{ "extends": "./base.json", "compilerOptions": { "paths": { "@x/*": ["./b/*"] } } }',
+    );
+    write(
+      'c.json',
+      '{ "extends": "./base.json", "compilerOptions": { "paths": { "@x/*": ["./c/*"] } } }',
+    );
+    write('tsconfig.json', '{ "extends": ["./b.json", "./c.json"] }');
+    write('b/y.ts', 'export {};\n');
+    const c = write('c/y.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@x/y', join(root, 'main.ts'))).toBe(c);
+  });
+
+  it('paths 값이 배열이 아니어도 던지지 않고 다른 엣지는 남긴다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@x/*": 5, "@s/*": "./src/*" } } }');
+    write('src/util.ts', 'export {};\n');
+    const main = join(root, 'main.ts');
+
+    expect(resolveAliasImport('@x/util', main)).toBeUndefined();
+    expect(resolveAliasImport('@s/util', main)).toBeUndefined();
+    const edges = importEdges(main, "import '@x/util';\nimport { a } from './a.js';\n");
+    expect(targetsOf(edges)).toEqual([join(root, 'a.ts')]);
+  });
+
+  it('깨진 JSON 설정은 별칭 없음으로 본다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": ');
+    write('package.json', '{ "imports": ');
+    expect(resolveAliasImport('#lib/a', join(root, 'main.ts'))).toBeUndefined();
+  });
+
+  it('레포 밖으로 풀리는 paths와 imports는 엣지를 만들지 않는다', () => {
+    const outside = resolve(root, '..', `outside-${randomUUID()}`);
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, 'secret.ts'), 'export {};\n');
+    const rel = `../${outside.split('/').pop()!}`;
+    try {
+      write(
+        'tsconfig.json',
+        JSON.stringify({ compilerOptions: { paths: { '@out/*': [`${rel}/*`] } } }),
+      );
+      write('package.json', JSON.stringify({ imports: { '#lib/*': './lib/*' } }));
+      write('lib/a.ts', 'export {};\n');
+      const from = join(root, 'main.ts');
+
+      expect(resolveAliasImport('@out/secret', from)).toBeUndefined();
+      expect(resolveAliasImport(`#lib/../${rel}/secret`, from)).toBeUndefined();
+      expect(resolveAliasImport('#lib/./a', from)).toBeUndefined();
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });
 

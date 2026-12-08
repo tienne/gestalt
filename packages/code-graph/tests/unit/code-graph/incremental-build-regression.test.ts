@@ -209,6 +209,23 @@ describe('옛 인덱스 다시 빌드', () => {
     ]);
   });
 
+  it('별칭 설정을 바꾸고 전량 빌드하면 엣지가 새 대상으로 옮겨간다', () => {
+    engine.build(repoRoot);
+    const movedLog = join(repoRoot, 'src2', 'core', 'log.ts');
+    mkdirSync(dirname(movedLog), { recursive: true });
+    writeFileSync(movedLog, 'export type Level = 1;\n');
+    writeFileSync(
+      join(repoRoot, 'package.json'),
+      JSON.stringify({ name: 'fixture', imports: { '#src/*': './src2/*' } }),
+    );
+
+    engine.build(repoRoot);
+    engine.close();
+
+    const fromTypeUser = importEdges().filter((e) => e.sourceId === `file:${typeUserPath}`);
+    expect(fromTypeUser.map((e) => e.targetId)).toEqual([`file:${movedLog}`]);
+  });
+
   it('파서 버전이 같으면 바뀐 파일이 없을 때 다시 파싱하지 않는다', () => {
     regress({ keepParserVersion: true });
 
