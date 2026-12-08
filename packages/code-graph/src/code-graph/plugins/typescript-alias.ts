@@ -40,7 +40,7 @@ interface TsconfigLayer {
 
 interface LoadedLayer {
   layer: TsconfigLayer;
-  /** 순환이나 깊이 제한, 읽기 제한에 걸려 덜 모은 결과면 true다. 이런 결과는 캐시하지 않는다 */
+  /** 순환이나 깊이 제한, 읽기 제한에 걸려 덜 모은 결과면 true다. 이런 결과는 layerCache에 넣지 않는다 */
   partial: boolean;
 }
 
@@ -53,7 +53,10 @@ interface RawTsconfig {
 
 let repoRoot: string | undefined;
 let configLoads = 0;
+let loadLimitHit = false;
 let loadLimitWarned = false;
+// 서로 얽힌 extends를 경로마다 다시 펼치면 설정 수에 지수로 늘어서 조회 한 번 안에서는 덜 모은 결과도 다시 쓴다
+const lookupMemo = new Map<string, { loaded: LoadedLayer; depth: number }>();
 const fileCache = new Map<string, boolean>();
 const dirCache = new Map<string, Set<string> | null>();
 const packageCache = new Map<string, PackageScope | null>();
@@ -78,6 +81,7 @@ export function clearAliasCache(root: string): void {
   tsconfigCache.clear();
   layerCache.clear();
   rawConfigCache.clear();
+  lookupMemo.clear();
   nodeModuleCache.clear();
 }
 
@@ -334,6 +338,8 @@ function followLink(p: string): string | undefined {
  */
 function findTsconfig(dir: string): PathsConfig | null {
   configLoads = 0;
+  loadLimitHit = false;
+  lookupMemo.clear();
   const visited: string[] = [];
   let cur = dir;
   let found: PathsConfig | null = null;
@@ -347,6 +353,8 @@ function findTsconfig(dir: string): PathsConfig | null {
     const configPath = join(cur, 'tsconfig.json');
     if (isFile(configPath)) {
       const decided = toPathsConfig(loadTsconfig(configPath).layer, new Set([configPath]), 0);
+      // 덜 읽은 설정으로 상위 tsconfig까지 올라가면 엉뚱한 설정으로 정해진다. 다음 조회에서는 더 읽을 수 있어 캐시하지 않는다
+      if (loadLimitHit) return null;
       if (decided !== undefined) {
         found = decided;
         break;
@@ -388,11 +396,14 @@ function toPathsConfig(
 /**
  * extends를 따라 paths와 baseUrl을 모은다. 뒤 항목과 자식 설정이 앞의 값을 덮는다.
  * 지금 내려가는 조상 경로(stack)에 다시 나오면 순환이라 건너뛴다.
- * 순환이나 제한에 걸려 덜 모은 결과는 어디서 읽기 시작했느냐에 따라 달라지므로 캐시하지 않는다.
+ * 순환이나 제한에 걸려 덜 모은 결과는 어디서 읽기 시작했느냐에 따라 달라지므로 layerCache에 넣지 않는다.
+ * 조회 안에서 다시 쓸 때는 같거나 얕은 깊이에서 만든 결과만 쓴다. 더 깊은 데서 만든 결과는 깊이 제한에 잘렸을 수 있다.
  */
 function loadTsconfig(configPath: string, depth = 0, stack = new Set<string>()): LoadedLayer {
   const cached = layerCache.get(configPath);
   if (cached) return { layer: cached, partial: false };
+  const memo = lookupMemo.get(configPath);
+  if (memo && memo.depth <= depth) return memo.loaded;
   if (depth > MAX_EXTENDS_DEPTH || stack.has(configPath)) return { layer: {}, partial: true };
   const config = readRawConfig(configPath);
   if (config === null) return { layer: {}, partial: true };
@@ -433,13 +444,16 @@ function loadTsconfig(configPath: string, depth = 0, stack = new Set<string>()):
     merged.references = readReferences(config.references, dir);
   }
   if (!partial) layerCache.set(configPath, merged);
-  return { layer: merged, partial };
+  const loaded = { layer: merged, partial };
+  lookupMemo.set(configPath, { loaded, depth });
+  return loaded;
 }
 
 /** 읽기 제한에 걸리면 null이다. 파일이 없거나 JSON이 깨졌으면 undefined다 */
 function readRawConfig(configPath: string): RawTsconfig | undefined | null {
   if (rawConfigCache.has(configPath)) return rawConfigCache.get(configPath);
   if (++configLoads > MAX_CONFIG_LOADS) {
+    loadLimitHit = true;
     if (!loadLimitWarned) {
       loadLimitWarned = true;
       logger.warn('code_graph.tsconfig_load_limit', {
