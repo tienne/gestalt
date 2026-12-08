@@ -109,11 +109,33 @@ describe('buildExplainView', () => {
         ]),
       }),
     ).toThrow(/읽지 않은 파일\n- src\/link\.ts: 레포 밖을 가리키는 심링크라 읽지 않았어요/);
+    // 읽지 않은 이유가 한 번만 나오게 engine의 '찾지 못했어요'는 빠진다
+    expect(() =>
+      buildExplainView({
+        explain: r.explain,
+        root: r.root,
+        anchors: r.anchors([
+          { id: 'x', passage: '둘을 내보낸다', file: 'src/link.ts', lines: { start: 1, end: 1 } },
+        ]),
+      }),
+    ).not.toThrow(/찾지 못했어요/);
   });
 
   it('비밀이 들었을 수 있는 파일은 대소문자와 상관없이 읽지 않는다', () => {
     const r = repo();
-    for (const name of ['.env', '.ENV.local', 'certs/server.PEM', '.git/config']) {
+    for (const name of [
+      '.env',
+      '.ENV.local',
+      'certs/server.PEM',
+      '.git/config',
+      '.ssh/config',
+      '.aws/config',
+      'keys/id_ed25519',
+      '.npmrc',
+      'deploy/credentials',
+      'store.JKS',
+      'auth.p8',
+    ]) {
       mkdirSync(dirname(join(r.root, name)), { recursive: true });
       writeFileSync(join(r.root, name), 'TOKEN=1\n');
       expect(() =>
@@ -125,6 +147,38 @@ describe('buildExplainView', () => {
           ]),
         }),
       ).toThrow(/비밀이 들었을 수 있는 파일이라 읽지 않았어요/);
+    }
+  });
+
+  it('이름이 비슷하기만 한 코드 파일과 공개 키는 읽는다', () => {
+    const r = repo();
+    for (const name of ['src/credentials.ts', 'keys/id_ed25519.pub']) {
+      mkdirSync(dirname(join(r.root, name)), { recursive: true });
+      writeFileSync(join(r.root, name), 'export const x = 1;\n');
+      expect(() =>
+        buildExplainView({
+          explain: r.explain,
+          root: r.root,
+          anchors: r.anchors([
+            { id: 'x', passage: '둘을 내보낸다', file: name, lines: { start: 1, end: 1 } },
+          ]),
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it('짝 파일 이름이 Object 기본 속성 이름이어도 없는 파일로 알린다', () => {
+    const r = repo();
+    for (const name of ['__proto__', 'constructor']) {
+      expect(() =>
+        buildExplainView({
+          explain: r.explain,
+          root: r.root,
+          anchors: r.anchors([
+            { id: 'x', passage: '둘을 내보낸다', file: name, lines: { start: 1, end: 1 } },
+          ]),
+        }),
+      ).toThrow(new RegExp(`읽지 않은 파일\\n- ${name}: 파일이 없어요`));
     }
   });
 
@@ -189,6 +243,11 @@ describe('buildExplainView', () => {
     writeFileSync(other, '<p>남의 파일</p>');
     expect(() => build(other)).toThrow(/이미 있는 다른 파일이라 덮어쓰지 않았어요/);
     expect(readFileSync(other, 'utf8')).toBe('<p>남의 파일</p>');
+
+    // 본문에 같은 표식이 있어도 이 명령이 쓴 머리로 시작하지 않으면 남의 파일이다
+    const lookalike = join(r.base, 'lookalike.html');
+    writeFileSync(lookalike, '<!doctype html><p data-xv-root>남의 파일</p>');
+    expect(() => build(lookalike)).toThrow(/이미 있는 다른 파일이라 덮어쓰지 않았어요/);
 
     const link = join(r.base, 'link.html');
     symlinkSync(mine, link);

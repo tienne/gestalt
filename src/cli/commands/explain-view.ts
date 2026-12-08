@@ -1,7 +1,10 @@
 import {
+  closeSync,
   existsSync,
   lstatSync,
+  openSync,
   readFileSync,
+  readSync,
   realpathSync,
   statSync,
   writeFileSync,
@@ -11,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { anchorFiles, validatePassageAnchors } from '#engine/explain/index.js';
 import { openInBrowser } from '#viewer/digest/server.js';
 import {
+  EXPLAIN_VIEW_HEAD,
   EXPLAIN_VIEWS,
   type ExplainView,
   placePassages,
@@ -45,13 +49,31 @@ export const MAX_ANCHOR_FILE_BYTES = 1_048_576;
 
 type ReadResult = { text: string } | { reason: string };
 
+/** 이 이름의 디렉토리 아래는 읽지 않는다 */
+const SECRET_DIRS = ['.git', 'node_modules', '.ssh', '.aws', '.gnupg', '.docker'];
+/** 이름이 정확히 이것이면 읽지 않는다. 공개 키(.pub)는 이름이 달라 그대로 읽는다 */
+const SECRET_NAMES = [
+  'id_rsa',
+  'id_dsa',
+  'id_ecdsa',
+  'id_ed25519',
+  '.npmrc',
+  '.netrc',
+  '.pypirc',
+  '.pgpass',
+  'credentials',
+  '.htpasswd',
+];
+const SECRET_EXTS = ['.pem', '.key', '.p12', '.pfx', '.p8', '.jks', '.keystore'];
+
 /** 비밀이 들었을 수 있어 짝으로 가리켜도 읽지 않는 파일. 레포 루트 기준 상대 경로를 소문자로 보고 판정한다 */
 function secretLike(rel: string): boolean {
   const parts = rel.toLowerCase().split(/[\\/]/);
   const name = parts[parts.length - 1] ?? '';
-  if (parts.includes('.git') || parts.includes('node_modules')) return true;
+  if (parts.some((p) => SECRET_DIRS.includes(p))) return true;
   if (name === '.env' || name.startsWith('.env.')) return true;
-  return ['.pem', '.key', '.p12'].includes(extname(name));
+  if (SECRET_NAMES.includes(name)) return true;
+  return SECRET_EXTS.includes(extname(name));
 }
 
 /** 레포 루트 안의 일반 파일만 읽는다. 못 읽으면 이유를 돌려준다. 심링크가 가리키는 실제 경로는 이유에 싣지 않는다 */
@@ -73,7 +95,18 @@ function readInside(root: string, file: string): ReadResult {
   return { text: readFileSync(real, 'utf8') };
 }
 
-/** --out 자리를 확인한다. 이 명령이 쓴 HTML이 아닌 파일은 덮어쓰지 않는다 */
+/** 파일 앞부분만 읽는다. 큰 파일을 통째로 읽지 않으려는 것이다 */
+function readHead(path: string, bytes: number): string {
+  const fd = openSync(path, 'r');
+  try {
+    const buf = Buffer.alloc(bytes);
+    return buf.toString('utf8', 0, readSync(fd, buf, 0, bytes, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** --out 자리를 확인한다. 이 명령이 쓴 HTML(EXPLAIN_VIEW_HEAD로 시작)이 아닌 파일은 덮어쓰지 않는다 */
 function checkOut(out: string): void {
   if (extname(out).toLowerCase() !== '.html') {
     throw new Error(`--out은 .html 파일이어야 해요: ${out}`);
@@ -81,7 +114,7 @@ function checkOut(out: string): void {
   if (!existsSync(out) && !isSymlink(out)) return;
   if (isSymlink(out)) throw new Error(`--out이 심링크라 덮어쓰지 않았어요: ${out}`);
   if (!lstatSync(out).isFile()) throw new Error(`--out이 일반 파일이 아니에요: ${out}`);
-  if (!readFileSync(out, 'utf8').includes('data-xv-root')) {
+  if (!readHead(out, 1024).startsWith(EXPLAIN_VIEW_HEAD)) {
     throw new Error(`이미 있는 다른 파일이라 덮어쓰지 않았어요: ${out}`);
   }
 }
@@ -143,14 +176,17 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
   );
   checkOut(out);
 
-  const files: Record<string, string> = {};
-  const lineCounts: Record<string, number> = {};
+  // 짝 파일 이름이 __proto__나 constructor여도 Object 기본 속성과 섞이지 않게 프로토타입 없는 객체를 쓴다
+  const files = Object.create(null) as Record<string, string>;
+  const lineCounts = Object.create(null) as Record<string, number>;
   const skipped: string[] = [];
+  const skippedNames = new Set<string>();
   // 절대 경로와 ..으로 밖을 가리키는 경로는 anchorFiles가 빼고 engine 검사가 오류로 알린다
   for (const name of anchorFiles(raw)) {
     const read = readInside(root, name);
     if ('reason' in read) {
       skipped.push(`${name}: ${read.reason}`);
+      skippedNames.add(name);
       continue;
     }
     files[name] = read.text;
@@ -158,7 +194,12 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
   }
 
   const checked = validatePassageAnchors(raw, { lineCounts });
-  const errors = checked.ok ? [] : [...checked.errors];
+  // 읽지 않은 파일은 아래 '읽지 않은 파일'에 이유가 한 번 나오니 engine의 '찾지 못했어요'는 뺀다
+  const errors = checked.ok
+    ? []
+    : checked.errors.filter(
+        (e) => ![...skippedNames].some((n) => e.endsWith(`: ${n} 파일을 찾지 못했어요`)),
+      );
   const title = opts.title ?? titleOf(explanation, explainPath);
   // 구절 위치는 viewer가 그릴 때와 같은 규칙으로 본다. engine 검사가 실패해도 고칠 것을 한 번에 보이려고 돌린다
   const passages = checked.ok ? checked.anchors : passageItems(raw);
