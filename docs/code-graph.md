@@ -70,7 +70,7 @@ TypeScript와 JavaScript 파일의 import는 이렇게 파일 엣지(`IMPORTS_FR
 
 판정은 폴더와 파일 이름만 본다. 자기 코드를 `external/`이나 `deps/` 같은 이름의 폴더에 두었는데 그 폴더가 코드 파일 절반보다 적으면 그래프에서 빠진다. `classification.vendored`가 생각보다 크면 이 경우인지 먼저 본다.
 
-빌드 결과의 `classification`에 own, vendored, generated 개수와 vendored 후보 수(`vendoredCandidates`), 표시 여부(`vendoredMarked`), 주 언어(`mainLanguage`)가 실린다. MCP `build` 응답에는 아직 안 실린다.
+빌드 결과의 `classification`에 own, vendored, generated 개수와 vendored 후보 수(`vendoredCandidates`), 표시 여부(`vendoredMarked`), 주 언어(`mainLanguage`)가 실린다. 이 개수는 `include`와 상관없이 레포 전체 코드 파일로 센다. MCP `build` 응답에는 아직 안 실린다.
 
 #### Parameters
 
