@@ -34,6 +34,7 @@ query($owner:String!, $repo:String!, $pr:Int!, $cursor:String) {
       reviewThreads(first:50, after:$cursor) {
         pageInfo { hasNextPage endCursor }
         nodes {
+          id
           isResolved
           isOutdated
           opener: comments(first:1) { nodes { author { login } } }

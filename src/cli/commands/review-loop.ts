@@ -1,7 +1,11 @@
 import { mkdirSync } from 'node:fs';
+import { loadUserProfile } from '#core/core/user-profile.js';
 import {
   parseTarget,
   readLoopState,
+  readLoopVerdict,
+  recordThreadBaseline,
+  resolveApproveWhenNoBlocking,
   resolveRepo,
   runGh,
   SIGNAL_ACTION,
@@ -34,6 +38,80 @@ export function reviewLoopStateCommand(opts: ReviewLoopStateOptions): void {
     }
     printReport(report);
   });
+}
+
+export interface ReviewLoopBaselineOptions {
+  pr: string;
+  round: string;
+  me?: string;
+}
+
+/**
+ * 리뷰가 인라인 코멘트를 게시하기 직전의 스레드 id 를 적는다. `verdict` 가 이 기록으로
+ * 이번 라운드에 생긴 스레드를 가른다.
+ */
+export function reviewLoopBaselineCommand(opts: ReviewLoopBaselineOptions): void {
+  run(() => {
+    const { prNumber, owner, repo } = parseTarget(opts.pr);
+    const b = recordThreadBaseline({
+      prNumber,
+      owner,
+      repo,
+      me: opts.me,
+      round: parseRound(opts.round),
+    });
+    console.log(JSON.stringify({ path: b.path, round: b.round, threads: b.threadIds.length }));
+  });
+}
+
+export interface ReviewLoopVerdictOptions {
+  pr: string;
+  round: string;
+  overallApproved: string;
+  /** commander 의 `--no-` 짝이라 플래그를 안 주면 undefined 다 */
+  approveWhenNoBlocking?: boolean;
+  me?: string;
+}
+
+/**
+ * 2.2 판정표를 낸다. 미대응 집계와 이번 라운드 스레드 가르기를 문서가 다시 하지 않게
+ * 여기서 끝낸다.
+ *
+ * `approveWhenNoBlocking` 은 호출 인자, 프로필, 기본값 순서다. 프로필은 홈의 파일 하나만
+ * 읽는다 — 리뷰 대상 레포에 심어 둔 파일이 내 승인을 정하면 안 된다.
+ */
+export function reviewLoopVerdictCommand(opts: ReviewLoopVerdictOptions): void {
+  run(() => {
+    const { prNumber, owner, repo } = parseTarget(opts.pr);
+    const approveWhenNoBlocking = resolveApproveWhenNoBlocking(
+      opts.approveWhenNoBlocking,
+      opts.approveWhenNoBlocking === undefined
+        ? loadUserProfile().review.approveWhenNoBlocking
+        : undefined,
+    );
+    const report = readLoopVerdict({
+      prNumber,
+      owner,
+      repo,
+      me: opts.me,
+      round: parseRound(opts.round),
+      overallApproved: parseBool(opts.overallApproved, '--overall-approved'),
+      approveWhenNoBlocking,
+    });
+    console.log(JSON.stringify(report, null, 2));
+  });
+}
+
+function parseRound(raw: string): number {
+  if (!/^[1-9]\d*$/.test(raw.trim())) throw new Error(`--round 가 양의 정수가 아니다: ${raw}`);
+  return Number(raw.trim());
+}
+
+/** 빈 값이나 오타를 어느 한쪽으로 읽으면 리뷰 결과와 다른 판정이 조용히 나간다 */
+function parseBool(raw: string, flag: string): boolean {
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  throw new Error(`${flag} 는 true 나 false 다: ${JSON.stringify(raw)}`);
 }
 
 /**
