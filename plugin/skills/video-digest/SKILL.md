@@ -646,7 +646,7 @@ gestalt digest export '<slug>' --md --repo-root '<repoRoot>' [--report '<key>'] 
 - 확장 키와 새로 붙였는지 바꿔 끼웠는지(Step 3.5에서 처음 받아 둔 `replaced`). 건너뛴 템플릿과 이유(없는 템플릿, 댓글을 못 받음, 오류가 남음)
 - 댓글을 받았으면 받은 개수
 - 대섹션과 소섹션, 키워드 개수. `skipped` 구간과 이유
-- 리포트마다 도식 개수와 종류(`flow` 2, `timeline` 1처럼). `DIAGRAM_TOO_FEW`가 남았으면 그 이유(`video-summarizer`가 돌려준 `diagrams:` 줄). 요청한 도식 종류를 다른 종류로 그렸으면 리포트와 확장마다 돌려받은 `diagram-kind:` 줄
+- 리포트마다 도식 개수와 종류(`flow` 2, `timeline` 1처럼). `DIAGRAM_TOO_FEW`가 남았으면 그 이유(`video-summarizer`가 돌려준 `diagrams:` 줄). 요청한 도식 종류를 다른 종류로 그렸거나 맞는 대섹션이 없어 안 그렸으면 리포트와 확장마다 돌려받은 `diagram-kind:` 줄(`→ 없음` 줄 포함)
 - 후보 장면을 골랐으면 후보 수(솎았으면 솎기 전 수도)와 리포트에 실은 `shots` 수, 720p로 뽑은 수. 못 골랐으면 그 이유(화면 글자를 안 읽음, 명령 실패)
 - merge를 몇 번 돌았는지와 남은 경고
 - 윤문 결과. 넣은 개수와 원문을 둔 항목(path와 경고 `code`), 다시 스캔해서 남은 S1
