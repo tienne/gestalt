@@ -10,7 +10,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import Database from 'better-sqlite3';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
 import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
@@ -125,6 +126,137 @@ describe('Code Graph 증분 빌드 — 역방향 엣지 유실 회귀 테스트'
     const store = new CodeGraphStore(dbPath);
     try {
       expect(store.getReferencingFiles(repo.fPath)).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+/**
+ * 별칭 해석과 타입 전용 표시가 들어가기 전에 만든 인덱스. 파일이 안 바뀌었으니 드리프트 검사만으로는
+ * 다시 파싱하지 않는다. 파서 버전이 다르면 증분 빌드도 전량 파싱해 엣지를 채워야 한다.
+ */
+describe('옛 인덱스 다시 빌드', () => {
+  let engine: CodeGraphEngine;
+  let repoRoot: string;
+  let logPath: string;
+  let userPath: string;
+  let typeUserPath: string;
+  let dbPath: string;
+
+  beforeEach(() => {
+    engine = new CodeGraphEngine();
+    repoRoot = resolve(process.cwd(), '.gestalt-test', `incremental-alias-${randomUUID()}`);
+    mkdirSync(join(repoRoot, 'src', 'core'), { recursive: true });
+    mkdirSync(join(repoRoot, 'src', 'feature'), { recursive: true });
+    writeFileSync(
+      join(repoRoot, 'package.json'),
+      JSON.stringify({ name: 'fixture', imports: { '#src/*': './src/*' } }),
+    );
+    logPath = join(repoRoot, 'src', 'core', 'log.ts');
+    userPath = join(repoRoot, 'src', 'feature', 'user.ts');
+    writeFileSync(logPath, 'export type Level = 1;\nexport function log() {}\n');
+    writeFileSync(
+      userPath,
+      "import { log } from '#src/core/log.js';\nimport type { Level } from '../core/log.js';\nexport const l: Level = 1;\nlog();\n",
+    );
+    typeUserPath = join(repoRoot, 'src', 'feature', 'type-user.ts');
+    writeFileSync(
+      typeUserPath,
+      "import type { Level } from '#src/core/log.js';\nexport const t: Level = 1;\n",
+    );
+    dbPath = join(repoRoot, '.gestalt', 'code-graph.db');
+  });
+
+  afterEach(() => {
+    engine.close();
+    rmSync(repoRoot, { recursive: true, force: true });
+  });
+
+  /** 지금 빌드한 인덱스를 옛 파서가 만든 모양으로 되돌린다 */
+  function regress(opts: { keepParserVersion: boolean }): void {
+    engine.build(repoRoot, { mode: 'full' });
+    engine.close();
+    const db = new Database(dbPath);
+    db.prepare(`DELETE FROM cg_edges WHERE kind = 'IMPORTS_FROM'`).run();
+    if (!opts.keepParserVersion)
+      db.prepare(`DELETE FROM cg_meta WHERE key = 'parser_version'`).run();
+    db.close();
+    engine = new CodeGraphEngine();
+  }
+
+  function importEdges() {
+    const store = new CodeGraphStore(dbPath);
+    try {
+      return store.getAllEdges().filter((e) => e.kind === EdgeKind.IMPORTS_FROM);
+    } finally {
+      store.close();
+    }
+  }
+
+  it('파서 버전이 없는 인덱스를 증분 빌드하면 별칭 엣지와 타입 전용 표시가 생긴다', () => {
+    regress({ keepParserVersion: false });
+
+    engine.build(repoRoot, { mode: 'incremental' });
+    engine.close();
+
+    const edges = importEdges()
+      .map((e) => ({ source: e.sourceId, target: e.targetId, typeOnly: e.typeOnly === true }))
+      .sort((a, b) => a.source.localeCompare(b.source));
+    expect(edges).toEqual([
+      { source: `file:${typeUserPath}`, target: `file:${logPath}`, typeOnly: true },
+      { source: `file:${userPath}`, target: `file:${logPath}`, typeOnly: false },
+    ]);
+  });
+
+  it('파서 버전이 같으면 바뀐 파일이 없을 때 다시 파싱하지 않는다', () => {
+    regress({ keepParserVersion: true });
+
+    engine.build(repoRoot, { mode: 'incremental' });
+    engine.close();
+
+    expect(importEdges()).toEqual([]);
+  });
+
+  it('질의 직전 최신화도 파서 버전이 다르면 전량 파싱한다', async () => {
+    regress({ keepParserVersion: false });
+
+    const report = await engine.refresh(repoRoot);
+    engine.close();
+
+    expect(report.status).toBe('refreshed');
+    expect(importEdges()).toHaveLength(2);
+  });
+
+  it('type_only 칸이 없는 옛 DB를 열면 칸을 붙이고 표시가 오간다', () => {
+    mkdirSync(dirname(dbPath), { recursive: true });
+    const old = new Database(dbPath);
+    old.exec(`
+      CREATE TABLE cg_edges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        line INTEGER DEFAULT 0,
+        updated_at REAL NOT NULL
+      );
+      INSERT INTO cg_edges (kind, source_id, target_id, line, updated_at)
+        VALUES ('IMPORTS_FROM', 'file:/a.ts', 'file:/b.ts', 1, 0);
+    `);
+    old.close();
+
+    const store = new CodeGraphStore(dbPath);
+    try {
+      store.upsertEdge({
+        kind: EdgeKind.IMPORTS_FROM,
+        sourceId: 'file:/a.ts',
+        targetId: 'file:/c.ts',
+        updatedAt: 0,
+        typeOnly: true,
+      });
+      const byTarget = new Map(store.getAllEdges().map((e) => [e.targetId, e.typeOnly]));
+      expect(byTarget.get('file:/b.ts')).toBeUndefined();
+      expect(byTarget.get('file:/c.ts')).toBe(true);
     } finally {
       store.close();
     }
