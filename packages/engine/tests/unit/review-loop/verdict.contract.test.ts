@@ -231,9 +231,9 @@ describe('기준선을 적고 판정에 쓴다', () => {
     expect(r.event).toBe('COMMENT');
   });
 
-  it('라운드 시작 head 가 비어 있으면 빈 head 기준선과도 안 맞춘다', () => {
+  it('빈 head 가 적힌 기준선 파일은 라운드 시작 head 와 상관없이 꼴 오류로 던진다', () => {
     writeFileSync(join(dir, threadBaselineFile(2)), '{"round":2,"head":"","threadIds":[]}');
-    writeFileSync(join(dir, ROUND_START_HEAD_FILE), '');
+    writeFileSync(join(dir, ROUND_START_HEAD_FILE), 'head1');
     expect(() =>
       readLoopVerdict(
         { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
