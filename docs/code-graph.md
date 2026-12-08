@@ -205,7 +205,7 @@ ges_code_graph({
 
 파일 하나는 가장 가까운 단계 하나에만 센다. 그래서 바뀐 파일 수와 세 단계 수를 더하면 `impactedFiles`와 같다.
 
-그림은 `#code-graph/graph-viz/blast-ring.js`의 `renderBlastRingSvg(summarizeBlastRing(result, totalFiles))`가 그린다. 혼자 서는 SVG 문자열이라 다른 화면에 그대로 넣을 수 있다. 색은 `--gestalt-color-*` 변수로 쓰고 기본 테마 값을 대체값으로 달아서, 화면에 넣으면 그 화면 테마를 따르고 파일 하나로 열어도 색이 빠지지 않는다. 네 값은 글자와 `data-impacted`, `data-ratio`, `data-direct`, `data-two-hop` 속성으로 함께 싣는다. 점은 링마다 상한(24, 40, 56개)까지만 찍고 숫자는 전부를 말한다.
+그림은 `#code-graph/graph-viz/blast-ring.js`의 `renderBlastRingSvg(summarizeBlastRing(result, totalFiles))`가 그린다. 혼자 서는 SVG 문자열이라 다른 화면에 그대로 넣을 수 있다. 색은 `--gestalt-color-*` 변수로 쓰고 기본 테마 값을 대체값으로 단다. 그래서 화면에 넣으면 그 화면 테마를 따르고 파일 하나로 열어도 색이 빠지지 않는다. 네 값은 글자와 `data-impacted`, `data-ratio`, `data-direct`, `data-two-hop` 속성으로 함께 싣는다. 점은 링마다 상한(24, 40, 56개)까지만 찍고 숫자는 전부를 말한다.
 
 ---
 
