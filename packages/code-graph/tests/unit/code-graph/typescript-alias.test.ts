@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
@@ -10,6 +11,11 @@ import {
   resolveAliasImport,
 } from '#code-graph/code-graph/plugins/typescript-alias.js';
 import { EdgeKind, type CodeGraphEdge } from '#code-graph/code-graph/types.js';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return { ...actual, readdirSync: vi.fn(actual.readdirSync) };
+});
 
 let root: string;
 
@@ -287,6 +293,18 @@ describe('별칭 캐시', () => {
     clearAliasCache(root);
     expect(resolveAliasImport('@app/x', from)).toBe(b);
   });
+
+  it('레포 루트를 정하기 전에는 풀릴 별칭도 undefined다', async () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@app/*": ["./src/*"] } } }');
+    const util = write('src/util.ts', 'export {};\n');
+    const from = join(root, 'main.ts');
+    vi.resetModules();
+    const fresh = await import('#code-graph/code-graph/plugins/typescript-alias.js');
+
+    expect(fresh.resolveAliasImport('@app/util', from)).toBeUndefined();
+    fresh.clearAliasCache(root);
+    expect(fresh.resolveAliasImport('@app/util', from)).toBe(util);
+  });
 });
 
 describe('깨지거나 악의적인 설정', () => {
@@ -337,10 +355,11 @@ describe('깨지거나 악의적인 설정', () => {
     write('tsconfig.json', JSON.stringify({ files: [], references: refs }));
     for (let i = 0; i < 69; i++) write(`r${i}.json`, '{}');
     write('r69.json', '{ "compilerOptions": { "paths": { "@r/*": ["./src/*"] } } }');
-    write('src/util.ts', 'export {};\n');
+    const util = write('src/util.ts', 'export {};\n');
 
-    expect(() => resolveAliasImport('@r/util', join(root, 'src/main.ts'))).not.toThrow();
     expect(resolveAliasImport('@r/util', join(root, 'src/main.ts'))).toBeUndefined();
+    // 제한에 걸린 조회는 캐시하지 않아 다음 조회가 이어서 읽고 푼다
+    expect(resolveAliasImport('@r/util', join(root, 'src/main.ts'))).toBe(util);
     // 다른 설정에서 또 제한에 걸려도 경고는 빌드마다 한 번이다
     const otherRefs = Array.from({ length: 70 }, (_, i) => ({ path: `./q${i}.json` }));
     write('other/tsconfig.json', JSON.stringify({ files: [], references: otherRefs }));
@@ -350,6 +369,62 @@ describe('깨지거나 악의적인 설정', () => {
       ([event]) => event === 'code_graph.tsconfig_load_limit',
     );
     expect(limitWarns).toHaveLength(1);
+  });
+
+  it('제한에 걸린 조회는 상위 tsconfig의 별칭으로 넘어가지 않는다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@r/*": ["./wrong/*"] } } }');
+    const wrong = write('wrong/util.ts', 'export {};\n');
+    const refs = Array.from({ length: 70 }, (_, i) => ({ path: `./r${i}.json` }));
+    write('sub/tsconfig.json', JSON.stringify({ files: [], references: refs }));
+    for (let i = 0; i < 69; i++) write(`sub/r${i}.json`, '{}');
+    write('sub/r69.json', '{ "compilerOptions": { "paths": { "@r/*": ["./src/*"] } } }');
+    write('sub/src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@r/util', join(root, 'main.ts'))).toBe(wrong);
+    expect(resolveAliasImport('@r/util', join(root, 'sub/src/main.ts'))).toBeUndefined();
+  });
+
+  it('읽기 제한은 조회마다 새로 센다', () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const refs = Array.from({ length: 40 }, (_, i) => ({ path: `./r${i}.json` }));
+    for (const pkg of ['a', 'b']) {
+      write(`${pkg}/tsconfig.json`, JSON.stringify({ files: [], references: refs }));
+      for (let i = 0; i < 39; i++) write(`${pkg}/r${i}.json`, '{}');
+      write(`${pkg}/r39.json`, '{ "compilerOptions": { "paths": { "@r/*": ["./src/*"] } } }');
+    }
+    const a = write('a/src/util.ts', 'export {};\n');
+    const b = write('b/src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@r/util', join(root, 'a/src/main.ts'))).toBe(a);
+    expect(resolveAliasImport('@r/util', join(root, 'b/src/main.ts'))).toBe(b);
+    const limitWarns = warn.mock.calls.filter(
+      ([event]) => event === 'code_graph.tsconfig_load_limit',
+    );
+    expect(limitWarns).toHaveLength(0);
+  });
+
+  it('설정끼리 전부 extends해도 바로 끝난다', { timeout: 2000 }, () => {
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const parents = Array.from({ length: n }, (_, j) => `./c${j}.json`).filter((_, j) => j !== i);
+      const paths = i === 0 ? { compilerOptions: { paths: { '@c/*': ['./src/*'] } } } : {};
+      write(`c${i}.json`, JSON.stringify({ extends: parents, ...paths }));
+    }
+    write('tsconfig.json', '{ "extends": "./c0.json" }');
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@c/util', join(root, 'main.ts'))).toBe(util);
+  });
+
+  it('깊이 제한에 걸린 설정도 얕은 경로로 다시 만나면 끝까지 읽는다', () => {
+    write('tsconfig.json', '{ "extends": ["./b1.json", "./x.json"] }');
+    for (let i = 1; i < 7; i++) write(`b${i}.json`, `{ "extends": "./b${i + 1}.json" }`);
+    write('b7.json', '{ "extends": "./x.json" }');
+    write('x.json', '{ "extends": "./p.json" }');
+    write('p.json', '{ "compilerOptions": { "paths": { "@p/*": ["./src/*"] } } }');
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@p/util', join(root, 'main.ts'))).toBe(util);
   });
 
   it('자기 자신을 여러 번 extends해도 바로 끝난다', { timeout: 2000 }, () => {
@@ -428,6 +503,33 @@ describe('깨지거나 악의적인 설정', () => {
       expect(resolveAliasImport('@out/secret', from)).toBeUndefined();
       expect(resolveAliasImport(`#lib/../${rel}/secret`, from)).toBeUndefined();
       expect(resolveAliasImport('#lib/./a', from)).toBeUndefined();
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('레포 밖이나 node_modules를 가리키는 별칭은 그 디렉토리를 읽지 않는다', () => {
+    const outside = resolve(root, '..', `outside-${randomUUID()}`);
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, 'secret.ts'), 'export {};\n');
+    const rel = `../${outside.split('/').pop()!}`;
+    try {
+      write(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: {
+            paths: { '@out/*': [`${rel}/*`], '@nm/*': ['./node_modules/pkg/*'] },
+          },
+        }),
+      );
+      write('node_modules/pkg/a.ts', 'export {};\n');
+      const from = join(root, 'main.ts');
+      vi.mocked(fs.readdirSync).mockClear();
+
+      expect(resolveAliasImport('@out/secret', from)).toBeUndefined();
+      expect(resolveAliasImport('@nm/a', from)).toBeUndefined();
+      const readDirs = vi.mocked(fs.readdirSync).mock.calls.map(([dir]) => String(dir));
+      expect(readDirs.filter((d) => !d.startsWith(root) || d.includes('node_modules'))).toEqual([]);
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
