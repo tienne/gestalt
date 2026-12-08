@@ -2,7 +2,14 @@ import { createRequire } from 'node:module';
 import { statSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SQLITE_BUSY_TIMEOUT_MS } from '#core/core/constants.js';
-import type { CodeGraphNode, CodeGraphEdge, CodeGraphStats, CoChangeMeta } from './types.js';
+import type {
+  CodeGraphNode,
+  CodeGraphEdge,
+  CodeGraphStats,
+  CoChangeMeta,
+  EdgeKind,
+  NodeKind,
+} from './types.js';
 import type { CodeNodeEmbedding } from '#core/llm/embedding-provider.js';
 import { koreanTerms } from './ko-text.js';
 
@@ -701,6 +708,24 @@ export class CodeGraphStore {
     `);
     const rows = stmt.all() as RawEdgeRow[];
     return rows.map(toEdge);
+  }
+
+  getNodesByKind(kind: NodeKind): CodeGraphNode[] {
+    const rows = this.db.prepare(`SELECT * FROM cg_nodes WHERE kind = ?`).all(kind) as RawNodeRow[];
+    return rows.map(toNode);
+  }
+
+  getEdgesByKind(kind: EdgeKind): CodeGraphEdge[] {
+    const rows = this.db.prepare(`SELECT * FROM cg_edges WHERE kind = ?`).all(kind) as RawEdgeRow[];
+    return rows.map(toEdge);
+  }
+
+  /** 노드가 하나라도 있는 파일 수 */
+  countFiles(): number {
+    const row = this.db.prepare(`SELECT COUNT(DISTINCT file_path) AS cnt FROM cg_nodes`).get() as {
+      cnt: number;
+    };
+    return row.cnt;
   }
 
   upsertNode(node: CodeGraphNode): void {
