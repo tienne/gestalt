@@ -15,6 +15,7 @@ import { humanizeScanCommand } from './commands/humanize-scan.js';
 import { memoryMergeCommand } from './commands/memory-merge.js';
 import { explainCheckCommand } from './commands/explain-check.js';
 import { DEFAULT_CASES_PATH, explainEvalCommand } from './commands/explain-eval.js';
+import { explainViewCommand } from './commands/explain-view.js';
 import {
   reviewLoopBaselineCommand,
   reviewLoopDirCommand,
@@ -1064,6 +1065,32 @@ export function createCli(): Command {
     .action(async (options: { a: string; b?: string; cases?: string; json?: boolean }) => {
       await explainEvalCommand(options);
     });
+
+  program
+    .command('explain-view')
+    .description('설명본과 구절 짝 파일로 산문과 코드 나란히 보기 HTML을 쓴다')
+    .requiredOption('--explain <path>', '설명본 파일')
+    .requiredOption('--anchors <path>', '구절과 코드 줄 짝 JSON (배열이나 { anchors: [...] })')
+    .option('--root <dir>', '짝의 file 경로를 읽을 레포 루트 (기본 현재 디렉토리)')
+    .option('--out <path>', '쓸 HTML 경로 (기본 설명본 옆 <이름>.view.html)')
+    .option('--title <text>', '화면 제목 (기본 설명본의 첫 제목)')
+    .option('--view <code|side|plain>', '처음 보기 (기본 side)')
+    .option('--open', '쓴 뒤 브라우저로 연다')
+    .option('--json', '결과를 JSON으로')
+    .action(
+      async (options: {
+        explain: string;
+        anchors: string;
+        root?: string;
+        out?: string;
+        title?: string;
+        view?: string;
+        open?: boolean;
+        json?: boolean;
+      }) => {
+        await explainViewCommand(options);
+      },
+    );
 
   program
     .command('usage-report')
