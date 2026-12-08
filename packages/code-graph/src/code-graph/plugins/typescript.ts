@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { resolve, dirname, basename, extname } from 'node:path';
 import { log } from '#core/core/log.js';
 import { extractTypeScriptSkeleton } from './typescript-skeleton.js';
+import { resolveAliasImport } from './typescript-alias.js';
 import { docText } from '../ko-text.js';
 import {
   NodeKind,
@@ -106,7 +107,7 @@ function getFunctionName(
 
 function resolveImportPath(moduleSpecifier: string, currentFilePath: string): string | undefined {
   if (!moduleSpecifier.startsWith('./') && !moduleSpecifier.startsWith('../')) {
-    return undefined;
+    return resolveAliasImport(moduleSpecifier, currentFilePath);
   }
   const dir = dirname(currentFilePath);
   let resolved = resolve(dir, moduleSpecifier);

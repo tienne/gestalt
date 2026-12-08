@@ -14,6 +14,7 @@ import {
 import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
 import { getPluginForFile } from './plugins/index.js';
+import { clearAliasCache } from './plugins/typescript-alias.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
 import type { CoChangeQueryOptions } from './cochange.js';
 import { NodeKind } from './types.js';
@@ -365,6 +366,7 @@ export class CodeGraphEngine {
   ): BuildResult {
     const parseSet = new Set(plan.toParse);
     const removedSet = new Set(plan.removed);
+    clearAliasCache();
 
     if (mode === 'incremental') {
       // 바뀌거나 지워진 파일(F)을 참조하던 파일(A)들도 함께 재파싱 대상에 포함한다.
