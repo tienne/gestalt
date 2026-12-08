@@ -13,7 +13,7 @@ const SOURCE_FOR_JS: Record<string, string[]> = {
 };
 // package.json imports의 조건 객체에서 고르는 조건. 객체 키 순서대로 보고 풀리는 첫 대상을 쓴다
 const CONDITIONS = new Set(['types', 'import', 'node', 'module', 'require', 'default']);
-// 남의 레포 설정이 입력이라 extends가 아무리 얽혀도 빌드 하나에서 이 수 넘게 읽지 않는다
+// 남의 레포 설정이 입력이라 extends가 아무리 얽혀도 별칭 조회 한 번에서 이 수 넘게 읽지 않는다
 const MAX_CONFIG_LOADS = 64;
 const MAX_EXTENDS_DEPTH = 8;
 // imports의 `*` 자리에 오면 안 되는 경로 조각. Node도 같은 조각을 거절한다
@@ -34,42 +34,62 @@ interface TsconfigLayer {
   /** paths 키가 extends 체인 어디에도 없으면 undefined, `{}`로 껐으면 빈 map이다 */
   paths?: { map: Record<string, unknown>; dir: string };
   baseUrl?: string;
-  /** `files: []`와 references만 둔 솔루션 스타일 설정의 참조 대상 */
+  /** `files: []`와 references만 둔 솔루션 스타일 설정의 참조 대상. 레포 안 참조만 담는다 */
   references?: string[];
+}
+
+interface LoadedLayer {
+  layer: TsconfigLayer;
+  /** 순환이나 깊이 제한, 읽기 제한에 걸려 덜 모은 결과면 true다. 이런 결과는 캐시하지 않는다 */
+  partial: boolean;
+}
+
+interface RawTsconfig {
+  extends?: unknown;
+  files?: unknown;
+  references?: unknown;
+  compilerOptions?: { paths?: unknown; baseUrl?: unknown };
 }
 
 let repoRoot: string | undefined;
 let configLoads = 0;
+let loadLimitWarned = false;
 const fileCache = new Map<string, boolean>();
 const dirCache = new Map<string, Set<string> | null>();
 const packageCache = new Map<string, PackageScope | null>();
 const tsconfigCache = new Map<string, PathsConfig | null>();
 const layerCache = new Map<string, TsconfigLayer>();
+const rawConfigCache = new Map<string, RawTsconfig | undefined>();
 const nodeModuleCache = new Map<string, string | null>();
 
 /**
- * 빌드를 시작할 때 비운다. 전량 빌드는 바뀐 설정을 본다.
+ * 빌드를 시작할 때 레포 루트를 주고 비운다. 전량 빌드는 바뀐 설정을 본다.
  * 증분 빌드와 refresh는 설정 파일 변경을 드리프트로 잡지 않아 import하는 파일을 다시 파싱하지 않는다.
- * root를 주면 tsconfig를 찾아 올라가는 범위와 풀린 파일의 위치를 그 안으로 묶는다.
+ * tsconfig와 package.json을 찾아 올라가는 범위와 풀린 파일의 위치를 root 안으로 묶는다.
+ * 한 번도 부르지 않았으면 resolveAliasImport는 늘 undefined를 돌려준다.
  */
-export function clearAliasCache(root?: string): void {
-  repoRoot = root === undefined ? undefined : resolve(root);
+export function clearAliasCache(root: string): void {
+  repoRoot = resolve(root);
   configLoads = 0;
+  loadLimitWarned = false;
   fileCache.clear();
   dirCache.clear();
   packageCache.clear();
   tsconfigCache.clear();
   layerCache.clear();
+  rawConfigCache.clear();
   nodeModuleCache.clear();
 }
 
 /**
  * 상대 경로가 아닌 import를 별칭 설정으로 풀어 실제 파일 경로를 돌려준다.
- * 가장 가까운 tsconfig.json의 paths를 먼저 본다. `#`으로 시작하면 가장 가까운 package.json의
- * imports도 본다. 설정에 안 걸리거나 풀린 파일이 없거나 node_modules 안이거나 레포 밖이면 undefined다.
+ * 가장 가까운 tsconfig.json의 paths를 먼저 본다. `#`으로 시작하면 레포 루트 안에서 가장 가까운
+ * package.json의 imports도 본다. 설정에 안 걸리거나 풀린 파일이 없거나 node_modules 안이거나
+ * 레포 밖이면 undefined다. clearAliasCache로 레포 루트를 정하기 전에도 undefined다.
  * 그래프에 없는 외부 패키지로는 엣지를 만들지 않는다. 설정이 깨져 있어도 던지지 않는다.
  */
 export function resolveAliasImport(specifier: string, fromFile: string): string | undefined {
+  if (repoRoot === undefined) return undefined;
   try {
     const dir = dirname(fromFile);
     const viaPaths = resolveViaPaths(specifier, dir);
@@ -96,17 +116,27 @@ function isFile(p: string): boolean {
 
 /** 디렉토리 목록을 한 번 읽어 두고 없는 이름은 stat 없이 거른다 */
 function isProbeFile(p: string): boolean {
-  const dir = dirname(p);
+  const names = listDir(dirname(p));
+  return names !== null && names.has(basename(p)) && isFile(p);
+}
+
+/** 부모 목록을 이미 읽었고 거기 이 이름이 없으면 readdir 없이 없는 디렉토리로 친다 */
+function listDir(dir: string): Set<string> | null {
   let names = dirCache.get(dir);
-  if (names === undefined) {
+  if (names !== undefined) return names;
+  const parent = dirname(dir);
+  const siblings = parent === dir ? undefined : dirCache.get(parent);
+  if (siblings === null || (siblings !== undefined && !siblings.has(basename(dir)))) {
+    names = null;
+  } else {
     try {
       names = new Set(readdirSync(dir));
     } catch {
       names = null;
     }
-    dirCache.set(dir, names);
   }
-  return names !== null && names.has(basename(p)) && isFile(p);
+  dirCache.set(dir, names);
+  return names;
 }
 
 function inNodeModules(p: string): boolean {
@@ -114,12 +144,14 @@ function inNodeModules(p: string): boolean {
 }
 
 function outsideRoot(p: string): boolean {
-  if (repoRoot === undefined) return false;
+  if (repoRoot === undefined) return true;
   const rel = relative(repoRoot, p);
-  return rel.startsWith('..') || isAbsolute(rel);
+  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
 }
 
 function probe(candidate: string): string | undefined {
+  // 후보부터 걸러야 레포 밖이나 node_modules 디렉토리를 읽지 않는다
+  if (inNodeModules(candidate) || outsideRoot(candidate)) return undefined;
   const found = probeFile(candidate);
   return found && !inNodeModules(found) && !outsideRoot(found) ? found : undefined;
 }
@@ -184,7 +216,7 @@ function findPackageScope(dir: string): PackageScope | null {
       break;
     }
     const parent = dirname(cur);
-    if (parent === cur) break;
+    if (parent === cur || cur === repoRoot) break;
     cur = parent;
   }
   for (const d of visited) packageCache.set(d, found);
@@ -298,9 +330,10 @@ function followLink(p: string): string | undefined {
 /**
  * 가장 가까운 tsconfig.json부터 위로 올라가며 별칭 설정을 찾는다.
  * paths 키가 extends 체인 어디에도 없을 때만 더 올라간다. `paths: {}`로 껐으면 거기서 별칭 없음으로 멈춘다.
- * clearAliasCache에 root를 줬으면 그 디렉토리 위로는 올라가지 않는다.
+ * clearAliasCache에 준 레포 루트 위로는 올라가지 않는다.
  */
 function findTsconfig(dir: string): PathsConfig | null {
+  configLoads = 0;
   const visited: string[] = [];
   let cur = dir;
   let found: PathsConfig | null = null;
@@ -313,7 +346,7 @@ function findTsconfig(dir: string): PathsConfig | null {
     visited.push(cur);
     const configPath = join(cur, 'tsconfig.json');
     if (isFile(configPath)) {
-      const decided = toPathsConfig(loadTsconfig(configPath, 0, new Set()));
+      const decided = toPathsConfig(loadTsconfig(configPath).layer, new Set([configPath]), 0);
       if (decided !== undefined) {
         found = decided;
         break;
@@ -327,16 +360,26 @@ function findTsconfig(dir: string): PathsConfig | null {
   return found;
 }
 
-/** undefined는 이 설정이 별칭을 정하지 않았다는 뜻이라 상위 설정을 더 본다 */
-function toPathsConfig(layer: TsconfigLayer): PathsConfig | null | undefined {
+/**
+ * undefined는 이 설정이 별칭을 정하지 않았다는 뜻이라 상위 설정을 더 본다.
+ * references는 서로 가리킬 수 있어 이미 본 설정(seen)은 다시 보지 않고 깊이도 제한한다.
+ */
+function toPathsConfig(
+  layer: TsconfigLayer,
+  seen: Set<string>,
+  depth: number,
+): PathsConfig | null | undefined {
   if (layer.paths) {
     if (Object.keys(layer.paths.map).length === 0) return null;
     return { baseDir: layer.baseUrl ?? layer.paths.dir, paths: layer.paths.map };
   }
   // paths 없이 baseUrl만 있으면 TS는 비상대 import를 baseUrl 기준으로 푼다
   if (layer.baseUrl) return { baseDir: layer.baseUrl, paths: { '*': ['*'] } };
+  if (depth >= MAX_EXTENDS_DEPTH) return undefined;
   for (const ref of layer.references ?? []) {
-    const decided = toPathsConfig(loadTsconfig(ref, 0, new Set()));
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    const decided = toPathsConfig(loadTsconfig(ref).layer, seen, depth + 1);
     if (decided) return decided;
   }
   return undefined;
@@ -344,24 +387,19 @@ function toPathsConfig(layer: TsconfigLayer): PathsConfig | null | undefined {
 
 /**
  * extends를 따라 paths와 baseUrl을 모은다. 뒤 항목과 자식 설정이 앞의 값을 덮는다.
- * 같은 파일은 한 번만 읽는다. 지금 내려가는 조상 경로(stack)에 다시 나오면 순환이라 건너뛴다.
+ * 지금 내려가는 조상 경로(stack)에 다시 나오면 순환이라 건너뛴다.
+ * 순환이나 제한에 걸려 덜 모은 결과는 어디서 읽기 시작했느냐에 따라 달라지므로 캐시하지 않는다.
  */
-function loadTsconfig(configPath: string, depth: number, stack: Set<string>): TsconfigLayer {
+function loadTsconfig(configPath: string, depth = 0, stack = new Set<string>()): LoadedLayer {
   const cached = layerCache.get(configPath);
-  if (cached) return cached;
-  if (depth > MAX_EXTENDS_DEPTH || stack.has(configPath)) return {};
-  if (++configLoads > MAX_CONFIG_LOADS) return {};
-  const { config } = ts.readConfigFile(configPath, ts.sys.readFile) as {
-    config?: {
-      extends?: unknown;
-      files?: unknown;
-      references?: unknown;
-      compilerOptions?: { paths?: unknown; baseUrl?: unknown };
-    };
-  };
-  if (!config) return {};
+  if (cached) return { layer: cached, partial: false };
+  if (depth > MAX_EXTENDS_DEPTH || stack.has(configPath)) return { layer: {}, partial: true };
+  const config = readRawConfig(configPath);
+  if (config === null) return { layer: {}, partial: true };
+  if (!config) return { layer: {}, partial: false };
   const dir = dirname(configPath);
   const merged: TsconfigLayer = {};
+  let partial = false;
   const parents =
     typeof config.extends === 'string'
       ? [config.extends]
@@ -381,8 +419,9 @@ function loadTsconfig(configPath: string, depth: number, stack: Set<string>): Ts
       continue;
     }
     const parent = loadTsconfig(parentPath, depth + 1, stack);
-    if (parent.paths) merged.paths = parent.paths;
-    if (parent.baseUrl) merged.baseUrl = parent.baseUrl;
+    if (parent.partial) partial = true;
+    if (parent.layer.paths) merged.paths = parent.layer.paths;
+    if (parent.layer.baseUrl) merged.baseUrl = parent.layer.baseUrl;
   }
   stack.delete(configPath);
   const opts = config.compilerOptions ?? {};
@@ -393,8 +432,27 @@ function loadTsconfig(configPath: string, depth: number, stack: Set<string>): Ts
   if (Array.isArray(config.files) && config.files.length === 0) {
     merged.references = readReferences(config.references, dir);
   }
-  layerCache.set(configPath, merged);
-  return merged;
+  if (!partial) layerCache.set(configPath, merged);
+  return { layer: merged, partial };
+}
+
+/** 읽기 제한에 걸리면 null이다. 파일이 없거나 JSON이 깨졌으면 undefined다 */
+function readRawConfig(configPath: string): RawTsconfig | undefined | null {
+  if (rawConfigCache.has(configPath)) return rawConfigCache.get(configPath);
+  if (++configLoads > MAX_CONFIG_LOADS) {
+    if (!loadLimitWarned) {
+      loadLimitWarned = true;
+      logger.warn('code_graph.tsconfig_load_limit', {
+        module: 'code-graph/typescript-alias',
+        config: configPath,
+        limit: MAX_CONFIG_LOADS,
+      });
+    }
+    return null;
+  }
+  const { config } = ts.readConfigFile(configPath, ts.sys.readFile) as { config?: RawTsconfig };
+  rawConfigCache.set(configPath, config);
+  return config;
 }
 
 function readReferences(refs: unknown, dir: string): string[] {
@@ -406,6 +464,7 @@ function readReferences(refs: unknown, dir: string): string[] {
     if (typeof p !== 'string') continue;
     const abs = resolve(dir, p);
     const file = abs.endsWith('.json') ? abs : join(abs, 'tsconfig.json');
+    if (outsideRoot(file) || inNodeModules(file)) continue;
     if (isFile(file)) out.push(file);
   }
   return out;

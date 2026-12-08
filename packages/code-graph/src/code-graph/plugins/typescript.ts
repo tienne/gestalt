@@ -127,15 +127,14 @@ function resolveImportPath(moduleSpecifier: string, currentFilePath: string): st
  * import type이거나 이름이 전부 type인 import { type X }면 런타임에 사라지는 import다.
  * 이름 없는 import { }와 부수효과 import는 모듈을 실행하므로 값으로 센다.
  */
-function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
+export function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
   const clause = node.importClause;
   if (!clause) return false;
   // TS 5.8에는 phaseModifier가 없고 5.9는 isTypeOnly를 deprecated로 두되 값은 채운다. 둘 다 본다
-  if (
+  const typeKeyword =
     clause.isTypeOnly ||
-    ('phaseModifier' in clause && clause.phaseModifier === ts.SyntaxKind.TypeKeyword)
-  )
-    return true;
+    ('phaseModifier' in clause && clause.phaseModifier === ts.SyntaxKind.TypeKeyword);
+  if (typeKeyword) return true;
   if (clause.name) return false;
   const bindings = clause.namedBindings;
   return (
