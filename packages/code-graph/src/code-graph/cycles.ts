@@ -72,7 +72,8 @@ export function compareImportCycles(edges: readonly CodeGraphEdge[]): ImportCycl
 }
 
 /**
- * Tarjan 강결합 요소. 큰 레포에서 import 사슬이 길어 재귀로 짜면 호출 스택이 넘칠 수 있어
+ * Tarjan 알고리즘으로 서로 오가며 import하는 파일 묶음(strongly connected component)을 찾는다.
+ * 큰 레포에서 import 사슬이 길어 재귀로 짜면 호출 스택이 넘칠 수 있어
  * 스택을 직접 들고 돈다. 시작 노드와 이웃은 경로순으로 돌아 같은 입력이면 같은 순서가 나온다.
  */
 function stronglyConnected(adjacency: Map<string, Set<string>>): string[][] {
