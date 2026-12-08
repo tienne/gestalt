@@ -187,16 +187,16 @@ ges_code_graph({
 
 #### 파급 링
 
-`ring`은 결과를 동심원 링으로 그릴 때 쓰는 개수다. 가운데가 바뀐 파일이고 안쪽 링이 한 단계(`hopDistance` 1), 바깥 링이 두 단계(`hopDistance` 2) 파일이다. 값은 전부 같은 응답의 blast-radius 결과에서 센다. 파일 목록은 응답의 `impactedFiles`에 이미 있어 `ring`에는 개수만 싣는다.
+`ring`은 결과를 동심원 링으로 그릴 때 쓰는 개수다. 가운데가 바뀐 파일이고 안쪽 링이 직접 사용처(`hopDistance` 1), 바깥 링이 두 단계 건너 파일(`hopDistance` 2)이다. 그림의 라벨도 이 말을 쓴다. 값은 전부 같은 응답의 blast-radius 결과에서 센다. 파일 목록은 응답의 `impactedFiles`에 이미 있어 `ring`에는 개수만 싣는다.
 
 | 필드             | 설명                                                           |
 | ---------------- | -------------------------------------------------------------- |
 | `impactedCount`  | `impactedFiles` 길이. 바뀐 파일도 들어 있다                    |
 | `totalCount`     | 그래프에 노드가 있는 파일 수(`stats`의 `totalFiles`와 같은 값) |
 | `ratio`          | `impactedCount / totalCount`. 0~1이고 전체가 0이면 0이다       |
-| `directCount`    | 바뀐 파일을 바로 쓰는 파일 수. 한 단계다                       |
-| `twoHopCount`    | 한 단계 파일을 쓰는 파일 수. 두 단계다                         |
-| `fartherCount`   | `maxDepth`를 3 이상으로 줬을 때 세 단계 이상에서 걸린 파일 수  |
+| `directCount`    | 직접 사용처 수. 바뀐 파일을 바로 쓰는 파일이다                 |
+| `twoHopCount`    | 두 단계 건너 파일 수. 직접 사용처를 쓰는 파일이다              |
+| `fartherCount`   | `maxDepth`를 3 이상으로 줬을 때 세 단계 넘어 걸린 파일 수      |
 | `depthExhausted` | 결과의 같은 필드. 켜지면 위 개수가 모두 하한이다               |
 
 파일 하나는 가장 가까운 단계 하나에만 센다. 그래서 바뀐 파일 수(같은 경로를 여러 번 줘도 한 번)에 `directCount`, `twoHopCount`, `fartherCount`를 더하면 `impactedCount`와 같다. `diff_radius`에는 `ring`이 없다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않았다.
