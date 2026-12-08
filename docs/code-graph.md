@@ -43,6 +43,17 @@
 
 파일 파싱이 끝나면 같은 호출에서 git 이력 co-change도 함께 갱신한다. `repoRoot`가 git 레포 최상위가 아니면 이 단계를 건너뛰고 응답에 `coChange`가 실리지 않는다.
 
+#### import 해석
+
+TypeScript와 JavaScript 파일의 import는 이렇게 파일 엣지(`IMPORTS_FROM`)로 바뀐다.
+
+- `./`나 `../`로 시작하면 그 파일 기준 상대 경로로 푼다. `.js`는 `.ts`로 바꾸고 확장자가 없으면 `.ts`를 붙인다
+- 그 밖의 이름은 가장 가까운 `tsconfig.json`의 `paths`를 먼저 본다. `extends`와 `baseUrl`을 따른다
+- `#`으로 시작하면 가장 가까운 `package.json`의 `imports`도 본다. 값이 `@scope/pkg/src/*`처럼 패키지를 가리키면 `node_modules`의 워크스페이스 링크를 따라 원래 위치로 옮긴다
+- 별칭으로 풀린 경로는 실제로 있는 파일일 때만 엣지를 만든다. `node_modules` 안으로 풀리거나 어느 설정에도 안 걸리는 외부 패키지는 엣지가 없다
+
+`import type`이나 이름이 전부 `type`인 `import { type X }`로만 이어진 엣지에는 `typeOnly`가 붙는다(`cg_edges.type_only`). 런타임에는 사라지는 의존이라 값 import와 갈라 볼 수 있게 표시를 남긴다. 같은 파일을 타입으로도 값으로도 가져오면 값 import로 남는다. 이름 없는 `import { }`와 부수효과 import는 모듈을 실행하므로 값으로 센다.
+
 #### Parameters
 
 | Parameter | Type | Required | Default | Description |
@@ -494,8 +505,8 @@ ges_code_graph({ action: "db_exists", repoRoot: "/path/to/repo" })
 
 이 버전 전에 빌드한 `.gestalt/code-graph.db`는 지우지 않고 그대로 써도 된다.
 
-- 새로 생긴 테이블과 `cg_nodes.doc` 컬럼은 DB를 열 때 붙는다
-- `cg_meta`의 색인 버전 키 두 개(`doc_index_version`, `commit_text_index_version`)가 없거나 지금 값과 다르면 한 번 전량 다시 색인한다. 주석 색인은 파일을 다시 파싱하고 커밋 메시지 색인은 git 이력을 처음부터 다시 읽는다
+- 새로 생긴 테이블과 `cg_nodes.doc`, `cg_edges.type_only` 컬럼은 DB를 열 때 붙는다
+- `cg_meta`의 색인 버전 키 세 개(`doc_index_version`, `parser_version`, `commit_text_index_version`)가 없거나 지금 값과 다르면 한 번 전량 다시 색인한다. 주석 색인과 파서 버전은 파일을 다시 파싱하고 커밋 메시지 색인은 git 이력을 처음부터 다시 읽는다. 파서 버전은 별칭 import 해석과 타입 전용 표시가 들어오면서 생겼다. 바뀐 파일이 없어도 다시 빌드하면 그 엣지가 채워진다
 
 이 전량 재색인은 질의 경로에서 돌지 않는다. 파일이 200개를 넘는 레포라면 위의 `reindex_pending` 흐름을 탄다. `build` 액션은 `mode: "incremental"`로 불러도 버전이 다르면 전량으로 돈다.
 
