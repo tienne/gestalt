@@ -20,6 +20,16 @@ Adapted material:
   reworked in packages/viewer/src/architecture/layer-evidence.ts.
 - The Atlas tool card layout (what it does, when to pick it, alternatives),
   reworked in packages/viewer/src/architecture/tool-card.ts.
+- src/atlas/flow.js — the fallback structure picture drawn without any model
+  description (user, layers and outside tools for an app, the main folders or
+  files otherwise), reworked in
+  packages/viewer/src/architecture/tour-sketch.ts.
+- src/atlas/analyze.js — the area grouping of files, the helper file pattern
+  and the file weight used to pick the main parts, reworked in
+  packages/viewer/src/architecture/tour-sketch.ts.
+- electron/atlas-core.cjs — the entry file name pattern used to start the
+  onboarding tour, reworked in
+  packages/code-graph/src/code-graph/tour-select.ts.
 
 MIT License
 
