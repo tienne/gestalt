@@ -85,13 +85,16 @@ describe('renderExplainView', () => {
 
   it('아래 바가 가리지 않게 스크롤 여백을 두고 바 문장은 높이를 묶어 굴린다', () => {
     expect(EXPLAIN_VIEW_CSS).toContain(
-      'html{scroll-padding-bottom:calc(var(--gestalt-space-8)*2)}',
+      'scroll-padding-bottom:calc(var(--xv-now-max) + var(--gestalt-space-2))',
     );
     expect(EXPLAIN_VIEW_CSS).toContain(
-      '.xv-psg,.xv-line{scroll-margin-bottom:calc(var(--gestalt-space-8)*2)}',
+      '.xv-psg,.xv-line{scroll-margin-bottom:calc(var(--xv-now-max) + var(--gestalt-space-2))}',
     );
-    expect(EXPLAIN_VIEW_CSS).toMatch(/\.xv-now-text\{[^}]*max-height:[^}]*overflow-y:auto/);
-    expect(html).toMatch(/<p class="xv-now-text"[^>]*tabindex="0"/);
+    expect(EXPLAIN_VIEW_CSS).toMatch(
+      /\.xv-now-text\{[^}]*max-height:var\(--xv-now-text-max\)[^}]*overflow-y:auto/,
+    );
+    // 탭 순서에는 넘칠 때만 스크립트가 넣는다
+    expect(html).not.toMatch(/<p class="xv-now-text"[^>]*tabindex/);
   });
 
   it('설명본과 코드의 태그를 이스케이프한다', () => {

@@ -11,7 +11,8 @@ export type ExplainView = (typeof EXPLAIN_VIEWS)[number];
  * 주소의 해시(#a=구절&v=보기)에 상태를 적어 새로 고쳐도 같은 자리로 돌아온다.
  * 두 열 나란히 보기에서는 코드 칸 안쪽만 굴리고 코드만 보기에서는 페이지를 굴린다. 쉬운 말 먼저와 한 열 나란히 보기에서는
  * 읽던 자리를 지키려고 굴리지 않고 아래 바의 코드 보기 버튼을 눌렀을 때만 첫 강조 줄로 간다.
- * 창 너비가 두 열 경계를 넘으면 그 버튼을 보일지 다시 정한다
+ * 창 너비가 두 열 경계를 넘으면 그 버튼을 보일지 다시 정하고 두 열로 넓어지면 코드 칸 안에서 강조 줄로 간다.
+ * 아래 바 문장은 넘쳐서 굴려야 할 때만 탭으로 닿게 한다
  */
 export const EXPLAIN_VIEW_JS = `(function(){
 var root=document.querySelector('[data-xv-root]');if(!root)return;
@@ -23,6 +24,8 @@ function syncGoto(){var g=root.querySelector('[data-xv-goto]');if(!g)return;if(r
 function reveal(el){if(root.getAttribute('data-view')==='code'){if(el.scrollIntoView)el.scrollIntoView({block:'nearest'});return;}
 if(!twoCol())return;var pane=root.querySelector('[data-xv-code]');if(!pane)return;var pr=pane.getBoundingClientRect(),r=el.getBoundingClientRect();
 if(r.top<pr.top||r.bottom>pr.bottom)pane.scrollTop+=r.top-pr.top-pane.clientHeight/4;}
+function syncFocusable(){var n=root.querySelector('[data-xv-now-text]');if(!n)return;if(n.scrollHeight>n.clientHeight)n.setAttribute('tabindex','0');else n.removeAttribute('tabindex');}
+function onWide(){syncGoto();if(twoCol()){var f=root.querySelector('[data-line][data-hl]');if(f)reveal(f);}}
 function put(box,cls,text){if(!text)return;if(box.firstChild)box.appendChild(document.createTextNode(' '));var s=document.createElement('span');s.className=cls;s.textContent=text;box.appendChild(s);}
 function save(){var a=root.getAttribute('data-selected'),v=root.getAttribute('data-view');var h='v='+encodeURIComponent(v||'')+(a?'&a='+encodeURIComponent(a):'');try{history.replaceState(null,'','#'+h);}catch(e){}}
 function select(id,quiet){
@@ -32,7 +35,7 @@ root.setAttribute('data-selected',id);
 each('[data-anchor]',function(el){el.setAttribute('aria-pressed',el.getAttribute('data-anchor')===id?'true':'false');});
 var first=null;
 each('[data-line]',function(el){var n=+el.getAttribute('data-line');if(el.getAttribute('data-file')===file&&n>=s&&n<=e){el.setAttribute('data-hl','');if(!first)first=el;}else el.removeAttribute('data-hl');});
-var now=root.querySelector('[data-xv-now-text]');if(now){now.textContent='';put(now,'xv-now-psg',src.getAttribute('data-passage'));put(now,'xv-now-where',src.getAttribute('data-where'));put(now,'xv-now-note',src.getAttribute('data-note'));}
+var now=root.querySelector('[data-xv-now-text]');if(now){now.textContent='';put(now,'xv-now-psg',src.getAttribute('data-passage'));put(now,'xv-now-where',src.getAttribute('data-where'));put(now,'xv-now-note',src.getAttribute('data-note'));syncFocusable();}
 if(first&&!quiet)reveal(first);
 syncGoto();save();return true;}
 function setView(v){
@@ -47,7 +50,8 @@ else if(t.hasAttribute('data-view-set'))setView(t.getAttribute('data-view-set'))
 var p={};(location.hash||'').replace(/^#/,'').split('&').forEach(function(kv){var i=kv.indexOf('=');if(i>0){try{p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));}catch(e){}}});
 if(p.v)setView(p.v);
 var start=p.a||root.getAttribute('data-selected');if(start)select(start,true);
-var wide=window.matchMedia?window.matchMedia('(min-width:861px)'):null;if(wide){if(wide.addEventListener)wide.addEventListener('change',syncGoto);else if(wide.addListener)wide.addListener(syncGoto);}
+var wide=window.matchMedia?window.matchMedia('(min-width:861px)'):null;if(wide){if(wide.addEventListener)wide.addEventListener('change',onWide);else if(wide.addListener)wide.addListener(onWide);}
+window.addEventListener('resize',syncFocusable);
 window.gestaltExplainView={select:select,setView:setView};
 })();`;
 

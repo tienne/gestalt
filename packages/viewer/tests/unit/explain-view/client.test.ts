@@ -165,4 +165,38 @@ describe('나란히 보기 화면 스크립트', () => {
     t.window.happyDOM.setViewport({ width: 600, height: 800 });
     expect(t.goto().hasAttribute('hidden')).toBe(false);
   });
+
+  it('한 열에서 두 열로 넓어지면 코드 칸 안에서 강조 줄로 간다', () => {
+    const t = open('', 600);
+    const pane = t.doc.querySelector<HTMLElement>('[data-xv-code]')!;
+    t.passage('cache').click();
+    pane.getBoundingClientRect = () => ({ top: 0, bottom: 100 }) as DOMRect;
+    t.line(2).getBoundingClientRect = () => ({ top: 300, bottom: 320 }) as DOMRect;
+    pane.scrollTop = 0;
+    t.window.happyDOM.setViewport({ width: 1280, height: 800 });
+    expect(pane.scrollTop).toBeGreaterThan(0);
+  });
+
+  it('코드만 보기에서는 창 너비가 바뀌어도 다시 굴리지 않는다', () => {
+    const t = open('#v=code', 600);
+    const spy = vi.fn();
+    t.line(2).scrollIntoView = spy;
+    t.passage('cache').click();
+    expect(spy).toHaveBeenCalledTimes(1);
+    t.window.happyDOM.setViewport({ width: 1280, height: 800 });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('아래 바 문장은 넘칠 때만 탭으로 닿고 창 크기가 바뀌면 다시 정한다', () => {
+    const t = open();
+    const text = t.doc.querySelector<HTMLElement>('[data-xv-now-text]')!;
+    let scrollHeight = 200;
+    Object.defineProperty(text, 'scrollHeight', { get: () => scrollHeight });
+    Object.defineProperty(text, 'clientHeight', { get: () => 80 });
+    t.passage('cache').click();
+    expect(text.getAttribute('tabindex')).toBe('0');
+    scrollHeight = 80;
+    t.window.dispatchEvent(new t.window.Event('resize'));
+    expect(text.hasAttribute('tabindex')).toBe(false);
+  });
 });

@@ -53,9 +53,10 @@ const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 const v = (role: string) => `var(--gestalt-color-${role})`;
 
+// 아래 바 문장은 13px 글자 네 줄까지 보이고 넘치면 굴린다. 스크롤 여백은 바가 가장 클 때의 높이에 맞춘다
 // forced-colors 안의 Highlight, CanvasText는 토큰이 아니라 고대비 모드가 정하는 시스템 색 이름이라 그대로 쓴다
 const CSS = `
-html{scroll-padding-bottom:calc(var(--gestalt-space-8)*2)}
+html{--xv-now-text-max:calc(var(--gestalt-font-size-13)*1.6*4);--xv-now-max:calc(var(--xv-now-text-max) + var(--gestalt-space-2)*2 + var(--gestalt-hairline)*2);scroll-padding-bottom:calc(var(--xv-now-max) + var(--gestalt-space-2))}
 body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(--gestalt-font-size-14)/1.6 var(--gestalt-font-sans)}
 .xv{max-width:1440px;margin:0 auto;padding:var(--gestalt-space-6)}
 .xv-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--gestalt-space-3);margin-bottom:var(--gestalt-space-4)}
@@ -69,7 +70,7 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 .xv-prose h2,.xv-prose h3,.xv-prose h4{margin:var(--gestalt-space-6) 0 var(--gestalt-space-2);font-weight:var(--gestalt-weight-strong)}
 .xv-prose p,.xv-prose ul{margin:0 0 var(--gestalt-space-3)}
 .xv-prose pre{margin:0 0 var(--gestalt-space-3);padding:var(--gestalt-space-3);overflow:auto;background:${v('surface-1')};border:var(--gestalt-hairline) solid ${v('line-subtle')};border-radius:var(--gestalt-radius-control);font:var(--gestalt-font-size-13)/1.5 var(--gestalt-font-mono)}
-.xv-psg,.xv-line{scroll-margin-bottom:calc(var(--gestalt-space-8)*2)}
+.xv-psg,.xv-line{scroll-margin-bottom:calc(var(--xv-now-max) + var(--gestalt-space-2))}
 .xv-psg{all:unset;cursor:pointer;border-radius:var(--gestalt-radius-badge);text-decoration:underline dotted ${v('line-strong')};text-underline-offset:3px}
 .xv-psg:hover{background:var(--gestalt-tint-badge)}
 .xv-psg[aria-pressed="true"]{background:${v('highlight')};text-decoration:none;box-shadow:inset 0 -2px 0 ${v('accent-fill')}}
@@ -79,7 +80,7 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 .xv-loose h2{font-size:var(--gestalt-font-size-13);color:${v('text-secondary')};margin:0 0 var(--gestalt-space-2)}
 .xv-loose ul{list-style:none;padding:0;display:grid;gap:var(--gestalt-space-2)}
 .xv-now{position:sticky;bottom:0;z-index:1;display:flex;align-items:center;gap:var(--gestalt-space-3);margin-top:var(--gestalt-space-4);padding:var(--gestalt-space-2) var(--gestalt-space-3);background:${v('surface-1')};border:var(--gestalt-hairline) solid ${v('line-subtle')};border-radius:var(--gestalt-radius-card);font-size:var(--gestalt-font-size-13)}
-.xv-now-text{flex:1;min-width:0;margin:0;min-height:1.6em;max-height:calc(1.6em*4);overflow-y:auto;color:${v('text-secondary')}}
+.xv-now-text{flex:1;min-width:0;margin:0;min-height:1.6em;max-height:var(--xv-now-text-max);overflow-y:auto;color:${v('text-secondary')}}
 .xv-now-text:empty::before{content:"구절을 누르면 짝이 되는 코드 줄이 강조돼요";color:${v('text-tertiary')}}
 .xv-now-psg{color:${v('text-primary')}}
 .xv-now-where{margin-left:var(--gestalt-space-1);font-family:var(--gestalt-font-mono)}
@@ -490,7 +491,7 @@ export function renderExplainView(input: ExplainViewInput): string {
     `<header class="xv-head"><h1>${esc(input.title)}</h1>${toggles}</header>` +
     `<div class="xv-body"><article class="xv-prose">${proseHtml(input.explanation, input.title, input.anchors, files)}</article>` +
     `<aside class="xv-code" aria-label="코드" data-xv-code>${code}</aside></div>` +
-    `<div class="xv-now" data-xv-now><p class="xv-now-text" data-xv-now-text aria-live="polite" tabindex="0"></p>` +
+    `<div class="xv-now" data-xv-now><p class="xv-now-text" data-xv-now-text aria-live="polite"></p>` +
     `<button type="button" data-scope="button" data-part="root" class="xv-goto" data-xv-goto hidden>코드 보기</button></div>` +
     `</div><script>${EXPLAIN_VIEW_JS}</script></body></html>`
   );
