@@ -53,3 +53,11 @@ export type { DriftReport, FileStamp } from './freshness.js';
 export { acquireLock, tryAcquireLock, LOCK_STALE_MS } from './lock.js';
 export type { LockHandle, LockOptions } from './lock.js';
 export { NodeKind, EdgeKind } from './types.js';
+export { classifyPath, classifyRepoFiles } from './file-classification.js';
+export type {
+  FileOrigin,
+  ClassificationRule,
+  FileClassification,
+  FileClassificationStats,
+  RepoClassification,
+} from './file-classification.js';
