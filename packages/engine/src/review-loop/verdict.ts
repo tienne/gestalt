@@ -36,7 +36,8 @@ function assertRound(round: number): number {
  *
  * 조회가 실패하면 파일을 안 남긴다. 같은 라운드를 다시 도는 경우를 위해 먼저 지운다 —
  * 지난 시도의 기준선이 남아 있으면 그 뒤에 단 코멘트가 전부 이번 라운드 것으로 읽힌다.
- * 임시 파일에 쓰고 이름을 바꿔서 반쯤 쓴 파일이 판정에 읽히지 않게 한다.
+ * 임시 파일에 쓴 뒤 이름을 바꾼다. 쓰다 만 파일이 남아도 `readThreadBaseline` 이 꼴 검사에서
+ * 던져 판정이 안 나온다('깨진 JSON 도 빈 목록으로 안 읽는다').
  */
 export function recordThreadBaseline(
   opts: {
@@ -101,6 +102,14 @@ export function readThreadBaseline(dir: string, round: number): ThreadBaseline |
   return { round: b.round, head: b.head, threadIds: b.threadIds };
 }
 
+/** 1.1 이 라운드를 시작할 때 적는 head. 기준선이 이번 시도의 것인지 이 값과 맞춰 본다 */
+export const ROUND_START_HEAD_FILE = 'round-start-head';
+
+function readRoundStartHead(dir: string): string {
+  const path = join(dir, ROUND_START_HEAD_FILE);
+  return existsSync(path) ? readFileSync(path, 'utf-8').trim() : '';
+}
+
 export type ApproveWhenNoBlockingSource = 'flag' | 'profile' | 'default';
 
 /**
@@ -156,17 +165,12 @@ export function decideLoopVerdict(input: {
   approveWhenNoBlocking: boolean;
 }): LoopVerdictDecision {
   const pending = input.pending.length;
-  const baseline: BaselineUse = !input.approveWhenNoBlocking
-    ? 'off'
-    : input.baselineIds
-      ? 'used'
-      : 'missing';
-
-  const ids = input.baselineIds;
-  const blockingPending =
-    baseline === 'used' && ids
-      ? input.pending.filter((t) => !t.id || ids.has(t.id)).length
-      : pending;
+  // 꺼져 있으면 기준선이 들어와도 안 쓴다
+  const ids = input.approveWhenNoBlocking ? input.baselineIds : null;
+  const baseline: BaselineUse = !input.approveWhenNoBlocking ? 'off' : ids ? 'used' : 'missing';
+  const blockingPending = ids
+    ? input.pending.filter((t) => !t.id || ids.has(t.id)).length
+    : pending;
   const thisRoundPending = pending - blockingPending;
 
   const event: LoopVerdictEvent = !input.overallApproved
@@ -208,7 +212,9 @@ export function readLoopVerdict(
   const round = assertRound(opts.round);
   const { owner, repo, dir, me, snapshot } = loadPrContext(opts, gh);
   // 꺼져 있으면 기준선을 안 읽는다. 파일이 깨져 있어도 기존 판정은 그대로 나와야 한다
-  const baseline = opts.approveWhenNoBlocking.value ? readThreadBaseline(dir, round) : null;
+  const recorded = opts.approveWhenNoBlocking.value ? readThreadBaseline(dir, round) : null;
+  // 라운드 시작 head 와 다르면 다른 시도에서 남은 기준선일 수 있다. 없는 것으로 쳐서 전부 막는다
+  const baseline = recorded && recorded.head === readRoundStartHead(dir) ? recorded : null;
   const decision = decideLoopVerdict({
     overallApproved: opts.overallApproved,
     pending: pendingThreads(snapshot.threads, me),

@@ -171,6 +171,8 @@ describe('기준선을 적고 판정에 쓴다', () => {
     execFileSync('git', ['init', '-q'], { cwd: repo });
     dir = stateDir({ owner: 'o', repo: 'r', prNumber: PR }, repo);
     mkdirSync(dir, { recursive: true });
+    // 1.1 이 적는 값. 스냅샷의 headRefOid 와 같다
+    writeFileSync(join(dir, 'round-start-head'), 'head1\n');
   });
 
   afterEach(() => rmSync(repo, { recursive: true, force: true }));
@@ -204,6 +206,38 @@ describe('기준선을 적고 판정에 쓴다', () => {
     );
     expect(r.baseline).toBe('missing');
     expect(r.event).toBe('COMMENT');
+  });
+
+  it('기준선 head 가 라운드 시작 head 와 다르면 기준선을 안 쓴다', () => {
+    recordThreadBaseline({ ...base, round: 2, cwd: repo }, stub([open('OLD_DONE')]));
+    writeFileSync(join(dir, 'round-start-head'), 'head2\n');
+    const r = readLoopVerdict(
+      { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
+      stub([{ ...open('OLD_DONE'), isResolved: true }, open('NEW')]),
+    );
+    expect(r.baseline).toBe('missing');
+    expect(r.event).toBe('COMMENT');
+  });
+
+  it('라운드 시작 head 가 없으면 기준선을 안 쓴다', () => {
+    recordThreadBaseline({ ...base, round: 2, cwd: repo }, stub([open('OLD_DONE')]));
+    rmSync(join(dir, 'round-start-head'));
+    const r = readLoopVerdict(
+      { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
+      stub([open('NEW')]),
+    );
+    expect(r.baseline).toBe('missing');
+    expect(r.event).toBe('COMMENT');
+  });
+
+  it('판정 조회가 실패하면 판정하지 않고 던진다', () => {
+    recordThreadBaseline({ ...base, round: 2, cwd: repo }, stub([]));
+    expect(() =>
+      readLoopVerdict(
+        { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
+        stub(() => JSON.stringify({ errors: [{ message: 'boom' }] })),
+      ),
+    ).toThrow();
   });
 
   it('기준선 꼴이 틀리면 판정하지 않는다', () => {
