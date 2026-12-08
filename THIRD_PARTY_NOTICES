@@ -1,16 +1,28 @@
 Third-party notices
 
-This project includes code or rules adapted from the following third-party
-projects. Each notice below applies only to the adapted portions named in it.
+This project includes material adapted from the following third-party
+projects. Each notice below applies only to the adapted material listed
+under it.
 
---------------------------------------------------------------------------------
+================================================================================
 Bento
 https://github.com/lhz56/bento
+================================================================================
 
-Adapted portions:
-- packages/code-graph/src/code-graph/file-classification.ts
-  Vendored and generated file rules (VENDOR_D, MADE_BY_TOOL, SOFT_VENDOR_D,
-  ownCodeOf) from electron/atlas-core.cjs
+Adapted material:
+
+- electron/atlas-core.cjs — the vendored and generated file rules (VENDOR_D,
+  MADE_BY_TOOL, SOFT_VENDOR_D, ownCodeOf), reworked in
+  packages/code-graph/src/code-graph/file-classification.ts.
+- src/atlas/catalog.js — the stack catalog entries, their dependency and file
+  matchers, and the alternative relations between tools. Entries were selected
+  and their descriptions rewritten in Korean in
+  packages/viewer/src/architecture/stack-catalog.ts.
+- electron/atlas-core.cjs — the rule that assigns the ui and server layers
+  only when a manifest dependency or a source import gives evidence for them,
+  reworked in packages/viewer/src/architecture/layer-evidence.ts.
+- The Atlas tool card layout (what it does, when to pick it, alternatives),
+  reworked in packages/viewer/src/architecture/tool-card.ts.
 
 MIT License
 
