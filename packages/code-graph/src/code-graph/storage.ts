@@ -67,6 +67,7 @@ interface RawEdgeRow {
   target_id: string;
   line: number | null;
   updated_at: number;
+  type_only: number | null;
 }
 
 function toNode(row: RawNodeRow): CodeGraphNode {
@@ -110,6 +111,7 @@ function toEdge(row: RawEdgeRow): CodeGraphEdge {
     targetId: row.target_id,
     line: row.line ?? undefined,
     updatedAt: row.updated_at,
+    ...(row.type_only ? { typeOnly: true } : {}),
   };
 }
 
@@ -298,7 +300,8 @@ export class CodeGraphStore {
         source_id TEXT NOT NULL,
         target_id TEXT NOT NULL,
         line INTEGER DEFAULT 0,
-        updated_at REAL NOT NULL
+        updated_at REAL NOT NULL,
+        type_only INTEGER DEFAULT 0
       );
 
       CREATE INDEX IF NOT EXISTS idx_cg_nodes_file ON cg_nodes(file_path);
@@ -404,6 +407,11 @@ export class CodeGraphStore {
     const cols = this.db.prepare(`PRAGMA table_info(cg_nodes)`).all() as { name: string }[];
     if (!cols.some((c) => c.name === 'doc')) {
       this.db.exec(`ALTER TABLE cg_nodes ADD COLUMN doc TEXT`);
+    }
+    // type_only도 나중에 생겼다. 옛 엣지는 0으로 남고 엔진의 파서 버전 검사가 다시 파싱해 채운다
+    const edgeCols = this.db.prepare(`PRAGMA table_info(cg_edges)`).all() as { name: string }[];
+    if (!edgeCols.some((c) => c.name === 'type_only')) {
+      this.db.exec(`ALTER TABLE cg_edges ADD COLUMN type_only INTEGER DEFAULT 0`);
     }
   }
 
@@ -735,10 +743,17 @@ export class CodeGraphStore {
     deleteStmt.run(edge.sourceId, edge.targetId, edge.kind);
 
     const insertStmt = this.db.prepare(`
-      INSERT INTO cg_edges (kind, source_id, target_id, line, updated_at)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO cg_edges (kind, source_id, target_id, line, updated_at, type_only)
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
-    insertStmt.run(edge.kind, edge.sourceId, edge.targetId, edge.line ?? 0, edge.updatedAt);
+    insertStmt.run(
+      edge.kind,
+      edge.sourceId,
+      edge.targetId,
+      edge.line ?? 0,
+      edge.updatedAt,
+      edge.typeOnly ? 1 : 0,
+    );
   }
 
   deleteByFile(filePath: string): void {

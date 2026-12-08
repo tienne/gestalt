@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
 import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
 import { computeBlastRadius } from '#code-graph/code-graph/blast-radius.js';
 import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
@@ -466,5 +468,75 @@ describe('computeBlastRadius()', () => {
       expect(result.coChangeTruncated).toBe(true);
       expect(result.coChangeMatchedCapped).toBe(true);
     });
+  });
+});
+
+describe('별칭 import 사용처', () => {
+  let repoRoot: string;
+  let engine: CodeGraphEngine;
+
+  function write(rel: string, content: string): string {
+    const abs = join(repoRoot, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content);
+    return abs;
+  }
+
+  beforeEach(() => {
+    repoRoot = resolve(process.cwd(), '.gestalt-test', `alias-radius-${randomUUID()}`);
+    mkdirSync(repoRoot, { recursive: true });
+    engine = new CodeGraphEngine();
+  });
+
+  afterEach(() => {
+    engine.close();
+    rmSync(repoRoot, { recursive: true, force: true });
+  });
+
+  function setup(): { log: string; relativeUser: string; aliasUser: string; pathsUser: string } {
+    write(
+      'package.json',
+      JSON.stringify({ name: 'fixture', imports: { '#core/*': './packages/core/src/*' } }),
+    );
+    write(
+      'tsconfig.json',
+      '{ "compilerOptions": { "paths": { "@core/*": ["./packages/core/src/*"] } } }',
+    );
+    const log = write('packages/core/src/core/log.ts', 'export function log() {}\n');
+    const relativeUser = write(
+      'packages/core/src/core/util.ts',
+      "import { log } from './log.js';\nexport const u = log;\n",
+    );
+    const aliasUser = write(
+      'packages/feature/src/run.ts',
+      "import { log } from '#core/core/log.js';\nexport const r = log;\n",
+    );
+    const pathsUser = write(
+      'src/cli/main.ts',
+      "import { log } from '@core/core/log.js';\nexport const m = log;\n",
+    );
+    engine.build(repoRoot, { mode: 'full' });
+    return { log, relativeUser, aliasUser, pathsUser };
+  }
+
+  it('별칭으로 import한 파일도 impactedFiles에 들어간다', () => {
+    const { log, relativeUser, aliasUser, pathsUser } = setup();
+
+    const result = engine.blastRadius(repoRoot, { changedFiles: [log], maxDepth: 1 });
+
+    expect(result.impactedFiles).toEqual(
+      expect.arrayContaining([relativeUser, aliasUser, pathsUser]),
+    );
+  });
+
+  it('fan-in이 별칭 사용처를 포함해 상대 경로만 센 값보다 크다', () => {
+    const { log } = setup();
+    engine.close();
+    const store = new CodeGraphStore(join(repoRoot, '.gestalt', 'code-graph.db'));
+    try {
+      expect(store.getImporterCounts({ files: [log] }).get(log)).toBe(3);
+    } finally {
+      store.close();
+    }
   });
 });

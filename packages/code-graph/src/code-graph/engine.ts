@@ -14,6 +14,7 @@ import {
 import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
 import { getPluginForFile } from './plugins/index.js';
+import { clearAliasCache } from './plugins/typescript-alias.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
 import type { CoChangeQueryOptions } from './cochange.js';
 import { NodeKind } from './types.js';
@@ -109,6 +110,25 @@ const SCOPE_META_KEY = 'build_scope';
 const DOC_INDEX_KEY = 'doc_index_version';
 const DOC_INDEX_VERSION = '1';
 
+/**
+ * 파서가 만드는 엣지가 바뀌면 올린다. 다르면 주석 색인 버전과 똑같이 한 번 전량 파싱한다.
+ * 1: 별칭 import 해석과 타입 전용 import 표시
+ */
+const PARSER_VERSION_KEY = 'parser_version';
+const PARSER_VERSION = '1';
+
+function indexCurrent(store: CodeGraphStore): boolean {
+  return (
+    store.getMeta(DOC_INDEX_KEY) === DOC_INDEX_VERSION &&
+    store.getMeta(PARSER_VERSION_KEY) === PARSER_VERSION
+  );
+}
+
+function markIndexCurrent(store: CodeGraphStore): void {
+  store.setMeta(DOC_INDEX_KEY, DOC_INDEX_VERSION);
+  store.setMeta(PARSER_VERSION_KEY, PARSER_VERSION);
+}
+
 export const STALE_MESSAGE = '갱신 중이라 이전 그래프 기준';
 export const REINDEX_PENDING_MESSAGE =
   '다시 파싱할 파일이 많아 백그라운드로 넘기고 이전 그래프 기준';
@@ -195,7 +215,7 @@ export class CodeGraphEngine {
     const files = this.listScopeFiles(repoRoot, scope);
 
     let plan: ChangePlan;
-    if (mode === 'incremental' && store.getMeta(DOC_INDEX_KEY) === DOC_INDEX_VERSION) {
+    if (mode === 'incremental' && indexCurrent(store)) {
       plan = planFromDrift(detectDrift(store, files));
     } else {
       const current = new Set(files);
@@ -209,7 +229,7 @@ export class CodeGraphEngine {
     store.setMeta(SCOPE_META_KEY, JSON.stringify(scope));
 
     const result = this.applyPlan(repoRoot, store, plan, mode, start);
-    store.setMeta(DOC_INDEX_KEY, DOC_INDEX_VERSION);
+    markIndexCurrent(store);
     return result;
   }
 
@@ -233,7 +253,7 @@ export class CodeGraphEngine {
     const maxInlineParse = opts.maxInlineParse ?? Infinity;
 
     const files = this.listScopeFiles(repoRoot, scope);
-    const reindex = store.getMeta(DOC_INDEX_KEY) !== DOC_INDEX_VERSION;
+    const reindex = !indexCurrent(store);
     // 옛 DB는 stat 행이 없어 드리프트 검사가 파일을 전부 읽는다. 어차피 넘길 거면 그것도 건너뛴다
     if (reindex && files.length > maxInlineParse) {
       return this.reindexPending(files.length, undefined, start);
@@ -262,7 +282,7 @@ export class CodeGraphEngine {
     }
 
     try {
-      if (store.getMeta(DOC_INDEX_KEY) !== DOC_INDEX_VERSION) {
+      if (!indexCurrent(store)) {
         const files = this.listScopeFiles(repoRoot, scope);
         const current = new Set(files);
         const known = new Set([...store.getAllFileStats().keys(), ...store.getGraphFilePaths()]);
@@ -273,7 +293,7 @@ export class CodeGraphEngine {
           'incremental',
           Date.now(),
         );
-        store.setMeta(DOC_INDEX_KEY, DOC_INDEX_VERSION);
+        markIndexCurrent(store);
         return {
           status: 'refreshed',
           changed: driftCounts(drift),
@@ -365,6 +385,7 @@ export class CodeGraphEngine {
   ): BuildResult {
     const parseSet = new Set(plan.toParse);
     const removedSet = new Set(plan.removed);
+    clearAliasCache(repoRoot);
 
     if (mode === 'incremental') {
       // 바뀌거나 지워진 파일(F)을 참조하던 파일(A)들도 함께 재파싱 대상에 포함한다.
