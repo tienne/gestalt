@@ -306,3 +306,28 @@ export function maskWarningMessages<W extends { message: string }>(warnings: rea
     return r.masked === 0 ? w : { ...w, message: r.text };
   });
 }
+
+/**
+ * 값 안의 글자 칸을 전부 돌며 비밀값을 가린 사본. 입력은 바꾸지 않는다.
+ * 투어 데이터처럼 코드 앞부분과 세션 모델 설명, 그림 SVG가 섞인 산출물에 쓴다.
+ * 칸 이름을 하나씩 적지 않으므로 칸이 늘어도 빠지지 않는다. 가린 자리는 `stops[2].code` 꼴 경로로 돌려준다
+ */
+export function maskDeepSecrets<T>(value: T): { value: T; hits: SecretHit[] } {
+  const hits: SecretHit[] = [];
+  const walk = (v: unknown, path: string): unknown => {
+    if (typeof v === 'string') {
+      const r = maskSecrets(v);
+      if (r.masked > 0) hits.push({ field: path });
+      return r.text;
+    }
+    if (Array.isArray(v)) return v.map((x, i) => walk(x, `${path}[${i}]`));
+    if (v !== null && typeof v === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) out[k] = walk(x, path === '' ? k : `${path}.${k}`);
+      return out;
+    }
+    return v;
+  };
+  const masked = walk(value, '') as T;
+  return { value: hits.length === 0 ? value : masked, hits };
+}
