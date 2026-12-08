@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONTEXT_LINES,
+  EXPLAIN_VIEW_CSS,
+  EXPLAIN_VIEW_JS_SHA256,
+  FULL_FILE_MAX_LINES,
+  renderExplainView,
+  visibleRanges,
+} from '#viewer/explain-view/index.js';
+import { INPUT } from './fixtures.js';
+
+describe('renderExplainView', () => {
+  const html = renderExplainView(INPUT);
+
+  it('산문 구절을 짝 코드 줄을 가리키는 버튼으로 감싼다', () => {
+    expect(html).toMatch(
+      /<button type="button" class="xv-psg" data-anchor="cache" data-file="f0" data-start="2" data-end="3"[^>]*>먼저 캐시를 본다<\/button>/,
+    );
+    // 목록 항목 안의 구절도 감싼다
+    expect(html).toMatch(/<li><button[^>]*data-anchor="db"[^>]*>캐시에 없을 때만/);
+  });
+
+  it('설명본 첫 제목이 화면 제목과 같으면 한 번만 그린다', () => {
+    const out = renderExplainView({ ...INPUT, title: '사용자 조회' });
+    expect(out.match(/<h[12]>사용자 조회</g)).toHaveLength(1);
+    expect(html).toContain('<h2>사용자 조회</h2>');
+  });
+
+  it('코드 줄마다 파일과 줄 번호를 단다', () => {
+    for (let n = 1; n <= 7; n++) expect(html).toContain(`data-file="f0" data-line="${n}"`);
+    expect(html).toContain('<h2>src/user.ts</h2>');
+  });
+
+  it('메모가 있는 짝만 시작 줄 여백에 칩으로 그리고 메모를 이스케이프한다', () => {
+    const chips = [
+      ...html.matchAll(/<button type="button" class="xv-chip"[^>]*>([^<]*)<\/button>/g),
+    ];
+    expect(chips.map((m) => m[1])).toEqual(['캐시 키는 사용자 id', '&lt;만료 없음&gt;']);
+    const line2 = /<div class="xv-line" data-file="f0" data-line="2">[\s\S]*?<\/div>/.exec(
+      html,
+    )![0];
+    expect(line2).toContain('data-anchor="cache"');
+  });
+
+  it('보기 세 가지를 토글 묶음으로 두고 처음 보기만 눌려 있다', () => {
+    expect(html).toContain('data-view="side"');
+    expect(html).toMatch(/aria-pressed="false" data-view-set="code">코드만</);
+    expect(html).toMatch(/aria-pressed="true" data-view-set="side">나란히</);
+    expect(html).toMatch(/aria-pressed="false" data-view-set="plain">쉬운 말 먼저</);
+    expect(renderExplainView({ ...INPUT, view: 'plain' })).toContain('data-view="plain"');
+  });
+
+  it('스크립트 해시만 허용하는 CSP를 단다', () => {
+    expect(html).toContain(`script-src 'sha256-${EXPLAIN_VIEW_JS_SHA256}'`);
+    expect(html).toContain("default-src 'none'");
+  });
+
+  it('본문에서 못 찾은 구절은 따로 모아 누를 수 있게 둔다', () => {
+    const out = renderExplainView({
+      ...INPUT,
+      anchors: [
+        ...INPUT.anchors,
+        { id: 'lost', passage: '없는 문장', file: 'src/user.ts', lines: { start: 6, end: 6 } },
+      ],
+    });
+    expect(out).toMatch(/본문에서 못 찾은 구절[\s\S]*data-anchor="lost"/);
+  });
+
+  it('파일 내용이 없으면 멈춘다', () => {
+    expect(() => renderExplainView({ ...INPUT, files: {} })).toThrow(/src\/user\.ts/);
+  });
+
+  it('설명본과 코드의 태그를 이스케이프한다', () => {
+    const out = renderExplainView({
+      ...INPUT,
+      title: '<script>x</script>',
+      explanation: '<img src=x> 먼저 캐시를 본다',
+      files: { 'src/user.ts': '<b>bold</b>\n2\n3\n4\n5' },
+    });
+    expect(out).not.toContain('<img src=x>');
+    expect(out).not.toContain('<b>bold</b>');
+    expect(out).toContain('&lt;script&gt;x&lt;/script&gt;');
+  });
+
+  it('CSS에 하드코딩 색이 없다', () => {
+    const css = EXPLAIN_VIEW_CSS.replace(/:root[^{]*\{[^}]*\}/g, '').replace(
+      /@media \(prefers-color-scheme:dark\)\{[^}]*\}\}/g,
+      '',
+    );
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+  });
+});
+
+describe('visibleRanges', () => {
+  it('짧은 파일은 통째로 그린다', () => {
+    expect(visibleRanges(10, INPUT.anchors)).toEqual([[1, 10]]);
+  });
+
+  it('긴 파일은 짝 범위 앞뒤만 합쳐 그린다', () => {
+    const n = FULL_FILE_MAX_LINES + 100;
+    const a = (start: number, end: number) => ({
+      id: `a${start}`,
+      passage: 'p',
+      file: 'f',
+      lines: { start, end },
+    });
+    expect(visibleRanges(n, [a(100, 102), a(105, 106), a(300, 300), a(n, n)])).toEqual([
+      [100 - CONTEXT_LINES, 106 + CONTEXT_LINES],
+      [300 - CONTEXT_LINES, 300 + CONTEXT_LINES],
+      [n - CONTEXT_LINES, n],
+    ]);
+  });
+});
