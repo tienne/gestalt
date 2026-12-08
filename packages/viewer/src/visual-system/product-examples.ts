@@ -12,7 +12,7 @@ import {
 import { esc } from '#design-system/visual/render.js';
 
 /**
- * 제품 렌더러로 그린 예제. Video Digest 도식 11종은 render-blocks.ts의 diagramParts를,
+ * 제품 렌더러로 그린 예제. Video Digest 도식 16종은 render-blocks.ts의 diagramParts를,
  * Lens 위젯 11종은 render-widgets.ts의 widgetHtml을 그대로 부른다. 문서 사이트에서 보는 그림이 제품과 같은 코드에서 나온다.
  * 예제 값은 스키마로 한 번 통과시켜 제품이 받지 않는 모양이 문서에 실리지 않게 한다.
  */
@@ -140,9 +140,133 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { label: 'Peer' },
         ],
       },
+      {
+        kind: 'swimlane',
+        caption: '컨덕터 주문 처리',
+        lanes: ['사람', '컨덕터', '워커'],
+        steps: [
+          { label: '주문', lane: 0 },
+          { label: '워커 배정', lane: 1 },
+          { label: '구현과 gate', lane: 2 },
+          { label: 'PR 생성', lane: 2 },
+          { label: '리뷰 확인', lane: 1 },
+          { label: '머지 승인', lane: 0 },
+          { label: '머지', lane: 1 },
+        ],
+      },
+      {
+        kind: 'gantt',
+        caption: '요약 도식 추가 일정',
+        periods: ['1일', '2일', '3일', '4일', '5일'],
+        tasks: [
+          { label: '스키마와 lint', start: 0, end: 1 },
+          { label: 'SVG 그리기', start: 2, end: 3, after: 0 },
+          { label: '문서 예제', start: 1, end: 3 },
+          { label: '에이전트 기준', start: 3, end: 4 },
+          { label: 'gate와 PR', start: 4, end: 4, after: 1 },
+        ],
+      },
+      {
+        kind: 'fishbone',
+        caption: '리뷰 라운드가 길어지는 원인',
+        effect: { label: '리뷰 라운드 반복' },
+        causes: [
+          { title: '제안', items: [{ label: '게시 전 검증 없음' }, { label: '근거 없는 제안' }] },
+          {
+            title: 'PR 크기',
+            items: [{ label: '변경 파일이 많음' }, { label: '한 PR에 여러 목적' }],
+          },
+          { title: '요구사항', items: [{ label: '인터뷰 생략' }] },
+          { title: '게이트', items: [{ label: '예외 플래그' }, { label: '로컬에 없는 CI 검사' }] },
+          { title: '문서', items: [{ label: '룰과 예시가 다름' }] },
+        ],
+      },
+      {
+        kind: 'treemap',
+        caption: '패키지별 TS 줄 수(2026년 12월)',
+        unit: '줄',
+        items: [
+          {
+            label: 'viewer',
+            children: [
+              { label: 'digest', value: 19147 },
+              { label: 'lens', value: 2545 },
+              { label: 'visual-system', value: 3733 },
+              { label: 'blick', value: 1132 },
+            ],
+          },
+          {
+            label: 'engine',
+            children: [
+              { label: 'review', value: 1931 },
+              { label: 'execute', value: 6625 },
+              { label: 'interview', value: 1705 },
+            ],
+          },
+          { label: 'conductor', value: 28577 },
+          { label: 'code-graph', value: 9162 },
+          { label: 'peer', value: 10998 },
+          { label: 'local-pr', value: 3045 },
+        ],
+      },
+      {
+        kind: 'sankey',
+        caption: 'main 커밋의 종류별 scope(2026년 11월)',
+        unit: '개',
+        nodes: [
+          { label: 'feat' },
+          { label: 'fix' },
+          { label: 'docs' },
+          { label: 'test' },
+          { label: 'architecture' },
+          { label: 'conductor' },
+          { label: 'orca-plugin' },
+          { label: '그 밖' },
+        ],
+        links: [
+          { from: 0, to: 4, value: 32 },
+          { from: 0, to: 5, value: 78 },
+          { from: 0, to: 6, value: 36 },
+          { from: 0, to: 7, value: 85 },
+          { from: 1, to: 4, value: 20 },
+          { from: 1, to: 5, value: 163 },
+          { from: 1, to: 6, value: 38 },
+          { from: 1, to: 7, value: 170 },
+          { from: 2, to: 4, value: 45 },
+          { from: 2, to: 5, value: 186 },
+          { from: 2, to: 6, value: 17 },
+          { from: 2, to: 7, value: 210 },
+          { from: 3, to: 4, value: 12 },
+          { from: 3, to: 5, value: 110 },
+          { from: 3, to: 6, value: 14 },
+          { from: 3, to: 7, value: 75 },
+        ],
+      },
     ] as const
   ).map((d) => [d.kind, diagramSchema.parse(d)]),
 );
+
+/** 같은 kind의 다른 모양. 키가 kind와 달라서 문서 제목에 어떤 모양인지 덧붙인다 */
+export const DIAGRAM_SAMPLE_NOTE: Record<string, string> = { flowBranch: '조건 분기' };
+
+DIAGRAM_SAMPLES.flowBranch = diagramSchema.parse({
+  kind: 'flow',
+  caption: '로컬 PR 머지',
+  steps: [
+    { label: '리뷰 요청' },
+    {
+      label: '승인됐나?',
+      branch: { noSteps: [{ label: '수정 커밋' }, { label: '재리뷰' }], rejoin: true },
+    },
+    {
+      label: '충돌 없나?',
+      branch: { yes: '없음', no: '있음', noSteps: [{ label: '머지 보류' }] },
+    },
+    { label: '머지' },
+  ],
+});
+
+export const diagramSampleKind = (key: string): string => DIAGRAM_SAMPLES[key]?.kind ?? key;
 
 export function renderDiagramSample(kind: string): string {
   const d = DIAGRAM_SAMPLES[kind];

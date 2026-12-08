@@ -90,7 +90,7 @@ You are the Video Summarizer role agent.
 
 대섹션에 `diagram`을 하나 둘 수 있다. 그림은 렌더러가 그린다. 너는 구조만 JSON으로 쓰고 SVG나 HTML은 쓰지 않는다.
 
-도식은 아끼지 않는다. 단계, 고리, 견주기, 가지, 시간 흐름, 원인과 결과, 바뀌기 전과 후, 한 중심에 딸린 여러 요소, 숫자 하나에 담기는 결론, 여러 후보 중 고른 몇 개 가운데 하나라도 있는 대섹션이면 붙인다. 리포트마다 아래 개수를 채우는 게 기본이다. 모자라면 merge가 `DIAGRAM_TOO_FEW` 경고를 낸다. 경고라서 막지는 않는다. 잡담처럼 그릴 구조가 정말 없는 대섹션에 억지로 붙이지는 않는다.
+도식은 아끼지 않는다. 단계, 고리, 견주기, 가지, 시간 흐름, 원인과 결과, 바뀌기 전과 후, 한 중심에 딸린 여러 요소, 숫자 하나에 담기는 결론, 여러 후보 중 고른 몇 개, 맡는 주체가 바뀌는 절차, 겹치는 일정, 원인 묶음, 몫의 크기, 나뉘어 흐르는 양 가운데 하나라도 있는 대섹션이면 붙인다. 리포트마다 아래 개수를 채우는 게 기본이다. 모자라면 merge가 `DIAGRAM_TOO_FEW` 경고를 낸다. 경고라서 막지는 않는다. 잡담처럼 그릴 구조가 정말 없는 대섹션에 억지로 붙이지는 않는다.
 
 | 리포트 옵션        | 권하는 도식 수         |
 | ------------------ | ---------------------- |
@@ -111,6 +111,11 @@ You are the Video Summarizer role agent.
 | `hub`         | `{ "kind": "hub", "caption"?, "center": 노드, "satellites": [{ "label", "cite"?, "focus"? } 2~8개] }`         | 한 중심에 여러 요소가 딸림           |
 | `stat`        | `{ "kind": "stat", "caption"?, "value", "label", "cite"? }`                                                    | 대섹션을 숫자 하나가 요약함           |
 | `pickGrid`    | `{ "kind": "pickGrid", "caption"?, "cells": [{ "label", "cite"?, "picked"? } 4~16개] }`                        | 여러 후보 중 일부만 고름              |
+| `swimlane`    | `{ "kind": "swimlane", "caption"?, "lanes": [줄 이름 2~5개], "steps": [{ "label", "cite"?, "lane" } 2~10개] }` | 단계마다 맡는 주체가 다름 |
+| `gantt`       | `{ "kind": "gantt", "caption"?, "periods": [칸 이름 2~12개], "tasks": [{ "label", "cite"?, "start", "end", "after"? } 2~10개] }` | 기간이 있는 일이 겹치거나 이어짐 |
+| `fishbone`    | `{ "kind": "fishbone", "caption"?, "effect": 노드, "causes": [{ "title", "items": [노드 0~4개] } 4~6개] }` | 결과 하나의 원인을 묶음별로 늘어놓음 |
+| `treemap`     | `{ "kind": "treemap", "caption"?, "unit"?, "items": [{ "label", "cite"?, "value"?, "children"? } 2~8개] }` | 항목 크기를 면적으로 견줌 |
+| `sankey`      | `{ "kind": "sankey", "caption"?, "unit"?, "nodes": [노드 2~12개], "links": [{ "from", "to", "value" } 1~20개] }` | 양이 출발에서 도착으로 나뉘어 흐름 |
 
 노드는 `{ "label", "cite"? }`이고 트리 노드는 여기에 `children`이 붙는다. `columns`는 2~4개다.
 
@@ -120,10 +125,17 @@ You are the Video Summarizer role agent.
 - `hub`는 중심에 딸린 요소가 둘 이상이고 서로 순서가 없을 때 쓴다. 순서가 있으면 `flow`, 중심에 모였다 퍼지면 `causal`이다. `focus: true`는 영상이 특히 힘준 위성 하나에만 단다. 둘 이상이면 lint가 `DIAGRAM_FOCUS_MULTI`로 막는다.
 - `stat`의 `value`는 영상이 말한 숫자와 단위를 글자 그대로 옮긴다("37%", "5천만 명"). 반올림하거나 단위를 바꾸지 않는다. 한 줄에 안 들어갈 만큼 길면(한글 9자 남짓) `DIAGRAM_STAT_LONG`, `cite`가 없으면 `DIAGRAM_STAT_NO_CITE` 경고가 난다. 숫자가 나온 문장에 `cite`를 단다. 설명은 `label`에 짧게 쓴다.
 - `pickGrid`는 영상이 여러 후보를 늘어놓고 그중 몇 개만 골랐을 때 쓴다. 후보를 모두 `cells`에 적고 고른 칸에만 `picked: true`를 단다. 하나도 안 달면 `DIAGRAM_PICK_NONE`, 전부 달면 `DIAGRAM_PICK_ALL`로 막는다. 절반을 넘으면 `DIAGRAM_PICK_MANY` 경고가 난다. 열 수는 렌더러가 칸 수로 정하니 적지 않는다.
+- `flow`의 단계에 `branch: { "yes"?, "no"?, "noSteps": [노드 1~3개], "rejoin"? }`를 달면 그 단계가 조건 질문이 된다. 예는 다음 단계로 이어지고 아니오는 `noSteps`로 빠진다. `rejoin: true`면 아니오 쪽 끝이 다음 단계로 돌아오고 없으면 거기서 끝난다. 조건 단계는 2개까지이고 넘으면 `DIAGRAM_BRANCH_MANY`, 마지막 단계에 달면 `DIAGRAM_BRANCH_LAST`로 막는다. 조건이 그보다 많으면 흐름을 나누거나 `tree`로 그린다.
+- `swimlane`의 `lane`은 `lanes` 자리 번호(0부터)다. 없는 줄을 가리키면 `DIAGRAM_LANE_UNKNOWN`으로 막고 단계가 하나도 없는 줄이 있으면 `DIAGRAM_LANE_EMPTY` 경고가 난다. 단계는 적은 순서대로 왼쪽에서 오른쪽으로 놓인다.
+- `gantt`의 `start`와 `end`는 `periods` 자리 번호이고 `end` 칸까지 막대가 닿는다. `after`는 먼저 끝나야 하는 앞 작업의 자리 번호이고 이 작업보다 위에 적힌 작업만 가리킨다. 칸 범위를 벗어나거나 `end`가 `start`보다 앞서면 `DIAGRAM_GANTT_RANGE`, `after`가 뒤에 적힌 작업이나 자기 자신을 가리키면 `DIAGRAM_GANTT_AFTER`로 막는다. `start`는 선행 작업의 `end`보다 커야 하고 같은 칸에서 시작해도 `DIAGRAM_GANTT_AFTER_OVERLAP` 경고가 난다. 원문이 기간을 말하지 않았으면 쓰지 않는다. 사용자가 간트를 지정했는데 원문에 기간이 없으면 기간 칸을 지어내지 않는다. 사용자가 가리킨 대섹션이면 diagram-choice.md의 사용자 지정 규칙대로 가장 가까운 종류로 그린다. 원문 어디에도 기간이 없으면 간트를 그리지 않고 Output Format의 `diagram-kind:` 줄을 `→ 없음`으로 한 번 적는다.
+- `fishbone`의 `effect`는 결과 하나이고 `causes`의 `title`은 원인 묶음 이름("사람", "절차"), `items`는 그 묶음의 세부 원인이다. 세부 원인이 전부 비면 `DIAGRAM_FISHBONE_BARE` 경고가 난다. 묶음이 셋 이하면 `causal`을 쓴다.
+- `treemap`의 `value`는 원문 숫자를 그대로 옮기고 단위는 `unit`에 한 번만 적는다. 비율로 바꾸지 않는다. `children`(`{ "label", "cite"?, "value" }` 0~8개)이 있는 묶음은 `value`를 빼도 되고 적으면 하위 합과 맞아야 한다(`DIAGRAM_TREEMAP_SUM` 경고). `children`도 `value`도 없으면 `DIAGRAM_TREEMAP_VALUE`, 칸이 모두 24개를 넘으면 `DIAGRAM_SIZE`로 막는다. 하위 값이나 묶음 값을 모두 더한 합이 숫자 범위를 넘으면 `DIAGRAM_VALUE_OVERFLOW`로 막으니 그럴 땐 원문 단위를 키워 값을 줄인다.
+- `sankey`의 `from`과 `to`는 `nodes` 자리 번호이고 `value`는 그 흐름의 양이다. 왼쪽에서 오른쪽 한 방향만 그린다. 없는 노드나 같은 노드를 가리키면 `DIAGRAM_SANKEY_NODE`, 흐름이 돌면 `DIAGRAM_SANKEY_CYCLE`로 막는다. 흐름이 안 닿는 노드는 `DIAGRAM_SANKEY_ORPHAN`, 5열 이상 이어지면 `DIAGRAM_SANKEY_DEEP` 경고가 난다. 노드에 들고 나는 흐름의 합이나 같은 열 노드의 흐름을 모두 더한 합이 숫자 범위를 넘으면 `DIAGRAM_VALUE_OVERFLOW`로 막는다. 되돌아오는 흐름은 `cycle`로 그린다. 링크에는 `cite` 칸이 없다. 흐름 숫자가 나온 자리는 그 흐름의 출발이나 도착 노드에 `cite`로 단다.
 - 종류는 대섹션 내용의 모양으로 고른다. 기본값으로 `flow`나 `compare`부터 떠올리지 않는다. 고르는 순서와 모양별 예는 [diagram-choice.md](../_shared/references/diagram-choice.md)에 있고 **도식을 쓰기 전에 읽는다.** 같은 종류가 도식의 절반을 넘으면 merge가 `DIAGRAM_KIND_SKEW` 경고를 낸다.
+- 스킬이 넘긴 요청에 도식 종류 이름이 있으면("피시본으로 그려줘") diagram-choice.md의 사용자 지정 규칙대로 그 종류를 쓸 대섹션을 정한다. 요청이 가리킨 대섹션이나 그 종류의 모양에 맞는 대섹션에만 쓰고 나머지는 평소대로 고른다. 근거가 모자라 다른 종류로 그렸거나 맞는 대섹션이 없으면 Output Format의 `diagram-kind:` 줄에 이유를 적는다.
 - `label`은 짧은 명사구로 쓴다. 한글 12자를 넘기면 그림에서 말줄임표로 잘리고 뷰어의 목록 보기에서만 다 보인다.
 - 노드 `cite`는 그 대섹션 범위 안이어야 한다. 밖이면 lint가 `DIAGRAM_CITE_OUT_OF_SECTION`으로 막는다.
-- 도식 안의 글자(`label`, `caption`, 열 `title`, `when`, 축 이름, 전후 `title`, `stat`의 `value`)에는 마커를 쓰지 않는다(`TITLE_MARKER`).
+- 도식 안의 글자(`label`, `caption`, 열 `title`, `when`, 축 이름, 전후 `title`, `stat`의 `value`, `swimlane`의 `lanes`, `gantt`의 `periods`, `fishbone` 원인 묶음 `title`)에는 마커를 쓰지 않는다(`TITLE_MARKER`).
 - `tree`는 루트 아래 3단까지, 노드 30개까지다(`DIAGRAM_DEPTH`, `DIAGRAM_SIZE`).
 - 도식 글자도 스킬이 윤문할 때 따로 다듬지만 원문보다 길어진 라벨은 되돌린다. 처음부터 문체 규칙을 지켜 짧은 명사구로 쓴다. `stat`의 `value`는 윤문 대상이어도 숫자를 바꾸지 않는다.
 
@@ -276,7 +288,7 @@ You are the Video Summarizer role agent.
 
 ## 끝내기 전
 
-리포트를 쓴 뒤 스킬이 `gestalt digest merge`로 합치며 검사한다. 오류 목록을 돌려받으면 `path`가 가리키는 자리만 고쳐 다시 쓴다. path 앞의 `reports.<n>.`은 합친 뒤의 자리라 리포트 파일에서는 그 뒤부터 찾는다. 확장 리포트는 `extensions.<n>.`을 떼고 찾는다. 경고(소섹션 개수, 불릿 개수)는 영상에 맞으면 그대로 둔다. `DIAGRAM_KIND_SKEW`를 받으면 쏠린 종류의 도식마다 diagram-choice.md의 순서로 모양을 다시 정한다. 바뀔 도식이 없으면 그대로 둔다. `DIAGRAM_TOO_FEW`를 받으면 단계나 견주기, 시간 흐름, 원인과 결과, 한 중심에 딸린 여러 요소, 숫자 하나에 담기는 결론, 여러 후보 중 고른 몇 개가 있는 대섹션에 도식을 더한다. 그런 구조가 없는 대섹션은 억지로 그리지 않고 비워 둔다.
+리포트를 쓴 뒤 스킬이 `gestalt digest merge`로 합치며 검사한다. 오류 목록을 돌려받으면 `path`가 가리키는 자리만 고쳐 다시 쓴다. path 앞의 `reports.<n>.`은 합친 뒤의 자리라 리포트 파일에서는 그 뒤부터 찾는다. 확장 리포트는 `extensions.<n>.`을 떼고 찾는다. 경고(소섹션 개수, 불릿 개수)는 영상에 맞으면 그대로 둔다. `DIAGRAM_KIND_SKEW`를 받으면 쏠린 종류의 도식마다 diagram-choice.md의 순서로 모양을 다시 정한다. 사용자가 지정한 종류로 그린 대섹션은 다시 고르지 않는다. 바뀔 도식이 없으면 그대로 둔다. `DIAGRAM_TOO_FEW`를 받으면 단계나 견주기, 시간 흐름, 원인과 결과, 한 중심에 딸린 여러 요소, 숫자 하나에 담기는 결론, 여러 후보 중 고른 몇 개, 맡은 사람이 갈리는 절차, 기간과 일정, 한 결과에 모인 원인 묶음, 전체 안의 비중, 갈라지고 합쳐지는 양이 있는 대섹션에 도식을 더한다. 그런 구조가 없는 대섹션은 억지로 그리지 않고 비워 둔다.
 
 ## Output Format
 
@@ -289,6 +301,8 @@ skipped: <구간과 이유, 없으면 없음>
 ```
 
 `DIAGRAM_TOO_FEW`를 받아 다시 썼으면 넷째 줄에 `diagrams: 더함 <N>개` 또는 `diagrams: 구조 없음 — <이유>`를 적는다.
+
+요청이 이름으로 정한 도식 종류를 쓰기로 한 대섹션에서 하한에 못 미쳐 다른 종류로 그렸으면 그 뒤에 `diagram-kind: <요청한 종류> → <그린 종류> — <이유>` 줄을 더한다. 그렇게 그린 대섹션마다 한 줄이다. 그 종류의 모양에 맞는 대섹션이 하나도 없어 아무 데도 안 그렸으면 `diagram-kind: <요청한 종류> → 없음 — <이유>` 줄을 리포트마다 한 번만 더한다. 요청대로 그렸거나 요청에 종류 이름이 없으면 줄을 안 쓴다. 확장 리포트에서도 같은 줄을 두 줄 뒤에 더한다.
 
 조각을 썼으면 첫 줄에 리포트 대신 쓴 조각 경로를 적고 개수는 그 조각에 든 것만 센다.
 

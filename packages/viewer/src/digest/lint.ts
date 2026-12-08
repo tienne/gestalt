@@ -623,7 +623,7 @@ function checkDiagramCount(report: Report, p: string, issues: DigestIssue[]): vo
       path: `${p}.sections`,
       severity: 'warning',
       code: 'DIAGRAM_TOO_FEW',
-      message: `도식이 ${have}개다. 이 리포트는 ${want}개 이상을 권한다. 단계나 고리, 견주기, 가지, 시간 흐름, 원인과 결과, 한 중심에 딸린 여러 요소, 숫자 하나에 담기는 결론, 여러 후보 중 고른 몇 개가 있는 대섹션에 붙인다`,
+      message: `도식이 ${have}개다. 이 리포트는 ${want}개 이상을 권한다. 단계나 고리, 견주기, 가지, 시간 흐름, 원인과 결과, 한 중심에 딸린 여러 요소, 숫자 하나에 담기는 결론, 여러 후보 중 고른 몇 개, 맡은 사람이 갈리는 절차, 기간과 일정, 한 결과에 모인 원인 묶음, 전체 안의 비중, 갈라지고 합쳐지는 양이 있는 대섹션에 붙인다`,
     });
   }
 }
@@ -640,7 +640,7 @@ function checkDiagramKindSkew(report: Report, p: string, issues: DigestIssue[]):
     path: `${p}.sections`,
     severity: 'warning',
     code: 'DIAGRAM_KIND_SKEW',
-    message: `도식 ${kinds.length}개 중 ${n}개가 ${top}다. 대섹션마다 내용의 모양에 맞는 종류를 다시 고른다. 숫자 하나로 모이면 stat, 후보 중 일부만 골랐으면 pickGrid, 한 중심에 순서 없이 딸리면 hub, 바뀌기 전과 뒤가 있으면 beforeAfter가 맞다`,
+    message: `도식 ${kinds.length}개 중 ${n}개가 ${top}다. 대섹션마다 내용의 모양에 맞는 종류를 다시 고른다. 숫자 하나로 모이면 stat, 후보 중 일부만 골랐으면 pickGrid, 한 중심에 순서 없이 딸리면 hub, 바뀌기 전과 뒤가 있으면 beforeAfter가 맞다. 맡은 사람마다 단계가 갈리면 swimlane, 기간이 겹치는 일정이면 gantt, 한 결과의 원인 묶음이면 fishbone, 전체 안의 비중이면 treemap, 양이 갈라져 흐르면 sankey다`,
   });
 }
 

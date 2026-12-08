@@ -32,6 +32,19 @@ const hubSatelliteSchema = diagramNodeSchema.extend({ focus: z.boolean().optiona
 // picked 개수는 고르는 그림이 되려면 하나 이상이고 전부는 아니어야 한다. 어느 칸 문제인지 경로로 알리려고 스키마에서 안 잡고 lint가 DIAGRAM_PICK_*로 막는다
 const pickCellSchema = diagramNodeSchema.extend({ picked: z.boolean().optional() });
 
+/**
+ * 흐름의 조건 분기. 조건 단계의 label이 질문이고 예 분기는 다음 단계로 이어진다.
+ * noSteps는 아니오 분기 단계이고 rejoin이면 그 끝이 다음 단계로 돌아온다. 아니면 거기서 끝난다
+ */
+const flowBranchSchema = z.object({
+  yes: textSchema.optional(),
+  no: textSchema.optional(),
+  noSteps: nodes(1, 3),
+  rejoin: z.boolean().optional(),
+});
+// 마지막 단계의 분기와 분기 개수는 어느 단계 문제인지 경로로 알리려고 스키마에서 안 잡고 lint가 DIAGRAM_BRANCH_*로 막는다
+const flowStepSchema = diagramNodeSchema.extend({ branch: flowBranchSchema.optional() });
+
 export const DIAGRAM_KINDS = [
   'flow',
   'cycle',
@@ -44,6 +57,11 @@ export const DIAGRAM_KINDS = [
   'hub',
   'stat',
   'pickGrid',
+  'swimlane',
+  'gantt',
+  'fishbone',
+  'treemap',
+  'sankey',
 ] as const;
 
 /**
@@ -51,7 +69,11 @@ export const DIAGRAM_KINDS = [
  * 모델이 쓴 SVG를 그대로 실으면 스크립트나 외부 링크가 섞일 수 있어서 원문은 받지 않는다
  */
 export const diagramSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('flow'), caption: diagramCaption, steps: nodes(2, 8) }),
+  z.object({
+    kind: z.literal('flow'),
+    caption: diagramCaption,
+    steps: z.array(flowStepSchema).min(2).max(8),
+  }),
   z.object({ kind: z.literal('cycle'), caption: diagramCaption, steps: nodes(3, 8) }),
   z.object({
     kind: z.literal('compare'),
@@ -112,6 +134,87 @@ export const diagramSchema = z.discriminatedUnion('kind', [
     kind: z.literal('pickGrid'),
     caption: diagramCaption,
     cells: z.array(pickCellSchema).min(4).max(16),
+  }),
+  /** lane은 lanes의 자리 번호다. 단계는 적은 순서대로 한 열씩 놓인다. 없는 줄을 가리키면 lint가 DIAGRAM_LANE_UNKNOWN으로 막는다 */
+  z.object({
+    kind: z.literal('swimlane'),
+    caption: diagramCaption,
+    lanes: z.array(textSchema).min(2).max(5),
+    steps: z
+      .array(diagramNodeSchema.extend({ lane: z.number().int().min(0).max(4) }))
+      .min(2)
+      .max(10),
+  }),
+  /**
+   * periods는 가로 칸 이름("1주", "3월")이다. start와 end는 periods 자리 번호이고 end 칸까지 막대가 닿는다.
+   * after는 먼저 끝나야 하는 앞 작업의 자리 번호다. 칸 범위와 after가 맞는지는 lint가 DIAGRAM_GANTT_*로 본다
+   */
+  z.object({
+    kind: z.literal('gantt'),
+    caption: diagramCaption,
+    periods: z.array(textSchema).min(2).max(12),
+    tasks: z
+      .array(
+        diagramNodeSchema.extend({
+          start: z.number().int().min(0).max(11),
+          end: z.number().int().min(0).max(11),
+          after: z.number().int().min(0).max(9).optional(),
+        }),
+      )
+      .min(2)
+      .max(10),
+  }),
+  /** 원인 뼈는 적은 순서대로 위, 아래를 번갈아 놓인다. 세부 원인이 전부 비면 lint가 DIAGRAM_FISHBONE_BARE로 경고한다 */
+  z.object({
+    kind: z.literal('fishbone'),
+    caption: diagramCaption,
+    effect: diagramNodeSchema,
+    causes: z
+      .array(z.object({ title: textSchema, items: nodes(0, 4).default([]) }))
+      .min(4)
+      .max(6),
+  }),
+  /**
+   * 값 크기를 면적으로 보인다. 하위 항목(children)이 없는 묶음은 value가 있어야 하고 있으면 value를 빼도 하위 합을 쓴다.
+   * value는 원문 숫자를 그대로 옮기고 렌더러는 비율을 계산해 새 숫자를 만들지 않는다. 하위 항목 수는 lint가 DIAGRAM_SIZE로 본다.
+   * 1e400 같은 Infinity는 스키마가 막고 유한한 값끼리 더해 넘치는 하위 합과 전체 합은 lint가 DIAGRAM_VALUE_OVERFLOW로 막는다
+   */
+  z.object({
+    kind: z.literal('treemap'),
+    caption: diagramCaption,
+    unit: z.string().trim().min(1).max(12).optional(),
+    items: z
+      .array(
+        diagramNodeSchema.extend({
+          value: z.number().positive().finite().optional(),
+          children: z
+            .array(diagramNodeSchema.extend({ value: z.number().positive().finite() }))
+            .max(8)
+            .optional(),
+        }),
+      )
+      .min(2)
+      .max(8),
+  }),
+  /**
+   * links의 from과 to는 nodes 자리 번호이고 value는 흐름 양이다. 띠 두께가 value에 비례한다.
+   * 없는 노드와 순환은 lint가 DIAGRAM_SANKEY_NODE, DIAGRAM_SANKEY_CYCLE로 막는다. 링크에는 cite가 없고 출처는 노드에 단다
+   */
+  z.object({
+    kind: z.literal('sankey'),
+    caption: diagramCaption,
+    unit: z.string().trim().min(1).max(12).optional(),
+    nodes: z.array(diagramNodeSchema).min(2).max(12),
+    links: z
+      .array(
+        z.object({
+          from: z.number().int().min(0).max(11),
+          to: z.number().int().min(0).max(11),
+          value: z.number().positive().finite(),
+        }),
+      )
+      .min(1)
+      .max(20),
   }),
 ]);
 

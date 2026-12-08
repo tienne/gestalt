@@ -10,6 +10,7 @@ import { citeTranscript, type SlideContext } from './slides.js';
 import type { DigestIssue } from './lint.js';
 import { boldPattern, keywordPattern, type Cite, type Diagram, type Transcript } from './schema.js';
 import { statValueFits } from './svg.js';
+import { cleanSum, sankeyColumns, sankeyNodeValue, treemapValue } from './svg-extended.js';
 import type { DigestTemplate } from './templates.js';
 
 /**
@@ -81,6 +82,17 @@ export function* walkDiagram(
   });
   switch (d.kind) {
     case 'flow':
+      for (const [k, step] of d.steps.entries()) {
+        const sp = `${prefix}.steps.${k}`;
+        yield node(step, sp);
+        const b = step.branch;
+        if (!b) continue;
+        const bp = `${sp}.branch`;
+        if (b.yes) yield { label: b.yes, path: bp, labelPath: `${bp}.yes` };
+        if (b.no) yield { label: b.no, path: bp, labelPath: `${bp}.no` };
+        for (const [j, n] of b.noSteps.entries()) yield node(n, `${bp}.noSteps.${j}`);
+      }
+      return;
     case 'cycle':
       for (const [k, step] of d.steps.entries()) yield node(step, `${prefix}.steps.${k}`);
       return;
@@ -136,6 +148,36 @@ export function* walkDiagram(
       return;
     case 'pickGrid':
       for (const [k, c] of d.cells.entries()) yield node(c, `${prefix}.cells.${k}`);
+      return;
+    case 'swimlane':
+      for (const [k, lane] of d.lanes.entries()) {
+        yield { label: lane, path: `${prefix}.lanes`, labelPath: `${prefix}.lanes.${k}` };
+      }
+      for (const [k, s] of d.steps.entries()) yield node(s, `${prefix}.steps.${k}`);
+      return;
+    case 'gantt':
+      for (const [k, p] of d.periods.entries()) {
+        yield { label: p, path: `${prefix}.periods`, labelPath: `${prefix}.periods.${k}` };
+      }
+      for (const [k, t] of d.tasks.entries()) yield node(t, `${prefix}.tasks.${k}`);
+      return;
+    case 'fishbone':
+      yield node(d.effect, `${prefix}.effect`);
+      for (const [c, cause] of d.causes.entries()) {
+        const cp = `${prefix}.causes.${c}`;
+        yield { label: cause.title, path: cp, labelPath: `${cp}.title` };
+        for (const [k, item] of cause.items.entries()) yield node(item, `${cp}.items.${k}`);
+      }
+      return;
+    case 'treemap':
+      for (const [k, it] of d.items.entries()) {
+        const ip = `${prefix}.items.${k}`;
+        yield node(it, ip);
+        for (const [j, c] of (it.children ?? []).entries()) yield node(c, `${ip}.children.${j}`);
+      }
+      return;
+    case 'sankey':
+      for (const [k, n] of d.nodes.entries()) yield node(n, `${prefix}.nodes.${k}`);
       return;
     default: {
       const never: never = d;
@@ -455,8 +497,273 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
       });
     }
   }
+  if (d.kind === 'flow') checkFlowBranches(d, dp, issues);
   if (d.kind === 'stat') checkStat(d, dp, issues);
   if (d.kind === 'pickGrid') checkPickGrid(d, dp, issues);
+  if (d.kind === 'swimlane') checkSwimlane(d, dp, issues);
+  if (d.kind === 'gantt') checkGantt(d, dp, issues);
+  if (d.kind === 'treemap') checkTreemap(d, dp, issues);
+  if (d.kind === 'sankey') checkSankey(d, dp, issues);
+  if (d.kind === 'fishbone' && d.causes.every((c) => c.items.length === 0)) {
+    issues.push({
+      path: `${dp}.causes`,
+      severity: 'warning',
+      code: 'DIAGRAM_FISHBONE_BARE',
+      message:
+        '피시본 원인 뼈에 세부 원인(items)이 하나도 없다. 원인 이름만 늘어놓을 거면 hub나 compare가 더 맞는다',
+    });
+  }
+}
+
+/** 생키에 쓸 수 있는 열 수. 열이 이보다 많으면 띠가 길게 늘어져 어느 노드에서 왔는지 안 읽힌다 */
+export const DIAGRAM_SANKEY_MAX_COLUMNS = 4;
+
+function checkSankey(
+  d: Extract<Diagram, { kind: 'sankey' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  const n = d.nodes.length;
+  const bad = new Set<number>();
+  for (const [k, l] of d.links.entries()) {
+    const lp = `${dp}.links.${k}`;
+    // 범위 밖을 먼저 본다. {from:9, to:9}처럼 둘 다 없는 노드면 자기 순환보다 없는 노드가 먼저 고칠 일이다
+    const missing = l.from >= n ? 'from' : l.to >= n ? 'to' : undefined;
+    if (!missing && l.from !== l.to) continue;
+    bad.add(k);
+    issues.push({
+      path: `${lp}.${missing ?? 'to'}`,
+      severity: 'error',
+      code: 'DIAGRAM_SANKEY_NODE',
+      message: missing
+        ? `없는 노드 ${l[missing]}번을 가리킨다. nodes가 ${n}개라 0~${n - 1}만 쓴다`
+        : `흐름이 같은 노드(${l.from}번)로 돌아온다. from과 to는 다른 노드다`,
+    });
+  }
+  const links = d.links.filter((_, k) => !bad.has(k));
+  let overflowed = false;
+  for (const [i, node] of d.nodes.entries()) {
+    const sides = [links.filter((l) => l.to === i), links.filter((l) => l.from === i)];
+    if (sides.every((ls) => Number.isFinite(ls.reduce((a, l) => a + l.value, 0)))) continue;
+    overflowed = true;
+    issues.push({
+      path: `${dp}.nodes.${i}`,
+      severity: 'error',
+      code: 'DIAGRAM_VALUE_OVERFLOW',
+      message: `"${node.label}"에 들고 나는 흐름을 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다`,
+    });
+  }
+  // 들어오는 흐름이 없는 노드부터 지워 나가서 끝까지 남는 노드가 있으면 순환이다
+  const indeg = d.nodes.map((_, i) => links.filter((l) => l.to === i).length);
+  const queue = indeg.flatMap((v, i) => (v === 0 ? [i] : []));
+  let seen = 0;
+  while (queue.length) {
+    const i = queue.shift()!;
+    seen += 1;
+    for (const l of links) {
+      if (l.from === i && --indeg[l.to]! === 0) queue.push(l.to);
+    }
+  }
+  if (seen < n) {
+    const loop = indeg.flatMap((v, i) => (v > 0 ? [d.nodes[i]!.label] : []));
+    issues.push({
+      path: `${dp}.links`,
+      severity: 'error',
+      code: 'DIAGRAM_SANKEY_CYCLE',
+      message: `흐름이 돌아서 제자리로 온다(${loop.join(', ')}). 생키는 한 방향 흐름만 그린다. 되돌아오는 흐름은 cycle 도식으로 옮긴다`,
+    });
+    return;
+  }
+  const orphans = d.nodes.flatMap((_, i) =>
+    links.some((l) => l.from === i || l.to === i) ? [] : [i],
+  );
+  if (orphans.length) {
+    issues.push({
+      path: `${dp}.nodes.${orphans[0]!}`,
+      severity: 'warning',
+      code: 'DIAGRAM_SANKEY_ORPHAN',
+      message: `흐름이 하나도 안 닿는 노드가 있다(${orphans.map((i) => d.nodes[i]!.label).join(', ')}). 빼거나 흐름을 잇는다`,
+    });
+  }
+  const colOf = sankeyColumns(n, links);
+  // 노드 합이 이미 넘쳤으면 같은 원인이라 열 합은 한 번 더 알리지 않는다
+  const colSums = new Map<number, number>();
+  for (const [i, c] of colOf.entries()) {
+    colSums.set(c, (colSums.get(c) ?? 0) + sankeyNodeValue(i, links));
+  }
+  const wideCol = [...colSums.entries()].find(([, v]) => !Number.isFinite(v));
+  if (!overflowed && wideCol) {
+    issues.push({
+      path: `${dp}.links`,
+      severity: 'error',
+      code: 'DIAGRAM_VALUE_OVERFLOW',
+      message: `${wideCol[0] + 1}열 노드의 흐름을 모두 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다`,
+    });
+  }
+  const cols = Math.max(0, ...colOf) + 1;
+  if (cols > DIAGRAM_SANKEY_MAX_COLUMNS) {
+    issues.push({
+      path: `${dp}.links`,
+      severity: 'warning',
+      code: 'DIAGRAM_SANKEY_DEEP',
+      message: `생키가 ${cols}열이다. ${DIAGRAM_SANKEY_MAX_COLUMNS}열까지 써야 띠가 읽힌다. 중간 단계를 합치거나 flow로 나눈다`,
+    });
+  }
+}
+
+/** 트리맵에 쓸 수 있는 칸 수. 이보다 많으면 칸이 작아져 글자가 거의 안 들어간다 */
+export const DIAGRAM_TREEMAP_MAX_CELLS = 24;
+
+function checkTreemap(
+  d: Extract<Diagram, { kind: 'treemap' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  let cells = 0;
+  let overflowed = false;
+  for (const [k, it] of d.items.entries()) {
+    const kids = it.children ?? [];
+    cells += Math.max(1, kids.length);
+    if (!kids.length && it.value === undefined) {
+      issues.push({
+        path: `${dp}.items.${k}.value`,
+        severity: 'error',
+        code: 'DIAGRAM_TREEMAP_VALUE',
+        message: `"${it.label}"에 value도 children도 없다. 면적을 정할 값이 없으니 원문 숫자를 value에 옮긴다`,
+      });
+    }
+    const sum = cleanSum(kids.reduce((a, c) => a + c.value, 0));
+    if (!Number.isFinite(sum)) {
+      overflowed = true;
+      issues.push({
+        path: `${dp}.items.${k}.children`,
+        severity: 'error',
+        code: 'DIAGRAM_VALUE_OVERFLOW',
+        message: `"${it.label}" 하위 값을 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다`,
+      });
+    } else if (kids.length && it.value !== undefined) {
+      if (Math.abs(sum - it.value) > Math.abs(it.value) * 0.01) {
+        issues.push({
+          path: `${dp}.items.${k}.value`,
+          severity: 'warning',
+          code: 'DIAGRAM_TREEMAP_SUM',
+          message: `"${it.label}" value ${it.value}와 하위 합 ${sum}이 다르다. 나머지 항목이 빠졌으면 "기타"로 채우거나 value를 뺀다`,
+        });
+      }
+    }
+  }
+  // 하위 합이 이미 넘쳤으면 같은 원인이라 전체 합은 한 번 더 알리지 않는다
+  if (
+    !overflowed &&
+    !Number.isFinite(cleanSum(d.items.reduce((a, it) => a + treemapValue(it), 0)))
+  ) {
+    issues.push({
+      path: `${dp}.items`,
+      severity: 'error',
+      code: 'DIAGRAM_VALUE_OVERFLOW',
+      message:
+        '트리맵 값을 모두 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다',
+    });
+  }
+  if (cells > DIAGRAM_TREEMAP_MAX_CELLS) {
+    issues.push({
+      path: `${dp}.items`,
+      severity: 'error',
+      code: 'DIAGRAM_SIZE',
+      message: `트리맵 칸이 ${cells}개다. ${DIAGRAM_TREEMAP_MAX_CELLS}개까지 쓴다. 작은 항목은 "기타"로 묶는다`,
+    });
+  }
+}
+
+function checkGantt(
+  d: Extract<Diagram, { kind: 'gantt' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  const last = d.periods.length - 1;
+  for (const [k, t] of d.tasks.entries()) {
+    const tp = `${dp}.tasks.${k}`;
+    if (t.end < t.start || t.end > last) {
+      issues.push({
+        path: `${tp}.end`,
+        severity: 'error',
+        code: 'DIAGRAM_GANTT_RANGE',
+        message: `작업 기간이 칸을 벗어났다(start ${t.start}, end ${t.end}). periods가 ${d.periods.length}칸이라 0 <= start <= end <= ${last}로 쓴다`,
+      });
+    }
+    if (t.after === undefined) continue;
+    const dep = d.tasks[t.after];
+    if (t.after >= k || !dep) {
+      issues.push({
+        path: `${tp}.after`,
+        severity: 'error',
+        code: 'DIAGRAM_GANTT_AFTER',
+        message: `after ${t.after}번은 이 작업(${k}번)보다 앞에 적힌 작업만 가리킨다. 선행 작업을 위에 둔다`,
+      });
+    } else if (t.start <= dep.end) {
+      issues.push({
+        path: `${tp}.start`,
+        severity: 'warning',
+        code: 'DIAGRAM_GANTT_AFTER_OVERLAP',
+        message: `"${t.label}"은 "${dep.label}"이 끝난 뒤에 시작한다고 했는데 시작 칸(${t.start})이 앞 작업이 끝나는 칸(${dep.end})과 같거나 그보다 앞이다. start를 ${dep.end + 1} 이상으로 두거나 after를 뺀다`,
+      });
+    }
+  }
+}
+
+function checkSwimlane(
+  d: Extract<Diagram, { kind: 'swimlane' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  for (const [k, s] of d.steps.entries()) {
+    if (s.lane >= d.lanes.length) {
+      issues.push({
+        path: `${dp}.steps.${k}.lane`,
+        severity: 'error',
+        code: 'DIAGRAM_LANE_UNKNOWN',
+        message: `단계 lane ${s.lane}번 줄이 없다. lanes는 ${d.lanes.length}줄이라 0~${d.lanes.length - 1}만 쓴다`,
+      });
+    }
+  }
+  const empty = d.lanes.flatMap((_, l) => (d.steps.some((s) => s.lane === l) ? [] : [l]));
+  if (empty.length) {
+    issues.push({
+      path: `${dp}.lanes.${empty[0]!}`,
+      severity: 'warning',
+      code: 'DIAGRAM_LANE_EMPTY',
+      message: `단계가 하나도 없는 줄이 있다(${empty.map((l) => d.lanes[l]).join(', ')}). 맡은 단계가 없으면 줄을 뺀다`,
+    });
+  }
+}
+
+/** 흐름 하나에 둘 수 있는 조건 단계 수. 아니오 분기가 셋이면 오른쪽 열이 길어져 본 줄이 안 읽힌다 */
+export const DIAGRAM_BRANCH_MAX = 2;
+
+function checkFlowBranches(
+  d: Extract<Diagram, { kind: 'flow' }>,
+  dp: string,
+  issues: DigestIssue[],
+): void {
+  const at = d.steps.flatMap((s, k) => (s.branch ? [k] : []));
+  if (at.length > DIAGRAM_BRANCH_MAX) {
+    issues.push({
+      path: `${dp}.steps.${at[DIAGRAM_BRANCH_MAX]!}.branch`,
+      severity: 'error',
+      code: 'DIAGRAM_BRANCH_MANY',
+      message: `흐름의 조건 단계는 ${DIAGRAM_BRANCH_MAX}개까지다. 지금 ${at.length}개다(${at.join(', ')}번). 분기가 많으면 흐름을 나누거나 tree로 그린다`,
+    });
+  }
+  const last = d.steps.length - 1;
+  if (d.steps[last]!.branch) {
+    issues.push({
+      path: `${dp}.steps.${last}.branch`,
+      severity: 'error',
+      code: 'DIAGRAM_BRANCH_LAST',
+      message:
+        '마지막 단계에 분기가 있으면 예 분기가 갈 곳이 없다. 예 분기로 이어질 단계를 뒤에 둔다',
+    });
+  }
 }
 
 /** picked가 이 비율을 넘으면 고른 칸이 다수라서 고른다는 느낌이 약하다 */

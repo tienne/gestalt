@@ -8,6 +8,9 @@ import {
 } from './blocks.js';
 import { boldPattern, keywordPattern, type Cite, type Diagram } from './schema.js';
 import {
+  BRANCH_NO,
+  BRANCH_YES,
+  DECISION_NOTE,
   beforeAfterSvg,
   causalSvg,
   compareSvg,
@@ -20,6 +23,17 @@ import {
   timelineSvg,
   treeSvg,
 } from './svg.js';
+import {
+  fishboneSvg,
+  ganttBusy,
+  ganttRange,
+  ganttSvg,
+  sankeySvg,
+  swimlaneSvg,
+  treemapSvg,
+  treemapValue,
+  treemapValueText,
+} from './svg-extended.js';
 
 /**
  * 확장 리포트 블록을 HTML과 마크다운으로 그린다. 블록 타입을 더하면 여기와 lint-extension.ts의
@@ -106,6 +120,11 @@ export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {
   hub: '허브',
   stat: '핵심 수치',
   pickGrid: '격자 고르기',
+  swimlane: '스윔레인',
+  gantt: '간트',
+  fishbone: '피시본',
+  treemap: '트리맵',
+  sankey: '생키',
 };
 
 const BEFORE = '전';
@@ -142,6 +161,91 @@ const PICKED = '선택됨';
 const pickOutline = (d: Extract<Diagram, { kind: 'pickGrid' }>): MindmapNode[] =>
   d.cells.map(({ picked, ...c }) => (picked ? { ...c, label: `${c.label} (${PICKED})` } : c));
 
+type Swimlane = Extract<Diagram, { kind: 'swimlane' }>;
+
+/** 단계가 놓인 줄 이름. lint가 없는 줄을 막지만 그래도 들어오면 빈 줄 이름 대신 표시를 남긴다 */
+const laneOf = (d: Swimlane, s: Swimlane['steps'][number]) =>
+  d.lanes[s.lane] ?? `${s.lane + 1}번 줄`;
+
+const EFFECT = '결과';
+
+/** 피시본을 결과 아래 원인 이름, 그 아래 세부 원인을 단 트리로 바꾼다 */
+const fishboneOutline = (d: Extract<Diagram, { kind: 'fishbone' }>): MindmapNode => ({
+  ...d.effect,
+  label: `${EFFECT}: ${d.effect.label}`,
+  children: d.causes.map((c) => ({ label: c.title, children: c.items })),
+});
+
+/** 트리맵을 값이 붙은 트리로 바꾼다. 면적 대신 숫자를 글자로 읽게 한다 */
+const treemapOutline = (d: Extract<Diagram, { kind: 'treemap' }>): MindmapNode[] => {
+  const tag = (label: string, v: number) => `${label} (${treemapValueText(v, d.unit)})`;
+  return d.items.map((it) => ({
+    label: tag(it.label, treemapValue(it)),
+    cite: it.cite,
+    children: it.children?.map((c) => ({ label: tag(c.label, c.value), cite: c.cite })),
+  }));
+};
+
+type Sankey = Extract<Diagram, { kind: 'sankey' }>;
+
+/** 흐름 한 줄. 띠 두께 대신 양을 글자로 읽게 한다. lint가 없는 노드를 막지만 들어오면 번호로 남긴다 */
+const sankeyRows = (d: Sankey) => {
+  const name = (n: number) => d.nodes[n]?.label ?? `${n + 1}번 노드`;
+  return d.links.map((l) => ({
+    from: name(l.from),
+    to: name(l.to),
+    value: treemapValueText(l.value, d.unit),
+  }));
+};
+
+type Gantt = Extract<Diagram, { kind: 'gantt' }>;
+
+const GANTT_BUSY = '동시 진행';
+
+/** 작업 기간 뒤에 붙는 선행 작업. 그림의 화살표를 글자로 옮긴다 */
+const ganttAfter = (d: Gantt, t: Gantt['tasks'][number]) => {
+  const dep = t.after === undefined ? undefined : d.tasks[t.after];
+  return dep ? ` (${dep.label} 다음)` : '';
+};
+
+/** 작업이 둘 이상 걸친 칸. 그림의 바탕색을 글자로 옮긴다 */
+const ganttBusyText = (d: Gantt): string =>
+  ganttBusy(d.periods, d.tasks)
+    .flatMap((ks, c) =>
+      ks.length > 1 ? [`${d.periods[c]}(${ks.map((k) => d.tasks[k]!.label).join(', ')})`] : [],
+    )
+    .join(', ');
+
+type FlowStep = Extract<Diagram, { kind: 'flow' }>['steps'][number];
+
+/** 조건 단계 아래에 붙는 두 분기. 예 분기는 다음 단계 번호로, 아니오 분기는 단계와 돌아갈 곳이나 끝으로 적는다 */
+const branchArms = (
+  s: FlowStep,
+  k: number,
+): { yes: string; no: string; noSteps: MindmapNode[]; end: string } | null => {
+  if (!s.branch) return null;
+  const b = s.branch;
+  return {
+    yes: `${b.yes ?? BRANCH_YES}: ${k + 2}단계로`,
+    no: b.no ?? BRANCH_NO,
+    noSteps: b.noSteps,
+    end: b.rejoin ? `${k + 2}단계로 돌아감` : '끝',
+  };
+};
+
+/** 흐름 단계 목록. 조건 단계는 그림의 모양 대신 글자로 조건임을 알리고 분기를 하위 목록으로 단다 */
+function flowOutlineHtml(steps: FlowStep[], ctx: BlockHtmlContext): string {
+  const at = (n: { cite?: Cite }) => (n.cite ? ` ${ctx.time(n.cite)}` : '');
+  return `<ol>${steps
+    .map((s, k) => {
+      const arms = branchArms(s, k);
+      if (!arms) return outlineHtml(s, ctx);
+      const no = `${arms.noSteps.map((n) => `${ctx.escape(n.label)}${at(n)}`).join(' → ')} → ${ctx.escape(arms.end)}`;
+      return `<li>${ctx.escape(s.label)} (${DECISION_NOTE})${at(s)}<ul><li>${ctx.escape(arms.yes)}</li><li>${ctx.escape(arms.no)}: ${no}</li></ul></li>`;
+    })
+    .join('')}</ol>`;
+}
+
 /** 그림과 스크립트 없이 읽히는 목록. aria는 그림의 aria-label이다 */
 export function diagramParts(
   d: Diagram,
@@ -152,7 +256,7 @@ export function diagramParts(
   const li = (n: MindmapNode) => outlineHtml(n, ctx);
   switch (d.kind) {
     case 'flow':
-      return { svg: flowSvg(d.steps, opts, aria), outline: `<ol>${d.steps.map(li).join('')}</ol>` };
+      return { svg: flowSvg(d.steps, opts, aria), outline: flowOutlineHtml(d.steps, ctx) };
     case 'cycle':
       return {
         svg: cycleSvg(d.steps, opts, aria),
@@ -218,6 +322,47 @@ export function diagramParts(
         ),
         outline: `<ul>${pickOutline(d).map(li).join('')}</ul>`,
       };
+    // 줄은 그림의 위치 대신 단계 앞 글자로 알린다
+    case 'swimlane':
+      return {
+        svg: swimlaneSvg(d.lanes, d.steps, opts, aria),
+        outline: `<ol>${d.steps
+          .map(
+            (s) =>
+              `<li><b>${ctx.escape(laneOf(d, s))}</b> ${ctx.escape(s.label)}${s.cite ? ` ${ctx.time(s.cite)}` : ''}</li>`,
+          )
+          .join('')}</ol>`,
+      };
+    // 막대 위치와 겹친 칸의 바탕색은 기간 글자와 동시 진행 줄로 옮긴다
+    case 'gantt': {
+      const busy = ganttBusyText(d);
+      return {
+        svg: ganttSvg(d.periods, d.tasks, opts, aria),
+        outline: `<ol>${d.tasks
+          .map(
+            (t) =>
+              `<li><b>${ctx.escape(ganttRange(d.periods, t))}</b> ${ctx.escape(t.label)}${ctx.escape(ganttAfter(d, t))}${t.cite ? ` ${ctx.time(t.cite)}` : ''}</li>`,
+          )
+          .join('')}</ol>${busy ? `<p>${GANTT_BUSY}: ${ctx.escape(busy)}</p>` : ''}`,
+      };
+    }
+    case 'fishbone':
+      return {
+        svg: fishboneSvg(d.effect, d.causes, opts, aria),
+        outline: `<ul>${li(fishboneOutline(d))}</ul>`,
+      };
+    case 'treemap':
+      return {
+        svg: treemapSvg(d.items, d.unit, opts, aria),
+        outline: `<ul>${treemapOutline(d).map(li).join('')}</ul>`,
+      };
+    case 'sankey':
+      return {
+        svg: sankeySvg(d.nodes, d.links, d.unit, opts, aria),
+        outline: `<ul>${sankeyRows(d)
+          .map((r) => `<li>${ctx.escape(`${r.from} → ${r.to}`)} <b>${ctx.escape(r.value)}</b></li>`)
+          .join('')}</ul>`,
+      };
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -238,6 +383,20 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
   const step = (n: MindmapNode, k: number) => `${k + 1}. ${mdInline(n.label)}${at(n)}`;
   switch (d.kind) {
     case 'flow':
+      return [
+        ...head,
+        ...d.steps.flatMap((s, k) => {
+          const arms = branchArms(s, k);
+          if (!arms) return [step(s, k)];
+          const no = arms.noSteps.map((n) => `${mdInline(n.label)}${at(n)}`).join(' → ');
+          return [
+            `${k + 1}. ${mdInline(s.label)} (${DECISION_NOTE})${at(s)}`,
+            `   - ${mdInline(arms.yes)}`,
+            `   - ${mdInline(arms.no)}: ${no} → ${arms.end}`,
+          ];
+        }),
+        '',
+      ];
     case 'cycle':
       return [...head, ...d.steps.map(step), ''];
     case 'compare':
@@ -282,6 +441,40 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
       return [...head, `**${mdInline(d.value)}** ${mdInline(d.label)}${at(d)}`, ''];
     case 'pickGrid':
       return [...head, ...pickOutline(d).flatMap((n) => outlineMd(n, ctx)), ''];
+    case 'swimlane':
+      return [
+        ...head,
+        ...d.steps.map(
+          (s, k) => `${k + 1}. **${mdInline(laneOf(d, s))}** ${mdInline(s.label)}${at(s)}`,
+        ),
+        '',
+      ];
+    case 'gantt': {
+      const busy = ganttBusyText(d);
+      return [
+        ...head,
+        ...d.tasks.map(
+          (t, k) =>
+            `${k + 1}. **${mdInline(ganttRange(d.periods, t))}** ${mdInline(t.label + ganttAfter(d, t))}${at(t)}`,
+        ),
+        ...(busy ? ['', `${GANTT_BUSY}: ${mdInline(busy)}`] : []),
+        '',
+      ];
+    }
+    case 'fishbone':
+      return [...head, ...outlineMd(fishboneOutline(d), ctx), ''];
+    case 'treemap':
+      return [...head, ...treemapOutline(d).flatMap((n) => outlineMd(n, ctx)), ''];
+    case 'sankey':
+      return [
+        ...head,
+        '| 출발 | 도착 | 양 |',
+        '| --- | --- | --- |',
+        ...sankeyRows(d).map(
+          (r) => `| ${mdInline(r.from)} | ${mdInline(r.to)} | ${mdInline(r.value)} |`,
+        ),
+        '',
+      ];
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);

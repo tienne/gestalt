@@ -1,4 +1,9 @@
-import { renderDiagramSample, renderWidgetSample } from './product-examples.js';
+import {
+  DIAGRAM_SAMPLE_NOTE,
+  diagramSampleKind,
+  renderDiagramSample,
+  renderWidgetSample,
+} from './product-examples.js';
 import * as A from '#design-system/visual/render-combo.js';
 import * as R from '#design-system/visual/render.js';
 import {
@@ -37,7 +42,8 @@ const ex = (
   renderer,
 });
 
-const DIAGRAM_FOR: Record<string, string> = {
+/** 카탈로그 ID와 예제 키. 키는 보통 도식 kind이고 같은 kind의 다른 모양은 따로 이름을 단다 */
+const DIAGRAM_FOR: [string, string][] = Object.entries({
   flow: 'flow',
   cycle: 'cycle',
   'compare-columns': 'compare',
@@ -49,7 +55,13 @@ const DIAGRAM_FOR: Record<string, string> = {
   hub: 'hub',
   'stat-card': 'stat',
   'choice-grid': 'pickGrid',
-};
+  swimlane: 'swimlane',
+  gantt: 'gantt',
+  fishbone: 'fishbone',
+  treemap: 'treemap',
+  sankey: 'sankey',
+});
+DIAGRAM_FOR.splice(1, 0, ['flow', 'flowBranch']);
 
 const WIDGET_FOR: Record<string, string> = {
   'bar-transition': 'toggleBars',
@@ -100,12 +112,13 @@ function build(): Example[] {
   const total = BACKGROUND_PRESETS.length * ACCENT_PRESETS.length;
   const roleMax = Math.ceil(Math.max(...stats.map((s) => s.roles)) / 10) * 10;
   const out: Example[] = [];
-  for (const [cid, kind] of Object.entries(DIAGRAM_FOR)) {
+  for (const [cid, key] of DIAGRAM_FOR) {
+    const kind = diagramSampleKind(key);
     out.push(
       ex(
         cid,
-        `Video Digest ${kind} 도식`,
-        renderDiagramSample(kind),
+        `Video Digest ${key === kind ? kind : `${kind} (${DIAGRAM_SAMPLE_NOTE[key] ?? key})`} 도식`,
+        renderDiagramSample(key),
         `ges_digest의 diagram 블록 { kind: '${kind}' }`,
         'video-digest',
       ),
@@ -556,7 +569,7 @@ function build(): Example[] {
         slots: [
           { label: 'Presentation', value: '템플릿 10종' },
           { label: 'Lens', value: '위젯 11종' },
-          { label: 'Video Digest', value: '도식 11종' },
+          { label: 'Video Digest', value: '도식 16종' },
         ],
         source: GS,
       }),

@@ -729,9 +729,9 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .fig-card .diagram{margin:8px 0}
 .fig-exp{margin:6px 0 0}
 ${diagramCss()}.dg-svg .mm-cite,.dg-svg .dg-cite{cursor:pointer}
-.dg-svg .mm-cite:hover rect,.dg-svg .dg-cite:hover rect{fill:var(--hl)}
+.dg-svg .mm-cite:hover rect,.dg-svg .dg-cite:hover :is(rect,polygon){fill:var(--hl)}
 .dg-svg .mm-cite:focus{outline:none}.dg-svg .dg-cite:focus{outline:none}
-.dg-svg .mm-cite:focus-visible rect,.dg-svg .dg-cite:focus-visible rect{stroke:var(--gestalt-color-focus);stroke-width:2}
+.dg-svg .mm-cite:focus-visible rect,.dg-svg .dg-cite:focus-visible :is(rect,polygon){stroke:var(--gestalt-color-focus);stroke-width:2}
 .zoom-btn{border:1px solid var(--line);background:var(--gestalt-color-background);border-radius:var(--gestalt-radius-card);padding:2px 10px;cursor:pointer;color:inherit;font:inherit}
 .dg-svg rect.dg-scan{fill:var(--accent-fill);stroke:none;opacity:0}
 .replay-btn{border:1px solid var(--line);background:var(--gestalt-color-background);border-radius:var(--gestalt-radius-card);padding:2px 10px;cursor:pointer;color:inherit;font:inherit}

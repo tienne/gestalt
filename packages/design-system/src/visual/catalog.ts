@@ -79,11 +79,16 @@ export interface CatalogItem {
   combo?: boolean;
 }
 
-const DIGEST_DIAGRAM = (name: string): CatalogOrigin => ({
+const DIGEST_DIAGRAM = (
+  name: string,
+  file = 'packages/viewer/src/digest/svg.ts',
+): CatalogOrigin => ({
   product: 'Video Digest',
-  file: 'packages/viewer/src/digest/svg.ts',
+  file,
   name,
 });
+const DIGEST_EXTENDED = (name: string) =>
+  DIGEST_DIAGRAM(name, 'packages/viewer/src/digest/svg-extended.ts');
 const LENS_WIDGET = (name: string): CatalogOrigin => ({
   product: 'Lens',
   file: 'packages/viewer/src/digest/render-widgets.ts',
@@ -223,6 +228,17 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: [...BASE, 'series-1'],
   }),
   item({
+    id: 'treemap',
+    category: 'chart-number',
+    name: '트리맵',
+    purpose: '값 크기를 면적으로 보여 어느 항목이 큰 몫을 차지하는지 보인다',
+    data: ['value', 'unit', 'label', 'group', 'source'],
+    notation: ['값은 원문 숫자 그대로', '묶음마다 계열색 하나', '작은 칸은 글자를 빼고 title에만'],
+    motions: ['motion-enter'],
+    colorRoles: [...BASE, ...SERIES],
+    origins: [DIGEST_EXTENDED('treemap')],
+  }),
+  item({
     id: 'bar-transition',
     category: 'chart-number',
     name: '막대 전환',
@@ -314,9 +330,14 @@ export const CATALOG: CatalogItem[] = [
     id: 'flow',
     category: 'flow-structure',
     name: '흐름',
-    purpose: '단계가 한 방향으로 이어지는 과정을 보인다',
+    purpose: '단계가 한 방향으로 이어지는 과정을 보이고 조건에서 예와 아니오로 나뉜다',
     data: ['node', 'relation', 'label'],
-    notation: ['화살표 방향', '단계 번호'],
+    notation: [
+      '화살표 방향',
+      '단계 번호',
+      '조건 단계는 양 끝이 뾰족한 상자이고 목록에 (조건)을 적는다',
+      '분기 화살표 옆에 예와 아니오를 적는다',
+    ],
     motions: ['motion-enter', 'motion-reveal'],
     colorRoles: [...BASE, 'accent-fill'],
     origins: [DIGEST_DIAGRAM('flow'), PRD('flow')],
@@ -352,6 +373,33 @@ export const CATALOG: CatalogItem[] = [
     motions: ['motion-enter'],
     colorRoles: [...BASE, 'accent-fill'],
     origins: [DIGEST_DIAGRAM('causal')],
+  }),
+  item({
+    id: 'fishbone',
+    category: 'flow-structure',
+    name: '피시본',
+    purpose: '결과 하나에 원인 묶음을 뼈로 달아 원인을 한눈에 늘어놓는다',
+    data: ['node', 'group', 'relation', 'source'],
+    notation: ['결과는 오른쪽 머리', '원인 뼈는 위아래 번갈아'],
+    motions: ['motion-enter'],
+    colorRoles: [...BASE, 'accent-fill', 'on-accent'],
+    origins: [DIGEST_EXTENDED('fishbone')],
+  }),
+  item({
+    id: 'sankey',
+    category: 'flow-structure',
+    name: '생키',
+    purpose: '출발에서 도착으로 넘어가는 양을 띠 두께로 보여 어디로 얼마나 빠지는지 보인다',
+    data: ['node', 'relation', 'value', 'unit', 'source'],
+    notation: [
+      '띠 두께는 원문 값에 비례',
+      '띠 색은 출발 노드 계열색',
+      '도착만 하는 노드는 중립색',
+      '왼쪽에서 오른쪽 한 방향',
+    ],
+    motions: ['motion-enter'],
+    colorRoles: [...BASE, ...SERIES],
+    origins: [DIGEST_EXTENDED('sankey')],
   }),
   item({
     id: 'hub',
@@ -417,7 +465,7 @@ export const CATALOG: CatalogItem[] = [
     operations: ['단계 이전과 다음'],
     motions: ['motion-reveal'],
     colorRoles: [...BASE, 'accent-fill'],
-    origins: [LENS_WIDGET('swimlane')],
+    origins: [LENS_WIDGET('swimlane'), DIGEST_EXTENDED('swimlane')],
   }),
   item({
     id: 'lane-graph',
@@ -455,6 +503,20 @@ export const CATALOG: CatalogItem[] = [
     motions: ['motion-enter', 'motion-reveal'],
     colorRoles: [...BASE, 'accent-fill'],
     origins: [DIGEST_DIAGRAM('timeline'), PRD('timeline')],
+  }),
+  item({
+    id: 'gantt',
+    category: 'time-event',
+    name: '간트',
+    purpose: '작업마다 시작과 끝 칸에 막대를 놓아 겹치는 기간과 선후 관계를 보인다',
+    data: ['time', 'duration', 'label', 'relation', 'source'],
+    notation: [
+      '작업이 둘 이상 걸친 칸은 바탕을 칠한다',
+      '선행 작업은 막대 끝에서 다음 막대 머리로 화살표',
+    ],
+    motions: ['motion-enter', 'motion-reveal'],
+    colorRoles: [...BASE, 'accent-fill', ...SERIES],
+    origins: [DIGEST_EXTENDED('gantt')],
   }),
   item({
     id: 'calendar',

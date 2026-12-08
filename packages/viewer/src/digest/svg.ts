@@ -158,6 +158,16 @@ const ARROW_V = 22;
 /** 단계가 이보다 많으면 세로로 쌓는다. 가로로 늘어놓으면 좁은 화면에서 옆으로 한참 밀어야 해서다 */
 const FLOW_ROW_MAX = 4;
 
+/** nodeSvg 출력의 바꿀 자리. 정규식으로 출력을 고쳐 쓰면 nodeSvg 모양이 바뀔 때 조용히 안 맞게 되어 슬롯으로 받는다 */
+interface NodeSlot {
+  /** 기본 rect 대신 쓸 모양 */
+  shape?: string;
+  /** 글자 시작 x. 비우면 x + PAD_X */
+  textX?: number;
+  /** 글자 뒤, 닫는 g 앞에 붙일 조각(가지 선, 체크 표식) */
+  tail?: string;
+}
+
 function nodeSvg(
   m: Measured,
   x: number,
@@ -166,14 +176,29 @@ function nodeSvg(
   opts: SvgOptions,
   extra = '',
   note = '',
+  slot: NodeSlot = {},
 ): string {
-  const link = linkAttrs(m.node, opts, note);
+  const { link, attrs } = secAttrs(m.node, opts, note);
   const cls = ['dg-node', extra, link ? 'dg-cite' : ''].filter(Boolean).join(' ');
-  // 누르는 노드가 아니어도 상태는 소리로 알린다. 그림 전체가 img일 때 안쪽 aria-label은 무시되므로 호출한 쪽이 그림 aria에도 싣는다
-  const sec =
-    link || !note ? link : ` role="img" aria-label="${escapeXml(`${m.node.label}, ${note}`)}"`;
   const r = (n: number) => Math.round(n * 10) / 10;
-  return `<g class="${cls}"${sec}><title>${escapeXml(m.node.label)}</title><rect x="${r(x)}" y="${r(cy - BOX_H / 2)}" width="${w}" height="${BOX_H}" rx="6"/><text x="${r(x + PAD_X)}" y="${r(cy)}" dominant-baseline="central">${escapeXml(m.text)}</text></g>`;
+  const shape =
+    slot.shape ??
+    `<rect x="${r(x)}" y="${r(cy - BOX_H / 2)}" width="${w}" height="${BOX_H}" rx="6"/>`;
+  return `<g class="${cls}"${attrs}><title>${escapeXml(m.node.label)}</title>${shape}<text x="${r(slot.textX ?? x + PAD_X)}" y="${r(cy)}" dominant-baseline="central">${escapeXml(m.text)}</text>${slot.tail ?? ''}</g>`;
+}
+
+/**
+ * 노드 g에 붙일 접근성 속성. 출처가 있으면 링크로, 없으면 note를 붙인 img로 읽힌다. note가 비면 아무것도 안 단다.
+ * 누르는 노드가 아니어도 상태는 소리로 알린다. 그림 전체가 img일 때 안쪽 aria-label은 무시되므로 호출한 쪽이 그림 aria에도 싣는다
+ */
+function secAttrs(
+  node: { label: string; cite?: Cite },
+  opts: SvgOptions,
+  note: string,
+): { link: string; attrs: string } {
+  const link = linkAttrs(node, opts, note);
+  if (link || !note) return { link, attrs: link };
+  return { link, attrs: ` role="img" aria-label="${escapeXml(`${node.label}, ${note}`)}"` };
 }
 
 // 노드는 a가 아니라서 키보드와 스크린리더가 링크로 읽게 역할과 탭 순서를 직접 단다.
@@ -259,8 +284,126 @@ const wrapSvg = (
   return `<svg class="dg-svg dg-${kind}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="${svgRole(body)}" aria-label="${escapeXml(aria)}"${style ? ` style="${style}"` : ''}>${seq.body}</svg>`;
 };
 
-/** 단계 흐름. 넷까지는 가로로, 그보다 많으면 세로로 잇는다 */
-export function flowSvg(steps: DiagramNode[], opts: SvgOptions = {}, ariaLabel = '흐름도'): string {
+export interface FlowBranch {
+  yes?: string;
+  no?: string;
+  noSteps: DiagramNode[];
+  rejoin?: boolean;
+}
+
+export interface FlowStep extends DiagramNode {
+  branch?: FlowBranch;
+}
+
+export const BRANCH_YES = '예';
+export const BRANCH_NO = '아니오';
+export const DECISION_NOTE = '조건';
+
+/** 조건 상자 양 끝의 뾰족한 부분 폭. 네모 상자와 모양으로도 갈리게 한다 */
+const DECISION_TIP = 12;
+
+/** 조건 단계는 양 끝이 뾰족한 육각형으로 그린다. 마름모는 글자가 길면 그림이 너무 커져서다 */
+function decisionSvg(m: Measured, x: number, cy: number, w: number, opts: SvgOptions): string {
+  const r = (n: number) => Math.round(n * 10) / 10;
+  const t = cy - BOX_H / 2;
+  const b = cy + BOX_H / 2;
+  const pts = [
+    [x, cy],
+    [x + DECISION_TIP, t],
+    [x + w - DECISION_TIP, t],
+    [x + w, cy],
+    [x + w - DECISION_TIP, b],
+    [x + DECISION_TIP, b],
+  ]
+    .map(([px, py]) => `${r(px!)},${r(py!)}`)
+    .join(' ');
+  return nodeSvg(m, x, cy, w, opts, 'dg-decision', DECISION_NOTE, {
+    shape: `<polygon points="${pts}"/>`,
+    textX: x + DECISION_TIP + PAD_X,
+  });
+}
+
+/**
+ * 분기가 있는 흐름. 본 줄은 세로로 내려가고 예 분기는 본 줄을 따라 다음 단계로 간다.
+ * 아니오 분기는 오른쪽 열에 쌓고 rejoin이면 다음 단계 바로 위에서 본 줄로 돌아온다.
+ * 아니오 분기가 겹치지 않게 다음 조건 단계와 돌아올 단계를 아래 줄로 미룬다
+ */
+function flowBranchSvg(steps: FlowStep[], opts: SvgOptions, ariaLabel: string): string {
+  const main = steps.map((s) => measure(s));
+  const sides = steps.map((s) => (s.branch?.noSteps ?? []).map((n) => measure(n)));
+  const w = Math.max(...main.map((m, i) => m.w + (steps[i]!.branch ? DECISION_TIP * 2 : 0)));
+  const sideW = Math.max(...sides.flat().map((m) => m.w));
+  const noW = Math.max(
+    ...steps.map((s) => (s.branch ? plainWidth(s.branch.no ?? BRANCH_NO, 80) : 0)),
+  );
+  const gap = Math.max(48, noW + 20);
+  const row: number[] = [];
+  let free = 0;
+  steps.forEach((s, i) => {
+    const prev = steps[i - 1];
+    let r = i === 0 ? 0 : row[i - 1]! + 1;
+    if (prev?.branch?.rejoin) r = Math.max(r, row[i - 1]! + prev.branch.noSteps.length);
+    if (s.branch) r = Math.max(r, free);
+    row[i] = r;
+    if (s.branch) free = r + s.branch.noSteps.length;
+  });
+  const PITCH = BOX_H + ARROW_V;
+  const top = (r: number) => MARGIN + r * PITCH;
+  const cyOf = (r: number) => top(r) + BOX_H / 2;
+  const cx = MARGIN + w / 2;
+  const sideX = MARGIN + w + gap;
+  const sideCx = sideX + sideW / 2;
+  const parts: string[] = [];
+  let lastRow = 0;
+  steps.forEach((s, i) => {
+    const cy = cyOf(row[i]!);
+    lastRow = Math.max(lastRow, row[i]!);
+    parts.push(
+      s.branch
+        ? decisionSvg(main[i]!, MARGIN, cy, w, opts)
+        : nodeSvg(main[i]!, MARGIN, cy, w, opts),
+    );
+    if (s.branch) {
+      const b = s.branch;
+      parts.push(arrowLine(MARGIN + w + 3, cy, sideX - 4, cy));
+      parts.push(
+        plainText(b.no ?? BRANCH_NO, MARGIN + w + gap / 2, cy - 10, 'dg-branch', 'middle', 80),
+      );
+      sides[i]!.forEach((m, k) => {
+        const r = row[i]! + k;
+        lastRow = Math.max(lastRow, r);
+        if (k > 0) parts.push(arrowLine(sideCx, top(r) - ARROW_V + 3, sideCx, top(r) - 3));
+        parts.push(nodeSvg(m, sideX, cyOf(r), sideW, opts));
+      });
+      if (b.rejoin && i < steps.length - 1) {
+        const from = top(row[i]! + b.noSteps.length - 1) + BOX_H + 3;
+        const y = top(row[i + 1]!) - ARROW_V / 2;
+        const f = (n: number) => Math.round(n * 10) / 10;
+        parts.push(
+          `<path d="M${f(sideCx)} ${f(from)}V${f(y)}H${f(cx + 4)}"/>`,
+          arrowHead(cx + 4, y, Math.PI),
+        );
+      }
+      if (i < steps.length - 1) {
+        parts.push(
+          plainText(b.yes ?? BRANCH_YES, cx + 6, cy + BOX_H / 2 + 9, 'dg-branch', 'start', 80),
+        );
+      }
+    }
+    if (i < steps.length - 1) {
+      const y1 = cy + BOX_H / 2 + 3;
+      const y2 = top(row[i + 1]!) - 3;
+      parts.push(`<path d="M${cx} ${y1}V${y2}"/>`, arrowHead(cx, y2, Math.PI / 2));
+    }
+  });
+  const width = Math.ceil(sideX + sideW + MARGIN);
+  const height = Math.ceil(top(lastRow) + BOX_H + MARGIN);
+  return wrapSvg('flow', width, height, parts.join(''), ariaLabel);
+}
+
+/** 단계 흐름. 넷까지는 가로로, 그보다 많거나 분기가 있으면 세로로 잇는다 */
+export function flowSvg(steps: FlowStep[], opts: SvgOptions = {}, ariaLabel = '흐름도'): string {
+  if (steps.some((s) => s.branch)) return flowBranchSvg(steps, opts, ariaLabel);
   const ms = steps.map((s) => measure(s));
   const w = Math.max(...ms.map((m) => m.w));
   const parts: string[] = [];
@@ -791,7 +934,7 @@ export function pickGridSvg(
     if (!cells[i]!.picked) return nodeSvg(m, x, cy, cw, opts, 'dg-dim');
     const kx = x + cw - PICK_CHECK_W + 2;
     const check = `<path class="dg-check" d="M${f(kx)} ${f(cy)}L${f(kx + 4)} ${f(cy + 4)}L${f(kx + 11)} ${f(cy - 4)}" aria-hidden="true"/>`;
-    return nodeSvg(m, x, cy, cw, opts, 'dg-picked', PICK_LABEL).replace(/<\/g>$/, `${check}</g>`);
+    return nodeSvg(m, x, cy, cw, opts, 'dg-picked', PICK_LABEL, { tail: check });
   });
   const gridW = cols * cw + (cols - 1) * PICK_GAP_X;
   const gridH = rows * BOX_H + (rows - 1) * PICK_GAP_Y;
@@ -802,3 +945,21 @@ export function pickGridSvg(
   const height = Math.ceil(gridH + MARGIN * 2);
   return wrapSvg('pick-grid', width, height, parts.join(''), ariaLabel, [`--n:${cells.length}`]);
 }
+
+// svg-extended.ts가 새 도식 종류를 같은 상자 크기와 등장 순서 규칙으로 그리려고 꺼내 쓴다
+export {
+  ARROW,
+  BOX_H,
+  MARGIN,
+  PAD_X,
+  arrowHead,
+  arrowLine,
+  linkAttrs,
+  measure,
+  nodeSvg,
+  plainText,
+  plainWidth,
+  secAttrs,
+  wrapSvg,
+};
+export type { Measured };

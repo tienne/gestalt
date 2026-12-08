@@ -1,4 +1,5 @@
 import { STEP_SEC } from './svg.js';
+import { SERIES_COUNT } from './svg-extended.js';
 
 /**
  * Video Digest 도식의 정지 상태 CSS. 요약 뷰어와 시각화 문서 사이트가 같이 쓴다.
@@ -54,6 +55,40 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
     'stroke:var(--accent-fill);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none',
   ],
   ['.dg-svg .dg-dim', 'opacity:.5'],
+  ['.dg-svg .dg-decision polygon', 'fill:var(--bg);stroke:var(--accent-fill);stroke-width:1.5'],
+  ['.dg-svg .dg-branch text', 'fill:var(--muted);font-size:12px'],
+  ['.dg-svg rect.dg-lane-alt', 'fill:color-mix(in srgb,var(--muted) 8%,transparent);stroke:none'],
+  ['.dg-svg path.dg-lane-line', 'stroke:var(--line);stroke-width:1'],
+  ['.dg-svg .dg-lane-label text', 'fill:var(--muted);font-weight:590'],
+  ['.dg-swimlane rect', 'stroke:var(--accent-fill)'],
+  ...Array.from(
+    { length: SERIES_COUNT },
+    (_, i) => [`.dg-svg .dg-s${i + 1}`, `--dg-c:var(--gestalt-color-series-${i + 1})`] as const,
+  ),
+  ['.dg-svg path.dg-grid', 'stroke:var(--line);stroke-width:1'],
+  [
+    '.dg-svg rect.dg-gbusy',
+    'fill:color-mix(in srgb,var(--accent-fill) 10%,transparent);stroke:none',
+  ],
+  ['.dg-svg .dg-gtask rect', 'fill:var(--dg-c);stroke:none'],
+  ['.dg-svg .dg-cat rect', 'stroke:var(--accent-fill)'],
+  ['.dg-svg .dg-cat text', 'font-weight:590'],
+  ['.dg-svg .dg-fitem rect', 'fill:none;stroke:none'],
+  [
+    '.dg-svg .dg-tcell rect',
+    'fill:color-mix(in srgb,var(--dg-c) 32%,var(--bg));stroke:var(--dg-c);stroke-width:1',
+  ],
+  ['.dg-svg .dg-tgroup rect', 'fill:none;stroke:var(--dg-c);stroke-width:1.5'],
+  ['.dg-svg .dg-tgroup text', 'font-weight:590'],
+  // 계열색이 섞인 칸 위라 --muted는 다크에서 대비가 모자랄 수 있다. 글자색은 본문과 같이 두고 글자 크기로 이름과 가른다
+  ['.dg-svg .dg-tvalue', 'fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums'],
+  ['.dg-svg path.dg-ribbon', 'fill:var(--dg-c);fill-opacity:.35;stroke:none'],
+  ['.dg-svg .dg-snode rect', 'fill:var(--dg-c);stroke:none'],
+  ['.dg-svg .dg-snode.dg-sink rect', 'fill:var(--muted)'],
+  [
+    '.dg-svg .dg-snode text',
+    'paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round',
+  ],
 ];
 
 export function diagramCss(scope = ''): string {
@@ -66,7 +101,7 @@ export function diagramCss(scope = ''): string {
 }
 
 const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
-.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis{opacity:0}
+.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-ribbon{opacity:0}
 .armed .dg-svg path.dg-line{stroke-dasharray:1;stroke-dashoffset:1}
 .armed .dg-svg .dg-picked rect{fill:var(--bg);stroke:var(--line);stroke-width:1}
 .armed .dg-svg .dg-picked text{font-weight:400}
@@ -79,12 +114,13 @@ const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
 .armed.play .dg-svg path.dg-line{animation:dg-draw .55s ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
 .armed.play .dg-arrow{animation:dg-fade .2s ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + .45s)}
 .armed.play .dg-dot,.armed.play .dg-cell,.armed.play .dg-spark{animation:dg-fade .3s ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
-.armed.play .dg-when,.armed.play .dg-axis{animation:dg-fade .3s ease both;animation-delay:var(--dg-base,0s)}
+.armed.play .dg-when,.armed.play .dg-axis,.armed.play .dg-branch,.armed.play .dg-lane-label{animation:dg-fade .3s ease both;animation-delay:var(--dg-base,0s)}
 .armed.play .dg-focus{animation:dg-ping .8s ease-in-out 3;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + .4s);transform-box:fill-box;transform-origin:center}
 .armed.play .dg-svg rect.dg-scan{animation:dg-scan 1s linear both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s)}
 .armed.play .dg-svg .dg-picked rect{animation:dg-pick .4s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + 1.4s)}
 .armed.play .dg-svg .dg-check{animation:dg-fade .3s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + 1.4s)}
 .armed.play .dg-svg .dg-dim{animation:dg-dim .4s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + 1.4s)}
+.armed.play .dg-ribbon{animation:dg-fade .5s ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s))}
 @keyframes dg-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes dg-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @keyframes dg-fade{from{opacity:0}to{opacity:1}}
@@ -94,7 +130,7 @@ const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
 @keyframes dg-scan{0%{opacity:0;transform:translateX(0)}10%,90%{opacity:.7}100%{opacity:0;transform:translateX(var(--w,0px))}}
 @keyframes dg-pick{from{fill:var(--bg);stroke:var(--line);stroke-width:1}to{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3}}
 @keyframes dg-dim{from{opacity:1}to{opacity:.5}}
-@media (prefers-reduced-motion:reduce),print{.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-focus{opacity:1!important;animation:none!important}.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}.armed .dg-svg .dg-picked text{font-weight:590}.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}.armed .dg-svg path.dg-line{stroke-dasharray:none;animation:none!important}.armed>.conclusion strong{background-size:100% 42%;animation:none!important}}`;
+@media (prefers-reduced-motion:reduce),print{.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-ribbon,.armed .dg-focus{opacity:1!important;animation:none!important}.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}.armed .dg-svg .dg-picked text{font-weight:590}.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}.armed .dg-svg path.dg-line{stroke-dasharray:none;animation:none!important}.armed>.conclusion strong{background-size:100% 42%;animation:none!important}}`;
 
 /**
  * 도식 진입 모션. 스크립트가 카드에 .armed를 붙이면 시작 상태로 숨기고 .play가 붙을 때 차례로 띄운다.
