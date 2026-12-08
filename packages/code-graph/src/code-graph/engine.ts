@@ -57,20 +57,21 @@ export interface EmbeddingBuildResult {
   timeTakenMs: number;
 }
 
-function getFilesRecursively(
-  repoRoot: string,
-  excludePatterns: string[],
-  include?: string[],
-): string[] {
+function includeMatcher(include?: string[]): (rel: string) => boolean {
+  const includeRoots = include
+    ?.filter((p) => !p.startsWith('**'))
+    .map((p) => p.replace(/\*\*.*$/, '').replace(/\/$/, ''));
+  if (!includeRoots || includeRoots.length === 0) return () => true;
+  return (rel) => includeRoots.some((r) => rel.startsWith(r));
+}
+
+function getFilesRecursively(repoRoot: string, excludePatterns: string[]): string[] {
   const excludeSegments = new Set(
     excludePatterns.filter((p) => p.endsWith('/**')).map((p) => p.slice(0, -3)),
   );
   const excludeSuffixes = excludePatterns
     .filter((p) => !p.includes('/') && p.startsWith('*.'))
     .map((p) => p.slice(1));
-  const includeRoots = include
-    ?.filter((p) => !p.startsWith('**'))
-    .map((p) => p.replace(/\*\*.*$/, '').replace(/\/$/, ''));
 
   // recursive 모드는 다 훑은 뒤에야 거를 수 있어 node_modules 같은 제외 디렉토리까지
   // 내려간다. 이 레포에서 목록 하나 뽑는 데 0.5초가 넘게 걸려 질의마다 돌리기엔
@@ -92,9 +93,6 @@ function getFilesRecursively(
       }
       if (!entry.isFile()) continue;
       if (excludeSuffixes.some((s) => entry.name.endsWith(s))) continue;
-      const rel = fullPath.slice(repoRoot.length + 1);
-      if (includeRoots && includeRoots.length > 0 && !includeRoots.some((r) => rel.startsWith(r)))
-        continue;
       results.push(fullPath);
     }
   };
@@ -389,13 +387,18 @@ export class CodeGraphEngine {
     scope: BuildScope,
   ): { files: string[]; classification: FileClassificationStats } {
     const excludePatterns = [...DEFAULT_EXCLUDE, ...(scope.exclude ?? [])];
-    const candidates = getFilesRecursively(repoRoot, excludePatterns, scope.include).filter(
+    // 절반 경계와 주 언어는 레포 전체로 정한다. include로 좁힌 목록으로 세면 third_party/만
+    // 넣은 빌드에서 후보가 전부라 표시가 꺼지고 그 파일이 own으로 들어간다
+    const candidates = getFilesRecursively(repoRoot, excludePatterns).filter(
       (f) => getPluginForFile(f) !== null,
     );
-    const relOf = (f: string): string => f.slice(repoRoot.length + 1);
-    const { files: verdicts, stats } = classifyRepoFiles(candidates.map(relOf));
+    const rels = candidates.map((f) => f.slice(repoRoot.length + 1));
+    const { files: verdicts, stats } = classifyRepoFiles(rels);
+    const inScope = includeMatcher(scope.include);
     return {
-      files: candidates.filter((f) => verdicts.get(relOf(f))?.origin === 'own'),
+      files: candidates.filter(
+        (_, i) => verdicts.get(rels[i]!)?.origin === 'own' && inScope(rels[i]!),
+      ),
       classification: stats,
     };
   }
