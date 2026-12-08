@@ -51,7 +51,7 @@ afterEach(() => {
 
 /**
  * core.ts ← a.ts, b.ts ← c.ts ← far.ts, 그리고 아무 데도 안 이어진 lone.ts.
- * core.ts를 바꾸면 a, b가 한 단계, c가 두 단계, far가 세 단계다
+ * core.ts를 바꾸면 a, b가 직접 사용처, c가 두 단계 건너, far가 세 단계 이상이다
  */
 function seedGraph(): void {
   for (const rel of [

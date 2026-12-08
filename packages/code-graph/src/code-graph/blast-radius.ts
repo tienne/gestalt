@@ -343,11 +343,11 @@ export interface BlastRingSummary {
   totalCount: number;
   /** impactedCount / totalCount. 0~1, 전체 파일이 0이면 0 */
   ratio: number;
-  /** 바뀐 파일을 바로 쓰는 파일(한 단계) */
+  /** 직접 사용처. 바뀐 파일을 바로 쓰는 파일(hopDistance 1) */
   directFiles: string[];
-  /** 직접 사용처를 쓰는 파일(두 단계) */
+  /** 두 단계 건너 파일. 직접 사용처를 쓰는 파일(hopDistance 2) */
   twoHopFiles: string[];
-  /** maxDepth를 3 이상으로 돌렸을 때 세 단계 넘어 걸린 파일 */
+  /** 세 단계 이상 건너 파일(hopDistance 3 이상). maxDepth를 3 이상으로 돌렸을 때만 찬다 */
   fartherFiles: string[];
   /** 탐색이 maxDepth에서 끊겼다. true면 위 개수가 모두 하한이다 */
   depthExhausted: boolean;

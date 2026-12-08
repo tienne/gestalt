@@ -34,8 +34,8 @@ function colorVar(role: string): string {
 }
 
 /**
- * blast-radius 링 요약을 동심원 SVG 문자열로 그린다. 가운데가 바뀐 파일, 안쪽 링이 직접 사용처,
- * 바깥 링이 두 단계 건너 파일이다. 영향 파일 수와 전체 대비 비율, 링마다 파일 수를 글자로 적고
+ * blast-radius 링 요약을 동심원 SVG 문자열로 그린다. 가운데가 바뀐 파일이고 링 세 개가 안쪽부터 직접 사용처,
+ * 두 단계 건너 파일, 세 단계 이상 건너 파일이다. 기본 maxDepth 2에서는 바깥 링이 빈다. 영향 파일 수와 전체 대비 비율, 링마다 파일 수를 글자로 적고
  * 요약의 개수는 전부 data 속성으로도 싣는다. 혼자 서는 SVG라 다른 화면에 그대로 끼워 넣을 수 있다.
  */
 export function renderBlastRingSvg(
@@ -52,7 +52,7 @@ export function renderBlastRingSvg(
     `두 단계 건너 ${summary.twoHopFiles.length}개${atLeast}`,
   ];
   if (summary.fartherFiles.length > 0) {
-    labels.push(`세 단계 넘어 ${summary.fartherFiles.length}개${atLeast}`);
+    labels.push(`세 단계 이상 ${summary.fartherFiles.length}개${atLeast}`);
   }
   if (summary.depthExhausted) labels.push('탐색 깊이에서 끊겨 실제보다 적게 셌다');
 
