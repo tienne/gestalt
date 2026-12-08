@@ -449,7 +449,7 @@ describe('redactText', () => {
     expect(redactText(input, opts)).toBe(input);
   });
 
-  it('새 패턴은 1MB 반복 입력도 300ms 안에 끝난다', () => {
+  it('새 패턴은 1MB 반복 입력도 1초 안에 끝난다', () => {
     const MB = 1024 * 1024;
     const fill = (unit: string): string => unit.repeat(Math.ceil(MB / unit.length)).slice(0, MB);
     const inputs = [
@@ -487,9 +487,10 @@ describe('redactText', () => {
         redactText(input, opts);
         best = Math.min(best, performance.now() - started);
       }
-      expect(best, JSON.stringify(input.slice(0, 16))).toBeLessThan(300);
+      // 역추적이 터지면 몇 초가 걸린다. 300ms로 두면 전체 테스트를 병렬로 돌릴 때 정상 입력도 350ms 안팎이 나와 실패한다
+      expect(best, JSON.stringify(input.slice(0, 16))).toBeLessThan(1_000);
     }
-    // 상한은 입력마다 300ms다. 1MB 입력 열여섯 개를 세 번씩 돌린 합은 바쁜 머신에서 기본 5초를 넘어서 테스트 전체 시한만 넓힌다
+    // 상한은 입력마다 1초다. 1MB 입력 스물세 개를 세 번씩 돌린 합은 바쁜 머신에서 기본 5초를 넘어서 테스트 전체 시한만 넓힌다
   }, 30_000);
 });
 
