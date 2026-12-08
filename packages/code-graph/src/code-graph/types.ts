@@ -38,6 +38,8 @@ export interface CodeGraphEdge {
   targetId: string;
   line?: number;
   updatedAt: number;
+  /** IMPORTS_FROM 엣지가 import type이나 type만 고른 import로만 이어졌다. 런타임에는 없는 의존이다 */
+  typeOnly?: boolean;
 }
 
 // ─── Blast Radius ────────────────────────────────────────────────

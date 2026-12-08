@@ -123,6 +123,24 @@ function resolveImportPath(moduleSpecifier: string, currentFilePath: string): st
   return resolved;
 }
 
+/**
+ * import type이거나 이름이 전부 type인 import { type X }면 런타임에 사라지는 import다.
+ * 이름 없는 import { }와 부수효과 import는 모듈을 실행하므로 값으로 센다.
+ */
+function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
+  const clause = node.importClause;
+  if (!clause) return false;
+  if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return true;
+  if (clause.name) return false;
+  const bindings = clause.namedBindings;
+  return (
+    bindings !== undefined &&
+    ts.isNamedImports(bindings) &&
+    bindings.elements.length > 0 &&
+    bindings.elements.every((el) => el.isTypeOnly)
+  );
+}
+
 export const typescriptPlugin: AnalyzerPlugin = {
   language: 'typescript',
   extensions: SUPPORTED_EXTENSIONS,
@@ -133,13 +151,26 @@ export const typescriptPlugin: AnalyzerPlugin = {
     const edges: CodeGraphEdge[] = [];
     const now = Date.now();
     const isTest = isTestFile(filePath);
-    const edgeSet = new Set<string>();
+    const edgeByKey = new Map<string, CodeGraphEdge>();
 
-    function addEdge(kind: EdgeKind, sourceId: string, targetId: string, line?: number): void {
+    function addEdge(
+      kind: EdgeKind,
+      sourceId: string,
+      targetId: string,
+      line?: number,
+      typeOnly = false,
+    ): void {
       const key = `${kind}:${sourceId}:${targetId}`;
-      if (edgeSet.has(key)) return;
-      edgeSet.add(key);
-      edges.push({ kind, sourceId, targetId, line, updatedAt: now });
+      const prev = edgeByKey.get(key);
+      if (prev) {
+        // 같은 파일을 타입으로도 값으로도 가져오면 값 import다
+        if (!typeOnly) delete prev.typeOnly;
+        return;
+      }
+      const edge: CodeGraphEdge = { kind, sourceId, targetId, line, updatedAt: now };
+      if (typeOnly) edge.typeOnly = true;
+      edgeByKey.set(key, edge);
+      edges.push(edge);
     }
 
     let sourceFile: ts.SourceFile;
@@ -289,7 +320,7 @@ export const typescriptPlugin: AnalyzerPlugin = {
         if (resolvedPath) {
           const { lineStart } = getNodePosition(node, sourceFile);
           const targetId = `file:${resolvedPath}`;
-          addEdge(EdgeKind.IMPORTS_FROM, fileNodeId, targetId, lineStart);
+          addEdge(EdgeKind.IMPORTS_FROM, fileNodeId, targetId, lineStart, isTypeOnlyImport(node));
         }
       }
 
