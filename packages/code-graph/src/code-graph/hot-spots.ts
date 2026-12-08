@@ -79,11 +79,6 @@ export function computeHotSpots(
   const largeFileLines = opts.largeFileLines ?? LARGE_FILE_LINES;
   const listLimit = opts.listLimit ?? HOT_SPOT_LIST_LIMIT;
   const lineCount = opts.lineCount ?? readLineCount;
-  const lineCache = new Map<string, number | undefined>();
-  const linesOf = (filePath: string): number | undefined => {
-    if (!lineCache.has(filePath)) lineCache.set(filePath, lineCount(filePath));
-    return lineCache.get(filePath);
-  };
   // 줄 수가 하한 이상이면 바이트도 그 이상이라 그보다 작은 파일은 읽지 않는다.
   // 주입한 lineCount는 디스크에 없는 경로를 받을 수 있어 크기를 보지 않는다
   const mayBeLarge = opts.lineCount ? (): boolean => true : sizeAtLeast(largeFileLines - 1);
@@ -131,7 +126,7 @@ export function computeHotSpots(
   let unreadableFiles = 0;
   for (const filePath of codeFiles) {
     if (!mayBeLarge(filePath)) continue;
-    const count = linesOf(filePath);
+    const count = lineCount(filePath);
     if (count === undefined) unreadableFiles++;
     else if (count >= largeFileLines) largeAll.push({ filePath, value: count });
   }
@@ -170,12 +165,7 @@ export function computeHotSpots(
     testFileCount === 0
       ? []
       : untestedAll
-          .sort(
-            (a, b) =>
-              b.value - a.value ||
-              (linesOf(b.filePath) ?? 0) - (linesOf(a.filePath) ?? 0) ||
-              comparePaths(a.filePath, b.filePath),
-          )
+          .sort((a, b) => b.value - a.value || comparePaths(a.filePath, b.filePath))
           .slice(0, listLimit)
           .map(({ filePath, value }) => ({
             kind: 'untested',

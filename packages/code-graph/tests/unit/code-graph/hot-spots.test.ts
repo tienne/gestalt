@@ -224,6 +224,28 @@ describe('테스트 없음', () => {
     );
   });
 
+  it('import하는 파일 수가 같으면 경로 순으로 세운다', () => {
+    const nodes = [
+      fileNode('src/z.ts'),
+      fileNode('src/m.ts'),
+      fileNode('src/main.ts'),
+      fileNode('tests/main.test.ts', true),
+    ];
+    const edges = [
+      imports('src/main.ts', 'src/z.ts'),
+      imports('src/main.ts', 'src/m.ts'),
+      imports('tests/main.test.ts', 'src/main.ts'),
+    ];
+    const lines: Record<string, number> = { [`${ROOT}/src/z.ts`]: 900, [`${ROOT}/src/m.ts`]: 10 };
+
+    const report = computeHotSpots(nodes, edges, { lineCount: (f) => lines[f] ?? 0 });
+
+    expect(report.untested.map((h) => h.filePath)).toEqual([
+      `${ROOT}/src/m.ts`,
+      `${ROOT}/src/z.ts`,
+    ]);
+  });
+
   it('테스트 파일이 하나도 없으면 목록 대신 그 사실을 말한다', () => {
     const g = hubGraph(3);
 
