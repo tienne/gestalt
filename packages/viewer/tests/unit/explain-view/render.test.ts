@@ -229,6 +229,52 @@ describe('placePassages', () => {
     ).toEqual({ missing: [], overlapped: [] });
   });
 
+  it('같은 id가 두 번 나오면 본문에서 앞선 구절 하나만 놓고 나머지는 따로 모으지 않는다', () => {
+    const text = '요청이 오면 먼저 캐시를 본다';
+    const anchors = [a('d', '먼저 캐시를'), a('d', '본다')];
+    expect(placePassages(text, '제목', anchors)).toEqual({ missing: [], overlapped: [] });
+    const out = renderExplainView({
+      ...INPUT,
+      explanation: text,
+      anchors,
+    });
+    expect(out.match(/class="xv-psg"[^>]*data-anchor="d"/g)).toHaveLength(1);
+    expect(out).not.toContain('본문에서 못 찾은 구절');
+  });
+
+  it('render가 따로 모은 구절은 placePassages의 missing과 overlapped를 합친 것과 같다', () => {
+    const cases = [
+      { text: INPUT.explanation, title: INPUT.title, anchors: INPUT.anchors },
+      {
+        text: '첫 문단 끝\n\n둘째 문단 시작\n\n```\n코드 안 구절\n```',
+        title: '제목',
+        anchors: [
+          a('span', '첫 문단 끝 둘째 문단'),
+          a('fence', '코드 안 구절'),
+          a('ok', '둘째 문단'),
+        ],
+      },
+      {
+        text: '요청이 오면 먼저 캐시를 본다',
+        title: '제목',
+        anchors: [a('wide', '먼저 캐시를'), a('inner', '캐시를 본다'), a('lost', '없는 말')],
+      },
+      { text: '# 사용자 조회\n\n본문', title: '사용자 조회', anchors: [a('t', '사용자 조회')] },
+    ];
+    for (const c of cases) {
+      const placement = placePassages(c.text, c.title, c.anchors);
+      const out = renderExplainView({
+        ...INPUT,
+        title: c.title,
+        explanation: c.text,
+        anchors: c.anchors,
+      });
+      const loose = out.split('<section class="xv-loose">')[1] ?? '';
+      const ids = [...loose.matchAll(/data-anchor="([^"]+)"/g)].map((m) => m[1]!);
+      expect(new Set(ids)).toEqual(new Set([...placement.missing, ...placement.overlapped]));
+    }
+  });
+
   it('BMP 밖 글자가 섞여도 구절을 찾는다', () => {
     expect(
       placePassages('🚀 `fast` 경로는 먼저 캐시를 본다', '제목', [a('e', 'fast 경로는')]),

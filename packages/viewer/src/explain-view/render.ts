@@ -235,7 +235,8 @@ function placeIn<T extends PassageLike>(
   const placed: Match<T>[] = [];
   let pos = 0;
   for (const m of found) {
-    if (m.at < pos) continue;
+    // 같은 id가 한 블록에 둘이면 둘 다 버튼이 돼 클릭이 어느 쪽인지 갈리므로 본문에서 앞선 하나만 놓는다
+    if (m.at < pos || used.has(m.anchor.id)) continue;
     placed.push(m);
     used.add(m.anchor.id);
     pos = m.at + m.len;
@@ -267,14 +268,29 @@ type Block =
   | { kind: 'ul'; items: string[] }
   | { kind: 'pre'; text: string };
 
+const toLines = (explanation: string) => explanation.replace(/\r\n?/g, '\n').split('\n');
+
+function leadLine(lines: readonly string[]): { index: number; text: string } | undefined {
+  const index = lines.findIndex((l) => l.trim() !== '');
+  const m = index >= 0 ? /^#{1,3}\s+(.*)$/.exec(lines[index]!) : null;
+  return m ? { index, text: m[1]!.trim() } : undefined;
+}
+
+/**
+ * 설명본의 비어 있지 않은 첫 줄이 #~### 제목이면 그 글을 돌려준다.
+ * CLI가 페이지 제목을 고를 때와 splitBlocks가 본문에서 뺄 때 같은 줄을 보도록 이 함수를 쓴다
+ */
+export function leadingHeading(explanation: string): string | undefined {
+  return leadLine(toLines(explanation))?.text || undefined;
+}
+
 /** 설명본을 제목, 문단, 목록, 코드 블록으로 나눈다. 그리기와 placePassages가 이 함수 하나를 쓴다 */
 function splitBlocks(explanation: string, title: string): Block[] {
   const out: Block[] = [];
-  const lines = explanation.replace(/\r\n?/g, '\n').split('\n');
+  const lines = toLines(explanation);
   // 첫 제목이 화면 제목과 같으면 머리에 이미 있으니 본문에서 뺀다
-  const firstText = lines.findIndex((l) => l.trim() !== '');
-  const lead = firstText >= 0 ? /^#{1,3}\s+(.*)$/.exec(lines[firstText]!) : null;
-  if (lead && squash(lead[1]!) === squash(title)) lines.splice(firstText, 1);
+  const lead = leadLine(lines);
+  if (lead && squash(lead.text) === squash(title)) lines.splice(lead.index, 1);
   let para: string[] = [];
   let list: string[] = [];
   let fence: string[] | null = null;

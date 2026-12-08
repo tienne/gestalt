@@ -9,6 +9,7 @@ export {
   EXPLAIN_VIEW_CSS,
   EXPLAIN_VIEW_HEAD,
   FULL_FILE_MAX_LINES,
+  leadingHeading,
   placePassages,
   renderExplainView,
   splitLines,
