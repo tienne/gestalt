@@ -80,6 +80,8 @@ describe('매처', () => {
   it('pip 이름은 대소문자와 밑줄, 점을 하나로 본다', () => {
     expect(normalizePip('Flask_SQLAlchemy')).toBe('flask-sqlalchemy');
     expect(normalizePip('zope.interface')).toBe('zope-interface');
+    expect(normalizePip('a-_b')).toBe('a-b');
+    expect(normalizePip('a__b')).toBe(normalizePip('a-b'));
   });
 
   it('go 모듈은 경로 마디 단위로만 맞춘다', () => {

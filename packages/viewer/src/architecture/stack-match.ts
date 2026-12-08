@@ -55,9 +55,9 @@ export function parseMatcher(matcher: string): ParsedMatcher | undefined {
   return { kind: kind as MatcherKind, value };
 }
 
-/** pip은 대소문자와 _, - 를 같게 본다(PEP 503) */
+/** pip은 대소문자를 무시하고 -, _, . 가 이어진 묶음을 - 하나로 본다(PEP 503) */
 export function normalizePip(name: string): string {
-  return name.toLowerCase().replace(/[_.]+/g, '-');
+  return name.toLowerCase().replace(/[-_.]+/g, '-');
 }
 
 /** Go 모듈은 경로 마디 단위로 비교한다. github.com/labstack/echo/v4는 echo지만 echo-contrib는 아니다 */
