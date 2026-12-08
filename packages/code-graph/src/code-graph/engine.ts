@@ -15,6 +15,7 @@ import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
 import { getPluginForFile } from './plugins/index.js';
 import { clearAliasCache } from './plugins/typescript-alias.js';
+import { classifyRepoFiles, type FileClassificationStats } from './file-classification.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
 import type { CoChangeQueryOptions } from './cochange.js';
 import { NodeKind } from './types.js';
@@ -212,7 +213,13 @@ export class CodeGraphEngine {
     logger.info('code_graph.build_started', { module: 'code-graph/engine', repoRoot, mode });
 
     const scope = this.resolveScope(store, opts, mode);
-    const files = this.listScopeFiles(repoRoot, scope);
+    const { files, classification } = this.classifyScopeFiles(repoRoot, scope);
+    if (classification.vendored > 0 || classification.generated > 0) {
+      logger.info('code_graph.files_classified', {
+        module: 'code-graph/engine',
+        ...classification,
+      });
+    }
 
     let plan: ChangePlan;
     if (mode === 'incremental' && indexCurrent(store)) {
@@ -230,7 +237,7 @@ export class CodeGraphEngine {
 
     const result = this.applyPlan(repoRoot, store, plan, mode, start);
     markIndexCurrent(store);
-    return result;
+    return { ...result, classification };
   }
 
   /**
@@ -370,10 +377,27 @@ export class CodeGraphEngine {
   }
 
   private listScopeFiles(repoRoot: string, scope: BuildScope): string[] {
+    return this.classifyScopeFiles(repoRoot, scope).files;
+  }
+
+  /**
+   * 범위 안 코드 파일을 모으고 복사해 온 코드(vendored)와 생성 코드를 뺀다.
+   * 빌드와 refresh가 같은 목록을 봐야 드리프트 검사가 뺀 파일을 added로 잡지 않는다.
+   */
+  private classifyScopeFiles(
+    repoRoot: string,
+    scope: BuildScope,
+  ): { files: string[]; classification: FileClassificationStats } {
     const excludePatterns = [...DEFAULT_EXCLUDE, ...(scope.exclude ?? [])];
-    return getFilesRecursively(repoRoot, excludePatterns, scope.include).filter(
+    const candidates = getFilesRecursively(repoRoot, excludePatterns, scope.include).filter(
       (f) => getPluginForFile(f) !== null,
     );
+    const relOf = (f: string): string => f.slice(repoRoot.length + 1);
+    const { files: verdicts, stats } = classifyRepoFiles(candidates.map(relOf));
+    return {
+      files: candidates.filter((f) => verdicts.get(relOf(f))?.origin === 'own'),
+      classification: stats,
+    };
   }
 
   private applyPlan(

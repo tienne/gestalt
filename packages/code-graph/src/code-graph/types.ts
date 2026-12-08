@@ -1,3 +1,5 @@
+import type { FileClassificationStats } from './file-classification.js';
+
 // ─── Code Graph Node Types ───────────────────────────────────────
 export enum NodeKind {
   File = 'File',
@@ -322,6 +324,11 @@ export interface BuildResult {
    * 수집 안 된 자리에서 0을 "함께 바뀐 게 없다"로 읽게 된다.
    */
   coChange?: CoChangeBuildSummary;
+  /**
+   * 파일 수집 단계에서 자기 코드와 복사해 온 코드(vendored), 생성 코드를 가른 통계.
+   * vendored와 생성 코드는 그래프에 안 들어간다. build만 싣는다
+   */
+  classification?: FileClassificationStats;
 }
 
 // ─── Blast Radius Options ────────────────────────────────────────
