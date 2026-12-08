@@ -120,6 +120,8 @@ function requestReindex(repoRoot: string): void {
 
 /** blast_radius 응답의 ring. 파일 목록은 응답의 impactedFiles에 이미 있어 개수만 싣는다 */
 interface BlastRingCounts {
+  /** 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다 */
+  changedCount: number;
   impactedCount: number;
   totalCount: number;
   ratio: number;
@@ -132,8 +134,9 @@ interface BlastRingCounts {
 function ringValues(repoRoot: string, result: BlastRadiusResult): BlastRingCounts {
   const ring = summarizeBlastRing(result, codeGraphEngine.fileCount(repoRoot));
   return {
-    impactedCount: ring.impactedFiles,
-    totalCount: ring.totalFiles,
+    changedCount: ring.changedCount,
+    impactedCount: ring.impactedCount,
+    totalCount: ring.totalCount,
     ratio: ring.ratio,
     directCount: ring.directFiles.length,
     twoHopCount: ring.twoHopFiles.length,

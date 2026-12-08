@@ -103,12 +103,16 @@ describe('ges_code_graph blast_radius 링 값', () => {
     })) as {
       impactedFiles: string[];
       impactedNodes: { filePath: string; hopDistance: number }[];
+      depthExhausted: boolean;
       ring: {
+        changedCount: number;
         impactedCount: number;
         totalCount: number;
         ratio: number;
         directCount: number;
         twoHopCount: number;
+        fartherCount: number;
+        depthExhausted: boolean;
       };
     };
     const filesAt = (hop: number): number =>
@@ -122,5 +126,10 @@ describe('ges_code_graph blast_radius 링 값', () => {
     expect(result.ring.twoHopCount).toBe(filesAt(2));
     expect(result.ring.directCount).toBe(HUB_MIN_FAN_IN);
     expect(result.ring.twoHopCount).toBe(1);
+    expect(result.ring.changedCount).toBe(1);
+    expect(result.ring.fartherCount).toBe(0);
+    expect(result.ring.depthExhausted).toBe(result.depthExhausted);
+    const { changedCount, directCount, twoHopCount, fartherCount, impactedCount } = result.ring;
+    expect(changedCount + directCount + twoHopCount + fartherCount).toBe(impactedCount);
   });
 });

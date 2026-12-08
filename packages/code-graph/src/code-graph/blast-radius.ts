@@ -336,12 +336,12 @@ function buildSummary(
 /** blast-radius 결과를 동심원 링으로 그릴 때 쓰는 값. 전부 BlastRadiusResult에서 그대로 센다 */
 export interface BlastRingSummary {
   /** 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다. 링 가운데 */
-  changedFiles: number;
+  changedCount: number;
   /** impactedFiles 길이. 바뀐 파일도 들어 있다 */
-  impactedFiles: number;
+  impactedCount: number;
   /** 그래프의 전체 파일 수 */
-  totalFiles: number;
-  /** impactedFiles / totalFiles. 0~1, 전체 파일이 0이면 0 */
+  totalCount: number;
+  /** impactedCount / totalCount. 0~1, 전체 파일이 0이면 0 */
   ratio: number;
   /** 바뀐 파일을 바로 쓰는 파일(한 단계) */
   directFiles: string[];
@@ -349,7 +349,7 @@ export interface BlastRingSummary {
   twoHopFiles: string[];
   /** maxDepth를 3 이상으로 돌렸을 때 세 단계 넘어 걸린 파일 */
   fartherFiles: string[];
-  /** 탐색이 maxDepth에서 끊겼다. true면 네 값 모두 하한이다 */
+  /** 탐색이 maxDepth에서 끊겼다. true면 위 개수가 모두 하한이다 */
   depthExhausted: boolean;
 }
 
@@ -376,9 +376,9 @@ export function summarizeBlastRing(
       .sort(comparePaths);
 
   return {
-    changedFiles: changed.size,
-    impactedFiles: result.impactedFiles.length,
-    totalFiles,
+    changedCount: changed.size,
+    impactedCount: result.impactedFiles.length,
+    totalCount: totalFiles,
     ratio: totalFiles > 0 ? Math.min(1, result.impactedFiles.length / totalFiles) : 0,
     directFiles: byHop((hop) => hop <= 1),
     twoHopFiles: byHop((hop) => hop === 2),

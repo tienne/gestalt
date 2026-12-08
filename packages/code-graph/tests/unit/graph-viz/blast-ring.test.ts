@@ -87,15 +87,15 @@ describe('summarizeBlastRing', () => {
     const ring = summarizeBlastRing(result, total);
 
     expect(total).toBe(store.getStats(dbPath).totalFiles);
-    expect(ring.impactedFiles).toBe(result.impactedFiles.length);
-    expect(ring.totalFiles).toBe(6);
+    expect(ring.impactedCount).toBe(result.impactedFiles.length);
+    expect(ring.totalCount).toBe(6);
     expect(ring.ratio).toBe(result.impactedFiles.length / 6);
     expect(ring.directFiles).toEqual(hopFiles(result, 1));
     expect(ring.twoHopFiles).toEqual(hopFiles(result, 2));
     expect(ring.directFiles).toEqual([`${ROOT}/src/a.ts`, `${ROOT}/src/b.ts`]);
     expect(ring.twoHopFiles).toEqual([`${ROOT}/src/c.ts`]);
-    expect(ring.changedFiles + ring.directFiles.length + ring.twoHopFiles.length).toBe(
-      ring.impactedFiles,
+    expect(ring.changedCount + ring.directFiles.length + ring.twoHopFiles.length).toBe(
+      ring.impactedCount,
     );
     expect(ring.depthExhausted).toBe(result.depthExhausted);
     expect(ring.depthExhausted).toBe(true);
@@ -108,13 +108,13 @@ describe('summarizeBlastRing', () => {
 
     const ring = summarizeBlastRing(result, 6);
 
-    expect(ring.changedFiles).toBe(1);
+    expect(ring.changedCount).toBe(1);
     expect(
-      ring.changedFiles +
+      ring.changedCount +
         ring.directFiles.length +
         ring.twoHopFiles.length +
         ring.fartherFiles.length,
-    ).toBe(ring.impactedFiles);
+    ).toBe(ring.impactedCount);
   });
 
   it('maxDepth를 늘리면 세 단계 넘은 파일을 따로 센다', () => {
@@ -126,11 +126,11 @@ describe('summarizeBlastRing', () => {
     expect(ring.fartherFiles).toEqual([`${ROOT}/src/far.ts`]);
     expect(ring.depthExhausted).toBe(false);
     expect(
-      ring.changedFiles +
+      ring.changedCount +
         ring.directFiles.length +
         ring.twoHopFiles.length +
         ring.fartherFiles.length,
-    ).toBe(ring.impactedFiles);
+    ).toBe(ring.impactedCount);
   });
 
   it('전체 파일이 0이면 비율은 0이다', () => {
@@ -178,9 +178,9 @@ describe('renderBlastRingSvg', () => {
   it('점은 링마다 상한까지만 찍고 숫자는 전부를 말한다', () => {
     const direct = Array.from({ length: 100 }, (_, i) => `${ROOT}/src/u${i}.ts`);
     const svg = renderBlastRingSvg({
-      changedFiles: 1,
-      impactedFiles: 101,
-      totalFiles: 200,
+      changedCount: 1,
+      impactedCount: 101,
+      totalCount: 200,
       ratio: 101 / 200,
       directFiles: direct,
       twoHopFiles: [],
@@ -202,9 +202,9 @@ describe('renderBlastRingSvg', () => {
 
   it('경로의 특수 문자를 이스케이프한다', () => {
     const svg = renderBlastRingSvg({
-      changedFiles: 1,
-      impactedFiles: 2,
-      totalFiles: 2,
+      changedCount: 1,
+      impactedCount: 2,
+      totalCount: 2,
       ratio: 1,
       directFiles: ['/repo/src/<a>&"b".ts'],
       twoHopFiles: [],

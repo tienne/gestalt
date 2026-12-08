@@ -35,8 +35,8 @@ function colorVar(role: string): string {
 
 /**
  * blast-radius 링 요약을 동심원 SVG 문자열로 그린다. 가운데가 바뀐 파일, 안쪽 링이 직접 사용처,
- * 바깥 링이 두 단계 건너 파일이다. 영향 파일 수, 전체 대비 비율, 직접 사용처 수, 두 단계 건너 수를
- * 글자와 data 속성으로 함께 싣는다. 혼자 서는 SVG라 다른 화면에 그대로 끼워 넣을 수 있다.
+ * 바깥 링이 두 단계 건너 파일이다. 영향 파일 수와 전체 대비 비율, 링마다 파일 수를 글자로 적고
+ * 요약의 개수는 전부 data 속성으로도 싣는다. 혼자 서는 SVG라 다른 화면에 그대로 끼워 넣을 수 있다.
  */
 export function renderBlastRingSvg(
   summary: BlastRingSummary,
@@ -47,7 +47,7 @@ export function renderBlastRingSvg(
   const atLeast = summary.depthExhausted ? ' 이상' : '';
 
   const labels = [
-    `영향 파일 ${summary.impactedFiles}개${atLeast} (전체 ${summary.totalFiles}개의 ${percent}%)`,
+    `영향 파일 ${summary.impactedCount}개${atLeast} (전체 ${summary.totalCount}개의 ${percent}%)`,
     `직접 사용처 ${summary.directFiles.length}개${atLeast}`,
     `두 단계 건너 ${summary.twoHopFiles.length}개${atLeast}`,
   ];
@@ -83,7 +83,7 @@ export function renderBlastRingSvg(
     })
     .join('');
 
-  const core = `<circle class="blast-ring-core" cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="${colorVar('text-primary')}"><title>바뀐 파일 ${summary.changedFiles}개</title></circle>`;
+  const core = `<circle class="blast-ring-core" cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="${colorVar('text-primary')}"><title>바뀐 파일 ${summary.changedCount}개</title></circle>`;
 
   const text = labels
     .map(
@@ -94,7 +94,7 @@ export function renderBlastRingSvg(
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" class="blast-ring" role="img" viewBox="0 0 ${SIZE} ${height}" width="${SIZE}" height="${height}"` +
-    ` data-changed="${summary.changedFiles}" data-impacted="${summary.impactedFiles}" data-total="${summary.totalFiles}"` +
+    ` data-changed="${summary.changedCount}" data-impacted="${summary.impactedCount}" data-total="${summary.totalCount}"` +
     ` data-ratio="${summary.ratio}" data-direct="${summary.directFiles.length}" data-two-hop="${summary.twoHopFiles.length}"` +
     ` data-farther="${summary.fartherFiles.length}" data-depth-exhausted="${summary.depthExhausted}">` +
     `<title>${esc(title)}</title>${ringCircles}${dots}${core}${text}</svg>`

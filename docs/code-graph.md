@@ -191,6 +191,7 @@ ges_code_graph({
 
 | 필드             | 설명                                                           |
 | ---------------- | -------------------------------------------------------------- |
+| `changedCount`   | 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다            |
 | `impactedCount`  | `impactedFiles` 길이. 바뀐 파일도 들어 있다                    |
 | `totalCount`     | 그래프에 노드가 있는 파일 수(`stats`의 `totalFiles`와 같은 값) |
 | `ratio`          | `impactedCount / totalCount`. 0~1이고 전체가 0이면 0이다       |
@@ -199,9 +200,9 @@ ges_code_graph({
 | `fartherCount`   | `maxDepth`를 3 이상으로 줬을 때 세 단계 넘어 걸린 파일 수      |
 | `depthExhausted` | 결과의 같은 필드. 켜지면 위 개수가 모두 하한이다               |
 
-파일 하나는 가장 가까운 단계 하나에만 센다. 그래서 바뀐 파일 수(같은 경로를 여러 번 줘도 한 번)에 `directCount`, `twoHopCount`, `fartherCount`를 더하면 `impactedCount`와 같다. `diff_radius`에는 `ring`이 없다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않았다.
+파일 하나는 가장 가까운 단계 하나에만 센다. 그래서 `changedCount`에 `directCount`, `twoHopCount`, `fartherCount`를 더하면 `impactedCount`와 같다. `diff_radius`에는 `ring`이 없다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않았다.
 
-그림은 `#code-graph/graph-viz/blast-ring.js`의 `renderBlastRingSvg(summarizeBlastRing(result, totalFiles))`가 그린다. 혼자 서는 SVG 문자열이라 다른 화면에 그대로 넣을 수 있다. 색은 `--gestalt-color-*` 변수로 쓰고 기본 테마 값을 대체값으로 단다. 그래서 화면에 넣으면 그 화면 테마를 따르고 파일 하나로 열어도 색이 빠지지 않는다. 네 값은 글자와 `data-impacted`, `data-ratio`, `data-direct`, `data-two-hop` 속성으로 함께 싣는다. 점은 링마다 상한(24, 40, 56개)까지만 찍고 숫자는 전부를 말한다.
+그림은 `#code-graph/graph-viz/blast-ring.js`의 `renderBlastRingSvg(summarizeBlastRing(result, totalFiles))`가 그린다. 혼자 서는 SVG 문자열이라 다른 화면에 그대로 넣을 수 있다. 색은 `--gestalt-color-*` 변수로 쓰고 기본 테마 값을 대체값으로 단다. 그래서 화면에 넣으면 그 화면 테마를 따르고 파일 하나로 열어도 색이 빠지지 않는다. 영향 파일 수와 비율, 링마다 파일 수는 글자로 적는다. 개수는 전부 `data-changed`, `data-impacted`, `data-total`, `data-ratio`, `data-direct`, `data-two-hop`, `data-farther`, `data-depth-exhausted` 속성으로도 싣는다. 점은 링마다 상한(24, 40, 56개)까지만 찍고 숫자는 전부를 말한다.
 
 ---
 
