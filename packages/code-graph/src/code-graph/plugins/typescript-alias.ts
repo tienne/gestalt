@@ -55,7 +55,8 @@ let repoRoot: string | undefined;
 let configLoads = 0;
 let loadLimitHit = false;
 let loadLimitWarned = false;
-// 서로 얽힌 extends를 경로마다 다시 펼치면 설정 수에 지수로 늘어서 조회 한 번 안에서는 덜 모은 결과도 다시 쓴다
+// 서로 얽힌 extends를 경로마다 다시 펼치면 설정 수가 늘수록 재귀가 지수로 불어난다.
+// 파일은 캐시에서 다시 꺼내 쓰므로 읽기 제한으로는 못 막는다. 그래서 조회 한 번 안에서는 덜 모은 결과도 다시 쓴다.
 const lookupMemo = new Map<string, { loaded: LoadedLayer; depth: number }>();
 const fileCache = new Map<string, boolean>();
 const dirCache = new Map<string, Set<string> | null>();
@@ -398,6 +399,8 @@ function toPathsConfig(
  * 지금 내려가는 조상 경로(stack)에 다시 나오면 순환이라 건너뛴다.
  * 순환이나 제한에 걸려 덜 모은 결과는 어디서 읽기 시작했느냐에 따라 달라지므로 layerCache에 넣지 않는다.
  * 조회 안에서 다시 쓸 때는 같거나 얕은 깊이에서 만든 결과만 쓴다. 더 깊은 데서 만든 결과는 깊이 제한에 잘렸을 수 있다.
+ * 순환 때문에 덜 모은 결과는 다른 경로에서도 다시 쓴다. extends 순환은 TS에서도 TS18000 오류다.
+ * tsc도 설정마다 처음 계산한 결과를 다시 써서(extendedConfigCache) 조회 한 번 안에서 순환이 낀 설정의 결과는 읽은 순서를 따른다.
  */
 function loadTsconfig(configPath: string, depth = 0, stack = new Set<string>()): LoadedLayer {
   const cached = layerCache.get(configPath);
