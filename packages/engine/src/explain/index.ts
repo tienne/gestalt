@@ -52,3 +52,10 @@ export {
   type RegisterStats,
   type Verdict,
 } from './check.js';
+export {
+  normalizePassage,
+  validatePassageAnchors,
+  type PassageAnchor,
+  type PassageAnchorContext,
+  type PassageAnchorResult,
+} from './passage-anchor.js';
