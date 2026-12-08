@@ -135,6 +135,12 @@ describe('buildExplainView', () => {
       'deploy/credentials',
       'store.JKS',
       'auth.p8',
+      '.kube/config',
+      '.git-credentials',
+      'infra/terraform.tfstate',
+      'terraform.tfstate.backup',
+      'prod.tfvars',
+      '.envrc',
     ]) {
       mkdirSync(dirname(join(r.root, name)), { recursive: true });
       writeFileSync(join(r.root, name), 'TOKEN=1\n');
@@ -147,6 +153,15 @@ describe('buildExplainView', () => {
           ]),
         }),
       ).toThrow(/비밀이 들었을 수 있는 파일이라 읽지 않았어요/);
+      expect(() =>
+        buildExplainView({
+          explain: r.explain,
+          root: r.root,
+          anchors: r.anchors([
+            { id: 'x', passage: '둘을 내보낸다', file: name, lines: { start: 1, end: 1 } },
+          ]),
+        }),
+      ).not.toThrow(/찾지 못했어요/);
     }
   });
 
@@ -223,6 +238,45 @@ describe('buildExplainView', () => {
         ]),
       }),
     ).toThrow(/src\/big\.ts: 크기가 1MB를 넘어 읽지 않았어요/);
+    expect(() =>
+      buildExplainView({
+        explain: r.explain,
+        root: r.root,
+        anchors: r.anchors([
+          { id: 'x', passage: '둘을 내보낸다', file: 'src/big.ts', lines: { start: 1, end: 1 } },
+        ]),
+      }),
+    ).not.toThrow(/찾지 못했어요/);
+  });
+
+  it('engine 검사가 실패해도 구절 번호는 원래 짝 순서를 따른다', () => {
+    const r = repo();
+    expect(() =>
+      buildExplainView({
+        explain: r.explain,
+        root: r.root,
+        anchors: r.anchors([
+          { passage: 'x' },
+          { id: 'b', passage: '없는 말', file: 'src/a.ts', lines: { start: 1, end: 1 } },
+        ]),
+      }),
+    ).toThrow(/2번째 짝\(b\)의 passage: 설명본에 없는 구절이에요/);
+  });
+
+  it('설명본 첫 줄이 제목이 아니면 페이지 제목은 파일 이름이다', () => {
+    const r = repo();
+    const explain = join(r.base, 'plain.md');
+    writeFileSync(explain, 'a와 b를 만든다.\n\n## 동작\n\n둘을 내보낸다.\n');
+    const out = buildExplainView({
+      explain,
+      root: r.root,
+      anchors: r.anchors([
+        { id: 'x', passage: '둘을 내보낸다', file: 'src/a.ts', lines: { start: 3, end: 3 } },
+      ]),
+    });
+    const html = readFileSync(out.out, 'utf8');
+    expect(html).toContain('<title>plain</title>');
+    expect(html).not.toContain('<title>동작</title>');
   });
 
   it('--out은 .html이어야 하고 이 명령이 쓴 HTML만 덮어쓴다', () => {

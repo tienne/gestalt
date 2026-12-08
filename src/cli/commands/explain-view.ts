@@ -17,6 +17,7 @@ import {
   EXPLAIN_VIEW_HEAD,
   EXPLAIN_VIEWS,
   type ExplainView,
+  leadingHeading,
   placePassages,
   renderExplainView,
   splitLines,
@@ -50,7 +51,17 @@ export const MAX_ANCHOR_FILE_BYTES = 1_048_576;
 type ReadResult = { text: string } | { reason: string };
 
 /** 이 이름의 디렉토리 아래는 읽지 않는다 */
-const SECRET_DIRS = ['.git', 'node_modules', '.ssh', '.aws', '.gnupg', '.docker'];
+const SECRET_DIRS = [
+  '.git',
+  'node_modules',
+  '.ssh',
+  '.aws',
+  '.gnupg',
+  '.docker',
+  '.kube',
+  '.terraform',
+  '.vault',
+];
 /** 이름이 정확히 이것이면 읽지 않는다. 공개 키(.pub)는 이름이 달라 그대로 읽는다 */
 const SECRET_NAMES = [
   'id_rsa',
@@ -63,8 +74,24 @@ const SECRET_NAMES = [
   '.pgpass',
   'credentials',
   '.htpasswd',
+  '.git-credentials',
+  '.vault-token',
+  '.yarnrc.yml',
+  '.envrc',
+  '.dockercfg',
+  'terraform.tfstate.backup',
 ];
-const SECRET_EXTS = ['.pem', '.key', '.p12', '.pfx', '.p8', '.jks', '.keystore'];
+const SECRET_EXTS = [
+  '.pem',
+  '.key',
+  '.p12',
+  '.pfx',
+  '.p8',
+  '.jks',
+  '.keystore',
+  '.tfstate',
+  '.tfvars',
+];
 
 /** 비밀이 들었을 수 있어 짝으로 가리켜도 읽지 않는 파일. 레포 루트 기준 상대 경로를 소문자로 보고 판정한다 */
 function secretLike(rel: string): boolean {
@@ -128,8 +155,7 @@ function isSymlink(path: string): boolean {
 }
 
 function titleOf(explanation: string, explainPath: string): string {
-  const heading = /^#{1,3}\s+(.+)$/m.exec(explanation);
-  return heading ? heading[1]!.trim() : basename(explainPath, extname(explainPath));
+  return leadingHeading(explanation) ?? basename(explainPath, extname(explainPath));
 }
 
 function parseView(view: string | undefined): ExplainView | undefined {
@@ -138,20 +164,22 @@ function parseView(view: string | undefined): ExplainView | undefined {
   throw new Error(`--view는 ${EXPLAIN_VIEWS.join(', ')} 중 하나예요: ${view}`);
 }
 
+type NumberedPassage = { id: string; passage: string; n: number };
+
 /**
- * engine 검사가 실패했을 때 구절 위치만이라도 보려고 id와 passage가 문자열인 항목을 원래 순서대로 고른다.
- * 번호가 engine 오류의 n번째 짝과 맞게 고르지 못한 항목은 빈 자리로 남겨 두지 않고 뺀다
+ * engine 검사가 실패했을 때도 구절 위치를 보려고 id와 passage가 문자열인 항목만 고른다.
+ * n은 짝 배열 안의 원래 순번이라 앞 항목이 빠져도 engine 오류의 n번째 짝과 같은 번호가 된다
  */
-function passageItems(raw: unknown): Array<{ id: string; passage: string }> {
+function passageItems(raw: unknown): NumberedPassage[] {
   const list = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object' && Array.isArray((raw as { anchors?: unknown }).anchors)
       ? (raw as { anchors: unknown[] }).anchors
       : [];
-  return list.flatMap((item) => {
+  return list.flatMap((item, i) => {
     if (!item || typeof item !== 'object') return [];
     const { id, passage } = item as { id?: unknown; passage?: unknown };
-    return typeof id === 'string' && typeof passage === 'string' ? [{ id, passage }] : [];
+    return typeof id === 'string' && typeof passage === 'string' ? [{ id, passage, n: i + 1 }] : [];
   });
 }
 
@@ -202,12 +230,14 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
       );
   const title = opts.title ?? titleOf(explanation, explainPath);
   // 구절 위치는 viewer가 그릴 때와 같은 규칙으로 본다. engine 검사가 실패해도 고칠 것을 한 번에 보이려고 돌린다
-  const passages = checked.ok ? checked.anchors : passageItems(raw);
+  const passages: NumberedPassage[] = checked.ok
+    ? checked.anchors.map((a, i) => ({ id: a.id, passage: a.passage, n: i + 1 }))
+    : passageItems(raw);
   const placed = placePassages(explanation, title, passages);
   const missing = new Set(placed.missing);
   const overlapped = new Set(placed.overlapped);
-  passages.forEach((a, i) => {
-    const label = `${i + 1}번째 짝(${a.id})의 passage`;
+  passages.forEach((a) => {
+    const label = `${a.n}번째 짝(${a.id})의 passage`;
     if (missing.has(a.id)) {
       errors.push(
         `${label}: 설명본에 없는 구절이에요. 문단, 목록 항목, 제목 하나 안에 있어야 하고 코드 블록 안은 안 돼요`,
