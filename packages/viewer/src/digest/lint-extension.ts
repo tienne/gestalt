@@ -10,7 +10,7 @@ import { citeTranscript, type SlideContext } from './slides.js';
 import type { DigestIssue } from './lint.js';
 import { boldPattern, keywordPattern, type Cite, type Diagram, type Transcript } from './schema.js';
 import { statValueFits } from './svg.js';
-import { cleanSum, sankeyColumns } from './svg-extended.js';
+import { cleanSum, sankeyColumns, sankeyNodeValue, treemapValue } from './svg-extended.js';
 import type { DigestTemplate } from './templates.js';
 
 /**
@@ -541,9 +541,11 @@ function checkSankey(
     });
   }
   const links = d.links.filter((_, k) => !bad.has(k));
+  let overflowed = false;
   for (const [i, node] of d.nodes.entries()) {
     const sides = [links.filter((l) => l.to === i), links.filter((l) => l.from === i)];
     if (sides.every((ls) => Number.isFinite(ls.reduce((a, l) => a + l.value, 0)))) continue;
+    overflowed = true;
     issues.push({
       path: `${dp}.nodes.${i}`,
       severity: 'error',
@@ -583,7 +585,22 @@ function checkSankey(
       message: `흐름이 하나도 안 닿는 노드가 있다(${orphans.map((i) => d.nodes[i]!.label).join(', ')}). 빼거나 흐름을 잇는다`,
     });
   }
-  const cols = Math.max(0, ...sankeyColumns(n, links)) + 1;
+  const colOf = sankeyColumns(n, links);
+  // 노드 합이 이미 넘쳤으면 같은 원인이라 열 합은 한 번 더 알리지 않는다
+  const colSums = new Map<number, number>();
+  for (const [i, c] of colOf.entries()) {
+    colSums.set(c, (colSums.get(c) ?? 0) + sankeyNodeValue(i, links));
+  }
+  const wideCol = [...colSums.entries()].find(([, v]) => !Number.isFinite(v));
+  if (!overflowed && wideCol) {
+    issues.push({
+      path: `${dp}.links`,
+      severity: 'error',
+      code: 'DIAGRAM_VALUE_OVERFLOW',
+      message: `${wideCol[0] + 1}열 노드의 흐름을 모두 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다`,
+    });
+  }
+  const cols = Math.max(0, ...colOf) + 1;
   if (cols > DIAGRAM_SANKEY_MAX_COLUMNS) {
     issues.push({
       path: `${dp}.links`,
@@ -603,6 +620,7 @@ function checkTreemap(
   issues: DigestIssue[],
 ): void {
   let cells = 0;
+  let overflowed = false;
   for (const [k, it] of d.items.entries()) {
     const kids = it.children ?? [];
     cells += Math.max(1, kids.length);
@@ -616,6 +634,7 @@ function checkTreemap(
     }
     const sum = cleanSum(kids.reduce((a, c) => a + c.value, 0));
     if (!Number.isFinite(sum)) {
+      overflowed = true;
       issues.push({
         path: `${dp}.items.${k}.children`,
         severity: 'error',
@@ -632,6 +651,19 @@ function checkTreemap(
         });
       }
     }
+  }
+  // 하위 합이 이미 넘쳤으면 같은 원인이라 전체 합은 한 번 더 알리지 않는다
+  if (
+    !overflowed &&
+    !Number.isFinite(cleanSum(d.items.reduce((a, it) => a + treemapValue(it), 0)))
+  ) {
+    issues.push({
+      path: `${dp}.items`,
+      severity: 'error',
+      code: 'DIAGRAM_VALUE_OVERFLOW',
+      message:
+        '트리맵 값을 모두 더하니 숫자 범위를 넘는다. 원문 단위를 키워(예: 원 → 억 원) 값을 줄인다',
+    });
   }
   if (cells > DIAGRAM_TREEMAP_MAX_CELLS) {
     issues.push({

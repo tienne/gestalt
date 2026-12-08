@@ -177,7 +177,7 @@ export const diagramSchema = z.discriminatedUnion('kind', [
   /**
    * 값 크기를 면적으로 보인다. 하위 항목(children)이 없는 묶음은 value가 있어야 하고 있으면 value를 빼도 하위 합을 쓴다.
    * value는 원문 숫자를 그대로 옮기고 렌더러는 비율을 계산해 새 숫자를 만들지 않는다. 하위 항목 수는 lint가 DIAGRAM_SIZE로 본다.
-   * 1e400 같은 Infinity는 스키마가 막고 유한한 값끼리 더해 넘치는 합은 lint가 DIAGRAM_VALUE_OVERFLOW로 막는다
+   * 1e400 같은 Infinity는 스키마가 막고 유한한 값끼리 더해 넘치는 하위 합과 전체 합은 lint가 DIAGRAM_VALUE_OVERFLOW로 막는다
    */
   z.object({
     kind: z.literal('treemap'),

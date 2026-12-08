@@ -97,6 +97,17 @@ describe('트리맵 도식', () => {
       ]);
     });
 
+    it('묶음 값을 모두 더한 합이 숫자 범위를 넘으면 DIAGRAM_VALUE_OVERFLOW로 한 번 막는다', () => {
+      const d = structuredClone(budget);
+      d.items = [
+        { label: 'a', value: 1e308 },
+        { label: 'b', value: 1e308 },
+      ];
+      expect(issuesOf(withDiagram(d), 'DIAGRAM_VALUE_OVERFLOW')).toMatchObject([
+        { severity: 'error', path: 'reports.0.sections.0.diagram.items' },
+      ]);
+    });
+
     it('하위 합 경고 메시지에 부동소수 잡음이 안 나간다', () => {
       const d = structuredClone(budget);
       d.items[0]!.value = 1;

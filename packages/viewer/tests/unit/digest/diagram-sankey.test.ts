@@ -94,6 +94,17 @@ describe('생키 도식', () => {
       ]);
     });
 
+    it('같은 열 노드의 흐름을 더한 합이 숫자 범위를 넘으면 DIAGRAM_VALUE_OVERFLOW로 한 번 막는다', () => {
+      const d = structuredClone(funnel);
+      d.links = [
+        { from: 0, to: 2, value: 1e308 },
+        { from: 1, to: 3, value: 1e308 },
+      ];
+      expect(issuesOf(withDiagram(d), 'DIAGRAM_VALUE_OVERFLOW')).toMatchObject([
+        { severity: 'error', path: 'reports.0.sections.0.diagram.links' },
+      ]);
+    });
+
     it('흐름이 돌면 DIAGRAM_SANKEY_CYCLE로 막는다', () => {
       const d = structuredClone(funnel);
       d.links.push({ from: 2, to: 0, value: 5 });
