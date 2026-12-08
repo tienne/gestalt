@@ -66,6 +66,8 @@ export function recordThreadBaseline(
     throw new Error('id 없는 스레드가 있다 — 기준선을 안 남긴다');
   }
 
+  if (!snapshot.headRefOid) throw new Error('PR head 를 못 읽었다 — 기준선을 안 남긴다');
+
   const baseline: ThreadBaseline = { round, head: snapshot.headRefOid, threadIds };
   mkdirSync(dir, { recursive: true });
   const tmp = `${path}.tmp`;
@@ -94,6 +96,7 @@ export function readThreadBaseline(dir: string, round: number): ThreadBaseline |
     !b ||
     b.round !== round ||
     typeof b.head !== 'string' ||
+    b.head === '' ||
     !Array.isArray(b.threadIds) ||
     !b.threadIds.every((id) => typeof id === 'string' && id !== '')
   ) {
@@ -213,8 +216,10 @@ export function readLoopVerdict(
   const { owner, repo, dir, me, snapshot } = loadPrContext(opts, gh);
   // 꺼져 있으면 기준선을 안 읽는다. 파일이 깨져 있어도 기존 판정은 그대로 나와야 한다
   const recorded = opts.approveWhenNoBlocking.value ? readThreadBaseline(dir, round) : null;
-  // 라운드 시작 head 와 다르면 다른 시도에서 남은 기준선일 수 있다. 없는 것으로 쳐서 전부 막는다
-  const baseline = recorded && recorded.head === readRoundStartHead(dir) ? recorded : null;
+  // 라운드 시작 head 와 다르면 다른 시도에서 남은 기준선일 수 있다. 없는 것으로 쳐서 전부 막는다.
+  // 시작 head 가 비면 비교할 값이 없는 것이라 빈 문자열끼리 같다고 보지 않는다
+  const startHead = readRoundStartHead(dir);
+  const baseline = recorded && startHead !== '' && recorded.head === startHead ? recorded : null;
   const decision = decideLoopVerdict({
     overallApproved: opts.overallApproved,
     pending: pendingThreads(snapshot.threads, me),

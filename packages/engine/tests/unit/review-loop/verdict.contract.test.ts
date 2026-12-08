@@ -9,6 +9,7 @@ import type { ReviewThread } from '#engine/review-loop/threads.js';
 import {
   decideLoopVerdict,
   readLoopVerdict,
+  ROUND_START_HEAD_FILE,
   readThreadBaseline,
   recordThreadBaseline,
   resolveApproveWhenNoBlocking,
@@ -141,13 +142,13 @@ describe('기준선을 적고 판정에 쓴다', () => {
   let repo: string;
   let dir: string;
 
-  const snapshot = (threads: ReviewThread[]) =>
+  const snapshot = (threads: ReviewThread[], head = 'head1') =>
     JSON.stringify({
       data: {
         repository: {
           pullRequest: {
             state: 'OPEN',
-            headRefOid: 'head1',
+            headRefOid: head,
             reviewRequests: { nodes: [] },
             reviewThreads: { pageInfo: { hasNextPage: false, endCursor: '' }, nodes: threads },
           },
@@ -172,7 +173,7 @@ describe('기준선을 적고 판정에 쓴다', () => {
     dir = stateDir({ owner: 'o', repo: 'r', prNumber: PR }, repo);
     mkdirSync(dir, { recursive: true });
     // 1.1 이 적는 값. 스냅샷의 headRefOid 와 같다
-    writeFileSync(join(dir, 'round-start-head'), 'head1\n');
+    writeFileSync(join(dir, ROUND_START_HEAD_FILE), 'head1\n');
   });
 
   afterEach(() => rmSync(repo, { recursive: true, force: true }));
@@ -210,7 +211,7 @@ describe('기준선을 적고 판정에 쓴다', () => {
 
   it('기준선 head 가 라운드 시작 head 와 다르면 기준선을 안 쓴다', () => {
     recordThreadBaseline({ ...base, round: 2, cwd: repo }, stub([open('OLD_DONE')]));
-    writeFileSync(join(dir, 'round-start-head'), 'head2\n');
+    writeFileSync(join(dir, ROUND_START_HEAD_FILE), 'head2\n');
     const r = readLoopVerdict(
       { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
       stub([{ ...open('OLD_DONE'), isResolved: true }, open('NEW')]),
@@ -221,13 +222,45 @@ describe('기준선을 적고 판정에 쓴다', () => {
 
   it('라운드 시작 head 가 없으면 기준선을 안 쓴다', () => {
     recordThreadBaseline({ ...base, round: 2, cwd: repo }, stub([open('OLD_DONE')]));
-    rmSync(join(dir, 'round-start-head'));
+    rmSync(join(dir, ROUND_START_HEAD_FILE));
     const r = readLoopVerdict(
       { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
       stub([open('NEW')]),
     );
     expect(r.baseline).toBe('missing');
     expect(r.event).toBe('COMMENT');
+  });
+
+  it('라운드 시작 head 가 비어 있으면 빈 head 기준선과도 안 맞춘다', () => {
+    writeFileSync(join(dir, threadBaselineFile(2)), '{"round":2,"head":"","threadIds":[]}');
+    writeFileSync(join(dir, ROUND_START_HEAD_FILE), '');
+    expect(() =>
+      readLoopVerdict(
+        { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
+        stub([open('NEW')]),
+      ),
+    ).toThrow(/꼴이 틀렸다/);
+  });
+
+  it('라운드 시작 head 파일이 비어 있으면 기준선을 안 쓴다', () => {
+    recordThreadBaseline({ ...base, round: 2, cwd: repo }, stub([open('OLD_DONE')]));
+    writeFileSync(join(dir, ROUND_START_HEAD_FILE), '');
+    const r = readLoopVerdict(
+      { ...base, round: 2, overallApproved: true, approveWhenNoBlocking: ON, cwd: repo },
+      stub([open('NEW')]),
+    );
+    expect(r.baseline).toBe('missing');
+    expect(r.event).toBe('COMMENT');
+  });
+
+  it('PR head 를 못 읽으면 기준선을 안 남긴다', () => {
+    const empty: GhRunner = (args) => {
+      if (args[0] === 'api' && args[1] === 'graphql') return snapshot([], '');
+      if (args[0] === 'api' && args[1] === 'user') return `${ME}\n`;
+      throw new Error(`예상 못 한 호출: ${args.join(' ')}`);
+    };
+    expect(() => recordThreadBaseline({ ...base, round: 2, cwd: repo }, empty)).toThrow(/head/);
+    expect(existsSync(join(dir, threadBaselineFile(2)))).toBe(false);
   });
 
   it('판정 조회가 실패하면 판정하지 않고 던진다', () => {
