@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.182.0] - 2026-12-08
+
+### Added
+
+- **review-loop가 판정이 approve로 나오면 다시 묻지 않고 승인을 게시해요(#263).** 판정 표가 approve를 내고 approve-gate가 allow를 내면 사람에게 한 번 더 확인받던 질문을 뺐어요. block이면 지금처럼 이유를 본문에 적어 comment로 내려요.
+  - `gestalt review-loop baseline`은 리뷰가 인라인 코멘트를 달기 직전의 PR 스레드 id를 기준선으로 남겨요. `gestalt review-loop verdict`는 그 기록으로 2.2 판정표를 내요.
+  - `approveWhenNoBlocking`이 켜져 있으면 이번 라운드에 새로 단 스레드는 승인을 막지 않아요. 지난 라운드 스레드가 미대응이면 그대로 막아요. 값은 호출 인자, 프로필, 기본값 `true` 순서로 정해요.
+  - 기준선이 없으면 전부 막는 쪽으로 세고 꼴이 틀리면 판정하지 않아요. 기준선의 head가 라운드 시작 head와 다르거나 둘 중 하나가 비어 있어도 판정하지 않아요.
+  - ⓡ에서 답변을 받아들이거나 "다음 PR에서 한다"를 고르는 것도 승인 의사로 보고 2.2에서 다시 묻지 않아요.
+- **영상 요약과 읽기 렌즈의 도식에 격자표(`grid`)를 더했어요(#262).** 열을 단계로, 행을 저장소 같은 자리로 두고 칸마다 점과 짧은 라벨을 찍어요. 열 머리에는 맡는 쪽(사람, AI, 코드) 배지와 한 줄 설명이 붙어요. 이제 도식은 17종이고 `DIGEST_SCHEMA_VERSION`은 1.10.0이에요.
+  - 칸이 하나도 없으면 `DIAGRAM_EMPTY`, 없는 행이나 열을 가리키면 `DIAGRAM_GRID_UNKNOWN`, 같은 칸에 두 번 적으면 `DIAGRAM_GRID_DUP`로 막아요. 열은 2~8개, 칸 라벨은 20자까지예요.
+  - 마크다운 내보내기는 표로 내요. 라벨의 `|`는 이스케이프하고 같은 칸의 점 둘은 쉼표로 이어요.
+  - `diagram-choice.md`에 grid 줄과 사용자 지정 이름(격자표)을 더해서 "격자표로 그려줘"도 알아들어요.
+
+### Fixed
+
+- **문서 사이트의 도식 종류 수를 `DIAGRAM_KINDS.length`로 세요.** 격자표가 들어가며 숫자가 어긋났던 자리라 다음에 종류가 늘어도 따라가게 했어요.
+
+### 검증 범위
+
+- review-loop 변경은 ship으로 로컬 리뷰를 4라운드 돌렸어요. Block 7건에서 warning 4건, warning 2건, 0건으로 줄었고 기준선 head 대조와 빈 head 처리, ⓡ 선택의 승인 검사 범위를 고쳤어요. Copilot 리뷰는 이 레포에서 건너뛰어요.
+- 두 PR 모두 `pnpm gate`와 PR CI를 통과했어요.
+
+### 남긴 것
+
+- review-loop SKILL.md의 진행 알림 echo 문구는 끝맺음이 줄마다 섞여 있어요. 같은 꼴이 여덟 줄이라 이번 변경에서 한 줄만 고치지 않고 따로 맞추기로 했어요.
+
 ## [0.181.0] - 2026-12-08
 
 ### Added
