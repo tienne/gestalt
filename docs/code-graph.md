@@ -55,6 +55,23 @@ TypeScript와 JavaScript 파일의 import는 이렇게 파일 엣지(`IMPORTS_FR
 
 `import type`이나 이름이 전부 `type`인 `import { type X }`로만 이어진 엣지에는 `typeOnly`가 붙는다(`cg_edges.type_only`). 런타임에는 사라지는 의존이라 값 import와 갈라 볼 수 있게 표시를 남긴다. 같은 파일을 타입으로도 값으로도 가져오면 값 import로 남는다. 이름 없는 `import { }`와 부수효과 import는 모듈을 실행하므로 값으로 센다.
 
+#### 복사해 온 코드와 생성 코드
+
+파일을 모을 때 경로만 보고 레포가 직접 쓴 코드(own)와 다른 프로젝트에서 복사해 온 코드(vendored), 도구가 만든 코드(generated)를 가른다. vendored와 generated는 그래프에 안 넣는다. 아래 기본 제외 폴더(`node_modules`, `.git`, `.gestalt`, `dist`, `build`, `coverage`)와 `*.min.js`는 이 판정 전에 빠진다. 규칙은 [Bento](https://github.com/lhz56/bento)(MIT)에서 가져왔다.
+
+| 판정 | 규칙 | 예 |
+| --- | --- | --- |
+| generated | 파일 이름이 `.min.*`, `.bundle.*`, `.generated.*`, `.pb.*`, `_pb2.py`, `_pb2_grpc.py`, `.g.dart`, `.freezed.dart`, `_generated.*` 꼴 | `api.pb.go`, `schema.generated.ts` |
+| generated | 경로에 `generated/`나 `__generated__/` 폴더 | `src/__generated__/graphql.ts` |
+| vendored | 경로에 `vendor`, `vendored`, `third_party`, `third-party`, `thirdparty`, `3rdparty`, `3rd_party`, `extern`, `external`, `externals`, `deps`, `submodules`, `bundled` 폴더 | `third_party/zlib/inflate.ts` |
+| vendored | `wrappers/`나 `contrib/` 아래 라이브러리 폴더에 레포 주 언어가 아닌 파일 | `lib/wrappers/linenoise/linenoise.py` |
+
+폴더 이름은 대소문자를 가리지 않는다. 생성 파일은 늘 뺀다. vendored는 그렇게 보이는 파일이 코드 파일 절반보다 적을 때만 표시한다. 딱 절반을 포함해 절반 이상이면 그 폴더에 레포 자기 코드가 있다고 보고 own으로 그래프에 넣는다. 이 개수에는 생성 파일과 테스트(`tests/`, `__tests__/`, `*.test.*` 등), 문서와 예제(`docs/`, `examples/` 등) 폴더 파일을 세지 않는다. 주 언어는 그렇게 센 코드에서 vendored 후보를 빼고 가장 많은 언어이고 html, css, shell, sql은 세지 않는다. 판정은 `include`로 범위를 좁혀도 레포 전체 파일로 하고 범위는 그 뒤에 거른다.
+
+판정은 폴더와 파일 이름만 본다. 자기 코드를 `external/`이나 `deps/` 같은 이름의 폴더에 두었는데 그 폴더가 코드 파일 절반보다 적으면 그래프에서 빠진다. `classification.vendored`가 생각보다 크면 이 경우인지 먼저 본다.
+
+빌드 결과의 `classification`에 own, vendored, generated 개수와 vendored 후보 수(`vendoredCandidates`), 표시 여부(`vendoredMarked`), 주 언어(`mainLanguage`)가 실린다. 이 개수는 `include`와 상관없이 레포 전체 코드 파일로 세고 `exclude`로 뺀 파일은 세지 않는다. MCP `build` 응답에는 아직 안 실린다.
+
 #### Parameters
 
 | Parameter | Type | Required | Default | Description |

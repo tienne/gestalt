@@ -15,6 +15,7 @@ import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
 import { getPluginForFile } from './plugins/index.js';
 import { clearAliasCache } from './plugins/typescript-alias.js';
+import { classifyRepoFiles, type FileClassificationStats } from './file-classification.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
 import type { CoChangeQueryOptions } from './cochange.js';
 import { NodeKind } from './types.js';
@@ -56,20 +57,21 @@ export interface EmbeddingBuildResult {
   timeTakenMs: number;
 }
 
-function getFilesRecursively(
-  repoRoot: string,
-  excludePatterns: string[],
-  include?: string[],
-): string[] {
+function includeMatcher(include?: string[]): (rel: string) => boolean {
+  const includeRoots = include
+    ?.filter((p) => !p.startsWith('**'))
+    .map((p) => p.replace(/\*\*.*$/, '').replace(/\/$/, ''));
+  if (!includeRoots || includeRoots.length === 0) return () => true;
+  return (rel) => includeRoots.some((r) => rel.startsWith(r));
+}
+
+function getFilesRecursively(repoRoot: string, excludePatterns: string[]): string[] {
   const excludeSegments = new Set(
     excludePatterns.filter((p) => p.endsWith('/**')).map((p) => p.slice(0, -3)),
   );
   const excludeSuffixes = excludePatterns
     .filter((p) => !p.includes('/') && p.startsWith('*.'))
     .map((p) => p.slice(1));
-  const includeRoots = include
-    ?.filter((p) => !p.startsWith('**'))
-    .map((p) => p.replace(/\*\*.*$/, '').replace(/\/$/, ''));
 
   // recursive 모드는 다 훑은 뒤에야 거를 수 있어 node_modules 같은 제외 디렉토리까지
   // 내려간다. 이 레포에서 목록 하나 뽑는 데 0.5초가 넘게 걸려 질의마다 돌리기엔
@@ -91,9 +93,6 @@ function getFilesRecursively(
       }
       if (!entry.isFile()) continue;
       if (excludeSuffixes.some((s) => entry.name.endsWith(s))) continue;
-      const rel = fullPath.slice(repoRoot.length + 1);
-      if (includeRoots && includeRoots.length > 0 && !includeRoots.some((r) => rel.startsWith(r)))
-        continue;
       results.push(fullPath);
     }
   };
@@ -212,7 +211,13 @@ export class CodeGraphEngine {
     logger.info('code_graph.build_started', { module: 'code-graph/engine', repoRoot, mode });
 
     const scope = this.resolveScope(store, opts, mode);
-    const files = this.listScopeFiles(repoRoot, scope);
+    const { files, classification } = this.classifyScopeFiles(repoRoot, scope);
+    if (classification.vendored > 0 || classification.generated > 0) {
+      logger.info('code_graph.files_classified', {
+        module: 'code-graph/engine',
+        ...classification,
+      });
+    }
 
     let plan: ChangePlan;
     if (mode === 'incremental' && indexCurrent(store)) {
@@ -230,7 +235,7 @@ export class CodeGraphEngine {
 
     const result = this.applyPlan(repoRoot, store, plan, mode, start);
     markIndexCurrent(store);
-    return result;
+    return { ...result, classification };
   }
 
   /**
@@ -370,10 +375,32 @@ export class CodeGraphEngine {
   }
 
   private listScopeFiles(repoRoot: string, scope: BuildScope): string[] {
+    return this.classifyScopeFiles(repoRoot, scope).files;
+  }
+
+  /**
+   * 범위 안 코드 파일을 모으고 복사해 온 코드(vendored)와 생성 코드를 뺀다.
+   * 빌드와 refresh가 같은 목록을 봐야 드리프트 검사가 뺀 파일을 added로 잡지 않는다.
+   */
+  private classifyScopeFiles(
+    repoRoot: string,
+    scope: BuildScope,
+  ): { files: string[]; classification: FileClassificationStats } {
     const excludePatterns = [...DEFAULT_EXCLUDE, ...(scope.exclude ?? [])];
-    return getFilesRecursively(repoRoot, excludePatterns, scope.include).filter(
+    // 절반 경계와 주 언어는 레포 전체로 정한다. include로 좁힌 목록으로 세면 third_party/만
+    // 넣은 빌드에서 후보가 전부라 표시가 꺼지고 그 파일이 own으로 들어간다
+    const candidates = getFilesRecursively(repoRoot, excludePatterns).filter(
       (f) => getPluginForFile(f) !== null,
     );
+    const rels = candidates.map((f) => f.slice(repoRoot.length + 1));
+    const { files: verdicts, stats } = classifyRepoFiles(rels);
+    const inScope = includeMatcher(scope.include);
+    return {
+      files: candidates.filter(
+        (_, i) => verdicts.get(rels[i]!)?.origin === 'own' && inScope(rels[i]!),
+      ),
+      classification: stats,
+    };
   }
 
   private applyPlan(
