@@ -127,6 +127,17 @@ describe('classifyRepoFiles — 절반 경계', () => {
     expect(stats.generated).toBe(10);
   });
 
+  it('테스트와 문서 파일은 절반 계산에 안 들어간다', () => {
+    const testsAndDocs = [
+      ...Array.from({ length: 6 }, (_, i) => `tests/t${i}.ts`),
+      ...Array.from({ length: 4 }, (_, i) => `src/x${i}.test.ts`),
+      ...Array.from({ length: 4 }, (_, i) => `docs/d${i}.ts`),
+    ];
+    const { stats } = classifyRepoFiles([...own(2), ...vendored(3), ...testsAndDocs]);
+    expect(stats.vendoredMarked).toBe(false);
+    expect(stats.own).toBe(2 + 3 + testsAndDocs.length);
+  });
+
   it('주 언어는 vendored 후보와 생성 파일을 빼고 센다', () => {
     const { stats } = classifyRepoFiles([
       'src/a.ts',
@@ -135,6 +146,22 @@ describe('classifyRepoFiles — 절반 경계', () => {
       'src/c.generated.py',
     ]);
     expect(stats.mainLanguage).toBe(getPluginForFile('a.ts')!.language);
+  });
+
+  it('주 언어에서 html, css, shell, sql을 세지 않는다', () => {
+    const languageOf = (p: string): string | null =>
+      p.endsWith('.sql') ? 'SQL' : p.endsWith('.ts') ? 'typescript' : null;
+    const { stats } = classifyRepoFiles(
+      ['db/a.sql', 'db/b.sql', 'db/c.sql', 'src/a.ts'],
+      languageOf,
+    );
+    expect(stats.mainLanguage).toBe('typescript');
+  });
+
+  it('자기 코드가 없으면 vendored 후보까지 넣어 주 언어를 센다', () => {
+    const { stats } = classifyRepoFiles(['third_party/a.ts']);
+    expect(stats.mainLanguage).toBe(getPluginForFile('a.ts')!.language);
+    expect(stats.vendoredMarked).toBe(false);
   });
 });
 
@@ -192,6 +219,19 @@ describe('CodeGraphEngine.build() — 인덱스 제외', () => {
 
     expect(result.classification?.vendoredMarked).toBe(false);
     expect(indexedFiles()).toEqual(['deps/x/v1.ts', 'deps/x/v2.ts', 'src/a.ts']);
+  });
+
+  it('include로 좁혀도 절반 경계는 레포 전체로 정한다', () => {
+    write('src/a.ts');
+    write('src/b.ts');
+    write('src/c.ts');
+    write('third_party/lib/v1.ts');
+    write('third_party/lib/v2.ts');
+
+    const result = engine.build(repoRoot, { mode: 'full', include: ['third_party/**'] });
+
+    expect(result.classification?.vendoredMarked).toBe(true);
+    expect(indexedFiles()).toEqual([]);
   });
 
   it('뺀 파일을 refresh가 새 파일로 잡지 않는다', async () => {
