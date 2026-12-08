@@ -58,6 +58,9 @@ describe('나란히 보기 화면 스크립트', () => {
       ['xv-now-where', 'src/user.ts 2–3줄'],
       ['xv-now-note', '캐시 키는 사용자 id'],
     ]);
+    expect(t.doc.querySelector('[data-xv-now-text]')!.textContent).toBe(
+      '먼저 캐시를 본다 src/user.ts 2–3줄 캐시 키는 사용자 id',
+    );
 
     t.passage('db').click();
     expect(t.lit()).toEqual([4]);
@@ -150,5 +153,16 @@ describe('나란히 보기 화면 스크립트', () => {
     expect(t.goto().hasAttribute('hidden')).toBe(false);
     t.view('code');
     expect(t.goto().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('창 너비가 두 열 경계를 넘으면 코드 보기 버튼을 다시 정한다', () => {
+    // happy-dom은 change 이벤트의 처음 상태를 늘 안 맞음으로 잡아서 좁은 창에서 시작한다
+    const t = open('', 600);
+    t.passage('cache').click();
+    expect(t.goto().hasAttribute('hidden')).toBe(false);
+    t.window.happyDOM.setViewport({ width: 1280, height: 800 });
+    expect(t.goto().hasAttribute('hidden')).toBe(true);
+    t.window.happyDOM.setViewport({ width: 600, height: 800 });
+    expect(t.goto().hasAttribute('hidden')).toBe(false);
   });
 });
