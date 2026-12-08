@@ -662,7 +662,7 @@ function renderProductBricks(
 // 근거가 섞인 묶음의 배지는 테두리를 점선으로 둔다. 공용 CSS를 고치면 섞인 묶음이 없는 그림까지 바이트가 바뀌어 속성으로 단다
 const MIXED_PILL = ` stroke-dasharray="3 2"`;
 
-/** 묶음 이름 뒤에 붙는 말. 코드로 확인된 고리와 문서나 사용자 근거뿐인 고리가 섞였을 때만 붙는다 */
+/** 카드 아래 용어 칩. 뜻풀이는 engine/explain/terms가 찾은 풀이 문장을 그대로 쓴다 */
 export function renderTermChips(chips: readonly TermChip[]): string {
   if (chips.length === 0) return '';
   return (
@@ -685,6 +685,7 @@ export const TERM_CHIP_CSS = `.term-chips { display: flex; flex-wrap: wrap; gap:
 .term-chip .gloss { font-size: 12px; color: var(--text-2); }
 `;
 
+/** 묶음 이름 뒤에 붙는 말. 코드로 확인된 고리와 문서나 사용자 근거뿐인 고리가 섞였을 때만 붙는다 */
 export function inferredNote(inferred: number | undefined): string {
   return inferred !== undefined ? ` (문서 근거만 있는 연결 ${inferred}개 포함)` : '';
 }
