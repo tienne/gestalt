@@ -40,8 +40,9 @@ export interface FileClassificationStats {
    */
   vendoredMarked: boolean;
   /**
-   * 테스트와 문서, 생성 파일, vendored 후보를 뺀 코드에서 가장 많은 언어. 셀 언어가 없으면
-   * vendored 후보까지 넣어 센다. html, css, shell, sql은 세지 않는다. 셀 코드가 없으면 빈 문자열
+   * 테스트와 문서, 생성 파일, vendored 후보를 뺀 코드에서 가장 많은 언어. 자기 코드에서 셀
+   * 언어가 안 나오면 vendored 후보까지 넣어 센다. html, css, shell, sql은 세지 않는다. 셀 코드가
+   * 없으면 빈 문자열
    */
   mainLanguage: string;
 }
@@ -157,8 +158,7 @@ export function classifyRepoFiles(
   const counted = (p: string): boolean => !TESTY.test(p) && !DOCSY.test(p);
   const firstPass = paths.map((p) => [p, classifyPath(p, undefined, languageOf).origin] as const);
   const code = firstPass.filter(([p, o]) => o !== 'generated' && counted(p));
-  // Bento ownCodeOf의 top(own) || top(code)와 같다. 자기 코드가 html, css, shell, sql뿐이어도
-  // 폴백하지만 기본 languageOf는 그 언어를 모르므로 엔진에서는 자기 코드가 없을 때만 폴백한다
+  // Bento ownCodeOf와 같은 폴백. 자기 코드에서 셀 언어가 안 나오면 vendored 후보까지 넣어 센다
   const mainLanguage =
     topLanguage(
       code.filter(([, o]) => o === 'own').map(([p]) => p),
