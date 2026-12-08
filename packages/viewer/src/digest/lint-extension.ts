@@ -705,7 +705,7 @@ function checkGantt(
         path: `${tp}.start`,
         severity: 'warning',
         code: 'DIAGRAM_GANTT_AFTER_OVERLAP',
-        message: `"${t.label}"은 "${dep.label}"이 끝난 뒤에 시작한다고 했는데 시작 칸(${t.start})이 앞 작업 끝 칸(${dep.end}) 안에 있다. start를 ${dep.end + 1} 이상으로 두거나 after를 뺀다`,
+        message: `"${t.label}"은 "${dep.label}"이 끝난 뒤에 시작한다고 했는데 시작 칸(${t.start})이 앞 작업이 끝나는 칸(${dep.end})과 같거나 그보다 앞이다. start를 ${dep.end + 1} 이상으로 두거나 after를 뺀다`,
       });
     }
   }
