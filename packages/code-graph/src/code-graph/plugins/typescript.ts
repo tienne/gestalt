@@ -130,7 +130,12 @@ function resolveImportPath(moduleSpecifier: string, currentFilePath: string): st
 function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
   const clause = node.importClause;
   if (!clause) return false;
-  if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return true;
+  // TS 5.8에는 phaseModifier가 없고 5.9는 isTypeOnly를 deprecated로 두되 값은 채운다. 둘 다 본다
+  if (
+    clause.isTypeOnly ||
+    ('phaseModifier' in clause && clause.phaseModifier === ts.SyntaxKind.TypeKeyword)
+  )
+    return true;
   if (clause.name) return false;
   const bindings = clause.namedBindings;
   return (
