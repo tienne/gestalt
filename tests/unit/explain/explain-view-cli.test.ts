@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { buildExplainView } from '../../../src/cli/commands/explain-view.js';
+import { MAX_ANCHOR_FILE_BYTES, buildExplainView } from '../../../src/cli/commands/explain-view.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -51,17 +51,50 @@ describe('buildExplainView', () => {
     expect(html).toContain('data-anchor="ship"');
   });
 
-  it('파일 끝을 넘는 범위와 설명본에 없는 구절은 HTML을 안 쓰고 이유를 모아 던진다', () => {
+  it('파일 끝을 넘는 범위는 HTML을 안 쓰고 이유를 모아 던진다', () => {
     const r = repo();
     expect(() =>
       buildExplainView({
         explain: r.explain,
         root: r.root,
         anchors: r.anchors([
-          { id: 'x', passage: '없는 말', file: 'src/a.ts', lines: { start: 1, end: 9 } },
+          { id: 'x', passage: '둘을 내보낸다', file: 'src/a.ts', lines: { start: 1, end: 9 } },
+          { id: 'y', passage: '둘을 내보낸다', file: 'src/a.ts', lines: { start: 7, end: 8 } },
         ]),
       }),
-    ).toThrow(/파일 줄 수 3[\s\S]*설명본에 없는 구절/);
+    ).toThrow(/1번째 짝[\s\S]*파일 줄 수 3[\s\S]*2번째 짝/);
+    expect(existsSync(join(r.base, 'explain.view.html'))).toBe(false);
+  });
+
+  it('설명본에 없는 구절과 문단 하나 안에 없는 구절, 코드 블록 안 구절을 막는다', () => {
+    const r = repo();
+    writeFileSync(
+      r.explain,
+      '# 상수 설명\n\na와 b를 만든다.\n\n둘을 내보낸다.\n\n```\nconst a = 1;\n```\n',
+    );
+    const run = (passage: string) => () =>
+      buildExplainView({
+        explain: r.explain,
+        root: r.root,
+        anchors: r.anchors([{ id: 'x', passage, file: 'src/a.ts', lines: { start: 1, end: 1 } }]),
+      });
+    expect(run('없는 말')).toThrow(/1번째 짝\(x\)의 passage: 설명본에 없는 구절이에요/);
+    expect(run('만든다. 둘을')).toThrow(/문단, 목록 항목, 제목 하나 안에/);
+    expect(run('const a = 1;')).toThrow(/코드 블록 안은 안 돼요/);
+  });
+
+  it('백틱으로 적은 구절도 설명본의 코드 표기와 맞춘다', () => {
+    const r = repo();
+    writeFileSync(r.explain, '# 상수 설명\n\n`a`와 `b`를 만든다.\n');
+    const out = buildExplainView({
+      explain: r.explain,
+      root: r.root,
+      anchors: r.anchors([
+        { id: 'x', passage: '`a`와 `b`를 만든다', file: 'src/a.ts', lines: { start: 1, end: 2 } },
+        { id: 'y', passage: 'b를 만든다', file: 'src/a.ts', lines: { start: 2, end: 2 } },
+      ]),
+    });
+    expect(readFileSync(out.out, 'utf8')).toContain('<code>a</code>');
   });
 
   it('레포 밖을 가리키는 심링크는 읽지 않는다', () => {
@@ -75,7 +108,62 @@ describe('buildExplainView', () => {
           { id: 'x', passage: '둘을 내보낸다', file: 'src/link.ts', lines: { start: 1, end: 1 } },
         ]),
       }),
-    ).toThrow(/src\/link\.ts 파일을 찾지 못했다/);
+    ).toThrow(/읽지 않은 파일\n- src\/link\.ts: 레포 밖을 가리키는 심링크라 읽지 않았어요/);
+  });
+
+  it('비밀이 들었을 수 있는 파일은 대소문자와 상관없이 읽지 않는다', () => {
+    const r = repo();
+    for (const name of ['.env', '.ENV.local', 'certs/server.PEM', '.git/config']) {
+      mkdirSync(dirname(join(r.root, name)), { recursive: true });
+      writeFileSync(join(r.root, name), 'TOKEN=1\n');
+      expect(() =>
+        buildExplainView({
+          explain: r.explain,
+          root: r.root,
+          anchors: r.anchors([
+            { id: 'x', passage: '둘을 내보낸다', file: name, lines: { start: 1, end: 1 } },
+          ]),
+        }),
+      ).toThrow(/비밀이 들었을 수 있는 파일이라 읽지 않았어요/);
+    }
+  });
+
+  it('1MB를 넘는 파일은 읽지 않는다', () => {
+    const r = repo();
+    writeFileSync(join(r.root, 'src/big.ts'), 'x'.repeat(MAX_ANCHOR_FILE_BYTES + 1));
+    expect(() =>
+      buildExplainView({
+        explain: r.explain,
+        root: r.root,
+        anchors: r.anchors([
+          { id: 'x', passage: '둘을 내보낸다', file: 'src/big.ts', lines: { start: 1, end: 1 } },
+        ]),
+      }),
+    ).toThrow(/src\/big\.ts: 크기가 1MB를 넘어 읽지 않았어요/);
+  });
+
+  it('--out은 .html이어야 하고 이 명령이 쓴 HTML만 덮어쓴다', () => {
+    const r = repo();
+    const anchors = r.anchors([
+      { id: 'x', passage: '둘을 내보낸다', file: 'src/a.ts', lines: { start: 3, end: 3 } },
+    ]);
+    const build = (out: string) =>
+      buildExplainView({ explain: r.explain, root: r.root, anchors, out });
+
+    expect(() => build(join(r.base, 'view.md'))).toThrow(/\.html 파일이어야 해요/);
+
+    const mine = join(r.base, 'mine.HTML');
+    build(mine);
+    expect(() => build(mine)).not.toThrow();
+
+    const other = join(r.base, 'other.html');
+    writeFileSync(other, '<p>남의 파일</p>');
+    expect(() => build(other)).toThrow(/이미 있는 다른 파일이라 덮어쓰지 않았어요/);
+    expect(readFileSync(other, 'utf8')).toBe('<p>남의 파일</p>');
+
+    const link = join(r.base, 'link.html');
+    symlinkSync(mine, link);
+    expect(() => build(link)).toThrow(/심링크라 덮어쓰지 않았어요/);
   });
 
   it('모르는 보기 이름과 JSON이 아닌 짝 파일을 막는다', () => {

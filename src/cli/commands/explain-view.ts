@@ -1,9 +1,22 @@
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { validatePassageAnchors } from '#engine/explain/index.js';
+import { anchorFiles, validatePassageAnchors } from '#engine/explain/index.js';
 import { openInBrowser } from '#viewer/digest/server.js';
-import { EXPLAIN_VIEWS, type ExplainView, renderExplainView } from '#viewer/explain-view/index.js';
+import {
+  EXPLAIN_VIEWS,
+  type ExplainView,
+  renderExplainView,
+  splitLines,
+  unplacedPassages,
+} from '#viewer/explain-view/index.js';
 
 /**
  * `gestalt explain-view` — 설명본과 구절 짝 파일로 산문과 코드 나란히 보기 HTML을 쓴다.
@@ -27,30 +40,58 @@ export interface ExplainViewResult {
   files: string[];
 }
 
-const lineCount = (text: string) =>
-  text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').length;
+/** 짝 파일 하나의 크기 상한. 넘으면 읽지 않는다 */
+export const MAX_ANCHOR_FILE_BYTES = 1_048_576;
 
-/** 레포 루트 안의 파일만 읽는다. 심링크로 밖을 가리키는 파일도 막는다 */
-function readInside(root: string, file: string): string | undefined {
-  const path = resolve(root, file);
-  if (!existsSync(path) || !statSync(path).isFile()) return undefined;
-  const real = realpathSync(path);
-  if (real !== root && !real.startsWith(root + sep)) return undefined;
-  return readFileSync(real, 'utf8');
+type ReadResult = { text: string } | { reason: string };
+
+/** 비밀이 들었을 수 있어 짝으로 가리켜도 읽지 않는 파일. 레포 루트 기준 상대 경로를 소문자로 보고 판정한다 */
+function secretLike(rel: string): boolean {
+  const parts = rel.toLowerCase().split(/[\\/]/);
+  const name = parts[parts.length - 1] ?? '';
+  if (parts.includes('.git') || parts.includes('node_modules')) return true;
+  if (name === '.env' || name.startsWith('.env.')) return true;
+  return ['.pem', '.key', '.p12'].includes(extname(name));
 }
 
-function fileNames(raw: unknown): string[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === 'object' && Array.isArray((raw as { anchors?: unknown }).anchors)
-      ? (raw as { anchors: unknown[] }).anchors
-      : [];
-  const names = new Set<string>();
-  for (const a of list) {
-    const file = a && typeof a === 'object' ? (a as { file?: unknown }).file : undefined;
-    if (typeof file === 'string' && file.trim() !== '') names.add(file.trim());
+/** 레포 루트 안의 일반 파일만 읽는다. 못 읽으면 이유를 돌려준다. 심링크가 가리키는 실제 경로는 이유에 싣지 않는다 */
+function readInside(root: string, file: string): ReadResult {
+  const path = resolve(root, file);
+  if (!existsSync(path)) return { reason: '파일이 없어요' };
+  const stat = statSync(path);
+  if (!stat.isFile()) return { reason: '일반 파일이 아니에요' };
+  const real = realpathSync(path);
+  if (real !== root && !real.startsWith(root + sep)) {
+    return { reason: '레포 밖을 가리키는 심링크라 읽지 않았어요' };
   }
-  return [...names];
+  if (secretLike(relative(root, real)) || secretLike(file)) {
+    return { reason: '비밀이 들었을 수 있는 파일이라 읽지 않았어요' };
+  }
+  if (stat.size > MAX_ANCHOR_FILE_BYTES) {
+    return { reason: `크기가 1MB를 넘어 읽지 않았어요 (${stat.size}바이트)` };
+  }
+  return { text: readFileSync(real, 'utf8') };
+}
+
+/** --out 자리를 확인한다. 이 명령이 쓴 HTML이 아닌 파일은 덮어쓰지 않는다 */
+function checkOut(out: string): void {
+  if (extname(out).toLowerCase() !== '.html') {
+    throw new Error(`--out은 .html 파일이어야 해요: ${out}`);
+  }
+  if (!existsSync(out) && !isSymlink(out)) return;
+  if (isSymlink(out)) throw new Error(`--out이 심링크라 덮어쓰지 않았어요: ${out}`);
+  if (!lstatSync(out).isFile()) throw new Error(`--out이 일반 파일이 아니에요: ${out}`);
+  if (!readFileSync(out, 'utf8').includes('data-xv-root')) {
+    throw new Error(`이미 있는 다른 파일이라 덮어쓰지 않았어요: ${out}`);
+  }
+}
+
+function isSymlink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
 function titleOf(explanation: string, explainPath: string): string {
@@ -79,35 +120,54 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
     throw new Error(`짝 파일을 JSON으로 읽지 못했어요: ${(e as Error).message}`, { cause: e });
   }
 
+  const out = resolve(
+    opts.out ??
+      join(dirname(explainPath), `${basename(explainPath, extname(explainPath))}.view.html`),
+  );
+  checkOut(out);
+
   const files: Record<string, string> = {};
   const lineCounts: Record<string, number> = {};
-  for (const name of fileNames(raw)) {
-    // 절대 경로와 ..은 engine 검사가 막는다. 여기서는 읽지 않고 넘긴다
-    if (name.startsWith('/') || name.split(/[\\/]/).includes('..')) continue;
-    const text = readInside(root, name);
-    if (text === undefined) continue;
-    files[name] = text;
-    lineCounts[name] = lineCount(text);
+  const skipped: string[] = [];
+  // 절대 경로와 ..으로 밖을 가리키는 경로는 anchorFiles가 빼고 engine 검사가 오류로 알린다
+  for (const name of anchorFiles(raw)) {
+    const read = readInside(root, name);
+    if ('reason' in read) {
+      skipped.push(`${name}: ${read.reason}`);
+      continue;
+    }
+    files[name] = read.text;
+    lineCounts[name] = splitLines(read.text).length;
   }
 
-  const checked = validatePassageAnchors(raw, { explanation, lineCounts });
-  if (!checked.ok) {
-    throw new Error(
-      `짝 데이터에 문제가 있어요.\n${checked.errors.map((e) => `- ${e}`).join('\n')}`,
-    );
+  const checked = validatePassageAnchors(raw, { lineCounts });
+  const errors = checked.ok ? [] : [...checked.errors];
+  const title = opts.title ?? titleOf(explanation, explainPath);
+  if (checked.ok) {
+    // 구절 위치는 viewer가 그릴 때와 같은 블록 규칙으로 본다. engine이 설명본 전체에서 찾으면 두 문단에 걸친 구절이 통과해 버린다
+    const unplaced = new Set(unplacedPassages(explanation, title, checked.anchors));
+    checked.anchors.forEach((a, i) => {
+      if (unplaced.has(a.id)) {
+        errors.push(
+          `${i + 1}번째 짝(${a.id})의 passage: 설명본에 없는 구절이에요. 문단, 목록 항목, 제목 하나 안에 있어야 하고 코드 블록 안은 안 돼요`,
+        );
+      }
+    });
   }
+  if (errors.length > 0 || skipped.length > 0) {
+    const lines = errors.map((e) => `- ${e}`);
+    if (skipped.length > 0) lines.push('읽지 않은 파일', ...skipped.map((e) => `- ${e}`));
+    throw new Error(`짝 데이터에 문제가 있어요.\n${lines.join('\n')}`);
+  }
+  if (!checked.ok) throw new Error('짝 데이터에 문제가 있어요.');
 
   const html = renderExplainView({
-    title: opts.title ?? titleOf(explanation, explainPath),
+    title,
     explanation,
     anchors: checked.anchors,
     files,
     view,
   });
-  const out = resolve(
-    opts.out ??
-      join(dirname(explainPath), `${basename(explainPath, extname(explainPath))}.view.html`),
-  );
   writeFileSync(out, html);
   return {
     out,
