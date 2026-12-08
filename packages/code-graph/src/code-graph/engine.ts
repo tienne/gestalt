@@ -13,6 +13,7 @@ import {
 } from './freshness.js';
 import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
+import { computeHotSpots, type HotSpotOptions, type HotSpotReport } from './hot-spots.js';
 import { getPluginForFile } from './plugins/index.js';
 import { clearAliasCache } from './plugins/typescript-alias.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
@@ -735,6 +736,12 @@ export class CodeGraphEngine {
     const dbPath = this.getDbPath(repoRoot);
     const store = this.getStore(repoRoot);
     return store.getStats(dbPath);
+  }
+
+  /** 그래프의 노드와 엣지로 hot spot을 판정한다. 문장의 경로는 repoRoot 기준 상대 경로다 */
+  hotSpots(repoRoot: string, opts: Omit<HotSpotOptions, 'repoRoot'> = {}): HotSpotReport {
+    const store = this.getStore(repoRoot);
+    return computeHotSpots(store.getAllNodes(), store.getAllEdges(), { ...opts, repoRoot });
   }
 
   /**

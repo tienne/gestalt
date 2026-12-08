@@ -1,7 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { isAbsolute, relative, sep } from 'node:path';
 import { comparePaths, compareImportCycles, type ImportCycle } from './cycles.js';
-import { CodeGraphStore } from './storage.js';
 import type { CodeGraphEdge, CodeGraphNode } from './types.js';
 import { EdgeKind, NodeKind } from './types.js';
 
@@ -183,21 +182,6 @@ export function computeHotSpots(
     counts,
     sentences: buildSentences(counts, hubs, largeFiles, hubMinFanIn, largeFileLines),
   };
-}
-
-/** 레포의 코드 그래프 DB를 열어 hot spot을 판정한다. DB가 없으면 undefined */
-export function readHotSpots(
-  repoRoot: string,
-  opts: Omit<HotSpotOptions, 'repoRoot'> = {},
-): HotSpotReport | undefined {
-  const dbPath = join(repoRoot, '.gestalt', 'code-graph.db');
-  if (!existsSync(dbPath)) return undefined;
-  const store = new CodeGraphStore(dbPath);
-  try {
-    return computeHotSpots(store.getAllNodes(), store.getAllEdges(), { ...opts, repoRoot });
-  } finally {
-    store.close();
-  }
 }
 
 function buildSentences(

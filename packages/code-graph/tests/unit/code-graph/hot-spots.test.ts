@@ -3,12 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
-import {
-  HUB_LIMIT,
-  HUB_MIN_FAN_IN,
-  computeHotSpots,
-  readHotSpots,
-} from '#code-graph/code-graph/hot-spots.js';
+import { HUB_LIMIT, HUB_MIN_FAN_IN, computeHotSpots } from '#code-graph/code-graph/hot-spots.js';
 import {
   EdgeKind,
   NodeKind,
@@ -208,16 +203,10 @@ describe('결정성', () => {
   });
 });
 
-describe('readHotSpots', () => {
+describe('CodeGraphEngine.hotSpots', () => {
   const roots: string[] = [];
   afterEach(() => {
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-  });
-
-  it('DB가 없으면 undefined다', () => {
-    expect(readHotSpots(resolve(process.cwd(), '.gestalt-test', `none-${randomUUID()}`))).toBe(
-      undefined,
-    );
   });
 
   it('빌드한 그래프에서 허브와 줄 수를 읽어 상대 경로로 적는다', () => {
@@ -231,9 +220,10 @@ describe('readHotSpots', () => {
     for (let i = 0; i < HUB_MIN_FAN_IN; i++) {
       write(`src/u${i}.ts`, `import { x } from './hub.js';\nexport const y${i} = x;\n`);
     }
-    new CodeGraphEngine().build(root, { mode: 'full' });
+    const engine = new CodeGraphEngine();
+    engine.build(root, { mode: 'full' });
 
-    const report = readHotSpots(root)!;
+    const report = engine.hotSpots(root);
 
     expect(report.hubs.map((h) => h.filePath)).toEqual([join(root, 'src/hub.ts')]);
     expect(report.largeFiles.map((h) => h.value)).toEqual([850]);

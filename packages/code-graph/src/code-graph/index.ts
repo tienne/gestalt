@@ -57,7 +57,6 @@ export { findImportCycles, compareImportCycles, comparePaths } from './cycles.js
 export type { ImportCycle, ImportCycleReport, FindImportCyclesOptions } from './cycles.js';
 export {
   computeHotSpots,
-  readHotSpots,
   repoRelativePath,
   HUB_LIMIT,
   HUB_MIN_FAN_IN,
