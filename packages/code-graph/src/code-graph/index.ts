@@ -53,3 +53,23 @@ export type { DriftReport, FileStamp } from './freshness.js';
 export { acquireLock, tryAcquireLock, LOCK_STALE_MS } from './lock.js';
 export type { LockHandle, LockOptions } from './lock.js';
 export { NodeKind, EdgeKind } from './types.js';
+export { findImportCycles, compareImportCycles, comparePaths } from './cycles.js';
+export type { ImportCycle, ImportCycleReport, FindImportCyclesOptions } from './cycles.js';
+export {
+  computeHotSpots,
+  readHotSpots,
+  repoRelativePath,
+  HUB_LIMIT,
+  HUB_MIN_FAN_IN,
+  LARGE_FILE_LINES,
+  HOT_SPOT_LIST_LIMIT,
+} from './hot-spots.js';
+export type {
+  HotSpot,
+  HotSpotKind,
+  HotSpotCounts,
+  HotSpotReport,
+  HotSpotOptions,
+} from './hot-spots.js';
+export { summarizeBlastRing } from './blast-radius.js';
+export type { BlastRingSummary } from './blast-radius.js';
