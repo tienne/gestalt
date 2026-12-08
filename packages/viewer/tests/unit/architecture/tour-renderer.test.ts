@@ -190,6 +190,14 @@ describe('시나리오 따라가기', () => {
     expect(renderTourHtml(tourData())).not.toContain('data-scenario=');
   });
 
+  it('따라가기 화면은 시나리오를 누르기 전까지 숨어 있다', async () => {
+    const data = tourData();
+    const html = renderTourHtml(data, { walkHtml: await walkHtml(data) });
+    expect(html).toContain('<div id="walk-wrap" class="walk-wrap" hidden>');
+    // .walk-wrap의 display: grid가 hidden 속성을 덮지 않게 한다
+    expect(html).toContain('.walk-wrap[hidden] { display: none; }');
+  });
+
   it('시나리오 버튼과 아키텍처 드릴다운 HTML을 담은 iframe을 그린다', async () => {
     const data = tourData();
     const walk = await walkHtml(data);

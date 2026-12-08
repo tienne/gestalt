@@ -387,6 +387,7 @@ button { font: inherit; color: inherit; }
 .scenario, .walk-close, .drawer-close { padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); cursor: pointer; }
 .scenario[aria-pressed="true"] { border-color: var(--focus); }
 .walk-wrap { display: grid; gap: 8px; margin-top: 12px; }
+.walk-wrap[hidden] { display: none; }
 .walk-wrap .walk-close { justify-self: end; }
 .walk-frame { width: 100%; height: 640px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-card); background: var(--surface); }
 .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
