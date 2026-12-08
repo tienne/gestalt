@@ -118,19 +118,26 @@ function requestReindex(repoRoot: string): void {
   }
 }
 
-/**
- * 파급 링 그림에 붙는 네 값(영향 파일 수, 전체 대비 비율, 직접 사용처 수, 두 단계 건너 수).
- * 파일 목록은 impactedNodes에 이미 있어 응답에는 개수만 싣는다
- */
-function ringValues(repoRoot: string, result: BlastRadiusResult): object {
-  const ring = summarizeBlastRing(result, codeGraphEngine.stats(repoRoot).totalFiles);
+/** blast_radius 응답의 ring. 파일 목록은 응답의 impactedFiles에 이미 있어 개수만 싣는다 */
+interface BlastRingCounts {
+  impactedCount: number;
+  totalCount: number;
+  ratio: number;
+  directCount: number;
+  twoHopCount: number;
+  fartherCount: number;
+  depthExhausted: boolean;
+}
+
+function ringValues(repoRoot: string, result: BlastRadiusResult): BlastRingCounts {
+  const ring = summarizeBlastRing(result, codeGraphEngine.fileCount(repoRoot));
   return {
-    impactedFiles: ring.impactedFiles,
-    totalFiles: ring.totalFiles,
+    impactedCount: ring.impactedFiles,
+    totalCount: ring.totalFiles,
     ratio: ring.ratio,
-    directFiles: ring.directFiles.length,
-    twoHopFiles: ring.twoHopFiles.length,
-    fartherFiles: ring.fartherFiles.length,
+    directCount: ring.directFiles.length,
+    twoHopCount: ring.twoHopFiles.length,
+    fartherCount: ring.fartherFiles.length,
     depthExhausted: ring.depthExhausted,
   };
 }
@@ -204,6 +211,7 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
           maxDepth: input.maxDepth,
           coChange: coChangeTuning(input),
         });
+        // ring은 blast_radius에만 싣는다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않는다
         return { ...result, freshness };
       }
 

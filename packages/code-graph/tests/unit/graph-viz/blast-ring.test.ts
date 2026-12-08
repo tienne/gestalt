@@ -82,10 +82,11 @@ describe('summarizeBlastRing', () => {
   it('네 값이 blast-radius 결과와 같다', () => {
     seedGraph();
     const result = computeBlastRadius(store, [`${ROOT}/src/core.ts`], 2);
-    const total = store.getStats(dbPath).totalFiles;
+    const total = store.countFiles();
 
     const ring = summarizeBlastRing(result, total);
 
+    expect(total).toBe(store.getStats(dbPath).totalFiles);
     expect(ring.impactedFiles).toBe(result.impactedFiles.length);
     expect(ring.totalFiles).toBe(6);
     expect(ring.ratio).toBe(result.impactedFiles.length / 6);
@@ -98,6 +99,22 @@ describe('summarizeBlastRing', () => {
     );
     expect(ring.depthExhausted).toBe(result.depthExhausted);
     expect(ring.depthExhausted).toBe(true);
+  });
+
+  it('같은 바뀐 파일을 두 번 줘도 바뀐 파일 수와 세 단계 수를 더하면 영향 파일 수와 같다', () => {
+    seedGraph();
+    const core = `${ROOT}/src/core.ts`;
+    const result = computeBlastRadius(store, [core, core], 2);
+
+    const ring = summarizeBlastRing(result, 6);
+
+    expect(ring.changedFiles).toBe(1);
+    expect(
+      ring.changedFiles +
+        ring.directFiles.length +
+        ring.twoHopFiles.length +
+        ring.fartherFiles.length,
+    ).toBe(ring.impactedFiles);
   });
 
   it('maxDepth를 늘리면 세 단계 넘은 파일을 따로 센다', () => {
@@ -152,7 +169,7 @@ describe('renderBlastRingSvg', () => {
 
     expect(paints.length).toBeGreaterThan(0);
     for (const paint of paints) {
-      expect(paint === 'none' || /^var\(--gestalt-color-[a-z0-9-]+(, [^)]+)?\)$/.test(paint)).toBe(
+      expect(paint === 'none' || /^var\(--gestalt-color-[a-z0-9-]+, [^)]+\)$/.test(paint)).toBe(
         true,
       );
     }

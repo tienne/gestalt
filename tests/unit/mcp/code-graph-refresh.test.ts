@@ -35,6 +35,7 @@ function stubQueries(): void {
   vi.spyOn(codeGraphEngine, 'stats').mockReturnValue(
     {} as ReturnType<typeof codeGraphEngine.stats>,
   );
+  vi.spyOn(codeGraphEngine, 'fileCount').mockReturnValue(0);
   vi.spyOn(codeGraphEngine, 'hotSpots').mockReturnValue(
     {} as ReturnType<typeof codeGraphEngine.hotSpots>,
   );

@@ -335,7 +335,7 @@ function buildSummary(
 
 /** blast-radius 결과를 동심원 링으로 그릴 때 쓰는 값. 전부 BlastRadiusResult에서 그대로 센다 */
 export interface BlastRingSummary {
-  /** 바뀐 파일 수. 링 가운데 */
+  /** 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다. 링 가운데 */
   changedFiles: number;
   /** impactedFiles 길이. 바뀐 파일도 들어 있다 */
   impactedFiles: number;
@@ -376,7 +376,7 @@ export function summarizeBlastRing(
       .sort(comparePaths);
 
   return {
-    changedFiles: result.changedFiles.length,
+    changedFiles: changed.size,
     impactedFiles: result.impactedFiles.length,
     totalFiles,
     ratio: totalFiles > 0 ? Math.min(1, result.impactedFiles.length / totalFiles) : 0,

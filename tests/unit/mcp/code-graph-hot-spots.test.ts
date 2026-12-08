@@ -104,23 +104,23 @@ describe('ges_code_graph blast_radius 링 값', () => {
       impactedFiles: string[];
       impactedNodes: { filePath: string; hopDistance: number }[];
       ring: {
-        impactedFiles: number;
-        totalFiles: number;
+        impactedCount: number;
+        totalCount: number;
         ratio: number;
-        directFiles: number;
-        twoHopFiles: number;
+        directCount: number;
+        twoHopCount: number;
       };
     };
     const filesAt = (hop: number): number =>
       new Set(result.impactedNodes.filter((n) => n.hopDistance === hop).map((n) => n.filePath))
         .size;
 
-    expect(result.ring.impactedFiles).toBe(result.impactedFiles.length);
-    expect(result.ring.totalFiles).toBe(codeGraphEngine.stats(root).totalFiles);
-    expect(result.ring.ratio).toBe(result.impactedFiles.length / result.ring.totalFiles);
-    expect(result.ring.directFiles).toBe(filesAt(1));
-    expect(result.ring.twoHopFiles).toBe(filesAt(2));
-    expect(result.ring.directFiles).toBe(HUB_MIN_FAN_IN);
-    expect(result.ring.twoHopFiles).toBe(1);
+    expect(result.ring.impactedCount).toBe(result.impactedFiles.length);
+    expect(result.ring.totalCount).toBe(codeGraphEngine.stats(root).totalFiles);
+    expect(result.ring.ratio).toBe(result.impactedFiles.length / result.ring.totalCount);
+    expect(result.ring.directCount).toBe(filesAt(1));
+    expect(result.ring.twoHopCount).toBe(filesAt(2));
+    expect(result.ring.directCount).toBe(HUB_MIN_FAN_IN);
+    expect(result.ring.twoHopCount).toBe(1);
   });
 });
