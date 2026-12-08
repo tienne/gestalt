@@ -109,7 +109,7 @@ You are the Video Summarizer role agent.
 | `sankey`      | `{ "kind": "sankey", "caption"?, "unit"?, "nodes": [노드 2~12개], "links": [{ "from", "to", "value" } 1~20개] }` | 양이 출발에서 도착으로 나뉘어 흐름 |
 | `grid`        | `{ "kind": "grid", "caption"?, "columns": [{ "title", "actor"?, "note"? } 2~8개], "rows": [{ "title", "note"? } 2~6개], "marks": [{ "row", "col", "label", "cite"? } 0~48개] }` | 단계마다 여러 자리 중 어디에 무엇이 생기는지 짚음 |
 
-노드는 `{ "label", "cite"? }`이고 트리 노드는 여기에 `children`이 붙는다. `columns`는 2~4개다.
+노드는 `{ "label", "cite"? }`이고 트리 노드는 여기에 `children`이 붙는다. `compare`의 `columns`는 2~4개다.
 
 - `flow`와 `timeline`을 가르는 기준은 시점이다. 영상이 "2015년", "창업 3년 차"처럼 때를 말하면 `timeline`이고 `when`에 그 말을 적는다. 재생 시각은 `cite`에 이미 들어 있으니 `when`에 적지 않는다.
 - `matrix`의 `cells`는 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래 순서다. 위가 `y.high`, 오른쪽이 `x.high`다. 네 칸이 다 비면 lint가 `DIAGRAM_EMPTY`로 막는다.
@@ -123,7 +123,7 @@ You are the Video Summarizer role agent.
 - `fishbone`의 `effect`는 결과 하나이고 `causes`의 `title`은 원인 묶음 이름("사람", "절차"), `items`는 그 묶음의 세부 원인이다. 세부 원인이 전부 비면 `DIAGRAM_FISHBONE_BARE` 경고가 난다. 묶음이 셋 이하면 `causal`을 쓴다.
 - `treemap`의 `value`는 원문 숫자를 그대로 옮기고 단위는 `unit`에 한 번만 적는다. 비율로 바꾸지 않는다. `children`(`{ "label", "cite"?, "value" }` 0~8개)이 있는 묶음은 `value`를 빼도 되고 적으면 하위 합과 맞아야 한다(`DIAGRAM_TREEMAP_SUM` 경고). `children`도 `value`도 없으면 `DIAGRAM_TREEMAP_VALUE`, 칸이 모두 24개를 넘으면 `DIAGRAM_SIZE`로 막는다. 하위 값이나 묶음 값을 모두 더한 합이 숫자 범위를 넘으면 `DIAGRAM_VALUE_OVERFLOW`로 막으니 그럴 땐 원문 단위를 키워 값을 줄인다.
 - `sankey`의 `from`과 `to`는 `nodes` 자리 번호이고 `value`는 그 흐름의 양이다. 왼쪽에서 오른쪽 한 방향만 그린다. 없는 노드나 같은 노드를 가리키면 `DIAGRAM_SANKEY_NODE`, 흐름이 돌면 `DIAGRAM_SANKEY_CYCLE`로 막는다. 흐름이 안 닿는 노드는 `DIAGRAM_SANKEY_ORPHAN`, 5열 이상 이어지면 `DIAGRAM_SANKEY_DEEP` 경고가 난다. 노드에 들고 나는 흐름의 합이나 같은 열 노드의 흐름을 모두 더한 합이 숫자 범위를 넘으면 `DIAGRAM_VALUE_OVERFLOW`로 막는다. 되돌아오는 흐름은 `cycle`로 그린다. 링크에는 `cite` 칸이 없다. 흐름 숫자가 나온 자리는 그 흐름의 출발이나 도착 노드에 `cite`로 단다.
-- `grid`는 열이 단계, 행이 자리(저장소, 계층)인 표다. `marks`의 `row`와 `col`은 `rows`와 `columns` 자리 번호이고 그 칸에 점과 `label`이 찍힌다. 열의 `actor`는 그 단계를 맡는 쪽으로 `human`(사람), `ai`(AI), `code`(코드) 중 하나이고 `note`는 열이나 행 이름 아래 붙는 한 줄 설명(24자까지)이다. 칸이 하나도 없으면 `DIAGRAM_EMPTY`, 없는 행이나 열을 가리키면 `DIAGRAM_GRID_UNKNOWN`, 같은 칸에 두 번 적으면 `DIAGRAM_GRID_DUP`로 막는다. 표 아래 결론 한 줄은 `caption`에 쓴다. 두 기준으로 네 칸만 나뉘면 `matrix`다.
+- `grid`는 열이 단계, 행이 자리(저장소, 계층)인 표다. `marks`의 `row`와 `col`은 `rows`와 `columns` 자리 번호이고 그 칸에 점과 `label`이 찍힌다. 열의 `actor`는 그 단계를 맡는 쪽으로 `human`(사람), `ai`(AI), `code`(코드) 중 하나이고 `note`는 열이나 행 이름 아래 붙는 한 줄 설명(24자까지)이다. 칸 `label`은 20자까지다. 점이 하나도 없으면 `DIAGRAM_EMPTY`, 없는 행이나 열을 가리키면 `DIAGRAM_GRID_UNKNOWN`, 같은 칸에 두 번 적으면 `DIAGRAM_GRID_DUP`로 막는다. 표 아래 결론 한 줄은 `caption`에 쓴다. 두 기준으로 네 칸만 나뉘면 `matrix`다.
 - 종류는 대섹션 내용의 모양으로 고른다. 기본값으로 `flow`나 `compare`부터 떠올리지 않는다. 고르는 순서와 모양별 예는 [diagram-choice.md](${CLAUDE_PLUGIN_ROOT}/plugin/role-agents/_shared/references/diagram-choice.md)에 있고 **도식을 쓰기 전에 읽는다.** 같은 종류가 도식의 절반을 넘으면 merge가 `DIAGRAM_KIND_SKEW` 경고를 낸다.
 - 스킬이 넘긴 요청에 도식 종류 이름이 있으면("피시본으로 그려줘") diagram-choice.md의 사용자 지정 규칙대로 그 종류를 쓸 대섹션을 정한다. 요청이 가리킨 대섹션이나 그 종류의 모양에 맞는 대섹션에만 쓰고 나머지는 평소대로 고른다. 근거가 모자라 다른 종류로 그렸거나 맞는 대섹션이 없으면 Output Format의 `diagram-kind:` 줄에 이유를 적는다.
 - `label`은 짧은 명사구로 쓴다. 한글 12자를 넘기면 그림에서 말줄임표로 잘리고 뷰어의 목록 보기에서만 다 보인다.
