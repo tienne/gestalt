@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorFiles, normalizePassage, validatePassageAnchors } from '#engine/explain/index.js';
-
-const EXPLANATION = `요청이 오면 먼저 캐시를 본다.
-캐시에 없을 때만
-데이터베이스에 묻는다.`;
+import { anchorFiles, validatePassageAnchors } from '#engine/explain/index.js';
 
 const good = [
   {
@@ -29,29 +25,34 @@ describe('validatePassageAnchors', () => {
     expect(b.ok && b.anchors.length).toBe(2);
   });
 
-  it('줄바꿈이 끼어 있어도 설명본의 구절을 찾는다', () => {
-    const r = validatePassageAnchors(good, {
-      explanation: EXPLANATION,
-      lineCounts: { 'src/get.ts': 10 },
-    });
+  it('줄 수 안의 범위는 통과시킨다', () => {
+    const r = validatePassageAnchors(good, { lineCounts: { 'src/get.ts': 10 } });
     expect(r).toEqual({ ok: true, anchors: good });
   });
 
-  it('설명본에 없는 구절과 파일 끝을 넘는 범위, 없는 파일을 모두 모아 알린다', () => {
+  it('파일 끝을 넘는 범위와 없는 파일을 모두 모아 알린다', () => {
     const r = validatePassageAnchors(
       [
-        { id: 'a', passage: '없는 문장', file: 'src/get.ts', lines: { start: 1, end: 2 } },
         { id: 'b', passage: '먼저 캐시를 본다', file: 'src/get.ts', lines: { start: 9, end: 12 } },
         { id: 'c', passage: '먼저 캐시를 본다', file: 'src/none.ts', lines: { start: 1, end: 1 } },
       ],
-      { explanation: EXPLANATION, lineCounts: { 'src/get.ts': 10 } },
+      { lineCounts: { 'src/get.ts': 10 } },
     );
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors).toHaveLength(3);
-    expect(r.errors[0]).toContain('설명본에 없는 구절');
-    expect(r.errors[1]).toContain('파일 줄 수 10');
-    expect(r.errors[2]).toContain('src/none.ts');
+    expect(r.errors).toHaveLength(2);
+    expect(r.errors[0]).toContain('파일 줄 수 10');
+    expect(r.errors[1]).toContain('src/none.ts');
+  });
+
+  it('Object 기본 속성 이름의 파일을 줄 수 목록에 있는 것으로 치지 않는다', () => {
+    const r = validatePassageAnchors(
+      [{ id: 'a', passage: 'p', file: 'constructor', lines: { start: 1, end: 1 } }],
+      { lineCounts: {} },
+    );
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors[0]).toContain('constructor 파일을 찾지 못했어요');
   });
 
   it('겹치는 id와 거꾸로 된 범위, 0번 줄을 막는다', () => {
@@ -89,12 +90,6 @@ describe('validatePassageAnchors', () => {
         { id: 'a b', passage: 'p', file: 'a.ts', lines: { start: 1, end: 1 } },
       ]).ok,
     ).toBe(false);
-  });
-});
-
-describe('normalizePassage', () => {
-  it('공백과 줄바꿈을 한 칸으로 줄인다', () => {
-    expect(normalizePassage('  a\n\t b  c ')).toBe('a b c');
   });
 });
 

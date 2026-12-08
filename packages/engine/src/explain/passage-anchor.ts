@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * 설명본의 산문 구절 하나를 코드 줄 범위에 잇는 짝. explain 나란히 보기 뷰어가 이 짝으로
  * 구절을 누르면 코드 줄을 강조하고 메모를 여백 칩으로 그린다.
- * 짝은 설명을 쓴 세션 모델이 함께 써서 넘긴다(Passthrough). 여기서는 모양과 범위만 검사한다
+ * 짝은 설명을 쓴 세션 모델이 함께 써서 넘긴다(Passthrough). 여기서는 모양과 범위만 검사한다.
+ * 구절이 설명본 어디에 놓이는지는 그리는 쪽(viewer)과 같은 규칙으로 봐야 해서 여기서 보지 않는다
  */
 export interface PassageAnchor {
   /** 구절 이름. 짝 묶음 안에서 겹치지 않는다 */
@@ -19,8 +20,6 @@ export interface PassageAnchor {
 }
 
 export interface PassageAnchorContext {
-  /** 설명본 본문. 주면 구절이 본문에 있는지 본다 */
-  explanation?: string;
   /** 파일 경로별 줄 수. 주면 범위가 파일 끝을 넘는지 본다. 목록에 없는 파일은 없는 파일로 친다 */
   lineCounts?: Readonly<Record<string, number>>;
 }
@@ -88,11 +87,6 @@ export function anchorFiles(input: unknown): string[] {
   return [...names];
 }
 
-/** 구절 비교용. 줄바꿈과 겹친 공백 차이로 같은 구절을 못 찾는 일을 막는다 */
-export function normalizePassage(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
 /**
  * 짝 묶음을 검사한다. 배열이나 `{ anchors: [...] }` 꼴을 받는다.
  * 문제가 하나라도 있으면 전부 모아 돌려준다. 고치는 쪽이 한 번에 다 보게 하려는 것이다
@@ -111,7 +105,6 @@ export function validatePassageAnchors(
   const errors: string[] = [];
   const anchors: PassageAnchor[] = [];
   const seen = new Set<string>();
-  const prose = ctx.explanation === undefined ? undefined : normalizePassage(ctx.explanation);
 
   raw.forEach((item, i) => {
     const parsed = anchorSchema.safeParse(item);
@@ -136,14 +129,11 @@ export function validatePassageAnchors(
       errors.push(`${label}의 lines: 시작 줄 ${a.lines.start}이 끝 줄 ${a.lines.end}보다 뒤예요`);
     }
     if (ctx.lineCounts && !bad) {
-      const count = ctx.lineCounts[a.file];
+      const count = Object.hasOwn(ctx.lineCounts, a.file) ? ctx.lineCounts[a.file] : undefined;
       if (count === undefined) errors.push(`${label}의 file: ${a.file} 파일을 찾지 못했어요`);
       else if (a.lines.end > count) {
         errors.push(`${label}의 lines: 끝 줄 ${a.lines.end}이 파일 줄 수 ${count}를 넘어요`);
       }
-    }
-    if (prose !== undefined && !prose.includes(normalizePassage(a.passage))) {
-      errors.push(`${label}의 passage: 설명본에 없는 구절이에요`);
     }
 
     if (errors.length === before) anchors.push(a);

@@ -54,7 +54,6 @@ export {
 } from './check.js';
 export {
   anchorFiles,
-  normalizePassage,
   validatePassageAnchors,
   type PassageAnchor,
   type PassageAnchorContext,
