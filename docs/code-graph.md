@@ -66,7 +66,9 @@ TypeScript와 JavaScript 파일의 import는 이렇게 파일 엣지(`IMPORTS_FR
 | vendored | 경로에 `vendor`, `vendored`, `third_party`, `third-party`, `thirdparty`, `3rdparty`, `3rd_party`, `extern`, `external`, `externals`, `deps`, `submodules`, `bundled` 폴더 | `third_party/zlib/inflate.ts` |
 | vendored | `wrappers/`나 `contrib/` 아래 라이브러리 폴더에 레포 주 언어가 아닌 파일 | `lib/wrappers/linenoise/linenoise.py` |
 
-폴더 이름은 대소문자를 가리지 않는다. 생성 파일은 늘 뺀다. vendored는 그렇게 보이는 파일이 코드 파일(생성 파일 제외) 절반보다 적을 때만 표시한다. 절반 이상이면 그 폴더에 레포 자기 코드가 있다고 보고 own으로 그래프에 넣는다. 주 언어는 생성 파일과 vendored 후보를 뺀 코드에서 가장 많은 언어다.
+폴더 이름은 대소문자를 가리지 않는다. 생성 파일은 늘 뺀다. vendored는 그렇게 보이는 파일이 코드 파일 절반보다 적을 때만 표시한다. 딱 절반을 포함해 절반 이상이면 그 폴더에 레포 자기 코드가 있다고 보고 own으로 그래프에 넣는다. 이 개수에는 생성 파일과 테스트(`tests/`, `__tests__/`, `*.test.*` 등), 문서와 예제(`docs/`, `examples/` 등) 폴더 파일을 세지 않는다. 주 언어는 그렇게 센 코드에서 vendored 후보를 빼고 가장 많은 언어이고 html, css, shell, sql은 세지 않는다. 판정은 `include`로 범위를 좁혀도 레포 전체 파일로 하고 범위는 그 뒤에 거른다.
+
+판정은 폴더와 파일 이름만 본다. 자기 코드를 `external/`이나 `deps/` 같은 이름의 폴더에 두었는데 그 폴더가 코드 파일 절반보다 적으면 그래프에서 빠진다. `classification.vendored`가 생각보다 크면 이 경우인지 먼저 본다.
 
 빌드 결과의 `classification`에 own, vendored, generated 개수와 vendored 후보 수(`vendoredCandidates`), 표시 여부(`vendoredMarked`), 주 언어(`mainLanguage`)가 실린다. MCP `build` 응답에는 아직 안 실린다.
 
