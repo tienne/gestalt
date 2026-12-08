@@ -2,6 +2,7 @@
  * 개발자 온보딩 투어 HTML. 파일 하나로 끝나고 외부 자원을 부르지 않는다.
  * 섹션은 TOUR_SECTIONS 순서(개요, 구조, 도구, hot spot, 파일)로 그리고 파일을 누르면 서랍에 코드와 하는 일,
  * 파급 링을 보인다. 시나리오 따라가기는 아키텍처 드릴다운 HTML을 iframe에 넣어 그 화면의 walk 모드로 돌린다.
+ * 파일 섹션 맨 위에는 폴더와 파일을 줄 수 넓이로 놓은 트리맵이 있고 투어 파일 타일을 누르면 같은 서랍이 열린다.
  * 개발자 쪽과 기획자 쪽 순서를 같은 데이터에서 둘 다 그려 싣고 토글은 `<html data-tour-side>`만 바꿔 한쪽을 숨긴다.
  * 글자는 전부 이스케이프하고 색은 테마 토큰 변수만 쓴다. 비밀값은 부르는 쪽이 maskDeepSecrets로 먼저 가린다
  */
@@ -39,6 +40,7 @@ import {
   type TourStop,
 } from './tour.js';
 import { TOUR_CLIENT_SCRIPT } from './tour-client.js';
+import { renderTourTreemap, TREEMAP_CSS } from './treemap-renderer.js';
 import type { TourSketch, TourSketchNode } from './tour-sketch.js';
 import { validateArchitectureIr } from './validator.js';
 
@@ -419,12 +421,17 @@ function plannerView(
   );
 }
 
-/** 두 쪽 순서를 같은 데이터에서 둘 다 그린다. 개발자 쪽은 투어 데이터 순서 그대로다 */
+/**
+ * 트리맵을 먼저 그리고 그 아래 두 쪽 순서를 같은 데이터에서 둘 다 그린다. 개발자 쪽은 투어 데이터 순서 그대로다.
+ * 트리맵은 쪽과 상관없이 하나다
+ */
 function renderFiles(data: TourData, opts: RenderTourHtmlOptions): string {
-  if (data.stops.length === 0) return '<p class="muted">고를 파일이 없다</p>';
+  const treemap = renderTourTreemap(data.treemap, data.stops);
+  if (data.stops.length === 0) return `${treemap}<p class="muted">고를 파일이 없다</p>`;
   const dev = projectTour(data, 'developer');
   const planner = projectTour(data, 'planner');
   return (
+    treemap +
     `<div class="tour-order"${sideOnly('developer')}>${stopList(data, dev.order, developerItem)}</div>` +
     `<div class="tour-order"${sideOnly('planner')}>${plannerView(data, planner.groups, opts)}</div>`
   );
@@ -580,7 +587,7 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
     data.stops.map(renderStopDetail).join('') +
     '</aside>';
 
-  const styleBody = `${renderTokenCss()}\n${TOOL_CARD_CSS}${TERM_CHIP_CSS}${TOUR_CSS}`;
+  const styleBody = `${renderTokenCss()}\n${TOOL_CARD_CSS}${TERM_CHIP_CSS}${TOUR_CSS}${TREEMAP_CSS}`;
   // srcdoc 문서는 바깥 문서의 CSP를 물려받는다. 안쪽 스크립트와 스타일 해시도 바깥 정책에 같이 적는다
   const inner =
     opts.walkHtml !== undefined ? inlineBodies(opts.walkHtml) : { scripts: [], styles: [] };
