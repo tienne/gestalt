@@ -179,6 +179,16 @@ export function* walkDiagram(
     case 'sankey':
       for (const [k, n] of d.nodes.entries()) yield node(n, `${prefix}.nodes.${k}`);
       return;
+    case 'grid':
+      for (const side of ['columns', 'rows'] as const) {
+        for (const [k, h] of d[side].entries()) {
+          const hp = `${prefix}.${side}.${k}`;
+          yield { label: h.title, path: hp, labelPath: `${hp}.title` };
+          if (h.note) yield { label: h.note, path: hp, labelPath: `${hp}.note` };
+        }
+      }
+      for (const [k, m] of d.marks.entries()) yield node(m, `${prefix}.marks.${k}`);
+      return;
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -463,7 +473,7 @@ const DIAGRAM_TREE_LIMIT: TreeLimit = {
 };
 
 /**
- * 스키마로는 못 잡는 도식 모양을 본다. 트리 깊이와 크기, 상자 하나만 남는 인과도와 빈 매트릭스,
+ * 스키마로는 못 잡는 도식 모양을 본다. 트리 깊이와 크기, 상자 하나만 남는 인과도와 빈 매트릭스, 빈 격자표,
  * 강조가 여럿인 허브, 길거나 출처 없는 핵심 수치, 고른 칸이 없거나 전부거나 많은 격자다.
  * 확장 리포트의 figure 블록도 같은 검사를 쓴다
  */
@@ -504,6 +514,7 @@ export function checkDiagramShape(d: Diagram, dp: string, issues: DigestIssue[])
   if (d.kind === 'gantt') checkGantt(d, dp, issues);
   if (d.kind === 'treemap') checkTreemap(d, dp, issues);
   if (d.kind === 'sankey') checkSankey(d, dp, issues);
+  if (d.kind === 'grid') checkGrid(d, dp, issues);
   if (d.kind === 'fishbone' && d.causes.every((c) => c.items.length === 0)) {
     issues.push({
       path: `${dp}.causes`,
@@ -708,6 +719,44 @@ function checkGantt(
         message: `"${t.label}"은 "${dep.label}"이 끝난 뒤에 시작한다고 했는데 시작 칸(${t.start})이 앞 작업이 끝나는 칸(${dep.end})과 같거나 그보다 앞이다. start를 ${dep.end + 1} 이상으로 두거나 after를 뺀다`,
       });
     }
+  }
+}
+
+function checkGrid(d: Extract<Diagram, { kind: 'grid' }>, dp: string, issues: DigestIssue[]): void {
+  if (d.marks.length === 0) {
+    issues.push({
+      path: `${dp}.marks`,
+      severity: 'error',
+      code: 'DIAGRAM_EMPTY',
+      message:
+        '격자표에 점(marks)이 하나도 없다. 머리만 있는 빈 표가 된다. 단계가 그 자리에 쓰는 칸마다 점을 단다',
+    });
+    return;
+  }
+  const seen = new Map<string, number>();
+  for (const [k, m] of d.marks.entries()) {
+    const mp = `${dp}.marks.${k}`;
+    if (m.row >= d.rows.length || m.col >= d.columns.length) {
+      issues.push({
+        path: m.row >= d.rows.length ? `${mp}.row` : `${mp}.col`,
+        severity: 'error',
+        code: 'DIAGRAM_GRID_UNKNOWN',
+        message: `점 (row ${m.row}, col ${m.col})이 표 밖에 있다. 표는 ${d.rows.length}행 ${d.columns.length}열이라 row 0~${d.rows.length - 1}, col 0~${d.columns.length - 1}만 쓴다`,
+      });
+      continue;
+    }
+    const key = `${m.row},${m.col}`;
+    const first = seen.get(key);
+    if (first === undefined) {
+      seen.set(key, k);
+      continue;
+    }
+    issues.push({
+      path: mp,
+      severity: 'error',
+      code: 'DIAGRAM_GRID_DUP',
+      message: `${k}번 점이 ${first}번 점과 같은 칸(row ${m.row}, col ${m.col})에 있다. 한 칸에는 점 하나만 찍고 라벨을 쉼표로 합친다`,
+    });
   }
 }
 

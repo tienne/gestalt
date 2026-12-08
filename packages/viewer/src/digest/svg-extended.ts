@@ -18,9 +18,10 @@ import {
   type Measured,
   type SvgOptions,
 } from './svg.js';
+import type { GridActor } from './diagram-schema.js';
 
 /**
- * svg.ts 뒤에 더한 도식 종류(스윔레인, 간트, 피시본, 트리맵, 생키)를 그린다.
+ * svg.ts 뒤에 더한 도식 종류(스윔레인, 간트, 피시본, 트리맵, 생키, 격자표)를 그린다.
  * 상자 크기와 등장 순서, 출처 링크는 svg.ts의 규칙을 그대로 쓴다. 색은 클래스로만 칠한다
  */
 
@@ -606,4 +607,196 @@ export function sankeySvg(
   return wrapSvg('sankey', width, height, ribbons.join('') + bars.join(''), ariaLabel, [
     `--n:${nodes.length}`,
   ]);
+}
+
+export interface GridColumn {
+  title: string;
+  actor?: GridActor;
+  note?: string;
+}
+
+export interface GridRow {
+  title: string;
+  note?: string;
+}
+
+export interface GridMark extends DiagramNode {
+  row: number;
+  col: number;
+}
+
+/** 열 머리 배지 글자와 계열색 번호. 색만으로 가르지 않게 글자를 같이 단다 */
+export const GRID_ACTOR: Record<GridActor, { label: string; series: number }> = {
+  human: { label: '사람', series: 1 },
+  ai: { label: 'AI', series: 2 },
+  code: { label: '코드', series: 3 },
+};
+
+const GRID_NOTE_FONT = 11;
+const GRID_PAD = 8;
+const GRID_HEAD_MAX = 120;
+const GRID_COL_TEXT_MAX = 108;
+const GRID_COL_MIN = 72;
+const GRID_BADGE_H = 18;
+const GRID_TITLE_H = 18;
+const GRID_NOTE_H = 16;
+const GRID_ROW_H = 48;
+/** 칸 라벨이 두 줄로 접히는 표의 행 높이 */
+const GRID_ROW_H_WRAP = 64;
+const GRID_DOT_R = 5;
+const GRID_INSET = 3;
+
+const noteWidth = (text: string, maxPx: number) =>
+  Math.ceil(textWidth(fitLabel(text, maxPx, GRID_NOTE_FONT).text, GRID_NOTE_FONT));
+// 배지 글자는 590 굵기라 보통 굵기로 잰 폭보다 넓다. 부제는 보통 굵기라 noteWidth에 안 넣고 배지에만 얹는다
+const GRID_BADGE_BOLD = 2;
+const badgeWidth = (label: string) =>
+  noteWidth(label, GRID_COL_TEXT_MAX) + GRID_BADGE_BOLD + GRID_PAD * 2;
+
+/** 머리 부제. 잘렸으면 전체를 title 툴팁으로 단다 */
+function gridNote(text: string, x: number, y: number, anchor: 'start' | 'middle', maxPx: number) {
+  const fit = fitLabel(text, maxPx, GRID_NOTE_FONT);
+  const tip = fit.cut ? `<title>${escapeXml(text)}</title>` : '';
+  return `<g class="dg-axis dg-gnote">${tip}<text x="${f(x)}" y="${f(y)}" text-anchor="${anchor}" dominant-baseline="central">${escapeXml(fit.text)}</text></g>`;
+}
+
+/**
+ * 칸 라벨을 칸 폭에 맞춰 두 줄까지 접는다. 띄어쓰기에서 먼저 끊고 띄어쓰기가 없으면 글자 단위로 끊는다.
+ * 둘째 줄도 넘치면 말줄임한다. 전체 라벨은 title 툴팁과 목록 보기에 남는다
+ */
+export function gridLabelLines(text: string, maxPx = GRID_COL_TEXT_MAX): string[] {
+  if (textWidth(text) <= maxPx) return [text];
+  let cut = 0;
+  for (const m of text.matchAll(/\s+/g)) {
+    if (m.index && textWidth(text.slice(0, m.index)) <= maxPx) cut = m.index;
+  }
+  if (cut === 0) {
+    let w = 0;
+    for (const ch of text) {
+      w += textWidth(ch);
+      if (w > maxPx) break;
+      cut += ch.length;
+    }
+  }
+  return [text.slice(0, cut).trimEnd(), fitLabel(text.slice(cut).trim(), maxPx).text];
+}
+
+/** 칸 이름. 그림 밖 목록과 aria가 같은 꼴로 읽게 행을 먼저 쓴다 */
+export const gridCellName = (rows: GridRow[], columns: GridColumn[], m: GridMark): string =>
+  `${rows[m.row]?.title ?? `${m.row + 1}번 행`}, ${columns[m.col]?.title ?? `${m.col + 1}번 열`}`;
+
+/**
+ * 격자표. 열 머리에 행위자 배지와 이름, 부제를, 행 머리에 이름과 부제를 둔다.
+ * 점이 있는 칸만 칠하고 점 아래 짧은 라벨을 단다. 점은 열 순서대로 떠서 단계가 지나가며 어디에 쓰는지 보인다
+ */
+export function gridSvg(
+  columns: GridColumn[],
+  rows: GridRow[],
+  marks: GridMark[],
+  opts: SvgOptions = {},
+  ariaLabel = '격자표',
+): string {
+  const hasActor = columns.some((c) => c.actor);
+  const hasColNote = columns.some((c) => c.note);
+  const inRange = marks.filter((m) => m.row < rows.length && m.col < columns.length);
+  const colText = Math.max(
+    ...columns.map((c) =>
+      Math.max(
+        plainWidth(c.title, GRID_COL_TEXT_MAX),
+        c.note ? noteWidth(c.note, GRID_COL_TEXT_MAX) : 0,
+        c.actor ? badgeWidth(GRID_ACTOR[c.actor].label) : 0,
+      ),
+    ),
+    ...inRange.map((m) => plainWidth(m.label, GRID_COL_TEXT_MAX)),
+  );
+  const colW = Math.max(GRID_COL_MIN, colText + GRID_PAD * 2);
+  const lines = new Map(inRange.map((m) => [m, gridLabelLines(m.label)]));
+  const rowH = [...lines.values()].some((l) => l.length > 1) ? GRID_ROW_H_WRAP : GRID_ROW_H;
+  const headW =
+    Math.max(
+      ...rows.map((r) =>
+        Math.max(plainWidth(r.title, GRID_HEAD_MAX), r.note ? noteWidth(r.note, GRID_HEAD_MAX) : 0),
+      ),
+    ) +
+    GRID_PAD * 2;
+  const headH =
+    GRID_PAD * 2 +
+    (hasActor ? GRID_BADGE_H + 4 : 0) +
+    GRID_TITLE_H +
+    (hasColNote ? GRID_NOTE_H : 0);
+  const x0 = MARGIN + headW;
+  const y0 = MARGIN + headH;
+  const right = x0 + columns.length * colW;
+  const bottom = y0 + rows.length * rowH;
+  const parts: string[] = [];
+  rows.forEach((r, k) => {
+    const top = y0 + k * rowH;
+    if (k % 2 === 1) {
+      parts.push(
+        `<rect class="dg-lane-alt" x="${MARGIN}" y="${top}" width="${right - MARGIN}" height="${rowH}" aria-hidden="true"/>`,
+      );
+    }
+    const cy = top + rowH / 2;
+    const tx = MARGIN + GRID_PAD;
+    if (!r.note) {
+      parts.push(plainText(r.title, tx, cy, 'dg-axis dg-gtitle', 'start', GRID_HEAD_MAX));
+      return;
+    }
+    parts.push(plainText(r.title, tx, cy - 8, 'dg-axis dg-gtitle', 'start', GRID_HEAD_MAX));
+    parts.push(gridNote(r.note, tx, cy + 9, 'start', GRID_HEAD_MAX));
+  });
+  columns.forEach((c, k) => {
+    const cx = x0 + k * colW + colW / 2;
+    let y = MARGIN + GRID_PAD;
+    if (hasActor) {
+      if (c.actor) {
+        const a = GRID_ACTOR[c.actor];
+        const bw = badgeWidth(a.label);
+        parts.push(
+          `<g class="dg-axis dg-gbadge dg-s${a.series}"><rect x="${f(cx - bw / 2)}" y="${y}" width="${bw}" height="${GRID_BADGE_H}" rx="${GRID_BADGE_H / 2}"/><text x="${f(cx)}" y="${y + GRID_BADGE_H / 2}" text-anchor="middle" dominant-baseline="central">${escapeXml(a.label)}</text></g>`,
+        );
+      }
+      y += GRID_BADGE_H + 4;
+    }
+    parts.push(
+      plainText(
+        c.title,
+        cx,
+        y + GRID_TITLE_H / 2,
+        'dg-axis dg-gtitle',
+        'middle',
+        GRID_COL_TEXT_MAX,
+      ),
+    );
+    y += GRID_TITLE_H;
+    if (c.note) parts.push(gridNote(c.note, cx, y + GRID_NOTE_H / 2, 'middle', GRID_COL_TEXT_MAX));
+  });
+  const vlines = columns.map((_, k) => `M${x0 + k * colW} ${MARGIN}V${bottom}`).join('');
+  const hlines = rows.map((_, k) => `M${MARGIN} ${y0 + k * rowH}H${right}`).join('');
+  parts.push(`<path class="dg-grid" d="${vlines}${hlines}" aria-hidden="true"/>`);
+  const order = [...inRange].sort((a, b) => a.col - b.col || a.row - b.row);
+  for (const m of order) {
+    const x = x0 + m.col * colW;
+    const top = y0 + m.row * rowH;
+    const cx = x + colW / 2;
+    const cy = top + rowH / 2;
+    const name = gridCellName(rows, columns, m);
+    const { link, attrs } = secAttrs(m, opts, name);
+    const cls = ['dg-node', 'dg-gmark', link ? 'dg-cite' : ''].filter(Boolean).join(' ');
+    const label = lines.get(m)!;
+    // 두 줄이면 점을 올리고 줄 사이를 16으로 둔다. 점과 글자 묶음이 칸 가운데에 오게 하려는 것이다
+    const dotY = label.length > 1 ? cy - 15 : cy - 9;
+    const text = label
+      .map(
+        (t, j) =>
+          `<text x="${f(cx)}" y="${f(dotY + 18 + j * 16)}" text-anchor="middle" dominant-baseline="central">${escapeXml(t)}</text>`,
+      )
+      .join('');
+    parts.push(
+      `<g class="${cls}"${attrs}><title>${escapeXml(`${name}: ${m.label}`)}</title><rect x="${x + GRID_INSET}" y="${top + GRID_INSET}" width="${colW - GRID_INSET * 2}" height="${rowH - GRID_INSET * 2}" rx="6"/><circle class="dg-gdot" cx="${f(cx)}" cy="${f(dotY)}" r="${GRID_DOT_R}"/>${text}</g>`,
+    );
+  }
+  const width = Math.ceil(right + MARGIN);
+  const height = Math.ceil(bottom + MARGIN);
+  return wrapSvg('mark-grid', width, height, parts.join(''), ariaLabel);
 }

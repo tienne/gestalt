@@ -89,6 +89,19 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
     '.dg-svg .dg-snode text',
     'paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round',
   ],
+  ['.dg-svg .dg-axis.dg-gtitle text', 'fill:var(--fg);font-weight:590'],
+  ['.dg-svg .dg-gnote text', 'font-size:11px'],
+  [
+    '.dg-svg .dg-gbadge rect',
+    'fill:color-mix(in srgb,var(--dg-c) 18%,var(--bg));stroke:var(--dg-c)',
+  ],
+  ['.dg-svg .dg-axis.dg-gbadge text', 'fill:var(--fg);font-size:11px;font-weight:590'],
+  [
+    '.dg-svg .dg-gmark rect',
+    'fill:color-mix(in srgb,var(--accent-fill) 8%,transparent);stroke:none',
+  ],
+  ['.dg-svg .dg-gdot', 'fill:var(--accent-fill);stroke:none'],
+  ['.dg-svg .dg-gmark text', 'font-size:12px'],
 ];
 
 export function diagramCss(scope = ''): string {

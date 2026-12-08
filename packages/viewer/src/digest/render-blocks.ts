@@ -24,10 +24,12 @@ import {
   treeSvg,
 } from './svg.js';
 import {
+  GRID_ACTOR,
   fishboneSvg,
   ganttBusy,
   ganttRange,
   ganttSvg,
+  gridSvg,
   sankeySvg,
   swimlaneSvg,
   treemapSvg,
@@ -125,6 +127,7 @@ export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {
   fishbone: '피시본',
   treemap: '트리맵',
   sankey: '생키',
+  grid: '격자표',
 };
 
 const BEFORE = '전';
@@ -215,6 +218,28 @@ const ganttBusyText = (d: Gantt): string =>
       ks.length > 1 ? [`${d.periods[c]}(${ks.map((k) => d.tasks[k]!.label).join(', ')})`] : [],
     )
     .join(', ');
+
+type Grid = Extract<Diagram, { kind: 'grid' }>;
+
+/** 머리 이름 뒤에 행위자와 부제를 괄호로 붙인다. 그림의 배지와 작은 글자를 글자로 옮긴다 */
+const gridHead = (h: {
+  title: string;
+  actor?: Grid['columns'][number]['actor'];
+  note?: string;
+}) => {
+  const tail = [h.actor ? GRID_ACTOR[h.actor].label : '', h.note ?? ''].filter(Boolean).join(', ');
+  return tail ? `${h.title} (${tail})` : h.title;
+};
+
+/** 열마다 점이 찍힌 행을 모은다. 그림처럼 열 순서로 읽히게 열을 위에 둔다. 없는 자리를 가리킨 점은 lint가 막아서 뺀다 */
+const gridOutline = (d: Grid): MindmapNode[] =>
+  d.columns.map((c, k) => ({
+    label: gridHead(c),
+    children: d.marks
+      .filter((m) => m.col === k && d.rows[m.row])
+      .sort((a, b) => a.row - b.row)
+      .map((m) => ({ label: `${d.rows[m.row]!.title}: ${m.label}`, cite: m.cite })),
+  }));
 
 type FlowStep = Extract<Diagram, { kind: 'flow' }>['steps'][number];
 
@@ -363,6 +388,12 @@ export function diagramParts(
           .map((r) => `<li>${ctx.escape(`${r.from} → ${r.to}`)} <b>${ctx.escape(r.value)}</b></li>`)
           .join('')}</ul>`,
       };
+    // 배지와 부제는 머리 뒤 괄호로, 점 위치는 열 아래 행 이름으로 옮긴다
+    case 'grid':
+      return {
+        svg: gridSvg(d.columns, d.rows, d.marks, opts, aria),
+        outline: `<ul>${gridOutline(d).map(li).join('')}</ul>`,
+      };
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);
@@ -475,6 +506,24 @@ export function sectionDiagramMd(d: Diagram, ctx: BlockMdContext): string[] {
         ),
         '',
       ];
+    case 'grid': {
+      // 같은 칸에 점이 둘이면 lint가 막지만 들어오면 쉼표로 잇는다. mdInline이 |를 이스케이프해서 표가 안 깨진다
+      const cell = (r: number, c: number) =>
+        d.marks
+          .filter((m) => m.row === r && m.col === c)
+          .map((m) => `● ${mdInline(m.label)}${at(m)}`)
+          .join(', ') || ' ';
+      return [
+        ...head,
+        `| | ${d.columns.map((c) => mdInline(gridHead(c))).join(' | ')} |`,
+        `| --- |${' --- |'.repeat(d.columns.length)}`,
+        ...d.rows.map(
+          (r, k) =>
+            `| ${mdInline(gridHead(r))} | ${d.columns.map((_, c) => cell(k, c)).join(' | ')} |`,
+        ),
+        '',
+      ];
+    }
     default: {
       const never: never = d;
       throw new Error(`알 수 없는 도식: ${String(never)}`);

@@ -24,11 +24,22 @@ import {
 } from './lens-schema.js';
 import { analogyMapSchema, widgetSchema } from './lens-widget-schema.js';
 
-export { DIAGRAM_KINDS, diagramSchema, type Diagram, type DiagramKind } from './diagram-schema.js';
+export {
+  DIAGRAM_KINDS,
+  GRID_ACTORS,
+  GRID_COLS_MAX,
+  GRID_MARK_MAX,
+  GRID_NOTE_MAX,
+  GRID_ROWS_MAX,
+  diagramSchema,
+  type Diagram,
+  type DiagramKind,
+  type GridActor,
+} from './diagram-schema.js';
 
 export { citeSchema, LANG_TAG_PATTERN };
 
-export const DIGEST_SCHEMA_VERSION = '1.9.0';
+export const DIGEST_SCHEMA_VERSION = '1.10.0';
 export const TRANSCRIPT_SCHEMA_VERSION = '1.0.0';
 
 /** text는 읽기 렌즈가 PDF나 웹 글에서 뽑은 본문이다 */

@@ -12,7 +12,7 @@ import {
 import { esc } from '#design-system/visual/render.js';
 
 /**
- * 제품 렌더러로 그린 예제. Video Digest 도식 16종은 render-blocks.ts의 diagramParts를,
+ * 제품 렌더러로 그린 예제. Video Digest 도식 17종은 render-blocks.ts의 diagramParts를,
  * Lens 위젯 11종은 render-widgets.ts의 widgetHtml을 그대로 부른다. 문서 사이트에서 보는 그림이 제품과 같은 코드에서 나온다.
  * 예제 값은 스키마로 한 번 통과시켜 제품이 받지 않는 모양이 문서에 실리지 않게 한다.
  */
@@ -240,6 +240,30 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { from: 3, to: 5, value: 110 },
           { from: 3, to: 6, value: 14 },
           { from: 3, to: 7, value: 75 },
+        ],
+      },
+      {
+        kind: 'grid',
+        caption: '로컬 PR은 레포 안 DB에만 남고 GitHub에는 ship 단계에서야 올라간다',
+        columns: [
+          { title: '구현', actor: 'ai', note: '워커가 커밋' },
+          { title: '로컬 PR', actor: 'code', note: 'gestalt pr' },
+          { title: '로컬 리뷰', actor: 'ai', note: '리뷰어 에이전트' },
+          { title: '머지', actor: 'human', note: '승인 후' },
+          { title: 'ship', actor: 'code', note: 'draft PR' },
+        ],
+        rows: [
+          { title: '워크트리', note: '브랜치 작업 폴더' },
+          { title: 'reviews.db', note: '워크트리끼리 공유' },
+          { title: 'GitHub', note: '원격' },
+        ],
+        marks: [
+          { row: 0, col: 0, label: '커밋' },
+          { row: 1, col: 1, label: 'PR 행' },
+          { row: 1, col: 2, label: '스레드' },
+          { row: 0, col: 3, label: 'main 머지' },
+          { row: 1, col: 3, label: '상태 갱신' },
+          { row: 2, col: 4, label: 'draft PR' },
         ],
       },
     ] as const
