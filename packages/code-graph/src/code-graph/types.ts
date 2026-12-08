@@ -327,6 +327,7 @@ export interface BuildResult {
   /**
    * 파일 수집 단계에서 자기 코드와 복사해 온 코드(vendored), 생성 코드를 가른 통계.
    * vendored와 생성 코드는 그래프에 안 들어간다. include와 상관없이 레포 전체 코드 파일로 센다.
+   * exclude로 뺀 파일은 세지 않는다.
    * build 결과에만 싣는다
    */
   classification?: FileClassificationStats;
