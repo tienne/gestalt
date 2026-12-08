@@ -88,6 +88,7 @@ import {
   filterReadOnlyTools,
 } from '#core/utils/read-only-tools.js';
 import type { ArchitectureInput } from '../schemas.js';
+import { handleArchitectureTour } from './architecture-tour.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
 
@@ -1098,5 +1099,7 @@ export async function handleArchitecturePassthrough(
       return handleStaleDocs(input, repoRoot);
     case 'serve':
       return handleServe(input, repoRoot, opts);
+    case 'tour':
+      return handleArchitectureTour(input, repoRoot);
   }
 }

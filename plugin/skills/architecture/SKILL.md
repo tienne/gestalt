@@ -36,8 +36,11 @@ triggers:
   - '코드 바뀐 걸로 낡은 문서 골라줘'
   # 분석 합치기
   - '아키텍처 그림 합쳐줘'
+  # 온보딩 투어
+  - '온보딩 투어 그려줘'
+  - '코드 투어 그려줘'
 routing:
-  note: '맥락 소스 찾기 → 읽기 전용 걸러내기 → 탐색 → IR validate → 미해결 질문 → render. 문서 레포는 scan_docs → link_docs → render. 설계 리뷰나 자문이면 `architect`'
+  note: '맥락 소스 찾기 → 읽기 전용 걸러내기 → 탐색 → IR validate → 미해결 질문 → render. 문서 레포는 scan_docs → link_docs → render. 온보딩 투어는 tour → 파일 읽기 → tour(tourDescriptions). 설계 리뷰나 자문이면 `architect`'
 inputs:
   view:
     type: string
@@ -838,6 +841,13 @@ Step 0의 `previous`가 `null`이 아니거나 Step 0에서 `<work>/_merged`의 
 
 > **이 단계의 상세** → [`references/docs-map.md`](./references/docs-map.md)
 > 대상이 코드가 아니라 문서 레포일 때만 이 파일을 읽고 따릅니다. 아니면 열지 않고 다음으로 갑니다.
+
+## 온보딩 투어
+
+새로 온 개발자가 어떤 파일부터 읽으면 되는지 한 장으로 보여줄 때 쓴다. 코드 그래프가 진입점에서 import를 따라 허브와 위험한 곳 위주로 7~10개를 고르고 파일마다 파급 링을 붙인다. 세션은 IR을 쓰지 않고 파일을 읽어 설명만 붙인다. 설명이 없어도 HTML은 나온다. Step 1~7을 타지 않는다.
+
+> **이 단계의 상세** → [`references/tour.md`](./references/tour.md)
+> 온보딩 투어를 만들 때만 이 파일을 읽고 따릅니다. 아니면 열지 않고 다음으로 갑니다.
 
 ## 부록
 
