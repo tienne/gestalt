@@ -2,6 +2,7 @@
  * 개발자 온보딩 투어 HTML. 파일 하나로 끝나고 외부 자원을 부르지 않는다.
  * 섹션은 TOUR_SECTIONS 순서(개요, 구조, 도구, hot spot, 파일)로 그리고 파일을 누르면 서랍에 코드와 하는 일,
  * 파급 링을 보인다. 시나리오 따라가기는 아키텍처 드릴다운 HTML을 iframe에 넣어 그 화면의 walk 모드로 돌린다.
+ * 개발자 쪽과 기획자 쪽 순서를 같은 데이터에서 둘 다 그려 싣고 토글은 `<html data-tour-side>`만 바꿔 한쪽을 숨긴다.
  * 글자는 전부 이스케이프하고 색은 테마 토큰 변수만 쓴다. 비밀값은 부르는 쪽이 maskDeepSecrets로 먼저 가린다
  */
 import type { Audience } from '#engine/explain/audience.js';
@@ -17,6 +18,16 @@ import {
 import { renderTokenCss } from './html-theme.js';
 import { cardNames, nodeLabel, termChipsFromText } from './node-label.js';
 import { STACK_CATALOG_BY_ID } from './stack-catalog.js';
+import {
+  projectTour,
+  tourSideOf,
+  TOUR_ROLE_NAMES,
+  TOUR_SIDE_AUDIENCE,
+  TOUR_SIDE_NAMES,
+  TOUR_SIDES,
+  type TourGroup,
+  type TourSide,
+} from './tour-audience.js';
 import { renderToolCard, TOOL_CARD_CSS, toolCardModel } from './tool-card.js';
 import {
   tourArchitectureIr,
@@ -26,14 +37,16 @@ import {
   type TourHotSpotKind,
   type TourSectionId,
   type TourStop,
-  type TourStopRole,
 } from './tour.js';
 import { TOUR_CLIENT_SCRIPT } from './tour-client.js';
 import type { TourSketch, TourSketchNode } from './tour-sketch.js';
 import { validateArchitectureIr } from './validator.js';
 
 export interface RenderTourHtmlOptions {
-  /** 읽는 사람. 구조 그림 상자에서 쉬운 이름과 기술 용어 중 어느 쪽을 크게 보일지 정한다. 없으면 쉬운 이름이 크다 */
+  /**
+   * 읽는 사람. 처음 보일 쪽(개발자, 기획자와 디자이너)과 크게 보일 이름을 정한다. 페이지의 토글로 바꿀 수 있다.
+   * 없으면 개발자 쪽이다
+   */
   reader?: Audience;
   /**
    * 시나리오 따라가기에 쓸 아키텍처 드릴다운 HTML(tourArchitectureIr로 그린 shared 공유본).
@@ -42,12 +55,6 @@ export interface RenderTourHtmlOptions {
   walkHtml?: string;
 }
 
-const ROLE_NAMES: Record<TourStopRole, string> = {
-  entry: '진입점',
-  hub: '허브',
-  step: '거쳐 가는 파일',
-  risk: '위험한 곳',
-};
 const HOT_SPOT_NAMES: Record<TourHotSpotKind, string> = {
   hub: '많이 쓰이는 파일',
   large: '큰 파일',
@@ -155,7 +162,10 @@ function sketchGrid(sketch: TourSketch): Map<string, Cell> {
   return grid;
 }
 
-function renderSketchSvg(sketch: TourSketch, reader: Audience | undefined): string {
+/** 쪽마다 따로 그리고 CSS가 지금 쪽이 아닌 것을 숨긴다 */
+const sideOnly = (side: TourSide): string => ` data-side-only="${side}"`;
+
+function renderSketchSvg(sketch: TourSketch): string {
   const grid = sketchGrid(sketch);
   const at = (id: string): { x: number; y: number } => {
     const c = grid.get(id) ?? { col: 0, row: 0 };
@@ -180,16 +190,22 @@ function renderSketchSvg(sketch: TourSketch, reader: Audience | undefined): stri
 
   const box = (n: TourSketchNode): string => {
     const { x, y } = at(n.id);
-    const names = cardNames(nodeLabel(n, reader));
     const tip = [n.displayName, n.label, n.description ?? n.does].join(' — ');
-    const second =
-      names.secondary !== undefined
-        ? `<text class="sk-sub" x="${x + 14}" y="${y + 46}">${esc(clip(names.secondary, 26))}</text>`
-        : '';
+    const names = TOUR_SIDES.map((side) => {
+      const c = cardNames(nodeLabel(n, TOUR_SIDE_AUDIENCE[side]));
+      const second =
+        c.secondary !== undefined
+          ? `<text class="sk-sub" x="${x + 14}" y="${y + 46}">${esc(clip(c.secondary, 26))}</text>`
+          : '';
+      return (
+        `<g class="sk-names"${sideOnly(side)}>` +
+        `<text class="sk-name" x="${x + 14}" y="${y + 27}">${esc(clip(c.primary))}</text>${second}</g>`
+      );
+    }).join('');
     return (
       `<g class="sk-node k-${n.kind}" data-node="${esc(n.id)}"><title>${esc(tip)}</title>` +
       `<rect class="sk-box" x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="10"/>` +
-      `<text class="sk-name" x="${x + 14}" y="${y + 27}">${esc(clip(names.primary))}</text>${second}</g>`
+      `${names}</g>`
     );
   };
 
@@ -211,7 +227,7 @@ function renderSketchList(sketch: TourSketch): string {
       .filter((n) => n.kind !== 'person')
       .map(
         (n) =>
-          `<li data-node="${esc(n.id)}"><strong>${esc(n.displayName)}</strong> <span class="term">${esc(n.label)}</span>` +
+          `<li data-node="${esc(n.id)}"><strong class="plain">${esc(n.displayName)}</strong> <span class="term">${esc(n.label)}</span>` +
           `<span class="does">${esc(n.description ?? n.does)}</span>` +
           (n.files.length > 0
             ? `<span class="files">${n.files.map((f) => `<code>${esc(f)}</code>`).join(' ')}</span>`
@@ -248,7 +264,7 @@ function renderStructure(data: TourData, opts: RenderTourHtmlOptions): string {
   };
   return (
     `<p class="muted">${esc(shapeNote[data.sketch.shape])}</p>` +
-    `<div class="sketch-wrap">${renderSketchSvg(data.sketch, opts.reader)}</div>` +
+    `<div class="sketch-wrap">${renderSketchSvg(data.sketch)}</div>` +
     renderSketchList(data.sketch) +
     scenarios
   );
@@ -292,25 +308,125 @@ function firstLine(s: string): string {
   return s.split('\n')[0]!.trim();
 }
 
-function renderFiles(data: TourData): string {
-  if (data.stops.length === 0) return '<p class="muted">고를 파일이 없다</p>';
+function changedBadge(s: TourStop): string {
+  return s.changed === true ? '<span class="badge changed">바뀜</span>' : '';
+}
+
+function fileButton(s: TourStop, i: number): string {
+  return `<button type="button" class="file-link" data-stop="${i}" aria-expanded="false" aria-controls="tour-drawer">${esc(s.path)}</button>`;
+}
+
+function developerItem(s: TourStop, i: number): string {
   return (
-    '<ol class="stops">' +
-    data.stops
+    `<li class="stop r-${s.role}${s.changed === true ? ' is-changed' : ''}">` +
+    `<span class="chip">${esc(TOUR_ROLE_NAMES[s.role])}</span>` +
+    fileButton(s, i) +
+    changedBadge(s) +
+    `<span class="muted">${esc(stopFacts(s))}</span>` +
+    (s.description !== undefined
+      ? `<span class="stop-desc">${esc(firstLine(s.description))}</span>`
+      : '') +
+    '</li>'
+  );
+}
+
+// 기획자 쪽은 하는 일을 앞에 크게 두고 경로는 뒤에 작게 둔다. 역할 칩과 숫자는 개발자 쪽에만 있다
+function plannerItem(s: TourStop, i: number): string {
+  return (
+    `<li class="stop p-stop${s.changed === true ? ' is-changed' : ''}">` +
+    (s.description !== undefined
+      ? `<span class="p-does">${esc(firstLine(s.description))}</span>`
+      : '<span class="p-does muted">하는 일 설명이 아직 없다</span>') +
+    fileButton(s, i) +
+    changedBadge(s) +
+    '</li>'
+  );
+}
+
+function stopList(data: TourData, stops: readonly number[], item: typeof developerItem): string {
+  return `<ol class="stops">${stops.map((i) => item(data.stops[i]!, i)).join('')}</ol>`;
+}
+
+function groupNodes(data: TourData, ids: readonly string[]): string {
+  const nodes = ids.flatMap((id) => data.sketch.nodes.filter((n) => n.id === id));
+  if (nodes.length === 0) return '';
+  return (
+    '<ul class="sketch-list">' +
+    nodes
       .map(
-        (s, i) =>
-          `<li class="stop r-${s.role}${s.changed === true ? ' is-changed' : ''}">` +
-          `<span class="chip">${esc(ROLE_NAMES[s.role])}</span>` +
-          `<button type="button" class="file-link" data-stop="${i}" aria-expanded="false" aria-controls="tour-drawer">${esc(s.path)}</button>` +
-          (s.changed === true ? '<span class="badge changed">바뀜</span>' : '') +
-          `<span class="muted">${esc(stopFacts(s))}</span>` +
-          (s.description !== undefined
-            ? `<span class="stop-desc">${esc(firstLine(s.description))}</span>`
-            : '') +
-          '</li>',
+        (n) =>
+          `<li data-node="${esc(n.id)}"><strong class="plain">${esc(n.displayName)}</strong> <span class="term">${esc(n.label)}</span>` +
+          `<span class="does">${esc(n.description ?? n.does)}</span></li>`,
       )
       .join('') +
-    '</ol>'
+    '</ul>'
+  );
+}
+
+function groupScenarios(data: TourData, g: TourGroup, opts: RenderTourHtmlOptions): string {
+  const scenarios = g.scenarios.flatMap((id) => data.scenarios.filter((s) => s.id === id));
+  if (scenarios.length === 0) return '<p class="muted">따라갈 시나리오가 없다</p>';
+  return (
+    '<ul class="p-scenarios">' +
+    scenarios
+      .map((s) => {
+        const title =
+          opts.walkHtml !== undefined
+            ? `<button type="button" class="scenario" data-scenario="${esc(s.id)}" aria-pressed="false">${esc(s.title)}</button>`
+            : `<strong>${esc(s.title)}</strong>`;
+        return (
+          `<li>${title}` +
+          (s.question !== undefined ? `<span class="muted">${esc(s.question)}</span>` : '') +
+          `<ol class="p-steps">${s.steps.map((st) => `<li>${esc(st.label)}</li>`).join('')}</ol></li>`
+        );
+      })
+      .join('') +
+    '</ul>'
+  );
+}
+
+function plannerView(
+  data: TourData,
+  groups: readonly TourGroup[],
+  opts: RenderTourHtmlOptions,
+): string {
+  const screens = groups.find((g) => g.kind === 'screens');
+  const features = groups.find((g) => g.kind === 'features');
+  const folders = groups.filter((g) => g.kind === 'folder');
+  const screenBody =
+    screens !== undefined && (screens.stops.length > 0 || screens.nodes.length > 0)
+      ? groupNodes(data, screens.nodes) +
+        (screens.stops.length > 0 ? stopList(data, screens.stops, plannerItem) : '')
+      : '<p class="muted">화면 레이어를 보여 주는 증거가 없어 비워 두었다</p>';
+  const featureBody =
+    features !== undefined
+      ? groupScenarios(data, features, opts) + groupNodes(data, features.nodes)
+      : '';
+  const folderBody =
+    folders.length > 0
+      ? folders
+          .map(
+            (g) =>
+              `<div class="p-folder" data-group="${esc(g.id)}"><h4>${esc(g.title)}</h4>${stopList(data, g.stops, plannerItem)}</div>`,
+          )
+          .join('')
+      : '<p class="muted">화면 밖 투어 파일이 없다</p>';
+  return (
+    '<p class="muted">화면, 기능, 담당 폴더 순서로 둘러본다</p>' +
+    `<div class="p-group" data-group="screens"><h3>화면</h3>${screenBody}</div>` +
+    `<div class="p-group" data-group="features"><h3>기능</h3>${featureBody}</div>` +
+    `<div class="p-group" data-group="folders"><h3>담당 폴더</h3>${folderBody}</div>`
+  );
+}
+
+/** 두 쪽 순서를 같은 데이터에서 둘 다 그린다. 개발자 쪽은 투어 데이터 순서 그대로다 */
+function renderFiles(data: TourData, opts: RenderTourHtmlOptions): string {
+  if (data.stops.length === 0) return '<p class="muted">고를 파일이 없다</p>';
+  const dev = projectTour(data, 'developer');
+  const planner = projectTour(data, 'planner');
+  return (
+    `<div class="tour-order"${sideOnly('developer')}>${stopList(data, dev.order, developerItem)}</div>` +
+    `<div class="tour-order"${sideOnly('planner')}>${plannerView(data, planner.groups, opts)}</div>`
   );
 }
 
@@ -342,7 +458,7 @@ function renderStopDetail(s: TourStop, i: number): string {
       : '<p class="muted">파급 링을 세지 못했다</p>';
   return (
     `<article class="stop-detail" data-stop-detail="${i}" hidden>` +
-    `<header><span class="chip">${esc(ROLE_NAMES[s.role])}</span>${kinds.join('')}` +
+    `<header><span class="chip">${esc(TOUR_ROLE_NAMES[s.role])}</span>${kinds.join('')}` +
     (s.changed === true ? '<span class="badge changed">바뀜</span>' : '') +
     `<h2>${esc(s.path)}</h2><p class="muted">${esc(stopFacts(s))}</p></header>` +
     `<section><h3>하는 일</h3>${does}${facts}</section>` +
@@ -357,6 +473,10 @@ const TOUR_CSS = `body { margin: 0; background: var(--bg); color: var(--text); f
 .tour-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 16px; padding: 10px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .tour-nav a { color: var(--text-2); text-decoration: none; font-size: 13px; }
 .tour-nav a:hover, .tour-nav a:focus-visible { color: var(--text); }
+.side-toggle { display: flex; gap: 4px; margin-left: auto; }
+.side-pick { padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text-2); font-size: 12px; line-height: 22px; cursor: pointer; }
+.side-pick[aria-pressed="true"] { border-color: var(--focus); color: var(--text); }
+html[data-tour-side="developer"] [data-side-only="planner"], html[data-tour-side="planner"] [data-side-only="developer"] { display: none; }
 main { max-width: 1080px; margin: 0 auto; padding: 8px 24px 64px; }
 .tour-section { padding: 24px 0; border-bottom: 1px solid var(--border); }
 .tour-section > h2 { margin: 0 0 12px; font-size: 18px; }
@@ -378,6 +498,8 @@ main { max-width: 1080px; margin: 0 auto; padding: 8px 24px 64px; }
 .sketch-list { display: grid; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
 .sketch-list li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .sketch-list .term { color: var(--text-3); font-size: 12px; }
+html[data-tour-side="developer"] .sketch-list .term { order: -1; color: var(--text); font-size: 14px; font-weight: 590; }
+html[data-tour-side="developer"] .sketch-list .plain { color: var(--text-2); font-size: 12px; font-weight: 400; }
 .sketch-list .does { color: var(--text-2); }
 .sketch-list .files code { font-size: 12px; color: var(--text-3); }
 .scenarios ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -397,6 +519,14 @@ button { font: inherit; color: inherit; }
 .file-link { padding: 0; border: 0; background: none; color: var(--text); font-size: 13px; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
 .file-link:hover, .file-link[aria-expanded="true"] { text-decoration-color: var(--text); }
 .stop-desc { flex-basis: 100%; color: var(--text-2); }
+.p-group h3 { margin: 16px 0 8px; font-size: 15px; }
+.p-folder h4 { margin: 12px 0 4px; font: 600 13px var(--mono); color: var(--text-2); }
+.p-stop .p-does { flex-basis: 100%; font-size: 15px; color: var(--text); }
+.p-stop .p-does.muted { font-size: 13px; color: var(--text-3); }
+.p-stop .file-link { font-size: 12px; color: var(--text-3); }
+.p-scenarios { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.p-scenarios > li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.p-steps { flex-basis: 100%; margin: 4px 0 0; padding-left: 20px; color: var(--text-2); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 3; width: min(600px, 100vw); overflow-y: auto; padding: 16px 20px 40px; box-sizing: border-box; background: var(--surface); border-left: 1px solid var(--border-strong); }
 .drawer[hidden] { display: none; }
@@ -418,7 +548,7 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
     structure: renderStructure(data, opts),
     tools: renderTools(data),
     hotspots: renderHotSpots(data),
-    files: renderFiles(data),
+    files: renderFiles(data, opts),
   };
   // 개요는 h1이 제목을 대신한다
   const sections = TOUR_SECTIONS.map(
@@ -428,9 +558,21 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
       bodies[id] +
       '</section>',
   ).join('\n');
+  const side = tourSideOf(opts.reader);
+  // 처음 쪽 단추에는 받은 reader를 그대로 싣는다. 토글로 돌아와도 같은 data-reader가 된다
+  const readerOf = (s: TourSide): string =>
+    s === side && opts.reader !== undefined ? opts.reader : TOUR_SIDE_AUDIENCE[s];
+  const toggle =
+    '<div class="side-toggle" role="group" aria-label="보는 사람">' +
+    TOUR_SIDES.map(
+      (s) =>
+        `<button type="button" class="side-pick" data-side-pick="${s}" data-reader-value="${esc(readerOf(s))}" aria-pressed="${s === side}">${esc(TOUR_SIDE_NAMES[s])}</button>`,
+    ).join('') +
+    '</div>';
   const nav =
     '<nav class="tour-nav" aria-label="섹션">' +
     TOUR_SECTIONS.map((s) => `<a href="#${s.id}">${esc(s.title)}</a>`).join('') +
+    toggle +
     '</nav>';
   const drawer =
     '<aside id="tour-drawer" class="drawer" aria-label="파일 서랍" hidden>' +
@@ -442,10 +584,9 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
   // srcdoc 문서는 바깥 문서의 CSP를 물려받는다. 안쪽 스크립트와 스타일 해시도 바깥 정책에 같이 적는다
   const inner =
     opts.walkHtml !== undefined ? inlineBodies(opts.walkHtml) : { scripts: [], styles: [] };
-  const readerAttr = opts.reader !== undefined ? ` data-reader="${esc(opts.reader)}"` : '';
   return [
     '<!doctype html>',
-    `<html lang="ko"${readerAttr}>`,
+    `<html lang="ko" data-reader="${esc(readerOf(side))}" data-tour-side="${side}">`,
     '<head>',
     '<meta charset="utf-8">',
     cspMeta('shared', {

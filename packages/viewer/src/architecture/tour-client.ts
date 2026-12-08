@@ -1,5 +1,6 @@
 /**
- * 투어 페이지 스크립트. 파일 서랍을 열고 닫는 일과 시나리오 버튼으로 따라가기 화면을 켜는 일만 한다.
+ * 투어 페이지 스크립트. 파일 서랍을 열고 닫는 일, 시나리오 버튼으로 따라가기 화면을 켜는 일,
+ * 보는 사람 토글로 `<html>`의 data-tour-side와 data-reader를 바꾸는 일만 한다. 어느 쪽을 숨길지는 CSS가 정한다.
  * 따라가기는 iframe 안 아키텍처 드릴다운 HTML의 html-client가 그대로 돌린다. 여기서는 그 문서의 주소를
  * 시나리오 레벨로 옮기고 순서도 띠의 walk 단추를 누를 뿐이다
  */
@@ -12,6 +13,17 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
   var doc = document;
   var drawer = doc.getElementById('tour-drawer');
   var opener = null;
+  var root = doc.documentElement;
+  function pickSide(btn) {
+    var side = btn.getAttribute('data-side-pick');
+    var reader = btn.getAttribute('data-reader-value');
+    if (!side || !reader) return;
+    root.setAttribute('data-tour-side', side);
+    root.setAttribute('data-reader', reader);
+    doc.querySelectorAll('[data-side-pick]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
+  }
   function closeDrawer() {
     if (!drawer || drawer.hidden) return;
     drawer.hidden = true;
@@ -36,6 +48,8 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
   doc.addEventListener('click', function (e) {
     var t = e.target instanceof Element ? e.target : null;
     if (!t) return;
+    var pick = t.closest('[data-side-pick]');
+    if (pick) { pickSide(pick); return; }
     var stop = t.closest('[data-stop]');
     if (stop) { openDrawer(stop.getAttribute('data-stop'), stop); return; }
     if (t.closest('.drawer-close')) { closeDrawer(); return; }
