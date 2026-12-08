@@ -494,7 +494,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 **`ship.interactive`를 켜면 ship이 예전처럼 단계마다 묻는다.** 기본은 ⓒ(ready 전환) 전까지 묻지 않고 간다. 검증 명령 정의가 바뀌었거나 못 찾았을 때, 라운드 한도, 되돌릴 수 없는 동작, 외부 코멘트가 리뷰 범위 밖이나 민감한 파일을 건드릴 때는 기본값에서도 멈춘다. 이번 호출만 켜려면 `/ship --interactive`로 부른다.
 
-**review-loop는 프로필을 안 읽는다.** `approveWhenNoBlocking`은 열린 스레드가 남으면 승인하지 않는다는 그 스킬의 규칙이 앞서서 안 본다. `audience`는 그 스킬의 기본값 `junior`를 `review`에 넘기므로 프로필의 `audience`보다 앞선다. peer 눈높이로 돌리려면 `/review-loop <PR> --peer`로 부른다.
+**review-loop는 프로필의 `approveWhenNoBlocking`만 읽는다.** `gestalt review-loop verdict`가 호출 인자, 프로필, 기본값 순서로 푼다. 켜져 있으면 이번 라운드에 새로 단 warning과 suggestion 스레드가 승인을 안 막는다. 지난 라운드 스레드가 미대응으로 남으면 켜져 있어도 `--comment`다. `audience`는 그 스킬의 기본값 `junior`를 `review`에 넘기므로 프로필의 `audience`보다 앞선다. peer 눈높이로 돌리려면 `/review-loop <PR> --peer`로 부른다.
 
 리뷰의 "맥락 소스"와 "어투"는 프로필 칸이 없다. review 스킬에 그 둘을 받는 입력이 없어서다. 맥락은 0단계 미니 인터뷰로 받고 어투는 `code-review-writer`가 정한다.
 
