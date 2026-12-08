@@ -18,6 +18,7 @@ import {
   type Measured,
   type SvgOptions,
 } from './svg.js';
+import type { GridActor } from './diagram-schema.js';
 
 /**
  * svg.ts 뒤에 더한 도식 종류(스윔레인, 간트, 피시본, 트리맵, 생키, 격자표)를 그린다.
@@ -608,11 +609,9 @@ export function sankeySvg(
   ]);
 }
 
-export type GridActorKind = 'human' | 'ai' | 'code';
-
 export interface GridColumn {
   title: string;
-  actor?: GridActorKind;
+  actor?: GridActor;
   note?: string;
 }
 
@@ -627,7 +626,7 @@ export interface GridMark extends DiagramNode {
 }
 
 /** 열 머리 배지 글자와 계열색 번호. 색만으로 가르지 않게 글자를 같이 단다 */
-export const GRID_ACTOR: Record<GridActorKind, { label: string; series: number }> = {
+export const GRID_ACTOR: Record<GridActor, { label: string; series: number }> = {
   human: { label: '사람', series: 1 },
   ai: { label: 'AI', series: 2 },
   code: { label: '코드', series: 3 },
@@ -649,6 +648,10 @@ const GRID_INSET = 3;
 
 const noteWidth = (text: string, maxPx: number) =>
   Math.ceil(textWidth(fitLabel(text, maxPx, GRID_NOTE_FONT).text, GRID_NOTE_FONT));
+// 배지 글자는 590 굵기라 보통 굵기로 잰 폭보다 넓다. 부제는 보통 굵기라 noteWidth에 안 넣고 배지에만 얹는다
+const GRID_BADGE_BOLD = 2;
+const badgeWidth = (label: string) =>
+  noteWidth(label, GRID_COL_TEXT_MAX) + GRID_BADGE_BOLD + GRID_PAD * 2;
 
 /** 머리 부제. 잘렸으면 전체를 title 툴팁으로 단다 */
 function gridNote(text: string, x: number, y: number, anchor: 'start' | 'middle', maxPx: number) {
@@ -701,7 +704,7 @@ export function gridSvg(
       Math.max(
         plainWidth(c.title, GRID_COL_TEXT_MAX),
         c.note ? noteWidth(c.note, GRID_COL_TEXT_MAX) : 0,
-        c.actor ? noteWidth(GRID_ACTOR[c.actor].label, GRID_COL_TEXT_MAX) + GRID_PAD * 2 : 0,
+        c.actor ? badgeWidth(GRID_ACTOR[c.actor].label) : 0,
       ),
     ),
     ...inRange.map((m) => plainWidth(m.label, GRID_COL_TEXT_MAX)),
@@ -748,7 +751,7 @@ export function gridSvg(
     if (hasActor) {
       if (c.actor) {
         const a = GRID_ACTOR[c.actor];
-        const bw = noteWidth(a.label, GRID_COL_TEXT_MAX) + GRID_PAD * 2;
+        const bw = badgeWidth(a.label);
         parts.push(
           `<g class="dg-axis dg-gbadge dg-s${a.series}"><rect x="${f(cx - bw / 2)}" y="${y}" width="${bw}" height="${GRID_BADGE_H}" rx="${GRID_BADGE_H / 2}"/><text x="${f(cx)}" y="${y + GRID_BADGE_H / 2}" text-anchor="middle" dominant-baseline="central">${escapeXml(a.label)}</text></g>`,
         );

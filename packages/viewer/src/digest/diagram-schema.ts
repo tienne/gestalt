@@ -51,6 +51,9 @@ export type GridActor = (typeof GRID_ACTORS)[number];
 /** 머리 부제와 칸 라벨 글자 수 상한. 칸 폭이 좁아 길면 말줄임으로 잘려서다 */
 export const GRID_NOTE_MAX = 24;
 export const GRID_MARK_MAX = 20;
+/** 열과 행 개수 상한. 칸 번호 상한도 여기서 나온다 */
+export const GRID_COLS_MAX = 8;
+export const GRID_ROWS_MAX = 6;
 const gridNote = z.string().trim().min(1).max(GRID_NOTE_MAX);
 
 export const DIAGRAM_KINDS = [
@@ -227,8 +230,9 @@ export const diagramSchema = z.discriminatedUnion('kind', [
   }),
   /**
    * 행 × 열 표. 열은 단계, 행은 단계가 닿는 자리이고 칸마다 점과 짧은 라벨을 찍는다. 점이 없는 칸은 빈칸으로 둔다.
-   * marks의 row와 col은 rows와 columns 자리 번호다. 없는 자리와 같은 칸 두 번은 lint가 DIAGRAM_GRID_*로 막고
-   * 점이 하나도 없으면 DIAGRAM_EMPTY로 막는다. 어느 점 문제인지 경로로 알리려고 스키마에서 안 잡는다
+   * marks의 row와 col은 rows와 columns 자리 번호다. 개수 상한을 넘는 번호만 스키마가 막는다. 상한 안이지만
+   * 이 표에 없는 자리와 같은 칸 두 번은 lint가 DIAGRAM_GRID_*로 막고 점이 하나도 없으면 DIAGRAM_EMPTY로 막는다.
+   * 어느 점 문제인지 경로로 알리려고 이 셋은 스키마에서 안 잡는다
    */
   z.object({
     kind: z.literal('grid'),
@@ -242,16 +246,24 @@ export const diagramSchema = z.discriminatedUnion('kind', [
         }),
       )
       .min(2)
-      .max(8),
+      .max(GRID_COLS_MAX),
     rows: z
       .array(z.object({ title: textSchema, note: gridNote.optional() }))
       .min(2)
-      .max(6),
+      .max(GRID_ROWS_MAX),
     marks: z
       .array(
         z.object({
-          row: z.number().int().min(0).max(5),
-          col: z.number().int().min(0).max(7),
+          row: z
+            .number()
+            .int()
+            .min(0)
+            .max(GRID_ROWS_MAX - 1),
+          col: z
+            .number()
+            .int()
+            .min(0)
+            .max(GRID_COLS_MAX - 1),
           label: z.string().trim().min(1).max(GRID_MARK_MAX),
           cite: citeSchema.optional(),
         }),

@@ -27,8 +27,10 @@ import { analogyMapSchema, widgetSchema } from './lens-widget-schema.js';
 export {
   DIAGRAM_KINDS,
   GRID_ACTORS,
+  GRID_COLS_MAX,
   GRID_MARK_MAX,
   GRID_NOTE_MAX,
+  GRID_ROWS_MAX,
   diagramSchema,
   type Diagram,
   type DiagramKind,
