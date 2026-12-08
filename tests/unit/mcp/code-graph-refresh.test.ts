@@ -18,9 +18,13 @@ import type { FreshnessReport } from '#code-graph/code-graph/index.js';
 const FRESH: FreshnessReport = { status: 'fresh', checkedFiles: 3, durationMs: 1 };
 
 function stubQueries(): void {
-  vi.spyOn(codeGraphEngine, 'blastRadius').mockReturnValue(
-    {} as ReturnType<typeof codeGraphEngine.blastRadius>,
-  );
+  // blast_radius 응답은 링 값을 세느라 결과 배열을 읽는다
+  vi.spyOn(codeGraphEngine, 'blastRadius').mockReturnValue({
+    changedFiles: [],
+    impactedFiles: [],
+    impactedNodes: [],
+    depthExhausted: false,
+  } as unknown as ReturnType<typeof codeGraphEngine.blastRadius>);
   vi.spyOn(codeGraphEngine, 'diffRadius').mockReturnValue(
     {} as ReturnType<typeof codeGraphEngine.diffRadius>,
   );
@@ -31,6 +35,9 @@ function stubQueries(): void {
   vi.spyOn(codeGraphEngine, 'stats').mockReturnValue(
     {} as ReturnType<typeof codeGraphEngine.stats>,
   );
+  vi.spyOn(codeGraphEngine, 'hotSpots').mockReturnValue(
+    {} as ReturnType<typeof codeGraphEngine.hotSpots>,
+  );
 }
 
 const QUERY_INPUTS = [
@@ -39,6 +46,7 @@ const QUERY_INPUTS = [
   { action: 'query', pattern: 'imports_of', target: 'a.ts' },
   { action: 'co_change' },
   { action: 'stats' },
+  { action: 'hot_spots' },
 ] as const;
 
 afterEach(() => {

@@ -707,9 +707,10 @@ export const codeGraphInputSchema = guardObject(
         'db_exists',
         'co_change',
         'skeleton',
+        'hot_spots',
       ])
       .describe(
-        'build: index codebase, blast_radius: committed changes, diff_radius: uncommitted changes, query: graph query, stats: show stats, db_exists: check DB, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies',
+        'build: index codebase, blast_radius: committed changes, diff_radius: uncommitted changes, query: graph query, stats: show stats, db_exists: check DB, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies, hot_spots: measured hub, large-file, import-cycle and untested facts',
       ),
     repoRoot: z.string().describe('Absolute path to the repository root'),
     // build 전용

@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import { log } from '#core/core/log.js';
-import { codeGraphEngine, MAX_INLINE_PARSE } from '#code-graph/code-graph/index.js';
+import {
+  codeGraphEngine,
+  MAX_INLINE_PARSE,
+  summarizeBlastRing,
+} from '#code-graph/code-graph/index.js';
 import type {
+  BlastRadiusResult,
   CoChangeTuning,
   FreshnessReport,
   QueryPattern,
@@ -22,7 +27,8 @@ export type CodeGraphInput = {
     | 'stats'
     | 'db_exists'
     | 'co_change'
-    | 'skeleton';
+    | 'skeleton'
+    | 'hot_spots';
   repoRoot: string;
   // build 전용
   include?: string[];
@@ -113,6 +119,23 @@ function requestReindex(repoRoot: string): void {
 }
 
 /**
+ * 파급 링 그림에 붙는 네 값(영향 파일 수, 전체 대비 비율, 직접 사용처 수, 두 단계 건너 수).
+ * 파일 목록은 impactedNodes에 이미 있어 응답에는 개수만 싣는다
+ */
+function ringValues(repoRoot: string, result: BlastRadiusResult): object {
+  const ring = summarizeBlastRing(result, codeGraphEngine.stats(repoRoot).totalFiles);
+  return {
+    impactedFiles: ring.impactedFiles,
+    totalFiles: ring.totalFiles,
+    ratio: ring.ratio,
+    directFiles: ring.directFiles.length,
+    twoHopFiles: ring.twoHopFiles.length,
+    fartherFiles: ring.fartherFiles.length,
+    depthExhausted: ring.depthExhausted,
+  };
+}
+
+/**
  * 임계 파라미터는 co_change 액션만의 것이 아니다. blast_radius와 diff_radius도
  * 같은 신호를 쓰므로 여기서 갈라놓으면 튜닝이 조회에만 먹는다.
  */
@@ -171,7 +194,7 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
           maxDepth: input.maxDepth,
           coChange: coChangeTuning(input),
         });
-        return { ...result, freshness };
+        return { ...result, ring: ringValues(repoRoot, result), freshness };
       }
 
       case 'diff_radius': {
@@ -226,6 +249,12 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
           skeletonChars: result.skeletonChars,
           freshness,
         };
+      }
+
+      case 'hot_spots': {
+        const freshness = await refreshBeforeQuery(input);
+        const result = codeGraphEngine.hotSpots(repoRoot);
+        return { ...result, freshness };
       }
 
       case 'db_exists': {
