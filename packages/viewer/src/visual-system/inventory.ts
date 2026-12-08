@@ -314,6 +314,7 @@ export const SCREENS: ScreenEntry[] = [
       'fishbone',
       'treemap',
       'sankey',
+      'mark-grid',
       'source-cite',
       'quote-card',
     ],

@@ -60,6 +60,7 @@ const DIAGRAM_FOR: [string, string][] = Object.entries({
   fishbone: 'fishbone',
   treemap: 'treemap',
   sankey: 'sankey',
+  'mark-grid': 'grid',
 });
 DIAGRAM_FOR.splice(1, 0, ['flow', 'flowBranch']);
 

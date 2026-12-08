@@ -45,6 +45,14 @@ const flowBranchSchema = z.object({
 // 마지막 단계의 분기와 분기 개수는 어느 단계 문제인지 경로로 알리려고 스키마에서 안 잡고 lint가 DIAGRAM_BRANCH_*로 막는다
 const flowStepSchema = diagramNodeSchema.extend({ branch: flowBranchSchema.optional() });
 
+/** 격자표 열 머리에 붙는 행위자. 배지 글자와 색은 렌더러가 정한다 */
+export const GRID_ACTORS = ['human', 'ai', 'code'] as const;
+export type GridActor = (typeof GRID_ACTORS)[number];
+/** 머리 부제와 칸 라벨 글자 수 상한. 칸 폭이 좁아 길면 말줄임으로 잘려서다 */
+export const GRID_NOTE_MAX = 24;
+export const GRID_MARK_MAX = 20;
+const gridNote = z.string().trim().min(1).max(GRID_NOTE_MAX);
+
 export const DIAGRAM_KINDS = [
   'flow',
   'cycle',
@@ -62,6 +70,7 @@ export const DIAGRAM_KINDS = [
   'fishbone',
   'treemap',
   'sankey',
+  'grid',
 ] as const;
 
 /**
@@ -215,6 +224,40 @@ export const diagramSchema = z.discriminatedUnion('kind', [
       )
       .min(1)
       .max(20),
+  }),
+  /**
+   * 행 × 열 표. 열은 단계, 행은 단계가 닿는 자리이고 칸마다 점과 짧은 라벨을 찍는다. 점이 없는 칸은 빈칸으로 둔다.
+   * marks의 row와 col은 rows와 columns 자리 번호다. 없는 자리와 같은 칸 두 번은 lint가 DIAGRAM_GRID_*로 막고
+   * 점이 하나도 없으면 DIAGRAM_EMPTY로 막는다. 어느 점 문제인지 경로로 알리려고 스키마에서 안 잡는다
+   */
+  z.object({
+    kind: z.literal('grid'),
+    caption: diagramCaption,
+    columns: z
+      .array(
+        z.object({
+          title: textSchema,
+          actor: z.enum(GRID_ACTORS).optional(),
+          note: gridNote.optional(),
+        }),
+      )
+      .min(2)
+      .max(8),
+    rows: z
+      .array(z.object({ title: textSchema, note: gridNote.optional() }))
+      .min(2)
+      .max(6),
+    marks: z
+      .array(
+        z.object({
+          row: z.number().int().min(0).max(5),
+          col: z.number().int().min(0).max(7),
+          label: z.string().trim().min(1).max(GRID_MARK_MAX),
+          cite: citeSchema.optional(),
+        }),
+      )
+      .max(48)
+      .default([]),
   }),
 ]);
 

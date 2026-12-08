@@ -615,6 +615,22 @@ export const CATALOG: CatalogItem[] = [
     motions: ['motion-enter'],
   }),
   item({
+    id: 'mark-grid',
+    category: 'state-matrix',
+    name: '격자표',
+    purpose:
+      '단계와 자리가 만나는 칸에 점과 짧은 라벨을 찍어 어느 단계가 어디에 무엇을 남기는지 보인다',
+    data: ['axis', 'group', 'label', 'source'],
+    notation: [
+      '열 머리에 행위자 배지(사람, AI, 코드)는 글자와 색을 같이 쓴다',
+      '점이 없는 칸은 빈칸',
+      '결론 한 줄은 표 아래 캡션',
+    ],
+    motions: ['motion-enter'],
+    colorRoles: [...BASE, 'accent-fill', 'series-1', 'series-2', 'series-3'],
+    origins: [DIGEST_EXTENDED('grid')],
+  }),
+  item({
     id: 'choice-grid',
     category: 'state-matrix',
     name: '선택 격자',

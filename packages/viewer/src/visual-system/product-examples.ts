@@ -242,6 +242,30 @@ export const DIAGRAM_SAMPLES: Record<string, Diagram> = Object.fromEntries(
           { from: 3, to: 7, value: 75 },
         ],
       },
+      {
+        kind: 'grid',
+        caption: '로컬 PR은 레포 안 DB에만 남고 GitHub에는 ship 단계에서야 올라간다',
+        columns: [
+          { title: '구현', actor: 'ai', note: '워커가 커밋' },
+          { title: '로컬 PR', actor: 'code', note: 'gestalt pr' },
+          { title: '로컬 리뷰', actor: 'ai', note: '리뷰어 에이전트' },
+          { title: '머지', actor: 'human', note: '승인 후' },
+          { title: 'ship', actor: 'code', note: 'draft PR' },
+        ],
+        rows: [
+          { title: '워크트리', note: '브랜치 작업 폴더' },
+          { title: 'reviews.db', note: '워크트리끼리 공유' },
+          { title: 'GitHub', note: '원격' },
+        ],
+        marks: [
+          { row: 0, col: 0, label: '커밋' },
+          { row: 1, col: 1, label: 'PR 행' },
+          { row: 1, col: 2, label: '스레드' },
+          { row: 0, col: 3, label: 'main 머지' },
+          { row: 1, col: 3, label: '상태 갱신' },
+          { row: 2, col: 4, label: 'draft PR' },
+        ],
+      },
     ] as const
   ).map((d) => [d.kind, diagramSchema.parse(d)]),
 );

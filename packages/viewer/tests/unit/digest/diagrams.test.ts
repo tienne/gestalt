@@ -67,8 +67,8 @@ const beforeAfter: Diagram = {
 };
 
 describe('새 도식 네 종류', () => {
-  it('스키마 버전은 흐름 분기와 새 도식 종류까지 더한 1.9.0이다', () => {
-    expect(DIGEST_SCHEMA_VERSION).toBe('1.9.0');
+  it('스키마 버전은 격자표까지 더한 1.10.0이다', () => {
+    expect(DIGEST_SCHEMA_VERSION).toBe('1.10.0');
   });
 
   it('스키마와 lint를 통과한다', () => {
