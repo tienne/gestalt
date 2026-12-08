@@ -4,6 +4,7 @@ import {
   renderDiagramSample,
   renderWidgetSample,
 } from './product-examples.js';
+import { DIAGRAM_KINDS } from '../digest/diagram-schema.js';
 import * as A from '#design-system/visual/render-combo.js';
 import * as R from '#design-system/visual/render.js';
 import {
@@ -570,7 +571,7 @@ function build(): Example[] {
         slots: [
           { label: 'Presentation', value: '템플릿 10종' },
           { label: 'Lens', value: '위젯 11종' },
-          { label: 'Video Digest', value: '도식 16종' },
+          { label: 'Video Digest', value: `도식 ${DIAGRAM_KINDS.length}종` },
         ],
         source: GS,
       }),

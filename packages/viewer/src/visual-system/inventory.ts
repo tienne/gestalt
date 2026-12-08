@@ -61,7 +61,7 @@ export const SURVEY: SurveyItem[] = [
     id: 'video-digest',
     name: 'Video Digest',
     scope: 'gestalt',
-    visuals: '영상, 프레임, 자막, 출처, 요약 카드, 도식 16종, 마인드맵, 확장 리포트',
+    visuals: '영상, 프레임, 자막, 출처, 요약 카드, 도식 17종, 마인드맵, 확장 리포트',
     motions: '구간 탐색, 출처에서 영상 이동, 스크롤 등장, 다시 재생',
     candidate: '도식 모델과 SVG 색 변수, 출처 위치',
     screens: ['video-digest'],

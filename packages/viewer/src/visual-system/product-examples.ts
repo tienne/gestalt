@@ -12,7 +12,7 @@ import {
 import { esc } from '#design-system/visual/render.js';
 
 /**
- * 제품 렌더러로 그린 예제. Video Digest 도식 16종은 render-blocks.ts의 diagramParts를,
+ * 제품 렌더러로 그린 예제. Video Digest 도식 17종은 render-blocks.ts의 diagramParts를,
  * Lens 위젯 11종은 render-widgets.ts의 widgetHtml을 그대로 부른다. 문서 사이트에서 보는 그림이 제품과 같은 코드에서 나온다.
  * 예제 값은 스키마로 한 번 통과시켜 제품이 받지 않는 모양이 문서에 실리지 않게 한다.
  */
