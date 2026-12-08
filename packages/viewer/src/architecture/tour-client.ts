@@ -1,5 +1,5 @@
 /**
- * 투어 페이지 스크립트. 파일 서랍을 열고 닫는 일, 시나리오 버튼으로 따라가기 화면을 켜는 일,
+ * 투어 페이지 스크립트. 파일 서랍을 열고 닫는 일(목록 단추와 트리맵 타일), 시나리오 버튼으로 따라가기 화면을 켜는 일,
  * 보는 사람 토글로 `<html>`의 data-tour-side와 data-reader를 바꾸는 일만 한다. 어느 쪽을 숨길지는 CSS가 정한다.
  * 따라가기는 iframe 안 아키텍처 드릴다운 HTML의 html-client가 그대로 돌린다. 여기서는 그 문서의 주소를
  * 시나리오 레벨로 옮기고 순서도 띠의 walk 단추를 누를 뿐이다
@@ -58,7 +58,12 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
     if (t.closest('.walk-close')) stopWalk();
   });
   doc.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && drawer && !drawer.hidden) { e.preventDefault(); closeDrawer(); }
+    if (e.key === 'Escape' && drawer && !drawer.hidden) { e.preventDefault(); closeDrawer(); return; }
+    // 트리맵 타일은 button이 아니라 Enter와 Space가 click을 만들지 않는다
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target instanceof Element ? e.target : null;
+    var tile = t && t.tagName !== 'BUTTON' ? t.closest('[data-stop][role="button"]') : null;
+    if (tile) { e.preventDefault(); openDrawer(tile.getAttribute('data-stop'), tile); }
   });
 
   var wrap = doc.getElementById('walk-wrap');

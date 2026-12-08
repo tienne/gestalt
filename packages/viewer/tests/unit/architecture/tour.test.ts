@@ -74,6 +74,7 @@ function tourData(): TourData {
     hotSpots: { sentences: [], items: [] },
     stops: [stop('api/server.ts', 'entry'), stop('core/order.ts'), stop('core/price.ts')],
     scenarios: [sketchScenario(sketch)],
+    treemap: [],
   };
 }
 

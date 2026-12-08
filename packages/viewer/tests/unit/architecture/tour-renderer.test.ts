@@ -6,6 +6,7 @@ import { matchStack } from '#viewer/architecture/stack-match.js';
 import {
   markChangedStops,
   sketchScenario,
+  treemapFiles,
   TOUR_SCHEMA_VERSION,
   TOUR_SECTIONS,
   type TourData,
@@ -61,15 +62,12 @@ function tourData(): TourData {
       { file: 'api/server.ts', specifier: 'express' },
     ],
   });
-  const sketch = buildStructureSketch({
-    files: [
-      { path: 'web/App.tsx', lines: 100, fanIn: 1 },
-      { path: 'api/server.ts', lines: 80, fanIn: 0, entry: true },
-      { path: 'core/order.ts', lines: 200, fanIn: 6 },
-    ],
-    layers,
-    stack,
-  });
+  const files = [
+    { path: 'web/App.tsx', lines: 100, fanIn: 1 },
+    { path: 'api/server.ts', lines: 80, fanIn: 0, entry: true },
+    { path: 'core/order.ts', lines: 200, fanIn: 6 },
+  ];
+  const sketch = buildStructureSketch({ files, layers, stack });
   return {
     schemaVersion: TOUR_SCHEMA_VERSION,
     repoName: 'shop',
@@ -86,6 +84,7 @@ function tourData(): TourData {
     },
     stops: [stop('api/server.ts', { role: 'entry', hotSpotKinds: [] }), stop('core/order.ts')],
     scenarios: [sketchScenario(sketch)],
+    treemap: treemapFiles(files, layers),
   };
 }
 
