@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GRID_COLS_MAX,
+  GRID_ROWS_MAX,
   gridLabelLines,
   gridSvg,
   lintDigest,
@@ -41,7 +43,7 @@ const lap: Extract<Diagram, { kind: 'grid' }> = {
   ],
 };
 
-const longColumns = Array.from({ length: 9 }, (_, k) => ({ title: `단계 ${k}` }));
+const longColumns = Array.from({ length: GRID_COLS_MAX + 1 }, (_, k) => ({ title: `단계 ${k}` }));
 
 describe('격자표 도식', () => {
   describe('스키마', () => {
@@ -49,7 +51,7 @@ describe('격자표 도식', () => {
       expect(parseDigest(rawWith(lap)).ok).toBe(true);
       expect(parseDigest(rawWith({ ...lap, columns: [lap.columns[0]] })).ok).toBe(false);
       expect(parseDigest(rawWith({ ...lap, columns: longColumns })).ok).toBe(false);
-      const rows = Array.from({ length: 7 }, (_, k) => ({ title: `행 ${k}` }));
+      const rows = Array.from({ length: GRID_ROWS_MAX + 1 }, (_, k) => ({ title: `행 ${k}` }));
       expect(parseDigest(rawWith({ ...lap, rows })).ok).toBe(false);
     });
 
@@ -247,6 +249,19 @@ describe('격자표 도식', () => {
         /\| 작업 폴더 \(내 노트북, git 아님\) \| {3}\| ● 시안 코드, manifest \S+ \| {3}\|/,
       );
       expect(md).toContain('| Jira | ● 티켓 |   |   |');
+    });
+
+    it('마크다운은 라벨의 |를 이스케이프하고 같은 칸의 점 둘을 쉼표로 잇는다', () => {
+      // lint를 안 거치는 경로라 같은 칸 두 번도 그대로 들어온다
+      const d = {
+        ...lap,
+        marks: [
+          { row: 2, col: 0, label: 'a|b' },
+          { row: 2, col: 0, label: '또' },
+        ],
+      };
+      const md = renderDigestMarkdown(withDiagram(d), sampleTranscript());
+      expect(md).toContain('| Jira | ● a\\|b, ● 또 |   |   |');
     });
   });
 });
