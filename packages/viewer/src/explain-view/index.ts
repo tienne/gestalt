@@ -7,11 +7,13 @@ export {
 export {
   CONTEXT_LINES,
   EXPLAIN_VIEW_CSS,
+  EXPLAIN_VIEW_HEAD,
   FULL_FILE_MAX_LINES,
+  placePassages,
   renderExplainView,
   splitLines,
-  unplacedPassages,
   visibleRanges,
   type ExplainViewAnchor,
   type ExplainViewInput,
+  type PassagePlacement,
 } from './render.js';

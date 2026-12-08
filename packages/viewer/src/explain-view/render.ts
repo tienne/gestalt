@@ -5,7 +5,7 @@ import { EXPLAIN_VIEW_JS, EXPLAIN_VIEW_JS_SHA256, type ExplainView } from './cli
 
 /**
  * 구절 하나와 코드 줄 범위의 짝. engine의 PassageAnchor와 같은 모양이지만 viewer가 engine을 부르지 않게
- * 여기서 따로 적는다. 검사는 apps 층(CLI)이 engine으로 마친 뒤 넘긴다
+ * 여기서 따로 적는다. 모양과 줄 범위는 apps 층(CLI)이 engine으로 검사하고 구절 위치는 placePassages로 본다
  */
 export interface ExplainViewAnchor {
   id: string;
@@ -19,7 +19,8 @@ export interface ExplainViewInput {
   title: string;
   /**
    * 설명본 본문. 빈 줄로 문단을 나누고 #으로 시작하는 줄은 제목, - 로 시작하는 줄은 목록으로 그린다.
-   * 문단 안의 `코드`와 **굵게**는 살리고 [글](주소)는 글만 남긴다
+   * 문단 안의 `코드`와 **굵게**는 살리고 [글](주소)는 글만 남긴다. 굵게와 링크 글 안의 `코드`도 살린다.
+   * 코드 안은 글자 그대로 둔다. 첫 줄이 제목과 같은 제목 줄이면 화면 제목으로 쓰고 본문에서 뺀다
    */
   explanation: string;
   anchors: readonly ExplainViewAnchor[];
@@ -52,7 +53,9 @@ const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 const v = (role: string) => `var(--gestalt-color-${role})`;
 
+// forced-colors 안의 Highlight, CanvasText는 토큰이 아니라 고대비 모드가 정하는 시스템 색 이름이라 그대로 쓴다
 const CSS = `
+html{scroll-padding-bottom:calc(var(--gestalt-space-8)*2)}
 body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(--gestalt-font-size-14)/1.6 var(--gestalt-font-sans)}
 .xv{max-width:1440px;margin:0 auto;padding:var(--gestalt-space-6)}
 .xv-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--gestalt-space-3);margin-bottom:var(--gestalt-space-4)}
@@ -66,6 +69,7 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 .xv-prose h2,.xv-prose h3,.xv-prose h4{margin:var(--gestalt-space-6) 0 var(--gestalt-space-2);font-weight:var(--gestalt-weight-strong)}
 .xv-prose p,.xv-prose ul{margin:0 0 var(--gestalt-space-3)}
 .xv-prose pre{margin:0 0 var(--gestalt-space-3);padding:var(--gestalt-space-3);overflow:auto;background:${v('surface-1')};border:var(--gestalt-hairline) solid ${v('line-subtle')};border-radius:var(--gestalt-radius-control);font:var(--gestalt-font-size-13)/1.5 var(--gestalt-font-mono)}
+.xv-psg,.xv-line{scroll-margin-bottom:calc(var(--gestalt-space-8)*2)}
 .xv-psg{all:unset;cursor:pointer;border-radius:var(--gestalt-radius-badge);text-decoration:underline dotted ${v('line-strong')};text-underline-offset:3px}
 .xv-psg:hover{background:var(--gestalt-tint-badge)}
 .xv-psg[aria-pressed="true"]{background:${v('highlight')};text-decoration:none;box-shadow:inset 0 -2px 0 ${v('accent-fill')}}
@@ -75,10 +79,10 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 .xv-loose h2{font-size:var(--gestalt-font-size-13);color:${v('text-secondary')};margin:0 0 var(--gestalt-space-2)}
 .xv-loose ul{list-style:none;padding:0;display:grid;gap:var(--gestalt-space-2)}
 .xv-now{position:sticky;bottom:0;z-index:1;display:flex;align-items:center;gap:var(--gestalt-space-3);margin-top:var(--gestalt-space-4);padding:var(--gestalt-space-2) var(--gestalt-space-3);background:${v('surface-1')};border:var(--gestalt-hairline) solid ${v('line-subtle')};border-radius:var(--gestalt-radius-card);font-size:var(--gestalt-font-size-13)}
-.xv-now-text{flex:1;min-width:0;margin:0;min-height:1.6em;color:${v('text-secondary')}}
+.xv-now-text{flex:1;min-width:0;margin:0;min-height:1.6em;max-height:calc(1.6em*4);overflow-y:auto;color:${v('text-secondary')}}
 .xv-now-text:empty::before{content:"구절을 누르면 짝이 되는 코드 줄이 강조돼요";color:${v('text-tertiary')}}
 .xv-now-psg{color:${v('text-primary')}}
-.xv-now-where{margin-left:var(--gestalt-space-2);font-family:var(--gestalt-font-mono)}
+.xv-now-where{margin-left:var(--gestalt-space-1);font-family:var(--gestalt-font-mono)}
 .xv-now-note{display:block}
 .xv-goto[hidden]{display:none}
 .xv-file{margin:0 0 var(--gestalt-space-4);background:${v('surface-1')};border:var(--gestalt-hairline) solid ${v('line-subtle')};border-radius:var(--gestalt-radius-card);overflow:hidden}
@@ -90,7 +94,7 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 .xv-src{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .xv-chips{display:flex;flex-wrap:wrap;gap:var(--gestalt-space-1);justify-content:flex-end;max-width:28ch;font-family:var(--gestalt-font-sans)}
 .xv-chip{all:unset;cursor:pointer;padding:0 var(--gestalt-space-2);border-radius:var(--gestalt-radius-pill);background:${v('surface-2')};border:var(--gestalt-hairline) solid ${v('line-subtle')};color:${v('text-secondary')};font-size:var(--gestalt-font-size-11);line-height:1.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28ch}
-.xv-chip[aria-pressed="true"]{border-color:${v('line-strong')};background:${v('highlight')};color:${v('text-primary')};white-space:normal;max-width:none}
+.xv-chip[aria-pressed="true"]{border-color:${v('line-strong')};background:${v('highlight')};color:${v('text-primary')}}
 .xv-gap{padding:var(--gestalt-space-1) var(--gestalt-space-3);color:${v('text-tertiary')};font-size:var(--gestalt-font-size-12)}
 @media (max-width:860px){.xv[data-view="side"] .xv-body{grid-template-columns:minmax(0,1fr)}.xv[data-view="side"] .xv-code{position:static;max-height:none}}
 @media (forced-colors:active){.xv-psg[aria-pressed="true"],.xv-chip[aria-pressed="true"]{outline:2px solid Highlight}.xv-chip{border-color:CanvasText}.xv-line[data-hl]{border-left:3px solid Highlight}}
@@ -128,7 +132,7 @@ function passageButton(a: ExplainViewAnchor, file: FileRef, innerHtml: string): 
   return `<button type="button" class="xv-psg"${anchorAttrs(a, file)} title="${esc(whereText(a, file))}">${innerHtml}</button>`;
 }
 
-type Mark = '' | 'code' | 'strong';
+type Mark = '' | 'code' | 'strong' | 'strong-code';
 
 /** 마크업을 걷어낸 글자와 글자마다의 모양. 공백은 하나로 줄이고 앞뒤는 자른다 */
 interface Inline {
@@ -141,8 +145,10 @@ const INLINE_TOKEN = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\([^)\s]*\)/g;
 function parseInline(raw: string): Inline {
   const chars: string[] = [];
   const marks: Mark[] = [];
+  // marks와 text는 UTF-16 코드 단위로 맞춘다. 찾기(indexOf)와 자르기(slice)가 코드 단위로 세기 때문이다
   const push = (s: string, m: Mark) => {
-    for (const ch of s) {
+    for (let k = 0; k < s.length; k++) {
+      const ch = s[k]!;
       if (/\s/.test(ch)) {
         if (chars.length === 0 || chars[chars.length - 1] === ' ') continue;
         chars.push(' ');
@@ -153,15 +159,20 @@ function parseInline(raw: string): Inline {
       }
     }
   };
-  let pos = 0;
-  for (const m of raw.matchAll(INLINE_TOKEN)) {
-    push(raw.slice(pos, m.index), '');
-    if (m[1] !== undefined) push(m[1], 'code');
-    else if (m[2] !== undefined) push(m[2], 'strong');
-    else push(m[3]!, '');
-    pos = m.index + m[0].length;
-  }
-  push(raw.slice(pos), '');
+  // 굵게와 링크 글 안은 한 번 더 읽는다. 굵게 안에 굵게는 INLINE_TOKEN이 잡지 않으니 깊이는 두 겹까지다
+  const walk = (s: string, strong: boolean) => {
+    const plain: Mark = strong ? 'strong' : '';
+    let pos = 0;
+    for (const m of s.matchAll(INLINE_TOKEN)) {
+      push(s.slice(pos, m.index), plain);
+      if (m[1] !== undefined) push(m[1], strong ? 'strong-code' : 'code');
+      else if (m[2] !== undefined) walk(m[2], true);
+      else walk(m[3]!, strong);
+      pos = m.index + m[0].length;
+    }
+    push(s.slice(pos), plain);
+  };
+  walk(raw, false);
   if (chars[chars.length - 1] === ' ') {
     chars.pop();
     marks.pop();
@@ -169,7 +180,7 @@ function parseInline(raw: string): Inline {
   return { text: chars.join(''), marks };
 }
 
-/** 구절과 설명본을 맞출 때 쓰는 평문. 검사(unplacedPassages)와 그리기가 같은 규칙을 쓴다 */
+/** 구절과 설명본을 맞출 때 쓰는 평문. 검사(placePassages)와 그리기가 같은 규칙을 쓴다 */
 const plainText = (raw: string) => parseInline(raw).text;
 
 /** [from, to) 구간을 모양이 같은 글자끼리 묶어 그린다 */
@@ -181,30 +192,38 @@ function marked(src: Inline, from: number, to: number): string {
     let j = i + 1;
     while (j < to && src.marks[j] === m) j++;
     const body = esc(src.text.slice(i, j));
-    out += m === '' ? body : `<${m}>${body}</${m}>`;
+    out +=
+      m === ''
+        ? body
+        : m === 'strong-code'
+          ? `<strong><code>${body}</code></strong>`
+          : `<${m}>${body}</${m}>`;
     i = j;
   }
   return out;
 }
 
-interface Match {
+interface PassageLike {
+  id: string;
+  passage: string;
+}
+
+interface Match<T extends PassageLike> {
   at: number;
   len: number;
-  anchor: ExplainViewAnchor;
+  anchor: T;
 }
 
 /**
- * 한 덩어리 글에서 짝 구절을 찾아 버튼으로 감싼다. 같은 구절은 처음 나온 자리에만 감싸고
- * 앞 구절과 겹치는 구절은 건너뛴다(목록 밖 구절로 따로 보인다)
+ * 한 덩어리 글에서 놓을 짝 구절을 고른다. 같은 구절은 처음 나온 자리에만 놓고
+ * 앞 구절과 겹치는 구절은 건너뛴다. 그리기와 placePassages가 이 함수 하나를 쓴다
  */
-function inline(
-  raw: string,
-  anchors: readonly ExplainViewAnchor[],
+function placeIn<T extends PassageLike>(
+  src: Inline,
+  anchors: readonly T[],
   used: Set<string>,
-  files: Map<string, FileRef>,
-): string {
-  const src = parseInline(raw);
-  const found: Match[] = [];
+): Match<T>[] {
+  const found: Match<T>[] = [];
   for (const a of anchors) {
     if (used.has(a.id)) continue;
     const needle = plainText(a.passage);
@@ -212,13 +231,30 @@ function inline(
     if (at >= 0) found.push({ at, len: needle.length, anchor: a });
   }
   found.sort((x, y) => x.at - y.at || y.len - x.len);
-  let out = '';
+  const placed: Match<T>[] = [];
   let pos = 0;
   for (const m of found) {
     if (m.at < pos) continue;
+    placed.push(m);
+    used.add(m.anchor.id);
+    pos = m.at + m.len;
+  }
+  return placed;
+}
+
+/** 한 덩어리 글을 그리고 놓은 구절을 버튼으로 감싼다 */
+function inline(
+  raw: string,
+  anchors: readonly ExplainViewAnchor[],
+  used: Set<string>,
+  files: Map<string, FileRef>,
+): string {
+  const src = parseInline(raw);
+  let out = '';
+  let pos = 0;
+  for (const m of placeIn(src, anchors, used)) {
     out += marked(src, pos, m.at);
     out += passageButton(m.anchor, files.get(m.anchor.file)!, marked(src, m.at, m.at + m.len));
-    used.add(m.anchor.id);
     pos = m.at + m.len;
   }
   return out + marked(src, pos, src.text.length);
@@ -230,7 +266,7 @@ type Block =
   | { kind: 'ul'; items: string[] }
   | { kind: 'pre'; text: string };
 
-/** 설명본을 제목, 문단, 목록, 코드 블록으로 나눈다. 그리기와 unplacedPassages가 이 함수 하나를 쓴다 */
+/** 설명본을 제목, 문단, 목록, 코드 블록으로 나눈다. 그리기와 placePassages가 이 함수 하나를 쓴다 */
 function splitBlocks(explanation: string, title: string): Block[] {
   const out: Block[] = [];
   const lines = explanation.replace(/\r\n?/g, '\n').split('\n');
@@ -292,24 +328,39 @@ function splitBlocks(explanation: string, title: string): Block[] {
   return out;
 }
 
-/**
- * 설명본의 어느 문단, 목록 항목, 제목 안에서도 찾지 못하는 구절의 id. 코드 블록 안은 찾지 않는다.
- * 두 문단에 걸친 구절은 설명본 전체에서는 찾아져도 여기 걸린다. CLI가 HTML을 쓰기 전에 부른다
- */
-export function unplacedPassages(
+/** 구절을 찾는 글 덩어리. 그리는 순서(제목, 문단, 목록 항목)와 같고 코드 블록은 뺀다 */
+const proseTexts = (blocks: readonly Block[]): string[] =>
+  blocks.flatMap((b) => (b.kind === 'pre' ? [] : b.kind === 'ul' ? b.items : [b.text]));
+
+/** 그릴 때 본문에 못 놓는 구절의 id. CLI가 HTML을 쓰기 전에 불러 막는다 */
+export interface PassagePlacement {
+  /** 어느 문단, 목록 항목, 제목 안에서도 찾지 못한 구절. 두 문단에 걸친 구절과 코드 블록 안 구절도 여기 든다 */
+  missing: string[];
+  /** 찾았지만 찾은 자리마다 앞 구절과 겹쳐 못 놓은 구절 */
+  overlapped: string[];
+}
+
+/** 그리기(proseHtml)와 같은 순서와 규칙으로 구절을 놓아 보고 못 놓은 구절을 이유별로 돌려준다 */
+export function placePassages(
   explanation: string,
   title: string,
-  anchors: readonly ExplainViewAnchor[],
-): string[] {
-  const texts = splitBlocks(explanation, title).flatMap((b) =>
-    b.kind === 'pre' ? [] : b.kind === 'ul' ? b.items.map(plainText) : [plainText(b.text)],
-  );
-  return anchors
-    .filter((a) => {
+  anchors: readonly PassageLike[],
+): PassagePlacement {
+  const used = new Set<string>();
+  const seen = new Set<string>();
+  for (const raw of proseTexts(splitBlocks(explanation, title))) {
+    const src = parseInline(raw);
+    for (const a of anchors) {
       const needle = plainText(a.passage);
-      return needle === '' || !texts.some((t) => t.includes(needle));
-    })
-    .map((a) => a.id);
+      if (needle !== '' && src.text.includes(needle)) seen.add(a.id);
+    }
+    placeIn(src, anchors, used);
+  }
+  const left = anchors.filter((a) => !used.has(a.id));
+  return {
+    missing: left.filter((a) => !seen.has(a.id)).map((a) => a.id),
+    overlapped: left.filter((a) => seen.has(a.id)).map((a) => a.id),
+  };
 }
 
 function proseHtml(
@@ -326,7 +377,7 @@ function proseHtml(
     return `<ul>${b.items.map((it) => `<li>${inline(it, anchors, used, files)}</li>`).join('')}</ul>`;
   });
 
-  // 앞 구절과 겹쳐 건너뛴 구절만 여기 남는다. 블록 안에서 못 찾는 구절은 CLI가 unplacedPassages로 미리 막는다
+  // CLI는 placePassages로 못 놓는 구절을 미리 막으므로 CLI를 거치면 비어 있다. renderExplainView를 바로 부를 때만 남는다
   const loose = anchors.filter((a) => !used.has(a.id));
   if (loose.length > 0) {
     out.push(
@@ -397,6 +448,10 @@ function fileHtml(file: FileRef, content: string, anchors: readonly ExplainViewA
   return `<section class="xv-file" data-file="${file.key}"><h2>${esc(file.path)}</h2><div class="xv-lines">${rows.join('')}</div></section>`;
 }
 
+/** 이 뷰어가 쓴 HTML의 첫머리. CLI가 --out 자리의 기존 파일을 덮어써도 되는지 이 글자로 가린다 */
+export const EXPLAIN_VIEW_HEAD =
+  '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="generator" content="gestalt-explain-view">';
+
 /** 산문과 코드 나란히 보기 HTML 한 장. 서버 없이 파일로 열린다 */
 export function renderExplainView(input: ExplainViewInput): string {
   const view = input.view ?? 'side';
@@ -404,7 +459,7 @@ export function renderExplainView(input: ExplainViewInput): string {
   for (const a of input.anchors) {
     if (!files.has(a.file)) files.set(a.file, { key: `f${files.size}`, path: a.file });
   }
-  const missing = [...files.keys()].filter((f) => input.files[f] === undefined);
+  const missing = [...files.keys()].filter((f) => !Object.hasOwn(input.files, f));
   if (missing.length > 0)
     throw new Error(`짝이 가리키는 파일 내용이 없어요: ${missing.join(', ')}`);
 
@@ -427,7 +482,7 @@ export function renderExplainView(input: ExplainViewInput): string {
     .join('');
 
   return (
-    '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
+    EXPLAIN_VIEW_HEAD +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer">` +
     `<title>${esc(input.title)}</title><style>${EXPLAIN_VIEW_CSS}</style></head><body>` +
@@ -435,7 +490,7 @@ export function renderExplainView(input: ExplainViewInput): string {
     `<header class="xv-head"><h1>${esc(input.title)}</h1>${toggles}</header>` +
     `<div class="xv-body"><article class="xv-prose">${proseHtml(input.explanation, input.title, input.anchors, files)}</article>` +
     `<aside class="xv-code" aria-label="코드" data-xv-code>${code}</aside></div>` +
-    `<div class="xv-now" data-xv-now><p class="xv-now-text" data-xv-now-text aria-live="polite"></p>` +
+    `<div class="xv-now" data-xv-now><p class="xv-now-text" data-xv-now-text aria-live="polite" tabindex="0"></p>` +
     `<button type="button" data-scope="button" data-part="root" class="xv-goto" data-xv-goto hidden>코드 보기</button></div>` +
     `</div><script>${EXPLAIN_VIEW_JS}</script></body></html>`
   );

@@ -13,9 +13,9 @@ import { openInBrowser } from '#viewer/digest/server.js';
 import {
   EXPLAIN_VIEWS,
   type ExplainView,
+  placePassages,
   renderExplainView,
   splitLines,
-  unplacedPassages,
 } from '#viewer/explain-view/index.js';
 
 /**
@@ -105,6 +105,23 @@ function parseView(view: string | undefined): ExplainView | undefined {
   throw new Error(`--view는 ${EXPLAIN_VIEWS.join(', ')} 중 하나예요: ${view}`);
 }
 
+/**
+ * engine 검사가 실패했을 때 구절 위치만이라도 보려고 id와 passage가 문자열인 항목을 원래 순서대로 고른다.
+ * 번호가 engine 오류의 n번째 짝과 맞게 고르지 못한 항목은 빈 자리로 남겨 두지 않고 뺀다
+ */
+function passageItems(raw: unknown): Array<{ id: string; passage: string }> {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { anchors?: unknown }).anchors)
+      ? (raw as { anchors: unknown[] }).anchors
+      : [];
+  return list.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const { id, passage } = item as { id?: unknown; passage?: unknown };
+    return typeof id === 'string' && typeof passage === 'string' ? [{ id, passage }] : [];
+  });
+}
+
 /** 검사와 렌더, 파일 쓰기까지. 실패하면 이유를 모아 던진다 */
 export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
   const view = parseView(opts.view);
@@ -143,17 +160,21 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
   const checked = validatePassageAnchors(raw, { lineCounts });
   const errors = checked.ok ? [] : [...checked.errors];
   const title = opts.title ?? titleOf(explanation, explainPath);
-  if (checked.ok) {
-    // 구절 위치는 viewer가 그릴 때와 같은 블록 규칙으로 본다. engine이 설명본 전체에서 찾으면 두 문단에 걸친 구절이 통과해 버린다
-    const unplaced = new Set(unplacedPassages(explanation, title, checked.anchors));
-    checked.anchors.forEach((a, i) => {
-      if (unplaced.has(a.id)) {
-        errors.push(
-          `${i + 1}번째 짝(${a.id})의 passage: 설명본에 없는 구절이에요. 문단, 목록 항목, 제목 하나 안에 있어야 하고 코드 블록 안은 안 돼요`,
-        );
-      }
-    });
-  }
+  // 구절 위치는 viewer가 그릴 때와 같은 규칙으로 본다. engine 검사가 실패해도 고칠 것을 한 번에 보이려고 돌린다
+  const passages = checked.ok ? checked.anchors : passageItems(raw);
+  const placed = placePassages(explanation, title, passages);
+  const missing = new Set(placed.missing);
+  const overlapped = new Set(placed.overlapped);
+  passages.forEach((a, i) => {
+    const label = `${i + 1}번째 짝(${a.id})의 passage`;
+    if (missing.has(a.id)) {
+      errors.push(
+        `${label}: 설명본에 없는 구절이에요. 문단, 목록 항목, 제목 하나 안에 있어야 하고 코드 블록 안은 안 돼요`,
+      );
+    } else if (overlapped.has(a.id)) {
+      errors.push(`${label}: 앞 구절과 겹쳐요. 겹치지 않게 줄이거나 나눠요`);
+    }
+  });
   if (errors.length > 0 || skipped.length > 0) {
     const lines = errors.map((e) => `- ${e}`);
     if (skipped.length > 0) lines.push('읽지 않은 파일', ...skipped.map((e) => `- ${e}`));

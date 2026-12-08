@@ -85,7 +85,7 @@ describe('buildExplainView', () => {
 
   it('백틱으로 적은 구절도 설명본의 코드 표기와 맞춘다', () => {
     const r = repo();
-    writeFileSync(r.explain, '# 상수 설명\n\n`a`와 `b`를 만든다.\n');
+    writeFileSync(r.explain, '# 상수 설명\n\n`a`와 `b`를 만든다.\n\n다시 `b`를 만든다.\n');
     const out = buildExplainView({
       explain: r.explain,
       root: r.root,
@@ -126,6 +126,35 @@ describe('buildExplainView', () => {
         }),
       ).toThrow(/비밀이 들었을 수 있는 파일이라 읽지 않았어요/);
     }
+  });
+
+  it('앞 구절과 겹치는 구절을 막고 engine 검사가 실패해도 구절 위치를 함께 알린다', () => {
+    const r = repo();
+    expect(() =>
+      buildExplainView({
+        explain: r.explain,
+        root: r.root,
+        anchors: r.anchors([
+          { id: 'outer', passage: 'a와 b를 만든다', file: 'src/a.ts', lines: { start: 1, end: 2 } },
+          { id: 'inner', passage: 'b를 만든다', file: 'src/a.ts', lines: { start: 2, end: 2 } },
+        ]),
+      }),
+    ).toThrow(/2번째 짝\(inner\)의 passage: 앞 구절과 겹쳐요/);
+
+    let message = '';
+    try {
+      buildExplainView({
+        explain: r.explain,
+        root: r.root,
+        anchors: r.anchors([
+          { id: 'x', passage: '없는 말', file: 'src/a.ts', lines: { start: 1, end: 9 } },
+        ]),
+      });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/파일 끝|줄/);
+    expect(message).toMatch(/1번째 짝\(x\)의 passage: 설명본에 없는 구절이에요/);
   });
 
   it('1MB를 넘는 파일은 읽지 않는다', () => {

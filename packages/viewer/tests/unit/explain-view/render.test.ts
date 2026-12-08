@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   CONTEXT_LINES,
   EXPLAIN_VIEW_CSS,
+  EXPLAIN_VIEW_HEAD,
   EXPLAIN_VIEW_JS_SHA256,
   FULL_FILE_MAX_LINES,
+  placePassages,
   renderExplainView,
   splitLines,
-  unplacedPassages,
   visibleRanges,
 } from '#viewer/explain-view/index.js';
 import { INPUT } from './fixtures.js';
@@ -72,6 +73,27 @@ describe('renderExplainView', () => {
     expect(() => renderExplainView({ ...INPUT, files: {} })).toThrow(/src\/user\.ts/);
   });
 
+  it('Object 기본 속성 이름의 파일을 내용이 있는 것으로 치지 않는다', () => {
+    const anchors = [{ ...INPUT.anchors[0]!, file: 'constructor' }];
+    expect(() => renderExplainView({ ...INPUT, anchors, files: {} })).toThrow(/constructor/);
+  });
+
+  it('생성기 표시가 든 머리로 시작한다', () => {
+    expect(html.startsWith(EXPLAIN_VIEW_HEAD)).toBe(true);
+    expect(EXPLAIN_VIEW_HEAD).toContain('<meta name="generator" content="gestalt-explain-view">');
+  });
+
+  it('아래 바가 가리지 않게 스크롤 여백을 두고 바 문장은 높이를 묶어 굴린다', () => {
+    expect(EXPLAIN_VIEW_CSS).toContain(
+      'html{scroll-padding-bottom:calc(var(--gestalt-space-8)*2)}',
+    );
+    expect(EXPLAIN_VIEW_CSS).toContain(
+      '.xv-psg,.xv-line{scroll-margin-bottom:calc(var(--gestalt-space-8)*2)}',
+    );
+    expect(EXPLAIN_VIEW_CSS).toMatch(/\.xv-now-text\{[^}]*max-height:[^}]*overflow-y:auto/);
+    expect(html).toMatch(/<p class="xv-now-text"[^>]*tabindex="0"/);
+  });
+
   it('설명본과 코드의 태그를 이스케이프한다', () => {
     const out = renderExplainView({
       ...INPUT,
@@ -92,10 +114,11 @@ describe('renderExplainView', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
   });
 
-  it('눌린 칩은 강조색 대신 테두리와 배경으로 구분하고 메모를 펼친다', () => {
+  it('눌린 칩은 강조색 대신 테두리와 배경으로 구분하고 말줄임은 그대로 둔다', () => {
     const rule = /\.xv-chip\[aria-pressed="true"\]\{([^}]*)\}/.exec(EXPLAIN_VIEW_CSS)![1]!;
     expect(rule).not.toContain('accent-fill');
-    expect(rule).toContain('white-space:normal');
+    expect(rule).not.toContain('white-space');
+    expect(rule).not.toContain('max-width');
     expect(EXPLAIN_VIEW_CSS).toContain('@media (forced-colors:active)');
   });
 
@@ -125,9 +148,31 @@ describe('renderExplainView', () => {
     expect(out).not.toContain('example.com');
     expect(out).not.toContain('`');
   });
+
+  it('굵게와 링크 글 안의 코드도 살린다', () => {
+    const out = renderExplainView({
+      ...INPUT,
+      explanation:
+        '**`getUser()`가 먼저** 캐시를 본다. [`cache.get`](https://example.com)으로 찾는다',
+      anchors: [{ ...INPUT.anchors[0]!, passage: '캐시를 본다' }],
+    });
+    expect(out).toContain('<strong><code>getUser()</code></strong><strong>가 먼저</strong>');
+    expect(out).toContain('<code>cache.get</code>으로 찾는다');
+    expect(out).not.toContain('`');
+  });
+
+  it('BMP 밖 글자(이모지)가 앞에 와도 구절과 모양 경계가 어긋나지 않는다', () => {
+    const out = renderExplainView({
+      ...INPUT,
+      explanation: '🚀 `fast` 경로는 먼저 캐시를 본다',
+      anchors: [{ ...INPUT.anchors[0]!, passage: '먼저 캐시를 본다' }],
+    });
+    expect(out).toContain('🚀 <code>fast</code> 경로는 <button');
+    expect(out).toMatch(/data-anchor="cache"[^>]*>먼저 캐시를 본다<\/button>/);
+  });
 });
 
-describe('unplacedPassages', () => {
+describe('placePassages', () => {
   const a = (id: string, passage: string) => ({
     id,
     passage,
@@ -136,32 +181,58 @@ describe('unplacedPassages', () => {
   });
 
   it('문단, 목록 항목, 제목 하나 안에 있는 구절은 통과시킨다', () => {
-    expect(unplacedPassages(INPUT.explanation, INPUT.title, INPUT.anchors)).toEqual([]);
-    expect(unplacedPassages('# 큰 제목\n\n본문', '다른 제목', [a('h', '큰 제목')])).toEqual([]);
+    const none = { missing: [], overlapped: [] };
+    expect(placePassages(INPUT.explanation, INPUT.title, INPUT.anchors)).toEqual(none);
+    expect(placePassages('# 큰 제목\n\n본문', '다른 제목', [a('h', '큰 제목')])).toEqual(none);
   });
 
   it('두 문단에 걸친 구절과 코드 블록 안 구절을 돌려준다', () => {
     const text = '첫 문단 끝\n\n둘째 문단 시작\n\n```\n코드 안 구절\n```';
     expect(
-      unplacedPassages(text, '제목', [
+      placePassages(text, '제목', [
         a('span', '첫 문단 끝 둘째 문단'),
         a('fence', '코드 안 구절'),
         a('ok', '둘째 문단'),
-      ]),
+      ]).missing,
     ).toEqual(['span', 'fence']);
   });
 
   it('화면 제목과 같아 본문에서 빠진 첫 제목 안 구절도 돌려준다', () => {
     expect(
-      unplacedPassages('# 사용자 조회\n\n본문', '사용자 조회', [a('t', '사용자 조회')]),
+      placePassages('# 사용자 조회\n\n본문', '사용자 조회', [a('t', '사용자 조회')]).missing,
     ).toEqual(['t']);
   });
 
   it('백틱을 쓰든 안 쓰든 같은 구절로 맞춘다', () => {
     const text = '`cache.get`으로 먼저 본다';
+    expect(placePassages(text, '제목', [a('x', 'cache.get으로'), a('z', '먼저 본다')])).toEqual({
+      missing: [],
+      overlapped: [],
+    });
+    expect(placePassages(text, '제목', [a('y', '`cache.get`으로')]).missing).toEqual([]);
+  });
+
+  it('찾았지만 앞 구절과 겹쳐 못 놓는 구절은 따로 돌려준다', () => {
+    const text = '요청이 오면 먼저 캐시를 본다';
     expect(
-      unplacedPassages(text, '제목', [a('x', 'cache.get으로'), a('y', '`cache.get`으로')]),
-    ).toEqual([]);
+      placePassages(text, '제목', [a('wide', '먼저 캐시를'), a('inner', '캐시를 본다')]),
+    ).toEqual({ missing: [], overlapped: ['inner'] });
+  });
+
+  it('앞 문단에서 겹친 구절도 뒤 문단에 따로 있으면 놓는다', () => {
+    const text = '먼저 캐시를 본다\n\n캐시를 본다';
+    expect(
+      placePassages(text, '제목', [a('wide', '먼저 캐시를'), a('inner', '캐시를 본다')]),
+    ).toEqual({ missing: [], overlapped: [] });
+  });
+
+  it('BMP 밖 글자가 섞여도 구절을 찾는다', () => {
+    expect(
+      placePassages('🚀 `fast` 경로는 먼저 캐시를 본다', '제목', [a('e', 'fast 경로는')]),
+    ).toEqual({
+      missing: [],
+      overlapped: [],
+    });
   });
 });
 
