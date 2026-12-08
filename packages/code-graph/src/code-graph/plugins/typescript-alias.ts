@@ -400,7 +400,8 @@ function toPathsConfig(
  * 순환이나 제한에 걸려 덜 모은 결과는 어디서 읽기 시작했느냐에 따라 달라지므로 layerCache에 넣지 않는다.
  * 조회 안에서 다시 쓸 때는 같거나 얕은 깊이에서 만든 결과만 쓴다. 더 깊은 데서 만든 결과는 깊이 제한에 잘렸을 수 있다.
  * 순환 때문에 덜 모은 결과는 다른 경로에서도 다시 쓴다. extends 순환은 TS에서도 TS18000 오류다.
- * tsc도 설정마다 처음 계산한 결과를 다시 써서(extendedConfigCache) 조회 한 번 안에서 순환이 낀 설정의 결과는 읽은 순서를 따른다.
+ * tsc도 설정마다 처음 계산한 결과를 extendedConfigCache에 두고 다시 쓴다. 그래서 tsc는 캐시를 같이 쓰는 동안 순환이 낀 설정의 결과가 어느 설정을 먼저 읽었느냐에 따라 달라진다.
+ * 여기서는 조회 한 번 안에서만 그렇다. 조회가 바뀌면 덜 모은 결과를 처음부터 다시 모은다.
  */
 function loadTsconfig(configPath: string, depth = 0, stack = new Set<string>()): LoadedLayer {
   const cached = layerCache.get(configPath);
