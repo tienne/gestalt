@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Window } from 'happy-dom';
 import { EXPLAIN_VIEW_JS, renderExplainView } from '#viewer/explain-view/index.js';
 import { INPUT } from './fixtures.js';
@@ -8,9 +8,11 @@ afterEach(async () => {
   await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
-function open(hash = '') {
+function open(hash = '', width = 1280) {
   const window = new Window({
     url: `http://127.0.0.1/view.html${hash}`,
+    width,
+    height: 800,
     settings: {
       enableJavaScriptEvaluation: true,
       suppressInsecureJavaScriptEnvironmentWarning: true,
@@ -33,7 +35,14 @@ function open(hash = '') {
     [...doc.querySelectorAll<HTMLElement>('[data-anchor][aria-pressed="true"]')].map(
       (el) => `${el.className}:${el.getAttribute('data-anchor')}`,
     );
-  return { window, doc, root, passage, chip, view, lit, pressed };
+  const line = (n: number) => doc.querySelector<HTMLElement>(`[data-line="${n}"]`)!;
+  const now = () =>
+    [...doc.querySelectorAll<HTMLElement>('[data-xv-now-text] span')].map((el) => [
+      el.className,
+      el.textContent,
+    ]);
+  const goto = () => doc.querySelector<HTMLElement>('[data-xv-goto]')!;
+  return { window, doc, root, passage, chip, view, lit, pressed, line, now, goto };
 }
 
 describe('나란히 보기 화면 스크립트', () => {
@@ -44,11 +53,16 @@ describe('나란히 보기 화면 스크립트', () => {
     expect(t.lit()).toEqual([2, 3]);
     expect(t.root.getAttribute('data-selected')).toBe('cache');
     expect(t.pressed()).toEqual(['xv-psg:cache', 'xv-chip:cache']);
-    expect(t.doc.querySelector('[data-xv-now]')!.textContent).toBe('먼저 캐시를 본다');
+    expect(t.now()).toEqual([
+      ['xv-now-psg', '먼저 캐시를 본다'],
+      ['xv-now-where', 'src/user.ts 2–3줄'],
+      ['xv-now-note', '캐시 키는 사용자 id'],
+    ]);
 
     t.passage('db').click();
     expect(t.lit()).toEqual([4]);
     expect(t.pressed()).toEqual(['xv-psg:db']);
+    expect(t.now().map((x) => x[0])).toEqual(['xv-now-psg', 'xv-now-where']);
   });
 
   it('메모 칩을 누르면 그 짝을 고른다', () => {
@@ -89,5 +103,52 @@ describe('나란히 보기 화면 스크립트', () => {
     const t = open('#v=nope&a=missing');
     expect(t.root.getAttribute('data-view')).toBe('side');
     expect(t.lit()).toEqual([]);
+  });
+
+  it('코드만 보기에서는 첫 강조 줄로 페이지를 굴린다', () => {
+    const t = open('#v=code');
+    const spy = vi.fn();
+    t.line(2).scrollIntoView = spy;
+    t.passage('cache').click();
+    expect(spy).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(t.goto().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('두 열 나란히 보기에서는 코드 칸 안쪽만 굴린다', () => {
+    const t = open();
+    const pane = t.doc.querySelector<HTMLElement>('[data-xv-code]')!;
+    const spy = vi.fn();
+    t.line(2).scrollIntoView = spy;
+    pane.getBoundingClientRect = () => ({ top: 0, bottom: 100 }) as DOMRect;
+    t.line(2).getBoundingClientRect = () => ({ top: 300, bottom: 320 }) as DOMRect;
+    pane.scrollTop = 0;
+    t.passage('cache').click();
+    expect(spy).not.toHaveBeenCalled();
+    expect(pane.scrollTop).toBeGreaterThan(0);
+    expect(t.goto().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('쉬운 말 먼저와 한 열 나란히 보기에서는 굴리지 않고 코드 보기 버튼을 띄운다', () => {
+    for (const [hash, width] of [
+      ['#v=plain', 1280],
+      ['', 600],
+    ] as const) {
+      const t = open(hash, width);
+      const spy = vi.fn();
+      t.line(2).scrollIntoView = spy;
+      t.passage('cache').click();
+      expect(spy).not.toHaveBeenCalled();
+      expect(t.goto().hasAttribute('hidden')).toBe(false);
+      t.goto().click();
+      expect(spy).toHaveBeenCalledWith({ block: 'center' });
+    }
+  });
+
+  it('코드만 보기로 바꾸면 코드 보기 버튼을 숨긴다', () => {
+    const t = open('#v=plain');
+    t.passage('cache').click();
+    expect(t.goto().hasAttribute('hidden')).toBe(false);
+    t.view('code');
+    expect(t.goto().hasAttribute('hidden')).toBe(true);
   });
 });

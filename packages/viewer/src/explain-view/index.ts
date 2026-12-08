@@ -9,6 +9,8 @@ export {
   EXPLAIN_VIEW_CSS,
   FULL_FILE_MAX_LINES,
   renderExplainView,
+  splitLines,
+  unplacedPassages,
   visibleRanges,
   type ExplainViewAnchor,
   type ExplainViewInput,

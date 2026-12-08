@@ -5,16 +5,24 @@ export const EXPLAIN_VIEWS = ['code', 'side', 'plain'] as const;
 export type ExplainView = (typeof EXPLAIN_VIEWS)[number];
 
 /**
- * 나란히 보기 화면 스크립트. 고른 구절과 보기는 뿌리 요소의 data 속성(data-selected, data-view)에만 둔다.
+ * 나란히 보기 화면 스크립트. 고른 구절과 보기는 화면 최상위 요소의 data 속성(data-selected, data-view)에만 둔다.
  * 보기를 바꿀 때 마크업을 다시 그리지 않으므로 고른 구절과 줄 강조가 그대로 남는다.
  * 구절과 칩은 data-anchor, data-file, data-start, data-end로 코드 줄을 가리키고 스크립트는 클래스를 읽지 않는다.
- * 주소의 해시(#a=구절&v=보기)에 상태를 적어 새로 고쳐도 같은 자리로 돌아온다
+ * 주소의 해시(#a=구절&v=보기)에 상태를 적어 새로 고쳐도 같은 자리로 돌아온다.
+ * 두 열 나란히 보기에서는 코드 칸 안쪽만 굴리고 코드만 보기에서는 페이지를 굴린다. 쉬운 말 먼저와 한 열 나란히 보기에서는
+ * 읽던 자리를 지키려고 굴리지 않고 아래 바의 코드 보기 버튼을 눌렀을 때만 첫 강조 줄로 간다
  */
 export const EXPLAIN_VIEW_JS = `(function(){
 var root=document.querySelector('[data-xv-root]');if(!root)return;
 var VIEWS=${JSON.stringify(EXPLAIN_VIEWS)};
 function each(sel,fn){var l=root.querySelectorAll(sel);for(var i=0;i<l.length;i++)fn(l[i]);}
 function source(id){var l=root.querySelectorAll('[data-anchor][data-start]');for(var i=0;i<l.length;i++){if(l[i].getAttribute('data-anchor')===id)return l[i];}return null;}
+function twoCol(){return root.getAttribute('data-view')==='side'&&!!window.matchMedia&&window.matchMedia('(min-width:861px)').matches;}
+function syncGoto(){var g=root.querySelector('[data-xv-goto]');if(!g)return;if(root.getAttribute('data-selected')&&root.getAttribute('data-view')!=='code'&&!twoCol())g.removeAttribute('hidden');else g.setAttribute('hidden','');}
+function reveal(el){if(root.getAttribute('data-view')==='code'){if(el.scrollIntoView)el.scrollIntoView({block:'nearest'});return;}
+if(!twoCol())return;var pane=root.querySelector('[data-xv-code]');if(!pane)return;var pr=pane.getBoundingClientRect(),r=el.getBoundingClientRect();
+if(r.top<pr.top||r.bottom>pr.bottom)pane.scrollTop+=r.top-pr.top-pane.clientHeight/4;}
+function put(box,cls,text){if(!text)return;var s=document.createElement('span');s.className=cls;s.textContent=text;box.appendChild(s);}
 function save(){var a=root.getAttribute('data-selected'),v=root.getAttribute('data-view');var h='v='+encodeURIComponent(v||'')+(a?'&a='+encodeURIComponent(a):'');try{history.replaceState(null,'','#'+h);}catch(e){}}
 function select(id,quiet){
 var src=source(id);if(!src)return false;
@@ -23,17 +31,18 @@ root.setAttribute('data-selected',id);
 each('[data-anchor]',function(el){el.setAttribute('aria-pressed',el.getAttribute('data-anchor')===id?'true':'false');});
 var first=null;
 each('[data-line]',function(el){var n=+el.getAttribute('data-line');if(el.getAttribute('data-file')===file&&n>=s&&n<=e){el.setAttribute('data-hl','');if(!first)first=el;}else el.removeAttribute('data-hl');});
-var now=root.querySelector('[data-xv-now]');if(now)now.textContent=src.getAttribute('data-passage')||'';
-if(first&&!quiet&&first.scrollIntoView)first.scrollIntoView({block:'nearest'});
-save();return true;}
+var now=root.querySelector('[data-xv-now-text]');if(now){now.textContent='';put(now,'xv-now-psg',src.getAttribute('data-passage'));put(now,'xv-now-where',src.getAttribute('data-where'));put(now,'xv-now-note',src.getAttribute('data-note'));}
+if(first&&!quiet)reveal(first);
+syncGoto();save();return true;}
 function setView(v){
 if(VIEWS.indexOf(v)<0)return false;
 root.setAttribute('data-view',v);
 each('[data-view-set]',function(b){var on=b.getAttribute('data-view-set')===v;b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('data-state',on?'on':'off');});
-save();return true;}
+syncGoto();save();return true;}
 root.addEventListener('click',function(ev){
-var t=ev.target&&ev.target.closest?ev.target.closest('[data-anchor],[data-view-set]'):null;if(!t||!root.contains(t))return;
-if(t.hasAttribute('data-view-set'))setView(t.getAttribute('data-view-set'));else select(t.getAttribute('data-anchor'));});
+var t=ev.target&&ev.target.closest?ev.target.closest('[data-anchor],[data-view-set],[data-xv-goto]'):null;if(!t||!root.contains(t))return;
+if(t.hasAttribute('data-xv-goto')){var f=root.querySelector('[data-line][data-hl]');if(f&&f.scrollIntoView)f.scrollIntoView({block:'center'});}
+else if(t.hasAttribute('data-view-set'))setView(t.getAttribute('data-view-set'));else select(t.getAttribute('data-anchor'));});
 var p={};(location.hash||'').replace(/^#/,'').split('&').forEach(function(kv){var i=kv.indexOf('=');if(i>0){try{p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));}catch(e){}}});
 if(p.v)setView(p.v);
 var start=p.a||root.getAttribute('data-selected');if(start)select(start,true);

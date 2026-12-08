@@ -5,6 +5,8 @@ import {
   EXPLAIN_VIEW_JS_SHA256,
   FULL_FILE_MAX_LINES,
   renderExplainView,
+  splitLines,
+  unplacedPassages,
   visibleRanges,
 } from '#viewer/explain-view/index.js';
 import { INPUT } from './fixtures.js';
@@ -88,6 +90,86 @@ describe('renderExplainView', () => {
       '',
     );
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+  });
+
+  it('눌린 칩은 강조색 대신 테두리와 배경으로 구분하고 메모를 펼친다', () => {
+    const rule = /\.xv-chip\[aria-pressed="true"\]\{([^}]*)\}/.exec(EXPLAIN_VIEW_CSS)![1]!;
+    expect(rule).not.toContain('accent-fill');
+    expect(rule).toContain('white-space:normal');
+    expect(EXPLAIN_VIEW_CSS).toContain('@media (forced-colors:active)');
+  });
+
+  it('구절과 칩에 위치와 메모를 data 속성으로 단다', () => {
+    expect(html).toMatch(
+      /class="xv-psg" data-anchor="cache"[^>]*data-where="src\/user\.ts 2–3줄" data-note="캐시 키는 사용자 id"/,
+    );
+    expect(html).toMatch(
+      /class="xv-psg" data-anchor="db"[^>]*data-where="src\/user\.ts 4줄" aria-pressed/,
+    );
+    expect(html).toContain('data-xv-code');
+    expect(html).toMatch(/<button[^>]*data-xv-goto hidden>코드 보기<\/button>/);
+  });
+
+  it('문단 안의 코드와 굵게는 살리고 링크는 글만 남기며 구절은 마크업을 걷어낸 글로 맞춘다', () => {
+    const out = renderExplainView({
+      ...INPUT,
+      explanation:
+        '`getUser()`는 **먼저 캐시를** 본다. 자세한 건 [문서](https://example.com)를 보세요',
+      anchors: [{ ...INPUT.anchors[0]!, passage: '`getUser()`는 먼저 캐시를' }],
+    });
+    expect(out).toMatch(
+      /<button[^>]*data-anchor="cache"[^>]*><code>getUser\(\)<\/code>는 <strong>먼저 캐시를<\/strong><\/button> 본다/,
+    );
+    expect(out).toContain('data-passage="getUser()는 먼저 캐시를"');
+    expect(out).toContain('자세한 건 문서를 보세요');
+    expect(out).not.toContain('example.com');
+    expect(out).not.toContain('`');
+  });
+});
+
+describe('unplacedPassages', () => {
+  const a = (id: string, passage: string) => ({
+    id,
+    passage,
+    file: 'src/user.ts',
+    lines: { start: 1, end: 1 },
+  });
+
+  it('문단, 목록 항목, 제목 하나 안에 있는 구절은 통과시킨다', () => {
+    expect(unplacedPassages(INPUT.explanation, INPUT.title, INPUT.anchors)).toEqual([]);
+    expect(unplacedPassages('# 큰 제목\n\n본문', '다른 제목', [a('h', '큰 제목')])).toEqual([]);
+  });
+
+  it('두 문단에 걸친 구절과 코드 블록 안 구절을 돌려준다', () => {
+    const text = '첫 문단 끝\n\n둘째 문단 시작\n\n```\n코드 안 구절\n```';
+    expect(
+      unplacedPassages(text, '제목', [
+        a('span', '첫 문단 끝 둘째 문단'),
+        a('fence', '코드 안 구절'),
+        a('ok', '둘째 문단'),
+      ]),
+    ).toEqual(['span', 'fence']);
+  });
+
+  it('화면 제목과 같아 본문에서 빠진 첫 제목 안 구절도 돌려준다', () => {
+    expect(
+      unplacedPassages('# 사용자 조회\n\n본문', '사용자 조회', [a('t', '사용자 조회')]),
+    ).toEqual(['t']);
+  });
+
+  it('백틱을 쓰든 안 쓰든 같은 구절로 맞춘다', () => {
+    const text = '`cache.get`으로 먼저 본다';
+    expect(
+      unplacedPassages(text, '제목', [a('x', 'cache.get으로'), a('y', '`cache.get`으로')]),
+    ).toEqual([]);
+  });
+});
+
+describe('splitLines', () => {
+  it('끝 줄바꿈 하나는 줄로 치지 않고 CRLF도 한 줄로 센다', () => {
+    expect(splitLines('a\nb\n')).toEqual(['a', 'b']);
+    expect(splitLines('a\r\nb')).toEqual(['a', 'b']);
+    expect(splitLines('a\n\n')).toEqual(['a', '']);
   });
 });
 
