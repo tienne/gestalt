@@ -528,7 +528,7 @@ ges_code_graph({ action: 'hot_spots', repoRoot: '/path/to/repo' });
     "허브 파일 23개: 테스트가 아닌 파일 5개 이상이 import하는 파일이다. 목록에는 많은 순으로 10개만 실었다. 가장 많은 파일은 96개가 import한다.",
     "큰 파일 14개: 800줄 이상인 코드 파일이다. 목록에는 긴 순으로 10개만 실었다. 가장 긴 파일은 3350줄이다.",
     "순환 import 0개: 값 import로 닫히는 고리만 셌다. import type까지 넣으면 12개다.",
-    "테스트 없음 41개: 다른 파일이 import하지만 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일이다. 목록에는 import하는 파일이 많은 순으로 10개만 실었다."
+    "테스트 없음 41개: 다른 파일이 import하는 코드 파일인데 직접 import하는 테스트가 없다. 목록에는 import하는 파일이 많은 순으로 10개만 실었다."
   ],
   "freshness": { "status": "fresh", "checkedFiles": 1378, "durationMs": 40 }
 }

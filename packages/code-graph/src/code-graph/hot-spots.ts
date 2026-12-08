@@ -175,7 +175,7 @@ export function computeHotSpots(
             filePath,
             files: [filePath],
             value,
-            sentence: `${show(filePath)}: 파일 ${value}개가 import하지만 이 파일을 직접 import하는 테스트가 없다.`,
+            sentence: `${show(filePath)}: 파일 ${value}개가 import하는데 직접 import하는 테스트는 없다.`,
           }));
 
   const counts: HotSpotCounts = {
@@ -245,10 +245,10 @@ function buildSentences(
     untestedSentence = '테스트 없음: 그래프에 테스트 파일이 하나도 없다.';
   } else if (counts.untestedCount === 0) {
     untestedSentence =
-      '테스트 없음: 다른 파일이 import하는 코드 파일은 모두 그 파일을 직접 import하는 테스트가 있다.';
+      '테스트 없음: 다른 파일이 import하는 코드 파일은 모두 직접 import하는 테스트가 있다.';
   } else {
     untestedSentence =
-      `테스트 없음 ${counts.untestedCount}개: 다른 파일이 import하지만 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일이다.` +
+      `테스트 없음 ${counts.untestedCount}개: 다른 파일이 import하는 코드 파일인데 직접 import하는 테스트가 없다.` +
       shownNote(counts.untestedCount, untested.length, 'import하는 파일이 많은 순');
   }
   return [hub, large, cycle, untestedSentence];

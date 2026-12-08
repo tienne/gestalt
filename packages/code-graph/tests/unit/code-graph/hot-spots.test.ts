@@ -220,7 +220,10 @@ describe('테스트 없음', () => {
     expect(report.untested.map((h) => h.filePath)).toEqual([`${ROOT}/src/b.ts`]);
     expect(report.counts.untestedCount).toBe(1);
     expect(report.sentences[3]).toBe(
-      '테스트 없음 1개: 다른 파일이 import하지만 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일이다.',
+      '테스트 없음 1개: 다른 파일이 import하는 코드 파일인데 직접 import하는 테스트가 없다.',
+    );
+    expect(report.untested[0]!.sentence).toBe(
+      'src/b.ts: 파일 2개가 import하는데 직접 import하는 테스트는 없다.',
     );
   });
 
