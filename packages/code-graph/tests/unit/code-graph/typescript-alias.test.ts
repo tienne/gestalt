@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { typescriptPlugin } from '#code-graph/code-graph/plugins/typescript.js';
+import ts from 'typescript';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { logger } from '#core/core/logger.js';
+import { isTypeOnlyImport, typescriptPlugin } from '#code-graph/code-graph/plugins/typescript.js';
 import {
   clearAliasCache,
   resolveAliasImport,
@@ -35,6 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -169,6 +172,58 @@ describe('tsconfig를 찾아 올라가는 범위', () => {
 
     expect(resolveAliasImport('~/util', join(root, 'src/main.ts'))).toBe(util);
   });
+
+  it('한 단계짜리 비상대 import도 baseUrl 기준으로 푼다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "baseUrl": "./src" } }');
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('util', join(root, 'src/main.ts'))).toBe(util);
+  });
+
+  it('이름이 ..로 시작하는 레포 안 파일은 레포 밖으로 보지 않는다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@d/*": ["./*"] } } }');
+    const dotted = write('..foo.ts', 'export {};\n');
+
+    expect(resolveAliasImport('@d/..foo', join(root, 'main.ts'))).toBe(dotted);
+  });
+});
+
+describe('레포 루트 경계', () => {
+  it('레포 루트 위의 tsconfig paths는 보지 않는다', () => {
+    write('tsconfig.json', '{ "compilerOptions": { "paths": { "@up/*": ["./inner/src/*"] } } }');
+    const util = write('inner/src/u.ts', 'export {};\n');
+    const from = join(root, 'inner/src/main.ts');
+
+    clearAliasCache(join(root, 'inner'));
+    expect(resolveAliasImport('@up/u', from)).toBeUndefined();
+
+    clearAliasCache(root);
+    expect(resolveAliasImport('@up/u', from)).toBe(util);
+  });
+
+  it('레포 루트 위의 package.json imports는 보지 않는다', () => {
+    write('package.json', JSON.stringify({ imports: { '#u': './inner/src/u.ts' } }));
+    const util = write('inner/src/u.ts', 'export {};\n');
+    const from = join(root, 'inner/src/main.ts');
+
+    clearAliasCache(join(root, 'inner'));
+    expect(resolveAliasImport('#u', from)).toBeUndefined();
+
+    clearAliasCache(root);
+    expect(resolveAliasImport('#u', from)).toBe(util);
+  });
+
+  it('레포 루트 밖을 가리키는 references는 따라가지 않는다', () => {
+    write('tsconfig.app.json', '{ "compilerOptions": { "paths": { "~/*": ["./inner/src/*"] } } }');
+    write(
+      'inner/tsconfig.json',
+      '{ "files": [], "references": [{ "path": "../tsconfig.app.json" }] }',
+    );
+    write('inner/src/util.ts', 'export {};\n');
+
+    clearAliasCache(join(root, 'inner'));
+    expect(resolveAliasImport('~/util', join(root, 'inner/src/main.ts'))).toBeUndefined();
+  });
 });
 
 describe('별칭 키와 대상 고르기', () => {
@@ -235,6 +290,68 @@ describe('별칭 캐시', () => {
 });
 
 describe('깨지거나 악의적인 설정', () => {
+  it('자기 자신을 references에 넣어도 바로 끝나고 imports로 넘어간다', { timeout: 2000 }, () => {
+    write('tsconfig.json', '{ "files": [], "references": [{ "path": "./tsconfig.json" }] }');
+    write('package.json', JSON.stringify({ imports: { '#u': './src/u.ts' } }));
+    const u = write('src/u.ts', 'export {};\n');
+
+    expect(resolveAliasImport('#u', join(root, 'src/main.ts'))).toBe(u);
+  });
+
+  it('서로 참조하는 references를 건너 다음 참조 설정을 쓴다', { timeout: 2000 }, () => {
+    write(
+      'tsconfig.json',
+      '{ "files": [], "references": [{ "path": "./a.json" }, { "path": "./c.json" }] }',
+    );
+    write('a.json', '{ "files": [], "references": [{ "path": "./b.json" }] }');
+    write('b.json', '{ "files": [], "references": [{ "path": "./a.json" }] }');
+    write('c.json', '{ "compilerOptions": { "paths": { "~/*": ["./src/*"] } } }');
+    const util = write('src/util.ts', 'export {};\n');
+
+    expect(resolveAliasImport('~/util', join(root, 'src/main.ts'))).toBe(util);
+  });
+
+  it('extends 순환의 결과는 어느 쪽을 먼저 읽어도 같다', () => {
+    write(
+      'a.json',
+      '{ "extends": "./b.json", "compilerOptions": { "paths": { "@a/*": ["./src/*"] } } }',
+    );
+    write('b.json', '{ "extends": "./a.json" }');
+    write('x/tsconfig.json', '{ "extends": "../a.json" }');
+    write('y/tsconfig.json', '{ "extends": "../b.json" }');
+    const util = write('src/util.ts', 'export {};\n');
+    const fromY = join(root, 'y/main.ts');
+
+    const yOnly = resolveAliasImport('@a/util', fromY);
+    clearAliasCache(root);
+    resolveAliasImport('@a/util', join(root, 'x/main.ts'));
+    const yAfterX = resolveAliasImport('@a/util', fromY);
+
+    expect(yOnly).toBe(util);
+    expect(yAfterX).toBe(yOnly);
+  });
+
+  it('설정을 너무 많이 읽어야 하면 멈추고 경고를 한 번 남긴다', () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const refs = Array.from({ length: 70 }, (_, i) => ({ path: `./r${i}.json` }));
+    write('tsconfig.json', JSON.stringify({ files: [], references: refs }));
+    for (let i = 0; i < 69; i++) write(`r${i}.json`, '{}');
+    write('r69.json', '{ "compilerOptions": { "paths": { "@r/*": ["./src/*"] } } }');
+    write('src/util.ts', 'export {};\n');
+
+    expect(() => resolveAliasImport('@r/util', join(root, 'src/main.ts'))).not.toThrow();
+    expect(resolveAliasImport('@r/util', join(root, 'src/main.ts'))).toBeUndefined();
+    // 다른 설정에서 또 제한에 걸려도 경고는 빌드마다 한 번이다
+    const otherRefs = Array.from({ length: 70 }, (_, i) => ({ path: `./q${i}.json` }));
+    write('other/tsconfig.json', JSON.stringify({ files: [], references: otherRefs }));
+    for (let i = 0; i < 70; i++) write(`other/q${i}.json`, '{}');
+    expect(resolveAliasImport('@r/util', join(root, 'other/main.ts'))).toBeUndefined();
+    const limitWarns = warn.mock.calls.filter(
+      ([event]) => event === 'code_graph.tsconfig_load_limit',
+    );
+    expect(limitWarns).toHaveLength(1);
+  });
+
   it('자기 자신을 여러 번 extends해도 바로 끝난다', { timeout: 2000 }, () => {
     write(
       'tsconfig.json',
@@ -366,5 +483,26 @@ describe('타입 전용 import 표시', () => {
     const edges = importEdges(file, content);
     expect(edges).toHaveLength(1);
     expect(edges[0]!.typeOnly).toBeUndefined();
+  });
+
+  // 설치된 TS 버전과 상관없이 두 모양을 다 보는지 확인하려고 노드를 직접 만든다
+  function fakeImport(clause: Record<string, unknown>): ts.ImportDeclaration {
+    return {
+      importClause: {
+        namedBindings: { kind: ts.SyntaxKind.NamedImports, elements: [{ isTypeOnly: false }] },
+        ...clause,
+      },
+    } as unknown as ts.ImportDeclaration;
+  }
+
+  it('TS 5.8 모양(isTypeOnly만 있음)의 import type을 알아본다', () => {
+    expect(isTypeOnlyImport(fakeImport({ isTypeOnly: true }))).toBe(true);
+    expect(isTypeOnlyImport(fakeImport({ isTypeOnly: false }))).toBe(false);
+  });
+
+  it('phaseModifier만 type으로 채운 import도 알아본다', () => {
+    expect(
+      isTypeOnlyImport(fakeImport({ isTypeOnly: false, phaseModifier: ts.SyntaxKind.TypeKeyword })),
+    ).toBe(true);
   });
 });
