@@ -11,6 +11,8 @@ interface Comment {
  * "작성자가 답했는지"를 정하므로 판정이 양방향으로 뒤집힌다.
  */
 export interface ReviewThread {
+  /** GraphQL 노드 id. 라운드 기준선이 이 값으로 이번 라운드에 생긴 스레드를 가른다 */
+  id: string;
   isResolved: boolean;
   isOutdated: boolean;
   opener: { nodes: Comment[] };
@@ -28,13 +30,18 @@ export interface ReviewThread {
  * 대응된 것으로 센다 — 마지막은 작성자가 답을 달았다는 뜻이다.
  */
 export function countPending(threads: readonly ReviewThread[], me: string): number {
+  return pendingThreads(threads, me).length;
+}
+
+/** 미대응 스레드 목록. 판정이 이번 라운드에 생긴 것을 가를 때 쓴다 */
+export function pendingThreads(threads: readonly ReviewThread[], me: string): ReviewThread[] {
   const login = me.trim().toLowerCase();
   if (!login) {
     throw new Error('내 로그인이 비었다 — 집계하지 않는다');
   }
   // GitHub 로그인은 대소문자를 안 가린다. 그대로 비교하면 캐시에 적힌 철자가 API 응답과
   // 한 글자만 달라도 어떤 스레드와도 안 맞아 미대응이 0이 되고 승인이 열린다
-  return threads.filter((t) => isPending(t, login)).length;
+  return threads.filter((t) => isPending(t, login));
 }
 
 /**

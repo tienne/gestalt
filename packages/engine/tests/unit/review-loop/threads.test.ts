@@ -11,6 +11,7 @@ const thread = (
   const node = (login: string | null | undefined) =>
     login === undefined ? [] : [{ author: login === null ? null : { login } }];
   return {
+    id: `T_${logins.join('-')}`,
     isResolved: o.isResolved ?? false,
     isOutdated: o.isOutdated ?? false,
     opener: { nodes: node(logins[0]) },

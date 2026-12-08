@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchPrSnapshot, runGh, type GhRunner } from './fetch.js';
+import { fetchPrSnapshot, runGh, type GhRunner, type PrSnapshot } from './fetch.js';
 import { deriveSignal, type LoopSignal } from './signal.js';
 import { countPending, isMine } from './threads.js';
 import { LOGIN_FILE, REVIEWED_HEAD_FILE, stateDir } from './state.js';
@@ -38,14 +38,7 @@ export function readLoopState(
   opts: { prNumber: number; owner?: string; repo?: string; me?: string; cwd?: string },
   gh: GhRunner = runGh,
 ): LoopStateReport {
-  const cwd = opts.cwd ?? process.cwd();
-  // 대상이 URL 로 왔으면 거기 적힌 레포를 본다. 번호만 왔을 때만 현재 레포로 떨어진다
-  const { owner, repo } =
-    opts.owner && opts.repo ? { owner: opts.owner, repo: opts.repo } : resolveRepo(gh);
-  const dir = stateDir({ owner, repo, prNumber: opts.prNumber }, cwd);
-  const me = validateLogin(opts.me?.trim() || resolveLogin(dir, gh));
-
-  const snapshot = fetchPrSnapshot({ owner, repo, prNumber: opts.prNumber }, gh);
+  const { owner, repo, dir, me, snapshot } = loadPrContext(opts, gh);
 
   const reviewedPath = join(dir, REVIEWED_HEAD_FILE);
   const reviewedHead = existsSync(reviewedPath)
@@ -77,6 +70,34 @@ export function readLoopState(
     pending,
     signal: deriveSignal({ open, reviewed: reviewedHead !== null, pending, changed, rerequested }),
   };
+}
+
+export interface PrContext {
+  owner: string;
+  repo: string;
+  /** 상태 자리의 절대 경로 */
+  dir: string;
+  me: string;
+  snapshot: PrSnapshot;
+}
+
+/**
+ * 레포와 상태 자리, 내 로그인, PR 스냅샷을 한 번에 푼다.
+ *
+ * 상태 조회와 판정 결정이 같은 순서로 이 넷을 얻어야 같은 PR 을 보고 같은 수가 나온다.
+ */
+export function loadPrContext(
+  opts: { prNumber: number; owner?: string; repo?: string; me?: string; cwd?: string },
+  gh: GhRunner = runGh,
+): PrContext {
+  const cwd = opts.cwd ?? process.cwd();
+  // 대상이 URL 로 왔으면 거기 적힌 레포를 본다. 번호만 왔을 때만 현재 레포로 떨어진다
+  const { owner, repo } =
+    opts.owner && opts.repo ? { owner: opts.owner, repo: opts.repo } : resolveRepo(gh);
+  const dir = stateDir({ owner, repo, prNumber: opts.prNumber }, cwd);
+  const me = validateLogin(opts.me?.trim() || resolveLogin(dir, gh));
+  const snapshot = fetchPrSnapshot({ owner, repo, prNumber: opts.prNumber }, gh);
+  return { owner, repo, dir, me, snapshot };
 }
 
 /**

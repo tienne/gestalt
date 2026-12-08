@@ -78,4 +78,41 @@ describe('CLI 의 출력 계약', () => {
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
   });
+
+  /**
+   * 판정과 기준선도 조회 앞단에서 걸러야 한다. `--overall-approved` 오타나 빈 라운드를
+   * 어느 한쪽으로 읽고 넘어가면 리뷰 결과와 다른 판정이 나간다.
+   */
+  it.each([
+    ['overall-approved 가 true|false 가 아니다', ['--round', '2', '--overall-approved', 'yes']],
+    ['overall-approved 가 비었다', ['--round', '2', '--overall-approved', '']],
+    ['라운드가 0 이다', ['--round', '0', '--overall-approved', 'true']],
+    ['라운드가 숫자가 아니다', ['--round', 'abc', '--overall-approved', 'true']],
+  ])('판정은 %s 면 stdout 을 비우고 멈춘다', async (_name, args) => {
+    const r = await run([
+      'review-loop',
+      'verdict',
+      '--pr',
+      'https://github.com/cli/cli/pull/9',
+      '--me',
+      'reviewer',
+      ...args,
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe('');
+    expect(r.stderr.trim()).not.toBe('');
+  });
+
+  it('기준선도 라운드가 안 읽히면 stdout 을 비우고 멈춘다', async () => {
+    const r = await run([
+      'review-loop',
+      'baseline',
+      '--pr',
+      'https://github.com/cli/cli/pull/9',
+      '--round',
+      '-1',
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe('');
+  });
 }, 60_000);

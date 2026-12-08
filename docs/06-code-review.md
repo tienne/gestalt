@@ -199,6 +199,16 @@ approve를 낼지는 `gestalt review-loop approve-gate`가 정해요. 조회 막
 
 연관 PR 미확정은 세 상태 판정의 `relatedPrUnconfirmed` 값만 넘겨요. `related-prs` 결과에도 같은 이름의 값이 있지만 main을 안 보고 낸 값이라 쓰지 않아요.
 
+### review-loop의 승인 판정
+
+review-loop는 라운드마다 `gestalt review-loop verdict`로 판정을 정해요. 리뷰가 Block이면 변경 요청이고 Pass면 미대응 스레드를 봐요.
+
+- 지난 라운드에 남긴 스레드 중 작성자가 아직 손대지 않은 게 있으면 코멘트로 내요.
+- 이번 라운드에 새로 단 스레드는 `approveWhenNoBlocking`이 켜져 있으면 승인을 안 막아요. Pass 라운드라 그 스레드는 warning이나 suggestion이에요. 값은 호출 인자, 프로필, 기본값 `true` 순서로 정해요.
+- 이번 라운드 스레드는 리뷰가 코멘트를 달기 직전에 `gestalt review-loop baseline`이 적어 둔 스레드 id로 갈라요. 그 기록이 없거나 기록에 적힌 head가 라운드를 시작할 때의 head와 다르면 전부 막는 쪽으로 세요. 라운드를 시작할 때의 head를 못 읽었을 때도 같아요.
+
+판정이 승인이면 위 approve 게이트를 거쳐 `allow`일 때 사람에게 다시 묻지 않고 게시해요. 승인이 자동으로 나간다는 건 루프를 시작할 때 자동 판정 동의(ⓢ)에서 알려요.
+
 ### 다음 PR로 미룬 작업
 
 review-loop에서 작성자가 "다음 PR에서 할게요"라고 답한 스레드는 '다음 PR에서 한다'를 골라 이번 PR에서 해결 처리해요. 아직 없는 PR을 기다리면 루프가 끝나지 않아서요. 해결 처리 전에 `gestalt harness-refs followup build`가 만든 후속 표시를 스레드 답글로 달아요. 표시는 두 줄이에요. 첫 줄은 원래 PR과 작업할 레포, 할 일을 담은 HTML 주석이고 둘째 줄은 사람이 읽는 문장이에요. 답글이 올라간 뒤에만 스레드를 해결 처리해요.

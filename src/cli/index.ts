@@ -16,10 +16,12 @@ import { memoryMergeCommand } from './commands/memory-merge.js';
 import { explainCheckCommand } from './commands/explain-check.js';
 import { DEFAULT_CASES_PATH, explainEvalCommand } from './commands/explain-eval.js';
 import {
+  reviewLoopBaselineCommand,
   reviewLoopDirCommand,
   reviewLoopParseCommand,
   reviewLoopResolveCommand,
   reviewLoopStateCommand,
+  reviewLoopVerdictCommand,
 } from './commands/review-loop.js';
 import { approveGateCommand, reviewRoundsCommand } from './commands/approve-gate.js';
 import { doctorCommand, syncCommand } from './commands/agent-sync.js';
@@ -790,6 +792,27 @@ export function createCli(): Command {
     .option('--me <login>', '내 로그인. 없으면 상태 자리 캐시나 gh api user')
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action((o) => reviewLoopStateCommand(o));
+
+  reviewLoop
+    .command('baseline')
+    .description(
+      '리뷰가 코멘트를 달기 직전의 스레드 id 를 적는다. verdict 가 이번 라운드 스레드를 가른다',
+    )
+    .requiredOption('--pr <target>', 'PR 번호나 URL')
+    .requiredOption('--round <n>', '이번 라운드 번호')
+    .option('--me <login>', '내 로그인. 없으면 상태 자리 캐시나 gh api user')
+    .action((o) => reviewLoopBaselineCommand(o));
+
+  reviewLoop
+    .command('verdict')
+    .description('2.2 판정표 — 변경 요청, 코멘트, 승인 중 무엇을 낼지')
+    .requiredOption('--pr <target>', 'PR 번호나 URL')
+    .requiredOption('--round <n>', '이번 라운드 번호')
+    .requiredOption('--overall-approved <bool>', 'review 가 낸 verdict.overallApproved true|false')
+    .option('--approve-when-no-blocking', '이번 라운드에 새로 단 스레드는 승인을 안 막는다')
+    .option('--no-approve-when-no-blocking', '미대응 스레드가 하나라도 있으면 승인하지 않는다')
+    .option('--me <login>', '내 로그인. 없으면 상태 자리 캐시나 gh api user')
+    .action((o) => reviewLoopVerdictCommand(o));
 
   reviewLoop
     .command('dir')

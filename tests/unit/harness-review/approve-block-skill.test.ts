@@ -27,11 +27,11 @@ const round = (n: number, over: Partial<ReviewRound> = {}): ReviewRound => ({
 
 describe('approve 차단 규칙 문서 (AC17, AC18)', () => {
   const eventSection = sectionStartingWith(review.body, '#### 리뷰 이벤트 결정');
-  const gateSection = sectionStartingWith(loop.body, '#### ⓟ');
+  const gateSection = sectionStartingWith(loop.body, '#### 승인 검사');
 
   for (const [name, text] of [
     ['review 이벤트 결정', eventSection],
-    ['review-loop ⓟ', gateSection],
+    ['review-loop 승인 검사', gateSection],
   ] as const) {
     describe(name, () => {
       it('approve-gate를 부르고 세 이슈를 한 규칙으로 적는다', () => {
@@ -74,8 +74,9 @@ describe('approve 차단 규칙 문서 (AC17, AC18)', () => {
     expect(eventSection).toMatch(/참조 검사가 빠졌어요/);
   });
 
-  it('review-loop ⓟ는 block이면 질문 없이 comment로 내린다', () => {
-    expect(gateSection).toMatch(/`block`이면 ⓟ의 질문을 건너뛰고 판정을 `--comment`/);
+  it('review-loop 승인 검사는 allow면 묻지 않고 approve, block이면 comment로 내린다', () => {
+    expect(gateSection).toMatch(/`allow`면 묻지 않고 판정을 `--approve`/);
+    expect(gateSection).toMatch(/`block`이면 판정을 `--comment`로 내려/);
   });
 
   it('review-loop의 신호 두 자리가 approve-gate로 이어진다', () => {

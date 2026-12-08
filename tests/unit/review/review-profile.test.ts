@@ -150,13 +150,19 @@ describe('블로킹 없으면 APPROVE (approveWhenNoBlocking)', () => {
     expect(event()).toMatch(/`postVerdict`가 `false`면 위 계산을 하지 않고 `event=COMMENT`로 고정/);
   });
 
-  it('review-loop는 열린 스레드가 남으면 켜져 있어도 comment다', () => {
+  it('review-loop는 이번 라운드 스레드만 빼고 지난 라운드 미대응은 켜져 있어도 comment다', () => {
     const loop = parseSkillMd(
       readFileSync(resolve('plugin/skills/review-loop/SKILL.md'), 'utf-8'),
       resolve('plugin/skills/review-loop/SKILL.md'),
     );
     const table = sectionStartingWith(loop.body, '### 2.2 판정 결정');
-    expect(table).toMatch(/`approveWhenNoBlocking`은 이 표에 안 걸린다/);
+    expect(table).toMatch(
+      /`approveWhenNoBlocking`이 켜져 있으면 이번 라운드에 새로 단 스레드는 승인을 안 막는다/,
+    );
+    expect(table).toMatch(
+      /이전 라운드에 남긴 스레드 중 작성자가 아직 손대지 않은 것은 그대로 막는다/,
+    );
+    expect(table).toMatch(/gestalt review-loop verdict --pr/);
     expect(table).toMatch(/같은 명령/);
   });
 });
