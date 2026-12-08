@@ -58,6 +58,8 @@ export interface TourSelection {
   /** 고른 진입점에서 import로 닿는 코드 파일 수. 진입점도 센다 */
   reachableCount: number;
   codeFileCount: number;
+  /** 테스트 아닌 코드 파일 전부와 fan-in. 경로 순서다. 구조 그림이 폴더 크기를 셀 때 쓴다 */
+  codeFiles: Array<{ filePath: string; fanIn: number }>;
 }
 
 export interface TourSelectOptions {
@@ -223,6 +225,7 @@ export function selectTourFiles(
     entrySource,
     reachableCount: [...hops.keys()].filter((f) => isCode.has(f)).length,
     codeFileCount: codeFiles.length,
+    codeFiles: codeFiles.map((filePath) => ({ filePath, fanIn: fanIn(filePath) })),
   };
 }
 

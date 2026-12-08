@@ -235,6 +235,11 @@ describe('CodeGraphEngine.tourFiles', () => {
     });
     expect(selection.files[1]).toMatchObject({ filePath: join(root, 'src/hub.ts'), role: 'hub' });
     expect(selection.files).toHaveLength(TOUR_MIN_FILES);
+    expect(selection.codeFiles).toHaveLength(8);
+    expect(selection.codeFiles.find((f) => f.filePath === join(root, 'src/hub.ts'))).toEqual({
+      filePath: join(root, 'src/hub.ts'),
+      fanIn: 6,
+    });
     expect(engine.tourFiles(root)).toEqual({ selection, hotSpots });
   });
 });
