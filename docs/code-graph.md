@@ -48,9 +48,10 @@
 TypeScript와 JavaScript 파일의 import는 이렇게 파일 엣지(`IMPORTS_FROM`)로 바뀐다.
 
 - `./`나 `../`로 시작하면 그 파일 기준 상대 경로로 푼다. `.js`는 `.ts`로 바꾸고 확장자가 없으면 `.ts`를 붙인다
-- 그 밖의 이름은 가장 가까운 `tsconfig.json`의 `paths`를 먼저 본다. `extends`와 `baseUrl`을 따른다
-- `#`으로 시작하면 가장 가까운 `package.json`의 `imports`도 본다. 값이 `@scope/pkg/src/*`처럼 패키지를 가리키면 `node_modules`의 워크스페이스 링크를 따라 원래 위치로 옮긴다
-- 별칭으로 풀린 경로는 실제로 있는 파일일 때만 엣지를 만든다. `node_modules` 안으로 풀리거나 어느 설정에도 안 걸리는 외부 패키지는 엣지가 없다
+- 그 밖의 이름은 가장 가까운 `tsconfig.json`의 `paths`를 먼저 본다. `extends`와 `baseUrl`을 따른다. `extends` 체인 어디에도 `paths` 키가 없으면 레포 루트까지 위 디렉토리의 `tsconfig.json`을 더 본다. `paths: {}`로 껐으면 거기서 멈추고 별칭 없이 둔다. `baseUrl`만 있으면 비상대 import를 `baseUrl` 기준으로 푼다. `files: []`와 `references`만 둔 설정은 참조한 설정 중 `paths`가 있는 첫 설정을 쓴다
+- `#`으로 시작하면 가장 가까운 `package.json`의 `imports`도 본다. 값이 `@scope/pkg/src/*`처럼 패키지를 가리키면 `node_modules`의 워크스페이스 링크를 따라 원래 위치로 옮긴다. 조건 객체는 고른 조건의 대상이 파일로 안 풀리면 다음 조건을 본다
+- 별칭으로 풀린 경로는 실제로 있는 파일일 때만 엣지를 만든다. `node_modules` 안이나 레포 밖으로 풀리거나 어느 설정에도 안 걸리는 외부 패키지는 엣지가 없다
+- 별칭 설정(`tsconfig.json`의 `paths`, `baseUrl`, `extends`와 `package.json`의 `imports`)을 바꿨으면 `mode: "full"`로 다시 빌드한다. 증분 빌드와 질의 직전 최신화는 설정 파일 변경을 보고 import하는 파일을 다시 파싱하지 않는다
 
 `import type`이나 이름이 전부 `type`인 `import { type X }`로만 이어진 엣지에는 `typeOnly`가 붙는다(`cg_edges.type_only`). 런타임에는 사라지는 의존이라 값 import와 갈라 볼 수 있게 표시를 남긴다. 같은 파일을 타입으로도 값으로도 가져오면 값 import로 남는다. 이름 없는 `import { }`와 부수효과 import는 모듈을 실행하므로 값으로 센다.
 
