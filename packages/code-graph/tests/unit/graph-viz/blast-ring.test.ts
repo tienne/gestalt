@@ -51,7 +51,7 @@ afterEach(() => {
 
 /**
  * core.ts ← a.ts, b.ts ← c.ts ← far.ts, 그리고 아무 데도 안 이어진 lone.ts.
- * core.ts를 바꾸면 a, b가 직접 사용처, c가 두 단계 건너, far가 세 단계 이상이다
+ * core.ts를 바꾸면 a, b가 직접 사용처, c가 두 단계 건너 파일, far가 세 단계 이상 건너 파일이다
  */
 function seedGraph(): void {
   for (const rel of [
@@ -101,7 +101,7 @@ describe('summarizeBlastRing', () => {
     expect(ring.depthExhausted).toBe(true);
   });
 
-  it('같은 바뀐 파일을 두 번 줘도 바뀐 파일 수와 세 단계 수를 더하면 영향 파일 수와 같다', () => {
+  it('같은 바뀐 파일을 두 번 줘도 바뀐 파일과 링 세 개의 파일 수를 더하면 영향 파일 수와 같다', () => {
     seedGraph();
     const core = `${ROOT}/src/core.ts`;
     const result = computeBlastRadius(store, [core, core], 2);
@@ -117,7 +117,7 @@ describe('summarizeBlastRing', () => {
     ).toBe(ring.impactedCount);
   });
 
-  it('maxDepth를 늘리면 세 단계 넘은 파일을 따로 센다', () => {
+  it('maxDepth를 늘리면 세 단계 이상 건너 파일을 따로 센다', () => {
     seedGraph();
     const result = computeBlastRadius(store, [`${ROOT}/src/core.ts`], 4);
 
