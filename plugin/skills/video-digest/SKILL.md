@@ -44,7 +44,7 @@ inputs:
   prompt:
     type: string
     required: false
-    description: '요약에서 더 다뤄 줬으면 하는 것. 2000자까지'
+    description: '요약에서 더 다뤄 줬으면 하는 것. "피시본으로 그려줘" 같은 도식 종류 지정도 여기로 받는다. 기본 요약은 그대로 두고 요청을 반영한 요약을 따로 만든다. 2000자까지'
   reportLang:
     type: string
     required: false
