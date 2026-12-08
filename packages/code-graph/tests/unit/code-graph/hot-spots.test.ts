@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
@@ -81,6 +81,27 @@ describe('허브', () => {
     expect(hubs[HUB_LIMIT - 1]!.filePath).toBe(`${ROOT}/src/h09.ts`);
   });
 
+  it('목록을 자르면 전체 수는 counts에 두고 문장에 잘린 사실을 적는다', () => {
+    const nodes: CodeGraphNode[] = [];
+    const edges: CodeGraphEdge[] = [];
+    for (let h = 0; h < HUB_LIMIT + 3; h++) {
+      const hub = `src/h${String(h).padStart(2, '0')}.ts`;
+      nodes.push(fileNode(hub));
+      for (let u = 0; u < HUB_MIN_FAN_IN; u++) {
+        nodes.push(fileNode(`src/u${h}-${u}.ts`));
+        edges.push(imports(`src/u${h}-${u}.ts`, hub));
+      }
+    }
+
+    const report = computeHotSpots(nodes, edges, { lineCount: noLines });
+
+    expect(report.counts.hubFiles).toBe(HUB_LIMIT + 3);
+    expect(report.sentences[0]).toBe(
+      `허브 파일 ${HUB_LIMIT + 3}개: 테스트가 아닌 파일 ${HUB_MIN_FAN_IN}개 이상이 import하는 파일이다. ` +
+        `목록에는 많은 순으로 ${HUB_LIMIT}개만 실었다. 가장 많은 파일은 ${HUB_MIN_FAN_IN}개가 import한다.`,
+    );
+  });
+
   it('테스트 파일이 import한 것은 fan-in에 안 센다', () => {
     const g = hubGraph(HUB_MIN_FAN_IN - 1);
     g.nodes.push(fileNode('tests/hub.test.ts', true));
@@ -115,6 +136,19 @@ describe('큰 파일', () => {
       [`${ROOT}/src/a.ts`, 900],
     ]);
     expect(report.largeFiles[0]!.sentence).toBe('src/b.ts: 한 파일이 1200줄이다.');
+    expect(report.counts.largeFiles).toBe(2);
+  });
+
+  it('줄 수를 못 읽은 파일은 판정에서 빼고 그 수를 문장에 적는다', () => {
+    const g = hubGraph(2);
+
+    const report = computeHotSpots(g.nodes, g.edges, { lineCount: noLines });
+
+    expect(report.largeFiles).toEqual([]);
+    expect(report.counts.unreadableFiles).toBe(3);
+    expect(report.sentences[1]).toBe(
+      '큰 파일 없음: 800줄 이상인 코드 파일이 없다. 줄 수를 못 읽은 파일 3개는 판정에서 뺐다.',
+    );
   });
 });
 
@@ -139,6 +173,30 @@ describe('순환 import', () => {
       '순환 import 1개: 값 import로 닫히는 고리만 셌다. import type까지 넣으면 2개다.',
     );
   });
+
+  it('고리 목록은 큰 고리부터 상한까지만 싣고 문장에는 앞 경로 5개만 적는다', () => {
+    const ring = (names: string[]): CodeGraphEdge[] =>
+      names.map((n, i) => imports(`src/${n}.ts`, `src/${names[(i + 1) % names.length]!}.ts`));
+    const big = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'];
+    const edges = [...ring(['a1', 'a2']), ...ring(big), ...ring(['c1', 'c2', 'c3'])];
+    const nodes = ['a1', 'a2', 'c1', 'c2', 'c3', ...big].map((n) => fileNode(`src/${n}.ts`));
+
+    const report = computeHotSpots(nodes, edges, {
+      repoRoot: ROOT,
+      lineCount: noLines,
+      listLimit: 2,
+    });
+
+    expect(report.counts.cycles).toBe(3);
+    expect(report.cycles.map((c) => c.value)).toEqual([7, 3]);
+    expect(report.cycles[0]!.files).toHaveLength(7);
+    expect(report.cycles[0]!.sentence).toBe(
+      'src/b1.ts, src/b2.ts, src/b3.ts, src/b4.ts, src/b5.ts 외 2개: 파일 7개가 값 import로 서로 이어져 고리를 이룬다.',
+    );
+    expect(report.sentences[2]).toBe(
+      '순환 import 3개: 값 import로 닫히는 고리만 셌다. 목록에는 큰 순으로 2개만 실었다.',
+    );
+  });
 });
 
 describe('테스트 없음', () => {
@@ -160,9 +218,9 @@ describe('테스트 없음', () => {
     const report = computeHotSpots(nodes, edges, { repoRoot: ROOT, lineCount: noLines });
 
     expect(report.untested.map((h) => h.filePath)).toEqual([`${ROOT}/src/b.ts`]);
-    expect(report.counts.untestedFiles).toBe(3);
+    expect(report.counts.untestedFiles).toBe(1);
     expect(report.sentences[3]).toBe(
-      '테스트 없음: 코드 파일 4개 중 3개는 그 파일을 직접 import하는 테스트 파일이 없다.',
+      '테스트 없음 1개: 다른 파일이 import하지만 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일이다.',
     );
   });
 
@@ -228,5 +286,9 @@ describe('CodeGraphEngine.hotSpots', () => {
     expect(report.hubs.map((h) => h.filePath)).toEqual([join(root, 'src/hub.ts')]);
     expect(report.largeFiles.map((h) => h.value)).toEqual([850]);
     expect(report.hubs[0]!.sentence.startsWith('src/hub.ts: ')).toBe(true);
+    expect(report.counts.unreadableFiles).toBe(0);
+
+    unlinkSync(join(root, 'src/u0.ts'));
+    expect(engine.hotSpots(root).counts.unreadableFiles).toBe(1);
   });
 });
