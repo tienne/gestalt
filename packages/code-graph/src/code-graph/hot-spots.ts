@@ -29,18 +29,21 @@ export interface HotSpot {
   sentence: string;
 }
 
-/** 목록을 자르기 전의 수. 목록 길이보다 크면 목록이 잘린 것이다 */
+/**
+ * 목록을 자르기 전의 수. 목록 길이보다 크면 목록이 잘린 것이다.
+ * 테스트 파일이 0개면 untested 목록은 늘 비어 있고 untestedCount만 센다
+ */
 export interface HotSpotCounts {
-  codeFiles: number;
-  testFiles: number;
-  hubFiles: number;
-  largeFiles: number;
+  codeFileCount: number;
+  testFileCount: number;
+  hubCount: number;
+  largeFileCount: number;
   /** 줄 수를 못 읽어 큰 파일 판정에서 뺀 코드 파일 수 */
-  unreadableFiles: number;
-  cycles: number;
-  cyclesIncludingTypeOnly: number;
+  unreadableFileCount: number;
+  cycleCount: number;
+  cycleCountIncludingTypeOnly: number;
   /** 다른 파일이 import하는데 그 파일을 직접 import하는 테스트가 없는 코드 파일 수 */
-  untestedFiles: number;
+  untestedCount: number;
 }
 
 export interface HotSpotReport {
@@ -123,11 +126,11 @@ export function computeHotSpots(
     }));
 
   const largeAll: { filePath: string; value: number }[] = [];
-  let unreadableFiles = 0;
+  let unreadableFileCount = 0;
   for (const filePath of codeFiles) {
     if (!mayBeLarge(filePath)) continue;
     const count = lineCount(filePath);
-    if (count === undefined) unreadableFiles++;
+    if (count === undefined) unreadableFileCount++;
     else if (count >= largeFileLines) largeAll.push({ filePath, value: count });
   }
   const largeFiles: HotSpot[] = largeAll
@@ -176,14 +179,14 @@ export function computeHotSpots(
           }));
 
   const counts: HotSpotCounts = {
-    codeFiles: codeFiles.length,
-    testFiles: testFileCount,
-    hubFiles: hubAll.length,
-    largeFiles: largeAll.length,
-    unreadableFiles,
-    cycles: cycleReport.cycles.length,
-    cyclesIncludingTypeOnly: cycleReport.cyclesIncludingTypeOnly.length,
-    untestedFiles: untestedAll.length,
+    codeFileCount: codeFiles.length,
+    testFileCount,
+    hubCount: hubAll.length,
+    largeFileCount: largeAll.length,
+    unreadableFileCount,
+    cycleCount: cycleReport.cycles.length,
+    cycleCountIncludingTypeOnly: cycleReport.cyclesIncludingTypeOnly.length,
+    untestedCount: untestedAll.length,
   };
 
   return {
@@ -213,38 +216,40 @@ function buildSentences(
 
   const hub =
     hubs.length > 0
-      ? `허브 파일 ${counts.hubFiles}개: 테스트가 아닌 파일 ${hubMinFanIn}개 이상이 import하는 파일이다.` +
-        shownNote(counts.hubFiles, hubs.length, '많은 순') +
+      ? `허브 파일 ${counts.hubCount}개: 테스트가 아닌 파일 ${hubMinFanIn}개 이상이 import하는 파일이다.` +
+        shownNote(counts.hubCount, hubs.length, '많은 순') +
         ` 가장 많은 파일은 ${hubs[0]!.value}개가 import한다.`
       : `허브 파일 없음: 테스트가 아닌 파일 ${hubMinFanIn}개 이상이 import하는 파일이 없다.`;
 
   const unreadable =
-    counts.unreadableFiles > 0
-      ? ` 줄 수를 못 읽은 파일 ${counts.unreadableFiles}개는 판정에서 뺐다.`
+    counts.unreadableFileCount > 0
+      ? ` 줄 수를 못 읽은 파일 ${counts.unreadableFileCount}개는 판정에서 뺐다.`
       : '';
   const large =
     (largeFiles.length > 0
-      ? `큰 파일 ${counts.largeFiles}개: ${largeFileLines}줄 이상인 코드 파일이다.` +
-        shownNote(counts.largeFiles, largeFiles.length, '긴 순') +
+      ? `큰 파일 ${counts.largeFileCount}개: ${largeFileLines}줄 이상인 코드 파일이다.` +
+        shownNote(counts.largeFileCount, largeFiles.length, '긴 순') +
         ` 가장 긴 파일은 ${largeFiles[0]!.value}줄이다.`
       : `큰 파일 없음: ${largeFileLines}줄 이상인 코드 파일이 없다.`) + unreadable;
 
-  const typeOnlyDropped = counts.cyclesIncludingTypeOnly - counts.cycles;
+  const typeOnlyDropped = counts.cycleCountIncludingTypeOnly - counts.cycleCount;
   const cycle =
-    `순환 import ${counts.cycles}개: 값 import로 닫히는 고리만 셌다.` +
-    (typeOnlyDropped > 0 ? ` import type까지 넣으면 ${counts.cyclesIncludingTypeOnly}개다.` : '') +
-    shownNote(counts.cycles, cycles.length, '큰 순');
+    `순환 import ${counts.cycleCount}개: 값 import로 닫히는 고리만 셌다.` +
+    (typeOnlyDropped > 0
+      ? ` import type까지 넣으면 ${counts.cycleCountIncludingTypeOnly}개다.`
+      : '') +
+    shownNote(counts.cycleCount, cycles.length, '큰 순');
 
   let untestedSentence: string;
-  if (counts.testFiles === 0) {
+  if (counts.testFileCount === 0) {
     untestedSentence = '테스트 없음: 그래프에 테스트 파일이 하나도 없다.';
-  } else if (counts.untestedFiles === 0) {
+  } else if (counts.untestedCount === 0) {
     untestedSentence =
       '테스트 없음: 다른 파일이 import하는 코드 파일은 모두 그 파일을 직접 import하는 테스트가 있다.';
   } else {
     untestedSentence =
-      `테스트 없음 ${counts.untestedFiles}개: 다른 파일이 import하지만 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일이다.` +
-      shownNote(counts.untestedFiles, untested.length, 'import하는 파일이 많은 순');
+      `테스트 없음 ${counts.untestedCount}개: 다른 파일이 import하지만 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일이다.` +
+      shownNote(counts.untestedCount, untested.length, 'import하는 파일이 많은 순');
   }
   return [hub, large, cycle, untestedSentence];
 }

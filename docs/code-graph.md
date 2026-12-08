@@ -477,15 +477,15 @@ L144-157 export async function acquireLock(path: string, opts: LockOptions & { t
 | 판정        | 기준                                                                                                                                                                                                                    |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 허브        | 테스트가 아닌 파일 5개 이상이 import하는 코드 파일 중 많은 순 상위 10개. 테스트 파일이 import한 것은 안 센다                                                                                                            |
-| 큰 파일     | 800줄 이상인 코드 파일 중 긴 순 상위 10개. 줄 수는 디스크에서 읽고 800줄이 될 수 없을 만큼 작은 파일은 읽지 않는다. 줄 수를 못 읽은 파일은 판정에서 빼고 `counts.unreadableFiles`로 센다                                |
+| 큰 파일     | 800줄 이상인 코드 파일 중 긴 순 상위 10개. 줄 수는 디스크에서 읽고 800줄이 될 수 없을 만큼 작은 파일은 읽지 않는다. 줄 수를 못 읽은 파일은 판정에서 빼고 `counts.unreadableFileCount`로 센다                            |
 | 순환 import | 값 import 엣지로 닫히는 고리. 서로 오가며 import하는 파일 묶음 하나를 고리 하나로 센다. 자기 자신을 import하는 파일도 고리 하나지만 더 큰 고리에 이미 들어 있으면 따로 안 센다. 목록은 파일이 많은 고리부터 상위 10개다 |
 | 테스트 없음 | 다른 파일이 import하는데 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일. 아무도 import하지 않는 파일(진입점 같은)은 안 센다. 목록은 import하는 파일이 많은 순 상위 10개고 수가 같으면 경로순이다                |
 
 기준은 절대값과 상위 N이고 파일 수 대비 비율은 안 쓴다. 비율로 잡으면 파일이 많은 레포일수록 기준이 올라가 허브가 하나도 안 잡힌다.
 
-목록은 상위 N개로 자르지만 `counts`의 `hubFiles`, `largeFiles`, `cycles`, `untestedFiles`는 판정된 전체 수다. 잘렸으면 문장에 "목록에는 … k개만 실었다"가 붙는다. 순환 고리 하나의 `files`에는 묶인 파일이 전부 들어 있고 문장에는 앞 5개만 적고 "외 K개"를 붙인다.
+목록은 상위 N개로 자르지만 `counts`의 `hubCount`, `largeFileCount`, `cycleCount`, `untestedCount`는 판정된 전체 수다. 테스트 파일이 0개면 `untested` 목록은 늘 비고 `untestedCount`만 센다. 잘렸으면 문장에 "목록에는 … k개만 실었다"가 붙는다. 순환 고리 하나의 `files`에는 묶인 파일이 전부 들어 있고 문장에는 앞 5개만 적고 "외 K개"를 붙인다.
 
-import type과 `import { type X }`만 가져오는 엣지(`typeOnly`)는 순환으로 세지 않는다. 런타임에는 없는 의존이라서다. 비교할 수 있게 import type까지 넣어 센 값도 `counts.cyclesIncludingTypeOnly`에 싣는다. 이 액션을 넣을 때 이 레포에서 세 보니 값 import 고리가 0개, import type까지 넣으면 12개였다.
+import type과 `import { type X }`만 가져오는 엣지(`typeOnly`)는 순환으로 세지 않는다. 런타임에는 없는 의존이라서다. 비교할 수 있게 import type까지 넣어 센 값도 `counts.cycleCountIncludingTypeOnly`에 싣는다. 이 액션을 넣을 때 이 레포에서 세 보니 값 import 고리가 0개, import type까지 넣으면 12개였다.
 
 #### Parameters
 
@@ -515,14 +515,14 @@ ges_code_graph({ action: 'hot_spots', repoRoot: '/path/to/repo' });
   "cycles": [],
   "untested": [],
   "counts": {
-    "codeFiles": 776,
-    "testFiles": 602,
-    "hubFiles": 23,
-    "largeFiles": 14,
-    "unreadableFiles": 0,
-    "cycles": 0,
-    "cyclesIncludingTypeOnly": 12,
-    "untestedFiles": 41
+    "codeFileCount": 776,
+    "testFileCount": 602,
+    "hubCount": 23,
+    "largeFileCount": 14,
+    "unreadableFileCount": 0,
+    "cycleCount": 0,
+    "cycleCountIncludingTypeOnly": 12,
+    "untestedCount": 41
   },
   "sentences": [
     "허브 파일 23개: 테스트가 아닌 파일 5개 이상이 import하는 파일이다. 목록에는 많은 순으로 10개만 실었다. 가장 많은 파일은 96개가 import한다.",

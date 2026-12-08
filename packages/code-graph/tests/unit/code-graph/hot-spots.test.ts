@@ -95,7 +95,7 @@ describe('허브', () => {
 
     const report = computeHotSpots(nodes, edges, { lineCount: noLines });
 
-    expect(report.counts.hubFiles).toBe(HUB_LIMIT + 3);
+    expect(report.counts.hubCount).toBe(HUB_LIMIT + 3);
     expect(report.sentences[0]).toBe(
       `허브 파일 ${HUB_LIMIT + 3}개: 테스트가 아닌 파일 ${HUB_MIN_FAN_IN}개 이상이 import하는 파일이다. ` +
         `목록에는 많은 순으로 ${HUB_LIMIT}개만 실었다. 가장 많은 파일은 ${HUB_MIN_FAN_IN}개가 import한다.`,
@@ -136,7 +136,7 @@ describe('큰 파일', () => {
       [`${ROOT}/src/a.ts`, 900],
     ]);
     expect(report.largeFiles[0]!.sentence).toBe('src/b.ts: 한 파일이 1200줄이다.');
-    expect(report.counts.largeFiles).toBe(2);
+    expect(report.counts.largeFileCount).toBe(2);
   });
 
   it('줄 수를 못 읽은 파일은 판정에서 빼고 그 수를 문장에 적는다', () => {
@@ -145,7 +145,7 @@ describe('큰 파일', () => {
     const report = computeHotSpots(g.nodes, g.edges, { lineCount: noLines });
 
     expect(report.largeFiles).toEqual([]);
-    expect(report.counts.unreadableFiles).toBe(3);
+    expect(report.counts.unreadableFileCount).toBe(3);
     expect(report.sentences[1]).toBe(
       '큰 파일 없음: 800줄 이상인 코드 파일이 없다. 줄 수를 못 읽은 파일 3개는 판정에서 뺐다.',
     );
@@ -164,8 +164,8 @@ describe('순환 import', () => {
 
     const report = computeHotSpots(nodes, edges, { repoRoot: ROOT, lineCount: noLines });
 
-    expect(report.counts.cycles).toBe(1);
-    expect(report.counts.cyclesIncludingTypeOnly).toBe(2);
+    expect(report.counts.cycleCount).toBe(1);
+    expect(report.counts.cycleCountIncludingTypeOnly).toBe(2);
     expect(report.cycles[0]!.sentence).toBe(
       'src/a.ts, src/b.ts: 파일 2개가 값 import로 서로 이어져 고리를 이룬다.',
     );
@@ -187,7 +187,7 @@ describe('순환 import', () => {
       listLimit: 2,
     });
 
-    expect(report.counts.cycles).toBe(3);
+    expect(report.counts.cycleCount).toBe(3);
     expect(report.cycles.map((c) => c.value)).toEqual([7, 3]);
     expect(report.cycles[0]!.files).toHaveLength(7);
     expect(report.cycles[0]!.sentence).toBe(
@@ -218,7 +218,7 @@ describe('테스트 없음', () => {
     const report = computeHotSpots(nodes, edges, { repoRoot: ROOT, lineCount: noLines });
 
     expect(report.untested.map((h) => h.filePath)).toEqual([`${ROOT}/src/b.ts`]);
-    expect(report.counts.untestedFiles).toBe(1);
+    expect(report.counts.untestedCount).toBe(1);
     expect(report.sentences[3]).toBe(
       '테스트 없음 1개: 다른 파일이 import하지만 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일이다.',
     );
@@ -308,9 +308,9 @@ describe('CodeGraphEngine.hotSpots', () => {
     expect(report.hubs.map((h) => h.filePath)).toEqual([join(root, 'src/hub.ts')]);
     expect(report.largeFiles.map((h) => h.value)).toEqual([850]);
     expect(report.hubs[0]!.sentence.startsWith('src/hub.ts: ')).toBe(true);
-    expect(report.counts.unreadableFiles).toBe(0);
+    expect(report.counts.unreadableFileCount).toBe(0);
 
     unlinkSync(join(root, 'src/u0.ts'));
-    expect(engine.hotSpots(root).counts.unreadableFiles).toBe(1);
+    expect(engine.hotSpots(root).counts.unreadableFileCount).toBe(1);
   });
 });

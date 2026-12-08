@@ -86,7 +86,7 @@ describe('ges_code_graph hot_spots', () => {
     expect(hot).not.toHaveProperty('error');
     expect(hot.freshness).toEqual({ status: 'skipped', reason: 'no_graph', durationMs: 0 });
     expect(hot.hubs).toEqual([]);
-    expect(hot.counts.codeFiles).toBe(0);
+    expect(hot.counts.codeFileCount).toBe(0);
   });
 });
 
