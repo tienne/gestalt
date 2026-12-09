@@ -88,11 +88,11 @@ describe('Linear 원칙 스킨', () => {
     expect(UI_CSS + SHARED_COMPONENT_CSS + VISUAL_CSS).not.toMatch(/gradient\(/);
   });
 
-  it('글자 크기가 title, headline, display 단계면 같은 단계의 자간 토큰을 붙인다', () => {
-    const order = ['caption', 'body', 'title', 'headline', 'display'];
+  it('공용 CSS와 blick 화면에서 글자 크기가 title, headline, display 단계면 같은 단계의 자간 토큰을 붙인다', () => {
+    const order = ['eyebrow', 'caption', 'body', 'title', 'headline', 'display'];
     const tracked = ['title', 'headline', 'display'];
     let seen = 0;
-    for (const { sel, decls } of SKIN) {
+    for (const { sel, decls } of [...SKIN, ...rules(BLICK_CSS)]) {
       const size = decls.get('font-size') ?? '';
       const single = /^var\(--gestalt-type-(\w+)-size\)$/.exec(size)?.[1];
       // clamp는 큰 쪽 단계의 자간을 따른다(docs/design-system.md 직접 적은 값 표)
@@ -100,9 +100,13 @@ describe('Linear 원칙 스킨', () => {
         /^clamp\(var\(--gestalt-type-(\w+)-size\),[^,]+,var\(--gestalt-type-(\w+)-size\)\)$/.exec(
           size,
         );
-      const step =
-        single ??
-        (ends ? order[Math.max(order.indexOf(ends[1]!), order.indexOf(ends[2]!))] : undefined);
+      let step = single;
+      if (ends) {
+        const lo = order.indexOf(ends[1]!);
+        const hi = order.indexOf(ends[2]!);
+        if (lo < 0 || hi < 0) expect.fail(`${sel} clamp 끝 단계를 모른다: ${size}`);
+        step = order[Math.max(lo, hi)];
+      }
       if (step && tracked.includes(step)) {
         expect(decls.get('letter-spacing'), sel).toBe(`var(--gestalt-type-${step}-tracking)`);
         seen++;
@@ -117,6 +121,26 @@ describe('Linear 원칙 스킨', () => {
       ).toEqual([]);
     }
     expect(seen).toBeGreaterThanOrEqual(8);
+  });
+
+  it('링이나 패널 그림자로만 윤곽을 그리는 선택자는 강제 색 모드에서 border를 되살린다', () => {
+    const forced = /@media \(forced-colors:active\)\{((?:[^{}]*\{[^{}]*\})*)\}/g;
+    for (const css of [UI_CSS, BLICK_CSS]) {
+      const restored = new Set(
+        [...css.matchAll(forced)].flatMap((m) =>
+          rules(m[1]!)
+            .filter(({ decls }) => decls.has('border'))
+            .flatMap(({ sel }) => sel.split(',').map((s) => s.trim())),
+        ),
+      );
+      const outlined = rules(css.replace(forced, '')).flatMap(({ sel, decls }) =>
+        /var\(--gestalt-(ring|shadow-panel)\)/.test(decls.get('box-shadow') ?? '')
+          ? sel.split(',').map((s) => s.trim())
+          : [],
+      );
+      expect(outlined.length).toBeGreaterThan(0);
+      expect(outlined.filter((s) => !restored.has(s))).toEqual([]);
+    }
   });
 
   it('공용 CSS와 ui 조각, blick 화면 CSS에 PR6에서 지울 옛 토큰 이름이 다시 나오지 않는다', () => {
