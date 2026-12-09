@@ -108,11 +108,43 @@ export function formatStructureViolation(v: StructureSummaryViolation): string {
   return `${v.rule} (${v.extractor}): ${v.path.join(' -> ')} (${how})${message}`;
 }
 
-function section(title: string, lines: string[], limit: number): string[] {
-  if (lines.length === 0) return [];
-  const shown = lines.slice(0, limit).map((l) => `- ${l}`);
-  const rest = lines.length - shown.length;
-  return [`### ${title}`, '', ...shown, ...(rest > 0 ? [`- 외 ${rest}개`] : []), ''];
+export interface StructureSummarySection {
+  title: string;
+  /** limit까지 자른 줄. 넘친 수는 hidden에 있다 */
+  lines: string[];
+  hidden: number;
+}
+
+/**
+ * 리포트에 그릴 절. 공개 API 깨짐, 의존 방향 변화, 규칙 위반, 나머지 순이고 빈 절은 뺀다.
+ * 마크다운 리포트와 로컬 PR 웹 화면이 같은 순서와 같은 줄을 쓰려고 둔다
+ */
+export function structureSummarySections(
+  summary: StructureChangeSummary,
+  limit = STRUCTURE_SUMMARY_SECTION_LIMIT,
+): StructureSummarySection[] {
+  if (summary.status !== 'changed') return [];
+  const all: Array<[string, string[]]> = [
+    ['공개 API 깨짐', summary.publicApi.map(formatStructureEntry)],
+    ['의존 방향 변화', summary.dependency.map(formatStructureEntry)],
+    ['규칙 위반', summary.violations.map(formatStructureViolation)],
+    ['나머지', summary.other.map(formatStructureEntry)],
+  ];
+  return all
+    .filter(([, lines]) => lines.length > 0)
+    .map(([title, lines]) => ({
+      title,
+      lines: lines.slice(0, limit),
+      hidden: Math.max(0, lines.length - limit),
+    }));
+}
+
+/** 요약 머리 줄. 변경이 없으면 그 사실을, 있으면 위험 등급과 절별 수를 base와 head와 함께 적는다 */
+export function structureSummaryTitleLine(summary: StructureChangeSummary): string {
+  const range = `(${summary.base} → ${summary.head})`;
+  return summary.status === 'unchanged'
+    ? `변경 없음 ${range}`
+    : `${structureSummaryHeadline(summary)} ${range}`;
 }
 
 /** 건너뛴 추출기, 경고와 오류 줄. 변경이 없어도 적는다. 안 본 구조가 있다는 사실이라서다 */
@@ -140,20 +172,11 @@ export function formatStructureSummaryMarkdown(
 ): string {
   const heading = opts.heading ?? '## 구조 변경 요약';
   const limit = opts.limit ?? STRUCTURE_SUMMARY_SECTION_LIMIT;
-  const lines = [heading, ''];
-  lines.push(
-    summary.status === 'unchanged'
-      ? `변경 없음 (${summary.base} → ${summary.head})`
-      : `${structureSummaryHeadline(summary)} (${summary.base} → ${summary.head})`,
-    '',
-  );
-  if (summary.status === 'changed') {
-    lines.push(
-      ...section('공개 API 깨짐', summary.publicApi.map(formatStructureEntry), limit),
-      ...section('의존 방향 변화', summary.dependency.map(formatStructureEntry), limit),
-      ...section('규칙 위반', summary.violations.map(formatStructureViolation), limit),
-      ...section('나머지', summary.other.map(formatStructureEntry), limit),
-    );
+  const lines = [heading, '', structureSummaryTitleLine(summary), ''];
+  for (const sec of structureSummarySections(summary, limit)) {
+    lines.push(`### ${sec.title}`, '', ...sec.lines.map((l) => `- ${l}`));
+    if (sec.hidden > 0) lines.push(`- 외 ${sec.hidden}개`);
+    lines.push('');
   }
   const notes = structureSummaryNotes(summary);
   if (notes.length > 0) lines.push(...notes.map((n) => `> ${n}`), '');
