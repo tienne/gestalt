@@ -39,6 +39,7 @@ MCP 도구 목록과 액션 스키마는 `src/mcp/`의 툴 정의가 기준이�
 설정 레퍼런스 → [`docs/configuration.md`](./docs/configuration.md)
 코드 그래프 → [`docs/code-graph.md`](./docs/code-graph.md)
 구조 추출과 비교 → [`docs/structure.md`](./docs/structure.md)
+구조 규칙(이름 바뀜, 위험 등급, 의존 금지)과 구조 변경 요약 → [`docs/structure-rules.md`](./docs/structure-rules.md)
 로컬 PR → [`docs/local-pr.md`](./docs/local-pr.md)
 세션 공유 → [`docs/peer.md`](./docs/peer.md)
 컨덕터 → [`docs/conductor.md`](./docs/conductor.md)
