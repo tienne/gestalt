@@ -111,12 +111,19 @@ export function memoryTrustStore(): TrustStore {
   };
 }
 
-/** 신뢰 지문. 내장은 ID와 툴체인 이름, 사용자 추출기는 명령까지 넣는다 */
-export function trustFingerprint(ex: Extractor): string {
+/**
+ * 신뢰 지문. 내장은 ID와 툴체인 이름에 옵션까지, 사용자 추출기는 명령까지 넣는다.
+ * command-output이나 scip의 indexer처럼 돌릴 명령을 옵션으로 받는 내장이 있어서, 레포 설정이
+ * 옵션을 바꾸면 다시 묻게 옵션도 넣는다
+ */
+export function trustFingerprint(
+  ex: Extractor,
+  options: Readonly<Record<string, unknown>> = {},
+): string {
   const command = (ex as Partial<{ command: readonly string[] }>).command;
   const subject = command
     ? { kind: 'user', id: ex.id, command }
-    : { kind: 'builtin', id: ex.id, toolchain: ex.toolchain ?? null };
+    : { kind: 'builtin', id: ex.id, toolchain: ex.toolchain ?? null, options };
   return createHash('sha256').update(canonicalJson(subject)).digest('hex').slice(0, 16);
 }
 
@@ -124,7 +131,7 @@ export function trustFingerprint(ex: Extractor): string {
  * 실행기가 부르는 신뢰 판정. 추출기 하나를 돌려도 되는지 답한다.
  * 파일만 읽는 추출기에는 부르지 않는다
  */
-export type TrustPolicy = (ex: Extractor) => boolean;
+export type TrustPolicy = (ex: Extractor, options: Readonly<Record<string, unknown>>) => boolean;
 
 /** 전부 믿는다. `--trust`가 이 정책이다 */
 export const trustAll: TrustPolicy = () => true;
@@ -134,19 +141,20 @@ export const trustNone: TrustPolicy = () => false;
 
 /** 기억한 신뢰만 믿는다. 지문이 다르면(명령이 바뀌었으면) 안 믿는다 */
 export function storedTrust(repoRoot: string, store: TrustStore = fileTrustStore()): TrustPolicy {
-  return (ex) => store.get(repoRoot, ex.id)?.fingerprint === trustFingerprint(ex);
+  return (ex, options) => store.get(repoRoot, ex.id)?.fingerprint === trustFingerprint(ex, options);
 }
 
 /** 신뢰를 기억한다. 처음 한 번 묻고 승인받았을 때 부른다 */
 export function rememberTrust(
   repoRoot: string,
   ex: Extractor,
+  options: Readonly<Record<string, unknown>> = {},
   store: TrustStore = fileTrustStore(),
   now: Date = new Date(),
 ): TrustRecord {
   const record = {
     extractor: ex.id,
-    fingerprint: trustFingerprint(ex),
+    fingerprint: trustFingerprint(ex, options),
     trustedAt: now.toISOString(),
   };
   store.set(repoRoot, record);

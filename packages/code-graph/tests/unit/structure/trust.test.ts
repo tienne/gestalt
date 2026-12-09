@@ -85,7 +85,7 @@ describe('신뢰', () => {
   it('기억한 신뢰가 있으면 돌고 지문이 바뀌면 다시 안 믿는다', async () => {
     const root = makeTempRepo({ 'data.txt': 'a\n' });
     const store = memoryTrustStore();
-    rememberTrust(root, toolchainExtractor('faketool'), store, new Date(0));
+    rememberTrust(root, toolchainExtractor('faketool'), {}, store, new Date(0));
 
     const trusted = await extractAt(root, {
       extractors: [toolchainExtractor('faketool')],
@@ -101,6 +101,14 @@ describe('신뢰', () => {
       toolchainEnv: fakeEnv(true),
     });
     expect(changed.report.skipped.map((s) => s.reason)).toEqual(['untrusted']);
+
+    const otherOptions = await extractAt(root, {
+      extractors: [toolchainExtractor('faketool')],
+      overrides: { 'tool-lines': { options: { command: ['faketool', '--other'] } } },
+      trust: storedTrust(root, store),
+      toolchainEnv: fakeEnv(true),
+    });
+    expect(otherOptions.report.skipped.map((s) => s.reason)).toEqual(['untrusted']);
   });
 
   it('미리 뽑은 출력 옵션이 있으면 툴체인을 안 돌려서 신뢰가 필요 없다', async () => {
@@ -172,7 +180,7 @@ describe('신뢰 파일', () => {
     const store = fileTrustStore(path);
     const root = makeTempRepo({});
     const ex = toolchainExtractor('faketool');
-    rememberTrust(root, ex, store, new Date(0));
+    rememberTrust(root, ex, {}, store, new Date(0));
     expect(store.get(root, 'tool-lines')).toEqual({
       extractor: 'tool-lines',
       fingerprint: trustFingerprint(ex),
