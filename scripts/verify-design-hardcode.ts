@@ -6,7 +6,8 @@
  * 기록은 내려가기만 한다. 늘면 실패하고 줄었는데 기록을 안 내려도 실패한다.
  * 기록은 기준 ref(PR이면 그 PR의 base, 아니면 origin/main)의 기록과 파일별, 종류별로 한 번 더 비교한다.
  * 같은 PR 안의 기록과만 비교하면 그 기록을 함께 올리는 것으로 검사를 넘길 수 있어서다.
- * 기준에 없던 파일은 기준을 0으로 본다. 코드 안 주석으로 끄는 방법은 두지 않는다.
+ * 기준에 없던 파일은 기준을 0으로 본다. 파일을 옮기거나 이름을 바꿔 새로 생긴 경로도 같다.
+ * 코드 안 주석으로 끄는 방법은 두지 않는다.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
@@ -20,7 +21,8 @@ export const RATCHET_PATH = 'scripts/design-hardcode-ratchet.json';
 export const BASELINE_REF = 'origin/main';
 
 /**
- * PR CI에서는 GitHub이 넣어 주는 base 브랜치로 비교한다. 쌓은 PR은 base가 main이 아니라 앞 PR 브랜치다.
+ * PR CI에서는 GitHub이 넣어 주는 base 브랜치로 비교한다. CI는 main을 base로 둔 PR에만 돌아서 이 값은 대개 main이다.
+ * 앞 PR 브랜치 위에 쌓은 PR은 CI가 안 돌고 로컬 gate에는 GITHUB_BASE_REF가 없어 origin/main과 비교한다.
  * 브랜치 이름으로 못 쓰는 값이면 origin/main으로 돌아간다
  */
 export function baselineRef(env: NodeJS.ProcessEnv = process.env): string {
@@ -58,8 +60,9 @@ const LEGACY_TOKEN =
   /--gestalt-(?:radius-(?:sm|md|lg|full|control|card|badge)|weight-(?:medium|strong)|font-size-\d+|text-(?:caption|body|title|headline|display)|tracking-(?:display|title|body)|shadow-(?:overlay|edge|active)|motion-(?:fast|base|slow)|ease-(?:enter|move))(?![\w-])/g;
 
 // 속성 이름 앞에 글자나 -가 붙으면 커스텀 속성(--x-font-size)이나 벤더 접두어라 뺀다.
-// 값은 선언 끝(; }), 줄 끝, 문자열 끝 따옴표에서 끊는다. 템플릿 보간(${…})은 한 덩어리로 건너뛰고 값에 남긴다
-const VALUE = String.raw`\s*:\s*((?:\$\{[^}\n]*\}|[^;{}"'${'`'}\n])*)`;
+// 값은 선언 끝(; })과 문자열 끝 따옴표에서 끊는다. 줄에서 끊으면 값을 다음 줄로 넘겨 세기를 피할 수 있다.
+// 템플릿 보간(${…})은 한 덩어리로 건너뛰고 값에 남긴다
+const VALUE = String.raw`\s*:\s*((?:\$\{[^}\n]*\}|[^;{}"'${'`'}])*)`;
 const decl = (prop: string) => new RegExp(String.raw`(?<![\w-])(?:${prop})${VALUE}`, 'gi');
 const FONT_SIZE_DECL = decl('font-size');
 const FONT_WEIGHT_DECL = decl('font-weight');
@@ -71,11 +74,13 @@ const MOTION_DECL = decl(String.raw`(?:transition|animation)(?:-duration|-delay)
 const FONT_SIZE_ATTR = /(?<![\w-])font-size=["']?(?:\d|\$\{[^}]*\d)/gi;
 const FONT_WEIGHT_ATTR = /(?<![\w-])font-weight=["']?(?:\d|\$\{[^}]*\d)/gi;
 
-const PX = /\d(?:px)\b/;
-const TIME = /\d(?:ms|s)\b/;
-// 보간 바로 뒤에 단위를 붙인 값(${size}px, ${ms}ms)은 숫자를 적은 것과 같게 센다. 나머지 보간은 값에서 뺀다
-const UNIT_AFTER_INTERPOLATION = /\$\{[^}\n]*\}(?=\s*(?:px|ms|s)\b)/g;
+const PX = /\d(?:px)\b/i;
+const TIME = /\d(?:ms|s)\b/i;
+// 보간 바로 뒤에 단위를 붙인 값(${size}px, ${ms}ms)은 숫자를 적은 것과 같게 센다.
+// 보간 안에 단위까지 적은 리터럴(${big ? '15px' : '13px'})은 그 리터럴만 값에 남기고 나머지 보간은 값에서 뺀다
+const UNIT_AFTER_INTERPOLATION = /\$\{[^}\n]*\}(?=\s*(?:px|ms|s)\b)/gi;
 const INTERPOLATION = /\$\{[^}\n]*\}/g;
+const UNIT_LITERAL = /\d(?:px|ms|s)\b/gi;
 const SHORTHAND_WEIGHT = /^(?:(?:italic|oblique|normal)\s+)?\d{3}\b/i;
 // 그림자 값에서 토큰을 걷어 낸 뒤 이 낱말만 남으면 직접 값이 아니다
 const SHADOW_KEYWORDS = /!important|\b(?:none|inherit|initial|unset|revert|inset)\b|[,\s$]/gi;
@@ -106,7 +111,11 @@ function emptyCounts(): KindCounts {
 
 function declValues(text: string, re: RegExp): string[] {
   return [...text.matchAll(re)].map((m) =>
-    stripVars(m[1]!.replace(UNIT_AFTER_INTERPOLATION, '0').replace(INTERPOLATION, '')),
+    stripVars(
+      m[1]!
+        .replace(UNIT_AFTER_INTERPOLATION, '0')
+        .replace(INTERPOLATION, (part) => (part.match(UNIT_LITERAL) ?? []).join(' ')),
+    ),
   );
 }
 
@@ -287,7 +296,7 @@ function hasRef(root: string, ref: string): boolean {
 }
 
 /**
- * 기준 ref의 기록을 읽는다. ref에 기록 파일이 없으면 null이다(이 검사를 들여오는 PR).
+ * 기준 ref의 기록을 읽는다. ref에 기록 파일이 없으면 null이다(이 검사를 들여오는 PR1과 그 위에 쌓은 PR).
  * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 예외를 던진다.
  */
 export function readBaseline(root: string = ROOT, ref: string = BASELINE_REF): unknown {
@@ -379,7 +388,7 @@ if (process.argv[1] && resolve(process.argv[1]) === __filename) {
   const root = rootArg === -1 ? ROOT : resolve(args[rootArg + 1] ?? ROOT);
   if (args.includes('--print')) {
     // 기록을 처음 만들거나 내릴 때 쓴다. 이 출력으로 어느 파일의 기록을 올려도 run의 기준 기록 비교에 걸린다.
-    // 기준 ref에 기록 파일이 없을 때(이 검사를 들여오는 PR)만 그 비교를 건너뛴다
+    // 기준 ref에 기록 파일이 없을 때(이 검사를 들여오는 PR1과 PR1이 main에 머지되기 전에 그 위에 쌓은 PR)만 그 비교를 건너뛴다
     const found = scanFiles(collectFiles(root), (file) => readFileSync(join(root, file), 'utf8'));
     process.stdout.write(`${JSON.stringify(toRatchet(found), null, 2)}\n`);
     process.exit(0);
