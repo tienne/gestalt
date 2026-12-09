@@ -12,6 +12,8 @@ export type StructureSummaryChange = 'added' | 'removed' | 'modified' | 'renamed
 export interface StructureSummaryEntry {
   category: StructureSummaryCategory;
   extractor: string;
+  /** 추출기 묶음(public-api, dependency-manifest 등). 모르는 추출기면 없다 */
+  family?: string;
   change: StructureSummaryChange;
   target: 'item' | 'relation';
   id: string;

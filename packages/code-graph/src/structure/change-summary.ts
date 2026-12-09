@@ -74,6 +74,7 @@ function toEntry(
   category: StructureSummaryCategory,
   risk: { level: DiffRiskLevel; rules: string[] } | undefined,
   nameOf: (id: string) => string,
+  family: ExtractorFamily | undefined,
 ): StructureSummaryEntry {
   const previousName =
     change.type === 'renamed' && typeof change.before.name === 'string'
@@ -90,6 +91,7 @@ function toEntry(
     changedFields: change.changedFields,
     riskRules: risk?.rules ?? [],
   };
+  if (family !== undefined) entry.family = family;
   if (change.target === 'relation') {
     entry.from = nameOf(change.from);
     entry.to = nameOf(change.to);
@@ -158,7 +160,7 @@ export function buildStructureChangeSummary(input: StructureSummaryInput): Struc
     for (const change of listChanges(diff)) {
       const category = categorize(change, family);
       const risk = risks.get(riskKey(change.type, change.target, change.id));
-      sections[category].push(toEntry(change, category, risk, nameOf));
+      sections[category].push(toEntry(change, category, risk, nameOf, family));
     }
   }
   for (const list of Object.values(sections)) list.sort(compareEntries);
