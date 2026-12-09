@@ -1,6 +1,6 @@
 /**
  * 투어 페이지 스크립트. 파일 서랍을 열고 닫는 일(목록 단추와 트리맵 타일), 시나리오 버튼으로 따라가기 화면을 켜는 일,
- * 보는 사람 토글로 `<html>`의 data-tour-side와 data-reader를 바꾸는 일만 한다. 어느 쪽을 숨길지는 CSS가 정한다.
+ * 보는 사람 토글로 `<html>`의 data-tour-side와 data-reader를 바꾸는 일, 지금 보이는 섹션의 탭에 aria-current를 다는 일만 한다. 어느 쪽을 숨길지는 CSS가 정한다.
  * 따라가기는 iframe 안 아키텍처 드릴다운 HTML의 html-client가 그대로 돌린다. 여기서는 그 문서의 주소를
  * 시나리오 레벨로 옮기고 순서도 띠의 walk 단추를 누를 뿐이다
  */
@@ -81,6 +81,21 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
     var active = doc.activeElement;
     if (e.shiftKey && (active === first || !drawer.contains(active))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && (active === last || !drawer.contains(active))) { e.preventDefault(); first.focus(); }
+  }
+
+  var tabs = doc.querySelectorAll('[data-tab]');
+  function markTab(id) {
+    tabs.forEach(function (a) {
+      if (a.getAttribute('data-tab') === id) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  // 화면 위쪽 1/3 띠에 걸친 섹션을 지금 섹션으로 본다
+  if (tabs.length > 0 && typeof IntersectionObserver === 'function') {
+    var spy = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) markTab(en.target.id); });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    doc.querySelectorAll('section[data-section]').forEach(function (s) { spy.observe(s); });
   }
 
   var wrap = doc.getElementById('walk-wrap');

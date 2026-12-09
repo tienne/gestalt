@@ -216,15 +216,13 @@ describe('투어 HTML의 audience 토글', () => {
 
   it('구조 그림 상자는 기획자 쪽에서 쉬운 이름을, 개발자 쪽에서 기술 용어를 크게 보인다', () => {
     const html = renderTourHtml(tourData());
-    const box = html.slice(
-      html.indexOf('<g class="sk-node k-layer" data-node="layer:ui">'),
-      html.indexOf('</g></g>', html.indexOf('data-node="layer:ui"')),
+    const start = html.indexOf('data-node="layer:ui">');
+    const box = html.slice(start, html.indexOf('</article>', start));
+    expect(box).toMatch(
+      /<div class="sk-names" data-side-only="planner"><h3 class="sk-name">보이는 화면</,
     );
     expect(box).toMatch(
-      /<g class="sk-names" data-side-only="planner"><text class="sk-name"[^>]*>보이는 화면</,
-    );
-    expect(box).toMatch(
-      /<g class="sk-names" data-side-only="developer"><text class="sk-name"[^>]*>front end</,
+      /<div class="sk-names" data-side-only="developer"><h3 class="sk-name">front end</,
     );
   });
 

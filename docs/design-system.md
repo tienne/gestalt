@@ -35,6 +35,21 @@
 - 기능 그룹 화면(`packages/viewer`)도 같은 규칙을 따른다. 떠 있는 플레이어와 렌즈의 아래 시트, PRD 아래 막대, 아키텍처 뷰의 서랍과 시트, 다이어리 테마의 공책 쪽과 메모지는 테두리로 나눈다. 테두리만으로 구분이 약한 렌즈 아래 시트와 PRD 아래 막대는 바탕도 `surface-2`로 한 칸 올렸다. 바깥 그림자는 메뉴와 검색 목록, 테마 선택 같은 팝오버에만 남는다. `packages/viewer/tests/unit/visual-system/outer-shadow.test.ts`가 viewer 소스에서 overlay 그림자 변수(`shadow-overlay`, `--shadow-pop`, `popover-shadow`)를 쓰거나 흐림 값이 0보다 큰 `box-shadow`를 숫자로 적은 규칙이 팝오버(`.pmenu`, `.pop`, `.search-list`, `.theme-switch`)인지 확인한다. 안쪽 그림자와 `0 0 0 Npx` 고리, `0 1px 0` 같은 흐림 없는 선은 테두리 대용이라 세지 않는다.
 - 강조색은 눌린 버튼과 활성 탭 밑줄, 진행 중 표시처럼 화면당 주요 액션과 활성 표시에만 쓴다. 공통 시각화(`VISUAL_CSS`)의 인용 테두리와 강조 카드 같은 장식 테두리는 `line-strong`, 머리글과 숫자 같은 강조 글자는 `text-primary`를 쓴다. 막대의 마지막 값과 점 채움, 도넛 호처럼 값을 그리는 자리는 데이터 색 `series-1`을 쓴다. `skin.test.ts`가 `VISUAL_CSS`에서 강조색을 쓰는 규칙이 활성 표시(`.vs-focus`, `.is-focus`)와 출처 링크인지 확인한다. 리포트 화면 CSS(digest와 렌즈, 슬라이드, PRD, 위젯, 다이어리 테마)도 같은 규칙이다. 장식 테두리는 `line-strong`, 강조 글자는 `text-primary`나 `text-secondary`를 쓴다. 맞음과 긍정, 안내처럼 뜻이 있는 글자는 상태색(`success-text`, `info-text`)을 쓰고 데이터 색이 필요한 히트맵은 `series-1`을 쓴다. `packages/viewer/tests/unit/visual-system/accent-use.test.ts`가 이름에 `accent`가 든 변수를 쓰는 규칙의 선택자를 허용 목록(링크, 현재 위치와 지금 가리키는 원문 자리, 눌린 상태, 포커스, 진행 중 표시, 새 내용이 온 탭, 체크박스와 슬라이더)과 대조하고 목록마다 남긴 이유를 적어 둔다. 두 viewer 테스트는 선택자를 괄호 밖 쉼표로 나누고 `:is()`를 풀어 조각마다 본다. 이름만 비슷한 선택자가 허용 목록에 걸리지 않는지 음성 테스트로 함께 확인한다.
 
+### 종이 톤 변형
+
+`theme/warm-paper.ts`는 크림색 종이 바탕과 세리프 제목을 쓰는 화면이 골라 켜는 변형이다. 지금은 온보딩 투어만 켠다. 기본 카탈로그(`COLOR_CATALOG`)의 `paper` 프리셋을 바꾸면 digest와 렌즈의 밝은 배경까지 같이 바뀌고 테마 선택기 항목과 부트 스크립트 바이트도 달라져서, 카탈로그 밖에 따로 두고 해석기만 같이 쓴다.
+
+| 토큰                                          | 쓰는 자리                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| `--gestalt-color-sheet`                       | 캔버스 위에 올린 종이 카드 바탕. 밝은 톤에서 캔버스보다 한 톤 밝다              |
+| `--gestalt-color-mark`, `mark-subtle`         | 섹션 머리표와 제목 안 강조 단어 글자, 그 뒤 옅은 바탕. 누르는 자리에는 안 쓴다 |
+| `--gestalt-color-role-screen`부터 `backstage` | 보이는 화면, 바깥으로 나가는 문, 두뇌, 기억, 무대 뒤 다섯 역할의 선과 도형 색      |
+| `--gestalt-font-serif`                        | 큰 제목과 부제. 시스템 세리프만 쓰고 웹 폰트를 받지 않는다                     |
+| `--gestalt-text-display` 40px, `headline` 28px | 첫 화면 제목, 섹션 제목                                                         |
+
+- `warmPaperThemeCss()`는 기본 테마 CSS 뒤에 실어야 같은 변수를 덮는다. 선택자 구조는 `digestThemeCss()`와 같아서 OS 다크 모드와 `data-theme`을 그대로 따른다.
+- `checkWarmPaperContrast()`가 캔버스와 종이 카드 위에서 글자와 `mark`는 4.5:1, 역할 색은 3:1을 넘는지 본다. `warm-paper.test.ts`가 이걸 돈다.
+
 ## data-scope
 
 조각의 종류다. 조각을 이루는 요소마다 같은 값을 단다.

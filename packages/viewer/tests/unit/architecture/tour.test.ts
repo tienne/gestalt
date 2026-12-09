@@ -205,7 +205,10 @@ describe('설명 붙이기', () => {
     expect(data.sketch.nodes.find((n) => n.id === 'layer:server')!.description).toBe(
       '요청을 받는다',
     );
-    expect(warnings.map((w) => w.code)).toEqual(['UNKNOWN_STOP', 'UNKNOWN_SKETCH_NODE']);
+    expect(warnings.map((w) => w.code).filter((c) => !c.startsWith('COPY_'))).toEqual([
+      'UNKNOWN_STOP',
+      'UNKNOWN_SKETCH_NODE',
+    ]);
   });
 
   it('세션 시나리오는 구조 그림 상자만 가리키는 단계를 남기고 기본 시나리오 뒤에 붙인다', () => {
@@ -228,7 +231,7 @@ describe('설명 붙이기', () => {
       ['checkout', 'session'],
     ]);
     expect(data.scenarios[1]!.steps).toHaveLength(2);
-    expect(warnings.map((w) => w.code)).toEqual([
+    expect(warnings.map((w) => w.code).filter((c) => !c.startsWith('COPY_'))).toEqual([
       'BAD_SCENARIO_STEP',
       'BAD_SCENARIO_STEP',
       'EMPTY_SCENARIO',

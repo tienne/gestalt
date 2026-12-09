@@ -74,12 +74,16 @@ export const FONT_SIZE_STEPS = {
   '--gestalt-font-size-16': '16px',
   '--gestalt-font-size-20': '20px',
   '--gestalt-font-size-24': '24px',
+  '--gestalt-font-size-28': '28px',
+  '--gestalt-font-size-40': '40px',
 } as const;
 
 export const TEXT_TOKENS = {
   '--gestalt-text-caption': ref('--gestalt-font-size-12'),
   '--gestalt-text-body': ref('--gestalt-font-size-14'),
   '--gestalt-text-title': ref('--gestalt-font-size-20'),
+  '--gestalt-text-headline': ref('--gestalt-font-size-28'),
+  '--gestalt-text-display': ref('--gestalt-font-size-40'),
 } as const;
 
 /** 굵기 세 단계. 본문은 regular, 라벨과 강조는 medium, 제목은 strong이다. 700 이상은 쓰지 않는다 */
@@ -124,11 +128,17 @@ export const TINT_RATIOS = {
   '--gestalt-tint-input-line': 0.08,
 } as const;
 
-/** 글꼴 두 벌. 화면마다 sans 스택이 달라 Pretendard 포함 여부가 갈리던 것을 하나로 모은다 */
+/**
+ * 글꼴 세 벌. 화면마다 sans 스택이 달라 Pretendard 포함 여부가 갈리던 것을 하나로 모은다.
+ * serif는 섹션 제목 같은 큰 디스플레이 글자에만 쓴다. 혼자 열리는 HTML이라 웹 글꼴을 받지 않고 시스템 serif만 고른다.
+ * 라틴 글자가 먼저 고르고 한글은 목록 뒤쪽 명조로 넘어간다
+ */
 export const FONT_TOKENS = {
   '--gestalt-font-sans':
     '-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",system-ui,sans-serif',
   '--gestalt-font-mono': 'ui-monospace,SFMono-Regular,Menlo,monospace',
+  '--gestalt-font-serif':
+    '"New York",ui-serif,"Iowan Old Style","Apple Garamond",Georgia,"AppleMyungjo","Nanum Myeongjo","Noto Serif KR","Noto Serif CJK KR","Noto Serif",serif',
 } as const;
 
 /**
