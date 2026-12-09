@@ -1,0 +1,171 @@
+{
+  "extractor": "terraform-infrastructure",
+  "items": [
+    {
+      "attributes": {},
+      "id": "module:module.db",
+      "kind": "module",
+      "name": "module.db"
+    },
+    {
+      "attributes": {},
+      "id": "module:module.db.module.backup",
+      "kind": "module",
+      "name": "module.db.module.backup"
+    },
+    {
+      "attributes": {
+        "action": "replace",
+        "provider": "registry.terraform.io/hashicorp/aws",
+        "reason": "replace_because_cannot_update",
+        "type": "aws_instance"
+      },
+      "id": "resource:aws_instance.web",
+      "kind": "resource",
+      "name": "aws_instance.web"
+    },
+    {
+      "attributes": {
+        "action": "create",
+        "provider": "registry.terraform.io/hashicorp/aws",
+        "type": "aws_subnet"
+      },
+      "id": "resource:aws_subnet.public[0]",
+      "kind": "resource",
+      "name": "aws_subnet.public[0]"
+    },
+    {
+      "attributes": {
+        "action": "create",
+        "provider": "registry.terraform.io/hashicorp/aws",
+        "type": "aws_subnet"
+      },
+      "id": "resource:aws_subnet.public[1]",
+      "kind": "resource",
+      "name": "aws_subnet.public[1]"
+    },
+    {
+      "attributes": {
+        "action": "no-op",
+        "provider": "registry.terraform.io/hashicorp/aws",
+        "type": "aws_vpc"
+      },
+      "id": "resource:aws_vpc.main",
+      "kind": "resource",
+      "name": "aws_vpc.main"
+    },
+    {
+      "attributes": {
+        "action": "read",
+        "mode": "data",
+        "provider": "registry.terraform.io/hashicorp/aws",
+        "type": "aws_ami"
+      },
+      "id": "resource:data.aws_ami.ubuntu",
+      "kind": "resource",
+      "name": "data.aws_ami.ubuntu"
+    },
+    {
+      "attributes": {
+        "action": "update",
+        "provider": "registry.terraform.io/hashicorp/aws",
+        "type": "aws_db_instance"
+      },
+      "id": "resource:module.db.aws_db_instance.this",
+      "kind": "resource",
+      "name": "module.db.aws_db_instance.this"
+    },
+    {
+      "attributes": {
+        "action": "delete",
+        "provider": "registry.terraform.io/hashicorp/aws",
+        "type": "aws_s3_bucket"
+      },
+      "id": "resource:module.db.module.backup.aws_s3_bucket.this",
+      "kind": "resource",
+      "name": "module.db.module.backup.aws_s3_bucket.this"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "module:module.db",
+      "id": "contains(module:module.db -> module:module.db.module.backup)",
+      "kind": "contains",
+      "to": "module:module.db.module.backup"
+    },
+    {
+      "attributes": {},
+      "from": "module:module.db",
+      "id": "contains(module:module.db -> resource:module.db.aws_db_instance.this)",
+      "kind": "contains",
+      "to": "resource:module.db.aws_db_instance.this"
+    },
+    {
+      "attributes": {},
+      "from": "module:module.db.module.backup",
+      "id": "contains(module:module.db.module.backup -> resource:module.db.module.backup.aws_s3_bucket.this)",
+      "kind": "contains",
+      "to": "resource:module.db.module.backup.aws_s3_bucket.this"
+    },
+    {
+      "attributes": {},
+      "from": "module:module.db",
+      "id": "references(module:module.db -> resource:aws_vpc.main)",
+      "kind": "references",
+      "to": "resource:aws_vpc.main"
+    },
+    {
+      "attributes": {},
+      "from": "module:module.db.module.backup",
+      "id": "references(module:module.db.module.backup -> resource:module.db.aws_db_instance.this)",
+      "kind": "references",
+      "to": "resource:module.db.aws_db_instance.this"
+    },
+    {
+      "attributes": {},
+      "from": "resource:aws_instance.web",
+      "id": "references(resource:aws_instance.web -> resource:aws_subnet.public[0])",
+      "kind": "references",
+      "to": "resource:aws_subnet.public[0]"
+    },
+    {
+      "attributes": {},
+      "from": "resource:aws_instance.web",
+      "id": "references(resource:aws_instance.web -> resource:aws_subnet.public[1])",
+      "kind": "references",
+      "to": "resource:aws_subnet.public[1]"
+    },
+    {
+      "attributes": {
+        "dependsOn": true
+      },
+      "from": "resource:aws_instance.web",
+      "id": "references(resource:aws_instance.web -> resource:aws_vpc.main)",
+      "kind": "references",
+      "to": "resource:aws_vpc.main"
+    },
+    {
+      "attributes": {},
+      "from": "resource:aws_instance.web",
+      "id": "references(resource:aws_instance.web -> resource:data.aws_ami.ubuntu)",
+      "kind": "references",
+      "to": "resource:data.aws_ami.ubuntu"
+    },
+    {
+      "attributes": {},
+      "from": "resource:aws_subnet.public[0]",
+      "id": "references(resource:aws_subnet.public[0] -> resource:aws_vpc.main)",
+      "kind": "references",
+      "to": "resource:aws_vpc.main"
+    },
+    {
+      "attributes": {},
+      "from": "resource:aws_subnet.public[1]",
+      "id": "references(resource:aws_subnet.public[1] -> resource:aws_vpc.main)",
+      "kind": "references",
+      "to": "resource:aws_vpc.main"
+    }
+  ],
+  "schemaVersion": 1
+}

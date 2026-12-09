@@ -1,0 +1,1 @@
+{ "groups": "prefix", "classes": { "guardrail": [".github/workflows/shared/guard-*.md"] } }

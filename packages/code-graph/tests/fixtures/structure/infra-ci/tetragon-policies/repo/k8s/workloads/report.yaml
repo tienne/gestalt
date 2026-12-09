@@ -1,0 +1,12 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: report
+  namespace: batch
+spec:
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: report

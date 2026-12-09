@@ -1,0 +1,33 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: block-shell
+  namespace: shop
+spec:
+  kprobes:
+    - call: sys_execve
+      syscall: true
+      args:
+        - index: 0
+          type: string
+      selectors:
+        - matchBinaries:
+            - operator: In
+              values:
+                - /bin/sh
+          matchActions:
+            - action: Sigkill
+  lsmhooks:
+    - hook: file_open
+      args:
+        - index: 0
+          type: file
+  uprobes:
+    - path: /bin/bash
+      symbols:
+        - readline
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: not-a-policy

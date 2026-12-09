@@ -1,0 +1,390 @@
+{
+  "extractor": "terraform-modules",
+  "items": [
+    {
+      "attributes": {
+        "type": "aws_ami"
+      },
+      "id": "data-source:.#data.aws_ami.ubuntu",
+      "kind": "data-source",
+      "name": "data.aws_ami.ubuntu",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {},
+      "id": "local:.#name_prefix",
+      "kind": "local",
+      "name": "name_prefix",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {},
+      "id": "local:.#tags",
+      "kind": "local",
+      "name": "tags",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "source": "terraform-aws-modules/s3-bucket/aws",
+        "version": "4.1.0"
+      },
+      "id": "module-call:.#module.bucket",
+      "kind": "module-call",
+      "name": "module.bucket",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "source": "./modules/db"
+      },
+      "id": "module-call:.#module.db",
+      "kind": "module-call",
+      "name": "module.db",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {},
+      "id": "module:.",
+      "kind": "module",
+      "name": "."
+    },
+    {
+      "attributes": {},
+      "id": "module:modules/db",
+      "kind": "module",
+      "name": "modules/db"
+    },
+    {
+      "attributes": {
+        "sensitive": true
+      },
+      "id": "output:.#output.db_endpoint",
+      "kind": "output",
+      "name": "output.db_endpoint",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {},
+      "id": "output:.#output.instance_ip",
+      "kind": "output",
+      "name": "output.instance_ip",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {},
+      "id": "output:modules/db#output.endpoint",
+      "kind": "output",
+      "name": "output.endpoint",
+      "path": "modules/db/main.tf"
+    },
+    {
+      "attributes": {},
+      "id": "provider:.#aws",
+      "kind": "provider",
+      "name": "aws",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {},
+      "id": "provider:.#aws.west",
+      "kind": "provider",
+      "name": "aws.west",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "type": "aws_instance"
+      },
+      "id": "resource:.#aws_instance.web",
+      "kind": "resource",
+      "name": "aws_instance.web",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "count": true,
+        "type": "aws_subnet"
+      },
+      "id": "resource:.#aws_subnet.public",
+      "kind": "resource",
+      "name": "aws_subnet.public",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "type": "aws_vpc"
+      },
+      "id": "resource:.#aws_vpc.main",
+      "kind": "resource",
+      "name": "aws_vpc.main",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "type": "aws_db_instance"
+      },
+      "id": "resource:modules/db#aws_db_instance.this",
+      "kind": "resource",
+      "name": "aws_db_instance.this",
+      "path": "modules/db/main.tf"
+    },
+    {
+      "attributes": {
+        "type": "number"
+      },
+      "id": "variable:.#var.instance_count",
+      "kind": "variable",
+      "name": "var.instance_count",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "hasDefault": true,
+        "type": "string"
+      },
+      "id": "variable:.#var.region",
+      "kind": "variable",
+      "name": "var.region",
+      "path": "main.tf"
+    },
+    {
+      "attributes": {
+        "type": "string"
+      },
+      "id": "variable:modules/db#var.vpc_id",
+      "kind": "variable",
+      "name": "var.vpc_id",
+      "path": "modules/db/main.tf"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "module-call:.#module.db",
+      "id": "calls(module-call:.#module.db -> module:modules/db)",
+      "kind": "calls",
+      "to": "module:modules/db"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> data-source:.#data.aws_ami.ubuntu)",
+      "kind": "contains",
+      "to": "data-source:.#data.aws_ami.ubuntu"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> local:.#name_prefix)",
+      "kind": "contains",
+      "to": "local:.#name_prefix"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> local:.#tags)",
+      "kind": "contains",
+      "to": "local:.#tags"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> module-call:.#module.bucket)",
+      "kind": "contains",
+      "to": "module-call:.#module.bucket"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> module-call:.#module.db)",
+      "kind": "contains",
+      "to": "module-call:.#module.db"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> output:.#output.db_endpoint)",
+      "kind": "contains",
+      "to": "output:.#output.db_endpoint"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> output:.#output.instance_ip)",
+      "kind": "contains",
+      "to": "output:.#output.instance_ip"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> provider:.#aws)",
+      "kind": "contains",
+      "to": "provider:.#aws"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> provider:.#aws.west)",
+      "kind": "contains",
+      "to": "provider:.#aws.west"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> resource:.#aws_instance.web)",
+      "kind": "contains",
+      "to": "resource:.#aws_instance.web"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> resource:.#aws_subnet.public)",
+      "kind": "contains",
+      "to": "resource:.#aws_subnet.public"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> resource:.#aws_vpc.main)",
+      "kind": "contains",
+      "to": "resource:.#aws_vpc.main"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> variable:.#var.instance_count)",
+      "kind": "contains",
+      "to": "variable:.#var.instance_count"
+    },
+    {
+      "attributes": {},
+      "from": "module:.",
+      "id": "contains(module:. -> variable:.#var.region)",
+      "kind": "contains",
+      "to": "variable:.#var.region"
+    },
+    {
+      "attributes": {},
+      "from": "module:modules/db",
+      "id": "contains(module:modules/db -> output:modules/db#output.endpoint)",
+      "kind": "contains",
+      "to": "output:modules/db#output.endpoint"
+    },
+    {
+      "attributes": {},
+      "from": "module:modules/db",
+      "id": "contains(module:modules/db -> resource:modules/db#aws_db_instance.this)",
+      "kind": "contains",
+      "to": "resource:modules/db#aws_db_instance.this"
+    },
+    {
+      "attributes": {},
+      "from": "module:modules/db",
+      "id": "contains(module:modules/db -> variable:modules/db#var.vpc_id)",
+      "kind": "contains",
+      "to": "variable:modules/db#var.vpc_id"
+    },
+    {
+      "attributes": {},
+      "from": "local:.#name_prefix",
+      "id": "references(local:.#name_prefix -> variable:.#var.region)",
+      "kind": "references",
+      "to": "variable:.#var.region"
+    },
+    {
+      "attributes": {},
+      "from": "local:.#tags",
+      "id": "references(local:.#tags -> local:.#name_prefix)",
+      "kind": "references",
+      "to": "local:.#name_prefix"
+    },
+    {
+      "attributes": {},
+      "from": "module-call:.#module.db",
+      "id": "references(module-call:.#module.db -> resource:.#aws_vpc.main)",
+      "kind": "references",
+      "to": "resource:.#aws_vpc.main"
+    },
+    {
+      "attributes": {},
+      "from": "output:.#output.db_endpoint",
+      "id": "references(output:.#output.db_endpoint -> module-call:.#module.db)",
+      "kind": "references",
+      "to": "module-call:.#module.db"
+    },
+    {
+      "attributes": {},
+      "from": "output:.#output.instance_ip",
+      "id": "references(output:.#output.instance_ip -> resource:.#aws_instance.web)",
+      "kind": "references",
+      "to": "resource:.#aws_instance.web"
+    },
+    {
+      "attributes": {},
+      "from": "output:modules/db#output.endpoint",
+      "id": "references(output:modules/db#output.endpoint -> resource:modules/db#aws_db_instance.this)",
+      "kind": "references",
+      "to": "resource:modules/db#aws_db_instance.this"
+    },
+    {
+      "attributes": {},
+      "from": "provider:.#aws",
+      "id": "references(provider:.#aws -> variable:.#var.region)",
+      "kind": "references",
+      "to": "variable:.#var.region"
+    },
+    {
+      "attributes": {},
+      "from": "resource:.#aws_instance.web",
+      "id": "references(resource:.#aws_instance.web -> data-source:.#data.aws_ami.ubuntu)",
+      "kind": "references",
+      "to": "data-source:.#data.aws_ami.ubuntu"
+    },
+    {
+      "attributes": {},
+      "from": "resource:.#aws_instance.web",
+      "id": "references(resource:.#aws_instance.web -> local:.#tags)",
+      "kind": "references",
+      "to": "local:.#tags"
+    },
+    {
+      "attributes": {},
+      "from": "resource:.#aws_instance.web",
+      "id": "references(resource:.#aws_instance.web -> resource:.#aws_subnet.public)",
+      "kind": "references",
+      "to": "resource:.#aws_subnet.public"
+    },
+    {
+      "attributes": {
+        "dependsOn": true
+      },
+      "from": "resource:.#aws_instance.web",
+      "id": "references(resource:.#aws_instance.web -> resource:.#aws_vpc.main)",
+      "kind": "references",
+      "to": "resource:.#aws_vpc.main"
+    },
+    {
+      "attributes": {},
+      "from": "resource:.#aws_subnet.public",
+      "id": "references(resource:.#aws_subnet.public -> resource:.#aws_vpc.main)",
+      "kind": "references",
+      "to": "resource:.#aws_vpc.main"
+    },
+    {
+      "attributes": {},
+      "from": "resource:.#aws_subnet.public",
+      "id": "references(resource:.#aws_subnet.public -> variable:.#var.instance_count)",
+      "kind": "references",
+      "to": "variable:.#var.instance_count"
+    },
+    {
+      "attributes": {},
+      "from": "resource:modules/db#aws_db_instance.this",
+      "id": "references(resource:modules/db#aws_db_instance.this -> variable:modules/db#var.vpc_id)",
+      "kind": "references",
+      "to": "variable:modules/db#var.vpc_id"
+    }
+  ],
+  "schemaVersion": 1
+}

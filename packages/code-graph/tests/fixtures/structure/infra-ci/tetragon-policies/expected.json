@@ -1,0 +1,160 @@
+{
+  "extractor": "tetragon-policies",
+  "items": [
+    {
+      "attributes": {
+        "args": [
+          "int",
+          "file"
+        ],
+        "selectors": [
+          "matchArgs"
+        ],
+        "type": "kprobe"
+      },
+      "id": "hook:file-monitor#kprobe#fd_install",
+      "kind": "hook",
+      "name": "fd_install"
+    },
+    {
+      "attributes": {
+        "type": "tracepoint"
+      },
+      "id": "hook:file-monitor#tracepoint#raw_syscalls/sys_enter",
+      "kind": "hook",
+      "name": "raw_syscalls/sys_enter"
+    },
+    {
+      "attributes": {
+        "actions": [
+          "Sigkill"
+        ],
+        "args": [
+          "string"
+        ],
+        "enforce": true,
+        "selectors": [
+          "matchBinaries"
+        ],
+        "syscall": true,
+        "type": "kprobe"
+      },
+      "id": "hook:shop#block-shell#kprobe#sys_execve",
+      "kind": "hook",
+      "name": "sys_execve"
+    },
+    {
+      "attributes": {
+        "args": [
+          "file"
+        ],
+        "type": "lsm-hook"
+      },
+      "id": "hook:shop#block-shell#lsm-hook#file_open",
+      "kind": "hook",
+      "name": "file_open"
+    },
+    {
+      "attributes": {
+        "type": "uprobe"
+      },
+      "id": "hook:shop#block-shell#uprobe#/bin/bash:readline",
+      "kind": "hook",
+      "name": "/bin/bash:readline"
+    },
+    {
+      "attributes": {
+        "podSelector": [
+          "app=api"
+        ]
+      },
+      "id": "policy:file-monitor",
+      "kind": "policy",
+      "name": "file-monitor",
+      "path": "k8s/policies/file-monitor.yaml"
+    },
+    {
+      "attributes": {
+        "enforce": true,
+        "namespace": "shop",
+        "namespaced": true
+      },
+      "id": "policy:shop#block-shell",
+      "kind": "policy",
+      "name": "block-shell",
+      "path": "k8s/policies/block-shell.yaml"
+    },
+    {
+      "attributes": {
+        "kind": "CronJob",
+        "namespace": "batch"
+      },
+      "id": "workload:batch#CronJob#report",
+      "kind": "workload",
+      "name": "report",
+      "path": "k8s/workloads/report.yaml"
+    },
+    {
+      "attributes": {
+        "kind": "Deployment",
+        "namespace": "shop"
+      },
+      "id": "workload:shop#Deployment#api",
+      "kind": "workload",
+      "name": "api",
+      "path": "k8s/workloads/api.yaml"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "policy:file-monitor",
+      "id": "applies-to(policy:file-monitor -> workload:shop#Deployment#api)",
+      "kind": "applies-to",
+      "to": "workload:shop#Deployment#api"
+    },
+    {
+      "attributes": {},
+      "from": "policy:shop#block-shell",
+      "id": "applies-to(policy:shop#block-shell -> workload:shop#Deployment#api)",
+      "kind": "applies-to",
+      "to": "workload:shop#Deployment#api"
+    },
+    {
+      "attributes": {},
+      "from": "policy:file-monitor",
+      "id": "hooks(policy:file-monitor -> hook:file-monitor#kprobe#fd_install)",
+      "kind": "hooks",
+      "to": "hook:file-monitor#kprobe#fd_install"
+    },
+    {
+      "attributes": {},
+      "from": "policy:file-monitor",
+      "id": "hooks(policy:file-monitor -> hook:file-monitor#tracepoint#raw_syscalls/sys_enter)",
+      "kind": "hooks",
+      "to": "hook:file-monitor#tracepoint#raw_syscalls/sys_enter"
+    },
+    {
+      "attributes": {},
+      "from": "policy:shop#block-shell",
+      "id": "hooks(policy:shop#block-shell -> hook:shop#block-shell#kprobe#sys_execve)",
+      "kind": "hooks",
+      "to": "hook:shop#block-shell#kprobe#sys_execve"
+    },
+    {
+      "attributes": {},
+      "from": "policy:shop#block-shell",
+      "id": "hooks(policy:shop#block-shell -> hook:shop#block-shell#lsm-hook#file_open)",
+      "kind": "hooks",
+      "to": "hook:shop#block-shell#lsm-hook#file_open"
+    },
+    {
+      "attributes": {},
+      "from": "policy:shop#block-shell",
+      "id": "hooks(policy:shop#block-shell -> hook:shop#block-shell#uprobe#/bin/bash:readline)",
+      "kind": "hooks",
+      "to": "hook:shop#block-shell#uprobe#/bin/bash:readline"
+    }
+  ],
+  "schemaVersion": 1
+}

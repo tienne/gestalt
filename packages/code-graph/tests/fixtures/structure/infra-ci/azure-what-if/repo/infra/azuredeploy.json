@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": { "siteName": { "type": "string" } },
+  "resources": [
+    { "type": "Microsoft.Web/serverfarms", "name": "plan-shop", "apiVersion": "2023-01-01" },
+    {
+      "type": "Microsoft.Web/sites",
+      "name": "app-shop",
+      "apiVersion": "2023-01-01",
+      "dependsOn": ["[resourceId('Microsoft.Web/serverfarms', 'plan-shop')]"]
+    },
+    {
+      "type": "Microsoft.Web/sites/config",
+      "name": "app-shop/web",
+      "apiVersion": "2023-01-01",
+      "dependsOn": [
+        "Microsoft.Web/sites/app-shop",
+        "[resourceId('Microsoft.Web/sites', parameters('siteName'))]"
+      ]
+    }
+  ]
+}

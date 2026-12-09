@@ -1,0 +1,164 @@
+{
+  "extractor": "github-agentic-workflows",
+  "items": [
+    {
+      "attributes": {},
+      "id": "group:issue-triage",
+      "kind": "group",
+      "name": "issue-triage"
+    },
+    {
+      "attributes": {
+        "class": "guardrail"
+      },
+      "id": "import:.github/workflows/shared/guard-prompt.md",
+      "kind": "import",
+      "name": ".github/workflows/shared/guard-prompt.md"
+    },
+    {
+      "attributes": {},
+      "id": "import:.github/workflows/shared/tools.md",
+      "kind": "import",
+      "name": ".github/workflows/shared/tools.md"
+    },
+    {
+      "attributes": {
+        "external": true
+      },
+      "id": "import:acme/agentics/shared/report.md@v1",
+      "kind": "import",
+      "name": "acme/agentics/shared/report.md@v1"
+    },
+    {
+      "attributes": {
+        "engine": "copilot",
+        "lock": "missing",
+        "network": [
+          "defaults"
+        ],
+        "permissions": [
+          "read-all"
+        ],
+        "strict": true,
+        "timeoutMinutes": 20,
+        "triggers": [
+          "daily"
+        ]
+      },
+      "id": "workflow:docs-bot",
+      "kind": "workflow",
+      "name": "docs-bot",
+      "path": ".github/workflows/docs-bot.md"
+    },
+    {
+      "attributes": {
+        "bash": [
+          "echo",
+          "gh issue view"
+        ],
+        "engine": "claude",
+        "githubToolsets": [
+          "issues"
+        ],
+        "lock": "present",
+        "network": [
+          "defaults",
+          "python"
+        ],
+        "permissions": [
+          "contents: read",
+          "issues: read"
+        ],
+        "safeOutputs": [
+          "add-comment (max 1)",
+          "add-labels"
+        ],
+        "secrets": [
+          "TRIAGE_TOKEN"
+        ],
+        "timeoutMinutes": 10,
+        "tools": [
+          "bash",
+          "github"
+        ],
+        "triggers": [
+          "issues"
+        ]
+      },
+      "id": "workflow:issue-triage",
+      "kind": "workflow",
+      "name": "issue-triage",
+      "path": ".github/workflows/issue-triage.md"
+    },
+    {
+      "attributes": {
+        "deprecated": [
+          "timeout_minutes"
+        ],
+        "engine": "codex",
+        "lock": "missing",
+        "mcpServers": [
+          "docs"
+        ],
+        "model": "gpt-5",
+        "network": [
+          "defaults"
+        ],
+        "timeoutMinutes": 30,
+        "triggers": [
+          "schedule",
+          "workflow_dispatch"
+        ]
+      },
+      "id": "workflow:issue-triage-weekly",
+      "kind": "workflow",
+      "name": "issue-triage-weekly",
+      "path": ".github/workflows/issue-triage-weekly.md"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "group:issue-triage",
+      "id": "groups(group:issue-triage -> workflow:issue-triage)",
+      "kind": "groups",
+      "to": "workflow:issue-triage"
+    },
+    {
+      "attributes": {},
+      "from": "group:issue-triage",
+      "id": "groups(group:issue-triage -> workflow:issue-triage-weekly)",
+      "kind": "groups",
+      "to": "workflow:issue-triage-weekly"
+    },
+    {
+      "attributes": {},
+      "from": "import:.github/workflows/shared/guard-prompt.md",
+      "id": "imports(import:.github/workflows/shared/guard-prompt.md -> import:.github/workflows/shared/tools.md)",
+      "kind": "imports",
+      "to": "import:.github/workflows/shared/tools.md"
+    },
+    {
+      "attributes": {},
+      "from": "workflow:issue-triage",
+      "id": "imports(workflow:issue-triage -> import:.github/workflows/shared/guard-prompt.md)",
+      "kind": "imports",
+      "to": "import:.github/workflows/shared/guard-prompt.md"
+    },
+    {
+      "attributes": {},
+      "from": "workflow:issue-triage-weekly",
+      "id": "imports(workflow:issue-triage-weekly -> import:.github/workflows/shared/tools.md)",
+      "kind": "imports",
+      "to": "import:.github/workflows/shared/tools.md"
+    },
+    {
+      "attributes": {},
+      "from": "workflow:issue-triage-weekly",
+      "id": "imports(workflow:issue-triage-weekly -> import:acme/agentics/shared/report.md@v1)",
+      "kind": "imports",
+      "to": "import:acme/agentics/shared/report.md@v1"
+    }
+  ],
+  "schemaVersion": 1
+}
