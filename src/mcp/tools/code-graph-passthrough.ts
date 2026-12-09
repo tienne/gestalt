@@ -17,6 +17,15 @@ import {
   requestRefresh,
   type RefreshSpawner,
 } from '#code-graph/code-graph/hooks/background.js';
+import {
+  isEmptyDiff,
+  structureDeterminism,
+  structureDiff,
+  structureExtract,
+  structureSnapshot,
+  type SnapshotMode,
+} from '#code-graph/structure/index.js';
+import type { STRUCTURE_ACTIONS } from '../schemas.js';
 
 export type CodeGraphInput = {
   action:
@@ -28,7 +37,8 @@ export type CodeGraphInput = {
     | 'db_exists'
     | 'co_change'
     | 'skeleton'
-    | 'hot_spots';
+    | 'hot_spots'
+    | (typeof STRUCTURE_ACTIONS)[number];
   repoRoot: string;
   // build 전용
   include?: string[];
@@ -51,7 +61,59 @@ export type CodeGraphInput = {
   filePath?: string;
   // 질의 액션 공통. false면 질의 전 최신화를 건너뛴다
   refresh?: boolean;
+  // structure_* 전용
+  ref?: string;
+  head?: string;
+  extractors?: string[];
+  snapshotDir?: string;
 };
+
+const SNAPSHOT_MODES: Record<string, SnapshotMode> = {
+  structure_snapshot_adopt: 'adopt',
+  structure_snapshot_check: 'check',
+  structure_update_snapshots: 'update',
+};
+
+/** 구조 추출 액션. 그래프 DB를 안 쓰고 레포를 바로 읽는다 */
+async function handleStructureAction(input: CodeGraphInput): Promise<object> {
+  const { repoRoot, extractors } = input;
+  switch (input.action) {
+    case 'structure_extract': {
+      const result = await structureExtract(repoRoot, { ref: input.ref, extractors });
+      return {
+        report: result.report,
+        summary: result.documents.map((d) => ({
+          extractor: d.extractor,
+          items: d.items.length,
+          relations: d.relations.length,
+        })),
+        // 문서 전체는 레포에 따라 수백 KB라 추출기를 고른 경우에만 싣는다
+        ...(extractors && extractors.length > 0 ? { documents: result.documents } : {}),
+      };
+    }
+    case 'structure_diff': {
+      if (!input.base) return { error: 'structure_diff needs base' };
+      const result = await structureDiff(repoRoot, {
+        base: input.base,
+        head: input.head,
+        extractors,
+      });
+      return {
+        changedFiles: result.changedFiles,
+        diffs: result.diffs.filter((d) => !isEmptyDiff(d)),
+        base: result.base.report,
+        head: result.head.report,
+      };
+    }
+    case 'structure_determinism':
+      return structureDeterminism(repoRoot, { ref: input.ref, extractors });
+    default: {
+      const mode = SNAPSHOT_MODES[input.action];
+      if (!mode) return { error: `Unknown action: ${input.action}` };
+      return structureSnapshot(repoRoot, mode, { extractors, dir: input.snapshotDir });
+    }
+  }
+}
 
 /** 같은 레포에 재색인 프로세스를 연달아 띄우지 않는 간격. 띄운 쪽이 락을 잡기 전 틈을 메운다 */
 const REINDEX_REQUEST_INTERVAL_MS = 30_000;
@@ -163,6 +225,7 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
   log(`code-graph action: ${action}, repoRoot: ${repoRoot}`);
 
   try {
+    if (action.startsWith('structure_')) return await handleStructureAction(input);
     switch (action) {
       case 'build': {
         const result = codeGraphEngine.build(repoRoot, {

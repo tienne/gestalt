@@ -696,6 +696,19 @@ export const benchmarkInputSchema = guardObject(
 export type BenchmarkInput = z.infer<typeof benchmarkInputSchema>;
 
 // ─── Code Graph Tool ────────────────────────────────────────────
+/** ges_code_graph의 구조 추출 액션. server.ts의 인라인 enum과 passthrough 타입이 같이 쓴다 */
+export const STRUCTURE_ACTIONS = [
+  'structure_extract',
+  'structure_diff',
+  'structure_determinism',
+  'structure_snapshot_adopt',
+  'structure_snapshot_check',
+  'structure_update_snapshots',
+] as const;
+
+export const STRUCTURE_ACTIONS_HELP =
+  'structure_extract: extract repo structure (workspace deps, public TS API, CI jobs, MCP tools, plugin assets) with per-extractor timings, structure_diff: compare structure between base and head, structure_determinism: run extractors twice and compare bytes, structure_snapshot_adopt: write current structure as snapshots, structure_snapshot_check: fail when structure differs from snapshots, structure_update_snapshots: rewrite changed snapshots';
+
 export const codeGraphInputSchema = guardObject(
   z.object({
     action: z
@@ -709,9 +722,11 @@ export const codeGraphInputSchema = guardObject(
         'co_change',
         'skeleton',
         'hot_spots',
+        ...STRUCTURE_ACTIONS,
       ])
       .describe(
-        'build: index codebase, blast_radius: committed changes, diff_radius: uncommitted changes, query: graph query, stats: show stats, db_exists: check DB, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies, hot_spots: measured hub, large-file, import-cycle and untested facts',
+        'build: index codebase, blast_radius: committed changes, diff_radius: uncommitted changes, query: graph query, stats: show stats, db_exists: check DB, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies, hot_spots: measured hub, large-file, import-cycle and untested facts, ' +
+          STRUCTURE_ACTIONS_HELP,
       ),
     repoRoot: z.string().describe('Absolute path to the repository root'),
     // build 전용
@@ -723,7 +738,12 @@ export const codeGraphInputSchema = guardObject(
       .array(z.string())
       .optional()
       .describe('Changed file paths (auto-detected from git diff if omitted)'),
-    base: z.string().optional().describe('Git base ref for diff (default: HEAD~1)'),
+    base: z
+      .string()
+      .optional()
+      .describe(
+        'Git base ref for diff (blast_radius default: HEAD~1, required for structure_diff)',
+      ),
     maxDepth: z.number().optional().describe('BFS depth limit (default: 2)'),
     // diff_radius 전용
     diffMode: z
@@ -774,6 +794,29 @@ export const codeGraphInputSchema = guardObject(
       .optional()
       .describe(
         'Refresh the graph against the working tree before answering (default: true). Query actions only; set false or GESTALT_NO_REFRESH=1 to skip',
+      ),
+    // structure_* 전용
+    ref: z
+      .string()
+      .optional()
+      .describe(
+        'structure_extract, structure_determinism: commit or branch to read (default: working tree)',
+      ),
+    head: z
+      .string()
+      .optional()
+      .describe('structure_diff: head ref to compare against base (default: working tree)'),
+    extractors: z
+      .array(z.string())
+      .optional()
+      .describe(
+        'structure_*: extractor IDs to run (default: all built-in). structure_extract returns full documents only when this is set',
+      ),
+    snapshotDir: z
+      .string()
+      .optional()
+      .describe(
+        'structure_snapshot_*: snapshot directory relative to repoRoot (default: .gestalt-structure/snapshots)',
       ),
   }),
 );
