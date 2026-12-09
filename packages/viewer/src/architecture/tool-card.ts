@@ -66,14 +66,14 @@ export function renderToolCard(model: ToolCardModel): string {
   );
 }
 
-export const TOOL_CARD_CSS = `.tool-card { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-card); background: var(--surface); color: var(--text); }
+export const TOOL_CARD_CSS = `.tool-card { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); background: var(--surface); color: var(--text); }
 .tool-card header { display: grid; gap: 2px; }
-.tool-card .tool-cat { font-size: 11px; color: var(--text-3); }
-.tool-card .tool-name { margin: 0; font-size: 15px; }
+.tool-card .tool-cat { font-size: var(--gestalt-type-caption-size); color: var(--text-3); }
+.tool-card .tool-name { margin: 0; font-size: var(--gestalt-type-body-size); }
 .tool-card dl { display: grid; gap: 6px; margin: 0; }
-.tool-card dt { font-size: 11px; color: var(--text-3); }
-.tool-card dd { margin: 0; font-size: 13px; color: var(--text-2); }
-.tool-card .alt { display: inline-block; margin: 0 var(--gestalt-gap-inline) 2px 0; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
-.tool-card .tool-ev { margin: 0; font-size: 11px; color: var(--text-3); }
+.tool-card dt { font-size: var(--gestalt-type-caption-size); color: var(--text-3); }
+.tool-card dd { margin: 0; font-size: var(--gestalt-type-body-size); color: var(--text-2); }
+.tool-card .alt { display: inline-block; margin: 0 var(--gestalt-gap-inline) 2px 0; padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-pill); font-size: var(--gestalt-type-caption-size); }
+.tool-card .tool-ev { margin: 0; font-size: var(--gestalt-type-caption-size); color: var(--text-3); }
 .tool-card .tool-ev code { font-family: var(--mono); }
 `;
