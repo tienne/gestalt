@@ -149,6 +149,11 @@ describe('scanSource 보간과 끄기 주석', () => {
     expect(scanSource(src)).toEqual(counts({ radius: 1 }));
   });
 
+  it('알려진 한계: 보간 안 두 단계 중괄호와 문자열 속 }는 보간 뒤 단위를 놓친다', () => {
+    expect(scanSource('a{font-size:${f({a:{b:1}})}px}')).toEqual(counts({}));
+    expect(scanSource("a{font-size:${x ? '}' : ''}px}")).toEqual(counts({}));
+  });
+
   it('알려진 한계: 인용 키, camelCase 속성은 세지 않는다', () => {
     const src =
       "const s = { 'font-size': '13px', fontSize: '13px' }; el.style.setProperty('border-radius', '4px');";
