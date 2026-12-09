@@ -72,18 +72,18 @@
     "legacy-token": 1
   },
   "packages/viewer/src/digest/diagram-css.ts": {
-    "font-size": 8,
-    "motion": 8
+    "font-size": 5,
+    "motion": 7
   },
   "packages/viewer/src/digest/prd-css.ts": {
     "radius": 2,
     "shadow": 1
   },
   "packages/viewer/src/digest/render-html.ts": {
-    "radius": 1
+    "radius": 2
   },
   "packages/viewer/src/digest/render-lens.ts": {
-    "radius": 1
+    "radius": 2
   },
   "packages/viewer/src/digest/render-widgets-flow.ts": {
     "shadow": 1
