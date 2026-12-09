@@ -15,14 +15,16 @@
     "#code-graph/*": "./src/*"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
     "@gestalt/core": "workspace:*",
     "@gestalt/design-system": "workspace:*",
     "@gestalt/engine": "workspace:*",
-    "@anthropic-ai/sdk": "^0.39.0",
     "better-sqlite3": "^13.0.3",
     "gray-matter": "^4.0.3",
     "open": "^11.0.0",
     "openai": "^6.27.0",
+    "quickjs-emscripten": "^0.32.0",
+    "sharp": "^0.32.6",
     "typescript": "^5.8.2",
     "yaml": "^2.9.0"
   },
