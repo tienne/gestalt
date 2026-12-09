@@ -5,7 +5,7 @@ import {
   type ComponentState,
 } from '#design-system/visual/catalog.js';
 import { colorCssText, resolveColorTheme } from '#design-system/theme/color.js';
-import { CARD_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { CARD_CSS, SHARED_COMPONENT_CSS, shadowCssVars } from '#design-system/theme/css.js';
 import { MEDIA_TOKENS, PAPER_TOKENS } from '#design-system/theme/fixed-color.js';
 import {
   PIPELINE_STATUS_ROLE,
@@ -25,6 +25,7 @@ import {
   RADIUS_STEPS,
   RADIUS_TOKENS,
   RING_TOKENS,
+  SHADOW_TONE_TOKENS,
   SHADOW_TOKENS,
   SPACE_STEPS,
   STROKE_TOKENS,
@@ -71,7 +72,7 @@ export function forcedStateCss(css: string): string {
 export const DOCS_PANE_CSS =
   PANES.map(
     (p) =>
-      `.ds-pane-${p.id}{${colorCssText(paneTheme(p.background))};color-scheme:${paneTheme(p.background).tone}}`,
+      `.ds-pane-${p.id}{${colorCssText(paneTheme(p.background))};${shadowCssVars(paneTheme(p.background).tone)};color-scheme:${paneTheme(p.background).tone}}`,
   ).join('') +
   `.ds-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--gestalt-gap-stack);margin:var(--gestalt-space-2) 0 var(--gestalt-space-4)}` +
   `.ds-pane{min-width:0;padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);color:var(--gestalt-color-text)}` +
@@ -223,6 +224,18 @@ function tokenTable(group: (typeof TOKEN_GROUPS)[number]): string {
   return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">이름</th><th scope="col">값</th><th scope="col">견본</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+// 그림자 단계는 테마 밝기마다 값이 달라 DESIGN_TOKENS에 없다. 칸의 밝기로 값을 고른다
+function shadowToneTable(pane: PaneId): string {
+  const tone = paneTheme(PANES.find((p) => p.id === pane)!.background).tone;
+  const rows = Object.entries(SHADOW_TONE_TOKENS[tone])
+    .map(
+      ([name, value]) =>
+        `<tr data-shadow-token="${esc(name)}"><th scope="row"><code>${esc(name)}</code></th><td><code>${esc(value)}</code></td><td>${tokenSample('shadow', name)}</td></tr>`,
+    )
+    .join('');
+  return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">이름</th><th scope="col">값</th><th scope="col">견본</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 function roleTable(pane: PaneId): string {
   const theme = paneTheme(PANES.find((p) => p.id === pane)!.background);
   const rows = Object.entries(theme.colors)
@@ -281,6 +294,9 @@ export function tokensPage(): string {
 <h2 id="h-tokens">토큰</h2>
 <p class="lede">primitive는 크기나 숫자 단계 이름이고 화면 코드는 semantic 이름만 읽어요. component 토큰은 화면 여럿이 같은 결정을 되풀이하는 자리에만 둬요. 같은 표를 라이트와 다크에 나란히 그려요.</p>
 ${groups}
+<h3>그림자 단계</h3>
+<p>테마 밝기마다 값이 달라요. 링은 따로 겹쳐 쓰고 panel과 tab-active는 테두리를 스스로 갖고 있어 링을 겹치지 않아요.</p>
+${pair(shadowToneTable)}
 <h3>색 역할</h3>
 <p>테마마다 해석기가 값을 정해요. CSS 변수는 <code>--gestalt-color-역할</code>이에요.</p>
 ${pair(roleTable)}
