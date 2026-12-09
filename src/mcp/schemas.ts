@@ -1229,6 +1229,49 @@ export const architectureInputSchema = guardObject(
 
 export type ArchitectureInput = z.infer<typeof architectureInputSchema>;
 
+// ─── Blick Tool ───────────────────────────────────────────────────
+/** `ges_blick`이 받는 액션 */
+export const BLICK_ACTIONS = ['open_projection', 'current_view'] as const;
+
+export const blickInputSchema = guardObject(
+  z.object({
+    action: z
+      .enum(BLICK_ACTIONS)
+      .describe(
+        'open_projection: 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다. 이전 그림과 선택은 지운다. current_view: 사용자가 Blick 화면에서 고른 항목을 읽는다. 열린 그림이 없으면 빈 선택이다',
+      ),
+    repoRoot: z.string().optional().describe('저장소 경로 (기본값: 현재 작업 디렉토리)'),
+    extractor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('open_projection: 그릴 구조 추출기 ID. bookmark를 주면 비운다'),
+    base: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('open_projection: 비교할 기준 ref. 주면 바뀐 항목을 표시한 비교 그림이다'),
+    head: z.string().min(1).optional().describe('open_projection: 그릴 시점 ref. 비우면 작업 트리'),
+    bookmark: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'open_projection: 저장한 비교 지점 북마크 이름. 북마크의 base, head, 추출기, 렌더러를 쓴다',
+      ),
+    renderer: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'open_projection: 렌더러 ID. 비우면 내장 structure-columns. 사용자 렌더러는 신뢰를 기억한 것만 돈다',
+      ),
+    title: z.string().min(1).optional().describe('open_projection: 그림 제목'),
+  }),
+);
+
+export type BlickInput = z.infer<typeof blickInputSchema>;
+
 // ─── Research Tool ────────────────────────────────────────────────
 /** `ges_research`가 받는 액션. 서버 등록이 이 배열을 그대로 쓴다 */
 export const RESEARCH_ACTIONS = [

@@ -95,6 +95,8 @@ export interface ViewerSources {
 export interface ViewerServerOptions extends ViewerSources {
   /** 비우면 기본 포트부터 빈 포트를 찾는다. 0이면 아무 빈 포트다. 준 포트가 차 있어도 다음 빈 포트를 찾는다 */
   port?: number;
+  /** 열린 연결이 프로세스를 붙잡지 않게 한다. MCP 서버 안에서 띄울 때 쓴다 */
+  unref?: boolean;
 }
 
 export interface ViewerServer {
@@ -250,6 +252,7 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
     }
   });
   const bound = await listenLocal(server, port);
+  if (opts.unref) server.unref();
   // 단계 캔버스 JSON의 세션 링크는 오르카 터미널이 열어서 이 서버의 절대 주소여야 한다.
   // listen 콜백 뒤로 이어지는 이 자리는 첫 요청보다 먼저 돈다
   order.setStageBlickBase(`http://${LOCAL_HOST}:${bound}/`);

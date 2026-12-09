@@ -79,3 +79,17 @@ export async function blickCommand(
   });
   await new Promise<void>(() => {});
 }
+
+let shared: Promise<ViewerServer> | undefined;
+
+/**
+ * 이 프로세스에 하나만 띄워 두는 뷰어. MCP의 open_projection이 그림을 열 때 쓴다.
+ * 서버가 프로세스를 붙잡지 않게 unref로 띄운다. 띄우다 실패하면 다음 호출이 다시 띄운다
+ */
+export function sharedBlickServer(): Promise<ViewerServer> {
+  shared ??= startViewerServer({ ...blickSources({}, {}), unref: true }).catch((e: unknown) => {
+    shared = undefined;
+    throw e;
+  });
+  return shared;
+}

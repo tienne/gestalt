@@ -37,6 +37,7 @@ import { handleReviewPassthrough } from './tools/review-passthrough.js';
 import { handleCodeGraphPassthrough } from './tools/code-graph-passthrough.js';
 import { handleGraphVisualizePassthrough } from './tools/graph-visualize-passthrough.js';
 import { handleArchitecturePassthrough } from './tools/architecture-passthrough.js';
+import { handleBlickProjection } from './tools/blick-projection.js';
 import { handleResearchPassthrough } from './tools/research-passthrough.js';
 import { handleDigestPassthrough } from './tools/digest-passthrough.js';
 import { handlePrdPassthrough } from './tools/prd-passthrough.js';
@@ -61,6 +62,8 @@ import {
   peerInputSchema,
   PEER_ACTIONS,
   architectureInputSchema,
+  BLICK_ACTIONS,
+  blickInputSchema,
   ARCHITECTURE_ACTIONS,
   researchInputSchema,
   RESEARCH_ACTIONS,
@@ -542,6 +545,17 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
     async (params) => {
       const input = architectureInputSchema.parse(params);
       const result = await handleArchitecturePassthrough(input, process.cwd());
+      return toolReply(JSON.stringify(result, null, 2));
+    },
+  );
+
+  guardedTool(
+    'ges_blick',
+    `Draw one structure extractor as a picture, save it as PNG and open it in the Blick viewer so the user can pick items, then read the picked items back. Actions: ${BLICK_ACTIONS.join(', ')}.`,
+    blickInputSchema.shape,
+    async (params) => {
+      const input = blickInputSchema.parse(params);
+      const result = await handleBlickProjection(input, process.cwd());
       return toolReply(JSON.stringify(result, null, 2));
     },
   );
