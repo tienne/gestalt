@@ -36,7 +36,9 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
       color: var(--muted);
     }
     .empty-state h2 {
-      font-size: 20px;
+      font-size: var(--gestalt-type-title-size);
+      line-height: var(--gestalt-type-title-line);
+      letter-spacing: var(--gestalt-type-title-tracking);
       margin-bottom: 8px;
       color: var(--fg);
     }
@@ -102,13 +104,15 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
     }
 
     h1 {
-      font-size: 20px;
-      font-weight: 700;
+      font-size: var(--gestalt-type-title-size);
+      line-height: var(--gestalt-type-title-line);
+      letter-spacing: var(--gestalt-type-title-tracking);
+      font-weight: var(--gestalt-weight-bold);
       margin-bottom: 4px;
     }
 
     .subtitle {
-      font-size: 13px;
+      font-size: var(--gestalt-type-body-size);
       color: var(--muted);
       margin-bottom: 32px;
       word-break: break-all;
@@ -125,13 +129,13 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
     .chart-card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 12px;
+      border-radius: var(--gestalt-radius-panel);
       padding: 24px;
     }
 
     .chart-card h2 {
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--gestalt-type-body-size);
+      font-weight: var(--gestalt-weight-semibold);
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -146,13 +150,13 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
     .summary-card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 12px;
+      border-radius: var(--gestalt-radius-panel);
       padding: 24px;
     }
 
     .summary-card h2 {
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--gestalt-type-body-size);
+      font-weight: var(--gestalt-weight-semibold);
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -164,31 +168,33 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
     }
 
     .stat-label {
-      font-size: 10px;
-      font-weight: 600;
+      font-size: var(--gestalt-type-eyebrow-size);
+      font-weight: var(--gestalt-type-eyebrow-weight);
       color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--gestalt-type-eyebrow-tracking);
       margin-bottom: 4px;
     }
 
     .stat-value {
-      font-size: 15px;
+      font-size: var(--gestalt-type-body-size);
       color: var(--fg);
-      font-weight: 600;
+      font-weight: var(--gestalt-weight-semibold);
     }
 
     .stat-value.score {
-      font-size: 24px;
+      font-size: var(--gestalt-type-title-size);
+      line-height: var(--gestalt-type-title-line);
+      letter-spacing: var(--gestalt-type-title-tracking);
       color: var(--accent);
     }
 
     .badge {
       display: inline-block;
       padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
+      border-radius: var(--gestalt-radius-pill);
+      font-size: var(--gestalt-type-caption-size);
+      font-weight: var(--gestalt-weight-semibold);
       margin-bottom: 4px;
       margin-right: 4px;
       background: var(--card);
@@ -201,14 +207,14 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
 
     .stat-none {
       color: var(--muted);
-      font-size: 13px;
+      font-size: var(--gestalt-type-body-size);
     }
 
     .legend {
       display: flex;
       gap: 20px;
       margin-top: 12px;
-      font-size: 12px;
+      font-size: var(--gestalt-type-caption-size);
       color: var(--muted);
     }
 
@@ -221,7 +227,7 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
     .legend-dot {
       width: 12px;
       height: 3px;
-      border-radius: 2px;
+      border-radius: var(--gestalt-radius-pill);
     }
 
     .s-eval { background: var(--gestalt-color-series-2); }

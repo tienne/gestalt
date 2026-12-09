@@ -64,7 +64,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
       border-left: 1px solid var(--line);
       display: flex;
       flex-direction: column;
-      transition: transform 0.2s ease;
+      transition: transform var(--gestalt-duration-base) var(--gestalt-ease-base);
     }
 
     #sidebar-header {
@@ -76,8 +76,8 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     }
 
     #sidebar-header h2 {
-      font-size: 13px;
-      font-weight: 600;
+      font-size: var(--gestalt-type-body-size);
+      font-weight: var(--gestalt-weight-semibold);
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -95,7 +95,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
 
     #node-placeholder {
       color: var(--muted);
-      font-size: 13px;
+      font-size: var(--gestalt-type-body-size);
       text-align: center;
       margin-top: 40px;
       line-height: 1.6;
@@ -106,22 +106,22 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     }
 
     .detail-label {
-      font-size: 10px;
-      font-weight: 600;
+      font-size: var(--gestalt-type-eyebrow-size);
+      font-weight: var(--gestalt-type-eyebrow-weight);
       color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--gestalt-type-eyebrow-tracking);
       margin-bottom: 4px;
     }
 
     .detail-value {
-      font-size: 13px;
+      font-size: var(--gestalt-type-body-size);
       color: var(--fg);
       word-break: break-all;
       margin-bottom: 16px;
       padding: 8px 10px;
       background: var(--bg);
-      border-radius: 6px;
+      border-radius: var(--gestalt-radius-input);
       border: 1px solid var(--line);
       font-family: 'JetBrains Mono', 'Fira Code', monospace;
     }
@@ -129,9 +129,9 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     .detail-badge {
       display: inline-block;
       padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
+      border-radius: var(--gestalt-radius-pill);
+      font-size: var(--gestalt-type-caption-size);
+      font-weight: var(--gestalt-weight-semibold);
       margin-bottom: 16px;
       color: var(--fg);
       background: var(--bg);
@@ -145,19 +145,19 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     .k-type     { --k: var(--gestalt-color-series-4); }
 
     #connections-section h3 {
-      font-size: 11px;
-      font-weight: 600;
+      font-size: var(--gestalt-type-eyebrow-size);
+      font-weight: var(--gestalt-type-eyebrow-weight);
       color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--gestalt-type-eyebrow-tracking);
       margin-bottom: 8px;
     }
 
     .connection-item {
-      font-size: 12px;
+      font-size: var(--gestalt-type-caption-size);
       color: var(--fg);
       padding: 5px 8px;
-      border-radius: 4px;
+      border-radius: var(--gestalt-radius-input);
       margin-bottom: 3px;
       background: var(--bg);
       white-space: nowrap;
@@ -165,7 +165,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
       text-overflow: ellipsis;
       cursor: pointer;
       border: 1px solid transparent;
-      transition: border-color 0.15s;
+      transition: border-color var(--gestalt-duration-color) var(--gestalt-ease-color);
     }
 
     .connection-item:hover {
@@ -173,7 +173,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     }
 
     .connection-item .conn-kind {
-      font-size: 10px;
+      font-size: var(--gestalt-type-caption-size);
       color: var(--muted);
       margin-right: 4px;
     }
@@ -191,15 +191,15 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     .stat-chip {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 6px;
+      border-radius: var(--gestalt-radius-pill);
       padding: 5px 10px;
-      font-size: 11px;
+      font-size: var(--gestalt-type-caption-size);
       color: var(--muted);
     }
 
     .stat-chip span {
       color: var(--fg);
-      font-weight: 600;
+      font-weight: var(--gestalt-weight-semibold);
     }
 
     /* ─── Legend ─────────────────────────────────────────────── */
@@ -209,17 +209,17 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
       left: 12px;
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 8px;
+      border-radius: var(--gestalt-radius-tab);
       padding: 10px 14px;
       pointer-events: none;
     }
 
     .legend-title {
-      font-size: 10px;
-      font-weight: 600;
+      font-size: var(--gestalt-type-eyebrow-size);
+      font-weight: var(--gestalt-type-eyebrow-weight);
       color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: 0.07em;
+      letter-spacing: var(--gestalt-type-eyebrow-tracking);
       margin-bottom: 8px;
     }
 
@@ -228,7 +228,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
       align-items: center;
       gap: 7px;
       margin-bottom: 5px;
-      font-size: 11px;
+      font-size: var(--gestalt-type-caption-size);
       color: var(--muted);
     }
 
@@ -253,7 +253,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
       width: 22px;
       height: 2px;
       flex-shrink: 0;
-      border-radius: 1px;
+      border-radius: var(--gestalt-radius-pill);
     }
 
     .legend-dashed {
@@ -267,7 +267,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     /* ─── D3 Graph Styles ────────────────────────────────────── */
     .node circle {
       cursor: pointer;
-      transition: filter 0.15s;
+      transition: filter var(--gestalt-duration-color) var(--gestalt-ease-color);
     }
 
     .node circle:hover {
@@ -277,7 +277,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     .node text {
       pointer-events: none;
       user-select: none;
-      font-size: 10px;
+      font-size: var(--gestalt-type-caption-size);
       fill: var(--muted);
       font-family: 'JetBrains Mono', 'Fira Code', monospace;
     }
@@ -331,14 +331,14 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
       height: 32px;
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 6px;
+      border-radius: var(--gestalt-radius-input);
       color: var(--muted);
-      font-size: 16px;
+      font-size: var(--gestalt-type-body-size);
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: background 0.15s, color 0.15s;
+      transition: background var(--gestalt-duration-color) var(--gestalt-ease-color), color var(--gestalt-duration-color) var(--gestalt-ease-color);
     }
 
     .ctrl-btn:hover {
