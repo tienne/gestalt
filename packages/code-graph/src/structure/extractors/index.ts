@@ -4,6 +4,7 @@ import { dependencyManifestExtractors } from '../families/dependency-manifest.js
 import { publicApiExtractors } from '../families/public-api.js';
 import { dbSchemaExtractors } from '../families/db-schema.js';
 import { routesExtractors } from '../families/routes.js';
+import { diGraphExtractors } from '../families/di-graph.js';
 import { githubActionsExtractor } from './github-actions.js';
 import { mcpToolsExtractor } from './mcp-tools.js';
 import { pluginAssetsExtractor } from './plugin-assets.js';
@@ -27,6 +28,7 @@ export const builtinExtractors: readonly Extractor[] = [
   ...publicApiExtractors,
   ...dbSchemaExtractors,
   ...routesExtractors,
+  ...diGraphExtractors,
 ];
 
 /** 내장 추출기를 담은 레지스트리. 사용자 추출기는 받은 레지스트리에 register로 더한다 */

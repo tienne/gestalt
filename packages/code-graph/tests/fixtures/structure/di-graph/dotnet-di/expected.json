@@ -1,0 +1,585 @@
+{
+  "extractor": "dotnet-di",
+  "items": [
+    {
+      "attributes": {
+        "type": "CleanupWorker"
+      },
+      "id": "implementation:CleanupWorker",
+      "kind": "implementation",
+      "name": "CleanupWorker",
+      "path": "src/Shop/Services/CleanupWorker.cs"
+    },
+    {
+      "attributes": {
+        "type": "EfRepository<>"
+      },
+      "id": "implementation:EfRepository<>",
+      "kind": "implementation",
+      "name": "EfRepository<>",
+      "path": "src/Shop/Data/EfRepository.cs"
+    },
+    {
+      "attributes": {
+        "type": "EmailNotifier"
+      },
+      "id": "implementation:EmailNotifier",
+      "kind": "implementation",
+      "name": "EmailNotifier"
+    },
+    {
+      "attributes": {
+        "type": "MemoryCache"
+      },
+      "id": "implementation:MemoryCache",
+      "kind": "implementation",
+      "name": "MemoryCache"
+    },
+    {
+      "attributes": {
+        "type": "OrderService"
+      },
+      "id": "implementation:OrderService",
+      "kind": "implementation",
+      "name": "OrderService",
+      "path": "src/Shop/Services/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "type": "RedisCache"
+      },
+      "id": "implementation:RedisCache",
+      "kind": "implementation",
+      "name": "RedisCache"
+    },
+    {
+      "attributes": {
+        "type": "ShopDb"
+      },
+      "id": "implementation:ShopDb",
+      "kind": "implementation",
+      "name": "ShopDb"
+    },
+    {
+      "attributes": {
+        "type": "SmsNotifier"
+      },
+      "id": "implementation:SmsNotifier",
+      "kind": "implementation",
+      "name": "SmsNotifier",
+      "path": "src/Shop/Services/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "type": "SystemClock"
+      },
+      "id": "implementation:SystemClock",
+      "kind": "implementation",
+      "name": "SystemClock"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "method": "TryAddSingleton",
+        "ordinal": 0,
+        "registrationKind": "value",
+        "scope": "Singleton",
+        "tryAdd": true
+      },
+      "id": "registration:ICache#0",
+      "kind": "registration",
+      "name": "ICache#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "method": "AddSingleton",
+        "ordinal": 1,
+        "registrationKind": "class",
+        "scope": "Singleton"
+      },
+      "id": "registration:ICache#1",
+      "kind": "registration",
+      "name": "ICache#1",
+      "path": "src/Shop/Services/Extensions.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "method": "AddSingleton",
+        "ordinal": 0,
+        "registrationKind": "class",
+        "scope": "Singleton"
+      },
+      "id": "registration:IClock#0",
+      "kind": "registration",
+      "name": "IClock#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "method": "AddSingleton",
+        "ordinal": 1,
+        "registrationKind": "factory",
+        "scope": "Singleton"
+      },
+      "id": "registration:IClock#1",
+      "kind": "registration",
+      "name": "IClock#1",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "method": "AddHostedService",
+        "ordinal": 0,
+        "registrationKind": "class",
+        "scope": "Singleton"
+      },
+      "id": "registration:IHostedService#0",
+      "kind": "registration",
+      "name": "IHostedService#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "transient",
+        "method": "AddTransient",
+        "ordinal": 0,
+        "registrationKind": "class",
+        "scope": "Transient"
+      },
+      "id": "registration:INotifier#0",
+      "kind": "registration",
+      "name": "INotifier#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "transient",
+        "method": "AddTransient",
+        "ordinal": 1,
+        "registrationKind": "class",
+        "scope": "Transient"
+      },
+      "id": "registration:INotifier#1",
+      "kind": "registration",
+      "name": "INotifier#1",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "transient",
+        "method": "AddKeyedTransient",
+        "ordinal": 0,
+        "registrationKind": "class",
+        "scope": "Transient"
+      },
+      "id": "registration:INotifier#email#0",
+      "kind": "registration",
+      "name": "INotifier#email#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "scoped",
+        "method": "AddScoped",
+        "ordinal": 0,
+        "registrationKind": "class",
+        "scope": "Scoped"
+      },
+      "id": "registration:IOrderService#0",
+      "kind": "registration",
+      "name": "IOrderService#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "scoped",
+        "method": "AddScoped",
+        "ordinal": 0,
+        "registrationKind": "class",
+        "scope": "Scoped"
+      },
+      "id": "registration:IRepository<>#0",
+      "kind": "registration",
+      "name": "IRepository<>#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "lifetime": "scoped",
+        "method": "AddDbContext",
+        "ordinal": 0,
+        "registrationKind": "class",
+        "scope": "Scoped"
+      },
+      "id": "registration:ShopDb#0",
+      "kind": "registration",
+      "name": "ShopDb#0",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "type": "ICache"
+      },
+      "id": "service:ICache",
+      "kind": "service",
+      "name": "ICache",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "type": "IClock"
+      },
+      "id": "service:IClock",
+      "kind": "service",
+      "name": "IClock",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "type": "IHostedService"
+      },
+      "id": "service:IHostedService",
+      "kind": "service",
+      "name": "IHostedService",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "registered": false
+      },
+      "id": "service:ILogger<OrderService>",
+      "kind": "service",
+      "name": "ILogger<OrderService>"
+    },
+    {
+      "attributes": {
+        "type": "INotifier"
+      },
+      "id": "service:INotifier",
+      "kind": "service",
+      "name": "INotifier",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "key": "email",
+        "type": "INotifier"
+      },
+      "id": "service:INotifier#email",
+      "kind": "service",
+      "name": "INotifier",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "type": "IOrderService"
+      },
+      "id": "service:IOrderService",
+      "kind": "service",
+      "name": "IOrderService",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "type": "IRepository<>"
+      },
+      "id": "service:IRepository<>",
+      "kind": "service",
+      "name": "IRepository<>",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "registered": false
+      },
+      "id": "service:IServiceScopeFactory",
+      "kind": "service",
+      "name": "IServiceScopeFactory"
+    },
+    {
+      "attributes": {
+        "type": "ShopDb"
+      },
+      "id": "service:ShopDb",
+      "kind": "service",
+      "name": "ShopDb",
+      "path": "src/Shop/Program.cs"
+    },
+    {
+      "attributes": {
+        "reason": "레포 밖 확장 메서드라 무엇을 등록하는지 안 보입니다"
+      },
+      "id": "unresolved:src/Shop/Program.cs#Services.AddControllers",
+      "kind": "unresolved",
+      "name": "Services.AddControllers",
+      "path": "src/Shop/Program.cs"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "injection": "constructor",
+        "optional": true,
+        "parameter": "cache",
+        "requestedType": "ICache"
+      },
+      "from": "implementation:CleanupWorker",
+      "id": "depends-on(implementation:CleanupWorker -> service:ICache)",
+      "kind": "depends-on",
+      "to": "service:ICache"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "clock",
+        "requestedType": "IClock"
+      },
+      "from": "implementation:CleanupWorker",
+      "id": "depends-on(implementation:CleanupWorker -> service:IClock)",
+      "kind": "depends-on",
+      "to": "service:IClock"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "scopes",
+        "requestedType": "IServiceScopeFactory"
+      },
+      "from": "implementation:CleanupWorker",
+      "id": "depends-on(implementation:CleanupWorker -> service:IServiceScopeFactory)",
+      "kind": "depends-on",
+      "to": "service:IServiceScopeFactory"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "db",
+        "requestedType": "ShopDb"
+      },
+      "from": "implementation:EfRepository<>",
+      "id": "depends-on(implementation:EfRepository<> -> service:ShopDb)",
+      "kind": "depends-on",
+      "to": "service:ShopDb"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "clock",
+        "requestedType": "IClock"
+      },
+      "from": "implementation:OrderService",
+      "id": "depends-on(implementation:OrderService -> service:IClock)",
+      "kind": "depends-on",
+      "to": "service:IClock"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "logger",
+        "requestedType": "ILogger<OrderService>"
+      },
+      "from": "implementation:OrderService",
+      "id": "depends-on(implementation:OrderService -> service:ILogger<OrderService>)",
+      "kind": "depends-on",
+      "to": "service:ILogger<OrderService>"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "notifier",
+        "requestedType": "INotifier"
+      },
+      "from": "implementation:OrderService",
+      "id": "depends-on(implementation:OrderService -> service:INotifier#email)",
+      "kind": "depends-on",
+      "to": "service:INotifier#email"
+    },
+    {
+      "attributes": {
+        "collection": true,
+        "injection": "constructor",
+        "parameter": "all",
+        "requestedType": "IEnumerable<INotifier>"
+      },
+      "from": "implementation:OrderService",
+      "id": "depends-on(implementation:OrderService -> service:INotifier)",
+      "kind": "depends-on",
+      "to": "service:INotifier"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "orders",
+        "requestedType": "IRepository<Order>"
+      },
+      "from": "implementation:OrderService",
+      "id": "depends-on(implementation:OrderService -> service:IRepository<>)",
+      "kind": "depends-on",
+      "to": "service:IRepository<>"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "clock",
+        "requestedType": "IClock"
+      },
+      "from": "implementation:SmsNotifier",
+      "id": "depends-on(implementation:SmsNotifier -> service:IClock)",
+      "kind": "depends-on",
+      "to": "service:IClock"
+    },
+    {
+      "attributes": {},
+      "from": "registration:ICache#0",
+      "id": "implements(registration:ICache#0 -> implementation:MemoryCache)",
+      "kind": "implements",
+      "to": "implementation:MemoryCache"
+    },
+    {
+      "attributes": {},
+      "from": "registration:ICache#1",
+      "id": "implements(registration:ICache#1 -> implementation:RedisCache)",
+      "kind": "implements",
+      "to": "implementation:RedisCache"
+    },
+    {
+      "attributes": {},
+      "from": "registration:IClock#0",
+      "id": "implements(registration:IClock#0 -> implementation:SystemClock)",
+      "kind": "implements",
+      "to": "implementation:SystemClock"
+    },
+    {
+      "attributes": {},
+      "from": "registration:IHostedService#0",
+      "id": "implements(registration:IHostedService#0 -> implementation:CleanupWorker)",
+      "kind": "implements",
+      "to": "implementation:CleanupWorker"
+    },
+    {
+      "attributes": {},
+      "from": "registration:INotifier#0",
+      "id": "implements(registration:INotifier#0 -> implementation:EmailNotifier)",
+      "kind": "implements",
+      "to": "implementation:EmailNotifier"
+    },
+    {
+      "attributes": {},
+      "from": "registration:INotifier#1",
+      "id": "implements(registration:INotifier#1 -> implementation:SmsNotifier)",
+      "kind": "implements",
+      "to": "implementation:SmsNotifier"
+    },
+    {
+      "attributes": {},
+      "from": "registration:INotifier#email#0",
+      "id": "implements(registration:INotifier#email#0 -> implementation:EmailNotifier)",
+      "kind": "implements",
+      "to": "implementation:EmailNotifier"
+    },
+    {
+      "attributes": {},
+      "from": "registration:IOrderService#0",
+      "id": "implements(registration:IOrderService#0 -> implementation:OrderService)",
+      "kind": "implements",
+      "to": "implementation:OrderService"
+    },
+    {
+      "attributes": {},
+      "from": "registration:IRepository<>#0",
+      "id": "implements(registration:IRepository<>#0 -> implementation:EfRepository<>)",
+      "kind": "implements",
+      "to": "implementation:EfRepository<>"
+    },
+    {
+      "attributes": {},
+      "from": "registration:ShopDb#0",
+      "id": "implements(registration:ShopDb#0 -> implementation:ShopDb)",
+      "kind": "implements",
+      "to": "implementation:ShopDb"
+    },
+    {
+      "attributes": {},
+      "from": "service:ICache",
+      "id": "registration(service:ICache -> registration:ICache#0)",
+      "kind": "registration",
+      "to": "registration:ICache#0"
+    },
+    {
+      "attributes": {},
+      "from": "service:ICache",
+      "id": "registration(service:ICache -> registration:ICache#1)",
+      "kind": "registration",
+      "to": "registration:ICache#1"
+    },
+    {
+      "attributes": {},
+      "from": "service:IClock",
+      "id": "registration(service:IClock -> registration:IClock#0)",
+      "kind": "registration",
+      "to": "registration:IClock#0"
+    },
+    {
+      "attributes": {},
+      "from": "service:IClock",
+      "id": "registration(service:IClock -> registration:IClock#1)",
+      "kind": "registration",
+      "to": "registration:IClock#1"
+    },
+    {
+      "attributes": {},
+      "from": "service:IHostedService",
+      "id": "registration(service:IHostedService -> registration:IHostedService#0)",
+      "kind": "registration",
+      "to": "registration:IHostedService#0"
+    },
+    {
+      "attributes": {},
+      "from": "service:INotifier",
+      "id": "registration(service:INotifier -> registration:INotifier#0)",
+      "kind": "registration",
+      "to": "registration:INotifier#0"
+    },
+    {
+      "attributes": {},
+      "from": "service:INotifier",
+      "id": "registration(service:INotifier -> registration:INotifier#1)",
+      "kind": "registration",
+      "to": "registration:INotifier#1"
+    },
+    {
+      "attributes": {},
+      "from": "service:INotifier#email",
+      "id": "registration(service:INotifier#email -> registration:INotifier#email#0)",
+      "kind": "registration",
+      "to": "registration:INotifier#email#0"
+    },
+    {
+      "attributes": {},
+      "from": "service:IOrderService",
+      "id": "registration(service:IOrderService -> registration:IOrderService#0)",
+      "kind": "registration",
+      "to": "registration:IOrderService#0"
+    },
+    {
+      "attributes": {},
+      "from": "service:IRepository<>",
+      "id": "registration(service:IRepository<> -> registration:IRepository<>#0)",
+      "kind": "registration",
+      "to": "registration:IRepository<>#0"
+    },
+    {
+      "attributes": {},
+      "from": "service:ShopDb",
+      "id": "registration(service:ShopDb -> registration:ShopDb#0)",
+      "kind": "registration",
+      "to": "registration:ShopDb#0"
+    }
+  ],
+  "schemaVersion": 1
+}

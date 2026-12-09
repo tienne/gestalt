@@ -1,0 +1,686 @@
+{
+  "extractor": "spring-di",
+  "items": [
+    {
+      "attributes": {
+        "type": "AdyenGateway"
+      },
+      "id": "implementation:adyen",
+      "kind": "implementation",
+      "name": "AdyenGateway",
+      "path": "src/main/java/com/example/shop/AdyenGateway.java"
+    },
+    {
+      "attributes": {
+        "type": "AppConfig"
+      },
+      "id": "implementation:appConfig",
+      "kind": "implementation",
+      "name": "AppConfig",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "factory": "AppConfig.auditClock",
+        "type": "Clock"
+      },
+      "id": "implementation:auditClock",
+      "kind": "implementation",
+      "name": "Clock",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "type": "AuditListener"
+      },
+      "id": "implementation:auditListener",
+      "kind": "implementation",
+      "name": "AuditListener",
+      "path": "src/main/kotlin/com/example/shop/Listeners.kt"
+    },
+    {
+      "attributes": {
+        "type": "CartService"
+      },
+      "id": "implementation:cartService",
+      "kind": "implementation",
+      "name": "CartService",
+      "path": "src/main/kotlin/com/example/shop/CartService.kt"
+    },
+    {
+      "attributes": {
+        "type": "EmailListener"
+      },
+      "id": "implementation:emailListener",
+      "kind": "implementation",
+      "name": "EmailListener",
+      "path": "src/main/kotlin/com/example/shop/Listeners.kt"
+    },
+    {
+      "attributes": {
+        "type": "OrderController"
+      },
+      "id": "implementation:orderController",
+      "kind": "implementation",
+      "name": "OrderController",
+      "path": "src/main/java/com/example/shop/OrderController.java"
+    },
+    {
+      "attributes": {
+        "factory": "spring-data",
+        "type": "OrderRepository"
+      },
+      "id": "implementation:orderRepository",
+      "kind": "implementation",
+      "name": "OrderRepository",
+      "path": "src/main/java/com/example/shop/OrderRepository.java"
+    },
+    {
+      "attributes": {
+        "type": "OrderService"
+      },
+      "id": "implementation:orderService",
+      "kind": "implementation",
+      "name": "OrderService",
+      "path": "src/main/java/com/example/shop/OrderService.java"
+    },
+    {
+      "attributes": {
+        "factory": "AppConfig.restTemplate",
+        "type": "RestTemplate"
+      },
+      "id": "implementation:restTemplate",
+      "kind": "implementation",
+      "name": "RestTemplate",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "type": "StripeGateway"
+      },
+      "id": "implementation:stripeGateway",
+      "kind": "implementation",
+      "name": "StripeGateway",
+      "path": "src/main/java/com/example/shop/StripeGateway.java"
+    },
+    {
+      "attributes": {
+        "factory": "AppConfig.systemClock",
+        "type": "Clock"
+      },
+      "id": "implementation:systemClock",
+      "kind": "implementation",
+      "name": "Clock",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "class",
+        "scope": "singleton",
+        "stereotype": "Component"
+      },
+      "id": "registration:adyen",
+      "kind": "registration",
+      "name": "adyen",
+      "path": "src/main/java/com/example/shop/AdyenGateway.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "class",
+        "scope": "singleton",
+        "stereotype": "Configuration"
+      },
+      "id": "registration:appConfig",
+      "kind": "registration",
+      "name": "appConfig",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "transient",
+        "registrationKind": "factory",
+        "scope": "prototype"
+      },
+      "id": "registration:auditClock",
+      "kind": "registration",
+      "name": "auditClock",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "class",
+        "scope": "singleton",
+        "stereotype": "Component"
+      },
+      "id": "registration:auditListener",
+      "kind": "registration",
+      "name": "auditListener",
+      "path": "src/main/kotlin/com/example/shop/Listeners.kt"
+    },
+    {
+      "attributes": {
+        "lifetime": "scoped",
+        "registrationKind": "class",
+        "scope": "request",
+        "stereotype": "Service"
+      },
+      "id": "registration:cartService",
+      "kind": "registration",
+      "name": "cartService",
+      "path": "src/main/kotlin/com/example/shop/CartService.kt"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "class",
+        "scope": "singleton",
+        "stereotype": "Component"
+      },
+      "id": "registration:emailListener",
+      "kind": "registration",
+      "name": "emailListener",
+      "path": "src/main/kotlin/com/example/shop/Listeners.kt"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "class",
+        "scope": "singleton",
+        "stereotype": "RestController"
+      },
+      "id": "registration:orderController",
+      "kind": "registration",
+      "name": "orderController",
+      "path": "src/main/java/com/example/shop/OrderController.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "factory",
+        "scope": "singleton"
+      },
+      "id": "registration:orderRepository",
+      "kind": "registration",
+      "name": "orderRepository",
+      "path": "src/main/java/com/example/shop/OrderRepository.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "class",
+        "scope": "singleton",
+        "stereotype": "Service"
+      },
+      "id": "registration:orderService",
+      "kind": "registration",
+      "name": "orderService",
+      "path": "src/main/java/com/example/shop/OrderService.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "factory",
+        "scope": "singleton"
+      },
+      "id": "registration:restTemplate",
+      "kind": "registration",
+      "name": "restTemplate",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "primary": true,
+        "registrationKind": "class",
+        "scope": "singleton",
+        "stereotype": "Component"
+      },
+      "id": "registration:stripeGateway",
+      "kind": "registration",
+      "name": "stripeGateway",
+      "path": "src/main/java/com/example/shop/StripeGateway.java"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "factory",
+        "scope": "singleton"
+      },
+      "id": "registration:systemClock",
+      "kind": "registration",
+      "name": "systemClock",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "registered": false
+      },
+      "id": "service:Mailer",
+      "kind": "service",
+      "name": "Mailer"
+    },
+    {
+      "attributes": {
+        "registered": false
+      },
+      "id": "service:RestTemplateBuilder",
+      "kind": "service",
+      "name": "RestTemplateBuilder"
+    },
+    {
+      "attributes": {
+        "type": "AdyenGateway"
+      },
+      "id": "service:adyen",
+      "kind": "service",
+      "name": "adyen",
+      "path": "src/main/java/com/example/shop/AdyenGateway.java"
+    },
+    {
+      "attributes": {
+        "type": "AppConfig"
+      },
+      "id": "service:appConfig",
+      "kind": "service",
+      "name": "appConfig",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "type": "Clock"
+      },
+      "id": "service:auditClock",
+      "kind": "service",
+      "name": "auditClock",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "type": "AuditListener"
+      },
+      "id": "service:auditListener",
+      "kind": "service",
+      "name": "auditListener",
+      "path": "src/main/kotlin/com/example/shop/Listeners.kt"
+    },
+    {
+      "attributes": {
+        "type": "CartService"
+      },
+      "id": "service:cartService",
+      "kind": "service",
+      "name": "cartService",
+      "path": "src/main/kotlin/com/example/shop/CartService.kt"
+    },
+    {
+      "attributes": {
+        "type": "EmailListener"
+      },
+      "id": "service:emailListener",
+      "kind": "service",
+      "name": "emailListener",
+      "path": "src/main/kotlin/com/example/shop/Listeners.kt"
+    },
+    {
+      "attributes": {
+        "type": "OrderController"
+      },
+      "id": "service:orderController",
+      "kind": "service",
+      "name": "orderController",
+      "path": "src/main/java/com/example/shop/OrderController.java"
+    },
+    {
+      "attributes": {
+        "type": "OrderRepository"
+      },
+      "id": "service:orderRepository",
+      "kind": "service",
+      "name": "orderRepository",
+      "path": "src/main/java/com/example/shop/OrderRepository.java"
+    },
+    {
+      "attributes": {
+        "type": "OrderService"
+      },
+      "id": "service:orderService",
+      "kind": "service",
+      "name": "orderService",
+      "path": "src/main/java/com/example/shop/OrderService.java"
+    },
+    {
+      "attributes": {
+        "type": "RestTemplate"
+      },
+      "id": "service:restTemplate",
+      "kind": "service",
+      "name": "restTemplate",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "type": "StripeGateway"
+      },
+      "id": "service:stripeGateway",
+      "kind": "service",
+      "name": "stripeGateway",
+      "path": "src/main/java/com/example/shop/StripeGateway.java"
+    },
+    {
+      "attributes": {
+        "type": "Clock"
+      },
+      "id": "service:systemClock",
+      "kind": "service",
+      "name": "systemClock",
+      "path": "src/main/java/com/example/shop/AppConfig.java"
+    },
+    {
+      "attributes": {
+        "reason": "Clock 후보 빈이 여럿입니다: systemClock, auditClock"
+      },
+      "id": "unresolved:src/main/kotlin/com/example/shop/CartService.kt#cartService.clock",
+      "kind": "unresolved",
+      "name": "cartService.clock",
+      "path": "src/main/kotlin/com/example/shop/CartService.kt"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "injection": "field",
+        "parameter": "orderRepository",
+        "requestedType": "OrderRepository"
+      },
+      "from": "implementation:auditListener",
+      "id": "depends-on(implementation:auditListener -> service:orderRepository)",
+      "kind": "depends-on",
+      "to": "service:orderRepository"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "orderService",
+        "requestedType": "OrderService"
+      },
+      "from": "implementation:cartService",
+      "id": "depends-on(implementation:cartService -> service:orderService)",
+      "kind": "depends-on",
+      "to": "service:orderService"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "mailer",
+        "requestedType": "Mailer"
+      },
+      "from": "implementation:emailListener",
+      "id": "depends-on(implementation:emailListener -> service:Mailer)",
+      "kind": "depends-on",
+      "to": "service:Mailer"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "gateway",
+        "qualifier": "adyen",
+        "requestedType": "PaymentGateway"
+      },
+      "from": "implementation:orderController",
+      "id": "depends-on(implementation:orderController -> service:adyen)",
+      "kind": "depends-on",
+      "to": "service:adyen"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "orderService",
+        "requestedType": "OrderService"
+      },
+      "from": "implementation:orderController",
+      "id": "depends-on(implementation:orderController -> service:orderService)",
+      "kind": "depends-on",
+      "to": "service:orderService"
+    },
+    {
+      "attributes": {
+        "collection": true,
+        "injection": "constructor",
+        "parameter": "listeners",
+        "requestedType": "OrderListener"
+      },
+      "from": "implementation:orderService",
+      "id": "depends-on(implementation:orderService -> service:auditListener)",
+      "kind": "depends-on",
+      "to": "service:auditListener"
+    },
+    {
+      "attributes": {
+        "collection": true,
+        "injection": "constructor",
+        "parameter": "listeners",
+        "requestedType": "OrderListener"
+      },
+      "from": "implementation:orderService",
+      "id": "depends-on(implementation:orderService -> service:emailListener)",
+      "kind": "depends-on",
+      "to": "service:emailListener"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "orderRepository",
+        "requestedType": "OrderRepository"
+      },
+      "from": "implementation:orderService",
+      "id": "depends-on(implementation:orderService -> service:orderRepository)",
+      "kind": "depends-on",
+      "to": "service:orderRepository"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "paymentGateway",
+        "requestedType": "PaymentGateway"
+      },
+      "from": "implementation:orderService",
+      "id": "depends-on(implementation:orderService -> service:stripeGateway)",
+      "kind": "depends-on",
+      "to": "service:stripeGateway"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "systemClock",
+        "requestedType": "Clock"
+      },
+      "from": "implementation:orderService",
+      "id": "depends-on(implementation:orderService -> service:systemClock)",
+      "kind": "depends-on",
+      "to": "service:systemClock"
+    },
+    {
+      "attributes": {
+        "injection": "factory-method",
+        "parameter": "builder",
+        "requestedType": "RestTemplateBuilder"
+      },
+      "from": "implementation:restTemplate",
+      "id": "depends-on(implementation:restTemplate -> service:RestTemplateBuilder)",
+      "kind": "depends-on",
+      "to": "service:RestTemplateBuilder"
+    },
+    {
+      "attributes": {},
+      "from": "registration:adyen",
+      "id": "implements(registration:adyen -> implementation:adyen)",
+      "kind": "implements",
+      "to": "implementation:adyen"
+    },
+    {
+      "attributes": {},
+      "from": "registration:appConfig",
+      "id": "implements(registration:appConfig -> implementation:appConfig)",
+      "kind": "implements",
+      "to": "implementation:appConfig"
+    },
+    {
+      "attributes": {},
+      "from": "registration:auditClock",
+      "id": "implements(registration:auditClock -> implementation:auditClock)",
+      "kind": "implements",
+      "to": "implementation:auditClock"
+    },
+    {
+      "attributes": {},
+      "from": "registration:auditListener",
+      "id": "implements(registration:auditListener -> implementation:auditListener)",
+      "kind": "implements",
+      "to": "implementation:auditListener"
+    },
+    {
+      "attributes": {},
+      "from": "registration:cartService",
+      "id": "implements(registration:cartService -> implementation:cartService)",
+      "kind": "implements",
+      "to": "implementation:cartService"
+    },
+    {
+      "attributes": {},
+      "from": "registration:emailListener",
+      "id": "implements(registration:emailListener -> implementation:emailListener)",
+      "kind": "implements",
+      "to": "implementation:emailListener"
+    },
+    {
+      "attributes": {},
+      "from": "registration:orderController",
+      "id": "implements(registration:orderController -> implementation:orderController)",
+      "kind": "implements",
+      "to": "implementation:orderController"
+    },
+    {
+      "attributes": {},
+      "from": "registration:orderRepository",
+      "id": "implements(registration:orderRepository -> implementation:orderRepository)",
+      "kind": "implements",
+      "to": "implementation:orderRepository"
+    },
+    {
+      "attributes": {},
+      "from": "registration:orderService",
+      "id": "implements(registration:orderService -> implementation:orderService)",
+      "kind": "implements",
+      "to": "implementation:orderService"
+    },
+    {
+      "attributes": {},
+      "from": "registration:restTemplate",
+      "id": "implements(registration:restTemplate -> implementation:restTemplate)",
+      "kind": "implements",
+      "to": "implementation:restTemplate"
+    },
+    {
+      "attributes": {},
+      "from": "registration:stripeGateway",
+      "id": "implements(registration:stripeGateway -> implementation:stripeGateway)",
+      "kind": "implements",
+      "to": "implementation:stripeGateway"
+    },
+    {
+      "attributes": {},
+      "from": "registration:systemClock",
+      "id": "implements(registration:systemClock -> implementation:systemClock)",
+      "kind": "implements",
+      "to": "implementation:systemClock"
+    },
+    {
+      "attributes": {},
+      "from": "service:adyen",
+      "id": "registration(service:adyen -> registration:adyen)",
+      "kind": "registration",
+      "to": "registration:adyen"
+    },
+    {
+      "attributes": {},
+      "from": "service:appConfig",
+      "id": "registration(service:appConfig -> registration:appConfig)",
+      "kind": "registration",
+      "to": "registration:appConfig"
+    },
+    {
+      "attributes": {},
+      "from": "service:auditClock",
+      "id": "registration(service:auditClock -> registration:auditClock)",
+      "kind": "registration",
+      "to": "registration:auditClock"
+    },
+    {
+      "attributes": {},
+      "from": "service:auditListener",
+      "id": "registration(service:auditListener -> registration:auditListener)",
+      "kind": "registration",
+      "to": "registration:auditListener"
+    },
+    {
+      "attributes": {},
+      "from": "service:cartService",
+      "id": "registration(service:cartService -> registration:cartService)",
+      "kind": "registration",
+      "to": "registration:cartService"
+    },
+    {
+      "attributes": {},
+      "from": "service:emailListener",
+      "id": "registration(service:emailListener -> registration:emailListener)",
+      "kind": "registration",
+      "to": "registration:emailListener"
+    },
+    {
+      "attributes": {},
+      "from": "service:orderController",
+      "id": "registration(service:orderController -> registration:orderController)",
+      "kind": "registration",
+      "to": "registration:orderController"
+    },
+    {
+      "attributes": {},
+      "from": "service:orderRepository",
+      "id": "registration(service:orderRepository -> registration:orderRepository)",
+      "kind": "registration",
+      "to": "registration:orderRepository"
+    },
+    {
+      "attributes": {},
+      "from": "service:orderService",
+      "id": "registration(service:orderService -> registration:orderService)",
+      "kind": "registration",
+      "to": "registration:orderService"
+    },
+    {
+      "attributes": {},
+      "from": "service:restTemplate",
+      "id": "registration(service:restTemplate -> registration:restTemplate)",
+      "kind": "registration",
+      "to": "registration:restTemplate"
+    },
+    {
+      "attributes": {},
+      "from": "service:stripeGateway",
+      "id": "registration(service:stripeGateway -> registration:stripeGateway)",
+      "kind": "registration",
+      "to": "registration:stripeGateway"
+    },
+    {
+      "attributes": {},
+      "from": "service:systemClock",
+      "id": "registration(service:systemClock -> registration:systemClock)",
+      "kind": "registration",
+      "to": "registration:systemClock"
+    }
+  ],
+  "schemaVersion": 1
+}
