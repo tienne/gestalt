@@ -2,7 +2,7 @@
 
 이 문서는 하드코딩 래칫 기록 `scripts/design-hardcode-ratchet.json`을 PR 묶음별로 나눈 사용처 목록이다. 토큰 없이 직접 적은 값과 옛 토큰 이름을 어느 파일이 몇 개 갖고 있는지 보여 주고 PR2부터 PR5까지 어느 PR이 어느 파일을 옮기는지 정한다. 기준 시점은 PR1이다. 옮기는 규칙은 [`design-system.md`의 옛 토큰에서 새 토큰으로](./design-system.md#옛-토큰에서-새-토큰으로), 래칫이 세는 방식은 [하드코딩 증가 차단](./design-system.md#하드코딩-증가-차단)에 있다.
 
-기록이 바뀌면 아래 명령으로 숫자를 다시 뽑아 이 문서도 고친다.
+이 문서는 PR1 시점에 고정한 목록이라 PR2부터는 숫자를 고치지 않는다. 지금 숫자는 아래 명령으로 본다.
 
 ```bash
 pnpm tsx scripts/verify-design-hardcode.ts --print
@@ -30,7 +30,7 @@ PR1 시점에 기록된 파일은 33개다.
 | `font-weight`  | 204  |
 | `radius`       | 179  |
 | `shadow`       | 33   |
-| `motion`       | 36   |
+| `motion`       | 42   |
 | `legacy-token` | 229  |
 
 ## PR2 design-system ui
@@ -56,7 +56,7 @@ viewer의 digest, lens, research를 옮긴다. `packages/viewer/src/lens/`는 0�
 | ---------------------------------------------------- | ------------ | --------- | ----------- | ------ | ------ | ------ | ----- |
 | `packages/viewer/src/digest/prd-css.ts`              | 1            | 55        | 21          | 45     | 2      | 0      | 124   |
 | `packages/viewer/src/digest/render-html.ts`          | 7            | 2         | 15          | 17     | 0      | 1      | 42    |
-| `packages/viewer/src/digest/diagram-css.ts`          | 1            | 8         | 12          | 0      | 0      | 13     | 34    |
+| `packages/viewer/src/digest/diagram-css.ts`          | 1            | 8         | 12          | 0      | 0      | 19     | 40    |
 | `packages/viewer/src/digest/theme-diary.ts`          | 8            | 0         | 17          | 5      | 0      | 0      | 30    |
 | `packages/viewer/src/digest/render-lens.ts`          | 9            | 1         | 5           | 11     | 0      | 2      | 28    |
 | `packages/viewer/src/research/render-html.ts`        | 1            | 13        | 2           | 9      | 0      | 0      | 25    |
@@ -65,7 +65,7 @@ viewer의 digest, lens, research를 옮긴다. `packages/viewer/src/lens/`는 0�
 | `packages/viewer/src/research/canvas-view.ts`        | 0            | 2         | 0           | 3      | 1      | 0      | 6     |
 | `packages/viewer/src/digest/library.ts`              | 0            | 0         | 2           | 1      | 0      | 1      | 4     |
 | `packages/viewer/src/digest/render-widgets-graph.ts` | 0            | 3         | 1           | 0      | 0      | 0      | 4     |
-| 합계                                                 | 32           | 89        | 80          | 97     | 4      | 17     | 319   |
+| 합계                                                 | 32           | 89        | 80          | 97     | 4      | 23     | 325   |
 
 ## PR4 architecture, visual-system, blick, explain-view
 

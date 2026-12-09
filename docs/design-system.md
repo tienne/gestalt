@@ -197,7 +197,7 @@
 
 ## 새 스킨 토큰
 
-서체 역할과 굵기, 글자 크기 단계, 모서리, 링과 그림자, 모션을 취향 캔버스에서 뽑은 값으로 바꾼다. 색(배경 프리셋 6개, 강조색 34개, 상태색, 데이터 계열색)과 4 배수 간격은 그대로 둔다. 바꾸는 일은 PR 여섯 개로 나눠 순서대로 쌓는다. 각 PR은 앞 PR 범위 밖 파일을 건드리지 않는다.
+서체 역할과 굵기, 글자 크기 단계, 모서리, 링과 그림자, 모션을 취향 캔버스에서 뽑은 값으로 바꾼다. 색(배경 프리셋 6개, 강조색 34개, 상태색, 데이터 계열색)과 4 배수 간격은 그대로 둔다. 바꾸는 일은 PR 여섯 개로 나눠 순서대로 쌓는다. 각 PR은 자기 범위 밖 파일을 건드리지 않는다.
 
 | PR  | 하는 일                                                                                    |
 | --- | ------------------------------------------------------------------------------------------ |
@@ -208,7 +208,9 @@
 | PR5 | code-graph의 graph-viz, peer, local-pr-web, conductor-web 사용처 이전                      |
 | PR6 | 옛 토큰 이름과 옛 모션 값 삭제, MotionId를 새 값으로 전환, `radius-tile`을 `radius-card`로 |
 
-PR1은 새 값을 새 이름으로만 더한다. 옛 토큰은 이름과 값을 그대로 두므로 PR1을 머지해도 화면은 한 픽셀도 바뀌지 않는다. 새 토큰은 `theme/tokens.ts`의 `FONT_ROLE_TOKENS`, `WEIGHT_STEP_TOKENS`, `TYPE_TOKENS`, `RADIUS_ROLE_TOKENS`, `RING_TOKENS`, `SHADOW_TONE_TOKENS`와 `theme/motion.ts`의 `MOTION_STEP_TOKENS`에 있다. 파일별 사용처는 [`design-system-inventory.md`](./design-system-inventory.md)에 있다.
+범위 밖이어도 어느 PR에서나 고칠 수 있는 파일이 있다. 범위 안 소스를 옮기느라 바뀌는 래칫 기록 `scripts/design-hardcode-ratchet.json`과 그 소스의 출력을 담은 스냅샷과 생성물, 이 문서의 이행표다. 스냅샷과 생성물은 blick 정적 화면 스냅샷(`packages/viewer/tests/unit/blick/__snapshots__/blick-static.html`), architecture 옛 HTML 해시(`packages/viewer/tests/fixtures/architecture-legacy/html-hashes.json`), 발표 템플릿(`plugin/role-agents/presentation-designer/templates/`) 같은 것이다. 생성물과 스냅샷은 생성 명령으로만 갱신하고 손으로 고치지 않는다. 그 밖의 화면 소스는 자기 범위 밖이면 고치지 않는다.
+
+PR1은 새 값을 새 이름으로만 더한다. 옛 토큰은 이름과 값을 그대로 두므로 PR1을 머지해도 기존 화면의 모양은 그대로다. 문서 사이트 토큰 페이지(docs-site)만 새 토큰 그룹의 행이 늘어 달라지고 나머지 화면은 한 픽셀도 바뀌지 않는다. 새 토큰은 `theme/tokens.ts`의 `FONT_ROLE_TOKENS`, `WEIGHT_STEP_TOKENS`, `TYPE_TOKENS`, `RADIUS_ROLE_TOKENS`, `RING_TOKENS`, `SHADOW_TONE_TOKENS`와 `theme/motion.ts`의 `MOTION_STEP_TOKENS`에 있다. 파일별 사용처는 [`design-system-inventory.md`](./design-system-inventory.md)에 있다.
 
 ### 서체 역할
 
@@ -269,7 +271,7 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 
 링 선 색(`line-subtle`)은 배경 6개와 강조색 34개 대비 테스트(`visual/contrast.ts`의 `CONTRAST_RULES`)에 넣지 않았다. 기존 테두리와 같은 역할 색이고 기존에도 3:1 대비를 요구하지 않았다.
 
-그림자는 테마마다 값이 달라 `DESIGN_TOKENS`에 싣지 않는다. `theme/css.ts`의 `shadowCssVars(tone)`과 `shadowThemeCss()`가 테마 블록에 함께 싣는다.
+그림자는 테마마다 값이 달라 `DESIGN_TOKENS`에 싣지 않는다. `theme/css.ts`의 `shadowCssVars(tone)`과 `shadowThemeCss()`가 테마 블록에 함께 싣는다. 영상 요약(digest) 계열 화면이 쓰는 `theme/theme-color.ts`의 `digestThemeCss()`도 끝에 `shadowThemeCss()` 블록을 붙여 싣는다. 그래서 그 화면들에서도 `--gestalt-shadow-*`가 풀린다.
 
 | 토큰                          | 어두운 테마(캡처 값)                                              | 밝은 테마(도출 값)                             |
 | ----------------------------- | ----------------------------------------------------------------- | ---------------------------------------------- |
@@ -420,14 +422,14 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 
 ### PR별 대상
 
-| PR  | 대상                                         | 기대                                              |
-| --- | -------------------------------------------- | ------------------------------------------------- |
-| PR1 | 11개 전부                                    | 전후가 픽셀까지 같다                              |
-| PR2 | 11개 전부                                    | 공용 CSS(`theme/css.ts`)를 모든 화면이 읽는다     |
-| PR3 | digest, lens, research                       |                                                   |
-| PR4 | architecture, docs-site, blick, explain-view |                                                   |
-| PR5 | graph-viz, peer, local-pr, conductor         |                                                   |
-| PR6 | 11개 전부                                    | 옛 이름 삭제와 MotionId 전환이 모든 화면에 닿는다 |
+| PR  | 대상                                         | 기대                                                                    |
+| --- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| PR1 | 11개 전부                                    | docs-site 토큰 페이지만 새 토큰 행이 늘고 나머지는 전후가 픽셀까지 같다 |
+| PR2 | 11개 전부                                    | 공용 CSS(`theme/css.ts`)를 모든 화면이 읽는다                           |
+| PR3 | digest, lens, research                       |                                                                         |
+| PR4 | architecture, docs-site, blick, explain-view |                                                                         |
+| PR5 | graph-viz, peer, local-pr, conductor         |                                                                         |
+| PR6 | 11개 전부                                    | 옛 이름 삭제와 MotionId 전환이 모든 화면에 닿는다                       |
 
 ## 하드코딩 증가 차단
 
@@ -446,6 +448,8 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 | `motion`       | 시간을 적은 `transition`, `animation`                         |
 | `legacy-token` | PR6에서 지울 옛 토큰 이름 참조                                |
 
+템플릿 문자열 보간 바로 뒤에 단위를 붙인 값(`font-size:${size}px`, `transition: opacity ${ms}ms`)도 숫자를 직접 적은 것과 같게 센다.
+
 기록은 파일 경로마다 종류별 개수를 적는다. 0인 종류는 적지 않는다.
 
 ### 세지 않는 것
@@ -454,16 +458,24 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 - 커스텀 속성 선언(`--x: 12px`)
 - em, rem, 퍼센트로 적은 크기
 - 50% 모서리
+- 보간만 있고 단위가 붙지 않은 값(`font-size:${size}`, `box-shadow:${shadow}`)
+- 레포 밖을 가리키는 심링크. 레포 안을 가리키는 심링크는 센다.
 
-알고 남긴 빈틈이 하나 있다. 화면 안 커스텀 속성에 값을 직접 담아 `var()`로 쓰면 안 잡힌다. 지금은 `architecture/html-theme.ts`의 `--card-shadow: 0 0 0 transparent` 두 곳뿐이다.
+알고 남긴 빈틈이 있다. 화면 안 커스텀 속성에 값을 직접 담아 `var()`로 쓰면 안 잡힌다. 지금은 `architecture/html-theme.ts`의 `--card-shadow: 0 0 0 transparent` 두 곳뿐이다. CSS 선언 꼴이 아닌 자리도 세지 않는다. 따옴표로 감싼 속성 키(`{ 'font-size': '13px' }`)와 camelCase 속성(`fontSize`), `style.setProperty('border-radius', '4px')`가 그렇다.
 
 ### 실패 조건
 
-- 파일의 개수가 기록보다 많다.
-- 파일의 개수가 기록보다 적은데 기록을 내리지 않았다.
-- 종류별 기록 합계가 origin/main의 기록보다 많다. 같은 PR 안에서 기록을 같이 올려 검사를 넘기는 길을 막는다. 다른 종류가 줄어도 늘어난 종류를 메우지 못한다.
+- 파일의 개수가 기록보다 많다. 메시지는 `<파일>: <종류> 개수가 N개로 기록(M개)보다 많다` 꼴이다.
+- 파일의 개수가 기록보다 적은데 기록을 내리지 않았다. 메시지는 `<파일>: <종류> 개수가 N개로 줄었다` 꼴이다.
+- 기록이 기준 ref의 기록보다 많다. 메시지는 `<파일>: <종류> 기록이 N개로 <ref> 기준(M개)보다 많다` 꼴이다. 같은 PR 안에서 기록을 같이 올려 검사를 넘기는 길을 막는다.
 
-origin/main에 기록 파일이 없으면 합계 비교는 건너뛴다. 이 검사를 들여오는 PR1이 그렇다. 코드 안 주석으로 검사를 끄는 방법은 없다.
+기준 비교는 파일별, 종류별로 한다. 기준 ref의 기록과 지금 기록 파일을 파일마다 종류마다 맞대어 하나라도 많으면 실패한다. 다른 파일에서 줄인 몫으로 늘어난 파일을 메우지 못하고 다른 종류가 줄어도 늘어난 종류를 메우지 못한다. 기준 기록에 없던 파일이 새로 생기면 그 파일의 기준은 0이다.
+
+기준 ref는 PR CI에서 그 PR의 base 브랜치다. GitHub이 넣어 주는 `GITHUB_BASE_REF`를 `origin/<base>`로 쓴다. 스택 PR도 자기 base와 비교한다. PR2가 PR1 브랜치를 base로 쓰면 PR1 브랜치의 기록이 기준이다. `GITHUB_BASE_REF`가 없거나 브랜치 이름으로 쓸 수 없는 값(`..`이 들어 있거나 `-`로 시작하는 값)이면 `origin/main`을 쓴다.
+
+기준 ref에 기록 파일이 없으면 기준 비교는 건너뛴다. 이 검사를 들여오는 PR1이 그렇다. 기준 ref 자체를 못 읽으면 그 브랜치만 `git fetch origin <브랜치>`로 한 번 받아 오고 그래도 못 읽으면 실패한다. 로컬에서 오프라인이라 실패했다면 네트워크가 되는 곳에서 `git fetch origin main`을 한 뒤 다시 돌린다. 경고만 남기고 넘어가는 길은 일부러 두지 않았다. 검사를 끄는 수단을 늘리지 않으려는 것이다. 같은 까닭으로 끄기 주석(`// verify-design-hardcode-disable` 같은 것)도 지원하지 않는다. 그런 주석을 적어도 그 자리를 그대로 센다.
+
+git은 `-c core.fsmonitor=false -c core.hooksPath=/dev/null`로 부른다. 레포 설정에 걸린 훅이나 fsmonitor 명령이 검사 도중에 돌지 않게 하려는 것이다.
 
 ### 기록 내리기
 
@@ -473,4 +485,4 @@ origin/main에 기록 파일이 없으면 합계 비교는 건너뛴다. 이 검
 pnpm tsx scripts/verify-design-hardcode.ts --print > scripts/design-hardcode-ratchet.json
 ```
 
-실패 메시지가 알려 주는 숫자로 고쳐도 된다. 다시 뽑은 diff에는 줄어든 숫자만 있어야 한다. 늘어난 줄이 보이면 기록을 올리지 말고 코드를 토큰으로 바꾼다. PR1 시점 합계와 파일별 숫자는 [`design-system-inventory.md`](./design-system-inventory.md)에 있다.
+실패 메시지가 알려 주는 숫자로 고쳐도 된다. 다시 뽑은 diff에는 줄어든 숫자만 있어야 한다. 늘어난 줄이 보이면 기록을 올리지 말고 코드를 토큰으로 바꾼다. PR1 시점 합계와 파일별 숫자는 [`design-system-inventory.md`](./design-system-inventory.md)에 있다. 지금 숫자는 `--print`로 본다.
