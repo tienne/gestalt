@@ -811,7 +811,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
     rmSync(cwd, { recursive: true, force: true });
   });
 
-  function evaluate(sessionId: string, overallScore: number): void {
+  async function evaluate(sessionId: string, overallScore: number): Promise<void> {
     submitPassingStructural(sessionId);
     const evaluationResult: EvaluationResult = {
       verifications: [0, 1, 2].map((acIndex) => ({
@@ -825,7 +825,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
       recommendations: [],
     };
     const res = JSON.parse(
-      handleEvaluate(
+      await handleEvaluate(
         engine,
         { action: 'evaluate', sessionId, evaluationResult } as ExecuteInput,
         {} as IHostAdapter,
@@ -843,7 +843,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
 
   it('같은 세션을 다시 평가하면 실행 기록이 새 점수로 바뀐다', async () => {
     const sessionId = await setupCompletedExecution();
-    evaluate(sessionId, 0.4);
+    await evaluate(sessionId, 0.4);
     expect(readExecutionHistory().map((e) => e.resultSummary)).toEqual([
       'Score: 0.40, goalAlignment: 0.40',
     ]);
@@ -874,7 +874,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
     }
     expect([...reExecuted].sort()).toEqual([...impacted].sort());
 
-    evaluate(sessionId, 0.9);
+    await evaluate(sessionId, 0.9);
     const history = readExecutionHistory();
     expect(history).toHaveLength(1);
     expect(history[0]!.executeSessionId).toBe(sessionId);

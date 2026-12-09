@@ -551,7 +551,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
       );
 
       const response = JSON.parse(
-        handleEvaluate(
+        await handleEvaluate(
           engine,
           { action: 'evaluate', sessionId, structuralResult },
           {} as IHostAdapter,

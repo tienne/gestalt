@@ -136,7 +136,16 @@ export class EvaluationOrchestrator {
     sessionId: string,
     cwd?: string,
   ): Promise<StructureVerdict | undefined> {
-    const session = this.sessionManager.get(sessionId);
+    let session: ExecuteSession;
+    try {
+      session = this.sessionManager.get(sessionId);
+    } catch (e) {
+      // 없는 세션은 submitStructuralResult가 같은 오류로 거절한다
+      if (e instanceof ExecuteSessionNotFoundError) return undefined;
+      throw e;
+    }
+    // 제출을 받을 단계가 아니면 submitStructuralResult가 거절하므로 비교를 돌리지 않는다
+    if (session.evaluateStage !== 'structural') return undefined;
     const planned = session.executionPlan?.plannedStructure;
     const port = this.codeGraph?.structureSummary?.bind(this.codeGraph);
     const base = session.workingTreeBaseline?.head;
