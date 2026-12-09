@@ -76,6 +76,7 @@
     "verify:lint-hygiene": "tsx scripts/verify-lint-hygiene.ts",
     "verify:changelog": "tsx scripts/changelog-fragments.ts check",
     "changelog:assemble": "tsx scripts/changelog-fragments.ts assemble",
+    "which-generated": "tsx scripts/which-generated.ts",
     "test:codex-e2e": "tsx scripts/codex-e2e.ts"
   },
   "dependencies": {
