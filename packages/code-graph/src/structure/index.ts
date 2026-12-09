@@ -40,6 +40,7 @@ export * from './trust.js';
 export * from './user-extractor.js';
 export * from './render/index.js';
 export * from './sweep.js';
+export * from './bookmarks.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
