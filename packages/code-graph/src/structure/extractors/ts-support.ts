@@ -97,7 +97,7 @@ export class TsWorkspace {
 
   /**
    * 빌드 산출물 경로(dist/index.js 같은 것)를 소스 파일로 옮긴다. 소스가 레포에 그대로 있으면
-   * 그걸 쓰고, 없으면 첫 디렉토리를 src로 바꾸거나 떼어 본다
+   * 그걸 쓴다. 없으면 첫 디렉토리를 src로 바꾸거나 떼어 본다
    */
   resolveEntryTarget(pkgDir: string, target: string): string | undefined {
     const rel = joinRel(pkgDir, target);

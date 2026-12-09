@@ -40,7 +40,7 @@ export interface Extractor {
   description: string;
   /**
    * 읽는 파일 글롭(레포 루트 기준). 하나도 안 맞으면 그 레포에는 안 맞는 추출기로 보고
-   * 건너뛰고, 두 시점 비교에서는 바뀐 파일이 여기 걸릴 때만 돈다
+   * 건너뛴다. 두 시점 비교에서는 바뀐 파일이 여기 걸릴 때만 돈다
    */
   sources: readonly string[];
   /** sources에서 뺄 글롭. 테스트 fixture나 빌드 산출물을 빼는 데 쓴다 */
