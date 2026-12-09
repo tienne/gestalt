@@ -78,7 +78,7 @@ const refText = (ref: ComponentRef | undefined) => (ref ? `${ref.file}#${ref.nam
 
 /**
  * 자식 경로를 부모 아래로 잇는다. `/`로 시작해도 부모 경로로 시작하지 않으면 잇는다.
- * React Router의 절대 자식 경로는 부모 경로를 포함하고, 직접 만든 라우트 표는 `/`로 시작하는
+ * React Router의 절대 자식 경로는 부모 경로를 포함하는데 직접 만든 라우트 표는 `/`로 시작하는
  * 조각을 부모에 이어 붙이는 경우가 있어서다
  */
 function joinPath(parent: string, child: string): string {

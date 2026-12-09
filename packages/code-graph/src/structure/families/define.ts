@@ -13,7 +13,7 @@ import { expectSuccess } from '../toolchain.js';
 import { DEFAULT_EXCLUDE } from '../extractors/shared.js';
 
 /**
- * 묶음 공통 틀. 묶음마다 중간 모델(M) 하나와 그 모델을 공통 형식으로 바꾸는 함수를 두고,
+ * 묶음 공통 틀. 묶음마다 중간 모델(M) 하나와 그 모델을 공통 형식으로 바꾸는 함수를 둔다.
  * 종류별 추출기는 파일이나 툴체인 출력을 그 모델로 읽는 함수만 설정으로 붙인다.
  * 그래서 같은 묶음의 추출기는 항목 종류와 관계 종류, ID 규칙이 같다
  */

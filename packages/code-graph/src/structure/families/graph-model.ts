@@ -76,7 +76,7 @@ export const infraKind = defineFamily<GraphModel>('infra-ci', graphToStructure);
 export const genericKind = defineFamily<GraphModel>('generic', graphToStructure);
 
 /**
- * 읽을 파일. include 옵션을 주면 sources 대신 그 글롭으로 레포 전체에서 고르고,
+ * 읽을 파일. include 옵션을 주면 sources 대신 그 글롭으로 레포 전체에서 고른다.
  * exclude 옵션은 어느 쪽이든 더 뺀다
  */
 export function selectFiles(

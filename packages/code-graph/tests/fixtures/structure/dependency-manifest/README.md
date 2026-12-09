@@ -11,9 +11,9 @@ UPDATE_STRUCTURE_FIXTURES=1 pnpm exec vitest run --project unit tests/unit/struc
 | 디렉토리                     | 담은 경우                                                                  |
 | ---------------------------- | -------------------------------------------------------------------------- |
 | `bundler-dependencies`       | gemspec과 Gemfile.lock, 플랫폼 꼬리가 붙은 버전, PATH gem                  |
-| `cargo-dependencies`         | 워크스페이스 크레이트끼리의 의존, dev 의존 갈래                            |
+| `cargo-dependencies`         | 워크스페이스 크레이트끼리의 의존, dev 의존 범위                            |
 | `go-dependencies`            | indirect 의존, replace, exclude                                            |
-| `mix-dependencies`           | mix.exs의 only 갈래, mix.lock의 전이 의존                                  |
+| `mix-dependencies`           | mix.exs의 only 범위, mix.lock의 전이 의존                                  |
 | `nuget-dependencies`         | 프로젝트 참조, assets 파일의 전이 패키지                                   |
 | `openrewrite-data-tables`    | 실행 여러 번 중 가장 늦은 것만 읽기, 표시명 머리글, 패키지 접두로 거르기   |
 | `python-dependencies`        | 패키지 이름 정규화, uv.lock 버전, 의존 그룹                                |

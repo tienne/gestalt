@@ -10,7 +10,7 @@ import { GraphBuilder, genericKind, type GraphModel } from './graph-model.js';
 
 /**
  * scip-file-references. SCIP 색인(protobuf)을 읽어 파일 사이 참조를 낸다. 색인을 미리 만들어
- * 두면(index) 파일만 읽고, 색인기를 돌리면(indexer) 신뢰가 있어야 돈다
+ * 두면(index) 파일만 읽는다. 색인기를 돌리면(indexer) 신뢰가 있어야 돈다
  */
 
 /** 색인 파일 상한. 큰 모노레포 색인도 이 안에 든다 */

@@ -40,7 +40,7 @@ describe('의존 매니페스트 묶음', () => {
     }
   });
 
-  it('cargo: 워크스페이스 크레이트끼리는 프로젝트로 잇고 dev 의존을 갈래로 남긴다', async () => {
+  it('cargo: 워크스페이스 크레이트끼리는 프로젝트로 잇고 dev 의존을 범위로 남긴다', async () => {
     const d = await doc('cargo-dependencies');
     expect(edges(d)).toContain(
       'dep-project:acme-app -> dep-project:acme-core {"range":"*","scopes":["normal"]}',
@@ -116,7 +116,7 @@ describe('의존 매니페스트 묶음', () => {
     );
   });
 
-  it('mix: mix.exs의 only 갈래와 mix.lock의 전이 의존을 낸다', async () => {
+  it('mix: mix.exs의 only 범위와 mix.lock의 전이 의존을 낸다', async () => {
     const d = await doc('mix-dependencies');
     expect(edges(d)).toContain(
       'dep-project:acme -> dep-package:credo {"range":"~> 1.7","scopes":["dev,test"]}',

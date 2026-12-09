@@ -15,7 +15,7 @@ import { emptyRoutes, type GroupRef, joinUrl, type RouteModel, routesKind } from
 
 /**
  * `do ... end` 블록으로 라우트를 쌓는 DSL(Rails config/routes.rb, Phoenix router)을 실행하지 않고
- * 펼친다. 자주 쓰는 매크로만 프레임워크 규칙대로 풀고, 젬이나 라이브러리 매크로와 계산한
+ * 펼친다. 자주 쓰는 매크로만 프레임워크 규칙대로 푼다. 젬이나 라이브러리 매크로와 계산한
  * 경로는 unresolved로 남긴다
  */
 

@@ -113,7 +113,7 @@ export function memoryTrustStore(): TrustStore {
 
 /**
  * 신뢰 지문. 내장은 ID와 툴체인 이름에 옵션까지, 사용자 추출기는 명령까지 넣는다.
- * command-output이나 scip의 indexer처럼 돌릴 명령을 옵션으로 받는 내장이 있어서, 레포 설정이
+ * command-output이나 scip의 indexer처럼 돌릴 명령을 옵션으로 받는 내장이 있다. 레포 설정이
  * 옵션을 바꾸면 다시 묻게 옵션도 넣는다
  */
 export function trustFingerprint(

@@ -370,7 +370,7 @@ function packageEntries(ws: TsWorkspace): EntryCandidate[] {
 }
 
 /**
- * package.json이 없는 라이브러리. tsconfig paths의 `*` 없는 별칭을 진입점으로 보고,
+ * package.json이 없는 라이브러리. tsconfig paths의 `*` 없는 별칭을 진입점으로 본다.
  * 별칭이 안 가리키는 project.json 라이브러리는 sourceRoot의 index를 진입점으로 본다
  */
 function workspaceLibraryEntries(

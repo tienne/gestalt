@@ -2,7 +2,7 @@ import type { Extractor, ExtractorFamily, ExtractorRiskTier } from '../extractor
 
 /**
  * 내장 추출기 목록. projections의 내장 추출기 41종을 일곱 묶음에 배정하고 어디서 들어왔는지 적는다.
- * sources와 설명은 추출기 정의에 있어 여기 다시 적지 않는다. 테스트가 이 표와 등록된 추출기를
+ * sources와 설명은 추출기 정의에 이미 적혀 있으니 여기 다시 적지 않는다. 테스트가 이 표와 등록된 추출기를
  * 맞대어 보므로 추출기를 더하거나 묶음을 옮기면 여기도 고친다
  */
 export interface CatalogEntry {

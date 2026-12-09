@@ -42,7 +42,7 @@ export interface DependencyModel {
   edges: {
     from: NodeRef;
     to: NodeRef;
-    /** dev, test, build, optional 같은 갈래 */
+    /** dev, test, build, optional 같은 의존 범위 */
     scope?: string;
     /** 선언한 버전 범위 */
     range?: string;
@@ -104,7 +104,7 @@ function toStructure(model: DependencyModel): ExtractedStructure {
       }
     }
   }
-  // 같은 양 끝의 의존이 여러 갈래로 나오면 갈래를 모은다
+  // 같은 양 끝의 의존이 여러 범위로 나오면 범위를 모은다
   const merged = new Map<
     string,
     { from: string; to: string; scopes: Set<string>; ranges: Set<string> }

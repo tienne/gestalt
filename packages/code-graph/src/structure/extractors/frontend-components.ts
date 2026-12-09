@@ -7,7 +7,7 @@ import { TsWorkspace } from './ts-support.js';
 
 /**
  * React 계열 컴포넌트와 렌더링 관계. 대문자로 시작하고 JSX를 돌려주는 최상위 함수, 클래스,
- * `memo`나 `forwardRef`로 감싼 함수를 컴포넌트로 보고, 그 안의 JSX 태그를 import와 re-export,
+ * `memo`나 `forwardRef`로 감싼 함수를 컴포넌트로 본다. 그 안의 JSX 태그를 import와 re-export,
  * `lazy(() => import(...))`를 따라 다른 컴포넌트로 잇는다. 레포 밖 패키지의 컴포넌트는
  * externals 옵션을 켤 때만 항목으로 낸다
  */

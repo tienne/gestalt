@@ -456,7 +456,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 워크스페이스 패키지(위 `workspace-deps`와 같은 방법으로 찾는다)마다 진입점을 찾고 거기서 밖으로 내보내는 심볼을 모은다.
 
 - 진입점은 `exports`를 먼저 본다. 와일드카드 subpath는 목록을 정할 수 없어 뺀다. `exports`가 없으면 `types`, `typings`, `module`, `main` 순으로 하나를 쓰고 그것도 없으면 `src/index.ts`, `src/index.tsx`, `index.ts`, `index.tsx` 중 있는 걸 쓴다
-- `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼고, 별칭이 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
+- `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼는다. 별칭이 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
 - `dist/index.js` 같은 빌드 산출물 경로는 소스 파일로 옮겨 읽는다
 - `ts-entry` 항목 ID는 패키지 이름이고 subpath가 있으면 `패키지/subpath`다. `attributes`는 `target`과 소스 파일로 풀렸는지(`resolved`)다
 - `ts-export` 항목 ID는 `진입점#심볼`이다. `attributes`는 `kind`(`function`, `class`, `interface`, `type`, `enum`, `namespace`, `const`, `re-export` 등)와 `signature`다. 타입 표기 없는 `const`는 `const 이름`까지만 담아서 값이 바뀌어도 수정으로 안 나온다
@@ -916,7 +916,7 @@ snapshot check 통과
 - **TypeScript ORM 스키마는 못 읽는다.** TypeORM, Sequelize, Mongoose 모델을 읽는 추출기가 없다. TypeScript 쪽 DB 스키마는 `prisma-schema`만 있다
 - **GraphQL 리졸버는 라우트로 안 잡힌다.** 라우트 묶음은 HTTP 라우트와 화면 라우트만 본다
 - **Next.js 파일 기반 라우트를 안 읽는다.** `frontend-routes`는 코드에 적은 라우트만 본다. `app/`이나 `pages/` 아래 파일 위치로 정해지는 경로는 안 나온다
-- **사용자 추출기 스크립트 내용은 신뢰 지문과 캐시 키 밖이다.** 승인한 뒤 스크립트를 고쳐도 다시 묻지 않고, `version`을 안 올리면 커밋 시점 결과가 캐시에서 나온다. 스크립트 변경은 리뷰로 막는다
+- **사용자 추출기 스크립트 내용은 신뢰 지문과 캐시 키 밖이다.** 승인한 뒤 스크립트를 고쳐도 다시 묻지 않는다. `version`을 안 올리면 커밋 시점 결과가 캐시에서 나온다. 스크립트 변경은 리뷰로 막는다
 - **신뢰를 거두는 명령이 없다.** `~/.gestalt/structure-trust.json`에서 칸을 지운다
 - **`snapshot update --dir .gestalt-structure`는 등록 파일을 지운다.** `update`가 디렉토리의 JSON 중 추출기 ID가 아닌 파일을 지워서다. 기본 위치 `.gestalt-structure/snapshots`는 안전하다
 - **스냅샷은 작업 트리에서만 쓴다.** 특정 커밋의 구조를 스냅샷과 비교하려면 그 커밋을 체크아웃한다
