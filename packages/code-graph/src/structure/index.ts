@@ -12,6 +12,8 @@ import {
   type CompareResult,
   type ExtractionResult,
 } from './runner.js';
+import { summarizeStructureChanges } from './summarize.js';
+import type { StructureChangeSummary } from '#core/core/structure-summary.js';
 import {
   adoptSnapshots,
   checkSnapshots,
@@ -34,6 +36,7 @@ export * from './rules-file.js';
 export * from './comparison-rules.js';
 export * from './structure-rules.js';
 export * from './change-summary.js';
+export * from './summarize.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
@@ -97,6 +100,20 @@ export function structureDiff(
   return compareAt(repoRoot, {
     base: opts.base,
     head: opts.head,
+    extractors: select(opts).extractors,
+    cache: cacheFor(repoRoot, opts),
+  });
+}
+
+/** 리뷰와 Evaluate가 그리는 구조 변경 요약. rules.yaml이 있으면 이름 바뀜, 위험, 의존 금지 규칙을 건다 */
+export function structureSummary(
+  repoRoot: string,
+  opts: StructureCommandOptions & { base: string; head?: string; rulesPath?: string },
+): Promise<StructureChangeSummary | undefined> {
+  return summarizeStructureChanges(repoRoot, {
+    base: opts.base,
+    head: opts.head,
+    rulesPath: opts.rulesPath,
     extractors: select(opts).extractors,
     cache: cacheFor(repoRoot, opts),
   });
