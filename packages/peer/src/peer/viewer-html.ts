@@ -43,14 +43,14 @@ export function renderViewerHtml(
 <title>gestalt peer</title>
 <style nonce="${nonce}">${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}</style>
 <style nonce="${nonce}">
-  body { font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0;
+  body { font: var(--gestalt-type-body-size)/var(--gestalt-type-body-line) -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0;
     background: var(--bg); color: var(--fg); }
   header { position: sticky; top: 0; padding: 10px 16px; border-bottom: 1px solid var(--line);
     background: var(--bg); z-index: 1; }
   .head-row { display: flex; align-items: flex-start; gap: 12px; }
-  header h1 { font-size: 15px; margin: 0 0 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .warn { color: var(--gestalt-color-warning-text); font-size: 13px; }
-  .meta { color: var(--muted); font-size: 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+  header h1 { font-size: var(--gestalt-type-body-size); margin: 0 0 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .warn { color: var(--gestalt-color-warning-text); font-size: var(--gestalt-type-body-size); }
+  .meta { color: var(--muted); font-size: var(--gestalt-type-caption-size); display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
     min-height: 20px; }
   /* 연결 상태는 글자가 먼저고 점은 거든다. 색을 못 구분해도 문구로 읽힌다 */
   #status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
@@ -62,28 +62,28 @@ export function renderViewerHtml(
     background: var(--gestalt-color-warning-text); }
   #status[data-state="closed"]::before, #status[data-state="lost"]::before {
     background: var(--gestalt-color-danger-text); }
-  #fresh { font: inherit; font-size: 12px; color: var(--accent); background: var(--card);
-    border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; line-height: 18px;
+  #fresh { font: inherit; font-size: var(--gestalt-type-caption-size); color: var(--accent); background: var(--card);
+    border: 1px solid currentColor; border-radius: var(--gestalt-radius-pill); padding: 0 8px; line-height: 18px;
     cursor: pointer; }
   #fresh[hidden] { display: none; }
   time { font-variant-numeric: tabular-nums; }
   textarea, select, button { font: inherit; color: var(--fg); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 6px; }
+    border: 1px solid var(--line); border-radius: var(--gestalt-radius-input); }
   button { padding: 4px 10px; cursor: pointer; }
   :focus-visible { outline: 2px solid var(--gestalt-color-focus); outline-offset: 2px; }
   main { padding: 12px 16px 48px; max-width: 980px; }
   .ev { margin: 10px 0; }
-  .who { font-size: 12px; color: var(--muted); }
+  .who { font-size: var(--gestalt-type-caption-size); color: var(--muted); }
   .text { white-space: pre-wrap; word-break: break-word; }
   .prompt .text { border-left: 3px solid var(--gestalt-color-series-2); padding-left: 8px; }
-  details:not(.theme-pop) { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
-  details pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 6px 0 2px; }
-  summary { cursor: pointer; font-size: 13px; }
+  details:not(.theme-pop) { border: 1px solid var(--line); border-radius: var(--gestalt-radius-input); padding: 4px 8px; }
+  details pre { white-space: pre-wrap; word-break: break-word; font-size: var(--gestalt-type-caption-size); margin: 6px 0 2px; }
+  summary { cursor: pointer; font-size: var(--gestalt-type-body-size); }
   .error summary { color: var(--gestalt-color-danger-text); }
-  .note { color: var(--muted); font-style: italic; font-size: 13px; }
+  .note { color: var(--muted); font-style: italic; font-size: var(--gestalt-type-body-size); }
   .peer_message .text { border-left: 3px solid var(--gestalt-color-series-3); padding-left: 8px; }
   .peer_answer .text { border-left: 3px solid var(--gestalt-color-series-4); padding-left: 8px; }
-  .ask { border: 1px solid var(--gestalt-color-series-4); border-radius: 6px; padding: 8px 10px; }
+  .ask { border: 1px solid var(--gestalt-color-series-4); border-radius: var(--gestalt-radius-input); padding: 8px 10px; }
   .ask form { display: flex; gap: 8px; margin-top: 6px; }
   .ask form[hidden] { display: none; }
   .ask textarea { flex: 1; min-height: 38px; font: inherit; }
@@ -92,17 +92,17 @@ export function renderViewerHtml(
     background: var(--bg); }
   footer form { display: flex; gap: 8px; max-width: 980px; }
   footer textarea { flex: 1; min-height: 38px; font: inherit; }
-  #mine { list-style: none; margin: 0 0 6px; padding: 0; font-size: 12px; color: var(--muted);
+  #mine { list-style: none; margin: 0 0 6px; padding: 0; font-size: var(--gestalt-type-caption-size); color: var(--muted);
     max-width: 980px; max-height: 120px; overflow: auto; }
   #mine .rejected { color: var(--gestalt-color-danger-text); }
   .pick { float: left; margin: 3px 8px 0 0; }
   /* 옅은 강조 바탕 위에서는 글자 대비가 보장되지 않아서 표면색 바탕에 왼쪽 선으로 고른 줄을 표시한다 */
   .ev.picked { background: var(--card); box-shadow: inset 3px 0 0 var(--accent); }
-  #pickbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px;
+  #pickbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--gestalt-type-body-size);
     margin-top: 6px; }
   #pickbar[hidden] { display: none; }
   #pickbar .over { color: var(--gestalt-color-danger-text); }
-  .ev.fresh { animation: peer-live 900ms ease-out; }
+  .ev.fresh { animation: peer-live var(--gestalt-duration-fade-up) var(--gestalt-ease-base); }
   @keyframes peer-live { from { background: color-mix(in srgb, var(--accent) 14%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .ev.fresh { animation: none; } }
   @media (max-width: 640px) {
