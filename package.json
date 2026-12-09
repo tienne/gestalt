@@ -51,7 +51,7 @@
     "resolution-bench": "tsx benchmarks/run-resolution-benchmark.ts",
     "lens:fixture": "tsx scripts/lens-fixture-slice.ts",
     "lens:eval": "tsx scripts/lens-eval.ts",
-    "lint": "eslint .",
+    "lint": "eslint . --quiet",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.ts\" \"packages/*/src/**/*.ts\" \"tests/**/*.ts\" \"packages/*/tests/**/*.ts\" \"scripts/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"packages/*/src/**/*.ts\" \"tests/**/*.ts\" \"packages/*/tests/**/*.ts\" \"scripts/**/*.ts\"",
@@ -72,6 +72,8 @@
     "verify:agents": "tsx scripts/build-claude-agents.ts --check",
     "verify:skill-confusion": "tsx scripts/verify-skill-confusion.ts",
     "verify:design-tokens": "tsx scripts/verify-design-tokens.ts",
+    "verify:silent-catch": "tsx scripts/verify-silent-catch.ts",
+    "verify:lint-hygiene": "tsx scripts/verify-lint-hygiene.ts",
     "test:codex-e2e": "tsx scripts/codex-e2e.ts"
   },
   "dependencies": {
