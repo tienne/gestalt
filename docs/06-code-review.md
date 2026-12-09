@@ -27,7 +27,22 @@ ges_execute({ action: "review_start", sessionId: "<executeSessionId>" })
   - reviewPrompt: 변경 파일 목록, Spec goal, constraints 포함
   - matchContext: 추천 Agent 목록
   - reviewContext: changedFiles, dependencyFiles
+  - structureSummary: 구조 변경 요약 한 줄 (요약을 만들었을 때만)
 ```
+
+#### 구조 변경 요약
+
+review_start 때 MCP 서버가 구조 추출기로 두 시점을 비교해 요약을 만들어 리뷰 세션에 둬요. 리포트는 상태 줄 바로 아래, 이슈 요약보다 위에 이 요약을 그려요. 절 순서는 공개 API 깨짐, 의존 방향 변화, 규칙 위반, 나머지예요. 리뷰어가 diff를 열기 전에 무엇이 깨질 수 있는지부터 보게 하려는 거예요. 구조가 안 바뀌었으면 `변경 없음 (base → head)` 한 줄만 적어요.
+
+| 리뷰 대상 | base | head |
+| --- | --- | --- |
+| 로컬 PR(`prId`) | PR의 `baseSha` | PR의 `headSha` |
+| 실행 세션(`sessionId`) | 실행 시작 때 잡은 커밋(`workingTreeBaseline.head`) | 작업 트리 |
+| 레포 경로만 넘김 | 기본 브랜치와의 merge-base | 작업 트리 |
+
+merge-base는 `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master` 순으로 찾은 기본 브랜치와 HEAD 사이에서 잡아요. 기본 브랜치 끝과 바로 비교하면 브랜치를 딴 뒤 main에 들어온 변경까지 섞여서예요. 재리뷰(`sinceSha`)여도 요약은 PR 전체 변경을 비교해요.
+
+요약을 못 만들면(git이 아니거나 추출이 실패하면) 로그만 남기고 절을 통째로 빼요. 리뷰 자체는 그대로 진행돼요. 이름 바뀜과 위험 등급, 의존 금지 규칙은 레포의 `.gestalt-structure/rules.yaml`을 따라요. 자세한 내용은 [구조 규칙](./structure-rules.md)을 보면 돼요.
 
 ### review_submit
 
@@ -318,6 +333,7 @@ Fix가 하나의 이슈를 고치면서 다른 이슈를 만들어낼 수 있어
 | `packages/engine/src/review/context-collector.ts` | 변경 파일 + 의존성 파일 수집 |
 | `packages/engine/src/review/agent-matcher.ts` | 리뷰 Agent 매칭 컨텍스트 생성 |
 | `packages/engine/src/review/report-generator.ts` | ReviewReport 생성 |
+| `packages/core/src/core/structure-summary.ts` | 구조 변경 요약 타입과 마크다운 |
 | `src/mcp/tools/review-passthrough.ts` | MCP 핸들러 |
 | `packages/engine/src/harness-review/related-pr.ts` | 연관 PR 탐색, 확정 수준 결정 |
 | `packages/engine/src/harness-review/three-state.ts` | 레포 간 참조의 세 상태 판정 |
