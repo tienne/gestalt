@@ -166,6 +166,25 @@ describe('client dispose와 state', () => {
     expect(pop.hasAttribute('open')).toBe(false);
   });
 
+  it('iframe 안에서 닫을 층이 없을 때만 Escape를 바깥 iframe 요소에 walk-escape로 알린다', async () => {
+    const { w, d } = await open();
+    const host = d.createElement('iframe');
+    let escapes = 0;
+    host.addEventListener('walk-escape', () => escapes++);
+    Object.defineProperty(w, 'frameElement', { value: host, configurable: true });
+    const escape = () =>
+      d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    const pop = d.querySelector('details.theme-pop')!;
+    pop.setAttribute('open', '');
+    escape();
+    expect(pop.hasAttribute('open')).toBe(false);
+    expect(escapes).toBe(0);
+
+    escape();
+    expect(escapes).toBe(1);
+  });
+
   it('dispose 뒤에는 hashchange와 keydown 핸들러가 돌지 않는다', async () => {
     const { w, d, handle, settle } = await open();
     const h = handle()!;

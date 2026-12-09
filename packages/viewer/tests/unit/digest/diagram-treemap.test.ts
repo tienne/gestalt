@@ -184,7 +184,7 @@ describe('트리맵 도식', () => {
   });
 
   describe('squarify 누적 계산', () => {
-    // 행을 매번 다시 훑던 이전 구현. 누적으로 바꾼 뒤에도 배치가 글자 하나까지 같은지 견준다
+    // 행을 매번 다시 훑는 기준 구현. 누적 계산이 같은 배치를 내는지 견주는 데 쓴다
     function squarifyByRescan(values: number[], box: Box): Box[] {
       const out: Box[] = values.map(() => ({ x: box.x, y: box.y, w: 0, h: 0 }));
       const total = values.reduce((a, b) => a + b, 0);
@@ -246,7 +246,7 @@ describe('트리맵 도식', () => {
       };
     }
 
-    it('이전 구현과 같은 배치를 낸다', () => {
+    it('행 전체를 다시 훑는 기준 구현과 같은 배치를 낸다', () => {
       const rand = seeded(7);
       const boxes: Box[] = [
         { x: 0, y: 0, w: 400, h: 200 },

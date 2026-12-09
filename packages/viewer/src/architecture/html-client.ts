@@ -2486,7 +2486,11 @@ ${c.sequences ? '      seqStop();\n' : ''}      if (!productMenu.hidden) { close
       if (openTheme) { openTheme.removeAttribute('open'); var themeSummary = openTheme.querySelector('summary'); if (themeSummary) themeSummary.focus(); return; }
       if (anyPop()) { closePops(true); return; }
       if (drawerOpen()) { closeDrawer(true); return; }
-      releaseFocus();
+      if (releaseFocus()) return;
+      // 투어 페이지가 이 문서를 따라가기 iframe에 넣는다. 안에서 닫을 층이 없으면 바깥에 알려 따라가기를 닫게 한다.
+      // 바깥 keydown은 포커스가 iframe 안에 있으면 못 받는다
+      var host = window.frameElement;
+      if (host) host.dispatchEvent(new CustomEvent('walk-escape'));
       return;
     }
     // ⌘K와 Ctrl+K는 입력칸 안에서도 검색으로 간다. 브라우저 주소창 검색보다 먼저 받는다

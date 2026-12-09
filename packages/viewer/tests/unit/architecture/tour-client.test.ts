@@ -103,6 +103,19 @@ describe('투어 시나리오 따라가기', () => {
     expect(doc.activeElement).toBe(btn);
   });
 
+  it('iframe 안에서 올라온 walk-escape로 닫고 연 단추로 포커스를 돌려준다', () => {
+    const { window, doc } = open();
+    const wrap = doc.getElementById('walk-wrap')!;
+    const frame = doc.getElementById('walk-frame')!;
+    const btn = doc.querySelector<HTMLElement>('[data-scenario]')!;
+    btn.focus();
+    btn.click();
+    expect(wrap.hidden).toBe(false);
+    frame.dispatchEvent(new window.CustomEvent('walk-escape'));
+    expect(wrap.hidden).toBe(true);
+    expect(doc.activeElement).toBe(btn);
+  });
+
   it('닫기 단추로 닫아도 연 단추로 포커스를 돌려준다', () => {
     const { doc } = open();
     const btn = doc.querySelector<HTMLElement>('[data-scenario]')!;

@@ -95,6 +95,10 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
     loaded = true;
     if (pending !== null) { var id = pending; pending = null; goWalk(id); }
   });
+  // 포커스가 iframe 안에 있으면 Escape가 이 문서 keydown에 안 온다. 안쪽 html-client가 닫을 층이 없을 때 보낸다
+  if (frame) frame.addEventListener('walk-escape', function () {
+    if (wrap && !wrap.hidden) stopWalk();
+  });
   function press(d) {
     var b = d.querySelector('#seq-bar [data-seq-mode="walk"]');
     if (b) b.click();
