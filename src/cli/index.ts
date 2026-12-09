@@ -377,8 +377,7 @@ export function createCli(): Command {
         .option(
           '--dir <path>',
           '레포 루트 기준 스냅샷 디렉토리 (기본 .gestalt-structure/snapshots)',
-        )
-        .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
+        ),
     ).action((o: StructureCliOptions & { dir?: string }) =>
       printStructure(structureSnapshotCommand(mode, o)),
     );

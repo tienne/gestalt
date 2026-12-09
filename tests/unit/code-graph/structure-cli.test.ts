@@ -42,6 +42,11 @@ describe('gestalt structure CLI', () => {
     ]);
   });
 
+  it('list에 --extractor를 주면 그 추출기만 낸다', () => {
+    const { output } = structureListCommand({ json: true, extractor: ['mcp-tools'] });
+    expect((JSON.parse(output) as { id: string }[]).map((e) => e.id)).toEqual(['mcp-tools']);
+  });
+
   it('extract는 추출기별 시간을 출력에 싣는다', async () => {
     const root = repoWithWorkflow();
     const { output, exitCode } = await structureExtractCommand({ repoRoot: root });

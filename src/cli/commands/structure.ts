@@ -39,7 +39,8 @@ function json(value: unknown): string {
 }
 
 export function structureListCommand(opts: StructureCliOptions = {}): StructureCliResult {
-  const list = listStructureExtractors();
+  const wanted = opts.extractor?.length ? new Set(opts.extractor) : undefined;
+  const list = listStructureExtractors().filter((ex) => !wanted || wanted.has(ex.id));
   if (opts.json) return { output: json(list), exitCode: 0 };
   const lines = list.map(
     (ex) =>
