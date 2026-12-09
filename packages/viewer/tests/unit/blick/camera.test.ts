@@ -15,6 +15,7 @@ import {
 } from '#design-system/ui/blick/client.js';
 import type { BlickData } from '#viewer/blick/store.js';
 import { NOW, REPO_A, emptyData, makeExecute, makeSpec, threeGroupPlan } from './fixtures.js';
+import { stubElementSize } from '../../helpers/stub-element-size.js';
 
 interface Cam {
   route(): void;
@@ -24,7 +25,9 @@ interface Cam {
 }
 
 const windows: Window[] = [];
+const restoreSizes: (() => void)[] = [];
 afterEach(async () => {
+  for (const restore of restoreSizes.splice(0).reverse()) restore();
   await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
@@ -207,51 +210,34 @@ describe('캔버스 카메라', () => {
   it('갱신 뒤 초점을 되돌릴 때는 카메라를 옮기지 않고 따라가기를 유지한다', () => {
     const v = open(page({ ...emptyData(), executes: [execute(['t1', 't2'], ['t3'])] }));
     // 갱신마다 캔버스가 새로 그려지므로 크기를 원형에 걸어 둔다
-    const proto = v.window.HTMLElement.prototype;
-    const restore = Object.getOwnPropertyDescriptors(proto);
-    for (const [name, value] of [
-      ['clientWidth', 320],
-      ['clientHeight', 200],
-    ] as const) {
-      Object.defineProperty(proto, name, {
-        configurable: true,
-        get(this: HTMLElement) {
-          return this.classList.contains('blick-canvas') ? value : 0;
-        },
+    restoreSizes.push(
+      stubElementSize(
+        v.window.HTMLElement.prototype,
+        { clientWidth: 320, clientHeight: 200 },
+        (el) => el.classList.contains('blick-canvas'),
+      ),
+    );
+    v.go('#s/ex-1');
+    const outside = () => {
+      const c = v.cam()!;
+      return [...v.doc.querySelectorAll<HTMLElement>('#blick-detail .blick-card')].find((card) => {
+        const l = c.x + parseFloat(card.style.left) * c.z;
+        const t = c.y + parseFloat(card.style.top) * c.z;
+        return l < 0 || t < 0 || l + CARD_W * c.z > 320 || t + CARD_H * c.z > 200;
       });
-    }
-    // happy-dom 창끼리 원형을 같이 써서 끝나면 원래 getter로 되돌린다. 원형에 원래 getter가 있어서 지우기만 하면
-    // 같은 워커에서 뒤에 도는 파일의 clientHeight가 undefined가 된다
-    try {
-      v.go('#s/ex-1');
-      const outside = () => {
-        const c = v.cam()!;
-        return [...v.doc.querySelectorAll<HTMLElement>('#blick-detail .blick-card')].find(
-          (card) => {
-            const l = c.x + parseFloat(card.style.left) * c.z;
-            const t = c.y + parseFloat(card.style.top) * c.z;
-            return l < 0 || t < 0 || l + CARD_W * c.z > 320 || t + CARD_H * c.z > 200;
-          },
-        );
-      };
-      const card = outside()!;
-      expect(card).toBeDefined();
-      const group = card.getAttribute('data-group');
-      card.querySelector<HTMLElement>('[data-toggle]')!.focus();
-      v.press('fit');
-      expect(v.canvas().getAttribute('data-follow')).toBe('true');
-      const settled = v.cam();
+    };
+    const card = outside()!;
+    expect(card).toBeDefined();
+    const group = card.getAttribute('data-group');
+    card.querySelector<HTMLElement>('[data-toggle]')!.focus();
+    v.press('fit');
+    expect(v.canvas().getAttribute('data-follow')).toBe('true');
+    const settled = v.cam();
 
-      v.T.showDetail('ex-1', true);
-      expect(v.doc.activeElement!.closest('[data-group]')!.getAttribute('data-group')).toBe(group);
-      expect(v.canvas().getAttribute('data-follow')).toBe('true');
-      expect(v.cam()).toEqual(settled);
-    } finally {
-      for (const k of ['clientWidth', 'clientHeight'] as const) {
-        if (restore[k]) Object.defineProperty(proto, k, restore[k]);
-        else delete (proto as Record<string, unknown>)[k];
-      }
-    }
+    v.T.showDetail('ex-1', true);
+    expect(v.doc.activeElement!.closest('[data-group]')!.getAttribute('data-group')).toBe(group);
+    expect(v.canvas().getAttribute('data-follow')).toBe('true');
+    expect(v.cam()).toEqual(settled);
   });
 
   it('끌면 따라가기를 멈추고 갱신이 와도 그 자리를 지킨다', () => {
@@ -312,16 +298,13 @@ describe('캔버스 카메라', () => {
   it('따라가는 동안 갱신으로 진행 중 카드가 바뀌면 이전 자리에서 그 카드로 옮겨 간다', () => {
     const v = open(page({ ...emptyData(), executes: [execute([], ['t1'])] }));
     // 갱신마다 캔버스가 새로 그려지므로 크기를 원형에 걸어 둔다
-    const proto = v.window.HTMLElement.prototype;
-    const size = (name: 'clientWidth' | 'clientHeight', value: number) =>
-      Object.defineProperty(proto, name, {
-        configurable: true,
-        get(this: HTMLElement) {
-          return this.classList.contains('blick-canvas') ? value : 0;
-        },
-      });
-    size('clientWidth', 320);
-    size('clientHeight', 200);
+    restoreSizes.push(
+      stubElementSize(
+        v.window.HTMLElement.prototype,
+        { clientWidth: 320, clientHeight: 200 },
+        (el) => el.classList.contains('blick-canvas'),
+      ),
+    );
     v.go('#s/ex-1');
     const first = v.cam()!;
     expect(v.canvas().classList.contains('is-follow')).toBe(false);

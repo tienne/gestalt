@@ -4,6 +4,7 @@
  * Bento(MIT)의 electron/atlas-core.cjs가 쓰는 규칙을 옮겼다. html 파일 하나나 cmd/ 폴더만으로
  * 명령줄 도구가 웹사이트나 서버가 되지 않게 매니페스트에 적힌 도구나 실제 import만 증거로 친다.
  * 무엇을 증거로 치는지는 카탈로그 항목의 layers가 정한다.
+ * 파일 모양만으로 안 붙는다는 약속은 layer-evidence.test.ts의 "html 파일이나 cmd/ 폴더" 케이스가 지킨다.
  */
 import {
   EVIDENCED_LAYERS,

@@ -14,6 +14,13 @@ describe('레이어 증거', () => {
     expect(j.evidence.server).toEqual([]);
   });
 
+  it('html 파일이나 cmd/ 폴더 같은 파일 모양만으로는 ui와 server 레이어를 붙이지 않는다', () => {
+    const j = judge({ files: ['index.html', 'cmd/main.go', 'public/app.html'] });
+    expect(j.layers).toEqual([]);
+    expect(j.evidence.ui).toEqual([]);
+    expect(j.evidence.server).toEqual([]);
+  });
+
   it('매니페스트 의존성으로 붙이면 어떤 매처와 파일로 붙였는지 남긴다', () => {
     const j = judge({
       npm: [

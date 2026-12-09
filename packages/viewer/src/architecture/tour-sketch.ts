@@ -200,7 +200,7 @@ function fileNodes(files: readonly TourFileFact[]): TourSketchNode[] {
 
 /**
  * 설명 없이 그리는 구조 그림. 같은 입력이면 같은 그림이다.
- * 레이어는 PR3의 판정(ui, server)만 쓰고 증거 없는 레이어는 붙이지 않는다
+ * 레이어는 layer-evidence.ts의 판정(ui, server)만 쓰고 증거 없는 레이어는 붙이지 않는다
  */
 export function buildStructureSketch(input: StructureSketchInput): TourSketch {
   const files = [...input.files].sort((a, b) => byPath(a.path, b.path));

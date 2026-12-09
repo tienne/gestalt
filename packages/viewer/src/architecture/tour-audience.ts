@@ -2,7 +2,7 @@
  * 같은 투어 데이터를 읽는 사람에 따라 다른 순서로 묶는다. 데이터는 그대로 두고 stops 인덱스만 다시 늘어놓는다.
  * 개발자 쪽은 투어 데이터 순서(진입점, 허브, 거쳐 가는 파일, 위험한 곳) 그대로이고
  * 기획자와 디자이너 쪽은 화면, 기능, 담당 폴더 순서의 시나리오 투어다.
- * 어느 쪽인지와 어느 이름을 크게 보일지는 explain audience와 PR3의 emphasisFor로 정한다
+ * 어느 쪽인지와 어느 이름을 크게 보일지는 explain audience와 node-label.ts의 emphasisFor로 정한다
  */
 import { DEFAULT_AUDIENCE, type Audience } from '#engine/explain/audience.js';
 import { emphasisFor, type LabelSide } from './node-label.js';
