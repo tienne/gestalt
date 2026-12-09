@@ -121,8 +121,8 @@ describe('maskSecrets 긴 한 줄', () => {
     expect(best).toBeLessThan(1000);
   });
 
-  // 한 줄에 curl이 몰리면 curl마다 이은 줄 20개를 다시 훑는다. 입력 크기에 비례하지만 로컬에서도 2초쯤 걸려
-  // CI 러너가 느린 걸 감안해 상한을 따로 넉넉히 둔다
+  // 한 줄에 curl이 몰리면 curl마다 이은 줄 20개를 다시 훑어서 로컬에서도 수 초가 걸린다.
+  // CI 러너는 더 느리므로 상한을 10초로 넉넉히 잡았다
   it('curl이 몰린 줄 이음 256KB를 10초 안에 끝낸다', { timeout: 60_000 }, () => {
     const unit = `${'curl '.repeat(90)}\\\n`;
     const text = unit.repeat(Math.ceil((256 * 1024) / unit.length));
@@ -132,7 +132,7 @@ describe('maskSecrets 긴 한 줄', () => {
   });
 
   it('21번째 이은 줄의 -u는 못 가린다 (한도)', () => {
-    const lines = `  -H "X: y" \\\n`.repeat(21);
+    const lines = `  -H "X: y" \\\n`.repeat(20);
     expect(maskSecrets(`curl https://x \\\n${lines}  -u admin:${PW}`).text).toContain(PW);
     const within = `  -H "X: y" \\\n`.repeat(19);
     expect(maskSecrets(`curl https://x \\\n${within}  -u admin:${PW}`).text).not.toContain(PW);
