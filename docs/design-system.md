@@ -473,7 +473,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 
 기준 ref는 PR CI에서 그 PR의 base 브랜치다. GitHub이 넣어 주는 `GITHUB_BASE_REF`를 `origin/<base>`로 쓴다. `GITHUB_BASE_REF`가 없거나 브랜치 이름으로 쓸 수 없는 값(`..`이 들어 있거나 `-`로 시작하는 값)이면 `origin/main`을 쓴다. CI는 main을 base로 둔 PR에만 돈다(`.github/workflows/ci.yml`의 `pull_request.branches`). 앞 PR 브랜치를 base로 쌓은 PR은 CI가 안 돌고 로컬 gate에는 `GITHUB_BASE_REF`가 없어 `origin/main`이 기준이다.
 
-기준 ref에 기록 파일이 없으면 기준 비교는 건너뛴다. 이 검사를 들여오는 PR1과 PR1이 main에 머지되기 전에 그 위에 쌓은 PR이 그렇다. 이때는 기록을 올려도 검사가 막지 못하므로 리뷰에서 `scripts/design-hardcode-ratchet.json` diff에 늘어난 숫자가 없는지 본다(아래 기록 내리기). 기준 ref 자체를 못 읽으면 그 브랜치만 `git fetch origin <브랜치>`로 한 번 받아 오고 그래도 못 읽으면 실패한다. 로컬에서 오프라인이라 실패했다면 네트워크가 되는 곳에서 `git fetch origin main`을 한 뒤 다시 돌린다. 경고만 남기고 넘어가는 길은 일부러 두지 않았다. 검사를 끄는 수단을 늘리지 않으려는 것이다. 같은 까닭으로 끄기 주석(`// verify-design-hardcode-disable` 같은 것)도 지원하지 않는다. 그런 주석을 적어도 그 자리를 그대로 센다.
+기준 ref에 기록 파일이 없으면 기준 비교는 건너뛴다. 이 검사를 들여오는 PR1이 그렇다. PR1이 main에 머지되기 전에 그 위에 쌓은 PR도 같다. 이때는 기록을 올려도 검사가 막지 못하므로 리뷰에서 `scripts/design-hardcode-ratchet.json` diff에 늘어난 숫자가 없는지 본다(아래 기록 내리기). 기준 ref 자체를 못 읽으면 그 브랜치만 `git fetch origin <브랜치>`로 한 번 받아 오고 그래도 못 읽으면 실패한다. 로컬에서 오프라인이라 실패했다면 네트워크가 되는 곳에서 `git fetch origin main`을 한 뒤 다시 돌린다. 경고만 남기고 넘어가는 길은 일부러 두지 않았다. 검사를 끄는 수단을 늘리지 않으려는 것이다. 같은 까닭으로 끄기 주석(`// verify-design-hardcode-disable` 같은 것)도 지원하지 않는다. 그런 주석을 적어도 그 자리를 그대로 센다.
 
 git은 `-c core.fsmonitor=false -c core.hooksPath=/dev/null`로 부른다. 레포 설정에 걸린 훅이나 fsmonitor 명령이 검사 도중에 돌지 않게 하려는 것이다. 테스트는 이 보장을 기준 ref를 받아 오는(fetch) 경로에서 확인한다(`tests/unit/scripts/verify-design-hardcode.test.ts`의 "기준 ref를 받아 올 때 레포 설정의 fsmonitor와 훅을 돌리지 않는다").
 

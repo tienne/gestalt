@@ -296,7 +296,7 @@ function hasRef(root: string, ref: string): boolean {
 }
 
 /**
- * 기준 ref의 기록을 읽는다. ref에 기록 파일이 없으면 null이다(이 검사를 들여오는 PR1과 그 위에 쌓은 PR).
+ * 기준 ref의 기록을 읽는다. ref에 기록 파일이 없으면 null이다. PR1, 그리고 PR1이 main에 머지되기 전에 그 위에 쌓은 PR이 그렇다.
  * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 예외를 던진다.
  */
 export function readBaseline(root: string = ROOT, ref: string = BASELINE_REF): unknown {
@@ -388,7 +388,7 @@ if (process.argv[1] && resolve(process.argv[1]) === __filename) {
   const root = rootArg === -1 ? ROOT : resolve(args[rootArg + 1] ?? ROOT);
   if (args.includes('--print')) {
     // 기록을 처음 만들거나 내릴 때 쓴다. 이 출력으로 어느 파일의 기록을 올려도 run의 기준 기록 비교에 걸린다.
-    // 기준 ref에 기록 파일이 없을 때(이 검사를 들여오는 PR1과 PR1이 main에 머지되기 전에 그 위에 쌓은 PR)만 그 비교를 건너뛴다
+    // 기준 ref에 기록 파일이 없을 때만 그 비교를 건너뛴다. PR1, 그리고 PR1이 main에 머지되기 전에 그 위에 쌓은 PR이 그렇다
     const found = scanFiles(collectFiles(root), (file) => readFileSync(join(root, file), 'utf8'));
     process.stdout.write(`${JSON.stringify(toRatchet(found), null, 2)}\n`);
     process.exit(0);
