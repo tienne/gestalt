@@ -77,23 +77,27 @@ export const DISCLOSURE_CSS =
   `${on(S.disclosure, '>summary')}{cursor:pointer}` +
   `${on(S.quietDisclosure, '>summary')}{margin-top:var(--gestalt-gap-inline);color:${v('text-secondary')};font-size:var(--gestalt-type-caption-size)}`;
 
-/** 팝오버. root(details) 안에 content를 띄운다. 닫기 동작은 POPOVER_JS가 맡는다 */
+/**
+ * 팝오버. root(details) 안에 content를 띄운다. 닫기 동작은 POPOVER_JS가 맡는다.
+ * 강제 색 모드는 box-shadow를 지워 윤곽이 사라지므로 border를 되살린다
+ */
 export const POPOVER_CSS =
   `${on(S.popover)}{position:relative}` +
   `${on(S.popover, '>summary')}{list-style:none;cursor:pointer}` +
   `${on(S.popover, '>summary::-webkit-details-marker')}{display:none}` +
-  `${on(S.popoverPanel)}{position:absolute;z-index:var(--gestalt-layer-popover);padding:var(--gestalt-space-3);border-radius:var(--gestalt-radius-panel);background:${v('surface-2')};color:${v('text-primary')};box-shadow:var(--gestalt-ring),var(--gestalt-shadow-raised)}`;
+  `${on(S.popoverPanel)}{position:absolute;z-index:var(--gestalt-layer-popover);padding:var(--gestalt-space-3);border-radius:var(--gestalt-radius-panel);background:${v('surface-2')};color:${v('text-primary')};box-shadow:var(--gestalt-ring),var(--gestalt-shadow-raised)}` +
+  `@media (forced-colors:active){${on(S.popoverPanel)}{border:var(--gestalt-stroke-thin) solid}}`;
 
 /**
  * 대화상자. showModal()이 맨 위 층에 올리므로 layer-dialog는 모달이 아닌 자리를 위해 둔다.
  * 바깥 그림자는 팝오버와 대화상자에만 둔다. 카드와 패널은 표면 단계와 --gestalt-ring으로 나눈다.
  * shadow-panel이 자기 하이라이트 링을 갖고 있어 테두리와 --gestalt-ring을 겹치지 않는다.
- * 강제 색 모드는 box-shadow를 지워 윤곽이 사라지므로 팝오버와 대화상자에 border를 되살린다
+ * 강제 색 모드는 box-shadow를 지워 윤곽이 사라지므로 border를 되살린다
  */
 export const DIALOG_CSS =
   `${on(S.dialog)}{z-index:var(--gestalt-layer-dialog);padding:var(--gestalt-space-3);border:0;border-radius:var(--gestalt-radius-dialog);background:${v('surface-2')};color:${v('text-primary')};box-shadow:var(--gestalt-shadow-panel)}` +
   `${on(S.dialog, '::backdrop')}{background:var(--gestalt-dialog-backdrop)}` +
-  `@media (forced-colors:active){${on(S.popoverPanel)},${on(S.dialog)}{border:var(--gestalt-stroke-thin) solid}}`;
+  `@media (forced-colors:active){${on(S.dialog)}{border:var(--gestalt-stroke-thin) solid}}`;
 
 /** 비어 있음 상태. 목록이나 본문 자리에 내용이 없다는 걸 가운데 흐린 글자로 알린다 */
 export const EMPTY_CSS = `${on(S.empty)}{padding:var(--gestalt-space-8) 0;text-align:center;color:${v('text-tertiary')}}`;
