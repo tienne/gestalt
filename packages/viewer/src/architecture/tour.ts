@@ -8,6 +8,7 @@ import type { LayerJudgement } from './layer-evidence.js';
 import { EVIDENCED_LAYERS, type EvidencedLayer } from './stack-catalog.js';
 import type { StackEvidence } from './stack-match.js';
 import { STACK_CATALOG_BY_ID } from './stack-catalog.js';
+import { lintTourCopy, type TourCopyWarningCode } from './tour-copy-lint.js';
 import type { TourSketch, TourSketchNode } from './tour-sketch.js';
 import type { ArchitectureEdge, ArchitectureIr, ArchitectureNode, Evidence } from './types.js';
 import type { RenderClass } from './packs/types.js';
@@ -156,7 +157,12 @@ export interface TourDescriptions {
 }
 
 export interface TourDescriptionWarning {
-  code: 'UNKNOWN_STOP' | 'UNKNOWN_SKETCH_NODE' | 'BAD_SCENARIO_STEP' | 'EMPTY_SCENARIO';
+  code:
+    | 'UNKNOWN_STOP'
+    | 'UNKNOWN_SKETCH_NODE'
+    | 'BAD_SCENARIO_STEP'
+    | 'EMPTY_SCENARIO'
+    | TourCopyWarningCode;
   message: string;
 }
 
@@ -244,6 +250,7 @@ export function applyTourDescriptions(
     });
   });
 
+  warnings.push(...lintTourCopy(desc));
   const overview = clean(desc.overview) ?? data.overview;
   return {
     data: {
