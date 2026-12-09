@@ -1,3 +1,4 @@
+import type { BookmarkStore, NewBookmark, StructureBookmark } from './bookmarks.js';
 import { countChanges } from './diff.js';
 import { resolveCommit, runGit } from './repo-source.js';
 import type { CompareResult } from './runner.js';
@@ -115,4 +116,48 @@ export async function sweepCommits(
     omitted: all.length - picked.length,
     rootCommits,
   };
+}
+
+/**
+ * 변경이 큰 커밋 top개를 북마크 후보로 바꾼다. 북마크는 추출기 하나를 그리므로 그 커밋에서 가장 많이 바뀐 추출기를 고른다.
+ * 같으면 ID가 앞선 추출기다. 변경이 0인 커밋은 뺀다
+ */
+export function sweepBookmarks(result: SweepResult, top: number, prefix = 'sweep'): NewBookmark[] {
+  const out: NewBookmark[] = [];
+  for (const c of result.commits) {
+    if (out.length >= top) break;
+    const best = Object.entries(c.byExtractor)
+      .filter(([, n]) => n > 0)
+      .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : Number(a > b)))[0];
+    if (!best) continue;
+    out.push({
+      name: `${prefix}-${c.sha.slice(0, 7)}`,
+      base: c.parent,
+      head: c.sha,
+      extractor: best[0],
+      note: c.subject,
+    });
+  }
+  return out;
+}
+
+export interface SavedSweepBookmarks {
+  saved: StructureBookmark[];
+  /** 같은 이름이 이미 있어 건너뛴 북마크 이름 */
+  existing: string[];
+}
+
+/** 후보를 저장한다. 같은 이름이 있으면 덮지 않고 건너뛴다 */
+export function saveSweepBookmarks(
+  store: BookmarkStore,
+  marks: readonly NewBookmark[],
+  now?: Date,
+): SavedSweepBookmarks {
+  const saved: StructureBookmark[] = [];
+  const existing: string[] = [];
+  for (const m of marks) {
+    if (store.get(m.name)) existing.push(m.name);
+    else saved.push(store.save(m, now ? { now } : {}));
+  }
+  return { saved, existing };
 }

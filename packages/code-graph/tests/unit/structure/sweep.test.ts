@@ -1,8 +1,15 @@
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineFamily, StructureBuilder } from '#code-graph/structure/families/define.js';
 import { ExtractorRegistry } from '#code-graph/structure/registry.js';
-import { structureSweep } from '#code-graph/structure/index.js';
+import {
+  fileBookmarkStore,
+  saveSweepBookmarks,
+  structureSweep,
+  sweepBookmarks,
+  type SweepResult,
+} from '#code-graph/structure/index.js';
 import {
   cleanupTempRepos,
   commitAll,
@@ -125,5 +132,59 @@ describe('structureSweep', () => {
     const result = await structureSweep(repo, { base, registry, noCache: true });
     const mergeRow = result.commits.find((c) => c.sha === merge);
     expect(mergeRow?.changes).toBe(2);
+  });
+});
+
+describe('sweepBookmarks', () => {
+  const result: SweepResult = {
+    base: 'b0',
+    head: 'h0',
+    total: 3,
+    omitted: 0,
+    rootCommits: [],
+    commits: [
+      {
+        sha: 'aaaaaaa111',
+        parent: 'p1',
+        subject: '큰 변경',
+        changes: 5,
+        byExtractor: { z: 2, a: 2, m: 1 },
+        errors: [],
+      },
+      {
+        sha: 'bbbbbbb222',
+        parent: 'p2',
+        subject: '작은 변경',
+        changes: 1,
+        byExtractor: { m: 1 },
+        errors: [],
+      },
+      {
+        sha: 'ccccccc333',
+        parent: 'p3',
+        subject: '변경 없음',
+        changes: 0,
+        byExtractor: {},
+        errors: [],
+      },
+    ],
+  };
+
+  it('상위 커밋을 가장 많이 바뀐 추출기의 북마크로 바꾸고 변경 없는 커밋은 뺀다', () => {
+    const marks = sweepBookmarks(result, 5);
+    expect(marks).toEqual([
+      { name: 'sweep-aaaaaaa', base: 'p1', head: 'aaaaaaa111', extractor: 'a', note: '큰 변경' },
+      { name: 'sweep-bbbbbbb', base: 'p2', head: 'bbbbbbb222', extractor: 'm', note: '작은 변경' },
+    ]);
+    expect(sweepBookmarks(result, 1, 'big').map((m) => m.name)).toEqual(['big-aaaaaaa']);
+  });
+
+  it('같은 이름이 있으면 덮지 않고 건너뛴다', () => {
+    const store = fileBookmarkStore(join(makeTempRepo({}), 'bookmarks.json'));
+    const marks = sweepBookmarks(result, 2);
+    expect(saveSweepBookmarks(store, marks).saved).toHaveLength(2);
+    const again = saveSweepBookmarks(store, marks);
+    expect(again.saved).toEqual([]);
+    expect(again.existing).toEqual(['sweep-aaaaaaa', 'sweep-bbbbbbb']);
   });
 });
