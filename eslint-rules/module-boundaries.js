@@ -20,7 +20,7 @@ export const MODULE_GROUPS = {
     'harness-review',
     'agent-sync',
   ],
-  'code-graph': ['code-graph', 'knowledge-base', 'graph-viz'],
+  'code-graph': ['code-graph', 'knowledge-base', 'graph-viz', 'structure'],
   conductor: ['conductor', 'conductor-web'],
   peer: ['peer'],
   'local-pr': ['local-pr', 'local-pr-web'],
