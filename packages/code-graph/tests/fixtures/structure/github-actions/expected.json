@@ -1,0 +1,148 @@
+{
+  "extractor": "github-actions",
+  "items": [
+    {
+      "attributes": {
+        "if": "github.ref == 'refs/heads/main'",
+        "needs": [
+          "lint",
+          "missing-job",
+          "test"
+        ],
+        "steps": [],
+        "uses": "./.github/workflows/deploy.yaml"
+      },
+      "id": "gha-job:.github/workflows/ci.yml#deploy",
+      "kind": "gha-job",
+      "name": "deploy",
+      "path": ".github/workflows/ci.yml"
+    },
+    {
+      "attributes": {
+        "needs": [],
+        "runsOn": "ubuntu-latest",
+        "steps": [
+          "actions/checkout@v4",
+          "name:Install",
+          "run"
+        ]
+      },
+      "id": "gha-job:.github/workflows/ci.yml#lint",
+      "kind": "gha-job",
+      "name": "lint",
+      "path": ".github/workflows/ci.yml"
+    },
+    {
+      "attributes": {
+        "needs": [
+          "lint"
+        ],
+        "runsOn": [
+          "self-hosted",
+          "linux"
+        ],
+        "steps": [
+          "actions/checkout@v4",
+          "run"
+        ]
+      },
+      "id": "gha-job:.github/workflows/ci.yml#test",
+      "kind": "gha-job",
+      "name": "Unit tests",
+      "path": ".github/workflows/ci.yml"
+    },
+    {
+      "attributes": {
+        "needs": [],
+        "runsOn": {
+          "group": "release",
+          "labels": [
+            "x64"
+          ]
+        },
+        "steps": [
+          "name:Ship it"
+        ]
+      },
+      "id": "gha-job:.github/workflows/deploy.yaml#ship",
+      "kind": "gha-job",
+      "name": "ship",
+      "path": ".github/workflows/deploy.yaml"
+    },
+    {
+      "attributes": {
+        "triggers": [
+          "pull_request",
+          "push"
+        ]
+      },
+      "id": "gha-workflow:.github/workflows/ci.yml",
+      "kind": "gha-workflow",
+      "name": "CI",
+      "path": ".github/workflows/ci.yml"
+    },
+    {
+      "attributes": {
+        "triggers": [
+          "workflow_call"
+        ]
+      },
+      "id": "gha-workflow:.github/workflows/deploy.yaml",
+      "kind": "gha-workflow",
+      "name": ".github/workflows/deploy.yaml",
+      "path": ".github/workflows/deploy.yaml"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "gha-workflow:.github/workflows/ci.yml",
+      "id": "contains(gha-workflow:.github/workflows/ci.yml -> gha-job:.github/workflows/ci.yml#deploy)",
+      "kind": "contains",
+      "to": "gha-job:.github/workflows/ci.yml#deploy"
+    },
+    {
+      "attributes": {},
+      "from": "gha-workflow:.github/workflows/ci.yml",
+      "id": "contains(gha-workflow:.github/workflows/ci.yml -> gha-job:.github/workflows/ci.yml#lint)",
+      "kind": "contains",
+      "to": "gha-job:.github/workflows/ci.yml#lint"
+    },
+    {
+      "attributes": {},
+      "from": "gha-workflow:.github/workflows/ci.yml",
+      "id": "contains(gha-workflow:.github/workflows/ci.yml -> gha-job:.github/workflows/ci.yml#test)",
+      "kind": "contains",
+      "to": "gha-job:.github/workflows/ci.yml#test"
+    },
+    {
+      "attributes": {},
+      "from": "gha-workflow:.github/workflows/deploy.yaml",
+      "id": "contains(gha-workflow:.github/workflows/deploy.yaml -> gha-job:.github/workflows/deploy.yaml#ship)",
+      "kind": "contains",
+      "to": "gha-job:.github/workflows/deploy.yaml#ship"
+    },
+    {
+      "attributes": {},
+      "from": "gha-job:.github/workflows/ci.yml#deploy",
+      "id": "needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.yml#lint)",
+      "kind": "needs",
+      "to": "gha-job:.github/workflows/ci.yml#lint"
+    },
+    {
+      "attributes": {},
+      "from": "gha-job:.github/workflows/ci.yml#deploy",
+      "id": "needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.yml#test)",
+      "kind": "needs",
+      "to": "gha-job:.github/workflows/ci.yml#test"
+    },
+    {
+      "attributes": {},
+      "from": "gha-job:.github/workflows/ci.yml#test",
+      "id": "needs(gha-job:.github/workflows/ci.yml#test -> gha-job:.github/workflows/ci.yml#lint)",
+      "kind": "needs",
+      "to": "gha-job:.github/workflows/ci.yml#lint"
+    }
+  ],
+  "schemaVersion": 1
+}
