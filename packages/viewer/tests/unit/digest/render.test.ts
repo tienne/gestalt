@@ -824,17 +824,17 @@ describe('순차 모션과 형광펜', () => {
     const css = motionCss(html());
     const scan = /\.armed\.play \.dg-svg rect\.dg-scan\{([^}]*)\}/.exec(css);
     expect(scan).not.toBeNull();
-    expect(scan![1]).toContain('animation:dg-scan var(--gestalt-duration-fade-up) linear both');
+    expect(scan![1]).toContain('animation:dg-scan var(--dg-scan-dur) linear both');
     expect(scan![1]).not.toContain('infinite');
     expect(scan![1]).toContain(`var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s`);
     const pick = /\.armed\.play \.dg-svg \.dg-picked rect\{([^}]*)\}/.exec(css);
     // 스캔이 끝나는 자리(시작 .4s + 스캔 길이)에 선택 강조를 켠다
-    expect(pick![1]).toContain('+ .4s + var(--gestalt-duration-fade-up)');
+    expect(pick![1]).toContain('+ .4s + var(--dg-scan-dur)');
     expect(css).toMatch(
-      /\.armed\.play \.dg-svg \.dg-dim\{animation:dg-dim [^}]*\+ \.4s \+ var\(--gestalt-duration-fade-up\)/,
+      /\.armed\.play \.dg-svg \.dg-dim\{animation:dg-dim [^}]*\+ \.4s \+ var\(--dg-scan-dur\)/,
     );
     expect(css).toMatch(
-      /\.armed\.play \.dg-svg \.dg-check\{animation:dg-fade [^}]*\+ \.4s \+ var\(--gestalt-duration-fade-up\)/,
+      /\.armed\.play \.dg-svg \.dg-check\{animation:dg-fade [^}]*\+ \.4s \+ var\(--dg-scan-dur\)/,
     );
   });
 

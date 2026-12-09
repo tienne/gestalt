@@ -59,7 +59,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ],
   ['.dg-svg .dg-dim', 'opacity:.5'],
   ['.dg-svg .dg-decision polygon', 'fill:var(--bg);stroke:var(--accent-fill);stroke-width:1.5'],
-  ['.dg-svg .dg-branch text', 'fill:var(--muted);font-size:12px'],
+  ['.dg-svg .dg-branch text', 'fill:var(--muted);font-size:var(--gestalt-type-caption-size)'],
   ['.dg-svg rect.dg-lane-alt', 'fill:color-mix(in srgb,var(--muted) 8%,transparent);stroke:none'],
   ['.dg-svg path.dg-lane-line', 'stroke:var(--line);stroke-width:1'],
   ['.dg-svg .dg-lane-label text', 'fill:var(--muted);font-weight:var(--gestalt-weight-semibold)'],
@@ -84,7 +84,10 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.dg-svg .dg-tgroup rect', 'fill:none;stroke:var(--dg-c);stroke-width:1.5'],
   ['.dg-svg .dg-tgroup text', 'font-weight:var(--gestalt-weight-semibold)'],
   // 계열색이 섞인 칸 위라 --muted는 다크에서 대비가 모자랄 수 있다. 글자색은 본문과 같이 두고 글자 크기로 이름과 가른다
-  ['.dg-svg .dg-tvalue', 'fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums'],
+  [
+    '.dg-svg .dg-tvalue',
+    'fill:var(--fg);font-size:var(--gestalt-type-caption-size);font-variant-numeric:tabular-nums',
+  ],
   ['.dg-svg path.dg-ribbon', 'fill:var(--dg-c);fill-opacity:.35;stroke:none'],
   ['.dg-svg .dg-snode rect', 'fill:var(--dg-c);stroke:none'],
   ['.dg-svg .dg-snode.dg-sink rect', 'fill:var(--muted)'],
@@ -107,7 +110,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
     'fill:color-mix(in srgb,var(--accent-fill) 8%,transparent);stroke:none',
   ],
   ['.dg-svg .dg-gdot', 'fill:var(--accent-fill);stroke:none'],
-  ['.dg-svg .dg-gmark text', 'font-size:12px'],
+  ['.dg-svg .dg-gmark text', 'font-size:var(--gestalt-type-caption-size)'],
 ];
 
 export function diagramCss(scope = ''): string {
@@ -119,7 +122,7 @@ export function diagramCss(scope = ''): string {
   return RULES.map(([sel, body]) => `${pre(sel)}{${body}}`).join('\n') + '\n';
 }
 
-const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
+const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1);--dg-scan-dur:var(--gestalt-duration-fade-up)}
 .armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-ribbon{opacity:0}
 .armed .dg-svg path.dg-line{stroke-dasharray:1;stroke-dashoffset:1}
 .armed .dg-svg .dg-picked rect{fill:var(--bg);stroke:var(--line);stroke-width:1}
@@ -131,14 +134,14 @@ const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1)}
 .armed.play>.conclusion strong{animation:dg-hl var(--gestalt-duration-fade-up) var(--dg-ease) .3s both}
 .armed.play .dg-step{animation:dg-pop var(--gestalt-duration-pop) var(--dg-ease) both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s));transform-box:fill-box;transform-origin:center}
 .armed.play .dg-svg path.dg-line{animation:dg-draw var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
-.armed.play .dg-arrow{animation:dg-fade var(--gestalt-duration-base) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + .45s)}
+.armed.play .dg-arrow{animation:dg-fade var(--gestalt-duration-base) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-fade-up))}
 .armed.play .dg-dot,.armed.play .dg-cell,.armed.play .dg-spark{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
 .armed.play .dg-when,.armed.play .dg-axis,.armed.play .dg-branch,.armed.play .dg-lane-label{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:var(--dg-base,0s)}
 .armed.play .dg-focus{animation:dg-ping .8s ease-in-out 3;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + .4s);transform-box:fill-box;transform-origin:center}
-.armed.play .dg-svg rect.dg-scan{animation:dg-scan var(--gestalt-duration-fade-up) linear both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s)}
-.armed.play .dg-svg .dg-picked rect{animation:dg-pick var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--gestalt-duration-fade-up))}
-.armed.play .dg-svg .dg-check{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--gestalt-duration-fade-up))}
-.armed.play .dg-svg .dg-dim{animation:dg-dim var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--gestalt-duration-fade-up))}
+.armed.play .dg-svg rect.dg-scan{animation:dg-scan var(--dg-scan-dur) linear both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s)}
+.armed.play .dg-svg .dg-picked rect{animation:dg-pick var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--dg-scan-dur))}
+.armed.play .dg-svg .dg-check{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--dg-scan-dur))}
+.armed.play .dg-svg .dg-dim{animation:dg-dim var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--dg-scan-dur))}
 .armed.play .dg-ribbon{animation:dg-fade var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s))}
 @keyframes dg-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes dg-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
