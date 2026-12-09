@@ -359,7 +359,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
   position: absolute; height: 20px; padding: 0 6px; display: flex; align-items: center; gap: var(--gestalt-gap-inline); border-radius: var(--gestalt-radius-tab);
   font-size: 12px; font-weight: var(--gestalt-weight-semibold); color: var(--text); background: var(--bg); white-space: nowrap; pointer-events: none;
 }
-.band-title .sw { width: 10px; height: 10px; border-radius: var(--gestalt-radius-pill); background: var(--p); }
+.band-title .sw { width: 10px; height: 10px; border-radius: 2px; background: var(--p); }
 .lane-title {
   position: absolute; display: flex; align-items: center; gap: var(--gestalt-gap-inline); padding: 4px 14px 0; height: 24px;
   font-size: 13px; font-weight: var(--gestalt-weight-semibold); color: var(--text-3); white-space: nowrap; overflow: hidden;
