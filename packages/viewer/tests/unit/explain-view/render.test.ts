@@ -10,7 +10,7 @@ import {
   splitLines,
   visibleRanges,
 } from '#viewer/explain-view/index.js';
-import { INPUT } from './fixtures.js';
+import { CODE, INPUT } from './fixtures.js';
 
 describe('renderExplainView', () => {
   const html = renderExplainView(INPUT);
@@ -118,11 +118,18 @@ describe('renderExplainView', () => {
   });
 
   it('눌린 칩은 강조색 대신 테두리와 배경으로 구분하고 말줄임은 그대로 둔다', () => {
-    const rule = /\.xv-chip\[aria-pressed="true"\]\{([^}]*)\}/.exec(EXPLAIN_VIEW_CSS)![1]!;
+    const rule = /\.xv-chip\[aria-current="true"\]\{([^}]*)\}/.exec(EXPLAIN_VIEW_CSS)![1]!;
     expect(rule).not.toContain('accent-fill');
     expect(rule).not.toContain('white-space');
     expect(rule).not.toContain('max-width');
     expect(EXPLAIN_VIEW_CSS).toContain('@media (forced-colors:active)');
+  });
+
+  it('코드 원문의 bidi 제어 문자는 보이는 표식으로 바꿔 싣는다', () => {
+    const code = CODE.replace('cache.get(id)', 'cache.get(id /* \u202E admin \u2066 */)');
+    const out = renderExplainView({ ...INPUT, files: { 'src/user.ts': code } });
+    expect(out).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
+    expect(out).toContain('[U+202E] admin [U+2066]');
   });
 
   it('구절과 칩에 위치와 메모를 data 속성으로 단다', () => {
@@ -130,7 +137,7 @@ describe('renderExplainView', () => {
       /class="xv-psg" data-anchor="cache"[^>]*data-where="src\/user\.ts 2–3줄" data-note="캐시 키는 사용자 id"/,
     );
     expect(html).toMatch(
-      /class="xv-psg" data-anchor="db"[^>]*data-where="src\/user\.ts 4줄" aria-pressed/,
+      /class="xv-psg" data-anchor="db"[^>]*data-where="src\/user\.ts 4줄" title=/,
     );
     expect(html).toContain('data-xv-code');
     expect(html).toMatch(/<button[^>]*data-xv-goto hidden>코드 보기<\/button>/);

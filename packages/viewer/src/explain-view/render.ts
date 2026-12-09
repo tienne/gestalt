@@ -1,6 +1,7 @@
 import { digestThemeCss } from '#design-system/theme/theme-color.js';
 import { UI_CSS } from '#design-system/ui/css.js';
 import { toggleGroupHtml } from '#design-system/ui/html.js';
+import { escapeHtml } from '../architecture/html-renderer.js';
 import { EXPLAIN_VIEW_JS, EXPLAIN_VIEW_JS_SHA256, type ExplainView } from './client.js';
 
 /**
@@ -41,13 +42,8 @@ const VIEW_LABELS: Record<ExplainView, string> = {
   plain: '쉬운 말 먼저',
 };
 
-const esc = (s: string) =>
-  s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+// 사용자 레포의 코드 원문을 그대로 싣는 화면이라 bidi 제어 문자를 보이는 표식으로 바꾸는 이스케이프를 쓴다
+const esc = escapeHtml;
 
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -73,7 +69,7 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 .xv-psg,.xv-line{scroll-margin-bottom:calc(var(--xv-now-max) + var(--gestalt-space-2))}
 .xv-psg{all:unset;cursor:pointer;border-radius:var(--gestalt-radius-badge);text-decoration:underline dotted ${v('line-strong')};text-underline-offset:3px}
 .xv-psg:hover{background:var(--gestalt-tint-badge)}
-.xv-psg[aria-pressed="true"]{background:${v('highlight')};text-decoration:none;box-shadow:inset 0 -2px 0 ${v('accent-fill')}}
+.xv-psg[aria-current="true"]{background:${v('highlight')};text-decoration:none;box-shadow:inset 0 -2px 0 ${v('accent-fill')}}
 .xv-prose code{padding:0 var(--gestalt-space-1);background:${v('surface-1')};border:var(--gestalt-hairline) solid ${v('line-subtle')};border-radius:var(--gestalt-radius-badge);font:0.92em var(--gestalt-font-mono)}
 .xv-psg:focus-visible,.xv-chip:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:2px}
 .xv-loose{margin-top:var(--gestalt-space-6);padding-top:var(--gestalt-space-3);border-top:var(--gestalt-hairline) solid ${v('line-subtle')}}
@@ -95,10 +91,10 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 .xv-src{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .xv-chips{display:flex;flex-wrap:wrap;gap:var(--gestalt-space-1);justify-content:flex-end;max-width:28ch;font-family:var(--gestalt-font-sans)}
 .xv-chip{all:unset;cursor:pointer;padding:0 var(--gestalt-space-2);border-radius:var(--gestalt-radius-pill);background:${v('surface-2')};border:var(--gestalt-hairline) solid ${v('line-subtle')};color:${v('text-secondary')};font-size:var(--gestalt-font-size-11);line-height:1.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28ch}
-.xv-chip[aria-pressed="true"]{border-color:${v('line-strong')};background:${v('highlight')};color:${v('text-primary')}}
+.xv-chip[aria-current="true"]{border-color:${v('line-strong')};background:${v('highlight')};color:${v('text-primary')}}
 .xv-gap{padding:var(--gestalt-space-1) var(--gestalt-space-3);color:${v('text-tertiary')};font-size:var(--gestalt-font-size-12)}
 @media (max-width:860px){.xv[data-view="side"] .xv-body{grid-template-columns:minmax(0,1fr)}.xv[data-view="side"] .xv-code{position:static;max-height:none}}
-@media (forced-colors:active){.xv-psg[aria-pressed="true"],.xv-chip[aria-pressed="true"]{outline:2px solid Highlight}.xv-chip{border-color:CanvasText}.xv-line[data-hl]{border-left:3px solid Highlight}}
+@media (forced-colors:active){.xv-psg[aria-current="true"],.xv-chip[aria-current="true"]{outline:2px solid Highlight}.xv-chip{border-color:CanvasText}.xv-line[data-hl]{border-left:3px solid Highlight}}
 `;
 
 /** 화면에 싣는 CSS 전체. 테스트가 하드코딩 색이 없는지 읽는다 */
@@ -124,8 +120,7 @@ function anchorAttrs(a: ExplainViewAnchor, file: FileRef): string {
   return (
     ` data-anchor="${esc(a.id)}" data-file="${file.key}" data-start="${a.lines.start}"` +
     ` data-end="${a.lines.end}" data-passage="${esc(plainText(a.passage))}" data-where="${esc(whereText(a, file))}"` +
-    (a.note === undefined ? '' : ` data-note="${esc(a.note)}"`) +
-    ` aria-pressed="false"`
+    (a.note === undefined ? '' : ` data-note="${esc(a.note)}"`)
   );
 }
 

@@ -319,4 +319,49 @@ describe('buildExplainView', () => {
       buildExplainView({ explain: r.explain, root: r.root, anchors: bad, view: 'wide' }),
     ).toThrow(/--view/);
   });
+
+  it('코드와 설명본, 구절, 메모의 비밀값을 가리고 코드 줄 수는 지킨다', () => {
+    const r = repo();
+    // 시크릿 스캐너에 안 걸리게 실행할 때 조각을 이어 만든다
+    const pw = ['Sup3r', 'S3cret', '92'].join('');
+    const keyBegin = ['-----BEGIN ', 'RSA PRIVATE', ' KEY-----'].join('');
+    const keyEnd = ['-----END ', 'RSA PRIVATE', ' KEY-----'].join('');
+    writeFileSync(
+      join(r.root, 'src/config.ts'),
+      [
+        `const dbPassword = "${pw}";`,
+        keyBegin,
+        ['MIIEow', 'IBAAKCAQEA'].join(''),
+        keyEnd,
+        'export const port = 8080;',
+      ].join('\n') + '\n',
+    );
+    writeFileSync(r.explain, `# 설정\n\nPGPASSWORD=${pw} 로 접속한다.\n\n포트를 정한다.\n`);
+    const out = buildExplainView({
+      explain: r.explain,
+      root: r.root,
+      anchors: r.anchors([
+        {
+          id: 'pw',
+          passage: `PGPASSWORD=${pw} 로 접속한다`,
+          file: 'src/config.ts',
+          lines: { start: 1, end: 1 },
+          note: `password=${pw}`,
+        },
+        // 5번째 줄은 원문에서도 5번째 줄이다. 개인 키 블록이 한 줄로 줄면 범위가 어긋난다
+        {
+          id: 'port',
+          passage: '포트를 정한다',
+          file: 'src/config.ts',
+          lines: { start: 5, end: 5 },
+        },
+      ]),
+    });
+    const html = readFileSync(out.out, 'utf8');
+    expect(html).not.toContain(pw);
+    expect(html).not.toContain('MIIEow');
+    expect(html).toContain('[비밀값]');
+    expect(html).toContain('export const port = 8080;');
+    expect(out.masked).toBeGreaterThanOrEqual(4);
+  });
 });

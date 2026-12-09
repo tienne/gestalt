@@ -32,7 +32,7 @@ function open(hash = '', width = 1280) {
       Number(el.getAttribute('data-line')),
     );
   const pressed = () =>
-    [...doc.querySelectorAll<HTMLElement>('[data-anchor][aria-pressed="true"]')].map(
+    [...doc.querySelectorAll<HTMLElement>('[data-anchor][aria-current="true"]')].map(
       (el) => `${el.className}:${el.getAttribute('data-anchor')}`,
     );
   const line = (n: number) => doc.querySelector<HTMLElement>(`[data-line="${n}"]`)!;
@@ -145,6 +145,38 @@ describe('나란히 보기 화면 스크립트', () => {
       t.goto().click();
       expect(spy).toHaveBeenCalledWith({ block: 'center' });
     }
+  });
+
+  it('코드 보기를 누르면 읽기 위치도 강조 첫 줄로 옮기고 떠나면 탭 순서에서 뺀다', () => {
+    const t = open('#v=plain');
+    t.passage('cache').click();
+    t.goto().focus();
+    t.goto().click();
+    expect(t.doc.activeElement).toBe(t.line(2));
+    expect(t.line(2).getAttribute('tabindex')).toBe('-1');
+    t.goto().focus();
+    expect(t.line(2).hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('고른 구절과 칩만 aria-current를 달고 토글 상태는 싣지 않는다', () => {
+    const t = open();
+    t.passage('cache').click();
+    t.passage('cache').click();
+    expect(t.pressed()).toEqual(['xv-psg:cache', 'xv-chip:cache']);
+    expect(t.doc.querySelectorAll('[data-anchor][aria-pressed]')).toHaveLength(0);
+  });
+
+  it('두 열 나란히 보기에서만 코드 칸이 탭으로 닿는다', () => {
+    // happy-dom의 change 이벤트 때문에 좁은 창에서 시작한다
+    const t = open('', 600);
+    const pane = t.doc.querySelector<HTMLElement>('[data-xv-code]')!;
+    expect(pane.hasAttribute('tabindex')).toBe(false);
+    t.window.happyDOM.setViewport({ width: 1280, height: 800 });
+    expect(pane.getAttribute('tabindex')).toBe('0');
+    t.view('plain');
+    expect(pane.hasAttribute('tabindex')).toBe(false);
+    t.view('side');
+    expect(pane.getAttribute('tabindex')).toBe('0');
   });
 
   it('코드만 보기로 바꾸면 코드 보기 버튼을 숨긴다', () => {

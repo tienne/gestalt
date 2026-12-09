@@ -9,8 +9,10 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isInsideRoot } from '#core/utils/inside-root.js';
+import { maskSecrets, maskSecretsKeepLines } from '#core/utils/secret-mask.js';
 import { anchorFiles, validatePassageAnchors } from '#engine/explain/index.js';
 import { openInBrowser } from '#viewer/digest/server.js';
 import {
@@ -43,6 +45,8 @@ export interface ExplainViewResult {
   out: string;
   anchors: number;
   files: string[];
+  /** 코드와 설명본, 구절, 메모에서 가린 비밀값 자리 수 */
+  masked: number;
 }
 
 /** 짝 파일 하나의 크기 상한. 넘으면 읽지 않는다 */
@@ -109,10 +113,10 @@ function readInside(root: string, file: string): ReadResult {
   if (!existsSync(path)) return { reason: '파일이 없어요' };
   const stat = statSync(path);
   if (!stat.isFile()) return { reason: '일반 파일이 아니에요' };
-  const real = realpathSync(path);
-  if (real !== root && !real.startsWith(root + sep)) {
+  if (!isInsideRoot(root, path)) {
     return { reason: '레포 밖을 가리키는 심링크라 읽지 않았어요' };
   }
+  const real = realpathSync(path);
   if (secretLike(relative(root, real)) || secretLike(file)) {
     return { reason: '비밀이 들었을 수 있는 파일이라 읽지 않았어요' };
   }
@@ -188,8 +192,17 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
   const view = parseView(opts.view);
   const root = realpathSync(resolve(opts.root ?? process.cwd()));
   const explainPath = resolve(opts.explain);
-  const explanation = readFileSync(explainPath, 'utf8');
-  if (explanation.trim() === '') throw new Error('설명본이 비어 있어요.');
+  const rawExplanation = readFileSync(explainPath, 'utf8');
+  if (rawExplanation.trim() === '') throw new Error('설명본이 비어 있어요.');
+  // 출력 HTML은 슬랙이나 PR로 공유되는 산출물이라 파일 이름이 평범해도 값을 가린다.
+  // 구절 매칭이 가린 설명본 기준으로 돌아야 해서 passage도 같은 함수로 가린다
+  let masked = 0;
+  const mask = (text: string): string => {
+    const r = maskSecrets(text);
+    masked += r.masked;
+    return r.text;
+  };
+  const explanation = mask(rawExplanation);
 
   let raw: unknown;
   try {
@@ -217,7 +230,10 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
       skippedNames.add(name);
       continue;
     }
-    files[name] = read.text;
+    // 줄 번호로 범위를 가리키므로 줄 수를 지키는 쪽으로 가린다. lineCounts는 원문 기준이고 두 값은 같다
+    const code = maskSecretsKeepLines(read.text);
+    masked += code.masked;
+    files[name] = code.text;
     lineCounts[name] = splitLines(read.text).length;
   }
 
@@ -230,9 +246,16 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
       );
   const title = opts.title ?? titleOf(explanation, explainPath);
   // 구절 위치는 viewer가 그릴 때와 같은 규칙으로 본다. engine 검사가 실패해도 고칠 것을 한 번에 보이려고 돌린다
+  const anchors = checked.ok
+    ? checked.anchors.map((a) => ({
+        ...a,
+        passage: mask(a.passage),
+        ...(a.note !== undefined ? { note: mask(a.note) } : {}),
+      }))
+    : [];
   const passages: NumberedPassage[] = checked.ok
-    ? checked.anchors.map((a, i) => ({ id: a.id, passage: a.passage, n: i + 1 }))
-    : passageItems(raw);
+    ? anchors.map((a, i) => ({ id: a.id, passage: a.passage, n: i + 1 }))
+    : passageItems(raw).map((p) => ({ ...p, passage: maskSecrets(p.passage).text }));
   const placed = placePassages(explanation, title, passages);
   const missing = new Set(placed.missing);
   const overlapped = new Set(placed.overlapped);
@@ -256,15 +279,16 @@ export function buildExplainView(opts: ExplainViewOptions): ExplainViewResult {
   const html = renderExplainView({
     title,
     explanation,
-    anchors: checked.anchors,
+    anchors,
     files,
     view,
   });
   writeFileSync(out, html);
   return {
     out,
-    anchors: checked.anchors.length,
-    files: [...new Set(checked.anchors.map((a) => a.file))],
+    anchors: anchors.length,
+    files: [...new Set(anchors.map((a) => a.file))],
+    masked,
   };
 }
 
@@ -276,6 +300,7 @@ export async function explainViewCommand(opts: ExplainViewOptions): Promise<void
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);
   }
+  if (r.masked > 0) console.error(`비밀값으로 보이는 자리 ${r.masked}곳을 가려서 실었어요.`);
   if (opts.json) console.log(JSON.stringify(r, null, 2));
   else {
     console.log(`구절 ${r.anchors}개, 파일 ${r.files.length}개`);
