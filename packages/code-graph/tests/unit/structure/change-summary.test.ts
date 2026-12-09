@@ -1,0 +1,236 @@
+import { describe, expect, it } from 'vitest';
+import {
+  formatStructureSummaryMarkdown,
+  structureSummaryHeadline,
+} from '#core/core/structure-summary.js';
+import { buildStructureChangeSummary } from '#code-graph/structure/change-summary.js';
+import { compileComparisonRules } from '#code-graph/structure/comparison-rules.js';
+import { diffStructure } from '#code-graph/structure/diff.js';
+import { emptyReport, type ExtractionReport } from '#code-graph/structure/report.js';
+import { parseRulesFile } from '#code-graph/structure/rules-file.js';
+import { normalizeDocument } from '#code-graph/structure/serialize.js';
+import { relationId, stableId } from '#code-graph/structure/stable-id.js';
+import type { StructureRuleViolation } from '#code-graph/structure/structure-rules.js';
+import type { StructureItem, StructureRelation } from '#code-graph/structure/types.js';
+
+function exp(name: string, signature: string): StructureItem {
+  return {
+    id: stableId('ts-export', 'lib', name),
+    kind: 'ts-export',
+    name,
+    attributes: { kind: 'function', signature },
+  };
+}
+
+function pkg(name: string): StructureItem {
+  return { id: stableId('package', name), kind: 'package', name, attributes: {} };
+}
+
+function dep(from: StructureItem, to: StructureItem): StructureRelation {
+  return {
+    id: relationId('depends-on', from.id, to.id),
+    kind: 'depends-on',
+    from: from.id,
+    to: to.id,
+    attributes: {},
+  };
+}
+
+function doc(extractor: string, items: StructureItem[], relations: StructureRelation[] = []) {
+  return normalizeDocument(extractor, { items, relations });
+}
+
+const FAMILIES = {
+  'ts-public-api': 'public-api',
+  'workspace-deps': 'dependency-manifest',
+  'plugin-assets': 'generic',
+} as const;
+
+const RULES = compileComparisonRules(
+  parseRulesFile(
+    `
+renames:
+  - name: same-signature
+    kind: ts-export
+    when: before.attributes == after.attributes
+risks:
+  - name: export-signature-changed
+    level: high
+    extractor: ts-public-api
+    when: change.type == "modified" && "attributes.signature" in change.changedFields
+  - name: new-package-dependency
+    level: medium
+    extractor: workspace-deps
+    when: change.type == "added" && change.target == "relation"
+`,
+    'rules.yaml',
+  ),
+);
+
+function reports(...extra: Partial<ExtractionReport>[]): ExtractionReport[] {
+  return extra.map((e, i) => ({ ...emptyReport(i === 0 ? 'base' : 'head'), ...e }));
+}
+
+describe('buildStructureChangeSummary', () => {
+  const core = pkg('@x/core');
+  const util = pkg('@x/util');
+  const app = pkg('@x/app');
+
+  const api = diffStructure(
+    doc('ts-public-api', [
+      exp('formatDate', '(d: Date) => string'),
+      exp('parse', '(s: string) => number'),
+      exp('legacy', '() => void'),
+    ]),
+    doc('ts-public-api', [
+      exp('formatDay', '(d: Date) => string'),
+      exp('parse', '(s: string, radix: number) => number'),
+      exp('fresh', '() => Promise<void>'),
+    ]),
+    RULES,
+  );
+  const deps = diffStructure(
+    doc('workspace-deps', [core, util, app], [dep(app, util)]),
+    doc('workspace-deps', [core, util, app, pkg('@x/new')], [dep(app, core), dep(core, util)]),
+    RULES,
+  );
+  const assets = diffStructure(
+    doc('plugin-assets', [pkg('skill-a')]),
+    doc('plugin-assets', [pkg('skill-a'), pkg('skill-b')]),
+    RULES,
+  );
+
+  it('공개 API 깨짐, 의존 방향 변화, 나머지로 나누고 위험에 걸린 변경을 위로 올린다', () => {
+    const summary = buildStructureChangeSummary({
+      base: 'abc1234',
+      head: 'worktree',
+      diffs: [api, deps, assets],
+      families: FAMILIES,
+      reports: reports({}, {}),
+    });
+
+    expect(summary.status).toBe('changed');
+    expect(summary.riskLevel).toBe('high');
+    expect(summary.publicApi.map((e) => [e.change, e.name, e.risk ?? null])).toEqual([
+      ['modified', 'parse', 'high'],
+      ['removed', 'legacy', null],
+      ['renamed', 'formatDay', null],
+    ]);
+    expect(summary.publicApi[0]!.riskRules).toEqual(['export-signature-changed']);
+    expect(summary.publicApi[2]!.previousName).toBe('formatDate');
+
+    expect(summary.dependency.map((e) => [e.change, e.name, e.risk ?? null])).toEqual([
+      ['added', `${app.id} -> ${core.id}`, 'medium'],
+      ['added', `${core.id} -> ${util.id}`, 'medium'],
+      ['removed', `${app.id} -> ${util.id}`, null],
+    ]);
+
+    // 새 공개 API, 새 패키지 항목, 일반 묶음 변경은 나머지다
+    expect(summary.other.map((e) => [e.extractor, e.change, e.name])).toEqual([
+      ['plugin-assets', 'added', 'skill-b'],
+      ['ts-public-api', 'added', 'fresh'],
+      ['workspace-deps', 'added', '@x/new'],
+    ]);
+  });
+
+  it('바뀐 게 없으면 변경 없음이고 건너뛴 추출기와 경고는 리포트 칸을 그대로 싣는다', () => {
+    const same = diffStructure(
+      doc('ts-public-api', [exp('a', '() => void')]),
+      doc('ts-public-api', [exp('a', '() => void')]),
+    );
+    const summary = buildStructureChangeSummary({
+      base: 'abc1234',
+      head: 'def5678',
+      diffs: [same],
+      families: FAMILIES,
+      reports: reports(
+        {
+          skipped: [{ id: 'go-api', reason: 'untrusted' }],
+          warnings: [{ id: 'go-api', message: 'go 1.21 미만' }],
+        },
+        {
+          skipped: [
+            { id: 'go-api', reason: 'untrusted' },
+            { id: 'prisma', reason: 'toolchain-missing', detail: 'prisma 없음' },
+          ],
+          errors: [{ id: 'routes', message: '파싱 실패' }],
+        },
+      ),
+    });
+
+    expect(summary.status).toBe('unchanged');
+    expect(summary.riskLevel).toBe('none');
+    expect(summary.skipped).toEqual([
+      { id: 'go-api', reason: 'untrusted' },
+      { id: 'prisma', reason: 'toolchain-missing', detail: 'prisma 없음' },
+    ]);
+    expect(summary.warnings).toEqual([{ id: 'go-api', message: 'go 1.21 미만' }]);
+    expect(summary.errors).toEqual([{ id: 'routes', message: '파싱 실패' }]);
+
+    const md = formatStructureSummaryMarkdown(summary);
+    expect(md).toContain('변경 없음 (abc1234 → def5678)');
+    expect(md).toContain(
+      '건너뛴 추출기: go-api(untrusted), prisma(toolchain-missing: prisma 없음)',
+    );
+    expect(md).toContain('오류 routes: 파싱 실패');
+  });
+
+  it('구조 변경이 없어도 새 규칙 위반이 있으면 바뀐 것으로 본다', () => {
+    const violation: StructureRuleViolation = {
+      rule: 'core-stays-leaf',
+      extractor: 'workspace-deps',
+      message: 'core는 아무것도 기대면 안 된다',
+      from: { id: core.id, name: '@x/core' },
+      to: { id: app.id, name: '@x/app' },
+      direct: false,
+      path: [
+        { id: core.id, name: '@x/core' },
+        { id: util.id, name: '@x/util' },
+        { id: app.id, name: '@x/app' },
+      ],
+      relations: ['depends-on', 'depends-on'],
+    };
+    const summary = buildStructureChangeSummary({
+      base: 'a',
+      head: 'b',
+      diffs: [],
+      families: FAMILIES,
+      reports: [],
+      violations: [violation],
+    });
+
+    expect(summary.status).toBe('changed');
+    expect(structureSummaryHeadline(summary)).toBe(
+      '공개 API 깨짐 0, 의존 방향 변화 0, 나머지 0, 규칙 위반 1',
+    );
+    expect(formatStructureSummaryMarkdown(summary)).toContain(
+      'core-stays-leaf (workspace-deps): @x/core -> @x/util -> @x/app (간접) — core는 아무것도 기대면 안 된다',
+    );
+  });
+
+  it('마크다운은 공개 API 깨짐, 의존 방향 변화, 나머지 순이고 넘치는 줄은 개수로 줄인다', () => {
+    const summary = buildStructureChangeSummary({
+      base: 'abc1234',
+      head: 'worktree',
+      diffs: [api, deps, assets],
+      families: FAMILIES,
+      reports: [],
+    });
+    const md = formatStructureSummaryMarkdown(summary, { limit: 2 });
+
+    expect(md.startsWith('## 구조 변경 요약\n')).toBe(true);
+    expect(md).toContain('위험 high, 공개 API 깨짐 3, 의존 방향 변화 3, 나머지 3');
+    const order = ['### 공개 API 깨짐', '### 의존 방향 변화', '### 나머지'].map((h) =>
+      md.indexOf(h),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(md).toContain(
+      '- [high] 수정 `parse` (ts-public-api, ts-export) 바뀐 칸 attributes.signature 규칙 export-signature-changed',
+    );
+    expect(md).toContain('- 외 1개');
+    expect(formatStructureSummaryMarkdown(summary)).toContain(
+      '- 이름 바뀜 `formatDate` → `formatDay` (ts-public-api, ts-export)',
+    );
+  });
+});
