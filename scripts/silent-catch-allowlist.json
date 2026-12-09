@@ -1,0 +1,22 @@
+[
+  {
+    "file": "packages/conductor/src/conductor-web/html.ts",
+    "count": 2,
+    "reason": "브라우저 스크립트의 localStorage 접근. 사생활 보호 모드처럼 저장소를 막은 브라우저에서 던지면 묶는 방식을 기본값으로 두면 돼서 넘긴다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/adapters.ts",
+    "count": 1,
+    "reason": "gh 계정 조회가 실패하면 지금 계정을 모르는 것으로 보고 undefined를 돌려준다. 호출하는 쪽이 계정 없음 경로로 처리한다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/launcher.ts",
+    "count": 9,
+    "reason": "git과 orca CLI 조회가 실패하면 undefined로 받아 못 읽은 경우의 기본값이나 다음 tick 재시도로 넘긴다. 워크트리 표시 이름처럼 실패해도 워커는 띄워야 하는 부가 호출도 있다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/plan-metrics.ts",
+    "count": 1,
+    "reason": "워커 워크트리 경로를 못 읽으면 이번 tick에는 기록을 건너뛰고 다음 tick에 다시 찾는다"
+  }
+]
