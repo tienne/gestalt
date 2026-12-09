@@ -13,7 +13,7 @@
    ```
 
    - 진입점은 `package.json`의 `main`과 `module`, `bin`, 그다음 `src/index.ts`, `main.py`, `server.js`, `main.go` 같은 이름 규칙으로 찾는다. 사용자가 진입점을 말했거나 응답 `summary.entrySource`가 `none`이면 `entryFiles`에 레포 기준 경로를 넣어 다시 부른다. 절대 경로나 `..`로 레포 밖을 가리키는 경로는 빼고 `ENTRY_OUTSIDE_REPO` 경고를 돌려준다.
-   - `summary.entrySource`는 진입점을 어디서 찾았는지 알려 준다. `given`은 `entryFiles`로 받은 경로, `manifest`는 `package.json`의 `main`과 `module`, `bin`이다. `name`은 위 이름 규칙으로 찾았다는 뜻이다. `no-importer`는 이름으로도 못 찾아서 아무도 import하지 않으면서 다른 파일을 import하는 파일을 진입점으로 봤다는 뜻이다. `none`은 진입점을 못 찾았다는 뜻이다.
+   - `summary.entrySource`는 진입점을 어디서 찾았는지 알려 준다. `given`은 `entryFiles`로 받은 경로, `manifest`는 `package.json`의 `main`과 `module`, `bin`이다. `name`은 위 이름 규칙으로 찾았다는 뜻이다. `no-importer`는 이름으로도 못 찾았을 때다. 이때는 다른 파일을 import하지만 아무도 import하지 않는 파일을 진입점으로 본다. `none`은 진입점을 못 찾은 경우다.
    - 읽는 사람을 말했으면 `reader`에 넣는다(`junior`, `peer` 등). 페이지를 처음 열었을 때 어느 쪽 토글이 켜져 있을지가 바뀐다. 아래 [개발자와 기획자 토글](#개발자와-기획자-토글)을 본다. `reader`는 `tour.data.json`에 남는다.
    - 이 호출로 `.gestalt/architecture/tour.html`이 이미 나온다. 개요, 구조, 도구, hot spot, 파일 다섯 섹션이 설명 없이 숫자와 코드로 채워진다.
 

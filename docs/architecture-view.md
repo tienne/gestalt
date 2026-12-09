@@ -535,7 +535,9 @@ code-graph와 viewer는 서로 부르지 않는다. 둘을 잇는 건 apps 층�
 
 ### 파일 고르기
 
-- 진입점은 부르는 쪽이 준 `entryFiles`, `package.json`의 `main`과 `bin`, 이름 규칙(`src/index.ts`, `main.py`, `main.go` 등), import하는 파일이 없는 파일 순으로 찾는다. `main`이 `dist/` 같은 빌드 결과를 가리키면 소스일 법한 경로도 후보로 넣는다. 그래프에 없는 후보는 버린다.
+- 진입점은 부르는 쪽이 준 `entryFiles`, `package.json`의 `main`과 `module`, `bin`, 이름 규칙(`src/index.ts`, `main.py`, `server.js`, `main.go` 등), 아무도 import하지 않으면서 다른 파일을 import하는 파일 순으로 찾는다. `main`이 `dist/` 같은 빌드 결과를 가리키면 소스일 법한 경로도 후보로 넣는다. 그래프에 없는 후보는 버린다.
+- `entryFiles`는 레포 기준 경로만 받는다. 절대 경로나 `..`로 레포 밖을 가리키는 경로는 빼고 `ENTRY_OUTSIDE_REPO` 경고로 돌려준다.
+- 어디서 찾았는지는 `summary.entrySource`에 싣는다. 값은 `given`(`entryFiles`), `manifest`(`package.json`), `name`(이름 규칙), `no-importer`(import하는 파일이 없는 파일), `none`(못 찾음) 다섯 가지다.
 - 같은 그래프면 고른 파일과 순서가 늘 같다.
 - 파일마다 싣는 값은 역할, hot spot 종류, fan-in과 fan-out, 진입점에서 몇 단계인지, 줄 수, 앞 120줄 코드, 파급 링이다. 링 값은 `ges_code_graph`의 `blast_radius` 응답 `ring`과 같고 SVG는 graph-viz의 `renderBlastRingSvg`로 그린다.
 
@@ -567,6 +569,11 @@ code-graph와 viewer는 서로 부르지 않는다. 둘을 잇는 건 apps 층�
 ### 설명 붙이기
 
 첫 호출 응답의 `describe`에 투어 파일 경로와 구조 그림 상자 id가 있다. 세션이 파일을 읽고 `tourDescriptions`(개요, 파일 설명, 상자 설명, 시나리오)로 다시 부르면 저장한 데이터에 붙여 다시 그린다. 모르는 경로나 상자 id는 버리고 경고로 돌려준다. 저장본은 설명 없는 데이터 그대로라 여러 번 불러도 설명이 겹치지 않는다.
+
+- 모르는 경로는 `UNKNOWN_STOP`, 모르는 상자 id는 `UNKNOWN_SKETCH_NODE`로 돌려준다.
+- 시나리오 단계가 구조 그림에 없는 상자를 가리키거나 이름이 비면 그 단계를 버리고 `BAD_SCENARIO_STEP`을 돌려준다. 남은 단계가 없으면 시나리오를 통째로 버리고 `EMPTY_SCENARIO`를 돌려준다.
+- 시나리오 따라가기 화면을 못 그리면 `WALK_SKIPPED`를 돌려준다. 설명을 고쳐 다시 불러도 안 지워진다.
+- `reader`는 첫 호출 때 `tour.data.json`에 남긴 값을 쓴다. 두 번째 호출에서 빼도 처음 열리는 쪽은 그대로고 새로 넘기면 그 값으로 바꾼다.
 
 ### 파일과 안전
 
