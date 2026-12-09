@@ -55,6 +55,8 @@ export interface RenderTourHtmlOptions {
    * 없으면 시나리오 버튼을 그리지 않는다
    */
   walkHtml?: string;
+  /** 코드 파일 스캔이 상한에 걸렸는지. 걸렸으면 개요와 파일 섹션에 일부만 셌다고 적는다 */
+  scan?: { scanned: number; total: number; truncated: boolean; repoFilesTruncated: boolean };
 }
 
 const HOT_SPOT_NAMES: Record<TourHotSpotKind, string> = {
@@ -81,6 +83,18 @@ function safeSvg(svg: string | undefined): string | undefined {
   if (!/^<svg[\s>]/.test(svg) || /<script|<foreignObject|\son[a-z]+\s*=/i.test(svg))
     return undefined;
   return svg;
+}
+
+function scanNote(scan: RenderTourHtmlOptions['scan']): string {
+  if (scan === undefined) return '';
+  const notes: string[] = [];
+  if (scan.truncated) {
+    notes.push(
+      `코드 파일 ${num(scan.total)}개 중 ${num(scan.scanned)}개만 읽어 줄 수와 레이어를 셌다. 트리맵에 빠진 파일이 있다`,
+    );
+  }
+  if (scan.repoFilesTruncated) notes.push('레포 파일이 많아 도구를 찾을 때 일부 파일만 봤다');
+  return notes.map((n) => `<p class="scan-note muted">${esc(n)}</p>`).join('');
 }
 
 function sectionTitle(id: TourSectionId): string {
@@ -256,7 +270,7 @@ function renderStructure(data: TourData, opts: RenderTourHtmlOptions): string {
         '</ul></div>' +
         '<div id="walk-wrap" class="walk-wrap" hidden>' +
         '<button type="button" class="walk-close">따라가기 닫기</button>' +
-        `<iframe id="walk-frame" class="walk-frame" title="시나리오 따라가기" srcdoc="${esc(opts.walkHtml)}"></iframe>` +
+        `<iframe id="walk-frame" class="walk-frame" title="시나리오 따라가기" data-srcdoc="${esc(opts.walkHtml)}"></iframe>` +
         '</div>'
       : '';
   const shapeNote: Record<TourSketch['shape'], string> = {
@@ -426,7 +440,7 @@ function plannerView(
  * 트리맵은 쪽과 상관없이 하나다
  */
 function renderFiles(data: TourData, opts: RenderTourHtmlOptions): string {
-  const treemap = renderTourTreemap(data.treemap, data.stops);
+  const treemap = scanNote(opts.scan) + renderTourTreemap(data.treemap, data.stops);
   if (data.stops.length === 0) return `${treemap}<p class="muted">고를 파일이 없다</p>`;
   const dev = projectTour(data, 'developer');
   const planner = projectTour(data, 'planner');
@@ -467,16 +481,17 @@ function renderStopDetail(s: TourStop, i: number): string {
     `<article class="stop-detail" data-stop-detail="${i}" hidden>` +
     `<header><span class="chip">${esc(TOUR_ROLE_NAMES[s.role])}</span>${kinds.join('')}` +
     (s.changed === true ? '<span class="badge changed">바뀜</span>' : '') +
-    `<h2>${esc(s.path)}</h2><p class="muted">${esc(stopFacts(s))}</p></header>` +
+    `<h2 id="stop-title-${i}">${esc(s.path)}</h2><p class="muted">${esc(stopFacts(s))}</p></header>` +
     `<section><h3>하는 일</h3>${does}${facts}</section>` +
     `<section><h3>파급 링</h3>${ring}</section>` +
-    `<section><h3>코드</h3><pre class="code"><code>${esc(s.code)}</code></pre>` +
+    `<section><h3>코드</h3><pre class="code" tabindex="0" aria-label="${esc(s.path)} 코드"><code>${esc(s.code)}</code></pre>` +
     (s.codeTruncated ? '<p class="muted">앞부분만 실었다</p>' : '') +
     '</section></article>'
   );
 }
 
 const TOUR_CSS = `body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+:root { --tour-nav-h: 48px; }
 .tour-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 16px; padding: 10px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .tour-nav a { color: var(--text-2); text-decoration: none; font-size: 13px; }
 .tour-nav a:hover, .tour-nav a:focus-visible { color: var(--text); }
@@ -485,7 +500,7 @@ const TOUR_CSS = `body { margin: 0; background: var(--bg); color: var(--text); f
 .side-pick[aria-pressed="true"] { border-color: var(--focus); color: var(--text); }
 html[data-tour-side="developer"] [data-side-only="planner"], html[data-tour-side="planner"] [data-side-only="developer"] { display: none; }
 main { max-width: 1080px; margin: 0 auto; padding: 8px 24px 64px; }
-.tour-section { padding: 24px 0; border-bottom: 1px solid var(--border); }
+.tour-section { padding: 24px 0; border-bottom: 1px solid var(--border); scroll-margin-top: var(--tour-nav-h); }
 .tour-section > h2 { margin: 0 0 12px; font-size: 18px; }
 .tour-head h1 { margin: 0; font-size: 24px; }
 .base-commit { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
@@ -551,7 +566,7 @@ pre.code { margin: 0; padding: 12px; overflow-x: auto; border: 1px solid var(--b
 export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {}): string {
   const changedCount = data.stops.filter((s) => s.changed === true).length;
   const bodies: Record<TourSectionId, string> = {
-    overview: renderOverview(data, changedCount),
+    overview: renderOverview(data, changedCount) + scanNote(opts.scan),
     structure: renderStructure(data, opts),
     tools: renderTools(data),
     hotspots: renderHotSpots(data),
@@ -582,8 +597,8 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
     toggle +
     '</nav>';
   const drawer =
-    '<aside id="tour-drawer" class="drawer" aria-label="파일 서랍" hidden>' +
-    '<button type="button" class="drawer-close">닫기</button>' +
+    '<aside id="tour-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="파일 서랍" hidden>' +
+    '<button type="button" class="drawer-close" aria-label="파일 서랍 닫기">닫기</button>' +
     data.stops.map(renderStopDetail).join('') +
     '</aside>';
 

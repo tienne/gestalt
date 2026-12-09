@@ -168,7 +168,9 @@ ${EVIDENCED_LAYERS.map(layerRule).join('\n')}
 .tm-tile rect { fill: var(--tm-fill); stroke: var(--bg); stroke-width: 1.5; }
 .tm-tile.is-stop { cursor: pointer; }
 .tm-tile .tm-ring { fill: none; stroke: var(--text); stroke-width: 2; }
-.tm-tile.is-stop:hover .tm-ring, .tm-tile.is-stop:focus-visible .tm-ring, .tm-tile.is-stop[aria-expanded="true"] .tm-ring { stroke: var(--focus); stroke-width: 3; }
+.tm-tile.is-stop:hover .tm-ring { stroke-width: 3; }
+.tm-tile.is-stop[aria-expanded="true"] .tm-ring { stroke: var(--focus); }
+.tm-tile.is-stop:focus-visible .tm-ring, .tm-tile.is-stop:focus-visible > rect:not(.tm-ring) { stroke: var(--focus); stroke-width: 3; }
 .tm-tile:focus { outline: none; }
 .tm-name { fill: var(--text); font: 11px var(--mono); pointer-events: none; }
 .tm-frame { fill: none; stroke: var(--bg); stroke-width: 3; pointer-events: none; }

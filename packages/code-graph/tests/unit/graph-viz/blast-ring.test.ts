@@ -193,6 +193,37 @@ describe('renderBlastRingSvg', () => {
     expect(svg).toContain('영향 파일 101개 (전체 200개의 50.5%)');
   });
 
+  it('화면 낭독기가 제목과 함께 라벨 숫자를 설명으로 읽는다', () => {
+    const summary = {
+      changedCount: 1,
+      impactedCount: 5,
+      totalCount: 10,
+      ratio: 0.5,
+      directFiles: ['/repo/src/a.ts', '/repo/src/b.ts'],
+      twoHopFiles: ['/repo/src/c.ts'],
+      fartherFiles: [],
+      depthExhausted: true,
+    };
+    const svg = renderBlastRingSvg(summary, { title: 'src/x.ts를 고치면 닿는 파일' });
+
+    const labelled = svg.match(/^<svg[^>]* aria-labelledby="([^"]+)"/)?.[1];
+    const described = svg.match(/^<svg[^>]* aria-describedby="([^"]+)"/)?.[1];
+    expect(labelled).toBeDefined();
+    expect(described).toBeDefined();
+    expect(svg).toContain(`<title id="${labelled!}">src/x.ts를 고치면 닿는 파일</title>`);
+    const desc = svg.match(new RegExp(`<desc id="${described!}">([^<]*)</desc>`))?.[1];
+    expect(desc).toBe(
+      '영향 파일 5개 이상 (전체 10개의 50.0%). 직접 사용처 2개 이상. 두 단계 건너 1개 이상. 탐색 깊이에서 끊겨 실제보다 적게 셌다',
+    );
+
+    // 한 화면에 여럿 들어가도 id가 겹치지 않는다
+    const other = renderBlastRingSvg(summary, { title: 'src/y.ts를 고치면 닿는 파일' });
+    expect(other).not.toContain(`id="${labelled!}"`);
+    expect(renderBlastRingSvg(summary, { idPrefix: 'stop-3' })).toContain(
+      'aria-labelledby="stop-3-title" aria-describedby="stop-3-desc"',
+    );
+  });
+
   it('같은 요약이면 같은 문자열을 낸다', () => {
     seedGraph();
     const ring = summarizeBlastRing(computeBlastRadius(store, [`${ROOT}/src/core.ts`], 2), 6);

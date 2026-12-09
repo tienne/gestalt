@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { resolveColorTheme, toColorCssVariables } from '#design-system/theme/color.js';
 import { esc } from '#design-system/visual/render.js';
 import type { BlastRingSummary } from '../code-graph/blast-radius.js';
@@ -8,6 +9,8 @@ export interface BlastRingSvgOptions {
   repoRoot?: string;
   /** 그림 제목. 화면 낭독기가 읽는다 */
   title?: string;
+  /** title과 desc의 id 앞말. 비우면 제목과 요약 값으로 만든다 */
+  idPrefix?: string;
 }
 
 /** 링 하나에 찍는 점의 최대 개수. 넘치면 점은 이만큼만 찍고 숫자로 전부를 말한다 */
@@ -58,6 +61,15 @@ export function renderBlastRingSvg(
 
   const height = LABEL_TOP + LABEL_GAP * (labels.length - 1) + 12;
   const title = opts.title ?? '변경 파급 링';
+  // 한 화면에 링이 여럿 들어가도 id가 겹치지 않게 하고 같은 입력이면 같은 id를 낸다
+  const idPrefix =
+    opts.idPrefix ??
+    `blast-ring-${createHash('sha256')
+      .update(JSON.stringify([title, summary]))
+      .digest('hex')
+      .slice(0, 10)}`;
+  const titleId = `${idPrefix}-title`;
+  const descId = `${idPrefix}-desc`;
 
   const ringCircles = RADII.map(
     (r, depth) =>
@@ -93,10 +105,10 @@ export function renderBlastRingSvg(
     .join('');
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" class="blast-ring" role="img" viewBox="0 0 ${SIZE} ${height}" width="${SIZE}" height="${height}"` +
+    `<svg xmlns="http://www.w3.org/2000/svg" class="blast-ring" role="img" aria-labelledby="${esc(titleId)}" aria-describedby="${esc(descId)}" viewBox="0 0 ${SIZE} ${height}" width="${SIZE}" height="${height}"` +
     ` data-changed="${summary.changedCount}" data-impacted="${summary.impactedCount}" data-total="${summary.totalCount}"` +
     ` data-ratio="${summary.ratio}" data-direct="${summary.directFiles.length}" data-two-hop="${summary.twoHopFiles.length}"` +
     ` data-farther="${summary.fartherFiles.length}" data-depth-exhausted="${summary.depthExhausted}">` +
-    `<title>${esc(title)}</title>${ringCircles}${dots}${core}${text}</svg>`
+    `<title id="${esc(titleId)}">${esc(title)}</title><desc id="${esc(descId)}">${esc(labels.join('. '))}</desc>${ringCircles}${dots}${core}${text}</svg>`
   );
 }

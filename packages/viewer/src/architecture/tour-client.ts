@@ -40,6 +40,7 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
     doc.querySelectorAll('[data-stop]').forEach(function (b) {
       b.setAttribute('aria-expanded', String(b.getAttribute('data-stop') === i));
     });
+    drawer.setAttribute('aria-labelledby', 'stop-title-' + i);
     drawer.hidden = false;
     opener = from || null;
     var close = drawer.querySelector('.drawer-close');
@@ -59,6 +60,8 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
   });
   doc.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && drawer && !drawer.hidden) { e.preventDefault(); closeDrawer(); return; }
+    if (e.key === 'Escape' && wrap && !wrap.hidden) { e.preventDefault(); stopWalk(); return; }
+    if (e.key === 'Tab' && drawer && !drawer.hidden) { trapTab(e); return; }
     // 트리맵 타일은 button이 아니라 Enter와 Space가 click을 만들지 않는다
     if (e.key !== 'Enter' && e.key !== ' ') return;
     var t = e.target instanceof Element ? e.target : null;
@@ -66,11 +69,29 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
     if (tile) { e.preventDefault(); openDrawer(tile.getAttribute('data-stop'), tile); }
   });
 
+  // 서랍은 본문을 덮는 대화 상자라 Tab이 뒤에 가려진 본문으로 빠지지 않게 안에서 돌린다
+  function trapTab(e) {
+    var items = Array.prototype.filter.call(
+      drawer.querySelectorAll('button, [href], [tabindex]:not([tabindex="-1"])'),
+      function (el) { return !el.closest('[hidden]'); }
+    );
+    if (items.length === 0) return;
+    var first = items[0];
+    var last = items[items.length - 1];
+    var active = doc.activeElement;
+    if (e.shiftKey && (active === first || !drawer.contains(active))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (active === last || !drawer.contains(active))) { e.preventDefault(); first.focus(); }
+  }
+
   var wrap = doc.getElementById('walk-wrap');
   var frame = doc.getElementById('walk-frame');
+  var walkOpener = null;
   var loaded = false;
+  var filled = false;
   var pending = null;
   if (frame) frame.addEventListener('load', function () {
+    // srcdoc을 넣기 전 빈 문서의 load는 따라가기 문서가 아니다
+    if (!filled) return;
     loaded = true;
     if (pending !== null) { var id = pending; pending = null; goWalk(id); }
   });
@@ -97,13 +118,23 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
       b.setAttribute('aria-pressed', String(b === from));
     });
     wrap.hidden = false;
+    walkOpener = from || walkOpener;
+    // 드릴다운 문서는 처음 따라갈 때 싣는다. 안 누르는 독자가 첫 로드에 그 문서를 파싱하지 않게 한다
+    if (!filled) {
+      var src = frame.getAttribute('data-srcdoc');
+      if (src !== null) { filled = true; loaded = false; frame.srcdoc = src; }
+    }
     if (loaded) goWalk(id); else pending = id;
     wrap.scrollIntoView({ block: 'nearest' });
+    var close = wrap.querySelector('.walk-close');
+    if (close) close.focus();
   }
   function stopWalk() {
     if (!wrap) return;
     wrap.hidden = true;
     doc.querySelectorAll('[data-scenario]').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+    if (walkOpener) walkOpener.focus();
+    walkOpener = null;
   }
 })();
 `;
