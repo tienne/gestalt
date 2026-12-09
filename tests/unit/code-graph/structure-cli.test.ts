@@ -7,6 +7,7 @@ import {
   structureSnapshotCommand,
 } from '../../../src/cli/commands/structure.js';
 import { builtinExtractors } from '#code-graph/structure/extractors/index.js';
+import { STRUCTURE_CONFIG_PATH } from '#code-graph/structure/user-extractor.js';
 import { handleCodeGraphPassthrough } from '../../../src/mcp/tools/code-graph-passthrough.js';
 import {
   cleanupTempRepos,
@@ -98,6 +99,139 @@ describe('gestalt structure CLI', () => {
     expect(failed.output).toContain('~ ts-export:demo#answer (attributes.signature)');
     expect((await structureSnapshotCommand('update', { repoRoot: root })).exitCode).toBe(0);
     expect((await structureSnapshotCommand('check', { repoRoot: root })).exitCode).toBe(0);
+  });
+});
+
+/** 목록 파일 줄마다 항목 하나를 내는 사용자 추출기 */
+const LIST_SCRIPT = `
+const fs = require('fs');
+const req = JSON.parse(fs.readFileSync(0, 'utf-8'));
+const items = [];
+for (const f of req.files) for (const line of fs.readFileSync(f, 'utf-8').split('\\n').filter(Boolean))
+  items.push({ id: 'entry:' + line, kind: 'entry', name: line, attributes: { prefix: req.options.prefix || '' } });
+process.stdout.write(JSON.stringify({ items }));
+`;
+
+function repoWithUserExtractor(): string {
+  const root = makeTempRepo({
+    'lists/a.txt': 'one\ntwo\n',
+    'tools/lists.cjs': LIST_SCRIPT,
+    [STRUCTURE_CONFIG_PATH]: JSON.stringify({
+      userExtractors: [
+        {
+          id: 'lists',
+          command: [process.execPath, 'tools/lists.cjs'],
+          sources: ['lists/*.txt'],
+          options: { prefix: 'p' },
+        },
+      ],
+    }),
+  });
+  initGitRepo(root);
+  return root;
+}
+
+const terminal = (answer: boolean) => {
+  const asked: string[] = [];
+  return {
+    asked,
+    terminal: {
+      interactive: true,
+      prompt: async (ex: { id: string }) => {
+        asked.push(ex.id);
+        return answer;
+      },
+    },
+  };
+};
+
+describe('gestalt structure 사용자 추출기와 신뢰', () => {
+  it('list에 등록 파일의 사용자 추출기가 툴체인 위험으로 나온다', () => {
+    const root = repoWithUserExtractor();
+    const { output } = structureListCommand({ repoRoot: root, extractor: ['lists'], json: true });
+    expect(JSON.parse(output)).toMatchObject([{ id: 'lists', riskTier: 'toolchain' }]);
+  });
+
+  it('묻지 못하는 자리에서는 건너뛰고 종료 코드 0, --trust를 주면 돈다', async () => {
+    const root = repoWithUserExtractor();
+    const quiet = { interactive: false, prompt: async () => true };
+    const skipped = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true },
+      quiet,
+    );
+    expect(skipped.exitCode).toBe(0);
+    expect(JSON.parse(skipped.output).report.skipped).toMatchObject([
+      { id: 'lists', reason: 'untrusted' },
+    ]);
+
+    const trusted = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true, trust: true },
+      quiet,
+    );
+    const doc = JSON.parse(trusted.output).documents[0];
+    expect(doc.items.map((i: { id: string }) => i.id)).toEqual(['entry:one', 'entry:two']);
+    expect(doc.items[0].attributes).toEqual({ prefix: 'p' });
+  });
+
+  it('터미널에서는 한 번 묻고 승인을 기억해 다음부터는 안 묻는다', async () => {
+    const root = repoWithUserExtractor();
+    const first = terminal(true);
+    const ran = await structureDeterminismCommand(
+      { repoRoot: root, extractor: ['lists'] },
+      first.terminal,
+    );
+    expect(ran.exitCode).toBe(0);
+    expect(ran.output).toContain('lists  같음');
+    // determinism은 두 번 돌지만 묻는 건 한 번이다
+    expect(first.asked).toEqual(['lists']);
+
+    const second = terminal(false);
+    const again = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true },
+      second.terminal,
+    );
+    expect(second.asked).toEqual([]);
+    expect(JSON.parse(again.output).documents).toHaveLength(1);
+  });
+
+  it('거절하면 건너뛰고 기억하지 않는다', async () => {
+    const root = repoWithUserExtractor();
+    const no = terminal(false);
+    const result = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'] },
+      no.terminal,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(no.asked).toEqual(['lists']);
+    const quiet = { interactive: false, prompt: async () => true };
+    const later = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true },
+      quiet,
+    );
+    expect(JSON.parse(later.output).report.skipped).toHaveLength(1);
+  });
+
+  it('등록 파일의 내장 옵션이 추출기에 들어가고 모르는 ID는 오류다', async () => {
+    const root = makeTempRepo({
+      'src/routes.tsx':
+        "export const routes = [{ link: '/a', element: <A /> }];\nfunction A() {\n  return <div />;\n}\n",
+      [STRUCTURE_CONFIG_PATH]: JSON.stringify({
+        extractors: { 'frontend-routes': { options: { pathKeys: ['link'] } } },
+      }),
+    });
+    initGitRepo(root);
+    const result = await structureExtractCommand({
+      repoRoot: root,
+      extractor: ['frontend-routes'],
+      json: true,
+    });
+    const ids = JSON.parse(result.output).documents[0].items.map((i: { id: string }) => i.id);
+    expect(ids.some((id: string) => id.includes('/a'))).toBe(true);
+
+    writeFiles(root, {
+      [STRUCTURE_CONFIG_PATH]: JSON.stringify({ extractors: { 'no-such': {} } }),
+    });
+    await expect(structureExtractCommand({ repoRoot: root })).rejects.toThrow('no-such');
   });
 });
 

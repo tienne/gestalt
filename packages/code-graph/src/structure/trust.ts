@@ -131,7 +131,10 @@ export function trustFingerprint(
  * 실행기가 부르는 신뢰 판정. 추출기 하나를 돌려도 되는지 답한다.
  * 파일만 읽는 추출기에는 부르지 않는다
  */
-export type TrustPolicy = (ex: Extractor, options: Readonly<Record<string, unknown>>) => boolean;
+export type TrustPolicy = (
+  ex: Extractor,
+  options: Readonly<Record<string, unknown>>,
+) => boolean | Promise<boolean>;
 
 /** 전부 믿는다. `--trust`가 이 정책이다 */
 export const trustAll: TrustPolicy = () => true;
@@ -140,7 +143,10 @@ export const trustAll: TrustPolicy = () => true;
 export const trustNone: TrustPolicy = () => false;
 
 /** 기억한 신뢰만 믿는다. 지문이 다르면(명령이 바뀌었으면) 안 믿는다 */
-export function storedTrust(repoRoot: string, store: TrustStore = fileTrustStore()): TrustPolicy {
+export function storedTrust(
+  repoRoot: string,
+  store: TrustStore = fileTrustStore(),
+): (ex: Extractor, options: Readonly<Record<string, unknown>>) => boolean {
   return (ex, options) => store.get(repoRoot, ex.id)?.fingerprint === trustFingerprint(ex, options);
 }
 
@@ -159,4 +165,41 @@ export function rememberTrust(
   };
   store.set(repoRoot, record);
   return record;
+}
+
+/** 신뢰를 물을 때 보여주는 명령. 사용자 추출기는 등록한 명령줄, 내장은 툴체인 이름이다 */
+export function trustSubject(
+  ex: Extractor,
+  options: Readonly<Record<string, unknown>> = {},
+): string {
+  const command = (ex as Partial<{ command: readonly string[] }>).command;
+  if (command) return command.join(' ');
+  return ex.toolchainCommand?.(options) ?? ex.toolchain ?? ex.id;
+}
+
+/** 사람에게 한 번 묻는 자리. 믿으면 true */
+export type TrustPrompt = (ex: Extractor, subject: string) => Promise<boolean>;
+
+/**
+ * 기억한 신뢰가 없으면 한 번 묻고 승인하면 기억한다. 사람이 터미널 앞에 있을 때만 쓴다.
+ * 같은 실행 안에서는 답을 다시 묻지 않는다. determinism처럼 두 번 도는 명령이 있어서다
+ */
+export function promptingTrust(
+  repoRoot: string,
+  prompt: TrustPrompt,
+  store: TrustStore = fileTrustStore(),
+): TrustPolicy {
+  const stored = storedTrust(repoRoot, store);
+  const answers = new Map<string, boolean>();
+  return async (ex, options) => {
+    if (stored(ex, options)) return true;
+    const key = `${ex.id}:${trustFingerprint(ex, options)}`;
+    let yes = answers.get(key);
+    if (yes === undefined) {
+      yes = await prompt(ex, trustSubject(ex, options));
+      answers.set(key, yes);
+      if (yes) rememberTrust(repoRoot, ex, options, store);
+    }
+    return yes;
+  };
 }

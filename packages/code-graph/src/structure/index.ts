@@ -1,6 +1,5 @@
 import { checkDeterminismAt, type DeterminismReport } from './determinism.js';
 import { countChanges, isEmptyDiff, type StructureDiff } from './diff.js';
-import type { Extractor } from './extractor.js';
 import { createBuiltinRegistry } from './extractors/index.js';
 import type { ExtractorRegistry } from './registry.js';
 import { formatTimings, type ExtractionReport } from './report.js';
@@ -12,6 +11,12 @@ import {
   type CompareResult,
   type ExtractionResult,
 } from './runner.js';
+import { storedTrust, type TrustPolicy } from './trust.js';
+import {
+  createUserExtractor,
+  readStructureConfig,
+  type StructureConfig,
+} from './user-extractor.js';
 import {
   adoptSnapshots,
   checkSnapshots,
@@ -30,6 +35,8 @@ export * from './runner.js';
 export * from './determinism.js';
 export * from './snapshot.js';
 export * from './repo-source.js';
+export * from './trust.js';
+export * from './user-extractor.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
@@ -38,17 +45,41 @@ export interface StructureCommandOptions {
   extractors?: readonly string[];
   /** 커밋 시점 캐시를 쓰지 않는다 */
   noCache?: boolean;
-  /** 기본은 내장 레지스트리 */
+  /** 기본은 내장 레지스트리에 등록 파일의 사용자 추출기를 더한 것 */
   registry?: ExtractorRegistry;
+  /** 기본은 레포의 등록 파일(STRUCTURE_CONFIG_PATH) */
+  config?: StructureConfig;
+  /** 툴체인을 돌리는 추출기를 전부 믿는다. `--trust` */
+  allowToolchain?: boolean;
+  /** 기본은 기억한 신뢰만 믿는다. 사람에게 물으려면 promptingTrust를 넘긴다 */
+  trust?: TrustPolicy;
 }
 
-function select(opts: StructureCommandOptions): {
-  registry: ExtractorRegistry;
-  extractors: Extractor[];
-} {
-  const registry = opts.registry ?? createBuiltinRegistry();
+/** 내장 추출기에 등록 파일의 사용자 추출기를 더한 레지스트리. ID가 겹치면 던진다 */
+export function structureRegistry(config: StructureConfig): ExtractorRegistry {
+  const registry = createBuiltinRegistry();
+  for (const spec of config.userExtractors) registry.register(createUserExtractor(spec));
+  return registry;
+}
+
+function prepare(repoRoot: string, opts: StructureCommandOptions) {
+  const config = opts.config ?? readStructureConfig(repoRoot);
+  const registry = opts.registry ?? structureRegistry(config);
+  const unknown = Object.keys(config.overrides).filter((id) => !registry.get(id));
+  if (unknown.length > 0) {
+    throw new Error(`등록 파일의 extractors에 모르는 추출기가 있습니다: ${unknown.join(', ')}`);
+  }
   const ids = opts.extractors && opts.extractors.length > 0 ? opts.extractors : undefined;
-  return { registry, extractors: registry.select(ids) };
+  const extractors = registry.select(ids);
+  return {
+    registry,
+    run: {
+      extractors,
+      overrides: config.overrides,
+      allowToolchain: opts.allowToolchain ?? false,
+      trust: opts.trust ?? storedTrust(repoRoot),
+    },
+  };
 }
 
 function cacheFor(repoRoot: string, opts: StructureCommandOptions) {
@@ -80,8 +111,8 @@ export function structureExtract(
   opts: StructureCommandOptions & { ref?: string },
 ): Promise<ExtractionResult> {
   return extractAt(repoRoot, {
+    ...prepare(repoRoot, opts).run,
     ref: opts.ref,
-    extractors: select(opts).extractors,
     cache: cacheFor(repoRoot, opts),
   });
 }
@@ -91,9 +122,9 @@ export function structureDiff(
   opts: StructureCommandOptions & { base: string; head?: string },
 ): Promise<CompareResult> {
   return compareAt(repoRoot, {
+    ...prepare(repoRoot, opts).run,
     base: opts.base,
     head: opts.head,
-    extractors: select(opts).extractors,
     cache: cacheFor(repoRoot, opts),
   });
 }
@@ -102,7 +133,7 @@ export function structureDeterminism(
   repoRoot: string,
   opts: StructureCommandOptions & { ref?: string },
 ): Promise<DeterminismReport> {
-  return checkDeterminismAt(repoRoot, { ref: opts.ref, extractors: select(opts).extractors });
+  return checkDeterminismAt(repoRoot, { ...prepare(repoRoot, opts).run, ref: opts.ref });
 }
 
 export type SnapshotMode = 'adopt' | 'check' | 'update';
@@ -112,8 +143,8 @@ export function structureSnapshot(
   mode: SnapshotMode,
   opts: StructureCommandOptions & { dir?: string },
 ): Promise<SnapshotResult> {
-  const { registry, extractors } = select(opts);
-  const base = { extractors, dir: opts.dir, cache: cacheFor(repoRoot, opts) };
+  const { registry, run } = prepare(repoRoot, opts);
+  const base = { ...run, dir: opts.dir, cache: cacheFor(repoRoot, opts) };
   if (mode === 'adopt') return adoptSnapshots(repoRoot, base);
   if (mode === 'check') return checkSnapshots(repoRoot, base);
   return updateSnapshots(repoRoot, { ...base, knownIds: registry.list().map((ex) => ex.id) });
