@@ -8,9 +8,9 @@ import { uiAttrs } from '../ui/contract.js';
  */
 export const THEME_POP_CSS = `
 .theme-pop{flex:none}
-.theme-pop>summary{font-size:var(--gestalt-text-caption)}
+.theme-pop>summary{font-size:var(--gestalt-type-caption-size)}
 .theme-pop[open]>summary{background:var(--gestalt-color-surface-2)}
-.theme-pop>[data-part="content"]{top:calc(100% + var(--gestalt-space-2));right:0;width:220px;font-size:var(--gestalt-text-caption)}
+.theme-pop>[data-part="content"]{top:calc(100% + var(--gestalt-space-2));right:0;width:220px;font-size:var(--gestalt-type-caption-size)}
 .theme-pop .theme-switch{display:grid;gap:var(--gestalt-gap-inline)}
 .theme-pop .theme-switch label{display:grid;gap:var(--gestalt-space-1);color:var(--gestalt-color-text-secondary)}
 `;
