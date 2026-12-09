@@ -11,13 +11,13 @@ import { structureSummary } from '#code-graph/structure/index.js';
  * execute 포트 구현. 코드 그래프 질의는 codeGraphEngine에 넘기고 구조 비교는 구조 추출기로 한다.
  * 신뢰가 필요한 추출기는 compareAt 기본값대로 안 돌고 요약의 건너뛴 추출기 칸에 이름이 남는다
  */
-export const executeCodeGraph: ExecuteCodeGraph = {
+export const executeCodeGraph = {
   dbExists: (repoRoot) => codeGraphEngine.dbExists(repoRoot),
   blastRadius: (repoRoot, opts) => codeGraphEngine.blastRadius(repoRoot, opts),
   searchByKeywords: (repoRoot, keywords) => codeGraphEngine.searchByKeywords(repoRoot, keywords),
   searchByHybrid: (repoRoot, query, topK) => codeGraphEngine.searchByHybrid(repoRoot, query, topK),
   structureSummary: (repoRoot, req) => structureSummary(repoRoot, req),
-};
+} satisfies ExecuteCodeGraph;
 
 /**
  * engine은 code-graph를 import할 수 없어서 코드 그래프 구현을 여기서 넣는다.
