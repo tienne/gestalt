@@ -12,6 +12,7 @@ import {
   type ExtractionResult,
 } from './runner.js';
 import { storedTrust, type TrustPolicy } from './trust.js';
+import { matchesAny } from './path-match.js';
 import { sweepCommits, type SweepOptions, type SweepResult } from './sweep.js';
 import {
   createUserExtractor,
@@ -131,6 +132,41 @@ export function structureDiff(
     head: opts.head,
     cache: cacheFor(repoRoot, opts),
   });
+}
+
+export interface StructureSourceMatcher {
+  id: string;
+  family: string;
+  description: string;
+  /** 레포 루트 기준 경로가 이 추출기의 sources에 걸리고 exclude에 안 걸리면 true */
+  matches(path: string): boolean;
+}
+
+/**
+ * 등록 파일 설정을 반영한 추출기별 경로 판정. 옵션이 필요한데 안 채운 추출기(isConfigured가 false)는 뺀다.
+ * 그림 후보 추천처럼 "이 파일이 어느 구조를 건드리나"만 볼 때 쓴다
+ */
+export function structureSourceMatchers(
+  repoRoot: string,
+  opts: Pick<StructureCommandOptions, 'config' | 'registry' | 'extractors'> = {},
+): StructureSourceMatcher[] {
+  const config = opts.config ?? readStructureConfig(repoRoot);
+  const registry = opts.registry ?? structureRegistry(config);
+  const ids = opts.extractors && opts.extractors.length > 0 ? opts.extractors : undefined;
+  const out: StructureSourceMatcher[] = [];
+  for (const ex of registry.select(ids)) {
+    const override = config.overrides[ex.id];
+    const sources = override?.sources ?? ex.sources;
+    const exclude = override?.exclude ?? ex.exclude ?? [];
+    if (ex.isConfigured && !ex.isConfigured(override?.options ?? {})) continue;
+    out.push({
+      id: ex.id,
+      family: ex.family,
+      description: ex.description,
+      matches: (path) => matchesAny(path, sources) && !matchesAny(path, exclude),
+    });
+  }
+  return out;
 }
 
 /** 커밋 범위를 한 커밋씩 첫 부모와 비교해 구조 변경이 큰 순으로 낸다 */
