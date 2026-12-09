@@ -1,0 +1,286 @@
+{
+  "extractor": "prisma-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String"
+      },
+      "id": "db-column:ActiveUser#email",
+      "kind": "db-column",
+      "name": "ActiveUser.email"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Int"
+      },
+      "id": "db-column:ActiveUser#id",
+      "kind": "db-column",
+      "name": "ActiveUser.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Int"
+      },
+      "id": "db-column:Tagging#postId",
+      "kind": "db-column",
+      "name": "Tagging.postId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String"
+      },
+      "id": "db-column:Tagging#tag",
+      "kind": "db-column",
+      "name": "Tagging.tag"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Int"
+      },
+      "id": "db-column:posts#author_id",
+      "kind": "db-column",
+      "name": "posts.author_id"
+    },
+    {
+      "attributes": {
+        "default": "autoincrement()",
+        "nullable": false,
+        "type": "Int"
+      },
+      "id": "db-column:posts#id",
+      "kind": "db-column",
+      "name": "posts.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String"
+      },
+      "id": "db-column:posts#title",
+      "kind": "db-column",
+      "name": "posts.title"
+    },
+    {
+      "attributes": {
+        "default": "now()",
+        "nullable": false,
+        "type": "DateTime"
+      },
+      "id": "db-column:users#created_at",
+      "kind": "db-column",
+      "name": "users.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String"
+      },
+      "id": "db-column:users#email",
+      "kind": "db-column",
+      "name": "users.email"
+    },
+    {
+      "attributes": {
+        "default": "autoincrement()",
+        "nullable": false,
+        "type": "Int"
+      },
+      "id": "db-column:users#id",
+      "kind": "db-column",
+      "name": "users.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String varchar(100)"
+      },
+      "id": "db-column:users#name",
+      "kind": "db-column",
+      "name": "users.name"
+    },
+    {
+      "attributes": {
+        "default": "USER",
+        "nullable": false,
+        "type": "Role"
+      },
+      "id": "db-column:users#role",
+      "kind": "db-column",
+      "name": "users.role"
+    },
+    {
+      "attributes": {
+        "values": [
+          "USER",
+          "ADMIN"
+        ]
+      },
+      "id": "db-enum:Role",
+      "kind": "db-enum",
+      "name": "Role",
+      "path": "prisma/schema.prisma"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique (id)"
+        ],
+        "kind": "view"
+      },
+      "id": "db-table:ActiveUser",
+      "kind": "db-table",
+      "name": "ActiveUser",
+      "path": "prisma/schema.prisma"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique tag_post(tag, postId)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "postId",
+          "tag"
+        ]
+      },
+      "id": "db-table:Tagging",
+      "kind": "db-table",
+      "name": "Tagging",
+      "path": "prisma/schema.prisma"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(author_id)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:posts",
+      "kind": "db-table",
+      "name": "posts",
+      "path": "prisma/schema.prisma"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique (email)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:users",
+      "kind": "db-table",
+      "name": "users",
+      "path": "prisma/schema.prisma"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:ActiveUser",
+      "id": "has-column(db-table:ActiveUser -> db-column:ActiveUser#email)",
+      "kind": "has-column",
+      "to": "db-column:ActiveUser#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:ActiveUser",
+      "id": "has-column(db-table:ActiveUser -> db-column:ActiveUser#id)",
+      "kind": "has-column",
+      "to": "db-column:ActiveUser#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Tagging",
+      "id": "has-column(db-table:Tagging -> db-column:Tagging#postId)",
+      "kind": "has-column",
+      "to": "db-column:Tagging#postId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Tagging",
+      "id": "has-column(db-table:Tagging -> db-column:Tagging#tag)",
+      "kind": "has-column",
+      "to": "db-column:Tagging#tag"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#author_id)",
+      "kind": "has-column",
+      "to": "db-column:posts#author_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#id)",
+      "kind": "has-column",
+      "to": "db-column:posts#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#title)",
+      "kind": "has-column",
+      "to": "db-column:posts#title"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#created_at)",
+      "kind": "has-column",
+      "to": "db-column:users#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#email)",
+      "kind": "has-column",
+      "to": "db-column:users#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#id)",
+      "kind": "has-column",
+      "to": "db-column:users#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#name)",
+      "kind": "has-column",
+      "to": "db-column:users#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#role)",
+      "kind": "has-column",
+      "to": "db-column:users#role"
+    },
+    {
+      "attributes": {
+        "onDelete": "cascade",
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:posts#author_id",
+      "id": "references(db-column:posts#author_id -> db-table:users)",
+      "kind": "references",
+      "to": "db-table:users"
+    }
+  ],
+  "schemaVersion": 1
+}

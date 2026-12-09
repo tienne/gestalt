@@ -1,0 +1,343 @@
+{
+  "extractor": "django-migrations",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "AutoField"
+      },
+      "id": "db-column:billing_invoice#id",
+      "kind": "db-column",
+      "name": "billing_invoice.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "ForeignKey"
+      },
+      "id": "db-column:billing_invoice#product_id",
+      "kind": "db-column",
+      "name": "billing_invoice.product_id"
+    },
+    {
+      "attributes": {
+        "default": "0",
+        "nullable": false,
+        "type": "IntegerField"
+      },
+      "id": "db-column:billing_invoice#total",
+      "kind": "db-column",
+      "name": "billing_invoice.total"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "BigAutoField"
+      },
+      "id": "db-column:shop_category#id",
+      "kind": "db-column",
+      "name": "shop_category.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "SlugField(50)"
+      },
+      "id": "db-column:shop_category#slug",
+      "kind": "db-column",
+      "name": "shop_category.slug"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ForeignKey"
+      },
+      "id": "db-column:shop_products#category_id",
+      "kind": "db-column",
+      "name": "shop_products.category_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "BigAutoField"
+      },
+      "id": "db-column:shop_products#id",
+      "kind": "db-column",
+      "name": "shop_products.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "CharField(200)"
+      },
+      "id": "db-column:shop_products#name",
+      "kind": "db-column",
+      "name": "shop_products.name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ForeignKey"
+      },
+      "id": "db-column:shop_products#owner_id",
+      "kind": "db-column",
+      "name": "shop_products.owner_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DecimalField(10, 2)"
+      },
+      "id": "db-column:shop_products#price",
+      "kind": "db-column",
+      "name": "shop_products.price"
+    },
+    {
+      "attributes": {
+        "default": "\"\"",
+        "nullable": false,
+        "type": "CharField(32)"
+      },
+      "id": "db-column:shop_products#sku",
+      "kind": "db-column",
+      "name": "shop_products.sku"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ForeignKey"
+      },
+      "id": "db-column:shop_products_tags#category_id",
+      "kind": "db-column",
+      "name": "shop_products_tags.category_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "AutoField"
+      },
+      "id": "db-column:shop_products_tags#id",
+      "kind": "db-column",
+      "name": "shop_products_tags.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ForeignKey"
+      },
+      "id": "db-column:shop_products_tags#product_id",
+      "kind": "db-column",
+      "name": "shop_products_tags.product_id"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(product_id)",
+          "unique (product_id, total)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:billing_invoice",
+      "kind": "db-table",
+      "name": "billing_invoice",
+      "path": "billing/migrations/0001_initial.py"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique (slug)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:shop_category",
+      "kind": "db-table",
+      "name": "shop_category",
+      "path": "shop/migrations/0001_initial.py"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(category_id)",
+          "(owner_id)",
+          "shop_sku_idx(sku)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:shop_products",
+      "kind": "db-table",
+      "name": "shop_products",
+      "path": "shop/migrations/0001_initial.py"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique (product_id, category_id)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:shop_products_tags",
+      "kind": "db-table",
+      "name": "shop_products_tags",
+      "path": "shop/migrations/0001_initial.py"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:billing_invoice",
+      "id": "has-column(db-table:billing_invoice -> db-column:billing_invoice#id)",
+      "kind": "has-column",
+      "to": "db-column:billing_invoice#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:billing_invoice",
+      "id": "has-column(db-table:billing_invoice -> db-column:billing_invoice#product_id)",
+      "kind": "has-column",
+      "to": "db-column:billing_invoice#product_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:billing_invoice",
+      "id": "has-column(db-table:billing_invoice -> db-column:billing_invoice#total)",
+      "kind": "has-column",
+      "to": "db-column:billing_invoice#total"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_category",
+      "id": "has-column(db-table:shop_category -> db-column:shop_category#id)",
+      "kind": "has-column",
+      "to": "db-column:shop_category#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_category",
+      "id": "has-column(db-table:shop_category -> db-column:shop_category#slug)",
+      "kind": "has-column",
+      "to": "db-column:shop_category#slug"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products",
+      "id": "has-column(db-table:shop_products -> db-column:shop_products#category_id)",
+      "kind": "has-column",
+      "to": "db-column:shop_products#category_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products",
+      "id": "has-column(db-table:shop_products -> db-column:shop_products#id)",
+      "kind": "has-column",
+      "to": "db-column:shop_products#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products",
+      "id": "has-column(db-table:shop_products -> db-column:shop_products#name)",
+      "kind": "has-column",
+      "to": "db-column:shop_products#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products",
+      "id": "has-column(db-table:shop_products -> db-column:shop_products#owner_id)",
+      "kind": "has-column",
+      "to": "db-column:shop_products#owner_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products",
+      "id": "has-column(db-table:shop_products -> db-column:shop_products#price)",
+      "kind": "has-column",
+      "to": "db-column:shop_products#price"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products",
+      "id": "has-column(db-table:shop_products -> db-column:shop_products#sku)",
+      "kind": "has-column",
+      "to": "db-column:shop_products#sku"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products_tags",
+      "id": "has-column(db-table:shop_products_tags -> db-column:shop_products_tags#category_id)",
+      "kind": "has-column",
+      "to": "db-column:shop_products_tags#category_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products_tags",
+      "id": "has-column(db-table:shop_products_tags -> db-column:shop_products_tags#id)",
+      "kind": "has-column",
+      "to": "db-column:shop_products_tags#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:shop_products_tags",
+      "id": "has-column(db-table:shop_products_tags -> db-column:shop_products_tags#product_id)",
+      "kind": "has-column",
+      "to": "db-column:shop_products_tags#product_id"
+    },
+    {
+      "attributes": {
+        "onDelete": "set null",
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:billing_invoice#product_id",
+      "id": "references(db-column:billing_invoice#product_id -> db-table:shop_products)",
+      "kind": "references",
+      "to": "db-table:shop_products"
+    },
+    {
+      "attributes": {
+        "onDelete": "cascade",
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:shop_products#category_id",
+      "id": "references(db-column:shop_products#category_id -> db-table:shop_category)",
+      "kind": "references",
+      "to": "db-table:shop_category"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:shop_products_tags#category_id",
+      "id": "references(db-column:shop_products_tags#category_id -> db-table:shop_category)",
+      "kind": "references",
+      "to": "db-table:shop_category"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:shop_products_tags#product_id",
+      "id": "references(db-column:shop_products_tags#product_id -> db-table:shop_products)",
+      "kind": "references",
+      "to": "db-table:shop_products"
+    }
+  ],
+  "schemaVersion": 1
+}

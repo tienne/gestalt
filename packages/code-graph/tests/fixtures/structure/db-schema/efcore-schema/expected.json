@@ -1,0 +1,144 @@
+{
+  "extractor": "efcore-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "int"
+      },
+      "id": "db-column:Customers#Id",
+      "kind": "db-column",
+      "name": "Customers.Id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "nvarchar(10)"
+      },
+      "id": "db-column:Customers#Key",
+      "kind": "db-column",
+      "name": "Customers.Key"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "nvarchar(100)"
+      },
+      "id": "db-column:Customers#Name",
+      "kind": "db-column",
+      "name": "Customers.Name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "int"
+      },
+      "id": "db-column:Orders#CustomerId",
+      "kind": "db-column",
+      "name": "Orders.CustomerId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "int"
+      },
+      "id": "db-column:Orders#Id",
+      "kind": "db-column",
+      "name": "Orders.Id"
+    },
+    {
+      "attributes": {
+        "default": "0.0",
+        "nullable": false,
+        "type": "decimal(18,2)"
+      },
+      "id": "db-column:Orders#Total",
+      "kind": "db-column",
+      "name": "Orders.Total"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "Id"
+        ]
+      },
+      "id": "db-table:Customers",
+      "kind": "db-table",
+      "name": "Customers",
+      "path": "schema.sql"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "IX_Orders_CustomerId(CustomerId)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "Id"
+        ]
+      },
+      "id": "db-table:Orders",
+      "kind": "db-table",
+      "name": "Orders",
+      "path": "schema.sql"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:Customers",
+      "id": "has-column(db-table:Customers -> db-column:Customers#Id)",
+      "kind": "has-column",
+      "to": "db-column:Customers#Id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Customers",
+      "id": "has-column(db-table:Customers -> db-column:Customers#Key)",
+      "kind": "has-column",
+      "to": "db-column:Customers#Key"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Customers",
+      "id": "has-column(db-table:Customers -> db-column:Customers#Name)",
+      "kind": "has-column",
+      "to": "db-column:Customers#Name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Orders",
+      "id": "has-column(db-table:Orders -> db-column:Orders#CustomerId)",
+      "kind": "has-column",
+      "to": "db-column:Orders#CustomerId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Orders",
+      "id": "has-column(db-table:Orders -> db-column:Orders#Id)",
+      "kind": "has-column",
+      "to": "db-column:Orders#Id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Orders",
+      "id": "has-column(db-table:Orders -> db-column:Orders#Total)",
+      "kind": "has-column",
+      "to": "db-column:Orders#Total"
+    },
+    {
+      "attributes": {
+        "onDelete": "cascade",
+        "refColumns": [
+          "Id"
+        ]
+      },
+      "from": "db-column:Orders#CustomerId",
+      "id": "references(db-column:Orders#CustomerId -> db-table:Customers)",
+      "kind": "references",
+      "to": "db-table:Customers"
+    }
+  ],
+  "schemaVersion": 1
+}

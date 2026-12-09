@@ -1,0 +1,261 @@
+{
+  "extractor": "jpa-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Long"
+      },
+      "id": "db-column:Team#id",
+      "kind": "db-column",
+      "name": "Team.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:Team#name",
+      "kind": "db-column",
+      "name": "Team.name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "int"
+      },
+      "id": "db-column:members#age",
+      "kind": "db-column",
+      "name": "members.age"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Instant"
+      },
+      "id": "db-column:members#created_at",
+      "kind": "db-column",
+      "name": "members.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String(120)"
+      },
+      "id": "db-column:members#email",
+      "kind": "db-column",
+      "name": "members.email"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Long"
+      },
+      "id": "db-column:members#id",
+      "kind": "db-column",
+      "name": "members.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:members#nickname",
+      "kind": "db-column",
+      "name": "members.nickname"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Long"
+      },
+      "id": "db-column:members#team_id",
+      "kind": "db-column",
+      "name": "members.team_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Long"
+      },
+      "id": "db-column:purchases#id",
+      "kind": "db-column",
+      "name": "purchases.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "Long"
+      },
+      "id": "db-column:purchases#member_id",
+      "kind": "db-column",
+      "name": "purchases.member_id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:purchases#memo",
+      "kind": "db-column",
+      "name": "purchases.memo"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Int"
+      },
+      "id": "db-column:purchases#quantity",
+      "kind": "db-column",
+      "name": "purchases.quantity"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:Team",
+      "kind": "db-table",
+      "name": "Team",
+      "path": "src/main/java/com/acme/domain/Team.java"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique idx_member_email(email)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:members",
+      "kind": "db-table",
+      "name": "members",
+      "path": "src/main/java/com/acme/domain/Member.java"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:purchases",
+      "kind": "db-table",
+      "name": "purchases",
+      "path": "src/main/kotlin/com/acme/shop/Purchase.kt"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:Team",
+      "id": "has-column(db-table:Team -> db-column:Team#id)",
+      "kind": "has-column",
+      "to": "db-column:Team#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Team",
+      "id": "has-column(db-table:Team -> db-column:Team#name)",
+      "kind": "has-column",
+      "to": "db-column:Team#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:members",
+      "id": "has-column(db-table:members -> db-column:members#age)",
+      "kind": "has-column",
+      "to": "db-column:members#age"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:members",
+      "id": "has-column(db-table:members -> db-column:members#created_at)",
+      "kind": "has-column",
+      "to": "db-column:members#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:members",
+      "id": "has-column(db-table:members -> db-column:members#email)",
+      "kind": "has-column",
+      "to": "db-column:members#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:members",
+      "id": "has-column(db-table:members -> db-column:members#id)",
+      "kind": "has-column",
+      "to": "db-column:members#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:members",
+      "id": "has-column(db-table:members -> db-column:members#nickname)",
+      "kind": "has-column",
+      "to": "db-column:members#nickname"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:members",
+      "id": "has-column(db-table:members -> db-column:members#team_id)",
+      "kind": "has-column",
+      "to": "db-column:members#team_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:purchases",
+      "id": "has-column(db-table:purchases -> db-column:purchases#id)",
+      "kind": "has-column",
+      "to": "db-column:purchases#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:purchases",
+      "id": "has-column(db-table:purchases -> db-column:purchases#member_id)",
+      "kind": "has-column",
+      "to": "db-column:purchases#member_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:purchases",
+      "id": "has-column(db-table:purchases -> db-column:purchases#memo)",
+      "kind": "has-column",
+      "to": "db-column:purchases#memo"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:purchases",
+      "id": "has-column(db-table:purchases -> db-column:purchases#quantity)",
+      "kind": "has-column",
+      "to": "db-column:purchases#quantity"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:members#team_id",
+      "id": "references(db-column:members#team_id -> db-table:Team)",
+      "kind": "references",
+      "to": "db-table:Team"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:purchases#member_id",
+      "id": "references(db-column:purchases#member_id -> db-table:members)",
+      "kind": "references",
+      "to": "db-table:members"
+    }
+  ],
+  "schemaVersion": 1
+}

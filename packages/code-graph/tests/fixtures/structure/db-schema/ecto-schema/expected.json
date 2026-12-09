@@ -1,0 +1,247 @@
+{
+  "extractor": "ecto-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:auth.users#email",
+      "kind": "db-column",
+      "name": "auth.users.email"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:auth.users#full_name",
+      "kind": "db-column",
+      "name": "auth.users.full_name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "id"
+      },
+      "id": "db-column:auth.users#id",
+      "kind": "db-column",
+      "name": "auth.users.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "utc_datetime"
+      },
+      "id": "db-column:auth.users#inserted_at",
+      "kind": "db-column",
+      "name": "auth.users.inserted_at"
+    },
+    {
+      "attributes": {
+        "default": ":member",
+        "nullable": true,
+        "type": "Ecto.Enum [:admin, :member]"
+      },
+      "id": "db-column:auth.users#role",
+      "kind": "db-column",
+      "name": "auth.users.role"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "utc_datetime"
+      },
+      "id": "db-column:auth.users#updated_at",
+      "kind": "db-column",
+      "name": "auth.users.updated_at"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "id"
+      },
+      "id": "db-column:posts#author_id",
+      "kind": "db-column",
+      "name": "posts.author_id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:posts#body",
+      "kind": "db-column",
+      "name": "posts.body"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "naive_datetime"
+      },
+      "id": "db-column:posts#inserted_at",
+      "kind": "db-column",
+      "name": "posts.inserted_at"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "binary_id"
+      },
+      "id": "db-column:posts#parent_uuid",
+      "kind": "db-column",
+      "name": "posts.parent_uuid"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:posts#title",
+      "kind": "db-column",
+      "name": "posts.title"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "binary_id"
+      },
+      "id": "db-column:posts#uuid",
+      "kind": "db-column",
+      "name": "posts.uuid"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:auth.users",
+      "kind": "db-table",
+      "name": "auth.users",
+      "path": "lib/acme/accounts/user.ex"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "uuid"
+        ]
+      },
+      "id": "db-table:posts",
+      "kind": "db-table",
+      "name": "posts",
+      "path": "lib/acme/blog/post.ex"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:auth.users",
+      "id": "has-column(db-table:auth.users -> db-column:auth.users#email)",
+      "kind": "has-column",
+      "to": "db-column:auth.users#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:auth.users",
+      "id": "has-column(db-table:auth.users -> db-column:auth.users#full_name)",
+      "kind": "has-column",
+      "to": "db-column:auth.users#full_name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:auth.users",
+      "id": "has-column(db-table:auth.users -> db-column:auth.users#id)",
+      "kind": "has-column",
+      "to": "db-column:auth.users#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:auth.users",
+      "id": "has-column(db-table:auth.users -> db-column:auth.users#inserted_at)",
+      "kind": "has-column",
+      "to": "db-column:auth.users#inserted_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:auth.users",
+      "id": "has-column(db-table:auth.users -> db-column:auth.users#role)",
+      "kind": "has-column",
+      "to": "db-column:auth.users#role"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:auth.users",
+      "id": "has-column(db-table:auth.users -> db-column:auth.users#updated_at)",
+      "kind": "has-column",
+      "to": "db-column:auth.users#updated_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#author_id)",
+      "kind": "has-column",
+      "to": "db-column:posts#author_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#body)",
+      "kind": "has-column",
+      "to": "db-column:posts#body"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#inserted_at)",
+      "kind": "has-column",
+      "to": "db-column:posts#inserted_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#parent_uuid)",
+      "kind": "has-column",
+      "to": "db-column:posts#parent_uuid"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#title)",
+      "kind": "has-column",
+      "to": "db-column:posts#title"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#uuid)",
+      "kind": "has-column",
+      "to": "db-column:posts#uuid"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:posts#author_id",
+      "id": "references(db-column:posts#author_id -> db-table:auth.users)",
+      "kind": "references",
+      "to": "db-table:auth.users"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "uuid"
+        ]
+      },
+      "from": "db-column:posts#parent_uuid",
+      "id": "references(db-column:posts#parent_uuid -> db-table:posts)",
+      "kind": "references",
+      "to": "db-table:posts"
+    }
+  ],
+  "schemaVersion": 1
+}
