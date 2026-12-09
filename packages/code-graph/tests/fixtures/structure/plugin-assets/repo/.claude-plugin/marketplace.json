@@ -1,0 +1,4 @@
+{
+  "name": "acme-market",
+  "plugins": [{ "name": "acme-plugin", "source": "./" }]
+}

@@ -1,0 +1,146 @@
+{
+  "extractor": "plugin-assets",
+  "items": [
+    {
+      "attributes": {
+        "description": "Generated copy for the host.",
+        "model": "sonnet",
+        "tools": [
+          "Glob",
+          "Grep",
+          "Read"
+        ]
+      },
+      "id": "plugin-agent:agents/code-reviewer.md",
+      "kind": "plugin-agent",
+      "name": "code-reviewer",
+      "path": "agents/code-reviewer.md"
+    },
+    {
+      "attributes": {
+        "description": "Design reviewer.",
+        "tier": "frontier"
+      },
+      "id": "plugin-agent:plugin/role-agents/architect/AGENT.md",
+      "kind": "plugin-agent",
+      "name": "architect",
+      "path": "plugin/role-agents/architect/AGENT.md"
+    },
+    {
+      "attributes": {
+        "description": "Line-level reviewer."
+      },
+      "id": "plugin-agent:plugin/role-agents/code-reviewer/AGENT.md",
+      "kind": "plugin-agent",
+      "name": "code-reviewer",
+      "path": "plugin/role-agents/code-reviewer/AGENT.md"
+    },
+    {
+      "attributes": {
+        "commands": [
+          "scripts/cache.sh"
+        ]
+      },
+      "id": "plugin-hook:hooks/hooks.json#PreToolUse#WebFetch",
+      "kind": "plugin-hook",
+      "name": "PreToolUse WebFetch",
+      "path": "hooks/hooks.json"
+    },
+    {
+      "attributes": {
+        "commands": [
+          "scripts/a.sh"
+        ]
+      },
+      "id": "plugin-hook:hooks/hooks.json#UserPromptSubmit#*",
+      "kind": "plugin-hook",
+      "name": "UserPromptSubmit *",
+      "path": "hooks/hooks.json"
+    },
+    {
+      "attributes": {
+        "commands": [
+          "scripts/b.sh"
+        ]
+      },
+      "id": "plugin-hook:hooks/hooks.json#UserPromptSubmit#*#2",
+      "kind": "plugin-hook",
+      "name": "UserPromptSubmit *",
+      "path": "hooks/hooks.json"
+    },
+    {
+      "attributes": {
+        "fields": [
+          "name",
+          "plugins"
+        ],
+        "plugins": [
+          "acme-plugin"
+        ]
+      },
+      "id": "plugin-manifest:.claude-plugin/marketplace.json",
+      "kind": "plugin-manifest",
+      "name": "acme-market",
+      "path": ".claude-plugin/marketplace.json"
+    },
+    {
+      "attributes": {
+        "fields": [
+          "description",
+          "name",
+          "version"
+        ]
+      },
+      "id": "plugin-manifest:.claude-plugin/plugin.json",
+      "kind": "plugin-manifest",
+      "name": "acme-plugin",
+      "path": ".claude-plugin/plugin.json"
+    },
+    {
+      "attributes": {
+        "description": "Ship the build."
+      },
+      "id": "plugin-skill:plugin/skills/deploy",
+      "kind": "plugin-skill",
+      "name": "deploy",
+      "path": "plugin/skills/deploy/SKILL.md"
+    },
+    {
+      "attributes": {
+        "description": "Review a diff with the reviewer agents.",
+        "triggers": [
+          "code review",
+          "review PR"
+        ]
+      },
+      "id": "plugin-skill:plugin/skills/review",
+      "kind": "plugin-skill",
+      "name": "review",
+      "path": "plugin/skills/review/SKILL.md"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "plugin-skill:plugin/skills/review",
+      "id": "references(plugin-skill:plugin/skills/review -> plugin-agent:agents/code-reviewer.md)",
+      "kind": "references",
+      "to": "plugin-agent:agents/code-reviewer.md"
+    },
+    {
+      "attributes": {},
+      "from": "plugin-skill:plugin/skills/review",
+      "id": "references(plugin-skill:plugin/skills/review -> plugin-agent:plugin/role-agents/architect/AGENT.md)",
+      "kind": "references",
+      "to": "plugin-agent:plugin/role-agents/architect/AGENT.md"
+    },
+    {
+      "attributes": {},
+      "from": "plugin-skill:plugin/skills/review",
+      "id": "references(plugin-skill:plugin/skills/review -> plugin-agent:plugin/role-agents/code-reviewer/AGENT.md)",
+      "kind": "references",
+      "to": "plugin-agent:plugin/role-agents/code-reviewer/AGENT.md"
+    }
+  ],
+  "schemaVersion": 1
+}
