@@ -163,7 +163,7 @@ describe('트리맵 타일과 서랍', () => {
       if (i === -1) {
         expect(t.hasAttribute('data-stop')).toBe(false);
         expect(t.hasAttribute('role')).toBe(false);
-        expect(t.querySelector('title')!.textContent).toContain('서랍이 없다');
+        expect(t.querySelector('title')!.textContent).toContain('서랍은 투어 파일에만 있어요');
       } else {
         expect(t.getAttribute('data-stop')).toBe(String(i));
         expect(t.getAttribute('role')).toBe('button');
@@ -250,7 +250,7 @@ describe('renderTourTreemap', () => {
     const html = renderTourTreemap(files, [{ path: smallest }]);
     expect(html.match(/class="tm-tile /g)).toHaveLength(TREEMAP_TILE_LIMIT);
     expect(html).toContain(`data-path="${smallest}" data-stop="0"`);
-    expect(html).toContain('파일 20개를 뺐다');
+    expect(html).toContain('파일 20개를 뺐어요');
   });
 
   it('줄 수가 0인 파일은 그리지 않고 개수를 적는다', () => {

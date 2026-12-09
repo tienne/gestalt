@@ -126,7 +126,7 @@ describe('투어 HTML', () => {
     const html = renderTourHtml(tourData());
     expect(html).toContain('<div class="sketch" role="list" aria-label="구조 그림">');
     expect(html).toContain('data-node="layer:ui"');
-    expect(html).toContain('세션 모델이 쓴 개요가 아직 없다');
+    expect(html).toContain('AI가 쓴 개요는 아직 없어요');
     expect(developerFiles(html).match(/<li class="stop /g)).toHaveLength(2);
   });
 
@@ -141,11 +141,11 @@ describe('투어 HTML', () => {
   it('git 기록이 없으면 기준 커밋이 없다고 적고 바뀜 안내를 뺀다', () => {
     const { baseCommit: _, ...rest } = tourData();
     const html = renderTourHtml(rest);
-    expect(html).toContain('기준 커밋을 적지 못했다');
+    expect(html).toContain('기준 커밋을 적지 못했어요');
     expect(html).not.toContain('class="changed-note"');
   });
 
-  it('서랍에 코드, 하는 일, 파급 링을 싣고 링 값은 투어 데이터 그대로다', () => {
+  it('서랍에 코드, 하는 일, 고치면 닿는 곳을 싣고 링 값은 투어 데이터 그대로다', () => {
     const data = tourData();
     const html = renderTourHtml(data);
     const detail = html.slice(
@@ -153,7 +153,7 @@ describe('투어 HTML', () => {
       html.indexOf('</article>', html.indexOf('data-stop-detail="1"')),
     );
     expect(detail).toContain('<h3>하는 일</h3>');
-    expect(detail).toContain('<h3>파급 링</h3>');
+    expect(detail).toContain('<h3>고치면 닿는 곳</h3>');
     expect(detail).toContain('<h3>코드</h3>');
     expect(detail).toContain(RING_SVG);
     const ring = data.stops[1]!.ring!;
@@ -340,14 +340,14 @@ describe('투어 화면 모양', () => {
     );
   });
 
-  it('구조 섹션 끝에 만나게 될 용어 칩이 있다', () => {
+  it('구조 섹션 끝에 자주 나오는 용어 칩이 있다', () => {
     const html = renderTourHtml(tourData());
     const structure = html.slice(
       html.indexOf('<section id="structure"'),
       html.indexOf('<section id="tools"'),
     );
     expect(structure).toContain(
-      '<p class="eyebrow">만나게 될 용어</p><ul class="term-chips" aria-label="만나게 될 용어">',
+      '<p class="eyebrow">자주 나오는 용어</p><ul class="term-chips" aria-label="만나게 될 용어">',
     );
     expect(structure).toContain('<span class="term">front end</span>');
   });
@@ -367,6 +367,29 @@ describe('투어 화면 모양', () => {
     expect(hs).toContain('<span class="hs-lines">200줄</span>');
     expect(hs).toContain('class="file-link file-chip" data-stop="1"');
     expect(hs).toContain('<span class="hs-tag k-hub">많이 쓰이는 파일</span></li>');
+  });
+
+  it('hot spot 줄 문장은 종류와 값으로 해요체로 쓰고 코드 그래프 원문은 접어 둔다', () => {
+    const data = tourData();
+    data.hotSpots.items = [
+      { kind: 'hub', files: ['core/order.ts'], value: 6, sentence: '' },
+      { kind: 'large', files: ['core/order.ts'], value: 1200, sentence: '' },
+      { kind: 'cycle', files: ['core/order.ts'], value: 1, sentence: '' },
+      { kind: 'cycle', files: ['core/order.ts', 'api/server.ts'], value: 2, sentence: '' },
+      { kind: 'untested', files: ['core/order.ts'], value: 3, sentence: '' },
+    ];
+    const html = renderTourHtml(data);
+    const lines = [...html.matchAll(/<p class="hs-sentence">([^<]*)<\/p>/g)].map((m) => m[1]);
+    expect(lines).toEqual([
+      '테스트를 빼고도 파일 6개가 이 파일을 가져다 써요',
+      '한 파일이 1,200줄이에요',
+      '이 파일이 자기 자신을 가져다 써요',
+      '파일 2개가 서로를 가져다 써요',
+      '파일 3개가 가져다 쓰는데 이 파일만 확인하는 테스트는 아직 없어요',
+    ]);
+    expect(html).toContain(
+      '<details class="hs-raw"><summary>코드 그래프가 남긴 판정 원문 보기</summary><ul class="hs-sentences"><li>core/order.ts를 6개 파일이 쓴다</li>',
+    );
   });
 
   it('투어 CSS는 색을 토큰 변수로만 쓴다', () => {
