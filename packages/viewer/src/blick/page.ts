@@ -182,7 +182,7 @@ export interface ProjectionPageOptions {
 }
 
 function projectionMeta(p: BlickProjection): string {
-  const range = p.base ? `${p.base}..${p.head ?? 'HEAD'}` : (p.head ?? '작업 트리');
+  const range = p.base ? `${p.base}..${p.head ?? '작업 트리'}` : (p.head ?? '작업 트리');
   const parts = [p.extractor, range, `renderer ${p.renderer}`];
   if (p.bookmark) parts.push(`bookmark ${p.bookmark}`);
   return parts.map(esc).join(' · ');

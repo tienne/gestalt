@@ -168,6 +168,13 @@ describe('구조 그림 경로', () => {
     expect(res.status).toBe(400);
   });
 
+  it('head 없이 비교한 그림은 범위 끝을 작업 트리로 적는다', async () => {
+    store.open(input({ head: undefined }));
+    const html = await (await fetch(`${base}${projectionPagePath(REPO)}`)).text();
+    expect(html).toContain('aaa..작업 트리');
+    expect(html).not.toContain('aaa..HEAD');
+  });
+
   it('그림이 없을 때도 화면이 뜬다', async () => {
     const res = await fetch(`${base}${projectionPagePath(REPO)}`);
     expect(res.status).toBe(200);
