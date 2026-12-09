@@ -287,6 +287,9 @@ export class PlanningOrchestrator {
         taskGroups: proximityStep.taskGroups,
         dagValidation: serverDAG,
         parallelGroups,
+        ...(continuityStep.plannedStructure
+          ? { plannedStructure: continuityStep.plannedStructure }
+          : {}),
         createdAt: new Date().toISOString(),
       };
 

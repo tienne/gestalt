@@ -22,6 +22,12 @@ import {
   findCommandMismatches,
 } from '../structural-commands.js';
 import type { ContextualEvaluateContext, PassthroughEvaluateResult } from './types.js';
+import {
+  formatStructureMismatch,
+  judgeStructure,
+  structureVerdictCommand,
+  type StructureVerdict,
+} from '../structure-verdict.js';
 import { githubRepositoryName } from '../../harness-review/related-repos.js';
 
 /**
@@ -123,11 +129,39 @@ export class EvaluationOrchestrator {
   }
 
   /**
+   * 계획한 구조와 실행 시작 뒤 만든 구조를 대조한다. 계획에 구조 칸이 없거나 포트가 비었거나
+   * 레포에 맞는 추출기가 없으면 undefined다. 앱은 이 결과를 submitStructuralResult에 넘긴다
+   */
+  async judgePlannedStructure(
+    sessionId: string,
+    cwd?: string,
+  ): Promise<StructureVerdict | undefined> {
+    const session = this.sessionManager.get(sessionId);
+    const planned = session.executionPlan?.plannedStructure;
+    const port = this.codeGraph?.structureSummary?.bind(this.codeGraph);
+    const base = session.workingTreeBaseline?.head;
+    if (!planned || !port || !base) return undefined;
+    const projectRoot = resolveProjectRoot(session, cwd);
+    if (!projectRoot.ok) return undefined;
+    try {
+      const summary = await port(projectRoot.value, { base });
+      return summary ? judgeStructure(planned, summary) : undefined;
+    } catch (e) {
+      log(
+        `[evaluate] structure comparison failed, skipping planned structure check: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      return undefined;
+    }
+  }
+
+  /**
    * Call 2: Submit structural results → returns contextual context or short-circuits.
+   * structureVerdict를 주면 구조 검사 한 줄로 붙인다. 불합격이면 구조 단계가 실패로 끊긴다
    */
   submitStructuralResult(
     sessionId: string,
     structuralResult: StructuralResult,
+    opts: { structureVerdict?: StructureVerdict } = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
@@ -160,10 +194,13 @@ export class EvaluationOrchestrator {
         );
       }
 
+      const verdict = opts.structureVerdict;
+      const commands = verdict
+        ? [...structuralResult.commands, structureVerdictCommand(verdict)]
+        : structuralResult.commands;
       // 호스트가 보고한 allPassed보다 종료 코드를 우선한다
-      const allPassed =
-        structuralResult.allPassed && structuralResult.commands.every((c) => c.exitCode === 0);
-      const verifiedResult: StructuralResult = { ...structuralResult, allPassed };
+      const allPassed = structuralResult.allPassed && commands.every((c) => c.exitCode === 0);
+      const verifiedResult: StructuralResult = { commands, allPassed };
 
       this.sessionManager.completeStructuralStage(sessionId, verifiedResult);
 
@@ -173,9 +210,13 @@ export class EvaluationOrchestrator {
           .map((c) => `${c.name} (exit ${c.exitCode})`)
           .join(', ');
 
+        const mismatches =
+          verdict && !verdict.passed
+            ? `. Planned structure mismatches: ${verdict.mismatches.map(formatStructureMismatch).join('; ')}`
+            : '';
         this.sessionManager.shortCircuitEvaluation(
           sessionId,
-          `Structural checks failed: ${failedCommands}`,
+          `Structural checks failed: ${failedCommands}${mismatches}`,
         );
 
         return ok({

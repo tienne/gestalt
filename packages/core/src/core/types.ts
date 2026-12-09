@@ -274,9 +274,23 @@ export interface ProximityResult {
   taskGroups: TaskGroup[];
 }
 
+/**
+ * 계획이 만들겠다고 적은 구조. Evaluate가 구조 추출 비교 결과와 대조한다.
+ * 칸을 비우면 그 칸은 대조하지 않는다. 빈 배열은 "하나도 안 만든다"는 뜻이다
+ */
+export interface PlannedStructure {
+  /** 새로 만들 모듈(워크스페이스 패키지 같은 의존 단위) 이름 */
+  modules?: string[];
+  /** 새로 만들거나 이름을 바꿔 내놓을 공개 API 이름 */
+  publicApi?: string[];
+  /** 새로 생길 의존. from이 to에 기댄다 */
+  dependencies?: { from: string; to: string }[];
+}
+
 export interface ContinuityResult {
   principle: 'continuity';
   dagValidation: DAGValidation;
+  plannedStructure?: PlannedStructure;
 }
 
 export type PlanningStepResult =
@@ -293,6 +307,8 @@ export interface ExecutionPlan {
   taskGroups: TaskGroup[];
   dagValidation: DAGValidation;
   parallelGroups: string[][];
+  /** continuity 단계가 적은 계획 구조. 없으면 Evaluate가 구조 대조를 건너뛴다 */
+  plannedStructure?: PlannedStructure;
   createdAt: string;
 }
 
