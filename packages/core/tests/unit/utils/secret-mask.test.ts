@@ -60,6 +60,9 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
     [`curl --user admin:${PW} https://x`, PW],
     [`curl -uadmin:${PW} https://x`, PW],
     [`curl --user=admin:${PW} https://x`, PW],
+    [`curl -sSu admin:${PW} https://x`, PW],
+    [`curl -Lu admin:${PW} https://x`, PW],
+    [`curl https://x \\\n  -u admin:${PW}`, PW],
     [`mysql -h db -u root -p${PW} app`, PW],
     [`mysqldump -p${PW} app`, PW],
   ])('가린다: %s', (text, secret) => masks(text, secret));
@@ -74,6 +77,7 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
     'grep -p pattern file',
     'curl --user-agent foo:bar https://x',
     'curl --user-agent=foo:bar https://x',
+    'curl -o out:file https://x',
   ])('안 가린다: %s', keeps);
 });
 

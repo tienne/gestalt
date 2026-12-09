@@ -300,9 +300,10 @@ const BARE_RANDOM = /(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{32,8192}={0,2}(?![A-Za
 const AUTH_HEADER =
   /(Authorization["']?\s{0,10}[:=]\s{0,10}["']?(?:Basic|Bearer)\s{1,10})([A-Za-z0-9+/=_.-]{8,4096})/gi;
 // 명령 이름을 같이 걸어야 `docker run -u 1000:1000`, `grep -p` 같은 줄을 안 가린다.
-// -u는 `-uadmin:pw`처럼 붙여 쓸 수 있다. --user는 공백이나 =를 요구해야 --user-agent를 안 건드린다
+// -u는 `-uadmin:pw`처럼 붙여 쓰거나 `-sSu`처럼 짧은 옵션과 묶을 수 있다. --user는 공백이나 =를 요구해야
+// --user-agent를 안 건드린다. `\`로 이은 다음 줄의 -u도 같은 명령이라 줄 이음은 넘어간다
 const CURL_USER =
-  /(\bcurl\b[^\n]{0,500}?\s(?:-u\s{0,10}|--user(?:\s{1,10}|=))["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
+  /(\bcurl\b(?:\\\n|[^\n]){0,500}?\s(?:-[A-Za-z]{0,10}u\s{0,10}|--user(?:\s{1,10}|=))["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
 const MYSQL_PASSWORD = /(\bmysql(?:dump|admin)?\b[^\n]{0,500}?\s-p)([^\s"']{1,256})/g;
 // `DB_PASSWORD = os.environ["X"] or "…"`, `process.env.DB_PASSWORD || "…"`의 폴백 리터럴. 이름은 같은 줄 앞쪽에서 찾는다
 const FALLBACK_LITERAL = /((?:\bor\b|\|\||\?\?)\s{0,10})(["'])([^"'\s]{6,256})\2/g;
