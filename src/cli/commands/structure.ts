@@ -3,11 +3,13 @@ import {
   formatCompare,
   formatDeterminism,
   formatReport,
+  formatRulesCheck,
   formatSnapshot,
   listStructureExtractors,
   structureDeterminism,
   structureDiff,
   structureExtract,
+  structureRules,
   structureSnapshot,
   type SnapshotMode,
 } from '#code-graph/structure/index.js';
@@ -99,6 +101,21 @@ export async function structureSnapshotCommand(
   const result = await structureSnapshot(repoRoot, mode, { ...rest, dir: opts.dir });
   const exitCode = result.ok ? 0 : 1;
   return { output: opts.json ? json(result) : formatSnapshot(mode, result), exitCode };
+}
+
+export async function structureRulesCommand(
+  opts: StructureCliOptions & { ref?: string; base?: string; rules?: string },
+): Promise<StructureCliResult> {
+  const { repoRoot, ...rest } = common(opts);
+  const result = await structureRules(repoRoot, {
+    ...rest,
+    ref: opts.ref,
+    base: opts.base,
+    rulesPath: opts.rules,
+  });
+  const failed = result.violations.length > 0 || result.errors.length > 0;
+  const exitCode = failed ? 1 : 0;
+  return { output: opts.json ? json(result) : formatRulesCheck(result), exitCode };
 }
 
 /** commander action에서 결과를 찍고 종료 코드를 건다 */

@@ -12,8 +12,14 @@ import {
   type CompareResult,
   type ExtractionResult,
 } from './runner.js';
-import { summarizeStructureChanges } from './summarize.js';
+import {
+  checkStructureRulesAt,
+  summarizeStructureChanges,
+  type CheckRulesResult,
+} from './summarize.js';
 import type { StructureChangeSummary } from '#core/core/structure-summary.js';
+import { DEFAULT_RULES_PATH } from './rules-file.js';
+import { formatViolation } from './structure-rules.js';
 import {
   adoptSnapshots,
   checkSnapshots,
@@ -117,6 +123,32 @@ export function structureSummary(
     extractors: select(opts).extractors,
     cache: cacheFor(repoRoot, opts),
   });
+}
+
+/** 규칙 검사 명령. base를 주면 그 시점에 이미 있던 위반은 뺀다 */
+export function structureRules(
+  repoRoot: string,
+  opts: StructureCommandOptions & { ref?: string; base?: string; rulesPath?: string },
+): Promise<CheckRulesResult> {
+  return checkStructureRulesAt(repoRoot, {
+    ref: opts.ref,
+    base: opts.base,
+    rulesPath: opts.rulesPath,
+    extractors: select(opts).extractors,
+    cache: cacheFor(repoRoot, opts),
+  });
+}
+
+/** 규칙 검사 결과. 위반마다 금지된 의존이 지나간 경로를 한 줄로 적는다 */
+export function formatRulesCheck(result: CheckRulesResult): string {
+  if (!result.source) return `규칙 파일이 없다 (${DEFAULT_RULES_PATH})`;
+  const scope = result.base
+    ? `${result.base} → ${result.point}에서 새로 생긴`
+    : `${result.point}의`;
+  const head = `${result.source}: 의존 금지 규칙 ${result.ruleCount}개, ${scope} 위반 ${result.violations.length}개`;
+  const lines = [head, ...result.violations.map((v) => `- ${formatViolation(v)}`)];
+  for (const e of result.errors) lines.push(`오류 ${e.id}: ${e.message}`);
+  return lines.join('\n');
 }
 
 export function structureDeterminism(

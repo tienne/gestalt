@@ -10,8 +10,12 @@ import {
   StructureRuleError,
   type ForbiddenRuleSpec,
 } from './rules-file.js';
-import { compareAt, type CompareResult, type StructureCache } from './runner.js';
-import { checkStructureRules, newViolations } from './structure-rules.js';
+import { compareAt, extractAt, type CompareResult, type StructureCache } from './runner.js';
+import {
+  checkStructureRules,
+  newViolations,
+  type StructureRuleViolation,
+} from './structure-rules.js';
 
 export interface SummarizeStructureOptions {
   base: string;
@@ -104,6 +108,61 @@ export async function summarizeStructureChanges(
   });
   summary.errors.push(...rules.errors, ...errors);
   return summary;
+}
+
+export interface CheckRulesOptions {
+  /** 검사할 커밋이나 브랜치. 비우면 작업 트리를 검사하고 규칙 파일도 같은 자리에서 읽는다 */
+  ref?: string;
+  /** 주면 이 시점에 이미 있던 위반을 빼고 새 위반만 낸다 */
+  base?: string;
+  extractors: readonly Extractor[];
+  cache?: StructureCache;
+  rulesPath?: string;
+}
+
+export interface CheckRulesResult {
+  /** 규칙 파일 경로. 파일이 없으면 undefined다 */
+  source?: string;
+  /** 검사한 의존 금지 규칙 수 */
+  ruleCount: number;
+  point: string;
+  base?: string;
+  violations: StructureRuleViolation[];
+  errors: ExtractorError[];
+}
+
+/**
+ * 한 시점의 구조에 의존 금지 규칙을 건다. 규칙 파일이 깨졌으면 StructureRuleError를 그대로 던진다.
+ * 규칙 검사 명령은 요약과 달리 규칙이 본론이라 규칙 없이 넘어갈 수 없다
+ */
+export async function checkStructureRulesAt(
+  repoRoot: string,
+  opts: CheckRulesOptions,
+): Promise<CheckRulesResult> {
+  const file = loadRulesFile(
+    openRepoSource(repoRoot, opts.ref),
+    opts.rulesPath ?? DEFAULT_RULES_PATH,
+  );
+  const forbidden = file?.forbidden ?? [];
+  const run = { extractors: opts.extractors, cache: opts.cache };
+  const head = await extractAt(repoRoot, { ...run, ref: opts.ref });
+  const result: CheckRulesResult = {
+    ...(file ? { source: file.source } : {}),
+    ruleCount: forbidden.length,
+    point: head.report.point,
+    violations: [],
+    errors: [...head.report.errors],
+  };
+  if (forbidden.length === 0) return result;
+  const headViolations = checkStructureRules(head.documents, forbidden);
+  if (opts.base === undefined) return { ...result, violations: headViolations };
+  const base = await extractAt(repoRoot, { ...run, ref: opts.base });
+  return {
+    ...result,
+    base: base.report.point,
+    violations: newViolations(checkStructureRules(base.documents, forbidden), headViolations),
+    errors: [...result.errors, ...base.report.errors],
+  };
 }
 
 const DEFAULT_BRANCH_CANDIDATES = ['origin/main', 'origin/master', 'main', 'master'];
