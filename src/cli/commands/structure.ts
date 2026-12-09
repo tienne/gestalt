@@ -1,12 +1,23 @@
-import { resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import {
   formatCompare,
   formatDeterminism,
   formatReport,
   formatSnapshot,
+  BookmarkError,
+  DEFAULT_SWEEP_LIMIT,
   listStructureExtractors,
   promptingTrust,
+  repoBookmarkStore,
+  saveSweepBookmarks,
+  structureSweep,
+  sweepBookmarks,
+  type Renderer,
+  type RendererTrustOptions,
+  type StructureBookmark,
+  type SweepResult,
   readStructureConfig,
   structureDeterminism,
   structureDiff,
@@ -17,6 +28,13 @@ import {
   type TrustPolicy,
   type TrustPrompt,
 } from '#code-graph/structure/index.js';
+import {
+  buildProjection,
+  openProjection,
+  writeProjectionPng,
+  type ProjectionDeps,
+  type ProjectionRequest,
+} from '../../mcp/tools/blick-projection.js';
 
 export interface StructureCliOptions {
   repoRoot?: string;
@@ -32,6 +50,8 @@ export interface StructureCliOptions {
 export interface TrustTerminal {
   interactive: boolean;
   prompt: TrustPrompt;
+  /** 사용자 렌더러를 믿을지 묻는 자리. 비우면 터미널에서 묻는다 */
+  rendererPrompt?: (renderer: Renderer) => Promise<boolean>;
 }
 
 /**
@@ -56,7 +76,23 @@ const askOnTty: TrustPrompt = async (ex, subject) => {
   }
 };
 
-const systemTerminal = (): TrustTerminal => ({ interactive: isInteractive(), prompt: askOnTty });
+const askRendererOnTty = async (renderer: Renderer): Promise<boolean> => {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    const answer = await rl.question(
+      `사용자 렌더러 ${renderer.id}(${renderer.path ?? renderer.description})가 기본 브랜치와 다릅니다. 이 레포에서 믿고 기억할까요? [y/N] `,
+    );
+    return /^y(es)?$/i.test(answer.trim());
+  } finally {
+    rl.close();
+  }
+};
+
+const systemTerminal = (): TrustTerminal => ({
+  interactive: isInteractive(),
+  prompt: askOnTty,
+  rendererPrompt: askRendererOnTty,
+});
 
 function trustSettings(
   repoRoot: string,
@@ -158,6 +194,252 @@ export async function structureSnapshotCommand(
   const result = await structureSnapshot(repoRoot, mode, { ...rest, dir: opts.dir });
   const exitCode = result.ok ? 0 : 1;
   return { output: opts.json ? json(result) : formatSnapshot(mode, result), exitCode };
+}
+
+function positiveInt(flag: string, value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`${flag}는 1 이상의 정수여야 해요: ${value}`);
+  return n;
+}
+
+function short(sha: string): string {
+  return sha.slice(0, 7);
+}
+
+function formatSweep(result: SweepResult): string {
+  const seen = result.total - result.omitted;
+  const lines = [`${result.base}..${result.head} 커밋 ${result.total}개 중 ${seen}개를 봤어요.`];
+  if (result.omitted > 0) lines.push(`오래된 커밋 ${result.omitted}개는 --limit에 걸려 안 봤어요.`);
+  if (result.rootCommits.length > 0) {
+    lines.push(`부모가 없어 비교 못 한 커밋: ${result.rootCommits.map(short).join(', ')}`);
+  }
+  const changed = result.commits.filter((c) => c.changes > 0);
+  if (changed.length === 0) lines.push('구조가 바뀐 커밋이 없어요.');
+  changed.forEach((c, i) => {
+    const by = Object.entries(c.byExtractor)
+      .map(([id, n]) => `${id} ${n}`)
+      .join(', ');
+    const errors = c.errors.length > 0 ? `  오류: ${c.errors.join(', ')}` : '';
+    lines.push(`${i + 1}. ${short(c.sha)}  변경 ${c.changes}  ${c.subject}\n   ${by}${errors}`);
+  });
+  return lines.join('\n');
+}
+
+/** `structure sweep` — 커밋 범위를 구조 변경 수로 세운다. --bookmark-top이면 상위 커밋을 북마크로 저장한다 */
+export async function structureSweepCommand(
+  base: string,
+  head: string | undefined,
+  opts: StructureCliOptions & { limit?: string; bookmarkTop?: string; bookmarkPrefix?: string },
+  terminal?: TrustTerminal,
+): Promise<StructureCliResult> {
+  const { repoRoot, ...rest } = common(opts, terminal);
+  const limit = positiveInt('--limit', opts.limit) ?? DEFAULT_SWEEP_LIMIT;
+  const top = positiveInt('--bookmark-top', opts.bookmarkTop);
+  const result = await structureSweep(repoRoot, { ...rest, base, head, limit });
+  const bookmarks = top
+    ? saveSweepBookmarks(
+        repoBookmarkStore(repoRoot),
+        sweepBookmarks(result, top, opts.bookmarkPrefix),
+      )
+    : undefined;
+  const exitCode = result.commits.some((c) => c.errors.length > 0) ? 1 : 0;
+  if (opts.json) return { output: json(bookmarks ? { ...result, bookmarks } : result), exitCode };
+  const lines = [formatSweep(result)];
+  if (bookmarks) {
+    for (const b of bookmarks.saved) {
+      lines.push(
+        `북마크 저장: ${b.name}  ${b.extractor}  ${short(b.base)}..${short(b.head ?? '')}`,
+      );
+    }
+    if (bookmarks.existing.length > 0) {
+      lines.push(`이미 있어서 건너뛴 북마크: ${bookmarks.existing.join(', ')}`);
+    }
+  }
+  return { output: lines.join('\n'), exitCode };
+}
+
+export interface BookmarkCliOptions {
+  repoRoot?: string;
+  json?: boolean;
+  base?: string;
+  head?: string;
+  extractor?: string;
+  renderer?: string;
+  note?: string;
+  force?: boolean;
+}
+
+function formatBookmark(b: StructureBookmark): string {
+  const range = `${b.base}..${b.head ?? '작업 트리'}`;
+  const renderer = b.renderer ? `  renderer ${b.renderer}` : '';
+  const note = b.note ? `\n  ${b.note}` : '';
+  return `${b.name}  ${b.extractor}  ${range}${renderer}${note}`;
+}
+
+function bookmarkCommand(run: () => StructureCliResult): StructureCliResult {
+  try {
+    return run();
+  } catch (e) {
+    if (e instanceof BookmarkError) return { output: `structure: ${e.message}`, exitCode: 1 };
+    throw e;
+  }
+}
+
+/** `structure bookmark save <name>` */
+export function structureBookmarkSaveCommand(
+  name: string,
+  opts: BookmarkCliOptions,
+): StructureCliResult {
+  return bookmarkCommand(() => {
+    if (!opts.base || !opts.extractor) {
+      return { output: 'structure: --base와 --extractor가 필요해요', exitCode: 1 };
+    }
+    const store = repoBookmarkStore(resolve(opts.repoRoot ?? process.cwd()));
+    const saved = store.save(
+      {
+        name,
+        base: opts.base,
+        extractor: opts.extractor,
+        ...(opts.head ? { head: opts.head } : {}),
+        ...(opts.renderer ? { renderer: opts.renderer } : {}),
+        ...(opts.note ? { note: opts.note } : {}),
+      },
+      { force: opts.force === true },
+    );
+    return {
+      output: opts.json ? json(saved) : `저장했어요: ${formatBookmark(saved)}`,
+      exitCode: 0,
+    };
+  });
+}
+
+/** `structure bookmark list` */
+export function structureBookmarkListCommand(opts: BookmarkCliOptions = {}): StructureCliResult {
+  return bookmarkCommand(() => {
+    const list = repoBookmarkStore(resolve(opts.repoRoot ?? process.cwd())).list();
+    if (opts.json) return { output: json(list), exitCode: 0 };
+    if (list.length === 0) return { output: '저장한 북마크가 없어요.', exitCode: 0 };
+    return { output: list.map(formatBookmark).join('\n'), exitCode: 0 };
+  });
+}
+
+/** `structure bookmark remove <name>`. 없는 이름이면 종료 코드 1 */
+export function structureBookmarkRemoveCommand(
+  name: string,
+  opts: BookmarkCliOptions = {},
+): StructureCliResult {
+  return bookmarkCommand(() => {
+    const removed = repoBookmarkStore(resolve(opts.repoRoot ?? process.cwd())).remove(name);
+    if (opts.json) return { output: json({ removed, name }), exitCode: removed ? 0 : 1 };
+    return removed
+      ? { output: `지웠어요: ${name}`, exitCode: 0 }
+      : { output: `structure: 북마크 ${name}가 없어요`, exitCode: 1 };
+  });
+}
+
+export interface RenderCliOptions extends StructureCliOptions {
+  base?: string;
+  head?: string;
+  renderer?: string;
+  title?: string;
+  /** PNG를 쓸 경로. 비우면 .gestalt/structure/renders 아래 */
+  out?: string;
+}
+
+function rendererTrust(
+  opts: StructureCliOptions,
+  terminal: TrustTerminal = systemTerminal(),
+): RendererTrustOptions {
+  if (opts.trust) return { trustAll: true };
+  if (terminal.interactive && !opts.json && terminal.rendererPrompt) {
+    return { prompt: terminal.rendererPrompt };
+  }
+  return {};
+}
+
+function projectionDeps(
+  opts: StructureCliOptions,
+  terminal: TrustTerminal | undefined,
+  extra: Pick<ProjectionDeps, 'store' | 'viewerUrl'> = {},
+): ProjectionDeps {
+  const { repoRoot: _repoRoot, extractors: _extractors, ...structure } = common(opts, terminal);
+  return { structure, rendererTrust: rendererTrust(opts, terminal), ...extra };
+}
+
+/** `structure render <extractor>` — 구조 그림 PNG를 쓴다. 화면에 여는 일은 structureOpenCommand가 한다 */
+export async function structureRenderCommand(
+  extractor: string,
+  opts: RenderCliOptions,
+  terminal?: TrustTerminal,
+): Promise<StructureCliResult> {
+  const repoRoot = resolve(opts.repoRoot ?? process.cwd());
+  const built = await buildProjection(
+    {
+      repoRoot,
+      extractor,
+      ...(opts.base ? { base: opts.base } : {}),
+      ...(opts.head ? { head: opts.head } : {}),
+      ...(opts.renderer ? { renderer: opts.renderer } : {}),
+      ...(opts.title ? { title: opts.title } : {}),
+    },
+    projectionDeps(opts, terminal),
+  );
+  if (!built.ok) {
+    return { output: opts.json ? json(built) : `structure: ${built.message}`, exitCode: 1 };
+  }
+  let pngPath: string;
+  if (opts.out) {
+    pngPath = resolve(opts.out);
+    mkdirSync(dirname(pngPath), { recursive: true });
+    writeFileSync(pngPath, built.png);
+  } else {
+    pngPath = writeProjectionPng(built);
+  }
+  const changes =
+    built.model.items.filter((i) => i.change).length +
+    built.model.relations.filter((r) => r.change).length;
+  const summary = {
+    pngPath,
+    extractor: built.extractor,
+    renderer: built.renderer,
+    items: built.model.items.length,
+    drawnItems: built.drawnItems.length,
+    changes,
+    ...(built.unchanged ? { unchanged: true } : {}),
+  };
+  if (opts.json) return { output: json(summary), exitCode: 0 };
+  const lines = [
+    `PNG: ${pngPath}`,
+    `항목 ${summary.items}개 중 ${summary.drawnItems}개를 그렸고 변경은 ${changes}개예요.`,
+  ];
+  if (built.unchanged)
+    lines.push('비교 범위에서 이 추출기의 sources가 안 바뀌어 head 시점 구조만 그렸어요.');
+  return { output: lines.join('\n'), exitCode: 0 };
+}
+
+/**
+ * 그림을 Blick 화면에 연다. `structure render --open`과 `structure bookmark open`이 쓴다.
+ * 화면 서버는 부르는 쪽이 띄워 viewerUrl로 넘긴다
+ */
+export async function structureOpenCommand(
+  req: ProjectionRequest,
+  opts: StructureCliOptions,
+  extra: Pick<ProjectionDeps, 'store' | 'viewerUrl'>,
+  terminal?: TrustTerminal,
+): Promise<StructureCliResult> {
+  const opened = await openProjection(req, projectionDeps(opts, terminal, extra));
+  if (!opened.ok) {
+    return { output: opts.json ? json(opened) : `structure: ${opened.message}`, exitCode: 1 };
+  }
+  if (opts.json) return { output: json(opened), exitCode: 0 };
+  const lines = [
+    `Blick: ${opened.url}`,
+    `PNG: ${opened.pngPath}`,
+    `항목 ${opened.items}개 중 ${opened.drawnItems}개를 그렸고 변경은 ${opened.changes}개예요. 화면에서 고른 항목은 에이전트가 current_view로 읽어요.`,
+  ];
+  if (opened.note) lines.push(opened.note);
+  return { output: lines.join('\n'), exitCode: 0 };
 }
 
 /** commander action에서 결과를 찍고 종료 코드를 건다 */

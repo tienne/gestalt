@@ -10,11 +10,19 @@ import { initCommand } from './commands/init.js';
 import { graphVisualizeCommand } from './commands/graph-visualize.js';
 import {
   printStructure,
+  structureBookmarkListCommand,
+  structureBookmarkRemoveCommand,
+  structureBookmarkSaveCommand,
   structureDeterminismCommand,
   structureDiffCommand,
   structureExtractCommand,
   structureListCommand,
+  structureOpenCommand,
+  structureRenderCommand,
   structureSnapshotCommand,
+  structureSweepCommand,
+  type BookmarkCliOptions,
+  type RenderCliOptions,
   type StructureCliOptions,
 } from './commands/structure.js';
 import { updateCommand } from './commands/update.js';
@@ -127,7 +135,7 @@ import {
   lensNotesCommand,
   lensPanelsCommand,
 } from './commands/lens.js';
-import { blickCommand } from './commands/blick.js';
+import { blickCommand, holdBlickServer } from './commands/blick.js';
 import { dropLegacyPort, legacyPortOption } from './commands/legacy-flags.js';
 import { getVersion } from '#core/core/version.js';
 import {
@@ -386,6 +394,116 @@ export function createCli(): Command {
       printStructure(structureSnapshotCommand(mode, o)),
     );
   }
+
+  structureOptions(
+    structure
+      .command('sweep <base> [head]')
+      .description(
+        'base..head 커밋을 하나씩 첫 부모와 비교해 구조를 많이 바꾼 커밋부터 세운다. head를 비우면 HEAD',
+      )
+      .option('--limit <n>', '최근 커밋부터 이만큼만 본다 (기본 200)')
+      .option(
+        '--bookmark-top <n>',
+        '상위 n개 커밋을 북마크로 저장한다. 같은 이름이 있으면 건너뛴다',
+      )
+      .option('--bookmark-prefix <name>', '북마크 이름 앞부분 (기본 sweep)')
+      .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
+  ).action(
+    (
+      base: string,
+      head: string | undefined,
+      o: StructureCliOptions & { limit?: string; bookmarkTop?: string; bookmarkPrefix?: string },
+    ) => printStructure(structureSweepCommand(base, head, o)),
+  );
+
+  const openInBlick = (run: (url: string) => ReturnType<typeof structureOpenCommand>) =>
+    holdBlickServer(async (url) => {
+      const { output, exitCode } = await run(url);
+      console.log(output);
+      if (exitCode !== 0) process.exitCode = exitCode;
+      return exitCode === 0;
+    });
+
+  structureOptions(
+    structure
+      .command('render <extractor>')
+      .description(
+        '추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. --base를 주면 바뀐 항목을 표시한다. --open이면 Blick 화면에 연다',
+      )
+      .option('--base <ref>', '비교할 기준 ref')
+      .option('--head <ref>', '그릴 시점 ref (기본은 작업 트리)')
+      .option('--renderer <id>', '렌더러 ID (기본 structure-columns)')
+      .option('--title <text>', '그림 제목')
+      .option('--out <path>', 'PNG 경로 (기본 .gestalt/structure/renders 아래)')
+      .option('--open', 'Blick 화면에 열고 Ctrl+C까지 띄워 둔다')
+      .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
+  ).action((extractor: string, o: RenderCliOptions & { open?: boolean }) => {
+    if (!o.open) return printStructure(structureRenderCommand(extractor, o));
+    return openInBlick((url) =>
+      structureOpenCommand(
+        {
+          repoRoot: o.repoRoot ?? process.cwd(),
+          extractor,
+          ...(o.base ? { base: o.base } : {}),
+          ...(o.head ? { head: o.head } : {}),
+          ...(o.renderer ? { renderer: o.renderer } : {}),
+          ...(o.title ? { title: o.title } : {}),
+        },
+        o,
+        { viewerUrl: () => Promise.resolve(url) },
+      ),
+    );
+  });
+
+  const bookmark = structure
+    .command('bookmark')
+    .description('비교 지점(base, head, 추출기)을 이름으로 저장하고 다시 연다');
+  const bookmarkOptions = (cmd: Command) =>
+    cmd
+      .option('--repo-root <path>', '레포 루트 (기본은 cwd)')
+      .option('--json', '에이전트가 파싱할 JSON으로');
+  bookmarkOptions(
+    bookmark
+      .command('save <name>')
+      .description('비교 지점을 저장한다')
+      .requiredOption('--base <ref>', '비교할 기준 ref')
+      .requiredOption('--extractor <id>', '그릴 추출기 ID')
+      .option('--head <ref>', '비교할 시점 ref (비우면 작업 트리)')
+      .option('--renderer <id>', '렌더러 ID')
+      .option('--note <text>', '메모')
+      .option('--force', '같은 이름이 있으면 덮어쓴다'),
+  ).action((name: string, o: BookmarkCliOptions) =>
+    printStructure(structureBookmarkSaveCommand(name, o)),
+  );
+  bookmarkOptions(bookmark.command('list').description('저장한 북마크 목록')).action(
+    (o: BookmarkCliOptions) => printStructure(structureBookmarkListCommand(o)),
+  );
+  bookmarkOptions(bookmark.command('remove <name>').description('북마크를 지운다')).action(
+    (name: string, o: BookmarkCliOptions) =>
+      printStructure(structureBookmarkRemoveCommand(name, o)),
+  );
+  bookmarkOptions(
+    bookmark
+      .command('open <name>')
+      .description('북마크의 비교 지점을 그려 Blick 화면에 열고 Ctrl+C까지 띄워 둔다')
+      .option('--renderer <id>', '북마크의 렌더러 대신 쓸 렌더러 ID')
+      .option(
+        '--trust',
+        '툴체인을 돌리는 추출기와 사용자 렌더러를 이번 실행에서 믿는다 (기억하지 않는다)',
+      ),
+  ).action((name: string, o: StructureCliOptions & { renderer?: string }) =>
+    openInBlick((url) =>
+      structureOpenCommand(
+        {
+          repoRoot: o.repoRoot ?? process.cwd(),
+          bookmark: name,
+          ...(o.renderer ? { renderer: o.renderer } : {}),
+        },
+        o,
+        { viewerUrl: () => Promise.resolve(url) },
+      ),
+    ),
+  );
 
   const pr = program
     .command('pr')

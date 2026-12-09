@@ -704,10 +704,18 @@ export const STRUCTURE_ACTIONS = [
   'structure_snapshot_adopt',
   'structure_snapshot_check',
   'structure_update_snapshots',
+  'structure_sweep',
+  'structure_bookmark_save',
+  'structure_bookmark_list',
+  'structure_bookmark_remove',
 ] as const;
 
+/** structure_sweep이 한 번에 보는 커밋 수 상한 */
+export const STRUCTURE_SWEEP_MAX_COMMITS = 2_000;
+const STRUCTURE_SWEEP_MAX_BOOKMARKS = 20;
+
 export const STRUCTURE_ACTIONS_HELP =
-  'structure_extract: extract repo structure (workspace deps, public TS API, CI jobs, MCP tools, plugin assets) with per-extractor timings, structure_diff: compare structure between base and head, structure_determinism: run extractors twice and compare bytes, structure_snapshot_adopt: write current structure as snapshots, structure_snapshot_check: fail when structure differs from snapshots, structure_update_snapshots: rewrite changed snapshots';
+  'structure_extract: extract repo structure (workspace deps, public TS API, CI jobs, MCP tools, plugin assets) with per-extractor timings, structure_diff: compare structure between base and head, structure_determinism: run extractors twice and compare bytes, structure_snapshot_adopt: write current structure as snapshots, structure_snapshot_check: fail when structure differs from snapshots, structure_update_snapshots: rewrite changed snapshots, structure_sweep: rank commits in base..head by structure change count (bookmarkTop saves the top commits as bookmarks), structure_bookmark_save: save a comparison point (name, base, head, extractor) to reopen later with ges_blick open_projection, structure_bookmark_list, structure_bookmark_remove';
 
 export const codeGraphInputSchema = guardObject(
   z.object({
@@ -818,6 +826,44 @@ export const codeGraphInputSchema = guardObject(
       .describe(
         'structure_snapshot_*: snapshot directory relative to repoRoot (default: .gestalt-structure/snapshots)',
       ),
+    commitLimit: z
+      .number()
+      .int()
+      .min(1)
+      .max(STRUCTURE_SWEEP_MAX_COMMITS)
+      .optional()
+      .describe(
+        'structure_sweep: look at only this many recent commits in the range (default: 200)',
+      ),
+    bookmarkTop: z
+      .number()
+      .int()
+      .min(1)
+      .max(STRUCTURE_SWEEP_MAX_BOOKMARKS)
+      .optional()
+      .describe(
+        'structure_sweep: save the top N commits as bookmarks named sweep-<sha7> (existing names are kept)',
+      ),
+    name: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('structure_bookmark_save, structure_bookmark_remove: bookmark name'),
+    extractor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('structure_bookmark_save: the one extractor the bookmark draws'),
+    renderer: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('structure_bookmark_save: renderer ID (default: built-in)'),
+    note: z.string().optional().describe('structure_bookmark_save: free note'),
+    force: z
+      .boolean()
+      .optional()
+      .describe('structure_bookmark_save: overwrite a bookmark with the same name'),
   }),
 );
 

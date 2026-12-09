@@ -93,3 +93,30 @@ export function sharedBlickServer(): Promise<ViewerServer> {
   });
   return shared;
 }
+
+/**
+ * 뷰어를 띄우고 그 주소로 run을 돌린다. run이 false를 내면 바로 내리고 true면 Ctrl+C까지 띄워 둔다.
+ * `structure render --open`과 `structure bookmark open`이 그림을 열고 화면을 지키는 데 쓴다
+ */
+export async function holdBlickServer(run: (url: string) => Promise<boolean>): Promise<void> {
+  let server: ViewerServer;
+  try {
+    server = await startViewerServer(blickSources({}, {}));
+  } catch (e) {
+    console.error(`blick 서버를 못 띄웠어요: ${e instanceof Error ? e.message : String(e)}`);
+    process.exitCode = 1;
+    return;
+  }
+  let keep = false;
+  try {
+    keep = await run(server.url);
+  } finally {
+    if (!keep) await server.close();
+  }
+  if (!keep) return;
+  console.log('Blick 화면을 띄워 뒀어요. Ctrl+C로 멈춰요.');
+  process.once('SIGINT', () => {
+    void server.close().finally(() => process.exit(0));
+  });
+  await new Promise<void>(() => {});
+}
