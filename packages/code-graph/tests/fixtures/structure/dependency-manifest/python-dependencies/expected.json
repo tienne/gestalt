@@ -1,0 +1,139 @@
+{
+  "extractor": "python-dependencies",
+  "items": [
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "0.111.0"
+      },
+      "id": "dep-package:fastapi",
+      "kind": "dep-package",
+      "name": "fastapi"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "0.20.0"
+      },
+      "id": "dep-package:prometheus-client",
+      "kind": "dep-package",
+      "name": "prometheus-client"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "2.7.4"
+      },
+      "id": "dep-package:pydantic",
+      "kind": "dep-package",
+      "name": "pydantic"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "8.2.2"
+      },
+      "id": "dep-package:pytest",
+      "kind": "dep-package",
+      "name": "pytest"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "2.0.31"
+      },
+      "id": "dep-package:sqlalchemy",
+      "kind": "dep-package",
+      "name": "sqlalchemy"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "0.37.2"
+      },
+      "id": "dep-package:starlette",
+      "kind": "dep-package",
+      "name": "starlette"
+    },
+    {
+      "attributes": {},
+      "id": "dep-project:acme-service",
+      "kind": "dep-project",
+      "name": "acme-service",
+      "path": "pyproject.toml"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:fastapi",
+      "id": "depends-on(dep-package:fastapi -> dep-package:pydantic)",
+      "kind": "depends-on",
+      "to": "dep-package:pydantic"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:fastapi",
+      "id": "depends-on(dep-package:fastapi -> dep-package:starlette)",
+      "kind": "depends-on",
+      "to": "dep-package:starlette"
+    },
+    {
+      "attributes": {
+        "range": ">=0.110",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme-service",
+      "id": "depends-on(dep-project:acme-service -> dep-package:fastapi)",
+      "kind": "depends-on",
+      "to": "dep-package:fastapi"
+    },
+    {
+      "attributes": {
+        "range": ">=0.20",
+        "scopes": [
+          "optional:metrics"
+        ]
+      },
+      "from": "dep-project:acme-service",
+      "id": "depends-on(dep-project:acme-service -> dep-package:prometheus-client)",
+      "kind": "depends-on",
+      "to": "dep-package:prometheus-client"
+    },
+    {
+      "attributes": {
+        "range": ">=8",
+        "scopes": [
+          "dev"
+        ]
+      },
+      "from": "dep-project:acme-service",
+      "id": "depends-on(dep-project:acme-service -> dep-package:pytest)",
+      "kind": "depends-on",
+      "to": "dep-package:pytest"
+    },
+    {
+      "attributes": {
+        "range": "~=2.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme-service",
+      "id": "depends-on(dep-project:acme-service -> dep-package:sqlalchemy)",
+      "kind": "depends-on",
+      "to": "dep-package:sqlalchemy"
+    }
+  ],
+  "schemaVersion": 1
+}

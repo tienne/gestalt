@@ -6,6 +6,7 @@ import {
   structureListCommand,
   structureSnapshotCommand,
 } from '../../../src/cli/commands/structure.js';
+import { builtinExtractors } from '#code-graph/structure/extractors/index.js';
 import { handleCodeGraphPassthrough } from '../../../src/mcp/tools/code-graph-passthrough.js';
 import {
   cleanupTempRepos,
@@ -30,16 +31,12 @@ function repoWithWorkflow(): string {
 }
 
 describe('gestalt structure CLI', () => {
-  it('list는 내장 추출기 다섯 종을 낸다', () => {
+  it('list는 내장 추출기를 전부 ID 순으로 낸다', () => {
     const { output, exitCode } = structureListCommand({ json: true });
     expect(exitCode).toBe(0);
-    expect((JSON.parse(output) as { id: string }[]).map((e) => e.id)).toEqual([
-      'github-actions',
-      'mcp-tools',
-      'plugin-assets',
-      'ts-public-api',
-      'workspace-deps',
-    ]);
+    expect((JSON.parse(output) as { id: string }[]).map((e) => e.id)).toEqual(
+      builtinExtractors.map((e) => e.id).sort(),
+    );
   });
 
   it('list에 --extractor를 주면 그 추출기만 낸다', () => {
@@ -53,7 +50,7 @@ describe('gestalt structure CLI', () => {
     expect(exitCode).toBe(0);
     expect(output).toMatch(/github-actions {2}항목 2 {2}관계 1 {2}\d+ms/);
     expect(output).toMatch(/ts-public-api {2}항목 2 {2}관계 1 {2}\d+ms/);
-    expect(output).toContain('해당 파일 없음: plugin-assets');
+    expect(output).toMatch(/해당 파일 없음: .*\bplugin-assets\b/);
   });
 
   it('extract --ref는 커밋 시점을 읽고 두 번째는 캐시를 탄다', async () => {

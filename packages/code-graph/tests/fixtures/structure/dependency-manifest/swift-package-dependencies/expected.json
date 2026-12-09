@@ -1,0 +1,150 @@
+{
+  "extractor": "swift-package-dependencies",
+  "items": [
+    {
+      "attributes": {
+        "source": "https://github.com/apple/swift-collections.git",
+        "version": "1.1.4"
+      },
+      "id": "dep-package:swift-collections",
+      "kind": "dep-package",
+      "name": "swift-collections"
+    },
+    {
+      "attributes": {
+        "source": "https://github.com/pointfreeco/swift-snapshot-testing",
+        "version": "1.15.4"
+      },
+      "id": "dep-package:swift-snapshot-testing",
+      "kind": "dep-package",
+      "name": "swift-snapshot-testing"
+    },
+    {
+      "attributes": {
+        "type": "target"
+      },
+      "id": "dep-project:AcmeCore",
+      "kind": "dep-project",
+      "name": "AcmeCore",
+      "path": "Package.swift"
+    },
+    {
+      "attributes": {
+        "type": "target"
+      },
+      "id": "dep-project:AcmeKit",
+      "kind": "dep-project",
+      "name": "AcmeKit",
+      "path": "Package.swift"
+    },
+    {
+      "attributes": {
+        "type": "testTarget"
+      },
+      "id": "dep-project:AcmeKitTests",
+      "kind": "dep-project",
+      "name": "AcmeKitTests",
+      "path": "Package.swift"
+    },
+    {
+      "attributes": {
+        "name": "AcmeKit"
+      },
+      "id": "dep-project:package",
+      "kind": "dep-project",
+      "name": "package",
+      "path": "Package.swift"
+    },
+    {
+      "attributes": {
+        "type": "library"
+      },
+      "id": "dep-project:product:AcmeKit",
+      "kind": "dep-project",
+      "name": "product:AcmeKit",
+      "path": "Package.swift"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:AcmeKit",
+      "id": "depends-on(dep-project:AcmeKit -> dep-package:swift-collections)",
+      "kind": "depends-on",
+      "to": "dep-package:swift-collections"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:AcmeKit",
+      "id": "depends-on(dep-project:AcmeKit -> dep-project:AcmeCore)",
+      "kind": "depends-on",
+      "to": "dep-project:AcmeCore"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "test"
+        ]
+      },
+      "from": "dep-project:AcmeKitTests",
+      "id": "depends-on(dep-project:AcmeKitTests -> dep-package:swift-snapshot-testing)",
+      "kind": "depends-on",
+      "to": "dep-package:swift-snapshot-testing"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "test"
+        ]
+      },
+      "from": "dep-project:AcmeKitTests",
+      "id": "depends-on(dep-project:AcmeKitTests -> dep-project:AcmeKit)",
+      "kind": "depends-on",
+      "to": "dep-project:AcmeKit"
+    },
+    {
+      "attributes": {
+        "range": "from: 1.1.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:package",
+      "id": "depends-on(dep-project:package -> dep-package:swift-collections)",
+      "kind": "depends-on",
+      "to": "dep-package:swift-collections"
+    },
+    {
+      "attributes": {
+        "range": "exact: 1.15.4",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:package",
+      "id": "depends-on(dep-project:package -> dep-package:swift-snapshot-testing)",
+      "kind": "depends-on",
+      "to": "dep-package:swift-snapshot-testing"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:product:AcmeKit",
+      "id": "depends-on(dep-project:product:AcmeKit -> dep-project:AcmeKit)",
+      "kind": "depends-on",
+      "to": "dep-project:AcmeKit"
+    }
+  ],
+  "schemaVersion": 1
+}

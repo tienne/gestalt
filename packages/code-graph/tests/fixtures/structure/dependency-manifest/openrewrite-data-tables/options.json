@@ -1,0 +1,7 @@
+{
+  "packages": [
+    "org.springframework",
+    "com.fasterxml.jackson",
+    "org.apache"
+  ]
+}

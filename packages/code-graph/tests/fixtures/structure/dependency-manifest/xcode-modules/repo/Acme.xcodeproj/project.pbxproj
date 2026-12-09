@@ -1,0 +1,63 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000001 /* AcmeApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A20000000000000000000001;
+			buildPhases = (
+			);
+			dependencies = (
+				A30000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = AcmeApp;
+			packageProductDependencies = (
+				A40000000000000000000001 /* Alamofire */,
+			);
+			productName = AcmeApp;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000002 /* AcmeUI */ = {
+			isa = PBXNativeTarget;
+			dependencies = (
+			);
+			name = AcmeUI;
+			productName = AcmeUI;
+			productType = "com.apple.product-type.framework";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXTargetDependency section */
+		A30000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000002 /* AcmeUI */;
+			targetProxy = A50000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A60000000000000000000001 /* XCRemoteSwiftPackageReference "Alamofire" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Alamofire/Alamofire.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.9.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A40000000000000000000001 /* Alamofire */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A60000000000000000000001 /* XCRemoteSwiftPackageReference "Alamofire" */;
+			productName = Alamofire;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A70000000000000000000001 /* Project object */;
+}

@@ -1,0 +1,14 @@
+[project]
+name = "acme-service"
+version = "0.3.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110",
+    "SQLAlchemy[asyncio]~=2.0",
+]
+
+[project.optional-dependencies]
+metrics = ["prometheus-client>=0.20"]
+
+[dependency-groups]
+dev = ["pytest>=8"]

@@ -1,0 +1,124 @@
+{
+  "extractor": "openrewrite-data-tables",
+  "items": [
+    {
+      "attributes": {
+        "source": "java-package"
+      },
+      "id": "dep-package:com.fasterxml.jackson.databind",
+      "kind": "dep-package",
+      "name": "com.fasterxml.jackson.databind"
+    },
+    {
+      "attributes": {
+        "source": "maven",
+        "version": "5.10.2"
+      },
+      "id": "dep-package:org.junit.jupiter:junit-jupiter",
+      "kind": "dep-package",
+      "name": "org.junit.jupiter:junit-jupiter"
+    },
+    {
+      "attributes": {
+        "source": "maven",
+        "version": "3.3.0"
+      },
+      "id": "dep-package:org.springframework.boot:spring-boot-starter-web",
+      "kind": "dep-package",
+      "name": "org.springframework.boot:spring-boot-starter-web"
+    },
+    {
+      "attributes": {
+        "source": "java-package"
+      },
+      "id": "dep-package:org.springframework.stereotype",
+      "kind": "dep-package",
+      "name": "org.springframework.stereotype"
+    },
+    {
+      "attributes": {
+        "type": "build-project"
+      },
+      "id": "dep-project:project:orders",
+      "kind": "dep-project",
+      "name": "project:orders",
+      "path": "orders"
+    },
+    {
+      "attributes": {
+        "type": "source-file"
+      },
+      "id": "dep-project:src/main/java/com/acme/OrderController.java",
+      "kind": "dep-project",
+      "name": "src/main/java/com/acme/OrderController.java",
+      "path": "src/main/java/com/acme/OrderController.java"
+    },
+    {
+      "attributes": {
+        "type": "source-file"
+      },
+      "id": "dep-project:src/main/java/com/acme/OrderService.java",
+      "kind": "dep-project",
+      "name": "src/main/java/com/acme/OrderService.java",
+      "path": "src/main/java/com/acme/OrderService.java"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "scopes": [
+          "Test"
+        ]
+      },
+      "from": "dep-project:project:orders",
+      "id": "depends-on(dep-project:project:orders -> dep-package:org.junit.jupiter:junit-jupiter)",
+      "kind": "depends-on",
+      "to": "dep-package:org.junit.jupiter:junit-jupiter"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "Compile"
+        ]
+      },
+      "from": "dep-project:project:orders",
+      "id": "depends-on(dep-project:project:orders -> dep-package:org.springframework.boot:spring-boot-starter-web)",
+      "kind": "depends-on",
+      "to": "dep-package:org.springframework.boot:spring-boot-starter-web"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "uses"
+        ]
+      },
+      "from": "dep-project:src/main/java/com/acme/OrderController.java",
+      "id": "depends-on(dep-project:src/main/java/com/acme/OrderController.java -> dep-package:com.fasterxml.jackson.databind)",
+      "kind": "depends-on",
+      "to": "dep-package:com.fasterxml.jackson.databind"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "uses"
+        ]
+      },
+      "from": "dep-project:src/main/java/com/acme/OrderService.java",
+      "id": "depends-on(dep-project:src/main/java/com/acme/OrderService.java -> dep-package:com.fasterxml.jackson.databind)",
+      "kind": "depends-on",
+      "to": "dep-package:com.fasterxml.jackson.databind"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "uses"
+        ]
+      },
+      "from": "dep-project:src/main/java/com/acme/OrderService.java",
+      "id": "depends-on(dep-project:src/main/java/com/acme/OrderService.java -> dep-package:org.springframework.stereotype)",
+      "kind": "depends-on",
+      "to": "dep-package:org.springframework.stereotype"
+    }
+  ],
+  "schemaVersion": 1
+}

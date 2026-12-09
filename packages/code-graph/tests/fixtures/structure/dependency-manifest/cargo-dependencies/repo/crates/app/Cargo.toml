@@ -1,0 +1,10 @@
+[package]
+name = "acme-app"
+version = "0.1.0"
+
+[dependencies]
+acme-core = { path = "../core" }
+anyhow = "1.0"
+
+[dev-dependencies]
+insta = "1.34"
