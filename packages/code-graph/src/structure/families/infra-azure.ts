@@ -1,6 +1,6 @@
 import { isRecord } from '../extractors/shared.js';
 import { optionString, optionStrings, readRequired, runTool } from './define.js';
-import { InfraGraph, type InfraRef, infraKind, listAttr } from './infra-model.js';
+import { GraphBuilder, type GraphRef, infraKind, listAttr } from './graph-model.js';
 import { splitTopLevel } from './parsers.js';
 
 /**
@@ -58,12 +58,12 @@ export function parseResourceId(id: string): ParsedId | undefined {
 const keyOf = (id: string) => id.toLowerCase();
 
 /** 범위 경로에서 구독과 리소스 그룹 노드를 만들고 리소스를 담을 노드를 돌려준다 */
-function scopeNode(g: InfraGraph, scope: string[], seen: Set<string>): InfraRef | undefined {
+function scopeNode(g: GraphBuilder, scope: string[], seen: Set<string>): GraphRef | undefined {
   const lower = scope.map((s) => s.toLowerCase());
   const sub = lower.indexOf('subscriptions');
   const rg = lower.indexOf('resourcegroups');
   const mg = lower.lastIndexOf('managementgroups');
-  const add = (kind: string, keys: string[], name: string): InfraRef => {
+  const add = (kind: string, keys: string[], name: string): GraphRef => {
     const id = `${kind}:${keys.join('#')}`;
     if (!seen.has(id)) {
       seen.add(id);
@@ -71,7 +71,7 @@ function scopeNode(g: InfraGraph, scope: string[], seen: Set<string>): InfraRef 
     }
     return { kind, keys };
   };
-  let parent: InfraRef | undefined;
+  let parent: GraphRef | undefined;
   if (mg !== -1 && scope[mg + 1])
     parent = add('management-group', [lower[mg + 1]!], scope[mg + 1]!);
   if (sub !== -1 && scope[sub + 1]) {
@@ -95,7 +95,7 @@ function strings(v: unknown, out: string[]): void {
 }
 
 /** 문자열이 가리키는 아는 리소스. 리소스 ID 뒤에 하위 경로가 붙은 것도 그 리소스로 본다 */
-function referencedId(text: string, known: Map<string, InfraRef>): string | undefined {
+function referencedId(text: string, known: Map<string, GraphRef>): string | undefined {
   let key = keyOf(text);
   if (!key.startsWith('/')) return undefined;
   while (key.includes('/')) {
@@ -134,7 +134,11 @@ function armReference(text: string): { type: string; name: string } | undefined 
   return { type: parts.slice(0, half).join('/'), name: parts.slice(half).join('/') };
 }
 
-function templateEdges(g: InfraGraph, template: unknown, byTypeName: Map<string, InfraRef>): void {
+function templateEdges(
+  g: GraphBuilder,
+  template: unknown,
+  byTypeName: Map<string, GraphRef>,
+): void {
   if (!isRecord(template)) return;
   const raw = template['resources'];
   const entries: [string | undefined, Json][] = Array.isArray(raw)
@@ -144,7 +148,7 @@ function templateEdges(g: InfraGraph, template: unknown, byTypeName: Map<string,
     typeof type === 'string' && typeof name === 'string'
       ? byTypeName.get(`${type}|${name}`.toLowerCase())
       : undefined;
-  const symbolic = new Map<string, InfraRef>();
+  const symbolic = new Map<string, GraphRef>();
   for (const [key, r] of entries) {
     const ref = lookup(r['type'], r['name']);
     if (key && ref) symbolic.set(key, ref);
@@ -162,11 +166,11 @@ function templateEdges(g: InfraGraph, template: unknown, byTypeName: Map<string,
 }
 
 function whatIfInfra(doc: unknown, template: unknown) {
-  const g = new InfraGraph();
+  const g = new GraphBuilder();
   const seenScopes = new Set<string>();
-  const known = new Map<string, InfraRef>();
-  const byTypeName = new Map<string, InfraRef>();
-  const parsedChanges: { key: string; ref: InfraRef; parsed: ParsedId; change: Json }[] = [];
+  const known = new Map<string, GraphRef>();
+  const byTypeName = new Map<string, GraphRef>();
+  const parsedChanges: { key: string; ref: GraphRef; parsed: ParsedId; change: Json }[] = [];
   for (const change of changesOf(doc)) {
     const id = typeof change['resourceId'] === 'string' ? change['resourceId'] : undefined;
     const parsed = id ? parseResourceId(id) : undefined;

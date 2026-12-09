@@ -4,7 +4,7 @@ import type { JsonValue } from '../types.js';
 import { filterPaths } from '../path-match.js';
 import { DEFAULT_EXCLUDE, isRecord, optionList, stringList } from '../extractors/shared.js';
 import { optionString, readRequired, runTool } from './define.js';
-import { InfraGraph, type InfraRef, infraKind, listAttr, selectFiles } from './infra-model.js';
+import { GraphBuilder, type GraphRef, infraKind, listAttr, selectFiles } from './graph-model.js';
 
 /**
  * tetragon-policies. TracingPolicy가 거는 커널과 사용자 공간 훅, 그 조건과 동작, 정책이 걸리는
@@ -176,9 +176,9 @@ function manifestTexts(ctx: ExtractorContext): { file: string; text: string }[] 
 }
 
 function tetragonInfra(ctx: ExtractorContext) {
-  const g = new InfraGraph();
+  const g = new GraphBuilder();
   const fallbackNs = optionString(ctx, 'namespace', 'default')!;
-  const policies: { ref: InfraRef; namespace?: string; selector?: Selector }[] = [];
+  const policies: { ref: GraphRef; namespace?: string; selector?: Selector }[] = [];
   for (const { file, text } of manifestTexts(ctx)) {
     for (const doc of yamlDocs(text, file)) {
       const kind = doc['kind'];

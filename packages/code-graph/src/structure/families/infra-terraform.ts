@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { JsonValue } from '../types.js';
 import { DEFAULT_EXCLUDE, dirnameOf, isRecord, joinRel } from '../extractors/shared.js';
 import { optionString, optionStrings, readRequired, requireToolchain, runTool } from './define.js';
-import { InfraGraph, type InfraRef, infraKind, selectFiles } from './infra-model.js';
+import { GraphBuilder, type GraphRef, infraKind, selectFiles } from './graph-model.js';
 import { matchBracket, stripCComments, stripHashComments } from './parsers.js';
 
 const TF_EXCLUDE = [...DEFAULT_EXCLUDE, '**/.terraform/**'];
@@ -139,7 +139,7 @@ export const terraformModulesExtractor = infraKind({
   exclude: TF_EXCLUDE,
   version: 1,
   read(ctx) {
-    const g = new InfraGraph();
+    const g = new GraphBuilder();
     const byDir = new Map<string, { file: string; block: HclBlock }[]>();
     for (const file of selectFiles(ctx, 'include', TF_EXCLUDE)) {
       if (!file.endsWith('.tf')) continue;
@@ -150,8 +150,8 @@ export const terraformModulesExtractor = infraKind({
     }
     for (const [dir, blocks] of byDir) {
       const mod = g.node('module', [dir], dir);
-      const local = new Map<string, InfraRef>();
-      const bodies: { ref: InfraRef; body: string }[] = [];
+      const local = new Map<string, GraphRef>();
+      const bodies: { ref: GraphRef; body: string }[] = [];
       for (const { file, block } of blocks) {
         if (block.type === 'locals') {
           for (const [name, value] of topLevelAttrs(block.body)) {
@@ -362,11 +362,11 @@ function resolveRef(ref: string, known: Set<string>): string | undefined {
 }
 
 function planInfra(doc: Json) {
-  const g = new InfraGraph();
-  const instances = new Map<string, InfraRef[]>();
+  const g = new GraphBuilder();
+  const instances = new Map<string, GraphRef[]>();
   const known = new Set<string>();
-  const addModule = (path: string): InfraRef => {
-    const ref: InfraRef = { kind: 'module', keys: [path] };
+  const addModule = (path: string): GraphRef => {
+    const ref: GraphRef = { kind: 'module', keys: [path] };
     if (!known.has(path)) {
       known.add(path);
       g.node('module', [path], path);

@@ -6,35 +6,35 @@ import { DEFAULT_EXCLUDE, optionList, sortedUnique } from '../extractors/shared.
 import { StructureBuilder, defineFamily } from './define.js';
 
 /**
- * 인프라와 CI 묶음의 중간 모델. 이 묶음은 다루는 대상(클라우드 리소스, 앱 모델, 런타임 정책,
- * 에이전트 워크플로)이 제각각이라 항목 종류를 고정하지 않고 노드와 엣지만 둔다.
- * ID 규칙은 다른 묶음과 같아서 같은 종류와 키면 같은 항목이다
+ * 노드와 엣지만 있는 중간 모델. 인프라와 CI 묶음, 범용 묶음처럼 다루는 대상이 제각각이라
+ * 항목 종류를 고정할 수 없는 묶음이 같이 쓴다. ID 규칙은 다른 묶음과 같아서 같은 종류와 키면
+ * 같은 항목이다
  */
-export interface InfraRef {
+export interface GraphRef {
   kind: string;
   keys: readonly string[];
 }
 
-export interface InfraNode extends InfraRef {
+export interface GraphNode extends GraphRef {
   name: string;
   attrs: Record<string, JsonValue | undefined>;
   file?: string;
 }
 
-export interface InfraEdge {
+export interface GraphEdge {
   kind: string;
-  from: InfraRef;
-  to: InfraRef;
+  from: GraphRef;
+  to: GraphRef;
   attrs: Record<string, JsonValue | undefined>;
 }
 
-export interface InfraModel {
-  nodes: InfraNode[];
-  edges: InfraEdge[];
+export interface GraphModel {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
 }
 
-export class InfraGraph {
-  private readonly model: InfraModel = { nodes: [], edges: [] };
+export class GraphBuilder {
+  private readonly model: GraphModel = { nodes: [], edges: [] };
 
   node(
     kind: string,
@@ -42,26 +42,26 @@ export class InfraGraph {
     name: string,
     attrs: Record<string, JsonValue | undefined> = {},
     file?: string,
-  ): InfraRef {
+  ): GraphRef {
     this.model.nodes.push({ kind, keys, name, attrs, ...(file ? { file } : {}) });
     return { kind, keys };
   }
 
   edge(
     kind: string,
-    from: InfraRef,
-    to: InfraRef,
+    from: GraphRef,
+    to: GraphRef,
     attrs: Record<string, JsonValue | undefined> = {},
   ): void {
     this.model.edges.push({ kind, from, to, attrs });
   }
 
-  toModel(): InfraModel {
+  toModel(): GraphModel {
     return this.model;
   }
 }
 
-export function infraToStructure(model: InfraModel): ExtractedStructure {
+export function graphToStructure(model: GraphModel): ExtractedStructure {
   const b = new StructureBuilder();
   for (const n of model.nodes) b.item(n.kind, n.keys, n.name, n.attrs, n.file);
   for (const e of model.edges) {
@@ -72,7 +72,8 @@ export function infraToStructure(model: InfraModel): ExtractedStructure {
   return b.build();
 }
 
-export const infraKind = defineFamily<InfraModel>('infra-ci', infraToStructure);
+export const infraKind = defineFamily<GraphModel>('infra-ci', graphToStructure);
+export const genericKind = defineFamily<GraphModel>('generic', graphToStructure);
 
 /**
  * 읽을 파일. include 옵션을 주면 sources 대신 그 글롭으로 레포 전체에서 고르고,

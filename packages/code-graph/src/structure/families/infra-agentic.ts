@@ -3,7 +3,7 @@ import type { ExtractorContext } from '../extractor.js';
 import type { JsonValue } from '../types.js';
 import { globToRegExp, matchesAny } from '../path-match.js';
 import { basenameOf, dirnameOf, isRecord, joinRel, stringList } from '../extractors/shared.js';
-import { InfraGraph, type InfraRef, infraKind, listAttr, selectFiles } from './infra-model.js';
+import { GraphBuilder, type GraphRef, infraKind, listAttr, selectFiles } from './graph-model.js';
 
 /**
  * github-agentic-workflows. gh-aw 워크플로 마크다운의 front matter에서 트리거, 엔진, 도구,
@@ -129,7 +129,7 @@ function groupOf(groups: unknown, name: string, file: string, all: string[]): st
 }
 
 function agenticInfra(ctx: ExtractorContext) {
-  const g = new InfraGraph();
+  const g = new GraphBuilder();
   const classes = rec(ctx.options['classes']);
   const files = selectFiles(ctx, 'paths').filter(
     (f) => f.endsWith('.md') && basenameOf(f).toLowerCase() !== 'readme.md',
@@ -143,8 +143,8 @@ function agenticInfra(ctx: ExtractorContext) {
     workflows.push({ file, name: basenameOf(file).replace(/\.md$/, ''), fm, text });
   }
   const names = workflows.map((w) => w.name);
-  const imported = new Map<string, InfraRef>();
-  const visitImports = (from: InfraRef, fm: Json, dir: string, depth: number) => {
+  const imported = new Map<string, GraphRef>();
+  const visitImports = (from: GraphRef, fm: Json, dir: string, depth: number) => {
     for (const spec of stringList(fm['imports'])) {
       const target = importTarget(dir, spec);
       if (!target) continue;

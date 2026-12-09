@@ -1,7 +1,7 @@
 import type { ExtractorContext } from '../extractor.js';
 import type { JsonValue } from '../types.js';
 import { DEFAULT_EXCLUDE, dirnameOf } from '../extractors/shared.js';
-import { InfraGraph, type InfraRef, infraKind, selectFiles } from './infra-model.js';
+import { GraphBuilder, type GraphRef, infraKind, selectFiles } from './graph-model.js';
 import { matchBracket, splitTopLevel, stripCComments } from './parsers.js';
 
 /**
@@ -86,10 +86,10 @@ const RELATIONS: Record<string, { kind: string; attrs?: Record<string, JsonValue
   WithParentRelationship: { kind: 'child-of' },
 };
 
-function readAppHost(g: InfraGraph, text: string, host: InfraRef, keyPrefix: string[]): void {
+function readAppHost(g: GraphBuilder, text: string, host: GraphRef, keyPrefix: string[]): void {
   const builderVar = /(\w+)\s*=\s*DistributedApplication\.CreateBuilder\s*\(/.exec(text)?.[1];
   if (!builderVar) return;
-  const vars = new Map<string, InfraRef>();
+  const vars = new Map<string, GraphRef>();
   const chainStart =
     /(?:\b(?:var|IResourceBuilder<[^=;]*?>)\s+(\w+)\s*=\s*)?(?<![.\w])(\w+)(?=\s*\.)/g;
   let after = 0;
@@ -140,7 +140,7 @@ export const aspireAppModelExtractor = infraKind({
   exclude: ASPIRE_EXCLUDE,
   version: 1,
   read(ctx) {
-    const g = new InfraGraph();
+    const g = new GraphBuilder();
     const hosts: { file: string; text: string }[] = [];
     for (const file of selectFiles(ctx, 'include', ASPIRE_EXCLUDE)) {
       const raw = ctx.source.readFile(file) ?? '';
