@@ -37,6 +37,7 @@ export * from './snapshot.js';
 export * from './repo-source.js';
 export * from './trust.js';
 export * from './user-extractor.js';
+export * from './render/index.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
