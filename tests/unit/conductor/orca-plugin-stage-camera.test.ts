@@ -360,11 +360,15 @@ describe('오르카 사이드바 폭의 단계 타임라인', () => {
     // 실제 화면에서는 CSS가 캔버스 크기를 정한다. happy-dom은 늘 0이라 보이는 폭을 직접 준다
     const sized = (t: ReturnType<typeof terminal>) => {
       const proto = t.window.HTMLElement.prototype as object;
+      // 원형에 원래 getter가 있어서 지우지 않고 되돌린다. 지우면 같은 워커에서 뒤에 도는 파일의 clientHeight가 undefined가 된다
+      const restore = Object.getOwnPropertyDescriptors(proto);
       Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 320 });
       Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 200 });
       return () => {
-        delete (proto as Record<string, unknown>)['clientWidth'];
-        delete (proto as Record<string, unknown>)['clientHeight'];
+        for (const k of ['clientWidth', 'clientHeight'] as const) {
+          if (restore[k]) Object.defineProperty(proto, k, restore[k]);
+          else delete (proto as Record<string, unknown>)[k];
+        }
       };
     };
     const wide = terminal();

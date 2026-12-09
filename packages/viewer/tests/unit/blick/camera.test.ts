@@ -208,6 +208,7 @@ describe('캔버스 카메라', () => {
     const v = open(page({ ...emptyData(), executes: [execute(['t1', 't2'], ['t3'])] }));
     // 갱신마다 캔버스가 새로 그려지므로 크기를 원형에 걸어 둔다
     const proto = v.window.HTMLElement.prototype;
+    const restore = Object.getOwnPropertyDescriptors(proto);
     for (const [name, value] of [
       ['clientWidth', 320],
       ['clientHeight', 200],
@@ -219,7 +220,8 @@ describe('캔버스 카메라', () => {
         },
       });
     }
-    // happy-dom 창끼리 원형을 같이 써서 끝나면 지운다. 안 지우면 다음 테스트의 캔버스 크기가 바뀐다
+    // happy-dom 창끼리 원형을 같이 써서 끝나면 원래 getter로 되돌린다. 원형에 원래 getter가 있어서 지우기만 하면
+    // 같은 워커에서 뒤에 도는 파일의 clientHeight가 undefined가 된다
     try {
       v.go('#s/ex-1');
       const outside = () => {
@@ -245,8 +247,10 @@ describe('캔버스 카메라', () => {
       expect(v.canvas().getAttribute('data-follow')).toBe('true');
       expect(v.cam()).toEqual(settled);
     } finally {
-      delete (proto as { clientWidth?: number }).clientWidth;
-      delete (proto as { clientHeight?: number }).clientHeight;
+      for (const k of ['clientWidth', 'clientHeight'] as const) {
+        if (restore[k]) Object.defineProperty(proto, k, restore[k]);
+        else delete (proto as Record<string, unknown>)[k];
+      }
     }
   });
 
