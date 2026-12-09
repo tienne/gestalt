@@ -89,6 +89,14 @@ import {
 } from '#core/utils/read-only-tools.js';
 import type { ArchitectureInput } from '../schemas.js';
 import { handleArchitectureTour } from './architecture-tour.js';
+import { structureSourceMatchers } from '#code-graph/structure/index.js';
+import {
+  DEFAULT_CANDIDATE_COMMITS,
+  readRecentCommits,
+  recommendDiagramCandidates,
+  type DiagramCandidatesResult,
+  type DiagramSource,
+} from '#viewer/architecture/diagram-candidates.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
 
@@ -1069,6 +1077,27 @@ function handleStatus(repoRoot: string): object {
   return { views };
 }
 
+/**
+ * 그림 후보 추천. 구조 추출기의 경로 판정은 code-graph에서 받아 viewer 입력 타입으로 넘긴다.
+ * 등록 파일이 깨졌으면 내장 추출기만으로 추천한다
+ */
+export function architectureDiagramCandidates(
+  repoRoot: string,
+  opts: { commits?: number; limit?: number } = {},
+): DiagramCandidatesResult & { configError?: string } {
+  let sources: DiagramSource[];
+  let configError: string | undefined;
+  try {
+    sources = structureSourceMatchers(repoRoot);
+  } catch (e) {
+    configError = e instanceof Error ? e.message : String(e);
+    sources = structureSourceMatchers(repoRoot, { config: { userExtractors: [], overrides: {} } });
+  }
+  const commits = readRecentCommits(repoRoot, { limit: opts.commits ?? DEFAULT_CANDIDATE_COMMITS });
+  const result = recommendDiagramCandidates(commits, sources, { limit: opts.limit });
+  return configError ? { ...result, configError } : result;
+}
+
 /** `ges_architecture` 핸들러. LLM을 부르지 않고 세션이 만든 IR을 검증하고 그린다 */
 export async function handleArchitecturePassthrough(
   input: ArchitectureInput,
@@ -1101,5 +1130,10 @@ export async function handleArchitecturePassthrough(
       return handleServe(input, repoRoot, opts);
     case 'tour':
       return handleArchitectureTour(input, repoRoot);
+    case 'candidates':
+      return architectureDiagramCandidates(repoRoot, {
+        ...(input.commits !== undefined ? { commits: input.commits } : {}),
+        ...(input.limit !== undefined ? { limit: input.limit } : {}),
+      });
   }
 }
