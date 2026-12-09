@@ -19,7 +19,7 @@ export const TOUR_SECTIONS = [
   { id: 'overview', title: '개요' },
   { id: 'structure', title: '구조' },
   { id: 'tools', title: '도구' },
-  { id: 'hotspots', title: 'hot spot' },
+  { id: 'hotspots', title: '조심할 곳' },
   { id: 'files', title: '파일' },
 ] as const;
 export type TourSectionId = (typeof TOUR_SECTIONS)[number]['id'];
@@ -166,7 +166,7 @@ export function sketchScenario(sketch: TourSketch): TourScenario {
   return {
     id: 'structure',
     title: '구조 따라가기',
-    question: '처음 온 사람이 이 코드를 어떤 순서로 지나가나요?',
+    question: '처음 보는 사람은 이 코드를 어떤 순서로 따라가면 되나요?',
     source: 'sketch',
     steps: sketch.edges.map((e) => ({
       from: e.from,
@@ -394,7 +394,7 @@ export function tourArchitectureIr(data: TourData): ArchitectureIr {
     generatedAt: data.generatedAt,
     summary:
       data.overview ??
-      `${data.repoName}의 구조 그림이다. 시나리오를 고르면 상자 사이를 차례로 따라간다.`,
+      `${data.repoName}의 구조 그림이에요. 시나리오를 고르면 상자 사이를 차례로 따라가요.`,
     ...(projections.length > 0 ? { projections } : {}),
   };
 }

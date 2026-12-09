@@ -17,8 +17,8 @@ export const TOUR_ROLE_LABELS: Record<TourRole, string> = {
   screen: '보이는 화면',
   door: '바깥으로 나가는 문',
   brain: '두뇌',
-  memory: '저장',
-  backstage: '뒷단',
+  memory: '기억',
+  backstage: '무대 뒤',
 };
 
 export const tourRoleVar = (role: TourRole): string => `var(${warmPaperRoleVar(role)})`;

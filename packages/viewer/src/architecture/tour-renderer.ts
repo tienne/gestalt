@@ -1,6 +1,6 @@
 /**
  * 개발자 온보딩 투어 HTML. 파일 하나로 끝나고 외부 자원을 부르지 않는다.
- * 섹션은 TOUR_SECTIONS 순서(개요, 구조, 도구, hot spot, 파일)로 그리고 파일을 누르면 서랍에 코드와 하는 일,
+ * 섹션은 TOUR_SECTIONS 순서(개요, 구조, 도구, 조심할 곳, 파일)로 그리고 파일을 누르면 서랍에 코드와 하는 일,
  * 파급 링을 보인다. 시나리오 따라가기는 아키텍처 드릴다운 HTML을 iframe에 넣어 그 화면의 walk 모드로 돌린다.
  * 파일 섹션 맨 위에는 폴더와 파일을 줄 수 넓이로 놓은 트리맵이 있고 투어 파일 타일을 누르면 같은 서랍이 열린다.
  * 개발자 쪽과 기획자 쪽 순서를 같은 데이터에서 둘 다 그려 싣고 토글은 `<html data-tour-side>`만 바꿔 한쪽을 숨긴다.
@@ -35,6 +35,7 @@ import {
   TOUR_LAYER_NAMES,
   TOUR_SECTIONS,
   type TourData,
+  type TourHotSpotItem,
   type TourHotSpotKind,
   type TourSectionId,
   type TourStop,
@@ -99,10 +100,10 @@ function scanNote(scan: RenderTourHtmlOptions['scan']): string {
   const notes: string[] = [];
   if (scan.truncated) {
     notes.push(
-      `코드 파일 ${num(scan.total)}개 중 ${num(scan.scanned)}개만 읽어 줄 수와 레이어를 셌다. 트리맵에 빠진 파일이 있다`,
+      `코드 파일 ${num(scan.total)}개 중 ${num(scan.scanned)}개만 읽어서 줄 수와 레이어를 셌어요. 파일 지도에는 읽은 파일만 나와요`,
     );
   }
-  if (scan.repoFilesTruncated) notes.push('레포 파일이 많아 도구를 찾을 때 일부 파일만 봤다');
+  if (scan.repoFilesTruncated) notes.push('레포 파일이 많아서 도구는 일부 파일에서만 찾았어요');
   return notes.map((n) => `<p class="scan-note muted">${esc(n)}</p>`).join('');
 }
 
@@ -113,7 +114,7 @@ function sectionTitle(id: TourSectionId): string {
 function appKind(data: TourData): string {
   const has = (l: 'ui' | 'server'): boolean => data.layers.layers.includes(l);
   if (has('ui') && has('server')) return '화면과 서버가 있는 앱';
-  if (has('ui')) return '화면 앱';
+  if (has('ui')) return '화면이 있는 앱';
   if (has('server')) return '서버';
   return '라이브러리';
 }
@@ -150,9 +151,9 @@ function renderDonut(data: TourData): string {
   }
   return (
     '<figure class="stat-card donut-card">' +
-    '<figcaption class="eyebrow">역할별 코드 줄</figcaption>' +
+    '<figcaption class="eyebrow">역할별 코드 줄 수</figcaption>' +
     '<div class="donut-body">' +
-    `<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="역할별 코드 줄 비율"><circle class="dn-track" cx="21" cy="21" r="${DONUT_R}"/>${segs.join('')}</svg>` +
+    `<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="역할별 코드 줄 수 비율"><circle class="dn-track" cx="21" cy="21" r="${DONUT_R}"/>${segs.join('')}</svg>` +
     `<ul class="donut-legend">${legend.join('')}</ul></div></figure>`
   );
 }
@@ -168,19 +169,19 @@ function renderOverview(data: TourData, changedCount: number): string {
   const commit =
     data.baseCommit !== undefined
       ? `<p class="base-commit">기준 커밋 <code>${esc(data.baseCommit.slice(0, SHORT_COMMIT))}</code></p>`
-      : '<p class="base-commit">git 기록이 없어 기준 커밋을 적지 못했다</p>';
+      : '<p class="base-commit">git 기록이 없어서 기준 커밋을 적지 못했어요</p>';
   const layerText =
     data.layers.layers.length > 0
-      ? `코드가 보여 준 레이어: ${data.layers.layers.map((l) => TOUR_LAYER_NAMES[l]).join(', ')}`
-      : '화면이나 서버 레이어를 보여 주는 증거가 없어 라이브러리로 그렸다';
+      ? `코드에서 찾은 레이어: ${data.layers.layers.map((l) => TOUR_LAYER_NAMES[l]).join(', ')}`
+      : '코드에서 화면이나 서버 레이어를 찾지 못해서 라이브러리로 그렸어요';
   const changed =
     data.baseCommit !== undefined
-      ? `<p class="changed-note">기준 커밋 뒤 바뀐 투어 파일 ${num(changedCount)}개에 <span class="badge changed">바뀜</span> 표시를 붙였다</p>`
+      ? `<p class="changed-note">기준 커밋 뒤 바뀐 투어 파일 ${num(changedCount)}개에 <span class="badge changed">바뀜</span> 표시를 달았어요</p>`
       : '';
   const overview =
     data.overview !== undefined
       ? `<p class="lede">${esc(data.overview)}</p>`
-      : '<p class="lede muted">세션 모델이 쓴 개요가 아직 없다. 아래 숫자와 그림은 코드에서 바로 셌다.</p>';
+      : '<p class="lede muted">AI가 쓴 개요는 아직 없어요. 아래 숫자와 그림은 코드에서 바로 셌어요.</p>';
   const totalLines = data.treemap.reduce((a, f) => a + f.lines, 0);
   const stats =
     '<div class="stat-row">' +
@@ -189,8 +190,8 @@ function renderOverview(data: TourData, changedCount: number): string {
       num(data.counts.codeFiles),
       `테스트 파일 ${num(data.counts.testFiles)}개`,
     ) +
-    statCard('코드 줄', num(totalLines), '파일 지도에 실은 파일 기준') +
-    statCard('바깥 도구', num(data.tools.length), '매니페스트에서 알아본 것') +
+    statCard('코드 줄', num(totalLines), '파일 지도에 있는 파일 기준') +
+    statCard('바깥 도구', num(data.tools.length), '매니페스트에서 찾은 도구') +
     statCard(
       '투어 파일',
       num(data.stops.length),
@@ -330,7 +331,7 @@ function renderTerms(data: TourData): string {
       .slice(0, TERM_LIMIT)
       .map((n) => ({ term: n.label, gloss: n.does, sourceModule: TERM_CHIP_SOURCE }));
   if (chips.length === 0) return '';
-  return `<div class="terms"><p class="eyebrow">만나게 될 용어</p>${renderTermChips(chips)}</div>`;
+  return `<div class="terms"><p class="eyebrow">자주 나오는 용어</p>${renderTermChips(chips)}</div>`;
 }
 
 function renderStructure(data: TourData, opts: RenderTourHtmlOptions): string {
@@ -358,9 +359,9 @@ function renderStructure(data: TourData, opts: RenderTourHtmlOptions): string {
       ? `<button type="button" class="walk-cta" data-scenario="${esc(first.id)}" aria-pressed="false">따라가 보기${ARROW}</button>`
       : '';
   const shapeNote: Record<TourSketch['shape'], string> = {
-    app: '사용자에서 레이어를 거쳐 외부 도구까지 이어 그렸다',
-    folders: '앱 레이어 증거가 없어 큰 폴더 위주로 그렸다',
-    files: '폴더가 하나뿐이라 주요 파일 위주로 그렸다',
+    app: '사용자에서 출발해 레이어를 거쳐 바깥 도구까지 이어 그렸어요',
+    folders: '앱 레이어를 찾지 못해서 큰 폴더 위주로 그렸어요',
+    files: '폴더가 하나뿐이라서 주요 파일 위주로 그렸어요',
   };
   return (
     `<div class="sketch-head"><p class="muted">${esc(shapeNote[data.sketch.shape])}</p>${cta}</div>` +
@@ -375,7 +376,7 @@ function renderTools(data: TourData): string {
     const entry = STACK_CATALOG_BY_ID.get(t.toolId);
     return entry !== undefined ? [renderToolCard(toolCardModel(entry, t.evidence))] : [];
   });
-  if (cards.length === 0) return '<p class="muted">매니페스트에서 알아본 도구가 없다</p>';
+  if (cards.length === 0) return '<p class="muted">매니페스트에서 찾은 도구가 없어요</p>';
   return `<div class="tool-grid">${cards.join('')}</div>`;
 }
 
@@ -386,12 +387,30 @@ function stopButton(data: TourData, path: string): string {
     : `<code class="file-chip">${esc(path)}</code>`;
 }
 
+/** hot spot 행 문장. 코드 그래프의 판정 문장은 다-체라 화면에는 kind와 value로 해요체 문장을 따로 쓴다 */
+function hotSpotLine(h: TourHotSpotItem): string {
+  const n = num(h.value);
+  switch (h.kind) {
+    case 'hub':
+      return `테스트를 빼고도 파일 ${n}개가 이 파일을 가져다 써요`;
+    case 'large':
+      return `한 파일이 ${n}줄이에요`;
+    case 'cycle':
+      return h.value <= 1
+        ? '이 파일이 자기 자신을 가져다 써요'
+        : `파일 ${n}개가 서로를 가져다 써요`;
+    case 'untested':
+      return `파일 ${n}개가 가져다 쓰는데 이 파일만 확인하는 테스트는 아직 없어요`;
+  }
+}
+
 function renderHotSpots(data: TourData): string {
   if (data.hotSpots.items.length === 0)
-    return '<p class="muted">허브, 큰 파일, 서로 부르는 묶음, 테스트 없는 파일 중 걸린 게 없다</p>';
+    return '<p class="muted">많이 쓰이거나 크거나 서로 부르거나 테스트가 없는 파일을 찾지 못했어요</p>';
   const sentences =
     data.hotSpots.sentences.length > 0
-      ? `<ul class="hs-sentences">${data.hotSpots.sentences.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`
+      ? '<details class="hs-raw"><summary>코드 그래프가 남긴 판정 원문 보기</summary>' +
+        `<ul class="hs-sentences">${data.hotSpots.sentences.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></details>`
       : '';
   const linesOf = new Map<string, number>(data.treemap.map((f) => [f.path, f.lines]));
   for (const s of data.stops)
@@ -416,7 +435,7 @@ function renderHotSpots(data: TourData): string {
           : '<span class="hs-meter"></span>';
       return (
         `<li class="hs-item k-${h.kind}">${meter}` +
-        `<div class="hs-body"><p class="hs-sentence">${esc(h.sentence)}</p>` +
+        `<div class="hs-body"><p class="hs-sentence">${esc(hotSpotLine(h))}</p>` +
         `<span class="hs-files">${h.files.map((f) => stopButton(data, f)).join('')}</span></div>` +
         `<span class="hs-tag k-${h.kind}">${esc(HOT_SPOT_NAMES[h.kind])}</span></li>`
       );
@@ -457,7 +476,7 @@ function plannerItem(s: TourStop, i: number): string {
     `<li class="stop p-stop${s.changed === true ? ' is-changed' : ''}">` +
     (s.description !== undefined
       ? `<span class="p-does">${esc(firstLine(s.description))}</span>`
-      : '<span class="p-does muted">하는 일 설명이 아직 없다</span>') +
+      : '<span class="p-does muted">하는 일 설명은 아직 없어요</span>') +
     fileButton(s, i) +
     changedBadge(s) +
     '</li>'
@@ -486,7 +505,7 @@ function groupNodes(data: TourData, ids: readonly string[]): string {
 
 function groupScenarios(data: TourData, g: TourGroup, opts: RenderTourHtmlOptions): string {
   const scenarios = g.scenarios.flatMap((id) => data.scenarios.filter((s) => s.id === id));
-  if (scenarios.length === 0) return '<p class="muted">따라갈 시나리오가 없다</p>';
+  if (scenarios.length === 0) return '<p class="muted">따라갈 시나리오가 없어요</p>';
   return (
     '<ul class="p-scenarios">' +
     scenarios
@@ -518,7 +537,7 @@ function plannerView(
     screens !== undefined && (screens.stops.length > 0 || screens.nodes.length > 0)
       ? groupNodes(data, screens.nodes) +
         (screens.stops.length > 0 ? stopList(data, screens.stops, plannerItem) : '')
-      : '<p class="muted">화면 레이어를 보여 주는 증거가 없어 비워 두었다</p>';
+      : '<p class="muted">화면 레이어를 찾지 못해서 비워 뒀어요</p>';
   const featureBody =
     features !== undefined
       ? groupScenarios(data, features, opts) + groupNodes(data, features.nodes)
@@ -531,9 +550,9 @@ function plannerView(
               `<div class="p-folder" data-group="${esc(g.id)}"><h4>${esc(g.title)}</h4>${stopList(data, g.stops, plannerItem)}</div>`,
           )
           .join('')
-      : '<p class="muted">화면 밖 투어 파일이 없다</p>';
+      : '<p class="muted">화면 밖 투어 파일이 없어요</p>';
   return (
-    '<p class="muted">화면, 기능, 담당 폴더 순서로 둘러본다</p>' +
+    '<p class="muted">화면, 기능, 담당 폴더 순서로 둘러봐요</p>' +
     `<div class="p-group" data-group="screens"><h3>화면</h3>${screenBody}</div>` +
     `<div class="p-group" data-group="features"><h3>기능</h3>${featureBody}</div>` +
     `<div class="p-group" data-group="folders"><h3>담당 폴더</h3>${folderBody}</div>`
@@ -546,7 +565,7 @@ function plannerView(
  */
 function renderFiles(data: TourData, opts: RenderTourHtmlOptions): string {
   const treemap = scanNote(opts.scan) + renderTourTreemap(data.treemap, data.stops);
-  if (data.stops.length === 0) return `${treemap}<p class="muted">고를 파일이 없다</p>`;
+  if (data.stops.length === 0) return `${treemap}<p class="muted">투어로 고른 파일이 없어요</p>`;
   const dev = projectTour(data, 'developer');
   const planner = projectTour(data, 'planner');
   return (
@@ -559,8 +578,8 @@ function renderFiles(data: TourData, opts: RenderTourHtmlOptions): string {
 function stopFacts(s: TourStop): string {
   return [
     s.lines !== undefined ? `${num(s.lines)}줄` : undefined,
-    `쓰는 파일 ${num(s.fanIn)}개`,
-    `부르는 파일 ${num(s.fanOut)}개`,
+    `이 파일을 쓰는 파일 ${num(s.fanIn)}개`,
+    `이 파일이 부르는 파일 ${num(s.fanOut)}개`,
     s.hops !== undefined ? `진입점에서 ${s.hops}단계` : '진입점에서 닿지 않음',
   ]
     .filter((x) => x !== undefined)
@@ -572,7 +591,7 @@ function renderStopDetail(s: TourStop, i: number): string {
   const does =
     s.description !== undefined
       ? `<p>${esc(s.description)}</p>${renderTermChips(termChipsFromText(s.description))}`
-      : '<p class="muted">세션 모델 설명이 아직 없다. 위 숫자와 아래 코드는 코드에서 바로 읽었다.</p>';
+      : '<p class="muted">AI가 쓴 설명은 아직 없어요. 위 숫자와 아래 코드는 코드에서 바로 읽었어요.</p>';
   const facts =
     s.facts.length > 0
       ? `<ul class="facts">${s.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
@@ -581,16 +600,16 @@ function renderStopDetail(s: TourStop, i: number): string {
   const ring =
     s.ring !== undefined
       ? `<div class="ring" data-direct="${s.ring.directCount}" data-two-hop="${s.ring.twoHopCount}" data-farther="${s.ring.fartherCount}" data-impacted="${s.ring.impactedCount}">${svg ?? ''}</div>`
-      : '<p class="muted">파급 링을 세지 못했다</p>';
+      : '<p class="muted">고치면 닿는 곳을 세지 못했어요</p>';
   return (
     `<article class="stop-detail" data-stop-detail="${i}" hidden>` +
     `<header><span class="chip">${esc(TOUR_ROLE_NAMES[s.role])}</span>${kinds.join('')}` +
     (s.changed === true ? '<span class="badge changed">바뀜</span>' : '') +
     `<h2 id="stop-title-${i}">${esc(s.path)}</h2><p class="muted">${esc(stopFacts(s))}</p></header>` +
     `<section><h3>하는 일</h3>${does}${facts}</section>` +
-    `<section><h3>파급 링</h3>${ring}</section>` +
+    `<section><h3>고치면 닿는 곳</h3>${ring}</section>` +
     `<section><h3>코드</h3><pre class="code" tabindex="0" aria-label="${esc(s.path)} 코드"><code>${esc(s.code)}</code></pre>` +
-    (s.codeTruncated ? '<p class="muted">앞부분만 실었다</p>' : '') +
+    (s.codeTruncated ? '<p class="muted">앞부분만 실었어요</p>' : '') +
     '</section></article>'
   );
 }
@@ -599,19 +618,19 @@ function renderStopDetail(s: TourStop, i: number): string {
 const SECTION_HEADS: Record<Exclude<TourSectionId, 'overview'>, { head: string; lede: string }> = {
   structure: {
     head: '한눈에 보는 <em>큰 그림</em>',
-    lede: '사용자가 누르는 곳에서 바깥 도구까지 무엇이 무엇을 부르는지 카드로 그렸다',
+    lede: '사용자가 누르는 곳부터 바깥 도구까지 무엇이 무엇을 부르는지 카드로 그렸어요',
   },
   tools: {
     head: '이 레포가 기대는 <em>도구</em>',
-    lede: '매니페스트와 import에서 알아본 도구다. 카드마다 찾은 근거를 같이 적었다',
+    lede: '매니페스트와 import에서 찾은 도구예요. 카드마다 찾은 근거를 같이 적었어요',
   },
   hotspots: {
-    head: '먼저 조심할 <em>자리</em>',
-    lede: '많이 쓰이거나 크거나 서로 부르거나 테스트가 없는 파일이다. 막대는 줄 수다',
+    head: '고치기 전에 볼 <em>자리</em>',
+    lede: '많이 쓰이거나 크거나 서로 부르거나 테스트가 없는 파일이에요. 막대 길이는 줄 수예요',
   },
   files: {
     head: '<em>파일</em> 지도와 둘러볼 순서',
-    lede: '넓이는 줄 수, 색은 역할이다. 투어 파일을 누르면 서랍에 코드와 하는 일이 열린다',
+    lede: '넓이는 줄 수, 색은 역할이에요. 투어 파일을 누르면 서랍에 코드와 하는 일이 열려요',
   },
 };
 
@@ -732,7 +751,9 @@ button { font: inherit; color: inherit; }
 .k-large { --hs-ink: var(--gestalt-color-warning-text); }
 .k-cycle { --hs-ink: var(--gestalt-color-danger-text); }
 .k-untested { --hs-ink: var(--text-2); }
-.hs-sentences { display: grid; gap: 4px; margin: 0 0 12px; padding-left: 18px; color: var(--text-2); }
+.hs-raw { margin: 0 0 12px; font-size: 12px; color: var(--text-3); }
+.hs-raw summary { cursor: pointer; }
+.hs-sentences { display: grid; gap: 4px; margin: 8px 0 0; padding-left: 18px; color: var(--text-2); }
 .hs-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--gestalt-radius-card); background: var(--sheet); overflow: hidden; }
 .hs-item { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 16px; }
 .hs-item + .hs-item { border-top: 1px solid var(--border); }

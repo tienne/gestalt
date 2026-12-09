@@ -84,12 +84,12 @@ function renderBlock(
     if (i === undefined)
       return (
         `<g class="${cls}" data-path="${esc(file.path)}">` +
-        `<title>${esc(`${tip}. 투어 파일이 아니라 서랍이 없다`)}</title>${rect}${text}</g>`
+        `<title>${esc(`${tip}. 서랍은 투어 파일에만 있어요`)}</title>${rect}${text}</g>`
       );
     return (
       `<g class="${cls} is-stop" data-path="${esc(file.path)}" data-stop="${i}" role="button" tabindex="0" ` +
       `aria-expanded="false" aria-controls="tour-drawer" aria-label="${esc(tip)}">` +
-      `<title>${esc(`${tip}. 누르면 서랍이 열린다`)}</title>${rect}${ring}${text}</g>`
+      `<title>${esc(`${tip}. 누르면 서랍이 열려요`)}</title>${rect}${ring}${text}</g>`
     );
   });
   const b = block.box;
@@ -130,17 +130,17 @@ export function renderTourTreemap(
     .join('');
   const notes = [
     layout.skipped.length > 0
-      ? `줄 수가 0인 파일 ${num(layout.skipped.length)}개는 넓이가 없어 뺐다`
+      ? `줄 수가 0인 파일 ${num(layout.skipped.length)}개는 넓이가 없어서 뺐어요`
       : undefined,
     cut > 0
-      ? `파일이 많아 줄 수가 적은 파일 ${num(cut)}개를 뺐다. 투어 파일은 다 남겼다`
+      ? `파일이 많아 줄 수가 적은 파일 ${num(cut)}개를 뺐어요. 투어 파일은 모두 남겼어요`
       : undefined,
   ].filter((x) => x !== undefined);
 
   return (
     '<div class="treemap-wrap">' +
     '<h3>파일 지도</h3>' +
-    '<p class="muted">폴더가 블록, 파일이 타일이다. 넓이는 줄 수, 색은 역할이다. 테두리가 굵은 타일은 투어 파일이라 누르면 서랍이 열린다</p>' +
+    '<p class="muted">폴더는 블록, 파일은 타일이에요. 넓이는 줄 수, 색은 역할이에요. 테두리가 굵은 타일이 투어 파일이고 누르면 서랍이 열려요</p>' +
     `<svg class="treemap" role="group" aria-label="파일 지도" viewBox="0 0 ${TREEMAP_VIEW.w} ${TREEMAP_VIEW.h}">` +
     layout.blocks.map((bl) => renderBlock(bl, stopIndex)).join('') +
     '</svg>' +
