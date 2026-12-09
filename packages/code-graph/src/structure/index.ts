@@ -30,6 +30,8 @@ export * from './runner.js';
 export * from './determinism.js';
 export * from './snapshot.js';
 export * from './repo-source.js';
+export * from './rules-file.js';
+export * from './comparison-rules.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
@@ -137,8 +139,14 @@ export function formatReport(report: ExtractionReport): string {
 export function formatDiff(diff: StructureDiff): string {
   const r = diff.relations;
   const lines = [
-    `${diff.extractor}  추가 ${diff.added.length}  삭제 ${diff.removed.length}  수정 ${diff.modified.length}  관계 +${r.added.length} -${r.removed.length} ~${r.modified.length}`,
+    `${diff.extractor}  추가 ${diff.added.length}  삭제 ${diff.removed.length}  수정 ${diff.modified.length}  이름 바뀜 ${diff.renamed.length}  관계 +${r.added.length} -${r.removed.length} ~${r.modified.length}${diff.riskLevel === 'none' ? '' : `  위험 ${diff.riskLevel}`}`,
   ];
+  for (const risk of diff.risks) {
+    lines.push(`  ! [${risk.level}] ${risk.rule}: ${risk.type} ${risk.id}`);
+  }
+  for (const rename of diff.renamed) {
+    lines.push(`  > ${rename.before.id} -> ${rename.after.id} (${rename.rule})`);
+  }
   for (const item of diff.added) lines.push(`  + ${item.id}`);
   for (const item of diff.removed) lines.push(`  - ${item.id}`);
   for (const change of diff.modified) {

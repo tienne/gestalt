@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { diffStructureSets, type StructureDiff } from './diff.js';
+import type { ComparisonRules } from './comparison-rules.js';
 import type { Extractor, ExtractorOverride } from './extractor.js';
 import { filterPaths, matchesAny } from './path-match.js';
 import {
@@ -184,6 +185,8 @@ export interface CompareOptions extends Omit<RunExtractorsOptions, 'changedFiles
   base: string;
   /** 비우면 작업 트리와 비교한다 */
   head?: string;
+  /** 이름 바뀜과 위험 변경 규칙. 비우면 ID로만 비교한다 */
+  rules?: ComparisonRules;
 }
 
 export interface CompareResult {
@@ -208,6 +211,7 @@ export async function compareAt(repoRoot: string, opts: CompareOptions): Promise
   const diffs = diffStructureSets(
     base.documents.filter((d) => !failed.has(d.extractor)),
     head.documents.filter((d) => !failed.has(d.extractor)),
+    opts.rules,
   );
   return { base, head, diffs, changedFiles };
 }
