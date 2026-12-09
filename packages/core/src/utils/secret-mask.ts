@@ -302,7 +302,8 @@ const AUTH_HEADER =
 // 명령 이름을 같이 걸어야 `docker run -u 1000:1000`, `grep -p` 같은 줄을 안 가린다.
 // -u는 `-uadmin:pw`처럼 붙여 쓰거나 `-sSu`처럼 짧은 옵션과 묶을 수 있다. --user는 공백이나 =를 요구해야
 // --user-agent를 안 건드린다. `\`로 이은 다음 줄(CRLF 포함)도 같은 명령이라 줄마다 500자까지 20줄을 넘어간다.
-// 묶은 짧은 옵션에서 u 앞 글자에 u를 빼야 `-uuuu…` 같은 줄에서 되짚기가 안 늘어난다
+// 21번째 이은 줄부터는 못 가린다. 묶은 짧은 옵션의 앞 글자에서 u를 뺐다. `-uuuu…`처럼 u가 이어지면 u마다
+// 되짚기가 생기기 때문이다. 한 줄에 curl이 몰린 입력(`curl ` 90번에 줄 이음, 256KB)은 2초 가까이 걸린다
 const CURL_USER =
   /(\bcurl\b(?:[^\n]{0,500}?\\\r?\n){0,20}?[^\n]{0,500}?(?<=\s)(?:-[A-Za-tv-z]{0,10}u(?:\s|\\\r?\n){0,10}|--user(?:(?:\s|\\\r?\n){1,10}|=))["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
 const MYSQL_PASSWORD = /(\bmysql(?:dump|admin)?\b[^\n]{0,500}?\s-p)([^\s"']{1,256})/g;
@@ -497,7 +498,8 @@ export function maskSecretsKeepLines(text: string): MaskResult {
       lines.push(SECRET_MASK);
       continue;
     }
-    // `\`로 이은 줄은 한 명령이라 묶어서 가린다. 다음 줄의 `-u admin:pw`가 줄마다 가리면 빠져나간다
+    // `\`로 이은 줄은 한 명령이라 묶어서 가린다. 줄마다 따로 가리면 다음 줄에 있는 `-u admin:pw`를 놓친다.
+    // 묶음 안에는 개인 키 블록이 안 들어오고 나머지 패턴은 줄바꿈을 안 지우므로 가린 뒤에도 줄 수가 같다
     let end = i;
     while (
       end + 1 < src.length &&
@@ -505,19 +507,10 @@ export function maskSecretsKeepLines(text: string): MaskResult {
       !PRIVATE_KEY_BEGIN.test(src[end + 1]!)
     )
       end++;
-    const chunk = src.slice(i, end + 1);
-    const r = maskSecrets(chunk.join('\n'));
-    const out = r.text.split('\n');
-    if (out.length === chunk.length) {
-      masked += r.masked;
-      lines.push(...out);
-    } else {
-      for (const one of chunk) {
-        const each = maskSecrets(one);
-        masked += each.masked;
-        lines.push(each.text);
-      }
-    }
+    const r = maskSecrets(src.slice(i, end + 1).join('\n'));
+    masked += r.masked;
+    // 이은 줄이 수십만 개여도 push(...)의 인자 수 한도에 안 걸리게 하나씩 넣는다
+    for (const out of r.text.split('\n')) lines.push(out);
     i = end;
   }
   return { text: masked === 0 ? text : lines.join('\n'), masked };

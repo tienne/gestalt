@@ -66,6 +66,8 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
     [`curl https://x \\\r\n  -u admin:${PW}`, PW],
     [`curl -sSu \\\n  admin:${PW} https://x`, PW],
     [`curl --user \\\n  admin:${PW} https://x`, PW],
+    [`curl -u \\\r\n  admin:${PW} https://x`, PW],
+    [`curl -ksSLfu admin:${PW} https://x`, PW],
     [
       `curl https://x \\\n${`  -H "X-Long: ${'a'.repeat(110)}" \\\n`.repeat(6)}  -u admin:${PW}`,
       PW,
@@ -106,6 +108,8 @@ describe('maskSecrets 긴 한 줄', () => {
   it.each([
     ['옵션 묶음', 'curl -abcdefghij '],
     ['줄 이음', 'curl x \\\n'],
+    ['u 연속', 'curl -uuuuuuuuuuu '],
+    ['CRLF 줄 이음', 'curl x \\\r\n'],
   ])('%s 반복 400KB를 1초 안에 끝낸다', { timeout: 30_000 }, (_, unit) => {
     const text = unit.repeat(Math.ceil(400_000 / unit.length));
     let best = Infinity;
@@ -115,6 +119,23 @@ describe('maskSecrets 긴 한 줄', () => {
       best = Math.min(best, performance.now() - t);
     }
     expect(best).toBeLessThan(1000);
+  });
+
+  // 한 줄에 curl이 몰리면 curl마다 이은 줄 20개를 다시 훑는다. 입력 크기에 비례하지만 로컬에서도 2초쯤 걸려
+  // CI 러너가 느린 걸 감안해 상한을 따로 넉넉히 둔다
+  it('curl이 몰린 줄 이음 256KB를 10초 안에 끝낸다', { timeout: 60_000 }, () => {
+    const unit = `${'curl '.repeat(90)}\\\n`;
+    const text = unit.repeat(Math.ceil((256 * 1024) / unit.length));
+    const t = performance.now();
+    maskSecrets(text);
+    expect(performance.now() - t).toBeLessThan(10_000);
+  });
+
+  it('21번째 이은 줄의 -u는 못 가린다 (한도)', () => {
+    const lines = `  -H "X: y" \\\n`.repeat(21);
+    expect(maskSecrets(`curl https://x \\\n${lines}  -u admin:${PW}`).text).toContain(PW);
+    const within = `  -H "X: y" \\\n`.repeat(19);
+    expect(maskSecrets(`curl https://x \\\n${within}  -u admin:${PW}`).text).not.toContain(PW);
   });
 });
 
@@ -142,6 +163,13 @@ describe('maskSecretsKeepLines', () => {
       expect(r.text).not.toContain(PW);
       expect(r.text.split('\n')).toHaveLength(3);
     }
+  });
+
+  it('`\\`로만 끝나는 줄이 수십만 개여도 던지지 않고 줄 수를 지킨다', { timeout: 30_000 }, () => {
+    const text = '\\\n'.repeat(200_000) + `curl -u admin:${PW}`;
+    const r = maskSecretsKeepLines(text);
+    expect(r.text).not.toContain(PW);
+    expect(r.text.split('\n')).toHaveLength(200_001);
   });
 
   it('개인 키 블록은 줄마다 표식으로 바꾸고 뒤 줄은 그대로 둔다', () => {
