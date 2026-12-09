@@ -144,6 +144,8 @@ describe('투어 스택 신호 파서', () => {
     expect(pipDeps('pyproject.toml', py).map((d) => d.name)).toEqual(['requests']);
     const mod = `module x\n\nrequire (\n\tgithub.com/pkg/errors v0.9.1\n)\n${'require (\n'.repeat(1024)}`;
     expect(goDeps('go.mod', mod).map((d) => d.name)).toContain('github.com/pkg/errors');
+    const go = `import (\n\t"github.com/lib/pq"\n)\n${'import (\n'.repeat(1024)}`;
+    expect(importsOf('a.go', go).map((d) => d.specifier)).toContain('github.com/lib/pq');
   });
 });
 
