@@ -111,7 +111,7 @@ function hasSequence(v: string): boolean {
 
 // 이름은 끝 토막만 본다. routeToken처럼 앞이 무엇이든 token으로 끝나면 비밀 이름이다
 const SECRET_NAME =
-  /(?:^|_)(?:api_?key|apikey|secret(?:_?key)?|client_?secret|app_?secret|token|access_?token|refresh_?token|auth_?token|bearer_?token|id_?token|passw(?:or)?d|pwd|pass|private_?key|secret_?access_?key|access_?key|signing_?(?:key|secret)|webhook_?secret|encryption_?key|auth(?:orization)?(?:_?key)?|master_?key|credentials?|session_?key|cookie_?secret|dsn)$/i;
+  /(?:^|_)(?:api_?key|apikey|secret(?:_?key)?|secret_?key_?base|client_?secret|app_?secret|token|access_?token|refresh_?token|auth_?token|bearer_?token|id_?token|passw(?:or)?d|pwd|pass|private_?key|secret_?access_?key|access_?key|signing_?(?:key|secret)|webhook_?secret|encryption_?key|auth(?:orization)?(?:_?key)?|master_?key|credentials?|session_?key|cookie_?secret|dsn)$/i;
 const PASSWORD_NAME = /(?:^|_)(?:passw(?:or)?d|pwd|pass)$/i;
 const ACCESS_TOKEN_NAME = /(?:^|_)(?:access|refresh|auth|bearer|id|api)_?token$/i;
 // PGPASSWORD, MYSQLPWD처럼 구분자 없이 이어 붙인 .env 대문자 이름. 소문자 이름까지 받으면 bypass 같은 낱말이 걸린다
@@ -299,9 +299,10 @@ const BARE_RANDOM = /(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{32,8192}={0,2}(?![A-Za
 // `Authorization: Basic …`, `"Authorization": "Bearer …"` 헤더 값. 헤더 이름과 방식은 남긴다
 const AUTH_HEADER =
   /(Authorization["']?\s{0,10}[:=]\s{0,10}["']?(?:Basic|Bearer)\s{1,10})([A-Za-z0-9+/=_.-]{8,4096})/gi;
-// 명령 이름을 같이 걸어야 `docker run -u 1000:1000`, `grep -p` 같은 줄을 안 가린다
+// 명령 이름을 같이 걸어야 `docker run -u 1000:1000`, `grep -p` 같은 줄을 안 가린다.
+// -u는 `-uadmin:pw`처럼 붙여 쓸 수 있다. --user는 공백이나 =를 요구해야 --user-agent를 안 건드린다
 const CURL_USER =
-  /(\bcurl\b[^\n]{0,500}?\s(?:-u|--user)\s{1,10}["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
+  /(\bcurl\b[^\n]{0,500}?\s(?:-u\s{0,10}|--user(?:\s{1,10}|=))["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
 const MYSQL_PASSWORD = /(\bmysql(?:dump|admin)?\b[^\n]{0,500}?\s-p)([^\s"']{1,256})/g;
 // `DB_PASSWORD = os.environ["X"] or "…"`, `process.env.DB_PASSWORD || "…"`의 폴백 리터럴. 이름은 같은 줄 앞쪽에서 찾는다
 const FALLBACK_LITERAL = /((?:\bor\b|\|\||\?\?)\s{0,10})(["'])([^"'\s]{6,256})\2/g;
@@ -312,8 +313,10 @@ const IDENT_IN_LINE = /[A-Za-z_][\w]{0,100}/g;
 
 /** 리터럴 앞 같은 줄에 나온 낱말 중 비밀 이름. 너무 먼 앞은 보지 않는다 */
 function secretNameBefore(text: string, offset: number): string | undefined {
-  const lineStart = text.lastIndexOf('\n', offset - 1) + 1;
-  const head = text.slice(Math.max(lineStart, offset - 300), offset);
+  // 줄 시작을 글 전체에서 거슬러 찾으면 줄바꿈 없는 긴 한 줄에서 일치마다 줄 앞까지 훑어 제곱 시간이 된다.
+  // 어차피 앞 300자만 보므로 그 창 안에서만 찾는다
+  const win = text.slice(Math.max(0, offset - 300), offset);
+  const head = win.slice(win.lastIndexOf('\n') + 1);
   const words = head.match(IDENT_IN_LINE) ?? [];
   for (let i = words.length - 1; i >= 0; i--) if (isSecretName(words[i]!)) return words[i];
   return undefined;

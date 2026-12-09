@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { relative, isAbsolute } from 'node:path';
+import { relative, isAbsolute, sep } from 'node:path';
 
 /**
  * path가 심링크를 다 푼 실제 위치로 root 안에 있는지 본다. root와 path를 둘 다 여기서 풀어서
@@ -15,5 +15,5 @@ export function isInsideRoot(root: string, path: string): boolean {
     return false;
   }
   const rel = relative(realRoot, realPath);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep));
 }

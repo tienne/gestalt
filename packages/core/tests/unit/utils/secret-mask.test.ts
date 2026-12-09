@@ -23,6 +23,7 @@ describe('maskSecrets 이어 붙인 대문자 이름', () => {
     `REDISPASSWORD: ${PW}`,
     `DBPWD="${PW}"`,
     `GHTOKEN=${PW}`,
+    `SECRET_KEY_BASE=${PW}`,
   ])('가린다: %s', (text) => masks(text, PW));
 
   it.each([
@@ -57,6 +58,8 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
     [`{"Authorization": "Bearer ${BEARER}"}`, BEARER],
     [`curl -s -u admin:${PW} https://x`, PW],
     [`curl --user admin:${PW} https://x`, PW],
+    [`curl -uadmin:${PW} https://x`, PW],
+    [`curl --user=admin:${PW} https://x`, PW],
     [`mysql -h db -u root -p${PW} app`, PW],
     [`mysqldump -p${PW} app`, PW],
   ])('가린다: %s', (text, secret) => masks(text, secret));
@@ -69,7 +72,23 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
     'mysql -h db -u root -p app',
     'mysql -u root -p$MYSQL_PWD app',
     'grep -p pattern file',
+    'curl --user-agent foo:bar https://x',
+    'curl --user-agent=foo:bar https://x',
   ])('안 가린다: %s', keeps);
+});
+
+describe('maskSecrets 긴 한 줄', () => {
+  // 줄바꿈 없는 압축 번들에서 폴백 리터럴이 일치할 때마다 줄 앞까지 거슬러 훑으면 제곱 시간이 된다
+  it('400KB 한 줄을 1초 안에 끝낸다', { timeout: 30_000 }, () => {
+    const text = 'a || "abcdefg" '.repeat(Math.ceil(400_000 / 15));
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t = performance.now();
+      maskSecrets(text);
+      best = Math.min(best, performance.now() - t);
+    }
+    expect(best).toBeLessThan(1000);
+  });
 });
 
 describe('maskSecretsKeepLines', () => {

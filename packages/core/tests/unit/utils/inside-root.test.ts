@@ -42,4 +42,13 @@ describe('isInsideRoot', () => {
     expect(isInsideRoot(link, join(root, 'src/a.ts'))).toBe(true);
     expect(isInsideRoot(root, join(link, 'src/a.ts'))).toBe(true);
   });
+
+  it('..으로 시작하는 이름의 레포 안 경로는 안으로 본다', () => {
+    const { root } = layout();
+    mkdirSync(join(root, '..foo'));
+    writeFileSync(join(root, '..foo/a.ts'), '');
+    writeFileSync(join(root, '..data'), '');
+    expect(isInsideRoot(root, join(root, '..foo/a.ts'))).toBe(true);
+    expect(isInsideRoot(root, join(root, '..data'))).toBe(true);
+  });
 });
