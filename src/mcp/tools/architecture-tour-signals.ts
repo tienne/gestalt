@@ -149,7 +149,7 @@ export function pipDeps(source: string, text: string): ManifestDependency[] {
     return out;
   }
   // pyproject.toml. [project] dependencies 배열과 poetry 의존성 표만 본다
-  const arr = /^[ \t]*dependencies[ \t]*=\s*\[(?<body>[\s\S]*?)\]/m.exec(text)?.groups?.['body'];
+  const [arr] = delimitedBodies(text, /^[ \t]*dependencies[ \t]*=\s*\[/m, ']');
   if (arr !== undefined) {
     for (const m of arr.matchAll(/["'](?<spec>[^"']+)["']/g)) {
       const name = pipName(m.groups?.['spec'] ?? '');
@@ -168,14 +168,31 @@ export function pipDeps(source: string, text: string): ManifestDependency[] {
   return out;
 }
 
+/**
+ * 여는 꼴 뒤부터 닫는 문자열 앞까지의 본문들. 본문을 `[\s\S]*?`로 받으면 닫는 쪽이 없는 파일에서 여는 자리마다
+ * 파일 끝까지 다시 훑어 제곱 시간이 된다. 남의 레포를 읽는 자리라 닫는 쪽은 indexOf로 한 번만 찾는다
+ */
+export function delimitedBodies(text: string, open: RegExp, close: string): string[] {
+  const re = new RegExp(open.source, open.flags.includes('g') ? open.flags : `${open.flags}g`);
+  const out: string[] = [];
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    const start = m.index + m[0].length;
+    const end = text.indexOf(close, start);
+    if (end < 0) break;
+    out.push(text.slice(start, end));
+    re.lastIndex = end + close.length;
+  }
+  return out;
+}
+
 export function goDeps(source: string, text: string): ManifestDependency[] {
   const out: ManifestDependency[] = [];
   const add = (line: string): void => {
     const name = /^\s*(?<name>[^\s()]+)\s+v[^\s]+/.exec(line)?.groups?.['name'];
     if (name !== undefined && !line.includes('// indirect')) out.push({ name, source });
   };
-  for (const block of text.matchAll(/^require\s*\((?<body>[\s\S]*?)^\)/gm)) {
-    for (const line of (block.groups?.['body'] ?? '').split('\n')) add(line);
+  for (const body of delimitedBodies(text, /^require\s*\(/m, '\n)')) {
+    for (const line of body.split('\n')) add(line);
   }
   for (const m of text.matchAll(/^require\s+(?<line>[^(\s].*)$/gm)) add(m.groups?.['line'] ?? '');
   return out;
@@ -228,7 +245,7 @@ const JS_IMPORT =
   /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*|\bexport\s+\*\s+from\s*)['"](?<spec>[^'"\n]+)['"]/g;
 const PY_IMPORT =
   /^[ \t]*(?:from\s+(?<from>[A-Za-z_][\w.]*)\s+import\b|import\s+(?<plain>[A-Za-z_][\w.]*))/gm;
-const GO_IMPORT_BLOCK = /^import\s*\((?<body>[\s\S]*?)^\)/gm;
+const GO_IMPORT_OPEN = /^import\s*\(/m;
 const GO_IMPORT_LINE = /^import\s+(?:[\w.]+\s+)?"(?<spec>[^"]+)"/gm;
 
 export function importsOf(path: string, text: string): ImportEvidence[] {
@@ -241,8 +258,8 @@ export function importsOf(path: string, text: string): ImportEvidence[] {
         out.push({ file: path, specifier: spec, ecosystem: 'pip' });
     }
   } else if (ext === '.go') {
-    for (const block of text.matchAll(GO_IMPORT_BLOCK)) {
-      for (const m of (block.groups?.['body'] ?? '').matchAll(/"(?<spec>[^"]+)"/g)) {
+    for (const body of delimitedBodies(text, GO_IMPORT_OPEN, '\n)')) {
+      for (const m of body.matchAll(/"(?<spec>[^"]+)"/g)) {
         const spec = m.groups?.['spec'];
         if (spec !== undefined) out.push({ file: path, specifier: spec, ecosystem: 'go' });
       }

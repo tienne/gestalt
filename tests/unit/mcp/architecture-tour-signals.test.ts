@@ -114,19 +114,24 @@ describe('투어 스택 신호 파서', () => {
   });
 
   // 남의 레포를 읽는 자리라 공백 덩어리 하나로 투어 호출이 멈추면 안 된다
-  it('공백 64KB 입력을 빠르게 끝낸다', { timeout: 30_000 }, () => {
+  it('공백 64KB와 안 닫힌 블록 반복 입력을 빠르게 끝낸다', { timeout: 30_000 }, () => {
     const inputs: Array<[string, string]> = [
       ['a.ts', `import${' '.repeat(64 * 1024)}`],
       ['a.py', ' '.repeat(64 * 1024)],
       ['a.py', '\n'.repeat(64 * 1024)],
       ['pyproject.toml', ' '.repeat(64 * 1024)],
       ['pyproject.toml', '\n'.repeat(64 * 1024)],
+      // 닫는 괄호가 없는 블록이 여럿이면 여는 자리마다 파일 끝까지 다시 훑으면 안 된다
+      ['pyproject.toml', 'dependencies = [\n'.repeat(16 * 1024)],
+      ['a.go', 'import (\n'.repeat(28 * 1024)],
+      ['go.mod', 'require (\n'.repeat(25 * 1024)],
     ];
     for (const [path, text] of inputs) {
       let best = Infinity;
       for (let i = 0; i < 3; i++) {
         const t = performance.now();
         if (path === 'pyproject.toml') pipDeps(path, text);
+        else if (path === 'go.mod') goDeps(path, text);
         else importsOf(path, text);
         best = Math.min(best, performance.now() - t);
       }
