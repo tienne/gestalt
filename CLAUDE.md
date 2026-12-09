@@ -15,8 +15,12 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # Nx를 부르기 전에 scripts/verify-gate-targets.ts가 타깃 일곱 개에 package.json 스크립트가 다 있는지 본다 (Nx는 스크립트 없는 타깃을 건너뛰고 0으로 끝난다)
                    # Nx(nx run-many)를 거쳐 돈다. typecheck, verify:skill-confusion, lint, format:check, build는 .nx/cache에 캐시되고 test와 test:plugin-install은 매번 돈다
                    # 캐시를 지우려면 pnpm exec nx reset
-                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens는 build의 postbuild가 돈다
+                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens, verify:silent-catch, verify:lint-hygiene, verify:changelog는 build의 postbuild가 돈다. 목록은 scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY와 맞춘다
                    # verify:design-tokens는 design-system 밖의 하드코딩 색을 scripts/design-tokens-allowlist.json과 대조한다. 색을 토큰으로 옮겼으면 목록 count도 같이 줄인다
+                   # verify:silent-catch는 packages/conductor에서 에러를 아무 처리 없이 넘기는 catch를, verify:lint-hygiene은 중첩 삼항과 이름 없는 큰 숫자, 상태 칸에 문자열을 바로 넣는 대입을 파일별로 세어 허용 목록(scripts/*-allowlist.json)과 대조한다
+                   # 두 검사는 count가 늘어도 줄어도 실패하고 목록 합계가 origin/main보다 커도 실패한다. 고쳐서 줄었으면 목록 count도 같이 줄인다
+                   # lint는 --quiet로 돌아 warn을 안 본다. 위생 규칙 세 개는 eslint.config.js에 warn으로 걸어 두고 verify:lint-hygiene이 강제한다. 이 검사는 eslint-disable 주석을 무시한다
+                   # verify:changelog는 changelog.d/ 조각의 형식을 본다. 릴리스 때 pnpm changelog:assemble <버전>이 조각을 CHANGELOG.md에 합치고 지운다(형식은 changelog.d/README.md)
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
                    # PR CI는 scripts/ci-plan.ts가 바뀐 파일과 nx affected로 검사와 테스트 범위를 좁힌다. 애매하면 전체를 돈다(docs/nx.md의 "PR CI의 affected")
                    # gate는 늘 전체를 돈다. main push와 nightly, 릴리스도 전체다
@@ -29,6 +33,7 @@ pnpm build:output-style  # 룰북 → ~/.claude/output-styles/tienne-voice.md �
 pnpm build:routing # SKILL.md triggers → proactive-routing.md 스킬 표 생성 (verify:routing이 gate의 build 단계에서 검사)
 pnpm build:agents  # 리뷰어와 role agent의 AGENT.md → 루트 agents/ Claude 플러그인 에이전트 생성 (verify:agents가 gate의 build 단계에서 검사)
 pnpm verify:skill-confusion # 스킬 description끼리 헷갈리는지 검사 (gate에 포함). 걸리면 임계값 말고 description을 고친다
+pnpm which-generated <경로>  # 생성물이면 원본과 다시 뽑는 명령을 알려주고 아니면 생성물이 아니라고 알려준다
 ```
 나머지 스크립트는 `package.json`에, CLI 서브커맨드는 `pnpm tsx bin/gestalt.ts --help`에 있다.
 
