@@ -386,7 +386,7 @@ export const LENS_CSS = `
 .doc-pages{position:relative;overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:var(--gestalt-gap-stack);background:var(--chip-soft)}
 .doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:var(--gestalt-ring)}
 .doc-page img{display:block;width:100%;height:100%}
-.page-no{position:absolute;right:6px;bottom:4px;font-size:var(--gestalt-type-caption-size);color:var(--gestalt-color-paper-text-muted);background:color-mix(in srgb,var(--gestalt-color-paper) 80%,transparent);padding:0 4px;border-radius:var(--gestalt-radius-pill)}
+.page-no{position:absolute;right:6px;bottom:4px;font-size:var(--gestalt-type-caption-size);color:var(--gestalt-color-paper-text-muted);background:color-mix(in srgb,var(--gestalt-color-paper) 80%,transparent);padding:0 4px;border-radius:3px}
 .doc-hl{position:absolute;background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent);outline:2px solid var(--gestalt-color-warning-fill);border-radius:2px;pointer-events:none}
 .doc-hl.is-key{background:color-mix(in srgb,var(--gestalt-color-highlight) 70%,transparent)}
 #script-list li.is-cited{background:var(--hl)}

@@ -724,7 +724,7 @@ button.busy-chip{cursor:pointer;color:var(--accent)}
 .quiz-q.is-right .quiz-result{color:var(--gestalt-color-success-text);font-weight:var(--gestalt-weight-semibold)}
 .quiz-q.is-wrong .quiz-result{color:var(--gestalt-color-danger-text);font-weight:var(--gestalt-weight-semibold)}
 .quiz-choice.is-answer>span:not(.quiz-mark){background:var(--hl);font-weight:var(--gestalt-weight-semibold)}
-.quiz-choice.is-picked>span:not(.quiz-mark){outline:2px dashed var(--gestalt-color-danger-text);outline-offset:1px;border-radius:var(--gestalt-radius-tab)}
+.quiz-choice.is-picked>span:not(.quiz-mark){outline:2px dashed var(--gestalt-color-danger-text);outline-offset:1px;border-radius:3px}
 .fig-card{margin:24px 0}
 .fig-card .diagram{margin:8px 0}
 .fig-exp{margin:6px 0 0}
