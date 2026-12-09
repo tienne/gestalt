@@ -136,6 +136,19 @@ describe('scanSource 보간과 끄기 주석', () => {
     expect(scanSource(src)).toEqual(counts({ 'font-size': 2, motion: 1, radius: 1 }));
   });
 
+  it('여러 줄에 걸친 보간 뒤 단위를 센다', () => {
+    expect(scanSource('a{font-size:${\n  big ? a : b\n}px}')).toEqual(counts({ 'font-size': 1 }));
+  });
+
+  it('보간 안 중괄호가 한 단계 있어도 보간 뒤 단위를 센다', () => {
+    expect(scanSource('a{font-size:${fn({a:1})}px}')).toEqual(counts({ 'font-size': 1 }));
+  });
+
+  it('보간 안 중괄호가 한 단계 있어도 그 안의 단위 리터럴을 센다', () => {
+    const src = "a{border-radius:${f({x:1}) ? '8px' : '4px'}}";
+    expect(scanSource(src)).toEqual(counts({ radius: 1 }));
+  });
+
   it('알려진 한계: 인용 키, camelCase 속성은 세지 않는다', () => {
     const src =
       "const s = { 'font-size': '13px', fontSize: '13px' }; el.style.setProperty('border-radius', '4px');";

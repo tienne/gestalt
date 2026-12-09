@@ -61,8 +61,8 @@ const LEGACY_TOKEN =
 
 // 속성 이름 앞에 글자나 -가 붙으면 커스텀 속성(--x-font-size)이나 벤더 접두어라 뺀다.
 // 값은 선언 끝(; })과 문자열 끝 따옴표에서 끊는다. 줄에서 끊으면 값을 다음 줄로 넘겨 세기를 피할 수 있다.
-// 템플릿 보간(${…})은 한 덩어리로 건너뛰고 값에 남긴다
-const VALUE = String.raw`\s*:\s*((?:\$\{[^}\n]*\}|[^;{}"'${'`'}])*)`;
+// 템플릿 보간(${…})은 줄을 넘겨도 한 덩어리로 건너뛰고 값에 남긴다. 보간 안의 중괄호는 한 단계(fn({a:1}))까지 읽는다
+const VALUE = String.raw`\s*:\s*((?:\$\{(?:[^{}]|\{[^{}]*\})*\}|[^;{}"'${'`'}])*)`;
 const decl = (prop: string) => new RegExp(String.raw`(?<![\w-])(?:${prop})${VALUE}`, 'gi');
 const FONT_SIZE_DECL = decl('font-size');
 const FONT_WEIGHT_DECL = decl('font-weight');
@@ -78,8 +78,8 @@ const PX = /\d(?:px)\b/i;
 const TIME = /\d(?:ms|s)\b/i;
 // 보간 바로 뒤에 단위를 붙인 값(${size}px, ${ms}ms)은 숫자를 적은 것과 같게 센다.
 // 보간 안에 단위까지 적은 리터럴(${big ? '15px' : '13px'})은 그 리터럴만 값에 남기고 나머지 보간은 값에서 뺀다
-const UNIT_AFTER_INTERPOLATION = /\$\{[^}\n]*\}(?=\s*(?:px|ms|s)\b)/gi;
-const INTERPOLATION = /\$\{[^}\n]*\}/g;
+const UNIT_AFTER_INTERPOLATION = /\$\{(?:[^{}]|\{[^{}]*\})*\}(?=\s*(?:px|ms|s)\b)/gi;
+const INTERPOLATION = /\$\{(?:[^{}]|\{[^{}]*\})*\}/g;
 const UNIT_LITERAL = /\d(?:px|ms|s)\b/gi;
 const SHORTHAND_WEIGHT = /^(?:(?:italic|oblique|normal)\s+)?\d{3}\b/i;
 // 그림자 값에서 토큰을 걷어 낸 뒤 이 낱말만 남으면 직접 값이 아니다
