@@ -1,0 +1,35 @@
+{
+	"Dir": "/build/acme",
+	"ImportPath": "example.com/acme",
+	"Name": "acme",
+	"GoFiles": [
+		"acme.go"
+	],
+	"TestGoFiles": [
+		"acme_test.go"
+	]
+}
+{
+	"Dir": "/build/acme/cmd/tool",
+	"ImportPath": "example.com/acme/cmd/tool",
+	"Name": "main",
+	"GoFiles": [
+		"main.go"
+	]
+}
+{
+	"Dir": "/build/acme/internal/x",
+	"ImportPath": "example.com/acme/internal/x",
+	"Name": "x",
+	"GoFiles": [
+		"x.go"
+	]
+}
+{
+	"Dir": "/build/acme/store",
+	"ImportPath": "example.com/acme/store",
+	"Name": "store",
+	"GoFiles": [
+		"store.go"
+	]
+}

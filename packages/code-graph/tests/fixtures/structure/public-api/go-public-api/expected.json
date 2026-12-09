@@ -1,0 +1,213 @@
+{
+  "extractor": "go-public-api",
+  "items": [
+    {
+      "attributes": {
+        "language": "go"
+      },
+      "id": "api-entry:example.com/acme",
+      "kind": "api-entry",
+      "name": "example.com/acme",
+      "path": "."
+    },
+    {
+      "attributes": {
+        "language": "go"
+      },
+      "id": "api-entry:example.com/acme/store",
+      "kind": "api-entry",
+      "name": "example.com/acme/store",
+      "path": "store"
+    },
+    {
+      "attributes": {
+        "kind": "var",
+        "signature": "var DefaultTimeout"
+      },
+      "id": "api-symbol:example.com/acme#DefaultTimeout",
+      "kind": "api-symbol",
+      "name": "example.com/acme#DefaultTimeout",
+      "path": "acme.go"
+    },
+    {
+      "attributes": {
+        "kind": "func",
+        "signature": "func Greet(name string) string"
+      },
+      "id": "api-symbol:example.com/acme#Greet",
+      "kind": "api-symbol",
+      "name": "example.com/acme#Greet",
+      "path": "acme.go"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Mode int"
+      },
+      "id": "api-symbol:example.com/acme#Mode",
+      "kind": "api-symbol",
+      "name": "example.com/acme#Mode",
+      "path": "acme.go"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const ModeRead Mode"
+      },
+      "id": "api-symbol:example.com/acme#ModeRead",
+      "kind": "api-symbol",
+      "name": "example.com/acme#ModeRead",
+      "path": "acme.go"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const ModeWrite"
+      },
+      "id": "api-symbol:example.com/acme#ModeWrite",
+      "kind": "api-symbol",
+      "name": "example.com/acme#ModeWrite",
+      "path": "acme.go"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const Version"
+      },
+      "id": "api-symbol:example.com/acme#Version",
+      "kind": "api-symbol",
+      "name": "example.com/acme#Version",
+      "path": "acme.go"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Backend interface { Load(ctx context.Context, key string) ([]byte, error) }"
+      },
+      "id": "api-symbol:example.com/acme/store#Backend",
+      "kind": "api-symbol",
+      "name": "example.com/acme/store#Backend",
+      "path": "store/store.go"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Key string"
+      },
+      "id": "api-symbol:example.com/acme/store#Key",
+      "kind": "api-symbol",
+      "name": "example.com/acme/store#Key",
+      "path": "store/store.go"
+    },
+    {
+      "attributes": {
+        "kind": "func",
+        "signature": "func New[T any](name string) *Store[T]"
+      },
+      "id": "api-symbol:example.com/acme/store#New",
+      "kind": "api-symbol",
+      "name": "example.com/acme/store#New",
+      "path": "store/store.go"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Store[T any] struct { Name string; Backend }"
+      },
+      "id": "api-symbol:example.com/acme/store#Store",
+      "kind": "api-symbol",
+      "name": "example.com/acme/store#Store",
+      "path": "store/store.go"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "func (s *Store[T]) Get(key Key) (T, bool)"
+      },
+      "id": "api-symbol:example.com/acme/store#Store.Get",
+      "kind": "api-symbol",
+      "name": "example.com/acme/store#Store.Get",
+      "path": "store/store.go"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "api-symbol:example.com/acme/store#Store",
+      "id": "declares(api-symbol:example.com/acme/store#Store -> api-symbol:example.com/acme/store#Store.Get)",
+      "kind": "declares",
+      "to": "api-symbol:example.com/acme/store#Store.Get"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme",
+      "id": "exports(api-entry:example.com/acme -> api-symbol:example.com/acme#DefaultTimeout)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme#DefaultTimeout"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme",
+      "id": "exports(api-entry:example.com/acme -> api-symbol:example.com/acme#Greet)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme#Greet"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme",
+      "id": "exports(api-entry:example.com/acme -> api-symbol:example.com/acme#Mode)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme#Mode"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme",
+      "id": "exports(api-entry:example.com/acme -> api-symbol:example.com/acme#ModeRead)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme#ModeRead"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme",
+      "id": "exports(api-entry:example.com/acme -> api-symbol:example.com/acme#ModeWrite)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme#ModeWrite"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme",
+      "id": "exports(api-entry:example.com/acme -> api-symbol:example.com/acme#Version)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme#Version"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme/store",
+      "id": "exports(api-entry:example.com/acme/store -> api-symbol:example.com/acme/store#Backend)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme/store#Backend"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme/store",
+      "id": "exports(api-entry:example.com/acme/store -> api-symbol:example.com/acme/store#Key)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme/store#Key"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme/store",
+      "id": "exports(api-entry:example.com/acme/store -> api-symbol:example.com/acme/store#New)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme/store#New"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:example.com/acme/store",
+      "id": "exports(api-entry:example.com/acme/store -> api-symbol:example.com/acme/store#Store)",
+      "kind": "exports",
+      "to": "api-symbol:example.com/acme/store#Store"
+    }
+  ],
+  "schemaVersion": 1
+}

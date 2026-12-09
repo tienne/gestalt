@@ -1,0 +1,153 @@
+{
+  "extractor": "rust-public-api",
+  "items": [
+    {
+      "attributes": {
+        "language": "rust"
+      },
+      "id": "api-entry:acme",
+      "kind": "api-entry",
+      "name": "acme",
+      "path": "rustdoc/acme.json"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "fn slugify(text: &str) -> String"
+      },
+      "id": "api-symbol:acme#slugify",
+      "kind": "api-symbol",
+      "name": "acme#slugify",
+      "path": "src/helpers.rs"
+    },
+    {
+      "attributes": {
+        "kind": "trait",
+        "signature": "trait Backend { flush, load }"
+      },
+      "id": "api-symbol:acme#store::Backend",
+      "kind": "api-symbol",
+      "name": "acme#store::Backend",
+      "path": "src/store.rs"
+    },
+    {
+      "attributes": {
+        "kind": "constant",
+        "signature": "const MAX_KEYS: usize"
+      },
+      "id": "api-symbol:acme#store::MAX_KEYS",
+      "kind": "api-symbol",
+      "name": "acme#store::MAX_KEYS",
+      "path": "src/store.rs"
+    },
+    {
+      "attributes": {
+        "kind": "enum",
+        "signature": "enum Mode { ReadOnly, ReadWrite }"
+      },
+      "id": "api-symbol:acme#store::Mode",
+      "kind": "api-symbol",
+      "name": "acme#store::Mode",
+      "path": "src/store.rs"
+    },
+    {
+      "attributes": {
+        "kind": "struct",
+        "signature": "struct Store<T> { name: String }"
+      },
+      "id": "api-symbol:acme#store::Store",
+      "kind": "api-symbol",
+      "name": "acme#store::Store",
+      "path": "src/store.rs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "async fn fetch(&self, key: &str) -> Option<&T>"
+      },
+      "id": "api-symbol:acme#store::Store::fetch",
+      "kind": "api-symbol",
+      "name": "acme#store::Store::fetch",
+      "path": "src/store.rs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "fn new(name: String) -> Self"
+      },
+      "id": "api-symbol:acme#store::Store::new",
+      "kind": "api-symbol",
+      "name": "acme#store::Store::new",
+      "path": "src/store.rs"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "fn version() -> &'static str"
+      },
+      "id": "api-symbol:acme#version",
+      "kind": "api-symbol",
+      "name": "acme#version",
+      "path": "src/lib.rs"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "api-symbol:acme#store::Store",
+      "id": "declares(api-symbol:acme#store::Store -> api-symbol:acme#store::Store::fetch)",
+      "kind": "declares",
+      "to": "api-symbol:acme#store::Store::fetch"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:acme#store::Store",
+      "id": "declares(api-symbol:acme#store::Store -> api-symbol:acme#store::Store::new)",
+      "kind": "declares",
+      "to": "api-symbol:acme#store::Store::new"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:acme",
+      "id": "exports(api-entry:acme -> api-symbol:acme#slugify)",
+      "kind": "exports",
+      "to": "api-symbol:acme#slugify"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:acme",
+      "id": "exports(api-entry:acme -> api-symbol:acme#store::Backend)",
+      "kind": "exports",
+      "to": "api-symbol:acme#store::Backend"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:acme",
+      "id": "exports(api-entry:acme -> api-symbol:acme#store::MAX_KEYS)",
+      "kind": "exports",
+      "to": "api-symbol:acme#store::MAX_KEYS"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:acme",
+      "id": "exports(api-entry:acme -> api-symbol:acme#store::Mode)",
+      "kind": "exports",
+      "to": "api-symbol:acme#store::Mode"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:acme",
+      "id": "exports(api-entry:acme -> api-symbol:acme#store::Store)",
+      "kind": "exports",
+      "to": "api-symbol:acme#store::Store"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:acme",
+      "id": "exports(api-entry:acme -> api-symbol:acme#version)",
+      "kind": "exports",
+      "to": "api-symbol:acme#version"
+    }
+  ],
+  "schemaVersion": 1
+}

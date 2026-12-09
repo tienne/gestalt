@@ -1,6 +1,7 @@
 import type { Extractor } from '../extractor.js';
 import { ExtractorRegistry } from '../registry.js';
 import { dependencyManifestExtractors } from '../families/dependency-manifest.js';
+import { publicApiExtractors } from '../families/public-api.js';
 import { githubActionsExtractor } from './github-actions.js';
 import { mcpToolsExtractor } from './mcp-tools.js';
 import { pluginAssetsExtractor } from './plugin-assets.js';
@@ -21,6 +22,7 @@ export const builtinExtractors: readonly Extractor[] = [
   tsPublicApiExtractor,
   workspaceDepsExtractor,
   ...dependencyManifestExtractors,
+  ...publicApiExtractors,
 ];
 
 /** 내장 추출기를 담은 레지스트리. 사용자 추출기는 받은 레지스트리에 register로 더한다 */

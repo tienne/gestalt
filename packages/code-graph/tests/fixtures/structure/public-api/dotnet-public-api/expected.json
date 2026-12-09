@@ -1,0 +1,374 @@
+{
+  "extractor": "dotnet-public-api",
+  "items": [
+    {
+      "attributes": {
+        "language": "csharp"
+      },
+      "id": "api-entry:Acme.Core",
+      "kind": "api-entry",
+      "name": "Acme.Core",
+      "path": "src/Acme.Core/Acme.Core.csproj"
+    },
+    {
+      "attributes": {
+        "kind": "struct",
+        "signature": "public struct Money"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Models.Money",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Models.Money",
+      "path": "src/Acme.Core/Models/Order.cs"
+    },
+    {
+      "attributes": {
+        "kind": "member",
+        "signature": "public decimal Amount"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Models.Money.Amount",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Models.Money.Amount",
+      "path": "src/Acme.Core/Models/Order.cs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "public static Money operator +(Money a, Money b)"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Models.Money.operator +(Money, Money)",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Models.Money.operator +(Money, Money)",
+      "path": "src/Acme.Core/Models/Order.cs"
+    },
+    {
+      "attributes": {
+        "kind": "record",
+        "signature": "public record Order(int Id, decimal Total)"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Models.Order",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Models.Order",
+      "path": "src/Acme.Core/Models/Order.cs"
+    },
+    {
+      "attributes": {
+        "kind": "delegate",
+        "signature": "public delegate void OrderHandler(Order order)"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Models.OrderHandler",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Models.OrderHandler",
+      "path": "src/Acme.Core/Models/Order.cs"
+    },
+    {
+      "attributes": {
+        "kind": "enum",
+        "signature": "public enum OrderState { Draft, Confirmed, Cancelled }"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Models.OrderState",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Models.OrderState",
+      "path": "src/Acme.Core/Models/Order.cs"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "public interface IOrderService"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.IOrderService",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "member",
+        "signature": "string Name"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService.Name",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.IOrderService.Name",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "void Place(int id)"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService.Place(int)",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.IOrderService.Place(int)",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "class",
+        "signature": "public class OrderService : IOrderService"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "protected virtual bool CanCancel(Order order)"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.CanCancel(Order)",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.CanCancel(Order)",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "event",
+        "signature": "public event EventHandler? Changed"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Changed",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.Changed",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "public T Find<T>(string key) where T : class"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Find<T>(string)",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.Find<T>(string)",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "public const int MaxItems"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.MaxItems",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.MaxItems",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "member",
+        "signature": "public string Name"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Name",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.Name",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "class",
+        "signature": "public class Options"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.Options",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "member",
+        "signature": "public bool Strict"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options.Strict",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.Options.Strict",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "constructor",
+        "signature": "public OrderService(string name)"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.OrderService(string)",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.OrderService(string)",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "public void Place(int id)"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Place(int)",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.Place(int)",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "public void Place(int id, string note = \"x\")"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Place(int, string)",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.Place(int, string)",
+      "path": "src/Acme.Core/OrderService.cs"
+    },
+    {
+      "attributes": {
+        "kind": "indexer",
+        "signature": "public string this[int index]"
+      },
+      "id": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.this[int]",
+      "kind": "api-symbol",
+      "name": "Acme.Core#Acme.Core.Services.OrderService.this[int]",
+      "path": "src/Acme.Core/OrderService.cs"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Models.Money",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Models.Money -> api-symbol:Acme.Core#Acme.Core.Models.Money.Amount)",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Models.Money.Amount"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Models.Money",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Models.Money -> api-symbol:Acme.Core#Acme.Core.Models.Money.operator +(Money, Money))",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Models.Money.operator +(Money, Money)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.IOrderService -> api-symbol:Acme.Core#Acme.Core.Services.IOrderService.Name)",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService.Name"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.IOrderService -> api-symbol:Acme.Core#Acme.Core.Services.IOrderService.Place(int))",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService.Place(int)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.CanCancel(Order))",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.CanCancel(Order)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.Changed)",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Changed"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.Find<T>(string))",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Find<T>(string)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.MaxItems)",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.MaxItems"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.Name)",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Name"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options)",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.OrderService(string))",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.OrderService(string)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.Place(int))",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Place(int)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.Place(int, string))",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Place(int, string)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.this[int])",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.this[int]"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options",
+      "id": "declares(api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options -> api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options.Strict)",
+      "kind": "declares",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService.Options.Strict"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:Acme.Core",
+      "id": "exports(api-entry:Acme.Core -> api-symbol:Acme.Core#Acme.Core.Models.Money)",
+      "kind": "exports",
+      "to": "api-symbol:Acme.Core#Acme.Core.Models.Money"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:Acme.Core",
+      "id": "exports(api-entry:Acme.Core -> api-symbol:Acme.Core#Acme.Core.Models.Order)",
+      "kind": "exports",
+      "to": "api-symbol:Acme.Core#Acme.Core.Models.Order"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:Acme.Core",
+      "id": "exports(api-entry:Acme.Core -> api-symbol:Acme.Core#Acme.Core.Models.OrderHandler)",
+      "kind": "exports",
+      "to": "api-symbol:Acme.Core#Acme.Core.Models.OrderHandler"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:Acme.Core",
+      "id": "exports(api-entry:Acme.Core -> api-symbol:Acme.Core#Acme.Core.Models.OrderState)",
+      "kind": "exports",
+      "to": "api-symbol:Acme.Core#Acme.Core.Models.OrderState"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:Acme.Core",
+      "id": "exports(api-entry:Acme.Core -> api-symbol:Acme.Core#Acme.Core.Services.IOrderService)",
+      "kind": "exports",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.IOrderService"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:Acme.Core",
+      "id": "exports(api-entry:Acme.Core -> api-symbol:Acme.Core#Acme.Core.Services.OrderService)",
+      "kind": "exports",
+      "to": "api-symbol:Acme.Core#Acme.Core.Services.OrderService"
+    }
+  ],
+  "schemaVersion": 1
+}

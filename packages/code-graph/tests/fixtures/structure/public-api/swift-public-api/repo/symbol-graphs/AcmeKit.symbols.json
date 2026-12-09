@@ -1,0 +1,28 @@
+{
+  "metadata": { "formatVersion": { "major": 0, "minor": 6, "patch": 0 } },
+  "module": { "name": "AcmeKit", "platform": { "operatingSystem": { "name": "macosx" } } },
+  "symbols": [
+    { "kind": { "identifier": "swift.class" }, "accessLevel": "public", "pathComponents": ["Client"],
+      "identifier": { "precise": "s:7AcmeKit6ClientC" },
+      "declarationFragments": [{ "kind": "keyword", "spelling": "final" }, { "kind": "text", "spelling": " " }, { "kind": "keyword", "spelling": "class" }, { "kind": "text", "spelling": " " }, { "kind": "identifier", "spelling": "Client" }],
+      "location": { "uri": "file:///build/AcmeKit/Sources/AcmeKit/Client.swift", "position": { "line": 0, "character": 19 } } },
+    { "kind": { "identifier": "swift.init" }, "accessLevel": "public", "pathComponents": ["Client", "init(baseURL:)"],
+      "declarationFragments": [{ "kind": "keyword", "spelling": "init" }, { "kind": "text", "spelling": "(" }, { "kind": "externalParam", "spelling": "baseURL" }, { "kind": "text", "spelling": ": " }, { "kind": "typeIdentifier", "spelling": "URL" }, { "kind": "text", "spelling": ")" }],
+      "location": { "uri": "file:///build/AcmeKit/Sources/AcmeKit/Client.swift", "position": { "line": 1, "character": 11 } } },
+    { "kind": { "identifier": "swift.method" }, "accessLevel": "public", "pathComponents": ["Client", "fetch(_:)"],
+      "declarationFragments": [{ "kind": "keyword", "spelling": "func" }, { "kind": "text", "spelling": " " }, { "kind": "identifier", "spelling": "fetch" }, { "kind": "text", "spelling": "(" }, { "kind": "externalParam", "spelling": "_" }, { "kind": "text", "spelling": " " }, { "kind": "internalParam", "spelling": "id" }, { "kind": "text", "spelling": ": " }, { "kind": "typeIdentifier", "spelling": "Int" }, { "kind": "text", "spelling": ") " }, { "kind": "keyword", "spelling": "async" }, { "kind": "text", "spelling": " " }, { "kind": "keyword", "spelling": "throws" }, { "kind": "text", "spelling": " -> " }, { "kind": "typeIdentifier", "spelling": "Item" }],
+      "location": { "uri": "file:///build/AcmeKit/Sources/AcmeKit/Client.swift", "position": { "line": 2, "character": 16 } } },
+    { "kind": { "identifier": "swift.method" }, "accessLevel": "public", "pathComponents": ["Client", "fetch(_:)"],
+      "declarationFragments": [{ "kind": "keyword", "spelling": "func" }, { "kind": "text", "spelling": " " }, { "kind": "identifier", "spelling": "fetch" }, { "kind": "text", "spelling": "(" }, { "kind": "externalParam", "spelling": "_" }, { "kind": "text", "spelling": " " }, { "kind": "internalParam", "spelling": "slug" }, { "kind": "text", "spelling": ": " }, { "kind": "typeIdentifier", "spelling": "String" }, { "kind": "text", "spelling": ") " }, { "kind": "keyword", "spelling": "async" }, { "kind": "text", "spelling": " " }, { "kind": "keyword", "spelling": "throws" }, { "kind": "text", "spelling": " -> " }, { "kind": "typeIdentifier", "spelling": "Item" }],
+      "location": { "uri": "file:///build/AcmeKit/Sources/AcmeKit/Client.swift", "position": { "line": 3, "character": 16 } } },
+    { "kind": { "identifier": "swift.method" }, "accessLevel": "internal", "pathComponents": ["Client", "reset()"],
+      "declarationFragments": [{ "kind": "keyword", "spelling": "func" }, { "kind": "text", "spelling": " reset()" }] },
+    { "kind": { "identifier": "swift.struct" }, "accessLevel": "public", "pathComponents": ["Item"],
+      "declarationFragments": [{ "kind": "keyword", "spelling": "struct" }, { "kind": "text", "spelling": " " }, { "kind": "identifier", "spelling": "Item" }],
+      "location": { "uri": "file:///build/AcmeKit/Sources/AcmeKit/Client.swift", "position": { "line": 7, "character": 14 } } },
+    { "kind": { "identifier": "swift.property" }, "accessLevel": "public", "pathComponents": ["Item", "id"],
+      "declarationFragments": [{ "kind": "keyword", "spelling": "let" }, { "kind": "text", "spelling": " " }, { "kind": "identifier", "spelling": "id" }, { "kind": "text", "spelling": ": " }, { "kind": "typeIdentifier", "spelling": "Int" }],
+      "location": { "uri": "file:///build/AcmeKit/Sources/AcmeKit/Client.swift", "position": { "line": 8, "character": 15 } } }
+  ],
+  "relationships": []
+}
