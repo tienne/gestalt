@@ -295,7 +295,7 @@ export function tokensPage(): string {
 <p class="lede">primitive는 크기나 숫자 단계 이름이고 화면 코드는 semantic 이름만 읽어요. component 토큰은 화면 여럿이 같은 결정을 되풀이하는 자리에만 둬요. 같은 표를 라이트와 다크에 나란히 그려요.</p>
 ${groups}
 <h3>그림자 단계</h3>
-<p>테마 밝기마다 값이 달라요. 링은 따로 겹쳐 쓰고 panel과 tab-active는 테두리를 스스로 갖고 있어 링을 겹치지 않아요.</p>
+<p>테마 밝기마다 값이 달라요. 링은 따로 겹쳐 쓰는데, panel과 tab-active는 테두리가 이미 들어 있어서 겹치지 않아요.</p>
 ${pair(shadowToneTable)}
 <h3>색 역할</h3>
 <p>테마마다 해석기가 값을 정해요. CSS 변수는 <code>--gestalt-color-역할</code>이에요.</p>
