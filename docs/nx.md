@@ -162,7 +162,7 @@ pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
 | test | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
 | test:plugin-install | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
 
-build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `schemas/`, `package.json`을 `dist/`로 복사한 뒤 verify:plugin, verify:rules, verify:rule-overlap, verify:output-style, verify:routing, verify:agents, verify:design-tokens를 돈다. 이 스크립트들이 `plugin/`과 `docs/`의 md, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md`, `src/`와 `packages/*/src/`, `scripts/`, `tests/`의 ts, 루트 `agents/`를 읽는다. 그래서 문서만 고쳐도 build 캐시가 갈린다.
+build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `schemas/`, `package.json`을 `dist/`로 복사한 뒤 verify:plugin, verify:rules, verify:rule-overlap, verify:output-style, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode를 돈다. 이 스크립트들이 `plugin/`과 `docs/`의 md, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md`, `src/`와 `packages/*/src/`, `scripts/`, `tests/`의 ts, 루트 `agents/`를 읽는다. 그래서 문서만 고쳐도 build 캐시가 갈린다.
 
 `lintConfig`와 `testConfig`가 가리키는 파일은 `allCode`와 `default`의 글롭에도 걸린다. 설정 파일이 입력이라는 게 `nx.json`에서 바로 보이게 이름을 따로 붙였다.
 
@@ -179,6 +179,8 @@ Nx가 알아서 처리하는 것도 있다.
 ## 입력을 고칠 때
 
 입력이 빠지면 고친 파일이 있어도 캐시가 통과시켜 버린다. postbuild에 검사를 더하거나 verify 스크립트가 읽는 경로가 늘면 `nx.json`의 build 입력도 같이 고친다. postbuild가 `cp`로 복사하는 경로가 build 입력에 드는지는 `tests/unit/nx/gate-targets.test.ts`가 본다. verify 스크립트가 읽는 경로는 테스트가 못 보므로 손으로 맞춘다.
+
+파일이 아닌 입력은 Nx가 못 본다. verify:design-hardcode가 비교하는 기준 ref의 기록(`origin/main`이나 PR base 브랜치의 `scripts/design-hardcode-ratchet.json`)은 Nx 입력이 아니다. 그래서 build 캐시에 맞으면 기준 ref만 바뀐 경우를 못 본다. PR CI는 `pnpm gate`를 안 부르고 Nx 캐시도 안 쓴다([그대로인 것](#그대로인-것)). build는 affected일 때도 늘 돌아서 PR CI에서는 이 비교가 매번 돈다.
 
 Nx가 잡은 입력 파일 목록은 아래 명령으로 본다.
 
