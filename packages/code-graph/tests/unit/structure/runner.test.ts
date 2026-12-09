@@ -50,9 +50,9 @@ describe('ExtractorRegistry', () => {
     expect(() => reg.register(fileExtractor('a', ['*.md']))).toThrow(/이미 등록/);
     expect(() => reg.register(fileExtractor('Bad', ['*.md']))).toThrow(/소문자/);
     expect(() => reg.register({ ...fileExtractor('b', []) })).toThrow(/sources/);
-    expect(() =>
-      reg.register({ ...fileExtractor('c', ['*']), riskTier: 'toolchain' }),
-    ).toThrow(/toolchain/);
+    expect(() => reg.register({ ...fileExtractor('c', ['*']), riskTier: 'toolchain' })).toThrow(
+      /toolchain/,
+    );
     expect(() => reg.select(['nope'])).toThrow(/모르는 추출기: nope/);
   });
 });
@@ -118,7 +118,10 @@ describe('compareAt', () => {
     const head = commitAll(root, 'change txt');
 
     const calls: string[] = [];
-    const extractors = [fileExtractor('txt', ['*.txt'], calls), fileExtractor('md', ['*.md'], calls)];
+    const extractors = [
+      fileExtractor('txt', ['*.txt'], calls),
+      fileExtractor('md', ['*.md'], calls),
+    ];
     const cache = fileStructureCache(structureCacheDir(root));
 
     const first = await compareAt(root, { base, head, extractors, cache });

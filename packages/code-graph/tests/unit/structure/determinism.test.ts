@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { checkDeterminismAt } from '#code-graph/structure/determinism.js';
 import type { Extractor } from '#code-graph/structure/extractor.js';
 import { stableId } from '#code-graph/structure/stable-id.js';
-import { cleanupTempRepos, commitAll, initGitRepo, makeTempRepo } from '../../helpers/structure-repo.js';
+import {
+  cleanupTempRepos,
+  commitAll,
+  initGitRepo,
+  makeTempRepo,
+} from '../../helpers/structure-repo.js';
 
 afterEach(cleanupTempRepos);
 

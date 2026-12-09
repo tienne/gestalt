@@ -29,7 +29,15 @@ export function removeFiles(root: string, paths: string[]): void {
 function git(root: string, args: string[]): string {
   return execFileSync(
     'git',
-    ['-c', 'user.email=test@example.com', '-c', 'user.name=test', '-c', 'commit.gpgsign=false', ...args],
+    [
+      '-c',
+      'user.email=test@example.com',
+      '-c',
+      'user.name=test',
+      '-c',
+      'commit.gpgsign=false',
+      ...args,
+    ],
     { cwd: root, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] },
   );
 }

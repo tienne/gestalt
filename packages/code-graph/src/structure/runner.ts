@@ -5,7 +5,12 @@ import { performance } from 'node:perf_hooks';
 import { diffStructureSets, type StructureDiff } from './diff.js';
 import type { Extractor, ExtractorOverride } from './extractor.js';
 import { filterPaths, matchesAny } from './path-match.js';
-import { changedFilesBetween, gitRefSource, openRepoSource, type RepoSource } from './repo-source.js';
+import {
+  changedFilesBetween,
+  gitRefSource,
+  openRepoSource,
+  type RepoSource,
+} from './repo-source.js';
 import { emptyReport, type ExtractionReport } from './report.js';
 import { canonicalJson, normalizeDocument, parseDocument, serializeDocument } from './serialize.js';
 import type { StructureDocument } from './types.js';

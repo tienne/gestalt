@@ -134,7 +134,8 @@ function parseCatFileBatch(paths: readonly string[], out: Buffer): Map<string, s
     const match = /^[0-9a-f]+ (\w+) (\d+)$/.exec(header);
     if (!match) continue; // `<이름> missing` 같은 줄은 내용이 없다
     const size = Number(match[2]!);
-    if (match[1] === 'blob') result.set(path, out.subarray(offset, offset + size).toString('utf-8'));
+    if (match[1] === 'blob')
+      result.set(path, out.subarray(offset, offset + size).toString('utf-8'));
     offset += size + 1;
   }
   return result;
@@ -160,7 +161,12 @@ export function gitRefSource(repoRoot: string, ref: string): RepoSource {
       if (wanted.length === 0) return;
       const res = spawnSync(
         'git',
-        ['-c', 'core.quotepath=false', 'cat-file', '--batch=%(objectname) %(objecttype) %(objectsize)'],
+        [
+          '-c',
+          'core.quotepath=false',
+          'cat-file',
+          '--batch=%(objectname) %(objecttype) %(objectsize)',
+        ],
         {
           cwd: repoRoot,
           input: wanted.map((p) => `${commit}:${p}`).join('\n') + '\n',
@@ -168,7 +174,9 @@ export function gitRefSource(repoRoot: string, ref: string): RepoSource {
         },
       );
       if (res.status !== 0 || !res.stdout) {
-        throw new Error(`git cat-file 실패: ${res.stderr?.toString('utf-8') ?? res.error?.message}`);
+        throw new Error(
+          `git cat-file 실패: ${res.stderr?.toString('utf-8') ?? res.error?.message}`,
+        );
       }
       const read = parseCatFileBatch(wanted, res.stdout);
       for (const p of wanted) contents.set(p, read.get(p));
@@ -195,7 +203,9 @@ export function changedFilesBetween(repoRoot: string, base: string, head?: strin
   if (head) args.push(head);
   const changed = new Set(splitNul(runGit(repoRoot, args)));
   if (!head) {
-    for (const p of splitNul(runGit(repoRoot, ['ls-files', '-z', '--others', '--exclude-standard']))) {
+    for (const p of splitNul(
+      runGit(repoRoot, ['ls-files', '-z', '--others', '--exclude-standard']),
+    )) {
       if (!p.startsWith(GESTALT_STATE_PREFIX)) changed.add(p);
     }
   }

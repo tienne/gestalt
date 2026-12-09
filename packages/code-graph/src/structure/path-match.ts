@@ -38,7 +38,10 @@ function translate(pattern: string): string {
         out += '\\{';
         continue;
       }
-      const alternatives = pattern.slice(i + 1, close).split(',').map(translate);
+      const alternatives = pattern
+        .slice(i + 1, close)
+        .split(',')
+        .map(translate);
       out += `(?:${alternatives.join('|')})`;
       i = close;
     } else {

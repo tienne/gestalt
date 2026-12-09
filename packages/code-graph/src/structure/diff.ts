@@ -1,10 +1,5 @@
 import { canonicalJson, compareCodeUnits } from './serialize.js';
-import type {
-  JsonValue,
-  StructureDocument,
-  StructureItem,
-  StructureRelation,
-} from './types.js';
+import type { JsonValue, StructureDocument, StructureItem, StructureRelation } from './types.js';
 
 /** 같은 ID인데 내용이 바뀐 항목 */
 export interface StructureItemChange {

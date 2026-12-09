@@ -20,8 +20,8 @@ describe('path-match', () => {
   });
 
   it('include와 exclude를 같이 건다', () => {
-    expect(
-      filterPaths(['a/x.ts', 'a/tests/x.ts', 'b/x.ts'], ['**/*.ts'], ['**/tests/**']),
-    ).toEqual(['a/x.ts', 'b/x.ts']);
+    expect(filterPaths(['a/x.ts', 'a/tests/x.ts', 'b/x.ts'], ['**/*.ts'], ['**/tests/**'])).toEqual(
+      ['a/x.ts', 'b/x.ts'],
+    );
   });
 });
