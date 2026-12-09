@@ -277,7 +277,7 @@ button { font: inherit; color: inherit; }
 .spacer { flex: 1; }
 .focus-chip {
   display: inline-flex; align-items: center; gap: var(--gestalt-gap-inline); height: 28px; padding: 0 4px 0 10px; margin-left: 6px; flex: none; max-width: 320px;
-  border-radius: var(--gestalt-radius-prompt-card); font-size: var(--gestalt-type-caption-size); color: var(--accent); background: transparent; box-shadow: inset 0 0 0 1px currentColor; white-space: nowrap;
+  border-radius: var(--gestalt-radius-pill); font-size: var(--gestalt-type-caption-size); color: var(--accent); background: transparent; box-shadow: inset 0 0 0 1px currentColor; white-space: nowrap;
 }
 .focus-chip[hidden] { display: none; }
 .focus-chip svg { width: 14px; height: 14px; flex: none; }
@@ -435,11 +435,11 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
   font: 11px/16px var(--mono); color: var(--text-3);
 }
 .guess {
-  flex: none; margin-left: 6px; padding: 0 5px; border-radius: var(--gestalt-radius-tab); font-size: 10px; font-weight: var(--gestalt-weight-semibold); line-height: 16px;
+  flex: none; margin-left: 6px; padding: 0 5px; border-radius: var(--gestalt-radius-pill); font-size: 10px; font-weight: var(--gestalt-weight-semibold); line-height: 16px;
   color: var(--warn); background: transparent; box-shadow: inset 0 0 0 1px currentColor;
 }
 .flow-badge {
-  flex: none; display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; border-radius: var(--gestalt-radius-tab);
+  flex: none; display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; border-radius: var(--gestalt-radius-pill);
   font-size: 10.5px; font-weight: var(--gestalt-weight-semibold); line-height: 16px; color: var(--on-accent);
   background: var(--accent-fill);
 }
@@ -1106,7 +1106,7 @@ export const CAPTURE_CSS = `.capture { margin: 8px 0; }
 .flow-thumb:hover { border-color: var(--accent); }`;
 
 export const DOC_CSS = `.doc-badge {
-  flex: none; margin-left: 6px; padding: 0 5px; border-radius: var(--gestalt-radius-tab); font-size: 10px; font-weight: var(--gestalt-weight-semibold); line-height: 16px;
+  flex: none; margin-left: 6px; padding: 0 5px; border-radius: var(--gestalt-radius-pill); font-size: 10px; font-weight: var(--gestalt-weight-semibold); line-height: 16px;
   color: var(--bg); background: var(--warn);
 }
 .doc-badge.broken { background: var(--text); }
