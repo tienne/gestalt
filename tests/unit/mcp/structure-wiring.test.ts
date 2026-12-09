@@ -10,7 +10,8 @@ import { structureRulesCommand } from '../../../src/cli/commands/structure.js';
 import { executeCodeGraph } from '../../../src/mcp/execute-engine.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
 import { prepareReviewStructureSummary } from '../../../src/mcp/tools/review-passthrough.js';
-import type { ExecuteInput } from '../../../src/mcp/schemas.js';
+import type { ExecuteInput, PrInput } from '../../../src/mcp/schemas.js';
+import { handlePr } from '../../../src/mcp/tools/pr.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
 import { linearTasks, makeSpec, planningSteps } from '../../helpers/execute-fixture.js';
 import { asRequested } from '../../helpers/structural.js';
@@ -249,5 +250,30 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       ]),
     );
     expect(JSON.stringify(res)).toContain('structure-verdict');
+  });
+});
+
+describe('로컬 PR 구조 요약 연결', () => {
+  it('ges_pr create가 base와 head를 비교한 요약을 PR에 싣고 get이 같은 요약을 돌려준다', async () => {
+    const root = workspaceRepo();
+    git(root, ['checkout', '-q', '-b', 'feature']);
+    writeFiles(root, {
+      'packages/util/package.json': pkg('@acme/util'),
+      'packages/app/package.json': pkg('@acme/app', ['@acme/core', '@acme/util']),
+    });
+    const head = commitAll(root, 'util');
+
+    const created = JSON.parse(
+      await handlePr({ action: 'create', title: 'util', base: 'main' } as PrInput, root),
+    ) as { id: string; structureSummary?: { head: string; dependency: Array<{ name: string }> } };
+
+    expect(created.structureSummary?.head).toBe(head);
+    expect(created.structureSummary?.dependency.map((e) => e.name)).toContain(
+      '@acme/app -> @acme/util',
+    );
+    const fetched = JSON.parse(
+      await handlePr({ action: 'get', id: created.id } as PrInput, root),
+    ) as { structureSummary?: unknown };
+    expect(fetched.structureSummary).toEqual(created.structureSummary);
   });
 });
