@@ -63,6 +63,13 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
     [`curl -sSu admin:${PW} https://x`, PW],
     [`curl -Lu admin:${PW} https://x`, PW],
     [`curl https://x \\\n  -u admin:${PW}`, PW],
+    [`curl https://x \\\r\n  -u admin:${PW}`, PW],
+    [`curl -sSu \\\n  admin:${PW} https://x`, PW],
+    [`curl --user \\\n  admin:${PW} https://x`, PW],
+    [
+      `curl https://x \\\n${`  -H "X-Long: ${'a'.repeat(110)}" \\\n`.repeat(6)}  -u admin:${PW}`,
+      PW,
+    ],
     [`mysql -h db -u root -p${PW} app`, PW],
     [`mysqldump -p${PW} app`, PW],
   ])('가린다: %s', (text, secret) => masks(text, secret));
@@ -78,6 +85,7 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
     'curl --user-agent foo:bar https://x',
     'curl --user-agent=foo:bar https://x',
     'curl -o out:file https://x',
+    'curl https://x\n  docker run -u 1000:1000',
   ])('안 가린다: %s', keeps);
 });
 
@@ -85,6 +93,21 @@ describe('maskSecrets 긴 한 줄', () => {
   // 줄바꿈 없는 압축 번들에서 폴백 리터럴이 일치할 때마다 줄 앞까지 거슬러 훑으면 제곱 시간이 된다
   it('400KB 한 줄을 1초 안에 끝낸다', { timeout: 30_000 }, () => {
     const text = 'a || "abcdefg" '.repeat(Math.ceil(400_000 / 15));
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t = performance.now();
+      maskSecrets(text);
+      best = Math.min(best, performance.now() - t);
+    }
+    expect(best).toBeLessThan(1000);
+  });
+
+  // curl 뒤 옵션 묶음이나 줄 이음이 줄줄이 붙어도 CURL_USER가 되짚기로 느려지면 안 된다
+  it.each([
+    ['옵션 묶음', 'curl -abcdefghij '],
+    ['줄 이음', 'curl x \\\n'],
+  ])('%s 반복 400KB를 1초 안에 끝낸다', { timeout: 30_000 }, (_, unit) => {
+    const text = unit.repeat(Math.ceil(400_000 / unit.length));
     let best = Infinity;
     for (let i = 0; i < 3; i++) {
       const t = performance.now();
@@ -109,6 +132,16 @@ describe('maskSecretsKeepLines', () => {
       `PGPASSWORD=${SECRET_MASK}`,
       'const b = 2;',
     ]);
+  });
+
+  it('`\\`로 이은 줄은 묶어서 가리고 줄 수는 지킨다', () => {
+    for (const eol of ['\n', '\r\n']) {
+      const text = ['curl https://x \\', `  -u admin:${PW}`, 'echo done'].join(eol);
+      const r = maskSecretsKeepLines(text);
+      expect(r.masked, JSON.stringify(eol)).toBe(1);
+      expect(r.text).not.toContain(PW);
+      expect(r.text.split('\n')).toHaveLength(3);
+    }
   });
 
   it('개인 키 블록은 줄마다 표식으로 바꾸고 뒤 줄은 그대로 둔다', () => {

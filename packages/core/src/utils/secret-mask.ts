@@ -301,9 +301,10 @@ const AUTH_HEADER =
   /(Authorization["']?\s{0,10}[:=]\s{0,10}["']?(?:Basic|Bearer)\s{1,10})([A-Za-z0-9+/=_.-]{8,4096})/gi;
 // 명령 이름을 같이 걸어야 `docker run -u 1000:1000`, `grep -p` 같은 줄을 안 가린다.
 // -u는 `-uadmin:pw`처럼 붙여 쓰거나 `-sSu`처럼 짧은 옵션과 묶을 수 있다. --user는 공백이나 =를 요구해야
-// --user-agent를 안 건드린다. `\`로 이은 다음 줄의 -u도 같은 명령이라 줄 이음은 넘어간다
+// --user-agent를 안 건드린다. `\`로 이은 다음 줄(CRLF 포함)도 같은 명령이라 줄마다 500자까지 20줄을 넘어간다.
+// 묶은 짧은 옵션에서 u 앞 글자에 u를 빼야 `-uuuu…` 같은 줄에서 되짚기가 안 늘어난다
 const CURL_USER =
-  /(\bcurl\b(?:\\\n|[^\n]){0,500}?\s(?:-[A-Za-z]{0,10}u\s{0,10}|--user(?:\s{1,10}|=))["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
+  /(\bcurl\b(?:[^\n]{0,500}?\\\r?\n){0,20}?[^\n]{0,500}?(?<=\s)(?:-[A-Za-tv-z]{0,10}u(?:\s|\\\r?\n){0,10}|--user(?:(?:\s|\\\r?\n){1,10}|=))["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
 const MYSQL_PASSWORD = /(\bmysql(?:dump|admin)?\b[^\n]{0,500}?\s-p)([^\s"']{1,256})/g;
 // `DB_PASSWORD = os.environ["X"] or "…"`, `process.env.DB_PASSWORD || "…"`의 폴백 리터럴. 이름은 같은 줄 앞쪽에서 찾는다
 const FALLBACK_LITERAL = /((?:\bor\b|\|\||\?\?)\s{0,10})(["'])([^"'\s]{6,256})\2/g;
@@ -470,27 +471,54 @@ export function maskSecrets(text: string): MaskResult {
   return { text: masked === 0 ? text : out, masked };
 }
 
+const CONTINUED = /\\\r?$/;
+
 /**
  * 줄 수를 지키며 가린다. 줄 번호로 범위를 가리키는 화면(코드 패널)에 싣는 글자용이다.
- * 개인 키 블록은 BEGIN부터 END까지(END가 없으면 글 끝까지) 줄마다 표식으로 바꾸고 나머지는 줄마다 maskSecrets를 돈다
+ * 개인 키 블록은 BEGIN부터 END까지(END가 없으면 글 끝까지) 줄마다 표식으로 바꾸고 나머지는 줄마다 maskSecrets를 돈다.
+ * `\`로 이은 줄은 묶어서 돈다
  */
 export function maskSecretsKeepLines(text: string): MaskResult {
   if (text.length === 0) return { text, masked: 0 };
   let masked = 0;
   let inKey = false;
-  const lines = text.split('\n').map((line) => {
+  const src = text.split('\n');
+  const lines: string[] = [];
+  for (let i = 0; i < src.length; i++) {
+    const line = src[i]!;
     if (!inKey && PRIVATE_KEY_BEGIN.test(line)) {
       masked += 1;
       inKey = !PRIVATE_KEY_END.test(line.slice(PRIVATE_KEY_BEGIN.exec(line)!.index + 1));
-      return SECRET_MASK;
+      lines.push(SECRET_MASK);
+      continue;
     }
     if (inKey) {
       if (PRIVATE_KEY_END.test(line)) inKey = false;
-      return SECRET_MASK;
+      lines.push(SECRET_MASK);
+      continue;
     }
-    const r = maskSecrets(line);
-    masked += r.masked;
-    return r.text;
-  });
+    // `\`로 이은 줄은 한 명령이라 묶어서 가린다. 다음 줄의 `-u admin:pw`가 줄마다 가리면 빠져나간다
+    let end = i;
+    while (
+      end + 1 < src.length &&
+      CONTINUED.test(src[end]!) &&
+      !PRIVATE_KEY_BEGIN.test(src[end + 1]!)
+    )
+      end++;
+    const chunk = src.slice(i, end + 1);
+    const r = maskSecrets(chunk.join('\n'));
+    const out = r.text.split('\n');
+    if (out.length === chunk.length) {
+      masked += r.masked;
+      lines.push(...out);
+    } else {
+      for (const one of chunk) {
+        const each = maskSecrets(one);
+        masked += each.masked;
+        lines.push(each.text);
+      }
+    }
+    i = end;
+  }
   return { text: masked === 0 ? text : lines.join('\n'), masked };
 }
