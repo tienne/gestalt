@@ -79,19 +79,19 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
     /* 포커스 링은 UI_CSS가 깐다. 링크는 마우스를 올렸을 때와 같게 밑줄도 띄운다 */
     a:focus-visible { text-decoration: underline; }
     .topbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
-    h1 { font-size: 20px; margin-bottom: 16px; }
-    h2 { font-size: 15px; color: var(--muted); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+    h1 { font-size: var(--gestalt-type-title-size); line-height: var(--gestalt-type-title-line); letter-spacing: var(--gestalt-type-title-tracking); margin-bottom: 16px; }
+    h2 { font-size: var(--gestalt-type-body-size); color: var(--muted); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
     table { width: 100%; }
-    .meta { color: var(--muted); font-size: 13px; }
+    .meta { color: var(--muted); font-size: var(--gestalt-type-body-size); }
     /* 빈 상태를 알리는 유일한 문구라 흐린 장식색 말고 대비가 보장되는 보조 글자색을 쓴다 */
     .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--gestalt-gap-inline); }
-    .body-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+    .body-text { white-space: pre-wrap; word-break: break-word; font-size: var(--gestalt-type-body-size); }
     .thread { border-left: 2px solid var(--line); padding-left: 14px; margin-bottom: 18px; }
     .comment + .comment { margin-top: var(--gestalt-gap-stack); padding-top: var(--gestalt-gap-stack); border-top: var(--gestalt-stroke-thin) solid var(--line); }
-    .path { font-family: 'JetBrains Mono', 'Fira Code', monospace; color: var(--muted); font-size: 12px; }
+    .path { font-family: 'JetBrains Mono', 'Fira Code', monospace; color: var(--muted); font-size: var(--gestalt-type-caption-size); }
     #diff-container { margin-top: 8px; }
     ul.repos { list-style: none; padding: 0; margin: 0 0 16px; display: flex; gap: var(--gestalt-gap-stack); flex-wrap: wrap; }
-    ul.repos li { font-size: 13px; }
+    ul.repos li { font-size: var(--gestalt-type-body-size); }
     @media (max-width: 640px) {
       body { padding: 16px 14px 48px; }
       table { display: block; overflow-x: auto; }
@@ -161,10 +161,10 @@ const HLJS_TOKEN_CSS = [
   `.hljs-string,.hljs-regexp,.hljs-name,.hljs-quote,.hljs-selector-pseudo{color:${tok('success-text')}}`,
   `.hljs-symbol,.hljs-bullet{color:${tok('warning-text')}}`,
   `.hljs-comment,.hljs-code,.hljs-formula{color:${tok('text-muted')};font-style:italic}`,
-  `.hljs-section{color:${tok('info-text')};font-weight:var(--gestalt-weight-strong)}`,
+  `.hljs-section{color:${tok('info-text')};font-weight:var(--gestalt-weight-bold)}`,
   '.hljs-subst{color:var(--fg)}',
   '.hljs-emphasis{font-style:italic}',
-  '.hljs-strong{font-weight:var(--gestalt-weight-strong)}',
+  '.hljs-strong{font-weight:var(--gestalt-weight-bold)}',
 ].join('\n');
 
 /**
@@ -208,7 +208,7 @@ const DIFF_THEME_CSS = `html:root{${Object.entries(D2H_ROLES)
 .d2h-file-name,.d2h-info{color:var(--fg)}
 /* 줄 앞 +, - 기호는 색이 아니라 모양으로 추가와 삭제를 알리는 자리라 diff 바탕 위 대비가 보장되는 본문 글자색으로 둔다 */
 .d2h-code-line-prefix,.d2h-code-linenumber,.d2h-code-side-linenumber{color:var(--fg)}
-.d2h-ins .d2h-code-line-prefix,.d2h-del .d2h-code-line-prefix{font-weight:var(--gestalt-weight-strong)}
+.d2h-ins .d2h-code-line-prefix,.d2h-del .d2h-code-line-prefix{font-weight:var(--gestalt-weight-bold)}
 .d2h-file-list-wrapper a{color:var(--accent)}`;
 
 /**
