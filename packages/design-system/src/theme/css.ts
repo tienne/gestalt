@@ -22,7 +22,7 @@ export function shadowCssVars(tone: ShadowTone): string {
 
 /**
  * 밝기를 고르지 않는 화면용 그림자 블록. 선택자 구조는 digestThemeCss와 같아서 OS 다크 모드와 data-theme을 따른다.
- * 테마 CSS 뒤에 실어야 한다
+ * 테마 CSS 뒤에 실어야 한다. digestThemeCss는 끝에 이 블록을 붙여 싣는다
  */
 export function shadowThemeCss(): string {
   return (
