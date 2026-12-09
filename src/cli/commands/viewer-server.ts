@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import {
@@ -18,7 +19,15 @@ import { buildBlickDetails } from '#viewer/blick/detail-model.js';
 import type { OrderLinkSource } from '#viewer/blick/list-model.js';
 import { snapshotBlick } from '#viewer/blick/build.js';
 import { renderBlickParts } from '#viewer/blick/page.js';
-import { createBlickSource, respondBlick, type BlickSource } from '#viewer/blick/server.js';
+import { projectionViewStore } from '#viewer/blick/projection-view.js';
+import {
+  createBlickSource,
+  respondBlick,
+  respondProjection,
+  respondProjectionSelect,
+  type BlickSource,
+  type ProjectionRoute,
+} from '#viewer/blick/server.js';
 import {
   SESSION_DETAIL_PATH,
   SESSION_VIEW_PATH,
@@ -66,6 +75,8 @@ export function conductorOrderLinks(opts: { stateDir: string; eventsDb: string }
 }
 
 /** 주문 탭이 쓸 저장소 설정. 세션 링크 자리(blickBase, stageBlickBase)는 합친 서버가 채운다 */
+const PROJECTION_TOKEN_BYTES = 16;
+
 export type OrderServerOptions = Omit<WebServerOptions, 'blickBase' | 'stageBlickBase'>;
 
 export interface ViewerSources {
@@ -77,6 +88,8 @@ export interface ViewerSources {
   order: OrderServerOptions;
   /** 세션 다시 접기 사이 최소 간격(ms). 테스트는 0을 넘긴다 */
   minFoldMs?: number;
+  /** 구조 그림 화면 상태를 두는 디렉토리. 비우면 GESTALT_HOME 아래다. 테스트가 바꿔 끼운다 */
+  projectionDir?: string;
 }
 
 export interface ViewerServerOptions extends ViewerSources {
@@ -166,6 +179,10 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
     ...(opts.minFoldMs !== undefined ? { minFoldMs: opts.minFoldMs } : {}),
   });
   const order = orderServer(opts.order);
+  const projection: ProjectionRoute = {
+    store: projectionViewStore(opts.projectionDir),
+    token: randomBytes(PROJECTION_TOKEN_BYTES).toString('hex'),
+  };
 
   if (opts.first === 's') session.view();
   else order.listView();
@@ -201,8 +218,10 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
   };
 
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
+    if (respondProjectionSelect(projection, req, res)) return;
     if (rejectLocalRequest(req, res)) return;
     const url = new URL(req.url ?? '/', `http://${LOCAL_HOST}`);
+    if (respondProjection(projection, url, res)) return;
     if (url.pathname === '/') {
       const html = renderViewerPage({
         first: opts.first,

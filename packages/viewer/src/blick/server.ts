@@ -1,18 +1,27 @@
 import {
+  HTML_TYPE,
   JSON_TYPE,
   TEXT_TYPE as TEXT,
   sendLocal as send,
   sendNoContent,
 } from '#core/utils/local-server.js';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { statSync } from 'node:fs';
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { snapshotBlick, type BlickBuildOptions, type BlickSnapshot } from './build.js';
 import { buildBlickDetails } from './detail-model.js';
 import { cachedRepoResolver } from './list-model.js';
 import type { BlickList } from './list-model.js';
 import { renderDetail, renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
 import { renderListSection } from '#design-system/ui/blick/render-list.js';
+import { renderProjectionPage } from './page.js';
+import {
+  ProjectionViewError,
+  isProjectionRepoKey,
+  projectionRepoKey,
+  type BlickView,
+  type ProjectionViewStore,
+} from './projection-view.js';
 import { blickDbPath } from './store.js';
 
 // 세션이 도는 동안은 db가 거의 매초 바뀐다. 접기는 요청 핸들러 안에서 동기로 돌아서 간격을 둬 이벤트 루프를 덜 막는다
@@ -163,5 +172,165 @@ export function respondBlick(
   if (tpl === undefined) send(res, 404, TEXT, 'Not Found');
   // 조각에는 script를 막는 meta CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
   else send(res, 200, TEXT, tpl);
+  return true;
+}
+
+/** 구조 그림 화면 경로. 화면과 갱신은 GET이고 선택 저장만 POST다 */
+export const PROJECTION_PATHS = {
+  page: '/projection',
+  view: '/api/projection-view',
+  select: '/api/projection-select',
+} as const;
+
+export const PROJECTION_TOKEN_HEADER = 'x-gestalt-blick-token';
+/** 선택 저장 요청 본문 상한. 항목 ID 2천 개가 넉넉히 들어간다 */
+export const MAX_PROJECTION_BODY_BYTES = 262_144;
+
+export interface ProjectionRoute {
+  store: ProjectionViewStore;
+  /** 서버가 뜰 때 만든 토큰. 화면에 실어 보내고 POST에서 다시 받는다 */
+  token: string;
+}
+
+/** 구조 그림 화면 주소. 서버 주소 뒤에 붙인다 */
+export function projectionPagePath(repoRoot: string): string {
+  return `${PROJECTION_PATHS.page}?repo=${projectionRepoKey(repoRoot)}`;
+}
+
+function viewJson(view: BlickView): string {
+  return JSON.stringify({
+    stamp: view.stamp,
+    viewId: view.projection?.viewId ?? null,
+    selected: view.selected.map((i) => i.id),
+  });
+}
+
+/**
+ * 구조 그림 화면과 갱신 경로(GET)에 답한다. 경로가 아니면 false다.
+ * 요청 거르기(rejectLocalRequest)는 부르는 쪽이 먼저 한다
+ */
+export function respondProjection(route: ProjectionRoute, url: URL, res: ServerResponse): boolean {
+  if (url.pathname !== PROJECTION_PATHS.page && url.pathname !== PROJECTION_PATHS.view)
+    return false;
+  const key = url.searchParams.get('repo') ?? '';
+  if (!isProjectionRepoKey(key)) {
+    send(res, 400, TEXT, 'repo 키가 없거나 잘못됐어요');
+    return true;
+  }
+  const view = route.store.currentByKey(key);
+  if (url.pathname === PROJECTION_PATHS.page) {
+    send(res, 200, HTML_TYPE, renderProjectionPage(view, { repoKey: key, token: route.token }));
+  } else if (url.searchParams.get('since') === view.stamp) {
+    sendNoContent(res);
+  } else {
+    send(res, 200, JSON_TYPE, viewJson(view));
+  }
+  return true;
+}
+
+function sameToken(given: string | string[] | undefined, token: string): boolean {
+  if (typeof given !== 'string') return false;
+  const a = Buffer.from(given, 'utf8');
+  const b = Buffer.from(token, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** 선택 저장 요청이 이 서버가 내준 화면에서 왔는지 본다. 막았으면 응답까지 보내고 true다 */
+function rejectSelectRequest(
+  route: ProjectionRoute,
+  req: IncomingMessage,
+  res: ServerResponse,
+): boolean {
+  const hostHeader = (req.headers.host ?? '').toLowerCase();
+  const host = hostHeader.split(':')[0]!;
+  const local = host === '127.0.0.1' || host === 'localhost';
+  const origin = req.headers.origin;
+  const sameOrigin = origin === undefined || origin === `http://${hostHeader}`;
+  if (!local || req.headers['sec-fetch-site'] !== 'same-origin' || !sameOrigin) {
+    send(res, 403, TEXT, 'Forbidden');
+    return true;
+  }
+  if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
+    send(res, 415, TEXT, 'application/json만 받아요');
+    return true;
+  }
+  if (!sameToken(req.headers[PROJECTION_TOKEN_HEADER], route.token)) {
+    send(res, 403, TEXT, 'Forbidden');
+    return true;
+  }
+  return false;
+}
+
+const SELECT_ERROR_STATUS: Record<ProjectionViewError['code'], number> = {
+  'no-view': 404,
+  'stale-view': 409,
+  'bad-request': 400,
+};
+
+function applySelect(route: ProjectionRoute, raw: string, res: ServerResponse): void {
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    send(res, 400, TEXT, 'JSON이 아니에요');
+    return;
+  }
+  const b = body as { repo?: unknown; viewId?: unknown; ids?: unknown };
+  const ids =
+    Array.isArray(b.ids) && b.ids.every((i) => typeof i === 'string') ? (b.ids as string[]) : null;
+  if (
+    typeof b.repo !== 'string' ||
+    typeof b.viewId !== 'string' ||
+    !ids ||
+    !isProjectionRepoKey(b.repo)
+  ) {
+    send(res, 400, TEXT, 'repo, viewId, ids가 필요해요');
+    return;
+  }
+  try {
+    send(res, 200, JSON_TYPE, viewJson(route.store.select(b.repo, b.viewId, ids)));
+  } catch (e) {
+    if (!(e instanceof ProjectionViewError)) throw e;
+    send(res, SELECT_ERROR_STATUS[e.code], TEXT, e.message);
+  }
+}
+
+/**
+ * 선택 저장(POST)에 답한다. 경로가 아니면 false다. rejectLocalRequest가 GET만 받으므로 그보다 먼저 부른다.
+ * 본문은 비동기로 읽고 응답도 그 뒤에 보낸다
+ */
+export function respondProjectionSelect(
+  route: ProjectionRoute,
+  req: IncomingMessage,
+  res: ServerResponse,
+): boolean {
+  const path = (req.url ?? '/').split('?', 1)[0];
+  if (req.method !== 'POST' || path !== PROJECTION_PATHS.select) return false;
+  if (rejectSelectRequest(route, req, res)) return true;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let tooLarge = false;
+  req.on('data', (chunk: Buffer) => {
+    size += chunk.length;
+    if (size > MAX_PROJECTION_BODY_BYTES) tooLarge = true;
+    else chunks.push(chunk);
+  });
+  req.on('end', () => {
+    if (tooLarge) {
+      send(res, 413, TEXT, '요청이 너무 커요');
+      return;
+    }
+    try {
+      applySelect(route, Buffer.concat(chunks).toString('utf8'), res);
+    } catch (e) {
+      process.stderr.write(
+        `[viewer] projection select failed: ${e instanceof Error ? e.message : String(e)}\n`,
+      );
+      if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
+    }
+  });
+  req.on('error', () => {
+    if (!res.headersSent) send(res, 400, TEXT, 'Bad Request');
+  });
   return true;
 }
