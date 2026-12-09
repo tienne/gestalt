@@ -148,7 +148,9 @@ const DETAIL_CSS =
   `.blick-task-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
   `.blick-detail-missing,.blick-detail-error{padding:var(--gestalt-space-6) 0}` +
   `.blick-view[hidden],.blick-list[hidden]{display:none}` +
-  `@media (max-width:${BP_STACK_PX}px){.blick-d-body{grid-template-columns:minmax(0,1fr)}}`;
+  `@media (max-width:${BP_STACK_PX}px){.blick-d-body{grid-template-columns:minmax(0,1fr)}}` +
+  // 강제 색 모드는 box-shadow를 지워 링 윤곽이 사라지므로 border로 되살린다
+  `@media (forced-colors:active){.blick-stage>details,.blick-files,.blick-panel,.blick-canvas,.blick-cam,.blick-tasks{border:var(--gestalt-stroke-thin) solid}}`;
 
 // 줄인 모션: 계속 도는 표시는 design-system VISUAL_CSS가 멈추고 여기서는 blick이 더한 전환을 끈다
 const MOTION_CSS =
