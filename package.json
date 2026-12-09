@@ -74,6 +74,8 @@
     "verify:design-tokens": "tsx scripts/verify-design-tokens.ts",
     "verify:silent-catch": "tsx scripts/verify-silent-catch.ts",
     "verify:lint-hygiene": "tsx scripts/verify-lint-hygiene.ts",
+    "verify:changelog": "tsx scripts/changelog-fragments.ts check",
+    "changelog:assemble": "tsx scripts/changelog-fragments.ts assemble",
     "test:codex-e2e": "tsx scripts/codex-e2e.ts"
   },
   "dependencies": {
