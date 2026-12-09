@@ -283,15 +283,26 @@ function sizeAtLeast(minBytes: number): (filePath: string) => boolean {
   };
 }
 
-// 줄 배열을 만들지 않으려고 문자열로 풀지 않고 바이트에서 줄바꿈(0x0A)을 센다. UTF-8에서 0x0A는
-// 줄바꿈 말고는 나오지 않아 글자로 센 값과 같다
+/**
+ * 줄 수. 빈 입력은 0이고 끝에 줄바꿈이 없으면 마지막 줄을 하나 더 센다. hot spot의 큰 파일 판정과
+ * 아키텍처 투어의 줄 수가 같은 값을 내도록 이 함수 하나만 쓴다
+ */
+export function countLines(data: string | Uint8Array): number {
+  if (data.length === 0) return 0;
+  // 줄 배열을 만들지 않으려고 split 대신 indexOf로 줄바꿈만 센다. UTF-8에서 0x0A는
+  // 줄바꿈 말고는 나오지 않아 바이트로 센 값과 글자로 센 값이 같다
+  let newlines = 0;
+  if (typeof data === 'string') {
+    for (let at = data.indexOf('\n'); at !== -1; at = data.indexOf('\n', at + 1)) newlines++;
+    return data.endsWith('\n') ? newlines : newlines + 1;
+  }
+  for (let at = data.indexOf(0x0a); at !== -1; at = data.indexOf(0x0a, at + 1)) newlines++;
+  return data[data.length - 1] === 0x0a ? newlines : newlines + 1;
+}
+
 function readLineCount(filePath: string): number | undefined {
   try {
-    const buf = readFileSync(filePath);
-    if (buf.length === 0) return 0;
-    let newlines = 0;
-    for (let at = buf.indexOf(0x0a); at !== -1; at = buf.indexOf(0x0a, at + 1)) newlines++;
-    return buf[buf.length - 1] === 0x0a ? newlines : newlines + 1;
+    return countLines(readFileSync(filePath));
   } catch {
     return undefined;
   }

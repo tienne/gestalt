@@ -68,6 +68,7 @@ export type { ImportCycle, ImportCycleReport, FindImportCyclesOptions } from './
 export {
   computeHotSpots,
   repoRelativePath,
+  countLines,
   HUB_LIMIT,
   HUB_MIN_FAN_IN,
   LARGE_FILE_LINES,

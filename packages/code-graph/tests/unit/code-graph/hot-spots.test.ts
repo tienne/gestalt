@@ -3,7 +3,12 @@ import { mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
-import { HUB_LIMIT, HUB_MIN_FAN_IN, computeHotSpots } from '#code-graph/code-graph/hot-spots.js';
+import {
+  HUB_LIMIT,
+  HUB_MIN_FAN_IN,
+  computeHotSpots,
+  countLines,
+} from '#code-graph/code-graph/hot-spots.js';
 import {
   EdgeKind,
   NodeKind,
@@ -315,5 +320,22 @@ describe('CodeGraphEngine.hotSpots', () => {
 
     unlinkSync(join(root, 'src/u0.ts'));
     expect(engine.hotSpots(root).counts.unreadableFileCount).toBe(1);
+  });
+});
+
+describe('countLines', () => {
+  // hot spot은 바이트로, 아키텍처 투어는 문자열로 센다. 같은 입력에 같은 값을 내야 두 숫자가 안 어긋난다
+  it.each([
+    ['', 0],
+    ['a', 1],
+    ['a\n', 1],
+    ['a\nb', 2],
+    ['a\nb\n', 2],
+    ['\n', 1],
+    ['\n\n', 2],
+    ['가\r\n나', 2],
+  ])('%j → %i', (text, lines) => {
+    expect(countLines(text)).toBe(lines);
+    expect(countLines(Buffer.from(text, 'utf-8'))).toBe(lines);
   });
 });
