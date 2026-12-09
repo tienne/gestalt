@@ -1,0 +1,13 @@
+{
+  "name": "acme-root",
+  "version": "1.0.0",
+  "private": true,
+  "imports": {
+    "#core/*": "./packages/core/src/*",
+    "#lodash": "lodash"
+  },
+  "devDependencies": {
+    "@acme/cli": "workspace:*",
+    "typescript": "^5.6.0"
+  }
+}

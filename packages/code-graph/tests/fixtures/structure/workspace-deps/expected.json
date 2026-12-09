@@ -1,0 +1,131 @@
+{
+  "extractor": "workspace-deps",
+  "items": [
+    {
+      "attributes": {
+        "dependencies": {
+          "dependencies": {
+            "@acme/core": "workspace:*",
+            "@acme/web": "workspace:*"
+          }
+        },
+        "private": false
+      },
+      "id": "workspace-package:@acme/cli",
+      "kind": "workspace-package",
+      "name": "@acme/cli",
+      "path": "packages/cli/package.json"
+    },
+    {
+      "attributes": {
+        "dependencies": {
+          "dependencies": {
+            "zod": "^3.23.0"
+          }
+        },
+        "private": false
+      },
+      "id": "workspace-package:@acme/core",
+      "kind": "workspace-package",
+      "name": "@acme/core",
+      "path": "packages/core/package.json"
+    },
+    {
+      "attributes": {
+        "dependencies": {
+          "dependencies": {
+            "@acme/core": "workspace:^",
+            "react": "^19.0.0"
+          },
+          "optionalDependencies": {
+            "fsevents": "^2.3.0"
+          },
+          "peerDependencies": {
+            "@acme/core": "*"
+          }
+        },
+        "private": true
+      },
+      "id": "workspace-package:@acme/web",
+      "kind": "workspace-package",
+      "name": "@acme/web",
+      "path": "packages/web/package.json"
+    },
+    {
+      "attributes": {
+        "dependencies": {
+          "devDependencies": {
+            "@acme/cli": "workspace:*",
+            "typescript": "^5.6.0"
+          }
+        },
+        "private": true,
+        "workspaceRoot": true
+      },
+      "id": "workspace-package:acme-root",
+      "kind": "workspace-package",
+      "name": "acme-root",
+      "path": "package.json"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "via": [
+          "dependencies"
+        ]
+      },
+      "from": "workspace-package:@acme/cli",
+      "id": "depends-on(workspace-package:@acme/cli -> workspace-package:@acme/core)",
+      "kind": "depends-on",
+      "to": "workspace-package:@acme/core"
+    },
+    {
+      "attributes": {
+        "via": [
+          "dependencies",
+          "imports"
+        ]
+      },
+      "from": "workspace-package:@acme/cli",
+      "id": "depends-on(workspace-package:@acme/cli -> workspace-package:@acme/web)",
+      "kind": "depends-on",
+      "to": "workspace-package:@acme/web"
+    },
+    {
+      "attributes": {
+        "via": [
+          "dependencies",
+          "peerDependencies"
+        ]
+      },
+      "from": "workspace-package:@acme/web",
+      "id": "depends-on(workspace-package:@acme/web -> workspace-package:@acme/core)",
+      "kind": "depends-on",
+      "to": "workspace-package:@acme/core"
+    },
+    {
+      "attributes": {
+        "via": [
+          "devDependencies"
+        ]
+      },
+      "from": "workspace-package:acme-root",
+      "id": "depends-on(workspace-package:acme-root -> workspace-package:@acme/cli)",
+      "kind": "depends-on",
+      "to": "workspace-package:@acme/cli"
+    },
+    {
+      "attributes": {
+        "via": [
+          "imports"
+        ]
+      },
+      "from": "workspace-package:acme-root",
+      "id": "depends-on(workspace-package:acme-root -> workspace-package:@acme/core)",
+      "kind": "depends-on",
+      "to": "workspace-package:@acme/core"
+    }
+  ],
+  "schemaVersion": 1
+}
