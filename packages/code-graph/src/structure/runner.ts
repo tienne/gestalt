@@ -13,6 +13,13 @@ import {
 } from './repo-source.js';
 import { emptyReport, type ExtractionReport } from './report.js';
 import { canonicalJson, normalizeDocument, parseDocument, serializeDocument } from './serialize.js';
+import {
+  openToolchainSession,
+  systemToolchainEnv,
+  type ToolchainEnv,
+  type ToolchainSession,
+} from './toolchain.js';
+import type { TrustPolicy } from './trust.js';
 import type { StructureDocument } from './types.js';
 
 /** 커밋 시점 추출 결과를 다시 쓰는 저장소 */
@@ -60,10 +67,14 @@ export interface RunExtractorsOptions {
    */
   changedFiles?: readonly string[];
   /**
-   * toolchain 추출기를 돌려도 되는지. 신뢰 장치가 들어오기 전 자리라 기본은 안 돌린다.
-   * 안 돌리면 skipped에 untrusted로 남는다
+   * 툴체인을 실제로 돌리는 추출기를 전부 믿는다. `--trust`와 같다.
+   * 이것도 trust도 없으면 그런 추출기는 skipped에 untrusted로 남는다
    */
   allowToolchain?: boolean;
+  /** 추출기별 신뢰 판정. 기억한 신뢰를 쓰려면 storedTrust를 넘긴다 */
+  trust?: TrustPolicy;
+  /** 툴체인을 찾고 돌리는 환경. 기본은 시스템 PATH */
+  toolchainEnv?: ToolchainEnv;
 }
 
 export interface ExtractionResult {
@@ -113,57 +124,78 @@ export async function runExtractors(
   const documents: StructureDocument[] = [];
   const totalStart = performance.now();
   const allFiles = source.listFiles();
+  const env = opts.toolchainEnv ?? systemToolchainEnv;
+  let session: ToolchainSession | undefined;
 
-  for (const ex of opts.extractors) {
-    const r = resolveExtractor(ex, opts.overrides?.[ex.id]);
-    const files = filterPaths(allFiles, r.sources, r.exclude);
-    if (files.length === 0) {
-      report.notApplicable.push(ex.id);
-      continue;
-    }
-    if (
-      opts.changedFiles &&
-      !opts.changedFiles.some((p) => matchesAny(p, r.sources) && !matchesAny(p, r.exclude))
-    ) {
-      report.notAffected.push(ex.id);
-      continue;
-    }
-    if (ex.riskTier === 'toolchain' && !opts.allowToolchain) {
-      report.skipped.push({ id: ex.id, reason: 'untrusted', detail: ex.toolchain });
-      continue;
-    }
+  try {
+    for (const ex of opts.extractors) {
+      const r = resolveExtractor(ex, opts.overrides?.[ex.id]);
+      const files = filterPaths(allFiles, r.sources, r.exclude);
+      if (files.length === 0 || (ex.isConfigured && !ex.isConfigured(r.options))) {
+        report.notApplicable.push(ex.id);
+        continue;
+      }
+      if (
+        opts.changedFiles &&
+        !opts.changedFiles.some((p) => matchesAny(p, r.sources) && !matchesAny(p, r.exclude))
+      ) {
+        report.notAffected.push(ex.id);
+        continue;
+      }
+      const executes = ex.riskTier === 'toolchain' && (ex.executesToolchain?.(r.options) ?? true);
+      if (executes) {
+        const command = ex.toolchainCommand?.(r.options) ?? ex.toolchain ?? ex.id;
+        if (!opts.allowToolchain && !(opts.trust?.(ex) ?? false)) {
+          report.skipped.push({ id: ex.id, reason: 'untrusted', detail: command });
+          continue;
+        }
+        if (!env.available(command, source.root)) {
+          report.warnings.push({ id: ex.id, message: `${command}를 찾을 수 없어 건너뜁니다` });
+          report.skipped.push({ id: ex.id, reason: 'toolchain-missing', detail: command });
+          continue;
+        }
+        session ??= openToolchainSession(source, env);
+      }
 
-    const start = performance.now();
-    const key = source.commit && opts.cache ? cacheKey(r, source.commit) : undefined;
-    const cached = key ? opts.cache!.read(key) : undefined;
-    if (cached && cached.extractor === ex.id) {
-      documents.push(cached);
-      report.ran.push({
-        id: ex.id,
-        durationMs: elapsed(start),
-        cacheHit: true,
-        itemCount: cached.items.length,
-        relationCount: cached.relations.length,
-      });
-      continue;
-    }
+      const start = performance.now();
+      const key = source.commit && opts.cache ? cacheKey(r, source.commit) : undefined;
+      const cached = key ? opts.cache!.read(key) : undefined;
+      if (cached && cached.extractor === ex.id) {
+        documents.push(cached);
+        report.ran.push({
+          id: ex.id,
+          durationMs: elapsed(start),
+          cacheHit: true,
+          itemCount: cached.items.length,
+          relationCount: cached.relations.length,
+        });
+        continue;
+      }
 
-    try {
-      source.prefetch?.(files);
-      const raw = await ex.extract({ source, files, options: r.options });
-      const doc = normalizeDocument(ex.id, raw);
-      if (key) opts.cache!.write(key, doc);
-      documents.push(doc);
-      report.ran.push({
-        id: ex.id,
-        durationMs: elapsed(start),
-        cacheHit: false,
-        itemCount: doc.items.length,
-        relationCount: doc.relations.length,
-      });
-    } catch (e) {
-      report.errors.push({ id: ex.id, message: e instanceof Error ? e.message : String(e) });
+      try {
+        source.prefetch?.(files);
+        const raw = await ex.extract({
+          source,
+          files,
+          options: r.options,
+          ...(executes && session ? { toolchain: session.context } : {}),
+        });
+        const doc = normalizeDocument(ex.id, raw);
+        if (key) opts.cache!.write(key, doc);
+        documents.push(doc);
+        report.ran.push({
+          id: ex.id,
+          durationMs: elapsed(start),
+          cacheHit: false,
+          itemCount: doc.items.length,
+          relationCount: doc.relations.length,
+        });
+      } catch (e) {
+        report.errors.push({ id: ex.id, message: e instanceof Error ? e.message : String(e) });
+      }
     }
+  } finally {
+    session?.dispose();
   }
 
   report.totalDurationMs = elapsed(totalStart);

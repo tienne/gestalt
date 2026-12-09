@@ -1,7 +1,6 @@
-import type { Extractor, ExtractorOverride } from './extractor.js';
 import { openRepoSource, type RepoSource } from './repo-source.js';
 import type { ExtractionReport } from './report.js';
-import { runExtractors } from './runner.js';
+import { runExtractors, type RunExtractorsOptions } from './runner.js';
 import { compareCodeUnits, serializeDocument } from './serialize.js';
 
 /** 추출기 하나의 두 번 돌린 결과 비교 */
@@ -25,11 +24,10 @@ export interface DeterminismReport {
   report: ExtractionReport;
 }
 
-export interface DeterminismOptions {
-  extractors: readonly Extractor[];
-  overrides?: Readonly<Record<string, ExtractorOverride>>;
-  allowToolchain?: boolean;
-}
+export type DeterminismOptions = Pick<
+  RunExtractorsOptions,
+  'extractors' | 'overrides' | 'allowToolchain' | 'trust' | 'toolchainEnv'
+>;
 
 /** 앞뒤로 40자씩 잘라 어긋난 자리를 보여준다 */
 function firstDifference(a: string, b: string): DeterminismResult['firstDifference'] {

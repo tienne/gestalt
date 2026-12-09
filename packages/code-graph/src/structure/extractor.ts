@@ -28,6 +28,36 @@ export interface ExtractorContext {
   files: readonly string[];
   /** 추출기별 설정. 실행기 인자로 들어온다 */
   options: Readonly<Record<string, unknown>>;
+  /**
+   * 툴체인 실행 도구. 실행기가 신뢰와 툴체인 확인을 마친 추출기에만 넘긴다.
+   * 파일만 읽는 추출기와 미리 뽑아 둔 출력을 읽는 경우에는 없다
+   */
+  toolchain?: ToolchainContext;
+}
+
+/** 툴체인 추출기가 외부 명령을 돌릴 때 쓰는 자리 */
+export interface ToolchainContext {
+  /**
+   * 이 시점의 파일이 놓인 디렉토리. 작업 트리면 레포 루트이고 커밋이면 임시 디렉토리에 풀어 둔다.
+   * 처음 부를 때 만든다
+   */
+  workdir(): string;
+  /** 명령 하나를 돌린다. 셸을 거치지 않는다 */
+  run(command: string, args: readonly string[], opts?: ToolchainRunOptions): ToolchainRunResult;
+}
+
+export interface ToolchainRunOptions {
+  /** 비우면 workdir */
+  cwd?: string;
+  input?: string;
+  timeoutMs?: number;
+  env?: Readonly<Record<string, string>>;
+}
+
+export interface ToolchainRunResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
 }
 
 /** 추출기 계약 */
@@ -47,6 +77,18 @@ export interface Extractor {
   exclude?: readonly string[];
   /** riskTier가 toolchain일 때 필요한 명령 이름 */
   toolchain?: string;
+  /**
+   * 이 설정으로 돌 때 툴체인을 실제로 실행하는지. 미리 뽑아 둔 출력 파일을 옵션으로 받으면
+   * 실행하지 않으므로 신뢰도 툴체인도 필요 없다. 없으면 riskTier가 toolchain일 때 늘 실행한다고 본다
+   */
+  executesToolchain?(options: Readonly<Record<string, unknown>>): boolean;
+  /** 옵션에 따라 실행 파일이 달라질 때 확인할 명령. 없으면 toolchain */
+  toolchainCommand?(options: Readonly<Record<string, unknown>>): string;
+  /**
+   * 설정이 있어야만 뜻이 있는 추출기(돌릴 명령을 옵션으로 받는 것)가 설정 없이 걸렸을 때
+   * false를 돌려주면 해당 파일 없음으로 본다
+   */
+  isConfigured?(options: Readonly<Record<string, unknown>>): boolean;
   /** 출력 형식이나 규칙을 바꾸면 올린다. 캐시 키에 들어간다 */
   version: number;
   extract(ctx: ExtractorContext): ExtractedStructure | Promise<ExtractedStructure>;

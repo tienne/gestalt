@@ -96,7 +96,14 @@ describe('extractAt', () => {
     expect(denied.report.skipped).toEqual([
       { id: 'tool', reason: 'untrusted', detail: 'faketool' },
     ]);
-    const allowed = await extractAt(root, { extractors: [tool], allowToolchain: true });
+    const allowed = await extractAt(root, {
+      extractors: [tool],
+      allowToolchain: true,
+      toolchainEnv: {
+        available: () => true,
+        run: () => ({ status: 0, stdout: '', stderr: '' }),
+      },
+    });
     expect(allowed.documents).toHaveLength(1);
   });
 
