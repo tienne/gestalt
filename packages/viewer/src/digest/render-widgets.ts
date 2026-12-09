@@ -258,7 +258,7 @@ export function widgetMarkdown(w: Widget, ctx: { cell: (v: WidgetValue) => strin
 }
 
 export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
-.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:10px 14px}
+.widget{margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px}
 .w-head{margin:0 0 6px}
 /* 출처 등급은 상태가 아니라 모양만 상태 배지를 따르고 색은 등급마다 둔다 */
 .w-badge-A{color:var(--fg)}
@@ -266,22 +266,22 @@ export const WIDGET_CSS = `${FLOW_WIDGET_CSS}${GRAPH_WIDGET_CSS}
 .w-badge-C{color:var(--gestalt-color-danger-text)}
 .w-badge-D{color:var(--fg)}
 .w-badge-analogy{color:var(--gestalt-color-danger-text);border-style:dashed}
-.w-ill-tag{font-size:.75em;color:var(--muted);border:1px dashed var(--muted);border-radius:4px;padding:0 4px}
+.w-ill-tag{font-size:.75em;color:var(--muted);border:1px dashed var(--muted);border-radius:var(--gestalt-radius-pill);padding:0 4px}
 li.w-ill{color:var(--muted)}
 .ws-svg .w-ill circle{stroke-dasharray:3 2;stroke:var(--muted)}
-.w-diffs{font-size:.9em;border-left:3px solid var(--gestalt-color-danger-text);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 var(--gestalt-radius-card) var(--gestalt-radius-card) 0}
+.w-diffs{font-size:.9em;border-left:3px solid var(--gestalt-color-danger-text);padding:2px 10px;margin:6px 0;background:var(--hl);border-radius:0 var(--gestalt-radius-panel) var(--gestalt-radius-panel) 0}
 .w-diffs ul{margin:2px 0;padding-left:18px}
 .w-caption,.w-legend{color:var(--muted);font-size:.88em;margin:6px 0}
 .w-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--gestalt-gap-stack);align-items:start}
-.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-paper)}
+.w-original{margin:0}.w-original img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-paper)}
 .w-original figcaption{font-size:.85em;color:var(--muted)}
 .w-toggle{display:flex;margin:var(--gestalt-gap-inline) 0}
 .wb-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:var(--gestalt-gap-inline);align-items:center;font-size:.88em;margin:3px 0}
-.wb-track{background:var(--chip-soft);border-radius:3px;height:12px;overflow:hidden}
+.wb-track{background:var(--chip-soft);border-radius:var(--gestalt-radius-pill);height:12px;overflow:hidden}
 .wb-bar{display:block;height:100%;background:var(--muted)}
 .wb-neg{display:flex;align-items:center;justify-content:flex-end}
 .wb-neg .wb-bar{background:var(--gestalt-color-danger-text)}
-.wb-sign{margin-right:auto;padding:0 3px;font-size:11px;line-height:1;font-weight:590;color:var(--gestalt-color-danger-text)}
+.wb-sign{margin-right:auto;padding:0 3px;font-size:var(--gestalt-type-caption-size);line-height:1;font-weight:var(--gestalt-weight-semibold);color:var(--gestalt-color-danger-text)}
 .wb-val{font-variant-numeric:tabular-nums;cursor:pointer}
 .wh-scroll{overflow-x:auto}.wh{border-collapse:collapse;font-size:.86em;font-variant-numeric:tabular-nums}
 .wh th,.wh td{padding:4px 10px;border:1px solid var(--line);text-align:center}
@@ -292,11 +292,11 @@ li.w-ill{color:var(--muted)}
 .ws-step{margin:4px 0;font-size:.9em}
 .ws-svg{display:block;width:100%;max-width:420px;height:auto}
 .ws-svg circle{fill:var(--gestalt-color-background);stroke:var(--muted);stroke-width:1.5}
-.ws-svg text{fill:var(--fg);font-size:11px}
+.ws-svg text{fill:var(--fg);font-size:var(--gestalt-type-caption-size)}
 .ws-svg line.ws-strong{stroke:var(--gestalt-color-danger-text);stroke-width:2.5}
 .ws-svg line.ws-weak{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
 .wba{display:grid;grid-template-columns:1fr auto 1fr;gap:var(--gestalt-gap-stack);align-items:center}
-.wba-side{border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+.wba-side{border:1px solid var(--line);border-radius:var(--gestalt-radius-tab);padding:4px 10px}
 .wba-side h5{margin:4px 0}
 .wba-arrow{font-size:1.4em;color:var(--muted)}
 @container (max-width:640px){.w-pair{grid-template-columns:minmax(0,1fr)}}

@@ -380,61 +380,61 @@ export function sectionContextHtml(
 
 // 색은 공용 테마의 역할 변수만 읽는다. 원문 쪽 그림과 잘라낸 표, 그림은 종이 원본이라 흰 바탕과 쪽 번호 색을 테마와 상관없이 둔다
 export const LENS_CSS = `
-.doc-pane{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:8px;background:var(--gestalt-color-background)}
+.doc-pane{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:var(--gestalt-radius-tab);background:var(--gestalt-color-background)}
 .doc-bar{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-inline);align-items:center;padding:var(--gestalt-space-2) var(--gestalt-space-3);border-bottom:1px solid var(--line);font-size:.85em;color:var(--muted)}
 .doc-link{margin-left:auto}
 .doc-pages{position:relative;overflow:auto;flex:1;padding:8px;display:flex;flex-direction:column;gap:var(--gestalt-gap-stack);background:var(--chip-soft)}
-.doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:var(--gestalt-shadow-edge)}
+.doc-page{position:relative;width:100%;background:var(--gestalt-color-paper);box-shadow:var(--gestalt-ring)}
 .doc-page img{display:block;width:100%;height:100%}
-.page-no{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--gestalt-color-paper-text-muted);background:color-mix(in srgb,var(--gestalt-color-paper) 80%,transparent);padding:0 4px;border-radius:3px}
+.page-no{position:absolute;right:6px;bottom:4px;font-size:var(--gestalt-type-caption-size);color:var(--gestalt-color-paper-text-muted);background:color-mix(in srgb,var(--gestalt-color-paper) 80%,transparent);padding:0 4px;border-radius:var(--gestalt-radius-pill)}
 .doc-hl{position:absolute;background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent);outline:2px solid var(--gestalt-color-warning-fill);border-radius:2px;pointer-events:none}
 .doc-hl.is-key{background:color-mix(in srgb,var(--gestalt-color-highlight) 70%,transparent)}
 #script-list li.is-cited{background:var(--hl)}
-#script-list li.u-heading .src{font-weight:590}
+#script-list li.u-heading .src{font-weight:var(--gestalt-weight-semibold)}
 #script-list li.u-caption .src{font-style:italic;color:var(--muted)}
-.loc{border:1px solid var(--line);background:var(--gestalt-color-background);color:var(--accent);border-radius:4px;padding:0 5px;font-size:.78em;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.loc{border:1px solid var(--line);background:var(--gestalt-color-background);color:var(--accent);border-radius:var(--gestalt-radius-pill);padding:0 5px;font-size:.78em;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
 .loc:hover{text-decoration:underline}
-.glance{border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:6px 16px;margin:16px 0}
+.glance{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:6px 16px;margin:16px 0}
 .glance h2{font-size:1em;margin:8px 0}
 .glance dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--gestalt-gap-stack);margin:0 0 8px}
 .glance dl>div{border-top:2px solid var(--gestalt-color-line-strong);padding-top:4px}
 .glance .glance-limit{border-top-color:var(--gestalt-color-danger-text)}
-.glance dt{font-weight:590;font-size:.9em;color:var(--muted)}
+.glance dt{font-weight:var(--gestalt-weight-semibold);font-size:.9em;color:var(--muted)}
 .glance dd{margin:2px 0 0}
-.coverage{display:inline-block;margin:8px 0 0;padding:3px 12px;border-radius:999px;background:var(--chip-soft);font-size:.85em;color:var(--muted)}
+.coverage{display:inline-block;margin:8px 0 0;padding:3px 12px;border-radius:var(--gestalt-radius-pill);background:var(--chip-soft);font-size:.85em;color:var(--muted)}
 .sec-intro{color:var(--muted);margin:4px 0 8px;font-size:.95em}
-.primer{border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:6px 16px;margin:16px 0}
+.primer{border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:6px 16px;margin:16px 0}
 .primer h2{font-size:1em;margin:8px 0}
 .primer-rules{margin:0 0 8px;padding-left:20px}
 .primer-rules li{margin:4px 0}
-li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line);border-radius:var(--gestalt-radius-card);padding:2px 8px;margin:4px 0}
+li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line);border-radius:var(--gestalt-radius-panel);padding:2px 8px;margin:4px 0}
 /* 곁가지 배지는 상태가 아니라 글의 갈래 표시라 모양만 상태 배지를 따르고 색은 강조색으로 둔다 */
 .aside-badge{color:var(--muted);margin-right:2px}
-.doubt{margin:6px 0 8px;padding:6px 10px;border-left:3px solid var(--gestalt-color-danger-text);background:var(--hl);border-radius:0 var(--gestalt-radius-card) var(--gestalt-radius-card) 0;font-size:.93em}
+.doubt{margin:6px 0 8px;padding:6px 10px;border-left:3px solid var(--gestalt-color-danger-text);background:var(--hl);border-radius:0 var(--gestalt-radius-panel) var(--gestalt-radius-panel) 0;font-size:.93em}
 .doubt-badge{margin-right:4px}
 .ev-list{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:baseline}
 .ev{font-size:.85em}
 .cell-ref b{color:var(--fg)}
-.limits{border:1px solid var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-card);padding:4px 16px 8px;margin:24px 0;background:var(--gestalt-color-background)}
+.limits{border:1px solid var(--gestalt-color-danger-text);border-radius:var(--gestalt-radius-panel);padding:4px 16px 8px;margin:24px 0;background:var(--gestalt-color-background)}
 .limits h2{font-size:1.1em;color:var(--gestalt-color-danger-text)}
 .limits li{margin:4px 0}
-.src-table,.src-figure{margin:12px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);padding:10px 12px}
+.src-table,.src-figure{margin:12px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 12px}
 .src-table figcaption,.src-figure figcaption{font-size:.9em;margin-bottom:6px}
 .src-grid{overflow-x:auto}
 .src-grid .vs-table{font-size:.86em;font-variant-numeric:tabular-nums}
 .src-grid th,.src-grid td{text-align:left;white-space:nowrap}
 .src-grid td.is-ref{background:var(--hl);outline:2px solid var(--gestalt-color-danger-text)}
-.src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-paper)}
+.src-crop{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-paper)}
 .src-note{color:var(--muted);font-size:.9em;margin:6px 0 0}
 .fig-pair{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:var(--gestalt-gap-stack);align-items:start}
-.page-thumb{position:relative;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--gestalt-color-paper);cursor:pointer;display:block}
+.page-thumb{position:relative;padding:0;border:1px solid var(--line);border-radius:var(--gestalt-radius-tab);background:var(--gestalt-color-paper);cursor:pointer;display:block}
 .page-thumb img{display:block;width:100%;height:auto}
 .thumb-hl{position:absolute;outline:2px solid var(--gestalt-color-warning-fill);background:color-mix(in srgb,var(--gestalt-color-highlight) 45%,transparent)}
 .player-audio .player{background:var(--gestalt-color-background)}
 .ctx{display:flex;flex-direction:column;gap:var(--gestalt-gap-inline);margin:16px 0}
-.ctx-card{border:1px solid var(--line);border-left:3px solid var(--gestalt-color-line-strong);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
-.ctx-card>summary{font-weight:590}
-.ctx-kind{display:inline-block;font-size:.75em;font-weight:590;border-radius:999px;padding:0 8px;background:var(--chip-soft);color:var(--muted);margin-right:4px}
+.ctx-card{border:1px solid var(--line);border-left:3px solid var(--gestalt-color-line-strong);border-radius:var(--gestalt-radius-tab);background:var(--gestalt-color-background);padding:6px 12px}
+.ctx-card>summary{font-weight:var(--gestalt-weight-semibold)}
+.ctx-kind{display:inline-block;font-size:.75em;font-weight:var(--gestalt-weight-semibold);border-radius:var(--gestalt-radius-pill);padding:0 8px;background:var(--chip-soft);color:var(--muted);margin-right:4px}
 .ctx-counter{border-left-color:var(--gestalt-color-danger-text)}
 .ctx-background{border-left-color:var(--muted)}
 /* 확인 못 한 판정은 아직 빈 자리라 점선 테두리를 둔다 */
@@ -444,19 +444,19 @@ li.aside{background:var(--gestalt-color-background);border:1px dashed var(--line
 .ctx-lineage th,.ctx-lineage td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
 .ctx-ref{color:var(--muted);font-size:.75em}
 .ctx-sources{font-size:.85em;color:var(--muted)}
-.kn-card{border:1px dashed var(--gestalt-color-line-strong);border-radius:8px;background:var(--gestalt-color-background);padding:6px 12px}
+.kn-card{border:1px dashed var(--gestalt-color-line-strong);border-radius:var(--gestalt-radius-tab);background:var(--gestalt-color-background);padding:6px 12px}
 .kn-card blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--line);color:var(--muted)}
 .kn-path{font-size:.8em;margin:0}
 .doc-open,.doc-close{display:none}
 .is-doc .layout,.is-audio .layout{--side-w:420px}
 @media (max-width:900px){
 .is-doc .layout{display:block}
-.is-doc .side{position:fixed;left:0;right:0;bottom:0;top:auto;height:75vh;z-index:30;padding:0;transform:translateY(100%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s}
-.is-doc.doc-sheet-open .side{transform:none;visibility:visible;transition:transform .25s ease}
-.is-doc .doc-pane{border-radius:14px 14px 0 0;border-bottom:0;border-color:var(--gestalt-color-line-strong);background:var(--gestalt-color-surface-2)}
+.is-doc .side{position:fixed;left:0;right:0;bottom:0;top:auto;height:75vh;z-index:30;padding:0;transform:translateY(100%);visibility:hidden;transition:transform var(--gestalt-duration-base) var(--gestalt-ease-base),visibility var(--gestalt-duration-base) step-end}
+.is-doc.doc-sheet-open .side{transform:none;visibility:visible;transition:transform var(--gestalt-duration-base) var(--gestalt-ease-base)}
+.is-doc .doc-pane{border-radius:var(--gestalt-radius-prompt-card) var(--gestalt-radius-prompt-card) 0 0;border-bottom:0;border-color:var(--gestalt-color-line-strong);background:var(--gestalt-color-surface-2)}
 .is-doc .doc-close{display:inline-flex;margin-left:auto;border-radius:var(--gestalt-radius-pill)}
 .is-doc .doc-link+.doc-close{margin-left:8px}
-.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:999px;padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:590;font-size:.9em;cursor:pointer}
+.is-doc .doc-open{display:block;position:fixed;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));z-index:25;border:0;border-radius:var(--gestalt-radius-pill);padding:10px 18px;background:var(--fg);color:var(--bg);font-weight:var(--gestalt-weight-semibold);font-size:.9em;cursor:pointer}
 .is-doc.doc-sheet-open .doc-open{display:none}
 .is-doc .main{padding-bottom:96px}
 }
