@@ -12,6 +12,7 @@ import {
   type ExtractionResult,
 } from './runner.js';
 import { storedTrust, type TrustPolicy } from './trust.js';
+import { sweepCommits, type SweepOptions, type SweepResult } from './sweep.js';
 import {
   createUserExtractor,
   readStructureConfig,
@@ -38,6 +39,7 @@ export * from './repo-source.js';
 export * from './trust.js';
 export * from './user-extractor.js';
 export * from './render/index.js';
+export * from './sweep.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
@@ -128,6 +130,16 @@ export function structureDiff(
     head: opts.head,
     cache: cacheFor(repoRoot, opts),
   });
+}
+
+/** 커밋 범위를 한 커밋씩 첫 부모와 비교해 구조 변경이 큰 순으로 낸다 */
+export function structureSweep(
+  repoRoot: string,
+  opts: StructureCommandOptions & SweepOptions,
+): Promise<SweepResult> {
+  return sweepCommits(repoRoot, opts, (base, head) =>
+    structureDiff(repoRoot, { ...opts, base, head }),
+  );
 }
 
 export function structureDeterminism(
