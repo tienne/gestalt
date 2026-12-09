@@ -140,8 +140,16 @@ export function structureSummarySections(
 }
 
 /** 요약 머리 줄. 변경이 없으면 그 사실을, 있으면 위험 등급과 절별 수를 base와 head와 함께 적는다 */
+const FULL_SHA = /^[0-9a-f]{40}$/;
+const SHORT_SHA_LENGTH = 10;
+
+/** 리뷰와 로컬 PR은 40자 SHA를 넘긴다. 제목 줄에서는 git log처럼 앞부분만 보인다 */
+function shortRef(ref: string): string {
+  return FULL_SHA.test(ref) ? ref.slice(0, SHORT_SHA_LENGTH) : ref;
+}
+
 export function structureSummaryTitleLine(summary: StructureChangeSummary): string {
-  const range = `(${summary.base} → ${summary.head})`;
+  const range = `(${shortRef(summary.base)} → ${shortRef(summary.head)})`;
   return summary.status === 'unchanged'
     ? `변경 없음 ${range}`
     : `${structureSummaryHeadline(summary)} ${range}`;

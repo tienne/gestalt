@@ -160,7 +160,7 @@ export function prShowCommand(opts: PrCommonOptions & { id: string }): void {
         console.log(summarize(pr));
         console.log(`  작성 ${pr.author}`);
         if (pr.structureSummary)
-          console.log(`\n${formatStructureSummaryMarkdown(pr.structureSummary)}`);
+          console.log(`\n${formatStructureSummaryMarkdown(pr.structureSummary).trimEnd()}`);
         if (pr.body) console.log(`\n${pr.body}\n`);
 
         for (const round of pr.rounds) {
