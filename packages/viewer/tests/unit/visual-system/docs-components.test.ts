@@ -111,7 +111,7 @@ describe('문서 컴포넌트 페이지', () => {
     expect(ago).toEqual(
       expect.arrayContaining([
         '--gestalt-font-mono',
-        '--gestalt-font-size-11',
+        '--gestalt-type-caption-size',
         '--gestalt-color-text-tertiary',
       ]),
     );
