@@ -8,7 +8,6 @@ import {
   envNames,
   goDeps,
   importsOf,
-  lineCount,
   npmDeps,
   pipDeps,
 } from '../../../src/mcp/tools/architecture-tour-signals.js';
@@ -93,10 +92,46 @@ describe('투어 스택 신호 파서', () => {
     ).toEqual(['fmt', 'github.com/lib/pq', 'os']);
   });
 
-  it('줄 수는 끝 줄바꿈 유무와 상관없이 같다', () => {
-    expect(lineCount('')).toBe(0);
-    expect(lineCount('a\nb')).toBe(2);
-    expect(lineCount('a\nb\n')).toBe(2);
+  it('CRLF 줄과 들여쓴 import도 읽는다', () => {
+    expect(importsOf('a.ts', "  import x from 'react';\r\nimport('pg');\r\n")).toEqual([
+      { file: 'a.ts', specifier: 'react' },
+      { file: 'a.ts', specifier: 'pg' },
+    ]);
+    expect(
+      importsOf(
+        'a.py',
+        'from flask import Flask\r\n    import os.path\r\n\tfrom .local import x\r\n',
+      ),
+    ).toEqual([
+      { file: 'a.py', specifier: 'flask', ecosystem: 'pip' },
+      { file: 'a.py', specifier: 'os.path', ecosystem: 'pip' },
+    ]);
+    expect(
+      pipDeps('pyproject.toml', '[project]\r\n  dependencies = [\r\n  "requests",\r\n]\r\n').map(
+        (d) => d.name,
+      ),
+    ).toEqual(['requests']);
+  });
+
+  // 남의 레포를 읽는 자리라 공백 덩어리 하나로 투어 호출이 멈추면 안 된다
+  it('공백 64KB 입력을 빠르게 끝낸다', { timeout: 30_000 }, () => {
+    const inputs: Array<[string, string]> = [
+      ['a.ts', `import${' '.repeat(64 * 1024)}`],
+      ['a.py', ' '.repeat(64 * 1024)],
+      ['a.py', '\n'.repeat(64 * 1024)],
+      ['pyproject.toml', ' '.repeat(64 * 1024)],
+      ['pyproject.toml', '\n'.repeat(64 * 1024)],
+    ];
+    for (const [path, text] of inputs) {
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const t = performance.now();
+        if (path === 'pyproject.toml') pipDeps(path, text);
+        else importsOf(path, text);
+        best = Math.min(best, performance.now() - t);
+      }
+      expect(best, path).toBeLessThan(100);
+    }
   });
 });
 

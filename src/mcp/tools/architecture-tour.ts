@@ -1,9 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { log } from '#core/core/log.js';
+import { isInsideRoot } from '#core/utils/inside-root.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
 import {
   codeGraphEngine,
+  countLines,
   MAX_INLINE_PARSE,
   repoRelativePath,
   summarizeBlastRing,
@@ -37,12 +39,12 @@ import {
 import type { ArchitectureInput } from '../schemas.js';
 import {
   importsOf,
-  lineCount,
   listRepoFiles,
   manifestEntryFiles,
   readStackSignals,
   readText,
   repoNameOf,
+  SCAN_BYTES_LIMIT,
 } from './architecture-tour-signals.js';
 import { parseStoredTour, type StoredTour, type TourScan } from './architecture-tour-stored.js';
 
@@ -108,11 +110,34 @@ function ringOf(repoRoot: string, absPath: string, totalFiles: number): TourRing
   };
 }
 
-function codeHead(text: string | undefined): { code: string; codeTruncated: boolean } {
+/**
+ * 정류장에 보일 코드. 그래프 DB도 레포 안 파일이라 누가 미리 심어 두면 레포 밖 경로도 들어온다. 그래서 스캔과
+ * 같은 규약으로 레포 안만 읽는다. 크기 상한을 넘는 파일은 통째로 읽지 않고 앞부분만 읽어 잘렸다고 표시한다
+ */
+function readStopText(repoRoot: string, abs: string): { text: string | undefined; cut: boolean } {
+  try {
+    if (!isInsideRoot(repoRoot, abs)) return { text: undefined, cut: false };
+    if (statSync(abs).size <= SCAN_BYTES_LIMIT)
+      return { text: readFileSync(abs, 'utf-8'), cut: false };
+    // UTF-8 한 글자는 4바이트를 넘지 않아 이만큼 읽으면 CODE_CHARS 글자는 채운다
+    const buf = Buffer.alloc(CODE_CHARS * 4);
+    const fd = openSync(abs, 'r');
+    try {
+      const n = readSync(fd, buf, 0, buf.length, 0);
+      return { text: buf.subarray(0, n).toString('utf-8'), cut: true };
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return { text: undefined, cut: false };
+  }
+}
+
+function codeHead(text: string | undefined, cut = false): { code: string; codeTruncated: boolean } {
   if (text === undefined) return { code: '', codeTruncated: true };
   const lines = text.split('\n');
   let code = lines.slice(0, CODE_LINES).join('\n');
-  let codeTruncated = lines.length > CODE_LINES;
+  let codeTruncated = cut || lines.length > CODE_LINES;
   if (code.length > CODE_CHARS) {
     code = code.slice(0, CODE_CHARS);
     codeTruncated = true;
@@ -130,14 +155,9 @@ function buildStops(
   const totalFiles = codeGraphEngine.fileCount(repoRoot);
   return selection.files.map((f) => {
     const path = repoRelativePath(f.filePath, repoRoot);
-    const text = (() => {
-      try {
-        return readFileSync(f.filePath, 'utf-8');
-      } catch {
-        return undefined;
-      }
-    })();
-    const lineTotal = lines.get(path) ?? (text !== undefined ? lineCount(text) : undefined);
+    const { text, cut } = readStopText(repoRoot, f.filePath);
+    const lineTotal =
+      lines.get(path) ?? (text !== undefined && !cut ? countLines(text) : undefined);
     return {
       path,
       role: f.role,
@@ -146,7 +166,7 @@ function buildStops(
       fanOut: f.fanOut,
       ...(f.hops !== undefined ? { hops: f.hops } : {}),
       ...(lineTotal !== undefined ? { lines: lineTotal } : {}),
-      ...codeHead(text),
+      ...codeHead(text, cut),
       facts: spots.filter((s) => s.files.includes(f.filePath)).map((s) => s.sentence),
       ring: ringOf(repoRoot, f.filePath, totalFiles),
     };
@@ -221,7 +241,7 @@ function buildTourData(repoRoot: string, input: ArchitectureInput): BuiltTour {
     const text = readText(repoRoot, filePath);
     if (text === undefined) continue;
     const path = repoRelativePath(filePath, repoRoot);
-    lines.set(path, lineCount(text));
+    lines.set(path, countLines(text));
     imports.push(...importsOf(path, text));
   }
   const layers = judgeLayers({ stack, imports });

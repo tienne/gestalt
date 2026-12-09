@@ -4,7 +4,15 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { codeGraphEngine, HUB_MIN_FAN_IN } from '#code-graph/code-graph/index.js';
@@ -336,6 +344,41 @@ describe('ges_architecture tour', () => {
     expect(r.ok).toBe(true);
     expect(r.warnings.filter((w) => w.code === 'ENTRY_OUTSIDE_REPO')).toHaveLength(2);
     expect(r.summary.entrySource).toBe('given');
+  });
+
+  it('그래프의 파일이 레포 밖을 가리키면 정류장 코드를 읽지 않는다', async () => {
+    const root = appRepo();
+    const outside = `${root}-outside.ts`;
+    roots.push(outside);
+    writeFileSync(outside, 'export const leaked = "outside-marker";\n');
+    rmSync(join(root, 'src/util.ts'));
+    symlinkSync(outside, join(root, 'src/util.ts'));
+
+    // 최신화를 끄면 그래프는 빌드 때의 경로를 그대로 들고 있어 심어 둔 DB와 같은 자리가 된다
+    process.env['GESTALT_NO_REFRESH'] = '1';
+    let data: TourData;
+    try {
+      data = readData((await tour(root)).dataPath);
+    } finally {
+      delete process.env['GESTALT_NO_REFRESH'];
+    }
+    const stop = data.stops.find((s) => s.path === 'src/util.ts');
+    expect(stop).toBeDefined();
+    expect(stop!.code).toBe('');
+    expect(stop!.codeTruncated).toBe(true);
+    expect(JSON.stringify(data)).not.toContain('outside-marker');
+  });
+
+  it('크기 상한을 넘는 정류장 파일은 앞부분만 싣고 잘렸다고 표시한다', async () => {
+    const root = appRepo();
+    const head = 'export function log(...args: unknown[]) {\n  return args.length;\n}\n';
+    writeFileSync(join(root, 'src/util.ts'), head + '// pad\n'.repeat(Math.ceil((300 * 1024) / 7)));
+
+    const data = readData((await tour(root)).dataPath);
+    const stop = data.stops.find((s) => s.path === 'src/util.ts');
+    expect(stop).toBeDefined();
+    expect(stop!.code.startsWith(head)).toBe(true);
+    expect(stop!.codeTruncated).toBe(true);
   });
 
   it('설명 없이 먼저 돌리지 않았으면 MISSING_INPUT, 그래프가 없으면 MISSING_GRAPH', async () => {

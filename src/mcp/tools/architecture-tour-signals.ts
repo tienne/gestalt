@@ -149,7 +149,7 @@ export function pipDeps(source: string, text: string): ManifestDependency[] {
     return out;
   }
   // pyproject.toml. [project] dependencies 배열과 poetry 의존성 표만 본다
-  const arr = /^\s*dependencies\s*=\s*\[(?<body>[\s\S]*?)\]/m.exec(text)?.groups?.['body'];
+  const arr = /^[ \t]*dependencies[ \t]*=\s*\[(?<body>[\s\S]*?)\]/m.exec(text)?.groups?.['body'];
   if (arr !== undefined) {
     for (const m of arr.matchAll(/["'](?<spec>[^"']+)["']/g)) {
       const name = pipName(m.groups?.['spec'] ?? '');
@@ -222,10 +222,12 @@ export function readStackSignals(repoRoot: string, files: readonly string[]): St
   };
 }
 
+// 남의 레포를 읽는 자리라 공백 덩어리에서 역추적이 커지지 않게 짠다. 공백 반복 둘이 이어 붙지 않게 하고
+// 줄 머리 들여쓰기는 줄바꿈을 넘지 않는 [ \t]*로 받는다
 const JS_IMPORT =
-  /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bexport\s+\*\s+from\s*)['"](?<spec>[^'"\n]+)['"]/g;
+  /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*|\bexport\s+\*\s+from\s*)['"](?<spec>[^'"\n]+)['"]/g;
 const PY_IMPORT =
-  /^\s*(?:from\s+(?<from>[A-Za-z_][\w.]*)\s+import\b|import\s+(?<plain>[A-Za-z_][\w.]*))/gm;
+  /^[ \t]*(?:from\s+(?<from>[A-Za-z_][\w.]*)\s+import\b|import\s+(?<plain>[A-Za-z_][\w.]*))/gm;
 const GO_IMPORT_BLOCK = /^import\s*\((?<body>[\s\S]*?)^\)/gm;
 const GO_IMPORT_LINE = /^import\s+(?:[\w.]+\s+)?"(?<spec>[^"]+)"/gm;
 
@@ -256,12 +258,6 @@ export function importsOf(path: string, text: string): ImportEvidence[] {
     }
   }
   return out;
-}
-
-export function lineCount(text: string): number {
-  if (text.length === 0) return 0;
-  const newlines = text.split('\n').length - 1;
-  return text.endsWith('\n') ? newlines : newlines + 1;
 }
 
 /** package.json의 main, module, bin이 가리키는 파일. 빌드 결과를 가리키면 소스일 법한 경로도 후보로 넣는다. 그래프에 없는 후보는 tourFiles가 버린다 */
