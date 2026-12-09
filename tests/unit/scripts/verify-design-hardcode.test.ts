@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  baselineRef,
   collectFiles,
   findBaselineProblems,
   findRatchetProblems,
@@ -94,6 +95,30 @@ describe('scanSource', () => {
   });
 });
 
+describe('scanSource 보간과 끄기 주석', () => {
+  it('보간 바로 뒤에 단위를 붙인 값을 센다. 보간만 있는 값은 세지 않는다', () => {
+    const src =
+      'a{font-size:${size}px} b{border-radius: ${r}px} c{transition:opacity ${ms}ms ease} ' +
+      'd{font-size:${size}} e{box-shadow:${shadow}} f{width:${w}px}';
+    expect(scanSource(src)).toEqual(counts({ 'font-size': 1, radius: 1, motion: 1 }));
+  });
+
+  it('끄기 주석이 있어도 그대로 센다', () => {
+    const src = [
+      '// verify-design-hardcode-disable-next-line',
+      'a{font-size: 13px}',
+      '/* eslint-disable */ b{border-radius:4px}',
+    ].join('\n');
+    expect(scanSource(src)).toEqual(counts({ 'font-size': 1, radius: 1 }));
+  });
+
+  it('알려진 한계: 인용 키, camelCase 속성은 세지 않는다', () => {
+    const src =
+      "const s = { 'font-size': '13px', fontSize: '13px' }; el.style.setProperty('border-radius', '4px');";
+    expect(scanSource(src)).toEqual(counts({}));
+  });
+});
+
 describe('findRatchetProblems', () => {
   it('기록과 같으면 문제가 없다', () => {
     const found = new Map([[FILE, counts({ radius: 2 })]]);
@@ -107,8 +132,8 @@ describe('findRatchetProblems', () => {
     ]);
     const problems = findRatchetProblems(found, { [FILE]: { radius: 2 } });
     expect(problems).toHaveLength(2);
-    expect(problems[0]).toContain(`${FILE}: radius가 3개로 기록(2개)보다 많다`);
-    expect(problems[1]).toContain('src/b.ts: motion가 1개로 기록(0개)보다 많다');
+    expect(problems[0]).toContain(`${FILE}: radius 개수가 3개로 기록(2개)보다 많다`);
+    expect(problems[1]).toContain('src/b.ts: motion 개수가 1개로 기록(0개)보다 많다');
   });
 
   it('줄었는데 기록을 안 내리면 실패다', () => {
@@ -116,10 +141,10 @@ describe('findRatchetProblems', () => {
     const problems = findRatchetProblems(found, { [FILE]: { radius: 2, shadow: 1 } });
     expect(problems).toEqual([
       expect.stringContaining(
-        'radius가 1개로 줄었다. scripts/design-hardcode-ratchet.json의 기록(2)을 1로 내린다',
+        'radius 개수가 1개로 줄었다. scripts/design-hardcode-ratchet.json의 기록(2)을 1로 내린다',
       ),
       expect.stringContaining(
-        'shadow가 0개로 줄었다. scripts/design-hardcode-ratchet.json의 기록(1)을 지운다',
+        'shadow 개수가 0개로 줄었다. scripts/design-hardcode-ratchet.json의 기록(1)을 지운다',
       ),
     ]);
   });
@@ -139,15 +164,33 @@ describe('findRatchetProblems', () => {
 describe('findBaselineProblems', () => {
   const ratchet: Ratchet = { [FILE]: { radius: 2, motion: 1 } };
 
-  it('기준에 기록이 없으면(검사를 들여오는 PR) 합계를 비교하지 않는다', () => {
+  it('기준에 기록이 없으면(검사를 들여오는 PR) 비교하지 않는다', () => {
     expect(findBaselineProblems(ratchet, null)).toEqual([]);
   });
 
-  it('종류별 합계가 기준보다 많으면 실패다. 다른 종류가 줄어도 메우지 못한다', () => {
-    const problems = findBaselineProblems(ratchet, counts({ radius: 1, motion: 5 }));
+  it('파일별, 종류별로 기준보다 많으면 실패다. 다른 종류가 줄어도 메우지 못한다', () => {
+    const problems = findBaselineProblems(ratchet, { [FILE]: { radius: 1, motion: 5 } });
     expect(problems).toEqual([
-      expect.stringContaining('radius 기록 합계가 2개로 origin/main 기준(1개)보다 많다'),
+      expect.stringContaining(`${FILE}: radius 기록이 2개로 origin/main 기준(1개)보다 많다`),
     ]);
+  });
+
+  it('다른 파일에서 줄인 몫으로 늘어난 파일을 메우지 못한다. 기준에 없던 파일은 기준이 0이다', () => {
+    const moved: Ratchet = { [FILE]: { radius: 1 }, 'src/new.ts': { radius: 1 } };
+    const problems = findBaselineProblems(moved, { [FILE]: { radius: 2 } }, 'origin/pr-1');
+    expect(problems).toEqual([
+      expect.stringContaining('src/new.ts: radius 기록이 1개로 origin/pr-1 기준(0개)보다 많다'),
+    ]);
+  });
+});
+
+describe('baselineRef', () => {
+  it('PR CI의 base 브랜치를 쓰고 없거나 이상한 값이면 origin/main이다', () => {
+    expect(baselineRef({})).toBe('origin/main');
+    expect(baselineRef({ GITHUB_BASE_REF: 'feat/pr-1' })).toBe('origin/feat/pr-1');
+    expect(baselineRef({ GITHUB_BASE_REF: '--upload-pack=x' })).toBe('origin/main');
+    expect(baselineRef({ GITHUB_BASE_REF: 'a..b' })).toBe('origin/main');
+    expect(baselineRef({ GITHUB_BASE_REF: '' })).toBe('origin/main');
   });
 });
 
@@ -206,7 +249,7 @@ describe('run', () => {
       { encoding: 'utf8' },
     );
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('radius가 1개로 기록(0개)보다 많다');
+    expect(result.stderr).toContain('radius 개수가 1개로 기록(0개)보다 많다');
   });
 
   it('토큰 정의 파일은 세지 않는다', () => {
@@ -219,13 +262,27 @@ describe('run', () => {
     expect(run(root)).toBe(0);
   });
 
-  it('기록을 함께 올려도 origin/main 합계보다 많으면 실패한다', () => {
+  it('레포 밖을 가리키는 심링크는 세지 않고 레포 안을 가리키는 심링크는 센다', () => {
+    const root = makeRepo("export const a = 'border-radius:6px';", {}, {});
+    const outside = mkdtempSync(join(tmpdir(), 'design-hardcode-outside-'));
+    try {
+      writeFileSync(join(outside, 'x.ts'), "export const x = 'border-radius:6px';");
+      symlinkSync(join(outside, 'x.ts'), join(root, 'packages/viewer/src/out-file.ts'));
+      symlinkSync(outside, join(root, 'packages/viewer/src/out-dir'));
+      symlinkSync(join(root, FILE), join(root, 'packages/viewer/src/in-file.ts'));
+      expect(collectFiles(root)).toEqual([FILE, 'packages/viewer/src/in-file.ts']);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('기록을 함께 올려도 origin/main 기록보다 많으면 실패한다', () => {
     const root = makeRepo(
       "export const a = 'border-radius:6px;border-radius:4px';",
       { [FILE]: { radius: 2 } },
       { [FILE]: { radius: 1 } },
     );
-    expect(readBaseline(root)).toEqual(counts({ radius: 1 }));
+    expect(readBaseline(root)).toEqual({ [FILE]: { radius: 1 } });
     expect(run(root)).toBe(1);
   });
 

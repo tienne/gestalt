@@ -89,7 +89,7 @@
   "packages/viewer/src/digest/diagram-css.ts": {
     "font-size": 8,
     "font-weight": 12,
-    "motion": 13,
+    "motion": 19,
     "legacy-token": 1
   },
   "packages/viewer/src/digest/library.ts": {

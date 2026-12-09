@@ -4,8 +4,9 @@
  * scripts/design-hardcode-ratchet.json의 기록과 대조한다.
  *
  * 기록은 내려가기만 한다. 늘면 실패하고 줄었는데 기록을 안 내려도 실패한다.
- * 종류별 합계는 origin/main의 기록과 비교한다. 같은 PR 안의 기록과 비교하면 그 기록을 함께 올리는
- * 것으로 검사를 넘길 수 있어서다. 코드 안 주석으로 끄는 방법은 두지 않는다.
+ * 기록은 기준 ref(PR이면 그 PR의 base, 아니면 origin/main)의 기록과 파일별, 종류별로 한 번 더 비교한다.
+ * 같은 PR 안의 기록과만 비교하면 그 기록을 함께 올리는 것으로 검사를 넘길 수 있어서다.
+ * 기준에 없던 파일은 기준을 0으로 본다. 코드 안 주석으로 끄는 방법은 두지 않는다.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
@@ -17,6 +18,16 @@ const ROOT = resolve(dirname(__filename), '..');
 
 export const RATCHET_PATH = 'scripts/design-hardcode-ratchet.json';
 export const BASELINE_REF = 'origin/main';
+
+/**
+ * PR CI에서는 GitHub이 넣어 주는 base 브랜치로 비교한다. 쌓은 PR은 base가 main이 아니라 앞 PR 브랜치다.
+ * 브랜치 이름으로 못 쓰는 값이면 origin/main으로 돌아간다
+ */
+export function baselineRef(env: NodeJS.ProcessEnv = process.env): string {
+  const base = env.GITHUB_BASE_REF?.trim() ?? '';
+  return /^[\w.][\w./-]*$/.test(base) && !base.includes('..') ? `origin/${base}` : BASELINE_REF;
+}
+
 export const KINDS = [
   'font-size',
   'font-weight',
@@ -47,8 +58,8 @@ const LEGACY_TOKEN =
   /--gestalt-(?:radius-(?:sm|md|lg|full|control|card|badge)|weight-(?:medium|strong)|font-size-\d+|text-(?:caption|body|title|headline|display)|tracking-(?:display|title|body)|shadow-(?:overlay|edge|active)|motion-(?:fast|base|slow)|ease-(?:enter|move))(?![\w-])/g;
 
 // 속성 이름 앞에 글자나 -가 붙으면 커스텀 속성(--x-font-size)이나 벤더 접두어라 뺀다.
-// 값은 선언 끝(; }), 줄 끝, 문자열 끝 따옴표, 템플릿 보간(${)에서 끊는다
-const VALUE = String.raw`\s*:\s*([^;{}"'${'`'}\n]*)`;
+// 값은 선언 끝(; }), 줄 끝, 문자열 끝 따옴표에서 끊는다. 템플릿 보간(${…})은 한 덩어리로 건너뛰고 값에 남긴다
+const VALUE = String.raw`\s*:\s*((?:\$\{[^}\n]*\}|[^;{}"'${'`'}\n])*)`;
 const decl = (prop: string) => new RegExp(String.raw`(?<![\w-])(?:${prop})${VALUE}`, 'gi');
 const FONT_SIZE_DECL = decl('font-size');
 const FONT_WEIGHT_DECL = decl('font-weight');
@@ -62,6 +73,9 @@ const FONT_WEIGHT_ATTR = /(?<![\w-])font-weight=["']?(?:\d|\$\{[^}]*\d)/gi;
 
 const PX = /\d(?:px)\b/;
 const TIME = /\d(?:ms|s)\b/;
+// 보간 바로 뒤에 단위를 붙인 값(${size}px, ${ms}ms)은 숫자를 적은 것과 같게 센다. 나머지 보간은 값에서 뺀다
+const UNIT_AFTER_INTERPOLATION = /\$\{[^}\n]*\}(?=\s*(?:px|ms|s)\b)/g;
+const INTERPOLATION = /\$\{[^}\n]*\}/g;
 const SHORTHAND_WEIGHT = /^(?:(?:italic|oblique|normal)\s+)?\d{3}\b/i;
 // 그림자 값에서 토큰을 걷어 낸 뒤 이 낱말만 남으면 직접 값이 아니다
 const SHADOW_KEYWORDS = /!important|\b(?:none|inherit|initial|unset|revert|inset)\b|[,\s$]/gi;
@@ -90,22 +104,31 @@ function emptyCounts(): KindCounts {
   return { 'font-size': 0, 'font-weight': 0, radius: 0, shadow: 0, motion: 0, 'legacy-token': 0 };
 }
 
+function declValues(text: string, re: RegExp): string[] {
+  return [...text.matchAll(re)].map((m) =>
+    stripVars(m[1]!.replace(UNIT_AFTER_INTERPOLATION, '0').replace(INTERPOLATION, '')),
+  );
+}
+
 function countDecls(text: string, re: RegExp, hit: (value: string) => boolean): number {
-  let n = 0;
-  for (const m of text.matchAll(re)) if (hit(stripVars(m[1]!))) n++;
-  return n;
+  return countValues(declValues(text, re), hit);
+}
+
+function countValues(values: string[], hit: (value: string) => boolean): number {
+  return values.filter(hit).length;
 }
 
 /** 소스 문자열 하나에서 종류별 개수를 센다. 선언 하나를 한 번으로 센다 */
 export function scanSource(text: string): KindCounts {
   const counts = emptyCounts();
+  const shorthand = declValues(text, FONT_SHORTHAND_DECL);
   counts['font-size'] =
     countDecls(text, FONT_SIZE_DECL, (v) => PX.test(v)) +
-    countDecls(text, FONT_SHORTHAND_DECL, (v) => PX.test(v)) +
+    countValues(shorthand, (v) => PX.test(v)) +
     [...text.matchAll(FONT_SIZE_ATTR)].length;
   counts['font-weight'] =
     countDecls(text, FONT_WEIGHT_DECL, (v) => /\d/.test(v)) +
-    countDecls(text, FONT_SHORTHAND_DECL, (v) => SHORTHAND_WEIGHT.test(v.trim())) +
+    countValues(shorthand, (v) => SHORTHAND_WEIGHT.test(v.trim())) +
     [...text.matchAll(FONT_WEIGHT_ATTR)].length;
   counts.radius = countDecls(text, RADIUS_DECL, (v) => PX.test(v));
   counts.shadow = countDecls(text, SHADOW_DECL, (v) => v.replace(SHADOW_KEYWORDS, '') !== '');
@@ -216,11 +239,11 @@ export function findRatchetProblems(found: FoundHardcode, ratchet: unknown): str
       const limit = recorded(ratchet, file, kind);
       if (count > limit) {
         problems.push(
-          `${file}: ${kind}가 ${count}개로 기록(${limit}개)보다 많다. 새로 적은 값은 토큰으로 바꾼다`,
+          `${file}: ${kind} 개수가 ${count}개로 기록(${limit}개)보다 많다. 새로 적은 값은 토큰으로 바꾼다`,
         );
       } else if (count < limit) {
         problems.push(
-          `${file}: ${kind}가 ${count}개로 줄었다. ${RATCHET_PATH}의 기록(${limit})을 ${count === 0 ? '지운다' : `${count}로 내린다`}`,
+          `${file}: ${kind} 개수가 ${count}개로 줄었다. ${RATCHET_PATH}의 기록(${limit})을 ${count === 0 ? '지운다' : `${count}로 내린다`}`,
         );
       }
     }
@@ -242,11 +265,16 @@ export function readRatchet(root: string = ROOT): unknown {
   return JSON.parse(readFileSync(join(root, RATCHET_PATH), 'utf8')) as unknown;
 }
 
+// --root는 테스트가 임시 레포를 넘기는 자리다. 남의 체크아웃을 넘겨도 그 레포 설정의 fsmonitor와 훅이 돌지 않게 끈다
 function git(root: string, args: string[]): string {
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  return execFileSync(
+    'git',
+    ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-C', root, ...args],
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
 }
 
 function hasRef(root: string, ref: string): boolean {
@@ -259,10 +287,10 @@ function hasRef(root: string, ref: string): boolean {
 }
 
 /**
- * 기준 ref의 기록에서 종류별 합계를 읽는다. ref에 기록 파일이 없으면 null이다(이 검사를 들여오는 PR).
+ * 기준 ref의 기록을 읽는다. ref에 기록 파일이 없으면 null이다(이 검사를 들여오는 PR).
  * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 예외를 던진다.
  */
-export function readBaseline(root: string = ROOT, ref: string = BASELINE_REF): KindCounts | null {
+export function readBaseline(root: string = ROOT, ref: string = BASELINE_REF): unknown {
   if (!hasRef(root, ref)) {
     let fetchError = '';
     const slash = ref.indexOf('/');
@@ -290,31 +318,45 @@ export function readBaseline(root: string = ROOT, ref: string = BASELINE_REF): K
     }
     if (!hasRef(root, ref)) {
       throw new Error(
-        `래칫 기준을 읽을 ${ref}가 없다${fetchError ? ` (fetch 실패: ${fetchError})` : ''}. git fetch origin main 뒤에 다시 돌린다`,
+        `래칫 기준 ref(${ref})를 읽지 못했다${fetchError ? ` (fetch 실패: ${fetchError})` : ''}. 오프라인이면 네트워크가 되는 곳에서 git fetch origin ${ref.slice(ref.indexOf('/') + 1)} 뒤에 다시 돌린다`,
       );
     }
   }
   const tree = git(root, ['ls-tree', '--name-only', ref, '--', RATCHET_PATH]).trim();
   if (tree === '') return null;
-  return sumByKind(JSON.parse(git(root, ['show', `${ref}:${RATCHET_PATH}`])) as unknown);
+  return JSON.parse(git(root, ['show', `${ref}:${RATCHET_PATH}`])) as unknown;
 }
 
-export function findBaselineProblems(ratchet: unknown, baseline: KindCounts | null): string[] {
+/** 기록을 기준 기록과 파일별, 종류별로 비교한다. 기준에 없는 파일과 종류는 0으로 본다 */
+export function findBaselineProblems(
+  ratchet: unknown,
+  baseline: unknown,
+  ref: string = BASELINE_REF,
+): string[] {
   if (baseline === null) return [];
-  const sums = sumByKind(ratchet);
-  return KINDS.filter((kind) => sums[kind] > baseline[kind]).map(
-    (kind) =>
-      `${kind} 기록 합계가 ${sums[kind]}개로 ${BASELINE_REF} 기준(${baseline[kind]}개)보다 많다. 기록을 올리지 말고 토큰으로 바꾼다`,
-  );
+  if (!isPlainObject(ratchet)) return [];
+  const problems: string[] = [];
+  for (const file of Object.keys(ratchet).sort()) {
+    for (const kind of KINDS) {
+      const now = recorded(ratchet, file, kind);
+      const base = recorded(baseline, file, kind);
+      if (now > base) {
+        problems.push(
+          `${file}: ${kind} 기록이 ${now}개로 ${ref} 기준(${base}개)보다 많다. 기록을 올리지 말고 토큰으로 바꾼다`,
+        );
+      }
+    }
+  }
+  return problems;
 }
 
 /** 검사를 돌려 종료 코드를 돌려준다. 테스트가 임시 레포로 부를 수 있게 root를 받는다 */
-export function run(root: string = ROOT): number {
+export function run(root: string = ROOT, ref: string = BASELINE_REF): number {
   const ratchet = readRatchet(root);
   const found = scanFiles(collectFiles(root), (file) => readFileSync(join(root, file), 'utf8'));
   const problems = findRatchetProblems(found, ratchet);
   try {
-    problems.push(...findBaselineProblems(ratchet, readBaseline(root)));
+    problems.push(...findBaselineProblems(ratchet, readBaseline(root, ref), ref));
   } catch (error) {
     problems.push(error instanceof Error ? error.message : String(error));
   }
@@ -336,10 +378,11 @@ if (process.argv[1] && resolve(process.argv[1]) === __filename) {
   const rootArg = args.indexOf('--root');
   const root = rootArg === -1 ? ROOT : resolve(args[rootArg + 1] ?? ROOT);
   if (args.includes('--print')) {
-    // 기록을 처음 만들거나 내릴 때 쓴다. 늘어난 값은 run이 막으므로 이 출력으로 기록을 올려도 기준 비교에 걸린다
+    // 기록을 처음 만들거나 내릴 때 쓴다. 이 출력으로 어느 파일의 기록을 올려도 run의 기준 기록 비교에 걸린다.
+    // 기준 ref에 기록 파일이 없을 때(이 검사를 들여오는 PR)만 그 비교를 건너뛴다
     const found = scanFiles(collectFiles(root), (file) => readFileSync(join(root, file), 'utf8'));
     process.stdout.write(`${JSON.stringify(toRatchet(found), null, 2)}\n`);
     process.exit(0);
   }
-  process.exit(run(root));
+  process.exit(run(root, baselineRef()));
 }
