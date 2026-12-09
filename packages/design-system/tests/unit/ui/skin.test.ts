@@ -89,17 +89,34 @@ describe('Linear 원칙 스킨', () => {
   });
 
   it('글자 크기가 title, headline, display 단계면 같은 단계의 자간 토큰을 붙인다', () => {
+    const order = ['caption', 'body', 'title', 'headline', 'display'];
+    const tracked = ['title', 'headline', 'display'];
     let seen = 0;
     for (const { sel, decls } of SKIN) {
-      // clamp처럼 두 단계에 걸친 크기는 어느 자간인지 정할 수 없어 보지 않는다
-      const step = /^var\(--gestalt-type-(title|headline|display)-size\)$/.exec(
-        decls.get('font-size') ?? '',
-      )?.[1];
-      if (!step) continue;
-      expect(decls.get('letter-spacing'), sel).toBe(`var(--gestalt-type-${step}-tracking)`);
-      seen++;
+      const size = decls.get('font-size') ?? '';
+      const single = /^var\(--gestalt-type-(\w+)-size\)$/.exec(size)?.[1];
+      // clamp는 큰 쪽 단계의 자간을 따른다(docs/design-system.md 직접 적은 값 표)
+      const ends =
+        /^clamp\(var\(--gestalt-type-(\w+)-size\),[^,]+,var\(--gestalt-type-(\w+)-size\)\)$/.exec(
+          size,
+        );
+      const step =
+        single ??
+        (ends ? order[Math.max(order.indexOf(ends[1]!), order.indexOf(ends[2]!))] : undefined);
+      if (step && tracked.includes(step)) {
+        expect(decls.get('letter-spacing'), sel).toBe(`var(--gestalt-type-${step}-tracking)`);
+        seen++;
+      }
+      // 토큰을 걷어내고 남은 날값이 title 단계(17px) 이상이면 단계 토큰으로 옮겨야 한다
+      const raw = [...size.replace(/var\([^)]*\)/g, '').matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) =>
+        Number(m[1]),
+      );
+      expect(
+        raw.filter((px) => px >= 17),
+        `${sel} ${size}`,
+      ).toEqual([]);
     }
-    expect(seen).toBeGreaterThanOrEqual(5);
+    expect(seen).toBeGreaterThanOrEqual(8);
   });
 
   it('공용 CSS와 ui 조각, blick 화면 CSS에 PR6에서 지울 옛 토큰 이름이 다시 나오지 않는다', () => {
