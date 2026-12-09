@@ -1,0 +1,1 @@
+{ "commands": [ { "id": "version", "label": "버전", "command": ["node", "print.mjs", "version"] }, { "id": "summary", "command": ["node", "print.mjs", "summary"] } ] }

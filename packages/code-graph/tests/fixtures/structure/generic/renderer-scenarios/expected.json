@@ -1,0 +1,90 @@
+{
+  "extractor": "renderer-scenarios",
+  "items": [
+    {
+      "attributes": {
+        "extraction": "../renderers/graph/fixtures/single.json",
+        "extractor": "workspace-dependencies",
+        "fixture": "501f734ad9e4a2aa",
+        "renderer": "custom.bundle"
+      },
+      "id": "scenario:other/scenarios.json#shared-fixture",
+      "kind": "scenario",
+      "name": "다른 문서에서 같은 fixture",
+      "path": "other/scenarios.json"
+    },
+    {
+      "attributes": {
+        "after": "fixtures/after.json",
+        "before": "fixtures/before.json",
+        "changes": 4,
+        "description": "lib를 util로 바꾸고 버전을 올린다",
+        "extractor": "workspace-dependencies",
+        "fixture": "3098c1af13a3d4e4",
+        "presentation": {
+          "layout": "left-right"
+        },
+        "renderer": "graph"
+      },
+      "id": "scenario:renderers/graph/scenarios.json#swap-dependency",
+      "kind": "scenario",
+      "name": "의존 대상 교체",
+      "path": "renderers/graph/scenarios.json"
+    },
+    {
+      "attributes": {
+        "extraction": "fixtures/single.json",
+        "extractor": "workspace-dependencies",
+        "fixture": "501f734ad9e4a2aa",
+        "group": "basics",
+        "renderer": "graph"
+      },
+      "id": "scenario:renderers/graph/scenarios.json#two-packages",
+      "kind": "scenario",
+      "name": "패키지 둘",
+      "path": "renderers/graph/scenarios.json"
+    },
+    {
+      "attributes": {
+        "path": "other/scenarios.json"
+      },
+      "id": "scenarios:other/scenarios.json",
+      "kind": "scenarios",
+      "name": "other/scenarios.json",
+      "path": "other/scenarios.json"
+    },
+    {
+      "attributes": {
+        "path": "renderers/graph/scenarios.json"
+      },
+      "id": "scenarios:renderers/graph/scenarios.json",
+      "kind": "scenarios",
+      "name": "renderers/graph/scenarios.json",
+      "path": "renderers/graph/scenarios.json"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "scenarios:other/scenarios.json",
+      "id": "contains(scenarios:other/scenarios.json -> scenario:other/scenarios.json#shared-fixture)",
+      "kind": "contains",
+      "to": "scenario:other/scenarios.json#shared-fixture"
+    },
+    {
+      "attributes": {},
+      "from": "scenarios:renderers/graph/scenarios.json",
+      "id": "contains(scenarios:renderers/graph/scenarios.json -> scenario:renderers/graph/scenarios.json#swap-dependency)",
+      "kind": "contains",
+      "to": "scenario:renderers/graph/scenarios.json#swap-dependency"
+    },
+    {
+      "attributes": {},
+      "from": "scenarios:renderers/graph/scenarios.json",
+      "id": "contains(scenarios:renderers/graph/scenarios.json -> scenario:renderers/graph/scenarios.json#two-packages)",
+      "kind": "contains",
+      "to": "scenario:renderers/graph/scenarios.json#two-packages"
+    }
+  ],
+  "schemaVersion": 1
+}

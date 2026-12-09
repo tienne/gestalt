@@ -10,7 +10,8 @@ import { serializeDocument } from '#code-graph/structure/serialize.js';
  * 추출기 fixture. 추출기 ID마다 `tests/fixtures/structure/<id>/`나 묶음 아래
  * `tests/fixtures/structure/<family>/<id>/`에 예제 레포(`repo/`)와 기대 JSON(`expected.json`)을 둔다.
  * 기대 JSON은 serializeDocument 출력 그대로다. `options.json`이 있으면 그 추출기 옵션으로 돈다.
- * 툴체인 추출기는 이 옵션으로 미리 뽑아 둔 출력을 넘겨 툴체인 없이 돈다.
+ * 툴체인 추출기는 이 옵션으로 미리 뽑아 둔 출력을 넘겨 툴체인 없이 돈다. 미리 뽑을 출력이 없는
+ * command-output처럼 fixture 레포 안 스크립트를 돌리는 것도 있어서 툴체인 실행은 허용한다.
  *
  * 기대 JSON을 다시 뽑으려면 `pnpm structure:fixtures:update`를 돈다.
  * UPDATE_STRUCTURE_FIXTURES=1이면 비교하지 않고 지금 출력으로 덮어쓴다
@@ -56,6 +57,7 @@ export async function extractFixture(
   const { documents, report } = await extractAt(repo, {
     extractors: [extractor],
     overrides: effective ? { [extractor.id]: effective } : undefined,
+    allowToolchain: true,
   });
   if (report.errors.length > 0) throw new Error(report.errors.map((e) => e.message).join('\n'));
   const doc = documents[0];
@@ -88,6 +90,7 @@ export function fixtureDeterminism(extractors: readonly Extractor[]): Promise<De
       return checkDeterminismAt(fixtureRepo(ex), {
         extractors: [ex],
         overrides: override ? { [ex.id]: override } : undefined,
+        allowToolchain: true,
       });
     }),
   );
