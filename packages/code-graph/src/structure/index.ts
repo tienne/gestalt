@@ -1,0 +1,216 @@
+import { checkDeterminismAt, type DeterminismReport } from './determinism.js';
+import { countChanges, isEmptyDiff, type StructureDiff } from './diff.js';
+import type { Extractor } from './extractor.js';
+import { createBuiltinRegistry } from './extractors/index.js';
+import type { ExtractorRegistry } from './registry.js';
+import { formatTimings, type ExtractionReport } from './report.js';
+import {
+  compareAt,
+  extractAt,
+  fileStructureCache,
+  structureCacheDir,
+  type CompareResult,
+  type ExtractionResult,
+} from './runner.js';
+import {
+  adoptSnapshots,
+  checkSnapshots,
+  updateSnapshots,
+  type SnapshotResult,
+} from './snapshot.js';
+
+export * from './types.js';
+export * from './stable-id.js';
+export * from './serialize.js';
+export * from './diff.js';
+export * from './extractor.js';
+export * from './registry.js';
+export * from './report.js';
+export * from './runner.js';
+export * from './determinism.js';
+export * from './snapshot.js';
+export * from './repo-source.js';
+export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
+
+/** CLI와 MCP가 같이 받는 공통 인자 */
+export interface StructureCommandOptions {
+  /** 고를 추출기 ID. 비우면 레지스트리 전부 */
+  extractors?: readonly string[];
+  /** 커밋 시점 캐시를 쓰지 않는다 */
+  noCache?: boolean;
+  /** 기본은 내장 레지스트리 */
+  registry?: ExtractorRegistry;
+}
+
+function select(opts: StructureCommandOptions): {
+  registry: ExtractorRegistry;
+  extractors: Extractor[];
+} {
+  const registry = opts.registry ?? createBuiltinRegistry();
+  const ids = opts.extractors && opts.extractors.length > 0 ? opts.extractors : undefined;
+  return { registry, extractors: registry.select(ids) };
+}
+
+function cacheFor(repoRoot: string, opts: StructureCommandOptions) {
+  return opts.noCache ? undefined : fileStructureCache(structureCacheDir(repoRoot));
+}
+
+export interface ExtractorInfo {
+  id: string;
+  family: string;
+  riskTier: string;
+  description: string;
+  sources: readonly string[];
+  version: number;
+}
+
+export function listStructureExtractors(registry = createBuiltinRegistry()): ExtractorInfo[] {
+  return registry.list().map((ex) => ({
+    id: ex.id,
+    family: ex.family,
+    riskTier: ex.riskTier,
+    description: ex.description,
+    sources: ex.sources,
+    version: ex.version,
+  }));
+}
+
+export function structureExtract(
+  repoRoot: string,
+  opts: StructureCommandOptions & { ref?: string },
+): Promise<ExtractionResult> {
+  return extractAt(repoRoot, {
+    ref: opts.ref,
+    extractors: select(opts).extractors,
+    cache: cacheFor(repoRoot, opts),
+  });
+}
+
+export function structureDiff(
+  repoRoot: string,
+  opts: StructureCommandOptions & { base: string; head?: string },
+): Promise<CompareResult> {
+  return compareAt(repoRoot, {
+    base: opts.base,
+    head: opts.head,
+    extractors: select(opts).extractors,
+    cache: cacheFor(repoRoot, opts),
+  });
+}
+
+export function structureDeterminism(
+  repoRoot: string,
+  opts: StructureCommandOptions & { ref?: string },
+): Promise<DeterminismReport> {
+  return checkDeterminismAt(repoRoot, { ref: opts.ref, extractors: select(opts).extractors });
+}
+
+export type SnapshotMode = 'adopt' | 'check' | 'update';
+
+export function structureSnapshot(
+  repoRoot: string,
+  mode: SnapshotMode,
+  opts: StructureCommandOptions & { dir?: string },
+): Promise<SnapshotResult> {
+  const { registry, extractors } = select(opts);
+  const base = { extractors, dir: opts.dir, cache: cacheFor(repoRoot, opts) };
+  if (mode === 'adopt') return adoptSnapshots(repoRoot, base);
+  if (mode === 'check') return checkSnapshots(repoRoot, base);
+  return updateSnapshots(repoRoot, { ...base, knownIds: registry.list().map((ex) => ex.id) });
+}
+
+// ── 사람이 읽는 출력 ──
+
+/** 추출기별 시간 줄. 시간으로 통과와 실패를 가르지 않고 기록만 한다 */
+export function formatReport(report: ExtractionReport): string {
+  const lines = [`시점 ${report.point}  전체 ${report.totalDurationMs}ms`];
+  lines.push(...formatTimings(report).map((l) => `  ${l}`));
+  if (report.notApplicable.length > 0) {
+    lines.push(`  해당 파일 없음: ${report.notApplicable.join(', ')}`);
+  }
+  if (report.notAffected.length > 0) {
+    lines.push(`  바뀐 파일과 무관: ${report.notAffected.join(', ')}`);
+  }
+  return lines.join('\n');
+}
+
+export function formatDiff(diff: StructureDiff): string {
+  const r = diff.relations;
+  const lines = [
+    `${diff.extractor}  추가 ${diff.added.length}  삭제 ${diff.removed.length}  수정 ${diff.modified.length}  관계 +${r.added.length} -${r.removed.length} ~${r.modified.length}`,
+  ];
+  for (const item of diff.added) lines.push(`  + ${item.id}`);
+  for (const item of diff.removed) lines.push(`  - ${item.id}`);
+  for (const change of diff.modified) {
+    lines.push(`  ~ ${change.id} (${change.changedFields.join(', ')})`);
+  }
+  for (const rel of r.added) lines.push(`  + ${rel.id}`);
+  for (const rel of r.removed) lines.push(`  - ${rel.id}`);
+  for (const change of r.modified) {
+    lines.push(`  ~ ${change.id} (${change.changedFields.join(', ')})`);
+  }
+  return lines.join('\n');
+}
+
+export function formatCompare(result: CompareResult): string {
+  const changed = result.diffs.filter((d) => !isEmptyDiff(d));
+  const total = changed.reduce((n, d) => n + countChanges(d), 0);
+  const lines = [`바뀐 파일 ${result.changedFiles.length}개, 구조 변경 ${total}개`];
+  for (const d of changed) lines.push(formatDiff(d));
+  lines.push(
+    '',
+    '[base]',
+    formatReport(result.base.report),
+    '[head]',
+    formatReport(result.head.report),
+  );
+  return lines.join('\n');
+}
+
+export function formatDeterminism(result: DeterminismReport): string {
+  const lines = [`determinism ${result.ok ? '통과' : '실패'} (${result.point})`];
+  for (const r of result.results) {
+    if (r.ok) {
+      lines.push(`  ${r.extractor}  같음  ${r.bytes}바이트`);
+      continue;
+    }
+    lines.push(`  ${r.extractor}  다름${r.error ? `: ${r.error}` : ''}`);
+    if (r.firstDifference) {
+      lines.push(`    ${r.firstDifference.offset}번째 글자부터 어긋남`);
+      lines.push(`    1차: ${JSON.stringify(r.firstDifference.first)}`);
+      lines.push(`    2차: ${JSON.stringify(r.firstDifference.second)}`);
+    }
+  }
+  lines.push(formatReport(result.report));
+  return lines.join('\n');
+}
+
+const SNAPSHOT_LABEL: Record<string, string> = {
+  match: '같음',
+  changed: '바뀜',
+  unadopted: '스냅샷 없음',
+  error: '오류',
+  skipped: '건너뜀',
+};
+
+export function formatSnapshot(mode: SnapshotMode, result: SnapshotResult): string {
+  const lines = [`snapshot ${mode} ${result.ok ? '통과' : '실패'}`];
+  for (const e of result.entries) {
+    lines.push(`  ${e.extractor}  ${SNAPSHOT_LABEL[e.status] ?? e.status}  ${e.path}`);
+    if (e.error) lines.push(`    ${e.error}`);
+    if (e.diff && mode === 'check') {
+      lines.push(
+        ...formatDiff(e.diff)
+          .split('\n')
+          .map((l) => `    ${l}`),
+      );
+    }
+  }
+  for (const w of result.written) lines.push(`  썼음 ${w}`);
+  for (const r of result.removed) lines.push(`  지움 ${r}`);
+  if (mode === 'check' && !result.ok) {
+    lines.push('  의도한 변경이면 `gestalt structure snapshot update`로 스냅샷을 갱신한다');
+  }
+  lines.push(formatReport(result.report));
+  return lines.join('\n');
+}
