@@ -1,0 +1,290 @@
+{
+  "extractor": "mcp-tools",
+  "items": [
+    {
+      "attributes": {},
+      "id": "mcp-action:notes#create",
+      "kind": "mcp-action",
+      "name": "notes#create",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {},
+      "id": "mcp-action:notes#delete",
+      "kind": "mcp-action",
+      "name": "notes#delete",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {},
+      "id": "mcp-action:notes#list",
+      "kind": "mcp-action",
+      "name": "notes#list",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {},
+      "id": "mcp-action:search#create",
+      "kind": "mcp-action",
+      "name": "search#create",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {},
+      "id": "mcp-action:search#delete",
+      "kind": "mcp-action",
+      "name": "search#delete",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {},
+      "id": "mcp-action:search#list",
+      "kind": "mcp-action",
+      "name": "search#list",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": false,
+        "type": "enum"
+      },
+      "id": "mcp-input-field:notes#action",
+      "kind": "mcp-input-field",
+      "name": "notes#action",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": true,
+        "type": "number"
+      },
+      "id": "mcp-input-field:notes#limit",
+      "kind": "mcp-input-field",
+      "name": "notes#limit",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": true,
+        "type": "array<string>"
+      },
+      "id": "mcp-input-field:notes#tags",
+      "kind": "mcp-input-field",
+      "name": "notes#tags",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": true,
+        "type": "string"
+      },
+      "id": "mcp-input-field:notes#title",
+      "kind": "mcp-input-field",
+      "name": "notes#title",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": false,
+        "type": "enum"
+      },
+      "id": "mcp-input-field:search#action",
+      "kind": "mcp-input-field",
+      "name": "search#action",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "enumValues": [
+          "fast",
+          "deep"
+        ],
+        "optional": true,
+        "type": "enum"
+      },
+      "id": "mcp-input-field:search#mode",
+      "kind": "mcp-input-field",
+      "name": "search#mode",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": false,
+        "type": "string"
+      },
+      "id": "mcp-input-field:search#query",
+      "kind": "mcp-input-field",
+      "name": "search#query",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": true,
+        "type": "string"
+      },
+      "id": "mcp-input-field:search#repoRoot",
+      "kind": "mcp-input-field",
+      "name": "search#repoRoot",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "optional": true,
+        "type": "boolean"
+      },
+      "id": "mcp-input-field:status#verbose",
+      "kind": "mcp-input-field",
+      "name": "status#verbose",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "fields": [
+          "action",
+          "limit",
+          "tags",
+          "title"
+        ]
+      },
+      "id": "mcp-tool:notes",
+      "kind": "mcp-tool",
+      "name": "notes",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "description": "Search things",
+        "fields": [
+          "action",
+          "mode",
+          "query",
+          "repoRoot"
+        ]
+      },
+      "id": "mcp-tool:search",
+      "kind": "mcp-tool",
+      "name": "search",
+      "path": "src/server.ts"
+    },
+    {
+      "attributes": {
+        "description": "Show status",
+        "fields": [
+          "verbose"
+        ]
+      },
+      "id": "mcp-tool:status",
+      "kind": "mcp-tool",
+      "name": "status",
+      "path": "src/server.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "mcp-tool:notes",
+      "id": "has-action(mcp-tool:notes -> mcp-action:notes#create)",
+      "kind": "has-action",
+      "to": "mcp-action:notes#create"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:notes",
+      "id": "has-action(mcp-tool:notes -> mcp-action:notes#delete)",
+      "kind": "has-action",
+      "to": "mcp-action:notes#delete"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:notes",
+      "id": "has-action(mcp-tool:notes -> mcp-action:notes#list)",
+      "kind": "has-action",
+      "to": "mcp-action:notes#list"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:search",
+      "id": "has-action(mcp-tool:search -> mcp-action:search#create)",
+      "kind": "has-action",
+      "to": "mcp-action:search#create"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:search",
+      "id": "has-action(mcp-tool:search -> mcp-action:search#delete)",
+      "kind": "has-action",
+      "to": "mcp-action:search#delete"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:search",
+      "id": "has-action(mcp-tool:search -> mcp-action:search#list)",
+      "kind": "has-action",
+      "to": "mcp-action:search#list"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:notes",
+      "id": "has-field(mcp-tool:notes -> mcp-input-field:notes#action)",
+      "kind": "has-field",
+      "to": "mcp-input-field:notes#action"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:notes",
+      "id": "has-field(mcp-tool:notes -> mcp-input-field:notes#limit)",
+      "kind": "has-field",
+      "to": "mcp-input-field:notes#limit"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:notes",
+      "id": "has-field(mcp-tool:notes -> mcp-input-field:notes#tags)",
+      "kind": "has-field",
+      "to": "mcp-input-field:notes#tags"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:notes",
+      "id": "has-field(mcp-tool:notes -> mcp-input-field:notes#title)",
+      "kind": "has-field",
+      "to": "mcp-input-field:notes#title"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:search",
+      "id": "has-field(mcp-tool:search -> mcp-input-field:search#action)",
+      "kind": "has-field",
+      "to": "mcp-input-field:search#action"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:search",
+      "id": "has-field(mcp-tool:search -> mcp-input-field:search#mode)",
+      "kind": "has-field",
+      "to": "mcp-input-field:search#mode"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:search",
+      "id": "has-field(mcp-tool:search -> mcp-input-field:search#query)",
+      "kind": "has-field",
+      "to": "mcp-input-field:search#query"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:search",
+      "id": "has-field(mcp-tool:search -> mcp-input-field:search#repoRoot)",
+      "kind": "has-field",
+      "to": "mcp-input-field:search#repoRoot"
+    },
+    {
+      "attributes": {},
+      "from": "mcp-tool:status",
+      "id": "has-field(mcp-tool:status -> mcp-input-field:status#verbose)",
+      "kind": "has-field",
+      "to": "mcp-input-field:status#verbose"
+    }
+  ],
+  "schemaVersion": 1
+}
