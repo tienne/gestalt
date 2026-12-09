@@ -23,6 +23,23 @@ export const GATE_TARGETS = [
   'test:plugin-install',
 ];
 
+/**
+ * build의 postbuild가 차례로 부르는 검사. gate와 CI는 이 검사를 build 타깃으로만 돈다.
+ * postbuild에서 하나가 빠져도 build는 통과하므로 목록과 postbuild를 양쪽으로 맞춰 본다
+ */
+export const POSTBUILD_VERIFY = [
+  'verify:plugin',
+  'verify:rules',
+  'verify:rule-overlap',
+  'verify:output-style',
+  'verify:routing',
+  'verify:agents',
+  'verify:design-tokens',
+  'verify:silent-catch',
+  'verify:lint-hygiene',
+  'verify:changelog',
+];
+
 /** gate 스크립트에서 `nx run-many`를 부르는 마지막 명령만 떼어낸다 */
 export function nxCommandOf(gateScript: string): string {
   return gateScript.split('&&').at(-1)?.trim() ?? '';
@@ -56,6 +73,36 @@ export function findGateTargetProblems(scripts: Record<string, string>): string[
     if (scripts[target] === undefined) {
       problems.push(
         `package.json에 스크립트가 없는 타깃: ${target}. Nx가 이 타깃을 건너뛰고 0으로 끝난다`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** postbuild 단계 중 `pnpm run <이름>` 꼴로 부르는 스크립트 이름을 모은다 */
+export function parsePostbuildRuns(postbuild: string): string[] {
+  return postbuild
+    .split('&&')
+    .map((step) => /^pnpm run (\S+)$/.exec(step.trim())?.[1])
+    .filter((name): name is string => name !== undefined);
+}
+
+export function findPostbuildVerifyProblems(scripts: Record<string, string>): string[] {
+  const runs = parsePostbuildRuns(scripts.postbuild ?? '');
+  const problems: string[] = [];
+
+  for (const name of POSTBUILD_VERIFY) {
+    if (!runs.includes(name)) {
+      problems.push(`postbuild에서 빠진 검사: ${name}. gate와 CI에서 이 검사가 안 돈다`);
+    }
+    if (scripts[name] === undefined) {
+      problems.push(`package.json에 스크립트가 없는 검사: ${name}`);
+    }
+  }
+  for (const name of runs) {
+    if (name.startsWith('verify:') && !POSTBUILD_VERIFY.includes(name)) {
+      problems.push(
+        `POSTBUILD_VERIFY에 없는 검사가 postbuild에 있다: ${name}. scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY에도 더한다`,
       );
     }
   }
@@ -102,11 +149,14 @@ if (isDirectRun) {
   };
   const problems = [
     ...findGateTargetProblems(pkg.scripts),
+    ...findPostbuildVerifyProblems(pkg.scripts),
     ...findPackageTestProblems(readWorkspacePackages(ROOT)),
   ];
   if (problems.length > 0) {
     console.error(`gate 타깃 검사 실패\n\n${problems.map((p) => `  ${p}`).join('\n')}`);
     process.exit(1);
   }
-  console.log(`gate 타깃 검사 통과: ${GATE_TARGETS.length}개 전부 package.json에 스크립트가 있다`);
+  console.log(
+    `gate 타깃 검사 통과: ${GATE_TARGETS.length}개 전부 package.json에 스크립트가 있고 postbuild가 검사 ${POSTBUILD_VERIFY.length}개를 부른다`,
+  );
 }
