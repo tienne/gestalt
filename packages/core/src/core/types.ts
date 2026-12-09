@@ -1,3 +1,5 @@
+import type { StructureChangeSummary } from './structure-summary.js';
+
 // ─── Gestalt Principles ─────────────────────────────────────────
 export enum GestaltPrinciple {
   /** 폐쇄성: 불완전한 정보를 완성하려는 경향. 명시되지 않은 암묵적 요구사항을 찾아낸다. */
@@ -832,6 +834,8 @@ export interface ReviewSession {
   prId?: string;
   /** 재리뷰면 직전 리뷰가 본 head. 이번 라운드 변경은 이 커밋부터 지금 head까지다. */
   sinceSha?: string;
+  /** review_start 때 앱이 구조 추출기로 만든 요약. 리포트 맨 위에 그린다. 없으면 절을 뺀다 */
+  structureSummary?: StructureChangeSummary;
   /** review_publish가 PR에 쓴 진행 상태. 재실행 방어와 중단 재개의 근거다. */
   publishState?: ReviewPublishState;
   matchedAgents: string[];
