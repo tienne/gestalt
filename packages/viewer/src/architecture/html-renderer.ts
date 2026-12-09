@@ -680,9 +680,9 @@ export function renderTermChips(chips: readonly TermChip[]): string {
 }
 
 export const TERM_CHIP_CSS = `.term-chips { display: flex; flex-wrap: wrap; gap: var(--gestalt-gap-inline); margin: 0; padding: 0; list-style: none; }
-.term-chip { display: grid; gap: 2px; max-width: 320px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-card); background: var(--surface); }
-.term-chip .term { font-family: var(--mono); font-size: 12px; color: var(--text); }
-.term-chip .gloss { font-size: 12px; color: var(--text-2); }
+.term-chip { display: grid; gap: 2px; max-width: 320px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); background: var(--surface); }
+.term-chip .term { font-family: var(--mono); font-size: var(--gestalt-type-caption-size); color: var(--text); }
+.term-chip .gloss { font-size: var(--gestalt-type-caption-size); color: var(--text-2); }
 `;
 
 /** 묶음 이름 뒤에 붙는 말. 코드로 확인된 고리와 문서나 사용자 근거뿐인 고리가 섞였을 때만 붙는다 */
