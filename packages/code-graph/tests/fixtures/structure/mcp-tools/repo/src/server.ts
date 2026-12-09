@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { noteInputSchema, noteToolShape } from './schemas.js';
+import { BASE_MODES } from './shared/actions.js';
 
 declare const server: {
   tool(...args: unknown[]): void;
@@ -25,7 +26,7 @@ export function register(): void {
     {
       ...baseShape,
       query: z.string(),
-      mode: z.enum(['fast', 'deep']).optional(),
+      mode: z.enum([...BASE_MODES, 'deep']).optional(),
       action: noteToolShape.action,
     },
     async () => {},

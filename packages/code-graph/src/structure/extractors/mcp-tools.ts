@@ -151,11 +151,18 @@ class ZodReader {
   }
 
   /** 문자열 배열 리터럴(또는 그걸 가리키는 const)의 값 */
-  private stringArray(loc: Located): string[] | undefined {
-    const { expr } = this.resolve(loc);
+  private stringArray(loc: Located, depth = 0): string[] | undefined {
+    if (depth > MAX_DEPTH) return undefined;
+    const { sf, expr } = this.resolve(loc);
     if (!ts.isArrayLiteralExpression(expr)) return undefined;
     const out: string[] = [];
     for (const el of expr.elements) {
+      if (ts.isSpreadElement(el)) {
+        const spread = this.stringArray({ sf, expr: el.expression }, depth + 1);
+        if (!spread) return undefined;
+        out.push(...spread);
+        continue;
+      }
       const s = staticString(el);
       if (s === undefined) return undefined;
       out.push(s);
