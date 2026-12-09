@@ -539,7 +539,7 @@ code-graph와 viewer는 서로 부르지 않는다. 둘을 잇는 건 apps 층�
 - `entryFiles`는 레포 기준 경로만 받는다. 절대 경로나 `..`로 레포 밖을 가리키는 경로는 빼고 `ENTRY_OUTSIDE_REPO` 경고로 돌려준다.
 - 어디서 찾았는지는 `summary.entrySource`에 싣는다. 값은 `given`(`entryFiles`), `manifest`(`package.json`), `name`(이름 규칙), `no-importer`(import하는 파일이 없는 파일), `none`(못 찾음) 다섯 가지다.
 - 같은 그래프면 고른 파일과 순서가 늘 같다.
-- 파일마다 싣는 값은 역할, hot spot 종류, fan-in과 fan-out, 진입점에서 몇 단계인지, 줄 수, 앞 120줄 코드, 파급 링이다. 링 값은 `ges_code_graph`의 `blast_radius` 응답 `ring`과 같고 SVG는 graph-viz의 `renderBlastRingSvg`로 그린다.
+- 파일마다 싣는 값은 역할, hot spot 종류, fan-in과 fan-out, 진입점에서 몇 단계인지, 줄 수(256KB 이하 파일만), 앞 120줄 코드, 파급 링이다. 링 값은 `ges_code_graph`의 `blast_radius` 응답 `ring`과 같고 SVG는 graph-viz의 `renderBlastRingSvg`로 그린다.
 
 ### 섹션
 
@@ -578,6 +578,7 @@ code-graph와 viewer는 서로 부르지 않는다. 둘을 잇는 건 apps 층�
 ### 파일과 안전
 
 - `.gestalt/architecture/tour.data.json`(투어 데이터)과 `tour.html`을 쓴다.
+- 스캔과 정류장 코드는 심링크를 푼 실제 위치가 레포 안인 파일만 읽는다. 레포 밖을 가리키는 정류장은 코드를 비우고 `codeTruncated`로 표시한다. 256KB를 넘는 파일은 스캔에서 빠지고 정류장에는 앞부분만 실어 `codeTruncated`로 표시하며 줄 수는 싣지 않는다.
 - 두 파일 모두 [비밀값 가림](#비밀값-가림)을 거친다. 코드 앞부분과 세션 설명의 문자열 칸을 전부 훑어 가리고 가린 자리를 `SECRET_MASKED` 경고로 돌려준다.
 - HTML은 파일 하나로 끝나고 오프라인에서 돈다. 외부 자원을 부르지 않고 CSP는 `connect-src 'none'`이다. iframe 안의 스크립트와 스타일 해시도 바깥 정책에 함께 적는다.
 - 색은 디자인 시스템 토큰만 쓴다.
