@@ -18,19 +18,22 @@
 
 `gestalt structure` 아래에 하위 명령이 있다. 명령 이름은 임시다. 구조 추출 기반이 자리 잡으면 다시 정한다(`src/cli/index.ts`의 주석).
 
-| 명령                 | 하는 일                                                                            |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `list`               | 내장 추출기와 [등록 파일](#등록-파일과-사용자-추출기)의 사용자 추출기 목록         |
-| `extract`            | 한 시점의 구조를 뽑고 추출기별 시간을 낸다                                         |
-| `diff <base> [head]` | 두 시점의 구조를 비교한다. `head`를 비우면 작업 트리와 비교한다                    |
-| `determinism`        | 같은 시점에서 추출기를 두 번 돌려 출력이 바이트까지 같은지 본다                    |
-| `snapshot adopt`     | 지금 구조를 스냅샷 파일로 쓴다                                                     |
-| `snapshot check`     | 스냅샷과 지금 구조를 비교한다                                                      |
-| `snapshot update`    | adopt한 스냅샷 중 바뀐 것만 다시 쓰고 레지스트리에서 빠진 추출기의 스냅샷을 지운다 |
+| 명령                                      | 하는 일                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `list`                                    | 내장 추출기와 [등록 파일](#등록-파일과-사용자-추출기)의 사용자 추출기 목록                             |
+| `extract`                                 | 한 시점의 구조를 뽑고 추출기별 시간을 낸다                                                             |
+| `diff <base> [head]`                      | 두 시점의 구조를 비교한다. `head`를 비우면 작업 트리와 비교한다                                        |
+| `determinism`                             | 같은 시점에서 추출기를 두 번 돌려 출력이 바이트까지 같은지 본다                                        |
+| `snapshot adopt`                          | 지금 구조를 스냅샷 파일로 쓴다                                                                         |
+| `snapshot check`                          | 스냅샷과 지금 구조를 비교한다                                                                          |
+| `snapshot update`                         | adopt한 스냅샷 중 바뀐 것만 다시 쓰고 레지스트리에서 빠진 추출기의 스냅샷을 지운다                     |
+| `render <extractor>`                      | 추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. `--open`이면 Blick 화면에 연다([구조 그림](#구조-그림)) |
+| `sweep <base> [head]`                     | 커밋마다 구조 변경량을 세어 많이 바꾼 커밋부터 세운다([sweep](#sweep))                                 |
+| `bookmark save`, `list`, `remove`, `open` | 비교 지점을 이름으로 저장하고 다시 연다([북마크](#북마크))                                             |
 
 ### 공통 옵션
 
-모든 하위 명령이 받는다.
+`list`부터 `snapshot update`, `render`, `sweep`이 받는다. `bookmark` 아래 명령은 `--repo-root`와 `--json`만 받고 `bookmark open`은 `--trust`도 받는다.
 
 | 옵션                   | 기본값        | 설명                                                                     |
 | ---------------------- | ------------- | ------------------------------------------------------------------------ |
@@ -40,6 +43,8 @@
 | `--trust`              | 꺼짐          | 외부 명령을 돌리는 추출기를 이번 실행에서만 전부 믿는다. 기억하지 않는다 |
 
 `list`에 `--extractor`를 주면 그 추출기만 보여준다. `list`는 추출기를 돌리지 않으므로 `--trust`를 줘도 달라지는 게 없다. `--trust`가 없을 때 무엇을 믿는지는 [신뢰 장치](#신뢰-장치)에 있다.
+
+`render`와 `bookmark open`에서는 `--trust`가 [사용자 렌더러](#렌더러)까지 이번 실행에서 믿게 한다. `render`는 그릴 추출기를 인자로 받으므로 `--extractor`를 쓰지 않는다.
 
 ### 명령별 옵션
 
@@ -53,14 +58,18 @@
 
 ### 종료 코드
 
-| 명령                                | 1로 끝나는 경우                                                                 |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| `list`                              | 없음                                                                            |
-| `extract`                           | 추출기 하나라도 오류를 냈을 때                                                  |
-| `diff`                              | base나 head 어느 쪽에서든 추출기가 오류를 냈을 때. 구조가 바뀐 것만으로는 0이다 |
-| `determinism`                       | 두 실행의 출력이 한 추출기라도 다르거나 오류가 났을 때                          |
-| `snapshot check`                    | 스냅샷과 다른 추출기(`changed`)나 오류(`error`)가 있을 때                       |
-| `snapshot adopt`, `snapshot update` | 오류가 있을 때                                                                  |
+| 명령                                | 1로 끝나는 경우                                                                                                              |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `list`                              | 없음                                                                                                                         |
+| `extract`                           | 추출기 하나라도 오류를 냈을 때                                                                                               |
+| `diff`                              | base나 head 어느 쪽에서든 추출기가 오류를 냈을 때. 구조가 바뀐 것만으로는 0이다                                              |
+| `determinism`                       | 두 실행의 출력이 한 추출기라도 다르거나 오류가 났을 때                                                                       |
+| `snapshot check`                    | 스냅샷과 다른 추출기(`changed`)나 오류(`error`)가 있을 때                                                                    |
+| `snapshot adopt`, `snapshot update` | 오류가 있을 때                                                                                                               |
+| `render`, `bookmark open`           | 북마크나 렌더러를 못 찾았을 때, 렌더러 신뢰가 없을 때, 추출기가 실패했거나 그 시점에 돌 파일이 없을 때, 렌더러가 실패했을 때 |
+| `sweep`                             | 커밋 하나라도 비교 중에 추출기 오류가 났을 때. 순위는 그대로 낸다                                                            |
+| `bookmark save`                     | 이름이 비었거나 겹칠 때(`--force` 없이), 북마크 파일이 깨졌을 때                                                             |
+| `bookmark remove`                   | 그 이름의 북마크가 없을 때                                                                                                   |
 
 신뢰가 없거나 툴체인을 못 찾아 건너뛴 추출기는 오류로 치지 않는다. 리포트의 `skipped`에만 남고 종료 코드는 0이다.
 
@@ -192,7 +201,7 @@ determinism 통과 (worktree)
 
 ## MCP 액션
 
-`ges_code_graph` 도구 안에 `structure_` 접두로 여섯 개가 있다. `structure_`로 시작하는 액션은 그래프 DB 없이 바로 레포를 읽는다.
+`ges_code_graph` 도구 안에 `structure_` 접두로 열 개가 있다. `structure_`로 시작하는 액션은 그래프 DB 없이 바로 레포를 읽는다.
 
 | Action                       | CLI 대응          | 하는 일                                             |
 | ---------------------------- | ----------------- | --------------------------------------------------- |
@@ -202,19 +211,32 @@ determinism 통과 (worktree)
 | `structure_snapshot_adopt`   | `snapshot adopt`  | 지금 구조를 스냅샷으로 쓴다                         |
 | `structure_snapshot_check`   | `snapshot check`  | 스냅샷과 비교                                       |
 | `structure_update_snapshots` | `snapshot update` | 바뀐 스냅샷만 다시 쓰고 빠진 추출기 스냅샷을 지운다 |
+| `structure_sweep`            | `sweep`           | 커밋마다 구조 변경량을 세어 순위를 낸다             |
+| `structure_bookmark_save`    | `bookmark save`   | 비교 지점을 이름으로 저장한다                       |
+| `structure_bookmark_list`    | `bookmark list`   | 저장한 북마크 목록                                  |
+| `structure_bookmark_remove`  | `bookmark remove` | 북마크를 지운다                                     |
+
+그림을 그려 화면에 여는 일은 `ges_code_graph`가 아니라 `ges_blick`의 `open_projection`이 한다([Blick 구조 그림 화면](./blick.md#구조-그림-화면)). `bookmark open`에 해당하는 액션도 `open_projection`에 `bookmark`를 넘기는 것이다.
 
 갱신 액션만 이름 꼴이 다르다. `structure_snapshot_update`가 아니라 `structure_update_snapshots`다.
 
 ### Parameters
 
-| Parameter     | Type       |        Required        | 쓰는 액션                                    | Description                                                         |
-| ------------- | ---------- | :--------------------: | -------------------------------------------- | ------------------------------------------------------------------- |
-| `repoRoot`    | `string`   |           Y            | 전부                                         | 레포 절대 경로                                                      |
-| `ref`         | `string`   |           N            | `structure_extract`, `structure_determinism` | 읽을 커밋이나 브랜치. 비우면 작업 트리                              |
-| `base`        | `string`   | `structure_diff`에서 Y | `structure_diff`                             | 비교 기준 ref. 없으면 `{ "error": "structure_diff needs base" }`    |
-| `head`        | `string`   |           N            | `structure_diff`                             | 비교 대상 ref. 비우면 작업 트리                                     |
-| `extractors`  | `string[]` |           N            | 전부                                         | 돌릴 추출기 ID. 비우면 내장과 등록 파일의 사용자 추출기 전부        |
-| `snapshotDir` | `string`   |           N            | 스냅샷 액션 셋                               | 레포 루트 기준 스냅샷 디렉토리. 기본 `.gestalt-structure/snapshots` |
+| Parameter     | Type       |                               Required                               | 쓰는 액션                                                      | Description                                                                             |
+| ------------- | ---------- | :------------------------------------------------------------------: | -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `repoRoot`    | `string`   |                                  Y                                   | 전부                                                           | 레포 절대 경로                                                                          |
+| `ref`         | `string`   |                                  N                                   | `structure_extract`, `structure_determinism`                   | 읽을 커밋이나 브랜치. 비우면 작업 트리                                                  |
+| `base`        | `string`   | `structure_diff`, `structure_sweep`, `structure_bookmark_save`에서 Y | 왼쪽 세 액션                                                   | 비교 기준 ref. 없으면 `{ "error": "structure_diff needs base" }`처럼 오류를 돌려준다    |
+| `head`        | `string`   |                                  N                                   | `structure_diff`, `structure_sweep`, `structure_bookmark_save` | 비교 대상 ref. 비우면 `structure_diff`와 북마크는 작업 트리, `structure_sweep`은 `HEAD` |
+| `extractors`  | `string[]` |                                  N                                   | 북마크 셋 말고 전부                                            | 돌릴 추출기 ID. 비우면 내장과 등록 파일의 사용자 추출기 전부                            |
+| `snapshotDir` | `string`   |                                  N                                   | 스냅샷 액션 셋                                                 | 레포 루트 기준 스냅샷 디렉토리. 기본 `.gestalt-structure/snapshots`                     |
+| `commitLimit` | `number`   |                                  N                                   | `structure_sweep`                                              | 최근 커밋부터 이만큼만 본다. 기본 200, 최대 2000                                        |
+| `bookmarkTop` | `number`   |                                  N                                   | `structure_sweep`                                              | 상위 n개 커밋을 북마크로 저장한다. 최대 20. 이름은 `sweep-<sha 7자>`다                  |
+| `name`        | `string`   |                       북마크 저장과 삭제에서 Y                       | `structure_bookmark_save`, `structure_bookmark_remove`         | 북마크 이름                                                                             |
+| `extractor`   | `string`   |                          북마크 저장에서 Y                           | `structure_bookmark_save`                                      | 그릴 추출기 ID                                                                          |
+| `renderer`    | `string`   |                                  N                                   | `structure_bookmark_save`                                      | 렌더러 ID. 비우면 열 때 기본 렌더러                                                     |
+| `note`        | `string`   |                                  N                                   | `structure_bookmark_save`                                      | 메모                                                                                    |
+| `force`       | `boolean`  |                                  N                                   | `structure_bookmark_save`                                      | 같은 이름이 있으면 덮어쓴다                                                             |
 
 MCP에는 캐시를 끄는 칸이 없다. 커밋 시점을 읽으면 늘 캐시를 쓴다.
 
@@ -222,12 +244,18 @@ MCP에는 캐시를 끄는 칸이 없다. 커밋 시점을 읽으면 늘 캐시�
 
 ### 응답
 
-| Action                  | 응답                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------------- |
-| `structure_extract`     | `report`, `summary`(추출기별 항목 수와 관계 수). `extractors`를 줬을 때만 `documents`도 싣는다 |
-| `structure_diff`        | `changedFiles`, `diffs`(바뀐 게 있는 추출기만), `base`, `head`                                 |
-| `structure_determinism` | CLI `--json`과 같다                                                                            |
-| 스냅샷 액션 셋          | CLI `--json`과 같다                                                                            |
+| Action                      | 응답                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `structure_extract`         | `report`, `summary`(추출기별 항목 수와 관계 수). `extractors`를 줬을 때만 `documents`도 싣는다 |
+| `structure_diff`            | `changedFiles`, `diffs`(바뀐 게 있는 추출기만), `base`, `head`                                 |
+| `structure_determinism`     | CLI `--json`과 같다                                                                            |
+| 스냅샷 액션 셋              | CLI `--json`과 같다                                                                            |
+| `structure_sweep`           | [sweep](#sweep)의 결과. `bookmarkTop`을 줬으면 `bookmarks`(`saved`, `existing`)도 싣는다       |
+| `structure_bookmark_save`   | `saved`(저장한 북마크), `hint`                                                                 |
+| `structure_bookmark_list`   | `path`(북마크 파일 경로), `bookmarks`                                                          |
+| `structure_bookmark_remove` | `removed`(지웠으면 `true`), `name`                                                             |
+
+북마크 액션이 실패하면(이름이 겹침, 파일이 깨짐) `{ "error": "<메시지>" }`를 돌려준다.
 
 `structure_extract`가 문서 전체를 추출기를 골랐을 때만 싣는 건 크기 때문이다. gestalt 레포에서 직렬화한 문서는 `ts-public-api` 하나만 185KB쯤 된다. 전체 구조가 필요하면 추출기를 하나씩 골라 부른다.
 
@@ -874,6 +902,227 @@ snapshot check 통과
 
 ---
 
+## 구조 그림
+
+추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. 표로는 안 보이는 모양(어느 종류에 항목이 몰렸는지, 바뀐 항목이 어디에 모였는지)을 한눈에 보려는 것이다. 그림은 [Blick 구조 그림 화면](./blick.md#구조-그림-화면)에 열어 사용자가 항목을 고르게 할 수도 있다.
+
+```bash
+gestalt structure render mcp-tools                     # 작업 트리의 mcp-tools 구조를 그린다
+gestalt structure render mcp-tools --base origin/main  # origin/main 대비 바뀐 항목을 표시해 그린다
+gestalt structure render mcp-tools --base v1 --head v2 --out out/mcp.png
+gestalt structure render mcp-tools --base origin/main --open  # Blick 화면에 열고 Ctrl+C까지 띄워 둔다
+```
+
+| 옵션              | 설명                                                |
+| ----------------- | --------------------------------------------------- |
+| `--base <ref>`    | 비교 기준. 주면 바뀐 항목을 표시한다                |
+| `--head <ref>`    | 그릴 시점. 비우면 작업 트리                         |
+| `--renderer <id>` | 렌더러 ID. 기본 `structure-columns`                 |
+| `--title <text>`  | 그림 제목. 기본은 추출기 ID                         |
+| `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래 |
+| `--open`          | Blick 화면에 연다. 서버를 띄워 두고 Ctrl+C로 멈춘다 |
+| `--no-cache`      | 커밋 시점 캐시를 안 쓴다                            |
+
+```text
+$ gestalt structure render mcp-tools --base origin/main
+PNG: /path/to/repo/.gestalt/structure/renders/mcp-tools-9e4e6a02ccfc.png
+항목 340개 중 340개를 그렸고 변경은 51개예요.
+```
+
+`--json`을 주면 `pngPath`, `extractor`, `renderer`, `items`, `drawnItems`, `changes`를 싣고 아래처럼 head만 그렸으면 `unchanged: true`도 싣는다.
+
+### 그리는 내용
+
+렌더러가 받는 입력은 구조 문서를 줄인 모델과 색이다.
+
+| 칸          | 내용                                                                             |
+| ----------- | -------------------------------------------------------------------------------- |
+| `title`     | 그림 제목                                                                        |
+| `extractor` | 추출기 ID                                                                        |
+| `items`     | `{ id, kind, name, path?, change? }[]`. ID 순으로 정렬한다                       |
+| `relations` | `{ id, kind, from, to, change? }[]`                                              |
+| `theme`     | 배경, 글자, 선, 추가, 삭제, 변경 색. 디자인 시스템 토큰(`paper` 배경)에서 고른다 |
+
+- `--base` 없이 그리면 `change`가 없다
+- `--base`를 주면 head 문서에 `added`와 `changed`를 달고 base에만 있던 항목과 관계를 `removed`로 더한다
+- 비교 범위에서 그 추출기의 sources가 하나도 안 바뀌었으면 diff가 없다. 이때는 head 시점 구조를 표시 없이 그리고 그렇게 그렸다고 알린다
+- 그 시점에 추출기가 돌 파일이 없으면 그리지 않고 실패한다
+
+### 렌더러
+
+렌더러는 모델을 받아 도형 목록을 돌려주는 JS다. 내장과 사용자 렌더러가 같은 계약으로 같은 샌드박스에서 돈다. 내장이라고 호스트에서 바로 돌리면 계약이 내장에만 느슨해져서다.
+
+| 렌더러              | 어디에                                 | 그리는 모양                                                                                                                                               |
+| ------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `structure-columns` | 내장(기본)                             | 항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 바뀐 항목을 열 위쪽에 먼저 둔다. 한 열이 40행을 넘으면 옆 열로 넘기고 600개를 넘으면 남은 개수만 적는다 |
+| 사용자 렌더러       | `.gestalt-structure/renderers/<id>.js` | 레포가 정한다. 파일 이름이 ID다                                                                                                                           |
+
+사용자 렌더러 ID는 영소문자와 숫자로 시작하고 영소문자, 숫자, `.`, `_`, `-`로 64자까지다. 이 꼴에 안 맞는 파일은 목록에 안 나온다. 내장과 ID가 겹치면 오류다.
+
+렌더러 코드는 전역 함수 `render(input)`을 정의하고 그림 객체를 돌려준다.
+
+```js
+function render(input) {
+  var t = input.theme;
+  return {
+    width: 640,
+    height: 40 + input.items.length * 30,
+    background: t.background,
+    shapes: input.items.map(function (item, i) {
+      return { type: 'text', x: 16, y: 32 + i * 30, text: item.name, fill: t.text, item: item.id };
+    }),
+  };
+}
+```
+
+- 도형은 `rect`, `line`, `path`, `circle`, `text` 다섯 가지다
+- 도형에 `item`(구조 항목 ID)을 달면 Blick 화면에서 그 도형을 눌러 항목을 고를 수 있다. `item`이 없는 도형은 고를 수 없다
+- 렌더러는 SVG 글자를 만들지 않는다. Gestalt가 도형마다 정해 둔 칸만 골라 이스케이프해서 SVG를 쓴다. 그래서 렌더러가 `<image href>`나 `<script>`, 바깥 `url()`을 넣을 수 없다
+- 색은 `#`으로 시작하는 16진수(3~8자리)나 `none`, `transparent`만 받는다. 캔버스 한 변은 6000px, 도형은 2만 개까지다. 정해 둔 칸 밖의 값은 버리고 형식이 틀린 값은 렌더러 오류로 본다
+
+### 샌드박스
+
+렌더러는 QuickJS를 WebAssembly로 띄운 샌드박스(`quickjs-emscripten`)에서 돈다. Node와 힙을 나누지 않고 호스트 함수를 하나도 넘기지 않아서 렌더러 안에는 `require`, `process`, `fetch`, 타이머, 모듈 로더가 없다. 입력은 JSON 글자로 들어가고 출력도 JSON 글자로만 나온다. Node의 `vm`은 같은 프로세스 객체에 닿을 길이 있어 쓰지 않는다.
+
+| 상한      | 값        |
+| --------- | --------- |
+| 실행 시간 | 5초       |
+| 힙        | 64MiB     |
+| 스택      | 1MiB      |
+| 출력 JSON | 8MiB 글자 |
+
+상한을 넘기거나 렌더러가 던지면 그 실행만 실패한다(`RENDER_FAILED`). 렌더러마다 런타임을 새로 만들어 앞 실행의 상태가 남지 않는다.
+
+PNG는 `sharp`로 굽는다. 렌더러가 쓴 SVG가 아니라 Gestalt가 도형에서 만든 SVG만 굽는다. 렌더러 SVG를 그대로 구우면 librsvg가 `file://` 같은 바깥 자원을 읽을 수 있어서다.
+
+### 렌더러 신뢰
+
+샌드박스 안이라도 남의 브랜치가 넣은 코드를 말없이 돌리지 않는다. [추출기 신뢰](#신뢰-장치)와 같은 저장소를 쓰지만 판정이 조금 다르다.
+
+| 렌더러                                | 판정                                                          |
+| ------------------------------------- | ------------------------------------------------------------- |
+| 내장                                  | 늘 돈다                                                       |
+| 기본 브랜치의 같은 경로와 내용이 같다 | 리뷰를 거쳐 머지된 코드로 보고 돈다                           |
+| 기억한 신뢰의 지문이 지금 코드와 맞다 | 돈다                                                          |
+| 그 밖                                 | CLI는 아래 순서로 정하고 MCP는 실패한다(`RENDERER_UNTRUSTED`) |
+
+CLI가 신뢰를 정하는 순서는 이렇다.
+
+1. `--trust`를 줬으면 이번 실행에서 믿는다. 기억하지 않는다
+2. 사람이 터미널 앞에 있고 `--json`이 아니면 한 번 묻는다. 승인하면 기억한다
+3. 그 밖에는 실패하고 1로 끝난다
+
+- 기본 브랜치는 `origin/HEAD`가 가리키는 브랜치를 먼저 보고 없으면 `origin/main`, `main`, `origin/master`, `master` 순으로 찾는다. 하나도 없으면 사용자 렌더러는 늘 신뢰가 있어야 돈다
+- 지문은 렌더러 코드의 sha256 앞 16자다. 추출기 신뢰와 달리 명령줄이 아니라 코드 내용을 믿는 것이라 코드를 한 글자라도 고치면 다시 묻는다
+- 기록은 `~/.gestalt/structure-trust.json`에 `renderer:<id>` 키로 남는다. 추출기 ID와 안 겹치게 앞에 붙인다
+- 추출기는 신뢰가 없으면 건너뛰고 0으로 끝나지만 렌더러는 실패한다. 렌더러 없이는 그릴 게 없어서다
+
+### PNG 저장과 비교
+
+PNG는 기본으로 `<레포>/.gestalt/structure/renders/<추출기>-<SVG sha256 앞 12자>.png`에 쓴다. 같은 그림은 같은 파일 이름이 된다. `.gestalt/`는 gitignore 대상이라 커밋되지 않는다. `--out`을 주면 그 경로에 쓴다.
+
+같은 입력으로 두 번 그리면 같은 SVG가 나오고 같은 머신에서는 같은 픽셀이 된다. 두 PNG가 같은 그림인지는 `packages/code-graph/src/structure/render/png-compare.ts`의 `comparePng`가 픽셀로 본다. 파일 바이트를 비교하지 않는 건 인코더 설정이나 메타데이터만 달라도 바이트가 달라져서다. 크기가 다르면 넓은 쪽 픽셀 전부를 다른 픽셀로 센다. 이 비교를 부르는 CLI 명령은 아직 없다.
+
+---
+
+## sweep
+
+커밋 범위에서 구조를 크게 바꾼 커밋을 찾는다. `base..head` 커밋을 하나씩 첫 부모와 비교해 바뀐 항목과 관계 수를 세고 많이 바꾼 커밋부터 세운다.
+
+```bash
+gestalt structure sweep v1.0.0          # v1.0.0..HEAD
+gestalt structure sweep v1.0.0 v2.0.0 --limit 50
+gestalt structure sweep origin/main --extractor mcp-tools ts-public-api
+gestalt structure sweep v1.0.0 --bookmark-top 3   # 상위 3개 커밋을 북마크로 저장한다
+```
+
+| 옵션                       | 기본값  | 설명                                         |
+| -------------------------- | ------- | -------------------------------------------- |
+| `--limit <n>`              | 200     | 최근 커밋부터 이만큼만 본다                  |
+| `--bookmark-top <n>`       | 꺼짐    | 상위 n개 커밋을 [북마크](#북마크)로 저장한다 |
+| `--bookmark-prefix <name>` | `sweep` | 저장할 북마크 이름 앞부분                    |
+| `--no-cache`               | 꺼짐    | 커밋 시점 캐시를 안 쓴다                     |
+
+```text
+$ gestalt structure sweep origin/main --limit 4
+<base sha>..<head sha> 커밋 12개 중 4개를 봤어요.
+오래된 커밋 8개는 --limit에 걸려 안 봤어요.
+1. 1a2b3c4  변경 23  feat(cli): structure 명령 추가
+   mcp-tools 23
+2. 5d6e7f8  변경 21  feat(mcp): 새 도구 등록
+   mcp-tools 21
+```
+
+- 순서는 변경 수가 많은 순이고 같으면 오래된 커밋이 먼저다. 변경이 0인 커밋은 사람이 읽는 출력에서 빠지고 `--json`에는 남는다
+- 머지 커밋도 첫 부모와 비교한다. "이 구간에서 구조가 어디서 크게 바뀌었나"를 찾는 용도라서다
+- 부모가 없는 루트 커밋은 비교하지 못하고 `rootCommits`에 따로 남는다
+- 커밋마다 바뀐 파일이 sources에 걸린 추출기만 돌고 부모 쪽 결과는 캐시를 다시 쓴다. 커밋 수만큼 전체 추출을 하지는 않는다
+- 비교 중에 오류가 난 추출기는 그 커밋의 `errors`에 남고 변경 수에서 빠진다. 오류가 하나라도 있으면 순위는 그대로 내고 1로 끝난다
+
+`--json` 출력은 이렇다.
+
+| 칸             | 내용                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------- |
+| `base`, `head` | 풀어낸 커밋 SHA                                                                               |
+| `commits`      | `{ sha, parent, subject, changes, byExtractor, errors }[]`. `byExtractor`는 0인 추출기를 뺀다 |
+| `total`        | 범위 안 커밋 수                                                                               |
+| `omitted`      | `--limit`에 걸려 안 본 오래된 커밋 수                                                         |
+| `rootCommits`  | 부모가 없어 비교하지 못한 커밋                                                                |
+| `bookmarks`    | `--bookmark-top`을 줬을 때만. `saved`(저장한 북마크)와 `existing`(이름이 있어 건너뛴 것)      |
+
+`--bookmark-top`은 변경이 큰 커밋부터 n개를 북마크로 바꾼다. 북마크는 추출기 하나를 그리므로 그 커밋에서 가장 많이 바뀐 추출기를 고르고 같으면 ID가 앞선 쪽을 고른다. 이름은 `<prefix>-<sha 7자>`, base는 첫 부모, head는 그 커밋, 메모는 커밋 제목이다. 같은 이름이 이미 있으면 덮지 않고 건너뛴다.
+
+---
+
+## 북마크
+
+비교 지점(base, head, 추출기, 렌더러)을 이름으로 저장해 두고 나중에 같은 그림을 다시 연다. 세션을 다시 시작해도 남는다.
+
+```bash
+gestalt structure bookmark save api-v2 --base v1.0.0 --head v2.0.0 --extractor ts-public-api --note "v2 공개 API"
+gestalt structure bookmark list
+gestalt structure bookmark open api-v2      # 그림을 그려 Blick 화면에 연다
+gestalt structure bookmark remove api-v2
+```
+
+| 명령            | 옵션                                                                             |
+| --------------- | -------------------------------------------------------------------------------- |
+| `save <name>`   | `--base`(필수), `--extractor`(필수), `--head`, `--renderer`, `--note`, `--force` |
+| `list`          | 없음                                                                             |
+| `remove <name>` | 없음                                                                             |
+| `open <name>`   | `--renderer`(북마크의 렌더러 대신 쓴다), `--trust`                               |
+
+네 명령 다 `--repo-root`와 `--json`을 받는다.
+
+- `--head`를 비우면 열 때의 작업 트리를 그린다
+- ref는 받은 그대로 저장한다. 브랜치 이름을 넣으면 다시 열 때 그 브랜치 끝을 그린다. 고정된 그림을 원하면 커밋 SHA나 태그를 넣는다
+- 이름은 앞뒤 공백을 떼고 100자까지다. 제어 문자는 못 넣는다. 같은 이름이 있으면 `--force` 없이는 실패한다
+- `open`은 `render --open`과 같이 그림을 그려 Blick에 열고 Ctrl+C까지 서버를 띄워 둔다. 에이전트는 `ges_blick`의 `open_projection`에 `bookmark`를 넘겨 같은 일을 한다
+
+북마크 파일은 `<메인 체크아웃>/.gestalt/structure/bookmarks.json`이다. 워크트리 여럿이 같은 레포를 보므로 git common dir 옆에 두고 같이 쓴다. git 레포가 아니면 레포 루트 아래에 둔다.
+
+```json
+{
+  "version": 1,
+  "bookmarks": [
+    {
+      "name": "api-v2",
+      "base": "v1.0.0",
+      "head": "v2.0.0",
+      "extractor": "ts-public-api",
+      "note": "v2 공개 API",
+      "createdAt": "2026-12-10T01:23:45.678Z"
+    }
+  ]
+}
+```
+
+- 이름 순으로 정렬해 쓴다
+- 파일이 JSON이 아니거나 `version`이 다르면 고쳐 쓰지 않고 실패한다. 깨진 파일을 덮어 북마크를 잃지 않으려는 것이다
+- 칸이 빠진 기록은 읽을 때 건너뛴다
+
+---
+
 ## 추출기 추가하기
 
 레포 하나에서만 쓸 추출기라면 코드를 고치지 말고 [사용자 추출기](#등록-파일과-사용자-추출기)로 등록한다. 아래는 Gestalt에 내장 추출기를 더하는 순서다.
@@ -921,3 +1170,6 @@ snapshot check 통과
 - **`snapshot update --dir .gestalt-structure`는 등록 파일을 지운다.** `update`가 디렉토리의 JSON 중 추출기 ID가 아닌 파일을 지워서다. 기본 위치 `.gestalt-structure/snapshots`는 안전하다
 - **스냅샷은 작업 트리에서만 쓴다.** 특정 커밋의 구조를 스냅샷과 비교하려면 그 커밋을 체크아웃한다
 - **`diff`는 merge-base를 안 잡는다.** [예시](#예시)의 마지막 문단을 본다
+- **같은 PNG는 같은 머신에서만 보장한다.** 글꼴과 librsvg 버전이 다르면 같은 SVG도 픽셀이 달라질 수 있다. 머신을 넘어 비교하려면 SVG나 구조 문서를 비교한다
+- **`structure-columns`는 600개를 넘는 항목을 안 그린다.** 넘친 항목은 개수만 적고 Blick에서 고를 수도 없다. `ts-public-api`처럼 큰 추출기는 비교 그림(`--base`)으로 바뀐 항목을 위로 올려 본다
+- **sweep은 머지 커밋을 첫 부모 기준으로만 본다.** 머지로 들어온 브랜치 안 커밋은 범위에 있으면 따로 세지만 머지 커밋 자체의 변경은 첫 부모 대비 전체다

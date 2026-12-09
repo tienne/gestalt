@@ -1638,6 +1638,61 @@ CSP나 `data-icons`가 다르거나(렌더러가 바뀌었거나 아이콘 캐�
 
 ---
 
+## 그림 후보
+
+무엇을 그릴지 아직 안 정했을 때 최근 커밋이 자주 건드린 구조를 그림 후보로 추천한다. 요즘 많이 바뀌는 구조가 그림으로 볼 값어치가 크다는 가정이다. 후보마다 근거 커밋을 붙여서 사용자가 "왜 이걸 추천했지"를 바로 확인한다.
+
+후보의 단위는 [구조 추출기](./structure.md) 하나다. 최근 커밋의 파일 목록을 추출기마다 sources(등록 파일의 `sources`와 `exclude` 덮어쓰기를 반영한다)에 맞춰 보고 걸린 커밋이 많은 추출기부터 세운다.
+
+| 어디서               | 어떻게                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `/architecture` 스킬 | 대상이 안 정해졌으면 `candidates`로 후보를 받아 근거 커밋과 함께 보여 주고 고르게 한다   |
+| `gestalt setup`      | 설정을 마친 뒤 후보 다섯 개를 찍는다. 후보가 없거나 git 레포가 아니면 아무것도 안 찍는다 |
+| MCP                  | `ges_architecture`의 [`candidates`](#candidates) 액션                                    |
+
+```text
+최근 커밋 50개에서 자주 바뀐 구조 (그림 후보):
+  mcp-tools (mcp-tools) 커밋 6개, 파일 9개 — 최근 1a2b3c4 feat(mcp): 새 도구 등록
+  github-actions (infra-ci) 커밋 3개, 파일 3개 — 최근 5d6e7f8 ci: 캐시 키 정리
+  릴리스 커밋 4개는 근거에서 뺐습니다
+  그리려면: gestalt structure render <추출기> 또는 Blick에서 open_projection
+```
+
+고른 후보는 두 길로 그린다. 추출기 그림 하나로 답이 되면 `gestalt structure render`나 `ges_blick`의 `open_projection`으로 연다([Blick 구조 그림 화면](./blick.md#구조-그림-화면)). 화면과 API를 잇는 그림이 필요하면 이 문서의 IR 흐름으로 넘긴다.
+
+### 순위
+
+1. 근거 커밋 수가 많은 순
+2. 같으면 걸린 파일 수(중복 제거)가 많은 순
+3. 같으면 추출기 ID 순
+
+- 머지 커밋은 파일 목록이 비어 안 본다. 이름 바뀜은 지우기와 추가로 본다
+- 옵션을 채워야 도는 추출기인데 등록 파일에서 안 채웠으면 후보에서 뺀다
+- 등록 파일이 깨졌으면 내장 추출기만으로 추천하고 응답에 `configError`를 싣는다
+- 근거 커밋은 최근 것부터 싣고 커밋마다 걸린 파일을 앞에서 다섯 개까지 싣는다
+
+### 릴리스 커밋 빼기
+
+버전 범프와 체인지로그만 고친 커밋은 매니페스트를 읽는 추출기(`dependency-manifest` 묶음, `plugin-assets` 등)를 늘 걸리게 한다. 그대로 두면 릴리스가 잦은 레포에서 이 추출기들이 늘 1위가 된다. 그래서 아래 조건이면 릴리스 커밋으로 보고 근거에서 뺀다. 뺀 커밋은 `releaseCommitsSkipped`에 남는다.
+
+먼저 커밋의 파일이 전부 매니페스트나 잠금 파일, 체인지로그여야 한다. 그중 하나라도 맞으면 릴리스 커밋이다.
+
+- 체인지로그만 고쳤다
+- 매니페스트가 전부 버전 줄만 바뀌었다
+- 제목이 릴리스 꼴이다(`chore(release)`, `release`, `bump version`, `v1.2.3`처럼)
+
+| 구분       | 파일                                                                                                                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 매니페스트 | `package.json`, `plugin.json`, `marketplace.json`, `manifest.json`, `Cargo.toml`, `pyproject.toml`, `setup.cfg`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `gradle.properties`, `Chart.yaml`, `VERSION`, `version.txt`, `.version` |
+| 체인지로그 | 파일 이름이 `CHANGELOG`, `CHANGES`, `HISTORY`, `RELEASE_NOTES`류이거나 `changelog.d/`, `.changeset/` 아래                                                                                                                               |
+| 잠금 파일  | `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `Cargo.lock`, `poetry.lock`, `uv.lock`                                                                                                                                              |
+
+- "버전 줄만 바뀜"은 매니페스트 diff에서 바뀐 줄이 6줄 이하이고 전부 `"version":`, `version =`, `<version>`, `appVersion:`, 버전 숫자만 있는 줄일 때다. 6줄을 넘으면 diff를 안 보고 버전 줄만 바뀐 게 아니라고 본다
+- 잠금 파일만 바뀐 커밋은 의존성 갱신이라 릴리스로 안 본다. 매니페스트 추출기의 근거로 남는다
+- 버전 범프와 실제 코드 변경이 한 커밋에 섞이면 릴리스로 안 본다
+
+---
+
 ## `ges_architecture` MCP 툴
 
 ### Actions
@@ -1655,6 +1710,7 @@ CSP나 `data-icons`가 다르거나(렌더러가 바뀌었거나 아이콘 캐�
 | `link_docs`       | `scan_docs` 결과를 기술 IR에 엮어 지식과 아키텍처 초안을 쓰고 빈 곳, 낡은 곳, 어긋난 곳 신호를 낸다                                                            |
 | `stale_docs`      | 바뀐 파일 목록이나 git diff로 손봐야 할 문서를 고른다                                                                                                          |
 | `serve`           | 본인용 그림을 127.0.0.1 라이브 서버로 띄우고 주소를 돌려준다. 뷰어 질문이 이 세션으로 온다 ([라이브 Ask](#라이브-ask))                                         |
+| `candidates`      | 최근 커밋에서 sources가 바뀐 구조 추출기를 그림 후보로 근거 커밋과 함께 추천한다. 릴리스 커밋만으로 걸린 후보는 뺀다 ([그림 후보](#그림-후보))                 |
 
 ### Common Parameters
 
@@ -2041,6 +2097,22 @@ render는 이 순서로 돈다.
 | `warning`  | `session`이 `false`일 때 입력창이 숨는다는 안내                              |
 
 포트를 하나도 못 묶으면 `SERVE_FAILED`로 실패한다.
+
+### `candidates`
+
+| Parameter | Type     | Required | Default | Description                        |
+| --------- | -------- | :------: | ------- | ---------------------------------- |
+| `commits` | `number` |    N     | 50      | 최근 커밋을 몇 개 훑을지. 최대 500 |
+| `limit`   | `number` |    N     | 8       | 돌려줄 후보 수. 최대 50            |
+
+| 키                      | 내용                                                                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `candidates`            | `{ id, family, description?, commitCount, fileCount, commits }[]`. `commits`는 `{ sha, subject, files }[]` 근거 커밋 |
+| `scannedCommits`        | 실제로 훑은 커밋 수(머지 커밋 제외)                                                                                  |
+| `releaseCommitsSkipped` | 릴리스 커밋이라 근거에서 뺀 커밋 `{ sha, subject, files }[]`                                                         |
+| `configError`           | 등록 파일을 못 읽어 내장 추출기만으로 추천했을 때만 온다                                                             |
+
+git 레포가 아니거나 커밋이 없으면 `candidates`가 빈 배열이다. 오류로 치지 않는다.
 
 ### 지식 그림 렌더
 
