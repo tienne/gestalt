@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { warmPaperThemeCss } from '#design-system/theme/warm-paper.js';
 import { cspHash } from '#viewer/architecture/csp.js';
 import { judgeLayers } from '#viewer/architecture/layer-evidence.js';
 import { maskDeepSecrets } from '#viewer/architecture/secret-mask.js';
@@ -123,7 +124,7 @@ describe('투어 HTML', () => {
 
   it('설명이 하나도 없어도 구조 그림과 파일 목록이 나온다', () => {
     const html = renderTourHtml(tourData());
-    expect(html).toContain('<svg class="sketch"');
+    expect(html).toContain('<div class="sketch" role="list" aria-label="구조 그림">');
     expect(html).toContain('data-node="layer:ui"');
     expect(html).toContain('세션 모델이 쓴 개요가 아직 없다');
     expect(developerFiles(html).match(/<li class="stop /g)).toHaveLength(2);
@@ -187,7 +188,7 @@ describe('투어 HTML', () => {
     const html = renderTourHtml(tourData(), { reader: 'peer' });
     expect(html).toContain('<html lang="ko" data-reader="peer" data-tour-side="developer">');
     expect(html).toMatch(
-      /data-node="layer:ui">[\s\S]*?<g class="sk-names" data-side-only="developer"><text class="sk-name"[^>]*>front end</,
+      /data-node="layer:ui">[\s\S]*?<div class="sk-names" data-side-only="developer"><h3 class="sk-name">front end</,
     );
   });
 });
@@ -265,5 +266,114 @@ describe('비밀값', () => {
     const r = maskDeepSecrets(data);
     expect(r.value).toBe(data);
     expect(r.hits).toEqual([]);
+  });
+});
+
+describe('투어 화면 모양', () => {
+  it('종이 톤 테마를 토큰 CSS 뒤에 싣고 저장된 테마를 덮어쓰는 부트 스크립트는 싣지 않는다', () => {
+    const html = renderTourHtml(tourData());
+    const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+    const warm = warmPaperThemeCss();
+    expect(style).toContain(warm);
+    expect(style.indexOf(warm)).toBeGreaterThan(style.indexOf('--gestalt-color-surface-0:'));
+    expect(style).toContain('@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){');
+    expect([...html.matchAll(/<script>/g)]).toHaveLength(1);
+  });
+
+  it('왼쪽 사이드바와 가운데 알약 탭을 그리고 첫 탭이 켜져 있다', () => {
+    const html = renderTourHtml(tourData());
+    expect(html).toContain('<aside class="tour-side" aria-label="투어 정보">');
+    const tabs = html.slice(
+      html.indexOf('<nav class="tour-tabs"'),
+      html.indexOf('</nav>', html.indexOf('<nav class="tour-tabs"')),
+    );
+    expect([...tabs.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1])).toEqual(
+      TOUR_SECTIONS.map((s) => s.id),
+    );
+    expect(tabs).toContain('<a href="#overview" data-tab="overview" aria-current="true">');
+    expect(TOUR_CLIENT_SCRIPT).toContain('IntersectionObserver');
+  });
+
+  it('첫 화면은 머리표, 세리프 제목의 강조 단어, 숫자 카드와 역할 도넛이다', () => {
+    const html = renderTourHtml({ ...tourData(), overview: '가게 주문 앱이다.' });
+    expect(html).toContain('<p class="eyebrow">화면과 서버가 있는 앱 온보딩 투어</p>');
+    expect(html).toContain('<h1 class="display"><em>shop</em> 둘러보기</h1>');
+    expect(html).toContain('<p class="lede">가게 주문 앱이다.</p>');
+    expect(html).toMatch(/<p class="eyebrow">코드 줄<\/p><p class="stat-value">380<\/p>/);
+    const donut = html.slice(
+      html.indexOf('<svg class="donut"'),
+      html.indexOf('</svg>', html.indexOf('<svg class="donut"')),
+    );
+    expect([...donut.matchAll(/class="dn-seg (tr-\w+)"/g)].map((m) => m[1])).toEqual([
+      'tr-screen',
+      'tr-door',
+      'tr-brain',
+    ]);
+  });
+
+  it('섹션 머리는 머리표와 세리프 제목이고 제목 안 한 단어만 강조한다', () => {
+    const html = renderTourHtml(tourData());
+    for (const s of TOUR_SECTIONS.filter((x) => x.id !== 'overview')) {
+      const sec = html.slice(html.indexOf(`<section id="${s.id}"`));
+      expect(sec).toMatch(
+        new RegExp(
+          `^<section[^>]*><header class="sec-head"><p class="eyebrow">${s.title}</p><h2 class="headline">[^<]*<em>[^<]+</em>[^<]*</h2>`,
+        ),
+      );
+    }
+  });
+
+  it('구조 카드는 역할 색 클래스와 아이콘, 기술 이름 칩을 달고 열 사이에 화살표가 있다', () => {
+    const html = renderTourHtml(tourData());
+    expect(html).toMatch(/<article class="sk-card k-layer tr-screen" data-node="layer:ui">/);
+    expect(html).toMatch(/<article class="sk-card k-person" data-node="[^"]+">/);
+    expect(html).toMatch(/data-node="layer:ui">[\s\S]*?<span class="tech-chip">front end<\/span>/);
+    expect(html).toContain('<span class="sk-join" aria-hidden="true">');
+    expect(html).not.toContain('class="walk-cta"');
+  });
+
+  it('walk HTML이 있으면 구조 머리에 첫 시나리오로 가는 따라가 보기 단추가 있다', async () => {
+    const data = tourData();
+    const html = renderTourHtml(data, { walkHtml: await walkHtml(data) });
+    expect(html).toContain(
+      `<button type="button" class="walk-cta" data-scenario="${data.scenarios[0]!.id}" aria-pressed="false">따라가 보기`,
+    );
+  });
+
+  it('구조 섹션 끝에 만나게 될 용어 칩이 있다', () => {
+    const html = renderTourHtml(tourData());
+    const structure = html.slice(
+      html.indexOf('<section id="structure"'),
+      html.indexOf('<section id="tools"'),
+    );
+    expect(structure).toContain(
+      '<p class="eyebrow">만나게 될 용어</p><ul class="term-chips" aria-label="만나게 될 용어">',
+    );
+    expect(structure).toContain('<span class="term">front end</span>');
+  });
+
+  it('hot spot 줄은 줄 수 막대와 종류 표시, 파일 칩을 단다', () => {
+    const html = renderTourHtml(tourData());
+    const hs = html.slice(
+      html.indexOf('<section id="hotspots"'),
+      html.indexOf('<section id="files"'),
+    );
+    expect(hs).toContain(
+      '<ul class="hs-counts"><li class="hs-tag k-hub">많이 쓰이는 파일 1</li></ul>',
+    );
+    expect(hs).toMatch(
+      /<li class="hs-item k-hub"><span class="hs-meter"><svg class="hs-bar"[\s\S]*?<rect class="hs-fill" width="100"/,
+    );
+    expect(hs).toContain('<span class="hs-lines">200줄</span>');
+    expect(hs).toContain('class="file-link file-chip" data-stop="1"');
+    expect(hs).toContain('<span class="hs-tag k-hub">많이 쓰이는 파일</span></li>');
+  });
+
+  it('투어 CSS는 색을 토큰 변수로만 쓴다', () => {
+    const html = renderTourHtml(tourData());
+    const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+    const own = style.slice(style.indexOf(':root { --tour-tabs-h'));
+    expect(own).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(own).not.toMatch(/\b(?:rgb|hsl)a?\(/);
   });
 });

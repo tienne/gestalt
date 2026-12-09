@@ -1,9 +1,8 @@
 import { Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { categoryVar } from '#design-system/theme/category.js';
+import { warmPaperRoleVar } from '#design-system/theme/warm-paper.js';
 import { cspHash } from '#viewer/architecture/csp.js';
 import { judgeLayers } from '#viewer/architecture/layer-evidence.js';
-import { EVIDENCED_LAYERS } from '#viewer/architecture/stack-catalog.js';
 import { matchStack } from '#viewer/architecture/stack-match.js';
 import {
   sketchScenario,
@@ -14,12 +13,12 @@ import {
   type TourTreemapFile,
 } from '#viewer/architecture/tour.js';
 import { TOUR_CLIENT_SCRIPT } from '#viewer/architecture/tour-client.js';
+import { TOUR_ROLES } from '#viewer/architecture/tour-role.js';
 import { renderTourHtml } from '#viewer/architecture/tour-renderer.js';
 import { buildStructureSketch } from '#viewer/architecture/tour-sketch.js';
 import {
   renderTourTreemap,
   TREEMAP_CSS,
-  TREEMAP_LAYER_CATEGORY,
   TREEMAP_TILE_LIMIT,
 } from '#viewer/architecture/treemap-renderer.js';
 
@@ -108,49 +107,49 @@ function page(html: string) {
 const tilesOf = (doc: Window['document']) => [...doc.querySelectorAll('svg.treemap .tm-tile')];
 
 describe('트리맵 색', () => {
-  it('같은 레이어 타일은 같은 레이어 클래스를 받고 타일에 인라인 색이 없다', () => {
+  it('레이어 판정이 있으면 그 역할로, 없으면 폴더 이름으로 역할 클래스를 받고 타일에 인라인 색이 없다', () => {
     const window = page(renderTourHtml(tourData()));
     const cls = Object.fromEntries(
       tilesOf(window.document).map((t) => [
         t.getAttribute('data-path'),
-        [...t.classList].find((c) => c.startsWith('l-')),
+        [...t.classList].find((c) => c.startsWith('tr-')),
       ]),
     );
     expect(cls).toEqual({
-      'web/App.tsx': 'l-ui',
-      'web/pages/Cart.tsx': 'l-ui',
-      'web/pages/Menu.tsx': 'l-ui',
-      'api/server.ts': 'l-server',
-      'api/routes/order.ts': 'l-none',
-      'core/order.ts': 'l-none',
-      'core/pay.ts': 'l-none',
+      'web/App.tsx': 'tr-screen',
+      'web/pages/Cart.tsx': 'tr-screen',
+      'web/pages/Menu.tsx': 'tr-screen',
+      'api/server.ts': 'tr-door',
+      'api/routes/order.ts': 'tr-door',
+      'core/order.ts': 'tr-brain',
+      'core/pay.ts': 'tr-brain',
     });
     const svg = window.document.querySelector('svg.treemap')!.outerHTML;
     expect(svg).not.toMatch(/\sfill="/);
     expect(svg).not.toMatch(/\sstyle="/);
   });
 
-  it('레이어 색은 서로 다른 design-system 범주 토큰이고 hex나 rgb를 쓰지 않는다', () => {
-    const ui = categoryVar(TREEMAP_LAYER_CATEGORY.ui, 'text');
-    const server = categoryVar(TREEMAP_LAYER_CATEGORY.server, 'text');
-    expect(ui).not.toBe(server);
-    expect(TREEMAP_CSS).toMatch(new RegExp(`\\.l-ui \\{[^}]*var\\(${ui}\\)`));
-    expect(TREEMAP_CSS).toMatch(new RegExp(`\\.l-server \\{[^}]*var\\(${server}\\)`));
+  it('범례는 그린 타일에 있는 역할만 역할 이름으로 보인다', () => {
+    const window = page(renderTourHtml(tourData()));
+    const legend = [...window.document.querySelectorAll('.tm-legend li')].map((li) =>
+      li.textContent?.trim(),
+    );
+    expect(legend).toEqual(['보이는 화면', '바깥으로 나가는 문', '두뇌', '투어 파일']);
+  });
+
+  it('역할 색은 종이 톤 역할 토큰이고 hex나 rgb를 쓰지 않는다', () => {
+    for (const role of TOUR_ROLES) {
+      expect(TREEMAP_CSS).toMatch(
+        new RegExp(`\\.tr-${role} \\{ --tm-fill:[^}]*var\\(${warmPaperRoleVar(role)}\\)`),
+      );
+    }
     expect(TREEMAP_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(TREEMAP_CSS).not.toMatch(/\b(?:rgb|hsl)a?\(/);
   });
 
-  it('레이어마다 색 규칙이 있다', () => {
-    for (const layer of EVIDENCED_LAYERS) {
-      expect(TREEMAP_CSS).toContain(`.l-${layer} { --tm-fill:`);
-    }
-  });
-
-  it('범주색 변수가 투어 HTML의 테마 블록에 실려 있다', () => {
+  it('역할 색 변수가 투어 HTML의 테마 블록에 실려 있다', () => {
     const html = renderTourHtml(tourData());
-    for (const layer of ['ui', 'server'] as const) {
-      expect(html).toContain(`${categoryVar(TREEMAP_LAYER_CATEGORY[layer], 'text')}:`);
-    }
+    for (const role of TOUR_ROLES) expect(html).toContain(`${warmPaperRoleVar(role)}:`);
   });
 });
 
