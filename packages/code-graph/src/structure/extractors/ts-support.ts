@@ -39,29 +39,56 @@ export interface TsconfigPaths {
 
 export const ROOT_TSCONFIGS = ['tsconfig.base.json', 'tsconfig.json'];
 
-/** 루트 tsconfig에서 compilerOptions.paths를 읽는다. 주석과 끝 쉼표도 받는다 */
+/** tsconfig 본문에서 baseUrl과 paths를 읽는다. 주석과 끝 쉼표도 받는다. 둘 다 없으면 undefined */
+export function parseTsconfigPaths(configPath: string, text: string): TsconfigPaths | undefined {
+  const parsed = ts.parseConfigFileTextToJson(configPath, text).config as unknown;
+  const options =
+    isRecord(parsed) && isRecord(parsed['compilerOptions']) ? parsed['compilerOptions'] : {};
+  const paths = isRecord(options['paths']) ? options['paths'] : undefined;
+  const baseUrl = typeof options['baseUrl'] === 'string' ? options['baseUrl'] : undefined;
+  if (!paths && baseUrl === undefined) return undefined;
+  const aliases = new Map<string, string[]>();
+  for (const [alias, targets] of Object.entries(paths ?? {})) {
+    if (Array.isArray(targets)) {
+      aliases.set(
+        alias,
+        targets.filter((t): t is string => typeof t === 'string'),
+      );
+    }
+  }
+  const dir = dirnameOf(configPath);
+  return { configPath, baseDir: joinRel(dir, baseUrl ?? '.') ?? '.', aliases };
+}
+
+/** 루트 tsconfig에서 compilerOptions.paths를 읽는다 */
 export function readTsconfigPaths(source: RepoSource): TsconfigPaths {
   for (const configPath of ROOT_TSCONFIGS) {
     const text = source.readFile(configPath);
     if (text === undefined) continue;
-    const parsed = ts.parseConfigFileTextToJson(configPath, text).config as unknown;
-    const options =
-      isRecord(parsed) && isRecord(parsed['compilerOptions']) ? parsed['compilerOptions'] : {};
-    const paths = isRecord(options['paths']) ? options['paths'] : undefined;
-    if (!paths) continue;
-    const baseUrl = typeof options['baseUrl'] === 'string' ? options['baseUrl'] : '.';
-    const aliases = new Map<string, string[]>();
-    for (const [alias, targets] of Object.entries(paths)) {
-      if (Array.isArray(targets)) {
-        aliases.set(
-          alias,
-          targets.filter((t): t is string => typeof t === 'string'),
-        );
-      }
-    }
-    return { configPath, baseDir: joinRel('.', baseUrl) ?? '.', aliases };
+    const parsed = parseTsconfigPaths(configPath, text);
+    if (parsed && parsed.aliases.size > 0) return parsed;
   }
   return { baseDir: '.', aliases: new Map() };
+}
+
+/** paths 별칭에 맞는 대상 경로 후보. 정확히 맞는 별칭을 먼저 보고 `*` 별칭은 가장 긴 접두어를 쓴다 */
+export function pathAliasCandidates(paths: TsconfigPaths, spec: string): string[] {
+  const exact = paths.aliases.get(spec);
+  const candidates: string[] = exact ? [...exact] : [];
+  if (!exact) {
+    let best = -1;
+    for (const [alias, targets] of paths.aliases) {
+      const star = alias.indexOf('*');
+      if (star === -1) continue;
+      const prefix = alias.slice(0, star);
+      const suffix = alias.slice(star + 1);
+      if (!spec.startsWith(prefix) || !spec.endsWith(suffix) || prefix.length <= best) continue;
+      best = prefix.length;
+      const middle = spec.slice(prefix.length, spec.length - suffix.length);
+      candidates.splice(0, candidates.length, ...targets.map((t) => t.replace('*', middle)));
+    }
+  }
+  return candidates.flatMap((t) => joinRel(paths.baseDir, t) ?? []);
 }
 
 /**
@@ -190,26 +217,10 @@ export class TsWorkspace {
     return target ? this.resolveEntryTarget(pkg.dir, target) : undefined;
   }
 
-  /** tsconfig paths 별칭. 정확히 맞는 별칭을 먼저 보고 `*` 별칭은 가장 긴 접두어를 쓴다 */
+  /** 루트 tsconfig paths 별칭 */
   resolvePathAlias(spec: string): string | undefined {
-    const exact = this.paths.aliases.get(spec);
-    const candidates: string[] = exact ? [...exact] : [];
-    if (!exact) {
-      let best = -1;
-      for (const [alias, targets] of this.paths.aliases) {
-        const star = alias.indexOf('*');
-        if (star === -1) continue;
-        const prefix = alias.slice(0, star);
-        const suffix = alias.slice(star + 1);
-        if (!spec.startsWith(prefix) || !spec.endsWith(suffix) || prefix.length <= best) continue;
-        best = prefix.length;
-        const middle = spec.slice(prefix.length, spec.length - suffix.length);
-        candidates.splice(0, candidates.length, ...targets.map((t) => t.replace('*', middle)));
-      }
-    }
-    for (const target of candidates) {
-      const rel = joinRel(this.paths.baseDir, target);
-      const hit = rel && this.resolveFile(rel);
+    for (const rel of pathAliasCandidates(this.paths, spec)) {
+      const hit = this.resolveFile(rel);
       if (hit) return hit;
     }
     return undefined;
