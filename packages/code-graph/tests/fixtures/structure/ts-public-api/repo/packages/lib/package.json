@@ -1,0 +1,11 @@
+{
+  "name": "@acme/lib",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./math": "./dist/math.js",
+    "./internal/*": "./dist/internal/*.js"
+  }
+}

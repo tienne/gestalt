@@ -1,0 +1,554 @@
+{
+  "extractor": "ts-public-api",
+  "items": [
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "./src/index.ts"
+      },
+      "id": "ts-entry:@acme/app",
+      "kind": "ts-entry",
+      "name": "@acme/app",
+      "path": "packages/app/src/index.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "./dist/index.d.ts"
+      },
+      "id": "ts-entry:@acme/lib",
+      "kind": "ts-entry",
+      "name": "@acme/lib",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "./dist/math.js"
+      },
+      "id": "ts-entry:@acme/lib/math",
+      "kind": "ts-entry",
+      "name": "@acme/lib/math",
+      "path": "packages/lib/src/math.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "./dist/src/index.d.ts"
+      },
+      "id": "ts-entry:acme-root",
+      "kind": "ts-entry",
+      "name": "acme-root",
+      "path": "src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function startApp(port: number): Promise<void>"
+      },
+      "id": "ts-export:@acme/app#startApp",
+      "kind": "ts-export",
+      "name": "@acme/app#startApp",
+      "path": "packages/app/src/main.ts"
+    },
+    {
+      "attributes": {
+        "kind": "class",
+        "signature": "class Counter { count; constructor(readonly label: string) increment(by = 1): number }"
+      },
+      "id": "ts-export:@acme/lib#Counter",
+      "kind": "ts-export",
+      "name": "@acme/lib#Counter",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "enum",
+        "signature": "enum Level { Low, High, }"
+      },
+      "id": "ts-export:@acme/lib#Level",
+      "kind": "ts-export",
+      "name": "@acme/lib#Level",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Mode = 'fast' | 'safe'"
+      },
+      "id": "ts-export:@acme/lib#Mode",
+      "kind": "ts-export",
+      "name": "@acme/lib#Mode",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "interface Options { verbose?: boolean; } ; interface Options { retries: number; }"
+      },
+      "id": "ts-export:@acme/lib#Options",
+      "kind": "ts-export",
+      "name": "@acme/lib#Options",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "re-export",
+        "signature": "Readable from 'node:stream'"
+      },
+      "id": "ts-export:@acme/lib#Readable",
+      "kind": "ts-export",
+      "name": "@acme/lib#Readable"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const VERSION"
+      },
+      "id": "ts-export:@acme/lib#VERSION",
+      "kind": "ts-export",
+      "name": "@acme/lib#VERSION",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function add(a: number, b: number): number ; function add(a: string, b: string): string"
+      },
+      "id": "ts-export:@acme/lib#add",
+      "kind": "ts-export",
+      "name": "@acme/lib#add",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "const double = (n: number): number =>"
+      },
+      "id": "ts-export:@acme/lib#double",
+      "kind": "ts-export",
+      "name": "@acme/lib#double",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const fromStar"
+      },
+      "id": "ts-export:@acme/lib#fromStar",
+      "kind": "ts-export",
+      "name": "@acme/lib#fromStar",
+      "path": "packages/lib/src/reexport.ts"
+    },
+    {
+      "attributes": {
+        "kind": "namespace",
+        "signature": "{ PI, sum }"
+      },
+      "id": "ts-export:@acme/lib#math",
+      "kind": "ts-export",
+      "name": "@acme/lib#math",
+      "path": "packages/lib/src/math.ts"
+    },
+    {
+      "attributes": {
+        "kind": "re-export",
+        "signature": "readFile from 'node:fs'"
+      },
+      "id": "ts-export:@acme/lib#read",
+      "kind": "ts-export",
+      "name": "@acme/lib#read"
+    },
+    {
+      "attributes": {
+        "kind": "namespace",
+        "signature": "{ Circle, Square }"
+      },
+      "id": "ts-export:@acme/lib#shapes",
+      "kind": "ts-export",
+      "name": "@acme/lib#shapes",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const typed: Options"
+      },
+      "id": "ts-export:@acme/lib#typed",
+      "kind": "ts-export",
+      "name": "@acme/lib#typed",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const PI"
+      },
+      "id": "ts-export:@acme/lib/math#PI",
+      "kind": "ts-export",
+      "name": "@acme/lib/math#PI",
+      "path": "packages/lib/src/math.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function sum(values: number[]): number"
+      },
+      "id": "ts-export:@acme/lib/math#sum",
+      "kind": "ts-export",
+      "name": "@acme/lib/math#sum",
+      "path": "packages/lib/src/math.ts"
+    },
+    {
+      "attributes": {
+        "kind": "class",
+        "signature": "class Counter { count; constructor(readonly label: string) increment(by = 1): number }"
+      },
+      "id": "ts-export:acme-root#Counter",
+      "kind": "ts-export",
+      "name": "acme-root#Counter",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "enum",
+        "signature": "enum Level { Low, High, }"
+      },
+      "id": "ts-export:acme-root#Level",
+      "kind": "ts-export",
+      "name": "acme-root#Level",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Mode = 'fast' | 'safe'"
+      },
+      "id": "ts-export:acme-root#Mode",
+      "kind": "ts-export",
+      "name": "acme-root#Mode",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "interface Options { verbose?: boolean; } ; interface Options { retries: number; }"
+      },
+      "id": "ts-export:acme-root#Options",
+      "kind": "ts-export",
+      "name": "acme-root#Options",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "re-export",
+        "signature": "Readable from 'node:stream'"
+      },
+      "id": "ts-export:acme-root#Readable",
+      "kind": "ts-export",
+      "name": "acme-root#Readable"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const VERSION"
+      },
+      "id": "ts-export:acme-root#VERSION",
+      "kind": "ts-export",
+      "name": "acme-root#VERSION",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function add(a: number, b: number): number ; function add(a: string, b: string): string"
+      },
+      "id": "ts-export:acme-root#add",
+      "kind": "ts-export",
+      "name": "acme-root#add",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function startApp(port: number): Promise<void>"
+      },
+      "id": "ts-export:acme-root#default",
+      "kind": "ts-export",
+      "name": "acme-root#default",
+      "path": "packages/app/src/main.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "const double = (n: number): number =>"
+      },
+      "id": "ts-export:acme-root#double",
+      "kind": "ts-export",
+      "name": "acme-root#double",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const fromStar"
+      },
+      "id": "ts-export:acme-root#fromStar",
+      "kind": "ts-export",
+      "name": "acme-root#fromStar",
+      "path": "packages/lib/src/reexport.ts"
+    },
+    {
+      "attributes": {
+        "kind": "namespace",
+        "signature": "{ PI, sum }"
+      },
+      "id": "ts-export:acme-root#math",
+      "kind": "ts-export",
+      "name": "acme-root#math",
+      "path": "packages/lib/src/math.ts"
+    },
+    {
+      "attributes": {
+        "kind": "re-export",
+        "signature": "readFile from 'node:fs'"
+      },
+      "id": "ts-export:acme-root#read",
+      "kind": "ts-export",
+      "name": "acme-root#read"
+    },
+    {
+      "attributes": {
+        "kind": "namespace",
+        "signature": "{ Circle, Square }"
+      },
+      "id": "ts-export:acme-root#shapes",
+      "kind": "ts-export",
+      "name": "acme-root#shapes",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const typed: Options"
+      },
+      "id": "ts-export:acme-root#typed",
+      "kind": "ts-export",
+      "name": "acme-root#typed",
+      "path": "packages/lib/src/index.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/app",
+      "id": "exports(ts-entry:@acme/app -> ts-export:@acme/app#startApp)",
+      "kind": "exports",
+      "to": "ts-export:@acme/app#startApp"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Counter)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Counter"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Level)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Level"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Mode)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Mode"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Options)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Options"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Readable)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Readable"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#VERSION)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#VERSION"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#add)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#add"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#double)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#double"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#fromStar)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#fromStar"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#math)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#math"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#read)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#read"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#shapes)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#shapes"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#typed)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#typed"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib/math",
+      "id": "exports(ts-entry:@acme/lib/math -> ts-export:@acme/lib/math#PI)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib/math#PI"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib/math",
+      "id": "exports(ts-entry:@acme/lib/math -> ts-export:@acme/lib/math#sum)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib/math#sum"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Counter)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Counter"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Level)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Level"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Mode)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Mode"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Options)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Options"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Readable)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Readable"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#VERSION)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#VERSION"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#add)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#add"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#default)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#default"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#double)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#double"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#fromStar)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#fromStar"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#math)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#math"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#read)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#read"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#shapes)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#shapes"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#typed)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#typed"
+    }
+  ],
+  "schemaVersion": 1
+}
