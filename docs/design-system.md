@@ -365,6 +365,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 | 글자 크기 | 17~24px                                                                                    | title                                                       |
 | 글자 크기 | 26~36px                                                                                    | headline                                                    |
 | 글자 크기 | 40px 이상                                                                                  | display                                                     |
+| 글자 크기 | `clamp()` 양 끝                                                                            | 양 끝 각각 위 구간 토큰, vw 그대로, 자간은 큰 쪽            |
 | 굵기      | 450 이하                                                                                   | `--gestalt-weight-regular`                                  |
 | 굵기      | 500~600                                                                                    | semibold                                                    |
 | 굵기      | 610~700                                                                                    | bold                                                        |
