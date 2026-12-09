@@ -17,7 +17,7 @@ import {
   summarizeStructureChanges,
   type CheckRulesResult,
 } from './summarize.js';
-import type { StructureChangeSummary } from '#core/core/structure-summary.js';
+import { shortStructureRef, type StructureChangeSummary } from '#core/core/structure-summary.js';
 import { DEFAULT_RULES_PATH } from './rules-file.js';
 import { formatViolation } from './structure-rules.js';
 import {
@@ -143,8 +143,8 @@ export function structureRules(
 export function formatRulesCheck(result: CheckRulesResult): string {
   if (!result.source) return `규칙 파일이 없다 (${DEFAULT_RULES_PATH})`;
   const scope = result.base
-    ? `${result.base} → ${result.point}에서 새로 생긴`
-    : `${result.point}의`;
+    ? `${shortStructureRef(result.base)} → ${shortStructureRef(result.point)}에서 새로 생긴`
+    : `${shortStructureRef(result.point)}의`;
   const head = `${result.source}: 의존 금지 규칙 ${result.ruleCount}개, ${scope} 위반 ${result.violations.length}개`;
   const lines = [head, ...result.violations.map((v) => `- ${formatViolation(v)}`)];
   for (const e of result.errors) lines.push(`오류 ${e.id}: ${e.message}`);

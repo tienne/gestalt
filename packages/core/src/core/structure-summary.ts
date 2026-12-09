@@ -143,13 +143,13 @@ export function structureSummarySections(
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const SHORT_SHA_LENGTH = 10;
 
-/** 리뷰와 로컬 PR은 40자 SHA를 넘긴다. 제목 줄에서는 git log처럼 앞부분만 보인다 */
-function shortRef(ref: string): string {
+/** 40자 SHA는 git log처럼 앞부분만 보인다. 브랜치 이름이나 worktree는 그대로 둔다 */
+export function shortStructureRef(ref: string): string {
   return FULL_SHA.test(ref) ? ref.slice(0, SHORT_SHA_LENGTH) : ref;
 }
 
 export function structureSummaryTitleLine(summary: StructureChangeSummary): string {
-  const range = `(${shortRef(summary.base)} → ${shortRef(summary.head)})`;
+  const range = `(${shortStructureRef(summary.base)} → ${shortStructureRef(summary.head)})`;
   return summary.status === 'unchanged'
     ? `변경 없음 ${range}`
     : `${structureSummaryHeadline(summary)} ${range}`;
