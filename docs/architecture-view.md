@@ -220,7 +220,7 @@ parent 노드가 근거가 없어 그려지지 않으면 자식은 parent가 없
 - 병합 키가 아니다. `displayName`을 바꾸거나 새로 달아도 노드 id는 유지된다. [재실행과 노드 id](#재실행과-노드-id)를 본다.
 - 렌더 옵션 `reader`에 explain audience를 주면 큰 이름과 작은 이름의 순서가 바뀐다. `peer`와 `junior`는 `label`을 크게, 나머지는 `displayName`을 크게 쓴다. 옵션이 없으면 지금 출력 그대로다. 지금은 레벨 지도 카드에만 걸리고 질문별 그림의 카드는 그대로다.
 - `node-label.ts`의 `nodeLabel()`은 두 이름을 늘 다 채워 낸다. `displayName`이 비면 `label`로, `label`이 비면 `displayName`으로, 둘 다 비면 id로 메운다. IR에 원래 빈 쪽이 있던 노드는 `nodeLabelWarnings()`가 `NODE_LABEL_MISSING` 한 건으로 묶는다. validate 경고 목록에는 아직 안 들어가 있다.
-- 노드 설명과 요약에서 뽑는 용어 칩(`termChipsForNodes`)의 뜻풀이는 `packages/engine/src/explain/terms.ts`가 풀어 준 문장으로 판정한 그 문장이다. 사전을 따로 두지 않아서 풀어 준 문장이 없는 용어는 칩이 안 된다.
+- 노드 설명과 요약에서 뽑는 용어 칩(`termChipsForNodes`)의 뜻풀이는 `packages/engine/src/explain/terms.ts`가 용어를 바로 풀어 줬다고 판정한 문장을 그대로 쓴다. 사전을 따로 두지 않아서 풀어 준 문장이 없는 용어는 칩이 안 된다.
 - 카드 제목이 경로나 파일 이름 꼴이면 validate가 `NODE_TITLE_PATHLIKE`, 설명 글은 대부분 한글인데 `displayName`에 한글이 없으면 `DISPLAY_NAME_LANGUAGE` 경고를 낸다. 둘 다 render는 막지 않는다 ([검증 규칙](#검증-규칙)).
 
 ### MCP 도구
