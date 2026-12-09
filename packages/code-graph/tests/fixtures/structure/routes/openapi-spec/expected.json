@@ -1,0 +1,201 @@
+{
+  "extractor": "openapi-spec",
+  "items": [
+    {
+      "attributes": {
+        "type": "query limit?: integer(maximum: 100) = 20"
+      },
+      "id": "api-parameter:Limit",
+      "kind": "api-parameter",
+      "name": "Limit",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "type": "Error"
+      },
+      "id": "api-response:Error",
+      "kind": "api-response",
+      "name": "Error",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "properties": [
+          "code?: integer",
+          "details?: map<string, string>"
+        ],
+        "type": "object"
+      },
+      "id": "api-schema:Error",
+      "kind": "api-schema",
+      "name": "Error",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "type": "enum(string)",
+        "values": [
+          "cat",
+          "dog"
+        ]
+      },
+      "id": "api-schema:Kind",
+      "kind": "api-schema",
+      "name": "Kind",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "properties": [
+          "name: string(maxLength: 50)",
+          "tag?: string | null"
+        ],
+        "type": "object"
+      },
+      "id": "api-schema:NewPet",
+      "kind": "api-schema",
+      "name": "NewPet",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "extends": [
+          "NewPet"
+        ],
+        "properties": [
+          "readonly id: integer",
+          "kind?: Kind"
+        ],
+        "type": "object"
+      },
+      "id": "api-schema:Pet",
+      "kind": "api-schema",
+      "name": "Pet",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "handler": "listPets(Limit) → 200: Pet[]",
+        "name": "listPets",
+        "security": [
+          "bearer"
+        ],
+        "x-internal": true
+      },
+      "id": "route:GET /pets",
+      "kind": "route",
+      "name": "GET /pets",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "deprecated": true,
+        "handler": "getPet(path petId: string) → 200: Pet",
+        "name": "getPet",
+        "security": []
+      },
+      "id": "route:GET /pets/{petId}",
+      "kind": "route",
+      "name": "GET /pets/{petId}",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "handler": "createPet(body: NewPet) → 201: Pet, default: Error",
+        "name": "createPet",
+        "security": [
+          "bearer"
+        ]
+      },
+      "id": "route:POST /pets",
+      "kind": "route",
+      "name": "POST /pets",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "scheme": "http bearer JWT"
+      },
+      "id": "security-scheme:bearer",
+      "kind": "security-scheme",
+      "name": "bearer",
+      "path": "api/openapi.yaml"
+    },
+    {
+      "attributes": {
+        "scheme": "oauth2 clientCredentials(pets:read)"
+      },
+      "id": "security-scheme:oauth",
+      "kind": "security-scheme",
+      "name": "oauth",
+      "path": "api/openapi.yaml"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "api-response:Error",
+      "id": "uses(api-response:Error -> api-schema:Error)",
+      "kind": "uses",
+      "to": "api-schema:Error"
+    },
+    {
+      "attributes": {},
+      "from": "api-schema:Pet",
+      "id": "uses(api-schema:Pet -> api-schema:Kind)",
+      "kind": "uses",
+      "to": "api-schema:Kind"
+    },
+    {
+      "attributes": {},
+      "from": "api-schema:Pet",
+      "id": "uses(api-schema:Pet -> api-schema:NewPet)",
+      "kind": "uses",
+      "to": "api-schema:NewPet"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /pets",
+      "id": "uses(route:GET /pets -> api-parameter:Limit)",
+      "kind": "uses",
+      "to": "api-parameter:Limit"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /pets",
+      "id": "uses(route:GET /pets -> api-schema:Pet)",
+      "kind": "uses",
+      "to": "api-schema:Pet"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /pets/{petId}",
+      "id": "uses(route:GET /pets/{petId} -> api-schema:Pet)",
+      "kind": "uses",
+      "to": "api-schema:Pet"
+    },
+    {
+      "attributes": {},
+      "from": "route:POST /pets",
+      "id": "uses(route:POST /pets -> api-response:Error)",
+      "kind": "uses",
+      "to": "api-response:Error"
+    },
+    {
+      "attributes": {},
+      "from": "route:POST /pets",
+      "id": "uses(route:POST /pets -> api-schema:NewPet)",
+      "kind": "uses",
+      "to": "api-schema:NewPet"
+    },
+    {
+      "attributes": {},
+      "from": "route:POST /pets",
+      "id": "uses(route:POST /pets -> api-schema:Pet)",
+      "kind": "uses",
+      "to": "api-schema:Pet"
+    }
+  ],
+  "schemaVersion": 1
+}

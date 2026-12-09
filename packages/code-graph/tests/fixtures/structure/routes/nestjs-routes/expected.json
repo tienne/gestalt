@@ -1,0 +1,126 @@
+{
+  "extractor": "nestjs-routes",
+  "items": [
+    {
+      "attributes": {
+        "path": "/api/auth"
+      },
+      "id": "controller:AuthController",
+      "kind": "controller",
+      "name": "AuthController",
+      "path": "src/auth/auth.controller.ts"
+    },
+    {
+      "attributes": {
+        "guards": [
+          "RolesGuard"
+        ],
+        "path": "/api/cats"
+      },
+      "id": "controller:CatsController",
+      "kind": "controller",
+      "name": "CatsController",
+      "path": "src/cats/cats.controller.ts"
+    },
+    {
+      "attributes": {
+        "handler": "CatsController.remove(param id: string)"
+      },
+      "id": "route:DELETE /api/cats/:id",
+      "kind": "route",
+      "name": "DELETE /api/cats/:id",
+      "path": "src/cats/cats.controller.ts"
+    },
+    {
+      "attributes": {
+        "handler": "CatsController.findAll(query limit: number)"
+      },
+      "id": "route:GET /api/cats",
+      "kind": "route",
+      "name": "GET /api/cats",
+      "path": "src/cats/cats.controller.ts"
+    },
+    {
+      "attributes": {
+        "handler": "CatsController.findOne(param id: string)"
+      },
+      "id": "route:GET /api/cats/:id",
+      "kind": "route",
+      "name": "GET /api/cats/:id",
+      "path": "src/cats/cats.controller.ts"
+    },
+    {
+      "attributes": {
+        "handler": "CatsController.findOne(param id: string)"
+      },
+      "id": "route:GET /api/cats/by-id/:id",
+      "kind": "route",
+      "name": "GET /api/cats/by-id/:id",
+      "path": "src/cats/cats.controller.ts"
+    },
+    {
+      "attributes": {
+        "handler": "AuthController.login(body: LoginDto)"
+      },
+      "id": "route:POST /api/auth/login",
+      "kind": "route",
+      "name": "POST /api/auth/login",
+      "path": "src/auth/auth.controller.ts"
+    },
+    {
+      "attributes": {
+        "handler": "CatsController.create(body: CreateCatDto)",
+        "httpCode": "204"
+      },
+      "id": "route:POST /api/cats",
+      "kind": "route",
+      "name": "POST /api/cats",
+      "path": "src/cats/cats.controller.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "route:DELETE /api/cats/:id",
+      "id": "uses(route:DELETE /api/cats/:id -> controller:CatsController)",
+      "kind": "uses",
+      "to": "controller:CatsController"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /api/cats",
+      "id": "uses(route:GET /api/cats -> controller:CatsController)",
+      "kind": "uses",
+      "to": "controller:CatsController"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /api/cats/:id",
+      "id": "uses(route:GET /api/cats/:id -> controller:CatsController)",
+      "kind": "uses",
+      "to": "controller:CatsController"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /api/cats/by-id/:id",
+      "id": "uses(route:GET /api/cats/by-id/:id -> controller:CatsController)",
+      "kind": "uses",
+      "to": "controller:CatsController"
+    },
+    {
+      "attributes": {},
+      "from": "route:POST /api/auth/login",
+      "id": "uses(route:POST /api/auth/login -> controller:AuthController)",
+      "kind": "uses",
+      "to": "controller:AuthController"
+    },
+    {
+      "attributes": {},
+      "from": "route:POST /api/cats",
+      "id": "uses(route:POST /api/cats -> controller:CatsController)",
+      "kind": "uses",
+      "to": "controller:CatsController"
+    }
+  ],
+  "schemaVersion": 1
+}

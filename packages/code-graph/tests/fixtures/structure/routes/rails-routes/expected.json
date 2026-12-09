@@ -1,0 +1,240 @@
+{
+  "extractor": "rails-routes",
+  "items": [
+    {
+      "attributes": {
+        "condition": "if Rails.env.development?",
+        "handler": "mount LetterOpenerWeb::Engine",
+        "name": "letter_opener_web_engine"
+      },
+      "id": "mount:/letter_opener",
+      "kind": "mount",
+      "name": "/letter_opener",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "home#index",
+        "name": "root"
+      },
+      "id": "route:GET /",
+      "kind": "route",
+      "name": "GET /",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "pages#about",
+        "name": "about"
+      },
+      "id": "route:GET /about",
+      "kind": "route",
+      "name": "GET /about",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "admin/users#index",
+        "name": "admin_users"
+      },
+      "id": "route:GET /admin/users",
+      "kind": "route",
+      "name": "GET /admin/users",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "admin/users#show",
+        "name": "admin_user"
+      },
+      "id": "route:GET /admin/users/:id",
+      "kind": "route",
+      "name": "GET /admin/users/:id",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "api/sheep#index",
+        "name": "api_sheep_index"
+      },
+      "id": "route:GET /api/sheep",
+      "kind": "route",
+      "name": "GET /api/sheep",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "invoices#index",
+        "name": "invoices"
+      },
+      "id": "route:GET /invoices",
+      "kind": "route",
+      "name": "GET /invoices",
+      "path": "config/routes/billing.rb"
+    },
+    {
+      "attributes": {
+        "handler": "invoices#show",
+        "name": "invoice"
+      },
+      "id": "route:GET /invoices/:id",
+      "kind": "route",
+      "name": "GET /invoices/:id",
+      "path": "config/routes/billing.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#index",
+        "name": "photos"
+      },
+      "id": "route:GET /photos",
+      "kind": "route",
+      "name": "GET /photos",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#show",
+        "name": "photo"
+      },
+      "id": "route:GET /photos/:id",
+      "kind": "route",
+      "name": "GET /photos/:id",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#edit",
+        "name": "edit_photo"
+      },
+      "id": "route:GET /photos/:id/edit",
+      "kind": "route",
+      "name": "GET /photos/:id/edit",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#preview",
+        "name": "preview_photo"
+      },
+      "id": "route:GET /photos/:id/preview",
+      "kind": "route",
+      "name": "GET /photos/:id/preview",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "comments#index",
+        "name": "photo_comments"
+      },
+      "id": "route:GET /photos/:photo_id/comments",
+      "kind": "route",
+      "name": "GET /photos/:photo_id/comments",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#new",
+        "name": "new_photo"
+      },
+      "id": "route:GET /photos/new",
+      "kind": "route",
+      "name": "GET /photos/new",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#search",
+        "name": "search_photos"
+      },
+      "id": "route:GET /photos/search",
+      "kind": "route",
+      "name": "GET /photos/search",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "profiles#show",
+        "name": "profile"
+      },
+      "id": "route:GET /profile",
+      "kind": "route",
+      "name": "GET /profile",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#update"
+      },
+      "id": "route:PATCH /photos/:id",
+      "kind": "route",
+      "name": "PATCH /photos/:id",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "profiles#update"
+      },
+      "id": "route:PATCH /profile",
+      "kind": "route",
+      "name": "PATCH /profile",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "payments#create"
+      },
+      "id": "route:POST /invoices/:invoice_id/payments",
+      "kind": "route",
+      "name": "POST /invoices/:invoice_id/payments",
+      "path": "config/routes/billing.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#create"
+      },
+      "id": "route:POST /photos",
+      "kind": "route",
+      "name": "POST /photos",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "comments#create"
+      },
+      "id": "route:POST /photos/:photo_id/comments",
+      "kind": "route",
+      "name": "POST /photos/:photo_id/comments",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "photos#update"
+      },
+      "id": "route:PUT /photos/:id",
+      "kind": "route",
+      "name": "PUT /photos/:id",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "handler": "profiles#update"
+      },
+      "id": "route:PUT /profile",
+      "kind": "route",
+      "name": "PUT /profile",
+      "path": "config/routes.rb"
+    },
+    {
+      "attributes": {
+        "reason": "라우팅 DSL 밖의 호출이라 펼치지 않았습니다"
+      },
+      "id": "unresolved:config/routes.rb#direct :homepage",
+      "kind": "unresolved",
+      "name": "direct :homepage",
+      "path": "config/routes.rb"
+    }
+  ],
+  "relations": [],
+  "schemaVersion": 1
+}
