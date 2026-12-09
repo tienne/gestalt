@@ -16,6 +16,8 @@ import { optionString, optionStrings, readRequired, requireToolchain, runTool } 
 import {
   bracketBody,
   labeledArgs,
+  rubyList,
+  rubyValue,
   splitTopLevel,
   stringValue,
   stripCComments,
@@ -753,20 +755,6 @@ const prismaSchema = dbSchemaKind({
 });
 
 // ── Rails ──
-
-const rubyValue = (v: string | undefined): string | undefined => {
-  if (v === undefined) return undefined;
-  const t = v.trim();
-  return stringValue(t) ?? (t.startsWith(':') ? t.slice(1) : t);
-};
-
-const rubyList = (v: string | undefined): string[] => {
-  const t = v?.trim();
-  if (!t) return [];
-  return t.startsWith('[')
-    ? splitTopLevel(bracketBody(t, 0)).map((x) => rubyValue(x)!)
-    : [rubyValue(t)!];
-};
 
 function railsCall(line: string): { name: string; args: Map<string, string> } | undefined {
   const m = /^([\w.]+)(?:[ (]\s*(.*?)\)?)?(?:\s+do\s*(?:\|\w+\|)?)?$/.exec(line.trim());

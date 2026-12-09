@@ -171,6 +171,26 @@ export function callBodies(text: string, name: string): string[] {
   return out;
 }
 
+// ── Ruby, Elixir 값 ──
+
+/** 따옴표 문자열은 내용, `:sym`은 이름, 나머지는 글자 그대로 */
+export function rubyValue(v: string | undefined): string | undefined {
+  if (v === undefined) return undefined;
+  const t = v.trim();
+  return stringValue(t) ?? (t.startsWith(':') ? t.slice(1) : t);
+}
+
+/** `[...]`, `%w[...]`, `%i(...)` 목록이나 값 하나 */
+export function rubyList(v: string | undefined): string[] {
+  const t = v?.trim();
+  if (!t) return [];
+  const words = /^%[wiWI][[({]/.exec(t);
+  if (words) return bracketBody(t, 2).split(/\s+/).filter(Boolean);
+  return t.startsWith('[')
+    ? splitTopLevel(bracketBody(t, 0)).map((x) => rubyValue(x)!)
+    : [rubyValue(t)!];
+}
+
 // ── TOML ──
 
 export type TomlValue = string | number | boolean | TomlValue[] | { [key: string]: TomlValue };
