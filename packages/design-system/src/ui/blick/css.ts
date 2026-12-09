@@ -105,7 +105,7 @@ const DETAIL_CSS =
   `.blick-panel dl{margin:0;display:grid;gap:var(--gestalt-space-1)}` +
   `.blick-panel dt{font-size:var(--gestalt-type-caption-size);color:${v('text-muted')}}` +
   `.blick-panel dd{margin:0 0 var(--gestalt-space-2);overflow-wrap:anywhere}` +
-  `.blick-panel [data-score]{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-title-size);font-variant-numeric:tabular-nums}` +
+  `.blick-panel [data-score]{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-title-size);letter-spacing:var(--gestalt-type-title-tracking);font-variant-numeric:tabular-nums}` +
   `.blick-panel .blick-muted[data-score]{font-size:var(--gestalt-type-caption-size)}` +
   `.blick-canvas{position:relative;overflow:hidden;min-height:${CARD_MIN}px;max-height:${PANE_MAX};border-radius:var(--gestalt-radius-panel);box-shadow:var(--gestalt-ring);background:${v('background')};touch-action:pan-y;cursor:grab}` +
   `.blick-canvas:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}` +
