@@ -29,6 +29,41 @@ export function isTsSource(path: string): boolean {
   return /\.(?:[cm]?tsx?|d\.[cm]?ts)$/.test(path);
 }
 
+export interface TsconfigPaths {
+  /** paths를 읽은 tsconfig. 없으면 undefined */
+  configPath?: string;
+  /** paths 대상의 기준 디렉토리(baseUrl). 레포 루트 기준 */
+  baseDir: string;
+  aliases: Map<string, string[]>;
+}
+
+export const ROOT_TSCONFIGS = ['tsconfig.base.json', 'tsconfig.json'];
+
+/** 루트 tsconfig에서 compilerOptions.paths를 읽는다. 주석과 끝 쉼표도 받는다 */
+export function readTsconfigPaths(source: RepoSource): TsconfigPaths {
+  for (const configPath of ROOT_TSCONFIGS) {
+    const text = source.readFile(configPath);
+    if (text === undefined) continue;
+    const parsed = ts.parseConfigFileTextToJson(configPath, text).config as unknown;
+    const options =
+      isRecord(parsed) && isRecord(parsed['compilerOptions']) ? parsed['compilerOptions'] : {};
+    const paths = isRecord(options['paths']) ? options['paths'] : undefined;
+    if (!paths) continue;
+    const baseUrl = typeof options['baseUrl'] === 'string' ? options['baseUrl'] : '.';
+    const aliases = new Map<string, string[]>();
+    for (const [alias, targets] of Object.entries(paths)) {
+      if (Array.isArray(targets)) {
+        aliases.set(
+          alias,
+          targets.filter((t): t is string => typeof t === 'string'),
+        );
+      }
+    }
+    return { configPath, baseDir: joinRel('.', baseUrl) ?? '.', aliases };
+  }
+  return { baseDir: '.', aliases: new Map() };
+}
+
 /**
  * 한 시점의 TS 파일을 읽고 모듈 경로를 푸는 도우미. 추출 한 번 안에서만 쓴다.
  * Program을 만들지 않고 파일마다 구문 트리만 만든다. 타입 검사가 필요 없고 커밋 시점에서도
@@ -39,11 +74,14 @@ export class TsWorkspace {
   private readonly parsed = new Map<string, ts.SourceFile | undefined>();
   readonly packages: WorkspacePackage[];
   private readonly byName: Map<string, WorkspacePackage>;
+  /** 루트 tsconfig의 paths. Nx처럼 package.json 없이 별칭으로만 묶인 라이브러리를 푼다 */
+  readonly paths: TsconfigPaths;
 
   constructor(readonly source: RepoSource) {
     this.files = new Set(source.listFiles());
     this.packages = findWorkspacePackages(source);
     this.byName = new Map(this.packages.map((p) => [p.name, p]));
+    this.paths = readTsconfigPaths(source);
   }
 
   exists(path: string): boolean {
@@ -143,13 +181,38 @@ export class TsWorkspace {
   private resolveBare(spec: string): string | undefined {
     const [name, sub] = splitPackageSpecifier(spec);
     const pkg = this.byName.get(name);
-    if (!pkg) return undefined;
+    if (!pkg) return this.resolvePathAlias(spec);
     if (sub) {
       const rel = joinRel(pkg.dir, sub);
       return rel ? this.resolveFile(rel) : undefined;
     }
     const target = packageEntryTargets(pkg.manifest)['.'];
     return target ? this.resolveEntryTarget(pkg.dir, target) : undefined;
+  }
+
+  /** tsconfig paths 별칭. 정확히 맞는 별칭을 먼저 보고 `*` 별칭은 가장 긴 접두어를 쓴다 */
+  resolvePathAlias(spec: string): string | undefined {
+    const exact = this.paths.aliases.get(spec);
+    const candidates: string[] = exact ? [...exact] : [];
+    if (!exact) {
+      let best = -1;
+      for (const [alias, targets] of this.paths.aliases) {
+        const star = alias.indexOf('*');
+        if (star === -1) continue;
+        const prefix = alias.slice(0, star);
+        const suffix = alias.slice(star + 1);
+        if (!spec.startsWith(prefix) || !spec.endsWith(suffix) || prefix.length <= best) continue;
+        best = prefix.length;
+        const middle = spec.slice(prefix.length, spec.length - suffix.length);
+        candidates.splice(0, candidates.length, ...targets.map((t) => t.replace('*', middle)));
+      }
+    }
+    for (const target of candidates) {
+      const rel = joinRel(this.paths.baseDir, target);
+      const hit = rel && this.resolveFile(rel);
+      if (hit) return hit;
+    }
+    return undefined;
   }
 
   /** import 지정자를 레포 안 파일로 푼다. 레포 밖 모듈이면 undefined */

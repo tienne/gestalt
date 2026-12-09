@@ -98,3 +98,49 @@ describe('ts-public-api 추출기', () => {
     expect(report!.ok).toBe(true);
   });
 });
+
+describe('ts-public-api의 Nx 라이브러리 진입점', () => {
+  it('package.json 없는 라이브러리를 tsconfig paths와 project.json으로 찾는다', async () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'acme', private: true }),
+      'tsconfig.base.json': `{
+        // Nx가 만드는 꼴. 주석과 끝 쉼표를 받는다
+        "compilerOptions": {
+          "baseUrl": ".",
+          "paths": {
+            "@acme/util": ["libs/util/src/index.ts"],
+            "@acme/ui": ["libs/ui/src/index.ts"],
+            "@acme/*": ["libs/*/src/index.ts"],
+          },
+        },
+      }`,
+      'libs/util/project.json': JSON.stringify({
+        name: 'util',
+        projectType: 'library',
+        sourceRoot: 'libs/util/src',
+      }),
+      'libs/util/src/index.ts': "export * from './lib/format';\n",
+      'libs/util/src/lib/format.ts':
+        'export function format(v: number): string {\n  return String(v);\n}\n',
+      'libs/ui/src/index.ts':
+        "export { format as fmt } from '@acme/util';\nexport const Button = 'button';\n",
+      'libs/data/project.json': JSON.stringify({ name: 'data', projectType: 'library' }),
+      'libs/data/src/index.ts': 'export type Row = { id: string };\n',
+      'apps/web/project.json': JSON.stringify({ name: 'web', projectType: 'application' }),
+      'apps/web/src/index.ts': 'export const app = 1;\n',
+    });
+    const { documents, report } = await extractAt(root, { extractors: [tsPublicApiExtractor] });
+    expect(report.errors).toEqual([]);
+    const doc = documents[0]!;
+    const entries = doc.items.filter((i) => i.kind === 'ts-entry');
+    expect(entries.map((e) => [e.name, e.attributes['via']])).toEqual([
+      ['@acme/ui', 'tsconfig-paths'],
+      ['@acme/util', 'tsconfig-paths'],
+      ['data', 'project.json'],
+    ]);
+    const exports = doc.items.filter((i) => i.kind === 'ts-export').map((i) => i.name);
+    expect(exports).toEqual(['@acme/ui#Button', '@acme/ui#fmt', '@acme/util#format', 'data#Row']);
+    const fmt = doc.items.find((i) => i.name === '@acme/ui#fmt');
+    expect(fmt?.path).toBe('libs/util/src/lib/format.ts');
+  });
+});
