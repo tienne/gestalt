@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatStructureSummaryMarkdown,
+  structureSummaryTitleLine,
   structureSummaryHeadline,
 } from '#core/core/structure-summary.js';
 import { buildStructureChangeSummary } from '#code-graph/structure/change-summary.js';
@@ -175,6 +176,50 @@ describe('buildStructureChangeSummary', () => {
       '건너뛴 추출기: go-api(untrusted), prisma(toolchain-missing: prisma 없음)',
     );
     expect(md).toContain('오류 routes: 파싱 실패');
+  });
+
+  it('제목 줄은 40자 SHA를 앞 10자로 줄이고 브랜치 이름은 그대로 둔다', () => {
+    const summary = buildStructureChangeSummary({
+      base: '188ff794ed897deeb1cab57c0492c066baf91d24',
+      head: 'feature/x',
+      diffs: [],
+      families: FAMILIES,
+      reports: reports({}, {}),
+    });
+    expect(structureSummaryTitleLine(summary)).toBe('변경 없음 (188ff794ed → feature/x)');
+  });
+
+  it('MCP 도구의 설명이나 입력 칸 목록만 바뀌면 깨짐이 아니라 나머지로 둔다', () => {
+    const tool = (description: string, fields: string[], extra: Record<string, string> = {}) =>
+      doc('mcp-tools', [
+        {
+          id: stableId('mcp-tool', 'ges_x'),
+          kind: 'mcp-tool',
+          name: 'ges_x',
+          attributes: { description, fields, ...extra },
+        },
+      ]);
+    const families = { 'mcp-tools': 'public-api' } as const;
+    const docOnly = buildStructureChangeSummary({
+      base: 'a',
+      head: 'b',
+      diffs: [diffStructure(tool('예전 설명', ['action']), tool('새 설명', ['action', 'reader']))],
+      families,
+      reports: reports({}, {}),
+    });
+    expect(docOnly.publicApi).toEqual([]);
+    expect(docOnly.other.map((e) => e.name)).toEqual(['ges_x']);
+
+    const mixed = buildStructureChangeSummary({
+      base: 'a',
+      head: 'b',
+      diffs: [
+        diffStructure(tool('설명', ['action']), tool('설명 바뀜', ['action'], { mode: 'x' })),
+      ],
+      families,
+      reports: reports({}, {}),
+    });
+    expect(mixed.publicApi.map((e) => e.name)).toEqual(['ges_x']);
   });
 
   it('구조 변경이 없어도 새 규칙 위반이 있으면 바뀐 것으로 본다', () => {

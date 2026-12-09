@@ -50,15 +50,30 @@ export function familiesOf(extractors: readonly Extractor[]): Record<string, Ext
 }
 
 /**
+ * 바뀌어도 쓰던 쪽이 안 깨지는 칸. description은 설명 글이다. fields는 MCP 도구의 입력 칸
+ * 이름 목록인데 칸 하나하나가 따로 항목으로 잡혀서 칸을 지우면 그 항목 삭제가 깨짐으로 뜬다
+ */
+const NON_BREAKING_FIELDS: ReadonlySet<string> = new Set([
+  'attributes.description',
+  'attributes.fields',
+]);
+
+function breaksCallers(change: ChangeView): boolean {
+  if (change.type === 'added') return false;
+  if (change.type !== 'modified' || change.changedFields.length === 0) return true;
+  return change.changedFields.some((f) => !NON_BREAKING_FIELDS.has(f));
+}
+
+/**
  * 변경 하나가 어느 절에 들어가는지 고른다. 공개 API 묶음에서 있던 걸 지우거나 바꾸면
- * 쓰던 쪽이 깨질 수 있어 공개 API 깨짐으로 본다. 새로 생긴 건 안 깨지므로 나머지다.
+ * 쓰던 쪽이 깨질 수 있어 공개 API 깨짐으로 본다. 새로 생긴 것과 설명만 바뀐 건 안 깨지므로 나머지다.
  * 의존 묶음은 관계(누가 누구에 기대는지)가 바뀔 때만 의존 방향 변화로 본다
  */
 function categorize(
   change: ChangeView,
   family: ExtractorFamily | undefined,
 ): StructureSummaryCategory {
-  if (family === 'public-api' && change.type !== 'added') return 'public-api';
+  if (family === 'public-api' && breaksCallers(change)) return 'public-api';
   if (family !== undefined && DEPENDENCY_FAMILIES.has(family) && change.target === 'relation') {
     return 'dependency';
   }
