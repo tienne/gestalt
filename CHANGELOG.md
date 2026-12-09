@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.184.0] - 2026-12-09
+
+### Changed
+
+- **온보딩 투어 화면을 종이 톤 레이아웃으로 바꿨어요(#274).** Bento(MIT)의 화면을 참고해 색과 배치만 가져왔고 코드는 옮기지 않았어요.
+  - design-system에 종이 톤 변형 `warmPaperThemeCss()`와 세리프 제목 토큰을 더했어요. 기본 카탈로그에 넣으면 digest와 읽기 렌즈의 테마 선택기까지 바뀌어서 따로 두고 투어만 켜요.
+  - 위쪽 nav 대신 왼쪽 사이드바로 섹션을 옮겨 다녀요. 개요는 숫자 카드와 역할별 코드 줄 수 도넛으로 시작하고 구조 그림은 열마다 카드를 쌓아 보여줘요.
+  - 트리맵 색을 레이어 대신 역할 다섯 개(보이는 화면, 바깥으로 나가는 문, 두뇌, 기억, 무대 뒤)로 나눠요.
+  - 외부 폰트 CDN 없이 시스템 serif만 써요.
+- **투어 화면에 박힌 문구를 해요체로 고쳤어요(#274).** ux-writer 원칙에 맞춰 `hot spot` 탭은 `조심할 곳`, 서랍의 파급 링은 `고치면 닿는 곳`이 됐어요.
+  - 조심할 곳 행 문장은 화면에서 종류와 값으로 새로 만들어요. `hot-spots.ts`의 판정 문장은 MCP 응답과 문서가 같이 써서 그대로 두고 화면에서는 접힘 칸에 넣었어요.
+
+### Added
+
+- **AI가 쓴 투어 설명 글에 어투 경고를 붙였어요(#274).** `ges_architecture` `tour` 응답에 `COPY_NOT_HAEYO`(해요체가 아닌 문장)와 `COPY_AI_TELL`(humanize 탐지기에 걸린 문장)이 실려요. 글은 고치지 않고 경고만 돌려줘요. 한글이 없는 글은 검사하지 않아요.
+  - 투어 스킬 문서에 ux-writer 원칙과 투어 글에서 자주 나오는 나쁜 예 표를 더했어요.
+
+### 검증 범위
+
+- 로컬에서 `pnpm gate`(테스트 파일 615개)와 PR CI를 통과했어요. 샘플 투어 설명 글에서 경고가 7건 나왔고 고친 뒤 0건이 됐어요.
+
+### 남긴 것
+
+- 해요체 판정은 문장 끝 `다`, `니다`만 봐요. 반말이나 명사형 종결은 안 걸려요.
+- 용어 칩 목록의 `aria-label="만나게 될 용어"`는 다른 뷰어와 같이 쓰는 모듈이라 그대로 뒀어요.
+
 ## [0.183.0] - 2026-12-09
 
 ### Added
