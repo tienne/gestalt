@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.183.0] - 2026-12-09
+
+### Added
+
+- **실제 화면으로 20초 안팎의 홍보 영상을 만드는 `promo` 스킬을 더했어요(#273).** 사이트 주소나 프로젝트 폴더, PR이나 브랜치, 지라 티켓, 체인지로그를 받아 MP4와 썸네일, 공유 문구를 `.gestalt/promo/<slug>/`에 남겨요.
+  - 기본 렌더러는 `browser`예요. 장면 HTML을 헤드리스 브라우저로 프레임마다 찍고 ffmpeg로 묶어서 프레임워크가 없어도 돌아요. 원하면 HyperFrames나 Remotion을 고를 수 있어요.
+  - 렌더 전에 장면마다 출처 칸이 있는 스토리보드(`promo-plan.md`)를 보여주고 확인을 받아요. 출처가 없는 숫자나 후기, 고객사 이름은 쓰지 않아요.
+  - 의존성 설치나 외부 렌더러 실행, 음원 다운로드 전에 패키지와 고정 버전, 명령을 보이고 물어요. 사이트는 로그인 없는 임시 프로필로 찍고 가져온 마크업에서 스크립트와 실행 속성을 걷어내요. `browser` 렌더러는 장면을 열 때 로컬 파일 말고 모든 요청을 막아요.
+  - 인코딩한 파일을 프레임 수, 원본 PNG와의 PSNR, 오디오 길이, 통합 음량(-16~-13 LUFS)으로 확인해요.
+- **Bento(MIT)에서 고른 규칙과 화면 표현을 code-graph, architecture, explain에 들여왔어요(#272).** PR 여덟 개(#264~#271)를 통합 브랜치로 모아 CI를 한 번에 돌렸어요.
+  - 코드 그래프가 TypeScript 경로 별칭을 풀고 vendored와 generated 파일을 자기 코드로 세지 않아요. 타입 전용 import를 뺀 순환 import와 측정값으로 고르는 hot spot, blast-radius 파급 링을 내요(`ges_code_graph hot_spots`).
+  - architecture가 증거가 있을 때만 ui와 server 레이어를 붙이고 쉬운 이름과 기술 용어를 함께 달아요. 스택 카탈로그와 도구 카드도 더했어요.
+  - `ges_architecture`의 `tour` 액션이 혼자 열리는 온보딩 투어 HTML을 만들어요. 진입점에서 허브 위주로 파일을 고르고 개발자와 기획자 토글, 파일 섹션 트리맵, 시나리오 따라가기가 붙어요.
+  - `explain-view` 명령이 설명본과 짝 파일로 산문과 코드를 나란히 보는 HTML을 써요.
+
+### Fixed
+
+- **투어와 explain-view 코드 패널의 비밀값 가리기를 넓혔어요(#272).** `-sSu`처럼 묶은 짧은 옵션과 `\`로 이은 줄 뒤의 curl `-u` 비밀번호까지 가려요. 이은 줄이 수십만 개여도 예외를 던지지 않아요.
+- **안 닫힌 pyproject와 Go 블록을 훑을 때 시간이 제곱으로 늘던 문제를 고쳤어요(#272).** 닫힌 블록 뒤에 안 닫힌 블록이 이어져도 앞 블록의 의존성은 남아요.
+
+### 검증 범위
+
+- promo는 ship으로 로컬 리뷰를 3라운드 돌려 approve를 받았어요. 2라운드 코멘트 5건을 반영했고 정합 심급이 남긴 의견 3건도 머지 전에 넣었어요.
+- Bento 통합은 로컬 리뷰 7라운드를 돌렸고 통합 브랜치에서 `pnpm gate`(테스트 파일 607개)와 PR CI를 통과했어요.
+
+### 남긴 것
+
+- `verify:skill-confusion`의 architecture 점수 여유가 0.001이라 다음에 트리거를 늘리면 바로 걸려요.
+- 코드 그래프는 동적 import를 따라가지 못해요. 동적 import로만 이어진 진입점은 투어에서 fan-out이 실제보다 낮게 나와요.
+- curl 비밀번호 가림은 이은 줄을 20줄까지만 따라가요.
+
 ## [0.182.0] - 2026-12-08
 
 ### Added
