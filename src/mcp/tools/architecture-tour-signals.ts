@@ -172,7 +172,7 @@ export function pipDeps(source: string, text: string): ManifestDependency[] {
  * 여는 꼴 뒤부터 닫는 문자열 앞까지의 본문들. 본문을 `[\s\S]*?`로 받으면 닫는 쪽이 없는 파일에서 여는 자리마다
  * 파일 끝까지 다시 훑어 제곱 시간이 된다. 남의 레포를 읽는 자리라 닫는 쪽은 indexOf로 한 번만 찾는다
  */
-export function delimitedBodies(text: string, open: RegExp, close: string): string[] {
+function delimitedBodies(text: string, open: RegExp, close: string): string[] {
   const re = new RegExp(open.source, open.flags.includes('g') ? open.flags : `${open.flags}g`);
   const out: string[] = [];
   for (let m = re.exec(text); m !== null; m = re.exec(text)) {

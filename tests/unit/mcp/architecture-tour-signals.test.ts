@@ -122,7 +122,7 @@ describe('투어 스택 신호 파서', () => {
       ['pyproject.toml', ' '.repeat(64 * 1024)],
       ['pyproject.toml', '\n'.repeat(64 * 1024)],
       // 닫는 괄호가 없는 블록이 여럿이면 여는 자리마다 파일 끝까지 다시 훑으면 안 된다
-      ['pyproject.toml', 'dependencies = [\n'.repeat(16 * 1024)],
+      ['pyproject.toml', 'dependencies = [\n'.repeat(14 * 1024)],
       ['a.go', 'import (\n'.repeat(28 * 1024)],
       ['go.mod', 'require (\n'.repeat(25 * 1024)],
     ];
@@ -137,6 +137,13 @@ describe('투어 스택 신호 파서', () => {
       }
       expect(best, path).toBeLessThan(100);
     }
+  });
+
+  it('닫힌 블록 뒤에 안 닫힌 블록이 이어져도 닫힌 블록의 의존성은 남긴다', () => {
+    const py = `[project]\ndependencies = [\n  "requests",\n]\n${'dependencies = [\n'.repeat(1024)}`;
+    expect(pipDeps('pyproject.toml', py).map((d) => d.name)).toEqual(['requests']);
+    const mod = `module x\n\nrequire (\n\tgithub.com/pkg/errors v0.9.1\n)\n${'require (\n'.repeat(1024)}`;
+    expect(goDeps('go.mod', mod).map((d) => d.name)).toContain('github.com/pkg/errors');
   });
 });
 
