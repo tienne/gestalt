@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +121,21 @@ describe('scanSource 보간과 끄기 주석', () => {
     expect(scanSource(src)).toEqual(counts({ 'font-size': 1, radius: 1 }));
   });
 
+  it('값을 여러 줄로 나눠 적어도 센다. ;가 없는 마지막 줄도 센다', () => {
+    const src =
+      'a{transition:\n  opacity\n  200ms;}\n' +
+      'b{box-shadow: var(--a),\n  0 2px 4px #000;}\n' +
+      'c{transition: opacity 200ms\n}';
+    expect(scanSource(src)).toEqual(counts({ motion: 2, shadow: 1 }));
+  });
+
+  it('보간 안에 단위까지 적은 리터럴과 대문자 단위를 센다', () => {
+    const src =
+      "a{font-size: ${big ? '15px' : '13px'}} b{FONT-SIZE: 13PX} " +
+      "c{transition: opacity ${fast ? '120ms' : '200ms'}} d{border-radius: ${r}PX}";
+    expect(scanSource(src)).toEqual(counts({ 'font-size': 2, motion: 1, radius: 1 }));
+  });
+
   it('알려진 한계: 인용 키, camelCase 속성은 세지 않는다', () => {
     const src =
       "const s = { 'font-size': '13px', fontSize: '13px' }; el.style.setProperty('border-radius', '4px');";
@@ -184,6 +208,18 @@ describe('findBaselineProblems', () => {
   });
 });
 
+describe('findBaselineProblems 파일 이동', () => {
+  it('파일을 옮기거나 이름을 바꾸면 새 경로는 옛 경로의 기준을 이어받지 못한다', () => {
+    const problems = findBaselineProblems(
+      { 'src/moved.ts': { radius: 1 } },
+      { [FILE]: { radius: 1 } },
+    );
+    expect(problems).toEqual([
+      expect.stringContaining('src/moved.ts: radius 기록이 1개로 origin/main 기준(0개)보다 많다'),
+    ]);
+  });
+});
+
 describe('baselineRef', () => {
   it('PR CI의 base 브랜치를 쓰고 없거나 이상한 값이면 origin/main이다', () => {
     expect(baselineRef({})).toBe('origin/main');
@@ -214,9 +250,25 @@ function git(cwd: string, args: string[]) {
 
 describe('run', () => {
   let dir = '';
+  let remotes: string[] = [];
   afterEach(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
+    for (const remote of remotes) rmSync(remote, { recursive: true, force: true });
+    remotes = [];
   });
+
+  // 원격 역할 레포의 branch에 기록을 올리고 root에는 remote만 건다. refs/remotes는 만들지 않는다
+  function addRemote(root: string, branch: string, baseline: Ratchet): void {
+    const remote = mkdtempSync(join(tmpdir(), 'design-hardcode-remote-'));
+    remotes.push(remote);
+    git(remote, ['init', '-q', '-b', branch]);
+    mkdirSync(join(remote, 'scripts'));
+    writeFileSync(join(remote, 'scripts/design-hardcode-ratchet.json'), JSON.stringify(baseline));
+    git(remote, ['add', '.']);
+    git(remote, ['commit', '-q', '-m', 'base']);
+    git(root, ['init', '-q']);
+    git(root, ['remote', 'add', 'origin', remote]);
+  }
 
   // baseline이 있으면 그 기록을 origin/main에 올린 git 레포로 만든다. null이면 기록 없이 올린다
   function makeRepo(source: string, ratchet: Ratchet, baseline?: Ratchet | null): string {
@@ -296,6 +348,52 @@ describe('run', () => {
     const root = makeRepo("export const a = 'border-radius:6px';", { [FILE]: { radius: 1 } });
     expect(() => readBaseline(root)).toThrow(/fetch 실패: fatal:/);
     expect(run(root)).toBe(1);
+  });
+
+  it('슬래시가 든 base 브랜치(feat/pr-1)의 기록과 비교한다', () => {
+    const root = makeRepo(
+      "export const a = 'border-radius:6px;border-radius:4px';",
+      { [FILE]: { radius: 2 } },
+      { [FILE]: { radius: 2 } },
+    );
+    addRemote(root, 'feat/pr-1', { [FILE]: { radius: 1 } });
+    git(root, ['fetch', '-q', 'origin', 'feat/pr-1:refs/remotes/origin/feat/pr-1']);
+    expect(run(root)).toBe(0);
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', join(ROOT, 'scripts/verify-design-hardcode.ts'), '--root', root],
+      { encoding: 'utf8', env: { ...process.env, GITHUB_BASE_REF: 'feat/pr-1' } },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('radius 기록이 2개로 origin/feat/pr-1 기준(1개)보다 많다');
+  });
+
+  it('슬래시가 든 기준 ref가 없으면 그 브랜치만 받아 와서 읽는다', () => {
+    const root = makeRepo("export const a = 'border-radius:6px';", { [FILE]: { radius: 1 } });
+    addRemote(root, 'feat/pr-1', { [FILE]: { radius: 1 } });
+    expect(readBaseline(root, 'origin/feat/pr-1')).toEqual({ [FILE]: { radius: 1 } });
+    expect(git(root, ['rev-parse', '--verify', 'refs/remotes/origin/feat/pr-1']).trim()).toMatch(
+      /^[0-9a-f]{40}$/,
+    );
+  });
+
+  it('기준 ref를 받아 올 때 레포 설정의 fsmonitor와 훅을 돌리지 않는다', () => {
+    const root = makeRepo("export const a = 'border-radius:6px';", { [FILE]: { radius: 1 } });
+    addRemote(root, 'main', { [FILE]: { radius: 1 } });
+    const marker = join(root, 'marker');
+    const script = `#!/bin/sh\necho ran >> '${marker}'\n`;
+    const fsmonitor = join(root, 'fsmonitor.sh');
+    const hooks = join(root, 'hooks');
+    mkdirSync(hooks);
+    for (const file of [fsmonitor, join(hooks, 'reference-transaction')]) {
+      writeFileSync(file, script);
+      chmodSync(file, 0o755);
+    }
+    git(root, ['config', 'core.fsmonitor', fsmonitor]);
+    git(root, ['config', 'core.hooksPath', hooks]);
+    rmSync(marker, { force: true });
+    expect(readBaseline(root)).toEqual({ [FILE]: { radius: 1 } });
+    expect(existsSync(marker)).toBe(false);
   });
 
   it('--print는 지금 개수를 기록 모양으로 낸다', () => {
