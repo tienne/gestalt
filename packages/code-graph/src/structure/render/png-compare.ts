@@ -44,7 +44,7 @@ async function rgba(png: Buffer): Promise<{ data: Buffer; width: number; height:
 
 /**
  * 두 PNG를 픽셀로 비교한다. 파일 바이트를 비교하지 않는 까닭은 인코더 설정이나 메타데이터만 달라도
- * 바이트가 달라져서다. 같은 그림이면 같다고, 구조가 바뀌어 그림이 달라지면 다르다고 판정한다
+ * 바이트가 달라져서다. 같은 그림이면 같다고 보고 구조가 바뀌어 그림이 달라지면 다르다고 판정한다
  */
 export async function comparePng(a: Buffer, b: Buffer): Promise<PngComparison> {
   const [x, y] = await Promise.all([rgba(a), rgba(b)]);
