@@ -14,6 +14,7 @@ import {
 } from '../../../orca-plugin/src/stage-camera.js';
 import { renderStageLine } from '../../../orca-plugin/src/stage-line.js';
 import { describeCameraKeyboard } from '../../../packages/design-system/tests/unit/ui/blick/camera-keyboard.js';
+import { stubElementSize } from '../../../packages/viewer/tests/helpers/stub-element-size.js';
 
 // 오르카 터미널 상세는 Blick 카메라 스크립트를 못 싣고 stage-camera.ts로 옮겨 쓴다.
 // browse와 Blick 상세에 돌리는 키보드 검사를 복사본에도 그대로 돌린다.
@@ -77,7 +78,10 @@ const box = (id: string, canvas: string, hash?: string) =>
   `<div class="stage" data-stage-order="${id}"${hash ? ` data-stage-hash="${hash}"` : ''}>${canvas}</div>`;
 
 const windows: Window[] = [];
+const restoreSizes: (() => void)[] = [];
 afterEach(async () => {
+  // 같은 원형에 두 번 걸 수 있어 건 순서의 반대로 되돌린다
+  for (const restore of restoreSizes.splice(0).reverse()) restore();
   await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
@@ -177,21 +181,16 @@ describe('오르카 터미널 단계 캔버스 카메라', () => {
     const atExecute = transform(t.doc, 'o1');
 
     // 다시 그린 캔버스도 같은 크기로 보이게 한다. 실제 화면에서는 CSS가 크기를 정한다
-    const proto = Object.getPrototypeOf(canvas()) as object;
-    const restore = Object.getOwnPropertyDescriptors(proto);
-    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 320 });
-    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 200 });
-    try {
-      t.render(box('o1', chainCanvas('sh')));
-      expect(canvas().getAttribute('data-follow')).toBe('true');
-      expect(transform(t.doc, 'o1')).not.toBe(atExecute);
-      expect(canvas().classList.contains('is-follow')).toBe(true);
-    } finally {
-      for (const k of ['clientWidth', 'clientHeight'] as const) {
-        if (restore[k]) Object.defineProperty(proto, k, restore[k]);
-        else delete (proto as Record<string, unknown>)[k];
-      }
-    }
+    restoreSizes.push(
+      stubElementSize(Object.getPrototypeOf(canvas()) as object, {
+        clientWidth: 320,
+        clientHeight: 200,
+      }),
+    );
+    t.render(box('o1', chainCanvas('sh')));
+    expect(canvas().getAttribute('data-follow')).toBe('true');
+    expect(transform(t.doc, 'o1')).not.toBe(atExecute);
+    expect(canvas().classList.contains('is-follow')).toBe(true);
   });
 
   it('따라가기 중인 자리가 그대로면 다시 그려도 옮겨 가는 모습을 켜지 않고 레이아웃도 읽지 않는다', () => {
@@ -358,36 +357,26 @@ describe('오르카 사이드바 폭의 단계 타임라인', () => {
     const transform = (t: ReturnType<typeof terminal>) =>
       t.doc.querySelector<HTMLElement>('[data-stage-order="o1"] .blick-world')!.style.transform;
     // 실제 화면에서는 CSS가 캔버스 크기를 정한다. happy-dom은 늘 0이라 보이는 폭을 직접 준다
-    const sized = (t: ReturnType<typeof terminal>) => {
-      const proto = t.window.HTMLElement.prototype as object;
-      Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 320 });
-      Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 200 });
-      return () => {
-        delete (proto as Record<string, unknown>)['clientWidth'];
-        delete (proto as Record<string, unknown>)['clientHeight'];
-      };
-    };
+    const sized = (t: ReturnType<typeof terminal>) =>
+      restoreSizes.push(
+        stubElementSize(t.window.HTMLElement.prototype, { clientWidth: 320, clientHeight: 200 }),
+      );
     const wide = terminal();
-    const undoWide = sized(wide);
+    sized(wide);
     const t = narrow();
     spyScroll(t);
-    const undo = sized(t);
-    try {
-      wide.render(both('ex'));
-      const fitted = transform(wide);
-      t.render(both('ex'));
-      expect(transform(t)).not.toBe(fitted);
-      // happy-dom은 change를 처음에 좁지 않은 상태에서 출발한 것으로 셈해서 좁은 폭에서 시작하면 첫 넓힘을 알리지 않는다.
-      // 한 번 더 좁혀 그 셈을 맞춘 뒤 넓힌다. 브라우저는 처음부터 알린다
-      t.window.happyDOM.setViewport({ width: 360, height: 800 });
-      t.window.happyDOM.setViewport({ width: 1024, height: 768 });
-      expect(transform(t)).toBe(fitted);
-      expect(
-        t.doc.querySelector('[data-stage-order="o1"] .blick-canvas')!.getAttribute('data-follow'),
-      ).toBe('true');
-    } finally {
-      undo();
-      undoWide();
-    }
+    sized(t);
+    wide.render(both('ex'));
+    const fitted = transform(wide);
+    t.render(both('ex'));
+    expect(transform(t)).not.toBe(fitted);
+    // happy-dom은 change를 처음에 좁지 않은 상태에서 출발한 것으로 셈해서 좁은 폭에서 시작하면 첫 넓힘을 알리지 않는다.
+    // 한 번 더 좁혀 그 셈을 맞춘 뒤 넓힌다. 브라우저는 처음부터 알린다
+    t.window.happyDOM.setViewport({ width: 360, height: 800 });
+    t.window.happyDOM.setViewport({ width: 1024, height: 768 });
+    expect(transform(t)).toBe(fitted);
+    expect(
+      t.doc.querySelector('[data-stage-order="o1"] .blick-canvas')!.getAttribute('data-follow'),
+    ).toBe('true');
   });
 });

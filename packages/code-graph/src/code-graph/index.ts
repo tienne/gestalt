@@ -53,3 +53,46 @@ export type { DriftReport, FileStamp } from './freshness.js';
 export { acquireLock, tryAcquireLock, LOCK_STALE_MS } from './lock.js';
 export type { LockHandle, LockOptions } from './lock.js';
 export { NodeKind, EdgeKind } from './types.js';
+export { classifyPath, classifyRepoFiles } from './file-classification.js';
+export type {
+  FileOrigin,
+  ClassificationRule,
+  FileClassification,
+  FileClassificationStats,
+  RepoClassification,
+} from './file-classification.js';
+export { findImportCycles, compareImportCycles } from './cycles.js';
+export { comparePaths, fileImportEdges } from './file-imports.js';
+export type { FileImportEdge } from './file-imports.js';
+export type { ImportCycle, ImportCycleReport, FindImportCyclesOptions } from './cycles.js';
+export {
+  computeHotSpots,
+  repoRelativePath,
+  countLines,
+  HUB_LIMIT,
+  HUB_MIN_FAN_IN,
+  LARGE_FILE_LINES,
+  HOT_SPOT_LIST_LIMIT,
+} from './hot-spots.js';
+export type {
+  HotSpot,
+  HotSpotKind,
+  HotSpotCounts,
+  HotSpotReport,
+  HotSpotOptions,
+} from './hot-spots.js';
+export { summarizeBlastRing } from './blast-radius.js';
+export type { BlastRingSummary } from './blast-radius.js';
+export {
+  selectTourFiles,
+  TOUR_MIN_FILES,
+  TOUR_MAX_FILES,
+  TOUR_ENTRY_LIMIT,
+} from './tour-select.js';
+export type {
+  TourFile,
+  TourFileRole,
+  TourEntrySource,
+  TourSelection,
+  TourSelectOptions,
+} from './tour-select.js';

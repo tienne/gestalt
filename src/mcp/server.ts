@@ -452,7 +452,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
 
   guardedTool(
     'ges_code_graph',
-    "Build and query the code knowledge graph for a repository. Actions: build (index codebase), blast_radius (find impacted files from committed changes), diff_radius (find impacted files from uncommitted changes), query (graph traversal), stats (show DB stats), db_exists (check if graph DB exists), co_change (files that git history shows changing together), skeleton (one file's signatures and line numbers without bodies — read this before reading the whole file). Query actions sync the graph with the working tree first.",
+    "Build and query the code knowledge graph for a repository. Actions: build (index codebase), blast_radius (find impacted files from committed changes), diff_radius (find impacted files from uncommitted changes), query (graph traversal), stats (show DB stats), db_exists (check if graph DB exists), co_change (files that git history shows changing together), skeleton (one file's signatures and line numbers without bodies — read this before reading the whole file), hot_spots (hub files, large files, import cycles and files no test imports, as measured facts without an LLM). blast_radius also returns ring values for the ripple ring. Query actions sync the graph with the working tree first.",
     {
       action: z
         .enum([
@@ -464,9 +464,10 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
           'db_exists',
           'co_change',
           'skeleton',
+          'hot_spots',
         ])
         .describe(
-          'build: index codebase into graph DB, blast_radius: find files impacted by committed changes, diff_radius: find files impacted by uncommitted changes, query: traverse graph, stats: show stats, db_exists: check if DB exists, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies',
+          'build: index codebase into graph DB, blast_radius: find files impacted by committed changes, diff_radius: find files impacted by uncommitted changes, query: traverse graph, stats: show stats, db_exists: check if DB exists, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies, hot_spots: measured hub, large-file, import-cycle and untested facts',
         ),
       repoRoot: z.string(),
       include: z.array(z.string()).optional(),

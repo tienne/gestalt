@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import { log } from '#core/core/log.js';
-import { codeGraphEngine, MAX_INLINE_PARSE } from '#code-graph/code-graph/index.js';
+import {
+  codeGraphEngine,
+  MAX_INLINE_PARSE,
+  summarizeBlastRing,
+} from '#code-graph/code-graph/index.js';
 import type {
+  BlastRadiusResult,
   CoChangeTuning,
   FreshnessReport,
   QueryPattern,
@@ -22,7 +27,8 @@ export type CodeGraphInput = {
     | 'stats'
     | 'db_exists'
     | 'co_change'
-    | 'skeleton';
+    | 'skeleton'
+    | 'hot_spots';
   repoRoot: string;
   // build 전용
   include?: string[];
@@ -112,6 +118,33 @@ function requestReindex(repoRoot: string): void {
   }
 }
 
+/** blast_radius 응답의 ring. 파일 목록은 응답의 impactedFiles에 이미 있어 개수만 싣는다 */
+interface BlastRingCounts {
+  /** 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다 */
+  changedCount: number;
+  impactedCount: number;
+  totalCount: number;
+  ratio: number;
+  directCount: number;
+  twoHopCount: number;
+  fartherCount: number;
+  depthExhausted: boolean;
+}
+
+function ringValues(repoRoot: string, result: BlastRadiusResult): BlastRingCounts {
+  const ring = summarizeBlastRing(result, codeGraphEngine.fileCount(repoRoot));
+  return {
+    changedCount: ring.changedCount,
+    impactedCount: ring.impactedCount,
+    totalCount: ring.totalCount,
+    ratio: ring.ratio,
+    directCount: ring.directFiles.length,
+    twoHopCount: ring.twoHopFiles.length,
+    fartherCount: ring.fartherFiles.length,
+    depthExhausted: ring.depthExhausted,
+  };
+}
+
 /**
  * 임계 파라미터는 co_change 액션만의 것이 아니다. blast_radius와 diff_radius도
  * 같은 신호를 쓰므로 여기서 갈라놓으면 튜닝이 조회에만 먹는다.
@@ -171,7 +204,7 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
           maxDepth: input.maxDepth,
           coChange: coChangeTuning(input),
         });
-        return { ...result, freshness };
+        return { ...result, ring: ringValues(repoRoot, result), freshness };
       }
 
       case 'diff_radius': {
@@ -181,6 +214,7 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
           maxDepth: input.maxDepth,
           coChange: coChangeTuning(input),
         });
+        // ring은 blast_radius에만 싣는다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않는다
         return { ...result, freshness };
       }
 
@@ -226,6 +260,12 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
           skeletonChars: result.skeletonChars,
           freshness,
         };
+      }
+
+      case 'hot_spots': {
+        const freshness = await refreshBeforeQuery(input);
+        const result = codeGraphEngine.hotSpots(repoRoot);
+        return { ...result, freshness };
       }
 
       case 'db_exists': {

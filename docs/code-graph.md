@@ -21,6 +21,7 @@
 | `co_change` | git 이력에서 함께 바뀐 파일 조회 |
 | `stats` | 그래프 통계 조회 |
 | `skeleton` | 파일 하나의 시그니처와 줄 번호 조회 |
+| `hot_spots` | 허브, 큰 파일, 순환 import, 테스트 없는 파일을 측정값으로 판정 |
 | `db_exists` | DB 존재 여부 확인 |
 
 `build`와 `db_exists`를 뺀 나머지는 질의 액션이다. 질의 액션은 답하기 전에 그래프를 작업 트리에 맞추고 응답에 `freshness`를 싣는다 — [질의 시점 최신화](#질의-시점-최신화)를 본다.
@@ -42,6 +43,35 @@
 디스크에서 지워진 파일은 full과 incremental 모두에서 그래프에서도 지운다. 그 파일의 노드와 엣지, 파일 stat, 임베딩이 함께 빠진다. 범위(`include`, `exclude`)를 안 준 증분 빌드는 직전 빌드의 범위를 이어받는다. 범위는 `cg_meta` 테이블에 남는다.
 
 파일 파싱이 끝나면 같은 호출에서 git 이력 co-change도 함께 갱신한다. `repoRoot`가 git 레포 최상위가 아니면 이 단계를 건너뛰고 응답에 `coChange`가 실리지 않는다.
+
+#### import 해석
+
+TypeScript와 JavaScript 파일의 import는 이렇게 파일 엣지(`IMPORTS_FROM`)로 바뀐다.
+
+- `./`나 `../`로 시작하면 그 파일 기준 상대 경로로 푼다. `.js`는 `.ts`로 바꾸고 확장자가 없으면 `.ts`를 붙인다
+- 그 밖의 이름은 가장 가까운 `tsconfig.json`의 `paths`를 먼저 본다. `extends`와 `baseUrl`을 따른다. `extends` 체인 어디에도 `paths` 키가 없으면 레포 루트까지 위 디렉토리의 `tsconfig.json`을 더 본다. `paths: {}`로 껐으면 거기서 멈추고 별칭 없이 둔다. `baseUrl`만 있으면 비상대 import를 `baseUrl` 기준으로 푼다. `files: []`와 `references`만 둔 설정은 참조한 설정을 순서대로 보고 `paths`나 `baseUrl`이 있는 첫 설정을 쓴다. `paths: {}`로 끈 참조 설정은 건너뛰고 레포 안 참조만 본다
+- `#`으로 시작하면 레포 루트 안에서 가장 가까운 `package.json`의 `imports`도 본다. 값이 `@scope/pkg/src/*`처럼 패키지를 가리키면 `node_modules`의 워크스페이스 링크를 따라 원래 위치로 옮긴다. 조건 객체는 고른 조건의 대상이 파일로 안 풀리면 다음 조건을 본다
+- 별칭으로 풀린 경로는 실제로 있는 파일일 때만 엣지를 만든다. `node_modules` 안이나 레포 밖으로 풀리거나 어느 설정에도 안 걸리는 외부 패키지는 엣지가 없다
+- 별칭 설정(`tsconfig.json`의 `paths`, `baseUrl`, `extends`와 `package.json`의 `imports`)을 바꿨으면 `mode: "full"`로 다시 빌드한다. 증분 빌드도, 질의 직전에 인덱스를 최신으로 맞추는 동작도 설정 파일이 바뀐 걸 알아채지 못해서 import하는 파일을 다시 파싱하지 않는다
+
+`import type`이나 이름이 전부 `type`인 `import { type X }`로만 이어진 엣지에는 `typeOnly`가 붙는다(`cg_edges.type_only`). 런타임에는 사라지는 의존이라 값 import와 갈라 볼 수 있게 표시를 남긴다. 같은 파일을 타입으로도 값으로도 가져오면 값 import로 남는다. 이름 없는 `import { }`와 부수효과 import는 모듈을 실행하므로 값으로 센다.
+
+#### 복사해 온 코드와 생성 코드
+
+파일을 모을 때 경로만 보고 레포가 직접 쓴 코드(own)와 다른 프로젝트에서 복사해 온 코드(vendored), 도구가 만든 코드(generated)를 가른다. vendored와 generated는 그래프에 안 넣는다. 아래 기본 제외 폴더(`node_modules`, `.git`, `.gestalt`, `dist`, `build`, `coverage`)와 `*.min.js`는 이 판정 전에 빠진다. 규칙은 [Bento](https://github.com/lhz56/bento)(MIT)에서 가져왔다.
+
+| 판정 | 규칙 | 예 |
+| --- | --- | --- |
+| generated | 파일 이름이 `.min.*`, `.bundle.*`, `.generated.*`, `.pb.*`, `_pb2.py`, `_pb2_grpc.py`, `.g.dart`, `.freezed.dart`, `_generated.*` 꼴 | `api.pb.go`, `schema.generated.ts` |
+| generated | 경로에 `generated/`나 `__generated__/` 폴더 | `src/__generated__/graphql.ts` |
+| vendored | 경로에 `vendor`, `vendored`, `third_party`, `third-party`, `thirdparty`, `3rdparty`, `3rd_party`, `extern`, `external`, `externals`, `deps`, `submodules`, `bundled` 폴더 | `third_party/zlib/inflate.ts` |
+| vendored | `wrappers/`나 `contrib/` 아래 라이브러리 폴더에 레포 주 언어가 아닌 파일 | `lib/wrappers/linenoise/linenoise.py` |
+
+폴더 이름은 대소문자를 가리지 않는다. 생성 파일은 늘 뺀다. vendored는 그렇게 보이는 파일이 코드 파일 절반보다 적을 때만 표시한다. 딱 절반을 포함해 절반 이상이면 그 폴더에 레포 자기 코드가 있다고 보고 own으로 그래프에 넣는다. 이 개수에는 생성 파일과 테스트(`tests/`, `__tests__/`, `*.test.*` 등), 문서와 예제(`docs/`, `examples/` 등) 폴더 파일을 세지 않는다. 주 언어는 그렇게 센 코드에서 vendored 후보를 빼고 가장 많은 언어이고 html, css, shell, sql은 세지 않는다. 판정은 `include`로 범위를 좁혀도 레포 전체 파일로 하고 범위는 그 뒤에 거른다.
+
+판정은 폴더와 파일 이름만 본다. 자기 코드를 `external/`이나 `deps/` 같은 이름의 폴더에 두었는데 그 폴더가 코드 파일 절반보다 적으면 그래프에서 빠진다. `classification.vendored`가 생각보다 크면 이 경우인지 먼저 본다.
+
+빌드 결과의 `classification`에 own, vendored, generated 개수와 vendored 후보 수(`vendoredCandidates`), 표시 여부(`vendoredMarked`), 주 언어(`mainLanguage`)가 실린다. 이 개수는 `include`와 상관없이 레포 전체 코드 파일로 세고 `exclude`로 뺀 파일은 세지 않는다. MCP `build` 응답에는 아직 안 실린다.
 
 #### Parameters
 
@@ -171,9 +201,29 @@ ges_code_graph({
 | `depthExhausted` | `maxDepth`에 걸려 탐색이 멈췄고 갈 곳이 남아 있었다 |
 | `unexploredNodes` | 그때 다음 홉에서 기다리던 노드 수 |
 | `riskScore` | 위험도 0~1. `depthExhausted`면 하한이다 |
+| `ring` | 파급 링 그림에 붙는 값. 아래 [파급 링](#파급-링)을 본다. `blast_radius`에만 있다 |
 | `freshness` | 질의 전 최신화 결과. [`freshness` 필드](#freshness-필드)를 본다 |
 
 `rankedFiles`의 `origin`은 세 값이다. `both`는 import와 이력 양쪽에 걸린 파일이고 가장 먼저 읽어야 할 파일이다. `history`는 이력에만 걸려 import 그래프가 원리상 못 보는 파일이다. `import`는 import 신호만 있는 파일이다.
+
+#### 파급 링
+
+`ring`은 결과를 동심원 링으로 그릴 때 쓰는 개수다. 가운데가 바뀐 파일이고 링 세 개가 안쪽부터 직접 사용처(`hopDistance` 1), 두 단계 건너 파일(`hopDistance` 2), 세 단계 이상 건너 파일(`hopDistance` 3 이상)이다. 기본 `maxDepth` 2에서는 바깥 링이 빈다. 그림의 라벨도 이 말을 쓴다. 값은 전부 같은 응답의 blast-radius 결과에서 센다. 파일 목록은 응답의 `impactedFiles`에 이미 있어 `ring`에는 개수만 싣는다.
+
+| 필드 | 설명 |
+|----|----|
+| `changedCount` | 바뀐 파일 수. 같은 경로를 여러 번 줘도 한 번만 센다 |
+| `impactedCount` | `impactedFiles` 길이. 바뀐 파일도 들어 있다 |
+| `totalCount` | 그래프에 노드가 있는 파일 수(`stats`의 `totalFiles`와 같은 값) |
+| `ratio` | `impactedCount / totalCount`. 0~1이고 전체가 0이면 0이다 |
+| `directCount` | 직접 사용처 수. 바뀐 파일을 바로 쓰는 파일이다 |
+| `twoHopCount` | 두 단계 건너 파일 수. 직접 사용처를 쓰는 파일이다 |
+| `fartherCount` | `maxDepth`를 3 이상으로 줬을 때 세 단계 이상 건너 걸린 파일 수 |
+| `depthExhausted` | 결과의 같은 필드. 켜지면 위 개수가 모두 하한이다 |
+
+파일 하나는 가장 가까운 단계 하나에만 센다. 그래서 `changedCount`에 `directCount`, `twoHopCount`, `fartherCount`를 더하면 `impactedCount`와 같다. `diff_radius`에는 `ring`이 없다. 커밋 전 변경을 자주 다시 보는 자리라 전체 파일 수 조회를 더하지 않았다.
+
+그림은 `#code-graph/graph-viz/blast-ring.js`의 `renderBlastRingSvg(summarizeBlastRing(result, totalFiles))`가 그린다. 혼자 서는 SVG 문자열이라 다른 화면에 그대로 넣을 수 있다. 색은 `--gestalt-color-*` 변수로 쓰고 기본 테마 값을 대체값으로 단다. 그래서 화면에 넣으면 그 화면 테마를 따르고 파일 하나로 열어도 색이 빠지지 않는다. 영향 파일 수와 비율, 링마다 파일 수는 글자로 적는다. 개수는 전부 `data-changed`, `data-impacted`, `data-total`, `data-ratio`, `data-direct`, `data-two-hop`, `data-farther`, `data-depth-exhausted` 속성으로도 싣는다. 점은 링마다 상한(24, 40, 56개)까지만 찍고 숫자는 전부를 말한다.
 
 ---
 
@@ -417,6 +467,76 @@ L144-157 export async function acquireLock(path: string, opts: LockOptions & { t
 
 ---
 
+### `hot_spots`
+
+그래프의 노드와 엣지만으로 손볼 곳 네 가지를 판정하고 사실 문장을 만든다. LLM을 부르지 않는다. 정렬 기준 끝에 경로를 둬서 같은 그래프면 결과와 문장이 글자 하나까지 같다.
+
+| 판정 | 기준 |
+|----|----|
+| 허브 | 테스트가 아닌 파일 5개 이상이 import하는 코드 파일 중 많은 순 상위 10개. 테스트 파일이 import한 것은 안 센다 |
+| 큰 파일 | 800줄 이상인 코드 파일 중 긴 순 상위 10개. 줄 수는 디스크에서 읽고 800줄이 될 수 없을 만큼 작은 파일은 읽지 않는다. 줄 수를 못 읽은 파일은 판정에서 빼고 `counts.unreadableFileCount`로 센다 |
+| 순환 import | 값 import 엣지로 닫히는 고리. 서로 오가며 import하는 파일 묶음 하나를 고리 하나로 센다. 자기 자신을 import하는 파일도 고리 하나지만 더 큰 고리에 이미 들어 있으면 따로 안 센다. 목록은 파일이 많은 고리부터 상위 10개다 |
+| 테스트 없음 | 다른 파일이 import하는데 그 파일을 직접 import하는 테스트 파일이 없는 코드 파일. 아무도 import하지 않는 파일(진입점 같은)은 안 센다. 목록은 import하는 파일이 많은 순 상위 10개고 수가 같으면 경로순이다 |
+
+기준은 절대값과 상위 N이고 파일 수 대비 비율은 안 쓴다. 비율로 잡으면 파일이 많은 레포일수록 기준이 올라가 허브가 하나도 안 잡힌다.
+
+목록은 상위 N개로 자르지만 `counts`의 `hubCount`, `largeFileCount`, `cycleCount`, `untestedCount`는 판정된 전체 수다. 테스트 파일이 0개면 `untested` 목록은 늘 비고 `untestedCount`만 센다. 잘렸으면 문장에 "목록에는 … k개만 실었다"가 붙는다. 순환 고리 하나의 `files`에는 묶인 파일이 전부 들어 있고 문장에는 앞 5개만 적고 "외 K개"를 붙인다.
+
+import type과 `import { type X }`만 가져오는 엣지(`typeOnly`)는 순환으로 세지 않는다. 런타임에는 없는 의존이라서다. 비교할 수 있게 import type까지 넣어 센 값도 `counts.cycleCountIncludingTypeOnly`에 싣는다. 이 액션을 넣을 때 이 레포에서 세 보니 값 import 고리가 0개, import type까지 넣으면 12개였다.
+
+#### Parameters
+
+| Parameter | Type | Required | Default | Description |
+| ---------- | --------- | :------: | ------- | --------------------------------------- |
+| `repoRoot` | `string` | Y | — | 저장소 절대 경로 |
+| `refresh` | `boolean` | N | `true` | 답하기 전에 그래프를 작업 트리에 맞출지 |
+
+#### Example
+
+```javascript
+ges_code_graph({ action: 'hot_spots', repoRoot: '/path/to/repo' });
+```
+
+```json
+{
+  "hubs": [
+    {
+      "kind": "hub",
+      "filePath": "/path/to/repo/src/core/types.ts",
+      "files": ["/path/to/repo/src/core/types.ts"],
+      "value": 96,
+      "sentence": "src/core/types.ts: 테스트가 아닌 파일 96개가 이 파일을 import한다."
+    }
+  ],
+  "largeFiles": [],
+  "cycles": [],
+  "untested": [],
+  "counts": {
+    "codeFileCount": 776,
+    "testFileCount": 602,
+    "hubCount": 23,
+    "largeFileCount": 14,
+    "unreadableFileCount": 0,
+    "cycleCount": 0,
+    "cycleCountIncludingTypeOnly": 12,
+    "untestedCount": 41
+  },
+  "sentences": [
+    "허브 파일 23개: 테스트가 아닌 파일 5개 이상이 import하는 파일이다. 목록에는 많은 순으로 10개만 실었다. 가장 많은 파일은 96개가 import한다.",
+    "큰 파일 14개: 800줄 이상인 코드 파일이다. 목록에는 긴 순으로 10개만 실었다. 가장 긴 파일은 3350줄이다.",
+    "순환 import 0개: 값 import로 닫히는 고리만 셌다. import type까지 넣으면 12개다.",
+    "테스트 없음 41개: 다른 파일이 import하는 코드 파일인데 직접 import하는 테스트가 없다. 목록에는 import하는 파일이 많은 순으로 10개만 실었다."
+  ],
+  "freshness": { "status": "fresh", "checkedFiles": 1378, "durationMs": 40 }
+}
+```
+
+`sentences`는 허브, 큰 파일, 순환, 테스트 없음 순서로 늘 네 줄이다. 판정된 파일이 없으면 "없음" 문장이 그 자리에 온다. 테스트 파일이 그래프에 하나도 없으면 `untested`는 비고 문장이 그 사실을 말한다. 그래프가 없으면 다른 질의 액션처럼 `freshness`가 `{ "status": "skipped", "reason": "no_graph" }`이고([`freshness` 필드](#freshness-필드)) 목록은 빈다.
+
+코드에서는 `codeGraphEngine.hotSpots(repoRoot)`나 `computeHotSpots(nodes, edges, opts)`를 부른다. 순환만 필요하면 `findImportCycles(edges)`를 쓴다. 셋 다 `#code-graph/code-graph/index.js`에서 export한다.
+
+---
+
 ### `db_exists`
 
 코드 그래프 DB가 존재하는지 확인한다. `build` 전에 호출해 증분 갱신 여부를 판단할 때 사용한다.
@@ -441,7 +561,7 @@ ges_code_graph({ action: "db_exists", repoRoot: "/path/to/repo" })
 
 ## 질의 시점 최신화
 
-질의 액션(`blast_radius`, `diff_radius`, `query`, `co_change`, `stats`, `skeleton`)은 답하기 전에 그래프를 작업 트리에 맞춘다. 커밋 안 한 변경도 반영된다. 예전에는 post-commit 훅이 돌 때만 갱신돼서 커밋 사이에 고친 파일은 그래프에 없었다. 그 상태로 `diff_radius`를 부르면 방금 추가한 import가 영향 범위에서 빠졌다.
+질의 액션(`blast_radius`, `diff_radius`, `query`, `co_change`, `stats`, `skeleton`, `hot_spots`)은 답하기 전에 그래프를 작업 트리에 맞춘다. 커밋 안 한 변경도 반영된다. 예전에는 post-commit 훅이 돌 때만 갱신돼서 커밋 사이에 고친 파일은 그래프에 없었다. 그 상태로 `diff_radius`를 부르면 방금 추가한 import가 영향 범위에서 빠졌다.
 
 `build`와 `db_exists`는 그대로다. 그래프 DB가 아직 없으면 질의가 처음부터 빌드하지 않는다. 그때는 `freshness.status`가 `skipped`로 오고 먼저 `build`를 불러야 한다.
 
@@ -494,8 +614,8 @@ ges_code_graph({ action: "db_exists", repoRoot: "/path/to/repo" })
 
 이 버전 전에 빌드한 `.gestalt/code-graph.db`는 지우지 않고 그대로 써도 된다.
 
-- 새로 생긴 테이블과 `cg_nodes.doc` 컬럼은 DB를 열 때 붙는다
-- `cg_meta`의 색인 버전 키 두 개(`doc_index_version`, `commit_text_index_version`)가 없거나 지금 값과 다르면 한 번 전량 다시 색인한다. 주석 색인은 파일을 다시 파싱하고 커밋 메시지 색인은 git 이력을 처음부터 다시 읽는다
+- 새로 생긴 테이블과 `cg_nodes.doc`, `cg_edges.type_only` 컬럼은 DB를 열 때 붙는다
+- `cg_meta`의 색인 버전 키 세 개(`doc_index_version`, `parser_version`, `commit_text_index_version`)가 없거나 지금 값과 다르면 한 번 전량 다시 색인한다. 주석 색인과 파서 버전은 파일을 다시 파싱하고 커밋 메시지 색인은 git 이력을 처음부터 다시 읽는다. 파서 버전은 별칭 import 해석과 타입 전용 표시가 들어오면서 생겼다. 바뀐 파일이 없어도 다시 빌드하면 그 엣지가 채워진다
 
 이 전량 재색인은 질의 경로에서 돌지 않는다. 파일이 200개를 넘는 레포라면 위의 `reindex_pending` 흐름을 탄다. `build` 액션은 `mode: "incremental"`로 불러도 버전이 다르면 전량으로 돈다.
 

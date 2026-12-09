@@ -12,6 +12,7 @@ import {
 } from '#viewer/architecture/index.js';
 import { CLIENT_HANDLE } from '#viewer/architecture/html-client.js';
 import { executableScripts } from './csp-check.js';
+import { checkoutSequenceIr } from '../../fixtures/architecture-categories/sequence.js';
 
 const codeEv: Evidence = { type: 'code', location: 'web:src/a.ts:1', visibility: 'public' };
 
@@ -76,8 +77,8 @@ afterAll(async () => {
   for (const w of windows) await w.happyDOM.close();
 });
 
-async function open() {
-  const v = validateArchitectureIr(ir(), { checkFiles: false });
+async function open(source: ArchitectureIr = ir()) {
+  const v = validateArchitectureIr(source, { checkFiles: false });
   if (!v.ok) throw new Error(JSON.stringify(v.errors));
   const html = renderDrilldownHtml(v.value, await computeDrilldown(v.value), {
     audience: 'private',
@@ -164,6 +165,47 @@ describe('client dispose와 state', () => {
     pop.setAttribute('open', '');
     d.body.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true }));
     expect(pop.hasAttribute('open')).toBe(false);
+  });
+
+  it('iframe 안에서 닫을 층이 없을 때만 Escape를 바깥 iframe 요소에 walk-escape로 알린다', async () => {
+    const { w, d } = await open();
+    const host = d.createElement('iframe');
+    let escapes = 0;
+    host.addEventListener('walk-escape', () => escapes++);
+    Object.defineProperty(w, 'frameElement', { value: host, configurable: true });
+    const escape = () =>
+      d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    const pop = d.querySelector('details.theme-pop')!;
+    pop.setAttribute('open', '');
+    escape();
+    expect(pop.hasAttribute('open')).toBe(false);
+    expect(escapes).toBe(0);
+
+    escape();
+    expect(escapes).toBe(1);
+  });
+
+  it('자동 재생을 멈춘 Escape는 walk-escape를 보내지 않는다', async () => {
+    const { w, d, settle } = await open(checkoutSequenceIr());
+    const host = d.createElement('iframe');
+    let escapes = 0;
+    host.addEventListener('walk-escape', () => escapes++);
+    Object.defineProperty(w, 'frameElement', { value: host, configurable: true });
+    w.location.hash = '#/level/view:checkout';
+    await settle();
+    const play = d.querySelector<HTMLElement>('#seq-bar .sw-play')!;
+    const escape = () =>
+      d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    play.click();
+    expect(play.getAttribute('aria-pressed')).toBe('true');
+    escape();
+    expect(play.getAttribute('aria-pressed')).toBe('false');
+    expect(escapes).toBe(0);
+
+    escape();
+    expect(escapes).toBe(1);
   });
 
   it('dispose 뒤에는 hashchange와 keydown 핸들러가 돌지 않는다', async () => {

@@ -113,7 +113,9 @@ import {
   type PhaseCardLayout,
   type SequencePhase,
 } from './sequence-views.js';
+import { cardNames, nodeLabel, type TermChip } from './node-label.js';
 import { computeServiceFacts, type ServiceFacts } from './service-facts.js';
+import type { Audience } from '#engine/explain/audience.js';
 import type {
   CloudProvider,
   ArchitectureEdge,
@@ -145,6 +147,8 @@ export interface RenderArchitectureHtmlOptions {
   audience: ArchitectureAudience;
   /** 인프라 레벨 타일과 박스의 공식 아이콘. 없으면 전부 내장 선 아이콘으로 그린다. private과 shared가 같은 값을 받아야 같은 그림이 된다 */
   icons?: IconSet;
+  /** 읽는 사람. 카드에서 쉬운 이름과 기술 용어 중 어느 쪽을 크게 보일지 정한다. 없으면 쉬운 이름이 크다 */
+  reader?: Audience;
 }
 
 const DASHED_PATTERN = '6 4';
@@ -499,6 +503,7 @@ function renderCard(
     look?: 'lg' | 'pill';
     /** 눌러 들어갈 레벨에 선 카드 수. 큰 카드 칩 줄에 찍는다 */
     inner?: number;
+    reader?: Audience;
   },
   flows = 0,
   products: readonly string[] = [],
@@ -506,7 +511,8 @@ function renderCard(
   cover?: DocCover,
   where?: string,
 ): string {
-  const name = nodeName(node);
+  const names = micro.reader !== undefined ? cardNames(nodeLabel(node, micro.reader)) : undefined;
+  const name = names?.primary ?? nodeName(node);
   const guess = isGuess(node);
   const desc = hasCardDescription(node.description);
   const platforms = facts?.platforms.map((p) => platformName(p, facts.webHosting)) ?? [];
@@ -535,7 +541,7 @@ function renderCard(
       : facts?.prodDomain !== undefined
         ? `<span class="tc dom">${escapeHtml(facts.prodDomain)}</span>`
         : node.displayName !== undefined
-          ? `<span class="tc">${escapeHtml(node.label)}</span>`
+          ? `<span class="tc">${escapeHtml(names?.secondary ?? node.label)}</span>`
           : '';
   const chips = platformChips(facts);
   const second = chips === '' ? subText : `<span class="l2">${subText}${chips}</span>`;
@@ -656,6 +662,29 @@ function renderProductBricks(
 // 근거가 섞인 묶음의 배지는 테두리를 점선으로 둔다. 공용 CSS를 고치면 섞인 묶음이 없는 그림까지 바이트가 바뀌어 속성으로 단다
 const MIXED_PILL = ` stroke-dasharray="3 2"`;
 
+/** 카드 아래 용어 칩. 뜻풀이는 engine/explain/terms가 찾은 풀이 문장을 그대로 쓴다 */
+export function renderTermChips(chips: readonly TermChip[]): string {
+  if (chips.length === 0) return '';
+  return (
+    '<ul class="term-chips" aria-label="만나게 될 용어">' +
+    chips
+      .map(
+        (c) =>
+          `<li class="term-chip" data-source="${escapeHtml(c.sourceModule)}">` +
+          `<span class="term">${escapeHtml(c.term)}</span>` +
+          `<span class="gloss">${escapeHtml(c.gloss)}</span></li>`,
+      )
+      .join('') +
+    '</ul>'
+  );
+}
+
+export const TERM_CHIP_CSS = `.term-chips { display: flex; flex-wrap: wrap; gap: var(--gestalt-gap-inline); margin: 0; padding: 0; list-style: none; }
+.term-chip { display: grid; gap: 2px; max-width: 320px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-card); background: var(--surface); }
+.term-chip .term { font-family: var(--mono); font-size: 12px; color: var(--text); }
+.term-chip .gloss { font-size: 12px; color: var(--text-2); }
+`;
+
 /** 묶음 이름 뒤에 붙는 말. 코드로 확인된 고리와 문서나 사용자 근거뿐인 고리가 섞였을 때만 붙는다 */
 export function inferredNote(inferred: number | undefined): string {
   return inferred !== undefined ? ` (문서 근거만 있는 연결 ${inferred}개 포함)` : '';
@@ -729,6 +758,7 @@ interface CanvasSpec {
   inner?: Record<string, number>;
   /** 접힌 root의 덩어리 카드. 있으면 nodes 대신 이걸 그린다 */
   chunks?: ChunkCard[];
+  reader?: Audience;
 }
 
 /** 렌더러가 글자를 채운 덩어리 카드. 공유본이면 제목과 설명이 가린 글자다 */
@@ -991,6 +1021,7 @@ function renderLevelSection(spec: CanvasSpec): string {
           ...(frameOf.has(n.id) || frameOf.has(n.parent ?? '')
             ? { frame: frameOf.get(n.id) ?? frameOf.get(n.parent!)! }
             : {}),
+          ...(spec.reader !== undefined ? { reader: spec.reader } : {}),
         },
         spec.flows?.[n.id] ?? 0,
         productNames(layout, n.id),
@@ -2963,6 +2994,7 @@ export function renderArchitectureHtml(
     services: payload.services,
     microHosts: new Set(payload.microHosts ?? []),
     ...docCoverSpec(payload.nodes, payload.docOverlay),
+    ...(opts.reader !== undefined ? { reader: opts.reader } : {}),
   });
   return renderPage({ audience: opts.audience, ir, payload, sections: section, drill: false });
 }
@@ -3214,6 +3246,7 @@ export function renderDrilldownHtml(
             ...(l.id === ROOT_LEVEL_ID && chunkCards.length > 0 ? { chunks: chunkCards } : {}),
             ...(l.outside !== undefined ? { outside: l.outside } : {}),
             ...(l.focusId !== undefined ? { focusId: l.focusId } : {}),
+            ...(opts.reader !== undefined ? { reader: opts.reader } : {}),
             hidden: l.id !== ROOT_LEVEL_ID,
             services: base.services,
             microHosts: new Set(base.microHosts ?? []),

@@ -13,10 +13,14 @@ import {
 } from './freshness.js';
 import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
+import { computeHotSpots, type HotSpotOptions, type HotSpotReport } from './hot-spots.js';
+import { selectTourFiles, type TourSelectOptions, type TourSelection } from './tour-select.js';
 import { getPluginForFile } from './plugins/index.js';
+import { clearAliasCache } from './plugins/typescript-alias.js';
+import { classifyRepoFiles, type FileClassificationStats } from './file-classification.js';
 import { syncCoChange, queryCoChange, buildCoChangeLookup } from './cochange.js';
 import type { CoChangeQueryOptions } from './cochange.js';
-import { NodeKind } from './types.js';
+import { EdgeKind, NodeKind } from './types.js';
 import { logger } from '#core/core/logger.js';
 import type {
   BuildMode,
@@ -55,20 +59,21 @@ export interface EmbeddingBuildResult {
   timeTakenMs: number;
 }
 
-function getFilesRecursively(
-  repoRoot: string,
-  excludePatterns: string[],
-  include?: string[],
-): string[] {
+function includeMatcher(include?: string[]): (rel: string) => boolean {
+  const includeRoots = include
+    ?.filter((p) => !p.startsWith('**'))
+    .map((p) => p.replace(/\*\*.*$/, '').replace(/\/$/, ''));
+  if (!includeRoots || includeRoots.length === 0) return () => true;
+  return (rel) => includeRoots.some((r) => rel.startsWith(r));
+}
+
+function getFilesRecursively(repoRoot: string, excludePatterns: string[]): string[] {
   const excludeSegments = new Set(
     excludePatterns.filter((p) => p.endsWith('/**')).map((p) => p.slice(0, -3)),
   );
   const excludeSuffixes = excludePatterns
     .filter((p) => !p.includes('/') && p.startsWith('*.'))
     .map((p) => p.slice(1));
-  const includeRoots = include
-    ?.filter((p) => !p.startsWith('**'))
-    .map((p) => p.replace(/\*\*.*$/, '').replace(/\/$/, ''));
 
   // recursive 모드는 다 훑은 뒤에야 거를 수 있어 node_modules 같은 제외 디렉토리까지
   // 내려간다. 이 레포에서 목록 하나 뽑는 데 0.5초가 넘게 걸려 질의마다 돌리기엔
@@ -90,9 +95,6 @@ function getFilesRecursively(
       }
       if (!entry.isFile()) continue;
       if (excludeSuffixes.some((s) => entry.name.endsWith(s))) continue;
-      const rel = fullPath.slice(repoRoot.length + 1);
-      if (includeRoots && includeRoots.length > 0 && !includeRoots.some((r) => rel.startsWith(r)))
-        continue;
       results.push(fullPath);
     }
   };
@@ -108,6 +110,25 @@ const SCOPE_META_KEY = 'build_scope';
  */
 const DOC_INDEX_KEY = 'doc_index_version';
 const DOC_INDEX_VERSION = '1';
+
+/**
+ * 파서가 만드는 엣지가 바뀌면 올린다. 다르면 주석 색인 버전과 똑같이 한 번 전량 파싱한다.
+ * 1: 별칭 import 해석과 타입 전용 import 표시
+ */
+const PARSER_VERSION_KEY = 'parser_version';
+const PARSER_VERSION = '1';
+
+function indexCurrent(store: CodeGraphStore): boolean {
+  return (
+    store.getMeta(DOC_INDEX_KEY) === DOC_INDEX_VERSION &&
+    store.getMeta(PARSER_VERSION_KEY) === PARSER_VERSION
+  );
+}
+
+function markIndexCurrent(store: CodeGraphStore): void {
+  store.setMeta(DOC_INDEX_KEY, DOC_INDEX_VERSION);
+  store.setMeta(PARSER_VERSION_KEY, PARSER_VERSION);
+}
 
 export const STALE_MESSAGE = '갱신 중이라 이전 그래프 기준';
 export const REINDEX_PENDING_MESSAGE =
@@ -192,10 +213,16 @@ export class CodeGraphEngine {
     logger.info('code_graph.build_started', { module: 'code-graph/engine', repoRoot, mode });
 
     const scope = this.resolveScope(store, opts, mode);
-    const files = this.listScopeFiles(repoRoot, scope);
+    const { files, classification } = this.classifyScopeFiles(repoRoot, scope);
+    if (classification.vendored > 0 || classification.generated > 0) {
+      logger.info('code_graph.files_classified', {
+        module: 'code-graph/engine',
+        ...classification,
+      });
+    }
 
     let plan: ChangePlan;
-    if (mode === 'incremental' && store.getMeta(DOC_INDEX_KEY) === DOC_INDEX_VERSION) {
+    if (mode === 'incremental' && indexCurrent(store)) {
       plan = planFromDrift(detectDrift(store, files));
     } else {
       const current = new Set(files);
@@ -209,8 +236,8 @@ export class CodeGraphEngine {
     store.setMeta(SCOPE_META_KEY, JSON.stringify(scope));
 
     const result = this.applyPlan(repoRoot, store, plan, mode, start);
-    store.setMeta(DOC_INDEX_KEY, DOC_INDEX_VERSION);
-    return result;
+    markIndexCurrent(store);
+    return { ...result, classification };
   }
 
   /**
@@ -233,7 +260,7 @@ export class CodeGraphEngine {
     const maxInlineParse = opts.maxInlineParse ?? Infinity;
 
     const files = this.listScopeFiles(repoRoot, scope);
-    const reindex = store.getMeta(DOC_INDEX_KEY) !== DOC_INDEX_VERSION;
+    const reindex = !indexCurrent(store);
     // 옛 DB는 stat 행이 없어 드리프트 검사가 파일을 전부 읽는다. 어차피 넘길 거면 그것도 건너뛴다
     if (reindex && files.length > maxInlineParse) {
       return this.reindexPending(files.length, undefined, start);
@@ -262,7 +289,7 @@ export class CodeGraphEngine {
     }
 
     try {
-      if (store.getMeta(DOC_INDEX_KEY) !== DOC_INDEX_VERSION) {
+      if (!indexCurrent(store)) {
         const files = this.listScopeFiles(repoRoot, scope);
         const current = new Set(files);
         const known = new Set([...store.getAllFileStats().keys(), ...store.getGraphFilePaths()]);
@@ -273,7 +300,7 @@ export class CodeGraphEngine {
           'incremental',
           Date.now(),
         );
-        store.setMeta(DOC_INDEX_KEY, DOC_INDEX_VERSION);
+        markIndexCurrent(store);
         return {
           status: 'refreshed',
           changed: driftCounts(drift),
@@ -350,10 +377,32 @@ export class CodeGraphEngine {
   }
 
   private listScopeFiles(repoRoot: string, scope: BuildScope): string[] {
+    return this.classifyScopeFiles(repoRoot, scope).files;
+  }
+
+  /**
+   * 범위 안 코드 파일을 모으고 복사해 온 코드(vendored)와 생성 코드를 뺀다.
+   * 빌드와 refresh가 같은 목록을 봐야 드리프트 검사가 뺀 파일을 added로 잡지 않는다.
+   */
+  private classifyScopeFiles(
+    repoRoot: string,
+    scope: BuildScope,
+  ): { files: string[]; classification: FileClassificationStats } {
     const excludePatterns = [...DEFAULT_EXCLUDE, ...(scope.exclude ?? [])];
-    return getFilesRecursively(repoRoot, excludePatterns, scope.include).filter(
+    // 절반 경계와 주 언어는 레포 전체로 정한다. include로 좁힌 목록으로 세면 third_party/만
+    // 넣은 빌드에서 후보가 전부라 표시가 꺼지고 그 파일이 own으로 들어간다
+    const candidates = getFilesRecursively(repoRoot, excludePatterns).filter(
       (f) => getPluginForFile(f) !== null,
     );
+    const rels = candidates.map((f) => f.slice(repoRoot.length + 1));
+    const { files: verdicts, stats } = classifyRepoFiles(rels);
+    const inScope = includeMatcher(scope.include);
+    return {
+      files: candidates.filter(
+        (_, i) => verdicts.get(rels[i]!)?.origin === 'own' && inScope(rels[i]!),
+      ),
+      classification: stats,
+    };
   }
 
   private applyPlan(
@@ -365,6 +414,7 @@ export class CodeGraphEngine {
   ): BuildResult {
     const parseSet = new Set(plan.toParse);
     const removedSet = new Set(plan.removed);
+    clearAliasCache(repoRoot);
 
     if (mode === 'incremental') {
       // 바뀌거나 지워진 파일(F)을 참조하던 파일(A)들도 함께 재파싱 대상에 포함한다.
@@ -716,6 +766,34 @@ export class CodeGraphEngine {
     return store.getStats(dbPath);
   }
 
+  /** 그래프의 노드와 엣지로 hot spot을 판정한다. 문장의 경로는 repoRoot 기준 상대 경로다 */
+  hotSpots(repoRoot: string, opts: Omit<HotSpotOptions, 'repoRoot'> = {}): HotSpotReport {
+    const store = this.getStore(repoRoot);
+    return computeHotSpots(
+      store.getNodesByKind(NodeKind.File),
+      store.getEdgesByKind(EdgeKind.IMPORTS_FROM),
+      { ...opts, repoRoot },
+    );
+  }
+
+  /** 투어 파일을 고른다. 허브와 위험한 곳은 같은 노드와 엣지로 판정한 hot spot 결과를 그대로 쓴다 */
+  tourFiles(
+    repoRoot: string,
+    opts: Omit<TourSelectOptions, 'repoRoot'> & {
+      hotSpots?: Omit<HotSpotOptions, 'repoRoot'>;
+    } = {},
+  ): { selection: TourSelection; hotSpots: HotSpotReport } {
+    const store = this.getStore(repoRoot);
+    const nodes = store.getNodesByKind(NodeKind.File);
+    const edges = store.getEdgesByKind(EdgeKind.IMPORTS_FROM);
+    const { hotSpots: hotSpotOpts, ...selectOpts } = opts;
+    const hotSpots = computeHotSpots(nodes, edges, { ...hotSpotOpts, repoRoot });
+    return {
+      selection: selectTourFiles(nodes, edges, hotSpots, { ...selectOpts, repoRoot }),
+      hotSpots,
+    };
+  }
+
   /**
    * Checks if a code-graph.db exists for the given repo root.
    */
@@ -947,6 +1025,11 @@ export class CodeGraphEngine {
       // Not a git repo or no changes — return empty
       return [];
     }
+  }
+
+  /** 그래프에 노드가 있는 파일 수. stats()는 노드와 엣지 수, DB 크기까지 읽어서 파일 수만 필요하면 이쪽을 쓴다 */
+  fileCount(repoRoot: string): number {
+    return this.getStore(repoRoot).countFiles();
   }
 }
 

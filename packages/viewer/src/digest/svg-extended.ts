@@ -328,17 +328,11 @@ export function squarify(values: number[], box: Box): Box[] {
   const scale = (box.w * box.h) / total;
   const order = values.map((_, i) => i).sort((a, b) => values[b]! - values[a]!);
   let rest = { ...box };
-  const area = (row: number[]) => row.reduce((a, i) => a + values[i]! * scale, 0);
-  const worst = (row: number[], side: number) => {
-    const s = area(row);
-    const areas = row.map((i) => values[i]! * scale);
-    return Math.max(
-      (side * side * Math.max(...areas)) / (s * s),
-      (s * s) / (side * side * Math.min(...areas)),
-    );
-  };
-  const lay = (row: number[]) => {
-    const s = area(row);
+  // 행의 넓이 합과 최대, 최소를 더해 가며 들고 있어 칸 하나를 더할 때 행 전체를 다시 훑지 않는다.
+  // 훑으면 긴 행에서 제곱으로 느려지고 Math.max(...areas) 펼침이 엔진 인자 한도에 걸린다
+  const worst = (sum: number, max: number, min: number, side: number) =>
+    Math.max((side * side * max) / (sum * sum), (sum * sum) / (side * side * min));
+  const lay = (row: number[], s: number) => {
     if (rest.w >= rest.h) {
       const cw = s / rest.h;
       let y = rest.y;
@@ -360,16 +354,29 @@ export function squarify(values: number[], box: Box): Box[] {
     }
   };
   let row: number[] = [];
+  let sum = 0;
+  let max = 0;
+  let min = Infinity;
   for (const i of order) {
+    const a = values[i]! * scale;
     const side = Math.min(rest.w, rest.h);
-    if (row.length === 0 || worst([...row, i], side) <= worst(row, side)) {
+    if (
+      row.length === 0 ||
+      worst(sum + a, Math.max(max, a), Math.min(min, a), side) <= worst(sum, max, min, side)
+    ) {
       row.push(i);
+      sum += a;
+      max = Math.max(max, a);
+      min = Math.min(min, a);
     } else {
-      lay(row);
+      lay(row, sum);
       row = [i];
+      sum = a;
+      max = a;
+      min = a;
     }
   }
-  if (row.length) lay(row);
+  if (row.length) lay(row, sum);
   return out;
 }
 

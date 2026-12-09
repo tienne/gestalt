@@ -111,9 +111,20 @@ function hasSequence(v: string): boolean {
 
 // 이름은 끝 토막만 본다. routeToken처럼 앞이 무엇이든 token으로 끝나면 비밀 이름이다
 const SECRET_NAME =
-  /(?:^|_)(?:api_?key|apikey|secret(?:_?key)?|client_?secret|app_?secret|token|access_?token|refresh_?token|auth_?token|bearer_?token|id_?token|passw(?:or)?d|pwd|pass|private_?key|secret_?access_?key|access_?key|signing_?(?:key|secret)|webhook_?secret|encryption_?key|auth(?:orization)?(?:_?key)?|master_?key|credentials?|session_?key|cookie_?secret|dsn)$/i;
+  /(?:^|_)(?:api_?key|apikey|secret(?:_?key)?|secret_?key_?base|client_?secret|app_?secret|token|access_?token|refresh_?token|auth_?token|bearer_?token|id_?token|passw(?:or)?d|pwd|pass|private_?key|secret_?access_?key|access_?key|signing_?(?:key|secret)|webhook_?secret|encryption_?key|auth(?:orization)?(?:_?key)?|master_?key|credentials?|session_?key|cookie_?secret|dsn)$/i;
 const PASSWORD_NAME = /(?:^|_)(?:passw(?:or)?d|pwd|pass)$/i;
 const ACCESS_TOKEN_NAME = /(?:^|_)(?:access|refresh|auth|bearer|id|api)_?token$/i;
+// PGPASSWORD, MYSQLPWD처럼 구분자 없이 이어 붙인 .env 대문자 이름. 소문자 이름까지 받으면 bypass 같은 낱말이 걸린다
+const GLUED_SECRET_NAME = /^[A-Z0-9]+(?:PASSWORD|PASSWD|PWD|SECRET|TOKEN)$/;
+const GLUED_PASSWORD_NAME = /^[A-Z0-9]+(?:PASSWORD|PASSWD|PWD)$/;
+
+function isSecretName(name: string): boolean {
+  return SECRET_NAME.test(snake(name)) || (ENV_NAME.test(name) && GLUED_SECRET_NAME.test(name));
+}
+
+function isPasswordName(name: string): boolean {
+  return PASSWORD_NAME.test(snake(name)) || (ENV_NAME.test(name) && GLUED_PASSWORD_NAME.test(name));
+}
 
 /** camelCase, kebab-case, 점 표기를 snake_case로 */
 function snake(name: string): string {
@@ -129,7 +140,7 @@ function assignedValueIsSecret(name: string, value: string): boolean {
   if (v.length < 4 || v.includes(SECRET_MASK) || /\s/.test(v)) return false;
   if (NOT_A_VALUE.test(v) || ENV_REFERENCE.test(v) || PLACEHOLDER.test(v)) return false;
   const n = snake(name);
-  const password = PASSWORD_NAME.test(n);
+  const password = isPasswordName(name);
   // 비밀번호는 사람이 고르므로 pk_로 시작해도 봐주지 않는다. 다만 화면 파일 경로를 가리키는 표는 흔하다
   if (password) return !looksLikeFilePath(v);
   if (PUBLIC_KEY.test(v) || looksLikePath(v) || /^https?:\/\//.test(v)) return false;
@@ -162,7 +173,7 @@ function bareValueIsSecret(name: string, op: string, value: string): boolean {
 
 function passwordLikeCall(name: string, value: string): boolean {
   return (
-    PASSWORD_NAME.test(snake(name)) &&
+    isPasswordName(name) &&
     /\d/.test(value) &&
     (ENV_NAME.test(name) || /^[A-Z]|^[^([]*\d/.test(value))
   );
@@ -185,7 +196,7 @@ function splitUnmatchedClosers(raw: string): { value: string; tail: string } {
 }
 
 function urlParamIsSecret(key: string, value: string): boolean {
-  if (!SECRET_NAME.test(snake(key)) && !URL_SECRET_KEY.test(key)) return false;
+  if (!isSecretName(key) && !URL_SECRET_KEY.test(key)) return false;
   return !value.includes(SECRET_MASK) && !PLACEHOLDER.test(value) && !ENV_REFERENCE.test(value);
 }
 
@@ -285,6 +296,45 @@ const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 const QUOTED_RANDOM = /(["'`])([A-Za-z0-9+/=_-]{32,8192})\1/g;
 const BARE_RANDOM = /(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{32,8192}={0,2}(?![A-Za-z0-9+/=_-])/g;
 
+// `Authorization: Basic …`, `"Authorization": "Bearer …"` 헤더 값. 헤더 이름과 방식은 남긴다
+const AUTH_HEADER =
+  /(Authorization["']?\s{0,10}[:=]\s{0,10}["']?(?:Basic|Bearer)\s{1,10})([A-Za-z0-9+/=_.-]{8,4096})/gi;
+// 명령 이름을 같이 걸어야 `docker run -u 1000:1000`, `grep -p` 같은 줄을 안 가린다.
+// -u는 `-uadmin:pw`처럼 붙여 쓰거나 `-sSu`처럼 짧은 옵션과 묶을 수 있다. --user는 공백이나 =를 요구해야
+// --user-agent를 안 건드린다. `\`로 이은 다음 줄(CRLF 포함)도 같은 명령이라 줄마다 500자까지 20줄을 넘어간다.
+// 21번째 이은 줄부터는 못 가린다. 묶은 짧은 옵션의 앞 글자에서 u를 뺐다. `-uuuu…`처럼 u가 이어지면 u마다
+// 되짚기가 생기기 때문이다. 한 줄에 curl이 몰린 입력은 curl마다 이은 줄을 다시 훑어 크기에 비례해 수 초까지 걸린다
+const CURL_USER =
+  /(\bcurl\b(?:[^\n]{0,500}?\\\r?\n){0,20}?[^\n]{0,500}?(?<=\s)(?:-[A-Za-tv-z]{0,10}u(?:\s|\\\r?\n){0,10}|--user(?:(?:\s|\\\r?\n){1,10}|=))["']?[^\s:"']{1,256}:)([^\s"']{1,256})/g;
+const MYSQL_PASSWORD = /(\bmysql(?:dump|admin)?\b[^\n]{0,500}?\s-p)([^\s"']{1,256})/g;
+// `DB_PASSWORD = os.environ["X"] or "…"`, `process.env.DB_PASSWORD || "…"`의 폴백 리터럴. 이름은 같은 줄 앞쪽에서 찾는다
+const FALLBACK_LITERAL = /((?:\bor\b|\|\||\?\?)\s{0,10})(["'])([^"'\s]{6,256})\2/g;
+// os.getenv("DB_PASSWORD", "…"), environ.get, env()의 기본값 인자
+const ENV_DEFAULT =
+  /((?:getenv|environ\.get|\benv)\(\s{0,10}["']([A-Za-z0-9_]{1,100})["']\s{0,10},\s{0,10})(["'])([^"'\s]{6,256})\3/g;
+const IDENT_IN_LINE = /[A-Za-z_][\w]{0,100}/g;
+
+/** 리터럴 앞 같은 줄에 나온 낱말 중 비밀 이름. 너무 먼 앞은 보지 않는다 */
+function secretNameBefore(text: string, offset: number): string | undefined {
+  // 줄 시작을 글 전체에서 거슬러 찾으면 줄바꿈 없는 긴 한 줄에서 일치마다 줄 앞까지 훑어 제곱 시간이 된다.
+  // 어차피 앞 300자만 보므로 그 창 안에서만 찾는다
+  const win = text.slice(Math.max(0, offset - 300), offset);
+  const head = win.slice(win.lastIndexOf('\n') + 1);
+  const words = head.match(IDENT_IN_LINE) ?? [];
+  for (let i = words.length - 1; i >= 0; i--) if (isSecretName(words[i]!)) return words[i];
+  return undefined;
+}
+
+/** 명령행이나 헤더에 박힌 값이 참조나 안내 문구가 아닌 진짜 값인지 */
+function literalIsSecret(v: string): boolean {
+  return (
+    !v.includes(SECRET_MASK) &&
+    !NOT_A_VALUE.test(v) &&
+    !ENV_REFERENCE.test(v) &&
+    !PLACEHOLDER.test(v)
+  );
+}
+
 const PRIVATE_KEY_BEGIN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
 const PRIVATE_KEY_END = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
 
@@ -320,7 +370,7 @@ function maskBare(text: string): MaskResult {
     // `login(password=…)`, `[password=…]`처럼 대입을 감싼 닫는 괄호가 값 끝에 붙어 온다
     const { value, tail } = splitUnmatchedClosers(raw);
     const last = name.split('.').pop() ?? name;
-    if (value.length >= 4 && SECRET_NAME.test(snake(last)) && bareValueIsSecret(last, op, value)) {
+    if (value.length >= 4 && isSecretName(last) && bareValueIsSecret(last, op, value)) {
       masked += 1;
       return `${name}${op}${SECRET_MASK}${tail}`;
     }
@@ -335,7 +385,8 @@ function maskBare(text: string): MaskResult {
 
 /**
  * 글자에서 비밀값을 가린다. 비밀값이 없으면 같은 글자를 돌려준다.
- * 가리는 순서: 개인 키 블록, 알려진 키 형식, JWT, 접속 주소 비밀번호, 비밀 이름에 대입한 따옴표 값,
+ * 가리는 순서: 개인 키 블록, 알려진 키 형식, JWT, 접속 주소 비밀번호, Authorization 헤더, curl과 mysql 명령행 비밀번호,
+ * 환경 변수 기본값과 폴백 리터럴, 비밀 이름에 대입한 따옴표 값,
  * URL 쿼리와 fragment의 비밀 키 값, 비밀 이름에 대입한 따옴표 없는 값, 따옴표 안 무작위 긴 글자, 산문 속 따옴표 없는 생성 키 꼴
  */
 export function maskSecrets(text: string): MaskResult {
@@ -365,11 +416,37 @@ export function maskSecrets(text: string): MaskResult {
     masked += 1;
     return `${head}${SECRET_MASK}@`;
   });
+  out = out.replace(AUTH_HEADER, (m, head: string, v: string) => {
+    if (!literalIsSecret(v) || hasSequence(v)) return m;
+    masked += 1;
+    return head + SECRET_MASK;
+  });
+  for (const re of [CURL_USER, MYSQL_PASSWORD]) {
+    out = out.replace(re, (m, head: string, v: string) => {
+      if (!literalIsSecret(v)) return m;
+      masked += 1;
+      return head + SECRET_MASK;
+    });
+  }
+  out = out.replace(ENV_DEFAULT, (m, head: string, name: string, q: string, v: string) => {
+    if (!isSecretName(name) || !assignedValueIsSecret(name, v)) return m;
+    masked += 1;
+    return `${head}${q}${SECRET_MASK}${q}`;
+  });
+  out = out.replace(
+    FALLBACK_LITERAL,
+    (m, op: string, q: string, v: string, offset: number, whole: string) => {
+      const name = secretNameBefore(whole, offset);
+      if (name === undefined || !assignedValueIsSecret(name, v)) return m;
+      masked += 1;
+      return `${op}${q}${SECRET_MASK}${q}`;
+    },
+  );
   out = out.replace(
     QUOTED_ASSIGN,
     (m, q: string, name: string, op: string, q2: string, value: string) => {
       const last = name.split('.').pop() ?? name;
-      if (!SECRET_NAME.test(snake(last)) || !assignedValueIsSecret(last, value)) return m;
+      if (!isSecretName(last) || !assignedValueIsSecret(last, value)) return m;
       masked += 1;
       return `${q}${name}${q}${op}${q2}${SECRET_MASK}${q2}`;
     },
@@ -393,4 +470,48 @@ export function maskSecrets(text: string): MaskResult {
     return SECRET_MASK;
   });
   return { text: masked === 0 ? text : out, masked };
+}
+
+const CONTINUED = /\\\r?$/;
+
+/**
+ * 줄 수를 지키며 가린다. 줄 번호로 범위를 가리키는 화면(코드 패널)에 싣는 글자용이다.
+ * 개인 키 블록은 BEGIN부터 END까지(END가 없으면 글 끝까지) 줄마다 표식으로 바꾸고 나머지는 줄마다 maskSecrets를 돈다.
+ * `\`로 이은 줄은 묶어서 돈다
+ */
+export function maskSecretsKeepLines(text: string): MaskResult {
+  if (text.length === 0) return { text, masked: 0 };
+  let masked = 0;
+  let inKey = false;
+  const src = text.split('\n');
+  const lines: string[] = [];
+  for (let i = 0; i < src.length; i++) {
+    const line = src[i]!;
+    if (!inKey && PRIVATE_KEY_BEGIN.test(line)) {
+      masked += 1;
+      inKey = !PRIVATE_KEY_END.test(line.slice(PRIVATE_KEY_BEGIN.exec(line)!.index + 1));
+      lines.push(SECRET_MASK);
+      continue;
+    }
+    if (inKey) {
+      if (PRIVATE_KEY_END.test(line)) inKey = false;
+      lines.push(SECRET_MASK);
+      continue;
+    }
+    // `\`로 이은 줄은 한 명령이라 묶어서 가린다. 줄마다 따로 가리면 다음 줄에 있는 `-u admin:pw`를 놓친다.
+    // 묶음 안에는 개인 키 블록이 안 들어오고 나머지 패턴은 줄바꿈을 안 지우므로 가린 뒤에도 줄 수가 같다
+    let end = i;
+    while (
+      end + 1 < src.length &&
+      CONTINUED.test(src[end]!) &&
+      !PRIVATE_KEY_BEGIN.test(src[end + 1]!)
+    )
+      end++;
+    const r = maskSecrets(src.slice(i, end + 1).join('\n'));
+    masked += r.masked;
+    // 이은 줄이 수십만 개여도 push(...)의 인자 수 한도에 안 걸리게 하나씩 넣는다
+    for (const out of r.text.split('\n')) lines.push(out);
+    i = end;
+  }
+  return { text: masked === 0 ? text : lines.join('\n'), masked };
 }

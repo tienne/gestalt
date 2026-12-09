@@ -1,3 +1,5 @@
+import type { FileClassificationStats } from './file-classification.js';
+
 // ─── Code Graph Node Types ───────────────────────────────────────
 export enum NodeKind {
   File = 'File',
@@ -38,6 +40,8 @@ export interface CodeGraphEdge {
   targetId: string;
   line?: number;
   updatedAt: number;
+  /** IMPORTS_FROM 엣지가 import type이나 type만 고른 import로만 이어졌다. 런타임에는 없는 의존이다 */
+  typeOnly?: boolean;
 }
 
 // ─── Blast Radius ────────────────────────────────────────────────
@@ -320,6 +324,13 @@ export interface BuildResult {
    * 수집 안 된 자리에서 0을 "함께 바뀐 게 없다"로 읽게 된다.
    */
   coChange?: CoChangeBuildSummary;
+  /**
+   * 파일 수집 단계에서 자기 코드와 복사해 온 코드(vendored), 생성 코드를 가른 통계.
+   * vendored와 생성 코드는 그래프에 안 들어간다. include와 상관없이 레포 전체 코드 파일로 센다.
+   * exclude로 뺀 파일은 세지 않는다.
+   * build 결과에만 싣는다
+   */
+  classification?: FileClassificationStats;
 }
 
 // ─── Blast Radius Options ────────────────────────────────────────

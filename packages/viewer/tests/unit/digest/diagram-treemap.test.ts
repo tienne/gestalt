@@ -9,6 +9,7 @@ import {
   walkDiagram,
   type Diagram,
 } from '#viewer/digest/index.js';
+import type { Box } from '#viewer/digest/svg-extended.js';
 import { renderDigestHtml } from '#viewer/digest/render-html.js';
 import { sampleTranscript } from './fixture.js';
 import { issuesOf, rawWith, rectsInside, sec, withDiagram, withFigure } from './diagram-helpers.js';
@@ -179,6 +180,94 @@ describe('트리맵 도식', () => {
         expect(c.h).toBe(0);
         for (const v of [c.x, c.y, c.w, c.h]) expect(Number.isNaN(v)).toBe(false);
       }
+    });
+  });
+
+  describe('squarify 누적 계산', () => {
+    // 행을 매번 다시 훑는 기준 구현. 누적 계산이 같은 배치를 내는지 견주는 데 쓴다
+    function squarifyByRescan(values: number[], box: Box): Box[] {
+      const out: Box[] = values.map(() => ({ x: box.x, y: box.y, w: 0, h: 0 }));
+      const total = values.reduce((a, b) => a + b, 0);
+      if (!Number.isFinite(total) || total <= 0) return out;
+      const scale = (box.w * box.h) / total;
+      const order = values.map((_, i) => i).sort((a, b) => values[b]! - values[a]!);
+      let rest = { ...box };
+      const area = (row: number[]) => row.reduce((a, i) => a + values[i]! * scale, 0);
+      const worst = (row: number[], side: number) => {
+        const s = area(row);
+        const areas = row.map((i) => values[i]! * scale);
+        return Math.max(
+          (side * side * Math.max(...areas)) / (s * s),
+          (s * s) / (side * side * Math.min(...areas)),
+        );
+      };
+      const lay = (row: number[]) => {
+        const s = area(row);
+        if (rest.w >= rest.h) {
+          const cw = s / rest.h;
+          let y = rest.y;
+          for (const i of row) {
+            const h = (values[i]! * scale) / cw;
+            out[i] = { x: rest.x, y, w: cw, h };
+            y += h;
+          }
+          rest = { x: rest.x + cw, y: rest.y, w: rest.w - cw, h: rest.h };
+        } else {
+          const rh = s / rest.w;
+          let x = rest.x;
+          for (const i of row) {
+            const w = (values[i]! * scale) / rh;
+            out[i] = { x, y: rest.y, w, h: rh };
+            x += w;
+          }
+          rest = { x: rest.x, y: rest.y + rh, w: rest.w, h: rest.h - rh };
+        }
+      };
+      let row: number[] = [];
+      for (const i of order) {
+        const side = Math.min(rest.w, rest.h);
+        if (row.length === 0 || worst([...row, i], side) <= worst(row, side)) {
+          row.push(i);
+        } else {
+          lay(row);
+          row = [i];
+        }
+      }
+      if (row.length) lay(row);
+      return out;
+    }
+
+    // 시드를 고정한 의사 난수라 돌 때마다 같은 입력이다
+    function seeded(seed: number): () => number {
+      let x = seed;
+      return () => {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        return x / 2147483648;
+      };
+    }
+
+    it('행 전체를 다시 훑는 기준 구현과 같은 배치를 낸다', () => {
+      const rand = seeded(7);
+      const boxes: Box[] = [
+        { x: 0, y: 0, w: 400, h: 200 },
+        { x: 10, y: 20, w: 120, h: 480 },
+        { x: 0, y: 0, w: 300, h: 300 },
+      ];
+      for (let round = 0; round < 60; round++) {
+        const n = 1 + Math.floor(rand() * 120);
+        const values = Array.from({ length: n }, () =>
+          rand() < 0.2 ? 1 + Math.floor(rand() * 5) : Math.round(rand() * 5000) + 1,
+        );
+        for (const box of boxes)
+          expect(squarify(values, box)).toEqual(squarifyByRescan(values, box));
+      }
+    });
+
+    it('칸이 수십만 개여도 인자 펼침 한도에 걸리지 않는다', () => {
+      const values = new Array<number>(300_000).fill(1);
+      const out = squarify(values, { x: 0, y: 0, w: 1000, h: 1000 });
+      expect(out).toHaveLength(300_000);
+      expect(out.every((c) => Number.isFinite(c.w) && Number.isFinite(c.h))).toBe(true);
     });
   });
 
