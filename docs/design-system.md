@@ -208,7 +208,7 @@
 | PR5 | code-graph의 graph-viz, peer, local-pr-web, conductor-web 사용처 이전                      |
 | PR6 | 옛 토큰 이름과 옛 모션 값 삭제, MotionId를 새 값으로 전환, `radius-tile`을 `radius-card`로 |
 
-범위 밖이어도 어느 PR에서나 고칠 수 있는 파일이 있다. 범위 안 소스를 옮기느라 바뀌는 래칫 기록 `scripts/design-hardcode-ratchet.json`과 그 소스의 출력을 담은 스냅샷과 생성물, 이 문서의 이행표다. 스냅샷과 생성물은 blick 정적 화면 스냅샷(`packages/viewer/tests/unit/blick/__snapshots__/blick-static.html`), architecture 옛 HTML 해시(`packages/viewer/tests/fixtures/architecture-legacy/html-hashes.json`), 발표 템플릿(`plugin/role-agents/presentation-designer/templates/`) 같은 것이다. 생성물과 스냅샷은 생성 명령으로만 갱신하고 손으로 고치지 않는다. 그 밖의 화면 소스는 자기 범위 밖이면 고치지 않는다.
+범위 밖이어도 어느 PR에서나 고칠 수 있는 파일이 있다. 범위 안 소스를 옮기느라 바뀌는 래칫 기록 `scripts/design-hardcode-ratchet.json`과 그 소스의 출력을 담은 스냅샷과 생성물, 이 문서의 이행표다. 예를 들면 blick 정적 화면의 스냅샷(`packages/viewer/tests/unit/blick/__snapshots__/blick-static.html`), architecture의 옛 HTML 해시(`packages/viewer/tests/fixtures/architecture-legacy/html-hashes.json`), 발표 템플릿(`plugin/role-agents/presentation-designer/templates/`)이 있다. 생성물과 스냅샷은 생성 명령으로만 갱신하고 손으로 고치지 않는다. 그 밖의 화면 소스는 자기 범위 밖이면 고치지 않는다.
 
 PR1은 새 값을 새 이름으로만 더한다. 옛 토큰은 이름과 값을 그대로 두므로 PR1을 머지해도 기존 화면의 모양은 그대로다. 문서 사이트 토큰 페이지(docs-site)만 새 토큰 그룹의 행이 늘어 달라지고 나머지 화면은 한 픽셀도 바뀌지 않는다. 새 토큰은 `theme/tokens.ts`의 `FONT_ROLE_TOKENS`, `WEIGHT_STEP_TOKENS`, `TYPE_TOKENS`, `RADIUS_ROLE_TOKENS`, `RING_TOKENS`, `SHADOW_TONE_TOKENS`와 `theme/motion.ts`의 `MOTION_STEP_TOKENS`에 있다. 파일별 사용처는 [`design-system-inventory.md`](./design-system-inventory.md)에 있다.
 
@@ -448,7 +448,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 | `motion`       | 시간을 적은 `transition`, `animation`                         |
 | `legacy-token` | PR6에서 지울 옛 토큰 이름 참조                                |
 
-템플릿 문자열 보간 바로 뒤에 단위를 붙인 값(`font-size:${size}px`, `transition: opacity ${ms}ms`)도 숫자를 직접 적은 것과 같게 센다.
+템플릿 문자열 보간 바로 뒤에 단위를 붙인 값(`font-size:${size}px`, `transition: opacity ${ms}ms`)도 숫자를 직접 적은 것과 같게 센다. 보간 안에 단위까지 적은 리터럴(`font-size: ${big ? '15px' : '13px'}`)도 센다. 단위는 대소문자를 가리지 않아 `13PX`도 센다. 값은 선언 끝(`;`, `}`)이나 문자열을 닫는 따옴표에서 끊고 줄바꿈에서는 끊지 않는다. `transition:` 뒤에서 줄을 바꾸고 다음 줄에 `200ms`를 적어도 선언 끝까지 한 값으로 본다.
 
 기록은 파일 경로마다 종류별 개수를 적는다. 0인 종류는 적지 않는다.
 
@@ -458,7 +458,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 - 커스텀 속성 선언(`--x: 12px`)
 - em, rem, 퍼센트로 적은 크기
 - 50% 모서리
-- 보간만 있고 단위가 붙지 않은 값(`font-size:${size}`, `box-shadow:${shadow}`)
+- 보간만 있고 단위가 붙지 않은 값(`font-size:${size}`, `box-shadow:${shadow}`). 보간 안에 단위까지 적은 리터럴이 있으면 센다.
 - 레포 밖을 가리키는 심링크. 레포 안을 가리키는 심링크는 센다.
 
 알고 남긴 빈틈이 있다. 화면 안 커스텀 속성에 값을 직접 담아 `var()`로 쓰면 안 잡힌다. 지금은 `architecture/html-theme.ts`의 `--card-shadow: 0 0 0 transparent` 두 곳뿐이다. CSS 선언 꼴이 아닌 자리도 세지 않는다. 따옴표로 감싼 속성 키(`{ 'font-size': '13px' }`)와 camelCase 속성(`fontSize`), `style.setProperty('border-radius', '4px')`가 그렇다.
@@ -469,13 +469,13 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 - 파일의 개수가 기록보다 적은데 기록을 내리지 않았다. 메시지는 `<파일>: <종류> 개수가 N개로 줄었다` 꼴이다.
 - 기록이 기준 ref의 기록보다 많다. 메시지는 `<파일>: <종류> 기록이 N개로 <ref> 기준(M개)보다 많다` 꼴이다. 같은 PR 안에서 기록을 같이 올려 검사를 넘기는 길을 막는다.
 
-기준 비교는 파일별, 종류별로 한다. 기준 ref의 기록과 지금 기록 파일을 파일마다 종류마다 맞대어 하나라도 많으면 실패한다. 다른 파일에서 줄인 몫으로 늘어난 파일을 메우지 못하고 다른 종류가 줄어도 늘어난 종류를 메우지 못한다. 기준 기록에 없던 파일이 새로 생기면 그 파일의 기준은 0이다.
+기준 비교는 파일별, 종류별로 한다. 기준 ref의 기록과 지금 기록 파일을 파일마다 종류마다 맞대어 하나라도 많으면 실패한다. 다른 파일에서 줄인 몫으로 늘어난 파일을 메우지 못하고 다른 종류가 줄어도 늘어난 종류를 메우지 못한다. 기준 기록에 없던 파일이 새로 생기면 그 파일의 기준은 0이다. 파일을 옮기거나 이름을 바꾸면 새 경로는 기준이 0이라 옛 경로의 개수를 이어받지 못한다. 옮기기만 하는 PR로 나눠도 같다. 하드코딩이 남은 파일을 옮기는 PR은 그 파일의 직접 값을 토큰으로 바꿔 개수를 0으로 만들어야 통과한다.
 
-기준 ref는 PR CI에서 그 PR의 base 브랜치다. GitHub이 넣어 주는 `GITHUB_BASE_REF`를 `origin/<base>`로 쓴다. 스택 PR도 자기 base와 비교한다. PR2가 PR1 브랜치를 base로 쓰면 PR1 브랜치의 기록이 기준이다. `GITHUB_BASE_REF`가 없거나 브랜치 이름으로 쓸 수 없는 값(`..`이 들어 있거나 `-`로 시작하는 값)이면 `origin/main`을 쓴다.
+기준 ref는 PR CI에서 그 PR의 base 브랜치다. GitHub이 넣어 주는 `GITHUB_BASE_REF`를 `origin/<base>`로 쓴다. `GITHUB_BASE_REF`가 없거나 브랜치 이름으로 쓸 수 없는 값(`..`이 들어 있거나 `-`로 시작하는 값)이면 `origin/main`을 쓴다. CI는 main을 base로 둔 PR에만 돈다(`.github/workflows/ci.yml`의 `pull_request.branches`). 앞 PR 브랜치를 base로 쌓은 PR은 CI가 안 돌고 로컬 gate에는 `GITHUB_BASE_REF`가 없어 `origin/main`이 기준이다.
 
-기준 ref에 기록 파일이 없으면 기준 비교는 건너뛴다. 이 검사를 들여오는 PR1이 그렇다. 기준 ref 자체를 못 읽으면 그 브랜치만 `git fetch origin <브랜치>`로 한 번 받아 오고 그래도 못 읽으면 실패한다. 로컬에서 오프라인이라 실패했다면 네트워크가 되는 곳에서 `git fetch origin main`을 한 뒤 다시 돌린다. 경고만 남기고 넘어가는 길은 일부러 두지 않았다. 검사를 끄는 수단을 늘리지 않으려는 것이다. 같은 까닭으로 끄기 주석(`// verify-design-hardcode-disable` 같은 것)도 지원하지 않는다. 그런 주석을 적어도 그 자리를 그대로 센다.
+기준 ref에 기록 파일이 없으면 기준 비교는 건너뛴다. 이 검사를 들여오는 PR1과 PR1이 main에 머지되기 전에 그 위에 쌓은 PR이 그렇다. 이때는 기록을 올려도 검사가 막지 못하므로 리뷰에서 `scripts/design-hardcode-ratchet.json` diff에 늘어난 숫자가 없는지 본다(아래 기록 내리기). 기준 ref 자체를 못 읽으면 그 브랜치만 `git fetch origin <브랜치>`로 한 번 받아 오고 그래도 못 읽으면 실패한다. 로컬에서 오프라인이라 실패했다면 네트워크가 되는 곳에서 `git fetch origin main`을 한 뒤 다시 돌린다. 경고만 남기고 넘어가는 길은 일부러 두지 않았다. 검사를 끄는 수단을 늘리지 않으려는 것이다. 같은 까닭으로 끄기 주석(`// verify-design-hardcode-disable` 같은 것)도 지원하지 않는다. 그런 주석을 적어도 그 자리를 그대로 센다.
 
-git은 `-c core.fsmonitor=false -c core.hooksPath=/dev/null`로 부른다. 레포 설정에 걸린 훅이나 fsmonitor 명령이 검사 도중에 돌지 않게 하려는 것이다.
+git은 `-c core.fsmonitor=false -c core.hooksPath=/dev/null`로 부른다. 레포 설정에 걸린 훅이나 fsmonitor 명령이 검사 도중에 돌지 않게 하려는 것이다. 테스트는 이 보장을 기준 ref를 받아 오는(fetch) 경로에서 확인한다(`tests/unit/scripts/verify-design-hardcode.test.ts`의 "기준 ref를 받아 올 때 레포 설정의 fsmonitor와 훅을 돌리지 않는다").
 
 ### 기록 내리기
 
