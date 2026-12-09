@@ -4,9 +4,11 @@ import type {
   ExtractorFamily,
   ExtractorRiskTier,
   ToolchainContext,
+  ToolchainRunOptions,
 } from '../extractor.js';
 import { relationId, stableId } from '../stable-id.js';
 import type { ExtractedStructure, JsonValue, StructureItem, StructureRelation } from '../types.js';
+import { parseDocument } from '../serialize.js';
 import { expectSuccess } from '../toolchain.js';
 import { DEFAULT_EXCLUDE } from '../extractors/shared.js';
 
@@ -33,6 +35,11 @@ export interface KindSpec<M> {
    * 신뢰와 툴체인 없이 돈다
    */
   outputOption?: string;
+  /**
+   * 전에 이 추출기로 뽑아 레포에 둔 구조 문서를 받는 옵션 이름. 주면 read를 건너뛰고 그 문서를
+   * 그대로 낸다. 툴체인을 못 까는 CI에서 커밋마다 내보낸 결과를 비교할 때 쓴다
+   */
+  snapshotOption?: string;
   /** outputOption 말고도 실행 여부가 옵션에 달렸을 때 */
   executes?(options: Readonly<Record<string, unknown>>): boolean;
   toolchainCommand?(options: Readonly<Record<string, unknown>>): string;
@@ -56,14 +63,23 @@ export function defineFamily<M>(
       exclude: spec.exclude ?? DEFAULT_EXCLUDE,
       version: spec.version,
       async extract(ctx) {
+        const snapshot = spec.snapshotOption ? ctx.options[spec.snapshotOption] : undefined;
+        if (typeof snapshot === 'string') {
+          const doc = parseDocument(readRequired(ctx, snapshot, spec.snapshotOption!));
+          if (doc.extractor !== spec.id) {
+            throw new Error(`${snapshot}은 ${doc.extractor}의 구조 문서입니다 (${spec.id} 필요)`);
+          }
+          return { items: doc.items, relations: doc.relations };
+        }
         return toStructure(await spec.read(ctx));
       },
     };
     if (spec.toolchain) ex.toolchain = spec.toolchain;
     if (riskTier === 'toolchain') {
-      const { outputOption, executes } = spec;
+      const { outputOption, snapshotOption, executes } = spec;
       ex.executesToolchain = (options) => {
         if (outputOption && options[outputOption] !== undefined) return false;
+        if (snapshotOption && options[snapshotOption] !== undefined) return false;
         return executes ? executes(options) : true;
       };
     }
@@ -84,7 +100,7 @@ export function runTool(
   ctx: ExtractorContext,
   command: string,
   args: readonly string[],
-  opts: { cwd?: string; input?: string } = {},
+  opts: ToolchainRunOptions = {},
 ): string {
   return expectSuccess(command, args, requireToolchain(ctx).run(command, args, opts));
 }
