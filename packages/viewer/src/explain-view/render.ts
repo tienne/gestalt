@@ -49,7 +49,7 @@ const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 const v = (role: string) => `var(--gestalt-color-${role})`;
 
-// 아래 바 문장은 13px 글자 네 줄까지 보이고 넘치면 굴린다. 스크롤 여백은 바가 가장 클 때의 높이에 맞춘다
+// 아래 바 문장은 본문 글자 크기(--gestalt-type-body-size)로 네 줄까지 보이고 넘치면 굴린다. 스크롤 여백은 바가 가장 클 때의 높이에 맞춘다
 // forced-colors 안의 Highlight, CanvasText는 토큰이 아니라 고대비 모드가 정하는 시스템 색 이름이라 그대로 쓴다
 const CSS = `
 html{--xv-now-text-max:calc(var(--gestalt-type-body-size)*1.6*4);--xv-now-max:calc(var(--xv-now-text-max) + var(--gestalt-space-2)*2 + var(--gestalt-hairline)*2);scroll-padding-bottom:calc(var(--xv-now-max) + var(--gestalt-space-2))}
