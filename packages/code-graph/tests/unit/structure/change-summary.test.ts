@@ -107,6 +107,7 @@ describe('buildStructureChangeSummary', () => {
       diffs: [api, deps, assets],
       families: FAMILIES,
       reports: reports({}, {}),
+      documents: [doc('workspace-deps', [core, util, app])],
     });
 
     expect(summary.status).toBe('changed');
@@ -120,10 +121,11 @@ describe('buildStructureChangeSummary', () => {
     expect(summary.publicApi[2]!.previousName).toBe('formatDate');
 
     expect(summary.dependency.map((e) => [e.change, e.name, e.risk ?? null])).toEqual([
-      ['added', `${app.id} -> ${core.id}`, 'medium'],
-      ['added', `${core.id} -> ${util.id}`, 'medium'],
-      ['removed', `${app.id} -> ${util.id}`, null],
+      ['added', '@x/app -> @x/core', 'medium'],
+      ['added', '@x/core -> @x/util', 'medium'],
+      ['removed', '@x/app -> @x/util', null],
     ]);
+    expect(summary.dependency[0]).toMatchObject({ from: '@x/app', to: '@x/core' });
 
     // 새 공개 API, 새 패키지 항목, 일반 묶음 변경은 나머지다
     expect(summary.other.map((e) => [e.extractor, e.change, e.name])).toEqual([

@@ -18,6 +18,9 @@ export interface StructureSummaryEntry {
   kind: string;
   /** 항목 이름. 관계면 `출발 -> 도착` 이름 */
   name: string;
+  /** 관계의 출발과 도착 항목 이름. 문서에서 못 찾으면 ID다. 항목이면 없다 */
+  from?: string;
+  to?: string;
   /** 이름 바뀜이면 바뀌기 전 이름 */
   previousName?: string;
   changedFields: string[];

@@ -16,6 +16,7 @@ import type { Extractor, ExtractorFamily } from './extractor.js';
 import type { ExtractionReport } from './report.js';
 import { compareCodeUnits } from './serialize.js';
 import type { StructureRuleViolation } from './structure-rules.js';
+import type { StructureDocument } from './types.js';
 
 export interface StructureSummaryInput {
   base: string;
@@ -27,6 +28,8 @@ export interface StructureSummaryInput {
   reports: ExtractionReport[];
   /** 이번 변경으로 새로 생긴 위반. newViolations 결과를 넘긴다 */
   violations?: StructureRuleViolation[];
+  /** 두 시점의 구조 문서. 관계 양 끝을 ID 대신 항목 이름으로 적는 데 쓴다 */
+  documents?: StructureDocument[];
 }
 
 const DEPENDENCY_FAMILIES: ReadonlySet<ExtractorFamily> = new Set([
@@ -70,6 +73,7 @@ function toEntry(
   change: ChangeView,
   category: StructureSummaryCategory,
   risk: { level: DiffRiskLevel; rules: string[] } | undefined,
+  nameOf: (id: string) => string,
 ): StructureSummaryEntry {
   const previousName =
     change.type === 'renamed' && typeof change.before.name === 'string'
@@ -86,6 +90,11 @@ function toEntry(
     changedFields: change.changedFields,
     riskRules: risk?.rules ?? [],
   };
+  if (change.target === 'relation') {
+    entry.from = nameOf(change.from);
+    entry.to = nameOf(change.to);
+    entry.name = `${entry.from} -> ${entry.to}`;
+  }
   if (previousName !== undefined) entry.previousName = previousName;
   if (risk && risk.level !== 'none') entry.risk = risk.level;
   return entry;
@@ -127,7 +136,15 @@ export function buildStructureChangeSummary(input: StructureSummaryInput): Struc
     dependency: [],
     other: [],
   };
+  const names = new Map<string, string>();
+  for (const doc of input.documents ?? []) {
+    for (const item of doc.items) names.set(`${doc.extractor}\0${item.id}`, item.name);
+  }
   for (const diff of input.diffs) {
+    for (const item of [...diff.added, ...diff.removed]) {
+      names.set(`${diff.extractor}\0${item.id}`, item.name);
+    }
+    const nameOf = (id: string) => names.get(`${diff.extractor}\0${id}`) ?? id;
     const risks = new Map<string, { level: DiffRiskLevel; rules: string[] }>();
     for (const r of diff.risks) {
       const key = riskKey(r.type, r.target, r.id);
@@ -141,7 +158,7 @@ export function buildStructureChangeSummary(input: StructureSummaryInput): Struc
     for (const change of listChanges(diff)) {
       const category = categorize(change, family);
       const risk = risks.get(riskKey(change.type, change.target, change.id));
-      sections[category].push(toEntry(change, category, risk));
+      sections[category].push(toEntry(change, category, risk, nameOf));
     }
   }
   for (const list of Object.values(sections)) list.sort(compareEntries);
