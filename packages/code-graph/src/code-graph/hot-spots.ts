@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
-import { compareImportCycles } from './cycles.js';
+import { compareFileImportCycles } from './cycles.js';
 import { comparePaths, fileImportEdges } from './file-imports.js';
 import type { CodeGraphEdge, CodeGraphNode } from './types.js';
 import { NodeKind } from './types.js';
@@ -99,7 +99,9 @@ export function computeHotSpots(
   const productImporters = new Map<string, Set<string>>();
   const testImporters = new Map<string, Set<string>>();
   // import type 엣지도 센다. 타입만 가져다 써도 그 파일이 바뀌면 함께 봐야 해서다
-  for (const { from, to } of fileImportEdges(edges)) {
+  // 순환 판정 두 번(값 import만, import type 포함)까지 같은 목록을 쓴다
+  const fileEdges = fileImportEdges(edges);
+  for (const { from, to } of fileEdges) {
     if (from === to || !isTest.has(to)) continue;
     const bucket = isTest.get(from) === true ? testImporters : productImporters;
     let set = bucket.get(to);
@@ -144,7 +146,7 @@ export function computeHotSpots(
       sentence: `${show(filePath)}: 한 파일이 ${value}줄이다.`,
     }));
 
-  const cycleReport = compareImportCycles(edges);
+  const cycleReport = compareFileImportCycles(fileEdges);
   // 목록을 자를 때 큰 고리가 남도록 크기 순으로 다시 세운다
   const cycles: HotSpot[] = [...cycleReport.cycles]
     .sort((a, b) => b.files.length - a.files.length || comparePaths(a.files[0]!, b.files[0]!))
@@ -265,7 +267,8 @@ function cyclePaths(paths: string[]): string {
 export function repoRelativePath(filePath: string, repoRoot: string | undefined): string {
   if (!repoRoot || !isAbsolute(filePath)) return filePath;
   const rel = relative(repoRoot, filePath);
-  if (rel.startsWith('..') || isAbsolute(rel)) return filePath;
+  // `..foo/` 같은 하위 폴더 이름을 레포 밖으로 잘못 보지 않게 구분자까지 맞춰 본다
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return filePath;
   return rel.split(sep).join('/');
 }
 
@@ -280,12 +283,15 @@ function sizeAtLeast(minBytes: number): (filePath: string) => boolean {
   };
 }
 
+// 줄 배열을 만들지 않으려고 문자열로 풀지 않고 바이트에서 줄바꿈(0x0A)을 센다. UTF-8에서 0x0A는
+// 줄바꿈 말고는 나오지 않아 글자로 센 값과 같다
 function readLineCount(filePath: string): number | undefined {
   try {
-    const text = readFileSync(filePath, 'utf-8');
-    if (text.length === 0) return 0;
-    const newlines = text.split('\n').length - 1;
-    return text.endsWith('\n') ? newlines : newlines + 1;
+    const buf = readFileSync(filePath);
+    if (buf.length === 0) return 0;
+    let newlines = 0;
+    for (let at = buf.indexOf(0x0a); at !== -1; at = buf.indexOf(0x0a, at + 1)) newlines++;
+    return buf[buf.length - 1] === 0x0a ? newlines : newlines + 1;
   } catch {
     return undefined;
   }

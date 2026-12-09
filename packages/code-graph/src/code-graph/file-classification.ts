@@ -81,8 +81,11 @@ const MADE_BY_TOOL =
 const SOFT_VENDOR_DIRS = new Set(['wrappers', 'contrib']);
 
 // 테스트와 문서, 예제는 레포마다 양이 크게 달라 절반 경계와 주 언어를 흔든다. 개수에서만 빼고
-// 판정은 다른 파일과 같게 한다
-const TESTY =
+// 판정은 다른 파일과 같게 한다.
+// "테스트 파일인가"를 가리는 규칙은 아니다. fixtures/, stories/, testdata/처럼 테스트 러너가 안
+// 돌리는 자리까지 넓게 잡아 세지 않을 뿐이다. 그래프 노드의 isTest(언어 플러그인)나 blast-radius의
+// isTestFile과 결과가 다른 게 맞다. hot spot과 투어는 이 규칙이 아니라 노드의 isTest를 본다
+const UNCOUNTED_TEST_LIKE =
   /(^|\/)(__tests__|tests?|spec|specs|e2e|fixtures?|__mocks__|mocks?|testing|stories|__snapshots__|testdata|expected)(\/|$)|\.(test|spec|stories)\.[a-z]+$/i;
 const DOCSY = /(^|\/)(docs?|examples?|demos?|samples?|benchmarks?)(\/|$)/i;
 
@@ -94,28 +97,43 @@ function toPosix(relPath: string): string {
   return relPath.replace(/\\/g, '/');
 }
 
-/**
- * 경로 하나를 판정한다. 절반 경계는 레포 전체를 봐야 해서 여기서는 따지지 않는다.
- * `mainLanguage`를 안 주면 `library-copy` 규칙은 걸리지 않는다.
- */
-export function classifyPath(
-  relPath: string,
-  mainLanguage?: string,
-  languageOf: LanguageOf = defaultLanguageOf,
-): FileClassification {
+interface SplitPath {
+  path: string;
+  name: string;
+  /** 소문자로 바꾼 폴더 이름들. 파일 이름은 빠진다 */
+  dirs: string[];
+}
+
+function splitPath(relPath: string): SplitPath {
   const path = toPosix(relPath);
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  return {
+    path,
+    name: path.slice(path.lastIndexOf('/') + 1),
+    dirs: path.toLowerCase().split('/').slice(0, -1),
+  };
+}
+
+/** wrappers/나 contrib/ 아래 라이브러리 폴더에 든 파일인지. 주 언어에 따라 판정이 바뀌는 건 이 경로뿐이다 */
+function softVendorIndex(dirs: readonly string[]): number {
+  const soft = dirs.findIndex((d) => SOFT_VENDOR_DIRS.has(d));
+  return soft >= 0 && soft < dirs.length - 1 ? soft : -1;
+}
+
+function classifySplit(
+  { path, name, dirs }: SplitPath,
+  mainLanguage: string | undefined,
+  languageOf: LanguageOf,
+): FileClassification {
   if (MADE_BY_TOOL.test(name)) return { origin: 'generated', rule: 'made-by-tool', matched: name };
 
-  const dirs = path.toLowerCase().split('/').slice(0, -1);
   const generatedDir = dirs.find((d) => GENERATED_DIRS.has(d));
   if (generatedDir) return { origin: 'generated', rule: 'generated-dir', matched: generatedDir };
 
   const vendorDir = dirs.find((d) => VENDOR_DIRS.has(d));
   if (vendorDir) return { origin: 'vendored', rule: 'vendor-dir', matched: vendorDir };
 
-  const soft = dirs.findIndex((d) => SOFT_VENDOR_DIRS.has(d));
-  if (soft >= 0 && soft < dirs.length - 1 && mainLanguage) {
+  const soft = softVendorIndex(dirs);
+  if (soft >= 0 && mainLanguage) {
     const lang = languageOf(path);
     if (lang && lang !== mainLanguage) {
       return {
@@ -126,6 +144,18 @@ export function classifyPath(
     }
   }
   return { origin: 'own' };
+}
+
+/**
+ * 경로 하나를 판정한다. 절반 경계는 레포 전체를 봐야 해서 여기서는 따지지 않는다.
+ * `mainLanguage`를 안 주면 `library-copy` 규칙은 걸리지 않는다.
+ */
+export function classifyPath(
+  relPath: string,
+  mainLanguage?: string,
+  languageOf: LanguageOf = defaultLanguageOf,
+): FileClassification {
+  return classifySplit(splitPath(relPath), mainLanguage, languageOf);
 }
 
 function topLanguage(paths: string[], languageOf: LanguageOf): string {
@@ -152,29 +182,47 @@ function topLanguage(paths: string[], languageOf: LanguageOf): string {
  */
 export function classifyRepoFiles(
   relPaths: string[],
-  languageOf: LanguageOf = defaultLanguageOf,
+  rawLanguageOf: LanguageOf = defaultLanguageOf,
 ): RepoClassification {
-  const paths = relPaths.map(toPosix);
-  const counted = (p: string): boolean => !TESTY.test(p) && !DOCSY.test(p);
-  const firstPass = paths.map((p) => [p, classifyPath(p, undefined, languageOf).origin] as const);
-  const code = firstPass.filter(([p, o]) => o !== 'generated' && counted(p));
+  // refresh가 질의마다 이 함수를 부른다. 경로 쪼개기와 규칙 판정, 언어 찾기는 경로마다 한 번만 한다
+  const languages = new Map<string, string | null>();
+  const languageOf: LanguageOf = (p) => {
+    let lang = languages.get(p);
+    if (lang === undefined) {
+      lang = rawLanguageOf(p);
+      languages.set(p, lang);
+    }
+    return lang;
+  };
+  const splits = relPaths.map(splitPath);
+  const counted = splits.map(({ path }) => !UNCOUNTED_TEST_LIKE.test(path) && !DOCSY.test(path));
+  const firstPass = splits.map((sp) => classifySplit(sp, undefined, languageOf));
+  const codeIdx = firstPass.flatMap((c, i) => (c.origin !== 'generated' && counted[i]! ? [i] : []));
   // Bento ownCodeOf와 같은 폴백. 자기 코드에서 셀 언어가 안 나오면 vendored 후보까지 넣어 센다
   const mainLanguage =
     topLanguage(
-      code.filter(([, o]) => o === 'own').map(([p]) => p),
+      codeIdx.filter((i) => firstPass[i]!.origin === 'own').map((i) => splits[i]!.path),
       languageOf,
     ) ||
     topLanguage(
-      code.map(([p]) => p),
+      codeIdx.map((i) => splits[i]!.path),
       languageOf,
     );
 
-  const pathResults = paths.map((p) => [p, classifyPath(p, mainLanguage, languageOf)] as const);
-  const vendoredCandidates = pathResults.filter(([, c]) => c.origin === 'vendored').length;
-  const countedVendored = pathResults.filter(
-    ([p, c]) => c.origin === 'vendored' && counted(p),
-  ).length;
-  const vendoredMarked = countedVendored > 0 && countedVendored * 2 < code.length;
+  // 주 언어를 넣어 다시 봐야 하는 건 첫 판정이 own이면서 wrappers/나 contrib/ 아래인 경로뿐이다
+  const pathResults = firstPass.map((c, i) =>
+    c.origin === 'own' && mainLanguage && softVendorIndex(splits[i]!.dirs) >= 0
+      ? classifySplit(splits[i]!, mainLanguage, languageOf)
+      : c,
+  );
+  let vendoredCandidates = 0;
+  let countedVendored = 0;
+  pathResults.forEach((c, i) => {
+    if (c.origin !== 'vendored') return;
+    vendoredCandidates++;
+    if (counted[i]) countedVendored++;
+  });
+  const vendoredMarked = countedVendored > 0 && countedVendored * 2 < codeIdx.length;
 
   const files = new Map<string, FileClassification>();
   const stats: FileClassificationStats = {
@@ -185,7 +233,7 @@ export function classifyRepoFiles(
     vendoredMarked,
     mainLanguage,
   };
-  pathResults.forEach(([, c], i) => {
+  pathResults.forEach((c, i) => {
     const result: FileClassification =
       c.origin === 'vendored' && !vendoredMarked ? { origin: 'own' } : c;
     files.set(relPaths[i]!, result);

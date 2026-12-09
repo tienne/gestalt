@@ -1,4 +1,4 @@
-import { comparePaths, fileImportEdges } from './file-imports.js';
+import { comparePaths, fileImportEdges, type FileImportEdge } from './file-imports.js';
 import type { CodeGraphEdge } from './types.js';
 
 /** 서로 import로 이어진 파일 묶음 하나. 경로는 사전순이다 */
@@ -27,11 +27,19 @@ export function findImportCycles(
   edges: readonly CodeGraphEdge[],
   opts: FindImportCyclesOptions = {},
 ): ImportCycle[] {
+  return findFileImportCycles(fileImportEdges(edges), opts);
+}
+
+/** findImportCycles와 같고 이미 거른 파일 import 엣지를 받는다. 같은 엣지로 여러 번 셀 때 거르기를 한 번만 한다 */
+export function findFileImportCycles(
+  fileEdges: readonly FileImportEdge[],
+  opts: FindImportCyclesOptions = {},
+): ImportCycle[] {
   const includeTypeOnly = opts.includeTypeOnly === true;
   const adjacency = new Map<string, Set<string>>();
   const selfLoops = new Set<string>();
 
-  for (const { from, to, typeOnly } of fileImportEdges(edges)) {
+  for (const { from, to, typeOnly } of fileEdges) {
     if (!includeTypeOnly && typeOnly) continue;
     if (from === to) {
       selfLoops.add(from);
@@ -65,9 +73,14 @@ export function findImportCycles(
 
 /** 값 import만 센 고리와 import type까지 센 고리를 함께 돌려준다 */
 export function compareImportCycles(edges: readonly CodeGraphEdge[]): ImportCycleReport {
+  return compareFileImportCycles(fileImportEdges(edges));
+}
+
+/** compareImportCycles와 같고 이미 거른 파일 import 엣지를 받는다 */
+export function compareFileImportCycles(fileEdges: readonly FileImportEdge[]): ImportCycleReport {
   return {
-    cycles: findImportCycles(edges),
-    cyclesIncludingTypeOnly: findImportCycles(edges, { includeTypeOnly: true }),
+    cycles: findFileImportCycles(fileEdges),
+    cyclesIncludingTypeOnly: findFileImportCycles(fileEdges, { includeTypeOnly: true }),
   };
 }
 

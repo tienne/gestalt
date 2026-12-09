@@ -108,7 +108,16 @@ export function selectTourFiles(
   }
   const fanIn = (f: string): number => importers.get(f)?.size ?? 0;
   const fanOut = (f: string): number => out.get(f)?.size ?? 0;
-  const sortedTargets = (f: string): string[] => [...(out.get(f) ?? [])].sort(comparePaths);
+  // 진입점 후보마다 BFS를 다시 도니 노드별 정렬 결과를 한 번만 만든다
+  const sortedCache = new Map<string, string[]>();
+  const sortedTargets = (f: string): string[] => {
+    let list = sortedCache.get(f);
+    if (!list) {
+      list = [...(out.get(f) ?? [])].sort(comparePaths);
+      sortedCache.set(f, list);
+    }
+    return list;
+  };
 
   const reachFrom = (starts: readonly string[]): Map<string, number> => {
     const hops = new Map<string, number>();
