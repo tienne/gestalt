@@ -116,6 +116,37 @@ describe('투어 시나리오 따라가기', () => {
     expect(doc.activeElement).toBe(btn);
   });
 
+  it('따라가기가 닫혀 있으면 walk-escape가 아무것도 바꾸지 않는다', () => {
+    const { window, doc } = open();
+    const wrap = doc.getElementById('walk-wrap')!;
+    const btn = doc.querySelector<HTMLElement>('[data-scenario]')!;
+    btn.focus();
+    doc.getElementById('walk-frame')!.dispatchEvent(new window.CustomEvent('walk-escape'));
+    expect(wrap.hidden).toBe(true);
+    expect(doc.activeElement).toBe(btn);
+  });
+
+  it('두 번 열고 닫아도 walk-escape 한 번에 한 번만 닫는다', () => {
+    const { window, doc } = open();
+    const wrap = doc.getElementById('walk-wrap')!;
+    const frame = doc.getElementById('walk-frame')!;
+    const btn = doc.querySelector<HTMLElement>('[data-scenario]')!;
+    const other = doc.querySelectorAll<HTMLElement>('[data-scenario]')[1] ?? btn;
+    btn.focus();
+    btn.click();
+    frame.dispatchEvent(new window.CustomEvent('walk-escape'));
+    expect(wrap.hidden).toBe(true);
+    other.focus();
+    other.click();
+    expect(wrap.hidden).toBe(false);
+    frame.dispatchEvent(new window.CustomEvent('walk-escape'));
+    expect(wrap.hidden).toBe(true);
+    expect(doc.activeElement).toBe(other);
+    btn.focus();
+    frame.dispatchEvent(new window.CustomEvent('walk-escape'));
+    expect(doc.activeElement).toBe(btn);
+  });
+
   it('닫기 단추로 닫아도 연 단추로 포커스를 돌려준다', () => {
     const { doc } = open();
     const btn = doc.querySelector<HTMLElement>('[data-scenario]')!;
