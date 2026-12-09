@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, extname, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { log } from '#core/core/log.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
 import {
@@ -19,11 +18,7 @@ import { renderBlastRingSvg } from '#code-graph/graph-viz/index.js';
 import { changedFilesSince, readHead } from '#viewer/architecture/git-facts.js';
 import { judgeLayers, type ImportEvidence } from '#viewer/architecture/layer-evidence.js';
 import { maskDeepSecrets, secretMaskedWarnings } from '#viewer/architecture/secret-mask.js';
-import {
-  matchStack,
-  type ManifestDependency,
-  type StackSignals,
-} from '#viewer/architecture/stack-match.js';
+import { matchStack } from '#viewer/architecture/stack-match.js';
 import { writeTextAtomic } from '#viewer/architecture/store.js';
 import { buildStructureSketch, type TourFileFact } from '#viewer/architecture/tour-sketch.js';
 import { renderTourHtml, renderTourWalkHtml } from '#viewer/architecture/tour-renderer.js';
@@ -40,36 +35,22 @@ import {
   type TourStop,
 } from '#viewer/architecture/tour.js';
 import type { ArchitectureInput } from '../schemas.js';
+import {
+  importsOf,
+  lineCount,
+  listRepoFiles,
+  manifestEntryFiles,
+  readStackSignals,
+  readText,
+  repoNameOf,
+} from './architecture-tour-signals.js';
+import { parseStoredTour, type StoredTour, type TourScan } from './architecture-tour-stored.js';
 
 /** 서랍에 싣는 코드 앞부분 줄 수와 글자 수 상한 */
 const CODE_LINES = 120;
 const CODE_CHARS = 8_000;
 /** import 스캔과 줄 수 읽기 상한. 큰 레포에서 한 번 부르는 데 몇 초 넘게 멈추지 않게 둔다 */
 const SCAN_FILE_LIMIT = 3_000;
-const SCAN_BYTES_LIMIT = 256 * 1024;
-/** 매니페스트와 파일 목록을 찾을 때 내려가는 깊이와 파일 수 상한 */
-const WALK_DEPTH = 4;
-const WALK_FILE_LIMIT = 20_000;
-const SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  'out',
-  'coverage',
-  'vendor',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.next',
-  '.nuxt',
-  '.turbo',
-  '.nx',
-  '.gestalt',
-  '.gestalt-test',
-  'target',
-]);
-const ENV_EXAMPLE = /^\.env\.(example|sample|template|dist)$/i;
 
 const TOUR_DIR = ['.gestalt', 'architecture'] as const;
 const DATA_FILE = 'tour.data.json';
@@ -100,256 +81,6 @@ async function refreshGraph(repoRoot: string): Promise<FreshnessReport> {
       durationMs: 0,
     };
   }
-}
-
-// ─── 레포 단서 읽기 ─────────────────────────────────────────────
-
-/** git이 추적하는 파일. git 레포가 아니면 깊이를 제한해 직접 훑는다. 레포 기준 상대 경로, 경로 순서다 */
-function listRepoFiles(repoRoot: string): string[] {
-  try {
-    const out = execFileSync('git', ['-C', repoRoot, 'ls-files', '-z'], {
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    const files = out.split('\0').filter((f) => f.length > 0);
-    if (files.length > 0) return files.slice(0, WALK_FILE_LIMIT).sort();
-  } catch {
-    // git 레포가 아니면 아래에서 직접 훑는다
-  }
-  const files: string[] = [];
-  const walk = (dir: string, rel: string, depth: number): void => {
-    if (depth > WALK_DEPTH || files.length >= WALK_FILE_LIMIT) return;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
-      const path = rel === '' ? e.name : `${rel}/${e.name}`;
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) walk(resolve(dir, e.name), path, depth + 1);
-      } else if (e.isFile()) {
-        files.push(path);
-        if (files.length >= WALK_FILE_LIMIT) return;
-      }
-    }
-  };
-  walk(repoRoot, '', 0);
-  return files.sort();
-}
-
-function inSkippedDir(path: string): boolean {
-  return path.split('/').some((part) => SKIP_DIRS.has(part));
-}
-
-function readText(abs: string): string | undefined {
-  try {
-    if (statSync(abs).size > SCAN_BYTES_LIMIT) return undefined;
-    return readFileSync(abs, 'utf-8');
-  } catch {
-    return undefined;
-  }
-}
-
-function npmDeps(source: string, text: string): ManifestDependency[] {
-  let pkg: Record<string, unknown>;
-  try {
-    pkg = JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    return [];
-  }
-  const out: ManifestDependency[] = [];
-  const add = (field: string, dev: boolean): void => {
-    const deps = pkg[field];
-    if (deps === null || typeof deps !== 'object') return;
-    for (const name of Object.keys(deps).sort()) {
-      out.push({ name, source, ...(dev ? { dev: true } : {}) });
-    }
-  };
-  add('dependencies', false);
-  add('peerDependencies', false);
-  add('optionalDependencies', false);
-  add('devDependencies', true);
-  return out;
-}
-
-const PIP_NAME = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)/;
-
-function pipName(spec: string): string | undefined {
-  const m = PIP_NAME.exec(spec);
-  return m ? m[1]! : undefined;
-}
-
-function pipDeps(source: string, text: string): ManifestDependency[] {
-  const out: ManifestDependency[] = [];
-  const dev = /(^|\/)requirements[-_.]?(dev|test|lint|docs)/i.test(source);
-  if (/\.txt$/i.test(source)) {
-    for (const line of text.split('\n')) {
-      const t = line.trim();
-      if (t === '' || t.startsWith('#') || t.startsWith('-')) continue;
-      const name = pipName(t);
-      if (name !== undefined) out.push({ name, source, ...(dev ? { dev: true } : {}) });
-    }
-    return out;
-  }
-  // pyproject.toml. [project] dependencies 배열과 poetry 의존성 표만 본다
-  const arr = /^\s*dependencies\s*=\s*\[([\s\S]*?)\]/m.exec(text);
-  if (arr) {
-    for (const m of arr[1]!.matchAll(/["']([^"']+)["']/g)) {
-      const name = pipName(m[1]!);
-      if (name !== undefined) out.push({ name, source });
-    }
-  }
-  const poetry = /^\[tool\.poetry\.dependencies\]\s*$([\s\S]*?)(?=^\[|$(?![\s\S]))/m.exec(text);
-  if (poetry) {
-    for (const line of poetry[1]!.split('\n')) {
-      const m = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(line);
-      if (m && m[1]!.toLowerCase() !== 'python') out.push({ name: m[1]!, source });
-    }
-  }
-  return out;
-}
-
-function goDeps(source: string, text: string): ManifestDependency[] {
-  const out: ManifestDependency[] = [];
-  const add = (line: string): void => {
-    const m = /^\s*([^\s()]+)\s+v[^\s]+/.exec(line);
-    if (m && !line.includes('// indirect')) out.push({ name: m[1]!, source });
-  };
-  for (const block of text.matchAll(/^require\s*\(([\s\S]*?)^\)/gm)) {
-    for (const line of block[1]!.split('\n')) add(line);
-  }
-  for (const m of text.matchAll(/^require\s+([^(\s].*)$/gm)) add(m[1]!);
-  return out;
-}
-
-/** 환경 변수 이름만 읽는다. 값은 읽지도 싣지도 않는다 */
-function envNames(text: string): string[] {
-  const names: string[] = [];
-  for (const line of text.split('\n')) {
-    const m = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(line);
-    if (m) names.push(m[1]!);
-  }
-  return names;
-}
-
-function readStackSignals(repoRoot: string, files: readonly string[]): StackSignals {
-  const npm: ManifestDependency[] = [];
-  const pip: ManifestDependency[] = [];
-  const go: ManifestDependency[] = [];
-  const env = new Set<string>();
-  for (const path of files) {
-    if (inSkippedDir(path) || path.split('/').length > WALK_DEPTH + 1) continue;
-    const name = basename(path);
-    const isManifest =
-      name === 'package.json' ||
-      /^requirements[^/]*\.txt$/i.test(name) ||
-      name === 'pyproject.toml' ||
-      name === 'go.mod' ||
-      ENV_EXAMPLE.test(name);
-    if (!isManifest) continue;
-    const text = readText(resolve(repoRoot, path));
-    if (text === undefined) continue;
-    if (name === 'package.json') npm.push(...npmDeps(path, text));
-    else if (name === 'go.mod') go.push(...goDeps(path, text));
-    else if (ENV_EXAMPLE.test(name)) for (const k of envNames(text)) env.add(k);
-    else pip.push(...pipDeps(path, text));
-  }
-  return {
-    npm,
-    pip,
-    go,
-    env: [...env].sort(),
-    files: files.filter((f) => !inSkippedDir(f)),
-  };
-}
-
-const JS_IMPORT =
-  /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bexport\s+\*\s+from\s*)['"]([^'"\n]+)['"]/g;
-const PY_IMPORT = /^\s*(?:from\s+([A-Za-z_][\w.]*)\s+import\b|import\s+([A-Za-z_][\w.]*))/gm;
-const GO_IMPORT_BLOCK = /^import\s*\(([\s\S]*?)^\)/gm;
-const GO_IMPORT_LINE = /^import\s+(?:[\w.]+\s+)?"([^"]+)"/gm;
-
-function importsOf(path: string, text: string): ImportEvidence[] {
-  const ext = extname(path).toLowerCase();
-  const out: ImportEvidence[] = [];
-  if (ext === '.py') {
-    for (const m of text.matchAll(PY_IMPORT)) {
-      const spec = m[1] ?? m[2];
-      if (spec !== undefined && !spec.startsWith('.'))
-        out.push({ file: path, specifier: spec, ecosystem: 'pip' });
-    }
-  } else if (ext === '.go') {
-    for (const block of text.matchAll(GO_IMPORT_BLOCK)) {
-      for (const m of block[1]!.matchAll(/"([^"]+)"/g)) {
-        out.push({ file: path, specifier: m[1]!, ecosystem: 'go' });
-      }
-    }
-    for (const m of text.matchAll(GO_IMPORT_LINE)) {
-      out.push({ file: path, specifier: m[1]!, ecosystem: 'go' });
-    }
-  } else {
-    for (const m of text.matchAll(JS_IMPORT)) {
-      out.push({ file: path, specifier: m[1]! });
-    }
-  }
-  return out;
-}
-
-function lineCount(text: string): number {
-  if (text.length === 0) return 0;
-  const newlines = text.split('\n').length - 1;
-  return text.endsWith('\n') ? newlines : newlines + 1;
-}
-
-/** package.json의 main, module, bin이 가리키는 파일. 빌드 결과를 가리키면 소스일 법한 경로도 후보로 넣는다. 그래프에 없는 후보는 tourFiles가 버린다 */
-function manifestEntryFiles(repoRoot: string): string[] {
-  const text = readText(resolve(repoRoot, 'package.json'));
-  if (text === undefined) return [];
-  let pkg: Record<string, unknown>;
-  try {
-    pkg = JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    return [];
-  }
-  const raw: string[] = [];
-  for (const field of ['main', 'module']) {
-    const v = pkg[field];
-    if (typeof v === 'string') raw.push(v);
-  }
-  const bin = pkg['bin'];
-  if (typeof bin === 'string') raw.push(bin);
-  else if (bin !== null && typeof bin === 'object') {
-    for (const v of Object.values(bin)) if (typeof v === 'string') raw.push(v);
-  }
-  const out = new Set<string>();
-  for (const r of raw) {
-    const p = r.replace(/^\.\//, '');
-    out.add(p);
-    const built = /^(dist|build|lib|out)\//;
-    if (!built.test(p)) continue;
-    // dist/bin/cli.js는 bin/cli.ts에서, dist/index.js는 src/index.ts에서 나오는 일이 많다
-    for (const src of [p.replace(built, ''), p.replace(built, 'src/')]) {
-      out.add(src);
-      for (const ext of ['.ts', '.tsx', '.mts']) out.add(src.replace(/\.[cm]?js$/, ext));
-    }
-  }
-  return [...out].map((p) => resolve(repoRoot, p));
-}
-
-function repoNameOf(repoRoot: string): string {
-  const text = readText(resolve(repoRoot, 'package.json'));
-  if (text !== undefined) {
-    try {
-      const name = (JSON.parse(text) as Record<string, unknown>)['name'];
-      if (typeof name === 'string' && name.length > 0) return name;
-    } catch {
-      // 이름을 못 읽으면 폴더 이름을 쓴다
-    }
-  }
-  return basename(repoRoot);
 }
 
 // ─── 투어 데이터 ───────────────────────────────────────────────
@@ -431,27 +162,75 @@ function hotSpotItems(repoRoot: string, report: HotSpotReport): TourHotSpotItem[
   }));
 }
 
-function buildTourData(repoRoot: string, entryFiles: readonly string[] | undefined): TourData {
-  const given = entryFiles?.map((p) => resolve(repoRoot, p)) ?? manifestEntryFiles(repoRoot);
+/** 레포 밖을 가리키는 진입점 입력. 절대 경로나 ..으로 나가는 경로다 */
+function outsideRepo(repoRoot: string, abs: string): boolean {
+  const rel = relative(repoRoot, abs);
+  return isAbsolute(rel) || rel.split(/[\\/]/)[0] === '..';
+}
+
+interface BuiltTour {
+  data: StoredTour;
+  warnings: Array<{ code: string; message: string }>;
+}
+
+/**
+ * 상한을 넘는 레포는 fan-in이 큰 파일부터 읽는다. 경로순 앞쪽만 읽으면 뒤에 오는 패키지가 트리맵과 레이어 판정에서
+ * 통째로 빠지기 때문이다. 읽은 뒤에는 경로 순서로 되돌린다
+ */
+function scanTargets(selection: TourSelection): TourSelection['codeFiles'] {
+  if (selection.codeFiles.length <= SCAN_FILE_LIMIT) return selection.codeFiles;
+  return [...selection.codeFiles]
+    .sort((x, y) => y.fanIn - x.fanIn || (x.filePath < y.filePath ? -1 : 1))
+    .slice(0, SCAN_FILE_LIMIT)
+    .sort((x, y) => (x.filePath < y.filePath ? -1 : x.filePath > y.filePath ? 1 : 0));
+}
+
+function buildTourData(repoRoot: string, input: ArchitectureInput): BuiltTour {
+  const warnings: BuiltTour['warnings'] = [];
+  let given: string[];
+  let entryFrom: StoredTour['entryFrom'];
+  if (input.entryFiles !== undefined) {
+    given = [];
+    for (const p of input.entryFiles) {
+      const abs = resolve(repoRoot, p);
+      if (outsideRepo(repoRoot, abs)) {
+        warnings.push({
+          code: 'ENTRY_OUTSIDE_REPO',
+          message: `레포 밖 경로라 진입점에서 뺐다: ${p}`,
+        });
+      } else given.push(abs);
+    }
+    entryFrom = 'input';
+  } else {
+    given = manifestEntryFiles(repoRoot).filter((abs) => !outsideRepo(repoRoot, abs));
+    entryFrom = 'manifest';
+  }
   const { selection, hotSpots } = codeGraphEngine.tourFiles(repoRoot, {
     ...(given.length > 0 ? { entryFiles: given } : {}),
   });
 
-  const files = listRepoFiles(repoRoot);
-  const signals = readStackSignals(repoRoot, files);
+  const repoFiles = listRepoFiles(repoRoot);
+  const signals = readStackSignals(repoRoot, repoFiles.files);
   const stack = matchStack(signals);
 
   // 코드 파일을 한 번 읽어 줄 수와 외부 import를 같이 모은다
+  const targets = scanTargets(selection);
   const lines = new Map<string, number>();
   const imports: ImportEvidence[] = [];
-  for (const { filePath } of selection.codeFiles.slice(0, SCAN_FILE_LIMIT)) {
-    const text = readText(filePath);
+  for (const { filePath } of targets) {
+    const text = readText(repoRoot, filePath);
     if (text === undefined) continue;
     const path = repoRelativePath(filePath, repoRoot);
     lines.set(path, lineCount(text));
     imports.push(...importsOf(path, text));
   }
   const layers = judgeLayers({ stack, imports });
+  const scan: TourScan = {
+    scanned: targets.length,
+    total: selection.codeFiles.length,
+    truncated: targets.length < selection.codeFiles.length,
+    repoFilesTruncated: repoFiles.truncated,
+  };
 
   const entries = new Set(selection.entries);
   const facts: TourFileFact[] = selection.codeFiles.map(({ filePath, fanIn }) => {
@@ -467,12 +246,13 @@ function buildTourData(repoRoot: string, entryFiles: readonly string[] | undefin
   const sketch = buildStructureSketch({ files: facts, layers, stack });
   const baseCommit = readHead(repoRoot);
 
-  return {
+  const data: StoredTour = {
     schemaVersion: TOUR_SCHEMA_VERSION,
     repoName: repoNameOf(repoRoot),
     ...(baseCommit !== undefined ? { baseCommit } : {}),
     generatedAt: new Date().toISOString(),
     entrySource: selection.entrySource,
+    entryFrom,
     counts: {
       codeFiles: selection.codeFileCount,
       testFiles: hotSpots.counts.testFileCount,
@@ -484,12 +264,25 @@ function buildTourData(repoRoot: string, entryFiles: readonly string[] | undefin
     hotSpots: { sentences: hotSpots.sentences, items: hotSpotItems(repoRoot, hotSpots) },
     stops: buildStops(repoRoot, selection, hotSpots, lines),
     scenarios: [sketchScenario(sketch)],
-    // 줄 수를 센 코드 파일 전부. 스캔 상한(SCAN_FILE_LIMIT)을 넘은 파일과 못 읽은 파일은 빠진다
+    // 줄 수를 센 코드 파일 전부. 스캔 상한에 걸려 안 읽은 파일과 못 읽은 파일은 빠지고 scan이 그 사실을 싣는다
     treemap: treemapFiles(
       [...lines].map(([path, n]) => ({ path, lines: n })),
       layers,
     ),
+    scan,
+    ...(input.reader !== undefined ? { reader: input.reader } : {}),
   };
+  return { data, warnings };
+}
+
+/**
+ * 진입점을 어디서 얻었는지. code-graph는 넘겨받은 진입점을 다 given으로 적으므로
+ * package.json에서 읽은 후보로 고른 경우를 manifest로 갈라 보고한다
+ */
+function entrySourceOf(data: StoredTour): StoredTour['entrySource'] | 'manifest' {
+  return data.entrySource === 'given' && data.entryFrom === 'manifest'
+    ? 'manifest'
+    : data.entrySource;
 }
 
 /** 기준 커밋 뒤 커밋과 아직 커밋 안 한 변경. git이 없거나 기준 커밋을 못 찾으면 빈 목록이다 */
@@ -535,12 +328,11 @@ function describeRequest(data: TourData): object {
 
 async function writeTour(
   repoRoot: string,
-  data: TourData,
-  input: ArchitectureInput,
+  data: StoredTour,
 ): Promise<{ htmlPath: string; warnings: object[]; changedStops: number }> {
   const marked = markChangedStops(data, changedSinceBase(repoRoot, data));
   const { value: masked, hits } = maskDeepSecrets(marked);
-  const reader = input.reader !== undefined ? { reader: input.reader } : {};
+  const reader = data.reader !== undefined ? { reader: data.reader } : {};
   const walk = await renderTourWalkHtml(masked, reader);
   const warnings: object[] = [...secretMaskedWarnings(hits)];
   if (!walk.ok) {
@@ -549,16 +341,17 @@ async function writeTour(
   const html = renderTourHtml(masked, {
     ...reader,
     ...(walk.ok ? { walkHtml: walk.html } : {}),
+    ...(data.scan !== undefined ? { scan: data.scan } : {}),
   });
   const htmlPath = resolve(repoRoot, ...TOUR_DIR, HTML_FILE);
   writeTextAtomic(htmlPath, html);
   return { htmlPath, warnings, changedStops: masked.stops.filter((s) => s.changed).length };
 }
 
-function summaryOf(data: TourData, changedStops: number): object {
+function summaryOf(data: StoredTour, changedStops: number): object {
   return {
     stops: data.stops.length,
-    entrySource: data.entrySource,
+    entrySource: entrySourceOf(data),
     codeFiles: data.counts.codeFiles,
     testFiles: data.counts.testFiles,
     reachable: data.counts.reachable,
@@ -569,6 +362,7 @@ function summaryOf(data: TourData, changedStops: number): object {
     scenarios: data.scenarios.length,
     treemapFiles: data.treemap.length,
     changedStops,
+    ...(data.scan !== undefined ? { scan: data.scan } : {}),
     ...(data.baseCommit !== undefined ? { baseCommit: data.baseCommit } : {}),
   };
 }
@@ -588,23 +382,41 @@ export async function handleArchitectureTour(
     if (!existsSync(dataPath)) {
       return fail('MISSING_INPUT', 'tourDescriptions 전에 tour를 설명 없이 한 번 돌려야 한다.');
     }
-    let base: TourData;
+    let raw: unknown;
     try {
-      base = JSON.parse(readFileSync(dataPath, 'utf-8')) as TourData;
+      raw = JSON.parse(readFileSync(dataPath, 'utf-8'));
     } catch (e) {
       return fail('INVALID_INPUT', `${DATA_FILE}를 못 읽었다: ${String(e)}`);
     }
-    if (base.schemaVersion !== TOUR_SCHEMA_VERSION) {
+    const version = (raw as { schemaVersion?: unknown } | null)?.schemaVersion;
+    if (version !== TOUR_SCHEMA_VERSION) {
       return fail('STALE_TOUR', `${DATA_FILE}가 옛 형식이라 tour를 설명 없이 다시 돌려야 한다.`);
     }
+    // 레포 안 파일이라 남이 넣어 둔 값일 수 있다. 모양이 틀리면 믿지 않고 새로 만들게 한다
+    const parsed = parseStoredTour(raw);
+    if (!parsed.ok) {
+      return fail(
+        'STALE_TOUR',
+        `${DATA_FILE}의 모양이 맞지 않아 tour를 설명 없이 다시 돌려야 한다 (${parsed.message}).`,
+      );
+    }
+    const base = parsed.data;
+    // 두 번째 호출이 reader를 새로 주면 그쪽을 따르고 안 주면 처음 호출의 reader를 지킨다
+    const reader = input.reader ?? base.reader;
     const applied = applyTourDescriptions(base, input.tourDescriptions as TourDescriptions);
-    const out = await writeTour(repoRoot, applied.data, input);
+    const next: StoredTour = {
+      ...applied.data,
+      ...(base.scan !== undefined ? { scan: base.scan } : {}),
+      ...(base.entryFrom !== undefined ? { entryFrom: base.entryFrom } : {}),
+      ...(reader !== undefined ? { reader } : {}),
+    };
+    const out = await writeTour(repoRoot, next);
     return {
       ok: true,
       htmlPath: out.htmlPath,
       openPath: out.htmlPath,
       dataPath,
-      summary: summaryOf(applied.data, out.changedStops),
+      summary: summaryOf(next, out.changedStops),
       warnings: [...applied.warnings, ...out.warnings],
     };
   }
@@ -616,11 +428,11 @@ export async function handleArchitectureTour(
     );
   }
   const freshness = await refreshGraph(repoRoot);
-  const data = buildTourData(repoRoot, input.entryFiles);
+  const built = buildTourData(repoRoot, input);
   // 저장본도 가린 값으로 둔다. 커밋되거나 다른 세션이 읽어도 원래 값이 남지 않는다
-  const { value: stored, hits } = maskDeepSecrets(data);
+  const { value: stored, hits } = maskDeepSecrets(built.data);
   writeJsonAtomic(dataPath, stored);
-  const out = await writeTour(repoRoot, stored, input);
+  const out = await writeTour(repoRoot, stored);
   return {
     ok: true,
     htmlPath: out.htmlPath,
@@ -628,7 +440,7 @@ export async function handleArchitectureTour(
     dataPath,
     summary: summaryOf(stored, out.changedStops),
     describe: describeRequest(stored),
-    warnings: [...secretMaskedWarnings(hits), ...out.warnings],
+    warnings: [...built.warnings, ...secretMaskedWarnings(hits), ...out.warnings],
     freshness,
   };
 }

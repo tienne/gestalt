@@ -101,7 +101,13 @@ interface TourReply {
   ok: true;
   htmlPath: string;
   dataPath: string;
-  summary: { stops: number; changedStops: number; entrySource: string; layers: string[] };
+  summary: {
+    stops: number;
+    changedStops: number;
+    entrySource: string;
+    layers: string[];
+    scan?: Record<string, unknown>;
+  };
   describe?: { stops: Array<{ path: string }>; sketch: Array<{ id: string }> };
   warnings: Array<{ code: string; message: string }>;
 }
@@ -136,7 +142,15 @@ describe('ges_architecture tour', () => {
     expect(data.stops.length).toBeGreaterThanOrEqual(7);
     expect(data.stops.length).toBeLessThanOrEqual(10);
     expect(data.stops[0]).toMatchObject({ path: 'src/index.ts', role: 'entry' });
-    expect(r.summary.entrySource).toBe('given');
+    // 진입점을 안 줬으니 package.json main에서 읽은 후보로 골랐다
+    expect(r.summary.entrySource).toBe('manifest');
+    expect(r.summary.scan).toEqual({
+      scanned: data.counts.codeFiles,
+      total: data.counts.codeFiles,
+      truncated: false,
+      repoFilesTruncated: false,
+    });
+    expect(html).not.toContain('class="scan-note');
     expect(data.stops.every((s) => s.description === undefined)).toBe(true);
     // 앱 모양 그림: 사용자 → 화면, 서버 → 외부 도구
     expect(r.summary.layers).toEqual(['ui', 'server']);
@@ -264,6 +278,64 @@ describe('ges_architecture tour', () => {
     expect(html).toContain('주문 한 건');
     // 저장본은 설명 없는 데이터 그대로라 다시 불러도 설명이 겹치지 않는다
     expect(readFileSync(first.dataPath, 'utf-8')).toBe(before);
+  });
+
+  it('처음 호출의 reader를 저장해 reader 없이 설명을 붙여도 같은 쪽으로 연다', async () => {
+    const root = appRepo();
+    await tour(root, { reader: 'nontech' });
+    const r = await tour(root, { tourDescriptions: { overview: '작은 가게 서버다.' } });
+
+    expect(r.ok).toBe(true);
+    const html = readFileSync(r.htmlPath, 'utf-8');
+    expect(html).toContain('data-reader="nontech"');
+    // 저장본을 거친 code-graph 링 SVG는 허용 목록을 통과해 그대로 그려진다
+    expect(html).toContain('class="blast-ring"');
+  });
+
+  it('저장본 모양이 틀리면 STALE_TOUR로 다시 돌리게 한다', async () => {
+    const root = appRepo();
+    const first = await tour(root);
+    const data = JSON.parse(readFileSync(first.dataPath, 'utf-8')) as {
+      stops: Array<{ role: string }>;
+    };
+    data.stops[0]!.role = 'entry" onmouseover="x';
+    writeFileSync(first.dataPath, JSON.stringify(data));
+
+    const r = (await tour(root, { tourDescriptions: {} })) as unknown as {
+      ok: boolean;
+      errors: Array<{ code: string; message: string }>;
+    };
+    expect(r.ok).toBe(false);
+    expect(r.errors[0]?.code).toBe('STALE_TOUR');
+    expect(r.errors[0]?.message).toContain('stops.0.role');
+  });
+
+  it('저장본의 링 SVG가 허용 목록 밖이면 버리고 그린다', async () => {
+    const root = appRepo();
+    const first = await tour(root);
+    const data = JSON.parse(readFileSync(first.dataPath, 'utf-8')) as {
+      stops: Array<{ ring?: { svg: string } }>;
+    };
+    for (const s of data.stops) {
+      if (s.ring)
+        s.ring.svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle/onclick=x></circle></svg>';
+    }
+    writeFileSync(first.dataPath, JSON.stringify(data));
+
+    const r = await tour(root, { tourDescriptions: {} });
+    expect(r.ok).toBe(true);
+    const html = readFileSync(r.htmlPath, 'utf-8');
+    expect(html).not.toContain('onclick');
+    expect(html).not.toContain('class="blast-ring"');
+  });
+
+  it('레포 밖 진입점 입력은 빼고 경고로 알린다', async () => {
+    const root = appRepo();
+    const r = await tour(root, { entryFiles: ['../outside.ts', '/etc/hosts', 'src/index.ts'] });
+
+    expect(r.ok).toBe(true);
+    expect(r.warnings.filter((w) => w.code === 'ENTRY_OUTSIDE_REPO')).toHaveLength(2);
+    expect(r.summary.entrySource).toBe('given');
   });
 
   it('설명 없이 먼저 돌리지 않았으면 MISSING_INPUT, 그래프가 없으면 MISSING_GRAPH', async () => {
