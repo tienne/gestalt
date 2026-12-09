@@ -256,6 +256,19 @@ describe('새 토큰 값', () => {
     }
   });
 
+  it('밝은 그림자 불투명도는 검정 그림자의 0.3배, 흰 테두리는 그대로다', () => {
+    const darkAlphas = (value: string) =>
+      [...value.matchAll(/rgba\((\d+),\d+,\d+,([\d.]+)\)/g)].map((m) =>
+        m[1] === '255' ? Math.round(Number(m[2]) * 100) : Math.round(Number(m[2]) * 30),
+      );
+    const lightPercents = (value: string) =>
+      [...value.matchAll(/text-primary\) (\d+)%/g)].map((m) => Number(m[1]));
+    for (const [name, dark] of Object.entries(SHADOW_TONE_TOKENS.dark)) {
+      const light = SHADOW_TONE_TOKENS.light[name as keyof typeof SHADOW_TONE_TOKENS.light];
+      expect(lightPercents(light), name).toEqual(darkAlphas(dark));
+    }
+  });
+
   it('그림자는 테마별 블록으로만 나가고 공통 DESIGN_TOKENS에는 안 실린다', () => {
     for (const name of Object.keys(SHADOW_TONE_TOKENS.dark)) {
       expect(DESIGN_TOKENS[name], name).toBeUndefined();

@@ -216,12 +216,6 @@ export const RING_TOKENS = {
 
 export type ShadowTone = 'light' | 'dark';
 
-export type ShadowToken =
-  | '--gestalt-shadow-card'
-  | '--gestalt-shadow-raised'
-  | '--gestalt-shadow-panel'
-  | '--gestalt-shadow-tab-active';
-
 const ink = (percent: number) =>
   `color-mix(in srgb,var(--gestalt-color-text-primary) ${percent}%,transparent)`;
 
@@ -231,15 +225,19 @@ const ink = (percent: number) =>
  * 어두운 테마는 취향 캔버스에서 옮긴 값이다. 밝은 테마는 구조를 그대로 두고 검정 대신 글자색을 섞으며
  * 바깥 그림자 불투명도는 어두운 값의 0.3배(퍼센트 정수로 반올림), 흰 테두리는 불투명도를 그대로 두고 글자색으로 바꿔 도출했다
  */
+const DARK_SHADOWS = {
+  '--gestalt-shadow-card': '0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25)',
+  '--gestalt-shadow-raised': '0 2px 6px rgba(0,0,0,.35),0 18px 48px rgba(0,0,0,.5)',
+  '--gestalt-shadow-panel':
+    '0 0 0 var(--gestalt-hairline) rgba(255,255,255,.06),0 10px 40px rgba(0,0,0,.5)',
+  '--gestalt-shadow-tab-active':
+    '0 0 0 var(--gestalt-hairline) rgba(255,255,255,.07),0 1px 3px rgba(0,0,0,.35)',
+} as const;
+
+export type ShadowToken = keyof typeof DARK_SHADOWS;
+
 export const SHADOW_TONE_TOKENS: Record<ShadowTone, Record<ShadowToken, string>> = {
-  dark: {
-    '--gestalt-shadow-card': '0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25)',
-    '--gestalt-shadow-raised': '0 2px 6px rgba(0,0,0,.35),0 18px 48px rgba(0,0,0,.5)',
-    '--gestalt-shadow-panel':
-      '0 0 0 var(--gestalt-hairline) rgba(255,255,255,.06),0 10px 40px rgba(0,0,0,.5)',
-    '--gestalt-shadow-tab-active':
-      '0 0 0 var(--gestalt-hairline) rgba(255,255,255,.07),0 1px 3px rgba(0,0,0,.35)',
-  },
+  dark: DARK_SHADOWS,
   light: {
     '--gestalt-shadow-card': `0 1px 2px ${ink(9)},0 4px 14px ${ink(8)}`,
     '--gestalt-shadow-raised': `0 2px 6px ${ink(11)},0 18px 48px ${ink(15)}`,
