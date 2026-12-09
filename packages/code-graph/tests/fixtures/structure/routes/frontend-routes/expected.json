@@ -1,0 +1,254 @@
+{
+  "extractor": "frontend-routes",
+  "items": [
+    {
+      "attributes": {
+        "component": "apps/admin/src/pages.tsx#AdminShell"
+      },
+      "id": "layout:apps/admin#AdminShell",
+      "kind": "layout",
+      "name": "AdminShell",
+      "path": "apps/admin/src/router.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/components/AuthGate.tsx#AuthGate"
+      },
+      "id": "layout:apps/web#AuthGate",
+      "kind": "layout",
+      "name": "AuthGate",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/components/ShopLayout.tsx#ShopLayout"
+      },
+      "id": "layout:apps/web#ShopLayout",
+      "kind": "layout",
+      "name": "ShopLayout",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/App.tsx#App",
+        "handler": "App"
+      },
+      "id": "mount:apps/web#/*",
+      "kind": "mount",
+      "name": "/*",
+      "path": "apps/web/src/router.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/settings/SettingsRoutes.tsx#SettingsRoutes",
+        "handler": "SettingsRoutes"
+      },
+      "id": "mount:apps/web#/settings/*",
+      "kind": "mount",
+      "name": "/settings/*",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/admin/src/pages.tsx#Dashboard",
+        "handler": "Dashboard",
+        "index": true
+      },
+      "id": "page:apps/admin#/admin",
+      "kind": "page",
+      "name": "/admin",
+      "path": "apps/admin/src/router.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/admin/src/pages.tsx#Users",
+        "handler": "Users",
+        "index": true
+      },
+      "id": "page:apps/admin#/admin/users",
+      "kind": "page",
+      "name": "/admin/users",
+      "path": "apps/admin/src/user-routes.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/admin/src/pages.tsx#UserDetail",
+        "handler": "UserDetail"
+      },
+      "id": "page:apps/admin#/admin/users/:userId",
+      "kind": "page",
+      "name": "/admin/users/:userId",
+      "path": "apps/admin/src/user-routes.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/Home.tsx#Home",
+        "handler": "Home"
+      },
+      "id": "page:apps/web#/",
+      "kind": "page",
+      "name": "/",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "handler": "Navigate",
+        "redirect": "/"
+      },
+      "id": "page:apps/web#/*",
+      "kind": "page",
+      "name": "/*",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/Cart.tsx#Cart",
+        "handler": "Cart"
+      },
+      "id": "page:apps/web#/cart",
+      "kind": "page",
+      "name": "/cart",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "handler": "Navigate",
+        "redirect": "/cart"
+      },
+      "id": "page:apps/web#/orders",
+      "kind": "page",
+      "name": "/orders",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/Products.tsx#Products",
+        "handler": "Products",
+        "index": true,
+        "wrappers": [
+          "Suspense"
+        ]
+      },
+      "id": "page:apps/web#/products",
+      "kind": "page",
+      "name": "/products",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/ProductDetail.tsx#ProductDetail",
+        "handler": "ProductDetail"
+      },
+      "id": "page:apps/web#/products/:productId",
+      "kind": "page",
+      "name": "/products/:productId",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/settings/Profile.tsx#Profile",
+        "handler": "Profile"
+      },
+      "id": "page:apps/web#/settings/profile",
+      "kind": "page",
+      "name": "/settings/profile",
+      "path": "apps/web/src/pages/settings/SettingsRoutes.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/settings/Security.tsx#Security",
+        "handler": "Security"
+      },
+      "id": "page:apps/web#/settings/security",
+      "kind": "page",
+      "name": "/settings/security",
+      "path": "apps/web/src/pages/settings/SettingsRoutes.tsx"
+    },
+    {
+      "attributes": {
+        "component": "apps/web/src/pages/Home.tsx#Home",
+        "dynamic": true,
+        "handler": "Home"
+      },
+      "id": "page:apps/web#/{PROMO_BASE}/today",
+      "kind": "page",
+      "name": "/{PROMO_BASE}/today",
+      "path": "apps/web/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "reason": "경로가 함수 안의 값이라 정적으로 못 읽습니다"
+      },
+      "id": "unresolved:apps/web#apps/web/src/App.tsx#<Route path={r.path}>",
+      "kind": "unresolved",
+      "name": "<Route path={r.path}>",
+      "path": "apps/web/src/App.tsx"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "mount:apps/web#/settings/*",
+      "id": "uses(mount:apps/web#/settings/* -> layout:apps/web#AuthGate)",
+      "kind": "uses",
+      "to": "layout:apps/web#AuthGate"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/admin#/admin",
+      "id": "uses(page:apps/admin#/admin -> layout:apps/admin#AdminShell)",
+      "kind": "uses",
+      "to": "layout:apps/admin#AdminShell"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/admin#/admin/users",
+      "id": "uses(page:apps/admin#/admin/users -> layout:apps/admin#AdminShell)",
+      "kind": "uses",
+      "to": "layout:apps/admin#AdminShell"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/admin#/admin/users/:userId",
+      "id": "uses(page:apps/admin#/admin/users/:userId -> layout:apps/admin#AdminShell)",
+      "kind": "uses",
+      "to": "layout:apps/admin#AdminShell"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/web#/cart",
+      "id": "uses(page:apps/web#/cart -> layout:apps/web#AuthGate)",
+      "kind": "uses",
+      "to": "layout:apps/web#AuthGate"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/web#/products",
+      "id": "uses(page:apps/web#/products -> layout:apps/web#ShopLayout)",
+      "kind": "uses",
+      "to": "layout:apps/web#ShopLayout"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/web#/products/:productId",
+      "id": "uses(page:apps/web#/products/:productId -> layout:apps/web#ShopLayout)",
+      "kind": "uses",
+      "to": "layout:apps/web#ShopLayout"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/web#/settings/profile",
+      "id": "uses(page:apps/web#/settings/profile -> layout:apps/web#AuthGate)",
+      "kind": "uses",
+      "to": "layout:apps/web#AuthGate"
+    },
+    {
+      "attributes": {},
+      "from": "page:apps/web#/settings/security",
+      "id": "uses(page:apps/web#/settings/security -> layout:apps/web#AuthGate)",
+      "kind": "uses",
+      "to": "layout:apps/web#AuthGate"
+    }
+  ],
+  "schemaVersion": 1
+}

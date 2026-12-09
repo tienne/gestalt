@@ -6,15 +6,16 @@
 UPDATE_STRUCTURE_FIXTURES=1 pnpm exec vitest run --project unit tests/unit/structure/families/generic.test.ts
 ```
 
-repository-map과 code-statistics는 레포 전체를 세서 옵션에 `enabled: true`를 줘야 돈다. scip-file-references는 미리 만든 색인(`index`)을 읽어 색인기 없이 돈다. command-output은 미리 뽑아 둘 출력이 없어서 fixture 레포 안 스크립트를 node로 직접 돌린다.
+repository-map과 code-statistics는 레포 전체를 세서 옵션에 `enabled: true`를 줘야 돈다. scip-file-references는 미리 만든 색인(`index`)을 읽어 색인기 없이 돈다. command-output은 미리 뽑아 둘 출력이 없어서 fixture 레포 안 스크립트를 node로 직접 돌린다. frontend-components는 `tests/unit/structure/extractors/frontend.test.ts`로 다시 뽑는다.
 
-| 디렉토리               | 담은 경우                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `repository-map`       | 중첩 폴더, 루트 파일, 줄 수 세기(`lines`)                                                                                             |
-| `code-statistics`      | 줄 주석과 블록 주석, 코드 끝 주석, Python docstring, 마크다운 글, 테스트 파일 분류, 기본 제외(`vendor/`), `languages`로 확장자 더하기 |
-| `renderer-scenarios`   | 추출 결과 하나짜리 시나리오, before와 after 쌍, 다른 문서에서 같은 fixture를 상대 경로로 가리키기, 기본 렌더러 밖 이름                |
-| `scip-file-references` | 두 파일에서 같은 기호를 여러 번 참조, 의존성 기호의 버전 떼기, local 기호 건너뛰기. 색인을 다시 만들 때 쓰는 스크립트는 아래에 있다   |
-| `command-output`       | 명령 둘, 라벨 있는 것과 없는 것, CRLF와 끝 빈 줄 정리                                                                                 |
+| 디렉토리               | 담은 경우                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository-map`       | 중첩 폴더, 루트 파일, 줄 수 세기(`lines`)                                                                                               |
+| `code-statistics`      | 줄 주석과 블록 주석, 코드 끝 주석, Python docstring, 마크다운 글, 테스트 파일 분류, 기본 제외(`vendor/`), `languages`로 확장자 더하기   |
+| `renderer-scenarios`   | 추출 결과 하나짜리 시나리오, before와 after 쌍, 다른 문서에서 같은 fixture를 상대 경로로 가리키기, 기본 렌더러 밖 이름                  |
+| `scip-file-references` | 두 파일에서 같은 기호를 여러 번 참조, 의존성 기호의 버전 떼기, local 기호 건너뛰기. 색인을 다시 만들 때 쓰는 스크립트는 아래에 있다     |
+| `command-output`       | 명령 둘, 라벨 있는 것과 없는 것, CRLF와 끝 빈 줄 정리                                                                                   |
+| `frontend-components`  | 함수, 화살표, forwardRef, memo, 클래스, 이름 없는 default, lazy, re-export, 네임스페이스 import, 워크스페이스 패키지, 앱 baseUrl import |
 
 ## SCIP 색인 다시 만들기
 

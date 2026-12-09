@@ -72,6 +72,7 @@ export const EXTRACTOR_CATALOG: readonly CatalogEntry[] = [
   ro('prisma-schema', 'db-schema', 'pr3'),
   ro('rails-schema', 'db-schema', 'pr3'),
 
+  ro('frontend-routes', 'routes', 'pr3', null),
   ro('nestjs-routes', 'routes', 'pr3', null),
   ro('openapi-spec', 'routes', 'pr3'),
   ro('phoenix-routes', 'routes', 'pr3'),
@@ -91,6 +92,7 @@ export const EXTRACTOR_CATALOG: readonly CatalogEntry[] = [
 
   ro('plugin-assets', 'generic', 'pr1', null),
   ro('code-statistics', 'generic', 'pr3'),
+  ro('frontend-components', 'generic', 'pr3', null),
   tc('command-output', 'generic', 'command'),
   ro('renderer-scenarios', 'generic', 'pr3'),
   ro('repository-map', 'generic', 'pr3'),

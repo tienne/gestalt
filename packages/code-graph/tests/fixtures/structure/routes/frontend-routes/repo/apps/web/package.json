@@ -1,0 +1,1 @@
+{ "name": "@shop/web", "private": true, "dependencies": { "react-router-dom": "^6.0.0" } }

@@ -7,12 +7,16 @@ import { routesExtractors } from '../families/routes.js';
 import { diGraphExtractors } from '../families/di-graph.js';
 import { infraCiExtractors } from '../families/infra-ci.js';
 import { genericExtractors } from '../families/generic.js';
+import { frontendComponentsExtractor } from './frontend-components.js';
+import { frontendRoutesExtractor } from './frontend-routes.js';
 import { githubActionsExtractor } from './github-actions.js';
 import { mcpToolsExtractor } from './mcp-tools.js';
 import { pluginAssetsExtractor } from './plugin-assets.js';
 import { tsPublicApiExtractor } from './ts-public-api.js';
 import { workspaceDepsExtractor } from './workspace-deps.js';
 
+export { frontendComponentsExtractor } from './frontend-components.js';
+export { frontendRoutesExtractor } from './frontend-routes.js';
 export { githubActionsExtractor } from './github-actions.js';
 export { mcpToolsExtractor } from './mcp-tools.js';
 export { pluginAssetsExtractor } from './plugin-assets.js';
@@ -33,6 +37,8 @@ export const builtinExtractors: readonly Extractor[] = [
   ...diGraphExtractors,
   ...infraCiExtractors,
   ...genericExtractors,
+  frontendComponentsExtractor,
+  frontendRoutesExtractor,
 ];
 
 /** 내장 추출기를 담은 레지스트리. 사용자 추출기는 받은 레지스트리에 register로 더한다 */

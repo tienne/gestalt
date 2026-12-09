@@ -15,7 +15,8 @@ export interface GroupRef {
 }
 
 export interface RouteEntry {
-  kind: 'route' | 'mount' | 'forward';
+  /** page는 프론트 화면 경로다. verb 없이 경로만 id에 들어간다 */
+  kind: 'route' | 'mount' | 'forward' | 'page';
   /** 레포 루트 기준 앱 디렉토리. 루트 앱이면 비운다 */
   app?: string;
   /** 대문자. route에만 있다 */
