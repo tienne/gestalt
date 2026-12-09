@@ -3,35 +3,13 @@
     "font-size": 1
   },
   "packages/code-graph/src/graph-viz/evolution-html-generator.ts": {
-    "font-size": 11,
-    "font-weight": 6,
-    "radius": 4,
     "shadow": 1
-  },
-  "packages/code-graph/src/graph-viz/html-generator.ts": {
-    "font-size": 13,
-    "font-weight": 6,
-    "radius": 7,
-    "motion": 4
-  },
-  "packages/conductor/src/conductor-web/html.ts": {
-    "font-size": 10,
-    "font-weight": 1,
-    "radius": 1,
-    "legacy-token": 2
   },
   "packages/design-system/src/theme/css.ts": {
     "shadow": 2
   },
-  "packages/local-pr/src/local-pr-web/html-generator.ts": {
-    "font-size": 6,
-    "legacy-token": 3
-  },
   "packages/peer/src/peer/viewer-html.ts": {
-    "font-size": 11,
-    "radius": 4,
-    "shadow": 1,
-    "motion": 1
+    "shadow": 1
   },
   "packages/viewer/src/architecture/delta-renderer.ts": {
     "font-size": 19,
@@ -104,8 +82,5 @@
     "radius": 10,
     "motion": 2,
     "legacy-token": 3
-  },
-  "src/cli/commands/viewer-page.ts": {
-    "legacy-token": 1
   }
 }
