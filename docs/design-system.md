@@ -461,7 +461,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 - 보간만 있고 단위가 붙지 않은 값(`font-size:${size}`, `box-shadow:${shadow}`). 보간 안에 단위까지 적은 리터럴이 있으면 센다.
 - 레포 밖을 가리키는 심링크. 레포 안을 가리키는 심링크는 센다.
 
-알고 남긴 빈틈이 있다. 화면 안 커스텀 속성에 값을 직접 담아 `var()`로 쓰면 안 잡힌다. 지금은 `architecture/html-theme.ts`의 `--card-shadow: 0 0 0 transparent` 두 곳뿐이다. CSS 선언 꼴이 아닌 자리도 세지 않는다. 따옴표로 감싼 속성 키(`{ 'font-size': '13px' }`)와 camelCase 속성(`fontSize`), `style.setProperty('border-radius', '4px')`가 그렇다. 보간 안 중괄호가 두 단계 이상 겹치면(`${f({a:{b:1}})}px`) 보간을 한 덩어리로 읽지 못해 셈이 어긋날 수 있다. 보간 안 문자열에 `}`가 들어 있어도(`${x ? '}' : ''}`) 같다.
+알고 남긴 빈틈이 있다. 화면 안 커스텀 속성에 값을 직접 담아 `var()`로 쓰면 안 잡힌다. 지금은 `architecture/html-theme.ts`의 `--card-shadow: 0 0 0 transparent` 두 곳뿐이다. CSS 선언 꼴이 아닌 자리도 세지 않는다. 따옴표로 감싼 속성 키(`{ 'font-size': '13px' }`)와 camelCase 속성(`fontSize`), `style.setProperty('border-radius', '4px')`가 그렇다. 보간 안 중괄호가 두 단계 이상 겹치면(`${f({a:{b:1}})}px`) 보간을 한 덩어리로 읽지 못해 셈이 어긋날 수 있다. 보간 안 문자열에 `}`가 들어 있어도(`${x ? '}' : ''}px`) 같다. 두 경우 모두 지금은 보간 뒤 단위를 놓쳐 0건으로 센다. `tests/unit/scripts/verify-design-hardcode.test.ts`의 테스트 '알려진 한계: 보간 안 두 단계 중괄호와 문자열 속 }는 보간 뒤 단위를 놓친다'가 이 동작을 고정한다.
 
 ### 실패 조건
 
