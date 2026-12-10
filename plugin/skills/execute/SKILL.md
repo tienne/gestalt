@@ -221,7 +221,7 @@ continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewoun
 1. `figure_ground` → ClassifiedAC 배열
 2. `closure` → AtomicTask 배열 (태스크마다 `files`와 `dependencyEvidence`를 단다. [closure의 의존 근거](#closure의-의존-근거))
 3. `proximity` → TaskGroup 배열
-4. `continuity` → DAGValidation 객체
+4. `continuity` → DAGValidation 객체. 계획이 패키지나 공개 API, 패키지 의존을 새로 만들면 `plannedStructure`(`modules`, `publicApi`, `dependencies`)를 같이 낸다. Evaluate가 만든 구조와 이름으로 대조해 어긋나면 구조 검사에서 떨어뜨린다. 구조를 안 바꾸는 계획이면 뺀다
 
 ### 검증 규칙
 

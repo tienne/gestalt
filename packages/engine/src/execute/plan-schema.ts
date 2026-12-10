@@ -59,12 +59,32 @@ const dagValidation = z.object({
   criticalPath: z.array(z.string()),
 });
 
+const plannedStructure = z
+  .object({
+    modules: z
+      .array(z.string())
+      .optional()
+      .describe('Modules (workspace packages) this plan creates. Omit to skip the check'),
+    publicApi: z
+      .array(z.string())
+      .optional()
+      .describe('Public API names this plan adds or renames. Omit to skip the check'),
+    dependencies: z
+      .array(z.object({ from: z.string(), to: z.string() }))
+      .optional()
+      .describe('New dependencies this plan adds: from depends on to. Omit to skip the check'),
+  })
+  .describe(
+    'Structure the plan intends to build. Evaluate compares it with the extracted structure diff and fails on mismatches',
+  );
+
 export const planningStepSchema = z.object({
   principle: z.enum(['figure_ground', 'closure', 'proximity', 'continuity']),
   classifiedACs: classifiedACs.optional(),
   atomicTasks: z.array(atomicTask.omit({ model: true })).optional(),
   taskGroups: taskGroups.optional(),
   dagValidation: dagValidation.optional(),
+  plannedStructure: plannedStructure.optional(),
 });
 
 export const executionPlanSchema = z.object({
@@ -75,5 +95,6 @@ export const executionPlanSchema = z.object({
   taskGroups,
   dagValidation,
   parallelGroups: z.array(z.array(z.string())).default([]),
+  plannedStructure: plannedStructure.optional(),
   createdAt: z.string(),
 });

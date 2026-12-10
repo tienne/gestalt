@@ -1,7 +1,6 @@
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import type { Dirent } from 'node:fs';
-import { execSync } from 'node:child_process';
 import { CodeGraphStore } from './storage.js';
 import type { FileStatRow } from './storage.js';
 import {
@@ -13,6 +12,7 @@ import {
 } from './freshness.js';
 import { acquireLock } from './lock.js';
 import { computeBlastRadius } from './blast-radius.js';
+import { gitChangeSet } from './rename-detect.js';
 import { computeHotSpots, type HotSpotOptions, type HotSpotReport } from './hot-spots.js';
 import { selectTourFiles, type TourSelectOptions, type TourSelection } from './tour-select.js';
 import { getPluginForFile } from './plugins/index.js';
@@ -35,6 +35,7 @@ import type {
   BlastRadiusOptions,
   BlastRadiusResult,
   CoChangeTuning,
+  DiffMode,
   DiffRadiusOptions,
   QueryPattern,
   QueryResult,
@@ -539,16 +540,19 @@ export class CodeGraphEngine {
     const store = this.getStore(repoRoot);
     const { changedFiles, base = 'HEAD~1', maxDepth = 2, coChange } = opts;
 
-    let files = changedFiles;
-    if (!files || files.length === 0) {
-      files = this.getGitChangedFiles(repoRoot, base);
-    }
+    // 목록을 직접 넘기면 git을 안 보므로 이름 바뀜도 모른다
+    const changeSet =
+      changedFiles && changedFiles.length > 0
+        ? { files: changedFiles, renames: [] }
+        : gitChangeSet(repoRoot, [base]);
 
     // Convert to absolute paths
-    const absoluteFiles = files.map((f) => (f.startsWith('/') ? f : resolve(repoRoot, f)));
+    const absoluteFiles = changeSet.files.map((f) =>
+      f.startsWith('/') ? f : resolve(repoRoot, f),
+    );
 
     const lookup = this.safeCoChangeLookup(store, repoRoot, absoluteFiles, coChange);
-    const result = computeBlastRadius(store, absoluteFiles, maxDepth, lookup);
+    const result = computeBlastRadius(store, absoluteFiles, maxDepth, lookup, changeSet.renames);
     logger.info('code_graph.blast_radius_completed', {
       module: 'code-graph/engine',
       repoRoot,
@@ -562,39 +566,20 @@ export class CodeGraphEngine {
 
   /**
    * Compute blast-radius for uncommitted changes (staged / unstaged / all).
-   * - staged: git diff --cached --name-only
-   * - unstaged: git diff --name-only
-   * - all (default): git diff HEAD --name-only
+   * - staged: git diff --cached
+   * - unstaged: git diff
+   * - all (default): git diff HEAD
    */
   diffRadius(repoRoot: string, opts: DiffRadiusOptions = {}): BlastRadiusResult {
     const { mode = 'all', maxDepth = 2, coChange } = opts;
     const store = this.getStore(repoRoot);
 
-    const gitCmd =
-      mode === 'staged'
-        ? 'git diff --cached --name-only'
-        : mode === 'unstaged'
-          ? 'git diff --name-only'
-          : 'git diff HEAD --name-only';
-
-    let files: string[];
-    try {
-      const output = execSync(gitCmd, {
-        cwd: repoRoot,
-        encoding: 'utf-8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-      });
-      files = output
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((f) => resolve(repoRoot, f));
-    } catch {
-      files = [];
-    }
+    const diffArgs = DIFF_MODE_ARGS[mode];
+    // 이름 바뀜은 git이 양쪽 경로를 다 볼 때만 잡힌다. git mv나 add로 스테이징한 이동이 그렇다
+    const { files, renames } = gitChangeSet(repoRoot, diffArgs);
 
     const lookup = this.safeCoChangeLookup(store, repoRoot, files, coChange);
-    return computeBlastRadius(store, files, maxDepth, lookup);
+    return computeBlastRadius(store, files, maxDepth, lookup, renames);
   }
 
   /**
@@ -1009,29 +994,18 @@ export class CodeGraphEngine {
     this.storeCache.clear();
   }
 
-  private getGitChangedFiles(repoRoot: string, base: string): string[] {
-    try {
-      const output = execSync(`git diff --name-only ${base}`, {
-        cwd: repoRoot,
-        encoding: 'utf-8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-      });
-      return output
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((f) => resolve(repoRoot, f));
-    } catch {
-      // Not a git repo or no changes — return empty
-      return [];
-    }
-  }
-
   /** 그래프에 노드가 있는 파일 수. stats()는 노드와 엣지 수, DB 크기까지 읽어서 파일 수만 필요하면 이쪽을 쓴다 */
   fileCount(repoRoot: string): number {
     return this.getStore(repoRoot).countFiles();
   }
 }
+
+/** diff-radius 모드마다 git diff에 넘기는 인자 */
+const DIFF_MODE_ARGS: Record<DiffMode, string[]> = {
+  staged: ['--cached'],
+  unstaged: [],
+  all: ['HEAD'],
+};
 
 // Singleton for shared use across MCP tools
 export const codeGraphEngine = new CodeGraphEngine();

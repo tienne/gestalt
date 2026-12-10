@@ -1,50 +1,51 @@
 ---
 name: diff-radius
-version: "1.1.0"
-description: "커밋 전 미저장 변경과 스테이징 변경의 영향범위를 분석한다. 작업 중인 코드가 어디까지 영향 주는지 바로 확인할 때 자동 발동한다. 이미 고친 변경이 대상이다. 아직 손대지 않은 코드의 영향범위를 미리 보려면 blast-radius를 쓴다."
+version: '1.1.0'
+description: '커밋 전 미저장 변경과 스테이징 변경의 영향범위를 분석한다. 작업 중인 코드가 어디까지 영향 주는지 바로 확인할 때 자동 발동한다. 이미 고친 변경이 대상이다. 아직 손대지 않은 코드의 영향범위를 미리 보려면 blast-radius를 쓴다.'
 triggers:
   # 작업 중 변경 확인
-  - "지금 바꾼 거 영향범위"
-  - "작업 중인 거 영향범위"
-  - "저장한 거 영향범위"
-  - "수정 중인 거 영향범위"
-  - "아직 커밋 안 한 거 영향범위"
-  - "미커밋 영향범위"
+  - '지금 바꾼 거 영향범위'
+  - '작업 중인 거 영향범위'
+  - '저장한 거 영향범위'
+  - '수정 중인 거 영향범위'
+  - '아직 커밋 안 한 거 영향범위'
+  - '미커밋 영향범위'
   # 스테이징 확인
-  - "스테이징된 거 영향범위"
-  - "staged 영향범위"
-  - "git add 한 거 영향범위"
+  - '스테이징된 거 영향범위'
+  - 'staged 영향범위'
+  - 'git add 한 거 영향범위'
   # 커밋 전 안전 확인
-  - "커밋 전에 영향범위"
-  - "올리기 전에 영향범위"
-  - "푸시 전에 영향범위"
+  - '커밋 전에 영향범위'
+  - '올리기 전에 영향범위'
+  - '푸시 전에 영향범위'
 inputs:
   repoRoot:
     type: string
     required: false
-    description: "Repository root path (defaults to current working directory)"
+    description: 'Repository root path (defaults to current working directory)'
   diffMode:
     type: string
     required: false
-    description: "staged: git diff --cached, unstaged: git diff, all: staged+unstaged (default)"
+    description: 'staged: git diff --cached, unstaged: git diff, all: staged+unstaged (default)'
   maxDepth:
     type: number
     required: false
-    description: "BFS traversal depth (default: 2)"
+    description: 'BFS traversal depth (default: 2)'
   limit:
     type: number
     required: false
-    description: "Max co-change neighbors pulled from git history, 0-500 (default: 30)"
+    description: 'Max co-change neighbors pulled from git history, 0-500 (default: 30)'
   minPairCount:
     type: number
     required: false
-    description: "Drop co-change pairs seen together fewer times than this (default: 3)"
+    description: 'Drop co-change pairs seen together fewer times than this (default: 3)'
   minConfidence:
     type: number
     required: false
-    description: "Drop co-change pairs below this confidence, 0-1 (default: 0.3)"
+    description: 'Drop co-change pairs below this confidence, 0-1 (default: 0.3)'
 outputs:
   - changedFiles
+  - renames
   - impactedFiles
   - rankedFiles
   - coChangeAvailable
@@ -69,6 +70,7 @@ outputs:
 ## 전제 조건
 
 코드 지식 그래프가 먼저 빌드되어 있어야 합니다:
+
 ```
 /build-graph
 ```
@@ -108,27 +110,28 @@ ges_code_graph {
 
 ## blast-radius와 차이
 
-| | `/blast-radius` | `/diff-radius` |
-|---|---|---|
-| 기준 | 마지막 커밋 (`HEAD~1`) | 현재 작업 중인 변경 |
-| git 명령 | `git diff HEAD~1` | `git diff HEAD` / `git diff --cached` |
-| 용도 | 배포된 변경 영향 확인 | 커밋 전 영향범위 사전 확인 |
+|          | `/blast-radius`        | `/diff-radius`                        |
+| -------- | ---------------------- | ------------------------------------- |
+| 기준     | 마지막 커밋 (`HEAD~1`) | 현재 작업 중인 변경                   |
+| git 명령 | `git diff HEAD~1`      | `git diff HEAD` / `git diff --cached` |
+| 용도     | 배포된 변경 영향 확인  | 커밋 전 영향범위 사전 확인            |
 
 ## 결과 해석
 
-| 필드 | 설명 |
-|------|------|
-| `changedFiles` | 변경된 파일 목록 |
-| `impactedFiles` | import 그래프로만 뽑은 영향 파일 (테스트 파일 우선 정렬) |
-| `rankedFiles` | import 신호와 git 이력 신호를 합쳐 출처를 붙인 목록 |
-| `coChangeAvailable` | git 이력 신호가 실제로 실렸는지 |
-| `coChangeReason` | 이력 신호가 없거나 이웃이 0건일 때 그 사유 |
-| `coChangeTruncated` | 이력 이웃이 `limit`에 잘렸다. 켜지면 `rankedFiles`의 `history` 항목은 하한이다 — 다만 보인 것은 전체 순위의 상위 접두사다 |
-| `coChangeMatchedCapped` | 조회가 질의 단 천장(10,000행)에 걸렸다. `coChangeTruncated`와 사유가 다르다 — 이쪽이 켜지면 접두사도 아니고 `coChangeTotalMatched`도 하한이다. 푸는 손잡이는 `limit`이 아니라 `minPairCount`와 `minConfidence`다 |
-| `coChangeTotalMatched` | 임계를 통과한 이력 이웃 수. `coChangeMatchedCapped`가 꺼져 있으면 하한이 아니라 정확한 수다 |
-| `riskScore` | 위험도 점수 0~1 |
-| `summary` | 한 줄 요약 |
-| `freshness` | 질의 전 최신화 결과. `status`가 `fresh`(바뀐 것 없음), `refreshed`(반영하고 답함), `stale`(이전 그래프로 답함), `skipped`(DB가 없거나 최신화를 끔) 중 하나 |
+| 필드                    | 설명                                                                                                                                                                                                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `changedFiles`          | 변경된 파일 목록. 이름이 바뀌거나 옮긴 파일은 새 경로 하나로만 들어간다                                                                                                                                                                       |
+| `renames`               | git이 이름 바뀜으로 본 파일(`oldPath`, `newPath`, `similarity` 0~100). 옛 경로를 import하던 파일도 영향 범위에 들어간다. 스테이징한 이동(`git mv`나 `git add`)만 잡힌다. 스테이징 안 한 새 파일은 git이 옛 경로와 짝짓지 못해 삭제로만 보인다 |
+| `impactedFiles`         | import 그래프로만 뽑은 영향 파일 (테스트 파일 우선 정렬)                                                                                                                                                                                      |
+| `rankedFiles`           | import 신호와 git 이력 신호를 합쳐 출처를 붙인 목록                                                                                                                                                                                           |
+| `coChangeAvailable`     | git 이력 신호가 실제로 실렸는지                                                                                                                                                                                                               |
+| `coChangeReason`        | 이력 신호가 없거나 이웃이 0건일 때 그 사유                                                                                                                                                                                                    |
+| `coChangeTruncated`     | 이력 이웃이 `limit`에 잘렸다. 켜지면 `rankedFiles`의 `history` 항목은 하한이다 — 다만 보인 것은 전체 순위의 상위 접두사다                                                                                                                     |
+| `coChangeMatchedCapped` | 조회가 질의 단 천장(10,000행)에 걸렸다. `coChangeTruncated`와 사유가 다르다 — 이쪽이 켜지면 접두사도 아니고 `coChangeTotalMatched`도 하한이다. 푸는 손잡이는 `limit`이 아니라 `minPairCount`와 `minConfidence`다                              |
+| `coChangeTotalMatched`  | 임계를 통과한 이력 이웃 수. `coChangeMatchedCapped`가 꺼져 있으면 하한이 아니라 정확한 수다                                                                                                                                                   |
+| `riskScore`             | 위험도 점수 0~1                                                                                                                                                                                                                               |
+| `summary`               | 한 줄 요약                                                                                                                                                                                                                                    |
+| `freshness`             | 질의 전 최신화 결과. `status`가 `fresh`(바뀐 것 없음), `refreshed`(반영하고 답함), `stale`(이전 그래프로 답함), `skipped`(DB가 없거나 최신화를 끔) 중 하나                                                                                    |
 
 `rankedFiles` 각 항목의 `origin`은 `both`(import와 이력 양쪽), `history`(이력 전용), `import`(import 전용) 셋이다. `history`는 매니페스트끼리의 약속이나 코드와 그 문서처럼 서로 import하지 않아 파싱으로는 영영 안 잡히는 관계다. 커밋 직전에 "이것도 같이 고쳐야 하지 않나"를 잡아주는 자리라 이 스킬에서 특히 쓸모가 있다.
 
@@ -151,6 +154,7 @@ ges_code_graph {
 **변경된 파일** (N개):
 - src/auth.ts
 - src/middleware.ts
+- lib/session.ts (src/session.ts에서 이동)
 
 **같이 봐야 할 파일** (M개):
 - [둘 다]   src/auth.test.ts       import 1홉 + 함께 바뀜 12회
@@ -161,7 +165,7 @@ ges_code_graph {
 **요약**: {summary}
 ```
 
-`rankedFiles`가 온 순서를 그대로 씁니다. `coChangeAvailable: false`면 목록 아래에 한 줄을 덧붙입니다.
+`renames`에 든 파일은 변경된 파일 목록에 새 경로로 적고 뒤에 옛 경로를 붙여 이동 하나로 보여줍니다. 삭제와 추가 두 줄로 나누지 않습니다. `rankedFiles`가 온 순서를 그대로 씁니다. `coChangeAvailable: false`면 목록 아래에 한 줄을 덧붙입니다.
 
 ```
 ℹ️ git 이력 신호 없이 import 그래프만 본 결과입니다 ({coChangeReason}).

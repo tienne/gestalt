@@ -1,3 +1,5 @@
+import type { StructureChangeSummary } from './structure-summary.js';
+
 // ─── Gestalt Principles ─────────────────────────────────────────
 export enum GestaltPrinciple {
   /** 폐쇄성: 불완전한 정보를 완성하려는 경향. 명시되지 않은 암묵적 요구사항을 찾아낸다. */
@@ -272,9 +274,23 @@ export interface ProximityResult {
   taskGroups: TaskGroup[];
 }
 
+/**
+ * 계획이 만들겠다고 적은 구조. Evaluate가 구조 추출 비교 결과와 대조한다.
+ * 칸을 비우면 그 칸은 대조하지 않는다. 빈 배열은 "하나도 안 만든다"는 뜻이다
+ */
+export interface PlannedStructure {
+  /** 새로 만들 모듈(워크스페이스 패키지 같은 의존 단위) 이름 */
+  modules?: string[];
+  /** 새로 만들거나 이름을 바꿔 내놓을 공개 API 이름 */
+  publicApi?: string[];
+  /** 새로 생길 의존. from이 to에 기댄다 */
+  dependencies?: { from: string; to: string }[];
+}
+
 export interface ContinuityResult {
   principle: 'continuity';
   dagValidation: DAGValidation;
+  plannedStructure?: PlannedStructure;
 }
 
 export type PlanningStepResult =
@@ -291,6 +307,8 @@ export interface ExecutionPlan {
   taskGroups: TaskGroup[];
   dagValidation: DAGValidation;
   parallelGroups: string[][];
+  /** continuity 단계가 적은 계획 구조. 없으면 Evaluate가 구조 대조를 건너뛴다 */
+  plannedStructure?: PlannedStructure;
   createdAt: string;
 }
 
@@ -832,6 +850,8 @@ export interface ReviewSession {
   prId?: string;
   /** 재리뷰면 직전 리뷰가 본 head. 이번 라운드 변경은 이 커밋부터 지금 head까지다. */
   sinceSha?: string;
+  /** review_start 때 앱이 구조 추출기로 만든 요약. 리포트 맨 위에 그린다. 없으면 절을 뺀다 */
+  structureSummary?: StructureChangeSummary;
   /** review_publish가 PR에 쓴 진행 상태. 재실행 방어와 중단 재개의 근거다. */
   publishState?: ReviewPublishState;
   matchedAgents: string[];

@@ -2,6 +2,8 @@ export { CodeGraphEngine, codeGraphEngine, MAX_INLINE_PARSE } from './engine.js'
 export { CodeGraphStore, MAX_MATCHED_ROWS } from './storage.js';
 export type { CoChangeScan, CoChangeNeighborRow, CoChangePairRow } from './storage.js';
 export { computeBlastRadius } from './blast-radius.js';
+export { parseNameStatus, gitChangeSet } from './rename-detect.js';
+export type { RenameRecord, GitChangeSet } from './rename-detect.js';
 export {
   syncCoChange,
   queryCoChange,

@@ -10,6 +10,11 @@ import {
 import { listRepos, repoKey, unregisterRepo } from '#local-pr/local-pr/registry.js';
 import type { PullRequest, ReviewVerdict } from '#local-pr/local-pr/types.js';
 import { PrWebEngine } from '#local-pr/local-pr-web/engine.js';
+import {
+  formatStructureSummaryMarkdown,
+  structureSummaryTitleLine,
+} from '#core/core/structure-summary.js';
+import { attachPrStructureSummary } from '../../mcp/tools/pr-structure.js';
 
 /**
  * `gestalt pr` — 로컬 PR CLI.
@@ -43,8 +48,12 @@ function actorOf(opts: PrCommonOptions): string {
   return resolveActor(opts.author);
 }
 
+function repoRootOf(opts: PrCommonOptions): string {
+  return resolve(opts.repoRoot ?? process.cwd());
+}
+
 function engineOf(opts: PrCommonOptions): LocalPrEngine {
-  return new LocalPrEngine(resolve(opts.repoRoot ?? process.cwd()));
+  return new LocalPrEngine(repoRootOf(opts));
 }
 
 /** 에이전트가 파싱할 자리라 --json이면 객체만 내보낸다 */
@@ -67,34 +76,53 @@ function run(fn: () => void): void {
   try {
     fn();
   } catch (e) {
-    // `process.exit`이 여기서 흐름을 끊는 건 런타임의 성질이지 이 함수가 한 약속이
-    // 아니다. 갈라 두지 않으면 테스트가 exit을 가로챌 때 두 번 나간다
-    if (e instanceof PrError) {
-      console.error(e.message);
-      process.exit(e.exitCode);
-    } else {
-      console.error(e instanceof Error ? e.message : String(e));
-      process.exit(1);
-    }
+    exitWith(e);
   }
+}
+
+/** 구조 요약처럼 기다릴 일이 있는 명령용. 오류 처리는 run과 같다 */
+async function runAsync(fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (e) {
+    exitWith(e);
+  }
+}
+
+function exitWith(e: unknown): void {
+  // `process.exit`이 여기서 흐름을 끊는 건 런타임의 성질이지 이 함수가 한 약속이
+  // 아니다. 갈라 두지 않으면 테스트가 exit을 가로챌 때 두 번 나간다
+  if (e instanceof PrError) {
+    console.error(e.message);
+    process.exit(e.exitCode);
+  } else {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  }
+}
+
+function structureLine(pr: PullRequest): void {
+  if (pr.structureSummary) console.log(`  구조: ${structureSummaryTitleLine(pr.structureSummary)}`);
 }
 
 export function prCreateCommand(
   opts: PrCommonOptions & { title: string; base?: string; head?: string; bodyFile?: string },
-): void {
-  run(() => {
+): Promise<void> {
+  return runAsync(async () => {
     const engine = engineOf(opts);
     try {
-      const pr = engine.create({
+      const created = engine.create({
         title: opts.title,
         body: readBody(opts.bodyFile),
         author: actorOf(opts),
         base: opts.base,
         head: opts.head,
       });
+      const pr = await attachPrStructureSummary(engine, repoRootOf(opts), created);
       emit(pr, opts.json, () => {
         console.log(`PR을 만들었어요: ${pr.id}`);
         console.log(`  base ${pr.baseSha.slice(0, 8)} → head ${pr.headSha.slice(0, 8)}`);
+        structureLine(pr);
         console.log(`  리뷰: gestalt pr show ${pr.id}`);
       });
     } finally {
@@ -131,6 +159,8 @@ export function prShowCommand(opts: PrCommonOptions & { id: string }): void {
       emit(pr, opts.json, () => {
         console.log(summarize(pr));
         console.log(`  작성 ${pr.author}`);
+        if (pr.structureSummary)
+          console.log(`\n${formatStructureSummaryMarkdown(pr.structureSummary).trimEnd()}`);
         if (pr.body) console.log(`\n${pr.body}\n`);
 
         for (const round of pr.rounds) {
@@ -321,13 +351,17 @@ export function prReviewCommand(
   });
 }
 
-export function prUpdateCommand(opts: PrCommonOptions & { id: string; head?: string }): void {
-  run(() => {
+export function prUpdateCommand(
+  opts: PrCommonOptions & { id: string; head?: string },
+): Promise<void> {
+  return runAsync(async () => {
     const engine = engineOf(opts);
     try {
-      const pr = engine.update(opts.id, opts.head);
+      const updated = engine.update(opts.id, opts.head);
+      const pr = await attachPrStructureSummary(engine, repoRootOf(opts), updated);
       emit(pr, opts.json, () => {
         console.log(`head를 ${pr.headSha.slice(0, 8)}로 옮겼어요 — 상태 ${pr.status}`);
+        structureLine(pr);
       });
     } finally {
       engine.dispose();
