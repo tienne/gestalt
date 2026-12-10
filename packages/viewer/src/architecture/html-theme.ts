@@ -595,7 +595,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .hint button { flex: none; border: 0; background: none; width: 20px; height: 20px; padding: 2px; border-radius: var(--gestalt-radius-input); cursor: pointer; color: var(--text-3); }
 .hint button:hover { background: var(--surface-2); }
 .hint svg { width: 16px; height: 16px; display: block; }
-/* 닫힐 때 visibility는 전환 끝에서 hidden이 되어 예전 0.2s 지연과 같다 */
+/* 닫힐 때 visibility를 transform과 같은 시간으로 전환해서 슬라이드가 끝난 뒤에 hidden이 된다 */
 .drawer {
   position: absolute; top: 0; right: 0; bottom: 0; width: 380px; max-width: 100%; z-index: 15;
   display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border-strong);
