@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
-import { trackingFor } from '#design-system/theme/tokens.js';
+import { THEME_POP_CSS } from '#design-system/theme/graph-theme.js';
+import { BLICK_CSS, BLICK_STAGE_CSS } from '#design-system/ui/blick/css.js';
+import { TABS_CSS } from '#design-system/ui/blick/tabs.js';
 import { BUTTON_CSS, UI_CSS } from '#design-system/ui/css.js';
 
 type Rule = { sel: string; decls: Map<string, string> };
@@ -21,10 +23,11 @@ const SKIN = rules(UI_CSS + SHARED_COMPONENT_CSS + VISUAL_CSS);
 const UI = rules(UI_CSS);
 
 describe('Linear 원칙 스킨', () => {
-  it('굵기는 400, 510, 590 토큰만 쓰고 600 이상 날값이 없다', () => {
+  it('굵기는 regular, semibold, bold, heavy 토큰만 쓰고 날값이 없다', () => {
     const bad = SKIN.flatMap(({ sel, decls }) => {
       const w = decls.get('font-weight');
-      if (w === undefined || w.startsWith('var(--gestalt-weight-')) return [];
+      if (w === undefined || /^var\(--gestalt-weight-(regular|semibold|bold|heavy)\)$/.test(w))
+        return [];
       return ['400', 'normal'].includes(w) ? [] : [`${sel} ${w}`];
     });
     expect(bad).toEqual([]);
@@ -46,8 +49,9 @@ describe('Linear 원칙 스킨', () => {
     }
   });
 
-  it('모서리는 네 토큰(control, card, pill, badge)과 0, 원(50%)만 쓴다', () => {
-    const ok = /^(var\(--gestalt-radius-(control|card|pill|badge)\)|0|50%)$/;
+  it('모서리는 역할 토큰(tab, input, panel, dialog, prompt-card, tile, map, pill)과 0, 원(50%)만 쓴다', () => {
+    const ok =
+      /^(var\(--gestalt-radius-(tab|input|panel|dialog|prompt-card|tile|map|pill)\)|0|50%)$/;
     const bad = SKIN.flatMap(({ sel, decls }) => {
       const r = decls.get('border-radius');
       if (r === undefined) return [];
@@ -84,21 +88,81 @@ describe('Linear 원칙 스킨', () => {
     expect(UI_CSS + SHARED_COMPONENT_CSS + VISUAL_CSS).not.toMatch(/gradient\(/);
   });
 
-  it('글자 크기가 자간 구간(15px, 20~32px, 48px 이상)에 들면 그 자간 토큰을 붙인다', () => {
+  it('공용 CSS와 blick 화면에서 글자 크기가 title, headline, display 단계면 같은 단계의 자간 토큰을 붙인다', () => {
+    const order = ['eyebrow', 'caption', 'body', 'title', 'headline', 'display'];
+    const tracked = ['title', 'headline', 'display'];
     let seen = 0;
-    for (const { sel, decls } of SKIN) {
-      const size = decls.get('font-size');
-      if (!size) continue;
-      // clamp는 최솟값과 최댓값이 같은 구간에 들 때만 본다
-      const px = [...size.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
-      if (px.length === 0) continue;
-      const kinds = new Set(px.map(trackingFor));
-      const kind = kinds.size === 1 ? [...kinds][0] : null;
-      if (!kind) continue;
-      expect(decls.get('letter-spacing'), sel).toBe(`var(${kind})`);
-      seen++;
+    for (const { sel, decls } of [...SKIN, ...rules(BLICK_CSS)]) {
+      const size = decls.get('font-size') ?? '';
+      const single = /^var\(--gestalt-type-(\w+)-size\)$/.exec(size)?.[1];
+      // clamp는 큰 쪽 단계의 자간을 따른다(docs/design-system.md 직접 적은 값 표)
+      const ends =
+        /^clamp\(var\(--gestalt-type-(\w+)-size\),[^,]+,var\(--gestalt-type-(\w+)-size\)\)$/.exec(
+          size,
+        );
+      let step = single;
+      if (ends) {
+        const lo = order.indexOf(ends[1]!);
+        const hi = order.indexOf(ends[2]!);
+        if (lo < 0 || hi < 0) expect.fail(`${sel} clamp 끝 단계를 모른다: ${size}`);
+        step = order[Math.max(lo, hi)];
+      }
+      if (step && tracked.includes(step)) {
+        expect(decls.get('letter-spacing'), sel).toBe(`var(--gestalt-type-${step}-tracking)`);
+        seen++;
+      }
+      // 토큰을 걷어내고 남은 날값이 title 단계(17px) 이상이면 단계 토큰으로 옮겨야 한다
+      const raw = [...size.replace(/var\([^)]*\)/g, '').matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) =>
+        Number(m[1]),
+      );
+      expect(
+        raw.filter((px) => px >= 17),
+        `${sel} ${size}`,
+      ).toEqual([]);
     }
-    expect(seen).toBeGreaterThanOrEqual(5);
+    expect(seen).toBeGreaterThanOrEqual(8);
+  });
+
+  it('링이나 패널 그림자로만 윤곽을 그리는 선택자는 강제 색 모드에서 border를 되살린다', () => {
+    const forced = /@media\s*\(\s*forced-colors\s*:\s*active\s*\)\s*\{((?:[^{}]*\{[^{}]*\})*)\}/g;
+    for (const [name, css] of Object.entries({ UI_CSS, BLICK_CSS })) {
+      const restored = new Set(
+        [...css.matchAll(forced)].flatMap((m) =>
+          rules(m[1]!)
+            .filter(({ decls }) => decls.get('border') === 'var(--gestalt-stroke-thin) solid')
+            .flatMap(({ sel }) => sel.split(',').map((s) => s.trim())),
+        ),
+      );
+      expect(
+        restored.size,
+        `${name}에서 border를 되살린 forced-colors 블록을 못 찾았다`,
+      ).toBeGreaterThan(0);
+      const outlined = rules(css.replace(forced, '')).flatMap(({ sel, decls }) =>
+        /var\(--gestalt-(ring|shadow-panel)\)/.test(decls.get('box-shadow') ?? '')
+          ? sel.split(',').map((s) => s.trim())
+          : [],
+      );
+      expect(outlined.length).toBeGreaterThan(0);
+      expect(
+        outlined.filter((s) => !restored.has(s)),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it('공용 CSS와 ui 조각, blick 화면 CSS에 PR6에서 지울 옛 토큰 이름이 다시 나오지 않는다', () => {
+    const css = [
+      UI_CSS,
+      SHARED_COMPONENT_CSS,
+      VISUAL_CSS,
+      THEME_POP_CSS,
+      BLICK_CSS,
+      BLICK_STAGE_CSS,
+      TABS_CSS,
+    ].join('');
+    const legacy =
+      /--gestalt-(?:radius-(?:sm|md|lg|full|control|card|badge)|weight-(?:medium|strong)|font-size-\d+|text-(?:caption|body|title|headline|display)|tracking-(?:display|title|body)|shadow-(?:overlay|edge|active)|popover-shadow|motion-(?:fast|base|slow)|ease-(?:enter|move))(?![\w-])/g;
+    expect([...css.matchAll(legacy)].map((m) => m[0])).toEqual([]);
   });
 
   it('ui 조각 규칙은 data-scope와 data-part로 고르고 .ui-* 클래스를 쓰지 않는다', () => {

@@ -269,6 +269,8 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 
 테두리는 border 대신 링 `--gestalt-ring`(`0 0 0 var(--gestalt-hairline) var(--gestalt-color-line-subtle)`)으로 낸다. border와 달리 상자 크기를 바꾸지 않아 그림자와 한 줄로 겹쳐 쓸 수 있다. 그림자와 같이 쓸 때는 `box-shadow: var(--gestalt-ring), var(--gestalt-shadow-card)`처럼 쉼표로 잇는다. `shadow-panel`과 `shadow-tab-active`는 자기 하이라이트 링을 이미 갖고 있어 `--gestalt-ring`을 겹치지 않는다.
 
+강제 색 모드(`@media (forced-colors:active)`)는 box-shadow를 지운다. 링이나 `shadow-panel`로만 윤곽을 그리던 상자는 테두리가 사라져서 같은 조각 CSS의 forced-colors 블록에서 `border:var(--gestalt-stroke-thin) solid`로 되살린다. 색은 적지 않고 강제 색 모드의 시스템 색에 맡긴다. 지금은 `ui/css.ts`의 팝오버와 대화상자, `ui/blick/css.ts`의 패널과 캔버스 같은 상자가 그렇다. `skin.test.ts`는 `UI_CSS`와 `BLICK_CSS` 묶음마다 box-shadow에 `--gestalt-ring`이나 `--gestalt-shadow-panel`을 쓰는 선택자가 모두 forced-colors 블록에서 `var(--gestalt-stroke-thin) solid` 값으로 border를 되살리는지 확인한다. 묶음 단위로 보므로 블록을 다른 조각에 둬도 테스트는 통과한다. 그래도 블록은 같은 조각 CSS에 둔다. 이런 선택자를 새로 더하면 그 블록에도 넣어야 테스트가 통과한다.
+
 링 선 색(`line-subtle`)은 배경 6개와 강조색 34개 대비 테스트(`visual/contrast.ts`의 `CONTRAST_RULES`)에 넣지 않았다. 기존 테두리와 같은 역할 색이고 기존에도 3:1 대비를 요구하지 않았다.
 
 그림자는 테마마다 값이 달라 `DESIGN_TOKENS`에 싣지 않는다. `theme/css.ts`의 `shadowCssVars(tone)`과 `shadowThemeCss()`가 테마 블록에 함께 싣는다. 영상 요약(digest) 계열 화면이 쓰는 `theme/theme-color.ts`의 `digestThemeCss()`도 끝에 `shadowThemeCss()` 블록을 붙여 싣는다. 그래서 그 화면들에서도 `--gestalt-shadow-*`가 풀린다.
@@ -365,6 +367,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 | 글자 크기 | 17~24px                                                                                    | title                                                       |
 | 글자 크기 | 26~36px                                                                                    | headline                                                    |
 | 글자 크기 | 40px 이상                                                                                  | display                                                     |
+| 글자 크기 | `clamp()` 양 끝                                                                            | 양 끝 각각 위 구간 토큰, vw 그대로, 자간은 큰 쪽            |
 | 굵기      | 450 이하                                                                                   | `--gestalt-weight-regular`                                  |
 | 굵기      | 500~600                                                                                    | semibold                                                    |
 | 굵기      | 610~700                                                                                    | bold                                                        |

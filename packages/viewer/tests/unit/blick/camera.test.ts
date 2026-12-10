@@ -320,9 +320,9 @@ describe('캔버스 카메라', () => {
     expect(v.canvas().classList.contains('is-follow')).toBe(true);
   });
 
-  it('카메라 이동은 motion-slow를 쓰고 카메라 전용 토큰은 없다', () => {
+  it('카메라 이동은 duration-fade-up과 ease-base를 쓰고 카메라 전용 토큰은 없다', () => {
     expect(BLICK_CSS).toContain(
-      '.blick-canvas.is-follow .blick-world{transition:transform var(--gestalt-motion-slow)',
+      '.blick-canvas.is-follow .blick-world{transition:transform var(--gestalt-duration-fade-up) var(--gestalt-ease-base)',
     );
     expect(BLICK_CSS).not.toMatch(/--gestalt-motion-camera|--gestalt-camera/);
   });

@@ -21,22 +21,7 @@
     "legacy-token": 2
   },
   "packages/design-system/src/theme/css.ts": {
-    "font-size": 34,
-    "shadow": 2,
-    "legacy-token": 59
-  },
-  "packages/design-system/src/theme/graph-theme.ts": {
-    "legacy-token": 2
-  },
-  "packages/design-system/src/ui/blick/css.ts": {
-    "legacy-token": 47
-  },
-  "packages/design-system/src/ui/blick/tabs.ts": {
-    "font-weight": 1,
-    "radius": 1
-  },
-  "packages/design-system/src/ui/css.ts": {
-    "legacy-token": 10
+    "shadow": 2
   },
   "packages/local-pr/src/local-pr-web/html-generator.ts": {
     "font-size": 6,

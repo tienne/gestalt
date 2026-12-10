@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DESIGN_TOKENS } from '#design-system/theme/tokens.js';
+import { DESIGN_TOKENS, SHADOW_TONE_TOKENS } from '#design-system/theme/tokens.js';
 import { COMPONENTS, componentTokens } from '#design-system/visual/catalog.js';
 
 const ROOT = resolve(import.meta.dirname, '../../../../..');
@@ -48,12 +48,17 @@ describe('COMPONENTS', () => {
     }
   });
 
-  it('CSS가 읽는 토큰은 정의된 토큰이나 색 역할이다', () => {
+  it('CSS가 읽는 토큰은 정의된 토큰이나 색 역할, 테마별 그림자다', () => {
+    // 그림자는 테마마다 값이 달라 DESIGN_TOKENS가 아니라 SHADOW_TONE_TOKENS에 있다
+    const shadows = new Set(Object.keys(SHADOW_TONE_TOKENS.dark));
     for (const c of COMPONENTS) {
       const tokens = componentTokens(c);
       expect(tokens.length, c.id).toBeGreaterThan(0);
       for (const t of tokens)
-        expect(t in DESIGN_TOKENS || t.startsWith('--gestalt-color-'), `${c.id} ${t}`).toBe(true);
+        expect(
+          t in DESIGN_TOKENS || t.startsWith('--gestalt-color-') || shadows.has(t),
+          `${c.id} ${t}`,
+        ).toBe(true);
     }
   });
 

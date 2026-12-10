@@ -4,7 +4,7 @@ import {
   catalogById,
   componentTokens,
 } from '#design-system/visual/catalog.js';
-import { DESIGN_TOKENS } from '#design-system/theme/tokens.js';
+import { DESIGN_TOKENS, SHADOW_TONE_TOKENS } from '#design-system/theme/tokens.js';
 import { SUBTLE_SAMPLE_IDS, TOKEN_PAGE_NAMES } from './docs-components.js';
 import { ACCENT_PRESETS, BACKGROUND_PRESETS, STATUS_CUES } from '#design-system/theme/color.js';
 import { checkAllThemes } from '#design-system/visual/contrast.js';
@@ -94,7 +94,11 @@ export function componentPageProblems(html: string): string[] {
     const tokens = componentTokens(c);
     if (!tokens.length) problems.push(`${c.id}: 읽는 토큰 없음`);
     for (const t of tokens)
-      if (!(t in DESIGN_TOKENS) && !t.startsWith('--gestalt-color-'))
+      if (
+        !(t in DESIGN_TOKENS) &&
+        !t.startsWith('--gestalt-color-') &&
+        !(t in SHADOW_TONE_TOKENS.dark)
+      )
         problems.push(`${c.id}: 정의 없는 토큰 ${t}`);
   }
   return problems;

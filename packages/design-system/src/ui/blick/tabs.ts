@@ -26,8 +26,8 @@ export const TAB_THEME_SLOT = '<span class="tab-theme-slot" data-theme-slot></sp
 
 export const TABS_CSS =
   '.tab-nav{display:inline-flex;gap:var(--gestalt-space-1);flex:none}' +
-  '.tab-nav a{padding:0 var(--gestalt-space-2);border:var(--gestalt-stroke-thin) solid transparent;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}' +
-  '.tab-nav a[aria-current="page"]{border-color:currentColor;font-weight:600}' +
+  '.tab-nav a{padding:0 var(--gestalt-space-2);border:var(--gestalt-stroke-thin) solid transparent;border-radius:var(--gestalt-radius-pill);color:inherit;font-family:var(--gestalt-font-rounded);text-decoration:none;white-space:nowrap}' +
+  '.tab-nav a[aria-current="page"]{border-color:currentColor;font-weight:var(--gestalt-weight-semibold)}' +
   '.tab-nav a:focus-visible{outline:var(--gestalt-focus-ring);outline-offset:var(--gestalt-space-half)}' +
   '.tab-theme-slot{display:contents}';
 
