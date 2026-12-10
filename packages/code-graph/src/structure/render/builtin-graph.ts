@@ -26,8 +26,7 @@ function render(input) {
   var MARK = { added: '+', removed: '-', changed: '~', renamed: '~' };
   var RANK = { removed: 0, renamed: 1, changed: 2, added: 3 };
 
-  function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
-  var byId = {};
+  var byId = dict();
   input.items.forEach(function (item) { byId[item.id] = item; });
   function emptyCounts() { return { added: 0, removed: 0, changed: 0, renamed: 0, affected: 0 }; }
   // 종류로만 묶인 묶음은 경계로 그려도 뜻이 없다. 항목마다 따로 놓아 관계 방향대로 층을 나누게 한다.
@@ -44,8 +43,8 @@ function render(input) {
       groups.push({ id: '@item:' + id, name: item.name, basis: 'single', items: [id], counts: counts, unchanged: 0, collapsed: false });
     });
   });
-  var groupById = {};
-  var groupOf = {};
+  var groupById = dict();
+  var groupOf = dict();
   groups.forEach(function (g) {
     groupById[g.id] = g;
     if (g.item) groupOf[g.item] = g.id;
@@ -63,20 +62,20 @@ function render(input) {
     if (!a || !b || r.from === r.to) return false;
     return a.parent !== r.to && b.parent !== r.from;
   });
-  var relKinds = {};
+  var relKinds = dict();
   rels.forEach(function (r) { relKinds[r.kind] = true; });
   var manyKinds = Object.keys(relKinds).length > 1;
 
   // 묶음 안 관계는 다시 배치해도 그대로다. 배치마다 전체 관계를 훑지 않게 한 번만 모은다
-  var relsFrom = {};
+  var relsFrom = dict();
   rels.forEach(function (r) { (relsFrom[r.from] = relsFrom[r.from] || []).push(r.to); });
-  var innerRels = {};
+  var innerRels = dict();
   groups.forEach(function (g) {
-    var inside = {}, seen = {}, list = [];
+    var inside = dict(), seen = dict(), list = [];
     g.items.forEach(function (id) { if (byId[id]) inside[id] = true; });
     g.items.forEach(function (id) {
       if (!inside[id] || seen[id] || !relsFrom[id]) return;
-      seen[id] = {};
+      seen[id] = dict();
       relsFrom[id].forEach(function (to) {
         if (!inside[to] || seen[id][to]) return;
         seen[id][to] = true;
@@ -87,21 +86,21 @@ function render(input) {
   });
 
   // 묶음 사이 관계 수. 묶음을 고르고 층을 나누는 데 쓴다
-  var degree = {};
+  var degree = dict();
   groups.forEach(function (g) { degree[g.id] = 0; });
   rels.forEach(function (r) {
     var ga = groupOf[r.from], gb = groupOf[r.to];
     if (ga && gb && ga !== gb) { degree[ga]++; degree[gb]++; }
   });
 
-  var kept = {}, dropped = 0;
+  var kept = dict(), dropped = 0;
   var ranked = groups.slice().sort(function (a, b) {
     return marked(b) - marked(a) || degree[b.id] - degree[a.id] || cmp(a.name, b.name) || cmp(a.id, b.id);
   });
   ranked.forEach(function (g, i) { if (i < MAX_NODES) kept[g.id] = true; else dropped++; });
   groups = groups.filter(function (g) { return kept[g.id]; });
 
-  var open = {};
+  var open = dict();
   groups.forEach(function (g) { open[g.id] = !g.collapsed; });
   var autoFolded = 0;
   function foldOne() {
@@ -162,13 +161,13 @@ function render(input) {
   function nodeGroup(key) { return key.charAt(0) === 'i' ? groupOf[key.slice(2)] : key.slice(2); }
 
   function buildEdges() {
-    var map = {}, list = [];
+    var map = dict(), list = [];
     rels.forEach(function (r) {
       var a = endpoint(r.from), b = endpoint(r.to);
       if (!a || !b || a === b) return;
       var key = a + '>' + b;
       var e = map[key];
-      if (!e) { e = map[key] = { from: a, to: b, count: 0, changes: {}, kinds: {}, hot: false, risk: '' }; list.push(e); }
+      if (!e) { e = map[key] = { from: a, to: b, count: 0, changes: dict(), kinds: dict(), hot: false, risk: '' }; list.push(e); }
       var rr = topRisk(r.risks);
       if (rr && (!e.risk || RISK_RANK[rr] > RISK_RANK[e.risk])) e.risk = rr;
       e.count++;
@@ -187,10 +186,10 @@ function render(input) {
     var flat = ids.every(function (id) { return (byId[id].depth || 1) <= 1 || g.basis !== 'item'; });
     if (!flat) return null;
     if (innerRels[g.id].length === 0) return null;
-    var succ = {};
+    var succ = dict();
     ids.forEach(function (id) { succ[id] = []; });
     innerRels[g.id].forEach(function (r) { succ[r.from].push(r.to); });
-    var state = {}, post = [];
+    var state = dict(), post = [];
     function visit(id) {
       state[id] = 1;
       succ[id].forEach(function (n) { if (!state[n]) visit(n); });
@@ -198,7 +197,7 @@ function render(input) {
       post.push(id);
     }
     ids.forEach(function (id) { if (!state[id]) visit(id); });
-    var rank = {}, order = {};
+    var rank = dict(), order = dict();
     post.forEach(function (id, i) { order[id] = i; });
     post.slice().reverse().forEach(function (id) {
       if (rank[id] === undefined) rank[id] = 0;
@@ -206,7 +205,7 @@ function render(input) {
         if (order[n] < order[id]) rank[n] = Math.max(rank[n] === undefined ? 0 : rank[n], rank[id] + 1);
       });
     });
-    var layers = {};
+    var layers = dict();
     ids.forEach(function (id) { layers[id] = Math.min(rank[id] || 0, MAX_INNER_ROWS - 1); });
     return layers;
   }
@@ -275,7 +274,7 @@ function render(input) {
   }
 
   // 상자 크기는 묶음과 펼침 여부로만 정해진다. 접기를 되풀이할 때 다시 재지 않는다
-  var boxCache = {};
+  var boxCache = dict();
   function boxOf(g) {
     var key = g.id + (open[g.id] ? ':o' : ':c');
     return boxCache[key] || (boxCache[key] = measureBox(g));
@@ -301,7 +300,7 @@ function render(input) {
 
   function layout() {
     var edges = buildEdges();
-    var succ = {}, pred = {}, linked = {};
+    var succ = dict(), pred = dict(), linked = dict();
     groups.forEach(function (g) { succ[g.id] = []; pred[g.id] = []; });
     edges.forEach(function (e) {
       var ga = nodeGroup(e.from), gb = nodeGroup(e.to);
@@ -311,7 +310,7 @@ function render(input) {
       linked[ga] = true; linked[gb] = true;
     });
     // 순환이 있으면 DFS로 되돌아가는 관계를 빼고 층을 정한다
-    var state = {}, post = [], back = {};
+    var state = dict(), post = [], back = dict();
     function visit(id) {
       state[id] = 1;
       succ[id].forEach(function (n) {
@@ -322,7 +321,7 @@ function render(input) {
       post.push(id);
     }
     groups.forEach(function (g) { if (linked[g.id] && !state[g.id]) visit(g.id); });
-    var layer = {};
+    var layer = dict();
     post.slice().reverse().forEach(function (id) {
       if (layer[id] === undefined) layer[id] = 0;
       succ[id].forEach(function (n) {
@@ -330,7 +329,7 @@ function render(input) {
         layer[n] = Math.max(layer[n] === undefined ? 0 : layer[n], layer[id] + 1);
       });
     });
-    var boxes = {};
+    var boxes = dict();
     groups.forEach(function (g) { boxes[g.id] = boxOf(g); });
     var layers = [], loose = [];
     groups.forEach(function (g) {
@@ -339,12 +338,12 @@ function render(input) {
       layers[layer[g.id]].push(g.id);
     });
     // 이웃 묶음의 평균 자리로 층 안 순서를 맞춰 교차를 줄인다
-    var index = {};
+    var index = dict();
     // 한 층을 정렬하면 그 층의 자리만 바뀐다. 층마다 전체를 다시 매기면 층이 많을 때 층 수의 제곱으로 느려진다
     function reindex(c) { c.forEach(function (id, i) { index[id] = i; }); }
     layers.forEach(function (c) { reindex(c); });
     function sweep(c, nbrs) {
-      var score = {};
+      var score = dict();
       c.forEach(function (id, i) {
         var ns = nbrs[id].filter(function (n) { return index[n] !== undefined && layer[n] !== layer[id]; });
         score[id] = ns.length === 0 ? i : ns.reduce(function (s, n) { return s + index[n]; }, 0) / ns.length;
@@ -368,7 +367,7 @@ function render(input) {
     });
     var contentW = 0;
     rows.forEach(function (r) { contentW = Math.max(contentW, r.w); });
-    var pos = {}, rowOf = {};
+    var pos = dict(), rowOf = dict();
     rows.forEach(function (r, i) {
       var x = SIDE + (contentW - r.w) / 2;
       r.h = 0;
@@ -433,7 +432,7 @@ function render(input) {
     return { edges: edges, boxes: boxes, pos: pos, rows: rows, rowOf: rowOf, chans: chans, loose: loose, looseTop: looseTop, width: width, bottom: bottom };
   }
 
-  // 그림이 캔버스를 넘으면 접고, 다 접어도 넘으면 순위가 낮은 묶음부터 뺀다
+  // 그림이 캔버스를 넘으면 접고, 접을 게 없으면 순위가 낮은 묶음을 하나 뺀다
   function dropOne() {
     for (var i = ranked.length - 1; i >= 0; i--) {
       var g = ranked[i];
@@ -448,7 +447,7 @@ function render(input) {
   }
   function tooBig(l) { return l.bottom + PAD * 3 > MAX_SIDE || l.width > MAX_SIDE; }
   // 하나 접을 때마다 다시 배치하면 묶음이 많을 때 샌드박스 시간을 넘긴다. 넘친 길이만큼 몇 개를 한꺼번에 접는다.
-  // 그래도 안 줄면 남은 묶음을 다 접고 하나씩 뺀다
+  // 그래도 안 줄면 남은 묶음을 다 접고 남길 묶음 수를 고른다
   var FOLD_PX = 200, MAX_PASSES = 20;
   var L = layout();
   for (var pass = 0; pass < MAX_PASSES && tooBig(L); pass++) {
@@ -461,12 +460,28 @@ function render(input) {
   if (tooBig(L)) {
     while (foldOne()) {}
     L = layout();
-    while (tooBig(L) && dropOne()) L = layout();
+  }
+  if (tooBig(L)) {
+    // 다 접어도 넘치면 순위가 높은 묶음부터 몇 개를 남길지 이분 탐색으로 고른다. 하나씩 빼며 배치하면 묶음 수만큼 배치를 다시 돈다
+    var keepList = ranked.filter(function (g) { return kept[g.id]; }), base = groups.slice();
+    var keepTop = function (k) {
+      kept = dict();
+      keepList.slice(0, k).forEach(function (g) { kept[g.id] = true; });
+      groups = base.filter(function (g) { return kept[g.id]; });
+      return layout();
+    };
+    var lo = 1, hi = keepList.length - 1, best = 1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (tooBig(keepTop(mid))) hi = mid - 1; else { best = mid; lo = mid + 1; }
+    }
+    L = keepTop(best);
+    dropped += keepList.length - best;
   }
   function rectOf(key) { return rectIn(key, L.pos, L.boxes); }
 
   // 여러 층을 건너뛰는 선이 카드를 지나지 않도록 사이 행들의 빈틈에서 세로 통로를 고른다
-  var gapUse = {};
+  var gapUse = dict();
   function gapX(lo, hi, want) {
     var cand = [];
     for (var r = lo; r <= hi; r++) {
@@ -493,7 +508,7 @@ function render(input) {
   }
 
   // 위아래 포트는 반대쪽 끝의 x 순서로, 옆 통로는 카드 높이 순서로 자리를 나눈다
-  var routes = [], ports = {}, lanes = {};
+  var routes = [], ports = dict(), lanes = dict();
   function addTo(map, k, v) { (map[k] = map[k] || []).push(v); }
   L.edges.forEach(function (e) {
     var a = rectOf(e.from), b = rectOf(e.to);
@@ -561,7 +576,7 @@ function render(input) {
   function trackY(c, key) { return L.chans[c].at[key]; }
 
   // 경계 안 행 사이에도 출발 카드마다 가로선 자리를 따로 준다
-  var innerTracks = {};
+  var innerTracks = dict();
   function innerUse(gid, c, key, x) {
     var k = gid + '|' + c;
     var list = innerTracks[k] = innerTracks[k] || [];
@@ -729,7 +744,7 @@ function render(input) {
 
   // 바닥 띠 뒤쪽에 관계 종류마다 개수와 증감을 적는다
   function tally(list, keyOf) {
-    var out = {}, order = [];
+    var out = dict(), order = [];
     list.forEach(function (x) {
       var k = keyOf(x);
       if (!out[k]) { out[k] = { n: 0, added: 0, removed: 0, changed: 0 }; order.push(k); }
@@ -753,6 +768,7 @@ function render(input) {
   if (o && o.groups > 0) notes.push('안 바뀐 묶음 ' + o.groups + '개는 그리지 않았어요');
   if (autoFolded > 0) notes.push('그림이 커서 묶음 ' + autoFolded + '개를 접었어요');
   if (dropped > 0) notes.push('묶음 ' + dropped + '개는 수가 많아 그리지 않았어요');
+  // finishScene을 안 쓴다. 바닥 띠에 관계 종류 집계가 붙고 메모 간격과 최소 높이(PAD + 80)도 다르다
   var foot = [];
   notes.forEach(function (n, i) {
     foot.push({ type: 'text', x: PAD, y: L.bottom + BOX_GAP + 8 + i * 18, text: clip(n, width - PAD * 2, SUB + 1), size: SUB + 1, fill: t.muted });
