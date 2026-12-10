@@ -1573,7 +1573,7 @@ index.html        render가 쓴 HTML
 { ok: false, errors: [{ code, message, path? }] }
 ```
 
-`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드는 오류 쪽이 `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상)이고 경고 쪽이 `COPY_SAME`(두 쪽 말이 같음)이다.
+`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드 중 오류는 다음과 같다. `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상). 경고는 `COPY_SAME`(두 쪽 말이 같음)이다. `EVIDENCE_PATH_OUTSIDE`는 문서와 코드 근거에서만 오류이고 커밋과 PR 근거에는 절대 경로가 들어 있을 때만 같은 코드로 경고한다.
 
 ### Errors
 
