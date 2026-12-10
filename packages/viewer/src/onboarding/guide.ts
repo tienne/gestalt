@@ -180,7 +180,7 @@ export function onboardingGuide() {
     })),
     document: {
       version: `${ONBOARDING_VERSION}`,
-      slug: '저장 폴더 이름. 영문 소문자, 숫자, -(64자까지)',
+      slug: '저장 폴더 이름. 영문 소문자, 숫자, -로 64자까지 쓰고 첫 글자는 영문 소문자나 숫자다',
       repo: '{ name, traits: 레포 성격 1~6개 (예: library, cli, monorepo) }',
       reader: `처음 열릴 때 보이는 쪽. ${READERS.join(' 또는 ')}. 화면에서 바꿀 수 있다`,
       evidence: `[{ id, kind: ${EVIDENCE_KINDS.join('|')}, location, note? }]. doc과 code의 location은 레포 기준 상대 경로`,
@@ -195,7 +195,7 @@ export function onboardingGuide() {
       '레포에서 확인한 것만 쓴다. 문서, 커밋, PR, 코드를 열어 본 설명은 verified: true와 evidence를 단다',
       '확인하지 못한 추측은 verified: false로 둔다. 화면에 "확인 안 됨"이 붙는다',
       'what, principle, why와 기능의 flow 단계에는 그림을 단다. start는 표가 그림을 대신한다',
-      'visual.catalogId는 visuals 목록의 id만 쓴다. data 모양은 example을 따른다',
+      'visual.catalogId는 visuals 목록의 각 항목 catalogId 값만 쓴다. data 모양은 example을 따른다',
       'nontech 말에는 파일 이름이나 함수 이름 없이 무엇을 해 주는지를 쓴다. developer 말과 같은 글을 두 번 넣지 않는다',
       '설명을 파일 목록으로 채우지 않는다. 그 파일이 무슨 일을 하는지 쓴다',
       '기능의 commands와 start의 command는 commands에 적은 이름만 쓴다',
