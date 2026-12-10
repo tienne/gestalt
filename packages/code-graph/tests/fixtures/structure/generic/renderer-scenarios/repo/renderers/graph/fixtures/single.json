@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "extractor": "workspace-dependencies",
+  "items": [
+    { "id": "package:app", "kind": "package", "name": "app", "attributes": {} },
+    { "id": "package:lib", "kind": "package", "name": "lib", "attributes": {} }
+  ],
+  "relations": [
+    { "id": "depends-on(package:app -> package:lib)", "kind": "depends-on", "from": "package:app", "to": "package:lib", "attributes": {} }
+  ]
+}

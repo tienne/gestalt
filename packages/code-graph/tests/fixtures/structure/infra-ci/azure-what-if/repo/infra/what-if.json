@@ -1,0 +1,59 @@
+{
+  "status": "Succeeded",
+  "changes": [
+    {
+      "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shop/providers/Microsoft.Web/serverfarms/plan-shop",
+      "changeType": "Create",
+      "before": null,
+      "after": { "name": "plan-shop", "location": "koreacentral", "sku": { "name": "B1" } }
+    },
+    {
+      "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shop/providers/Microsoft.Web/sites/app-shop",
+      "changeType": "Modify",
+      "before": { "location": "koreacentral" },
+      "after": {
+        "location": "koreacentral",
+        "properties": {
+          "serverFarmId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shop/providers/Microsoft.Web/serverfarms/plan-shop",
+          "siteConfig": {
+            "appSettings": [
+              {
+                "name": "SECRET",
+                "value": "@Microsoft.KeyVault(SecretUri=https://kv.vault.azure.net/secrets/x)"
+              },
+              {
+                "name": "VAULT",
+                "value": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shared/providers/Microsoft.KeyVault/vaults/kv-shared/secrets/db-password"
+              }
+            ]
+          }
+        }
+      },
+      "delta": [
+        {
+          "path": "properties.siteConfig.alwaysOn",
+          "propertyChangeType": "Modify",
+          "before": false,
+          "after": true
+        },
+        { "path": "tags.env", "propertyChangeType": "Create", "after": "prod" }
+      ]
+    },
+    {
+      "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shop/providers/Microsoft.Web/sites/app-shop/config/web",
+      "changeType": "NoChange",
+      "after": { "properties": { "linuxFxVersion": "DOTNETCORE|8.0" } }
+    },
+    {
+      "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shop/providers/Microsoft.Storage/storageAccounts/stshoplegacy",
+      "changeType": "Delete",
+      "before": { "location": "koreacentral" },
+      "after": null
+    },
+    {
+      "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shared/providers/Microsoft.KeyVault/vaults/kv-shared",
+      "changeType": "Ignore",
+      "after": { "location": "koreacentral" }
+    }
+  ]
+}

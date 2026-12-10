@@ -1,0 +1,124 @@
+{
+  "extractor": "django-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "bigint"
+      },
+      "id": "db-column:acme_author#id",
+      "kind": "db-column",
+      "name": "acme_author.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "varchar(80)"
+      },
+      "id": "db-column:acme_author#name",
+      "kind": "db-column",
+      "name": "acme_author.name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "bigint"
+      },
+      "id": "db-column:acme_book#author_id",
+      "kind": "db-column",
+      "name": "acme_book.author_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "bigint"
+      },
+      "id": "db-column:acme_book#id",
+      "kind": "db-column",
+      "name": "acme_book.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "varchar(200)"
+      },
+      "id": "db-column:acme_book#title",
+      "kind": "db-column",
+      "name": "acme_book.title"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:acme_author",
+      "kind": "db-table",
+      "name": "acme_author"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "acme_book_author_id_idx(author_id)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:acme_book",
+      "kind": "db-table",
+      "name": "acme_book"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:acme_author",
+      "id": "has-column(db-table:acme_author -> db-column:acme_author#id)",
+      "kind": "has-column",
+      "to": "db-column:acme_author#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:acme_author",
+      "id": "has-column(db-table:acme_author -> db-column:acme_author#name)",
+      "kind": "has-column",
+      "to": "db-column:acme_author#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:acme_book",
+      "id": "has-column(db-table:acme_book -> db-column:acme_book#author_id)",
+      "kind": "has-column",
+      "to": "db-column:acme_book#author_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:acme_book",
+      "id": "has-column(db-table:acme_book -> db-column:acme_book#id)",
+      "kind": "has-column",
+      "to": "db-column:acme_book#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:acme_book",
+      "id": "has-column(db-table:acme_book -> db-column:acme_book#title)",
+      "kind": "has-column",
+      "to": "db-column:acme_book#title"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:acme_book#author_id",
+      "id": "references(db-column:acme_book#author_id -> db-table:acme_author)",
+      "kind": "references",
+      "to": "db-table:acme_author"
+    }
+  ],
+  "schemaVersion": 1
+}

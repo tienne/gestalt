@@ -1,0 +1,368 @@
+{
+  "extractor": "go-orm-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "int64"
+      },
+      "id": "db-column:account_info#created",
+      "kind": "db-column",
+      "name": "account_info.created"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "int64"
+      },
+      "id": "db-column:account_info#id",
+      "kind": "db-column",
+      "name": "account_info.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "int64"
+      },
+      "id": "db-column:account_info#owner_i_d",
+      "kind": "db-column",
+      "name": "account_info.owner_i_d"
+    },
+    {
+      "attributes": {
+        "default": "1",
+        "nullable": true,
+        "type": "int"
+      },
+      "id": "db-column:account_info#status",
+      "kind": "db-column",
+      "name": "account_info.status"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "VARCHAR(64)"
+      },
+      "id": "db-column:account_info#user_name",
+      "kind": "db-column",
+      "name": "account_info.user_name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "uint"
+      },
+      "id": "db-column:audit_trail#id",
+      "kind": "db-column",
+      "name": "audit_trail.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:audit_trail#message",
+      "kind": "db-column",
+      "name": "audit_trail.message"
+    },
+    {
+      "attributes": {
+        "default": "0",
+        "nullable": true,
+        "type": "int64"
+      },
+      "id": "db-column:orders#amount",
+      "kind": "db-column",
+      "name": "orders.amount"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "uint"
+      },
+      "id": "db-column:orders#id",
+      "kind": "db-column",
+      "name": "orders.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "time.Time"
+      },
+      "id": "db-column:orders#placed_on",
+      "kind": "db-column",
+      "name": "orders.placed_on"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "uint"
+      },
+      "id": "db-column:orders#user_id",
+      "kind": "db-column",
+      "name": "orders.user_id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "time.Time"
+      },
+      "id": "db-column:users#created_at",
+      "kind": "db-column",
+      "name": "users.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "gorm.DeletedAt"
+      },
+      "id": "db-column:users#deleted_at",
+      "kind": "db-column",
+      "name": "users.deleted_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:users#email",
+      "kind": "db-column",
+      "name": "users.email"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "uint"
+      },
+      "id": "db-column:users#id",
+      "kind": "db-column",
+      "name": "users.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "varchar(100)"
+      },
+      "id": "db-column:users#name",
+      "kind": "db-column",
+      "name": "users.name"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "*string"
+      },
+      "id": "db-column:users#nickname",
+      "kind": "db-column",
+      "name": "users.nickname"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "time.Time"
+      },
+      "id": "db-column:users#updated_at",
+      "kind": "db-column",
+      "name": "users.updated_at"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(owner_i_d)",
+          "unique (user_name)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:account_info",
+      "kind": "db-table",
+      "name": "account_info",
+      "path": "legacy/account.go"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:audit_trail",
+      "kind": "db-table",
+      "name": "audit_trail",
+      "path": "models/user.go"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(amount)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:orders",
+      "kind": "db-table",
+      "name": "orders",
+      "path": "models/user.go"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(deleted_at)",
+          "unique (email)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:users",
+      "kind": "db-table",
+      "name": "users",
+      "path": "models/user.go"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:account_info",
+      "id": "has-column(db-table:account_info -> db-column:account_info#created)",
+      "kind": "has-column",
+      "to": "db-column:account_info#created"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:account_info",
+      "id": "has-column(db-table:account_info -> db-column:account_info#id)",
+      "kind": "has-column",
+      "to": "db-column:account_info#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:account_info",
+      "id": "has-column(db-table:account_info -> db-column:account_info#owner_i_d)",
+      "kind": "has-column",
+      "to": "db-column:account_info#owner_i_d"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:account_info",
+      "id": "has-column(db-table:account_info -> db-column:account_info#status)",
+      "kind": "has-column",
+      "to": "db-column:account_info#status"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:account_info",
+      "id": "has-column(db-table:account_info -> db-column:account_info#user_name)",
+      "kind": "has-column",
+      "to": "db-column:account_info#user_name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:audit_trail",
+      "id": "has-column(db-table:audit_trail -> db-column:audit_trail#id)",
+      "kind": "has-column",
+      "to": "db-column:audit_trail#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:audit_trail",
+      "id": "has-column(db-table:audit_trail -> db-column:audit_trail#message)",
+      "kind": "has-column",
+      "to": "db-column:audit_trail#message"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#amount)",
+      "kind": "has-column",
+      "to": "db-column:orders#amount"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#id)",
+      "kind": "has-column",
+      "to": "db-column:orders#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#placed_on)",
+      "kind": "has-column",
+      "to": "db-column:orders#placed_on"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#user_id)",
+      "kind": "has-column",
+      "to": "db-column:orders#user_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#created_at)",
+      "kind": "has-column",
+      "to": "db-column:users#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#deleted_at)",
+      "kind": "has-column",
+      "to": "db-column:users#deleted_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#email)",
+      "kind": "has-column",
+      "to": "db-column:users#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#id)",
+      "kind": "has-column",
+      "to": "db-column:users#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#name)",
+      "kind": "has-column",
+      "to": "db-column:users#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#nickname)",
+      "kind": "has-column",
+      "to": "db-column:users#nickname"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#updated_at)",
+      "kind": "has-column",
+      "to": "db-column:users#updated_at"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:orders#user_id",
+      "id": "references(db-column:orders#user_id -> db-table:users)",
+      "kind": "references",
+      "to": "db-table:users"
+    }
+  ],
+  "schemaVersion": 1
+}

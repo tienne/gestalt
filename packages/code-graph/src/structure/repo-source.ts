@@ -12,6 +12,8 @@ export interface RepoSource {
   point: string;
   /** 커밋 시점이면 sha. 캐시 키에 쓴다. 작업 트리는 내용이 계속 바뀌어서 캐시하지 않는다 */
   commit?: string;
+  /** 레포 루트 절대 경로. 툴체인 추출기가 작업 디렉토리를 만들 때 쓴다 */
+  root?: string;
   /** 레포 루트 기준 파일 경로 전부. `/` 구분, 코드 단위 순 */
   listFiles(): readonly string[];
   /** 파일 내용. 없거나 못 읽으면 undefined */
@@ -99,6 +101,7 @@ export function workingTreeSource(repoRoot: string): RepoSource {
   let files: string[] | undefined;
   return {
     point: WORKTREE_POINT,
+    root: repoRoot,
     listFiles() {
       if (files) return files;
       if (isGitToplevel(repoRoot)) {
@@ -155,6 +158,7 @@ export function gitRefSource(repoRoot: string, ref: string): RepoSource {
   const source: RepoSource = {
     point: commit,
     commit,
+    root: repoRoot,
     listFiles() {
       if (!files) {
         files = splitNul(runGit(repoRoot, ['ls-tree', '-r', '-z', '--name-only', commit]));

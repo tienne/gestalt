@@ -1,0 +1,83 @@
+{
+  "extractor": "code-statistics",
+  "items": [
+    {
+      "attributes": {
+        "blank": 1,
+        "bytes": 26,
+        "code": 0,
+        "comment": 2,
+        "files": 1,
+        "lines": 3,
+        "testBlank": 0,
+        "testBytes": 0,
+        "testCode": 0,
+        "testComment": 0,
+        "testFiles": 0,
+        "testLines": 0
+      },
+      "id": "language:Markdown",
+      "kind": "language",
+      "name": "Markdown"
+    },
+    {
+      "attributes": {
+        "blank": 2,
+        "bytes": 130,
+        "code": 2,
+        "comment": 5,
+        "files": 1,
+        "lines": 9,
+        "testBlank": 0,
+        "testBytes": 0,
+        "testCode": 0,
+        "testComment": 0,
+        "testFiles": 0,
+        "testLines": 0
+      },
+      "id": "language:Python",
+      "kind": "language",
+      "name": "Python"
+    },
+    {
+      "attributes": {
+        "blank": 2,
+        "bytes": 332,
+        "code": 11,
+        "comment": 5,
+        "files": 3,
+        "lines": 18,
+        "testBlank": 1,
+        "testBytes": 101,
+        "testCode": 4,
+        "testComment": 1,
+        "testFiles": 1,
+        "testLines": 6
+      },
+      "id": "language:TypeScript",
+      "kind": "language",
+      "name": "TypeScript"
+    },
+    {
+      "attributes": {
+        "blank": 0,
+        "bytes": 11,
+        "code": 1,
+        "comment": 0,
+        "files": 1,
+        "lines": 1,
+        "testBlank": 0,
+        "testBytes": 0,
+        "testCode": 0,
+        "testComment": 0,
+        "testFiles": 0,
+        "testLines": 0
+      },
+      "id": "language:YAML",
+      "kind": "language",
+      "name": "YAML"
+    }
+  ],
+  "relations": [],
+  "schemaVersion": 1
+}

@@ -1,0 +1,186 @@
+{
+  "extractor": "aspire-app-model",
+  "items": [
+    {
+      "attributes": {},
+      "id": "app-host:src/Shop.AppHost",
+      "kind": "app-host",
+      "name": "src/Shop.AppHost",
+      "path": "src/Shop.AppHost/Program.cs"
+    },
+    {
+      "attributes": {
+        "project": "Shop_Api",
+        "replicas": 2,
+        "type": "project"
+      },
+      "id": "resource:api",
+      "kind": "resource",
+      "name": "api"
+    },
+    {
+      "attributes": {
+        "type": "redis"
+      },
+      "id": "resource:cache",
+      "kind": "resource",
+      "name": "cache"
+    },
+    {
+      "attributes": {
+        "type": "database"
+      },
+      "id": "resource:catalogdb",
+      "kind": "resource",
+      "name": "catalogdb"
+    },
+    {
+      "attributes": {
+        "image": "axllent/mailpit",
+        "tag": "v1.20",
+        "type": "container"
+      },
+      "id": "resource:mailpit",
+      "kind": "resource",
+      "name": "mailpit"
+    },
+    {
+      "attributes": {
+        "project": "Shop_Migrations",
+        "type": "project"
+      },
+      "id": "resource:migrations",
+      "kind": "resource",
+      "name": "migrations"
+    },
+    {
+      "attributes": {
+        "secret": true,
+        "type": "parameter"
+      },
+      "id": "resource:pg-password",
+      "kind": "resource",
+      "name": "pg-password"
+    },
+    {
+      "attributes": {
+        "type": "postgres"
+      },
+      "id": "resource:postgres",
+      "kind": "resource",
+      "name": "postgres"
+    },
+    {
+      "attributes": {
+        "external": true,
+        "type": "npm-app"
+      },
+      "id": "resource:web",
+      "kind": "resource",
+      "name": "web"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "app-host:src/Shop.AppHost",
+      "id": "contains(app-host:src/Shop.AppHost -> resource:api)",
+      "kind": "contains",
+      "to": "resource:api"
+    },
+    {
+      "attributes": {},
+      "from": "app-host:src/Shop.AppHost",
+      "id": "contains(app-host:src/Shop.AppHost -> resource:cache)",
+      "kind": "contains",
+      "to": "resource:cache"
+    },
+    {
+      "attributes": {},
+      "from": "app-host:src/Shop.AppHost",
+      "id": "contains(app-host:src/Shop.AppHost -> resource:mailpit)",
+      "kind": "contains",
+      "to": "resource:mailpit"
+    },
+    {
+      "attributes": {},
+      "from": "app-host:src/Shop.AppHost",
+      "id": "contains(app-host:src/Shop.AppHost -> resource:migrations)",
+      "kind": "contains",
+      "to": "resource:migrations"
+    },
+    {
+      "attributes": {},
+      "from": "app-host:src/Shop.AppHost",
+      "id": "contains(app-host:src/Shop.AppHost -> resource:pg-password)",
+      "kind": "contains",
+      "to": "resource:pg-password"
+    },
+    {
+      "attributes": {},
+      "from": "app-host:src/Shop.AppHost",
+      "id": "contains(app-host:src/Shop.AppHost -> resource:postgres)",
+      "kind": "contains",
+      "to": "resource:postgres"
+    },
+    {
+      "attributes": {},
+      "from": "app-host:src/Shop.AppHost",
+      "id": "contains(app-host:src/Shop.AppHost -> resource:web)",
+      "kind": "contains",
+      "to": "resource:web"
+    },
+    {
+      "attributes": {},
+      "from": "resource:postgres",
+      "id": "contains(resource:postgres -> resource:catalogdb)",
+      "kind": "contains",
+      "to": "resource:catalogdb"
+    },
+    {
+      "attributes": {},
+      "from": "resource:api",
+      "id": "references(resource:api -> resource:cache)",
+      "kind": "references",
+      "to": "resource:cache"
+    },
+    {
+      "attributes": {},
+      "from": "resource:api",
+      "id": "references(resource:api -> resource:catalogdb)",
+      "kind": "references",
+      "to": "resource:catalogdb"
+    },
+    {
+      "attributes": {},
+      "from": "resource:migrations",
+      "id": "references(resource:migrations -> resource:catalogdb)",
+      "kind": "references",
+      "to": "resource:catalogdb"
+    },
+    {
+      "attributes": {},
+      "from": "resource:web",
+      "id": "references(resource:web -> resource:api)",
+      "kind": "references",
+      "to": "resource:api"
+    },
+    {
+      "attributes": {
+        "completion": true
+      },
+      "from": "resource:api",
+      "id": "waits-for(resource:api -> resource:migrations)",
+      "kind": "waits-for",
+      "to": "resource:migrations"
+    },
+    {
+      "attributes": {},
+      "from": "resource:migrations",
+      "id": "waits-for(resource:migrations -> resource:catalogdb)",
+      "kind": "waits-for",
+      "to": "resource:catalogdb"
+    }
+  ],
+  "schemaVersion": 1
+}

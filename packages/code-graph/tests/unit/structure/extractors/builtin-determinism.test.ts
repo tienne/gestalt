@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   builtinExtractors,
@@ -7,15 +6,15 @@ import {
 } from '#code-graph/structure/extractors/index.js';
 import {
   fixtureDeterminism,
+  fixtureExpectedPath,
   fixtureRepo,
-  STRUCTURE_FIXTURE_ROOT,
 } from '../../../helpers/structure-fixture.js';
 
 describe('내장 추출기', () => {
   it('추출기마다 fixture 레포와 기대 JSON이 있다', () => {
     for (const ex of builtinExtractors) {
-      expect(existsSync(fixtureRepo(ex.id)), ex.id).toBe(true);
-      expect(existsSync(join(STRUCTURE_FIXTURE_ROOT, ex.id, 'expected.json')), ex.id).toBe(true);
+      expect(existsSync(fixtureRepo(ex)), ex.id).toBe(true);
+      expect(existsSync(fixtureExpectedPath(ex)), ex.id).toBe(true);
     }
   });
 

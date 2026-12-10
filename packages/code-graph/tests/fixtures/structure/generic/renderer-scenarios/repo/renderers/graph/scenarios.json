@@ -1,0 +1,20 @@
+{
+  "scenarios": [
+    {
+      "id": "two-packages",
+      "title": "패키지 둘",
+      "renderer": "graph",
+      "group": "basics",
+      "extraction": "fixtures/single.json"
+    },
+    {
+      "id": "swap-dependency",
+      "title": "의존 대상 교체",
+      "renderer": "graph",
+      "description": "lib를 util로 바꾸고 버전을 올린다",
+      "before": "fixtures/before.json",
+      "after": "fixtures/after.json",
+      "presentation": { "layout": "left-right" }
+    }
+  ]
+}

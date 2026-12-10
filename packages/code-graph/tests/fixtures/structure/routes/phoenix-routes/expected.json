@@ -1,0 +1,303 @@
+{
+  "extractor": "phoenix-routes",
+  "items": [
+    {
+      "attributes": {
+        "handler": "forward ShopWeb.HealthPlug"
+      },
+      "id": "forward:/health",
+      "kind": "forward",
+      "name": "/health",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {},
+      "id": "live-session:default",
+      "kind": "live-session",
+      "name": "default",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "plugs": [
+          ":accepts, [\"json\"]"
+        ]
+      },
+      "id": "pipeline:api",
+      "kind": "pipeline",
+      "name": "api",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "plugs": [
+          ":accepts, [\"html\"]",
+          ":fetch_session"
+        ]
+      },
+      "id": "pipeline:browser",
+      "kind": "pipeline",
+      "name": "browser",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.Api.OrderController :delete",
+        "name": "api_order",
+        "pipeThrough": [
+          "api"
+        ]
+      },
+      "id": "route:DELETE /api/orders/:id",
+      "kind": "route",
+      "name": "DELETE /api/orders/:id",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.PageController :home",
+        "name": "page",
+        "pipeThrough": [
+          "browser"
+        ]
+      },
+      "id": "route:GET /",
+      "kind": "route",
+      "name": "GET /",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.Api.AccountController :show",
+        "name": "api_account",
+        "pipeThrough": [
+          "api"
+        ]
+      },
+      "id": "route:GET /api/account",
+      "kind": "route",
+      "name": "GET /api/account",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.Api.OrderController :index",
+        "name": "api_order",
+        "pipeThrough": [
+          "api"
+        ]
+      },
+      "id": "route:GET /api/orders",
+      "kind": "route",
+      "name": "GET /api/orders",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.Api.OrderController :show",
+        "name": "api_order",
+        "pipeThrough": [
+          "api"
+        ]
+      },
+      "id": "route:GET /api/orders/:id",
+      "kind": "route",
+      "name": "GET /api/orders/:id",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "live ShopWeb.CartLive :index",
+        "liveSession": "default",
+        "pipeThrough": [
+          "browser"
+        ]
+      },
+      "id": "route:GET /cart",
+      "kind": "route",
+      "name": "GET /cart",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.ProductController :index",
+        "name": "product",
+        "pipeThrough": [
+          "browser"
+        ]
+      },
+      "id": "route:GET /products",
+      "kind": "route",
+      "name": "GET /products",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.ProductController :show",
+        "name": "product",
+        "pipeThrough": [
+          "browser"
+        ]
+      },
+      "id": "route:GET /products/:id",
+      "kind": "route",
+      "name": "GET /products/:id",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.Api.OrderController :update",
+        "name": "api_order",
+        "pipeThrough": [
+          "api"
+        ]
+      },
+      "id": "route:PATCH /api/orders/:id",
+      "kind": "route",
+      "name": "PATCH /api/orders/:id",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.Api.OrderController :create",
+        "name": "api_order",
+        "pipeThrough": [
+          "api"
+        ]
+      },
+      "id": "route:POST /api/orders",
+      "kind": "route",
+      "name": "POST /api/orders",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.ReviewController :create",
+        "name": "product_review",
+        "pipeThrough": [
+          "browser"
+        ]
+      },
+      "id": "route:POST /products/:product_id/reviews",
+      "kind": "route",
+      "name": "POST /products/:product_id/reviews",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "handler": "ShopWeb.Api.OrderController :update",
+        "name": "api_order",
+        "pipeThrough": [
+          "api"
+        ]
+      },
+      "id": "route:PUT /api/orders/:id",
+      "kind": "route",
+      "name": "PUT /api/orders/:id",
+      "path": "lib/shop_web/router.ex"
+    },
+    {
+      "attributes": {
+        "reason": "라우터 DSL 밖의 매크로라 펼치지 않았습니다"
+      },
+      "id": "unresolved:lib/shop_web/router.ex#some_macro :unknown",
+      "kind": "unresolved",
+      "name": "some_macro :unknown",
+      "path": "lib/shop_web/router.ex"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "route:DELETE /api/orders/:id",
+      "id": "uses(route:DELETE /api/orders/:id -> pipeline:api)",
+      "kind": "uses",
+      "to": "pipeline:api"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /",
+      "id": "uses(route:GET / -> pipeline:browser)",
+      "kind": "uses",
+      "to": "pipeline:browser"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /api/account",
+      "id": "uses(route:GET /api/account -> pipeline:api)",
+      "kind": "uses",
+      "to": "pipeline:api"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /api/orders",
+      "id": "uses(route:GET /api/orders -> pipeline:api)",
+      "kind": "uses",
+      "to": "pipeline:api"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /api/orders/:id",
+      "id": "uses(route:GET /api/orders/:id -> pipeline:api)",
+      "kind": "uses",
+      "to": "pipeline:api"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /cart",
+      "id": "uses(route:GET /cart -> live-session:default)",
+      "kind": "uses",
+      "to": "live-session:default"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /cart",
+      "id": "uses(route:GET /cart -> pipeline:browser)",
+      "kind": "uses",
+      "to": "pipeline:browser"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /products",
+      "id": "uses(route:GET /products -> pipeline:browser)",
+      "kind": "uses",
+      "to": "pipeline:browser"
+    },
+    {
+      "attributes": {},
+      "from": "route:GET /products/:id",
+      "id": "uses(route:GET /products/:id -> pipeline:browser)",
+      "kind": "uses",
+      "to": "pipeline:browser"
+    },
+    {
+      "attributes": {},
+      "from": "route:PATCH /api/orders/:id",
+      "id": "uses(route:PATCH /api/orders/:id -> pipeline:api)",
+      "kind": "uses",
+      "to": "pipeline:api"
+    },
+    {
+      "attributes": {},
+      "from": "route:POST /api/orders",
+      "id": "uses(route:POST /api/orders -> pipeline:api)",
+      "kind": "uses",
+      "to": "pipeline:api"
+    },
+    {
+      "attributes": {},
+      "from": "route:POST /products/:product_id/reviews",
+      "id": "uses(route:POST /products/:product_id/reviews -> pipeline:browser)",
+      "kind": "uses",
+      "to": "pipeline:browser"
+    },
+    {
+      "attributes": {},
+      "from": "route:PUT /api/orders/:id",
+      "id": "uses(route:PUT /api/orders/:id -> pipeline:api)",
+      "kind": "uses",
+      "to": "pipeline:api"
+    }
+  ],
+  "schemaVersion": 1
+}

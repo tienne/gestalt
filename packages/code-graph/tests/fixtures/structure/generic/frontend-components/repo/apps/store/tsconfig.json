@@ -1,0 +1,4 @@
+{
+  // 앱 기준 baseUrl import(`src/...`)를 푸는지 본다
+  "compilerOptions": { "baseUrl": "./", "jsx": "react-jsx" }
+}

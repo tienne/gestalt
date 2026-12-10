@@ -1,0 +1,33 @@
+{
+  "extractor": "command-output",
+  "items": [
+    {
+      "attributes": {
+        "argv": [
+          "node",
+          "print.mjs",
+          "summary"
+        ],
+        "output": "files: 3\nlines: 42"
+      },
+      "id": "command:summary",
+      "kind": "command",
+      "name": "summary"
+    },
+    {
+      "attributes": {
+        "argv": [
+          "node",
+          "print.mjs",
+          "version"
+        ],
+        "output": "fixture 1.2.3"
+      },
+      "id": "command:version",
+      "kind": "command",
+      "name": "버전"
+    }
+  ],
+  "relations": [],
+  "schemaVersion": 1
+}

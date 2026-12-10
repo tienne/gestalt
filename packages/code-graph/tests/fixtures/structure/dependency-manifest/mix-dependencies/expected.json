@@ -1,0 +1,138 @@
+{
+  "extractor": "mix-dependencies",
+  "items": [
+    {
+      "attributes": {
+        "source": "hex",
+        "version": "1.0.0"
+      },
+      "id": "dep-package:bunt",
+      "kind": "dep-package",
+      "name": "bunt"
+    },
+    {
+      "attributes": {
+        "source": "hex",
+        "version": "1.7.7"
+      },
+      "id": "dep-package:credo",
+      "kind": "dep-package",
+      "name": "credo"
+    },
+    {
+      "attributes": {
+        "source": "hex",
+        "version": "3.11.2"
+      },
+      "id": "dep-package:ecto",
+      "kind": "dep-package",
+      "name": "ecto"
+    },
+    {
+      "attributes": {
+        "source": "hex",
+        "version": "3.11.3"
+      },
+      "id": "dep-package:ecto_sql",
+      "kind": "dep-package",
+      "name": "ecto_sql"
+    },
+    {
+      "attributes": {
+        "source": "https://github.com/phoenixframework/phoenix.git",
+        "version": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "id": "dep-package:phoenix",
+      "kind": "dep-package",
+      "name": "phoenix"
+    },
+    {
+      "attributes": {},
+      "id": "dep-package:postgrex",
+      "kind": "dep-package",
+      "name": "postgrex"
+    },
+    {
+      "attributes": {},
+      "id": "dep-project:acme",
+      "kind": "dep-project",
+      "name": "acme",
+      "path": "mix.exs"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "range": "~> 0.2.1 or ~> 1.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:credo",
+      "id": "depends-on(dep-package:credo -> dep-package:bunt)",
+      "kind": "depends-on",
+      "to": "dep-package:bunt"
+    },
+    {
+      "attributes": {
+        "range": "~> 3.11.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:ecto_sql",
+      "id": "depends-on(dep-package:ecto_sql -> dep-package:ecto)",
+      "kind": "depends-on",
+      "to": "dep-package:ecto"
+    },
+    {
+      "attributes": {
+        "range": "~> 0.16",
+        "scopes": [
+          "optional"
+        ]
+      },
+      "from": "dep-package:ecto_sql",
+      "id": "depends-on(dep-package:ecto_sql -> dep-package:postgrex)",
+      "kind": "depends-on",
+      "to": "dep-package:postgrex"
+    },
+    {
+      "attributes": {
+        "range": "~> 1.7",
+        "scopes": [
+          "dev,test"
+        ]
+      },
+      "from": "dep-project:acme",
+      "id": "depends-on(dep-project:acme -> dep-package:credo)",
+      "kind": "depends-on",
+      "to": "dep-package:credo"
+    },
+    {
+      "attributes": {
+        "range": "~> 3.11",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme",
+      "id": "depends-on(dep-project:acme -> dep-package:ecto_sql)",
+      "kind": "depends-on",
+      "to": "dep-package:ecto_sql"
+    },
+    {
+      "attributes": {
+        "range": "~> 1.7.12",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme",
+      "id": "depends-on(dep-project:acme -> dep-package:phoenix)",
+      "kind": "depends-on",
+      "to": "dep-package:phoenix"
+    }
+  ],
+  "schemaVersion": 1
+}

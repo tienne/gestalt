@@ -1,0 +1,146 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.0",
+  "resource_changes": [
+    {
+      "address": "aws_vpc.main",
+      "mode": "managed",
+      "type": "aws_vpc",
+      "name": "main",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": { "actions": ["no-op"] }
+    },
+    {
+      "address": "aws_subnet.public[0]",
+      "mode": "managed",
+      "type": "aws_subnet",
+      "name": "public",
+      "index": 0,
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": { "actions": ["create"] }
+    },
+    {
+      "address": "aws_subnet.public[1]",
+      "mode": "managed",
+      "type": "aws_subnet",
+      "name": "public",
+      "index": 1,
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": { "actions": ["create"] }
+    },
+    {
+      "address": "aws_instance.web",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "web",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": { "actions": ["delete", "create"] },
+      "action_reason": "replace_because_cannot_update"
+    },
+    {
+      "address": "data.aws_ami.ubuntu",
+      "mode": "data",
+      "type": "aws_ami",
+      "name": "ubuntu",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": { "actions": ["read"] }
+    },
+    {
+      "address": "module.db.aws_db_instance.this",
+      "module_address": "module.db",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "this",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": { "actions": ["update"] }
+    },
+    {
+      "address": "module.db.module.backup.aws_s3_bucket.this",
+      "module_address": "module.db.module.backup",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "this",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": { "actions": ["delete"] }
+    }
+  ],
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_vpc.main",
+          "mode": "managed",
+          "type": "aws_vpc",
+          "name": "main",
+          "expressions": {}
+        },
+        {
+          "address": "aws_subnet.public",
+          "mode": "managed",
+          "type": "aws_subnet",
+          "name": "public",
+          "expressions": { "vpc_id": { "references": ["aws_vpc.main.id", "aws_vpc.main"] } },
+          "count_expression": { "references": ["var.instance_count"] }
+        },
+        {
+          "address": "aws_instance.web",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "expressions": {
+            "ami": { "references": ["data.aws_ami.ubuntu.id", "data.aws_ami.ubuntu"] },
+            "subnet_id": {
+              "references": ["aws_subnet.public[0].id", "aws_subnet.public[0]", "aws_subnet.public"]
+            }
+          },
+          "depends_on": ["aws_vpc.main"]
+        },
+        {
+          "address": "data.aws_ami.ubuntu",
+          "mode": "data",
+          "type": "aws_ami",
+          "name": "ubuntu",
+          "expressions": {}
+        }
+      ],
+      "module_calls": {
+        "db": {
+          "source": "./modules/db",
+          "expressions": { "vpc_id": { "references": ["aws_vpc.main.id", "aws_vpc.main"] } },
+          "module": {
+            "resources": [
+              {
+                "address": "aws_db_instance.this",
+                "mode": "managed",
+                "type": "aws_db_instance",
+                "name": "this",
+                "expressions": { "identifier": { "references": ["var.vpc_id"] } }
+              }
+            ],
+            "module_calls": {
+              "backup": {
+                "source": "./backup",
+                "expressions": {
+                  "source_db": {
+                    "references": ["aws_db_instance.this.arn", "aws_db_instance.this"]
+                  }
+                },
+                "module": {
+                  "resources": [
+                    {
+                      "address": "aws_s3_bucket.this",
+                      "mode": "managed",
+                      "type": "aws_s3_bucket",
+                      "name": "this",
+                      "expressions": {}
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

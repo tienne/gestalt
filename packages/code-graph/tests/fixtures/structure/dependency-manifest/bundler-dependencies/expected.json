@@ -1,0 +1,140 @@
+{
+  "extractor": "bundler-dependencies",
+  "items": [
+    {
+      "attributes": {
+        "source": "rubygems",
+        "version": "1.5.1"
+      },
+      "id": "dep-package:diff-lcs",
+      "kind": "dep-package",
+      "name": "diff-lcs"
+    },
+    {
+      "attributes": {
+        "source": "rubygems",
+        "version": "1.16.6"
+      },
+      "id": "dep-package:nokogiri",
+      "kind": "dep-package",
+      "name": "nokogiri"
+    },
+    {
+      "attributes": {
+        "source": "rubygems",
+        "version": "1.8.0"
+      },
+      "id": "dep-package:racc",
+      "kind": "dep-package",
+      "name": "racc"
+    },
+    {
+      "attributes": {
+        "source": "rubygems",
+        "version": "3.13.0"
+      },
+      "id": "dep-package:rspec",
+      "kind": "dep-package",
+      "name": "rspec"
+    },
+    {
+      "attributes": {
+        "source": "rubygems",
+        "version": "3.13.0"
+      },
+      "id": "dep-package:rspec-core",
+      "kind": "dep-package",
+      "name": "rspec-core"
+    },
+    {
+      "attributes": {
+        "source": "rubygems",
+        "version": "1.3.1"
+      },
+      "id": "dep-package:thor",
+      "kind": "dep-package",
+      "name": "thor"
+    },
+    {
+      "attributes": {},
+      "id": "dep-project:acme_tools",
+      "kind": "dep-project",
+      "name": "acme_tools",
+      "path": "Gemfile.lock"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "range": "~> 1.4",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:nokogiri",
+      "id": "depends-on(dep-package:nokogiri -> dep-package:racc)",
+      "kind": "depends-on",
+      "to": "dep-package:racc"
+    },
+    {
+      "attributes": {
+        "range": "~> 3.13.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:rspec",
+      "id": "depends-on(dep-package:rspec -> dep-package:rspec-core)",
+      "kind": "depends-on",
+      "to": "dep-package:rspec-core"
+    },
+    {
+      "attributes": {
+        "range": ">= 1.2.0, < 2.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:rspec-core",
+      "id": "depends-on(dep-package:rspec-core -> dep-package:diff-lcs)",
+      "kind": "depends-on",
+      "to": "dep-package:diff-lcs"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme_tools",
+      "id": "depends-on(dep-project:acme_tools -> dep-package:nokogiri)",
+      "kind": "depends-on",
+      "to": "dep-package:nokogiri"
+    },
+    {
+      "attributes": {
+        "range": ">= 3.12, < 4",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme_tools",
+      "id": "depends-on(dep-project:acme_tools -> dep-package:rspec)",
+      "kind": "depends-on",
+      "to": "dep-package:rspec"
+    },
+    {
+      "attributes": {
+        "range": "~> 1.3",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme_tools",
+      "id": "depends-on(dep-project:acme_tools -> dep-package:thor)",
+      "kind": "depends-on",
+      "to": "dep-package:thor"
+    }
+  ],
+  "schemaVersion": 1
+}

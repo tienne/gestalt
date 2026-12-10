@@ -1,0 +1,2 @@
+sourceFile,method,className,methodName,argumentTypes
+src/main/java/com/acme/OrderController.java,"mapper.writeValueAsString(order)",com.fasterxml.jackson.databind.ObjectMapper,writeValueAsString,java.lang.Object

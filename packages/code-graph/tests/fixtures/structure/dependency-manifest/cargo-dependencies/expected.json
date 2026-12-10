@@ -1,0 +1,117 @@
+{
+  "extractor": "cargo-dependencies",
+  "items": [
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "1.0.86"
+      },
+      "id": "dep-package:anyhow",
+      "kind": "dep-package",
+      "name": "anyhow"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "1.39.0"
+      },
+      "id": "dep-package:insta",
+      "kind": "dep-package",
+      "name": "insta"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "1.0.203"
+      },
+      "id": "dep-package:serde",
+      "kind": "dep-package",
+      "name": "serde"
+    },
+    {
+      "attributes": {
+        "source": "registry",
+        "version": "1.0.203"
+      },
+      "id": "dep-package:serde_derive",
+      "kind": "dep-package",
+      "name": "serde_derive"
+    },
+    {
+      "attributes": {},
+      "id": "dep-project:acme-app",
+      "kind": "dep-project",
+      "name": "acme-app",
+      "path": "crates/app/Cargo.toml"
+    },
+    {
+      "attributes": {},
+      "id": "dep-project:acme-core",
+      "kind": "dep-project",
+      "name": "acme-core",
+      "path": "crates/core/Cargo.toml"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:serde",
+      "id": "depends-on(dep-package:serde -> dep-package:serde_derive)",
+      "kind": "depends-on",
+      "to": "dep-package:serde_derive"
+    },
+    {
+      "attributes": {
+        "range": "^1.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme-app",
+      "id": "depends-on(dep-project:acme-app -> dep-package:anyhow)",
+      "kind": "depends-on",
+      "to": "dep-package:anyhow"
+    },
+    {
+      "attributes": {
+        "range": "^1.34",
+        "scopes": [
+          "dev"
+        ]
+      },
+      "from": "dep-project:acme-app",
+      "id": "depends-on(dep-project:acme-app -> dep-package:insta)",
+      "kind": "depends-on",
+      "to": "dep-package:insta"
+    },
+    {
+      "attributes": {
+        "range": "*",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme-app",
+      "id": "depends-on(dep-project:acme-app -> dep-project:acme-core)",
+      "kind": "depends-on",
+      "to": "dep-project:acme-core"
+    },
+    {
+      "attributes": {
+        "range": "^1",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:acme-core",
+      "id": "depends-on(dep-project:acme-core -> dep-package:serde)",
+      "kind": "depends-on",
+      "to": "dep-package:serde"
+    }
+  ],
+  "schemaVersion": 1
+}

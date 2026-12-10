@@ -323,11 +323,15 @@ export function createCli(): Command {
     cmd
       .option('--repo-root <path>', '레포 루트 (기본은 cwd)')
       .option('--extractor <ids...>', '돌릴 추출기 ID (기본은 전부)')
-      .option('--json', '에이전트가 파싱할 JSON으로');
+      .option('--json', '에이전트가 파싱할 JSON으로')
+      .option(
+        '--trust',
+        '툴체인을 돌리는 추출기와 사용자 추출기를 이번 실행에서 믿는다 (기억하지 않는다)',
+      );
 
-  structureOptions(structure.command('list').description('내장 추출기 목록')).action(
-    (o: StructureCliOptions) => printStructure(structureListCommand(o)),
-  );
+  structureOptions(
+    structure.command('list').description('내장 추출기와 등록 파일의 사용자 추출기 목록'),
+  ).action((o: StructureCliOptions) => printStructure(structureListCommand(o)));
 
   structureOptions(
     structure

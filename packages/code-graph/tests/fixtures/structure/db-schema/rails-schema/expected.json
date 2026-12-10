@@ -1,0 +1,315 @@
+{
+  "extractor": "rails-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "datetime"
+      },
+      "id": "db-column:accounts#created_at",
+      "kind": "db-column",
+      "name": "accounts.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:accounts#email",
+      "kind": "db-column",
+      "name": "accounts.email"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "bigint"
+      },
+      "id": "db-column:accounts#id",
+      "kind": "db-column",
+      "name": "accounts.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:accounts#name",
+      "kind": "db-column",
+      "name": "accounts.name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "datetime"
+      },
+      "id": "db-column:accounts#updated_at",
+      "kind": "db-column",
+      "name": "accounts.updated_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "bigint"
+      },
+      "id": "db-column:orders#account_id",
+      "kind": "db-column",
+      "name": "orders.account_id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "bigint"
+      },
+      "id": "db-column:orders#billable_id",
+      "kind": "db-column",
+      "name": "orders.billable_id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:orders#billable_type",
+      "kind": "db-column",
+      "name": "orders.billable_type"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "datetime"
+      },
+      "id": "db-column:orders#created_at",
+      "kind": "db-column",
+      "name": "orders.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "bigint"
+      },
+      "id": "db-column:orders#id",
+      "kind": "db-column",
+      "name": "orders.id"
+    },
+    {
+      "attributes": {
+        "default": "pending",
+        "nullable": false,
+        "type": "enum"
+      },
+      "id": "db-column:orders#status",
+      "kind": "db-column",
+      "name": "orders.status"
+    },
+    {
+      "attributes": {
+        "default": "0.0",
+        "nullable": true,
+        "type": "decimal"
+      },
+      "id": "db-column:orders#total",
+      "kind": "db-column",
+      "name": "orders.total"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "datetime"
+      },
+      "id": "db-column:orders#updated_at",
+      "kind": "db-column",
+      "name": "orders.updated_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:settings#key",
+      "kind": "db-column",
+      "name": "settings.key"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "text"
+      },
+      "id": "db-column:settings#value",
+      "kind": "db-column",
+      "name": "settings.value"
+    },
+    {
+      "attributes": {
+        "values": [
+          "pending",
+          "paid",
+          "shipped"
+        ]
+      },
+      "id": "db-enum:order_status",
+      "kind": "db-enum",
+      "name": "order_status",
+      "path": "db/schema.rb"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique index_accounts_on_email(email)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:accounts",
+      "kind": "db-table",
+      "name": "accounts",
+      "path": "db/schema.rb"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(account_id)",
+          "(billable_id)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:orders",
+      "kind": "db-table",
+      "name": "orders",
+      "path": "db/schema.rb"
+    },
+    {
+      "attributes": {
+        "kind": "table"
+      },
+      "id": "db-table:settings",
+      "kind": "db-table",
+      "name": "settings",
+      "path": "db/schema.rb"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:accounts",
+      "id": "has-column(db-table:accounts -> db-column:accounts#created_at)",
+      "kind": "has-column",
+      "to": "db-column:accounts#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:accounts",
+      "id": "has-column(db-table:accounts -> db-column:accounts#email)",
+      "kind": "has-column",
+      "to": "db-column:accounts#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:accounts",
+      "id": "has-column(db-table:accounts -> db-column:accounts#id)",
+      "kind": "has-column",
+      "to": "db-column:accounts#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:accounts",
+      "id": "has-column(db-table:accounts -> db-column:accounts#name)",
+      "kind": "has-column",
+      "to": "db-column:accounts#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:accounts",
+      "id": "has-column(db-table:accounts -> db-column:accounts#updated_at)",
+      "kind": "has-column",
+      "to": "db-column:accounts#updated_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#account_id)",
+      "kind": "has-column",
+      "to": "db-column:orders#account_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#billable_id)",
+      "kind": "has-column",
+      "to": "db-column:orders#billable_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#billable_type)",
+      "kind": "has-column",
+      "to": "db-column:orders#billable_type"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#created_at)",
+      "kind": "has-column",
+      "to": "db-column:orders#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#id)",
+      "kind": "has-column",
+      "to": "db-column:orders#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#status)",
+      "kind": "has-column",
+      "to": "db-column:orders#status"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#total)",
+      "kind": "has-column",
+      "to": "db-column:orders#total"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:orders",
+      "id": "has-column(db-table:orders -> db-column:orders#updated_at)",
+      "kind": "has-column",
+      "to": "db-column:orders#updated_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:settings",
+      "id": "has-column(db-table:settings -> db-column:settings#key)",
+      "kind": "has-column",
+      "to": "db-column:settings#key"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:settings",
+      "id": "has-column(db-table:settings -> db-column:settings#value)",
+      "kind": "has-column",
+      "to": "db-column:settings#value"
+    },
+    {
+      "attributes": {
+        "onDelete": "cascade",
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:orders#account_id",
+      "id": "references(db-column:orders#account_id -> db-table:accounts)",
+      "kind": "references",
+      "to": "db-table:accounts"
+    }
+  ],
+  "schemaVersion": 1
+}

@@ -1,0 +1,4 @@
+Source file,Source path,Concrete type
+src/main/java/com/acme/OrderService.java,src/main/java/com/acme/OrderService.java,org.springframework.stereotype.Service
+src/main/java/com/acme/OrderService.java,src/main/java/com/acme/OrderService.java,"java.util.List<com.acme.Order>"
+src/main/java/com/acme/OrderService.java,src/main/java/com/acme/OrderService.java,com.fasterxml.jackson.databind.ObjectMapper

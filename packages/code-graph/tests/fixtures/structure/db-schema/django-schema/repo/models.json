@@ -1,0 +1,17 @@
+{
+  "tables": [
+    { "name": "acme_author", "kind": "table", "primaryKey": ["id"] },
+    { "name": "acme_book", "kind": "table", "primaryKey": ["id"], "indexes": ["acme_book_author_id_idx(author_id)"] }
+  ],
+  "columns": [
+    { "table": "acme_author", "name": "id", "type": "bigint", "nullable": false },
+    { "table": "acme_author", "name": "name", "type": "varchar(80)", "nullable": false },
+    { "table": "acme_book", "name": "id", "type": "bigint", "nullable": false },
+    { "table": "acme_book", "name": "title", "type": "varchar(200)", "nullable": false },
+    { "table": "acme_book", "name": "author_id", "type": "bigint", "nullable": false }
+  ],
+  "foreignKeys": [
+    { "table": "acme_book", "columns": ["author_id"], "refTable": "acme_author", "refColumns": ["id"] }
+  ],
+  "enums": []
+}

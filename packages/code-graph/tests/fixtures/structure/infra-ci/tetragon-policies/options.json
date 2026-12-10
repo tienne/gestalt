@@ -1,0 +1,1 @@
+{ "workloadPaths": ["k8s/workloads/*.yaml"] }

@@ -1,0 +1,102 @@
+{
+  "extractor": "go-dependencies",
+  "items": [
+    {
+      "attributes": {
+        "version": "v5.0.12"
+      },
+      "id": "dep-package:github.com/go-chi/chi/v5",
+      "kind": "dep-package",
+      "name": "github.com/go-chi/chi/v5"
+    },
+    {
+      "attributes": {
+        "version": "v1.9.0"
+      },
+      "id": "dep-package:github.com/stretchr/testify",
+      "kind": "dep-package",
+      "name": "github.com/stretchr/testify"
+    },
+    {
+      "attributes": {
+        "source": "replace:../forks/sync",
+        "version": "v0.7.0"
+      },
+      "id": "dep-package:golang.org/x/sync",
+      "kind": "dep-package",
+      "name": "golang.org/x/sync"
+    },
+    {
+      "attributes": {
+        "version": "v3.0.1"
+      },
+      "id": "dep-package:gopkg.in/yaml.v3",
+      "kind": "dep-package",
+      "name": "gopkg.in/yaml.v3"
+    },
+    {
+      "attributes": {
+        "go": "1.22"
+      },
+      "id": "dep-project:example.com/acme/service",
+      "kind": "dep-project",
+      "name": "example.com/acme/service",
+      "path": "go.mod"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "ranges": [
+          "v5.0.11",
+          "v5.0.12"
+        ],
+        "scopes": [
+          "direct",
+          "exclude"
+        ]
+      },
+      "from": "dep-project:example.com/acme/service",
+      "id": "depends-on(dep-project:example.com/acme/service -> dep-package:github.com/go-chi/chi/v5)",
+      "kind": "depends-on",
+      "to": "dep-package:github.com/go-chi/chi/v5"
+    },
+    {
+      "attributes": {
+        "range": "v1.9.0",
+        "scopes": [
+          "indirect"
+        ]
+      },
+      "from": "dep-project:example.com/acme/service",
+      "id": "depends-on(dep-project:example.com/acme/service -> dep-package:github.com/stretchr/testify)",
+      "kind": "depends-on",
+      "to": "dep-package:github.com/stretchr/testify"
+    },
+    {
+      "attributes": {
+        "range": "v0.7.0",
+        "scopes": [
+          "direct"
+        ]
+      },
+      "from": "dep-project:example.com/acme/service",
+      "id": "depends-on(dep-project:example.com/acme/service -> dep-package:golang.org/x/sync)",
+      "kind": "depends-on",
+      "to": "dep-package:golang.org/x/sync"
+    },
+    {
+      "attributes": {
+        "range": "v3.0.1",
+        "scopes": [
+          "indirect"
+        ]
+      },
+      "from": "dep-project:example.com/acme/service",
+      "id": "depends-on(dep-project:example.com/acme/service -> dep-package:gopkg.in/yaml.v3)",
+      "kind": "depends-on",
+      "to": "dep-package:gopkg.in/yaml.v3"
+    }
+  ],
+  "schemaVersion": 1
+}

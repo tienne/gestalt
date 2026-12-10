@@ -1,0 +1,100 @@
+{
+  "extractor": "repository-map",
+  "items": [
+    {
+      "attributes": {
+        "path": "docs"
+      },
+      "id": "directory:docs",
+      "kind": "directory",
+      "name": "docs"
+    },
+    {
+      "attributes": {
+        "path": "src"
+      },
+      "id": "directory:src",
+      "kind": "directory",
+      "name": "src"
+    },
+    {
+      "attributes": {
+        "path": "src/lib"
+      },
+      "id": "directory:src/lib",
+      "kind": "directory",
+      "name": "lib"
+    },
+    {
+      "attributes": {
+        "lines": 3,
+        "path": "docs/guide.md",
+        "size": 16
+      },
+      "id": "file:docs/guide.md",
+      "kind": "file",
+      "name": "guide.md"
+    },
+    {
+      "attributes": {
+        "lines": 1,
+        "path": "package.json",
+        "size": 23
+      },
+      "id": "file:package.json",
+      "kind": "file",
+      "name": "package.json"
+    },
+    {
+      "attributes": {
+        "lines": 2,
+        "path": "src/index.ts",
+        "size": 40
+      },
+      "id": "file:src/index.ts",
+      "kind": "file",
+      "name": "index.ts"
+    },
+    {
+      "attributes": {
+        "lines": 3,
+        "path": "src/lib/math.ts",
+        "size": 70
+      },
+      "id": "file:src/lib/math.ts",
+      "kind": "file",
+      "name": "math.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "directory:docs",
+      "id": "contains(directory:docs -> file:docs/guide.md)",
+      "kind": "contains",
+      "to": "file:docs/guide.md"
+    },
+    {
+      "attributes": {},
+      "from": "directory:src",
+      "id": "contains(directory:src -> directory:src/lib)",
+      "kind": "contains",
+      "to": "directory:src/lib"
+    },
+    {
+      "attributes": {},
+      "from": "directory:src",
+      "id": "contains(directory:src -> file:src/index.ts)",
+      "kind": "contains",
+      "to": "file:src/index.ts"
+    },
+    {
+      "attributes": {},
+      "from": "directory:src/lib",
+      "id": "contains(directory:src/lib -> file:src/lib/math.ts)",
+      "kind": "contains",
+      "to": "file:src/lib/math.ts"
+    }
+  ],
+  "schemaVersion": 1
+}

@@ -1,0 +1,59 @@
+{
+  "extractor": "xcode-modules",
+  "items": [
+    {
+      "attributes": {
+        "source": "https://github.com/Alamofire/Alamofire.git"
+      },
+      "id": "dep-package:Alamofire",
+      "kind": "dep-package",
+      "name": "Alamofire"
+    },
+    {
+      "attributes": {
+        "module": "AcmeApp",
+        "productType": "com.apple.product-type.application"
+      },
+      "id": "dep-project:AcmeApp",
+      "kind": "dep-project",
+      "name": "AcmeApp",
+      "path": "Acme.xcodeproj/project.pbxproj"
+    },
+    {
+      "attributes": {
+        "module": "AcmeUI",
+        "productType": "com.apple.product-type.framework"
+      },
+      "id": "dep-project:AcmeUI",
+      "kind": "dep-project",
+      "name": "AcmeUI",
+      "path": "Acme.xcodeproj/project.pbxproj"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "range": "5.9.0",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:AcmeApp",
+      "id": "depends-on(dep-project:AcmeApp -> dep-package:Alamofire)",
+      "kind": "depends-on",
+      "to": "dep-package:Alamofire"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:AcmeApp",
+      "id": "depends-on(dep-project:AcmeApp -> dep-project:AcmeUI)",
+      "kind": "depends-on",
+      "to": "dep-project:AcmeUI"
+    }
+  ],
+  "schemaVersion": 1
+}

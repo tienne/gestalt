@@ -1,0 +1,156 @@
+{
+  "extractor": "azure-what-if",
+  "items": [
+    {
+      "attributes": {},
+      "id": "resource-group:00000000-0000-0000-0000-000000000000#rg-shared",
+      "kind": "resource-group",
+      "name": "rg-shared"
+    },
+    {
+      "attributes": {},
+      "id": "resource-group:00000000-0000-0000-0000-000000000000#rg-shop",
+      "kind": "resource-group",
+      "name": "rg-shop"
+    },
+    {
+      "attributes": {
+        "change": "ignore",
+        "location": "koreacentral",
+        "type": "Microsoft.KeyVault/vaults"
+      },
+      "id": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shared/providers/microsoft.keyvault/vaults/kv-shared",
+      "kind": "resource",
+      "name": "kv-shared"
+    },
+    {
+      "attributes": {
+        "change": "delete",
+        "location": "koreacentral",
+        "type": "Microsoft.Storage/storageAccounts"
+      },
+      "id": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.storage/storageaccounts/stshoplegacy",
+      "kind": "resource",
+      "name": "stshoplegacy"
+    },
+    {
+      "attributes": {
+        "change": "create",
+        "location": "koreacentral",
+        "type": "Microsoft.Web/serverfarms"
+      },
+      "id": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/serverfarms/plan-shop",
+      "kind": "resource",
+      "name": "plan-shop"
+    },
+    {
+      "attributes": {
+        "change": "modify",
+        "changedProperties": [
+          "properties.siteConfig.alwaysOn",
+          "tags.env"
+        ],
+        "location": "koreacentral",
+        "type": "Microsoft.Web/sites"
+      },
+      "id": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop",
+      "kind": "resource",
+      "name": "app-shop"
+    },
+    {
+      "attributes": {
+        "change": "no-change",
+        "type": "Microsoft.Web/sites/config"
+      },
+      "id": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop/config/web",
+      "kind": "resource",
+      "name": "app-shop/web"
+    },
+    {
+      "attributes": {},
+      "id": "subscription:00000000-0000-0000-0000-000000000000",
+      "kind": "subscription",
+      "name": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "resource-group:00000000-0000-0000-0000-000000000000#rg-shared",
+      "id": "contains(resource-group:00000000-0000-0000-0000-000000000000#rg-shared -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shared/providers/microsoft.keyvault/vaults/kv-shared)",
+      "kind": "contains",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shared/providers/microsoft.keyvault/vaults/kv-shared"
+    },
+    {
+      "attributes": {},
+      "from": "resource-group:00000000-0000-0000-0000-000000000000#rg-shop",
+      "id": "contains(resource-group:00000000-0000-0000-0000-000000000000#rg-shop -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.storage/storageaccounts/stshoplegacy)",
+      "kind": "contains",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.storage/storageaccounts/stshoplegacy"
+    },
+    {
+      "attributes": {},
+      "from": "resource-group:00000000-0000-0000-0000-000000000000#rg-shop",
+      "id": "contains(resource-group:00000000-0000-0000-0000-000000000000#rg-shop -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/serverfarms/plan-shop)",
+      "kind": "contains",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/serverfarms/plan-shop"
+    },
+    {
+      "attributes": {},
+      "from": "resource-group:00000000-0000-0000-0000-000000000000#rg-shop",
+      "id": "contains(resource-group:00000000-0000-0000-0000-000000000000#rg-shop -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop)",
+      "kind": "contains",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop"
+    },
+    {
+      "attributes": {},
+      "from": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop",
+      "id": "contains(resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop/config/web)",
+      "kind": "contains",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop/config/web"
+    },
+    {
+      "attributes": {},
+      "from": "subscription:00000000-0000-0000-0000-000000000000",
+      "id": "contains(subscription:00000000-0000-0000-0000-000000000000 -> resource-group:00000000-0000-0000-0000-000000000000#rg-shared)",
+      "kind": "contains",
+      "to": "resource-group:00000000-0000-0000-0000-000000000000#rg-shared"
+    },
+    {
+      "attributes": {},
+      "from": "subscription:00000000-0000-0000-0000-000000000000",
+      "id": "contains(subscription:00000000-0000-0000-0000-000000000000 -> resource-group:00000000-0000-0000-0000-000000000000#rg-shop)",
+      "kind": "contains",
+      "to": "resource-group:00000000-0000-0000-0000-000000000000#rg-shop"
+    },
+    {
+      "attributes": {},
+      "from": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop",
+      "id": "depends-on(resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/serverfarms/plan-shop)",
+      "kind": "depends-on",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/serverfarms/plan-shop"
+    },
+    {
+      "attributes": {},
+      "from": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop/config/web",
+      "id": "depends-on(resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop/config/web -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop)",
+      "kind": "depends-on",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop"
+    },
+    {
+      "attributes": {},
+      "from": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop",
+      "id": "references(resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shared/providers/microsoft.keyvault/vaults/kv-shared)",
+      "kind": "references",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shared/providers/microsoft.keyvault/vaults/kv-shared"
+    },
+    {
+      "attributes": {},
+      "from": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop",
+      "id": "references(resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/sites/app-shop -> resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/serverfarms/plan-shop)",
+      "kind": "references",
+      "to": "resource:/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-shop/providers/microsoft.web/serverfarms/plan-shop"
+    }
+  ],
+  "schemaVersion": 1
+}

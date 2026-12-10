@@ -1,0 +1,154 @@
+{
+  "extractor": "frontend-components",
+  "items": [
+    {
+      "attributes": {
+        "declaration": "arrow",
+        "exported": true
+      },
+      "id": "component:apps/store/src/App.tsx#App",
+      "kind": "component",
+      "name": "App",
+      "path": "apps/store/src/App.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "function",
+        "exported": false
+      },
+      "id": "component:apps/store/src/pages/Catalog.tsx#Row",
+      "kind": "component",
+      "name": "Row",
+      "path": "apps/store/src/pages/Catalog.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "function",
+        "exported": true
+      },
+      "id": "component:apps/store/src/pages/Catalog.tsx#default",
+      "kind": "component",
+      "name": "default",
+      "path": "apps/store/src/pages/Catalog.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "class",
+        "exported": true
+      },
+      "id": "component:apps/store/src/pages/Legacy.tsx#Legacy",
+      "kind": "component",
+      "name": "Legacy",
+      "path": "apps/store/src/pages/Legacy.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "wrapped",
+        "exported": true
+      },
+      "id": "component:apps/store/src/ui/Button.tsx#Button",
+      "kind": "component",
+      "name": "Button",
+      "path": "apps/store/src/ui/Button.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "function",
+        "exported": false
+      },
+      "id": "component:apps/store/src/ui/Card.tsx#CardImpl",
+      "kind": "component",
+      "name": "CardImpl",
+      "path": "apps/store/src/ui/Card.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "function",
+        "exported": false
+      },
+      "id": "component:apps/store/src/ui/Tabs.tsx#Panel",
+      "kind": "component",
+      "name": "Panel",
+      "path": "apps/store/src/ui/Tabs.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "function",
+        "exported": true
+      },
+      "id": "component:apps/store/src/ui/Tabs.tsx#Tabs",
+      "kind": "component",
+      "name": "Tabs",
+      "path": "apps/store/src/ui/Tabs.tsx"
+    },
+    {
+      "attributes": {
+        "declaration": "function",
+        "exported": true
+      },
+      "id": "component:packages/kit/src/Badge.tsx#Badge",
+      "kind": "component",
+      "name": "Badge",
+      "path": "packages/kit/src/Badge.tsx"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/App.tsx#App",
+      "id": "renders(component:apps/store/src/App.tsx#App -> component:apps/store/src/pages/Catalog.tsx#default)",
+      "kind": "renders",
+      "to": "component:apps/store/src/pages/Catalog.tsx#default"
+    },
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/App.tsx#App",
+      "id": "renders(component:apps/store/src/App.tsx#App -> component:apps/store/src/pages/Legacy.tsx#Legacy)",
+      "kind": "renders",
+      "to": "component:apps/store/src/pages/Legacy.tsx#Legacy"
+    },
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/App.tsx#App",
+      "id": "renders(component:apps/store/src/App.tsx#App -> component:apps/store/src/ui/Button.tsx#Button)",
+      "kind": "renders",
+      "to": "component:apps/store/src/ui/Button.tsx#Button"
+    },
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/pages/Catalog.tsx#Row",
+      "id": "renders(component:apps/store/src/pages/Catalog.tsx#Row -> component:apps/store/src/ui/Card.tsx#CardImpl)",
+      "kind": "renders",
+      "to": "component:apps/store/src/ui/Card.tsx#CardImpl"
+    },
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/pages/Catalog.tsx#Row",
+      "id": "renders(component:apps/store/src/pages/Catalog.tsx#Row -> component:packages/kit/src/Badge.tsx#Badge)",
+      "kind": "renders",
+      "to": "component:packages/kit/src/Badge.tsx#Badge"
+    },
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/pages/Catalog.tsx#default",
+      "id": "renders(component:apps/store/src/pages/Catalog.tsx#default -> component:apps/store/src/pages/Catalog.tsx#Row)",
+      "kind": "renders",
+      "to": "component:apps/store/src/pages/Catalog.tsx#Row"
+    },
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/pages/Catalog.tsx#default",
+      "id": "renders(component:apps/store/src/pages/Catalog.tsx#default -> component:apps/store/src/ui/Tabs.tsx#Tabs)",
+      "kind": "renders",
+      "to": "component:apps/store/src/ui/Tabs.tsx#Tabs"
+    },
+    {
+      "attributes": {},
+      "from": "component:apps/store/src/pages/Legacy.tsx#Legacy",
+      "id": "renders(component:apps/store/src/pages/Legacy.tsx#Legacy -> component:packages/kit/src/Badge.tsx#Badge)",
+      "kind": "renders",
+      "to": "component:packages/kit/src/Badge.tsx#Badge"
+    }
+  ],
+  "schemaVersion": 1
+}

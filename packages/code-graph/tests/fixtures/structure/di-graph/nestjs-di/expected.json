@@ -1,0 +1,615 @@
+{
+  "extractor": "nestjs-di",
+  "items": [
+    {
+      "attributes": {
+        "type": "RolesGuard"
+      },
+      "id": "implementation:AppModule#APP_GUARD",
+      "kind": "implementation",
+      "name": "RolesGuard",
+      "path": "src/app.module.ts"
+    },
+    {
+      "attributes": {
+        "type": "AppController"
+      },
+      "id": "implementation:AppModule#AppController",
+      "kind": "implementation",
+      "name": "AppController",
+      "path": "src/app.module.ts"
+    },
+    {
+      "attributes": {
+        "type": "AuthService"
+      },
+      "id": "implementation:AuthModule#AuthService",
+      "kind": "implementation",
+      "name": "AuthService",
+      "path": "src/auth/auth.module.ts"
+    },
+    {
+      "attributes": {
+        "factory": "createCatsRepo"
+      },
+      "id": "implementation:CatsModule#CATS_REPO",
+      "kind": "implementation",
+      "name": "createCatsRepo",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "type": "CatsController"
+      },
+      "id": "implementation:CatsModule#CatsController",
+      "kind": "implementation",
+      "name": "CatsController",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "type": "CatsService"
+      },
+      "id": "implementation:CatsModule#CatsService",
+      "kind": "implementation",
+      "name": "CatsService",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "type": "Pool"
+      },
+      "id": "implementation:DatabaseModule#DB_CONNECTION",
+      "kind": "implementation",
+      "name": "Pool",
+      "path": "src/database/database.module.ts"
+    },
+    {
+      "attributes": {},
+      "id": "module:AppModule",
+      "kind": "module",
+      "name": "AppModule",
+      "path": "src/app.module.ts"
+    },
+    {
+      "attributes": {},
+      "id": "module:AuthModule",
+      "kind": "module",
+      "name": "AuthModule",
+      "path": "src/auth/auth.module.ts"
+    },
+    {
+      "attributes": {},
+      "id": "module:CatsModule",
+      "kind": "module",
+      "name": "CatsModule",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "external": true
+      },
+      "id": "module:ConfigModule",
+      "kind": "module",
+      "name": "ConfigModule"
+    },
+    {
+      "attributes": {
+        "global": true
+      },
+      "id": "module:DatabaseModule",
+      "kind": "module",
+      "name": "DatabaseModule",
+      "path": "src/database/database.module.ts"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "class",
+        "scope": "DEFAULT"
+      },
+      "id": "registration:AppModule#APP_GUARD",
+      "kind": "registration",
+      "name": "AppModule#APP_GUARD",
+      "path": "src/app.module.ts"
+    },
+    {
+      "attributes": {
+        "declaredLifetime": "singleton",
+        "lifetime": "scoped",
+        "registrationKind": "class",
+        "role": "controller",
+        "scope": "DEFAULT"
+      },
+      "id": "registration:AppModule#AppController",
+      "kind": "registration",
+      "name": "AppModule#AppController",
+      "path": "src/app.module.ts"
+    },
+    {
+      "attributes": {
+        "declaredLifetime": "singleton",
+        "lifetime": "scoped",
+        "registrationKind": "class",
+        "scope": "DEFAULT"
+      },
+      "id": "registration:AuthModule#AuthService",
+      "kind": "registration",
+      "name": "AuthModule#AuthService",
+      "path": "src/auth/auth.module.ts"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "factory",
+        "scope": "DEFAULT"
+      },
+      "id": "registration:CatsModule#CATS_REPO",
+      "kind": "registration",
+      "name": "CatsModule#CATS_REPO",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "declaredLifetime": "singleton",
+        "lifetime": "scoped",
+        "registrationKind": "class",
+        "role": "controller",
+        "scope": "DEFAULT"
+      },
+      "id": "registration:CatsModule#CatsController",
+      "kind": "registration",
+      "name": "CatsModule#CatsController",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "lifetime": "scoped",
+        "registrationKind": "class",
+        "scope": "REQUEST"
+      },
+      "id": "registration:CatsModule#CatsService",
+      "kind": "registration",
+      "name": "CatsModule#CatsService",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "alias",
+        "scope": "DEFAULT"
+      },
+      "id": "registration:CatsModule#LEGACY_CATS",
+      "kind": "registration",
+      "name": "CatsModule#LEGACY_CATS",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "lifetime": "singleton",
+        "registrationKind": "value",
+        "scope": "DEFAULT"
+      },
+      "id": "registration:DatabaseModule#DB_CONNECTION",
+      "kind": "registration",
+      "name": "DatabaseModule#DB_CONNECTION",
+      "path": "src/database/database.module.ts"
+    },
+    {
+      "attributes": {
+        "module": "AppModule",
+        "token": "APP_GUARD",
+        "tokenKind": "constant"
+      },
+      "id": "service:AppModule#APP_GUARD",
+      "kind": "service",
+      "name": "APP_GUARD",
+      "path": "src/app.module.ts"
+    },
+    {
+      "attributes": {
+        "module": "AppModule",
+        "token": "AppController",
+        "tokenKind": "class",
+        "type": "AppController"
+      },
+      "id": "service:AppModule#AppController",
+      "kind": "service",
+      "name": "AppController",
+      "path": "src/app.module.ts"
+    },
+    {
+      "attributes": {
+        "exported": true,
+        "module": "AuthModule",
+        "token": "AuthService",
+        "tokenKind": "class",
+        "type": "AuthService"
+      },
+      "id": "service:AuthModule#AuthService",
+      "kind": "service",
+      "name": "AuthService",
+      "path": "src/auth/auth.module.ts"
+    },
+    {
+      "attributes": {
+        "module": "CatsModule",
+        "token": "CATS_REPO",
+        "tokenKind": "string"
+      },
+      "id": "service:CatsModule#CATS_REPO",
+      "kind": "service",
+      "name": "CATS_REPO",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "module": "CatsModule",
+        "token": "CatsController",
+        "tokenKind": "class",
+        "type": "CatsController"
+      },
+      "id": "service:CatsModule#CatsController",
+      "kind": "service",
+      "name": "CatsController",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "exported": true,
+        "module": "CatsModule",
+        "token": "CatsService",
+        "tokenKind": "class",
+        "type": "CatsService"
+      },
+      "id": "service:CatsModule#CatsService",
+      "kind": "service",
+      "name": "CatsService",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "module": "CatsModule",
+        "token": "LEGACY_CATS",
+        "tokenKind": "string"
+      },
+      "id": "service:CatsModule#LEGACY_CATS",
+      "kind": "service",
+      "name": "LEGACY_CATS",
+      "path": "src/cats/cats.module.ts"
+    },
+    {
+      "attributes": {
+        "registered": false
+      },
+      "id": "service:ConfigService",
+      "kind": "service",
+      "name": "ConfigService"
+    },
+    {
+      "attributes": {
+        "exported": true,
+        "module": "DatabaseModule",
+        "token": "DB_CONNECTION",
+        "tokenKind": "constant"
+      },
+      "id": "service:DatabaseModule#DB_CONNECTION",
+      "kind": "service",
+      "name": "DB_CONNECTION",
+      "path": "src/database/database.module.ts"
+    },
+    {
+      "attributes": {
+        "registered": false
+      },
+      "id": "service:Logger",
+      "kind": "service",
+      "name": "Logger"
+    },
+    {
+      "attributes": {
+        "registered": false
+      },
+      "id": "service:Reflector",
+      "kind": "service",
+      "name": "Reflector"
+    },
+    {
+      "attributes": {
+        "reason": "정적으로 못 읽는 provider입니다"
+      },
+      "id": "unresolved:src/auth/auth.module.ts#AuthModule providers ...extraProviders",
+      "kind": "unresolved",
+      "name": "AuthModule providers ...extraProviders",
+      "path": "src/auth/auth.module.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "registration:CatsModule#LEGACY_CATS",
+      "id": "aliases(registration:CatsModule#LEGACY_CATS -> service:CatsModule#CatsService)",
+      "kind": "aliases",
+      "to": "service:CatsModule#CatsService"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "reflector",
+        "token": "Reflector"
+      },
+      "from": "implementation:AppModule#APP_GUARD",
+      "id": "depends-on(implementation:AppModule#APP_GUARD -> service:Reflector)",
+      "kind": "depends-on",
+      "to": "service:Reflector"
+    },
+    {
+      "attributes": {
+        "injection": "property",
+        "parameter": "auth",
+        "token": "AuthService"
+      },
+      "from": "implementation:AppModule#AppController",
+      "id": "depends-on(implementation:AppModule#AppController -> service:AuthModule#AuthService)",
+      "kind": "depends-on",
+      "to": "service:AuthModule#AuthService"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "cats",
+        "token": "CatsService"
+      },
+      "from": "implementation:AuthModule#AuthService",
+      "id": "depends-on(implementation:AuthModule#AuthService -> service:CatsModule#CatsService)",
+      "kind": "depends-on",
+      "to": "service:CatsModule#CatsService"
+    },
+    {
+      "attributes": {
+        "injection": "factory",
+        "parameter": "0",
+        "token": "DB_CONNECTION"
+      },
+      "from": "implementation:CatsModule#CATS_REPO",
+      "id": "depends-on(implementation:CatsModule#CATS_REPO -> service:DatabaseModule#DB_CONNECTION)",
+      "kind": "depends-on",
+      "to": "service:DatabaseModule#DB_CONNECTION"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "cats",
+        "token": "CatsService"
+      },
+      "from": "implementation:CatsModule#CatsController",
+      "id": "depends-on(implementation:CatsModule#CatsController -> service:CatsModule#CatsService)",
+      "kind": "depends-on",
+      "to": "service:CatsModule#CatsService"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "repo",
+        "token": "CATS_REPO"
+      },
+      "from": "implementation:CatsModule#CatsService",
+      "id": "depends-on(implementation:CatsModule#CatsService -> service:CatsModule#CATS_REPO)",
+      "kind": "depends-on",
+      "to": "service:CatsModule#CATS_REPO"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "parameter": "config",
+        "token": "ConfigService"
+      },
+      "from": "implementation:CatsModule#CatsService",
+      "id": "depends-on(implementation:CatsModule#CatsService -> service:ConfigService)",
+      "kind": "depends-on",
+      "to": "service:ConfigService"
+    },
+    {
+      "attributes": {
+        "injection": "constructor",
+        "optional": true,
+        "parameter": "logger",
+        "token": "Logger"
+      },
+      "from": "implementation:CatsModule#CatsService",
+      "id": "depends-on(implementation:CatsModule#CatsService -> service:Logger)",
+      "kind": "depends-on",
+      "to": "service:Logger"
+    },
+    {
+      "attributes": {},
+      "from": "registration:AppModule#APP_GUARD",
+      "id": "implements(registration:AppModule#APP_GUARD -> implementation:AppModule#APP_GUARD)",
+      "kind": "implements",
+      "to": "implementation:AppModule#APP_GUARD"
+    },
+    {
+      "attributes": {},
+      "from": "registration:AppModule#AppController",
+      "id": "implements(registration:AppModule#AppController -> implementation:AppModule#AppController)",
+      "kind": "implements",
+      "to": "implementation:AppModule#AppController"
+    },
+    {
+      "attributes": {},
+      "from": "registration:AuthModule#AuthService",
+      "id": "implements(registration:AuthModule#AuthService -> implementation:AuthModule#AuthService)",
+      "kind": "implements",
+      "to": "implementation:AuthModule#AuthService"
+    },
+    {
+      "attributes": {},
+      "from": "registration:CatsModule#CATS_REPO",
+      "id": "implements(registration:CatsModule#CATS_REPO -> implementation:CatsModule#CATS_REPO)",
+      "kind": "implements",
+      "to": "implementation:CatsModule#CATS_REPO"
+    },
+    {
+      "attributes": {},
+      "from": "registration:CatsModule#CatsController",
+      "id": "implements(registration:CatsModule#CatsController -> implementation:CatsModule#CatsController)",
+      "kind": "implements",
+      "to": "implementation:CatsModule#CatsController"
+    },
+    {
+      "attributes": {},
+      "from": "registration:CatsModule#CatsService",
+      "id": "implements(registration:CatsModule#CatsService -> implementation:CatsModule#CatsService)",
+      "kind": "implements",
+      "to": "implementation:CatsModule#CatsService"
+    },
+    {
+      "attributes": {},
+      "from": "registration:DatabaseModule#DB_CONNECTION",
+      "id": "implements(registration:DatabaseModule#DB_CONNECTION -> implementation:DatabaseModule#DB_CONNECTION)",
+      "kind": "implements",
+      "to": "implementation:DatabaseModule#DB_CONNECTION"
+    },
+    {
+      "attributes": {},
+      "from": "module:AppModule",
+      "id": "imports(module:AppModule -> module:AuthModule)",
+      "kind": "imports",
+      "to": "module:AuthModule"
+    },
+    {
+      "attributes": {},
+      "from": "module:AppModule",
+      "id": "imports(module:AppModule -> module:CatsModule)",
+      "kind": "imports",
+      "to": "module:CatsModule"
+    },
+    {
+      "attributes": {},
+      "from": "module:AppModule",
+      "id": "imports(module:AppModule -> module:ConfigModule)",
+      "kind": "imports",
+      "to": "module:ConfigModule"
+    },
+    {
+      "attributes": {},
+      "from": "module:AuthModule",
+      "id": "imports(module:AuthModule -> module:CatsModule)",
+      "kind": "imports",
+      "to": "module:CatsModule"
+    },
+    {
+      "attributes": {},
+      "from": "module:AppModule",
+      "id": "provides(module:AppModule -> registration:AppModule#APP_GUARD)",
+      "kind": "provides",
+      "to": "registration:AppModule#APP_GUARD"
+    },
+    {
+      "attributes": {},
+      "from": "module:AppModule",
+      "id": "provides(module:AppModule -> registration:AppModule#AppController)",
+      "kind": "provides",
+      "to": "registration:AppModule#AppController"
+    },
+    {
+      "attributes": {},
+      "from": "module:AuthModule",
+      "id": "provides(module:AuthModule -> registration:AuthModule#AuthService)",
+      "kind": "provides",
+      "to": "registration:AuthModule#AuthService"
+    },
+    {
+      "attributes": {},
+      "from": "module:CatsModule",
+      "id": "provides(module:CatsModule -> registration:CatsModule#CATS_REPO)",
+      "kind": "provides",
+      "to": "registration:CatsModule#CATS_REPO"
+    },
+    {
+      "attributes": {},
+      "from": "module:CatsModule",
+      "id": "provides(module:CatsModule -> registration:CatsModule#CatsController)",
+      "kind": "provides",
+      "to": "registration:CatsModule#CatsController"
+    },
+    {
+      "attributes": {},
+      "from": "module:CatsModule",
+      "id": "provides(module:CatsModule -> registration:CatsModule#CatsService)",
+      "kind": "provides",
+      "to": "registration:CatsModule#CatsService"
+    },
+    {
+      "attributes": {},
+      "from": "module:CatsModule",
+      "id": "provides(module:CatsModule -> registration:CatsModule#LEGACY_CATS)",
+      "kind": "provides",
+      "to": "registration:CatsModule#LEGACY_CATS"
+    },
+    {
+      "attributes": {},
+      "from": "module:DatabaseModule",
+      "id": "provides(module:DatabaseModule -> registration:DatabaseModule#DB_CONNECTION)",
+      "kind": "provides",
+      "to": "registration:DatabaseModule#DB_CONNECTION"
+    },
+    {
+      "attributes": {},
+      "from": "service:AppModule#APP_GUARD",
+      "id": "registration(service:AppModule#APP_GUARD -> registration:AppModule#APP_GUARD)",
+      "kind": "registration",
+      "to": "registration:AppModule#APP_GUARD"
+    },
+    {
+      "attributes": {},
+      "from": "service:AppModule#AppController",
+      "id": "registration(service:AppModule#AppController -> registration:AppModule#AppController)",
+      "kind": "registration",
+      "to": "registration:AppModule#AppController"
+    },
+    {
+      "attributes": {},
+      "from": "service:AuthModule#AuthService",
+      "id": "registration(service:AuthModule#AuthService -> registration:AuthModule#AuthService)",
+      "kind": "registration",
+      "to": "registration:AuthModule#AuthService"
+    },
+    {
+      "attributes": {},
+      "from": "service:CatsModule#CATS_REPO",
+      "id": "registration(service:CatsModule#CATS_REPO -> registration:CatsModule#CATS_REPO)",
+      "kind": "registration",
+      "to": "registration:CatsModule#CATS_REPO"
+    },
+    {
+      "attributes": {},
+      "from": "service:CatsModule#CatsController",
+      "id": "registration(service:CatsModule#CatsController -> registration:CatsModule#CatsController)",
+      "kind": "registration",
+      "to": "registration:CatsModule#CatsController"
+    },
+    {
+      "attributes": {},
+      "from": "service:CatsModule#CatsService",
+      "id": "registration(service:CatsModule#CatsService -> registration:CatsModule#CatsService)",
+      "kind": "registration",
+      "to": "registration:CatsModule#CatsService"
+    },
+    {
+      "attributes": {},
+      "from": "service:CatsModule#LEGACY_CATS",
+      "id": "registration(service:CatsModule#LEGACY_CATS -> registration:CatsModule#LEGACY_CATS)",
+      "kind": "registration",
+      "to": "registration:CatsModule#LEGACY_CATS"
+    },
+    {
+      "attributes": {},
+      "from": "service:DatabaseModule#DB_CONNECTION",
+      "id": "registration(service:DatabaseModule#DB_CONNECTION -> registration:DatabaseModule#DB_CONNECTION)",
+      "kind": "registration",
+      "to": "registration:DatabaseModule#DB_CONNECTION"
+    }
+  ],
+  "schemaVersion": 1
+}

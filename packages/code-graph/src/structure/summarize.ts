@@ -1,7 +1,6 @@
 import type { StructureChangeSummary } from '#core/core/structure-summary.js';
 import { buildStructureChangeSummary, familiesOf } from './change-summary.js';
 import { compileComparisonRules, type ComparisonRules } from './comparison-rules.js';
-import type { Extractor } from './extractor.js';
 import type { ExtractorError } from './report.js';
 import { openRepoSource, runGit } from './repo-source.js';
 import {
@@ -10,19 +9,33 @@ import {
   StructureRuleError,
   type ForbiddenRuleSpec,
 } from './rules-file.js';
-import { compareAt, extractAt, type CompareResult, type StructureCache } from './runner.js';
+import { compareAt, extractAt, type CompareResult, type RunExtractorsOptions } from './runner.js';
 import {
   checkStructureRules,
   newViolations,
   type StructureRuleViolation,
 } from './structure-rules.js';
 
-export interface SummarizeStructureOptions {
+/** 추출기 실행에 넘기는 칸. 등록 파일의 덮어쓰기와 툴체인 신뢰까지 그대로 넘긴다 */
+type RunOptions = Pick<
+  RunExtractorsOptions,
+  'extractors' | 'cache' | 'overrides' | 'allowToolchain' | 'trust'
+>;
+
+function runOptions(opts: RunOptions): RunOptions {
+  return {
+    extractors: opts.extractors,
+    cache: opts.cache,
+    overrides: opts.overrides,
+    allowToolchain: opts.allowToolchain,
+    trust: opts.trust,
+  };
+}
+
+export interface SummarizeStructureOptions extends RunOptions {
   base: string;
   /** 비우면 작업 트리와 비교한다 */
   head?: string;
-  extractors: readonly Extractor[];
-  cache?: StructureCache;
   /** 규칙 파일 경로. 기본은 `.gestalt-structure/rules.yaml`이고 head 시점에서 읽는다 */
   rulesPath?: string;
 }
@@ -59,8 +72,7 @@ async function compareWithRules(
   const run = {
     base: opts.base,
     head: opts.head,
-    extractors: opts.extractors,
-    cache: opts.cache,
+    ...runOptions(opts),
   };
   try {
     return { compare: await compareAt(repoRoot, { ...run, rules: rules.comparison }), errors: [] };
@@ -110,13 +122,11 @@ export async function summarizeStructureChanges(
   return summary;
 }
 
-export interface CheckRulesOptions {
+export interface CheckRulesOptions extends RunOptions {
   /** 검사할 커밋이나 브랜치. 비우면 작업 트리를 검사하고 규칙 파일도 같은 자리에서 읽는다 */
   ref?: string;
   /** 주면 이 시점에 이미 있던 위반을 빼고 새 위반만 낸다 */
   base?: string;
-  extractors: readonly Extractor[];
-  cache?: StructureCache;
   rulesPath?: string;
 }
 
@@ -144,7 +154,7 @@ export async function checkStructureRulesAt(
     opts.rulesPath ?? DEFAULT_RULES_PATH,
   );
   const forbidden = file?.forbidden ?? [];
-  const run = { extractors: opts.extractors, cache: opts.cache };
+  const run = runOptions(opts);
   const head = await extractAt(repoRoot, { ...run, ref: opts.ref });
   const result: CheckRulesResult = {
     ...(file ? { source: file.source } : {}),

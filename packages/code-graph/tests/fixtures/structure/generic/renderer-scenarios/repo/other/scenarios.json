@@ -1,0 +1,5 @@
+{
+  "scenarios": [
+    { "id": "shared-fixture", "title": "다른 문서에서 같은 fixture", "renderer": "custom.bundle", "extraction": "../renderers/graph/fixtures/single.json" }
+  ]
+}

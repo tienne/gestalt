@@ -1,10 +1,10 @@
 # 구조 추출
 
-레포에서 구조를 뽑아 공통 형식 하나로 담고 두 시점을 비교한다. 구조란 패키지 사이 의존, TypeScript 공개 API, GitHub Actions 잡, MCP 도구 입력, 플러그인 자산처럼 이름으로 가리킬 수 있고 바뀌면 리뷰어가 알아야 하는 것들이다.
+레포에서 구조를 뽑아 공통 형식 하나로 담고 두 시점을 비교한다. 구조란 패키지 사이 의존, 공개 API, DB 스키마, 화면과 API 라우트, CI 잡, MCP 도구 입력, 플러그인 자산처럼 이름으로 가리킬 수 있고 바뀌면 리뷰어가 알아야 하는 것들이다.
 
-코드 그래프 패키지(`packages/code-graph/src/structure/`)에 있고 그래프 DB는 안 쓴다. 레포 파일을 바로 읽는다. 커밋 시점은 체크아웃 없이 git 객체에서 읽어서 작업 트리를 건드리지 않는다.
+코드 그래프 패키지(`packages/code-graph/src/structure/`)에 있고 그래프 DB는 안 쓴다. 레포 파일을 바로 읽는다. 커밋 시점은 체크아웃 없이 git 객체에서 읽어서 작업 트리를 건드리지 않는다. 대부분의 추출기는 파일만 읽고 외부 명령을 돌리는 추출기는 [신뢰 장치](#신뢰-장치)를 거쳐야 돈다.
 
-"구조 추출, 공통 형식, 비교"로 이어지는 흐름은 [githubnext/projections](https://github.com/githubnext/projections)의 아이디어를 가져와 직접 구현했다. 그 CLI를 부르지는 않는다.
+"구조 추출, 공통 형식, 비교"로 이어지는 흐름은 [githubnext/projections](https://github.com/githubnext/projections)의 아이디어를 가져와 직접 구현했다. 내장 추출기 대부분도 projections의 추출기를 옮긴 것이다. 그 CLI를 부르지는 않는다.
 
 **이럴 때 쓴다.**
 
@@ -20,7 +20,7 @@
 
 | 명령                 | 하는 일                                                                            |
 | -------------------- | ---------------------------------------------------------------------------------- |
-| `list`               | 내장 추출기 목록                                                                   |
+| `list`               | 내장 추출기와 [등록 파일](#등록-파일과-사용자-추출기)의 사용자 추출기 목록         |
 | `extract`            | 한 시점의 구조를 뽑고 추출기별 시간을 낸다                                         |
 | `diff <base> [head]` | 두 시점의 구조를 비교한다. `head`를 비우면 작업 트리와 비교한다                    |
 | `determinism`        | 같은 시점에서 추출기를 두 번 돌려 출력이 바이트까지 같은지 본다                    |
@@ -32,13 +32,14 @@
 
 모든 하위 명령이 받는다.
 
-| 옵션                   | 기본값        | 설명                                           |
-| ---------------------- | ------------- | ---------------------------------------------- |
-| `--repo-root <path>`   | 현재 디렉토리 | 레포 루트                                      |
-| `--extractor <ids...>` | 전부          | 돌릴 추출기 ID. 여러 개를 공백으로 띄워 적는다 |
-| `--json`               | 꺼짐          | 사람이 읽는 출력 대신 에이전트가 파싱할 JSON   |
+| 옵션                   | 기본값        | 설명                                                                     |
+| ---------------------- | ------------- | ------------------------------------------------------------------------ |
+| `--repo-root <path>`   | 현재 디렉토리 | 레포 루트                                                                |
+| `--extractor <ids...>` | 전부          | 돌릴 추출기 ID. 여러 개를 공백으로 띄워 적는다                           |
+| `--json`               | 꺼짐          | 사람이 읽는 출력 대신 에이전트가 파싱할 JSON                             |
+| `--trust`              | 꺼짐          | 외부 명령을 돌리는 추출기를 이번 실행에서만 전부 믿는다. 기억하지 않는다 |
 
-`list`에 `--extractor`를 주면 그 추출기만 보여준다.
+`list`에 `--extractor`를 주면 그 추출기만 보여준다. `list`는 추출기를 돌리지 않으므로 `--trust`를 줘도 달라지는 게 없다. `--trust`가 없을 때 무엇을 믿는지는 [신뢰 장치](#신뢰-장치)에 있다.
 
 ### 명령별 옵션
 
@@ -61,29 +62,39 @@
 | `snapshot check`                    | 스냅샷과 다른 추출기(`changed`)나 오류(`error`)가 있을 때                       |
 | `snapshot adopt`, `snapshot update` | 오류가 있을 때                                                                  |
 
-모르는 추출기 ID나 풀리지 않는 ref처럼 명령 자체가 실패하면 `structure: <메시지>`를 stderr에 찍고 1로 끝난다.
+신뢰가 없거나 툴체인을 못 찾아 건너뛴 추출기는 오류로 치지 않는다. 리포트의 `skipped`에만 남고 종료 코드는 0이다.
+
+모르는 추출기 ID나 풀리지 않는 ref처럼 명령 자체가 실패하면 `structure: <메시지>`를 stderr에 찍고 1로 끝난다. 등록 파일이 JSON이 아니거나 칸 형식이 틀렸을 때, 사용자 추출기 ID가 내장 ID와 겹칠 때도 같다.
 
 ```text
 $ gestalt structure extract --extractor nope
-structure: 모르는 추출기: nope (등록된 것: github-actions, mcp-tools, plugin-assets, ts-public-api, workspace-deps)
+structure: 모르는 추출기: nope (등록된 것: aspire-app-model, azure-what-if, bundler-dependencies, ...)
 ```
 
 ### 예시
 
-아래 출력은 전부 gestalt 레포에서 돌린 결과다. 시간은 실행마다 다르다.
+아래 출력은 전부 gestalt 레포에서 돌린 결과다. 시간은 실행마다 다르다. 긴 줄은 `...`로 줄였다.
 
 ```bash
 pnpm tsx bin/gestalt.ts structure extract
 ```
 
 ```text
-시점 worktree  전체 1724ms
-  github-actions  항목 10  관계 14  24ms
-  mcp-tools  항목 300  관계 282  853ms
-  plugin-assets  항목 121  관계 129  212ms
-  ts-public-api  항목 285  관계 284  140ms
-  workspace-deps  항목 9  관계 23  59ms
+시점 worktree  전체 384ms
+  frontend-components  항목 16  관계 18  27ms
+  frontend-routes  항목 3  관계 0  33ms
+  github-actions  항목 10  관계 14  10ms
+  mcp-tools  항목 315  관계 297  123ms
+  plugin-assets  항목 121  관계 129  43ms
+  renderer-scenarios  항목 5  관계 3  1ms
+  tetragon-policies  항목 0  관계 0  2ms
+  ts-public-api  항목 285  관계 284  34ms
+  workspace-deps  항목 9  관계 23  2ms
+  swift-public-api  건너뜀(untrusted): swift
+  해당 파일 없음: aspire-app-model, azure-what-if, bundler-dependencies, ...
 ```
+
+`swift-public-api`는 레포에 있는 `.swift` 파일 하나에 걸렸지만 `swift`를 돌려야 해서 건너뛰었다. 에이전트 세션에서 돌린 출력이라 신뢰를 묻지 않았다. `tetragon-policies`는 YAML 파일이면 다 읽어 보고 정책이 없으면 항목 없이 끝난다.
 
 커밋 시점을 두 번 뽑으면 두 번째는 캐시에서 꺼낸다.
 
@@ -92,12 +103,12 @@ pnpm tsx bin/gestalt.ts structure extract --ref HEAD
 ```
 
 ```text
-시점 d1202bff18a847670824de1100743781a8a06554  전체 85ms
-  github-actions  항목 10  관계 14  1ms (캐시)
-  mcp-tools  항목 300  관계 282  6ms (캐시)
-  plugin-assets  항목 121  관계 129  2ms (캐시)
-  ts-public-api  항목 285  관계 284  3ms (캐시)
-  workspace-deps  항목 9  관계 23  1ms (캐시)
+시점 7cb4b2ae9c1fa0a8802f7d78a5df90bb0f44f0c9  전체 84ms
+  frontend-components  항목 16  관계 18  1ms (캐시)
+  frontend-routes  항목 3  관계 0  0ms (캐시)
+  github-actions  항목 10  관계 14  0ms (캐시)
+  mcp-tools  항목 315  관계 297  1ms (캐시)
+  ...
 ```
 
 스킬 하나를 더한 커밋을 비교하면 바뀐 파일이 걸린 추출기만 돈다.
@@ -112,13 +123,15 @@ plugin-assets  추가 1  삭제 0  수정 0  관계 +0 -0 ~0
   + plugin-skill:plugin/skills/promo
 
 [base]
-시점 796576fa544b2f1072ebe6ec238c1a3e3ad4670f  전체 1008ms
-  plugin-assets  항목 120  관계 129  795ms
-  바뀐 파일과 무관: github-actions, mcp-tools, ts-public-api, workspace-deps
+시점 796576fa544b2f1072ebe6ec238c1a3e3ad4670f  전체 99ms
+  plugin-assets  항목 120  관계 129  47ms
+  해당 파일 없음: aspire-app-model, azure-what-if, bundler-dependencies, ...
+  바뀐 파일과 무관: frontend-components, frontend-routes, github-actions, mcp-tools, swift-public-api, tetragon-policies, ts-public-api, workspace-deps
 [head]
-시점 aaaf27a3105a7d883ac2d67d695319895b1d0a67  전체 569ms
-  plugin-assets  항목 121  관계 129  352ms
-  바뀐 파일과 무관: github-actions, mcp-tools, ts-public-api, workspace-deps
+시점 aaaf27a3105a7d883ac2d67d695319895b1d0a67  전체 88ms
+  plugin-assets  항목 121  관계 129  37ms
+  해당 파일 없음: aspire-app-model, azure-what-if, bundler-dependencies, ...
+  바뀐 파일과 무관: frontend-components, frontend-routes, github-actions, mcp-tools, swift-public-api, tetragon-policies, ts-public-api, workspace-deps
 ```
 
 줄 앞의 `+`는 추가, `-`는 삭제, `~`는 수정이다. 수정 줄은 괄호 안에 바뀐 칸을 적는다(`~ mcp-tool:ges_code_graph (attributes.description, attributes.fields)`).
@@ -131,12 +144,16 @@ pnpm tsx bin/gestalt.ts structure determinism
 
 ```text
 determinism 통과 (worktree)
+  frontend-components  같음  9866바이트
+  frontend-routes  같음  1396바이트
   github-actions  같음  9638바이트
-  mcp-tools  같음  145547바이트
+  mcp-tools  같음  152373바이트
   plugin-assets  같음  111301바이트
+  renderer-scenarios  같음  4898바이트
+  tetragon-policies  같음  95바이트
   ts-public-api  같음  185228바이트
   workspace-deps  같음  14807바이트
-시점 worktree  전체 1487ms
+시점 worktree  전체 370ms
   ...
 ```
 
@@ -158,16 +175,16 @@ determinism 통과 (worktree)
 
 `report`는 한 시점에서 추출기마다 무슨 일이 있었는지 담는다.
 
-| 칸                | 내용                                                              |
-| ----------------- | ----------------------------------------------------------------- |
-| `point`           | `worktree` 또는 커밋 sha                                          |
-| `ran`             | 돈 추출기. `durationMs`, `cacheHit`, `itemCount`, `relationCount` |
-| `notApplicable`   | 레포에 sources 파일이 없어 안 돈 추출기                           |
-| `notAffected`     | 두 시점 비교에서 바뀐 파일이 sources에 안 걸려 안 돈 추출기       |
-| `skipped`         | 건너뛴 추출기와 까닭(`untrusted`, `toolchain-missing`)            |
-| `warnings`        | 툴체인 경고. 지금은 채우는 곳이 없다                              |
-| `errors`          | 추출하다 던진 추출기와 메시지                                     |
-| `totalDurationMs` | 전체 시간                                                         |
+| 칸                | 내용                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `point`           | `worktree` 또는 커밋 sha                                                             |
+| `ran`             | 돈 추출기. `durationMs`, `cacheHit`, `itemCount`, `relationCount`                    |
+| `notApplicable`   | 레포에 sources 파일이 없거나 켜는 옵션이 없어 안 돈 추출기                           |
+| `notAffected`     | 두 시점 비교에서 바뀐 파일이 sources에 안 걸려 안 돈 추출기                          |
+| `skipped`         | 건너뛴 추출기와 까닭(`untrusted`, `toolchain-missing`), 돌리려던 명령 이름(`detail`) |
+| `warnings`        | 툴체인을 못 찾아 건너뛴 추출기마다 한 줄                                             |
+| `errors`          | 추출하다 던진 추출기와 메시지                                                        |
+| `totalDurationMs` | 전체 시간                                                                            |
 
 시간은 기록만 한다. 느리다고 실패로 치지 않는다.
 
@@ -196,10 +213,12 @@ determinism 통과 (worktree)
 | `ref`         | `string`   |           N            | `structure_extract`, `structure_determinism` | 읽을 커밋이나 브랜치. 비우면 작업 트리                              |
 | `base`        | `string`   | `structure_diff`에서 Y | `structure_diff`                             | 비교 기준 ref. 없으면 `{ "error": "structure_diff needs base" }`    |
 | `head`        | `string`   |           N            | `structure_diff`                             | 비교 대상 ref. 비우면 작업 트리                                     |
-| `extractors`  | `string[]` |           N            | 전부                                         | 돌릴 추출기 ID. 비우면 내장 전부                                    |
+| `extractors`  | `string[]` |           N            | 전부                                         | 돌릴 추출기 ID. 비우면 내장과 등록 파일의 사용자 추출기 전부        |
 | `snapshotDir` | `string`   |           N            | 스냅샷 액션 셋                               | 레포 루트 기준 스냅샷 디렉토리. 기본 `.gestalt-structure/snapshots` |
 
 MCP에는 캐시를 끄는 칸이 없다. 커밋 시점을 읽으면 늘 캐시를 쓴다.
+
+`--trust`에 해당하는 칸도 없다. MCP 액션은 사람에게 묻지 못하므로 CLI에서 승인해 기억해 둔 신뢰만 쓴다. 신뢰가 없는 추출기는 `report.skipped`에 `untrusted`로 남는다([신뢰 장치](#신뢰-장치)).
 
 ### 응답
 
@@ -303,17 +322,21 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 
 ## 내장 추출기
 
-다섯 종이 있다. 전부 `read-only`라 파일만 읽는다.
+46종이 일곱 묶음(family)에 나뉘어 있다. 묶음은 같은 종류의 구조를 모은 단위다. 같은 묶음의 추출기는 공통 틀 하나에 종류별 설정을 붙여 만들어서 항목 종류와 관계 이름이 비슷하게 나온다. 묶음 배정과 projections 쪽 추출기 이름은 `packages/code-graph/src/structure/extractors/catalog.ts`에 있다. 테스트가 이 표와 실제로 등록된 추출기를 맞대어 본다.
 
-| ID               | family                | 읽는 파일(sources)                                                                                                                                                                  | 항목                                                             | 관계                      |
-| ---------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------- |
-| `workspace-deps` | `dependency-manifest` | `package.json`, `**/package.json`, `pnpm-workspace.yaml`                                                                                                                            | `workspace-package`                                              | `depends-on`              |
-| `ts-public-api`  | `public-api`          | `package.json`, `**/package.json`, `**/*.{ts,tsx,mts,cts}`                                                                                                                          | `ts-entry`, `ts-export`                                          | `exports`                 |
-| `github-actions` | `infra-ci`            | `.github/workflows/*.yml`, `.github/workflows/*.yaml`                                                                                                                               | `gha-workflow`, `gha-job`                                        | `contains`, `needs`       |
-| `mcp-tools`      | `public-api`          | `**/*.{ts,mts,js,mjs}`                                                                                                                                                              | `mcp-tool`, `mcp-input-field`, `mcp-action`                      | `has-field`, `has-action` |
-| `plugin-assets`  | `generic`             | `**/SKILL.md`, `**/AGENT.md`, `**/agents/*.md`, `**/hooks/hooks.json`, `**/.claude-plugin/*.json`, `**/.codex-plugin/*.json`, `**/.grok-plugin/*.json`, `**/.agents/plugins/*.json` | `plugin-skill`, `plugin-agent`, `plugin-hook`, `plugin-manifest` | `references`              |
+먼저 들어온 다섯 종(`workspace-deps`, `ts-public-api`, `github-actions`, `mcp-tools`, `plugin-assets`)과 프론트 추출기 두 종(`frontend-routes`, `frontend-components`)은 아래에 절을 따로 두고 나머지는 [묶음별 목록](#묶음별-목록)에 한 줄씩만 적는다. 실제 목록과 sources는 `gestalt structure list`로 본다.
 
-`github-actions`를 뺀 넷은 기본 제외 목록(`DEFAULT_EXCLUDE`)을 건다. 테스트 fixture나 빌드 산출물을 레포 구조로 읽으면 예제 레포의 패키지나 도구가 진짜 구조에 섞이기 때문이다.
+| ID                    | family                | 읽는 파일(sources)                                                                                                                                                                  | 항목                                                             | 관계                      |
+| --------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------- |
+| `workspace-deps`      | `dependency-manifest` | `package.json`, `**/package.json`, `pnpm-workspace.yaml`                                                                                                                            | `workspace-package`                                              | `depends-on`              |
+| `ts-public-api`       | `public-api`          | `package.json`, `**/package.json`, `**/*.{ts,tsx,mts,cts}`, `tsconfig.base.json`, `tsconfig.json`, `**/project.json`                                                                | `ts-entry`, `ts-export`                                          | `exports`                 |
+| `github-actions`      | `infra-ci`            | `.github/workflows/*.yml`, `.github/workflows/*.yaml`                                                                                                                               | `gha-workflow`, `gha-job`                                        | `contains`, `needs`       |
+| `mcp-tools`           | `public-api`          | `**/*.{ts,mts,js,mjs}`                                                                                                                                                              | `mcp-tool`, `mcp-input-field`, `mcp-action`                      | `has-field`, `has-action` |
+| `plugin-assets`       | `generic`             | `**/SKILL.md`, `**/AGENT.md`, `**/agents/*.md`, `**/hooks/hooks.json`, `**/.claude-plugin/*.json`, `**/.codex-plugin/*.json`, `**/.grok-plugin/*.json`, `**/.agents/plugins/*.json` | `plugin-skill`, `plugin-agent`, `plugin-hook`, `plugin-manifest` | `references`              |
+| `frontend-routes`     | `routes`              | `**/*.{tsx,jsx}`, `**/*{route,Route,router,Router}*.{ts,js}`                                                                                                                        | `page`, `layout`, `mount`, `unresolved`                          | `uses`                    |
+| `frontend-components` | `generic`             | `**/*.{tsx,jsx}`                                                                                                                                                                    | `component`, `external-component`                                | `renders`                 |
+
+일곱 종 모두 `read-only`라 파일만 읽는다. `github-actions`를 뺀 여섯은 기본 제외 목록(`DEFAULT_EXCLUDE`)을 건다. 테스트 fixture나 빌드 산출물을 레포 구조로 읽으면 예제 레포의 패키지나 도구가 진짜 구조에 섞이기 때문이다.
 
 ```text
 **/node_modules/**  **/dist/**  **/build/**  **/coverage/**
@@ -321,9 +344,106 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 **/*.test.*  **/*.spec.*
 ```
 
-`mcp-tools`는 여기에 `**/*.d.ts`를, `plugin-assets`는 `**/_shared/**`와 `**/README.md`를 더 뺀다.
+`mcp-tools`는 여기에 `**/*.d.ts`를, `plugin-assets`는 `**/_shared/**`와 `**/README.md`를 더 뺀다. 프론트 추출기 둘은 `**/*.{test,spec,stories}.{tsx,jsx}`와 storybook 디렉토리(`storybook`, `.storybook`)를 더 뺀다.
 
 글롭은 `**`(디렉토리 0개 이상), `*`(슬래시 빼고 아무거나), `?`, `{a,b}`만 안다.
+
+### 묶음별 목록
+
+위험 등급(`riskTier`)이 `read-only`면 파일만 읽는다. `toolchain`이면 괄호 안 명령을 돌리므로 [신뢰](#신뢰-장치)가 있어야 돈다. 미리 뽑아 둔 출력 파일을 옵션으로 주면 명령 없이 도는 추출기가 많다. 그 옵션은 [명령 없이 돌리기](#명령-없이-돌리기)에 모았다.
+
+#### dependency-manifest
+
+| ID                           | 위험 등급              | 읽는 것                                                                           |
+| ---------------------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `workspace-deps`             | `read-only`            | 워크스페이스 패키지와 패키지 사이 의존. [아래 절](#workspace-deps)                |
+| `bundler-dependencies`       | `read-only`            | `Gemfile.lock`이 고정한 gem과 의존. lock이 없으면 gemspec 선언                    |
+| `cargo-dependencies`         | `toolchain` (`cargo`)  | `cargo metadata`가 푼 크레이트와 의존                                             |
+| `go-dependencies`            | `read-only`            | `go.mod`가 요구하는 모듈과 버전, replace와 exclude                                |
+| `mix-dependencies`           | `read-only`            | `mix.lock`이 고정한 Hex와 Git 패키지, `mix.exs`가 선언한 의존                     |
+| `nuget-dependencies`         | `toolchain` (`dotnet`) | `dotnet restore`가 푼 NuGet 의존(`project.assets.json`)                           |
+| `openrewrite-data-tables`    | `read-only`            | OpenRewrite 데이터 테이블의 소스 파일별 외부 패키지와 빌드 프로젝트별 아티팩트    |
+| `python-dependencies`        | `read-only`            | Python 프로젝트 파일과 uv, poetry, pdm lock이나 requirements 파일이 고정한 패키지 |
+| `swift-package-dependencies` | `toolchain` (`swift`)  | Swift 패키지의 타깃과 제품, 패키지 의존과 `Package.resolved` 버전                 |
+| `xcode-modules`              | `read-only`            | Xcode 타깃과 모듈 이름, 타깃 의존과 Swift 패키지 제품 의존                        |
+
+#### public-api
+
+| ID                  | 위험 등급             | 읽는 것                                                                  |
+| ------------------- | --------------------- | ------------------------------------------------------------------------ |
+| `ts-public-api`     | `read-only`           | 패키지 진입점에서 내보내는 TS 심볼과 시그니처. [아래 절](#ts-public-api) |
+| `mcp-tools`         | `read-only`           | MCP 도구 이름과 액션 enum, 입력 스키마 칸. [아래 절](#mcp-tools)         |
+| `dotnet-public-api` | `read-only`           | C# 소스에서 프로젝트 밖으로 보이는 타입과 멤버 선언                      |
+| `go-public-api`     | `toolchain` (`go`)    | `go list`가 고른 패키지에서 밖으로 보이는 함수, 타입, 상수, 변수         |
+| `rust-public-api`   | `toolchain` (`cargo`) | rustdoc JSON에서 크레이트 밖으로 보이는 아이템과 시그니처                |
+| `swift-public-api`  | `toolchain` (`swift`) | Swift symbol graph의 public과 open 심볼 선언                             |
+
+#### db-schema
+
+| ID                  | 위험 등급               | 읽는 것                                                                       |
+| ------------------- | ----------------------- | ----------------------------------------------------------------------------- |
+| `django-migrations` | `read-only`             | Django 마이그레이션의 operations를 순서대로 재생한 테이블과 외래키            |
+| `django-schema`     | `toolchain` (`python3`) | 프로젝트의 Django를 불러 모델 `_meta`에서 읽은 실제 테이블과 외래키           |
+| `ecto-schema`       | `read-only`             | Ecto `schema` 매크로의 테이블, 칸, `belongs_to` 외래키                        |
+| `efcore-schema`     | `toolchain` (`dotnet`)  | `dotnet ef dbcontext script`가 낸 DDL로 읽은 EF Core 테이블과 외래키          |
+| `go-orm-schema`     | `read-only`             | GORM `AutoMigrate`와 xorm `RegisterModel`, `Sync`에 넘긴 구조체의 테이블과 칸 |
+| `jpa-schema`        | `read-only`             | JPA 엔티티 애너테이션(Java, Kotlin)의 테이블과 조인 칸                        |
+| `prisma-schema`     | `read-only`             | Prisma 스키마 파일의 모델, 뷰, 열거형과 관계                                  |
+| `rails-schema`      | `read-only`             | Rails `db/schema.rb`나 `db/structure.sql`의 테이블, 인덱스, 외래키            |
+
+#### routes
+
+| ID                | 위험 등급   | 읽는 것                                                                     |
+| ----------------- | ----------- | --------------------------------------------------------------------------- |
+| `frontend-routes` | `read-only` | React Router 꼴의 화면 경로와 화면 컴포넌트. [아래 절](#frontend-routes)    |
+| `nestjs-routes`   | `read-only` | NestJS 컨트롤러 데코레이터의 라우트별 verb, 경로, 핸들러 메서드             |
+| `openapi-spec`    | `read-only` | OpenAPI 3.x와 Swagger 2.0 문서의 operation, 스키마, 공용 파라미터와 응답    |
+| `phoenix-routes`  | `read-only` | Phoenix 라우터의 라우트별 verb, 경로, 컨트롤러나 LiveView 액션과 파이프라인 |
+| `rails-routes`    | `read-only` | Rails `config/routes.rb`의 라우트별 verb, 경로, 컨트롤러 액션, 이름         |
+
+#### di-graph
+
+세 종 모두 코드를 돌리지 않고 선언만 읽어 주입 관계를 추정한다.
+
+| ID          | 위험 등급   | 읽는 것                                                          |
+| ----------- | ----------- | ---------------------------------------------------------------- |
+| `dotnet-di` | `read-only` | .NET `IServiceCollection` 등록과 생성자가 요청하는 서비스        |
+| `nestjs-di` | `read-only` | NestJS 모듈과 provider, 모듈 imports를 따라 찾은 주입 관계       |
+| `spring-di` | `read-only` | Spring 빈과 생성자, 필드, `@Bean` 메서드가 받는 빈(Java, Kotlin) |
+
+#### infra-ci
+
+| ID                         | 위험 등급                 | 읽는 것                                                                                                           |
+| -------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `github-actions`           | `read-only`               | GitHub Actions 워크플로와 잡, needs 관계. [아래 절](#github-actions)                                              |
+| `aspire-app-model`         | `read-only`               | Aspire AppHost가 C# 소스에서 선언한 리소스와 참조, 대기 관계                                                      |
+| `azure-what-if`            | `toolchain` (`az`)        | Azure what-if 결과의 리소스와 포함 관계, 참조, 리소스마다 바뀌는 내용                                             |
+| `github-agentic-workflows` | `read-only`               | GitHub Agentic Workflows의 트리거, 엔진, 도구와 범위, 네트워크, 권한, safe outputs, 예산, imports, lock 파일 유무 |
+| `terraform-infrastructure` | `toolchain` (`terraform`) | `terraform show -json` 결과의 리소스와 모듈, 참조, 리소스마다 plan이 할 일                                        |
+| `terraform-modules`        | `read-only`               | plan 없이 `.tf` 파일에서 읽은 리소스, 데이터 소스, 모듈 호출, 변수, 출력, local과 참조                            |
+| `tetragon-policies`        | `toolchain` (`helm`)      | Tetragon TracingPolicy가 관찰하거나 막는 훅과 조건, 동작, 걸리는 워크로드                                         |
+
+#### generic
+
+| ID                     | 위험 등급                            | 읽는 것                                                                                 |
+| ---------------------- | ------------------------------------ | --------------------------------------------------------------------------------------- |
+| `plugin-assets`        | `read-only`                          | 스킬과 에이전트, 훅, 플러그인 매니페스트, 스킬→에이전트 참조. [아래 절](#plugin-assets) |
+| `code-statistics`      | `read-only`                          | 언어별 코드, 주석, 빈 줄 수와 그중 테스트 몫                                            |
+| `command-output`       | `toolchain` (`commands`에 적은 명령) | 이름 붙인 명령의 표준 출력                                                              |
+| `frontend-components`  | `read-only`                          | React 계열 컴포넌트와 JSX로 렌더링하는 다른 컴포넌트. [아래 절](#frontend-components)   |
+| `renderer-scenarios`   | `read-only`                          | 렌더러 시나리오 문서(`scenarios.json`)와 그 fixture                                     |
+| `repository-map`       | `read-only`                          | 폴더 계층 안의 파일과 바이트 크기                                                       |
+| `scip-file-references` | `toolchain` (`scip`)                 | SCIP 색인의 파일 사이 참조                                                              |
+
+다섯 종은 sources 파일이 있어도 옵션을 줘야 돈다. 옵션이 없으면 `notApplicable`로 남는다. 레포 전체를 훑거나 돌릴 명령을 레포가 정해야 하는 추출기라서다. 옵션은 [등록 파일](#등록-파일과-사용자-추출기)로 준다.
+
+| ID                     | 켜는 옵션                                            |
+| ---------------------- | ---------------------------------------------------- |
+| `repository-map`       | `enabled: true`나 `include` 글롭 배열                |
+| `code-statistics`      | `enabled: true`나 `include` 글롭 배열                |
+| `command-output`       | `commands` 배열(항목마다 `id`, `command`, `label`)   |
+| `scip-file-references` | `index`(미리 만든 색인 파일)나 `indexer`(명령줄)     |
+| `azure-what-if`        | `whatIfJsonPath`, `templateFile`, `snapshot` 중 하나 |
 
 ### workspace-deps
 
@@ -338,6 +458,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 워크스페이스 패키지(위 `workspace-deps`와 같은 방법으로 찾는다)마다 진입점을 찾고 거기서 밖으로 내보내는 심볼을 모은다.
 
 - 진입점은 `exports`를 먼저 본다. 와일드카드 subpath는 목록을 정할 수 없어 뺀다. `exports`가 없으면 `types`, `typings`, `module`, `main` 순으로 하나를 쓰고 그것도 없으면 `src/index.ts`, `src/index.tsx`, `index.ts`, `index.tsx` 중 있는 걸 쓴다
+- `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼는다. 별칭이 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
 - `dist/index.js` 같은 빌드 산출물 경로는 소스 파일로 옮겨 읽는다
 - `ts-entry` 항목 ID는 패키지 이름이고 subpath가 있으면 `패키지/subpath`다. `attributes`는 `target`과 소스 파일로 풀렸는지(`resolved`)다
 - `ts-export` 항목 ID는 `진입점#심볼`이다. `attributes`는 `kind`(`function`, `class`, `interface`, `type`, `enum`, `namespace`, `const`, `re-export` 등)와 `signature`다. 타입 표기 없는 `const`는 `const 이름`까지만 담아서 값이 바뀌어도 수정으로 안 나온다
@@ -371,7 +492,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 | `registrars`  | `string[]` | 없음(`tool`로 끝나는 이름 전부) | 주면 이 이름의 호출만 도구 등록으로 본다 |
 | `actionField` | `string`   | `action`                        | 액션 enum이 들어 있는 입력 칸 이름       |
 
-옵션을 넣는 방법은 [한계](#한계)를 본다.
+옵션은 [등록 파일](#등록-파일과-사용자-추출기)의 `extractors.mcp-tools.options`로 넣는다.
 
 ### plugin-assets
 
@@ -389,16 +510,85 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 - 매니페스트의 `version`은 릴리스마다 바뀌어서 담지 않는다
 - 스킬 본문이 에이전트 이름을 부르면 스킬→에이전트 `references` 관계를 긋는다. 하이픈이 든 이름은 낱말 경계로 찾는다. `architect`처럼 일반 낱말과 겹칠 수 있는 이름은 `gestalt:architect`, `role-agents/architect`, 백틱이나 따옴표로 감싼 자리만 잡는다
 
+### frontend-routes
+
+React Router 꼴로 적은 화면 라우트를 읽는다. JSX `<Route>` 중첩과 `{ path, element, children }` 꼴의 라우트 객체 배열을 둘 다 본다. `.tsx`와 `.jsx`는 전부 읽고 `.ts`와 `.js`는 이름에 route나 router가 들어간 파일만 읽는다. 모든 `.ts`를 읽으면 백엔드 코드의 `{ path, children }` 설정까지 라우트로 잡혀서다.
+
+| 항목 종류    | ID                            | 뜻                                                                                                                             |
+| ------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `page`       | `page:<앱>#<경로>`            | 화면 하나                                                                                                                      |
+| `layout`     | `layout:<앱>#<컴포넌트>`      | 자식 라우트를 감싸는 묶음. 자식이 있는 라우트의 element가 여기로 온다. 그 아래 화면은 `uses` 관계로 레이아웃을 가리킨다        |
+| `mount`      | `mount:<앱>#<경로>`           | 경로가 `/*`로 끝나고 element 컴포넌트 안에 `<Route>`가 또 있는 자리. 안쪽 라우트를 이 경로 아래로 이어 붙여 각각 `page`로 낸다 |
+| `unresolved` | `unresolved:<앱>#<파일>#<식>` | 경로를 정적으로 못 읽은 라우트. `attributes.reason`에 까닭을 남긴다                                                            |
+
+`<앱>`은 라우트 파일에서 위로 올라가며 처음 만난 `package.json`이나 `project.json`이 있는 디렉토리다. 레포 루트 하나뿐이면 ID에서 빠진다. 앱이 여럿인 모노레포에서 같은 경로를 앱마다 따로 잡으려는 것이다.
+
+`page`와 `mount`의 `attributes`에는 이런 칸이 들어간다.
+
+| 칸          | 내용                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| `component` | 화면 컴포넌트 선언의 `파일#이름`. import를 따라 찾지 못하면 빠진다                            |
+| `handler`   | element에서 읽은 컴포넌트 이름. 컴포넌트를 못 찾으면 식 글자                                  |
+| `wrappers`  | element를 감싼 컴포넌트 이름 목록. `Suspense`나 인증 가드처럼 자식 하나만 감싼 것을 벗겨 낸다 |
+| `redirect`  | element가 `Navigate`나 `Redirect`면 그 `to` 경로                                              |
+| `index`     | index 라우트면 `true`                                                                         |
+| `dynamic`   | 경로에 정적으로 못 푼 조각이 섞였으면 `true`                                                  |
+
+경로는 정적으로 따라가 읽는다.
+
+- 문자열과 템플릿 문자열, 상수 객체 속성(`PATHS.HOME`), enum 멤버를 import까지 따라가 푼다
+- 자식 경로는 부모 경로 아래로 잇는다. `/`로 시작하는 자식 경로도 부모 경로로 시작하지 않으면 잇는다. 직접 만든 라우트 표는 `/`로 시작하는 조각을 부모에 이어 붙이는 경우가 있어서다
+- 모듈 최상위 값인데 정적으로 못 푼 식이 섞이면 그 자리를 `{PATHS.X}`처럼 식 글자로 남기고 `dynamic`을 붙인다
+- 함수 안 값으로 만든 경로(`routes.map((r) => <Route path={r.path} />)`의 `r.path`)는 못 읽는다. 버리지 않고 `unresolved` 항목으로 남긴다
+
+옵션은 넷이다.
+
+| 옵션           | 타입       | 기본값                                  | 설명                                |
+| -------------- | ---------- | --------------------------------------- | ----------------------------------- |
+| `routeTags`    | `string[]` | `["Route"]`                             | 라우트로 볼 JSX 태그 이름           |
+| `pathKeys`     | `string[]` | `["path"]`                              | 라우트 객체에서 경로를 담은 키      |
+| `childrenKeys` | `string[]` | `["children"]`                          | 라우트 객체에서 자식 배열을 담은 키 |
+| `elementKeys`  | `string[]` | `["element", "Component", "component"]` | 라우트 객체에서 화면을 담은 키      |
+
+키 옵션 셋은 라우트 객체에만 걸린다. JSX `<Route>`는 `path`, `element`, `component`, `Component` 속성을 그대로 읽는다. 라우트 표를 `link`, `subItems`, `layout` 같은 키로 적는 레포는 [등록 파일](#등록-파일과-사용자-추출기)에서 키를 더한다.
+
+```json
+{
+  "extractors": {
+    "frontend-routes": {
+      "options": {
+        "pathKeys": ["path", "link"],
+        "childrenKeys": ["children", "subItems"],
+        "elementKeys": ["element", "layout"]
+      }
+    }
+  }
+}
+```
+
+Next.js의 `app/`, `pages/`처럼 파일 위치가 곧 경로인 라우트는 읽지 않는다.
+
+### frontend-components
+
+React 계열 컴포넌트와 컴포넌트 사이 렌더링 관계를 낸다.
+
+- 파일 최상위의 함수 선언, 클래스, 화살표 함수, `forwardRef`나 `memo`처럼 함수를 감싼 호출 가운데 본문에 JSX가 있는 것을 컴포넌트로 본다. 이름이 대문자로 시작하거나 default export여야 한다
+- `component` 항목 ID는 `component:<파일>#<이름>`이다. 이름 없는 default export는 이름이 `default`다. `attributes`는 선언 꼴(`declaration`: `function`, `class`, `arrow`, `wrapped`)과 파일 밖으로 내보냈는지(`exported`)다
+- 컴포넌트 본문의 JSX 태그가 다른 컴포넌트를 가리키면 `renders` 관계를 긋는다. 태그 이름은 import, re-export, `export *`, 워크스페이스 패키지 이름, tsconfig `paths`와 `baseUrl`, `lazy(() => import(...))`, 네임스페이스 접근(`UI.Button`)을 따라 선언까지 찾아간다. tsconfig는 루트 것으로 못 풀면 파일에서 가장 가까운 `tsconfig.json`을 본다
+- 레포 밖 패키지에서 들여온 컴포넌트는 기본으로 버린다. 옵션 `externals: true`를 주면 `external-component` 항목(`external-component:<패키지>#<태그>`, `attributes.package`)으로 내고 `renders`로 잇는다
+
 ---
 
 ## 실행 규칙
 
 추출기마다 이 순서로 돌지 말지를 정한다.
 
-1. sources에 맞고 exclude에 안 맞는 파일이 하나도 없으면 그 레포에 안 맞는 추출기로 보고 건너뛴다. 리포트의 `notApplicable`에 남는다
+1. sources에 맞고 exclude에 안 맞는 파일이 하나도 없으면 그 레포에 안 맞는 추출기로 보고 건너뛴다. 옵션을 줘야 도는 추출기(`repository-map`, `command-output` 같은 것)에 그 옵션이 없을 때도 같다. 리포트의 `notApplicable`에 남는다
 2. 두 시점 비교(`diff`)에서는 바뀐 파일이 그 추출기의 sources에 하나도 안 걸리면 건너뛴다. `notAffected`에 남는다. 바뀐 게 없는 구조를 다시 뽑지 않으려는 것이다
-3. `riskTier`가 `toolchain`인 추출기는 외부 명령을 돌린다. 신뢰 장치가 들어오기 전까지는 돌리지 않고 `skipped`에 `untrusted`로 남긴다. 내장 다섯 종은 전부 `read-only`라 지금 여기 걸리는 추출기는 없다
+3. 외부 명령을 실제로 돌리는 추출기는 [신뢰](#신뢰-장치)가 있어야 돈다. 없으면 `skipped`에 `untrusted`로 남긴다. 신뢰가 있어도 명령을 PATH에서 못 찾으면 `warnings`에 한 줄 남기고 `toolchain-missing`으로 건너뛴다. 캐시에 결과가 있어도 이 판정을 먼저 거친다
 4. 추출기 하나가 던져도 나머지는 계속 돈다. 던진 추출기는 `errors`에 남는다
+
+외부 명령은 작업 트리를 읽을 때 레포 루트에서 돈다. 커밋을 읽을 때는 그 커밋을 `git archive`로 임시 디렉토리에 풀고 거기서 돌린 뒤 디렉토리를 지운다. 체크아웃은 건드리지 않는다. 명령 하나는 기본 5분을 넘기면 끊고 그 추출기를 `errors`에 남긴다.
 
 `diff`에서 바뀐 파일은 `git diff --name-only --no-renames <base> [head]`로 구한다. `head`를 비우면 작업 트리의 스테이징 안 한 변경과 gitignore에 안 걸린 새 파일도 넣는다. 이름을 바꾼 파일은 옛 경로와 새 경로가 둘 다 들어간다.
 
@@ -412,6 +602,241 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 - 깨졌거나 형식 버전이 다른 캐시 파일은 없는 것으로 보고 다시 뽑는다
 - `diff`에서 base는 늘 커밋이라 두 번째부터 캐시를 다시 쓴다
 - 추출기 코드를 고치고도 `version`을 안 올렸으면 옛 결과가 캐시에서 나온다. 그럴 때 `--no-cache`로 끄고 확인한다
+- 사용자 추출기의 명령과 스크립트 내용은 키에 안 들어간다. 스크립트를 고쳤으면 등록 파일의 `version`을 올린다
+
+---
+
+## 신뢰 장치
+
+외부 명령을 돌리는 추출기는 그 레포를 돌리는 사람이 믿는다고 한 뒤에만 돈다. 클론한 레포의 등록 파일이 아무 명령이나 적어 둘 수 있어서다.
+
+| 추출기                                      | 신뢰                                                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `read-only` 내장                            | 필요 없다. 파일만 읽는다                                                                        |
+| `toolchain` 내장                            | 필요하다. 다만 [미리 뽑은 출력](#명령-없이-돌리기)을 옵션으로 주면 명령을 안 돌리므로 필요 없다 |
+| [사용자 추출기](#등록-파일과-사용자-추출기) | 늘 필요하다                                                                                     |
+
+### 판정 순서
+
+CLI는 신뢰가 필요한 추출기마다 이 순서로 본다.
+
+1. `--trust`를 줬으면 이번 실행에서 전부 믿는다. 기억하지 않는다
+2. 기억한 신뢰가 있고 지문이 맞으면 믿는다
+3. 사람이 터미널 앞에 있으면 한 번 묻는다. `y`나 `yes`(대소문자 무관)면 믿고 기억한다. 그 밖의 답이면 이번 실행에서 건너뛰고 거절은 기억하지 않는다. 다음 실행에서 다시 묻는다
+4. 그 밖에는 `skipped`에 `untrusted`로 남긴다. `detail`에는 돌리려던 명령 이름이 들어간다
+
+```text
+추출기 lists가 이 레포에서 `node tools/structure-lists.cjs`를 돌립니다. 믿고 기억할까요? [y/N]
+```
+
+묻는 글은 stderr로 나간다. 같은 추출기는 한 실행에서 한 번만 묻는다. `determinism`처럼 같은 추출을 두 번 도는 명령도 한 번만 묻는다.
+
+아래 중 하나면 묻지 않고 기억한 신뢰만 쓴다.
+
+- 환경 변수 `CI`, `CLAUDECODE`, `GESTALT_ACTOR` 중 하나가 있다. 에이전트나 CI가 도는 자리라 답할 사람이 없다
+- stdin이나 stderr가 TTY가 아니다
+- `--json`을 줬다. 에이전트가 파싱하는 출력이라 묻는 글이 섞이면 안 된다
+
+MCP 액션은 늘 기억한 신뢰만 쓴다. 신뢰를 주는 파라미터가 없다. 에이전트에게 사용자 추출기를 돌리게 하려면 사람이 터미널에서 한 번 `gestalt structure extract`를 돌려 승인해 둔다.
+
+### 저장 위치
+
+기억한 신뢰는 `~/.gestalt/structure-trust.json`에 쌓인다. `GESTALT_HOME`을 주면 `$GESTALT_HOME/.gestalt/structure-trust.json`이다. 레포 실제 경로(심링크를 푼 경로)별로 추출기 ID마다 기록 하나를 둔다.
+
+```json
+{
+  "version": 1,
+  "repos": {
+    "/path/to/repo": {
+      "lists": {
+        "extractor": "lists",
+        "fingerprint": "3f0c9a1d2b4e5f60",
+        "trustedAt": "2026-12-10T01:23:45.678Z"
+      }
+    }
+  }
+}
+```
+
+- 레포 밖에 두는 건 신뢰를 주는 쪽이 레포 작성자가 아니라 돌리는 사람이어서다. 레포 안에 두면 남의 레포가 신뢰 파일까지 커밋해 두고 클론한 사람의 머신에서 명령을 돌리게 할 수 있다
+- 파일은 권한 0600, 디렉토리는 0700으로 만든다. 임시 파일에 쓰고 이름을 바꿔서 반쯤 쓴 파일이 안 남는다
+- 파일이 없거나 깨졌으면 신뢰가 하나도 없는 것으로 본다. 깨진 파일 때문에 명령이 돌지는 않는다
+- 신뢰를 거두는 명령은 아직 없다. 파일에서 해당 레포나 추출기 칸을 지운다
+
+### 지문
+
+기록마다 지문이 붙는다. 지금 추출기의 지문이 기록과 다르면 기억한 신뢰가 없는 것으로 보고 다시 묻는다.
+
+| 추출기        | 지문에 넣는 것                          |
+| ------------- | --------------------------------------- |
+| 내장          | ID와 툴체인 이름, 옵션                  |
+| 사용자 추출기 | ID와 등록한 명령줄(`command` 배열 전체) |
+
+내장도 옵션을 넣는 건 `command-output`의 `commands`나 `scip-file-references`의 `indexer`처럼 돌릴 명령을 옵션으로 받는 추출기가 있어서다. 등록 파일에서 옵션을 바꾸면 다시 묻는다. 사용자 추출기는 명령줄만 보고 스크립트 파일 내용은 안 본다. `node tools/structure-lists.cjs`를 승인한 뒤 그 파일을 고쳐도 다시 묻지 않는다.
+
+### 툴체인이 없을 때
+
+신뢰가 있어도 명령을 PATH에서 못 찾으면 그 추출기만 건너뛴다. `warnings`에 `<명령>를 찾을 수 없어 건너뜁니다`를 남기고 `skipped`에 `toolchain-missing`으로 넣는다. 오류가 아니라서 종료 코드는 0이다. 명령에 `/`가 들어 있으면 레포 루트 기준 경로로 보고 실행 권한이 있는지 본다.
+
+### 명령 없이 돌리기
+
+`toolchain` 내장 대부분은 툴체인이 내는 출력 파일을 옵션으로 받는다. CI에서 미리 뽑아 둔 파일을 주면 명령을 안 돌리므로 신뢰도 툴체인도 필요 없다. 명령 경로만 바꾸는 옵션도 있다.
+
+| 추출기                       | 툴체인                 | 미리 뽑은 출력 옵션     | 명령 경로 옵션              |
+| ---------------------------- | ---------------------- | ----------------------- | --------------------------- |
+| `cargo-dependencies`         | `cargo`                | `metadataPath`          | `cargoPath`                 |
+| `nuget-dependencies`         | `dotnet`               | `assetsPaths`           | `dotnet`                    |
+| `swift-package-dependencies` | `swift`                | `manifestJsonPath`      | `swiftPath`                 |
+| `go-public-api`              | `go`                   | `goListJsonPath`        | `goPath`                    |
+| `rust-public-api`            | `cargo`                | `rustdocJson`           | `cargoPath`                 |
+| `swift-public-api`           | `swift`                | `symbolGraphPath`       | `swiftPath`                 |
+| `django-schema`              | `python3`              | `modelsJsonPath`        | `python`                    |
+| `efcore-schema`              | `dotnet`               | `scriptPath`            | `dotnetPath`                |
+| `azure-what-if`              | `az`                   | `whatIfJsonPath`        | `azPath`                    |
+| `terraform-infrastructure`   | `terraform`            | `planJsonPath`          | `terraformPath`             |
+| `tetragon-policies`          | `helm`이나 `kustomize` | `renderedManifestsPath` | `helmPath`, `kustomizePath` |
+| `scip-file-references`       | `indexer`의 첫 낱말    | `index`                 | 없음                        |
+| `command-output`             | `commands`마다 첫 낱말 | 없음                    | 없음                        |
+
+- `efcore-schema`, `django-schema`, `azure-what-if`, `terraform-infrastructure`, `tetragon-policies`와 DI 셋(`nestjs-di`, `dotnet-di`, `spring-di`)은 예전에 뽑은 구조 문서를 `snapshot` 옵션으로도 받는다. 이때도 명령을 안 돌린다
+- `tetragon-policies`는 `helm`이나 `kustomize` 옵션을 줬을 때만 명령을 돌린다. 둘 다 없으면 YAML만 읽는다
+- `command-output`은 받은 명령을 돌리는 게 일이라 명령 없이 돌 수 없다
+
+---
+
+## 등록 파일과 사용자 추출기
+
+레포마다 내장 추출기 설정을 바꾸거나 자기 추출기를 붙이는 파일이 `.gestalt-structure/config.json`이다. 스냅샷과 같은 디렉토리에 두고 함께 커밋한다. 파일이 없으면 내장 기본값으로 돈다.
+
+```json
+{
+  "extractors": {
+    "frontend-routes": {
+      "options": {
+        "pathKeys": ["path", "link"],
+        "childrenKeys": ["children", "subItems"],
+        "elementKeys": ["element", "layout"]
+      }
+    },
+    "workspace-deps": {
+      "exclude": ["apps/legacy/**"]
+    }
+  },
+  "userExtractors": [
+    {
+      "id": "lists",
+      "description": "lists 디렉토리의 목록 파일",
+      "command": ["node", "tools/structure-lists.cjs"],
+      "sources": ["lists/*.txt"]
+    }
+  ]
+}
+```
+
+### extractors
+
+추출기 ID별로 `sources`, `exclude`, `options`를 덮어쓴다. 셋 다 생략할 수 있다. 내장뿐 아니라 같은 파일의 사용자 추출기도 가리킬 수 있다.
+
+- `sources`와 `exclude`는 기본값을 통째로 바꾼다. 기본값에 더하지 않는다
+- 레지스트리에 없는 ID를 적으면 `등록 파일의 extractors에 모르는 추출기가 있습니다: <ID>`로 명령 전체가 실패한다. 오타를 조용히 넘기지 않으려는 것이다
+- 옵션은 추출기마다 다르다. [내장 추출기](#내장-추출기)의 상세 절과 [명령 없이 돌리기](#명령-없이-돌리기)를 본다
+
+### userExtractors
+
+| 칸            | 필수 | 기본값                        | 설명                                                                          |
+| ------------- | ---- | ----------------------------- | ----------------------------------------------------------------------------- |
+| `id`          | 예   |                               | 소문자와 숫자, 하이픈. 내장 ID와 겹치면 `이미 등록된 추출기입니다`로 실패한다 |
+| `command`     | 예   |                               | 실행 파일과 인자 배열. 비우면 실패한다                                        |
+| `sources`     | 예   |                               | 읽을 파일 글롭. 여기 맞는 파일이 없으면 `notApplicable`이다                   |
+| `exclude`     |      | 내장과 같은 `DEFAULT_EXCLUDE` | 뺄 글롭                                                                       |
+| `version`     |      | `1`                           | 1 이상 정수. 캐시 키에 들어간다                                               |
+| `family`      |      | `generic`                     | 내장 묶음 일곱 중 하나                                                        |
+| `description` |      | `사용자 추출기 <id>`          | `list`에 나오는 한 줄 설명                                                    |
+| `options`     |      | `{}`                          | 요청에 실어 보내는 값. `extractors.<id>.options`가 있으면 그 위에 덮는다      |
+| `timeoutMs`   |      | `300000`(5분)                 | 넘기면 끊고 `errors`에 남긴다                                                 |
+
+사용자 추출기는 늘 `riskTier: "toolchain"`이라 [신뢰](#신뢰-장치)가 있어야 돈다. `list`에는 내장과 함께 나온다.
+
+### 실행 방식
+
+`command`는 셸을 안 거치고 바로 실행한다. 파이프나 `&&`, 글롭 펼치기를 쓰려면 스크립트 파일로 빼서 등록한다. 현재 디렉토리는 작업 트리를 읽을 때 레포 루트, 커밋을 읽을 때 그 커밋을 푼 임시 디렉토리다. 그래서 스크립트는 받은 `files`를 현재 디렉토리 기준 상대 경로로 읽으면 두 경우 모두 맞는 내용이 나온다.
+
+stdin으로 요청 JSON 하나가 들어온다.
+
+```json
+{
+  "schemaVersion": 1,
+  "extractor": "lists",
+  "point": "worktree",
+  "commit": null,
+  "files": ["lists/menu.txt", "lists/tags.txt"],
+  "options": {}
+}
+```
+
+| 칸        | 내용                                                            |
+| --------- | --------------------------------------------------------------- |
+| `point`   | 작업 트리면 `worktree`, 커밋이면 커밋 sha                       |
+| `commit`  | 커밋 sha. 작업 트리면 `null`                                    |
+| `files`   | sources에 맞고 exclude에 안 맞는 파일. 레포 루트 기준 상대 경로 |
+| `options` | `options` 칸 위에 `extractors.<id>.options`를 덮은 값           |
+
+stdout에는 `{ "items": [...], "relations": [...] }`를 낸다. `relations`는 빼도 된다. [공통 형식](#공통-형식)의 문서 전체를 내도 되는데, 그때 `schemaVersion`과 `extractor`가 있으면 요청과 같아야 한다. 정렬과 ID 중복 검사는 실행기가 한다.
+
+```js
+// tools/structure-lists.cjs
+const { readFileSync } = require('node:fs');
+
+const request = JSON.parse(readFileSync(0, 'utf-8'));
+const items = [];
+const relations = [];
+for (const file of request.files) {
+  const name = file.replace(/^lists\//, '').replace(/\.txt$/, '');
+  const listId = `list:${name}`;
+  items.push({ id: listId, kind: 'list', name, path: file });
+  const entries = new Set(
+    readFileSync(file, 'utf-8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean),
+  );
+  for (const entry of entries) {
+    const entryId = `entry:${name}#${entry}`;
+    items.push({ id: entryId, kind: 'entry', name: entry, path: file });
+    relations.push({
+      id: `contains:${listId}->${entryId}`,
+      kind: 'contains',
+      from: listId,
+      to: entryId,
+    });
+  }
+}
+process.stdout.write(JSON.stringify({ items, relations }));
+```
+
+### 출력 검사와 오류
+
+출력이 틀리면 그 추출기만 `errors`에 남고 나머지는 계속 돈다. 메시지에 틀린 자리가 들어간다.
+
+| 경우                                               | 메시지 예                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------ |
+| 종료 코드가 0이 아니다                             | `node tools/structure-lists.cjs 실패 (종료 코드 1): <stderr 앞 다섯 줄>` |
+| stdout이 JSON이 아니다                             | `stdout이 JSON이 아닙니다: ...`                                          |
+| `items` 배열이 없다                                | `items 배열이 없습니다`                                                  |
+| 항목의 `id`, `kind`, `name`이 빈 문자열이거나 없다 | `items[3].name가 빈 문자열이거나 문자열이 아닙니다`                      |
+| `attributes`가 객체가 아니다                       | `items[3].attributes는 객체여야 합니다`                                  |
+| 관계의 `id`, `kind`, `from`, `to`가 비었다         | `relations[0].to가 빈 문자열이거나 문자열이 아닙니다`                    |
+| 문서 전체를 냈는데 `extractor`가 다르다            | `extractor가 other인데 등록한 ID는 lists입니다`                          |
+| 항목이나 관계 ID가 겹친다                          | `항목 ID가 겹칩니다: <ID>`                                               |
+| 관계 끝이 항목에 없다                              | `관계 <ID>의 끝 <ID>가 항목에 없습니다`                                  |
+
+항목의 `path`는 생략할 수 있고 `attributes`는 빠지면 `{}`다. 등록 파일 자체가 틀렸으면(JSON이 아니거나 필수 칸이 없거나 타입이 다르면) 추출기 하나가 아니라 명령 전체가 실패한다. `userExtractors[0].command가 비었습니다`처럼 자리를 짚어 준다.
+
+### 비교와 캐시
+
+사용자 추출기 결과도 내장과 같은 비교기로 비교하고 스냅샷도 같은 방식으로 남는다. `diff`에서 base와 head가 둘 다 커밋이어도 등록 파일은 지금 작업 트리의 것을 쓴다. 두 시점을 같은 설정으로 뽑아야 설정 차이가 구조 변경으로 섞이지 않는다.
+
+커밋 시점 결과는 캐시에 남는다. 캐시 키에는 `version`과 sources, exclude, 옵션만 들어가고 명령줄과 스크립트 내용은 안 들어간다. 스크립트를 고쳤으면 `version`을 올려야 옛 결과가 안 나온다.
 
 ---
 
@@ -435,7 +860,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 | `changed`   | 바뀜        | 스냅샷과 다르다. 스냅샷 파일을 못 읽어도 여기로 온다                 |
 | `unadopted` | 스냅샷 없음 | adopt한 적이 없다. 실패로 치지 않는다. 스냅샷을 쓸지는 레포가 고른다 |
 | `error`     | 오류        | 추출이 실패했다                                                      |
-| `skipped`   | 건너뜀      | 신뢰가 없어 안 돈 toolchain 추출기                                   |
+| `skipped`   | 건너뜀      | 신뢰가 없거나 툴체인을 못 찾아 안 돈 추출기. 실패로 치지 않는다      |
 
 ```text
 $ gestalt structure snapshot check
@@ -447,30 +872,34 @@ snapshot check 통과
 
 `check`가 실패했는데 의도한 변경이면 `gestalt structure snapshot update`로 갱신하고 바뀐 스냅샷을 같이 커밋한다.
 
-`update`는 스냅샷 디렉토리의 `.json` 파일 중 내장 레지스트리에 없는 ID를 전부 지운다. `--extractor`로 일부만 골라도 마찬가지다. 고르지 않은 추출기의 스냅샷은 그대로 두지만 레지스트리에 아예 없는 이름은 지운다. 스냅샷 디렉토리에 다른 JSON 파일을 두지 않는다.
+`update`는 스냅샷 디렉토리의 `.json` 파일 중 레지스트리(내장과 등록 파일의 사용자 추출기)에 없는 ID를 전부 지운다. `--extractor`로 일부만 골라도 마찬가지다. 고르지 않은 추출기의 스냅샷은 그대로 두지만 레지스트리에 아예 없는 이름은 지운다. 스냅샷 디렉토리에 다른 JSON 파일을 두지 않는다. 특히 `--dir .gestalt-structure`로 등록 파일과 같은 디렉토리를 주면 `update`가 `config.json`을 지운다. 기본 위치 `.gestalt-structure/snapshots`를 그대로 쓴다.
 
 ---
 
 ## 추출기 추가하기
 
-1. **계약을 구현한다.** `packages/code-graph/src/structure/extractors/<id>.ts`에 `Extractor`를 만든다(`extractor.ts`).
+레포 하나에서만 쓸 추출기라면 코드를 고치지 말고 [사용자 추출기](#등록-파일과-사용자-추출기)로 등록한다. 아래는 Gestalt에 내장 추출기를 더하는 순서다.
 
-   | 칸             | 설명                                                                                                  |
-   | -------------- | ----------------------------------------------------------------------------------------------------- |
-   | `id`           | 소문자와 숫자, 하이픈. 스냅샷 파일 이름에 그대로 쓴다                                                 |
-   | `family`       | `dependency-manifest`, `public-api`, `db-schema`, `routes`, `di-graph`, `infra-ci`, `generic` 중 하나 |
-   | `riskTier`     | 파일만 읽으면 `read-only`, 외부 명령을 돌리면 `toolchain`                                             |
-   | `toolchain`    | `toolchain`일 때 필요한 명령 이름. 빠지면 등록할 때 오류다                                            |
-   | `description`  | 한 줄 설명                                                                                            |
-   | `sources`      | 읽는 파일 글롭. 비우면 등록할 때 오류다                                                               |
-   | `exclude`      | 뺄 글롭. 보통 `DEFAULT_EXCLUDE`를 펼쳐 쓴다                                                           |
-   | `version`      | 1 이상 정수. 출력 형식이나 규칙을 바꾸면 올린다. 캐시 키에 들어간다                                   |
-   | `extract(ctx)` | `{ items, relations }`를 돌려준다. 동기와 비동기 둘 다 된다                                           |
+1. **계약을 구현한다.** `packages/code-graph/src/structure/extractors/<id>.ts`에 `Extractor`를 만든다(`extractor.ts`). 묶음 안에서 비슷한 추출기를 여럿 찍어 내는 경우는 `families/<묶음>.ts`에 `defineFamily`로 둔다.
 
-   `ctx`에는 읽는 시점(`source`), 이미 거른 파일 목록(`files`), 옵션(`options`)이 들어온다. 파일은 `ctx.source.readFile(path)`로 읽는다. 작업 트리인지 커밋인지는 추출기가 몰라도 된다. ID는 `stableId()`와 `relationId()`로 만든다. 정렬은 실행기가 하므로 추출기는 순서를 신경 쓰지 않아도 된다. 다만 배열 속성의 순서와 Map 순회 순서는 실행마다 같아야 한다
+   | 칸                           | 설명                                                                                                  |
+   | ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+   | `id`                         | 소문자와 숫자, 하이픈. 스냅샷 파일 이름에 그대로 쓴다                                                 |
+   | `family`                     | `dependency-manifest`, `public-api`, `db-schema`, `routes`, `di-graph`, `infra-ci`, `generic` 중 하나 |
+   | `riskTier`                   | 파일만 읽으면 `read-only`, 외부 명령을 돌리면 `toolchain`                                             |
+   | `toolchain`                  | `toolchain`일 때 필요한 명령 이름. 빠지면 등록할 때 오류다                                            |
+   | `executesToolchain(options)` | 선택. 미리 뽑은 출력 옵션이 있으면 `false`를 돌려준다. 그때는 신뢰를 안 묻는다                        |
+   | `isConfigured(options)`      | 선택. 옵션을 줘야 도는 추출기면 그 옵션이 있는지 돌려준다. `false`면 `notApplicable`이다              |
+   | `description`                | 한 줄 설명                                                                                            |
+   | `sources`                    | 읽는 파일 글롭. 비우면 등록할 때 오류다                                                               |
+   | `exclude`                    | 뺄 글롭. 보통 `DEFAULT_EXCLUDE`를 펼쳐 쓴다                                                           |
+   | `version`                    | 1 이상 정수. 출력 형식이나 규칙을 바꾸면 올린다. 캐시 키에 들어간다                                   |
+   | `extract(ctx)`               | `{ items, relations }`를 돌려준다. 동기와 비동기 둘 다 된다                                           |
 
-2. **등록한다.** `extractors/index.ts`의 `builtinExtractors`에 넣는다. CLI와 MCP는 이 목록으로 만든 레지스트리(`createBuiltinRegistry()`)만 쓴다
-3. **fixture를 만든다.** `packages/code-graph/tests/fixtures/structure/<id>/repo/`에 예제 레포를 두고 `packages/code-graph/tests/unit/structure/extractors/<id>.test.ts`에서 `expectFixtureMatches(추출기)`를 부른다. 기대 JSON(`expected.json`)은 아래 명령으로 뽑는다. 뽑은 JSON을 눈으로 확인하고 커밋한다
+   `ctx`에는 읽는 시점(`source`), 이미 거른 파일 목록(`files`), 옵션(`options`)이 들어온다. 신뢰를 거친 `toolchain` 추출기에는 명령을 돌리는 `toolchain`도 들어온다. `ctx.toolchain.run(명령, 인자)`는 레포 루트나 커밋을 푼 임시 디렉토리에서 돈다. 파일은 `ctx.source.readFile(path)`로 읽는다. 작업 트리인지 커밋인지는 추출기가 몰라도 된다. ID는 `stableId()`와 `relationId()`로 만든다. 정렬은 실행기가 하므로 추출기는 순서를 신경 쓰지 않아도 된다. 다만 배열 속성의 순서와 Map 순회 순서는 실행마다 같아야 한다
+
+2. **등록한다.** `extractors/index.ts`의 `builtinExtractors`에 넣는다. CLI와 MCP는 이 목록으로 만든 레지스트리(`createBuiltinRegistry()`)에 등록 파일의 사용자 추출기를 더해 쓴다. `extractors/catalog.ts`의 `EXTRACTOR_CATALOG`에도 ID와 묶음, riskTier, 툴체인 이름을 적는다. `catalog.test.ts`가 둘을 맞대어 보고 어긋나면 실패한다
+3. **fixture를 만든다.** `packages/code-graph/tests/fixtures/structure/<묶음>/<id>/repo/`에 예제 레포를 둔다. 옵션을 줘야 도는 추출기는 같은 자리에 `options.json`을 둔다. 처음 들어온 다섯 종은 묶음 없이 `<id>/`에 있다. 테스트는 `tests/unit/structure/families/<묶음>.test.ts`나 `tests/unit/structure/extractors/<id>.test.ts`에서 `expectFixtureMatches(추출기)`를 부른다. 기대 JSON(`expected.json`)은 아래 명령으로 뽑는다. 뽑은 JSON을 눈으로 확인하고 커밋한다
 
    ```bash
    pnpm structure:fixtures:update
@@ -484,9 +913,13 @@ snapshot check 통과
 
 ## 한계
 
-- **설정 파일이 없다.** 추출기별 sources와 exclude 덮어쓰기(`overrides`), `mcp-tools`의 `registrars`와 `actionField` 같은 옵션은 `extractAt`, `compareAt`, `runExtractors`를 직접 부를 때 함수 인자로만 넣는다. CLI와 MCP에서는 못 바꾼다. `gestalt.json` 스키마가 최상위에 `additionalProperties: false`를 걸어 둬서 `structure` 칸을 그냥 넣으면 스키마 검사에 걸린다. 설정 칸은 스키마와 함께 따로 넣어야 한다
-- **`ts-public-api`는 `package.json`이 있는 워크스페이스 패키지만 본다.** `pnpm-workspace.yaml`이나 `workspaces`에 안 잡힌 디렉토리, tsconfig `paths`로만 묶인 라이브러리는 안 나온다. 진입점을 못 찾은 패키지도 건너뛴다
+- **`ts-public-api`는 정적으로 찾을 수 있는 패키지만 본다.** 워크스페이스 패키지와 tsconfig `paths`, `project.json`으로 잡히지 않는 디렉토리는 안 나온다. 진입점을 못 찾은 패키지도 건너뛴다
 - **`mcp-tools`는 정적으로 풀리는 이름만 읽는다.** 도구 이름이 문자열 리터럴이나 그걸 가리키는 const가 아니면 건너뛴다. zod가 아닌 스키마는 칸을 못 읽는다
-- **toolchain 추출기는 아직 돌릴 수 없다.** 신뢰 장치가 없어서 늘 `untrusted`로 건너뛴다. 리포트의 `warnings`와 `toolchain-missing`도 그 장치가 채울 자리다
+- **TypeScript ORM 스키마는 못 읽는다.** TypeORM, Sequelize, Mongoose 모델을 읽는 추출기가 없다. TypeScript 쪽 DB 스키마는 `prisma-schema`만 있다
+- **GraphQL 리졸버는 라우트로 안 잡힌다.** 라우트 묶음은 HTTP 라우트와 화면 라우트만 본다
+- **Next.js 파일 기반 라우트를 안 읽는다.** `frontend-routes`는 코드에 적은 라우트만 본다. `app/`이나 `pages/` 아래 파일 위치로 정해지는 경로는 안 나온다
+- **사용자 추출기 스크립트 내용은 신뢰 지문과 캐시 키 밖이다.** 승인한 뒤 스크립트를 고쳐도 다시 묻지 않는다. `version`을 안 올리면 커밋 시점 결과가 캐시에서 나온다. 스크립트 변경은 리뷰로 막는다
+- **신뢰를 거두는 명령이 없다.** `~/.gestalt/structure-trust.json`에서 칸을 지운다
+- **`snapshot update --dir .gestalt-structure`는 등록 파일을 지운다.** `update`가 디렉토리의 JSON 중 추출기 ID가 아닌 파일을 지워서다. 기본 위치 `.gestalt-structure/snapshots`는 안전하다
 - **스냅샷은 작업 트리에서만 쓴다.** 특정 커밋의 구조를 스냅샷과 비교하려면 그 커밋을 체크아웃한다
 - **`diff`는 merge-base를 안 잡는다.** [예시](#예시)의 마지막 문단을 본다

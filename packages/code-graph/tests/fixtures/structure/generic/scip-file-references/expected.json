@@ -1,0 +1,75 @@
+{
+  "extractor": "scip-file-references",
+  "items": [
+    {
+      "attributes": {
+        "path": "src/api.ts"
+      },
+      "id": "file:src/api.ts",
+      "kind": "file",
+      "name": "src/api.ts",
+      "path": "src/api.ts"
+    },
+    {
+      "attributes": {
+        "path": "src/main.ts"
+      },
+      "id": "file:src/main.ts",
+      "kind": "file",
+      "name": "src/main.ts",
+      "path": "src/main.ts"
+    },
+    {
+      "attributes": {
+        "path": "src/util.ts"
+      },
+      "id": "file:src/util.ts",
+      "kind": "file",
+      "name": "src/util.ts",
+      "path": "src/util.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "references": 4,
+        "symbolCount": 2,
+        "symbols": [
+          "scip-typescript npm fixture src/`util.ts`/format().",
+          "scip-typescript npm fixture src/`util.ts`/pad()."
+        ]
+      },
+      "from": "file:src/api.ts",
+      "id": "references(file:src/api.ts -> file:src/util.ts)",
+      "kind": "references",
+      "to": "file:src/util.ts"
+    },
+    {
+      "attributes": {
+        "references": 2,
+        "symbolCount": 1,
+        "symbols": [
+          "scip-typescript npm fixture src/`api.ts`/handler()."
+        ]
+      },
+      "from": "file:src/main.ts",
+      "id": "references(file:src/main.ts -> file:src/api.ts)",
+      "kind": "references",
+      "to": "file:src/api.ts"
+    },
+    {
+      "attributes": {
+        "references": 2,
+        "symbolCount": 1,
+        "symbols": [
+          "scip-typescript npm fixture src/`util.ts`/format()."
+        ]
+      },
+      "from": "file:src/main.ts",
+      "id": "references(file:src/main.ts -> file:src/util.ts)",
+      "kind": "references",
+      "to": "file:src/util.ts"
+    }
+  ],
+  "schemaVersion": 1
+}

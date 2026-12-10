@@ -3,11 +3,12 @@ import type { Extractor, ExtractorContext } from '../extractor.js';
 import { compareCodeUnits } from '../serialize.js';
 import { relationId, stableId } from '../stable-id.js';
 import type { ExtractedStructure, StructureItem, StructureRelation } from '../types.js';
-import { DEFAULT_EXCLUDE, joinRel } from './shared.js';
+import { DEFAULT_EXCLUDE, dirnameOf, isRecord, joinRel, readJson } from './shared.js';
 import {
   findImportOf,
   normalizeTsText,
   packageEntryTargets,
+  ROOT_TSCONFIGS,
   TsWorkspace,
   unwrapExpression,
 } from './ts-support.js';
@@ -333,12 +334,17 @@ function bindingNames(name: ts.BindingName): string[] {
 
 const FALLBACK_ENTRIES = ['src/index.ts', 'src/index.tsx', 'index.ts', 'index.tsx'];
 
-function extract(ctx: ExtractorContext): ExtractedStructure {
-  const ws = new TsWorkspace(ctx.source);
-  const collector = new ExportCollector(ws);
-  const items: StructureItem[] = [];
-  const relations: StructureRelation[] = [];
+interface EntryCandidate {
+  name: string;
+  target: string;
+  resolved: string | undefined;
+  manifestPath: string;
+  /** package.json 밖에서 찾은 진입점이면 어디서 찾았는지 */
+  via?: 'tsconfig-paths' | 'project.json';
+}
 
+function packageEntries(ws: TsWorkspace): EntryCandidate[] {
+  const out: EntryCandidate[] = [];
   for (const pkg of ws.packages) {
     let entries = packageEntryTargets(pkg.manifest);
     if (Object.keys(entries).length === 0) {
@@ -351,34 +357,100 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
     }
     for (const subpath of Object.keys(entries).sort(compareCodeUnits)) {
       const target = entries[subpath]!;
-      const entryName = subpath === '.' ? pkg.name : `${pkg.name}/${subpath.replace(/^\.\//, '')}`;
-      const resolved = ws.resolveEntryTarget(pkg.dir, target);
-      const entryId = stableId('ts-entry', entryName);
-      items.push({
-        id: entryId,
-        kind: 'ts-entry',
-        name: entryName,
-        path: resolved ?? pkg.manifestPath,
-        attributes: { target, resolved: resolved !== undefined },
+      out.push({
+        name: subpath === '.' ? pkg.name : `${pkg.name}/${subpath.replace(/^\.\//, '')}`,
+        target,
+        resolved: ws.resolveEntryTarget(pkg.dir, target),
+        manifestPath: pkg.manifestPath,
       });
-      if (!resolved) continue;
-      for (const [name, info] of collector.exportsOf(resolved)) {
-        const id = stableId('ts-export', entryName, name);
-        items.push({
-          id,
-          kind: 'ts-export',
-          name: `${entryName}#${name}`,
-          ...(info.path !== undefined ? { path: info.path } : {}),
-          attributes: { kind: info.kind, signature: info.signature },
-        });
-        relations.push({
-          id: relationId('exports', entryId, id),
-          kind: 'exports',
-          from: entryId,
-          to: id,
-          attributes: {},
-        });
-      }
+    }
+  }
+  return out;
+}
+
+/**
+ * package.json이 없는 라이브러리. tsconfig paths의 `*` 없는 별칭을 진입점으로 본다.
+ * 별칭이 안 가리키는 project.json 라이브러리는 sourceRoot의 index를 진입점으로 본다
+ */
+function workspaceLibraryEntries(
+  ws: TsWorkspace,
+  ctx: ExtractorContext,
+  taken: Set<string>,
+): EntryCandidate[] {
+  const out: EntryCandidate[] = [];
+  const claimedDirs: string[] = [];
+  const configPath = ws.paths.configPath;
+  if (configPath) {
+    for (const alias of [...ws.paths.aliases.keys()].sort(compareCodeUnits)) {
+      if (alias.includes('*') || taken.has(alias)) continue;
+      const resolved = ws.resolvePathAlias(alias);
+      const target = ws.paths.aliases.get(alias)?.[0] ?? '';
+      out.push({ name: alias, target, resolved, manifestPath: configPath, via: 'tsconfig-paths' });
+      if (resolved) claimedDirs.push(dirnameOf(resolved));
+    }
+  }
+  const projectFiles = ctx.files.filter((f) => f === 'project.json' || f.endsWith('/project.json'));
+  for (const file of projectFiles.sort(compareCodeUnits)) {
+    const project = readJson(ctx.source, file);
+    if (!isRecord(project) || project['projectType'] !== 'library') continue;
+    const dir = dirnameOf(file);
+    const sourceRoot =
+      typeof project['sourceRoot'] === 'string' ? project['sourceRoot'] : joinRel(dir, 'src')!;
+    if (claimedDirs.some((d) => d === sourceRoot || d.startsWith(`${sourceRoot}/`) || d === dir))
+      continue;
+    const name = typeof project['name'] === 'string' ? project['name'] : dir;
+    if (taken.has(name)) continue;
+    const target = `${sourceRoot}/index.ts`;
+    out.push({
+      name,
+      target,
+      resolved: ws.resolveEntryTarget('.', target),
+      manifestPath: file,
+      via: 'project.json',
+    });
+  }
+  return out;
+}
+
+function extract(ctx: ExtractorContext): ExtractedStructure {
+  const ws = new TsWorkspace(ctx.source);
+  const collector = new ExportCollector(ws);
+  const items: StructureItem[] = [];
+  const relations: StructureRelation[] = [];
+
+  const entries = packageEntries(ws);
+  entries.push(...workspaceLibraryEntries(ws, ctx, new Set(entries.map((e) => e.name))));
+  for (const entry of entries) {
+    const { name: entryName, target, resolved } = entry;
+    const entryId = stableId('ts-entry', entryName);
+    items.push({
+      id: entryId,
+      kind: 'ts-entry',
+      name: entryName,
+      path: resolved ?? entry.manifestPath,
+      attributes: {
+        target,
+        resolved: resolved !== undefined,
+        ...(entry.via ? { via: entry.via } : {}),
+      },
+    });
+    if (!resolved) continue;
+    for (const [name, info] of collector.exportsOf(resolved)) {
+      const id = stableId('ts-export', entryName, name);
+      items.push({
+        id,
+        kind: 'ts-export',
+        name: `${entryName}#${name}`,
+        ...(info.path !== undefined ? { path: info.path } : {}),
+        attributes: { kind: info.kind, signature: info.signature },
+      });
+      relations.push({
+        id: relationId('exports', entryId, id),
+        kind: 'exports',
+        from: entryId,
+        to: id,
+        attributes: {},
+      });
     }
   }
   return { items, relations };
@@ -386,7 +458,8 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
 
 /**
  * 패키지 진입점에서 밖으로 내보내는 심볼. package.json exports(없으면 types, module, main)로
- * 진입점을 찾고 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
+ * 진입점을 찾는다. package.json 없이 tsconfig paths나 project.json으로만 묶인 라이브러리도
+ * 진입점으로 본다. 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
  * 시그니처는 본문과 초깃값, 주석을 빼고 담아서 구현만 바뀐 건 수정으로 안 나온다
  */
 export const tsPublicApiExtractor: Extractor = {
@@ -394,8 +467,14 @@ export const tsPublicApiExtractor: Extractor = {
   family: 'public-api',
   riskTier: 'read-only',
   description: '패키지 진입점에서 내보내는 TS 심볼과 시그니처',
-  sources: ['package.json', '**/package.json', '**/*.{ts,tsx,mts,cts}'],
+  sources: [
+    'package.json',
+    '**/package.json',
+    '**/*.{ts,tsx,mts,cts}',
+    ...ROOT_TSCONFIGS,
+    '**/project.json',
+  ],
   exclude: DEFAULT_EXCLUDE,
-  version: 1,
+  version: 2,
   extract,
 };

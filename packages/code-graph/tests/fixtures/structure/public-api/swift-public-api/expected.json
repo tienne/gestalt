@@ -1,0 +1,119 @@
+{
+  "extractor": "swift-public-api",
+  "items": [
+    {
+      "attributes": {
+        "language": "swift"
+      },
+      "id": "api-entry:AcmeKit",
+      "kind": "api-entry",
+      "name": "AcmeKit",
+      "path": "symbol-graphs/AcmeKit.symbols.json"
+    },
+    {
+      "attributes": {
+        "kind": "class",
+        "signature": "final class Client"
+      },
+      "id": "api-symbol:AcmeKit#Client",
+      "kind": "api-symbol",
+      "name": "AcmeKit#Client",
+      "path": "Sources/AcmeKit/Client.swift"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "func fetch(_ id: Int) async throws -> Item"
+      },
+      "id": "api-symbol:AcmeKit#Client.fetch(_:) (func fetch(_ id: Int) async throws -> Item)",
+      "kind": "api-symbol",
+      "name": "AcmeKit#Client.fetch(_:) (func fetch(_ id: Int) async throws -> Item)",
+      "path": "Sources/AcmeKit/Client.swift"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "signature": "func fetch(_ slug: String) async throws -> Item"
+      },
+      "id": "api-symbol:AcmeKit#Client.fetch(_:) (func fetch(_ slug: String) async throws -> Item)",
+      "kind": "api-symbol",
+      "name": "AcmeKit#Client.fetch(_:) (func fetch(_ slug: String) async throws -> Item)",
+      "path": "Sources/AcmeKit/Client.swift"
+    },
+    {
+      "attributes": {
+        "kind": "init",
+        "signature": "init(baseURL: URL)"
+      },
+      "id": "api-symbol:AcmeKit#Client.init(baseURL:)",
+      "kind": "api-symbol",
+      "name": "AcmeKit#Client.init(baseURL:)",
+      "path": "Sources/AcmeKit/Client.swift"
+    },
+    {
+      "attributes": {
+        "kind": "struct",
+        "signature": "struct Item"
+      },
+      "id": "api-symbol:AcmeKit#Item",
+      "kind": "api-symbol",
+      "name": "AcmeKit#Item",
+      "path": "Sources/AcmeKit/Client.swift"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "signature": "let id: Int"
+      },
+      "id": "api-symbol:AcmeKit#Item.id",
+      "kind": "api-symbol",
+      "name": "AcmeKit#Item.id",
+      "path": "Sources/AcmeKit/Client.swift"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "api-symbol:AcmeKit#Client",
+      "id": "declares(api-symbol:AcmeKit#Client -> api-symbol:AcmeKit#Client.fetch(_:) (func fetch(_ id: Int) async throws -> Item))",
+      "kind": "declares",
+      "to": "api-symbol:AcmeKit#Client.fetch(_:) (func fetch(_ id: Int) async throws -> Item)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:AcmeKit#Client",
+      "id": "declares(api-symbol:AcmeKit#Client -> api-symbol:AcmeKit#Client.fetch(_:) (func fetch(_ slug: String) async throws -> Item))",
+      "kind": "declares",
+      "to": "api-symbol:AcmeKit#Client.fetch(_:) (func fetch(_ slug: String) async throws -> Item)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:AcmeKit#Client",
+      "id": "declares(api-symbol:AcmeKit#Client -> api-symbol:AcmeKit#Client.init(baseURL:))",
+      "kind": "declares",
+      "to": "api-symbol:AcmeKit#Client.init(baseURL:)"
+    },
+    {
+      "attributes": {},
+      "from": "api-symbol:AcmeKit#Item",
+      "id": "declares(api-symbol:AcmeKit#Item -> api-symbol:AcmeKit#Item.id)",
+      "kind": "declares",
+      "to": "api-symbol:AcmeKit#Item.id"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:AcmeKit",
+      "id": "exports(api-entry:AcmeKit -> api-symbol:AcmeKit#Client)",
+      "kind": "exports",
+      "to": "api-symbol:AcmeKit#Client"
+    },
+    {
+      "attributes": {},
+      "from": "api-entry:AcmeKit",
+      "id": "exports(api-entry:AcmeKit -> api-symbol:AcmeKit#Item)",
+      "kind": "exports",
+      "to": "api-symbol:AcmeKit#Item"
+    }
+  ],
+  "schemaVersion": 1
+}

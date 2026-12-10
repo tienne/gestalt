@@ -1,0 +1,73 @@
+{
+  "extractor": "nuget-dependencies",
+  "items": [
+    {
+      "attributes": {
+        "version": "3.1.1"
+      },
+      "id": "dep-package:Serilog",
+      "kind": "dep-package",
+      "name": "Serilog"
+    },
+    {
+      "attributes": {
+        "version": "7.0.2"
+      },
+      "id": "dep-package:System.Diagnostics.DiagnosticSource",
+      "kind": "dep-package",
+      "name": "System.Diagnostics.DiagnosticSource"
+    },
+    {
+      "attributes": {},
+      "id": "dep-project:Api",
+      "kind": "dep-project",
+      "name": "Api",
+      "path": "src/Api/obj/project.assets.json"
+    },
+    {
+      "attributes": {},
+      "id": "dep-project:Domain",
+      "kind": "dep-project",
+      "name": "Domain",
+      "path": "src/Domain/Domain.csproj"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {
+        "range": "7.0.2",
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-package:Serilog",
+      "id": "depends-on(dep-package:Serilog -> dep-package:System.Diagnostics.DiagnosticSource)",
+      "kind": "depends-on",
+      "to": "dep-package:System.Diagnostics.DiagnosticSource"
+    },
+    {
+      "attributes": {
+        "range": "[3.1.1, )",
+        "scopes": [
+          "net8.0"
+        ]
+      },
+      "from": "dep-project:Api",
+      "id": "depends-on(dep-project:Api -> dep-package:Serilog)",
+      "kind": "depends-on",
+      "to": "dep-package:Serilog"
+    },
+    {
+      "attributes": {
+        "scopes": [
+          "normal"
+        ]
+      },
+      "from": "dep-project:Api",
+      "id": "depends-on(dep-project:Api -> dep-project:Domain)",
+      "kind": "depends-on",
+      "to": "dep-project:Domain"
+    }
+  ],
+  "schemaVersion": 1
+}
