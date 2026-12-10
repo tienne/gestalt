@@ -7,6 +7,7 @@ import { diffStructure } from '#code-graph/structure/diff.js';
 import {
   ALL_SCOPE_RENDERER_ID,
   API_RENDERER_ID,
+  CHIPS_RENDERER_ID,
   DEFAULT_RENDERER_ID,
   ER_RENDERER_ID,
   GRAPH_RENDERER_ID,
@@ -466,7 +467,10 @@ describe('추출기에 맞춘 렌더러', () => {
   }
 
   it('추출기마다 정해 둔 렌더러를 범위와 상관없이 고른다', () => {
-    const cases: [string, string][] = [['infra-ci/tetragon-policies', POLICY_RENDERER_ID]];
+    const cases: [string, string][] = [
+      ['infra-ci/tetragon-policies', POLICY_RENDERER_ID],
+      ['infra-ci/github-agentic-workflows', CHIPS_RENDERER_ID],
+    ];
     for (const [path, id] of cases) {
       expect(defaultRendererId(projectionFromDocument(fixture(path), 'fx', 'all'))).toBe(id);
     }
@@ -490,5 +494,14 @@ describe('추출기에 맞춘 렌더러', () => {
     expect(texts(scene)).toContain('+ Sigkill');
     expect(scene.shapes.some((s) => s.type === 'text' && s.strike && s.text === 'Post')).toBe(true);
     expect(sceneItemIds(scene)).toContain(hook);
+  });
+
+  it('칩 카드는 목록 속성을 소제목 아래 칩으로, 바뀐 한 값 속성은 앞뒤로 적는다', async () => {
+    const after = fixture('infra-ci/github-agentic-workflows');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), CHIPS_RENDERER_ID);
+    expect(texts(all)).toEqual(expect.arrayContaining(['Triggers', 'Imports', 'issue-triage']));
+    const before = changedFrom(after, 'workflow:issue-triage', { engine: 'copilot' });
+    const scene = await draw(reviewOf(before, after, 'infra-ci'), CHIPS_RENDERER_ID);
+    expect(texts(scene)).toContain('engine copilot → claude');
   });
 });

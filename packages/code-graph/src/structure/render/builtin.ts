@@ -8,6 +8,7 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
 import { STRUCTURE_API_CODE } from './builtin-api.js';
 import { STRUCTURE_ER_CODE } from './builtin-er.js';
 import { STRUCTURE_POLICY_CODE } from './builtin-policy.js';
+import { STRUCTURE_CHIPS_CODE } from './builtin-chips.js';
 import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
 import type { ProjectionModel } from './projection.js';
 import type { ExtractorFamily } from '../extractor.js';
@@ -284,6 +285,12 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
     code: STRUCTURE_POLICY_CODE,
   },
   {
+    id: 'structure-chips',
+    description:
+      '항목마다 카드 하나를 세 열로 쌓는다. 목록 속성과 나가는 관계는 소제목 아래 칩으로, 한 값짜리 속성은 설정 칩으로 적는다',
+    code: STRUCTURE_CHIPS_CODE,
+  },
+  {
     id: 'structure-columns',
     description:
       '항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 추가, 삭제, 변경을 색과 기호로 표시한다',
@@ -303,6 +310,8 @@ export const API_RENDERER_ID = 'structure-api';
 export const ER_RENDERER_ID = 'structure-er';
 /** 런타임 보안 정책 추출기의 기본 렌더러 */
 export const POLICY_RENDERER_ID = 'structure-policy';
+/** 설정 파일 하나가 항목 하나인 추출기의 기본 렌더러 */
+export const CHIPS_RENDERER_ID = 'structure-chips';
 const SIGNATURE_FIELD = 'attributes.signature';
 
 /**
@@ -317,6 +326,7 @@ const FAMILY_RENDERER: Partial<Record<ExtractorFamily, string>> = {
 /** 묶음보다 좁게 추출기 하나에 맞춘 그림 */
 const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {
   'tetragon-policies': POLICY_RENDERER_ID,
+  'github-agentic-workflows': CHIPS_RENDERER_ID,
 };
 
 /** 내장 추출기의 기본 렌더러. 사용자 추출기나 묶음에 정해 둔 그림이 없으면 undefined */
