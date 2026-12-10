@@ -37,6 +37,8 @@ export interface ChangeView {
 export interface RiskMatch {
   rule: string;
   level: RiskLevel;
+  /** 규칙에 적은 이유. 없으면 빠진다 */
+  reason?: string;
   type: ChangeView['type'];
   target: ChangeView['target'];
   id: string;
@@ -59,6 +61,7 @@ export interface CompiledRenameRule extends CompiledRule {
 
 export interface CompiledRiskRule extends CompiledRule {
   level: RiskLevel;
+  reason?: string;
 }
 
 /** 컴파일한 비교 규칙. diffStructure에 넘긴다 */
@@ -83,21 +86,31 @@ export const DEFAULT_RISK_RULES: readonly RiskRuleSpec[] = [
     name: 'public-api-removed',
     level: 'high',
     when: 'change.family == "public-api" && change.target == "item" && change.type == "removed"',
+    reason: '공개 API를 지우면 이걸 쓰던 코드가 바로 깨져요',
+  },
+  {
+    name: 'public-api-signature-changed',
+    level: 'medium',
+    when: 'change.family == "public-api" && change.target == "item" && change.type in ["modified", "renamed"] && "attributes.signature" in change.changedFields',
+    reason: '시그니처가 바뀌어 부르는 쪽을 같이 고쳐야 할 수 있어요',
   },
   {
     name: 'db-column-removed',
     level: 'high',
     when: 'change.family == "db-schema" && change.type == "removed" && change.kind == "db-column"',
+    reason: '컬럼을 지우면 그 컬럼을 읽고 쓰던 쿼리가 실패해요',
   },
   {
     name: 'route-removed',
     level: 'high',
     when: 'change.family == "routes" && change.type == "removed" && change.kind in ["route", "page", "mount", "forward"]',
+    reason: '경로를 지우면 그 주소로 들어오던 링크와 호출이 깨져요',
   },
   {
     name: 'dependency-reversed',
     level: 'medium',
     when: 'change.family in ["dependency-manifest", "di-graph"] && change.reversed',
+    reason: '의존 방향이 뒤집혀 층이 꼬였을 수 있어요',
   },
 ];
 
@@ -163,7 +176,11 @@ export function compileComparisonRules(
       ...compileRule(renameEnv, source, r),
       kind: r.kind,
     })),
-    risks: riskSpecs.map((r) => ({ ...compileRule(riskEnv, riskSource, r), level: r.level })),
+    risks: riskSpecs.map((r) => ({
+      ...compileRule(riskEnv, riskSource, r),
+      level: r.level,
+      ...(r.reason ? { reason: r.reason } : {}),
+    })),
     families,
   };
 }
@@ -365,6 +382,7 @@ export function evaluateRisks(
       risks.push({
         rule: rule.name,
         level: rule.level,
+        ...(rule.reason ? { reason: rule.reason } : {}),
         type: change.type,
         target: change.target,
         id: change.id,

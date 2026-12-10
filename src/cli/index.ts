@@ -450,11 +450,15 @@ export function createCli(): Command {
     structure
       .command('render <extractor>')
       .description(
-        '추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. --base를 주면 바뀐 항목을 표시한다. --open이면 Blick 화면에 연다',
+        '추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. --base를 주면 바뀐 항목과 영향 받는 항목만 묶어 그린다. --open이면 Blick 화면에 연다',
       )
       .option('--base <ref>', '비교할 기준 ref')
       .option('--head <ref>', '그릴 시점 ref (기본은 작업 트리)')
-      .option('--renderer <id>', '렌더러 ID (기본 structure-columns)')
+      .option('--all', '--base를 줘도 안 바뀐 항목까지 전부 그린다')
+      .option(
+        '--renderer <id>',
+        '렌더러 ID (기본은 공개 API와 라우트 추출기면 structure-api, DB 스키마 추출기면 structure-er, tetragon-policies면 structure-policy, github-agentic-workflows면 structure-chips, code-statistics면 structure-bars, command-output이면 structure-text-diff, repository-map이면 structure-packing, 그 밖은 --base에서 시그니처가 바뀌면 structure-api, 의존이나 참조 관계가 있으면 structure-graph, 없으면 --base는 structure-groups, 한 시점이나 --all은 structure-columns)',
+      )
       .option('--title <text>', '그림 제목')
       .option('--out <path>', 'PNG 경로 (기본 .gestalt/structure/renders 아래)')
       .option('--open', 'Blick 화면에 열고 Ctrl+C까지 띄워 둔다')
@@ -500,17 +504,19 @@ export function createCli(): Command {
       .command('open <name>')
       .description('북마크의 비교 지점을 그려 Blick 화면에 열고 Ctrl+C까지 띄워 둔다')
       .option('--renderer <id>', '북마크의 렌더러 대신 쓸 렌더러 ID')
+      .option('--all', '안 바뀐 항목까지 전부 그린다')
       .option(
         '--trust',
         '툴체인을 돌리는 추출기와 사용자 렌더러를 이번 실행에서 믿는다 (기억하지 않는다)',
       ),
-  ).action((name: string, o: StructureCliOptions & { renderer?: string }) =>
+  ).action((name: string, o: StructureCliOptions & { renderer?: string; all?: boolean }) =>
     openInBlick((url) =>
       structureOpenCommand(
         {
           repoRoot: o.repoRoot ?? process.cwd(),
           bookmark: name,
           ...(o.renderer ? { renderer: o.renderer } : {}),
+          ...(o.all ? { all: true } : {}),
         },
         o,
         { viewerUrl: () => Promise.resolve(url) },

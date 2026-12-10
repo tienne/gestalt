@@ -24,6 +24,8 @@ export interface RiskRuleSpec {
   level: RiskLevel;
   extractor?: string;
   when: string;
+  /** 왜 위험한지 한 줄. 구조 그림과 diff 출력에 규칙 이름 대신 보인다 */
+  reason?: string;
 }
 
 /** from에 맞는 항목이 to에 맞는 항목에 관계로 닿으면 안 된다 */
@@ -169,7 +171,7 @@ export function parseRulesFile(text: string, source = DEFAULT_RULES_PATH): Struc
 
   const risks = sectionEntries(doc, 'risks', source).map((entry, i): RiskRuleSpec => {
     const ctx = { source, rule: ruleLabel(entry, 'risks', i) };
-    assertKnownKeys(entry, ['name', 'level', 'extractor', 'when'], ctx);
+    assertKnownKeys(entry, ['name', 'level', 'extractor', 'when', 'reason'], ctx);
     const level = readString(entry, 'level', ctx, true)!;
     if (!(RISK_LEVELS as readonly string[]).includes(level)) {
       throw new StructureRuleError(
@@ -183,6 +185,7 @@ export function parseRulesFile(text: string, source = DEFAULT_RULES_PATH): Struc
       level: level as RiskLevel,
       extractor: readString(entry, 'extractor', ctx, false),
       when: readString(entry, 'when', ctx, true)!,
+      reason: readString(entry, 'reason', ctx, false),
     };
   });
 

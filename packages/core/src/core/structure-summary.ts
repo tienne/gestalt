@@ -170,6 +170,38 @@ export function structureSummaryNotes(summary: StructureChangeSummary): string[]
   return notes;
 }
 
+export interface StructureProjectionLink {
+  extractor: string;
+  /** PNG로 그리는 CLI 줄 */
+  render: string;
+  /** Blick 화면에 여는 MCP 호출 줄 */
+  open: string;
+}
+
+/**
+ * 바뀐 추출기마다 그림을 그리는 명령 줄과 Blick에 여는 호출 줄. 리뷰어가 요약을 읽다 바로 그림으로
+ * 넘어가게 맨 위에 붙인다. head가 작업 트리면 두 줄 모두 head를 빼서 작업 트리를 그리게 둔다
+ */
+export function structureProjectionLinks(
+  summary: StructureChangeSummary,
+): StructureProjectionLink[] {
+  if (summary.status === 'unchanged') return [];
+  const changed = new Set(
+    [...summary.publicApi, ...summary.dependency, ...summary.other, ...summary.violations].map(
+      (e) => e.extractor,
+    ),
+  );
+  const base = shortStructureRef(summary.base);
+  const head = summary.head === 'worktree' ? undefined : shortStructureRef(summary.head);
+  return summary.extractors
+    .filter((id) => changed.has(id))
+    .map((extractor) => ({
+      extractor,
+      render: `gestalt structure render ${extractor} --base ${base}${head ? ` --head ${head}` : ''}`,
+      open: `ges_blick ${JSON.stringify({ action: 'open_projection', extractor, base, ...(head ? { head } : {}) })}`,
+    }));
+}
+
 /**
  * 리포트 맨 위에 붙이는 마크다운 절. 공개 API 깨짐, 의존 방향 변화, 규칙 위반, 나머지 순이다.
  * 절 안에서는 위험 규칙에 걸린 변경이 위에 온다(요약을 만들 때 이미 그 순서다).
@@ -181,6 +213,12 @@ export function formatStructureSummaryMarkdown(
   const heading = opts.heading ?? '## 구조 변경 요약';
   const limit = opts.limit ?? STRUCTURE_SUMMARY_SECTION_LIMIT;
   const lines = [heading, '', structureSummaryTitleLine(summary), ''];
+  const links = structureProjectionLinks(summary);
+  if (links.length > 0) {
+    lines.push('그림으로 보기', '');
+    for (const l of links) lines.push(`- \`${l.render}\``, `  - \`${l.open}\``);
+    lines.push('');
+  }
   for (const sec of structureSummarySections(summary, limit)) {
     lines.push(`### ${sec.title}`, '', ...sec.lines.map((l) => `- ${l}`));
     if (sec.hidden > 0) lines.push(`- 외 ${sec.hidden}개`);
