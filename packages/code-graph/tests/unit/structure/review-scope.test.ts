@@ -8,6 +8,7 @@ import {
   ALL_SCOPE_RENDERER_ID,
   API_RENDERER_ID,
   DEFAULT_RENDERER_ID,
+  ER_RENDERER_ID,
   GRAPH_RENDERER_ID,
   GROUP_EXPAND_LIMIT,
   containmentOf,
@@ -397,5 +398,49 @@ describe('공개 API 렌더러와 위험 표시', () => {
       expect(all.some((t) => t.startsWith('위험 높음'))).toBe(true);
       expect(all.some((t) => t.startsWith('위험 중간'))).toBe(true);
     }
+  });
+});
+
+describe('ER 렌더러', () => {
+  const after = fixture('db-schema/prisma-schema');
+  const before: StructureDocument = {
+    ...after,
+    items: [
+      ...after.items.map((i) =>
+        i.id === 'db-enum:Role' ? { ...i, attributes: { values: ['USER', 'ADMIN', 'GUEST'] } } : i,
+      ),
+      item('db-column:posts#legacy', 'db-column', { type: 'String', nullable: true }),
+    ],
+    relations: [...after.relations, rel('has-column', 'db-table:posts', 'db-column:posts#legacy')],
+  };
+  const rules = compileComparisonRules(undefined, { 'prisma-schema': 'db-schema' });
+  const review = () =>
+    projectionFromDiff(diffStructure(before, after, rules), after, 'db', 'review');
+
+  it('DB 스키마 추출기는 범위와 상관없이 ER 그림을 고른다', () => {
+    expect(defaultRendererId(review())).toBe(ER_RENDERER_ID);
+    expect(defaultRendererId(projectionFromDocument(after, 'db', 'all'))).toBe(ER_RENDERER_ID);
+  });
+
+  it('칸에 PK, FK, UK를 달고 FK 칸에서 대상 테이블로 선을, enum 타입 칸에서 점선을 긋는다', async () => {
+    const scene = await draw(projectionFromDocument(after, 'db', 'all'), ER_RENDERER_ID);
+    const all = texts(scene);
+    expect(all).toEqual(expect.arrayContaining(['PK', 'FK', 'UK', 'author_id', 'users', 'Role']));
+    const paths = scene.shapes.filter((s) => s.type === 'path');
+    expect(
+      paths.some((p) => p.item === 'references(db-column:posts#author_id -> db-table:users)'),
+    ).toBe(true);
+    expect(paths.some((p) => p.dash === '3 3')).toBe(true);
+    expect(new Set(sceneGroupIds(scene))).toEqual(
+      new Set(['db-table:ActiveUser', 'db-table:Tagging', 'db-table:posts', 'db-table:users']),
+    );
+    expect(await draw(projectionFromDocument(after, 'db', 'all'), ER_RENDERER_ID)).toEqual(scene);
+  });
+
+  it('리뷰 그림은 지운 칸과 enum 값에 취소선을 긋고 안 그린 칸 수를 적는다', async () => {
+    const scene = await draw(review(), ER_RENDERER_ID);
+    const struck = scene.shapes.flatMap((s) => (s.type === 'text' && s.strike ? [s.text] : []));
+    expect(struck).toEqual(expect.arrayContaining(['legacy', 'GUEST']));
+    expect(texts(scene)).toContain('그대로 3개');
   });
 });

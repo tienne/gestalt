@@ -6,6 +6,7 @@
 
 import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
 import { STRUCTURE_API_CODE } from './builtin-api.js';
+import { STRUCTURE_ER_CODE } from './builtin-er.js';
 import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
 import type { ProjectionModel } from './projection.js';
 import type { ExtractorFamily } from '../extractor.js';
@@ -270,6 +271,12 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
     code: STRUCTURE_API_CODE,
   },
   {
+    id: 'structure-er',
+    description:
+      'DB 테이블을 카드로 그리고 칸마다 PK, FK, UK를 단다. 외래키는 FK 칸에서 대상 PK 칸으로, enum 타입 칸은 enum 카드로 점선을 긋는다',
+    code: STRUCTURE_ER_CODE,
+  },
+  {
     id: 'structure-columns',
     description:
       '항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 추가, 삭제, 변경을 색과 기호로 표시한다',
@@ -285,6 +292,8 @@ export const ALL_SCOPE_RENDERER_ID = 'structure-columns';
 export const GRAPH_RENDERER_ID = 'structure-graph';
 /** 시그니처가 바뀐 리뷰 그림의 기본 렌더러 */
 export const API_RENDERER_ID = 'structure-api';
+/** DB 스키마 추출기의 기본 렌더러 */
+export const ER_RENDERER_ID = 'structure-er';
 const SIGNATURE_FIELD = 'attributes.signature';
 
 /**
@@ -294,6 +303,7 @@ const SIGNATURE_FIELD = 'attributes.signature';
 const FAMILY_RENDERER: Partial<Record<ExtractorFamily, string>> = {
   'public-api': API_RENDERER_ID,
   routes: API_RENDERER_ID,
+  'db-schema': ER_RENDERER_ID,
 };
 /** 묶음보다 좁게 추출기 하나에 맞춘 그림 */
 const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {};
