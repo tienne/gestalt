@@ -165,6 +165,38 @@ function drawCard(shapes, t, c, x, y) {
 }
 
 // 점 격자 바탕. 줄마다 점선 하나로 그려 도형 수를 줄인다
+// 가로세로 점을 잇는 직각선. 꺾이는 곳은 반지름 r로 둥글린다
+function orthoPath(points, r) {
+  var p = [];
+  points.forEach(function (q) {
+    var last = p[p.length - 1];
+    if (!last || last[0] !== q[0] || last[1] !== q[1]) p.push(q);
+  });
+  var s = [p[0]];
+  for (var i = 1; i < p.length - 1; i++) {
+    var a = s[s.length - 1], b = p[i], c = p[i + 1];
+    if ((a[0] === b[0] && b[0] === c[0]) || (a[1] === b[1] && b[1] === c[1])) continue;
+    s.push(b);
+  }
+  if (p.length > 1) s.push(p[p.length - 1]);
+  function n(v) { return Math.round(v * 10) / 10; }
+  var d = 'M' + n(s[0][0]) + ' ' + n(s[0][1]);
+  for (var j = 1; j < s.length; j++) {
+    var cur = s[j];
+    if (j < s.length - 1) {
+      var prev = s[j - 1], next = s[j + 1];
+      var l1 = Math.abs(cur[0] - prev[0]) + Math.abs(cur[1] - prev[1]);
+      var l2 = Math.abs(next[0] - cur[0]) + Math.abs(next[1] - cur[1]);
+      var rr = Math.min(r, l1 / 2, l2 / 2);
+      var ax = cur[0] - Math.sign(cur[0] - prev[0]) * rr, ay = cur[1] - Math.sign(cur[1] - prev[1]) * rr;
+      var bx = cur[0] + Math.sign(next[0] - cur[0]) * rr, by = cur[1] + Math.sign(next[1] - cur[1]) * rr;
+      d += ' L' + n(ax) + ' ' + n(ay) + ' Q' + n(cur[0]) + ' ' + n(cur[1]) + ' ' + n(bx) + ' ' + n(by);
+    } else {
+      d += ' L' + n(cur[0]) + ' ' + n(cur[1]);
+    }
+  }
+  return d;
+}
 function dotGrid(t, width, height) {
   var out = [], STEP = 20;
   for (var y = STEP / 2; y < height; y += STEP) {
