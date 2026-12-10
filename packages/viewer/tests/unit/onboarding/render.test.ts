@@ -121,6 +121,37 @@ describe('renderOnboardingHtml', () => {
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it('시퀀스 첫 단계는 아직 안 온 메시지를 흐리게 미리 그려 아래를 비우지 않는다', () => {
+    const html = render((ir) => {
+      ir.questions.principle.visual = {
+        catalogId: 'sequence',
+        data: {
+          title: '한 라운드',
+          actors: [
+            { id: 'u', label: '사용자' },
+            { id: 's', label: '서버' },
+          ],
+          messages: [
+            { id: 'm1', from: 'u', to: 's', label: '요청' },
+            { id: 'm2', from: 's', to: 'u', label: '응답', reply: true },
+            { id: 'm3', from: 'u', to: 's', label: '다시 요청' },
+          ],
+          steps: [
+            { label: '요청', show: ['m1'] },
+            { label: '응답', show: ['m2'] },
+            { label: '다시', show: ['m3'] },
+          ],
+        },
+      };
+    });
+    const first = html.match(/<div data-w-state="0">([\s\S]*?)<\/svg>/)![1]!;
+    expect(first.match(/class="wg-msg[^"]*w-hide"/g)).toHaveLength(2);
+    const style = html.match(/<style[^>]*>([\s\S]*?)<\/style>/)![1]!;
+    expect(style).toMatch(
+      /\.ob-figure \.wg-msg\.w-hide, \.ob-figure \.wg-actor\.w-hide \{ visibility: visible; opacity: [.0-9]+; \}/,
+    );
+  });
 });
 
 describe('OnboardingStore', () => {
