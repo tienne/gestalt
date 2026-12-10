@@ -357,25 +357,38 @@ describe('공개 API 렌더러와 위험 표시', () => {
     expect(byId.get('ts-entry:lib')?.risks).toBeUndefined();
   });
 
-  it('리뷰 그림에 시그니처 전후가 있으면 API 그림을 고르고 전부 그리기는 범위대로 고른다', () => {
+  it('공개 API와 라우트 추출기는 범위와 상관없이 API 그림을 고르고 사용자 추출기는 모델로 고른다', () => {
     expect(defaultRendererId(model())).toBe(API_RENDERER_ID);
-    expect(defaultRendererId({ ...model(), scope: 'all' })).toBe(ALL_SCOPE_RENDERER_ID);
+    expect(defaultRendererId({ ...model(), scope: 'all' })).toBe(API_RENDERER_ID);
+    expect(defaultRendererId({ ...model(), extractor: 'rails-routes', scope: 'all' })).toBe(
+      API_RENDERER_ID,
+    );
+    expect(defaultRendererId({ ...model(), extractor: 'sample', scope: 'all' })).toBe(
+      ALL_SCOPE_RENDERER_ID,
+    );
+    expect(defaultRendererId({ ...model(), extractor: 'sample' })).toBe(API_RENDERER_ID);
   });
 
-  it('API 그림은 위험 목록을 맨 위에 두고 시그니처 전후를 줄로 적는다', async () => {
+  it('API 그림은 행마다 상태와 위험 칩을 달고 시그니처 전후를 알약으로 적는다', async () => {
     const scene = await draw(model(), API_RENDERER_ID);
     const all = texts(scene);
     const reason = model().items.find((i) => i.id === 'ts-export:lib#gone')!.risks![0]!.reason!;
-    expect(all).toContain('위험 변경 2개');
     expect(all).toContain('- add(a: number): number');
     expect(all).toContain('+ add(a: number, b?: number): number');
+    expect(all).toEqual(expect.arrayContaining(['위험 높음', '위험 중간', '- 삭제', '~ 수정']));
     expect(all.some((t) => t.includes(reason))).toBe(true);
-    expect(all.indexOf('위험 변경 2개')).toBeLessThan(all.indexOf('- add(a: number): number'));
+    // 왼쪽 칸(이름)을 오른쪽 칸(시그니처)보다 먼저 그린다
+    expect(all.indexOf('add')).toBeLessThan(all.indexOf('- add(a: number): number'));
     expect(new Set(sceneItemIds(scene))).toEqual(
       new Set(['ts-export:lib#add', 'ts-export:lib#gone']),
     );
     expect(sceneGroupIds(scene)).toEqual(['ts-entry:lib']);
     expect(await draw(model(), API_RENDERER_ID)).toEqual(scene);
+  });
+
+  it('전부 그리기에서 안 바뀐 행은 지금 시그니처를 평문으로 적는다', async () => {
+    const scene = await draw(projectionFromDocument(after, 'lib', 'all'), API_RENDERER_ID);
+    expect(texts(scene)).toContain('add(a: number, b?: number): number');
   });
 
   it('묶음 카드와 관계 그래프에도 위험 등급과 이유를 적는다', async () => {

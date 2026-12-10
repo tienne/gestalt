@@ -164,7 +164,6 @@ function drawCard(shapes, t, c, x, y) {
   if (c.risk) shapes.push({ type: 'text', x: x + c.w - CARD_PAD, y: by + CARD_SUB + 2, text: '위험 ' + RISK_NAME[c.risk], size: CARD_SUB, weight: 'bold', fill: riskColor(t, c.risk), anchor: 'end', item: ref });
 }
 
-// 점 격자 바탕. 줄마다 점선 하나로 그려 도형 수를 줄인다
 // 가로세로 점을 잇는 직각선. 꺾이는 곳은 반지름 r로 둥글린다
 function orthoPath(points, r) {
   var p = [];
@@ -197,6 +196,7 @@ function orthoPath(points, r) {
   }
   return d;
 }
+// 점 격자 바탕. 줄마다 점선 하나로 그려 도형 수를 줄인다
 function dotGrid(t, width, height) {
   var out = [], STEP = 20;
   for (var y = STEP / 2; y < height; y += STEP) {

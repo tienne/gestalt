@@ -8,6 +8,8 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
 import { STRUCTURE_API_CODE } from './builtin-api.js';
 import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
 import type { ProjectionModel } from './projection.js';
+import type { ExtractorFamily } from '../extractor.js';
+import { EXTRACTOR_CATALOG } from '../extractors/catalog.js';
 
 export interface BuiltinRenderer {
   id: string;
@@ -264,7 +266,7 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
   {
     id: 'structure-api',
     description:
-      '공개 API 심볼마다 시그니처 전후를 줄로 보여 준다. 위험 규칙에 걸린 변경은 맨 위에 이유와 함께 모은다',
+      '공개 API와 라우트를 두 칸 행으로 그린다. 왼쪽에 이름과 상태, 위험 칩을 두고 오른쪽에 시그니처 전후를 알약으로 놓는다',
     code: STRUCTURE_API_CODE,
   },
   {
@@ -286,15 +288,37 @@ export const API_RENDERER_ID = 'structure-api';
 const SIGNATURE_FIELD = 'attributes.signature';
 
 /**
- * 렌더러를 안 골랐을 때 모델을 보고 고른다. 포함 관계가 아닌 관계(의존, 호출, 참조)가 하나라도 있으면
+ * 추출기 묶음마다 맞는 그림. Projections가 추출기마다 기본 렌더러를 정해 두는 것과 같다.
+ * 여기 없는 묶음은 모델 모양을 보고 고른다
+ */
+const FAMILY_RENDERER: Partial<Record<ExtractorFamily, string>> = {
+  'public-api': API_RENDERER_ID,
+  routes: API_RENDERER_ID,
+};
+/** 묶음보다 좁게 추출기 하나에 맞춘 그림 */
+const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {};
+
+/** 내장 추출기의 기본 렌더러. 사용자 추출기나 묶음에 정해 둔 그림이 없으면 undefined */
+export function extractorRendererId(extractor: string): string | undefined {
+  const own = EXTRACTOR_RENDERER[extractor];
+  if (own) return own;
+  const family = EXTRACTOR_CATALOG.find((e) => e.id === extractor)?.family;
+  return family ? FAMILY_RENDERER[family] : undefined;
+}
+
+/**
+ * 렌더러를 안 골랐을 때 고른다. 내장 추출기면 추출기와 묶음에 정해 둔 그림이 먼저다.
+ * 그 밖에는 모델을 본다. 포함 관계가 아닌 관계(의존, 호출, 참조)가 하나라도 있으면
  * 화살표가 의미 있으니 그래프로 그린다. 없으면 리뷰 범위는 묶음 카드, 전부 그리기는 열 배치다.
  * 리뷰 범위에서 시그니처 전후가 실린 항목이 있으면 관계보다 시그니처 줄이 먼저 읽혀야 하니 API 그림을 고른다.
- * 포함 관계는 호스트가 parent로 적어 둔 쌍으로 가린다. 추출기 묶음(family) 대신 모델을 보는 건
- * 사용자 추출기도 같은 기준을 받게 하려는 것이다
+ * 포함 관계는 호스트가 parent로 적어 둔 쌍으로 가린다. 사용자 추출기는 묶음을 적어도 모양으로 고른다
  */
 export function defaultRendererId(
-  model: Pick<ProjectionModel, 'scope' | 'items' | 'relations'>,
+  model: Pick<ProjectionModel, 'scope' | 'items' | 'relations'> &
+    Partial<Pick<ProjectionModel, 'extractor'>>,
 ): string {
+  const own = model.extractor ? extractorRendererId(model.extractor) : undefined;
+  if (own) return own;
   if (
     model.scope === 'review' &&
     model.items.some((i) => i.fields?.some((f) => f.field === SIGNATURE_FIELD))
