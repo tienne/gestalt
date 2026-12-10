@@ -46,6 +46,11 @@ export interface StructureRulesFile {
   source: string;
   renames: RenameRuleSpec[];
   risks: RiskRuleSpec[];
+  /**
+   * 파일에 risks 절이 있었는지. 있으면 내장 기본 위험 규칙을 통째로 이 절로 바꾼다.
+   * 빈 목록(`risks: []`)도 절이 있는 것이라 기본 규칙이 꺼진다
+   */
+  risksDeclared: boolean;
   forbidden: ForbiddenRuleSpec[];
 }
 
@@ -62,7 +67,7 @@ export class StructureRuleError extends Error {
 }
 
 export function emptyRulesFile(source = DEFAULT_RULES_PATH): StructureRulesFile {
-  return { source, renames: [], risks: [], forbidden: [] };
+  return { source, renames: [], risks: [], risksDeclared: false, forbidden: [] };
 }
 
 type Raw = Record<string, unknown>;
@@ -206,7 +211,13 @@ export function parseRulesFile(text: string, source = DEFAULT_RULES_PATH): Struc
   assertUniqueNames(renames, 'renames', source);
   assertUniqueNames(risks, 'risks', source);
   assertUniqueNames(forbidden, 'forbidden', source);
-  return { source, renames, risks, forbidden };
+  return {
+    source,
+    renames,
+    risks,
+    risksDeclared: doc['risks'] !== undefined && doc['risks'] !== null,
+    forbidden,
+  };
 }
 
 /** 시점 하나에서 규칙 파일을 읽는다. 파일이 없으면 undefined다 */

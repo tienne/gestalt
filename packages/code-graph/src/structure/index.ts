@@ -21,10 +21,17 @@ import {
 } from './user-extractor.js';
 import {
   checkStructureRulesAt,
+  compareStructureWithRules,
   summarizeStructureChanges,
   type CheckRulesResult,
+  type RuledComparison,
 } from './summarize.js';
-import { shortStructureRef, type StructureChangeSummary } from '#core/core/structure-summary.js';
+import {
+  shortStructureRef,
+  structureSummarySections,
+  structureSummaryTitleLine,
+  type StructureChangeSummary,
+} from '#core/core/structure-summary.js';
 import { DEFAULT_RULES_PATH } from './rules-file.js';
 import { formatViolation } from './structure-rules.js';
 import {
@@ -46,6 +53,7 @@ export * from './determinism.js';
 export * from './snapshot.js';
 export * from './repo-source.js';
 export * from './trust.js';
+export * from './trust-admin.js';
 export * from './user-extractor.js';
 export * from './render/index.js';
 export * from './sweep.js';
@@ -135,7 +143,8 @@ export function structureExtract(
   });
 }
 
-export function structureDiff(
+/** 규칙 없이 ID로만 비교한다. 커밋을 하나씩 훑는 sweep과 한 추출기만 그리는 그림 투영이 쓴다 */
+export function structureCompare(
   repoRoot: string,
   opts: StructureCommandOptions & { base: string; head?: string },
 ): Promise<CompareResult> {
@@ -143,6 +152,23 @@ export function structureDiff(
     ...prepare(repoRoot, opts).run,
     base: opts.base,
     head: opts.head,
+    cache: cacheFor(repoRoot, opts),
+  });
+}
+
+/**
+ * `structure diff`. 리뷰 요약과 같은 길로 head 시점의 rules.yaml(없으면 기본 위험 규칙)을 걸어
+ * 비교하고 요약과 새 의존 금지 위반을 같이 낸다
+ */
+export function structureDiff(
+  repoRoot: string,
+  opts: StructureCommandOptions & { base: string; head?: string; rulesPath?: string },
+): Promise<RuledComparison> {
+  return compareStructureWithRules(repoRoot, {
+    base: opts.base,
+    head: opts.head,
+    rulesPath: opts.rulesPath,
+    ...prepare(repoRoot, opts).run,
     cache: cacheFor(repoRoot, opts),
   });
 }
@@ -188,7 +214,7 @@ export function structureSweep(
   opts: StructureCommandOptions & SweepOptions,
 ): Promise<SweepResult> {
   return sweepCommits(repoRoot, opts, (base, head) =>
-    structureDiff(repoRoot, { ...opts, base, head }),
+    structureCompare(repoRoot, { ...opts, base, head }),
   );
 }
 
@@ -292,19 +318,40 @@ export function formatDiff(diff: StructureDiff): string {
   return lines.join('\n');
 }
 
-export function formatCompare(result: CompareResult): string {
-  const changed = result.diffs.filter((d) => !isEmptyDiff(d));
+export function formatCompare(result: CompareResult | RuledComparison): string {
+  const ruled = 'compare' in result ? result : undefined;
+  const compare = ruled ? ruled.compare : (result as CompareResult);
+  const changed = compare.diffs.filter((d) => !isEmptyDiff(d));
   const total = changed.reduce((n, d) => n + countChanges(d), 0);
-  const lines = [`바뀐 파일 ${result.changedFiles.length}개, 구조 변경 ${total}개`];
+  const lines = [`바뀐 파일 ${compare.changedFiles.length}개, 구조 변경 ${total}개`];
+  if (ruled) lines.push(...formatRuledHead(ruled));
   for (const d of changed) lines.push(formatDiff(d));
   lines.push(
     '',
     '[base]',
-    formatReport(result.base.report),
+    formatReport(compare.base.report),
     '[head]',
-    formatReport(result.head.report),
+    formatReport(compare.head.report),
   );
   return lines.join('\n');
+}
+
+/**
+ * 규칙을 건 비교의 머리. 어떤 규칙을 걸었는지, 요약 한 줄, 공개 API 깨짐과 의존 방향 변화,
+ * 규칙 위반 절, 규칙 오류를 적는다. 나머지 변경은 아래 추출기별 줄에 이미 나온다
+ */
+function formatRuledHead(ruled: RuledComparison): string[] {
+  const rules = ruled.rulesSource
+    ? `규칙 ${ruled.rulesSource}`
+    : `규칙 파일 없음, 기본 위험 규칙만 건다 (${DEFAULT_RULES_PATH})`;
+  const lines = [rules, `요약 ${structureSummaryTitleLine(ruled.summary)}`];
+  for (const sec of structureSummarySections(ruled.summary)) {
+    if (sec.title === '나머지') continue;
+    lines.push(`[${sec.title}]`, ...sec.lines.map((l) => `  - ${l}`));
+    if (sec.hidden > 0) lines.push(`  - 외 ${sec.hidden}개`);
+  }
+  for (const e of ruled.rulesErrors) lines.push(`오류 ${e.id}: ${e.message}`);
+  return lines;
 }
 
 export function formatDeterminism(result: DeterminismReport): string {

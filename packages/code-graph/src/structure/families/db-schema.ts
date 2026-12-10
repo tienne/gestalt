@@ -12,6 +12,7 @@ import {
   type DbModel,
 } from './db-model.js';
 import { ectoSchema, goOrmSchema, jpaSchema } from './db-schema-orm.js';
+import { mongooseSchema, sequelizeSchema, typeormSchema } from './db-schema-ts-orm.js';
 import { optionString, optionStrings, readRequired, requireToolchain, runTool } from './define.js';
 import {
   bracketBody,
@@ -939,6 +940,9 @@ export const dbSchemaExtractors = [
   efcoreSchema,
   goOrmSchema,
   jpaSchema,
+  mongooseSchema,
   prismaSchema,
   railsSchema,
+  sequelizeSchema,
+  typeormSchema,
 ];

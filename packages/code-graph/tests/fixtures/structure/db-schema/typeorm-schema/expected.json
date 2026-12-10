@@ -1,0 +1,462 @@
+{
+  "extractor": "typeorm-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "number"
+      },
+      "id": "db-column:blog_post#authorId",
+      "kind": "db-column",
+      "name": "blog_post.authorId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "text"
+      },
+      "id": "db-column:blog_post#body",
+      "kind": "db-column",
+      "name": "blog_post.body"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "Date"
+      },
+      "id": "db-column:blog_post#deletedAt",
+      "kind": "db-column",
+      "name": "blog_post.deletedAt"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "number"
+      },
+      "id": "db-column:blog_post#editor_id",
+      "kind": "db-column",
+      "name": "blog_post.editor_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "uuid"
+      },
+      "id": "db-column:blog_post#id",
+      "kind": "db-column",
+      "name": "blog_post.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "timestamp"
+      },
+      "id": "db-column:blog_post#publishedAt",
+      "kind": "db-column",
+      "name": "blog_post.publishedAt"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "uuid"
+      },
+      "id": "db-column:blog_post_tags_tag#blogPostId",
+      "kind": "db-column",
+      "name": "blog_post_tags_tag.blogPostId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:blog_post_tags_tag#tagSlug",
+      "kind": "db-column",
+      "name": "blog_post_tags_tag.tagSlug"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:tag#label",
+      "kind": "db-column",
+      "name": "tag.label"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:tag#slug",
+      "kind": "db-column",
+      "name": "tag.slug"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "number"
+      },
+      "id": "db-column:user_stats#post_count",
+      "kind": "db-column",
+      "name": "user_stats.post_count"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "number"
+      },
+      "id": "db-column:user_stats#userId",
+      "kind": "db-column",
+      "name": "user_stats.userId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Date"
+      },
+      "id": "db-column:users#createdAt",
+      "kind": "db-column",
+      "name": "users.createdAt"
+    },
+    {
+      "attributes": {
+        "default": "() => \"'guest'\"",
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:users#display_name",
+      "kind": "db-column",
+      "name": "users.display_name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:users#email",
+      "kind": "db-column",
+      "name": "users.email"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:users#homeCity",
+      "kind": "db-column",
+      "name": "users.homeCity"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:users#homeStreet",
+      "kind": "db-column",
+      "name": "users.homeStreet"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "number"
+      },
+      "id": "db-column:users#id",
+      "kind": "db-column",
+      "name": "users.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "timestamptz"
+      },
+      "id": "db-column:users#updatedAt",
+      "kind": "db-column",
+      "name": "users.updatedAt"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "string"
+      },
+      "id": "db-column:users#workCity",
+      "kind": "db-column",
+      "name": "users.workCity"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "string"
+      },
+      "id": "db-column:users#workStreet",
+      "kind": "db-column",
+      "name": "users.workStreet"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "post_author_published(authorId, publishedAt)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:blog_post",
+      "kind": "db-table",
+      "name": "blog_post",
+      "path": "src/entity/post.ts"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(blogPostId)",
+          "(tagSlug)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "blogPostId",
+          "tagSlug"
+        ]
+      },
+      "id": "db-table:blog_post_tags_tag",
+      "kind": "db-table",
+      "name": "blog_post_tags_tag",
+      "path": "src/entity/post.ts"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "tag_label_idx(label)",
+          "unique (label, slug)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "slug"
+        ]
+      },
+      "id": "db-table:tag",
+      "kind": "db-table",
+      "name": "tag",
+      "path": "src/entity/tag.ts"
+    },
+    {
+      "attributes": {
+        "kind": "view"
+      },
+      "id": "db-table:user_stats",
+      "kind": "db-table",
+      "name": "user_stats",
+      "path": "src/view/user-stats.ts"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique (email)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:users",
+      "kind": "db-table",
+      "name": "users",
+      "path": "src/entity/user.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:blog_post",
+      "id": "has-column(db-table:blog_post -> db-column:blog_post#authorId)",
+      "kind": "has-column",
+      "to": "db-column:blog_post#authorId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:blog_post",
+      "id": "has-column(db-table:blog_post -> db-column:blog_post#body)",
+      "kind": "has-column",
+      "to": "db-column:blog_post#body"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:blog_post",
+      "id": "has-column(db-table:blog_post -> db-column:blog_post#deletedAt)",
+      "kind": "has-column",
+      "to": "db-column:blog_post#deletedAt"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:blog_post",
+      "id": "has-column(db-table:blog_post -> db-column:blog_post#editor_id)",
+      "kind": "has-column",
+      "to": "db-column:blog_post#editor_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:blog_post",
+      "id": "has-column(db-table:blog_post -> db-column:blog_post#id)",
+      "kind": "has-column",
+      "to": "db-column:blog_post#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:blog_post",
+      "id": "has-column(db-table:blog_post -> db-column:blog_post#publishedAt)",
+      "kind": "has-column",
+      "to": "db-column:blog_post#publishedAt"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:blog_post_tags_tag",
+      "id": "has-column(db-table:blog_post_tags_tag -> db-column:blog_post_tags_tag#blogPostId)",
+      "kind": "has-column",
+      "to": "db-column:blog_post_tags_tag#blogPostId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:blog_post_tags_tag",
+      "id": "has-column(db-table:blog_post_tags_tag -> db-column:blog_post_tags_tag#tagSlug)",
+      "kind": "has-column",
+      "to": "db-column:blog_post_tags_tag#tagSlug"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:tag",
+      "id": "has-column(db-table:tag -> db-column:tag#label)",
+      "kind": "has-column",
+      "to": "db-column:tag#label"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:tag",
+      "id": "has-column(db-table:tag -> db-column:tag#slug)",
+      "kind": "has-column",
+      "to": "db-column:tag#slug"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:user_stats",
+      "id": "has-column(db-table:user_stats -> db-column:user_stats#post_count)",
+      "kind": "has-column",
+      "to": "db-column:user_stats#post_count"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:user_stats",
+      "id": "has-column(db-table:user_stats -> db-column:user_stats#userId)",
+      "kind": "has-column",
+      "to": "db-column:user_stats#userId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#createdAt)",
+      "kind": "has-column",
+      "to": "db-column:users#createdAt"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#display_name)",
+      "kind": "has-column",
+      "to": "db-column:users#display_name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#email)",
+      "kind": "has-column",
+      "to": "db-column:users#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#homeCity)",
+      "kind": "has-column",
+      "to": "db-column:users#homeCity"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#homeStreet)",
+      "kind": "has-column",
+      "to": "db-column:users#homeStreet"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#id)",
+      "kind": "has-column",
+      "to": "db-column:users#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#updatedAt)",
+      "kind": "has-column",
+      "to": "db-column:users#updatedAt"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#workCity)",
+      "kind": "has-column",
+      "to": "db-column:users#workCity"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#workStreet)",
+      "kind": "has-column",
+      "to": "db-column:users#workStreet"
+    },
+    {
+      "attributes": {
+        "onDelete": "CASCADE",
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:blog_post#authorId",
+      "id": "references(db-column:blog_post#authorId -> db-table:users)",
+      "kind": "references",
+      "to": "db-table:users"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:blog_post#editor_id",
+      "id": "references(db-column:blog_post#editor_id -> db-table:users)",
+      "kind": "references",
+      "to": "db-table:users"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:blog_post_tags_tag#blogPostId",
+      "id": "references(db-column:blog_post_tags_tag#blogPostId -> db-table:blog_post)",
+      "kind": "references",
+      "to": "db-table:blog_post"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "slug"
+        ]
+      },
+      "from": "db-column:blog_post_tags_tag#tagSlug",
+      "id": "references(db-column:blog_post_tags_tag#tagSlug -> db-table:tag)",
+      "kind": "references",
+      "to": "db-table:tag"
+    }
+  ],
+  "schemaVersion": 1
+}

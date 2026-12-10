@@ -1,0 +1,5 @@
+{
+  "name": "legacy",
+  "projectType": "library",
+  "sourceRoot": "libs/legacy/src"
+}

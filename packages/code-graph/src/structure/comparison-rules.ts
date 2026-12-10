@@ -1,6 +1,11 @@
 import { Environment } from '@marcbachmann/cel-js';
 import { compareCodeUnits } from './serialize.js';
-import { StructureRuleError, type RiskLevel, type StructureRulesFile } from './rules-file.js';
+import {
+  StructureRuleError,
+  type RiskLevel,
+  type RiskRuleSpec,
+  type StructureRulesFile,
+} from './rules-file.js';
 import type { StructureDiff } from './diff.js';
 import type { JsonValue, StructureItem, StructureRelation } from './types.js';
 
@@ -9,6 +14,8 @@ export interface ChangeView {
   type: 'added' | 'removed' | 'modified' | 'renamed';
   target: 'item' | 'relation';
   extractor: string;
+  /** 추출기 묶음(public-api, db-schema 같은 것). 묶음을 모르면 빈 문자열 */
+  family: string;
   /** 바뀐 뒤 ID. 삭제면 바뀌기 전 ID */
   id: string;
   kind: string;
@@ -22,6 +29,8 @@ export interface ChangeView {
   /** 삭제면 빈 맵 */
   after: Record<string, JsonValue>;
   changedFields: string[];
+  /** 새로 생긴 관계인데 같은 종류의 반대 방향 관계가 이번에 사라졌다. 그 밖에는 false */
+  reversed: boolean;
 }
 
 /** 위험 규칙에 걸린 변경 하나 */
@@ -57,7 +66,40 @@ export interface ComparisonRules {
   source: string;
   renames: CompiledRenameRule[];
   risks: CompiledRiskRule[];
+  /** 추출기 ID별 묶음. 위험 식의 change.family가 여기서 온다 */
+  families: Readonly<Record<string, string>>;
 }
+
+/** 내장 기본 위험 규칙의 출처 이름. 오류 메시지에 쓴다 */
+export const DEFAULT_RISK_SOURCE = '내장 기본 위험 규칙';
+
+/**
+ * 규칙 파일에 risks 절이 없을 때 쓰는 위험 규칙. 쓰던 쪽이 바로 깨지는 삭제와 의존 방향이
+ * 뒤집힌 관계를 잡는다. 레포가 risks 절을 적으면 이 목록은 통째로 빠지고 그 절만 쓴다.
+ * 끄려면 `risks: []`를 적는다
+ */
+export const DEFAULT_RISK_RULES: readonly RiskRuleSpec[] = [
+  {
+    name: 'public-api-removed',
+    level: 'high',
+    when: 'change.family == "public-api" && change.target == "item" && change.type == "removed"',
+  },
+  {
+    name: 'db-column-removed',
+    level: 'high',
+    when: 'change.family == "db-schema" && change.type == "removed" && change.kind == "db-column"',
+  },
+  {
+    name: 'route-removed',
+    level: 'high',
+    when: 'change.family == "routes" && change.type == "removed" && change.kind in ["route", "page", "mount", "forward"]',
+  },
+  {
+    name: 'dependency-reversed',
+    level: 'medium',
+    when: 'change.family in ["dependency-manifest", "di-graph"] && change.reversed',
+  },
+];
 
 function newEnv(variables: string[]): Environment {
   const env = new Environment({
@@ -103,14 +145,26 @@ function firstLine(err: unknown): string {
 /**
  * 규칙 파일의 비교 규칙을 컴파일한다. 식이 틀리면 어느 규칙인지 담은 StructureRuleError를 던진다.
  * 이름 바뀜 식은 before, after 두 항목을, 위험 식은 change 하나를 받는다.
+ * 파일이 없거나 risks 절이 없으면 위험 규칙은 DEFAULT_RISK_RULES다. 절이 있으면 그 절만 쓴다
  */
-export function compileComparisonRules(file: StructureRulesFile): ComparisonRules {
+export function compileComparisonRules(
+  file: StructureRulesFile | undefined,
+  families: Readonly<Record<string, string>> = {},
+): ComparisonRules {
   const renameEnv = newEnv(['before', 'after']);
   const riskEnv = newEnv(['change']);
+  const source = file?.source ?? DEFAULT_RISK_SOURCE;
+  const useFile = file?.risksDeclared === true;
+  const riskSource = useFile ? source : DEFAULT_RISK_SOURCE;
+  const riskSpecs = useFile ? file.risks : DEFAULT_RISK_RULES;
   return {
-    source: file.source,
-    renames: file.renames.map((r) => ({ ...compileRule(renameEnv, file.source, r), kind: r.kind })),
-    risks: file.risks.map((r) => ({ ...compileRule(riskEnv, file.source, r), level: r.level })),
+    source,
+    renames: (file?.renames ?? []).map((r) => ({
+      ...compileRule(renameEnv, source, r),
+      kind: r.kind,
+    })),
+    risks: riskSpecs.map((r) => ({ ...compileRule(riskEnv, riskSource, r), level: r.level })),
+    families,
   };
 }
 
@@ -209,9 +263,17 @@ export function pairRenames(
   };
 }
 
-/** 비교 결과의 변경을 하나씩 펼친다. 위험 규칙과 구조 변경 요약이 같이 쓴다 */
-export function listChanges(diff: StructureDiff): ChangeView[] {
+function reverseKey(kind: string, from: string, to: string): string {
+  return `${kind}\0${from}\0${to}`;
+}
+
+/**
+ * 비교 결과의 변경을 하나씩 펼친다. 위험 규칙과 구조 변경 요약이 같이 쓴다.
+ * family는 부르는 쪽이 아는 추출기 묶음이다
+ */
+export function listChanges(diff: StructureDiff, family = ''): ChangeView[] {
   const views: ChangeView[] = [];
+  const removedEdges = new Set(diff.relations.removed.map((r) => reverseKey(r.kind, r.from, r.to)));
   const item = (
     type: ChangeView['type'],
     before: StructureItem | undefined,
@@ -223,6 +285,7 @@ export function listChanges(diff: StructureDiff): ChangeView[] {
       type,
       target: 'item',
       extractor: diff.extractor,
+      family,
       id: subject.id,
       kind: subject.kind,
       name: subject.name,
@@ -231,6 +294,7 @@ export function listChanges(diff: StructureDiff): ChangeView[] {
       before: before ? itemValue(before) : {},
       after: after ? itemValue(after) : {},
       changedFields,
+      reversed: false,
     };
   };
   const relation = (
@@ -244,6 +308,7 @@ export function listChanges(diff: StructureDiff): ChangeView[] {
       type,
       target: 'relation',
       extractor: diff.extractor,
+      family,
       id: subject.id,
       kind: subject.kind,
       name: `${subject.from} -> ${subject.to}`,
@@ -252,6 +317,8 @@ export function listChanges(diff: StructureDiff): ChangeView[] {
       before: before ? relationValue(before) : {},
       after: after ? relationValue(after) : {},
       changedFields,
+      reversed:
+        type === 'added' && removedEdges.has(reverseKey(subject.kind, subject.to, subject.from)),
     };
   };
   for (const r of diff.removed) views.push(item('removed', r, undefined, []));
@@ -291,7 +358,7 @@ export function evaluateRisks(
   const active = (rules?.risks ?? []).filter((r) => appliesTo(r, diff.extractor));
   if (active.length === 0) return { riskLevel: 'none', risks: [] };
   const risks: RiskMatch[] = [];
-  for (const change of listChanges(diff)) {
+  for (const change of listChanges(diff, rules!.families[diff.extractor] ?? '')) {
     const ctx = { change: change as unknown as Record<string, unknown> };
     for (const rule of active) {
       if (!runRule(rule, rules!.source, ctx, change.id)) continue;

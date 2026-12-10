@@ -10,7 +10,7 @@ import {
   projectionFromDocument,
   renderProjection,
   repoBookmarkStore,
-  structureDiff,
+  structureCompare,
   structureExtract,
   type ExtractionReport,
   type ProjectionModel,
@@ -129,7 +129,7 @@ async function modelFor(
 ): Promise<{ model: ProjectionModel; unchanged: boolean } | ProjectionFailure> {
   const opts = { ...structure, extractors: [target.extractor] };
   if (target.base) {
-    const cmp = await structureDiff(repoRoot, { ...opts, base: target.base, head: target.head });
+    const cmp = await structureCompare(repoRoot, { ...opts, base: target.base, head: target.head });
     const err =
       extractorError(cmp.head.report, target.extractor) ??
       extractorError(cmp.base.report, target.extractor);

@@ -1,0 +1,588 @@
+{
+  "extractor": "sequelize-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "UUID"
+      },
+      "id": "db-column:Drills#coach_id",
+      "kind": "db-column",
+      "name": "Drills.coach_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DATE"
+      },
+      "id": "db-column:Drills#created_at",
+      "kind": "db-column",
+      "name": "Drills.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      "id": "db-column:Drills#id",
+      "kind": "db-column",
+      "name": "Drills.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "INTEGER"
+      },
+      "id": "db-column:Drills#mins",
+      "kind": "db-column",
+      "name": "Drills.mins"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "STRING"
+      },
+      "id": "db-column:Drills#title",
+      "kind": "db-column",
+      "name": "Drills.title"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DATE"
+      },
+      "id": "db-column:Drills#updated_at",
+      "kind": "db-column",
+      "name": "Drills.updated_at"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "INTEGER"
+      },
+      "id": "db-column:Match#homeTeamId",
+      "kind": "db-column",
+      "name": "Match.homeTeamId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      "id": "db-column:Match#id",
+      "kind": "db-column",
+      "name": "Match.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "DATEONLY"
+      },
+      "id": "db-column:Match#playedOn",
+      "kind": "db-column",
+      "name": "Match.playedOn"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      "id": "db-column:MatchPlayers#MatchId",
+      "kind": "db-column",
+      "name": "MatchPlayers.MatchId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      "id": "db-column:MatchPlayers#PlayerId",
+      "kind": "db-column",
+      "name": "MatchPlayers.PlayerId"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DATE"
+      },
+      "id": "db-column:Players#created_at",
+      "kind": "db-column",
+      "name": "Players.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "DATE"
+      },
+      "id": "db-column:Players#deleted_at",
+      "kind": "db-column",
+      "name": "Players.deleted_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      "id": "db-column:Players#id",
+      "kind": "db-column",
+      "name": "Players.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "STRING"
+      },
+      "id": "db-column:Players#nick_name",
+      "kind": "db-column",
+      "name": "Players.nick_name"
+    },
+    {
+      "attributes": {
+        "default": "100",
+        "nullable": true,
+        "type": "INTEGER"
+      },
+      "id": "db-column:Players#rating",
+      "kind": "db-column",
+      "name": "Players.rating"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "INTEGER"
+      },
+      "id": "db-column:Players#team_id",
+      "kind": "db-column",
+      "name": "Players.team_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DATE"
+      },
+      "id": "db-column:Players#updated_at",
+      "kind": "db-column",
+      "name": "Players.updated_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "STRING"
+      },
+      "id": "db-column:coaches#full_name",
+      "kind": "db-column",
+      "name": "coaches.full_name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DATE"
+      },
+      "id": "db-column:coaches#hired_at",
+      "kind": "db-column",
+      "name": "coaches.hired_at"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "UUID"
+      },
+      "id": "db-column:coaches#id",
+      "kind": "db-column",
+      "name": "coaches.id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "INTEGER"
+      },
+      "id": "db-column:coaches#team_id",
+      "kind": "db-column",
+      "name": "coaches.team_id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DATE"
+      },
+      "id": "db-column:teams#created_at",
+      "kind": "db-column",
+      "name": "teams.created_at"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "INTEGER"
+      },
+      "id": "db-column:teams#founded_year",
+      "kind": "db-column",
+      "name": "teams.founded_year"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "INTEGER"
+      },
+      "id": "db-column:teams#id",
+      "kind": "db-column",
+      "name": "teams.id"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "STRING(80)"
+      },
+      "id": "db-column:teams#name",
+      "kind": "db-column",
+      "name": "teams.name"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "DATE"
+      },
+      "id": "db-column:teams#updated_at",
+      "kind": "db-column",
+      "name": "teams.updated_at"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:Drills",
+      "kind": "db-table",
+      "name": "Drills",
+      "path": "src/models/coach.ts"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:Match",
+      "kind": "db-table",
+      "name": "Match",
+      "path": "src/models/match.js"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "MatchId",
+          "PlayerId"
+        ]
+      },
+      "id": "db-table:MatchPlayers",
+      "kind": "db-table",
+      "name": "MatchPlayers",
+      "path": "src/models/match.js"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "player_nick(nick_name)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:Players",
+      "kind": "db-table",
+      "name": "Players",
+      "path": "src/models/player.ts"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:coaches",
+      "kind": "db-table",
+      "name": "coaches",
+      "path": "src/models/coach.ts"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "unique (name)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "id"
+        ]
+      },
+      "id": "db-table:teams",
+      "kind": "db-table",
+      "name": "teams",
+      "path": "src/models/team.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:Drills",
+      "id": "has-column(db-table:Drills -> db-column:Drills#coach_id)",
+      "kind": "has-column",
+      "to": "db-column:Drills#coach_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Drills",
+      "id": "has-column(db-table:Drills -> db-column:Drills#created_at)",
+      "kind": "has-column",
+      "to": "db-column:Drills#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Drills",
+      "id": "has-column(db-table:Drills -> db-column:Drills#id)",
+      "kind": "has-column",
+      "to": "db-column:Drills#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Drills",
+      "id": "has-column(db-table:Drills -> db-column:Drills#mins)",
+      "kind": "has-column",
+      "to": "db-column:Drills#mins"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Drills",
+      "id": "has-column(db-table:Drills -> db-column:Drills#title)",
+      "kind": "has-column",
+      "to": "db-column:Drills#title"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Drills",
+      "id": "has-column(db-table:Drills -> db-column:Drills#updated_at)",
+      "kind": "has-column",
+      "to": "db-column:Drills#updated_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Match",
+      "id": "has-column(db-table:Match -> db-column:Match#homeTeamId)",
+      "kind": "has-column",
+      "to": "db-column:Match#homeTeamId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Match",
+      "id": "has-column(db-table:Match -> db-column:Match#id)",
+      "kind": "has-column",
+      "to": "db-column:Match#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Match",
+      "id": "has-column(db-table:Match -> db-column:Match#playedOn)",
+      "kind": "has-column",
+      "to": "db-column:Match#playedOn"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:MatchPlayers",
+      "id": "has-column(db-table:MatchPlayers -> db-column:MatchPlayers#MatchId)",
+      "kind": "has-column",
+      "to": "db-column:MatchPlayers#MatchId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:MatchPlayers",
+      "id": "has-column(db-table:MatchPlayers -> db-column:MatchPlayers#PlayerId)",
+      "kind": "has-column",
+      "to": "db-column:MatchPlayers#PlayerId"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Players",
+      "id": "has-column(db-table:Players -> db-column:Players#created_at)",
+      "kind": "has-column",
+      "to": "db-column:Players#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Players",
+      "id": "has-column(db-table:Players -> db-column:Players#deleted_at)",
+      "kind": "has-column",
+      "to": "db-column:Players#deleted_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Players",
+      "id": "has-column(db-table:Players -> db-column:Players#id)",
+      "kind": "has-column",
+      "to": "db-column:Players#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Players",
+      "id": "has-column(db-table:Players -> db-column:Players#nick_name)",
+      "kind": "has-column",
+      "to": "db-column:Players#nick_name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Players",
+      "id": "has-column(db-table:Players -> db-column:Players#rating)",
+      "kind": "has-column",
+      "to": "db-column:Players#rating"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Players",
+      "id": "has-column(db-table:Players -> db-column:Players#team_id)",
+      "kind": "has-column",
+      "to": "db-column:Players#team_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:Players",
+      "id": "has-column(db-table:Players -> db-column:Players#updated_at)",
+      "kind": "has-column",
+      "to": "db-column:Players#updated_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:coaches",
+      "id": "has-column(db-table:coaches -> db-column:coaches#full_name)",
+      "kind": "has-column",
+      "to": "db-column:coaches#full_name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:coaches",
+      "id": "has-column(db-table:coaches -> db-column:coaches#hired_at)",
+      "kind": "has-column",
+      "to": "db-column:coaches#hired_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:coaches",
+      "id": "has-column(db-table:coaches -> db-column:coaches#id)",
+      "kind": "has-column",
+      "to": "db-column:coaches#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:coaches",
+      "id": "has-column(db-table:coaches -> db-column:coaches#team_id)",
+      "kind": "has-column",
+      "to": "db-column:coaches#team_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:teams",
+      "id": "has-column(db-table:teams -> db-column:teams#created_at)",
+      "kind": "has-column",
+      "to": "db-column:teams#created_at"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:teams",
+      "id": "has-column(db-table:teams -> db-column:teams#founded_year)",
+      "kind": "has-column",
+      "to": "db-column:teams#founded_year"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:teams",
+      "id": "has-column(db-table:teams -> db-column:teams#id)",
+      "kind": "has-column",
+      "to": "db-column:teams#id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:teams",
+      "id": "has-column(db-table:teams -> db-column:teams#name)",
+      "kind": "has-column",
+      "to": "db-column:teams#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:teams",
+      "id": "has-column(db-table:teams -> db-column:teams#updated_at)",
+      "kind": "has-column",
+      "to": "db-column:teams#updated_at"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:Drills#coach_id",
+      "id": "references(db-column:Drills#coach_id -> db-table:coaches)",
+      "kind": "references",
+      "to": "db-table:coaches"
+    },
+    {
+      "attributes": {
+        "onDelete": "RESTRICT",
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:Match#homeTeamId",
+      "id": "references(db-column:Match#homeTeamId -> db-table:teams)",
+      "kind": "references",
+      "to": "db-table:teams"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:MatchPlayers#MatchId",
+      "id": "references(db-column:MatchPlayers#MatchId -> db-table:Match)",
+      "kind": "references",
+      "to": "db-table:Match"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:MatchPlayers#PlayerId",
+      "id": "references(db-column:MatchPlayers#PlayerId -> db-table:Players)",
+      "kind": "references",
+      "to": "db-table:Players"
+    },
+    {
+      "attributes": {
+        "onDelete": "CASCADE",
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:Players#team_id",
+      "id": "references(db-column:Players#team_id -> db-table:teams)",
+      "kind": "references",
+      "to": "db-table:teams"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "id"
+        ]
+      },
+      "from": "db-column:coaches#team_id",
+      "id": "references(db-column:coaches#team_id -> db-table:teams)",
+      "kind": "references",
+      "to": "db-table:teams"
+    }
+  ],
+  "schemaVersion": 1
+}

@@ -51,22 +51,40 @@ export function familiesOf(extractors: readonly Extractor[]): Record<string, Ext
 
 /**
  * 바뀌어도 쓰던 쪽이 안 깨지는 칸. description은 설명 글이다. fields는 MCP 도구의 입력 칸
- * 이름 목록인데 칸 하나하나가 따로 항목으로 잡혀서 칸을 지우면 그 항목 삭제가 깨짐으로 뜬다
+ * 이름 목록인데 칸 하나하나가 따로 항목으로 잡혀서 칸을 지우면 그 항목 삭제가 깨짐으로 뜬다.
+ * optional은 여기 없다. 선택 필드를 필수로 바꾸면 안 넘기던 쪽이 깨지고 필수를 선택으로 바꿔도
+ * 그 값을 읽던 쪽이 깨질 수 있어서 둘 다 깨짐으로 본다
  */
 const NON_BREAKING_FIELDS: ReadonlySet<string> = new Set([
   'attributes.description',
   'attributes.fields',
 ]);
 
+/** 새로 생긴 항목이 필수 칸인지. ts-field와 mcp-input-field처럼 optional 속성을 단 항목만 본다 */
+function addsRequiredField(change: ChangeView): boolean {
+  const attributes = change.after['attributes'];
+  return (
+    typeof attributes === 'object' &&
+    attributes !== null &&
+    !Array.isArray(attributes) &&
+    attributes['optional'] === false
+  );
+}
+
+/**
+ * 쓰던 쪽이 깨지는 변경인지. 새로 생긴 건 안 깨지는데 필수 필드가 새로 생기면 그 값을 안 넘기던
+ * 쪽이 깨진다. 지운 건 다 깨진다. 필드 하나를 지우면 그 필드 항목 삭제로 나온다
+ */
 function breaksCallers(change: ChangeView): boolean {
-  if (change.type === 'added') return false;
+  if (change.type === 'added') return change.target === 'item' && addsRequiredField(change);
   if (change.type !== 'modified' || change.changedFields.length === 0) return true;
   return change.changedFields.some((f) => !NON_BREAKING_FIELDS.has(f));
 }
 
 /**
- * 변경 하나가 어느 절에 들어가는지 고른다. 공개 API 묶음에서 있던 걸 지우거나 바꾸면
- * 쓰던 쪽이 깨질 수 있어 공개 API 깨짐으로 본다. 새로 생긴 것과 설명만 바뀐 건 안 깨지므로 나머지다.
+ * 변경 하나가 어느 절에 들어가는지 고른다. 공개 API 묶음에서 있던 걸 지우거나 바꾸거나 필수
+ * 필드를 더하면 쓰던 쪽이 깨질 수 있어 공개 API 깨짐으로 본다. 그 밖에 새로 생긴 것(선택 필드 포함)과
+ * 설명만 바뀐 건 안 깨지므로 나머지다.
  * 의존 묶음은 관계(누가 누구에 기대는지)가 바뀔 때만 의존 방향 변화로 본다
  */
 function categorize(

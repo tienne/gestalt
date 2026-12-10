@@ -1,0 +1,7 @@
+{
+  "name": "acme",
+  "private": true,
+  "devDependencies": {
+    "nx": "0.0.0"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "socket",
+  "projectType": "library",
+  "sourceRoot": "libs/socket/src"
+}

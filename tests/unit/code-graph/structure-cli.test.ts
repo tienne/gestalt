@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   structureDeterminismCommand,
   structureDiffCommand,
   structureExtractCommand,
   structureListCommand,
   structureSnapshotCommand,
+  structureTrustListCommand,
+  structureTrustRevokeCommand,
 } from '../../../src/cli/commands/structure.js';
+import { rememberRendererTrust, userRenderers } from '#code-graph/structure/render/renderers.js';
+import { canonicalJson } from '#code-graph/structure/serialize.js';
+import { fileTrustStore } from '#code-graph/structure/trust.js';
 import { builtinExtractors } from '#code-graph/structure/extractors/index.js';
 import { STRUCTURE_CONFIG_PATH } from '#code-graph/structure/user-extractor.js';
 import { handleCodeGraphPassthrough } from '../../../src/mcp/tools/code-graph-passthrough.js';
@@ -79,7 +87,97 @@ describe('gestalt structure CLI', () => {
     expect(exitCode).toBe(0);
     expect(output).toContain('github-actions  추가 1');
     expect(output).toContain('+ gha-job:.github/workflows/ci.yml#b');
-    expect(output).toContain('바뀐 파일과 무관: mcp-tools, ts-public-api, workspace-deps');
+    expect(output).toContain(
+      '바뀐 파일과 무관: mcp-tools, mongoose-schema, sequelize-schema, ts-public-api, typeorm-schema, workspace-deps',
+    );
+  });
+
+  it('diff는 규칙 파일이 없으면 기본 위험 규칙을 걸어 공개 API 삭제를 요약에 싣는다', async () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export function keep(): void {}\nexport function gone(): void {}\n',
+    });
+    initGitRepo(root);
+    writeFiles(root, { 'src/index.ts': 'export function keep(): void {}\n' });
+    const { output, exitCode } = await structureDiffCommand('HEAD', undefined, {
+      repoRoot: root,
+      extractor: ['ts-public-api'],
+    });
+    expect(exitCode).toBe(0);
+    expect(output).toContain('규칙 파일 없음, 기본 위험 규칙만 건다');
+    expect(output).toContain('[공개 API 깨짐]');
+    expect(output).toContain('[high] 삭제 `solo#gone`');
+
+    const parsed = JSON.parse(
+      (
+        await structureDiffCommand('HEAD', undefined, {
+          repoRoot: root,
+          extractor: ['ts-public-api'],
+          json: true,
+        })
+      ).output,
+    ) as {
+      rules: { source: string | null };
+      summary: { riskLevel: string };
+      violations: unknown[];
+    };
+    expect(parsed.rules.source).toBeNull();
+    expect(parsed.summary.riskLevel).toBe('high');
+    expect(parsed.violations).toEqual([]);
+  });
+
+  it('diff는 rules.yaml의 이름 바뀜과 의존 금지를 리뷰 요약과 같이 건다', async () => {
+    const pkg = (name: string, deps: string[] = []) =>
+      JSON.stringify({
+        name,
+        dependencies: Object.fromEntries(deps.map((d) => [d, 'workspace:*'])),
+      });
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }),
+      'packages/core/package.json': pkg('@acme/core'),
+      'packages/util/package.json': pkg('@acme/util'),
+      'packages/util/index.ts': 'export function oldName(a: string): string {\n  return a;\n}\n',
+      '.gestalt-structure/rules.yaml': `renames:
+  - name: same-signature
+    kind: ts-export
+    when: before.attributes.kind == after.attributes.kind
+forbidden:
+  - name: util-not-on-core
+    extractor: workspace-deps
+    from: "@acme/util"
+    to: "@acme/core"
+    message: util은 core에 기대지 않는다
+`,
+    });
+    initGitRepo(root);
+    writeFiles(root, {
+      'packages/util/package.json': pkg('@acme/util', ['@acme/core']),
+      'packages/util/index.ts': 'export function newName(a: string): string {\n  return a;\n}\n',
+    });
+    const opts = { repoRoot: root, extractor: ['ts-public-api', 'workspace-deps'] };
+    const { output, exitCode } = await structureDiffCommand('HEAD', undefined, opts);
+    expect(exitCode).toBe(0);
+    expect(output).toContain('규칙 .gestalt-structure/rules.yaml');
+    expect(output).toContain('[규칙 위반]');
+    expect(output).toContain('util-not-on-core (workspace-deps)');
+    expect(output).toContain('util은 core에 기대지 않는다');
+
+    const parsed = JSON.parse(
+      (await structureDiffCommand('HEAD', undefined, { ...opts, json: true })).output,
+    ) as {
+      rules: { source: string; errors: unknown[] };
+      violations: { rule: string }[];
+      summary: { publicApi: { change: string; previousName?: string; name: string }[] };
+    };
+    expect(parsed.rules).toEqual({ source: '.gestalt-structure/rules.yaml', errors: [] });
+    expect(parsed.violations.map((v) => v.rule)).toEqual(['util-not-on-core']);
+    expect(parsed.summary.publicApi).toEqual([
+      expect.objectContaining({
+        change: 'renamed',
+        previousName: '@acme/util#oldName',
+        name: '@acme/util#newName',
+      }),
+    ]);
   });
 
   it('determinism은 통과하면 종료 코드 0이다', async () => {
@@ -235,6 +333,110 @@ describe('gestalt structure 사용자 추출기와 신뢰', () => {
   });
 });
 
+describe('gestalt structure trust', () => {
+  const home = resolve('.gestalt-test', `trust-home-${randomUUID()}`);
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env['GESTALT_HOME'];
+    process.env['GESTALT_HOME'] = home;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env['GESTALT_HOME'];
+    else process.env['GESTALT_HOME'] = saved;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const quiet = { interactive: false, prompt: async () => true };
+  const listed = (root: string) =>
+    JSON.parse(structureTrustListCommand({ repoRoot: root, json: true }).output) as {
+      id: string;
+      kind: string;
+      state: string;
+    }[];
+
+  it('추출기와 렌더러 신뢰를 한 목록으로 보여주고 하나씩 지운다', async () => {
+    const root = repoWithUserExtractor();
+    writeFiles(root, { '.gestalt-structure/renderers/mine.js': 'export default () => 1;\n' });
+    await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'] },
+      terminal(true).terminal,
+    );
+    rememberRendererTrust(root, userRenderers(root)[0]!);
+    expect(existsSync(join(home, '.gestalt', 'structure-trust.json'))).toBe(true);
+
+    expect(listed(root)).toMatchObject([
+      { id: 'lists', kind: 'user', state: 'current' },
+      { id: 'renderer:mine', kind: 'renderer', state: 'current' },
+    ]);
+    const text = structureTrustListCommand({ repoRoot: root }).output;
+    expect(text).toContain('lists  사용자 추출기  그대로');
+
+    writeFiles(root, { '.gestalt-structure/renderers/mine.js': 'export default () => 2;\n' });
+    expect(listed(root).find((e) => e.id === 'renderer:mine')?.state).toBe('changed');
+
+    expect(structureTrustRevokeCommand('renderer:mine', { repoRoot: root }).exitCode).toBe(0);
+    const missing = structureTrustRevokeCommand('renderer:mine', { repoRoot: root });
+    expect(missing.exitCode).toBe(1);
+    expect(missing.output).toContain('renderer:mine');
+    expect(structureTrustRevokeCommand('lists', { repoRoot: root, json: true })).toEqual({
+      output: JSON.stringify({ removed: true, id: 'lists' }, null, 2),
+      exitCode: 0,
+    });
+    expect(structureTrustListCommand({ repoRoot: root }).output).toBe(
+      '이 레포에 기억한 신뢰가 없어요.',
+    );
+
+    const skipped = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true },
+      quiet,
+    );
+    expect(JSON.parse(skipped.output).report.skipped).toMatchObject([
+      { id: 'lists', reason: 'untrusted' },
+    ]);
+  });
+
+  it('명령줄에 적은 스크립트 내용이 바뀌면 다시 묻는다', async () => {
+    const root = repoWithUserExtractor();
+    await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'] },
+      terminal(true).terminal,
+    );
+    writeFiles(root, { 'tools/lists.cjs': `${LIST_SCRIPT}\n// changed\n` });
+    expect(listed(root)).toMatchObject([{ id: 'lists', state: 'changed' }]);
+
+    const skipped = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true },
+      quiet,
+    );
+    expect(JSON.parse(skipped.output).report.skipped).toMatchObject([
+      { id: 'lists', reason: 'untrusted' },
+    ]);
+    const again = terminal(true);
+    await structureExtractCommand({ repoRoot: root, extractor: ['lists'] }, again.terminal);
+    expect(again.asked).toEqual(['lists']);
+  });
+
+  it('스크립트 해시가 없던 예전 지문은 맞지 않아 다시 묻는다', async () => {
+    const root = repoWithUserExtractor();
+    const command = [process.execPath, 'tools/lists.cjs'];
+    const legacy = createHash('sha256')
+      .update(canonicalJson({ kind: 'user', id: 'lists', command }))
+      .digest('hex')
+      .slice(0, 16);
+    fileTrustStore().set(root, { extractor: 'lists', fingerprint: legacy, trustedAt: 't' });
+    expect(
+      JSON.parse(readFileSync(join(home, '.gestalt', 'structure-trust.json'), 'utf-8')),
+    ).toMatchObject({
+      version: 1,
+    });
+    expect(listed(root)).toMatchObject([{ id: 'lists', state: 'changed' }]);
+
+    const asked = terminal(false);
+    await structureExtractCommand({ repoRoot: root, extractor: ['lists'] }, asked.terminal);
+    expect(asked.asked).toEqual(['lists']);
+  });
+});
+
 describe('ges_code_graph 구조 액션', () => {
   it('structure_extract는 요약과 리포트를 내고 추출기를 고르면 문서도 싣는다', async () => {
     const root = repoWithWorkflow();
@@ -261,8 +463,14 @@ describe('ges_code_graph 구조 액션', () => {
       repoRoot: root,
       base: 'HEAD~1',
       head: 'HEAD',
-    })) as { diffs: { extractor: string }[] };
+    })) as {
+      diffs: { extractor: string }[];
+      rules: { source: string | null };
+      summary: { riskLevel: string };
+    };
     expect(result.diffs.map((d) => d.extractor)).toEqual(['ts-public-api']);
+    expect(result.rules.source).toBeNull();
+    expect(result.summary.riskLevel).toBe('none');
     expect(await handleCodeGraphPassthrough({ action: 'structure_diff', repoRoot: root })).toEqual({
       error: 'structure_diff needs base',
     });
