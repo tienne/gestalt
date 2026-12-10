@@ -148,6 +148,28 @@ describe('ges_blick', () => {
     expect(opened.items).toBeGreaterThan(review.items);
   });
 
+  it('잡 사이 needs 관계가 생기면 관계 그래프로 그린다', async () => {
+    const { root, head, deps } = setup();
+    const needs = commit(root, 'ci: lint가 build를 기다림', {
+      '.github/workflows/ci.yml': workflow(['build', 'lint']).replace(
+        '  lint:\n',
+        '  lint:\n    needs: build\n',
+      ),
+    });
+    const opened = (await handleBlickProjection(
+      {
+        action: 'open_projection',
+        repoRoot: root,
+        extractor: 'github-actions',
+        base: head,
+        head: needs,
+      },
+      root,
+      deps,
+    )) as Opened;
+    expect(opened).toMatchObject({ ok: true, renderer: 'structure-graph' });
+  });
+
   it('북마크 이름으로 같은 비교 지점을 다시 연다', async () => {
     const { root, base, head, deps } = setup();
     repoBookmarkStore(root).save({ name: 'lint-added', base, head, extractor: 'github-actions' });
