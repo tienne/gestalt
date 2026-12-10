@@ -1559,3 +1559,29 @@ export const prdInputSchema = guardObject(
 );
 
 export type PrdInput = z.infer<typeof prdInputSchema>;
+
+/** `ges_onboarding`이 받는 액션. IR JSON은 인자로 받지 않고 세션이 쓴 파일을 slug나 irPath로 읽는다 */
+export const ONBOARDING_ACTIONS = ['guide', 'validate', 'render'] as const;
+
+export const onboardingInputSchema = guardObject(
+  z.object({
+    action: z
+      .enum(ONBOARDING_ACTIONS)
+      .describe(
+        'guide: IR 형식과 그림 목록, 규칙, 예시를 준다. validate: onboarding.json을 스키마와 lint로 검사한다. render: 검사를 통과한 IR로 .gestalt/onboarding/<slug>/index.html을 만든다. LLM을 부르지 않는다',
+      ),
+    slug: z
+      .string()
+      .optional()
+      .describe('저장 폴더 이름. .gestalt/onboarding/<slug>/onboarding.json을 읽는다'),
+    irPath: z
+      .string()
+      .optional()
+      .describe(
+        'validate, render: 다른 자리에 쓴 onboarding.json 경로. render하면 저장소로 옮겨 둔다',
+      ),
+    repoRoot: z.string().optional().describe('기본은 현재 디렉토리'),
+  }),
+);
+
+export type OnboardingToolInput = z.infer<typeof onboardingInputSchema>;
