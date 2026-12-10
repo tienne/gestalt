@@ -2,17 +2,24 @@
 /**
  * design-system 밖 소스에 직접 적힌 색 값을 찾아 허용 목록과 대조한다.
  *
- * 예외는 scripts/design-tokens-allowlist.json 한 파일에서만 받는다. 코드 안 주석으로
- * 끄는 방법을 두면 검사 범위를 그 주석이 정하게 되므로 두지 않는다.
- * 목록이 코드보다 커진 채로 남지 않도록 개수가 줄었는데 목록을 안 고쳐도 실패한다.
+ * 예외는 scripts/design-tokens-allowlist.json 한 파일에서만 받는다. 개수 대조는
+ * scripts/lib/allowlist-ratchet.ts의 틀을 쓴다(늘어도 줄어도 실패).
  * pending 합계는 origin/main의 목록과 비교한다. 같은 PR 안의 숫자와 비교하면 그 숫자를
  * 함께 올리는 것으로 검사를 넘길 수 있어서다. main에 push한 빌드에서는 origin/main이 HEAD와
  * 같아 자기 자신과 비교하므로 pending 증가는 PR 단계에서만 막힌다.
  */
-import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  type FoundCounts,
+  type RatchetEntry,
+  type RatchetSpec,
+  findRatchetProblems,
+  findRatchetShapeProblems,
+  readBaselineList,
+  readEntries,
+} from './lib/allowlist-ratchet.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
@@ -85,7 +92,7 @@ export interface AllowEntry {
 }
 
 /** 파일 하나에서 찾은 값별 개수 */
-export type FoundColors = Map<string, Map<string, number>>;
+export type FoundColors = FoundCounts;
 
 const EXCLUDED_DIR = 'packages/design-system/src/';
 
@@ -135,10 +142,6 @@ function scanColorFunctions(text: string): { index: number; value: string }[] {
 /** 비교 키. hex는 대소문자가 같은 색이라 소문자로 맞춘다. 돌려주는 값과 메시지는 원래 표기를 쓴다 */
 function colorKey(value: string): string {
   return value.startsWith('#') ? value.toLowerCase() : value;
-}
-
-function entryKey(file: string, value: string): string {
-  return `${file}\u0000${colorKey(value)}`;
 }
 
 /** 소스 문자열에서 색 값을 나온 순서대로 돌려준다 */
@@ -203,17 +206,6 @@ export function scanFiles(files: string[], read: (file: string) => string): Foun
   return found;
 }
 
-function isEntryShape(value: unknown): value is AllowEntry {
-  if (typeof value !== 'object' || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.file === 'string' &&
-    typeof v.value === 'string' &&
-    typeof v.count === 'number' &&
-    typeof v.reason === 'string'
-  );
-}
-
 /** brand와 external-dom 항목이 상수에 적힌 파일과 값, 최대 개수 안에 드는지 본다 */
 function findFixedValueProblems(entry: AllowEntry, where: string): string[] {
   const reason = entry.reason as Exclude<AllowReason, 'pending'>;
@@ -239,70 +231,44 @@ function findFixedValueProblems(entry: AllowEntry, where: string): string[] {
   return [];
 }
 
+function toAllowEntry(entry: RatchetEntry): AllowEntry {
+  return { ...entry, value: entry.key, reason: entry.reason as AllowReason };
+}
+
+function reasonProblems(entry: RatchetEntry, where: string): string[] {
+  if (!(REASONS as readonly string[]).includes(entry.reason)) {
+    return [
+      `${where}: reason은 ${REASONS.join(', ')} 중 하나다 (받은 값: ${String(entry.reason)})`,
+    ];
+  }
+  return entry.reason === 'pending' ? [] : findFixedValueProblems(toAllowEntry(entry), where);
+}
+
+export const RATCHET_SPEC: RatchetSpec = {
+  keyField: 'value',
+  keyLabel: '값',
+  keyWildcard: /[*?]/,
+  normalizeKey: colorKey,
+  checkReason: reasonProblems,
+  subject: (value) => `${value}가`,
+  unlisted: (file, value, count) =>
+    `${file}: 허용 목록에 없는 색 ${value} ${count}개. 토큰으로 바꾼다`,
+};
+
 /** 목록 자체의 모양을 본다. 칸의 타입, 와일드카드, 모르는 reason, 중복, 0 이하 count를 막는다 */
 export function findAllowlistShapeProblems(entries: unknown): string[] {
-  if (!Array.isArray(entries)) return ['허용 목록은 배열이다'];
-  const problems: string[] = [];
-  const seen = new Set<string>();
-  for (const [i, entry] of entries.entries()) {
-    if (!isEntryShape(entry)) {
-      problems.push(`허용 목록 ${i}번 항목: file, value, reason은 문자열이고 count는 숫자다`);
-      continue;
-    }
-    const where = `허용 목록 ${i}번 항목(${entry.file} ${entry.value})`;
-    if (/[*?[\]{}]/.test(entry.file) || /[*?]/.test(entry.value)) {
-      problems.push(`${where}: 와일드카드는 받지 않는다. 파일과 값을 정확히 적는다`);
-    }
-    if (!(REASONS as readonly string[]).includes(entry.reason)) {
-      problems.push(
-        `${where}: reason은 ${REASONS.join(', ')} 중 하나다 (받은 값: ${String(entry.reason)})`,
-      );
-    } else if (entry.reason !== 'pending') {
-      problems.push(...findFixedValueProblems(entry, where));
-    }
-    if (!Number.isInteger(entry.count) || entry.count < 1) {
-      problems.push(`${where}: count는 1 이상의 정수다`);
-    }
-    const key = entryKey(entry.file, entry.value);
-    if (seen.has(key)) problems.push(`${where}: 같은 파일과 값의 항목이 두 번 있다`);
-    seen.add(key);
-  }
-  return problems;
+  return findRatchetShapeProblems(RATCHET_SPEC, entries);
 }
 
 /** 찾은 값과 목록을 양방향으로 대조한다 */
 export function findAllowlistProblems(found: FoundColors, list: unknown): string[] {
-  const problems = findAllowlistShapeProblems(list);
-  const entries = Array.isArray(list) ? list.filter(isEntryShape) : [];
-  const allowed = new Map<string, AllowEntry>();
-  for (const entry of entries) allowed.set(entryKey(entry.file, entry.value), entry);
-
-  for (const [file, counts] of found) {
-    for (const [value, count] of counts) {
-      const entry = allowed.get(entryKey(file, value));
-      if (!entry) {
-        problems.push(`${file}: 허용 목록에 없는 색 ${value} ${count}개. 토큰으로 바꾼다`);
-      } else if (count > entry.count) {
-        problems.push(`${file}: ${value}가 ${count}개로 허용 목록(${entry.count}개)보다 많다`);
-      }
-    }
-  }
-  for (const entry of entries) {
-    const count = found.get(entry.file)?.get(colorKey(entry.value)) ?? 0;
-    if (count < entry.count) {
-      problems.push(
-        `${entry.file}: ${entry.value}가 ${count}개로 줄었다. 허용 목록 count(${entry.count})를 ${count === 0 ? '지운다' : `${count}로 고친다`}`,
-      );
-    }
-  }
-  return problems;
+  return findRatchetProblems(RATCHET_SPEC, found, list);
 }
 
 export function sumByReason(entries: unknown): Record<AllowReason, number> {
   const sums: Record<AllowReason, number> = { brand: 0, 'external-dom': 0, pending: 0 };
-  if (!Array.isArray(entries)) return sums;
-  for (const entry of entries.filter(isEntryShape)) {
-    if (entry.reason in sums) sums[entry.reason] += entry.count;
+  for (const entry of readEntries(RATCHET_SPEC, entries)) {
+    if (entry.reason in sums) sums[entry.reason as AllowReason] += entry.count;
   }
   return sums;
 }
@@ -312,63 +278,13 @@ export function readAllowlist(root: string = ROOT): unknown {
   return JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), 'utf8')) as unknown;
 }
 
-function git(root: string, args: string[]): string {
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-}
-
-function hasRef(root: string, ref: string): boolean {
-  try {
-    git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * 기준 ref의 허용 목록에서 pending 합계를 읽는다. ref에 목록 파일이 없으면 0이다.
  * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 0으로 넘기지 않고 예외를 던진다.
  */
 export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_REF): number {
-  if (!hasRef(root, ref)) {
-    let fetchError = '';
-    const slash = ref.indexOf('/');
-    if (slash > 0) {
-      const remote = ref.slice(0, slash);
-      const branch = ref.slice(slash + 1);
-      try {
-        // 전체 클론에 --depth를 붙이면 로컬 이력이 얕아지므로 이미 얕은 체크아웃일 때만 붙인다
-        const shallow = git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
-        git(root, [
-          'fetch',
-          '--no-tags',
-          ...(shallow ? ['--depth=1'] : []),
-          remote,
-          `${branch}:refs/remotes/${remote}/${branch}`,
-        ]);
-      } catch (e) {
-        // 끝내는 건 아래 확인이 한다. 원격 이름이나 인증 문제를 오프라인과 가르려고 git 메시지만 남긴다
-        const stderr = String((e as { stderr?: unknown }).stderr ?? '');
-        fetchError =
-          stderr
-            .split('\n')
-            .map((line) => line.trim())
-            .find(Boolean) ?? (e instanceof Error ? e.message.split('\n').at(-1)! : String(e));
-      }
-    }
-    if (!hasRef(root, ref)) {
-      throw new Error(
-        `pending 기준을 읽을 ${ref}가 없다${fetchError ? ` (fetch 실패: ${fetchError})` : ''}. 오프라인이면 받아 올 수 없다. git fetch origin main 뒤에 다시 돌린다`,
-      );
-    }
-  }
-  const tree = git(root, ['ls-tree', '--name-only', ref, '--', ALLOWLIST_PATH]).trim();
-  if (tree === '') return 0;
-  const text = git(root, ['show', `${ref}:${ALLOWLIST_PATH}`]);
-  return sumByReason(JSON.parse(text) as unknown).pending;
+  const list = readBaselineList(root, ref, ALLOWLIST_PATH, 'pending 기준');
+  return list === undefined ? 0 : sumByReason(list).pending;
 }
 
 export function findPendingProblems(entries: unknown, baseline: number): string[] {

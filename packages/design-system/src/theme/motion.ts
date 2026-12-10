@@ -34,6 +34,25 @@ export interface MotionSpec {
   existing: string[];
 }
 
+/**
+ * 새 모션 값. 누름 피드백(press), 색 전환(color), 기본 전환(base), 튀어나오기(pop), 안내 카드(guide), 아래에서 떠오르기(fade-up), 화면 진입(view-in)이다.
+ * MOTIONS 일곱 개는 옛 이름을 가리킨 채로 두고 옛 이름을 지우는 PR에서 이쪽으로 옮긴다
+ */
+export const MOTION_STEP_TOKENS = {
+  '--gestalt-duration-press': '120ms',
+  '--gestalt-duration-color': '150ms',
+  '--gestalt-duration-base': '200ms',
+  '--gestalt-duration-pop': '450ms',
+  '--gestalt-duration-guide': '320ms',
+  '--gestalt-duration-fade-up': '400ms',
+  '--gestalt-duration-view-in': '200ms',
+  '--gestalt-ease-color': 'ease',
+  '--gestalt-ease-base': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  '--gestalt-ease-pop': 'cubic-bezier(0.2, 1.3, 0.4, 1)',
+  '--gestalt-ease-guide': 'cubic-bezier(0.2, 0.9, 0.25, 1)',
+  '--gestalt-ease-view-in': 'ease-out',
+} as const;
+
 export const MOTION_TOKENS = {
   '--gestalt-motion-fast': '160ms',
   '--gestalt-motion-base': '280ms',
@@ -43,6 +62,7 @@ export const MOTION_TOKENS = {
   '--gestalt-ease-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
   '--gestalt-ease-move': 'cubic-bezier(0.4, 0, 0.2, 1)',
   '--gestalt-ease-linear': 'linear',
+  ...MOTION_STEP_TOKENS,
 } as const;
 
 export const MOTIONS: MotionSpec[] = [
