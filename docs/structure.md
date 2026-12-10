@@ -1091,7 +1091,13 @@ PNG: /path/to/repo/.gestalt/structure/renders/frontend-routes-9e4e6a02ccfc.png
 
 `structure-graph`의 배치는 [GitHub Next Projections](https://github.com/githubnext/projections)(MIT)의 graph 렌더러를 참고했다. 경계 안을 펼치고 바깥 묶음은 요약 카드로 접는 방식, 카드 쌍마다 화살표를 하나로 합치는 방식이 거기서 왔다. `structure-api`는 같은 레포의 API 렌더러에서 심볼마다 시그니처 전후를 줄로 놓는 방식을 가져왔다. 코드는 둘 다 가져오지 않고 샌드박스 계약에 맞춰 새로 썼다.
 
-`structure-groups`와 `structure-graph`도 위험 규칙에 걸린 항목에 `위험 높음 · <이유>` 줄을 달고 제목 아래 요약에 등급별 개수를 적는다. 그래프는 위험이 걸린 관계의 화살표를 굵게 긋고 등급 색으로 칠한다. 규칙은 [`structure-rules.md`](./structure-rules.md)에 있다.
+내장 렌더러 세 개는 같은 틀을 쓴다. 이 틀도 Projections의 카드와 요약 띠를 참고했다.
+
+- 바탕에 점 격자를 깔고 제목과 요약은 맨 아래 띠에 둔다. 띠 왼쪽에 위험 등급별 개수와 `+추가 ~수정 -삭제 영향` 개수를, 오른쪽 끝에 그림 제목을 적는다. `structure-graph`는 관계 종류별 개수도 띠에 붙인다
+- `structure-groups`와 `structure-graph`의 카드는 위에 종류를 작게, 그 아래 이름을 고정폭 굵은 글자로 적고 아래 띠에 `+ 추가`, `~ 수정`, `- 삭제` 같은 상태와 `위험 높음` 같은 등급을 적는다. 삭제된 이름에는 취소선을 긋는다
+- `structure-api`는 이름과 시그니처 줄을 고정폭으로 적는다
+
+`structure-groups`와 `structure-graph`는 위험 규칙에 걸린 항목 카드에 이유를 등급 색으로 적는다. 그래프는 위험이 걸린 관계의 화살표를 굵게 긋고 등급 색으로 칠한다. 규칙은 [`structure-rules.md`](./structure-rules.md)에 있다.
 
 사용자 렌더러 ID는 영소문자와 숫자로 시작하고 영소문자, 숫자, `.`, `_`, `-`로 64자까지다. 이 꼴에 안 맞는 파일은 목록에 안 나온다. 내장과 ID가 겹치면 오류다.
 
@@ -1112,6 +1118,7 @@ function render(input) {
 ```
 
 - 도형은 `rect`, `line`, `path`, `circle`, `text` 다섯 가지다
+- `text`는 `font: 'mono'`를 주면 고정폭 글꼴로, `strike: true`를 주면 취소선을 그어 그린다. 코드 이름과 시그니처는 고정폭으로, 삭제된 이름은 취소선으로 적는 데 쓴다. `font`는 `sans`(기본)나 `mono`만 받는다
 - 도형에 `item`(구조 항목 ID)을 달면 Blick 화면에서 그 도형을 눌러 항목을 고를 수 있다. `item`이 없는 도형은 고를 수 없다
 - 렌더러는 SVG 글자를 만들지 않는다. Gestalt가 도형마다 정해 둔 칸만 골라 이스케이프해서 SVG를 쓴다. 그래서 렌더러가 `<image href>`나 `<script>`, 바깥 `url()`을 넣을 수 없다
 - 색은 `#`으로 시작하는 16진수(3~8자리)나 `none`, `transparent`만 받는다. 캔버스 한 변은 6000px, 도형은 2만 개까지다. 정해 둔 칸 밖의 값은 버리고 형식이 틀린 값은 렌더러 오류로 본다
