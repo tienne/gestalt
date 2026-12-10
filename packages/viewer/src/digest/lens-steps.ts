@@ -43,7 +43,10 @@ export interface StepFrame {
  * 단계마다 요소가 어떻게 보이는지 미리 푼다. 렌더러와 마크다운이 같은 결과를 본다.
  * gone은 그 단계에서 점선으로 남고 다음 단계부터 사라진다
  */
-export function stepFrames(elementIds: readonly string[], steps: readonly Step[]): StepFrame[] {
+export function stepFrames(
+  elementIds: readonly string[],
+  steps: readonly Pick<Step, 'show' | 'gone' | 'focus' | 'state'>[],
+): StepFrame[] {
   const shownLater = new Set(steps.flatMap((s) => s.show ?? []));
   const visible = new Set(elementIds.filter((id) => !shownLater.has(id)));
   const removed = new Set<string>();

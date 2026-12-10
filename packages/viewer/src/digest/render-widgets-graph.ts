@@ -10,6 +10,8 @@ import {
   lookClass,
   srText,
   stepsMarkdown,
+  type FigureStep,
+  type WidgetDrawContext,
 } from './render-widgets-flow.js';
 
 /**
@@ -27,6 +29,9 @@ export const isGraphWidget = (w: Widget): w is GraphWidget =>
 
 const LINE = 14;
 const BOX_W = 116;
+
+/** 글자만 이스케이프하는 자리. 출처 꼴과 상관없다 */
+type Esc = Pick<WidgetDrawContext<unknown>, 'escape'>;
 
 interface Box {
   x: number;
@@ -89,7 +94,7 @@ function textLines(
   lines: string[],
   x: number,
   cy: number,
-  ctx: LensHtmlContext,
+  ctx: Esc,
   cls = '',
   anchor: 'middle' | 'start' = 'middle',
 ): string {
@@ -164,7 +169,7 @@ function connect(a: Box, b: Box, bend: number): Edge {
 const ARROW_LABEL_MAX = 12;
 const ARROW_LABEL_LINES = 2;
 
-const edgeLabel = (e: Edge, text: string | undefined, ctx: LensHtmlContext) =>
+const edgeLabel = (e: Edge, text: string | undefined, ctx: Esc) =>
   text
     ? textLines(
         wrapLabel(text, ARROW_LABEL_MAX, ARROW_LABEL_LINES),
@@ -175,7 +180,7 @@ const edgeLabel = (e: Edge, text: string | undefined, ctx: LensHtmlContext) =>
       )
     : '';
 
-const svgOpen = (w: number, h: number, title: string, ctx: LensHtmlContext) =>
+const svgOpen = (w: number, h: number, title: string, ctx: Esc) =>
   `<div class="w-scroll"><svg class="wg-svg" viewBox="0 0 ${f1(w)} ${f1(h)}" width="${f1(w)}" role="img" aria-label="${ctx.escape(title)}">`;
 
 /** 끝점 하나라도 안 보이는 화살표는 같이 숨긴다. 점선으로 남는 끝점에 닿은 화살표도 점선이다 */
@@ -312,7 +317,40 @@ function stateSvg(w: StateMachine, looks: Map<string, ElementLook>, ctx: LensHtm
 
 // ── sequence ──
 
-function sequenceSvg(w: Sequence, looks: Map<string, ElementLook>, ctx: LensHtmlContext): string {
+/** 렌즈 밖에서도 부르는 시퀀스 데이터. 렌즈 위젯(Sequence)은 R이 Cite인 경우다 */
+export interface SequenceFigure<R> {
+  title: string;
+  actors: Array<{ id: string; label: string; illustrative?: boolean }>;
+  messages: Array<{
+    id: string;
+    from: string;
+    to: string;
+    label: string;
+    cite?: R;
+    reply?: boolean;
+    illustrative?: boolean;
+  }>;
+  /** 반복 구간. from 메시지부터 to 메시지까지 점선 틀로 묶고 label을 틀 머리에 적는다 */
+  loops?: Array<{ from: string; to: string; label: string }>;
+  steps?: FigureStep<R>[];
+}
+
+/** 반복 틀 머리가 앞 메시지 라벨과 겹치지 않게 틀이 시작하는 줄 앞에 두는 여백, 틀이 끝난 줄 뒤에 두는 여백 */
+const LOOP_TOP = 20;
+const LOOP_BOTTOM = 12;
+const LOOP_TAB_H = 16;
+
+/** 그릴 수 있는 반복 구간. 없는 메시지를 가리키거나 순서가 거꾸로면 뺀다 */
+function loopSpans<R>(w: SequenceFigure<R>): Array<{ a: number; b: number; label: string }> {
+  const idx = new Map(w.messages.map((m, k) => [m.id, k]));
+  return (w.loops ?? []).flatMap((l) => {
+    const a = idx.get(l.from);
+    const b = idx.get(l.to);
+    return a === undefined || b === undefined || a > b ? [] : [{ a, b, label: l.label }];
+  });
+}
+
+function sequenceSvg<R>(w: SequenceFigure<R>, looks: Map<string, ElementLook>, ctx: Esc): string {
   const n = w.actors.length;
   const colW = Math.max(132, Math.min(170, 680 / n));
   const col = new Map(w.actors.map((a, k) => [a.id, (k + 0.5) * colW]));
@@ -324,7 +362,17 @@ function sequenceSvg(w: Sequence, looks: Map<string, ElementLook>, ctx: LensHtml
   const extra = (Math.max(1, ...texts.map((l) => l.length)) - 1) * LINE;
   const rowH = 36 + extra;
   const top = 8 + headH + 22 + extra;
-  const H = top + (w.messages.length - 1) * rowH + 30;
+  const spans = loopSpans(w);
+  // 반복 틀이 있는 줄만 여백만큼 내린다. 반복이 없으면 예전 자리 그대로다
+  const ys = w.messages.map(
+    (_, k) =>
+      top +
+      k * rowH +
+      spans.filter((sp) => sp.a <= k).length * LOOP_TOP +
+      spans.filter((sp) => sp.b < k).length * LOOP_BOTTOM,
+  );
+  const lastY = ys[ys.length - 1] ?? top;
+  const H = lastY + 30 + spans.filter((sp) => sp.b === w.messages.length - 1).length * LOOP_BOTTOM;
   // 자기 자신에게 보내는 메시지 라벨은 고리 오른쪽에 붙어서 마지막 참여자 밖으로 나간다
   const selfLast = w.messages.some((m) => m.from === m.to && m.from === w.actors[n - 1]?.id);
   const W = n * colW + (selfLast ? ARROW_LABEL_MAX * 12 - colW / 2 + 40 : 0);
@@ -334,12 +382,23 @@ function sequenceSvg(w: Sequence, looks: Map<string, ElementLook>, ctx: LensHtml
       return `<g class="wg-actor${a.illustrative ? ' w-ill' : ''}${lookClass(looks.get(a.id))}"><rect x="${f1(x - BOX_W / 2)}" y="8" width="${BOX_W}" height="${f1(headH)}" rx="6"/>${textLines(heads[k]!, x, 8 + headH / 2, ctx)}<line class="wg-life" x1="${f1(x)}" y1="${f1(8 + headH)}" x2="${f1(x)}" y2="${f1(H - 8)}"/></g>`;
     })
     .join('');
+  const loops = spans
+    .map((sp) => {
+      const inside = w.messages.slice(sp.a, sp.b + 1);
+      // 안의 메시지가 이 단계에서 하나도 안 보이면 틀도 숨긴다
+      if (inside.every((m) => looks.get(m.id) === 'hidden')) return '';
+      const y0 = ys[sp.a]! - rowH - 2;
+      const y1 = ys[sp.b]! + 14;
+      const tabW = Math.min(W - 8, 24 + widthOf(sp.label) * 11);
+      return `<g class="wg-loop"><rect x="2" y="${f1(y0)}" width="${f1(W - 4)}" height="${f1(y1 - y0)}" rx="4"/><path class="wg-loop-tab" d="M2,${f1(y0 + LOOP_TAB_H)} V${f1(y0 + 4)} Q2,${f1(y0)} 6,${f1(y0)} H${f1(tabW)} V${f1(y0 + LOOP_TAB_H - 4)} L${f1(tabW - 4)},${f1(y0 + LOOP_TAB_H)} Z"/>${textLines([`↻ ${fit(sp.label, (tabW - 16) / 11)}`], 8, y0 + LOOP_TAB_H / 2 - 1, ctx, 'wg-loop-label', 'start')}</g>`;
+    })
+    .join('');
   const messages = w.messages
     .map((m, k) => {
       const x1 = col.get(m.from);
       const x2 = col.get(m.to);
       if (x1 === undefined || x2 === undefined) return '';
-      const y = top + k * rowH;
+      const y = ys[k]!;
       const look = arrowLook(looks.get(m.id), looks.get(m.from), looks.get(m.to));
       const cls = `wg-msg${m.reply ? ' wg-reply' : ''}${m.illustrative ? ' w-ill' : ''}${lookClass(look)}`;
       const lines = texts[k]!;
@@ -354,7 +413,41 @@ function sequenceSvg(w: Sequence, looks: Map<string, ElementLook>, ctx: LensHtml
       return `<g class="${cls}"><line x1="${f1(x1)}" y1="${f1(y)}" x2="${f1(end)}" y2="${f1(y)}"/>${head(end, y, x1, y, 'wg-head')}${textLines(lines, (x1 + x2) / 2, cy, ctx, 'wg-elabel')}</g>`;
     })
     .join('');
-  return `${svgOpen(W, H, w.title, ctx)}${actors}${messages}</svg></div>`;
+  return `${svgOpen(W, H, w.title, ctx)}${actors}${loops}${messages}</svg></div>`;
+}
+
+/** 메시지와 반복 구간을 줄로 적는다 */
+function sequenceLines<R>(w: SequenceFigure<R>, text: (s: string) => string): string[] {
+  const out: string[] = [];
+  const label = new Map(w.actors.map((a) => [a.id, text(a.label)]));
+  w.messages.forEach((m, k) =>
+    out.push(
+      `${k + 1}. ${label.get(m.from) ?? m.from} → ${label.get(m.to) ?? m.to}: ${named(text(m.label), m.illustrative)}${m.reply ? ' (응답)' : ''}`,
+    ),
+  );
+  const spans = loopSpans(w);
+  if (spans.length) {
+    out.push('');
+    for (const sp of spans) out.push(`- 반복 ${sp.a + 1}~${sp.b + 1}번: ${text(sp.label)}`);
+  }
+  return out;
+}
+
+/** 시퀀스 요소 id. 단계가 참여자와 메시지를 가리킬 수 있다 */
+export const sequenceElementIds = <R>(w: SequenceFigure<R>): string[] => [
+  ...w.actors.map((a) => a.id),
+  ...w.messages.map((m) => m.id),
+];
+
+/**
+ * 시퀀스 그림 하나와 낭독기용 줄. 렌즈 리포트와 같은 마크업이라 WIDGET_CSS와 WIDGET_RUNTIME_JS를 같이 싣는다.
+ * 단계를 안 적으면 메시지 하나를 한 단계로 넘긴다
+ */
+export function sequenceFigure<R>(w: SequenceFigure<R>, ctx: WidgetDrawContext<R>): string {
+  return (
+    framed(sequenceElementIds(w), sequenceSteps(w), (looks) => sequenceSvg(w, looks, ctx), ctx) +
+    srText(sequenceLines(w, oneLine), ctx)
+  );
 }
 
 // ── swimlane ──
@@ -433,9 +526,7 @@ export function graphWidgetHtml(w: GraphWidget, ctx: LensHtmlContext): string {
   if (w.kind === 'stateMachine') {
     return framed(ids, w.steps, (looks) => stateSvg(w, looks, ctx), ctx) + text;
   }
-  if (w.kind === 'sequence') {
-    return framed(ids, sequenceSteps(w), (looks) => sequenceSvg(w, looks, ctx), ctx) + text;
-  }
+  if (w.kind === 'sequence') return sequenceFigure(w, ctx);
   return framed(ids, w.steps, (looks) => swimlaneSvg(w, looks, ctx), ctx) + text;
 }
 
@@ -461,12 +552,7 @@ function graphLines(w: GraphWidget, text: (s: string) => string): string[] {
       );
     }
   } else if (w.kind === 'sequence') {
-    const label = new Map(w.actors.map((a) => [a.id, text(a.label)]));
-    w.messages.forEach((m, k) =>
-      out.push(
-        `${k + 1}. ${label.get(m.from) ?? m.from} → ${label.get(m.to) ?? m.to}: ${named(text(m.label), m.illustrative)}${m.reply ? ' (응답)' : ''}`,
-      ),
-    );
+    out.push(...sequenceLines(w, text));
   } else {
     const label = new Map(w.activities.map((a) => [a.id, text(a.label)]));
     for (const lane of w.lanes) {
@@ -512,6 +598,9 @@ export const GRAPH_WIDGET_CSS = `
 .wg-svg .wg-elabel{font-size:var(--gestalt-type-caption-size);stroke:var(--gestalt-color-background);stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
 .wg-svg .w-gone text{fill:var(--muted);text-decoration:line-through}
 .wg-life{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
+.wg-loop rect{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:var(--gestalt-dash-pending)}
+.wg-loop-tab{fill:var(--gestalt-tint-badge);stroke:var(--muted);stroke-width:1}
+.wg-svg .wg-loop-label{font-size:var(--gestalt-type-caption-size);font-weight:var(--gestalt-weight-semibold)}
 .wsw-lane rect{stroke:var(--line);stroke-width:1}
 .wsw-even rect{fill:var(--gestalt-tint-badge)}
 .wsw-odd rect{fill:transparent}

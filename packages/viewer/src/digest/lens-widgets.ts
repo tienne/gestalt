@@ -124,7 +124,10 @@ export function commonSteps(w: Widget): Step[] | undefined {
  * sequence가 화면에 보일 단계. 모델이 단계를 안 적었으면 메시지 하나를 한 단계로 만든다.
  * 메시지를 하나씩 드러낼 뿐 새 내용을 지어내지 않아서 D 단계 출처와 C 장면 수 검사는 모델이 적은 단계만 받는다
  */
-export function sequenceSteps(w: Extract<Widget, { kind: 'sequence' }>): Step[] | undefined {
+export function sequenceSteps<R = Cite>(w: {
+  messages: ReadonlyArray<{ id: string; label: string; cite?: R }>;
+  steps?: Array<Omit<Step, 'cite'> & { cite?: R }>;
+}): Array<Omit<Step, 'cite'> & { cite?: R }> | undefined {
   if (w.steps) return w.steps;
   if (w.messages.length < 2) return undefined;
   return w.messages.map((m, k) => ({
@@ -139,7 +142,9 @@ export function sequenceSteps(w: Extract<Widget, { kind: 'sequence' }>): Step[] 
 export function stepElementIds(w: Widget): string[] {
   if (w.kind === 'laneGraph') return w.nodes.map((n) => n.id);
   if (w.kind === 'calendar') return w.spans.flatMap((sp) => (sp.id ? [sp.id] : []));
-  if (w.kind === 'stepper') return w.items.map((it) => it.id);
+  if (w.kind === 'stepper') {
+    return [...w.items.map((it) => it.id), ...(w.sides ?? []).map((sd) => sd.id)];
+  }
   if (w.kind === 'stateMachine') {
     return [...w.states.map((s) => s.id), ...w.transitions.map((t) => t.id)];
   }
@@ -225,6 +230,11 @@ export function widgetLabels(w: Widget, wp: string): WidgetLabel[] {
     w.loops?.forEach((l, k) => {
       if (l.label) out.push({ text: l.label, path: `${wp}.loops.${k}.label` });
     });
+    w.sides?.forEach((sd, k) => {
+      const own = { ...(sd.cite ? { cite: sd.cite } : {}), ...mark(sd.illustrative) };
+      out.push({ text: sd.label, path: `${wp}.sides.${k}.label`, ...own });
+      if (sd.detail) out.push({ text: sd.detail, path: `${wp}.sides.${k}.detail`, ...own });
+    });
   } else if (w.kind === 'stateMachine') {
     w.states.forEach((st, k) =>
       out.push({
@@ -255,6 +265,7 @@ export function widgetLabels(w: Widget, wp: string): WidgetLabel[] {
         ...mark(m.illustrative),
       }),
     );
+    w.loops?.forEach((l, k) => out.push({ text: l.label, path: `${wp}.loops.${k}.label` }));
   } else if (w.kind === 'swimlane') {
     w.lanes.forEach((l, k) => out.push({ text: l.label, path: `${wp}.lanes.${k}.label` }));
     w.activities.forEach((a, k) =>
@@ -614,14 +625,32 @@ function lintShape(w: Widget, wp: string, ctx: WidgetLintContext, err: Err, issu
       }
     });
   } else if (w.kind === 'stepper') {
-    dupes(stepElementIds(w), `${wp}.items`);
-    const ids = new Set(stepElementIds(w));
+    const itemIds = w.items.map((it) => it.id);
+    dupes(itemIds, `${wp}.items`, [[(w.sides ?? []).map((sd) => sd.id), `${wp}.sides`]]);
+    const ids = new Set(itemIds);
     w.loops?.forEach((l, k) => {
       if (!ids.has(l.from) || !ids.has(l.to)) {
         err(
           `${wp}.loops.${k}`,
           'STEPPER_LOOP_UNKNOWN',
           `되돌아가는 화살표 ${l.from}→${l.to}의 카드가 items에 없다`,
+        );
+      }
+    });
+    w.sides?.forEach((sd, k) => {
+      const a = itemIds.indexOf(sd.from);
+      const b = itemIds.indexOf(sd.to);
+      if (a < 0 || b < 0) {
+        err(
+          `${wp}.sides.${k}`,
+          'STEPPER_SIDE_UNKNOWN',
+          `곁가지 ${sd.id}가 갈라지거나 돌아오는 카드 ${sd.from}→${sd.to}가 items에 없다`,
+        );
+      } else if (a > b) {
+        err(
+          `${wp}.sides.${k}`,
+          'STEPPER_SIDE_ORDER',
+          `곁가지 ${sd.id}는 앞 카드에서 갈라져 같은 카드나 뒤 카드로 돌아온다. 되돌아가는 흐름은 loops에 적는다`,
         );
       }
     });
@@ -673,6 +702,40 @@ function lintShape(w: Widget, wp: string, ctx: WidgetLintContext, err: Err, issu
           `메시지 ${m.from}→${m.to}의 참여자가 actors에 없다`,
         );
       }
+    });
+    const order = w.messages.map((m) => m.id);
+    const covered = new Map<number, number>();
+    w.loops?.forEach((l, k) => {
+      const a = order.indexOf(l.from);
+      const b = order.indexOf(l.to);
+      if (a < 0 || b < 0) {
+        err(
+          `${wp}.loops.${k}`,
+          'SEQUENCE_LOOP_UNKNOWN',
+          `반복 구간 ${l.from}~${l.to}의 메시지가 messages에 없다`,
+        );
+        return;
+      }
+      if (a > b) {
+        err(
+          `${wp}.loops.${k}`,
+          'SEQUENCE_LOOP_ORDER',
+          `반복 구간은 앞 메시지(from)에서 뒤 메시지(to)로 적는다. ${l.from}가 ${l.to}보다 뒤에 있다`,
+        );
+        return;
+      }
+      for (let i = a; i <= b; i++) {
+        const other = covered.get(i);
+        if (other !== undefined) {
+          err(
+            `${wp}.loops.${k}`,
+            'SEQUENCE_LOOP_OVERLAP',
+            `반복 구간 ${k}와 ${other}가 메시지 ${order[i]!}를 같이 묶는다. 구간끼리는 겹치지 않게 둔다`,
+          );
+          return;
+        }
+      }
+      for (let i = a; i <= b; i++) covered.set(i, k);
     });
   } else if (w.kind === 'swimlane') {
     dupes(

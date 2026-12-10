@@ -446,6 +446,10 @@ export const CATALOG: CatalogItem[] = [
     name: '시퀀스',
     purpose: '참여자 사이에 오가는 메시지 순서를 보인다',
     data: ['node', 'relation', 'step'],
+    notation: [
+      '응답 메시지는 점선 화살표',
+      '되풀이되는 메시지 묶음은 점선 틀로 감싸고 틀 머리에 ↻와 반복 조건을 적는다',
+    ],
     states: ['단계 n'],
     operations: ['단계 이전과 다음'],
     motions: ['motion-reveal'],
@@ -550,6 +554,10 @@ export const CATALOG: CatalogItem[] = [
     name: '스테퍼',
     purpose: '순서가 있는 단계를 하나씩 넘기며 설명한다',
     data: ['step', 'label', 'source'],
+    notation: [
+      '되돌아가는 흐름은 본 흐름 위 화살표',
+      '곁가지는 본 흐름 아래로 갈라졌다 돌아오는 점선 고리와 점선 카드로 그린다',
+    ],
     states: ['단계 n'],
     operations: ['단계 이전과 다음', '화살표 키'],
     motions: ['motion-reveal'],
