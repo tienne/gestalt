@@ -79,7 +79,9 @@ describe('gestalt structure CLI', () => {
     expect(exitCode).toBe(0);
     expect(output).toContain('github-actions  추가 1');
     expect(output).toContain('+ gha-job:.github/workflows/ci.yml#b');
-    expect(output).toContain('바뀐 파일과 무관: mcp-tools, ts-public-api, workspace-deps');
+    expect(output).toContain(
+      '바뀐 파일과 무관: mcp-tools, mongoose-schema, sequelize-schema, ts-public-api, typeorm-schema, workspace-deps',
+    );
   });
 
   it('determinism은 통과하면 종료 코드 0이다', async () => {

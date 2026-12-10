@@ -1,0 +1,525 @@
+{
+  "extractor": "mongoose-schema",
+  "items": [
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Number"
+      },
+      "id": "db-column:categories#__v",
+      "kind": "db-column",
+      "name": "categories.__v"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ObjectId"
+      },
+      "id": "db-column:categories#_id",
+      "kind": "db-column",
+      "name": "categories._id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:categories#title",
+      "kind": "db-column",
+      "name": "categories.title"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Number"
+      },
+      "id": "db-column:inboxes#__v",
+      "kind": "db-column",
+      "name": "inboxes.__v"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ObjectId"
+      },
+      "id": "db-column:inboxes#_id",
+      "kind": "db-column",
+      "name": "inboxes._id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "ObjectId"
+      },
+      "id": "db-column:inboxes#owner",
+      "kind": "db-column",
+      "name": "inboxes.owner"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ObjectId"
+      },
+      "id": "db-column:posts#_id",
+      "kind": "db-column",
+      "name": "posts._id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "ObjectId"
+      },
+      "id": "db-column:posts#author",
+      "kind": "db-column",
+      "name": "posts.author"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Date"
+      },
+      "id": "db-column:posts#created",
+      "kind": "db-column",
+      "name": "posts.created"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "Number"
+      },
+      "id": "db-column:posts#meta.views",
+      "kind": "db-column",
+      "name": "posts.meta.views"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "Array<ObjectId>"
+      },
+      "id": "db-column:posts#tags",
+      "kind": "db-column",
+      "name": "posts.tags"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String"
+      },
+      "id": "db-column:posts#title",
+      "kind": "db-column",
+      "name": "posts.title"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Number"
+      },
+      "id": "db-column:tag_list#__v",
+      "kind": "db-column",
+      "name": "tag_list.__v"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ObjectId"
+      },
+      "id": "db-column:tag_list#_id",
+      "kind": "db-column",
+      "name": "tag_list._id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:tag_list#label",
+      "kind": "db-column",
+      "name": "tag_list.label"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Number"
+      },
+      "id": "db-column:users#__v",
+      "kind": "db-column",
+      "name": "users.__v"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "ObjectId"
+      },
+      "id": "db-column:users#_id",
+      "kind": "db-column",
+      "name": "users._id"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:users#address.city",
+      "kind": "db-column",
+      "name": "users.address.city"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String"
+      },
+      "id": "db-column:users#address.zip",
+      "kind": "db-column",
+      "name": "users.address.zip"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Date"
+      },
+      "id": "db-column:users#createdAt",
+      "kind": "db-column",
+      "name": "users.createdAt"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "String"
+      },
+      "id": "db-column:users#email",
+      "kind": "db-column",
+      "name": "users.email"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:users#name",
+      "kind": "db-column",
+      "name": "users.name"
+    },
+    {
+      "attributes": {
+        "default": "0",
+        "nullable": true,
+        "type": "Number"
+      },
+      "id": "db-column:users#profile.age",
+      "kind": "db-column",
+      "name": "users.profile.age"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "String"
+      },
+      "id": "db-column:users#profile.bio",
+      "kind": "db-column",
+      "name": "users.profile.bio"
+    },
+    {
+      "attributes": {
+        "nullable": true,
+        "type": "Array<String>"
+      },
+      "id": "db-column:users#roles",
+      "kind": "db-column",
+      "name": "users.roles"
+    },
+    {
+      "attributes": {
+        "nullable": false,
+        "type": "Date"
+      },
+      "id": "db-column:users#updatedAt",
+      "kind": "db-column",
+      "name": "users.updatedAt"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "_id"
+        ]
+      },
+      "id": "db-table:categories",
+      "kind": "db-table",
+      "name": "categories",
+      "path": "src/models/post.ts"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "_id"
+        ]
+      },
+      "id": "db-table:inboxes",
+      "kind": "db-table",
+      "name": "inboxes",
+      "path": "src/models/post.ts"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "(author)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "_id"
+        ]
+      },
+      "id": "db-table:posts",
+      "kind": "db-table",
+      "name": "posts",
+      "path": "src/models/post.ts"
+    },
+    {
+      "attributes": {
+        "kind": "table",
+        "primaryKey": [
+          "_id"
+        ]
+      },
+      "id": "db-table:tag_list",
+      "kind": "db-table",
+      "name": "tag_list",
+      "path": "src/models/post.ts"
+    },
+    {
+      "attributes": {
+        "indexes": [
+          "name_email(name, email)",
+          "unique (email)"
+        ],
+        "kind": "table",
+        "primaryKey": [
+          "_id"
+        ]
+      },
+      "id": "db-table:users",
+      "kind": "db-table",
+      "name": "users",
+      "path": "src/models/user.ts"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "db-table:categories",
+      "id": "has-column(db-table:categories -> db-column:categories#__v)",
+      "kind": "has-column",
+      "to": "db-column:categories#__v"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:categories",
+      "id": "has-column(db-table:categories -> db-column:categories#_id)",
+      "kind": "has-column",
+      "to": "db-column:categories#_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:categories",
+      "id": "has-column(db-table:categories -> db-column:categories#title)",
+      "kind": "has-column",
+      "to": "db-column:categories#title"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:inboxes",
+      "id": "has-column(db-table:inboxes -> db-column:inboxes#__v)",
+      "kind": "has-column",
+      "to": "db-column:inboxes#__v"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:inboxes",
+      "id": "has-column(db-table:inboxes -> db-column:inboxes#_id)",
+      "kind": "has-column",
+      "to": "db-column:inboxes#_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:inboxes",
+      "id": "has-column(db-table:inboxes -> db-column:inboxes#owner)",
+      "kind": "has-column",
+      "to": "db-column:inboxes#owner"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#_id)",
+      "kind": "has-column",
+      "to": "db-column:posts#_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#author)",
+      "kind": "has-column",
+      "to": "db-column:posts#author"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#created)",
+      "kind": "has-column",
+      "to": "db-column:posts#created"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#meta.views)",
+      "kind": "has-column",
+      "to": "db-column:posts#meta.views"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#tags)",
+      "kind": "has-column",
+      "to": "db-column:posts#tags"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:posts",
+      "id": "has-column(db-table:posts -> db-column:posts#title)",
+      "kind": "has-column",
+      "to": "db-column:posts#title"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:tag_list",
+      "id": "has-column(db-table:tag_list -> db-column:tag_list#__v)",
+      "kind": "has-column",
+      "to": "db-column:tag_list#__v"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:tag_list",
+      "id": "has-column(db-table:tag_list -> db-column:tag_list#_id)",
+      "kind": "has-column",
+      "to": "db-column:tag_list#_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:tag_list",
+      "id": "has-column(db-table:tag_list -> db-column:tag_list#label)",
+      "kind": "has-column",
+      "to": "db-column:tag_list#label"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#__v)",
+      "kind": "has-column",
+      "to": "db-column:users#__v"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#_id)",
+      "kind": "has-column",
+      "to": "db-column:users#_id"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#address.city)",
+      "kind": "has-column",
+      "to": "db-column:users#address.city"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#address.zip)",
+      "kind": "has-column",
+      "to": "db-column:users#address.zip"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#createdAt)",
+      "kind": "has-column",
+      "to": "db-column:users#createdAt"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#email)",
+      "kind": "has-column",
+      "to": "db-column:users#email"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#name)",
+      "kind": "has-column",
+      "to": "db-column:users#name"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#profile.age)",
+      "kind": "has-column",
+      "to": "db-column:users#profile.age"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#profile.bio)",
+      "kind": "has-column",
+      "to": "db-column:users#profile.bio"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#roles)",
+      "kind": "has-column",
+      "to": "db-column:users#roles"
+    },
+    {
+      "attributes": {},
+      "from": "db-table:users",
+      "id": "has-column(db-table:users -> db-column:users#updatedAt)",
+      "kind": "has-column",
+      "to": "db-column:users#updatedAt"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "_id"
+        ]
+      },
+      "from": "db-column:inboxes#owner",
+      "id": "references(db-column:inboxes#owner -> db-table:users)",
+      "kind": "references",
+      "to": "db-table:users"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "_id"
+        ]
+      },
+      "from": "db-column:posts#author",
+      "id": "references(db-column:posts#author -> db-table:users)",
+      "kind": "references",
+      "to": "db-table:users"
+    },
+    {
+      "attributes": {
+        "refColumns": [
+          "_id"
+        ]
+      },
+      "from": "db-column:posts#tags",
+      "id": "references(db-column:posts#tags -> db-table:tag_list)",
+      "kind": "references",
+      "to": "db-table:tag_list"
+    }
+  ],
+  "schemaVersion": 1
+}
