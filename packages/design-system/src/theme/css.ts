@@ -1,6 +1,6 @@
 import { colorCssText, resolveColorTheme } from './color.js';
 import { MOTION_TOKENS } from './motion.js';
-import { DESIGN_TOKEN_CSS_VARS } from './tokens.js';
+import { DESIGN_TOKEN_CSS_VARS, SHADOW_TONE_TOKENS, type ShadowTone } from './tokens.js';
 
 /**
  * 공통 시각화 CSS. 색은 `--gestalt-color-*`만 읽는다. 기본 테마 값을 :root에 깔아 두어서
@@ -13,8 +13,28 @@ export const MOTION_CSS_VARS = Object.entries(MOTION_TOKENS)
   .map(([k, val]) => `${k}:${val}`)
   .join(';');
 
+/** 테마 밝기별 그림자 선언. 색 테마를 까는 블록마다 그 밝기로 같이 넣는다 */
+export function shadowCssVars(tone: ShadowTone): string {
+  return Object.entries(SHADOW_TONE_TOKENS[tone])
+    .map(([k, val]) => `${k}:${val}`)
+    .join(';');
+}
+
+/**
+ * 밝기를 고르지 않는 화면용 그림자 블록. 선택자 구조는 digestThemeCss와 같아서 OS 다크 모드와 data-theme을 따른다.
+ * 테마 CSS 뒤에 실어야 한다. digestThemeCss는 끝에 이 블록을 붙여 싣는다
+ */
+export function shadowThemeCss(): string {
+  return (
+    `:root{${shadowCssVars('light')}}` +
+    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${shadowCssVars('dark')}}}` +
+    `:root[data-theme="dark"]{${shadowCssVars('dark')}}`
+  );
+}
+
 export function defaultThemeCss(selector = ':root'): string {
-  return `${selector}{${colorCssText(resolveColorTheme())};${MOTION_CSS_VARS};${DESIGN_TOKEN_CSS_VARS}}`;
+  const theme = resolveColorTheme();
+  return `${selector}{${colorCssText(theme)};${MOTION_CSS_VARS};${DESIGN_TOKEN_CSS_VARS};${shadowCssVars(theme.tone)}}`;
 }
 
 /**

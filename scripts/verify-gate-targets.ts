@@ -35,6 +35,7 @@ export const POSTBUILD_VERIFY = [
   'verify:routing',
   'verify:agents',
   'verify:design-tokens',
+  'verify:design-hardcode',
   'verify:silent-catch',
   'verify:lint-hygiene',
   'verify:changelog',

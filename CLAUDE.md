@@ -15,8 +15,9 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # Nx를 부르기 전에 scripts/verify-gate-targets.ts가 타깃 일곱 개에 package.json 스크립트가 다 있는지 본다 (Nx는 스크립트 없는 타깃을 건너뛰고 0으로 끝난다)
                    # Nx(nx run-many)를 거쳐 돈다. typecheck, verify:skill-confusion, lint, format:check, build는 .nx/cache에 캐시되고 test와 test:plugin-install은 매번 돈다
                    # 캐시를 지우려면 pnpm exec nx reset
-                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens, verify:silent-catch, verify:lint-hygiene, verify:changelog는 build의 postbuild가 돈다. 목록은 scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY와 맞춘다
+                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode, verify:silent-catch, verify:lint-hygiene, verify:changelog는 build의 postbuild가 돈다. 목록은 scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY와 맞춘다
                    # verify:design-tokens는 design-system 밖의 하드코딩 색을 scripts/design-tokens-allowlist.json과 대조한다. 색을 토큰으로 옮겼으면 목록 count도 같이 줄인다
+                   # verify:design-hardcode는 글자 크기, 굵기, 모서리, 그림자, 모션을 토큰 없이 적은 곳과 옛 토큰 이름을 파일별로 세어 scripts/design-hardcode-ratchet.json과 대조한다. 늘면 실패하고 줄면 기록도 내려야 통과한다(docs/design-system.md)
                    # verify:silent-catch는 packages/conductor에서 에러를 아무 처리 없이 넘기는 catch를, verify:lint-hygiene은 중첩 삼항과 이름 없는 큰 숫자, 상태 칸에 문자열을 바로 넣는 대입을 파일별로 세어 허용 목록(scripts/*-allowlist.json)과 대조한다
                    # 두 검사는 count가 늘어도 줄어도 실패하고 목록 합계가 origin/main보다 커도 실패한다. 고쳐서 줄었으면 목록 count도 같이 줄인다
                    # lint는 --quiet로 돌아 warn을 안 본다. 위생 규칙 세 개는 eslint.config.js에 warn으로 걸어 두고 verify:lint-hygiene이 강제한다. 이 검사는 eslint-disable 주석을 무시한다
