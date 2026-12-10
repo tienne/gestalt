@@ -67,6 +67,25 @@ function render(input) {
   rels.forEach(function (r) { relKinds[r.kind] = true; });
   var manyKinds = Object.keys(relKinds).length > 1;
 
+  // 묶음 안 관계는 다시 배치해도 그대로다. 배치마다 전체 관계를 훑지 않게 한 번만 모은다
+  var relsFrom = {};
+  rels.forEach(function (r) { (relsFrom[r.from] = relsFrom[r.from] || []).push(r.to); });
+  var innerRels = {};
+  groups.forEach(function (g) {
+    var inside = {}, seen = {}, list = [];
+    g.items.forEach(function (id) { if (byId[id]) inside[id] = true; });
+    g.items.forEach(function (id) {
+      if (!inside[id] || seen[id] || !relsFrom[id]) return;
+      seen[id] = {};
+      relsFrom[id].forEach(function (to) {
+        if (!inside[to] || seen[id][to]) return;
+        seen[id][to] = true;
+        list.push({ from: id, to: to });
+      });
+    });
+    innerRels[g.id] = list;
+  });
+
   // 묶음 사이 관계 수. 묶음을 고르고 층을 나누는 데 쓴다
   var degree = {};
   groups.forEach(function (g) { degree[g.id] = 0; });
@@ -165,16 +184,12 @@ function render(input) {
   function innerLayers(g) {
     var ids = g.items.filter(function (id) { return byId[id]; });
     if (ids.length < 2 || g.basis === 'single') return null;
-    var inside = {};
-    ids.forEach(function (id) { inside[id] = true; });
     var flat = ids.every(function (id) { return (byId[id].depth || 1) <= 1 || g.basis !== 'item'; });
     if (!flat) return null;
-    var succ = {}, any = false;
+    if (innerRels[g.id].length === 0) return null;
+    var succ = {};
     ids.forEach(function (id) { succ[id] = []; });
-    rels.forEach(function (r) {
-      if (inside[r.from] && inside[r.to] && succ[r.from].indexOf(r.to) < 0) { succ[r.from].push(r.to); any = true; }
-    });
-    if (!any) return null;
+    innerRels[g.id].forEach(function (r) { succ[r.from].push(r.to); });
     var state = {}, post = [];
     function visit(id) {
       state[id] = 1;
@@ -259,6 +274,13 @@ function render(input) {
     return box;
   }
 
+  // 상자 크기는 묶음과 펼침 여부로만 정해진다. 접기를 되풀이할 때 다시 재지 않는다
+  var boxCache = {};
+  function boxOf(g) {
+    var key = g.id + (open[g.id] ? ':o' : ':c');
+    return boxCache[key] || (boxCache[key] = measureBox(g));
+  }
+
   // 화살표 끝의 사각형. side면 카드 옆으로 나가 경계 밖 통로를 탄다
   function rectIn(key, pos, boxes) {
     var gid = nodeGroup(key), p = pos[gid], b = boxes[gid];
@@ -309,7 +331,7 @@ function render(input) {
       });
     });
     var boxes = {};
-    groups.forEach(function (g) { boxes[g.id] = measureBox(g); });
+    groups.forEach(function (g) { boxes[g.id] = boxOf(g); });
     var layers = [], loose = [];
     groups.forEach(function (g) {
       if (!linked[g.id]) { loose.push(g.id); return; }
@@ -318,8 +340,9 @@ function render(input) {
     });
     // 이웃 묶음의 평균 자리로 층 안 순서를 맞춰 교차를 줄인다
     var index = {};
-    function reindex() { layers.forEach(function (c) { c.forEach(function (id, i) { index[id] = i; }); }); }
-    reindex();
+    // 한 층을 정렬하면 그 층의 자리만 바뀐다. 층마다 전체를 다시 매기면 층이 많을 때 층 수의 제곱으로 느려진다
+    function reindex(c) { c.forEach(function (id, i) { index[id] = i; }); }
+    layers.forEach(function (c) { reindex(c); });
     function sweep(c, nbrs) {
       var score = {};
       c.forEach(function (id, i) {
@@ -329,8 +352,8 @@ function render(input) {
       c.sort(function (a, b) { return score[a] - score[b] || index[a] - index[b]; });
     }
     for (var round = 0; round < 3; round++) {
-      for (var k = 1; k < layers.length; k++) { sweep(layers[k], pred); reindex(); }
-      for (var k2 = layers.length - 2; k2 >= 0; k2--) { sweep(layers[k2], succ); reindex(); }
+      for (var k = 1; k < layers.length; k++) { sweep(layers[k], pred); reindex(layers[k]); }
+      for (var k2 = layers.length - 2; k2 >= 0; k2--) { sweep(layers[k2], succ); reindex(layers[k2]); }
     }
     // 층마다 한 행. 행이 너무 넓으면 같은 층을 몇 행으로 나눈다
     var rows = [];
@@ -356,7 +379,8 @@ function render(input) {
         r.h = Math.max(r.h, boxes[id].h);
       });
     });
-    // 행 사이 통로마다 가로선 자리를 나눈다. 같은 카드에서 나가는 선은 한 자리를 같이 써서 버스처럼 갈라진다
+    // 행 사이 통로마다 가로선 자리를 나눈다. 한 카드에서 나가는 선은 출발점과 가로선 자리 하나를 같이 쓰다가
+    // 통로의 가로선에서 도착 카드 쪽으로 갈라진다. 선마다 자리를 주면 통로가 선 수만큼 높아진다
     var chans = rows.map(function () { return { keys: [], at: {} }; });
     function use(c, key, x) {
       var ch = chans[c];
@@ -423,8 +447,22 @@ function render(input) {
     return false;
   }
   function tooBig(l) { return l.bottom + PAD * 3 > MAX_SIDE || l.width > MAX_SIDE; }
+  // 하나 접을 때마다 다시 배치하면 묶음이 많을 때 샌드박스 시간을 넘긴다. 넘친 길이만큼 몇 개를 한꺼번에 접는다.
+  // 그래도 안 줄면 남은 묶음을 다 접고 하나씩 뺀다
+  var FOLD_PX = 200, MAX_PASSES = 20;
   var L = layout();
-  while (tooBig(L) && (foldOne() || dropOne())) L = layout();
+  for (var pass = 0; pass < MAX_PASSES && tooBig(L); pass++) {
+    var over = Math.max(L.bottom + PAD * 3, L.width) - MAX_SIDE;
+    var want = Math.max(1, Math.ceil(over / FOLD_PX)), did = false;
+    for (var f = 0; f < want && foldOne(); f++) did = true;
+    if (!did && !dropOne()) break;
+    L = layout();
+  }
+  if (tooBig(L)) {
+    while (foldOne()) {}
+    L = layout();
+    while (tooBig(L) && dropOne()) L = layout();
+  }
   function rectOf(key) { return rectIn(key, L.pos, L.boxes); }
 
   // 여러 층을 건너뛰는 선이 카드를 지나지 않도록 사이 행들의 빈틈에서 세로 통로를 고른다
