@@ -35,7 +35,7 @@ export interface MotionSpec {
 }
 
 /**
- * 모션 지속 시간과 이징. 누름 피드백(press), 색 전환(color), 기본 전환(base), 튀어나오기(pop), 안내 카드(guide), 아래에서 떠오르기(fade-up), 화면 진입(view-in)이다.
+ * 모션 지속 시간과 이징. 누름 피드백(press), 색 전환(color), 기본 전환(base), 작게 시작해 살짝 넘치며 커지는 등장(pop), 안내 카드(guide), 아래에서 떠오르기(fade-up), 화면 진입(view-in)이다.
  */
 export const MOTION_STEP_TOKENS = {
   '--gestalt-duration-press': '120ms',

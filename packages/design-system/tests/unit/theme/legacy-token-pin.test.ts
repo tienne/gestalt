@@ -27,7 +27,7 @@ import {
   WARM_PAPER_ROLE_COLORS,
 } from '#design-system/theme/warm-paper.js';
 
-// PR6에서 지운 이름. --gestalt-radius-card는 20px 카드 이름으로 다시 쓰여서 여기 없다
+// 지운 옛 이름. --gestalt-radius-card는 20px 카드 이름으로 다시 쓰여서 여기 없다
 const REMOVED_NAMES = [
   '--gestalt-radius-sm',
   '--gestalt-radius-md',

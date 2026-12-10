@@ -48,7 +48,7 @@ export const GAP_TOKENS = {
   '--gestalt-gap-section': ref('--gestalt-space-6'),
 } as const;
 
-/** 모서리 역할. 16px 이상은 누르는 큰 카드(card)와 지도(map)에만 쓴다 */
+/** 모서리 역할. 16px 이상은 누르는 큰 카드(card)와 지도(map), 알약(pill)에만 쓴다 */
 export const RADIUS_ROLE_TOKENS = {
   '--gestalt-radius-tab': '8px',
   '--gestalt-radius-input': '10px',
@@ -104,7 +104,7 @@ export const FONT_ROLE_TOKENS = {
 } as const;
 
 /**
- * 굵기 네 단계. 본문은 regular, 라벨과 강조는 semibold, 제목은 bold, 눈썹 라벨은 heavy다.
+ * 굵기 네 단계. 본문은 regular, 라벨과 강조는 semibold, 제목은 bold, 대문자 라벨은 heavy다.
  * Pretendard 정적 글꼴에는 650과 750 굵기 파일이 없어 브라우저가 가까운 굵기 파일로 그린다
  */
 export const WEIGHT_STEP_TOKENS = {
