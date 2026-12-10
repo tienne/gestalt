@@ -19,6 +19,7 @@ import {
   ProjectionViewError,
   isProjectionRepoKey,
   projectionRepoKey,
+  type BlickProjection,
   type BlickView,
   type ProjectionViewStore,
 } from './projection-view.js';
@@ -175,11 +176,12 @@ export function respondBlick(
   return true;
 }
 
-/** 구조 그림 화면 경로. 화면과 갱신은 GET이고 선택 저장만 POST다 */
+/** 구조 그림 화면 경로. 화면과 갱신은 GET이고 선택 저장과 묶음 펼치기는 POST다 */
 export const PROJECTION_PATHS = {
   page: '/projection',
   view: '/api/projection-view',
   select: '/api/projection-select',
+  expand: '/api/projection-expand',
 } as const;
 
 export const PROJECTION_TOKEN_HEADER = 'x-gestalt-blick-token';
@@ -190,6 +192,11 @@ export interface ProjectionRoute {
   store: ProjectionViewStore;
   /** 서버가 뜰 때 만든 토큰. 화면에 실어 보내고 POST에서 다시 받는다 */
   token: string;
+  /**
+   * 펼친 묶음에 맞춰 그림을 다시 그린다. viewer는 렌더러를 모르므로 apps가 넣는다.
+   * 비우거나 null을 돌려주면(사용자 렌더러 신뢰가 없을 때 등) 그림은 그대로 두고 옆 목록만 바뀐다
+   */
+  rerender?: (projection: BlickProjection, expanded: readonly string[]) => Promise<string | null>;
 }
 
 /** 구조 그림 화면 주소. 서버 주소 뒤에 붙인다 */
@@ -197,11 +204,13 @@ export function projectionPagePath(repoRoot: string): string {
   return `${PROJECTION_PATHS.page}?repo=${projectionRepoKey(repoRoot)}`;
 }
 
-function viewJson(view: BlickView): string {
+function viewJson(view: BlickView, svg?: string): string {
   return JSON.stringify({
     stamp: view.stamp,
     viewId: view.projection?.viewId ?? null,
     selected: view.selected.map((i) => i.id),
+    expanded: view.expanded,
+    ...(svg !== undefined ? { svg } : {}),
   });
 }
 
@@ -295,6 +304,56 @@ function applySelect(route: ProjectionRoute, raw: string, res: ServerResponse): 
   }
 }
 
+async function applyExpand(
+  route: ProjectionRoute,
+  raw: string,
+  res: ServerResponse,
+): Promise<void> {
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    send(res, 400, TEXT, 'JSON이 아니에요');
+    return;
+  }
+  const b = body as { repo?: unknown; viewId?: unknown; group?: unknown; open?: unknown };
+  if (
+    typeof b.repo !== 'string' ||
+    typeof b.viewId !== 'string' ||
+    typeof b.group !== 'string' ||
+    typeof b.open !== 'boolean' ||
+    !isProjectionRepoKey(b.repo)
+  ) {
+    send(res, 400, TEXT, 'repo, viewId, group, open이 필요해요');
+    return;
+  }
+  const { repo, viewId, group, open } = b;
+  try {
+    // 펼침 상태부터 저장하고 그림은 그다음에 바꾼다. 다시 그리기가 실패해도 목록은 맞게 남는다
+    const view = route.store.expand(repo, viewId, group, open);
+    const projection = view.projection;
+    let svg: string | null = null;
+    if (route.rerender && projection) {
+      try {
+        svg = await route.rerender(projection, view.expanded);
+      } catch (e) {
+        process.stderr.write(
+          `[viewer] projection rerender failed: ${e instanceof Error ? e.message : String(e)}\n`,
+        );
+      }
+    }
+    if (svg === null) {
+      send(res, 200, JSON_TYPE, viewJson(view));
+      return;
+    }
+    const drawn = route.store.expand(repo, viewId, group, open, svg);
+    send(res, 200, JSON_TYPE, viewJson(drawn, svg));
+  } catch (e) {
+    if (!(e instanceof ProjectionViewError)) throw e;
+    send(res, SELECT_ERROR_STATUS[e.code], TEXT, e.message);
+  }
+}
+
 /**
  * 선택 저장(POST)에 답한다. 경로가 아니면 false다. rejectLocalRequest가 GET만 받으므로 그보다 먼저 부른다.
  * 본문은 비동기로 읽고 응답도 그 뒤에 보낸다
@@ -305,7 +364,8 @@ export function respondProjectionSelect(
   res: ServerResponse,
 ): boolean {
   const path = (req.url ?? '/').split('?', 1)[0];
-  if (req.method !== 'POST' || path !== PROJECTION_PATHS.select) return false;
+  if (req.method !== 'POST') return false;
+  if (path !== PROJECTION_PATHS.select && path !== PROJECTION_PATHS.expand) return false;
   if (rejectSelectRequest(route, req, res)) return true;
   const chunks: Buffer[] = [];
   let size = 0;
@@ -315,18 +375,23 @@ export function respondProjectionSelect(
     if (size > MAX_PROJECTION_BODY_BYTES) tooLarge = true;
     else chunks.push(chunk);
   });
+  const failed = (e: unknown) => {
+    process.stderr.write(
+      `[viewer] projection ${path} failed: ${e instanceof Error ? e.message : String(e)}\n`,
+    );
+    if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
+  };
   req.on('end', () => {
     if (tooLarge) {
       send(res, 413, TEXT, '요청이 너무 커요');
       return;
     }
+    const raw = Buffer.concat(chunks).toString('utf8');
     try {
-      applySelect(route, Buffer.concat(chunks).toString('utf8'), res);
+      if (path === PROJECTION_PATHS.select) applySelect(route, raw, res);
+      else applyExpand(route, raw, res).catch(failed);
     } catch (e) {
-      process.stderr.write(
-        `[viewer] projection select failed: ${e instanceof Error ? e.message : String(e)}\n`,
-      );
-      if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
+      failed(e);
     }
   });
   req.on('error', () => {

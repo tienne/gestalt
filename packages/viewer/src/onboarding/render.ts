@@ -99,6 +99,13 @@ const ONBOARDING_CSS = `.ob-copy { margin: 0; overflow-wrap: anywhere; }
 .ob-ev-kind { margin-right: 8px; color: var(--text-3); font-size: var(--gestalt-type-caption-size); }
 `;
 
+/**
+ * 시퀀스 그림은 단계를 넘겨도 상자 높이가 안 바뀌게 모든 단계를 다 그린 높이로 잡고 아직 안 온 메시지만 숨긴다.
+ * 그래서 첫 단계에서는 화살표 하나 아래가 비어 보인다. 온보딩은 숨기는 대신 흐리게 미리 보여 빈칸을 채운다
+ */
+const SEQUENCE_PREVIEW_CSS = `.ob-figure .wg-msg.w-hide, .ob-figure .wg-actor.w-hide { visibility: visible; opacity: .3; }
+`;
+
 /** 두 쪽 말을 다 싣고 한쪽은 CSS가 숨긴다. tag는 블록이면 p, 줄 안이면 span */
 function copyHtml(c: Copy, tag: 'p' | 'span', cls: string): string {
   return READERS.map(
@@ -306,7 +313,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     label: '온보딩 정보',
   });
 
-  const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
+  const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}${SEQUENCE_PREVIEW_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
 
   return [
     '<!doctype html>',

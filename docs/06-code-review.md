@@ -34,6 +34,8 @@ ges_execute({ action: "review_start", sessionId: "<executeSessionId>" })
 
 review_start 때 MCP 서버가 구조 추출기로 두 시점을 비교해 요약을 만들어 리뷰 세션에 둬요. 리포트는 상태 줄 바로 아래, 이슈 요약보다 위에 이 요약을 그려요. 절 순서는 공개 API 깨짐, 의존 방향 변화, 규칙 위반, 나머지예요. 리뷰어가 diff를 열기 전에 무엇이 깨질 수 있는지부터 보게 하려는 거예요. 구조가 안 바뀌었으면 `변경 없음 (base → head)` 한 줄만 적어요.
 
+요약 첫 줄 아래에는 바뀐 추출기마다 그림으로 보는 줄을 두 개씩 붙여요. 하나는 PNG를 그리는 `gestalt structure render <추출기> --base <base> --head <head>`이고 다른 하나는 Blick 화면에 여는 `ges_blick` `open_projection` 호출이에요. head가 작업 트리면 두 줄 모두 head를 빼요. 그림은 기본으로 바뀐 항목과 영향 받는 항목만 묶어서 그려요([구조 그림](./structure.md#구조-그림)).
+
 | 리뷰 대상 | base | head |
 | --- | --- | --- |
 | 로컬 PR(`prId`) | PR의 `baseSha` | PR의 `headSha` |

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewConsensusResult } from '#core/core/types.js';
-import type { StructureChangeSummary } from '#core/core/structure-summary.js';
+import {
+  structureProjectionLinks,
+  type StructureChangeSummary,
+} from '#core/core/structure-summary.js';
 import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import { ReviewReportGenerator } from '#engine/review/report-generator.js';
 
@@ -46,6 +49,33 @@ function summary(overrides: Partial<StructureChangeSummary> = {}): StructureChan
 }
 
 describe('리뷰 리포트의 구조 변경 요약', () => {
+  it('바뀐 추출기마다 그림 명령과 Blick 호출을 절보다 위에 적는다', () => {
+    const { markdown } = generator.generate(consensus, 1, undefined, undefined, summary());
+
+    const at = markdown.indexOf('그림으로 보기');
+    expect(at).toBeGreaterThan(markdown.indexOf('## 구조 변경 요약'));
+    expect(at).toBeLessThan(markdown.indexOf('### 공개 API 깨짐'));
+    expect(markdown).toContain('- `gestalt structure render ts-public-api --base abc1234`');
+    expect(markdown).toContain(
+      '  - `ges_blick {"action":"open_projection","extractor":"ts-public-api","base":"abc1234"}`',
+    );
+  });
+
+  it('그림 줄은 바뀐 추출기만 싣고 커밋 head는 짧게 붙인다', () => {
+    const head = 'f'.repeat(40);
+    const links = structureProjectionLinks(
+      summary({ head, extractors: ['mcp-tools', 'ts-public-api'] }),
+    );
+    expect(links).toEqual([
+      {
+        extractor: 'ts-public-api',
+        render: 'gestalt structure render ts-public-api --base abc1234 --head ffffffffff',
+        open: 'ges_blick {"action":"open_projection","extractor":"ts-public-api","base":"abc1234","head":"ffffffffff"}',
+      },
+    ]);
+    expect(structureProjectionLinks(summary({ status: 'unchanged', publicApi: [] }))).toEqual([]);
+  });
+
   it('요약이 있으면 상태 줄 바로 아래, 이슈 요약보다 위에 적는다', () => {
     const { markdown } = generator.generate(consensus, 1, undefined, undefined, summary());
 

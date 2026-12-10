@@ -49,12 +49,12 @@
 
 ### 명령별 옵션
 
-| 옵션           | 받는 명령                | 설명                                                                |
-| -------------- | ------------------------ | ------------------------------------------------------------------- |
-| `--ref <ref>`  | `extract`, `determinism` | 읽을 커밋이나 브랜치. 비우면 작업 트리                              |
-| `--no-cache`   | `extract`, `diff`        | 커밋 시점 캐시를 안 쓴다                                            |
-| `--rules <path>` | `diff`                 | 레포 루트 기준 규칙 파일. 기본 `.gestalt-structure/rules.yaml`      |
-| `--dir <path>` | `snapshot *`             | 레포 루트 기준 스냅샷 디렉토리. 기본 `.gestalt-structure/snapshots` |
+| 옵션             | 받는 명령                | 설명                                                                |
+| ---------------- | ------------------------ | ------------------------------------------------------------------- |
+| `--ref <ref>`    | `extract`, `determinism` | 읽을 커밋이나 브랜치. 비우면 작업 트리                              |
+| `--no-cache`     | `extract`, `diff`        | 커밋 시점 캐시를 안 쓴다                                            |
+| `--rules <path>` | `diff`                   | 레포 루트 기준 규칙 파일. 기본 `.gestalt-structure/rules.yaml`      |
+| `--dir <path>`   | `snapshot *`             | 레포 루트 기준 스냅샷 디렉토리. 기본 `.gestalt-structure/snapshots` |
 
 스냅샷 명령은 늘 작업 트리를 읽는다. 캐시는 커밋 시점에만 쓰므로 스냅샷 명령에는 `--no-cache`가 없다.
 
@@ -97,7 +97,6 @@ pnpm tsx bin/gestalt.ts structure extract
   github-actions  항목 10  관계 14  10ms
   mcp-tools  항목 315  관계 297  123ms
   plugin-assets  항목 121  관계 129  43ms
-  renderer-scenarios  항목 5  관계 3  1ms
   tetragon-policies  항목 0  관계 0  2ms
   ts-public-api  항목 285  관계 284  34ms
   workspace-deps  항목 9  관계 23  2ms
@@ -175,7 +174,6 @@ determinism 통과 (worktree)
   github-actions  같음  9638바이트
   mcp-tools  같음  152373바이트
   plugin-assets  같음  111301바이트
-  renderer-scenarios  같음  4898바이트
   tetragon-policies  같음  95바이트
   ts-public-api  같음  185228바이트
   workspace-deps  같음  14807바이트
@@ -261,16 +259,16 @@ MCP에는 캐시를 끄는 칸이 없다. 커밋 시점을 읽으면 늘 캐시�
 
 ### 응답
 
-| Action                      | 응답                                                                                           |
-| --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `structure_extract`         | `report`, `summary`(추출기별 항목 수와 관계 수). `extractors`를 줬을 때만 `documents`도 싣는다 |
+| Action                      | 응답                                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `structure_extract`         | `report`, `summary`(추출기별 항목 수와 관계 수). `extractors`를 줬을 때만 `documents`도 싣는다                                                       |
 | `structure_diff`            | `changedFiles`, `diffs`(바뀐 게 있는 추출기만), `base`, `head`, `rules`, `violations`, `summary`. CLI `diff`처럼 규칙 파일이나 기본 위험 규칙을 건다 |
-| `structure_determinism`     | CLI `--json`과 같다                                                                            |
-| 스냅샷 액션 셋              | CLI `--json`과 같다                                                                            |
-| `structure_sweep`           | [sweep](#sweep)의 결과. `bookmarkTop`을 줬으면 `bookmarks`(`saved`, `existing`)도 싣는다       |
-| `structure_bookmark_save`   | `saved`(저장한 북마크), `hint`                                                                 |
-| `structure_bookmark_list`   | `path`(북마크 파일 경로), `bookmarks`                                                          |
-| `structure_bookmark_remove` | `removed`(지웠으면 `true`), `name`                                                             |
+| `structure_determinism`     | CLI `--json`과 같다                                                                                                                                  |
+| 스냅샷 액션 셋              | CLI `--json`과 같다                                                                                                                                  |
+| `structure_sweep`           | [sweep](#sweep)의 결과. `bookmarkTop`을 줬으면 `bookmarks`(`saved`, `existing`)도 싣는다                                                             |
+| `structure_bookmark_save`   | `saved`(저장한 북마크), `hint`                                                                                                                       |
+| `structure_bookmark_list`   | `path`(북마크 파일 경로), `bookmarks`                                                                                                                |
+| `structure_bookmark_remove` | `removed`(지웠으면 `true`), `name`                                                                                                                   |
 
 북마크 액션이 실패하면(이름이 겹침, 파일이 깨짐) `{ "error": "<메시지>" }`를 돌려준다.
 
@@ -381,7 +379,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 | `frontend-routes`     | `routes`              | `**/*.{tsx,jsx}`, `**/*{route,Route,router,Router}*.{ts,js}`                                                                                                                        | `page`, `layout`, `mount`, `unresolved`                          | `uses`                    |
 | `frontend-components` | `generic`             | `**/*.{tsx,jsx}`                                                                                                                                                                    | `component`, `external-component`                                | `renders`                 |
 
-일곱 종 모두 `read-only`라 파일만 읽는다. `github-actions`를 뺀 여섯은 기본 제외 목록(`DEFAULT_EXCLUDE`)을 건다. 테스트 fixture나 빌드 산출물을 레포 구조로 읽으면 예제 레포의 패키지나 도구가 진짜 구조에 섞이기 때문이다.
+일곱 종 모두 `read-only`라 파일만 읽는다. `github-actions`를 뺀 여섯은 기본 제외 목록(`DEFAULT_EXCLUDE`)을 건다. 테스트 fixture나 빌드 산출물을 레포 구조로 읽으면 예제 레포의 패키지나 도구가 진짜 구조에 섞이기 때문이다. generic의 `renderer-scenarios`도 같은 목록을 건다. 테스트 fixture 아래 둔 시나리오 문서를 읽으려면 [등록 파일](#등록-파일과-사용자-추출기)에서 이 추출기의 `sources`를 그 경로로 좁히고 `exclude`를 `["**/node_modules/**"]`로 덮어쓴다.
 
 ```text
 **/node_modules/**  **/dist/**  **/build/**  **/coverage/**
@@ -518,14 +516,14 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 
 구조 변경 요약은 `ts-field` 변경을 이렇게 나눈다.
 
-| 변경                           | 절                |
-| ------------------------------ | ----------------- |
-| 선택 필드 추가                 | 나머지(안 깨진다) |
-| 새 인터페이스와 같이 생긴 필드 | 나머지(안 깨진다) |
-| 있던 인터페이스에 필수 필드 추가 | 공개 API 깨짐   |
-| 필드 삭제                      | 공개 API 깨짐     |
-| 선택을 필수로, 필수를 선택으로 | 공개 API 깨짐     |
-| 필드 타입이나 `readonly` 변경  | 공개 API 깨짐     |
+| 변경                             | 절                |
+| -------------------------------- | ----------------- |
+| 선택 필드 추가                   | 나머지(안 깨진다) |
+| 새 인터페이스와 같이 생긴 필드   | 나머지(안 깨진다) |
+| 있던 인터페이스에 필수 필드 추가 | 공개 API 깨짐     |
+| 필드 삭제                        | 공개 API 깨짐     |
+| 선택을 필수로, 필수를 선택으로   | 공개 API 깨짐     |
+| 필드 타입이나 `readonly` 변경    | 공개 API 깨짐     |
 
 필수를 선택으로 바꾸는 것도 깨짐으로 보는 건 그 값이 늘 있다고 믿고 읽던 쪽이 깨질 수 있어서다. `mcp-tools`의 입력 칸 항목(`mcp-input-field`)도 `optional` 속성이 있어서 있던 도구에 필수 칸을 더하면 같은 규칙으로 깨짐에 들어간다. 도구나 인터페이스가 같은 비교에서 새로 생겼으면 그 아래 칸은 필수여도 나머지로 간다. 그 칸을 안 넘기던 쪽이 아직 없어서다. 부모가 새것인지는 `has-field` 관계의 출발 항목이 이번에 추가됐는지로 본다.
 
@@ -998,30 +996,34 @@ snapshot check 통과
 
 추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. 표로는 안 보이는 모양(어느 종류에 항목이 몰렸는지, 바뀐 항목이 어디에 모였는지)을 한눈에 보려는 것이다. 그림은 [Blick 구조 그림 화면](./blick.md#구조-그림-화면)에 열어 사용자가 항목을 고르게 할 수도 있다.
 
+`--base`를 주면 기본은 리뷰용 그림이다. 바뀐 항목과 영향 받는 항목, 그 부모만 묶음 카드로 그리고 나머지는 개수만 센다. 전부 보려면 `--all`을 준다. 리뷰와 로컬 PR의 [구조 변경 요약](./structure-rules.md)은 바뀐 추출기마다 이 명령 줄과 `ges_blick` 호출 줄을 맨 위에 붙인다.
+
 ```bash
 gestalt structure render mcp-tools                     # 작업 트리의 mcp-tools 구조를 그린다
-gestalt structure render mcp-tools --base origin/main  # origin/main 대비 바뀐 항목을 표시해 그린다
+gestalt structure render mcp-tools --base origin/main  # origin/main 대비 바뀐 항목과 영향 받는 항목만 묶어 그린다
+gestalt structure render mcp-tools --base origin/main --all  # 안 바뀐 항목까지 전부 그린다
 gestalt structure render mcp-tools --base v1 --head v2 --out out/mcp.png
 gestalt structure render mcp-tools --base origin/main --open  # Blick 화면에 열고 Ctrl+C까지 띄워 둔다
 ```
 
-| 옵션              | 설명                                                |
-| ----------------- | --------------------------------------------------- |
-| `--base <ref>`    | 비교 기준. 주면 바뀐 항목을 표시한다                |
-| `--head <ref>`    | 그릴 시점. 비우면 작업 트리                         |
-| `--renderer <id>` | 렌더러 ID. 기본 `structure-columns`                 |
-| `--title <text>`  | 그림 제목. 기본은 추출기 ID                         |
+| 옵션              | 설명                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `--base <ref>`    | 비교 기준. 주면 바뀐 항목과 영향 받는 항목만 그린다                                      |
+| `--head <ref>`    | 그릴 시점. 비우면 작업 트리                                                              |
+| `--all`           | `--base`를 줘도 안 바뀐 항목까지 전부 그린다                                             |
+| `--renderer <id>` | 렌더러 ID. 비우면 [기본 렌더러](#기본-렌더러)를 고른다                                   |
+| `--title <text>`  | 그림 제목. 기본은 추출기 ID                                                              |
 | `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래. `--open`과 같이 줘도 이 경로에 쓴다 |
-| `--open`          | Blick 화면에 연다. 서버를 띄워 두고 Ctrl+C로 멈춘다 |
-| `--no-cache`      | 커밋 시점 캐시를 안 쓴다                            |
+| `--open`          | Blick 화면에 연다. 서버를 띄워 두고 Ctrl+C로 멈춘다                                      |
+| `--no-cache`      | 커밋 시점 캐시를 안 쓴다                                                                 |
 
 ```text
-$ gestalt structure render mcp-tools --base origin/main
-PNG: /path/to/repo/.gestalt/structure/renders/mcp-tools-9e4e6a02ccfc.png
-항목 340개 중 340개를 그렸고 변경은 51개예요.
+$ gestalt structure render frontend-routes --base v1 --head v2
+PNG: /path/to/repo/.gestalt/structure/renders/frontend-routes-9e4e6a02ccfc.png
+바뀐 항목 5개와 영향 받는 항목 3개를 묶음 1개로 그렸어요. 안 바뀐 항목 12개는 뺐어요(전부 보려면 --all).
 ```
 
-`--json`을 주면 `pngPath`, `extractor`, `renderer`, `items`, `drawnItems`, `changes`를 싣고 아래처럼 head만 그렸으면 `unchanged: true`도 싣는다.
+`--all`이나 한 시점 그림이면 `항목 340개 중 340개를 그렸고 변경은 51개예요.`처럼 옛 문구를 낸다. `--json`을 주면 `pngPath`, `extractor`, `renderer`, `scope`(`review`나 `all`), `items`, `drawnItems`, `changes`, `groups`(묶음 수)를 싣고 아래처럼 head만 그렸으면 `unchanged: true`도 싣는다.
 
 ### 그리는 내용
 
@@ -1031,12 +1033,37 @@ PNG: /path/to/repo/.gestalt/structure/renders/mcp-tools-9e4e6a02ccfc.png
 | ----------- | -------------------------------------------------------------------------------- |
 | `title`     | 그림 제목                                                                        |
 | `extractor` | 추출기 ID                                                                        |
-| `items`     | `{ id, kind, name, path?, change? }[]`. ID 순으로 정렬한다                       |
-| `relations` | `{ id, kind, from, to, change? }[]`                                              |
+| `scope`     | `review`(바뀐 항목과 영향 받는 항목만)나 `all`(전부)                             |
+| `items`     | 그린 항목. ID 순으로 정렬한다. 칸은 아래 표                                      |
+| `relations` | `{ id, kind, from, to, change?, attributes? }[]`. 양 끝을 다 그린 관계만 싣는다  |
+| `groups`    | 묶음. 칸은 아래 표                                                               |
+| `omitted`   | `review`에서 뺀 항목, 관계, 묶음 수                                              |
 | `theme`     | 배경, 글자, 선, 추가, 삭제, 변경 색. 디자인 시스템 토큰(`paper` 배경)에서 고른다 |
 
-- `--base` 없이 그리면 `change`가 없다
+| 항목 칸                    | 내용                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `change`                   | `added`, `removed`, `changed`, `renamed`. `--base` 없이 그리면 없다                                                         |
+| `previousName`             | 이름이 바뀐 항목의 옛 이름                                                                                                  |
+| `fields`                   | 수정된 항목의 `{ field, before?, after? }[]`. 속성 전후 값                                                                  |
+| `affected`                 | 자신은 안 바뀌었지만 바뀐 항목과 관계로 바로 이어진 항목                                                                    |
+| `links`                    | 바뀐 항목과 잇는 관계 `{ relation, item, direction, change? }[]`                                                            |
+| `risks`                    | 걸린 위험 규칙 `{ rule, level, reason? }[]`. 관계에도 같은 칸이 붙는다                                                      |
+| `group`, `parent`, `depth` | 속한 묶음, 포함 관계의 부모, 묶음 안 들여쓰기 깊이                                                                          |
+| `attributes`               | 지금 속성. 삭제된 항목은 지우기 전 속성이다. 안 바뀐 항목도 값을 그려야 하는 표나 막대 그림이 쓴다. 속성이 없으면 칸이 없다 |
+
+| 묶음 칸      | 내용                                                                    |
+| ------------ | ----------------------------------------------------------------------- |
+| `id`, `name` | 묶음 ID와 이름. 이름은 자르지 않는다                                    |
+| `basis`      | 묶은 기준. `item`(포함 사슬 맨 위 항목), `scope`(ID 범위), `kind`(종류) |
+| `items`      | 그린 항목 ID                                                            |
+| `counts`     | `added`, `removed`, `changed`, `renamed`, `affected` 개수               |
+| `unchanged`  | 묶음 안에서 그리지 않은 항목 수                                         |
+| `collapsed`  | 처음에 접힌 채로 그릴지                                                 |
+
 - `--base`를 주면 head 문서에 `added`와 `changed`를 달고 base에만 있던 항목과 관계를 `removed`로 더한다
+- 영향은 한 단계만 본다. 바뀐 항목과 포함이 아닌 관계로 바로 이어진 안 바뀐 항목이 `affected`다. 두 단계 너머까지 넣으면 의존이 많은 레포에서 그림이 다시 전체로 커져서다
+- 묶음은 포함 관계(`contains`)의 맨 위 항목으로 나눈다. 포함 관계가 없으면 ID의 범위(`kind:범위:이름`의 범위, 파일 경로면 그 디렉토리)로, 그것도 없으면 종류로 나눈다
+- `review`는 바뀐 항목과 영향 받는 항목이 8개를 넘는 묶음을 접은 채로 시작한다. 8개 이하면 펼친 채다. `all`은 묶음의 줄 수로 같은 기준을 건다. 접은 묶음은 PNG에서 개수와 대표 항목 세 줄, `외 N개`로 그린다. 삭제, 이름 바뀜, 수정, 추가, 영향 순으로 대표를 고른다
 - 비교 범위에서 그 추출기의 sources가 하나도 안 바뀌었으면 diff가 없다. 이때는 head 시점 구조를 표시 없이 그리고 그렇게 그렸다고 알린다
 - 그 시점에 추출기가 돌 파일이 없으면 그리지 않고 실패한다
 
@@ -1044,10 +1071,55 @@ PNG: /path/to/repo/.gestalt/structure/renders/mcp-tools-9e4e6a02ccfc.png
 
 렌더러는 모델을 받아 도형 목록을 돌려주는 JS다. 내장과 사용자 렌더러가 같은 계약으로 같은 샌드박스에서 돈다. 내장이라고 호스트에서 바로 돌리면 계약이 내장에만 느슨해져서다.
 
-| 렌더러              | 어디에                                 | 그리는 모양                                                                                                                                               |
-| ------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `structure-columns` | 내장(기본)                             | 항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 바뀐 항목을 열 위쪽에 먼저 둔다. 한 열이 40행을 넘으면 옆 열로 넘기고 600개를 넘으면 남은 개수만 적는다 |
-| 사용자 렌더러       | `.gestalt-structure/renderers/<id>.js` | 레포가 정한다. 파일 이름이 ID다                                                                                                                           |
+| 렌더러                | 어디에                                                        | 그리는 모양                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `structure-groups`    | 내장(`--base` 기본)                                           | 묶음마다 카드 하나. 머리에 `+추가 ~수정 -삭제 영향` 개수와 그리지 않은 항목 수를 적고 줄마다 종류와 속성 변화를 두 줄까지 적는다. 영향 줄은 점선, 삭제 줄은 짧은 점선 테두리다. 최대 3열로 쌓고 캔버스 높이를 넘는 묶음은 그리지 않고 개수만 적는다                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `structure-graph`     | 내장(포함이 아닌 관계가 있을 때 기본)                         | 묶음을 경계 상자로 그리고 층마다 한 줄씩 위에서 아래로 쌓는다. 관계는 행 사이 통로를 타고 꺾이는 직각선으로 잇고 한 카드에서 나가는 선은 출발점 하나를 같이 쓰다가 통로의 가로선에서 갈라진다. 같은 묶음 쌍의 관계는 화살표 하나로 합치고 `×N`을 단다. 경계 안 관계는 상자 안에서 줄을 나눠 쌓는다. 종류로만 묶인 항목은 카드 하나씩 따로 둔다. 안 바뀐 묶음은 접힌 요약 카드로 그리고 그림이 캔버스를 넘으면 변경이 적은 묶음부터 접는다. 한 층이 1500px을 넘으면 다음 줄로 넘긴다. 관계가 없는 묶음은 아래에 따로 모은다                                                                                                                           |
+| `structure-api`       | 내장(공개 API와 라우트 추출기, 시그니처가 바뀐 `--base` 기본) | 묶음(진입점, 도구, 라우트 범위)마다 절 하나를 두고 항목 하나를 두 칸 행으로 그린다. 왼쪽 칸에 이름과 종류, `+ 추가` 같은 상태 칩과 `위험 높음` 같은 등급 칩을 둔다. 오른쪽 칸에 시그니처 전후를 `- 전`, `+ 후` 알약으로 놓고 시그니처가 없는 항목은 바뀐 속성을 알약으로 적는다. 위험 이유는 그 아래 등급 색으로 적는다. 안 바뀐 행은 칩과 알약 없이 시그니처나 대표 속성을 흐리게 적는다. 위험이 걸린 묶음을 먼저 둔다                                                                                                                                                                                                                              |
+| `structure-er`        | 내장(DB 스키마 추출기)                                        | 테이블 하나를 카드 하나로 그리고 줄마다 칸 이름과 타입을 적는다. 칸 앞에 `PK`, `FK`, `UK`를 단다. 외래키는 FK 칸 줄에서 대상 테이블의 PK 줄로 직각선을 긋고 칸 타입이 enum 이름이면 enum 카드까지 점선으로 잇는다. 참조 받는 테이블을 왼쪽 열에 두고 enum은 맨 오른쪽 열이다. 대상 PK 줄을 안 그렸으면 카드 머리로 잇는다. 리뷰 범위에서는 카드 바닥에 안 그린 칸 수를 적는다. 칸은 카드당 40줄까지(접힌 묶음은 6줄) 그리고 위험, 바뀐 칸, PK, FK 순으로 남기며 넘친 칸은 카드 바닥에 `외 N개`로 적는다. 열은 10개까지 세우고 외래키 사슬이 그보다 깊으면 남은 테이블을 마지막 테이블 열에 모은다. 지운 칸과 enum 값에는 취소선을 긋는다             |
+| `structure-policy`    | 내장(`tetragon-policies`)                                     | 정책마다 절 하나를 두고 머리에 이름과 경로, 범위 속성, `적용 대상` 칩을 적는다. 그 아래 표의 행은 정책이 거는 훅 하나이고 칸은 규칙, 효과, 조건, 변경이다. 효과와 조건은 `actions`, `selectors`, `args` 값을 칩으로 늘어놓고 바뀐 값만 변경 색을 칠한다. 바뀐 행은 행 전체를 변경 색으로 칠하고 왼쪽에 `+ ~ -` 기호를 둔다. 정책에 안 걸린 항목(워크로드)은 맨 아래 절에 걸린 정책 칩과 함께 적는다                                                                                                                                                                                                                                                  |
+| `structure-chips`     | 내장(`github-agentic-workflows`)                              | 워크플로 하나를 카드 하나로 그려 세 열 중 가장 낮은 열에 차례로 올린다. 카드 머리에 이름과 상태, 경로, 이 항목을 묶는 쪽을 적는다. 목록 속성(`triggers`, `tools`, `network`, `permissions` 같은 것)과 나가는 관계(`imports`)는 소제목 아래 칩으로, 한 값짜리 속성은 맨 아래 `설정` 칩으로 늘어놓는다. 바뀐 한 값 속성은 `engine copilot → claude`처럼 앞뒤를 한 칩에 적는다. 워크플로가 없으면 관계의 대상이 아닌 항목을 카드로 세운다                                                                                                                                                                                                               |
+| `structure-bars`      | 내장(`code-statistics`)                                       | `code`, 없으면 `lines`, 그것도 없으면 처음 나온 숫자 속성을 기준으로 큰 값부터 가로 막대를 세운다. 바뀐 항목은 앞뒤가 겹치는 몫을 회색으로 깔고 늘어난 몫은 추가 색으로, 줄어든 몫은 점선 윤곽으로 그리고 `+4` 같은 차이를 적는다. 막대 아래에 파일, 주석, 빈 줄, 테스트 숫자를 적는다. 리뷰 범위에서는 머리에 합계 대신 바뀐 몫의 합을 적는다                                                                                                                                                                                                                                                                                                       |
+| `structure-text-diff` | 내장(`command-output`)                                        | 항목마다 `$ 명령` 머리를 두고 `output` 같은 여러 줄 글자 속성을 앞뒤 줄 번호와 함께 줄 단위로 비교한다. 앞뒤 같은 줄을 떼어 낸 가운데를 최장 공통 부분열로 비교한다. 가운데가 한쪽이라도 400줄을 넘거나 두 줄 수의 곱이 4만을 넘으면 지운 줄 다음에 추가한 줄을 통째로 적는다. 항목 하나는 120줄까지 적고 넘친 줄은 `… 지운 줄 N개 더`, `… 추가한 줄 N개 더`로 센다. 리뷰 범위에서는 바뀐 줄 앞뒤 두 줄만 남기고 나머지는 `… 같은 줄 N개`로 접는다. 안 바뀐 출력은 40줄까지 적는다                                                                                                                                                                   |
+| `structure-packing`   | 내장(`repository-map`)                                        | `item.parent`로 이은 계층을 원 안에 원으로 담는다. 잎 원의 넓이는 `lines`, 없으면 `size`에 비례한다. 형제 원은 큰 것부터 놓는다. 새 원은 바깥쪽에 이미 놓인 원 두 개에 함께 닿게 놓는다. 그런 자리가 여럿이면 가운데에 가장 가까운 곳을 고른다. 한 부모 아래 80개를 넘으면 남은 것을 `외 N개` 원 하나로 합친다. 원이 3,000개를 넘으면 가장 작은 잎부터 부모마다 `외 N개` 원 하나로 묶는다. 잎이 하나뿐인 부모는 묶지 않는다. 부모 사슬이 120단을 넘으면 그 아래를 `외 N개` 원 하나로 합친다. 화면에서 반지름이 2px보다 작은 원은 그 안을 그리지 않는다. 부모가 서로를 가리키는 항목은 맨 위에 둔다. 오른쪽에 바뀐 항목을 경로와 바뀐 속성으로 적는다 |
+| `structure-columns`   | 내장(한 시점, `--all` 기본)                                   | 항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 바뀐 항목을 열 위쪽에 먼저 둔다. 한 열이 40행을 넘으면 옆 열로 넘기고 600개를 넘으면 남은 개수만 적는다                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 사용자 렌더러         | `.gestalt-structure/renderers/<id>.js`                        | 레포가 정한다. 파일 이름이 ID다                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+#### 기본 렌더러
+
+`--renderer`를 비우면 내장 추출기는 추출기와 묶음(family)에 정해 둔 그림을 먼저 고른다. Projections가 추출기마다 기본 렌더러를 정해 두는 것과 같다.
+
+| 추출기                                                                                                              | 렌더러                |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 묶음이 `public-api`나 `routes`인 내장 추출기 (`ts-public-api`, `mcp-tools`, `rails-routes`, `openapi-spec` 같은 것) | `structure-api`       |
+| 묶음이 `db-schema`인 내장 추출기 (`prisma-schema`, `rails-schema`, `django-schema` 같은 것)                         | `structure-er`        |
+| `tetragon-policies`                                                                                                 | `structure-policy`    |
+| `github-agentic-workflows`                                                                                          | `structure-chips`     |
+| `code-statistics`                                                                                                   | `structure-bars`      |
+| `command-output`                                                                                                    | `structure-text-diff` |
+| `repository-map`                                                                                                    | `structure-packing`   |
+
+정해 둔 그림이 없는 추출기와 사용자 추출기는 모델을 보고 위에서부터 맞는 줄을 고른다. 사용자 추출기는 묶음을 적어도 이 기준을 받는다.
+
+| 모델                                                                                     | 렌더러              |
+| ---------------------------------------------------------------------------------------- | ------------------- |
+| `--all` 없이 `--base`로 비교했고 바뀐 항목 중 `attributes.signature` 전후가 실린 게 있다 | `structure-api`     |
+| 그린 항목 사이에 포함(`contains`, `has-field` 같은 부모 자식)이 아닌 관계가 있다         | `structure-graph`   |
+| 그런 관계가 없고 `--base`로 비교했다                                                     | `structure-groups`  |
+| 그런 관계가 없고 한 시점이나 `--all`이다                                                 | `structure-columns` |
+
+`structure-graph`의 배치는 [GitHub Next Projections](https://github.com/githubnext/projections)(MIT)의 graph 렌더러를 참고했다. 경계 안을 펼치고 바깥 묶음은 요약 카드로 접는 방식, 카드 쌍마다 화살표를 하나로 합치는 방식이 거기서 왔다. `structure-api`는 같은 레포의 API 렌더러와 라우트 그림에서 행을 두 칸으로 나누고 시그니처 전후를 알약으로 놓는 방식을 가져왔다. `structure-er`은 ER 렌더러에서 칸 줄끼리 외래키 선을 잇고 enum 참조를 점선으로 긋는 방식을 가져왔다. `structure-policy`는 정책 표에서 규칙마다 효과와 조건을 칩으로 늘어놓는 방식을, `structure-chips`는 워크플로 카드에서 소제목 아래 칩을 다는 방식을, `structure-bars`는 언어별 코드 줄을 보여주는 막대를, `structure-text-diff`는 명령 출력의 줄 diff를, `structure-packing`은 레포 지도의 원 채우기를 가져왔다. 코드는 어느 것도 가져오지 않고 샌드박스 계약에 맞춰 새로 썼다.
+
+`structure-columns`를 뺀 내장 렌더러 아홉 개는 같은 틀을 쓴다. 이 틀도 Projections의 카드와 요약 띠를 참고했다.
+
+- 바탕에 점 격자를 깔고 제목과 요약은 맨 아래 띠에 둔다. 띠 왼쪽에 위험 등급별 개수와 `+추가 ~수정 -삭제 영향` 개수를, 오른쪽 끝에 그림 제목을 적는다. `structure-graph`는 관계 종류별 개수도 띠에 붙인다
+- `structure-groups`와 `structure-graph`의 카드는 위에 종류를 작게, 그 아래 이름을 고정폭 굵은 글자로 적고 아래 띠에 `+ 추가`, `~ 수정`, `- 삭제` 같은 상태와 `위험 높음` 같은 등급을 적는다. 삭제된 이름에는 취소선을 긋는다
+- `structure-api`는 이름과 시그니처 알약을 고정폭으로 적고 삭제된 이름에는 취소선을 긋는다
+- `structure-er`은 테이블과 칸 이름, 타입을 고정폭으로 적고 PK 칸 이름을 굵게 쓴다. 리뷰 범위에서는 외래키 관계 양 끝을 다 그린 경우만 FK 표시와 선이 나온다
+- `structure-policy`, `structure-chips`는 칩을 고정폭으로 적는다. 새로 든 값은 `+ `를 붙여 추가 색으로, 빠진 값은 기호 없이 취소선만 긋는다. 기호까지 줄이 그어지면 읽기 어려워서다. `structure-chips`는 새로 든 카드면 카드 색이 추가를 말하니 칩마다 `+`를 다시 달지 않는다. `structure-policy`는 새로 든 훅 행에도 칩마다 `+`를 단다
+- `structure-policy`는 정책과 훅, 적용 대상을 `hooks`와 `applies-to` 관계로 잇는다. 리뷰 범위에서는 안 바뀐 워크로드를 안 그리므로 `적용 대상` 칩이 빠질 수 있다
+
+내장 렌더러는 위험 규칙에 걸린 항목에 등급과 이유를 등급 색으로 적는다. 그래프는 위험이 걸린 관계의 화살표를 굵게 긋고 등급 색으로 칠한다. 규칙은 [`structure-rules.md`](./structure-rules.md)에 있다.
 
 사용자 렌더러 ID는 영소문자와 숫자로 시작하고 영소문자, 숫자, `.`, `_`, `-`로 64자까지다. 이 꼴에 안 맞는 파일은 목록에 안 나온다. 내장과 ID가 겹치면 오류다.
 
@@ -1068,6 +1140,7 @@ function render(input) {
 ```
 
 - 도형은 `rect`, `line`, `path`, `circle`, `text` 다섯 가지다
+- `text`는 `font: 'mono'`를 주면 고정폭 글꼴로, `strike: true`를 주면 취소선을 그어 그린다. 코드 이름과 시그니처는 고정폭으로, 삭제된 이름은 취소선으로 적는 데 쓴다. `font`는 `sans`(기본)나 `mono`만 받는다
 - 도형에 `item`(구조 항목 ID)을 달면 Blick 화면에서 그 도형을 눌러 항목을 고를 수 있다. `item`이 없는 도형은 고를 수 없다
 - 렌더러는 SVG 글자를 만들지 않는다. Gestalt가 도형마다 정해 둔 칸만 골라 이스케이프해서 SVG를 쓴다. 그래서 렌더러가 `<image href>`나 `<script>`, 바깥 `url()`을 넣을 수 없다
 - 색은 `#`으로 시작하는 16진수(3~8자리)나 `none`, `transparent`만 받는다. 캔버스 한 변은 6000px, 도형은 2만 개까지다. 정해 둔 칸 밖의 값은 버리고 형식이 틀린 값은 렌더러 오류로 본다
@@ -1263,5 +1336,5 @@ gestalt structure bookmark remove api-v2
 - **스냅샷은 작업 트리에서만 쓴다.** 특정 커밋의 구조를 스냅샷과 비교하려면 그 커밋을 체크아웃한다
 - **`diff`는 merge-base를 안 잡는다.** [예시](#예시)의 마지막 문단을 본다
 - **같은 PNG는 같은 머신에서만 보장한다.** 글꼴과 librsvg 버전이 다르면 같은 SVG도 픽셀이 달라질 수 있다. 머신을 넘어 비교하려면 SVG나 구조 문서를 비교한다
-- **`structure-columns`는 600개를 넘는 항목을 안 그린다.** 넘친 항목은 개수만 적고 Blick에서 고를 수도 없다. `ts-public-api`처럼 큰 추출기는 비교 그림(`--base`)으로 바뀐 항목을 위로 올려 본다
+- **`structure-columns`는 600개를 넘는 항목을 안 그린다.** 넘친 항목은 개수만 적고 Blick에서 고를 수도 없다. 항목이 많은 추출기는 비교 그림(`--base`)으로 바뀐 항목과 영향 받는 항목만 묶어 본다. `structure-groups`는 캔버스 높이를 넘는 묶음을 통째로 빼고 개수만 적는다
 - **sweep은 머지 커밋을 첫 부모 기준으로만 본다.** 머지로 들어온 브랜치 안 커밋은 범위에 있으면 따로 세지만 머지 커밋 자체의 변경은 첫 부모 대비 전체다

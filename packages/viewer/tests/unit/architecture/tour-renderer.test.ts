@@ -296,7 +296,7 @@ describe('투어 화면 모양', () => {
 
   it('첫 화면은 머리표, 세리프 제목의 강조 단어, 숫자 카드와 역할 도넛이다', () => {
     const html = renderTourHtml({ ...tourData(), overview: '가게 주문 앱이다.' });
-    expect(html).toContain('<p class="eyebrow">화면과 서버가 있는 앱 온보딩 투어</p>');
+    expect(html).toContain('<p class="eyebrow">화면과 서버가 있는 앱 코드 투어</p>');
     expect(html).toContain('<h1 class="display"><em>shop</em> 둘러보기</h1>');
     expect(html).toContain('<p class="lede">가게 주문 앱이다.</p>');
     expect(html).toMatch(/<p class="eyebrow">코드 줄<\/p><p class="stat-value">380<\/p>/);

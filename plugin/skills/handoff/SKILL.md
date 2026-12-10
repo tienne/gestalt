@@ -119,7 +119,7 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 5. 보고 형식
 6. 끝나는 자리. 끝이 PR이면 "PR 하나를 올리고 인계 문서를 쓴 뒤 `worker_done`으로 멈춘다. 다음 PR로 이어가지 않는다"를 적고 인계 문서 경로를 함께 준다. 앞 PR에 의존하는 PR이면 앞 PR이 남긴 인계 문서의 경로를 적고 먼저 읽게 한다
 
-끝이 PR이고 화면을 바꿀 수 있는 일이면([`_shared/screen-change.md`](../_shared/screen-change.md)의 후보 기준) 3번 범위 아래에 한 줄을 더 적는다. "코드를 고치기 전에 `_shared/before-screenshot.md`대로 수정 전 화면을 찍는다." 워커가 `execute`를 안 거치고 바로 고치면 이 단계가 빠지기 때문이다. 찍을 주소를 알면 함께 적는다.
+끝이 PR이고 화면을 바꿀 수 있는 일이면([`_shared/screen-change.md`](../_shared/screen-change.md)의 후보 기준) 3번 범위 아래에 한 줄을 더 적는다. "코드를 고치기 전에 `_shared/before-screenshot.md`대로 수정 전 화면을 찍는다." 워커가 `execute`를 안 거치고 바로 고치면 이 단계가 빠지기 때문이다. 찍을 주소를 알면 함께 적는다. 스크롤 동작이나 트랜지션, 제스처처럼 움직임이 바뀌는 일이면 "움직임 후보는 같은 문서대로 수정 전 영상도 녹화하고 못 찍으면 묻지 말고 `fallback`에 이유를 남긴다"도 함께 적는다.
 
 워크트리에서 도는 워커는 `bypass permissions on`으로 뜬다. 권한 확인 없이 돈다는 뜻이다. 그래서 3번의 범위를 반드시 적는다. 읽기 전용으로 끝나는 일은 서브에이전트로 먼저 보내는 쪽이 안전하다.
 

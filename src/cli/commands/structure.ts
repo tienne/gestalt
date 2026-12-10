@@ -36,6 +36,7 @@ import {
 import {
   buildProjection,
   openProjection,
+  projectionSummaryLine,
   writeProjectionPng,
   type ProjectionDeps,
   type ProjectionRequest,
@@ -407,6 +408,8 @@ export interface RenderCliOptions extends StructureCliOptions {
   title?: string;
   /** PNG를 쓸 경로. 비우면 .gestalt/structure/renders 아래 */
   out?: string;
+  /** 바뀐 것과 영향 받는 것만이 아니라 전부 그린다 */
+  all?: boolean;
 }
 
 function rendererTrust(
@@ -444,6 +447,7 @@ export async function structureRenderCommand(
       ...(opts.head ? { head: opts.head } : {}),
       ...(opts.renderer ? { renderer: opts.renderer } : {}),
       ...(opts.title ? { title: opts.title } : {}),
+      ...(opts.all ? { all: true } : {}),
     },
     projectionDeps(opts, terminal),
   );
@@ -458,16 +462,15 @@ export async function structureRenderCommand(
     pngPath,
     extractor: built.extractor,
     renderer: built.renderer,
+    scope: built.model.scope,
     items: built.model.items.length,
     drawnItems: built.drawnItems.length,
     changes,
+    groups: built.model.groups.length,
     ...(built.unchanged ? { unchanged: true } : {}),
   };
   if (opts.json) return { output: json(summary), exitCode: 0 };
-  const lines = [
-    `PNG: ${pngPath}`,
-    `항목 ${summary.items}개 중 ${summary.drawnItems}개를 그렸고 변경은 ${changes}개예요.`,
-  ];
+  const lines = [`PNG: ${pngPath}`, projectionSummaryLine(built.model, built.drawnItems.length)];
   if (built.unchanged)
     lines.push('비교 범위에서 이 추출기의 sources가 안 바뀌어 head 시점 구조만 그렸어요.');
   return { output: lines.join('\n'), exitCode: 0 };
@@ -483,6 +486,7 @@ export function renderOpenRequest(extractor: string, opts: RenderCliOptions): Pr
     ...(opts.renderer ? { renderer: opts.renderer } : {}),
     ...(opts.title ? { title: opts.title } : {}),
     ...(opts.out ? { out: opts.out } : {}),
+    ...(opts.all ? { all: true } : {}),
   };
 }
 
@@ -504,7 +508,7 @@ export async function structureOpenCommand(
   const lines = [
     `Blick: ${opened.url}`,
     `PNG: ${opened.pngPath}`,
-    `항목 ${opened.items}개 중 ${opened.drawnItems}개를 그렸고 변경은 ${opened.changes}개예요. 화면에서 고른 항목은 에이전트가 current_view로 읽어요.`,
+    `${opened.summary} 화면에서 고른 항목은 에이전트가 current_view로 읽어요.`,
   ];
   if (opened.note) lines.push(opened.note);
   return { output: lines.join('\n'), exitCode: 0 };

@@ -235,6 +235,34 @@ describe('워커 지시서', () => {
     },
   );
 
+  it.each([[['ship']], [['execute', 'pr']]])(
+    '%j 체인이면 움직임 후보의 수정 전 영상도 묻지 않고 찍으라고 싣는다',
+    (skillChain) => {
+      const prompt = buildWorkerPrompt(
+        order({ id: 'ord-1', skillChain }),
+        worker('ord-1', { id: 'wrk-1' }),
+      );
+      const line = prompt.split('\n').find((l) => l.includes('움직임 근거'));
+      expect(line).toBeDefined();
+      expect(line).toContain('수정 전 영상을 녹화해 webp로 둔다');
+      expect(line).toContain('조작 순서(steps)');
+      expect(line).toContain('묻지 않고 그 쌍의 fallback에 이유를 남기고 넘어간다');
+      // 줄이 가리키는 절 이름이 문서에 실제로 있어야 워커가 찾아간다
+      const heading = /"([^"]+)"대로/.exec(line!)?.[1];
+      expect(
+        readFileSync(packagePath('plugin/skills/_shared/before-screenshot.md'), 'utf-8'),
+      ).toContain(`## ${heading}`);
+    },
+  );
+
+  it('PR을 안 만드는 체인에는 수정 전 영상 지시도 싣지 않는다', () => {
+    const prompt = buildWorkerPrompt(
+      order({ id: 'ord-1', skillChain: ['review-loop'] }),
+      worker('ord-1', { id: 'wrk-1' }),
+    );
+    expect(prompt).not.toContain('수정 전 영상');
+  });
+
   it.each([[['review-loop']], [['solve']], [['review']]])(
     '%j 체인은 PR을 안 만들어 수정 전 캡처를 싣지 않는다',
     (skillChain) => {

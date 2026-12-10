@@ -1527,7 +1527,7 @@ index.html      render가 쓴 HTML (outDir을 주면 그 폴더에 쓴다)
 
 레포 하나를 처음 보는 사람이 읽을 온보딩 페이지를 만드는 도구다. 세션이 레포의 문서, 커밋, PR, 코드를 읽고 온보딩 IR(`onboarding.json`)을 쓰면 이 도구가 IR을 검사하고 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않고 같은 IR이면 같은 HTML이 나온다.
 
-IR은 네 가지 질문(`what`, `principle`, `why`, `start`)과 기능별 설명으로 이뤄진다. 기능마다 `flow`, `example`, `why`, `more` 네 단계를 이 순서로 하나씩 둔다. 제목, 본문, 요약처럼 사람이 읽는 말은 개발자용(`developer`)과 비개발자용(`nontech`) 두 벌을 쓰고 설명마다 레포에서 확인한 근거(`evidence`)와 확인 여부(`verified`)를 단다. 최상위 `reader`는 처음 보일 쪽을 정하며 기본값은 `developer`다. 열린 페이지에서는 화면의 토글로 바꿀 수 있고 주소에 `?reader=developer` 또는 `?reader=nontech`를 붙이면 그 쪽이 먼저 보인다.
+IR은 네 가지 질문(`what`, `principle`, `why`, `start`)과 기능별 설명으로 이뤄진다. 기능마다 `flow`, `example`, `why`, `more` 네 단계를 이 순서로 하나씩 둔다. 제목, 본문, 요약처럼 사람이 읽는 말은 개발자용(`developer`)과 비개발자용(`nontech`) 두 벌을 쓰고 설명마다 레포에서 확인한 근거(`evidence`)와 확인 여부(`verified`)를 단다. 최상위 `reader`는 처음 보일 쪽을 정하며 기본값은 `developer`다. 주소에 `?reader=developer` 또는 `?reader=nontech`를 붙이면 IR의 `reader`와 달라도 주소 값이 먼저다. 두 값이 아닌 것은 무시하고 IR의 `reader`를 따른다. 열린 페이지에서는 화면의 토글로 바꿀 수 있지만 이 선택은 저장하지 않아서 새로 열면 다시 이 규칙대로 정해진다.
 
 파일은 `.gestalt/onboarding/<slug>/` 아래에 있다. 다른 폴더에 쓰는 길은 없다.
 
@@ -1567,13 +1567,13 @@ index.html        render가 쓴 HTML
 { ok, action: "validate", slug, errors: [{ path, severity, code, message }], warnings: [...] }
 
 // render
-{ ok: true, action: "render", slug, htmlPath, jsonPath, copiedFrom?, warnings: [...] }
+{ ok: true, action: "render", slug, htmlPath, htmlUrl, jsonPath, copiedFrom?, warnings: [...] }
 
 // 실패
 { ok: false, errors: [{ code, message, path? }] }
 ```
 
-`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드 중 오류는 다음과 같다. `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상). 경고는 `COPY_SAME`(두 쪽 말이 같음)이다. `EVIDENCE_PATH_OUTSIDE`는 문서와 코드 근거에서만 오류이고 커밋과 PR 근거에는 절대 경로가 들어 있을 때만 같은 코드로 경고한다.
+`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. `htmlUrl`은 `htmlPath`를 Node `pathToFileURL`로 바꾼 `file://` 주소다. 경로의 공백과 `#`, `?`, `%`, 한글은 퍼센트 인코딩되고 쿼리와 해시는 붙지 않는다. 그래서 `htmlUrl` 뒤에 `?reader=nontech`를 그대로 이어 붙여 한쪽 독자로 열 수 있다. `htmlPath`를 `file://` 뒤에 그대로 이으면 경로에 `#`이나 `?`가 있을 때 주소가 거기서 끊긴다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드 중 오류는 다음과 같다. `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상). 경고는 `COPY_SAME`(두 쪽 말이 같음)이다. `EVIDENCE_PATH_OUTSIDE`는 문서와 코드 근거에서만 오류이고 커밋과 PR 근거에는 절대 경로가 들어 있을 때만 같은 코드로 경고한다.
 
 ### Errors
 

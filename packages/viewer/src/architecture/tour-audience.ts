@@ -33,7 +33,7 @@ export const TOUR_ROLE_NAMES: Record<TourStopRole, string> = {
 
 /**
  * reader가 고른 쪽. 기술 용어를 크게 보일 audience면 개발자 쪽이고 나머지는 기획자 쪽이다.
- * reader가 없으면 explain 기본값(peer)을 따라 개발자 쪽이다. 개발자 온보딩 투어가 처음 모습이라서다
+ * reader가 없으면 explain 기본값(peer)을 따라 개발자 쪽이다. 개발자용 코드 투어가 처음 모습이라서다
  */
 export function tourSideOf(reader: Audience | undefined): TourSide {
   return emphasisFor(reader ?? DEFAULT_AUDIENCE) === 'technical' ? 'developer' : 'planner';
