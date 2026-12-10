@@ -97,7 +97,7 @@ table.grid{border-collapse:collapse;width:100%;font-size:var(--gestalt-type-body
 table.grid th,table.grid td{border:1px solid var(--gestalt-color-border);padding:6px 8px;text-align:left;vertical-align:top}
 table.grid thead th{background:var(--gestalt-color-surface);position:sticky;top:0;white-space:nowrap}
 .tbl{overflow-x:auto;max-width:100%}
-.sw{display:inline-block;width:14px;height:14px;border-radius:var(--gestalt-radius-tab);border:1px solid var(--gestalt-color-border);vertical-align:-2px;margin-right:6px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--gestalt-color-border);vertical-align:-2px;margin-right:6px}
 .picker{display:grid;gap:12px}
 .picker fieldset{border:1px solid var(--gestalt-color-border);border-radius:var(--gestalt-radius-input);padding:10px 12px;margin:0}
 .picker legend{font-weight:var(--gestalt-weight-semibold);padding:0 4px}
