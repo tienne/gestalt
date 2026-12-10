@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.186.0] - 2026-12-10
+
+### Added
+
+- **구조 비교에 기본 위험 규칙을 더했어요(#287).** 공개 API 삭제, DB 칸 삭제, 라우트 삭제를 `high`로, 패키지 의존과 DI 방향이 뒤집힌 걸 `medium`으로 잡아요. 규칙 파일에 `risks` 절이 있으면 기본 규칙을 통째로 그 절로 바꾸고 `risks: []`면 꺼요.
+  - 위험 식에서 `change.family`(추출기 묶음)와 `change.reversed`(의존 방향 역전)를 읽을 수 있어요.
+- **`ts-public-api`가 인터페이스와 객체 타입 별칭의 필드를 `ts-field` 항목으로 따로 내요(#287).** 선택 필드를 더한 건 안 깨지는 변경으로, 필수 필드 추가와 필드 삭제, 선택 여부 변경은 공개 API 깨짐으로 봐요.
+- **TypeORM, Sequelize, Mongoose 스키마 추출기(`typeorm-schema`, `sequelize-schema`, `mongoose-schema`)를 더했어요(#287).** 소스를 구문 트리로만 읽어서 신뢰가 필요 없어요.
+- **`gestalt structure trust list`와 `gestalt structure trust revoke <id>`를 더했어요(#287).** 이 레포에 기억한 사용자 추출기, 툴체인 추출기, 렌더러(`renderer:<id>`) 신뢰를 지금 지문과 같은지 함께 보여주고 하나씩 지워요.
+
+### Changed
+
+- **릴리스가 CHANGELOG를 changelog.d 조각으로 조립해요(#286).** gestalt-release 스킬 2.5단계가 `pnpm changelog:assemble <버전>`으로 조각을 새 버전 항목으로 합치고 조각 파일을 지워요.
+  - 조각이 하나도 없으면 멈추고 사용자에게 물어요. 이어 가기로 하면 커밋 본문으로 조각을 만든 뒤 조립해요. `CHANGELOG.md`에 손으로 끼워 넣는 경로는 없앴어요.
+  - `--date`를 빼면 UTC 날짜가 찍혀서 로컬 날짜를 넘기게 했어요.
+- **changelog.d 조각만 바뀐 PR은 CI가 전체를 돌지 않아요(#286).** `scripts/ci-plan.ts`가 changelog.d 바로 아래 md를 문서로 분류해요. 조각 형식은 affected에서도 늘 도는 build의 `verify:changelog`가 봐요.
+- **사용자 추출기 신뢰 지문에 스크립트 내용을 넣었어요(#287).** 명령줄에 적은 레포 안 파일의 sha256이 지문에 들어가서 승인한 뒤 스크립트를 고치면 다시 물어요. 예전에 기억한 사용자 추출기 신뢰는 지문이 맞지 않아 한 번 다시 물어요.
+- **사용자 추출기 커밋 시점 캐시 키에 명령줄과 등록 옵션, 스크립트 내용을 넣었어요(#287).** 커밋이 같아도 스크립트를 고치면 캐시를 안 쓰고 다시 뽑아요. 레포 밖 절대 경로 스크립트는 1MiB 이하 파일만 해시해요.
+- **`gestalt structure diff`와 `ges_code_graph`의 `structure_diff`가 규칙 파일과 기본 위험 규칙을 걸어요(#287).** 리뷰의 구조 변경 요약과 같은 길로 비교해서 이름 바뀜과 위험 등급, 요약, 새 의존 금지 위반을 같이 내요. `diff`에 `--rules <path>`가 생겼고 종료 코드는 그대로 추출 오류만 봐요.
+
+### Fixed
+
+- **`ts-public-api`가 보조 진입점 별칭만 있는 Nx 라이브러리의 본 진입점을 빠뜨리던 문제를 고쳤어요(#287).** tsconfig `paths`에 `@scope/lib/sub` 같은 별칭만 있고 라이브러리 이름 별칭이 없으면 `project.json`의 `index.ts`가 진입점에서 빠졌어요.
+
+### 검증 범위
+
+- 구조 후속(#287)은 로컬 `pnpm gate`(테스트 12589개)와 PR CI를 통과했어요.
+- 릴리스 조각 조립(#286)은 로컬 `pnpm gate`와 PR CI를 통과했어요. `changelog.d/README.md`만 바뀐 경우 CI 계획이 affected로 좁혀지는 것도 확인했어요.
+
+### 남긴 것
+
+- `gestalt structure diff`는 규칙 위반이 있어도 0으로 끝나요. 위반으로 막는 일은 `structure rules`가 맡아요.
+- 사용자 추출기 신뢰 지문은 레포 밖 절대 경로 스크립트를 해시하지 않아요. 스크립트가 불러오는 다른 모듈만 바뀌면 캐시 키도 그대로라서 그때는 추출기 `version`을 올려야 해요.
+- 신뢰 기록은 추출기마다 지문 하나예요. 비교하는 두 시점의 스크립트가 다르면 마지막에 승인한 쪽만 남고 다른 쪽은 다음 실행에서 다시 물어요.
+- `changelog:assemble`의 기본 날짜는 UTC예요. 릴리스 스킬은 `--date`로 로컬 날짜를 넘겨요.
+
 ## [0.185.0] - 2026-12-10
 
 ### Added
