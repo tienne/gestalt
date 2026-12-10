@@ -399,12 +399,29 @@ describe('ges_architecture tour', () => {
 describe('투어 경계', () => {
   const repo = resolve(__dirname, '../../..');
 
-  it('새 스킬 디렉토리 없이 architecture 스킬 안에 투어를 둔다', () => {
+  // 원리와 설계 이유를 설명하는 화면이라 투어가 아니다
+  const NOT_TOUR_SKILLS = new Set(['onboarding']);
+
+  it('투어는 새 스킬 디렉토리 없이 architecture 스킬 안에 둔다', () => {
     const skills = readdirSync(join(repo, 'plugin', 'skills'));
-    expect(skills.filter((s) => /tour|onboard/i.test(s))).toEqual([]);
+    expect(skills.filter((s) => /tour|onboard/i.test(s) && !NOT_TOUR_SKILLS.has(s))).toEqual([]);
     expect(
       existsSync(join(repo, 'plugin', 'skills', 'architecture', 'references', 'tour.md')),
     ).toBe(true);
+  });
+
+  // "온보딩"이 다른 스킬의 트리거나 설명에 섞이면 온보딩 화면 요청이 코드 투어로 갈린다
+  it('"온보딩"이라는 말은 onboarding 스킬의 frontmatter에만 둔다', () => {
+    const skillsDir = join(repo, 'plugin', 'skills');
+    const offenders = readdirSync(skillsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name !== 'onboarding')
+      .map((d) => join(skillsDir, d.name, 'SKILL.md'))
+      .filter((p) => existsSync(p))
+      .filter((p) => {
+        const front = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, 'utf-8'))?.[1] ?? '';
+        return front.includes('온보딩');
+      });
+    expect(offenders).toEqual([]);
   });
 
   it('viewer 코드는 code-graph를 import하지 않는다', () => {
