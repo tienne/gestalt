@@ -316,6 +316,8 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 
 한 시점에서 추출기가 안 돌았으면 그쪽을 빈 문서로 본다. 한쪽에서라도 오류가 난 추출기는 비교에서 뺀다. 비교하면 전부 추가나 삭제로 보이기 때문이다.
 
+레포에 `.gestalt-structure/rules.yaml`이 있으면 리뷰와 로컬 PR의 구조 변경 요약은 ID가 달라도 이름만 바뀐 항목을 짝짓고 위험 등급과 의존 금지 규칙을 건다. `diff` 명령은 규칙 없이 ID로만 비교한다. 규칙 파일 형식은 [구조 규칙](./structure-rules.md)에 있다.
+
 ---
 
 ## 내장 추출기

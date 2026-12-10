@@ -18,6 +18,14 @@ import {
   type StructureConfig,
 } from './user-extractor.js';
 import {
+  checkStructureRulesAt,
+  summarizeStructureChanges,
+  type CheckRulesResult,
+} from './summarize.js';
+import { shortStructureRef, type StructureChangeSummary } from '#core/core/structure-summary.js';
+import { DEFAULT_RULES_PATH } from './rules-file.js';
+import { formatViolation } from './structure-rules.js';
+import {
   adoptSnapshots,
   checkSnapshots,
   updateSnapshots,
@@ -37,6 +45,11 @@ export * from './snapshot.js';
 export * from './repo-source.js';
 export * from './trust.js';
 export * from './user-extractor.js';
+export * from './rules-file.js';
+export * from './comparison-rules.js';
+export * from './structure-rules.js';
+export * from './change-summary.js';
+export * from './summarize.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
@@ -129,6 +142,46 @@ export function structureDiff(
   });
 }
 
+/** 리뷰와 Evaluate가 그리는 구조 변경 요약. rules.yaml이 있으면 이름 바뀜, 위험, 의존 금지 규칙을 건다 */
+export function structureSummary(
+  repoRoot: string,
+  opts: StructureCommandOptions & { base: string; head?: string; rulesPath?: string },
+): Promise<StructureChangeSummary | undefined> {
+  return summarizeStructureChanges(repoRoot, {
+    base: opts.base,
+    head: opts.head,
+    rulesPath: opts.rulesPath,
+    ...prepare(repoRoot, opts).run,
+    cache: cacheFor(repoRoot, opts),
+  });
+}
+
+/** 규칙 검사 명령. base를 주면 그 시점에 이미 있던 위반은 뺀다 */
+export function structureRules(
+  repoRoot: string,
+  opts: StructureCommandOptions & { ref?: string; base?: string; rulesPath?: string },
+): Promise<CheckRulesResult> {
+  return checkStructureRulesAt(repoRoot, {
+    ref: opts.ref,
+    base: opts.base,
+    rulesPath: opts.rulesPath,
+    ...prepare(repoRoot, opts).run,
+    cache: cacheFor(repoRoot, opts),
+  });
+}
+
+/** 규칙 검사 결과. 위반마다 금지된 의존이 지나간 경로를 한 줄로 적는다 */
+export function formatRulesCheck(result: CheckRulesResult): string {
+  if (!result.source) return `규칙 파일이 없다 (${DEFAULT_RULES_PATH})`;
+  const scope = result.base
+    ? `${shortStructureRef(result.base)} → ${shortStructureRef(result.point)}에서 새로 생긴`
+    : `${shortStructureRef(result.point)}의`;
+  const head = `${result.source}: 의존 금지 규칙 ${result.ruleCount}개, ${scope} 위반 ${result.violations.length}개`;
+  const lines = [head, ...result.violations.map((v) => `- ${formatViolation(v)}`)];
+  for (const e of result.errors) lines.push(`오류 ${e.id}: ${e.message}`);
+  return lines.join('\n');
+}
+
 export function structureDeterminism(
   repoRoot: string,
   opts: StructureCommandOptions & { ref?: string },
@@ -168,8 +221,14 @@ export function formatReport(report: ExtractionReport): string {
 export function formatDiff(diff: StructureDiff): string {
   const r = diff.relations;
   const lines = [
-    `${diff.extractor}  추가 ${diff.added.length}  삭제 ${diff.removed.length}  수정 ${diff.modified.length}  관계 +${r.added.length} -${r.removed.length} ~${r.modified.length}`,
+    `${diff.extractor}  추가 ${diff.added.length}  삭제 ${diff.removed.length}  수정 ${diff.modified.length}  이름 바뀜 ${diff.renamed.length}  관계 +${r.added.length} -${r.removed.length} ~${r.modified.length}${diff.riskLevel === 'none' ? '' : `  위험 ${diff.riskLevel}`}`,
   ];
+  for (const risk of diff.risks) {
+    lines.push(`  ! [${risk.level}] ${risk.rule}: ${risk.type} ${risk.id}`);
+  }
+  for (const rename of diff.renamed) {
+    lines.push(`  > ${rename.before.id} -> ${rename.after.id} (${rename.rule})`);
+  }
   for (const item of diff.added) lines.push(`  + ${item.id}`);
   for (const item of diff.removed) lines.push(`  - ${item.id}`);
   for (const change of diff.modified) {

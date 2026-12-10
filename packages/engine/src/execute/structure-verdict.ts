@@ -1,0 +1,161 @@
+import type { PlannedStructure, StructuralCommandResult } from '#core/core/types.js';
+import type {
+  StructureChangeSummary,
+  StructureSummaryEntry,
+} from '#core/core/structure-summary.js';
+
+export type StructureMismatchKind =
+  | 'unplanned-public-api'
+  | 'missing-public-api'
+  | 'unplanned-module'
+  | 'missing-module'
+  | 'unplanned-dependency'
+  | 'reversed-dependency';
+
+export interface StructureMismatch {
+  kind: StructureMismatchKind;
+  /** 어긋난 항목 이름. 의존이면 `from -> to` */
+  name: string;
+  /** 비교 결과에서 찾은 항목의 추출기. 계획에만 있고 안 만들어진 항목이면 없다 */
+  extractor?: string;
+}
+
+export interface StructureVerdict {
+  passed: boolean;
+  mismatches: StructureMismatch[];
+  /** 대조한 계획 칸. 계획에서 비운 칸은 안 본다 */
+  checked: (keyof PlannedStructure)[];
+  base: string;
+  head: string;
+}
+
+/** 구조 검사 결과에 끼워 넣는 줄 이름. 명령 대조(findCommandMismatches)는 이 줄을 넣기 전에 끝난다 */
+export const STRUCTURE_VERDICT_COMMAND = 'structure-verdict';
+
+const MODULE_FAMILY = 'dependency-manifest';
+const PUBLIC_API_FAMILY = 'public-api';
+
+const MISMATCH_LABEL: Record<StructureMismatchKind, string> = {
+  'unplanned-public-api': '계획에 없던 공개 API',
+  'missing-public-api': '계획했는데 안 생긴 공개 API',
+  'unplanned-module': '계획에 없던 모듈',
+  'missing-module': '계획했는데 안 생긴 모듈',
+  'unplanned-dependency': '계획에 없던 의존',
+  'reversed-dependency': '계획과 반대 방향 의존',
+};
+
+function allEntries(summary: StructureChangeSummary): StructureSummaryEntry[] {
+  return [...summary.publicApi, ...summary.dependency, ...summary.other];
+}
+
+function depKey(from: string, to: string): string {
+  return `${from}\0${to}`;
+}
+
+function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
+  const allowed = new Set(planned);
+  // 이름을 새로 내놓는 변경만 계획과 맞춘다. 삭제와 수정은 공개 API 깨짐 절이 따로 보여준다
+  const built = entries.filter(
+    (e) =>
+      e.family === PUBLIC_API_FAMILY &&
+      e.target === 'item' &&
+      (e.change === 'added' || e.change === 'renamed'),
+  );
+  const builtNames = new Set(built.map((e) => e.name));
+  return [
+    ...built
+      .filter((e) => !allowed.has(e.name))
+      .map((e) => ({
+        kind: 'unplanned-public-api' as const,
+        name: e.name,
+        extractor: e.extractor,
+      })),
+    ...planned
+      .filter((name) => !builtNames.has(name))
+      .map((name) => ({ kind: 'missing-public-api' as const, name })),
+  ];
+}
+
+function checkModules(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
+  const allowed = new Set(planned);
+  const built = entries.filter(
+    (e) => e.family === MODULE_FAMILY && e.target === 'item' && e.change === 'added',
+  );
+  const builtNames = new Set(built.map((e) => e.name));
+  return [
+    ...built
+      .filter((e) => !allowed.has(e.name))
+      .map((e) => ({ kind: 'unplanned-module' as const, name: e.name, extractor: e.extractor })),
+    ...planned
+      .filter((name) => !builtNames.has(name))
+      .map((name) => ({ kind: 'missing-module' as const, name })),
+  ];
+}
+
+function checkDependencies(
+  planned: { from: string; to: string }[],
+  entries: StructureSummaryEntry[],
+): StructureMismatch[] {
+  const allowed = new Set(planned.map((d) => depKey(d.from, d.to)));
+  const mismatches: StructureMismatch[] = [];
+  for (const e of entries) {
+    if (e.category !== 'dependency' || e.change !== 'added') continue;
+    const from = e.from ?? '';
+    const to = e.to ?? '';
+    if (allowed.has(depKey(from, to))) continue;
+    const kind = allowed.has(depKey(to, from)) ? 'reversed-dependency' : 'unplanned-dependency';
+    mismatches.push({ kind, name: `${from} -> ${to}`, extractor: e.extractor });
+  }
+  return mismatches;
+}
+
+/**
+ * 계획한 구조와 만든 구조를 대조한다. LLM 판단 없이 이름으로만 맞춘다.
+ * 하나라도 어긋나면 불합격이고 어긋난 항목을 이름으로 남긴다
+ */
+export function judgeStructure(
+  planned: PlannedStructure,
+  summary: StructureChangeSummary,
+): StructureVerdict {
+  const entries = allEntries(summary);
+  const mismatches: StructureMismatch[] = [];
+  const checked: (keyof PlannedStructure)[] = [];
+  if (planned.modules) {
+    checked.push('modules');
+    mismatches.push(...checkModules(planned.modules, entries));
+  }
+  if (planned.publicApi) {
+    checked.push('publicApi');
+    mismatches.push(...checkPublicApi(planned.publicApi, entries));
+  }
+  if (planned.dependencies) {
+    checked.push('dependencies');
+    mismatches.push(...checkDependencies(planned.dependencies, entries));
+  }
+  return {
+    passed: mismatches.length === 0,
+    mismatches,
+    checked,
+    base: summary.base,
+    head: summary.head,
+  };
+}
+
+export function formatStructureMismatch(m: StructureMismatch): string {
+  const where = m.extractor ? ` (${m.extractor})` : '';
+  return `${MISMATCH_LABEL[m.kind]}: ${m.name}${where}`;
+}
+
+/** 구조 검사 결과 한 줄로 바꾼다. 불합격이면 종료 코드 1이라 구조 단계가 실패로 끊긴다 */
+export function structureVerdictCommand(verdict: StructureVerdict): StructuralCommandResult {
+  const header = `계획 대비 구조 대조 (${verdict.base} → ${verdict.head}), 대조한 칸: ${verdict.checked.join(', ')}`;
+  const body = verdict.passed
+    ? ['계획대로 만들어졌다']
+    : verdict.mismatches.map((m) => `- ${formatStructureMismatch(m)}`);
+  return {
+    name: STRUCTURE_VERDICT_COMMAND,
+    command: STRUCTURE_VERDICT_COMMAND,
+    exitCode: verdict.passed ? 0 : 1,
+    output: [header, ...body].join('\n'),
+  };
+}

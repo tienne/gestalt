@@ -36,11 +36,16 @@ afterEach(() => {
 });
 
 describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
-  it('MCP 서버의 실행 엔진은 코드 그래프 엔진을 받는다', async () => {
-    const { createExecuteEngine } = await import('../../../src/mcp/execute-engine.js');
+  it('MCP 서버의 실행 엔진은 코드 그래프 엔진과 구조 비교를 받는다', async () => {
+    const { createExecuteEngine, executeCodeGraph } =
+      await import('../../../src/mcp/execute-engine.js');
     createExecuteEngine({} as never, {} as never, {} as never, {} as never);
     expect(engineCtor).toHaveBeenCalledTimes(1);
-    expect(engineCtor.mock.calls[0]![4]).toBe(codeGraphEngine);
+    expect(engineCtor.mock.calls[0]![4]).toBe(executeCodeGraph);
+    const dbExists = vi.spyOn(codeGraphEngine, 'dbExists').mockReturnValue(true);
+    expect(executeCodeGraph.dbExists('/repo')).toBe(true);
+    expect(dbExists).toHaveBeenCalledWith('/repo');
+    expect(executeCodeGraph.structureSummary).toBeTypeOf('function');
   });
 
   it('harness-refs collect는 co-change reader를 넘긴다', async () => {

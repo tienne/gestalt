@@ -1,0 +1,200 @@
+# 구조 규칙
+
+[구조 추출](./structure.md)이 뽑은 두 시점의 구조를 비교할 때 레포가 정해 두는 규칙이다. 규칙 파일 하나에 세 가지를 적는다.
+
+- **이름 바뀜(`renames`)**: ID가 바뀌었어도 같은 항목으로 볼 조건. 맞으면 삭제와 추가 한 쌍 대신 이름 바뀜 하나로 나온다
+- **위험(`risks`)**: 변경마다 위험 등급을 매기는 조건. 등급이 높은 변경이 요약의 맨 위로 간다
+- **의존 금지(`forbidden`)**: 어떤 항목이 다른 항목에 관계로 닿으면 안 된다는 규칙. 위반마다 닿는 경로를 낸다
+
+규칙 파일이 없으면 ID로만 비교하고 위험 등급도 의존 금지 검사도 없다. 규칙은 리뷰와 로컬 PR 맨 위의 구조 변경 요약, Evaluate의 계획 대조, `gestalt structure rules` 명령이 함께 쓴다.
+
+---
+
+## 규칙 파일
+
+기본 위치는 `.gestalt-structure/rules.yaml`이다. 스냅샷과 같은 디렉토리에 둔다. 둘 다 커밋해서 팀이 같이 보는 파일이라서다.
+
+```yaml
+version: 1
+
+renames:
+  - name: same-signature
+    kind: ts-export
+    when: before.attributes == after.attributes
+
+risks:
+  - name: export-removed
+    level: high
+    extractor: ts-public-api
+    when: change.type == "removed"
+  - name: export-signature-changed
+    level: high
+    extractor: ts-public-api
+    when: change.type == "modified" && "attributes.signature" in change.changedFields
+  - name: new-package-dependency
+    level: medium
+    extractor: workspace-deps
+    when: change.type == "added" && change.target == "relation"
+
+forbidden:
+  - name: core-stays-low
+    extractor: workspace-deps
+    from: "@gestalt/core"
+    to: "@gestalt/engine"
+    message: core는 engine을 몰라야 한다
+```
+
+- `version`은 비워도 되고 적으면 1이어야 한다
+- 절은 셋 다 비워도 된다. 모르는 절이나 규칙에 모르는 칸이 있으면 오류다. 오타를 조용히 넘기면 규칙이 안 걸리는데도 걸린 줄 알게 돼서다
+- 같은 절 안에서 `name`이 겹치면 오류다
+- `extractor`를 적으면 그 추출기가 낸 항목과 관계에만 건다. 비우면 전부에 건다
+
+**규칙 파일은 비교하는 시점(head)에서 읽는다.** PR이 규칙을 고쳤으면 고친 규칙으로 그 PR을 비교한다.
+
+### `renames`
+
+| 칸 | 필수 | 설명 |
+| --- | :---: | --- |
+| `name` | Y | 규칙 이름 |
+| `extractor` | N | 이 추출기에만 건다 |
+| `kind` | N | 이 종류의 항목에만 건다 |
+| `when` | Y | `before`, `after` 두 항목을 받는 CEL 식 |
+
+`before`와 `after`에는 `id`, `kind`, `name`, `path`, `attributes`가 있다. 비교할 때 한쪽에만 있는 항목(삭제와 추가) 중 종류가 같은 쌍에만 식을 돌린다. 규칙 순서대로, 한 규칙 안에서는 ID 순으로 먼저 맞은 짝을 잡고 한 항목은 한 번만 짝짓는다. 결과가 매번 같게 나오도록 순서를 정해 뒀다.
+
+짝지은 항목에 걸려 있던 관계는 새 ID로 옮겨 적고 비교한다. 그래서 함수 이름만 바꾼 PR에서 그 함수로 가는 의존이 삭제와 추가로 두 줄씩 나오지 않는다.
+
+### `risks`
+
+| 칸 | 필수 | 설명 |
+| --- | :---: | --- |
+| `name` | Y | 규칙 이름. 요약 줄 끝에 `규칙 <이름>`으로 붙는다 |
+| `level` | Y | `high`, `medium`, `low` 중 하나 |
+| `extractor` | N | 이 추출기에만 건다 |
+| `when` | Y | `change` 하나를 받는 CEL 식 |
+
+`change`의 칸은 이렇다.
+
+| 칸 | 값 |
+| --- | --- |
+| `type` | `added`, `removed`, `modified`, `renamed` |
+| `target` | `item`, `relation` |
+| `extractor` | 추출기 ID |
+| `id` | 바뀐 뒤 ID. 삭제면 바뀌기 전 ID |
+| `kind` | 항목이나 관계 종류 |
+| `name` | 항목 이름. 관계면 `from -> to` |
+| `from`, `to` | 관계의 양 끝 ID. 항목이면 빈 문자열 |
+| `before`, `after` | 바뀌기 전과 뒤의 값. 추가면 `before`가, 삭제면 `after`가 빈 맵이다 |
+| `changedFields` | 바뀐 칸. `name`이나 `attributes.<키>` 꼴 |
+
+한 변경이 여러 규칙에 걸리면 전부 남기고 등급은 가장 높은 것을 쓴다. 요약은 절마다 등급이 높은 변경을 위로 올리고 같은 등급 안에서는 삭제, 이름 바뀜, 수정, 추가 순으로 놓는다. 쓰던 쪽이 깨질 가능성이 높은 순서다.
+
+### `forbidden`
+
+| 칸 | 필수 | 설명 |
+| --- | :---: | --- |
+| `name` | Y | 규칙 이름 |
+| `from` | Y | 출발 항목에 맞추는 글롭 |
+| `to` | Y | 닿으면 안 되는 항목에 맞추는 글롭 |
+| `extractor` | N | 이 추출기가 낸 관계만 본다 |
+| `relation` | N | 이 종류의 관계만 따라간다. 비우면 모든 관계 |
+| `transitive` | N | `false`면 직접 관계만 본다. 기본 `true` |
+| `message` | N | 위반 줄 끝에 붙는 설명 |
+
+글롭은 항목 이름과 ID 둘 다에 맞춰 본다. `*`는 `/`까지 포함해 아무 글자나, `?`는 한 글자다. `@gestalt/*`는 `@gestalt/core`와 `@gestalt/code-graph` 둘 다에 맞는다.
+
+`transitive`가 켜져 있으면 다른 항목을 거쳐 닿는 것도 위반이다. 위반마다 가장 짧은 경로 하나를 싣는다. 길이가 같은 경로가 여럿이면 관계 ID 순으로 먼저 닿은 경로다.
+
+```
+core-stays-low [workspace-deps]: @gestalt/core -> @gestalt/utils -> @gestalt/engine (간접) — core는 engine을 몰라야 한다
+```
+
+비교할 때는 base에 이미 있던 위반을 뺀다. 규칙 이름과 추출기, 양 끝 ID가 같으면 같은 위반으로 본다. 오래된 위반 때문에 모든 PR 요약에 같은 줄이 뜨지 않게 하려는 것이다.
+
+---
+
+## CEL 식
+
+`when`은 [CEL](https://cel.dev)(Common Expression Language) 식이다. 부수 효과가 없고 항상 끝나서 레포에 커밋된 규칙을 그대로 돌려도 안전하다. 같은 입력에 같은 결과가 나오므로 요약이 돌릴 때마다 달라지지 않는다.
+
+평가기는 [`@marcbachmann/cel-js`](https://www.npmjs.com/package/@marcbachmann/cel-js)다. 의존성이 없고 MIT 라이선스다. 식을 돌리기 전에 타입 검사를 할 수 있어서 규칙 파일을 읽을 때 틀린 식을 바로 잡는다.
+
+- 변수는 `before`와 `after`(renames), `change`(risks)만 쓸 수 있다. 다른 이름을 쓰면 읽을 때 오류다
+- 식은 참거짓을 내야 한다. 타입 검사에서 다른 타입이 나오면 읽을 때 오류다
+- `attributes` 안의 칸은 추출기마다 다르고 `path`는 없을 수도 있다. 없는 칸을 읽으면 평가 중에 실패한다. 칸이 있는지 모르면 `has(after.attributes.signature)`로 먼저 본다
+
+자주 쓰는 꼴은 이렇다.
+
+```
+change.type == "removed"
+"attributes.signature" in change.changedFields
+change.target == "relation" && change.to.startsWith("workspace-package:@gestalt/engine")
+has(before.path) && has(after.path) && before.path == after.path
+```
+
+---
+
+## 오류가 나면
+
+규칙 오류 메시지에는 파일 경로와 규칙 이름이 들어간다. `.gestalt-structure/rules.yaml의 규칙 export-removed: 식이 틀렸습니다: ...` 꼴이다.
+
+| 자리 | 규칙 파일이나 식이 틀렸을 때 |
+| --- | --- |
+| 구조 변경 요약(리뷰, 로컬 PR, Evaluate) | 규칙 없이 ID로만 비교한 요약을 내고 오류 칸에 `rules` ID로 싣는다. 요약 아래에 `오류 rules: ...` 줄이 붙는다 |
+| `gestalt structure rules` | 오류 줄을 찍고 1로 끝난다 |
+
+요약이 규칙 때문에 통째로 빠지면 리뷰어는 구조가 안 바뀐 건지 규칙이 깨진 건지 모른다. 그래서 규칙만 빼고 비교는 낸다.
+
+---
+
+## `gestalt structure rules`
+
+의존 금지 규칙만 검사한다. 이름 바뀜과 위험 규칙은 비교할 때만 쓰므로 이 명령과 상관없다.
+
+```bash
+gestalt structure rules                       # 작업 트리
+gestalt structure rules --ref main            # 커밋이나 브랜치
+gestalt structure rules --base main           # main에 이미 있던 위반은 빼고 새 위반만
+```
+
+| 옵션 | 설명 |
+| --- | --- |
+| `--ref <ref>` | 검사할 커밋이나 브랜치. 비우면 작업 트리. 규칙 파일도 같은 시점에서 읽는다 |
+| `--base <ref>` | 이 시점에 이미 있던 위반은 뺀다 |
+| `--rules <path>` | 레포 루트 기준 규칙 파일. 기본 `.gestalt-structure/rules.yaml` |
+| `--no-cache` | 커밋 시점 캐시를 안 쓴다 |
+
+[공통 옵션](./structure.md#공통-옵션)(`--repo-root`, `--extractor`, `--json`)도 받는다.
+
+```
+.gestalt-structure/rules.yaml: 의존 금지 규칙 1개, d65cc6368b → worktree에서 새로 생긴 위반 1개
+- core-stays-low [workspace-deps]: @gestalt/core -> @gestalt/utils -> @gestalt/engine (간접) — core는 engine을 몰라야 한다
+```
+
+`--base`가 없으면 둘째 칸이 `worktree의 위반 1개`처럼 그 시점의 위반 전부다.
+
+위반이나 오류가 하나라도 있으면 1로 끝난다. 규칙 파일이 없으면 `규칙 파일이 없다` 한 줄을 찍고 0이다. CI에 걸 때는 `--base`에 PR의 merge-base를 넘긴다.
+
+---
+
+## eslint 모듈 경계와 나누는 일
+
+이 레포의 소스 파일 import 방향은 `eslint-rules/module-boundaries.js`가 막는다([모듈 경계](./module-boundaries.md)). 구조 규칙은 그 일을 다시 하지 않는다.
+
+| | eslint 모듈 경계 | 구조 규칙 `forbidden` |
+| --- | --- | --- |
+| 보는 것 | 소스 파일의 import 문 | 추출기가 낸 관계(패키지 의존, CI 잡 `needs` 등) |
+| 언제 | 파일을 고치는 중, lint | 두 시점을 비교할 때, 리뷰와 PR |
+| 레포 | 이 레포 전용 | 규칙 파일만 두면 어느 레포에서나 |
+| 간접 위반 | 안 본다 | 경로를 따라가서 본다 |
+
+`package.json`에 의존을 넣기만 하고 아직 import하지 않았으면 eslint는 모르고 구조 규칙은 잡는다. 반대로 파일 하나가 다른 그룹 파일을 import하는 건 eslint만 잡는다.
+
+---
+
+## 한계
+
+- **`gestalt structure diff`는 규칙을 안 쓴다.** 추출 결과를 ID 그대로 비교한다. 규칙을 건 비교는 구조 변경 요약(리뷰, 로컬 PR, Evaluate)에서 본다
+- **기본 위험 규칙이 없다.** 규칙 파일이 없으면 등급이 전부 `none`이고 요약은 묶음만으로 절을 나눈다. 공개 API 묶음에서 지우거나 바꾼 건 깨짐 절로, 새로 생긴 건 나머지로 간다. MCP 도구의 설명(`description`)이나 입력 칸 이름 목록(`fields`)만 바뀐 건 나머지로 간다
+- **TypeScript 시그니처는 문자열로 비교한다.** 인터페이스에 선택 칸을 더해도 `attributes.signature`가 바뀌어 깨짐 절에 뜬다. 실제로 깨지는지는 리뷰어가 본다. 같은 일이 반복되면 `risks`로 등급을 나눈다
+- **`forbidden`의 글롭은 이름과 ID만 본다.** 항목의 `attributes`로 거르려면 추출기가 그 값을 이름에 담아야 한다

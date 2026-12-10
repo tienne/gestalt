@@ -30,6 +30,12 @@ const WALK_SKIP = new Set(['.git', 'node_modules', '.gestalt']);
 /** 작업 트리 목록에서 늘 빼는 자리. 구조 캐시가 여기 쌓여서 레포가 gitignore에 안 넣었어도 뺀다 */
 const GESTALT_STATE_PREFIX = '.gestalt/';
 
+const MEBIBYTE = 1024 * 1024;
+/** git 명령 출력 상한. 기본 1MB를 넘으면 출력이 잘린 채 예외가 난다 */
+const GIT_OUTPUT_MAX_BYTES = 256 * MEBIBYTE;
+/** cat-file --batch로 여러 파일을 한 번에 읽을 때의 출력 상한 */
+const GIT_BATCH_MAX_BYTES = 512 * MEBIBYTE;
+
 /**
  * git 명령. maxBuffer를 늘려 둔다. 기본 1MB를 넘으면 출력이 잘린 채 예외가 난다
  * @internal
@@ -38,7 +44,7 @@ export function runGit(repoRoot: string, args: string[]): string {
   return execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.quotepath=false', ...args], {
     cwd: repoRoot,
     encoding: 'utf-8',
-    maxBuffer: 256 * 1024 * 1024,
+    maxBuffer: GIT_OUTPUT_MAX_BYTES,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 }
@@ -174,7 +180,7 @@ export function gitRefSource(repoRoot: string, ref: string): RepoSource {
         {
           cwd: repoRoot,
           input: wanted.map((p) => `${commit}:${p}`).join('\n') + '\n',
-          maxBuffer: 512 * 1024 * 1024,
+          maxBuffer: GIT_BATCH_MAX_BYTES,
         },
       );
       if (res.status !== 0 || !res.stdout) {

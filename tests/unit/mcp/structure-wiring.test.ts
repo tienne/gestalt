@@ -1,0 +1,279 @@
+import { existsSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EventStore } from '#core/events/store.js';
+import type { ContinuityResult } from '#core/core/types.js';
+import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { reviewMergeBase } from '#code-graph/structure/index.js';
+import { structureRulesCommand } from '../../../src/cli/commands/structure.js';
+import { executeCodeGraph } from '../../../src/mcp/execute-engine.js';
+import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
+import { prepareReviewStructureSummary } from '../../../src/mcp/tools/review-passthrough.js';
+import type { ExecuteInput, PrInput } from '../../../src/mcp/schemas.js';
+import { handlePr } from '../../../src/mcp/tools/pr.js';
+import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
+import { linearTasks, makeSpec, planningSteps } from '../../helpers/execute-fixture.js';
+import { asRequested } from '../../helpers/structural.js';
+import {
+  cleanupTempRepos,
+  commitAll,
+  initGitRepo,
+  makeTempRepo,
+  writeFiles,
+} from '../../../packages/code-graph/tests/helpers/structure-repo.js';
+
+const pkg = (name: string, deps: string[] = []) =>
+  JSON.stringify({
+    name,
+    dependencies: Object.fromEntries(deps.map((d) => [d, 'workspace:*'])),
+  });
+
+/** core <- app 두 패키지 워크스페이스 */
+function workspaceRepo(): string {
+  const root = makeTempRepo({
+    'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }),
+    'packages/core/package.json': pkg('@acme/core'),
+    'packages/app/package.json': pkg('@acme/app', ['@acme/core']),
+  });
+  initGitRepo(root);
+  return root;
+}
+
+function git(root: string, args: string[]): string {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf-8' }).trim();
+}
+
+const FORBID_CORE_ON_APP = `forbidden:
+  - name: core-stays-leaf
+    from: "@acme/core"
+    to: "@acme/app"
+    message: core는 app을 모른다
+`;
+
+let store: EventStore | undefined;
+let dbPath = '';
+
+afterEach(() => {
+  cleanupTempRepos();
+  vi.restoreAllMocks();
+  store?.close();
+  store = undefined;
+  for (const suffix of ['', '-wal', '-shm'])
+    if (existsSync(dbPath + suffix)) rmSync(dbPath + suffix);
+});
+
+function newEngine(): PassthroughExecuteEngine {
+  dbPath = `.gestalt-test/structure-wiring-${randomUUID()}.db`;
+  store = new EventStore(dbPath);
+  return new PassthroughExecuteEngine(store, undefined, undefined, undefined, executeCodeGraph);
+}
+
+describe('gestalt structure rules', () => {
+  it('위반마다 의존 경로를 내고 종료 코드 1이다', async () => {
+    const root = workspaceRepo();
+    writeFiles(root, {
+      '.gestalt-structure/rules.yaml': FORBID_CORE_ON_APP,
+      'packages/core/package.json': pkg('@acme/core', ['@acme/app']),
+    });
+
+    const { output, exitCode } = await structureRulesCommand({ repoRoot: root });
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain('의존 금지 규칙 1개');
+    expect(output).toContain('core-stays-leaf [workspace-deps]: @acme/core -> @acme/app (직접)');
+    expect(output).toContain('core는 app을 모른다');
+  });
+
+  it('--base를 주면 그 시점에 이미 있던 위반은 빼고 낸다', async () => {
+    const root = workspaceRepo();
+    writeFiles(root, {
+      '.gestalt-structure/rules.yaml': FORBID_CORE_ON_APP,
+      'packages/core/package.json': pkg('@acme/core', ['@acme/app']),
+    });
+    const base = commitAll(root, 'violate');
+
+    const { output, exitCode } = await structureRulesCommand({ repoRoot: root, base });
+
+    expect(exitCode).toBe(0);
+    expect(output).toContain('새로 생긴 위반 0개');
+  });
+
+  it('규칙 파일이 없으면 통과로 끝내고 그 사실을 적는다', async () => {
+    const root = workspaceRepo();
+    const { output, exitCode } = await structureRulesCommand({ repoRoot: root });
+    expect(exitCode).toBe(0);
+    expect(output).toContain('규칙 파일이 없다');
+  });
+});
+
+describe('review_start 구조 요약 준비', () => {
+  it('직접 리뷰는 기본 브랜치와의 merge-base부터 작업 트리까지 비교한다', async () => {
+    const root = workspaceRepo();
+    const forkPoint = git(root, ['rev-parse', 'HEAD']);
+    git(root, ['checkout', '-q', '-b', 'feature']);
+    writeFiles(root, { 'packages/util/package.json': pkg('@acme/util') });
+    commitAll(root, 'util');
+    // 브랜치를 딴 뒤 main에 들어온 변경은 이 브랜치가 지운 것처럼 보이면 안 된다
+    git(root, ['checkout', '-q', 'main']);
+    writeFiles(root, { 'packages/late/package.json': pkg('@acme/late') });
+    commitAll(root, 'late');
+    git(root, ['checkout', '-q', 'feature']);
+    writeFiles(root, {
+      'packages/app/package.json': pkg('@acme/app', ['@acme/core', '@acme/util']),
+    });
+
+    expect(reviewMergeBase(root)).toBe(forkPoint);
+
+    const summary = await prepareReviewStructureSummary(
+      newEngine(),
+      {
+        action: 'review_start',
+        changedFiles: ['packages/app/package.json'],
+        repoRoot: root,
+      } as ExecuteInput,
+      executeCodeGraph.structureSummary,
+    );
+
+    expect(summary?.base).toBe(forkPoint);
+    const names = [...summary!.dependency, ...summary!.other].map((e) => e.name);
+    expect(names).toContain('@acme/app -> @acme/util');
+    expect(names.some((n) => n.includes('@acme/late'))).toBe(false);
+  });
+
+  it('review_start가 아니거나 비교가 실패하면 요약 없이 간다', async () => {
+    const engine = newEngine();
+    const failing = vi.fn().mockRejectedValue(new Error('boom'));
+    const direct = {
+      action: 'review_start',
+      changedFiles: ['a.ts'],
+      repoRoot: workspaceRepo(),
+    } as ExecuteInput;
+
+    expect(
+      await prepareReviewStructureSummary(engine, { ...direct, action: 'review_submit' }, failing),
+    ).toBeUndefined();
+    expect(failing).not.toHaveBeenCalled();
+    expect(await prepareReviewStructureSummary(engine, direct, failing)).toBeUndefined();
+    expect(failing).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Evaluate의 계획 대비 구조 판정', () => {
+  async function evaluatedStructure(root: string) {
+    const engine = newEngine();
+    const spec = makeSpec();
+    const start = engine.start(spec, { codeGraphRepoRoot: root });
+    if (!start.ok) throw start.error;
+    const { sessionId } = start.value.session;
+    const [fg, closure, proximity, continuity] = planningSteps(spec, linearTasks);
+    const planned: ContinuityResult = {
+      ...continuity,
+      plannedStructure: {
+        modules: ['@acme/util'],
+        dependencies: [{ from: '@acme/app', to: '@acme/util' }],
+      },
+    };
+    for (const step of [fg, closure, proximity, planned]) {
+      const r = engine.planStep(sessionId, step);
+      if (!r.ok) throw r.error;
+    }
+    const done = engine.planComplete(sessionId);
+    if (!done.ok) throw done.error;
+    const started = engine.startExecution(sessionId, await engine.captureBaseline(sessionId, root));
+    if (!started.ok) throw started.error;
+    return { engine, sessionId };
+  }
+
+  async function submitStructural(
+    engine: PassthroughExecuteEngine,
+    sessionId: string,
+    root: string,
+  ) {
+    const evalStart = engine.startEvaluation(sessionId, root);
+    const structuralResult = asRequested(evalStart, { commands: [], allPassed: true });
+    return JSON.parse(
+      await handleEvaluate(
+        engine,
+        { action: 'evaluate', sessionId, cwd: root, structuralResult } as ExecuteInput,
+        {} as IHostAdapter,
+      ),
+    ) as Record<string, unknown> & {
+      structureVerdict?: { passed: boolean; mismatches: Array<{ kind: string; name: string }> };
+    };
+  }
+
+  async function completeTasks(engine: PassthroughExecuteEngine, sessionId: string) {
+    for (const task of linearTasks) {
+      const r = await engine.submitTaskResult(sessionId, {
+        taskId: task.taskId,
+        status: 'completed',
+        output: 'done',
+        artifacts: ['packages/util/package.json'],
+      });
+      if (!r.ok) throw r.error;
+    }
+  }
+
+  it('계획대로 만들면 판정이 통과하고 구조 단계를 막지 않는다', async () => {
+    const root = workspaceRepo();
+    const { engine, sessionId } = await evaluatedStructure(root);
+    writeFiles(root, {
+      'packages/util/package.json': pkg('@acme/util'),
+      'packages/app/package.json': pkg('@acme/app', ['@acme/core', '@acme/util']),
+    });
+    await completeTasks(engine, sessionId);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.passed).toBe(true);
+    expect(res.structureVerdict?.mismatches).toEqual([]);
+  });
+
+  it('계획에 없던 패키지와 의존을 만들면 불일치를 싣고 구조 단계에서 끊는다', async () => {
+    const root = workspaceRepo();
+    const { engine, sessionId } = await evaluatedStructure(root);
+    writeFiles(root, {
+      'packages/util/package.json': pkg('@acme/util'),
+      'packages/extra/package.json': pkg('@acme/extra'),
+      'packages/app/package.json': pkg('@acme/app', ['@acme/core', '@acme/util', '@acme/extra']),
+    });
+    await completeTasks(engine, sessionId);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.passed).toBe(false);
+    expect(res.structureVerdict?.mismatches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'unplanned-module', name: '@acme/extra' }),
+        expect.objectContaining({ kind: 'unplanned-dependency', name: '@acme/app -> @acme/extra' }),
+      ]),
+    );
+    expect(JSON.stringify(res)).toContain('structure-verdict');
+  });
+});
+
+describe('로컬 PR 구조 요약 연결', () => {
+  it('ges_pr create가 base와 head를 비교한 요약을 PR에 싣고 get이 같은 요약을 돌려준다', async () => {
+    const root = workspaceRepo();
+    git(root, ['checkout', '-q', '-b', 'feature']);
+    writeFiles(root, {
+      'packages/util/package.json': pkg('@acme/util'),
+      'packages/app/package.json': pkg('@acme/app', ['@acme/core', '@acme/util']),
+    });
+    const head = commitAll(root, 'util');
+
+    const created = JSON.parse(
+      await handlePr({ action: 'create', title: 'util', base: 'main' } as PrInput, root),
+    ) as { id: string; structureSummary?: { head: string; dependency: Array<{ name: string }> } };
+
+    expect(created.structureSummary?.head).toBe(head);
+    expect(created.structureSummary?.dependency.map((e) => e.name)).toContain(
+      '@acme/app -> @acme/util',
+    );
+    const fetched = JSON.parse(
+      await handlePr({ action: 'get', id: created.id } as PrInput, root),
+    ) as { structureSummary?: unknown };
+    expect(fetched.structureSummary).toEqual(created.structureSummary);
+  });
+});

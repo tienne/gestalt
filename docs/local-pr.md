@@ -194,6 +194,14 @@ gestalt pr prune --checkouts # 체크아웃 자국도 놓는다
 체크아웃 자국은 `--checkouts`로 뜻을 밝혔을 때, 그리고 그 PR이 이미 머지되거나 닫혀
 리뷰가 끝났을 때만 놓는다.
 
+## 구조 변경 요약
+
+`pr create`와 `pr update`가 PR의 base와 head를 구조 추출기로 비교해 요약을 PR에 싣는다. `pr show`는 작성자 줄 아래에, 웹 UI의 PR 상세는 본문 위에 그린다. 절 순서는 공개 API 깨짐, 의존 방향 변화, 규칙 위반, 나머지다. 구조가 안 바뀌었으면 `변경 없음` 한 줄이다. `ges_pr`는 `create`와 `update`에 더해 `get`에서도 요약이 없으면 만든다. 이 기능이 생기기 전에 만든 PR도 한 번 열면 요약이 붙는다.
+
+요약은 `pr.structure.summarized` 이벤트로 저장하고 그때의 head SHA를 같이 적는다. 접을 때 PR의 head와 다르면 버리고 `pr update`로 head가 바뀌면 지운다. 옛 head의 요약이 새 커밋 위에 남지 않게 하려는 것이다. 이 이벤트는 `updatedAt`을 안 바꾼다. 요약을 붙였다고 PR 목록 순서가 바뀌면 안 돼서다.
+
+요약을 만드는 건 앱(CLI와 MCP)이다. local-pr 패키지는 code-graph를 부를 수 없어서 웹 서버는 저장된 요약을 그리기만 한다. 요약을 못 만들면 로그만 남기고 PR은 그대로 만든다. 이름 바뀜과 위험 등급, 의존 금지 규칙은 [구조 규칙](./structure-rules.md)을 따른다.
+
 ## 웹 UI
 
 ```bash

@@ -1,0 +1,1310 @@
+[
+  {
+    "file": "packages/code-graph/src/code-graph/blast-radius.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/cochange.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/file-imports.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/hooks/background.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/hooks/pointers.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/hooks/pointers.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/hooks/run.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/lock.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/plugins/typescript-alias.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/code-graph/storage.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/graph-viz/engine.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/graph-viz/evolution-html-generator.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/code-graph/src/knowledge-base/summarizer.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor-web/stage.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/archive.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/archive.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-approval.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-approval.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-decision.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-decision.ts",
+    "rule": "no-nested-ternary",
+    "count": 8,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-github.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-handoff.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-needs-you.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 6,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/bot-owner.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/claude-settings.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/command-options.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/deploy-request-command.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/deployment-evidence.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/engine.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 11,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/engine.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/fold.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/handoff-close.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/handoff.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/intake.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/intake.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/launcher.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 6,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/launcher.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/metrics.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/monitor.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/orca-automation.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/orca-item-approval.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/orca-item-approval.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/plan-split.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/resume.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/status-report.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/tick-output.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/tick.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/transcript.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/transcript.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/wait-run.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/conductor/src/conductor/worker-completion.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/core/config.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 19,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/core/errors.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/core/version.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/gestalt/signals.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/gestalt/signals.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/llm/retry-adapter.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/utils/claude-projects.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/utils/claude-session/inbox.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/core/src/utils/parent-worktree.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/design-system/src/ui/blick/execute-facts.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/design-system/src/ui/blick/render-detail.ts",
+    "rule": "no-nested-ternary",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/design-system/src/ui/blick/stage-canvas.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/design-system/src/visual/render.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/design-system/src/visual/render.ts",
+    "rule": "no-nested-ternary",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/agent-sync/orca.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/agent-sync/orca.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/agent-sync/sync.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/execute/artifact-verifier.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/execute/drift-detector.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 10,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/execute/drift-detector.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/execute/repository.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 13,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/execute/session.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 13,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/execute/spec-patch-applier.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/explain/check.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/explain/check.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/collect.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/collect.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/copy-drift.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/github-code-search.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/identifiers.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/identifiers.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 6,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/related-clones.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/related-pr.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/remote-url.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/rule-id-lists.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/rule-id-lists.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/rule-overlap.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/search-backend.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 6,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/self-contamination.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/self-references.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/harness-review/three-state.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/humanize/check.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/humanize/overlap.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/humanize/rules.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/interview/repository.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/interview/rescore.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/interview/session.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/interview/session.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/review-loop/fetch.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/review-loop/verdict.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/review/passthrough-engine.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 7,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/engine/src/ship/ci.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 8,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/local-pr/src/local-pr-web/engine.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/local-pr/src/local-pr-web/server.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/local-pr/src/local-pr/git.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/local-pr/src/local-pr/repository.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/client.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/daemon.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/detach.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/excerpt.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/feed.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/lock.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/message.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/mirror.ts",
+    "rule": "gestalt-local/state-machine",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/network.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/peek.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/peek.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/questions.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/relay.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 8,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/roster.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/transport.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/transport.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/ws.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 19,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/peer/src/peer/ws.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/blueprint-layout.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/canvas-geometry.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/codeowners.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/delta-renderer.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/delta.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/doc-fresh.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/doc-fresh.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/doc-link.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/doc-scan.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/drilldown.ts",
+    "rule": "no-nested-ternary",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/endpoint-match.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/flow-layout.ts",
+    "rule": "no-nested-ternary",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/git-facts.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/git-facts.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/html-renderer.ts",
+    "rule": "no-nested-ternary",
+    "count": 12,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/infra-layout.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/infra-layout.ts",
+    "rule": "no-nested-ternary",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/kind-text.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/layout.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/layout.ts",
+    "rule": "no-nested-ternary",
+    "count": 7,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/lifecycle-layout.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/mcp-tool-match.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/merge.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/micro-app.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/packs/index.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/sequence-views.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/service-facts.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/store.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/tour-renderer.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/tour-sketch.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/tour-sketch.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/tour.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/treemap-layout.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/treemap-renderer.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/validator.ts",
+    "rule": "no-nested-ternary",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/architecture/vendor-icons.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/blick/detail-model.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/blick/list-model.ts",
+    "rule": "no-nested-ternary",
+    "count": 7,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/captions.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/comments.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/format.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/frames.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/lint-extension.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/lint-prd.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/ocr.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-html.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-lens.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-md.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-prd-blocks.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-prd-tabs.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-prd.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-widgets-flow.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-widgets-graph.ts",
+    "rule": "no-nested-ternary",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/render-widgets.ts",
+    "rule": "no-nested-ternary",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/schema.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/server.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/session-request.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/slice.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/slides.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/svg.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/translate.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/digest/ytdlp.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/explain-view/render.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/lens/ingest.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 6,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/lens/notes.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/research/figma-script.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/research/pii-image.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/research/pii.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/research/source-create.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 13,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "packages/viewer/src/visual-system/examples.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/conductor-plan.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/conductor-results.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/conductor-results.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/digest.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/digest.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/explain-eval.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/explain-view.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/explain-view.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/harness-refs-cross-pr.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/harness-refs-cross-pr.ts",
+    "rule": "no-nested-ternary",
+    "count": 3,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/harness-refs.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/humanize-scan.ts",
+    "rule": "no-nested-ternary",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/peer.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 8,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/cli/commands/port-flags.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/architecture-passthrough.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/architecture-tour-signals.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/architecture-tour-signals.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/architecture-tour.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/interview-passthrough.ts",
+    "rule": "no-nested-ternary",
+    "count": 5,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/peer.ts",
+    "rule": "gestalt-local/numeric-constants",
+    "count": 2,
+    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/peer.ts",
+    "rule": "no-nested-ternary",
+    "count": 1,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  },
+  {
+    "file": "src/mcp/tools/review-passthrough.ts",
+    "rule": "no-nested-ternary",
+    "count": 4,
+    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
+  }
+]

@@ -6,6 +6,7 @@ import type { CheckoutRemoval, PrCheckout } from '#local-pr/local-pr/git.js';
 import type { Actor, PullRequest } from '#local-pr/local-pr/types.js';
 import { log } from '#core/core/log.js';
 import type { PrInput } from '../schemas.js';
+import { attachPrStructureSummary } from './pr-structure.js';
 
 /**
  * `ges_pr` 핸들러.
@@ -148,6 +149,12 @@ function assertSameRepo(repoRoot: string, cwd: string): void {
   );
 }
 
+/**
+ * 구조 변경 요약을 싣는 action. create와 update는 head가 새로 생긴 자리다. get은 요약이 없던
+ * 예전 PR에도 화면에 그릴 요약을 남기려고 넣었다
+ */
+const SUMMARIZED_ACTIONS: ReadonlySet<PrInput['action']> = new Set(['create', 'update', 'get']);
+
 export async function handlePr(input: PrInput, cwd: string): Promise<string> {
   const repoRoot = resolve(input.repoRoot ?? cwd);
   log(`pr: action=${input.action}, repoRoot=${repoRoot}`);
@@ -163,7 +170,10 @@ export async function handlePr(input: PrInput, cwd: string): Promise<string> {
   const engine = new LocalPrEngine(repoRoot);
   try {
     const result = dispatch(engine, input);
-    return JSON.stringify(result, null, 2);
+    const withSummary = SUMMARIZED_ACTIONS.has(input.action)
+      ? await attachPrStructureSummary(engine, repoRoot, result as PullRequest)
+      : result;
+    return JSON.stringify(withSummary, null, 2);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     const kind = e instanceof PrError ? errorKind(e.exitCode) : 'unknown';

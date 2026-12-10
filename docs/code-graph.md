@@ -203,8 +203,17 @@ ges_code_graph({
 | `riskScore` | 위험도 0~1. `depthExhausted`면 하한이다 |
 | `ring` | 파급 링 그림에 붙는 값. 아래 [파급 링](#파급-링)을 본다. `blast_radius`에만 있다 |
 | `freshness` | 질의 전 최신화 결과. [`freshness` 필드](#freshness-필드)를 본다 |
+| `renames` | git이 이름 바뀜으로 본 파일. `oldPath`, `newPath`, `similarity`(0~100) 칸이 있다. 아래 [이름 바뀜과 이동](#이름-바뀜과-이동)을 본다 |
 
 `rankedFiles`의 `origin`은 세 값이다. `both`는 import와 이력 양쪽에 걸린 파일이고 가장 먼저 읽어야 할 파일이다. `history`는 이력에만 걸려 import 그래프가 원리상 못 보는 파일이다. `import`는 import 신호만 있는 파일이다.
+
+#### 이름 바뀜과 이동
+
+변경 파일을 git에서 읽을 때 `git diff --name-status -M`을 써서 이름 바뀐 파일을 알아본다. `changedFiles`에는 새 경로 하나로만 들어가고 `renames`에 옛 경로와 짝지어 실린다. 영향 범위를 찾을 때는 옛 경로도 시작점에 넣는다. 그래프가 아직 옛 경로로 색인돼 있거나 import를 안 고친 파일이 남아 있으면 그 파일들은 옛 경로를 가리키고 있어서다. 이동이 있으면 `summary` 끝에 몇 개가 옮겨졌는지 붙는다.
+
+복사(`C`)는 원본이 그대로 남아 있으므로 새 경로만 변경으로 본다.
+
+`renames`가 비는 경우가 둘 있다. `blast_radius`에 `changedFiles`를 직접 넘기면 git을 안 보므로 이름 바뀜을 모른다. `diff_radius`의 `unstaged`는 git이 새 파일을 아직 모르는 상태라 옮긴 파일이 삭제와 미추적 파일로만 보인다. 옮긴 걸 알아보게 하려면 `git add`한 뒤 `staged`나 `all`로 돌린다.
 
 #### 파급 링
 

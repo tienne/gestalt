@@ -1,64 +1,65 @@
 ---
 name: blast-radius
-version: "1.2.0"
+version: '1.2.0'
 description: "코드를 고치기 전에 영향범위를 파악해 같이 봐야 할 파일만 컨텍스트에 싣는다(impact analysis). '영향범위 확인해줘/어디까지 영향받아/뭐가 깨질 수 있어' 같은 요청이나, 시그니처와 인터페이스, 타입을 바꾸거나 리팩토링하는 등 코드를 건드리기 전에 자동 발동한다. 수정 범위가 불확실하거나 사이드 이펙트가 걱정될 때도 쓴다. 아직 고치지 않은 코드가 대상이다. 이미 고쳐서 미커밋이나 스테이징 상태인 변경은 diff-radius를 쓴다."
 triggers:
   # 영향범위 확인 의도
-  - "영향범위"
-  - "영향범위 확인"
-  - "영향범위 얼마나 돼"
-  - "어디까지 영향받아"
-  - "어디 영향받아"
-  - "뭐가 깨질 수 있어"
-  - "어떤 파일 같이 봐야 해"
-  - "관련 파일 뭐 있어"
-  - "어디 의존하고 있어"
-  - "어디서 쓰이고 있어"
+  - '영향범위'
+  - '영향범위 확인'
+  - '영향범위 얼마나 돼'
+  - '어디까지 영향받아'
+  - '어디 영향받아'
+  - '뭐가 깨질 수 있어'
+  - '어떤 파일 같이 봐야 해'
+  - '관련 파일 뭐 있어'
+  - '어디 의존하고 있어'
+  - '어디서 쓰이고 있어'
   # 변경 전 안전 확인 의도
-  - "건드리기 전에"
-  - "수정 전에 확인"
-  - "수정 범위"
-  - "사이드 이펙트"
+  - '건드리기 전에'
+  - '수정 전에 확인'
+  - '수정 범위'
+  - '사이드 이펙트'
   # 범위가 큰 변경 작업
-  - "시그니처 바꿔"
-  - "인터페이스 변경"
-  - "타입 바꿔"
-  - "리팩토링"
+  - '시그니처 바꿔'
+  - '인터페이스 변경'
+  - '타입 바꿔'
+  - '리팩토링'
   # 기존 영어 표현 유지
-  - "blast radius"
-  - "blast-radius"
-  - "impact analysis"
+  - 'blast radius'
+  - 'blast-radius'
+  - 'impact analysis'
 inputs:
   repoRoot:
     type: string
     required: false
-    description: "Repository root path (defaults to current working directory)"
+    description: 'Repository root path (defaults to current working directory)'
   changedFiles:
     type: string[]
     required: false
-    description: "Changed file paths (auto-detected from git diff HEAD~1 if omitted)"
+    description: 'Changed file paths (auto-detected from git diff HEAD~1 if omitted)'
   base:
     type: string
     required: false
-    description: "Git base ref for diff detection (default: HEAD~1)"
+    description: 'Git base ref for diff detection (default: HEAD~1)'
   maxDepth:
     type: number
     required: false
-    description: "BFS traversal depth (default: 2)"
+    description: 'BFS traversal depth (default: 2)'
   limit:
     type: number
     required: false
-    description: "Max co-change neighbors pulled from git history, 0-500 (default: 30)"
+    description: 'Max co-change neighbors pulled from git history, 0-500 (default: 30)'
   minPairCount:
     type: number
     required: false
-    description: "Drop co-change pairs seen together fewer times than this (default: 3)"
+    description: 'Drop co-change pairs seen together fewer times than this (default: 3)'
   minConfidence:
     type: number
     required: false
-    description: "Drop co-change pairs below this confidence, 0-1 (default: 0.3)"
+    description: 'Drop co-change pairs below this confidence, 0-1 (default: 0.3)'
 outputs:
   - changedFiles
+  - renames
   - impactedFiles
   - rankedFiles
   - coChangeAvailable
@@ -83,6 +84,7 @@ outputs:
 ## 전제 조건
 
 코드 지식 그래프가 먼저 빌드되어 있어야 합니다:
+
 ```
 /build-graph
 ```
@@ -122,31 +124,32 @@ ges_code_graph {
 
 ## 결과 해석
 
-| 필드 | 설명 |
-|------|------|
-| `changedFiles` | 변경된 파일 목록 |
-| `impactedFiles` | import 그래프로만 뽑은 영향 파일 (테스트 파일 우선 정렬) |
-| `rankedFiles` | import 신호와 git 이력 신호를 합쳐 출처를 붙인 목록 |
-| `coChangeAvailable` | git 이력 신호가 실제로 실렸는지 |
-| `coChangeReason` | 이력 신호가 없거나 이웃이 0건일 때 그 사유 |
-| `coChangeTruncated` | 이력 이웃이 `limit`에 잘렸다. 켜지면 `rankedFiles`의 `history` 항목은 하한이다 — 다만 보인 것은 전체 순위의 상위 접두사다 |
+| 필드                    | 설명                                                                                                                                                                                                             |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `changedFiles`          | 변경된 파일 목록. 이름이 바뀌거나 옮긴 파일은 새 경로 하나로만 들어간다                                                                                                                                          |
+| `renames`               | git이 이름 바뀜으로 본 파일(`oldPath`, `newPath`, `similarity` 0~100). 옛 경로를 import하던 파일도 영향 범위에 들어간다. `changedFiles`를 직접 넘기면 git을 안 보므로 비어 있다                                  |
+| `impactedFiles`         | import 그래프로만 뽑은 영향 파일 (테스트 파일 우선 정렬)                                                                                                                                                         |
+| `rankedFiles`           | import 신호와 git 이력 신호를 합쳐 출처를 붙인 목록                                                                                                                                                              |
+| `coChangeAvailable`     | git 이력 신호가 실제로 실렸는지                                                                                                                                                                                  |
+| `coChangeReason`        | 이력 신호가 없거나 이웃이 0건일 때 그 사유                                                                                                                                                                       |
+| `coChangeTruncated`     | 이력 이웃이 `limit`에 잘렸다. 켜지면 `rankedFiles`의 `history` 항목은 하한이다 — 다만 보인 것은 전체 순위의 상위 접두사다                                                                                        |
 | `coChangeMatchedCapped` | 조회가 질의 단 천장(10,000행)에 걸렸다. `coChangeTruncated`와 사유가 다르다 — 이쪽이 켜지면 접두사도 아니고 `coChangeTotalMatched`도 하한이다. 푸는 손잡이는 `limit`이 아니라 `minPairCount`와 `minConfidence`다 |
-| `coChangeTotalMatched` | 임계를 통과한 이력 이웃 수. `coChangeMatchedCapped`가 꺼져 있으면 하한이 아니라 정확한 수다 |
-| `riskScore` | 위험도 점수 0~1 (전체 대비 영향 노드 비율). `depthExhausted`면 하한이다 |
-| `depthExhausted` | `maxDepth`에 걸려 탐색이 멈췄고 갈 곳이 남아 있었다 |
-| `unexploredNodes` | 그때 다음 홉에서 기다리던 노드 수 |
-| `summary` | 한 줄 요약 |
-| `freshness` | 질의 전 최신화 결과. `status`가 `fresh`(바뀐 것 없음), `refreshed`(반영하고 답함), `stale`(이전 그래프로 답함), `skipped`(DB가 없거나 최신화를 끔) 중 하나 |
+| `coChangeTotalMatched`  | 임계를 통과한 이력 이웃 수. `coChangeMatchedCapped`가 꺼져 있으면 하한이 아니라 정확한 수다                                                                                                                      |
+| `riskScore`             | 위험도 점수 0~1 (전체 대비 영향 노드 비율). `depthExhausted`면 하한이다                                                                                                                                          |
+| `depthExhausted`        | `maxDepth`에 걸려 탐색이 멈췄고 갈 곳이 남아 있었다                                                                                                                                                              |
+| `unexploredNodes`       | 그때 다음 홉에서 기다리던 노드 수                                                                                                                                                                                |
+| `summary`               | 한 줄 요약                                                                                                                                                                                                       |
+| `freshness`             | 질의 전 최신화 결과. `status`가 `fresh`(바뀐 것 없음), `refreshed`(반영하고 답함), `stale`(이전 그래프로 답함), `skipped`(DB가 없거나 최신화를 끔) 중 하나                                                       |
 
 ### `rankedFiles`의 출처 표시
 
 `rankedFiles`의 각 항목에는 `origin`이 붙어 있고 값은 셋이다.
 
-| `origin` | 뜻 | 함께 실리는 필드 |
-|------|------|------|
-| `both` | import와 git 이력 양쪽에 걸렸다. 가장 먼저 읽을 파일 | `hopDistance`, `coChangeCount`, `confidence`, `lift` |
-| `history` | 이력에만 걸렸다. import 그래프가 원리상 못 보는 관계 | `coChangeCount`, `confidence`, `lift` |
-| `import` | import 신호만 있다 | `hopDistance` |
+| `origin`  | 뜻                                                   | 함께 실리는 필드                                     |
+| --------- | ---------------------------------------------------- | ---------------------------------------------------- |
+| `both`    | import와 git 이력 양쪽에 걸렸다. 가장 먼저 읽을 파일 | `hopDistance`, `coChangeCount`, `confidence`, `lift` |
+| `history` | 이력에만 걸렸다. import 그래프가 원리상 못 보는 관계 | `coChangeCount`, `confidence`, `lift`                |
+| `import`  | import 신호만 있다                                   | `hopDistance`                                        |
 
 `history`가 잡는 건 매니페스트끼리의 약속, 코드와 그 코드를 설명하는 문서, 스키마와 그걸 읽는 설정처럼 서로 import하지 않는 관계다. 소스를 아무리 파싱해도 안 나오지만 사람은 늘 함께 고쳐온 파일이라 읽을 값어치가 있다.
 
@@ -171,6 +174,7 @@ ges_code_graph {
 **변경된 파일** (N개):
 - src/auth.ts
 - src/middleware.ts
+- lib/session.ts (src/session.ts에서 이동)
 
 **같이 봐야 할 파일** (M개):
 - [둘 다]   src/auth.test.ts       import 1홉 + 함께 바뀜 12회
@@ -181,7 +185,7 @@ ges_code_graph {
 **요약**: {summary}
 ```
 
-`rankedFiles`가 온 순서를 그대로 씁니다. `both`가 맨 위에 오도록 이미 정렬돼 있으므로 다시 세우지 않습니다.
+`renames`에 든 파일은 변경된 파일 목록에 새 경로로 적고 뒤에 옛 경로를 붙여 이동 하나로 보여줍니다. 삭제와 추가 두 줄로 나누지 않습니다. `rankedFiles`가 온 순서를 그대로 씁니다. `both`가 맨 위에 오도록 이미 정렬돼 있으므로 다시 세우지 않습니다.
 
 `coChangeAvailable: false`면 목록 아래에 한 줄을 덧붙입니다.
 

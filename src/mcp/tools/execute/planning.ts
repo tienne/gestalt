@@ -364,7 +364,11 @@ function buildStepResult(raw: NonNullable<ExecuteInput['stepResult']>): Planning
       return { principle: 'proximity', taskGroups: raw.taskGroups };
     case 'continuity':
       if (!raw.dagValidation) return null;
-      return { principle: 'continuity', dagValidation: raw.dagValidation };
+      return {
+        principle: 'continuity',
+        dagValidation: raw.dagValidation,
+        ...(raw.plannedStructure ? { plannedStructure: raw.plannedStructure } : {}),
+      };
     default:
       return null;
   }

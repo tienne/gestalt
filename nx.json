@@ -86,6 +86,9 @@
         "schemas",
         "generatedAgents",
         "docs",
+        "lintConfig",
+        "{workspaceRoot}/eslint-rules/**/*",
+        "{workspaceRoot}/changelog.d/**/*",
         "tsConfig",
         "sharedGlobals"
       ],

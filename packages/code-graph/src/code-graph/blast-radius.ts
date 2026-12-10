@@ -7,6 +7,7 @@ import type {
   RankedImpactFile,
 } from './types.js';
 import { NodeKind } from './types.js';
+import type { RenameRecord } from './rename-detect.js';
 
 /**
  * Computes blast-radius for a set of changed files using reverse BFS.
@@ -18,10 +19,12 @@ export function computeBlastRadius(
   changedFiles: string[],
   maxDepth: number = 2,
   coChange?: CoChangeLookup,
+  renames: RenameRecord[] = [],
 ): BlastRadiusResult {
   if (changedFiles.length === 0) {
     return {
       changedFiles: [],
+      renames: [],
       impactedFiles: [],
       impactedNodes: [],
       riskScore: 0,
@@ -39,8 +42,11 @@ export function computeBlastRadius(
   }
 
   // 1. Collect seed nodes from changed files
+  // 이름 바뀐 파일은 옛 경로도 씨앗에 넣는다. 그래프가 아직 옛 경로로 색인돼 있거나
+  // import를 안 고친 파일이 남아 있으면 그 파일들은 옛 경로 노드를 가리킨다.
   const seedNodeIds = new Set<string>();
-  for (const filePath of changedFiles) {
+  const seedFiles = [...changedFiles, ...renames.map((r) => r.oldPath)];
+  for (const filePath of seedFiles) {
     const nodes = store.getNodesByFile(filePath);
     for (const node of nodes) {
       seedNodeIds.add(node.id);
@@ -139,10 +145,12 @@ export function computeBlastRadius(
     coChange,
     historyOnly,
     both,
+    renames.length,
   );
 
   return {
     changedFiles,
+    renames,
     impactedFiles,
     impactedNodes,
     riskScore,
@@ -283,14 +291,16 @@ function buildSummary(
   coChange: CoChangeLookup | undefined,
   historyOnly: number,
   both: number,
+  renameCount: number,
 ): string {
   const testFileCount = impactedFiles.filter(isTestFile).length;
   const riskLabel = riskScore > 0.6 ? 'HIGH' : riskScore > 0.3 ? 'MEDIUM' : 'LOW';
   const testNodes = impactedNodes.filter((n) => n.kind === NodeKind.Function && n.isTest).length;
 
+  const moved = renameCount > 0 ? ` ${renameCount} of them moved or renamed.` : '';
   const base =
     `Changed ${changedFiles.length} file(s) impact ${impactedFiles.length} file(s) ` +
-    `(${testFileCount} test files, ${testNodes} test functions). ` +
+    `(${testFileCount} test files, ${testNodes} test functions).${moved} ` +
     `Risk: ${riskLabel} (${(riskScore * 100).toFixed(1)}%).`;
 
   // 이력 신호가 안 실린 것과 함께 바뀐 파일이 없는 것은 다르다. summary만 읽는

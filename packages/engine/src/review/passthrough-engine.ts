@@ -25,6 +25,7 @@ import {
   type ReviewMatchContext,
 } from './agent-matcher.js';
 import { ReviewReportGenerator } from './report-generator.js';
+import type { StructureChangeSummary } from '#core/core/structure-summary.js';
 import { logger } from '#core/core/logger.js';
 import type { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
@@ -86,9 +87,9 @@ export class PassthroughReviewEngine {
       | { changedFiles: string[]; repoRoot: string; prId?: string },
     roleAgents: AgentDefinition[],
     reviewAgents: AgentDefinition[],
-    options: { sinceSha?: string } = {},
+    options: { sinceSha?: string; structureSummary?: StructureChangeSummary } = {},
   ): Result<{ sessionId: string; reviewStartContext: ReviewStartContext }> {
-    const { sinceSha } = options;
+    const { sinceSha, structureSummary } = options;
     let reviewContext: ReviewContext;
     let executeSessionId: string;
     let repoRoot: string | undefined;
@@ -138,6 +139,7 @@ export class PassthroughReviewEngine {
       repoRoot,
       prId,
       ...(sinceSha ? { sinceSha } : {}),
+      ...(structureSummary ? { structureSummary } : {}),
       // 호출자가 매칭에서 필수 에이전트를 빼도 expectedCount에는 잡혀 있어야 누락이 드러난다
       matchedAgents: ensureRequiredAgents([], matchContext.requiredAgents, (agentName) => ({
         agentName,
@@ -398,6 +400,7 @@ Review the code changes from your assigned perspective. Focus on issues that mat
       session.currentAttempt + 1,
       continuityVerdict,
       session.repoRoot,
+      session.structureSummary,
     );
     session.reports.push(report);
 
@@ -485,6 +488,7 @@ Review the code changes from your assigned perspective. Focus on issues that mat
         session.currentAttempt,
         undefined,
         session.repoRoot,
+        session.structureSummary,
       );
       session.reports.push(report);
 

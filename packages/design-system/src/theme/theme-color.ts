@@ -7,7 +7,7 @@ import {
   colorCssText,
   resolveColorTheme,
 } from './color.js';
-import { DIGEST_VAR_BRIDGE, MOTION_CSS_VARS } from './css.js';
+import { DIGEST_VAR_BRIDGE, MOTION_CSS_VARS, shadowThemeCss } from './css.js';
 import { DESIGN_TOKEN_CSS_VARS } from './tokens.js';
 import { POPOVER_JS } from '../ui/script.js';
 
@@ -39,7 +39,8 @@ export function digestThemeCss(): string {
   themeCssCache ??=
     `:root{color-scheme:light;${colorCssText(lightTheme())};${DIGEST_VAR_BRIDGE};${MOTION_CSS_VARS};${DESIGN_TOKEN_CSS_VARS}}` +
     `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;${colorCssText(darkTheme())}}}` +
-    ':root[data-theme="dark"]{color-scheme:dark}';
+    ':root[data-theme="dark"]{color-scheme:dark}' +
+    shadowThemeCss();
   return themeCssCache;
 }
 
