@@ -11,6 +11,7 @@ import {
   ER_RENDERER_ID,
   GRAPH_RENDERER_ID,
   GROUP_EXPAND_LIMIT,
+  POLICY_RENDERER_ID,
   containmentOf,
   defaultRendererId,
   findRenderer,
@@ -442,5 +443,52 @@ describe('ER 렌더러', () => {
     const struck = scene.shapes.flatMap((s) => (s.type === 'text' && s.strike ? [s.text] : []));
     expect(struck).toEqual(expect.arrayContaining(['legacy', 'GUEST']));
     expect(texts(scene)).toContain('그대로 3개');
+  });
+});
+
+describe('추출기에 맞춘 렌더러', () => {
+  // 고칠 항목 하나의 속성을 바꾼 이전 문서. 지금 문서와 비교하면 그 항목이 수정으로 잡힌다
+  function changedFrom(
+    after: StructureDocument,
+    id: string,
+    attributes: StructureItem['attributes'],
+  ): StructureDocument {
+    return {
+      ...after,
+      items: after.items.map((i) =>
+        i.id === id ? { ...i, attributes: { ...i.attributes, ...attributes } } : i,
+      ),
+    };
+  }
+  function reviewOf(before: StructureDocument, after: StructureDocument, family: string) {
+    const rules = compileComparisonRules(undefined, { [after.extractor]: family as never });
+    return projectionFromDiff(diffStructure(before, after, rules), after, 'fx', 'review');
+  }
+
+  it('추출기마다 정해 둔 렌더러를 범위와 상관없이 고른다', () => {
+    const cases: [string, string][] = [['infra-ci/tetragon-policies', POLICY_RENDERER_ID]];
+    for (const [path, id] of cases) {
+      expect(defaultRendererId(projectionFromDocument(fixture(path), 'fx', 'all'))).toBe(id);
+    }
+  });
+
+  it('정책 표는 훅을 행으로 두고 바뀐 효과를 칩으로 표시한다', async () => {
+    const after = fixture('infra-ci/tetragon-policies');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), POLICY_RENDERER_ID);
+    expect(texts(all)).toEqual(
+      expect.arrayContaining([
+        'block-shell',
+        'sys_execve',
+        'Sigkill',
+        'matchBinaries',
+        '적용 대상',
+      ]),
+    );
+    const hook = 'hook:shop#block-shell#kprobe#sys_execve';
+    const before = changedFrom(after, hook, { actions: ['Post'] });
+    const scene = await draw(reviewOf(before, after, 'infra-ci'), POLICY_RENDERER_ID);
+    expect(texts(scene)).toContain('+ Sigkill');
+    expect(scene.shapes.some((s) => s.type === 'text' && s.strike && s.text === 'Post')).toBe(true);
+    expect(sceneItemIds(scene)).toContain(hook);
   });
 });

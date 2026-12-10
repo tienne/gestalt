@@ -7,6 +7,7 @@
 import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
 import { STRUCTURE_API_CODE } from './builtin-api.js';
 import { STRUCTURE_ER_CODE } from './builtin-er.js';
+import { STRUCTURE_POLICY_CODE } from './builtin-policy.js';
 import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
 import type { ProjectionModel } from './projection.js';
 import type { ExtractorFamily } from '../extractor.js';
@@ -277,6 +278,12 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
     code: STRUCTURE_ER_CODE,
   },
   {
+    id: 'structure-policy',
+    description:
+      '정책마다 절 하나에 규칙 표를 둔다. 행은 정책이 거는 훅이고 효과, 조건, 변경 칸을 칩으로 적는다',
+    code: STRUCTURE_POLICY_CODE,
+  },
+  {
     id: 'structure-columns',
     description:
       '항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 추가, 삭제, 변경을 색과 기호로 표시한다',
@@ -294,6 +301,8 @@ export const GRAPH_RENDERER_ID = 'structure-graph';
 export const API_RENDERER_ID = 'structure-api';
 /** DB 스키마 추출기의 기본 렌더러 */
 export const ER_RENDERER_ID = 'structure-er';
+/** 런타임 보안 정책 추출기의 기본 렌더러 */
+export const POLICY_RENDERER_ID = 'structure-policy';
 const SIGNATURE_FIELD = 'attributes.signature';
 
 /**
@@ -306,7 +315,9 @@ const FAMILY_RENDERER: Partial<Record<ExtractorFamily, string>> = {
   'db-schema': ER_RENDERER_ID,
 };
 /** 묶음보다 좁게 추출기 하나에 맞춘 그림 */
-const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {};
+const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {
+  'tetragon-policies': POLICY_RENDERER_ID,
+};
 
 /** 내장 추출기의 기본 렌더러. 사용자 추출기나 묶음에 정해 둔 그림이 없으면 undefined */
 export function extractorRendererId(extractor: string): string | undefined {
