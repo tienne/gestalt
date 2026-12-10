@@ -1,5 +1,5 @@
 /**
- * 개발자 온보딩 투어 데이터. 파일 고르기와 hot spot, 파급 링은 code-graph가 센 값을 apps 층이 옮겨 담고
+ * 코드 투어 데이터. 파일 고르기와 hot spot, 파급 링은 code-graph가 센 값을 apps 층이 옮겨 담고
  * 설명 글은 세션 모델이 써서 나중에 덧붙인다. 설명이 하나도 없어도 목록과 순서, 구조 그림이 다 들어 있다.
  */
 import { findStaleDocs, type ChangedFile } from './doc-stale.js';

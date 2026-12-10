@@ -1137,7 +1137,7 @@ export const architectureInputSchema = guardObject(
     action: z
       .enum(ARCHITECTURE_ACTIONS)
       .describe(
-        'start: 이전 실행과 맥락 후보 목록, filter_tools: 읽기 전용 도구 이름 거르기, match_endpoints: FE 호출과 BE 라우트, 스킬의 MCP 도구 호출과 서버 도구 등록 맞추기, validate: IR 검증만, render: 검증 후 병합하고 HTML 저장, status: 뷰마다 이전 실행 요약, merge: 따로 돌린 분석 IR 여럿을 하나로 합치기, scan_docs: 문서 레포의 md를 훑어 근거 표시와 구멍, 질문 안내 표, 화면 색인을 뽑고 지식 문서 지도 초안 쓰기, link_docs: scan_docs 결과를 기술 IR(irPath)에 엮어 지식과 아키텍처 초안과 빈 곳, 낡은 곳, 어긋난 곳 신호 쓰기, stale_docs: 바뀐 파일(changedFiles나 diffBase)로 손봐야 할 문서 고르기, serve: 본인용 그림을 127.0.0.1 라이브 서버로 띄워 뷰어 질문을 이 세션으로 받기, tour: 코드 그래프로 진입점과 허브, 위험한 곳을 골라 온보딩 투어 HTML 쓰기. tourDescriptions를 주면 저장한 투어에 설명을 붙여 다시 그린다, candidates: 최근 커밋에서 sources가 바뀐 구조 추출기를 그림 후보로 근거 커밋과 함께 추천(릴리스 커밋만으로 걸린 후보는 뺀다)',
+        'start: 이전 실행과 맥락 후보 목록, filter_tools: 읽기 전용 도구 이름 거르기, match_endpoints: FE 호출과 BE 라우트, 스킬의 MCP 도구 호출과 서버 도구 등록 맞추기, validate: IR 검증만, render: 검증 후 병합하고 HTML 저장, status: 뷰마다 이전 실행 요약, merge: 따로 돌린 분석 IR 여럿을 하나로 합치기, scan_docs: 문서 레포의 md를 훑어 근거 표시와 구멍, 질문 안내 표, 화면 색인을 뽑고 지식 문서 지도 초안 쓰기, link_docs: scan_docs 결과를 기술 IR(irPath)에 엮어 지식과 아키텍처 초안과 빈 곳, 낡은 곳, 어긋난 곳 신호 쓰기, stale_docs: 바뀐 파일(changedFiles나 diffBase)로 손봐야 할 문서 고르기, serve: 본인용 그림을 127.0.0.1 라이브 서버로 띄워 뷰어 질문을 이 세션으로 받기, tour: 코드 그래프로 진입점과 허브, 위험한 곳을 골라 코드 투어 HTML 쓰기. tourDescriptions를 주면 저장한 투어에 설명을 붙여 다시 그린다, candidates: 최근 커밋에서 sources가 바뀐 구조 추출기를 그림 후보로 근거 커밋과 함께 추천(릴리스 커밋만으로 걸린 후보는 뺀다)',
       ),
     repoRoot: z.string().optional().describe('저장소 경로 (기본값: 현재 작업 디렉토리)'),
     view: z

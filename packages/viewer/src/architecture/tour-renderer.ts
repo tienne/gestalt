@@ -1,5 +1,5 @@
 /**
- * 개발자 온보딩 투어 HTML. 파일 하나로 끝나고 외부 자원을 부르지 않는다.
+ * 코드 투어 HTML. 파일 하나로 끝나고 외부 자원을 부르지 않는다.
  * 섹션은 TOUR_SECTIONS 순서(개요, 구조, 도구, 조심할 곳, 파일)로 그리고 파일을 누르면 서랍에 코드와 하는 일,
  * 파급 링을 보인다. 시나리오 따라가기는 아키텍처 드릴다운 HTML을 iframe에 넣어 그 화면의 walk 모드로 돌린다.
  * 파일 섹션 맨 위에는 폴더와 파일을 줄 수 넓이로 놓은 트리맵이 있고 투어 파일 타일을 누르면 같은 서랍이 열린다.
@@ -212,7 +212,7 @@ function renderOverview(data: TourData, changedCount: number): string {
     '</div>';
   return (
     '<header class="hero">' +
-    `<p class="eyebrow">${esc(appKind(data))} 온보딩 투어</p>` +
+    `<p class="eyebrow">${esc(appKind(data))} 코드 투어</p>` +
     `<h1 class="display"><em>${esc(data.repoName)}</em> 둘러보기</h1>` +
     overview +
     `<div class="hero-meta">${commit}<p class="muted">${esc(layerText)}</p></div>` +
@@ -800,7 +800,7 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
     ['투어 파일', data.stops.length],
   ];
   const sidebar = shellSidebar({
-    brand: '온보딩 투어',
+    brand: '코드 투어',
     repo: data.repoName,
     toggle,
     sections: TOUR_SECTIONS,
