@@ -6,4 +6,5 @@ section: Added
   - 검사는 최대 세 번 돌고 근거를 확인하지 못한 설명에는 "확인 안 됨"이 붙어요.
   - `docs/choosing-skills.md`와 README 스킬 표에도 올렸어요.
 - **라우팅에서 `architecture`와 `onboarding`을 갈라 놓았어요.** 온보딩 화면 요청은 `onboarding`으로, 읽을 파일 순서를 보여 주는 코드 투어는 `architecture`로 가요.
+  - `architecture`의 "온보딩 투어 그려줘" 트리거를 지웠어요. 코드 투어는 "코드 투어 그려줘"나 "읽을 파일 순서 투어 그려줘"로 불러요.
 - **`lens-reader` 에이전트가 스테퍼의 `sides`와 시퀀스의 `loops`를 안내하게 했어요.** 선택 단계로 갈라졌다 돌아오는 흐름과 되풀이되는 구간을 그림 데이터에 담도록 알려 줘요.
