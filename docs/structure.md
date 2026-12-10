@@ -53,6 +53,7 @@
 | -------------- | ------------------------ | ------------------------------------------------------------------- |
 | `--ref <ref>`  | `extract`, `determinism` | 읽을 커밋이나 브랜치. 비우면 작업 트리                              |
 | `--no-cache`   | `extract`, `diff`        | 커밋 시점 캐시를 안 쓴다                                            |
+| `--rules <path>` | `diff`                 | 레포 루트 기준 규칙 파일. 기본 `.gestalt-structure/rules.yaml`      |
 | `--dir <path>` | `snapshot *`             | 레포 루트 기준 스냅샷 디렉토리. 기본 `.gestalt-structure/snapshots` |
 
 스냅샷 명령은 늘 작업 트리를 읽는다. 캐시는 커밋 시점에만 쓰므로 스냅샷 명령에는 `--no-cache`가 없다.
@@ -145,6 +146,21 @@ plugin-assets  추가 1  삭제 0  수정 0  관계 +0 -0 ~0
 ```
 
 줄 앞의 `+`는 추가, `-`는 삭제, `~`는 수정이다. 수정 줄은 괄호 안에 바뀐 칸을 적는다(`~ mcp-tool:ges_code_graph (attributes.description, attributes.fields)`).
+
+`diff`는 리뷰의 구조 변경 요약과 같은 길로 비교한다. head 시점의 [규칙 파일](./structure-rules.md)을 읽어 이름 바뀜과 위험 등급을 걸고 새로 생긴 의존 금지 위반을 찾는다. 규칙 파일이 없거나 깨졌으면 [기본 위험 규칙](./structure-rules.md#기본-위험-규칙)만 건다. 출력 맨 위에 어느 규칙을 걸었는지, 요약 한 줄, 공개 API 깨짐과 의존 방향 변화, 규칙 위반 절이 붙고 그 아래에 추출기별 변경이 나온다.
+
+```text
+바뀐 파일 1개, 구조 변경 2개
+규칙 파일 없음, 기본 위험 규칙만 건다 (.gestalt-structure/rules.yaml)
+요약 위험 high, 공개 API 깨짐 2, 의존 방향 변화 0, 나머지 0 (06d0ea1c3e → worktree)
+[공개 API 깨짐]
+  - [high] 삭제 `solo#gone` (ts-public-api, ts-export) 규칙 public-api-removed
+  - 삭제 `solo -> solo#gone` (ts-public-api, exports)
+ts-public-api  추가 0  삭제 1  수정 0  이름 바뀜 0  관계 +0 -1 ~0  위험 high
+  ...
+```
+
+`--json`에는 `changedFiles`, `diffs`, `base`, `head` 말고도 `rules`(`source`, `errors`), `violations`, `summary`가 실린다. 위반이 있어도 종료 코드는 추출 오류만 보고 정한다. 위반으로 막으려면 [`gestalt structure rules --base`](./structure-rules.md#gestalt-structure-rules)를 쓴다.
 
 `diff`는 두 시점을 그대로 맞댄다. merge-base를 따로 잡지 않으므로 `diff main`은 main 끝과 작업 트리를 비교한다. main이 그 사이 앞서 나갔으면 main 쪽 변경이 거꾸로 섞여 나온다. 브랜치에서 바꾼 것만 보려면 `git merge-base main HEAD`로 구한 커밋을 base로 준다.
 
@@ -248,7 +264,7 @@ MCP에는 캐시를 끄는 칸이 없다. 커밋 시점을 읽으면 늘 캐시�
 | Action                      | 응답                                                                                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------- |
 | `structure_extract`         | `report`, `summary`(추출기별 항목 수와 관계 수). `extractors`를 줬을 때만 `documents`도 싣는다 |
-| `structure_diff`            | `changedFiles`, `diffs`(바뀐 게 있는 추출기만), `base`, `head`                                 |
+| `structure_diff`            | `changedFiles`, `diffs`(바뀐 게 있는 추출기만), `base`, `head`, `rules`, `violations`, `summary`. CLI `diff`처럼 규칙 파일이나 기본 위험 규칙을 건다 |
 | `structure_determinism`     | CLI `--json`과 같다                                                                            |
 | 스냅샷 액션 셋              | CLI `--json`과 같다                                                                            |
 | `structure_sweep`           | [sweep](#sweep)의 결과. `bookmarkTop`을 줬으면 `bookmarks`(`saved`, `existing`)도 싣는다       |
@@ -490,7 +506,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 워크스페이스 패키지(위 `workspace-deps`와 같은 방법으로 찾는다)마다 진입점을 찾고 거기서 밖으로 내보내는 심볼을 모은다.
 
 - 진입점은 `exports`를 먼저 본다. 와일드카드 subpath는 목록을 정할 수 없어 뺀다. `exports`가 없으면 `types`, `typings`, `module`, `main` 순으로 하나를 쓰고 그것도 없으면 `src/index.ts`, `src/index.tsx`, `index.ts`, `index.tsx` 중 있는 걸 쓴다
-- `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼는다. 별칭이 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
+- `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼는다. 별칭이 그 라이브러리의 `index.ts`를 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. `@acme/socket/definition`처럼 보조 진입점 별칭만 있는 라이브러리도 본 진입점이 빠지지 않는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
 - `dist/index.js` 같은 빌드 산출물 경로는 소스 파일로 옮겨 읽는다
 - `ts-entry` 항목 ID는 패키지 이름이고 subpath가 있으면 `패키지/subpath`다. `attributes`는 `target`과 소스 파일로 풀렸는지(`resolved`)다
 - `ts-export` 항목 ID는 `진입점#심볼`이다. `attributes`는 `kind`(`function`, `class`, `interface`, `type`, `enum`, `namespace`, `const`, `re-export` 등)와 `signature`다. 타입 표기 없는 `const`는 `const 이름`까지만 담아서 값이 바뀌어도 수정으로 안 나온다
@@ -937,7 +953,7 @@ process.stdout.write(JSON.stringify({ items, relations }));
 
 사용자 추출기 결과도 내장과 같은 비교기로 비교하고 스냅샷도 같은 방식으로 남는다. `diff`에서 base와 head가 둘 다 커밋이어도 등록 파일은 지금 작업 트리의 것을 쓴다. 두 시점을 같은 설정으로 뽑아야 설정 차이가 구조 변경으로 섞이지 않는다.
 
-커밋 시점 결과는 캐시에 남는다. 캐시 키에는 `version`과 sources, exclude, 옵션만 들어가고 명령줄과 스크립트 내용은 안 들어간다. 스크립트를 고쳤으면 `version`을 올려야 옛 결과가 안 나온다.
+커밋 시점 결과는 캐시에 남는다. 캐시 키에는 `version`과 sources, exclude, 옵션 말고도 명령줄, 등록 옵션, 명령줄에 적은 스크립트 내용의 해시가 들어간다. 레포 안 경로는 [신뢰 지문](#신뢰-장치)과 같은 방식으로 해시하고 레포 밖 절대 경로는 1MiB 이하 파일만 해시한다. 그래서 커밋이 같아도 스크립트를 고치면 다시 뽑는다. 스크립트가 불러오는 다른 모듈은 해시하지 않으니 그쪽만 고쳤으면 `version`을 올린다.
 
 ---
 
@@ -1241,7 +1257,7 @@ gestalt structure bookmark remove api-v2
 - **GraphQL 리졸버는 라우트로 안 잡힌다.** 라우트 묶음은 HTTP 라우트와 화면 라우트만 본다
 - **Next.js 파일 기반 라우트를 안 읽는다.** `frontend-routes`는 코드에 적은 라우트만 본다. `app/`이나 `pages/` 아래 파일 위치로 정해지는 경로는 안 나온다
 - **신뢰 지문은 명령줄에 적은 파일만 해시한다.** 스크립트가 불러오는 다른 모듈이나 `package.json` 스크립트 뒤에 숨은 파일을 고치면 다시 묻지 않는다. 그런 변경은 리뷰로 막는다
-- **사용자 추출기 스크립트 내용은 캐시 키 밖이다.** `version`을 안 올리면 커밋 시점 결과가 캐시에서 나온다
+- **사용자 추출기 캐시 키는 명령줄에 적은 파일만 해시한다.** 스크립트가 불러오는 모듈이나 1MiB를 넘는 레포 밖 파일만 고쳤으면 `version`을 올려야 옛 결과가 안 나온다
 - **`snapshot update --dir .gestalt-structure`는 등록 파일을 지운다.** `update`가 디렉토리의 JSON 중 추출기 ID가 아닌 파일을 지워서다. 기본 위치 `.gestalt-structure/snapshots`는 안전하다
 - **스냅샷은 작업 트리에서만 쓴다.** 특정 커밋의 구조를 스냅샷과 비교하려면 그 커밋을 체크아웃한다
 - **`diff`는 merge-base를 안 잡는다.** [예시](#예시)의 마지막 문단을 본다

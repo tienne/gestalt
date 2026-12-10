@@ -6,7 +6,7 @@
 - **위험(`risks`)**: 변경마다 위험 등급을 매기는 조건. 등급이 높은 변경이 요약의 맨 위로 간다
 - **의존 금지(`forbidden`)**: 어떤 항목이 다른 항목에 관계로 닿으면 안 된다는 규칙. 위반마다 닿는 경로를 낸다
 
-규칙 파일이 없으면 ID로만 비교하고 의존 금지 검사도 없다. 위험 등급은 [기본 위험 규칙](#기본-위험-규칙)으로 매긴다. 규칙은 리뷰와 로컬 PR 맨 위의 구조 변경 요약, Evaluate의 계획 대조, `gestalt structure rules` 명령이 함께 쓴다.
+규칙 파일이 없으면 ID로만 비교하고 의존 금지 검사도 없다. 위험 등급은 [기본 위험 규칙](#기본-위험-규칙)으로 매긴다. 규칙은 리뷰와 로컬 PR 맨 위의 구조 변경 요약, Evaluate의 계획 대조, `gestalt structure diff`와 `gestalt structure rules` 명령이 함께 쓴다.
 
 ---
 
@@ -165,7 +165,7 @@ has(before.path) && has(after.path) && before.path == after.path
 
 | 자리 | 규칙 파일이나 식이 틀렸을 때 |
 | --- | --- |
-| 구조 변경 요약(리뷰, 로컬 PR, Evaluate) | 파일 규칙 없이 ID로 비교하고 [기본 위험 규칙](#기본-위험-규칙)만 건 요약을 내고 오류 칸에 `rules` ID로 싣는다. 요약 아래에 `오류 rules: ...` 줄이 붙는다 |
+| 구조 변경 요약(리뷰, 로컬 PR, Evaluate)과 `gestalt structure diff` | 파일 규칙 없이 ID로 비교하고 [기본 위험 규칙](#기본-위험-규칙)만 건 요약을 내고 오류 칸에 `rules` ID로 싣는다. 요약 아래에 `오류 rules: ...` 줄이 붙는다 |
 | `gestalt structure rules` | 오류 줄을 찍고 1로 끝난다 |
 
 요약이 규칙 때문에 통째로 빠지면 리뷰어는 구조가 안 바뀐 건지 규칙이 깨진 건지 모른다. 그래서 규칙만 빼고 비교는 낸다.
@@ -219,7 +219,7 @@ gestalt structure rules --base main           # main에 이미 있던 위반은 
 
 ## 한계
 
-- **`gestalt structure diff`는 규칙을 안 쓴다.** 추출 결과를 ID 그대로 비교한다. 규칙을 건 비교는 구조 변경 요약(리뷰, 로컬 PR, Evaluate)에서 본다
+- **`gestalt structure diff`는 위반이 있어도 0으로 끝난다.** 요약과 위반을 보여주기만 하고 종료 코드는 추출 오류만 본다. 위반으로 CI를 막으려면 `gestalt structure rules --base`를 건다
 - **기본 위험 규칙은 삭제와 의존 역전만 본다.** 시그니처 변경이나 필수 필드 추가는 등급 없이 묶음 판정으로만 깨짐 절에 간다. 요약은 공개 API 묶음에서 지우거나 바꾼 것과 필수 필드(`optional`이 `false`인 `ts-field`, `mcp-input-field`)를 새로 더한 것을 깨짐 절로, 그 밖에 새로 생긴 것을 나머지로 보낸다. MCP 도구의 설명(`description`)이나 입력 칸 이름 목록(`fields`)만 바뀐 건 나머지로 간다
 - **TypeScript 시그니처는 문자열로 비교한다.** 인터페이스와 객체 타입 별칭은 필드를 따로 떼어서 선택 필드 추가가 깨짐으로 안 뜬다. 함수 매개변수에 선택 인자를 더하는 건 아직 `attributes.signature` 수정이라 깨짐 절에 뜬다. 실제로 깨지는지는 리뷰어가 본다
 - **`forbidden`의 글롭은 이름과 ID만 본다.** 항목의 `attributes`로 거르려면 추출기가 그 값을 이름에 담아야 한다
