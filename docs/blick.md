@@ -260,17 +260,17 @@ CLI로는 `gestalt structure render <추출기> --open`과 `gestalt structure bo
 | `open_projection` | 추출기 하나를 그림으로 그려 PNG로 저장하고 화면에 연다. 열린 주소를 돌려준다 |
 | `current_view`    | 지금 열린 그림과 사용자가 고른 항목을 돌려준다                               |
 
-| Parameter   | Type      | 쓰는 액션         | Description                                                                                                                  |
-| ----------- | --------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `action`    | `string`  | 둘 다             | `open_projection`이나 `current_view`                                                                                         |
-| `repoRoot`  | `string`  | 둘 다             | 레포 경로. 비우면 MCP 서버의 작업 디렉토리                                                                                   |
-| `extractor` | `string`  | `open_projection` | 그릴 추출기 ID. `bookmark`를 안 주면 필요하다                                                                                |
-| `base`      | `string`  | `open_projection` | 비교 기준 ref. 주면 바뀐 항목과 영향 받는 항목만 묶어 그린다                                                                 |
-| `all`       | `boolean` | `open_projection` | `base`를 줘도 안 바뀐 항목까지 전부 그린다                                                                                   |
-| `head`      | `string`  | `open_projection` | 그릴 시점 ref. 비우면 작업 트리                                                                                              |
-| `bookmark`  | `string`  | `open_projection` | [북마크](./structure.md#북마크) 이름. 주면 북마크의 추출기와 base, head, 렌더러를 쓴다                                       |
-| `renderer`  | `string`  | `open_projection` | 렌더러 ID. 북마크의 렌더러보다 먼저다. 비우면 `base`가 있을 때 `structure-groups`, 한 시점이나 `all`이면 `structure-columns` |
-| `title`     | `string`  | `open_projection` | 그림 제목. 비우면 추출기 ID                                                                                                  |
+| Parameter   | Type      | 쓰는 액션         | Description                                                                                      |
+| ----------- | --------- | ----------------- | ------------------------------------------------------------------------------------------------ |
+| `action`    | `string`  | 둘 다             | `open_projection`이나 `current_view`                                                             |
+| `repoRoot`  | `string`  | 둘 다             | 레포 경로. 비우면 MCP 서버의 작업 디렉토리                                                       |
+| `extractor` | `string`  | `open_projection` | 그릴 추출기 ID. `bookmark`를 안 주면 필요하다                                                    |
+| `base`      | `string`  | `open_projection` | 비교 기준 ref. 주면 바뀐 항목과 영향 받는 항목만 묶어 그린다                                     |
+| `all`       | `boolean` | `open_projection` | `base`를 줘도 안 바뀐 항목까지 전부 그린다                                                       |
+| `head`      | `string`  | `open_projection` | 그릴 시점 ref. 비우면 작업 트리                                                                  |
+| `bookmark`  | `string`  | `open_projection` | [북마크](./structure.md#북마크) 이름. 주면 북마크의 추출기와 base, head, 렌더러를 쓴다           |
+| `renderer`  | `string`  | `open_projection` | 렌더러 ID. 북마크의 렌더러보다 먼저다. 비우면 [기본 렌더러](./structure.md#기본-렌더러)를 고른다 |
+| `title`     | `string`  | `open_projection` | 그림 제목. 비우면 추출기 ID                                                                      |
 
 ```json
 {
