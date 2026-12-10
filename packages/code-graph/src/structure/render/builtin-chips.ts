@@ -5,7 +5,7 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
  * - 카드 머리에 이름과 상태, 경로, 이 항목을 묶는 쪽(들어오는 관계)을 적는다
  * - 목록 속성은 소제목 아래 칩으로, 한 값짜리 속성은 맨 아래 설정 칩으로 늘어놓는다. 바뀐 값만 변경 색을 칠한다
  * - 나가는 관계는 관계 종류를 소제목으로 삼아 대상 이름을 칩으로 단다
- * - 카드는 세 열 벽돌 쌓기로 놓는다. 가장 낮은 열에 다음 카드를 올린다
+ * - 카드는 세 열 중 그때 가장 낮은 열에 차례로 올린다
  */
 export const STRUCTURE_CHIPS_CODE =
   RENDERER_TEXT_HELPERS +
@@ -19,7 +19,6 @@ function render(input) {
   var FIRST = ['triggers', 'tools', 'bash', 'githubToolsets', 'mcpServers', 'network', 'permissions', 'safeOutputs', 'secrets'];
   var byId = {};
   input.items.forEach(function (item) { byId[item.id] = item; });
-  function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
   function rank(item) { return topRisk(item.risks) ? 0 : item.change ? 1 : 2; }
 
   var outRel = {}, inRel = {}, target = {};
@@ -170,9 +169,6 @@ function render(input) {
   var notes = [];
   if (built.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
   if (dropped > 0) notes.push('카드 ' + dropped + '개는 그림이 너무 길어 그리지 않았어요');
-  var foot = notes.map(function (n, i) { return { type: 'text', x: PAD, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted }; });
-  var footY = Math.max(bottom + notes.length * 20 + PAD, PAD + 60);
-  var band = footerBand(t, input, W, footY, summaryParts(t, input, groupTotals(input.groups || [])));
-  return { width: W, height: footY + FOOT_H, background: t.background, shapes: dotGrid(t, W, footY).concat(body, foot, band) };
+  return finishScene(t, input, W, bottom, notes, [body]);
 }
 `;

@@ -273,6 +273,17 @@ function footerBand(t, input, width, y, parts) {
   if (room > 80) out.push({ type: 'text', x: width - 24, y: ty, text: clip(input.title, room, 11), size: 11, fill: t.muted, anchor: 'end' });
   return out;
 }
+function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+function num(v) { return typeof v === 'number' && isFinite(v) ? v : undefined; }
+// 본문 아래에 안내 문구를 적고 점 격자와 바닥 띠를 붙여 그림을 끝낸다. 렌더러마다 같은 꼬리를 복사해 두면 띠 높이나 간격을 바꿀 때 한 곳이 빠진다
+function finishScene(t, input, width, bottom, notes, layers) {
+  var foot = notes.map(function (n, i) { return { type: 'text', x: 24, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted }; });
+  var footY = Math.max(bottom + notes.length * 20 + 24, 84);
+  var band = footerBand(t, input, width, footY, summaryParts(t, input, groupTotals(input.groups || [])));
+  var shapes = dotGrid(t, width, footY);
+  layers.concat([foot, band]).forEach(function (l) { shapes = shapes.concat(l); });
+  return { width: width, height: footY + FOOT_H, background: t.background, shapes: shapes };
+}
 function groupCountParts(t, group) {
   var c = group.counts, out = [];
   if (c.added) out.push({ text: '+' + c.added, fill: t.added });

@@ -17,7 +17,6 @@ function render(input) {
   var SIGN = { added: '+', removed: '-', changed: '~', renamed: '~' };
   var byId = {};
   input.items.forEach(function (item) { byId[item.id] = item; });
-  function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
   function attr(item, key) { return item.attributes ? item.attributes[key] : undefined; }
   function rank(item) { return topRisk(item.risks) ? 0 : item.change ? 1 : 2; }
 
@@ -203,9 +202,6 @@ function render(input) {
   var notes = [];
   if (sections.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
   if (dropped > 0) notes.push('절 ' + dropped + '개는 그림이 너무 길어 그리지 않았어요');
-  var foot = notes.map(function (n, i) { return { type: 'text', x: PAD, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted }; });
-  var footY = Math.max(bottom + notes.length * 20 + PAD, PAD + 60);
-  var band = footerBand(t, input, W, footY, summaryParts(t, input, groupTotals(input.groups || [])));
-  return { width: W, height: footY + FOOT_H, background: t.background, shapes: dotGrid(t, W, footY).concat(body, foot, band) };
+  return finishScene(t, input, W, bottom, notes, [body]);
 }
 `;

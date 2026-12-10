@@ -3,7 +3,7 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
 /**
  * 가로 막대. 항목마다 숫자 속성을 세는 추출기(코드 통계)에 쓴다. GitHub Next Projections의 언어 통계처럼 큰 값부터 막대를 세운다.
  * - 기준 값은 code, 없으면 lines, 그것도 없으면 처음 나온 숫자 속성이다
- * - 바뀐 항목은 이전 값을 점선 윤곽으로, 지금 값을 채운 막대로 겹쳐 그리고 차이를 적는다
+ * - 바뀐 항목은 앞뒤가 겹치는 몫을 회색으로 깔고 늘어난 몫은 추가 색으로, 줄어든 몫은 점선 윤곽으로 그린 뒤 차이를 적는다
  * - 막대 아래에 파일, 주석, 빈 줄, 테스트 숫자를 적는다
  */
 export const STRUCTURE_BARS_CODE =
@@ -15,8 +15,6 @@ function render(input) {
   var BW = W - PAD * 2 - NAME_W - VAL_W;
   var LABEL = { code: '코드 줄', lines: '줄', bytes: '바이트', files: '파일', comment: '주석', blank: '빈 줄', testCode: '테스트 코드 줄', testFiles: '테스트 파일' };
   var SIDE = ['files', 'comment', 'blank', 'testCode'];
-  function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
-  function num(v) { return typeof v === 'number' && isFinite(v) ? v : undefined; }
   // 속성 값의 앞뒤. 바뀌지 않았으면 둘이 같다
   function pair(item, key) {
     var f = fieldOf(item, key), now = num(item.attributes ? item.attributes[key] : undefined);
@@ -118,9 +116,6 @@ function render(input) {
   if (rows.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
   else if (!metric) notes.push('막대로 그릴 숫자 속성이 없어요');
   if (dropped > 0) notes.push('항목 ' + dropped + '개는 그림이 너무 길어 그리지 않았어요');
-  var foot = notes.map(function (n, i) { return { type: 'text', x: PAD, y: y + 18 + i * 20, text: n, size: 12, fill: t.muted }; });
-  var footY = y + notes.length * 20 + PAD;
-  var band = footerBand(t, input, W, footY, summaryParts(t, input, groupTotals(input.groups || [])));
-  return { width: W, height: footY + FOOT_H, background: t.background, shapes: dotGrid(t, W, footY).concat(shapes, foot, band) };
+  return finishScene(t, input, W, y, notes, [shapes]);
 }
 `;
