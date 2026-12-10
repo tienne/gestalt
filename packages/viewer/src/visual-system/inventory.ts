@@ -1,5 +1,5 @@
 /**
- * 조사 18개(Gestalt 15 + 별도 Orca 플러그인 후보 3)와 실제 전환 대상 화면을 잇는 이행표.
+ * 조사 19개(Gestalt 16 + 별도 Orca 플러그인 후보 3)와 실제 전환 대상 화면을 잇는 이행표.
  * 조사 단위와 적용 단위가 다르다. 조사는 기능 하나를 한 줄로 셌고 적용은 같은 기능이라도
  * 출력 경로가 다르면(HTML과 Figma, 승인과 등록) 화면을 나눈다. Orca 쪽 다섯 화면은 이 레포의
  * Gestalt Conductor 플러그인이고 별도 레포 플러그인 셋은 조사 기록에만 남는다.
@@ -92,6 +92,16 @@ export const SURVEY: SurveyItem[] = [
     motions: '탭, 원문 줄 이동, 리뷰 결과와 빠진 칸 확인',
     candidate: '비교표, 상태표, 타임라인, 근거 카드',
     screens: ['prd-view'],
+  },
+  {
+    id: 'onboarding',
+    name: 'Onboarding',
+    scope: 'gestalt',
+    visuals:
+      '네 질문 장면, 기능별 흐름과 예시와 이유 단계, 시작 표, 명령 표, 근거 목록, 카탈로그 그림 15종',
+    motions: '목차와 탭 이동, 보는 사람 토글, 단계 넘기기, 근거 접기',
+    candidate: '투어 틀, 카탈로그 그림, 확인 안 됨 표시',
+    screens: ['onboarding'],
   },
   {
     id: 'research-html',
@@ -436,6 +446,54 @@ export const SCREENS: ScreenEntry[] = [
       '204개 테마 전부 두 샘플의 다섯 탭, 원문 줄, 테마 팝업 글자 대비 0건',
       '탭 전환, 원문 줄 토글, 기능 단계 이동, 카드 보기, 테마 선택이 브라우저에서 동작하고 390px에서 가로 넘침 없음',
       'packages/viewer/tests/unit/digest/theme-contrast-css.test.ts에 PRD를 추가했고 prd-viewer.test.ts가 공용 테마 저장값을 확인한다',
+    ],
+    status: 'verified',
+  },
+  {
+    id: 'onboarding',
+    name: 'Onboarding',
+    phase: 2,
+    survey: 'onboarding',
+    files: [
+      'packages/viewer/src/onboarding/render.ts',
+      'packages/viewer/src/onboarding/visuals.ts',
+      'packages/viewer/src/onboarding/client.ts',
+      'packages/viewer/src/architecture/tour-shell.ts',
+    ],
+    entry: 'ges_onboarding render',
+    colorRoles: [...BASE_ROLES, 'warning-text'],
+    visuals: [
+      'flow',
+      'cycle',
+      'hub',
+      'tree',
+      'timeline',
+      'stat-card',
+      'compare-columns',
+      'group-map',
+      'node-graph',
+      'bar-horizontal',
+      'layer-stack',
+      'combo-converge',
+      'source-cite',
+      'stepper',
+      'sequence',
+    ],
+    motions: ['motion-navigate'],
+    baseline: {
+      preserve: ['장면 순서', '기능 단계 순서', '근거 연결', '확인 안 됨 표시'],
+      operations: ['보는 사람 토글', '목차와 탭 이동', '단계 넘기기', '근거 접기'],
+    },
+    constraints: [
+      '단독 HTML',
+      'CSP가 인라인 script와 style을 해시로만 연다',
+      '디지스트 도식의 다시 재생과 확대 단추는 디지스트 스크립트가 있어야 해서 숨긴다',
+    ],
+    evidence: [
+      '성격이 다른 fixture 네 개(라이브러리, 플러그인, 웹앱, CLI 모노레포)를 같은 렌더러로 그려 장면 순서와 기능 단계 순서가 같고 기능 수와 그림 구성은 다르다(packages/viewer/tests/unit/onboarding/traits.test.ts)',
+      '같은 입력이면 같은 HTML이 나오고 인라인 script와 style이 전부 CSP 해시에 들어 있다(packages/viewer/tests/unit/onboarding/render.test.ts)',
+      '개발자와 비개발자 토글, ?reader= 주소 값, 단계 넘기기, 근거 접기가 헤드리스 크롬에서 동작하고 fixture 네 개가 390px에서 가로 넘침 없음',
+      '투어 껍데기를 나눈 뒤에도 투어 HTML이 바이트 단위로 같다',
     ],
     status: 'verified',
   },
