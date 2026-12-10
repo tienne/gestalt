@@ -168,6 +168,7 @@
 | `ux-research`  | 모아 둔 경쟁 화면         | 사용자 관점과 비즈니스 관점으로 와우 포인트와 페인 포인트를 쓴다                                | [research-pipeline.md](./research-pipeline.md) |
 | `reverse-plan` | 모아 둔 경쟁 화면         | 화면이 왜 그렇게 만들어졌는지 본업에서 거꾸로 짚고 가져올 것과 안 가져올 것을 가른다            | [research-pipeline.md](./research-pipeline.md) |
 | `architecture` | 레포나 문서               | 근거가 있는 연결만 실선으로 긋는 아키텍처 그림을 그린다                                         |                                                |
+| `onboarding`   | 레포                      | 처음 온 팀원용 화면을 만든다. 레포가 하는 일과 원리, 설계 이유를 개발자 말과 쉬운 말로 싣는다   | [onboarding.md](./onboarding.md)               |
 
 고르는 기준은 자료의 종류다.
 
@@ -179,6 +180,7 @@
 | 경쟁 서비스 전체                      | `research`                                                               |
 | 경쟁 서비스의 한 단계만               | 단계별 스킬 (`market-scan`, `screen-ref`, `ux-research`, `reverse-plan`) |
 | 레포나 문서를 근거로 그리는 구조 그림 | `architecture`                                                           |
+| 처음 온 팀원이 볼 레포 소개 화면      | `onboarding`                                                             |
 
 `research`의 하위 네 스킬은 같은 조사 문서의 단계를 하나씩 맡는다. 같이 쓰는 순서는 `market-scan`으로 후보를 고르고 `screen-ref`로 화면을 모은 다음 `ux-research`와 `reverse-plan`으로 읽는 것이다. `ux-research`와 `reverse-plan`은 캡처가 있는 조사 문서에서 각자 한 섹션만 채운다. 캡처가 없으면 먼저 모으자고 말한다. 이 전체를 한 번에 돌리는 것이 `research`다.
 
@@ -186,34 +188,35 @@
 
 ## 헷갈리기 쉬운 쌍
 
-| 쌍                                      | 구분                                                                                                                             |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `interview` / `solve`                   | 요구사항 정리만 하고 싶으면 `interview`, 정리부터 구현까지 한 루프로 맡기려면 `solve`                                            |
-| `solve` / `execute`                     | 문제 설명만 있으면 `solve`, 스펙이 이미 있으면 `execute`                                                                         |
-| `spec` / `execute`                      | 스펙 문서를 만들려면 `spec`, 만들어진 스펙으로 구현하려면 `execute`                                                              |
-| `dispatch` / `handoff`                  | 같은 브랜치 안에서 태스크를 병렬로 쪼개 터미널로 뿌리려면 `dispatch`, 티켓이나 브랜치나 PR 단위로 끝나는 위임이면 `handoff`      |
-| `dispatch` / `execute`의 기본 병렬 경로 | 외부 런타임이 필요 없으면 `execute`, Orca 터미널이나 다른 에이전트 CLI를 직접 쓰려면 `dispatch`                                  |
-| `agent` / 전용 스킬                     | 전용 스킬이 있는 일은 그 스킬, 없는 일을 에이전트 하나에게 바로 맡기려면 `agent`                                                 |
-| `blast-radius` / `diff-radius`          | 고치기 전이면 `blast-radius`, 고친 뒤 커밋 전이면 `diff-radius`                                                                  |
-| `build-graph` / `setup`                 | 그래프만 다시 빌드하면 `build-graph`, 레포를 처음 설정하면 `setup`                                                               |
-| `pr` / `local-pr`                       | 사람에게 넘길 PR은 `pr`, 에이전트끼리 레포 안에서 주고받는 PR은 `local-pr`                                                       |
-| `pr` / `ship`                           | PR을 만들기만 하면 `pr`, 리뷰 통과까지 밀어 올리려면 `ship`                                                                      |
-| `review` / `review-loop`                | 한 번만 보려면 `review`, 승인이 날 때까지 따라가려면 `review-loop`                                                               |
-| `review-loop` / `ship`                  | 남의 PR을 통과시키는 쪽은 `review-loop`, 내 PR을 통과시키는 쪽은 `ship`                                                          |
-| `review` / `review-reply`               | 남의 PR에 코멘트를 달면 `review`, 내 PR에 달린 코멘트에 답하면 `review-reply`                                                    |
-| `review` / `doubt`                      | PR 단위 검토는 `review`, 만드는 중에 내린 결정 하나(되돌리기 어려운 작업이나 낯선 분기 로직)를 의심해 보려면 `doubt`             |
-| `explain` / `explainer`                 | 판정과 재시도까지 받으려면 `explain`, 설명 문장만 필요하면 `explainer`                                                           |
-| `jira-create` / `jira-writer`           | 티켓 생성까지 하려면 `jira-create`, 본문만 다듬으려면 `jira-writer`                                                              |
-| `slack-send` / `slack-messenger`        | 전송이나 예약까지 하려면 `slack-send`, 문구만 다듬으려면 `slack-messenger`                                                       |
-| `brief` / `technical-writer`            | 성과와 기획 산문은 `brief`, README나 API 문서 같은 코드 중심 문서는 `technical-writer`                                           |
-| `lens` / `video-digest`                 | 논문과 웹 글과 팟캐스트는 `lens`, 유튜브 영상이나 영상 파일은 `video-digest`                                                     |
-| `promo` / `video-digest`                | 영상을 새로 만들면 `promo`, 이미 있는 영상을 요약하면 `video-digest`                                                             |
-| `prd-view` / `lens`                     | PRD를 카드형 화면으로 바꾸려면 `prd-view`, 논문이나 웹 글을 출처와 의심 표시를 달아 읽으려면 `lens`                              |
-| `prd-view` / `brief`                    | 이미 있는 PRD를 그대로 옮겨 그리면 `prd-view`, 기획 문서를 새로 쓰려면 `brief`                                                   |
-| `prd-view` / `spec`                     | PRD 원문을 화면으로 옮기면 `prd-view`, 인터뷰를 마친 요구사항으로 스펙을 만들려면 `spec`                                         |
-| `research` / 하위 네 스킬               | 조사 전체를 한 문서로 받으려면 `research`, 한 단계만 필요하면 `market-scan`, `screen-ref`, `ux-research`, `reverse-plan` 중 하나 |
-| `research` / `video-digest`             | 경쟁 서비스 조사 안에서 영상을 다루면 `research`, 영상 하나를 요약하는 일이면 `video-digest`                                     |
-| `architecture` / `blast-radius`         | 구조를 그림으로 그리려면 `architecture`, 바꿀 파일의 영향 범위를 뽑으려면 `blast-radius`                                         |
+| 쌍                                      | 구분                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `interview` / `solve`                   | 요구사항 정리만 하고 싶으면 `interview`, 정리부터 구현까지 한 루프로 맡기려면 `solve`                                                |
+| `solve` / `execute`                     | 문제 설명만 있으면 `solve`, 스펙이 이미 있으면 `execute`                                                                             |
+| `spec` / `execute`                      | 스펙 문서를 만들려면 `spec`, 만들어진 스펙으로 구현하려면 `execute`                                                                  |
+| `dispatch` / `handoff`                  | 같은 브랜치 안에서 태스크를 병렬로 쪼개 터미널로 뿌리려면 `dispatch`, 티켓이나 브랜치나 PR 단위로 끝나는 위임이면 `handoff`          |
+| `dispatch` / `execute`의 기본 병렬 경로 | 외부 런타임이 필요 없으면 `execute`, Orca 터미널이나 다른 에이전트 CLI를 직접 쓰려면 `dispatch`                                      |
+| `agent` / 전용 스킬                     | 전용 스킬이 있는 일은 그 스킬, 없는 일을 에이전트 하나에게 바로 맡기려면 `agent`                                                     |
+| `blast-radius` / `diff-radius`          | 고치기 전이면 `blast-radius`, 고친 뒤 커밋 전이면 `diff-radius`                                                                      |
+| `build-graph` / `setup`                 | 그래프만 다시 빌드하면 `build-graph`, 레포를 처음 설정하면 `setup`                                                                   |
+| `pr` / `local-pr`                       | 사람에게 넘길 PR은 `pr`, 에이전트끼리 레포 안에서 주고받는 PR은 `local-pr`                                                           |
+| `pr` / `ship`                           | PR을 만들기만 하면 `pr`, 리뷰 통과까지 밀어 올리려면 `ship`                                                                          |
+| `review` / `review-loop`                | 한 번만 보려면 `review`, 승인이 날 때까지 따라가려면 `review-loop`                                                                   |
+| `review-loop` / `ship`                  | 남의 PR을 통과시키는 쪽은 `review-loop`, 내 PR을 통과시키는 쪽은 `ship`                                                              |
+| `review` / `review-reply`               | 남의 PR에 코멘트를 달면 `review`, 내 PR에 달린 코멘트에 답하면 `review-reply`                                                        |
+| `review` / `doubt`                      | PR 단위 검토는 `review`, 만드는 중에 내린 결정 하나(되돌리기 어려운 작업이나 낯선 분기 로직)를 의심해 보려면 `doubt`                 |
+| `explain` / `explainer`                 | 판정과 재시도까지 받으려면 `explain`, 설명 문장만 필요하면 `explainer`                                                               |
+| `jira-create` / `jira-writer`           | 티켓 생성까지 하려면 `jira-create`, 본문만 다듬으려면 `jira-writer`                                                                  |
+| `slack-send` / `slack-messenger`        | 전송이나 예약까지 하려면 `slack-send`, 문구만 다듬으려면 `slack-messenger`                                                           |
+| `brief` / `technical-writer`            | 성과와 기획 산문은 `brief`, README나 API 문서 같은 코드 중심 문서는 `technical-writer`                                               |
+| `lens` / `video-digest`                 | 논문과 웹 글과 팟캐스트는 `lens`, 유튜브 영상이나 영상 파일은 `video-digest`                                                         |
+| `promo` / `video-digest`                | 영상을 새로 만들면 `promo`, 이미 있는 영상을 요약하면 `video-digest`                                                                 |
+| `prd-view` / `lens`                     | PRD를 카드형 화면으로 바꾸려면 `prd-view`, 논문이나 웹 글을 출처와 의심 표시를 달아 읽으려면 `lens`                                  |
+| `prd-view` / `brief`                    | 이미 있는 PRD를 그대로 옮겨 그리면 `prd-view`, 기획 문서를 새로 쓰려면 `brief`                                                       |
+| `prd-view` / `spec`                     | PRD 원문을 화면으로 옮기면 `prd-view`, 인터뷰를 마친 요구사항으로 스펙을 만들려면 `spec`                                             |
+| `research` / 하위 네 스킬               | 조사 전체를 한 문서로 받으려면 `research`, 한 단계만 필요하면 `market-scan`, `screen-ref`, `ux-research`, `reverse-plan` 중 하나     |
+| `research` / `video-digest`             | 경쟁 서비스 조사 안에서 영상을 다루면 `research`, 영상 하나를 요약하는 일이면 `video-digest`                                         |
+| `architecture` / `blast-radius`         | 구조를 그림으로 그리려면 `architecture`, 바꿀 파일의 영향 범위를 뽑으려면 `blast-radius`                                             |
+| `architecture` / `onboarding`           | 읽을 파일 순서를 짚는 코드 투어나 구조 그림은 `architecture`, 레포가 하는 일과 원리, 설계 이유를 설명하는 온보딩 화면은 `onboarding` |
 
 ## 스킬이 안 뜰 때
 

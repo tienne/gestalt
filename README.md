@@ -699,6 +699,7 @@ Each skill is a slash command in Claude Code. In Codex the same skill is `gestal
 | `/video-digest` | Turn a YouTube video or a video file into a summary viewer where every bullet cites transcript sentences, with a table of contents, player, and a script that follows playback. Also exports Markdown. See [Video digest](./docs/video-digest.md) |
 | `/lens` | Read a paper PDF, web article, internal doc, or podcast explained so it clicks: easy, but never wrong. By default an easy version opens first, with a toggle back to the closer-to-source report. Every sentence cites the source page and paragraph, claims that disagree with the source's own tables get a doubt mark, and unverified parts are collected at the end. Adds prior-work cards, links to your own notes, and interactive figures drawn from the source tables. See [Reading lens](./docs/lens.md) |
 | `/prd-view` | Turn an existing PRD markdown into a single card-style HTML page. Sections follow the source, every block carries its source line range, and lines that never made it onto the page are reported. See [PRD view](./docs/prd-view.md) |
+| `/onboarding` | Turn a repo into a single-page intro for new teammates: what it does, how it works, why it was built that way, and where to start. Developer and plain wording are both included with a toggle, and explanations without evidence are marked unverified. For a reading-order code tour, use `/architecture`. See [Onboarding](./docs/onboarding.md) |
 | `/research` | Competitor research in one document: sources, products, screen captures, comparison, judgment, and open questions. Cells without evidence say "unconfirmed" instead of being filled in. See [Competitor research](./docs/research-pipeline.md) |
 | `/market-scan` | Survey the landscape of services that do the same job and pick reference candidates. Stops before screen capture and analysis |
 | `/screen-ref` | Collect only the competitor's screens. Builds a screen map, captures with personal data swapped for fake values, and stops before payment or other confirmations. No interpretation |
@@ -1030,6 +1031,7 @@ Claude Code (you)
 - [Competitor research](./docs/research-pipeline.md) — the five research skills and the order to run them
 - [Reading lens](./docs/lens.md) — paper, article, and podcast viewer with source citations
 - [PRD view](./docs/prd-view.md) — card-style HTML view of a PRD with source line ranges
+- [Onboarding](./docs/onboarding.md) — single-page repo intro for new teammates, with developer and non-developer wording
 - [Video digest](./docs/video-digest.md) — YouTube or local video summary viewer with sourced bullets
 - [Local PR](./docs/local-pr.md) — in-repo pull requests for agent-to-agent review
 - [Conductor](./docs/conductor.md) — one session that takes orders across repos and drives workers to merge
