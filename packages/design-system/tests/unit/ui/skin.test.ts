@@ -124,22 +124,29 @@ describe('Linear 원칙 스킨', () => {
   });
 
   it('링이나 패널 그림자로만 윤곽을 그리는 선택자는 강제 색 모드에서 border를 되살린다', () => {
-    const forced = /@media \(forced-colors:active\)\{((?:[^{}]*\{[^{}]*\})*)\}/g;
-    for (const css of [UI_CSS, BLICK_CSS]) {
+    const forced = /@media\s*\(\s*forced-colors\s*:\s*active\s*\)\s*\{((?:[^{}]*\{[^{}]*\})*)\}/g;
+    for (const [name, css] of Object.entries({ UI_CSS, BLICK_CSS })) {
       const restored = new Set(
         [...css.matchAll(forced)].flatMap((m) =>
           rules(m[1]!)
-            .filter(({ decls }) => decls.has('border'))
+            .filter(({ decls }) => decls.get('border') === 'var(--gestalt-stroke-thin) solid')
             .flatMap(({ sel }) => sel.split(',').map((s) => s.trim())),
         ),
       );
+      expect(
+        restored.size,
+        `${name}에서 border를 되살린 forced-colors 블록을 못 찾았다`,
+      ).toBeGreaterThan(0);
       const outlined = rules(css.replace(forced, '')).flatMap(({ sel, decls }) =>
         /var\(--gestalt-(ring|shadow-panel)\)/.test(decls.get('box-shadow') ?? '')
           ? sel.split(',').map((s) => s.trim())
           : [],
       );
       expect(outlined.length).toBeGreaterThan(0);
-      expect(outlined.filter((s) => !restored.has(s))).toEqual([]);
+      expect(
+        outlined.filter((s) => !restored.has(s)),
+        name,
+      ).toEqual([]);
     }
   });
 
