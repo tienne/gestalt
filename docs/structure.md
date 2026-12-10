@@ -521,12 +521,13 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 | 변경                           | 절                |
 | ------------------------------ | ----------------- |
 | 선택 필드 추가                 | 나머지(안 깨진다) |
-| 필수 필드 추가                 | 공개 API 깨짐     |
+| 새 인터페이스와 같이 생긴 필드 | 나머지(안 깨진다) |
+| 있던 인터페이스에 필수 필드 추가 | 공개 API 깨짐   |
 | 필드 삭제                      | 공개 API 깨짐     |
 | 선택을 필수로, 필수를 선택으로 | 공개 API 깨짐     |
 | 필드 타입이나 `readonly` 변경  | 공개 API 깨짐     |
 
-필수를 선택으로 바꾸는 것도 깨짐으로 보는 건 그 값이 늘 있다고 믿고 읽던 쪽이 깨질 수 있어서다. `mcp-tools`의 입력 칸 항목(`mcp-input-field`)도 `optional` 속성이 있어서 필수 칸을 더하면 같은 규칙으로 깨짐에 들어간다.
+필수를 선택으로 바꾸는 것도 깨짐으로 보는 건 그 값이 늘 있다고 믿고 읽던 쪽이 깨질 수 있어서다. `mcp-tools`의 입력 칸 항목(`mcp-input-field`)도 `optional` 속성이 있어서 있던 도구에 필수 칸을 더하면 같은 규칙으로 깨짐에 들어간다. 도구나 인터페이스가 같은 비교에서 새로 생겼으면 그 아래 칸은 필수여도 나머지로 간다. 그 칸을 안 넘기던 쪽이 아직 없어서다. 부모가 새것인지는 `has-field` 관계의 출발 항목이 이번에 추가됐는지로 본다.
 
 ### github-actions
 
@@ -574,7 +575,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 
 ### frontend-routes
 
-React Router 꼴로 적은 화면 라우트를 읽는다. JSX `<Route>` 중첩과 `{ path, element, children }` 꼴의 라우트 객체 배열을 둘 다 본다. `.tsx`와 `.jsx`는 전부 읽고 `.ts`와 `.js`는 이름에 route나 router가 들어간 파일만 읽는다. 모든 `.ts`를 읽으면 백엔드 코드의 `{ path, children }` 설정까지 라우트로 잡혀서다.
+React Router 꼴로 적은 화면 라우트를 읽는다. JSX `<Route>` 중첩과 `{ path, element, children }` 꼴의 라우트 객체 배열을 둘 다 본다. `.tsx`와 `.jsx`는 전부 읽고 `.ts`와 `.js`는 이름에 route나 router가 들어간 파일만 읽는다. 모든 `.ts`를 읽으면 백엔드 코드의 `{ path, children }` 설정까지 라우트로 잡혀서다. 이름이 맞는 파일 안에서도 키 이름만 보지 않는다. element 값이 JSX나 함수, 컴포넌트 이름, `lazy(...)` 같은 호출이거나 children 값이 배열 리터럴, 배열로 초기화한 모듈 상수일 때만 라우트 객체로 본다. 그래야 라우트를 다루는 코드의 `{ path: path ?? null, children }` 같은 값 객체가 라우트로 안 잡힌다.
 
 | 항목 종류    | ID                            | 뜻                                                                                                                             |
 | ------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -1010,7 +1011,7 @@ gestalt structure render mcp-tools --base origin/main --open  # Blick 화면에 
 | `--head <ref>`    | 그릴 시점. 비우면 작업 트리                         |
 | `--renderer <id>` | 렌더러 ID. 기본 `structure-columns`                 |
 | `--title <text>`  | 그림 제목. 기본은 추출기 ID                         |
-| `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래 |
+| `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래. `--open`과 같이 줘도 이 경로에 쓴다 |
 | `--open`          | Blick 화면에 연다. 서버를 띄워 두고 Ctrl+C로 멈춘다 |
 | `--no-cache`      | 커밋 시점 캐시를 안 쓴다                            |
 

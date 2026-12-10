@@ -20,6 +20,7 @@ import {
   structureExtractCommand,
   structureListCommand,
   structureOpenCommand,
+  renderOpenRequest,
   structureRenderCommand,
   structureRulesCommand,
   structureSnapshotCommand,
@@ -264,8 +265,8 @@ export function createCli(): Command {
         'grok',
       ]),
     )
-    .action((options: { client?: ClientType }) => {
-      setupCommand(options);
+    .action(async (options: { client?: ClientType }) => {
+      await setupCommand(options);
     });
 
   program
@@ -461,18 +462,9 @@ export function createCli(): Command {
   ).action((extractor: string, o: RenderCliOptions & { open?: boolean }) => {
     if (!o.open) return printStructure(structureRenderCommand(extractor, o));
     return openInBlick((url) =>
-      structureOpenCommand(
-        {
-          repoRoot: o.repoRoot ?? process.cwd(),
-          extractor,
-          ...(o.base ? { base: o.base } : {}),
-          ...(o.head ? { head: o.head } : {}),
-          ...(o.renderer ? { renderer: o.renderer } : {}),
-          ...(o.title ? { title: o.title } : {}),
-        },
-        o,
-        { viewerUrl: () => Promise.resolve(url) },
-      ),
+      structureOpenCommand(renderOpenRequest(extractor, o), o, {
+        viewerUrl: () => Promise.resolve(url),
+      }),
     );
   });
 

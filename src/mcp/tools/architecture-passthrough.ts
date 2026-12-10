@@ -89,13 +89,20 @@ import {
 } from '#core/utils/read-only-tools.js';
 import type { ArchitectureInput } from '../schemas.js';
 import { handleArchitectureTour } from './architecture-tour.js';
-import { structureSourceMatchers } from '#code-graph/structure/index.js';
+import {
+  countChanges,
+  readStructureConfig,
+  structureCompare,
+  structureSourceMatchers,
+  type StructureConfig,
+} from '#code-graph/structure/index.js';
 import {
   DEFAULT_CANDIDATE_COMMITS,
   readRecentCommits,
   recommendDiagramCandidates,
   type DiagramCandidatesResult,
   type DiagramSource,
+  type MeasureCommitChanges,
 } from '#viewer/architecture/diagram-candidates.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
@@ -1080,23 +1087,51 @@ function handleStatus(repoRoot: string): object {
 }
 
 /**
- * 그림 후보 추천. 구조 추출기의 경로 판정은 code-graph에서 받아 viewer 입력 타입으로 넘긴다.
+ * 커밋을 첫 부모와 비교해 추출기별 구조 변경 수를 센다. sweep과 같은 비교와 커밋별 캐시를 쓴다.
+ * 첫 커밋이라 부모가 없거나 비교가 실패하면 undefined
+ */
+function measureWithStructure(repoRoot: string, config: StructureConfig): MeasureCommitChanges {
+  return async (commit, extractorIds) => {
+    try {
+      const { diffs } = await structureCompare(repoRoot, {
+        base: `${commit.sha}^`,
+        head: commit.sha,
+        extractors: extractorIds,
+        config,
+      });
+      return Object.fromEntries(diffs.map((d) => [d.extractor, countChanges(d)]));
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+/**
+ * 그림 후보 추천. 구조 추출기의 경로 판정과 커밋별 구조 비교는 code-graph에서 받아 viewer에 넘긴다.
  * 등록 파일이 깨졌으면 내장 추출기만으로 추천한다
  */
-export function architectureDiagramCandidates(
+export async function architectureDiagramCandidates(
   repoRoot: string,
   opts: { commits?: number; limit?: number } = {},
-): DiagramCandidatesResult & { configError?: string } {
+): Promise<DiagramCandidatesResult & { configError?: string }> {
+  let config: StructureConfig;
   let sources: DiagramSource[];
   let configError: string | undefined;
   try {
-    sources = structureSourceMatchers(repoRoot);
+    config = readStructureConfig(repoRoot);
+    sources = structureSourceMatchers(repoRoot, { config });
   } catch (e) {
     configError = e instanceof Error ? e.message : String(e);
-    sources = structureSourceMatchers(repoRoot, { config: { userExtractors: [], overrides: {} } });
+    config = { userExtractors: [], overrides: {} };
+    sources = structureSourceMatchers(repoRoot, { config });
   }
   const commits = readRecentCommits(repoRoot, { limit: opts.commits ?? DEFAULT_CANDIDATE_COMMITS });
-  const result = recommendDiagramCandidates(commits, sources, { limit: opts.limit });
+  const result = await recommendDiagramCandidates(
+    commits,
+    sources,
+    measureWithStructure(repoRoot, config),
+    { limit: opts.limit },
+  );
   return configError ? { ...result, configError } : result;
 }
 
