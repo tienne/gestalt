@@ -180,6 +180,38 @@
 - `durationSec`는 클립 길이다. 5초 안팎으로 둔다.
 - `before`와 `after`에는 애니메이션 webp 경로를 넣는다. 녹화를 못 해 이미지로 대체했으면 `fallback`에 대체 이유를 적고 `before`와 `after`를 정지 이미지 경로로 바꾼다. 꼴은 [대체 규칙](#대체-규칙)에 있다.
 
+iOS 쌍은 주소와 뷰포트 대신 `app`에 앱을 빌드하고 띄울 값을 남긴다. 웹 쌍에는 `app`이 없다.
+
+```json
+{
+  "label": "상세-당겨서-새로고침",
+  "kind": "motion",
+  "platform": "ios",
+  "state": "후기 20개",
+  "theme": "light",
+  "app": {
+    "workspace": "App.xcworkspace",
+    "scheme": "App",
+    "bundleId": "com.example.app",
+    "device": "iPhone 16 Pro"
+  },
+  "steps": [
+    { "action": "tap", "target": "첫 번째 매장" },
+    { "action": "wait", "ms": 800 },
+    { "action": "scroll", "target": "후기 목록", "dy": -600 },
+    { "action": "wait", "ms": 1500 }
+  ],
+  "durationSec": 5,
+  "before": "<절대 경로>/상세-당겨서-새로고침-before.webp",
+  "fallback": null
+}
+```
+
+- `app.workspace`는 빌드할 `.xcworkspace`다. 없는 레포는 `workspace` 대신 `project`에 `.xcodeproj`를 적는다. 경로는 레포 루트 기준이다.
+- `app.scheme`은 `xcodebuild -scheme`에, `app.bundleId`는 앱을 띄울 때 쓴다.
+- `app.device`는 시뮬레이터 기기 이름이다. 기기 식별자(udid)는 머신마다 달라서 이름으로 남긴다.
+- 처음 녹화하는 쪽이 레포를 보고 네 값을 정해 적는다. 그 뒤 녹화는 적힌 값을 고치지 않고 그대로 쓴다. 수정 전과 수정 후가 다른 기기나 다른 스킴으로 찍히면 전후 비교가 안 된다.
+
 ## 대체 규칙
 
 움직임 녹화가 안 되면 webp → 이미지 → PR 그대로 순서로 물러난다. 영상 때문에 PR 올리기를 멈추고 사람에게 묻지 않는다.
