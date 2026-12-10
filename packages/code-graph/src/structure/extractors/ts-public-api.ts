@@ -77,13 +77,18 @@ function classCuts(node: ts.ClassLikeDeclaration): Range[] {
   return cuts;
 }
 
+function variableKeyword(flags: ts.NodeFlags): 'const' | 'let' | 'var' {
+  if (flags & ts.NodeFlags.Const) return 'const';
+  if (flags & ts.NodeFlags.Let) return 'let';
+  return 'var';
+}
+
 function describeVariable(
   sf: ts.SourceFile,
   stmt: ts.VariableStatement,
   decl: ts.VariableDeclaration,
 ): Omit<ExportInfo, 'path'> {
-  const flags = stmt.declarationList.flags;
-  const keyword = flags & ts.NodeFlags.Const ? 'const' : flags & ts.NodeFlags.Let ? 'let' : 'var';
+  const keyword = variableKeyword(stmt.declarationList.flags);
   const name = decl.name.getText(sf);
   if (decl.type) {
     return {
