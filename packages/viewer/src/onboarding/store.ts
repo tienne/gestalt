@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, renameSync, writeFileSync, type Stats } from 'node:fs';
+import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync, type Stats } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { SLUG_PATTERN } from '../digest/schema-base.js';
 
@@ -55,16 +55,23 @@ export class OnboardingStore {
         return { ok: false, code: 'UNSAFE_PATH', message: `파일이 아니거나 심볼릭 링크다: ${p}` };
       }
     }
-    writeAtomic(jsonPath, `${JSON.stringify(ir, null, 2)}\n`);
+    // HTML이 실패하면 IR도 안 바꾼다. 저장된 IR과 화면이 서로 다른 판을 가리키지 않게 HTML을 먼저 쓴다
     writeAtomic(htmlPath, html);
+    writeAtomic(jsonPath, `${JSON.stringify(ir, null, 2)}\n`);
     return { ok: true, jsonPath, htmlPath };
   }
 }
 
 function writeAtomic(path: string, text: string): void {
   const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, text, 'utf8');
-  renameSync(tmp, path);
+  // 같은 이름으로 미리 만들어 둔 파일이나 링크가 있으면 따라가지 않고 실패한다
+  writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' });
+  try {
+    renameSync(tmp, path);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 // existsSync는 링크를 따라가서 대상이 없는 링크를 못 본다
