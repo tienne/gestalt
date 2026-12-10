@@ -155,8 +155,8 @@ const roleRule = (role: TourRole): string =>
 
 /** 투어 CSS에 붙이는 트리맵 규칙. 색은 역할 색 토큰과 투어 테마 변수만 쓴다 */
 export const TREEMAP_CSS = `.treemap-wrap { margin: 0 0 16px; }
-.treemap-wrap h3 { margin: 0 0 4px; font-size: 14px; }
-.treemap { display: block; width: 100%; height: auto; margin: 8px 0; border-radius: var(--gestalt-radius-card); }
+.treemap-wrap h3 { margin: 0 0 4px; font-size: var(--gestalt-type-body-size); }
+.treemap { display: block; width: 100%; height: auto; margin: 8px 0; border-radius: var(--gestalt-radius-panel); }
 ${TOUR_ROLES.map(roleRule).join('\n')}
 .tm-tile rect { fill: var(--tm-fill); stroke: var(--gestalt-color-sheet); stroke-width: 1.5; }
 .tm-tile.is-stop { cursor: pointer; }
@@ -167,8 +167,8 @@ ${TOUR_ROLES.map(roleRule).join('\n')}
 .tm-tile:focus { outline: none; }
 .tm-name { fill: var(--text); font: 11px var(--mono); pointer-events: none; }
 .tm-frame { fill: none; stroke: var(--gestalt-color-sheet); stroke-width: 3; pointer-events: none; }
-.tm-folder { fill: var(--text); font: 590 12px var(--mono); paint-order: stroke; stroke: var(--gestalt-color-sheet); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
-.tm-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--text-2); font-size: 12px; }
+.tm-folder { fill: var(--text); font: var(--gestalt-weight-semibold) 12px var(--mono); paint-order: stroke; stroke: var(--gestalt-color-sheet); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.tm-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--gestalt-type-caption-size); }
 .tm-legend li { display: flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-pill); background: var(--gestalt-color-sheet); }
 .tm-swatch { display: inline-block; width: 10px; height: 10px; border-radius: var(--gestalt-radius-pill); background: var(--tm-line); }
 .tm-swatch-stop { background: var(--gestalt-color-sheet); border: 2px solid var(--text); box-sizing: border-box; }

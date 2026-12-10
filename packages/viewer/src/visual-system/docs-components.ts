@@ -5,7 +5,7 @@ import {
   type ComponentState,
 } from '#design-system/visual/catalog.js';
 import { colorCssText, resolveColorTheme } from '#design-system/theme/color.js';
-import { CARD_CSS, SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
+import { CARD_CSS, SHARED_COMPONENT_CSS, shadowCssVars } from '#design-system/theme/css.js';
 import { MEDIA_TOKENS, PAPER_TOKENS } from '#design-system/theme/fixed-color.js';
 import {
   PIPELINE_STATUS_ROLE,
@@ -25,6 +25,7 @@ import {
   RADIUS_STEPS,
   RADIUS_TOKENS,
   RING_TOKENS,
+  SHADOW_TONE_TOKENS,
   SHADOW_TOKENS,
   SPACE_STEPS,
   STROKE_TOKENS,
@@ -71,25 +72,25 @@ export function forcedStateCss(css: string): string {
 export const DOCS_PANE_CSS =
   PANES.map(
     (p) =>
-      `.ds-pane-${p.id}{${colorCssText(paneTheme(p.background))};color-scheme:${paneTheme(p.background).tone}}`,
+      `.ds-pane-${p.id}{${colorCssText(paneTheme(p.background))};${shadowCssVars(paneTheme(p.background).tone)};color-scheme:${paneTheme(p.background).tone}}`,
   ).join('') +
   `.ds-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--gestalt-gap-stack);margin:var(--gestalt-space-2) 0 var(--gestalt-space-4)}` +
-  `.ds-pane{min-width:0;padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border);border-radius:var(--gestalt-radius-card);background:var(--gestalt-color-background);color:var(--gestalt-color-text)}` +
-  `.ds-pane-name{margin:0 0 var(--gestalt-space-2);font-size:var(--gestalt-text-caption);color:var(--gestalt-color-text-muted)}` +
+  `.ds-pane{min-width:0;padding:var(--gestalt-space-3);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);color:var(--gestalt-color-text)}` +
+  `.ds-pane-name{margin:0 0 var(--gestalt-space-2);font-size:var(--gestalt-type-caption-size);color:var(--gestalt-color-text-muted)}` +
   `.ds-pane table.grid thead th{position:static}` +
   `.ds-states{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-stack);align-items:flex-start}` +
   `.ds-state{margin:0;display:grid;gap:var(--gestalt-space-1);justify-items:start}` +
-  `.ds-state>figcaption{font-size:var(--gestalt-text-caption);color:var(--gestalt-color-text-muted)}` +
+  `.ds-state>figcaption{font-size:var(--gestalt-type-caption-size);color:var(--gestalt-color-text-muted)}` +
   `.ds-block{display:grid;gap:var(--gestalt-gap-inline);width:100%}` +
-  `.ds-bar{display:inline-block;height:var(--gestalt-space-2);background:var(--gestalt-color-accent-fill);border-radius:var(--gestalt-radius-sm)}` +
+  `.ds-bar{display:inline-block;height:var(--gestalt-space-2);background:var(--gestalt-color-accent-fill);border-radius:var(--gestalt-radius-tab)}` +
   `.ds-box{display:inline-block;width:var(--gestalt-space-8);height:var(--gestalt-space-6);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-border-strong);background:var(--gestalt-color-surface)}` +
   `.ds-line{display:block;width:var(--gestalt-space-8);height:var(--gestalt-space-2);overflow:visible}` +
   `.ds-line line{stroke:currentColor}` +
-  `.ds-backdrop{padding:var(--gestalt-space-4);border-radius:var(--gestalt-radius-card);background:var(--gestalt-dialog-backdrop)}` +
+  `.ds-backdrop{padding:var(--gestalt-space-4);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-dialog-backdrop)}` +
   `.ds-pane dialog[data-scope="dialog"],.ds-pane :where([data-scope="popover"])[data-part="content"]{position:static;margin:0}` +
   `.ds-pane :where([data-scope="popover"])[data-part="content"]{margin-top:var(--gestalt-space-1)}` +
-  `.ds-subtle{display:inline-flex;gap:var(--gestalt-space-2);padding:var(--gestalt-space-2) var(--gestalt-space-3);border-radius:var(--gestalt-radius-sm);color:var(--gestalt-color-text)}` +
-  `.ds-active{background:var(--gestalt-color-info-subtle);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-info-fill);box-shadow:var(--gestalt-shadow-active)}` +
+  `.ds-subtle{display:inline-flex;gap:var(--gestalt-space-2);padding:var(--gestalt-space-2) var(--gestalt-space-3);border-radius:var(--gestalt-radius-tab);color:var(--gestalt-color-text)}` +
+  `.ds-active{background:var(--gestalt-color-info-subtle);border:var(--gestalt-stroke-thin) solid var(--gestalt-color-info-fill);box-shadow:var(--gestalt-shadow-tab-active)}` +
   // 두 칸이 같이 돌면 한 화면에 하나라는 규칙을 어기므로 색 견본은 멈춘 모습으로 그린다. 움직임은 모션 예제에서 본다
   `.ds-flow{display:flex;align-items:center;gap:var(--gestalt-space-3)}.ds-flow svg{width:160px;height:24px}.ds-flow .vs-activity,[data-component] .vs-activity{animation:none;border-top-color:var(--gestalt-color-info-fill)}.ds-flow .vs-edge-dot{animation:none}` +
   // 문서 사이트의 VISUAL_CSS에는 카드 규칙이 없어서 견본용으로 따로 싣는다
@@ -191,7 +192,7 @@ function tokenSample(kind: SampleKind, name: string): string {
     case 'weight':
       return `<span style="font-weight:${v}">가나다 Aa 123</span>`;
     case 'tracking':
-      return `<span style="font-size:var(--gestalt-font-size-24);letter-spacing:${v}">가나다 Aa</span>`;
+      return `<span style="font-size:var(--gestalt-type-title-size);letter-spacing:${v}">가나다 Aa</span>`;
     case 'tint':
       return name.endsWith('-line')
         ? `<span class="ds-box" style="border:var(--gestalt-stroke-thin) solid ${v}"></span>`
@@ -218,6 +219,18 @@ function tokenTable(group: (typeof TOKEN_GROUPS)[number]): string {
     .map(
       (n) =>
         `<tr data-token="${esc(n)}"><th scope="row"><code>${esc(n)}</code></th><td><code>${esc(DESIGN_TOKENS[n] ?? '')}</code></td><td>${tokenSample(group.kind, n)}</td></tr>`,
+    )
+    .join('');
+  return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">이름</th><th scope="col">값</th><th scope="col">견본</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+// 그림자 단계는 테마 밝기마다 값이 달라 DESIGN_TOKENS에 없다. 칸의 밝기로 값을 고른다
+function shadowToneTable(pane: PaneId): string {
+  const tone = paneTheme(PANES.find((p) => p.id === pane)!.background).tone;
+  const rows = Object.entries(SHADOW_TONE_TOKENS[tone])
+    .map(
+      ([name, value]) =>
+        `<tr data-shadow-token="${esc(name)}"><th scope="row"><code>${esc(name)}</code></th><td><code>${esc(value)}</code></td><td>${tokenSample('shadow', name)}</td></tr>`,
     )
     .join('');
   return `<div class="tbl"><table class="grid"><thead><tr><th scope="col">이름</th><th scope="col">값</th><th scope="col">견본</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -281,6 +294,9 @@ export function tokensPage(): string {
 <h2 id="h-tokens">토큰</h2>
 <p class="lede">primitive는 크기나 숫자 단계 이름이고 화면 코드는 semantic 이름만 읽어요. component 토큰은 화면 여럿이 같은 결정을 되풀이하는 자리에만 둬요. 같은 표를 라이트와 다크에 나란히 그려요.</p>
 ${groups}
+<h3>그림자 단계</h3>
+<p>테마 밝기마다 값이 달라요. 링은 따로 겹쳐 쓰는데, panel과 tab-active는 테두리가 이미 들어 있어서 겹치지 않아요.</p>
+${pair(shadowToneTable)}
 <h3>색 역할</h3>
 <p>테마마다 해석기가 값을 정해요. CSS 변수는 <code>--gestalt-color-역할</code>이에요.</p>
 ${pair(roleTable)}
