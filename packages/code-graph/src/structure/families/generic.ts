@@ -8,6 +8,7 @@ import { filterPaths, matchesAny } from '../path-match.js';
 import { canonicalJson, canonicalize, parseDocument } from '../serialize.js';
 import type { JsonValue, StructureDocument } from '../types.js';
 import {
+  DEFAULT_EXCLUDE,
   asString,
   basenameOf,
   dirnameOf,
@@ -301,8 +302,10 @@ export const rendererScenariosExtractor = genericKind({
   id: 'renderer-scenarios',
   description: '렌더러 시나리오 문서와 그 fixture',
   sources: ['**/scenarios.json'],
-  exclude: ['**/node_modules/**'],
-  version: 1,
+  // 테스트 fixture 아래 시나리오가 레포 구조에 섞이지 않게 기본 제외를 건다. 거기 둔 문서를 읽으려면
+  // include 옵션으로 글롭을 적는다. include는 node_modules만 빼고 기본 제외를 안 건다
+  exclude: DEFAULT_EXCLUDE,
+  version: 2,
   read(ctx) {
     const g = new GraphBuilder();
     for (const docPath of selectFiles(ctx, 'include', ['**/node_modules/**'])) {

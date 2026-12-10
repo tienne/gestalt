@@ -97,7 +97,6 @@ pnpm tsx bin/gestalt.ts structure extract
   github-actions  항목 10  관계 14  10ms
   mcp-tools  항목 315  관계 297  123ms
   plugin-assets  항목 121  관계 129  43ms
-  renderer-scenarios  항목 5  관계 3  1ms
   tetragon-policies  항목 0  관계 0  2ms
   ts-public-api  항목 285  관계 284  34ms
   workspace-deps  항목 9  관계 23  2ms
@@ -175,7 +174,6 @@ determinism 통과 (worktree)
   github-actions  같음  9638바이트
   mcp-tools  같음  152373바이트
   plugin-assets  같음  111301바이트
-  renderer-scenarios  같음  4898바이트
   tetragon-policies  같음  95바이트
   ts-public-api  같음  185228바이트
   workspace-deps  같음  14807바이트
@@ -381,7 +379,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 | `frontend-routes`     | `routes`              | `**/*.{tsx,jsx}`, `**/*{route,Route,router,Router}*.{ts,js}`                                                                                                                        | `page`, `layout`, `mount`, `unresolved`                          | `uses`                    |
 | `frontend-components` | `generic`             | `**/*.{tsx,jsx}`                                                                                                                                                                    | `component`, `external-component`                                | `renders`                 |
 
-일곱 종 모두 `read-only`라 파일만 읽는다. `github-actions`를 뺀 여섯은 기본 제외 목록(`DEFAULT_EXCLUDE`)을 건다. 테스트 fixture나 빌드 산출물을 레포 구조로 읽으면 예제 레포의 패키지나 도구가 진짜 구조에 섞이기 때문이다.
+일곱 종 모두 `read-only`라 파일만 읽는다. `github-actions`를 뺀 여섯은 기본 제외 목록(`DEFAULT_EXCLUDE`)을 건다. 테스트 fixture나 빌드 산출물을 레포 구조로 읽으면 예제 레포의 패키지나 도구가 진짜 구조에 섞이기 때문이다. generic의 `renderer-scenarios`도 같은 목록을 건다. 테스트 fixture 아래 둔 시나리오 문서를 읽으려면 [등록 파일](#등록-파일과-사용자-추출기)에서 이 추출기의 `sources`를 그 경로로 좁히고 `exclude`를 `["**/node_modules/**"]`로 덮어쓴다.
 
 ```text
 **/node_modules/**  **/dist/**  **/build/**  **/coverage/**

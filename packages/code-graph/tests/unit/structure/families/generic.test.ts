@@ -146,6 +146,36 @@ describe('범용 묶음', () => {
     });
   });
 
+  describe('renderer-scenarios 기본 제외', () => {
+    it('테스트 fixture 아래 시나리오는 기본으로 빼고 exclude를 덮어쓰면 읽는다', async () => {
+      const repo = mkdtempSync(join(tmpdir(), 'gestalt-scenarios-'));
+      try {
+        const dir = join(repo, 'tests/fixtures/r');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, 'x.json'), '{"schemaVersion":1,"extractor":"x","items":[]}');
+        writeFileSync(
+          join(dir, 'scenarios.json'),
+          JSON.stringify({
+            scenarios: [{ id: 'a', title: 'a', renderer: 'graph', extraction: 'x.json' }],
+          }),
+        );
+        const ex = extractor('renderer-scenarios');
+        const plain = await extractAt(repo, { extractors: [ex] });
+        expect(plain.report.notApplicable).toContain('renderer-scenarios');
+
+        const opted = await extractAt(repo, {
+          extractors: [ex],
+          overrides: { 'renderer-scenarios': { exclude: ['**/node_modules/**'] } },
+        });
+        expect(opted.documents[0]?.items.map((i) => i.id)).toContain(
+          'scenario:tests/fixtures/r/scenarios.json#a',
+        );
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe('scip-file-references', () => {
     it('참조하는 파일에서 정의한 파일로 잇고 버전은 기호에서 뗀다', async () => {
       const d = await doc('scip-file-references');
