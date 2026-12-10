@@ -9,10 +9,10 @@
  * 기준에 없던 파일은 기준을 0으로 본다. 파일을 옮기거나 이름을 바꿔 새로 생긴 경로도 같다.
  * 코드 안 주석으로 끄는 방법은 두지 않는다.
  */
-import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readBaselineList } from './lib/allowlist-ratchet.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
@@ -281,66 +281,12 @@ export function readRatchet(root: string = ROOT): unknown {
   return JSON.parse(readFileSync(join(root, RATCHET_PATH), 'utf8')) as unknown;
 }
 
-// --root는 테스트가 임시 레포를 넘기는 자리다. 남의 체크아웃을 넘겨도 그 레포 설정의 fsmonitor와 훅이 돌지 않게 끈다
-function git(root: string, args: string[]): string {
-  return execFileSync(
-    'git',
-    ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-C', root, ...args],
-    {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
-}
-
-function hasRef(root: string, ref: string): boolean {
-  try {
-    git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * 기준 ref의 기록을 읽는다. ref에 기록 파일이 없으면 null이다. PR1, 그리고 PR1이 main에 머지되기 전에 그 위에 쌓은 PR이 그렇다.
- * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 예외를 던진다.
+ * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 예외를 던진다(scripts/lib/allowlist-ratchet.ts)
  */
 export function readBaseline(root: string = ROOT, ref: string = BASELINE_REF): unknown {
-  if (!hasRef(root, ref)) {
-    let fetchError = '';
-    const slash = ref.indexOf('/');
-    if (slash > 0) {
-      const remote = ref.slice(0, slash);
-      const branch = ref.slice(slash + 1);
-      try {
-        // 전체 클론에 --depth를 붙이면 로컬 이력이 얕아지므로 이미 얕은 체크아웃일 때만 붙인다
-        const shallow = git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
-        git(root, [
-          'fetch',
-          '--no-tags',
-          ...(shallow ? ['--depth=1'] : []),
-          remote,
-          `${branch}:refs/remotes/${remote}/${branch}`,
-        ]);
-      } catch (e) {
-        const stderr = String((e as { stderr?: unknown }).stderr ?? '');
-        fetchError =
-          stderr
-            .split('\n')
-            .map((line) => line.trim())
-            .find(Boolean) ?? (e instanceof Error ? e.message.split('\n').at(-1)! : String(e));
-      }
-    }
-    if (!hasRef(root, ref)) {
-      throw new Error(
-        `래칫 기준 ref(${ref})를 읽지 못했다${fetchError ? ` (fetch 실패: ${fetchError})` : ''}. 오프라인이면 네트워크가 되는 곳에서 git fetch origin ${ref.slice(ref.indexOf('/') + 1)} 뒤에 다시 돌린다`,
-      );
-    }
-  }
-  const tree = git(root, ['ls-tree', '--name-only', ref, '--', RATCHET_PATH]).trim();
-  if (tree === '') return null;
-  return JSON.parse(git(root, ['show', `${ref}:${RATCHET_PATH}`])) as unknown;
+  return readBaselineList(root, ref, RATCHET_PATH, '래칫 기준') ?? null;
 }
 
 /** 기록을 기준 기록과 파일별, 종류별로 비교한다. 기준에 없는 파일과 종류는 0으로 본다 */
