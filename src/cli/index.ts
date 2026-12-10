@@ -265,8 +265,8 @@ export function createCli(): Command {
         'grok',
       ]),
     )
-    .action((options: { client?: ClientType }) => {
-      setupCommand(options);
+    .action(async (options: { client?: ClientType }) => {
+      await setupCommand(options);
     });
 
   program

@@ -31,8 +31,8 @@ describe('setupCommand', () => {
     vi.restoreAllMocks();
   });
 
-  it('creates gestalt.json when it does not exist', () => {
-    setupCommand();
+  it('creates gestalt.json when it does not exist', async () => {
+    await setupCommand();
     const filePath = join(process.cwd(), 'gestalt.json');
     expect(existsSync(filePath)).toBe(true);
 
@@ -46,20 +46,20 @@ describe('setupCommand', () => {
     expect(Object.keys(content)).toEqual(['$schema', 'notifications', 'interview']);
   });
 
-  it('does not overwrite existing gestalt.json', () => {
+  it('does not overwrite existing gestalt.json', async () => {
     // Create an existing file
     const filePath = join(process.cwd(), 'gestalt.json');
     const existingContent = '{"existing": true}';
     writeFileSync(filePath, existingContent);
 
-    setupCommand();
+    await setupCommand();
 
     // File should be unchanged
     expect(readFileSync(filePath, 'utf-8')).toBe(existingContent);
   });
 
-  it('persists the explicitly selected Codex client', () => {
-    setupCommand({ client: 'codex' });
+  it('persists the explicitly selected Codex client', async () => {
+    await setupCommand({ client: 'codex' });
     expect(JSON.parse(readFileSync('gestalt.json', 'utf8')).client).toBe('codex');
   });
 
