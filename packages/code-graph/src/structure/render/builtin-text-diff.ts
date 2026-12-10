@@ -3,9 +3,9 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
 /**
  * 텍스트 diff. 명령 출력처럼 여러 줄 글자가 속성인 추출기에 쓴다. GitHub Next Projections의 명령 출력 렌더러처럼 줄 단위로 비교한다.
  * - 항목마다 `$ 명령` 머리를 두고 그 아래 출력을 줄 번호와 함께 적는다
- * - 앞뒤 같은 줄을 떼어 낸 가운데를 줄 단위 최장 공통 부분열로 비교한다. 가운데가 한쪽이라도 400줄을 넘거나 두 줄 수의 곱이 4만을 넘으면 지운 줄 다음에 든 줄을 통째로 적는다
+ * - 앞뒤 같은 줄을 떼어 낸 가운데를 줄 단위 최장 공통 부분열로 비교한다. 가운데가 한쪽이라도 400줄을 넘거나 두 줄 수의 곱이 4만을 넘으면 지운 줄 다음에 추가한 줄을 통째로 적는다
  * - 리뷰 범위에서는 바뀐 덩어리마다 앞뒤 두 줄만 남기고 나머지는 접는다. 전부 그리기는 접지 않는다
- * - 항목마다 줄 상한(남은 높이 안에서 120줄)을 둔다. 지운 줄과 든 줄이 상한을 나눠 갖고 넘친 줄은 개수만 적는다. 같은 줄은 남은 몫만 그리고 나머지는 접는다
+ * - 항목마다 줄 상한(남은 높이 안에서 120줄)을 둔다. 지운 줄과 추가한 줄이 상한을 나눠 갖고 넘친 줄은 개수만 적는다. 같은 줄은 남은 몫만 그리고 나머지는 접는다
  */
 export const STRUCTURE_TEXT_DIFF_CODE =
   RENDERER_TEXT_HELPERS +
@@ -64,7 +64,7 @@ function render(input) {
     if (skip) out.push({ fold: skip });
     return out;
   }
-  // 항목 하나의 줄 상한. 바뀐 줄이 먼저 몫을 받고 지운 줄과 든 줄이 줄 수 비율로 나눈다(각 3줄 이상).
+  // 항목 하나의 줄 상한. 바뀐 줄이 먼저 몫을 받고 지운 줄과 추가한 줄이 줄 수 비율로 나눈다(각 3줄 이상).
   // 남은 몫은 같은 줄이 앞에서부터 쓰고 넘친 같은 줄은 접는다. 넘친 바뀐 줄은 {more, op}로 개수만 남긴다
   function capRows(rows, cap) {
     if (rows.length <= cap) return { rows: rows, more: 0 };
@@ -151,7 +151,7 @@ function render(input) {
           return;
         }
         if (r.more) {
-          body.push({ type: 'text', x: TX, y: ly + 12, text: '… ' + (r.op === '-' ? '지운' : '든') + ' 줄 ' + r.more + '개 더', size: 11, weight: 'bold', fill: r.op === '-' ? t.removed : t.added, item: it.id });
+          body.push({ type: 'text', x: TX, y: ly + 12, text: '… ' + (r.op === '-' ? '지운' : '추가한') + ' 줄 ' + r.more + '개 더', size: 11, weight: 'bold', fill: r.op === '-' ? t.removed : t.added, item: it.id });
           ly += LINE;
           return;
         }
