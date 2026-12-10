@@ -64,7 +64,7 @@ IR은 도구 인자로 넘기지 않는다. 세션이 파일로 쓰고 도구는
 
 `head`, `body`, `summary`, `task`는 개발자 말(`developer`)과 비개발자 말(`nontech`)을 둘 다 쓴다. 개발자 말은 모듈과 함수 이름을 써도 된다. 비개발자 말은 파일 이름이나 함수 이름 없이 무엇을 해 주는지를 쓴다. 두 말이 같으면 `COPY_SAME` 경고가 난다.
 
-화면의 토글로 바꾸거나 주소에 `?reader=nontech`를 붙여 연다. 비개발자 쪽을 먼저 보여 주려면 `file://<htmlPath>?reader=nontech` 주소로 연다. Windows에서는 주소에 붙이지 않고 화면의 토글로 고른다.
+화면의 토글로 바꾸거나 주소에 `?reader=nontech`를 붙여 연다. 비개발자 쪽을 먼저 보여 주려면 `ges_onboarding` render 응답의 `htmlUrl` 뒤에 `?reader=nontech`를 붙여 연다. `htmlUrl`은 경로의 공백과 `#`, `?`, `%`, 한글을 인코딩한 쿼리 없는 file 주소다. `htmlPath` 앞에 `file://`를 직접 이어 붙이면 경로에 `#`, `?`, `%`가 있을 때 주소가 깨진다. 이렇게 주소로 여는 건 macOS와 리눅스뿐이다. Windows와 WSL, 그리고 응답에 `htmlUrl`이 없는 옛 서버에서는 `htmlPath`를 그대로 열고 화면의 토글로 고른다.
 
 사람이 직접 치는 이름은 `commands[]`에 넣고 `plain`에 쉬운 말 한 줄을 붙인다. `plain`이 비었거나 이름과 같으면 lint 오류다. 기능의 `commands`와 시작 지점의 `command`는 여기 적은 이름만 쓴다.
 
