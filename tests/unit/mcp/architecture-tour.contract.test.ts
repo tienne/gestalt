@@ -410,6 +410,20 @@ describe('투어 경계', () => {
     ).toBe(true);
   });
 
+  // "온보딩"이 다른 스킬의 트리거나 설명에 섞이면 온보딩 화면 요청이 코드 투어로 갈린다
+  it('"온보딩"이라는 말은 onboarding 스킬의 frontmatter에만 둔다', () => {
+    const skillsDir = join(repo, 'plugin', 'skills');
+    const offenders = readdirSync(skillsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name !== 'onboarding')
+      .map((d) => join(skillsDir, d.name, 'SKILL.md'))
+      .filter((p) => existsSync(p))
+      .filter((p) => {
+        const front = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, 'utf-8'))?.[1] ?? '';
+        return front.includes('온보딩');
+      });
+    expect(offenders).toEqual([]);
+  });
+
   it('viewer 코드는 code-graph를 import하지 않는다', () => {
     const src = join(repo, 'packages', 'viewer', 'src');
     const offenders = readdirSync(src, { recursive: true, withFileTypes: true })
