@@ -18,16 +18,13 @@ import {
   TEXT_DIFF_RENDERER_ID,
   containmentOf,
   defaultRendererId,
-  findRenderer,
   idScope,
   projectionFromDiff,
   projectionFromDocument,
-  projectionTheme,
-  renderScene,
   sceneGroupIds,
   sceneItemIds,
-  type ProjectionModel,
 } from '#code-graph/structure/render/index.js';
+import { docOf, draw, item, rel, texts } from './render-scale-helpers.js';
 
 const FIXTURES = join(import.meta.dirname, '../../fixtures/structure');
 
@@ -35,31 +32,6 @@ function fixture(path: string): StructureDocument {
   return JSON.parse(
     readFileSync(join(FIXTURES, path, 'expected.json'), 'utf8'),
   ) as StructureDocument;
-}
-
-function item(
-  id: string,
-  kind: string,
-  attributes: StructureItem['attributes'] = {},
-): StructureItem {
-  return { id, kind, name: id.split('#').pop()!, attributes };
-}
-
-function rel(kind: string, from: string, to: string) {
-  return { id: `${kind}:${from}->${to}`, kind, from, to, attributes: {} };
-}
-
-function docOf(items: StructureItem[], relations: ReturnType<typeof rel>[]): StructureDocument {
-  return { schemaVersion: 1, extractor: 'sample', items, relations };
-}
-
-async function draw(model: ProjectionModel, id = DEFAULT_RENDERER_ID) {
-  const renderer = findRenderer(process.cwd(), id);
-  return renderScene(renderer.id, renderer.code, { ...model, theme: projectionTheme() });
-}
-
-function texts(scene: Awaited<ReturnType<typeof draw>>): string[] {
-  return scene.shapes.flatMap((s) => (s.type === 'text' ? [s.text] : []));
 }
 
 describe('묶기 기준', () => {
@@ -523,7 +495,7 @@ describe('추출기에 맞춘 렌더러', () => {
     expect(texts(scene)).toEqual(expect.arrayContaining(['+4', '합계 변화 +4']));
   });
 
-  it('텍스트 diff는 바뀐 줄만 지운 줄과 든 줄로 나누고 같은 줄은 접는다', async () => {
+  it('텍스트 diff는 바뀐 줄만 지운 줄과 추가한 줄로 나누고 같은 줄은 접는다', async () => {
     const after = fixture('generic/command-output');
     const long = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
     const doc = changedFrom(after, 'command:summary', { output: long.join('\n') });

@@ -14,13 +14,11 @@ import {
   TEXT_DIFF_RENDERER_ID,
   defaultRendererId,
   extractorRendererId,
-  findRenderer,
   projectionFromDiff,
   projectionFromDocument,
-  projectionTheme,
-  renderScene,
   type ProjectionModel,
 } from '#code-graph/structure/render/index.js';
+import { docOf, draw, item, rel, texts } from './render-scale-helpers.js';
 
 const FIXTURES = join(import.meta.dirname, '../../fixtures/structure');
 
@@ -28,35 +26,6 @@ function fixture(path: string): StructureDocument {
   return JSON.parse(
     readFileSync(join(FIXTURES, path, 'expected.json'), 'utf8'),
   ) as StructureDocument;
-}
-
-function item(
-  id: string,
-  kind: string,
-  attributes: StructureItem['attributes'] = {},
-): StructureItem {
-  return { id, kind, name: id.split('#').pop()!, attributes };
-}
-
-function rel(kind: string, from: string, to: string) {
-  return { id: `${kind}:${from}->${to}`, kind, from, to, attributes: {} };
-}
-
-function docOf(
-  items: StructureItem[],
-  relations: ReturnType<typeof rel>[],
-  extractor = 'sample',
-): StructureDocument {
-  return { schemaVersion: 1, extractor, items, relations };
-}
-
-async function draw(model: ProjectionModel, id = DEFAULT_RENDERER_ID) {
-  const renderer = findRenderer(process.cwd(), id);
-  return renderScene(renderer.id, renderer.code, { ...model, theme: projectionTheme() });
-}
-
-function texts(scene: Awaited<ReturnType<typeof draw>>): string[] {
-  return scene.shapes.flatMap((s) => (s.type === 'text' ? [s.text] : []));
 }
 
 // 고칠 항목 하나의 속성을 바꾼 이전 문서. 지금 문서와 비교하면 그 항목이 수정으로 잡힌다
@@ -109,18 +78,18 @@ describe('텍스트 diff 줄 상한', () => {
       const all = texts(await draw(diffOf(before, now, 'generic', scope), TEXT_DIFF_RENDERER_ID));
       expect(all).toEqual(expect.arrayContaining(HEADS));
       expect(all.some((x) => x.startsWith('… 지운 줄'))).toBe(true);
-      expect(all.some((x) => x.startsWith('… 든 줄'))).toBe(true);
+      expect(all.some((x) => x.startsWith('… 추가한 줄'))).toBe(true);
       expect(all.some((x) => x.includes('그리지 않았어요'))).toBe(false);
     },
   );
 
-  it('지운 줄 201개와 든 줄 201개면 둘 다 일부를 보인다', async () => {
+  it('지운 줄 201개와 추가한 줄 201개면 둘 다 일부를 보인다', async () => {
     const before = changedFrom(after, 'command:summary', { output: numbered('old', 201) });
     const now = changedFrom(after, 'command:summary', { output: numbered('new', 201) });
     const all = texts(await draw(diffOf(before, now, 'generic', 'all'), TEXT_DIFF_RENDERER_ID));
     expect(all).toEqual(expect.arrayContaining(['-', '+', 'old 1', 'new 1']));
     expect(all.some((x) => x.startsWith('… 지운 줄'))).toBe(true);
-    expect(all.some((x) => x.startsWith('… 든 줄'))).toBe(true);
+    expect(all.some((x) => x.startsWith('… 추가한 줄'))).toBe(true);
   });
 
   it('출력이 빈 항목도 그린다', async () => {
@@ -212,5 +181,53 @@ describe('높이 한도를 넘는 항목', () => {
     );
     const all = texts(await draw(projectionFromDocument(doc, 'fx', 'all'), POLICY_RENDERER_ID));
     expect(all.some((x) => /^절 \d+개는 그림이 너무 길어 그리지 않았어요$/.test(x))).toBe(true);
+  });
+
+  it('텍스트 diff는 넘친 항목 수를 적고 높이를 넘기지 않는다', async () => {
+    const doc = docOf(
+      many((i) =>
+        item(`command:c${i}`, 'command', { argv: ['echo', `${i}`], output: numbered('line', 40) }),
+      ),
+      [],
+      'command-output',
+    );
+    const scene = await draw(projectionFromDocument(doc, 'fx', 'all'), TEXT_DIFF_RENDERER_ID);
+    expect(
+      texts(scene).some((x) => /^항목 \d+개는 그림이 너무 길어 그리지 않았어요$/.test(x)),
+    ).toBe(true);
+    expect(scene.height).toBeLessThanOrEqual(6000);
+  });
+
+  it('ER은 넘친 테이블 수를 적고 높이를 넘기지 않는다', async () => {
+    const items = many((i) => item(`db-table:t${i}`, 'db-table', { primaryKey: ['id'] })).concat(
+      many((i) => item(`db-column:t${i}#id`, 'db-column', { type: 'Int' })),
+    );
+    const relations = many((i) => rel('has-column', `db-table:t${i}`, `db-column:t${i}#id`));
+    const scene = await draw(
+      projectionFromDocument(docOf(items, relations, 'prisma-schema'), 'db', 'all'),
+      ER_RENDERER_ID,
+    );
+    expect(
+      texts(scene).some((x) => /^테이블 \d+개는 그림이 너무 길어 그리지 않았어요$/.test(x)),
+    ).toBe(true);
+    expect(scene.height).toBeLessThanOrEqual(6000);
+  });
+});
+
+describe('id가 Object.prototype 이름인 항목', () => {
+  const NAMES = ['constructor', '__proto__', 'toString'];
+
+  it.each([
+    [CHIPS_RENDERER_ID, 'workflow', 'github-agentic-workflows', { engine: 'claude' }],
+    [POLICY_RENDERER_ID, 'policy', 'tetragon-policies', { podSelector: ['app=api'] }],
+    [ER_RENDERER_ID, 'db-table', 'prisma-schema', { primaryKey: ['id'] }],
+  ] as const)('%s는 이름 그대로 그린다', async (id, kind, extractor, attributes) => {
+    const doc = docOf(
+      NAMES.map((n) => item(n, kind, { ...attributes })),
+      [],
+      extractor,
+    );
+    const all = texts(await draw(projectionFromDocument(doc, 'fx', 'all'), id));
+    for (const n of NAMES) expect(all.some((x) => x.includes(n))).toBe(true);
   });
 });
