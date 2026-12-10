@@ -261,18 +261,24 @@ export interface StepperFigure<R> {
 const SIDE_DROP = 40;
 const SIDE_ROW = 30;
 
+/** 그릴 수 있는 곁가지. 없는 카드를 가리키거나 뒤 카드에서 앞 카드로 가면 뺀다 */
+function sideSpans<R>(w: StepperFigure<R>) {
+  const idx = new Map(w.items.map((it, k) => [it.id, k]));
+  return (w.sides ?? []).flatMap((side) => {
+    const a = idx.get(side.from);
+    const b = idx.get(side.to);
+    return a === undefined || b === undefined || a > b ? [] : [{ side, a, b }];
+  });
+}
+
 /** 곁가지 자리. from과 to 사이 가운데에 두고 같은 자리에 겹치면 한 줄씩 내린다 */
 function sideSpots<R>(w: StepperFigure<R>, x: (k: number) => number) {
-  const idx = new Map(w.items.map((it, k) => [it.id, k]));
   const taken = new Map<number, number>();
-  return (w.sides ?? []).flatMap((sd) => {
-    const a = idx.get(sd.from);
-    const b = idx.get(sd.to);
-    if (a === undefined || b === undefined) return [];
+  return sideSpans(w).map(({ side, a, b }) => {
     const cx = (x(a) + x(b)) / 2;
     const row = taken.get(cx) ?? 0;
     taken.set(cx, row + 1);
-    return [{ side: sd, xa: x(a), xb: x(b), cx, row }];
+    return { side, xa: x(a), xb: x(b), cx, row };
   });
 }
 
@@ -348,7 +354,7 @@ function stepperCards<R>(
       return `<li class="wst-card${it.optional ? ' wst-opt' : ''}${it.illustrative ? ' w-ill' : ''}${lookClass(look)}"><span class="wst-n">${k + 1}</span><div><b>${ctx.escape(it.label)}</b>${tags}${it.cite ? ctx.cite(it.cite) : ''}${it.detail ? `<p>${ctx.inline(it.detail)}</p>` : ''}${back}</div></li>`;
     })
     .join('')}</ol>`;
-  const sides = (w.sides ?? []).filter((sd) => byId.has(sd.from) && byId.has(sd.to));
+  const sides = sideSpans(w).map((sp) => sp.side);
   if (!sides.length) return main;
   return `${main}<ul class="wst-cards wst-sides">${sides
     .map((sd) => {
@@ -550,7 +556,7 @@ path.w-gone{stroke-dasharray:3 3}
 .wst-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--chip-soft);display:grid;place-items:center;font-size:.8em;font-weight:var(--gestalt-weight-semibold)}
 .wst-back{color:var(--gestalt-color-danger-text)}
 .wst-branch{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:var(--gestalt-dash-pending)}
-.wst-side circle{fill:var(--gestalt-color-background);stroke:var(--muted);stroke-width:1.5;stroke-dasharray:3 2}
+.wst-side circle{fill:var(--gestalt-color-background);stroke:var(--muted);stroke-width:1.5;stroke-dasharray:var(--gestalt-dash-pending)}
 .wst-side.w-focus circle{fill:var(--accent-fill);stroke:var(--accent-fill)}
 .wst-side.w-gone circle{fill:none}
 .wst-sides .wst-card{border-style:dashed}

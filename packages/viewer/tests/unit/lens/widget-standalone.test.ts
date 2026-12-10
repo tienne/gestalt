@@ -77,6 +77,17 @@ describe('렌즈 밖에서 부르는 스테퍼', () => {
     expect(html).toContain('wst-side w-focus');
     expect(html).toContain('잠깐 들렀다 돌아와요');
   });
+
+  it('없는 카드를 가리키거나 뒤 카드에서 앞 카드로 가는 곁가지는 안 그린다', () => {
+    const f = flow();
+    f.sides = [
+      { id: 'back', label: '되돌기', from: 'check', to: 'read' },
+      { id: 'lost', label: '없는 카드', from: 'draft', to: 'nowhere' },
+    ];
+    const html = stepperFigure(f, ctx);
+    expect(html).not.toContain('wst-side');
+    expect(html).not.toContain('되돌기');
+  });
 });
 
 describe('렌즈 밖에서 부르는 시퀀스', () => {
