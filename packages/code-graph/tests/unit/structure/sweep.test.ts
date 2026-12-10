@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineFamily, StructureBuilder } from '#code-graph/structure/families/define.js';
@@ -13,6 +12,7 @@ import {
 import {
   cleanupTempRepos,
   commitAll,
+  git,
   initGitRepo,
   makeTempRepo,
   writeFiles,
@@ -119,15 +119,12 @@ describe('structureSweep', () => {
   it('머지 커밋은 첫 부모와 비교한다', async () => {
     const repo = makeTempRepo({ 'modules.txt': lines('a') });
     const base = initGitRepo(repo);
-    execFileSync('git', ['checkout', '-q', '-b', 'side'], { cwd: repo });
+    git(repo, ['checkout', '-q', '-b', 'side']);
     writeFiles(repo, { 'modules.txt': lines('a', 'b', 'c') });
     commitAll(repo, 'side');
-    execFileSync('git', ['checkout', '-q', 'main'], { cwd: repo });
-    execFileSync('git', ['merge', '-q', '--no-ff', '-m', 'merge side', 'side'], { cwd: repo });
-    const merge = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: repo,
-      encoding: 'utf8',
-    }).trim();
+    git(repo, ['checkout', '-q', 'main']);
+    git(repo, ['merge', '-q', '--no-ff', '-m', 'merge side', 'side']);
+    const merge = git(repo, ['rev-parse', 'HEAD']).trim();
 
     const result = await structureSweep(repo, { base, registry, noCache: true });
     const mergeRow = result.commits.find((c) => c.sha === merge);
