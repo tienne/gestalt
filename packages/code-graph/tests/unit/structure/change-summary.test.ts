@@ -273,6 +273,74 @@ describe('buildStructureChangeSummary', () => {
     ]);
   });
 
+  it('이번 비교에서 새로 생긴 도구나 인터페이스 아래의 필수 칸 추가는 깨짐이 아니다', () => {
+    const parentItem = (kind: string, name: string): StructureItem => ({
+      id: stableId(kind, name),
+      kind,
+      name,
+      attributes: {},
+    });
+    const requiredField = (kind: string, parent: string, field: string): StructureItem => ({
+      id: stableId(kind, parent, field),
+      kind,
+      name: `${parent}#${field}`,
+      attributes: { type: 'string', optional: false },
+    });
+    const hasField = (from: StructureItem, to: StructureItem): StructureRelation => ({
+      id: relationId('has-field', from.id, to.id),
+      kind: 'has-field',
+      from: from.id,
+      to: to.id,
+      attributes: {},
+    });
+    const summarize = (
+      extractor: string,
+      before: StructureItem[],
+      beforeRelations: StructureRelation[],
+      after: StructureItem[],
+      afterRelations: StructureRelation[],
+    ) =>
+      buildStructureChangeSummary({
+        base: 'a',
+        head: 'b',
+        diffs: [
+          diffStructure(
+            doc(extractor, before, beforeRelations),
+            doc(extractor, after, afterRelations),
+          ),
+        ],
+        families: { [extractor]: 'public-api' },
+        reports: reports({}, {}),
+      });
+
+    const oldTool = parentItem('mcp-tool', 'ges_old');
+    const oldField = requiredField('mcp-input-field', 'ges_old', 'action');
+    const newTool = parentItem('mcp-tool', 'ges_new');
+    const newField = requiredField('mcp-input-field', 'ges_new', 'action');
+    const grownField = requiredField('mcp-input-field', 'ges_old', 'mode');
+    const tools = summarize(
+      'mcp-tools',
+      [oldTool, oldField],
+      [hasField(oldTool, oldField)],
+      [oldTool, oldField, grownField, newTool, newField],
+      [hasField(oldTool, oldField), hasField(oldTool, grownField), hasField(newTool, newField)],
+    );
+    expect(tools.publicApi.map((e) => `${e.change} ${e.name}`)).toEqual(['added ges_old#mode']);
+    expect(tools.other.map((e) => `${e.change} ${e.name}`)).toContain('added ges_new#action');
+
+    const newInterface = parentItem('ts-export', 'lib#NewOptions');
+    const newIfaceField = requiredField('ts-field', 'lib#NewOptions', 'a');
+    const iface = summarize(
+      'ts-public-api',
+      [],
+      [],
+      [newInterface, newIfaceField],
+      [hasField(newInterface, newIfaceField)],
+    );
+    expect(iface.publicApi).toEqual([]);
+    expect(iface.other.map((e) => `${e.change} ${e.name}`)).toContain('added lib#NewOptions#a');
+  });
+
   it('구조 변경이 없어도 새 규칙 위반이 있으면 바뀐 것으로 본다', () => {
     const violation: StructureRuleViolation = {
       rule: 'core-stays-leaf',

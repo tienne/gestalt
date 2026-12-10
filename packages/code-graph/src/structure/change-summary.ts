@@ -72,11 +72,26 @@ function addsRequiredField(change: ChangeView): boolean {
 }
 
 /**
- * 쓰던 쪽이 깨지는 변경인지. 새로 생긴 건 안 깨지는데 필수 필드가 새로 생기면 그 값을 안 넘기던
- * 쪽이 깨진다. 지운 건 다 깨진다. 필드 하나를 지우면 그 필드 항목 삭제로 나온다
+ * 이번 비교에서 새로 생긴 부모(MCP 도구, 인터페이스) 아래에 같이 생긴 칸의 ID. 부모가 새것이면
+ * 그 칸을 안 넘기던 쪽이 아직 없어서 필수 칸이어도 깨짐이 아니다
  */
-function breaksCallers(change: ChangeView): boolean {
-  if (change.type === 'added') return change.target === 'item' && addsRequiredField(change);
+function fieldsOfAddedParents(diff: StructureDiff): Set<string> {
+  const added = new Set(diff.added.map((item) => item.id));
+  return new Set(
+    diff.relations.added
+      .filter((r) => r.kind === 'has-field' && added.has(r.from))
+      .map((r) => r.to),
+  );
+}
+
+/**
+ * 쓰던 쪽이 깨지는 변경인지. 새로 생긴 건 안 깨지는데 있던 부모에 필수 필드가 새로 생기면 그 값을
+ * 안 넘기던 쪽이 깨진다. 지운 건 다 깨진다. 필드 하나를 지우면 그 필드 항목 삭제로 나온다
+ */
+function breaksCallers(change: ChangeView, newParentFields: ReadonlySet<string>): boolean {
+  if (change.type === 'added') {
+    return change.target === 'item' && addsRequiredField(change) && !newParentFields.has(change.id);
+  }
   if (change.type !== 'modified' || change.changedFields.length === 0) return true;
   return change.changedFields.some((f) => !NON_BREAKING_FIELDS.has(f));
 }
@@ -90,8 +105,9 @@ function breaksCallers(change: ChangeView): boolean {
 function categorize(
   change: ChangeView,
   family: ExtractorFamily | undefined,
+  newParentFields: ReadonlySet<string>,
 ): StructureSummaryCategory {
-  if (family === 'public-api' && breaksCallers(change)) return 'public-api';
+  if (family === 'public-api' && breaksCallers(change, newParentFields)) return 'public-api';
   if (family !== undefined && DEPENDENCY_FAMILIES.has(family) && change.target === 'relation') {
     return 'dependency';
   }
@@ -190,8 +206,9 @@ export function buildStructureChangeSummary(input: StructureSummaryInput): Struc
       });
     }
     const family = input.families[diff.extractor];
+    const newParentFields = fieldsOfAddedParents(diff);
     for (const change of listChanges(diff)) {
-      const category = categorize(change, family);
+      const category = categorize(change, family, newParentFields);
       const risk = risks.get(riskKey(change.type, change.target, change.id));
       sections[category].push(toEntry(change, category, risk, nameOf, family));
     }
