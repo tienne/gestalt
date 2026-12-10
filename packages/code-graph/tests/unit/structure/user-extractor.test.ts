@@ -1,7 +1,19 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { compareAt, extractAt } from '#code-graph/structure/runner.js';
+import { cacheHits } from '#code-graph/structure/report.js';
+import {
+  compareAt,
+  extractAt,
+  fileStructureCache,
+  structureCacheDir,
+} from '#code-graph/structure/runner.js';
 import { workingTreeSource } from '#code-graph/structure/repo-source.js';
-import { trustFingerprint, userScriptHashes } from '#code-graph/structure/trust.js';
+import {
+  externalScriptHashes,
+  trustFingerprint,
+  userScriptHashes,
+} from '#code-graph/structure/trust.js';
 import {
   STRUCTURE_CONFIG_PATH,
   createUserExtractor,
@@ -174,6 +186,38 @@ describe('사용자 추출기 실행', () => {
     expect(diff.added.map((i) => i.id)).toEqual(['entry:three']);
     expect(diff.removed.map((i) => i.id)).toEqual(['entry:two']);
     expect(diff.relations.added.map((r) => r.id)).toEqual(['next(entry:one -> entry:three)']);
+  });
+
+  it('커밋이 같아도 명령, 등록 옵션, 레포 밖 스크립트가 바뀌면 캐시를 쓰지 않는다', async () => {
+    const root = repo();
+    const head = initGitRepo(root);
+    const outside = makeTempRepo({ 'structure.cjs': SCRIPT });
+    const script = join(outside, 'structure.cjs');
+    const external = (options: Record<string, unknown> = {}) =>
+      createUserExtractor({ ...spec('lists', options), command: [process.execPath, script] });
+    const cache = fileStructureCache(structureCacheDir(root));
+    const run = async (ex: ReturnType<typeof external>) =>
+      cacheHits(
+        (await extractAt(root, { ref: head, extractors: [ex], cache, allowToolchain: true }))
+          .report,
+      );
+
+    expect(await run(external())).toEqual([]);
+    expect(await run(external())).toEqual(['lists']);
+
+    writeFileSync(script, `${SCRIPT}\n// changed\n`);
+    expect(await run(external())).toEqual([]);
+    expect(await run(external())).toEqual(['lists']);
+
+    expect(await run(external({ echo: true }))).toEqual([]);
+    expect(await run(createUserExtractor(spec('lists')))).toEqual([]);
+  });
+
+  it('레포 밖 절대 경로는 작은 파일만 해시하고 없는 경로는 뺀다', () => {
+    const outside = makeTempRepo({ 'tool.sh': 'echo hi\n' });
+    const tool = join(outside, 'tool.sh');
+    const hashes = externalScriptHashes([tool, `--config=${tool}`, '/no/such/file', 'tools/x.cjs']);
+    expect(Object.keys(hashes)).toEqual([tool]);
   });
 
   it('명령이 바뀌면 신뢰 지문이 바뀐다', () => {

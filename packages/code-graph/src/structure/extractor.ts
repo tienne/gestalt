@@ -1,5 +1,5 @@
 import type { RepoSource } from './repo-source.js';
-import type { ExtractedStructure } from './types.js';
+import type { ExtractedStructure, JsonValue } from './types.js';
 
 /**
  * 추출기 묶음. 같은 묶음은 공통 틀 하나에 종류별 설정을 붙인다.
@@ -91,6 +91,11 @@ export interface Extractor {
   isConfigured?(options: Readonly<Record<string, unknown>>): boolean;
   /** 출력 형식이나 규칙을 바꾸면 올린다. 캐시 키에 들어간다 */
   version: number;
+  /**
+   * 커밋과 버전, 설정 말고도 결과를 바꾸는 입력. 캐시 키에 들어간다.
+   * 사용자 추출기는 명령과 등록 옵션, 스크립트 내용 해시를 낸다
+   */
+  cacheInputs?(source: RepoSource): JsonValue;
   extract(ctx: ExtractorContext): ExtractedStructure | Promise<ExtractedStructure>;
 }
 

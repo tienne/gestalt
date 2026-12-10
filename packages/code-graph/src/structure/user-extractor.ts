@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Extractor, ExtractorFamily, ExtractorOverride } from './extractor.js';
 import { DEFAULT_EXCLUDE } from './extractors/shared.js';
 import { expectSuccess } from './toolchain.js';
+import { externalScriptHashes, userScriptHashes } from './trust.js';
 import {
   STRUCTURE_SCHEMA_VERSION,
   type ExtractedStructure,
@@ -249,6 +250,12 @@ export function createUserExtractor(spec: UserExtractorSpec): UserExtractor {
     toolchain: program!,
     command: spec.command,
     version: spec.version,
+    cacheInputs: (source) => ({
+      command: [...spec.command],
+      options: spec.options as JsonValue,
+      scripts: userScriptHashes(spec.command, source),
+      external: externalScriptHashes(spec.command),
+    }),
     extract({ source, files, options, toolchain }) {
       if (!toolchain) throw new Error('신뢰를 거치지 않은 사용자 추출기는 돌 수 없습니다');
       const request: UserExtractorRequest = {

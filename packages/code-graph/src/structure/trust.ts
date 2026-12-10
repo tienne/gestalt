@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import { gestaltPath } from '#core/core/home.js';
 import type { Extractor } from './extractor.js';
@@ -151,6 +158,30 @@ export function userScriptHashes(
   for (const path of scriptCandidates(command)) {
     const text = source.readFile(path);
     if (text !== undefined) out[path] = sha256(text);
+  }
+  return out;
+}
+
+/** 레포 밖 파일을 스크립트로 보고 해시하는 크기 상한. 이보다 크면 실행 파일로 보고 넘긴다 */
+const EXTERNAL_SCRIPT_MAX_BYTES = 1_048_576;
+
+/**
+ * 명령줄에 절대 경로로 적은 레포 밖 파일의 내용 해시. 커밋을 꺼내 돌려도 이 파일은 지금 디스크에
+ * 있는 걸 쓰므로 실행 시점에 읽는다. 상한보다 큰 파일(node 같은 실행 파일)과 없는 파일은 뺀다
+ */
+export function externalScriptHashes(command: readonly string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const token of command) {
+    const eq = token.indexOf('=');
+    const path = eq === -1 ? token : token.slice(eq + 1);
+    if (!path.startsWith('/') || path in out) continue;
+    try {
+      const stat = statSync(path);
+      if (!stat.isFile() || stat.size > EXTERNAL_SCRIPT_MAX_BYTES) continue;
+      out[path] = sha256(readFileSync(path, 'utf8'));
+    } catch {
+      // 없거나 못 읽는 경로는 스크립트가 아니라고 본다
+    }
   }
   return out;
 }
