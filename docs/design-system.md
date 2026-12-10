@@ -19,34 +19,34 @@
 
 `ui/css.ts`와 `theme/css.ts`의 공용 조각(배지, 카드, 표, 탭, 공통 시각화)은 아래 토큰만 읽는다. 깊이는 그림자가 아니라 표면 단계와 헤어라인 테두리로 나눈다.
 
-| 묶음      | 토큰                                                                             | 쓰는 자리                                                                                         |
-| --------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 표면      | `--gestalt-color-surface-0`부터 `surface-3`까지                                  | 0 캔버스, 1 카드와 내비, 2 팝오버와 대화상자, 3 버튼에 마우스를 올렸을 때 바탕                    |
-| 글자      | `text-primary`, `text-secondary`, `text-tertiary`, `text-disabled`               | 제목과 본문, 보조 설명, 상대 시간과 빈 상태와 placeholder, 꺼진 버튼                              |
-| 테두리    | `line-subtle`, `line-strong`                                                     | 카드와 표의 기본 선, 마우스를 올린 컨트롤                                                         |
-| 모서리    | `--gestalt-radius-control` 6px, `card` 12px, `pill` 999px, `badge` 4px           | 버튼과 입력칸, 카드와 패널과 대화상자, 알약과 토글 묶음, 작은 표식                                |
-| 굵기      | `--gestalt-weight-regular` 400, `medium` 510, `strong` 590                       | 본문, 버튼과 배지와 탭과 표 머리, 제목                                                            |
-| 자간      | `--gestalt-tracking-display` -0.022em, `title` -0.012em, `body` -0.011em         | 48px 이상, 20~32px, 15px 글자. 그 밖의 크기에는 붙이지 않는다                                     |
-| 반투명    | `--gestalt-tint-badge` 5%, `tint-card` 2%, `tint-input-line` 8%                  | 배지와 단계 띠 바탕, 작은 카드 바탕, 입력칸 테두리. 모두 `text-primary`를 섞어 배경 밝기를 따른다 |
-| 선과 깊이 | `--gestalt-hairline`, `--gestalt-shadow-edge`, `shadow-overlay`, `shadow-active` | 헤어라인 굵기, border를 못 쓰는 자리의 안쪽 선, 팝오버와 대화상자의 바깥 그림자, 활성 고리        |
+| 묶음      | 토큰                                                                                                                  | 쓰는 자리                                                                                                                                                       |
+| --------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 표면      | `--gestalt-color-surface-0`부터 `surface-3`까지                                                                       | 0 캔버스, 1 카드와 내비, 2 팝오버와 대화상자, 3 버튼에 마우스를 올렸을 때 바탕                                                                                  |
+| 글자      | `text-primary`, `text-secondary`, `text-tertiary`, `text-disabled`                                                    | 제목과 본문, 보조 설명, 상대 시간과 빈 상태와 placeholder, 꺼진 버튼                                                                                            |
+| 테두리    | `line-subtle`, `line-strong`                                                                                          | 카드와 표의 기본 선, 마우스를 올린 컨트롤                                                                                                                       |
+| 모서리    | `--gestalt-radius-tab` 8px, `input` 10px, `panel` 12px, `dialog` 12px, `pill` 999px                                   | 탭과 토글 묶음 안 버튼, 입력칸과 보조 버튼, 패널과 팝오버, 대화상자, 주 버튼과 배지와 칩. 나머지 역할은 [모서리 역할](#모서리-역할)에 있다                      |
+| 굵기      | `--gestalt-weight-regular` 400, `semibold` 600, `bold` 650, `heavy` 750                                               | 본문, 버튼과 배지와 탭과 표 머리, 제목과 강조 숫자, 대문자 라벨                                                                                                 |
+| 글자 크기 | `--gestalt-type-<단계>-size`, `-line`, `-tracking`                                                                    | caption, body, title, headline, display, eyebrow 여섯 단계. 자간은 따로 토큰이 없고 단계 묶음 안에 크기, 줄 높이와 함께 있다([글자 크기 단계](#글자-크기-단계)) |
+| 반투명    | `--gestalt-tint-badge` 5%, `tint-card` 2%, `tint-input-line` 8%                                                       | 배지와 단계 띠 바탕, 작은 카드 바탕, 입력칸 테두리. 모두 `text-primary`를 섞어 배경 밝기를 따른다                                                               |
+| 선과 깊이 | `--gestalt-hairline`, `--gestalt-ring`, `--gestalt-shadow-card`, `shadow-raised`, `shadow-panel`, `shadow-tab-active` | 헤어라인 굵기, 테두리 대신 쓰는 링, 떠 있는 카드, 팝오버와 메뉴, 대화상자, 활성 탭과 눌린 토글                                                                  |
 
 - 예전 역할 이름(`background`, `surface`, `surface-raised`, `text`, `text-muted`, `border`, `border-strong`)은 사다리 값을 그대로 가리키는 별칭으로 남아 있다. 기능 그룹 화면이 아직 읽고 있어서 지우지 않는다. 새 규칙은 사다리 이름을 쓴다.
-- 바깥으로 번지는 그림자는 `shadow-overlay` 하나이고 스킨에서는 팝오버와 대화상자에만 쓴다. 카드와 패널은 테두리로 구분한다. `packages/design-system/tests/unit/ui/skin.test.ts`가 스킨 CSS(`UI_CSS`, `SHARED_COMPONENT_CSS`, `VISUAL_CSS`)를 읽어 굵기 600 이상, 네 토큰과 0, 50% 밖의 모서리, 팝오버와 대화상자 밖의 바깥 그림자, 그라데이션이 없는지 확인한다. 지금 허용하는 모서리는 이 네 토큰뿐이다. PR2부터는 사용처를 옮기는 PR이 자기가 쓰는 새 모서리 토큰을 허용 목록에 더해 간다. 더하는 규칙은 [새 스킨 토큰](#새-스킨-토큰)의 범위 예외 문단에 있다.
-- 기능 그룹 화면(`packages/viewer`)도 같은 규칙을 따른다. 떠 있는 플레이어와 렌즈의 아래 시트, PRD 아래 막대, 아키텍처 뷰의 서랍과 시트, 다이어리 테마의 공책 쪽과 메모지는 테두리로 나눈다. 테두리만으로 구분이 약한 렌즈 아래 시트와 PRD 아래 막대는 바탕도 `surface-2`로 한 칸 올렸다. 바깥 그림자는 메뉴와 검색 목록, 테마 선택 같은 팝오버에만 남는다. `packages/viewer/tests/unit/visual-system/outer-shadow.test.ts`가 viewer 소스에서 overlay 그림자 변수(`shadow-overlay`, `shadow-raised`, `--shadow-pop`, `popover-shadow`)를 쓰거나 흐림 값이 0보다 큰 `box-shadow`를 숫자로 적은 규칙이 팝오버(`.pmenu`, `.pop`, `.search-list`, `.theme-switch`)인지 확인한다. 안쪽 그림자와 `0 0 0 Npx` 고리, `0 1px 0` 같은 흐림 없는 선은 테두리 대용이라 세지 않는다. `shadow-raised`는 viewer 화면을 옮긴 PR에서 이 목록에 들어왔다. 사용처를 다른 새 그림자 이름으로 옮기는 PR이 생기면 그 이름도 같은 PR에서 목록에 더한다.
+- 스킨에서 바깥으로 번지는 그림자는 팝오버(`shadow-raised`)와 대화상자(`shadow-panel`)에만 쓴다. 카드와 패널은 테두리로 구분한다. `packages/design-system/tests/unit/ui/skin.test.ts`가 스킨 CSS(`UI_CSS`, `SHARED_COMPONENT_CSS`, `VISUAL_CSS`)를 읽어 아래를 확인한다. 굵기는 regular, semibold, bold, heavy 토큰만 쓰고 숫자로 적은 굵기가 없다. 모서리는 역할 토큰 여덟 개(tab, input, panel, dialog, prompt-card, card, map, pill)와 0, 50%만 쓴다. 팝오버와 대화상자 밖에 바깥 그림자가 없고 그라데이션도 없다. 지운 옛 토큰 이름이 스킨 CSS에 다시 나오지 않는지도 같은 테스트가 본다.
+- 기능 그룹 화면(`packages/viewer`)도 같은 규칙을 따른다. 떠 있는 플레이어와 렌즈의 아래 시트, PRD 아래 막대, 아키텍처 뷰의 서랍과 시트, 다이어리 테마의 공책 쪽과 메모지는 테두리로 나눈다. 테두리만으로 구분이 약한 렌즈 아래 시트와 PRD 아래 막대는 바탕도 `surface-2`로 한 칸 올렸다. 바깥 그림자는 메뉴와 검색 목록, 테마 선택 같은 팝오버에만 남는다. `packages/viewer/tests/unit/visual-system/outer-shadow.test.ts`가 viewer 소스에서 overlay 그림자 변수(`--gestalt-shadow-raised`, `--shadow-pop`)를 쓰거나 흐림 값이 0보다 큰 `box-shadow`를 숫자로 적은 규칙이 팝오버(`.pmenu`, `.pop`, `.search-list`, `.theme-switch`)인지 확인한다. 안쪽 그림자와 `0 0 0 Npx` 고리, `0 1px 0` 같은 흐림 없는 선은 테두리 대용이라 세지 않는다. 옛 이름 `shadow-overlay`와 `popover-shadow`는 PR6에서 토큰을 지우면서 목록에서도 뺐다. 사용처를 다른 그림자 이름으로 옮기는 PR이 생기면 그 이름도 같은 PR에서 목록에 더한다.
 - 강조색은 눌린 버튼과 활성 탭 밑줄, 진행 중 표시처럼 화면당 주요 액션과 활성 표시에만 쓴다. 공통 시각화(`VISUAL_CSS`)의 인용 테두리와 강조 카드 같은 장식 테두리는 `line-strong`, 머리글과 숫자 같은 강조 글자는 `text-primary`를 쓴다. 막대의 마지막 값과 점 채움, 도넛 호처럼 값을 그리는 자리는 데이터 색 `series-1`을 쓴다. `skin.test.ts`가 `VISUAL_CSS`에서 강조색을 쓰는 규칙이 활성 표시(`.vs-focus`, `.is-focus`)와 출처 링크인지 확인한다. 리포트 화면 CSS(digest와 렌즈, 슬라이드, PRD, 위젯, 다이어리 테마)도 같은 규칙이다. 장식 테두리는 `line-strong`, 강조 글자는 `text-primary`나 `text-secondary`를 쓴다. 맞음과 긍정, 안내처럼 뜻이 있는 글자는 상태색(`success-text`, `info-text`)을 쓰고 데이터 색이 필요한 히트맵은 `series-1`을 쓴다. `packages/viewer/tests/unit/visual-system/accent-use.test.ts`가 이름에 `accent`가 든 변수를 쓰는 규칙의 선택자를 허용 목록(링크, 현재 위치와 지금 가리키는 원문 자리, 눌린 상태, 포커스, 진행 중 표시, 새 내용이 온 탭, 체크박스와 슬라이더)과 대조하고 목록마다 남긴 이유를 적어 둔다. 두 viewer 테스트는 선택자를 괄호 밖 쉼표로 나누고 `:is()`를 풀어 조각마다 본다. 이름만 비슷한 선택자가 허용 목록에 걸리지 않는지 음성 테스트로 함께 확인한다.
-- 위 표는 지금 화면이 읽는 옛 토큰이다. 취향 캔버스에서 뽑은 새 토큰은 [새 스킨 토큰](#새-스킨-토큰)에, 옛 토큰을 옮기는 순서는 [옛 토큰에서 새 토큰으로](#옛-토큰에서-새-토큰으로)에 있다.
+- 위 표는 취향 캔버스에서 뽑은 새 토큰의 요약이다. 값과 쓰는 자리는 [새 스킨 토큰](#새-스킨-토큰)에 있다. 옛 토큰은 PR6에서 지웠고 옛 이름과 새 이름의 대응은 [옛 토큰에서 새 토큰으로](#옛-토큰에서-새-토큰으로)에 이력으로 남겼다.
 
 ### 종이 톤 변형
 
 `theme/warm-paper.ts`는 크림색 종이 바탕과 세리프 제목을 쓰는 화면이 골라 켜는 변형이다. 지금은 온보딩 투어만 켠다. 기본 카탈로그(`COLOR_CATALOG`)의 `paper` 프리셋을 바꾸면 digest와 렌즈의 밝은 배경까지 같이 바뀌고 테마 선택기 항목과 부트 스크립트 바이트도 달라져서, 카탈로그 밖에 따로 두고 해석기만 같이 쓴다.
 
-| 토큰                                           | 쓰는 자리                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------ |
-| `--gestalt-color-sheet`                        | 캔버스 위에 올린 종이 카드 바탕. 밝은 톤에서 캔버스보다 한 톤 밝다             |
-| `--gestalt-color-mark`, `mark-subtle`          | 섹션 머리표와 제목 안 강조 단어 글자, 그 뒤 옅은 바탕. 누르는 자리에는 안 쓴다 |
-| `--gestalt-color-role-screen`부터 `backstage`  | 보이는 화면, 바깥으로 나가는 문, 두뇌, 기억, 무대 뒤 다섯 역할의 선과 도형 색  |
-| `--gestalt-font-serif`                         | 큰 제목과 부제. 시스템 세리프만 쓰고 웹 폰트를 받지 않는다                     |
-| `--gestalt-text-display` 40px, `headline` 28px | 첫 화면 제목, 섹션 제목                                                        |
+| 토큰                                                          | 쓰는 자리                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `--gestalt-color-sheet`                                       | 캔버스 위에 올린 종이 카드 바탕. 밝은 톤에서 캔버스보다 한 톤 밝다             |
+| `--gestalt-color-mark`, `mark-subtle`                         | 섹션 머리표와 제목 안 강조 단어 글자, 그 뒤 옅은 바탕. 누르는 자리에는 안 쓴다 |
+| `--gestalt-color-role-screen`부터 `backstage`                 | 보이는 화면, 바깥으로 나가는 문, 두뇌, 기억, 무대 뒤 다섯 역할의 선과 도형 색  |
+| `--gestalt-font-serif`                                        | 큰 제목과 부제. 시스템 세리프만 쓰고 웹 폰트를 받지 않는다                     |
+| `--gestalt-type-display-size` 44px, `type-headline-size` 36px | 첫 화면 제목, 섹션 제목                                                        |
 
 - `warmPaperThemeCss()`는 기본 테마 CSS 뒤에 실어야 같은 변수를 덮는다. 선택자 구조는 `digestThemeCss()`와 같아서 OS 다크 모드와 `data-theme`을 그대로 따른다.
 - `checkWarmPaperContrast()`가 캔버스와 종이 카드 위에서 글자와 `mark`는 4.5:1, 역할 색은 3:1을 넘는지 본다. `warm-paper.test.ts`가 이걸 돈다.
@@ -197,7 +197,7 @@
 
 ## 새 스킨 토큰
 
-서체 역할과 굵기, 글자 크기 단계, 모서리, 링과 그림자, 모션을 취향 캔버스에서 뽑은 값으로 바꾼다. 색(배경 프리셋 6개, 강조색 34개, 상태색, 데이터 계열색)과 4 배수 간격은 그대로 둔다. 바꾸는 일은 PR 여섯 개로 나눠 순서대로 쌓는다. 각 PR은 자기 범위 밖 파일을 건드리지 않는다.
+서체 역할과 굵기, 글자 크기 단계, 모서리, 링과 그림자, 모션을 취향 캔버스에서 뽑은 값으로 바꾼다. 색(배경 프리셋 6개, 강조색 34개, 상태색, 데이터 계열색)과 4 배수 간격은 그대로 둔다. 바꾸는 일은 PR 여섯 개로 나눠 순서대로 쌓았고 PR6에서 옛 토큰을 지워 이행이 끝났다. 각 PR은 자기 범위 밖 파일을 건드리지 않는다.
 
 | PR  | 하는 일                                                                                    |
 | --- | ------------------------------------------------------------------------------------------ |
@@ -237,7 +237,7 @@ PR1은 새 값을 새 이름으로만 더한다. 옛 토큰은 이름과 값을 
 
 ### 글자 크기 단계
 
-단계마다 `--gestalt-type-<단계>-size`, `-line`, `-tracking`을 한 묶음으로 둔다. 옛 `text-*`, `tracking-*`와 이름이 겹치지 않게 `type-`을 붙였다.
+단계마다 `--gestalt-type-<단계>-size`, `-line`, `-tracking`을 한 묶음으로 둔다. PR1 때 남아 있던 옛 `text-*`, `tracking-*`와 이름이 겹치지 않게 `type-`을 붙였다. 자간은 이 묶음에만 있고 따로 토큰이 없다.
 
 | 단계     | size   | line   | tracking | 그 밖                                                                           |
 | -------- | ------ | ------ | -------- | ------------------------------------------------------------------------------- |
@@ -259,21 +259,21 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 | `--gestalt-radius-panel`       | 12px  | 패널, 목록 행, 팝오버        |
 | `--gestalt-radius-dialog`      | 12px  | 대화상자                     |
 | `--gestalt-radius-prompt-card` | 14px  | 프롬프트 카드                |
-| `--gestalt-radius-tile`        | 20px  | 누르는 큰 카드               |
+| `--gestalt-radius-card`        | 20px  | 누르는 큰 카드               |
 | `--gestalt-radius-map`         | 22px  | 지도                         |
-| `--gestalt-radius-pill`        | 999px | 기존 토큰. 주 버튼, 배지, 칩 |
+| `--gestalt-radius-pill`        | 999px | 주 버튼, 배지, 칩            |
 
-스펙 이름은 card 20px인데 옛 `--gestalt-radius-card`(12px)와 이름이 겹친다. 그래서 PR1부터 PR5까지는 `--gestalt-radius-tile`로 두고 PR6에서 옛 card를 지운 뒤 tile을 card로 바꾼다.
+여덟 개 모두 `RADIUS_ROLE_TOKENS`에 있다. 스펙 이름은 card 20px인데 옛 `--gestalt-radius-card`(12px)와 이름이 겹쳤다. 그래서 PR1부터 PR5까지는 `--gestalt-radius-tile`로 두었고 PR6에서 옛 card를 지운 뒤 tile을 card로 바꿨다. `pill`도 PR6에서 옛 모서리 묶음을 지우면서 이 묶음으로 옮겼다.
 
 ### 링과 그림자
 
 테두리는 border 대신 링 `--gestalt-ring`(`0 0 0 var(--gestalt-hairline) var(--gestalt-color-line-subtle)`)으로 낸다. border와 달리 상자 크기를 바꾸지 않아 그림자와 한 줄로 겹쳐 쓸 수 있다. 그림자와 같이 쓸 때는 `box-shadow: var(--gestalt-ring), var(--gestalt-shadow-card)`처럼 쉼표로 잇는다. `shadow-panel`과 `shadow-tab-active`는 자기 하이라이트 링을 이미 갖고 있어 `--gestalt-ring`을 겹치지 않는다.
 
-강제 색 모드(`@media (forced-colors:active)`)는 box-shadow를 지운다. 링이나 `shadow-panel`로만 윤곽을 그리던 상자는 테두리가 사라져서 같은 조각 CSS의 forced-colors 블록에서 `border:var(--gestalt-stroke-thin) solid`로 되살린다. 색은 적지 않고 강제 색 모드의 시스템 색에 맡긴다. 지금은 `ui/css.ts`의 팝오버와 대화상자, `ui/blick/css.ts`의 패널과 캔버스 같은 상자가 그렇다. `skin.test.ts`는 `UI_CSS`와 `BLICK_CSS` 묶음마다 box-shadow에 `--gestalt-ring`이나 `--gestalt-shadow-panel`을 쓰는 선택자가 모두 forced-colors 블록에서 `var(--gestalt-stroke-thin) solid` 값으로 border를 되살리는지 확인한다. 묶음 단위로 보므로 블록을 다른 조각에 둬도 테스트는 통과한다. 그래도 블록은 같은 조각 CSS에 둔다. 이런 선택자를 새로 더하면 그 블록에도 넣어야 테스트가 통과한다.
+강제 색 모드(`@media (forced-colors:active)`)는 box-shadow를 지운다. 링이나 `shadow-panel`, `shadow-tab-active`로 윤곽을 그리던 상자는 테두리가 사라져서 같은 조각 CSS의 forced-colors 블록에서 `border:var(--gestalt-stroke-thin) solid`로 되살린다. 색은 적지 않고 강제 색 모드의 시스템 색에 맡긴다. 지금은 `ui/css.ts`의 팝오버와 대화상자, `ui/blick/css.ts`의 패널과 캔버스, 활성 카드 머리(`.blick-card.is-active .blick-card-head`) 같은 상자가 그렇다. `skin.test.ts`는 `UI_CSS`와 `BLICK_CSS` 묶음마다 box-shadow에 `--gestalt-ring`이나 `--gestalt-shadow-panel`, `--gestalt-shadow-tab-active`를 쓰는 선택자가 모두 forced-colors 블록에서 `var(--gestalt-stroke-thin) solid` 값으로 border를 되살리는지 확인한다. 묶음 단위로 보므로 블록을 다른 조각에 둬도 테스트는 통과한다. 그래도 블록은 같은 조각 CSS에 둔다. 이런 선택자를 새로 더하면 그 블록에도 넣어야 테스트가 통과한다.
 
 링 선 색(`line-subtle`)은 배경 6개와 강조색 34개 대비 테스트(`visual/contrast.ts`의 `CONTRAST_RULES`)에 넣지 않았다. 기존 테두리와 같은 역할 색이고 기존에도 3:1 대비를 요구하지 않았다.
 
-그림자는 테마마다 값이 달라 `DESIGN_TOKENS`에 싣지 않는다. `theme/css.ts`의 `shadowCssVars(tone)`과 `shadowThemeCss()`가 테마 블록에 함께 싣는다. 영상 요약(digest) 계열 화면이 쓰는 `theme/theme-color.ts`의 `digestThemeCss()`도 끝에 `shadowThemeCss()` 블록을 붙여 싣는다. 그래서 그 화면들에서도 `--gestalt-shadow-*`가 풀린다.
+그림자는 테마마다 값이 달라 `DESIGN_TOKENS`에 싣지 않는다. `theme/css.ts`의 `shadowCssVars(tone)`이 톤별 그림자 변수를 내고 테마 블록이 이걸 함께 싣는다. 영상 요약(digest) 계열 화면이 쓰는 `theme/theme-color.ts`의 `digestThemeCss()`는 자기 블록 세 개(밝은 `:root`, OS 다크 모드 미디어 쿼리 블록, `:root[data-theme="dark"]`) 안에 그림자 변수를 같이 싣는다. 그래서 그 화면들에서도 `--gestalt-shadow-*`가 풀린다. PR5까지는 `shadowThemeCss()`가 같은 선택자의 블록 세 개를 따로 만들어 끝에 덧붙였다. PR6에서 이 함수를 지우고 기존 블록에 합쳐서 아키텍처 웹 페이지 HTML이 1.5KB쯤 줄었다.
 
 | 토큰                          | 어두운 테마(캡처 값)                                              | 밝은 테마(도출 값)                             |
 | ----------------------------- | ----------------------------------------------------------------- | ---------------------------------------------- |
@@ -294,7 +294,7 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 
 ### 모션 단계
 
-`theme/motion.ts`의 `MOTION_STEP_TOKENS`에 있고 `MOTION_TOKENS` 끝에 함께 실린다. MotionId 일곱 개는 PR6 전까지 옛 값을 가리킨다. `prefers-reduced-motion` 처리는 그대로다.
+`theme/motion.ts`의 `MOTION_STEP_TOKENS`에 있고 `MOTION_TOKENS` 끝에 함께 실린다. `MOTION_TOKENS`에는 이 단계 말고 `--gestalt-motion-stagger`(80ms), `--gestalt-motion-activity`(1200ms), `--gestalt-ease-linear`만 남았다. MotionId 일곱 개는 PR6에서 이 단계를 가리키게 바꿨다([MotionId 전환](#motionid-전환)). `prefers-reduced-motion` 처리는 그대로다.
 
 | 단계    | 시간                               | 이징                                                   |
 | ------- | ---------------------------------- | ------------------------------------------------------ |
@@ -308,45 +308,46 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 
 ## 옛 토큰에서 새 토큰으로
 
-PR2부터 PR5까지는 이 표대로만 옮긴다. 표 아래의 작은 요소 예외는 그 문단을 따른다. 표에 없는 값을 만나면 코드를 고치기 전에 표부터 고친다.
+PR2부터 PR5까지 이 절의 표대로 사용처를 옮겼고 PR6에서 옛 이름을 지워 이행이 끝났다. [토큰 이름](#토큰-이름)과 [MotionId 전환](#motionid-전환) 표는 무엇이 무엇으로 바뀌었는지 남긴 이력이다. [직접 적은 값](#직접-적은-값) 표는 지금도 쓴다. 래칫에 남은 직접 값을 토큰으로 옮길 때 이 표로 새 토큰을 고른다. 표 아래의 작은 요소 예외는 그 문단을 따른다. 표에 없는 값을 만나면 코드를 고치기 전에 표부터 고친다.
 
 ### 토큰 이름
 
-| 옛 이름(값)                                                                                      | 새 이름                                                                       | 비고                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--gestalt-radius-badge` (4px)                                                                   | `--gestalt-radius-pill`                                                       | 배지, 칩, 용어 표식은 알약 모양. 여러 줄로 갈라지는 인라인 코드와 구절 표시는 알약이 아니라서 새 토큰이 없다. 옛 이름을 그대로 두고 PR6에서 정한다 |
-| `--gestalt-radius-sm` (4px)                                                                      | `--gestalt-radius-tab`                                                        | kbd 같은 작은 표식. 배지 역할이면 pill                                                                                                             |
-| `--gestalt-radius-md` (6px), `--gestalt-radius-control`                                          | `--gestalt-radius-input`                                                      | 입력칸, 보조 버튼, 선택 상자. 주 버튼은 pill, 탭과 토글 묶음 안 버튼은 tab                                                                         |
-| `--gestalt-radius-lg` (12px), `--gestalt-radius-card`                                            | `--gestalt-radius-panel`                                                      | 패널, 목록 행, 팝오버. 대화상자는 dialog, 누르는 큰 카드는 tile                                                                                    |
-| `--gestalt-radius-full` (999px)                                                                  | `--gestalt-radius-pill`                                                       | 값 같음                                                                                                                                            |
-| `--gestalt-radius-pill`                                                                          | 그대로                                                                        | 값이 같아 이름을 유지                                                                                                                              |
-| `--gestalt-weight-regular` (400)                                                                 | 그대로                                                                        | 값이 같아 이름을 유지                                                                                                                              |
-| `--gestalt-weight-medium` (510)                                                                  | `--gestalt-weight-semibold` (600)                                             |                                                                                                                                                    |
-| `--gestalt-weight-strong` (590)                                                                  | `--gestalt-weight-bold` (650)                                                 |                                                                                                                                                    |
-| `--gestalt-font-size-11`                                                                         | `--gestalt-type-eyebrow-size`(대문자 라벨) 또는 `--gestalt-type-caption-size` |                                                                                                                                                    |
-| `--gestalt-font-size-12`, `--gestalt-text-caption`                                               | `--gestalt-type-caption-size`                                                 |                                                                                                                                                    |
-| `--gestalt-font-size-13`, `-14`, `-16`, `--gestalt-text-body`                                    | `--gestalt-type-body-size`                                                    | 줄 높이는 `--gestalt-type-body-line`                                                                                                               |
-| `--gestalt-font-size-20`, `-24`, `--gestalt-text-title`                                          | `--gestalt-type-title-size`                                                   | line, tracking도 title 단계                                                                                                                        |
-| `--gestalt-font-size-28`, `--gestalt-text-headline`                                              | `--gestalt-type-headline-size`                                                |                                                                                                                                                    |
-| `--gestalt-font-size-40`, `--gestalt-text-display`                                               | `--gestalt-type-display-size`                                                 |                                                                                                                                                    |
-| `--gestalt-tracking-display`                                                                     | `--gestalt-type-display-tracking`                                             |                                                                                                                                                    |
-| `--gestalt-tracking-title`                                                                       | `--gestalt-type-title-tracking`                                               |                                                                                                                                                    |
-| `--gestalt-tracking-body`                                                                        | 지움(자간 0)                                                                  | 새 body 단계에는 자간이 없다                                                                                                                       |
-| `--gestalt-font-serif` (제목에 쓴 자리)                                                          | `--gestalt-font-heading`                                                      | serif 토큰은 남긴다                                                                                                                                |
-| `--gestalt-shadow-overlay`, `--gestalt-popover-shadow`                                           | `--gestalt-shadow-raised`                                                     | 팝오버, 메뉴                                                                                                                                       |
-| `--gestalt-shadow-edge`                                                                          | `--gestalt-ring`                                                              | 안쪽 선에서 바깥 링으로 바뀐다                                                                                                                     |
-| `--gestalt-shadow-active`                                                                        | `--gestalt-shadow-tab-active`                                                 | 눌린 토글, 활성 탭                                                                                                                                 |
-| `--gestalt-motion-fast` (160ms)                                                                  | `--gestalt-duration-color`                                                    | 색, 테두리 바뀜                                                                                                                                    |
-| `--gestalt-motion-base` (280ms)                                                                  | `--gestalt-duration-base`                                                     |                                                                                                                                                    |
-| `--gestalt-motion-slow` (800ms)                                                                  | `--gestalt-duration-fade-up`                                                  |                                                                                                                                                    |
-| `--gestalt-ease-enter`, `--gestalt-ease-move`                                                    | `--gestalt-ease-base`                                                         |                                                                                                                                                    |
-| `--gestalt-motion-stagger` (80ms), `--gestalt-motion-activity` (1200ms), `--gestalt-ease-linear` | 그대로                                                                        | 순서 지연과 반복 회전이라 새 모션 단계에 대응하는 자리가 없다                                                                                      |
+| 옛 이름(값)                                                                                      | 새 이름                                                                       | 비고                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--gestalt-radius-badge` (4px)                                                                   | `--gestalt-radius-pill`, 인라인 코드와 구절 표시는 `--gestalt-radius-tab`     | 배지, 칩, 용어 표식은 알약 모양. 여러 줄로 갈라지는 인라인 코드와 구절 표시는 알약이 맞지 않아 PR6에서 tab으로 정했다(explain-view `render.ts`의 두 자리) |
+| `--gestalt-radius-sm` (4px)                                                                      | `--gestalt-radius-tab`                                                        | kbd 같은 작은 표식. 배지 역할이면 pill                                                                                                                    |
+| `--gestalt-radius-md` (6px), `--gestalt-radius-control`                                          | `--gestalt-radius-input`                                                      | 입력칸, 보조 버튼, 선택 상자. 주 버튼은 pill, 탭과 토글 묶음 안 버튼은 tab                                                                                |
+| `--gestalt-radius-lg` (12px), 옛 `--gestalt-radius-card` (12px)                                  | `--gestalt-radius-panel`                                                      | 패널, 목록 행, 팝오버. 대화상자는 dialog, 누르는 큰 카드는 새 card(20px)                                                                                  |
+| `--gestalt-radius-full` (999px)                                                                  | `--gestalt-radius-pill`                                                       | 값 같음                                                                                                                                                   |
+| `--gestalt-radius-pill`                                                                          | 그대로                                                                        | 값이 같아 이름을 유지                                                                                                                                     |
+| `--gestalt-radius-tile` (20px)                                                                   | `--gestalt-radius-card` (20px)                                                | PR1부터 PR5까지 쓴 임시 이름. 옛 card(12px)를 지운 PR6에서 바꿨다                                                                                         |
+| `--gestalt-weight-regular` (400)                                                                 | 그대로                                                                        | 값이 같아 이름을 유지                                                                                                                                     |
+| `--gestalt-weight-medium` (510)                                                                  | `--gestalt-weight-semibold` (600)                                             |                                                                                                                                                           |
+| `--gestalt-weight-strong` (590)                                                                  | `--gestalt-weight-bold` (650)                                                 |                                                                                                                                                           |
+| `--gestalt-font-size-11`                                                                         | `--gestalt-type-eyebrow-size`(대문자 라벨) 또는 `--gestalt-type-caption-size` |                                                                                                                                                           |
+| `--gestalt-font-size-12`, `--gestalt-text-caption`                                               | `--gestalt-type-caption-size`                                                 |                                                                                                                                                           |
+| `--gestalt-font-size-13`, `-14`, `-16`, `--gestalt-text-body`                                    | `--gestalt-type-body-size`                                                    | 줄 높이는 `--gestalt-type-body-line`                                                                                                                      |
+| `--gestalt-font-size-20`, `-24`, `--gestalt-text-title`                                          | `--gestalt-type-title-size`                                                   | line, tracking도 title 단계                                                                                                                               |
+| `--gestalt-font-size-28`, `--gestalt-text-headline`                                              | `--gestalt-type-headline-size`                                                |                                                                                                                                                           |
+| `--gestalt-font-size-40`, `--gestalt-text-display`                                               | `--gestalt-type-display-size`                                                 |                                                                                                                                                           |
+| `--gestalt-tracking-display`                                                                     | `--gestalt-type-display-tracking`                                             |                                                                                                                                                           |
+| `--gestalt-tracking-title`                                                                       | `--gestalt-type-title-tracking`                                               |                                                                                                                                                           |
+| `--gestalt-tracking-body`                                                                        | 지움(자간 0)                                                                  | 새 body 단계에는 자간이 없다                                                                                                                              |
+| `--gestalt-font-serif` (제목에 쓴 자리)                                                          | `--gestalt-font-heading`                                                      | serif 토큰은 남긴다                                                                                                                                       |
+| `--gestalt-shadow-overlay`, `--gestalt-popover-shadow`                                           | `--gestalt-shadow-raised`                                                     | 팝오버, 메뉴                                                                                                                                              |
+| `--gestalt-shadow-edge`                                                                          | `--gestalt-ring`                                                              | 안쪽 선에서 바깥 링으로 바뀐다                                                                                                                            |
+| `--gestalt-shadow-active`                                                                        | `--gestalt-shadow-tab-active`                                                 | 눌린 토글, 활성 탭                                                                                                                                        |
+| `--gestalt-motion-fast` (160ms)                                                                  | `--gestalt-duration-color`                                                    | 색, 테두리 바뀜                                                                                                                                           |
+| `--gestalt-motion-base` (280ms)                                                                  | `--gestalt-duration-base`                                                     |                                                                                                                                                           |
+| `--gestalt-motion-slow` (800ms)                                                                  | `--gestalt-duration-fade-up`                                                  |                                                                                                                                                           |
+| `--gestalt-ease-enter`, `--gestalt-ease-move`                                                    | `--gestalt-ease-base`                                                         |                                                                                                                                                           |
+| `--gestalt-motion-stagger` (80ms), `--gestalt-motion-activity` (1200ms), `--gestalt-ease-linear` | 그대로                                                                        | 순서 지연과 반복 회전이라 새 모션 단계에 대응하는 자리가 없다                                                                                             |
 
 ### MotionId 전환
 
-PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼다. 그 전까지는 지금 값을 그대로 가리킨다.
+PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꿨다. `PR6 전` 칸의 `motion-fast`, `motion-base`, `motion-slow`, `ease-enter`, `ease-move`는 같은 PR에서 지웠다. peer의 `.ev.fresh`와 공용 `.vs-ev.is-new`는 PR6 전부터 fade-up과 ease-base를 써서 바뀐 것이 없다.
 
-| MotionId          | 지금                                                | PR6 뒤                                                |
+| MotionId          | PR6 전                                              | 지금                                                  |
 | ----------------- | --------------------------------------------------- | ----------------------------------------------------- |
 | `motion-enter`    | `motion-base` 280ms, `ease-enter`, `motion-stagger` | `duration-fade-up` 400ms, `ease-base`, stagger 그대로 |
 | `motion-reveal`   | `motion-base` 280ms, `ease-enter`                   | `duration-view-in` 200ms, `ease-view-in`              |
@@ -384,7 +385,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 | 모서리    | 10px                                                                                                                                                                               | input                                                                                                                                                |
 | 모서리    | 12px                                                                                                                                                                               | panel (대화상자는 dialog)                                                                                                                            |
 | 모서리    | 14px                                                                                                                                                                               | prompt-card                                                                                                                                          |
-| 모서리    | 16~20px                                                                                                                                                                            | tile                                                                                                                                                 |
+| 모서리    | 16~20px                                                                                                                                                                            | card                                                                                                                                                 |
 | 모서리    | 22px 이상                                                                                                                                                                          | map                                                                                                                                                  |
 | 모서리    | 50%                                                                                                                                                                                | 그대로 (원, 래칫이 안 센다)                                                                                                                          |
 | 모서리    | 한쪽만 둥근 조합(`12px 12px 0 0`). 20px 안팎 꼬리표의 `3px 3px 0 0`은 pill이면 반원이 된다                                                                                         | 모서리마다 위 구간. 꼬리표는 그대로 두고 래칫에                                                                                                      |
@@ -443,14 +444,14 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 
 ### PR별 대상
 
-| PR  | 대상                                         | 기대                                                                    |
-| --- | -------------------------------------------- | ----------------------------------------------------------------------- |
-| PR1 | 11개 전부                                    | docs-site 토큰 페이지만 새 토큰 행이 늘고 나머지는 전후가 픽셀까지 같다 |
-| PR2 | 11개 전부                                    | 공용 CSS(`theme/css.ts`)를 모든 화면이 읽는다                           |
-| PR3 | digest, lens, research                       |                                                                         |
-| PR4 | architecture, docs-site, blick, explain-view |                                                                         |
-| PR5 | graph-viz, peer, local-pr, conductor         |                                                                         |
-| PR6 | 11개 전부                                    | 옛 이름 삭제와 MotionId 전환이 모든 화면에 닿는다                       |
+| PR  | 대상                                         | 기대                                                                                                                                                                                                                                                   |
+| --- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PR1 | 11개 전부                                    | docs-site 토큰 페이지만 새 토큰 행이 늘고 나머지는 전후가 픽셀까지 같다                                                                                                                                                                                |
+| PR2 | 11개 전부                                    | 공용 CSS(`theme/css.ts`)를 모든 화면이 읽는다                                                                                                                                                                                                          |
+| PR3 | digest, lens, research                       |                                                                                                                                                                                                                                                        |
+| PR4 | architecture, docs-site, blick, explain-view |                                                                                                                                                                                                                                                        |
+| PR5 | graph-viz, peer, local-pr, conductor         |                                                                                                                                                                                                                                                        |
+| PR6 | 11개 전부                                    | 끝났다. explain-view 인라인 코드와 구절 표시 모서리가 4px에서 8px로, 문서 사이트 사이드 내비 모서리가 8px에서 10px로 바뀌었다. docs-site 토큰 페이지는 옛 토큰 묶음이 빠지고 새 묶음만 남는다. 나머지 화면은 이름만 바뀌어 전후가 픽셀까지 같아야 한다 |
 
 ## 하드코딩 증가 차단
 
@@ -460,18 +461,20 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꾼
 
 `packages/*/src`와 `src`의 `.ts` 파일에서 여섯 종류를 센다. `var(...)`를 걷어 낸 뒤 판정한다.
 
-| 종류           | 세는 값                                                       |
-| -------------- | ------------------------------------------------------------- |
-| `font-size`    | px로 적은 `font-size`, `font` 줄임 속성, SVG `font-size` 속성 |
-| `font-weight`  | 숫자로 적은 굵기                                              |
-| `radius`       | px로 적은 모서리                                              |
-| `shadow`       | 토큰과 `none`, `inset` 같은 낱말만 남지 않는 `box-shadow`     |
-| `motion`       | 시간을 적은 `transition`, `animation`                         |
-| `legacy-token` | PR6에서 지울 옛 토큰 이름 참조                                |
+| 종류           | 세는 값                                                         |
+| -------------- | --------------------------------------------------------------- |
+| `font-size`    | px로 적은 `font-size`, `font` 줄임 속성, SVG `font-size` 속성   |
+| `font-weight`  | 숫자로 적은 굵기                                                |
+| `radius`       | px로 적은 모서리                                                |
+| `shadow`       | 토큰과 `none`, `inset` 같은 낱말만 남지 않는 `box-shadow`       |
+| `motion`       | 시간을 적은 `transition`, `animation`                           |
+| `legacy-token` | PR6에서 지운 옛 토큰 이름 참조. 지금은 0이고 다시 나타나면 센다 |
 
 템플릿 문자열 보간 바로 뒤에 단위를 붙인 값(`font-size:${size}px`, `transition: opacity ${ms}ms`)도 숫자를 직접 적은 것과 같게 센다. 보간 안에 단위까지 적은 리터럴(`font-size: ${big ? '15px' : '13px'}`)도 센다. 단위는 대소문자를 가리지 않아 `13PX`도 센다. 값은 선언 끝(`;`, `}`)이나 문자열을 닫는 따옴표에서 끊고 줄바꿈에서는 끊지 않는다. `transition:` 뒤에서 줄을 바꾸고 다음 줄에 `200ms`를 적어도 선언 끝까지 한 값으로 본다. 보간도 줄을 넘겨 적으면(`font-size:${\n big ? a : b\n}px`) 여는 `${`부터 닫는 `}`까지 한 덩어리로 읽는다. 보간 안의 중괄호는 한 단계(`${fn({a:1})}px`, `${f({x:1}) ? '8px' : '4px'}`)까지 짝을 맞춰 읽는다.
 
 기록은 파일 경로마다 종류별 개수를 적는다. 0인 종류는 적지 않는다.
+
+`legacy-token`을 세는 정규식(`scripts/verify-design-hardcode.ts`의 `LEGACY_TOKEN`)은 지운 이름 목록을 그대로 들고 있다. 이 목록에 옛 `radius-card`(12px)가 들어 있어서 PR6에서 이름을 바꾼 새 `--gestalt-radius-card`(20px)와 겹친다. 지금은 새 card를 쓰는 소스가 없어 문제가 없지만 누가 `var(--gestalt-radius-card)`를 쓰면 legacy-token으로 세진다. 정리 방법은 후속에서 정한다.
 
 ### 세지 않는 것
 
@@ -506,4 +509,4 @@ git은 `-c core.fsmonitor=false -c core.hooksPath=/dev/null`로 부른다. 레�
 pnpm tsx scripts/verify-design-hardcode.ts --print > scripts/design-hardcode-ratchet.json
 ```
 
-실패 메시지가 알려 주는 숫자로 고쳐도 된다. 다시 뽑은 diff에는 줄어든 숫자만 있어야 한다. 늘어난 줄이 보이면 기록을 올리지 말고 코드를 토큰으로 바꾼다. PR1 시점 합계와 파일별 숫자는 [`design-system-inventory.md`](./design-system-inventory.md)에 있다. 지금 숫자는 `--print`로 본다.
+실패 메시지가 알려 주는 숫자로 고쳐도 된다. 다시 뽑은 diff에는 줄어든 숫자만 있어야 한다. 늘어난 줄이 보이면 기록을 올리지 말고 코드를 토큰으로 바꾼다. PR1 시점 합계와 파일별 숫자, PR6 뒤 남은 숫자는 [`design-system-inventory.md`](./design-system-inventory.md)에 있다. 그 뒤로 바뀐 숫자는 `--print`로 본다.
