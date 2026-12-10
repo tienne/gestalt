@@ -1,7 +1,7 @@
 ---
 name: architecture
 version: '1.0.0'
-description: '레포나 문서를 근거로 아키텍처 그림을 그린다. 화면에서 API를 거쳐 DB까지 잇는 screen-chain, 트리거에서 배포 대상까지 잇는 deploy-path, 호출 순서나 데이터 흐름 같은 질문별 그림, 문서 레포의 지식 지도를 그린다("아키텍처 그려줘", "화면에서 DB까지 그려줘", "배포 경로 그려줘", "시퀀스 그려줘", "문서 지도 그려줘"). 근거 없는 연결은 실선으로 긋지 않는다. 근거 없이 mermaid만 원하면 이 스킬이 아니다. 설계 리뷰는 architect 에이전트, 파일 단위 의존성과 영향 범위는 build-graph와 blast-radius를 쓴다.'
+description: '레포나 문서를 근거로 아키텍처 그림을 그린다. 화면에서 API를 거쳐 DB까지 잇는 screen-chain, 트리거에서 배포 대상까지 잇는 deploy-path, 호출 순서나 데이터 흐름 같은 질문별 그림, 문서 레포의 지식 지도를 그린다("아키텍처 그려줘", "화면에서 DB까지 그려줘", "배포 경로 그려줘", "시퀀스 그려줘", "문서 지도 그려줘"). 근거 없는 연결은 실선으로 긋지 않는다. 읽을 파일 순서를 짚는 코드 투어도 만든다. 근거 없이 mermaid만 원하면 이 스킬이 아니다. 레포 온보딩 화면은 onboarding을 쓴다. 설계 리뷰는 architect 에이전트, 파일 단위 의존성과 영향 범위는 build-graph와 blast-radius를 쓴다.'
 triggers:
   # 코드 구조 그림
   - 'architecture'
@@ -36,11 +36,12 @@ triggers:
   - '코드 바뀐 걸로 낡은 문서 골라줘'
   # 분석 합치기
   - '아키텍처 그림 합쳐줘'
-  # 온보딩 투어
-  - '온보딩 투어 그려줘'
+  # 코드 투어 (읽을 파일 순서)
   - '코드 투어 그려줘'
+  - '읽을 파일 순서 투어 그려줘'
+  - '온보딩 투어 그려줘'
 routing:
-  note: '맥락 소스 찾기 → 읽기 전용 걸러내기 → 탐색 → IR validate → 미해결 질문 → render. 문서 레포는 scan_docs → link_docs → render. 온보딩 투어는 tour → 파일 읽기 → tour(tourDescriptions). 설계 리뷰나 자문이면 `architect`'
+  note: '맥락 소스 찾기 → 읽기 전용 걸러내기 → 탐색 → IR validate → 미해결 질문 → render. 문서 레포는 scan_docs → link_docs → render. 온보딩 투어는 tour → 파일 읽기 → tour(tourDescriptions). 레포를 설명하는 온보딩 화면이면 `onboarding`, 설계 리뷰나 자문이면 `architect`'
 inputs:
   view:
     type: string
@@ -858,7 +859,7 @@ Step 0의 `previous`가 `null`이 아니거나 Step 0에서 `<work>/_merged`의 
 
 ## 온보딩 투어
 
-새로 온 개발자가 어떤 파일부터 읽으면 되는지 한 장으로 보여줄 때 쓴다. 코드 그래프가 진입점에서 import를 따라 허브와 위험한 곳 위주로 7~10개를 고르고 파일마다 파급 링을 붙인다. 세션은 IR을 쓰지 않고 파일을 읽어 설명만 붙인다. 설명이 없어도 HTML은 나온다. Step 0 start부터 Step 9까지 타지 않고 references/tour.md의 순서만 따른다. tour 액션이 HTML까지 쓴다.
+새로 온 개발자가 어떤 파일부터 읽으면 되는지 한 장으로 보여줄 때 쓴다. 레포가 무엇을 하고 어떤 원리로 돌며 왜 이렇게 설계됐는지를 독자별로 설명하는 화면은 이 절이 아니라 [onboarding](../onboarding/SKILL.md) 스킬이다. 코드 그래프가 진입점에서 import를 따라 허브와 위험한 곳 위주로 7~10개를 고르고 파일마다 파급 링을 붙인다. 세션은 IR을 쓰지 않고 파일을 읽어 설명만 붙인다. 설명이 없어도 HTML은 나온다. Step 0 start부터 Step 9까지 타지 않고 references/tour.md의 순서만 따른다. tour 액션이 HTML까지 쓴다.
 
 > **이 단계의 상세** → [`references/tour.md`](./references/tour.md)
 > 온보딩 투어를 만들 때만 이 파일을 읽고 따릅니다. 아니면 열지 않고 다음으로 갑니다.
