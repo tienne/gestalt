@@ -141,6 +141,17 @@ describe('PR 단계 연결', () => {
     expect(prStage).toContain('`사전 영상 불일치`');
     expect(prStage).toContain('pr/SKILL.md#움직임-녹화)');
   });
+
+  it('사전 녹화가 실패해 fallback이 적힌 쌍은 pr 스킬이 base를 띄우지 않고 이미지로 이어받는다', () => {
+    const pr = read('plugin/skills/pr/SKILL.md');
+    const row = pr
+      .split('\n')
+      .find((line) => line.startsWith('| 사전 녹화한 쌍에 `fallback`이 이미 적혀 있음 |'));
+    expect(row).toBeDefined();
+    expect(row).toContain('base 워크트리를 만들지 않습니다');
+    const rowIndex = pr.indexOf(row!);
+    expect(rowIndex).toBeLessThan(pr.indexOf('| `before` 영상이 없음 |'));
+  });
 });
 
 describe('사전 녹화 지시를 싣는 자리', () => {
