@@ -93,6 +93,58 @@ mkdir -p "$shotTmp"
 
 캡처에 실제 고객 정보(이름, 전화번호, 주소)가 보이면 이 자리에서 바로 사람에게 알린다. PR 올릴 때까지 미루지 않는다.
 
+## 움직임 후보는 영상도 찍는다
+
+[후보 찾기](./screen-change.md#후보-찾기)에서 움직임 근거(스크롤 동작, 트랜지션과 애니메이션, 제스처)로 잡힌 후보는 정지 이미지 대신 수정 전 영상을 녹화한다. 후보에 `"motion": true`를 달고 `pairs`에 [움직임 쌍](./screen-change.md#움직임-쌍)으로 남긴다. 움직임 후보가 없으면 이 절은 건너뛰고 위 정지 이미지 절차만 돈다.
+
+지금 떠 있는 로컬 화면이 곧 수정 전 화면이라 base 워크트리를 띄우지 않는다. 주소를 찾는 순서, 서버가 떠 있는지 보는 법, 찍지 않는 경우(이미 `pairs`가 있거나 후보가 이미 바뀜)는 위 정지 이미지와 같다.
+
+1. **조작 순서 짜기.** 계획의 태스크가 무엇을 바꿀지 보고 그 움직임이 드러나는 조작을 `steps`로 짠다. 단계 종류와 키는 [움직임 쌍](./screen-change.md#움직임-쌍)의 표를 따른다. 사람에게 검토를 받지 않는다. PR 단계는 최종 diff로 조작 순서를 다시 짜서 이 `steps`와 견주므로 이번 수정이 지우거나 이름을 바꿀 선택자는 피하고 고치기 전후 모두 있는 요소를 잡는다.
+2. **기록 먼저.** 녹화 전에 `steps`와 `platform`, `url`, `state`, `viewport`, `theme`, `durationSec`를 `manifest.json`의 움직임 쌍에 써 둔다. 녹화가 실패해도 PR 단계가 같은 조작으로 수정 후를 찍을 수 있게 하려는 것이다.
+3. **녹화와 변환.** 녹화 도구와 단계별 도구 호출, webp 변환 명령, 10MB 확인은 [`pr` 스킬의 움직임 녹화](../pr/SKILL.md#움직임-녹화)를 그대로 따른다. base 워크트리 띄우기만 건너뛰고 지금 주소로 녹화한다. 결과는 `"$shotTmp/<label>-before.webp"`로 저장해 `before`에 넣고 `fallback`은 `null`로 둔다. 아직 수정 후가 없으니 `after`는 비워 둔다.
+
+`check`가 `before-edit`인 기록에 움직임 쌍이 들어간 꼴은 아래와 같다.
+
+```json
+{
+  "check": "before-edit",
+  "baseRef": "<찍을 때의 baseRef>",
+  "headSha": "<찍을 때의 HEAD>",
+  "candidates": [
+    {
+      "file": "src/list/list.css",
+      "evidence": "목록의 scroll-behavior와 맨 위로 버튼 트랜지션을 바꾼다",
+      "screens": ["목록"],
+      "states": ["항목 50개"],
+      "motion": true
+    }
+  ],
+  "pairs": [
+    {
+      "label": "목록-끝-스크롤",
+      "kind": "motion",
+      "platform": "web",
+      "url": "http://localhost:3000/list",
+      "state": "항목 50개",
+      "viewport": "1280x800",
+      "theme": "light",
+      "steps": [
+        { "action": "wait", "ms": 500 },
+        { "action": "scroll", "target": "main", "dy": 2400 },
+        { "action": "wait", "ms": 800 },
+        { "action": "tap", "target": "button[aria-label=\"맨 위로\"]" },
+        { "action": "wait", "ms": 1000 }
+      ],
+      "durationSec": 5,
+      "before": "<절대 경로>/목록-끝-스크롤-before.webp",
+      "fallback": null
+    }
+  ]
+}
+```
+
+녹화가 안 되면 묻지 않고 [대체 규칙](./screen-change.md#대체-규칙)대로 물러난다. `fallback`에 그 표의 이유를 적는다. 그다음 지금 화면에서 움직임 변경이 보이는 순간까지만 `steps`를 돌려 정지 이미지를 찍고 `"$shotTmp/<label>-before.png"`를 `before`에 넣는다. 그 이미지도 못 찍으면 `before`를 비우고 `unverified`에 그 화면과 이유를 적는다. 녹화가 실패해도 실행은 그대로 이어간다.
+
 ## 사람에게 못 물을 때
 
 컨덕터 워커(`GESTALT_CONDUCTOR_WORKER_ID`가 있는 세션)는 사람에게 묻고 기다리지 않는다. 주소를 위 1~3번에서 못 찾았고 `file://`로 떨어뜨릴 수도 없거나, `http` 주소인데 서버가 안 떠 있으면 찍지 않고 넘어간다. 대신 `manifest.json`에 후보와 이유를 남겨 PR 단계에서 알 수 있게 한다. 못 찍은 후보는 PR에서 "확인 필요"로 시작한다. 화면 변화 없음으로 넘기지 않는다.
@@ -108,6 +160,42 @@ mkdir -p "$shotTmp"
 
 찍지 못했다고 실행을 멈추지 않는다. 스크린샷은 PR을 읽기 쉽게 하려는 것이지 작업 완료 조건이 아니다.
 
+수정 전 영상도 똑같다. 워커는 녹화 도구가 없거나 조작이 화면에서 안 먹히거나 변환이 실패해도 묻고 기다리지 않는다. 움직임 쌍의 `fallback`에 이유를 남기고 넘어간다. 주소를 못 찾았거나 서버가 안 떠 있으면 위 정지 이미지와 같이 `skipped`와 `unverified`에 적는다.
+
+```json
+{
+  "check": "before-edit",
+  "candidates": [
+    {
+      "file": "src/list/list.css",
+      "evidence": "목록의 scroll-behavior를 바꾼다",
+      "screens": ["목록"],
+      "motion": true
+    }
+  ],
+  "pairs": [
+    {
+      "label": "목록-끝-스크롤",
+      "kind": "motion",
+      "platform": "web",
+      "url": "http://localhost:3000/list",
+      "state": "항목 50개",
+      "viewport": "1280x800",
+      "theme": "light",
+      "steps": [
+        { "action": "scroll", "target": "main", "dy": 2400 },
+        { "action": "wait", "ms": 800 }
+      ],
+      "durationSec": 5,
+      "before": "<절대 경로>/목록-끝-스크롤-before.png",
+      "fallback": "녹화 도구 없음: chrome-devtools"
+    }
+  ]
+}
+```
+
 ## PR 단계에서 쓰는 법
 
 `pr` 스킬은 1단계에서 `manifest.json`을 먼저 읽고 최종 diff로 [두 번째 확인](./screen-change.md#언제-판정하나)을 한다. 수정 전 이미지가 있으면 그 화면은 다시 묻지 않고 같은 주소, 상태, 뷰포트, 테마로 수정 후 화면만 찍는다. 자세한 건 `pr` 스킬 5.5단계에 있다.
+
+움직임 쌍은 `pr` 스킬이 최종 diff로 짠 조작 순서와 여기 남긴 `steps`를 견준다. 같으면 이 영상을 수정 전으로 쓰고 base 워크트리를 띄우지 않는다. 다르면 이 영상을 버리고 그 화면은 이미지 전후로 대체한다(`사전 영상 불일치`). 견주는 기준과 수정 후 녹화는 [`pr` 스킬 1단계](../pr/SKILL.md#1단계-미니-인터뷰-printent-수집)와 [움직임 녹화](../pr/SKILL.md#움직임-녹화)의 "수정 전 영상 고르기"에 있다.
