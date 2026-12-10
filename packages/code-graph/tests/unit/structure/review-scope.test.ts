@@ -14,6 +14,7 @@ import {
   GRAPH_RENDERER_ID,
   GROUP_EXPAND_LIMIT,
   POLICY_RENDERER_ID,
+  TEXT_DIFF_RENDERER_ID,
   containmentOf,
   defaultRendererId,
   findRenderer,
@@ -472,6 +473,7 @@ describe('추출기에 맞춘 렌더러', () => {
       ['infra-ci/tetragon-policies', POLICY_RENDERER_ID],
       ['infra-ci/github-agentic-workflows', CHIPS_RENDERER_ID],
       ['generic/code-statistics', BARS_RENDERER_ID],
+      ['generic/command-output', TEXT_DIFF_RENDERER_ID],
     ];
     for (const [path, id] of cases) {
       expect(defaultRendererId(projectionFromDocument(fixture(path), 'fx', 'all'))).toBe(id);
@@ -517,5 +519,20 @@ describe('추출기에 맞춘 렌더러', () => {
     const before = changedFrom(after, 'language:TypeScript', { code: 7 });
     const scene = await draw(reviewOf(before, after, 'generic'), BARS_RENDERER_ID);
     expect(texts(scene)).toEqual(expect.arrayContaining(['+4', '합계 변화 +4']));
+  });
+
+  it('텍스트 diff는 바뀐 줄만 지운 줄과 든 줄로 나누고 같은 줄은 접는다', async () => {
+    const after = fixture('generic/command-output');
+    const long = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+    const doc = changedFrom(after, 'command:summary', { output: long.join('\n') });
+    const old = long.map((l, i) => (i === 9 ? 'old row' : l));
+    const before = changedFrom(doc, 'command:summary', { output: old.join('\n') });
+    const scene = await draw(reviewOf(before, doc, 'generic'), TEXT_DIFF_RENDERER_ID);
+    const all = texts(scene);
+    expect(all).toEqual(
+      expect.arrayContaining(['old row', 'line 10', '… 같은 줄 7개', '… 같은 줄 8개']),
+    );
+    expect(all).not.toContain('line 1');
+    expect(all.indexOf('old row')).toBeLessThan(all.indexOf('line 10'));
   });
 });
