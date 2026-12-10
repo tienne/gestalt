@@ -1,0 +1,408 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`색과 간격 고정 > 배경 프리셋, 강조색, 사다리 기준, 상태색, 계열색, 기본 테마는 그대로다 1`] = `
+{
+  "accents": [
+    {
+      "dark": "#B3C8A1",
+      "id": "sage",
+      "light": "#3D5A2D",
+      "name": "세이지",
+    },
+    {
+      "dark": "#9C9DFF",
+      "id": "indigo",
+      "light": "#4941A8",
+      "name": "인디고",
+    },
+    {
+      "dark": "#F1E879",
+      "id": "lemon-yellow",
+      "light": "#655D00",
+      "name": "레몬 옐로",
+    },
+    {
+      "dark": "#FFAD65",
+      "id": "tangerine",
+      "light": "#8A4007",
+      "name": "탠저린",
+    },
+    {
+      "dark": "#FF7882",
+      "id": "signal-red",
+      "light": "#A62738",
+      "name": "시그널 레드",
+    },
+    {
+      "dark": "#E796F2",
+      "id": "orchid",
+      "light": "#83228E",
+      "name": "오키드",
+    },
+    {
+      "dark": "#82A8FF",
+      "id": "cobalt-blue",
+      "light": "#294DA7",
+      "name": "코발트 블루",
+    },
+    {
+      "dark": "#62D3EA",
+      "id": "cyan",
+      "light": "#006479",
+      "name": "시안",
+    },
+    {
+      "dark": "#74D9B2",
+      "id": "mint",
+      "light": "#13684F",
+      "name": "민트",
+    },
+    {
+      "dark": "#F5C25E",
+      "id": "amber",
+      "light": "#805100",
+      "name": "앰버",
+    },
+    {
+      "dark": "#FF957F",
+      "id": "coral",
+      "light": "#A2382B",
+      "name": "코럴",
+    },
+    {
+      "dark": "#F895BB",
+      "id": "rose",
+      "light": "#962759",
+      "name": "로즈",
+    },
+    {
+      "dark": "#BEA5FA",
+      "id": "lilac",
+      "light": "#6036A2",
+      "name": "라일락",
+    },
+    {
+      "dark": "#B9DBFF",
+      "id": "powder-blue",
+      "light": null,
+      "name": "파우더 블루",
+    },
+    {
+      "dark": "#5A8FFF",
+      "id": "royal-blue",
+      "light": null,
+      "name": "로열 블루",
+    },
+    {
+      "dark": "#A1B6CF",
+      "id": "steel-blue",
+      "light": null,
+      "name": "스틸 블루",
+    },
+    {
+      "dark": "#22DDF6",
+      "id": "electric-aqua",
+      "light": null,
+      "name": "일렉트릭 아쿠아",
+    },
+    {
+      "dark": "#37BAAF",
+      "id": "teal",
+      "light": null,
+      "name": "청록",
+    },
+    {
+      "dark": "#CAE0C2",
+      "id": "celadon",
+      "light": null,
+      "name": "셀라돈",
+    },
+    {
+      "dark": "#8ACF75",
+      "id": "leaf-green",
+      "light": null,
+      "name": "리프 그린",
+    },
+    {
+      "dark": "#CBD384",
+      "id": "olive",
+      "light": "#4F6600",
+      "lightFill": "#789600",
+      "name": "올리브",
+    },
+    {
+      "dark": "#C5ADC7",
+      "id": "mauve",
+      "light": null,
+      "name": "모브",
+    },
+    {
+      "dark": "#BA79E9",
+      "id": "iris",
+      "light": null,
+      "name": "아이리스",
+    },
+    {
+      "dark": "#FCE9B2",
+      "id": "buttercream",
+      "light": null,
+      "name": "버터 크림",
+    },
+    {
+      "dark": "#E4B13F",
+      "id": "gold",
+      "light": null,
+      "name": "골드",
+    },
+    {
+      "dark": "#CE986D",
+      "id": "copper",
+      "light": null,
+      "name": "카퍼",
+    },
+    {
+      "dark": "#FFD2BB",
+      "id": "peach",
+      "light": null,
+      "name": "피치",
+    },
+    {
+      "dark": "#DE8B6C",
+      "id": "terracotta",
+      "light": null,
+      "name": "테라코타",
+    },
+    {
+      "dark": "#FA6950",
+      "id": "vermilion",
+      "light": null,
+      "name": "버밀리언",
+    },
+    {
+      "dark": "#EF689C",
+      "id": "cherry",
+      "light": null,
+      "name": "체리",
+    },
+    {
+      "dark": "#C994A5",
+      "id": "dusty-rose",
+      "light": null,
+      "name": "더스티 로즈",
+    },
+    {
+      "dark": "#C4B2A3",
+      "id": "taupe",
+      "light": null,
+      "name": "토프",
+    },
+    {
+      "dark": "#C4C4C4",
+      "id": "silver",
+      "light": null,
+      "name": "실버",
+    },
+    {
+      "dark": "#FF3D00",
+      "id": "orange-red",
+      "light": "#C93303",
+      "name": "오렌지레드",
+    },
+  ],
+  "backgrounds": [
+    {
+      "color": "#101010",
+      "id": "ink",
+      "ink": "#F1F1F1",
+      "light": false,
+      "line": "#373737",
+      "muted": "#ADADAD",
+      "name": "잉크",
+      "panel": "#1B1B1B",
+    },
+    {
+      "color": "#171717",
+      "id": "charcoal",
+      "ink": "#F1F1F1",
+      "light": false,
+      "line": "#404040",
+      "muted": "#ADADAD",
+      "name": "차콜",
+      "panel": "#232323",
+    },
+    {
+      "color": "#303030",
+      "id": "graphite",
+      "ink": "#F3F3F3",
+      "light": false,
+      "line": "#565656",
+      "muted": "#C8C8C8",
+      "name": "그래파이트",
+      "panel": "#3B3B3B",
+    },
+    {
+      "color": "#E6E6E6",
+      "id": "soft-gray",
+      "ink": "#1F1F1F",
+      "light": true,
+      "line": "#B6B6B6",
+      "muted": "#555555",
+      "name": "소프트 그레이",
+      "panel": "#DCDCDC",
+    },
+    {
+      "color": "#F3F3F3",
+      "id": "paper",
+      "ink": "#202020",
+      "light": true,
+      "line": "#C4C4C4",
+      "muted": "#585858",
+      "name": "페이퍼",
+      "panel": "#E9E9E9",
+    },
+    {
+      "color": "#FFFFFF",
+      "id": "white",
+      "ink": "#202020",
+      "light": true,
+      "line": "#D0D0D0",
+      "muted": "#5A5A5A",
+      "name": "화이트",
+      "panel": "#F1F1F1",
+    },
+  ],
+  "defaults": {
+    "accent": "cyan",
+    "background": "charcoal",
+  },
+  "diff": {
+    "added": {
+      "label": "추가",
+      "status": "success",
+      "symbol": "+",
+    },
+    "changed": {
+      "label": "변경",
+      "status": "warning",
+      "symbol": "~",
+    },
+    "removed": {
+      "label": "삭제",
+      "status": "danger",
+      "symbol": "−",
+    },
+  },
+  "ladder": {
+    "floors": {
+      "disabled": 3,
+      "tertiary": 4.5,
+    },
+    "lines": [
+      "#23252A",
+      "#383B3F",
+    ],
+    "surfaces": [
+      "#08090A",
+      "#0F1011",
+      "#161718",
+      "#23252A",
+    ],
+    "text": {
+      "disabled": "#62666D",
+      "primary": "#F7F8F8",
+      "tertiary": "#8A8F98",
+    },
+  },
+  "series": {
+    "dark": [
+      "#8DB6F5",
+      "#79C98F",
+      "#E796F2",
+      "#F1C06B",
+      "#BDBDBD",
+    ],
+    "light": [
+      "#254D96",
+      "#21643A",
+      "#83228E",
+      "#795100",
+      "#5A5A5A",
+    ],
+  },
+  "status": {
+    "danger": {
+      "dark": "#FF8295",
+      "light": "#A52244",
+    },
+    "info": {
+      "dark": "#8DB6F5",
+      "light": "#254D96",
+    },
+    "success": {
+      "dark": "#79C98F",
+      "light": "#21643A",
+    },
+    "warning": {
+      "dark": "#F1C06B",
+      "light": "#795100",
+    },
+  },
+  "version": "0.3.0",
+}
+`;
+
+exports[`색과 간격 고정 > 종이 톤 색은 그대로다 1`] = `
+{
+  "WARM_PAPER_ACCENT": {
+    "dark": "#FF8A5B",
+    "id": "ember",
+    "light": "#BD4218",
+    "lightFill": "#E0552A",
+    "name": "엠버",
+  },
+  "WARM_PAPER_BACKGROUNDS": {
+    "dark": {
+      "color": "#18171B",
+      "id": "dusk",
+      "ink": "#F3EFE9",
+      "light": false,
+      "line": "#3A3740",
+      "muted": "#CFC8BF",
+      "name": "먹",
+      "panel": "#1D1C21",
+    },
+    "light": {
+      "color": "#FBF8F3",
+      "id": "cream",
+      "ink": "#1F1B16",
+      "light": true,
+      "line": "#DDD3C5",
+      "muted": "#4F4841",
+      "name": "크림",
+      "panel": "#FFFDFA",
+    },
+  },
+  "WARM_PAPER_ROLE_COLORS": {
+    "backstage": {
+      "dark": "#A09AA7",
+      "light": "#7A6F63",
+    },
+    "brain": {
+      "dark": "#A58BFF",
+      "light": "#6347E0",
+    },
+    "door": {
+      "dark": "#6AAEFF",
+      "light": "#2362B5",
+    },
+    "memory": {
+      "dark": "#3FD1A3",
+      "light": "#0B7354",
+    },
+    "screen": {
+      "dark": "#FF8A5B",
+      "light": "#BD4218",
+    },
+  },
+}
+`;
