@@ -26,6 +26,7 @@ risks:
   - name: export-removed
     level: high
     extractor: ts-public-api
+    reason: 지운 export를 쓰던 앱이 바로 깨져요
     when: change.type == "removed"
   - name: export-signature-changed
     level: high
@@ -39,8 +40,8 @@ risks:
 forbidden:
   - name: core-stays-low
     extractor: workspace-deps
-    from: "@gestalt/core"
-    to: "@gestalt/engine"
+    from: '@gestalt/core'
+    to: '@gestalt/engine'
     message: core는 engine을 몰라야 한다
 ```
 
@@ -53,12 +54,12 @@ forbidden:
 
 ### `renames`
 
-| 칸 | 필수 | 설명 |
-| --- | :---: | --- |
-| `name` | Y | 규칙 이름 |
-| `extractor` | N | 이 추출기에만 건다 |
-| `kind` | N | 이 종류의 항목에만 건다 |
-| `when` | Y | `before`, `after` 두 항목을 받는 CEL 식 |
+| 칸          | 필수 | 설명                                    |
+| ----------- | :--: | --------------------------------------- |
+| `name`      |  Y   | 규칙 이름                               |
+| `extractor` |  N   | 이 추출기에만 건다                      |
+| `kind`      |  N   | 이 종류의 항목에만 건다                 |
+| `when`      |  Y   | `before`, `after` 두 항목을 받는 CEL 식 |
 
 `before`와 `after`에는 `id`, `kind`, `name`, `path`, `attributes`가 있다. 비교할 때 한쪽에만 있는 항목(삭제와 추가) 중 종류가 같은 쌍에만 식을 돌린다. 규칙 순서대로, 한 규칙 안에서는 ID 순으로 먼저 맞은 짝을 잡고 한 항목은 한 번만 짝짓는다. 결과가 매번 같게 나오도록 순서를 정해 뒀다.
 
@@ -66,28 +67,29 @@ forbidden:
 
 ### `risks`
 
-| 칸 | 필수 | 설명 |
-| --- | :---: | --- |
-| `name` | Y | 규칙 이름. 요약 줄 끝에 `규칙 <이름>`으로 붙는다 |
-| `level` | Y | `high`, `medium`, `low` 중 하나 |
-| `extractor` | N | 이 추출기에만 건다 |
-| `when` | Y | `change` 하나를 받는 CEL 식 |
+| 칸          | 필수 | 설명                                                                         |
+| ----------- | :--: | ---------------------------------------------------------------------------- |
+| `name`      |  Y   | 규칙 이름. 요약 줄 끝에 `규칙 <이름>`으로 붙는다                             |
+| `level`     |  Y   | `high`, `medium`, `low` 중 하나                                              |
+| `reason`    |  N   | 왜 위험한지 한 줄. 구조 그림과 `structure diff` 출력에 규칙 이름 대신 보인다 |
+| `extractor` |  N   | 이 추출기에만 건다                                                           |
+| `when`      |  Y   | `change` 하나를 받는 CEL 식                                                  |
 
 `change`의 칸은 이렇다.
 
-| 칸 | 값 |
-| --- | --- |
-| `type` | `added`, `removed`, `modified`, `renamed` |
-| `target` | `item`, `relation` |
-| `extractor` | 추출기 ID |
-| `family` | 추출기 묶음(`public-api`, `db-schema`, `routes`, `dependency-manifest`, `di-graph` 등). 묶음을 모르는 추출기면 빈 문자열 |
-| `id` | 바뀐 뒤 ID. 삭제면 바뀌기 전 ID |
-| `kind` | 항목이나 관계 종류 |
-| `name` | 항목 이름. 관계면 `from -> to` |
-| `from`, `to` | 관계의 양 끝 ID. 항목이면 빈 문자열 |
-| `before`, `after` | 바뀌기 전과 뒤의 값. 추가면 `before`가, 삭제면 `after`가 빈 맵이다 |
-| `changedFields` | 바뀐 칸. `name`이나 `attributes.<키>` 꼴 |
-| `reversed` | 새로 생긴 관계인데 같은 종류의 반대 방향 관계(`to -> from`)가 이번에 사라졌으면 `true`. 그 밖에는 `false` |
+| 칸                | 값                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `type`            | `added`, `removed`, `modified`, `renamed`                                                                                |
+| `target`          | `item`, `relation`                                                                                                       |
+| `extractor`       | 추출기 ID                                                                                                                |
+| `family`          | 추출기 묶음(`public-api`, `db-schema`, `routes`, `dependency-manifest`, `di-graph` 등). 묶음을 모르는 추출기면 빈 문자열 |
+| `id`              | 바뀐 뒤 ID. 삭제면 바뀌기 전 ID                                                                                          |
+| `kind`            | 항목이나 관계 종류                                                                                                       |
+| `name`            | 항목 이름. 관계면 `from -> to`                                                                                           |
+| `from`, `to`      | 관계의 양 끝 ID. 항목이면 빈 문자열                                                                                      |
+| `before`, `after` | 바뀌기 전과 뒤의 값. 추가면 `before`가, 삭제면 `after`가 빈 맵이다                                                       |
+| `changedFields`   | 바뀐 칸. `name`이나 `attributes.<키>` 꼴                                                                                 |
+| `reversed`        | 새로 생긴 관계인데 같은 종류의 반대 방향 관계(`to -> from`)가 이번에 사라졌으면 `true`. 그 밖에는 `false`                |
 
 한 변경이 여러 규칙에 걸리면 전부 남기고 등급은 가장 높은 것을 쓴다. 요약은 절마다 등급이 높은 변경을 위로 올리고 같은 등급 안에서는 삭제, 이름 바뀜, 수정, 추가 순으로 놓는다. 쓰던 쪽이 깨질 가능성이 높은 순서다.
 
@@ -95,36 +97,40 @@ forbidden:
 
 규칙 파일에 `risks` 절이 없으면 아래 규칙이 걸린다. 규칙 파일이 아예 없어도 걸린다.
 
-| 이름 | 등급 | `when` |
-| --- | --- | --- |
-| `public-api-removed` | `high` | `change.family == "public-api" && change.target == "item" && change.type == "removed"` |
-| `db-column-removed` | `high` | `change.family == "db-schema" && change.type == "removed" && change.kind == "db-column"` |
-| `route-removed` | `high` | `change.family == "routes" && change.type == "removed" && change.kind in ["route", "page", "mount", "forward"]` |
-| `dependency-reversed` | `medium` | `change.family in ["dependency-manifest", "di-graph"] && change.reversed` |
+| 이름                           | 등급     | `when`                                                                                                                                                 | `reason`                                               |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| `public-api-removed`           | `high`   | `change.family == "public-api" && change.target == "item" && change.type == "removed"`                                                                 | 공개 API를 지우면 이걸 쓰던 코드가 바로 깨져요         |
+| `public-api-signature-changed` | `medium` | `change.family == "public-api" && change.target == "item" && change.type in ["modified", "renamed"] && "attributes.signature" in change.changedFields` | 시그니처가 바뀌어 부르는 쪽을 같이 고쳐야 할 수 있어요 |
+| `db-column-removed`            | `high`   | `change.family == "db-schema" && change.type == "removed" && change.kind == "db-column"`                                                               | 컬럼을 지우면 그 컬럼을 읽고 쓰던 쿼리가 실패해요      |
+| `route-removed`                | `high`   | `change.family == "routes" && change.type == "removed" && change.kind in ["route", "page", "mount", "forward"]`                                        | 경로를 지우면 그 주소로 들어오던 링크와 호출이 깨져요  |
+| `dependency-reversed`          | `medium` | `change.family in ["dependency-manifest", "di-graph"] && change.reversed`                                                                              | 의존 방향이 뒤집혀 층이 꼬였을 수 있어요               |
 
 의존 방향 역전은 A가 B에 기대던 관계가 사라지고 B가 A에 기대는 관계가 새로 생긴 경우다. 패키지 의존이나 DI 주입 방향이 뒤집히면 층이 꼬였을 가능성이 높아서 따로 잡는다.
 
-**레포가 `risks` 절을 적으면 기본 규칙은 통째로 빠지고 그 절만 쓴다.** 기본 규칙에 하나를 더하고 싶으면 위 넷을 절에 옮겨 적고 그 아래에 더한다. 기본 규칙과 섞어 쓰면 규칙 파일만 보고는 어떤 규칙이 걸리는지 알 수 없어서 합치지 않는다.
+시그니처 변경은 `signature` 속성이 있는 공개 API 항목(`ts-export`, `ts-field`, `api-symbol`)에만 걸린다. 인자를 하나 더 받는 것처럼 호환되는 변경도 걸리므로 삭제보다 한 등급 낮게 둔다.
+
+**레포가 `risks` 절을 적으면 기본 규칙은 통째로 빠지고 그 절만 쓴다.** 기본 규칙에 하나를 더하고 싶으면 위 다섯을 절에 옮겨 적고 그 아래에 더한다. 기본 규칙과 섞어 쓰면 규칙 파일만 보고는 어떤 규칙이 걸리는지 알 수 없어서 합치지 않는다.
 
 ```yaml
-risks: []   # 위험 규칙을 전부 끈다
+risks: [] # 위험 규칙을 전부 끈다
 ```
 
 - `risks:`만 적고 값을 비우면(`null`) 절이 없는 것으로 보고 기본 규칙이 걸린다. 끄려면 `[]`를 적는다
 - 요약 줄 끝에 `규칙 public-api-removed`처럼 기본 규칙 이름이 붙는다
+- `structure diff`의 위험 줄 끝에는 규칙의 `reason`이 괄호로 붙는다. 구조 그림은 위험 항목에 `위험 높음 · <reason>` 줄을 달고 `reason`이 없으면 규칙 이름을 쓴다
 - `renames`와 `forbidden`에는 기본 규칙이 없다
 
 ### `forbidden`
 
-| 칸 | 필수 | 설명 |
-| --- | :---: | --- |
-| `name` | Y | 규칙 이름 |
-| `from` | Y | 출발 항목에 맞추는 글롭 |
-| `to` | Y | 닿으면 안 되는 항목에 맞추는 글롭 |
-| `extractor` | N | 이 추출기가 낸 관계만 본다 |
-| `relation` | N | 이 종류의 관계만 따라간다. 비우면 모든 관계 |
-| `transitive` | N | `false`면 직접 관계만 본다. 기본 `true` |
-| `message` | N | 위반 줄 끝에 붙는 설명 |
+| 칸           | 필수 | 설명                                        |
+| ------------ | :--: | ------------------------------------------- |
+| `name`       |  Y   | 규칙 이름                                   |
+| `from`       |  Y   | 출발 항목에 맞추는 글롭                     |
+| `to`         |  Y   | 닿으면 안 되는 항목에 맞추는 글롭           |
+| `extractor`  |  N   | 이 추출기가 낸 관계만 본다                  |
+| `relation`   |  N   | 이 종류의 관계만 따라간다. 비우면 모든 관계 |
+| `transitive` |  N   | `false`면 직접 관계만 본다. 기본 `true`     |
+| `message`    |  N   | 위반 줄 끝에 붙는 설명                      |
 
 글롭은 항목 이름과 ID 둘 다에 맞춰 본다. `*`는 `/`까지 포함해 아무 글자나, `?`는 한 글자다. `@gestalt/*`는 `@gestalt/core`와 `@gestalt/code-graph` 둘 다에 맞는다.
 
@@ -163,10 +169,10 @@ has(before.path) && has(after.path) && before.path == after.path
 
 규칙 오류 메시지에는 파일 경로와 규칙 이름이 들어간다. `.gestalt-structure/rules.yaml의 규칙 export-removed: 식이 틀렸습니다: ...` 꼴이다.
 
-| 자리 | 규칙 파일이나 식이 틀렸을 때 |
-| --- | --- |
+| 자리                                                               | 규칙 파일이나 식이 틀렸을 때                                                                                                                             |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 구조 변경 요약(리뷰, 로컬 PR, Evaluate)과 `gestalt structure diff` | 파일 규칙 없이 ID로 비교하고 [기본 위험 규칙](#기본-위험-규칙)만 건 요약을 내고 오류 칸에 `rules` ID로 싣는다. 요약 아래에 `오류 rules: ...` 줄이 붙는다 |
-| `gestalt structure rules` | 오류 줄을 찍고 1로 끝난다 |
+| `gestalt structure rules`                                          | 오류 줄을 찍고 1로 끝난다                                                                                                                                |
 
 요약이 규칙 때문에 통째로 빠지면 리뷰어는 구조가 안 바뀐 건지 규칙이 깨진 건지 모른다. 그래서 규칙만 빼고 비교는 낸다.
 
@@ -182,12 +188,12 @@ gestalt structure rules --ref main            # 커밋이나 브랜치
 gestalt structure rules --base main           # main에 이미 있던 위반은 빼고 새 위반만
 ```
 
-| 옵션 | 설명 |
-| --- | --- |
-| `--ref <ref>` | 검사할 커밋이나 브랜치. 비우면 작업 트리. 규칙 파일도 같은 시점에서 읽는다 |
-| `--base <ref>` | 이 시점에 이미 있던 위반은 뺀다 |
-| `--rules <path>` | 레포 루트 기준 규칙 파일. 기본 `.gestalt-structure/rules.yaml` |
-| `--no-cache` | 커밋 시점 캐시를 안 쓴다 |
+| 옵션             | 설명                                                                       |
+| ---------------- | -------------------------------------------------------------------------- |
+| `--ref <ref>`    | 검사할 커밋이나 브랜치. 비우면 작업 트리. 규칙 파일도 같은 시점에서 읽는다 |
+| `--base <ref>`   | 이 시점에 이미 있던 위반은 뺀다                                            |
+| `--rules <path>` | 레포 루트 기준 규칙 파일. 기본 `.gestalt-structure/rules.yaml`             |
+| `--no-cache`     | 커밋 시점 캐시를 안 쓴다                                                   |
 
 [공통 옵션](./structure.md#공통-옵션)(`--repo-root`, `--extractor`, `--json`)도 받는다.
 
@@ -206,12 +212,12 @@ gestalt structure rules --base main           # main에 이미 있던 위반은 
 
 이 레포의 소스 파일 import 방향은 `eslint-rules/module-boundaries.js`가 막는다([모듈 경계](./module-boundaries.md)). 구조 규칙은 그 일을 다시 하지 않는다.
 
-| | eslint 모듈 경계 | 구조 규칙 `forbidden` |
-| --- | --- | --- |
-| 보는 것 | 소스 파일의 import 문 | 추출기가 낸 관계(패키지 의존, CI 잡 `needs` 등) |
-| 언제 | 파일을 고치는 중, lint | 두 시점을 비교할 때, 리뷰와 PR |
-| 레포 | 이 레포 전용 | 규칙 파일만 두면 어느 레포에서나 |
-| 간접 위반 | 안 본다 | 경로를 따라가서 본다 |
+|           | eslint 모듈 경계       | 구조 규칙 `forbidden`                           |
+| --------- | ---------------------- | ----------------------------------------------- |
+| 보는 것   | 소스 파일의 import 문  | 추출기가 낸 관계(패키지 의존, CI 잡 `needs` 등) |
+| 언제      | 파일을 고치는 중, lint | 두 시점을 비교할 때, 리뷰와 PR                  |
+| 레포      | 이 레포 전용           | 규칙 파일만 두면 어느 레포에서나                |
+| 간접 위반 | 안 본다                | 경로를 따라가서 본다                            |
 
 `package.json`에 의존을 넣기만 하고 아직 import하지 않았으면 eslint는 모르고 구조 규칙은 잡는다. 반대로 파일 하나가 다른 그룹 파일을 import하는 건 eslint만 잡는다.
 
