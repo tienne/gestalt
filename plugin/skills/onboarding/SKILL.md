@@ -95,7 +95,7 @@ outputs:
 
 ## 쓰기 전 점검
 
-`onboarding.json`을 쓰기 전에 두 가지를 본다.
+`onboarding.json`을 쓰기 전에 slug와 심볼릭 링크를 본다.
 
 - **slug.** 직접 받았든 레포 이름으로 지었든 `^[a-z0-9][a-z0-9-]{0,63}$`에 맞아야 한다. 안 맞으면 영문 소문자와 숫자, `-`로 바꾸고 64자로 자른다.
 - **심볼릭 링크.** `<repoRoot>/.gestalt`, `.gestalt/onboarding`, `.gestalt/onboarding/<slug>`, `.gestalt/onboarding/<slug>/onboarding.json` 넷을 `test -L`로 본다. 경로는 [셸에 경로 넣기](#셸에-경로-넣기)대로 감싼다. 하나라도 링크면 쓰지 않고 그 경로를 알린 뒤 멈춘다. 링크를 따라가면 레포 밖 파일을 덮어쓸 수 있다.
