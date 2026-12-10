@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { checkDeterminismAt } from '#code-graph/structure/determinism.js';
 import { diffStructure } from '#code-graph/structure/diff.js';
 import { tsPublicApiExtractor } from '#code-graph/structure/extractors/ts-public-api.js';
 import { extractAt } from '#code-graph/structure/runner.js';
@@ -8,6 +9,7 @@ import {
   expectFixtureMatches,
   extractFixture,
   fixtureDeterminism,
+  fixtureRepo,
 } from '../../../helpers/structure-fixture.js';
 import { cleanupTempRepos, makeTempRepo, writeFiles } from '../../../helpers/structure-repo.js';
 
@@ -185,5 +187,45 @@ describe('ts-public-api의 Nx 라이브러리 진입점', () => {
     expect(exports).toEqual(['@acme/ui#Button', '@acme/ui#fmt', '@acme/util#format', 'data#Row']);
     const fmt = doc.items.find((i) => i.name === '@acme/ui#fmt');
     expect(fmt?.path).toBe('libs/util/src/lib/format.ts');
+  });
+});
+
+describe('ts-public-api의 Nx 워크스페이스 fixture', () => {
+  const NX = 'ts-public-api-nx';
+
+  it('fixture 출력이 기대 JSON과 같다', async () => {
+    await expectFixtureMatches(tsPublicApiExtractor, undefined, NX);
+  });
+
+  it('workspace에 앱 하나만 있어도 paths와 project.json의 라이브러리를 전부 진입점으로 본다', async () => {
+    const doc = parseDocument(await extractFixture(tsPublicApiExtractor, undefined, NX));
+    const entries = doc.items.filter((i) => i.kind === 'ts-entry');
+    expect(entries.map((e) => [e.name, e.attributes['via'], e.attributes['resolved']])).toEqual([
+      ['@acme/api-client', 'tsconfig-paths', true],
+      ['@acme/domain/auth', 'tsconfig-paths', true],
+      ['@acme/domain/auth/mocks', 'tsconfig-paths', true],
+      ['@acme/removed', 'tsconfig-paths', false],
+      ['@acme/socket/definition', 'tsconfig-paths', true],
+      ['@acme/ui', 'tsconfig-paths', true],
+      ['legacy', 'project.json', true],
+      ['socket', 'project.json', true],
+    ]);
+    const exports = doc.items.filter((i) => i.kind === 'ts-export').map((i) => i.name);
+    expect(exports).toContain('@acme/domain/auth#RequestOptions');
+    expect(exports).toContain('@acme/socket/definition#SocketMessage');
+    expect(exports).toContain('@acme/ui#Button');
+    expect(exports.some((n) => n.startsWith('@acme/app'))).toBe(false);
+    expect(
+      doc.items.find((i) => i.name === '@acme/ui#ButtonProps.disabled')?.attributes,
+    ).toMatchObject({
+      optional: true,
+    });
+  });
+
+  it('determinism check를 통과한다', async () => {
+    const report = await checkDeterminismAt(fixtureRepo(NX), {
+      extractors: [tsPublicApiExtractor],
+    });
+    expect(report.ok).toBe(true);
   });
 });

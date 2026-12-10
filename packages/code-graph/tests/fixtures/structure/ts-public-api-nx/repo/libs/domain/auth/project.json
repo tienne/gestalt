@@ -1,0 +1,5 @@
+{
+  "name": "domain-auth",
+  "projectType": "library",
+  "sourceRoot": "libs/domain/auth/src"
+}

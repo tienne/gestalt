@@ -46,14 +46,18 @@ export function updatingFixtures(): boolean {
   return process.env['UPDATE_STRUCTURE_FIXTURES'] === '1';
 }
 
-/** fixture 레포에서 추출기 하나를 돌려 직렬화한 출력을 낸다. 오류가 나면 던진다 */
+/**
+ * fixture 레포에서 추출기 하나를 돌려 직렬화한 출력을 낸다. 오류가 나면 던진다.
+ * fixture를 주면 추출기 ID 자리 말고 그 이름의 fixture를 쓴다. 한 추출기에 레포 꼴이 여럿일 때다
+ */
 export async function extractFixture(
   extractor: Extractor,
   override?: ExtractorOverride,
+  fixture: FixtureTarget = extractor,
 ): Promise<string> {
-  const repo = fixtureRepo(extractor);
+  const repo = fixtureRepo(fixture);
   if (!existsSync(repo)) throw new Error(`fixture 레포가 없습니다: ${repo}`);
-  const effective = override ?? fixtureOverride(extractor);
+  const effective = override ?? fixtureOverride(fixture);
   const { documents, report } = await extractAt(repo, {
     extractors: [extractor],
     overrides: effective ? { [extractor.id]: effective } : undefined,
@@ -69,9 +73,10 @@ export async function extractFixture(
 export async function expectFixtureMatches(
   extractor: Extractor,
   override?: ExtractorOverride,
+  fixture: FixtureTarget = extractor,
 ): Promise<void> {
-  const actual = await extractFixture(extractor, override);
-  const target = fixtureExpectedPath(extractor);
+  const actual = await extractFixture(extractor, override, fixture);
+  const target = fixtureExpectedPath(fixture);
   if (updatingFixtures()) {
     writeFileSync(target, actual);
     return;

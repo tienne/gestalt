@@ -1,0 +1,5 @@
+{
+  "name": "api-client",
+  "projectType": "library",
+  "sourceRoot": "libs/api-client/src"
+}

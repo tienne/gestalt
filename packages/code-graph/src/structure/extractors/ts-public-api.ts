@@ -463,7 +463,9 @@ function packageEntries(ws: TsWorkspace): EntryCandidate[] {
 
 /**
  * package.json이 없는 라이브러리. tsconfig paths의 `*` 없는 별칭을 진입점으로 본다.
- * 별칭이 안 가리키는 project.json 라이브러리는 sourceRoot의 index를 진입점으로 본다
+ * project.json 라이브러리는 sourceRoot의 index를 진입점으로 보는데 별칭이 이미 그 파일을
+ * 가리키면 뺀다. 별칭이 `/mocks`처럼 보조 진입점만 가리키면 index는 따로 남는다.
+ * index가 없으면 예전처럼 별칭이 그 라이브러리 안을 가리키는지로 판단한다
  */
 function workspaceLibraryEntries(
   ws: TsWorkspace,
@@ -472,6 +474,7 @@ function workspaceLibraryEntries(
 ): EntryCandidate[] {
   const out: EntryCandidate[] = [];
   const claimedDirs: string[] = [];
+  const claimedFiles = new Set<string>();
   const configPath = ws.paths.configPath;
   if (configPath) {
     for (const alias of [...ws.paths.aliases.keys()].sort(compareCodeUnits)) {
@@ -479,7 +482,10 @@ function workspaceLibraryEntries(
       const resolved = ws.resolvePathAlias(alias);
       const target = ws.paths.aliases.get(alias)?.[0] ?? '';
       out.push({ name: alias, target, resolved, manifestPath: configPath, via: 'tsconfig-paths' });
-      if (resolved) claimedDirs.push(dirnameOf(resolved));
+      if (resolved) {
+        claimedDirs.push(dirnameOf(resolved));
+        claimedFiles.add(resolved);
+      }
     }
   }
   const projectFiles = ctx.files.filter((f) => f === 'project.json' || f.endsWith('/project.json'));
@@ -489,15 +495,18 @@ function workspaceLibraryEntries(
     const dir = dirnameOf(file);
     const sourceRoot =
       typeof project['sourceRoot'] === 'string' ? project['sourceRoot'] : joinRel(dir, 'src')!;
-    if (claimedDirs.some((d) => d === sourceRoot || d.startsWith(`${sourceRoot}/`) || d === dir))
-      continue;
+    const target = `${sourceRoot}/index.ts`;
+    const resolved = ws.resolveEntryTarget('.', target);
+    const claimed = resolved
+      ? claimedFiles.has(resolved)
+      : claimedDirs.some((d) => d === sourceRoot || d.startsWith(`${sourceRoot}/`) || d === dir);
+    if (claimed) continue;
     const name = typeof project['name'] === 'string' ? project['name'] : dir;
     if (taken.has(name)) continue;
-    const target = `${sourceRoot}/index.ts`;
     out.push({
       name,
       target,
-      resolved: ws.resolveEntryTarget('.', target),
+      resolved,
       manifestPath: file,
       via: 'project.json',
     });
@@ -592,6 +601,6 @@ export const tsPublicApiExtractor: Extractor = {
     '**/project.json',
   ],
   exclude: DEFAULT_EXCLUDE,
-  version: 3,
+  version: 4,
   extract,
 };

@@ -1,0 +1,15 @@
+{
+  // Nx가 만드는 꼴. 주석이 섞여 있다
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@acme/api-client": ["libs/api-client/src/index.ts"],
+      "@acme/domain/auth": ["libs/domain/auth/src/index.ts"],
+      "@acme/domain/auth/mocks": ["libs/domain/auth/src/mocks.ts"],
+      "@acme/removed": ["libs/removed/src/index.ts"],
+      "@acme/socket/definition": ["libs/socket/src/socket.d.ts"],
+      "@acme/ui": ["libs/ui/src/index.ts"],
+      "@acme/*": ["libs/*/src/index.ts"]
+    }
+  }
+}
