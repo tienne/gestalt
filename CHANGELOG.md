@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.185.0] - 2026-12-10
+
+### Added
+
+- **레포 위생 검사 네 개를 gate에 붙였어요(#275).** 기존 위반은 규칙을 끄지 않고 파일별 개수와 이유를 적은 허용 목록에 넣었어요. 목록 숫자는 늘어도 줄어도 실패하고 합계가 origin/main보다 커져도 실패해서 숫자를 올려 통과시킬 수 없어요.
+  - `verify:silent-catch`는 `packages/conductor/src`에서 에러를 아무 처리 없이 넘기는 catch를 세요.
+  - `verify:lint-hygiene`은 중첩 삼항과 이름 없는 큰 숫자, 상태 칸에 문자열을 바로 넣는 대입을 세요. `eslint-disable` 주석은 무시해요.
+  - `verify:changelog`가 `changelog.d/` 조각 형식을 보고 `pnpm changelog:assemble <버전>`이 릴리스 때 조각을 이 파일에 합쳐요. 이번 항목이 처음으로 이 명령으로 합친 거예요.
+  - `pnpm which-generated <경로>`가 생성물의 원본과 다시 뽑는 명령을 알려줘요.
+- **PR 변경을 구조 단위로 비교하는 `gestalt structure`를 더했어요(#276).** 패키지 의존, TS 공개 API, CI 잡, MCP 도구, 플러그인 자산처럼 이름으로 가리킬 수 있는 단위를 뽑아 두 시점을 맞대요. githubnext/projections의 흐름을 code-graph 안에 직접 만들었고 projections CLI는 부르지 않아요.
+  - 결과는 모두 `StructureDocument` 한 형식으로 맞춰요. 항목 ID는 줄 번호 없이 자연 키만 써서 내용만 바뀐 항목이 삭제와 추가로 갈라지지 않아요.
+  - 선언을 다른 파일로 옮기기만 한 건 구조 변경으로 세지 않아요. 릴리스마다 바뀌는 `version` 값도 담지 않아요.
+  - 스냅샷을 커밋해 두면 `structure snapshot check`가 의도하지 않은 구조 변경을 1로 끝내며 알려요. 에이전트는 `ges_code_graph`의 `structure_*` 액션으로 같은 일을 해요.
+- **리뷰 리포트와 로컬 PR 상세 맨 위에 구조 변경 요약을 붙였어요(#277).** 공개 API 깨짐, 의존 방향 변화, 규칙 위반, 나머지 순으로 위험한 것부터 보여줘요.
+  - Evaluate가 계획의 `plannedStructure`와 실제로 만든 구조를 LLM 없이 이름으로 맞춰 봐요. 어긋나면 Short-Circuit해요.
+  - blast-radius와 diff-radius가 이름 바뀐 파일과 옮긴 파일을 짝지어 `renames`에 실어요. 옛 경로를 쓰는 파일도 영향 범위에 들어가요.
+  - 레포마다 다른 이름 바뀜 규칙과 위험 등급, 의존 금지 규칙은 `.gestalt-structure/rules.yaml`에 CEL 식으로 적어요. `structure rules`가 금지 규칙의 직접 위반과 간접 위반 경로를 내요.
+- **내장 구조 추출기를 46종으로 늘리고 레포 전용 추출기를 등록할 수 있게 했어요(#279).** DB 스키마, 화면과 API 라우트, DI 그래프, 인프라와 CI까지 비교해요.
+  - `.gestalt-structure/config.json`으로 sources와 exclude, options를 덮어쓰고 `userExtractors`에 명령을 등록해요.
+  - 외부 명령을 돌리는 추출기는 사람이 믿는다고 답한 뒤에만 돌아요. CI나 에이전트 세션처럼 사람이 없는 자리에서는 `skipped: untrusted`로 건너뛰고 `--trust`를 주면 그 실행만 믿어요.
+- **구조를 그림으로 보고 고르는 Blick 화면을 더했어요(#281).** 사용자가 화면에서 항목을 고르면 에이전트가 `ges_blick current_view`로 그 선택을 읽어요.
+  - `structure render`가 추출기 하나를 PNG로 그려요. 사용자 렌더러는 QuickJS 샌드박스에서만 돌아요.
+  - `ges_architecture candidates`와 `gestalt setup`이 최근 커밋에서 sources가 바뀐 추출기를 그림 후보로 근거 커밋과 함께 추천해요.
+  - `structure sweep`은 커밋 범위에서 구조를 크게 바꾼 커밋을 변경량 순으로 세우고 `structure bookmark`는 비교 지점을 이름으로 저장해요.
+
+### Changed
+
+- **색 이외의 디자인 토큰을 취향 캔버스에서 뽑은 값으로 바꿨어요(#278, #284, #283, #282, #285).** 서체 역할과 굵기, 글자 크기 단계, 모서리, 링과 그림자, 모션이 대상이에요. 색 값과 간격 단계는 그대로예요.
+  - 첫 PR에서 새 토큰을 새 이름으로만 더하고 옛 토큰 대응표와 사용처 목록을 함께 남겼어요. 이후 PR 네 개가 공용 CSS와 ui 조각, 영상 요약과 읽기 렌즈, 리서치, 코드 그래프와 peer, 로컬 PR 웹, 컨덕터, 아키텍처와 문서 사이트를 차례로 옮겼어요.
+  - 강제 색 모드에서 팝오버와 대화상자, blick 패널 테두리가 사라지던 자리를 되살렸어요.
+  - 정사각 견본이나 작은 요소처럼 새 모서리 값을 쓰면 모양이 깨지는 자리는 원래 값으로 두고 이행표에 예외로 적었어요.
+  - 문서 사이트 토큰 페이지에 새 토큰 그룹과 그림자 단계 표가 생겼어요.
+- **디자인 하드코딩이 늘면 build가 실패해요(#278).** `verify:design-hardcode`가 파일별 기준 개수와 origin/main을 비교해요. 쌓은 PR이면 base 브랜치와 비교하고 파일을 옮겨도 개수를 따라가요.
+
+### Removed
+
+- **디자인 시스템의 옛 토큰 이름과 옛 모션 값을 지웠어요(#288).** 모서리, 글자 크기, 굵기, 자간, 그림자, 모션의 옛 이름(`--gestalt-radius-control`, `--gestalt-weight-medium`, `--gestalt-shadow-overlay`, `--gestalt-motion-slow` 등)이 테마 CSS에서 빠졌어요. 사용처는 앞선 PR들에서 새 토큰으로 다 옮겼어요. 그만큼 아키텍처 뷰가 내보내는 웹 페이지 HTML이 1.5KB쯤 가벼워졌어요.
+  - MotionId 일곱 개가 새 모션 단계를 가리켜요. 예를 들어 `motion-data`와 `motion-live`는 800ms에서 `duration-fade-up` 400ms로 짧아졌어요.
+  - `--gestalt-radius-tile`(20px)을 `--gestalt-radius-card`로 이름을 바꿨어요. 옛 card(12px)와 겹쳐서 잠깐 다른 이름을 쓰던 자리예요.
+  - 테마 CSS의 그림자 변수를 따로 붙이던 블록 세 개를 기존 테마 블록에 합쳤어요.
+
+### 검증 범위
+
+- 디자인 토큰 교체는 PR 여섯 개를 머지한 뒤 실행 세션 evaluate에서 0.88점을 받았어요. 수용 조건 하나는 아래 남긴 것에 적었어요.
+- 릴리스 워크트리에서 `pnpm gate`를 돌렸어요. 머신 부하(load 318)로 CLI를 띄우는 contract 테스트 7개가 타임아웃 났고 해당 파일만 다시 돌려 모두 통과했어요. 나머지 검사는 gate 안에서 통과했어요.
+
+### 남긴 것
+
+- 아키텍처 뷰의 하드코딩 값이 아직 남아 있어요. `html-theme.ts` 101곳과 `delta-renderer.ts` 6곳, `treemap-renderer.ts` 2곳이에요. 이행표에 예외로 적어 두었어요.
+- 옛 토큰 이름을 잡는 하드코딩 검사의 정규식에 `radius-card`가 들어 있고 `popover-shadow`가 빠져 있어요. `radius-card`는 이제 새 토큰 이름이라 잘못 걸릴 수 있어요.
+
 ## [0.184.0] - 2026-12-09
 
 ### Changed
