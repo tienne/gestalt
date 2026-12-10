@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ONBOARDING_CLIENT_SCRIPT } from '#viewer/onboarding/client.js';
+import { ONBOARDING_CLIENT_SCRIPT, ONBOARDING_HEAD_SCRIPT } from '#viewer/onboarding/client.js';
 import { renderOnboardingHtml, SCENES } from '#viewer/onboarding/render.js';
 import { onboardingSchema, type OnboardingInput } from '#viewer/onboarding/schema.js';
 import { OnboardingStore } from '#viewer/onboarding/store.js';
@@ -35,6 +35,24 @@ describe('renderOnboardingHtml', () => {
     expect(render((ir) => (ir.reader = 'nontech'))).toContain(
       '<html lang="ko" data-reader="nontech" data-tour-side="nontech">',
     );
+  });
+
+  it('주소의 ?reader=는 그리기 전에 head 스크립트가 반영한다', () => {
+    const html = render();
+    expect(html.indexOf(ONBOARDING_HEAD_SCRIPT)).toBeGreaterThan(-1);
+    expect(html.indexOf(ONBOARDING_HEAD_SCRIPT)).toBeLessThan(html.indexOf('</head>'));
+    const runWith = (search: string) => {
+      const attrs: Record<string, string> = {};
+      const documentElement = { setAttribute: (k: string, v: string) => (attrs[k] = v) };
+      new Function('location', 'document', ONBOARDING_HEAD_SCRIPT)({ search }, { documentElement });
+      return attrs;
+    };
+    expect(runWith('?reader=nontech')).toEqual({
+      'data-tour-side': 'nontech',
+      'data-reader': 'nontech',
+    });
+    expect(runWith('?reader=admin')).toEqual({});
+    expect(runWith('')).toEqual({});
   });
 
   it('두 쪽 말을 다 싣고 반대쪽을 숨기는 CSS를 넣는다', () => {

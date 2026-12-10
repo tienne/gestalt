@@ -1,4 +1,5 @@
 import { TOUR_SECTION_SPY_JS, TOUR_SIDE_PICK_JS } from '../architecture/tour-shell.js';
+import { READERS } from './schema.js';
 import { VISUAL_SCRIPTS } from './visuals.js';
 
 /**
@@ -23,5 +24,26 @@ ${TOUR_SIDE_PICK_JS}  doc.addEventListener('click', function (e) {
 ${TOUR_SECTION_SPY_JS}})();
 `;
 
+/**
+ * head에서 본문을 그리기 전에 `?reader=`를 읽어 숨길 쪽을 정한다. 본문 끝 스크립트에서만 정하면
+ * 다른 쪽 말이 잠깐 보였다가 바뀐다. 단추 상태는 본문 스크립트가 맞춘다
+ */
+export const ONBOARDING_HEAD_SCRIPT = `(function () {
+  var m = /[?&]reader=([a-z]+)/.exec(location.search);
+  if (!m || ${JSON.stringify(READERS)}.indexOf(m[1]) < 0) return;
+  var root = document.documentElement;
+  root.setAttribute('data-tour-side', m[1]);
+  root.setAttribute('data-reader', m[1]);
+})();`;
+
+/** 본문 끝에 싣는 스크립트 */
+export const ONBOARDING_BODY_SCRIPTS: readonly string[] = [
+  ...VISUAL_SCRIPTS,
+  ONBOARDING_CLIENT_SCRIPT,
+];
+
 /** 페이지에 싣는 스크립트 전부. CSP 해시를 이 목록으로 만든다 */
-export const ONBOARDING_SCRIPTS: readonly string[] = [...VISUAL_SCRIPTS, ONBOARDING_CLIENT_SCRIPT];
+export const ONBOARDING_SCRIPTS: readonly string[] = [
+  ONBOARDING_HEAD_SCRIPT,
+  ...ONBOARDING_BODY_SCRIPTS,
+];

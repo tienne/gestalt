@@ -14,7 +14,7 @@ import {
   sideToggle,
   type ShellSection,
 } from '../architecture/tour-shell.js';
-import { ONBOARDING_SCRIPTS } from './client.js';
+import { ONBOARDING_BODY_SCRIPTS, ONBOARDING_HEAD_SCRIPT, ONBOARDING_SCRIPTS } from './client.js';
 import { parseVisual } from './lint.js';
 import {
   READERS,
@@ -74,11 +74,11 @@ export const SCENES: readonly ShellSection[] = [
 
 const ONBOARDING_CSS = `.ob-copy { margin: 0; overflow-wrap: anywhere; }
 .ob-hero-traits { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; }
-.ob-chip { display: inline-block; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--gestalt-radius-pill); font-size: var(--gestalt-type-caption-size); line-height: 20px; color: var(--text-2); }
+.ob-chip { display: inline-block; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--gestalt-radius-pill); font-size: var(--gestalt-type-caption-size); line-height: 1.6; color: var(--text-2); }
 .ob-chip code, .ob-place, .ob-cmd { font-family: var(--mono); }
 .ob-body { max-width: 680px; margin: 10px 0 0; color: var(--text-2); }
 .ob-figure { min-width: 0; margin: 20px 0 0; overflow-x: auto; }
-.ob-unverified { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--gestalt-radius-pill); background: var(--gestalt-color-warning-subtle); color: var(--gestalt-color-warning-text); font-size: var(--gestalt-type-caption-size); font-weight: var(--gestalt-weight-semibold); line-height: 20px; vertical-align: middle; }
+.ob-unverified { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--gestalt-radius-pill); background: var(--gestalt-color-warning-subtle); color: var(--gestalt-color-warning-text); font-size: var(--gestalt-type-caption-size); font-weight: var(--gestalt-weight-semibold); line-height: 1.6; vertical-align: middle; }
 .ob-evidence { margin-top: 12px; }
 .ob-evidence a { color: var(--text-2); overflow-wrap: anywhere; }
 .ob-feature { padding: 24px 0 8px; }
@@ -87,7 +87,6 @@ const ONBOARDING_CSS = `.ob-copy { margin: 0; overflow-wrap: anywhere; }
 .ob-feature-cmds { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
 .ob-stages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 16px 0 0; padding: 0; list-style: none; counter-reset: ob-stage; }
 .ob-stage { min-width: 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); background: var(--sheet); }
-.ob-stage-label { margin: 0; color: var(--mark); font-size: var(--gestalt-type-eyebrow-size); font-weight: var(--gestalt-weight-semibold); letter-spacing: 0.08em; }
 .ob-stage-head { margin: 4px 0 0; font-size: var(--gestalt-type-title-size); font-weight: var(--gestalt-weight-semibold); color: var(--text); }
 .ob-table-wrap { margin-top: 16px; overflow-x: auto; }
 .ob-table { width: 100%; border-collapse: collapse; font-size: var(--gestalt-type-body-size); }
@@ -111,16 +110,15 @@ const unverifiedMark = (x: Explanation): string =>
   x.verified ? '' : '<span class="ob-unverified">확인 안 됨</span>';
 
 function evidenceFold(ids: readonly string[], byId: Map<string, Evidence>): string {
-  if (ids.length === 0) return '';
-  const items = ids
-    .map((id) => byId.get(id))
-    .filter((e): e is Evidence => e !== undefined)
+  const found = ids.map((id) => byId.get(id)).filter((e): e is Evidence => e !== undefined);
+  if (found.length === 0) return '';
+  const items = found
     .map(
       (e) =>
         `<li><a href="#ev-${esc(e.id)}"><span class="ob-ev-kind">${EVIDENCE_KIND_NAMES[e.kind]}</span><code>${esc(e.location)}</code></a></li>`,
     )
     .join('');
-  return `<details class="hs-raw ob-evidence"><summary>근거 ${ids.length}개 보기</summary><ul class="hs-sentences">${items}</ul></details>`;
+  return `<details class="hs-raw ob-evidence"><summary>근거 ${found.length}개 보기</summary><ul class="hs-sentences">${items}</ul></details>`;
 }
 
 interface DrawContext {
@@ -129,18 +127,24 @@ interface DrawContext {
   next: () => string;
 }
 
-function figureHtml(x: Explanation, ctx: DrawContext): string {
+/** 가로로 넘치면 스크롤하는 자리. 키보드로도 스크롤하게 초점을 받고 화면 낭독기가 자리 이름을 읽는다 */
+const scrollRegion = (label: string): string =>
+  ` tabindex="0" role="region" aria-label="${esc(label)}"`;
+
+function figureHtml(x: Explanation, ctx: DrawContext, label: string): string {
   if (!x.visual) return '';
   const v = parseVisual(x.visual);
   // lint를 통과한 IR만 오므로 여기서 null이면 렌더러보다 lint가 먼저 고쳐야 한다
   if (!v) throw new Error(`그림 데이터를 읽지 못했다: ${x.visual.catalogId}`);
-  return `<div class="ob-figure" data-catalog="${esc(v.catalogId)}">${drawVisual(v, ctx.next())}</div>`;
+  return `<div class="ob-figure" data-catalog="${esc(v.catalogId)}"${scrollRegion(label)}>${drawVisual(v, ctx.next())}</div>`;
 }
 
 function questionScene(
   key: Exclude<QuestionKey, 'start'>,
   x: Explanation,
   ctx: DrawContext,
+  /** 제목 아래 붙일 조각. 첫 장면에 레포 성격 칩을 단다 */
+  headExtra = '',
 ): string {
   const head =
     key === 'what'
@@ -148,9 +152,9 @@ function questionScene(
       : `<h2 class="headline">${copyHtml(x.head, 'span', 'ob-copy')}${unverifiedMark(x)}</h2>`;
   return (
     `<section id="${key}" class="tour-section" data-section data-scene="${key}">` +
-    `<header class="sec-head"><p class="eyebrow">${esc(QUESTION_TITLES[key])}</p>${head}</header>` +
+    `<header class="sec-head"><p class="eyebrow">${esc(QUESTION_TITLES[key])}</p>${head}${headExtra}</header>` +
     copyHtml(x.body, 'p', key === 'what' ? 'lede' : 'ob-body') +
-    figureHtml(x, ctx) +
+    figureHtml(x, ctx, `${QUESTION_TITLES[key]} 그림`) +
     evidenceFold(x.evidence, ctx.byId) +
     '</section>'
   );
@@ -170,10 +174,10 @@ function featureHtml(f: Feature, ctx: DrawContext, plainOf: Map<string, string>)
   const stages = f.stages
     .map(
       (s) =>
-        `<li class="ob-stage" data-stage="${s.kind}"><p class="ob-stage-label">${esc(STAGE_TITLES[s.kind])}</p>` +
+        `<li class="ob-stage" data-stage="${s.kind}"><p class="eyebrow">${esc(STAGE_TITLES[s.kind])}</p>` +
         `<h4 class="ob-stage-head">${copyHtml(s.head, 'span', 'ob-copy')}${unverifiedMark(s)}</h4>` +
         copyHtml(s.body, 'p', 'ob-body') +
-        figureHtml(s, ctx) +
+        figureHtml(s, ctx, `${f.name} ${STAGE_TITLES[s.kind]} 그림`) +
         evidenceFold(s.evidence, ctx.byId) +
         '</li>',
     )
@@ -202,8 +206,8 @@ function startScene(ir: Onboarding, ctx: DrawContext): string {
     `<header class="sec-head"><p class="eyebrow">${esc(QUESTION_TITLES.start)}</p>` +
     `<h2 class="headline">${copyHtml(x.head, 'span', 'ob-copy')}${unverifiedMark(x)}</h2></header>` +
     copyHtml(x.body, 'p', 'ob-body') +
-    figureHtml(x, ctx) +
-    `<div class="ob-table-wrap"><table class="ob-table" data-start-table><thead><tr><th scope="col">하고 싶은 일</th><th scope="col">볼 자리</th><th scope="col">명령</th><th scope="col">근거</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+    figureHtml(x, ctx, `${QUESTION_TITLES.start} 그림`) +
+    `<div class="ob-table-wrap"${scrollRegion('시작할 자리 표')}><table class="ob-table" data-start-table><thead><tr><th scope="col">하고 싶은 일</th><th scope="col">볼 자리</th><th scope="col">명령</th><th scope="col">근거</th></tr></thead><tbody>${rows}</tbody></table></div>` +
     evidenceFold(x.evidence, ctx.byId) +
     '</section>'
   );
@@ -221,7 +225,7 @@ function commandsScene(ir: Onboarding): string {
     '<section id="commands" class="tour-section" data-section data-scene="commands">' +
     '<header class="sec-head"><p class="eyebrow">명령</p><h2 class="headline">이 레포에서 쓰는 명령</h2></header>' +
     (ir.commands.length
-      ? `<div class="ob-table-wrap"><table class="ob-table" data-commands><thead><tr><th scope="col">명령</th><th scope="col">쉽게 말하면</th><th scope="col"><span data-side-only="developer">덧붙임</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      ? `<div class="ob-table-wrap"${scrollRegion('명령 표')}><table class="ob-table" data-commands><thead><tr><th scope="col">명령</th><th scope="col">쉽게 말하면</th><th scope="col"><span data-side-only="developer">덧붙임</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
       : '<p class="ob-body">따로 적은 명령이 없다.</p>') +
     '</section>'
   );
@@ -270,10 +274,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
   const traits = `<ul class="ob-hero-traits" aria-label="레포 성격">${ir.repo.traits
     .map((t) => `<li class="ob-chip">${esc(t)}</li>`)
     .join('')}</ul>`;
-  const what = questionScene('what', ir.questions.what, ctx).replace(
-    '</header>',
-    `${traits}</header>`,
-  );
+  const what = questionScene('what', ir.questions.what, ctx, traits);
   const sections = [
     what,
     questionScene('principle', ir.questions.principle, ctx),
@@ -306,13 +307,14 @@ export function renderOnboardingHtml(ir: Onboarding): string {
   });
 
   const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
-  const scripts = ONBOARDING_SCRIPTS;
+
   return [
     '<!doctype html>',
     `<html lang="ko" data-reader="${side}" data-tour-side="${side}">`,
     '<head>',
     '<meta charset="utf-8">',
-    cspMeta('shared', { scripts, styles: [styleBody] }),
+    cspMeta('shared', { scripts: ONBOARDING_SCRIPTS, styles: [styleBody] }),
+    `<script>${ONBOARDING_HEAD_SCRIPT}</script>`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${esc(ir.repo.name)} 온보딩</title>`,
     `<style>${styleBody}</style>`,
@@ -322,7 +324,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     sidebar,
     `<div class="tour-main">${shellTabs(SCENES)}<main>${sections}</main></div>`,
     '</div>',
-    ...scripts.map((s) => `<script>${s}</script>`),
+    ...ONBOARDING_BODY_SCRIPTS.map((s) => `<script>${s}</script>`),
     '</body>',
     '</html>',
     '',
