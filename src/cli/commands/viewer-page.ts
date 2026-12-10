@@ -113,7 +113,7 @@ function csp(scripts: readonly string[], live: boolean): string {
 // 주문 화면 CSS를 뒤에 둬서 body 글꼴은 주문 화면 것이 된다. 세션 탭은 원래 글꼴로 되돌린다
 const PAGE_CSS =
   `${digestThemeCss()}${BLICK_APP_CSS}${BROWSE_APP_CSS}` +
-  '[data-tab-root="s"]{font-family:var(--gestalt-font-sans);font-size:var(--gestalt-text-body);line-height:1.5}' +
+  '[data-tab-root="s"]{font-family:var(--gestalt-font-sans);font-size:var(--gestalt-type-body-size);line-height:var(--gestalt-type-body-line)}' +
   TABS_CSS;
 
 /** 두 탭 페이지. 서버 화면과 파일이 같은 꼴이고 해시 하나로 탭과 상세를 고른다 */
