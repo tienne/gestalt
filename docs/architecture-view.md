@@ -521,7 +521,7 @@ id에는 클라우드 계정 ID(12자리 숫자)와 CDN 배포 ID, 저장소의 
 - `tool-card.ts`의 도구 카드는 세 칸 문구를 카탈로그 항목에서 그대로 가져온다.
 - viewer는 매니페스트나 소스를 직접 읽지 않는다. 신호를 모아 넘기는 건 apps 층의 몫이다.
 
-## 온보딩 투어
+## 코드 투어
 
 `ges_architecture`의 `tour` 액션은 새로 온 개발자가 읽을 파일 7~10개를 골라 HTML 한 장에 담는다. 세션은 IR을 쓰지 않는다. 고르기와 판정은 코드 그래프가 하고 세션은 설명만 붙인다. 서버는 LLM을 부르지 않는다. 스킬 쪽 순서는 `plugin/skills/architecture/references/tour.md`에 있다.
 
