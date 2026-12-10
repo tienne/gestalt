@@ -49,18 +49,27 @@ interface LoadedRules {
   errors: ExtractorError[];
 }
 
+/** 규칙 파일이 없거나 risks 절이 없으면 내장 기본 위험 규칙이 붙는다 */
 function loadRules(repoRoot: string, opts: SummarizeStructureOptions): LoadedRules {
+  const families = familiesOf(opts.extractors);
   try {
     const file = loadRulesFile(
       openRepoSource(repoRoot, opts.head),
       opts.rulesPath ?? DEFAULT_RULES_PATH,
     );
-    if (!file) return { forbidden: [], errors: [] };
-    return { comparison: compileComparisonRules(file), forbidden: file.forbidden, errors: [] };
+    return {
+      comparison: compileComparisonRules(file, families),
+      forbidden: file?.forbidden ?? [],
+      errors: [],
+    };
   } catch (e) {
     if (!(e instanceof StructureRuleError)) throw e;
-    // 규칙 파일이 깨져도 구조 비교는 낸다. 규칙 없이 ID로만 비교하고 오류를 요약에 싣는다
-    return { forbidden: [], errors: [{ id: RULES_ERROR_ID, message: e.message }] };
+    // 규칙 파일이 깨져도 구조 비교는 낸다. 파일 규칙 없이 기본 위험 규칙만 걸고 오류를 요약에 싣는다
+    return {
+      comparison: compileComparisonRules(undefined, families),
+      forbidden: [],
+      errors: [{ id: RULES_ERROR_ID, message: e.message }],
+    };
   }
 }
 

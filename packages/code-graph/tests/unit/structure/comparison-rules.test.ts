@@ -190,6 +190,114 @@ risks:
   });
 });
 
+describe('내장 기본 위험 규칙', () => {
+  const item = (kind: string, ...keys: string[]): StructureItem => ({
+    id: stableId(kind, ...keys),
+    kind,
+    name: keys.join('.'),
+    attributes: {},
+  });
+  const edge = (kind: string, from: StructureItem, to: StructureItem): StructureRelation => ({
+    id: relationId(kind, from.id, to.id),
+    kind,
+    from: from.id,
+    to: to.id,
+    attributes: {},
+  });
+  const of = (extractor: string, raw: Partial<ExtractedStructure>) =>
+    normalizeDocument(extractor, { items: raw.items ?? [], relations: raw.relations ?? [] });
+  const FAMILIES = {
+    'ts-public-api': 'public-api',
+    'prisma-schema': 'db-schema',
+    'rails-routes': 'routes',
+    'workspace-deps': 'dependency-manifest',
+  };
+  const defaults = compileComparisonRules(undefined, FAMILIES);
+
+  it('파일이 없으면 공개 API 삭제, DB 칸 삭제, 라우트 삭제, 의존 방향 역전을 잡는다', () => {
+    const api = diffStructure(
+      of('ts-public-api', { items: [exp('lib', 'gone', 'x'), exp('lib', 'keep', 'x')] }),
+      of('ts-public-api', { items: [exp('lib', 'keep', 'y'), exp('lib', 'fresh', 'z')] }),
+      defaults,
+    );
+    expect(api.risks.map((r) => `${r.level} ${r.rule} ${r.id}`)).toEqual([
+      'high public-api-removed ts-export:lib#gone',
+    ]);
+
+    const users = item('db-table', 'users');
+    const email = item('db-column', 'users', 'email');
+    const db = diffStructure(
+      of('prisma-schema', { items: [users, email] }),
+      of('prisma-schema', { items: [users] }),
+      defaults,
+    );
+    expect(db.risks.map((r) => r.rule)).toEqual(['db-column-removed']);
+
+    const route = item('route', 'GET /users');
+    const unresolved = item('unresolved', 'config/routes.rb');
+    const routes = diffStructure(
+      of('rails-routes', { items: [route, unresolved] }),
+      of('rails-routes', {}),
+      defaults,
+    );
+    expect(routes.risks.map((r) => `${r.rule} ${r.id}`)).toEqual([`route-removed ${route.id}`]);
+
+    const core = item('package', 'core');
+    const app = item('package', 'app');
+    const deps = diffStructure(
+      of('workspace-deps', { items: [core, app], relations: [edge('depends-on', app, core)] }),
+      of('workspace-deps', { items: [core, app], relations: [edge('depends-on', core, app)] }),
+      defaults,
+    );
+    expect(deps.riskLevel).toBe('medium');
+    expect(deps.risks.map((r) => `${r.rule} ${r.type} ${r.target}`)).toEqual([
+      'dependency-reversed added relation',
+    ]);
+  });
+
+  it('묶음을 모르는 추출기에는 걸리지 않는다', () => {
+    const diff = diffStructure(
+      of('ts-public-api', { items: [exp('lib', 'gone', 'x')] }),
+      of('ts-public-api', {}),
+      compileComparisonRules(undefined),
+    );
+    expect(diff.risks).toEqual([]);
+  });
+
+  it('risks 절이 없는 규칙 파일은 기본 규칙을 그대로 쓴다', () => {
+    const compiled = compileComparisonRules(
+      parseRulesFile(RENAME_SAME_SIGNATURE, 'rules.yaml'),
+      FAMILIES,
+    );
+    expect(compiled.risks.map((r) => r.name)).toEqual([
+      'public-api-removed',
+      'db-column-removed',
+      'route-removed',
+      'dependency-reversed',
+    ]);
+  });
+
+  it('risks 절이 있으면 기본 규칙을 통째로 바꾸고 빈 목록이면 위험 규칙이 없다', () => {
+    const own = compileComparisonRules(
+      parseRulesFile(
+        'risks:\n  - name: mine\n    level: low\n    when: change.type == "added"\n',
+        'rules.yaml',
+      ),
+      FAMILIES,
+    );
+    expect(own.risks.map((r) => r.name)).toEqual(['mine']);
+    const removed = diffStructure(
+      of('ts-public-api', { items: [exp('lib', 'gone', 'x')] }),
+      of('ts-public-api', {}),
+      own,
+    );
+    expect(removed.risks).toEqual([]);
+
+    const off = compileComparisonRules(parseRulesFile('risks: []\n', 'rules.yaml'), FAMILIES);
+    expect(off.risks).toEqual([]);
+  });
+});
+
 describe('규칙 오류', () => {
   function errorOf(fn: () => unknown): StructureRuleError {
     try {
@@ -276,6 +384,12 @@ risks:
 
   it('빈 파일은 규칙 없음이다', () => {
     const file: StructureRulesFile = parseRulesFile('', 'rules.yaml');
-    expect(file).toEqual({ source: 'rules.yaml', renames: [], risks: [], forbidden: [] });
+    expect(file).toEqual({
+      source: 'rules.yaml',
+      renames: [],
+      risks: [],
+      risksDeclared: false,
+      forbidden: [],
+    });
   });
 });
