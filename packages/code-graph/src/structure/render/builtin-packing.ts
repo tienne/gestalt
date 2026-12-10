@@ -3,7 +3,8 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
 /**
  * 원 채우기. 디렉토리와 파일처럼 부모가 있는 항목을 원 안에 원으로 담는다. GitHub Next Projections의 레포 지도처럼 파일 크기를 원 넓이로 쓴다.
  * - 부모는 item.parent다. 잎 원의 넓이는 lines, 없으면 size에 비례한다
- * - 형제 원은 큰 것부터 놓는다. 이미 놓은 두 원에 함께 닿는 자리 중 안 겹치고 가운데에 가장 가까운 곳을 고른다
+ * - 형제 원은 큰 것부터 놓는다. d3 packSiblings처럼 바깥 사슬의 두 원에 함께 닿는 자리에 놓고 겹침도 사슬 원하고만 본다
+ * - 형제가 80개를 넘으면 하위 트리 크기로 먼저 잘라 나머지를 '외 N개' 원 하나로 합친다. 노드가 3,000개를 넘으면 가장 작은 잎부터 합친다
  * - 오른쪽에 바뀐 항목 목록을 둔다
  */
 export const STRUCTURE_PACKING_CODE =
@@ -11,11 +12,9 @@ export const STRUCTURE_PACKING_CODE =
   String.raw`
 function render(input) {
   var t = input.theme;
-  var PAD = 24, D = 840, W = 1220, LIST_X = PAD + D + 28, LIST_W = W - PAD - LIST_X, KIDS = 80, GAP = 1.5, ROW = 30;
+  var PAD = 24, D = 840, W = 1220, LIST_X = PAD + D + 28, LIST_W = W - PAD - LIST_X, KIDS = 80, MAX_NODES = 3000, GAP = 1.5, ROW = 30;
   var byId = {};
   input.items.forEach(function (item) { byId[item.id] = item; });
-  function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
-  function num(v) { return typeof v === 'number' && isFinite(v) ? v : undefined; }
   function sizeOf(item, which) {
     var keys = ['lines', 'size'];
     for (var i = 0; i < keys.length; i++) {
@@ -26,65 +25,134 @@ function render(input) {
     return undefined;
   }
 
-  // 부모가 그림에 없으면 맨 위에 둔다
-  var root = { id: '', kids: [] }, node = {};
-  input.items.forEach(function (it) { node[it.id] = { id: it.id, item: it, kids: [] }; });
+  var notes = [];
+  // 부모가 그림에 없으면 맨 위에 둔다. 부모를 따라 올라가다 자기로 돌아오면 root에서 안 닿아 빠지므로 맨 위에 둔다
+  var root = { id: '', kids: [] }, node = {}, all = [], looped = 0;
+  input.items.forEach(function (it) { node[it.id] = { id: it.id, item: it, kids: [] }; all.push(node[it.id]); });
+  function cyclic(id) {
+    var seen = {}, cur = byId[id] && byId[id].parent;
+    while (cur && node[cur] && !seen[cur]) {
+      if (cur === id) return true;
+      seen[cur] = true;
+      cur = byId[cur].parent;
+    }
+    return false;
+  }
   input.items.forEach(function (it) {
-    var p = it.parent && node[it.parent] ? node[it.parent] : root;
+    var loop = !!(it.parent && node[it.parent]) && cyclic(it.id);
+    if (loop) looped++;
+    var p = it.parent && node[it.parent] && !loop ? node[it.parent] : root;
+    node[it.id].up = p;
     p.kids.push(node[it.id]);
   });
+  if (looped > 0) notes.push('부모가 서로 이어진 항목 ' + looped + '개는 맨 위에 두었어요');
 
-  function pack(circles) {
-    var placed = [];
-    function fits(x, y, r) {
-      for (var k = 0; k < placed.length; k++) {
-        var q = placed[k], dx = x - q.x, dy = y - q.y, m = r + q.r + GAP;
-        if (dx * dx + dy * dy < m * m - 1e-6) return false;
-      }
-      return true;
+  function leafSize(n) {
+    if (n.area !== undefined) return Math.max(1, n.area);
+    var it = n.item, v = it ? sizeOf(it, it.change === 'removed' ? 'before' : 'after') : undefined;
+    return Math.max(1, v || 1);
+  }
+  // 하위 트리의 잎 크기 합. 배치 전에 형제를 자르는 기준이다
+  function weight(n) {
+    if (n.w === undefined) n.w = n.kids.length ? n.kids.reduce(function (s, c) { return s + weight(c); }, 0) : leafSize(n);
+    return n.w;
+  }
+
+  // 노드가 너무 많으면 배치 전에 가장 작은 잎부터 부모별로 하나로 합친다
+  if (all.length > MAX_NODES) {
+    var leaves = all.filter(function (n) { return n.kids.length === 0; });
+    leaves.sort(function (a, b) { return leafSize(a) - leafSize(b) || cmp(a.id, b.id); });
+    var cut = {}, touched = {}, ups = [], merged = 0;
+    for (var li = 0; li < leaves.length && all.length - merged + ups.length > MAX_NODES; li++) {
+      var lf = leaves[li], key = '#' + lf.up.id;
+      cut[lf.id] = true; merged++;
+      if (!touched[key]) { touched[key] = { n: 0, area: 0 }; ups.push(lf.up); }
+      touched[key].n++; touched[key].area += leafSize(lf);
     }
-    circles.forEach(function (c, n) {
-      if (n === 0) { c.x = 0; c.y = 0; placed.push(c); return; }
-      if (n === 1) { c.x = placed[0].r + c.r + GAP; c.y = 0; placed.push(c); return; }
-      var best = null, bd = Infinity;
-      for (var i = 0; i < placed.length; i++) {
-        for (var j = i + 1; j < placed.length; j++) {
-          var a = placed[i], b = placed[j];
-          var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy);
-          var ra = a.r + c.r + GAP, rb = b.r + c.r + GAP;
-          if (d === 0 || d > ra + rb || d < Math.abs(ra - rb)) continue;
-          var l = (ra * ra - rb * rb + d * d) / (2 * d), h = Math.sqrt(Math.max(0, ra * ra - l * l));
-          var mx = a.x + (dx * l) / d, my = a.y + (dy * l) / d;
-          for (var s = -1; s <= 1; s += 2) {
-            var x = mx - (s * h * dy) / d, y = my + (s * h * dx) / d, dist = x * x + y * y;
-            if (dist < bd && fits(x, y, c.r)) { bd = dist; best = { x: x, y: y }; }
-          }
-        }
-      }
-      if (!best) {
-        var far = 0;
-        placed.forEach(function (q) { far = Math.max(far, Math.sqrt(q.x * q.x + q.y * q.y) + q.r); });
-        best = { x: far + c.r + GAP, y: 0 };
-      }
-      c.x = best.x; c.y = best.y;
-      placed.push(c);
+    ups.forEach(function (p) {
+      var tc = touched['#' + p.id];
+      p.kids = p.kids.filter(function (k) { return !cut[k.id]; });
+      p.kids.push({ id: p.id + '#small', rest: tc.n, kids: [], area: tc.area });
     });
+    if (merged > 0) notes.push('항목이 많아 작은 항목 ' + merged + '개를 묶어 그렸어요');
+  }
+
+  // d3 packSiblings처럼 바깥 사슬(front chain)에 있는 원만 후보와 겹침 검사에 쓴다. GAP은 반지름에 반씩 얹어 둔다
+  function place(b, a, c) {
+    var dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, x, y, a2, b2;
+    if (d2) {
+      a2 = a.r + c.r; a2 *= a2;
+      b2 = b.r + c.r; b2 *= b2;
+      if (a2 > b2) {
+        x = (d2 + b2 - a2) / (2 * d2);
+        y = Math.sqrt(Math.max(0, b2 / d2 - x * x));
+        c.x = b.x - x * dx - y * dy;
+        c.y = b.y - x * dy + y * dx;
+      } else {
+        x = (d2 + a2 - b2) / (2 * d2);
+        y = Math.sqrt(Math.max(0, a2 / d2 - x * x));
+        c.x = a.x + x * dx - y * dy;
+        c.y = a.y + x * dy + y * dx;
+      }
+    } else { c.x = a.x + c.r; c.y = a.y; }
+  }
+  function intersects(a, b) {
+    var dr = a.r + b.r - 1e-6, dx = b.x - a.x, dy = b.y - a.y;
+    return dr > 0 && dr * dr > dx * dx + dy * dy;
+  }
+  function score(nd) {
+    var a = nd.c, b = nd.next.c, ab = a.r + b.r, dx = (a.x * b.r + b.x * a.r) / ab, dy = (a.y * b.r + b.y * a.r) / ab;
+    return dx * dx + dy * dy;
+  }
+  function pack(circles) {
+    var n = circles.length;
+    circles.forEach(function (c) { c.r += GAP / 2; });
+    if (n > 0) { circles[0].x = 0; circles[0].y = 0; }
+    if (n > 1) { circles[0].x = -circles[1].r; circles[1].x = circles[0].r; circles[1].y = 0; }
+    if (n > 2) {
+      place(circles[1], circles[0], circles[2]);
+      var a = { c: circles[0] }, b = { c: circles[1] }, c = { c: circles[2] };
+      a.next = c.prev = b; b.next = a.prev = c; c.next = b.prev = a;
+      pack: for (var i = 3; i < n; i++) {
+        place(a.c, b.c, circles[i]);
+        c = { c: circles[i] };
+        var j = b.next, k = a.prev, sj = b.c.r, sk = a.c.r;
+        do {
+          if (sj <= sk) {
+            if (intersects(j.c, c.c)) { b = j; a.next = b; b.prev = a; i--; continue pack; }
+            sj += j.c.r; j = j.next;
+          } else {
+            if (intersects(k.c, c.c)) { a = k; a.next = b; b.prev = a; i--; continue pack; }
+            sk += k.c.r; k = k.prev;
+          }
+        } while (j !== k.next);
+        c.prev = a; c.next = b; a.next = b.prev = b = c;
+        var aa = score(a);
+        while ((c = c.next) !== b) {
+          var ca = score(c);
+          if (ca < aa) { a = c; aa = ca; }
+        }
+        b = a.next;
+      }
+    }
+    circles.forEach(function (c) { c.r -= GAP / 2; });
   }
   // 자식 원을 놓고 감싸는 원을 구한다. 자식 좌표는 부모 가운데 기준이다
+  // 형제가 KIDS개를 넘으면 무게로 먼저 잘라 숨길 하위 트리는 배치하지 않는다
   function layout(n) {
-    var it = n.item;
     if (n.kids.length === 0) {
-      var v = it ? sizeOf(it, it.change === 'removed' ? 'before' : 'after') : undefined;
-      n.r = Math.sqrt(Math.max(1, v || 1));
+      n.r = Math.sqrt(leafSize(n));
       return;
     }
-    n.kids.forEach(layout);
-    n.kids.sort(function (a, b) { return b.r - a.r || cmp(a.id, b.id); });
-    if (n.kids.length > KIDS) {
-      var rest = n.kids.slice(KIDS), area = 0;
-      rest.forEach(function (k) { area += k.r * k.r; });
-      n.kids = n.kids.slice(0, KIDS).concat([{ id: n.id + '#rest', rest: rest.length, kids: [], r: Math.sqrt(area) }]);
+    var kids = n.kids.slice().sort(function (a, b) { return weight(b) - weight(a) || cmp(a.id, b.id); });
+    if (kids.length > KIDS) {
+      var rest = kids.slice(KIDS), area = 0;
+      rest.forEach(function (k) { area += weight(k); });
+      kids = kids.slice(0, KIDS).concat([{ id: n.id + '#rest', rest: rest.length, kids: [], area: area }]);
     }
+    kids.forEach(layout);
+    kids.sort(function (a, b) { return b.r - a.r || cmp(a.id, b.id); });
+    n.kids = kids;
     pack(n.kids);
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     n.kids.forEach(function (k) { x0 = Math.min(x0, k.x - k.r); x1 = Math.max(x1, k.x + k.r); y0 = Math.min(y0, k.y - k.r); y1 = Math.max(y1, k.y + k.r); });
@@ -134,9 +202,14 @@ function render(input) {
         labels.push(lab);
       }
     }
+    // 화면에서 점보다 작은 원의 자식까지 그리면 도형 수가 장면 상한을 넘는다
+    if (n !== root && r < 2 && n.kids.length > 0) { tiny += hiddenOf(n); return; }
     n.kids.forEach(function (k) { draw(k, x + k.x * scale, y + k.y * scale, depth + 1); });
   }
+  function hiddenOf(n) { return n.kids.reduce(function (s, k) { return s + (k.rest || (k.item ? 1 : 0)) + hiddenOf(k); }, 0); }
+  var tiny = 0;
   draw(root, cx0, cy0, 0);
+  if (tiny > 0) notes.push(tiny + '개는 작아서 그리지 않았어요');
   labels.forEach(function (l) { if (!l.item) delete l.item; });
 
   // 오른쪽 목록. 바뀐 항목을 위험, 변경 순으로 적는다
@@ -168,11 +241,7 @@ function render(input) {
   if (more > 0) { list.push({ type: 'text', x: LIST_X, y: ly + 12, text: '외 ' + more + '개', size: 11, fill: t.muted }); ly += ROW; }
 
   var bottom = Math.max(PAD + mapH, ly);
-  var notes = [];
   if (input.items.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
-  var foot = notes.map(function (n, i) { return { type: 'text', x: PAD, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted }; });
-  var footY = bottom + notes.length * 20 + PAD;
-  var band = footerBand(t, input, W, footY, summaryParts(t, input, groupTotals(input.groups || [])));
-  return { width: W, height: footY + FOOT_H, background: t.background, shapes: dotGrid(t, W, footY).concat(shapes, labels, list, foot, band) };
+  return finishScene(t, input, W, bottom, notes, [shapes, labels, list]);
 }
 `;
