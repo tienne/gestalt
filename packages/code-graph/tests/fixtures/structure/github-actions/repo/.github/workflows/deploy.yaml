@@ -1,0 +1,9 @@
+on: workflow_call
+jobs:
+  ship:
+    runs-on:
+      group: release
+      labels: [x64]
+    steps:
+      - name: Ship it
+        run: echo ship

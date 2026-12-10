@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { builtinModules } from 'node:module';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -34,6 +34,8 @@ function importedPackages(dir: string): Set<string> {
   if (!existsSync(dir)) return names;
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
+    // fixtures 아래 .ts는 추출기가 읽는 가짜 레포 소스라 실행되지 않는다
+    if (relative(dir, entry.parentPath).split(sep).includes('fixtures')) continue;
     const text = readFileSync(join(entry.parentPath, entry.name), 'utf8');
     // 문자열이나 주석 안의 import 예시는 빼고 실제 import 문과 동적 import, require만 본다
     for (const { fileName: spec } of ts.preProcessFile(text, true, true).importedFiles) {

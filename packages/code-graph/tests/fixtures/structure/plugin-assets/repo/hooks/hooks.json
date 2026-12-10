@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "scripts/a.sh" }] },
+      { "hooks": [{ "type": "command", "command": "scripts/b.sh" }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "WebFetch", "hooks": [{ "type": "command", "command": "scripts/cache.sh" }] }
+    ]
+  }
+}

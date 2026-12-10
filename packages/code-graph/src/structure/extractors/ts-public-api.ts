@@ -1,0 +1,401 @@
+import ts from 'typescript';
+import type { Extractor, ExtractorContext } from '../extractor.js';
+import { compareCodeUnits } from '../serialize.js';
+import { relationId, stableId } from '../stable-id.js';
+import type { ExtractedStructure, StructureItem, StructureRelation } from '../types.js';
+import { DEFAULT_EXCLUDE, joinRel } from './shared.js';
+import {
+  findImportOf,
+  normalizeTsText,
+  packageEntryTargets,
+  TsWorkspace,
+  unwrapExpression,
+} from './ts-support.js';
+
+/** 밖으로 내보낸 심볼 하나 */
+interface ExportInfo {
+  kind: string;
+  signature: string;
+  /** 선언이 있는 파일. 레포 밖 모듈이면 없다 */
+  path?: string;
+}
+
+type ExportMap = Map<string, ExportInfo>;
+
+interface Range {
+  pos: number;
+  end: number;
+}
+
+function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
+  return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === kind);
+}
+
+/** 노드 텍스트에서 범위를 잘라내고 접는다. 본문과 초깃값을 빼서 구현만 바뀐 걸 수정으로 안 본다 */
+function cutText(sf: ts.SourceFile, node: ts.Node, cuts: Range[]): string {
+  const start = node.getStart(sf);
+  let text = '';
+  let cursor = start;
+  for (const cut of [...cuts].sort((a, b) => a.pos - b.pos)) {
+    const from = Math.max(cut.pos, start);
+    if (from < cursor) continue;
+    text += sf.text.slice(cursor, from);
+    cursor = Math.max(cursor, cut.end);
+  }
+  text += sf.text.slice(cursor, node.end);
+  return normalizeTsText(text);
+}
+
+function modifierCut(node: ts.Node): Range[] {
+  const mods = ts.canHaveModifiers(node) ? node.modifiers : undefined;
+  return mods && mods.length > 0 ? [{ pos: mods.pos, end: mods.end }] : [];
+}
+
+function bodyCut(node: { body?: ts.Node }): Range[] {
+  return node.body ? [{ pos: node.body.pos, end: node.body.end }] : [];
+}
+
+/** 클래스는 private 멤버를 빼고 메서드 본문과 속성 초깃값을 잘라낸다 */
+function classCuts(node: ts.ClassLikeDeclaration): Range[] {
+  const cuts: Range[] = [...modifierCut(node)];
+  for (const member of node.members) {
+    const isPrivate =
+      hasModifier(member, ts.SyntaxKind.PrivateKeyword) ||
+      (member.name !== undefined && ts.isPrivateIdentifier(member.name)) ||
+      ts.isClassStaticBlockDeclaration(member);
+    if (isPrivate) {
+      cuts.push({ pos: member.pos, end: member.end });
+      continue;
+    }
+    if (ts.isPropertyDeclaration(member) && member.initializer) {
+      const before = member.type ?? member.exclamationToken ?? member.questionToken ?? member.name;
+      cuts.push({ pos: before.end, end: member.initializer.end });
+    } else if ('body' in member) {
+      cuts.push(...bodyCut(member as { body?: ts.Node }));
+    }
+  }
+  return cuts;
+}
+
+function variableKeyword(flags: ts.NodeFlags): 'const' | 'let' | 'var' {
+  if (flags & ts.NodeFlags.Const) return 'const';
+  if (flags & ts.NodeFlags.Let) return 'let';
+  return 'var';
+}
+
+function describeVariable(
+  sf: ts.SourceFile,
+  stmt: ts.VariableStatement,
+  decl: ts.VariableDeclaration,
+): Omit<ExportInfo, 'path'> {
+  const keyword = variableKeyword(stmt.declarationList.flags);
+  const name = decl.name.getText(sf);
+  if (decl.type) {
+    return {
+      kind: keyword,
+      signature: `${keyword} ${name}: ${normalizeTsText(decl.type.getText(sf))}`,
+    };
+  }
+  const init = decl.initializer && unwrapExpression(decl.initializer);
+  if (init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) {
+    return {
+      kind: 'function',
+      signature: `${keyword} ${name} = ${cutText(sf, init, [...modifierCut(init), ...bodyCut(init)])}`,
+    };
+  }
+  return { kind: keyword, signature: `${keyword} ${name}` };
+}
+
+/** 선언 하나를 종류와 시그니처로 */
+function describeDeclaration(
+  sf: ts.SourceFile,
+  node: ts.Statement,
+): Omit<ExportInfo, 'path'> | undefined {
+  if (ts.isFunctionDeclaration(node)) {
+    return {
+      kind: 'function',
+      signature: cutText(sf, node, [...modifierCut(node), ...bodyCut(node)]),
+    };
+  }
+  if (ts.isClassDeclaration(node)) {
+    return { kind: 'class', signature: cutText(sf, node, classCuts(node)) };
+  }
+  if (ts.isInterfaceDeclaration(node)) {
+    return { kind: 'interface', signature: cutText(sf, node, modifierCut(node)) };
+  }
+  if (ts.isTypeAliasDeclaration(node)) {
+    return { kind: 'type', signature: cutText(sf, node, modifierCut(node)) };
+  }
+  if (ts.isEnumDeclaration(node)) {
+    return { kind: 'enum', signature: cutText(sf, node, modifierCut(node)) };
+  }
+  if (ts.isModuleDeclaration(node)) {
+    return { kind: 'namespace', signature: cutText(sf, node, modifierCut(node)) };
+  }
+  return undefined;
+}
+
+function declarationName(node: ts.Statement): string | undefined {
+  if (
+    (ts.isFunctionDeclaration(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isEnumDeclaration(node) ||
+      ts.isModuleDeclaration(node)) &&
+    node.name &&
+    (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))
+  ) {
+    return node.name.text;
+  }
+  return undefined;
+}
+
+/**
+ * 같은 이름의 선언을 합친다. 함수 오버로드는 본문 없는 시그니처만 남기고
+ * 인터페이스 병합은 선언을 이어 붙인다
+ */
+class ExportBuilder {
+  private readonly entries = new Map<string, { info: ExportInfo; overloads: string[] }>();
+
+  add(name: string, info: ExportInfo, isOverload = false): void {
+    const prev = this.entries.get(name);
+    if (!prev) {
+      this.entries.set(name, { info, overloads: isOverload ? [info.signature] : [] });
+      return;
+    }
+    if (prev.info.kind !== info.kind) return;
+    if (isOverload) prev.overloads.push(info.signature);
+    else if (info.kind !== 'function') {
+      prev.info = { ...prev.info, signature: `${prev.info.signature} ; ${info.signature}` };
+    }
+  }
+
+  has(name: string): boolean {
+    return this.entries.has(name);
+  }
+
+  build(): ExportMap {
+    const out: ExportMap = new Map();
+    for (const [name, { info, overloads }] of this.entries) {
+      out.set(name, overloads.length > 0 ? { ...info, signature: overloads.join(' ; ') } : info);
+    }
+    return out;
+  }
+}
+
+/** 파일이 밖으로 내보내는 심볼을 모은다. re-export와 `export *`를 따라간다 */
+class ExportCollector {
+  private readonly memo = new Map<string, ExportMap>();
+  private readonly inProgress = new Set<string>();
+
+  constructor(private readonly ws: TsWorkspace) {}
+
+  exportsOf(path: string): ExportMap {
+    const hit = this.memo.get(path);
+    if (hit) return hit;
+    // 순환 re-export는 빈 목록으로 끊는다
+    if (this.inProgress.has(path)) return new Map();
+    this.inProgress.add(path);
+    const result = this.collect(path);
+    this.inProgress.delete(path);
+    this.memo.set(path, result);
+    return result;
+  }
+
+  private external(spec: string, name: string): ExportInfo {
+    return { kind: 're-export', signature: `${name} from '${spec}'` };
+  }
+
+  /** 다른 모듈에서 이름 하나를 가져온다 */
+  private fromModule(fromFile: string, spec: string, name: string): ExportInfo {
+    const target = this.ws.resolveModule(fromFile, spec);
+    if (!target) return this.external(spec, name);
+    return (
+      this.exportsOf(target).get(name) ?? {
+        kind: 'unresolved',
+        signature: `${name} from '${spec}'`,
+        path: target,
+      }
+    );
+  }
+
+  /** 파일 안에서 이름이 가리키는 선언. 들여온 이름이면 그 모듈로 따라간다 */
+  private localInfo(sf: ts.SourceFile, name: string): ExportInfo {
+    const path = sf.fileName;
+    for (const stmt of sf.statements) {
+      if (declarationName(stmt) === name) {
+        const info = describeDeclaration(sf, stmt);
+        if (info) return { ...info, path };
+      }
+      if (ts.isVariableStatement(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name) && decl.name.text === name) {
+            return { ...describeVariable(sf, stmt, decl), path };
+          }
+        }
+      }
+      if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+        const ns = stmt.importClause?.namedBindings;
+        if (ns && ts.isNamespaceImport(ns) && ns.name.text === name) {
+          return this.namespaceInfo(path, stmt.moduleSpecifier.text);
+        }
+      }
+    }
+    const imported = findImportOf(sf, name);
+    if (imported) return this.fromModule(path, imported.spec, imported.imported);
+    return { kind: 'unknown', signature: name, path };
+  }
+
+  private namespaceInfo(fromFile: string, spec: string): ExportInfo {
+    const target = this.ws.resolveModule(fromFile, spec);
+    if (!target) return { kind: 'namespace', signature: `* from '${spec}'` };
+    const names = [...this.exportsOf(target).keys()].sort(compareCodeUnits);
+    return { kind: 'namespace', signature: `{ ${names.join(', ')} }`, path: target };
+  }
+
+  private collect(path: string): ExportMap {
+    const sf = this.ws.parse(path);
+    if (!sf) return new Map();
+    const out = new ExportBuilder();
+    const stars: string[] = [];
+
+    for (const stmt of sf.statements) {
+      if (ts.isExportDeclaration(stmt)) {
+        const spec =
+          stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)
+            ? stmt.moduleSpecifier.text
+            : undefined;
+        const clause = stmt.exportClause;
+        if (!clause) {
+          if (spec) stars.push(spec);
+        } else if (ts.isNamespaceExport(clause)) {
+          if (spec) out.add(clause.name.text, this.namespaceInfo(path, spec));
+        } else {
+          for (const el of clause.elements) {
+            const local = el.propertyName?.text ?? el.name.text;
+            const info = spec ? this.fromModule(path, spec, local) : this.localInfo(sf, local);
+            out.add(el.name.text, info);
+          }
+        }
+        continue;
+      }
+      if (ts.isExportAssignment(stmt)) {
+        const expr = unwrapExpression(stmt.expression);
+        out.add(
+          'default',
+          ts.isIdentifier(expr)
+            ? this.localInfo(sf, expr.text)
+            : { kind: 'value', signature: ts.SyntaxKind[expr.kind], path },
+        );
+        continue;
+      }
+      if (!hasModifier(stmt, ts.SyntaxKind.ExportKeyword)) continue;
+      if (hasModifier(stmt, ts.SyntaxKind.DeclareKeyword) && ts.isModuleDeclaration(stmt)) {
+        if (ts.isStringLiteral(stmt.name)) continue; // declare module 'x'는 내보내기가 아니다
+      }
+      const isDefault = hasModifier(stmt, ts.SyntaxKind.DefaultKeyword);
+      if (ts.isVariableStatement(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          for (const name of bindingNames(decl.name)) {
+            out.add(name, { ...describeVariable(sf, stmt, decl), path });
+          }
+        }
+        continue;
+      }
+      const info = describeDeclaration(sf, stmt);
+      const name = isDefault ? 'default' : declarationName(stmt);
+      if (!info || !name) continue;
+      const isOverload = ts.isFunctionDeclaration(stmt) && !stmt.body;
+      out.add(name, { ...info, path }, isOverload);
+    }
+
+    // `export *`는 명시한 내보내기보다 약하고 default를 넘기지 않는다
+    for (const spec of stars) {
+      const target = this.ws.resolveModule(path, spec);
+      if (!target) {
+        const key = `*:${spec}`;
+        if (!out.has(key)) out.add(key, { kind: 're-export-all', signature: `* from '${spec}'` });
+        continue;
+      }
+      for (const [name, info] of this.exportsOf(target)) {
+        if (name !== 'default' && !out.has(name)) out.add(name, info);
+      }
+    }
+    return out.build();
+  }
+}
+
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((el) => (ts.isOmittedExpression(el) ? [] : bindingNames(el.name)));
+}
+
+const FALLBACK_ENTRIES = ['src/index.ts', 'src/index.tsx', 'index.ts', 'index.tsx'];
+
+function extract(ctx: ExtractorContext): ExtractedStructure {
+  const ws = new TsWorkspace(ctx.source);
+  const collector = new ExportCollector(ws);
+  const items: StructureItem[] = [];
+  const relations: StructureRelation[] = [];
+
+  for (const pkg of ws.packages) {
+    let entries = packageEntryTargets(pkg.manifest);
+    if (Object.keys(entries).length === 0) {
+      const fallback = FALLBACK_ENTRIES.find((f) => {
+        const p = joinRel(pkg.dir, f);
+        return p !== undefined && ws.exists(p);
+      });
+      if (!fallback) continue;
+      entries = { '.': `./${fallback}` };
+    }
+    for (const subpath of Object.keys(entries).sort(compareCodeUnits)) {
+      const target = entries[subpath]!;
+      const entryName = subpath === '.' ? pkg.name : `${pkg.name}/${subpath.replace(/^\.\//, '')}`;
+      const resolved = ws.resolveEntryTarget(pkg.dir, target);
+      const entryId = stableId('ts-entry', entryName);
+      items.push({
+        id: entryId,
+        kind: 'ts-entry',
+        name: entryName,
+        path: resolved ?? pkg.manifestPath,
+        attributes: { target, resolved: resolved !== undefined },
+      });
+      if (!resolved) continue;
+      for (const [name, info] of collector.exportsOf(resolved)) {
+        const id = stableId('ts-export', entryName, name);
+        items.push({
+          id,
+          kind: 'ts-export',
+          name: `${entryName}#${name}`,
+          ...(info.path !== undefined ? { path: info.path } : {}),
+          attributes: { kind: info.kind, signature: info.signature },
+        });
+        relations.push({
+          id: relationId('exports', entryId, id),
+          kind: 'exports',
+          from: entryId,
+          to: id,
+          attributes: {},
+        });
+      }
+    }
+  }
+  return { items, relations };
+}
+
+/**
+ * 패키지 진입점에서 밖으로 내보내는 심볼. package.json exports(없으면 types, module, main)로
+ * 진입점을 찾고 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
+ * 시그니처는 본문과 초깃값, 주석을 빼고 담아서 구현만 바뀐 건 수정으로 안 나온다
+ */
+export const tsPublicApiExtractor: Extractor = {
+  id: 'ts-public-api',
+  family: 'public-api',
+  riskTier: 'read-only',
+  description: '패키지 진입점에서 내보내는 TS 심볼과 시그니처',
+  sources: ['package.json', '**/package.json', '**/*.{ts,tsx,mts,cts}'],
+  exclude: DEFAULT_EXCLUDE,
+  version: 1,
+  extract,
+};

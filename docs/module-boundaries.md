@@ -9,7 +9,7 @@
 | core          | 0   | `packages/core/src` 아래 core, utils, events, resilience, llm, memory, registry, gestalt                                                     |
 | design-system | 1   | `packages/design-system/src` 아래 theme, visual, ui                                                                                          |
 | engine        | 2   | `packages/engine/src` 아래 interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync |
-| code-graph    | 3   | `packages/code-graph/src` 아래 code-graph, knowledge-base, graph-viz                                                                         |
+| code-graph    | 3   | `packages/code-graph/src` 아래 code-graph, knowledge-base, graph-viz, structure                                                              |
 | conductor     | 3   | `packages/conductor/src` 아래 conductor, conductor-web                                                                                       |
 | peer          | 3   | `packages/peer/src` 아래 peer                                                                                                                |
 | local-pr      | 3   | `packages/local-pr/src` 아래 local-pr, local-pr-web                                                                                          |

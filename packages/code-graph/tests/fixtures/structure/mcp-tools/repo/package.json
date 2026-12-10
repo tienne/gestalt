@@ -1,0 +1,7 @@
+{
+  "name": "acme-mcp",
+  "private": true,
+  "imports": {
+    "#shared/*": "./src/shared/*"
+  }
+}

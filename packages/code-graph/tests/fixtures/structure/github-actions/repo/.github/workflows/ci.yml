@@ -1,0 +1,24 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: npm ci
+      - run: npm run lint
+  test:
+    name: Unit tests
+    runs-on: [self-hosted, linux]
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm test
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, lint, missing-job]
+    uses: ./.github/workflows/deploy.yaml

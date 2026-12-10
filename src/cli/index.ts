@@ -8,6 +8,15 @@ import { statusCommand } from './commands/status.js';
 import { setupCommand } from './commands/setup.js';
 import { initCommand } from './commands/init.js';
 import { graphVisualizeCommand } from './commands/graph-visualize.js';
+import {
+  printStructure,
+  structureDeterminismCommand,
+  structureDiffCommand,
+  structureExtractCommand,
+  structureListCommand,
+  structureSnapshotCommand,
+  type StructureCliOptions,
+} from './commands/structure.js';
 import { updateCommand } from './commands/update.js';
 import { usageReportCommand } from './commands/usage-report.js';
 import { humanizeCheckCommand } from './commands/humanize-check.js';
@@ -301,6 +310,78 @@ export function createCli(): Command {
         noBrowser: options.browser === false,
       });
     });
+
+  // 이름은 임시다. 구조 추출 기반이 자리 잡으면 다시 정한다
+  const structure = program
+    .command('structure')
+    .description(
+      '레포 구조(패키지 의존, 공개 API, CI 잡, MCP 도구, 플러그인 자산)를 뽑고 두 시점을 비교한다',
+    );
+
+  const structureOptions = (cmd: Command) =>
+    cmd
+      .option('--repo-root <path>', '레포 루트 (기본은 cwd)')
+      .option('--extractor <ids...>', '돌릴 추출기 ID (기본은 전부)')
+      .option('--json', '에이전트가 파싱할 JSON으로');
+
+  structureOptions(structure.command('list').description('내장 추출기 목록')).action(
+    (o: StructureCliOptions) => printStructure(structureListCommand(o)),
+  );
+
+  structureOptions(
+    structure
+      .command('extract')
+      .description('한 시점의 구조를 뽑고 추출기별 시간을 낸다')
+      .option('--ref <ref>', '커밋이나 브랜치 (기본은 작업 트리)')
+      .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
+  ).action((o: StructureCliOptions & { ref?: string }) =>
+    printStructure(structureExtractCommand(o)),
+  );
+
+  structureOptions(
+    structure
+      .command('diff <base> [head]')
+      .description('두 시점의 구조를 비교한다. head를 비우면 작업 트리와 비교한다')
+      .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
+  ).action((base: string, head: string | undefined, o: StructureCliOptions) =>
+    printStructure(structureDiffCommand(base, head, o)),
+  );
+
+  structureOptions(
+    structure
+      .command('determinism')
+      .description(
+        '같은 시점에서 추출기를 두 번 돌려 출력이 바이트까지 같은지 본다. 다르면 종료 코드 1',
+      )
+      .option('--ref <ref>', '커밋이나 브랜치 (기본은 작업 트리)'),
+  ).action((o: StructureCliOptions & { ref?: string }) =>
+    printStructure(structureDeterminismCommand(o)),
+  );
+
+  const snapshot = structure
+    .command('snapshot')
+    .description('구조 스냅샷을 받아들이고(adopt) 검사하고(check) 갱신한다(update)');
+  const snapshotModes = [
+    ['adopt', '지금 구조를 스냅샷으로 쓴다'],
+    ['check', '스냅샷과 지금 구조를 비교한다. 바뀌었으면 종료 코드 1'],
+    [
+      'update',
+      'adopt한 스냅샷 중 바뀐 것만 다시 쓰고 레지스트리에서 빠진 추출기의 스냅샷을 지운다',
+    ],
+  ] as const;
+  for (const [mode, description] of snapshotModes) {
+    structureOptions(
+      snapshot
+        .command(mode)
+        .description(description)
+        .option(
+          '--dir <path>',
+          '레포 루트 기준 스냅샷 디렉토리 (기본 .gestalt-structure/snapshots)',
+        ),
+    ).action((o: StructureCliOptions & { dir?: string }) =>
+      printStructure(structureSnapshotCommand(mode, o)),
+    );
+  }
 
   const pr = program
     .command('pr')

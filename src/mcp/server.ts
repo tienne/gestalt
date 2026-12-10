@@ -68,6 +68,8 @@ import {
   DIGEST_ACTIONS,
   prdInputSchema,
   PRD_ACTIONS,
+  STRUCTURE_ACTIONS,
+  STRUCTURE_ACTIONS_HELP,
 } from './schemas.js';
 import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { createExecuteEngine } from './execute-engine.js';
@@ -452,7 +454,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
 
   guardedTool(
     'ges_code_graph',
-    "Build and query the code knowledge graph for a repository. Actions: build (index codebase), blast_radius (find impacted files from committed changes), diff_radius (find impacted files from uncommitted changes), query (graph traversal), stats (show DB stats), db_exists (check if graph DB exists), co_change (files that git history shows changing together), skeleton (one file's signatures and line numbers without bodies — read this before reading the whole file), hot_spots (hub files, large files, import cycles and files no test imports, as measured facts without an LLM). blast_radius also returns ring values for the ripple ring. Query actions sync the graph with the working tree first.",
+    "Build and query the code knowledge graph for a repository. Actions: build (index codebase), blast_radius (find impacted files from committed changes), diff_radius (find impacted files from uncommitted changes), query (graph traversal), stats (show DB stats), db_exists (check if graph DB exists), co_change (files that git history shows changing together), skeleton (one file's signatures and line numbers without bodies — read this before reading the whole file), hot_spots (hub files, large files, import cycles and files no test imports, as measured facts without an LLM). blast_radius also returns ring values for the ripple ring. Query actions sync the graph with the working tree first. structure_* actions extract a canonical structure document per extractor (no graph DB needed): structure_extract, structure_diff (base, head), structure_determinism, structure_snapshot_adopt, structure_snapshot_check, structure_update_snapshots.",
     {
       action: z
         .enum([
@@ -465,9 +467,11 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
           'co_change',
           'skeleton',
           'hot_spots',
+          ...STRUCTURE_ACTIONS,
         ])
         .describe(
-          'build: index codebase into graph DB, blast_radius: find files impacted by committed changes, diff_radius: find files impacted by uncommitted changes, query: traverse graph, stats: show stats, db_exists: check if DB exists, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies, hot_spots: measured hub, large-file, import-cycle and untested facts',
+          'build: index codebase into graph DB, blast_radius: find files impacted by committed changes, diff_radius: find files impacted by uncommitted changes, query: traverse graph, stats: show stats, db_exists: check if DB exists, co_change: files that changed together in git history, skeleton: signatures and line numbers of one file without bodies, hot_spots: measured hub, large-file, import-cycle and untested facts, ' +
+            STRUCTURE_ACTIONS_HELP,
         ),
       repoRoot: z.string(),
       include: z.array(z.string()).optional(),
@@ -495,6 +499,16 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
         .boolean()
         .optional()
         .describe('(query actions: sync graph with working tree first, default true)'),
+      ref: z
+        .string()
+        .optional()
+        .describe('(structure_extract, structure_determinism: default working tree)'),
+      head: z.string().optional().describe('(structure_diff: default working tree)'),
+      extractors: z
+        .array(z.string())
+        .optional()
+        .describe('(structure_*: default all; structure_extract returns documents only when set)'),
+      snapshotDir: z.string().optional().describe('(structure_snapshot_*: relative to repoRoot)'),
     },
     async (params) => {
       const input = codeGraphInputSchema.parse(params);

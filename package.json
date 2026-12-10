@@ -45,6 +45,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:plugin-install": "vitest run --config vitest.plugin-install.config.ts",
+    "structure:fixtures:update": "UPDATE_STRUCTURE_FIXTURES=1 vitest run --project unit packages/code-graph/tests/unit/structure/extractors",
     "test:related": "tsx scripts/test-related.ts",
     "serve": "tsx bin/gestalt.ts serve",
     "bench": "tsx benchmarks/run.ts",
@@ -96,6 +97,7 @@
     "open": "^11.0.0",
     "openai": "^6.27.0",
     "typescript": "^5.8.2",
+    "yaml": "^2.9.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

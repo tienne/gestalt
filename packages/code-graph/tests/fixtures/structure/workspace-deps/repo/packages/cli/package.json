@@ -1,0 +1,11 @@
+{
+  "name": "@acme/cli",
+  "version": "0.0.1",
+  "imports": {
+    "#web/*": "./../web/src/*"
+  },
+  "dependencies": {
+    "@acme/core": "workspace:*",
+    "@acme/web": "workspace:*"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@acme/core",
+  "version": "2.3.4",
+  "dependencies": {
+    "zod": "^3.23.0"
+  }
+}
