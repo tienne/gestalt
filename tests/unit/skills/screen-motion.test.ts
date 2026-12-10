@@ -169,6 +169,33 @@ describe('pr 스킬의 iOS 시뮬레이터 녹화', () => {
     expect(ios).toContain('성공이든 실패든 위 3번 정리 절차로 base 워크트리를 지웁니다');
   });
 
+  it('iOS 쌍 예시가 웹 쌍과 같은 키에 app을 더하고 url과 viewport를 뺀다', () => {
+    const blocks = [...motionPair.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (m) => JSON.parse(m[1]!) as Record<string, unknown>,
+    );
+    const web = blocks.find((b) => b.platform === 'web');
+    const iosPair = blocks.find((b) => b.platform === 'ios');
+    expect(web, '웹 쌍 예시').toBeDefined();
+    expect(iosPair, 'iOS 쌍 예시').toBeDefined();
+    expect(web).not.toHaveProperty('app');
+    const expected = Object.keys(web!)
+      .filter((k) => k !== 'url' && k !== 'viewport')
+      .concat('app')
+      .sort();
+    expect(Object.keys(iosPair!).sort()).toEqual(expected);
+    const app = iosPair!.app as Record<string, unknown>;
+    expect(Object.keys(app).sort()).toEqual(['bundleId', 'device', 'scheme', 'workspace']);
+    expect(motionPair).toContain('`workspace` 대신 `project`');
+    expect(motionPair).toContain('적힌 값을 고치지 않고 그대로 쓴다');
+  });
+
+  it('iOS 녹화가 manifest의 app 값으로 기기를 고르고 빌드해 띄운다', () => {
+    expect(ios).toContain('이름이 `app.device`와 같은 iOS 시뮬레이터');
+    expect(ios).toContain('-scheme "<app.scheme>"');
+    expect(ios).toContain('`app.bundleId`를 `packageName`으로');
+    expect(ios).toContain('`녹화 도구 없음: 시뮬레이터 <app.device>`');
+  });
+
   it('mobile-mcp가 없으면 녹화 도구 없음으로 대체한다', () => {
     expect(ios).toContain('`녹화 도구 없음: mobile-mcp`');
   });
