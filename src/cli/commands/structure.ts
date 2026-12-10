@@ -157,23 +157,31 @@ export async function structureExtractCommand(
   return { output: formatReport(result.report), exitCode };
 }
 
+/**
+ * 구조 비교. head 시점의 rules.yaml(없으면 기본 위험 규칙)을 걸고 요약과 새 위반을 같이 낸다.
+ * 위반이 있어도 종료 코드는 추출 오류만 본다. 위반으로 막으려면 `structure rules --base`를 쓴다
+ */
 export async function structureDiffCommand(
   base: string,
   head: string | undefined,
-  opts: StructureCliOptions,
+  opts: StructureCliOptions & { rules?: string },
   terminal?: TrustTerminal,
 ): Promise<StructureCliResult> {
   const { repoRoot, ...rest } = common(opts, terminal);
-  const result = await structureDiff(repoRoot, { ...rest, base, head });
-  const failed = result.base.report.errors.length + result.head.report.errors.length > 0;
+  const result = await structureDiff(repoRoot, { ...rest, base, head, rulesPath: opts.rules });
+  const { compare } = result;
+  const failed = compare.base.report.errors.length + compare.head.report.errors.length > 0;
   const exitCode = failed ? 1 : 0;
   if (opts.json) {
     return {
       output: json({
-        changedFiles: result.changedFiles,
-        diffs: result.diffs,
-        base: result.base.report,
-        head: result.head.report,
+        changedFiles: compare.changedFiles,
+        diffs: compare.diffs,
+        base: compare.base.report,
+        head: compare.head.report,
+        rules: { source: result.rulesSource ?? null, errors: result.rulesErrors },
+        violations: result.violations,
+        summary: result.summary,
       }),
       exitCode,
     };

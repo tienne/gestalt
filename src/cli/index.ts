@@ -357,9 +357,12 @@ export function createCli(): Command {
   structureOptions(
     structure
       .command('diff <base> [head]')
-      .description('두 시점의 구조를 비교한다. head를 비우면 작업 트리와 비교한다')
+      .description(
+        '두 시점의 구조를 비교한다. head를 비우면 작업 트리와 비교한다. head 시점의 rules.yaml(없으면 기본 위험 규칙)을 걸어 요약과 새 규칙 위반을 같이 낸다',
+      )
+      .option('--rules <path>', '레포 루트 기준 규칙 파일 (기본 .gestalt-structure/rules.yaml)')
       .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
-  ).action((base: string, head: string | undefined, o: StructureCliOptions) =>
+  ).action((base: string, head: string | undefined, o: StructureCliOptions & { rules?: string }) =>
     printStructure(structureDiffCommand(base, head, o)),
   );
 

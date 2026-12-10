@@ -92,6 +92,94 @@ describe('gestalt structure CLI', () => {
     );
   });
 
+  it('diff는 규칙 파일이 없으면 기본 위험 규칙을 걸어 공개 API 삭제를 요약에 싣는다', async () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export function keep(): void {}\nexport function gone(): void {}\n',
+    });
+    initGitRepo(root);
+    writeFiles(root, { 'src/index.ts': 'export function keep(): void {}\n' });
+    const { output, exitCode } = await structureDiffCommand('HEAD', undefined, {
+      repoRoot: root,
+      extractor: ['ts-public-api'],
+    });
+    expect(exitCode).toBe(0);
+    expect(output).toContain('규칙 파일 없음, 기본 위험 규칙만 건다');
+    expect(output).toContain('[공개 API 깨짐]');
+    expect(output).toContain('[high] 삭제 `solo#gone`');
+
+    const parsed = JSON.parse(
+      (
+        await structureDiffCommand('HEAD', undefined, {
+          repoRoot: root,
+          extractor: ['ts-public-api'],
+          json: true,
+        })
+      ).output,
+    ) as {
+      rules: { source: string | null };
+      summary: { riskLevel: string };
+      violations: unknown[];
+    };
+    expect(parsed.rules.source).toBeNull();
+    expect(parsed.summary.riskLevel).toBe('high');
+    expect(parsed.violations).toEqual([]);
+  });
+
+  it('diff는 rules.yaml의 이름 바뀜과 의존 금지를 리뷰 요약과 같이 건다', async () => {
+    const pkg = (name: string, deps: string[] = []) =>
+      JSON.stringify({
+        name,
+        dependencies: Object.fromEntries(deps.map((d) => [d, 'workspace:*'])),
+      });
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }),
+      'packages/core/package.json': pkg('@acme/core'),
+      'packages/util/package.json': pkg('@acme/util'),
+      'packages/util/index.ts': 'export function oldName(a: string): string {\n  return a;\n}\n',
+      '.gestalt-structure/rules.yaml': `renames:
+  - name: same-signature
+    kind: ts-export
+    when: before.attributes.kind == after.attributes.kind
+forbidden:
+  - name: util-not-on-core
+    extractor: workspace-deps
+    from: "@acme/util"
+    to: "@acme/core"
+    message: util은 core에 기대지 않는다
+`,
+    });
+    initGitRepo(root);
+    writeFiles(root, {
+      'packages/util/package.json': pkg('@acme/util', ['@acme/core']),
+      'packages/util/index.ts': 'export function newName(a: string): string {\n  return a;\n}\n',
+    });
+    const opts = { repoRoot: root, extractor: ['ts-public-api', 'workspace-deps'] };
+    const { output, exitCode } = await structureDiffCommand('HEAD', undefined, opts);
+    expect(exitCode).toBe(0);
+    expect(output).toContain('규칙 .gestalt-structure/rules.yaml');
+    expect(output).toContain('[규칙 위반]');
+    expect(output).toContain('util-not-on-core (workspace-deps)');
+    expect(output).toContain('util은 core에 기대지 않는다');
+
+    const parsed = JSON.parse(
+      (await structureDiffCommand('HEAD', undefined, { ...opts, json: true })).output,
+    ) as {
+      rules: { source: string; errors: unknown[] };
+      violations: { rule: string }[];
+      summary: { publicApi: { change: string; previousName?: string; name: string }[] };
+    };
+    expect(parsed.rules).toEqual({ source: '.gestalt-structure/rules.yaml', errors: [] });
+    expect(parsed.violations.map((v) => v.rule)).toEqual(['util-not-on-core']);
+    expect(parsed.summary.publicApi).toEqual([
+      expect.objectContaining({
+        change: 'renamed',
+        previousName: '@acme/util#oldName',
+        name: '@acme/util#newName',
+      }),
+    ]);
+  });
+
   it('determinism은 통과하면 종료 코드 0이다', async () => {
     const root = repoWithWorkflow();
     const { output, exitCode } = await structureDeterminismCommand({ repoRoot: root });
@@ -375,8 +463,14 @@ describe('ges_code_graph 구조 액션', () => {
       repoRoot: root,
       base: 'HEAD~1',
       head: 'HEAD',
-    })) as { diffs: { extractor: string }[] };
+    })) as {
+      diffs: { extractor: string }[];
+      rules: { source: string | null };
+      summary: { riskLevel: string };
+    };
     expect(result.diffs.map((d) => d.extractor)).toEqual(['ts-public-api']);
+    expect(result.rules.source).toBeNull();
+    expect(result.summary.riskLevel).toBe('none');
     expect(await handleCodeGraphPassthrough({ action: 'structure_diff', repoRoot: root })).toEqual({
       error: 'structure_diff needs base',
     });

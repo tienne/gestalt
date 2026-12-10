@@ -158,11 +158,15 @@ async function handleStructureAction(input: CodeGraphInput): Promise<object> {
         head: input.head,
         extractors,
       });
+      const { compare } = result;
       return {
-        changedFiles: result.changedFiles,
-        diffs: result.diffs.filter((d) => !isEmptyDiff(d)),
-        base: result.base.report,
-        head: result.head.report,
+        changedFiles: compare.changedFiles,
+        diffs: compare.diffs.filter((d) => !isEmptyDiff(d)),
+        base: compare.base.report,
+        head: compare.head.report,
+        rules: { source: result.rulesSource ?? null, errors: result.rulesErrors },
+        violations: result.violations,
+        summary: result.summary,
       };
     }
     case 'structure_determinism':
