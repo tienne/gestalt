@@ -393,19 +393,19 @@ export function flowWidgetMarkdown(w: FlowWidget): string[] {
 export const FLOW_WIDGET_CSS = `
 .w-scroll{overflow-x:auto}
 .w-nav{display:flex;gap:var(--gestalt-gap-inline);align-items:center;margin:6px 0;font-size:.9em}
-.w-nav button{border:1px solid var(--line);background:var(--gestalt-color-background);border-radius:999px;padding:2px 12px;cursor:pointer}
+.w-nav button{border:1px solid var(--line);background:var(--gestalt-color-background);border-radius:var(--gestalt-radius-pill);padding:2px 12px;cursor:pointer}
 .w-nav button[aria-disabled="true"]{opacity:.4;cursor:default}
 .w-nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .w-pos{color:var(--muted);font-variant-numeric:tabular-nums}
 .w-state{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-inline) 14px;margin:6px 0;font-size:.86em}
 .w-state div{display:flex;gap:var(--gestalt-gap-inline)}
-.w-state dt{color:var(--muted)}.w-state dd{margin:0;font-weight:590}
+.w-state dt{color:var(--muted)}.w-state dd{margin:0;font-weight:var(--gestalt-weight-semibold)}
 .w-hide{visibility:hidden}
-.w-tag{font-size:.75em;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.w-tag{font-size:.75em;color:var(--muted);border:1px solid var(--line);border-radius:var(--gestalt-radius-pill);padding:0 4px}
 .w-cell-ref{border:0;background:none;color:var(--accent);font-size:.8em;cursor:pointer;padding:0 2px}
 .wl-svg{display:block;height:auto;max-width:none}
-.wl-svg text{fill:var(--fg);font-size:10px}
-.wl-svg .wl-name{font-size:11px;font-weight:590}
+.wl-svg text{fill:var(--fg);font-size:var(--gestalt-type-caption-size)}
+.wl-svg .wl-name{font-size:var(--gestalt-type-caption-size);font-weight:var(--gestalt-weight-semibold)}
 .wl-lane{stroke:var(--line);stroke-width:1}
 .wl-edge{fill:none;stroke:var(--muted);stroke-width:2}
 .wl-copy{fill:none;stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
@@ -418,8 +418,8 @@ path.w-gone{stroke-dasharray:3 3}
 .wl-c0 .wl-name,.wl-c1 .wl-name,.wl-c2 .wl-name,.wl-c3 .wl-name,.wl-c4 .wl-name,.wl-c5 .wl-name{fill:currentColor}
 .wc{border-collapse:collapse;font-size:.86em;min-width:100%}
 .wc th,.wc td{border:1px solid var(--line);padding:4px 6px;text-align:center;vertical-align:middle}
-.wc thead th{color:var(--muted);font-weight:590}
-.wc-span{display:block;background:var(--chip);border:1px solid var(--line);border-radius:var(--gestalt-radius-card);padding:2px 6px}
+.wc thead th{color:var(--muted);font-weight:var(--gestalt-weight-semibold)}
+.wc-span{display:block;background:var(--chip);border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);padding:2px 6px}
 .wc-at{background:none;border:1px solid var(--gestalt-color-line-strong)}
 .wc-release{background:var(--fg);color:var(--bg)}
 .wc-warn{background:color-mix(in srgb, var(--gestalt-color-danger-text) 22%, transparent)}
@@ -431,18 +431,18 @@ path.w-gone{stroke-dasharray:3 3}
 .wst-loop{stroke:var(--gestalt-color-danger-text);stroke-dasharray:4 3}
 .wst-head{fill:var(--muted)}
 .wst-dot circle{fill:var(--gestalt-color-background);stroke:var(--muted);stroke-width:1.5}
-.wst-dot text{fill:var(--fg);font-size:10px}
+.wst-dot text{fill:var(--fg);font-size:var(--gestalt-type-caption-size)}
 .wst-dot.wst-opt circle{stroke-dasharray:3 2}
 .wst-dot.w-gone circle{stroke:var(--muted);stroke-dasharray:3 2}
 .wst-dot.w-focus circle{fill:var(--accent-fill)}.wst-dot.w-focus text{fill:var(--on-accent)}
 .wst-cards{list-style:none;padding:0;margin:6px 0;display:grid;gap:var(--gestalt-gap-inline)}
-.wst-card{display:flex;gap:var(--gestalt-gap-stack);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.wst-card{display:flex;gap:var(--gestalt-gap-stack);border:1px solid var(--line);border-radius:var(--gestalt-radius-tab);padding:6px 10px}
 .wst-card p{margin:2px 0;font-size:.9em}
 .wst-card.wst-opt{border-style:dashed}
 .wst-card.w-ill{border-style:dashed;color:var(--muted)}
 .wst-card.w-gone{border-style:dashed}.wst-card.w-gone b{text-decoration:line-through}
 .wst-card.w-focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.wst-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--chip-soft);display:grid;place-items:center;font-size:.8em;font-weight:590}
+.wst-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--chip-soft);display:grid;place-items:center;font-size:.8em;font-weight:var(--gestalt-weight-semibold)}
 .wst-back{color:var(--gestalt-color-danger-text)}
 .wa{border-collapse:collapse;width:100%;font-size:.9em}
 .wa th,.wa td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}

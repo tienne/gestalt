@@ -72,73 +72,28 @@
     "legacy-token": 1
   },
   "packages/viewer/src/digest/diagram-css.ts": {
-    "font-size": 8,
-    "font-weight": 12,
-    "motion": 19,
-    "legacy-token": 1
-  },
-  "packages/viewer/src/digest/library.ts": {
-    "font-weight": 2,
-    "radius": 1,
+    "font-size": 5,
     "motion": 1
   },
   "packages/viewer/src/digest/prd-css.ts": {
-    "font-size": 55,
-    "font-weight": 21,
-    "radius": 45,
-    "shadow": 2,
-    "legacy-token": 1
+    "radius": 2,
+    "shadow": 1
   },
   "packages/viewer/src/digest/render-html.ts": {
-    "font-size": 2,
-    "font-weight": 15,
-    "radius": 17,
-    "motion": 1,
-    "legacy-token": 7
+    "radius": 2
   },
   "packages/viewer/src/digest/render-lens.ts": {
-    "font-size": 1,
-    "font-weight": 5,
-    "radius": 11,
-    "motion": 2,
-    "legacy-token": 9
+    "radius": 2
   },
   "packages/viewer/src/digest/render-widgets-flow.ts": {
-    "font-size": 3,
-    "font-weight": 4,
-    "radius": 3,
-    "shadow": 1,
-    "legacy-token": 1
-  },
-  "packages/viewer/src/digest/render-widgets-graph.ts": {
-    "font-size": 3,
-    "font-weight": 1
-  },
-  "packages/viewer/src/digest/render-widgets.ts": {
-    "font-size": 2,
-    "font-weight": 1,
-    "radius": 3,
-    "legacy-token": 4
+    "shadow": 1
   },
   "packages/viewer/src/digest/theme-diary.ts": {
-    "font-weight": 17,
-    "radius": 5,
-    "legacy-token": 8
+    "radius": 2
   },
   "packages/viewer/src/explain-view/render.ts": {
     "shadow": 2,
     "legacy-token": 20
-  },
-  "packages/viewer/src/research/canvas-view.ts": {
-    "font-size": 2,
-    "radius": 3,
-    "shadow": 1
-  },
-  "packages/viewer/src/research/render-html.ts": {
-    "font-size": 13,
-    "font-weight": 2,
-    "radius": 9,
-    "legacy-token": 1
   },
   "packages/viewer/src/visual-system/docs-components.ts": {
     "legacy-token": 8
