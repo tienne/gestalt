@@ -222,6 +222,48 @@ describe('buildStructureChangeSummary', () => {
     expect(mixed.publicApi.map((e) => e.name)).toEqual(['ges_x']);
   });
 
+  it('선택 필드 추가는 나머지, 필수 필드 추가와 삭제, 선택에서 필수로 바뀐 건 공개 API 깨짐이다', () => {
+    const field = (name: string, optional: boolean): StructureItem => ({
+      id: stableId('ts-field', 'lib', 'Options', name),
+      kind: 'ts-field',
+      name: `lib#Options.${name}`,
+      attributes: {
+        kind: 'property',
+        optional,
+        readonly: false,
+        signature: `${name}${optional ? '?' : ''}: string`,
+      },
+    });
+    const families = { 'ts-public-api': 'public-api' } as const;
+    const summarize = (before: StructureItem[], after: StructureItem[]) =>
+      buildStructureChangeSummary({
+        base: 'a',
+        head: 'b',
+        diffs: [diffStructure(doc('ts-public-api', before), doc('ts-public-api', after))],
+        families,
+        reports: reports({}, {}),
+      });
+
+    const optionalAdded = summarize([field('a', false)], [field('a', false), field('b', true)]);
+    expect(optionalAdded.publicApi).toEqual([]);
+    expect(optionalAdded.other.map((e) => e.name)).toEqual(['lib#Options.b']);
+
+    const requiredAdded = summarize([field('a', false)], [field('a', false), field('b', false)]);
+    expect(requiredAdded.publicApi.map((e) => `${e.change} ${e.name}`)).toEqual([
+      'added lib#Options.b',
+    ]);
+
+    const removed = summarize([field('a', false), field('b', true)], [field('a', false)]);
+    expect(removed.publicApi.map((e) => `${e.change} ${e.name}`)).toEqual([
+      'removed lib#Options.b',
+    ]);
+
+    const tightened = summarize([field('a', true)], [field('a', false)]);
+    expect(tightened.publicApi.map((e) => `${e.change} ${e.name}`)).toEqual([
+      'modified lib#Options.a',
+    ]);
+  });
+
   it('구조 변경이 없어도 새 규칙 위반이 있으면 바뀐 것으로 본다', () => {
     const violation: StructureRuleViolation = {
       rule: 'core-stays-leaf',

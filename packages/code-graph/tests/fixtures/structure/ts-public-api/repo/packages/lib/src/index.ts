@@ -44,5 +44,6 @@ export const double = (n: number): number => n * 2;
 export { math };
 export * from './reexport.js';
 export * as shapes from './shapes.js';
+export type { Circle, Point, Shape } from './shapes.js';
 export { readFile as read } from 'node:fs';
 export type { Readable } from 'node:stream';

@@ -93,6 +93,49 @@ describe('ts-public-api 추출기', () => {
     expect(diff.modified.map((c) => c.id)).toEqual(['ts-export:solo#f']);
   });
 
+  it('인터페이스와 객체 타입 별칭의 필드를 선택 여부와 함께 따로 담는다', async () => {
+    const doc = await fixtureDoc();
+    expect(attrs(doc, 'ts-export:@acme/lib#Circle')).toEqual({
+      kind: 'interface',
+      signature: 'interface Circle { }',
+    });
+    expect(attrs(doc, 'ts-field:@acme/lib#Circle#label')).toEqual({
+      kind: 'property',
+      optional: true,
+      readonly: false,
+      signature: 'label?: string',
+    });
+    expect(attrs(doc, 'ts-field:@acme/lib#Circle#kind')?.['readonly']).toBe(true);
+    expect(attrs(doc, 'ts-field:@acme/lib#Circle#area')?.['kind']).toBe('method');
+    expect(attrs(doc, 'ts-field:@acme/lib#Point#z')?.['optional']).toBe(true);
+    // 병합 선언의 필드는 한 인터페이스로 모인다
+    expect(attrs(doc, 'ts-field:@acme/lib#Options#retries')?.['optional']).toBe(false);
+    expect(attrs(doc, 'ts-field:@acme/lib#Options#verbose')?.['optional']).toBe(true);
+    // 유니온 같은 별칭은 필드로 안 나눈다
+    expect(attrs(doc, 'ts-export:@acme/lib#Shape')?.['signature']).toBe(
+      'type Shape = Circle | Square',
+    );
+    expect(doc.relations.map((r) => r.id)).toContain(
+      'has-field(ts-export:@acme/lib#Circle -> ts-field:@acme/lib#Circle#label)',
+    );
+  });
+
+  it('필드를 더하면 인터페이스 수정이 아니라 필드 추가로 나온다', async () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export interface Opts {\n  a: string;\n}\n',
+    });
+    const run = async () =>
+      (await extractAt(root, { extractors: [tsPublicApiExtractor] })).documents[0]!;
+    const before = await run();
+    writeFiles(root, {
+      'src/index.ts': 'export interface Opts {\n  a: string;\n  b?: number;\n}\n',
+    });
+    const diff = diffStructure(before, await run());
+    expect(diff.modified).toEqual([]);
+    expect(diff.added.map((i) => i.id)).toEqual(['ts-field:solo#Opts#b']);
+  });
+
   it('determinism check를 통과한다', async () => {
     const [report] = await fixtureDeterminism([tsPublicApiExtractor]);
     expect(report!.ok).toBe(true);

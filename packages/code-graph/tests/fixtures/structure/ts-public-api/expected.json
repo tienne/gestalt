@@ -53,6 +53,16 @@
     },
     {
       "attributes": {
+        "kind": "interface",
+        "signature": "interface Circle { }"
+      },
+      "id": "ts-export:@acme/lib#Circle",
+      "kind": "ts-export",
+      "name": "@acme/lib#Circle",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
         "kind": "class",
         "signature": "class Counter { count; constructor(readonly label: string) increment(by = 1): number }"
       },
@@ -84,12 +94,22 @@
     {
       "attributes": {
         "kind": "interface",
-        "signature": "interface Options { verbose?: boolean; } ; interface Options { retries: number; }"
+        "signature": "interface Options { } ; interface Options { }"
       },
       "id": "ts-export:@acme/lib#Options",
       "kind": "ts-export",
       "name": "@acme/lib#Options",
       "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Point = { }"
+      },
+      "id": "ts-export:@acme/lib#Point",
+      "kind": "ts-export",
+      "name": "@acme/lib#Point",
+      "path": "packages/lib/src/shapes.ts"
     },
     {
       "attributes": {
@@ -99,6 +119,16 @@
       "id": "ts-export:@acme/lib#Readable",
       "kind": "ts-export",
       "name": "@acme/lib#Readable"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Shape = Circle | Square"
+      },
+      "id": "ts-export:@acme/lib#Shape",
+      "kind": "ts-export",
+      "name": "@acme/lib#Shape",
+      "path": "packages/lib/src/shapes.ts"
     },
     {
       "attributes": {
@@ -162,7 +192,7 @@
     {
       "attributes": {
         "kind": "namespace",
-        "signature": "{ Circle, Square }"
+        "signature": "{ Circle, Point, Shape, Square }"
       },
       "id": "ts-export:@acme/lib#shapes",
       "kind": "ts-export",
@@ -201,6 +231,16 @@
     },
     {
       "attributes": {
+        "kind": "interface",
+        "signature": "interface Circle { }"
+      },
+      "id": "ts-export:acme-root#Circle",
+      "kind": "ts-export",
+      "name": "acme-root#Circle",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
         "kind": "class",
         "signature": "class Counter { count; constructor(readonly label: string) increment(by = 1): number }"
       },
@@ -232,12 +272,22 @@
     {
       "attributes": {
         "kind": "interface",
-        "signature": "interface Options { verbose?: boolean; } ; interface Options { retries: number; }"
+        "signature": "interface Options { } ; interface Options { }"
       },
       "id": "ts-export:acme-root#Options",
       "kind": "ts-export",
       "name": "acme-root#Options",
       "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Point = { }"
+      },
+      "id": "ts-export:acme-root#Point",
+      "kind": "ts-export",
+      "name": "acme-root#Point",
+      "path": "packages/lib/src/shapes.ts"
     },
     {
       "attributes": {
@@ -247,6 +297,16 @@
       "id": "ts-export:acme-root#Readable",
       "kind": "ts-export",
       "name": "acme-root#Readable"
+    },
+    {
+      "attributes": {
+        "kind": "type",
+        "signature": "type Shape = Circle | Square"
+      },
+      "id": "ts-export:acme-root#Shape",
+      "kind": "ts-export",
+      "name": "acme-root#Shape",
+      "path": "packages/lib/src/shapes.ts"
     },
     {
       "attributes": {
@@ -320,7 +380,7 @@
     {
       "attributes": {
         "kind": "namespace",
-        "signature": "{ Circle, Square }"
+        "signature": "{ Circle, Point, Shape, Square }"
       },
       "id": "ts-export:acme-root#shapes",
       "kind": "ts-export",
@@ -336,6 +396,222 @@
       "kind": "ts-export",
       "name": "acme-root#typed",
       "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "optional": false,
+        "readonly": false,
+        "signature": "area(): number"
+      },
+      "id": "ts-field:@acme/lib#Circle#area",
+      "kind": "ts-field",
+      "name": "@acme/lib#Circle.area",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": true,
+        "signature": "readonly kind: 'circle'"
+      },
+      "id": "ts-field:@acme/lib#Circle#kind",
+      "kind": "ts-field",
+      "name": "@acme/lib#Circle.kind",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "label?: string"
+      },
+      "id": "ts-field:@acme/lib#Circle#label",
+      "kind": "ts-field",
+      "name": "@acme/lib#Circle.label",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "r: number"
+      },
+      "id": "ts-field:@acme/lib#Circle#r",
+      "kind": "ts-field",
+      "name": "@acme/lib#Circle.r",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "retries: number"
+      },
+      "id": "ts-field:@acme/lib#Options#retries",
+      "kind": "ts-field",
+      "name": "@acme/lib#Options.retries",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "verbose?: boolean"
+      },
+      "id": "ts-field:@acme/lib#Options#verbose",
+      "kind": "ts-field",
+      "name": "@acme/lib#Options.verbose",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "x: number"
+      },
+      "id": "ts-field:@acme/lib#Point#x",
+      "kind": "ts-field",
+      "name": "@acme/lib#Point.x",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "y: number"
+      },
+      "id": "ts-field:@acme/lib#Point#y",
+      "kind": "ts-field",
+      "name": "@acme/lib#Point.y",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "z?: number"
+      },
+      "id": "ts-field:@acme/lib#Point#z",
+      "kind": "ts-field",
+      "name": "@acme/lib#Point.z",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "method",
+        "optional": false,
+        "readonly": false,
+        "signature": "area(): number"
+      },
+      "id": "ts-field:acme-root#Circle#area",
+      "kind": "ts-field",
+      "name": "acme-root#Circle.area",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": true,
+        "signature": "readonly kind: 'circle'"
+      },
+      "id": "ts-field:acme-root#Circle#kind",
+      "kind": "ts-field",
+      "name": "acme-root#Circle.kind",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "label?: string"
+      },
+      "id": "ts-field:acme-root#Circle#label",
+      "kind": "ts-field",
+      "name": "acme-root#Circle.label",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "r: number"
+      },
+      "id": "ts-field:acme-root#Circle#r",
+      "kind": "ts-field",
+      "name": "acme-root#Circle.r",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "retries: number"
+      },
+      "id": "ts-field:acme-root#Options#retries",
+      "kind": "ts-field",
+      "name": "acme-root#Options.retries",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "verbose?: boolean"
+      },
+      "id": "ts-field:acme-root#Options#verbose",
+      "kind": "ts-field",
+      "name": "acme-root#Options.verbose",
+      "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "x: number"
+      },
+      "id": "ts-field:acme-root#Point#x",
+      "kind": "ts-field",
+      "name": "acme-root#Point.x",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "y: number"
+      },
+      "id": "ts-field:acme-root#Point#y",
+      "kind": "ts-field",
+      "name": "acme-root#Point.y",
+      "path": "packages/lib/src/shapes.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "z?: number"
+      },
+      "id": "ts-field:acme-root#Point#z",
+      "kind": "ts-field",
+      "name": "acme-root#Point.z",
+      "path": "packages/lib/src/shapes.ts"
     }
   ],
   "relations": [
@@ -345,6 +621,13 @@
       "id": "exports(ts-entry:@acme/app -> ts-export:@acme/app#startApp)",
       "kind": "exports",
       "to": "ts-export:@acme/app#startApp"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Circle)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Circle"
     },
     {
       "attributes": {},
@@ -377,9 +660,23 @@
     {
       "attributes": {},
       "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Point)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Point"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
       "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Readable)",
       "kind": "exports",
       "to": "ts-export:@acme/lib#Readable"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib",
+      "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#Shape)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib#Shape"
     },
     {
       "attributes": {},
@@ -454,6 +751,13 @@
     {
       "attributes": {},
       "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Circle)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Circle"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
       "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Counter)",
       "kind": "exports",
       "to": "ts-export:acme-root#Counter"
@@ -482,9 +786,23 @@
     {
       "attributes": {},
       "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Point)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Point"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
       "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Readable)",
       "kind": "exports",
       "to": "ts-export:acme-root#Readable"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:acme-root",
+      "id": "exports(ts-entry:acme-root -> ts-export:acme-root#Shape)",
+      "kind": "exports",
+      "to": "ts-export:acme-root#Shape"
     },
     {
       "attributes": {},
@@ -548,6 +866,132 @@
       "id": "exports(ts-entry:acme-root -> ts-export:acme-root#typed)",
       "kind": "exports",
       "to": "ts-export:acme-root#typed"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Circle",
+      "id": "has-field(ts-export:@acme/lib#Circle -> ts-field:@acme/lib#Circle#area)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Circle#area"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Circle",
+      "id": "has-field(ts-export:@acme/lib#Circle -> ts-field:@acme/lib#Circle#kind)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Circle#kind"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Circle",
+      "id": "has-field(ts-export:@acme/lib#Circle -> ts-field:@acme/lib#Circle#label)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Circle#label"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Circle",
+      "id": "has-field(ts-export:@acme/lib#Circle -> ts-field:@acme/lib#Circle#r)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Circle#r"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Options",
+      "id": "has-field(ts-export:@acme/lib#Options -> ts-field:@acme/lib#Options#retries)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Options#retries"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Options",
+      "id": "has-field(ts-export:@acme/lib#Options -> ts-field:@acme/lib#Options#verbose)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Options#verbose"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Point",
+      "id": "has-field(ts-export:@acme/lib#Point -> ts-field:@acme/lib#Point#x)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Point#x"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Point",
+      "id": "has-field(ts-export:@acme/lib#Point -> ts-field:@acme/lib#Point#y)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Point#y"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/lib#Point",
+      "id": "has-field(ts-export:@acme/lib#Point -> ts-field:@acme/lib#Point#z)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/lib#Point#z"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Circle",
+      "id": "has-field(ts-export:acme-root#Circle -> ts-field:acme-root#Circle#area)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Circle#area"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Circle",
+      "id": "has-field(ts-export:acme-root#Circle -> ts-field:acme-root#Circle#kind)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Circle#kind"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Circle",
+      "id": "has-field(ts-export:acme-root#Circle -> ts-field:acme-root#Circle#label)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Circle#label"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Circle",
+      "id": "has-field(ts-export:acme-root#Circle -> ts-field:acme-root#Circle#r)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Circle#r"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Options",
+      "id": "has-field(ts-export:acme-root#Options -> ts-field:acme-root#Options#retries)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Options#retries"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Options",
+      "id": "has-field(ts-export:acme-root#Options -> ts-field:acme-root#Options#verbose)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Options#verbose"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Point",
+      "id": "has-field(ts-export:acme-root#Point -> ts-field:acme-root#Point#x)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Point#x"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Point",
+      "id": "has-field(ts-export:acme-root#Point -> ts-field:acme-root#Point#y)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Point#y"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:acme-root#Point",
+      "id": "has-field(ts-export:acme-root#Point -> ts-field:acme-root#Point#z)",
+      "kind": "has-field",
+      "to": "ts-field:acme-root#Point#z"
     }
   ],
   "schemaVersion": 1
