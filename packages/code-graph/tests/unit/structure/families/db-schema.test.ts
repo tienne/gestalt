@@ -136,6 +136,94 @@ describe('DB 스키마 묶음', () => {
     expect(refs(d)).toEqual(['db-column:orders#account_id -> db-table:accounts cascade']);
   });
 
+  it('typeorm-schema: 부모 클래스와 임베디드 칸을 펴고 조인 칸과 연결 테이블을 만든다', async () => {
+    const d = await doc('typeorm-schema');
+    expect(ids(d)).toEqual(
+      expect.arrayContaining([
+        'db-table:blog_post',
+        'db-column:users#createdAt',
+        'db-column:users#homeStreet',
+        'db-column:users#workCity',
+        'db-column:users#display_name',
+        'db-column:blog_post_tags_tag#blogPostId',
+        'db-column:blog_post_tags_tag#tagSlug',
+      ]),
+    );
+    expect(ids(d)).not.toContain('db-table:spec_only');
+    expect(ids(d)).not.toContain('db-column:blog_post#reviewerId');
+    expect(attrs(d, 'db-table:user_stats')?.['kind']).toBe('view');
+    expect(attrs(d, 'db-table:tag')?.['indexes']).toEqual([
+      'tag_label_idx(label)',
+      'unique (label, slug)',
+    ]);
+    expect(attrs(d, 'db-table:blog_post_tags_tag')?.['primaryKey']).toEqual([
+      'blogPostId',
+      'tagSlug',
+    ]);
+    expect(refs(d)).toEqual([
+      'db-column:blog_post#authorId -> db-table:users CASCADE',
+      'db-column:blog_post#editor_id -> db-table:users',
+      'db-column:blog_post_tags_tag#blogPostId -> db-table:blog_post',
+      'db-column:blog_post_tags_tag#tagSlug -> db-table:tag',
+    ]);
+  });
+
+  it('sequelize-schema: define과 init, 데코레이터 모델에 기본 이름 규칙과 연관 외래키를 적용한다', async () => {
+    const d = await doc('sequelize-schema');
+    expect(ids(d)).toEqual(
+      expect.arrayContaining([
+        'db-column:Players#nick_name',
+        'db-column:Players#deleted_at',
+        'db-column:Match#homeTeamId',
+        'db-column:coaches#hired_at',
+        'db-column:Drills#mins',
+      ]),
+    );
+    expect(ids(d)).not.toContain('db-column:Match#created_at');
+    expect(ids(d)).not.toContain('db-column:coaches#updated_at');
+    expect(ids(d)).not.toContain('db-column:coaches#created_at');
+    expect(attrs(d, 'db-table:Players')?.['indexes']).toEqual(['player_nick(nick_name)']);
+    expect(attrs(d, 'db-table:MatchPlayers')?.['primaryKey']).toEqual(['MatchId', 'PlayerId']);
+    expect(refs(d)).toEqual([
+      'db-column:Drills#coach_id -> db-table:coaches',
+      'db-column:Match#homeTeamId -> db-table:teams RESTRICT',
+      'db-column:MatchPlayers#MatchId -> db-table:Match',
+      'db-column:MatchPlayers#PlayerId -> db-table:Players',
+      'db-column:Players#team_id -> db-table:teams CASCADE',
+      'db-column:coaches#team_id -> db-table:teams',
+    ]);
+  });
+
+  it('mongoose-schema: model로 등록한 스키마만 컬렉션으로 담고 중첩 경로와 ref를 편다', async () => {
+    const d = await doc('mongoose-schema');
+    expect(ids(d)).toEqual(
+      expect.arrayContaining([
+        'db-table:users',
+        'db-table:tag_list',
+        'db-table:categories',
+        'db-table:inboxes',
+        'db-column:users#address.zip',
+        'db-column:users#profile.bio',
+        'db-column:posts#meta.views',
+        'db-column:posts#created',
+      ]),
+    );
+    expect(ids(d)).not.toContain('db-column:posts#__v');
+    expect(ids(d)).not.toContain('db-column:posts#updatedAt');
+    expect(ids(d)).not.toContain('db-table:ghosts');
+    expect(ids(d).some((id) => id.includes('draft'))).toBe(false);
+    expect(attrs(d, 'db-column:posts#title')).toMatchObject({ nullable: false });
+    expect(attrs(d, 'db-table:users')?.['indexes']).toEqual([
+      'name_email(name, email)',
+      'unique (email)',
+    ]);
+    expect(refs(d)).toEqual([
+      'db-column:inboxes#owner -> db-table:users',
+      'db-column:posts#author -> db-table:users',
+      'db-column:posts#tags -> db-table:tag_list',
+    ]);
+  });
+
   it('snapshot 옵션이면 툴체인 없이 레포 안 문서를 그대로 낸다', async () => {
     const ex = extractor('django-schema');
     expect(ex.executesToolchain?.({ snapshot: 'structure-snapshot.json' })).toBe(false);

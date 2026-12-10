@@ -100,10 +100,21 @@ function resolveExtractor(ex: Extractor, override?: ExtractorOverride): Resolved
   };
 }
 
-/** 같은 커밋, 같은 추출기 버전, 같은 설정이면 같은 키 */
-function cacheKey(r: ResolvedExtractor, commit: string): string {
+/**
+ * 같은 커밋, 같은 추출기 버전, 같은 설정이면 같은 키. 추출기가 cacheInputs를 내면 그것도 같아야
+ * 한다. 내장 추출기는 이 칸이 없어 예전 키가 그대로 맞는다
+ */
+function cacheKey(r: ResolvedExtractor, source: RepoSource, commit: string): string {
+  const inputs = r.extractor.cacheInputs?.(source);
   const settings = createHash('sha256')
-    .update(canonicalJson({ sources: r.sources, exclude: r.exclude, options: r.options }))
+    .update(
+      canonicalJson({
+        sources: r.sources,
+        exclude: r.exclude,
+        options: r.options,
+        ...(inputs === undefined ? {} : { inputs }),
+      }),
+    )
     .digest('hex')
     .slice(0, 12);
   return `${r.extractor.id}/${commit}-v${r.extractor.version}-${settings}`;
@@ -146,7 +157,7 @@ export async function runExtractors(
       const executes = ex.riskTier === 'toolchain' && (ex.executesToolchain?.(r.options) ?? true);
       if (executes) {
         const command = ex.toolchainCommand?.(r.options) ?? ex.toolchain ?? ex.id;
-        if (!opts.allowToolchain && !((await opts.trust?.(ex, r.options)) ?? false)) {
+        if (!opts.allowToolchain && !((await opts.trust?.(ex, r.options, source)) ?? false)) {
           report.skipped.push({ id: ex.id, reason: 'untrusted', detail: command });
           continue;
         }
@@ -159,7 +170,7 @@ export async function runExtractors(
       }
 
       const start = performance.now();
-      const key = source.commit && opts.cache ? cacheKey(r, source.commit) : undefined;
+      const key = source.commit && opts.cache ? cacheKey(r, source, source.commit) : undefined;
       const cached = key ? opts.cache!.read(key) : undefined;
       if (cached && cached.extractor === ex.id) {
         documents.push(cached);

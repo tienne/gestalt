@@ -82,11 +82,11 @@ PR(`pull_request`)의 CI는 먼저 plan 잡이 `scripts/ci-plan.ts plan`을 돌�
 
 ### affected일 때 도는 것
 
-바뀐 파일은 소스(`src/`, `packages/*/src/`, `bin/`, `benchmarks/`의 코드), 테스트 코드(`tests/`, `packages/*/tests/`), 문서(`docs/`, md), plugin md, 생성 에이전트(`agents/`의 md)로 나눈다.
+바뀐 파일은 소스(`src/`, `packages/*/src/`, `bin/`, `benchmarks/`의 코드), 테스트 코드(`tests/`, `packages/*/tests/`), 문서(`docs/`, 루트와 `src/`, `packages/*/src/`의 md, `changelog.d/` 바로 아래 md), plugin md, 생성 에이전트(`agents/`의 md)로 나눈다.
 
 | 잡 | affected에서 |
 |---|---|
-| check | typecheck는 소스가 바뀔 때만 전체로 돈다(tsc는 프로그램 전체를 봐야 한다). lint와 format:check는 바뀐 파일만 본다. verify:skill-confusion과 build, test:plugin-install은 늘 돈다. build의 postbuild가 plugin과 docs의 md를 verify:*로 검사하므로 md만 바뀌어도 이 검사는 그대로 걸린다 |
+| check | typecheck는 소스가 바뀔 때만 전체로 돈다(tsc는 프로그램 전체를 봐야 한다). lint와 format:check는 바뀐 파일만 본다. verify:skill-confusion과 build, test:plugin-install은 늘 돈다. build의 postbuild가 plugin과 docs의 md를 verify:*로, `changelog.d/` 조각의 형식을 verify:changelog로 검사하므로 md만 바뀌어도 이 검사는 그대로 걸린다 |
 | test | 아래 방식으로 고른 테스트만 커버리지 없이 돈다. 고른 파일이 200개(`SHARD_THRESHOLD`) 이하면 러너 한 대로 돌고 test-report를 건너뛴다. 고른 테스트가 없으면 잡을 건너뛴다 |
 | native | 소스가 바뀔 때만 돈다 |
 

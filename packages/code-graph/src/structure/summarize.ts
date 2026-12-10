@@ -44,23 +44,35 @@ export interface SummarizeStructureOptions extends RunOptions {
 export const RULES_ERROR_ID = 'rules';
 
 interface LoadedRules {
+  /** 읽은 규칙 파일 경로. 파일이 없거나 깨졌으면 undefined다 */
+  source?: string;
   comparison?: ComparisonRules;
   forbidden: ForbiddenRuleSpec[];
   errors: ExtractorError[];
 }
 
+/** 규칙 파일이 없거나 risks 절이 없으면 내장 기본 위험 규칙이 붙는다 */
 function loadRules(repoRoot: string, opts: SummarizeStructureOptions): LoadedRules {
+  const families = familiesOf(opts.extractors);
   try {
     const file = loadRulesFile(
       openRepoSource(repoRoot, opts.head),
       opts.rulesPath ?? DEFAULT_RULES_PATH,
     );
-    if (!file) return { forbidden: [], errors: [] };
-    return { comparison: compileComparisonRules(file), forbidden: file.forbidden, errors: [] };
+    return {
+      ...(file ? { source: file.source } : {}),
+      comparison: compileComparisonRules(file, families),
+      forbidden: file?.forbidden ?? [],
+      errors: [],
+    };
   } catch (e) {
     if (!(e instanceof StructureRuleError)) throw e;
-    // 규칙 파일이 깨져도 구조 비교는 낸다. 규칙 없이 ID로만 비교하고 오류를 요약에 싣는다
-    return { forbidden: [], errors: [{ id: RULES_ERROR_ID, message: e.message }] };
+    // 규칙 파일이 깨져도 구조 비교는 낸다. 파일 규칙 없이 기본 위험 규칙만 걸고 오류를 요약에 싣는다
+    return {
+      comparison: compileComparisonRules(undefined, families),
+      forbidden: [],
+      errors: [{ id: RULES_ERROR_ID, message: e.message }],
+    };
   }
 }
 
@@ -86,22 +98,29 @@ async function compareWithRules(
   }
 }
 
+/** 규칙을 건 두 시점 비교. 리뷰 요약과 `structure diff`가 같이 쓴다 */
+export interface RuledComparison {
+  compare: CompareResult;
+  /** 이번 변경으로 새로 생긴 의존 금지 규칙 위반 */
+  violations: StructureRuleViolation[];
+  /** 규칙 파일 경로. 파일이 없거나 깨졌으면 undefined이고 기본 위험 규칙만 걸린다 */
+  rulesSource?: string;
+  /** 규칙 파일이 깨졌거나 규칙 식이 평가 중에 깨진 자리. 비교는 규칙 없이 계속한다 */
+  rulesErrors: ExtractorError[];
+  /** 이름 바뀜, 위험, 위반을 묶은 요약 */
+  summary: StructureChangeSummary;
+}
+
 /**
- * 두 시점을 비교해 리뷰와 Evaluate가 맨 위에 그릴 구조 변경 요약을 만든다.
- * 고른 추출기가 이 레포에 하나도 안 맞으면 undefined다. 그리지 않을 요약이라서다
+ * 두 시점을 head 시점의 rules.yaml(없으면 기본 위험 규칙)로 비교하고 새 위반과 요약까지 낸다.
+ * 규칙 파일이 깨져도 비교는 내고 오류를 rulesErrors와 요약 오류 칸에 싣는다
  */
-export async function summarizeStructureChanges(
+export async function compareStructureWithRules(
   repoRoot: string,
   opts: SummarizeStructureOptions,
-): Promise<StructureChangeSummary | undefined> {
+): Promise<RuledComparison> {
   const rules = loadRules(repoRoot, opts);
   const { compare, errors } = await compareWithRules(repoRoot, opts, rules);
-  const headNotApplicable = new Set(compare.head.report.notApplicable);
-  const notApplicable = new Set(
-    compare.base.report.notApplicable.filter((id) => headNotApplicable.has(id)),
-  );
-  if (opts.extractors.every((ex) => notApplicable.has(ex.id))) return undefined;
-
   const violations =
     rules.forbidden.length > 0
       ? newViolations(
@@ -118,7 +137,31 @@ export async function summarizeStructureChanges(
     violations,
     documents: [...compare.base.documents, ...compare.head.documents],
   });
-  summary.errors.push(...rules.errors, ...errors);
+  const rulesErrors = [...rules.errors, ...errors];
+  summary.errors.push(...rulesErrors);
+  return {
+    compare,
+    violations,
+    ...(rules.source ? { rulesSource: rules.source } : {}),
+    rulesErrors,
+    summary,
+  };
+}
+
+/**
+ * 두 시점을 비교해 리뷰와 Evaluate가 맨 위에 그릴 구조 변경 요약을 만든다.
+ * 고른 추출기가 이 레포에 하나도 안 맞으면 undefined다. 그리지 않을 요약이라서다
+ */
+export async function summarizeStructureChanges(
+  repoRoot: string,
+  opts: SummarizeStructureOptions,
+): Promise<StructureChangeSummary | undefined> {
+  const { compare, summary } = await compareStructureWithRules(repoRoot, opts);
+  const headNotApplicable = new Set(compare.head.report.notApplicable);
+  const notApplicable = new Set(
+    compare.base.report.notApplicable.filter((id) => headNotApplicable.has(id)),
+  );
+  if (opts.extractors.every((ex) => notApplicable.has(ex.id))) return undefined;
   return summary;
 }
 

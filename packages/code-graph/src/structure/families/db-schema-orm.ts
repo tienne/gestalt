@@ -19,7 +19,7 @@ import {
  * 인자)은 그 관계만 빠진다
  */
 
-function underAny(file: string, roots: readonly string[] | undefined): boolean {
+export function underAny(file: string, roots: readonly string[] | undefined): boolean {
   if (!roots) return true;
   return roots.some((r) => {
     const root = r.replace(/^\.\//, '').replace(/\/$/, '');

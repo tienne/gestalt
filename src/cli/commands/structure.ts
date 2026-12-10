@@ -10,7 +10,9 @@ import {
   BookmarkError,
   DEFAULT_SWEEP_LIMIT,
   listStructureExtractors,
+  listStructureTrust,
   promptingTrust,
+  revokeStructureTrust,
   repoBookmarkStore,
   saveSweepBookmarks,
   structureSweep,
@@ -27,8 +29,10 @@ import {
   structureRules,
   structureSnapshot,
   type SnapshotMode,
+  type TrustEntry,
   type TrustPolicy,
   type TrustPrompt,
+  type TrustStore,
 } from '#code-graph/structure/index.js';
 import {
   buildProjection,
@@ -153,23 +157,31 @@ export async function structureExtractCommand(
   return { output: formatReport(result.report), exitCode };
 }
 
+/**
+ * 구조 비교. head 시점의 rules.yaml(없으면 기본 위험 규칙)을 걸고 요약과 새 위반을 같이 낸다.
+ * 위반이 있어도 종료 코드는 추출 오류만 본다. 위반으로 막으려면 `structure rules --base`를 쓴다
+ */
 export async function structureDiffCommand(
   base: string,
   head: string | undefined,
-  opts: StructureCliOptions,
+  opts: StructureCliOptions & { rules?: string },
   terminal?: TrustTerminal,
 ): Promise<StructureCliResult> {
   const { repoRoot, ...rest } = common(opts, terminal);
-  const result = await structureDiff(repoRoot, { ...rest, base, head });
-  const failed = result.base.report.errors.length + result.head.report.errors.length > 0;
+  const result = await structureDiff(repoRoot, { ...rest, base, head, rulesPath: opts.rules });
+  const { compare } = result;
+  const failed = compare.base.report.errors.length + compare.head.report.errors.length > 0;
   const exitCode = failed ? 1 : 0;
   if (opts.json) {
     return {
       output: json({
-        changedFiles: result.changedFiles,
-        diffs: result.diffs,
-        base: result.base.report,
-        head: result.head.report,
+        changedFiles: compare.changedFiles,
+        diffs: compare.diffs,
+        base: compare.base.report,
+        head: compare.head.report,
+        rules: { source: result.rulesSource ?? null, errors: result.rulesErrors },
+        violations: result.violations,
+        summary: result.summary,
       }),
       exitCode,
     };
@@ -338,6 +350,55 @@ export function structureBookmarkRemoveCommand(
       ? { output: `지웠어요: ${name}`, exitCode: 0 }
       : { output: `structure: 북마크 ${name}가 없어요`, exitCode: 1 };
   });
+}
+
+export interface TrustCliOptions {
+  repoRoot?: string;
+  json?: boolean;
+}
+
+const TRUST_KIND_LABEL: Record<TrustEntry['kind'], string> = {
+  user: '사용자 추출기',
+  toolchain: '툴체인 추출기',
+  renderer: '사용자 렌더러',
+  unknown: '추출기',
+};
+
+const TRUST_STATE_LABEL: Record<TrustEntry['state'], string> = {
+  current: '그대로',
+  changed: '바뀜, 다음 실행에서 다시 물어요',
+  missing: '등록에 없음',
+};
+
+function formatTrustEntry(e: TrustEntry): string {
+  return `${e.id}  ${TRUST_KIND_LABEL[e.kind]}  ${TRUST_STATE_LABEL[e.state]}  ${e.trustedAt}`;
+}
+
+/** `structure trust list`. 이 레포에 기억한 추출기와 렌더러 신뢰 */
+export function structureTrustListCommand(
+  opts: TrustCliOptions = {},
+  store?: TrustStore,
+): StructureCliResult {
+  const list = listStructureTrust(resolve(opts.repoRoot ?? process.cwd()), store);
+  if (opts.json) return { output: json(list), exitCode: 0 };
+  if (list.length === 0) return { output: '이 레포에 기억한 신뢰가 없어요.', exitCode: 0 };
+  return { output: list.map(formatTrustEntry).join('\n'), exitCode: 0 };
+}
+
+/** `structure trust revoke <id>`. 렌더러는 `renderer:<id>`로 지운다. 없는 ID면 종료 코드 1 */
+export function structureTrustRevokeCommand(
+  id: string,
+  opts: TrustCliOptions = {},
+  store?: TrustStore,
+): StructureCliResult {
+  const removed = revokeStructureTrust(resolve(opts.repoRoot ?? process.cwd()), id, store);
+  if (opts.json) return { output: json({ removed, id }), exitCode: removed ? 0 : 1 };
+  return removed
+    ? { output: `신뢰를 지웠어요: ${id}. 다음 실행에서 다시 물어요`, exitCode: 0 }
+    : {
+        output: `structure: 기억한 신뢰 ${id}가 없어요. trust list로 ID를 확인해 주세요`,
+        exitCode: 1,
+      };
 }
 
 export interface RenderCliOptions extends StructureCliOptions {

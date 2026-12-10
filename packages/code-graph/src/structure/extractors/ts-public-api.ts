@@ -13,12 +13,23 @@ import {
   unwrapExpression,
 } from './ts-support.js';
 
+/** 인터페이스나 타입 리터럴의 필드 하나. 메서드 시그니처도 필드로 본다 */
+interface FieldInfo {
+  name: string;
+  kind: 'property' | 'method';
+  optional: boolean;
+  readonly: boolean;
+  signature: string;
+}
+
 /** 밖으로 내보낸 심볼 하나 */
 interface ExportInfo {
   kind: string;
   signature: string;
   /** 선언이 있는 파일. 레포 밖 모듈이면 없다 */
   path?: string;
+  /** 인터페이스와 객체 타입 별칭의 필드. 시그니처에서는 빠지고 따로 항목이 된다 */
+  fields?: FieldInfo[];
 }
 
 type ExportMap = Map<string, ExportInfo>;
@@ -78,6 +89,48 @@ function classCuts(node: ts.ClassLikeDeclaration): Range[] {
   return cuts;
 }
 
+function memberName(sf: ts.SourceFile, member: ts.TypeElement): string | undefined {
+  const name = member.name;
+  if (!name) return undefined;
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
+    return name.text;
+  }
+  return normalizeTsText(name.getText(sf));
+}
+
+/**
+ * 속성과 메서드 시그니처를 필드로 떼어 내고 시그니처에서 잘라낼 범위를 돌려준다.
+ * 호출, 생성, 인덱스 시그니처는 이름이 없어 시그니처에 남긴다. 같은 이름의 메서드 오버로드는 합친다
+ */
+function splitFields(
+  sf: ts.SourceFile,
+  members: ts.NodeArray<ts.TypeElement>,
+): { fields: FieldInfo[]; cuts: Range[] } {
+  const byName = new Map<string, FieldInfo>();
+  const cuts: Range[] = [];
+  for (const member of members) {
+    if (!ts.isPropertySignature(member) && !ts.isMethodSignature(member)) continue;
+    const name = memberName(sf, member);
+    if (name === undefined) continue;
+    cuts.push({ pos: member.pos, end: member.end });
+    const signature = normalizeTsText(member.getText(sf)).replace(/[;,]$/, '');
+    const prev = byName.get(name);
+    if (prev) {
+      prev.signature = `${prev.signature} ; ${signature}`;
+      prev.optional ||= member.questionToken !== undefined;
+      continue;
+    }
+    byName.set(name, {
+      name,
+      kind: ts.isMethodSignature(member) ? 'method' : 'property',
+      optional: member.questionToken !== undefined,
+      readonly: hasModifier(member, ts.SyntaxKind.ReadonlyKeyword),
+      signature,
+    });
+  }
+  return { fields: [...byName.values()], cuts };
+}
+
 function variableKeyword(flags: ts.NodeFlags): 'const' | 'let' | 'var' {
   if (flags & ts.NodeFlags.Const) return 'const';
   if (flags & ts.NodeFlags.Let) return 'let';
@@ -122,9 +175,22 @@ function describeDeclaration(
     return { kind: 'class', signature: cutText(sf, node, classCuts(node)) };
   }
   if (ts.isInterfaceDeclaration(node)) {
-    return { kind: 'interface', signature: cutText(sf, node, modifierCut(node)) };
+    const { fields, cuts } = splitFields(sf, node.members);
+    return {
+      kind: 'interface',
+      signature: cutText(sf, node, [...modifierCut(node), ...cuts]),
+      fields,
+    };
   }
   if (ts.isTypeAliasDeclaration(node)) {
+    if (ts.isTypeLiteralNode(node.type)) {
+      const { fields, cuts } = splitFields(sf, node.type.members);
+      return {
+        kind: 'type',
+        signature: cutText(sf, node, [...modifierCut(node), ...cuts]),
+        fields,
+      };
+    }
     return { kind: 'type', signature: cutText(sf, node, modifierCut(node)) };
   }
   if (ts.isEnumDeclaration(node)) {
@@ -152,6 +218,29 @@ function declarationName(node: ts.Statement): string | undefined {
   return undefined;
 }
 
+/** 인터페이스 병합. 같은 이름 필드는 시그니처를 이어 붙인다 */
+function mergeFields(
+  a: FieldInfo[] | undefined,
+  b: FieldInfo[] | undefined,
+): { fields?: FieldInfo[] } {
+  if (!a && !b) return {};
+  const byName = new Map<string, FieldInfo>();
+  for (const f of [...(a ?? []), ...(b ?? [])]) {
+    const prev = byName.get(f.name);
+    byName.set(
+      f.name,
+      prev
+        ? {
+            ...prev,
+            signature: `${prev.signature} ; ${f.signature}`,
+            optional: prev.optional && f.optional,
+          }
+        : { ...f },
+    );
+  }
+  return { fields: [...byName.values()] };
+}
+
 /**
  * 같은 이름의 선언을 합친다. 함수 오버로드는 본문 없는 시그니처만 남기고
  * 인터페이스 병합은 선언을 이어 붙인다
@@ -168,7 +257,11 @@ class ExportBuilder {
     if (prev.info.kind !== info.kind) return;
     if (isOverload) prev.overloads.push(info.signature);
     else if (info.kind !== 'function') {
-      prev.info = { ...prev.info, signature: `${prev.info.signature} ; ${info.signature}` };
+      prev.info = {
+        ...prev.info,
+        signature: `${prev.info.signature} ; ${info.signature}`,
+        ...mergeFields(prev.info.fields, info.fields),
+      };
     }
   }
 
@@ -370,7 +463,9 @@ function packageEntries(ws: TsWorkspace): EntryCandidate[] {
 
 /**
  * package.json이 없는 라이브러리. tsconfig paths의 `*` 없는 별칭을 진입점으로 본다.
- * 별칭이 안 가리키는 project.json 라이브러리는 sourceRoot의 index를 진입점으로 본다
+ * project.json 라이브러리는 sourceRoot의 index를 진입점으로 보는데 별칭이 이미 그 파일을
+ * 가리키면 뺀다. 별칭이 `/mocks`처럼 보조 진입점만 가리키면 index는 따로 남는다.
+ * index가 없으면 예전처럼 별칭이 그 라이브러리 안을 가리키는지로 판단한다
  */
 function workspaceLibraryEntries(
   ws: TsWorkspace,
@@ -379,6 +474,7 @@ function workspaceLibraryEntries(
 ): EntryCandidate[] {
   const out: EntryCandidate[] = [];
   const claimedDirs: string[] = [];
+  const claimedFiles = new Set<string>();
   const configPath = ws.paths.configPath;
   if (configPath) {
     for (const alias of [...ws.paths.aliases.keys()].sort(compareCodeUnits)) {
@@ -386,7 +482,10 @@ function workspaceLibraryEntries(
       const resolved = ws.resolvePathAlias(alias);
       const target = ws.paths.aliases.get(alias)?.[0] ?? '';
       out.push({ name: alias, target, resolved, manifestPath: configPath, via: 'tsconfig-paths' });
-      if (resolved) claimedDirs.push(dirnameOf(resolved));
+      if (resolved) {
+        claimedDirs.push(dirnameOf(resolved));
+        claimedFiles.add(resolved);
+      }
     }
   }
   const projectFiles = ctx.files.filter((f) => f === 'project.json' || f.endsWith('/project.json'));
@@ -396,15 +495,18 @@ function workspaceLibraryEntries(
     const dir = dirnameOf(file);
     const sourceRoot =
       typeof project['sourceRoot'] === 'string' ? project['sourceRoot'] : joinRel(dir, 'src')!;
-    if (claimedDirs.some((d) => d === sourceRoot || d.startsWith(`${sourceRoot}/`) || d === dir))
-      continue;
+    const target = `${sourceRoot}/index.ts`;
+    const resolved = ws.resolveEntryTarget('.', target);
+    const claimed = resolved
+      ? claimedFiles.has(resolved)
+      : claimedDirs.some((d) => d === sourceRoot || d.startsWith(`${sourceRoot}/`) || d === dir);
+    if (claimed) continue;
     const name = typeof project['name'] === 'string' ? project['name'] : dir;
     if (taken.has(name)) continue;
-    const target = `${sourceRoot}/index.ts`;
     out.push({
       name,
       target,
-      resolved: ws.resolveEntryTarget('.', target),
+      resolved,
       manifestPath: file,
       via: 'project.json',
     });
@@ -451,6 +553,28 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
         to: id,
         attributes: {},
       });
+      for (const field of info.fields ?? []) {
+        const fieldId = stableId('ts-field', entryName, name, field.name);
+        items.push({
+          id: fieldId,
+          kind: 'ts-field',
+          name: `${entryName}#${name}.${field.name}`,
+          ...(info.path !== undefined ? { path: info.path } : {}),
+          attributes: {
+            kind: field.kind,
+            optional: field.optional,
+            readonly: field.readonly,
+            signature: field.signature,
+          },
+        });
+        relations.push({
+          id: relationId('has-field', id, fieldId),
+          kind: 'has-field',
+          from: id,
+          to: fieldId,
+          attributes: {},
+        });
+      }
     }
   }
   return { items, relations };
@@ -460,7 +584,9 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
  * 패키지 진입점에서 밖으로 내보내는 심볼. package.json exports(없으면 types, module, main)로
  * 진입점을 찾는다. package.json 없이 tsconfig paths나 project.json으로만 묶인 라이브러리도
  * 진입점으로 본다. 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
- * 시그니처는 본문과 초깃값, 주석을 빼고 담아서 구현만 바뀐 건 수정으로 안 나온다
+ * 시그니처는 본문과 초깃값, 주석을 빼고 담아서 구현만 바뀐 건 수정으로 안 나온다.
+ * 인터페이스와 객체 타입 별칭은 필드를 `ts-field` 항목으로 하나씩 떼어 낸다. 선택 필드 하나를
+ * 더한 걸 심볼 전체의 수정이 아니라 필드 추가로 보게 하려는 것이다
  */
 export const tsPublicApiExtractor: Extractor = {
   id: 'ts-public-api',
@@ -475,6 +601,6 @@ export const tsPublicApiExtractor: Extractor = {
     '**/project.json',
   ],
   exclude: DEFAULT_EXCLUDE,
-  version: 2,
+  version: 4,
   extract,
 };

@@ -14,7 +14,7 @@ export interface CatalogEntry {
   /** projections에서 같은 일을 하는 추출기 ID. gestalt에만 있으면 없다 */
   projections?: string;
   /** 처음 들어온 PR */
-  since: 'pr1' | 'pr3';
+  since: 'pr1' | 'pr3' | 'followup';
 }
 
 const ro = (
@@ -71,6 +71,9 @@ export const EXTRACTOR_CATALOG: readonly CatalogEntry[] = [
   ro('jpa-schema', 'db-schema', 'pr3'),
   ro('prisma-schema', 'db-schema', 'pr3'),
   ro('rails-schema', 'db-schema', 'pr3'),
+  ro('typeorm-schema', 'db-schema', 'followup', null),
+  ro('sequelize-schema', 'db-schema', 'followup', null),
+  ro('mongoose-schema', 'db-schema', 'followup', null),
 
   ro('frontend-routes', 'routes', 'pr3', null),
   ro('nestjs-routes', 'routes', 'pr3', null),

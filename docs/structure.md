@@ -30,6 +30,7 @@
 | `render <extractor>`                      | 추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. `--open`이면 Blick 화면에 연다([구조 그림](#구조-그림)) |
 | `sweep <base> [head]`                     | 커밋마다 구조 변경량을 세어 많이 바꾼 커밋부터 세운다([sweep](#sweep))                                 |
 | `bookmark save`, `list`, `remove`, `open` | 비교 지점을 이름으로 저장하고 다시 연다([북마크](#북마크))                                             |
+| `trust list`, `trust revoke <id>`         | 이 레포에 기억한 추출기와 렌더러 신뢰를 보여주고 하나씩 지운다([신뢰 목록과 해제](#신뢰-목록과-해제))  |
 
 ### 공통 옵션
 
@@ -52,6 +53,7 @@
 | -------------- | ------------------------ | ------------------------------------------------------------------- |
 | `--ref <ref>`  | `extract`, `determinism` | 읽을 커밋이나 브랜치. 비우면 작업 트리                              |
 | `--no-cache`   | `extract`, `diff`        | 커밋 시점 캐시를 안 쓴다                                            |
+| `--rules <path>` | `diff`                 | 레포 루트 기준 규칙 파일. 기본 `.gestalt-structure/rules.yaml`      |
 | `--dir <path>` | `snapshot *`             | 레포 루트 기준 스냅샷 디렉토리. 기본 `.gestalt-structure/snapshots` |
 
 스냅샷 명령은 늘 작업 트리를 읽는다. 캐시는 커밋 시점에만 쓰므로 스냅샷 명령에는 `--no-cache`가 없다.
@@ -144,6 +146,21 @@ plugin-assets  추가 1  삭제 0  수정 0  관계 +0 -0 ~0
 ```
 
 줄 앞의 `+`는 추가, `-`는 삭제, `~`는 수정이다. 수정 줄은 괄호 안에 바뀐 칸을 적는다(`~ mcp-tool:ges_code_graph (attributes.description, attributes.fields)`).
+
+`diff`는 리뷰의 구조 변경 요약과 같은 길로 비교한다. head 시점의 [규칙 파일](./structure-rules.md)을 읽어 이름 바뀜과 위험 등급을 걸고 새로 생긴 의존 금지 위반을 찾는다. 규칙 파일이 없거나 깨졌으면 [기본 위험 규칙](./structure-rules.md#기본-위험-규칙)만 건다. 출력 맨 위에 어느 규칙을 걸었는지, 요약 한 줄, 공개 API 깨짐과 의존 방향 변화, 규칙 위반 절이 붙고 그 아래에 추출기별 변경이 나온다.
+
+```text
+바뀐 파일 1개, 구조 변경 2개
+규칙 파일 없음, 기본 위험 규칙만 건다 (.gestalt-structure/rules.yaml)
+요약 위험 high, 공개 API 깨짐 2, 의존 방향 변화 0, 나머지 0 (06d0ea1c3e → worktree)
+[공개 API 깨짐]
+  - [high] 삭제 `solo#gone` (ts-public-api, ts-export) 규칙 public-api-removed
+  - 삭제 `solo -> solo#gone` (ts-public-api, exports)
+ts-public-api  추가 0  삭제 1  수정 0  이름 바뀜 0  관계 +0 -1 ~0  위험 high
+  ...
+```
+
+`--json`에는 `changedFiles`, `diffs`, `base`, `head` 말고도 `rules`(`source`, `errors`), `violations`, `summary`가 실린다. 위반이 있어도 종료 코드는 추출 오류만 보고 정한다. 위반으로 막으려면 [`gestalt structure rules --base`](./structure-rules.md#gestalt-structure-rules)를 쓴다.
 
 `diff`는 두 시점을 그대로 맞댄다. merge-base를 따로 잡지 않으므로 `diff main`은 main 끝과 작업 트리를 비교한다. main이 그 사이 앞서 나갔으면 main 쪽 변경이 거꾸로 섞여 나온다. 브랜치에서 바꾼 것만 보려면 `git merge-base main HEAD`로 구한 커밋을 base로 준다.
 
@@ -247,7 +264,7 @@ MCP에는 캐시를 끄는 칸이 없다. 커밋 시점을 읽으면 늘 캐시�
 | Action                      | 응답                                                                                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------- |
 | `structure_extract`         | `report`, `summary`(추출기별 항목 수와 관계 수). `extractors`를 줬을 때만 `documents`도 싣는다 |
-| `structure_diff`            | `changedFiles`, `diffs`(바뀐 게 있는 추출기만), `base`, `head`                                 |
+| `structure_diff`            | `changedFiles`, `diffs`(바뀐 게 있는 추출기만), `base`, `head`, `rules`, `violations`, `summary`. CLI `diff`처럼 규칙 파일이나 기본 위험 규칙을 건다 |
 | `structure_determinism`     | CLI `--json`과 같다                                                                            |
 | 스냅샷 액션 셋              | CLI `--json`과 같다                                                                            |
 | `structure_sweep`           | [sweep](#sweep)의 결과. `bookmarkTop`을 줬으면 `bookmarks`(`saved`, `existing`)도 싣는다       |
@@ -344,7 +361,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 
 한 시점에서 추출기가 안 돌았으면 그쪽을 빈 문서로 본다. 한쪽에서라도 오류가 난 추출기는 비교에서 뺀다. 비교하면 전부 추가나 삭제로 보이기 때문이다.
 
-레포에 `.gestalt-structure/rules.yaml`이 있으면 리뷰와 로컬 PR의 구조 변경 요약은 ID가 달라도 이름만 바뀐 항목을 짝짓고 위험 등급과 의존 금지 규칙을 건다. `diff` 명령은 규칙 없이 ID로만 비교한다. 규칙 파일 형식은 [구조 규칙](./structure-rules.md)에 있다.
+리뷰와 로컬 PR의 구조 변경 요약은 [내장 기본 위험 규칙](./structure-rules.md#기본-위험-규칙)으로 공개 API 삭제나 DB 칸 삭제 같은 변경에 위험 등급을 단다. 레포에 `.gestalt-structure/rules.yaml`이 있으면 거기에 더해 ID가 달라도 이름만 바뀐 항목을 짝짓고 레포가 정한 위험 등급과 의존 금지 규칙을 건다. `diff` 명령은 규칙 없이 ID로만 비교한다. 규칙 파일 형식은 [구조 규칙](./structure-rules.md)에 있다.
 
 ---
 
@@ -416,8 +433,11 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 | `efcore-schema`     | `toolchain` (`dotnet`)  | `dotnet ef dbcontext script`가 낸 DDL로 읽은 EF Core 테이블과 외래키          |
 | `go-orm-schema`     | `read-only`             | GORM `AutoMigrate`와 xorm `RegisterModel`, `Sync`에 넘긴 구조체의 테이블과 칸 |
 | `jpa-schema`        | `read-only`             | JPA 엔티티 애너테이션(Java, Kotlin)의 테이블과 조인 칸                        |
+| `mongoose-schema`   | `read-only`             | Mongoose `new Schema(...)`와 `model(...)`로 등록한 컬렉션, 경로, `ref`        |
 | `prisma-schema`     | `read-only`             | Prisma 스키마 파일의 모델, 뷰, 열거형과 관계                                  |
 | `rails-schema`      | `read-only`             | Rails `db/schema.rb`나 `db/structure.sql`의 테이블, 인덱스, 외래키            |
+| `sequelize-schema`  | `read-only`             | Sequelize `define`, `Model.init`, sequelize-typescript 데코레이터 모델과 연관 |
+| `typeorm-schema`    | `read-only`             | TypeORM `@Entity` 클래스의 테이블, 칸, 관계, 조인 테이블                      |
 
 #### routes
 
@@ -486,13 +506,27 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 워크스페이스 패키지(위 `workspace-deps`와 같은 방법으로 찾는다)마다 진입점을 찾고 거기서 밖으로 내보내는 심볼을 모은다.
 
 - 진입점은 `exports`를 먼저 본다. 와일드카드 subpath는 목록을 정할 수 없어 뺀다. `exports`가 없으면 `types`, `typings`, `module`, `main` 순으로 하나를 쓰고 그것도 없으면 `src/index.ts`, `src/index.tsx`, `index.ts`, `index.tsx` 중 있는 걸 쓴다
-- `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼는다. 별칭이 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
+- `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼는다. 별칭이 그 라이브러리의 `index.ts`를 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. `@acme/socket/definition`처럼 보조 진입점 별칭만 있는 라이브러리도 본 진입점이 빠지지 않는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
 - `dist/index.js` 같은 빌드 산출물 경로는 소스 파일로 옮겨 읽는다
 - `ts-entry` 항목 ID는 패키지 이름이고 subpath가 있으면 `패키지/subpath`다. `attributes`는 `target`과 소스 파일로 풀렸는지(`resolved`)다
 - `ts-export` 항목 ID는 `진입점#심볼`이다. `attributes`는 `kind`(`function`, `class`, `interface`, `type`, `enum`, `namespace`, `const`, `re-export` 등)와 `signature`다. 타입 표기 없는 `const`는 `const 이름`까지만 담아서 값이 바뀌어도 수정으로 안 나온다
 - 시그니처는 함수 본문과 초깃값, 주석, 클래스의 private 멤버를 빼고 공백을 하나로 접는다. 구현만 바뀌면 수정으로 안 나온다
 - re-export와 `export *`를 따라간다. 레포 밖 모듈은 따라가지 않고 `* from '지정자'` 같은 문자열로 남긴다
+- 인터페이스와 객체 타입 별칭(`type X = { ... }`)은 필드를 `ts-field` 항목으로 하나씩 떼어 낸다. ID는 `진입점#심볼#필드`이고 `attributes`는 `kind`(`property`, `method`)와 `optional`, `readonly`, `signature`다. 심볼과 필드는 `has-field` 관계로 잇는다. 이때 심볼 쪽 `signature`는 `interface Circle { }`처럼 멤버를 뺀 꼴이라 필드를 더하거나 지워도 심볼은 수정으로 안 나온다
+- 같은 이름의 인터페이스 선언이 여럿이면(선언 병합) 필드를 합친다. 같은 필드가 겹치면 양쪽 다 선택일 때만 선택으로 본다
 - 타입 검사기는 안 쓴다. 파일마다 구문 트리만 만든다. 커밋 시점에서도 같은 방식으로 돌아야 해서다
+
+구조 변경 요약은 `ts-field` 변경을 이렇게 나눈다.
+
+| 변경                           | 절                |
+| ------------------------------ | ----------------- |
+| 선택 필드 추가                 | 나머지(안 깨진다) |
+| 필수 필드 추가                 | 공개 API 깨짐     |
+| 필드 삭제                      | 공개 API 깨짐     |
+| 선택을 필수로, 필수를 선택으로 | 공개 API 깨짐     |
+| 필드 타입이나 `readonly` 변경  | 공개 API 깨짐     |
+
+필수를 선택으로 바꾸는 것도 깨짐으로 보는 건 그 값이 늘 있다고 믿고 읽던 쪽이 깨질 수 있어서다. `mcp-tools`의 입력 칸 항목(`mcp-input-field`)도 `optional` 속성이 있어서 필수 칸을 더하면 같은 규칙으로 깨짐에 들어간다.
 
 ### github-actions
 
@@ -605,6 +639,22 @@ React 계열 컴포넌트와 컴포넌트 사이 렌더링 관계를 낸다.
 - 컴포넌트 본문의 JSX 태그가 다른 컴포넌트를 가리키면 `renders` 관계를 긋는다. 태그 이름은 import, re-export, `export *`, 워크스페이스 패키지 이름, tsconfig `paths`와 `baseUrl`, `lazy(() => import(...))`, 네임스페이스 접근(`UI.Button`)을 따라 선언까지 찾아간다. tsconfig는 루트 것으로 못 풀면 파일에서 가장 가까운 `tsconfig.json`을 본다
 - 레포 밖 패키지에서 들여온 컴포넌트는 기본으로 버린다. 옵션 `externals: true`를 주면 `external-component` 항목(`external-component:<패키지>#<태그>`, `attributes.package`)으로 내고 `renders`로 잇는다
 
+### typeorm-schema, sequelize-schema, mongoose-schema
+
+TypeScript와 JavaScript 소스를 구문 트리로만 읽는다. 패키지를 불러오거나 DB에 붙지 않아서 신뢰도 툴체인도 필요 없다. 파일에 `typeorm`, `sequelize`, `mongoose` 중 해당 이름이 없으면 구문 트리를 안 만들고 넘어간다. 테스트 파일(`*.test.*`, `*.spec.*`, `__tests__/`), `.d.ts`, `dist/`, `build/`는 뺀다. 옵션 `paths`(디렉토리 목록)를 주면 그 아래만 본다.
+
+항목 꼴은 다른 DB 스키마 추출기와 같다. `db-table`, `db-column`, `db-index`와 외래키 관계를 내고 칸에는 타입, nullable, 기본키 여부가 붙는다. 이름을 안 적은 테이블과 칸은 각 ORM이 런타임에 짓는 규칙을 따라 짓는다.
+
+| 추출기             | 읽는 것                                                                                                                                                                                              | 이름 규칙                                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `typeorm-schema`   | `@Entity`, `@ViewEntity`, 칸 데코레이터, `@Index`, `@Unique`, `@ManyToOne`과 `@OneToOne`의 `@JoinColumn`, `@ManyToMany`의 `@JoinTable`, `@Column(() => 클래스)`로 넣은 임베디드 칸, 부모 클래스의 칸 | 테이블은 클래스 이름의 snake*case, 조인 칸은 `속성 + 참조 칸`의 camelCase, 조인 테이블은 `소유 테이블*속성\_대상 테이블`                                                      |
+| `sequelize-schema` | `sequelize.define`, `Model.init`, sequelize-typescript `@Table`과 `@Column`, `@ForeignKey`, 연관 메서드와 데코레이터 `belongsTo`, `hasOne`, `hasMany`, `belongsToMany`                               | 테이블은 모델 이름의 복수형(`freezeTableName`이나 `tableName`이면 그대로), 외래키는 `대상Id`(`underscored`면 `대상_id`), `id`와 `timestamps`, `paranoid` 칸을 자동으로 더한다 |
+| `mongoose-schema`  | `new Schema({...})`를 `model('이름', schema)`로 등록한 것, 중첩 경로, 배열, `ref`, `index`와 `unique`, `schema.index(...)`                                                                           | 컬렉션은 모델 이름의 소문자 복수형(세 번째 인자나 `collection` 옵션이 있으면 그대로), `_id`와 `__v`, `timestamps` 칸을 더하고 중첩 경로는 `a.b`로 펼친다                      |
+
+- 칸 정의가 상수나 식으로 만들어져 정적으로 안 풀리면 그 칸은 건너뛴다. 테이블 이름도 문자열 리터럴이 아니면 기본 이름 규칙을 쓴다
+- Sequelize 연관은 `onDelete`를 직접 적었을 때만 외래키 속성에 싣는다. 기본값은 버전마다 달라서 추측하지 않는다
+- Mongoose `ref`는 대상 모델의 `_id`로 가는 외래키 관계로 낸다. DB가 거는 제약이 아니라 애플리케이션이 쓰는 참조다
+
 ---
 
 ## 실행 규칙
@@ -689,18 +739,57 @@ MCP 액션은 늘 기억한 신뢰만 쓴다. 신뢰를 주는 파라미터가 �
 - 레포 밖에 두는 건 신뢰를 주는 쪽이 레포 작성자가 아니라 돌리는 사람이어서다. 레포 안에 두면 남의 레포가 신뢰 파일까지 커밋해 두고 클론한 사람의 머신에서 명령을 돌리게 할 수 있다
 - 파일은 권한 0600, 디렉토리는 0700으로 만든다. 임시 파일에 쓰고 이름을 바꿔서 반쯤 쓴 파일이 안 남는다
 - 파일이 없거나 깨졌으면 신뢰가 하나도 없는 것으로 본다. 깨진 파일 때문에 명령이 돌지는 않는다
-- 신뢰를 거두는 명령은 아직 없다. 파일에서 해당 레포나 추출기 칸을 지운다
+- 기억한 신뢰는 [`trust list`와 `trust revoke`](#신뢰-목록과-해제)로 보고 지운다
 
 ### 지문
 
 기록마다 지문이 붙는다. 지금 추출기의 지문이 기록과 다르면 기억한 신뢰가 없는 것으로 보고 다시 묻는다.
 
-| 추출기        | 지문에 넣는 것                          |
-| ------------- | --------------------------------------- |
-| 내장          | ID와 툴체인 이름, 옵션                  |
-| 사용자 추출기 | ID와 등록한 명령줄(`command` 배열 전체) |
+| 추출기        | 지문에 넣는 것                                                               |
+| ------------- | ---------------------------------------------------------------------------- |
+| 내장          | ID와 툴체인 이름, 옵션                                                       |
+| 사용자 추출기 | ID와 등록한 명령줄(`command` 배열 전체), 명령줄에 적은 레포 안 파일의 sha256 |
 
-내장도 옵션을 넣는 건 `command-output`의 `commands`나 `scip-file-references`의 `indexer`처럼 돌릴 명령을 옵션으로 받는 추출기가 있어서다. 등록 파일에서 옵션을 바꾸면 다시 묻는다. 사용자 추출기는 명령줄만 보고 스크립트 파일 내용은 안 본다. `node tools/structure-lists.cjs`를 승인한 뒤 그 파일을 고쳐도 다시 묻지 않는다.
+내장도 옵션을 넣는 건 `command-output`의 `commands`나 `scip-file-references`의 `indexer`처럼 돌릴 명령을 옵션으로 받는 추출기가 있어서다. 등록 파일에서 옵션을 바꾸면 다시 묻는다.
+
+사용자 추출기는 명령줄의 각 낱말을 레포 루트 기준 경로로 보고 그 자리에 파일이 있으면 내용의 sha256을 지문에 넣는다. `--config=tools/x.json`처럼 `=`가 붙은 낱말은 뒤쪽 값도 본다. `node tools/structure-lists.cjs`를 승인한 뒤 그 파일을 고치면 지문이 달라져 다시 묻는다. 절대 경로, `-`로 시작하는 옵션, `..`이 들어간 경로는 레포 밖을 가리킬 수 있어 안 본다.
+
+- 해시는 추출하는 시점의 파일로 만든다. `diff main`이면 base는 `main` 커밋의 스크립트, head는 작업 트리의 스크립트로 지문을 따로 만든다. 두 시점의 스크립트가 다르면 각각 묻는다
+- 기록은 추출기마다 하나라서 마지막에 승인한 쪽만 남는다. 위처럼 두 시점의 스크립트가 다르면 다음 실행에서 다른 쪽을 다시 묻는다(사람이 없는 자리에서는 건너뛴다)
+- 스크립트 해시가 들어가기 전에 기억한 사용자 추출기 신뢰는 지문 꼴이 달라 맞지 않는다. 조용히 통과시키지 않고 한 번 다시 묻는다. 내장 추출기와 렌더러 신뢰는 지문 꼴이 그대로라 다시 안 묻는다
+
+### 신뢰 목록과 해제
+
+```bash
+gestalt structure trust list                  # 이 레포에 기억한 신뢰
+gestalt structure trust list --json
+gestalt structure trust revoke lists          # 추출기 lists의 신뢰를 지운다
+gestalt structure trust revoke renderer:mine  # 렌더러 mine의 신뢰를 지운다
+```
+
+`list`는 `structure-trust.json`에서 이 레포(`--repo-root`, 기본은 지금 레포) 칸만 읽어 ID 순으로 낸다. 줄마다 종류와 지금 지문과의 비교, 승인한 때가 붙는다.
+
+```text
+lists  사용자 추출기  그대로  2026-12-10T01:23:45.678Z
+renderer:mine  사용자 렌더러  바뀜, 다음 실행에서 다시 물어요  2026-12-10T01:30:00.000Z
+```
+
+| 종류          | `kind`      | 대상                                                      |
+| ------------- | ----------- | --------------------------------------------------------- |
+| 사용자 추출기 | `user`      | 등록 파일의 `userExtractors`                              |
+| 툴체인 추출기 | `toolchain` | `toolchain` 내장                                          |
+| 사용자 렌더러 | `renderer`  | `renderer:<id>`. `.gestalt-structure/renderers/`의 렌더러 |
+| 추출기        | `unknown`   | 지금 레지스트리에 없는 추출기 ID                          |
+
+| 상태        | `state`   | 뜻                                                                                                        |
+| ----------- | --------- | --------------------------------------------------------------------------------------------------------- |
+| 그대로      | `current` | 지금 작업 트리로 만든 지문이 기록과 같다. 다음 실행에서 안 묻는다                                         |
+| 바뀜        | `changed` | 명령줄이나 옵션, 스크립트, 렌더러 코드가 바뀌어 지문이 다르다. 다음 실행에서 다시 묻는다                  |
+| 등록에 없음 | `missing` | 등록 파일에서 빠졌거나 렌더러 파일이 지워졌다. 등록 파일이 깨져서 못 읽어도 사용자 추출기가 이렇게 보인다 |
+
+`--json`이면 `{ id, kind, state, trustedAt }` 배열을 낸다.
+
+`revoke <id>`는 기록 하나를 지운다. 다음 실행에서 그 추출기나 렌더러는 다시 묻는다. 없는 ID면 `trust list`로 ID를 확인하라는 줄을 찍고 1로 끝난다. `--json`이면 `{ removed, id }`를 낸다.
 
 ### 툴체인이 없을 때
 
@@ -864,7 +953,7 @@ process.stdout.write(JSON.stringify({ items, relations }));
 
 사용자 추출기 결과도 내장과 같은 비교기로 비교하고 스냅샷도 같은 방식으로 남는다. `diff`에서 base와 head가 둘 다 커밋이어도 등록 파일은 지금 작업 트리의 것을 쓴다. 두 시점을 같은 설정으로 뽑아야 설정 차이가 구조 변경으로 섞이지 않는다.
 
-커밋 시점 결과는 캐시에 남는다. 캐시 키에는 `version`과 sources, exclude, 옵션만 들어가고 명령줄과 스크립트 내용은 안 들어간다. 스크립트를 고쳤으면 `version`을 올려야 옛 결과가 안 나온다.
+커밋 시점 결과는 캐시에 남는다. 캐시 키에는 `version`과 sources, exclude, 옵션 말고도 명령줄, 등록 옵션, 명령줄에 적은 스크립트 내용의 해시가 들어간다. 레포 안 경로는 [신뢰 지문](#신뢰-장치)과 같은 방식으로 해시하고 레포 밖 절대 경로는 1MiB 이하 파일만 해시한다. 그래서 커밋이 같아도 스크립트를 고치면 다시 뽑는다. 스크립트가 불러오는 다른 모듈은 해시하지 않으니 그쪽만 고쳤으면 `version`을 올린다.
 
 ---
 
@@ -1016,7 +1105,7 @@ CLI가 신뢰를 정하는 순서는 이렇다.
 
 - 기본 브랜치는 `origin/HEAD`가 가리키는 브랜치를 먼저 보고 없으면 `origin/main`, `main`, `origin/master`, `master` 순으로 찾는다. 하나도 없으면 사용자 렌더러는 늘 신뢰가 있어야 돈다
 - 지문은 렌더러 코드의 sha256 앞 16자다. 추출기 신뢰와 달리 명령줄이 아니라 코드 내용을 믿는 것이라 코드를 한 글자라도 고치면 다시 묻는다
-- 기록은 `~/.gestalt/structure-trust.json`에 `renderer:<id>` 키로 남는다. 추출기 ID와 안 겹치게 앞에 붙인다
+- 기록은 `~/.gestalt/structure-trust.json`에 `renderer:<id>` 키로 남는다. 추출기 ID와 안 겹치게 앞에 붙인다. `trust list`에도 같은 ID로 나오고 `trust revoke renderer:<id>`로 지운다
 - 추출기는 신뢰가 없으면 건너뛰고 0으로 끝나지만 렌더러는 실패한다. 렌더러 없이는 그릴 게 없어서다
 
 ### PNG 저장과 비교
@@ -1164,11 +1253,11 @@ gestalt structure bookmark remove api-v2
 
 - **`ts-public-api`는 정적으로 찾을 수 있는 패키지만 본다.** 워크스페이스 패키지와 tsconfig `paths`, `project.json`으로 잡히지 않는 디렉토리는 안 나온다. 진입점을 못 찾은 패키지도 건너뛴다
 - **`mcp-tools`는 정적으로 풀리는 이름만 읽는다.** 도구 이름이 문자열 리터럴이나 그걸 가리키는 const가 아니면 건너뛴다. zod가 아닌 스키마는 칸을 못 읽는다
-- **TypeScript ORM 스키마는 못 읽는다.** TypeORM, Sequelize, Mongoose 모델을 읽는 추출기가 없다. TypeScript 쪽 DB 스키마는 `prisma-schema`만 있다
+- **TypeScript ORM 추출기는 정적으로 적은 모델만 읽는다.** 칸 정의를 함수로 만들어 펼치거나 다른 패키지에서 들여온 상수로 이름을 정하면 건너뛴다. Sequelize 연관은 같은 레포에서 정의를 찾은 모델끼리만 잇는다. 마이그레이션 파일은 안 읽어서 DB에 실제로 걸린 상태와 다를 수 있다
 - **GraphQL 리졸버는 라우트로 안 잡힌다.** 라우트 묶음은 HTTP 라우트와 화면 라우트만 본다
 - **Next.js 파일 기반 라우트를 안 읽는다.** `frontend-routes`는 코드에 적은 라우트만 본다. `app/`이나 `pages/` 아래 파일 위치로 정해지는 경로는 안 나온다
-- **사용자 추출기 스크립트 내용은 신뢰 지문과 캐시 키 밖이다.** 승인한 뒤 스크립트를 고쳐도 다시 묻지 않는다. `version`을 안 올리면 커밋 시점 결과가 캐시에서 나온다. 스크립트 변경은 리뷰로 막는다
-- **신뢰를 거두는 명령이 없다.** `~/.gestalt/structure-trust.json`에서 칸을 지운다
+- **신뢰 지문은 명령줄에 적은 파일만 해시한다.** 스크립트가 불러오는 다른 모듈이나 `package.json` 스크립트 뒤에 숨은 파일을 고치면 다시 묻지 않는다. 그런 변경은 리뷰로 막는다
+- **사용자 추출기 캐시 키는 명령줄에 적은 파일만 해시한다.** 스크립트가 불러오는 모듈이나 1MiB를 넘는 레포 밖 파일만 고쳤으면 `version`을 올려야 옛 결과가 안 나온다
 - **`snapshot update --dir .gestalt-structure`는 등록 파일을 지운다.** `update`가 디렉토리의 JSON 중 추출기 ID가 아닌 파일을 지워서다. 기본 위치 `.gestalt-structure/snapshots`는 안전하다
 - **스냅샷은 작업 트리에서만 쓴다.** 특정 커밋의 구조를 스냅샷과 비교하려면 그 커밋을 체크아웃한다
 - **`diff`는 merge-base를 안 잡는다.** [예시](#예시)의 마지막 문단을 본다

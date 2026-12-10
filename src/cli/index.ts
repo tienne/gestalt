@@ -12,6 +12,8 @@ import {
   printStructure,
   structureBookmarkListCommand,
   structureBookmarkRemoveCommand,
+  structureTrustListCommand,
+  structureTrustRevokeCommand,
   structureBookmarkSaveCommand,
   structureDeterminismCommand,
   structureDiffCommand,
@@ -23,6 +25,7 @@ import {
   structureSnapshotCommand,
   structureSweepCommand,
   type BookmarkCliOptions,
+  type TrustCliOptions,
   type RenderCliOptions,
   type StructureCliOptions,
 } from './commands/structure.js';
@@ -354,9 +357,12 @@ export function createCli(): Command {
   structureOptions(
     structure
       .command('diff <base> [head]')
-      .description('두 시점의 구조를 비교한다. head를 비우면 작업 트리와 비교한다')
+      .description(
+        '두 시점의 구조를 비교한다. head를 비우면 작업 트리와 비교한다. head 시점의 rules.yaml(없으면 기본 위험 규칙)을 걸어 요약과 새 규칙 위반을 같이 낸다',
+      )
+      .option('--rules <path>', '레포 루트 기준 규칙 파일 (기본 .gestalt-structure/rules.yaml)')
       .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
-  ).action((base: string, head: string | undefined, o: StructureCliOptions) =>
+  ).action((base: string, head: string | undefined, o: StructureCliOptions & { rules?: string }) =>
     printStructure(structureDiffCommand(base, head, o)),
   );
 
@@ -519,6 +525,16 @@ export function createCli(): Command {
       ),
     ),
   );
+
+  const trust = structure
+    .command('trust')
+    .description('기억한 추출기와 렌더러 신뢰를 보고 지운다 (~/.gestalt/structure-trust.json)');
+  bookmarkOptions(
+    trust.command('list').description('이 레포에 기억한 신뢰와 지금 정의와 같은지'),
+  ).action((o: TrustCliOptions) => printStructure(structureTrustListCommand(o)));
+  bookmarkOptions(
+    trust.command('revoke <id>').description('신뢰 하나를 지운다. 렌더러는 renderer:<id>로 적는다'),
+  ).action((id: string, o: TrustCliOptions) => printStructure(structureTrustRevokeCommand(id, o)));
 
   const pr = program
     .command('pr')

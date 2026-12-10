@@ -1,9 +1,17 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import { gestaltPath } from '#core/core/home.js';
 import type { Extractor } from './extractor.js';
-import { canonicalJson } from './serialize.js';
+import type { RepoSource } from './repo-source.js';
+import { canonicalJson, compareCodeUnits } from './serialize.js';
 
 /**
  * 툴체인을 돌리는 내장 추출기와 사용자 추출기의 신뢰.
@@ -18,7 +26,10 @@ export const TRUST_FILE_VERSION = 1;
 /** 기억한 신뢰 하나 */
 export interface TrustRecord {
   extractor: string;
-  /** 무엇을 신뢰했는지. 사용자 추출기는 명령이 바뀌면 지문이 달라져 다시 묻는다 */
+  /**
+   * 무엇을 신뢰했는지. 사용자 추출기는 명령이나 명령줄에 적은 스크립트 내용이 바뀌면 지문이
+   * 달라져 다시 묻는다
+   */
   fingerprint: string;
   /** ISO 시각. 기록용이다 */
   trustedAt: string;
@@ -111,29 +122,99 @@ export function memoryTrustStore(): TrustStore {
   };
 }
 
+function sha256(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
 /**
- * 신뢰 지문. 내장은 ID와 툴체인 이름에 옵션까지, 사용자 추출기는 명령까지 넣는다.
- * command-output이나 scip의 indexer처럼 돌릴 명령을 옵션으로 받는 내장이 있다. 레포 설정이
- * 옵션을 바꾸면 다시 묻게 옵션도 넣는다
+ * 명령줄 조각 중 레포 안 상대 경로로 읽힐 만한 것. `--flag=값`이면 값 쪽도 본다.
+ * 절대 경로와 `..`로 레포 밖을 가리키는 조각은 뺀다
+ */
+function scriptCandidates(command: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const token of command) {
+    const eq = token.indexOf('=');
+    const parts = eq === -1 ? [token] : [token, token.slice(eq + 1)];
+    for (const part of parts) {
+      const path = part.replace(/^\.\//, '');
+      if (!path || path.startsWith('/') || path.startsWith('-')) continue;
+      if (path.split('/').includes('..')) continue;
+      out.add(path);
+    }
+  }
+  return [...out].sort(compareCodeUnits);
+}
+
+/**
+ * 사용자 추출기 명령줄에 적은 레포 안 스크립트의 내용 해시. 그 시점의 파일을 읽는다.
+ * 명령줄에 경로로 적지 않은 파일(스크립트가 다시 부르는 모듈)은 안 본다
+ */
+export function userScriptHashes(
+  command: readonly string[],
+  source: RepoSource | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!source) return out;
+  for (const path of scriptCandidates(command)) {
+    const text = source.readFile(path);
+    if (text !== undefined) out[path] = sha256(text);
+  }
+  return out;
+}
+
+/** 레포 밖 파일을 스크립트로 보고 해시하는 크기 상한. 이보다 크면 실행 파일로 보고 넘긴다 */
+const EXTERNAL_SCRIPT_MAX_BYTES = 1_048_576;
+
+/**
+ * 명령줄에 절대 경로로 적은 레포 밖 파일의 내용 해시. 커밋을 꺼내 돌려도 이 파일은 지금 디스크에
+ * 있는 걸 쓰므로 실행 시점에 읽는다. 상한보다 큰 파일(node 같은 실행 파일)과 없는 파일은 뺀다
+ */
+export function externalScriptHashes(command: readonly string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const token of command) {
+    const eq = token.indexOf('=');
+    const path = eq === -1 ? token : token.slice(eq + 1);
+    if (!path.startsWith('/') || path in out) continue;
+    try {
+      const stat = statSync(path);
+      if (!stat.isFile() || stat.size > EXTERNAL_SCRIPT_MAX_BYTES) continue;
+      out[path] = sha256(readFileSync(path, 'utf8'));
+    } catch {
+      // 없거나 못 읽는 경로는 스크립트가 아니라고 본다
+    }
+  }
+  return out;
+}
+
+/**
+ * 신뢰 지문. 내장은 ID와 툴체인 이름에 옵션까지, 사용자 추출기는 명령과 명령줄에 적은 스크립트
+ * 내용 해시까지 넣는다. command-output이나 scip의 indexer처럼 돌릴 명령을 옵션으로 받는 내장이
+ * 있다. 레포 설정이 옵션을 바꾸면 다시 묻게 옵션도 넣는다.
+ *
+ * 사용자 추출기 지문에 scripts가 들어오기 전에 기억한 지문은 모양이 달라 맞지 않는다. 그래서
+ * 예전 신뢰는 조용히 통과하지 않고 한 번 다시 묻는다
  */
 export function trustFingerprint(
   ex: Extractor,
   options: Readonly<Record<string, unknown>> = {},
+  source?: RepoSource,
 ): string {
   const command = (ex as Partial<{ command: readonly string[] }>).command;
   const subject = command
-    ? { kind: 'user', id: ex.id, command }
+    ? { kind: 'user', id: ex.id, command, scripts: userScriptHashes(command, source) }
     : { kind: 'builtin', id: ex.id, toolchain: ex.toolchain ?? null, options };
-  return createHash('sha256').update(canonicalJson(subject)).digest('hex').slice(0, 16);
+  return sha256(canonicalJson(subject)).slice(0, 16);
 }
 
 /**
  * 실행기가 부르는 신뢰 판정. 추출기 하나를 돌려도 되는지 답한다.
- * 파일만 읽는 추출기에는 부르지 않는다
+ * 파일만 읽는 추출기에는 부르지 않는다. source는 추출기를 돌릴 시점이고 사용자 추출기의
+ * 스크립트를 그 시점 내용으로 해시하는 데 쓴다
  */
 export type TrustPolicy = (
   ex: Extractor,
   options: Readonly<Record<string, unknown>>,
+  source?: RepoSource,
 ) => boolean | Promise<boolean>;
 
 /** 전부 믿는다. `--trust`가 이 정책이다 */
@@ -142,12 +223,13 @@ export const trustAll: TrustPolicy = () => true;
 /** 아무것도 안 믿는다 */
 export const trustNone: TrustPolicy = () => false;
 
-/** 기억한 신뢰만 믿는다. 지문이 다르면(명령이 바뀌었으면) 안 믿는다 */
+/** 기억한 신뢰만 믿는다. 지문이 다르면(명령이나 스크립트가 바뀌었으면) 안 믿는다 */
 export function storedTrust(
   repoRoot: string,
   store: TrustStore = fileTrustStore(),
-): (ex: Extractor, options: Readonly<Record<string, unknown>>) => boolean {
-  return (ex, options) => store.get(repoRoot, ex.id)?.fingerprint === trustFingerprint(ex, options);
+): (ex: Extractor, options: Readonly<Record<string, unknown>>, source?: RepoSource) => boolean {
+  return (ex, options, source) =>
+    store.get(repoRoot, ex.id)?.fingerprint === trustFingerprint(ex, options, source);
 }
 
 /** 신뢰를 기억한다. 처음 한 번 묻고 승인받았을 때 부른다 */
@@ -157,10 +239,11 @@ export function rememberTrust(
   options: Readonly<Record<string, unknown>> = {},
   store: TrustStore = fileTrustStore(),
   now: Date = new Date(),
+  source?: RepoSource,
 ): TrustRecord {
   const record = {
     extractor: ex.id,
-    fingerprint: trustFingerprint(ex, options),
+    fingerprint: trustFingerprint(ex, options, source),
     trustedAt: now.toISOString(),
   };
   store.set(repoRoot, record);
@@ -191,14 +274,14 @@ export function promptingTrust(
 ): TrustPolicy {
   const stored = storedTrust(repoRoot, store);
   const answers = new Map<string, boolean>();
-  return async (ex, options) => {
-    if (stored(ex, options)) return true;
-    const key = `${ex.id}:${trustFingerprint(ex, options)}`;
+  return async (ex, options, source) => {
+    if (stored(ex, options, source)) return true;
+    const key = `${ex.id}:${trustFingerprint(ex, options, source)}`;
     let yes = answers.get(key);
     if (yes === undefined) {
       yes = await prompt(ex, trustSubject(ex, options));
       answers.set(key, yes);
-      if (yes) rememberTrust(repoRoot, ex, options, store);
+      if (yes) rememberTrust(repoRoot, ex, options, store, new Date(), source);
     }
     return yes;
   };

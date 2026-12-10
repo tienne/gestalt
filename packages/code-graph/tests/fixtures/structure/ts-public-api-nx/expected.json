@@ -1,0 +1,473 @@
+{
+  "extractor": "ts-public-api",
+  "items": [
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "libs/api-client/src/index.ts",
+        "via": "tsconfig-paths"
+      },
+      "id": "ts-entry:@acme/api-client",
+      "kind": "ts-entry",
+      "name": "@acme/api-client",
+      "path": "libs/api-client/src/index.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "libs/domain/auth/src/index.ts",
+        "via": "tsconfig-paths"
+      },
+      "id": "ts-entry:@acme/domain/auth",
+      "kind": "ts-entry",
+      "name": "@acme/domain/auth",
+      "path": "libs/domain/auth/src/index.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "libs/domain/auth/src/mocks.ts",
+        "via": "tsconfig-paths"
+      },
+      "id": "ts-entry:@acme/domain/auth/mocks",
+      "kind": "ts-entry",
+      "name": "@acme/domain/auth/mocks",
+      "path": "libs/domain/auth/src/mocks.ts"
+    },
+    {
+      "attributes": {
+        "resolved": false,
+        "target": "libs/removed/src/index.ts",
+        "via": "tsconfig-paths"
+      },
+      "id": "ts-entry:@acme/removed",
+      "kind": "ts-entry",
+      "name": "@acme/removed",
+      "path": "tsconfig.base.json"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "libs/socket/src/socket.d.ts",
+        "via": "tsconfig-paths"
+      },
+      "id": "ts-entry:@acme/socket/definition",
+      "kind": "ts-entry",
+      "name": "@acme/socket/definition",
+      "path": "libs/socket/src/socket.d.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "libs/ui/src/index.ts",
+        "via": "tsconfig-paths"
+      },
+      "id": "ts-entry:@acme/ui",
+      "kind": "ts-entry",
+      "name": "@acme/ui",
+      "path": "libs/ui/src/index.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "libs/legacy/src/index.ts",
+        "via": "project.json"
+      },
+      "id": "ts-entry:legacy",
+      "kind": "ts-entry",
+      "name": "legacy",
+      "path": "libs/legacy/src/index.ts"
+    },
+    {
+      "attributes": {
+        "resolved": true,
+        "target": "libs/socket/src/index.ts",
+        "via": "project.json"
+      },
+      "id": "ts-entry:socket",
+      "kind": "ts-entry",
+      "name": "socket",
+      "path": "libs/socket/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "class",
+        "signature": "class ApiClient { constructor(readonly baseUrl: string) request(options: RequestOptions): Promise<unknown> }"
+      },
+      "id": "ts-export:@acme/api-client#ApiClient",
+      "kind": "ts-export",
+      "name": "@acme/api-client#ApiClient",
+      "path": "libs/api-client/src/lib/client.ts"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "interface RequestOptions { }"
+      },
+      "id": "ts-export:@acme/api-client#RequestOptions",
+      "kind": "ts-export",
+      "name": "@acme/api-client#RequestOptions",
+      "path": "libs/api-client/src/lib/client.ts"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "interface RequestOptions { }"
+      },
+      "id": "ts-export:@acme/domain/auth#RequestOptions",
+      "kind": "ts-export",
+      "name": "@acme/domain/auth#RequestOptions",
+      "path": "libs/api-client/src/lib/client.ts"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "interface Session { }"
+      },
+      "id": "ts-export:@acme/domain/auth#Session",
+      "kind": "ts-export",
+      "name": "@acme/domain/auth#Session",
+      "path": "libs/domain/auth/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function login(userId: string): Session"
+      },
+      "id": "ts-export:@acme/domain/auth#login",
+      "kind": "ts-export",
+      "name": "@acme/domain/auth#login",
+      "path": "libs/domain/auth/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const mockSession: Session"
+      },
+      "id": "ts-export:@acme/domain/auth/mocks#mockSession",
+      "kind": "ts-export",
+      "name": "@acme/domain/auth/mocks#mockSession",
+      "path": "libs/domain/auth/src/mocks.ts"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "interface SocketMessage { }"
+      },
+      "id": "ts-export:@acme/socket/definition#SocketMessage",
+      "kind": "ts-export",
+      "name": "@acme/socket/definition#SocketMessage",
+      "path": "libs/socket/src/socket.d.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function Button(props: ButtonProps)"
+      },
+      "id": "ts-export:@acme/ui#Button",
+      "kind": "ts-export",
+      "name": "@acme/ui#Button",
+      "path": "libs/ui/src/lib/button.tsx"
+    },
+    {
+      "attributes": {
+        "kind": "interface",
+        "signature": "interface ButtonProps { }"
+      },
+      "id": "ts-export:@acme/ui#ButtonProps",
+      "kind": "ts-export",
+      "name": "@acme/ui#ButtonProps",
+      "path": "libs/ui/src/lib/button.tsx"
+    },
+    {
+      "attributes": {
+        "kind": "const",
+        "signature": "const LEGACY_FLAG"
+      },
+      "id": "ts-export:legacy#LEGACY_FLAG",
+      "kind": "ts-export",
+      "name": "legacy#LEGACY_FLAG",
+      "path": "libs/legacy/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function connect(url: string): WebSocket"
+      },
+      "id": "ts-export:socket#connect",
+      "kind": "ts-export",
+      "name": "socket#connect",
+      "path": "libs/socket/src/lib/connect.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "path: string"
+      },
+      "id": "ts-field:@acme/api-client#RequestOptions#path",
+      "kind": "ts-field",
+      "name": "@acme/api-client#RequestOptions.path",
+      "path": "libs/api-client/src/lib/client.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "retries?: number"
+      },
+      "id": "ts-field:@acme/api-client#RequestOptions#retries",
+      "kind": "ts-field",
+      "name": "@acme/api-client#RequestOptions.retries",
+      "path": "libs/api-client/src/lib/client.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "path: string"
+      },
+      "id": "ts-field:@acme/domain/auth#RequestOptions#path",
+      "kind": "ts-field",
+      "name": "@acme/domain/auth#RequestOptions.path",
+      "path": "libs/api-client/src/lib/client.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "retries?: number"
+      },
+      "id": "ts-field:@acme/domain/auth#RequestOptions#retries",
+      "kind": "ts-field",
+      "name": "@acme/domain/auth#RequestOptions.retries",
+      "path": "libs/api-client/src/lib/client.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "expiresAt?: number"
+      },
+      "id": "ts-field:@acme/domain/auth#Session#expiresAt",
+      "kind": "ts-field",
+      "name": "@acme/domain/auth#Session.expiresAt",
+      "path": "libs/domain/auth/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "userId: string"
+      },
+      "id": "ts-field:@acme/domain/auth#Session#userId",
+      "kind": "ts-field",
+      "name": "@acme/domain/auth#Session.userId",
+      "path": "libs/domain/auth/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "payload?: unknown"
+      },
+      "id": "ts-field:@acme/socket/definition#SocketMessage#payload",
+      "kind": "ts-field",
+      "name": "@acme/socket/definition#SocketMessage.payload",
+      "path": "libs/socket/src/socket.d.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "type: string"
+      },
+      "id": "ts-field:@acme/socket/definition#SocketMessage#type",
+      "kind": "ts-field",
+      "name": "@acme/socket/definition#SocketMessage.type",
+      "path": "libs/socket/src/socket.d.ts"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": true,
+        "readonly": false,
+        "signature": "disabled?: boolean"
+      },
+      "id": "ts-field:@acme/ui#ButtonProps#disabled",
+      "kind": "ts-field",
+      "name": "@acme/ui#ButtonProps.disabled",
+      "path": "libs/ui/src/lib/button.tsx"
+    },
+    {
+      "attributes": {
+        "kind": "property",
+        "optional": false,
+        "readonly": false,
+        "signature": "label: string"
+      },
+      "id": "ts-field:@acme/ui#ButtonProps#label",
+      "kind": "ts-field",
+      "name": "@acme/ui#ButtonProps.label",
+      "path": "libs/ui/src/lib/button.tsx"
+    }
+  ],
+  "relations": [
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/api-client",
+      "id": "exports(ts-entry:@acme/api-client -> ts-export:@acme/api-client#ApiClient)",
+      "kind": "exports",
+      "to": "ts-export:@acme/api-client#ApiClient"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/api-client",
+      "id": "exports(ts-entry:@acme/api-client -> ts-export:@acme/api-client#RequestOptions)",
+      "kind": "exports",
+      "to": "ts-export:@acme/api-client#RequestOptions"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/domain/auth",
+      "id": "exports(ts-entry:@acme/domain/auth -> ts-export:@acme/domain/auth#RequestOptions)",
+      "kind": "exports",
+      "to": "ts-export:@acme/domain/auth#RequestOptions"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/domain/auth",
+      "id": "exports(ts-entry:@acme/domain/auth -> ts-export:@acme/domain/auth#Session)",
+      "kind": "exports",
+      "to": "ts-export:@acme/domain/auth#Session"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/domain/auth",
+      "id": "exports(ts-entry:@acme/domain/auth -> ts-export:@acme/domain/auth#login)",
+      "kind": "exports",
+      "to": "ts-export:@acme/domain/auth#login"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/domain/auth/mocks",
+      "id": "exports(ts-entry:@acme/domain/auth/mocks -> ts-export:@acme/domain/auth/mocks#mockSession)",
+      "kind": "exports",
+      "to": "ts-export:@acme/domain/auth/mocks#mockSession"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/socket/definition",
+      "id": "exports(ts-entry:@acme/socket/definition -> ts-export:@acme/socket/definition#SocketMessage)",
+      "kind": "exports",
+      "to": "ts-export:@acme/socket/definition#SocketMessage"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/ui",
+      "id": "exports(ts-entry:@acme/ui -> ts-export:@acme/ui#Button)",
+      "kind": "exports",
+      "to": "ts-export:@acme/ui#Button"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/ui",
+      "id": "exports(ts-entry:@acme/ui -> ts-export:@acme/ui#ButtonProps)",
+      "kind": "exports",
+      "to": "ts-export:@acme/ui#ButtonProps"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:legacy",
+      "id": "exports(ts-entry:legacy -> ts-export:legacy#LEGACY_FLAG)",
+      "kind": "exports",
+      "to": "ts-export:legacy#LEGACY_FLAG"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:socket",
+      "id": "exports(ts-entry:socket -> ts-export:socket#connect)",
+      "kind": "exports",
+      "to": "ts-export:socket#connect"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/api-client#RequestOptions",
+      "id": "has-field(ts-export:@acme/api-client#RequestOptions -> ts-field:@acme/api-client#RequestOptions#path)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/api-client#RequestOptions#path"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/api-client#RequestOptions",
+      "id": "has-field(ts-export:@acme/api-client#RequestOptions -> ts-field:@acme/api-client#RequestOptions#retries)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/api-client#RequestOptions#retries"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/domain/auth#RequestOptions",
+      "id": "has-field(ts-export:@acme/domain/auth#RequestOptions -> ts-field:@acme/domain/auth#RequestOptions#path)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/domain/auth#RequestOptions#path"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/domain/auth#RequestOptions",
+      "id": "has-field(ts-export:@acme/domain/auth#RequestOptions -> ts-field:@acme/domain/auth#RequestOptions#retries)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/domain/auth#RequestOptions#retries"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/domain/auth#Session",
+      "id": "has-field(ts-export:@acme/domain/auth#Session -> ts-field:@acme/domain/auth#Session#expiresAt)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/domain/auth#Session#expiresAt"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/domain/auth#Session",
+      "id": "has-field(ts-export:@acme/domain/auth#Session -> ts-field:@acme/domain/auth#Session#userId)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/domain/auth#Session#userId"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/socket/definition#SocketMessage",
+      "id": "has-field(ts-export:@acme/socket/definition#SocketMessage -> ts-field:@acme/socket/definition#SocketMessage#payload)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/socket/definition#SocketMessage#payload"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/socket/definition#SocketMessage",
+      "id": "has-field(ts-export:@acme/socket/definition#SocketMessage -> ts-field:@acme/socket/definition#SocketMessage#type)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/socket/definition#SocketMessage#type"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/ui#ButtonProps",
+      "id": "has-field(ts-export:@acme/ui#ButtonProps -> ts-field:@acme/ui#ButtonProps#disabled)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/ui#ButtonProps#disabled"
+    },
+    {
+      "attributes": {},
+      "from": "ts-export:@acme/ui#ButtonProps",
+      "id": "has-field(ts-export:@acme/ui#ButtonProps -> ts-field:@acme/ui#ButtonProps#label)",
+      "kind": "has-field",
+      "to": "ts-field:@acme/ui#ButtonProps#label"
+    }
+  ],
+  "schemaVersion": 1
+}

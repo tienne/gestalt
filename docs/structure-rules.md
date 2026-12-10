@@ -6,7 +6,7 @@
 - **위험(`risks`)**: 변경마다 위험 등급을 매기는 조건. 등급이 높은 변경이 요약의 맨 위로 간다
 - **의존 금지(`forbidden`)**: 어떤 항목이 다른 항목에 관계로 닿으면 안 된다는 규칙. 위반마다 닿는 경로를 낸다
 
-규칙 파일이 없으면 ID로만 비교하고 위험 등급도 의존 금지 검사도 없다. 규칙은 리뷰와 로컬 PR 맨 위의 구조 변경 요약, Evaluate의 계획 대조, `gestalt structure rules` 명령이 함께 쓴다.
+규칙 파일이 없으면 ID로만 비교하고 의존 금지 검사도 없다. 위험 등급은 [기본 위험 규칙](#기본-위험-규칙)으로 매긴다. 규칙은 리뷰와 로컬 PR 맨 위의 구조 변경 요약, Evaluate의 계획 대조, `gestalt structure diff`와 `gestalt structure rules` 명령이 함께 쓴다.
 
 ---
 
@@ -80,14 +80,39 @@ forbidden:
 | `type` | `added`, `removed`, `modified`, `renamed` |
 | `target` | `item`, `relation` |
 | `extractor` | 추출기 ID |
+| `family` | 추출기 묶음(`public-api`, `db-schema`, `routes`, `dependency-manifest`, `di-graph` 등). 묶음을 모르는 추출기면 빈 문자열 |
 | `id` | 바뀐 뒤 ID. 삭제면 바뀌기 전 ID |
 | `kind` | 항목이나 관계 종류 |
 | `name` | 항목 이름. 관계면 `from -> to` |
 | `from`, `to` | 관계의 양 끝 ID. 항목이면 빈 문자열 |
 | `before`, `after` | 바뀌기 전과 뒤의 값. 추가면 `before`가, 삭제면 `after`가 빈 맵이다 |
 | `changedFields` | 바뀐 칸. `name`이나 `attributes.<키>` 꼴 |
+| `reversed` | 새로 생긴 관계인데 같은 종류의 반대 방향 관계(`to -> from`)가 이번에 사라졌으면 `true`. 그 밖에는 `false` |
 
 한 변경이 여러 규칙에 걸리면 전부 남기고 등급은 가장 높은 것을 쓴다. 요약은 절마다 등급이 높은 변경을 위로 올리고 같은 등급 안에서는 삭제, 이름 바뀜, 수정, 추가 순으로 놓는다. 쓰던 쪽이 깨질 가능성이 높은 순서다.
+
+### 기본 위험 규칙
+
+규칙 파일에 `risks` 절이 없으면 아래 규칙이 걸린다. 규칙 파일이 아예 없어도 걸린다.
+
+| 이름 | 등급 | `when` |
+| --- | --- | --- |
+| `public-api-removed` | `high` | `change.family == "public-api" && change.target == "item" && change.type == "removed"` |
+| `db-column-removed` | `high` | `change.family == "db-schema" && change.type == "removed" && change.kind == "db-column"` |
+| `route-removed` | `high` | `change.family == "routes" && change.type == "removed" && change.kind in ["route", "page", "mount", "forward"]` |
+| `dependency-reversed` | `medium` | `change.family in ["dependency-manifest", "di-graph"] && change.reversed` |
+
+의존 방향 역전은 A가 B에 기대던 관계가 사라지고 B가 A에 기대는 관계가 새로 생긴 경우다. 패키지 의존이나 DI 주입 방향이 뒤집히면 층이 꼬였을 가능성이 높아서 따로 잡는다.
+
+**레포가 `risks` 절을 적으면 기본 규칙은 통째로 빠지고 그 절만 쓴다.** 기본 규칙에 하나를 더하고 싶으면 위 넷을 절에 옮겨 적고 그 아래에 더한다. 기본 규칙과 섞어 쓰면 규칙 파일만 보고는 어떤 규칙이 걸리는지 알 수 없어서 합치지 않는다.
+
+```yaml
+risks: []   # 위험 규칙을 전부 끈다
+```
+
+- `risks:`만 적고 값을 비우면(`null`) 절이 없는 것으로 보고 기본 규칙이 걸린다. 끄려면 `[]`를 적는다
+- 요약 줄 끝에 `규칙 public-api-removed`처럼 기본 규칙 이름이 붙는다
+- `renames`와 `forbidden`에는 기본 규칙이 없다
 
 ### `forbidden`
 
@@ -140,7 +165,7 @@ has(before.path) && has(after.path) && before.path == after.path
 
 | 자리 | 규칙 파일이나 식이 틀렸을 때 |
 | --- | --- |
-| 구조 변경 요약(리뷰, 로컬 PR, Evaluate) | 규칙 없이 ID로만 비교한 요약을 내고 오류 칸에 `rules` ID로 싣는다. 요약 아래에 `오류 rules: ...` 줄이 붙는다 |
+| 구조 변경 요약(리뷰, 로컬 PR, Evaluate)과 `gestalt structure diff` | 파일 규칙 없이 ID로 비교하고 [기본 위험 규칙](#기본-위험-규칙)만 건 요약을 내고 오류 칸에 `rules` ID로 싣는다. 요약 아래에 `오류 rules: ...` 줄이 붙는다 |
 | `gestalt structure rules` | 오류 줄을 찍고 1로 끝난다 |
 
 요약이 규칙 때문에 통째로 빠지면 리뷰어는 구조가 안 바뀐 건지 규칙이 깨진 건지 모른다. 그래서 규칙만 빼고 비교는 낸다.
@@ -194,7 +219,7 @@ gestalt structure rules --base main           # main에 이미 있던 위반은 
 
 ## 한계
 
-- **`gestalt structure diff`는 규칙을 안 쓴다.** 추출 결과를 ID 그대로 비교한다. 규칙을 건 비교는 구조 변경 요약(리뷰, 로컬 PR, Evaluate)에서 본다
-- **기본 위험 규칙이 없다.** 규칙 파일이 없으면 등급이 전부 `none`이고 요약은 묶음만으로 절을 나눈다. 공개 API 묶음에서 지우거나 바꾼 건 깨짐 절로, 새로 생긴 건 나머지로 간다. MCP 도구의 설명(`description`)이나 입력 칸 이름 목록(`fields`)만 바뀐 건 나머지로 간다
-- **TypeScript 시그니처는 문자열로 비교한다.** 인터페이스에 선택 칸을 더해도 `attributes.signature`가 바뀌어 깨짐 절에 뜬다. 실제로 깨지는지는 리뷰어가 본다. 같은 일이 반복되면 `risks`로 등급을 나눈다
+- **`gestalt structure diff`는 위반이 있어도 0으로 끝난다.** 요약과 위반을 보여주기만 하고 종료 코드는 추출 오류만 본다. 위반으로 CI를 막으려면 `gestalt structure rules --base`를 건다
+- **기본 위험 규칙은 삭제와 의존 역전만 본다.** 시그니처 변경이나 필수 필드 추가는 등급 없이 묶음 판정으로만 깨짐 절에 간다. 요약은 공개 API 묶음에서 지우거나 바꾼 것과 필수 필드(`optional`이 `false`인 `ts-field`, `mcp-input-field`)를 새로 더한 것을 깨짐 절로, 그 밖에 새로 생긴 것을 나머지로 보낸다. MCP 도구의 설명(`description`)이나 입력 칸 이름 목록(`fields`)만 바뀐 건 나머지로 간다
+- **TypeScript 시그니처는 문자열로 비교한다.** 인터페이스와 객체 타입 별칭은 필드를 따로 떼어서 선택 필드 추가가 깨짐으로 안 뜬다. 함수 매개변수에 선택 인자를 더하는 건 아직 `attributes.signature` 수정이라 깨짐 절에 뜬다. 실제로 깨지는지는 리뷰어가 본다
 - **`forbidden`의 글롭은 이름과 ID만 본다.** 항목의 `attributes`로 거르려면 추출기가 그 값을 이름에 담아야 한다

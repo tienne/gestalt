@@ -36,6 +36,11 @@ describe('classifyFile', () => {
     expect(classifyFile('agents/quality-reviewer.md')).toBe('agents');
   });
 
+  it('changelog.d 조각과 안내 파일은 문서로 본다', () => {
+    expect(classifyFile('changelog.d/conductor-retry.md')).toBe('doc');
+    expect(classifyFile('changelog.d/README.md')).toBe('doc');
+  });
+
   it('판단이 애매한 파일은 전체로 돌린다', () => {
     for (const path of [
       'pnpm-lock.yaml',
@@ -54,6 +59,8 @@ describe('classifyFile', () => {
       'tests/env-setup.ts',
       'tests/fixtures/skill-routing-prompts.json',
       'tests/fixtures/notes/a.md',
+      'changelog.d/nested/a.md',
+      'changelog.d/conductor-retry.txt',
       'packages/viewer/tests/fixtures/x.md',
       'plugin/scripts/hook.sh',
       'plugin/mcp.json',
@@ -76,6 +83,12 @@ describe('summarizeChanges', () => {
 
   it('바뀐 파일이 없으면 전체다', () => {
     expect(summarizeChanges([], always).full).toBe(true);
+  });
+
+  it('changelog.d 조각만 바뀌면 전체로 안 빠진다', () => {
+    const summary = summarizeChanges(['changelog.d/conductor-retry.md'], always);
+    expect(summary.full).toBe(false);
+    expect(summary.byKind.doc).toEqual(['changelog.d/conductor-retry.md']);
   });
 
   it('안전한 파일만 있으면 종류별로 모은다', () => {
@@ -110,6 +123,7 @@ describe('selectTests', () => {
     'tests/unit/doc.test.ts': "readFileSync(join(ROOT, 'docs', 'nx.md'))",
     'tests/unit/cli.contract.test.ts': "spawn('node', ['dist/bin/gestalt.js'])",
     'tests/unit/hygiene.contract.test.ts': "git(['ls-files', '-z'])",
+    'tests/scripts/changelog.test.ts': "mkdirSync(join(root, 'changelog.d'))",
     'tests/unit/skills/s.test.ts': '',
     'tests/unit/other.test.ts': '',
     'packages/viewer/tests/unit/v.test.ts': '',
@@ -145,6 +159,21 @@ describe('selectTests', () => {
       relatedTests: [],
     });
     expect(tests).toEqual(['tests/unit/doc.test.ts', 'tests/unit/hygiene.contract.test.ts']);
+  });
+
+  it('changelog.d 조각만 바뀌면 changelog.d를 읽는 테스트와 늘 도는 테스트만 고른다', () => {
+    const summary = summarizeChanges(['changelog.d/conductor-retry.md'], always);
+    const tests = selectTests({
+      summary,
+      affectedPackages: [],
+      allTests,
+      readTest,
+      relatedTests: [],
+    });
+    expect(tests).toEqual([
+      'tests/scripts/changelog.test.ts',
+      'tests/unit/hygiene.contract.test.ts',
+    ]);
   });
 
   it('plugin md가 바뀌면 스킬 테스트 디렉토리를 고른다', () => {
