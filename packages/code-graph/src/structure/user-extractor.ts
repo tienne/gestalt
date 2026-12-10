@@ -51,7 +51,7 @@ export interface StructureConfig {
   userExtractors: UserExtractorSpec[];
 }
 
-/** 사용자 추출기. trustFingerprint가 command를 지문에 넣는다 */
+/** 사용자 추출기. trustFingerprint가 command와 명령줄에 적은 스크립트 내용을 지문에 넣는다 */
 export interface UserExtractor extends Extractor {
   command: readonly string[];
 }

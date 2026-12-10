@@ -46,6 +46,7 @@ export * from './determinism.js';
 export * from './snapshot.js';
 export * from './repo-source.js';
 export * from './trust.js';
+export * from './trust-admin.js';
 export * from './user-extractor.js';
 export * from './render/index.js';
 export * from './sweep.js';

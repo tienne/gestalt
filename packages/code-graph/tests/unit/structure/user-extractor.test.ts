@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { compareAt, extractAt } from '#code-graph/structure/runner.js';
-import { trustFingerprint } from '#code-graph/structure/trust.js';
+import { workingTreeSource } from '#code-graph/structure/repo-source.js';
+import { trustFingerprint, userScriptHashes } from '#code-graph/structure/trust.js';
 import {
   STRUCTURE_CONFIG_PATH,
   createUserExtractor,
@@ -179,5 +180,24 @@ describe('사용자 추출기 실행', () => {
     const a = createUserExtractor(spec('lists'));
     const b = createUserExtractor({ ...spec('lists'), command: [process.execPath, 'other.cjs'] });
     expect(trustFingerprint(a)).not.toBe(trustFingerprint(b));
+  });
+
+  it('명령줄에 적은 레포 안 스크립트 내용이 지문에 들어간다', () => {
+    const root = repo();
+    const ex = createUserExtractor(spec('lists'));
+    const before = trustFingerprint(ex, {}, workingTreeSource(root));
+    writeFiles(root, { 'tools/structure.cjs': '// changed\n' });
+    expect(trustFingerprint(ex, {}, workingTreeSource(root))).not.toBe(before);
+  });
+
+  it('레포 밖이나 옵션처럼 생긴 조각은 해시하지 않고 --flag=경로는 값 쪽을 본다', () => {
+    const root = repo();
+    writeFiles(root, { 'tools/extra.json': '{}' });
+    const hashes = userScriptHashes(
+      ['/bin/sh', '../outside.sh', '-v', '--config=./tools/extra.json', 'tools/structure.cjs'],
+      workingTreeSource(root),
+    );
+    expect(Object.keys(hashes)).toEqual(['tools/extra.json', 'tools/structure.cjs']);
+    expect(userScriptHashes(['tools/structure.cjs'], undefined)).toEqual({});
   });
 });

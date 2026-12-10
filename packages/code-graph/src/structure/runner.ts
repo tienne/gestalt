@@ -146,7 +146,7 @@ export async function runExtractors(
       const executes = ex.riskTier === 'toolchain' && (ex.executesToolchain?.(r.options) ?? true);
       if (executes) {
         const command = ex.toolchainCommand?.(r.options) ?? ex.toolchain ?? ex.id;
-        if (!opts.allowToolchain && !((await opts.trust?.(ex, r.options)) ?? false)) {
+        if (!opts.allowToolchain && !((await opts.trust?.(ex, r.options, source)) ?? false)) {
           report.skipped.push({ id: ex.id, reason: 'untrusted', detail: command });
           continue;
         }
