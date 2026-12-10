@@ -12,12 +12,6 @@
     "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
   },
   {
-    "file": "packages/code-graph/src/code-graph/engine.ts",
-    "rule": "no-nested-ternary",
-    "count": 1,
-    "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
-  },
-  {
     "file": "packages/code-graph/src/code-graph/file-imports.ts",
     "rule": "no-nested-ternary",
     "count": 1,
