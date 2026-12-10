@@ -116,6 +116,11 @@ describe('로컬 PR의 구조 변경 요약', () => {
     expect(html).toContain('<code>parse&lt;script&gt;</code>');
     expect(html).not.toContain('parse<script>');
     expect(html).toContain('건너뛴 추출기: cargo-deps(untrusted)');
+    const links = html.indexOf('<h3>그림으로 보기</h3>');
+    expect(links).toBeGreaterThan(card);
+    expect(links).toBeLessThan(html.indexOf('<h3>공개 API 깨짐</h3>'));
+    expect(html).toContain('<code>gestalt structure render workspace-deps --base ');
+    expect(html).toContain('&quot;action&quot;:&quot;open_projection&quot;');
   });
 
   it('요약이 없으면 카드를 그리지 않는다', () => {

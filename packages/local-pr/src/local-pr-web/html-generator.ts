@@ -16,6 +16,7 @@ import {
 } from '#design-system/theme/status.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
 import {
+  structureProjectionLinks,
   structureSummaryNotes,
   structureSummarySections,
   structureSummaryTitleLine,
@@ -393,9 +394,17 @@ function renderStructureSummary(pr: PullRequest): string {
   const notes = structureSummaryNotes(summary)
     .map((n) => `<p class="meta">${escapeHtml(n)}</p>`)
     .join('');
+  const links = structureProjectionLinks(summary)
+    .map(
+      (l) =>
+        `<li><code>${escapeHtml(l.render)}</code><br /><code>${escapeHtml(l.open)}</code></li>`,
+    )
+    .join('');
+  const projections = links ? `<h3>그림으로 보기</h3>\n<ul>${links}</ul>` : '';
   return `<section class="vs-card" aria-label="구조 변경 요약">
     <h2>구조 변경 요약</h2>
     <p>${escapeHtml(structureSummaryTitleLine(summary))}</p>
+    ${projections}
     ${sections}
     ${notes}
   </section>`;
