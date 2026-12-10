@@ -51,7 +51,7 @@ outputs:
 | 도구 | 쓰는 때 |
 |---|---|
 | `ges_onboarding { action: "guide" }` | IR 칸, 그림 목록(`visuals[].catalogId`와 데이터 예시), 규칙, 예시 IR을 받는다. 한 번만 부른다 |
-| `Read`, `Grep`, `Bash`(`git log`, `gh pr`) | 레포의 문서, 커밋, PR, 코드를 읽는다. 레포 파일은 고치지 않는다 |
+| `Read`, `Grep`, `Bash`(`git log`, `gh pr`, `test -L`, `grep -cE`) | 레포의 문서, 커밋, PR, 코드를 읽고 쓸 자리와 결과 파일을 점검한다. 레포 파일은 고치지 않는다 |
 | `Write` | `<repoRoot>/.gestalt/onboarding/<slug>/onboarding.json`을 쓴다. IR을 도구 인자로 넘기지 않는다 |
 | `ges_onboarding { action: "validate", slug, repoRoot }` | 스키마와 lint(근거 참조, 기능 단계 순서, 카탈로그 id, 그림 데이터, 명령 쉬운 말)를 본다 |
 | `ges_onboarding { action: "render", slug, repoRoot }` | 검사를 통과한 IR로 같은 폴더에 `index.html`을 쓴다 |
@@ -62,7 +62,7 @@ outputs:
 2. **형식 받기.** `guide`를 한 번 부른다. `visuals`, `rules`, `document`, `example`을 읽는다. 그림은 `visuals[].catalogId`에 있는 것만 쓴다.
 3. **레포 읽기.** [근거 모으기](#근거-모으기)대로 문서, 커밋, PR, 코드를 읽고 근거 목록을 만든다. 도구 호출 40번 안쪽을 목표로 잡는다.
 4. **레포 특성 판단.** 읽은 내용으로 `repo.traits`(1~6개)를 정한다. 특성에 따라 핵심 기능과 그림, 예시를 고르는 기준은 [`references/traits.md`](./references/traits.md)에 있다. 정한 특성과 핵심 기능 후보를 한 줄씩 보고하고 진행한다.
-5. **IR 쓰기.** [`references/ir.md`](./references/ir.md)를 따라 `onboarding.json`을 쓴다. 지킬 것은 아래 [설명 규칙](#설명-규칙)이다.
+5. **IR 쓰기.** 쓰기 전에 slug와 쓸 자리를 [쓰기 전 점검](#쓰기-전-점검)대로 본다. 그다음 [`references/ir.md`](./references/ir.md)를 따라 `onboarding.json`을 쓴다. 지킬 것은 아래 [설명 규칙](#설명-규칙)이다.
 6. **검사.** `validate`를 부른다. `errors`는 고치고 다시 부른다. 세 번 돌려도 남는 `warnings`는 그대로 두고 보고에 적는다. 경고 가운데 `EXPLANATION_UNVERIFIED`는 근거를 못 찾은 설명이라 억지로 없애지 않는다.
 7. **렌더.** `render`를 부른다. 응답의 `htmlPath`를 받는다. `RENDER_BLOCKED`면 `lintErrors`를 고쳐 6으로 돌아간다.
 8. **브라우저 열기.** [브라우저 열기](#브라우저-열기)대로 연다. 사용자가 `nontech`를 골랐으면 주소에 `?reader=nontech`를 붙인다.
@@ -82,6 +82,13 @@ outputs:
 - 읽는 순서는 README → 문서 목록 → 진입 코드(`package.json`의 `bin`과 `main`, `src/index.*` 같은) → 최근 커밋과 PR이다. 설계 이유는 대개 문서의 "왜" 절이나 PR 본문, 큰 커밋 본문에 있다.
 - 절대 경로나 레포 밖 경로는 쓰지 않는다. 홈 디렉토리 경로가 들어가면 lint가 `EVIDENCE_PATH_OUTSIDE`로 막는다.
 - 근거를 직접 열어 확인한 설명만 `verified: true`다. 이름이나 구조만 보고 짐작한 설명은 `verified: false`로 두고 단정하지 않는 말("~로 보여요", "~일 가능성이 커요")로 쓴다. 화면에 "확인 안 됨"이 붙는다.
+
+## 쓰기 전 점검
+
+`onboarding.json`을 쓰기 전에 두 가지를 본다.
+
+- **slug.** 직접 받았든 레포 이름으로 지었든 `^[a-z0-9][a-z0-9-]{0,63}$`에 맞아야 한다. 안 맞으면 영문 소문자와 숫자, `-`로 바꾸고 64자로 자른다.
+- **심볼릭 링크.** `<repoRoot>/.gestalt`, `.gestalt/onboarding`, `.gestalt/onboarding/<slug>`, `.gestalt/onboarding/<slug>/onboarding.json` 넷을 `test -L`로 본다. 하나라도 링크면 쓰지 않고 그 경로를 알린 뒤 멈춘다. 링크를 따라가면 레포 밖 파일을 덮어쓸 수 있다.
 
 ## 설명 규칙
 
@@ -125,7 +132,7 @@ CLI를 따로 만들지 않고 스킬이 호스트의 여는 명령을 부른다
 |---|---|
 | `repoRoot`에 `.git`도 `.gestalt`도 없음 | `INVALID_REPO_ROOT`를 그대로 알리고 레포 경로를 다시 묻는다 |
 | `reader`가 두 값이 아님 | `developer`와 `nontech` 가운데 고르게 묻는다 |
-| slug가 패턴에 안 맞음 | 레포 이름을 영문 소문자와 숫자, `-`로 바꿔 쓴다 |
+| slug(직접 받은 것과 레포 이름으로 지은 것 모두)가 패턴에 안 맞음 | 영문 소문자와 숫자, `-`로 바꾸고 64자로 자른다 |
 | 같은 slug 결과가 이미 있음 | 덮어쓴다고 알리고 진행한다. 다른 이름을 원하면 slug를 받는다 |
 
 ## 범위 밖

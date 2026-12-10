@@ -113,6 +113,8 @@ index.html        render가 쓴 HTML
 
 `.gestalt`는 gitignore 대상이라 결과가 커밋에 섞이지 않는다. 같은 slug의 결과가 이미 있으면 덮어쓴다. HTML은 외부 파일을 불러오지 않는 한 장짜리라 `file://`로 바로 열린다. 스킬은 레포 파일을 고치지 않고 `.gestalt/onboarding/` 아래에만 쓴다.
 
+쓰기 전에 slug가 `^[a-z0-9][a-z0-9-]{0,63}$`에 맞는지 보고 안 맞으면 고쳐 쓴다. `.gestalt`부터 `onboarding.json`까지 경로 가운데 심볼릭 링크가 있으면 쓰지 않고 멈춘다. 링크를 따라가 레포 밖 파일을 덮어쓰지 않게 하려는 것이다.
+
 ## 관련 문서
 
 - [`ges_onboarding` 도구](./mcp-reference.md#ges_onboarding): 액션, 인자, lint 코드
