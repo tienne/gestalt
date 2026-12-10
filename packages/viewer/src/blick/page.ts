@@ -116,17 +116,17 @@ const pv = (name: string) => `var(--gestalt-color-${name})`;
 
 const PROJECTION_CSS =
   `.proj-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,320px);gap:var(--gestalt-gap-stack);padding:var(--gestalt-space-4) var(--gestalt-space-6)}` +
-  `.proj-canvas{overflow:auto;border:var(--gestalt-stroke-thin) solid ${pv('border')};border-radius:var(--gestalt-radius-card);background:${pv('surface')}}` +
+  `.proj-canvas{overflow:auto;border:var(--gestalt-stroke-thin) solid ${pv('border')};border-radius:var(--gestalt-radius-panel);background:${pv('surface')}}` +
   `.proj-canvas svg{display:block}` +
   `.proj-canvas [data-item]{cursor:pointer}` +
   `.proj-canvas rect.is-picked{stroke:${pv('accent-fill')};stroke-width:calc(var(--gestalt-stroke-base) * 2)}` +
-  `.proj-canvas text.is-picked{font-weight:var(--gestalt-weight-strong)}` +
+  `.proj-canvas text.is-picked{font-weight:var(--gestalt-weight-bold)}` +
   `.proj-side{display:flex;flex-direction:column;gap:var(--gestalt-space-2);min-width:0}` +
-  `.proj-meta{margin:0;color:${pv('text-muted')};font-size:var(--gestalt-text-caption);font-family:var(--gestalt-font-mono);overflow-wrap:anywhere}` +
+  `.proj-meta{margin:0;color:${pv('text-muted')};font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono);overflow-wrap:anywhere}` +
   `.proj-count{margin:0;display:flex;align-items:center;gap:var(--gestalt-gap-inline)}` +
   `.proj-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--gestalt-space-1);overflow:auto}` +
   `.proj-items label{display:flex;align-items:baseline;gap:var(--gestalt-space-2);cursor:pointer;overflow-wrap:anywhere}` +
-  `.proj-kind,.proj-change{color:${pv('text-muted')};font-size:var(--gestalt-text-caption);font-family:var(--gestalt-font-mono)}` +
+  `.proj-kind,.proj-change{color:${pv('text-muted')};font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono)}` +
   `.proj-empty{padding:var(--gestalt-space-6);color:${pv('text-muted')}}`;
 
 // 화면 상태는 body의 data-*에서 읽는다. 스크립트 본문이 늘 같아야 CSP 해시가 맞는다
