@@ -64,7 +64,7 @@ outputs:
 4. **레포 특성 판단.** 읽은 내용으로 `repo.traits`(1~6개)를 정한다. 특성에 따라 핵심 기능과 그림, 예시를 고르는 기준은 [`references/traits.md`](./references/traits.md)에 있다. 정한 특성과 핵심 기능 후보를 한 줄씩 보고하고 진행한다.
 5. **IR 쓰기.** 쓰기 전에 slug와 쓸 자리를 [쓰기 전 점검](#쓰기-전-점검)대로 본다. 그다음 [`references/ir.md`](./references/ir.md)를 따라 `onboarding.json`을 쓴다. 지킬 것은 아래 [설명 규칙](#설명-규칙)이다.
 6. **검사.** `validate`를 부른다. `errors`는 고치고 다시 부른다. 세 번 돌려도 남는 `warnings`는 그대로 두고 보고에 적는다. 경고 가운데 `EXPLANATION_UNVERIFIED`는 근거를 못 찾은 설명이라 억지로 없애지 않는다. 통과하면 [비밀 값 점검](#비밀-값-점검)을 돌린다. 걸린 게 있으면 고치고 `validate`를 다시 부른다.
-7. **렌더.** `render`를 부른다. 응답의 `htmlPath`를 받는다. `RENDER_BLOCKED`면 `lintErrors`를 고쳐 6으로 돌아간다.
+7. **렌더.** `render`를 부른다. 응답의 `htmlPath`와 `htmlUrl`을 받는다. 옛 서버는 `htmlUrl` 없이 `htmlPath`만 준다. `RENDER_BLOCKED`면 `lintErrors`를 고쳐 6으로 돌아간다.
 8. **브라우저 열기.** [브라우저 열기](#브라우저-열기)대로 연다. 사용자가 `nontech`를 골랐으면 그 절의 reader 안내를 따른다.
 9. **보고.** 아래 [보고](#보고) 형식으로 알린다.
 
@@ -122,25 +122,26 @@ grep -nE '[A-Za-z0-9_\-]{32,}|-----BEGIN|(password|passwd|secret|token)[[:space:
 
 ## 브라우저 열기
 
-CLI를 따로 만들지 않고 스킬이 호스트의 여는 명령을 부른다. macOS, 리눅스, WSL 행은 [셸에 경로 넣기](#셸에-경로-넣기)대로 `htmlPath`를 감싼다. 경로에 `$`, 백틱, `"`, 줄바꿈이 있으면 명령을 부르지 않고 `htmlPath`만 알려 직접 열게 한다.
+CLI를 따로 만들지 않고 스킬이 호스트의 여는 명령을 부른다. 무엇을 열지는 `render` 응답과 호스트로 정한다.
 
-Windows 행은 작은따옴표 대신 큰따옴표로 감싼다. cmd는 작은따옴표를 인용으로 읽지 않는다. 경로에 줄바꿈이나 `&`, `^`, `%`, `|`, `<`, `>`, `'`가 있으면 명령을 부르지 않고 `htmlPath`만 알린다.
+| 호스트 | 응답에 `htmlUrl`이 있을 때 | `htmlUrl`이 없을 때(옛 서버) |
+|---|---|---|
+| macOS | `open '<주소>'` | `open '<htmlPath>'` |
+| 리눅스 | `xdg-open '<주소>'` | `xdg-open '<htmlPath>'` |
+| WSL | `wslview '<htmlPath>'`. 없으면 `explorer.exe "$(wslpath -w '<htmlPath>')"` | 왼쪽과 같다 |
+| Windows | `cmd /c start "" "<htmlPath>"` | 왼쪽과 같다 |
 
-| 호스트 | 명령 |
-|---|---|
-| macOS | `open '<htmlPath>'` |
-| 리눅스 | `xdg-open '<htmlPath>'` |
-| WSL | `wslview '<htmlPath>'`. 없으면 `explorer.exe "$(wslpath -w '<htmlPath>')"` |
-| Windows | `cmd /c start "" "<htmlPath>"` |
-
-- `?reader=nontech`를 붙여야 하면 `'file://<htmlPath>?reader=nontech'` 주소로 연다. macOS `open`과 `xdg-open`은 주소를 그대로 받는다. Windows에서는 `?reader=nontech`를 붙이지 않고 `htmlPath`를 그대로 연 뒤 화면 위쪽 토글로 비개발자 쪽을 고르라고 알린다.
-- 원격 세션이나 컨테이너처럼 화면이 없는 호스트에서 여는 명령이 실패하면 다시 시도하지 않고 `htmlPath`를 알려 직접 열게 한다.
+- **주소 만들기.** `htmlUrl`은 서버가 `htmlPath`를 file 주소로 바꾼 값이라 공백, `#`, `?`, `%`, 한글이 이미 인코딩돼 있다. `reader`가 `developer`면 `htmlUrl`을 그대로 쓰고 `nontech`면 뒤에 `?reader=nontech`를 붙인다. `htmlPath` 앞에 `file://`를 이어 붙여 주소를 직접 만들지 않는다. 경로에 `#`, `?`, `%`가 있으면 그 주소는 다른 파일을 가리키거나 독자 값을 잃는다. `htmlUrl`이 `file://`로 시작하지 않으면 없는 것으로 보고 오른쪽 칸을 따른다.
+- **주소 감싸기.** macOS와 리눅스 행은 주소를 작은따옴표로 감싸고 주소 안의 `'`는 `'\''`로 바꾼다. 인코딩된 주소에는 공백, 줄바꿈, 백틱, `"`가 남지 않지만 `'`, `$`, `&`, `;`는 그대로 남는다. 감싸지 않으면 셸이 `&`와 `;`를 명령 구분으로 읽는다. 주소에 `$`가 있으면 명령을 부르지 않고 주소만 알려 직접 열게 한다.
+- **경로 감싸기.** `htmlPath`를 여는 macOS, 리눅스, WSL 행은 [셸에 경로 넣기](#셸에-경로-넣기)대로 감싼다. 경로에 `$`, 백틱, `"`, 줄바꿈이 있으면 명령을 부르지 않고 `htmlPath`만 알려 직접 열게 한다. Windows 행은 작은따옴표 대신 큰따옴표로 감싼다. cmd는 작은따옴표를 인용으로 읽지 않는다. 경로에 줄바꿈이나 `&`, `^`, `%`, `|`, `<`, `>`, `'`가 있으면 명령을 부르지 않고 `htmlPath`만 알린다.
+- **독자를 주소로 못 넘기는 행.** `htmlPath`를 여는 행은 `?reader=nontech`를 붙이지 않는다. 사용자가 `nontech`를 골랐으면 연 뒤에 화면 위쪽 토글로 비개발자 쪽을 고르라고 알린다. Windows에서는 cmd가 주소의 `%`를 변수 자리로 읽을 수 있다. WSL에서는 윈도우 브라우저가 리눅스 쪽 file 주소를 열지 못한다. 그래서 두 행은 `htmlUrl`이 있어도 쓰지 않는다.
+- 원격 세션이나 컨테이너처럼 화면이 없는 호스트에서 여는 명령이 실패하면 다시 시도하지 않고 연 주소나 `htmlPath`를 알려 직접 열게 한다.
 
 ## 보고
 
 짧게 알린다.
 
-- `htmlPath`와 처음 보이는 독자
+- `htmlPath`와 처음 보이는 독자. 독자를 주소로 넘기지 못했으면 화면 토글로 바꾸라는 안내
 - 판단한 레포 특성과 세운 핵심 기능 이름
 - 확인 안 된 설명 수와 그 자리(질문 이름이나 기능 이름)
 - 남은 lint 경고 코드별 개수
