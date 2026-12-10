@@ -121,6 +121,91 @@ describe('pr 스킬의 움직임 녹화', () => {
   });
 });
 
+describe('pr 스킬의 iOS 시뮬레이터 녹화', () => {
+  const ios = between(recording, '**iOS 시뮬레이터 녹화.**', /\n\*\*5\. /);
+
+  it('웹 녹화와 같은 움직임 녹화 절 안에 나란히 있다', () => {
+    expect(recording.indexOf('**4. 웹 녹화.**')).toBeLessThan(
+      recording.indexOf('**iOS 시뮬레이터 녹화.**'),
+    );
+    expect(recording.indexOf('**iOS 시뮬레이터 녹화.**')).toBeLessThan(
+      recording.indexOf('**5. webp 변환.**'),
+    );
+  });
+
+  it('mobile-mcp로 기기를 고르고 앱을 설치해 띄운 뒤 녹화한다', () => {
+    for (const tool of [
+      'mobile_list_available_devices',
+      'mobile_install_app',
+      'mobile_launch_app',
+      'mobile_start_screen_recording',
+      'mobile_stop_screen_recording',
+    ]) {
+      expect(ios, tool).toContain(`\`${tool}\``);
+    }
+  });
+
+  it('steps의 세 action을 iOS 도구 호출로 옮기는 표가 있다', () => {
+    const rows = new Map(
+      [...ios.matchAll(/^ {3}\| `(\w+)` \| (.+) \|$/gm)]
+        .filter((m) => m[1] !== 'action')
+        .map((m) => [m[1]!, m[2]!] as const),
+    );
+    expect([...rows.keys()].sort()).toEqual(['scroll', 'tap', 'wait']);
+    expect(rows.get('scroll')).toContain('mobile_swipe_on_screen');
+    expect(rows.get('tap')).toContain('mobile_list_elements_on_screen');
+    expect(rows.get('tap')).toContain('mobile_click_on_screen_at_coordinates');
+    expect(rows.get('tap')).toContain('접근성 라벨');
+    expect(ios).toContain('`조작 실패: <단계 번호와 이유>`');
+  });
+
+  it('base 코드로 xcodebuild 해 5분 제한을 두고 끝나면 빌드 결과물째 지운다', () => {
+    expect(ios).toContain('xcodebuild');
+    expect(ios).toContain('-derivedDataPath "$derived"');
+    expect(ios).toContain('derived="$baseWt/');
+    expect(ios).toContain('**5분**');
+    expect(ios).toContain('`base 기동 5분 초과`');
+    expect(ios).toContain('`base 기동 실패: <에러 한 줄>`');
+    expect(ios).toContain('성공이든 실패든 위 3번 정리 절차로 base 워크트리를 지웁니다');
+  });
+
+  it('iOS 쌍 예시가 웹 쌍과 같은 키에 app을 더하고 url과 viewport를 뺀다', () => {
+    const blocks = [...motionPair.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (m) => JSON.parse(m[1]!) as Record<string, unknown>,
+    );
+    const web = blocks.find((b) => b.platform === 'web');
+    const iosPair = blocks.find((b) => b.platform === 'ios');
+    expect(web, '웹 쌍 예시').toBeDefined();
+    expect(iosPair, 'iOS 쌍 예시').toBeDefined();
+    expect(web).not.toHaveProperty('app');
+    const expected = Object.keys(web!)
+      .filter((k) => k !== 'url' && k !== 'viewport')
+      .concat('app')
+      .sort();
+    expect(Object.keys(iosPair!).sort()).toEqual(expected);
+    const app = iosPair!.app as Record<string, unknown>;
+    expect(Object.keys(app).sort()).toEqual(['bundleId', 'device', 'scheme', 'workspace']);
+    expect(motionPair).toContain('`workspace` 대신 `project`');
+    expect(motionPair).toContain('적힌 값을 고치지 않고 그대로 쓴다');
+  });
+
+  it('iOS 녹화가 manifest의 app 값으로 기기를 고르고 빌드해 띄운다', () => {
+    expect(ios).toContain('이름이 `app.device`와 같은 iOS 시뮬레이터');
+    expect(ios).toContain('-scheme "<app.scheme>"');
+    expect(ios).toContain('`app.bundleId`를 `packageName`으로');
+    expect(ios).toContain('`녹화 도구 없음: 시뮬레이터 <app.device>`');
+  });
+
+  it('mobile-mcp가 없으면 녹화 도구 없음으로 대체한다', () => {
+    expect(ios).toContain('`녹화 도구 없음: mobile-mcp`');
+  });
+
+  it('녹화본은 웹과 같은 mp4 이름으로 남겨 같은 webp 변환을 탄다', () => {
+    expect(ios).toContain('"$shotTmp/<label>-before.mp4"');
+    expect(ios).toContain('아래 5번 webp 변환을 그대로 탑니다');
+  });
+});
+
 describe('ship 연동', () => {
   it('ship 후보 줄의 움직임 표시가 pr과 같은 자리에 붙는다', () => {
     expect(pr).toMatch(/^ {3}후보: .+ \[움직임\]$/m);
