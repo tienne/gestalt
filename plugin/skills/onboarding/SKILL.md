@@ -109,7 +109,7 @@ grep -cE '[A-Za-z0-9_\-]{32,}|-----BEGIN|(password|passwd|secret|token)[[:space:
 - **동작 원리와 설계 이유를 쓴다.** "src/a.ts, src/b.ts가 있다" 같은 나열은 `FILE_LIST_ONLY` 경고가 난다. 그 코드가 받는 것, 하는 일, 돌려주는 것과 그렇게 만든 이유를 쓴다.
 - **두 독자 말은 따로 쓴다.** `head`, `body`, `summary`, `task`는 `{ developer, nontech }` 둘 다 쓴다. developer는 모듈과 함수 이름을 써도 되고 nontech는 파일 이름이나 함수 이름 없이 무엇을 해 주는지를 쓴다. 같은 글을 두 번 넣으면 `COPY_SAME` 경고가 난다.
 - **명령 이름은 두 독자 모두에게 보인다.** 스킬 이름, CLI 명령, npm 스크립트처럼 사람이 직접 치는 이름은 `commands[]`에 넣고 `plain`에 비개발자용 쉬운 말 한 줄을 붙인다. `plain`이 비었거나 이름과 같으면 lint 오류다. 기능의 `commands`와 `start.entries[].command`는 여기 적은 이름만 쓴다.
-- **그림은 카탈로그에서만 고른다.** `what`, `principle`, `why`와 기능의 `flow` 단계에는 그림을 단다. `visual.catalogId`는 guide의 `visuals`에 있는 값만 쓰고 데이터 모양은 그 항목의 `example`을 따른다. SVG나 HTML을 IR에 넣지 않는다. 설명에 맞는 그림이 카탈로그에 없으면 가장 가까운 그림으로 그리거나 그림 없이 쓰고(flow 단계는 그림이 필수라 가까운 그림을 쓴다) 어떤 그림이 모자랐는지 보고에 적는다. 새 그림을 스킬이 지어내지 않는다.
+- **그림은 카탈로그에서만 고른다.** `what`, `principle`, `why`와 기능의 `flow` 단계에는 그림을 단다. `visual.catalogId`는 guide의 `visuals`에 있는 값만 쓰고 데이터 모양은 그 항목의 `example`을 따른다. SVG나 HTML을 IR에 넣지 않는다. 설명에 맞는 그림이 카탈로그에 없으면 가장 가까운 그림으로 그리거나 그림 없이 쓰고(what, principle, why와 flow 단계는 그림이 필수라 가까운 그림을 쓴다) 어떤 그림이 모자랐는지 보고에 적는다. 새 그림을 스킬이 지어내지 않는다.
 - **시작 지점은 할 일로 쓴다.** `start.entries[]`는 "무엇을 바꾸려면 어디를 보면 되는지"다. `task`는 할 일, `place`는 레포 기준 상대 경로, `command`는 그때 칠 명령이다.
 
 ## 브라우저 열기
