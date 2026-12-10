@@ -20,18 +20,6 @@ export function shadowCssVars(tone: ShadowTone): string {
     .join(';');
 }
 
-/**
- * 밝기를 고르지 않는 화면용 그림자 블록. 선택자 구조는 digestThemeCss와 같아서 OS 다크 모드와 data-theme을 따른다.
- * 테마 CSS 뒤에 실어야 한다. digestThemeCss는 끝에 이 블록을 붙여 싣는다
- */
-export function shadowThemeCss(): string {
-  return (
-    `:root{${shadowCssVars('light')}}` +
-    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${shadowCssVars('dark')}}}` +
-    `:root[data-theme="dark"]{${shadowCssVars('dark')}}`
-  );
-}
-
 export function defaultThemeCss(selector = ':root'): string {
   const theme = resolveColorTheme();
   return `${selector}{${colorCssText(theme)};${MOTION_CSS_VARS};${DESIGN_TOKEN_CSS_VARS};${shadowCssVars(theme.tone)}}`;
