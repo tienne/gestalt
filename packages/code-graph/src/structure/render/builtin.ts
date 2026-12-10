@@ -4,6 +4,8 @@
  * 색은 코드에 적지 않고 입력의 theme으로 받는다
  */
 
+import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
+
 export interface BuiltinRenderer {
   id: string;
   description: string;
@@ -110,7 +112,9 @@ function render(input) {
  * 펼친 카드는 바뀐 항목과 영향 받는 항목을 한 줄씩, 접은 카드는 대표 몇 줄과 남은 개수를 적는다.
  * 이름은 자르지 않고 카드 폭에서 줄을 바꾼다. 관계는 선으로 긋지 않고 영향 받은 줄 아래에 까닭으로 적는다
  */
-const STRUCTURE_GROUPS_CODE = String.raw`
+const STRUCTURE_GROUPS_CODE =
+  RENDERER_TEXT_HELPERS +
+  String.raw`
 function render(input) {
   var t = input.theme;
   var PAD = 24, GAP = 20, CARD_PAD = 12, ROW_GAP = 4, INDENT = 14, MIN_W = 300, MAX_W = 480, MAX_H = 5800, REPS = 3;
@@ -121,48 +125,6 @@ function render(input) {
   input.items.forEach(function (item) { byId[item.id] = item; });
   var groups = input.groups || [];
 
-  function charWidth(ch, size) {
-    var c = ch.charCodeAt(0);
-    if (c > 0x2e80) return size;
-    if (c >= 0x41 && c <= 0x5a) return size * 0.68;
-    return size * 0.6;
-  }
-  function textWidth(text, size) {
-    var w = 0;
-    for (var i = 0; i < text.length; i++) w += charWidth(text[i], size);
-    return w;
-  }
-  function wrap(text, width, size) {
-    var lines = [], line = '', w = 0, cut = -1;
-    for (var i = 0; i < text.length; i++) {
-      var ch = text[i], cw = charWidth(ch, size);
-      if (w + cw > width && line.length > 0) {
-        if (cut > line.length * 0.5) {
-          lines.push(line.slice(0, cut));
-          line = line.slice(cut);
-        } else {
-          lines.push(line);
-          line = '';
-        }
-        w = textWidth(line, size);
-        cut = -1;
-      }
-      line += ch; w += cw;
-      if (' /#.:_-'.indexOf(ch) >= 0) cut = line.length;
-    }
-    if (line.length > 0 || lines.length === 0) lines.push(line);
-    return lines;
-  }
-  function clip(text, width, size) {
-    if (textWidth(text, size) <= width) return text;
-    var out = '', w = 0, ell = charWidth('…', size);
-    for (var i = 0; i < text.length; i++) {
-      var cw = charWidth(text[i], size);
-      if (w + cw + ell > width) break;
-      out += text[i]; w += cw;
-    }
-    return out + '…';
-  }
   function strip(name, head) {
     if (head && name.length > head.length && name.indexOf(head) === 0 && '#./:'.indexOf(name[head.length]) >= 0) {
       return name.slice(head.length + 1);
@@ -176,17 +138,7 @@ function render(input) {
     if (own) return own;
     return (group.basis === 'item' ? strip(name, group.name) : null) || name;
   }
-  function show(v) {
-    if (v === undefined) return '없음';
-    return typeof v === 'string' ? v : JSON.stringify(v);
-  }
-  function colors(change, affected) {
-    if (change === 'added') return { fill: t.addedBg, stroke: t.added, text: t.added };
-    if (change === 'removed') return { fill: t.removedBg, stroke: t.removed, text: t.removed };
-    if (change === 'changed' || change === 'renamed') return { fill: t.changedBg, stroke: t.changed, text: t.changed };
-    if (affected) return { fill: t.background, stroke: t.muted, text: t.text };
-    return { fill: t.surface, stroke: t.border, text: t.text };
-  }
+  function colors(change, affected) { return changeColors(t, change, affected); }
   function rank(item) {
     if (item.change) return RANK[item.change];
     return item.affected ? 4 : 5;
@@ -195,30 +147,6 @@ function render(input) {
     var name = short(item.name, group, item);
     if (item.change === 'renamed' && item.previousName) name = short(item.previousName, group, item) + ' → ' + name;
     return (item.change ? MARK[item.change] : '·') + ' ' + name;
-  }
-  function isPlain(v) {
-    return v !== null && typeof v === 'object' && !Array.isArray(v);
-  }
-  function delta(before, after) {
-    var out = [];
-    if (isPlain(before) && isPlain(after)) {
-      Object.keys(after).forEach(function (k) {
-        if (!(k in before)) out.push('+' + k);
-        else if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) {
-          var inner = typeof before[k] === 'object' && typeof after[k] === 'object' ? delta(before[k], after[k]) : '';
-          out.push(inner ? k + ' ' + inner : '~' + k);
-        }
-      });
-      Object.keys(before).forEach(function (k) { if (!(k in after)) out.push('-' + k); });
-      return out.join(' ');
-    }
-    if (Array.isArray(before) && Array.isArray(after)) {
-      var b = before.map(function (v) { return show(v); }), a = after.map(function (v) { return show(v); });
-      a.forEach(function (v) { if (b.indexOf(v) < 0) out.push('+' + v); });
-      b.forEach(function (v) { if (a.indexOf(v) < 0) out.push('-' + v); });
-      return out.length > 0 ? out.join(' ') : '순서 바뀜';
-    }
-    return show(before) + ' → ' + show(after);
   }
   function detail(item) {
     var parts = [item.kind];
@@ -234,16 +162,7 @@ function render(input) {
     }
     return parts.join(' · ');
   }
-  function countParts(group) {
-    var c = group.counts, out = [];
-    if (c.added) out.push({ text: '+' + c.added, fill: t.added });
-    if (c.changed) out.push({ text: '~' + c.changed, fill: t.changed });
-    if (c.renamed) out.push({ text: '이름 바뀜 ' + c.renamed, fill: t.changed });
-    if (c.removed) out.push({ text: '-' + c.removed, fill: t.removed });
-    if (c.affected) out.push({ text: '영향 ' + c.affected, fill: t.text });
-    if (group.unchanged) out.push({ text: '그대로 ' + group.unchanged, fill: t.muted });
-    return out;
-  }
+  function countParts(group) { return groupCountParts(t, group); }
 
   var natural = MIN_W;
   groups.forEach(function (g) {
