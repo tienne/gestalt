@@ -135,6 +135,24 @@ describe('상태 전이, 순서도, 역할별 줄 lint', () => {
     expect(codes(w)).toContain('SEQUENCE_ACTOR_UNKNOWN');
   });
 
+  it('sequence 반복 구간은 있는 메시지를 앞에서 뒤로 겹치지 않게 묶어야 통과한다', () => {
+    const ok = rebase();
+    ok.loops = [{ from: 'm1', to: 'm2', label: 'main이 움직일 때마다' }];
+    expect(codes(ok)).toEqual([]);
+    const unknown = rebase();
+    unknown.loops = [{ from: 'm1', to: 'ghost', label: '매번' }];
+    expect(codes(unknown)).toContain('SEQUENCE_LOOP_UNKNOWN');
+    const order = rebase();
+    order.loops = [{ from: 'm3', to: 'm1', label: '매번' }];
+    expect(codes(order)).toContain('SEQUENCE_LOOP_ORDER');
+    const overlap = rebase();
+    overlap.loops = [
+      { from: 'm1', to: 'm2', label: '매번' },
+      { from: 'm2', to: 'm3', label: '다시' },
+    ];
+    expect(codes(overlap)).toContain('SEQUENCE_LOOP_OVERLAP');
+  });
+
   it('sequence는 단계를 안 적어도 D 단계 출처를 따로 요구하지 않는다', () => {
     const w = rebase();
     delete w.messages[1]!.cite;

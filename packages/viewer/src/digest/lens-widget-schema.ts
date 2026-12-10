@@ -193,6 +193,21 @@ export const widgetSchema = z.discriminatedUnion('kind', [
       .array(z.object({ from: idSchema, to: idSchema, label: label.optional() }))
       .max(4)
       .optional(),
+    /** 본 흐름의 from 카드에서 갈라졌다 to 카드로 돌아오는 선택 단계. 점선 곁가지로 그린다 */
+    sides: z
+      .array(
+        z.object({
+          id: idSchema,
+          label,
+          from: idSchema,
+          to: idSchema,
+          detail: textSchema.optional(),
+          cite: citeSchema.optional(),
+          illustrative,
+        }),
+      )
+      .max(4)
+      .optional(),
     steps: stepsSchema.optional(),
   }),
   analogyMapSchema,
@@ -257,6 +272,11 @@ export const widgetSchema = z.discriminatedUnion('kind', [
       )
       .min(1)
       .max(16),
+    /** 반복 구간. from 메시지부터 to 메시지까지를 점선 틀로 묶고 label에 반복 조건을 적는다 */
+    loops: z
+      .array(z.object({ from: idSchema, to: idSchema, label }))
+      .max(3)
+      .optional(),
     steps: stepsSchema.optional(),
   }),
   /** 역할별 줄에 놓인 활동과 줄을 넘는 화살표. col은 가로 칸 번호다 */

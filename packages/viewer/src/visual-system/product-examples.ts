@@ -440,6 +440,15 @@ export const WIDGET_SAMPLES: Record<string, Widget> = Object.fromEntries(
         { id: 'build', label: 'build' },
         { id: 'test', label: 'test' },
       ],
+      sides: [
+        {
+          id: 'fmt',
+          label: 'format --write',
+          from: 'lint',
+          to: 'build',
+          detail: '포맷이 어긋나면 고치고 다시 흐름으로 돌아온다',
+        },
+      ],
     },
     {
       id: 'am',
@@ -486,6 +495,12 @@ export const WIDGET_SAMPLES: Record<string, Widget> = Object.fromEntries(
         { id: 'a', from: 'cc', to: 'mcp', label: 'execute_start' },
         { id: 'b', from: 'mcp', to: 'cc', label: '계획', reply: true },
         { id: 'c', from: 'cc', to: 'mcp', label: 'execute_task' },
+        { id: 'd', from: 'mcp', to: 'cc', label: '다음 태스크', reply: true },
+      ],
+      loops: [{ from: 'c', to: 'd', label: '태스크마다' }],
+      steps: [
+        { label: '실행을 열고 계획을 받는다', cite: C, focus: ['a', 'b'] },
+        { label: '태스크마다 결과를 내고 다음 태스크를 받는다', cite: C, focus: ['c', 'd'] },
       ],
     },
     {

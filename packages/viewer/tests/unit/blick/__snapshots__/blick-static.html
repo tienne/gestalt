@@ -190,6 +190,15 @@ svg .vs-off{transform:none}
 .vs-layer{display:flex;justify-content:space-between;gap:var(--gestalt-gap-stack);padding:8px 12px;border:1px solid var(--gestalt-color-line-subtle);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-surface-1)}
 .vs-layer.vs-focus{background:var(--gestalt-color-highlight);border-color:var(--gestalt-color-accent-fill);font-weight:var(--gestalt-weight-bold)}
 .vs-layer.vs-focus::before{content:"현재";font-size:var(--gestalt-type-caption-size);color:var(--gestalt-color-on-accent);background:var(--gestalt-color-accent-fill);padding:0 6px;border-radius:var(--gestalt-radius-pill);margin-right:auto;order:-1}
+.vs-groups{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--gestalt-gap-stack)}
+.vs-group{display:flex;flex-direction:column;gap:var(--gestalt-gap-inline);height:100%;box-sizing:border-box;padding:12px 14px;border:1px solid var(--gestalt-color-line-subtle);border-top:3px solid var(--vs-c);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-surface-1);color:var(--gestalt-color-text-primary);text-decoration:none}
+a.vs-group:hover{border-color:var(--vs-c)}
+a.vs-group:focus-visible{outline:var(--gestalt-stroke-strong) solid var(--gestalt-color-focus);outline-offset:2px}
+.vs-group-h{display:flex;align-items:center;gap:var(--gestalt-gap-inline)}
+.vs-group-n{flex:none;display:grid;place-items:center;width:24px;height:24px;border:var(--gestalt-stroke-strong) solid var(--vs-c);border-radius:var(--gestalt-radius-tab);font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-caption-size);font-weight:var(--gestalt-weight-bold)}
+.vs-group-when{font-size:var(--gestalt-type-body-size);color:var(--gestalt-color-text-secondary)}
+.vs-group-chips{display:flex;flex-wrap:wrap;gap:4px}
+.vs-group-chip{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-caption-size);padding:0 8px;border-radius:var(--gestalt-radius-pill);background:color-mix(in srgb,var(--vs-c) 13%,transparent)}
 .vs-scale{display:grid;grid-template-columns:1fr 1fr;gap:var(--gestalt-gap-stack);position:relative;padding-top:18px}
 .vs-beam{position:absolute;top:6px;left:10%;right:10%;height:4px;background:var(--gestalt-color-text-secondary);transform:rotate(var(--vs-tilt));border-radius:var(--gestalt-radius-pill)}
 .vs-pan{border:1px solid var(--gestalt-color-line-subtle);border-radius:var(--gestalt-radius-panel);padding:10px;background:var(--gestalt-color-surface-1)}

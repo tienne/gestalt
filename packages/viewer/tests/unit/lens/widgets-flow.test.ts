@@ -158,6 +158,21 @@ describe('새 위젯 lint', () => {
     expect(codes(w)).toContain('STEPPER_LOOP_UNKNOWN');
   });
 
+  it('stepper 곁가지는 앞 카드에서 갈라져 같은 카드나 뒤 카드로 돌아와야 통과한다', () => {
+    const ok = journey();
+    ok.sides = [{ id: 'hotfix', label: '핫픽스 브랜치', from: 'alpha', to: 'prod', cite: at(5) }];
+    expect(codes(ok)).toEqual([]);
+    const unknown = journey();
+    unknown.sides = [{ id: 'hotfix', label: '핫픽스 브랜치', from: 'alpha', to: 'nowhere' }];
+    expect(codes(unknown)).toContain('STEPPER_SIDE_UNKNOWN');
+    const back = journey();
+    back.sides = [{ id: 'hotfix', label: '핫픽스 브랜치', from: 'prod', to: 'alpha' }];
+    expect(codes(back)).toContain('STEPPER_SIDE_ORDER');
+    const dup = journey();
+    dup.sides = [{ id: 'alpha', label: '핫픽스 브랜치', from: 'squash', to: 'alpha' }];
+    expect(codes(dup)).toContain('WIDGET_ID_DUPLICATE');
+  });
+
   it('calendar 칸 id가 겹치면 겹친 칸의 순번을 짚는다', () => {
     const w = week();
     delete w.spans[0]!.id;

@@ -42,6 +42,18 @@ import {
 } from './tour.js';
 import { TOUR_CLIENT_SCRIPT } from './tour-client.js';
 import {
+  sceneHead,
+  shellSidebar,
+  shellTabs,
+  sideToggle,
+  tourFold,
+  TOUR_FOCUS_CSS,
+  TOUR_FOLD_CSS,
+  TOUR_SHELL_CSS,
+  TOUR_SHELL_NARROW_CSS,
+  TOUR_SHELL_ROOT_CSS,
+} from './tour-shell.js';
+import {
   roleOfFile,
   roleOfSketchNode,
   TOUR_ROLE_LABELS,
@@ -409,8 +421,7 @@ function renderHotSpots(data: TourData): string {
     return '<p class="muted">많이 쓰이거나 크거나 서로 부르거나 테스트가 없는 파일을 찾지 못했어요</p>';
   const sentences =
     data.hotSpots.sentences.length > 0
-      ? '<details class="hs-raw"><summary>코드 그래프가 남긴 판정 원문 보기</summary>' +
-        `<ul class="hs-sentences">${data.hotSpots.sentences.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></details>`
+      ? tourFold('코드 그래프가 남긴 판정 원문 보기', data.hotSpots.sentences)
       : '';
   const linesOf = new Map<string, number>(data.treemap.map((f) => [f.path, f.lines]));
   for (const s of data.stops)
@@ -636,55 +647,13 @@ const SECTION_HEADS: Record<Exclude<TourSectionId, 'overview'>, { head: string; 
 
 function sectionHead(id: Exclude<TourSectionId, 'overview'>): string {
   const h = SECTION_HEADS[id];
-  return (
-    '<header class="sec-head">' +
-    `<p class="eyebrow">${esc(sectionTitle(id))}</p>` +
-    `<h2 class="headline">${h.head}</h2>` +
-    `<p class="sec-lede">${esc(h.lede)}</p></header>`
-  );
+  return sceneHead({ eyebrow: sectionTitle(id), headHtml: h.head, lede: h.lede });
 }
 
 const roleRules = TOUR_ROLES.map((r) => `.tr-${r} { --role: ${tourRoleVar(r)}; }`).join('\n');
 
-const TOUR_CSS = `:root { --tour-tabs-h: 60px; --sheet: var(--gestalt-color-sheet); --mark: var(--gestalt-color-mark); --mark-soft: var(--gestalt-color-mark-subtle); --serif: var(--gestalt-font-serif); }
-body { margin: 0; background: var(--gestalt-color-surface-0); color: var(--text); font: var(--gestalt-type-body-size)/1.6 var(--font); -webkit-font-smoothing: antialiased; }
-${roleRules}
-html[data-tour-side="developer"] [data-side-only="planner"], html[data-tour-side="planner"] [data-side-only="developer"] { display: none; }
-.tour-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
-.tour-side { position: sticky; top: 0; align-self: start; display: grid; align-content: start; gap: 20px; height: 100vh; box-sizing: border-box; overflow-y: auto; padding: 24px 20px; border-right: 1px solid var(--border); background: var(--sheet); }
-.side-brand { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: var(--gestalt-weight-semibold); color: var(--text); }
-.brand-mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--gestalt-radius-input); background: var(--mark-soft); color: var(--mark); font: italic var(--gestalt-weight-semibold) var(--gestalt-type-body-size)/1 var(--serif); }
-.side-repo { margin: 2px 0 0; color: var(--text-3); font: var(--gestalt-type-caption-size) var(--mono); word-break: break-all; }
-.side-label { margin: 0 0 6px; }
-.side-toggle { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-pill); background: var(--gestalt-color-surface-0); }
-.side-pick { flex: 1; padding: 0 6px; white-space: nowrap; border: 0; border-radius: var(--gestalt-radius-pill); background: none; color: var(--text-2); font-size: var(--gestalt-type-caption-size); line-height: 26px; cursor: pointer; }
-.side-pick[aria-pressed="true"] { background: var(--text); color: var(--gestalt-color-surface-0); font-weight: var(--gestalt-weight-semibold); }
-.side-nav { display: grid; gap: 2px; }
-.side-nav a { display: flex; justify-content: space-between; padding: 5px 10px; border-radius: var(--gestalt-radius-input); color: var(--text-2); text-decoration: none; font-size: var(--gestalt-type-body-size); }
-.side-nav a:hover, .side-nav a[aria-current="true"] { background: var(--gestalt-color-surface-0); color: var(--text); }
-.side-nav a[aria-current="true"] { font-weight: var(--gestalt-weight-semibold); }
-.side-facts { display: grid; gap: 8px; margin: 0; }
-.side-facts div { display: flex; justify-content: space-between; gap: 8px; font-size: var(--gestalt-type-caption-size); }
-.side-facts dt { color: var(--text-3); }
-.side-facts dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
-.tour-main { min-width: 0; }
-.tour-tabs { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; padding: 12px 24px; background: color-mix(in srgb, var(--gestalt-color-surface-0) 88%, transparent); backdrop-filter: blur(8px); }
-.tour-tabs ul { display: flex; gap: 2px; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: var(--gestalt-radius-pill); background: var(--sheet); }
-.tour-tabs a { display: block; padding: 4px 16px; border-radius: var(--gestalt-radius-pill); color: var(--text-2); text-decoration: none; font-size: var(--gestalt-type-body-size); }
-.tour-tabs a:hover { color: var(--text); }
-.tour-tabs a[aria-current="true"] { background: var(--text); color: var(--gestalt-color-surface-0); font-weight: var(--gestalt-weight-semibold); }
-main { max-width: 1040px; margin: 0 auto; padding: 8px 40px 96px; }
-.tour-section { padding: 40px 0; scroll-margin-top: var(--tour-tabs-h); }
-.tour-section + .tour-section { border-top: 1px solid var(--border); }
-.eyebrow { margin: 0; color: var(--mark); font-size: var(--gestalt-type-eyebrow-size); font-weight: var(--gestalt-weight-semibold); letter-spacing: 0.08em; text-transform: uppercase; }
-.display { margin: 10px 0 0; font: var(--gestalt-weight-regular) var(--gestalt-type-display-size)/1.1 var(--gestalt-font-heading); letter-spacing: -0.012em; color: var(--text); }
-.headline { margin: 6px 0 0; font: var(--gestalt-weight-regular) var(--gestalt-type-headline-size)/1.2 var(--gestalt-font-heading); letter-spacing: -0.012em; color: var(--text); }
-.display em, .headline em { font-style: italic; color: var(--mark); }
-.lede { max-width: 680px; margin: 14px 0 0; font: var(--gestalt-type-title-size)/1.6 var(--serif); color: var(--text-2); }
-.lede.muted { font-size: var(--gestalt-type-body-size); color: var(--text-3); }
-.sec-head { margin-bottom: 20px; }
-.sec-lede { max-width: 640px; margin: 6px 0 0; color: var(--text-2); }
-.hero-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 16px; }
+const TOUR_CSS = `${TOUR_SHELL_ROOT_CSS}${roleRules}
+${TOUR_SHELL_CSS}.hero-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 16px; }
 .base-commit { margin: 0; color: var(--text-2); font-size: var(--gestalt-type-body-size); }
 .base-commit code, .term, pre.code, .file-link, code { font-family: var(--mono); }
 .muted { color: var(--text-3); font-size: var(--gestalt-type-body-size); }
@@ -751,10 +720,7 @@ button { font: inherit; color: inherit; }
 .k-large { --hs-ink: var(--gestalt-color-warning-text); }
 .k-cycle { --hs-ink: var(--gestalt-color-danger-text); }
 .k-untested { --hs-ink: var(--text-2); }
-.hs-raw { margin: 0 0 12px; font-size: var(--gestalt-type-caption-size); color: var(--text-3); }
-.hs-raw summary { cursor: pointer; }
-.hs-sentences { display: grid; gap: 4px; margin: 8px 0 0; padding-left: 18px; color: var(--text-2); }
-.hs-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); background: var(--sheet); overflow: hidden; }
+${TOUR_FOLD_CSS}.hs-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); background: var(--sheet); overflow: hidden; }
 .hs-item { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 16px; }
 .hs-item + .hs-item { border-top: 1px solid var(--border); }
 .hs-meter { display: grid; gap: 4px; }
@@ -780,8 +746,7 @@ button { font: inherit; color: inherit; }
 .p-scenarios { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .p-scenarios > li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .p-steps { flex-basis: 100%; margin: 4px 0 0; padding-left: 20px; color: var(--text-2); }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 3; width: min(600px, 100vw); overflow-y: auto; padding: 16px 20px 40px; box-sizing: border-box; background: var(--sheet); border-left: 1px solid var(--border-strong); }
+${TOUR_FOCUS_CSS}.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 3; width: min(600px, 100vw); overflow-y: auto; padding: 16px 20px 40px; box-sizing: border-box; background: var(--sheet); border-left: 1px solid var(--border-strong); }
 .drawer[hidden] { display: none; }
 .drawer .drawer-close { position: sticky; top: 0; float: right; }
 .stop-detail h2 { margin: 8px 0 0; font: var(--gestalt-weight-semibold) var(--gestalt-type-body-size) var(--mono); word-break: break-all; }
@@ -790,12 +755,7 @@ button { font: inherit; color: inherit; }
 .stop-detail .facts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; padding: 0; list-style: none; color: var(--text-2); }
 pre.code { margin: 0; padding: 12px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--gestalt-radius-input); background: var(--gestalt-color-surface-0); font-size: var(--gestalt-type-caption-size); line-height: 1.5; }
 @media (max-width: 900px) {
-  .tour-shell { grid-template-columns: minmax(0, 1fr); }
-  .tour-side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
-  .side-nav { display: none; }
-  .tour-tabs { overflow-x: auto; justify-content: flex-start; }
-  main { padding: 8px 20px 64px; }
-  .stat-grid { grid-template-columns: minmax(0, 1fr); }
+${TOUR_SHELL_NARROW_CSS}  .stat-grid { grid-template-columns: minmax(0, 1fr); }
   .hs-item { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 `;
@@ -825,41 +785,28 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
   // 처음 쪽 단추에는 받은 reader를 그대로 싣는다. 토글로 돌아와도 같은 data-reader가 된다
   const readerOf = (s: TourSide): string =>
     s === side && opts.reader !== undefined ? opts.reader : TOUR_SIDE_AUDIENCE[s];
-  const toggle =
-    '<div><p class="eyebrow side-label">보는 사람</p>' +
-    '<div class="side-toggle" role="group" aria-label="보는 사람">' +
-    TOUR_SIDES.map(
-      (s) =>
-        `<button type="button" class="side-pick" data-side-pick="${s}" data-reader-value="${esc(readerOf(s))}" aria-pressed="${s === side}">${esc(TOUR_SIDE_NAMES[s])}</button>`,
-    ).join('') +
-    '</div></div>';
-  // 스크립트가 돌기 전에는 첫 섹션 탭이 켜져 있다
-  const current = (id: TourSectionId): string =>
-    id === TOUR_SECTIONS[0]!.id ? ' aria-current="true"' : '';
+  const toggle = sideToggle(
+    TOUR_SIDES.map((s) => ({
+      side: s,
+      reader: readerOf(s),
+      name: TOUR_SIDE_NAMES[s],
+      pressed: s === side,
+    })),
+  );
   const sideFacts: [string, number][] = [
     ['코드 파일', data.counts.codeFiles],
     ['테스트 파일', data.counts.testFiles],
     ['진입점에서 닿는 파일', data.counts.reachable],
     ['투어 파일', data.stops.length],
   ];
-  const sidebar =
-    '<aside class="tour-side" aria-label="투어 정보">' +
-    `<div><p class="side-brand"><span class="brand-mark" aria-hidden="true">g</span>온보딩 투어</p>` +
-    `<p class="side-repo">${esc(data.repoName)}</p></div>` +
-    toggle +
-    '<nav class="side-nav" aria-label="섹션 목록">' +
-    TOUR_SECTIONS.map(
-      (s) => `<a href="#${s.id}" data-tab="${s.id}"${current(s.id)}>${esc(s.title)}</a>`,
-    ).join('') +
-    '</nav>' +
-    `<dl class="side-facts">${sideFacts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${num(v)}</dd></div>`).join('')}</dl>` +
-    '</aside>';
-  const tabs =
-    '<nav class="tour-tabs" aria-label="섹션"><ul>' +
-    TOUR_SECTIONS.map(
-      (s) => `<li><a href="#${s.id}" data-tab="${s.id}"${current(s.id)}>${esc(s.title)}</a></li>`,
-    ).join('') +
-    '</ul></nav>';
+  const sidebar = shellSidebar({
+    brand: '온보딩 투어',
+    repo: data.repoName,
+    toggle,
+    sections: TOUR_SECTIONS,
+    facts: sideFacts.map(([k, v]) => [k, num(v)] as const),
+  });
+  const tabs = shellTabs(TOUR_SECTIONS);
   const drawer =
     '<aside id="tour-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="파일 서랍" hidden>' +
     '<button type="button" class="drawer-close" aria-label="파일 서랍 닫기">닫기</button>' +

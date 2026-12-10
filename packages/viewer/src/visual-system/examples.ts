@@ -285,6 +285,40 @@ function build(): Example[] {
       'nodeGraph({ nodes, edges, groups, focus })',
     ),
     ex(
+      'group-map',
+      '스킬 묶음 지도',
+      R.groupMap({
+        title: '하네스 스킬을 쓰임새별로 묶은 지도',
+        groups: [
+          {
+            name: '요구사항 정리',
+            when: '만들 것이 아직 흐릿할 때 질문으로 스펙을 굳힌다',
+            items: ['/interview', '/spec', '/solve'],
+            href: '#group-map',
+          },
+          {
+            name: '실행과 평가',
+            when: '스펙을 계획으로 나눠 구현하고 점수로 확인한다',
+            items: ['/execute', '/dispatch'],
+            href: '#group-map',
+          },
+          {
+            name: '리뷰와 출하',
+            when: '변경을 검토받고 PR로 올린다',
+            items: ['/review', '/ship', '/pr'],
+            href: '#group-map',
+          },
+          {
+            name: '읽기와 설명',
+            when: '낯선 자료나 코드를 사람에게 맞춰 풀어 쓴다',
+            items: ['/lens', '/explain'],
+          },
+        ],
+        source: GS,
+      }),
+      'groupMap({ groups: [{ name, when, items, href }] })',
+    ),
+    ex(
       'event-log',
       '컨덕터 이벤트',
       R.eventLog(

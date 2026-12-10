@@ -32,10 +32,24 @@ function refChip(ref: Cite | CellRef | undefined, ctx: LensHtmlContext): string 
   return ` <button type="button" class="w-cell-ref" data-cell="${ctx.escape(`${ref.table}:${ref.row}:${ref.col}`)}" data-unit="${table.unit}">표 ${ctx.escape(table.number)} ${ref.row + 1}행 ${ref.col + 1}열</button>`;
 }
 
+/**
+ * 렌즈 밖에서 위젯 그림을 그릴 때 넘기는 것. R은 부르는 쪽의 출처 꼴이고 출처 칩은 cite가 그린다.
+ * LensHtmlContext는 R이 렌즈 문장 출처(Cite)인 경우라 그대로 넘길 수 있다
+ */
+export interface WidgetDrawContext<R> {
+  escape: (s: string) => string;
+  /** 본문 마커(굵게, 키워드)를 해석한 HTML */
+  inline: (s: string) => string;
+  cite: (ref: R) => string;
+}
+
+/** 공통 단계에서 출처 꼴만 부르는 쪽에 맞춘 것 */
+export type FigureStep<R> = Omit<Step, 'cite'> & { cite?: R };
+
 export const lookClass = (look: ElementLook | undefined) =>
   look === 'gone' ? ' w-gone' : look === 'focus' ? ' w-focus' : look === 'hidden' ? ' w-hide' : '';
 
-function stateHtml(frame: StepFrame, ctx: LensHtmlContext): string {
+function stateHtml(frame: StepFrame, ctx: Pick<WidgetDrawContext<unknown>, 'escape'>): string {
   if (frame.state.length === 0) return '';
   return `<dl class="w-state">${frame.state
     .map((kv) => `<div><dt>${ctx.escape(kv.key)}</dt><dd>${ctx.escape(kv.value)}</dd></div>`)
@@ -46,11 +60,11 @@ function stateHtml(frame: StepFrame, ctx: LensHtmlContext): string {
  * 단계가 있으면 단계마다 그림을 미리 그리고 이전, 다음 버튼을 붙인다. 없으면 모든 요소가 보이는 그림 하나다.
  * 순번 표시는 렌더러가 붙여서 모델이 라벨에 "1단계"를 쓸 이유가 없다
  */
-export function framed(
+export function framed<R>(
   ids: string[],
-  steps: Step[] | undefined,
+  steps: FigureStep<R>[] | undefined,
   draw: (looks: Map<string, ElementLook>, k: number) => string,
-  ctx: LensHtmlContext,
+  ctx: WidgetDrawContext<R>,
 ): string {
   if (!steps?.length) {
     return draw(new Map(ids.map((id) => [id, 'shown' as const])), 0);
@@ -142,7 +156,7 @@ function laneSvg(w: LaneGraph, looks: Map<string, ElementLook>, ctx: LensHtmlCon
  * 그림이 보여 주는 요소와 관계를 화면 낭독기가 읽을 글로 같이 둔다.
  * 줄은 마크다운 이스케이프 전 값으로 받는다. 단계 라벨은 단계 칸과 w-live가 이미 읽어 주므로 넣지 않는다
  */
-export function srText(lines: string[], ctx: LensHtmlContext): string {
+export function srText(lines: string[], ctx: Pick<WidgetDrawContext<unknown>, 'escape'>): string {
   const items = lines
     .map((l) => l.trim().replace(/^- /, ''))
     .filter(Boolean)
@@ -219,15 +233,66 @@ function calendarHtml(w: Calendar, ctx: LensHtmlContext): string {
   return `${framed(ids, w.steps, (looks) => calendarTable(w, looks, ctx), ctx)}${w.note ? `<p class="w-caption">${ctx.inline(w.note)}</p>` : ''}`;
 }
 
-/** 카드 순서를 점으로 늘어놓고 되돌아가는 화살표를 위쪽 호로 그린다 */
-function stepperSvg(w: Stepper, looks: Map<string, ElementLook>): string {
+/** 렌즈 밖에서도 부르는 스테퍼 데이터. 렌즈 위젯(Stepper)은 R이 Cite인 경우다 */
+export interface StepperFigure<R> {
+  items: Array<{
+    id: string;
+    label: string;
+    detail?: string;
+    cite?: R;
+    optional?: boolean;
+    illustrative?: boolean;
+  }>;
+  /** 뒤 카드에서 앞 카드로 돌아가는 화살표 */
+  loops?: Array<{ from: string; to: string; label?: string }>;
+  /** 본 흐름의 from 카드에서 갈라졌다 to 카드로 돌아오는 선택 단계. 점선으로 본 흐름 아래에 그린다 */
+  sides?: Array<{
+    id: string;
+    label: string;
+    from: string;
+    to: string;
+    detail?: string;
+    cite?: R;
+    illustrative?: boolean;
+  }>;
+  steps?: FigureStep<R>[];
+}
+
+const SIDE_DROP = 40;
+const SIDE_ROW = 30;
+
+/** 그릴 수 있는 곁가지. 없는 카드를 가리키거나 뒤 카드에서 앞 카드로 가면 뺀다 */
+function sideSpans<R>(w: StepperFigure<R>) {
+  const idx = new Map(w.items.map((it, k) => [it.id, k]));
+  return (w.sides ?? []).flatMap((side) => {
+    const a = idx.get(side.from);
+    const b = idx.get(side.to);
+    return a === undefined || b === undefined || a > b ? [] : [{ side, a, b }];
+  });
+}
+
+/** 곁가지 자리. from과 to 사이 가운데에 두고 같은 자리에 겹치면 한 줄씩 내린다 */
+function sideSpots<R>(w: StepperFigure<R>, x: (k: number) => number) {
+  const taken = new Map<number, number>();
+  return sideSpans(w).map(({ side, a, b }) => {
+    const cx = (x(a) + x(b)) / 2;
+    const row = taken.get(cx) ?? 0;
+    taken.set(cx, row + 1);
+    return { side, xa: x(a), xb: x(b), cx, row };
+  });
+}
+
+/** 카드 순서를 점으로 늘어놓고 되돌아가는 화살표를 위쪽 호로, 곁가지를 아래쪽 점선으로 그린다 */
+function stepperSvg<R>(w: StepperFigure<R>, looks: Map<string, ElementLook>): string {
   const GAP = 64;
   const n = w.items.length;
   const loops = w.loops ?? [];
   const Y = 18 + loops.length * 12 + 18;
   const W = 24 + (n - 1) * GAP + 24;
-  const H = Y + 18;
   const x = (k: number) => 24 + k * GAP;
+  const spots = sideSpots(w, x);
+  const sideRows = spots.length ? Math.max(...spots.map((sp) => sp.row)) + 1 : 0;
+  const H = Y + 18 + (sideRows ? SIDE_DROP + (sideRows - 1) * SIDE_ROW : 0);
   const idx = new Map(w.items.map((it, k) => [it.id, k]));
   const arrow = (tx: number, ty: number, dir: 1 | -1) =>
     `<polygon class="wst-head" points="${f1(tx)},${f1(ty)} ${f1(tx - 6 * dir)},${f1(ty - 4)} ${f1(tx - 6 * dir)},${f1(ty + 4)}"/>`;
@@ -250,18 +315,32 @@ function stepperSvg(w: Stepper, looks: Map<string, ElementLook>): string {
       return `<path class="wst-loop" d="M${xa},${Y - 9} C${xa},${top} ${xb},${top} ${xb},${Y - 11}"/><polygon class="wst-head" points="${xb},${Y - 9} ${xb - 4},${Y - 16} ${xb + 4},${Y - 16}"/>`;
     })
     .join('');
+  const sides = spots
+    .map(({ side, xa, xb, cx, row }) => {
+      const look = looks.get(side.id);
+      const sy = Y + SIDE_DROP + row * SIDE_ROW;
+      // 갈라지는 선과 돌아오는 선이 같은 점에 닿으면 갈라지는 쪽을 조금 왼쪽에서 뗀다
+      const xs = xa === xb ? xa - 6 : xa;
+      const xe = xa === xb ? xb + 6 : xb;
+      return `<g class="wst-side${side.illustrative ? ' w-ill' : ''}${lookClass(look)}"><path class="wst-branch" d="M${f1(xs)},${Y + 9} C${f1(xs)},${f1(sy)} ${f1(cx - 10)},${f1(sy)} ${f1(cx - 9)},${f1(sy)}"/><path class="wst-branch" d="M${f1(cx + 9)},${f1(sy)} C${f1(xe)},${f1(sy)} ${f1(xe)},${Y + 16} ${f1(xe)},${Y + 11}"/><polygon class="wst-head" points="${f1(xe)},${Y + 9} ${f1(xe - 4)},${Y + 16} ${f1(xe + 4)},${Y + 16}"/><circle cx="${f1(cx)}" cy="${f1(sy)}" r="${look === 'focus' ? 10 : 8}"/></g>`;
+    })
+    .join('');
   const dots = w.items
     .map((it, k) => {
       const look = looks.get(it.id);
       return `<g class="wst-dot${it.optional ? ' wst-opt' : ''}${lookClass(look)}"><circle cx="${x(k)}" cy="${Y}" r="${look === 'focus' ? 11 : 9}"/><text x="${x(k)}" y="${Y + 4}" text-anchor="middle">${k + 1}</text></g>`;
     })
     .join('');
-  return `<div class="w-scroll"><svg class="wst-svg" viewBox="0 0 ${W} ${H}" width="${W}" aria-hidden="true">${forward}${arcs}${dots}</svg></div>`;
+  return `<div class="w-scroll"><svg class="wst-svg" viewBox="0 0 ${W} ${H}" width="${W}" aria-hidden="true">${forward}${arcs}${sides}${dots}</svg></div>`;
 }
 
-function stepperCards(w: Stepper, looks: Map<string, ElementLook>, ctx: LensHtmlContext): string {
+function stepperCards<R>(
+  w: StepperFigure<R>,
+  looks: Map<string, ElementLook>,
+  ctx: WidgetDrawContext<R>,
+): string {
   const byId = new Map(w.items.map((it) => [it.id, it]));
-  return `<ol class="wst-cards">${w.items
+  const main = `<ol class="wst-cards">${w.items
     .map((it, k) => {
       const look = looks.get(it.id);
       const back = (w.loops ?? [])
@@ -275,11 +354,35 @@ function stepperCards(w: Stepper, looks: Map<string, ElementLook>, ctx: LensHtml
       return `<li class="wst-card${it.optional ? ' wst-opt' : ''}${it.illustrative ? ' w-ill' : ''}${lookClass(look)}"><span class="wst-n">${k + 1}</span><div><b>${ctx.escape(it.label)}</b>${tags}${it.cite ? ctx.cite(it.cite) : ''}${it.detail ? `<p>${ctx.inline(it.detail)}</p>` : ''}${back}</div></li>`;
     })
     .join('')}</ol>`;
+  const sides = sideSpans(w).map((sp) => sp.side);
+  if (!sides.length) return main;
+  return `${main}<ul class="wst-cards wst-sides">${sides
+    .map((sd) => {
+      const look = looks.get(sd.id);
+      const from = byId.get(sd.from)!.label;
+      const to = byId.get(sd.to)!.label;
+      const route =
+        sd.from === sd.to
+          ? `${ctx.escape(from)}에서 잠깐 들렀다 돌아와요`
+          : `${ctx.escape(from)}에서 갈라져 ${ctx.escape(to)}(으)로 돌아와요`;
+      return `<li class="wst-card wst-side-card${sd.illustrative ? ' w-ill' : ''}${lookClass(look)}"><span class="wst-n wst-side-n" aria-hidden="true">↪</span><div><b>${ctx.escape(sd.label)}</b> <span class="w-tag">곁가지</span>${sd.illustrative ? ` <span class="w-ill-tag">${ILL_TAG}</span>` : ''}${sd.cite ? ctx.cite(sd.cite) : ''}${sd.detail ? `<p>${ctx.inline(sd.detail)}</p>` : ''}<p class="wst-route">${route}</p></div></li>`;
+    })
+    .join('')}</ul>`;
 }
 
-function stepperHtml(w: Stepper, ctx: LensHtmlContext): string {
+/** 스테퍼 요소 id. 단계가 카드와 곁가지를 가리킬 수 있다 */
+export const stepperElementIds = <R>(w: StepperFigure<R>): string[] => [
+  ...w.items.map((it) => it.id),
+  ...(w.sides ?? []).map((sd) => sd.id),
+];
+
+/**
+ * 스테퍼 그림 하나. 렌즈 리포트와 같은 마크업이라 WIDGET_CSS와 WIDGET_RUNTIME_JS를 같이 싣는다.
+ * 출처 칩은 ctx.cite가 그리므로 렌즈 문장 출처가 없어도 부를 수 있다
+ */
+export function stepperFigure<R>(w: StepperFigure<R>, ctx: WidgetDrawContext<R>): string {
   return framed(
-    w.items.map((it) => it.id),
+    stepperElementIds(w),
     w.steps,
     (looks) => `${stepperSvg(w, looks)}${stepperCards(w, looks, ctx)}`,
     ctx,
@@ -312,7 +415,7 @@ export const isFlowWidget = (w: Widget): w is FlowWidget =>
 export function flowWidgetHtml(w: FlowWidget, ctx: LensHtmlContext): string {
   if (w.kind === 'laneGraph') return laneGraphHtml(w, ctx);
   if (w.kind === 'calendar') return calendarHtml(w, ctx);
-  if (w.kind === 'stepper') return stepperHtml(w, ctx);
+  if (w.kind === 'stepper') return stepperFigure(w, ctx);
   return analogyHtml(w, ctx);
 }
 
@@ -380,6 +483,14 @@ export function flowWidgetMarkdown(w: FlowWidget): string[] {
           `- ↩ ${md(a.label)}에서 ${md(b.label)}(으)로 돌아간다${l.label ? `. ${md(l.label)}` : ''}`,
         );
     }
+    for (const sd of w.sides ?? []) {
+      const a = byId.get(sd.from);
+      const b = byId.get(sd.to);
+      if (a && b)
+        out.push(
+          `- ↪ 곁가지 ${ill(md(sd.label), sd.illustrative)}: ${md(a.label)}에서 갈라져 ${md(b.label)}(으)로 돌아온다${sd.detail ? `. ${md(sd.detail)}` : ''}`,
+        );
+    }
     out.push(...stepsMarkdown(w.steps));
   } else {
     out.push(`| 원문 말 | ${cell(w.domain)}에 빗대면 |`, '| --- | --- |');
@@ -444,6 +555,13 @@ path.w-gone{stroke-dasharray:3 3}
 .wst-card.w-focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .wst-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--chip-soft);display:grid;place-items:center;font-size:.8em;font-weight:var(--gestalt-weight-semibold)}
 .wst-back{color:var(--gestalt-color-danger-text)}
+.wst-branch{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:var(--gestalt-dash-pending)}
+.wst-side circle{fill:var(--gestalt-color-background);stroke:var(--muted);stroke-width:1.5;stroke-dasharray:var(--gestalt-dash-pending)}
+.wst-side.w-focus circle{fill:var(--accent-fill);stroke:var(--accent-fill)}
+.wst-side.w-gone circle{fill:none}
+.wst-sides .wst-card{border-style:dashed}
+.wst-side-n{background:none;border:1px dashed var(--line)}
+.wst-route{color:var(--muted)}
 .wa{border-collapse:collapse;width:100%;font-size:.9em}
 .wa th,.wa td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
 .wa-src{background:var(--gestalt-tint-badge)}
