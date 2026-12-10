@@ -18,7 +18,7 @@ export type Reader = (typeof READERS)[number];
 export const FEATURE_STAGES = ['flow', 'example', 'why', 'more'] as const;
 export type FeatureStage = (typeof FEATURE_STAGES)[number];
 
-/** 고정 질문 네 개. 화면 장면 순서도 이 순서다 */
+/** 고정 질문 네 개. 화면에서는 기능과 명령 장면이 사이에 끼므로 장면 순서는 render.ts의 SCENES를 본다 */
 export const QUESTION_KEYS = ['what', 'principle', 'why', 'start'] as const;
 export type QuestionKey = (typeof QUESTION_KEYS)[number];
 

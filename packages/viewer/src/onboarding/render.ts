@@ -61,7 +61,7 @@ const EVIDENCE_KIND_NAMES: Record<Evidence['kind'], string> = {
   code: '코드',
 };
 
-/** 화면 장면 순서. 질문 셋으로 그림을 잡고 기능을 본 뒤 어디서 시작할지로 끝낸다 */
+/** 화면 장면 순서. 질문 셋으로 그림을 잡고 기능을 본 뒤 어디서 시작할지와 명령을 보이고 근거로 끝낸다 */
 export const SCENES: readonly ShellSection[] = [
   { id: 'what', title: QUESTION_TITLES.what },
   { id: 'principle', title: QUESTION_TITLES.principle },
