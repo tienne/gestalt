@@ -1527,7 +1527,7 @@ index.html      render가 쓴 HTML (outDir을 주면 그 폴더에 쓴다)
 
 레포 하나를 처음 보는 사람이 읽을 온보딩 페이지를 만드는 도구다. 세션이 레포의 문서, 커밋, PR, 코드를 읽고 온보딩 IR(`onboarding.json`)을 쓰면 이 도구가 IR을 검사하고 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않고 같은 IR이면 같은 HTML이 나온다.
 
-IR은 네 가지 질문(`what`, `principle`, `why`, `start`)과 기능별 설명으로 이뤄진다. 기능마다 `flow`, `example`, `why`, `more` 네 단계를 이 순서로 하나씩 둔다. 제목, 본문, 요약처럼 사람이 읽는 말은 개발자용(`developer`)과 비개발자용(`nontech`) 두 벌을 쓰고 설명마다 레포에서 확인한 근거(`evidence`)와 확인 여부(`verified`)를 단다. 최상위 `reader`는 처음 보일 쪽을 정하며 기본값은 `developer`다. 열린 페이지에서는 화면의 토글로 바꿀 수 있고 주소에 `?reader=developer` 또는 `?reader=nontech`를 붙이면 그 쪽이 먼저 보인다.
+IR은 네 가지 질문(`what`, `principle`, `why`, `start`)과 기능별 설명으로 이뤄진다. 기능마다 `flow`, `example`, `why`, `more` 네 단계를 이 순서로 하나씩 둔다. 제목, 본문, 요약처럼 사람이 읽는 말은 개발자용(`developer`)과 비개발자용(`nontech`) 두 벌을 쓰고 설명마다 레포에서 확인한 근거(`evidence`)와 확인 여부(`verified`)를 단다. 최상위 `reader`는 처음 보일 쪽을 정하며 기본값은 `developer`다. 주소에 `?reader=developer` 또는 `?reader=nontech`를 붙이면 IR의 `reader`와 달라도 주소 값이 먼저다. 두 값이 아닌 것은 무시하고 IR의 `reader`를 따른다. 열린 페이지에서는 화면의 토글로 바꿀 수 있지만 이 선택은 저장하지 않아서 새로 열면 다시 이 규칙대로 정해진다.
 
 파일은 `.gestalt/onboarding/<slug>/` 아래에 있다. 다른 폴더에 쓰는 길은 없다.
 
