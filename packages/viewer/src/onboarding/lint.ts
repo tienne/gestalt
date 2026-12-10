@@ -94,12 +94,19 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
       err(`evidence.${k}.id`, 'EVIDENCE_ID_DUPLICATE', `근거 id ${e.id}가 두 번 나온다`);
     evidenceIds.add(e.id);
     if (!pointsOutside(e.location)) return;
-    const message = `${e.location}는 레포 밖이거나 절대 경로다. 레포 루트 기준 상대 경로로 적는다`;
     // 커밋과 PR 근거는 sha나 번호, 주소라 경로 규칙을 오류로 걸지 않고 내 컴퓨터 경로가 실릴 때만 알린다
     if (e.kind === 'doc' || e.kind === 'code')
-      err(`evidence.${k}.location`, 'EVIDENCE_PATH_OUTSIDE', message);
+      err(
+        `evidence.${k}.location`,
+        'EVIDENCE_PATH_OUTSIDE',
+        `${e.location}는 레포 밖이거나 절대 경로다. 레포 루트 기준 상대 경로로 적는다`,
+      );
     else if (ABSOLUTE_PATH.test(e.location.trim()))
-      warn(`evidence.${k}.location`, 'EVIDENCE_PATH_OUTSIDE', message);
+      warn(
+        `evidence.${k}.location`,
+        'EVIDENCE_PATH_OUTSIDE',
+        `${e.location}에 내 컴퓨터의 절대 경로가 들어 있다. 커밋 sha나 PR 번호, 주소로 적는다`,
+      );
   });
 
   const commandNames = new Set<string>();
@@ -246,7 +253,7 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
       atOver('edges', d.edges);
       d.focus?.forEach((f, k) => {
         if (!ids.has(f))
-          err(`${dp}.focus.${k}`, 'NODE_GRAPH_FOCUS_UNKNOWN', `강조할 점 ${f}가 nodes에 없다`);
+          err(`${dp}.focus.${k}`, 'NODE_GRAPH_FOCUS_UNKNOWN', `강조할 노드 ${f}가 nodes에 없다`);
       });
     } else if (fig.catalogId === 'bar-horizontal') {
       const labels = new Set(fig.data.items.map((it) => it.label));
