@@ -125,6 +125,25 @@ function propertyMap(obj: ts.ObjectLiteralExpression): Map<string, ts.Expression
 const firstOf = (props: Map<string, ts.Expression>, keys: readonly string[]) =>
   keys.map((k) => props.get(k)).find((v) => v !== undefined);
 
+/**
+ * element 값이 화면을 가리킬 수 있는 꼴인지. JSX, 화면을 돌려주는 함수, 컴포넌트 이름, lazy 같은
+ * 호출, 조건식이다. 연산식이나 배열, 글자 리터럴은 화면이 아니다
+ */
+function isElementLike(expr: ts.Expression): boolean {
+  const e = unwrapExpression(expr);
+  if (ts.isConditionalExpression(e)) return isElementLike(e.whenTrue) || isElementLike(e.whenFalse);
+  return (
+    ts.isJsxElement(e) ||
+    ts.isJsxSelfClosingElement(e) ||
+    ts.isJsxFragment(e) ||
+    ts.isArrowFunction(e) ||
+    ts.isFunctionExpression(e) ||
+    ts.isIdentifier(e) ||
+    ts.isPropertyAccessExpression(e) ||
+    ts.isCallExpression(e)
+  );
+}
+
 function elementChildren(children: ts.NodeArray<ts.JsxChild>): {
   elements: (ts.JsxElement | ts.JsxSelfClosingElement | ts.JsxFragment)[];
   other: boolean;
@@ -162,15 +181,30 @@ class RouteReader {
     return tag !== undefined && this.keys.tags.includes(tag.getText());
   }
 
+  /**
+   * 라우트 객체인지. 키 이름만 보면 라우트를 다루는 코드의 `{ path, children }` 같은 값 객체까지
+   * 잡혀서 element는 화면을 가리킬 수 있는 꼴이고 children은 배열이어야 라우트로 본다
+   */
   private isRouteObject(n: ts.Node): n is ts.ObjectLiteralExpression {
     if (!ts.isObjectLiteralExpression(n)) return false;
     const props = propertyMap(n);
-    const has = (keys: readonly string[]) => keys.some((k) => props.has(k));
-    const children = has(this.keys.children);
-    const element = has(this.keys.element);
-    if (has(this.keys.path)) return element || children;
+    const childrenExpr = firstOf(props, this.keys.children);
+    const elementExpr = firstOf(props, this.keys.element);
+    const children = childrenExpr !== undefined && this.isRouteList(n, childrenExpr);
+    const element = elementExpr !== undefined && isElementLike(elementExpr);
+    if (firstOf(props, this.keys.path) !== undefined) return element || children;
     const index = props.get('index')?.kind === ts.SyntaxKind.TrueKeyword;
     return element && (children || index);
+  }
+
+  /** children 값이 배열 리터럴이거나 배열로 초기화한 모듈 상수(import 포함)인지 */
+  private isRouteList(at: ts.Node, expr: ts.Expression): boolean {
+    const e = unwrapExpression(expr);
+    if (ts.isArrayLiteralExpression(e)) return true;
+    if (!ts.isIdentifier(e)) return false;
+    const decl = this.graph.local(at.getSourceFile().fileName, e.text);
+    const init = decl && ts.isVariableDeclaration(decl.node) ? decl.node.initializer : undefined;
+    return init !== undefined && ts.isArrayLiteralExpression(unwrapExpression(init));
   }
 
   /** 노드 아래에서 가장 바깥의 라우트 정의들 */
@@ -458,6 +492,6 @@ export const frontendRoutesExtractor = routesKind({
   // 백엔드 코드의 { path, children } 설정까지 라우트로 잡혀서다
   sources: ['**/*.{tsx,jsx}', '**/*{route,Route,router,Router}*.{ts,js}'],
   exclude: FRONTEND_EXCLUDE,
-  version: 1,
+  version: 2,
   read: readFrontendRoutes,
 });

@@ -86,6 +86,11 @@ describe('프론트 라우트', () => {
     expect(unresolved.map((i) => i.name)).toEqual(['<Route path={r.path}>']);
   });
 
+  it('라우트를 읽는 코드의 path 키 객체는 라우트로 안 읽는다', async () => {
+    const d = await routes();
+    expect(d.items.filter((i) => i.path === 'apps/admin/src/route-reader.ts')).toEqual([]);
+  });
+
   it('라우트 객체는 다른 파일의 배열 상수까지 따라가 children을 잇는다', async () => {
     const d = await routes();
     expect(item(d, 'page:apps/admin#/admin')?.attributes['handler']).toBe('Dashboard');

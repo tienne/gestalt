@@ -575,7 +575,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 
 ### frontend-routes
 
-React Router 꼴로 적은 화면 라우트를 읽는다. JSX `<Route>` 중첩과 `{ path, element, children }` 꼴의 라우트 객체 배열을 둘 다 본다. `.tsx`와 `.jsx`는 전부 읽고 `.ts`와 `.js`는 이름에 route나 router가 들어간 파일만 읽는다. 모든 `.ts`를 읽으면 백엔드 코드의 `{ path, children }` 설정까지 라우트로 잡혀서다.
+React Router 꼴로 적은 화면 라우트를 읽는다. JSX `<Route>` 중첩과 `{ path, element, children }` 꼴의 라우트 객체 배열을 둘 다 본다. `.tsx`와 `.jsx`는 전부 읽고 `.ts`와 `.js`는 이름에 route나 router가 들어간 파일만 읽는다. 모든 `.ts`를 읽으면 백엔드 코드의 `{ path, children }` 설정까지 라우트로 잡혀서다. 이름이 맞는 파일 안에서도 키 이름만 보지 않는다. element 값이 JSX나 함수, 컴포넌트 이름, `lazy(...)` 같은 호출이거나 children 값이 배열 리터럴, 배열로 초기화한 모듈 상수일 때만 라우트 객체로 본다. 그래야 라우트를 다루는 코드의 `{ path: path ?? null, children }` 같은 값 객체가 라우트로 안 잡힌다.
 
 | 항목 종류    | ID                            | 뜻                                                                                                                             |
 | ------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |

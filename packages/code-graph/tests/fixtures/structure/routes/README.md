@@ -10,7 +10,7 @@ UPDATE_STRUCTURE_FIXTURES=1 pnpm exec vitest run --project unit tests/unit/struc
 
 | 디렉토리          | 담은 경우                                                                                                                                                                                      |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `frontend-routes` | JSX Route 중첩과 index, 경로 없는 레이아웃 라우트, 경로 상수와 enum, 못 읽는 상수, `/*` 하위 라우트, Navigate, 라우트 객체와 다른 파일의 children 배열, map 안 라우트, 옵션으로만 읽는 객체 키 |
+| `frontend-routes` | JSX Route 중첩과 index, 경로 없는 레이아웃 라우트, 경로 상수와 enum, 못 읽는 상수, `/*` 하위 라우트, Navigate, 라우트 객체와 다른 파일의 children 배열, map 안 라우트, 옵션으로만 읽는 객체 키, 라우트를 읽는 코드의 path 키 객체(안 나와야 한다) |
 | `nestjs-routes`   | 컨트롤러 경로와 `globalPrefix`, 데코레이터 경로 이어 붙이기, 가드                                                                                                                              |
 | `openapi-spec`    | operation 시그니처, 스키마 속성 목록, nullable과 제약, `x-internal` 확장 남기기                                                                                                                |
 | `phoenix-routes`  | scope alias, pipe_through와 pipeline 관계                                                                                                                                                      |
