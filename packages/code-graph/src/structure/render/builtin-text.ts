@@ -89,6 +89,39 @@ function fieldDelta(f) {
   var d = delta(f.before, f.after);
   return d.indexOf(name + ' ') === 0 ? d : name + ' ' + d;
 }
+// 항목 속성 하나에 걸린 변경. 없으면 undefined
+function fieldOf(item, key) {
+  return (item.fields || []).filter(function (f) { return f.field === 'attributes.' + key; })[0];
+}
+// 목록 속성을 값마다 나눈다. 바뀐 목록이면 새로 든 값은 added, 빠진 값은 removed다
+function listDelta(item, key) {
+  var f = fieldOf(item, key);
+  var now = item.attributes ? item.attributes[key] : undefined;
+  function arr(v) { return v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]; }
+  var a = arr(f ? f.after : now).map(show), b = arr(f ? f.before : now).map(show);
+  var out = [];
+  a.forEach(function (v) { out.push({ text: v, change: item.change === 'removed' ? 'removed' : f && b.indexOf(v) < 0 ? 'added' : null }); });
+  if (f) b.forEach(function (v) { if (a.indexOf(v) < 0) out.push({ text: v, change: 'removed' }); });
+  return out;
+}
+// 칩을 폭 안에서 줄을 바꿔 늘어놓는다. 지운 값은 기호 없이 취소선만 긋는다. 기호까지 줄이 그어지면 읽기 어려워서다
+var CHIP_H = 18, CHIP_GAP = 4;
+function chipFlow(t, chips, x, y, maxW, ref) {
+  var out = [], cx = x, cy = y;
+  chips.forEach(function (c) {
+    var label = clip(c.change === 'added' ? '+ ' + c.text : c.text, maxW - 12, 11, 'mono');
+    var w = textWidth(label, 11, 'mono') + 12;
+    if (cx > x && cx + w > x + maxW) { cx = x; cy += CHIP_H + CHIP_GAP; }
+    var col = c.change ? changeColors(t, c.change) : null;
+    var box = { type: 'rect', x: cx, y: cy, width: w, height: CHIP_H, rx: 4, fill: col ? col.fill : t.background, stroke: col ? col.stroke : t.border, strokeWidth: 1 };
+    var txt = { type: 'text', x: cx + 6, y: cy + 13, text: label, size: 11, font: 'mono', fill: col ? col.text : t.text };
+    if (c.change === 'removed') txt.strike = true;
+    if (ref) for (var k in ref) { box[k] = ref[k]; txt[k] = ref[k]; }
+    out.push(box, txt);
+    cx += w + CHIP_GAP;
+  });
+  return { shapes: out, h: chips.length > 0 ? cy - y + CHIP_H : 0 };
+}
 function changeColors(t, change, affected) {
   if (change === 'added') return { fill: t.addedBg, stroke: t.added, text: t.added };
   if (change === 'removed') return { fill: t.removedBg, stroke: t.removed, text: t.removed };

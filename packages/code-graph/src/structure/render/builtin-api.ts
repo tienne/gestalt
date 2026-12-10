@@ -28,7 +28,7 @@ function render(input) {
     if (item.change) return RANK[item.change];
     return item.affected ? 4 : 5;
   }
-  function fieldOf(item, name) {
+  function fieldNamed(item, name) {
     var hit = null;
     (item.fields || []).forEach(function (f) { if (f.field === name) hit = f; });
     return hit;
@@ -108,7 +108,7 @@ function render(input) {
         out.push({ pill: false, text: l, size: size, fill: fill, mono: mono, weight: weight });
       });
     }
-    var sig = fieldOf(item, SIGNATURE);
+    var sig = fieldNamed(item, SIGNATURE);
     if (sig) {
       if (sig.before !== undefined) pill('- ' + show(sig.before), t.removed, t.removedBg, SIG_LINES);
       if (sig.after !== undefined) pill('+ ' + show(sig.after), t.added, t.addedBg, SIG_LINES);
