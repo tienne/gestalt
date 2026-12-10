@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   formatStructureSummaryMarkdown,
   structureSummaryTitleLine,
   structureSummaryHeadline,
 } from '#core/core/structure-summary.js';
 import { buildStructureChangeSummary } from '#code-graph/structure/change-summary.js';
+import { tsPublicApiExtractor } from '#code-graph/structure/extractors/ts-public-api.js';
+import { RULES_ERROR_ID, summarizeStructureChanges } from '#code-graph/structure/summarize.js';
 import { compileComparisonRules } from '#code-graph/structure/comparison-rules.js';
 import { diffStructure } from '#code-graph/structure/diff.js';
 import { emptyReport, type ExtractionReport } from '#code-graph/structure/report.js';
@@ -13,6 +15,13 @@ import { normalizeDocument } from '#code-graph/structure/serialize.js';
 import { relationId, stableId } from '#code-graph/structure/stable-id.js';
 import type { StructureRuleViolation } from '#code-graph/structure/structure-rules.js';
 import type { StructureItem, StructureRelation } from '#code-graph/structure/types.js';
+import {
+  cleanupTempRepos,
+  commitAll,
+  initGitRepo,
+  makeTempRepo,
+  writeFiles,
+} from '../../helpers/structure-repo.js';
 
 function exp(name: string, signature: string): StructureItem {
   return {
@@ -321,5 +330,43 @@ describe('buildStructureChangeSummary', () => {
     expect(formatStructureSummaryMarkdown(summary)).toContain(
       '- 이름 바뀜 `formatDate` → `formatDay` (ts-public-api, ts-export)',
     );
+  });
+});
+
+describe('summarizeStructureChanges의 기본 위험 규칙', () => {
+  afterEach(cleanupTempRepos);
+
+  async function removeExport(rules?: string) {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export function keep(): void {}\nexport function gone(): void {}\n',
+    });
+    initGitRepo(root);
+    const base = commitAll(root, 'base');
+    writeFiles(root, { 'src/index.ts': 'export function keep(): void {}\n' });
+    if (rules !== undefined) writeFiles(root, { '.gestalt-structure/rules.yaml': rules });
+    const summary = await summarizeStructureChanges(root, {
+      base,
+      extractors: [tsPublicApiExtractor],
+    });
+    return summary!;
+  }
+
+  it('규칙 파일이 없어도 공개 API 삭제를 high로 잡는다', async () => {
+    const summary = await removeExport();
+    expect(summary.riskLevel).toBe('high');
+    expect(summary.publicApi.find((e) => e.id === 'ts-export:solo#gone')).toMatchObject({
+      target: 'item',
+      risk: 'high',
+      riskRules: ['public-api-removed'],
+    });
+  });
+
+  it('규칙 파일이 깨지면 기본 위험 규칙만 걸고 오류를 싣는다', async () => {
+    const summary = await removeExport('risks:\n  - name: bad\n    level: high\n    when: nope(\n');
+    expect(summary.errors.map((e) => e.id)).toContain(RULES_ERROR_ID);
+    expect(summary.publicApi.find((e) => e.id === 'ts-export:solo#gone')?.riskRules).toEqual([
+      'public-api-removed',
+    ]);
   });
 });
