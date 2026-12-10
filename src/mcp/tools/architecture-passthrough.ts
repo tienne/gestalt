@@ -894,6 +894,9 @@ function ownersFrom(roots: Record<string, string>, repoRoot: string) {
 
 const SIGNAL_SAMPLE = 20;
 
+/** 큰 레포는 몇백 커밋만 넘어가도 파일 목록이 기본 버퍼(1MB)를 넘는다 */
+const DIFF_FILES_MAX_BYTES = 64 * 1024 * 1024;
+
 function handleLinkDocs(input: ArchitectureInput, repoRoot: string): object {
   if (input.irPath === undefined && input.ir === undefined)
     return fail('MISSING_INPUT', 'link_docs에는 기술 IR(ir이나 irPath)이 필요하다.');
@@ -1003,8 +1006,7 @@ function changedFilesOf(
         '--name-only',
         `${input.diffBase}...HEAD`,
       ],
-      // 큰 레포는 몇백 커밋만 넘어가도 파일 목록이 기본 버퍼(1MB)를 넘는다
-      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 },
+      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: DIFF_FILES_MAX_BYTES },
     );
     return {
       ok: true,
