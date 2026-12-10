@@ -5,8 +5,7 @@ import { matchingSelectors, tsSources } from './css-rules.js';
 const SRC = join(import.meta.dirname, '../../../src');
 /** viewer가 그리는 Blick 화면 CSS는 design-system에 있어서 같이 본다 */
 const BLICK_UI = join(import.meta.dirname, '../../../../design-system/src/ui/blick');
-const SHADOW_VAR =
-  /var\(--(?:gestalt-shadow-overlay|gestalt-shadow-raised|shadow-pop|gestalt-popover-shadow)\)/;
+const SHADOW_VAR = /var\(--(?:gestalt-shadow-raised|shadow-pop)\)/;
 /** 화면 위를 덮는 팝오버: 아키텍처 메뉴(.pmenu, .pop), 검색 목록, 테마 선택 */
 const POPOVER = /(\.pmenu|\.pop|\.search-list|\.theme-switch)(?![\w-])/;
 
@@ -49,7 +48,7 @@ describe('viewer 화면의 바깥 그림자', () => {
   it('이름만 비슷한 선택자와 여러 줄 선택자, 숫자로 적은 그림자도 단위와 색 위치에 상관없이 잡는다', () => {
     const css = [
       '.popular{box-shadow:var(--shadow-pop)}',
-      '.drawer,\n.pmenu{box-shadow:var(--gestalt-shadow-overlay)}',
+      '.drawer,\n.pmenu{box-shadow:var(--gestalt-shadow-raised)}',
       '.sheet{box-shadow:var(--gestalt-shadow-raised)}',
       '.card{box-shadow:0 8px 24px rgba(0,0,0,.2)}',
       '.ring{box-shadow:0 0 0 3px var(--line)}',
