@@ -502,7 +502,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .node .l2 { overflow: hidden; }
 .link.flow-t { cursor: pointer; }
 .legend-lines line.side-line { stroke: var(--warn); }
-.swatch-step { display: inline-block; width: 30px; height: 14px; margin-right: 8px; border: 1.5px dashed var(--border-strong); border-radius: var(--gestalt-radius-tab); vertical-align: middle; }
+.swatch-step { display: inline-block; width: 30px; height: 14px; margin-right: 8px; border: 1.5px dashed var(--border-strong); border-radius: 4px; vertical-align: middle; }
 .link.flow-t.p-side .edge { stroke: var(--warn); }
 .link.flow-t.p-side .tip { fill: var(--warn); }
 .link.flow-t .t-label {
