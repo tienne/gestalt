@@ -1,0 +1,306 @@
+import { CATALOG } from '#design-system/visual/catalog.js';
+import type { Diagram } from '../digest/diagram-schema.js';
+import { lintSteps } from '../digest/lens-steps.js';
+import { idDupes, sequenceShapeChecks, stepperShapeChecks } from '../digest/lens-widgets.js';
+import { checkDiagramShape } from '../digest/lint-extension.js';
+import type { DigestIssue } from '../digest/lint.js';
+import { sequenceElementIds } from '../digest/render-widgets-graph.js';
+import { stepperElementIds } from '../digest/render-widgets-flow.js';
+import {
+  FEATURE_STAGES,
+  QUESTION_KEYS,
+  VISUAL_DATA_SCHEMAS,
+  type Copy,
+  type Explanation,
+  type Onboarding,
+  type OnboardingVisual,
+  type VisualCatalogId,
+} from './schema.js';
+
+export type OnboardingIssue = DigestIssue;
+
+/** 디지스트 도식 kind와 카탈로그 id가 다른 자리 */
+const DIAGRAM_KIND: Partial<Record<VisualCatalogId, Diagram['kind']>> = {
+  flow: 'flow',
+  cycle: 'cycle',
+  hub: 'hub',
+  tree: 'tree',
+  timeline: 'timeline',
+  'stat-card': 'stat',
+  'compare-columns': 'compare',
+};
+
+const CATALOG_IDS = new Set(CATALOG.map((c) => c.id));
+
+const isVisualId = (id: string): id is VisualCatalogId => Object.hasOwn(VISUAL_DATA_SCHEMAS, id);
+
+/** IR을 그대로 받아 카탈로그 id별 데이터로 좁힌다. lint를 통과한 IR만 넘기므로 실패하면 null이다 */
+export function parseVisual(v: { catalogId: string; data?: unknown }): OnboardingVisual | null {
+  if (!isVisualId(v.catalogId)) return null;
+  const parsed = VISUAL_DATA_SCHEMAS[v.catalogId].safeParse(v.data);
+  return parsed.success
+    ? ({ catalogId: v.catalogId, data: parsed.data } as OnboardingVisual)
+    : null;
+}
+
+// 윈도 드라이브(C:\)나 홈(~), 루트(/)로 시작하면 레포 밖을 가리키거나 내 컴퓨터 경로가 화면에 실린다
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|~|\/|\\\\)/;
+const escapesRepo = (p: string): boolean =>
+  p.split(/[\\/]+/).reduce((depth, seg) => {
+    if (depth < 0 || seg === '' || seg === '.') return depth;
+    return seg === '..' ? depth - 1 : depth + 1;
+  }, 0) < 0;
+
+// 파일 경로처럼 보이는 조각: 슬래시가 들었거나 확장자가 붙었다
+const PATHISH =
+  /^[`'"(]*[\w@.-]*(?:\/[\w@.-]+)+\/?[`'")]*$|^[`'"(]*[\w@-]+\.[A-Za-z0-9]{1,5}[`'")]*$/;
+
+/** 설명이 파일 이름만 늘어놓았는지. 쉼표나 줄바꿈으로 나눈 조각이 둘 이상이고 전부 경로처럼 보이면 그렇다 */
+export function isFileListOnly(text: string): boolean {
+  const parts = text
+    .split(/[\n,;]+|\s+(?:와|과|그리고|and)\s+/)
+    .map((p) =>
+      p
+        .trim()
+        .replace(/^[-*•]\s*/, '')
+        .replace(/[.。]$/, ''),
+    )
+    .filter(Boolean);
+  return parts.length >= 2 && parts.every((p) => PATHISH.test(p));
+}
+
+const sameWords = (a: string, b: string): boolean =>
+  a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
+/**
+ * 온보딩 IR을 본다. error가 하나라도 있으면 render가 막힌다.
+ * stepper와 sequence의 모양 규칙은 렌즈와 같은 함수를 써서 두 화면이 같은 그림을 같은 기준으로 받는다
+ */
+export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
+  const issues: OnboardingIssue[] = [];
+  const err = (path: string, code: string, message: string) =>
+    issues.push({ path, severity: 'error', code, message });
+  const warn = (path: string, code: string, message: string) =>
+    issues.push({ path, severity: 'warning', code, message });
+
+  const evidenceIds = new Set<string>();
+  ir.evidence.forEach((e, k) => {
+    if (evidenceIds.has(e.id))
+      err(`evidence.${k}.id`, 'EVIDENCE_ID_DUPLICATE', `근거 id ${e.id}가 두 번 나온다`);
+    evidenceIds.add(e.id);
+    if (
+      (e.kind === 'doc' || e.kind === 'code') &&
+      (ABSOLUTE_PATH.test(e.location) || escapesRepo(e.location))
+    ) {
+      err(
+        `evidence.${k}.location`,
+        'EVIDENCE_PATH_OUTSIDE',
+        `${e.location}는 레포 밖이거나 절대 경로다. 레포 루트 기준 상대 경로로 적는다`,
+      );
+    }
+  });
+
+  const commandNames = new Set<string>();
+  ir.commands.forEach((c, k) => {
+    if (commandNames.has(c.name))
+      err(`commands.${k}.name`, 'COMMAND_DUPLICATE', `명령 ${c.name}가 두 번 나온다`);
+    commandNames.add(c.name);
+    if (!c.plain?.trim() || sameWords(c.plain, c.name)) {
+      err(
+        `commands.${k}.plain`,
+        'COMMAND_PLAIN_MISSING',
+        `명령 ${c.name}에 비개발자가 읽을 쉬운 말이 없다. 이 명령이 무엇을 해 주는지 한 줄로 적는다`,
+      );
+    }
+  });
+
+  const copy = (c: Copy, path: string) => {
+    if (sameWords(c.developer, c.nontech)) {
+      warn(path, 'COPY_SAME', '개발자 말과 비개발자 말이 같다. 비개발자 쪽은 용어 없이 다시 쓴다');
+    }
+    for (const side of ['developer', 'nontech'] as const) {
+      if (isFileListOnly(c[side])) {
+        warn(
+          `${path}.${side}`,
+          'FILE_LIST_ONLY',
+          '파일 이름만 늘어놓았다. 그 파일들이 무슨 일을 하는지 문장으로 쓴다',
+        );
+      }
+    }
+  };
+
+  const refs = (ids: readonly string[], path: string) =>
+    ids.forEach((id, j) => {
+      if (!evidenceIds.has(id))
+        err(`${path}.${j}`, 'EVIDENCE_REF_UNKNOWN', `근거 ${id}가 evidence에 없다`);
+    });
+
+  const explanation = (x: Explanation, path: string, needsVisual: string | null) => {
+    copy(x.head, `${path}.head`);
+    copy(x.body, `${path}.body`);
+    refs(x.evidence, `${path}.evidence`);
+    if (x.verified && x.evidence.length === 0) {
+      err(
+        `${path}.verified`,
+        'VERIFIED_WITHOUT_EVIDENCE',
+        '확인했다고 적었는데 근거가 없다. 확인한 문서나 커밋, PR, 코드를 evidence에 단다',
+      );
+    }
+    if (!x.verified) {
+      warn(
+        `${path}.verified`,
+        'EXPLANATION_UNVERIFIED',
+        '근거를 확인하지 않은 설명이다. 화면에 "확인 안 됨"이 붙는다',
+      );
+    }
+    if (x.visual) visual(x.visual, `${path}.visual`, x.evidence.length > 0);
+    else if (needsVisual) err(`${path}.visual`, needsVisual, '이 설명에는 그림이 있어야 한다');
+  };
+
+  const visual = (v: { catalogId: string; data?: unknown }, vp: string, hasEvidence: boolean) => {
+    if (!CATALOG_IDS.has(v.catalogId)) {
+      err(
+        `${vp}.catalogId`,
+        'VISUAL_CATALOG_UNKNOWN',
+        `${v.catalogId}는 시각화 카탈로그에 없는 id다`,
+      );
+      return;
+    }
+    if (!isVisualId(v.catalogId)) {
+      err(
+        `${vp}.catalogId`,
+        'VISUAL_UNSUPPORTED',
+        `${v.catalogId}는 온보딩 화면이 그리지 않는다. guide가 알려 주는 id 중에서 고른다`,
+      );
+      return;
+    }
+    const parsed = VISUAL_DATA_SCHEMAS[v.catalogId].safeParse(v.data);
+    if (!parsed.success) {
+      for (const e of parsed.error.issues) {
+        err([`${vp}.data`, ...e.path].join('.'), 'VISUAL_DATA_INVALID', e.message);
+      }
+      return;
+    }
+    const fig = { catalogId: v.catalogId, data: parsed.data } as OnboardingVisual;
+    shape(fig, `${vp}.data`, hasEvidence);
+  };
+
+  const shape = (fig: OnboardingVisual, dp: string, hasEvidence: boolean) => {
+    const kind = DIAGRAM_KIND[fig.catalogId];
+    if (kind) {
+      const found: OnboardingIssue[] = [];
+      checkDiagramShape({ kind, ...fig.data } as Diagram, dp, found);
+      // 온보딩은 근거를 그림이 아니라 설명에 단다. 설명에 근거가 있으면 수치 출처 경고는 이미 풀렸다
+      issues.push(...found.filter((i) => !(hasEvidence && i.code === 'DIAGRAM_STAT_NO_CITE')));
+      return;
+    }
+    if (fig.catalogId === 'stepper') {
+      stepperShapeChecks(fig.data, dp, err);
+      if (fig.data.steps)
+        lintSteps(fig.data.steps, stepperElementIds(fig.data), `${dp}.steps`, issues);
+    } else if (fig.catalogId === 'sequence') {
+      sequenceShapeChecks(fig.data, dp, err);
+      if (fig.data.steps)
+        lintSteps(fig.data.steps, sequenceElementIds(fig.data), `${dp}.steps`, issues);
+    } else if (fig.catalogId === 'node-graph') {
+      const d = fig.data;
+      idDupes(
+        err,
+        d.nodes.map((n) => n.id),
+        `${dp}.nodes`,
+      );
+      const ids = new Set(d.nodes.map((n) => n.id));
+      d.edges.forEach((e, k) => {
+        if (!ids.has(e.from) || !ids.has(e.to)) {
+          err(
+            `${dp}.edges.${k}`,
+            'NODE_GRAPH_EDGE_UNKNOWN',
+            `연결 ${e.from}→${e.to}의 점이 nodes에 없다`,
+          );
+        }
+      });
+      d.nodes.forEach((n, k) => {
+        if (n.group >= d.groups.length) {
+          err(
+            `${dp}.nodes.${k}.group`,
+            'NODE_GRAPH_GROUP_UNKNOWN',
+            `묶음 번호 ${n.group}가 groups에 없다`,
+          );
+        }
+      });
+    } else if (fig.catalogId === 'bar-horizontal') {
+      fig.data.items.forEach((it, k) => {
+        if (it.value > fig.data.max) {
+          err(
+            `${dp}.items.${k}.value`,
+            'BAR_VALUE_OVER_MAX',
+            `${it.label} 값이 max(${fig.data.max})보다 크다`,
+          );
+        }
+      });
+    }
+  };
+
+  for (const key of QUESTION_KEYS) {
+    // 시작 장면은 entries 표가 그림 자리를 맡아서 그림을 따로 요구하지 않는다
+    explanation(
+      ir.questions[key],
+      `questions.${key}`,
+      key === 'start' ? null : 'QUESTION_VISUAL_MISSING',
+    );
+  }
+  ir.questions.start.entries.forEach((en, k) => {
+    const ep = `questions.start.entries.${k}`;
+    copy(en.task, `${ep}.task`);
+    refs(en.evidence, `${ep}.evidence`);
+    if (ABSOLUTE_PATH.test(en.place) || escapesRepo(en.place)) {
+      err(
+        `${ep}.place`,
+        'EVIDENCE_PATH_OUTSIDE',
+        `${en.place}는 레포 밖이거나 절대 경로다. 레포 루트 기준 상대 경로로 적는다`,
+      );
+    }
+    if (en.command && !commandNames.has(en.command)) {
+      err(`${ep}.command`, 'COMMAND_REF_UNKNOWN', `명령 ${en.command}가 commands에 없다`);
+    }
+  });
+
+  const featureIds = new Set<string>();
+  ir.features.forEach((f, i) => {
+    const fp = `features.${i}`;
+    if (featureIds.has(f.id))
+      err(`${fp}.id`, 'FEATURE_ID_DUPLICATE', `기능 id ${f.id}가 두 번 나온다`);
+    featureIds.add(f.id);
+    copy(f.summary, `${fp}.summary`);
+    f.commands.forEach((name, j) => {
+      if (!commandNames.has(name))
+        err(`${fp}.commands.${j}`, 'COMMAND_REF_UNKNOWN', `명령 ${name}가 commands에 없다`);
+    });
+    const kinds = f.stages.map((s) => s.kind);
+    const missing = FEATURE_STAGES.filter((k) => !kinds.includes(k));
+    if (missing.length > 0) {
+      err(
+        `${fp}.stages`,
+        'FEATURE_STAGE_MISSING',
+        `${f.name} 기능에 ${missing.join(', ')} 단계가 없다`,
+      );
+    } else if (
+      kinds.length !== FEATURE_STAGES.length ||
+      kinds.some((k, j) => k !== FEATURE_STAGES[j])
+    ) {
+      err(
+        `${fp}.stages`,
+        'FEATURE_STAGE_ORDER',
+        `기능 단계는 ${FEATURE_STAGES.join(' → ')} 순서로 하나씩 둔다. 지금은 ${kinds.join(' → ')}다`,
+      );
+    }
+    f.stages.forEach((s, j) =>
+      explanation(s, `${fp}.stages.${j}`, s.kind === 'flow' ? 'FEATURE_FLOW_VISUAL_MISSING' : null),
+    );
+  });
+
+  return issues;
+}
+
+export const onboardingErrors = (issues: readonly OnboardingIssue[]): OnboardingIssue[] =>
+  issues.filter((i) => i.severity === 'error');
