@@ -1549,9 +1549,9 @@ index.html        render가 쓴 HTML
 | Parameter  | Type                                | Required | Default  | Description                                                                                          |
 | ---------- | ----------------------------------- | :------- | -------- | ---------------------------------------------------------------------------------------------------- |
 | `action`   | `"guide" \| "validate" \| "render"` | Y        | —        | 수행할 액션                                                                                          |
-| `slug`     | `string`                            |          | —        | `.gestalt/onboarding/` 아래 폴더 이름. 영문 소문자, 숫자, `-`로 64자까지. `irPath`가 없으면 필요하다 |
-| `irPath`   | `string`                            |          | —        | `validate`, `render`: 다른 자리에 쓴 `onboarding.json` 경로. 상대 경로는 `repoRoot` 기준이다         |
-| `repoRoot` | `string`                            |          | 서버 cwd | 레포 루트                                                                                            |
+| `slug`     | `string`                            |          | —        | `.gestalt/onboarding/` 아래 폴더 이름. 영문 소문자, 숫자, `-`로 64자까지 쓰고 첫 글자는 `-`가 아니다. `irPath`가 없으면 필요하다 |
+| `irPath`   | `string`                            |          | —        | `validate`, `render`: 다른 자리에 쓴 `onboarding.json` 경로. 상대 경로는 `repoRoot` 기준이고 `repoRoot` 안만 받는다 |
+| `repoRoot` | `string`                            |          | 서버 cwd | 레포 루트. `.git`이나 `.gestalt`가 있는 폴더여야 한다 |
 
 `slug`와 `irPath`를 함께 주면 IR 안의 `slug`가 `slug` 인자와 같아야 한다.
 
@@ -1573,7 +1573,7 @@ index.html        render가 쓴 HTML
 { ok: false, errors: [{ code, message, path? }] }
 ```
 
-`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. 대표 lint 코드는 오류 쪽이 `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령)이고 경고 쪽이 `COPY_SAME`(두 쪽 말이 같음)이다.
+`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드는 오류 쪽이 `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상)이고 경고 쪽이 `COPY_SAME`(두 쪽 말이 같음)이다.
 
 ### Errors
 
@@ -1581,6 +1581,9 @@ index.html        render가 쓴 HTML
 | --------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `INVALID_SLUG`                                | `irPath`도 올바른 slug도 없다. 저장 단계에서 slug가 올바르지 않을 때도 같은 코드다 |
 | `IR_NOT_FOUND`, `IR_TOO_LARGE`, `IR_NOT_JSON` | IR 파일이 없거나 5MB를 넘거나 JSON이 아니다                                        |
+| `IR_UNREADABLE`                               | IR 파일을 읽지 못했다                                                              |
+| `IR_PATH_OUTSIDE`                             | `irPath`가 `repoRoot` 밖을 가리킨다. 심볼릭 링크로 밖을 가리켜도 같다              |
+| `INVALID_REPO_ROOT`                           | `repoRoot`에 `.git`도 `.gestalt`도 없다                                            |
 | `INVALID_ONBOARDING`                          | 스키마에 안 맞는다. 어긋난 칸마다 하나씩 `path`와 함께 실린다                      |
 | `SLUG_MISMATCH`                               | `slug` 인자와 IR 안의 `slug`가 다르다                                              |
 | `RENDER_BLOCKED`                              | lint 오류가 남아 있다. `lintErrors`에 목록이 실린다                                |
