@@ -1,0 +1,134 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const read = (p: string) => readFileSync(resolve(p), 'utf-8');
+
+const judge = read('plugin/skills/_shared/screen-change.md');
+const pr = read('plugin/skills/pr/SKILL.md');
+const ship = read('plugin/skills/ship/SKILL.md');
+
+function between(doc: string, heading: string, nextHeading: RegExp): string {
+  const start = doc.indexOf(heading);
+  expect(start, heading).toBeGreaterThanOrEqual(0);
+  const rest = doc.slice(start + heading.length);
+  const m = rest.match(nextHeading);
+  return heading + (m?.index === undefined ? rest : rest.slice(0, m.index));
+}
+
+const motionPair = between(judge, '### 움직임 쌍', /\n## /);
+const fallback = between(judge, '## 대체 규칙', /\n## /);
+const recording = between(pr, '#### 움직임 녹화', /\n#{2,4} /);
+
+function motionExample(): Record<string, unknown> {
+  const m = motionPair.match(/```json\n([\s\S]*?)```/);
+  expect(m, '움직임 쌍 JSON 예시').not.toBeNull();
+  return JSON.parse(m![1]!) as Record<string, unknown>;
+}
+
+describe('manifest 움직임 쌍 형식', () => {
+  it('예시가 kind motion과 플랫폼, 조작 순서, 클립 길이를 담는다', () => {
+    const pair = motionExample();
+    expect(pair.kind).toBe('motion');
+    expect(['web', 'ios']).toContain(pair.platform);
+    expect(Array.isArray(pair.steps)).toBe(true);
+    expect(typeof pair.durationSec).toBe('number');
+    expect(pair).toHaveProperty('fallback');
+  });
+
+  it('예시의 단계는 표에 정의한 action만 쓴다', () => {
+    const actions = [...motionPair.matchAll(/^ {2}\| `(\w+)` \|/gm)]
+      .map((m) => m[1])
+      .filter((name) => name !== 'action');
+    expect(actions.sort()).toEqual(['scroll', 'tap', 'wait']);
+    const steps = motionExample().steps as Array<{ action: string }>;
+    for (const step of steps) expect(actions, JSON.stringify(step)).toContain(step.action);
+  });
+
+  it('kind가 없으면 정지 이미지 쌍으로 읽어 움직임 없는 manifest가 그대로 읽힌다', () => {
+    expect(motionPair).toContain('`kind`가 없으면 정지 이미지 쌍으로 읽는다');
+  });
+
+  it('수정 전과 수정 후 녹화가 같은 steps를 고치지 않고 돌린다', () => {
+    expect(motionPair).toContain('같은 `steps`를 고치지 않고 그대로 읽어 돌린다');
+    expect(motionPair).toContain('사람에게 검토를 받지 않는다');
+  });
+});
+
+describe('대체 규칙', () => {
+  it('webp → 이미지 → PR 그대로 순서로 물러나고 사람에게 묻지 않는다', () => {
+    expect(fallback).toContain('webp → 이미지 → PR 그대로');
+    expect(fallback).toContain('사람에게 묻지 않는다');
+  });
+
+  it('스펙이 정한 실패 자리를 전부 적는다', () => {
+    for (const reason of [
+      'base 기동 실패',
+      'base 기동 5분 초과',
+      '녹화 도구 없음',
+      'webp 10MB 초과',
+      '조작 실패',
+      '사전 영상 불일치',
+    ]) {
+      expect(fallback, reason).toContain(`\`${reason}`);
+    }
+  });
+
+  it('대체 이미지는 움직임 변경이 보이는 순간을 찍는다', () => {
+    expect(fallback).toContain('움직임 변경이 보이는 순간');
+    expect(fallback).toContain('기계적으로 찍지 않는다');
+  });
+
+  it('대체된 행은 기본 unverified이고 정지 이미지로 unchanged를 내지 않는다', () => {
+    expect(fallback).toContain('대체된 행의 판정은 기본이 `unverified`다');
+    expect(fallback).toContain('`unchanged`를 내지는 않는다');
+  });
+});
+
+describe('pr 스킬의 움직임 녹화', () => {
+  it('base 워크트리 기동에 5분 제한을 두고 끝나면 지운다', () => {
+    expect(recording).toContain('git worktree add');
+    expect(recording).toContain('**5분**');
+    expect(recording).toContain('git worktree remove --force');
+    expect(recording).toContain('git worktree prune');
+  });
+
+  it('웹 녹화는 chrome-devtools screencast로 한다', () => {
+    expect(recording).toContain('screencast_start');
+    expect(recording).toContain('screencast_stop');
+  });
+
+  it('녹화본은 libwebp_anim으로 바꾸고 10MB를 넘으면 대체한다', () => {
+    expect(recording).toContain('libwebp_anim');
+    expect(recording).toContain('10485760');
+  });
+
+  it('사전 영상이 조작 순서와 다르면 base를 띄우지 않고 이미지로 대체한다', () => {
+    expect(pr).toContain('사전 영상 불일치');
+  });
+
+  it('4번 질문에 움직임 후보 줄과 영상 빼기 선택지가 있다', () => {
+    const q = pr.slice(pr.indexOf('4. 화면이 바뀔 수 있는 파일이 있어요'));
+    const block = q.slice(0, q.indexOf('```'));
+    expect(block).toContain('[움직임]');
+    expect(block).toMatch(/^ {3}- 영상 빼기:/m);
+  });
+
+  it('움직임 행도 같은 전후 표에 넣고 표식을 새로 만들지 않는다', () => {
+    expect(judge).toContain('움직임용 절이나 표식을 따로 만들지 않는다');
+    expect(pr.match(/<!-- gestalt:screenshots -->/g)?.length).toBeGreaterThan(0);
+    expect(pr).not.toMatch(/<!-- gestalt:(motion|video)/);
+  });
+});
+
+describe('ship 연동', () => {
+  it('ship 후보 줄의 움직임 표시가 pr과 같은 자리에 붙는다', () => {
+    expect(pr).toMatch(/^ {3}후보: .+ \[움직임\]$/m);
+    expect(ship).toMatch(/^ {3}후보: .+ \[움직임\]$/m);
+  });
+
+  it('정지 이미지를 찍으려고 base를 띄우지 않는 기존 규칙은 남아 있다', () => {
+    expect(pr).toContain('정지 이미지를 찍으려고 서버를 대신 띄우지 않습니다');
+    expect(ship).toContain('정지 이미지를 찍으려고 base를 체크아웃해 서버를 띄우지도 않는다');
+  });
+});
