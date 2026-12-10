@@ -985,9 +985,9 @@ export const INFRA_CSS = `.group { position: absolute; box-sizing: border-box; b
 }
 .infra-credit { position: absolute; margin: 0; font: 10px/1.4 var(--mono); color: var(--text-3); }
 @media (prefers-color-scheme: dark) {
-:root:not([data-theme="light"]) .g-label img { background: var(--gestalt-color-paper); border-radius: var(--gestalt-radius-pill); }
+:root:not([data-theme="light"]) .g-label img { background: var(--gestalt-color-paper); border-radius: 3px; }
 }
-:root[data-theme="dark"] .g-label img { background: var(--gestalt-color-paper); border-radius: var(--gestalt-radius-pill); }`;
+:root[data-theme="dark"] .g-label img { background: var(--gestalt-color-paper); border-radius: 3px; }`;
 
 /** 지도 위 카드 줄. 질문별 그림이나 인프라 레벨이 있을 때만 싣는다 */
 export const VIEW_STRIP_CSS = `.view-strip { position: absolute; }
