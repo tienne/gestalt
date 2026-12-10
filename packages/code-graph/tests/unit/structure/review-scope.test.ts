@@ -13,6 +13,7 @@ import {
   ER_RENDERER_ID,
   GRAPH_RENDERER_ID,
   GROUP_EXPAND_LIMIT,
+  PACKING_RENDERER_ID,
   POLICY_RENDERER_ID,
   TEXT_DIFF_RENDERER_ID,
   containmentOf,
@@ -474,6 +475,7 @@ describe('추출기에 맞춘 렌더러', () => {
       ['infra-ci/github-agentic-workflows', CHIPS_RENDERER_ID],
       ['generic/code-statistics', BARS_RENDERER_ID],
       ['generic/command-output', TEXT_DIFF_RENDERER_ID],
+      ['generic/repository-map', PACKING_RENDERER_ID],
     ];
     for (const [path, id] of cases) {
       expect(defaultRendererId(projectionFromDocument(fixture(path), 'fx', 'all'))).toBe(id);
@@ -534,5 +536,26 @@ describe('추출기에 맞춘 렌더러', () => {
     );
     expect(all).not.toContain('line 1');
     expect(all.indexOf('old row')).toBeLessThan(all.indexOf('line 10'));
+  });
+
+  it('원 채우기는 부모 원 안에 자식 원을 담고 바뀐 파일을 목록에 적는다', async () => {
+    const after = fixture('generic/repository-map');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), PACKING_RENDERER_ID);
+    const circle = (id: string) => all.shapes.find((s) => s.type === 'circle' && s.item === id);
+    const src = circle('directory:src'),
+      lib = circle('directory:src/lib'),
+      file = circle('file:src/lib/math.ts');
+    for (const [outer, inner] of [
+      [src, lib],
+      [lib, file],
+    ]) {
+      if (outer?.type !== 'circle' || inner?.type !== 'circle') throw new Error('원이 없어요');
+      expect(Math.hypot(outer.cx - inner.cx, outer.cy - inner.cy) + inner.r).toBeLessThanOrEqual(
+        outer.r,
+      );
+    }
+    const before = changedFrom(after, 'file:src/lib/math.ts', { lines: 1 });
+    const scene = await draw(reviewOf(before, after, 'generic'), PACKING_RENDERER_ID);
+    expect(texts(scene)).toEqual(expect.arrayContaining(['바뀐 항목 1개', 'src/lib/math.ts']));
   });
 });

@@ -11,6 +11,7 @@ import { STRUCTURE_POLICY_CODE } from './builtin-policy.js';
 import { STRUCTURE_CHIPS_CODE } from './builtin-chips.js';
 import { STRUCTURE_BARS_CODE } from './builtin-bars.js';
 import { STRUCTURE_TEXT_DIFF_CODE } from './builtin-text-diff.js';
+import { STRUCTURE_PACKING_CODE } from './builtin-packing.js';
 import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
 import type { ProjectionModel } from './projection.js';
 import type { ExtractorFamily } from '../extractor.js';
@@ -305,6 +306,12 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
     code: STRUCTURE_TEXT_DIFF_CODE,
   },
   {
+    id: 'structure-packing',
+    description:
+      '부모가 있는 항목을 원 안에 원으로 담는다. 잎 원 넓이는 줄 수나 크기에 비례하고 오른쪽에 바뀐 항목 목록을 둔다',
+    code: STRUCTURE_PACKING_CODE,
+  },
+  {
     id: 'structure-columns',
     description:
       '항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 추가, 삭제, 변경을 색과 기호로 표시한다',
@@ -330,6 +337,8 @@ export const CHIPS_RENDERER_ID = 'structure-chips';
 export const BARS_RENDERER_ID = 'structure-bars';
 /** 명령 출력처럼 여러 줄 글자를 담는 추출기의 기본 렌더러 */
 export const TEXT_DIFF_RENDERER_ID = 'structure-text-diff';
+/** 디렉토리 계층을 담는 추출기의 기본 렌더러 */
+export const PACKING_RENDERER_ID = 'structure-packing';
 const SIGNATURE_FIELD = 'attributes.signature';
 
 /**
@@ -347,6 +356,7 @@ const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {
   'github-agentic-workflows': CHIPS_RENDERER_ID,
   'code-statistics': BARS_RENDERER_ID,
   'command-output': TEXT_DIFF_RENDERER_ID,
+  'repository-map': PACKING_RENDERER_ID,
 };
 
 /** 내장 추출기의 기본 렌더러. 사용자 추출기나 묶음에 정해 둔 그림이 없으면 undefined */
