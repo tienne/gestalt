@@ -116,14 +116,16 @@ grep -cE '[A-Za-z0-9_\-]{32,}|-----BEGIN|(password|passwd|secret|token)[[:space:
 
 CLI를 따로 만들지 않고 스킬이 호스트의 여는 명령을 부른다. `htmlPath`는 절대 경로로 넘기고 작은따옴표로 감싼다. 경로 안의 `'`는 `'\''`로 바꾼다. 경로에 `$`, 백틱, `"`, 줄바꿈이 있으면 명령을 부르지 않고 `htmlPath`만 알려 직접 열게 한다.
 
+Windows 행은 작은따옴표 대신 큰따옴표로 감싼다. cmd는 작은따옴표를 인용으로 읽지 않는다. 경로에 `&`, `^`, `%`, `|`, `<`, `>`, `'`가 있으면 명령을 부르지 않고 `htmlPath`만 알린다.
+
 | 호스트 | 명령 |
 |---|---|
 | macOS | `open '<htmlPath>'` |
 | 리눅스 | `xdg-open '<htmlPath>'` |
 | WSL | `wslview '<htmlPath>'`. 없으면 `explorer.exe "$(wslpath -w '<htmlPath>')"` |
-| Windows | `cmd /c start "" '<htmlPath>'` |
+| Windows | `cmd /c start "" "<htmlPath>"` |
 
-- `?reader=nontech`를 붙여야 하면 `'file://<htmlPath>?reader=nontech'` 주소로 연다. macOS `open`과 `xdg-open`은 주소를 그대로 받는다.
+- `?reader=nontech`를 붙여야 하면 `'file://<htmlPath>?reader=nontech'` 주소로 연다. macOS `open`과 `xdg-open`은 주소를 그대로 받는다. Windows에서는 `?reader=nontech`를 붙이지 않고 `htmlPath`를 그대로 연 뒤 화면 위쪽 토글로 비개발자 쪽을 고르라고 알린다.
 - 원격 세션이나 컨테이너처럼 화면이 없는 호스트에서 여는 명령이 실패하면 다시 시도하지 않고 `htmlPath`를 알려 직접 열게 한다.
 
 ## 보고

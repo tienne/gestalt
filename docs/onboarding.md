@@ -38,7 +38,7 @@
 4. 세션이 `.gestalt/onboarding/<slug>/onboarding.json`을 쓴다.
 5. `ges_onboarding validate`로 검사한다. 오류는 고쳐서 다시 부르고 최대 세 번까지 돈다. 세 번 뒤에도 남는 경고는 그대로 두고 보고에 적는다.
 6. `ges_onboarding render`로 HTML을 만든다.
-7. 호스트에 맞는 명령으로 브라우저를 연다. macOS는 `open`, 리눅스는 `xdg-open`이다. 화면이 없는 호스트에서 열기가 실패하면 파일 경로만 알려 준다.
+7. 호스트에 맞는 명령으로 브라우저를 연다. macOS는 `open`, 리눅스는 `xdg-open`, WSL은 `wslview`, Windows는 `cmd /c start`다. 화면이 없는 호스트에서 열기가 실패하면 파일 경로만 알려 준다.
 
 IR은 도구 인자로 넘기지 않는다. 세션이 파일로 쓰고 도구는 `slug`나 `irPath`로 읽는다. 도구의 인자와 응답, lint 코드는 [MCP 레퍼런스](./mcp-reference.md#ges_onboarding)에 있다.
 
@@ -64,7 +64,7 @@ IR은 도구 인자로 넘기지 않는다. 세션이 파일로 쓰고 도구는
 
 `head`, `body`, `summary`, `task`는 개발자 말(`developer`)과 비개발자 말(`nontech`)을 둘 다 쓴다. 개발자 말은 모듈과 함수 이름을 써도 된다. 비개발자 말은 파일 이름이나 함수 이름 없이 무엇을 해 주는지를 쓴다. 두 말이 같으면 `COPY_SAME` 경고가 난다.
 
-화면의 토글로 바꾸거나 주소에 `?reader=nontech`를 붙여 연다. 비개발자 쪽을 먼저 보여 주려면 `file://<htmlPath>?reader=nontech` 주소로 연다.
+화면의 토글로 바꾸거나 주소에 `?reader=nontech`를 붙여 연다. 비개발자 쪽을 먼저 보여 주려면 `file://<htmlPath>?reader=nontech` 주소로 연다. Windows에서는 주소에 붙이지 않고 화면의 토글로 고른다.
 
 사람이 직접 치는 이름은 `commands[]`에 넣고 `plain`에 쉬운 말 한 줄을 붙인다. `plain`이 비었거나 이름과 같으면 lint 오류다. 기능의 `commands`와 시작 지점의 `command`는 여기 적은 이름만 쓴다.
 
