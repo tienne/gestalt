@@ -35,8 +35,7 @@ export interface MotionSpec {
 }
 
 /**
- * 새 모션 값. 누름 피드백(press), 색 전환(color), 기본 전환(base), 튀어나오기(pop), 안내 카드(guide), 아래에서 떠오르기(fade-up), 화면 진입(view-in)이다.
- * MOTIONS 일곱 개는 옛 이름을 가리킨 채로 두고 옛 이름을 지우는 PR에서 이쪽으로 옮긴다
+ * 모션 지속 시간과 이징. 누름 피드백(press), 색 전환(color), 기본 전환(base), 작게 시작해 살짝 넘치며 커지는 등장(pop), 안내 카드(guide), 아래에서 떠오르기(fade-up), 화면 진입(view-in)이다.
  */
 export const MOTION_STEP_TOKENS = {
   '--gestalt-duration-press': '120ms',
@@ -54,13 +53,8 @@ export const MOTION_STEP_TOKENS = {
 } as const;
 
 export const MOTION_TOKENS = {
-  '--gestalt-motion-fast': '160ms',
-  '--gestalt-motion-base': '280ms',
-  '--gestalt-motion-slow': '800ms',
   '--gestalt-motion-stagger': '80ms',
   '--gestalt-motion-activity': '1200ms',
-  '--gestalt-ease-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
-  '--gestalt-ease-move': 'cubic-bezier(0.4, 0, 0.2, 1)',
   '--gestalt-ease-linear': 'linear',
   ...MOTION_STEP_TOKENS,
 } as const;
@@ -77,8 +71,8 @@ export const MOTIONS: MotionSpec[] = [
     reduced: '처음부터 최종 상태로 그린다. 순서는 문서 순서로 읽힌다',
     replay: '다시 재생 버튼이 시작 상태로 되돌렸다가 같은 차례로 다시 띄운다',
     timing: {
-      duration: '--gestalt-motion-base',
-      easing: '--gestalt-ease-enter',
+      duration: '--gestalt-duration-fade-up',
+      easing: '--gestalt-ease-base',
       stagger: '--gestalt-motion-stagger',
     },
     existing: ['Presentation data-anim, data-delay', 'Digest .armed/.play 카드 진입'],
@@ -94,7 +88,7 @@ export const MOTIONS: MotionSpec[] = [
     reduced:
       '단계 버튼과 위치 표시(단계 n / N)는 그대로 남고 항목은 전환 없이 바로 바뀐다. 정지 출력은 최종 단계다',
     replay: '이전 버튼과 왼쪽 화살표로 되감는다. 처음 단계에서 이전은 aria-disabled가 된다',
-    timing: { duration: '--gestalt-motion-base', easing: '--gestalt-ease-enter' },
+    timing: { duration: '--gestalt-duration-view-in', easing: '--gestalt-ease-view-in' },
     existing: [
       'Lens 단계 버튼과 정수 슬라이더',
       'Presentation 클릭 공개(fragment)',
@@ -111,7 +105,7 @@ export const MOTIONS: MotionSpec[] = [
     moving: ['강조 색', '테두리', '음영 구간'],
     reduced: '색과 테두리가 바로 바뀌고 강조 대상 이름이 라벨로 함께 붙는다',
     replay: '강조 대상을 다시 고르면 이전 강조가 풀린다',
-    timing: { duration: '--gestalt-motion-fast', easing: '--gestalt-ease-move' },
+    timing: { duration: '--gestalt-duration-color', easing: '--gestalt-ease-color' },
     existing: [
       'Architecture 이웃 강조',
       'Digest 허브 focus, 격자 picked',
@@ -128,7 +122,7 @@ export const MOTIONS: MotionSpec[] = [
     moving: ['막대 길이', '호 길이', '숫자'],
     reduced: '최종 값을 바로 쓴다. 카운트업 없이 분자와 분모가 처음부터 보인다',
     replay: '토글을 다시 누르면 이전 값으로 돌아간다. 원문 측정값만 쓰고 사이 값은 만들지 않는다',
-    timing: { duration: '--gestalt-motion-slow', easing: '--gestalt-ease-move' },
+    timing: { duration: '--gestalt-duration-fade-up', easing: '--gestalt-ease-base' },
     existing: [
       'Lens 막대 전환(toggleBars)',
       'Execute Evolution 추세선',
@@ -145,7 +139,7 @@ export const MOTIONS: MotionSpec[] = [
     moving: ['현재 위치 표시', '화면 이동'],
     reduced: '스크롤과 이동이 즉시 일어나고 현재 위치는 aria-current로 알린다',
     replay: '뒤로 가기나 이전 위치 버튼이 이전 상태를 복원한다',
-    timing: { duration: '--gestalt-motion-base', easing: '--gestalt-ease-move' },
+    timing: { duration: '--gestalt-duration-base', easing: '--gestalt-ease-base' },
     existing: [
       'Architecture, Code Graph 확대와 이동',
       'Digest 목차와 시간 링크',
@@ -162,7 +156,7 @@ export const MOTIONS: MotionSpec[] = [
     moving: ['새 행의 짧은 하이라이트'],
     reduced: '하이라이트 없이 행만 붙고 새 항목 수를 라이브 영역에 알린다',
     replay: '이벤트는 시간순으로만 쌓인다. 되감기는 하지 않고 필터로 좁힌다',
-    timing: { duration: '--gestalt-motion-slow', easing: '--gestalt-ease-move' },
+    timing: { duration: '--gestalt-duration-fade-up', easing: '--gestalt-ease-base' },
     existing: ['Peer 도구 호출과 메시지', 'Conductor 작업 회차 타임라인'],
   },
   {

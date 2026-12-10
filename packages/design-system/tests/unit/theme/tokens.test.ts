@@ -13,23 +13,21 @@ import {
   COMPONENT_TOKENS,
   DESIGN_TOKEN_CSS_VARS,
   DESIGN_TOKENS,
-  FONT_WEIGHT_TOKENS,
-  RADIUS_STEPS,
-  RADIUS_TOKENS,
-  SHADOW_TOKENS,
+  RADIUS_ROLE_TOKENS,
+  SHADOW_TONE_TOKENS,
   SPACE_STEPS,
   TINT_RATIOS,
   TINT_TOKENS,
-  TRACKING_TOKENS,
+  TYPE_TOKENS,
+  WEIGHT_STEP_TOKENS,
   spaceStepFor,
-  trackingFor,
 } from '#design-system/theme/tokens.js';
 import { CONTRAST_RULES, checkAllThemes } from '#design-system/visual/contrast.js';
 
 const declared = (css: string, name: string) => new RegExp(`${name}:[^;}]+`).test(css);
 
 describe('디자인 토큰', () => {
-  it('간격, 모서리, 선 primitive가 제안서 값 그대로다', () => {
+  it('간격, 선 primitive가 제안서 값 그대로다', () => {
     expect(SPACE_STEPS).toEqual({
       '--gestalt-space-half': 2,
       '--gestalt-space-1': 4,
@@ -39,52 +37,40 @@ describe('디자인 토큰', () => {
       '--gestalt-space-6': 24,
       '--gestalt-space-8': 32,
     });
-    expect(RADIUS_STEPS).toEqual({
-      '--gestalt-radius-sm': '4px',
-      '--gestalt-radius-md': '6px',
-      '--gestalt-radius-lg': '12px',
-      '--gestalt-radius-full': '999px',
-    });
     expect(DESIGN_TOKENS['--gestalt-stroke-thin']).toBe('1px');
     expect(DESIGN_TOKENS['--gestalt-stroke-base']).toBe('1.5px');
     expect(DESIGN_TOKENS['--gestalt-stroke-strong']).toBe('2.5px');
     expect(DESIGN_TOKENS['--gestalt-dash-pending']).toBeDefined();
   });
 
-  it('semantic 모서리는 control 6, card 12, pill full, badge 4 네 개뿐이다', () => {
-    expect(RADIUS_TOKENS).toEqual({
-      '--gestalt-radius-control': 'var(--gestalt-radius-md)',
-      '--gestalt-radius-card': 'var(--gestalt-radius-lg)',
-      '--gestalt-radius-pill': 'var(--gestalt-radius-full)',
-      '--gestalt-radius-badge': 'var(--gestalt-radius-sm)',
-    });
-    const px = (name: keyof typeof RADIUS_TOKENS) =>
-      RADIUS_STEPS[RADIUS_TOKENS[name].slice(4, -1) as keyof typeof RADIUS_STEPS];
-    expect(px('--gestalt-radius-control')).toBe('6px');
-    expect(px('--gestalt-radius-card')).toBe('12px');
-    expect(px('--gestalt-radius-badge')).toBe('4px');
-    for (const v of Object.values(RADIUS_STEPS)) {
-      if (v !== '999px') expect(parseFloat(v), v).toBeLessThan(16);
-    }
+  it('모서리 역할 중 16px 이상은 card와 map, 알약뿐이다', () => {
+    const large = Object.entries(RADIUS_ROLE_TOKENS)
+      .filter(([, v]) => parseFloat(v) >= 16)
+      .map(([k]) => k);
+    expect(large).toEqual([
+      '--gestalt-radius-card',
+      '--gestalt-radius-map',
+      '--gestalt-radius-pill',
+    ]);
   });
 
-  it('굵기 토큰은 400, 510, 590 세 개뿐이다', () => {
-    expect(Object.values(FONT_WEIGHT_TOKENS)).toEqual(['400', '510', '590']);
-    expect(DESIGN_TOKENS['--gestalt-weight-strong']).toBe('590');
+  it('굵기 토큰은 400, 600, 650, 750 네 개뿐이다', () => {
+    expect(Object.values(WEIGHT_STEP_TOKENS)).toEqual(['400', '600', '650', '750']);
+    expect(Object.keys(DESIGN_TOKENS).filter((k) => k.startsWith('--gestalt-weight-'))).toEqual(
+      Object.keys(WEIGHT_STEP_TOKENS),
+    );
   });
 
-  it('자간은 48px 이상, 20~32px, 15px에만 붙는다', () => {
-    expect(TRACKING_TOKENS).toEqual({
-      '--gestalt-tracking-display': '-0.022em',
-      '--gestalt-tracking-title': '-0.012em',
-      '--gestalt-tracking-body': '-0.011em',
-    });
-    expect(trackingFor(48)).toBe('--gestalt-tracking-display');
-    expect(trackingFor(64)).toBe('--gestalt-tracking-display');
-    expect(trackingFor(20)).toBe('--gestalt-tracking-title');
-    expect(trackingFor(32)).toBe('--gestalt-tracking-title');
-    expect(trackingFor(15)).toBe('--gestalt-tracking-body');
-    for (const n of [11, 12, 13, 14, 16, 18, 33, 40]) expect(trackingFor(n), String(n)).toBeNull();
+  it('자간은 title, headline, display, eyebrow 단계에만 붙는다', () => {
+    expect(Object.keys(TYPE_TOKENS).filter((k) => k.endsWith('-tracking'))).toEqual([
+      '--gestalt-type-title-tracking',
+      '--gestalt-type-headline-tracking',
+      '--gestalt-type-display-tracking',
+      '--gestalt-type-eyebrow-tracking',
+    ]);
+    expect(Object.keys(DESIGN_TOKENS).filter((k) => k.startsWith('--gestalt-tracking-'))).toEqual(
+      [],
+    );
   });
 
   it('반투명 채움은 글자색 5%, 2%, 8%이고 배경 밝기에 따라 뒤집힌다', () => {
@@ -113,27 +99,20 @@ describe('디자인 토큰', () => {
     }
   });
 
-  it('component 토큰은 일곱 개이고 모서리 component 토큰은 없다', () => {
+  it('component 토큰은 여섯 개이고 모서리와 그림자 component 토큰은 없다', () => {
     expect(Object.keys(COMPONENT_TOKENS).sort()).toEqual(
       [
         '--gestalt-control-height',
         '--gestalt-control-pressed-bg',
         '--gestalt-focus-ring',
-        '--gestalt-popover-shadow',
         '--gestalt-layer-popover',
         '--gestalt-layer-dialog',
         '--gestalt-dialog-backdrop',
       ].sort(),
     );
     expect(
-      Object.keys(DESIGN_TOKENS).filter((k) => /control-radius|dialog-radius/.test(k)),
+      Object.keys(DESIGN_TOKENS).filter((k) => /control-radius|dialog-radius|-shadow$/.test(k)),
     ).toEqual([]);
-  });
-
-  it('primitive와 semantic이 같은 이름을 쓰지 않는다', () => {
-    const radiusTails = Object.keys(RADIUS_STEPS).map((k) => k.replace('--gestalt-radius-', ''));
-    const semanticTails = Object.keys(RADIUS_TOKENS).map((k) => k.replace('--gestalt-radius-', ''));
-    expect(radiusTails.filter((t) => semanticTails.includes(t))).toEqual([]);
   });
 
   it('단계 밖 값은 가까운 단계로, 한가운데면 위 단계로 붙는다', () => {
@@ -145,22 +124,17 @@ describe('디자인 토큰', () => {
     expect(spaceStepFor(20)).toBe('--gestalt-space-6');
   });
 
-  it('활성 그림자는 info-fill 헤어라인 고리만 두고 바깥 그림자를 겹치지 않는다', () => {
-    expect(SHADOW_TOKENS['--gestalt-shadow-active']).toBe(
-      '0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
-    );
-    expect(DESIGN_TOKEN_CSS_VARS).toContain(
-      '--gestalt-shadow-active:0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
-    );
-  });
-
-  it('바깥으로 번지는 그림자 토큰은 overlay 하나뿐이고 edge는 안쪽 헤어라인이다', () => {
-    expect(Object.keys(SHADOW_TOKENS)).not.toContain('--gestalt-shadow-raised');
-    const spread = Object.entries(SHADOW_TOKENS).filter(
-      ([, val]) => !val.startsWith('inset') && !val.startsWith('0 0 0 '),
-    );
-    expect(spread.map(([k]) => k)).toEqual(['--gestalt-shadow-overlay']);
-    expect(SHADOW_TOKENS['--gestalt-shadow-edge']).toMatch(/^inset /);
+  it('그림자 단계는 card, raised, panel, tab-active 넷이고 공통 DESIGN_TOKENS에는 그림자가 없다', () => {
+    for (const tone of ['light', 'dark'] as const) {
+      expect(Object.keys(SHADOW_TONE_TOKENS[tone]), tone).toEqual([
+        '--gestalt-shadow-card',
+        '--gestalt-shadow-raised',
+        '--gestalt-shadow-panel',
+        '--gestalt-shadow-tab-active',
+      ]);
+    }
+    expect(Object.keys(DESIGN_TOKENS).filter((k) => k.startsWith('--gestalt-shadow-'))).toEqual([]);
+    expect(DESIGN_TOKEN_CSS_VARS).not.toContain('--gestalt-shadow-');
   });
 
   it('defaultThemeCss와 digestThemeCss가 :root에 토큰을 깐다', () => {

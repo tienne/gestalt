@@ -17,21 +17,14 @@ import {
   COMPONENT_TOKENS,
   DESIGN_TOKENS,
   FONT_ROLE_TOKENS,
-  FONT_SIZE_STEPS,
   FONT_TOKENS,
-  FONT_WEIGHT_TOKENS,
   GAP_TOKENS,
   RADIUS_ROLE_TOKENS,
-  RADIUS_STEPS,
-  RADIUS_TOKENS,
   RING_TOKENS,
   SHADOW_TONE_TOKENS,
-  SHADOW_TOKENS,
   SPACE_STEPS,
   STROKE_TOKENS,
-  TEXT_TOKENS,
   TINT_TOKENS,
-  TRACKING_TOKENS,
   TYPE_TOKENS,
   WEIGHT_STEP_TOKENS,
 } from '#design-system/theme/tokens.js';
@@ -108,11 +101,9 @@ function pair(render: (pane: PaneId) => string): string {
 
 type SampleKind =
   | 'space'
-  | 'text'
   | 'type'
   | 'font'
   | 'weight'
-  | 'tracking'
   | 'radius'
   | 'tint'
   | 'shadow'
@@ -123,23 +114,16 @@ type SampleKind =
 const TOKEN_GROUPS: readonly { title: string; kind: SampleKind; names: readonly string[] }[] = [
   { title: '간격 primitive', kind: 'space', names: Object.keys(SPACE_STEPS) },
   { title: '간격 semantic', kind: 'space', names: Object.keys(GAP_TOKENS) },
-  { title: '글자 크기 primitive', kind: 'text', names: Object.keys(FONT_SIZE_STEPS) },
-  { title: '글자 semantic', kind: 'text', names: Object.keys(TEXT_TOKENS) },
+  { title: '글자 크기 단계', kind: 'type', names: Object.keys(TYPE_TOKENS) },
   {
     title: '글꼴',
     kind: 'font',
     names: [...Object.keys(FONT_TOKENS), ...Object.keys(FONT_ROLE_TOKENS)],
   },
-  {
-    title: '굵기',
-    kind: 'weight',
-    names: [...Object.keys(FONT_WEIGHT_TOKENS), ...Object.keys(WEIGHT_STEP_TOKENS)],
-  },
-  { title: '자간', kind: 'tracking', names: Object.keys(TRACKING_TOKENS) },
-  { title: '모서리 primitive', kind: 'radius', names: Object.keys(RADIUS_STEPS) },
-  { title: '모서리 semantic', kind: 'radius', names: Object.keys(RADIUS_TOKENS) },
+  { title: '굵기', kind: 'weight', names: Object.keys(WEIGHT_STEP_TOKENS) },
+  { title: '모서리 역할', kind: 'radius', names: Object.keys(RADIUS_ROLE_TOKENS) },
   { title: '반투명 채움', kind: 'tint', names: Object.keys(TINT_TOKENS) },
-  { title: '그림자', kind: 'shadow', names: Object.keys(SHADOW_TOKENS) },
+  { title: '링', kind: 'shadow', names: Object.keys(RING_TOKENS) },
   { title: '선', kind: 'stroke', names: Object.keys(STROKE_TOKENS) },
   { title: 'component', kind: 'component', names: Object.keys(COMPONENT_TOKENS) },
   {
@@ -147,9 +131,6 @@ const TOKEN_GROUPS: readonly { title: string; kind: SampleKind; names: readonly 
     kind: 'color',
     names: [...Object.keys(PAPER_TOKENS), ...Object.keys(MEDIA_TOKENS)],
   },
-  { title: '글자 크기 단계', kind: 'type', names: Object.keys(TYPE_TOKENS) },
-  { title: '모서리 역할', kind: 'radius', names: Object.keys(RADIUS_ROLE_TOKENS) },
-  { title: '링', kind: 'shadow', names: Object.keys(RING_TOKENS) },
 ];
 
 /** 토큰 페이지에 그리는 이름 전부. 검사가 DESIGN_TOKENS와 맞대어 빠진 그룹을 찾는다 */
@@ -183,16 +164,12 @@ function tokenSample(kind: SampleKind, name: string): string {
   switch (kind) {
     case 'space':
       return `<span class="ds-bar" style="width:${v}"></span>`;
-    case 'text':
-      return `<span style="font-size:${v}">가나다 Aa 123</span>`;
     case 'type':
       return typeSample(name);
     case 'font':
       return `<span style="font-family:${v}">가나다 Aa 0O1l</span>`;
     case 'weight':
       return `<span style="font-weight:${v}">가나다 Aa 123</span>`;
-    case 'tracking':
-      return `<span style="font-size:var(--gestalt-type-title-size);letter-spacing:${v}">가나다 Aa</span>`;
     case 'tint':
       return name.endsWith('-line')
         ? `<span class="ds-box" style="border:var(--gestalt-stroke-thin) solid ${v}"></span>`
@@ -260,7 +237,7 @@ export const SUBTLE_SAMPLE_IDS = [
 function subtleSamples(): string {
   const cells = SUBTLE_SAMPLE_IDS.map((id) => {
     if (id === 'active')
-      return `<figure class="ds-state" data-subtle="active"><span class="ds-subtle ds-active">진행 중인 작업</span><figcaption>활성: info-subtle, info-fill, shadow-active</figcaption></figure>`;
+      return `<figure class="ds-state" data-subtle="active"><span class="ds-subtle ds-active">진행 중인 작업</span><figcaption>활성: info-subtle, info-fill, shadow-tab-active</figcaption></figure>`;
     return `<figure class="ds-state" data-subtle="${id}"><span class="ds-subtle" style="background:var(--gestalt-color-${id}-subtle)"><span>본문 글자</span><span style="color:var(--gestalt-color-${id}-text)">${id}-text</span></span><figcaption><code>${id}-subtle</code></figcaption></figure>`;
   }).join('');
   return `<div class="ds-states">${cells}</div>`;

@@ -78,7 +78,8 @@ export function flowSampleProblems(html: string): string[] {
 
 /**
  * 컴포넌트 페이지 검사. 컴포넌트마다 라이트와 다크 칸에 견본이 있고 적어 둔 상태가 칸마다 하나씩 그려져야 한다.
- * 컴포넌트 CSS가 읽는 토큰은 DESIGN_TOKENS나 색 역할이어야 한다
+ * 컴포넌트 CSS가 읽는 토큰은 DESIGN_TOKENS나 색 역할, 그림자 단계여야 한다.
+ * 그림자 단계는 테마마다 값만 다르고 이름은 같아서(ShadowToken 타입이 묶는다) 다크 쪽 이름으로 본다
  */
 export function componentPageProblems(html: string): string[] {
   const problems: string[] = [];

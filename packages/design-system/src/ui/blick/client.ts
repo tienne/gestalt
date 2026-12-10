@@ -249,7 +249,7 @@ export const BLICK_LIVE_JS_SHA256 = sha256(BLICK_LIVE_JS);
 
 /**
  * 캔버스 카메라. 화면 맞춤이 눌린 동안은 그래프 전체를 맞추되 40%로도 안 들어가면 지금 고치는 카드를 가운데 둔다.
- * 갱신으로 그 카드가 바뀌면 motion-slow 동안 옮겨 간다. 끌거나 줌하면 따라가기를 멈추고 그 자리를 세션별로 기억한다.
+ * 갱신으로 그 카드가 바뀌면 duration-fade-up 동안 옮겨 간다. 끌거나 줌하면 따라가기를 멈추고 그 자리를 세션별로 기억한다.
  * 휠 줌은 Ctrl이나 ⌘을 누를 때만 받아 페이지 스크롤을 가로채지 않는다
  */
 export const BLICK_CAMERA_JS = `(function(){

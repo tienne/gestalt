@@ -49,9 +49,9 @@ describe('Linear 원칙 스킨', () => {
     }
   });
 
-  it('모서리는 역할 토큰(tab, input, panel, dialog, prompt-card, tile, map, pill)과 0, 원(50%)만 쓴다', () => {
+  it('모서리는 역할 토큰(tab, input, panel, dialog, prompt-card, card, map, pill)과 0, 원(50%)만 쓴다', () => {
     const ok =
-      /^(var\(--gestalt-radius-(tab|input|panel|dialog|prompt-card|tile|map|pill)\)|0|50%)$/;
+      /^(var\(--gestalt-radius-(tab|input|panel|dialog|prompt-card|card|map|pill)\)|0|50%)$/;
     const bad = SKIN.flatMap(({ sel, decls }) => {
       const r = decls.get('border-radius');
       if (r === undefined) return [];
@@ -123,7 +123,7 @@ describe('Linear 원칙 스킨', () => {
     expect(seen).toBeGreaterThanOrEqual(8);
   });
 
-  it('링이나 패널 그림자로만 윤곽을 그리는 선택자는 강제 색 모드에서 border를 되살린다', () => {
+  it('링이나 패널, 활성 탭 그림자로 윤곽을 그리는 선택자는 강제 색 모드에서 border를 되살린다', () => {
     const forced = /@media\s*\(\s*forced-colors\s*:\s*active\s*\)\s*\{((?:[^{}]*\{[^{}]*\})*)\}/g;
     for (const [name, css] of Object.entries({ UI_CSS, BLICK_CSS })) {
       const restored = new Set(
@@ -138,7 +138,7 @@ describe('Linear 원칙 스킨', () => {
         `${name}에서 border를 되살린 forced-colors 블록을 못 찾았다`,
       ).toBeGreaterThan(0);
       const outlined = rules(css.replace(forced, '')).flatMap(({ sel, decls }) =>
-        /var\(--gestalt-(ring|shadow-panel)\)/.test(decls.get('box-shadow') ?? '')
+        /var\(--gestalt-(ring|shadow-panel|shadow-tab-active)\)/.test(decls.get('box-shadow') ?? '')
           ? sel.split(',').map((s) => s.trim())
           : [],
       );
@@ -161,7 +161,7 @@ describe('Linear 원칙 스킨', () => {
       TABS_CSS,
     ].join('');
     const legacy =
-      /--gestalt-(?:radius-(?:sm|md|lg|full|control|card|badge)|weight-(?:medium|strong)|font-size-\d+|text-(?:caption|body|title|headline|display)|tracking-(?:display|title|body)|shadow-(?:overlay|edge|active)|popover-shadow|motion-(?:fast|base|slow)|ease-(?:enter|move))(?![\w-])/g;
+      /--gestalt-(?:radius-(?:sm|md|lg|full|control|badge)|weight-(?:medium|strong)|font-size-\d+|text-(?:caption|body|title|headline|display)|tracking-(?:display|title|body)|shadow-(?:overlay|edge|active)|popover-shadow|motion-(?:fast|base|slow)|ease-(?:enter|move))(?![\w-])/g;
     expect([...css.matchAll(legacy)].map((m) => m[0])).toEqual([]);
   });
 
