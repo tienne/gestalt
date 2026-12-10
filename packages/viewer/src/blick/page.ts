@@ -22,7 +22,12 @@ import {
 import type { BlickDetail } from './detail-model.js';
 import { esc } from '#design-system/ui/blick/html.js';
 import type { BlickList } from './list-model.js';
-import type { BlickProjection, BlickView, ProjectionItemView } from './projection-view.js';
+import type {
+  BlickProjection,
+  BlickView,
+  ProjectionGroupView,
+  ProjectionItemView,
+} from './projection-view.js';
 import { renderDetailTemplates } from '#design-system/ui/blick/render-detail.js';
 import { renderListSection } from '#design-system/ui/blick/render-list.js';
 
@@ -125,15 +130,28 @@ const PROJECTION_CSS =
   `.proj-meta{margin:0;color:${pv('text-muted')};font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono);overflow-wrap:anywhere}` +
   `.proj-count{margin:0;display:flex;align-items:center;gap:var(--gestalt-gap-inline)}` +
   `.proj-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--gestalt-space-1);overflow:auto}` +
-  `.proj-items label{display:flex;align-items:baseline;gap:var(--gestalt-space-2);cursor:pointer;overflow-wrap:anywhere}` +
+  `.proj-items label{display:flex;align-items:flex-start;gap:var(--gestalt-space-2);cursor:pointer;overflow-wrap:anywhere}` +
+  `.proj-body{display:flex;flex-direction:column;min-width:0}` +
+  `.proj-sub{display:flex;flex-wrap:wrap;gap:var(--gestalt-gap-inline)}` +
   `.proj-kind,.proj-change{color:${pv('text-muted')};font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono)}` +
-  `.proj-empty{padding:var(--gestalt-space-6);color:${pv('text-muted')}}`;
+  `.proj-empty{padding:var(--gestalt-space-6);color:${pv('text-muted')}}` +
+  `.proj-canvas [data-group]{cursor:pointer}` +
+  `.proj-groups{display:flex;flex-direction:column;gap:var(--gestalt-space-2);overflow:auto}` +
+  `.proj-group{border:var(--gestalt-stroke-thin) solid ${pv('border')};border-radius:var(--gestalt-radius-panel);padding:var(--gestalt-space-1) var(--gestalt-space-2)}` +
+  `.proj-group>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--gestalt-gap-inline);overflow-wrap:anywhere}` +
+  `.proj-group>summary b{font-weight:var(--gestalt-weight-bold)}` +
+  `.proj-group .proj-items{padding-top:var(--gestalt-space-1)}` +
+  `.proj-n{font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono)}` +
+  `.proj-n.is-added{color:${pv('diff-added-text')}}.proj-n.is-removed{color:${pv('diff-removed-text')}}` +
+  `.proj-n.is-changed{color:${pv('diff-changed-text')}}.proj-n.is-muted{color:${pv('text-muted')}}` +
+  `.proj-fields{list-style:none;margin:0 0 0 var(--gestalt-space-6);padding:0;color:${pv('text-muted')};font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono);overflow-wrap:anywhere}`;
 
 // 화면 상태는 body의 data-*에서 읽는다. 스크립트 본문이 늘 같아야 CSP 해시가 맞는다
 const PROJECTION_JS = `(function(){
 var b=document.body,repo=b.getAttribute('data-proj-repo'),view=b.getAttribute('data-proj-view'),
 token=b.getAttribute('data-proj-token'),stamp=b.getAttribute('data-proj-stamp'),pending=0,
-sel=new Set(JSON.parse(b.getAttribute('data-proj-selected')||'[]'));
+sel=new Set(JSON.parse(b.getAttribute('data-proj-selected')||'[]')),
+exp=JSON.parse(b.getAttribute('data-proj-expanded')||'[]');
 function paint(){
 document.querySelectorAll('.proj-canvas [data-item]').forEach(function(el){el.classList.toggle('is-picked',sel.has(el.getAttribute('data-item')));});
 document.querySelectorAll('input[data-pick]').forEach(function(cb){cb.checked=sel.has(cb.value);});
@@ -145,14 +163,23 @@ body:JSON.stringify({repo:repo,viewId:view,ids:Array.from(sel)})})
 .then(function(v){if(v)stamp=v.stamp;}).catch(function(){}).finally(function(){pending--;});}
 function toggle(id){if(sel.has(id))sel.delete(id);else sel.add(id);paint();save();}
 var canvas=document.querySelector('.proj-canvas');
-if(canvas)canvas.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('[data-item]'):null;if(t)toggle(t.getAttribute('data-item'));});
+function sync(){document.querySelectorAll('details[data-group-id]').forEach(function(d){var o=exp.indexOf(d.getAttribute('data-group-id'))>=0;if(d.open!==o)d.open=o;});}
+function expand(id,open){if(!view)return;pending++;
+fetch('/api/projection-expand',{method:'POST',headers:{'content-type':'application/json','x-gestalt-blick-token':token},
+body:JSON.stringify({repo:repo,viewId:view,group:id,open:open})})
+.then(function(r){if(r.status===409){location.reload();return null;}return r.ok?r.json():null;})
+.then(function(v){if(!v)return;stamp=v.stamp;exp=v.expanded;sync();if(v.svg&&canvas){canvas.innerHTML=v.svg;paint();}})
+.catch(function(){}).finally(function(){pending--;});}
+document.querySelectorAll('details[data-group-id]').forEach(function(d){d.addEventListener('toggle',function(){var id=d.getAttribute('data-group-id');if((exp.indexOf(id)>=0)!==d.open)expand(id,d.open);});});
+if(canvas)canvas.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('[data-item],[data-group]'):null;if(!t)return;
+if(t.hasAttribute('data-item'))toggle(t.getAttribute('data-item'));else{var g=t.getAttribute('data-group');expand(g,exp.indexOf(g)<0);}});
 document.querySelectorAll('input[data-pick]').forEach(function(cb){cb.addEventListener('change',function(){toggle(cb.value);});});
 var clear=document.getElementById('proj-clear');
 if(clear)clear.addEventListener('click',function(){sel.clear();paint();save();});
 function poll(){if(pending)return;
 fetch('/api/projection-view?repo='+encodeURIComponent(repo)+'&since='+encodeURIComponent(stamp))
 .then(function(r){return r.status===200?r.json():null;})
-.then(function(v){if(!v||pending)return;if((v.viewId||'')!==(view||'')){location.reload();return;}
+.then(function(v){if(!v||pending)return;if((v.viewId||'')!==(view||'')||JSON.stringify(v.expanded||[])!==JSON.stringify(exp)){location.reload();return;}
 stamp=v.stamp;sel=new Set(v.selected);paint();}).catch(function(){});}
 paint();setInterval(poll,1000);
 })();`;
@@ -188,12 +215,105 @@ function projectionMeta(p: BlickProjection): string {
   return parts.map(esc).join(' · ');
 }
 
-function projectionItemRow(item: ProjectionItemView): string {
-  const change = item.change ? `<span class="proj-change">${esc(item.change)}</span>` : '';
+const CHANGE_LABEL: Record<NonNullable<ProjectionItemView['change']>, string> = {
+  added: '추가',
+  removed: '삭제',
+  changed: '수정',
+  renamed: '이름 바뀜',
+};
+/** 옆 목록에 적는 속성 값 하나의 길이 상한. 긴 배열이나 객체가 목록을 밀어내지 않게 자른다 */
+const MAX_FIELD_TEXT = 160;
+
+function fieldText(value: unknown): string {
+  if (value === undefined) return '없음';
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  return text.length > MAX_FIELD_TEXT ? `${text.slice(0, MAX_FIELD_TEXT)}…` : text;
+}
+
+function projectionItemDetails(item: ProjectionItemView, names: Map<string, string>): string {
+  const lines: string[] = [];
+  for (const f of item.fields ?? []) {
+    const field = f.field.replace(/^attributes\./, '');
+    lines.push(`${esc(field)}: ${esc(fieldText(f.before))} → ${esc(fieldText(f.after))}`);
+  }
+  for (const l of item.links ?? []) {
+    const arrow = l.direction === 'out' ? '→' : '←';
+    const mark = l.change
+      ? `${CHANGE_LABEL[l.change as keyof typeof CHANGE_LABEL] ?? l.change} `
+      : '';
+    lines.push(`${esc(mark)}${esc(l.relation)} ${arrow} ${esc(names.get(l.item) ?? l.item)}`);
+  }
+  return lines.length > 0
+    ? `<ul class="proj-fields">${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
+    : '';
+}
+
+function itemStatus(item: ProjectionItemView): string {
+  if (item.change) return CHANGE_LABEL[item.change];
+  return item.affected ? '영향' : '';
+}
+
+const GROUP_PREFIX_SEPARATORS = '#/.:';
+
+/** 묶음 머리에 이미 보이는 이름이 줄마다 되풀이되면 긴 이름이 잘려 줄바꿈되니 앞부분을 뗀다 */
+function withinGroup(name: string, group?: string): string {
+  if (!group || name.length <= group.length + 1 || !name.startsWith(group)) return name;
+  return GROUP_PREFIX_SEPARATORS.includes(name[group.length]!)
+    ? name.slice(group.length + 1)
+    : name;
+}
+
+function projectionItemRow(
+  item: ProjectionItemView,
+  names: Map<string, string>,
+  group?: string,
+): string {
+  const status = itemStatus(item);
+  const change = status ? `<span class="proj-change">${esc(status)}</span>` : '';
+  const shown = withinGroup(item.name, group);
+  const name = item.previousName ? `${withinGroup(item.previousName, group)} → ${shown}` : shown;
   return (
     `<li><label><input type="checkbox" data-pick value="${esc(item.id)}">` +
-    `<span class="proj-kind">${esc(item.kind)}</span><span>${esc(item.name)}</span>${change}</label></li>`
+    `<span class="proj-body"><span class="proj-name" title="${esc(item.id)}">${esc(name)}</span>` +
+    `<span class="proj-sub"><span class="proj-kind">${esc(item.kind)}</span>${change}</span></span></label>` +
+    `${projectionItemDetails(item, names)}</li>`
   );
+}
+
+function groupCounts(g: ProjectionGroupView): string {
+  const parts: [number, string, string][] = [
+    [g.counts.added, '+', 'is-added'],
+    [g.counts.changed + g.counts.renamed, '~', 'is-changed'],
+    [g.counts.removed, '-', 'is-removed'],
+    [g.counts.affected, '영향 ', 'is-muted'],
+    [g.unchanged, '그대로 ', 'is-muted'],
+  ];
+  return parts
+    .filter(([n]) => n > 0)
+    .map(([n, mark, cls]) => `<span class="proj-n ${cls}">${esc(mark)}${n}</span>`)
+    .join('');
+}
+
+function projectionList(p: BlickProjection, expanded: readonly string[]): string {
+  const byId = new Map(p.items.map((i) => [i.id, i]));
+  const names = new Map(p.items.map((i) => [i.id, i.name]));
+  const groups = p.groups ?? [];
+  if (groups.length === 0) {
+    return `<ul class="proj-items">${p.items.map((i) => projectionItemRow(i, names)).join('')}</ul>`;
+  }
+  const open = new Set(expanded);
+  const sections = groups.map((g) => {
+    const rows = g.items
+      .map((id) => byId.get(id))
+      .filter((i): i is ProjectionItemView => i !== undefined)
+      .map((i) => projectionItemRow(i, names, g.name))
+      .join('');
+    return (
+      `<details class="proj-group" data-group-id="${esc(g.id)}"${open.has(g.id) ? ' open' : ''}>` +
+      `<summary><b>${esc(g.name)}</b>${groupCounts(g)}</summary><ul class="proj-items">${rows}</ul></details>`
+    );
+  });
+  return `<div class="proj-groups">${sections.join('')}</div>`;
 }
 
 /**
@@ -206,7 +326,7 @@ export function renderProjectionPage(view: BlickView, opts: ProjectionPageOption
     ? `<main class="proj-main"><section class="proj-canvas">${p.svg}</section>` +
       `<aside class="proj-side"><p class="proj-meta">${projectionMeta(p)}</p>` +
       `<p class="proj-count">고른 항목 <b id="proj-count">0</b>개<button type="button" id="proj-clear">선택 비우기</button></p>` +
-      `<ul class="proj-items">${p.items.map(projectionItemRow).join('')}</ul></aside></main>`
+      `${projectionList(p, view.expanded)}</aside></main>`
     : `<p class="proj-empty">열린 구조 그림이 없어요. 에이전트가 open_projection으로 그림을 열면 여기에 뜹니다.</p>`;
   const attrs = [
     ['data-proj-repo', opts.repoKey],
@@ -214,6 +334,7 @@ export function renderProjectionPage(view: BlickView, opts: ProjectionPageOption
     ['data-proj-token', opts.token],
     ['data-proj-stamp', view.stamp],
     ['data-proj-selected', JSON.stringify(view.selected.map((i) => i.id))],
+    ['data-proj-expanded', JSON.stringify(view.expanded)],
   ]
     .map(([k, v]) => ` ${k}="${esc(v!)}"`)
     .join('');

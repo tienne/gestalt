@@ -130,6 +130,29 @@ describe('그림 형식', () => {
     expect(svg).toContain('&lt;script&gt;');
     expect(svg).toContain('data-item="a&quot;b"');
   });
+
+  it('글자의 고정폭 글꼴과 취소선을 SVG 속성으로 옮기고 다른 값은 막는다', () => {
+    const svg = sceneToSvg(
+      parseScene({
+        width: 50,
+        height: 20,
+        shapes: [
+          { type: 'text', x: 0, y: 10, text: 'old', font: 'mono', strike: true },
+          { type: 'text', x: 0, y: 20, text: 'plain', font: 'sans', strike: false },
+        ],
+      }),
+    );
+    expect(svg.match(/font-family="monospace"/g)).toHaveLength(1);
+    expect(svg.match(/text-decoration="line-through"/g)).toHaveLength(1);
+    const bad = (extra: Record<string, unknown>) => () =>
+      parseScene({
+        width: 10,
+        height: 10,
+        shapes: [{ type: 'text', x: 0, y: 5, text: 'a', ...extra }],
+      });
+    expect(bad({ font: 'serif' })).toThrow(SceneError);
+    expect(bad({ strike: 'yes' })).toThrow(SceneError);
+  });
 });
 
 describe('내장 렌더러와 PNG 비교', () => {

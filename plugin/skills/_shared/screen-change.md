@@ -37,8 +37,11 @@
 | 스타일과 테마 토큰 | CSS-in-JS 객체, 색과 간격 토큰 파일, Tailwind 설정 |
 | 화면 문구와 표시 조건 | 사용자에게 보이는 라벨, 안내문, 에러 메시지, 무엇을 보이고 숨길지 가르는 조건 |
 | UI가 직접 쓰는 계산과 변환 | 진행률 퍼센트, 날짜와 금액 포맷, 정렬과 그룹 묶기처럼 화면에 그대로 찍히는 값을 만드는 함수 |
+| 움직임 | 스크롤 동작(`scroll-behavior`, 스크롤 스냅, 오버스크롤과 바운싱), 트랜지션과 애니메이션(`transition`, `@keyframes`, 애니메이션 라이브러리 설정), 제스처 핸들러, 펼치고 접히는 전환 |
 
 계산과 변환 함수는 화면 코드가 그 함수를 실제로 부르는지 확인한 뒤에 넣는다. `grep -rn "<함수 이름>"`이나 코드 그래프의 blast-radius로 호출하는 쪽을 따라가 화면 코드까지 닿는지 본다. 닿지 않으면 후보가 아니다.
+
+움직임 근거로 잡힌 후보는 정지 이미지 대신 녹화로 비교한다. 후보에 `"motion": true`를 달고 [움직임 쌍](#움직임-쌍)으로 기록한다. 사람이 말하기 전에 에이전트가 먼저 녹화를 제안한다. 감지가 틀려 움직임과 상관없는 변경이었어도 녹화할 수 있으면 녹화를 끝까지 돌린다. 잘못 잡은 움직임 후보는 영상 한 쌍이 더 붙을 뿐 PR을 막지 않는다.
 
 아래만 바뀌었으면 화면 변경으로 확정하지 않는다.
 
@@ -138,6 +141,101 @@
 - 첫 확인에서 못 찍은 이유는 예전처럼 `skipped`에도 적는다. `pr` 1단계가 이 값을 읽어 한 줄 보인다.
 - 두 번째 확인은 `check`를 `before-pr`로 바꾸고 `candidates`와 `verdict`를 최종 diff 기준으로 다시 쓴다. `pairs`의 `before`는 지우지 않는다.
 
+### 움직임 쌍
+
+움직임 후보는 `pairs`에 `kind: "motion"` 항목으로 남긴다. `kind`가 없으면 정지 이미지 쌍으로 읽는다. 그래서 움직임 행이 없는 manifest는 이 기능 전과 똑같이 읽힌다.
+
+```json
+{
+  "label": "목록-끝-스크롤",
+  "kind": "motion",
+  "platform": "web",
+  "url": "http://localhost:3000/list",
+  "state": "항목 50개",
+  "viewport": "1280x800",
+  "theme": "dark",
+  "steps": [
+    { "action": "wait", "ms": 500 },
+    { "action": "scroll", "target": "main", "dy": 2400 },
+    { "action": "wait", "ms": 800 },
+    { "action": "tap", "target": "button[aria-label=\"맨 위로\"]" },
+    { "action": "wait", "ms": 1000 }
+  ],
+  "durationSec": 5,
+  "before": "<절대 경로>/목록-끝-스크롤-before.webp",
+  "fallback": null
+}
+```
+
+- `platform`은 `web`이나 `ios`다. 웹과 iOS가 같은 키와 같은 단계 종류를 쓰고 플랫폼마다 다른 건 단계를 도구 호출로 옮기는 부분뿐이다.
+- `steps`의 `action`은 세 가지다.
+
+  | `action` | 키 | 뜻 |
+  | --- | --- | --- |
+  | `scroll` | `target`, `dx`, `dy` | `target` 안을 가로 `dx`, 세로 `dy` 픽셀만큼 스크롤한다. 음수면 반대로 간다 |
+  | `tap` | `target` | `target`을 한 번 누른다. 웹은 CSS 선택자, iOS는 접근성 라벨이다 |
+  | `wait` | `ms` | 아무것도 안 하고 기다린다. 애니메이션이 끝나는 시간을 잡는다 |
+
+- 조작 순서는 에이전트가 diff를 보고 짠다. 녹화 전에 사람에게 검토를 받지 않는다. 수정 전과 수정 후 녹화는 같은 `steps`를 고치지 않고 그대로 읽어 돌린다. 두 녹화가 다른 조작으로 찍히면 전후 비교가 안 된다.
+- `durationSec`는 클립 길이다. 5초 안팎으로 둔다.
+- `before`와 `after`에는 애니메이션 webp 경로를 넣는다. 녹화를 못 해 이미지로 대체했으면 `fallback`에 대체 이유를 적고 `before`와 `after`를 정지 이미지 경로로 바꾼다. 꼴은 [대체 규칙](#대체-규칙)에 있다.
+
+iOS 쌍은 주소와 뷰포트 대신 `app`에 앱을 빌드하고 띄울 값을 남긴다. 웹 쌍에는 `app`이 없다.
+
+```json
+{
+  "label": "상세-당겨서-새로고침",
+  "kind": "motion",
+  "platform": "ios",
+  "state": "후기 20개",
+  "theme": "light",
+  "app": {
+    "workspace": "App.xcworkspace",
+    "scheme": "App",
+    "bundleId": "com.example.app",
+    "device": "iPhone 16 Pro"
+  },
+  "steps": [
+    { "action": "tap", "target": "첫 번째 매장" },
+    { "action": "wait", "ms": 800 },
+    { "action": "scroll", "target": "후기 목록", "dy": -600 },
+    { "action": "wait", "ms": 1500 }
+  ],
+  "durationSec": 5,
+  "before": "<절대 경로>/상세-당겨서-새로고침-before.webp",
+  "fallback": null
+}
+```
+
+- `app.workspace`는 빌드할 `.xcworkspace`다. 없는 레포는 `workspace` 대신 `project`에 `.xcodeproj`를 적는다. 경로는 레포 루트 기준이다.
+- `app.scheme`은 `xcodebuild -scheme`에, `app.bundleId`는 앱을 띄울 때 쓴다.
+- `app.device`는 시뮬레이터 기기 이름이다. 기기 식별자(udid)는 머신마다 달라서 이름으로 남긴다.
+- 처음 녹화하는 쪽이 레포를 보고 네 값을 정해 적는다. 그 뒤 녹화는 적힌 값을 고치지 않고 그대로 쓴다. 수정 전과 수정 후가 다른 기기나 다른 스킴으로 찍히면 전후 비교가 안 된다.
+
+## 대체 규칙
+
+움직임 녹화가 안 되면 webp → 이미지 → PR 그대로 순서로 물러난다. 영상 때문에 PR 올리기를 멈추고 사람에게 묻지 않는다.
+
+1. webp 녹화나 변환, 업로드가 안 되면 그 화면은 정지 이미지 전후로 대체한다.
+2. 이미지도 안 되면 그 화면은 못 붙인 채 PR을 그대로 올리고 판정 표에 못 붙인 이유를 남긴다.
+
+대체 규칙이 걸리는 자리:
+
+| 자리 | `fallback`에 적을 이유 |
+| --- | --- |
+| base 워크트리의 서버 기동 실패나 앱 빌드 실패 | `base 기동 실패: <에러 한 줄>` |
+| base 서버 기동이나 앱 빌드가 5분을 넘음 | `base 기동 5분 초과` |
+| 녹화 도구가 연결되지 않음 (chrome-devtools나 mobile-mcp) | `녹화 도구 없음: <도구 이름>` |
+| 변환한 webp가 10MB를 넘음 | `webp 10MB 초과: <크기>` |
+| ffmpeg가 없거나 webp 변환이 실패함 | `변환 실패: <에러 한 줄>` |
+| webp를 올렸는데 첨부 주소가 안 생김 | `업로드 실패` |
+| 조작 순서가 base 화면에서 안 먹힘 (선택자를 못 찾음, 스크롤이 안 됨) | `조작 실패: <단계 번호와 이유>` |
+| 미리 찍어 둔 수정 전 영상이 최종 조작 순서와 안 맞음 | `사전 영상 불일치` |
+
+대체 이미지는 움직임 변경이 보이는 순간을 찍는다. 조작 처음 화면이나 끝난 화면을 기계적으로 찍지 않는다. 바운싱이 바뀌었으면 끝까지 당긴 순간을, 트랜지션이 바뀌었으면 전환 도중을 찍는다.
+
+대체된 행의 판정은 기본이 `unverified`다. 움직임 변경은 정지 이미지 두 장으로 전후를 비교할 수 없어서다. 대체 이미지 두 장에서 차이가 바로 보이면 `changed`로 둔다. 정지 이미지만 보고 `unchanged`를 내지는 않는다. 이 둘은 [판정](#판정)의 정의를 그대로 따른다. `changed`는 차이가 보이는 전후 캡처가 근거이고 못 본 범위는 `unverified`다.
+
 ## PR 본문에 싣는 꼴
 
 `pr` 스킬은 판정이 `none`이 아니면 스크린샷 자리에 판정 표를 먼저 두고 그 아래 전후 이미지 표를 둔다.
@@ -152,3 +250,14 @@
 ```
 
 `unverified`가 하나라도 있으면 확인하지 못한 범위를 표에 그대로 둔다. 그래야 리뷰어가 어디를 직접 봐야 하는지 안다.
+
+움직임 후보도 같은 판정 표와 같은 전후 표에 들어간다. 움직임용 절이나 표식을 따로 만들지 않는다. 행마다 칸 안의 `<img>`가 png인지 애니메이션 webp인지만 다르다.
+
+```markdown
+| 화면 | 수정 전 | 수정 후 |
+| --- | --- | --- |
+| 패널 / 중간 50% | <img src="https://github.com/user-attachments/assets/..." width="480"> | <img src="https://github.com/user-attachments/assets/..." width="480"> |
+| 목록 / 끝까지 스크롤 (영상) | <img src="https://github.com/user-attachments/assets/..." width="480"> | <img src="https://github.com/user-attachments/assets/..." width="480"> |
+```
+
+webp 행은 화면 칸 끝에 `(영상)`을 붙인다. 이미지로 대체한 행은 `(영상 대신 이미지: <fallback 이유>)`를 붙인다.

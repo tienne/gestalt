@@ -1296,7 +1296,9 @@ export const blickInputSchema = guardObject(
       .string()
       .min(1)
       .optional()
-      .describe('open_projection: 비교할 기준 ref. 주면 바뀐 항목을 표시한 비교 그림이다'),
+      .describe(
+        'open_projection: 비교할 기준 ref. 주면 바뀐 항목과 영향 받는 항목만 묶어 그린 비교 그림이다',
+      ),
     head: z.string().min(1).optional().describe('open_projection: 그릴 시점 ref. 비우면 작업 트리'),
     bookmark: z
       .string()
@@ -1310,9 +1312,13 @@ export const blickInputSchema = guardObject(
       .min(1)
       .optional()
       .describe(
-        'open_projection: 렌더러 ID. 비우면 내장 structure-columns. 사용자 렌더러는 신뢰를 기억한 것만 돈다',
+        'open_projection: 렌더러 ID. 비우면 추출기에 정해 둔 그림(DB 스키마는 structure-er, repository-map은 structure-packing 같은 것)을 먼저 고르고, 없으면 모델을 보고 structure-api, structure-graph, structure-groups, structure-columns 중에서 고른다. 사용자 렌더러는 신뢰를 기억한 것만 돈다',
       ),
     title: z.string().min(1).optional().describe('open_projection: 그림 제목'),
+    all: z
+      .boolean()
+      .optional()
+      .describe('open_projection: true면 비교 그림에서도 안 바뀐 항목까지 전부 그린다'),
   }),
 );
 
