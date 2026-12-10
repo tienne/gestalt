@@ -42,6 +42,53 @@ function input(over: Partial<ProjectionInput> = {}): ProjectionInput {
   };
 }
 
+const GROUPS: NonNullable<ProjectionInput['groups']> = [
+  {
+    id: 'w:ci',
+    name: 'ci',
+    kind: 'workflow',
+    items: ['j:build', 'j:lint'],
+    counts: { added: 1, removed: 0, changed: 1, renamed: 0, affected: 1 },
+    unchanged: 0,
+    collapsed: false,
+  },
+  {
+    id: '@kind:job',
+    name: 'job',
+    items: [],
+    counts: { added: 0, removed: 0, changed: 0, renamed: 0, affected: 0 },
+    unchanged: 3,
+    collapsed: true,
+  },
+];
+
+function grouped(): ProjectionInput {
+  return input({
+    scope: 'review',
+    groups: GROUPS,
+    items: [
+      { id: 'w:ci', kind: 'workflow', name: 'ci', change: 'changed', group: 'w:ci' },
+      {
+        id: 'j:build',
+        kind: 'job',
+        name: 'build',
+        change: 'added',
+        group: 'w:ci',
+        fields: [{ field: 'attributes.runsOn', after: 'ubuntu-latest' }],
+      },
+      {
+        id: 'j:lint',
+        kind: 'job',
+        name: 'lint',
+        affected: true,
+        group: 'w:ci',
+        links: [{ relation: 'needs', item: 'j:build', direction: 'out', change: 'added' }],
+      },
+    ],
+    model: { opaque: true },
+  });
+}
+
 let store: ProjectionViewStore;
 
 beforeEach(() => {
@@ -53,7 +100,13 @@ afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 describe('projectionViewStore', () => {
   it('열린 그림이 없으면 빈 선택을 돌려준다', () => {
     const view = store.current(REPO);
-    expect(view).toEqual({ projection: null, selected: [], selectedAt: null, stamp: '-' });
+    expect(view).toEqual({
+      projection: null,
+      selected: [],
+      selectedAt: null,
+      expanded: [],
+      stamp: '-',
+    });
   });
 
   it('고른 항목을 그림 순서대로 돌려주고 그림에 없는 ID는 버린다', () => {
@@ -84,6 +137,27 @@ describe('projectionViewStore', () => {
     ]);
   });
 
+  it('처음 펼친 묶음은 접힘 기준을 따르고 펼치고 접은 상태가 남는다', () => {
+    const p = store.open(grouped());
+    const key = projectionRepoKey(REPO);
+    expect(store.current(REPO).expanded).toEqual(['w:ci']);
+    const before = store.current(REPO).stamp;
+
+    const opened = store.expand(key, p.viewId, '@kind:job', true);
+    expect(opened.expanded).toEqual(['w:ci', '@kind:job']);
+    expect(opened.stamp).not.toBe(before);
+    expect(store.expand(key, p.viewId, 'w:ci', false, '<svg/>').expanded).toEqual(['@kind:job']);
+    expect(store.current(REPO).projection?.svg).toBe('<svg/>');
+  });
+
+  it('없는 묶음이나 옛 그림은 펼치지 않는다', () => {
+    const p = store.open(grouped());
+    const key = projectionRepoKey(REPO);
+    expect(() => store.expand(key, p.viewId, 'nope', true)).toThrow(ProjectionViewError);
+    store.open(grouped());
+    expect(() => store.expand(key, p.viewId, 'w:ci', false)).toThrow(/다른 그림/);
+  });
+
   it('너무 많은 항목은 받지 않는다', () => {
     const p = store.open(input());
     const ids = Array.from({ length: MAX_SELECTED_ITEMS + 1 }, (_, i) => `x${i}`);
@@ -111,8 +185,12 @@ describe('구조 그림 경로', () => {
     return () => new Promise<void>((done) => server.close(() => done()));
   });
 
-  function post(body: unknown, headers: Record<string, string> = {}) {
-    return fetch(`${base}${PROJECTION_PATHS.select}`, {
+  function post(
+    body: unknown,
+    headers: Record<string, string> = {},
+    path: string = PROJECTION_PATHS.select,
+  ) {
+    return fetch(`${base}${path}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -173,6 +251,80 @@ describe('구조 그림 경로', () => {
     const html = await (await fetch(`${base}${projectionPagePath(REPO)}`)).text();
     expect(html).toContain('aaa..작업 트리');
     expect(html).not.toContain('aaa..HEAD');
+  });
+
+  it('옆 목록을 묶음별로 접고 펼치며 바뀐 값과 영향 까닭을 적는다', async () => {
+    store.open(grouped());
+    const html = await (await fetch(`${base}${projectionPagePath(REPO)}`)).text();
+    expect(html).toContain('<details class="proj-group" data-group-id="w:ci" open>');
+    expect(html).toContain('<details class="proj-group" data-group-id="@kind:job">');
+    expect(html).toContain('runsOn: 없음 → ubuntu-latest');
+    expect(html).toContain('추가 needs → build');
+    expect(html).toContain('data-proj-expanded="[&quot;w:ci&quot;]"');
+  });
+
+  it('옆 목록은 묶음 이름으로 시작하는 항목 이름의 앞부분을 떼고 전체 ID는 title로 남긴다', async () => {
+    store.open(
+      input({
+        scope: 'review',
+        groups: [{ ...GROUPS[0]!, items: ['j:build', 'j:cid'] }],
+        items: [
+          { id: 'j:build', kind: 'job', name: 'ci#build', change: 'added', group: 'w:ci' },
+          { id: 'j:cid', kind: 'job', name: 'cidr', change: 'added', group: 'w:ci' },
+        ],
+      }),
+    );
+    const html = await (await fetch(`${base}${projectionPagePath(REPO)}`)).text();
+    expect(html).toContain('<span class="proj-name" title="j:build">build</span>');
+    expect(html).toContain('<span class="proj-name" title="j:cid">cidr</span>');
+  });
+
+  it('묶음을 누르면 다시 그린 그림을 돌려주고 current_view에 펼친 상태가 남는다', async () => {
+    const calls: string[][] = [];
+    route.rerender = (_p, expanded) => {
+      calls.push([...expanded]);
+      return Promise.resolve(`<svg data-open="${expanded.join(',')}"></svg>`);
+    };
+    const p = store.open(grouped());
+    const key = projectionRepoKey(REPO);
+    const res = await post(
+      { repo: key, viewId: p.viewId, group: '@kind:job', open: true },
+      {},
+      PROJECTION_PATHS.expand,
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { expanded: string[]; svg?: string };
+    expect(body.expanded).toEqual(['w:ci', '@kind:job']);
+    expect(body.svg).toBe('<svg data-open="w:ci,@kind:job"></svg>');
+    expect(calls).toEqual([['w:ci', '@kind:job']]);
+    expect(store.current(REPO).projection?.svg).toBe(body.svg);
+  });
+
+  it('다시 그리기가 없거나 실패해도 펼친 상태는 저장한다', async () => {
+    route.rerender = () => Promise.reject(new Error('boom'));
+    const p = store.open(grouped());
+    const key = projectionRepoKey(REPO);
+    const res = await post(
+      { repo: key, viewId: p.viewId, group: 'w:ci', open: false },
+      {},
+      PROJECTION_PATHS.expand,
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { svg?: string }).svg).toBeUndefined();
+    expect(store.current(REPO).expanded).toEqual([]);
+    expect(store.current(REPO).projection?.svg).toBe(grouped().svg);
+  });
+
+  it('펼치기 요청도 토큰과 본문을 검사한다', async () => {
+    const p = store.open(grouped());
+    const key = projectionRepoKey(REPO);
+    const good = { repo: key, viewId: p.viewId, group: 'w:ci', open: false };
+    expect(
+      (await post(good, { [PROJECTION_TOKEN_HEADER]: 'wrong' }, PROJECTION_PATHS.expand)).status,
+    ).toBe(403);
+    expect((await post({ ...good, open: 'yes' }, {}, PROJECTION_PATHS.expand)).status).toBe(400);
+    expect((await post({ ...good, group: 'nope' }, {}, PROJECTION_PATHS.expand)).status).toBe(400);
+    expect(store.current(REPO).expanded).toEqual(['w:ci']);
   });
 
   it('그림이 없을 때도 화면이 뜬다', async () => {

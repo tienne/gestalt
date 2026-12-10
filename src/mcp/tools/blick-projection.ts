@@ -10,8 +10,9 @@ import {
   projectionFromDocument,
   renderProjection,
   repoBookmarkStore,
-  structureCompare,
+  structureDiff,
   structureExtract,
+  ALL_SCOPE_RENDERER_ID,
   type ExtractionReport,
   type ProjectionModel,
   type RendererTrustOptions,
@@ -35,6 +36,8 @@ export interface ProjectionRequest {
   bookmark?: string;
   renderer?: string;
   title?: string;
+  /** 바뀐 것과 영향 받는 것만이 아니라 전부 그린다. CLI의 `--all`이 넘긴다 */
+  all?: boolean;
   /** PNG를 쓸 경로. 비우면 .gestalt/structure/renders 아래. CLI의 `--out`이 넘긴다 */
   out?: string;
 }
@@ -94,9 +97,11 @@ interface Target {
   head?: string;
   renderer?: string;
   bookmark?: string;
+  scope: ProjectionModel['scope'];
 }
 
 function resolveTarget(req: ProjectionRequest): Target | ProjectionFailure {
+  const scope: Target['scope'] = req.all ? 'all' : 'review';
   if (req.bookmark) {
     let mark;
     try {
@@ -112,6 +117,7 @@ function resolveTarget(req: ProjectionRequest): Target | ProjectionFailure {
       ...(mark.head ? { head: mark.head } : {}),
       ...((req.renderer ?? mark.renderer) ? { renderer: req.renderer ?? mark.renderer } : {}),
       bookmark: mark.name,
+      scope,
     };
   }
   if (!req.extractor) return fail('EXTRACTOR_REQUIRED', 'extractor나 bookmark 중 하나가 필요해요');
@@ -120,7 +126,18 @@ function resolveTarget(req: ProjectionRequest): Target | ProjectionFailure {
     ...(req.base ? { base: req.base } : {}),
     ...(req.head ? { head: req.head } : {}),
     ...(req.renderer ? { renderer: req.renderer } : {}),
+    scope,
   };
+}
+
+/**
+ * 렌더러를 안 고르면 범위에 맞춰 고른다. 리뷰 범위는 묶음 카드(structure-groups), 전부 그리기와
+ * 한 시점 그림은 옛 열 배치(structure-columns)다
+ */
+function rendererFor(target: Target): string | undefined {
+  if (target.renderer) return target.renderer;
+  if (target.scope === 'all' || !target.base) return ALL_SCOPE_RENDERER_ID;
+  return undefined;
 }
 
 async function modelFor(
@@ -131,14 +148,17 @@ async function modelFor(
 ): Promise<{ model: ProjectionModel; unchanged: boolean } | ProjectionFailure> {
   const opts = { ...structure, extractors: [target.extractor] };
   if (target.base) {
-    const cmp = await structureCompare(repoRoot, { ...opts, base: target.base, head: target.head });
+    const ruled = await structureDiff(repoRoot, { ...opts, base: target.base, head: target.head });
+    const cmp = ruled.compare;
     const err =
       extractorError(cmp.head.report, target.extractor) ??
       extractorError(cmp.base.report, target.extractor);
     if (err) return fail('EXTRACTOR_FAILED', err);
     const diff = cmp.diffs.find((d) => d.extractor === target.extractor);
     const headDoc = cmp.head.documents.find((d) => d.extractor === target.extractor);
-    if (diff) return { model: projectionFromDiff(diff, headDoc, title), unchanged: false };
+    if (diff) {
+      return { model: projectionFromDiff(diff, headDoc, title, target.scope), unchanged: false };
+    }
   }
   // 한 시점 그림이거나 비교 범위에서 sources가 안 바뀌었으면 head 시점 구조를 그대로 그린다
   const result = await structureExtract(repoRoot, { ...opts, ref: target.head });
@@ -150,7 +170,11 @@ async function modelFor(
       'EXTRACTOR_NOT_APPLICABLE',
       `${target.extractor} 추출기가 이 시점에서 돌 파일이 없어요`,
     );
-  return { model: projectionFromDocument(doc, title), unchanged: target.base !== undefined };
+  const unchanged = target.base !== undefined;
+  // 비교했는데 안 바뀌었으면 리뷰 범위 그림은 비어야 맞다. 전부 그리기만 head 구조를 그린다
+  const scope = unchanged ? target.scope : 'all';
+  const model = projectionFromDocument(doc, title, scope);
+  return { model, unchanged };
 }
 
 /** 요청을 그림으로 만든다. 사용자 렌더러는 신뢰 장치를 거친 뒤에만 돈다 */
@@ -163,7 +187,7 @@ export async function buildProjection(
   if ('ok' in target) return target;
   let renderer;
   try {
-    renderer = findRenderer(repoRoot, target.renderer);
+    renderer = findRenderer(repoRoot, rendererFor(target));
   } catch (e) {
     return fail('RENDERER_NOT_FOUND', e instanceof Error ? e.message : String(e));
   }
@@ -217,6 +241,21 @@ function changeCount(model: ProjectionModel): number {
   );
 }
 
+/** 그림 결과를 한 줄로 알린다. CLI와 open_projection 응답이 같이 쓴다 */
+export function projectionSummaryLine(model: ProjectionModel, drawnItems: number): string {
+  if (model.scope === 'all') {
+    return `항목 ${model.items.length}개 중 ${drawnItems}개를 그렸고 변경은 ${changeCount(model)}개예요.`;
+  }
+  const changed = model.items.filter((i) => i.change).length;
+  const affected = model.items.filter((i) => i.affected && !i.change).length;
+  const hidden = model.omitted?.items ?? 0;
+  const head =
+    changed + affected === 0
+      ? '바뀐 항목이 없어요.'
+      : `바뀐 항목 ${changed}개와 영향 받는 항목 ${affected}개를 묶음 ${model.groups.length}개로 그렸어요.`;
+  return hidden > 0 ? `${head} 안 바뀐 항목 ${hidden}개는 뺐어요(전부 보려면 --all).` : head;
+}
+
 async function defaultViewerUrl(): Promise<string> {
   return (await sharedBlickServer()).url;
 }
@@ -237,6 +276,17 @@ export async function openProjection(req: ProjectionRequest, deps: ProjectionDep
     svg: built.svg,
     items: built.model.items,
     pngPath,
+    scope: built.model.scope,
+    groups: built.model.groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      ...(g.kind ? { kind: g.kind } : {}),
+      items: g.items,
+      counts: g.counts,
+      unchanged: g.unchanged,
+      collapsed: g.collapsed,
+    })),
+    model: built.model,
   };
   const store = deps.store ?? projectionViewStore();
   const projection = store.open(input);
@@ -252,9 +302,12 @@ export async function openProjection(req: ProjectionRequest, deps: ProjectionDep
     renderer: built.renderer,
     title: built.model.title,
     pngPath,
+    scope: built.model.scope,
     items: built.model.items.length,
     drawnItems: built.drawnItems.length,
     changes: changeCount(built.model),
+    groups: built.model.groups.length,
+    summary: projectionSummaryLine(built.model, built.drawnItems.length),
     ...(built.unchanged
       ? { note: '비교 범위에서 이 추출기의 sources가 안 바뀌어 head 시점 구조만 그렸어요' }
       : {}),
@@ -269,7 +322,7 @@ export function currentProjectionView(
 ) {
   const view = store.current(resolve(repoRoot));
   const p = view.projection;
-  if (!p) return { ok: true as const, open: false, selected: [], selectedAt: null };
+  if (!p) return { ok: true as const, open: false, expanded: [], selected: [], selectedAt: null };
   return {
     ok: true as const,
     open: true,
@@ -283,6 +336,15 @@ export function currentProjectionView(
     openedAt: p.openedAt,
     ...(p.pngPath ? { pngPath: p.pngPath } : {}),
     items: p.items.length,
+    ...(p.scope ? { scope: p.scope } : {}),
+    groups: (p.groups ?? []).map((g) => ({
+      id: g.id,
+      name: g.name,
+      counts: g.counts,
+      unchanged: g.unchanged,
+      expanded: view.expanded.includes(g.id),
+    })),
+    expanded: view.expanded,
     selected: view.selected,
     selectedAt: view.selectedAt,
   };
@@ -304,6 +366,7 @@ export async function handleBlickProjection(
       ...(input.bookmark ? { bookmark: input.bookmark } : {}),
       ...(input.renderer ? { renderer: input.renderer } : {}),
       ...(input.title ? { title: input.title } : {}),
+      ...(input.all ? { all: true } : {}),
     },
     deps,
   );

@@ -20,6 +20,7 @@ import type { OrderLinkSource } from '#viewer/blick/list-model.js';
 import { snapshotBlick } from '#viewer/blick/build.js';
 import { renderBlickParts } from '#viewer/blick/page.js';
 import { projectionViewStore } from '#viewer/blick/projection-view.js';
+import { rerenderProjection } from './projection-rerender.js';
 import {
   createBlickSource,
   respondBlick,
@@ -184,6 +185,7 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
   const projection: ProjectionRoute = {
     store: projectionViewStore(opts.projectionDir),
     token: randomBytes(PROJECTION_TOKEN_BYTES).toString('hex'),
+    rerender: rerenderProjection,
   };
 
   if (opts.first === 's') session.view();

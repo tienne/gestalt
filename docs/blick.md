@@ -97,7 +97,7 @@ gestalt blick --out blick.html      # 서버 없이 열리는 HTML 한 장으로
 
 - 세션 db를 `EventStore`의 읽기 전용 옵션으로 연다. 디렉토리를 만들거나 테이블을 만들지 않는다.
 - db 파일이 없으면 만들지 않고 "아직 기록된 세션이 없어요" 안내를 띄운다. 나중에 파일이 생기면 다음 갱신에서 목록이 채워진다.
-- 화면과 서버 어디에도 gate를 풀거나 실행을 멈추는 버튼이 없다. 쓰기 엔드포인트는 구조 그림 화면의 선택 저장(`/api/projection-select`) 하나뿐이고 세션 db와 컨덕터 저장소는 건드리지 않는다. 저장소와 tick 잠금도 잡지 않아서 컨덕터가 도는 중에도 띄울 수 있다.
+- 화면과 서버 어디에도 gate를 풀거나 실행을 멈추는 버튼이 없다. 쓰기 엔드포인트는 구조 그림 화면의 선택 저장(`/api/projection-select`)과 묶음 펼침 저장(`/api/projection-expand`) 둘뿐이고 세션 db와 컨덕터 저장소는 건드리지 않는다. 저장소와 tick 잠금도 잡지 않아서 컨덕터가 도는 중에도 띄울 수 있다.
 
 ## 세션 탭
 
@@ -246,7 +246,7 @@ http://127.0.0.1:7914/projection?repo=<레포 키>
 ### 흐름
 
 1. 에이전트가 `ges_blick`의 `open_projection`을 부른다. 서버가 그림을 그려 PNG로 저장하고 화면 상태 파일에 새 그림을 쓴 뒤 주소를 돌려준다
-2. 사람이 주소를 연다. 그림의 도형을 누르거나 오른쪽 목록에서 체크하면 고른 항목이 바로 저장된다
+2. 사람이 주소를 연다. 그림의 도형을 누르거나 오른쪽 목록에서 체크하면 고른 항목이 바로 저장된다. 묶음 머리를 누르면 그 묶음이 펼쳐지거나 접히고 이 상태도 저장된다
 3. 에이전트가 `current_view`를 부르면 지금 열린 그림과 고른 항목이 돌아온다
 
 `open_projection`을 다시 부르면 새 그림으로 바뀌고 앞 그림의 선택은 지워진다. 화면은 1초마다 새 그림이 열렸는지 묻고 열렸으면 다시 읽는다.
@@ -260,16 +260,17 @@ CLI로는 `gestalt structure render <추출기> --open`과 `gestalt structure bo
 | `open_projection` | 추출기 하나를 그림으로 그려 PNG로 저장하고 화면에 연다. 열린 주소를 돌려준다 |
 | `current_view`    | 지금 열린 그림과 사용자가 고른 항목을 돌려준다                               |
 
-| Parameter   | Type     | 쓰는 액션         | Description                                                                            |
-| ----------- | -------- | ----------------- | -------------------------------------------------------------------------------------- |
-| `action`    | `string` | 둘 다             | `open_projection`이나 `current_view`                                                   |
-| `repoRoot`  | `string` | 둘 다             | 레포 경로. 비우면 MCP 서버의 작업 디렉토리                                             |
-| `extractor` | `string` | `open_projection` | 그릴 추출기 ID. `bookmark`를 안 주면 필요하다                                          |
-| `base`      | `string` | `open_projection` | 비교 기준 ref. 주면 바뀐 항목을 표시한다                                               |
-| `head`      | `string` | `open_projection` | 그릴 시점 ref. 비우면 작업 트리                                                        |
-| `bookmark`  | `string` | `open_projection` | [북마크](./structure.md#북마크) 이름. 주면 북마크의 추출기와 base, head, 렌더러를 쓴다 |
-| `renderer`  | `string` | `open_projection` | 렌더러 ID. 북마크의 렌더러보다 먼저다. 비우면 `structure-columns`                      |
-| `title`     | `string` | `open_projection` | 그림 제목. 비우면 추출기 ID                                                            |
+| Parameter   | Type      | 쓰는 액션         | Description                                                                                                                  |
+| ----------- | --------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `action`    | `string`  | 둘 다             | `open_projection`이나 `current_view`                                                                                         |
+| `repoRoot`  | `string`  | 둘 다             | 레포 경로. 비우면 MCP 서버의 작업 디렉토리                                                                                   |
+| `extractor` | `string`  | `open_projection` | 그릴 추출기 ID. `bookmark`를 안 주면 필요하다                                                                                |
+| `base`      | `string`  | `open_projection` | 비교 기준 ref. 주면 바뀐 항목과 영향 받는 항목만 묶어 그린다                                                                 |
+| `all`       | `boolean` | `open_projection` | `base`를 줘도 안 바뀐 항목까지 전부 그린다                                                                                   |
+| `head`      | `string`  | `open_projection` | 그릴 시점 ref. 비우면 작업 트리                                                                                              |
+| `bookmark`  | `string`  | `open_projection` | [북마크](./structure.md#북마크) 이름. 주면 북마크의 추출기와 base, head, 렌더러를 쓴다                                       |
+| `renderer`  | `string`  | `open_projection` | 렌더러 ID. 북마크의 렌더러보다 먼저다. 비우면 `base`가 있을 때 `structure-groups`, 한 시점이나 `all`이면 `structure-columns` |
+| `title`     | `string`  | `open_projection` | 그림 제목. 비우면 추출기 ID                                                                                                  |
 
 ```json
 {
@@ -291,6 +292,9 @@ CLI로는 `gestalt structure render <추출기> --open`과 `gestalt structure bo
 | `pngPath`                                                    | 저장한 PNG 절대 경로                                           |
 | `items`, `drawnItems`                                        | 모델의 항목 수와 그림에 그려져 고를 수 있는 항목 수            |
 | `changes`                                                    | 표시가 붙은 항목과 관계 수                                     |
+| `scope`                                                      | `review`(바뀐 항목과 영향 받는 항목만)나 `all`                 |
+| `groups`                                                     | 묶음 수                                                        |
+| `summary`                                                    | 무엇을 몇 개 그리고 몇 개를 뺐는지 한 줄                       |
 | `note`                                                       | 비교 범위에서 sources가 안 바뀌어 head 시점만 그렸을 때만 온다 |
 | `hint`                                                       | 다음에 `current_view`로 읽으라는 안내                          |
 
@@ -311,26 +315,32 @@ MCP 액션은 사람에게 묻지 못하므로 사용자 렌더러와 외부 명
 
 `current_view`는 이렇게 돌려준다. 그림 SVG는 싣지 않는다.
 
-| 키                                                                     | 내용                                                                                    |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `open`                                                                 | 열린 그림이 있으면 `true`. 없으면 `false`이고 `selected: []`, `selectedAt: null`만 온다 |
-| `viewId`, `title`, `extractor`, `base`, `head`, `bookmark`, `renderer` | 열린 그림                                                                               |
-| `openedAt`, `pngPath`                                                  | 연 시각과 PNG 경로                                                                      |
-| `items`                                                                | 그림의 항목 수                                                                          |
-| `selected`                                                             | 고른 항목 `{ id, kind, name, path?, change? }[]`. 그림의 항목 순서를 따른다             |
-| `selectedAt`                                                           | 마지막으로 선택을 바꾼 시각. 고른 적이 없으면 `null`                                    |
+| 키                                                                     | 내용                                                                                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `open`                                                                 | 열린 그림이 있으면 `true`. 없으면 `false`이고 `expanded: []`, `selected: []`, `selectedAt: null`만 온다 |
+| `viewId`, `title`, `extractor`, `base`, `head`, `bookmark`, `renderer` | 열린 그림                                                                                               |
+| `openedAt`, `pngPath`                                                  | 연 시각과 PNG 경로                                                                                      |
+| `items`                                                                | 그림의 항목 수                                                                                          |
+| `scope`                                                                | `review`나 `all`                                                                                        |
+| `groups`                                                               | 묶음 `{ id, name, counts, unchanged, expanded }[]`. `counts`는 추가, 삭제, 수정, 이름 바뀜, 영향 개수   |
+| `expanded`                                                             | 지금 펼친 묶음 ID. 열린 그림이 없으면 `[]`                                                              |
+| `selected`                                                             | 고른 항목 `{ id, kind, name, path?, change? }[]`. 그림의 항목 순서를 따른다                             |
+| `selectedAt`                                                           | 마지막으로 선택을 바꾼 시각. 고른 적이 없으면 `null`                                                    |
 
 ### 화면
 
 - 왼쪽에 그림, 오른쪽에 대상(추출기, 범위, 렌더러, 북마크)과 고른 개수, 항목 목록이 있다
 - 렌더러가 `item`을 단 도형만 누를 수 있다. 고른 도형은 테두리가 굵어진다. 그림에 못 그린 항목도 오른쪽 목록에서는 고를 수 있다
 - "선택 비우기"를 누르면 고른 항목을 다 지운다
+- 오른쪽 목록은 묶음별로 접고 펼친다. 묶음 머리에 `+추가 ~수정 -삭제 영향` 개수가 붙고 펼치면 항목마다 종류와 속성 전후 값(`field: before → after`)이 나온다
+- 그림의 묶음 머리나 `외 N개`를 눌러도 펼치고 접는다. 서버가 펼친 상태로 그림을 다시 그려 바로 바꿔 끼운다. 사용자 렌더러는 기억한 신뢰가 있을 때만 다시 그린다. 신뢰가 없으면 목록만 펼친다
+- 처음 열 때는 렌더러 입력의 `collapsed`가 `false`인 묶음만 펼쳐져 있다([접힘 기준](./structure.md#그리는-내용))
 - 다른 창에서 선택을 바꾸면 1초 안에 따라온다
 - 열린 그림이 없으면 `open_projection`으로 열라는 안내만 뜬다
 
 ### 상태 파일
 
-화면 상태는 `~/.gestalt/blick/projections/<레포 키>.json`에 있다(`GESTALT_HOME`을 따른다). 그림 SVG와 항목 목록, 고른 항목 ID, 시각이 들어간다. MCP 서버와 Blick 서버가 다른 프로세스라도 이 파일로 상태를 주고받는다. 임시 파일에 쓰고 이름을 바꿔서 반쯤 쓴 파일이 안 남는다.
+화면 상태는 `~/.gestalt/blick/projections/<레포 키>.json`에 있다(`GESTALT_HOME`을 따른다). 그림 SVG와 항목 목록, 묶음, 고른 항목 ID, 펼친 묶음 ID, 시각이 들어간다. MCP 서버와 Blick 서버가 다른 프로세스라도 이 파일로 상태를 주고받는다. 임시 파일에 쓰고 이름을 바꿔서 반쯤 쓴 파일이 안 남는다.
 
 - 고른 항목은 그림에 있는 ID만 남긴다. 한 번에 2천 개까지다
 - 선택을 저장할 때 화면이 들고 있던 `viewId`가 지금 그림과 다르면 409를 받고 화면을 다시 읽는다. 그사이 에이전트가 새 그림을 열었다는 뜻이다. 열린 그림이 없으면 404다
@@ -338,13 +348,14 @@ MCP 액션은 사람에게 묻지 못하므로 사용자 렌더러와 외부 명
 
 ### 경로
 
-| 경로                                            | 메서드 | 응답                                                                  |
-| ----------------------------------------------- | ------ | --------------------------------------------------------------------- |
-| `/projection?repo=<키>`                         | GET    | 화면 HTML                                                             |
-| `/api/projection-view?repo=<키>&since=<스탬프>` | GET    | `{ stamp, viewId, selected }`. 스탬프가 같으면 204                    |
-| `/api/projection-select`                        | POST   | 선택 저장. 본문 `{ repo, viewId, ids }`. 응답은 갱신 경로와 같은 JSON |
+| 경로                                            | 메서드 | 응답                                                                                      |
+| ----------------------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
+| `/projection?repo=<키>`                         | GET    | 화면 HTML                                                                                 |
+| `/api/projection-view?repo=<키>&since=<스탬프>` | GET    | `{ stamp, viewId, selected, expanded }`. 스탬프가 같으면 204                              |
+| `/api/projection-select`                        | POST   | 선택 저장. 본문 `{ repo, viewId, ids }`. 응답은 갱신 경로와 같은 JSON                     |
+| `/api/projection-expand`                        | POST   | 묶음 펼침 저장. 본문 `{ repo, viewId, group, open }`. 다시 그렸으면 응답에 `svg`가 붙는다 |
 
-레포 키가 없거나 꼴이 틀리면 400이다. 선택 저장은 이 서버의 유일한 쓰기 경로라 따로 막는다([서버 보안](#서버-보안)).
+레포 키가 없거나 꼴이 틀리면 400이다. 그림에 없는 묶음 ID도 400이다. 선택과 펼침 저장은 이 서버의 쓰기 경로라 같은 방식으로 막는다([서버 보안](#서버-보안)). 다시 그리기가 실패해도 펼친 상태는 저장하고 로그만 남긴다.
 
 ## 실시간 갱신
 
@@ -421,24 +432,24 @@ refs 분류(없는 파일, 허용 범위 밖)와 관련 파일 목록도 상태 
 - 127.0.0.1에만 붙는다.
 - `Host` 헤더가 `127.0.0.1`이나 `localhost`가 아니면 403을 낸다. DNS 리바인딩으로 남의 이름을 달고 들어오는 요청을 막는다.
 - `Sec-Fetch-Site`는 `same-origin`과 `none`, 헤더 없음만 받는다. `same-site`와 `cross-site`는 페이지와 API 모두 403이다. 세션 탭과 주문 탭이 같은 페이지라 다른 포트에서 넘어올 이동이 없다.
-- GET이 아니면(HEAD 포함) 405와 `Allow: GET`을 낸다. 구조 그림 화면의 선택 저장(`POST /api/projection-select`)만 예외이고 아래 검사를 더 건다.
+- GET이 아니면(HEAD 포함) 405와 `Allow: GET`을 낸다. 구조 그림 화면의 선택 저장(`POST /api/projection-select`)과 펼침 저장(`POST /api/projection-expand`)만 예외이고 아래 검사를 더 건다.
 - 모든 응답에 `Cache-Control: no-store`와 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy: frame-ancestors 'none'`, `Referrer-Policy: no-referrer`를 붙인다. 204와 오류 응답도 같다. 다른 페이지가 iframe으로 감싸거나 교차 출처로 읽어 가는 걸 막는다. `no-referrer`는 화면에 실린 워커 보고와 참조, PR의 바깥 링크를 눌러 나갈 때 이 서버 주소가 Referer로 나가지 않게 한다.
 - 주소의 퍼센트 인코딩이 깨졌으면 주문 경로는 400을, 세션 경로는 404를 낸다.
 - 상세 조각은 `text/plain`으로 낸다. 주소창으로 바로 열어도 페이지 CSP가 없는 HTML로 렌더되지 않는다.
 - gh나 네트워크를 부르지 않는다.
 - 인증은 없다. 같은 머신의 다른 사용자도 인증 없이 이 포트에 닿는다.
 
-선택 저장(`POST /api/projection-select`)은 이 서버가 내준 화면에서 온 요청만 받는다. 남의 페이지가 사용자 브라우저로 선택을 바꿔 에이전트가 엉뚱한 항목을 읽게 하는 걸 막으려는 것이다.
+선택 저장(`POST /api/projection-select`)과 펼침 저장(`POST /api/projection-expand`)은 이 서버가 내준 화면에서 온 요청만 받는다. 남의 페이지가 사용자 브라우저로 선택을 바꿔 에이전트가 엉뚱한 항목을 읽게 하는 걸 막으려는 것이다.
 
-| 검사                                                  | 안 맞으면 |
-| ----------------------------------------------------- | --------- |
-| `Host`가 `127.0.0.1`이나 `localhost`                  | 403       |
-| `Sec-Fetch-Site`가 `same-origin` (헤더 없음도 막는다) | 403       |
-| `Origin`이 있으면 `http://<Host>`와 같다              | 403       |
-| `Content-Type`이 `application/json`                   | 415       |
-| `X-Gestalt-Blick-Token`이 서버 토큰과 같다            | 403       |
-| 본문이 256KiB 이하                                    | 413       |
-| 본문이 `{ repo, viewId, ids }` 꼴                     | 400       |
+| 검사                                                                       | 안 맞으면 |
+| -------------------------------------------------------------------------- | --------- |
+| `Host`가 `127.0.0.1`이나 `localhost`                                       | 403       |
+| `Sec-Fetch-Site`가 `same-origin` (헤더 없음도 막는다)                      | 403       |
+| `Origin`이 있으면 `http://<Host>`와 같다                                   | 403       |
+| `Content-Type`이 `application/json`                                        | 415       |
+| `X-Gestalt-Blick-Token`이 서버 토큰과 같다                                 | 403       |
+| 본문이 256KiB 이하                                                         | 413       |
+| 본문이 `{ repo, viewId, ids }` 꼴 (펼침은 `{ repo, viewId, group, open }`) | 400       |
 
 토큰은 서버가 뜰 때마다 새로 만들어 화면 HTML에 싣는다. 비교는 `timingSafeEqual`로 한다. 서버를 다시 띄우면 토큰이 바뀌니 열어 둔 화면은 새로 고친다. `Content-Type: application/json`과 사용자 헤더가 붙은 요청은 다른 출처에서 보내면 사전 요청(preflight)을 거치고 이 서버는 사전 요청에 답하지 않으므로 다른 출처에서 보낸 요청은 서버에 닿지 않는다.
 
