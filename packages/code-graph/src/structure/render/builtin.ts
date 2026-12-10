@@ -5,6 +5,8 @@
  */
 
 import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
+import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
+import type { ProjectionModel } from './projection.js';
 
 export interface BuiltinRenderer {
   id: string;
@@ -278,6 +280,12 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
     code: STRUCTURE_GROUPS_CODE,
   },
   {
+    id: 'structure-graph',
+    description:
+      '묶음을 경계로 감싸고 관계를 화살표로 잇는다. 접힌 묶음은 요약 카드가 되고 안쪽 관계는 카드 쌍마다 하나로 합친다',
+    code: STRUCTURE_GRAPH_CODE,
+  },
+  {
     id: 'structure-columns',
     description:
       '항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 추가, 삭제, 변경을 색과 기호로 표시한다',
@@ -289,3 +297,27 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
 export const DEFAULT_RENDERER_ID = 'structure-groups';
 /** 전부 그리기(all)와 한 시점 그림의 기본 렌더러 */
 export const ALL_SCOPE_RENDERER_ID = 'structure-columns';
+/** 포함이 아닌 관계가 있는 그림의 기본 렌더러 */
+export const GRAPH_RENDERER_ID = 'structure-graph';
+
+/**
+ * 렌더러를 안 골랐을 때 모델을 보고 고른다. 포함 관계가 아닌 관계(의존, 호출, 참조)가 하나라도 있으면
+ * 화살표가 의미 있으니 그래프로 그린다. 없으면 리뷰 범위는 묶음 카드, 전부 그리기는 열 배치다.
+ * 포함 관계는 호스트가 parent로 적어 둔 쌍으로 가린다. 추출기 묶음(family) 대신 모델을 보는 건
+ * 사용자 추출기도 같은 기준을 받게 하려는 것이다
+ */
+export function defaultRendererId(
+  model: Pick<ProjectionModel, 'scope' | 'items' | 'relations'>,
+): string {
+  const parent = new Map(model.items.map((i) => [i.id, i.parent]));
+  const linked = model.relations.some(
+    (r) =>
+      r.from !== r.to &&
+      parent.has(r.from) &&
+      parent.has(r.to) &&
+      parent.get(r.from) !== r.to &&
+      parent.get(r.to) !== r.from,
+  );
+  if (linked) return GRAPH_RENDERER_ID;
+  return model.scope === 'all' ? ALL_SCOPE_RENDERER_ID : DEFAULT_RENDERER_ID;
+}

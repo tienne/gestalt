@@ -6,8 +6,10 @@ import { diffStructure } from '#code-graph/structure/diff.js';
 import {
   ALL_SCOPE_RENDERER_ID,
   DEFAULT_RENDERER_ID,
+  GRAPH_RENDERER_ID,
   GROUP_EXPAND_LIMIT,
   containmentOf,
+  defaultRendererId,
   findRenderer,
   idScope,
   projectionFromDiff,
@@ -254,5 +256,72 @@ describe('묶음 카드 렌더러', () => {
   it('바뀐 항목이 없으면 그렇다고 적는다', async () => {
     const scene = await draw(projectionFromDocument(fixture('mcp-tools'), 'm', 'review'));
     expect(texts(scene)).toContain('바뀐 항목이 없어요');
+  });
+});
+
+describe('관계 그래프 렌더러', () => {
+  const pkg = (name: string) => item(`workspace-package:${name}`, 'workspace-package');
+  const dep = (a: string, b: string) =>
+    rel('depends-on', `workspace-package:${a}`, `workspace-package:${b}`);
+  const curves = (scene: Awaited<ReturnType<typeof draw>>) =>
+    scene.shapes.filter((s) => s.type === 'path' && s.fill === 'none');
+
+  it('포함이 아닌 관계가 있으면 그래프를 고르고 없으면 범위대로 고른다', () => {
+    const linked = docOf([pkg('a'), pkg('b')], [dep('a', 'b')]);
+    expect(defaultRendererId(projectionFromDocument(linked, 't', 'all'))).toBe(GRAPH_RENDERER_ID);
+
+    const nested = docOf(
+      [item('tool:a', 'tool'), item('field:a#x', 'field')],
+      [rel('has-field', 'tool:a', 'field:a#x')],
+    );
+    const all = projectionFromDocument(nested, 't', 'all');
+    expect(defaultRendererId(all)).toBe(ALL_SCOPE_RENDERER_ID);
+    expect(defaultRendererId({ ...all, scope: 'review' })).toBe(DEFAULT_RENDERER_ID);
+  });
+
+  it('종류로만 묶인 항목은 카드 하나씩 그리고 관계마다 화살표를 긋는다', async () => {
+    const before = docOf([pkg('a'), pkg('b'), pkg('c')], [dep('a', 'b')]);
+    const after = docOf(
+      [pkg('a'), pkg('b'), pkg('c')],
+      [dep('a', 'b'), dep('a', 'c'), dep('b', 'c')],
+    );
+    const model = projectionFromDiff(diffStructure(before, after), after, 't', 'all');
+    const scene = await draw(model, GRAPH_RENDERER_ID);
+    expect(new Set(sceneItemIds(scene))).toEqual(
+      new Set(['workspace-package:a', 'workspace-package:b', 'workspace-package:c']),
+    );
+    expect(curves(scene)).toHaveLength(3);
+    expect(await draw(model, GRAPH_RENDERER_ID)).toEqual(scene);
+  });
+
+  it('묶음 사이 관계는 묶음 쌍마다 화살표 하나로 합치고 개수를 단다', async () => {
+    const page = (app: string, p: string) => item(`page:apps/${app}#/${p}`, 'page');
+    const pages = ['a', 'b', 'c'].map((p) => page('web', p));
+    const layout = item('layout:apps/shell#Main', 'layout');
+    const after = docOf(
+      [...pages, layout],
+      pages.map((p) => rel('uses', p.id, layout.id)),
+    );
+    const model = projectionFromDocument(after, 't', 'all');
+    const folded = {
+      ...model,
+      groups: model.groups.map((g) => (g.items.length > 1 ? { ...g, collapsed: true } : g)),
+    };
+    const scene = await draw(folded, GRAPH_RENDERER_ID);
+    expect(curves(scene)).toHaveLength(1);
+    expect(texts(scene)).toContain('×3');
+  });
+
+  it('한 층에 카드가 많으면 여러 줄로 나눠 캔버스 안에 그린다', async () => {
+    const hub = pkg('hub');
+    const leaves = Array.from({ length: 70 }, (_, i) => pkg(`leaf${i}`));
+    const after = docOf(
+      [hub, ...leaves],
+      leaves.map((l) => rel('depends-on', hub.id, l.id)),
+    );
+    const scene = await draw(projectionFromDocument(after, 't', 'all'), GRAPH_RENDERER_ID);
+    expect(sceneItemIds(scene)).toHaveLength(71);
+    expect(scene.height).toBeLessThan(2400);
+    expect(scene.width).toBeGreaterThan(scene.height / 3);
   });
 });
