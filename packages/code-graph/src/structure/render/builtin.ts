@@ -5,6 +5,7 @@
  */
 
 import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
+import { STRUCTURE_API_CODE } from './builtin-api.js';
 import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
 import type { ProjectionModel } from './projection.js';
 
@@ -292,6 +293,12 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
     code: STRUCTURE_GRAPH_CODE,
   },
   {
+    id: 'structure-api',
+    description:
+      '공개 API 심볼마다 시그니처 전후를 줄로 보여 준다. 위험 규칙에 걸린 변경은 맨 위에 이유와 함께 모은다',
+    code: STRUCTURE_API_CODE,
+  },
+  {
     id: 'structure-columns',
     description:
       '항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 추가, 삭제, 변경을 색과 기호로 표시한다',
@@ -305,16 +312,26 @@ export const DEFAULT_RENDERER_ID = 'structure-groups';
 export const ALL_SCOPE_RENDERER_ID = 'structure-columns';
 /** 포함이 아닌 관계가 있는 그림의 기본 렌더러 */
 export const GRAPH_RENDERER_ID = 'structure-graph';
+/** 시그니처가 바뀐 리뷰 그림의 기본 렌더러 */
+export const API_RENDERER_ID = 'structure-api';
+const SIGNATURE_FIELD = 'attributes.signature';
 
 /**
  * 렌더러를 안 골랐을 때 모델을 보고 고른다. 포함 관계가 아닌 관계(의존, 호출, 참조)가 하나라도 있으면
  * 화살표가 의미 있으니 그래프로 그린다. 없으면 리뷰 범위는 묶음 카드, 전부 그리기는 열 배치다.
+ * 리뷰 범위에서 시그니처 전후가 실린 항목이 있으면 관계보다 시그니처 줄이 먼저 읽혀야 하니 API 그림을 고른다.
  * 포함 관계는 호스트가 parent로 적어 둔 쌍으로 가린다. 추출기 묶음(family) 대신 모델을 보는 건
  * 사용자 추출기도 같은 기준을 받게 하려는 것이다
  */
 export function defaultRendererId(
   model: Pick<ProjectionModel, 'scope' | 'items' | 'relations'>,
 ): string {
+  if (
+    model.scope === 'review' &&
+    model.items.some((i) => i.fields?.some((f) => f.field === SIGNATURE_FIELD))
+  ) {
+    return API_RENDERER_ID;
+  }
   const parent = new Map(model.items.map((i) => [i.id, i.parent]));
   const linked = model.relations.some(
     (r) =>

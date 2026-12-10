@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { StructureDocument, StructureItem } from '#code-graph/structure/types.js';
+import { compileComparisonRules } from '#code-graph/structure/comparison-rules.js';
 import { diffStructure } from '#code-graph/structure/diff.js';
 import {
   ALL_SCOPE_RENDERER_ID,
+  API_RENDERER_ID,
   DEFAULT_RENDERER_ID,
   GRAPH_RENDERER_ID,
   GROUP_EXPAND_LIMIT,
@@ -323,5 +325,64 @@ describe('관계 그래프 렌더러', () => {
     expect(sceneItemIds(scene)).toHaveLength(71);
     expect(scene.height).toBeLessThan(2400);
     expect(scene.width).toBeGreaterThan(scene.height / 3);
+  });
+});
+
+describe('공개 API 렌더러와 위험 표시', () => {
+  const rules = compileComparisonRules(undefined, { 'ts-public-api': 'public-api' });
+  const entry = item('ts-entry:lib', 'ts-entry');
+  const exp = (name: string, signature: string) =>
+    item(`ts-export:lib#${name}`, 'ts-export', { signature });
+  const has = (name: string) => rel('exports', 'ts-entry:lib', `ts-export:lib#${name}`);
+  const api = (items: StructureItem[]): StructureDocument => ({
+    schemaVersion: 1,
+    extractor: 'ts-public-api',
+    items: [entry, ...items],
+    relations: items.map((i) => has(i.name)),
+  });
+  const before = api([exp('add', 'add(a: number): number'), exp('gone', 'gone(): void')]);
+  const after = api([exp('add', 'add(a: number, b?: number): number')]);
+  const model = () =>
+    projectionFromDiff(diffStructure(before, after, rules), after, 'lib', 'review');
+
+  it('위험 규칙 결과를 항목에 등급과 이유로 싣는다', () => {
+    const byId = new Map(model().items.map((i) => [i.id, i]));
+    expect(byId.get('ts-export:lib#gone')?.risks).toEqual([
+      expect.objectContaining({ rule: 'public-api-removed', level: 'high' }),
+    ]);
+    expect(byId.get('ts-export:lib#add')?.risks).toEqual([
+      expect.objectContaining({ rule: 'public-api-signature-changed', level: 'medium' }),
+    ]);
+    expect(byId.get('ts-export:lib#gone')?.risks?.[0]?.reason).toBeTruthy();
+    expect(byId.get('ts-entry:lib')?.risks).toBeUndefined();
+  });
+
+  it('리뷰 그림에 시그니처 전후가 있으면 API 그림을 고르고 전부 그리기는 범위대로 고른다', () => {
+    expect(defaultRendererId(model())).toBe(API_RENDERER_ID);
+    expect(defaultRendererId({ ...model(), scope: 'all' })).toBe(ALL_SCOPE_RENDERER_ID);
+  });
+
+  it('API 그림은 위험 목록을 맨 위에 두고 시그니처 전후를 줄로 적는다', async () => {
+    const scene = await draw(model(), API_RENDERER_ID);
+    const all = texts(scene);
+    const reason = model().items.find((i) => i.id === 'ts-export:lib#gone')!.risks![0]!.reason!;
+    expect(all).toContain('위험 변경 2개');
+    expect(all).toContain('- add(a: number): number');
+    expect(all).toContain('+ add(a: number, b?: number): number');
+    expect(all.some((t) => t.includes(reason))).toBe(true);
+    expect(all.indexOf('위험 변경 2개')).toBeLessThan(all.indexOf('- add(a: number): number'));
+    expect(new Set(sceneItemIds(scene))).toEqual(
+      new Set(['ts-export:lib#add', 'ts-export:lib#gone']),
+    );
+    expect(sceneGroupIds(scene)).toEqual(['ts-entry:lib']);
+    expect(await draw(model(), API_RENDERER_ID)).toEqual(scene);
+  });
+
+  it('묶음 카드와 관계 그래프에도 위험 등급과 이유를 적는다', async () => {
+    for (const id of [DEFAULT_RENDERER_ID, GRAPH_RENDERER_ID]) {
+      const all = texts(await draw(model(), id));
+      expect(all.some((t) => t.startsWith('위험 높음'))).toBe(true);
+      expect(all.some((t) => t.startsWith('위험 중간'))).toBe(true);
+    }
   });
 });
