@@ -48,81 +48,17 @@ export const GAP_TOKENS = {
   '--gestalt-gap-section': ref('--gestalt-space-6'),
 } as const;
 
-export const RADIUS_STEPS = {
-  '--gestalt-radius-sm': '4px',
-  '--gestalt-radius-md': '6px',
-  '--gestalt-radius-lg': '12px',
-  '--gestalt-radius-full': '999px',
-} as const;
-
-/**
- * 모서리 역할 이름 네 개. 버튼, 입력칸, 선택은 control, 카드와 패널, 팝오버, 대화상자는 card, 알약은 pill, 배지와 작은 표식은 badge다.
- * 16px 이상은 두지 않는다
- */
-export const RADIUS_TOKENS = {
-  '--gestalt-radius-control': ref('--gestalt-radius-md'),
-  '--gestalt-radius-card': ref('--gestalt-radius-lg'),
-  '--gestalt-radius-pill': ref('--gestalt-radius-full'),
-  '--gestalt-radius-badge': ref('--gestalt-radius-sm'),
-} as const;
-
-/**
- * 새 모서리 역할. 카드 20px은 옛 --gestalt-radius-card(12px)와 이름이 겹쳐서 옛 이름을 지울 때까지 tile로 둔다.
- * 알약은 옛 --gestalt-radius-pill(999px)과 값이 같아 그대로 쓴다
- */
+/** 모서리 역할. 16px 이상은 누르는 큰 카드(card)와 지도(map)에만 쓴다 */
 export const RADIUS_ROLE_TOKENS = {
   '--gestalt-radius-tab': '8px',
   '--gestalt-radius-input': '10px',
   '--gestalt-radius-panel': '12px',
   '--gestalt-radius-dialog': '12px',
   '--gestalt-radius-prompt-card': '14px',
-  '--gestalt-radius-tile': '20px',
+  '--gestalt-radius-card': '20px',
   '--gestalt-radius-map': '22px',
+  '--gestalt-radius-pill': '999px',
 } as const;
-
-export const FONT_SIZE_STEPS = {
-  '--gestalt-font-size-11': '11px',
-  '--gestalt-font-size-12': '12px',
-  '--gestalt-font-size-13': '13px',
-  '--gestalt-font-size-14': '14px',
-  '--gestalt-font-size-16': '16px',
-  '--gestalt-font-size-20': '20px',
-  '--gestalt-font-size-24': '24px',
-  '--gestalt-font-size-28': '28px',
-  '--gestalt-font-size-40': '40px',
-} as const;
-
-export const TEXT_TOKENS = {
-  '--gestalt-text-caption': ref('--gestalt-font-size-12'),
-  '--gestalt-text-body': ref('--gestalt-font-size-14'),
-  '--gestalt-text-title': ref('--gestalt-font-size-20'),
-  '--gestalt-text-headline': ref('--gestalt-font-size-28'),
-  '--gestalt-text-display': ref('--gestalt-font-size-40'),
-} as const;
-
-/** 굵기 세 단계. 본문은 regular, 라벨과 강조는 medium, 제목은 strong이다. 700 이상은 쓰지 않는다 */
-export const FONT_WEIGHT_TOKENS = {
-  '--gestalt-weight-regular': '400',
-  '--gestalt-weight-medium': '510',
-  '--gestalt-weight-strong': '590',
-} as const;
-
-/** 자간 세 단계. 48px 이상은 display, 20~32px는 title, 15px는 body를 쓴다. 그 밖의 크기는 자간을 두지 않는다 */
-export const TRACKING_TOKENS = {
-  '--gestalt-tracking-display': '-0.022em',
-  '--gestalt-tracking-title': '-0.012em',
-  '--gestalt-tracking-body': '-0.011em',
-} as const;
-
-export type TrackingToken = keyof typeof TRACKING_TOKENS;
-
-/** 글자 크기(px)에 붙일 자간 토큰. 정한 구간 밖이면 null이다 */
-export function trackingFor(px: number): TrackingToken | null {
-  if (px >= 48) return '--gestalt-tracking-display';
-  if (px >= 20 && px <= 32) return '--gestalt-tracking-title';
-  if (px === 15) return '--gestalt-tracking-body';
-  return null;
-}
 
 /**
  * 반투명 채움. 글자색을 섞으므로 어두운 배경에서는 밝게, 밝은 배경에서는 어둡게 뒤집힌다.
@@ -168,16 +104,17 @@ export const FONT_ROLE_TOKENS = {
 } as const;
 
 /**
- * 새 굵기 네 단계. regular는 옛 이름과 값이 같아 그대로 두고 semibold, bold, heavy를 더한다.
+ * 굵기 네 단계. 본문은 regular, 라벨과 강조는 semibold, 제목은 bold, 눈썹 라벨은 heavy다.
  * Pretendard 정적 글꼴에는 650과 750 굵기 파일이 없어 브라우저가 가까운 굵기 파일로 그린다
  */
 export const WEIGHT_STEP_TOKENS = {
+  '--gestalt-weight-regular': '400',
   '--gestalt-weight-semibold': '600',
   '--gestalt-weight-bold': '650',
   '--gestalt-weight-heavy': '750',
 } as const;
 
-/** 글자 크기 역할. 크기, 줄 높이, 자간을 한 묶음으로 둔다. 옛 text-*, tracking-*와 이름이 겹치지 않게 type-을 붙였다 */
+/** 글자 크기 역할. 크기, 줄 높이, 자간을 한 묶음으로 둔다 */
 export const TYPE_TOKENS = {
   '--gestalt-type-caption-size': '11.5px',
   '--gestalt-type-caption-line': '15.5px',
@@ -198,17 +135,6 @@ export const TYPE_TOKENS = {
   '--gestalt-type-eyebrow-case': 'uppercase',
 } as const;
 
-/**
- * 깊이는 표면 단계와 헤어라인 테두리로 나누고 바깥 그림자는 overlay 하나만 둔다. overlay는 화면 위를 덮는 팝오버와
- * 대화상자에만 쓴다. 기능 그룹 화면의 떠 있는 컨트롤과 시트도 테두리로 나눈다. edge는 border를 둘 수 없는 자리(종이 쪽, 캔버스 보드)에 안쪽으로 긋는 헤어라인이다.
- * active는 에이전트가 지금 작업하는 자리를 띄운다. 그림자만으로 표시하지 않고 info-subtle 바탕, info-fill 테두리와 같이 쓴다
- */
-export const SHADOW_TOKENS = {
-  '--gestalt-shadow-overlay': '0 8px 24px rgba(0,0,0,.24)',
-  '--gestalt-shadow-edge': 'inset 0 0 0 var(--gestalt-hairline) var(--gestalt-color-line-subtle)',
-  '--gestalt-shadow-active': '0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
-} as const;
-
 /** 테두리 대신 쓰는 1px 링. border와 달리 상자 크기를 바꾸지 않아 그림자와 한 줄로 겹쳐 쓴다 */
 export const RING_TOKENS = {
   '--gestalt-ring': `0 0 0 var(--gestalt-hairline) ${ref('--gestalt-color-line-subtle')}`,
@@ -220,7 +146,7 @@ const ink = (percent: number) =>
   `color-mix(in srgb,var(--gestalt-color-text-primary) ${percent}%,transparent)`;
 
 /**
- * 새 그림자 네 개. 링은 따로 겹쳐 쓴다(`box-shadow: var(--gestalt-ring), var(--gestalt-shadow-card)`).
+ * 그림자 네 개. 링은 따로 겹쳐 쓴다(`box-shadow: var(--gestalt-ring), var(--gestalt-shadow-card)`).
  * panel과 tab-active는 링 자리에 밝은 테두리를 스스로 갖고 있어서 링을 겹치지 않는다.
  * 어두운 테마는 취향 캔버스에서 옮긴 값이다. 밝은 테마는 구조를 그대로 두고 검정 대신 글자색을 섞으며
  * 바깥 그림자 불투명도는 어두운 값의 0.3배(퍼센트 정수로 반올림), 흰 테두리는 불투명도를 그대로 두고 글자색으로 바꿔 도출했다
@@ -260,7 +186,6 @@ export const COMPONENT_TOKENS = {
   '--gestalt-control-height': '28px',
   '--gestalt-control-pressed-bg': 'var(--gestalt-color-accent-fill)',
   '--gestalt-focus-ring': '2px solid var(--gestalt-color-focus)',
-  '--gestalt-popover-shadow': ref('--gestalt-shadow-overlay'),
   '--gestalt-layer-popover': '30',
   '--gestalt-layer-dialog': '40',
   '--gestalt-dialog-backdrop': 'rgba(0,0,0,.5)',
@@ -269,19 +194,12 @@ export const COMPONENT_TOKENS = {
 export const DESIGN_TOKENS: Record<string, string> = {
   ...Object.fromEntries(Object.entries(SPACE_STEPS).map(([k, n]) => [k, px(n)])),
   ...GAP_TOKENS,
-  ...RADIUS_STEPS,
-  ...RADIUS_TOKENS,
   ...RADIUS_ROLE_TOKENS,
-  ...FONT_SIZE_STEPS,
-  ...TEXT_TOKENS,
-  ...FONT_WEIGHT_TOKENS,
   ...WEIGHT_STEP_TOKENS,
-  ...TRACKING_TOKENS,
   ...TYPE_TOKENS,
   ...FONT_TOKENS,
   ...FONT_ROLE_TOKENS,
   ...TINT_TOKENS,
-  ...SHADOW_TOKENS,
   ...RING_TOKENS,
   ...STROKE_TOKENS,
   ...COMPONENT_TOKENS,

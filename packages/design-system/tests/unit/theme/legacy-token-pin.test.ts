@@ -1,28 +1,23 @@
 /**
- * 색 이외 토큰을 새 값으로 바꾸는 동안 옛 토큰과 색, 간격이 그대로인지 고정한다.
- * 옛 이름은 PR6에서 지우므로 그때 이 파일의 옛 토큰 단언도 같이 걷어 낸다.
+ * 색 이외 토큰을 새 값으로 옮긴 뒤 옛 이름이 다시 생기지 않는지, 색과 간격은 그대로인지 고정한다.
  * 색 카탈로그는 스냅숏으로 고정한다. 스냅숏을 갱신하면 색이 바뀐 것이라 diff에 그대로 드러난다.
  */
 import { describe, expect, it } from 'vitest';
-import { shadowCssVars, shadowThemeCss } from '#design-system/theme/css.js';
+import { defaultThemeCss, shadowCssVars } from '#design-system/theme/css.js';
 import { COLOR_CATALOG } from '#design-system/theme/color.js';
+import * as motionModule from '#design-system/theme/motion.js';
 import { MOTIONS, MOTION_TOKENS } from '#design-system/theme/motion.js';
+import { digestThemeCss } from '#design-system/theme/theme-color.js';
+import * as tokenModule from '#design-system/theme/tokens.js';
 import {
   DESIGN_TOKENS,
   FONT_ROLE_TOKENS,
-  FONT_SIZE_STEPS,
   FONT_TOKENS,
-  FONT_WEIGHT_TOKENS,
   GAP_TOKENS,
   RADIUS_ROLE_TOKENS,
-  RADIUS_STEPS,
-  RADIUS_TOKENS,
   RING_TOKENS,
-  SHADOW_TOKENS,
   SHADOW_TONE_TOKENS,
   SPACE_STEPS,
-  TEXT_TOKENS,
-  TRACKING_TOKENS,
   TYPE_TOKENS,
   WEIGHT_STEP_TOKENS,
 } from '#design-system/theme/tokens.js';
@@ -32,121 +27,116 @@ import {
   WARM_PAPER_ROLE_COLORS,
 } from '#design-system/theme/warm-paper.js';
 
-const OLD_TOKENS = {
-  RADIUS_STEPS: {
-    '--gestalt-radius-sm': '4px',
-    '--gestalt-radius-md': '6px',
-    '--gestalt-radius-lg': '12px',
-    '--gestalt-radius-full': '999px',
-  },
-  RADIUS_TOKENS: {
-    '--gestalt-radius-control': 'var(--gestalt-radius-md)',
-    '--gestalt-radius-card': 'var(--gestalt-radius-lg)',
-    '--gestalt-radius-pill': 'var(--gestalt-radius-full)',
-    '--gestalt-radius-badge': 'var(--gestalt-radius-sm)',
-  },
-  FONT_SIZE_STEPS: {
-    '--gestalt-font-size-11': '11px',
-    '--gestalt-font-size-12': '12px',
-    '--gestalt-font-size-13': '13px',
-    '--gestalt-font-size-14': '14px',
-    '--gestalt-font-size-16': '16px',
-    '--gestalt-font-size-20': '20px',
-    '--gestalt-font-size-24': '24px',
-    '--gestalt-font-size-28': '28px',
-    '--gestalt-font-size-40': '40px',
-  },
-  TEXT_TOKENS: {
-    '--gestalt-text-caption': 'var(--gestalt-font-size-12)',
-    '--gestalt-text-body': 'var(--gestalt-font-size-14)',
-    '--gestalt-text-title': 'var(--gestalt-font-size-20)',
-    '--gestalt-text-headline': 'var(--gestalt-font-size-28)',
-    '--gestalt-text-display': 'var(--gestalt-font-size-40)',
-  },
-  FONT_WEIGHT_TOKENS: {
-    '--gestalt-weight-regular': '400',
-    '--gestalt-weight-medium': '510',
-    '--gestalt-weight-strong': '590',
-  },
-  TRACKING_TOKENS: {
-    '--gestalt-tracking-display': '-0.022em',
-    '--gestalt-tracking-title': '-0.012em',
-    '--gestalt-tracking-body': '-0.011em',
-  },
-  FONT_TOKENS: {
-    '--gestalt-font-sans':
-      '-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",system-ui,sans-serif',
-    '--gestalt-font-mono': 'ui-monospace,SFMono-Regular,Menlo,monospace',
-    '--gestalt-font-serif':
-      '"New York",ui-serif,"Iowan Old Style","Apple Garamond",Georgia,"AppleMyungjo","Nanum Myeongjo","Noto Serif KR","Noto Serif CJK KR","Noto Serif",serif',
-  },
-  SHADOW_TOKENS: {
-    '--gestalt-shadow-overlay': '0 8px 24px rgba(0,0,0,.24)',
-    '--gestalt-shadow-edge': 'inset 0 0 0 var(--gestalt-hairline) var(--gestalt-color-line-subtle)',
-    '--gestalt-shadow-active': '0 0 0 var(--gestalt-hairline) var(--gestalt-color-info-fill)',
-  },
-};
+// PR6에서 지운 이름. --gestalt-radius-card는 20px 카드 이름으로 다시 쓰여서 여기 없다
+const REMOVED_NAMES = [
+  '--gestalt-radius-sm',
+  '--gestalt-radius-md',
+  '--gestalt-radius-lg',
+  '--gestalt-radius-full',
+  '--gestalt-radius-control',
+  '--gestalt-radius-badge',
+  '--gestalt-radius-tile',
+  '--gestalt-font-size-11',
+  '--gestalt-font-size-12',
+  '--gestalt-font-size-13',
+  '--gestalt-font-size-14',
+  '--gestalt-font-size-16',
+  '--gestalt-font-size-20',
+  '--gestalt-font-size-24',
+  '--gestalt-font-size-28',
+  '--gestalt-font-size-40',
+  '--gestalt-text-caption',
+  '--gestalt-text-body',
+  '--gestalt-text-title',
+  '--gestalt-text-headline',
+  '--gestalt-text-display',
+  '--gestalt-weight-medium',
+  '--gestalt-weight-strong',
+  '--gestalt-tracking-display',
+  '--gestalt-tracking-title',
+  '--gestalt-tracking-body',
+  '--gestalt-shadow-overlay',
+  '--gestalt-shadow-edge',
+  '--gestalt-shadow-active',
+  '--gestalt-popover-shadow',
+  '--gestalt-motion-fast',
+  '--gestalt-motion-base',
+  '--gestalt-motion-slow',
+  '--gestalt-ease-enter',
+  '--gestalt-ease-move',
+];
 
-const OLD_MOTION_TOKENS = {
-  '--gestalt-motion-fast': '160ms',
-  '--gestalt-motion-base': '280ms',
-  '--gestalt-motion-slow': '800ms',
-  '--gestalt-motion-stagger': '80ms',
-  '--gestalt-motion-activity': '1200ms',
-  '--gestalt-ease-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
-  '--gestalt-ease-move': 'cubic-bezier(0.4, 0, 0.2, 1)',
-  '--gestalt-ease-linear': 'linear',
-};
+const REMOVED_EXPORTS = [
+  'RADIUS_STEPS',
+  'RADIUS_TOKENS',
+  'FONT_SIZE_STEPS',
+  'TEXT_TOKENS',
+  'FONT_WEIGHT_TOKENS',
+  'TRACKING_TOKENS',
+  'trackingFor',
+  'SHADOW_TOKENS',
+];
 
-describe('옛 토큰 고정', () => {
-  const actual = {
-    RADIUS_STEPS,
-    RADIUS_TOKENS,
-    FONT_SIZE_STEPS,
-    TEXT_TOKENS,
-    FONT_WEIGHT_TOKENS,
-    TRACKING_TOKENS,
-    FONT_TOKENS,
-    SHADOW_TOKENS,
-  };
-
-  it.each(Object.keys(OLD_TOKENS) as (keyof typeof OLD_TOKENS)[])(
-    '%s는 옛 이름과 값 그대로다',
-    (name) => {
-      expect(actual[name]).toEqual(OLD_TOKENS[name]);
-    },
-  );
-
-  it('DESIGN_TOKENS에도 옛 이름이 옛 값으로 실린다', () => {
-    for (const group of Object.values(OLD_TOKENS)) {
-      for (const [name, value] of Object.entries(group))
-        expect(DESIGN_TOKENS[name], name).toBe(value);
+describe('옛 토큰 이름', () => {
+  it('지운 이름은 DESIGN_TOKENS와 MOTION_TOKENS에 없다', () => {
+    for (const name of REMOVED_NAMES) {
+      expect(DESIGN_TOKENS[name], name).toBeUndefined();
+      expect(name in MOTION_TOKENS, name).toBe(false);
     }
   });
 
-  it('옛 모션 값은 그대로이고 MotionId 일곱 개는 옛 값을 가리킨다', () => {
-    for (const [name, value] of Object.entries(OLD_MOTION_TOKENS)) {
-      expect(MOTION_TOKENS[name as keyof typeof MOTION_TOKENS], name).toBe(value);
-    }
+  it('테마 CSS 어디에도 지운 이름이 선언되지 않는다', () => {
+    const css = defaultThemeCss() + digestThemeCss();
+    for (const name of REMOVED_NAMES) expect(css, name).not.toContain(`${name}:`);
+  });
+
+  it('옛 토큰 묶음 export가 없다', () => {
+    for (const name of REMOVED_EXPORTS) expect(name in tokenModule, name).toBe(false);
+    expect('MOTION_STEP_TOKENS' in motionModule).toBe(true);
+  });
+
+  it('글꼴 세 개는 남는다', () => {
+    expect(FONT_TOKENS).toEqual({
+      '--gestalt-font-sans':
+        '-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",system-ui,sans-serif',
+      '--gestalt-font-mono': 'ui-monospace,SFMono-Regular,Menlo,monospace',
+      '--gestalt-font-serif':
+        '"New York",ui-serif,"Iowan Old Style","Apple Garamond",Georgia,"AppleMyungjo","Nanum Myeongjo","Noto Serif KR","Noto Serif CJK KR","Noto Serif",serif',
+    });
+  });
+
+  it('남는 모션 값은 stagger, activity, linear이고 MotionId 일곱 개는 새 값을 가리킨다', () => {
+    expect(MOTION_TOKENS).toMatchObject({
+      '--gestalt-motion-stagger': '80ms',
+      '--gestalt-motion-activity': '1200ms',
+      '--gestalt-ease-linear': 'linear',
+    });
     expect(MOTIONS.map((m) => [m.id, m.timing])).toEqual([
       [
         'motion-enter',
         {
-          duration: '--gestalt-motion-base',
-          easing: '--gestalt-ease-enter',
+          duration: '--gestalt-duration-fade-up',
+          easing: '--gestalt-ease-base',
           stagger: '--gestalt-motion-stagger',
         },
       ],
-      ['motion-reveal', { duration: '--gestalt-motion-base', easing: '--gestalt-ease-enter' }],
-      ['motion-emphasis', { duration: '--gestalt-motion-fast', easing: '--gestalt-ease-move' }],
-      ['motion-data', { duration: '--gestalt-motion-slow', easing: '--gestalt-ease-move' }],
-      ['motion-navigate', { duration: '--gestalt-motion-base', easing: '--gestalt-ease-move' }],
-      ['motion-live', { duration: '--gestalt-motion-slow', easing: '--gestalt-ease-move' }],
+      [
+        'motion-reveal',
+        { duration: '--gestalt-duration-view-in', easing: '--gestalt-ease-view-in' },
+      ],
+      ['motion-emphasis', { duration: '--gestalt-duration-color', easing: '--gestalt-ease-color' }],
+      ['motion-data', { duration: '--gestalt-duration-fade-up', easing: '--gestalt-ease-base' }],
+      ['motion-navigate', { duration: '--gestalt-duration-base', easing: '--gestalt-ease-base' }],
+      ['motion-live', { duration: '--gestalt-duration-fade-up', easing: '--gestalt-ease-base' }],
       [
         'motion-activity',
         { duration: '--gestalt-motion-activity', easing: '--gestalt-ease-linear' },
       ],
     ]);
+    for (const m of MOTIONS) {
+      expect(m.timing.duration in MOTION_TOKENS, m.id).toBe(true);
+      expect(m.timing.easing in MOTION_TOKENS, m.id).toBe(true);
+    }
   });
 });
 
@@ -188,9 +178,9 @@ describe('새 토큰 값', () => {
     });
   });
 
-  it('굵기는 400(옛 regular), 600, 650, 750이다', () => {
-    expect(FONT_WEIGHT_TOKENS['--gestalt-weight-regular']).toBe('400');
+  it('굵기는 400, 600, 650, 750이다', () => {
     expect(WEIGHT_STEP_TOKENS).toEqual({
+      '--gestalt-weight-regular': '400',
       '--gestalt-weight-semibold': '600',
       '--gestalt-weight-bold': '650',
       '--gestalt-weight-heavy': '750',
@@ -218,17 +208,17 @@ describe('새 토큰 값', () => {
     });
   });
 
-  it('모서리. card 20px은 PR6까지 tile 이름으로 두고 pill은 옛 999px을 그대로 쓴다', () => {
+  it('모서리 역할', () => {
     expect(RADIUS_ROLE_TOKENS).toEqual({
       '--gestalt-radius-tab': '8px',
       '--gestalt-radius-input': '10px',
       '--gestalt-radius-panel': '12px',
       '--gestalt-radius-dialog': '12px',
       '--gestalt-radius-prompt-card': '14px',
-      '--gestalt-radius-tile': '20px',
+      '--gestalt-radius-card': '20px',
       '--gestalt-radius-map': '22px',
+      '--gestalt-radius-pill': '999px',
     });
-    expect(RADIUS_STEPS['--gestalt-radius-full']).toBe('999px');
   });
 
   it('링은 1px 선 색 box-shadow다', () => {
@@ -274,9 +264,10 @@ describe('새 토큰 값', () => {
       expect(DESIGN_TOKENS[name], name).toBeUndefined();
       expect(shadowCssVars('dark')).toContain(`${name}:`);
     }
-    const css = shadowThemeCss();
-    expect(css.startsWith(`:root{${shadowCssVars('light')}}`)).toBe(true);
-    expect(css).toContain(`:root[data-theme="dark"]{${shadowCssVars('dark')}}`);
+    const css = digestThemeCss();
+    expect(css).toContain(`;${shadowCssVars('light')}}`);
+    expect(css).toContain(`:root[data-theme="dark"]{color-scheme:dark;${shadowCssVars('dark')}}`);
+    expect(css.split(shadowCssVars('dark')).length - 1).toBe(2);
   });
 
   it('모션 단계', () => {

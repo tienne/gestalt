@@ -54,7 +54,7 @@ describe('종이 톤 변형', () => {
   it('세리프 글꼴과 제목 크기 토큰이 있다', () => {
     expect(DESIGN_TOKENS['--gestalt-font-serif']).toMatch(/serif$/);
     expect(DESIGN_TOKENS['--gestalt-font-serif']).not.toMatch(/url\(|https?:/);
-    expect(DESIGN_TOKENS['--gestalt-text-display']).toBe('var(--gestalt-font-size-40)');
-    expect(DESIGN_TOKENS['--gestalt-text-headline']).toBe('var(--gestalt-font-size-28)');
+    expect(DESIGN_TOKENS['--gestalt-type-display-size']).toBe('44px');
+    expect(DESIGN_TOKENS['--gestalt-type-headline-size']).toBe('36px');
   });
 });
