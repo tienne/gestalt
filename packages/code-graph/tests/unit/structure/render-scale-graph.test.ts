@@ -40,7 +40,13 @@ describe('관계 그래프 렌더러의 큰 입력', () => {
 
   it('다 접어도 넘치면 순위가 낮은 묶음을 빼고 그린다', async () => {
     const scene = await draw(appChain(600, 2), GRAPH_RENDERER_ID, TIGHT);
-    expect(texts(scene).some((s) => /^묶음 \d+개는 수가 많아 그리지 않았어요$/.test(s))).toBe(true);
+    const all = texts(scene);
+    const count = (re: RegExp) => Number(all.map((s) => re.exec(s)?.[1]).find(Boolean) ?? 0);
+    const dropped = count(/^묶음 (\d+)개는 수가 많아 그리지 않았어요$/);
+    const folded = count(/^그림이 커서 묶음 (\d+)개를 접었어요$/);
+    expect(dropped).toBeGreaterThan(0);
+    // 빠진 묶음은 접은 수에 다시 들어가지 않는다
+    expect(folded + dropped).toBeLessThanOrEqual(600);
     expect(scene.height).toBeLessThanOrEqual(6000);
     expect(scene.width).toBeLessThanOrEqual(6000);
   });

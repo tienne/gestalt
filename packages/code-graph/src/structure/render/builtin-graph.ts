@@ -102,7 +102,8 @@ function render(input) {
 
   var open = dict();
   groups.forEach(function (g) { open[g.id] = !g.collapsed; });
-  var autoFolded = 0;
+  // 자동으로 접은 묶음을 id로 들고 있다가 끝에 그림에 남은 것만 센다. 나중에 빠진 묶음이 '그리지 않았어요'와 겹쳐 세지지 않게 한다
+  var autoFoldedIds = dict();
   function foldOne() {
     // 안 바뀐 묶음을 먼저 접고 같으면 큰 묶음부터 접는다
     var pick = null;
@@ -112,7 +113,7 @@ function render(input) {
     });
     if (!pick) return false;
     open[pick.id] = false;
-    autoFolded++;
+    autoFoldedIds[pick.id] = true;
     return true;
   }
   function cardCount() {
@@ -766,6 +767,7 @@ function render(input) {
   var o = input.omitted;
   if (groups.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
   if (o && o.groups > 0) notes.push('안 바뀐 묶음 ' + o.groups + '개는 그리지 않았어요');
+  var autoFolded = groups.filter(function (g) { return autoFoldedIds[g.id]; }).length;
   if (autoFolded > 0) notes.push('그림이 커서 묶음 ' + autoFolded + '개를 접었어요');
   if (dropped > 0) notes.push('묶음 ' + dropped + '개는 수가 많아 그리지 않았어요');
   // finishScene을 안 쓴다. 바닥 띠에 관계 종류 집계가 붙고 메모 간격과 최소 높이(PAD + 80)도 다르다
