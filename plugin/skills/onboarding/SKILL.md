@@ -161,6 +161,6 @@ Windows 행은 작은따옴표 대신 큰따옴표로 감싼다. cmd는 작은�
 ## 범위 밖
 
 - 레포 파일을 고치는 일. 레포는 읽기만 하고 쓰는 곳은 `.gestalt/onboarding/` 아래뿐이다.
-- 읽을 파일 순서와 파급 범위를 보여 주는 코드 투어. [architecture](../architecture/SKILL.md)의 온보딩 투어가 맡는다.
+- 읽을 파일 순서와 파급 범위를 보여 주는 코드 투어. [architecture](../architecture/SKILL.md)의 코드 투어가 맡는다.
 - 화면에서 DB까지, 배포 경로 같은 아키텍처 그림. architecture가 맡는다.
 - 카탈로그에 없는 그림 만들기. 시각화 시스템에 그림을 더하는 개발 작업으로 따로 한다.
