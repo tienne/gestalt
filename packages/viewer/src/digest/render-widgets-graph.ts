@@ -335,9 +335,11 @@ export interface SequenceFigure<R> {
   steps?: FigureStep<R>[];
 }
 
-/** 반복 틀 머리가 앞 메시지 라벨과 겹치지 않게 틀이 시작하는 줄 앞에 두는 여백, 틀이 끝난 줄 뒤에 두는 여백 */
+/** 반복 틀 머리가 앞 메시지 라벨과 겹치지 않게 틀이 시작하는 줄 앞에 두는 여백 */
 const LOOP_TOP = 20;
+/** 틀이 끝난 줄 뒤에 두는 여백 */
 const LOOP_BOTTOM = 12;
+/** 틀 머리(반복 조건을 적는 탭)의 높이 */
 const LOOP_TAB_H = 16;
 
 /** 그릴 수 있는 반복 구간. 없는 메시지를 가리키거나 순서가 거꾸로면 뺀다 */
@@ -363,7 +365,7 @@ function sequenceSvg<R>(w: SequenceFigure<R>, looks: Map<string, ElementLook>, c
   const rowH = 36 + extra;
   const top = 8 + headH + 22 + extra;
   const spans = loopSpans(w);
-  // 반복 틀이 있는 줄만 여백만큼 내린다. 반복이 없으면 예전 자리 그대로다
+  // 반복 틀이 시작했거나 끝난 뒤의 줄만 여백만큼 내린다. 반복이 없으면 줄 간격은 rowH 하나다
   const ys = w.messages.map(
     (_, k) =>
       top +
