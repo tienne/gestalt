@@ -43,8 +43,7 @@
     "radius": 2
   },
   "packages/viewer/src/explain-view/render.ts": {
-    "shadow": 2,
-    "legacy-token": 2
+    "shadow": 2
   },
   "packages/viewer/src/visual-system/docs-site.ts": {
     "radius": 1
