@@ -484,6 +484,8 @@ export function buildWorkerPrompt(
     const judge = workerDocRef(SCREEN_CHANGE_DOC);
     lines.push(
       `- 화면을 바꿀 수 있는 주문이면(\`${judge}\`의 후보 기준. 확장자는 단서이고 HTML 문자열을 만드는 \`.ts\`나 화면 문구, 표시 조건도 근거가 있으면 후보다) 주문 설명이 단계를 직접 적었어도 코드를 고치기 전에 \`${doc}\`대로 수정 전 화면을 찍는다. 후보가 없으면 manifest에 판정만 남긴다.`,
+      // PR 단계에서는 코드가 이미 바뀌어 수정 전 영상을 찍으려면 base 워크트리를 따로 띄워야 한다
+      '- 스크롤 동작이나 트랜지션, 제스처 같은 움직임 근거로 잡힌 후보면 같은 문서의 "움직임 후보는 영상도 찍는다"대로 조작 순서(steps)를 짜서 manifest의 움직임 쌍에 남기고 수정 전 영상을 녹화해 webp로 둔다. 녹화가 안 되면 묻지 않고 그 쌍의 fallback에 이유를 남기고 넘어간다.',
     );
     if (!order.planSplit)
       lines.push(
