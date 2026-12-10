@@ -1,0 +1,366 @@
+{
+  "version": 1,
+  "slug": "lumen-notes-plugin",
+  "reader": "nontech",
+  "repo": {
+    "name": "lumen-notes-plugin",
+    "traits": ["plugin", "editor-extension"]
+  },
+  "evidence": [
+    {
+      "id": "manifest",
+      "kind": "code",
+      "location": "manifest.json",
+      "note": "편집기가 읽는 플러그인 선언"
+    },
+    {
+      "id": "main",
+      "kind": "code",
+      "location": "src/main.ts"
+    },
+    {
+      "id": "sync",
+      "kind": "code",
+      "location": "src/sync/queue.ts"
+    },
+    {
+      "id": "guide",
+      "kind": "doc",
+      "location": "docs/usage.md"
+    },
+    {
+      "id": "c-sync",
+      "kind": "commit",
+      "location": "a1b2c3d",
+      "note": "동기화를 큐로 바꾼 커밋"
+    }
+  ],
+  "commands": [
+    {
+      "name": "npm run dev",
+      "plain": "편집기에 붙여서 바로 써 본다",
+      "detail": "esbuild watch로 vault 폴더에 복사한다"
+    },
+    {
+      "name": "npm run release",
+      "plain": "배포 파일을 만든다"
+    }
+  ],
+  "questions": {
+    "what": {
+      "head": {
+        "developer": "메모 편집기에 붙는 동기화와 요약 플러그인",
+        "nontech": "메모 앱에 기능을 더해 주는 확장"
+      },
+      "body": {
+        "developer": "manifest.json이 편집기에 명령 두 개와 설정 탭 하나를 등록한다.",
+        "nontech": "메모 앱 안에 버튼과 설정 화면이 새로 생긴다."
+      },
+      "evidence": ["manifest", "guide"],
+      "verified": true,
+      "visual": {
+        "catalogId": "hub",
+        "data": {
+          "center": {
+            "label": "플러그인"
+          },
+          "satellites": [
+            {
+              "label": "명령 팔레트"
+            },
+            {
+              "label": "설정 탭"
+            },
+            {
+              "label": "상태 표시줄"
+            }
+          ]
+        }
+      }
+    },
+    "principle": {
+      "head": {
+        "developer": "편집기 이벤트를 받아 큐에 넣고 차례로 보낸다",
+        "nontech": "메모가 바뀌면 줄을 세워 하나씩 보낸다"
+      },
+      "body": {
+        "developer": "onModify 이벤트가 큐에 작업을 넣고 워커가 1초마다 꺼내 서버로 보낸다.",
+        "nontech": "메모를 고칠 때마다 바로 보내지 않고 모아서 차례로 보낸다."
+      },
+      "evidence": ["main", "sync"],
+      "verified": true,
+      "visual": {
+        "catalogId": "sequence",
+        "data": {
+          "title": "저장 흐름",
+          "actors": [
+            {
+              "id": "ed",
+              "label": "편집기"
+            },
+            {
+              "id": "pl",
+              "label": "플러그인"
+            },
+            {
+              "id": "sv",
+              "label": "서버"
+            }
+          ],
+          "messages": [
+            {
+              "id": "m1",
+              "from": "ed",
+              "to": "pl",
+              "label": "메모 바뀜"
+            },
+            {
+              "id": "m2",
+              "from": "pl",
+              "to": "sv",
+              "label": "모아서 전송"
+            },
+            {
+              "id": "m3",
+              "from": "sv",
+              "to": "pl",
+              "label": "저장 완료"
+            }
+          ]
+        }
+      }
+    },
+    "why": {
+      "head": {
+        "developer": "바로 보내면 충돌이 나서 큐로 바꿨다",
+        "nontech": "한꺼번에 보내면 메모가 꼬여서 줄을 세웠다"
+      },
+      "body": {
+        "developer": "연속 저장이 겹치면 늦게 도착한 요청이 새 내용을 덮어써서 순서를 보장하는 큐를 넣었다.",
+        "nontech": "빨리 여러 번 고치면 옛 내용이 새 내용을 덮는 일이 있어서 차례를 지키게 했다."
+      },
+      "evidence": ["c-sync"],
+      "verified": true,
+      "visual": {
+        "catalogId": "compare-columns",
+        "data": {
+          "columns": [
+            {
+              "title": "전",
+              "items": [
+                {
+                  "label": "저장마다 바로 전송"
+                }
+              ]
+            },
+            {
+              "title": "후",
+              "items": [
+                {
+                  "label": "큐에 모아 차례로 전송"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "start": {
+      "head": {
+        "developer": "명령을 더하려면 main.ts의 addCommand부터 본다",
+        "nontech": "새 버튼은 한 파일에서 추가한다"
+      },
+      "body": {
+        "developer": "명령 등록과 설정 탭 연결이 모두 main.ts의 onload 안에 있다.",
+        "nontech": "버튼과 설정 화면을 붙이는 곳이 한 군데라 거기부터 보면 된다."
+      },
+      "evidence": ["main"],
+      "verified": true,
+      "entries": [
+        {
+          "task": {
+            "developer": "명령을 추가한다",
+            "nontech": "새 버튼을 만든다"
+          },
+          "place": "src/main.ts",
+          "command": "npm run dev",
+          "evidence": ["main"]
+        },
+        {
+          "task": {
+            "developer": "동기화 주기를 바꾼다",
+            "nontech": "보내는 간격을 바꾼다"
+          },
+          "place": "src/sync/queue.ts",
+          "evidence": ["sync"]
+        }
+      ]
+    }
+  },
+  "features": [
+    {
+      "id": "sync",
+      "name": "메모 동기화",
+      "summary": {
+        "developer": "변경을 큐로 모아 서버에 보낸다",
+        "nontech": "다른 기기와 메모를 맞춘다"
+      },
+      "commands": ["npm run dev"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "이벤트, 큐, 전송, 확인 순으로 돈다",
+            "nontech": "바뀐 걸 모으고 보내고 확인한다"
+          },
+          "body": {
+            "developer": "실패한 작업은 큐 맨 뒤로 다시 들어간다.",
+            "nontech": "보내다 실패하면 나중에 다시 보낸다."
+          },
+          "evidence": ["sync"],
+          "verified": true,
+          "visual": {
+            "catalogId": "flow",
+            "data": {
+              "steps": [
+                {
+                  "label": "편집 이벤트"
+                },
+                {
+                  "label": "큐"
+                },
+                {
+                  "label": "전송"
+                },
+                {
+                  "label": "확인"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "같은 메모를 1초에 세 번 고치면",
+            "nontech": "빠르게 여러 번 고치면"
+          },
+          "body": {
+            "developer": "큐가 세 작업을 하나로 합쳐 마지막 내용만 보낸다.",
+            "nontech": "마지막으로 고친 내용 하나만 보낸다."
+          },
+          "evidence": ["sync"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "순서를 지키려고 큐를 썼다",
+            "nontech": "메모가 꼬이지 않게 했다"
+          },
+          "body": {
+            "developer": "요청이 겹치면 늦은 응답이 새 내용을 덮어쓸 수 있었다.",
+            "nontech": "옛 내용이 새 내용을 덮는 일을 막는다."
+          },
+          "evidence": ["c-sync"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "오프라인 동작은 docs/usage.md에 있다",
+            "nontech": "인터넷이 끊겼을 때 동작도 설명서에 있다"
+          },
+          "body": {
+            "developer": "오프라인이면 큐가 디스크에 남고 다시 연결되면 이어서 보낸다.",
+            "nontech": "끊겨도 고친 내용이 사라지지 않는다."
+          },
+          "evidence": ["guide"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "name": "메모 요약",
+      "summary": {
+        "developer": "선택한 메모를 세 줄로 줄여 상단에 붙인다",
+        "nontech": "긴 메모를 짧게 줄여 준다"
+      },
+      "commands": [],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "명령 실행, 본문 추출, 요약 삽입 순이다",
+            "nontech": "누르면 읽고 줄여서 위에 붙인다"
+          },
+          "body": {
+            "developer": "요약은 frontmatter의 summary 칸에 들어간다.",
+            "nontech": "메모 맨 위에 짧은 요약이 생긴다."
+          },
+          "evidence": ["main"],
+          "verified": true,
+          "visual": {
+            "catalogId": "layer-stack",
+            "data": {
+              "layers": [
+                {
+                  "name": "명령 팔레트",
+                  "value": "요약하기"
+                },
+                {
+                  "name": "본문 추출",
+                  "value": "마크다운"
+                },
+                {
+                  "name": "삽입",
+                  "value": "frontmatter"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "회의록 메모에서 실행하면",
+            "nontech": "회의 메모에서 눌러 보면"
+          },
+          "body": {
+            "developer": "결정 사항 세 줄이 summary에 들어간다.",
+            "nontech": "정한 일 세 줄이 맨 위에 생긴다."
+          },
+          "evidence": ["guide"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "본문을 안 건드리려고 frontmatter에 넣는다",
+            "nontech": "원래 글은 그대로 둔다"
+          },
+          "body": {
+            "developer": "본문에 끼우면 동기화 충돌이 늘어서 메타 칸을 썼다.",
+            "nontech": "원래 쓴 글을 바꾸지 않아 안심하고 쓸 수 있다."
+          },
+          "evidence": ["c-sync"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "요약 길이는 설정 탭에서 바꾼다",
+            "nontech": "요약 길이는 설정에서 고른다"
+          },
+          "body": {
+            "developer": "settings.summaryLines 값을 읽는다.",
+            "nontech": "설정 화면에서 몇 줄로 줄일지 고른다."
+          },
+          "evidence": ["manifest"],
+          "verified": true
+        }
+      ]
+    }
+  ]
+}
