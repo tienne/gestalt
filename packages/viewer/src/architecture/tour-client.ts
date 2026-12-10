@@ -5,6 +5,8 @@
  * 시나리오 레벨로 옮기고 순서도 띠의 walk 단추를 누를 뿐이다
  */
 
+import { TOUR_SECTION_SPY_JS, TOUR_SIDE_PICK_JS } from './tour-shell.js';
+
 /** 드릴다운 HTML이 순서도 투영 레벨에 붙이는 id 앞말. html-renderer와 같아야 하고 tour-renderer 테스트가 묶어 둔다 */
 export const TOUR_VIEW_LEVEL_PREFIX = 'view:';
 
@@ -14,17 +16,7 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
   var drawer = doc.getElementById('tour-drawer');
   var opener = null;
   var root = doc.documentElement;
-  function pickSide(btn) {
-    var side = btn.getAttribute('data-side-pick');
-    var reader = btn.getAttribute('data-reader-value');
-    if (!side || !reader) return;
-    root.setAttribute('data-tour-side', side);
-    root.setAttribute('data-reader', reader);
-    doc.querySelectorAll('[data-side-pick]').forEach(function (b) {
-      b.setAttribute('aria-pressed', String(b === btn));
-    });
-  }
-  function closeDrawer() {
+${TOUR_SIDE_PICK_JS}  function closeDrawer() {
     if (!drawer || drawer.hidden) return;
     drawer.hidden = true;
     doc.querySelectorAll('[data-stop-detail]').forEach(function (a) { a.hidden = true; });
@@ -83,21 +75,7 @@ export const TOUR_CLIENT_SCRIPT = `(function () {
     else if (!e.shiftKey && (active === last || !drawer.contains(active))) { e.preventDefault(); first.focus(); }
   }
 
-  var tabs = doc.querySelectorAll('[data-tab]');
-  function markTab(id) {
-    tabs.forEach(function (a) {
-      if (a.getAttribute('data-tab') === id) a.setAttribute('aria-current', 'true');
-      else a.removeAttribute('aria-current');
-    });
-  }
-  // 화면 위쪽 1/3 띠에 걸친 섹션을 지금 섹션으로 본다
-  if (tabs.length > 0 && typeof IntersectionObserver === 'function') {
-    var spy = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) { if (en.isIntersecting) markTab(en.target.id); });
-    }, { rootMargin: '-20% 0px -70% 0px' });
-    doc.querySelectorAll('section[data-section]').forEach(function (s) { spy.observe(s); });
-  }
-
+${TOUR_SECTION_SPY_JS}
   var wrap = doc.getElementById('walk-wrap');
   var frame = doc.getElementById('walk-frame');
   var walkOpener = null;
