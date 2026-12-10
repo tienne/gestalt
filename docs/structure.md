@@ -996,30 +996,34 @@ snapshot check 통과
 
 추출기 하나의 구조를 그림으로 그려 PNG로 쓴다. 표로는 안 보이는 모양(어느 종류에 항목이 몰렸는지, 바뀐 항목이 어디에 모였는지)을 한눈에 보려는 것이다. 그림은 [Blick 구조 그림 화면](./blick.md#구조-그림-화면)에 열어 사용자가 항목을 고르게 할 수도 있다.
 
+`--base`를 주면 기본은 리뷰용 그림이다. 바뀐 항목과 영향 받는 항목, 그 부모만 묶음 카드로 그리고 나머지는 개수만 센다. 전부 보려면 `--all`을 준다. 리뷰와 로컬 PR의 [구조 변경 요약](./structure-rules.md)은 바뀐 추출기마다 이 명령 줄과 `ges_blick` 호출 줄을 맨 위에 붙인다.
+
 ```bash
 gestalt structure render mcp-tools                     # 작업 트리의 mcp-tools 구조를 그린다
-gestalt structure render mcp-tools --base origin/main  # origin/main 대비 바뀐 항목을 표시해 그린다
+gestalt structure render mcp-tools --base origin/main  # origin/main 대비 바뀐 항목과 영향 받는 항목만 묶어 그린다
+gestalt structure render mcp-tools --base origin/main --all  # 안 바뀐 항목까지 전부 그린다
 gestalt structure render mcp-tools --base v1 --head v2 --out out/mcp.png
 gestalt structure render mcp-tools --base origin/main --open  # Blick 화면에 열고 Ctrl+C까지 띄워 둔다
 ```
 
-| 옵션              | 설명                                                |
-| ----------------- | --------------------------------------------------- |
-| `--base <ref>`    | 비교 기준. 주면 바뀐 항목을 표시한다                |
-| `--head <ref>`    | 그릴 시점. 비우면 작업 트리                         |
-| `--renderer <id>` | 렌더러 ID. 기본 `structure-columns`                 |
-| `--title <text>`  | 그림 제목. 기본은 추출기 ID                         |
-| `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래. `--open`과 같이 줘도 이 경로에 쓴다 |
-| `--open`          | Blick 화면에 연다. 서버를 띄워 두고 Ctrl+C로 멈춘다 |
-| `--no-cache`      | 커밋 시점 캐시를 안 쓴다                            |
+| 옵션              | 설명                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `--base <ref>`    | 비교 기준. 주면 바뀐 항목과 영향 받는 항목만 그린다                                          |
+| `--head <ref>`    | 그릴 시점. 비우면 작업 트리                                                                  |
+| `--all`           | `--base`를 줘도 안 바뀐 항목까지 전부 그린다                                                 |
+| `--renderer <id>` | 렌더러 ID. 기본은 `--base`면 `structure-groups`, 한 시점이나 `--all`이면 `structure-columns` |
+| `--title <text>`  | 그림 제목. 기본은 추출기 ID                                                                  |
+| `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래. `--open`과 같이 줘도 이 경로에 쓴다     |
+| `--open`          | Blick 화면에 연다. 서버를 띄워 두고 Ctrl+C로 멈춘다                                          |
+| `--no-cache`      | 커밋 시점 캐시를 안 쓴다                                                                     |
 
 ```text
-$ gestalt structure render mcp-tools --base origin/main
-PNG: /path/to/repo/.gestalt/structure/renders/mcp-tools-9e4e6a02ccfc.png
-항목 340개 중 340개를 그렸고 변경은 51개예요.
+$ gestalt structure render frontend-routes --base v1 --head v2
+PNG: /path/to/repo/.gestalt/structure/renders/frontend-routes-9e4e6a02ccfc.png
+바뀐 항목 5개와 영향 받는 항목 3개를 묶음 1개로 그렸어요. 안 바뀐 항목 12개는 뺐어요(전부 보려면 --all).
 ```
 
-`--json`을 주면 `pngPath`, `extractor`, `renderer`, `items`, `drawnItems`, `changes`를 싣고 아래처럼 head만 그렸으면 `unchanged: true`도 싣는다.
+`--all`이나 한 시점 그림이면 `항목 340개 중 340개를 그렸고 변경은 51개예요.`처럼 옛 문구를 낸다. `--json`을 주면 `pngPath`, `extractor`, `renderer`, `scope`(`review`나 `all`), `items`, `drawnItems`, `changes`, `groups`(묶음 수)를 싣고 아래처럼 head만 그렸으면 `unchanged: true`도 싣는다.
 
 ### 그리는 내용
 
@@ -1029,12 +1033,35 @@ PNG: /path/to/repo/.gestalt/structure/renders/mcp-tools-9e4e6a02ccfc.png
 | ----------- | -------------------------------------------------------------------------------- |
 | `title`     | 그림 제목                                                                        |
 | `extractor` | 추출기 ID                                                                        |
-| `items`     | `{ id, kind, name, path?, change? }[]`. ID 순으로 정렬한다                       |
-| `relations` | `{ id, kind, from, to, change? }[]`                                              |
+| `scope`     | `review`(바뀐 항목과 영향 받는 항목만)나 `all`(전부)                             |
+| `items`     | 그린 항목. ID 순으로 정렬한다. 칸은 아래 표                                      |
+| `relations` | `{ id, kind, from, to, change? }[]`. 양 끝을 다 그린 관계만 싣는다               |
+| `groups`    | 묶음. 칸은 아래 표                                                               |
+| `omitted`   | `review`에서 뺀 항목, 관계, 묶음 수                                              |
 | `theme`     | 배경, 글자, 선, 추가, 삭제, 변경 색. 디자인 시스템 토큰(`paper` 배경)에서 고른다 |
 
-- `--base` 없이 그리면 `change`가 없다
+| 항목 칸                    | 내용                                                                |
+| -------------------------- | ------------------------------------------------------------------- |
+| `change`                   | `added`, `removed`, `changed`, `renamed`. `--base` 없이 그리면 없다 |
+| `previousName`             | 이름이 바뀐 항목의 옛 이름                                          |
+| `fields`                   | 수정된 항목의 `{ field, before?, after? }[]`. 속성 전후 값          |
+| `affected`                 | 자신은 안 바뀌었지만 바뀐 항목과 관계로 바로 이어진 항목            |
+| `links`                    | 바뀐 항목과 잇는 관계 `{ relation, item, direction, change? }[]`    |
+| `group`, `parent`, `depth` | 속한 묶음, 포함 관계의 부모, 묶음 안 들여쓰기 깊이                  |
+
+| 묶음 칸      | 내용                                                                    |
+| ------------ | ----------------------------------------------------------------------- |
+| `id`, `name` | 묶음 ID와 이름. 이름은 자르지 않는다                                    |
+| `basis`      | 묶은 기준. `item`(포함 사슬 맨 위 항목), `scope`(ID 범위), `kind`(종류) |
+| `items`      | 그린 항목 ID                                                            |
+| `counts`     | `added`, `removed`, `changed`, `renamed`, `affected` 개수               |
+| `unchanged`  | 묶음 안에서 그리지 않은 항목 수                                         |
+| `collapsed`  | 처음에 접힌 채로 그릴지                                                 |
+
 - `--base`를 주면 head 문서에 `added`와 `changed`를 달고 base에만 있던 항목과 관계를 `removed`로 더한다
+- 영향은 한 단계만 본다. 바뀐 항목과 포함이 아닌 관계로 바로 이어진 안 바뀐 항목이 `affected`다. 두 단계 너머까지 넣으면 의존이 많은 레포에서 그림이 다시 전체로 커져서다
+- 묶음은 포함 관계(`contains`)의 맨 위 항목으로 나눈다. 포함 관계가 없으면 ID의 범위(`kind:범위:이름`의 범위, 파일 경로면 그 디렉토리)로, 그것도 없으면 종류로 나눈다
+- `review`는 바뀐 항목과 영향 받는 항목이 8개를 넘는 묶음을 접은 채로 시작한다. 8개 이하면 펼친 채다. `all`은 묶음의 줄 수로 같은 기준을 건다. 접은 묶음은 PNG에서 개수와 대표 항목 세 줄, `외 N개`로 그린다. 삭제, 이름 바뀜, 수정, 추가, 영향 순으로 대표를 고른다
 - 비교 범위에서 그 추출기의 sources가 하나도 안 바뀌었으면 diff가 없다. 이때는 head 시점 구조를 표시 없이 그리고 그렇게 그렸다고 알린다
 - 그 시점에 추출기가 돌 파일이 없으면 그리지 않고 실패한다
 
@@ -1042,10 +1069,11 @@ PNG: /path/to/repo/.gestalt/structure/renders/mcp-tools-9e4e6a02ccfc.png
 
 렌더러는 모델을 받아 도형 목록을 돌려주는 JS다. 내장과 사용자 렌더러가 같은 계약으로 같은 샌드박스에서 돈다. 내장이라고 호스트에서 바로 돌리면 계약이 내장에만 느슨해져서다.
 
-| 렌더러              | 어디에                                 | 그리는 모양                                                                                                                                               |
-| ------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `structure-columns` | 내장(기본)                             | 항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 바뀐 항목을 열 위쪽에 먼저 둔다. 한 열이 40행을 넘으면 옆 열로 넘기고 600개를 넘으면 남은 개수만 적는다 |
-| 사용자 렌더러       | `.gestalt-structure/renderers/<id>.js` | 레포가 정한다. 파일 이름이 ID다                                                                                                                           |
+| 렌더러              | 어디에                                 | 그리는 모양                                                                                                                                                                                                                                         |
+| ------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `structure-groups`  | 내장(`--base` 기본)                    | 묶음마다 카드 하나. 머리에 `+추가 ~수정 -삭제 영향` 개수와 그리지 않은 항목 수를 적고 줄마다 종류와 속성 변화를 두 줄까지 적는다. 영향 줄은 점선, 삭제 줄은 짧은 점선 테두리다. 최대 3열로 쌓고 캔버스 높이를 넘는 묶음은 그리지 않고 개수만 적는다 |
+| `structure-columns` | 내장(한 시점, `--all` 기본)            | 항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 바뀐 항목을 열 위쪽에 먼저 둔다. 한 열이 40행을 넘으면 옆 열로 넘기고 600개를 넘으면 남은 개수만 적는다                                                                                           |
+| 사용자 렌더러       | `.gestalt-structure/renderers/<id>.js` | 레포가 정한다. 파일 이름이 ID다                                                                                                                                                                                                                     |
 
 사용자 렌더러 ID는 영소문자와 숫자로 시작하고 영소문자, 숫자, `.`, `_`, `-`로 64자까지다. 이 꼴에 안 맞는 파일은 목록에 안 나온다. 내장과 ID가 겹치면 오류다.
 
@@ -1261,5 +1289,5 @@ gestalt structure bookmark remove api-v2
 - **스냅샷은 작업 트리에서만 쓴다.** 특정 커밋의 구조를 스냅샷과 비교하려면 그 커밋을 체크아웃한다
 - **`diff`는 merge-base를 안 잡는다.** [예시](#예시)의 마지막 문단을 본다
 - **같은 PNG는 같은 머신에서만 보장한다.** 글꼴과 librsvg 버전이 다르면 같은 SVG도 픽셀이 달라질 수 있다. 머신을 넘어 비교하려면 SVG나 구조 문서를 비교한다
-- **`structure-columns`는 600개를 넘는 항목을 안 그린다.** 넘친 항목은 개수만 적고 Blick에서 고를 수도 없다. `ts-public-api`처럼 큰 추출기는 비교 그림(`--base`)으로 바뀐 항목을 위로 올려 본다
+- **`structure-columns`는 600개를 넘는 항목을 안 그린다.** 넘친 항목은 개수만 적고 Blick에서 고를 수도 없다. `ts-public-api`처럼 큰 추출기는 비교 그림(`--base`)으로 바뀐 항목과 영향 받는 항목만 묶어 본다. `structure-groups`는 캔버스 높이를 넘는 묶음을 통째로 빼고 개수만 적는다
 - **sweep은 머지 커밋을 첫 부모 기준으로만 본다.** 머지로 들어온 브랜치 안 커밋은 범위에 있으면 따로 세지만 머지 커밋 자체의 변경은 첫 부모 대비 전체다

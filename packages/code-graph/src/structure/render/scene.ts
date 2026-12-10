@@ -4,9 +4,13 @@
  * `<script>`, 외부 url()을 넣을 길이 없어서 래스터화(librsvg)와 화면 양쪽에서 파일이나 네트워크를 못 읽는다
  */
 
-/** 도형 하나에 붙는 선택 대상. 구조 항목 ID다. Blick이 이 값으로 사용자의 선택을 받는다 */
+/**
+ * 도형 하나에 붙는 선택 대상. item은 구조 항목 ID라 Blick이 이 값으로 사용자의 선택을 받는다.
+ * group은 묶음 ID라 Blick이 누르면 그 묶음을 펼치거나 접는다
+ */
 interface ItemRef {
   item?: string;
+  group?: string;
 }
 
 interface Paint {
@@ -112,13 +116,19 @@ function optMatch(raw: Raw, key: string, re: RegExp, maxLen: number): string | u
   return v;
 }
 
-function optItem(raw: Raw): ItemRef {
-  const v = raw['item'];
-  if (v === undefined) return {};
+function optRef(raw: Raw, key: 'item' | 'group'): string | undefined {
+  const v = raw[key];
+  if (v === undefined) return undefined;
   if (typeof v !== 'string' || v.length === 0 || v.length > MAX_ITEM_ID) {
-    throw new SceneError('item은 비지 않은 문자열이어야 합니다');
+    throw new SceneError(`${key}는 비지 않은 문자열이어야 합니다`);
   }
-  return { item: v };
+  return v;
+}
+
+function optItem(raw: Raw): ItemRef {
+  const item = optRef(raw, 'item');
+  const group = optRef(raw, 'group');
+  return { ...(item !== undefined ? { item } : {}), ...(group !== undefined ? { group } : {}) };
 }
 
 function paint(raw: Raw): Paint {
@@ -258,15 +268,16 @@ function paintAttrs(p: Paint): [string, string | number | undefined][] {
 
 function shapeSvg(s: Shape): string {
   const item: [string, string | undefined] = ['data-item', s.item];
+  const group: [string, string | undefined] = ['data-group', s.group];
   switch (s.type) {
     case 'rect':
-      return `<rect${attrs([['x', s.x], ['y', s.y], ['width', s.width], ['height', s.height], ['rx', s.rx], ...paintAttrs(s), item])}/>`;
+      return `<rect${attrs([['x', s.x], ['y', s.y], ['width', s.width], ['height', s.height], ['rx', s.rx], ...paintAttrs(s), item, group])}/>`;
     case 'line':
-      return `<line${attrs([['x1', s.x1], ['y1', s.y1], ['x2', s.x2], ['y2', s.y2], ...paintAttrs(s), item])}/>`;
+      return `<line${attrs([['x1', s.x1], ['y1', s.y1], ['x2', s.x2], ['y2', s.y2], ...paintAttrs(s), item, group])}/>`;
     case 'path':
-      return `<path${attrs([['d', s.d], ...paintAttrs({ fill: 'none', ...s }), item])}/>`;
+      return `<path${attrs([['d', s.d], ...paintAttrs({ fill: 'none', ...s }), item, group])}/>`;
     case 'circle':
-      return `<circle${attrs([['cx', s.cx], ['cy', s.cy], ['r', s.r], ...paintAttrs(s), item])}/>`;
+      return `<circle${attrs([['cx', s.cx], ['cy', s.cy], ['r', s.r], ...paintAttrs(s), item, group])}/>`;
     case 'text':
       return `<text${attrs([
         ['x', s.x],
@@ -276,6 +287,7 @@ function shapeSvg(s: Shape): string {
         ['text-anchor', s.anchor],
         ['font-weight', s.weight],
         item,
+        group,
       ])}>${escapeXml(s.text)}</text>`;
   }
 }
@@ -292,6 +304,11 @@ export function sceneToSvg(scene: Scene): string {
     scene.shapes.map(shapeSvg).join('') +
     '</svg>'
   );
+}
+
+/** 그림에 나온 묶음 ID. 화면이 펼치고 접을 수 있는 대상이다 */
+export function sceneGroupIds(scene: Scene): string[] {
+  return [...new Set(scene.shapes.flatMap((s) => (s.group ? [s.group] : [])))];
 }
 
 /** 그림에 나온 항목 ID. 화면이 고를 수 있는 대상이다 */

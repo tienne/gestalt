@@ -1,0 +1,258 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { StructureDocument, StructureItem } from '#code-graph/structure/types.js';
+import { diffStructure } from '#code-graph/structure/diff.js';
+import {
+  ALL_SCOPE_RENDERER_ID,
+  DEFAULT_RENDERER_ID,
+  GROUP_EXPAND_LIMIT,
+  containmentOf,
+  findRenderer,
+  idScope,
+  projectionFromDiff,
+  projectionFromDocument,
+  projectionTheme,
+  renderScene,
+  sceneGroupIds,
+  sceneItemIds,
+  type ProjectionModel,
+} from '#code-graph/structure/render/index.js';
+
+const FIXTURES = join(import.meta.dirname, '../../fixtures/structure');
+
+function fixture(path: string): StructureDocument {
+  return JSON.parse(
+    readFileSync(join(FIXTURES, path, 'expected.json'), 'utf8'),
+  ) as StructureDocument;
+}
+
+function item(
+  id: string,
+  kind: string,
+  attributes: StructureItem['attributes'] = {},
+): StructureItem {
+  return { id, kind, name: id.split('#').pop()!, attributes };
+}
+
+function rel(kind: string, from: string, to: string) {
+  return { id: `${kind}:${from}->${to}`, kind, from, to, attributes: {} };
+}
+
+function docOf(items: StructureItem[], relations: ReturnType<typeof rel>[]): StructureDocument {
+  return { schemaVersion: 1, extractor: 'sample', items, relations };
+}
+
+async function draw(model: ProjectionModel, id = DEFAULT_RENDERER_ID) {
+  const renderer = findRenderer(process.cwd(), id);
+  return renderScene(renderer.id, renderer.code, { ...model, theme: projectionTheme() });
+}
+
+function texts(scene: Awaited<ReturnType<typeof draw>>): string[] {
+  return scene.shapes.flatMap((s) => (s.type === 'text' ? [s.text] : []));
+}
+
+describe('묶기 기준', () => {
+  it('포함 관계를 고른다', () => {
+    expect(containmentOf('contains')).toBe('down');
+    expect(containmentOf('has-field')).toBe('down');
+    expect(containmentOf('child-of')).toBe('up');
+    expect(containmentOf('uses')).toBeUndefined();
+    expect(containmentOf('depends-on')).toBeUndefined();
+  });
+
+  it('ID 범위를 꺼내고 파일 경로면 디렉토리를 쓴다', () => {
+    expect(idScope('page:apps/web#/cart')).toBe('apps/web');
+    expect(idScope('component:apps/web/src/pages/Cart.tsx#Cart')).toBe('apps/web/src/pages');
+    expect(idScope('workspace-package:@scope/a')).toBeUndefined();
+  });
+
+  it('추출기 여섯 가지 fixture가 포함 관계나 범위, 종류로 묶인다', () => {
+    const groupsOf = (path: string) =>
+      projectionFromDocument(fixture(path), path, 'all').groups.map(
+        (g) => `${g.basis}:${g.name}:${g.items.length}`,
+      );
+    expect(groupsOf('routes/frontend-routes')).toEqual(['scope:apps/admin:4', 'scope:apps/web:14']);
+    expect(groupsOf('generic/frontend-components')).toEqual([
+      'scope:apps/store/src:1',
+      'scope:apps/store/src/pages:3',
+      'scope:apps/store/src/ui:4',
+      'scope:packages/kit/src:1',
+    ]);
+    expect(groupsOf('ts-public-api')).toEqual([
+      'item:@acme/app:1',
+      'item:@acme/lib:25',
+      'item:@acme/lib/math:2',
+      'item:acme-root:26',
+    ]);
+    expect(groupsOf('workspace-deps')).toEqual(['kind:workspace-package:4']);
+    expect(groupsOf('mcp-tools')).toEqual(['item:notes:7', 'item:search:7', 'item:status:1']);
+    expect(groupsOf('github-actions')).toEqual([
+      'item:.github/workflows/deploy.yaml:1',
+      'item:CI:3',
+    ]);
+  });
+});
+
+describe('리뷰 범위', () => {
+  const base = docOf(
+    [
+      item('tool:a', 'tool'),
+      item('field:a#x', 'field', { type: 'string' }),
+      item('field:a#y', 'field'),
+      item('tool:b', 'tool'),
+      item('field:b#z', 'field'),
+      item('page:web#/home', 'page'),
+      item('page:web#/cart', 'page'),
+      item('layout:web#Shell', 'layout', { guard: false }),
+    ],
+    [
+      rel('has-field', 'tool:a', 'field:a#x'),
+      rel('has-field', 'tool:a', 'field:a#y'),
+      rel('has-field', 'tool:b', 'field:b#z'),
+      rel('uses', 'page:web#/home', 'layout:web#Shell'),
+    ],
+  );
+  const head = docOf(
+    [
+      item('tool:a', 'tool'),
+      item('field:a#x', 'field', { type: 'number' }),
+      item('field:a#y', 'field'),
+      item('tool:b', 'tool'),
+      item('field:b#z', 'field'),
+      item('page:web#/home', 'page'),
+      item('page:web#/cart', 'page'),
+      item('page:web#/new', 'page'),
+      item('layout:web#Shell', 'layout', { guard: true }),
+    ],
+    [
+      rel('has-field', 'tool:a', 'field:a#x'),
+      rel('has-field', 'tool:a', 'field:a#y'),
+      rel('has-field', 'tool:b', 'field:b#z'),
+      rel('uses', 'page:web#/home', 'layout:web#Shell'),
+      rel('uses', 'page:web#/cart', 'layout:web#Shell'),
+    ],
+  );
+  const model = projectionFromDiff(diffStructure(base, head), head, 'sample', 'review');
+
+  it('바뀐 항목과 부모, 영향 받는 항목만 남기고 나머지는 센다', () => {
+    expect(model.scope).toBe('review');
+    expect(model.items.map((i) => i.id).sort()).toEqual([
+      'field:a#x',
+      'layout:web#Shell',
+      'page:web#/cart',
+      'page:web#/home',
+      'page:web#/new',
+      'tool:a',
+    ]);
+    expect(model.omitted).toEqual({ items: 3, relations: 2, groups: 1 });
+  });
+
+  it('바뀐 항목에 기대는 쪽과 관계가 바뀐 쪽을 영향으로 표시한다', () => {
+    const byId = new Map(model.items.map((i) => [i.id, i]));
+    expect(byId.get('page:web#/home')).toMatchObject({
+      affected: true,
+      links: [{ relation: 'uses', item: 'layout:web#Shell', direction: 'out' }],
+    });
+    expect(byId.get('page:web#/cart')).toMatchObject({
+      affected: true,
+      links: [{ relation: 'uses', item: 'layout:web#Shell', direction: 'out', change: 'added' }],
+    });
+    expect(byId.get('tool:a')?.affected).toBeUndefined();
+    expect(byId.get('field:a#x')?.fields).toEqual([
+      { field: 'attributes.type', before: 'string', after: 'number' },
+    ]);
+  });
+
+  it('묶음에 변경 개수와 그대로 개수를 단다', () => {
+    const groups = new Map(model.groups.map((g) => [g.id, g]));
+    expect(groups.get('tool:a')).toMatchObject({
+      basis: 'item',
+      items: ['field:a#x'],
+      counts: { added: 0, changed: 1, removed: 0, renamed: 0, affected: 0 },
+      unchanged: 2,
+      collapsed: false,
+    });
+    expect(groups.get('@scope:web')).toMatchObject({
+      counts: { added: 1, changed: 1, affected: 2 },
+      unchanged: 0,
+    });
+    expect(model.groups[0]!.id).toBe('@scope:web');
+  });
+
+  it('바뀐 항목이 상한을 넘는 묶음은 접은 채로 시작한다', () => {
+    const fields = (n: number) =>
+      Array.from({ length: n }, (_, i) => item(`field:t#f${i}`, 'field'));
+    const grow = (n: number) => {
+      const before = docOf([item('tool:t', 'tool')], []);
+      const after = docOf(
+        [item('tool:t', 'tool'), ...fields(n)],
+        fields(n).map((f) => rel('has-field', 'tool:t', f.id)),
+      );
+      return projectionFromDiff(diffStructure(before, after), after, 't', 'review').groups[0]!;
+    };
+    expect(grow(GROUP_EXPAND_LIMIT).collapsed).toBe(false);
+    expect(grow(GROUP_EXPAND_LIMIT + 1).collapsed).toBe(true);
+  });
+
+  it('all이면 안 바뀐 항목까지 전부 남긴다', () => {
+    const all = projectionFromDiff(diffStructure(base, head), head, 'sample', 'all');
+    expect(all.items).toHaveLength(head.items.length);
+    expect(all.omitted).toEqual({ items: 0, relations: 0, groups: 0 });
+  });
+
+  it('비교했는데 안 바뀐 그림은 리뷰 범위에서 비어 있다', () => {
+    const empty = projectionFromDocument(head, 'sample', 'review');
+    expect(empty.items).toEqual([]);
+    expect(empty.groups).toEqual([]);
+    expect(empty.omitted?.items).toBe(head.items.length);
+  });
+});
+
+describe('묶음 카드 렌더러', () => {
+  it('리뷰 그림이 기본이고 전부 그리기는 열 배치다', () => {
+    expect(DEFAULT_RENDERER_ID).toBe('structure-groups');
+    expect(ALL_SCOPE_RENDERER_ID).toBe('structure-columns');
+  });
+
+  it('묶음 머리에 묶음 ID를, 줄에 항목 ID를 달고 이름을 자르지 않는다', async () => {
+    const long = `field:a#${'veryLongFieldName'.repeat(6)}`;
+    const before = docOf([item('tool:a', 'tool')], []);
+    const after = docOf(
+      [item('tool:a', 'tool'), item(long, 'field')],
+      [rel('has-field', 'tool:a', long)],
+    );
+    const scene = await draw(
+      projectionFromDiff(diffStructure(before, after), after, 't', 'review'),
+    );
+    expect(sceneGroupIds(scene)).toEqual(['tool:a']);
+    expect(sceneItemIds(scene)).toEqual([long]);
+    expect(texts(scene).join('')).toContain('veryLongFieldName'.repeat(6));
+    expect(texts(scene).some((t) => t.includes('…'))).toBe(false);
+  });
+
+  it('접은 묶음은 대표 줄과 남은 개수만 그린다', async () => {
+    const n = GROUP_EXPAND_LIMIT + 4;
+    const fields = Array.from({ length: n }, (_, i) => item(`field:t#f${i}`, 'field'));
+    const before = docOf([item('tool:t', 'tool')], []);
+    const after = docOf(
+      [item('tool:t', 'tool'), ...fields],
+      fields.map((f) => rel('has-field', 'tool:t', f.id)),
+    );
+    const model = projectionFromDiff(diffStructure(before, after), after, 't', 'review');
+    const scene = await draw(model);
+    expect(sceneItemIds(scene)).toHaveLength(3);
+    expect(texts(scene)).toContain(`외 ${n - 3}개`);
+
+    const opened = await draw({
+      ...model,
+      groups: model.groups.map((g) => ({ ...g, collapsed: false })),
+    });
+    expect(sceneItemIds(opened)).toHaveLength(n);
+  });
+
+  it('바뀐 항목이 없으면 그렇다고 적는다', async () => {
+    const scene = await draw(projectionFromDocument(fixture('mcp-tools'), 'm', 'review'));
+    expect(texts(scene)).toContain('바뀐 항목이 없어요');
+  });
+});
