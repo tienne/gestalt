@@ -9,6 +9,7 @@ import { STRUCTURE_API_CODE } from './builtin-api.js';
 import { STRUCTURE_ER_CODE } from './builtin-er.js';
 import { STRUCTURE_POLICY_CODE } from './builtin-policy.js';
 import { STRUCTURE_CHIPS_CODE } from './builtin-chips.js';
+import { STRUCTURE_BARS_CODE } from './builtin-bars.js';
 import { STRUCTURE_GRAPH_CODE } from './builtin-graph.js';
 import type { ProjectionModel } from './projection.js';
 import type { ExtractorFamily } from '../extractor.js';
@@ -291,6 +292,12 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
     code: STRUCTURE_CHIPS_CODE,
   },
   {
+    id: 'structure-bars',
+    description:
+      '숫자 속성을 큰 값부터 가로 막대로 세운다. 바뀐 항목은 이전 값을 점선 윤곽으로 겹치고 차이를 적는다',
+    code: STRUCTURE_BARS_CODE,
+  },
+  {
     id: 'structure-columns',
     description:
       '항목을 종류별 열로 세우고 관계를 곡선으로 잇는다. 추가, 삭제, 변경을 색과 기호로 표시한다',
@@ -312,6 +319,8 @@ export const ER_RENDERER_ID = 'structure-er';
 export const POLICY_RENDERER_ID = 'structure-policy';
 /** 설정 파일 하나가 항목 하나인 추출기의 기본 렌더러 */
 export const CHIPS_RENDERER_ID = 'structure-chips';
+/** 숫자를 세는 추출기의 기본 렌더러 */
+export const BARS_RENDERER_ID = 'structure-bars';
 const SIGNATURE_FIELD = 'attributes.signature';
 
 /**
@@ -327,6 +336,7 @@ const FAMILY_RENDERER: Partial<Record<ExtractorFamily, string>> = {
 const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {
   'tetragon-policies': POLICY_RENDERER_ID,
   'github-agentic-workflows': CHIPS_RENDERER_ID,
+  'code-statistics': BARS_RENDERER_ID,
 };
 
 /** 내장 추출기의 기본 렌더러. 사용자 추출기나 묶음에 정해 둔 그림이 없으면 undefined */

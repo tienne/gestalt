@@ -7,6 +7,7 @@ import { diffStructure } from '#code-graph/structure/diff.js';
 import {
   ALL_SCOPE_RENDERER_ID,
   API_RENDERER_ID,
+  BARS_RENDERER_ID,
   CHIPS_RENDERER_ID,
   DEFAULT_RENDERER_ID,
   ER_RENDERER_ID,
@@ -470,6 +471,7 @@ describe('추출기에 맞춘 렌더러', () => {
     const cases: [string, string][] = [
       ['infra-ci/tetragon-policies', POLICY_RENDERER_ID],
       ['infra-ci/github-agentic-workflows', CHIPS_RENDERER_ID],
+      ['generic/code-statistics', BARS_RENDERER_ID],
     ];
     for (const [path, id] of cases) {
       expect(defaultRendererId(projectionFromDocument(fixture(path), 'fx', 'all'))).toBe(id);
@@ -503,5 +505,17 @@ describe('추출기에 맞춘 렌더러', () => {
     const before = changedFrom(after, 'workflow:issue-triage', { engine: 'copilot' });
     const scene = await draw(reviewOf(before, after, 'infra-ci'), CHIPS_RENDERER_ID);
     expect(texts(scene)).toContain('engine copilot → claude');
+  });
+
+  it('막대는 큰 값부터 세우고 바뀐 값의 차이를 적는다', async () => {
+    const after = fixture('generic/code-statistics');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), BARS_RENDERER_ID);
+    const names = texts(all).filter((x) =>
+      ['TypeScript', 'Python', 'YAML', 'Markdown'].includes(x),
+    );
+    expect(names).toEqual(['TypeScript', 'Python', 'YAML', 'Markdown']);
+    const before = changedFrom(after, 'language:TypeScript', { code: 7 });
+    const scene = await draw(reviewOf(before, after, 'generic'), BARS_RENDERER_ID);
+    expect(texts(scene)).toEqual(expect.arrayContaining(['+4', '합계 변화 +4']));
   });
 });
