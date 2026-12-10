@@ -51,10 +51,12 @@ export const EXCLUDED_FILES: readonly string[] = [
 ];
 
 /**
- * PR6에서 지울 옛 토큰 이름. 새 값과 같거나 새 값에 대응하는 자리가 없어 이름을 그대로 쓰는 토큰은 뺀다.
+ * PR6에서 지운 옛 토큰 이름이다. 새 값과 같거나 새 값에 대응하는 자리가 없어 이름을 그대로 쓰는 토큰은 뺀다.
  * --gestalt-radius-pill(999px)과 --gestalt-weight-regular(400)는 새 값과 같고 --gestalt-motion-stagger,
  * --gestalt-motion-activity, --gestalt-ease-linear는 전환이 아니라 순서 지연과 반복 회전이라 새 모션 단계에 없다.
- * 뒤에 글자나 -가 붙으면 다른 이름(--gestalt-shadow-tab-active, --gestalt-radius-prompt-card)이라 끊는다
+ * 뒤에 글자나 -가 붙으면 다른 이름(--gestalt-shadow-tab-active, --gestalt-radius-prompt-card)이라 끊는다.
+ * 단 radius-card는 PR6에서 20px 새 카드 이름으로 다시 쓰였는데 아직 이 목록에 남아 있고 지운 --gestalt-popover-shadow는 빠져 있다.
+ * 정리는 docs/design-system.md 하드코딩 증가 차단 절의 후속에서 한다
  */
 const LEGACY_TOKEN =
   /--gestalt-(?:radius-(?:sm|md|lg|full|control|card|badge)|weight-(?:medium|strong)|font-size-\d+|text-(?:caption|body|title|headline|display)|tracking-(?:display|title|body)|shadow-(?:overlay|edge|active)|motion-(?:fast|base|slow)|ease-(?:enter|move))(?![\w-])/g;
