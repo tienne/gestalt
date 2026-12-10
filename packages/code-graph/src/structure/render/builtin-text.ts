@@ -262,23 +262,27 @@ var FOOT_H = 34;
 function footerBand(t, input, width, y, parts) {
   var out = [{ type: 'rect', x: 0, y: y, width: width, height: FOOT_H, fill: t.surface },
     { type: 'line', x1: 0, y1: y, x2: width, y2: y, stroke: t.border, strokeWidth: 1 }];
-  var x = 24, ty = y + FOOT_H / 2 + 4;
+  var x = SCENE_PAD, ty = y + FOOT_H / 2 + 4;
   parts.forEach(function (p) {
     var w = textWidth(p.text, 12);
-    if (x + w > width - 24) return;
+    if (x + w > width - SCENE_PAD) return;
     out.push({ type: 'text', x: x, y: ty, text: p.text, size: 12, weight: 'bold', fill: p.fill });
     x += w + 16;
   });
-  var room = width - 24 - x - 16;
-  if (room > 80) out.push({ type: 'text', x: width - 24, y: ty, text: clip(input.title, room, 11), size: 11, fill: t.muted, anchor: 'end' });
+  var room = width - SCENE_PAD - x - 16;
+  if (room > 80) out.push({ type: 'text', x: width - SCENE_PAD, y: ty, text: clip(input.title, room, 11), size: 11, fill: t.muted, anchor: 'end' });
   return out;
 }
 function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 function num(v) { return typeof v === 'number' && isFinite(v) ? v : undefined; }
+// id를 키로 쓰는 맵. id가 constructor나 __proto__여도 Object.prototype의 값을 집지 않는다
+function dict() { return Object.create(null); }
+// 그림 가장자리 여백과 가장 낮은 그림 높이. 바닥 띠를 쓰는 렌더러가 다 같이 쓴다
+var SCENE_PAD = 24, SCENE_MIN_H = 84;
 // 본문 아래에 안내 문구를 적고 점 격자와 바닥 띠를 붙여 그림을 끝낸다. 렌더러마다 같은 꼬리를 복사해 두면 띠 높이나 간격을 바꿀 때 한 곳이 빠진다
 function finishScene(t, input, width, bottom, notes, layers) {
-  var foot = notes.map(function (n, i) { return { type: 'text', x: 24, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted }; });
-  var footY = Math.max(bottom + notes.length * 20 + 24, 84);
+  var foot = notes.map(function (n, i) { return { type: 'text', x: SCENE_PAD, y: bottom + SCENE_PAD + i * 20, text: n, size: 12, fill: t.muted }; });
+  var footY = Math.max(bottom + notes.length * 20 + SCENE_PAD, SCENE_MIN_H);
   var band = footerBand(t, input, width, footY, summaryParts(t, input, groupTotals(input.groups || [])));
   var shapes = dotGrid(t, width, footY);
   layers.concat([foot, band]).forEach(function (l) { shapes = shapes.concat(l); });

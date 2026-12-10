@@ -15,12 +15,12 @@ function render(input) {
   var PAD = 24, W = 1080, MARK_W = 22, RULE_W = 300, EFFECT_W = 170, MATCH_W = 300, CELL = 10, GAP = 26, MAX_H = 5800;
   var NAME = 12, SUB = 11, LINE = 17;
   var SIGN = { added: '+', removed: '-', changed: '~', renamed: '~' };
-  var byId = {};
+  var byId = dict();
   input.items.forEach(function (item) { byId[item.id] = item; });
   function attr(item, key) { return item.attributes ? item.attributes[key] : undefined; }
   function rank(item) { return topRisk(item.risks) ? 0 : item.change ? 1 : 2; }
 
-  var hooksOf = {}, targetsOf = {}, appliedBy = {}, owned = {};
+  var hooksOf = dict(), targetsOf = dict(), appliedBy = dict(), owned = dict();
   input.relations.forEach(function (r) {
     if (!byId[r.from] || !byId[r.to]) return;
     if (r.kind === 'hooks') { (hooksOf[r.from] = hooksOf[r.from] || []).push(r); owned[r.to] = true; }
@@ -31,7 +31,7 @@ function render(input) {
   });
   var policies = input.items.filter(function (i) { return i.kind === 'policy' || hooksOf[i.id]; });
   policies.sort(function (a, b) { return rank(a) - rank(b) || cmp(a.name, b.name); });
-  var isPolicy = {};
+  var isPolicy = dict();
   policies.forEach(function (p) { isPolicy[p.id] = true; });
   var rest = input.items.filter(function (i) { return !isPolicy[i.id] && !owned[i.id]; });
   rest.sort(function (a, b) { return rank(a) - rank(b) || cmp(a.kind, b.kind) || cmp(a.name, b.name); });

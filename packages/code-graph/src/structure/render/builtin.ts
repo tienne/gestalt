@@ -44,10 +44,12 @@ function render(input) {
     return out;
   }
   function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+  // 이 렌더러에는 공용 도우미가 안 붙어서 따로 둔다
+  function dict() { return Object.create(null); }
   function rank(item) { return item.change ? CHANGE_ORDER[item.change] : 3; }
 
   var kinds = [];
-  var byKind = {};
+  var byKind = dict();
   input.items.forEach(function (item) {
     if (!byKind[item.kind]) { byKind[item.kind] = []; kinds.push(item.kind); }
     byKind[item.kind].push(item);
@@ -55,7 +57,7 @@ function render(input) {
   kinds.sort(cmp);
 
   var shapes = [];
-  var pos = {};
+  var pos = dict();
   var x = PAD;
   var drawn = 0;
   var hidden = 0;
@@ -133,7 +135,7 @@ function render(input) {
   var NAME = 14, SUB = 11;
   var MARK = { added: '+', removed: '-', changed: '~', renamed: '~' };
   var RANK = { removed: 0, renamed: 1, changed: 2, added: 3 };
-  var byId = {};
+  var byId = dict();
   input.items.forEach(function (item) { byId[item.id] = item; });
   var groups = input.groups || [];
 
@@ -245,14 +247,7 @@ function render(input) {
   if (groups.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
   if (dropped > 0) notes.push('묶음 ' + dropped + '개는 그림이 너무 길어 그리지 않았어요');
   if (o && o.groups > 0) notes.push('안 바뀐 묶음 ' + o.groups + '개는 그리지 않았어요');
-  var foot = [];
-  notes.forEach(function (n, i) {
-    foot.push({ type: 'text', x: PAD, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted });
-  });
-  var footY = Math.max(bottom + notes.length * 20 + PAD, PAD + 60);
-  var height = footY + FOOT_H;
-  var band = footerBand(t, input, width, footY, summaryParts(t, input, groupTotals(groups)));
-  return { width: width, height: height, background: t.background, shapes: dotGrid(t, width, footY).concat(body, foot, band) };
+  return finishScene(t, input, width, bottom, notes, [body]);
 }
 `;
 
@@ -302,7 +297,7 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
   {
     id: 'structure-text-diff',
     description:
-      '여러 줄 글자 속성을 줄 번호와 함께 줄 단위로 비교한다. 리뷰 범위에서는 바뀐 줄 앞뒤 두 줄만 남기고 접는다. 항목마다 120줄까지 그리고 넘친 지운 줄과 든 줄은 개수만 적는다',
+      '여러 줄 글자 속성을 줄 번호와 함께 줄 단위로 비교한다. 리뷰 범위에서는 바뀐 줄 앞뒤 두 줄만 남기고 접는다. 항목마다 120줄까지 그리고 넘친 지운 줄과 추가한 줄은 개수만 적는다',
     code: STRUCTURE_TEXT_DIFF_CODE,
   },
   {

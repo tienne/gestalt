@@ -16,7 +16,7 @@ function render(input) {
   var HEAD = 14, NAME = 13, CODE = 12, SUB = 11, CHIP_H = 18, INDENT = 14;
   var RANK = { removed: 0, renamed: 1, changed: 2, added: 3 };
   var SIGNATURE = 'attributes.signature';
-  var byId = {};
+  var byId = dict();
   input.items.forEach(function (item) { byId[item.id] = item; });
   var groups = input.groups || [];
   var RIGHT_X = LEFT_W + COL_GAP, RIGHT_W = W - PAD * 2 - RIGHT_X - 12;
@@ -252,6 +252,7 @@ function render(input) {
   });
   y += notes.length * 20;
 
+  // finishScene을 안 쓴다. 메모를 표 바로 아래 붙이고 최소 높이도 PAD + 80으로 더 크다
   var footY = Math.ceil(Math.max(y + PAD - GAP, PAD + 80));
   return {
     width: W,

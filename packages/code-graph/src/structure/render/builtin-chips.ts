@@ -17,11 +17,11 @@ function render(input) {
   var LABEL = { triggers: 'Triggers', tools: 'Tools', bash: 'Bash', githubToolsets: 'GitHub toolsets', mcpServers: 'MCP 서버', network: 'Network',
     permissions: 'Permissions', safeOutputs: 'Safe outputs', secrets: 'Secrets', deprecated: '낡은 설정', imports: 'Imports' };
   var FIRST = ['triggers', 'tools', 'bash', 'githubToolsets', 'mcpServers', 'network', 'permissions', 'safeOutputs', 'secrets'];
-  var byId = {};
+  var byId = dict();
   input.items.forEach(function (item) { byId[item.id] = item; });
   function rank(item) { return topRisk(item.risks) ? 0 : item.change ? 1 : 2; }
 
-  var outRel = {}, inRel = {}, target = {};
+  var outRel = dict(), inRel = dict(), target = dict();
   input.relations.forEach(function (r) {
     if (!byId[r.from] || !byId[r.to]) return;
     (outRel[r.from] = outRel[r.from] || []).push(r);
@@ -32,10 +32,10 @@ function render(input) {
   var cards = input.items.filter(function (i) { return i.kind === 'workflow'; });
   if (cards.length === 0) cards = input.items.filter(function (i) { return !target[i.id]; });
   if (cards.length === 0) cards = input.items.slice();
-  var onCard = {};
+  var onCard = dict();
   cards.forEach(function (c) { onCard[c.id] = true; });
   // 어느 카드에도 안 붙은 항목은 남은 항목 카드로 모은다
-  var linked = {};
+  var linked = dict();
   cards.forEach(function (c) {
     (outRel[c.id] || []).forEach(function (r) { linked[r.to] = true; });
     (inRel[c.id] || []).forEach(function (r) { linked[r.from] = true; });
@@ -89,7 +89,7 @@ function render(input) {
     var sub = [item.kind !== 'workflow' ? item.kind : '', item.path || ''].filter(function (x) { return !!x; }).join('  ');
     if (sub) { s.push({ type: 'text', x: IN, y: y + 11, text: clip(sub, inner, 11), size: 11, fill: t.muted, item: item.id }); y += 16; }
     // 이 항목을 묶는 쪽. 들어오는 관계의 출발 항목 이름을 종류와 함께 적는다
-    var by = {};
+    var by = dict();
     (inRel[item.id] || []).forEach(function (r) { (by[r.kind] = by[r.kind] || []).push(r); });
     Object.keys(by).sort(cmp).forEach(function (k) {
       var lab = (byId[by[k][0].from] || {}).kind || k;
@@ -123,7 +123,7 @@ function render(input) {
       if (isList(item, k)) section(LABEL[k] || k, listDelta(item, k));
       else scalars.push(scalarChip(item, k));
     });
-    var outBy = {};
+    var outBy = dict();
     (outRel[item.id] || []).forEach(function (r) { (outBy[r.kind] = outBy[r.kind] || []).push(r); });
     Object.keys(outBy).sort(cmp).forEach(function (k) {
       section(LABEL[k] || k, outBy[k].map(function (r) { return relChip(r, 'to'); }));

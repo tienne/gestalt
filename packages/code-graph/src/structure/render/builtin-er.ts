@@ -20,25 +20,24 @@ function render(input) {
   // 삭제는 취소선으로 보이므로 기호를 안 붙인다. 붙이면 기호까지 줄이 그어진다
   var MARK = { added: '+', removed: '', changed: '~', renamed: '~' };
   function marked(change, text) { return change && MARK[change] ? MARK[change] + ' ' + text : text; }
-  var byId = {};
+  var byId = dict();
   input.items.forEach(function (item) { byId[item.id] = item; });
   var groups = input.groups || [];
 
-  function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
   function own(id) { var i = id.indexOf('#'); return i >= 0 ? id.slice(i + 1) : id; }
   function attr(item, key) { return item && item.attributes ? item.attributes[key] : undefined; }
   function list(v) { return Array.isArray(v) ? v : []; }
   function plainType(v) { return typeof v === 'string' ? v.replace(/[^A-Za-z0-9_]/g, '') : ''; }
 
   // 외래키: 칸 ID → 관계 목록. 여러 칸 외래키는 관계가 첫 칸에서만 나가므로 나머지 칸은 표시만 단다
-  var fkOf = {}, fkCols = {};
+  var fkOf = dict(), fkCols = dict();
   input.relations.forEach(function (r) {
     if (r.kind !== 'references') return;
     (fkOf[r.from] = fkOf[r.from] || []).push(r);
     var from = byId[r.from];
     if (from && from.parent) list(attr(r, 'columns')).forEach(function (c) { fkCols[from.parent + '#' + c] = true; });
   });
-  var enums = {};
+  var enums = dict();
   input.items.forEach(function (item) { if (item.kind === 'db-enum') enums[item.name] = item.id; });
 
   function keysOf(table, col) {
@@ -110,14 +109,14 @@ function render(input) {
   });
 
   // 열: 참조 받는 테이블이 왼쪽이다. 테이블 열은 참조하는 대상 열 중 가장 오른쪽 열 + 1이다. 순환은 방문 중인 쪽을 건너뛴다.
-  // 사슬이 수백 단이어도 스택이 넘치지 않게 재귀 대신 쌓기 목록으로 깊이 우선으로 돈다
-  var cardOf = {}, rowCard = {};
+  // 사슬이 수백 단이어도 호출 스택이 넘치지 않게 재귀 대신 stack 배열로 깊이 우선 순회한다
+  var cardOf = dict(), rowCard = dict();
   cards.forEach(function (c) {
     cardOf[c.id] = c;
     if (c.item) cardOf[c.item.id] = c;
     c.rows.forEach(function (r) { rowCard[r.id] = c; });
   });
-  var targets = {};
+  var targets = dict();
   input.relations.forEach(function (r) {
     if (r.kind !== 'references') return;
     var from = byId[r.from];
@@ -125,7 +124,7 @@ function render(input) {
     var dst = cardOf[r.to];
     if (src && dst && src !== dst && !src.enumCard) (targets[src.id] = targets[src.id] || []).push(dst);
   });
-  var layerOf = {}, visiting = {};
+  var layerOf = dict(), visiting = dict();
   function layer(root) {
     if (layerOf[root.id] !== undefined) return;
     var stack = [{ c: root, i: 0, l: 0 }];
@@ -205,7 +204,7 @@ function render(input) {
   });
 
   // 같은 열에서는 참조 대상의 평균 위치 순으로 놓아 선이 덜 엇갈리게 한다
-  var order = {};
+  var order = dict();
   layers.forEach(function (cs, li) {
     cs.forEach(function (c) {
       var ts = targets[c.id] || [];
@@ -439,10 +438,6 @@ function render(input) {
   if (dropped > 0) notes.push('테이블 ' + dropped + '개는 그림이 너무 길어 그리지 않았어요');
   if (packed > 0) notes.push('외래키 사슬이 깊어 테이블 ' + packed + '개를 마지막 열에 모았어요');
   if (o && o.groups > 0) notes.push('안 바뀐 테이블과 enum ' + o.groups + '개는 그리지 않았어요');
-  var foot = [];
-  notes.forEach(function (n, i) { foot.push({ type: 'text', x: PAD, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted }); });
-  var footY = Math.max(bottom + notes.length * 20 + PAD, PAD + 60);
-  var band = footerBand(t, input, width, footY, summaryParts(t, input, groupTotals(groups)));
-  return { width: width, height: footY + FOOT_H, background: t.background, shapes: dotGrid(t, width, footY).concat(edgeShapes, body, foot, band) };
+  return finishScene(t, input, width, bottom, notes, [edgeShapes, body]);
 }
 `;
