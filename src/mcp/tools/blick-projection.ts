@@ -12,9 +12,10 @@ import {
   repoBookmarkStore,
   structureDiff,
   structureExtract,
-  ALL_SCOPE_RENDERER_ID,
+  defaultRendererId,
   type ExtractionReport,
   type ProjectionModel,
+  type Renderer,
   type RendererTrustOptions,
   type StructureCommandOptions,
 } from '#code-graph/structure/index.js';
@@ -130,16 +131,6 @@ function resolveTarget(req: ProjectionRequest): Target | ProjectionFailure {
   };
 }
 
-/**
- * 렌더러를 안 고르면 범위에 맞춰 고른다. 리뷰 범위는 묶음 카드(structure-groups), 전부 그리기와
- * 한 시점 그림은 옛 열 배치(structure-columns)다
- */
-function rendererFor(target: Target): string | undefined {
-  if (target.renderer) return target.renderer;
-  if (target.scope === 'all' || !target.base) return ALL_SCOPE_RENDERER_ID;
-  return undefined;
-}
-
 async function modelFor(
   repoRoot: string,
   target: Target,
@@ -177,6 +168,14 @@ async function modelFor(
   return { model, unchanged };
 }
 
+function pickRenderer(repoRoot: string, id: string): Renderer | ProjectionFailure {
+  try {
+    return findRenderer(repoRoot, id);
+  } catch (e) {
+    return fail('RENDERER_NOT_FOUND', e instanceof Error ? e.message : String(e));
+  }
+}
+
 /** 요청을 그림으로 만든다. 사용자 렌더러는 신뢰 장치를 거친 뒤에만 돈다 */
 export async function buildProjection(
   req: ProjectionRequest,
@@ -185,20 +184,22 @@ export async function buildProjection(
   const repoRoot = resolve(req.repoRoot);
   const target = resolveTarget({ ...req, repoRoot });
   if ('ok' in target) return target;
-  let renderer;
-  try {
-    renderer = findRenderer(repoRoot, rendererFor(target));
-  } catch (e) {
-    return fail('RENDERER_NOT_FOUND', e instanceof Error ? e.message : String(e));
-  }
-  try {
-    await ensureRendererTrusted(repoRoot, renderer, deps.rendererTrust ?? {});
-  } catch (e) {
-    if (e instanceof UntrustedRendererError) return fail('RENDERER_UNTRUSTED', e.message);
-    throw e;
+  // 고른 렌더러는 추출 전에 찾고 신뢰를 본다. 사용자 렌더러가 막히면 추출을 돌릴 까닭이 없다
+  const chosen = target.renderer ? pickRenderer(repoRoot, target.renderer) : undefined;
+  if (chosen && 'ok' in chosen) return chosen;
+  if (chosen) {
+    try {
+      await ensureRendererTrusted(repoRoot, chosen, deps.rendererTrust ?? {});
+    } catch (e) {
+      if (e instanceof UntrustedRendererError) return fail('RENDERER_UNTRUSTED', e.message);
+      throw e;
+    }
   }
   const built = await modelFor(repoRoot, target, req.title, deps.structure);
   if ('ok' in built) return built;
+  // 안 골랐으면 모델을 보고 내장 렌더러를 고른다. 내장이라 신뢰를 볼 필요가 없다
+  const renderer = chosen ?? pickRenderer(repoRoot, defaultRendererId(built.model));
+  if ('ok' in renderer) return renderer;
   let rendered;
   try {
     rendered = await renderProjection(renderer, built.model);

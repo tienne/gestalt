@@ -457,7 +457,7 @@ export function createCli(): Command {
       .option('--all', '--base를 줘도 안 바뀐 항목까지 전부 그린다')
       .option(
         '--renderer <id>',
-        '렌더러 ID (기본은 --base면 structure-groups, 한 시점이나 --all이면 structure-columns)',
+        '렌더러 ID (기본은 공개 API와 라우트 추출기면 structure-api, DB 스키마 추출기면 structure-er, tetragon-policies면 structure-policy, github-agentic-workflows면 structure-chips, code-statistics면 structure-bars, command-output이면 structure-text-diff, repository-map이면 structure-packing, 그 밖은 --base에서 시그니처가 바뀌면 structure-api, 의존이나 참조 관계가 있으면 structure-graph, 없으면 --base는 structure-groups, 한 시점이나 --all은 structure-columns)',
       )
       .option('--title <text>', '그림 제목')
       .option('--out <path>', 'PNG 경로 (기본 .gestalt/structure/renders 아래)')

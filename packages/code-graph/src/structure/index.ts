@@ -300,7 +300,9 @@ export function formatDiff(diff: StructureDiff): string {
     `${diff.extractor}  추가 ${diff.added.length}  삭제 ${diff.removed.length}  수정 ${diff.modified.length}  이름 바뀜 ${diff.renamed.length}  관계 +${r.added.length} -${r.removed.length} ~${r.modified.length}${diff.riskLevel === 'none' ? '' : `  위험 ${diff.riskLevel}`}`,
   ];
   for (const risk of diff.risks) {
-    lines.push(`  ! [${risk.level}] ${risk.rule}: ${risk.type} ${risk.id}`);
+    lines.push(
+      `  ! [${risk.level}] ${risk.rule}: ${risk.type} ${risk.id}${risk.reason ? ` (${risk.reason})` : ''}`,
+    );
   }
   for (const rename of diff.renamed) {
     lines.push(`  > ${rename.before.id} -> ${rename.after.id} (${rename.rule})`);

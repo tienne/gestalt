@@ -214,7 +214,7 @@ describe('내장 기본 위험 규칙', () => {
   };
   const defaults = compileComparisonRules(undefined, FAMILIES);
 
-  it('파일이 없으면 공개 API 삭제, DB 칸 삭제, 라우트 삭제, 의존 방향 역전을 잡는다', () => {
+  it('파일이 없으면 공개 API 삭제와 시그니처 변경, DB 칸 삭제, 라우트 삭제, 의존 방향 역전을 잡는다', () => {
     const api = diffStructure(
       of('ts-public-api', { items: [exp('lib', 'gone', 'x'), exp('lib', 'keep', 'x')] }),
       of('ts-public-api', { items: [exp('lib', 'keep', 'y'), exp('lib', 'fresh', 'z')] }),
@@ -222,7 +222,9 @@ describe('내장 기본 위험 규칙', () => {
     );
     expect(api.risks.map((r) => `${r.level} ${r.rule} ${r.id}`)).toEqual([
       'high public-api-removed ts-export:lib#gone',
+      'medium public-api-signature-changed ts-export:lib#keep',
     ]);
+    expect(api.risks.every((r) => (r.reason ?? '').length > 0)).toBe(true);
 
     const users = item('db-table', 'users');
     const email = item('db-column', 'users', 'email');
@@ -271,10 +273,27 @@ describe('내장 기본 위험 규칙', () => {
     );
     expect(compiled.risks.map((r) => r.name)).toEqual([
       'public-api-removed',
+      'public-api-signature-changed',
       'db-column-removed',
       'route-removed',
       'dependency-reversed',
     ]);
+  });
+
+  it('규칙 파일의 reason을 위험 결과에 싣는다', () => {
+    const own = compileComparisonRules(
+      parseRulesFile(
+        'risks:\n  - name: gone\n    level: high\n    reason: 쓰던 쪽이 깨져요\n    when: change.type == "removed"\n',
+        'rules.yaml',
+      ),
+      FAMILIES,
+    );
+    const diff = diffStructure(
+      of('ts-public-api', { items: [exp('lib', 'gone', 'x')] }),
+      of('ts-public-api', {}),
+      own,
+    );
+    expect(diff.risks.map((r) => `${r.rule} ${r.reason}`)).toEqual(['gone 쓰던 쪽이 깨져요']);
   });
 
   it('risks 절이 있으면 기본 규칙을 통째로 바꾸고 빈 목록이면 위험 규칙이 없다', () => {
@@ -286,6 +305,7 @@ describe('내장 기본 위험 규칙', () => {
       FAMILIES,
     );
     expect(own.risks.map((r) => r.name)).toEqual(['mine']);
+    expect(own.risks[0]!.reason).toBeUndefined();
     const removed = diffStructure(
       of('ts-public-api', { items: [exp('lib', 'gone', 'x')] }),
       of('ts-public-api', {}),
