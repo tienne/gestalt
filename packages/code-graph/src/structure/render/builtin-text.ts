@@ -1,23 +1,26 @@
 /**
  * 내장 렌더러가 같이 쓰는 JS 조각. 렌더러 코드 앞에 붙여 샌드박스에서 같이 돈다.
- * 샌드박스에는 글자 폭을 잴 수단이 없어서 글자 종류마다 폭을 어림한다
+ * 샌드박스에는 글자 폭을 잴 수단이 없어서 글자 종류마다 폭을 어림한다. 고정폭(mono)은 라틴 글자가 다 같은 폭이다.
+ *
+ * 카드와 띠 모양은 GitHub Next Projections(MIT)의 그림 틀을 따랐다. 카드는 위에 작은 종류, 고정폭 굵은 이름,
+ * 아래 상태 띠로 나누고 그림 바닥에 요약 띠를 깐다. 바탕은 점 격자다
  */
 export const RENDERER_TEXT_HELPERS = String.raw`
-function charWidth(ch, size) {
+function charWidth(ch, size, font) {
   var c = ch.charCodeAt(0);
   if (c > 0x2e80) return size;
-  if (c >= 0x41 && c <= 0x5a) return size * 0.68;
+  if (font !== 'mono' && c >= 0x41 && c <= 0x5a) return size * 0.68;
   return size * 0.6;
 }
-function textWidth(text, size) {
+function textWidth(text, size, font) {
   var w = 0;
-  for (var i = 0; i < text.length; i++) w += charWidth(text[i], size);
+  for (var i = 0; i < text.length; i++) w += charWidth(text[i], size, font);
   return w;
 }
-function wrap(text, width, size) {
+function wrap(text, width, size, font) {
   var lines = [], line = '', w = 0, cut = -1;
   for (var i = 0; i < text.length; i++) {
-    var ch = text[i], cw = charWidth(ch, size);
+    var ch = text[i], cw = charWidth(ch, size, font);
     if (w + cw > width && line.length > 0) {
       if (cut > line.length * 0.5) {
         lines.push(line.slice(0, cut));
@@ -26,7 +29,7 @@ function wrap(text, width, size) {
         lines.push(line);
         line = '';
       }
-      w = textWidth(line, size);
+      w = textWidth(line, size, font);
       cut = -1;
     }
     line += ch; w += cw;
@@ -35,21 +38,21 @@ function wrap(text, width, size) {
   if (line.length > 0 || lines.length === 0) lines.push(line);
   return lines;
 }
-function clip(text, width, size) {
-  if (textWidth(text, size) <= width) return text;
-  var out = '', w = 0, ell = charWidth('…', size);
+function clip(text, width, size, font) {
+  if (textWidth(text, size, font) <= width) return text;
+  var out = '', w = 0, ell = charWidth('…', size, font);
   for (var i = 0; i < text.length; i++) {
-    var cw = charWidth(text[i], size);
+    var cw = charWidth(text[i], size, font);
     if (w + cw + ell > width) break;
     out += text[i]; w += cw;
   }
   return out + '…';
 }
-function wrapClip(text, width, size, maxLines) {
-  var lines = wrap(text, width, size);
-  if (lines.length <= maxLines) return lines;
+function wrapClip(text, width, size, maxLines, font) {
+  var lines = wrap(text, width, size, font);
+  if (!maxLines || lines.length <= maxLines) return lines;
   var head = lines.slice(0, maxLines - 1);
-  head.push(clip(lines.slice(maxLines - 1).join(''), width, size));
+  head.push(clip(lines.slice(maxLines - 1).join(''), width, size, font));
   return head;
 }
 function show(v) {
@@ -100,11 +103,103 @@ function riskColor(t, level) {
   return t.muted;
 }
 function riskText(r) { return '위험 ' + RISK_NAME[r.level] + ' · ' + (r.reason || r.rule); }
-function riskTally(input) {
-  var n = { high: 0, medium: 0, low: 0 };
+function statusOf(t, change, affected) {
+  if (change === 'added') return { text: '+ 추가', fill: t.added, bg: t.addedBg };
+  if (change === 'removed') return { text: '- 삭제', fill: t.removed, bg: t.removedBg };
+  if (change === 'renamed') return { text: '→ 이름 바뀜', fill: t.changed, bg: t.changedBg };
+  if (change === 'changed') return { text: '~ 수정', fill: t.changed, bg: t.changedBg };
+  if (affected) return { text: '· 영향', fill: t.text, bg: t.surface };
+  return null;
+}
+// 위만 각지고 아래 모서리가 둥근 사각형. 카드 바닥에 까는 띠다
+function bottomRound(x, y, w, h, r) {
+  return 'M' + x + ' ' + y + ' H' + (x + w) + ' V' + (y + h - r) + ' Q' + (x + w) + ' ' + (y + h) + ' ' + (x + w - r) + ' ' + (y + h) +
+    ' H' + (x + r) + ' Q' + x + ' ' + (y + h) + ' ' + x + ' ' + (y + h - r) + ' Z';
+}
+
+// 항목 카드. 위에 작은 종류, 고정폭 굵은 이름, 설명 줄, 아래 상태 띠(왼쪽 변경, 오른쪽 위험 등급)
+var CARD_PAD = 8, CARD_KIND = 10, CARD_NAME = 12, CARD_SUB = 11, CARD_BAND = 18;
+function cardLayout(t, item, name, subs, w, maxName) {
+  var inner = w - CARD_PAD * 2;
+  var nameLines = wrapClip(name, inner, CARD_NAME, maxName, 'mono');
+  var subLines = [];
+  subs.forEach(function (s) {
+    wrapClip(s.text, inner, CARD_SUB, s.max || 1).forEach(function (line) { subLines.push({ text: line, fill: s.fill, weight: s.weight }); });
+  });
+  var st = statusOf(t, item.change, item.affected), risk = topRisk(item.risks);
+  var h = CARD_PAD + CARD_KIND + 4 + nameLines.length * (CARD_NAME + 4) + subLines.length * (CARD_SUB + 4) + (st || risk ? CARD_BAND + 2 : CARD_PAD - 2);
+  return { item: item, w: w, h: h, nameLines: nameLines, subLines: subLines, st: st, risk: risk };
+}
+function drawCard(shapes, t, c, x, y) {
+  var it = c.item, cc = changeColors(t, it.change, it.affected), ref = it.id;
+  var rect = { type: 'rect', x: x, y: y, width: c.w, height: c.h, rx: 5, fill: t.background, stroke: c.risk ? riskColor(t, c.risk) : cc.stroke, strokeWidth: c.risk ? 1.5 : 1, item: ref };
+  if (it.affected && !it.change) rect.dash = '4 3';
+  if (it.change === 'removed') rect.dash = '2 2';
+  shapes.push(rect);
+  var cy = y + CARD_PAD + CARD_KIND;
+  shapes.push({ type: 'text', x: x + CARD_PAD, y: cy, text: clip(it.kind, c.w - CARD_PAD * 2, CARD_KIND), size: CARD_KIND, fill: t.muted, item: ref });
+  cy += 4;
+  c.nameLines.forEach(function (line) {
+    var s = { type: 'text', x: x + CARD_PAD, y: cy + CARD_NAME, text: line, size: CARD_NAME, weight: 'bold', font: 'mono', fill: it.change === 'removed' ? t.removed : t.text, item: ref };
+    if (it.change === 'removed') s.strike = true;
+    shapes.push(s);
+    cy += CARD_NAME + 4;
+  });
+  c.subLines.forEach(function (line) {
+    var s = { type: 'text', x: x + CARD_PAD, y: cy + CARD_SUB, text: line.text, size: CARD_SUB, fill: line.fill || t.muted, item: ref };
+    if (line.weight === 'bold') s.weight = 'bold';
+    shapes.push(s);
+    cy += CARD_SUB + 4;
+  });
+  if (!c.st && !c.risk) return;
+  var by = y + c.h - CARD_BAND;
+  shapes.push({ type: 'path', d: bottomRound(x + 0.5, by, c.w - 1, CARD_BAND - 0.5, 4.5), fill: c.st ? c.st.bg : t.surface, item: ref });
+  if (c.st) shapes.push({ type: 'text', x: x + CARD_PAD, y: by + CARD_SUB + 2, text: c.st.text, size: CARD_SUB, weight: 'bold', fill: c.st.fill, item: ref });
+  if (c.risk) shapes.push({ type: 'text', x: x + c.w - CARD_PAD, y: by + CARD_SUB + 2, text: '위험 ' + RISK_NAME[c.risk], size: CARD_SUB, weight: 'bold', fill: riskColor(t, c.risk), anchor: 'end', item: ref });
+}
+
+// 점 격자 바탕. 줄마다 점선 하나로 그려 도형 수를 줄인다
+function dotGrid(t, width, height) {
+  var out = [], STEP = 20;
+  for (var y = STEP / 2; y < height; y += STEP) {
+    out.push({ type: 'line', x1: STEP / 2 - 0.6, y1: y, x2: width, y2: y, stroke: t.border, strokeWidth: 1.2, dash: '1.2 ' + (STEP - 1.2) });
+  }
+  return out;
+}
+
+// 바닥 요약 띠에 놓을 조각. 위험 등급별 개수 다음에 변경 개수를 적는다
+function summaryParts(t, input, total) {
+  var n = { high: 0, medium: 0, low: 0 }, out = [];
   input.items.concat(input.relations || []).forEach(function (x) { var top = topRisk(x.risks); if (top) n[top]++; });
-  var out = [];
-  ['high', 'medium', 'low'].forEach(function (k) { if (n[k]) out.push('위험 ' + RISK_NAME[k] + ' ' + n[k]); });
+  ['high', 'medium', 'low'].forEach(function (k) { if (n[k]) out.push({ text: '위험 ' + RISK_NAME[k] + ' ' + n[k], fill: riskColor(t, k) }); });
+  if (total.added) out.push({ text: '+' + total.added + ' 추가', fill: t.added });
+  if (total.changed) out.push({ text: '~' + total.changed + ' 수정', fill: t.changed });
+  if (total.renamed) out.push({ text: '→' + total.renamed + ' 이름 바뀜', fill: t.changed });
+  if (total.removed) out.push({ text: '-' + total.removed + ' 삭제', fill: t.removed });
+  if (total.affected) out.push({ text: '영향 ' + total.affected, fill: t.text });
+  var o = input.omitted;
+  if (o && o.items > 0) out.push({ text: '그리지 않은 항목 ' + o.items, fill: t.muted });
+  return out;
+}
+function groupTotals(groups) {
+  var total = { added: 0, changed: 0, renamed: 0, removed: 0, affected: 0 };
+  groups.forEach(function (g) { for (var k in total) total[k] += g.counts[k]; });
+  return total;
+}
+// 그림 바닥 띠. 왼쪽에 요약 조각, 오른쪽에 제목을 흐리게 적는다. 제목을 맨 위에 두지 않아 그림이 바로 시작한다
+var FOOT_H = 34;
+function footerBand(t, input, width, y, parts) {
+  var out = [{ type: 'rect', x: 0, y: y, width: width, height: FOOT_H, fill: t.surface },
+    { type: 'line', x1: 0, y1: y, x2: width, y2: y, stroke: t.border, strokeWidth: 1 }];
+  var x = 24, ty = y + FOOT_H / 2 + 4;
+  parts.forEach(function (p) {
+    var w = textWidth(p.text, 12);
+    if (x + w > width - 24) return;
+    out.push({ type: 'text', x: x, y: ty, text: p.text, size: 12, weight: 'bold', fill: p.fill });
+    x += w + 16;
+  });
+  var room = width - 24 - x - 16;
+  if (room > 80) out.push({ type: 'text', x: width - 24, y: ty, text: clip(input.title, room, 11), size: 11, fill: t.muted, anchor: 'end' });
   return out;
 }
 function groupCountParts(t, group) {

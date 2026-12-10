@@ -112,16 +112,17 @@ function render(input) {
 
 /**
  * 리뷰용 그림. 호스트가 정한 묶음(groups)마다 카드 하나를 그린다. 카드 머리에 이름과 변경 개수를 적고
- * 펼친 카드는 바뀐 항목과 영향 받는 항목을 한 줄씩, 접은 카드는 대표 몇 줄과 남은 개수를 적는다.
- * 이름은 자르지 않고 카드 폭에서 줄을 바꾼다. 관계는 선으로 긋지 않고 영향 받은 줄 아래에 까닭으로 적는다
+ * 펼친 카드는 바뀐 항목과 영향 받는 항목을, 접은 카드는 대표 몇 개와 남은 개수를 항목 카드로 놓는다.
+ * 항목 카드는 위에 종류, 고정폭 이름, 아래 상태 띠로 나눈다. 이름은 자르지 않고 카드 폭에서 줄을 바꾼다.
+ * 관계는 선으로 긋지 않고 영향 받은 카드에 까닭으로 적는다. 요약은 바닥 띠에 둔다
  */
 const STRUCTURE_GROUPS_CODE =
   RENDERER_TEXT_HELPERS +
   String.raw`
 function render(input) {
   var t = input.theme;
-  var PAD = 24, GAP = 20, CARD_PAD = 12, ROW_GAP = 4, INDENT = 14, MIN_W = 300, MAX_W = 480, MAX_H = 5800, REPS = 3;
-  var TITLE = 17, NAME = 14, ROW = 13, SUB = 11;
+  var PAD = 24, GAP = 20, BOX_PAD = 12, ROW_GAP = 6, INDENT = 14, MIN_W = 300, MAX_W = 480, MAX_H = 5800, REPS = 3;
+  var NAME = 14, SUB = 11;
   var MARK = { added: '+', removed: '-', changed: '~', renamed: '~' };
   var RANK = { removed: 0, renamed: 1, changed: 2, added: 3 };
   var byId = {};
@@ -141,63 +142,64 @@ function render(input) {
     if (own) return own;
     return (group.basis === 'item' ? strip(name, group.name) : null) || name;
   }
-  function colors(change, affected) { return changeColors(t, change, affected); }
   function rank(item) {
     if (topRisk(item.risks)) return -RISK_RANK[topRisk(item.risks)];
     if (item.change) return RANK[item.change];
     return item.affected ? 4 : 5;
   }
-  function label(item, group) {
+  function nameOf(item, group) {
     var name = short(item.name, group, item);
     if (item.change === 'renamed' && item.previousName) name = short(item.previousName, group, item) + ' → ' + name;
-    return (item.change ? MARK[item.change] : '·') + ' ' + name;
+    return name;
   }
-  function detail(item) {
-    var parts = [item.kind];
-    if (item.affected && !item.change) parts.push('영향');
+  function subs(item) {
+    var out = [];
     var links = item.links || [];
     if (links.length > 0) {
       var l = links[0], other = byId[l.item];
       var arrow = l.direction === 'out' ? ' → ' : ' ← ';
-      parts.push((l.change ? MARK[l.change] + ' ' : '') + l.relation + arrow + (other ? other.name : l.item) + (links.length > 1 ? ' 외 ' + (links.length - 1) : ''));
+      out.push({ text: (l.change ? MARK[l.change] + ' ' : '') + l.relation + arrow + (other ? other.name : l.item) + (links.length > 1 ? ' 외 ' + (links.length - 1) : ''), max: 2 });
     } else if (item.change === 'changed' && item.fields && item.fields.length > 0) {
       var f = item.fields[0];
-      parts.push(f.field.replace('attributes.', '') + ' ' + delta(f.before, f.after) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : ''));
+      out.push({ text: f.field.replace('attributes.', '') + ' ' + delta(f.before, f.after) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : ''), max: 2 });
     }
-    return parts.join(' · ');
+    (item.risks || []).slice(0, 2).forEach(function (r) {
+      out.push({ text: r.reason || r.rule, fill: riskColor(t, r.level), weight: 'bold' });
+    });
+    return out;
   }
-  function countParts(group) { return groupCountParts(t, group); }
 
   var natural = MIN_W;
   groups.forEach(function (g) {
-    natural = Math.max(natural, textWidth(g.name, NAME) + CARD_PAD * 2);
+    natural = Math.max(natural, textWidth(g.name, NAME, 'mono') + BOX_PAD * 2);
     g.items.forEach(function (id) {
       var item = byId[id];
-      if (item) natural = Math.max(natural, textWidth(label(item, g), ROW) + CARD_PAD * 2 + 16 + INDENT * Math.max(0, (item.depth || 1) - 1));
+      if (item) natural = Math.max(natural, textWidth(nameOf(item, g), CARD_NAME, 'mono') + BOX_PAD * 2 + CARD_PAD * 2 + INDENT * Math.max(0, (item.depth || 1) - 1));
     });
   });
   var W = Math.min(MAX_W, Math.ceil(natural));
   var cols = Math.max(1, Math.min(3, groups.length));
 
-  function layoutCard(g) {
-    var shapes = [], y = 0;
-    var head = colors(g.change, g.affected);
-    var nameLines = wrap((g.change ? MARK[g.change] + ' ' : '') + g.name, W - CARD_PAD * 2, NAME);
-    var headH = CARD_PAD + nameLines.length * (NAME + 5) + 22;
-    shapes.push({ type: 'rect', x: 0, y: 0, width: W, height: headH, rx: 6, fill: g.change ? head.fill : t.surface, stroke: g.change ? head.stroke : t.border, strokeWidth: 1, group: g.id });
+  // 잴 때와 그릴 때 두 번 부른다. 열을 고르려면 높이를 먼저 알아야 해서다
+  function layoutCard(g, ox, oy) {
+    var shapes = [], y = oy;
+    var head = changeColors(t, g.change, g.affected);
+    var nameLines = wrap((g.change ? MARK[g.change] + ' ' : '') + g.name, W - BOX_PAD * 2, NAME, 'mono');
+    var headH = BOX_PAD + nameLines.length * (NAME + 5) + 22;
+    shapes.push({ type: 'rect', x: ox, y: oy, width: W, height: headH, rx: 6, fill: g.change ? head.fill : t.surface, stroke: g.change ? head.stroke : t.border, strokeWidth: 1, group: g.id });
     nameLines.forEach(function (line, i) {
-      shapes.push({ type: 'text', x: CARD_PAD, y: CARD_PAD + NAME + i * (NAME + 5), text: line, size: NAME, weight: 'bold', fill: g.change ? head.text : t.text, group: g.id });
+      shapes.push({ type: 'text', x: ox + BOX_PAD, y: oy + BOX_PAD + NAME + i * (NAME + 5), text: line, size: NAME, weight: 'bold', font: 'mono', fill: g.change ? head.text : t.text, group: g.id });
     });
-    var cx = CARD_PAD, cy = CARD_PAD + nameLines.length * (NAME + 5) + 12;
+    var cx = ox + BOX_PAD, cy = oy + BOX_PAD + nameLines.length * (NAME + 5) + 12;
     if (g.kind) {
       shapes.push({ type: 'text', x: cx, y: cy, text: g.kind, size: SUB, fill: t.muted, group: g.id });
       cx += textWidth(g.kind, SUB) + 10;
     }
-    countParts(g).forEach(function (p) {
-      shapes.push({ type: 'text', x: cx, y: cy, text: p.text, size: ROW - 1, weight: 'bold', fill: p.fill, group: g.id });
-      cx += textWidth(p.text, ROW - 1) + 10;
+    groupCountParts(t, g).forEach(function (p) {
+      shapes.push({ type: 'text', x: cx, y: cy, text: p.text, size: SUB + 1, weight: 'bold', fill: p.fill, group: g.id });
+      cx += textWidth(p.text, SUB + 1) + 10;
     });
-    y = headH + 6;
+    y = oy + headH + ROW_GAP;
     var rows = g.items.map(function (id) { return byId[id]; }).filter(function (i) { return !!i; });
     var shown = rows;
     if (g.collapsed) {
@@ -205,54 +207,31 @@ function render(input) {
     }
     shown.forEach(function (item) {
       var indent = g.basis === 'item' && !g.collapsed ? INDENT * Math.max(0, (item.depth || 1) - 1) : 0;
-      var x = CARD_PAD + indent, w = W - CARD_PAD * 2 - indent;
-      var c = colors(item.change, item.affected);
-      var lines = wrap(label(item, g), w - 16, ROW);
-      var subs = wrap(detail(item), w - 16, SUB);
-      if (subs.length > 2) subs = [subs[0], clip(subs.slice(1).join(''), w - 16, SUB)];
-      var risks = (item.risks || []).slice(0, 2).map(function (r) { return { text: clip(riskText(r), w - 16, SUB), fill: riskColor(t, r.level) }; });
-      var h = 8 + lines.length * (ROW + 4) + (subs.length + risks.length) * (SUB + 3) + 3;
-      var rect = { type: 'rect', x: x, y: y, width: w, height: h, rx: 4, fill: c.fill, stroke: c.stroke, strokeWidth: 1, item: item.id };
-      if (item.affected && !item.change) rect.dash = '4 3';
-      if (item.change === 'removed') rect.dash = '2 2';
-      shapes.push(rect);
-      lines.forEach(function (line, i) {
-        shapes.push({ type: 'text', x: x + 8, y: y + 6 + ROW + i * (ROW + 4), text: line, size: ROW, fill: c.text, item: item.id });
-      });
-      subs.forEach(function (sub, i) {
-        shapes.push({ type: 'text', x: x + 8, y: y + 6 + lines.length * (ROW + 4) + SUB + i * (SUB + 3), text: sub, size: SUB, fill: t.muted, item: item.id });
-      });
-      risks.forEach(function (r, i) {
-        shapes.push({ type: 'text', x: x + 8, y: y + 6 + lines.length * (ROW + 4) + SUB + (subs.length + i) * (SUB + 3), text: r.text, size: SUB, weight: 'bold', fill: r.fill, item: item.id });
-      });
-      y += h + ROW_GAP;
+      var c = cardLayout(t, item, nameOf(item, g), subs(item), W - BOX_PAD * 2 - indent, 0);
+      drawCard(shapes, t, c, ox + BOX_PAD + indent, y);
+      y += c.h + ROW_GAP;
     });
     if (rows.length > shown.length) {
-      shapes.push({ type: 'text', x: CARD_PAD, y: y + ROW, text: '외 ' + (rows.length - shown.length) + '개', size: ROW, weight: 'bold', fill: t.muted, group: g.id });
-      y += ROW + 8;
+      shapes.push({ type: 'text', x: ox + BOX_PAD, y: y + 13, text: '외 ' + (rows.length - shown.length) + '개', size: 13, weight: 'bold', fill: t.muted, group: g.id });
+      y += 21;
     }
-    return { shapes: shapes, height: y + 6 };
+    return { shapes: shapes, height: y - oy + 6 };
   }
 
-  var TOP = PAD + TITLE + 32;
   var colY = [];
-  for (var i = 0; i < cols; i++) colY.push(TOP);
+  for (var i = 0; i < cols; i++) colY.push(PAD);
   var body = [], dropped = 0;
   groups.forEach(function (g) {
-    var card = layoutCard(g);
+    var h = layoutCard(g, 0, 0).height;
     var col = 0;
     for (var k = 1; k < cols; k++) if (colY[k] < colY[col]) col = k;
-    if (colY[col] + card.height > MAX_H) { dropped++; return; }
-    var ox = PAD + col * (W + GAP), oy = colY[col];
-    card.shapes.forEach(function (s) {
-      if (s.type === 'rect' || s.type === 'text') { s.x += ox; s.y += oy; }
-      body.push(s);
-    });
-    colY[col] += card.height + GAP;
+    if (colY[col] + h > MAX_H) { dropped++; return; }
+    body = body.concat(layoutCard(g, PAD + col * (W + GAP), colY[col]).shapes);
+    colY[col] += h + GAP;
   });
 
   var width = Math.max(PAD * 2 + cols * W + (cols - 1) * GAP, 420);
-  var bottom = Math.max.apply(null, colY);
+  var bottom = Math.max.apply(null, colY) - GAP;
   var notes = [];
   var o = input.omitted;
   if (groups.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
@@ -260,22 +239,12 @@ function render(input) {
   if (o && o.groups > 0) notes.push('안 바뀐 묶음 ' + o.groups + '개는 그리지 않았어요');
   var foot = [];
   notes.forEach(function (n, i) {
-    foot.push({ type: 'text', x: PAD, y: bottom + 4 + i * 20, text: n, size: ROW - 1, fill: t.muted });
+    foot.push({ type: 'text', x: PAD, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted });
   });
-  var height = bottom + (notes.length > 0 ? notes.length * 20 + 8 : 0) + PAD - GAP;
-  var total = { added: 0, changed: 0, renamed: 0, removed: 0, affected: 0 };
-  groups.forEach(function (g) { for (var k in total) total[k] += g.counts[k]; });
-  var summary = [];
-  if (total.added) summary.push('추가 ' + total.added);
-  if (total.changed) summary.push('수정 ' + total.changed);
-  if (total.renamed) summary.push('이름 바뀜 ' + total.renamed);
-  if (total.removed) summary.push('삭제 ' + total.removed);
-  if (total.affected) summary.push('영향 ' + total.affected);
-  if (o && o.items > 0) summary.push('그리지 않은 항목 ' + o.items);
-  summary = riskTally(input).concat(summary);
-  var head = [{ type: 'text', x: PAD, y: PAD + TITLE, text: clip(input.title, width - PAD * 2, TITLE), size: TITLE, weight: 'bold', fill: t.text }];
-  if (summary.length > 0) head.push({ type: 'text', x: PAD, y: PAD + TITLE + 20, text: clip(summary.join(' · '), width - PAD * 2, ROW - 1), size: ROW - 1, fill: t.muted });
-  return { width: width, height: Math.max(height, TOP + 40), background: t.background, shapes: head.concat(body, foot) };
+  var footY = Math.max(bottom + notes.length * 20 + PAD, PAD + 60);
+  var height = footY + FOOT_H;
+  var band = footerBand(t, input, width, footY, summaryParts(t, input, groupTotals(groups)));
+  return { width: width, height: height, background: t.background, shapes: dotGrid(t, width, footY).concat(body, foot, band) };
 }
 `;
 

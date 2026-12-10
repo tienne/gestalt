@@ -16,8 +16,8 @@ export const STRUCTURE_GRAPH_CODE =
   String.raw`
 function render(input) {
   var t = input.theme;
-  var PAD = 24, TITLE = 17, NAME = 13, SUB = 11, HEAD = 13;
-  var CARD_W = 236, CARD_PAD = 8, BOX_PAD = 10, INDENT = 12, CARD_GAP = 6, BOX_GAP = 26, COL_GAP = 110, INNER_GAP = 56;
+  var PAD = 24, SUB = 11, HEAD = 13;
+  var CARD_W = 236, BOX_PAD = 10, INDENT = 12, CARD_GAP = 6, BOX_GAP = 26, COL_GAP = 110, INNER_GAP = 56;
   var MAX_CARDS = 220, MAX_NODES = 160, MAX_SIDE = 5800, LOOSE_COLS = 3, MAX_INNER_COLS = 4, WRAP_H = 1500, WRAP_GAP = 64;
   var MARK = { added: '+', removed: '-', changed: '~', renamed: '~' };
   var RANK = { removed: 0, renamed: 1, changed: 2, added: 3 };
@@ -116,16 +116,17 @@ function render(input) {
       var prev = strip(item.previousName, item.parent && byId[item.parent] ? byId[item.parent].name : '') || item.previousName;
       name = prev + ' → ' + name;
     }
-    return (item.change ? MARK[item.change] + ' ' : '') + name;
+    return name;
   }
-  function detail(item) {
-    var parts = [item.kind];
-    if (item.affected && !item.change) parts.push('영향');
+  function subs(item) {
+    var out = [];
     if (item.change === 'changed' && item.fields && item.fields.length > 0) {
       var f = item.fields[0];
-      parts.push(f.field.replace('attributes.', '') + ' ' + delta(f.before, f.after) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : ''));
+      out.push({ text: f.field.replace('attributes.', '') + ' ' + delta(f.before, f.after) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : '') });
     }
-    return parts.join(' · ');
+    var top = item.risks && item.risks[0];
+    if (top) out.push({ text: top.reason || top.rule, fill: riskColor(t, top.level), weight: 'bold' });
+    return out;
   }
 
   // 화살표 끝. 펼친 묶음은 카드나 머리, 접힌 묶음은 요약 카드 하나다
@@ -192,12 +193,9 @@ function render(input) {
   }
 
   function cardOf(item, g, cw, dx, dy) {
-    var lines = wrapClip(label(item, g), cw - CARD_PAD * 2, NAME, 2);
-    var sub = clip(detail(item), cw - CARD_PAD * 2, SUB);
-    var top = item.risks && item.risks[0];
-    var risk = top ? clip(riskText(top), cw - CARD_PAD * 2, SUB) : '';
-    var h = CARD_PAD + lines.length * (NAME + 4) + SUB + 6 + (risk ? SUB + 4 : 0);
-    return { item: item, dx: dx, dy: dy, w: cw, h: h, lines: lines, sub: sub, risk: risk, riskLevel: top ? top.level : '' };
+    var c = cardLayout(t, item, label(item, g), subs(item), cw, 2);
+    c.dx = dx; c.dy = dy;
+    return c;
   }
 
   function measureBox(g) {
@@ -209,7 +207,7 @@ function render(input) {
     var nCols = 1;
     if (inner) g.items.forEach(function (id) { if (inner[id] !== undefined) nCols = Math.max(nCols, inner[id] + 1); });
     var w = nCols * CARD_W + (nCols - 1) * INNER_GAP + BOX_PAD * 2;
-    var nameLines = wrapClip((g.change ? MARK[g.change] + ' ' : '') + g.name, w - BOX_PAD * 2 - 18, HEAD, 2);
+    var nameLines = wrapClip((g.change ? MARK[g.change] + ' ' : '') + g.name, w - BOX_PAD * 2 - 18, HEAD, 2, 'mono');
     var headH = BOX_PAD + nameLines.length * (HEAD + 4) + SUB + 8;
     var box = { group: g, open: open[g.id], w: w, nameLines: nameLines, headH: headH, cards: [] };
     if (!box.open) {
@@ -289,7 +287,7 @@ function render(input) {
       for (var k = 1; k < cols.length; k++) { sweep(cols[k], pred); reindex(); }
       for (var k2 = cols.length - 2; k2 >= 0; k2--) { sweep(cols[k2], succ); reindex(); }
     }
-    var TOP = PAD + TITLE + 44;
+    var TOP = PAD;
     // 한 층이 너무 길면 같은 층 안에서 몇 줄로 나눠 세운다. 폭은 캔버스 안에서만 늘린다
     var stat = cols.map(function (c) {
       var w = 0, h = 0;
@@ -480,7 +478,7 @@ function render(input) {
       cards.push(card);
     }
     b.nameLines.forEach(function (line, i) {
-      cards.push({ type: 'text', x: p.x + BOX_PAD, y: p.y + BOX_PAD + HEAD + i * (HEAD + 4), text: line, size: HEAD, weight: 'bold', fill: g.change ? gc.text : t.text, group: g.id });
+      cards.push({ type: 'text', x: p.x + BOX_PAD, y: p.y + BOX_PAD + HEAD + i * (HEAD + 4), text: line, size: HEAD, weight: 'bold', font: 'mono', fill: g.change ? gc.text : t.text, group: g.id });
     });
     // 펼치기와 접기 표시. 누르면 Blick이 이 묶음을 펼치거나 접는다
     var ix = p.x + b.w - BOX_PAD - 12, iy = p.y + BOX_PAD;
@@ -499,21 +497,7 @@ function render(input) {
     drawCards(b, p);
   });
   function drawCards(b, p) {
-    b.cards.forEach(function (c) {
-      var it = c.item, cc = changeColors(t, it.change, it.affected);
-      var x = p.x + c.dx, y = p.y + c.dy;
-      var rect = { type: 'rect', x: x, y: y, width: c.w, height: c.h, rx: 5, fill: cc.fill, stroke: cc.stroke, strokeWidth: 1, item: it.id };
-      if (it.affected && !it.change) rect.dash = '4 3';
-      if (it.change === 'removed') rect.dash = '2 2';
-      cards.push(rect);
-      c.lines.forEach(function (line, i) {
-        cards.push({ type: 'text', x: x + CARD_PAD, y: y + CARD_PAD + NAME + i * (NAME + 4) - 2, text: line, size: NAME, fill: cc.text, item: it.id });
-      });
-      cards.push({ type: 'text', x: x + CARD_PAD, y: y + CARD_PAD + c.lines.length * (NAME + 4) + SUB - 1, text: c.sub, size: SUB, fill: t.muted, item: it.id });
-      if (c.risk) {
-        cards.push({ type: 'text', x: x + CARD_PAD, y: y + CARD_PAD + c.lines.length * (NAME + 4) + SUB * 2 + 3, text: c.risk, size: SUB, weight: 'bold', fill: riskColor(t, c.riskLevel), item: it.id });
-      }
-    });
+    b.cards.forEach(function (c) { drawCard(cards, t, c, p.x + c.dx, p.y + c.dy); });
   }
 
   var width = L.width;
@@ -521,7 +505,7 @@ function render(input) {
     over.push({ type: 'text', x: PAD, y: L.looseTop + 12, text: '관계가 없는 묶음', size: SUB, weight: 'bold', fill: t.muted });
   }
 
-  // 요약 줄. 종류마다 개수와 증감을 적는다
+  // 바닥 띠 뒤쪽에 관계 종류마다 개수와 증감을 적는다
   function tally(list, keyOf) {
     var out = {}, order = [];
     list.forEach(function (x) {
@@ -537,25 +521,23 @@ function render(input) {
       if (c.added) s += ' +' + c.added;
       if (c.removed) s += ' -' + c.removed;
       if (c.changed) s += ' ~' + c.changed;
-      return s;
+      return { text: s, fill: t.muted };
     });
   }
-  var summary = riskTally(input).concat(tally(input.items, function (i) { return i.kind; }), tally(rels, function (r) { return r.kind; }));
+  var summary = summaryParts(t, input, groupTotals(input.groups || [])).concat(tally(rels, function (r) { return r.kind; }));
   var notes = [];
   var o = input.omitted;
   if (groups.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
-  if (o && o.items > 0) notes.push('안 바뀐 항목 ' + o.items + '개와 묶음 ' + o.groups + '개는 그리지 않았어요');
+  if (o && o.groups > 0) notes.push('안 바뀐 묶음 ' + o.groups + '개는 그리지 않았어요');
   if (autoFolded > 0) notes.push('그림이 커서 묶음 ' + autoFolded + '개를 접었어요');
   if (dropped > 0) notes.push('묶음 ' + dropped + '개는 수가 많아 그리지 않았어요');
   var foot = [];
   notes.forEach(function (n, i) {
     foot.push({ type: 'text', x: PAD, y: L.bottom + BOX_GAP + 8 + i * 18, text: clip(n, width - PAD * 2, SUB + 1), size: SUB + 1, fill: t.muted });
   });
-  var height = L.bottom + BOX_GAP + notes.length * 18 + PAD;
-  var head = [{ type: 'text', x: PAD, y: PAD + TITLE, text: clip(input.title, width - PAD * 2, TITLE), size: TITLE, weight: 'bold', fill: t.text }];
-  if (summary.length > 0) {
-    head.push({ type: 'text', x: PAD, y: PAD + TITLE + 22, text: clip(summary.join(' · '), width - PAD * 2, SUB + 1), size: SUB + 1, fill: t.muted });
-  }
-  return { width: Math.ceil(width), height: Math.ceil(Math.max(height, PAD + TITLE + 100)), background: t.background, shapes: head.concat(under, edgeShapes, cards, over, foot) };
+  var footY = Math.ceil(Math.max(L.bottom + BOX_GAP + notes.length * 18 + PAD - BOX_GAP / 2, PAD + 80));
+  width = Math.ceil(width);
+  var band = footerBand(t, input, width, footY, summary);
+  return { width: width, height: footY + FOOT_H, background: t.background, shapes: dotGrid(t, width, footY).concat(under, edgeShapes, cards, over, foot, band) };
 }
 `;

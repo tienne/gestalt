@@ -12,7 +12,7 @@ export const STRUCTURE_API_CODE =
 function render(input) {
   var t = input.theme;
   var PAD = 24, W = 860, GAP = 18, ROW_GAP = 6, INDENT = 16, MAX_H = 5800, REPS = 4, SIG_LINES = 4, RISK_ROWS = 8;
-  var TITLE = 17, HEAD = 14, NAME = 13, CODE = 12, SUB = 11;
+  var HEAD = 14, NAME = 13, CODE = 12, SUB = 11;
   var MARK = { added: '+', removed: '-', changed: '~', renamed: '~' };
   var RANK = { removed: 0, renamed: 1, changed: 2, added: 3 };
   var byId = {};
@@ -47,14 +47,14 @@ function render(input) {
   // 항목 하나가 그릴 줄. 줄마다 글자, 크기, 색, 바탕색이 있다
   function rowLines(item, g, width) {
     var out = [];
-    function push(text, size, fill, bg, weight, max) {
-      wrapClip(text, width - (bg ? 12 : 0), size, max || 2).forEach(function (line) {
-        out.push({ text: line, size: size, fill: fill, bg: bg, weight: weight });
+    function push(text, size, fill, bg, weight, max, font, strike) {
+      wrapClip(text, width - (bg ? 12 : 0), size, max || 2, font).forEach(function (line) {
+        out.push({ text: line, size: size, fill: fill, bg: bg, weight: weight, font: font, strike: strike });
       });
     }
     var label = (item.change ? MARK[item.change] + ' ' : '') + nameIn(item, g);
     if (item.change === 'renamed' && item.previousName) label = '~ ' + item.previousName + ' → ' + nameIn(item, g);
-    push(label, NAME, changeColors(t, item.change, item.affected).text, '', 'bold', 3);
+    push(label, NAME, changeColors(t, item.change, item.affected).text, '', 'bold', 3, 'mono', item.change === 'removed');
     var meta = [item.kind];
     if (item.affected && !item.change) meta.push('영향');
     var links = item.links || [];
@@ -65,8 +65,8 @@ function render(input) {
     push(meta.join(' · '), SUB, t.muted, '', 'normal', 2);
     var sig = fieldOf(item, 'attributes.signature');
     if (sig) {
-      if (sig.before !== undefined) push('- ' + show(sig.before), CODE, t.removed, t.removedBg, 'normal', SIG_LINES);
-      if (sig.after !== undefined) push('+ ' + show(sig.after), CODE, t.added, t.addedBg, 'normal', SIG_LINES);
+      if (sig.before !== undefined) push('- ' + show(sig.before), CODE, t.removed, t.removedBg, 'normal', SIG_LINES, 'mono');
+      if (sig.after !== undefined) push('+ ' + show(sig.after), CODE, t.added, t.addedBg, 'normal', SIG_LINES, 'mono');
     }
     var rest = (item.fields || []).filter(function (f) { return f.field !== 'attributes.signature'; });
     // 추가와 삭제는 속성 전부가 실려 오므로 시그니처가 있으면 나머지는 접는다
@@ -76,7 +76,7 @@ function render(input) {
         if (item.change === 'added') text += show(f.after);
         else if (item.change === 'removed') text += show(f.before);
         else text += delta(f.before, f.after);
-        push(text, CODE, t.text, t.surface, 'normal', 2);
+        push(text, CODE, t.text, t.surface, 'normal', 2, 'mono');
       });
       if (rest.length > 3) push('속성 ' + (rest.length - 3) + '개 더 바뀜', SUB, t.muted, '', 'normal', 1);
     }
@@ -90,6 +90,13 @@ function render(input) {
     var h = 0;
     lines.forEach(function (l) { h += l.size + (l.bg ? 8 : 5); });
     return h;
+  }
+
+  function styled(s, l) {
+    if (l.weight === 'bold') s.weight = 'bold';
+    if (l.font === 'mono') s.font = 'mono';
+    if (l.strike) s.strike = true;
+    return s;
   }
 
   function drawRow(shapes, item, g, x, y, width) {
@@ -108,21 +115,18 @@ function render(input) {
     lines.forEach(function (l) {
       if (l.bg) {
         shapes.push({ type: 'rect', x: x + 12, y: cy, width: width - 22, height: l.size + 6, rx: 3, fill: l.bg, item: item.id });
-        shapes.push({ type: 'text', x: x + 18, y: cy + l.size + 1, text: l.text, size: l.size, fill: l.fill, item: item.id });
+        shapes.push(styled({ type: 'text', x: x + 18, y: cy + l.size + 1, text: l.text, size: l.size, fill: l.fill, item: item.id }, l));
         cy += l.size + 8;
       } else {
-        var s = { type: 'text', x: x + 12, y: cy + l.size, text: l.text, size: l.size, fill: l.fill, item: item.id };
-        if (l.weight === 'bold') s.weight = 'bold';
-        shapes.push(s);
+        shapes.push(styled({ type: 'text', x: x + 12, y: cy + l.size, text: l.text, size: l.size, fill: l.fill, item: item.id }, l));
         cy += l.size + 5;
       }
     });
     return h;
   }
 
-  var title = [{ type: 'text', x: PAD, y: PAD + TITLE, text: clip(input.title, W - PAD * 2, TITLE), size: TITLE, weight: 'bold', fill: t.text }];
   var body = [];
-  var y = PAD + TITLE + 40;
+  var y = PAD;
 
   // 위험 변경 모음. 항목은 누르면 아래 절의 같은 항목과 같이 골라진다
   var risky = [];
@@ -138,7 +142,7 @@ function render(input) {
       var top = r.risks[0], color = riskColor(t, top.level);
       var badge = '위험 ' + RISK_NAME[top.level];
       var bw = textWidth(badge, SUB) + 12;
-      var nameLines = wrapClip(r.name, W - PAD * 2 - bw - 24, NAME, 2);
+      var nameLines = wrapClip(r.name, W - PAD * 2 - bw - 24, NAME, 2, 'mono');
       var reasons = r.risks.map(function (x) { return x.reason || x.rule; });
       var reasonLines = wrapClip(reasons.join(' · '), W - PAD * 2 - bw - 24, SUB, 2);
       var h = 10 + nameLines.length * (NAME + 5) + reasonLines.length * (SUB + 4) + 4;
@@ -148,7 +152,7 @@ function render(input) {
       body.push({ type: 'text', x: PAD + 8 + bw / 2, y: y + 8 + SUB + 1, text: badge, size: SUB, weight: 'bold', fill: t.background, anchor: 'middle' });
       var tx = PAD + bw + 18, ty = y + 8;
       nameLines.forEach(function (line) {
-        body.push(Object.assign({ type: 'text', x: tx, y: ty + NAME, text: line, size: NAME, weight: 'bold', fill: t.text }, ref));
+        body.push(Object.assign({ type: 'text', x: tx, y: ty + NAME, text: line, size: NAME, weight: 'bold', font: 'mono', fill: t.text }, ref));
         ty += NAME + 5;
       });
       reasonLines.forEach(function (line) {
@@ -181,11 +185,11 @@ function render(input) {
     var g = o.g;
     var part = [], gy = 0;
     var gc = changeColors(t, g.change, g.affected);
-    var nameLines = wrapClip((g.change ? MARK[g.change] + ' ' : '') + g.name, W - PAD * 2 - 24, HEAD, 2);
+    var nameLines = wrapClip((g.change ? MARK[g.change] + ' ' : '') + g.name, W - PAD * 2 - 24, HEAD, 2, 'mono');
     var headH = 10 + nameLines.length * (HEAD + 5) + SUB + 8;
     part.push({ type: 'rect', x: 0, y: 0, width: W - PAD * 2, height: headH, rx: 6, fill: g.change ? gc.fill : t.surface, stroke: g.change ? gc.stroke : t.border, strokeWidth: 1, group: g.id });
     nameLines.forEach(function (line, i) {
-      part.push({ type: 'text', x: 12, y: 10 + HEAD + i * (HEAD + 5), text: line, size: HEAD, weight: 'bold', fill: g.change ? gc.text : t.text, group: g.id });
+      part.push({ type: 'text', x: 12, y: 10 + HEAD + i * (HEAD + 5), text: line, size: HEAD, weight: 'bold', font: 'mono', fill: g.change ? gc.text : t.text, group: g.id });
     });
     var cx = 12, cy = 10 + nameLines.length * (HEAD + 5) + SUB;
     if (g.kind) {
@@ -223,18 +227,12 @@ function render(input) {
   });
   y += notes.length * 20;
 
-  var total = { added: 0, changed: 0, renamed: 0, removed: 0, affected: 0 };
-  groups.forEach(function (g) { for (var k in total) total[k] += g.counts[k]; });
-  var summary = riskTally(input);
-  if (total.added) summary.push('추가 ' + total.added);
-  if (total.changed) summary.push('수정 ' + total.changed);
-  if (total.renamed) summary.push('이름 바뀜 ' + total.renamed);
-  if (total.removed) summary.push('삭제 ' + total.removed);
-  if (total.affected) summary.push('영향 ' + total.affected);
-  if (om && om.items > 0) summary.push('그리지 않은 항목 ' + om.items);
-  if (summary.length > 0) {
-    title.push({ type: 'text', x: PAD, y: PAD + TITLE + 20, text: clip(summary.join(' · '), W - PAD * 2, SUB + 1), size: SUB + 1, fill: t.muted });
-  }
-  return { width: W, height: Math.ceil(Math.max(y + PAD, PAD + TITLE + 100)), background: t.background, shapes: title.concat(body) };
+  var footY = Math.ceil(Math.max(y + PAD - GAP, PAD + 80));
+  return {
+    width: W,
+    height: footY + FOOT_H,
+    background: t.background,
+    shapes: dotGrid(t, W, footY).concat(body, footerBand(t, input, W, footY, summaryParts(t, input, groupTotals(groups)))),
+  };
 }
 `;
