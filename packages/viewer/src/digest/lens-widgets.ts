@@ -332,7 +332,7 @@ function sourceNames(source: LensSource | null): SourceNames {
   return names;
 }
 
-type Err = (path: string, code: string, message: string) => void;
+export type Err = (path: string, code: string, message: string) => void;
 
 /** B 그림과 D의 예시 요소 글자가 받는 검사. 원문 값이나 결과처럼 읽히는 글자를 막는다 */
 function illustrativeChecks(l: WidgetLabel, err: Err): void {
@@ -537,19 +537,130 @@ function metricChecks(labels: WidgetLabel[], ctx: WidgetLintContext, err: Err): 
   }
 }
 
+/** 단계가 요소를 id 하나로 가리켜서 다른 목록끼리도 id가 겹치면 안 된다 */
+export function idDupes(
+  err: Err,
+  ids: string[],
+  path: string,
+  more: Array<[string[], string]> = [],
+): void {
+  const seen = new Set<string>();
+  for (const [list, at] of [[ids, path] as [string[], string], ...more]) {
+    list.forEach((id, k) => {
+      if (!id) return;
+      if (seen.has(id)) err(`${at}.${k}.id`, 'WIDGET_ID_DUPLICATE', `id ${id}가 두 번 나온다`);
+      seen.add(id);
+    });
+  }
+}
+
+/** 렌즈 밖(온보딩)에서도 같은 스테퍼 모양 규칙을 쓰려고 위젯 전체가 아니라 모양만 받는다 */
+export function stepperShapeChecks(
+  w: {
+    items: ReadonlyArray<{ id: string }>;
+    loops?: ReadonlyArray<{ from: string; to: string }>;
+    sides?: ReadonlyArray<{ id: string; from: string; to: string }>;
+  },
+  wp: string,
+  err: Err,
+): void {
+  const itemIds = w.items.map((it) => it.id);
+  idDupes(err, itemIds, `${wp}.items`, [[(w.sides ?? []).map((sd) => sd.id), `${wp}.sides`]]);
+  const ids = new Set(itemIds);
+  w.loops?.forEach((l, k) => {
+    if (!ids.has(l.from) || !ids.has(l.to)) {
+      err(
+        `${wp}.loops.${k}`,
+        'STEPPER_LOOP_UNKNOWN',
+        `되돌아가는 화살표 ${l.from}→${l.to}의 카드가 items에 없다`,
+      );
+    }
+  });
+  w.sides?.forEach((sd, k) => {
+    const a = itemIds.indexOf(sd.from);
+    const b = itemIds.indexOf(sd.to);
+    if (a < 0 || b < 0) {
+      err(
+        `${wp}.sides.${k}`,
+        'STEPPER_SIDE_UNKNOWN',
+        `곁가지 ${sd.id}가 갈라지거나 돌아오는 카드 ${sd.from}→${sd.to}가 items에 없다`,
+      );
+    } else if (a > b) {
+      err(
+        `${wp}.sides.${k}`,
+        'STEPPER_SIDE_ORDER',
+        `곁가지 ${sd.id}는 앞 카드에서 갈라져 같은 카드나 뒤 카드로 돌아온다. 되돌아가는 흐름은 loops에 적는다`,
+      );
+    }
+  });
+}
+
+/** 렌즈 밖에서도 같은 시퀀스 모양 규칙을 쓰려고 모양만 받는다 */
+export function sequenceShapeChecks(
+  w: {
+    actors: ReadonlyArray<{ id: string }>;
+    messages: ReadonlyArray<{ id: string; from: string; to: string }>;
+    loops?: ReadonlyArray<{ from: string; to: string }>;
+  },
+  wp: string,
+  err: Err,
+): void {
+  idDupes(
+    err,
+    w.actors.map((a) => a.id),
+    `${wp}.actors`,
+    [[w.messages.map((m) => m.id), `${wp}.messages`]],
+  );
+  const actors = new Set(w.actors.map((a) => a.id));
+  w.messages.forEach((m, k) => {
+    if (!actors.has(m.from) || !actors.has(m.to)) {
+      err(
+        `${wp}.messages.${k}`,
+        'SEQUENCE_ACTOR_UNKNOWN',
+        `메시지 ${m.from}→${m.to}의 참여자가 actors에 없다`,
+      );
+    }
+  });
+  const order = w.messages.map((m) => m.id);
+  const covered = new Map<number, number>();
+  w.loops?.forEach((l, k) => {
+    const a = order.indexOf(l.from);
+    const b = order.indexOf(l.to);
+    if (a < 0 || b < 0) {
+      err(
+        `${wp}.loops.${k}`,
+        'SEQUENCE_LOOP_UNKNOWN',
+        `반복 구간 ${l.from}~${l.to}의 메시지가 messages에 없다`,
+      );
+      return;
+    }
+    if (a > b) {
+      err(
+        `${wp}.loops.${k}`,
+        'SEQUENCE_LOOP_ORDER',
+        `반복 구간은 앞 메시지(from)에서 뒤 메시지(to)로 적는다. ${l.from}가 ${l.to}보다 뒤에 있다`,
+      );
+      return;
+    }
+    for (let i = a; i <= b; i++) {
+      const other = covered.get(i);
+      if (other !== undefined) {
+        err(
+          `${wp}.loops.${k}`,
+          'SEQUENCE_LOOP_OVERLAP',
+          `반복 구간 ${k}와 ${other}가 메시지 ${order[i]!}를 같이 묶는다. 구간끼리는 겹치지 않게 둔다`,
+        );
+        return;
+      }
+    }
+    for (let i = a; i <= b; i++) covered.set(i, k);
+  });
+}
+
 /** 새 종류의 모양 검사. 구분과 상관없이 본다 */
 function lintShape(w: Widget, wp: string, ctx: WidgetLintContext, err: Err, issues: DigestIssue[]) {
-  // 단계가 요소를 id 하나로 가리켜서 상태와 전이처럼 다른 목록끼리도 id가 겹치면 안 된다
-  const dupes = (ids: string[], path: string, more: Array<[string[], string]> = []) => {
-    const seen = new Set<string>();
-    for (const [list, at] of [[ids, path] as [string[], string], ...more]) {
-      list.forEach((id, k) => {
-        if (!id) return;
-        if (seen.has(id)) err(`${at}.${k}.id`, 'WIDGET_ID_DUPLICATE', `id ${id}가 두 번 나온다`);
-        seen.add(id);
-      });
-    }
-  };
+  const dupes = (ids: string[], path: string, more: Array<[string[], string]> = []) =>
+    idDupes(err, ids, path, more);
   if (w.kind === 'laneGraph') {
     dupes(
       w.lanes.map((l) => l.id),
@@ -625,35 +736,7 @@ function lintShape(w: Widget, wp: string, ctx: WidgetLintContext, err: Err, issu
       }
     });
   } else if (w.kind === 'stepper') {
-    const itemIds = w.items.map((it) => it.id);
-    dupes(itemIds, `${wp}.items`, [[(w.sides ?? []).map((sd) => sd.id), `${wp}.sides`]]);
-    const ids = new Set(itemIds);
-    w.loops?.forEach((l, k) => {
-      if (!ids.has(l.from) || !ids.has(l.to)) {
-        err(
-          `${wp}.loops.${k}`,
-          'STEPPER_LOOP_UNKNOWN',
-          `되돌아가는 화살표 ${l.from}→${l.to}의 카드가 items에 없다`,
-        );
-      }
-    });
-    w.sides?.forEach((sd, k) => {
-      const a = itemIds.indexOf(sd.from);
-      const b = itemIds.indexOf(sd.to);
-      if (a < 0 || b < 0) {
-        err(
-          `${wp}.sides.${k}`,
-          'STEPPER_SIDE_UNKNOWN',
-          `곁가지 ${sd.id}가 갈라지거나 돌아오는 카드 ${sd.from}→${sd.to}가 items에 없다`,
-        );
-      } else if (a > b) {
-        err(
-          `${wp}.sides.${k}`,
-          'STEPPER_SIDE_ORDER',
-          `곁가지 ${sd.id}는 앞 카드에서 갈라져 같은 카드나 뒤 카드로 돌아온다. 되돌아가는 흐름은 loops에 적는다`,
-        );
-      }
-    });
+    stepperShapeChecks(w, wp, err);
   } else if (w.kind === 'stateMachine') {
     dupes(
       w.states.map((st) => st.id),
@@ -688,55 +771,7 @@ function lintShape(w: Widget, wp: string, ctx: WidgetLintContext, err: Err, issu
       taken.set(key, st.id);
     });
   } else if (w.kind === 'sequence') {
-    dupes(
-      w.actors.map((a) => a.id),
-      `${wp}.actors`,
-      [[w.messages.map((m) => m.id), `${wp}.messages`]],
-    );
-    const actors = new Set(w.actors.map((a) => a.id));
-    w.messages.forEach((m, k) => {
-      if (!actors.has(m.from) || !actors.has(m.to)) {
-        err(
-          `${wp}.messages.${k}`,
-          'SEQUENCE_ACTOR_UNKNOWN',
-          `메시지 ${m.from}→${m.to}의 참여자가 actors에 없다`,
-        );
-      }
-    });
-    const order = w.messages.map((m) => m.id);
-    const covered = new Map<number, number>();
-    w.loops?.forEach((l, k) => {
-      const a = order.indexOf(l.from);
-      const b = order.indexOf(l.to);
-      if (a < 0 || b < 0) {
-        err(
-          `${wp}.loops.${k}`,
-          'SEQUENCE_LOOP_UNKNOWN',
-          `반복 구간 ${l.from}~${l.to}의 메시지가 messages에 없다`,
-        );
-        return;
-      }
-      if (a > b) {
-        err(
-          `${wp}.loops.${k}`,
-          'SEQUENCE_LOOP_ORDER',
-          `반복 구간은 앞 메시지(from)에서 뒤 메시지(to)로 적는다. ${l.from}가 ${l.to}보다 뒤에 있다`,
-        );
-        return;
-      }
-      for (let i = a; i <= b; i++) {
-        const other = covered.get(i);
-        if (other !== undefined) {
-          err(
-            `${wp}.loops.${k}`,
-            'SEQUENCE_LOOP_OVERLAP',
-            `반복 구간 ${k}와 ${other}가 메시지 ${order[i]!}를 같이 묶는다. 구간끼리는 겹치지 않게 둔다`,
-          );
-          return;
-        }
-      }
-      for (let i = a; i <= b; i++) covered.set(i, k);
-    });
+    sequenceShapeChecks(w, wp, err);
   } else if (w.kind === 'swimlane') {
     dupes(
       w.lanes.map((l) => l.id),
