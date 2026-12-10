@@ -12,42 +12,15 @@
     "shadow": 1
   },
   "packages/viewer/src/architecture/delta-renderer.ts": {
-    "font-size": 19,
-    "font-weight": 9,
-    "radius": 2
-  },
-  "packages/viewer/src/architecture/html-renderer.ts": {
-    "font-size": 2,
-    "legacy-token": 1
+    "font-size": 6
   },
   "packages/viewer/src/architecture/html-theme.ts": {
-    "font-size": 130,
-    "font-weight": 77,
-    "radius": 51,
-    "shadow": 23,
-    "motion": 12,
-    "legacy-token": 22
-  },
-  "packages/viewer/src/architecture/live-client.ts": {
-    "font-size": 2,
-    "font-weight": 2,
-    "radius": 1,
-    "legacy-token": 3
-  },
-  "packages/viewer/src/architecture/tool-card.ts": {
-    "font-size": 6,
-    "radius": 1,
-    "legacy-token": 1
-  },
-  "packages/viewer/src/architecture/tour-renderer.ts": {
-    "font-size": 40,
-    "font-weight": 16,
-    "legacy-token": 14
+    "font-size": 71,
+    "radius": 7,
+    "shadow": 23
   },
   "packages/viewer/src/architecture/treemap-renderer.ts": {
-    "font-size": 4,
-    "font-weight": 1,
-    "legacy-token": 1
+    "font-size": 2
   },
   "packages/viewer/src/digest/diagram-css.ts": {
     "font-size": 5,
@@ -71,16 +44,9 @@
   },
   "packages/viewer/src/explain-view/render.ts": {
     "shadow": 2,
-    "legacy-token": 20
-  },
-  "packages/viewer/src/visual-system/docs-components.ts": {
-    "legacy-token": 8
+    "legacy-token": 2
   },
   "packages/viewer/src/visual-system/docs-site.ts": {
-    "font-size": 20,
-    "font-weight": 5,
-    "radius": 10,
-    "motion": 2,
-    "legacy-token": 3
+    "radius": 1
   }
 }
