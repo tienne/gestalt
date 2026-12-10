@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync, type Stats } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { onboardingGuide } from '#viewer/onboarding/guide.js';
 import { lintOnboarding, onboardingErrors, type OnboardingIssue } from '#viewer/onboarding/lint.js';
 import { renderOnboardingHtml } from '#viewer/onboarding/render.js';
@@ -22,6 +23,18 @@ const MAX_IR_BYTES = 5 * 1024 * 1024;
 
 const warningsOf = (issues: readonly OnboardingIssue[]) =>
   issues.filter((i) => i.severity === 'warning');
+
+/** render 성공 응답. htmlUrl은 쿼리 없는 file 주소라 스킬이 `?reader=`를 뒤에 붙여 연다 */
+export interface OnboardingRenderResult {
+  ok: true;
+  action: 'render';
+  slug: string;
+  htmlPath: string;
+  htmlUrl: string;
+  jsonPath: string;
+  copiedFrom?: string;
+  warnings: OnboardingIssue[];
+}
 
 type Loaded = { ok: true; ir: Onboarding; fromFile: boolean } | OnboardingFailure;
 
@@ -122,15 +135,18 @@ function handleRender(input: OnboardingToolInput, repoRoot: string): object {
     // 스키마가 걸러낸 값을 저장한다. 모르는 칸은 빠지고 irPath로 받은 IR은 다음부터 slug로 부를 수 있다
     const written = store.write(loaded.ir.slug, loaded.ir, html);
     if (!written.ok) return fail(written.code, written.message);
-    return {
+    const result: OnboardingRenderResult = {
       ok: true,
       action: 'render',
       slug: loaded.ir.slug,
       htmlPath: written.htmlPath,
+      // 경로를 file://에 그대로 이으면 #, ?, %에서 주소가 끊긴다
+      htmlUrl: pathToFileURL(written.htmlPath).href,
       jsonPath: written.jsonPath,
       copiedFrom: loaded.fromFile ? input.irPath : undefined,
       warnings: warningsOf(issues),
     };
+    return result;
   } catch (e) {
     log(`ges_onboarding render 실패: ${e instanceof Error ? e.message : String(e)}`);
     return fail('RENDER_FAILED', e instanceof Error ? e.message : String(e));

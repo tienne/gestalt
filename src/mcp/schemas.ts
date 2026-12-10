@@ -1571,7 +1571,7 @@ export const onboardingInputSchema = guardObject(
     action: z
       .enum(ONBOARDING_ACTIONS)
       .describe(
-        'guide: IR 형식과 그림 목록, 규칙, 예시를 준다. validate: onboarding.json을 스키마와 lint로 검사한다. render: 검사를 통과한 IR로 .gestalt/onboarding/<slug>/index.html을 만든다. LLM을 부르지 않는다',
+        'guide: IR 형식과 그림 목록, 규칙, 예시를 준다. validate: onboarding.json을 스키마와 lint로 검사한다. render: 검사를 통과한 IR로 .gestalt/onboarding/<slug>/index.html을 만들고 htmlPath와 쿼리 없는 file 주소 htmlUrl을 돌려준다. LLM을 부르지 않는다',
       ),
     slug: z
       .string()

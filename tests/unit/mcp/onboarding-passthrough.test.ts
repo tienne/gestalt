@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { lintOnboarding } from '#viewer/onboarding/lint.js';
 import { onboardingSchema } from '#viewer/onboarding/schema.js';
@@ -118,7 +119,37 @@ describe('ges_onboarding', () => {
     expect(r.ok).toBe(true);
     expect(r.htmlPath).toBe(join(root, '.gestalt', 'onboarding', ir.slug, 'index.html'));
     expect(readFileSync(r.htmlPath, 'utf8')).toContain('data-tour-side="developer"');
+    expect(r.htmlUrl).toBe(pathToFileURL(r.htmlPath).href);
   });
+
+  it('htmlUrl은 공백과 #, ?, %, 한글이 든 경로도 뒤에 ?reader=를 붙여 열 수 있다', () => {
+    const root = join(repo(), 'a b#c?d%e 온보딩');
+    mkdirSync(join(root, '.gestalt'), { recursive: true });
+    const ir = guideExample(root);
+    writeStored(root, ir);
+    const r = call(root, { action: 'render', slug: ir.slug });
+    expect(r.ok).toBe(true);
+    expect(r.htmlUrl).not.toMatch(/[?#\s]/);
+    const opened = new URL(`${r.htmlUrl}?reader=nontech`);
+    expect(opened.searchParams.get('reader')).toBe('nontech');
+    expect(opened.hash).toBe('');
+    opened.search = '';
+    expect(fileURLToPath(opened)).toBe(r.htmlPath);
+  });
+
+  // windows 옵션은 Node 22.1부터 있다. 그 전 런타임에서는 이 경로를 POSIX로 읽어 버린다
+  it.skipIf(!pathToFileURL('C:\\x', { windows: true }).href.startsWith('file:///C:'))(
+    'htmlUrl을 만드는 pathToFileURL은 Windows 경로의 역슬래시와 드라이브 문자도 주소로 바꾼다',
+    () => {
+      const win = 'C:\\Users\\a b\\#c?d%e 온보딩\\.gestalt\\onboarding\\demo\\index.html';
+      const href = pathToFileURL(win, { windows: true }).href;
+      expect(href).toMatch(/^file:\/\/\/C:\/Users\/a%20b\/%23c%3Fd%25e%20/);
+      const opened = new URL(`${href}?reader=nontech`);
+      expect(opened.searchParams.get('reader')).toBe('nontech');
+      opened.search = '';
+      expect(fileURLToPath(opened, { windows: true })).toBe(win);
+    },
+  );
 
   it('irPath로 받은 IR은 저장소로 옮겨 다음엔 slug로 부를 수 있다', () => {
     const root = repo();
