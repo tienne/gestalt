@@ -5,6 +5,8 @@
  * 에이전트에게 리뷰받고 주고받는 자리다. 한 작업 단위가 PR 하나다.
  */
 
+import type { StructureChangeSummary } from '#core/core/structure-summary.js';
+
 /** 이벤트 저장소에서 이 도메인을 가리키는 이름 */
 export const PR_AGGREGATE = 'local-pr';
 
@@ -38,6 +40,8 @@ export interface PullRequest {
   comments: Comment[];
   reviews: Review[];
   rounds: Round[];
+  /** 지금 head의 구조 변경 요약. head가 옮겨가면 비고 앱이 새 head로 다시 만들어 싣는다 */
+  structureSummary?: StructureChangeSummary;
 }
 
 export interface Comment {
@@ -99,6 +103,15 @@ export interface PrCreatedPayload {
   headSha: string;
   headRef: string | null;
   baseRef: string | null;
+}
+
+/**
+ * 구조 변경 요약. local-pr은 구조 추출을 부르지 못해서 앱이 만들어 넘긴다.
+ * 어느 head로 만든 요약인지 함께 적어서 head가 옮겨간 뒤에는 접을 때 버린다
+ */
+export interface PrStructureSummarizedPayload {
+  headSha: string;
+  summary: StructureChangeSummary;
 }
 
 export interface PrUpdatedPayload {

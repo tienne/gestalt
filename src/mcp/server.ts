@@ -33,7 +33,10 @@ import { handleStatus, buildStatusConfigInfo } from './tools/status.js';
 import { formatSignalLine } from '#core/gestalt/signals.js';
 import { handleBenchmarkPassthrough } from './tools/benchmark-passthrough.js';
 import { handleAgentPassthrough } from './tools/agent-passthrough.js';
-import { handleReviewPassthrough } from './tools/review-passthrough.js';
+import {
+  handleReviewPassthrough,
+  prepareReviewStructureSummary,
+} from './tools/review-passthrough.js';
 import { handleCodeGraphPassthrough } from './tools/code-graph-passthrough.js';
 import { handleGraphVisualizePassthrough } from './tools/graph-visualize-passthrough.js';
 import { handleArchitecturePassthrough } from './tools/architecture-passthrough.js';
@@ -75,7 +78,7 @@ import {
   STRUCTURE_ACTIONS_HELP,
 } from './schemas.js';
 import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
-import { createExecuteEngine } from './execute-engine.js';
+import { createExecuteEngine, executeCodeGraph } from './execute-engine.js';
 import { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
 import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { setNotificationsEnabled } from '#core/utils/notifier.js';
@@ -335,11 +338,17 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
       const input = executeInputSchema.parse(params);
       // Route review actions to review engine.
       if (input.action.startsWith('review_')) {
+        const structureSummary = await prepareReviewStructureSummary(
+          ptExecuteEngine,
+          input,
+          executeCodeGraph.structureSummary,
+        );
         const result = handleReviewPassthrough(
           ptReviewEngine,
           ptExecuteEngine,
           roleAgentRegistry,
           input,
+          { structureSummary },
         );
         return toolReply(result);
       }

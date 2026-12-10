@@ -19,6 +19,7 @@ import {
   structureListCommand,
   structureOpenCommand,
   structureRenderCommand,
+  structureRulesCommand,
   structureSnapshotCommand,
   structureSweepCommand,
   type BookmarkCliOptions,
@@ -368,6 +369,20 @@ export function createCli(): Command {
       .option('--ref <ref>', '커밋이나 브랜치 (기본은 작업 트리)'),
   ).action((o: StructureCliOptions & { ref?: string }) =>
     printStructure(structureDeterminismCommand(o)),
+  );
+
+  structureOptions(
+    structure
+      .command('rules')
+      .description(
+        '.gestalt-structure/rules.yaml의 의존 금지 규칙을 검사하고 위반마다 의존 경로를 낸다. 위반이 있으면 종료 코드 1',
+      )
+      .option('--ref <ref>', '검사할 커밋이나 브랜치 (기본은 작업 트리)')
+      .option('--base <ref>', '이 시점에 이미 있던 위반은 빼고 새 위반만 낸다')
+      .option('--rules <path>', '레포 루트 기준 규칙 파일 (기본 .gestalt-structure/rules.yaml)')
+      .option('--no-cache', '커밋 시점 캐시를 안 쓴다'),
+  ).action((o: StructureCliOptions & { ref?: string; base?: string; rules?: string }) =>
+    printStructure(structureRulesCommand(o)),
   );
 
   const snapshot = structure

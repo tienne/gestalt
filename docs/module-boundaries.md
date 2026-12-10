@@ -64,11 +64,13 @@ core ← design-system ← engine ← 기능 그룹(code-graph, conductor, peer,
 
 | 아래 층의 타입                                                            | 구현                                                     | 넣는 곳                                                     |
 | ------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
-| `ExecuteCodeGraph` (`packages/engine/src/execute/code-graph-port.ts`)     | code-graph 엔진                                          | `src/mcp/execute-engine.ts`                                 |
+| `ExecuteCodeGraph` (`packages/engine/src/execute/code-graph-port.ts`)     | code-graph 엔진과 구조 비교(`structureSummary`)          | `src/mcp/execute-engine.ts`                                 |
 | `OpenCoChangeReader` (`packages/engine/src/harness-review/copy-drift.ts`) | `packages/code-graph/src/code-graph/co-change-reader.ts` | `src/cli/commands/harness-refs.ts`                          |
 | `LocalPrLookup` (`packages/engine/src/ship/checkpoint.ts`)                | `packages/local-pr/src/local-pr/ship-lookup.ts`          | `src/cli/commands/ship.ts`, `src/cli/commands/conductor.ts` |
 
 구현을 안 넣으면 그 기능만 건너뛴다. 예를 들어 co-change 조회가 없으면 copy-drift 결과에 건너뛰었다는 한계가 붙는다. 포트가 선택 인자라 빠뜨려도 타입이 안 막으므로 넣는 자리마다 `tests/unit/workspace/dependency-inversion.test.ts`가 실제로 넘기는지 본다.
+
+같은 층끼리는 포트로도 잇지 않는다. 로컬 PR 화면에 구조 변경 요약을 그려야 하는데 local-pr은 code-graph를 못 부른다. 그래서 앱(`src/mcp/tools/pr-structure.ts`)이 요약을 만들어 PR 이벤트로 넣고 local-pr은 저장된 값을 그리기만 한다. 요약 타입은 두 쪽이 같이 보도록 core(`packages/core/src/core/structure-summary.ts`)에 둔다.
 
 ## 패키지 루트
 

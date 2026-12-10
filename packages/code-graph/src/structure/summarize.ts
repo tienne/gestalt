@@ -1,0 +1,205 @@
+import type { StructureChangeSummary } from '#core/core/structure-summary.js';
+import { buildStructureChangeSummary, familiesOf } from './change-summary.js';
+import { compileComparisonRules, type ComparisonRules } from './comparison-rules.js';
+import type { ExtractorError } from './report.js';
+import { openRepoSource, runGit } from './repo-source.js';
+import {
+  DEFAULT_RULES_PATH,
+  loadRulesFile,
+  StructureRuleError,
+  type ForbiddenRuleSpec,
+} from './rules-file.js';
+import { compareAt, extractAt, type CompareResult, type RunExtractorsOptions } from './runner.js';
+import {
+  checkStructureRules,
+  newViolations,
+  type StructureRuleViolation,
+} from './structure-rules.js';
+
+/** 추출기 실행에 넘기는 칸. 등록 파일의 덮어쓰기와 툴체인 신뢰까지 그대로 넘긴다 */
+type RunOptions = Pick<
+  RunExtractorsOptions,
+  'extractors' | 'cache' | 'overrides' | 'allowToolchain' | 'trust'
+>;
+
+function runOptions(opts: RunOptions): RunOptions {
+  return {
+    extractors: opts.extractors,
+    cache: opts.cache,
+    overrides: opts.overrides,
+    allowToolchain: opts.allowToolchain,
+    trust: opts.trust,
+  };
+}
+
+export interface SummarizeStructureOptions extends RunOptions {
+  base: string;
+  /** 비우면 작업 트리와 비교한다 */
+  head?: string;
+  /** 규칙 파일 경로. 기본은 `.gestalt-structure/rules.yaml`이고 head 시점에서 읽는다 */
+  rulesPath?: string;
+}
+
+/** 규칙 파일 오류를 요약 오류 칸에 실을 때 쓰는 ID */
+export const RULES_ERROR_ID = 'rules';
+
+interface LoadedRules {
+  comparison?: ComparisonRules;
+  forbidden: ForbiddenRuleSpec[];
+  errors: ExtractorError[];
+}
+
+function loadRules(repoRoot: string, opts: SummarizeStructureOptions): LoadedRules {
+  try {
+    const file = loadRulesFile(
+      openRepoSource(repoRoot, opts.head),
+      opts.rulesPath ?? DEFAULT_RULES_PATH,
+    );
+    if (!file) return { forbidden: [], errors: [] };
+    return { comparison: compileComparisonRules(file), forbidden: file.forbidden, errors: [] };
+  } catch (e) {
+    if (!(e instanceof StructureRuleError)) throw e;
+    // 규칙 파일이 깨져도 구조 비교는 낸다. 규칙 없이 ID로만 비교하고 오류를 요약에 싣는다
+    return { forbidden: [], errors: [{ id: RULES_ERROR_ID, message: e.message }] };
+  }
+}
+
+async function compareWithRules(
+  repoRoot: string,
+  opts: SummarizeStructureOptions,
+  rules: LoadedRules,
+): Promise<{ compare: CompareResult; errors: ExtractorError[] }> {
+  const run = {
+    base: opts.base,
+    head: opts.head,
+    ...runOptions(opts),
+  };
+  try {
+    return { compare: await compareAt(repoRoot, { ...run, rules: rules.comparison }), errors: [] };
+  } catch (e) {
+    // 규칙 식이 어떤 항목에서 평가 중에 깨지면 규칙만 빼고 다시 비교한다
+    if (!(e instanceof StructureRuleError) || !rules.comparison) throw e;
+    return {
+      compare: await compareAt(repoRoot, run),
+      errors: [{ id: RULES_ERROR_ID, message: e.message }],
+    };
+  }
+}
+
+/**
+ * 두 시점을 비교해 리뷰와 Evaluate가 맨 위에 그릴 구조 변경 요약을 만든다.
+ * 고른 추출기가 이 레포에 하나도 안 맞으면 undefined다. 그리지 않을 요약이라서다
+ */
+export async function summarizeStructureChanges(
+  repoRoot: string,
+  opts: SummarizeStructureOptions,
+): Promise<StructureChangeSummary | undefined> {
+  const rules = loadRules(repoRoot, opts);
+  const { compare, errors } = await compareWithRules(repoRoot, opts, rules);
+  const headNotApplicable = new Set(compare.head.report.notApplicable);
+  const notApplicable = new Set(
+    compare.base.report.notApplicable.filter((id) => headNotApplicable.has(id)),
+  );
+  if (opts.extractors.every((ex) => notApplicable.has(ex.id))) return undefined;
+
+  const violations =
+    rules.forbidden.length > 0
+      ? newViolations(
+          checkStructureRules(compare.base.documents, rules.forbidden),
+          checkStructureRules(compare.head.documents, rules.forbidden),
+        )
+      : [];
+  const summary = buildStructureChangeSummary({
+    base: compare.base.report.point,
+    head: compare.head.report.point,
+    diffs: compare.diffs,
+    families: familiesOf(opts.extractors),
+    reports: [compare.base.report, compare.head.report],
+    violations,
+    documents: [...compare.base.documents, ...compare.head.documents],
+  });
+  summary.errors.push(...rules.errors, ...errors);
+  return summary;
+}
+
+export interface CheckRulesOptions extends RunOptions {
+  /** 검사할 커밋이나 브랜치. 비우면 작업 트리를 검사하고 규칙 파일도 같은 자리에서 읽는다 */
+  ref?: string;
+  /** 주면 이 시점에 이미 있던 위반을 빼고 새 위반만 낸다 */
+  base?: string;
+  rulesPath?: string;
+}
+
+export interface CheckRulesResult {
+  /** 규칙 파일 경로. 파일이 없으면 undefined다 */
+  source?: string;
+  /** 검사한 의존 금지 규칙 수 */
+  ruleCount: number;
+  point: string;
+  base?: string;
+  violations: StructureRuleViolation[];
+  errors: ExtractorError[];
+}
+
+/**
+ * 한 시점의 구조에 의존 금지 규칙을 건다. 규칙 파일이 깨졌으면 StructureRuleError를 그대로 던진다.
+ * 규칙 검사 명령은 요약과 달리 규칙이 본론이라 규칙 없이 넘어갈 수 없다
+ */
+export async function checkStructureRulesAt(
+  repoRoot: string,
+  opts: CheckRulesOptions,
+): Promise<CheckRulesResult> {
+  const file = loadRulesFile(
+    openRepoSource(repoRoot, opts.ref),
+    opts.rulesPath ?? DEFAULT_RULES_PATH,
+  );
+  const forbidden = file?.forbidden ?? [];
+  const run = runOptions(opts);
+  const head = await extractAt(repoRoot, { ...run, ref: opts.ref });
+  const result: CheckRulesResult = {
+    ...(file ? { source: file.source } : {}),
+    ruleCount: forbidden.length,
+    point: head.report.point,
+    violations: [],
+    errors: [...head.report.errors],
+  };
+  if (forbidden.length === 0) return result;
+  const headViolations = checkStructureRules(head.documents, forbidden);
+  if (opts.base === undefined) return { ...result, violations: headViolations };
+  const base = await extractAt(repoRoot, { ...run, ref: opts.base });
+  return {
+    ...result,
+    base: base.report.point,
+    violations: newViolations(checkStructureRules(base.documents, forbidden), headViolations),
+    errors: [...result.errors, ...base.report.errors],
+  };
+}
+
+const DEFAULT_BRANCH_CANDIDATES = ['origin/main', 'origin/master', 'main', 'master'];
+
+function tryGit(repoRoot: string, args: string[]): string | undefined {
+  try {
+    return runGit(repoRoot, args).trim() || undefined;
+  } catch {
+    // 없는 ref면 다음 후보로 넘어간다
+    return undefined;
+  }
+}
+
+/**
+ * 리뷰의 구조 비교 base. 기본 브랜치와 head의 merge-base다. 기본 브랜치 끝을 base로 쓰면
+ * 브랜치를 딴 뒤 기본 브랜치에 들어온 변경이 이 브랜치가 지운 것처럼 보인다.
+ * 기본 브랜치를 못 찾으면 undefined다
+ */
+export function reviewMergeBase(repoRoot: string, head = 'HEAD'): string | undefined {
+  const originHead = tryGit(repoRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
+  const candidates = originHead
+    ? [originHead, ...DEFAULT_BRANCH_CANDIDATES]
+    : DEFAULT_BRANCH_CANDIDATES;
+  for (const ref of candidates) {
+    if (!tryGit(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) continue;
+    const base = tryGit(repoRoot, ['merge-base', ref, head]);
+    if (base) return base;
+  }
+  return undefined;
+}

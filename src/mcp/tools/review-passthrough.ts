@@ -1,9 +1,16 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
 import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type { ExecuteInput } from '../schemas.js';
+import {
+  structureSummaryHeadline,
+  type StructureChangeSummary,
+} from '#core/core/structure-summary.js';
+import type { StructureSummaryRequest } from '#engine/execute/code-graph-port.js';
+import { reviewMergeBase } from '#code-graph/structure/index.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
 import { errorKind } from './pr.js';
@@ -24,11 +31,81 @@ import {
 
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
 
+export interface ReviewPassthroughOptions {
+  /** review_start에 실을 구조 변경 요약. 비교가 비동기라 호출하는 쪽이 prepareReviewStructureSummary로 먼저 만든다 */
+  structureSummary?: StructureChangeSummary;
+}
+
+export type ReviewStructureSummarizer = (
+  repoRoot: string,
+  req: StructureSummaryRequest,
+) => Promise<StructureChangeSummary | undefined>;
+
+interface ReviewStructureTarget {
+  repoRoot: string;
+  base: string;
+  head?: string;
+}
+
+/**
+ * review_start가 리포트 맨 위에 그릴 구조 변경 요약을 만든다. 로컬 PR은 PR이 기록한 base와 head를,
+ * 실행 세션은 실행 전 기준선 커밋과 작업 트리를, 직접 리뷰는 기본 브랜치와의 merge-base와 작업 트리를 비교한다.
+ * 비교 실패로 리뷰를 막지 않으려고 실패는 로그만 남기고 요약 없이 간다
+ */
+export async function prepareReviewStructureSummary(
+  executeEngine: PassthroughExecuteEngine,
+  rawInput: ExecuteInput,
+  summarize: ReviewStructureSummarizer,
+): Promise<StructureChangeSummary | undefined> {
+  if (rawInput.action !== 'review_start') return undefined;
+  try {
+    const target = reviewStructureTarget(executeEngine, rawInput);
+    if (!target) return undefined;
+    return await summarize(target.repoRoot, { base: target.base, head: target.head });
+  } catch (e) {
+    log(`review_start: structure summary skipped: ${e instanceof Error ? e.message : String(e)}`);
+    return undefined;
+  }
+}
+
+function reviewStructureTarget(
+  executeEngine: PassthroughExecuteEngine,
+  rawInput: ExecuteInput,
+): ReviewStructureTarget | undefined {
+  if (rawInput.prId) {
+    const repoRoot = resolve(rawInput.repoRoot ?? process.cwd());
+    const engine = new LocalPrEngine(repoRoot);
+    try {
+      const pr = engine.get(rawInput.prId);
+      return pr ? { repoRoot, base: pr.baseSha, head: pr.headSha } : undefined;
+    } finally {
+      engine.dispose();
+    }
+  }
+  if (rawInput.sessionId) {
+    const resolved = resolveExecuteSessionInput(executeEngine, rawInput);
+    if (!resolved.ok || !resolved.input.sessionId) return undefined;
+    const session = executeEngine.getSession(resolved.input.sessionId);
+    const baseline = session.workingTreeBaseline;
+    if (!baseline?.head) return undefined;
+    // 기준선을 잡은 체크아웃이 그 사이 지워졌으면 호출한 쪽이 넘긴 레포에서 비교한다
+    const repoRoot = existsSync(baseline.repoRoot)
+      ? baseline.repoRoot
+      : resolve(rawInput.repoRoot ?? process.cwd());
+    return { repoRoot, base: baseline.head };
+  }
+  if (!rawInput.repoRoot) return undefined;
+  const repoRoot = resolve(rawInput.repoRoot);
+  const base = reviewMergeBase(repoRoot);
+  return base ? { repoRoot, base } : undefined;
+}
+
 export function handleReviewPassthrough(
   reviewEngine: PassthroughReviewEngine,
   executeEngine: PassthroughExecuteEngine,
   roleAgentRegistry: RoleAgentRegistry | undefined,
   rawInput: ExecuteInput,
+  options: ReviewPassthroughOptions = {},
 ): string {
   // review_* 액션의 sessionId도 실행 세션이라 active/latest 셀렉터를 지원한다.
   // 다만 prId를 함께 줬으면 셀렉터를 해석하지 않는다. prId 경로는 실행 세션을 쓰지
@@ -45,7 +122,13 @@ export function handleReviewPassthrough(
   try {
     switch (input.action) {
       case 'review_start':
-        return handleReviewStart(reviewEngine, executeEngine, roleAgentRegistry, input);
+        return handleReviewStart(
+          reviewEngine,
+          executeEngine,
+          roleAgentRegistry,
+          input,
+          options.structureSummary,
+        );
       case 'review_submit':
         return handleReviewSubmit(reviewEngine, input);
       case 'review_verify':
@@ -96,6 +179,7 @@ function handleReviewStart(
   executeEngine: PassthroughExecuteEngine,
   roleAgentRegistry: RoleAgentRegistry | undefined,
   input: ExecuteInput,
+  structureSummary?: StructureChangeSummary,
 ): string {
   if (!input.prId && !input.sessionId && !(input.changedFiles?.length && input.repoRoot)) {
     return JSON.stringify({
@@ -131,7 +215,10 @@ function handleReviewStart(
       ? { executeSession: executeEngine.getSession(input.sessionId) }
       : { changedFiles: input.changedFiles!, repoRoot: input.repoRoot! };
 
-  const result = reviewEngine.startReview(source, roleAgents, reviewAgents, { sinceSha });
+  const result = reviewEngine.startReview(source, roleAgents, reviewAgents, {
+    sinceSha,
+    structureSummary,
+  });
   if (!result.ok) return JSON.stringify({ error: result.error.message });
 
   const { sessionId, reviewStartContext } = result.value;
@@ -143,6 +230,7 @@ function handleReviewStart(
       executeSessionId: prSource ? null : (input.sessionId ?? null),
       prId: prSource?.prId ?? null,
       sinceSha: sinceSha ?? null,
+      ...(structureSummary ? { structureSummary: structureSummaryHeadline(structureSummary) } : {}),
       reviewStartContext: {
         systemPrompt: reviewStartContext.systemPrompt,
         reviewPrompt: reviewStartContext.reviewPrompt,

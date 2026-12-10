@@ -5,6 +5,7 @@ import {
   formatCompare,
   formatDeterminism,
   formatReport,
+  formatRulesCheck,
   formatSnapshot,
   BookmarkError,
   DEFAULT_SWEEP_LIMIT,
@@ -23,6 +24,7 @@ import {
   structureDiff,
   structureExtract,
   structureRegistry,
+  structureRules,
   structureSnapshot,
   type SnapshotMode,
   type TrustPolicy,
@@ -440,6 +442,22 @@ export async function structureOpenCommand(
   ];
   if (opened.note) lines.push(opened.note);
   return { output: lines.join('\n'), exitCode: 0 };
+}
+
+export async function structureRulesCommand(
+  opts: StructureCliOptions & { ref?: string; base?: string; rules?: string },
+  terminal?: TrustTerminal,
+): Promise<StructureCliResult> {
+  const { repoRoot, ...rest } = common(opts, terminal);
+  const result = await structureRules(repoRoot, {
+    ...rest,
+    ref: opts.ref,
+    base: opts.base,
+    rulesPath: opts.rules,
+  });
+  const failed = result.violations.length > 0 || result.errors.length > 0;
+  const exitCode = failed ? 1 : 0;
+  return { output: opts.json ? json(result) : formatRulesCheck(result), exitCode };
 }
 
 /** commander action에서 결과를 찍고 종료 코드를 건다 */

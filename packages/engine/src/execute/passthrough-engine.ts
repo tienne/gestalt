@@ -14,6 +14,7 @@ import type {
   HumanGateOptionId,
 } from '#core/core/types.js';
 import type { ExecuteCodeGraph } from './code-graph-port.js';
+import type { StructureVerdict } from './structure-verdict.js';
 import { ExecuteError } from '#core/core/errors.js';
 import { type Result } from '#core/core/result.js';
 import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '#core/core/constants.js';
@@ -209,11 +210,16 @@ export class PassthroughExecuteEngine {
     return this.evaluationOrch.startEvaluation(sessionId, cwd);
   }
 
+  judgePlannedStructure(sessionId: string, cwd?: string): Promise<StructureVerdict | undefined> {
+    return this.evaluationOrch.judgePlannedStructure(sessionId, cwd);
+  }
+
   submitStructuralResult(
     sessionId: string,
     structuralResult: StructuralResult,
+    opts: { structureVerdict?: StructureVerdict } = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
-    return this.evaluationOrch.submitStructuralResult(sessionId, structuralResult);
+    return this.evaluationOrch.submitStructuralResult(sessionId, structuralResult, opts);
   }
 
   submitEvaluation(

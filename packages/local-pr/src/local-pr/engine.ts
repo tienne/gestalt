@@ -8,6 +8,7 @@ import { unresolvedCount } from './policy.js';
 import { PrEvent, PullRequestRepository } from './repository.js';
 import { PR_AGGREGATE } from './types.js';
 import type { Actor, PullRequest, ReviewVerdict } from './types.js';
+import type { StructureChangeSummary } from '#core/core/structure-summary.js';
 
 /**
  * 로컬 PR을 만들고 굴린다.
@@ -154,6 +155,22 @@ export class LocalPrEngine {
       headRef: head ?? pr.headRef,
     });
 
+    return this.require(prId);
+  }
+
+  /**
+   * 앱이 만든 구조 변경 요약을 싣는다. 요약을 만드는 동안 head가 옮겨갔으면 싣지 않고
+   * 지금 PR을 그대로 돌려준다. 머지되거나 닫힌 PR에도 싣는다. 리뷰가 끝난 뒤 보는 화면에도
+   * 같은 요약이 있어야 해서다
+   */
+  recordStructureSummary(
+    prId: string,
+    headSha: string,
+    summary: StructureChangeSummary,
+  ): PullRequest {
+    const pr = this.require(prId);
+    if (pr.headSha !== headSha) return pr;
+    this.store.append(PR_AGGREGATE, prId, PrEvent.STRUCTURE_SUMMARIZED, { headSha, summary });
     return this.require(prId);
   }
 

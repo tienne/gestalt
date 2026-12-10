@@ -16,18 +16,23 @@ import {
 import {
   COMPONENT_TOKENS,
   DESIGN_TOKENS,
+  FONT_ROLE_TOKENS,
   FONT_SIZE_STEPS,
   FONT_TOKENS,
   FONT_WEIGHT_TOKENS,
   GAP_TOKENS,
+  RADIUS_ROLE_TOKENS,
   RADIUS_STEPS,
   RADIUS_TOKENS,
+  RING_TOKENS,
   SHADOW_TOKENS,
   SPACE_STEPS,
   STROKE_TOKENS,
   TEXT_TOKENS,
   TINT_TOKENS,
   TRACKING_TOKENS,
+  TYPE_TOKENS,
+  WEIGHT_STEP_TOKENS,
 } from '#design-system/theme/tokens.js';
 import { CONTRAST_RULES } from '#design-system/visual/contrast.js';
 import { UI_CSS } from '#design-system/ui/css.js';
@@ -103,6 +108,7 @@ function pair(render: (pane: PaneId) => string): string {
 type SampleKind =
   | 'space'
   | 'text'
+  | 'type'
   | 'font'
   | 'weight'
   | 'tracking'
@@ -118,8 +124,16 @@ const TOKEN_GROUPS: readonly { title: string; kind: SampleKind; names: readonly 
   { title: '간격 semantic', kind: 'space', names: Object.keys(GAP_TOKENS) },
   { title: '글자 크기 primitive', kind: 'text', names: Object.keys(FONT_SIZE_STEPS) },
   { title: '글자 semantic', kind: 'text', names: Object.keys(TEXT_TOKENS) },
-  { title: '글꼴', kind: 'font', names: Object.keys(FONT_TOKENS) },
-  { title: '굵기', kind: 'weight', names: Object.keys(FONT_WEIGHT_TOKENS) },
+  {
+    title: '글꼴',
+    kind: 'font',
+    names: [...Object.keys(FONT_TOKENS), ...Object.keys(FONT_ROLE_TOKENS)],
+  },
+  {
+    title: '굵기',
+    kind: 'weight',
+    names: [...Object.keys(FONT_WEIGHT_TOKENS), ...Object.keys(WEIGHT_STEP_TOKENS)],
+  },
   { title: '자간', kind: 'tracking', names: Object.keys(TRACKING_TOKENS) },
   { title: '모서리 primitive', kind: 'radius', names: Object.keys(RADIUS_STEPS) },
   { title: '모서리 semantic', kind: 'radius', names: Object.keys(RADIUS_TOKENS) },
@@ -132,6 +146,9 @@ const TOKEN_GROUPS: readonly { title: string; kind: SampleKind; names: readonly 
     kind: 'color',
     names: [...Object.keys(PAPER_TOKENS), ...Object.keys(MEDIA_TOKENS)],
   },
+  { title: '글자 크기 단계', kind: 'type', names: Object.keys(TYPE_TOKENS) },
+  { title: '모서리 역할', kind: 'radius', names: Object.keys(RADIUS_ROLE_TOKENS) },
+  { title: '링', kind: 'shadow', names: Object.keys(RING_TOKENS) },
 ];
 
 /** 토큰 페이지에 그리는 이름 전부. 검사가 DESIGN_TOKENS와 맞대어 빠진 그룹을 찾는다 */
@@ -149,6 +166,17 @@ function componentSample(name: string): string {
   return '';
 }
 
+// 글자 크기 단계는 크기, 줄 높이, 자간, 굵기, 대소문자가 한 그룹에 섞여 있어 이름 끝으로 견본 속성을 고른다
+function typeSample(name: string): string {
+  const v = `var(${name})`;
+  if (name.endsWith('-line'))
+    return `<span style="display:inline-block;line-height:${v}">가나다<br>Aa 123</span>`;
+  if (name.endsWith('-tracking')) return `<span style="letter-spacing:${v}">가나다 Aa</span>`;
+  if (name.endsWith('-weight')) return `<span style="font-weight:${v}">가나다 Aa 123</span>`;
+  if (name.endsWith('-case')) return `<span style="text-transform:${v}">label aa</span>`;
+  return `<span style="font-size:${v}">가나다 Aa 123</span>`;
+}
+
 function tokenSample(kind: SampleKind, name: string): string {
   const v = `var(${name})`;
   switch (kind) {
@@ -156,6 +184,8 @@ function tokenSample(kind: SampleKind, name: string): string {
       return `<span class="ds-bar" style="width:${v}"></span>`;
     case 'text':
       return `<span style="font-size:${v}">가나다 Aa 123</span>`;
+    case 'type':
+      return typeSample(name);
     case 'font':
       return `<span style="font-family:${v}">가나다 Aa 0O1l</span>`;
     case 'weight':

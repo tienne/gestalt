@@ -38,6 +38,31 @@ interface StructuralResult {
 }
 ```
 
+#### 계획한 구조와 만든 구조 대조
+
+계획의 continuity 단계에서 `plannedStructure`를 냈으면 Stage 1에 `structure-verdict` 줄이 하나 더 붙어요. 실행 시작 때 잡아 둔 커밋(`workingTreeBaseline.head`)과 지금 작업 트리의 구조를 비교해서 계획에 적은 이름과 맞춰 봐요. LLM 판단 없이 이름으로만 맞추고 하나라도 어긋나면 종료 코드 1이라 lint나 test가 실패한 것과 똑같이 Short-Circuit 돼요.
+
+```typescript
+interface PlannedStructure {
+  modules?: string[]; // 새로 만들 워크스페이스 패키지
+  publicApi?: string[]; // 새로 내놓을 공개 API 이름
+  dependencies?: { from: string; to: string }[]; // 새로 생길 의존
+}
+```
+
+| 어긋남 | 언제 |
+| --- | --- |
+| `unplanned-module` | 계획에 없는 패키지가 생겼어요 |
+| `missing-module` | 계획한 패키지가 안 생겼어요 |
+| `unplanned-public-api` | 계획에 없는 공개 API가 추가되거나 이름이 바뀌었어요 |
+| `missing-public-api` | 계획한 공개 API가 안 생겼어요 |
+| `unplanned-dependency` | 계획에 없는 의존이 생겼어요 |
+| `reversed-dependency` | 계획한 의존이 반대 방향으로 생겼어요 |
+
+계획에 안 적은 칸은 안 봐요. `publicApi`를 안 적었으면 공개 API가 몇 개 늘어도 통과예요. 빈 배열(`publicApi: []`)은 하나도 안 만든다는 뜻이라 공개 API가 하나만 생겨도 걸려요. 구조를 안 바꾸는 계획이면 `plannedStructure`를 통째로 빼면 돼요. 계획한 의존이 안 생긴 건 어긋남으로 안 쳐요. 다른 경로로 이미 닿아 있을 수 있어서예요.
+
+비교는 코드 그래프 패키지가 해요. engine은 `ExecuteCodeGraph` 포트의 `structureSummary`로 받아 쓰고 code-graph를 직접 부르지 않아요. 포트가 없거나 기준 커밋이 없거나 비교가 실패하면 이 줄을 빼고 나머지 판정은 그대로 해요. 비교 방식은 [구조 추출](./structure.md)과 [구조 규칙](./structure-rules.md)을 보면 돼요.
+
 ### Stage 2: Contextual
 
 LLM이 Spec의 AcceptanceCriteria를 하나씩 검증해요.
@@ -157,5 +182,6 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `packages/engine/src/execute/structural-commands.ts`      | 패키지 매니저 감지, 구조 검사 명령 생성, 제출 명령 대조       |
 | `packages/engine/src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
 | `packages/engine/src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
+| `packages/engine/src/execute/structure-verdict.ts`       | 계획한 구조와 만든 구조 대조 |
 | `packages/core/src/core/constants.ts`                   | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 | `src/mcp/tools/execute-passthrough.ts`    | MCP 핸들러                                                    |

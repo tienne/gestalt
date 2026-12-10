@@ -4,10 +4,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   GATE_TARGETS,
+  POSTBUILD_VERIFY,
   findGateTargetProblems,
   findPackageTestProblems,
+  findPostbuildVerifyProblems,
   nxCommandOf,
   parseGateTargets,
+  parsePostbuildRuns,
   readWorkspacePackages,
 } from '../../../scripts/verify-gate-targets.js';
 
@@ -156,6 +159,55 @@ describe('gate 타깃 검사 스크립트', () => {
 
   it('앞 단계가 붙어도 마지막 명령의 타깃만 읽는다', () => {
     expect(parseGateTargets(`tsx scripts/verify-gate-targets.ts && ${gate}`)).toEqual(GATE_TARGETS);
+  });
+});
+
+describe('postbuild 검사 목록', () => {
+  it('postbuild가 목록의 검사를 전부 부르고 스크립트도 다 있다', () => {
+    expect(findPostbuildVerifyProblems(pkg.scripts)).toEqual([]);
+    expect(parsePostbuildRuns(pkg.scripts.postbuild ?? '')).toEqual(
+      expect.arrayContaining(['verify:silent-catch', 'verify:lint-hygiene', 'verify:changelog']),
+    );
+  });
+
+  // 검사가 읽는 파일이 build 입력에 없으면 그 파일만 고쳤을 때 캐시가 postbuild를 건너뛴다
+  it('postbuild 검사가 읽는 eslint 규칙과 changelog.d는 build 입력에 들어 있다', () => {
+    expect(inputGlobs('build')).toEqual(
+      expect.arrayContaining([
+        '{workspaceRoot}/eslint.config.js',
+        '{workspaceRoot}/eslint-rules/**/*',
+        '{workspaceRoot}/changelog.d/**/*',
+      ]),
+    );
+  });
+
+  const scripts = Object.fromEntries(POSTBUILD_VERIFY.map((name) => [name, 'true']));
+  const postbuild = ['cp -r a b', ...POSTBUILD_VERIFY.map((name) => `pnpm run ${name}`)].join(
+    ' && ',
+  );
+
+  it('postbuild에서 검사가 빠지면 짚는다', () => {
+    const short = postbuild.replace(' && pnpm run verify:silent-catch', '');
+    expect(findPostbuildVerifyProblems({ ...scripts, postbuild: short })).toEqual([
+      'postbuild에서 빠진 검사: verify:silent-catch. gate와 CI에서 이 검사가 안 돈다',
+    ]);
+  });
+
+  it('목록에 없는 verify 스크립트를 postbuild에 더하면 목록에도 더하게 한다', () => {
+    const problems = findPostbuildVerifyProblems({
+      ...scripts,
+      'verify:new': 'true',
+      postbuild: `${postbuild} && pnpm run verify:new`,
+    });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('POSTBUILD_VERIFY에 없는 검사가 postbuild에 있다: verify:new');
+  });
+
+  it('검사 스크립트가 없으면 짚는다', () => {
+    const { 'verify:changelog': _removed, ...rest } = scripts;
+    expect(findPostbuildVerifyProblems({ ...rest, postbuild })).toEqual([
+      'package.json에 스크립트가 없는 검사: verify:changelog',
+    ]);
   });
 });
 

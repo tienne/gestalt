@@ -1,4 +1,5 @@
 import type { FileClassificationStats } from './file-classification.js';
+import type { RenameRecord } from './rename-detect.js';
 
 // ─── Code Graph Node Types ───────────────────────────────────────
 export enum NodeKind {
@@ -56,6 +57,11 @@ export interface BlastRadiusNode {
 
 export interface BlastRadiusResult {
   changedFiles: string[];
+  /**
+   * git이 이름 바뀜으로 본 파일. changedFiles에는 새 경로 하나로만 들어가고
+   * 옛 경로를 쓰던 파일도 영향 범위에 들어간다. 변경 목록을 직접 넘겼으면 비어 있다
+   */
+  renames: RenameRecord[];
   impactedFiles: string[]; // unique file paths, test files first
   impactedNodes: BlastRadiusNode[];
   riskScore: number; // 0-1, impactedNodes / totalNodes. depthExhausted면 하한이다

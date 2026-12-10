@@ -12,11 +12,11 @@ import {
   stripContextPrompts,
 } from './utils.js';
 
-export function handleEvaluate(
+export async function handleEvaluate(
   engine: PassthroughExecuteEngine,
   input: ExecuteInput,
   adapter: IHostAdapter,
-): string {
+): Promise<string> {
   const verbose = input.verbose !== false;
 
   if (!input.sessionId) return formatError('sessionId is required for evaluate action');
@@ -99,7 +99,11 @@ export function handleEvaluate(
 
   // Call 2: Submit structural results
   if (input.structuralResult) {
-    const result = engine.submitStructuralResult(input.sessionId, input.structuralResult);
+    // 계획에 구조 칸이 있으면 만든 구조와 대조한 결과를 구조 검사 한 줄로 붙인다
+    const structureVerdict = await engine.judgePlannedStructure(input.sessionId, input.cwd);
+    const result = engine.submitStructuralResult(input.sessionId, input.structuralResult, {
+      structureVerdict,
+    });
     if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
     const { stage, shortCircuited, contextualContext, evaluationResult } = result.value;
@@ -121,8 +125,11 @@ export function handleEvaluate(
           stage: 'complete',
           shortCircuited: true,
           evaluationResult,
+          ...(structureVerdict ? { structureVerdict } : {}),
           message:
-            'Structural checks failed. Evaluation short-circuited. Fix structural issues and retry.',
+            structureVerdict && !structureVerdict.passed
+              ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code or the plan and retry.'
+              : 'Structural checks failed. Evaluation short-circuited. Fix structural issues and retry.',
           ...evalShortCircuitGuide,
         },
         null,
@@ -140,6 +147,7 @@ export function handleEvaluate(
         status: 'evaluating',
         sessionId: result.value.session.sessionId,
         stage,
+        ...(structureVerdict ? { structureVerdict } : {}),
         contextualContext: verbose
           ? contextualContext
           : stripContextPrompts(contextualContext as unknown as Record<string, unknown>),

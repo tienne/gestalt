@@ -9,6 +9,7 @@ import type {
   PrCreatedPayload,
   PrEditedPayload,
   PrMergedPayload,
+  PrStructureSummarizedPayload,
   PrUpdatedPayload,
   PullRequest,
   Review,
@@ -21,6 +22,7 @@ export const PrEvent = {
   CREATED: 'pr.created',
   UPDATED: 'pr.updated',
   EDITED: 'pr.edited',
+  STRUCTURE_SUMMARIZED: 'pr.structure.summarized',
   COMMENT_ADDED: 'pr.comment.added',
   COMMENT_RESOLVED: 'pr.comment.resolved',
   REVIEW_SUBMITTED: 'pr.review.submitted',
@@ -169,7 +171,8 @@ export class PullRequestRepository {
 
     for (const event of events) {
       this.apply(pr, event);
-      pr.updatedAt = event.timestamp;
+      // 요약은 앱이 덧붙인 계산 결과라 PR이 움직인 시각으로 치지 않는다
+      if (event.eventType !== PrEvent.STRUCTURE_SUMMARIZED) pr.updatedAt = event.timestamp;
     }
 
     return pr;
@@ -181,8 +184,16 @@ export class PullRequestRepository {
         const p = event.payload as PrUpdatedPayload;
         pr.headSha = p.headSha;
         pr.headRef = p.headRef;
+        // 옛 head로 만든 요약은 새 head를 설명하지 못한다
+        delete pr.structureSummary;
         // 고치고 다시 올렸으니 리뷰를 기다리는 자리로 되돌린다
         if (pr.status === 'changes_requested') pr.status = 'open';
+        break;
+      }
+
+      case PrEvent.STRUCTURE_SUMMARIZED: {
+        const p = event.payload as PrStructureSummarizedPayload;
+        if (p.headSha === pr.headSha) pr.structureSummary = p.summary;
         break;
       }
 

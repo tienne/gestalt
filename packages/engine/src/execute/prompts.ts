@@ -232,6 +232,11 @@ Respond with ONLY a JSON object:
     "conflictDetails": ["description of conflict"],
     "topologicalOrder": ["task-0", "task-2", "task-1"],
     "criticalPath": ["task-0", "task-1", "task-3"]
+  },
+  "plannedStructure": {
+    "modules": ["@scope/new-package"],
+    "publicApi": ["parseConfig"],
+    "dependencies": [{ "from": "@scope/app", "to": "@scope/new-package" }]
   }
 }
 
@@ -239,7 +244,8 @@ Rules:
 - topologicalOrder: valid ordering where each task comes after its dependencies
 - criticalPath: the longest chain of dependent tasks (determines minimum execution time)
 - If cycles or conflicts are found, isValid must be false
-- cycleDetails/conflictDetails should describe the issues found`;
+- cycleDetails/conflictDetails should describe the issues found
+- plannedStructure is optional. Fill it only when the plan intends to add workspace packages (modules), exported symbols (publicApi), or package dependencies (dependencies). Evaluate compares it with the structure actually built and fails on anything unplanned, missing, or reversed. Omit it when the plan does not change structure`;
 }
 
 // ─── Execution Phase Prompts ────────────────────────────────────

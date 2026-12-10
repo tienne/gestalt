@@ -15,6 +15,11 @@ import {
   statusRole,
 } from '#design-system/theme/status.js';
 import { escapeHtml } from '#core/utils/html-escape.js';
+import {
+  structureSummaryNotes,
+  structureSummarySections,
+  structureSummaryTitleLine,
+} from '#core/core/structure-summary.js';
 
 /**
  * 로컬 PR 웹 UI의 HTML을 만드는 순수 함수 모음.
@@ -369,6 +374,33 @@ function renderThreads(pr: PullRequest): string {
     .join('\n');
 }
 
+/** 요약 줄의 백틱 구간을 code로 바꾼다. 이스케이프를 먼저 해서 백틱 안의 꺾쇠도 글자로 남는다 */
+function inlineCode(line: string): string {
+  return escapeHtml(line).replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+/** 구조 변경 요약 카드. 리포트 마크다운과 같은 절 순서와 같은 줄을 쓴다 */
+function renderStructureSummary(pr: PullRequest): string {
+  const summary = pr.structureSummary;
+  if (!summary) return '';
+  const sections = structureSummarySections(summary)
+    .map((sec) => {
+      const items = sec.lines.map((l) => `<li>${inlineCode(l)}</li>`);
+      if (sec.hidden > 0) items.push(`<li class="meta">외 ${sec.hidden}개</li>`);
+      return `<h3>${escapeHtml(sec.title)}</h3>\n<ul>${items.join('')}</ul>`;
+    })
+    .join('\n');
+  const notes = structureSummaryNotes(summary)
+    .map((n) => `<p class="meta">${escapeHtml(n)}</p>`)
+    .join('');
+  return `<section class="vs-card" aria-label="구조 변경 요약">
+    <h2>구조 변경 요약</h2>
+    <p>${escapeHtml(structureSummaryTitleLine(summary))}</p>
+    ${sections}
+    ${notes}
+  </section>`;
+}
+
 /** `GET /prs/:id` — diff와 코멘트 스레드, 라운드별 판정 이력 */
 export function generatePrDetailHtml(
   pr: PullRequest,
@@ -397,6 +429,7 @@ ${HLJS_TOKEN_CSS}</style>
     base ${escapeHtml(pr.baseRef ?? pr.baseSha.slice(0, 8))} &rarr;
     head ${escapeHtml(pr.headRef ?? pr.headSha.slice(0, 8))}
   </p>
+  ${renderStructureSummary(pr)}
   ${pr.body ? `<div class="vs-card body-text">${escapeHtml(pr.body)}</div>` : ''}
 
   <h2>Diff</h2>
