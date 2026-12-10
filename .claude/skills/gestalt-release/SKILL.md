@@ -17,7 +17,7 @@ description: "Gestalt @tienne/gestalt 패키지를 npm에 배포한다. '릴리�
 2. `pnpm test` — 모든 테스트 통과
 3. `pnpm run lint` — TypeScript 에러 없음
 4. `pnpm run format:check` — Prettier 포맷 통과 (CI 3-gate와 동일)
-5. `CHANGELOG.md`에 이번 버전 항목이 있음 → 아래 2.5단계
+5. `changelog.d/`에 이번 릴리스 조각이 있고 `pnpm verify:changelog`가 통과함 → 아래 2.5단계가 조각을 `CHANGELOG.md`로 합친다
 
 ## 버전 범프 기준
 
@@ -37,6 +37,7 @@ git status              # uncommitted 없음 확인
 pnpm test               # 전체 테스트
 pnpm run lint           # 타입 체크
 pnpm run format:check   # Prettier 포맷 (실패 시: pnpm format → 커밋 후 재시도)
+pnpm verify:changelog   # changelog.d 조각 형식
 ```
 
 ### 2. 배포 확인 (사용자에게 반드시 확인)
@@ -46,51 +47,74 @@ pnpm run format:check   # Prettier 포맷 (실패 시: pnpm format → 커밋 �
 - 배포 대상: npm public registry (@tienne/gestalt)
 - 플러그인 스킬 변경 여부: skills/ 디렉토리 변경 시 명시
 
-### 2.5. CHANGELOG 작성 (버전 범프 앞에 한다)
+### 2.5. CHANGELOG 조립 (버전 범프 앞에 한다)
 
 **이 단계를 건너뛰면 릴리즈가 나간 뒤에야 빠진 걸 안다.** 0.72.2와 0.72.3이 연속으로 누락된 적이 있다. 체크리스트에 없어서 두 번 다 사람 기억에만 맡겨졌다.
 
-버전 범프 **앞**에 쓴다. `npm version`이 찍는 태그가 CHANGELOG를 포함해야 GitHub Release 본문과 태그 내용이 어긋나지 않는다.
+버전 범프 **앞**에 한다. `npm version`이 찍는 태그가 CHANGELOG를 포함해야 GitHub Release 본문과 태그 내용이 어긋나지 않는다.
 
-이전 태그부터의 커밋을 훑어 재료를 모은다.
+PR은 `CHANGELOG.md`를 직접 고치지 않고 `changelog.d/`에 조각 파일을 하나씩 더한다. 릴리스는 그 조각을 새 버전 항목으로 합치고 조각 파일을 지운다. 조각 형식은 `changelog.d/README.md`에 있다.
+
+#### 조각 확인
 
 ```bash
+pnpm verify:changelog                          # "통과: 조각 N개"가 나와야 한다
 git describe --tags --abbrev=0                 # 직전 태그
+git log <직전태그>..HEAD --merges --format="%s" # 이번에 실릴 PR
+```
+
+머지된 PR마다 조각이 있는지 맞춰본다. 사용자에게 보이는 변경인데 조각이 없는 PR이 있으면 사용자에게 알리고 아래 "조각이 없을 때"처럼 조각을 채운다.
+
+#### 조각이 없을 때
+
+`changelog.d/`에 `README.md`만 있으면 조립 명령이 "합칠 조각이 없다"로 실패하고 아무것도 안 바꾼다. 여기서 멈추고 사용자에게 묻는다. `CHANGELOG.md`에 항목을 손으로 끼워 넣지 않는다. 경로가 둘이 되면 다음 릴리스에서 어느 쪽을 봐야 하는지 다시 헷갈린다.
+
+사용자가 이대로 내보내자고 하면 커밋을 재료로 조각을 직접 만든다.
+
+```bash
 git log <직전태그>..HEAD --format="%s%n%b%n---" # 제목과 본문 전부
 ```
 
 **커밋 제목만 옮겨 적지 않는다.** 본문에 측정값, 실패 사례, 판단 근거가 들어 있고 그게 CHANGELOG가 실어야 할 것이다. 커밋 제목은 무엇을 했는지만 말하고 왜 그랬는지는 본문에 있다.
 
-형식은 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)다. 최신 버전을 파일 맨 위에 붙인다.
+조각은 절(`section`)마다 하나씩 `changelog.d/<이름>.md`로 만든다. 기존 항목들의 어투를 따른다 — `~했어요` 체다. 무엇을 왜 바꿨는지를 문장으로 풀고 항목 하나가 여러 줄이면 하위 불릿으로 근거를 나눈다. 다 쓰면 `pnpm verify:changelog`로 형식을 본 뒤 조립으로 넘어간다.
 
-```markdown
-## [X.Y.Z] - YYYY-MM-DD
-
-### Added
-### Changed
-### Fixed
-```
-
-기존 항목들의 어투를 따른다 — `~했어요` 체다. 무엇을 왜 바꿨는지를 문장으로 푼다. 항목 하나가 여러 줄이면 하위 불릿으로 근거를 나눈다.
-
-두 절을 관행으로 갖는다. 있으면 적고 없으면 뺀다.
+`검증 범위`와 `남긴 것` 두 절은 관행으로 갖는다. 있으면 조각으로 적고 없으면 뺀다.
 
 - **검증 범위** — 리뷰를 몇 라운드 돌렸는지, 이슈가 몇 건에서 몇 건으로 줄었는지. 무엇이 걸렸는지도 한 줄
 - **남긴 것** — 알면서 안 고친 것과 그 이유. 다음 사람이 "왜 이건 안 했지"를 다시 묻지 않게 한다
 
-작성 후 검사한다.
+#### 조립
+
+```bash
+pnpm changelog:assemble X.Y.Z --date "$(date +%F)"
+```
+
+X.Y.Z는 2단계에서 확인받은 버전이다. 3단계의 `npm version patch`(또는 `minor`)가 올릴 번호와 같아야 한다.
+
+`scripts/changelog-fragments.ts`가 하는 일이다.
+
+- 조각을 `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`, `검증 범위`, `남긴 것` 순서로 묶는다. 같은 절 안에서는 파일 이름순이다.
+- `CHANGELOG.md`의 맨 위 버전 항목 앞에 `## [X.Y.Z] - 날짜` 항목을 넣고 합친 조각 파일을 지운다. `README.md`는 남는다.
+- 버전 앞의 `v`는 떼고 받는다.
+- 조각 형식이 틀렸거나 같은 버전 항목이 이미 있거나 합칠 조각이 없으면 아무것도 안 바꾸고 실패한다.
+
+`--date`를 빼면 날짜가 UTC 기준 오늘이 된다. 한국 시간 오전 9시 전에 돌리면 하루 전 날짜가 찍히므로 로컬 날짜를 넘긴다.
+
+조립한 뒤 `git diff CHANGELOG.md`로 새 항목을 훑고 검사한다.
 
 ```bash
 pnpm tsx bin/gestalt.ts humanize-scan --file CHANGELOG.md --register doc
 pnpm verify:rules   # baseline 초과분이 있으면 여기서 걸린다
 ```
 
-`verify:rules`가 `CHANGELOG.md — S1 어투 패턴 N건 (허용 M건)`으로 걸리면 **새로 쓴 문장이 원인이다.** baseline을 낮추지 말고 문장을 고친다. 실제로 매번 `C-11`(연결어미 뒤 쉼표)이 걸린다.
+`verify:rules`가 `CHANGELOG.md — S1 어투 패턴 N건 (허용 M건)`으로 걸리면 **새로 합친 문장이 원인이다.** baseline을 낮추지 말고 문장을 고친다. 실제로 매번 `C-11`(연결어미 뒤 쉼표)이 걸린다. 조각은 이미 지워졌으니 `CHANGELOG.md`의 새 항목을 바로 고친다.
 
-**여기서 바로 커밋한다.** `npm version`은 working tree가 깨끗하기를 요구해서 스테이징만 해두면 `Git working directory not clean`으로 막힌다.
+**여기서 바로 커밋한다.** `npm version`은 working tree가 깨끗하기를 요구해서 스테이징만 해두면 `Git working directory not clean`으로 막힌다. 조각 삭제도 같은 커밋에 담는다.
 
 ```bash
-git add CHANGELOG.md
+git add CHANGELOG.md changelog.d
+git status --short                 # CHANGELOG.md 수정과 조각 삭제(D)만 보여야 한다
 git commit -m "docs(changelog): vX.Y.Z 항목 추가"
 ```
 
@@ -131,7 +155,7 @@ plugin/.codex-plugin/plugin.json
 plugin/mcp.json                   plugin/.mcp.json
 ```
 
-CHANGELOG는 2.5단계에서 이미 커밋했으므로 여기 안 보인다.
+CHANGELOG와 조각 삭제는 2.5단계에서 이미 커밋했으므로 여기 안 보인다.
 
 ### 5.5. 태그를 매니페스트 커밋으로 옮긴다 (빠뜨리면 안 됨)
 `npm version`이 찍은 태그는 5단계 커밋보다 **앞**을 가리킨다. GitHub Actions는 태그를 체크아웃해 빌드하므로, 그대로 두면 배포되는 패키지에 **한 버전 뒤처진 매니페스트**가 실린다. `plugin/`이 npm `files`에 포함되어 있어 Codex 사용자에게 그 값이 그대로 보인다 (v0.47.1 태그에 0.47.0 매니페스트가 실려 나간 실제 사례가 있다).
@@ -141,6 +165,7 @@ git tag -f vX.Y.Z            # 매니페스트 커밋(HEAD)으로 이동
 git show vX.Y.Z:plugin/.codex-plugin/plugin.json | grep version   # 확인
 git show vX.Y.Z:plugin/mcp.json | grep @tienne/gestalt            # npx 핀도 확인
 git show vX.Y.Z:CHANGELOG.md | head -12                          # 이번 버전 항목이 실렸는지
+git ls-tree --name-only vX.Y.Z changelog.d/                      # README.md만 남았는지
 ```
 
 푸시 전이라면 태그 이동은 안전하다. 이미 푸시했다면 옮기지 말고 다음 패치 버전으로 넘긴다.
@@ -178,7 +203,10 @@ npm view @tienne/gestalt version   # npm 반영 확인 (보통 1~2분 소요)
 | `pnpm run lint` 에러 | 타입 에러 목록 보고, 배포 중단 |
 | `pnpm run format:check` 실패 | `pnpm format` 실행 후 변경 파일 커밋, 재검증 |
 | `pnpm build` 실패 | 빌드 에러 보고, 배포 중단 |
-| `verify:rules`가 CHANGELOG로 걸림 | baseline을 낮추지 말고 새로 쓴 문장을 고친다 (대개 `C-11`) |
-| CHANGELOG를 안 쓰고 태그를 푸시함 | 태그는 옮기지 않는다. 다음 커밋으로 채우고 그 사실을 사용자에게 알린다 |
-| `npm version`이 `Git working directory not clean` | 2.5단계의 CHANGELOG를 스테이징만 하고 안 커밋한 것이다. 커밋하고 재시도 |
+| `changelog:assemble`이 "합칠 조각이 없다"로 실패 | 멈추고 사용자에게 묻는다. 진행하면 커밋 본문을 재료로 조각을 만들고 다시 조립한다 (2.5단계 "조각이 없을 때") |
+| `changelog:assemble`이 조각 형식으로 실패 | 메시지가 짚은 조각을 `changelog.d/README.md` 형식에 맞게 고치고 `pnpm verify:changelog` 통과 뒤 다시 조립한다 |
+| `changelog:assemble`이 "항목이 이미 있다"로 실패 | 같은 버전으로 이미 조립했다. `git status`로 조각이 지워졌는지 보고 버전 번호를 다시 확인한다 |
+| `verify:rules`가 CHANGELOG로 걸림 | baseline을 낮추지 말고 새로 합친 문장을 `CHANGELOG.md`에서 고친다 (대개 `C-11`) |
+| CHANGELOG를 조립하지 않고 태그를 푸시함 | 태그는 옮기지 않는다. 다음 커밋으로 채우고 그 사실을 사용자에게 알린다 |
+| `npm version`이 `Git working directory not clean` | 2.5단계의 CHANGELOG 수정이나 조각 삭제를 커밋하지 않은 것이다. 커밋하고 재시도 |
 | GitHub Actions 실패 | Actions 탭에서 로그 확인 요청. NPM_TOKEN 시크릿 미설정 여부 점검 |

@@ -28,6 +28,8 @@ export const SHARD_THRESHOLD = 200;
 
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
 const PACKAGE_DIR = /^packages\/([^/]+)\//;
+/** changelog.d 바로 아래 md (조각과 README.md). 하위 디렉토리는 조각이 아니라 전체로 둔다 */
+const CHANGELOG_FRAGMENT = /^changelog\.d\/[^/]+\.md$/;
 
 /** 테스트 전체 설정에 걸리는 파일이라 import 그래프로는 영향을 못 고른다 */
 const TEST_SETUP_FILES = new Set(['tests/env-setup.ts']);
@@ -57,6 +59,8 @@ export function classifyFile(path: string): FileKind {
   if (path.startsWith('plugin/')) return path.endsWith('.md') ? 'plugin-doc' : 'full';
   if (path.startsWith('agents/') && path.endsWith('.md')) return 'agents';
   if (path.startsWith('docs/')) return 'doc';
+  // 조각 형식은 build의 postbuild(verify:changelog)가 affected에서도 본다
+  if (CHANGELOG_FRAGMENT.test(path)) return 'doc';
   if (path.endsWith('.md')) {
     if (!path.includes('/')) return 'doc';
     if (/^(src|packages\/[^/]+)\//.test(path) && !/^packages\/[^/]+\/tests\//.test(path)) {
