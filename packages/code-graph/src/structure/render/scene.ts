@@ -60,6 +60,10 @@ export interface TextShape extends ItemRef {
   fill?: string;
   anchor?: 'start' | 'middle' | 'end';
   weight?: 'normal' | 'bold';
+  /** mono면 고정폭 글꼴. 코드 이름과 시그니처에 쓴다 */
+  font?: 'sans' | 'mono';
+  /** 취소선. 삭제된 이름에 긋는다 */
+  strike?: boolean;
 }
 
 export type Shape = RectShape | LineShape | PathShape | CircleShape | TextShape;
@@ -191,11 +195,19 @@ function parseShape(value: unknown, index: number): Shape {
         throw new SceneError(`shapes[${index}].text가 문자열이 아닙니다`);
       const anchor = raw['anchor'];
       const weight = raw['weight'];
+      const font = raw['font'];
+      const strike = raw['strike'];
       if (anchor !== undefined && anchor !== 'start' && anchor !== 'middle' && anchor !== 'end') {
         throw new SceneError('anchor는 start, middle, end 중 하나입니다');
       }
       if (weight !== undefined && weight !== 'normal' && weight !== 'bold') {
         throw new SceneError('weight는 normal, bold 중 하나입니다');
+      }
+      if (font !== undefined && font !== 'sans' && font !== 'mono') {
+        throw new SceneError('font는 sans, mono 중 하나입니다');
+      }
+      if (strike !== undefined && typeof strike !== 'boolean') {
+        throw new SceneError('strike는 true나 false입니다');
       }
       const size = optNum(raw, 'size', MAX_FONT, 1);
       const fill = optMatch(raw, 'fill', COLOR, 9);
@@ -209,6 +221,8 @@ function parseShape(value: unknown, index: number): Shape {
         ...(fill !== undefined ? { fill } : {}),
         ...(anchor !== undefined ? { anchor } : {}),
         ...(weight !== undefined ? { weight } : {}),
+        ...(font === 'mono' ? { font } : {}),
+        ...(strike === true ? { strike } : {}),
       };
     }
     default:
@@ -286,6 +300,8 @@ function shapeSvg(s: Shape): string {
         ['fill', s.fill],
         ['text-anchor', s.anchor],
         ['font-weight', s.weight],
+        ['font-family', s.font === 'mono' ? 'monospace' : undefined],
+        ['text-decoration', s.strike ? 'line-through' : undefined],
         item,
         group,
       ])}>${escapeXml(s.text)}</text>`;

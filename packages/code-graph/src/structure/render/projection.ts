@@ -60,6 +60,8 @@ export interface ProjectionItem {
   parent?: string;
   /** 걸린 위험 규칙. 등급이 높은 순이다 */
   risks?: ProjectionRisk[];
+  /** 지금 속성. 삭제면 지우기 전 속성이다. 표나 막대처럼 안 바뀐 항목도 값을 그려야 하는 렌더러가 쓴다 */
+  attributes?: Record<string, JsonValue>;
 }
 
 export interface ProjectionRelation {
@@ -70,6 +72,8 @@ export interface ProjectionRelation {
   change?: ProjectionChange;
   /** 걸린 위험 규칙. 등급이 높은 순이다 */
   risks?: ProjectionRisk[];
+  /** 지금 속성. 삭제면 지우기 전 속성이다 */
+  attributes?: Record<string, JsonValue>;
 }
 
 /**
@@ -154,15 +158,27 @@ function byId<T extends { id: string }>(a: T, b: T): number {
 
 type BareModel = Omit<ProjectionModel, 'groups' | 'scope' | 'omitted'>;
 
+function withAttributes<T extends object>(
+  target: T,
+  attributes: Record<string, JsonValue> | undefined,
+): T & { attributes?: Record<string, JsonValue> } {
+  return attributes && Object.keys(attributes).length > 0 ? { ...target, attributes } : target;
+}
+
 function bareFromDocument(doc: StructureDocument, title?: string): BareModel {
   return {
     title: title ?? doc.extractor,
     extractor: doc.extractor,
     items: doc.items
-      .map((i) => ({ id: i.id, kind: i.kind, name: i.name, ...(i.path ? { path: i.path } : {}) }))
+      .map((i) =>
+        withAttributes(
+          { id: i.id, kind: i.kind, name: i.name, ...(i.path ? { path: i.path } : {}) },
+          i.attributes,
+        ),
+      )
       .sort(byId),
     relations: doc.relations
-      .map((r) => ({ id: r.id, kind: r.kind, from: r.from, to: r.to }))
+      .map((r) => withAttributes({ id: r.id, kind: r.kind, from: r.from, to: r.to }, r.attributes))
       .sort(byId),
   };
 }
@@ -254,13 +270,16 @@ export function projectionFromDiff(
     items.push(
       withRisks<ProjectionItem>(
         withFields(
-          {
-            id: r.id,
-            kind: r.kind,
-            name: r.name,
-            ...(r.path ? { path: r.path } : {}),
-            change: 'removed' as const,
-          },
+          withAttributes(
+            {
+              id: r.id,
+              kind: r.kind,
+              name: r.name,
+              ...(r.path ? { path: r.path } : {}),
+              change: 'removed' as const,
+            },
+            r.attributes,
+          ),
           attributeFields(r, 'before'),
         ),
         risky.item.get(r.id),
@@ -279,7 +298,10 @@ export function projectionFromDiff(
   for (const r of diff.relations.removed) {
     relations.push(
       withRisks<ProjectionRelation>(
-        { id: r.id, kind: r.kind, from: r.from, to: r.to, change: 'removed' },
+        withAttributes(
+          { id: r.id, kind: r.kind, from: r.from, to: r.to, change: 'removed' as const },
+          r.attributes,
+        ),
         risky.relation.get(r.id),
       ),
     );

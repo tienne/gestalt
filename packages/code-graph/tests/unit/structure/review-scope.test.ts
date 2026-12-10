@@ -7,21 +7,24 @@ import { diffStructure } from '#code-graph/structure/diff.js';
 import {
   ALL_SCOPE_RENDERER_ID,
   API_RENDERER_ID,
+  BARS_RENDERER_ID,
+  CHIPS_RENDERER_ID,
   DEFAULT_RENDERER_ID,
+  ER_RENDERER_ID,
   GRAPH_RENDERER_ID,
   GROUP_EXPAND_LIMIT,
+  PACKING_RENDERER_ID,
+  POLICY_RENDERER_ID,
+  TEXT_DIFF_RENDERER_ID,
   containmentOf,
   defaultRendererId,
-  findRenderer,
   idScope,
   projectionFromDiff,
   projectionFromDocument,
-  projectionTheme,
-  renderScene,
   sceneGroupIds,
   sceneItemIds,
-  type ProjectionModel,
 } from '#code-graph/structure/render/index.js';
+import { docOf, draw, item, rel, texts } from './render-scale-helpers.js';
 
 const FIXTURES = join(import.meta.dirname, '../../fixtures/structure');
 
@@ -29,31 +32,6 @@ function fixture(path: string): StructureDocument {
   return JSON.parse(
     readFileSync(join(FIXTURES, path, 'expected.json'), 'utf8'),
   ) as StructureDocument;
-}
-
-function item(
-  id: string,
-  kind: string,
-  attributes: StructureItem['attributes'] = {},
-): StructureItem {
-  return { id, kind, name: id.split('#').pop()!, attributes };
-}
-
-function rel(kind: string, from: string, to: string) {
-  return { id: `${kind}:${from}->${to}`, kind, from, to, attributes: {} };
-}
-
-function docOf(items: StructureItem[], relations: ReturnType<typeof rel>[]): StructureDocument {
-  return { schemaVersion: 1, extractor: 'sample', items, relations };
-}
-
-async function draw(model: ProjectionModel, id = DEFAULT_RENDERER_ID) {
-  const renderer = findRenderer(process.cwd(), id);
-  return renderScene(renderer.id, renderer.code, { ...model, theme: projectionTheme() });
-}
-
-function texts(scene: Awaited<ReturnType<typeof draw>>): string[] {
-  return scene.shapes.flatMap((s) => (s.type === 'text' ? [s.text] : []));
 }
 
 describe('묶기 기준', () => {
@@ -357,25 +335,38 @@ describe('공개 API 렌더러와 위험 표시', () => {
     expect(byId.get('ts-entry:lib')?.risks).toBeUndefined();
   });
 
-  it('리뷰 그림에 시그니처 전후가 있으면 API 그림을 고르고 전부 그리기는 범위대로 고른다', () => {
+  it('공개 API와 라우트 추출기는 범위와 상관없이 API 그림을 고르고 사용자 추출기는 모델로 고른다', () => {
     expect(defaultRendererId(model())).toBe(API_RENDERER_ID);
-    expect(defaultRendererId({ ...model(), scope: 'all' })).toBe(ALL_SCOPE_RENDERER_ID);
+    expect(defaultRendererId({ ...model(), scope: 'all' })).toBe(API_RENDERER_ID);
+    expect(defaultRendererId({ ...model(), extractor: 'rails-routes', scope: 'all' })).toBe(
+      API_RENDERER_ID,
+    );
+    expect(defaultRendererId({ ...model(), extractor: 'sample', scope: 'all' })).toBe(
+      ALL_SCOPE_RENDERER_ID,
+    );
+    expect(defaultRendererId({ ...model(), extractor: 'sample' })).toBe(API_RENDERER_ID);
   });
 
-  it('API 그림은 위험 목록을 맨 위에 두고 시그니처 전후를 줄로 적는다', async () => {
+  it('API 그림은 행마다 상태와 위험 칩을 달고 시그니처 전후를 알약으로 적는다', async () => {
     const scene = await draw(model(), API_RENDERER_ID);
     const all = texts(scene);
     const reason = model().items.find((i) => i.id === 'ts-export:lib#gone')!.risks![0]!.reason!;
-    expect(all).toContain('위험 변경 2개');
     expect(all).toContain('- add(a: number): number');
     expect(all).toContain('+ add(a: number, b?: number): number');
+    expect(all).toEqual(expect.arrayContaining(['위험 높음', '위험 중간', '- 삭제', '~ 수정']));
     expect(all.some((t) => t.includes(reason))).toBe(true);
-    expect(all.indexOf('위험 변경 2개')).toBeLessThan(all.indexOf('- add(a: number): number'));
+    // 왼쪽 칸(이름)을 오른쪽 칸(시그니처)보다 먼저 그린다
+    expect(all.indexOf('add')).toBeLessThan(all.indexOf('- add(a: number): number'));
     expect(new Set(sceneItemIds(scene))).toEqual(
       new Set(['ts-export:lib#add', 'ts-export:lib#gone']),
     );
     expect(sceneGroupIds(scene)).toEqual(['ts-entry:lib']);
     expect(await draw(model(), API_RENDERER_ID)).toEqual(scene);
+  });
+
+  it('전부 그리기에서 안 바뀐 행은 지금 시그니처를 평문으로 적는다', async () => {
+    const scene = await draw(projectionFromDocument(after, 'lib', 'all'), API_RENDERER_ID);
+    expect(texts(scene)).toContain('add(a: number, b?: number): number');
   });
 
   it('묶음 카드와 관계 그래프에도 위험 등급과 이유를 적는다', async () => {
@@ -384,5 +375,159 @@ describe('공개 API 렌더러와 위험 표시', () => {
       expect(all.some((t) => t.startsWith('위험 높음'))).toBe(true);
       expect(all.some((t) => t.startsWith('위험 중간'))).toBe(true);
     }
+  });
+});
+
+describe('ER 렌더러', () => {
+  const after = fixture('db-schema/prisma-schema');
+  const before: StructureDocument = {
+    ...after,
+    items: [
+      ...after.items.map((i) =>
+        i.id === 'db-enum:Role' ? { ...i, attributes: { values: ['USER', 'ADMIN', 'GUEST'] } } : i,
+      ),
+      item('db-column:posts#legacy', 'db-column', { type: 'String', nullable: true }),
+    ],
+    relations: [...after.relations, rel('has-column', 'db-table:posts', 'db-column:posts#legacy')],
+  };
+  const rules = compileComparisonRules(undefined, { 'prisma-schema': 'db-schema' });
+  const review = () =>
+    projectionFromDiff(diffStructure(before, after, rules), after, 'db', 'review');
+
+  it('DB 스키마 추출기는 범위와 상관없이 ER 그림을 고른다', () => {
+    expect(defaultRendererId(review())).toBe(ER_RENDERER_ID);
+    expect(defaultRendererId(projectionFromDocument(after, 'db', 'all'))).toBe(ER_RENDERER_ID);
+  });
+
+  it('칸에 PK, FK, UK를 달고 FK 칸에서 대상 테이블로 선을, enum 타입 칸에서 점선을 긋는다', async () => {
+    const scene = await draw(projectionFromDocument(after, 'db', 'all'), ER_RENDERER_ID);
+    const all = texts(scene);
+    expect(all).toEqual(expect.arrayContaining(['PK', 'FK', 'UK', 'author_id', 'users', 'Role']));
+    const paths = scene.shapes.filter((s) => s.type === 'path');
+    expect(
+      paths.some((p) => p.item === 'references(db-column:posts#author_id -> db-table:users)'),
+    ).toBe(true);
+    expect(paths.some((p) => p.dash === '3 3')).toBe(true);
+    expect(new Set(sceneGroupIds(scene))).toEqual(
+      new Set(['db-table:ActiveUser', 'db-table:Tagging', 'db-table:posts', 'db-table:users']),
+    );
+    expect(await draw(projectionFromDocument(after, 'db', 'all'), ER_RENDERER_ID)).toEqual(scene);
+  });
+
+  it('리뷰 그림은 지운 칸과 enum 값에 취소선을 긋고 안 그린 칸 수를 적는다', async () => {
+    const scene = await draw(review(), ER_RENDERER_ID);
+    const struck = scene.shapes.flatMap((s) => (s.type === 'text' && s.strike ? [s.text] : []));
+    expect(struck).toEqual(expect.arrayContaining(['legacy', 'GUEST']));
+    expect(texts(scene)).toContain('그대로 3개');
+  });
+});
+
+describe('추출기에 맞춘 렌더러', () => {
+  // 고칠 항목 하나의 속성을 바꾼 이전 문서. 지금 문서와 비교하면 그 항목이 수정으로 잡힌다
+  function changedFrom(
+    after: StructureDocument,
+    id: string,
+    attributes: StructureItem['attributes'],
+  ): StructureDocument {
+    return {
+      ...after,
+      items: after.items.map((i) =>
+        i.id === id ? { ...i, attributes: { ...i.attributes, ...attributes } } : i,
+      ),
+    };
+  }
+  function reviewOf(before: StructureDocument, after: StructureDocument, family: string) {
+    const rules = compileComparisonRules(undefined, { [after.extractor]: family as never });
+    return projectionFromDiff(diffStructure(before, after, rules), after, 'fx', 'review');
+  }
+
+  it('추출기마다 정해 둔 렌더러를 범위와 상관없이 고른다', () => {
+    const cases: [string, string][] = [
+      ['infra-ci/tetragon-policies', POLICY_RENDERER_ID],
+      ['infra-ci/github-agentic-workflows', CHIPS_RENDERER_ID],
+      ['generic/code-statistics', BARS_RENDERER_ID],
+      ['generic/command-output', TEXT_DIFF_RENDERER_ID],
+      ['generic/repository-map', PACKING_RENDERER_ID],
+    ];
+    for (const [path, id] of cases) {
+      expect(defaultRendererId(projectionFromDocument(fixture(path), 'fx', 'all'))).toBe(id);
+    }
+  });
+
+  it('정책 표는 훅을 행으로 두고 바뀐 효과를 칩으로 표시한다', async () => {
+    const after = fixture('infra-ci/tetragon-policies');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), POLICY_RENDERER_ID);
+    expect(texts(all)).toEqual(
+      expect.arrayContaining([
+        'block-shell',
+        'sys_execve',
+        'Sigkill',
+        'matchBinaries',
+        '적용 대상',
+      ]),
+    );
+    const hook = 'hook:shop#block-shell#kprobe#sys_execve';
+    const before = changedFrom(after, hook, { actions: ['Post'] });
+    const scene = await draw(reviewOf(before, after, 'infra-ci'), POLICY_RENDERER_ID);
+    expect(texts(scene)).toContain('+ Sigkill');
+    expect(scene.shapes.some((s) => s.type === 'text' && s.strike && s.text === 'Post')).toBe(true);
+    expect(sceneItemIds(scene)).toContain(hook);
+  });
+
+  it('칩 카드는 목록 속성을 소제목 아래 칩으로, 바뀐 한 값 속성은 앞뒤로 적는다', async () => {
+    const after = fixture('infra-ci/github-agentic-workflows');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), CHIPS_RENDERER_ID);
+    expect(texts(all)).toEqual(expect.arrayContaining(['Triggers', 'Imports', 'issue-triage']));
+    const before = changedFrom(after, 'workflow:issue-triage', { engine: 'copilot' });
+    const scene = await draw(reviewOf(before, after, 'infra-ci'), CHIPS_RENDERER_ID);
+    expect(texts(scene)).toContain('engine copilot → claude');
+  });
+
+  it('막대는 큰 값부터 세우고 바뀐 값의 차이를 적는다', async () => {
+    const after = fixture('generic/code-statistics');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), BARS_RENDERER_ID);
+    const names = texts(all).filter((x) =>
+      ['TypeScript', 'Python', 'YAML', 'Markdown'].includes(x),
+    );
+    expect(names).toEqual(['TypeScript', 'Python', 'YAML', 'Markdown']);
+    const before = changedFrom(after, 'language:TypeScript', { code: 7 });
+    const scene = await draw(reviewOf(before, after, 'generic'), BARS_RENDERER_ID);
+    expect(texts(scene)).toEqual(expect.arrayContaining(['+4', '합계 변화 +4']));
+  });
+
+  it('텍스트 diff는 바뀐 줄만 지운 줄과 추가한 줄로 나누고 같은 줄은 접는다', async () => {
+    const after = fixture('generic/command-output');
+    const long = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+    const doc = changedFrom(after, 'command:summary', { output: long.join('\n') });
+    const old = long.map((l, i) => (i === 9 ? 'old row' : l));
+    const before = changedFrom(doc, 'command:summary', { output: old.join('\n') });
+    const scene = await draw(reviewOf(before, doc, 'generic'), TEXT_DIFF_RENDERER_ID);
+    const all = texts(scene);
+    expect(all).toEqual(
+      expect.arrayContaining(['old row', 'line 10', '… 같은 줄 7개', '… 같은 줄 8개']),
+    );
+    expect(all).not.toContain('line 1');
+    expect(all.indexOf('old row')).toBeLessThan(all.indexOf('line 10'));
+  });
+
+  it('원 채우기는 부모 원 안에 자식 원을 담고 바뀐 파일을 목록에 적는다', async () => {
+    const after = fixture('generic/repository-map');
+    const all = await draw(projectionFromDocument(after, 'fx', 'all'), PACKING_RENDERER_ID);
+    const circle = (id: string) => all.shapes.find((s) => s.type === 'circle' && s.item === id);
+    const src = circle('directory:src'),
+      lib = circle('directory:src/lib'),
+      file = circle('file:src/lib/math.ts');
+    for (const [outer, inner] of [
+      [src, lib],
+      [lib, file],
+    ]) {
+      if (outer?.type !== 'circle' || inner?.type !== 'circle') throw new Error('원이 없어요');
+      expect(Math.hypot(outer.cx - inner.cx, outer.cy - inner.cy) + inner.r).toBeLessThanOrEqual(
+        outer.r,
+      );
+    }
+    const before = changedFrom(after, 'file:src/lib/math.ts', { lines: 1 });
+    const scene = await draw(reviewOf(before, after, 'generic'), PACKING_RENDERER_ID);
+    expect(texts(scene)).toEqual(expect.arrayContaining(['바뀐 항목 1개', 'src/lib/math.ts']));
   });
 });
