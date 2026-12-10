@@ -43,6 +43,7 @@ import { handleArchitecturePassthrough } from './tools/architecture-passthrough.
 import { handleBlickProjection } from './tools/blick-projection.js';
 import { handleResearchPassthrough } from './tools/research-passthrough.js';
 import { handleDigestPassthrough } from './tools/digest-passthrough.js';
+import { handleOnboardingPassthrough } from './tools/onboarding-passthrough.js';
 import { handlePrdPassthrough } from './tools/prd-passthrough.js';
 import { handleGenerateKb } from './tools/generate-kb.js';
 import { handlePr } from './tools/pr.js';
@@ -73,6 +74,8 @@ import {
   digestInputSchema,
   DIGEST_ACTIONS,
   prdInputSchema,
+  ONBOARDING_ACTIONS,
+  onboardingInputSchema,
   PRD_ACTIONS,
   STRUCTURE_ACTIONS,
   STRUCTURE_ACTIONS_HELP,
@@ -608,6 +611,17 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
     async (params) => {
       const input = prdInputSchema.parse(params);
       const result = handlePrdPassthrough(input, process.cwd());
+      return toolReply(JSON.stringify(result, null, 2));
+    },
+  );
+
+  guardedTool(
+    'ges_onboarding',
+    `Repo onboarding helpers: give the IR format and visual catalog, validate an onboarding.json a session wrote from the repo (schema, evidence references, four feature stages, catalog ids, visual data), and render it as single-file HTML for developer and non-technical readers without calling an LLM. Results are kept under .gestalt/onboarding/<slug>. Actions: ${ONBOARDING_ACTIONS.join(', ')}.`,
+    onboardingInputSchema.shape,
+    async (params) => {
+      const input = onboardingInputSchema.parse(params);
+      const result = handleOnboardingPassthrough(input, process.cwd());
       return toolReply(JSON.stringify(result, null, 2));
     },
   );

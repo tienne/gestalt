@@ -388,6 +388,20 @@ export interface GraphEdge {
   at?: number;
 }
 
+const NODE_H = 30;
+// 테두리 두께만큼 띄워야 가장자리 선이 viewBox에 안 걸린다
+const NODE_EDGE_GAP = 2;
+
+const nodeWidth = (label: string): number => Math.max(64, label.length * 13 + 20);
+
+// 그림보다 큰 상자는 어느 쪽으로도 다 못 넣으니 가운데에 둔다
+function keepInside(center: number, half: number, size: number): number {
+  const lo = half + NODE_EDGE_GAP;
+  const hi = size - half - NODE_EDGE_GAP;
+  if (lo > hi) return size / 2;
+  return Math.min(Math.max(center, lo), hi);
+}
+
 export function nodeGraph(
   d: {
     nodes: GraphNode[];
@@ -402,7 +416,12 @@ export function nodeGraph(
 ): string {
   const W = 560;
   const H = 260;
-  const byId = new Map(d.nodes.map((n) => [n.id, n]));
+  // 좌표는 상자 가운데라서 라벨이 긴 상자가 가장자리에 오면 그림 밖으로 잘린다. 상자가 안에 들도록 가운데만 옮긴다
+  const placed = d.nodes.map((n) => {
+    const w = nodeWidth(n.label);
+    return { ...n, w, x: keepInside(n.x, w / 2, W), y: keepInside(n.y, NODE_H / 2, H) };
+  });
+  const byId = new Map(placed.map((n) => [n.id, n]));
   // 계속 도는 요소는 한 화면에 하나라서 흐르는 점은 첫 진행 중 선에만 그린다
   let dotDrawn = false;
   const edges = d.edges
@@ -419,15 +438,15 @@ export function nodeGraph(
       return `<g class="vs-edge${state}"${at(e.at)}><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" marker-end="url(#vs-arrow)"/>${dot}${e.label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6}" text-anchor="middle">${esc(e.label)}</text>` : ''}</g>`;
     })
     .join('');
-  const nodes = d.nodes
+  const nodes = placed
     .map((n) => {
       const fi = d.focus?.indexOf(n.id) ?? -1;
-      const w = Math.max(64, n.label.length * 13 + 20);
-      return `<g class="vs-node vs-s${n.group + 1}${n.human ? ' is-human' : ''}"${at(n.at)}${fi >= 0 ? focusAt(fi + 1) : ''} tabindex="0" role="listitem" aria-label="${esc(`${n.label}, ${d.groups[n.group] ?? ''}${n.human ? ', 사람이 맡는 단계' : ''}`)}"><rect x="${n.x - w / 2}" y="${n.y - 15}" width="${w}" height="30" rx="6"/><text x="${n.x}" y="${n.y + 5}" text-anchor="middle">${n.human ? '👤 ' : ''}${esc(n.label)}</text></g>`;
+      const w = n.w;
+      return `<g class="vs-node vs-s${n.group + 1}${n.human ? ' is-human' : ''}"${at(n.at)}${fi >= 0 ? focusAt(fi + 1) : ''} tabindex="0" role="listitem" aria-label="${esc(`${n.label}, ${d.groups[n.group] ?? ''}${n.human ? ', 사람이 맡는 단계' : ''}`)}"><rect x="${n.x - w / 2}" y="${n.y - NODE_H / 2}" width="${w}" height="${NODE_H}" rx="6"/><text x="${n.x}" y="${n.y + 5}" text-anchor="middle">${n.human ? '👤 ' : ''}${esc(n.label)}</text></g>`;
     })
     .join('');
   // 사람 단계는 색만으로 가르지 않는다. 노드 글자와 범례에 같은 기호를 붙여 둘을 잇는다
-  const humanGroups = new Set(d.nodes.filter((n) => n.human).map((n) => n.group));
+  const humanGroups = new Set(placed.filter((n) => n.human).map((n) => n.group));
   const legend = `<ul class="vs-legend">${d.groups.map((g, i) => `<li class="vs-s${i + 1}"><span class="vs-key"></span>${humanGroups.has(i) ? '👤 ' : ''}${esc(g)}</li>`).join('')}</ul>`;
   return frame(
     id,

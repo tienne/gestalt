@@ -104,6 +104,11 @@ const PRD = (name: string): CatalogOrigin => ({
   file: 'packages/viewer/src/digest/render-prd-views.ts',
   name,
 });
+const ONBOARDING = (name: string): CatalogOrigin => ({
+  product: 'Onboarding',
+  file: 'packages/viewer/src/onboarding/visuals.ts',
+  name,
+});
 
 const SERIES = ['series-1', 'series-2', 'series-3', 'series-4', 'series-5', 'series-6'];
 const BASE = ['text', 'text-muted', 'border', 'surface'];
@@ -162,7 +167,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['value', 'unit', 'label', 'source'],
     notation: ['단위는 숫자 옆에 붙인다', '원문 정밀도를 바꾸지 않는다'],
     colorRoles: [...BASE],
-    origins: [DIGEST_DIAGRAM('stat'), SLIDE('stat')],
+    origins: [DIGEST_DIAGRAM('stat'), SLIDE('stat'), ONBOARDING('stat-card')],
     motions: ['motion-enter'],
   }),
   item({
@@ -187,7 +192,7 @@ export const CATALOG: CatalogItem[] = [
     operations: ['강조 대상 바꾸기'],
     motions: ['motion-reveal', 'motion-emphasis'],
     colorRoles: [...BASE, 'accent-fill', 'text-muted'],
-    origins: [SLIDE('bar-chart')],
+    origins: [SLIDE('bar-chart'), ONBOARDING('bar-horizontal')],
   }),
   item({
     id: 'bar-vertical',
@@ -276,7 +281,7 @@ export const CATALOG: CatalogItem[] = [
     purpose: '두 대상의 속성을 같은 줄에서 견준다',
     data: ['group', 'label', 'source'],
     notation: ['왼쪽과 오른쪽 제목 고정'],
-    origins: [DIGEST_DIAGRAM('compare'), PRD('compare')],
+    origins: [DIGEST_DIAGRAM('compare'), PRD('compare'), ONBOARDING('compare-columns')],
     motions: ['motion-enter'],
   }),
   item({
@@ -311,6 +316,7 @@ export const CATALOG: CatalogItem[] = [
     operations: ['층 이동'],
     motions: ['motion-navigate'],
     colorRoles: [...BASE, 'accent-fill', 'highlight'],
+    origins: [ONBOARDING('layer-stack')],
   }),
   item({
     id: 'balance-scale',
@@ -340,7 +346,7 @@ export const CATALOG: CatalogItem[] = [
     ],
     motions: ['motion-enter', 'motion-reveal'],
     colorRoles: [...BASE, 'accent-fill'],
-    origins: [DIGEST_DIAGRAM('flow'), PRD('flow')],
+    origins: [DIGEST_DIAGRAM('flow'), PRD('flow'), ONBOARDING('flow')],
   }),
   item({
     id: 'cycle',
@@ -351,7 +357,7 @@ export const CATALOG: CatalogItem[] = [
     notation: ['시작 지점 표시'],
     motions: ['motion-enter'],
     colorRoles: [...BASE, 'accent-fill'],
-    origins: [DIGEST_DIAGRAM('cycle')],
+    origins: [DIGEST_DIAGRAM('cycle'), ONBOARDING('cycle')],
   }),
   item({
     id: 'tree',
@@ -361,7 +367,7 @@ export const CATALOG: CatalogItem[] = [
     data: ['node', 'relation', 'group'],
     motions: ['motion-enter'],
     colorRoles: [...BASE, 'accent-fill'],
-    origins: [DIGEST_DIAGRAM('tree')],
+    origins: [DIGEST_DIAGRAM('tree'), ONBOARDING('tree')],
   }),
   item({
     id: 'causal',
@@ -410,7 +416,7 @@ export const CATALOG: CatalogItem[] = [
     states: ['정지', '초점'],
     motions: ['motion-enter', 'motion-emphasis'],
     colorRoles: [...BASE, 'accent-fill'],
-    origins: [DIGEST_DIAGRAM('hub')],
+    origins: [DIGEST_DIAGRAM('hub'), ONBOARDING('hub')],
   }),
   item({
     id: 'node-graph',
@@ -426,6 +432,7 @@ export const CATALOG: CatalogItem[] = [
     origins: [
       { product: 'Architecture', file: 'packages/viewer/src/architecture/html-renderer.ts' },
       { product: 'Code Graph', file: 'packages/code-graph/src/graph-viz/html-generator.ts' },
+      ONBOARDING('node-graph'),
     ],
   }),
   item({
@@ -457,6 +464,7 @@ export const CATALOG: CatalogItem[] = [
     origins: [
       LENS_WIDGET('sequence'),
       { product: 'Architecture', file: 'packages/viewer/src/architecture/sequence-views.ts' },
+      ONBOARDING('sequence'),
     ],
   }),
   item({
@@ -510,6 +518,7 @@ export const CATALOG: CatalogItem[] = [
     operations: ['카드를 눌러 묶음 설명으로 이동'],
     motions: ['motion-navigate'],
     colorRoles: [...BASE, ...SERIES, 'focus'],
+    origins: [ONBOARDING('group-map')],
   }),
 
   // 시간, 이벤트
@@ -522,7 +531,7 @@ export const CATALOG: CatalogItem[] = [
     notation: ['시각 표기를 원문 그대로'],
     motions: ['motion-enter', 'motion-reveal'],
     colorRoles: [...BASE, 'accent-fill'],
-    origins: [DIGEST_DIAGRAM('timeline'), PRD('timeline')],
+    origins: [DIGEST_DIAGRAM('timeline'), PRD('timeline'), ONBOARDING('timeline')],
   }),
   item({
     id: 'gantt',
@@ -562,7 +571,7 @@ export const CATALOG: CatalogItem[] = [
     operations: ['단계 이전과 다음', '화살표 키'],
     motions: ['motion-reveal'],
     colorRoles: [...BASE, 'accent-fill', 'on-accent'],
-    origins: [LENS_WIDGET('stepper')],
+    origins: [LENS_WIDGET('stepper'), ONBOARDING('stepper')],
   }),
   item({
     id: 'step-slider',
@@ -683,6 +692,7 @@ export const CATALOG: CatalogItem[] = [
         name: 'cite',
       },
       { product: 'Lens', file: 'packages/viewer/src/digest/render-lens.ts', name: 'loc' },
+      ONBOARDING('source-cite'),
     ],
   }),
   item({
@@ -980,6 +990,7 @@ export const CATALOG: CatalogItem[] = [
       states: ['입력', '결과'],
       operations: ['단계 이전과 다음'],
       colorRoles: [...BASE, 'accent-fill', 'series-2', 'series-3'],
+      origins: [ONBOARDING('combo-converge')],
     },
   ),
   combo(

@@ -1137,7 +1137,7 @@ export const architectureInputSchema = guardObject(
     action: z
       .enum(ARCHITECTURE_ACTIONS)
       .describe(
-        'start: 이전 실행과 맥락 후보 목록, filter_tools: 읽기 전용 도구 이름 거르기, match_endpoints: FE 호출과 BE 라우트, 스킬의 MCP 도구 호출과 서버 도구 등록 맞추기, validate: IR 검증만, render: 검증 후 병합하고 HTML 저장, status: 뷰마다 이전 실행 요약, merge: 따로 돌린 분석 IR 여럿을 하나로 합치기, scan_docs: 문서 레포의 md를 훑어 근거 표시와 구멍, 질문 안내 표, 화면 색인을 뽑고 지식 문서 지도 초안 쓰기, link_docs: scan_docs 결과를 기술 IR(irPath)에 엮어 지식과 아키텍처 초안과 빈 곳, 낡은 곳, 어긋난 곳 신호 쓰기, stale_docs: 바뀐 파일(changedFiles나 diffBase)로 손봐야 할 문서 고르기, serve: 본인용 그림을 127.0.0.1 라이브 서버로 띄워 뷰어 질문을 이 세션으로 받기, tour: 코드 그래프로 진입점과 허브, 위험한 곳을 골라 온보딩 투어 HTML 쓰기. tourDescriptions를 주면 저장한 투어에 설명을 붙여 다시 그린다, candidates: 최근 커밋에서 sources가 바뀐 구조 추출기를 그림 후보로 근거 커밋과 함께 추천(릴리스 커밋만으로 걸린 후보는 뺀다)',
+        'start: 이전 실행과 맥락 후보 목록, filter_tools: 읽기 전용 도구 이름 거르기, match_endpoints: FE 호출과 BE 라우트, 스킬의 MCP 도구 호출과 서버 도구 등록 맞추기, validate: IR 검증만, render: 검증 후 병합하고 HTML 저장, status: 뷰마다 이전 실행 요약, merge: 따로 돌린 분석 IR 여럿을 하나로 합치기, scan_docs: 문서 레포의 md를 훑어 근거 표시와 구멍, 질문 안내 표, 화면 색인을 뽑고 지식 문서 지도 초안 쓰기, link_docs: scan_docs 결과를 기술 IR(irPath)에 엮어 지식과 아키텍처 초안과 빈 곳, 낡은 곳, 어긋난 곳 신호 쓰기, stale_docs: 바뀐 파일(changedFiles나 diffBase)로 손봐야 할 문서 고르기, serve: 본인용 그림을 127.0.0.1 라이브 서버로 띄워 뷰어 질문을 이 세션으로 받기, tour: 코드 그래프로 진입점과 허브, 위험한 곳을 골라 코드 투어 HTML 쓰기. tourDescriptions를 주면 저장한 투어에 설명을 붙여 다시 그린다, candidates: 최근 커밋에서 sources가 바뀐 구조 추출기를 그림 후보로 근거 커밋과 함께 추천(릴리스 커밋만으로 걸린 후보는 뺀다)',
       ),
     repoRoot: z.string().optional().describe('저장소 경로 (기본값: 현재 작업 디렉토리)'),
     view: z
@@ -1565,3 +1565,38 @@ export const prdInputSchema = guardObject(
 );
 
 export type PrdInput = z.infer<typeof prdInputSchema>;
+
+/** `ges_onboarding`이 받는 액션. IR JSON은 인자로 받지 않고 세션이 쓴 파일을 slug나 irPath로 읽는다 */
+export const ONBOARDING_ACTIONS = ['guide', 'validate', 'render'] as const;
+
+/** 경로 칸의 길이 한도. 흔한 OS의 경로 최대 길이에 맞춘다 */
+const ONBOARDING_PATH_MAX = 4096;
+
+export const onboardingInputSchema = guardObject(
+  z.object({
+    action: z
+      .enum(ONBOARDING_ACTIONS)
+      .describe(
+        'guide: IR 형식과 그림 목록, 규칙, 예시를 준다. validate: onboarding.json을 스키마와 lint로 검사한다. render: 검사를 통과한 IR로 .gestalt/onboarding/<slug>/index.html을 만들고 htmlPath와 쿼리 없는 file 주소 htmlUrl을 돌려준다. LLM을 부르지 않는다',
+      ),
+    slug: z
+      .string()
+      .max(128)
+      .optional()
+      .describe('저장 폴더 이름. .gestalt/onboarding/<slug>/onboarding.json을 읽는다'),
+    irPath: z
+      .string()
+      .max(ONBOARDING_PATH_MAX)
+      .optional()
+      .describe(
+        'validate, render: 다른 자리에 쓴 onboarding.json 경로. repoRoot 안만 받고 render하면 저장소로 옮겨 둔다',
+      ),
+    repoRoot: z
+      .string()
+      .max(ONBOARDING_PATH_MAX)
+      .optional()
+      .describe('기본은 현재 디렉토리. .git이나 .gestalt가 있는 폴더여야 한다'),
+  }),
+);
+
+export type OnboardingToolInput = z.infer<typeof onboardingInputSchema>;

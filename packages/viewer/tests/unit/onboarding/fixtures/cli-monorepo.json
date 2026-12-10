@@ -1,0 +1,551 @@
+{
+  "version": 1,
+  "slug": "harbor-cli",
+  "reader": "developer",
+  "repo": {
+    "name": "harbor-cli",
+    "traits": ["cli", "monorepo", "pnpm-workspaces"]
+  },
+  "evidence": [
+    {
+      "id": "root-readme",
+      "kind": "doc",
+      "location": "README.md"
+    },
+    {
+      "id": "ws",
+      "kind": "code",
+      "location": "pnpm-workspace.yaml"
+    },
+    {
+      "id": "cli",
+      "kind": "code",
+      "location": "packages/cli/src/index.ts"
+    },
+    {
+      "id": "plan",
+      "kind": "code",
+      "location": "packages/plan/src/diff.ts"
+    },
+    {
+      "id": "apply",
+      "kind": "code",
+      "location": "packages/apply/src/run.ts"
+    },
+    {
+      "id": "config",
+      "kind": "code",
+      "location": "packages/config/src/load.ts"
+    },
+    {
+      "id": "pr-7",
+      "kind": "pr",
+      "location": "#7",
+      "note": "패키지를 넷으로 나눈 PR"
+    }
+  ],
+  "commands": [
+    {
+      "name": "harbor plan",
+      "plain": "무엇이 바뀔지 미리 본다",
+      "detail": "원격 상태와 설정 파일을 비교한다"
+    },
+    {
+      "name": "harbor apply",
+      "plain": "바꾼 내용을 실제로 반영한다"
+    },
+    {
+      "name": "pnpm -r build",
+      "plain": "모든 패키지를 만든다"
+    }
+  ],
+  "questions": {
+    "what": {
+      "head": {
+        "developer": "설정 파일로 정적 사이트 배포를 관리하는 CLI. 패키지 네 개로 나뉜다",
+        "nontech": "사이트를 올리는 일을 명령 한 줄로 해 주는 도구"
+      },
+      "body": {
+        "developer": "cli 패키지가 명령을 받고 config, plan, apply가 차례로 일을 나눠 맡는다.",
+        "nontech": "설정 파일에 적어 두면 그대로 사이트를 올려 준다."
+      },
+      "evidence": ["root-readme", "ws"],
+      "verified": true,
+      "visual": {
+        "catalogId": "group-map",
+        "data": {
+          "groups": [
+            {
+              "name": "미리 보기",
+              "when": "바꾸기 전에",
+              "items": ["harbor plan"]
+            },
+            {
+              "name": "반영",
+              "when": "확인한 뒤",
+              "items": ["harbor apply"]
+            },
+            {
+              "name": "개발",
+              "when": "도구를 고칠 때",
+              "items": ["pnpm -r build"]
+            }
+          ]
+        }
+      }
+    },
+    "principle": {
+      "head": {
+        "developer": "설정과 원격 상태를 합쳐 변경 계획을 만든다",
+        "nontech": "적어 둔 것과 지금 상태를 비교해 할 일을 정한다"
+      },
+      "body": {
+        "developer": "plan은 config가 읽은 원하는 상태와 원격의 지금 상태를 비교해 diff를 낸다.",
+        "nontech": "원하는 모습과 지금 모습을 나란히 놓고 다른 점만 고친다."
+      },
+      "evidence": ["plan", "config"],
+      "verified": true,
+      "visual": {
+        "catalogId": "combo-converge",
+        "data": {
+          "inputs": ["설정 파일", "원격 상태"],
+          "result": "변경 계획"
+        }
+      }
+    },
+    "why": {
+      "head": {
+        "developer": "plan과 apply를 나눠서 사고를 줄였다",
+        "nontech": "바로 바꾸지 않고 한 번 보여 준 뒤 바꾼다"
+      },
+      "body": {
+        "developer": "apply는 plan이 낸 계획 파일만 받아서 확인 안 한 변경은 반영되지 않는다.",
+        "nontech": "확인하지 않은 변경이 실수로 올라가는 일을 막는다."
+      },
+      "evidence": ["pr-7", "apply"],
+      "verified": true,
+      "visual": {
+        "catalogId": "source-cite",
+        "data": {
+          "text": "apply는 plan이 저장한 계획만 실행한다",
+          "cites": [
+            {
+              "label": "packages/apply/src/run.ts"
+            },
+            {
+              "label": "PR #7"
+            }
+          ]
+        }
+      }
+    },
+    "start": {
+      "head": {
+        "developer": "명령 추가는 cli, 비교 규칙은 plan 패키지에서 한다",
+        "nontech": "무엇을 고칠지에 따라 들어갈 폴더가 다르다"
+      },
+      "body": {
+        "developer": "패키지 경계가 곧 책임 경계라 고칠 일에 따라 패키지 하나만 열면 된다.",
+        "nontech": "기능마다 폴더가 나뉘어 있어서 해당 폴더 하나만 보면 된다."
+      },
+      "evidence": ["ws"],
+      "verified": true,
+      "entries": [
+        {
+          "task": {
+            "developer": "새 명령을 만든다",
+            "nontech": "새 명령어를 만든다"
+          },
+          "place": "packages/cli/src/index.ts",
+          "command": "pnpm -r build",
+          "evidence": ["cli"]
+        },
+        {
+          "task": {
+            "developer": "비교 규칙을 바꾼다",
+            "nontech": "무엇을 바뀐 걸로 볼지 정한다"
+          },
+          "place": "packages/plan/src/diff.ts",
+          "command": "harbor plan",
+          "evidence": ["plan"]
+        },
+        {
+          "task": {
+            "developer": "반영 방식을 바꾼다",
+            "nontech": "올리는 방법을 바꾼다"
+          },
+          "place": "packages/apply/src/run.ts",
+          "command": "harbor apply",
+          "evidence": ["apply"]
+        },
+        {
+          "task": {
+            "developer": "설정 형식을 늘린다",
+            "nontech": "설정에 적을 수 있는 걸 늘린다"
+          },
+          "place": "packages/config/src/load.ts",
+          "evidence": ["config"]
+        }
+      ]
+    }
+  },
+  "features": [
+    {
+      "id": "config",
+      "name": "설정 읽기",
+      "summary": {
+        "developer": "harbor.yaml을 검증해 원하는 상태로 바꾼다",
+        "nontech": "설정 파일을 읽어 확인한다"
+      },
+      "commands": [],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "설정 읽기 흐름",
+            "nontech": "설정 읽기이 도는 순서"
+          },
+          "body": {
+            "developer": "설정 읽기은 패키지 하나가 맡는다.",
+            "nontech": "설정 읽기은 한 부분이 맡아서 처리한다."
+          },
+          "evidence": ["config"],
+          "verified": true,
+          "visual": {
+            "catalogId": "cycle",
+            "data": {
+              "steps": [
+                {
+                  "label": "읽기"
+                },
+                {
+                  "label": "검증"
+                },
+                {
+                  "label": "기본값 채우기"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "설정 읽기 예시",
+            "nontech": "설정 읽기을 써 보면"
+          },
+          "body": {
+            "developer": "명령 한 줄로 끝난다.",
+            "nontech": "한 줄만 입력하면 된다."
+          },
+          "evidence": ["config"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "설정 읽기을 따로 둔 이유",
+            "nontech": "설정 읽기을 나눠 둔 까닭"
+          },
+          "body": {
+            "developer": "다른 패키지와 버전을 따로 올리려고 나눴다.",
+            "nontech": "고칠 때 다른 기능에 영향이 덜 간다."
+          },
+          "evidence": ["config"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "설정 읽기 더 보기",
+            "nontech": "설정 읽기을 더 알고 싶으면"
+          },
+          "body": {
+            "developer": "패키지 README에 옵션 표가 있다.",
+            "nontech": "설명서에 쓸 수 있는 설정이 정리돼 있다."
+          },
+          "evidence": ["config"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "name": "변경 계획",
+      "summary": {
+        "developer": "원하는 상태와 원격 상태의 diff를 계획 파일로 저장한다",
+        "nontech": "무엇이 바뀔지 정리해 둔다"
+      },
+      "commands": ["harbor plan"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "변경 계획 흐름",
+            "nontech": "변경 계획이 도는 순서"
+          },
+          "body": {
+            "developer": "변경 계획은 패키지 하나가 맡는다.",
+            "nontech": "변경 계획은 한 부분이 맡아서 처리한다."
+          },
+          "evidence": ["plan"],
+          "verified": true,
+          "visual": {
+            "catalogId": "node-graph",
+            "data": {
+              "groups": ["입력", "계산", "출력"],
+              "nodes": [
+                {
+                  "id": "c",
+                  "label": "설정",
+                  "group": 0,
+                  "x": 40,
+                  "y": 40
+                },
+                {
+                  "id": "r",
+                  "label": "원격",
+                  "group": 0,
+                  "x": 40,
+                  "y": 160
+                },
+                {
+                  "id": "d",
+                  "label": "diff",
+                  "group": 1,
+                  "x": 260,
+                  "y": 100
+                },
+                {
+                  "id": "f",
+                  "label": "계획 파일",
+                  "group": 2,
+                  "x": 480,
+                  "y": 100
+                }
+              ],
+              "edges": [
+                {
+                  "from": "c",
+                  "to": "d"
+                },
+                {
+                  "from": "r",
+                  "to": "d"
+                },
+                {
+                  "from": "d",
+                  "to": "f"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "변경 계획 예시",
+            "nontech": "변경 계획을 써 보면"
+          },
+          "body": {
+            "developer": "명령 한 줄로 끝난다.",
+            "nontech": "한 줄만 입력하면 된다."
+          },
+          "evidence": ["plan"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "변경 계획을 따로 둔 이유",
+            "nontech": "변경 계획을 나눠 둔 까닭"
+          },
+          "body": {
+            "developer": "다른 패키지와 버전을 따로 올리려고 나눴다.",
+            "nontech": "고칠 때 다른 기능에 영향이 덜 간다."
+          },
+          "evidence": ["plan"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "변경 계획 더 보기",
+            "nontech": "변경 계획을 더 알고 싶으면"
+          },
+          "body": {
+            "developer": "패키지 README에 옵션 표가 있다.",
+            "nontech": "설명서에 쓸 수 있는 설정이 정리돼 있다."
+          },
+          "evidence": ["plan"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "apply",
+      "name": "반영",
+      "summary": {
+        "developer": "계획 파일을 순서대로 실행하고 결과를 기록한다",
+        "nontech": "정리한 변경을 실제로 올린다"
+      },
+      "commands": ["harbor apply"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "반영 흐름",
+            "nontech": "반영이 도는 순서"
+          },
+          "body": {
+            "developer": "반영은 패키지 하나가 맡는다.",
+            "nontech": "반영은 한 부분이 맡아서 처리한다."
+          },
+          "evidence": ["apply"],
+          "verified": true,
+          "visual": {
+            "catalogId": "timeline",
+            "data": {
+              "events": [
+                {
+                  "when": "1",
+                  "label": "계획 파일 확인"
+                },
+                {
+                  "when": "2",
+                  "label": "업로드"
+                },
+                {
+                  "when": "3",
+                  "label": "캐시 비우기"
+                },
+                {
+                  "when": "4",
+                  "label": "기록"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "반영 예시",
+            "nontech": "반영을 써 보면"
+          },
+          "body": {
+            "developer": "명령 한 줄로 끝난다.",
+            "nontech": "한 줄만 입력하면 된다."
+          },
+          "evidence": ["apply"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "반영을 따로 둔 이유",
+            "nontech": "반영을 나눠 둔 까닭"
+          },
+          "body": {
+            "developer": "다른 패키지와 버전을 따로 올리려고 나눴다.",
+            "nontech": "고칠 때 다른 기능에 영향이 덜 간다."
+          },
+          "evidence": ["apply"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "반영 더 보기",
+            "nontech": "반영을 더 알고 싶으면"
+          },
+          "body": {
+            "developer": "패키지 README에 옵션 표가 있다.",
+            "nontech": "설명서에 쓸 수 있는 설정이 정리돼 있다."
+          },
+          "evidence": ["apply"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "cli",
+      "name": "명령 입구",
+      "summary": {
+        "developer": "인자를 읽어 패키지 함수로 넘긴다",
+        "nontech": "입력한 명령을 알맞은 곳으로 넘긴다"
+      },
+      "commands": ["harbor plan", "harbor apply"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "명령 입구 흐름",
+            "nontech": "명령 입구이 도는 순서"
+          },
+          "body": {
+            "developer": "명령 입구은 패키지 하나가 맡는다.",
+            "nontech": "명령 입구은 한 부분이 맡아서 처리한다."
+          },
+          "evidence": ["cli"],
+          "verified": true,
+          "visual": {
+            "catalogId": "flow",
+            "data": {
+              "steps": [
+                {
+                  "label": "인자 파싱"
+                },
+                {
+                  "label": "하위 명령 선택"
+                },
+                {
+                  "label": "패키지 호출"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "명령 입구 예시",
+            "nontech": "명령 입구을 써 보면"
+          },
+          "body": {
+            "developer": "명령 한 줄로 끝난다.",
+            "nontech": "한 줄만 입력하면 된다."
+          },
+          "evidence": ["cli"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "명령 입구을 따로 둔 이유",
+            "nontech": "명령 입구을 나눠 둔 까닭"
+          },
+          "body": {
+            "developer": "다른 패키지와 버전을 따로 올리려고 나눴다.",
+            "nontech": "고칠 때 다른 기능에 영향이 덜 간다."
+          },
+          "evidence": ["cli"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "명령 입구 더 보기",
+            "nontech": "명령 입구을 더 알고 싶으면"
+          },
+          "body": {
+            "developer": "패키지 README에 옵션 표가 있다.",
+            "nontech": "설명서에 쓸 수 있는 설정이 정리돼 있다."
+          },
+          "evidence": ["cli"],
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

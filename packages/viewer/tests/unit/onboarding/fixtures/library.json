@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "slug": "quill-date",
+  "reader": "developer",
+  "repo": {
+    "name": "quill-date",
+    "traits": ["library", "zero-deps", "typescript"]
+  },
+  "evidence": [
+    {
+      "id": "readme",
+      "kind": "doc",
+      "location": "README.md"
+    },
+    {
+      "id": "parser",
+      "kind": "code",
+      "location": "src/parse/index.ts",
+      "note": "토큰을 읽어 날짜 조각으로 바꾼다"
+    },
+    {
+      "id": "locale",
+      "kind": "code",
+      "location": "src/locale/ko.ts"
+    },
+    {
+      "id": "pr-12",
+      "kind": "pr",
+      "location": "#12",
+      "note": "의존성 없이 가기로 한 결정"
+    }
+  ],
+  "commands": [
+    {
+      "name": "pnpm test",
+      "plain": "날짜를 제대로 읽는지 확인한다",
+      "detail": "vitest로 표현식 300개를 돈다"
+    },
+    {
+      "name": "pnpm bench",
+      "plain": "얼마나 빠른지 잰다"
+    }
+  ],
+  "questions": {
+    "what": {
+      "head": {
+        "developer": "자연어 날짜 표현을 Date로 바꾸는 파서",
+        "nontech": "\"다음 주 화요일\" 같은 말을 달력 날짜로 바꿔 준다"
+      },
+      "body": {
+        "developer": "parse()는 문자열을 토큰으로 쪼갠 뒤 규칙 표로 해석해 Date 하나를 돌려준다.",
+        "nontech": "사람이 쓰는 날짜 표현을 컴퓨터가 쓰는 날짜로 옮겨 주는 도구다."
+      },
+      "evidence": ["readme", "parser"],
+      "verified": true,
+      "visual": {
+        "catalogId": "flow",
+        "data": {
+          "steps": [
+            {
+              "label": "문자열"
+            },
+            {
+              "label": "토큰"
+            },
+            {
+              "label": "규칙 해석"
+            },
+            {
+              "label": "Date"
+            }
+          ]
+        }
+      }
+    },
+    "principle": {
+      "head": {
+        "developer": "토큰 트리를 규칙 표로 내려가며 해석한다",
+        "nontech": "말을 작은 조각으로 나눠 하나씩 뜻을 붙인다"
+      },
+      "body": {
+        "developer": "토큰은 숫자, 단위, 방향 세 갈래로 나뉘고 locale 표가 단어마다 갈래를 정한다.",
+        "nontech": "\"다음\", \"주\", \"화요일\"을 따로 읽고 각각 무슨 뜻인지 붙여 하나로 합친다."
+      },
+      "evidence": ["parser", "locale"],
+      "verified": true,
+      "visual": {
+        "catalogId": "tree",
+        "data": {
+          "root": {
+            "label": "표현",
+            "children": [
+              {
+                "label": "숫자"
+              },
+              {
+                "label": "단위"
+              },
+              {
+                "label": "방향"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "why": {
+      "head": {
+        "developer": "런타임 의존성 0개를 지키려고 규칙 표를 직접 들고 있다",
+        "nontech": "다른 도구를 안 끌어와서 가볍다"
+      },
+      "body": {
+        "developer": "날짜 라이브러리를 끌어오면 번들이 커져서 locale 표만 직접 관리하기로 했다.",
+        "nontech": "다른 프로그램에 기대지 않아 어디에 붙여도 무겁지 않다."
+      },
+      "evidence": ["pr-12"],
+      "verified": true,
+      "visual": {
+        "catalogId": "stat-card",
+        "data": {
+          "value": "0",
+          "label": "런타임 의존성"
+        }
+      }
+    },
+    "start": {
+      "head": {
+        "developer": "표현이 안 읽히면 locale 표부터 본다",
+        "nontech": "새 표현을 넣고 싶으면 단어 표에 추가하면 된다"
+      },
+      "body": {
+        "developer": "대부분의 수정은 locale 표에 단어를 더하는 것으로 끝난다.",
+        "nontech": "어떤 말을 알아들을지는 단어 표 한 곳에서 정한다."
+      },
+      "evidence": ["locale"],
+      "verified": true,
+      "entries": [
+        {
+          "task": {
+            "developer": "새 단어를 읽게 한다",
+            "nontech": "알아듣는 말을 늘린다"
+          },
+          "place": "src/locale/ko.ts",
+          "command": "pnpm test",
+          "evidence": ["locale"]
+        },
+        {
+          "task": {
+            "developer": "해석 순서를 바꾼다",
+            "nontech": "말을 읽는 순서를 바꾼다"
+          },
+          "place": "src/parse/index.ts",
+          "evidence": ["parser"]
+        }
+      ]
+    }
+  },
+  "features": [
+    {
+      "id": "parse",
+      "name": "날짜 해석",
+      "summary": {
+        "developer": "parse(text, opts)가 Date나 null을 돌려준다",
+        "nontech": "글을 날짜로 바꿔 준다"
+      },
+      "commands": ["pnpm test"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "토큰화, 분류, 합성 세 단계를 돈다",
+            "nontech": "나누고, 뜻을 붙이고, 합친다"
+          },
+          "body": {
+            "developer": "각 단계는 순수 함수라 단계별로 따로 테스트한다.",
+            "nontech": "세 번에 나눠 처리해서 어디서 틀렸는지 찾기 쉽다."
+          },
+          "evidence": ["parser"],
+          "verified": true,
+          "visual": {
+            "catalogId": "stepper",
+            "data": {
+              "title": "해석 단계",
+              "items": [
+                {
+                  "id": "tok",
+                  "label": "토큰화"
+                },
+                {
+                  "id": "cls",
+                  "label": "분류"
+                },
+                {
+                  "id": "mix",
+                  "label": "합성"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "parse('다음 주 화요일')",
+            "nontech": "\"다음 주 화요일\"을 넣으면"
+          },
+          "body": {
+            "developer": "기준일이 수요일이면 6일 뒤 Date가 나온다.",
+            "nontech": "오늘이 수요일이면 엿새 뒤 날짜가 나온다."
+          },
+          "evidence": ["readme"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "모호한 표현은 null로 돌려준다",
+            "nontech": "헷갈리는 말은 추측하지 않는다"
+          },
+          "body": {
+            "developer": "\"조만간\"처럼 날짜가 하나로 안 정해지면 예외 대신 null을 준다.",
+            "nontech": "틀린 날짜를 주느니 모른다고 답한다."
+          },
+          "evidence": ["pr-12"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "벤치마크는 bench 폴더에 있다",
+            "nontech": "얼마나 빠른지도 따로 재 둔다"
+          },
+          "body": {
+            "developer": "pnpm bench가 표현 1만 개를 돌려 걸린 시간을 적는다.",
+            "nontech": "속도 기록이 있어서 느려지면 바로 알 수 있다."
+          },
+          "evidence": ["readme"],
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

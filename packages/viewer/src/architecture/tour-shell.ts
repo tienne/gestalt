@@ -11,9 +11,19 @@ export const TOUR_SHELL_ROOT_CSS = `:root { --tour-tabs-h: 60px; --sheet: var(--
 body { margin: 0; background: var(--gestalt-color-surface-0); color: var(--text); font: var(--gestalt-type-body-size)/1.6 var(--font); -webkit-font-smoothing: antialiased; }
 `;
 
-/** 보는 사람에 따라 숨기기, 왼쪽 목차, 섹션 탭, 본문 폭, 장면 머리 글자 */
-export const TOUR_SHELL_CSS = `html[data-tour-side="developer"] [data-side-only="planner"], html[data-tour-side="planner"] [data-side-only="developer"] { display: none; }
-.tour-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+/**
+ * 보는 사람 값마다 다른 쪽 전용 칸을 숨기는 규칙. 투어는 developer와 planner, 온보딩은 developer와 nontech를 쓴다.
+ * 값 이름이 화면마다 달라서 규칙을 값 목록에서 만든다
+ */
+export function sideOnlyCss(sides: readonly string[]): string {
+  const sel = sides.flatMap((a) =>
+    sides.filter((b) => b !== a).map((b) => `html[data-tour-side="${a}"] [data-side-only="${b}"]`),
+  );
+  return `${sel.join(', ')} { display: none; }\n`;
+}
+
+/** 왼쪽 목차, 섹션 탭, 본문 폭, 장면 머리 글자 */
+export const TOUR_SHELL_LAYOUT_CSS = `.tour-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 .tour-side { position: sticky; top: 0; align-self: start; display: grid; align-content: start; gap: 20px; height: 100vh; box-sizing: border-box; overflow-y: auto; padding: 24px 20px; border-right: 1px solid var(--border); background: var(--sheet); }
 .side-brand { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: var(--gestalt-weight-semibold); color: var(--text); }
 .brand-mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--gestalt-radius-input); background: var(--mark-soft); color: var(--mark); font: italic var(--gestalt-weight-semibold) var(--gestalt-type-body-size)/1 var(--serif); }
@@ -48,6 +58,9 @@ main { max-width: 1040px; margin: 0 auto; padding: 8px 40px 96px; }
 .sec-head { margin-bottom: 20px; }
 .sec-lede { max-width: 640px; margin: 6px 0 0; color: var(--text-2); }
 `;
+
+/** 투어의 보는 사람에 따라 숨기기와 레이아웃 */
+export const TOUR_SHELL_CSS = sideOnlyCss(['developer', 'planner']) + TOUR_SHELL_LAYOUT_CSS;
 
 /** 근거 접기(tourFold) */
 export const TOUR_FOLD_CSS = `.hs-raw { margin: 0 0 12px; font-size: var(--gestalt-type-caption-size); color: var(--text-3); }

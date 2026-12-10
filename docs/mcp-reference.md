@@ -25,6 +25,7 @@ Complete reference for all Gestalt MCP tools.
 | [`ges_research`](../plugin/skills/research/SKILL.md#쓰는-도구) | 경쟁사 리서치의 출처 확인, 개인정보 치환, 검증, 윤문, 렌더. 서버는 LLM을 부르지 않는다 |
 | [`ges_digest`](#ges_digest) | 영상 요약과 읽기 렌즈(`digest.json`)의 검증, 윤문, 뷰어 렌더. 수집과 프레임, 서버는 `gestalt digest`와 `gestalt lens` CLI가 맡는다 |
 | [`ges_prd`](#ges_prd) | PRD 마크다운을 줄 번호와 함께 읽고, 세션이 쓴 `prd-view.json`을 원문과 대조해 검사한 뒤 카드형 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않는다 |
+| [`ges_onboarding`](#ges_onboarding) | 레포를 처음 보는 사람이 읽을 온보딩 IR을 검사하고 HTML 한 장으로 그린다. 네 질문과 기능별 설명을 개발자와 비개발자 말 두 벌로 담고 서버는 LLM을 부르지 않는다 |
 | [`ges_architecture`](./architecture-view.md#ges_architecture-mcp-툴) | 세션이 쓴 아키텍처 IR을 검증하고 단일 HTML로 결정적으로 그린다. `service` 노드가 있으면 전체에서 서비스, 기능영역으로 들어가는 드릴다운 한 장으로 그린다. 서비스를 서빙하는 도메인, CDN, 버킷은 읽기 전용 클라우드 조회(`live` 근거)로 확인해 함께 싣는다. 서버는 LLM을 부르지 않는다 |
 | [`ges_blick`](./blick.md#구조-그림-화면) | 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다(`open_projection`). 사용자가 화면에서 고른 항목은 `current_view`로 읽는다. 사용자 렌더러는 신뢰를 기억한 것만 돈다 |
 
@@ -1519,6 +1520,75 @@ index.html      render가 쓴 HTML (outDir을 주면 그 폴더에 쓴다)
 | `RENDER_BLOCKED` | lint 오류가 남아 있다. `lintErrors`에 목록이 실린다 |
 | `INVALID_OUT_DIR`, `OUT_DIR_NOT_DIRECTORY`, `OUT_FILE_EXISTS` | `outDir`이 비었거나 파일이거나 심볼릭 링크 폴더이거나, 남의 `index.html`이나 심볼릭 링크가 있다 |
 | `RENDER_FAILED` | 그 밖의 쓰기 실패 |
+
+---
+
+## `ges_onboarding`
+
+레포 하나를 처음 보는 사람이 읽을 온보딩 페이지를 만드는 도구다. 세션이 레포의 문서, 커밋, PR, 코드를 읽고 온보딩 IR(`onboarding.json`)을 쓰면 이 도구가 IR을 검사하고 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않고 같은 IR이면 같은 HTML이 나온다.
+
+IR은 네 가지 질문(`what`, `principle`, `why`, `start`)과 기능별 설명으로 이뤄진다. 기능마다 `flow`, `example`, `why`, `more` 네 단계를 이 순서로 하나씩 둔다. 제목, 본문, 요약처럼 사람이 읽는 말은 개발자용(`developer`)과 비개발자용(`nontech`) 두 벌을 쓰고 설명마다 레포에서 확인한 근거(`evidence`)와 확인 여부(`verified`)를 단다. 최상위 `reader`는 처음 보일 쪽을 정하며 기본값은 `developer`다. 주소에 `?reader=developer` 또는 `?reader=nontech`를 붙이면 IR의 `reader`와 달라도 주소 값이 먼저다. 두 값이 아닌 것은 무시하고 IR의 `reader`를 따른다. 열린 페이지에서는 화면의 토글로 바꿀 수 있지만 이 선택은 저장하지 않아서 새로 열면 다시 이 규칙대로 정해진다.
+
+파일은 `.gestalt/onboarding/<slug>/` 아래에 있다. 다른 폴더에 쓰는 길은 없다.
+
+```
+onboarding.json   세션이 쓴 IR (render가 irPath로 받은 IR을 여기 옮겨 둔다)
+index.html        render가 쓴 HTML
+```
+
+### Actions
+
+| Action     | Description                                                                       |
+| :--------- | :-------------------------------------------------------------------------------- |
+| `guide`    | IR 형식, 쓸 수 있는 그림 목록과 예시 데이터, 작성 규칙, 작업 순서, 예시 IR을 준다 |
+| `validate` | 스키마와 lint를 검사한다. 오류는 `errors`, 경고는 `warnings`에 담는다             |
+| `render`   | lint 오류가 없을 때만 `index.html`을 쓰고 IR을 저장소에 둔다                      |
+
+### Parameters
+
+| Parameter  | Type                                | Required | Default  | Description                                                                                          |
+| ---------- | ----------------------------------- | :------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `action`   | `"guide" \| "validate" \| "render"` | Y        | —        | 수행할 액션                                                                                          |
+| `slug`     | `string`                            |          | —        | `.gestalt/onboarding/` 아래 폴더 이름. 영문 소문자, 숫자, `-`로 64자까지 쓰고 첫 글자는 `-`가 아니다. `irPath`가 없으면 필요하다 |
+| `irPath`   | `string`                            |          | —        | `validate`, `render`: 다른 자리에 쓴 `onboarding.json` 경로. 상대 경로는 `repoRoot` 기준이고 `repoRoot` 안만 받는다 |
+| `repoRoot` | `string`                            |          | 서버 cwd | 레포 루트. `.git`이나 `.gestalt`가 있는 폴더여야 한다 |
+
+`slug`와 `irPath`를 함께 주면 IR 안의 `slug`가 `slug` 인자와 같아야 한다.
+
+### Responses
+
+```javascript
+// guide
+{ ok: true, action: "guide", version, readers, questions, featureStages, evidenceKinds,
+  visuals: [{ catalogId, name, purpose, example }],
+  document, rules, workflow, example }
+
+// validate
+{ ok, action: "validate", slug, errors: [{ path, severity, code, message }], warnings: [...] }
+
+// render
+{ ok: true, action: "render", slug, htmlPath, htmlUrl, jsonPath, copiedFrom?, warnings: [...] }
+
+// 실패
+{ ok: false, errors: [{ code, message, path? }] }
+```
+
+`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. `htmlUrl`은 `htmlPath`를 Node `pathToFileURL`로 바꾼 `file://` 주소다. 경로의 공백과 `#`, `?`, `%`, 한글은 퍼센트 인코딩되고 쿼리와 해시는 붙지 않는다. 그래서 `htmlUrl` 뒤에 `?reader=nontech`를 그대로 이어 붙여 한쪽 독자로 열 수 있다. `htmlPath`를 `file://` 뒤에 그대로 이으면 경로에 `#`이나 `?`가 있을 때 주소가 거기서 끊긴다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드 중 오류는 다음과 같다. `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상). 경고는 `COPY_SAME`(두 쪽 말이 같음)이다. `EVIDENCE_PATH_OUTSIDE`는 문서와 코드 근거에서만 오류이고 커밋과 PR 근거에는 절대 경로가 들어 있을 때만 같은 코드로 경고한다.
+
+### Errors
+
+| Code                                          | 상황                                                                               |
+| --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `INVALID_SLUG`                                | `irPath`도 올바른 slug도 없다. 저장 단계에서 slug가 올바르지 않을 때도 같은 코드다 |
+| `IR_NOT_FOUND`, `IR_TOO_LARGE`, `IR_NOT_JSON` | IR 파일이 없거나 5MB를 넘거나 JSON이 아니다                                        |
+| `IR_UNREADABLE`                               | IR 파일을 읽지 못했다                                                              |
+| `IR_PATH_OUTSIDE`                             | `irPath`가 `repoRoot` 밖을 가리킨다. 심볼릭 링크로 밖을 가리켜도 같다              |
+| `INVALID_REPO_ROOT`                           | `repoRoot`에 `.git`도 `.gestalt`도 없다                                            |
+| `INVALID_ONBOARDING`                          | 스키마에 안 맞는다. 어긋난 칸마다 하나씩 `path`와 함께 실린다                      |
+| `SLUG_MISMATCH`                               | `slug` 인자와 IR 안의 `slug`가 다르다                                              |
+| `RENDER_BLOCKED`                              | lint 오류가 남아 있다. `lintErrors`에 목록이 실린다                                |
+| `UNSAFE_PATH`                                 | 저장 폴더나 결과 파일이 폴더, 파일이 아니거나 심볼릭 링크다                        |
+| `RENDER_FAILED`                               | 그 밖의 렌더와 쓰기 실패                                                           |
 
 ---
 

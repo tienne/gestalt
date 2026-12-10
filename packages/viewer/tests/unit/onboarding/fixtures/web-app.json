@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "slug": "tidepool-booking",
+  "reader": "developer",
+  "repo": {
+    "name": "tidepool-booking",
+    "traits": ["web-app", "react", "api-server", "postgres"]
+  },
+  "evidence": [
+    {
+      "id": "readme",
+      "kind": "doc",
+      "location": "README.md"
+    },
+    {
+      "id": "routes",
+      "kind": "code",
+      "location": "server/routes/booking.ts"
+    },
+    {
+      "id": "page",
+      "kind": "code",
+      "location": "web/pages/class/[id].tsx"
+    },
+    {
+      "id": "schema",
+      "kind": "code",
+      "location": "server/db/schema.sql"
+    },
+    {
+      "id": "pr-40",
+      "kind": "pr",
+      "location": "#40",
+      "note": "좌석 잠금을 DB 트랜잭션으로 옮김"
+    },
+    {
+      "id": "adr",
+      "kind": "doc",
+      "location": "docs/adr/002-hold.md"
+    }
+  ],
+  "commands": [
+    {
+      "name": "pnpm dev",
+      "plain": "내 컴퓨터에서 사이트를 띄운다",
+      "detail": "web과 server를 같이 띄운다"
+    },
+    {
+      "name": "pnpm db:migrate",
+      "plain": "데이터 저장소 구조를 최신으로 맞춘다"
+    },
+    {
+      "name": "pnpm e2e",
+      "plain": "예약 과정을 처음부터 끝까지 눌러 본다"
+    }
+  ],
+  "questions": {
+    "what": {
+      "head": {
+        "developer": "공방 수업 예약 웹앱. React 화면과 API 서버, Postgres로 나뉜다",
+        "nontech": "공방 수업을 고르고 자리를 잡는 사이트"
+      },
+      "body": {
+        "developer": "web은 화면, server는 예약 API, db는 수업과 좌석을 저장한다.",
+        "nontech": "손님이 수업을 고르고 자리를 잡으면 공방이 확인한다."
+      },
+      "evidence": ["readme"],
+      "verified": true,
+      "visual": {
+        "catalogId": "layer-stack",
+        "data": {
+          "layers": [
+            {
+              "name": "화면",
+              "value": "web"
+            },
+            {
+              "name": "API",
+              "value": "server"
+            },
+            {
+              "name": "저장",
+              "value": "postgres"
+            }
+          ]
+        }
+      }
+    },
+    "principle": {
+      "head": {
+        "developer": "좌석은 잠금, 결제, 확정 세 상태를 거친다",
+        "nontech": "자리를 잠깐 잡아 두고 결제하면 확정된다"
+      },
+      "body": {
+        "developer": "hold 레코드가 10분 동안 좌석을 잡고 결제 웹훅이 오면 booking으로 바뀐다.",
+        "nontech": "결제하는 동안 다른 사람이 같은 자리를 못 잡게 막아 둔다."
+      },
+      "evidence": ["routes", "schema"],
+      "verified": true,
+      "visual": {
+        "catalogId": "node-graph",
+        "data": {
+          "groups": ["화면", "서버", "저장"],
+          "nodes": [
+            {
+              "id": "p",
+              "label": "수업 화면",
+              "group": 0,
+              "x": 40,
+              "y": 60
+            },
+            {
+              "id": "r",
+              "label": "예약 API",
+              "group": 1,
+              "x": 240,
+              "y": 60
+            },
+            {
+              "id": "h",
+              "label": "hold",
+              "group": 2,
+              "x": 440,
+              "y": 30
+            },
+            {
+              "id": "b",
+              "label": "booking",
+              "group": 2,
+              "x": 440,
+              "y": 150
+            }
+          ],
+          "edges": [
+            {
+              "from": "p",
+              "to": "r"
+            },
+            {
+              "from": "r",
+              "to": "h"
+            },
+            {
+              "from": "h",
+              "to": "b"
+            }
+          ]
+        }
+      }
+    },
+    "why": {
+      "head": {
+        "developer": "중복 예약이 주 장애라 잠금을 DB로 내렸다",
+        "nontech": "같은 자리가 두 번 팔리는 일을 막으려고 바꿨다"
+      },
+      "body": {
+        "developer": "앱 메모리 잠금은 서버가 둘이면 안 맞아서 트랜잭션 잠금으로 옮겼다.",
+        "nontech": "예전엔 가끔 한 자리에 두 명이 예약돼서 저장소에서 직접 막게 했다."
+      },
+      "evidence": ["pr-40", "adr"],
+      "verified": true,
+      "visual": {
+        "catalogId": "bar-horizontal",
+        "data": {
+          "unit": "건",
+          "max": 20,
+          "items": [
+            {
+              "label": "바꾸기 전 중복 예약",
+              "value": 14
+            },
+            {
+              "label": "바꾼 뒤",
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    "start": {
+      "head": {
+        "developer": "예약 규칙은 server/routes/booking.ts에 모여 있다",
+        "nontech": "예약 규칙은 서버 쪽 한 곳에 있다"
+      },
+      "body": {
+        "developer": "화면은 API 응답만 그리고 판단은 서버가 한다.",
+        "nontech": "화면은 보여 주기만 하고 결정은 서버가 내린다."
+      },
+      "evidence": ["routes"],
+      "verified": true,
+      "entries": [
+        {
+          "task": {
+            "developer": "잠금 시간을 바꾼다",
+            "nontech": "자리 잡아 두는 시간을 바꾼다"
+          },
+          "place": "server/routes/booking.ts",
+          "command": "pnpm e2e",
+          "evidence": ["routes"]
+        },
+        {
+          "task": {
+            "developer": "수업 화면을 고친다",
+            "nontech": "수업 페이지 모양을 바꾼다"
+          },
+          "place": "web/pages/class/[id].tsx",
+          "command": "pnpm dev",
+          "evidence": ["page"]
+        },
+        {
+          "task": {
+            "developer": "칸을 추가한다",
+            "nontech": "저장하는 정보를 늘린다"
+          },
+          "place": "server/db/schema.sql",
+          "command": "pnpm db:migrate",
+          "evidence": ["schema"]
+        }
+      ]
+    }
+  },
+  "features": [
+    {
+      "id": "hold",
+      "name": "좌석 잡기",
+      "summary": {
+        "developer": "hold 레코드로 10분 동안 좌석을 잠근다",
+        "nontech": "결제하는 동안 자리를 맡아 둔다"
+      },
+      "commands": ["pnpm e2e"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "화면, API, DB 사이 호출 순서",
+            "nontech": "누르면 서버가 자리를 맡아 둔다"
+          },
+          "body": {
+            "developer": "SELECT FOR UPDATE로 좌석 행을 잠그고 hold를 넣는다.",
+            "nontech": "다른 사람이 같은 자리를 누르면 이미 맡아졌다고 나온다."
+          },
+          "evidence": ["routes", "pr-40"],
+          "verified": true,
+          "visual": {
+            "catalogId": "sequence",
+            "data": {
+              "title": "좌석 잡기",
+              "actors": [
+                {
+                  "id": "w",
+                  "label": "화면"
+                },
+                {
+                  "id": "a",
+                  "label": "API"
+                },
+                {
+                  "id": "d",
+                  "label": "DB"
+                }
+              ],
+              "messages": [
+                {
+                  "id": "s1",
+                  "from": "w",
+                  "to": "a",
+                  "label": "자리 요청"
+                },
+                {
+                  "id": "s2",
+                  "from": "a",
+                  "to": "d",
+                  "label": "행 잠금"
+                },
+                {
+                  "id": "s3",
+                  "from": "d",
+                  "to": "a",
+                  "label": "hold 생성"
+                },
+                {
+                  "id": "s4",
+                  "from": "a",
+                  "to": "w",
+                  "label": "10분 타이머"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "두 사람이 같은 좌석을 동시에 누르면",
+            "nontech": "두 명이 같은 자리를 동시에 누르면"
+          },
+          "body": {
+            "developer": "먼저 잠근 요청만 hold를 얻고 나머지는 409를 받는다.",
+            "nontech": "먼저 누른 사람만 자리를 얻고 다른 사람은 다른 자리를 고르라는 안내를 본다."
+          },
+          "evidence": ["pr-40"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "서버가 여러 대라 DB 잠금을 쓴다",
+            "nontech": "서버가 여러 대여도 안 꼬이게 했다"
+          },
+          "body": {
+            "developer": "메모리 잠금은 인스턴스마다 따로라 중복을 못 막았다.",
+            "nontech": "서버 여러 대가 서로 모르는 채로 같은 자리를 팔던 문제를 막는다."
+          },
+          "evidence": ["adr"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "만료 처리는 크론이 한다",
+            "nontech": "10분이 지나면 자리가 풀린다"
+          },
+          "body": {
+            "developer": "1분마다 만료된 hold를 지운다.",
+            "nontech": "결제를 안 하면 자리가 다시 열린다."
+          },
+          "evidence": ["schema"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "pay",
+      "name": "결제 확정",
+      "summary": {
+        "developer": "결제 웹훅이 hold를 booking으로 바꾼다",
+        "nontech": "돈을 내면 예약이 확정된다"
+      },
+      "commands": [],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "결제 요청부터 확정까지",
+            "nontech": "결제하고 확정되기까지"
+          },
+          "body": {
+            "developer": "웹훅은 같은 이벤트가 두 번 와도 한 번만 처리한다.",
+            "nontech": "결제 알림이 두 번 와도 예약은 한 번만 생긴다."
+          },
+          "evidence": ["routes"],
+          "verified": true,
+          "visual": {
+            "catalogId": "timeline",
+            "data": {
+              "events": [
+                {
+                  "when": "0분",
+                  "label": "자리 잡기"
+                },
+                {
+                  "when": "3분",
+                  "label": "결제"
+                },
+                {
+                  "when": "3분",
+                  "label": "웹훅 수신"
+                },
+                {
+                  "when": "3분",
+                  "label": "예약 확정"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "결제 후 브라우저를 닫아도",
+            "nontech": "결제하고 창을 닫아도"
+          },
+          "body": {
+            "developer": "확정은 웹훅이 하므로 화면 상태와 상관없다.",
+            "nontech": "화면을 닫아도 예약은 그대로 확정된다."
+          },
+          "evidence": ["routes"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "화면 대신 웹훅을 믿는다",
+            "nontech": "결제 회사 알림을 기준으로 삼는다"
+          },
+          "body": {
+            "developer": "브라우저 콜백은 끊길 수 있어서 서버끼리 오가는 알림을 기준으로 했다.",
+            "nontech": "손님 화면이 끊겨도 결제 결과를 놓치지 않는다."
+          },
+          "evidence": ["adr"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "환불 흐름은 아직 손으로 한다",
+            "nontech": "환불은 지금은 직원이 처리한다"
+          },
+          "body": {
+            "developer": "환불 API는 열려 있지 않다.",
+            "nontech": "환불은 공방 직원이 관리 화면에서 처리한다."
+          },
+          "evidence": ["readme"],
+          "verified": false
+        }
+      ]
+    },
+    {
+      "id": "class-page",
+      "name": "수업 화면",
+      "summary": {
+        "developer": "수업 상세와 남은 좌석을 그린다",
+        "nontech": "수업 정보와 남은 자리를 보여 준다"
+      },
+      "commands": ["pnpm dev"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "서버 렌더 후 좌석만 다시 불러온다",
+            "nontech": "처음엔 정보를 보여 주고 자리 수는 계속 새로 고친다"
+          },
+          "body": {
+            "developer": "좌석 수는 5초마다 다시 받아 온다.",
+            "nontech": "남은 자리 수가 거의 실시간으로 바뀐다."
+          },
+          "evidence": ["page"],
+          "verified": true,
+          "visual": {
+            "catalogId": "flow",
+            "data": {
+              "steps": [
+                {
+                  "label": "서버 렌더"
+                },
+                {
+                  "label": "하이드레이션"
+                },
+                {
+                  "label": "좌석 폴링"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "수업 하나를 열면",
+            "nontech": "수업 페이지를 열면"
+          },
+          "body": {
+            "developer": "제목, 강사, 남은 좌석, 예약 버튼 순으로 나온다.",
+            "nontech": "제목과 강사, 남은 자리, 예약 버튼이 차례로 보인다."
+          },
+          "evidence": ["page"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "좌석 수만 자주 바뀌어서 따로 받는다",
+            "nontech": "자주 바뀌는 것만 따로 새로 고친다"
+          },
+          "body": {
+            "developer": "페이지 전체를 다시 받지 않아 서버 부하가 적다.",
+            "nontech": "페이지 전체를 다시 불러오지 않아 빠르다."
+          },
+          "evidence": ["page"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "디자인 토큰은 web/theme에 있다",
+            "nontech": "색과 글꼴은 한 폴더에서 정한다"
+          },
+          "body": {
+            "developer": "컴포넌트는 토큰만 쓴다.",
+            "nontech": "모양을 바꿀 때 한 곳만 고치면 된다."
+          },
+          "evidence": ["readme"],
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

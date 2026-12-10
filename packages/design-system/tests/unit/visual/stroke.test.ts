@@ -19,8 +19,8 @@ describe('선과 점선', () => {
   it('아직 정해지지 않은 연결만 점선 클래스를 단다', () => {
     const html = nodeGraph({
       nodes: [
-        { id: 'a', label: 'A', group: 0, x: 10, y: 10 },
-        { id: 'b', label: 'B', group: 0, x: 90, y: 10 },
+        { id: 'a', label: 'A', group: 0, x: 40, y: 20 },
+        { id: 'b', label: 'B', group: 0, x: 120, y: 20 },
       ],
       edges: [
         { from: 'a', to: 'b', pending: true },
@@ -35,9 +35,9 @@ describe('선과 점선', () => {
   it('진행 중 선은 info-fill 실선이고 흐르는 점은 첫 진행 중 선 하나에만 붙는다', () => {
     const html = nodeGraph({
       nodes: [
-        { id: 'a', label: 'A', group: 0, x: 10, y: 10 },
-        { id: 'b', label: 'B', group: 0, x: 90, y: 10 },
-        { id: 'c', label: 'C', group: 0, x: 90, y: 70 },
+        { id: 'a', label: 'A', group: 0, x: 40, y: 20 },
+        { id: 'b', label: 'B', group: 0, x: 120, y: 20 },
+        { id: 'c', label: 'C', group: 0, x: 120, y: 80 },
       ],
       edges: [
         { from: 'a', to: 'b', active: true },
@@ -49,7 +49,7 @@ describe('선과 점선', () => {
     expect(html.match(/class="vs-edge is-active"/g)).toHaveLength(2);
     expect(html.match(/class="vs-edge-dot"/g)).toHaveLength(1);
     expect(html).toContain(
-      '<circle class="vs-edge-dot" cx="10" cy="10" r="3" style="--vs-dx:80px;--vs-dy:0px"/>',
+      '<circle class="vs-edge-dot" cx="40" cy="20" r="3" style="--vs-dx:80px;--vs-dy:0px"/>',
     );
     expect(html.match(/class="vs-edge is-pending"/g)).toHaveLength(1);
     expect(VISUAL_CSS).toContain('.vs-edge.is-active line{stroke:var(--gestalt-color-info-fill)}');
@@ -59,14 +59,14 @@ describe('선과 점선', () => {
   it('진행 중 표시를 더해도 시작 전 선의 출력은 그대로다', () => {
     const html = nodeGraph({
       nodes: [
-        { id: 'a', label: 'A', group: 0, x: 10, y: 10 },
-        { id: 'b', label: 'B', group: 0, x: 90, y: 10 },
+        { id: 'a', label: 'A', group: 0, x: 40, y: 20 },
+        { id: 'b', label: 'B', group: 0, x: 120, y: 20 },
       ],
       edges: [{ from: 'a', to: 'b', pending: true, label: '다음' }],
       groups: ['묶음'],
     });
     expect(html).toContain(
-      '<g class="vs-edge is-pending"><line x1="10" y1="10" x2="90" y2="10" marker-end="url(#vs-arrow)"/><text x="50" y="4" text-anchor="middle">다음</text></g>',
+      '<g class="vs-edge is-pending"><line x1="40" y1="20" x2="120" y2="20" marker-end="url(#vs-arrow)"/><text x="80" y="14" text-anchor="middle">다음</text></g>',
     );
     expect(html).not.toContain('vs-edge-dot');
     expect(VISUAL_CSS).toContain(
