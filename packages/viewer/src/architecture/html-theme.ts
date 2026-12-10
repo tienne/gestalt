@@ -425,7 +425,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .kc svg.brand, .pf svg.brand { color: var(--brand); }
 /* 붉은 저장소 칩 위에서 파란 로고가 흐려져서 흰 바탕을 깐다 */
 .kc svg.brand {
-  width: 16px; height: 16px; padding: 2px; margin-left: -2px; border-radius: var(--gestalt-radius-tab);
+  width: 16px; height: 16px; padding: 2px; margin-left: -2px; border-radius: 4px;
   color: var(--brand-on-white); background: var(--gestalt-color-paper);
 }
 .nm { grid-row: 1; grid-column: 2; display: flex; align-items: center; min-width: 0; font-size: 13px; font-weight: var(--gestalt-weight-semibold); line-height: 18px; }
@@ -592,7 +592,7 @@ html:not([data-gestalt-background]):not([data-gestalt-accent]) .theme-pop { disp
 .ov-lanes a b { margin-left: auto; font-weight: var(--gestalt-weight-semibold); color: var(--text); font-variant-numeric: tabular-nums; }
 .ov-lanes a:hover { color: var(--text); background: var(--surface-2); }
 .ov-lanes a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.hint button { flex: none; border: 0; background: none; width: 20px; height: 20px; padding: 2px; border-radius: var(--gestalt-radius-input); cursor: pointer; color: var(--text-3); }
+.hint button { flex: none; border: 0; background: none; width: 20px; height: 20px; padding: 2px; border-radius: 5px; cursor: pointer; color: var(--text-3); }
 .hint button:hover { background: var(--surface-2); }
 .hint svg { width: 16px; height: 16px; display: block; }
 /* 닫힐 때 visibility를 transform과 같은 시간으로 전환해서 슬라이드가 끝난 뒤에 hidden이 된다 */
