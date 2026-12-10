@@ -83,6 +83,12 @@ function delta(before, after) {
   }
   return show(before) + ' → ' + show(after);
 }
+// 칸 이름과 바뀐 내용. 칸 안에 같은 이름의 키가 있으면(dependencies.dependencies) 이름을 한 번만 적는다
+function fieldDelta(f) {
+  var name = f.field.replace('attributes.', '');
+  var d = delta(f.before, f.after);
+  return d.indexOf(name + ' ') === 0 ? d : name + ' ' + d;
+}
 function changeColors(t, change, affected) {
   if (change === 'added') return { fill: t.addedBg, stroke: t.added, text: t.added };
   if (change === 'removed') return { fill: t.removedBg, stroke: t.removed, text: t.removed };

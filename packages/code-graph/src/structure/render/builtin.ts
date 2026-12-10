@@ -161,7 +161,7 @@ function render(input) {
       out.push({ text: (l.change ? MARK[l.change] + ' ' : '') + l.relation + arrow + (other ? other.name : l.item) + (links.length > 1 ? ' 외 ' + (links.length - 1) : ''), max: 2 });
     } else if (item.change === 'changed' && item.fields && item.fields.length > 0) {
       var f = item.fields[0];
-      out.push({ text: f.field.replace('attributes.', '') + ' ' + delta(f.before, f.after) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : ''), max: 2 });
+      out.push({ text: fieldDelta(f) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : ''), max: 2 });
     }
     (item.risks || []).slice(0, 2).forEach(function (r) {
       out.push({ text: r.reason || r.rule, fill: riskColor(t, r.level), weight: 'bold' });

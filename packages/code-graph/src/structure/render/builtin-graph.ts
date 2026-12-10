@@ -122,7 +122,7 @@ function render(input) {
     var out = [];
     if (item.change === 'changed' && item.fields && item.fields.length > 0) {
       var f = item.fields[0];
-      out.push({ text: f.field.replace('attributes.', '') + ' ' + delta(f.before, f.after) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : '') });
+      out.push({ text: fieldDelta(f) + (item.fields.length > 1 ? ' 외 ' + (item.fields.length - 1) : '') });
     }
     var top = item.risks && item.risks[0];
     if (top) out.push({ text: top.reason || top.rule, fill: riskColor(t, top.level), weight: 'bold' });

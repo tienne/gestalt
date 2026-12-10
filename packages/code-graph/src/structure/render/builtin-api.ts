@@ -72,10 +72,10 @@ function render(input) {
     // 추가와 삭제는 속성 전부가 실려 오므로 시그니처가 있으면 나머지는 접는다
     if (!(sig && (item.change === 'added' || item.change === 'removed'))) {
       rest.slice(0, 3).forEach(function (f) {
-        var text = short(f.field) + ' ';
-        if (item.change === 'added') text += show(f.after);
-        else if (item.change === 'removed') text += show(f.before);
-        else text += delta(f.before, f.after);
+        var text;
+        if (item.change === 'added') text = short(f.field) + ' ' + show(f.after);
+        else if (item.change === 'removed') text = short(f.field) + ' ' + show(f.before);
+        else text = fieldDelta(f);
         push(text, CODE, t.text, t.surface, 'normal', 2, 'mono');
       });
       if (rest.length > 3) push('속성 ' + (rest.length - 3) + '개 더 바뀜', SUB, t.muted, '', 'normal', 1);
