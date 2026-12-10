@@ -1011,7 +1011,7 @@ gestalt structure render mcp-tools --base origin/main --open  # Blick 화면에 
 | `--head <ref>`    | 그릴 시점. 비우면 작업 트리                         |
 | `--renderer <id>` | 렌더러 ID. 기본 `structure-columns`                 |
 | `--title <text>`  | 그림 제목. 기본은 추출기 ID                         |
-| `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래 |
+| `--out <path>`    | PNG 경로. 비우면 `.gestalt/structure/renders/` 아래. `--open`과 같이 줘도 이 경로에 쓴다 |
 | `--open`          | Blick 화면에 연다. 서버를 띄워 두고 Ctrl+C로 멈춘다 |
 | `--no-cache`      | 커밋 시점 캐시를 안 쓴다                            |
 

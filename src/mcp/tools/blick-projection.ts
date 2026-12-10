@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   BookmarkError,
   UntrustedRendererError,
@@ -35,6 +35,8 @@ export interface ProjectionRequest {
   bookmark?: string;
   renderer?: string;
   title?: string;
+  /** PNG를 쓸 경로. 비우면 .gestalt/structure/renders 아래. CLI의 `--out`이 넘긴다 */
+  out?: string;
 }
 
 export interface ProjectionDeps {
@@ -201,9 +203,10 @@ export function projectionPngPath(repoRoot: string, extractor: string, svg: stri
   return join(repoRoot, '.gestalt', 'structure', 'renders', `${extractor}-${hash}.png`);
 }
 
-export function writeProjectionPng(built: BuiltProjection): string {
-  const path = projectionPngPath(built.repoRoot, built.extractor, built.svg);
-  mkdirSync(join(path, '..'), { recursive: true });
+/** 그림 PNG를 쓴다. out을 주면 그 경로에, 비우면 renders 아래에 쓴다 */
+export function writeProjectionPng(built: BuiltProjection, out?: string): string {
+  const path = out ? resolve(out) : projectionPngPath(built.repoRoot, built.extractor, built.svg);
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, built.png);
   return path;
 }
@@ -222,7 +225,7 @@ async function defaultViewerUrl(): Promise<string> {
 export async function openProjection(req: ProjectionRequest, deps: ProjectionDeps = {}) {
   const built = await buildProjection(req, deps);
   if (!built.ok) return built;
-  const pngPath = writeProjectionPng(built);
+  const pngPath = writeProjectionPng(built, req.out);
   const input: ProjectionInput = {
     repoRoot: built.repoRoot,
     extractor: built.extractor,

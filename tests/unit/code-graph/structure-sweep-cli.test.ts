@@ -6,6 +6,7 @@ import {
   structureBookmarkRemoveCommand,
   structureBookmarkSaveCommand,
   structureOpenCommand,
+  renderOpenRequest,
   structureRenderCommand,
   structureSweepCommand,
   type TrustTerminal,
@@ -141,6 +142,23 @@ describe('gestalt structure sweep과 bookmark', () => {
     expect(opened.exitCode).toBe(0);
     expect(opened.output).toContain('Blick: http://127.0.0.1:7914/projection?repo=');
     expect(store.current(root).projection?.bookmark).toBe('jobs');
+  });
+
+  it('render --open도 --out 경로에 PNG를 쓰고 화면 상태에 그 경로를 싣는다', async () => {
+    const { root, base, big } = sweepRepo();
+    const out = join(root, 'out', 'open.png');
+    const store = projectionViewStore(join(root, '.views'));
+    const opened = await structureOpenCommand(
+      renderOpenRequest('github-actions', { repoRoot: root, base, head: big, out }),
+      { repoRoot: root, json: true },
+      { store, viewerUrl: () => Promise.resolve('http://127.0.0.1:7914/') },
+      NO_TTY,
+    );
+    expect(opened.exitCode).toBe(0);
+    expect(JSON.parse(opened.output)).toMatchObject({ pngPath: out });
+    expect(existsSync(out)).toBe(true);
+    expect(store.current(root).projection?.pngPath).toBe(out);
+    expect(existsSync(join(root, '.gestalt', 'structure', 'renders'))).toBe(false);
   });
 
   it('render는 없는 렌더러를 알린다', async () => {

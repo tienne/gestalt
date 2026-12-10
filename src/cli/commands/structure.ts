@@ -1,5 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import {
   formatCompare,
@@ -451,14 +450,7 @@ export async function structureRenderCommand(
   if (!built.ok) {
     return { output: opts.json ? json(built) : `structure: ${built.message}`, exitCode: 1 };
   }
-  let pngPath: string;
-  if (opts.out) {
-    pngPath = resolve(opts.out);
-    mkdirSync(dirname(pngPath), { recursive: true });
-    writeFileSync(pngPath, built.png);
-  } else {
-    pngPath = writeProjectionPng(built);
-  }
+  const pngPath = writeProjectionPng(built, opts.out);
   const changes =
     built.model.items.filter((i) => i.change).length +
     built.model.relations.filter((r) => r.change).length;
@@ -479,6 +471,19 @@ export async function structureRenderCommand(
   if (built.unchanged)
     lines.push('비교 범위에서 이 추출기의 sources가 안 바뀌어 head 시점 구조만 그렸어요.');
   return { output: lines.join('\n'), exitCode: 0 };
+}
+
+/** `structure render --open`의 옵션을 화면 요청으로 옮긴다. `--out`도 같이 넘긴다 */
+export function renderOpenRequest(extractor: string, opts: RenderCliOptions): ProjectionRequest {
+  return {
+    repoRoot: opts.repoRoot ?? process.cwd(),
+    extractor,
+    ...(opts.base ? { base: opts.base } : {}),
+    ...(opts.head ? { head: opts.head } : {}),
+    ...(opts.renderer ? { renderer: opts.renderer } : {}),
+    ...(opts.title ? { title: opts.title } : {}),
+    ...(opts.out ? { out: opts.out } : {}),
+  };
 }
 
 /**
