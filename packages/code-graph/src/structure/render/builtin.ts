@@ -302,7 +302,7 @@ export const BUILTIN_RENDERERS: readonly BuiltinRenderer[] = [
   {
     id: 'structure-text-diff',
     description:
-      '여러 줄 글자 속성을 줄 번호와 함께 줄 단위로 비교한다. 리뷰 범위에서는 바뀐 줄 앞뒤 두 줄만 남기고 접는다',
+      '여러 줄 글자 속성을 줄 번호와 함께 줄 단위로 비교한다. 리뷰 범위에서는 바뀐 줄 앞뒤 두 줄만 남기고 접는다. 항목마다 120줄까지 그리고 넘친 지운 줄과 든 줄은 개수만 적는다',
     code: STRUCTURE_TEXT_DIFF_CODE,
   },
   {
@@ -325,7 +325,7 @@ export const DEFAULT_RENDERER_ID = 'structure-groups';
 export const ALL_SCOPE_RENDERER_ID = 'structure-columns';
 /** 포함이 아닌 관계가 있는 그림의 기본 렌더러 */
 export const GRAPH_RENDERER_ID = 'structure-graph';
-/** 시그니처가 바뀐 리뷰 그림의 기본 렌더러 */
+/** 공개 API와 라우트 추출기 묶음(public-api, routes)과 시그니처가 바뀐 리뷰 그림의 기본 렌더러 */
 export const API_RENDERER_ID = 'structure-api';
 /** DB 스키마 추출기의 기본 렌더러 */
 export const ER_RENDERER_ID = 'structure-er';
@@ -361,10 +361,13 @@ const EXTRACTOR_RENDERER: Readonly<Record<string, string>> = {
 
 /** 내장 추출기의 기본 렌더러. 사용자 추출기나 묶음에 정해 둔 그림이 없으면 undefined */
 export function extractorRendererId(extractor: string): string | undefined {
-  const own = EXTRACTOR_RENDERER[extractor];
+  // 'constructor' 같은 id가 프로토타입 값을 읽지 않게 자기 키만 본다
+  const own = Object.hasOwn(EXTRACTOR_RENDERER, extractor)
+    ? EXTRACTOR_RENDERER[extractor]
+    : undefined;
   if (own) return own;
   const family = EXTRACTOR_CATALOG.find((e) => e.id === extractor)?.family;
-  return family ? FAMILY_RENDERER[family] : undefined;
+  return family && Object.hasOwn(FAMILY_RENDERER, family) ? FAMILY_RENDERER[family] : undefined;
 }
 
 /**

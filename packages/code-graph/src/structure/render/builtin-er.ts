@@ -6,6 +6,7 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
  * - 외래키는 FK 칸 줄에서 대상 테이블의 PK 줄로 직각선을 긋는다. 대상을 안 그렸으면 줄 아래에 대상을 적는다
  * - 칸 타입이 enum 이름이면 enum 카드까지 점선으로 잇는다
  * - 참조 받는 테이블을 왼쪽 열에, 참조하는 테이블을 오른쪽 열에 둔다. enum은 맨 오른쪽 열이다
+ * - 열은 enum 열까지 10개가 한도다. 외래키 사슬이 더 깊으면 남는 테이블을 마지막 테이블 열에 모은다
  * - 테이블 모양은 db-model.ts의 dbToStructure가 정한다(db-table, db-column, db-enum, has-column, references)
  */
 export const STRUCTURE_ER_CODE =
@@ -15,7 +16,7 @@ function render(input) {
   var t = input.theme;
   var PAD = 24, GAP_Y = 28, MIN_W = 220, MAX_W = 380, MAX_H = 5800, REPS = 6, MAX_ROWS = 40;
   var HEAD_H = 34, ROW_H = 22, SUB_H = 14, BADGE_W = 34, CELL_PAD = 10, NAME = 12, TYPE = 11, SUB = 10;
-  var TRACK = 8, MIN_GAP = 56, MAX_GAP = 160;
+  var TRACK = 8, MIN_GAP = 56, MAX_GAP = 160, MAX_COLS = 10, MAX_WIDTH = 5800;
   // 삭제는 취소선으로 보이므로 기호를 안 붙인다. 붙이면 기호까지 줄이 그어진다
   var MARK = { added: '+', removed: '', changed: '~', renamed: '~' };
   function marked(change, text) { return change && MARK[change] ? MARK[change] + ' ' + text : text; }
@@ -108,7 +109,8 @@ function render(input) {
     });
   });
 
-  // 열: 참조 받는 테이블이 왼쪽이다. 테이블 열은 참조하는 대상 열 중 가장 오른쪽 열 + 1이다. 순환은 방문 중인 쪽을 건너뛴다
+  // 열: 참조 받는 테이블이 왼쪽이다. 테이블 열은 참조하는 대상 열 중 가장 오른쪽 열 + 1이다. 순환은 방문 중인 쪽을 건너뛴다.
+  // 사슬이 수백 단이어도 스택이 넘치지 않게 재귀 대신 쌓기 목록으로 깊이 우선으로 돈다
   var cardOf = {}, rowCard = {};
   cards.forEach(function (c) {
     cardOf[c.id] = c;
@@ -124,18 +126,33 @@ function render(input) {
     if (src && dst && src !== dst && !src.enumCard) (targets[src.id] = targets[src.id] || []).push(dst);
   });
   var layerOf = {}, visiting = {};
-  function layer(c) {
-    if (layerOf[c.id] !== undefined) return layerOf[c.id];
-    if (visiting[c.id]) return 0;
-    visiting[c.id] = true;
-    var l = 0;
-    (targets[c.id] || []).forEach(function (d) { l = Math.max(l, layer(d) + 1); });
-    visiting[c.id] = false;
-    layerOf[c.id] = l;
-    return l;
+  function layer(root) {
+    if (layerOf[root.id] !== undefined) return;
+    var stack = [{ c: root, i: 0, l: 0 }];
+    visiting[root.id] = true;
+    while (stack.length) {
+      var f = stack[stack.length - 1];
+      var ts = targets[f.c.id] || [];
+      if (f.i < ts.length) {
+        var d = ts[f.i++];
+        if (layerOf[d.id] !== undefined) f.l = Math.max(f.l, layerOf[d.id] + 1);
+        else if (visiting[d.id]) f.l = Math.max(f.l, 1);
+        else { visiting[d.id] = true; stack.push({ c: d, i: 0, l: 0 }); }
+        continue;
+      }
+      stack.pop();
+      visiting[f.c.id] = false;
+      layerOf[f.c.id] = f.l;
+      if (stack.length) stack[stack.length - 1].l = Math.max(stack[stack.length - 1].l, f.l + 1);
+    }
   }
   var tableCards = cards.filter(function (c) { return !c.enumCard; });
   tableCards.forEach(layer);
+  // 열이 많으면 가로가 한도를 넘는다. enum 열 몫을 빼고 남는 테이블 열 끝에 더 깊은 테이블을 모은다
+  var tableCols = MAX_COLS - (cards.some(function (c) { return c.enumCard; }) ? 1 : 0), packed = 0;
+  tableCards.forEach(function (c) {
+    if (layerOf[c.id] > tableCols - 1) { layerOf[c.id] = tableCols - 1; packed++; }
+  });
   var nLayers = 0;
   tableCards.forEach(function (c) { nLayers = Math.max(nLayers, layerOf[c.id] + 1); });
   cards.forEach(function (c) { if (c.enumCard) layerOf[c.id] = nLayers; });
@@ -280,6 +297,14 @@ function render(input) {
   });
   var gaps = gapUse.map(function (n) { return Math.min(MAX_GAP, Math.max(MIN_GAP, (n + 1) * TRACK + 24)); });
   var lead = leftUse > 0 ? Math.min(MAX_GAP, (leftUse + 1) * TRACK + 8) : 0;
+  // 폭이 한도를 넘으면 통로부터 MIN_GAP으로 좁히고 그래도 넘으면 카드 폭을 MIN_W 쪽으로 줄인다
+  function sum(a) { return a.reduce(function (s, v) { return s + v; }, 0); }
+  function span() { return PAD * 2 + lead + sum(widths) + sum(gaps.slice(0, Math.max(0, layers.length - 1))); }
+  if (span() > MAX_WIDTH) gaps = gaps.map(function () { return MIN_GAP; });
+  if (span() > MAX_WIDTH) {
+    var over = span() - MAX_WIDTH, slack = sum(widths.map(function (w) { return w - MIN_W; }));
+    if (slack > 0) widths = widths.map(function (w) { return Math.floor(w - (w - MIN_W) * Math.min(1, over / slack)); });
+  }
   var xs = [], x = PAD + lead;
   layers.forEach(function (cs, li) { xs.push(x); x += widths[li] + (gaps[li] || 0); });
   var width = Math.max(x + PAD, 420);
@@ -412,6 +437,7 @@ function render(input) {
   var o = input.omitted;
   if (cards.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');
   if (dropped > 0) notes.push('테이블 ' + dropped + '개는 그림이 너무 길어 그리지 않았어요');
+  if (packed > 0) notes.push('외래키 사슬이 깊어 테이블 ' + packed + '개를 마지막 열에 모았어요');
   if (o && o.groups > 0) notes.push('안 바뀐 테이블과 enum ' + o.groups + '개는 그리지 않았어요');
   var foot = [];
   notes.forEach(function (n, i) { foot.push({ type: 'text', x: PAD, y: bottom + 24 + i * 20, text: n, size: 12, fill: t.muted }); });
