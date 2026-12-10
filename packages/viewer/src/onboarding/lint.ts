@@ -43,13 +43,18 @@ export function parseVisual(v: { catalogId: string; data?: unknown }): Onboardin
     : null;
 }
 
-// 윈도 드라이브(C:\)나 홈(~), 루트(/)로 시작하면 레포 밖을 가리키거나 내 컴퓨터 경로가 화면에 실린다
-const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|~|\/|\\\\)/;
+// 윈도 드라이브(C:\)나 홈(~), 루트(/), file: 주소, 환경 변수($HOME, %USERPROFILE%)로 시작하면
+// 레포 밖을 가리키거나 내 컴퓨터 경로가 화면에 실린다
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|~|\/|\\\\|file:|\$|%)/i;
 const escapesRepo = (p: string): boolean =>
   p.split(/[\\/]+/).reduce((depth, seg) => {
     if (depth < 0 || seg === '' || seg === '.') return depth;
     return seg === '..' ? depth - 1 : depth + 1;
   }, 0) < 0;
+const pointsOutside = (p: string): boolean => {
+  const s = p.trim();
+  return ABSOLUTE_PATH.test(s) || escapesRepo(s);
+};
 
 // 파일 경로처럼 보이는 조각: 슬래시가 들었거나 확장자가 붙었다
 const PATHISH =
@@ -88,16 +93,13 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
     if (evidenceIds.has(e.id))
       err(`evidence.${k}.id`, 'EVIDENCE_ID_DUPLICATE', `근거 id ${e.id}가 두 번 나온다`);
     evidenceIds.add(e.id);
-    if (
-      (e.kind === 'doc' || e.kind === 'code') &&
-      (ABSOLUTE_PATH.test(e.location) || escapesRepo(e.location))
-    ) {
-      err(
-        `evidence.${k}.location`,
-        'EVIDENCE_PATH_OUTSIDE',
-        `${e.location}는 레포 밖이거나 절대 경로다. 레포 루트 기준 상대 경로로 적는다`,
-      );
-    }
+    if (!pointsOutside(e.location)) return;
+    const message = `${e.location}는 레포 밖이거나 절대 경로다. 레포 루트 기준 상대 경로로 적는다`;
+    // 커밋과 PR 근거는 sha나 번호, 주소라 경로 규칙을 오류로 걸지 않고 내 컴퓨터 경로가 실릴 때만 알린다
+    if (e.kind === 'doc' || e.kind === 'code')
+      err(`evidence.${k}.location`, 'EVIDENCE_PATH_OUTSIDE', message);
+    else if (ABSOLUTE_PATH.test(e.location.trim()))
+      warn(`evidence.${k}.location`, 'EVIDENCE_PATH_OUTSIDE', message);
   });
 
   const commandNames = new Set<string>();
@@ -228,7 +230,30 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
           );
         }
       });
+      // at은 몇 번째 단계에 나타날지다. steps보다 크면 끝까지 안 나타난다
+      const stepCount = d.steps?.length ?? 0;
+      const atOver = (kind: 'nodes' | 'edges', list: ReadonlyArray<{ at?: number }>) =>
+        list.forEach((x, k) => {
+          if (x.at !== undefined && x.at > stepCount) {
+            err(
+              `${dp}.${kind}.${k}.at`,
+              'NODE_GRAPH_STEP_UNKNOWN',
+              `at(${x.at})이 steps 수(${stepCount})보다 크다`,
+            );
+          }
+        });
+      atOver('nodes', d.nodes);
+      atOver('edges', d.edges);
+      d.focus?.forEach((f, k) => {
+        if (!ids.has(f))
+          err(`${dp}.focus.${k}`, 'NODE_GRAPH_FOCUS_UNKNOWN', `강조할 점 ${f}가 nodes에 없다`);
+      });
     } else if (fig.catalogId === 'bar-horizontal') {
+      const labels = new Set(fig.data.items.map((it) => it.label));
+      fig.data.focus?.forEach((f, k) => {
+        if (!labels.has(f))
+          err(`${dp}.focus.${k}`, 'BAR_FOCUS_UNKNOWN', `강조할 막대 ${f}가 items에 없다`);
+      });
       fig.data.items.forEach((it, k) => {
         if (it.value > fig.data.max) {
           err(
@@ -253,7 +278,7 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
     const ep = `questions.start.entries.${k}`;
     copy(en.task, `${ep}.task`);
     refs(en.evidence, `${ep}.evidence`);
-    if (ABSOLUTE_PATH.test(en.place) || escapesRepo(en.place)) {
+    if (pointsOutside(en.place)) {
       err(
         `${ep}.place`,
         'EVIDENCE_PATH_OUTSIDE',

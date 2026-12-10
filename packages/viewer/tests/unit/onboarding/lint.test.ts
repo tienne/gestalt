@@ -120,6 +120,10 @@ describe('lintOnboarding', () => {
     'C:\\repo\\a.ts',
     '../other/a.ts',
     'src/../../a.ts',
+    'file:///etc/passwd',
+    '$HOME/a.ts',
+    '%USERPROFILE%\\a.ts',
+    '  /etc/hosts',
   ])('근거 위치 %s는 레포 밖이라 막는다', (location) => {
     expect(
       codes((ir) => {
@@ -134,6 +138,21 @@ describe('lintOnboarding', () => {
         ir.evidence!.push({ id: 'pr1', kind: 'pr', location: 'https://example.com/pull/1' });
       }),
     ).not.toContain('EVIDENCE_PATH_OUTSIDE');
+  });
+
+  it('커밋과 PR 근거가 절대 경로처럼 보이면 경고만 한다', () => {
+    const [issue] = at((ir) => {
+      ir.evidence!.push({ id: 'c1', kind: 'commit', location: '/home/someone/repo' });
+    }, 'EVIDENCE_PATH_OUTSIDE');
+    expect(issue).toMatchObject({ severity: 'warning', path: 'evidence.1.location' });
+  });
+
+  it('시작 장면의 자리가 레포 밖이면 막는다', () => {
+    expect(
+      codes((ir) => {
+        ir.questions.start.entries[0]!.place = '/etc/hosts';
+      }),
+    ).toContain('EVIDENCE_PATH_OUTSIDE');
   });
 
   it('개발자 말과 비개발자 말이 같으면 경고한다', () => {
@@ -237,6 +256,36 @@ describe('lintOnboarding', () => {
     expect(c).toEqual(
       expect.arrayContaining(['NODE_GRAPH_EDGE_UNKNOWN', 'NODE_GRAPH_GROUP_UNKNOWN']),
     );
+  });
+
+  it('관계 그래프가 없는 단계나 없는 점을 가리키면 막는다', () => {
+    const c = codes((ir) => {
+      ir.questions.what.visual = {
+        catalogId: 'node-graph',
+        data: {
+          groups: ['안'],
+          nodes: [
+            { id: 'a', label: 'A', group: 0, x: 10, y: 10, at: 2 },
+            { id: 'b', label: 'B', group: 0, x: 100, y: 10 },
+          ],
+          edges: [{ from: 'a', to: 'b', at: 1 }],
+          focus: ['z'],
+        },
+      };
+    });
+    expect(c.filter((x) => x === 'NODE_GRAPH_STEP_UNKNOWN')).toHaveLength(2);
+    expect(c).toContain('NODE_GRAPH_FOCUS_UNKNOWN');
+  });
+
+  it('막대 그래프가 없는 막대를 강조하면 막는다', () => {
+    expect(
+      codes((ir) => {
+        ir.questions.what.visual = {
+          catalogId: 'bar-horizontal',
+          data: { unit: '초', max: 10, items: [{ label: '빌드', value: 4 }], focus: ['테스트'] },
+        };
+      }),
+    ).toContain('BAR_FOCUS_UNKNOWN');
   });
 
   it('수치 카드의 출처 경고는 설명에 근거가 없을 때만 낸다', () => {
