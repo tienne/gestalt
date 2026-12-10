@@ -141,3 +141,51 @@ describe('렌더러 링크 스킴', () => {
     expect(hrefOf('/docs/a')).toBe('/docs/a');
   });
 });
+
+describe('묶음 지도', () => {
+  const groups = Array.from({ length: 7 }, (_, i) => ({
+    name: `묶음 ${i + 1}`,
+    when: `${i + 1}번째 쓰임새`,
+    items: [`/cmd-${i + 1}`, `/alt-${i + 1}`],
+    ...(i === 0 ? { href: '#g1' } : {}),
+  }));
+
+  it('묶음마다 번호와 칩을 순서대로 그리고 계열색은 여섯 개를 돌려 쓴다', async () => {
+    const { groupMap } = await import('#design-system/visual/render.js');
+    const html = groupMap({ title: '지도', groups });
+    expect(html).toContain('data-vs="group-map"');
+    expect(html.match(/class="vs-group-n">\d+</g)).toEqual(
+      groups.map((_, i) => `class="vs-group-n">${i + 1}<`),
+    );
+    expect(html.match(/class="vs-group-chip"/g)).toHaveLength(14);
+    expect(html).toContain('class="vs-group vs-s1"');
+    expect(html).toContain('class="vs-group vs-s6"');
+    expect(html.match(/class="vs-group vs-s1"/g)).toHaveLength(2);
+  });
+
+  it('href가 있는 묶음만 링크이고 링크 스킴은 걸러진다', async () => {
+    const { groupMap } = await import('#design-system/visual/render.js');
+    const html = groupMap({ groups });
+    expect(html.match(/<a class="vs-group/g)).toHaveLength(1);
+    expect(html).toContain('href="#g1"');
+    const bad = groupMap({
+      groups: [{ name: 'x', when: 'y', items: [], href: 'javascript:alert(1)' }],
+    });
+    expect(bad).toContain('href="#"');
+    expect(bad).not.toMatch(/javascript:/i);
+  });
+
+  it('이름과 칩 글자를 이스케이프한다', async () => {
+    const { groupMap } = await import('#design-system/visual/render.js');
+    const html = groupMap({ groups: [{ name: '<b>', when: '"q"', items: ['<i>'] }] });
+    expect(html).not.toContain('<b><');
+    expect(html).toContain('&lt;b&gt;');
+    expect(html).toContain('&lt;i&gt;');
+    expect(html).toContain('&quot;q&quot;');
+  });
+
+  it('카탈로그에 흐름 범주로 있다', async () => {
+    const { catalogById } = await import('#design-system/visual/catalog.js');
+    expect(catalogById('group-map')?.category).toBe('flow-structure');
+  });
+});

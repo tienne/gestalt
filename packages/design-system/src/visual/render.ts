@@ -271,6 +271,43 @@ export function comparisonCards(cards: CardData[], source?: Source, title?: stri
   return frame('comparison-cards', `<div class="vs-cards">${html}</div>`, { source, title });
 }
 
+export interface GroupMapGroup {
+  name: string;
+  /** 이 묶음을 언제 쓰는지 */
+  when: string;
+  /** 묶음에 든 명령이나 기능 이름. 칩으로 그린다 */
+  items: string[];
+  /** 묶음 설명으로 가는 주소. 있으면 카드 전체가 링크다 */
+  href?: string;
+}
+
+export interface GroupMapData {
+  groups: GroupMapGroup[];
+  title?: string;
+  caption?: string;
+  source?: Source;
+}
+
+/** 기능 묶음 지도. 번호와 계열색은 순서대로 붙고 여섯 묶음이 넘으면 계열색을 처음부터 다시 쓴다 */
+export function groupMap(d: GroupMapData, id = 'group-map'): string {
+  const cards = d.groups
+    .map((g, i) => {
+      const inner = `<span class="vs-group-h"><span class="vs-group-n">${i + 1}</span><b>${esc(g.name)}</b></span><span class="vs-group-when">${esc(g.when)}</span><span class="vs-group-chips">${g.items.map((it) => `<span class="vs-group-chip">${esc(it)}</span>`).join('')}</span>`;
+      const cls = `vs-group vs-s${(i % SERIES_CUES.length) + 1}`;
+      return `<li>${
+        g.href
+          ? `<a class="${cls}" href="${esc(safeHref(g.href))}">${inner}</a>`
+          : `<div class="${cls}">${inner}</div>`
+      }</li>`;
+    })
+    .join('');
+  return frame(id, `<ol class="vs-groups">${cards}</ol>`, {
+    title: d.title,
+    caption: d.caption,
+    source: d.source,
+  });
+}
+
 export function dotGrid(
   d: { value: number; denominator: number; label: string; source?: Source; stepped?: boolean },
   id = 'dot-grid',

@@ -491,6 +491,22 @@ export const CATALOG: CatalogItem[] = [
     colorRoles: [...BASE, 'accent-text', 'highlight'],
     origins: [LENS_WIDGET('analogyMap')],
   }),
+  item({
+    id: 'group-map',
+    category: 'flow-structure',
+    name: '묶음 지도',
+    purpose: '기능을 쓰임새별 묶음으로 나눠 각 묶음이 언제 쓰이고 무엇이 들었는지 한 화면에 보인다',
+    data: ['group', 'label', 'node'],
+    notation: [
+      '묶음마다 번호와 계열색을 단다',
+      '언제 쓰는지 한두 문장',
+      '칩은 묶음에 든 명령이나 기능 이름을 그대로 적는다',
+      '카드 순서가 읽는 순서다',
+    ],
+    operations: ['카드를 눌러 묶음 설명으로 이동'],
+    motions: ['motion-navigate'],
+    colorRoles: [...BASE, ...SERIES, 'focus'],
+  }),
 
   // 시간, 이벤트
   item({
