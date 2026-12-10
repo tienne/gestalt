@@ -87,6 +87,26 @@ function changeColors(t, change, affected) {
   if (affected) return { fill: t.background, stroke: t.muted, text: t.text };
   return { fill: t.surface, stroke: t.border, text: t.text };
 }
+var RISK_RANK = { high: 3, medium: 2, low: 1 };
+var RISK_NAME = { high: '높음', medium: '중간', low: '낮음' };
+function topRisk(risks) {
+  var top = '';
+  (risks || []).forEach(function (r) { if (!top || RISK_RANK[r.level] > RISK_RANK[top]) top = r.level; });
+  return top;
+}
+function riskColor(t, level) {
+  if (level === 'high') return t.removed;
+  if (level === 'medium') return t.changed;
+  return t.muted;
+}
+function riskText(r) { return '위험 ' + RISK_NAME[r.level] + ' · ' + (r.reason || r.rule); }
+function riskTally(input) {
+  var n = { high: 0, medium: 0, low: 0 };
+  input.items.concat(input.relations || []).forEach(function (x) { var top = topRisk(x.risks); if (top) n[top]++; });
+  var out = [];
+  ['high', 'medium', 'low'].forEach(function (k) { if (n[k]) out.push('위험 ' + RISK_NAME[k] + ' ' + n[k]); });
+  return out;
+}
 function groupCountParts(t, group) {
   var c = group.counts, out = [];
   if (c.added) out.push({ text: '+' + c.added, fill: t.added });

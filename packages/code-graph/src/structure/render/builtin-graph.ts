@@ -144,7 +144,9 @@ function render(input) {
       if (!a || !b || a === b) return;
       var key = a + '>' + b;
       var e = map[key];
-      if (!e) { e = map[key] = { from: a, to: b, count: 0, changes: {}, kinds: {}, hot: false }; list.push(e); }
+      if (!e) { e = map[key] = { from: a, to: b, count: 0, changes: {}, kinds: {}, hot: false, risk: '' }; list.push(e); }
+      var rr = topRisk(r.risks);
+      if (rr && (!e.risk || RISK_RANK[rr] > RISK_RANK[e.risk])) e.risk = rr;
       e.count++;
       e.changes[r.change || 'none'] = true;
       e.kinds[r.kind] = true;
@@ -192,8 +194,10 @@ function render(input) {
   function cardOf(item, g, cw, dx, dy) {
     var lines = wrapClip(label(item, g), cw - CARD_PAD * 2, NAME, 2);
     var sub = clip(detail(item), cw - CARD_PAD * 2, SUB);
-    var h = CARD_PAD + lines.length * (NAME + 4) + SUB + 6;
-    return { item: item, dx: dx, dy: dy, w: cw, h: h, lines: lines, sub: sub };
+    var top = item.risks && item.risks[0];
+    var risk = top ? clip(riskText(top), cw - CARD_PAD * 2, SUB) : '';
+    var h = CARD_PAD + lines.length * (NAME + 4) + SUB + 6 + (risk ? SUB + 4 : 0);
+    return { item: item, dx: dx, dy: dy, w: cw, h: h, lines: lines, sub: sub, risk: risk, riskLevel: top ? top.level : '' };
   }
 
   function measureBox(g) {
@@ -409,7 +413,12 @@ function render(input) {
     });
   });
 
+  function edgeWidth(e) {
+    if (e.risk) return 2.2;
+    return e.hot ? 1.6 : 1;
+  }
   function edgeColor(e) {
+    if (e.risk) return { stroke: riskColor(t, e.risk) };
     var ch = Object.keys(e.changes);
     if (ch.length === 1 && ch[0] === 'added') return { stroke: t.added };
     if (ch.length === 1 && ch[0] === 'removed') return { stroke: t.removed, dash: '5 4' };
@@ -436,12 +445,13 @@ function render(input) {
     var ex = x2 + head * 7;
     d = 'M' + x1 + ' ' + y1 + ' C' + c1x + ' ' + y1 + ' ' + c2x + ' ' + y2 + ' ' + ex + ' ' + y2;
     var col = edgeColor(r.e);
-    var path = { type: 'path', d: d, stroke: col.stroke, strokeWidth: r.e.hot ? 1.6 : 1, fill: 'none' };
+    var path = { type: 'path', d: d, stroke: col.stroke, strokeWidth: edgeWidth(r.e), fill: 'none' };
     if (col.dash) path.dash = col.dash;
     edgeShapes.push(path);
     edgeShapes.push({ type: 'path', d: 'M' + x2 + ' ' + y2 + ' L' + ex + ' ' + (y2 - 4) + ' L' + ex + ' ' + (y2 + 4) + ' Z', fill: col.stroke });
     var kinds = Object.keys(r.e.kinds).sort();
     var text = (manyKinds ? kinds.join(', ') : '') + (r.e.count > 1 ? (manyKinds ? ' ' : '') + '×' + r.e.count : '');
+    if (r.e.risk) text = '위험 ' + RISK_NAME[r.e.risk] + (text ? ' · ' + text : '');
     if (text) {
       var mx = (x1 + 3 * c1x + 3 * c2x + ex) / 8, my = (y1 + y2) / 2;
       var tw = textWidth(text, SUB) + 8;
@@ -500,6 +510,9 @@ function render(input) {
         cards.push({ type: 'text', x: x + CARD_PAD, y: y + CARD_PAD + NAME + i * (NAME + 4) - 2, text: line, size: NAME, fill: cc.text, item: it.id });
       });
       cards.push({ type: 'text', x: x + CARD_PAD, y: y + CARD_PAD + c.lines.length * (NAME + 4) + SUB - 1, text: c.sub, size: SUB, fill: t.muted, item: it.id });
+      if (c.risk) {
+        cards.push({ type: 'text', x: x + CARD_PAD, y: y + CARD_PAD + c.lines.length * (NAME + 4) + SUB * 2 + 3, text: c.risk, size: SUB, weight: 'bold', fill: riskColor(t, c.riskLevel), item: it.id });
+      }
     });
   }
 
@@ -527,7 +540,7 @@ function render(input) {
       return s;
     });
   }
-  var summary = tally(input.items, function (i) { return i.kind; }).concat(tally(rels, function (r) { return r.kind; }));
+  var summary = riskTally(input).concat(tally(input.items, function (i) { return i.kind; }), tally(rels, function (r) { return r.kind; }));
   var notes = [];
   var o = input.omitted;
   if (groups.length === 0) notes.push(input.scope === 'review' ? '바뀐 항목이 없어요' : '그릴 항목이 없어요');

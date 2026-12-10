@@ -1,6 +1,7 @@
 import { resolveColorTheme } from '#design-system/theme/color.js';
 import { compareCodeUnits } from '../serialize.js';
 import type { StructureDiff } from '../diff.js';
+import type { RiskLevel } from '../rules-file.js';
 import type { JsonValue, StructureDocument, StructureItem } from '../types.js';
 import { svgToPng } from './png-compare.js';
 import { renderScene, type SandboxLimits } from './sandbox.js';
@@ -30,6 +31,13 @@ export interface ProjectionLink {
   change?: ProjectionChange;
 }
 
+/** 위험 규칙에 걸린 변경 하나. 렌더러가 등급과 이유를 그린다 */
+export interface ProjectionRisk {
+  rule: string;
+  level: RiskLevel;
+  reason?: string;
+}
+
 export interface ProjectionItem {
   id: string;
   kind: string;
@@ -50,6 +58,8 @@ export interface ProjectionItem {
   depth?: number;
   /** 포함 관계의 부모 항목 ID */
   parent?: string;
+  /** 걸린 위험 규칙. 등급이 높은 순이다 */
+  risks?: ProjectionRisk[];
 }
 
 export interface ProjectionRelation {
@@ -58,6 +68,8 @@ export interface ProjectionRelation {
   from: string;
   to: string;
   change?: ProjectionChange;
+  /** 걸린 위험 규칙. 등급이 높은 순이다 */
+  risks?: ProjectionRisk[];
 }
 
 /**
@@ -215,7 +227,8 @@ export function projectionFromDiff(
   const added = new Map(diff.added.map((i) => [i.id, i]));
   const changed = new Map(diff.modified.map((m) => [m.id, m]));
   const renamed = new Map(diff.renamed.map((m) => [m.id, m]));
-  const items: ProjectionItem[] = base.items.map((i) => {
+  const risky = risksByTarget(diff);
+  const itemChange = (i: ProjectionItem): ProjectionItem => {
     const add = added.get(i.id);
     if (add) return withFields({ ...i, change: 'added' as const }, attributeFields(add, 'after'));
     const mod = changed.get(i.id);
@@ -233,35 +246,73 @@ export function projectionFromDiff(
       );
     }
     return i;
-  });
+  };
+  const items: ProjectionItem[] = base.items.map((i) =>
+    withRisks<ProjectionItem>(itemChange(i), risky.item.get(i.id)),
+  );
   for (const r of diff.removed) {
     items.push(
-      withFields(
-        {
-          id: r.id,
-          kind: r.kind,
-          name: r.name,
-          ...(r.path ? { path: r.path } : {}),
-          change: 'removed' as const,
-        },
-        attributeFields(r, 'before'),
+      withRisks<ProjectionItem>(
+        withFields(
+          {
+            id: r.id,
+            kind: r.kind,
+            name: r.name,
+            ...(r.path ? { path: r.path } : {}),
+            change: 'removed' as const,
+          },
+          attributeFields(r, 'before'),
+        ),
+        risky.item.get(r.id),
       ),
     );
   }
   const relAdded = new Set(diff.relations.added.map((r) => r.id));
   const relChanged = new Set(diff.relations.modified.map((m) => m.id));
   const relations: ProjectionRelation[] = base.relations.map((r) => {
-    if (relAdded.has(r.id)) return { ...r, change: 'added' };
-    if (relChanged.has(r.id)) return { ...r, change: 'changed' };
+    const own = risky.relation.get(r.id);
+    if (relAdded.has(r.id)) return withRisks<ProjectionRelation>({ ...r, change: 'added' }, own);
+    if (relChanged.has(r.id))
+      return withRisks<ProjectionRelation>({ ...r, change: 'changed' }, own);
     return r;
   });
   for (const r of diff.relations.removed) {
-    relations.push({ id: r.id, kind: r.kind, from: r.from, to: r.to, change: 'removed' });
+    relations.push(
+      withRisks<ProjectionRelation>(
+        { id: r.id, kind: r.kind, from: r.from, to: r.to, change: 'removed' },
+        risky.relation.get(r.id),
+      ),
+    );
   }
   return scopeProjection(
     { ...base, items: items.sort(byId), relations: relations.sort(byId) },
     scope,
   );
+}
+
+/** diff.risks는 등급이 높은 순이라 그 순서를 그대로 둔다 */
+function risksByTarget(diff: StructureDiff): {
+  item: Map<string, ProjectionRisk[]>;
+  relation: Map<string, ProjectionRisk[]>;
+} {
+  const item = new Map<string, ProjectionRisk[]>();
+  const relation = new Map<string, ProjectionRisk[]>();
+  for (const r of diff.risks) {
+    const map = r.target === 'item' ? item : relation;
+    const list = map.get(r.id) ?? [];
+    if (!list.some((x) => x.rule === r.rule)) {
+      list.push({ rule: r.rule, level: r.level, ...(r.reason ? { reason: r.reason } : {}) });
+    }
+    map.set(r.id, list);
+  }
+  return { item, relation };
+}
+
+function withRisks<T extends { risks?: ProjectionRisk[] }>(
+  target: T,
+  risks: ProjectionRisk[] | undefined,
+): T {
+  return risks && risks.length > 0 ? { ...target, risks } : target;
 }
 
 export interface RenderedProjection {

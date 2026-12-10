@@ -142,6 +142,7 @@ function render(input) {
   }
   function colors(change, affected) { return changeColors(t, change, affected); }
   function rank(item) {
+    if (topRisk(item.risks)) return -RISK_RANK[topRisk(item.risks)];
     if (item.change) return RANK[item.change];
     return item.affected ? 4 : 5;
   }
@@ -208,7 +209,8 @@ function render(input) {
       var lines = wrap(label(item, g), w - 16, ROW);
       var subs = wrap(detail(item), w - 16, SUB);
       if (subs.length > 2) subs = [subs[0], clip(subs.slice(1).join(''), w - 16, SUB)];
-      var h = 8 + lines.length * (ROW + 4) + subs.length * (SUB + 3) + 3;
+      var risks = (item.risks || []).slice(0, 2).map(function (r) { return { text: clip(riskText(r), w - 16, SUB), fill: riskColor(t, r.level) }; });
+      var h = 8 + lines.length * (ROW + 4) + (subs.length + risks.length) * (SUB + 3) + 3;
       var rect = { type: 'rect', x: x, y: y, width: w, height: h, rx: 4, fill: c.fill, stroke: c.stroke, strokeWidth: 1, item: item.id };
       if (item.affected && !item.change) rect.dash = '4 3';
       if (item.change === 'removed') rect.dash = '2 2';
@@ -218,6 +220,9 @@ function render(input) {
       });
       subs.forEach(function (sub, i) {
         shapes.push({ type: 'text', x: x + 8, y: y + 6 + lines.length * (ROW + 4) + SUB + i * (SUB + 3), text: sub, size: SUB, fill: t.muted, item: item.id });
+      });
+      risks.forEach(function (r, i) {
+        shapes.push({ type: 'text', x: x + 8, y: y + 6 + lines.length * (ROW + 4) + SUB + (subs.length + i) * (SUB + 3), text: r.text, size: SUB, weight: 'bold', fill: r.fill, item: item.id });
       });
       y += h + ROW_GAP;
     });
@@ -266,6 +271,7 @@ function render(input) {
   if (total.removed) summary.push('삭제 ' + total.removed);
   if (total.affected) summary.push('영향 ' + total.affected);
   if (o && o.items > 0) summary.push('그리지 않은 항목 ' + o.items);
+  summary = riskTally(input).concat(summary);
   var head = [{ type: 'text', x: PAD, y: PAD + TITLE, text: clip(input.title, width - PAD * 2, TITLE), size: TITLE, weight: 'bold', fill: t.text }];
   if (summary.length > 0) head.push({ type: 'text', x: PAD, y: PAD + TITLE + 20, text: clip(summary.join(' · '), width - PAD * 2, ROW - 1), size: ROW - 1, fill: t.muted });
   return { width: width, height: Math.max(height, TOP + 40), background: t.background, shapes: head.concat(body, foot) };
