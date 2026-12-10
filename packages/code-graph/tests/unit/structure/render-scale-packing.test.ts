@@ -90,6 +90,27 @@ describe('원 채우기 규모', () => {
     expect(texts(scene).some((s) => s.includes('작은 항목'))).toBe(false);
   });
 
+  it('파일 하나짜리 하위 디렉토리가 넓고 얕게 쌓여도 장면 도형 상한 안에서 그린다', async () => {
+    const TOP = 80;
+    const tops = Array.from({ length: TOP }, (_, d) => item(`directory:d${d}`, 'directory'));
+    const subs = Array.from({ length: TOP * TOP }, (_, i) =>
+      item(`directory:d${Math.floor(i / TOP)}/s${i % TOP}`, 'directory'),
+    );
+    const files = subs.map((s, i) =>
+      item(`file:${s.id.slice('directory:'.length)}/f`, 'file', { lines: (i % 7) + 1 }),
+    );
+    const relations = [
+      ...subs.map((s, i) => rel('contains', `directory:d${Math.floor(i / TOP)}`, s.id)),
+      ...files.map((f, i) => rel('contains', subs[i]!.id, f.id)),
+    ];
+    const scene = await draw(
+      projectionFromDocument(docOf([...tops, ...subs, ...files], relations), 'fx', 'all'),
+      TIGHT,
+    );
+    expect(scene.shapes.length).toBeLessThanOrEqual(MAX_SCENE_SHAPES);
+    expect(circlesOf(scene).length).toBeGreaterThan(TOP);
+  });
+
   it('부모 사슬이 아주 깊어도 상한 아래를 합쳐 그린다', async () => {
     const DEPTH = 1500;
     const dirs = Array.from({ length: DEPTH }, (_, d) => item(`directory:d${d}`, 'directory'));
