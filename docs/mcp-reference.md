@@ -26,6 +26,7 @@ Complete reference for all Gestalt MCP tools.
 | [`ges_digest`](#ges_digest) | 영상 요약과 읽기 렌즈(`digest.json`)의 검증, 윤문, 뷰어 렌더. 수집과 프레임, 서버는 `gestalt digest`와 `gestalt lens` CLI가 맡는다 |
 | [`ges_prd`](#ges_prd) | PRD 마크다운을 줄 번호와 함께 읽고, 세션이 쓴 `prd-view.json`을 원문과 대조해 검사한 뒤 카드형 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않는다 |
 | [`ges_architecture`](./architecture-view.md#ges_architecture-mcp-툴) | 세션이 쓴 아키텍처 IR을 검증하고 단일 HTML로 결정적으로 그린다. `service` 노드가 있으면 전체에서 서비스, 기능영역으로 들어가는 드릴다운 한 장으로 그린다. 서비스를 서빙하는 도메인, CDN, 버킷은 읽기 전용 클라우드 조회(`live` 근거)로 확인해 함께 싣는다. 서버는 LLM을 부르지 않는다 |
+| [`ges_blick`](./blick.md#구조-그림-화면) | 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다(`open_projection`). 사용자가 화면에서 고른 항목은 `current_view`로 읽는다. 사용자 렌더러는 신뢰를 기억한 것만 돈다 |
 
 ---
 

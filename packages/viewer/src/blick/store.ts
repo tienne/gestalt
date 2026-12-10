@@ -12,6 +12,11 @@ export function blickDbPath(): string {
   return gestaltPath('events.db');
 }
 
+/** 구조 그림 화면 상태를 레포별 파일로 두는 자리. GESTALT_HOME을 따른다 */
+export function blickProjectionDir(): string {
+  return gestaltPath('blick', 'projections');
+}
+
 /**
  * db를 읽기 전용으로 연다. 파일이 없으면 만들지 않고 null을 돌려준다.
  * 읽기 전용 연결이라 디렉토리 생성과 WAL 전환, 테이블 생성이 일어나지 않는다

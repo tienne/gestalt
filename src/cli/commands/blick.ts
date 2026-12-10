@@ -79,3 +79,44 @@ export async function blickCommand(
   });
   await new Promise<void>(() => {});
 }
+
+let shared: Promise<ViewerServer> | undefined;
+
+/**
+ * 이 프로세스에 하나만 띄워 두는 뷰어. MCP의 open_projection이 그림을 열 때 쓴다.
+ * 서버가 프로세스를 붙잡지 않게 unref로 띄운다. 띄우다 실패하면 다음 호출이 다시 띄운다
+ */
+export function sharedBlickServer(): Promise<ViewerServer> {
+  shared ??= startViewerServer({ ...blickSources({}, {}), unref: true }).catch((e: unknown) => {
+    shared = undefined;
+    throw e;
+  });
+  return shared;
+}
+
+/**
+ * 뷰어를 띄우고 그 주소로 run을 돌린다. run이 false를 내면 바로 내리고 true면 Ctrl+C까지 띄워 둔다.
+ * `structure render --open`과 `structure bookmark open`이 그림을 열고 화면을 지키는 데 쓴다
+ */
+export async function holdBlickServer(run: (url: string) => Promise<boolean>): Promise<void> {
+  let server: ViewerServer;
+  try {
+    server = await startViewerServer(blickSources({}, {}));
+  } catch (e) {
+    console.error(`blick 서버를 못 띄웠어요: ${e instanceof Error ? e.message : String(e)}`);
+    process.exitCode = 1;
+    return;
+  }
+  let keep = false;
+  try {
+    keep = await run(server.url);
+  } finally {
+    if (!keep) await server.close();
+  }
+  if (!keep) return;
+  console.log('Blick 화면을 띄워 뒀어요. Ctrl+C로 멈춰요.');
+  process.once('SIGINT', () => {
+    void server.close().finally(() => process.exit(0));
+  });
+  await new Promise<void>(() => {});
+}

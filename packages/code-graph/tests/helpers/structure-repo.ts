@@ -26,7 +26,8 @@ export function removeFiles(root: string, paths: string[]): void {
   for (const p of paths) rmSync(join(root, p), { force: true });
 }
 
-function git(root: string, args: string[]): string {
+/** 테스트 레포에서 git을 돌린다. CI 러너에는 사용자 정보가 없어서 커밋을 만드는 명령은 이걸 거친다 */
+export function git(root: string, args: string[]): string {
   return execFileSync(
     'git',
     [

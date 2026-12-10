@@ -40,6 +40,7 @@ import {
 import { handleCodeGraphPassthrough } from './tools/code-graph-passthrough.js';
 import { handleGraphVisualizePassthrough } from './tools/graph-visualize-passthrough.js';
 import { handleArchitecturePassthrough } from './tools/architecture-passthrough.js';
+import { handleBlickProjection } from './tools/blick-projection.js';
 import { handleResearchPassthrough } from './tools/research-passthrough.js';
 import { handleDigestPassthrough } from './tools/digest-passthrough.js';
 import { handlePrdPassthrough } from './tools/prd-passthrough.js';
@@ -64,6 +65,8 @@ import {
   peerInputSchema,
   PEER_ACTIONS,
   architectureInputSchema,
+  BLICK_ACTIONS,
+  blickInputSchema,
   ARCHITECTURE_ACTIONS,
   researchInputSchema,
   RESEARCH_ACTIONS,
@@ -463,7 +466,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
 
   guardedTool(
     'ges_code_graph',
-    "Build and query the code knowledge graph for a repository. Actions: build (index codebase), blast_radius (find impacted files from committed changes), diff_radius (find impacted files from uncommitted changes), query (graph traversal), stats (show DB stats), db_exists (check if graph DB exists), co_change (files that git history shows changing together), skeleton (one file's signatures and line numbers without bodies — read this before reading the whole file), hot_spots (hub files, large files, import cycles and files no test imports, as measured facts without an LLM). blast_radius also returns ring values for the ripple ring. Query actions sync the graph with the working tree first. structure_* actions extract a canonical structure document per extractor (no graph DB needed): structure_extract, structure_diff (base, head), structure_determinism, structure_snapshot_adopt, structure_snapshot_check, structure_update_snapshots.",
+    "Build and query the code knowledge graph for a repository. Actions: build (index codebase), blast_radius (find impacted files from committed changes), diff_radius (find impacted files from uncommitted changes), query (graph traversal), stats (show DB stats), db_exists (check if graph DB exists), co_change (files that git history shows changing together), skeleton (one file's signatures and line numbers without bodies — read this before reading the whole file), hot_spots (hub files, large files, import cycles and files no test imports, as measured facts without an LLM). blast_radius also returns ring values for the ripple ring. Query actions sync the graph with the working tree first. structure_* actions extract a canonical structure document per extractor (no graph DB needed): structure_extract, structure_diff (base, head), structure_determinism, structure_snapshot_adopt, structure_snapshot_check, structure_update_snapshots, structure_sweep (rank commits by structure change), structure_bookmark_save/list/remove (comparison points that ges_blick open_projection reopens).",
     {
       action: z
         .enum([
@@ -518,6 +521,13 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
         .optional()
         .describe('(structure_*: default all; structure_extract returns documents only when set)'),
       snapshotDir: z.string().optional().describe('(structure_snapshot_*: relative to repoRoot)'),
+      commitLimit: codeGraphInputSchema.shape.commitLimit,
+      bookmarkTop: codeGraphInputSchema.shape.bookmarkTop,
+      name: codeGraphInputSchema.shape.name,
+      extractor: codeGraphInputSchema.shape.extractor,
+      renderer: codeGraphInputSchema.shape.renderer,
+      note: codeGraphInputSchema.shape.note,
+      force: codeGraphInputSchema.shape.force,
     },
     async (params) => {
       const input = codeGraphInputSchema.parse(params);
@@ -551,6 +561,17 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
     async (params) => {
       const input = architectureInputSchema.parse(params);
       const result = await handleArchitecturePassthrough(input, process.cwd());
+      return toolReply(JSON.stringify(result, null, 2));
+    },
+  );
+
+  guardedTool(
+    'ges_blick',
+    `Draw one structure extractor as a picture, save it as PNG and open it in the Blick viewer so the user can pick items, then read the picked items back. Actions: ${BLICK_ACTIONS.join(', ')}.`,
+    blickInputSchema.shape,
+    async (params) => {
+      const input = blickInputSchema.parse(params);
+      const result = await handleBlickProjection(input, process.cwd());
       return toolReply(JSON.stringify(result, null, 2));
     },
   );

@@ -704,10 +704,18 @@ export const STRUCTURE_ACTIONS = [
   'structure_snapshot_adopt',
   'structure_snapshot_check',
   'structure_update_snapshots',
+  'structure_sweep',
+  'structure_bookmark_save',
+  'structure_bookmark_list',
+  'structure_bookmark_remove',
 ] as const;
 
+/** structure_sweep이 한 번에 보는 커밋 수 상한 */
+export const STRUCTURE_SWEEP_MAX_COMMITS = 2_000;
+const STRUCTURE_SWEEP_MAX_BOOKMARKS = 20;
+
 export const STRUCTURE_ACTIONS_HELP =
-  'structure_extract: extract repo structure (workspace deps, public TS API, CI jobs, MCP tools, plugin assets) with per-extractor timings, structure_diff: compare structure between base and head, structure_determinism: run extractors twice and compare bytes, structure_snapshot_adopt: write current structure as snapshots, structure_snapshot_check: fail when structure differs from snapshots, structure_update_snapshots: rewrite changed snapshots';
+  'structure_extract: extract repo structure (workspace deps, public TS API, CI jobs, MCP tools, plugin assets) with per-extractor timings, structure_diff: compare structure between base and head, structure_determinism: run extractors twice and compare bytes, structure_snapshot_adopt: write current structure as snapshots, structure_snapshot_check: fail when structure differs from snapshots, structure_update_snapshots: rewrite changed snapshots, structure_sweep: rank commits in base..head by structure change count (bookmarkTop saves the top commits as bookmarks), structure_bookmark_save: save a comparison point (name, base, head, extractor) to reopen later with ges_blick open_projection, structure_bookmark_list, structure_bookmark_remove';
 
 export const codeGraphInputSchema = guardObject(
   z.object({
@@ -818,6 +826,44 @@ export const codeGraphInputSchema = guardObject(
       .describe(
         'structure_snapshot_*: snapshot directory relative to repoRoot (default: .gestalt-structure/snapshots)',
       ),
+    commitLimit: z
+      .number()
+      .int()
+      .min(1)
+      .max(STRUCTURE_SWEEP_MAX_COMMITS)
+      .optional()
+      .describe(
+        'structure_sweep: look at only this many recent commits in the range (default: 200)',
+      ),
+    bookmarkTop: z
+      .number()
+      .int()
+      .min(1)
+      .max(STRUCTURE_SWEEP_MAX_BOOKMARKS)
+      .optional()
+      .describe(
+        'structure_sweep: save the top N commits as bookmarks named sweep-<sha7> (existing names are kept)',
+      ),
+    name: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('structure_bookmark_save, structure_bookmark_remove: bookmark name'),
+    extractor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('structure_bookmark_save: the one extractor the bookmark draws'),
+    renderer: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('structure_bookmark_save: renderer ID (default: built-in)'),
+    note: z.string().optional().describe('structure_bookmark_save: free note'),
+    force: z
+      .boolean()
+      .optional()
+      .describe('structure_bookmark_save: overwrite a bookmark with the same name'),
   }),
 );
 
@@ -993,6 +1039,7 @@ export const ARCHITECTURE_ACTIONS = [
   'stale_docs',
   'serve',
   'tour',
+  'candidates',
 ] as const;
 
 const feCallSchema = z.object({
@@ -1090,7 +1137,7 @@ export const architectureInputSchema = guardObject(
     action: z
       .enum(ARCHITECTURE_ACTIONS)
       .describe(
-        'start: 이전 실행과 맥락 후보 목록, filter_tools: 읽기 전용 도구 이름 거르기, match_endpoints: FE 호출과 BE 라우트, 스킬의 MCP 도구 호출과 서버 도구 등록 맞추기, validate: IR 검증만, render: 검증 후 병합하고 HTML 저장, status: 뷰마다 이전 실행 요약, merge: 따로 돌린 분석 IR 여럿을 하나로 합치기, scan_docs: 문서 레포의 md를 훑어 근거 표시와 구멍, 질문 안내 표, 화면 색인을 뽑고 지식 문서 지도 초안 쓰기, link_docs: scan_docs 결과를 기술 IR(irPath)에 엮어 지식과 아키텍처 초안과 빈 곳, 낡은 곳, 어긋난 곳 신호 쓰기, stale_docs: 바뀐 파일(changedFiles나 diffBase)로 손봐야 할 문서 고르기, serve: 본인용 그림을 127.0.0.1 라이브 서버로 띄워 뷰어 질문을 이 세션으로 받기, tour: 코드 그래프로 진입점과 허브, 위험한 곳을 골라 온보딩 투어 HTML 쓰기. tourDescriptions를 주면 저장한 투어에 설명을 붙여 다시 그린다',
+        'start: 이전 실행과 맥락 후보 목록, filter_tools: 읽기 전용 도구 이름 거르기, match_endpoints: FE 호출과 BE 라우트, 스킬의 MCP 도구 호출과 서버 도구 등록 맞추기, validate: IR 검증만, render: 검증 후 병합하고 HTML 저장, status: 뷰마다 이전 실행 요약, merge: 따로 돌린 분석 IR 여럿을 하나로 합치기, scan_docs: 문서 레포의 md를 훑어 근거 표시와 구멍, 질문 안내 표, 화면 색인을 뽑고 지식 문서 지도 초안 쓰기, link_docs: scan_docs 결과를 기술 IR(irPath)에 엮어 지식과 아키텍처 초안과 빈 곳, 낡은 곳, 어긋난 곳 신호 쓰기, stale_docs: 바뀐 파일(changedFiles나 diffBase)로 손봐야 할 문서 고르기, serve: 본인용 그림을 127.0.0.1 라이브 서버로 띄워 뷰어 질문을 이 세션으로 받기, tour: 코드 그래프로 진입점과 허브, 위험한 곳을 골라 온보딩 투어 HTML 쓰기. tourDescriptions를 주면 저장한 투어에 설명을 붙여 다시 그린다, candidates: 최근 커밋에서 sources가 바뀐 구조 추출기를 그림 후보로 근거 커밋과 함께 추천(릴리스 커밋만으로 걸린 후보는 뺀다)',
       ),
     repoRoot: z.string().optional().describe('저장소 경로 (기본값: 현재 작업 디렉토리)'),
     view: z
@@ -1209,10 +1256,67 @@ export const architectureInputSchema = guardObject(
       .describe(
         'tour: 읽는 사람. 구조 그림 상자에서 쉬운 이름과 기술 용어 중 어느 쪽을 크게 보일지 정한다',
       ),
+    commits: z
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .optional()
+      .describe('candidates: 최근 커밋을 몇 개 훑을지 (기본 50)'),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .optional()
+      .describe('candidates: 돌려줄 후보 수 (기본 8)'),
   }),
 );
 
 export type ArchitectureInput = z.infer<typeof architectureInputSchema>;
+
+// ─── Blick Tool ───────────────────────────────────────────────────
+/** `ges_blick`이 받는 액션 */
+export const BLICK_ACTIONS = ['open_projection', 'current_view'] as const;
+
+export const blickInputSchema = guardObject(
+  z.object({
+    action: z
+      .enum(BLICK_ACTIONS)
+      .describe(
+        'open_projection: 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다. 이전 그림과 선택은 지운다. current_view: 사용자가 Blick 화면에서 고른 항목을 읽는다. 열린 그림이 없으면 빈 선택이다',
+      ),
+    repoRoot: z.string().optional().describe('저장소 경로 (기본값: 현재 작업 디렉토리)'),
+    extractor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('open_projection: 그릴 구조 추출기 ID. bookmark를 주면 비운다'),
+    base: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('open_projection: 비교할 기준 ref. 주면 바뀐 항목을 표시한 비교 그림이다'),
+    head: z.string().min(1).optional().describe('open_projection: 그릴 시점 ref. 비우면 작업 트리'),
+    bookmark: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'open_projection: 저장한 비교 지점 북마크 이름. 북마크의 base, head, 추출기, 렌더러를 쓴다',
+      ),
+    renderer: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'open_projection: 렌더러 ID. 비우면 내장 structure-columns. 사용자 렌더러는 신뢰를 기억한 것만 돈다',
+      ),
+    title: z.string().min(1).optional().describe('open_projection: 그림 제목'),
+  }),
+);
+
+export type BlickInput = z.infer<typeof blickInputSchema>;
 
 // ─── Research Tool ────────────────────────────────────────────────
 /** `ges_research`가 받는 액션. 서버 등록이 이 배열을 그대로 쓴다 */

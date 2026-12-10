@@ -22,6 +22,7 @@ import {
 import type { BlickDetail } from './detail-model.js';
 import { esc } from '#design-system/ui/blick/html.js';
 import type { BlickList } from './list-model.js';
+import type { BlickProjection, BlickView, ProjectionItemView } from './projection-view.js';
 import { renderDetailTemplates } from '#design-system/ui/blick/render-detail.js';
 import { renderListSection } from '#design-system/ui/blick/render-list.js';
 
@@ -108,5 +109,121 @@ export function renderBlickPage(list: BlickList, opts: BlickPageOptions = {}): s
     `<title>blick</title><script>${THEME_BOOT_JS}</script><style>${STYLE}</style></head>` +
     `<body${live}>${blickAppMarkup(list, parts, graphThemePicker())}` +
     `<script>${BODY_JS}</script></body></html>`
+  );
+}
+
+const pv = (name: string) => `var(--gestalt-color-${name})`;
+
+const PROJECTION_CSS =
+  `.proj-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,320px);gap:var(--gestalt-gap-stack);padding:var(--gestalt-space-4) var(--gestalt-space-6)}` +
+  `.proj-canvas{overflow:auto;border:var(--gestalt-stroke-thin) solid ${pv('border')};border-radius:var(--gestalt-radius-panel);background:${pv('surface')}}` +
+  `.proj-canvas svg{display:block}` +
+  `.proj-canvas [data-item]{cursor:pointer}` +
+  `.proj-canvas rect.is-picked{stroke:${pv('accent-fill')};stroke-width:calc(var(--gestalt-stroke-base) * 2)}` +
+  `.proj-canvas text.is-picked{font-weight:var(--gestalt-weight-bold)}` +
+  `.proj-side{display:flex;flex-direction:column;gap:var(--gestalt-space-2);min-width:0}` +
+  `.proj-meta{margin:0;color:${pv('text-muted')};font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono);overflow-wrap:anywhere}` +
+  `.proj-count{margin:0;display:flex;align-items:center;gap:var(--gestalt-gap-inline)}` +
+  `.proj-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--gestalt-space-1);overflow:auto}` +
+  `.proj-items label{display:flex;align-items:baseline;gap:var(--gestalt-space-2);cursor:pointer;overflow-wrap:anywhere}` +
+  `.proj-kind,.proj-change{color:${pv('text-muted')};font-size:var(--gestalt-type-caption-size);font-family:var(--gestalt-font-mono)}` +
+  `.proj-empty{padding:var(--gestalt-space-6);color:${pv('text-muted')}}`;
+
+// 화면 상태는 body의 data-*에서 읽는다. 스크립트 본문이 늘 같아야 CSP 해시가 맞는다
+const PROJECTION_JS = `(function(){
+var b=document.body,repo=b.getAttribute('data-proj-repo'),view=b.getAttribute('data-proj-view'),
+token=b.getAttribute('data-proj-token'),stamp=b.getAttribute('data-proj-stamp'),pending=0,
+sel=new Set(JSON.parse(b.getAttribute('data-proj-selected')||'[]'));
+function paint(){
+document.querySelectorAll('.proj-canvas [data-item]').forEach(function(el){el.classList.toggle('is-picked',sel.has(el.getAttribute('data-item')));});
+document.querySelectorAll('input[data-pick]').forEach(function(cb){cb.checked=sel.has(cb.value);});
+var c=document.getElementById('proj-count');if(c)c.textContent=String(sel.size);}
+function save(){if(!view)return;pending++;
+fetch('/api/projection-select',{method:'POST',headers:{'content-type':'application/json','x-gestalt-blick-token':token},
+body:JSON.stringify({repo:repo,viewId:view,ids:Array.from(sel)})})
+.then(function(r){if(r.status===409){location.reload();return null;}return r.ok?r.json():null;})
+.then(function(v){if(v)stamp=v.stamp;}).catch(function(){}).finally(function(){pending--;});}
+function toggle(id){if(sel.has(id))sel.delete(id);else sel.add(id);paint();save();}
+var canvas=document.querySelector('.proj-canvas');
+if(canvas)canvas.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('[data-item]'):null;if(t)toggle(t.getAttribute('data-item'));});
+document.querySelectorAll('input[data-pick]').forEach(function(cb){cb.addEventListener('change',function(){toggle(cb.value);});});
+var clear=document.getElementById('proj-clear');
+if(clear)clear.addEventListener('click',function(){sel.clear();paint();save();});
+function poll(){if(pending)return;
+fetch('/api/projection-view?repo='+encodeURIComponent(repo)+'&since='+encodeURIComponent(stamp))
+.then(function(r){return r.status===200?r.json():null;})
+.then(function(v){if(!v||pending)return;if((v.viewId||'')!==(view||'')){location.reload();return;}
+stamp=v.stamp;sel=new Set(v.selected);paint();}).catch(function(){});}
+paint();setInterval(poll,1000);
+})();`;
+
+const PROJECTION_BODY_JS = [GRAPH_THEME_JS, PROJECTION_JS].join('\n');
+const PROJECTION_BODY_JS_SHA256 = createHash('sha256')
+  .update(PROJECTION_BODY_JS, 'utf8')
+  .digest('base64');
+
+const PROJECTION_CSP = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  `script-src 'sha256-${THEME_BOOT_JS_SHA256}' 'sha256-${PROJECTION_BODY_JS_SHA256}'`,
+  "connect-src 'self'",
+  'img-src data:',
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+const PROJECTION_STYLE = `${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}${BLICK_CSS}${PROJECTION_CSS}`;
+
+export interface ProjectionPageOptions {
+  /** 화면이 갱신을 묻고 선택을 보낼 때 쓰는 레포 키 */
+  repoKey: string;
+  /** 선택 POST에 싣는 서버 토큰. 다른 출처 페이지가 선택을 바꾸지 못하게 막는다 */
+  token: string;
+}
+
+function projectionMeta(p: BlickProjection): string {
+  const range = p.base ? `${p.base}..${p.head ?? '작업 트리'}` : (p.head ?? '작업 트리');
+  const parts = [p.extractor, range, `renderer ${p.renderer}`];
+  if (p.bookmark) parts.push(`bookmark ${p.bookmark}`);
+  return parts.map(esc).join(' · ');
+}
+
+function projectionItemRow(item: ProjectionItemView): string {
+  const change = item.change ? `<span class="proj-change">${esc(item.change)}</span>` : '';
+  return (
+    `<li><label><input type="checkbox" data-pick value="${esc(item.id)}">` +
+    `<span class="proj-kind">${esc(item.kind)}</span><span>${esc(item.name)}</span>${change}</label></li>`
+  );
+}
+
+/**
+ * 구조 그림 한 장과 항목 목록. 그림의 도형이나 목록 칸을 누르면 고른 항목이 바뀌고 서버에 바로 저장된다.
+ * 1초마다 새 그림이 열렸는지 묻고 열렸으면 다시 읽는다
+ */
+export function renderProjectionPage(view: BlickView, opts: ProjectionPageOptions): string {
+  const p = view.projection;
+  const body = p
+    ? `<main class="proj-main"><section class="proj-canvas">${p.svg}</section>` +
+      `<aside class="proj-side"><p class="proj-meta">${projectionMeta(p)}</p>` +
+      `<p class="proj-count">고른 항목 <b id="proj-count">0</b>개<button type="button" id="proj-clear">선택 비우기</button></p>` +
+      `<ul class="proj-items">${p.items.map(projectionItemRow).join('')}</ul></aside></main>`
+    : `<p class="proj-empty">열린 구조 그림이 없어요. 에이전트가 open_projection으로 그림을 열면 여기에 뜹니다.</p>`;
+  const attrs = [
+    ['data-proj-repo', opts.repoKey],
+    ['data-proj-view', p?.viewId ?? ''],
+    ['data-proj-token', opts.token],
+    ['data-proj-stamp', view.stamp],
+    ['data-proj-selected', JSON.stringify(view.selected.map((i) => i.id))],
+  ]
+    .map(([k, v]) => ` ${k}="${esc(v!)}"`)
+    .join('');
+  const title = p ? p.title : '구조 그림';
+  return (
+    '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    `<meta http-equiv="Content-Security-Policy" content="${PROJECTION_CSP}"><meta name="referrer" content="no-referrer">` +
+    `<title>blick · ${esc(title)}</title><script>${THEME_BOOT_JS}</script><style>${PROJECTION_STYLE}</style></head>` +
+    `<body${attrs}><header class="blick-head"><h1>blick</h1><span class="blick-sub" title="${esc(title)}">${esc(title)}</span>${graphThemePicker()}</header>` +
+    `${body}<script>${PROJECTION_BODY_JS}</script></body></html>`
   );
 }

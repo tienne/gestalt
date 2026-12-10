@@ -138,6 +138,15 @@ Gestalt 초기화 완료!
   /blast-radius       — 영향 범위 분석
 ```
 
+`gestalt setup`은 설정을 만든 뒤 최근 커밋에서 자주 바뀐 구조를 그림 후보로 찍는다. 세션이 Step 2를 직접 했다면 `ges_architecture { action: "candidates" }`로 같은 목록을 받아 완료 메시지 끝에 붙인다. 후보가 없거나 git 레포가 아니면 이 줄을 생략한다.
+
+```
+그려 볼 만한 구조 (최근 커밋 50개 기준):
+  mcp-tools (mcp-tools) 커밋 6개, 파일 9개
+  github-actions (infra-ci) 커밋 3개, 파일 3개
+→ /architecture 로 그리거나 Blick에서 open_projection으로 엽니다
+```
+
 ---
 
 ## 에러 처리

@@ -1,0 +1,307 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import {
+  BookmarkError,
+  UntrustedRendererError,
+  ensureRendererTrusted,
+  findRenderer,
+  projectionFromDiff,
+  projectionFromDocument,
+  renderProjection,
+  repoBookmarkStore,
+  structureDiff,
+  structureExtract,
+  type ExtractionReport,
+  type ProjectionModel,
+  type RendererTrustOptions,
+  type StructureCommandOptions,
+} from '#code-graph/structure/index.js';
+import {
+  projectionViewStore,
+  type ProjectionInput,
+  type ProjectionViewStore,
+} from '#viewer/blick/projection-view.js';
+import { projectionPagePath } from '#viewer/blick/server.js';
+import type { BlickInput } from '../schemas.js';
+import { sharedBlickServer } from '../../cli/commands/blick.js';
+
+/** 그림 한 장을 고르는 요청. bookmark를 주면 거기 적힌 비교 지점과 추출기를 쓴다 */
+export interface ProjectionRequest {
+  repoRoot: string;
+  extractor?: string;
+  base?: string;
+  head?: string;
+  bookmark?: string;
+  renderer?: string;
+  title?: string;
+}
+
+export interface ProjectionDeps {
+  /** 추출기 레지스트리와 신뢰 정책. 테스트가 사용자 추출기를 넣는다 */
+  structure?: Pick<
+    StructureCommandOptions,
+    'registry' | 'config' | 'allowToolchain' | 'trust' | 'noCache'
+  >;
+  /** 사용자 렌더러 신뢰. MCP는 기억한 신뢰만 쓴다. CLI는 사람에게 묻는 prompt를 넘긴다 */
+  rendererTrust?: RendererTrustOptions;
+  store?: ProjectionViewStore;
+  /** 화면을 띄운 서버 주소. 비우면 이 프로세스의 공유 뷰어를 띄워 쓴다 */
+  viewerUrl?: () => Promise<string>;
+}
+
+export interface ProjectionFailure {
+  ok: false;
+  code: string;
+  message: string;
+}
+
+function fail(code: string, message: string): ProjectionFailure {
+  return { ok: false, code, message };
+}
+
+/** 그린 결과. 화면에 열기 전 단계라 CLI가 PNG만 뽑을 때도 쓴다 */
+export interface BuiltProjection {
+  ok: true;
+  repoRoot: string;
+  extractor: string;
+  base?: string;
+  head?: string;
+  bookmark?: string;
+  renderer: string;
+  model: ProjectionModel;
+  svg: string;
+  png: Buffer;
+  drawnItems: string[];
+  /** 비교 그림인데 sources가 안 바뀌어 한 시점 그림으로 그렸으면 true */
+  unchanged: boolean;
+}
+
+function extractorError(report: ExtractionReport, id: string): string | undefined {
+  const err = report.errors.find((e) => e.id === id);
+  if (err) return `${id} 추출기가 실패했어요: ${err.message}`;
+  const skipped = report.skipped.find((s) => s.id === id);
+  if (skipped)
+    return `${id} 추출기를 건너뛰었어요(${skipped.reason}${skipped.detail ? `: ${skipped.detail}` : ''})`;
+  return undefined;
+}
+
+interface Target {
+  extractor: string;
+  base?: string;
+  head?: string;
+  renderer?: string;
+  bookmark?: string;
+}
+
+function resolveTarget(req: ProjectionRequest): Target | ProjectionFailure {
+  if (req.bookmark) {
+    let mark;
+    try {
+      mark = repoBookmarkStore(req.repoRoot).get(req.bookmark);
+    } catch (e) {
+      if (e instanceof BookmarkError) return fail('BOOKMARK_UNREADABLE', e.message);
+      throw e;
+    }
+    if (!mark) return fail('BOOKMARK_NOT_FOUND', `북마크 ${req.bookmark}가 없어요`);
+    return {
+      extractor: mark.extractor,
+      base: mark.base,
+      ...(mark.head ? { head: mark.head } : {}),
+      ...((req.renderer ?? mark.renderer) ? { renderer: req.renderer ?? mark.renderer } : {}),
+      bookmark: mark.name,
+    };
+  }
+  if (!req.extractor) return fail('EXTRACTOR_REQUIRED', 'extractor나 bookmark 중 하나가 필요해요');
+  return {
+    extractor: req.extractor,
+    ...(req.base ? { base: req.base } : {}),
+    ...(req.head ? { head: req.head } : {}),
+    ...(req.renderer ? { renderer: req.renderer } : {}),
+  };
+}
+
+async function modelFor(
+  repoRoot: string,
+  target: Target,
+  title: string | undefined,
+  structure: ProjectionDeps['structure'],
+): Promise<{ model: ProjectionModel; unchanged: boolean } | ProjectionFailure> {
+  const opts = { ...structure, extractors: [target.extractor] };
+  if (target.base) {
+    const cmp = await structureDiff(repoRoot, { ...opts, base: target.base, head: target.head });
+    const err =
+      extractorError(cmp.head.report, target.extractor) ??
+      extractorError(cmp.base.report, target.extractor);
+    if (err) return fail('EXTRACTOR_FAILED', err);
+    const diff = cmp.diffs.find((d) => d.extractor === target.extractor);
+    const headDoc = cmp.head.documents.find((d) => d.extractor === target.extractor);
+    if (diff) return { model: projectionFromDiff(diff, headDoc, title), unchanged: false };
+  }
+  // 한 시점 그림이거나 비교 범위에서 sources가 안 바뀌었으면 head 시점 구조를 그대로 그린다
+  const result = await structureExtract(repoRoot, { ...opts, ref: target.head });
+  const err = extractorError(result.report, target.extractor);
+  if (err) return fail('EXTRACTOR_FAILED', err);
+  const doc = result.documents.find((d) => d.extractor === target.extractor);
+  if (!doc)
+    return fail(
+      'EXTRACTOR_NOT_APPLICABLE',
+      `${target.extractor} 추출기가 이 시점에서 돌 파일이 없어요`,
+    );
+  return { model: projectionFromDocument(doc, title), unchanged: target.base !== undefined };
+}
+
+/** 요청을 그림으로 만든다. 사용자 렌더러는 신뢰 장치를 거친 뒤에만 돈다 */
+export async function buildProjection(
+  req: ProjectionRequest,
+  deps: Pick<ProjectionDeps, 'structure' | 'rendererTrust'> = {},
+): Promise<BuiltProjection | ProjectionFailure> {
+  const repoRoot = resolve(req.repoRoot);
+  const target = resolveTarget({ ...req, repoRoot });
+  if ('ok' in target) return target;
+  let renderer;
+  try {
+    renderer = findRenderer(repoRoot, target.renderer);
+  } catch (e) {
+    return fail('RENDERER_NOT_FOUND', e instanceof Error ? e.message : String(e));
+  }
+  try {
+    await ensureRendererTrusted(repoRoot, renderer, deps.rendererTrust ?? {});
+  } catch (e) {
+    if (e instanceof UntrustedRendererError) return fail('RENDERER_UNTRUSTED', e.message);
+    throw e;
+  }
+  const built = await modelFor(repoRoot, target, req.title, deps.structure);
+  if ('ok' in built) return built;
+  let rendered;
+  try {
+    rendered = await renderProjection(renderer, built.model);
+  } catch (e) {
+    return fail('RENDER_FAILED', e instanceof Error ? e.message : String(e));
+  }
+  return {
+    ok: true,
+    repoRoot,
+    extractor: target.extractor,
+    ...(target.base ? { base: target.base } : {}),
+    ...(target.head ? { head: target.head } : {}),
+    ...(target.bookmark ? { bookmark: target.bookmark } : {}),
+    renderer: rendered.renderer,
+    model: built.model,
+    svg: rendered.svg,
+    png: rendered.png,
+    drawnItems: rendered.drawnItems,
+    unchanged: built.unchanged,
+  };
+}
+
+/** 그림 PNG를 두는 자리. 같은 그림은 같은 파일이 된다 */
+export function projectionPngPath(repoRoot: string, extractor: string, svg: string): string {
+  const hash = createHash('sha256').update(svg, 'utf8').digest('hex').slice(0, 12);
+  return join(repoRoot, '.gestalt', 'structure', 'renders', `${extractor}-${hash}.png`);
+}
+
+export function writeProjectionPng(built: BuiltProjection): string {
+  const path = projectionPngPath(built.repoRoot, built.extractor, built.svg);
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, built.png);
+  return path;
+}
+
+function changeCount(model: ProjectionModel): number {
+  return (
+    model.items.filter((i) => i.change).length + model.relations.filter((r) => r.change).length
+  );
+}
+
+async function defaultViewerUrl(): Promise<string> {
+  return (await sharedBlickServer()).url;
+}
+
+/** open_projection. 그림을 만들어 PNG로 저장하고 Blick 화면에 연다. 이전 그림과 선택은 지운다 */
+export async function openProjection(req: ProjectionRequest, deps: ProjectionDeps = {}) {
+  const built = await buildProjection(req, deps);
+  if (!built.ok) return built;
+  const pngPath = writeProjectionPng(built);
+  const input: ProjectionInput = {
+    repoRoot: built.repoRoot,
+    extractor: built.extractor,
+    ...(built.base ? { base: built.base } : {}),
+    ...(built.head ? { head: built.head } : {}),
+    ...(built.bookmark ? { bookmark: built.bookmark } : {}),
+    renderer: built.renderer,
+    title: built.model.title,
+    svg: built.svg,
+    items: built.model.items,
+    pngPath,
+  };
+  const store = deps.store ?? projectionViewStore();
+  const projection = store.open(input);
+  const base = await (deps.viewerUrl ?? defaultViewerUrl)();
+  return {
+    ok: true as const,
+    url: new URL(projectionPagePath(built.repoRoot), base).href,
+    viewId: projection.viewId,
+    extractor: built.extractor,
+    ...(built.base ? { base: built.base } : {}),
+    ...(built.head ? { head: built.head } : {}),
+    ...(built.bookmark ? { bookmark: built.bookmark } : {}),
+    renderer: built.renderer,
+    title: built.model.title,
+    pngPath,
+    items: built.model.items.length,
+    drawnItems: built.drawnItems.length,
+    changes: changeCount(built.model),
+    ...(built.unchanged
+      ? { note: '비교 범위에서 이 추출기의 sources가 안 바뀌어 head 시점 구조만 그렸어요' }
+      : {}),
+    hint: '사용자가 화면에서 항목을 고르면 current_view로 읽으세요',
+  };
+}
+
+/** current_view. 열린 그림이 없으면 빈 선택이다. 그림 SVG는 싣지 않는다 */
+export function currentProjectionView(
+  repoRoot: string,
+  store: ProjectionViewStore = projectionViewStore(),
+) {
+  const view = store.current(resolve(repoRoot));
+  const p = view.projection;
+  if (!p) return { ok: true as const, open: false, selected: [], selectedAt: null };
+  return {
+    ok: true as const,
+    open: true,
+    viewId: p.viewId,
+    title: p.title,
+    extractor: p.extractor,
+    ...(p.base ? { base: p.base } : {}),
+    ...(p.head ? { head: p.head } : {}),
+    ...(p.bookmark ? { bookmark: p.bookmark } : {}),
+    renderer: p.renderer,
+    openedAt: p.openedAt,
+    ...(p.pngPath ? { pngPath: p.pngPath } : {}),
+    items: p.items.length,
+    selected: view.selected,
+    selectedAt: view.selectedAt,
+  };
+}
+
+export async function handleBlickProjection(
+  input: BlickInput,
+  cwd: string,
+  deps: ProjectionDeps = {},
+): Promise<object> {
+  const repoRoot = resolve(input.repoRoot ?? cwd);
+  if (input.action === 'current_view') return currentProjectionView(repoRoot, deps.store);
+  return openProjection(
+    {
+      repoRoot,
+      ...(input.extractor ? { extractor: input.extractor } : {}),
+      ...(input.base ? { base: input.base } : {}),
+      ...(input.head ? { head: input.head } : {}),
+      ...(input.bookmark ? { bookmark: input.bookmark } : {}),
+      ...(input.renderer ? { renderer: input.renderer } : {}),
+      ...(input.title ? { title: input.title } : {}),
+    },
+    deps,
+  );
+}

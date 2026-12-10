@@ -19,9 +19,14 @@ import {
 } from '#code-graph/code-graph/hooks/background.js';
 import {
   isEmptyDiff,
+  BookmarkError,
+  repoBookmarkStore,
+  saveSweepBookmarks,
   structureDeterminism,
   structureDiff,
   structureExtract,
+  structureSweep,
+  sweepBookmarks,
   structureSnapshot,
   type SnapshotMode,
 } from '#code-graph/structure/index.js';
@@ -66,6 +71,14 @@ export type CodeGraphInput = {
   head?: string;
   extractors?: string[];
   snapshotDir?: string;
+  // structure_sweep, structure_bookmark_* 전용
+  commitLimit?: number;
+  bookmarkTop?: number;
+  name?: string;
+  extractor?: string;
+  renderer?: string;
+  note?: string;
+  force?: boolean;
 };
 
 const SNAPSHOT_MODES: Record<string, SnapshotMode> = {
@@ -73,6 +86,53 @@ const SNAPSHOT_MODES: Record<string, SnapshotMode> = {
   structure_snapshot_check: 'check',
   structure_update_snapshots: 'update',
 };
+
+async function handleStructureSweep(input: CodeGraphInput): Promise<object> {
+  if (!input.base) return { error: 'structure_sweep needs base' };
+  const result = await structureSweep(input.repoRoot, {
+    base: input.base,
+    head: input.head,
+    extractors: input.extractors,
+    ...(input.commitLimit !== undefined ? { limit: input.commitLimit } : {}),
+  });
+  if (!input.bookmarkTop) return result;
+  const bookmarks = saveSweepBookmarks(
+    repoBookmarkStore(input.repoRoot),
+    sweepBookmarks(result, input.bookmarkTop),
+  );
+  return { ...result, bookmarks };
+}
+
+function handleStructureBookmark(input: CodeGraphInput): object {
+  const store = repoBookmarkStore(input.repoRoot);
+  try {
+    if (input.action === 'structure_bookmark_list') {
+      return { path: store.path, bookmarks: store.list() };
+    }
+    if (!input.name) return { error: `${input.action} needs name` };
+    if (input.action === 'structure_bookmark_remove') {
+      return { removed: store.remove(input.name), name: input.name };
+    }
+    if (!input.base || !input.extractor) {
+      return { error: 'structure_bookmark_save needs base and extractor' };
+    }
+    const saved = store.save(
+      {
+        name: input.name,
+        base: input.base,
+        extractor: input.extractor,
+        ...(input.head ? { head: input.head } : {}),
+        ...(input.renderer ? { renderer: input.renderer } : {}),
+        ...(input.note ? { note: input.note } : {}),
+      },
+      { force: input.force === true },
+    );
+    return { saved, hint: 'ges_blick open_projection의 bookmark로 다시 엽니다' };
+  } catch (e) {
+    if (e instanceof BookmarkError) return { error: e.message };
+    throw e;
+  }
+}
 
 /** 구조 추출 액션. 그래프 DB를 안 쓰고 레포를 바로 읽는다 */
 async function handleStructureAction(input: CodeGraphInput): Promise<object> {
@@ -107,6 +167,12 @@ async function handleStructureAction(input: CodeGraphInput): Promise<object> {
     }
     case 'structure_determinism':
       return structureDeterminism(repoRoot, { ref: input.ref, extractors });
+    case 'structure_sweep':
+      return handleStructureSweep(input);
+    case 'structure_bookmark_save':
+    case 'structure_bookmark_list':
+    case 'structure_bookmark_remove':
+      return handleStructureBookmark(input);
     default: {
       const mode = SNAPSHOT_MODES[input.action];
       if (!mode) return { error: `Unknown action: ${input.action}` };

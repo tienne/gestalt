@@ -48,6 +48,7 @@ const expectedPassthroughTools = [
   'ges_code_graph',
   'ges_graph_visualize',
   'ges_architecture',
+  'ges_blick',
   'ges_research',
   'ges_digest',
   'ges_prd',
