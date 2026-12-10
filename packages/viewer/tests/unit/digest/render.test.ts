@@ -749,6 +749,10 @@ describe('순차 모션과 형광펜', () => {
     ]);
     expect(rule![1]).not.toMatch(/\bli\b/);
     expect(rule![1]).not.toMatch(/\bdd\b/);
+    // 형광펜은 결론 문장이 올라오기 시작하고 guide 길이만큼 기다린 뒤 칠한다
+    expect(css).toContain(
+      '.armed.play>.conclusion strong{animation:dg-hl var(--gestalt-duration-fade-up) var(--dg-ease) var(--gestalt-duration-guide) both}',
+    );
   });
 
   it('다이어리 형광펜도 요약 문장의 굵은 글씨에만 칠한다', () => {
@@ -797,6 +801,10 @@ describe('순차 모션과 형광펜', () => {
     expect(css).not.toContain('Date.now');
     // focus 강조는 세 번만 돈다
     expect(css).toContain('animation:dg-ping .8s ease-in-out 3;');
+    // 단계가 다 튀어나온 뒤(pop 길이)에 focus 강조를 시작한다
+    expect(css).toMatch(
+      /\.armed\.play \.dg-focus\{[^}]*\+ var\(--gestalt-duration-pop\)\);transform-box/,
+    );
   });
 
   it('JS가 .armed를 붙이기 전에는 아무것도 숨기지 않는다', () => {
@@ -829,7 +837,7 @@ describe('순차 모션과 형광펜', () => {
     expect(scan![1]).toContain(
       `var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop))`,
     );
-    // 스캔 길이는 .armed에 한 번 정해 두고 스캔과 선택 강조 지연이 같이 읽는다
+    // 스캔 길이는 .armed의 --dg-scan-dur에만 적는다. 스캔 줄은 이 값 동안 돌고 선택 강조와 체크, 흐려지기는 지연에 이 값을 더한다
     expect(css).toMatch(/\.armed\{[^}]*--dg-scan-dur:var\(--gestalt-duration-fade-up\)/);
     const pick = /\.armed\.play \.dg-svg \.dg-picked rect\{([^}]*)\}/.exec(css);
     // 스캔이 끝나는 자리(단계가 튀어나온 뒤 + 스캔 길이)에 선택 강조를 켠다
