@@ -155,11 +155,16 @@ export function addFound(found: FoundCounts, file: string, key: string, by = 1):
   found.set(file, counts);
 }
 
+// root는 테스트가 임시 레포를 넘기는 자리다. 남의 체크아웃을 넘겨도 그 레포 설정의 fsmonitor와 훅이 돌지 않게 끈다
 function git(root: string, args: string[]): string {
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  return execFileSync(
+    'git',
+    ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-C', root, ...args],
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
 }
 
 function hasRef(root: string, ref: string): boolean {
@@ -210,7 +215,7 @@ export function readBaselineList(
     }
     if (!hasRef(root, ref)) {
       throw new Error(
-        `${purpose}을 읽을 ${ref}가 없다${fetchError ? ` (fetch 실패: ${fetchError})` : ''}. 오프라인이면 받아 올 수 없다. git fetch origin main 뒤에 다시 돌린다`,
+        `${purpose}을 읽을 ${ref}가 없다${fetchError ? ` (fetch 실패: ${fetchError})` : ''}. 오프라인이면 받아 올 수 없다. git fetch origin ${ref.slice(ref.indexOf('/') + 1)} 뒤에 다시 돌린다`,
       );
     }
   }
