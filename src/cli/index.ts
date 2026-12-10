@@ -12,6 +12,8 @@ import {
   printStructure,
   structureBookmarkListCommand,
   structureBookmarkRemoveCommand,
+  structureTrustListCommand,
+  structureTrustRevokeCommand,
   structureBookmarkSaveCommand,
   structureDeterminismCommand,
   structureDiffCommand,
@@ -23,6 +25,7 @@ import {
   structureSnapshotCommand,
   structureSweepCommand,
   type BookmarkCliOptions,
+  type TrustCliOptions,
   type RenderCliOptions,
   type StructureCliOptions,
 } from './commands/structure.js';
@@ -519,6 +522,16 @@ export function createCli(): Command {
       ),
     ),
   );
+
+  const trust = structure
+    .command('trust')
+    .description('기억한 추출기와 렌더러 신뢰를 보고 지운다 (~/.gestalt/structure-trust.json)');
+  bookmarkOptions(
+    trust.command('list').description('이 레포에 기억한 신뢰와 지금 정의와 같은지'),
+  ).action((o: TrustCliOptions) => printStructure(structureTrustListCommand(o)));
+  bookmarkOptions(
+    trust.command('revoke <id>').description('신뢰 하나를 지운다. 렌더러는 renderer:<id>로 적는다'),
+  ).action((id: string, o: TrustCliOptions) => printStructure(structureTrustRevokeCommand(id, o)));
 
   const pr = program
     .command('pr')

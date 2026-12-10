@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   structureDeterminismCommand,
   structureDiffCommand,
   structureExtractCommand,
   structureListCommand,
   structureSnapshotCommand,
+  structureTrustListCommand,
+  structureTrustRevokeCommand,
 } from '../../../src/cli/commands/structure.js';
+import { rememberRendererTrust, userRenderers } from '#code-graph/structure/render/renderers.js';
+import { canonicalJson } from '#code-graph/structure/serialize.js';
+import { fileTrustStore } from '#code-graph/structure/trust.js';
 import { builtinExtractors } from '#code-graph/structure/extractors/index.js';
 import { STRUCTURE_CONFIG_PATH } from '#code-graph/structure/user-extractor.js';
 import { handleCodeGraphPassthrough } from '../../../src/mcp/tools/code-graph-passthrough.js';
@@ -234,6 +242,110 @@ describe('gestalt structure 사용자 추출기와 신뢰', () => {
       [STRUCTURE_CONFIG_PATH]: JSON.stringify({ extractors: { 'no-such': {} } }),
     });
     await expect(structureExtractCommand({ repoRoot: root })).rejects.toThrow('no-such');
+  });
+});
+
+describe('gestalt structure trust', () => {
+  const home = resolve('.gestalt-test', `trust-home-${randomUUID()}`);
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env['GESTALT_HOME'];
+    process.env['GESTALT_HOME'] = home;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env['GESTALT_HOME'];
+    else process.env['GESTALT_HOME'] = saved;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const quiet = { interactive: false, prompt: async () => true };
+  const listed = (root: string) =>
+    JSON.parse(structureTrustListCommand({ repoRoot: root, json: true }).output) as {
+      id: string;
+      kind: string;
+      state: string;
+    }[];
+
+  it('추출기와 렌더러 신뢰를 한 목록으로 보여주고 하나씩 지운다', async () => {
+    const root = repoWithUserExtractor();
+    writeFiles(root, { '.gestalt-structure/renderers/mine.js': 'export default () => 1;\n' });
+    await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'] },
+      terminal(true).terminal,
+    );
+    rememberRendererTrust(root, userRenderers(root)[0]!);
+    expect(existsSync(join(home, '.gestalt', 'structure-trust.json'))).toBe(true);
+
+    expect(listed(root)).toMatchObject([
+      { id: 'lists', kind: 'user', state: 'current' },
+      { id: 'renderer:mine', kind: 'renderer', state: 'current' },
+    ]);
+    const text = structureTrustListCommand({ repoRoot: root }).output;
+    expect(text).toContain('lists  사용자 추출기  그대로');
+
+    writeFiles(root, { '.gestalt-structure/renderers/mine.js': 'export default () => 2;\n' });
+    expect(listed(root).find((e) => e.id === 'renderer:mine')?.state).toBe('changed');
+
+    expect(structureTrustRevokeCommand('renderer:mine', { repoRoot: root }).exitCode).toBe(0);
+    const missing = structureTrustRevokeCommand('renderer:mine', { repoRoot: root });
+    expect(missing.exitCode).toBe(1);
+    expect(missing.output).toContain('renderer:mine');
+    expect(structureTrustRevokeCommand('lists', { repoRoot: root, json: true })).toEqual({
+      output: JSON.stringify({ removed: true, id: 'lists' }, null, 2),
+      exitCode: 0,
+    });
+    expect(structureTrustListCommand({ repoRoot: root }).output).toBe(
+      '이 레포에 기억한 신뢰가 없어요.',
+    );
+
+    const skipped = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true },
+      quiet,
+    );
+    expect(JSON.parse(skipped.output).report.skipped).toMatchObject([
+      { id: 'lists', reason: 'untrusted' },
+    ]);
+  });
+
+  it('명령줄에 적은 스크립트 내용이 바뀌면 다시 묻는다', async () => {
+    const root = repoWithUserExtractor();
+    await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'] },
+      terminal(true).terminal,
+    );
+    writeFiles(root, { 'tools/lists.cjs': `${LIST_SCRIPT}\n// changed\n` });
+    expect(listed(root)).toMatchObject([{ id: 'lists', state: 'changed' }]);
+
+    const skipped = await structureExtractCommand(
+      { repoRoot: root, extractor: ['lists'], json: true },
+      quiet,
+    );
+    expect(JSON.parse(skipped.output).report.skipped).toMatchObject([
+      { id: 'lists', reason: 'untrusted' },
+    ]);
+    const again = terminal(true);
+    await structureExtractCommand({ repoRoot: root, extractor: ['lists'] }, again.terminal);
+    expect(again.asked).toEqual(['lists']);
+  });
+
+  it('스크립트 해시가 없던 예전 지문은 맞지 않아 다시 묻는다', async () => {
+    const root = repoWithUserExtractor();
+    const command = [process.execPath, 'tools/lists.cjs'];
+    const legacy = createHash('sha256')
+      .update(canonicalJson({ kind: 'user', id: 'lists', command }))
+      .digest('hex')
+      .slice(0, 16);
+    fileTrustStore().set(root, { extractor: 'lists', fingerprint: legacy, trustedAt: 't' });
+    expect(
+      JSON.parse(readFileSync(join(home, '.gestalt', 'structure-trust.json'), 'utf-8')),
+    ).toMatchObject({
+      version: 1,
+    });
+    expect(listed(root)).toMatchObject([{ id: 'lists', state: 'changed' }]);
+
+    const asked = terminal(false);
+    await structureExtractCommand({ repoRoot: root, extractor: ['lists'] }, asked.terminal);
+    expect(asked.asked).toEqual(['lists']);
   });
 });
 
