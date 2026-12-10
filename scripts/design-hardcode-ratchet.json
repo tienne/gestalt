@@ -73,7 +73,7 @@
   },
   "packages/viewer/src/digest/diagram-css.ts": {
     "font-size": 5,
-    "motion": 7
+    "motion": 1
   },
   "packages/viewer/src/digest/prd-css.ts": {
     "radius": 2,
