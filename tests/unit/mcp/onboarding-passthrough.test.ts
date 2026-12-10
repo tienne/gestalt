@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { lintOnboarding } from '#viewer/onboarding/lint.js';
@@ -16,10 +16,18 @@ afterEach(() => {
 });
 function repo(): string {
   const d = resolve('.gestalt-test', `onboarding-pass-${randomUUID()}`);
+  mkdirSync(join(d, '.gestalt'), { recursive: true });
+  dirs.push(d);
+  return d;
+}
+/** repoRoot 밖에 둘 폴더. 레포 표시(.git, .gestalt)가 없다 */
+function outside(): string {
+  const d = resolve('.gestalt-test', `onboarding-out-${randomUUID()}`);
   mkdirSync(d, { recursive: true });
   dirs.push(d);
   return d;
 }
+const codes = (r: Json): string[] => r.errors.map((e: Json) => e.code);
 const call = (root: string, input: Omit<OnboardingToolInput, 'repoRoot'>) =>
   handleOnboardingPassthrough({ ...input, repoRoot: root } as OnboardingToolInput, root) as Json;
 
@@ -121,5 +129,77 @@ describe('ges_onboarding', () => {
     expect(r.ok).toBe(true);
     expect(JSON.parse(readFileSync(r.jsonPath, 'utf8')).slug).toBe(ir.slug);
     expect(call(root, { action: 'render', slug: ir.slug }).ok).toBe(true);
+  });
+
+  it('repoRoot에 .git도 .gestalt도 없으면 거절한다', () => {
+    const root = outside();
+    expect(codes(call(root, { action: 'validate', slug: 'demo' }))).toEqual(['INVALID_REPO_ROOT']);
+    expect(call(root, { action: 'guide' }).ok).toBe(true);
+  });
+
+  it('IR 파일이 없거나 폴더면 IR_NOT_FOUND다', () => {
+    const root = repo();
+    expect(codes(call(root, { action: 'validate', slug: 'nothing' }))).toEqual(['IR_NOT_FOUND']);
+    mkdirSync(join(root, 'dir.json'));
+    const r = call(root, { action: 'validate', irPath: 'dir.json' });
+    expect(codes(r)).toEqual(['IR_NOT_FOUND']);
+    expect(r.errors[0].message).not.toContain(root);
+  });
+
+  it('5MB를 넘는 IR은 읽지 않는다', () => {
+    const root = repo();
+    writeFileSync(join(root, 'big.json'), ' '.repeat(5 * 1024 * 1024 + 1));
+    expect(codes(call(root, { action: 'validate', irPath: 'big.json' }))).toEqual(['IR_TOO_LARGE']);
+  });
+
+  it('JSON이 아니면 파일 내용을 메시지에 싣지 않는다', () => {
+    const root = repo();
+    writeFileSync(join(root, 'bad.json'), 'SECRET_TOKEN=abc');
+    const r = call(root, { action: 'validate', irPath: 'bad.json' });
+    expect(codes(r)).toEqual(['IR_NOT_JSON']);
+    expect(JSON.stringify(r)).not.toContain('SECRET');
+  });
+
+  it('irPath가 repoRoot 밖이면 읽지 않는다', () => {
+    const root = repo();
+    const out = outside();
+    const ir = guideExample(root);
+    writeFileSync(join(out, 'ir.json'), JSON.stringify(ir));
+    for (const irPath of [join(out, 'ir.json'), `../${out.split('/').pop()}/ir.json`]) {
+      const r = call(root, { action: 'validate', irPath });
+      expect(codes(r)).toEqual(['IR_PATH_OUTSIDE']);
+      expect(JSON.stringify(r)).not.toContain(out);
+    }
+  });
+
+  it('repoRoot 안의 심볼릭 링크가 밖을 가리켜도 읽지 않는다', () => {
+    const root = repo();
+    const out = outside();
+    writeFileSync(join(out, 'ir.json'), JSON.stringify(guideExample(root)));
+    symlinkSync(join(out, 'ir.json'), join(root, 'link.json'));
+    expect(codes(call(root, { action: 'validate', irPath: 'link.json' }))).toEqual([
+      'IR_PATH_OUTSIDE',
+    ]);
+  });
+
+  it('저장 폴더 .gestalt가 밖을 가리키는 링크면 render가 쓰지 않는다', () => {
+    const root = repo();
+    const out = outside();
+    rmSync(join(root, '.gestalt'), { recursive: true });
+    mkdirSync(join(root, '.git'));
+    symlinkSync(out, join(root, '.gestalt'));
+    writeFileSync(join(root, 'ir.json'), JSON.stringify(guideExample(root)));
+    const r = call(root, { action: 'render', irPath: 'ir.json' });
+    expect(codes(r)).toEqual(['UNSAFE_PATH']);
+    expect(existsSync(join(out, 'onboarding'))).toBe(false);
+  });
+
+  it('render는 스키마가 걸러낸 IR을 저장한다', () => {
+    const root = repo();
+    const ir = { ...guideExample(root), extra: 'dropped' };
+    writeFileSync(join(root, 'ir.json'), JSON.stringify(ir));
+    const r = call(root, { action: 'render', irPath: 'ir.json' });
+    expect(r.ok).toBe(true);
+    expect(JSON.parse(readFileSync(r.jsonPath, 'utf8'))).not.toHaveProperty('extra');
   });
 });

@@ -1563,6 +1563,9 @@ export type PrdInput = z.infer<typeof prdInputSchema>;
 /** `ges_onboarding`이 받는 액션. IR JSON은 인자로 받지 않고 세션이 쓴 파일을 slug나 irPath로 읽는다 */
 export const ONBOARDING_ACTIONS = ['guide', 'validate', 'render'] as const;
 
+/** 경로 칸의 길이 한도. 흔한 OS의 경로 최대 길이에 맞춘다 */
+const ONBOARDING_PATH_MAX = 4096;
+
 export const onboardingInputSchema = guardObject(
   z.object({
     action: z
@@ -1572,15 +1575,21 @@ export const onboardingInputSchema = guardObject(
       ),
     slug: z
       .string()
+      .max(128)
       .optional()
       .describe('저장 폴더 이름. .gestalt/onboarding/<slug>/onboarding.json을 읽는다'),
     irPath: z
       .string()
+      .max(ONBOARDING_PATH_MAX)
       .optional()
       .describe(
-        'validate, render: 다른 자리에 쓴 onboarding.json 경로. render하면 저장소로 옮겨 둔다',
+        'validate, render: 다른 자리에 쓴 onboarding.json 경로. repoRoot 안만 받고 render하면 저장소로 옮겨 둔다',
       ),
-    repoRoot: z.string().optional().describe('기본은 현재 디렉토리'),
+    repoRoot: z
+      .string()
+      .max(ONBOARDING_PATH_MAX)
+      .optional()
+      .describe('기본은 현재 디렉토리. .git이나 .gestalt가 있는 폴더여야 한다'),
   }),
 );
 
