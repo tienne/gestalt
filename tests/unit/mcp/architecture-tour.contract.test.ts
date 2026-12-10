@@ -399,9 +399,10 @@ describe('ges_architecture tour', () => {
 describe('투어 경계', () => {
   const repo = resolve(__dirname, '../../..');
 
-  it('새 스킬 디렉토리 없이 architecture 스킬 안에 투어를 둔다', () => {
+  // onboarding 스킬은 투어가 아니라 원리와 설계 이유를 설명하는 화면이라 따로 둔다
+  it('투어는 새 스킬 디렉토리 없이 architecture 스킬 안에 둔다', () => {
     const skills = readdirSync(join(repo, 'plugin', 'skills'));
-    expect(skills.filter((s) => /tour|onboard/i.test(s))).toEqual([]);
+    expect(skills.filter((s) => /tour|onboard/i.test(s))).toEqual(['onboarding']);
     expect(
       existsSync(join(repo, 'plugin', 'skills', 'architecture', 'references', 'tour.md')),
     ).toBe(true);
