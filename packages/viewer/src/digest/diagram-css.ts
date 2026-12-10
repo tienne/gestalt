@@ -131,17 +131,17 @@ const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1);--dg-scan-dur:var
 .armed .dg-svg .dg-dim{opacity:1}
 .armed>.conclusion strong{background-size:0 42%}
 .armed.play>.conclusion{animation:dg-up var(--gestalt-duration-fade-up) var(--dg-ease) both}
-.armed.play>.conclusion strong{animation:dg-hl var(--gestalt-duration-fade-up) var(--dg-ease) .3s both}
+.armed.play>.conclusion strong{animation:dg-hl var(--gestalt-duration-fade-up) var(--dg-ease) var(--gestalt-duration-guide) both}
 .armed.play .dg-step{animation:dg-pop var(--gestalt-duration-pop) var(--dg-ease) both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s));transform-box:fill-box;transform-origin:center}
 .armed.play .dg-svg path.dg-line{animation:dg-draw var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
 .armed.play .dg-arrow{animation:dg-fade var(--gestalt-duration-base) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-fade-up))}
 .armed.play .dg-dot,.armed.play .dg-cell,.armed.play .dg-spark{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
 .armed.play .dg-when,.armed.play .dg-axis,.armed.play .dg-branch,.armed.play .dg-lane-label{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:var(--dg-base,0s)}
-.armed.play .dg-focus{animation:dg-ping .8s ease-in-out 3;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + .4s);transform-box:fill-box;transform-origin:center}
-.armed.play .dg-svg rect.dg-scan{animation:dg-scan var(--dg-scan-dur) linear both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s)}
-.armed.play .dg-svg .dg-picked rect{animation:dg-pick var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--dg-scan-dur))}
-.armed.play .dg-svg .dg-check{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--dg-scan-dur))}
-.armed.play .dg-svg .dg-dim{animation:dg-dim var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + .4s + var(--dg-scan-dur))}
+.armed.play .dg-focus{animation:dg-ping .8s ease-in-out 3;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop));transform-box:fill-box;transform-origin:center}
+.armed.play .dg-svg rect.dg-scan{animation:dg-scan var(--dg-scan-dur) linear both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop))}
+.armed.play .dg-svg .dg-picked rect{animation:dg-pick var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop) + var(--dg-scan-dur))}
+.armed.play .dg-svg .dg-check{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop) + var(--dg-scan-dur))}
+.armed.play .dg-svg .dg-dim{animation:dg-dim var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop) + var(--dg-scan-dur))}
 .armed.play .dg-ribbon{animation:dg-fade var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s))}
 @keyframes dg-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes dg-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
