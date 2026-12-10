@@ -5,6 +5,7 @@ import { RENDERER_TEXT_HELPERS } from './builtin-text.js';
  * - 부모는 item.parent다. 잎 원의 넓이는 lines, 없으면 size에 비례한다
  * - 형제 원은 큰 것부터 놓는다. d3 packSiblings처럼 바깥 사슬의 두 원에 함께 닿는 자리에 놓고 겹침도 사슬 원하고만 본다
  * - 형제가 80개를 넘으면 하위 트리 크기로 먼저 잘라 나머지를 '외 N개' 원 하나로 합친다. 노드가 3,000개를 넘으면 가장 작은 잎부터 합친다
+ * - 부모 사슬이 120단을 넘으면 그 아래를 '외 N개' 원 하나로 합친다
  * - 오른쪽에 바뀐 항목 목록을 둔다
  */
 export const STRUCTURE_PACKING_CODE =
@@ -12,8 +13,8 @@ export const STRUCTURE_PACKING_CODE =
   String.raw`
 function render(input) {
   var t = input.theme;
-  var PAD = 24, D = 840, W = 1220, LIST_X = PAD + D + 28, LIST_W = W - PAD - LIST_X, KIDS = 80, MAX_NODES = 3000, GAP = 1.5, ROW = 30;
-  var byId = {};
+  var PAD = 24, D = 840, W = 1220, LIST_X = PAD + D + 28, LIST_W = W - PAD - LIST_X, KIDS = 80, MAX_NODES = 3000, MAX_DEPTH = 120, GAP = 1.5, ROW = 30;
+  var byId = dict();
   input.items.forEach(function (item) { byId[item.id] = item; });
   function sizeOf(item, which) {
     var keys = ['lines', 'size'];
@@ -26,20 +27,21 @@ function render(input) {
   }
 
   var notes = [];
-  // 부모가 그림에 없으면 맨 위에 둔다. 부모를 따라 올라가다 자기로 돌아오면 root에서 안 닿아 빠지므로 맨 위에 둔다
-  var root = { id: '', kids: [] }, node = {}, all = [], looped = 0;
-  input.items.forEach(function (it) { node[it.id] = { id: it.id, item: it, kids: [] }; all.push(node[it.id]); });
-  function cyclic(id) {
-    var seen = {}, cur = byId[id] && byId[id].parent;
-    while (cur && node[cur] && !seen[cur]) {
-      if (cur === id) return true;
-      seen[cur] = true;
-      cur = byId[cur].parent;
-    }
-    return false;
-  }
+  // 부모가 그림에 없으면 맨 위에 둔다. 부모를 따라 올라가다 자기로 돌아오는 항목도 root에서 안 닿아 빠지므로 맨 위에 둔다
+  var root = { id: '', kids: [] }, node = dict(), looped = 0;
+  input.items.forEach(function (it) { node[it.id] = { id: it.id, item: it, kids: [] }; });
+  // 부모 사슬을 한 번씩만 따라간다. 1은 지금 따라가는 중, 2는 끝난 항목이다. 따라가다 1을 만나면 거기서부터가 순환이다
+  var state = dict(), onLoop = dict();
   input.items.forEach(function (it) {
-    var loop = !!(it.parent && node[it.parent]) && cyclic(it.id);
+    var path = [], cur = it.id;
+    while (cur && node[cur] && !state[cur]) { state[cur] = 1; path.push(cur); cur = byId[cur].parent; }
+    if (cur && node[cur] && state[cur] === 1) {
+      for (var i = path.length - 1; i >= 0; i--) { onLoop[path[i]] = true; if (path[i] === cur) break; }
+    }
+    path.forEach(function (id) { state[id] = 2; });
+  });
+  input.items.forEach(function (it) {
+    var loop = !!onLoop[it.id];
     if (loop) looped++;
     var p = it.parent && node[it.parent] && !loop ? node[it.parent] : root;
     node[it.id].up = p;
@@ -52,29 +54,62 @@ function render(input) {
     var it = n.item, v = it ? sizeOf(it, it.change === 'removed' ? 'before' : 'after') : undefined;
     return Math.max(1, v || 1);
   }
-  // 하위 트리의 잎 크기 합. 배치 전에 형제를 자르는 기준이다
-  function weight(n) {
-    if (n.w === undefined) n.w = n.kids.length ? n.kids.reduce(function (s, c) { return s + weight(c); }, 0) : leafSize(n);
-    return n.w;
+  // root부터 너비 우선으로 줄 세운다. 뒤에서부터 훑으면 자식이 부모보다 먼저 와서 재귀 없이 하위 트리 합을 구한다
+  function walk() {
+    var order = [root];
+    root.depth = 0;
+    for (var i = 0; i < order.length; i++) {
+      order[i].kids.forEach(function (k) { k.depth = order[i].depth + 1; order.push(k); });
+    }
+    return order;
+  }
+  // 하위 트리의 잎 크기 합(w)과 항목 수(sub). 형제를 자르는 기준이고 합친 원의 넓이와 개수다
+  function sums(order) {
+    for (var i = order.length - 1; i >= 0; i--) {
+      var n = order[i];
+      n.w = n.kids.length ? n.kids.reduce(function (s, c) { return s + c.w; }, 0) : leafSize(n);
+      n.sub = n.kids.reduce(function (s, c) { return s + (c.rest || (c.item ? 1 : 0)) + c.sub; }, 0);
+    }
   }
 
-  // 노드가 너무 많으면 배치 전에 가장 작은 잎부터 부모별로 하나로 합친다
+  // 배치와 그리기는 깊이만큼 재귀하므로 사슬이 너무 깊으면 샌드박스가 버티지 못한다. 상한 아래는 '외 N개' 원 하나로 합친다
+  var order = walk(), deep = 0;
+  sums(order);
+  order.forEach(function (n) {
+    if (n.depth !== MAX_DEPTH || n.kids.length === 0) return;
+    deep += n.sub;
+    n.kids = [{ id: n.id + '#deep', rest: n.sub, kids: [], area: n.w, w: n.w, sub: 0 }];
+  });
+  if (deep > 0) notes.push('깊이가 ' + MAX_DEPTH + '단을 넘는 항목 ' + deep + '개는 묶어 그렸어요');
+  var all = order.filter(function (n) { return n !== root && n.item && n.depth <= MAX_DEPTH; });
+
+  // 노드가 너무 많으면 배치 전에 가장 작은 잎부터 부모별로 하나로 합친다. 잎이 하나뿐인 부모는 합쳐도 줄지 않아서 건너뛴다
   if (all.length > MAX_NODES) {
-    var leaves = all.filter(function (n) { return n.kids.length === 0; });
+    var leafCount = dict();
+    all.forEach(function (n) { if (n.kids.length === 0) leafCount['#' + n.up.id] = (leafCount['#' + n.up.id] || 0) + 1; });
+    var leaves = all.filter(function (n) { return n.kids.length === 0 && leafCount['#' + n.up.id] >= 2; });
     leaves.sort(function (a, b) { return leafSize(a) - leafSize(b) || cmp(a.id, b.id); });
-    var cut = {}, touched = {}, ups = [], merged = 0;
+    var cut = dict(), touched = dict(), ups = [], merged = 0;
     for (var li = 0; li < leaves.length && all.length - merged + ups.length > MAX_NODES; li++) {
       var lf = leaves[li], key = '#' + lf.up.id;
       cut[lf.id] = true; merged++;
-      if (!touched[key]) { touched[key] = { n: 0, area: 0 }; ups.push(lf.up); }
+      if (!touched[key]) { touched[key] = { n: 0, area: 0, first: lf }; ups.push(lf.up); }
       touched[key].n++; touched[key].area += leafSize(lf);
     }
+    // 하나만 잘린 부모는 합쳐도 줄지 않으니 되돌린다
+    ups = ups.filter(function (p) {
+      var tc = touched['#' + p.id];
+      if (tc.n > 1) return true;
+      delete cut[tc.first.id]; merged--;
+      return false;
+    });
     ups.forEach(function (p) {
       var tc = touched['#' + p.id];
       p.kids = p.kids.filter(function (k) { return !cut[k.id]; });
       p.kids.push({ id: p.id + '#small', rest: tc.n, kids: [], area: tc.area });
     });
     if (merged > 0) notes.push('항목이 많아 작은 항목 ' + merged + '개를 묶어 그렸어요');
+    sums(walk());
   }
 
   // d3 packSiblings처럼 바깥 사슬(front chain)에 있는 원만 후보와 겹침 검사에 쓴다. GAP은 반지름에 반씩 얹어 둔다
@@ -144,10 +179,10 @@ function render(input) {
       n.r = Math.sqrt(leafSize(n));
       return;
     }
-    var kids = n.kids.slice().sort(function (a, b) { return weight(b) - weight(a) || cmp(a.id, b.id); });
+    var kids = n.kids.slice().sort(function (a, b) { return b.w - a.w || cmp(a.id, b.id); });
     if (kids.length > KIDS) {
       var rest = kids.slice(KIDS), area = 0;
-      rest.forEach(function (k) { area += weight(k); });
+      rest.forEach(function (k) { area += k.w; });
       kids = kids.slice(0, KIDS).concat([{ id: n.id + '#rest', rest: rest.length, kids: [], area: area }]);
     }
     kids.forEach(layout);
@@ -203,10 +238,9 @@ function render(input) {
       }
     }
     // 화면에서 점보다 작은 원의 자식까지 그리면 도형 수가 장면 상한을 넘는다
-    if (n !== root && r < 2 && n.kids.length > 0) { tiny += hiddenOf(n); return; }
+    if (n !== root && r < 2 && n.kids.length > 0) { tiny += n.sub; return; }
     n.kids.forEach(function (k) { draw(k, x + k.x * scale, y + k.y * scale, depth + 1); });
   }
-  function hiddenOf(n) { return n.kids.reduce(function (s, k) { return s + (k.rest || (k.item ? 1 : 0)) + hiddenOf(k); }, 0); }
   var tiny = 0;
   draw(root, cx0, cy0, 0);
   if (tiny > 0) notes.push(tiny + '개는 작아서 그리지 않았어요');
