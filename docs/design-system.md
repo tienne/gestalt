@@ -306,6 +306,16 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 | fade-up | `--gestalt-duration-fade-up` 400ms | base 이징을 쓴다                                       |
 | view-in | `--gestalt-duration-view-in` 200ms | `--gestalt-ease-view-in` ease-out                      |
 
+### 그림 진입
+
+그림이 화면에 들어올 때 차례로 띄우는 모션은 `visual/enter-motion.ts` 한 곳에 있고 영상 요약, 렌즈, 온보딩이 같이 쓴다. `ENTER_RUNTIME_JS`가 `window.gestaltEnter(선택자)`를 정의한다. 화면이 이 함수를 부르면 대상 그림에 `vs-armed`를 붙이고 그림이 화면에 35% 들어오면 `vs-play`를 붙인다. 그림이 화면보다 길면 화면 높이의 35%를 채웠을 때 붙인다.
+
+- 숨기는 규칙은 `.vs-armed:not(.vs-play)`에만 건다. 스크립트가 안 돌면 처음부터 끝 상태로 그린다.
+- 키프레임은 `from`만 적고 fill-mode는 `backwards`다. 끝 상태는 요소의 원래 값을 따른다. 그래서 단계 넘기기로 흐리게 둔 항목이 진입이 끝난 뒤 다시 진해지지 않는다.
+- 모든 규칙을 `@media screen`으로 감싸고 `data-gestalt-motion="reduce"`이면 안 건다. 인쇄와 PDF, reduce에서는 최종 상태를 바로 그린다. OS 설정으로 움직임을 줄였으면 런타임이 무장하지 않는다.
+- 자리(up, mark, pop, rise, draw, trail, fade, frame, grow)마다 MotionId가 정해져 있다(`ENTER_ROLE_MOTION`). 시간은 모션 단계 토큰만 쓰고 무한 반복은 없다. 차례 간격은 `--vs-enter-step`, 그림이 시작하는 시각은 `--vs-enter-base`로 바꾼다.
+- 공용 그림(`.vs-fig`)은 `VISUAL_ENTER_ROLES` 표를 쓴다. 렌더러가 차례 번호를 안 적어서 런타임이 무장할 때 `ENTER_NUMBERED` 순서대로 `--i`를 붙인다. 영상 요약 도식은 `enterMotionCss`에 자기 자리 표를 넘겨 같은 규칙을 만든다(`digest/diagram-css.ts`).
+
 ## 옛 토큰에서 새 토큰으로
 
 PR2부터 PR5까지 이 절의 표대로 사용처를 옮겼고 PR6에서 옛 이름을 지워 이행이 끝났다. [토큰 이름](#토큰-이름)과 [MotionId 전환](#motionid-전환) 표는 무엇이 무엇으로 바뀌었는지 남긴 이력이다. [직접 적은 값](#직접-적은-값) 표는 지금도 쓴다. 래칫에 남은 직접 값을 토큰으로 옮길 때 이 표로 새 토큰을 고른다. 표 아래의 작은 요소 예외는 그 문단을 따른다. 표에 없는 값을 만나면 코드를 고치기 전에 표부터 고친다.
