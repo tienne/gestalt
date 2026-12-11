@@ -426,7 +426,7 @@ echo "$shotTmp"
 
 - **`manifest.json`에서 온 화면이면** 수정 전 이미지는 기록된 `before` 경로를 그대로 씁니다. 수정 후는 기록된 `url`을 기록된 `state`, `viewport`, `theme`으로 찍어 `"$shotTmp/<label>-after.png"`로 저장합니다. 뷰포트와 테마를 기본값으로 바꾸지 않습니다. `url`이 `file://`인 쌍은 찍기 전에 기록된 `render` 명령을 지금 코드로 다시 돌려 HTML을 새로 만듭니다. 안 돌리면 수정 전 HTML을 다시 찍게 됩니다. 같은 상태를 다시 만들 수 없거나 `render`가 없으면 그 쌍은 `unverified`로 돌립니다.
 - **파일 경로를 받았으면** 그대로 씁니다. 파일이 실제로 있는지 `ls`로 먼저 확인하고 없으면 사용자에게 다시 묻습니다.
-- **주소를 받았으면** 브라우저 도구로 캡처해 `"$shotTmp/<label>-before.png"`와 `"$shotTmp/<label>-after.png"`로 저장합니다. 브라우저 도구 고르는 순서는 [아래 업로드](#업로드)와 같습니다.
+- **주소를 받았으면** 브라우저 도구로 캡처해 `"$shotTmp/<label>-before.png"`와 `"$shotTmp/<label>-after.png"`로 저장합니다. 브라우저 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `capture` 순서로 고릅니다.
   - 전과 후는 **같은 뷰포트 크기**로 찍습니다. 크기가 다르면 비교가 안 됩니다. 모바일 웹이면 390×844, 아니면 1280×800을 기본으로 씁니다.
   - 로그인이 필요한 화면이면 사람이 로그인한 브라우저 세션을 씁니다. 자격 증명을 대신 입력하지 않습니다.
   - 후 화면 주소가 로컬 `http`이고 서버가 안 떠 있으면 멈추고 알립니다. `file://` 주소는 서버를 확인하지 않습니다. 정지 이미지를 찍으려고 서버를 대신 띄우지 않습니다.
@@ -477,7 +477,7 @@ git worktree prune
 git worktree list | grep -c "gestalt-base-wt"   # 0이어야 합니다
 ```
 
-**4. 웹 녹화.** chrome-devtools MCP의 화면 녹화를 씁니다. 도구가 없으면 `fallback`에 `녹화 도구 없음: chrome-devtools`를 적고 이미지로 대체합니다.
+**4. 웹 녹화.** 녹화 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `record` 순서로 고릅니다. 아래 절차는 chrome-devtools MCP 기준이라 다른 도구면 같은 조작을 그 도구의 호출로 옮깁니다. 쓸 도구가 없으면 `fallback`에 `녹화 도구 없음: <record 순서의 도구 이름>`을 적고 이미지로 대체합니다.
 
 1. `new_page`로 기록된 `url`을 엽니다. 수정 전이면 주소의 호스트와 포트만 base 서버로 바꿉니다. 경로와 쿼리는 그대로 둡니다.
 2. `resize_page`로 기록된 `viewport`를 맞추고 `emulate`로 기록된 `theme`(색 구성표)을 맞춥니다. 화면이 다 그려질 때까지 기다립니다.
@@ -580,11 +580,7 @@ gh repo view --json visibility -q .visibility
 
 GitHub에는 첨부 이미지를 올리는 공개 API가 없습니다. **로그인된 브라우저로 PR 화면의 코멘트 입력칸에 파일을 넣어서** 주소를 받아 옵니다. 코멘트는 제출하지 않습니다.
 
-브라우저 도구는 이 순서로 고릅니다.
-
-1. `aside` — `repl`로 Playwright 스타일 스크립트를 돌립니다. 사람이 로그인해 둔 GitHub 세션을 그대로 탑니다.
-2. `chrome-devtools` MCP — `upload_file`로 파일 input에 넣습니다.
-3. 둘 다 없으면 [업로드가 안 될 때](#업로드가-안-될-때)로 갑니다.
+브라우저 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `upload` 순서로 고릅니다. 기본은 aside 다음 chrome-devtools입니다. 쓸 도구가 없으면 [업로드가 안 될 때](#업로드가-안-될-때)로 갑니다.
 
 절차는 이렇습니다.
 

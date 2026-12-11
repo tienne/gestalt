@@ -157,7 +157,7 @@ rm -rf "$wtRoot"
 
 ### 찍기
 
-브라우저 도구는 [`pr` 스킬 5.5단계의 업로드](../../pr/SKILL.md#업로드)와 같은 순서로 고릅니다(aside, chrome-devtools). 둘 다 없으면 `브라우저 도구 없음`으로 건너뜁니다.
+브라우저 도구는 [브라우저 도구 고르기](../../_shared/browser-choice.md)의 `capture` 순서로 고릅니다. 기본은 aside 다음 chrome-devtools입니다. 쓸 도구가 없으면 `브라우저 도구 없음`으로 건너뜁니다.
 
 base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 스크롤바가 달라서 섞으면 그 차이가 변화처럼 보입니다. 화면과 상태마다 base를 먼저, head를 나중에 찍습니다.
 
@@ -205,7 +205,7 @@ base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 
 
 조작 순서(`steps`) 짜기와 녹화, webp 변환은 [`pr` 스킬의 움직임 녹화](../../pr/SKILL.md#움직임-녹화) 1번과 4번, 5번을 그대로 따릅니다. 다른 건 이렇습니다.
 
-- 녹화는 화면 녹화를 하는 도구여야 합니다(chrome-devtools MCP의 `screencast_start` 같은 것). pr 스킬 4번은 chrome-devtools 기준으로 적혀 있으니 다른 도구면 같은 조작을 그 도구의 호출로 옮깁니다. 찍기에 쓴 도구가 녹화를 못 하면 녹화하는 도구로 base와 head를 둘 다 녹화합니다. 그런 도구가 없으면 정지 이미지로 찍고 `note`에 `녹화 도구 없음`을 적습니다.
+- 녹화 도구는 [브라우저 도구 고르기](../../_shared/browser-choice.md)의 `record` 순서로 고릅니다. pr 스킬 4번은 chrome-devtools 기준으로 적혀 있으니 다른 도구면 같은 조작을 그 도구의 호출로 옮깁니다. 찍기에 쓴 도구가 녹화를 못 하면 녹화 도구로 base와 head를 둘 다 녹화합니다. 쓸 도구가 없으면 정지 이미지로 찍고 `note`에 `녹화 도구 없음`을 적습니다.
 - base 쪽도 이미 [어디서 띄우나](#어디서-띄우나)에서 띄운 화면을 씁니다. pr 스킬 3번처럼 base 워크트리를 따로 꺼내지 않습니다.
 - 파일은 `"$visTmp/<label>-before.webp"`와 `"$visTmp/<label>-after.webp"`입니다. `visual.json` 쌍에 `"kind": "motion"`과 `steps`를 남깁니다.
 - 판정할 때 `visual-reviewer`는 webp를 프레임별로 넘겨 보지 못합니다. 그래서 webp로 바꾸기 전 녹화본(mp4)에서 움직임이 시작된 순간, 중간, 끝난 뒤를 한 장씩 떠서 쌍의 `frames`에 `{ "before": [...], "after": [...] }`로 넣어 줍니다(`ffmpeg -ss <초> -i <label>-after.mp4 -frames:v 1 <png>`). ffmpeg는 애니메이션 webp를 읽지 못하니 mp4에서 뜹니다.
@@ -283,7 +283,7 @@ Agent {
 
 ### 업로드
 
-[`pr` 스킬 5.5단계의 업로드](../../pr/SKILL.md#업로드)를 그대로 따릅니다. 로그인된 브라우저로 PR 화면의 코멘트 입력칸에 파일을 하나씩 넣어 `https://github.com/user-attachments/assets/...` 주소를 받고 입력칸을 비웁니다. 코멘트 버튼은 누르지 않습니다.
+[`pr` 스킬 5.5단계의 업로드](../../pr/SKILL.md#업로드)를 그대로 따릅니다. 브라우저 도구는 [브라우저 도구 고르기](../../_shared/browser-choice.md)의 `upload` 순서로 고릅니다. 로그인된 브라우저로 PR 화면의 코멘트 입력칸에 파일을 하나씩 넣어 `https://github.com/user-attachments/assets/...` 주소를 받고 입력칸을 비웁니다. 코멘트 버튼은 누르지 않습니다.
 
 **이미지는 GitHub 첨부 주소에만 올립니다.** 레포에 커밋하거나 gist, 외부 이미지 호스팅, 사내 서비스 주소로 대신하지 않습니다. 사내 주소는 공개 레포 코멘트에 올리면 바깥 사람이 못 열고 내부 주소만 드러납니다.
 

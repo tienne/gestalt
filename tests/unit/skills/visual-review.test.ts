@@ -85,9 +85,9 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(ref).toContain('### 화면 변경 리뷰');
   });
 
-  it('브라우저는 pr 스킬 업로드와 같은 순서로 고르고 base와 head를 같은 도구로 찍는다', () => {
+  it('브라우저는 공용 capture 순서로 고르고 base와 head를 같은 도구로 찍는다', () => {
     const shoot = section(ref, '### 찍기');
-    expect(shoot).toContain('같은 순서로 고릅니다(aside, chrome-devtools)');
+    expect(shoot).toContain('browser-choice.md)의 `capture` 순서로 고릅니다');
     expect(shoot).toContain('base와 head는 같은 도구로 찍습니다');
   });
 
