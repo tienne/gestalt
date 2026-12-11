@@ -2,6 +2,13 @@ import { z } from 'zod';
 import { diagramSchema, type Diagram } from '../digest/diagram-schema.js';
 import { widgetSchema, type Widget } from '../digest/lens-widget-schema.js';
 import { SLUG_PATTERN, idSchema, textSchema } from '../digest/schema-base.js';
+import {
+  DEFAULT_REPO_KIND,
+  FACT_COLUMN_PRESETS,
+  REPO_KINDS,
+  type FactColumnPreset,
+  type RepoKind,
+} from './presets.js';
 
 /**
  * 레포 온보딩 IR. 세션(모델)은 이 JSON만 채우고 HTML은 서버가 정해진 틀로 그린다.
@@ -225,12 +232,37 @@ export const commandSchema = z.object({
 });
 export type Command = z.infer<typeof commandSchema>;
 
+/** 칩 하나. 개념 칩의 evidence는 그 개념을 정의하는 코드나 문서를 가리킨다 */
+export const factChipSchema = z.object({
+  text: z.string().min(1).max(60),
+  evidence: z.array(idSchema).max(4).default([]),
+  verified: z.boolean(),
+});
+export type FactChip = z.infer<typeof factChipSchema>;
+
+/** 칸 이름을 한 줄로 주면 두 쪽에 같이 보인다. 두 쪽 말을 따로 주면 토글을 따라 바뀐다 */
+const factLabelSchema = z.union([label, z.object({ developer: label, nontech: label })]);
+
+export const factColumnSchema = z.object({ key: idSchema, label: factLabelSchema });
+
+export const factsSchema = z.object({
+  /** 비면 repo.kind의 기본 칸 목록(presets.ts)을 쓴다 */
+  columns: z.array(factColumnSchema).max(6).default([]),
+  rows: z
+    .array(z.object({ column: idSchema, chips: z.array(factChipSchema).min(1).max(12) }))
+    .min(1)
+    .max(6),
+});
+export type Facts = z.infer<typeof factsSchema>;
+
 export const featureSchema = z.object({
   id: idSchema,
   name: label,
   summary: copySchema,
   /** commands의 name */
   commands: z.array(textSchema).max(10).default([]),
+  /** 기능이 기대는 도구, 코드, 에이전트 같은 부품을 칸별 칩으로 보인다 */
+  facts: factsSchema.optional(),
   stages: z
     .array(stageSchema)
     .min(1)
@@ -238,14 +270,40 @@ export const featureSchema = z.object({
 });
 export type Feature = z.infer<typeof featureSchema>;
 
-export const onboardingSchema = z.object({
+/** 기능 지도의 묶음 하나. 명령을 하는 일로 묶는다 */
+export const mapGroupSchema = z.object({
+  id: idSchema,
+  name: label,
+  summary: copySchema,
+  /** features의 id. 지도 카드가 이 기능 섹션으로 이어진다 */
+  features: z.array(idSchema).min(1).max(12),
+  evidence: z.array(idSchema).max(8).default([]),
+  /** 묶음 근거(디렉토리 구성, 매니페스트, 문서 목차)를 찾았는지. 전체 흐름을 보고 묶었으면 false */
+  verified: z.boolean(),
+});
+export type MapGroup = z.infer<typeof mapGroupSchema>;
+
+/** 칸 이름을 두 쪽 말로 편다. 문자열 하나면 두 쪽에 같은 말을 둔다 */
+export function factColumnsOf(facts: Facts, kind: RepoKind | undefined): FactColumnPreset[] {
+  if (facts.columns.length === 0) return [...FACT_COLUMN_PRESETS[kind ?? DEFAULT_REPO_KIND]];
+  return facts.columns.map((c) => ({
+    key: c.key,
+    label: typeof c.label === 'string' ? { developer: c.label, nontech: c.label } : c.label,
+  }));
+}
+
+const onboardingShape = z.object({
   version: z.literal(ONBOARDING_VERSION),
   slug: z.string().regex(SLUG_PATTERN),
   repo: z.object({
     name: label,
     /** 레포 성격 꼬리표(plugin, web-app 같은). 화면에는 글자로만 나온다 */
     traits: z.array(label).min(1).max(6),
+    /** 칩 표 기본 칸을 고르는 레포 종류. 없으면 generic */
+    kind: z.enum(REPO_KINDS).optional(),
   }),
+  /** 화면 맨 앞의 기능 지도. 없으면 지도 섹션을 안 그린다 */
+  map: z.object({ groups: z.array(mapGroupSchema).min(1).max(8) }).optional(),
   /** 처음 열었을 때 보이는 쪽 */
   reader: z.enum(READERS).default('developer'),
   evidence: z.array(evidenceSchema).max(80).default([]),
@@ -260,6 +318,61 @@ export const onboardingSchema = z.object({
   }),
   features: z.array(featureSchema).min(1).max(12),
 });
+
+type OnboardingShape = z.infer<typeof onboardingShape>;
+
+/**
+ * 지도와 칩 표가 가리키는 id가 실제로 있는지 본다. 나머지 참조(설명의 근거, 명령 이름)는 lint가 보는데
+ * 이 둘은 lint.ts를 따로 고치는 작업과 겹치지 않게 스키마 단계에서 막는다. validate가 INVALID_ONBOARDING으로 경로를 달아 돌려준다
+ */
+function checkMapAndFacts(ir: OnboardingShape, ctx: z.RefinementCtx): void {
+  const issue = (path: Array<string | number>, message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  const evidenceIds = new Set(ir.evidence.map((e) => e.id));
+  const featureIds = new Set(ir.features.map((f) => f.id));
+  const evidenceRefs = (ids: readonly string[], path: Array<string | number>) =>
+    ids.forEach((id, j) => {
+      if (!evidenceIds.has(id)) issue([...path, j], `근거 ${id}가 evidence에 없다`);
+    });
+
+  const groupIds = new Set<string>();
+  ir.map?.groups.forEach((g, i) => {
+    const gp = ['map', 'groups', i];
+    if (groupIds.has(g.id)) issue([...gp, 'id'], `지도 묶음 id ${g.id}가 두 번 나온다`);
+    groupIds.add(g.id);
+    g.features.forEach((id, j) => {
+      if (!featureIds.has(id)) issue([...gp, 'features', j], `기능 ${id}가 features에 없다`);
+    });
+    evidenceRefs(g.evidence, [...gp, 'evidence']);
+  });
+
+  ir.features.forEach((f, i) => {
+    if (!f.facts) return;
+    const fp = ['features', i, 'facts'];
+    const seenKeys = new Set<string>();
+    f.facts.columns.forEach((c, j) => {
+      if (seenKeys.has(c.key)) issue([...fp, 'columns', j, 'key'], `칸 ${c.key}가 두 번 나온다`);
+      seenKeys.add(c.key);
+    });
+    const keys = new Set(factColumnsOf(f.facts, ir.repo.kind).map((c) => c.key));
+    const seenRows = new Set<string>();
+    f.facts.rows.forEach((r, j) => {
+      const rp = [...fp, 'rows', j];
+      if (!keys.has(r.column)) {
+        issue(
+          [...rp, 'column'],
+          `칸 ${r.column}가 없다. 쓸 수 있는 칸은 ${[...keys].join(', ')}다`,
+        );
+      } else if (seenRows.has(r.column)) {
+        issue([...rp, 'column'], `칸 ${r.column}의 줄이 두 번 나온다. 칩을 한 줄에 모은다`);
+      }
+      seenRows.add(r.column);
+      r.chips.forEach((chip, k) => evidenceRefs(chip.evidence, [...rp, 'chips', k, 'evidence']));
+    });
+  });
+}
+
+export const onboardingSchema = onboardingShape.superRefine(checkMapAndFacts);
 
 export type Onboarding = z.infer<typeof onboardingSchema>;
 export type OnboardingInput = z.input<typeof onboardingSchema>;
