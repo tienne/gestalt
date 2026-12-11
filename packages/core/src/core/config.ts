@@ -376,6 +376,76 @@ const webFetchCacheConfigSchema = z.object({
   enabled: z.boolean().default(false),
 });
 
+const VISUAL_REVIEW_PORT = { min: 1024, max: 65535, base: 4310, head: 4320 };
+const VISUAL_REVIEW_READY_TIMEOUT_MAX_SEC = 1800;
+
+/**
+ * review 스킬의 화면 변경 리뷰가 전후 화면을 띄우는 방법. 스킬은 이 값을 리뷰 대상 PR의 head가 아니라
+ * base 커밋의 gestalt.json에서 읽는다. head에서 읽으면 PR 하나로 리뷰어 머신에서 돌 명령을 바꿀 수 있다.
+ * 자리 표시는 {pr}, {branch}, {sha}, {baseBranch}, {baseSha}, {port}이고 풀이는
+ * plugin/skills/review/references/visual-review.md에 있다.
+ */
+const visualReviewConfigSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    preview: z
+      .object({
+        head: z.string().min(1).max(512).optional(),
+        base: z.string().min(1).max(512).optional(),
+      })
+      .strict()
+      .optional(),
+    local: z
+      .object({
+        install: z.string().min(1).max(512).optional(),
+        dev: z.string().min(1).max(512).optional(),
+        ports: z
+          .object({
+            base: z
+              .number()
+              .int()
+              .min(VISUAL_REVIEW_PORT.min)
+              .max(VISUAL_REVIEW_PORT.max)
+              .default(VISUAL_REVIEW_PORT.base),
+            head: z
+              .number()
+              .int()
+              .min(VISUAL_REVIEW_PORT.min)
+              .max(VISUAL_REVIEW_PORT.max)
+              .default(VISUAL_REVIEW_PORT.head),
+          })
+          .strict()
+          .refine((p) => p.base !== p.head, { message: 'base와 head 포트는 달라야 합니다' })
+          .default({}),
+        readyPath: z.string().startsWith('/').max(256).default('/'),
+        readyTimeoutSec: z
+          .number()
+          .int()
+          .min(30)
+          .max(VISUAL_REVIEW_READY_TIMEOUT_MAX_SEC)
+          .default(300),
+      })
+      .strict()
+      .optional(),
+    routes: z
+      .array(
+        z
+          .object({
+            files: z.string().min(1).max(256),
+            path: z.string().min(1).max(512),
+            states: z.array(z.string().min(1).max(80)).max(8).optional(),
+          })
+          .strict(),
+      )
+      .max(64)
+      .default([]),
+    viewport: z
+      .string()
+      .regex(/^\d{3,4}x\d{3,4}$/)
+      .default('1280x800'),
+  })
+  .strict();
+
 const conductorConfigSchema = z.object({
   /**
    * 작업 유형별 동시 워커 상한. 유형마다 따로 세고 전체 한도는 셋을 더한 값이다(기본 5 + 5 + 10 = 20).
@@ -603,6 +673,7 @@ const configSchema = z.object({
   codeGraph: codeGraphConfigSchema.default({}),
   webFetchCache: webFetchCacheConfigSchema.default({}),
   conductor: conductorConfigSchema.default({}),
+  visualReview: visualReviewConfigSchema.default({}),
   // 상수가 아니라 함수다. 모듈을 읽을 때 굳히면 테스트 setupFiles가 GESTALT_HOME을
   // 세우기 전에 값이 정해져서 진짜 홈을 가리킨다
   dbPath: z.string().default(() => gestaltPath('events.db')),

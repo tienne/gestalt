@@ -275,6 +275,42 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 
 ---
 
+## 화면 변경 리뷰 (`visualReview`)
+
+`review` 스킬은 PR에 화면 변경이 있으면 수정 전(base)과 수정 후(head) 화면을 찍어 비교한다. 이 칸은 두 화면을 어디서 띄울지 정한다.
+
+```json
+{
+  "visualReview": {
+    "preview": {
+      "head": "https://pr-{pr}.preview.example.com",
+      "base": "https://stage.example.com"
+    },
+    "local": {
+      "install": "pnpm install --frozen-lockfile",
+      "dev": "pnpm dev --port {port}",
+      "ports": { "base": 4310, "head": 4320 },
+      "readyPath": "/",
+      "readyTimeoutSec": 300
+    },
+    "routes": [{ "files": "src/pages/list/**", "path": "/list", "states": ["빈 목록", "항목 20개"] }],
+    "viewport": "1280x800"
+  }
+}
+```
+
+- `preview.head`와 `preview.base`가 둘 다 풀리고 응답하면 프리뷰로 찍는다. 한쪽이라도 없으면 둘 다 로컬로 띄운다. 한쪽만 프리뷰로 찍으면 데이터가 달라 전후를 견줄 수 없어서다
+- 로컬은 base와 head를 임시 워크트리에 따로 꺼내 `install`과 `dev`를 돌린다. `{port}`에 `ports` 값이 들어간다. `readyPath`가 응답할 때까지 `readyTimeoutSec`를 넘기면 시각 리뷰만 건너뛴다
+- `routes`는 바뀐 파일을 찍을 화면 경로와 잇는다. 없으면 스킬이 PR 본문의 주소와 라우트 파일 위치로 찾고 그래도 못 찾은 화면은 "확인 필요"로 남긴다
+- 자리 표시는 `{pr}`, `{branch}`, `{sha}`, `{baseBranch}`, `{baseSha}`, `{port}`다
+- **스킬은 이 칸을 PR head가 아니라 base 커밋의 `gestalt.json`에서 읽는다.** head에서 읽으면 PR 하나로 리뷰하는 사람 머신에서 돌 명령을 바꿀 수 있다
+- 쓰기 권한이 없는 사람이 올린 PR은 로컬로 띄우기 전에 묻는다. head 코드를 내 머신에서 돌리는 일이라서다
+- `enabled`를 `false`로 두면 시각 리뷰를 아예 안 한다
+
+절차는 [`plugin/skills/review/references/visual-review.md`](../plugin/skills/review/references/visual-review.md)에 있다.
+
+---
+
 ## 컨덕터 (`conductor`)
 
 설정은 두 자리에 나뉜다. 레포의 `gestalt.json`은 클론한 레포가 쓰는 파일이라 감시 주기와 상한 같은 조율 값만 받는다.

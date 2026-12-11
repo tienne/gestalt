@@ -931,3 +931,47 @@ describe('deepMerge', () => {
     expect(result.a).toBe(1);
   });
 });
+
+describe('loadConfig — visualReview', () => {
+  const opts = { skipDotEnv: true, skipGestaltJson: true };
+
+  it('설정이 없으면 켜져 있고 로컬 포트와 뷰포트 기본값을 쓴다', () => {
+    const { visualReview } = loadConfig({}, opts);
+    expect(visualReview.enabled).toBe(true);
+    expect(visualReview.routes).toEqual([]);
+    expect(visualReview.viewport).toBe('1280x800');
+    expect(visualReview.preview).toBeUndefined();
+  });
+
+  it('프리뷰 주소와 로컬 실행 명령, 경로 표를 받는다', () => {
+    const { visualReview } = loadConfig(
+      {
+        visualReview: {
+          preview: {
+            head: 'https://pr-{pr}.preview.example.com',
+            base: 'https://stage.example.com',
+          },
+          local: { install: 'pnpm install --frozen-lockfile', dev: 'pnpm dev --port {port}' },
+          routes: [{ files: 'src/pages/list/**', path: '/list', states: ['빈 목록'] }],
+        },
+      },
+      opts,
+    );
+    expect(visualReview.preview?.head).toBe('https://pr-{pr}.preview.example.com');
+    expect(visualReview.local?.ports).toEqual({ base: 4310, head: 4320 });
+    expect(visualReview.local?.readyTimeoutSec).toBe(300);
+    expect(visualReview.routes[0]?.path).toBe('/list');
+  });
+
+  it('base와 head 포트가 같거나 모르는 키가 있으면 그 칸만 기본값으로 돌린다', () => {
+    const sameport = loadConfig(
+      { visualReview: { local: { dev: 'pnpm dev', ports: { base: 4000, head: 4000 } } } },
+      opts,
+    );
+    expect(sameport.visualReview.local?.ports).not.toEqual({ base: 4000, head: 4000 });
+
+    const typo = loadConfig({ visualReview: { previewUrl: 'https://x' } }, opts);
+    expect(typo.visualReview.enabled).toBe(true);
+    expect(typo.visualReview).not.toHaveProperty('previewUrl');
+  });
+});

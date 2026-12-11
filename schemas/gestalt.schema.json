@@ -293,6 +293,59 @@
       },
       "additionalProperties": false
     },
+    "visualReview": {
+      "type": "object",
+      "description": "How the review skill's visual review opens the before (base) and after (head) screens of a PR. The skill reads this block from the base commit's gestalt.json, never from the PR head. Placeholders: {pr}, {branch}, {sha}, {baseBranch}, {baseSha}, {port}",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true, "description": "Run visual review when a PR changes screens" },
+        "preview": {
+          "type": "object",
+          "description": "Preview deployment URLs. Used first when both sides resolve; otherwise both sides run locally",
+          "properties": {
+            "head": { "type": "string", "minLength": 1, "maxLength": 512, "description": "URL template of the PR head preview, e.g. https://pr-{pr}.preview.example.com" },
+            "base": { "type": "string", "minLength": 1, "maxLength": 512, "description": "URL template of the base screen, e.g. a stage URL or a preview of {baseBranch}" }
+          },
+          "additionalProperties": false
+        },
+        "local": {
+          "type": "object",
+          "description": "Commands to run base and head in temporary worktrees when no preview is available",
+          "properties": {
+            "install": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Dependency install command run in each worktree" },
+            "dev": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Dev server command. {port} is replaced with the side's port" },
+            "ports": {
+              "type": "object",
+              "properties": {
+                "base": { "type": "integer", "minimum": 1024, "maximum": 65535, "default": 4310 },
+                "head": { "type": "integer", "minimum": 1024, "maximum": 65535, "default": 4320 }
+              },
+              "additionalProperties": false
+            },
+            "readyPath": { "type": "string", "pattern": "^/", "maxLength": 256, "default": "/", "description": "Path polled until the server answers" },
+            "readyTimeoutSec": { "type": "integer", "minimum": 30, "maximum": 1800, "default": 300 }
+          },
+          "additionalProperties": false
+        },
+        "routes": {
+          "type": "array",
+          "maxItems": 64,
+          "default": [],
+          "description": "Maps changed files to screen paths to capture",
+          "items": {
+            "type": "object",
+            "properties": {
+              "files": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Glob of changed files, e.g. src/pages/list/**" },
+              "path": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Path appended to the base and head origins" },
+              "states": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 80 }, "description": "States worth capturing on this screen" }
+            },
+            "required": ["files", "path"],
+            "additionalProperties": false
+          }
+        },
+        "viewport": { "type": "string", "pattern": "^\\d{3,4}x\\d{3,4}$", "default": "1280x800" }
+      },
+      "additionalProperties": false
+    },
     "lens": {
       "type": "object",
       "description": "Reading lens (/lens skill) settings",
