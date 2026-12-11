@@ -1,5 +1,6 @@
 import { COLOR_RESOLVER_JS } from '../theme/color-resolver-js.js';
 import { COLOR_CATALOG } from '../theme/color.js';
+import { REDUCED_MOTION_JS } from './enter-motion.js';
 
 /**
  * 정적 HTML에 싣는 ES5 런타임. 공통 시각화의 단계 조작과 Lens 위젯 규약(data-w-*)을 함께 처리한다.
@@ -7,12 +8,7 @@ import { COLOR_CATALOG } from '../theme/color.js';
  * 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다.
  */
 export const VISUAL_STEP_JS = `(function(){
-  function reduced(){
-    var r = document.documentElement.getAttribute('data-gestalt-motion');
-    if (r === 'reduce') return true;
-    if (r === 'full') return false;
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  }
+  var reduced = ${REDUCED_MOTION_JS};
   function labels(fig){ try { return JSON.parse(fig.getAttribute('data-vs-labels') || '[]'); } catch (e) { return []; } }
   function countTo(el, to, ms){
     var dec = String(to).indexOf('.') >= 0 ? 1 : 0;
@@ -91,7 +87,7 @@ export const VISUAL_STEP_JS = `(function(){
 
 /** Lens 뷰어(viewer-js.ts)의 data-w-* 규약을 그대로 옮긴 것. 문서 사이트에서 제품 위젯을 조작하려고 싣는다. */
 export const WIDGET_RUNTIME_JS = `(function(){
-  function show(box, key){ box.querySelectorAll('[data-w-state]').forEach(function(s){ s.hidden = s.getAttribute('data-w-state') !== key; }); }
+  function show(box, key){ box.querySelectorAll('[data-w-state]').forEach(function(s){ var on = s.getAttribute('data-w-state') === key; if (on && s.hidden) s.classList.add('vs-revealed'); s.hidden = !on; }); }
   document.addEventListener('click', function(ev){
     var b = ev.target.closest ? ev.target.closest('[data-w-toggle]') : null;
     if (!b) return;

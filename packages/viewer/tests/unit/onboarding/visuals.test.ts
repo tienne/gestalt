@@ -1,6 +1,19 @@
+import {
+  ENTER_KEYFRAMES,
+  ENTER_RUNTIME_JS,
+  VISUAL_ENTER_ROLES,
+  WIDGET_REVEAL_CSS,
+  enterMotionCss,
+} from '#design-system/visual/enter-motion.js';
+import { diagramEnterCss } from '#viewer/digest/diagram-css.js';
 import { parseVisual } from '#viewer/onboarding/lint.js';
 import { VISUAL_CATALOG_IDS, type VisualCatalogId } from '#viewer/onboarding/schema.js';
-import { VISUAL_SCRIPTS, drawVisual, visualsCss } from '#viewer/onboarding/visuals.js';
+import {
+  ENTER_TARGETS,
+  VISUAL_SCRIPTS,
+  drawVisual,
+  visualsCss,
+} from '#viewer/onboarding/visuals.js';
 import { describe, expect, it } from 'vitest';
 
 /** 카탈로그 id마다 렌더러가 받는 가장 작은 데이터 */
@@ -125,7 +138,19 @@ describe('drawVisual', () => {
     expect(html).not.toContain('sr-only');
   });
 
-  it('그림 스크립트는 디자인 시스템 런타임 둘이다', () => {
-    expect(VISUAL_SCRIPTS).toHaveLength(2);
+  it('그림 스크립트는 디자인 시스템 런타임 셋과 진입 호출이다', () => {
+    expect(VISUAL_SCRIPTS).toHaveLength(4);
+    expect(VISUAL_SCRIPTS[2]).toBe(ENTER_RUNTIME_JS);
+    expect(VISUAL_SCRIPTS[3]).toContain(`window.gestaltEnter(${JSON.stringify(ENTER_TARGETS)})`);
+  });
+
+  it('그림 CSS는 공용 그림과 도식, 위젯 본문의 진입 규칙을 싣는다', () => {
+    const css = visualsCss('.tour-main ');
+    expect(css).toContain(ENTER_KEYFRAMES);
+    expect(css).toContain(enterMotionCss(VISUAL_ENTER_ROLES, { scope: '.tour-main ' }));
+    expect(css.split(WIDGET_REVEAL_CSS).length - 1).toBe(1);
+    expect(css).not.toContain(enterMotionCss(VISUAL_ENTER_ROLES));
+    expect(css).toContain(diagramEnterCss('.tour-main '));
+    expect(css).toContain('.tour-main .vs-armed.vs-play .w-body{animation:vs-enter-up');
   });
 });

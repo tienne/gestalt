@@ -733,11 +733,10 @@ ${diagramCss()}.dg-svg .mm-cite,.dg-svg .dg-cite{cursor:pointer}
 .dg-svg .mm-cite:focus{outline:none}.dg-svg .dg-cite:focus{outline:none}
 .dg-svg .mm-cite:focus-visible rect,.dg-svg .dg-cite:focus-visible :is(rect,polygon){stroke:var(--gestalt-color-focus);stroke-width:2}
 .zoom-btn{border:1px solid var(--line);background:var(--gestalt-color-background);border-radius:var(--gestalt-radius-panel);padding:2px 10px;cursor:pointer;color:inherit;font:inherit}
-.dg-svg rect.dg-scan{fill:var(--accent-fill);stroke:none;opacity:0}
 .replay-btn{border:1px solid var(--line);background:var(--gestalt-color-background);border-radius:var(--gestalt-radius-panel);padding:2px 10px;cursor:pointer;color:inherit;font:inherit}
 .replay-btn[hidden]{display:none}
 .sec-card>.conclusion strong,.sec-intro strong,.lead strong{background:linear-gradient(var(--hl),var(--hl)) 0 88%/100% 42% no-repeat}
-.sec-card{--dg-base:.9s}
+.sec-card{--vs-enter-base:.9s}
 ${diagramMotionCss()}
 #zoom-dialog{width:min(96vw,1400px);max-height:92vh}
 #zoom-dialog .zoom-body{overflow:auto;max-height:calc(92vh - 64px)}

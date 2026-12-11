@@ -611,19 +611,19 @@ describe('허브와 핵심 수치 도식', () => {
       expect(svg).toContain('<g class="dg-step" style="--i:2"><g class="dg-node');
     });
 
-    it('등장 번호가 16개까지는 간격을 그대로 두고 17개부터 --dg-step을 줄인다', () => {
+    it('등장 번호가 16개까지는 간격을 그대로 두고 17개부터 --vs-enter-step을 줄인다', () => {
       const steps = (svg: string) => new Set(svg.match(/--i:\d+/g)).size;
       const cyc = cycleSvg(
         Array.from({ length: 8 }, (_, i) => ({ label: `c${i}` })),
         opts,
       );
       expect(steps(cyc)).toBe(16);
-      expect(cyc).not.toContain('--dg-step');
+      expect(cyc).not.toContain('--vs-enter-step');
       const big = hubSvgOf(8);
       expect(steps(big)).toBe(17);
-      expect(big).toMatch(/<svg [^>]*style="--dg-step:\d+ms"/);
-      expect(hubSvgOf(7)).not.toContain('--dg-step');
-      const ms = Number(/--dg-step:(\d+)ms/.exec(big)![1]);
+      expect(big).toMatch(/<svg [^>]*style="--vs-enter-step:\d+ms"/);
+      expect(hubSvgOf(7)).not.toContain('--vs-enter-step');
+      const ms = Number(/--vs-enter-step:(\d+)ms/.exec(big)![1]);
       expect(ms).toBeLessThan(280);
     });
 
@@ -894,13 +894,13 @@ describe('격자 고르기 도식', () => {
       }
       expect(svg.match(/class="dg-step"/g)).toHaveLength(6);
       expect(svg).toMatch(/<svg [^>]*style="--n:6"/);
-      expect(svg).not.toContain('--dg-step');
+      expect(svg).not.toContain('--vs-enter-step');
     });
 
     it('칸 16개는 간격을 줄이지 않고 --n 하나만 단다', () => {
       const svg = pickGridSvg(cellsOf(16, [0, 5]), opts);
       expect(svg).toMatch(/<svg [^>]*style="--n:16"/);
-      expect(svg).not.toContain('--dg-step');
+      expect(svg).not.toContain('--vs-enter-step');
     });
 
     it('칸이 전부 viewBox 안에 든다', () => {

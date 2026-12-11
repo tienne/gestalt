@@ -110,7 +110,7 @@ function outlineMd(node: MindmapNode, ctx: BlockMdContext, depth = 0): string[] 
 export function diagramFigure(svg: string, outline: string, caption?: string): string {
   return `<figure class="diagram"><div class="dg-scroll">${svg}</div><div class="dg-bar">${
     caption ? `<span>${caption}</span>` : ''
-  }<button type="button" class="replay-btn" data-replay hidden>다시 재생</button><button type="button" class="zoom-btn" data-zoom>크게 보기</button></div><details class="dg-outline"><summary>목록으로 보기</summary>${outline}</details></figure>`;
+  }<button type="button" class="replay-btn" data-vs-replay hidden>다시 재생</button><button type="button" class="zoom-btn" data-zoom>크게 보기</button></div><details class="dg-outline"><summary>목록으로 보기</summary>${outline}</details></figure>`;
 }
 
 export const DIAGRAM_LABEL: Record<Diagram['kind'], string> = {

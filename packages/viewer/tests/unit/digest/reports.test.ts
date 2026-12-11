@@ -22,6 +22,7 @@ import { renderDigestMarkdown } from '#viewer/digest/render-md.js';
 import { exportMarkdown } from '#viewer/digest/render.js';
 import { DIGEST_SCHEMA_VERSION, reportOptionsSchema } from '#viewer/digest/schema.js';
 import { DigestStore } from '#viewer/digest/store.js';
+import { ENTER_RUNTIME_JS } from '#design-system/visual/enter-motion.js';
 import { VIEWER_JS } from '#viewer/digest/viewer-js.js';
 import { viewerLogic } from '#viewer/digest/viewer-logic.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
@@ -556,25 +557,28 @@ describe('VIEWER_JS 모션', () => {
     return VIEWER_JS.slice(from, VIEWER_JS.indexOf('function setupSubsectionFollow'));
   };
 
-  it('setupMotion이 IntersectionObserver와 threshold로 재생을 건다', () => {
-    const js = motion();
-    expect(js).toContain('IntersectionObserver');
-    expect(js).toContain('threshold');
-    expect(js).toContain("classList.add('armed')");
-    expect(js).toContain("classList.add('play')");
+  it('setupMotion은 공용 진입 런타임에 요약 카드와 도식을 넘긴다', () => {
+    expect(VIEWER_JS).toContain(ENTER_RUNTIME_JS);
+    expect(motion()).toContain("window.gestaltEnter('.sec-card, figure.diagram')");
   });
 
-  it('reduceMotion이면 아무것도 붙이지 않는다', () => {
-    expect(motion()).toMatch(
-      /if \(reduceMotion \|\| !\('IntersectionObserver' in window\)\) return/,
+  it('공용 진입 런타임은 IntersectionObserver와 threshold로 재생을 건다', () => {
+    expect(ENTER_RUNTIME_JS).toContain('IntersectionObserver');
+    expect(ENTER_RUNTIME_JS).toContain('threshold');
+    expect(ENTER_RUNTIME_JS).toContain("classList.add('vs-armed')");
+    expect(ENTER_RUNTIME_JS).toContain("classList.add('vs-play')");
+  });
+
+  it('움직임을 줄였으면 아무것도 붙이지 않는다', () => {
+    expect(ENTER_RUNTIME_JS).toMatch(
+      /if \(reduced\(\) \|\| !\('IntersectionObserver' in window\)\) return/,
     );
   });
 
-  it('다시 재생은 data-replay 클릭 위임으로 play를 뗐다 다시 붙인다', () => {
-    const js = motion();
-    expect(js).toContain('[data-replay]');
-    expect(js).toContain("classList.remove('play')");
-    expect(js).toContain('offsetWidth');
+  it('다시 재생은 data-vs-replay 클릭 위임으로 vs-play를 뗐다 다시 붙인다', () => {
+    expect(ENTER_RUNTIME_JS).toContain('[data-vs-replay]');
+    expect(ENTER_RUNTIME_JS).toContain("classList.remove('vs-play')");
+    expect(ENTER_RUNTIME_JS).toContain('offsetWidth');
   });
 
   it('번역과 확장 탭으로 끼는 노드도 motion.observe(root)로 받는다', () => {
@@ -583,5 +587,6 @@ describe('VIEWER_JS 모션', () => {
 
   it('모션 구간은 setInterval과 Date.now를 쓰지 않는다', () => {
     expect(motion()).not.toMatch(/setInterval|Date\.now/);
+    expect(ENTER_RUNTIME_JS).not.toMatch(/setInterval|Date\.now/);
   });
 });
