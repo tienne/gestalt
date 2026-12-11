@@ -65,6 +65,13 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(cfg).toContain('git show "$baseSha:gestalt.json"');
   });
 
+  it('브랜치 자리 표시가 남은 실행 명령은 돌리지 않고 건너뛴 이유를 남긴다', () => {
+    expect(section(ref, '## 설정 읽기')).toContain(
+      '`{branch}`나 `{baseBranch}`가 남아 있으면 그 명령은 돌리지 않고',
+    );
+    expect(section(ref, '## 실패하면')).toContain('실행 명령에 `{branch}`나 `{baseBranch}`가 남음');
+  });
+
   it('쓰기 권한이 없는 작성자의 PR은 로컬 실행 전에 묻고 autoConfirm으로 넘기지 않는다', () => {
     const local = section(ref, '### 로컬 실행');
     expect(local).toContain('collaborators/{author}/permission');

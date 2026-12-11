@@ -409,7 +409,7 @@ const browserConfigSchema = z
  * review 스킬의 화면 변경 리뷰가 전후 화면을 띄우는 방법. 스킬은 이 값을 리뷰 대상 PR의 head가 아니라
  * base 커밋의 gestalt.json에서 읽는다. head에서 읽으면 PR 하나로 리뷰어 머신에서 돌 명령을 바꿀 수 있다.
  * 자리 표시는 {pr}, {branch}, {sha}, {baseBranch}, {baseSha}, {port}이고 풀이는
- * plugin/skills/review/references/visual-review.md에 있다. 브랜치 이름은 PR 작성자가 정하는 값이라
+ * plugin/skills/review/references/visual-review.md의 "설정 읽기" 절에 있다. 브랜치 이름은 PR 작성자가 정하는 값이라
  * local.install과 local.dev에서는 {branch}, {baseBranch}를 풀지 않는다.
  */
 const visualReviewConfigSchema = z
