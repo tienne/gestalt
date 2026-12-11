@@ -2,6 +2,11 @@ import { VISUAL_CSS } from '#design-system/theme/css.js';
 import { TYPE_TOKENS } from '#design-system/theme/tokens.js';
 import { converge } from '#design-system/visual/render-combo.js';
 import {
+  ENTER_RUNTIME_JS,
+  VISUAL_ENTER_CSS,
+  enterMotionCss,
+} from '#design-system/visual/enter-motion.js';
+import {
   barHorizontal,
   esc,
   groupMap,
@@ -10,7 +15,7 @@ import {
   sourceCite,
 } from '#design-system/visual/render.js';
 import { VISUAL_STEP_JS, WIDGET_RUNTIME_JS } from '#design-system/visual/runtime.js';
-import { diagramCss } from '../digest/diagram-css.js';
+import { diagramCss, diagramEnterCss } from '../digest/diagram-css.js';
 import type { Diagram } from '../digest/diagram-schema.js';
 import {
   DIAGRAM_LABEL,
@@ -159,13 +164,25 @@ export function drawVisual(v: OnboardingVisual, id: string): string {
 
 /**
  * 그림이 쓰는 CSS 전부. 디지스트 도식의 확대, 다시 보기 버튼은 디지스트 스크립트가 있어야 돌아서
- * 문서 사이트처럼 숨긴다. 진입 모션도 같은 스크립트가 켜서 싣지 않는다
+ * 문서 사이트처럼 숨긴다. 진입 모션은 공용 그림과 도식, 위젯 본문이 각자 자리 규칙을 싣고 ENTER_SCRIPT가 무장한다
  */
 export function visualsCss(scope: string): string {
   return `${VISUAL_CSS}
 ${diagramCss(scope)}${scope}.zoom-btn,${scope}.replay-btn{display:none}
-${WIDGET_CSS}`;
+${WIDGET_CSS}
+${VISUAL_ENTER_CSS}${diagramEnterCss(scope)}${enterMotionCss({ up: '.w-body' }, { scope })}`;
 }
 
-/** 그림 단계 넘기기 스크립트. 디자인 시스템 그림과 위젯이 각자 하나씩 쓴다 */
-export const VISUAL_SCRIPTS: readonly string[] = [VISUAL_STEP_JS, WIDGET_RUNTIME_JS];
+/** 진입 모션을 켜는 그림. 질문 장면과 기능 단계의 그림 틀 셋이다 */
+export const ENTER_TARGETS = 'figure.diagram, figure.widget, figure.vs-fig';
+
+/** 그림 진입 런타임을 이 화면 그림에 건다 */
+const ENTER_SCRIPT = `window.gestaltEnter && window.gestaltEnter(${JSON.stringify(ENTER_TARGETS)});`;
+
+/** 그림 단계 넘기기와 진입 스크립트. 디자인 시스템 그림과 위젯이 단계 런타임을 하나씩 쓴다 */
+export const VISUAL_SCRIPTS: readonly string[] = [
+  VISUAL_STEP_JS,
+  WIDGET_RUNTIME_JS,
+  ENTER_RUNTIME_JS,
+  ENTER_SCRIPT,
+];
