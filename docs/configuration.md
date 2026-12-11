@@ -313,6 +313,26 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 
 ---
 
+## 브라우저 도구 순서 (`browser`)
+
+화면 캡처, 파일 올리기, 화면 녹화처럼 브라우저를 다루는 스킬이 어느 도구를 먼저 쓸지 정한다. 용도마다 순서가 따로 있고 스킬은 앞에서부터 이 세션에 붙어 있고 그 일을 할 수 있는 도구를 고른다. 고르는 규칙과 도구마다 되는 일은 [`plugin/skills/_shared/browser-choice.md`](../plugin/skills/_shared/browser-choice.md)에 있다.
+
+```json
+{
+  "browser": {
+    "capture": ["aside", "chrome-devtools"],
+    "upload": ["aside", "chrome-devtools"],
+    "record": ["chrome-devtools"]
+  }
+}
+```
+
+위 값이 기본값이다. 받는 도구 이름은 `aside`, `chrome-devtools`, `playwright`, `claude-in-chrome`, `orca`이고 모르는 이름은 경고와 함께 그 칸만 빠진다.
+
+사용자 전역 `~/.gestalt/browser.json`에 적으면 레포 값보다 앞선다. `GESTALT_HOME`을 바꿨으면 그 아래 `.gestalt/browser.json`이다. 이 파일은 `browser` 블록 없이 용도를 바로 적는다. 덮는 단위는 용도 하나라서 `capture`만 적으면 `upload`와 `record`는 레포 값이나 기본값을 쓴다.
+
+`ges_status` 응답의 `browser`에 합친 결과가 나온다. 스킬은 이 값을 읽고 두 파일을 직접 파싱하지 않는다. `promo` 스킬은 일부러 따로 띄운 headless 브라우저를 써서 이 순서를 안 본다.
+
 ## 컨덕터 (`conductor`)
 
 설정은 두 자리에 나뉜다. 레포의 `gestalt.json`은 클론한 레포가 쓰는 파일이라 감시 주기와 상한 같은 조율 값만 받는다.

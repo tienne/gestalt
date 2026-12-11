@@ -293,6 +293,16 @@
       },
       "additionalProperties": false
     },
+    "browser": {
+      "type": "object",
+      "description": "Order in which skills pick a browser tool, per purpose. The first available tool that can do the job wins. ~/.gestalt/browser.json (same shape, no wrapper) overrides this block per purpose",
+      "properties": {
+        "capture": { "$ref": "#/definitions/browserToolOrder", "default": ["aside", "chrome-devtools"], "description": "Screenshots of screens" },
+        "upload": { "$ref": "#/definitions/browserToolOrder", "default": ["aside", "chrome-devtools"], "description": "Attaching files through a logged-in page, such as GitHub comment images" },
+        "record": { "$ref": "#/definitions/browserToolOrder", "default": ["chrome-devtools"], "description": "Screen recordings of motion" }
+      },
+      "additionalProperties": false
+    },
     "visualReview": {
       "type": "object",
       "description": "How the review skill's visual review opens the before (base) and after (head) screens of a PR. The skill reads this block from the base commit's gestalt.json, never from the PR head. Placeholders: {pr}, {branch}, {sha}, {baseBranch}, {baseSha}, {port}",
@@ -374,6 +384,12 @@
   },
   "additionalProperties": false,
   "definitions": {
+    "browserToolOrder": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["aside", "chrome-devtools", "playwright", "claude-in-chrome", "orca"] },
+      "minItems": 1,
+      "maxItems": 5
+    },
     "hostModel": {
       "type": "string",
       "minLength": 1,

@@ -228,6 +228,27 @@ describe('loadConfig — webFetchCache', () => {
   });
 });
 
+function inTempRepo(fn: (dir: string, home: string) => void): string {
+  const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const dir = mkdtempSync(join(tmpdir(), 'gestalt-config-'));
+  const home = join(dir, 'home', '.gestalt');
+  mkdirSync(home, { recursive: true });
+  const cwd = process.cwd();
+  const prevHome = process.env['GESTALT_HOME'];
+  try {
+    process.env['GESTALT_HOME'] = join(dir, 'home');
+    process.chdir(dir);
+    fn(dir, home);
+    return consoleSpy.mock.calls.flat().join('\n');
+  } finally {
+    if (prevHome === undefined) delete process.env['GESTALT_HOME'];
+    else process.env['GESTALT_HOME'] = prevHome;
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+    consoleSpy.mockRestore();
+  }
+}
+
 describe('loadConfig — conductor', () => {
   const originalEnv = { ...process.env };
   afterEach(() => {
@@ -276,24 +297,6 @@ describe('loadConfig — conductor', () => {
   it('세션 한도에 걸린 오르카 워커를 사람에게 올리는 기본 상한은 6시간이다', () => {
     expect(loadConfig({}, opts).conductor.rateLimitEscalateAfterSec).toBe(21600);
   });
-
-  function inTempRepo(fn: (dir: string, home: string) => void): string {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const dir = mkdtempSync(join(tmpdir(), 'gestalt-config-'));
-    const home = join(dir, 'home', '.gestalt');
-    mkdirSync(home, { recursive: true });
-    const cwd = process.cwd();
-    try {
-      process.env['GESTALT_HOME'] = join(dir, 'home');
-      process.chdir(dir);
-      fn(dir, home);
-      return consoleSpy.mock.calls.flat().join('\n');
-    } finally {
-      process.chdir(cwd);
-      rmSync(dir, { recursive: true, force: true });
-      consoleSpy.mockRestore();
-    }
-  }
 
   it('레포의 gestalt.json은 조율 값만 받고 범위와 계정, 경로는 버린다', () => {
     const warned = inTempRepo((dir) => {
@@ -352,6 +355,54 @@ describe('loadConfig — conductor', () => {
       expect(loadConfig({}, { skipDotEnv: true }).conductor.defaultScope).toBe('approval');
     });
     expect(warned).toContain('conductor.json');
+  });
+});
+
+describe('loadConfig — browser', () => {
+  const opts = { skipDotEnv: true, skipGestaltJson: true };
+
+  it('설정이 없으면 찍기와 올리기는 aside 먼저, 녹화는 chrome-devtools만 쓴다', () => {
+    expect(loadConfig({}, opts).browser).toEqual({
+      capture: ['aside', 'chrome-devtools'],
+      upload: ['aside', 'chrome-devtools'],
+      record: ['chrome-devtools'],
+    });
+  });
+
+  it('사용자 전역 browser.json이 레포 값보다 앞서고 적지 않은 용도는 레포 값을 쓴다', () => {
+    inTempRepo((dir, home) => {
+      writeFileSync(
+        join(dir, 'gestalt.json'),
+        JSON.stringify({ browser: { capture: ['playwright'], upload: ['chrome-devtools'] } }),
+      );
+      writeFileSync(
+        join(home, 'browser.json'),
+        JSON.stringify({ capture: ['chrome-devtools', 'aside'] }),
+      );
+      const { browser } = loadConfig({}, { skipDotEnv: true });
+      expect(browser.capture).toEqual(['chrome-devtools', 'aside']);
+      expect(browser.upload).toEqual(['chrome-devtools']);
+      expect(browser.record).toEqual(['chrome-devtools']);
+    });
+  });
+
+  it('모르는 도구 이름은 경고하고 그 칸만 뺀다', () => {
+    const warned = inTempRepo((_dir, home) => {
+      writeFileSync(join(home, 'browser.json'), JSON.stringify({ capture: ['aside', 'netscape'] }));
+      expect(loadConfig({}, { skipDotEnv: true }).browser.capture).toEqual(['aside']);
+    });
+    expect(warned).toContain('browser.capture');
+  });
+
+  it('사용자 전역 browser.json이 깨졌으면 경고하고 기본값으로 간다', () => {
+    const warned = inTempRepo((_dir, home) => {
+      writeFileSync(join(home, 'browser.json'), '{');
+      expect(loadConfig({}, { skipDotEnv: true }).browser.upload).toEqual([
+        'aside',
+        'chrome-devtools',
+      ]);
+    });
+    expect(warned).toContain('browser.json');
   });
 });
 
