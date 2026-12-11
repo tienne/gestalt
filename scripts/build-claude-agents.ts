@@ -47,6 +47,7 @@ const SHORT_DESCRIPTIONS: Record<string, string> = {
   'quality-reviewer': '코드 품질 리뷰',
   'security-reviewer': '보안 리뷰',
   'writing-reviewer': '문장 어투 리뷰',
+  'visual-reviewer': '화면 전후 캡처를 요구사항과 대조',
   'continuity-judge': '리뷰 결과 정합 판정',
   'suggestion-verifier': '리뷰 제안 게시 전 검증',
   'code-review-writer': '리뷰 코멘트 문장 작성',
