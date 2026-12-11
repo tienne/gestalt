@@ -199,6 +199,7 @@ base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 
 - 캡처는 페이지 영역만 찍습니다. 브라우저 탭이나 주소창은 넣지 않습니다.
 - 로그인이 필요한 화면은 사람이 로그인해 둔 브라우저 세션을 씁니다. 자격 증명을 대신 입력하지 않습니다. 세션이 없으면 그 쌍은 `unverified`에 `로그인 필요`로 남깁니다.
 - 저장은 `"$visTmp/<label>-before.png"`와 `"$visTmp/<label>-after.png"`입니다.
+- `label`은 파일 이름과 코멘트 지문 줄에 그대로 들어가므로 `^[0-9A-Za-z가-힣._-]{1,60}$`에 맞는 슬러그로 만듭니다. 화면 이름과 상태를 `-`로 잇고 그 밖의 글자는 `-`로 바꾸고 맨 앞의 `.`은 떼고 60자에서 자릅니다. 다른 화면과 겹치면 뒤에 `-2`, `-3`을 붙입니다. 화면 이름이 경로나 따옴표를 담아도 `$visTmp` 밖에 쓰거나 셸 인자를 깨지 않게 하려는 겁니다.
 - 움직임 후보(`"motion": true`)는 [움직임 녹화](#움직임-녹화)의 조건에 걸릴 때만 녹화하고 나머지는 정지 이미지로 찍습니다. 정지 이미지로 찍을 때는 움직임이 드러나는 순간을 고르고 `note`에 `움직임 후보, 정지 이미지로 비교`를 적습니다.
 
 결과를 `"$visTmp/visual.json"`에 파일 쓰기 도구로 남깁니다.
@@ -210,15 +211,15 @@ base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 
   "headSha": "<headSha>",
   "pairs": [
     {
-      "label": "목록-빈 상태",
+      "label": "목록-빈-상태",
       "screen": "목록",
       "state": "빈 목록",
       "url": { "before": "https://stage.example.com/list", "after": "https://pr-42.preview.example.com/list" },
       "viewport": "1280x800",
       "theme": "light",
       "files": ["src/list/EmptyState.tsx"],
-      "before": "<절대 경로>/목록-빈 상태-before.png",
-      "after": "<절대 경로>/목록-빈 상태-after.png",
+      "before": "<절대 경로>/목록-빈-상태-before.png",
+      "after": "<절대 경로>/목록-빈-상태-after.png",
       "note": ""
     }
   ],
@@ -259,6 +260,7 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments" --paginate \
 shasum -a 256 "$visTmp/<label>-after.<png|webp>" | cut -c1-16
 ```
 
+- `label`은 [찍기](#찍기)에서 만든 슬러그 값으로 비교합니다.
 - 화면 `label`과 수정 후 캡처 지문이 지난 라운드와 같으면 그 화면은 판정에 넘기지 않고 코멘트에도 싣지 않습니다. 리포트에는 `지난 라운드와 같음: <label>`로 한 줄 남깁니다.
 - 수정 전 캡처는 비교하지 않습니다. base가 같으면 같고 base가 바뀌었으면 수정 후도 다시 봐야 합니다.
 - 렌더링이 매번 조금씩 다르면(시각, 커서 깜박임) 지문이 달라져 다시 올립니다. 같은 화면을 한 번 더 올리는 쪽이라 놓치는 화면은 없습니다.

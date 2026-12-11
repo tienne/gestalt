@@ -120,6 +120,16 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(skill).toMatch(/references\/visual-review\.md#정리/);
   });
 
+  it('화면 label은 파일 이름에 안전한 슬러그로 만들고 그 값으로 비교한다', () => {
+    const shoot = section(ref, '### 찍기');
+    expect(shoot).toContain('`^[0-9A-Za-z가-힣._-]{1,60}$`');
+    expect(shoot).toContain('맨 앞의 `.`은 떼고');
+    expect(shoot).toContain('`-2`, `-3`을 붙입니다');
+    expect(section(ref, '### 지난 라운드와 같은 화면 빼기')).toContain('슬러그 값으로 비교합니다');
+    expect(ref).not.toContain('"label": "목록-빈 상태"');
+    expect(agent).not.toContain('"label": "목록-빈 상태"');
+  });
+
   it('같은 head로 다시 리뷰해도 코멘트를 두 번 올리지 않는다', () => {
     const body = section(ref, '### 코멘트 본문');
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');

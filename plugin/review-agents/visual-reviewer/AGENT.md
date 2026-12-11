@@ -82,7 +82,7 @@ You are the Visual Reviewer agent.
 {
   "screens": [
     {
-      "label": "목록-빈 상태",
+      "label": "목록-빈-상태",
       "requirementStatus": "confirmed",
       "verdict": "mismatch",
       "requirementRefs": [{ "source": "jira:PROJ-123", "quote": "빈 목록이면 '아직 예약이 없어요'를 보여준다" }],
