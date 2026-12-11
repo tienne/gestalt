@@ -50,7 +50,7 @@ describe('브라우저 도구 고르기 공용 문서', () => {
       const text = read(file);
       expect(text, file).toContain('browser-choice.md');
       for (const purpose of purposes) expect(text, `${file} ${purpose}`).toContain(purpose);
-      expect(text, file).not.toMatch(/순서로 고른다\(aside|순서로 고릅니다\(aside/);
+      expect(text, file).not.toMatch(/순서로 고른다\(aside|순서로 고릅니다\(aside|기본은 aside/);
     }
   });
 });

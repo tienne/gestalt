@@ -580,7 +580,7 @@ gh api "repos/{owner}/{repo}" --jq .visibility
 
 GitHub에는 첨부 이미지를 올리는 공개 API가 없습니다. **로그인된 브라우저로 PR 화면의 코멘트 입력칸에 파일을 넣어서** 주소를 받아 옵니다. 코멘트는 제출하지 않습니다.
 
-브라우저 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `upload` 순서로 고릅니다. 기본은 aside 다음 chrome-devtools입니다. 쓸 도구가 없으면 [업로드가 안 될 때](#업로드가-안-될-때)로 갑니다.
+브라우저 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `upload` 순서로 고릅니다. 쓸 도구가 없으면 [업로드가 안 될 때](#업로드가-안-될-때)로 갑니다.
 
 절차는 이렇습니다.
 

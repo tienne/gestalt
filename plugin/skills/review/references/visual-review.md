@@ -196,7 +196,7 @@ git worktree add --detach "$wtRoot/head" "$headSha"
 
 ### 찍기
 
-브라우저 도구는 [브라우저 도구 고르기](../../_shared/browser-choice.md)의 `capture` 순서로 고릅니다. 기본은 aside 다음 chrome-devtools입니다. 쓸 도구가 없으면 `브라우저 도구 없음`으로 건너뜁니다.
+브라우저 도구는 [브라우저 도구 고르기](../../_shared/browser-choice.md)의 `capture` 순서로 고릅니다. 쓸 도구가 없으면 `브라우저 도구 없음`으로 건너뜁니다.
 
 base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 스크롤바가 달라서 섞으면 그 차이가 변화처럼 보입니다. 화면과 상태마다 base를 먼저, head를 나중에 찍습니다.
 
