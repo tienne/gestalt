@@ -85,6 +85,8 @@ const TOOL_OVERRIDES: Record<string, string[]> = {
   // 스킬이 본문과 사전 스캔 결과를 인라인으로 넘기므로 셸이 없다. AGENT.md의 humanize-scan,
   // humanize-check 절은 원문이 파일로 있을 때만 돈다.
   'humanize-monolith': READ_TOOLS,
+  // PR head가 그린 화면과 외부 요구사항 원문을 읽는 자리라 셸을 주지 않는다. diff는 스킬이 프롬프트에 싣는다.
+  'visual-reviewer': READ_TOOLS,
   'slack-messenger': READ_TOOLS,
   'jira-writer': READ_TOOLS,
   explainer: READ_TOOLS,
