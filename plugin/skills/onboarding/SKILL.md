@@ -53,7 +53,7 @@ outputs:
 | `ges_onboarding { action: "guide" }` | IR 칸, 그림 목록(`visuals[].catalogId`와 데이터 예시), 규칙, 예시 IR을 받는다. 한 번만 부른다 |
 | `Read`, `Grep`, `Bash`(`git log`, `gh pr`, `test -L`, `grep -nE`) | 레포의 문서, 커밋, PR, 코드를 읽고 쓸 자리와 결과 파일을 점검한다. 레포 파일은 고치지 않는다 |
 | `Write` | `<repoRoot>/.gestalt/onboarding/<slug>/onboarding.json`을 쓴다. IR을 도구 인자로 넘기지 않는다 |
-| `ges_onboarding { action: "validate", slug, repoRoot }` | 스키마와 lint(근거 참조, 기능 단계 순서, 카탈로그 id, 그림 데이터, 명령 쉬운 말)를 본다 |
+| `ges_onboarding { action: "validate", slug, repoRoot }` | 스키마와 lint(근거 참조, 기능 단계 순서, 카탈로그 id, 그림 데이터, 명령 쉬운 말)를 본다. 지도와 칩 표가 가리키는 기능 id, 칸 key, 근거 id는 스키마 단계에서 `INVALID_ONBOARDING`으로 걸린다 |
 | `ges_onboarding { action: "render", slug, repoRoot }` | 검사를 통과한 IR로 같은 폴더에 `index.html`을 쓴다 |
 
 ## 전체 흐름
@@ -61,7 +61,7 @@ outputs:
 1. **입력 확인.** `repoRoot`가 없으면 현재 작업 디렉토리로 하고 어느 레포인지 한 줄로 알린다. `reader`가 없으면 "개발자가 볼 화면인가요, 기획자나 디자이너처럼 코드를 안 보는 분이 볼 화면인가요?"로 묻는다. 둘 다 같은 IR에 실리고 화면에서 바꿀 수 있다고 덧붙인다. 결과가 그 레포의 `.gestalt/onboarding/` 아래에 쓰인다는 것도 알린다.
 2. **형식 받기.** `guide`를 한 번 부른다. `visuals`, `rules`, `document`, `example`을 읽는다. 그림은 `visuals[].catalogId`에 있는 것만 쓴다.
 3. **레포 읽기.** [근거 모으기](#근거-모으기)대로 문서, 커밋, PR, 코드를 읽고 근거 목록을 만든다. 도구 호출 40번 안쪽을 목표로 잡는다.
-4. **레포 특성 판단.** 읽은 내용으로 `repo.traits`(1~6개)를 정한다. 특성에 따라 핵심 기능과 그림, 예시를 고르는 기준은 [`references/traits.md`](./references/traits.md)에 있다. 정한 특성과 핵심 기능 후보를 한 줄씩 보고하고 진행한다.
+4. **레포 특성 판단.** 읽은 내용으로 `repo.traits`(1~6개)와 `repo.kind`를 정한다. 특성에 따라 핵심 기능과 그림, 예시를 고르는 기준은 [`references/traits.md`](./references/traits.md)에, `repo.kind` 판정과 지도 묶는 법은 아래 [기능 지도와 칩 표](#기능-지도와-칩-표)에 있다. 정한 특성과 종류, 핵심 기능 후보를 한 줄씩 보고하고 진행한다.
 5. **IR 쓰기.** 쓰기 전에 slug와 쓸 자리를 [쓰기 전 점검](#쓰기-전-점검)대로 본다. 그다음 [`references/ir.md`](./references/ir.md)를 따라 `onboarding.json`을 쓴다. 1에서 고른 독자는 최상위 `reader`에 넣는다. 이 값이 HTML에 기본 독자로 박혀서 어느 호스트에서 열든 그쪽이 먼저 보인다. 지킬 것은 아래 [설명 규칙](#설명-규칙)이다.
 6. **검사.** `validate`를 부른다. `errors`는 고치고 다시 부른다. 세 번 돌려도 남는 `warnings`는 그대로 두고 보고에 적는다. 경고 가운데 `EXPLANATION_UNVERIFIED`는 근거를 못 찾은 설명이라 억지로 없애지 않는다. 통과하면 [비밀 값 점검](#비밀-값-점검)을 돌린다. 걸린 게 있으면 고치고 `validate`를 다시 부른다.
 7. **렌더.** `render`를 부른다. 응답의 `reader`, `htmlPath`, `htmlUrl`을 받는다. `reader`가 1에서 고른 값과 다르면 IR의 `reader`를 고치고 6으로 돌아간다. 옛 서버는 응답에 `reader`가 없고 더 옛 서버는 `htmlUrl`도 없다. `reader`가 없으면 `Read`로 `jsonPath`를 열어 `reader`를 보고 같은 식으로 맞춘다. 옛 서버도 IR의 `reader`를 HTML에 기본 독자로 박는 건 같다. `RENDER_BLOCKED`면 `lintErrors`를 고쳐 6으로 돌아간다.
@@ -112,13 +112,34 @@ grep -nE '[A-Za-z0-9_\-]{32,}|-----BEGIN|(password|passwd|secret|token)[[:space:
 
 ## 설명 규칙
 
-- **화면 틀은 고정이다.** `questions`의 `what`, `principle`, `why`, `start` 넷을 다 채우고 `features[]`는 기능마다 `flow → example → why → more` 네 단계를 이 순서로 하나씩 둔다. 틀을 바꾸거나 섹션을 더하지 않는다.
+- **화면 틀은 고정이다.** `questions`의 `what`, `principle`, `why`, `start` 넷을 다 채우고 `features[]`는 기능마다 `flow → example → why → more` 네 단계를 이 순서로 하나씩 둔다. 틀을 바꾸거나 섹션을 더하지 않는다. 기능 지도(`map`)와 칩 표(`features[].facts`)는 틀이 정해 둔 선택 칸이라 채우면 정해진 자리에 나온다.
 - **레포 내용을 스킬에 박지 않는다.** 핵심 기능, 그림, 예시는 이번에 읽은 레포에서 고른다. 다른 레포에서 본 기능 이름이나 예시를 옮겨 쓰지 않는다.
 - **동작 원리와 설계 이유를 쓴다.** "src/a.ts, src/b.ts가 있다" 같은 나열은 `FILE_LIST_ONLY` 경고가 난다. 그 코드가 받는 것, 하는 일, 돌려주는 것과 그렇게 만든 이유를 쓴다.
 - **두 독자 말은 따로 쓴다.** `head`, `body`, `summary`, `task`는 `{ developer, nontech }` 둘 다 쓴다. developer는 모듈과 함수 이름을 써도 되고 nontech는 파일 이름이나 함수 이름 없이 무엇을 해 주는지를 쓴다. 같은 글을 두 번 넣으면 `COPY_SAME` 경고가 난다.
 - **명령 이름은 두 독자 모두에게 보인다.** 스킬 이름, CLI 명령, npm 스크립트처럼 사람이 직접 치는 이름은 `commands[]`에 넣고 `plain`에 비개발자용 쉬운 말 한 줄을 붙인다. `plain`이 비었거나 이름과 같으면 lint 오류다. 기능의 `commands`와 `start.entries[].command`는 여기 적은 이름만 쓴다.
+- **단계별 그림.** 기능의 `example` 단계는 `stepper`로 입력 하나가 거치는 순서를 그린다. `why` 단계는 설계 이유를 보여 주는 그림을 단다. 고른 방식과 버린 방식을 견주면 `compare-columns`, 문서 한 구절이 이유면 `source-cite`다.
+- **본문에 이름을 늘어놓지 않는다.** `head`나 `body` 한 문장에 백틱 식별자나 파일 경로를 5개 이상 넣지 않는다. 늘어놓아야 할 이름은 그 기능의 칩 표로 옮기고 문장은 그 부품들이 무슨 일을 하는지를 쓴다.
 - **그림은 카탈로그에서만 고른다.** `what`, `principle`, `why`와 기능의 `flow` 단계에는 그림을 단다. `visual.catalogId`는 guide의 `visuals`에 있는 값만 쓰고 데이터 모양은 그 항목의 `example`을 따른다. SVG나 HTML을 IR에 넣지 않는다. 설명에 맞는 그림이 카탈로그에 없으면 가장 가까운 그림으로 그리거나 그림 없이 쓰고(what, principle, why와 flow 단계는 그림이 필수라 가까운 그림을 쓴다) 어떤 그림이 모자랐는지 보고에 적는다. 새 그림을 스킬이 지어내지 않는다.
 - **시작 지점은 할 일로 쓴다.** `start.entries[]`는 "무엇을 바꾸려면 어디를 보면 되는지"다. `task`는 할 일, `place`는 레포 기준 상대 경로, `command`는 그때 칠 명령이다.
+
+## 기능 지도와 칩 표
+
+둘 다 선택 칸이다. 기능이 셋 이상이면 지도를, 기능마다 기대는 부품(도구, 코드, 에이전트, 저장소 같은)이 있으면 칩 표를 채운다. 칸 모양은 [`references/ir.md`](./references/ir.md#기능-지도)에 있다.
+
+- **레포 종류(`repo.kind`).** 칩 표 기본 칸을 고르는 값이다. 레포에서 아래 순서로 처음 맞는 줄을 쓴다.
+
+  | 이런 근거가 있으면 | kind |
+  |---|---|
+  | 플러그인 매니페스트(`plugin.json` 같은)나 MCP 서버 매니페스트 | `harness` |
+  | 웹 프레임워크 의존과 화면 라우트 | `web-app` |
+  | `package.json`의 `bin` | `cli` |
+  | `package.json`의 `exports`만 있다 | `library` |
+  | 위에 없다 | `generic` |
+
+- **지도 묶음.** 명령과 기능을 하는 일로 묶는다. 묶는 근거는 레포에서 찾는다. 디렉토리 구성, 매니페스트, 문서 목차가 같은 묶음을 가리키면 그 파일을 `evidence`에 달고 `verified: true`로 둔다. 근거를 못 찾아 전체 흐름을 보고 묶었으면 `verified: false`로 둔다. 묶음은 1~8개, 기능 하나는 한 묶음에만 넣는다.
+- **칩 표 칸.** guide의 `factColumns[repo.kind]` 기본 목록에서 시작한다. 이 목록을 그대로 쓰면 `columns`를 비워 둔다. 기본 목록에 없는 칸이 필요하면 `columns`에 기본 칸까지 함께 적고 더한다(6칸까지). 칩이 없는 칸은 화면에서 빠진다.
+- **칩 근거.** 파일이나 도구 이름 칩은 그 파일이나 도구 정의를 근거로 단다. 개념 칩("스펙 JSON" 같은)의 `evidence`는 그 개념을 정의하는 코드나 문서를 가리킨다. 못 찾으면 `verified: false`로 두고 화면에 "확인 안 됨"이 붙는다.
+- 지도와 칩 표는 비개발자 쪽에서도 보인다. 칸 이름이 용어면 `label`을 `{ developer, nontech }`로 나눠 쉬운 말을 붙인다.
 
 ## 브라우저 열기
 
@@ -143,7 +164,7 @@ CLI를 따로 만들지 않고 스킬이 호스트의 여는 명령을 부른다
 짧게 알린다.
 
 - `htmlPath`와 처음 보이는 독자(render 응답의 `reader`, 옛 서버면 IR의 `reader`). 다른 쪽 말은 화면 위쪽 토글로 볼 수 있다는 한 줄
-- 판단한 레포 특성과 세운 핵심 기능 이름
+- 판단한 레포 특성과 `repo.kind`, 세운 핵심 기능 이름. 지도를 채웠으면 묶음 수와 확인 안 된 묶음
 - 확인 안 된 설명 수와 그 자리(질문 이름이나 기능 이름)
 - 남은 lint 경고 코드별 개수
 - 카탈로그에 없어서 가까운 그림으로 대신한 자리가 있으면 그 자리와 모자란 그림
