@@ -213,13 +213,22 @@ idb list-targets
 
 | 하는 일 | 명령 |
 |---|---|
+| companion 붙이기와 떼기 | `idb connect <udid>`, `idb disconnect <udid>` |
+| 화면 크기 | `idb describe` (`width_points`, `height_points`) |
 | 화면 트리 | `idb ui describe-all` |
 | 탭 | `idb ui tap <x> <y>` |
+| 스와이프 | `idb ui swipe <x1> <y1> <x2> <y2> --duration <초>` |
 | 입력 | `idb ui text "텍스트"` |
 | 앱 설치와 실행 | `idb install <app>`, `idb launch <번들 id>` |
+| 앱 종료 | `idb terminate <번들 id>` |
 | 스크린샷 | `idb screenshot <파일>` |
+| 화면 녹화 | `idb video <파일.mp4> &`로 시작하고 `kill -INT <PID>`로 끝낸다 |
 
 접근성 트리는 시뮬레이터에서만 나온다. 실기기에는 쓰지 않는다.
+
+좌표는 픽셀이 아니라 포인트다. 다른 명령을 부르기 전에 `idb connect <udid>`를 먼저 한 번 부른다. 안 붙이면 `Failed to connect to companion`과 함께 소켓을 못 찾는다는 에러로 끝난다. 시뮬레이터가 여럿 켜져 있으면 명령마다 `--udid <udid>`를 붙인다.
+
+녹화는 `SIGINT`로 끝내야 mp4가 마무리된다. `SIGKILL`로 끊은 파일은 못 읽는다.
 
 `idb list-targets`가 `Failed to run ['--list', '1']`로 실패하면 xcode-select가 CommandLineTools를 가리키는 경우다. [기기 확인](#기기-확인)처럼 `DEVELOPER_DIR`을 붙인다.
 
