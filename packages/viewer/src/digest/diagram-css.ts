@@ -185,7 +185,8 @@ const DIGEST_KEYFRAMES = `@keyframes dg-ping{0%,100%{transform:none}50%{transfor
 `;
 
 /**
- * 도식 진입 규칙만. 공용 그림 진입 규칙과 키프레임을 따로 싣는 온보딩은 키프레임이 겹치지 않게 이것만 부른다
+ * 도식 진입 규칙만. 온보딩은 공용 그림 진입 규칙과 키프레임, 위젯 단계 공개 규칙을 따로 싣기 때문에
+ * 그 규칙이 두 번 실리지 않게 이것만 부른다
  */
 export function diagramEnterCss(scope = ''): string {
   return (
