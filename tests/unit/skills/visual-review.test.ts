@@ -91,6 +91,18 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(shoot).toContain('base와 head는 같은 도구로 찍습니다');
   });
 
+  it('설정을 읽기 전에 base와 head 커밋을 받아 두고 못 받으면 빈 설정으로 넘어가지 않는다', () => {
+    const cfg = section(ref, '## 설정 읽기');
+    expect(cfg).toContain(
+      'git cat-file -e "$baseSha^{commit}" 2>/dev/null || git fetch origin "$baseSha"',
+    );
+    expect(cfg.indexOf('git fetch origin "$baseSha"')).toBeLessThan(
+      cfg.indexOf('git show "$baseSha:gestalt.json"'),
+    );
+    expect(cfg).toContain('빈 설정으로 넘어가지 않고 시각 리뷰를 건너뜁니다');
+    expect(section(ref, '## 실패하면')).toContain('커밋을 못 받음');
+  });
+
   it('같은 head로 다시 리뷰해도 코멘트를 두 번 올리지 않는다', () => {
     const body = section(ref, '### 코멘트 본문');
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');

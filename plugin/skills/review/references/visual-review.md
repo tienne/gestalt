@@ -18,6 +18,18 @@ PR이 화면을 바꾸면 수정 전(base)과 수정 후(head) 화면을 찍어 
 
 화면을 띄우는 방법은 `gestalt.json`의 `visualReview` 칸에 있습니다. 키와 기본값은 [`docs/configuration.md`](https://github.com/tienne/gestalt/blob/main/docs/configuration.md)의 화면 변경 리뷰 절에 있습니다.
 
+**읽기 전에 base와 head 커밋이 로컬에 있는지 먼저 봅니다.** 로컬 클론의 base 브랜치가 오래됐으면 PR의 `base.sha`가 아직 없습니다. 그대로 두면 아래 `git show`가 조용히 빈 값을 돌려줘서 설정이 없는 레포처럼 보이고 base 워크트리도 못 꺼냅니다. 최신 base를 받는 4.5단계는 이 단계보다 뒤에 돕니다.
+
+```bash
+# github PR
+git cat-file -e "$baseSha^{commit}" 2>/dev/null || git fetch origin "$baseSha"
+git cat-file -e "$headSha^{commit}" 2>/dev/null || git fetch origin "pull/<번호>/head"
+# 로컬 PR이나 브랜치는 커밋이 이미 로컬에 있어서 fetch하지 않습니다. 확인만 합니다
+git cat-file -e "$baseSha^{commit}" && git cat-file -e "$headSha^{commit}"
+```
+
+fetch한 뒤에도 둘 중 하나가 없으면 빈 설정으로 넘어가지 않고 시각 리뷰를 건너뜁니다(`<base 또는 head> 커밋을 못 받음`).
+
 **head가 아니라 base 커밋에서 읽습니다.** `local.install`과 `local.dev`는 리뷰하는 사람 머신에서 실행할 명령입니다. head에서 읽으면 PR 하나로 그 명령을 바꿀 수 있습니다.
 
 ```bash
@@ -27,7 +39,7 @@ PR이 화면을 바꾸면 수정 전(base)과 수정 후(head) 화면을 찍어 
 git show "$baseSha:gestalt.json" 2>/dev/null | jq '.visualReview // {}'
 ```
 
-파일이 없거나 JSON이 깨졌으면 빈 설정(`{}`)으로 보고 기본값으로 진행합니다. 기본값에는 프리뷰 주소와 로컬 실행 명령이 없으므로 결국 [화면을 띄울 수단이 없음](#실패하면)으로 끝납니다. 그래도 요구사항 수집과 화면 목록은 리포트에 남깁니다.
+커밋은 있는데 파일이 없거나 JSON이 깨졌으면 빈 설정(`{}`)으로 보고 기본값으로 진행합니다. 기본값에는 프리뷰 주소와 로컬 실행 명령이 없으므로 결국 [화면을 띄울 수단이 없음](#실패하면)으로 끝납니다. 그래도 요구사항 수집과 화면 목록은 리포트에 남깁니다.
 
 자리 표시는 이렇게 풉니다.
 
@@ -132,9 +144,9 @@ gh api "repos/{owner}/{repo}/collaborators/{author}/permission" --jq .permission
 
 base와 head를 각각 임시 워크트리로 꺼냅니다. 리뷰 대상 레포 작업 트리와 `$visTmp` 밖에 둡니다.
 
+두 커밋은 [설정 읽기](#설정-읽기)에서 이미 받아 뒀습니다.
+
 ```bash
-# github PR이면 head를 먼저 가져옵니다
-git fetch origin "pull/<번호>/head"
 wtRoot="$(mktemp -d -t gestalt-visual-wt)"
 git worktree add --detach "$wtRoot/base" "$baseSha"
 git worktree add --detach "$wtRoot/head" "$headSha"
@@ -352,6 +364,7 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments" -F body=@"$visTmp/comment
 
 | 자리 | 리포트에 남길 이유 |
 | --- | --- |
+| fetch한 뒤에도 base나 head 커밋이 없음 | `<base 또는 head> 커밋을 못 받음` |
 | 프리뷰도 로컬 설정도 없음 | `화면을 띄울 수단 없음` |
 | 외부 기여자 PR이고 로컬 실행 허락을 못 받음 | `외부 기여자 PR이라 로컬 실행 안 함` |
 | base나 head 설치, 기동 실패 | `<base 또는 head> 기동 실패: <에러 한 줄>` |
