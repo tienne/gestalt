@@ -103,6 +103,21 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(section(ref, '## 실패하면')).toContain('커밋을 못 받음');
   });
 
+  it('찍고 나면 서버와 워크트리를 정리하고 남은 게 없는지 확인한다', () => {
+    const run = section(ref, '### 로컬 실행');
+    expect(run).toContain('local-run.json');
+    expect(run).toContain('&& pwd -P)"');
+    expect(run).toMatch(/판정을 기다리지 않고 바로 \[정리\]\(#정리\)/);
+    const clean = section(ref, '### 서버와 워크트리');
+    expect(clean).toContain('git worktree remove --force "$wtRoot/base"');
+    expect(clean).toContain('git worktree prune');
+    expect(clean).toContain('case "$cwd" in "$wtRoot"/*) kill "$pid" ;; esac');
+    expect(clean).toContain('git worktree list --porcelain | grep -F "$wtRoot"');
+    expect(clean).toContain('정리 못 함');
+    expect(section(ref, '### 캡처 폴더')).toContain('rm -rf "$visTmp"');
+    expect(skill).toMatch(/references\/visual-review\.md#정리/);
+  });
+
   it('같은 head로 다시 리뷰해도 코멘트를 두 번 올리지 않는다', () => {
     const body = section(ref, '### 코멘트 본문');
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');

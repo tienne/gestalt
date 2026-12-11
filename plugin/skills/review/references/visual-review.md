@@ -147,25 +147,23 @@ base와 head를 각각 임시 워크트리로 꺼냅니다. 리뷰 대상 레포
 두 커밋은 [설정 읽기](#설정-읽기)에서 이미 받아 뒀습니다.
 
 ```bash
-wtRoot="$(mktemp -d -t gestalt-visual-wt)"
+git worktree prune
+# macOS의 /var는 /private/var 심링크라 실제 경로로 풀어 둡니다. 정리 때 프로세스 cwd와 견주는 값입니다
+wtRoot="$(cd "$(mktemp -d -t gestalt-visual-wt)" && pwd -P)"
 git worktree add --detach "$wtRoot/base" "$baseSha"
 git worktree add --detach "$wtRoot/head" "$headSha"
 ```
 
+`git worktree prune`은 지난 리뷰가 중간에 끊겨 폴더만 사라진 워크트리 기록을 지웁니다. 폴더가 남아 있는 다른 `gestalt-visual-wt` 워크트리는 건드리지 않습니다. 다른 세션이 지금 쓰고 있을 수 있어서입니다.
+
 - 워크트리마다 `local.install`을 돌린 뒤 `local.dev`의 `{port}`를 그쪽 포트로 바꿔 백그라운드로 띄우고 PID를 받아 둡니다.
+- 띄우자마자 `wtRoot`와 PID, 포트를 `"$visTmp/local-run.json"`에 파일 쓰기 도구로 적어 둡니다. Bash 호출마다 셸이 새로 떠서 변수가 안 남고 대화가 압축되면 값을 잃습니다. [정리](#정리)는 이 파일을 읽어서 합니다.
 - 5초마다 `curl -sf -o /dev/null "http://localhost:<port><readyPath>"`로 확인합니다. 설치부터 응답까지 `readyTimeoutSec`를 넘기면 실패로 봅니다.
 - 포트가 이미 쓰이고 있으면 띄우지 않습니다. 다른 워크트리의 서버 화면이 찍힙니다(`포트 사용 중: <포트>`).
 - 개발 서버가 환경이나 포트를 고르라고 입력을 기다리면 백그라운드에서 멈춥니다. 그때는 설정이 잘못된 것이니 대신 고르지 않고 실패로 봅니다(`dev 명령이 입력을 기다림`).
 - 주소가 200을 줘도 화면은 늦게 그려질 수 있습니다. 찍기 전에 찍을 요소가 그려질 때까지 기다립니다. 빈 화면을 보고 실패로 판정하지 않습니다.
 
-**끝나면 성공이든 실패든 서버를 끄고 워크트리를 지웁니다.**
-
-```bash
-kill <basePid> <headPid> 2>/dev/null
-git worktree remove --force "$wtRoot/base"
-git worktree remove --force "$wtRoot/head"
-rm -rf "$wtRoot"
-```
+**찍기와 녹화가 끝나면 판정을 기다리지 않고 바로 [정리](#정리)합니다.** 중간에 실패해도 같습니다.
 
 ### 찍기
 
@@ -301,7 +299,7 @@ Agent {
 
 움직임 쌍의 webp도 같은 입력칸에 넣습니다. GitHub 첨부 문서의 형식 목록에는 webp가 없지만 코멘트 입력칸은 애니메이션 webp를 받고 다시 인코딩하지 않은 채 `image/webp`로 돌려줍니다(2026-12-12 확인). 목록에 없는 형식이라 막힐 수 있으니 webp만 주소가 안 생기면 그 쌍은 정지 이미지로 바꿔 png를 다시 올립니다. 파일 하나는 10MB를 넘지 않게 합니다.
 
-업로드가 안 되면 이미지 없이 판정 표만 올리고 리포트에 캡처 파일 경로를 남깁니다. 이때는 `$visTmp`를 지우지 않습니다.
+업로드가 안 되면 이미지 없이 판정 표만 올리고 리포트에 캡처 파일 경로를 남깁니다. 이때 `$visTmp`를 남기는 규칙은 [정리](#정리)에 있습니다.
 
 ### 인라인 코멘트에 붙이기
 
@@ -358,7 +356,47 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments" -F body=@"$visTmp/comment
 
 개수가 1 이상이면 올리지 않고 그 코멘트가 이미 있다고 리포트에 적습니다. 새 head면 새 코멘트를 올립니다. 이전 코멘트는 지우거나 고치지 않습니다. 라운드마다 화면이 어떻게 바뀌었는지가 남습니다.
 
-올린 뒤 `rm -rf "$visTmp"`로 치웁니다.
+올린 뒤 [정리](#정리)의 캡처 폴더 규칙대로 `$visTmp`를 치웁니다.
+
+## 정리
+
+정리는 두 번에 나눠 합니다. 서버와 워크트리는 화면을 다 찍은 뒤에, 캡처를 둔 작업 칸은 게시까지 끝난 뒤에 치웁니다. 판정과 게시는 캡처 파일만 쓰고 서버는 안 씁니다.
+
+### 서버와 워크트리
+
+[로컬 실행](#로컬-실행)으로 띄웠을 때만 합니다. 프리뷰로 찍었으면 치울 게 없습니다. 찍기와 녹화가 끝난 직후에 하고 중간에 실패해서 시각 리뷰를 건너뛸 때도 반드시 거칩니다. `"$visTmp/local-run.json"`에서 `wtRoot`와 PID, 포트를 읽어 씁니다.
+
+```bash
+# 1. 서버를 끕니다. dev 명령이 띄운 자식 프로세스가 포트를 잡고 남을 수 있어 포트로 한 번 더 봅니다.
+#    그 워크트리 안에서 뜬 프로세스만 끕니다. 같은 포트를 다른 프로그램이 쓰고 있을 수 있어서입니다
+kill <basePid> <headPid> 2>/dev/null
+for port in <basePort> <headPort>; do
+  for pid in $(lsof -ti "tcp:$port" -sTCP:LISTEN); do
+    cwd="$(lsof -a -p "$pid" -d cwd -Fn | sed -n 's/^n//p')"
+    case "$cwd" in "$wtRoot"/*) kill "$pid" ;; esac
+  done
+done
+
+# 2. 워크트리를 지우고 기록까지 비웁니다
+git worktree remove --force "$wtRoot/base"
+git worktree remove --force "$wtRoot/head"
+rm -rf "$wtRoot"
+git worktree prune
+
+# 3. 남은 게 없는지 확인합니다. 아무것도 안 나와야 합니다
+git worktree list --porcelain | grep -F "$wtRoot"
+lsof -ti "tcp:<basePort>" -sTCP:LISTEN; lsof -ti "tcp:<headPort>" -sTCP:LISTEN
+```
+
+3번에서 뭔가 나오면 한 번 더 지웁니다. 그래도 남으면 그 경로나 포트를 리포트에 적습니다(`정리 못 함: <경로 또는 포트>`). 사람이 직접 치울 수 있게 하려는 것이고 리뷰는 멈추지 않습니다.
+
+### 캡처 폴더
+
+`$visTmp`는 게시까지 끝나면 `rm -rf "$visTmp"`로 지웁니다. 아래 경우엔 남겨 두고 리포트에 경로를 적습니다. 사람이 캡처를 직접 봐야 하는 경우라서입니다.
+
+- 업로드가 안 돼서 이미지 없이 올렸을 때
+- `prTarget`이 `local`이나 `none`이라 게시를 안 했을 때
+- 사람이 게시를 거절했을 때
 
 ## 실패하면
 
@@ -376,6 +414,7 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments" -F body=@"$visTmp/comment
 | 업로드 실패 | `업로드 실패` (판정 표는 이미지 없이 올림) |
 | 녹화나 webp 변환 실패 | `녹화 대체: <이유>` (그 화면만 정지 이미지로 비교) |
 | 재리뷰에서 찍은 화면이 전부 지난 라운드와 같음 | `지난 라운드와 화면 변화 없음` (판정과 게시 건너뜀) |
+| 정리 뒤에도 워크트리나 서버가 남음 | `정리 못 함: <경로 또는 포트>` (리뷰는 계속) |
 
 시각 리뷰 전체를 건너뛰어도 3단계 리뷰어와 4단계 판정, 4.7단계 인라인 코멘트는 그대로 갑니다. 일부 화면만 실패했으면 나머지 화면으로 계속합니다.
 
@@ -392,4 +431,6 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments" -F body=@"$visTmp/comment
 - 못 찍은 화면: <unverified>
 - 건너뜀: <실패 표의 이유 — 다 돌았으면 이 줄을 뺀다>
 - PR 코멘트: <html_url — 안 올렸으면 이유>
+- 정리: <로컬 실행이면 "워크트리 2개 지움, 서버 끔", 남은 게 있으면 그 경로나 포트 — 프리뷰였으면 이 줄을 뺀다>
+- 캡처 위치: <`$visTmp`를 남겼을 때만 그 경로>
 ```
