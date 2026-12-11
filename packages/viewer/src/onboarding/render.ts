@@ -390,14 +390,16 @@ function evidenceScene(ir: Onboarding): string {
   );
 }
 
-/** 모든 설명. 사이드바의 확인 안 된 설명 수를 센다 */
-function explanations(ir: Onboarding): Explanation[] {
+/** "확인 안 됨"이 붙는 자리 전부. 설명 하나, 지도 묶음 하나, 칩 하나가 각각 한 자리다 */
+function verifiableMarks(ir: Onboarding): Array<{ verified: boolean }> {
   return [
     ir.questions.what,
     ir.questions.principle,
     ir.questions.why,
     ir.questions.start,
     ...ir.features.flatMap((f) => f.stages),
+    ...(ir.map?.groups ?? []),
+    ...ir.features.flatMap((f) => f.facts?.rows.flatMap((r) => r.chips) ?? []),
   ];
 }
 
@@ -437,7 +439,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     READERS.map((r) => ({ side: r, reader: r, name: READER_NAMES[r], pressed: r === side })),
   );
   const scenes = scenesOf(ir);
-  const unverified = explanations(ir).filter((x) => !x.verified).length;
+  const unverified = verifiableMarks(ir).filter((x) => !x.verified).length;
   const sidebar = shellSidebar({
     brand: '레포 온보딩',
     repo: ir.repo.name,

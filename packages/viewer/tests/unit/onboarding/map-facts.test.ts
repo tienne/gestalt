@@ -301,3 +301,30 @@ describe('칩 표 렌더', () => {
     expect(facts.indexOf('data-column="skill"')).toBeLessThan(facts.indexOf('data-column="store"'));
   });
 });
+
+describe('사이드바의 확인 안 된 수', () => {
+  const unverifiedCount = (html: string): number =>
+    Number(html.match(/확인 안 된 설명<\/dt>\s*<dd>(\d+)</)![1]);
+
+  it('지도 묶음과 칩의 verified: false를 같이 센다', () => {
+    // 짐작한 묶음 하나와 빌드 기록 칩 하나
+    expect(unverifiedCount(render(withMapAndFacts()))).toBe(2);
+  });
+
+  it('화면에 붙은 확인 안 됨 표시 수와 같다', () => {
+    const ir = withMapAndFacts();
+    ir.questions.why.verified = false;
+    ir.features[0]!.facts!.rows[0]!.chips.push(chip('추측한 도구', [], false));
+    const html = render(ir);
+    expect(unverifiedCount(html)).toBe(4);
+    expect(html.match(/class="ob-unverified"/g)).toHaveLength(4);
+  });
+
+  it('지도와 칩 표가 다 확인됐으면 0이다', () => {
+    const ir = withMapAndFacts();
+    ir.map!.groups[1]!.verified = true;
+    ir.map!.groups[1]!.evidence = ['readme'];
+    ir.features[0]!.facts!.rows[1]!.chips[0]!.verified = true;
+    expect(unverifiedCount(render(ir))).toBe(0);
+  });
+});
