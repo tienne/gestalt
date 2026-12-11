@@ -69,6 +69,8 @@ export function buildStatusConfigInfo(
     ruleSourceErrorCount: (config?.ruleSourceErrors ?? []).length,
     ruleSourceWarningCount: (config?.ruleSourceWarnings ?? []).length,
     visualReview: summarizeVisualReview(config),
+    // 스킬은 브라우저 도구를 이 순서로 고른다(plugin/skills/_shared/browser-choice.md)
+    browser: config?.browser ?? null,
   };
 }
 
