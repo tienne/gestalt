@@ -585,7 +585,7 @@ GitHub에는 첨부 이미지를 올리는 공개 API가 없습니다. **로그�
 절차는 이렇습니다.
 
 1. `{prUrl}`을 엽니다. GitHub 로그인 화면이 뜨면 멈추고 사람에게 로그인을 부탁합니다.
-2. 페이지 맨 아래 새 코멘트 입력칸을 찾습니다. 그 칸에 딸린 `input[type=file]`에 이미지 파일을 넣습니다 (Playwright면 `setInputFiles`, chrome-devtools면 `upload_file`). 한 번에 하나씩 넣습니다. 여러 개를 한꺼번에 넣으면 어느 주소가 어느 파일인지 순서가 보장되지 않습니다.
+2. 페이지 맨 아래 새 코멘트 입력칸을 찾습니다. 그 칸에 딸린 `input[type=file]`에 이미지 파일을 넣습니다 (aside와 Playwright면 `setInputFiles`, chrome-devtools면 `upload_file`, orca면 `orca upload <절대 경로>`). aside는 로컬 경로를 못 읽으니 파일을 세션 폴더의 `./artifacts`에 먼저 써 둡니다. 고른 도구가 여기 없으면 [브라우저 도구 고르기](../_shared/browser-choice.md)의 도구 표에서 파일 올리기 방법을 봅니다. 한 번에 하나씩 넣습니다. 여러 개를 한꺼번에 넣으면 어느 주소가 어느 파일인지 순서가 보장되지 않습니다.
 3. 입력칸 값에 `https://github.com/user-attachments/assets/`로 시작하는 주소가 생길 때까지 기다립니다. 30초 안에 안 생기면 실패로 봅니다.
 4. 생긴 주소를 파일 이름과 짝지어 `uploaded[<파일>] = <주소>`로 보관합니다. webp도 같은 입력칸에 같은 방법으로 넣습니다. webp 하나만 주소가 안 생기면 그 쌍을 [이미지로 대체](#움직임-녹화)해 png를 다시 올립니다(`fallback`: `업로드 실패`).
 5. 모든 파일을 올리고 나면 **입력칸을 비웁니다.** 코멘트 버튼은 누르지 않습니다. 비우지 않으면 GitHub이 입력칸 내용을 브라우저에 임시저장해 두어 다음에 PR을 열 때 그대로 남아 있습니다.
