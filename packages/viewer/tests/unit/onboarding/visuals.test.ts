@@ -86,6 +86,45 @@ describe('drawVisual', () => {
     expect(visualsCss('.ob ')).toContain('.ob .zoom-btn,.ob .replay-btn{display:none}');
   });
 
+  it('도식은 본문 글자 크기를 넘지 않는 폭 범위를 달고 감싼다', () => {
+    const html = drawVisual(parseVisual({ catalogId: 'hub', data: SAMPLE_DATA.hub })!, 'x');
+    const m = html.match(/^<div class="ob-fit" style="--ob-fit-min:(\d+)px;--ob-fit-max:(\d+)px">/);
+    expect(m).not.toBeNull();
+    expect(Number(m![2])).toBeGreaterThan(Number(m![1]));
+  });
+
+  it('비교 칸의 긴 문장은 말줄임 없이 줄을 바꿔 다 보인다', () => {
+    const label = '생각하는 쪽과 고치는 쪽이 갈라져 맥락을 두 번 넘겨야 하고 호출 비용이 따로 든다';
+    const data = {
+      columns: [
+        { title: '전', items: [{ label }] },
+        { title: '후', items: [{ label: '키 없이 돈다' }] },
+      ],
+    };
+    const html = drawVisual(parseVisual({ catalogId: 'compare-columns', data })!, 'x');
+    const svg = html.slice(html.indexOf('<svg'), html.indexOf('</svg>'));
+    expect(svg).not.toContain('…');
+    expect(svg).toContain('<tspan');
+  });
+
+  it('다섯 단계 흐름도 그림 칸에 들면 가로로 눕힌다', () => {
+    const data = { steps: ['읽기', '묻기', '점수', '쓰기', '검사'].map((label) => ({ label })) };
+    const html = drawVisual(parseVisual({ catalogId: 'flow', data })!, 'x');
+    const m = html.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)!;
+    expect(Number(m[1])).toBeGreaterThan(Number(m[2]));
+  });
+
+  it('시퀀스 목록은 접힌 목록으로 넣고 늘 보이는 낭독 목록은 안 붙인다', () => {
+    const html = drawVisual(
+      parseVisual({ catalogId: 'sequence', data: SAMPLE_DATA.sequence })!,
+      'ob-w2',
+    );
+    expect(html).toMatch(
+      /<details class="dg-outline"><summary>목록으로 보기<\/summary><ul><li>[^<]*요청/,
+    );
+    expect(html).not.toContain('sr-only');
+  });
+
   it('그림 스크립트는 디자인 시스템 런타임 둘이다', () => {
     expect(VISUAL_SCRIPTS).toHaveLength(2);
   });

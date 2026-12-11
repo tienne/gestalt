@@ -106,6 +106,25 @@ const ONBOARDING_CSS = `.ob-copy { margin: 0; overflow-wrap: anywhere; }
 const SEQUENCE_PREVIEW_CSS = `.ob-figure .wg-msg.w-hide, .ob-figure .wg-actor.w-hide { visibility: visible; opacity: .3; }
 `;
 
+/**
+ * 그림을 그림 칸 폭에 맞게 키워 가운데에 둔다. 폭 범위는 visuals.ts의 fit이 그림마다 style 속성으로 넘긴다.
+ * 범위를 안 받은 그림(디자인 시스템 그림)은 이 규칙에 안 걸린다
+ */
+const FIT_CSS = `.ob-fit .dg-svg, .ob-fit .wg-svg { width: clamp(var(--ob-fit-min), 100%, var(--ob-fit-max)); height: auto; margin-inline: auto; }
+`;
+
+/**
+ * 시퀀스 모양. 참여자 머리는 채운 칩으로, 반복 구간은 섹션 머리표 색 틀로 그려 눈에 띄게 한다.
+ * 메시지 라벨은 굵게, 그 아래 설명 줄(wg-enote)은 보조 글자로 둔다. 설명 줄은 온보딩만 쓰는 칸이라 규칙도 여기 둔다
+ */
+const SEQUENCE_LOOK_CSS = `.ob-figure .wg-actor rect { fill: var(--gestalt-color-surface-2); stroke: var(--gestalt-color-line-subtle); }
+.ob-figure .wg-svg .wg-actor text { font-weight: var(--gestalt-weight-semibold); }
+.ob-figure .wg-loop rect { stroke: var(--gestalt-color-mark); }
+.ob-figure .wg-loop-tab { fill: var(--gestalt-color-mark-subtle); stroke: var(--gestalt-color-mark); }
+.ob-figure .wg-svg .wg-elabel { font-weight: var(--gestalt-weight-semibold); }
+.ob-figure .wg-svg .wg-enote { font-weight: var(--gestalt-weight-regular); fill: var(--muted); }
+`;
+
 /** 두 쪽 말을 다 싣고 한쪽은 CSS가 숨긴다. tag는 블록이면 p, 줄 안이면 span */
 function copyHtml(c: Copy, tag: 'p' | 'span', cls: string): string {
   return READERS.map(
@@ -313,7 +332,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     label: '온보딩 정보',
   });
 
-  const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}${SEQUENCE_PREVIEW_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
+  const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}${SEQUENCE_PREVIEW_CSS}${FIT_CSS}${SEQUENCE_LOOK_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
 
   return [
     '<!doctype html>',
