@@ -352,11 +352,7 @@ describe('식별자 나열 경고', () => {
   };
 
   it('한 문장에 4개면 안 걸리고 5개면 걸린다', () => {
-    const sentencePaths = (fn: (ir: OnboardingInput) => void) =>
-      at(fn, 'IDENTIFIER_LIST')
-        .map((i) => i.path)
-        .filter((p) => p.includes('.sentences.'));
-    expect(sentencePaths(body(`${names(4)}가 있다.`))).toEqual([]);
+    expect(codes(body(`${names(4)}가 있다.`))).not.toContain('IDENTIFIER_LIST');
     const [issue] = at(body(`${names(5)}가 있다.`), 'IDENTIFIER_LIST');
     expect(issue).toMatchObject({
       severity: 'warning',
@@ -419,53 +415,53 @@ describe('식별자 나열 경고', () => {
 });
 
 describe('칸 전체의 식별자 경고', () => {
-  const tick = (n: number, from = 0) =>
-    Array.from({ length: n }, (_, i) => `\`name${from + i}\``).join(', ');
+  // 한 문장에 3개씩만 넣어 문장 경고(5개) 없이 칸 전체 합만 늘린다
+  const spread = (n: number) => {
+    const out: string[] = [];
+    for (let i = 0; i < n; i += 3) {
+      const size = Math.min(3, n - i);
+      out.push(`${Array.from({ length: size }, (_, k) => `\`name${i + k}\``).join(', ')}가 있다.`);
+    }
+    return out.join(' ');
+  };
   const body = (text: string) => (ir: OnboardingInput) => {
     ir.questions.principle.body.developer = text;
   };
   const paragraph = 'questions.principle.body.developer';
 
-  it('기준값 바로 아래면 안 걸리고 기준값이면 걸린다', () => {
-    const below = IDENTIFIER_PARAGRAPH_LIMIT - 1;
-    expect(at(body(`${tick(below)}가 있다.`), 'IDENTIFIER_LIST')).toEqual([]);
-    const [issue] = at(
-      body(`${tick(below)}가 있다. 그리고 ${tick(1, below)}도 있다.`),
-      'IDENTIFIER_LIST',
-    );
-    expect(issue).toMatchObject({ severity: 'warning', path: paragraph });
-    expect(issue?.message).toContain(`${IDENTIFIER_PARAGRAPH_LIMIT}개`);
+  it('기준값은 문장 기준보다 커서 두 검사가 겹치지 않는다', () => {
+    expect(IDENTIFIER_PARAGRAPH_LIMIT).toBe(6);
+    expect(IDENTIFIER_PARAGRAPH_LIMIT).toBeGreaterThan(IDENTIFIER_LIMIT);
   });
 
-  it('문장 하나하나는 적어도 칸 전체로 모이면 걸린다', () => {
-    const text = Array.from(
-      { length: IDENTIFIER_PARAGRAPH_LIMIT },
-      (_, i) => `${tick(1, i)}가 있다.`,
-    ).join(' ');
-    expect(splitSentences(text)).toHaveLength(IDENTIFIER_PARAGRAPH_LIMIT);
-    expect(at(body(text), 'IDENTIFIER_LIST').map((i) => i.path)).toEqual([paragraph]);
+  it('여러 문장에 걸쳐 5개면 안 걸리고 6개면 걸린다', () => {
+    expect(at(body(spread(5)), 'IDENTIFIER_LIST')).toEqual([]);
+    const [issue, ...rest] = at(body(spread(6)), 'IDENTIFIER_LIST');
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({ severity: 'warning', path: paragraph });
+    expect(issue?.message).toContain('6개');
   });
 
   it('같은 칸에서 문장 경고가 났으면 문단 경고는 내지 않는다', () => {
-    const text = `${tick(IDENTIFIER_LIMIT)}가 있다. 그리고 ${tick(2, IDENTIFIER_LIMIT)}도 있다.`;
+    const crowded = Array.from({ length: IDENTIFIER_LIMIT }, (_, k) => `\`dense${k}\``).join(', ');
+    const text = `${crowded}가 있다. ${spread(2)}`;
     expect(at(body(text), 'IDENTIFIER_LIST').map((i) => i.path)).toEqual([
       `${paragraph}.sentences.0`,
     ]);
   });
 
   it('개발자 말과 쉬운 말, head와 body를 따로 센다', () => {
-    const half = tick(IDENTIFIER_PARAGRAPH_LIMIT - 1);
     expect(
       at((ir) => {
         const x = ir.questions.principle;
-        x.head.developer = `${half}가 있다`;
-        x.body.developer = `${half}가 있다`;
-        x.body.nontech = `${half}가 있다`;
+        x.head.developer = spread(5);
+        x.body.developer = spread(5);
+        x.body.nontech = spread(5);
       }, 'IDENTIFIER_LIST'),
     ).toEqual([]);
     expect(
       at((ir) => {
-        ir.features[0]!.stages[2]!.head.nontech = `${tick(IDENTIFIER_PARAGRAPH_LIMIT)}가 있다`;
+        ir.features[0]!.stages[2]!.head.nontech = spread(6);
       }, 'IDENTIFIER_LIST').map((i) => i.path),
     ).toEqual(['features.0.stages.2.head.nontech']);
   });
@@ -553,13 +549,7 @@ describe('실제 온보딩 샘플', () => {
     expect(found.map((i) => i.path)).not.toContain('features.0.stages.3.body.developer');
   });
 
-  it('샘플은 한 문장에 3개를 넘지 않지만 칸 전체로 세면 식별자 경고가 난다', () => {
-    const found = lintOnboarding(sample()).filter((i) => i.code === 'IDENTIFIER_LIST');
-    expect(found.length).toBeGreaterThanOrEqual(1);
-    expect(found.every((i) => !i.path.includes('.sentences.'))).toBe(true);
-    expect(found.map((i) => i.path)).toEqual([
-      'features.1.stages.3.head.developer',
-      'features.1.stages.3.body.developer',
-    ]);
+  it('샘플은 문장으로도 칸 전체로도 식별자 경고가 없다', () => {
+    expect(lintOnboarding(sample()).filter((i) => i.code === 'IDENTIFIER_LIST')).toEqual([]);
   });
 });

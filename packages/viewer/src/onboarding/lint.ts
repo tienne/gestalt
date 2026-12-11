@@ -79,10 +79,10 @@ export function isFileListOnly(text: string): boolean {
 export const IDENTIFIER_LIMIT = 5;
 
 /**
- * head나 body 한 칸 전체에 식별자가 이만큼 모여도 알린다. 실제 샘플(tests/fixtures/onboarding/gestalt-sample.json)에서
- * 1건 이상 걸리고 guide 예시 IR에서는 0건인 값 중 가장 큰 값이다
+ * head나 body 한 칸 전체에 식별자가 이만큼 모여도 알린다. 문장 기준보다 커야 한 문장 검사와 겹치지 않아서
+ * 문장마다는 4개 이하로 흩어 쓴 경우만 이 값에 걸린다
  */
-export const IDENTIFIER_PARAGRAPH_LIMIT = 3;
+export const IDENTIFIER_PARAGRAPH_LIMIT = 6;
 
 const BACKTICK_SPAN = /`[^`\n]*`/g;
 // 백틱 밖의 경로. 슬래시로 이은 조각은 마지막에 확장자가 붙으면 센다. 슬래시 없는 이름(constants.ts)은 알려진 확장자일 때만 센다.
