@@ -461,8 +461,11 @@ git worktree add --detach "$baseWt" "$baseRef"
 ```
 
 - 의존성 설치와 서버 기동은 레포의 개발 서버 명령(README나 `package.json`의 `dev`, `start`)을 그대로 씁니다. 수정 후 서버와 포트가 겹치지 않게 다른 포트를 줍니다.
+- 개발 서버 명령이 환경이나 포트를 고르라고 입력을 기다리면 백그라운드에서 멈춰 버립니다. 그 명령의 스크립트 본문이나 CLI 코드를 읽어 결국 부르는 명령과 넘기는 환경변수를 찾고 그걸 직접 부릅니다. 수정 후 서버도 같은 명령과 같은 환경변수로 띄웁니다.
 - 설치부터 주소가 응답할 때까지 **5분**을 넘기면 실패로 봅니다(`fallback`: `base 기동 5분 초과`). 서버는 백그라운드로 띄우고 PID를 `basePid`에 받아 둔 뒤 5초마다 `curl -sf -o /dev/null <주소>`로 확인합니다.
 - 기동이 실패하면 `fallback`에 `base 기동 실패: <에러 한 줄>`을 적습니다.
+- 주소가 200을 돌려줘도 화면은 한참 뒤에 그려질 수 있습니다. 번들러가 첫 요청 때 모듈을 변환하면 서버를 띄운 직후 첫 로드가 수십 초 걸리고 그동안 빈 화면이 납니다. 녹화 전에 수정 전과 수정 후 화면을 한 번씩 열어 녹화할 요소가 그려질 때까지 기다립니다. 빈 화면을 보고 기동 실패로 판정하지 않습니다.
+- 녹화할 화면이 실험 플래그나 원격 설정으로 가려져 있으면 레포가 둔 로컬 덮어쓰기(git에 안 들어가는 설정 파일 같은 것)로 켭니다. 수정 전과 수정 후 워크트리에 같은 값을 둡니다. 덮어쓸 수단이 없으면 `fallback`에 `화면 못 띄움: <이유>`를 적습니다.
 
 **녹화가 끝나면 성공이든 실패든 base 워크트리를 지웁니다.** 빌드 결과물(`node_modules`, `.next`, `dist` 같은)은 워크트리 안에 있으므로 워크트리와 함께 지워집니다.
 
@@ -478,69 +481,77 @@ git worktree list | grep -c "gestalt-base-wt"   # 0이어야 합니다
 
 1. `new_page`로 기록된 `url`을 엽니다. 수정 전이면 주소의 호스트와 포트만 base 서버로 바꿉니다. 경로와 쿼리는 그대로 둡니다.
 2. `resize_page`로 기록된 `viewport`를 맞추고 `emulate`로 기록된 `theme`(색 구성표)을 맞춥니다. 화면이 다 그려질 때까지 기다립니다.
-3. `screencast_start`에 `filePath`를 `"$shotTmp/<label>-before.mp4"`(수정 후면 `-after.mp4`)로 줘서 녹화를 시작합니다.
+3. `screencast_start`를 `filePath` 없이 불러 녹화를 시작하고 응답에 나온 저장 경로를 받아 둡니다. chrome-devtools MCP는 작업 폴더 밖 경로를 거절하는데 `$shotTmp`는 git 공용 디렉토리 아래라 거절됩니다. 시작한 시각도 `recStart`로 적어 둡니다. 아래 5번에서 자를 자리를 정할 때 씁니다.
 4. `steps`를 차례로 돌립니다.
 
    | `action` | 웹에서 |
    | --- | --- |
-   | `scroll` | `evaluate_script`로 `target` 요소에 `scrollBy({ left: dx, top: dy })`를 부릅니다. `behavior`를 주지 않아야 페이지의 CSS `scroll-behavior`가 그대로 드러납니다. `target`이 `window`면 `window.scrollBy`입니다 |
+   | `scroll` | `evaluate_script`로 `target` 요소에 `scrollBy({ left: dx, top: dy })`를 부릅니다. `behavior`를 주지 않아야 페이지의 CSS `scroll-behavior`가 그대로 드러납니다. `target`이 `window`면 `window.scrollBy`입니다. `ms`는 웹에서 쓰지 않습니다 |
    | `tap` | `evaluate_script`로 `document.querySelector(target).click()`을 부릅니다 |
    | `wait` | `evaluate_script`로 `ms`만큼 기다립니다 |
+   | `reload` | `navigate_page`의 `type: "reload"`로 다시 불러옵니다 |
 
-   `target`을 못 찾거나 스크립트가 에러를 내면 녹화를 멈추고 `fallback`에 `조작 실패: <단계 번호와 이유>`를 적습니다.
-5. `screencast_stop`으로 녹화를 끝냅니다.
+   `target`을 못 찾거나 스크립트가 에러를 내면 녹화를 멈추고 `fallback`에 `조작 실패: <단계 번호와 이유>`를 적습니다. 움직임이 시작되는 순간(그 조작을 부르기 직전이나 `reload` 뒤 녹화할 요소가 처음 보인 순간)에 `recStart`부터 지난 초를 `motionStartSec`로 적어 둡니다.
+5. `screencast_stop`으로 녹화를 끝내고 3번에서 받아 둔 파일을 `mv`로 `"$shotTmp/<label>-before.mp4"`(수정 후면 `-after.mp4`)로 옮깁니다.
 
-**iOS 시뮬레이터 녹화.** `platform`이 `ios`인 쌍은 4번 대신 이 절을 따릅니다. 웹과 다른 건 `steps`를 도구 호출로 옮기는 부분과 서버 대신 앱을 빌드하는 부분뿐입니다. 녹화본은 아래 5번 webp 변환을 그대로 탑니다. 아래 목록의 번호는 이 절 안의 순서이고 바깥 절은 "위 3번", "아래 5번"처럼 위치를 붙여 부릅니다. mobile-mcp가 연결돼 있지 않으면 `fallback`에 `녹화 도구 없음: mobile-mcp`를 적고 이미지로 대체합니다.
+**iOS 시뮬레이터 녹화.** `platform`이 `ios`인 쌍은 4번 대신 이 절을 따릅니다. 웹과 다른 건 `steps`를 도구 호출로 옮기는 부분과 수정 전 화면을 만드는 부분뿐입니다. 녹화본은 아래 5번 webp 변환을 그대로 탑니다. 아래 목록의 번호는 이 절 안의 순서이고 바깥 절은 "위 3번", "아래 5번"처럼 위치를 붙여 부릅니다.
 
-1. 쌍에 `app`이 없으면 레포를 보고 `workspace`(또는 `project`)와 `scheme`, `bundleId`, `device`를 정해 manifest에 먼저 적습니다. 꼴은 [`../_shared/screen-change.md`](../_shared/screen-change.md#움직임-쌍)에 있습니다. 이미 있으면 고치지 않고 그대로 씁니다. 그다음 `mobile_list_available_devices`로 기기 목록을 받아 이름이 `app.device`와 같은 iOS 시뮬레이터를 고르고 그 udid를 `$udid`로 씁니다. 같은 이름이 없으면 `fallback`에 `녹화 도구 없음: 시뮬레이터 <app.device>`를 적고 이미지로 대체합니다. 켜진 시뮬레이터가 없으면 `xcrun simctl boot "$udid"`로 켭니다. 수정 전과 수정 후는 같은 시뮬레이터에서 찍습니다.
-2. 수정 전 앱은 base 코드로 다시 빌드합니다. 위 3번의 `git worktree add`와 정리 절차를 그대로 쓰고 서버 대신 `xcodebuild`로 시뮬레이터용 앱을 만듭니다. 빌드 결과물이 기본 위치(`~/Library/Developer/Xcode/DerivedData`)에 남지 않게 `-derivedDataPath`를 base 워크트리 안으로 잡습니다. 그래야 워크트리를 지울 때 함께 지워집니다.
+기기 도구는 [`device` 스킬 Step 2](../device/SKILL.md#step-2--도구-고르기)의 표로 고릅니다. 우리 앱을 시뮬레이터에서 확인하는 자리라 `check` 줄의 idb입니다. 명령은 [idb 절](../device/references/tools.md#idb-check와-qa-ios-시뮬레이터)에 있습니다. `idb`가 없으면 설치하지 않고 `fallback`에 `녹화 도구 없음: idb`를 적고 이미지로 대체합니다. 아래 `idb` 명령에는 전부 `--udid "$udid"`를 붙입니다.
 
-   ```bash
-   derived="$baseWt/.derived-data"
-   ( cd "$baseWt" && xcodebuild -workspace "<app.workspace>" -scheme "<app.scheme>" \
-       -configuration Debug -destination "platform=iOS Simulator,id=$udid" \
-       -derivedDataPath "$derived" build > "$baseWt/xcodebuild.log" 2>&1 ) &
-   buildPid=$!
-   for _ in $(seq 60); do kill -0 "$buildPid" 2>/dev/null || break; sleep 5; done
-   timedOut=0
-   if kill -0 "$buildPid" 2>/dev/null; then kill "$buildPid"; timedOut=1; fi   # 5분 넘김
-   wait "$buildPid"; buildExit=$?
-   app="$(find "$derived/Build/Products" -maxdepth 2 -name '*.app' -print -quit)"
-   ```
+1. 쌍에 `app`이 없으면 레포를 보고 값을 정해 manifest에 먼저 적습니다. 꼴은 [`../_shared/screen-change.md`](../_shared/screen-change.md#움직임-쌍)에 있습니다. 이미 있으면 고치지 않고 그대로 씁니다. 그다음 `idb list-targets`로 기기 목록을 받아 이름이 `app.device`와 같은 iOS 시뮬레이터를 고르고 그 udid를 `$udid`로 씁니다. 같은 이름이 없으면 `fallback`에 `녹화 도구 없음: 시뮬레이터 <app.device>`를 적고 이미지로 대체합니다. 켜진 시뮬레이터가 없으면 `xcrun simctl boot "$udid"`로 켭니다. 그다음 `idb connect "$udid"`로 companion을 붙입니다. 안 붙이면 다음 `idb` 호출이 companion 소켓을 못 찾고 실패합니다. 수정 전과 수정 후는 같은 시뮬레이터에서 찍습니다.
+2. 수정 전 앱을 준비합니다. 녹화할 화면이 어디서 그려지는지에 따라 길이 갈립니다.
+   - **네이티브 화면이면** base 코드로 앱을 다시 빌드합니다. 위 3번의 `git worktree add`와 정리 절차를 그대로 쓰고 서버 대신 `xcodebuild`로 시뮬레이터용 앱을 만듭니다. 빌드 결과물이 기본 위치(`~/Library/Developer/Xcode/DerivedData`)에 남지 않게 `-derivedDataPath`를 base 워크트리 안으로 잡습니다. 그래야 워크트리를 지울 때 함께 지워집니다.
 
-   - `app`에 `workspace` 대신 `project`가 있으면 `-workspace` 대신 `-project "<app.project>"`를 씁니다. 의존성 받기(`pod install`, Swift 패키지 받기)가 필요하면 빌드 앞에서 돌리고 이 시간도 5분에 넣습니다.
-   - 의존성 받기부터 빌드가 끝날 때까지 **5분**을 넘기면 실패로 봅니다(`timedOut`이 1, `fallback`: `base 기동 5분 초과`). 5분 안에 빌드가 0이 아닌 값으로 끝나거나 `.app`이 안 나오면 `fallback`에 `base 기동 실패: <에러 한 줄>`을 적습니다. 에러 한 줄은 `xcodebuild.log`에서 `error:`로 시작하는 첫 줄입니다.
-   - `mobile_install_app`의 `path`에 `$app`(`.app` 폴더)을 넘겨 설치합니다.
+     ```bash
+     derived="$baseWt/.derived-data"
+     ( cd "$baseWt" && xcodebuild -workspace "<app.workspace>" -scheme "<app.scheme>" \
+         -configuration Debug -destination "platform=iOS Simulator,id=$udid" \
+         -derivedDataPath "$derived" build > "$baseWt/xcodebuild.log" 2>&1 ) &
+     buildPid=$!
+     for _ in $(seq 60); do kill -0 "$buildPid" 2>/dev/null || break; sleep 5; done
+     timedOut=0
+     if kill -0 "$buildPid" 2>/dev/null; then kill "$buildPid"; timedOut=1; fi   # 5분 넘김
+     wait "$buildPid"; buildExit=$?
+     app="$(find "$derived/Build/Products" -maxdepth 2 -name '*.app' -print -quit)"
+     ```
 
-3. `mobile_launch_app`에 `app.bundleId`를 `packageName`으로 줘서 띄우고 첫 화면이 다 그려질 때까지 기다립니다. 녹화할 화면까지 가는 길도 `steps`에 넣어 두 녹화가 같은 길로 갑니다. 그 길이 길어 움직임이 늦게 시작하면 `durationSec`를 늘리지 말고 아래 5번 변환의 `-ss`를 움직임이 시작하는 초로 옮깁니다.
-4. `mobile_start_screen_recording`에 `output`을 `"$shotTmp/<label>-before.mp4"`(수정 후면 `-after.mp4`)로 줘서 녹화를 시작합니다. 이 도구는 `.mp4`만 받습니다. `timeLimit`에 `durationSec`보다 몇 초 긴 값을 줘서 멈추지 못한 녹화가 계속 돌지 않게 합니다.
-5. `steps`를 차례로 돌립니다.
+     - `app`에 `workspace` 대신 `project`가 있으면 `-workspace` 대신 `-project "<app.project>"`를 씁니다. 의존성 받기(`pod install`, Swift 패키지 받기)가 필요하면 빌드 앞에서 돌리고 이 시간도 5분에 넣습니다.
+     - 의존성 받기부터 빌드가 끝날 때까지 **5분**을 넘기면 실패로 봅니다(`timedOut`이 1, `fallback`: `base 기동 5분 초과`). 5분 안에 빌드가 0이 아닌 값으로 끝나거나 `.app`이 안 나오면 `fallback`에 `base 기동 실패: <에러 한 줄>`을 적습니다. 에러 한 줄은 `xcodebuild.log`에서 `error:`로 시작하는 첫 줄입니다.
+     - `idb install "$app"`으로 설치합니다.
+   - **앱 안 웹뷰 화면이고 그 웹 코드가 이 레포에 있으면** 앱을 빌드하지 않습니다. 위 3번대로 base 서버를 띄우고 시뮬레이터에 이미 깔린 앱을 그 서버에 붙입니다. 붙이는 수단은 레포가 둔 로컬 서버 연결 명령(시뮬레이터 앱이 로컬 주소를 보게 바꾸는 스크립트 같은 것)이고 manifest의 `app.webview.connect`에 적습니다. 수정 후 녹화는 같은 명령으로 수정 후 서버에 다시 붙입니다. 앱이 안 깔려 있거나 연결 명령이 없으면 `fallback`에 `웹뷰 연결 수단 없음`을 적고 이미지로 대체합니다. 연결 명령이 시뮬레이터 설정(앱 환경값, 신뢰할 인증서)을 바꾸므로 녹화가 끝나면 바꾸기 전 상태로 되돌립니다. 원래 다른 로컬 주소를 보고 있었으면 그 주소로 다시 붙입니다.
+3. `idb launch "<app.bundleId>"`로 띄우고 첫 화면이 다 그려질 때까지 기다립니다. 웹뷰 길이면 위 3번처럼 서버를 띄운 직후 첫 로드가 오래 걸리니 녹화할 화면이 보일 때까지 `idb screenshot`으로 확인합니다. 녹화할 화면까지 가는 길도 `steps`에 넣어 두 녹화가 같은 길로 갑니다. 녹화 전에 맞춰야 하는 위치(목록 맨 아래처럼)도 녹화를 켜기 전에 `steps`와 같은 도구로 맞춥니다.
+4. `idb video "$shotTmp/<label>-before.mp4" &`(수정 후면 `-after.mp4`)로 녹화를 시작하고 PID를 `videoPid`에, 시작한 시각을 `recStart`에 받아 둡니다. 1~2초 기다렸다가 조작을 시작합니다. 녹화가 켜지는 데 시간이 걸려서 바로 조작하면 앞부분이 잘립니다.
+5. `steps`를 차례로 돌립니다. 좌표는 포인트 단위이고 화면 크기는 `idb describe`의 `width_points`, `height_points`입니다.
 
    | `action` | iOS에서 |
    | --- | --- |
-   | `scroll` | `mobile_swipe_on_screen`을 부릅니다. 이 도구는 `dx`, `dy` 대신 방향(`direction`)과 거리(`distance`)를 받습니다. 손가락이 내용과 반대로 움직이므로 `dy`가 양수면 `up`, 음수면 `down`, `dx`가 양수면 `left`, 음수면 `right`이고 `distance`는 그 절댓값입니다. `target`이 화면 전체가 아니면 `mobile_list_elements_on_screen`에서 찾은 그 요소의 가운데 좌표를 `x`, `y`로 줘서 거기서 밉니다 |
-   | `tap` | `mobile_list_elements_on_screen`으로 화면 요소를 받아 접근성 라벨이 `target`과 같은 요소를 찾고 그 요소의 `ref`나 가운데 좌표로 `mobile_click_on_screen_at_coordinates`를 부릅니다. 요소 목록은 화면이 바뀌면 다시 받습니다 |
-   | `wait` | `ms`만큼 기다립니다. 여러 단계를 `mobile_batch_commands`로 묶을 때는 `delay` 단계(`{"milliseconds": ms}`)로 넣습니다 |
+   | `scroll` | `idb ui swipe <x1> <y1> <x2> <y2> --duration <초>`를 부릅니다. 손가락이 내용과 반대로 움직이므로 `dy`가 양수면 아래에서 위로 밉니다. 시작점과 끝점은 `target`의 가운데를 기준으로 `dx`, `dy`의 절반씩 벌리고 화면 밖으로 나가면 화면 끝에서 자릅니다. `target`이 화면 전체가 아니면 `idb ui describe-all`에서 접근성 라벨이 `target`과 같은 요소의 `frame` 가운데를 씁니다. `--duration`은 `ms`를 초로 바꿔 넣고 없으면 0.3초입니다. 당기는 동안 보이는 바운스는 `ms`를 1초 넘게 줘야 영상에 잡힙니다 |
+   | `tap` | `idb ui describe-all`로 화면 요소를 받아 접근성 라벨이 `target`과 같은 요소를 찾고 그 `frame` 가운데로 `idb ui tap <x> <y>`를 부릅니다. 요소 목록은 화면이 바뀌면 다시 받습니다 |
+   | `wait` | `ms`만큼 기다립니다 |
+   | `reload` | `idb terminate "<app.bundleId>"` 뒤 `idb launch "<app.bundleId>"`로 앱을 다시 띄웁니다 |
 
-   `target` 라벨을 못 찾거나 도구가 에러를 내면 녹화를 멈추고 `fallback`에 `조작 실패: <단계 번호와 이유>`를 적습니다.
+   `target` 라벨을 못 찾거나 도구가 에러를 내면 녹화를 멈추고 `fallback`에 `조작 실패: <단계 번호와 이유>`를 적습니다. 웹과 같이 움직임이 시작되는 순간 `recStart`부터 지난 초를 `motionStartSec`로 적어 둡니다.
 
-6. `mobile_stop_screen_recording`으로 녹화를 끝냅니다. 돌려준 파일 경로가 4번에서 준 `output`과 다르면 그 파일을 `"$shotTmp/<label>-before.mp4"`로 옮깁니다.
-7. **녹화가 끝나면 성공이든 실패든 위 3번 정리 절차로 base 워크트리를 지웁니다.** 빌드 결과물과 빌드 로그는 워크트리 안에 있으므로 함께 지워집니다. 빌드가 아직 돌고 있으면 `kill "$buildPid"`를 먼저 부릅니다.
-8. 수정 후 녹화는 현재 브랜치 코드로 같은 `xcodebuild` 명령(같은 `app` 값)을 돌려 만든 앱으로 합니다. `-derivedDataPath`는 `mktemp -d -t gestalt-ios-after`로 만든 임시 폴더로 잡고 녹화가 끝나면 지웁니다. 같은 번들 ID라 `mobile_install_app`이 base 앱을 덮어씁니다. 그다음 이 절의 3번부터 6번을 같은 `steps`와 같은 시뮬레이터로 돌려 `"$shotTmp/<label>-after.mp4"`를 만들고 아래 5번 변환으로 `-after.webp`를 만듭니다. 수정 후 빌드가 안 되면 [이미지 준비](#이미지-준비)와 같이 멈추고 알립니다.
+6. 마지막 조작이 끝나고 움직임이 멈출 때까지 기다린 뒤 `kill -INT "$videoPid"; wait "$videoPid"`로 녹화를 끝냅니다. `SIGINT`가 아니라 `SIGKILL`로 끊으면 mp4가 마무리되지 않아 못 읽습니다.
+7. **녹화가 끝나면 성공이든 실패든 위 3번 정리 절차로 base 워크트리를 지웁니다.** 빌드 결과물과 빌드 로그는 워크트리 안에 있으므로 함께 지워집니다. 빌드가 아직 돌고 있으면 `kill "$buildPid"`를 먼저 부릅니다. 웹뷰 길이면 base 서버도 함께 끕니다. 마지막에 `idb disconnect "$udid"`로 companion을 뗍니다.
+8. 수정 후 녹화는 수정 후 앱으로 합니다. 네이티브 길이면 현재 브랜치 코드로 같은 `xcodebuild` 명령(같은 `app` 값)을 돌려 만든 앱을 `idb install`로 덮어씁니다. `-derivedDataPath`는 `mktemp -d -t gestalt-ios-after`로 만든 임시 폴더로 잡고 녹화가 끝나면 지웁니다. 웹뷰 길이면 수정 후 서버에 다시 붙입니다. 그다음 이 절의 3번부터 6번을 같은 `steps`와 같은 시뮬레이터로 돌려 `"$shotTmp/<label>-after.mp4"`를 만들고 아래 5번 변환으로 `-after.webp`를 만듭니다. 수정 후 빌드가 안 되거나 수정 후 서버가 안 떠 있으면 [이미지 준비](#이미지-준비)와 같이 멈추고 알립니다.
 
-이미지로 대체할 때 iOS는 `take_screenshot` 대신 `mobile_save_screenshot`의 `saveTo`에 png 경로를 줘서 찍습니다. 찍는 순간을 고르는 규칙은 아래 "이미지로 대체"와 같습니다.
+이미지로 대체할 때 iOS는 `take_screenshot` 대신 `idb screenshot <png 경로>`로 찍습니다. 찍는 순간을 고르는 규칙은 아래 "이미지로 대체"와 같습니다.
 
 
-**5. webp 변환.** 녹화본을 5초 안팎으로 잘라 애니메이션 webp로 바꿉니다.
+**5. webp 변환.** 녹화본을 움직임이 시작되는 자리부터 5초 안팎으로 잘라 애니메이션 webp로 바꿉니다.
 
 ```bash
-ffmpeg -y -ss 0 -t 5 -i "$shotTmp/<label>-before.mp4" \
+start="$(awk -v s="$motionStartSec" 'BEGIN { v = s - 0.5; print (v < 0 ? 0 : v) }')"
+ffmpeg -y -ss "$start" -t 5 -i "$shotTmp/<label>-before.mp4" \
   -vf "fps=15,scale=640:-2:flags=lanczos" \
   -c:v libwebp_anim -loop 0 -quality 70 -compression_level 6 -an \
   "$shotTmp/<label>-before.webp"
 ```
 
-- 길이는 `-t`로 정합니다. `durationSec`가 있으면 그 값을 씁니다. ffprobe는 애니메이션 webp의 길이를 못 읽으니 확인할 때는 `webpmux -info <파일>`의 프레임 수를 fps로 나눕니다.
+- 시작점은 녹화하면서 적어 둔 `motionStartSec`에서 0.5초쯤 앞입니다. 녹화를 켜고 화면이 그려지기까지 걸리는 시간이 매번 달라서 0초부터 자르면 빈 화면만 남을 수 있습니다. `motionStartSec`를 못 적었으면 mp4에서 몇 장을 뽑아 화면이 처음 바뀌는 시각을 찾아 씁니다.
+- 길이는 `-t`로 정합니다. `durationSec`가 있으면 그 값을 씁니다.
+- 길이를 확인할 때는 프레임마다 붙은 시간을 더합니다. `webpmux -info <파일> | awk 'NR>5 { s += $7 } END { print s }'`가 밀리초로 찍습니다. ffprobe는 애니메이션 webp의 길이를 못 읽습니다. 프레임 수를 fps로 나누면 안 됩니다. `libwebp_anim`이 같은 프레임을 하나로 합치고 시간을 늘려 붙여서 프레임 수가 실제보다 적게 나옵니다.
 - 파일 크기를 `wc -c < <파일>`로 봅니다. 10MB(10485760바이트)를 넘으면 `fallback`에 `webp 10MB 초과: <크기>`를 적고 이미지로 대체합니다.
 - ffmpeg가 없거나 변환이 실패하면 `fallback`에 `변환 실패: <에러 한 줄>`을 적고 이미지로 대체합니다.
 - mp4는 표에 쓰지 않습니다. 변환이 끝나면 지워도 됩니다.
