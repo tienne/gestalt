@@ -43,7 +43,6 @@ const DOCS_STORAGE_KEY = 'gestalt-visual-docs-color';
  */
 const DIGEST_DIAGRAM_STATIC_CSS = `${diagramCss('.vs-product ')}${diagramMotionCss('.vs-product ')}
 .vs-product .zoom-btn,.vs-product .replay-btn{display:none}
-.vs-product .dg-svg rect.dg-scan{fill:var(--accent-fill);stroke:none;opacity:0}
 .vs-product .cite{color:var(--accent);text-decoration:none;font-size:var(--gestalt-type-caption-size)}
 .vs-product .loc{color:var(--muted);font-size:var(--gestalt-type-caption-size)}
 `;

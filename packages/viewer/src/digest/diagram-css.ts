@@ -1,5 +1,6 @@
 import {
   ENTER_KEYFRAMES,
+  WIDGET_REVEAL_CSS,
   enterMotionCss,
   type EnterRoles,
 } from '#design-system/visual/enter-motion.js';
@@ -20,6 +21,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['.dg-svg', 'display:block;max-width:none;--dg-scan-dur:var(--gestalt-duration-fade-up)'],
   ['.dg-svg text', 'fill:var(--fg);font-size:13px;font-family:inherit'],
   ['.dg-svg rect', 'fill:var(--bg);stroke:var(--line)'],
+  ['.dg-svg rect.dg-scan', 'fill:var(--accent-fill);stroke:none;opacity:0'],
   ['.dg-svg path,.dg-svg line', 'stroke:var(--muted);fill:none;stroke-width:1.2'],
   [
     '.dg-svg .mm-d0 rect,.dg-svg .dg-head rect',
@@ -183,7 +185,7 @@ const DIGEST_KEYFRAMES = `@keyframes dg-ping{0%,100%{transform:none}50%{transfor
 `;
 
 /**
- * 도식 진입 규칙만. 공용 그림 진입 CSS(VISUAL_ENTER_CSS)와 함께 싣는 온보딩은 키프레임이 겹치지 않게 이것만 부른다
+ * 도식 진입 규칙만. 공용 그림 진입 규칙과 키프레임을 따로 싣는 온보딩은 키프레임이 겹치지 않게 이것만 부른다
  */
 export function diagramEnterCss(scope = ''): string {
   return (
@@ -198,8 +200,9 @@ export function diagramEnterCss(scope = ''): string {
 
 /**
  * 도식 진입 모션 전부. 진입 런타임(gestaltEnter)이 카드에 .vs-armed를 붙이면 시작 상태로 숨기고 .vs-play가 붙을 때 차례로 띄운다.
+ * 위젯 단계 공개(WIDGET_REVEAL_CSS)도 같이 싣는다. 영상 요약과 렌즈, 문서 사이트의 위젯 런타임도 vs-revealed를 붙여서다.
  * 문서 사이트도 다시 재생 버튼에서 같은 시간표를 쓰려고 scope를 붙여 부른다
  */
 export function diagramMotionCss(scope = ''): string {
-  return `${ENTER_KEYFRAMES}\n${diagramEnterCss(scope)}`;
+  return `${ENTER_KEYFRAMES}\n${diagramEnterCss(scope)}${WIDGET_REVEAL_CSS}`;
 }
