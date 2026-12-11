@@ -321,8 +321,8 @@
           "type": "object",
           "description": "Commands to run base and head in temporary worktrees when no preview is available",
           "properties": {
-            "install": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Dependency install command run in each worktree" },
-            "dev": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Dev server command. {port} is replaced with the side's port" },
+            "install": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Dependency install command run in each worktree. {branch} and {baseBranch} are not substituted here; a command that still contains them is skipped" },
+            "dev": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Dev server command bound to loopback, e.g. pnpm dev --port {port} --host 127.0.0.1. {port} is replaced with the side's port. {branch} and {baseBranch} are not substituted here" },
             "ports": {
               "type": "object",
               "properties": {
@@ -345,7 +345,7 @@
             "type": "object",
             "properties": {
               "files": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Glob of changed files, e.g. src/pages/list/**" },
-              "path": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Path appended to the base and head origins" },
+              "path": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^/(?!/)", "description": "Path appended to the base and head origins. Starts with a single /" },
               "states": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 80 }, "description": "States worth capturing on this screen" }
             },
             "required": ["files", "path"],

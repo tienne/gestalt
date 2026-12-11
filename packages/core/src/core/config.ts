@@ -378,6 +378,8 @@ const webFetchCacheConfigSchema = z.object({
 
 const VISUAL_REVIEW_PORT = { min: 1024, max: 65535, base: 4310, head: 4320 };
 const VISUAL_REVIEW_READY_TIMEOUT_MAX_SEC = 1800;
+const visualReviewPortSchema = (fallback: number) =>
+  z.number().int().min(VISUAL_REVIEW_PORT.min).max(VISUAL_REVIEW_PORT.max).default(fallback);
 
 /** 브라우저를 다루는 스킬이 고르는 도구 이름. 도구마다 할 수 있는 일은 plugin/skills/_shared/browser-choice.md에 있다 */
 export const BROWSER_TOOLS = [
@@ -405,7 +407,8 @@ const browserConfigSchema = z
  * review 스킬의 화면 변경 리뷰가 전후 화면을 띄우는 방법. 스킬은 이 값을 리뷰 대상 PR의 head가 아니라
  * base 커밋의 gestalt.json에서 읽는다. head에서 읽으면 PR 하나로 리뷰어 머신에서 돌 명령을 바꿀 수 있다.
  * 자리 표시는 {pr}, {branch}, {sha}, {baseBranch}, {baseSha}, {port}이고 풀이는
- * plugin/skills/review/references/visual-review.md에 있다.
+ * plugin/skills/review/references/visual-review.md에 있다. 브랜치 이름은 PR 작성자가 정하는 값이라
+ * local.install과 local.dev에서는 {branch}, {baseBranch}를 풀지 않는다.
  */
 const visualReviewConfigSchema = z
   .object({
@@ -423,18 +426,8 @@ const visualReviewConfigSchema = z
         dev: z.string().min(1).max(512).optional(),
         ports: z
           .object({
-            base: z
-              .number()
-              .int()
-              .min(VISUAL_REVIEW_PORT.min)
-              .max(VISUAL_REVIEW_PORT.max)
-              .default(VISUAL_REVIEW_PORT.base),
-            head: z
-              .number()
-              .int()
-              .min(VISUAL_REVIEW_PORT.min)
-              .max(VISUAL_REVIEW_PORT.max)
-              .default(VISUAL_REVIEW_PORT.head),
+            base: visualReviewPortSchema(VISUAL_REVIEW_PORT.base),
+            head: visualReviewPortSchema(VISUAL_REVIEW_PORT.head),
           })
           .strict()
           .refine((p) => p.base !== p.head, { message: 'base와 head 포트는 달라야 합니다' })
@@ -454,7 +447,12 @@ const visualReviewConfigSchema = z
         z
           .object({
             files: z.string().min(1).max(256),
-            path: z.string().min(1).max(512),
+            path: z
+              .string()
+              .min(1)
+              .max(512)
+              .startsWith('/')
+              .refine((v) => !v.startsWith('//'), { message: '경로는 //로 시작할 수 없습니다' }),
             states: z.array(z.string().min(1).max(80)).max(8).optional(),
           })
           .strict(),
