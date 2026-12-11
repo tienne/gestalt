@@ -17,9 +17,18 @@ export interface SvgOptions {
   sec?: (c: Cite) => number;
   /** 글 자료의 문단 자리. 있으면 sec 대신 data-unit을 달아 누르면 원문 창이 그 문단을 연다 */
   unit?: (c: Cite) => { index: number; label: string };
+  /**
+   * 흐름도를 가로로 놓을 수 있는 폭(px). 있으면 단계 수 대신 가로로 늘어놓은 폭이 이 안에 드는지로 가로와 세로를 고른다.
+   * 영상 요약과 렌즈는 안 넘겨서 단계 넷까지만 가로로 놓는다
+   */
+  rowWidth?: number;
+  /** 비교표 칸 글자를 이 폭(px)에서 줄바꿈한다. 있으면 말줄임하지 않고 칸 높이를 줄 수만큼 늘린다 */
+  wrapWidth?: number;
 }
 
 const FONT = 13;
+/** 도식 글자 크기(px). 도식을 키우는 화면이 글자가 얼마나 커지는지 셈할 때 읽는다 */
+export const DIAGRAM_FONT = FONT;
 const ROOT_FONT = 14;
 const PAD_X = 10;
 const BOX_H = 26;
@@ -50,6 +59,37 @@ export function textWidth(text: string, fontSize = FONT): number {
   let w = 0;
   for (const ch of text) w += charWidth(ch);
   return w * fontSize;
+}
+
+/**
+ * maxPx 폭에서 줄을 바꾼다. 띄어쓰기에서 먼저 끊고 한 낱말이 폭을 넘으면 글자 단위로 자른다.
+ * 말줄임하지 않으므로 줄 수는 글 길이를 따라간다
+ */
+export function wrapText(text: string, maxPx: number, fontSize = FONT): string[] {
+  const lines: string[] = [];
+  let cur = '';
+  const push = (word: string) => {
+    const next = cur ? `${cur} ${word}` : word;
+    if (cur && textWidth(next, fontSize) > maxPx) {
+      lines.push(cur);
+      cur = word;
+    } else {
+      cur = next;
+    }
+  };
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    let piece = '';
+    for (const ch of word) {
+      if (piece && textWidth(piece + ch, fontSize) > maxPx) {
+        push(piece);
+        piece = '';
+      }
+      piece += ch;
+    }
+    push(piece);
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
 }
 
 /** maxPx 안에 들어오게 자른다. 잘랐으면 끝에 말줄임표를 붙인다 */
@@ -166,7 +206,12 @@ interface NodeSlot {
   textX?: number;
   /** 글자 뒤, 닫는 g 앞에 붙일 조각(가지 선, 체크 표식) */
   tail?: string;
+  /** 여러 줄 글자. 있으면 m.text 대신 이 줄들을 cy 가운데에 맞춰 쌓는다 */
+  lines?: string[];
 }
+
+/** 여러 줄 글자의 줄 간격 */
+const LINE_H = 18;
 
 function nodeSvg(
   m: Measured,
@@ -184,7 +229,13 @@ function nodeSvg(
   const shape =
     slot.shape ??
     `<rect x="${r(x)}" y="${r(cy - BOX_H / 2)}" width="${w}" height="${BOX_H}" rx="6"/>`;
-  return `<g class="${cls}"${attrs}><title>${escapeXml(m.node.label)}</title>${shape}<text x="${r(slot.textX ?? x + PAD_X)}" y="${r(cy)}" dominant-baseline="central">${escapeXml(m.text)}</text>${slot.tail ?? ''}</g>`;
+  const tx = r(slot.textX ?? x + PAD_X);
+  const text = slot.lines
+    ? `<text x="${tx}" y="${r(cy - ((slot.lines.length - 1) * LINE_H) / 2)}" dominant-baseline="central">${slot.lines
+        .map((l, k) => `<tspan x="${tx}"${k ? ` dy="${LINE_H}"` : ''}>${escapeXml(l)}</tspan>`)
+        .join('')}</text>`
+    : `<text x="${tx}" y="${r(cy)}" dominant-baseline="central">${escapeXml(m.text)}</text>`;
+  return `<g class="${cls}"${attrs}><title>${escapeXml(m.node.label)}</title>${shape}${text}${slot.tail ?? ''}</g>`;
 }
 
 /**
@@ -401,13 +452,18 @@ function flowBranchSvg(steps: FlowStep[], opts: SvgOptions, ariaLabel: string): 
   return wrapSvg('flow', width, height, parts.join(''), ariaLabel);
 }
 
-/** 단계 흐름. 넷까지는 가로로, 그보다 많거나 분기가 있으면 세로로 잇는다 */
+/**
+ * 단계 흐름. 넷까지는 가로로, 그보다 많거나 분기가 있으면 세로로 잇는다.
+ * opts.rowWidth가 있으면 단계 수 대신 가로 폭이 그 안에 드는지로 고른다
+ */
 export function flowSvg(steps: FlowStep[], opts: SvgOptions = {}, ariaLabel = '흐름도'): string {
   if (steps.some((s) => s.branch)) return flowBranchSvg(steps, opts, ariaLabel);
   const ms = steps.map((s) => measure(s));
   const w = Math.max(...ms.map((m) => m.w));
   const parts: string[] = [];
-  if (ms.length <= FLOW_ROW_MAX) {
+  const rowW = MARGIN * 2 + ms.length * w + (ms.length - 1) * ARROW;
+  const across = opts.rowWidth === undefined ? ms.length <= FLOW_ROW_MAX : rowW <= opts.rowWidth;
+  if (across) {
     const cy = MARGIN + BOX_H / 2;
     ms.forEach((m, i) => {
       const x = MARGIN + i * (w + ARROW);
@@ -418,8 +474,7 @@ export function flowSvg(steps: FlowStep[], opts: SvgOptions = {}, ariaLabel = '�
         parts.push(`<path d="M${x1} ${cy}H${x2}"/>`, arrowHead(x2, cy, 0));
       }
     });
-    const width = MARGIN * 2 + ms.length * w + (ms.length - 1) * ARROW;
-    return wrapSvg('flow', width, MARGIN * 2 + BOX_H, parts.join(''), ariaLabel);
+    return wrapSvg('flow', rowW, MARGIN * 2 + BOX_H, parts.join(''), ariaLabel);
   }
   const cx = MARGIN + w / 2;
   ms.forEach((m, i) => {
@@ -536,13 +591,16 @@ export interface CompareColumn {
   items: DiagramNode[];
 }
 
-/** 비교. 열마다 머리 상자 아래로 항목을 쌓는다 */
+/** 비교표 열 사이 간격 */
+const COMPARE_GAP = 16;
+
+/** 비교. 열마다 머리 상자 아래로 항목을 쌓는다. opts.wrapWidth가 있으면 칸 안에서 줄을 바꾼다 */
 export function compareSvg(
   columns: CompareColumn[],
   opts: SvgOptions = {},
   ariaLabel = '비교표',
 ): string {
-  const COL_GAP = 16;
+  if (opts.wrapWidth !== undefined) return compareWrapSvg(columns, opts.wrapWidth, opts, ariaLabel);
   const parts: string[] = [];
   let x = MARGIN;
   let rows = 0;
@@ -553,10 +611,73 @@ export function compareSvg(
     parts.push(nodeSvg(head, x, MARGIN + BOX_H / 2, w, {}, 'dg-head'));
     items.forEach((m, k) => parts.push(nodeSvg(m, x, MARGIN + (k + 1) * ROW + BOX_H / 2, w, opts)));
     rows = Math.max(rows, items.length);
-    x += w + COL_GAP;
+    x += w + COMPARE_GAP;
   }
-  const width = Math.ceil(x - COL_GAP + MARGIN);
+  const width = Math.ceil(x - COMPARE_GAP + MARGIN);
   const height = MARGIN * 2 + rows * ROW + BOX_H;
+  return wrapSvg('compare', width, height, parts.join(''), ariaLabel);
+}
+
+/**
+ * 줄을 바꾸는 비교표. 열 폭을 모두 같게 두고 같은 줄의 칸은 높이를 맞춰 왼쪽과 오른쪽을 나란히 읽게 한다
+ */
+function compareWrapSvg(
+  columns: CompareColumn[],
+  maxPx: number,
+  opts: SvgOptions,
+  ariaLabel: string,
+): string {
+  const boxH = (lines: number) => BOX_H + (lines - 1) * LINE_H;
+  const cols = columns.map((col) => ({
+    head: wrapText(col.title, maxPx, ROOT_FONT),
+    items: col.items.map((it) => ({ node: it, lines: wrapText(it.label, maxPx) })),
+  }));
+  const w =
+    Math.ceil(
+      Math.max(
+        ...cols.flatMap((c) => c.head.map((l) => textWidth(l, ROOT_FONT))),
+        ...cols.flatMap((c) => c.items.flatMap((it) => it.lines.map((l) => textWidth(l)))),
+      ),
+    ) +
+    PAD_X * 2;
+  const rows = Math.max(...cols.map((c) => c.items.length));
+  const headH = boxH(Math.max(...cols.map((c) => c.head.length)));
+  const rowH = Array.from({ length: rows }, (_, k) =>
+    boxH(Math.max(...cols.map((c) => c.items[k]?.lines.length ?? 1))),
+  );
+  const gap = ROW - BOX_H;
+  const rowTop: number[] = [];
+  let y = MARGIN + headH + gap;
+  for (const h of rowH) {
+    rowTop.push(y);
+    y += h + gap;
+  }
+  const r = (n: number) => Math.round(n * 10) / 10;
+  const box = (x: number, top: number, h: number) =>
+    `<rect x="${r(x)}" y="${r(top)}" width="${w}" height="${h}" rx="6"/>`;
+  const parts: string[] = [];
+  cols.forEach((c, i) => {
+    const x = MARGIN + i * (w + COMPARE_GAP);
+    const head = { node: { label: columns[i]!.title }, text: columns[i]!.title, w };
+    parts.push(
+      nodeSvg(head, x, MARGIN + headH / 2, w, {}, 'dg-head', '', {
+        shape: box(x, MARGIN, headH),
+        lines: c.head,
+      }),
+    );
+    c.items.forEach((it, k) => {
+      const h = rowH[k]!;
+      const m = { node: it.node, text: it.node.label, w };
+      parts.push(
+        nodeSvg(m, x, rowTop[k]! + h / 2, w, opts, '', '', {
+          shape: box(x, rowTop[k]!, h),
+          lines: it.lines,
+        }),
+      );
+    });
+  });
+  const width = MARGIN * 2 + cols.length * w + (cols.length - 1) * COMPARE_GAP;
+  const height = Math.ceil(y - gap + MARGIN);
   return wrapSvg('compare', width, height, parts.join(''), ariaLabel);
 }
 
