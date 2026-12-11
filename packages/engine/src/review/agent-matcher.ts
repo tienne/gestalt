@@ -3,6 +3,12 @@ import { classifyHarnessTarget, type ReadFileFn } from '../harness-review/identi
 
 export const HARNESS_REVIEWER = 'harness-reviewer';
 
+/**
+ * 티켓, 기획서, 백엔드 PR을 받아야 도는 리뷰어. 매처는 그 입력이 있는지 모르므로 후보에 안 올리고
+ * review 스킬이 입력을 모았을 때만 직접 띄운다. 입력 없이 돌면 추측성 제안만 는다.
+ */
+export const SPEC_ALIGNMENT_REVIEWER = 'spec-alignment-reviewer';
+
 export interface ReviewMatchContext {
   systemPrompt: string;
   matchingPrompt: string;
@@ -48,7 +54,9 @@ export class ReviewAgentMatcher {
 
     // domain에 prompt, skill 같은 일반 단어가 있어서 하네스 대상이 없는 PR에서는 후보에서 뺀다
     const allAgents = [...roleAgents, ...reviewAgents].filter(
-      (a) => hasHarnessTarget || a.frontmatter.name !== HARNESS_REVIEWER,
+      (a) =>
+        a.frontmatter.name !== SPEC_ALIGNMENT_REVIEWER &&
+        (hasHarnessTarget || a.frontmatter.name !== HARNESS_REVIEWER),
     );
     const availableAgents = allAgents.map((a) => ({
       name: a.frontmatter.name,

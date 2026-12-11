@@ -293,7 +293,7 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     expect(reviewAgents.some((a) => a.frontmatter.name === 'frontend-reviewer')).toBe(true);
   });
 
-  it('loads all 4 review agents (quality/security/performance/frontend)', () => {
+  it('loads every built-in review agent', () => {
     const registry = loadWithReview();
 
     const reviewNames = registry.getByPipeline('review').map((a) => a.frontmatter.name);
@@ -303,7 +303,11 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     expect(reviewNames).toContain('frontend-reviewer');
     expect(reviewNames).toContain('comment-reviewer');
     expect(reviewNames).toContain('writing-reviewer');
-    expect(reviewNames.length).toBeGreaterThanOrEqual(6);
+    expect(reviewNames).toContain('harness-reviewer');
+    expect(reviewNames).toContain('correctness-reviewer');
+    expect(reviewNames).toContain('test-reviewer');
+    expect(reviewNames).toContain('spec-alignment-reviewer');
+    expect(reviewNames.length).toBeGreaterThanOrEqual(10);
   });
 
   it('writing-reviewer는 문서·어투 도메인으로 매칭된다', () => {
@@ -325,6 +329,24 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     // 룰북 경로가 살아 있어야 한다 — 사본을 두면 룰북과 갈라진다
     expect(agent!.systemPrompt).toContain('ai-tell-quick-rules.md');
     expect(agent!.systemPrompt).toContain('style-guide.md');
+  });
+
+  it('코드 리뷰어는 전제 확인 절차를 옮겨 적지 않고 같은 문서를 가리킨다', () => {
+    const registry = loadWithReview();
+
+    for (const name of [
+      'quality-reviewer',
+      'frontend-reviewer',
+      'performance-reviewer',
+      'correctness-reviewer',
+      'test-reviewer',
+    ]) {
+      const agent = registry.getByName(name);
+      expect(agent, name).toBeDefined();
+      expect(agent!.systemPrompt, name).toContain(
+        '../../role-agents/_shared/references/review-premise-check.md',
+      );
+    }
   });
 
   it('every review agent has pipeline=review', () => {
