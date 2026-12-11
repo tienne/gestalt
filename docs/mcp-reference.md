@@ -1567,13 +1567,13 @@ index.html        render가 쓴 HTML
 { ok, action: "validate", slug, errors: [{ path, severity, code, message }], warnings: [...] }
 
 // render
-{ ok: true, action: "render", slug, htmlPath, htmlUrl, jsonPath, copiedFrom?, warnings: [...] }
+{ ok: true, action: "render", slug, reader, htmlPath, htmlUrl, jsonPath, copiedFrom?, warnings: [...] }
 
 // 실패
 { ok: false, errors: [{ code, message, path? }] }
 ```
 
-`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. `htmlUrl`은 `htmlPath`를 Node `pathToFileURL`로 바꾼 `file://` 주소다. 경로의 공백과 `#`, `?`, `%`, 한글은 퍼센트 인코딩되고 쿼리와 해시는 붙지 않는다. 그래서 `htmlUrl` 뒤에 `?reader=nontech`를 그대로 이어 붙여 한쪽 독자로 열 수 있다. `htmlPath`를 `file://` 뒤에 그대로 이으면 경로에 `#`이나 `?`가 있을 때 주소가 거기서 끊긴다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드 중 오류는 다음과 같다. `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상). 경고는 `COPY_SAME`(두 쪽 말이 같음)이다. `EVIDENCE_PATH_OUTSIDE`는 문서와 코드 근거에서만 오류이고 커밋과 PR 근거에는 절대 경로가 들어 있을 때만 같은 코드로 경고한다.
+`validate`의 `ok`는 `errors`가 비었을 때 `true`다. `copiedFrom`은 `irPath`로 받은 IR을 옮겼을 때만 실린다. `reader`는 HTML에 기본 독자로 박은 IR의 `reader`다. 주소 쿼리가 브라우저에 안 닿는 호스트(Windows, WSL)에서도 이 값으로 열리므로 스킬은 사용자가 고른 독자를 IR에 넣고 이 값으로 확인한다. `htmlUrl`은 `htmlPath`를 Node `pathToFileURL`로 바꾼 `file://` 주소다. 경로의 공백과 `#`, `?`, `%`, 한글은 퍼센트 인코딩되고 쿼리와 해시는 붙지 않는다. 그래서 다른 독자로 여는 링크가 필요하면 `htmlUrl` 뒤에 `?reader=nontech`를 그대로 이어 붙이면 된다. `htmlPath`를 `file://` 뒤에 그대로 이으면 경로에 `#`이나 `?`가 있을 때 주소가 거기서 끊긴다. 저장소의 `onboarding.json`에는 받은 파일 그대로가 아니라 스키마가 걸러낸 IR을 쓴다. 스키마에 없는 칸은 빠진다. 대표 lint 코드 중 오류는 다음과 같다. `EVIDENCE_REF_UNKNOWN`(없는 근거 id), `VISUAL_CATALOG_UNKNOWN`(목록에 없는 그림), `FEATURE_STAGE_MISSING`(빠진 기능 단계), `COMMAND_REF_UNKNOWN`(`commands`에 없는 명령), `EVIDENCE_PATH_OUTSIDE`(레포 밖을 가리키는 근거 경로), `NODE_GRAPH_STEP_UNKNOWN`과 `NODE_GRAPH_FOCUS_UNKNOWN`, `BAR_FOCUS_UNKNOWN`(그림 데이터의 없는 단계나 강조 대상). 경고는 `COPY_SAME`(두 쪽 말이 같음)이다. `EVIDENCE_PATH_OUTSIDE`는 문서와 코드 근거에서만 오류이고 커밋과 PR 근거에는 절대 경로가 들어 있을 때만 같은 코드로 경고한다.
 
 ### Errors
 

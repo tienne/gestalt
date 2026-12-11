@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { onboardingGuide } from '#viewer/onboarding/guide.js';
 import { lintOnboarding, onboardingErrors, type OnboardingIssue } from '#viewer/onboarding/lint.js';
 import { renderOnboardingHtml } from '#viewer/onboarding/render.js';
-import { onboardingSchema, type Onboarding } from '#viewer/onboarding/schema.js';
+import { onboardingSchema, type Onboarding, type Reader } from '#viewer/onboarding/schema.js';
 import { isValidOnboardingSlug, OnboardingStore } from '#viewer/onboarding/store.js';
 import { log } from '#core/core/log.js';
 import { isInsideRoot } from '#core/utils/inside-root.js';
@@ -24,11 +24,15 @@ const MAX_IR_BYTES = 5 * 1024 * 1024;
 const warningsOf = (issues: readonly OnboardingIssue[]) =>
   issues.filter((i) => i.severity === 'warning');
 
-/** render 성공 응답. htmlUrl은 쿼리 없는 file 주소라 스킬이 `?reader=`를 뒤에 붙여 연다 */
+/**
+ * render 성공 응답. reader는 HTML에 기본 독자로 박은 IR 값이라 스킬이 사용자가 고른 값과 맞는지 본다.
+ * htmlUrl은 쿼리 없는 file 주소다. 다른 독자로 여는 링크가 필요하면 뒤에 `?reader=`를 붙인다
+ */
 export interface OnboardingRenderResult {
   ok: true;
   action: 'render';
   slug: string;
+  reader: Reader;
   htmlPath: string;
   htmlUrl: string;
   jsonPath: string;
@@ -139,6 +143,7 @@ function handleRender(input: OnboardingToolInput, repoRoot: string): object {
       ok: true,
       action: 'render',
       slug: loaded.ir.slug,
+      reader: loaded.ir.reader,
       htmlPath: written.htmlPath,
       // 경로를 file://에 그대로 이으면 #, ?, %에서 주소가 끊긴다
       htmlUrl: pathToFileURL(written.htmlPath).href,
