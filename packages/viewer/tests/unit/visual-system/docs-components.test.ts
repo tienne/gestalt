@@ -116,7 +116,7 @@ describe('문서 컴포넌트 페이지', () => {
       ]),
     );
     expect(
-      site.html.split(
+      componentsPage().split(
         '<li data-scope="steps" data-part="item" data-state="current" aria-current="step"',
       ).length - 1,
     ).toBe(4);
