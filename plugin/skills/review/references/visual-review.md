@@ -83,7 +83,7 @@ git show "$baseSha:gestalt.json" 2>/dev/null | jq '.visualReview // {}'
 | --- | --- | --- |
 | PR 제목과 본문 | 1.15단계 `prContext` | 그대로 씁니다 |
 | 지라 티켓 | PR 제목, 본문, head 브랜치 이름, 커밋 메시지에서 `[A-Z][A-Z0-9]+-[0-9]+` 꼴 키 | Atlassian MCP로 요약, 설명, 완료 조건을 읽습니다. 티켓에 걸린 기획서 링크도 아래 기획서 행으로 넘깁니다 |
-| 피그마 | PR 본문과 티켓 설명의 `figma.com/design/...`, `figma.com/file/...` 링크(`node-id`가 있는 것) | Figma MCP로 그 노드의 스크린샷을 받아 `$visTmp/figma-<node-id>.png`에 두고 디자인 컨텍스트에서 문구와 색 값을 읽습니다 |
+| 피그마 | PR 본문과 티켓 설명의 `figma.com/design/...`, `figma.com/file/...` 링크(`node-id`가 있는 것) | `new URL(link).searchParams.get('node-id')`로 디코딩한 값이 `^[0-9]+[-:][0-9]+$`에 맞을 때만 씁니다. `:`는 `-`로 바꿉니다. 안 맞으면 `requirementGaps`에 `링크 형식 이상`으로 남깁니다. Figma MCP로 그 노드의 스크린샷을 받아 `$visTmp/figma-<node-id>.png`에 두고 디자인 컨텍스트에서 문구와 색 값을 읽습니다 |
 | 기획서 | 본문과 티켓의 컨플루언스 링크, 그 밖의 문서 링크 | 연결된 MCP가 있는 문서만 읽습니다. 화면 동작을 적은 절만 추립니다 |
 | 커밋 | `git log --format='%h %s%n%b' "$baseSha..$headSha"` | 기대 결과를 문장으로 적은 줄만 씁니다 |
 

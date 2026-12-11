@@ -134,6 +134,13 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(agent).not.toContain('"label": "목록-빈 상태"');
   });
 
+  it('피그마 node-id는 디코딩한 뒤 숫자 꼴만 받고 나머지는 못 읽은 출처로 남긴다', () => {
+    const req = section(ref, '## 요구사항 모으기');
+    expect(req).toContain("new URL(link).searchParams.get('node-id')");
+    expect(req).toContain('`^[0-9]+[-:][0-9]+$`');
+    expect(req).toContain('`링크 형식 이상`');
+  });
+
   it('같은 head로 다시 리뷰해도 코멘트를 두 번 올리지 않는다', () => {
     const body = section(ref, '### 코멘트 본문');
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');
