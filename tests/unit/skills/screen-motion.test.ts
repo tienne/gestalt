@@ -7,6 +7,7 @@ const read = (p: string) => readFileSync(resolve(p), 'utf-8');
 const judge = read('plugin/skills/_shared/screen-change.md');
 const pr = read('plugin/skills/pr/SKILL.md');
 const ship = read('plugin/skills/ship/SKILL.md');
+const deviceTools = read('plugin/skills/device/references/tools.md');
 
 function between(doc: string, heading: string, nextHeading: RegExp): string {
   const start = doc.indexOf(heading);
@@ -40,7 +41,7 @@ describe('manifest 움직임 쌍 형식', () => {
     const actions = [...motionPair.matchAll(/^ {2}\| `(\w+)` \|/gm)]
       .map((m) => m[1])
       .filter((name) => name !== 'action');
-    expect(actions.sort()).toEqual(['scroll', 'tap', 'wait']);
+    expect(actions.sort()).toEqual(['reload', 'scroll', 'tap', 'wait']);
     const steps = motionExample().steps as Array<{ action: string }>;
     for (const step of steps) expect(actions, JSON.stringify(step)).toContain(step.action);
   });
@@ -69,6 +70,8 @@ describe('대체 규칙', () => {
       'webp 10MB 초과',
       '조작 실패',
       '사전 영상 불일치',
+      '화면 못 띄움',
+      '웹뷰 연결 수단 없음',
     ]) {
       expect(fallback, reason).toContain(`\`${reason}`);
     }
@@ -96,6 +99,25 @@ describe('pr 스킬의 움직임 녹화', () => {
   it('웹 녹화는 chrome-devtools screencast로 한다', () => {
     expect(recording).toContain('screencast_start');
     expect(recording).toContain('screencast_stop');
+  });
+
+  it('screencast는 filePath 없이 시작해 끝난 뒤 shotTmp로 옮긴다', () => {
+    const web = between(recording, '**4. 웹 녹화.**', /\n\*\*iOS /);
+    expect(web).toContain('`filePath` 없이');
+    expect(web).toContain('`mv`로 `"$shotTmp/<label>-before.mp4"`');
+  });
+
+  it('webp는 움직임이 시작된 자리부터 자르고 길이는 프레임 시간을 더해 본다', () => {
+    const convert = between(recording, '**5. webp 변환.**', /\n\*\*6\. /);
+    expect(convert).toContain('$motionStartSec');
+    expect(convert).not.toContain('-ss 0 ');
+    expect(convert).toContain("awk 'NR>5 { s += $7 } END { print s }'");
+    expect(convert).toContain('프레임 수를 fps로 나누면 안 됩니다');
+  });
+
+  it('base가 안 뜨는 흔한 자리(대화형 명령, 첫 로드 빈 화면, 실험 플래그)를 다룬다', () => {
+    expect(recording).toContain('첫 로드');
+    expect(recording).toContain('`화면 못 띄움: <이유>`');
   });
 
   it('녹화본은 libwebp_anim으로 바꾸고 10MB를 넘으면 대체한다', () => {
@@ -133,28 +155,41 @@ describe('pr 스킬의 iOS 시뮬레이터 녹화', () => {
     );
   });
 
-  it('mobile-mcp로 기기를 고르고 앱을 설치해 띄운 뒤 녹화한다', () => {
-    for (const tool of [
-      'mobile_list_available_devices',
-      'mobile_install_app',
-      'mobile_launch_app',
-      'mobile_start_screen_recording',
-      'mobile_stop_screen_recording',
+  it('기기 도구는 device 스킬 표로 고르고 idb로 설치해 띄운 뒤 녹화한다', () => {
+    expect(ios).toContain('../device/SKILL.md#step-2--도구-고르기');
+    expect(ios).not.toMatch(/mobile[-_]/);
+    for (const cmd of [
+      'idb list-targets',
+      'idb connect "$udid"',
+      'idb install "$app"',
+      'idb launch "<app.bundleId>"',
+      'idb video "$shotTmp/<label>-before.mp4" &',
+      'kill -INT "$videoPid"',
+      'idb disconnect "$udid"',
     ]) {
-      expect(ios, tool).toContain(`\`${tool}\``);
+      expect(ios, cmd).toContain(cmd);
     }
   });
 
-  it('steps의 세 action을 iOS 도구 호출로 옮기는 표가 있다', () => {
+  it('device 스킬의 idb 표에 녹화에 쓰는 명령이 다 있다', () => {
+    const idb = between(deviceTools, '## idb', /\n## /);
+    for (const cmd of ['idb connect', 'idb ui swipe', 'idb terminate', 'idb video', 'kill -INT']) {
+      expect(idb, cmd).toContain(cmd);
+    }
+  });
+
+  it('steps의 네 action을 iOS 도구 호출로 옮기는 표가 있다', () => {
     const rows = new Map(
       [...ios.matchAll(/^ {3}\| `(\w+)` \| (.+) \|$/gm)]
         .filter((m) => m[1] !== 'action')
         .map((m) => [m[1]!, m[2]!] as const),
     );
-    expect([...rows.keys()].sort()).toEqual(['scroll', 'tap', 'wait']);
-    expect(rows.get('scroll')).toContain('mobile_swipe_on_screen');
-    expect(rows.get('tap')).toContain('mobile_list_elements_on_screen');
-    expect(rows.get('tap')).toContain('mobile_click_on_screen_at_coordinates');
+    expect([...rows.keys()].sort()).toEqual(['reload', 'scroll', 'tap', 'wait']);
+    expect(rows.get('scroll')).toContain('idb ui swipe');
+    expect(rows.get('scroll')).toContain('`ms`');
+    expect(rows.get('tap')).toContain('idb ui describe-all');
+    expect(rows.get('tap')).toContain('idb ui tap');
+    expect(rows.get('reload')).toContain('idb terminate');
     expect(rows.get('tap')).toContain('접근성 라벨');
     expect(ios).toContain('`조작 실패: <단계 번호와 이유>`');
   });
@@ -192,12 +227,25 @@ describe('pr 스킬의 iOS 시뮬레이터 녹화', () => {
   it('iOS 녹화가 manifest의 app 값으로 기기를 고르고 빌드해 띄운다', () => {
     expect(ios).toContain('이름이 `app.device`와 같은 iOS 시뮬레이터');
     expect(ios).toContain('-scheme "<app.scheme>"');
-    expect(ios).toContain('`app.bundleId`를 `packageName`으로');
     expect(ios).toContain('`녹화 도구 없음: 시뮬레이터 <app.device>`');
   });
 
-  it('mobile-mcp가 없으면 녹화 도구 없음으로 대체한다', () => {
-    expect(ios).toContain('`녹화 도구 없음: mobile-mcp`');
+  it('idb가 없으면 녹화 도구 없음으로 대체한다', () => {
+    expect(ios).toContain('`녹화 도구 없음: idb`');
+  });
+
+  it('웹뷰 화면은 앱을 빌드하지 않고 깔린 앱을 base 서버에 붙였다가 되돌린다', () => {
+    expect(ios).toContain('앱 안 웹뷰 화면이고 그 웹 코드가 이 레포에 있으면');
+    expect(ios).toContain('`app.webview.connect`');
+    expect(ios).toContain('`웹뷰 연결 수단 없음`');
+    expect(ios).toContain('바꾸기 전 상태로 되돌립니다');
+    const blocks = [...motionPair.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (m) => JSON.parse(m[1]!) as Record<string, unknown>,
+    );
+    const webviewApp = blocks.find((b) => 'webview' in b);
+    expect(webviewApp, '웹뷰 app 예시').toBeDefined();
+    expect(webviewApp).not.toHaveProperty('workspace');
+    expect(Object.keys(webviewApp!.webview as object).sort()).toEqual(['connect', 'url']);
   });
 
   it('녹화본은 웹과 같은 mp4 이름으로 남겨 같은 webp 변환을 탄다', () => {
