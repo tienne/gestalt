@@ -109,7 +109,11 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(run).toContain('&& pwd -P)"');
     expect(run).toMatch(/판정을 기다리지 않고 바로 \[정리\]\(#정리\)/);
     const clean = section(ref, '### 서버와 워크트리');
-    expect(clean).toContain('case "$wtRoot" in /*/gestalt-visual-wt.*)');
+    expect(run).toContain('mktemp -d "${TMPDIR:-/tmp}/gestalt-visual-wt.XXXXXX"');
+    expect(clean).toContain('tmpRoot="$(cd "${TMPDIR:-/tmp}" && pwd -P)"');
+    expect(clean).toContain('[ "$(dirname "$wtRoot")" = "$tmpRoot" ]');
+    expect(clean).toContain('case "$(basename "$wtRoot")" in gestalt-visual-wt.*)');
+    expect(clean).toContain('case "$wtRoot" in */..|*/../*|*/.|*/./*) false');
     expect(clean).toContain('grep -qxF "worktree $wtRoot/$side"');
     expect(clean).toContain('git worktree remove --force "$wtRoot/$side"');
     expect(clean).toContain('git worktree prune');

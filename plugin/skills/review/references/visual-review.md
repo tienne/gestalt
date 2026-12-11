@@ -170,8 +170,8 @@ base와 head를 각각 임시 워크트리로 꺼냅니다. 리뷰 대상 레포
 
 ```bash
 git worktree prune
-# macOS의 /var는 /private/var 심링크라 실제 경로로 풀어 둡니다. 정리 때 프로세스 cwd와 견주는 값입니다
-wtRoot="$(cd "$(mktemp -d -t gestalt-visual-wt)" && pwd -P)"
+# macOS의 /var는 /private/var 심링크라 실제 경로로 풀어 둡니다. 정리 때 TMPDIR 위치와 프로세스 cwd에 견주는 값입니다
+wtRoot="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/gestalt-visual-wt.XXXXXX")" && pwd -P)"
 git worktree add --detach "$wtRoot/base" "$baseSha"
 git worktree add --detach "$wtRoot/head" "$headSha"
 ```
@@ -395,8 +395,12 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments" -F body=@"$visTmp/comment
 [로컬 실행](#로컬-실행)으로 띄웠을 때만 합니다. 프리뷰로 찍었으면 치울 게 없습니다. 찍기와 녹화가 끝난 직후에 하고 중간에 실패해서 시각 리뷰를 건너뛸 때도 반드시 거칩니다. `"$visTmp/local-run.json"`에서 `wtRoot`와 PID, 포트를 읽어 씁니다.
 
 ```bash
-# 0. wtRoot가 이 절차가 만든 임시 폴더인지 봅니다. 비었거나 모양이 다르면 아래를 하나도 돌리지 않습니다
-if [ -n "$wtRoot" ] && case "$wtRoot" in /*/gestalt-visual-wt.*) true ;; *) false ;; esac; then
+# 0. wtRoot가 이 절차가 만든 임시 폴더인지 봅니다. 비었거나 모양이 다르면 아래를 하나도 돌리지 않습니다.
+#    만들 때처럼 TMPDIR 바로 아래의 gestalt-visual-wt.* 폴더여야 하고 경로에 . 이나 .. 조각이 없어야 합니다
+tmpRoot="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+if [ -n "$wtRoot" ] && [ "$(dirname "$wtRoot")" = "$tmpRoot" ] \
+  && case "$(basename "$wtRoot")" in gestalt-visual-wt.*) true ;; *) false ;; esac \
+  && case "$wtRoot" in */..|*/../*|*/.|*/./*) false ;; *) true ;; esac; then
 
 # 1. 서버를 끕니다. dev 명령이 띄운 자식 프로세스가 포트를 잡고 남을 수 있어 포트로 한 번 더 봅니다.
 #    그 워크트리 안에서 뜬 프로세스만 끕니다. 같은 포트를 다른 프로그램이 쓰고 있을 수 있어서입니다
