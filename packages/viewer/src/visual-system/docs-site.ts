@@ -17,6 +17,7 @@ import {
 import { VISUAL_CSS, defaultThemeCss } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
 import { DOCS_PANE_CSS, componentsPage, tokensPage } from './docs-components.js';
+import { LANDING_CSS, LANDING_JS, landingPage } from './docs-landing.js';
 import { examplesFor, type Example } from './examples.js';
 import { SCREENS, SURVEY, type ScreenEntry } from './inventory.js';
 import { MOTIONS, MOTION_TOKENS } from '#design-system/theme/motion.js';
@@ -314,7 +315,7 @@ function sidebar(): string {
 <label for="q" class="vs-muted" style="font-size:var(--gestalt-type-caption-size)">항목 검색</label><input type="search" id="q" placeholder="이름, 목적, ID" autocomplete="off">
 <button type="button" class="btn menu-btn" aria-expanded="false" aria-controls="side-nav">목록</button>
 <p id="q-count" class="sr-only" role="status"></p>
-<nav id="side-nav" aria-label="문서 목록"><h2>시작</h2><ul><li><a href="#overview">개요</a></li><li><a href="#color">색상 실습</a></li><li><a href="#motion">모션 실습</a></li><li><a href="#migration">제품 이행표</a></li><li><a href="#tokens">토큰</a></li><li><a href="#components">컴포넌트</a></li></ul>${groups}</nav></aside>`;
+<nav id="side-nav" aria-label="문서 목록"><h2>시작</h2><ul><li><a href="#overview">개요</a></li><li><a href="#landing">랜딩 쇼케이스</a></li><li><a href="#color">색상 실습</a></li><li><a href="#motion">모션 실습</a></li><li><a href="#migration">제품 이행표</a></li><li><a href="#tokens">토큰</a></li><li><a href="#components">컴포넌트</a></li></ul>${groups}</nav></aside>`;
 }
 
 /** 페이지 전환과 검색, 색 실습, 모션 토글. 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다 */
@@ -451,6 +452,8 @@ function siteJs(): string {
     if (i.name === 'ac') paint(window.gestaltTheme.set({ accent: i.value }));
   });
   document.getElementById('theme-reset').addEventListener('click', function(){ window.gestaltTheme.reset(); sync(); });
+  // 랜딩 쇼케이스의 배경 버튼도 같은 선택기를 부른다. 다른 자리에서 바뀐 테마를 이 페이지의 선택과 표에 맞춘다
+  document.addEventListener('gestalt-theme', sync);
   sync();
 
   var MKEY = 'gestalt-visual-docs-motion';
@@ -476,6 +479,7 @@ export function buildDocsSite(): DocsSite {
   const sum = checkAllThemes();
   const pages = [
     overviewPage(sum),
+    landingPage(sum),
     colorPage(sum),
     motionPage(),
     migrationPage(),
@@ -490,7 +494,7 @@ export function buildDocsSite(): DocsSite {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Gestalt 시각 시스템</title>
-<style>${defaultThemeCss()}${UI_CSS}${SITE_CSS}${VISUAL_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}${DOCS_PANE_CSS}</style>
+<style>${defaultThemeCss()}${UI_CSS}${SITE_CSS}${VISUAL_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}${DOCS_PANE_CSS}${LANDING_CSS}</style>
 <script>${themeRuntimeJs(DOCS_STORAGE_KEY)}</script>
 </head>
 <body>
@@ -499,6 +503,7 @@ export function buildDocsSite(): DocsSite {
 <script>${VISUAL_STEP_JS}</script>
 <script>${WIDGET_RUNTIME_JS}</script>
 <script>${siteJs()}</script>
+<script>${LANDING_JS}</script>
 </body>
 </html>
 `;
