@@ -166,7 +166,7 @@ export function drawVisual(v: OnboardingVisual, id: string): string {
 
 /**
  * 그림이 쓰는 CSS 전부. 디지스트 도식의 확대 버튼은 디지스트 스크립트가 있어야 돌아서 숨긴다.
- * 다시 재생 버튼은 공용 런타임이 [data-vs-replay]로 다루지만 온보딩은 문서 사이트처럼 버튼을 안 보인다. 진입 모션은 공용 그림과 도식, 위젯 본문이 각자 자리 규칙을 싣고 ENTER_SCRIPT가 무장한다
+ * 다시 재생 버튼은 공용 런타임이 [data-vs-replay]로 다루지만 온보딩은 문서 사이트처럼 버튼을 숨긴다. 진입 모션은 공용 그림과 도식, 위젯 본문이 각자 자리 규칙을 싣고 ENTER_SCRIPT가 무장한다
  */
 export function visualsCss(scope: string): string {
   return `${VISUAL_CSS}
