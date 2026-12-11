@@ -301,3 +301,114 @@ describe('칩 표 렌더', () => {
     expect(facts.indexOf('data-column="skill"')).toBeLessThan(facts.indexOf('data-column="store"'));
   });
 });
+
+describe('사이드바의 확인 안 된 수', () => {
+  const unverifiedCount = (html: string): number =>
+    Number(html.match(/확인 안 된 설명<\/dt>\s*<dd>(\d+)</)![1]);
+
+  it('지도 묶음과 칩의 verified: false를 같이 센다', () => {
+    // 짐작한 묶음 하나와 빌드 기록 칩 하나
+    expect(unverifiedCount(render(withMapAndFacts()))).toBe(2);
+  });
+
+  it('화면에 붙은 확인 안 됨 표시 수와 같다', () => {
+    const ir = withMapAndFacts();
+    ir.questions.why.verified = false;
+    ir.features[0]!.facts!.rows[0]!.chips.push(chip('추측한 도구', [], false));
+    const html = render(ir);
+    expect(unverifiedCount(html)).toBe(4);
+    expect(html.match(/class="ob-unverified"/g)).toHaveLength(4);
+  });
+
+  it('지도와 칩 표가 다 확인됐으면 0이다', () => {
+    const ir = withMapAndFacts();
+    ir.map!.groups[1]!.verified = true;
+    ir.map!.groups[1]!.evidence = ['readme'];
+    ir.features[0]!.facts!.rows[1]!.chips[0]!.verified = true;
+    expect(unverifiedCount(render(ir))).toBe(0);
+  });
+});
+
+describe('지도와 칩 표 lint 경고', () => {
+  const lint = (ir: OnboardingInput) => lintOnboarding(onboardingSchema.parse(ir));
+  const ofCode = (ir: OnboardingInput, code: string) =>
+    lint(ir)
+      .filter((i) => i.code === code)
+      .map((i) => ({ path: i.path, severity: i.severity }));
+
+  describe('MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE', () => {
+    const code = 'MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE';
+
+    it('근거 없이 확인했다고 적은 칩을 경고한다', () => {
+      const ir = withMapAndFacts();
+      ir.features[0]!.facts!.rows[0]!.chips.push(chip('ges_deploy'));
+      expect(ofCode(ir, code)).toEqual([
+        { path: 'features.0.facts.rows.0.chips.1.verified', severity: 'warning' },
+      ]);
+    });
+
+    it('근거 없이 확인했다고 적은 묶음을 경고한다', () => {
+      const ir = withMapAndFacts();
+      ir.map!.groups[0]!.evidence = [];
+      expect(ofCode(ir, code)).toEqual([{ path: 'map.groups.0.verified', severity: 'warning' }]);
+    });
+
+    it('근거가 있거나 확인 안 됨으로 둔 칩과 묶음은 경고하지 않는다', () => {
+      // ges_build는 근거가 있고 빌드 기록 칩과 짐작한 묶음은 근거 없이 verified: false다
+      expect(ofCode(withMapAndFacts(), code)).toEqual([]);
+    });
+
+    it('경고만 내고 렌더는 막지 않는다', () => {
+      const ir = withMapAndFacts();
+      ir.map!.groups[0]!.evidence = [];
+      expect(onboardingErrors(lint(ir))).toEqual([]);
+    });
+  });
+
+  describe('MAP_FEATURE_IN_MANY_GROUPS', () => {
+    const code = 'MAP_FEATURE_IN_MANY_GROUPS';
+
+    it('두 번째 묶음부터 그 기능 자리를 경고한다', () => {
+      // deploy가 만들기와 짐작한 묶음에 다 들어 있다
+      expect(ofCode(withMapAndFacts(), code)).toEqual([
+        { path: 'map.groups.1.features.0', severity: 'warning' },
+      ]);
+    });
+
+    it('세 묶음에 들면 첫 묶음을 빼고 두 번 경고한다', () => {
+      const ir = withMapAndFacts();
+      ir.map!.groups.push({ ...structuredClone(ir.map!.groups[1]!), id: 'again', name: '또' });
+      expect(ofCode(ir, code).map((i) => i.path)).toEqual([
+        'map.groups.1.features.0',
+        'map.groups.2.features.0',
+      ]);
+    });
+
+    it('기능마다 한 묶음에만 들면 경고하지 않는다', () => {
+      const ir = withMapAndFacts();
+      ir.map!.groups[0]!.features = ['build'];
+      expect(ofCode(ir, code)).toEqual([]);
+    });
+
+    it('어느 묶음에도 안 든 기능은 경고하지 않는다', () => {
+      const ir = withMapAndFacts();
+      ir.map!.groups = [ir.map!.groups[1]!];
+      // build는 이제 어느 묶음에도 없다
+      expect(ofCode(ir, code)).toEqual([]);
+    });
+
+    it('한 묶음 안에서 같은 기능을 두 번 적은 건 여러 묶음이 아니라 경고하지 않는다', () => {
+      const ir = withMapAndFacts();
+      ir.map!.groups = [{ ...ir.map!.groups[0]!, features: ['build', 'build'] }];
+      expect(ofCode(ir, code)).toEqual([]);
+    });
+  });
+
+  it('guide 예시는 두 경고에 걸리지 않는다', () => {
+    const codes = lintOnboarding(onboardingSchema.parse(onboardingGuide().example)).map(
+      (i) => i.code,
+    );
+    expect(codes).not.toContain('MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE');
+    expect(codes).not.toContain('MAP_FEATURE_IN_MANY_GROUPS');
+  });
+});

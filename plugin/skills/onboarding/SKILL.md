@@ -118,7 +118,7 @@ grep -nE '[A-Za-z0-9_\-]{32,}|-----BEGIN|(password|passwd|secret|token)[[:space:
 - **두 독자 말은 따로 쓴다.** `head`, `body`, `summary`, `task`는 `{ developer, nontech }` 둘 다 쓴다. developer는 모듈과 함수 이름을 써도 되고 nontech는 파일 이름이나 함수 이름 없이 무엇을 해 주는지를 쓴다. 같은 글을 두 번 넣으면 `COPY_SAME` 경고가 난다.
 - **명령 이름은 두 독자 모두에게 보인다.** 스킬 이름, CLI 명령, npm 스크립트처럼 사람이 직접 치는 이름은 `commands[]`에 넣고 `plain`에 비개발자용 쉬운 말 한 줄을 붙인다. `plain`이 비었거나 이름과 같으면 lint 오류다. 기능의 `commands`와 `start.entries[].command`는 여기 적은 이름만 쓴다.
 - **단계별 그림.** 기능의 `example` 단계는 `stepper`로 입력 하나가 거치는 순서를 그린다. `why` 단계는 설계 이유를 보여 주는 그림을 단다. 고른 방식과 버린 방식을 견주면 `compare-columns`, 문서 한 구절이 이유면 `source-cite`다.
-- **본문에 이름을 늘어놓지 않는다.** `head`나 `body` 한 문장에 백틱 식별자나 파일 경로를 5개 이상 넣지 않는다. 늘어놓아야 할 이름은 그 기능의 칩 표로 옮기고 문장은 그 부품들이 무슨 일을 하는지를 쓴다.
+- **본문에 이름을 늘어놓지 않는다.** `head`나 `body` 한 문장에 백틱 식별자나 파일 경로를 5개 이상 넣지 않는다. 문장마다 나눠 써도 `head`나 `body` 한 칸에 6개 이상 모이면 같은 `IDENTIFIER_LIST` 경고가 난다. 늘어놓아야 할 이름은 그 기능의 칩 표로 옮기고 문장은 그 부품들이 무슨 일을 하는지를 쓴다.
 - **그림은 카탈로그에서만 고른다.** `what`, `principle`, `why`와 기능의 `flow` 단계에는 그림을 단다. `visual.catalogId`는 guide의 `visuals`에 있는 값만 쓰고 데이터 모양은 그 항목의 `example`을 따른다. SVG나 HTML을 IR에 넣지 않는다. 설명에 맞는 그림이 카탈로그에 없으면 가장 가까운 그림으로 그리거나 그림 없이 쓰고(what, principle, why와 flow 단계는 그림이 필수라 가까운 그림을 쓴다) 어떤 그림이 모자랐는지 보고에 적는다. 새 그림을 스킬이 지어내지 않는다.
 - **시작 지점은 할 일로 쓴다.** `start.entries[]`는 "무엇을 바꾸려면 어디를 보면 되는지"다. `task`는 할 일, `place`는 레포 기준 상대 경로, `command`는 그때 칠 명령이다.
 
@@ -136,9 +136,9 @@ grep -nE '[A-Za-z0-9_\-]{32,}|-----BEGIN|(password|passwd|secret|token)[[:space:
   | `package.json`의 `exports`만 있다 | `library` |
   | 위에 없다 | `generic` |
 
-- **지도 묶음.** 명령과 기능을 하는 일로 묶는다. 묶는 근거는 레포에서 찾는다. 디렉토리 구성, 매니페스트, 문서 목차가 같은 묶음을 가리키면 그 파일을 `evidence`에 달고 `verified: true`로 둔다. 근거를 못 찾아 전체 흐름을 보고 묶었으면 `verified: false`로 둔다. 묶음은 1~8개, 기능 하나는 한 묶음에만 넣는다.
+- **지도 묶음.** 명령과 기능을 하는 일로 묶는다. 묶는 근거는 레포에서 찾는다. 디렉토리 구성, 매니페스트, 문서 목차가 같은 묶음을 가리키면 그 파일을 `evidence`에 달고 `verified: true`로 둔다. 근거를 못 찾아 전체 흐름을 보고 묶었으면 `verified: false`로 둔다. 묶음은 1~8개, 기능 하나는 한 묶음에만 넣는다. 여러 묶음에 넣으면 `MAP_FEATURE_IN_MANY_GROUPS` 경고가 난다.
 - **칩 표 칸.** guide의 `factColumns[repo.kind]` 기본 목록에서 시작한다. 이 목록을 그대로 쓰면 `columns`를 비워 둔다. 기본 목록에 없는 칸이 필요하면 `columns`에 기본 칸까지 함께 적고 더한다(6칸까지). 칩이 없는 칸은 화면에서 빠진다.
-- **칩 근거.** 파일이나 도구 이름 칩은 그 파일이나 도구 정의를 근거로 단다. 개념 칩("스펙 JSON" 같은)의 `evidence`는 그 개념을 정의하는 코드나 문서를 가리킨다. 못 찾으면 `verified: false`로 두고 화면에 "확인 안 됨"이 붙는다.
+- **칩 근거.** 파일이나 도구 이름 칩은 그 파일이나 도구 정의를 근거로 단다. 개념 칩("스펙 JSON" 같은)의 `evidence`는 그 개념을 정의하는 코드나 문서를 가리킨다. 못 찾으면 `verified: false`로 두고 화면에 "확인 안 됨"이 붙는다. 칩이나 묶음을 `verified: true`로 두고 `evidence`를 비우면 `MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE` 경고가 난다.
 - 지도와 칩 표는 비개발자 쪽에서도 보인다. 칸 이름이 용어면 `label`을 `{ developer, nontech }`로 나눠 쉬운 말을 붙인다.
 
 ## 브라우저 열기

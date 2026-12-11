@@ -178,6 +178,14 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
     }
   };
 
+  // 설명과 달리 칩과 묶음은 이름표라 근거가 비어도 화면은 그대로 그린다. 그래서 오류가 아니라 경고다
+  const unbacked = (path: string, what: string) =>
+    warn(
+      path,
+      'MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE',
+      `확인했다고 적은 ${what}에 근거가 없다. 그 이름을 정의하는 코드나 문서를 evidence에 달거나 verified: false로 둔다`,
+    );
+
   const refs = (ids: readonly string[], path: string) =>
     ids.forEach((id, j) => {
       if (!evidenceIds.has(id))
@@ -424,6 +432,31 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
         s.kind,
       ),
     );
+    f.facts?.rows.forEach((r, j) =>
+      r.chips.forEach((chip, k) => {
+        if (chip.verified && chip.evidence.length === 0)
+          unbacked(`${fp}.facts.rows.${j}.chips.${k}.verified`, `칩 ${chip.text}`);
+      }),
+    );
+  });
+
+  // 기능 하나가 묶음 여럿에 들면 지도에서 어느 일에 속하는지 갈린다. 묶음에 안 든 기능은 지도 밖이라 보지 않는다
+  const firstGroup = new Map<string, string>();
+  ir.map?.groups.forEach((g, i) => {
+    const gp = `map.groups.${i}`;
+    if (g.verified && g.evidence.length === 0) unbacked(`${gp}.verified`, `묶음 ${g.name}`);
+    new Set(g.features).forEach((id) => {
+      const first = firstGroup.get(id);
+      if (first === undefined) {
+        firstGroup.set(id, g.name);
+        return;
+      }
+      warn(
+        `${gp}.features.${g.features.indexOf(id)}`,
+        'MAP_FEATURE_IN_MANY_GROUPS',
+        `기능 ${id}가 묶음 ${first}에도 들어 있다. 기능 하나는 한 묶음에만 둔다`,
+      );
+    });
   });
 
   return issues;

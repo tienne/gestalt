@@ -119,6 +119,15 @@
 | `features.N.facts.rows.M.column` | 쓰는 칸 목록에 없는 key, 같은 칸 줄이 두 번 나옴 |
 | `map.groups.N.evidence.M`, `features.N.facts.rows.M.chips.K.evidence.J` | `evidence`에 없는 근거 id |
 
+### lint가 경고하는 것
+
+아래 둘은 `validate`의 `warnings`로 나오고 render를 막지 않는다.
+
+| 코드 | 경로 | 걸리는 경우 |
+|---|---|---|
+| `MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE` | `map.groups.N.verified`, `features.N.facts.rows.M.chips.K.verified` | `verified: true`인데 `evidence`가 비었다 |
+| `MAP_FEATURE_IN_MANY_GROUPS` | `map.groups.N.features.M` | 앞 묶음에 이미 든 기능을 또 넣었다. 첫 묶음은 두고 두 번째 묶음부터 걸린다. 어느 묶음에도 안 든 기능은 보지 않는다 |
+
 ## 그림 데이터에서 자주 걸리는 것
 
 - `node-graph`의 노드 좌표는 `x` 0~560, `y` 0~260이다. `group`은 `groups` 배열의 번호다. `steps`가 없는데 `at`을 쓰면 오류다.
