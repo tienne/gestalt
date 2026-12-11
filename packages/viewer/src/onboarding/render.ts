@@ -18,10 +18,13 @@ import { ONBOARDING_BODY_SCRIPTS, ONBOARDING_HEAD_SCRIPT, ONBOARDING_SCRIPTS } f
 import { parseVisual } from './lint.js';
 import {
   READERS,
+  factColumnsOf,
   type Copy,
   type Evidence,
   type Explanation,
   type Feature,
+  type FactChip,
+  type MapGroup,
   type FeatureStage,
   type Onboarding,
   type QuestionKey,
@@ -72,6 +75,17 @@ export const SCENES: readonly ShellSection[] = [
   { id: 'evidence', title: '근거' },
 ];
 
+/** 기능 지도 장면. IR에 map이 있을 때만 맨 앞에 붙는다 */
+export const MAP_SCENE: ShellSection = { id: 'map', title: '기능 지도' };
+
+export const scenesOf = (ir: Onboarding): readonly ShellSection[] =>
+  ir.map ? [MAP_SCENE, ...SCENES] : SCENES;
+
+/** 지도 묶음과 칩 표 칸에 돌려 쓰는 색 수. 디자인 토큰 series-1~6이다 */
+const SERIES_COUNT = 6;
+const seriesClass = (prefix: string, index: number): string =>
+  `${prefix}${(index % SERIES_COUNT) + 1}`;
+
 const ONBOARDING_CSS = `.ob-copy { margin: 0; overflow-wrap: anywhere; }
 .ob-hero-traits { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; }
 .ob-chip { display: inline-block; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--gestalt-radius-pill); font-size: var(--gestalt-type-caption-size); line-height: 1.6; color: var(--text-2); }
@@ -97,6 +111,41 @@ const ONBOARDING_CSS = `.ob-copy { margin: 0; overflow-wrap: anywhere; }
 .ob-ev-list li:target { border-color: var(--mark); }
 .tour-tabs a { white-space: nowrap; }
 .ob-ev-kind { margin-right: 8px; color: var(--text-3); font-size: var(--gestalt-type-caption-size); }
+.ob-feature { scroll-margin-top: var(--tour-tabs-h); }
+`;
+
+/**
+ * 기능 지도. 묶음 카드 전체가 첫 기능으로 가는 링크이고(제목 링크를 카드 크기로 늘린다)
+ * 카드 안의 기능 이름과 근거 접기는 그 위에 올라 따로 눌린다. 링크 안에 링크를 넣을 수 없어서 이렇게 둔다
+ */
+const MAP_CSS = `.ob-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--gestalt-gap-stack); margin: 20px 0 0; padding: 0; list-style: none; }
+${Array.from({ length: SERIES_COUNT }, (_, k) => `.ob-g${k + 1} { --ob-gc: var(--gestalt-color-series-${k + 1}); }`).join('\n')}
+.ob-group { position: relative; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--gestalt-radius-panel); background: var(--sheet); transition: border-color var(--gestalt-duration-color) var(--gestalt-ease-color); }
+.ob-group:hover, .ob-group:focus-within { border-color: var(--ob-gc); }
+.ob-group-head { display: flex; align-items: center; gap: 10px; }
+.ob-group-no { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: var(--gestalt-radius-tab); background: var(--ob-gc); color: var(--gestalt-color-on-accent); font: var(--gestalt-weight-semibold) var(--gestalt-type-caption-size)/1 var(--mono); }
+.ob-group-name { margin: 0; font-size: var(--gestalt-type-body-size); font-weight: var(--gestalt-weight-semibold); }
+.ob-group-link { color: var(--text); text-decoration: none; }
+.ob-group-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.ob-group .ob-body { margin-top: 8px; }
+.ob-group-features { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.ob-group-features a, .ob-group .ob-evidence { position: relative; z-index: 1; }
+.ob-group-features a { display: inline-block; padding: 0 8px; border-radius: var(--gestalt-radius-pill); background: color-mix(in srgb, var(--ob-gc) 13%, transparent); color: var(--text); font-size: var(--gestalt-type-caption-size); line-height: 1.8; text-decoration: none; }
+.ob-group-features a:hover { text-decoration: underline; }
+`;
+
+/** 칩 표. 칸 이름 아래(넓으면 옆) 칩이 줄바꿈된다. 칸마다 series 색을 옅게 깐다 */
+const FACTS_CSS = `.ob-facts { display: grid; gap: 8px; margin: 16px 0 0; }
+.ob-facts-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 12px; }
+${Array.from({ length: SERIES_COUNT }, (_, k) => `.ob-fc${k + 1} { --ob-fc: var(--gestalt-color-series-${k + 1}); }`).join('\n')}
+.ob-facts dt { padding-top: 3px; color: var(--text-3); font-size: var(--gestalt-type-caption-size); font-weight: var(--gestalt-weight-semibold); }
+.ob-facts dd { margin: 0; }
+.ob-fact-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ob-fact { max-width: 100%; padding: 2px 9px; overflow-wrap: anywhere; border-radius: var(--gestalt-radius-tab); background: color-mix(in srgb, var(--ob-fc) 13%, transparent); color: var(--text); font: var(--gestalt-type-caption-size)/1.6 var(--mono); }
+.ob-fact a { color: inherit; text-decoration: none; }
+.ob-fact a:hover { text-decoration: underline; }
+.ob-fact .ob-unverified { margin-left: 6px; font-family: var(--font); }
+@media (max-width: 640px) { .ob-facts-row { grid-template-columns: minmax(0, 1fr); } }
 `;
 
 /**
@@ -132,7 +181,7 @@ function copyHtml(c: Copy, tag: 'p' | 'span', cls: string): string {
   ).join('');
 }
 
-const unverifiedMark = (x: Explanation): string =>
+const unverifiedMark = (x: { verified: boolean }): string =>
   x.verified ? '' : '<span class="ob-unverified">확인 안 됨</span>';
 
 function evidenceFold(ids: readonly string[], byId: Map<string, Evidence>): string {
@@ -196,7 +245,73 @@ function commandChips(names: readonly string[], plainOf: Map<string, string>): s
     .join('')}</ul>`;
 }
 
-function featureHtml(f: Feature, ctx: DrawContext, plainOf: Map<string, string>): string {
+function factChip(c: FactChip, byId: Map<string, Evidence>): string {
+  // 근거가 여럿이면 첫 근거로 잇는다. 나머지는 근거 장면에 같이 있다
+  const first = c.evidence.map((id) => byId.get(id)).find((e) => e !== undefined);
+  const text = first
+    ? `<a href="#ev-${esc(first.id)}" title="${esc(first.location)}">${esc(c.text)}</a>`
+    : esc(c.text);
+  return `<li class="ob-fact">${text}${unverifiedMark(c)}</li>`;
+}
+
+/** 기능의 칩 표. 칩이 없는 칸은 건너뛰고 칸 순서는 columns(없으면 레포 종류 기본 목록)를 따른다 */
+function factsHtml(f: Feature, ir: Onboarding, byId: Map<string, Evidence>): string {
+  if (!f.facts) return '';
+  const rows = new Map(f.facts.rows.map((r) => [r.column, r.chips]));
+  const body = factColumnsOf(f.facts, ir.repo.kind)
+    .map((col, k) => {
+      const chips = rows.get(col.key);
+      if (!chips) return '';
+      return (
+        `<div class="ob-facts-row ${seriesClass('ob-fc', k)}" data-column="${esc(col.key)}">` +
+        `<dt>${copyHtml(col.label, 'span', 'ob-copy')}</dt>` +
+        `<dd><ul class="ob-fact-chips">${chips.map((c) => factChip(c, byId)).join('')}</ul></dd></div>`
+      );
+    })
+    .join('');
+  return `<dl class="ob-facts" data-facts aria-label="${esc(f.name)}의 부품">${body}</dl>`;
+}
+
+function groupCard(
+  g: MapGroup,
+  k: number,
+  nameOf: Map<string, string>,
+  byId: Map<string, Evidence>,
+): string {
+  const links = g.features
+    .map((id) => `<li><a href="#feature-${esc(id)}">${esc(nameOf.get(id) ?? id)}</a></li>`)
+    .join('');
+  return (
+    `<li class="ob-group ${seriesClass('ob-g', k)}" data-group="${esc(g.id)}">` +
+    `<div class="ob-group-head"><span class="ob-group-no" aria-hidden="true">${k + 1}</span>` +
+    `<h3 class="ob-group-name"><a class="ob-group-link" href="#feature-${esc(g.features[0]!)}">${esc(g.name)}</a></h3>${unverifiedMark(g)}</div>` +
+    copyHtml(g.summary, 'p', 'ob-body') +
+    `<ul class="ob-group-features" aria-label="${esc(g.name)}에 속한 기능">${links}</ul>` +
+    evidenceFold(g.evidence, byId) +
+    '</li>'
+  );
+}
+
+function mapScene(ir: Onboarding, ctx: DrawContext): string {
+  if (!ir.map) return '';
+  const nameOf = new Map(ir.features.map((f) => [f.id, f.name]));
+  const groups = ir.map.groups;
+  return (
+    '<section id="map" class="tour-section" data-section data-scene="map">' +
+    `<header class="sec-head"><p class="eyebrow">${esc(MAP_SCENE.title)}</p>` +
+    `<h2 class="headline">기능 ${ir.features.length}개를 하는 일로 묶은 ${groups.length}묶음</h2>` +
+    '<p class="sec-lede">카드를 누르면 첫 기능 설명으로, 기능 이름을 누르면 그 기능 설명으로 간다.</p></header>' +
+    `<ul class="ob-groups">${groups.map((g, k) => groupCard(g, k, nameOf, ctx.byId)).join('')}</ul>` +
+    '</section>'
+  );
+}
+
+function featureHtml(
+  f: Feature,
+  ir: Onboarding,
+  ctx: DrawContext,
+  plainOf: Map<string, string>,
+): string {
   const stages = f.stages
     .map(
       (s) =>
@@ -213,6 +328,7 @@ function featureHtml(f: Feature, ctx: DrawContext, plainOf: Map<string, string>)
     `<h3 class="ob-feature-name">${esc(f.name)}</h3>` +
     copyHtml(f.summary, 'p', 'ob-body') +
     commandChips(f.commands, plainOf) +
+    factsHtml(f, ir, ctx.byId) +
     `<ol class="ob-stages">${stages}</ol></article>`
   );
 }
@@ -302,28 +418,33 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     .join('')}</ul>`;
   const what = questionScene('what', ir.questions.what, ctx, traits);
   const sections = [
+    mapScene(ir, ctx),
     what,
     questionScene('principle', ir.questions.principle, ctx),
     questionScene('why', ir.questions.why, ctx),
     '<section id="features" class="tour-section" data-section data-scene="features">' +
       `<header class="sec-head"><p class="eyebrow">기능</p><h2 class="headline">기능 ${ir.features.length}개</h2></header>` +
-      ir.features.map((f) => featureHtml(f, ctx, plainOf)).join('') +
+      ir.features.map((f) => featureHtml(f, ir, ctx, plainOf)).join('') +
       '</section>',
     startScene(ir, ctx),
     commandsScene(ir),
     evidenceScene(ir),
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const toggle = sideToggle(
     READERS.map((r) => ({ side: r, reader: r, name: READER_NAMES[r], pressed: r === side })),
   );
+  const scenes = scenesOf(ir);
   const unverified = explanations(ir).filter((x) => !x.verified).length;
   const sidebar = shellSidebar({
     brand: '레포 온보딩',
     repo: ir.repo.name,
     toggle,
-    sections: SCENES,
+    sections: scenes,
     facts: [
+      ...(ir.map ? ([['기능 묶음', String(ir.map.groups.length)]] as const) : []),
       ['기능', String(ir.features.length)],
       ['명령', String(ir.commands.length)],
       ['근거', String(ir.evidence.length)],
@@ -332,7 +453,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     label: '온보딩 정보',
   });
 
-  const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}${SEQUENCE_PREVIEW_CSS}${FIT_CSS}${SEQUENCE_LOOK_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
+  const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}${ir.map ? MAP_CSS : ''}${ir.features.some((f) => f.facts) ? FACTS_CSS : ''}${SEQUENCE_PREVIEW_CSS}${FIT_CSS}${SEQUENCE_LOOK_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
 
   return [
     '<!doctype html>',
@@ -348,7 +469,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     `<body data-onboarding="${esc(ir.slug)}">`,
     '<div class="tour-shell">',
     sidebar,
-    `<div class="tour-main">${shellTabs(SCENES)}<main>${sections}</main></div>`,
+    `<div class="tour-main">${shellTabs(scenes)}<main>${sections}</main></div>`,
     '</div>',
     ...ONBOARDING_BODY_SCRIPTS.map((s) => `<script>${s}</script>`),
     '</body>',

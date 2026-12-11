@@ -10,6 +10,8 @@
 | `slug` | 저장 폴더 이름. 영문 소문자와 숫자, `-`로 64자까지 |
 | `repo.name` | 레포 이름(40자까지) |
 | `repo.traits` | 레포 특성 꼬리표 1~6개. 화면에는 글자로만 나온다. 고르는 법은 [traits.md](./traits.md) |
+| `repo.kind` | 선택. `harness`, `web-app`, `library`, `cli`, `generic` 중 하나. 칩 표 기본 칸을 고른다. 없으면 `generic` |
+| `map` | 선택. 화면 맨 앞의 기능 지도. 아래 [기능 지도](#기능-지도) |
 | `reader` | 처음 보이는 쪽. `developer` 또는 `nontech`. 사용자가 고른 값을 넣는다. HTML에 기본 독자로 박혀서 주소에 `?reader=`를 안 붙여도 그쪽이 먼저 보인다 |
 | `evidence[]` | 근거 목록(80개까지). `{ id, kind: doc|commit|pr|code, location, note? }` |
 | `commands[]` | 명령 목록(40개까지). `{ name, plain, detail? }` |
@@ -52,6 +54,7 @@
   "name": "재료 검색",
   "summary": { "developer": "...", "nontech": "..." },
   "commands": ["npm run dev"],
+  "facts": { "columns": [], "rows": [{ "column": "api", "chips": [{ "text": "GET /recipes", "evidence": ["api"], "verified": true }] }] },
   "stages": [
     { "kind": "flow", "...": "설명 하나와 같은 칸. 그림 필수" },
     { "kind": "example", "...": "실제 입력 하나를 넣었을 때 무슨 일이 일어나는지" },
@@ -64,6 +67,57 @@
 - 네 단계를 이 순서로 하나씩 둔다. 빠지면 `FEATURE_STAGE_MISSING`, 순서가 틀리면 `FEATURE_STAGE_ORDER` 오류다.
 - `example`은 그 레포에서 실제로 넣을 법한 값 하나를 끝까지 따라간다. 테스트 코드의 입력값이나 문서의 사용 예가 좋은 출처다.
 - `commands`는 `commands[]`에 적은 `name`만 쓴다.
+- `facts`는 선택이다. 아래 [칩 표](#칩-표)를 본다.
+
+## 기능 지도
+
+```json
+{
+  "map": {
+    "groups": [
+      {
+        "id": "find",
+        "name": "찾기",
+        "summary": { "developer": "...", "nontech": "..." },
+        "features": ["search"],
+        "evidence": ["readme"],
+        "verified": true
+      }
+    ]
+  }
+}
+```
+
+- `groups`는 1~8개다. 카드마다 이름, 요약, 속한 기능 이름이 나오고 카드를 누르면 `features`의 첫 기능으로, 기능 이름을 누르면 그 기능으로 간다.
+- `features`는 `features[].id`만 쓴다(1~12개). 없는 id는 검사에서 막힌다.
+- `verified: false`인 묶음은 카드에 "확인 안 됨"이 붙는다.
+
+## 칩 표
+
+```json
+{
+  "columns": [{ "key": "skill", "label": { "developer": "스킬", "nontech": "부르는 이름" } }],
+  "rows": [
+    { "column": "skill", "chips": [{ "text": "/review", "evidence": ["review-skill"], "verified": true }] }
+  ]
+}
+```
+
+- `columns`(0~6개)가 비면 guide의 `factColumns[repo.kind]`를 쓴다. `label`은 글자 하나면 두 독자에게 같이 보이고 `{ developer, nontech }`면 토글을 따라 바뀐다.
+- `rows`(1~6개)는 칸마다 한 줄이다. `column`은 쓰는 칸 목록의 `key`만 쓰고 같은 칸을 두 번 쓰지 않는다. 칩은 줄마다 1~12개이고 `text`는 60자까지다.
+- 칩의 `evidence`는 `evidence[]`의 id만 쓴다(4개까지). 있으면 칩이 첫 근거로 이어진다. `verified: false`인 칩에는 "확인 안 됨"이 붙는다.
+
+### 검사가 막는 것
+
+지도와 칩 표의 참조는 lint가 아니라 스키마 검사에서 본다. `validate`가 `INVALID_ONBOARDING` 코드에 경로를 달아 돌려준다.
+
+| 경로 | 막는 것 |
+|---|---|
+| `map.groups.N.features.M` | `features`에 없는 기능 id |
+| `map.groups.N.id` | 묶음 id가 두 번 나옴 |
+| `features.N.facts.columns.M.key` | 칸 key가 두 번 나옴 |
+| `features.N.facts.rows.M.column` | 쓰는 칸 목록에 없는 key, 같은 칸 줄이 두 번 나옴 |
+| `map.groups.N.evidence.M`, `features.N.facts.rows.M.chips.K.evidence.J` | `evidence`에 없는 근거 id |
 
 ## 그림 데이터에서 자주 걸리는 것
 
