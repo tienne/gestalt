@@ -329,10 +329,39 @@ export interface SequenceFigure<R> {
     cite?: R;
     reply?: boolean;
     illustrative?: boolean;
+    /** 라벨 아래 붙는 설명 줄. 온보딩 화면만 쓰고 렌즈 위젯 스키마에는 없다 */
+    note?: string;
   }>;
   /** 반복 구간. from 메시지부터 to 메시지까지 점선 틀로 묶고 label을 틀 머리에 적는다 */
   loops?: Array<{ from: string; to: string; label: string }>;
   steps?: FigureStep<R>[];
+}
+
+/** 메시지 설명 줄의 폭(한글 글자 수)과 줄 수 */
+const NOTE_MAX = 16;
+const NOTE_LINES = 2;
+
+/**
+ * 메시지 라벨. 설명 줄이 있으면 라벨 아래 wg-enote 줄로 잇는다. 없으면 textLines와 같은 마크업이라
+ * 설명 줄을 안 쓰는 렌즈 그림은 그대로다
+ */
+function messageLabel(
+  lines: string[],
+  note: string[],
+  x: number,
+  cy: number,
+  ctx: Esc,
+  anchor: 'middle' | 'start' = 'middle',
+): string {
+  if (note.length === 0) return textLines(lines, x, cy, ctx, 'wg-elabel', anchor);
+  const all = [...lines, ...note];
+  const top = cy - ((all.length - 1) * LINE) / 2 + 4;
+  return `<text class="wg-elabel" x="${f1(x)}" y="${f1(top)}" text-anchor="${anchor}">${all
+    .map(
+      (l, k) =>
+        `<tspan x="${f1(x)}"${k ? ` dy="${LINE}"` : ''}${k >= lines.length ? ' class="wg-enote"' : ''}>${ctx.escape(l)}</tspan>`,
+    )
+    .join('')}</text>`;
 }
 
 /** 반복 틀 머리가 앞 메시지 라벨과 겹치지 않게 틀이 시작하는 줄 앞에 두는 여백 */
@@ -361,7 +390,8 @@ function sequenceSvg<R>(w: SequenceFigure<R>, looks: Map<string, ElementLook>, c
   const texts = w.messages.map((m, k) =>
     wrapLabel(`${k + 1}. ${named(m.label, m.illustrative)}`, ARROW_LABEL_MAX, ARROW_LABEL_LINES),
   );
-  const extra = (Math.max(1, ...texts.map((l) => l.length)) - 1) * LINE;
+  const notes = w.messages.map((m) => (m.note ? wrapLabel(m.note, NOTE_MAX, NOTE_LINES) : []));
+  const extra = (Math.max(1, ...texts.map((l, k) => l.length + notes[k]!.length)) - 1) * LINE;
   const rowH = 36 + extra;
   const top = 8 + headH + 22 + extra;
   const spans = loopSpans(w);
@@ -404,15 +434,16 @@ function sequenceSvg<R>(w: SequenceFigure<R>, looks: Map<string, ElementLook>, c
       const look = arrowLook(looks.get(m.id), looks.get(m.from), looks.get(m.to));
       const cls = `wg-msg${m.reply ? ' wg-reply' : ''}${m.illustrative ? ' w-ill' : ''}${lookClass(look)}`;
       const lines = texts[k]!;
+      const note = notes[k]!;
       if (x1 === x2) {
         const d = `M${f1(x1)},${f1(y - 6)} h28 v14 h-26`;
-        return `<g class="${cls}"><path d="${d}"/>${head(x1 + 1, y + 8, x1 + 10, y + 8, 'wg-head')}${textLines(lines, x1 + 34, y, ctx, 'wg-elabel', 'start')}</g>`;
+        return `<g class="${cls}"><path d="${d}"/>${head(x1 + 1, y + 8, x1 + 10, y + 8, 'wg-head')}${messageLabel(lines, note, x1 + 34, y, ctx, 'start')}</g>`;
       }
       const dir = x2 > x1 ? 1 : -1;
       const end = x2 - dir;
       // 라벨 마지막 줄이 화살표 바로 위에 오게 줄 수만큼 올린다
-      const cy = y - 10 - ((lines.length - 1) * LINE) / 2;
-      return `<g class="${cls}"><line x1="${f1(x1)}" y1="${f1(y)}" x2="${f1(end)}" y2="${f1(y)}"/>${head(end, y, x1, y, 'wg-head')}${textLines(lines, (x1 + x2) / 2, cy, ctx, 'wg-elabel')}</g>`;
+      const cy = y - 10 - ((lines.length + note.length - 1) * LINE) / 2;
+      return `<g class="${cls}"><line x1="${f1(x1)}" y1="${f1(y)}" x2="${f1(end)}" y2="${f1(y)}"/>${head(end, y, x1, y, 'wg-head')}${messageLabel(lines, note, (x1 + x2) / 2, cy, ctx)}</g>`;
     })
     .join('');
   return `${svgOpen(W, H, w.title, ctx)}${actors}${loops}${messages}</svg></div>`;
@@ -424,7 +455,7 @@ function sequenceLines<R>(w: SequenceFigure<R>, text: (s: string) => string): st
   const label = new Map(w.actors.map((a) => [a.id, text(a.label)]));
   w.messages.forEach((m, k) =>
     out.push(
-      `${k + 1}. ${label.get(m.from) ?? m.from} → ${label.get(m.to) ?? m.to}: ${named(text(m.label), m.illustrative)}${m.reply ? ' (응답)' : ''}`,
+      `${k + 1}. ${label.get(m.from) ?? m.from} → ${label.get(m.to) ?? m.to}: ${named(text(m.label), m.illustrative)}${m.reply ? ' (응답)' : ''}${m.note ? ` — ${text(m.note)}` : ''}`,
     ),
   );
   const spans = loopSpans(w);
@@ -446,10 +477,27 @@ export const sequenceElementIds = <R>(w: SequenceFigure<R>): string[] => [
  * 단계를 안 적으면 메시지 하나를 한 단계로 넘긴다
  */
 export function sequenceFigure<R>(w: SequenceFigure<R>, ctx: WidgetDrawContext<R>): string {
-  return (
-    framed(sequenceElementIds(w), sequenceSteps(w), (looks) => sequenceSvg(w, looks, ctx), ctx) +
-    srText(sequenceLines(w, oneLine), ctx)
-  );
+  const { figure, lines } = sequenceFigureParts(w, ctx);
+  return figure + srText(lines, ctx);
+}
+
+/**
+ * 시퀀스 그림과 그 줄 목록을 따로 돌려준다. 온보딩은 줄 목록을 낭독기 전용으로 숨기지 않고
+ * 다른 그림처럼 접힌 "목록으로 보기"에 넣는다
+ */
+export function sequenceFigureParts<R>(
+  w: SequenceFigure<R>,
+  ctx: WidgetDrawContext<R>,
+): { figure: string; lines: string[] } {
+  return {
+    figure: framed(
+      sequenceElementIds(w),
+      sequenceSteps(w),
+      (looks) => sequenceSvg(w, looks, ctx),
+      ctx,
+    ),
+    lines: sequenceLines(w, oneLine),
+  };
 }
 
 // ── swimlane ──
