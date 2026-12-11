@@ -60,7 +60,10 @@ export const VISUAL_DATA_EXAMPLES: Record<VisualCatalogId, unknown> = {
       { id: 'u', label: '사용자' },
       { id: 's', label: '서버' },
     ],
-    messages: [{ id: 'm1', from: 'u', to: 's', label: '요청' }],
+    messages: [
+      { id: 'm1', from: 'u', to: 's', label: '요청', note: '로그인 토큰을 같이 보낸다' },
+      { id: 'm2', from: 's', to: 'u', label: '응답', reply: true },
+    ],
   },
 };
 

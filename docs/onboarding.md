@@ -102,7 +102,7 @@ IR은 도구 인자로 넘기지 않는다. 세션이 파일로 쓰고 도구는
 | `web-app` | 사용자가 화면에서 끝내는 일        |
 | `plugin`  | 사용자가 부르는 명령이나 기능 묶음 |
 
-그림은 장면의 성격으로 고른다. 가운데 하나에 여럿이 붙으면 `hub`, 층이 쌓이면 `layer-stack`, 호출 순서가 핵심이면 `sequence`, 고른 방식과 버린 방식을 나란히 보면 `compare-columns`, 숫자 하나가 이유면 `stat-card`다. 기능의 흐름은 `flow`나 `stepper`로 그리고 선택 단계로 갈라졌다 돌아오면 `stepper`의 `sides`를 쓴다. 이 표는 출발점이고 정답이 아니다.
+그림은 장면의 성격으로 고른다. 가운데 하나에 여럿이 붙으면 `hub`, 층이 쌓이면 `layer-stack`, 호출 순서가 핵심이면 `sequence`, 고른 방식과 버린 방식을 나란히 보면 `compare-columns`, 숫자 하나가 이유면 `stat-card`다. 기능의 흐름은 `flow`나 `stepper`로 그리고 선택 단계로 갈라졌다 돌아오면 `stepper`의 `sides`를 쓴다. 이 표는 출발점이고 정답이 아니다. `sequence` 메시지에는 화살표 라벨 밑에 붙는 설명 줄 `note`(32자까지)를 달 수 있고 되풀이되는 구간은 `loops`로 묶는다.
 
 `notebridge`의 "어떻게 도나"는 설정과 노트 폴더, 이미 만든 페이지를 합쳐 바꿀 목록 하나를 만드는 일이라 `combo-converge`가 맞다. "왜 이렇게 만들었나"에서 한 번에 쓰지 않고 plan과 apply를 나눈 이유는 `compare-columns`로 견준다.
 

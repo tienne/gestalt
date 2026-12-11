@@ -61,6 +61,33 @@ function widgetData<K extends 'stepper' | 'sequence'>(
   }) as never;
 }
 
+type SequenceMessage = WidgetData<'sequence'>['messages'][number];
+
+/** 온보딩 시퀀스 데이터. 렌즈 시퀀스에 메시지 설명 줄(note)이 더 있다 */
+export type OnboardingSequence = Omit<WidgetData<'sequence'>, 'messages'> & {
+  messages: Array<SequenceMessage & { note?: string }>;
+};
+
+/** 메시지 설명 줄의 길이 한도. 그림에서 두 줄 안에 들어가는 길이다 */
+export const SEQUENCE_NOTE_MAX = 32;
+
+/**
+ * 렌즈 시퀀스에 메시지 설명 줄을 더한다. 없어도 되는 칸이라 설명 줄 없이 쓴 IR도 그대로 통과한다.
+ * 메시지 수 한도는 렌즈 배열 정의를 그대로 물려받는다
+ */
+function sequenceData(): z.ZodType<OnboardingSequence, z.ZodTypeDef, unknown> {
+  const option = widgetSchema.optionsMap.get('sequence') as z.AnyZodObject | undefined;
+  if (!option) throw new Error('렌즈 위젯에 sequence가 없다');
+  const messages = option.shape.messages as z.ZodArray<z.AnyZodObject>;
+  const withNote = new z.ZodArray({
+    ...messages._def,
+    type: messages.element.extend({ note: z.string().min(1).max(SEQUENCE_NOTE_MAX).optional() }),
+  });
+  return (widgetData('sequence') as unknown as z.AnyZodObject).extend({
+    messages: withNote,
+  }) as never;
+}
+
 const graphNodeSchema = z.object({
   id: idSchema,
   label,
@@ -140,7 +167,7 @@ export const VISUAL_DATA_SCHEMAS = {
       .max(6),
   }),
   stepper: widgetData('stepper'),
-  sequence: widgetData('sequence'),
+  sequence: sequenceData(),
 } as const;
 
 export type VisualCatalogId = keyof typeof VISUAL_DATA_SCHEMAS;
