@@ -138,6 +138,12 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     const body = section(ref, '### 코멘트 본문');
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');
     expect(body).toContain('gestalt:visual-review head=$headSha');
+    // 같은 표식을 남이 적어도 속지 않게 내 코멘트만 본다
+    expect(body).toContain('me="$(gh api user --jq .login)"');
+    expect(body).toContain('select(.user.login == \\"$me\\")');
+    expect(section(ref, '### 지난 라운드와 같은 화면 빼기')).toContain(
+      'select(.user.login == \\"$me\\")',
+    );
   });
 
   it('재리뷰에서 지난 라운드와 같은 화면은 지문으로 걸러 다시 싣지 않는다', () => {

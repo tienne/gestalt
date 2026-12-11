@@ -249,12 +249,14 @@ base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 
 
 ### 지난 라운드와 같은 화면 빼기
 
-재리뷰면 찍은 뒤 판정에 넘기기 전에 지난 라운드에 올린 화면과 비교합니다. 지난 라운드 값은 PR에 올린 직전 화면 변경 코멘트의 지문 줄에 있습니다([코멘트 본문](#코멘트-본문)).
+재리뷰면 찍은 뒤 판정에 넘기기 전에 지난 라운드에 올린 화면과 비교합니다. 지난 라운드 값은 내가 PR에 올린 직전 화면 변경 코멘트의 지문 줄에 있습니다([코멘트 본문](#코멘트-본문)).
 
 ```bash
-# 직전 화면 변경 코멘트의 지문 줄. 없으면 첫 라운드입니다
+# 내가 올린 직전 화면 변경 코멘트의 지문 줄. 없으면 첫 라운드입니다
+# 같은 표식은 누구나 코멘트에 적을 수 있으니 내 계정이 쓴 코멘트만 봅니다
+me="$(gh api user --jq .login)"
 gh api "repos/{owner}/{repo}/issues/{number}/comments" --paginate \
-  --jq '.[] | select(.body | contains("gestalt:visual-review head=")) | .body' \
+  --jq ".[] | select(.user.login == \"$me\") | select(.body | contains(\"gestalt:visual-review head=\")) | .body" \
   | grep -o 'gestalt:visual-review-shots .*-->' | tail -n1
 # 이번 라운드 수정 후 캡처의 지문
 shasum -a 256 "$visTmp/<label>-after.<png|webp>" | cut -c1-16
@@ -368,7 +370,7 @@ Agent {
 - 판정 칸은 `match`면 `요구사항과 맞아요`, `mismatch`면 `요구사항과 달라요`, `observed`면 `변경사항 확인했어요`입니다.
 - `width`는 뷰포트 가로가 600 이하면 360, 아니면 480입니다.
 - 한쪽 이미지가 없으면 빈 칸에 `-`를 적습니다.
-- 맨 윗줄 표식은 지우지 않습니다. 같은 head로 다시 리뷰할 때 이미 올렸는지 이 줄로 봅니다.
+- 맨 윗줄 표식은 지우지 않습니다. 같은 head로 다시 리뷰할 때 내가 올린 코멘트의 이 줄로 이미 올렸는지 봅니다. 다른 사람이 같은 표식을 적은 코멘트는 세지 않습니다.
 - 둘째 줄은 이번 코멘트에 실은 화면의 `label`과 수정 후 캡처 지문입니다. 다음 라운드가 [지난 라운드와 같은 화면 빼기](#지난-라운드와-같은-화면-빼기)에서 읽습니다. 지난 라운드와 같아서 뺀 화면도 지난 값 그대로 이 줄에 남깁니다. 그래야 그다음 라운드도 비교할 수 있습니다.
 - 행 순서는 [화면 순서](#화면-순서와-상한)를 따릅니다.
 - 움직임 쌍은 `<img>`에 webp 주소를 넣고 판정 칸 앞에 `(움직임)`을 붙입니다.
@@ -376,9 +378,10 @@ Agent {
 본문을 `"$visTmp/comment.md"`에 파일 쓰기 도구로 쓰고 4.7단계 어투 검사와 같은 명령으로 스캔합니다(`--register chat`). 걸린 자리는 `evidence`에서 온 문장이니 `visual-reviewer`에 스캔 결과를 돌려주고 한 번만 다시 쓰게 합니다.
 
 ```bash
-# 같은 head로 이미 올렸으면 다시 올리지 않습니다
+# 같은 head로 이미 올렸으면 다시 올리지 않습니다. 내 계정이 쓴 코멘트만 셉니다
+me="$(gh api user --jq .login)"
 gh api "repos/{owner}/{repo}/issues/{number}/comments" --paginate \
-  --jq '.[].body' | grep -c "gestalt:visual-review head=$headSha"
+  --jq ".[] | select(.user.login == \"$me\") | .body" | grep -c "gestalt:visual-review head=$headSha"
 gh api "repos/{owner}/{repo}/issues/{number}/comments" -F body=@"$visTmp/comment.md" --jq .html_url
 ```
 
