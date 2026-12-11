@@ -178,6 +178,7 @@ export const REDUCED_MOTION_JS = `function(){
  * 그림이 화면보다 길면 보이는 비율이 35%에 못 미쳐서 화면 높이의 35%를 채운 것도 보인 것으로 친다.
  * 다른 target 안에 든 target은 바깥과 함께 재생해서 따로 무장하지 않는다.
  * 다시 재생 버튼([data-vs-replay])은 무장한 뒤에만 보인다. 차례와 시간은 CSS에만 두고 타이머를 쓰지 않는다.
+ * 움직임 줄이기 여부는 gestaltEnter를 부를 때 한 번만 판정한다. 그 뒤 OS 설정이나 data-gestalt-motion을 바꿔도 이미 무장한 그림과 무장하지 않은 그림은 그대로다.
  * 다시 재생 click 리스너는 gestaltEnter를 여러 번 불러도 한 번만 건다.
  * 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다
  */
