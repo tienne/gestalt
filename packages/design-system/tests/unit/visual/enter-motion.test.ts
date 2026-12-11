@@ -69,4 +69,13 @@ describe('그림 진입 모션', () => {
     expect(ENTER_RUNTIME_JS).toContain("if (reduced() || !('IntersectionObserver' in window))");
     expect(ENTER_RUNTIME_JS).not.toMatch(/setTimeout|setInterval|Date\.now|`|\$\{/);
   });
+
+  it('다시 재생 click 리스너는 gestaltEnter 밖에서 한 번만 건다', () => {
+    const body = ENTER_RUNTIME_JS.slice(
+      ENTER_RUNTIME_JS.indexOf('window.gestaltEnter'),
+      ENTER_RUNTIME_JS.indexOf('return { observe: observe };'),
+    );
+    expect(body).not.toContain("addEventListener('click'");
+    expect(ENTER_RUNTIME_JS.match(/addEventListener\('click'/g)).toHaveLength(1);
+  });
 });

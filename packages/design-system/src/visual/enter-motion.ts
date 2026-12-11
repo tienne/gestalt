@@ -178,6 +178,7 @@ export const REDUCED_MOTION_JS = `function(){
  * 그림이 화면보다 길면 보이는 비율이 35%에 못 미쳐서 화면 높이의 35%를 채운 것도 보인 것으로 친다.
  * 다른 target 안에 든 target은 바깥과 함께 재생해서 따로 무장하지 않는다.
  * 다시 재생 버튼([data-vs-replay])은 무장한 뒤에만 보인다. 차례와 시간은 CSS에만 두고 타이머를 쓰지 않는다.
+ * 다시 재생 click 리스너는 gestaltEnter를 여러 번 불러도 한 번만 건다.
  * 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다
  */
 export const ENTER_RUNTIME_JS = `(function(){
@@ -214,15 +215,15 @@ export const ENTER_RUNTIME_JS = `(function(){
       root.querySelectorAll('[data-vs-replay]').forEach(function(b){ b.hidden = false; });
     }
     observe(document);
-    document.addEventListener('click', function(ev){
-      var btn = ev.target.closest ? ev.target.closest('[data-vs-replay]') : null;
-      var fig = btn ? btn.closest('.vs-armed') : null;
-      if (!fig) return;
-      fig.classList.remove('vs-play');
-      // 클래스를 뗀 상태를 한 번 그려야 같은 애니메이션이 처음부터 다시 돈다
-      void fig.offsetWidth;
-      fig.classList.add('vs-play');
-    });
     return { observe: observe };
   };
+  document.addEventListener('click', function(ev){
+    var btn = ev.target.closest ? ev.target.closest('[data-vs-replay]') : null;
+    var fig = btn ? btn.closest('.vs-armed') : null;
+    if (!fig) return;
+    fig.classList.remove('vs-play');
+    // 클래스를 뗀 상태를 한 번 그려야 같은 애니메이션이 처음부터 다시 돈다
+    void fig.offsetWidth;
+    fig.classList.add('vs-play');
+  });
 })();`;
