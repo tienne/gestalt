@@ -18,7 +18,18 @@ PR이 화면을 바꾸면 수정 전(base)과 수정 후(head) 화면을 찍어 
 
 화면을 띄우는 방법은 `gestalt.json`의 `visualReview` 칸에 있습니다. 키와 기본값은 [`docs/configuration.md`](https://github.com/tienne/gestalt/blob/main/docs/configuration.md)의 화면 변경 리뷰 절에 있습니다.
 
-**읽기 전에 base와 head 커밋이 로컬에 있는지 먼저 봅니다.** 로컬 클론의 base 브랜치가 오래됐으면 PR의 `base.sha`가 아직 없습니다. 그대로 두면 아래 `git show`가 조용히 빈 값을 돌려줘서 설정이 없는 레포처럼 보이고 base 워크트리도 못 꺼냅니다. 최신 base를 받는 4.5단계는 이 단계보다 뒤에 돕니다.
+스킬은 아래처럼 `jq`로 JSON을 그대로 읽어서 설정 검사기가 채우는 기본값이 안 붙습니다. 빈 칸은 이 값으로 채웁니다.
+
+| 칸 | 기본값 |
+| --- | --- |
+| `enabled` | `true` |
+| `local.ports.base`, `local.ports.head` | `4310`, `4320` |
+| `local.readyPath` | `/` |
+| `local.readyTimeoutSec` | `300` (30~1800 밖이면 300) |
+| `routes` | 빈 목록 |
+| `viewport` | `1280x800` |
+
+**읽기 전에 base와 head 커밋이 로컬에 있는지 먼저 봅니다.** 로컬 클론의 base 브랜치가 오래됐으면 PR의 `base.sha`가 아직 없습니다. 그대로 두면 아래 `git show`가 조용히 빈 값을 돌려줘서 설정이 없는 레포처럼 보이고 base 워크트리도 못 꺼냅니다. 최신 base를 받는 3.7단계 5번은 이 단계보다 뒤에 돕니다.
 
 ```bash
 # github PR
@@ -51,6 +62,13 @@ git show "$baseSha:gestalt.json" 2>/dev/null | jq '.visualReview // {}'
 | `{baseBranch}` | base 브랜치 이름 |
 | `{baseSha}` | base 커밋 전체 해시 |
 | `{port}` | 로컬 실행에서 그쪽 포트(`local.ports.base`나 `local.ports.head`) |
+
+**브랜치 이름은 PR 작성자가 정하는 값입니다.** git 브랜치 이름에는 `$(...)`, 백틱, `;`, 따옴표가 들어갈 수 있어서 그대로 풀면 작성자가 리뷰하는 사람 머신의 셸을 움직이거나 프리뷰 주소의 호스트를 바꿀 수 있습니다. 그래서 이렇게 풉니다.
+
+1. `local.install`과 `local.dev`에서는 `{port}`, `{pr}`, `{sha}`, `{baseSha}`만 풉니다. 풀고 나서 `{branch}`나 `{baseBranch}`가 남아 있으면 그 명령은 돌리지 않고 `화면을 띄울 수단 없음`으로 건너뜁니다.
+2. 프리뷰 주소의 `{branch}`와 `{baseBranch}`는 값이 `^[A-Za-z0-9._/-]+$`에 맞을 때만 풉니다. 안 맞으면 그 주소는 못 푼 것으로 보고 로컬 경로로 갑니다.
+3. 푼 주소는 `new URL()`로 읽어 호스트가 템플릿에서 자리 표시 바깥에 있던 도메인 꼬리(예: `.preview.example.com`)로 끝나는지 봅니다. 안 맞으면 쓰지 않습니다. `feat/x`가 호스트 자리에 들어가 호스트가 바뀌는 경우가 여기서 걸립니다.
+4. 셸 명령에 넘기는 주소는 작은따옴표로 감쌉니다.
 
 ## 요구사항 모으기
 
@@ -93,7 +111,9 @@ git show "$baseSha:gestalt.json" 2>/dev/null | jq '.visualReview // {}'
 2. PR 본문이나 티켓에 적힌 화면 주소의 경로 부분
 3. 파일 위치가 곧 주소인 구조(Next.js의 `app/<경로>/page.tsx`나 `pages/<경로>.tsx`)
 
-셋 다 없으면 그 화면은 찍지 않고 `unverified`에 `주소 모름`으로 남깁니다. 추측한 주소로 찍지 않습니다. 엉뚱한 화면을 수정 전이라고 올리면 리뷰이가 잘못 판단합니다.
+셋 다 없으면 그 화면은 찍지 않고 `unverified`에 `주소 모름`으로 남깁니다.
+
+2번은 PR 작성자가 쓴 글이고 1번도 다른 호스트를 가리키게 적을 수 있습니다. 그래서 어느 출처든 경로가 `/`로 시작하고 `//`로 시작하지 않으며 `://`가 없을 때만 씁니다. 프리뷰나 로컬 origin 뒤에 그대로 이어 붙이고 `new URL()`로 읽은 origin이 원래 origin과 같은지 봅니다. 하나라도 어긋나면 그 화면은 `unverified`에 `주소 모름`으로 남깁니다. 추측한 주소로 찍지 않습니다. 엉뚱한 화면을 수정 전이라고 올리면 리뷰이가 잘못 판단합니다.
 
 ### 화면 순서와 상한
 
@@ -130,7 +150,7 @@ echo "$visTmp"
 | 한쪽이라도 없거나 응답 안 함, `local.dev`가 있음 | 로컬 |
 | 둘 다 안 됨 | 시각 리뷰 건너뜀(`화면을 띄울 수단 없음`) |
 
-프리뷰 응답은 `curl -s -o /dev/null -w '%{http_code}' --max-time 10 <주소>`로 봅니다. 2xx나 3xx면 응답한 것으로 봅니다. 프리뷰가 아직 배포 중이면 기다리지 않고 로컬로 넘어갑니다.
+프리뷰 응답은 `curl -s -o /dev/null -w '%{http_code}' --max-time 10 '<주소>'`로 봅니다. 2xx나 3xx면 응답한 것으로 봅니다. 프리뷰가 아직 배포 중이면 기다리지 않고 로컬로 넘어갑니다.
 
 ### 로컬 실행
 
@@ -140,7 +160,9 @@ echo "$visTmp"
 gh api "repos/{owner}/{repo}/collaborators/{author}/permission" --jq .permission
 ```
 
-`admin`, `maintain`, `write`가 아니거나 조회가 실패하면 로컬로 띄우기 전에 사람에게 묻습니다. `autoConfirm`으로 불렸거나 컨덕터 워커처럼 물을 수 없는 자리면 묻지 않고 로컬 실행을 건너뜁니다(`외부 기여자 PR이라 로컬 실행 안 함`). 이 확인은 `autoConfirm`으로 넘기지 않습니다. 게시 의사를 미리 받은 것과 남의 코드를 내 머신에서 돌려도 된다는 허락은 다른 일입니다.
+fork에서 올린 PR은 head를 푸시할 수 있는 쪽이 작성자만이 아닙니다. `gh pr view <번호> --json isCrossRepository,headRepositoryOwner`로 보고 `isCrossRepository`가 `true`이고 head 레포 소유자가 작성자와 다르면 그 소유자의 권한도 같은 방법으로 봅니다. 같은 레포 브랜치는 쓰기 권한이 있는 사람만 푸시하니 작성자 확인으로 충분합니다.
+
+둘 중 하나라도 `admin`, `maintain`, `write`가 아니거나 조회가 실패하면 로컬로 띄우기 전에 사람에게 묻습니다. `autoConfirm`으로 불렸거나 컨덕터 워커처럼 물을 수 없는 자리면 묻지 않고 로컬 실행을 건너뜁니다(`외부 기여자 PR이라 로컬 실행 안 함`). 이 확인은 `autoConfirm`으로 넘기지 않습니다. 게시 의사를 미리 받은 것과 남의 코드를 내 머신에서 돌려도 된다는 허락은 다른 일입니다.
 
 base와 head를 각각 임시 워크트리로 꺼냅니다. 리뷰 대상 레포 작업 트리와 `$visTmp` 밖에 둡니다.
 
@@ -156,9 +178,11 @@ git worktree add --detach "$wtRoot/head" "$headSha"
 
 `git worktree prune`은 지난 리뷰가 중간에 끊겨 폴더만 사라진 워크트리 기록을 지웁니다. 폴더가 남아 있는 다른 `gestalt-visual-wt` 워크트리는 건드리지 않습니다. 다른 세션이 지금 쓰고 있을 수 있어서입니다.
 
-- 워크트리마다 `local.install`을 돌린 뒤 `local.dev`의 `{port}`를 그쪽 포트로 바꿔 백그라운드로 띄우고 PID를 받아 둡니다.
+- base와 head를 동시에 띄웁니다. 워크트리마다 `local.install`을 돌린 뒤 `local.dev`의 `{port}`를 그쪽 포트로 바꿔 백그라운드로 띄우고 PID를 받아 둡니다.
+- 두 명령은 `env -i PATH="$PATH" HOME="$HOME" LANG="$LANG" sh -c '<명령>'`으로 돌립니다. 셸에 있는 `GH_TOKEN`이나 클라우드 자격 증명이 의존성 설치 스크립트와 dev 서버에 넘어가지 않게 하려는 겁니다. HOME 아래 자격 증명 파일은 이걸로 못 막습니다. 실제 경계는 위의 권한 확인입니다.
 - 띄우자마자 `wtRoot`와 PID, 포트를 `"$visTmp/local-run.json"`에 파일 쓰기 도구로 적어 둡니다. Bash 호출마다 셸이 새로 떠서 변수가 안 남고 대화가 압축되면 값을 잃습니다. [정리](#정리)는 이 파일을 읽어서 합니다.
-- 5초마다 `curl -sf -o /dev/null "http://localhost:<port><readyPath>"`로 확인합니다. 설치부터 응답까지 `readyTimeoutSec`를 넘기면 실패로 봅니다.
+- 5초마다 `curl -sf -o /dev/null "http://localhost:<port><readyPath>"`로 확인합니다. 쪽마다 설치부터 응답까지 `readyTimeoutSec`를 넘기면 실패로 봅니다.
+- 띄우기부터 찍기와 녹화까지 전체는 `readyTimeoutSec + 600`초 안에 끝냅니다. 넘기면 그때까지 찍은 쌍만 판정에 넘기고 못 찍은 화면은 `unverified`에 `시간 상한`으로 남긴 뒤 [정리](#정리)로 갑니다.
 - 포트가 이미 쓰이고 있으면 띄우지 않습니다. 다른 워크트리의 서버 화면이 찍힙니다(`포트 사용 중: <포트>`).
 - 개발 서버가 환경이나 포트를 고르라고 입력을 기다리면 백그라운드에서 멈춥니다. 그때는 설정이 잘못된 것이니 대신 고르지 않고 실패로 봅니다(`dev 명령이 입력을 기다림`).
 - 주소가 200을 줘도 화면은 늦게 그려질 수 있습니다. 찍기 전에 찍을 요소가 그려질 때까지 기다립니다. 빈 화면을 보고 실패로 판정하지 않습니다.
@@ -172,6 +196,7 @@ git worktree add --detach "$wtRoot/head" "$headSha"
 base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 스크롤바가 달라서 섞으면 그 차이가 변화처럼 보입니다. 화면과 상태마다 base를 먼저, head를 나중에 찍습니다.
 
 - 뷰포트는 설정의 `viewport`입니다. 두 쪽을 같은 크기, 같은 테마, 같은 데이터로 찍습니다. 하나라도 달라졌으면 그 쌍의 `note`에 적습니다.
+- 캡처는 페이지 영역만 찍습니다. 브라우저 탭이나 주소창은 넣지 않습니다.
 - 로그인이 필요한 화면은 사람이 로그인해 둔 브라우저 세션을 씁니다. 자격 증명을 대신 입력하지 않습니다. 세션이 없으면 그 쌍은 `unverified`에 `로그인 필요`로 남깁니다.
 - 저장은 `"$visTmp/<label>-before.png"`와 `"$visTmp/<label>-after.png"`입니다.
 - 움직임 후보(`"motion": true`)는 [움직임 녹화](#움직임-녹화)의 조건에 걸릴 때만 녹화하고 나머지는 정지 이미지로 찍습니다. 정지 이미지로 찍을 때는 움직임이 드러나는 순간을 고르고 `note`에 `움직임 후보, 정지 이미지로 비교`를 적습니다.
@@ -260,6 +285,7 @@ Agent {
     요구사항: <visual.json의 requirements — 비었으면 "(없음)">
     요구사항을 못 읽은 출처: <requirementGaps — 비었으면 이 줄을 뺀다>
     변경 파일: <1단계 목록>
+    diff: <git diff -U3 "$baseSha" "$headSha" -- <화면 쌍의 files> 출력. 너무 길면 파일마다 앞 300줄>
     리뷰 대상: <target>
 
     시스템 프롬프트의 출력 JSON만 돌려준다.
@@ -274,7 +300,7 @@ Agent {
 
 `requirementStatus`가 `unverified`인데 `verdict`가 `observed`가 아니거나 그 화면 `label`로 시작하는 이슈가 있으면 에이전트가 규칙을 어긴 것입니다. 그 이슈는 `review_submit`에서 빼고 화면은 `observed`로 고쳐 둡니다. 리포트의 화면 변경 리뷰 절에 고친 사실을 한 줄 남깁니다.
 
-`summary`가 `개인정보 보임:`으로 시작하면 4.8단계에서 올리기 전에 묻습니다.
+`summary`가 `개인정보 보임:`으로 시작하면 4.7단계 게시 확인 다음, 캡처를 [업로드](#업로드)하기 전에 묻습니다.
 
 ## 게시
 
@@ -289,7 +315,7 @@ Agent {
 ### 올리기 전에 묻는 것
 
 - **개인정보**: 캡처에 실제 고객 정보(이름, 전화번호, 주소)가 보이면 그 화면을 올릴지 묻습니다. `autoConfirm`이어도 묻습니다. 물을 수 없는 자리면 그 화면 이미지는 빼고 판정 줄만 올립니다.
-- **공개 레포**: `gh repo view --json visibility -q .visibility`가 `PUBLIC`이면 올린 이미지는 주소만 알면 누구나 봅니다. `pr` 스킬 5.5단계와 같이 한 번 알리고 진행할지 묻습니다. `autoConfirm`이면 묻지 않습니다.
+- **공개 레포**: `gh repo view --json visibility -q .visibility`가 `PUBLIC`이면 올린 이미지는 주소만 알면 누구나 봅니다. 프리뷰로 찍은 base 화면에 사내 주소나 관리자 화면, 로그인한 계정이 담길 수 있습니다. `autoConfirm`이어도 업로드 전에 한 번 알리고 진행할지 묻습니다. 물을 수 없는 자리면 이미지를 빼고 판정 줄만 올립니다.
 
 ### 업로드
 
@@ -367,6 +393,9 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments" -F body=@"$visTmp/comment
 [로컬 실행](#로컬-실행)으로 띄웠을 때만 합니다. 프리뷰로 찍었으면 치울 게 없습니다. 찍기와 녹화가 끝난 직후에 하고 중간에 실패해서 시각 리뷰를 건너뛸 때도 반드시 거칩니다. `"$visTmp/local-run.json"`에서 `wtRoot`와 PID, 포트를 읽어 씁니다.
 
 ```bash
+# 0. wtRoot가 이 절차가 만든 임시 폴더인지 봅니다. 비었거나 모양이 다르면 아래를 하나도 돌리지 않습니다
+if [ -n "$wtRoot" ] && case "$wtRoot" in /*/gestalt-visual-wt.*) true ;; *) false ;; esac; then
+
 # 1. 서버를 끕니다. dev 명령이 띄운 자식 프로세스가 포트를 잡고 남을 수 있어 포트로 한 번 더 봅니다.
 #    그 워크트리 안에서 뜬 프로세스만 끕니다. 같은 포트를 다른 프로그램이 쓰고 있을 수 있어서입니다
 kill <basePid> <headPid> 2>/dev/null
@@ -377,11 +406,17 @@ for port in <basePort> <headPort>; do
   done
 done
 
-# 2. 워크트리를 지우고 기록까지 비웁니다
-git worktree remove --force "$wtRoot/base"
-git worktree remove --force "$wtRoot/head"
+# 2. 워크트리 목록에 있는 쪽만 지우고 기록까지 비웁니다
+for side in base head; do
+  git worktree list --porcelain | grep -qxF "worktree $wtRoot/$side" \
+    && git worktree remove --force "$wtRoot/$side"
+done
 rm -rf "$wtRoot"
 git worktree prune
+
+else
+  echo "정리 못 함: wtRoot 값 이상 ($wtRoot)"
+fi
 
 # 3. 남은 게 없는지 확인합니다. 아무것도 안 나와야 합니다
 git worktree list --porcelain | grep -F "$wtRoot"
@@ -407,6 +442,8 @@ lsof -ti "tcp:<basePort>" -sTCP:LISTEN; lsof -ti "tcp:<headPort>" -sTCP:LISTEN
 | 외부 기여자 PR이고 로컬 실행 허락을 못 받음 | `외부 기여자 PR이라 로컬 실행 안 함` |
 | base나 head 설치, 기동 실패 | `<base 또는 head> 기동 실패: <에러 한 줄>` |
 | 기동이 `readyTimeoutSec`를 넘김 | `<base 또는 head> 기동 시간 초과` |
+| 1.6단계 전체가 `readyTimeoutSec + 600`초를 넘김 | `시간 상한` (찍은 화면만 판정) |
+| 실행 명령에 `{branch}`나 `{baseBranch}`가 남음 | `화면을 띄울 수단 없음` |
 | 포트가 이미 쓰이고 있음 | `포트 사용 중: <포트>` |
 | 브라우저 도구가 없음 | `브라우저 도구 없음` |
 | 찍을 화면 주소를 하나도 못 찾음 | `주소 모름` |

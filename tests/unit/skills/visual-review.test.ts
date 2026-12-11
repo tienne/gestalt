@@ -109,7 +109,9 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(run).toContain('&& pwd -P)"');
     expect(run).toMatch(/판정을 기다리지 않고 바로 \[정리\]\(#정리\)/);
     const clean = section(ref, '### 서버와 워크트리');
-    expect(clean).toContain('git worktree remove --force "$wtRoot/base"');
+    expect(clean).toContain('case "$wtRoot" in /*/gestalt-visual-wt.*)');
+    expect(clean).toContain('grep -qxF "worktree $wtRoot/$side"');
+    expect(clean).toContain('git worktree remove --force "$wtRoot/$side"');
     expect(clean).toContain('git worktree prune');
     expect(clean).toContain('case "$cwd" in "$wtRoot"/*) kill "$pid" ;; esac');
     expect(clean).toContain('git worktree list --porcelain | grep -F "$wtRoot"');
@@ -179,9 +181,9 @@ describe('visual-reviewer 에이전트', () => {
     expect(ref).toContain('**diff는 요구사항으로 넣지 않습니다.**');
   });
 
-  it('플러그인 에이전트로 뽑혀 셸과 읽기 도구만 받는다', () => {
+  it('플러그인 에이전트로 뽑혀 읽기 도구만 받는다', () => {
     expect(generated).toContain('name: visual-reviewer');
-    expect(generated).toMatch(/^tools: Read, Grep, Glob, Bash$/m);
-    expect(generated).not.toMatch(/^tools:.*(Write|Edit)/m);
+    expect(generated).toMatch(/^tools: Read, Grep, Glob$/m);
+    expect(generated).not.toMatch(/^tools:.*(Write|Edit|Bash)/m);
   });
 });
