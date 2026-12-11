@@ -22,6 +22,13 @@ describe('브라우저 도구 고르기 공용 문서', () => {
     }
   });
 
+  it('직접 해 본 orca는 올리기와 녹화가 되고 확인 안 된 칸은 건너뛴다', () => {
+    const row = doc.split('\n').find((l) => l.startsWith('| `orca` |'))!;
+    expect(row).toContain('됨 (`orca upload`)');
+    expect(row).toContain('됨 (`record start`)');
+    expect(doc).toContain('`확인 안 됨` 칸은 `안 됨`으로 보고 건너뛴다');
+  });
+
   it('순서는 ges_status에서 읽고 비교할 두 장은 같은 도구로 찍는다', () => {
     expect(doc).toContain('`ges_status` 응답의 `browser`');
     expect(doc).toContain('비교할 두 장은 같은 도구로 찍는다');
@@ -32,6 +39,7 @@ describe('브라우저 도구 고르기 공용 문서', () => {
     const callers: Record<string, string[]> = {
       'plugin/skills/pr/SKILL.md': ['`capture` 순서', '`record` 순서', '`upload` 순서'],
       'plugin/skills/_shared/before-screenshot.md': ['`capture` 순서'],
+      'plugin/skills/research/SKILL.md': ['`capture` 순서'],
       'plugin/skills/review/references/visual-review.md': [
         '`capture` 순서',
         '`record` 순서',

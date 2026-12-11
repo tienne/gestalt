@@ -492,7 +492,7 @@ git worktree list | grep -c "gestalt-base-wt"   # 0이어야 합니다
    | `reload` | `navigate_page`의 `type: "reload"`로 다시 불러옵니다 |
 
    `target`을 못 찾거나 스크립트가 에러를 내면 녹화를 멈추고 `fallback`에 `조작 실패: <단계 번호와 이유>`를 적습니다. 움직임이 시작되는 순간(그 조작을 부르기 직전이나 `reload` 뒤 녹화할 요소가 처음 보인 순간)에 `recStart`부터 지난 초를 `motionStartSec`로 적어 둡니다.
-5. `screencast_stop`으로 녹화를 끝내고 3번에서 받아 둔 파일을 `mv`로 `"$shotTmp/<label>-before.mp4"`(수정 후면 `-after.mp4`)로 옮깁니다.
+5. `screencast_stop`으로 녹화를 끝내고 3번에서 받아 둔 파일을 `mv`로 `"$shotTmp/<label>-before.mp4"`(수정 후면 `-after.mp4`)로 옮깁니다. 녹화 도구가 mp4가 아닌 파일을 냈으면(orca는 webm) `mv` 대신 `ffmpeg -i <녹화 파일> "$shotTmp/<label>-before.mp4"`로 바꿔 둡니다.
 
 **iOS 시뮬레이터 녹화.** `platform`이 `ios`인 쌍은 4번 대신 이 절을 따릅니다. 웹과 다른 건 `steps`를 도구 호출로 옮기는 부분과 수정 전 화면을 만드는 부분뿐입니다. 녹화본은 아래 5번 webp 변환을 그대로 탑니다. 아래 목록의 번호는 이 절 안의 순서이고 바깥 절은 "위 3번", "아래 5번"처럼 위치를 붙여 부릅니다.
 
