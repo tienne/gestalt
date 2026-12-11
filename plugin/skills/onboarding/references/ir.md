@@ -10,7 +10,7 @@
 | `slug` | 저장 폴더 이름. 영문 소문자와 숫자, `-`로 64자까지 |
 | `repo.name` | 레포 이름(40자까지) |
 | `repo.traits` | 레포 특성 꼬리표 1~6개. 화면에는 글자로만 나온다. 고르는 법은 [traits.md](./traits.md) |
-| `reader` | 처음 보이는 쪽. `developer` 또는 `nontech` |
+| `reader` | 처음 보이는 쪽. `developer` 또는 `nontech`. 사용자가 고른 값을 넣는다. HTML에 기본 독자로 박혀서 주소에 `?reader=`를 안 붙여도 그쪽이 먼저 보인다 |
 | `evidence[]` | 근거 목록(80개까지). `{ id, kind: doc|commit|pr|code, location, note? }` |
 | `commands[]` | 명령 목록(40개까지). `{ name, plain, detail? }` |
 | `questions` | 네 질문 `what`, `principle`, `why`, `start` |

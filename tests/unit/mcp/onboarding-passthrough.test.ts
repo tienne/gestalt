@@ -120,6 +120,21 @@ describe('ges_onboarding', () => {
     expect(r.htmlPath).toBe(join(root, '.gestalt', 'onboarding', ir.slug, 'index.html'));
     expect(readFileSync(r.htmlPath, 'utf8')).toContain('data-tour-side="developer"');
     expect(r.htmlUrl).toBe(pathToFileURL(r.htmlPath).href);
+    expect(r.reader).toBe('developer');
+  });
+
+  // Windows와 WSL은 주소 쿼리가 브라우저에 안 닿아서 IR의 reader가 처음 보이는 쪽을 정한다
+  it('render 응답의 reader는 HTML에 박힌 기본 독자와 같다', () => {
+    const root = repo();
+    const ir = guideExample(root);
+    ir.reader = 'nontech';
+    writeStored(root, ir);
+    const r = call(root, { action: 'render', slug: ir.slug });
+    expect(r.ok).toBe(true);
+    expect(r.reader).toBe('nontech');
+    expect(readFileSync(r.htmlPath, 'utf8')).toContain(
+      'data-reader="nontech" data-tour-side="nontech"',
+    );
   });
 
   it('htmlUrl은 공백과 #, ?, %, 한글이 든 경로도 뒤에 ?reader=를 붙여 열 수 있다', () => {
