@@ -1,0 +1,783 @@
+{
+  "version": 1,
+  "slug": "gestalt",
+  "repo": {
+    "name": "gestalt",
+    "traits": ["plugin", "cli", "monorepo", "typescript"]
+  },
+  "reader": "developer",
+  "evidence": [
+    {
+      "id": "readme",
+      "kind": "doc",
+      "location": "README.md",
+      "note": "인터뷰, 스펙, 실행, 평가, 진화 흐름과 Passthrough 설명"
+    },
+    {
+      "id": "claude-md",
+      "kind": "doc",
+      "location": "CLAUDE.md",
+      "note": "설계 전제와 플러그인 배포 구조, gate 명령"
+    },
+    {
+      "id": "principles",
+      "kind": "doc",
+      "location": "docs/gestalt-principles.md",
+      "note": "게슈탈트 원리를 요구사항 수집에 쓴 이유"
+    },
+    {
+      "id": "boundaries",
+      "kind": "doc",
+      "location": "docs/module-boundaries.md",
+      "note": "패키지 층과 import 방향 규칙"
+    },
+    {
+      "id": "local-pr-doc",
+      "kind": "doc",
+      "location": "docs/local-pr.md",
+      "note": "로컬 PR을 만든 이유와 상태 전이"
+    },
+    {
+      "id": "code-graph-doc",
+      "kind": "doc",
+      "location": "docs/code-graph.md",
+      "note": "import 그래프와 co-change 신호, 액션 목록"
+    },
+    {
+      "id": "conductor-doc",
+      "kind": "doc",
+      "location": "docs/conductor.md",
+      "note": "주문, tick, hostActions, 워커 구조"
+    },
+    {
+      "id": "constants",
+      "kind": "code",
+      "location": "packages/core/src/core/constants.ts",
+      "note": "해상도 기준 0.8, 모순 감점 0.15, 진화 성공 기준 0.85와 0.8"
+    },
+    {
+      "id": "interview-dir",
+      "kind": "code",
+      "location": "packages/engine/src/interview/resolution.ts",
+      "note": "해상도 점수와 모순 목록 파싱"
+    },
+    {
+      "id": "termination",
+      "kind": "code",
+      "location": "packages/engine/src/execute/termination-detector.ts",
+      "note": "stagnation, oscillation, hard_cap 판정"
+    },
+    {
+      "id": "review-engine",
+      "kind": "code",
+      "location": "packages/engine/src/review/passthrough-engine.ts",
+      "note": "리뷰 맥락 수집기를 쓰는 리뷰 엔진"
+    },
+    {
+      "id": "blast",
+      "kind": "code",
+      "location": "packages/code-graph/src/code-graph/blast-radius.ts",
+      "note": "영향 파일 계산"
+    },
+    {
+      "id": "mcp-server",
+      "kind": "code",
+      "location": "src/mcp/server.ts",
+      "note": "MCP 서버 진입점"
+    },
+    {
+      "id": "mcp-tools",
+      "kind": "code",
+      "location": "src/mcp/tools/index.ts",
+      "note": "ges_* 도구 등록"
+    },
+    {
+      "id": "pkg",
+      "kind": "code",
+      "location": "package.json",
+      "note": "bin(gestalt, gestalt-hook)과 스크립트"
+    },
+    {
+      "id": "conductor-skill",
+      "kind": "doc",
+      "location": "plugin/skills/conductor/SKILL.md",
+      "note": "컨덕터 세션이 따르는 절차"
+    },
+    {
+      "id": "pr-298",
+      "kind": "pr",
+      "location": "https://github.com/tienne/gestalt/pull/298",
+      "note": "온보딩 스킬 추가"
+    }
+  ],
+  "commands": [
+    {
+      "name": "/interview",
+      "plain": "막연한 아이디어를 질문을 주고받으며 구체적으로 만든다"
+    },
+    {
+      "name": "/spec",
+      "plain": "인터뷰 결과를 정리된 요구사항 문서로 만든다"
+    },
+    {
+      "name": "/execute",
+      "plain": "요구사항 문서대로 계획을 세우고 작업을 끝까지 돌린다"
+    },
+    {
+      "name": "/review",
+      "plain": "바뀐 코드를 보안, 성능, 품질 리뷰어가 나눠서 검토한다"
+    },
+    {
+      "name": "gestalt pr create",
+      "plain": "인터넷에 올리지 않고 레포 안에서만 리뷰 요청을 연다"
+    },
+    {
+      "name": "/gestalt:blast-radius",
+      "plain": "고치기 전에 영향받을 파일을 먼저 찾아 준다"
+    },
+    {
+      "name": "/gestalt:conductor",
+      "plain": "여러 일을 받아 일꾼에게 나눠 주고 끝날 때까지 챙긴다"
+    },
+    {
+      "name": "pnpm gate",
+      "plain": "올리기 전에 검사 전체를 한 번에 돌린다"
+    },
+    {
+      "name": "pnpm gate:fast",
+      "plain": "고치는 중에 바뀐 부분만 빠르게 검사한다"
+    }
+  ],
+  "questions": {
+    "what": {
+      "head": {
+        "developer": "코딩 에이전트 안에서 도는 MCP 서버와 스킬 묶음이에요",
+        "nontech": "AI 코딩 도구에 붙여 쓰는 \"요구사항 인터뷰어\"예요"
+      },
+      "body": {
+        "developer": "Claude Code, Codex, Grok, Gemini CLI에 플러그인이나 MCP 서버로 붙어요. 막연한 요구사항을 인터뷰로 다듬어 스펙을 만들고, 그 스펙으로 실행 계획과 평가, 리뷰까지 이어 가요. 스킬 실물은 plugin/skills 한 곳에 있고 네 클라이언트가 같은 걸 읽어요.",
+        "nontech": "\"로그인 기능 만들어 줘\"처럼 흐릿한 부탁을 받으면 바로 코드를 짜지 않고 먼저 질문을 던져요. 무엇을 만들지 충분히 분명해지면 정리된 요구사항을 만들고 그걸 기준으로 작업과 검토를 이어 가요."
+      },
+      "visual": {
+        "catalogId": "hub",
+        "data": {
+          "center": {
+            "label": "Gestalt"
+          },
+          "satellites": [
+            {
+              "label": "Claude Code"
+            },
+            {
+              "label": "Codex"
+            },
+            {
+              "label": "Grok"
+            },
+            {
+              "label": "Gemini CLI"
+            }
+          ]
+        }
+      },
+      "evidence": ["readme", "claude-md"],
+      "verified": true
+    },
+    "principle": {
+      "head": {
+        "developer": "Gestalt는 상태와 프롬프트만 쥐고, 추론은 호스트 에이전트가 해요 (Passthrough)",
+        "nontech": "Gestalt는 진행표를 들고 있고, 생각하고 고치는 일은 쓰고 있는 AI가 해요"
+      },
+      "body": {
+        "developer": "ges_* 도구를 부르면 서버가 다음 단계에 쓸 맥락과 프롬프트를 돌려줘요. 호스트가 그걸로 질문, 점수, 계획을 만들어 다시 넘기면 서버가 검사하고 저장한 뒤 다음 단계로 넘어가요. 해상도가 0.8에 닿을 때까지 이 왕복을 되풀이해요.",
+        "nontech": "Gestalt가 \"이번엔 이걸 물어보세요\" 하고 건네면 AI가 질문을 만들고 답을 채점해서 돌려줘요. Gestalt는 그 결과를 기록하고 다음 할 일을 알려 줘요. 충분히 분명해질 때까지 이걸 반복해요."
+      },
+      "visual": {
+        "catalogId": "sequence",
+        "data": {
+          "title": "인터뷰 한 라운드",
+          "actors": [
+            {
+              "id": "u",
+              "label": "사용자"
+            },
+            {
+              "id": "h",
+              "label": "호스트 에이전트"
+            },
+            {
+              "id": "s",
+              "label": "Gestalt 서버"
+            }
+          ],
+          "messages": [
+            {
+              "id": "m1",
+              "from": "u",
+              "to": "h",
+              "label": "/interview \"주제\""
+            },
+            {
+              "id": "m2",
+              "from": "h",
+              "to": "s",
+              "label": "ges_interview 호출"
+            },
+            {
+              "id": "m3",
+              "from": "s",
+              "to": "h",
+              "label": "맥락과 프롬프트"
+            },
+            {
+              "id": "m4",
+              "from": "h",
+              "to": "u",
+              "label": "질문"
+            },
+            {
+              "id": "m5",
+              "from": "u",
+              "to": "h",
+              "label": "답"
+            },
+            {
+              "id": "m6",
+              "from": "h",
+              "to": "s",
+              "label": "답과 점수 제출"
+            },
+            {
+              "id": "m7",
+              "from": "s",
+              "to": "h",
+              "label": "저장 후 다음 단계"
+            }
+          ]
+        }
+      },
+      "evidence": ["readme", "mcp-server", "mcp-tools"],
+      "verified": true
+    },
+    "why": {
+      "head": {
+        "developer": "파일 수정과 명령 실행은 어차피 호스트가 하니까 추론도 호스트에 맡겼어요",
+        "nontech": "실제로 손을 움직이는 AI가 생각도 하게 해서 따로 준비할 게 없어요"
+      },
+      "body": {
+        "developer": "Execute 엔진은 설계상 항상 Passthrough로 돌아요. 호스트가 Bash와 Edit로 실제 작업을 하니 서버가 따로 LLM을 부를 이유가 없고 API 키도 필요 없어요. 자체 LLM 호출 모드가 없는 건 미구현이 아니라 이 결정 때문이에요.",
+        "nontech": "Gestalt가 따로 AI를 부르면 비용과 열쇠(API 키)가 더 필요하고 작업하는 쪽과 생각하는 쪽이 갈라져요. 지금 쓰는 AI가 생각과 작업을 다 하니 설치하고 바로 쓸 수 있어요."
+      },
+      "visual": {
+        "catalogId": "compare-columns",
+        "data": {
+          "columns": [
+            {
+              "title": "서버가 직접 LLM 호출",
+              "items": [
+                {
+                  "label": "API 키가 있어야 돈다"
+                },
+                {
+                  "label": "생각하는 쪽과 고치는 쪽이 갈라진다"
+                },
+                {
+                  "label": "호출 비용이 따로 든다"
+                }
+              ]
+            },
+            {
+              "title": "Passthrough (지금 방식)",
+              "items": [
+                {
+                  "label": "API 키 없이 돈다"
+                },
+                {
+                  "label": "호스트가 생각하고 직접 고친다"
+                },
+                {
+                  "label": "서버는 상태 저장과 검사만 한다"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "evidence": ["claude-md", "readme"],
+      "verified": true
+    },
+    "start": {
+      "head": {
+        "developer": "고칠 기능의 패키지를 찾고, 커밋 전엔 pnpm gate를 돌려요",
+        "nontech": "바꾸고 싶은 기능이 어느 묶음에 있는지부터 찾으면 돼요"
+      },
+      "body": {
+        "developer": "코드는 core, design-system, engine, 기능 그룹 다섯(code-graph, conductor, peer, local-pr, viewer), apps(cli, mcp) 순으로 층이 나뉘고 아래 층만 import할 수 있어요. 스킬과 에이전트 문서는 plugin/ 아래에 있어요. 고치는 중엔 pnpm gate:fast, 푸시 전엔 pnpm gate를 돌려요.",
+        "nontech": "기능마다 담당 묶음이 따로 있고 묶음끼리 함부로 섞이지 않게 규칙을 걸어 뒀어요. AI에게 주는 지시문은 코드와 따로 한 폴더에 모여 있어요."
+      },
+      "evidence": ["boundaries", "claude-md", "pkg"],
+      "verified": true,
+      "entries": [
+        {
+          "task": {
+            "developer": "인터뷰 점수 기준이나 모순 감점을 바꾼다",
+            "nontech": "\"충분히 분명하다\"의 기준을 바꾼다"
+          },
+          "place": "packages/core/src/core/constants.ts",
+          "command": "pnpm gate:fast",
+          "evidence": ["constants"]
+        },
+        {
+          "task": {
+            "developer": "인터뷰 질문 고르기와 채점 로직을 바꾼다",
+            "nontech": "어떤 질문을 먼저 던질지 바꾼다"
+          },
+          "place": "packages/engine/src/interview/",
+          "command": "pnpm gate:fast",
+          "evidence": ["interview-dir"]
+        },
+        {
+          "task": {
+            "developer": "새 ges_* MCP 도구나 액션을 더한다",
+            "nontech": "AI가 부를 수 있는 새 기능을 더한다"
+          },
+          "place": "src/mcp/tools/",
+          "command": "pnpm gate",
+          "evidence": ["mcp-tools"]
+        },
+        {
+          "task": {
+            "developer": "스킬이나 리뷰어 지시문을 고친다",
+            "nontech": "AI에게 주는 작업 설명서를 고친다"
+          },
+          "place": "plugin/skills/",
+          "command": "pnpm gate",
+          "evidence": ["claude-md"]
+        },
+        {
+          "task": {
+            "developer": "패키지 사이 import 방향을 확인한다",
+            "nontech": "묶음끼리 지키는 규칙을 확인한다"
+          },
+          "place": "docs/module-boundaries.md",
+          "evidence": ["boundaries"]
+        },
+        {
+          "task": {
+            "developer": "컨덕터 tick과 워커 동작을 바꾼다",
+            "nontech": "일을 나눠 주는 방식을 바꾼다"
+          },
+          "place": "packages/conductor/src/conductor/",
+          "command": "pnpm gate",
+          "evidence": ["conductor-doc"]
+        }
+      ]
+    }
+  },
+  "features": [
+    {
+      "id": "interview-spec",
+      "name": "요구사항 인터뷰와 스펙",
+      "summary": {
+        "developer": "해상도 점수가 0.8에 닿을 때까지 인터뷰하고 검증된 Spec JSON을 만든다",
+        "nontech": "질문을 주고받아 무엇을 만들지 분명해지면 요구사항 문서로 정리한다"
+      },
+      "commands": ["/interview", "/spec"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "가장 약한 차원을 골라 묻고, 점수를 다시 매기고, 0.8이면 스펙으로 넘어가요",
+            "nontech": "제일 흐릿한 부분부터 묻고 충분히 분명해지면 문서로 정리해요"
+          },
+          "body": {
+            "developer": "라운드마다 (1 - clarity) × weight가 가장 큰 차원을 골라 질문해요. 차원은 goalClarity, constraintClarity, successCriteria, priorityClarity이고 기존 코드가 있으면 contextClarity가 붙어요. overall이 0.8 이상이면 /spec이 goal, constraints, acceptanceCriteria, ontologySchema를 담은 Spec을 만들어요.",
+            "nontech": "목표, 제약, 성공 기준, 우선순위를 각각 얼마나 아는지 점수를 매기고 제일 모자란 곳부터 물어요. 점수가 기준을 넘으면 목표와 지켜야 할 조건, 완료 기준을 담은 문서가 나와요."
+          },
+          "visual": {
+            "catalogId": "flow",
+            "data": {
+              "steps": [
+                {
+                  "label": "주제 한 줄"
+                },
+                {
+                  "label": "가장 약한 차원 고르기"
+                },
+                {
+                  "label": "질문과 답"
+                },
+                {
+                  "label": "해상도 다시 채점"
+                },
+                {
+                  "label": "0.8 이상이면 Spec"
+                }
+              ]
+            }
+          },
+          "evidence": ["readme", "constants", "interview-dir"],
+          "verified": true
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "\"Stripe로 결제 흐름 만들고 싶어요\"로 시작하면",
+            "nontech": "\"결제 화면 만들고 싶어요\"라고만 던져도"
+          },
+          "body": {
+            "developer": "README 예시에서는 1라운드 0.28, 4라운드 0.55, 8라운드 0.81로 올라가 Spec 단계로 넘어가요. 중간에 모순이 남아 있으면 0.8을 넘을 수 없어서 그걸 먼저 풀게 돼요.",
+            "nontech": "처음엔 모르는 게 많아 점수가 낮다가 질문을 여덟 번쯤 주고받으면 기준을 넘어요. 그때 정리된 요구사항 문서가 나와요."
+          },
+          "evidence": ["readme"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "모순 감점을 최대 0.15로 걸어서 모순을 안고는 0.8에 못 닿게 했어요",
+            "nontech": "앞뒤가 안 맞는 요구가 남아 있으면 다음 단계로 못 넘어가게 했어요"
+          },
+          "body": {
+            "developer": "요구사항이 흐릿하면 에이전트가 빈 곳을 가정으로 채우고 그 가정이 점점 의도에서 멀어져요. 그래서 코드를 쓰기 전에 빈 곳(Closure)과 모순(Continuity)을 점수로 막아 두었어요. 원리마다 다른 빈 곳을 채우도록 게슈탈트 다섯 원리에 차원을 대응시켰어요.",
+            "nontech": "부탁이 흐릿하면 AI가 멋대로 짐작해서 채우고, 그 짐작이 쌓이면 원래 원하던 것과 달라져요. 그래서 빠진 곳과 서로 부딪히는 요구를 먼저 찾아 풀게 했어요."
+          },
+          "evidence": ["constants", "principles", "readme"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "원리 대응표는 docs/gestalt-principles.md, 상세 플로우는 docs/01-interview.md에 있어요",
+            "nontech": "다섯 원리를 왜 골랐는지 설명한 문서가 따로 있어요"
+          },
+          "body": {
+            "developer": "가중치와 기준 값은 constants.ts에, 채점 파싱은 interview/resolution.ts에 있어요. 라운드가 다섯 번을 넘으면 compress 액션으로 앞 라운드를 요약해 맥락을 줄여요.",
+            "nontech": "대화가 길어지면 앞부분을 요약해서 AI가 기억할 양을 줄이는 장치도 있어요."
+          },
+          "evidence": ["principles", "readme", "constants"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "execute-evolve",
+      "name": "실행, 평가, 진화",
+      "summary": {
+        "developer": "Spec을 DAG 실행 계획으로 바꿔 돌리고, 평가에 실패하면 진화 루프로 고친다",
+        "nontech": "요구사항 문서대로 작업하고 채점해서 모자라면 스스로 고쳐 다시 돌린다"
+      },
+      "commands": ["/execute"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "계획 → 실행 → 2단 평가 → 실패하면 진화 → 다시 평가",
+            "nontech": "계획하고 작업하고 채점하고, 모자라면 고쳐서 다시 채점해요"
+          },
+          "body": {
+            "developer": "평가는 lint, build, test를 보는 구조 단계와 AC와 목표 일치를 보는 맥락 단계 둘이에요. score 0.85 이상, goalAlignment 0.8 이상이면 성공이고, 아니면 구조 수정(evolve_fix)이나 Spec 패치 후 영향받은 태스크만 다시 돌려요.",
+            "nontech": "먼저 검사기가 기본 동작을 확인하고, 그다음 완료 기준을 하나씩 맞춰 봐요. 기준에 못 미치면 고칠 거리를 찾아 고치고 다시 채점해요."
+          },
+          "visual": {
+            "catalogId": "cycle",
+            "data": {
+              "steps": [
+                {
+                  "label": "계획 (DAG)"
+                },
+                {
+                  "label": "실행"
+                },
+                {
+                  "label": "평가"
+                },
+                {
+                  "label": "진화"
+                }
+              ]
+            }
+          },
+          "evidence": ["readme", "constants"],
+          "verified": true
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "lint가 깨지면 Flow A, AC 점수가 낮으면 Flow B로 가요",
+            "nontech": "검사에서 떨어지면 고치고, 기준이 모자라면 요구사항을 다듬어요"
+          },
+          "body": {
+            "developer": "구조 평가가 실패하면 맥락 평가를 건너뛰고 evolve_fix로 수정 태스크를 내요. AC 점수가 낮으면 AC와 제약을 패치하고 영향받은 태스크만 다시 돌려요. 이때 goal은 바꿀 수 없어요.",
+            "nontech": "기본 검사에서 떨어지면 그 부분만 고쳐요. 완료 기준을 못 채우면 조건을 손보고 관련 작업만 다시 해요. 다만 처음 정한 목표는 바꾸지 못해요."
+          },
+          "evidence": ["readme"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "막히면 끝내지 않고 관점 페르소나 넷을 돌린 뒤 사람에게 넘겨요",
+            "nontech": "막혔을 때 바로 포기하지 않고 다른 각도로 시도한 다음 사람에게 물어요"
+          },
+          "body": {
+            "developer": "정체, 진동, 상한 도달을 termination-detector가 잡으면 Multistability, Simplicity, Reification, Invariance 페르소나를 차례로 써요. 넷을 다 써도 안 되면 awaiting_human 게이트에서 멈추고, 사람의 결정과 이유를 Memory에 남겨 다음 인터뷰에 써요.",
+            "nontech": "점수가 제자리이거나 오르락내리락하면 시각을 바꿔 다시 시도해요. 그래도 안 되면 어디서 막혔는지 보여 주고 사람이 고르게 하고, 그 선택은 다음 작업에 참고하려고 기록해 둬요."
+          },
+          "evidence": ["readme", "termination"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "docs/03-execute.md, 04-evaluate.md, 05-evolve.md에 단계별 상세가 있어요",
+            "nontech": "단계마다 따로 설명한 문서가 있어요"
+          },
+          "body": {
+            "developer": "종료 조건은 execute/termination-detector.ts, 기준 값은 constants.ts의 EVOLVE_* 상수예요. 실행 계획 검증은 execute/dag-validator.ts가 맡아요.",
+            "nontech": "언제 멈추는지, 몇 점이면 통과인지 같은 규칙이 한 곳에 모여 있어서 거기만 보면 돼요."
+          },
+          "evidence": ["termination", "constants"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "review-local-pr",
+      "name": "코드 리뷰와 로컬 PR",
+      "summary": {
+        "developer": "관점별 리뷰 에이전트가 영향 파일만 보고 리뷰하고, 에이전트끼리는 레포 안 로컬 PR로 주고받는다",
+        "nontech": "여러 리뷰어 AI가 나눠서 검토하고, AI끼리 주고받는 리뷰는 인터넷에 안 올리고 레포 안에서 끝낸다"
+      },
+      "commands": ["/review", "gestalt pr create"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "영향 파일 수집 → 리뷰어별 관점 제출 → 합의 → 자동 수정",
+            "nontech": "볼 파일을 추리고, 리뷰어들이 의견을 내고, 모아서 고쳐요"
+          },
+          "body": {
+            "developer": "리뷰 맥락 수집기는 코드 그래프의 blastRadius()로 볼 파일을 좁히고 그래프가 없으면 넓게 봐요. 보안, 성능, 품질, 주석, 라이팅, 프론트엔드, 하네스 리뷰어가 관점을 내고 합의를 거쳐 수정까지 이어 가요.",
+            "nontech": "바뀐 코드와 관련 있는 파일만 골라서 보안, 성능, 품질 같은 분야별 리뷰어가 따로 봐요. 의견을 모아 정리한 뒤 고칠 수 있는 건 바로 고쳐요."
+          },
+          "visual": {
+            "catalogId": "flow",
+            "data": {
+              "steps": [
+                {
+                  "label": "영향 파일 수집"
+                },
+                {
+                  "label": "리뷰어별 관점"
+                },
+                {
+                  "label": "합의"
+                },
+                {
+                  "label": "자동 수정"
+                }
+              ]
+            }
+          },
+          "evidence": ["readme", "review-engine"],
+          "verified": true
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "PR 다섯 개를 워크트리로 나눠 서로 리뷰시켰더니",
+            "nontech": "작업 다섯 개를 AI끼리 서로 검토하게 했더니"
+          },
+          "body": {
+            "developer": "게이트가 깨진 채 올라온 PR, 코드를 일부러 깨도 통과하는 빈 테스트, 1라운드에 고친 구멍이 2라운드에 자리를 옮긴 경우가 각각 잡혔어요. 워크트리 여럿이 .gestalt/reviews.db 하나를 같이 봐서 서로의 PR이 목록에 떠요.",
+            "nontech": "검사가 깨진 채 올라온 작업, 아무것도 확인 안 하는 빈 테스트, 고쳤다가 다른 곳으로 옮겨 간 문제가 각각 걸렸어요. 통과 결과만 봐서는 안 보이던 것들이에요."
+          },
+          "evidence": ["local-pr-doc"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "만든 에이전트가 스스로 검토하면 놓친 자리를 또 놓쳐서 넘길 자리를 따로 만들었어요",
+            "nontech": "자기가 만든 걸 자기가 보면 같은 실수를 못 보니까 다른 AI에게 넘기게 했어요"
+          },
+          "body": {
+            "developer": "GitHub에 올리면 사람 리뷰 큐에 섞이고 원격 왕복이 붙어요. 로컬 PR은 gh도 인증도 네트워크도 없이 같은 PR에 라운드를 늘려 가며 이슈가 어느 라운드에 열리고 닫혔는지 한 자리에 남겨요. 승인 게이트는 없고 머지 시점의 미해결 수를 이벤트에 남겨요.",
+            "nontech": "사람이 보는 리뷰 목록에 AI끼리의 왕복이 섞이면 번거로워서 레포 안에 따로 자리를 만들었어요. 몇 번째 왕복에서 무슨 문제가 나왔는지도 한 곳에 남아요."
+          },
+          "evidence": ["local-pr-doc"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "상태 전이와 저장 방식은 docs/local-pr.md, 리뷰 플로우는 docs/06-code-review.md에 있어요",
+            "nontech": "리뷰가 어떻게 오가는지 그림으로 설명한 문서가 있어요"
+          },
+          "body": {
+            "developer": "리뷰어 정의는 plugin/review-agents/ 아래 AGENT.md이고 pnpm build:agents가 Claude 플러그인용 agents/를 다시 뽑아요.",
+            "nontech": "리뷰어마다 무엇을 볼지 적은 설명서가 따로 있어서 그걸 고치면 리뷰 관점이 바뀌어요."
+          },
+          "evidence": ["local-pr-doc", "claude-md"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "code-graph",
+      "name": "코드 그래프와 영향 범위",
+      "summary": {
+        "developer": "import 그래프와 git co-change로 변경의 영향 파일을 뽑아 컨텍스트를 좁힌다",
+        "nontech": "하나를 고치면 어디까지 영향이 가는지 미리 찾아 준다"
+      },
+      "commands": ["/gestalt:blast-radius"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "소스 파싱 그래프와 git 이력 신호를 겹쳐 영향 파일을 뽑아요",
+            "nontech": "파일끼리 어떻게 이어졌는지와 예전에 같이 바뀐 기록을 합쳐서 찾아요"
+          },
+          "body": {
+            "developer": "import 그래프는 TypeScript Compiler API로 뽑고 co-change는 git 이력에서 뽑아요. 두 신호는 서로를 대체하지 않고 나란히 쌓여요. 질의 액션은 답하기 전에 그래프를 작업 트리에 맞추고 freshness를 같이 돌려줘요.",
+            "nontech": "어떤 파일이 어떤 파일을 쓰는지 지도를 만들어 두고, 예전에 함께 고쳐졌던 파일 기록도 같이 봐요. 둘을 합쳐서 이번 변경에 같이 봐야 할 파일을 골라 줘요."
+          },
+          "visual": {
+            "catalogId": "combo-converge",
+            "data": {
+              "inputs": ["import 그래프", "git co-change", "바뀐 파일"],
+              "result": "영향 파일 목록"
+            }
+          },
+          "evidence": ["code-graph-doc", "blast"],
+          "verified": true
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "커밋 전 변경에 diff_radius를 돌리면 테스트 러너에 넘길 impactedFiles가 나와요",
+            "nontech": "아직 저장 안 한 변경을 넣으면 다시 확인해야 할 파일이 나와요"
+          },
+          "body": {
+            "developer": "결과의 impactedFiles만 vitest 인자로 넘겨요. rankedFiles에는 git 이력으로만 걸린 md나 json이 섞여 있어서 그대로 넘기면 러너 인자가 오염돼요.",
+            "nontech": "나온 목록 중 코드 파일만 골라 테스트를 돌려요. 문서나 설정 파일까지 넣으면 테스트 도구가 헷갈려서요."
+          },
+          "evidence": ["claude-md", "code-graph-doc"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "리뷰와 진화 단계가 정말 영향받는 파일만 보게 해서 컨텍스트를 아끼려고 만들었어요",
+            "nontech": "AI가 레포 전체를 읽지 않고 필요한 파일만 보게 하려고 만들었어요"
+          },
+          "body": {
+            "developer": "그래프는 .gestalt/code-graph.db(WAL SQLite)에 이벤트 저장소와 따로 두고 post-commit 훅으로 갱신해요. TS와 JS는 AST로 정확히 보고 나머지 언어는 정규식으로 최선만 해요.",
+            "nontech": "AI가 한 번에 볼 수 있는 양에 한도가 있어서 관련 없는 파일을 덜어 내면 더 정확하고 빨라져요. 커밋할 때마다 지도를 알아서 새로 그려요."
+          },
+          "evidence": ["code-graph-doc", "readme"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "액션 목록과 훅 자동 주입은 docs/code-graph.md, 구조 비교는 docs/structure.md에 있어요",
+            "nontech": "파일 지도로 할 수 있는 일을 정리한 문서가 있어요"
+          },
+          "body": {
+            "developer": "hot_spots는 허브, 큰 파일, 순환 import, 테스트 없는 파일을 판정하고 skeleton은 파일 하나의 시그니처와 줄 번호를 돌려줘요.",
+            "nontech": "너무 많이 얽힌 파일이나 테스트가 없는 파일을 찾아 주는 기능도 있어요."
+          },
+          "evidence": ["code-graph-doc"],
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "conductor",
+      "name": "컨덕터",
+      "summary": {
+        "developer": "세션 하나가 여러 레포의 주문을 받아 워커에 배정하고 머지까지 끌고 간다",
+        "nontech": "여러 일을 한꺼번에 받아 일꾼 AI에게 나눠 주고 끝날 때까지 챙긴다"
+      },
+      "commands": ["/gestalt:conductor"],
+      "stages": [
+        {
+          "kind": "flow",
+          "head": {
+            "developer": "주문 → tick → hostActions → 워커 → 체크포인트와 보고",
+            "nontech": "일을 받고, 할 일을 계산하고, 일꾼을 띄우고, 진행을 받아 다음을 정해요"
+          },
+          "body": {
+            "developer": "말, 지라, 외부 큐, PR 감시로 주문이 들어오면 gestalt conductor tick이 ~/.gestalt/conductor 저장소를 보고 할 일을 hostActions로 돌려줘요. 워커는 solve → ship 같은 스킬 체인을 돌며 체크포인트를 남기고, 하위 워커가 필요하면 spawnRequest로 컨덕터에 요청해요.",
+            "nontech": "말로 시키거나 지라 티켓으로 들어온 일을 쌓아 두고, 주기마다 무엇을 해야 할지 계산해요. 일꾼은 진행할 때마다 어디까지 했는지 남기고, 끊기면 그 자리부터 다시 이어 가요."
+          },
+          "visual": {
+            "catalogId": "flow",
+            "data": {
+              "steps": [
+                {
+                  "label": "주문 (말, 지라, PR 감시)"
+                },
+                {
+                  "label": "tick"
+                },
+                {
+                  "label": "hostActions"
+                },
+                {
+                  "label": "워커 실행"
+                },
+                {
+                  "label": "체크포인트, 보고"
+                }
+              ]
+            }
+          },
+          "evidence": ["conductor-doc", "conductor-skill"],
+          "verified": true
+        },
+        {
+          "kind": "example",
+          "head": {
+            "developer": "\"배너 문구 고치는 거 머지까지, 지라 APP-101, APP-102도\"라고 하면",
+            "nontech": "\"이거 고쳐서 반영까지 해 줘, 티켓 두 개도 같이\"라고 말하면"
+          },
+          "body": {
+            "developer": "세션이 주문 세 개를 넣고 첫 tick을 돌린 뒤 반복을 직접 걸어요. 머지 승인처럼 사람이 답할 자리만 묻고 나머지는 세션과 워커가 이어 가요.",
+            "nontech": "할 일 세 개가 등록되고 알아서 돌기 시작해요. 사람은 \"반영해도 될까요?\" 같은 확인 질문에만 답하면 돼요."
+          },
+          "evidence": ["conductor-doc"],
+          "verified": true
+        },
+        {
+          "kind": "why",
+          "head": {
+            "developer": "tick은 외부에 직접 쓰지 않고 hostActions로 돌려줘요. 이것도 Passthrough예요",
+            "nontech": "지라나 슬랙에 쓰는 일은 사람 계정이 붙은 AI 세션이 직접 해요"
+          },
+          "body": {
+            "developer": "지라 전환과 슬랙 게시는 사람 계정의 MCP 연결이 필요해서 CLI 프로세스가 직접 못 해요. 그래서 tick은 상태만 계산하고 호스트 세션이 실행해요. 워커는 다른 워커를 못 띄우고 다음 주문을 스스로 집지 않는 2계층 구조라 일이 번져 나가지 않아요.",
+            "nontech": "계산하는 쪽과 실제로 바깥에 글을 쓰는 쪽을 나눠서 권한이 필요한 일은 사람 계정이 연결된 쪽만 해요. 일꾼끼리 멋대로 새 일꾼을 늘리지 못하게 막아 뒀어요."
+          },
+          "evidence": ["conductor-doc"],
+          "verified": true
+        },
+        {
+          "kind": "more",
+          "head": {
+            "developer": "docs/conductor.md에 상태 저장소, 동시 상한, 주문 범위, PR 감시가 다 있어요",
+            "nontech": "일을 몇 개까지 동시에 돌리는지, 어디서 사람에게 묻는지 정리한 문서가 있어요"
+          },
+          "body": {
+            "developer": "세션이 따르는 절차는 plugin/skills/conductor/SKILL.md, 코드는 packages/conductor/src/conductor/에 있어요. 컨덕터 세션은 하나만 두고 다른 세션이 최근에 tick을 돌렸으면 등록을 거절해요.",
+            "nontech": "일을 나눠 주는 담당은 늘 하나만 있게 해서 같은 일을 두 번 시키는 일이 없어요."
+          },
+          "evidence": ["conductor-doc", "conductor-skill"],
+          "verified": true
+        }
+      ]
+    }
+  ]
+}

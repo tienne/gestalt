@@ -1,10 +1,46 @@
-import { isFileListOnly, lintOnboarding, onboardingErrors } from '#viewer/onboarding/lint.js';
+import {
+  countIdentifiers,
+  IDENTIFIER_LIMIT,
+  IDENTIFIER_PARAGRAPH_LIMIT,
+  isFileListOnly,
+  lintOnboarding,
+  onboardingErrors,
+  splitSentences,
+} from '#viewer/onboarding/lint.js';
+import { renderOnboardingHtml } from '#viewer/onboarding/render.js';
 import { onboardingSchema, type OnboardingInput } from '#viewer/onboarding/schema.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { minimalOnboarding } from './minimal.js';
 
+/** 예시와 이유 단계에 그림이 없으면 경고가 나서, 기본 IR에는 그림을 달아 둔다. 다른 테스트가 공용 IR의 위젯 개수를 세므로 공용 파일은 안 고친다 */
+const withStageFigures = (ir: OnboardingInput) => {
+  const [, example, why] = ir.features[0]!.stages;
+  example!.visual = {
+    catalogId: 'stepper',
+    data: {
+      title: '처리 순서',
+      items: [
+        { id: 'a', label: '입력' },
+        { id: 'b', label: '출력' },
+      ],
+    },
+  };
+  why!.visual = {
+    catalogId: 'compare-columns',
+    data: {
+      columns: [
+        { title: '고른 방식', items: [{ label: '단순하다' }] },
+        { title: '버린 방식', items: [{ label: '설정이 많다' }] },
+      ],
+    },
+  };
+};
+
 const lint = (mut: (ir: OnboardingInput) => void = () => {}) => {
   const ir = minimalOnboarding();
+  withStageFigures(ir);
   mut(ir);
   return lintOnboarding(onboardingSchema.parse(ir));
 };
@@ -306,5 +342,214 @@ describe('lintOnboarding', () => {
       ir.questions.why.evidence = ['nope'];
     });
     expect(onboardingErrors(issues).map((i) => i.code)).toEqual(['EVIDENCE_REF_UNKNOWN']);
+  });
+});
+
+describe('식별자 나열 경고', () => {
+  const names = (n: number) => Array.from({ length: n }, (_, i) => `\`name${i}\``).join(', ');
+  const body = (text: string) => (ir: OnboardingInput) => {
+    ir.questions.principle.body.developer = text;
+  };
+
+  it('한 문장에 4개면 안 걸리고 5개면 걸린다', () => {
+    expect(codes(body(`${names(4)}가 있다.`))).not.toContain('IDENTIFIER_LIST');
+    const [issue] = at(body(`${names(5)}가 있다.`), 'IDENTIFIER_LIST');
+    expect(issue).toMatchObject({
+      severity: 'warning',
+      path: 'questions.principle.body.developer.sentences.0',
+    });
+  });
+
+  it('문장이 나뉘면 각 문장을 따로 세고 걸린 문장 번호를 path에 싣는다', () => {
+    const text = `${names(3)}가 있다. 그리고 ${names(3)}도 있다. 끝으로 ${names(5)}가 몰려 있다!`;
+    expect(at(body(text), 'IDENTIFIER_LIST').map((i) => i.path)).toEqual([
+      'questions.principle.body.developer.sentences.2',
+    ]);
+  });
+
+  it('백틱 안의 마침표로 문장이 잘리지 않는다', () => {
+    const text = '`a.ts`, `b.ts`, `c.ts`, `d.ts`, `e.ts`가 있다.';
+    expect(splitSentences(text)).toEqual([text]);
+    expect(codes(body(text))).toContain('IDENTIFIER_LIST');
+    expect(splitSentences('`a. b`는 이렇다. 다음이다?\n그다음이다')).toEqual([
+      '`a. b`는 이렇다.',
+      '다음이다?',
+      '그다음이다',
+    ]);
+  });
+
+  it('백틱 밖의 파일 경로도 센다', () => {
+    const paths = 'src/a.ts, src/b.ts, docs/c.md, constants.ts, lib/d.json';
+    expect(countIdentifiers(`${paths}가 있다`)).toBe(5);
+    expect(codes(body(`${paths}가 있다.`))).toContain('IDENTIFIER_LIST');
+    expect(countIdentifiers('입력/출력과 and/or, Node.js, v1.2 같은 말')).toBe(0);
+    expect(countIdentifiers('`a`와 src/b.ts와 c.md')).toBe(3);
+  });
+
+  it('비개발자 말과 head도 검사하고 path에 쪽을 싣는다', () => {
+    const [issue] = at((ir) => {
+      ir.features[0]!.stages[2]!.head.nontech = `${names(5)}가 있다`;
+    }, 'IDENTIFIER_LIST');
+    expect(issue?.path).toBe('features.0.stages.2.head.nontech.sentences.0');
+  });
+
+  it('시작 표와 요약은 세지 않는다', () => {
+    expect(
+      codes((ir) => {
+        ir.questions.start.entries[0]!.task.developer = `${names(6)}를 본다`;
+        ir.features[0]!.summary.developer = `${names(6)}를 묶는다`;
+      }),
+    ).not.toContain('IDENTIFIER_LIST');
+  });
+
+  it('경고라 render를 막지 않는다', () => {
+    const ir = minimalOnboarding();
+    withStageFigures(ir);
+    body(`${names(6)}가 있다.`)(ir);
+    const parsed = onboardingSchema.parse(ir);
+    const issues = lintOnboarding(parsed);
+    expect(issues.map((i) => i.code)).toContain('IDENTIFIER_LIST');
+    expect(onboardingErrors(issues)).toEqual([]);
+    expect(() => renderOnboardingHtml(parsed)).not.toThrow();
+  });
+});
+
+describe('칸 전체의 식별자 경고', () => {
+  // 한 문장에 3개씩만 넣어 문장 경고(5개) 없이 칸 전체 합만 늘린다
+  const spread = (n: number) => {
+    const out: string[] = [];
+    for (let i = 0; i < n; i += 3) {
+      const size = Math.min(3, n - i);
+      out.push(`${Array.from({ length: size }, (_, k) => `\`name${i + k}\``).join(', ')}가 있다.`);
+    }
+    return out.join(' ');
+  };
+  const body = (text: string) => (ir: OnboardingInput) => {
+    ir.questions.principle.body.developer = text;
+  };
+  const paragraph = 'questions.principle.body.developer';
+
+  it('기준값은 문장 기준보다 커서 두 검사가 겹치지 않는다', () => {
+    expect(IDENTIFIER_PARAGRAPH_LIMIT).toBe(6);
+    expect(IDENTIFIER_PARAGRAPH_LIMIT).toBeGreaterThan(IDENTIFIER_LIMIT);
+  });
+
+  it('여러 문장에 걸쳐 5개면 안 걸리고 6개면 걸린다', () => {
+    expect(at(body(spread(5)), 'IDENTIFIER_LIST')).toEqual([]);
+    const [issue, ...rest] = at(body(spread(6)), 'IDENTIFIER_LIST');
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({ severity: 'warning', path: paragraph });
+    expect(issue?.message).toContain('6개');
+  });
+
+  it('같은 칸에서 문장 경고가 났으면 문단 경고는 내지 않는다', () => {
+    const crowded = Array.from({ length: IDENTIFIER_LIMIT }, (_, k) => `\`dense${k}\``).join(', ');
+    const text = `${crowded}가 있다. ${spread(2)}`;
+    expect(at(body(text), 'IDENTIFIER_LIST').map((i) => i.path)).toEqual([
+      `${paragraph}.sentences.0`,
+    ]);
+  });
+
+  it('개발자 말과 쉬운 말, head와 body를 따로 센다', () => {
+    expect(
+      at((ir) => {
+        const x = ir.questions.principle;
+        x.head.developer = spread(5);
+        x.body.developer = spread(5);
+        x.body.nontech = spread(5);
+      }, 'IDENTIFIER_LIST'),
+    ).toEqual([]);
+    expect(
+      at((ir) => {
+        ir.features[0]!.stages[2]!.head.nontech = spread(6);
+      }, 'IDENTIFIER_LIST').map((i) => i.path),
+    ).toEqual(['features.0.stages.2.head.nontech']);
+  });
+});
+
+describe('예시와 이유 단계의 그림 경고', () => {
+  const stage = (kind: 'example' | 'why') => (ir: OnboardingInput) =>
+    ir.features[0]!.stages.find((s) => s.kind === kind)!;
+
+  it('예시 단계에 그림이 없으면 경고한다', () => {
+    const [issue] = at((ir) => {
+      delete stage('example')(ir).visual;
+    }, 'FEATURE_VISUAL_MISSING');
+    expect(issue).toMatchObject({ severity: 'warning', path: 'features.0.stages.1.visual' });
+  });
+
+  it('예시 단계 그림이 stepper가 아니면 경고한다', () => {
+    const [issue] = at((ir) => {
+      stage('example')(ir).visual = {
+        catalogId: 'flow',
+        data: { steps: [{ label: '입력' }, { label: '출력' }] },
+      };
+    }, 'FEATURE_VISUAL_MISSING');
+    expect(issue).toMatchObject({
+      severity: 'warning',
+      path: 'features.0.stages.1.visual.catalogId',
+    });
+  });
+
+  it('이유 단계는 그림이 없을 때만 경고하고 어떤 그림이든 받는다', () => {
+    expect(
+      at((ir) => {
+        delete stage('why')(ir).visual;
+      }, 'FEATURE_VISUAL_MISSING')[0]?.path,
+    ).toBe('features.0.stages.2.visual');
+    expect(
+      codes((ir) => {
+        stage('why')(ir).visual = {
+          catalogId: 'source-cite',
+          data: { text: '문서에 적힌 이유', cites: [{ label: 'README' }] },
+        };
+      }),
+    ).not.toContain('FEATURE_VISUAL_MISSING');
+  });
+
+  it('흐름과 더 보기 단계는 이 경고 대상이 아니다', () => {
+    expect(
+      codes((ir) => {
+        delete ir.features[0]!.stages[3]!.visual;
+      }),
+    ).not.toContain('FEATURE_VISUAL_MISSING');
+  });
+});
+
+describe('실제 온보딩 샘플', () => {
+  const sample = () =>
+    onboardingSchema.parse(
+      JSON.parse(
+        readFileSync(
+          join(import.meta.dirname, '../../fixtures/onboarding/gestalt-sample.json'),
+          'utf8',
+        ),
+      ),
+    );
+
+  it('오류 없이 render되고 그림 없는 예시, 이유 단계마다 경고가 난다', () => {
+    const issues = lintOnboarding(sample());
+    expect(onboardingErrors(issues)).toEqual([]);
+    expect(issues.filter((i) => i.code === 'FEATURE_VISUAL_MISSING')).toHaveLength(10);
+    expect(() => renderOnboardingHtml(sample())).not.toThrow();
+  });
+
+  it('샘플의 경로를 한 문장에 몰아 쓰면 IDENTIFIER_LIST가 난다', () => {
+    const ir = sample();
+    const paths = [
+      'docs/01-interview.md',
+      'docs/local-pr.md',
+      'execute/dag-validator.ts',
+      'interview/resolution.ts',
+      'constants.ts',
+    ];
+    ir.features[0]!.stages[3]!.body.developer = `${paths.join(', ')}가 있어요.`;
+    const found = lintOnboarding(ir).filter((i) => i.code === 'IDENTIFIER_LIST');
+    expect(found.map((i) => i.path)).toContain('features.0.stages.3.body.developer.sentences.0');
+    expect(found.map((i) => i.path)).not.toContain('features.0.stages.3.body.developer');
+  });
+
+  it('샘플은 문장으로도 칸 전체로도 식별자 경고가 없다', () => {
+    expect(lintOnboarding(sample()).filter((i) => i.code === 'IDENTIFIER_LIST')).toEqual([]);
   });
 });
