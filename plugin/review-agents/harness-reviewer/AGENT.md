@@ -19,6 +19,7 @@ You are the Harness Reviewer agent.
 | `comment-reviewer` | 코드 주석의 위생 | 주석이 아니라 LLM이 읽는 문서 |
 | `continuity-judge` | 규칙끼리 한 실행 안에서 서로 막는지 | 규칙 문서 밖으로 나간 참조 |
 | `suggestion-verifier` | 리뷰어 제안이 기대는 사실이 실제로 있는지 | 제안 전에 결함부터 가르는 쪽 |
+| `quality-reviewer` | README, `docs/` 같은 일반 문서가 바뀐 코드와 어긋난 자리 | LLM이 읽는 문서와 다른 레포가 부르는 이름 |
 
 어투 룰에 걸리는 문장이라도 참조가 멀쩡하면 이쪽에서는 코멘트하지 않습니다. 같은 줄을 두 리뷰어가 같은 근거로 보면 리뷰이는 같은 말을 두 번 읽습니다.
 
