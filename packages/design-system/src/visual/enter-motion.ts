@@ -7,7 +7,7 @@ import type { MotionId } from '../theme/motion.js';
  * 키프레임은 시작 상태만 적는다. 끝 상태를 요소의 원래 값으로 두어야 단계 넘기기로 흐려 둔 항목(.vs-off)이 진입 뒤에 다시 진해지지 않는다
  */
 
-/** 진입 모션 자리마다 고를 선택자. 비워 둔 자리는 규칙을 만들지 않는다 */
+/** 진입 모션 자리마다 고를 선택자. 쉼표로 구분한 단순 선택자만 받는다(쉼표마다 그림 선택자를 앞에 붙여서 :is()나 괄호 안 쉼표는 깨진다). 비워 둔 자리는 규칙을 만들지 않는다 */
 export interface EnterRoles {
   /** 블록이 아래에서 올라온다. 차례 지연 없이 바로 */
   up?: string;
@@ -36,7 +36,7 @@ export interface EnterOptions {
   step?: string;
   /** 형광펜 높이. 글자 아래쪽 일부만 칠하는 화면이 있어서 받는다 */
   markHeight?: string;
-  /** 자리 밖 규칙. [그림 안 선택자, 선언] 꼴이고 시작 상태(hide)와 재생(play)에 같은 조건이 붙는다 */
+  /** 자리 밖 규칙. [그림 안 선택자, 선언] 꼴이고 시작 상태(hide)와 재생(play)에 같은 조건이 붙는다. 선택자 제약은 EnterRoles와 같다 */
   extra?: {
     hide?: ReadonlyArray<readonly [string, string]>;
     play?: ReadonlyArray<readonly [string, string]>;
