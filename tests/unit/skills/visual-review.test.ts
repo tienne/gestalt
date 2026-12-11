@@ -141,6 +141,12 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(req).toContain('`링크 형식 이상`');
   });
 
+  it('공개 여부는 REST 소문자 값으로 보고 조회가 실패하면 공개로 본다', () => {
+    const ask = section(ref, '### 올리기 전에 묻는 것');
+    expect(ask).toContain('gh api "repos/{owner}/{repo}" --jq .visibility');
+    expect(ask).toContain('`public`이거나 조회가 실패하면 공개 레포로 봅니다');
+  });
+
   it('같은 head로 다시 리뷰해도 코멘트를 두 번 올리지 않는다', () => {
     const body = section(ref, '### 코멘트 본문');
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');

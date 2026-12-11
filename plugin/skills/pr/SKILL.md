@@ -571,10 +571,10 @@ webp도 png와 같이 레포에 넣지 않고 아래 [업로드](#업로드)로 
 #### 공개 레포 확인
 
 ```bash
-gh repo view --json visibility -q .visibility
+gh api "repos/{owner}/{repo}" --jq .visibility
 ```
 
-`PUBLIC`이면 올린 이미지는 주소만 알면 누구나 볼 수 있습니다. 올리기 전에 한 번 알리고 진행할지 묻습니다. `PRIVATE`과 `INTERNAL`은 레포 접근 권한이 있는 사람만 보므로 묻지 않습니다.
+값은 소문자로 옵니다. `public`이거나 조회가 실패하면 공개 레포로 봅니다. 공개 레포에 올린 이미지는 주소만 알면 누구나 볼 수 있으니 올리기 전에 한 번 알리고 진행할지 묻습니다. `private`과 `internal`은 레포 접근 권한이 있는 사람만 보므로 묻지 않습니다.
 
 #### 업로드
 
