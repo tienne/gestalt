@@ -2,8 +2,10 @@ import { VISUAL_CSS } from '#design-system/theme/css.js';
 import { TYPE_TOKENS } from '#design-system/theme/tokens.js';
 import { converge } from '#design-system/visual/render-combo.js';
 import {
+  ENTER_KEYFRAMES,
   ENTER_RUNTIME_JS,
-  VISUAL_ENTER_CSS,
+  VISUAL_ENTER_ROLES,
+  WIDGET_REVEAL_CSS,
   enterMotionCss,
 } from '#design-system/visual/enter-motion.js';
 import {
@@ -170,7 +172,8 @@ export function visualsCss(scope: string): string {
   return `${VISUAL_CSS}
 ${diagramCss(scope)}${scope}.zoom-btn,${scope}.replay-btn{display:none}
 ${WIDGET_CSS}
-${VISUAL_ENTER_CSS}${diagramEnterCss(scope)}${enterMotionCss({ up: '.w-body' }, { scope })}`;
+${ENTER_KEYFRAMES}
+${enterMotionCss(VISUAL_ENTER_ROLES, { scope })}${WIDGET_REVEAL_CSS}${diagramEnterCss(scope)}${enterMotionCss({ up: '.w-body' }, { scope })}`;
 }
 
 /** 진입 모션을 켜는 그림. 질문 장면과 기능 단계의 그림 틀 셋이다 */

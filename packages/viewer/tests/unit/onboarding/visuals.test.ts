@@ -1,4 +1,10 @@
-import { ENTER_RUNTIME_JS, VISUAL_ENTER_CSS } from '#design-system/visual/enter-motion.js';
+import {
+  ENTER_KEYFRAMES,
+  ENTER_RUNTIME_JS,
+  VISUAL_ENTER_ROLES,
+  WIDGET_REVEAL_CSS,
+  enterMotionCss,
+} from '#design-system/visual/enter-motion.js';
 import { diagramEnterCss } from '#viewer/digest/diagram-css.js';
 import { parseVisual } from '#viewer/onboarding/lint.js';
 import { VISUAL_CATALOG_IDS, type VisualCatalogId } from '#viewer/onboarding/schema.js';
@@ -140,7 +146,10 @@ describe('drawVisual', () => {
 
   it('그림 CSS는 공용 그림과 도식, 위젯 본문의 진입 규칙을 싣는다', () => {
     const css = visualsCss('.tour-main ');
-    expect(css).toContain(VISUAL_ENTER_CSS);
+    expect(css).toContain(ENTER_KEYFRAMES);
+    expect(css).toContain(enterMotionCss(VISUAL_ENTER_ROLES, { scope: '.tour-main ' }));
+    expect(css).toContain(WIDGET_REVEAL_CSS);
+    expect(css).not.toContain(enterMotionCss(VISUAL_ENTER_ROLES));
     expect(css).toContain(diagramEnterCss('.tour-main '));
     expect(css).toContain('.tour-main .vs-armed.vs-play .w-body{animation:vs-enter-up');
   });
