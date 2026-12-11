@@ -8,6 +8,7 @@ import {
 import {
   sequenceElementIds,
   sequenceFigure,
+  sequenceFigureParts,
   type SequenceFigure,
 } from '#viewer/digest/render-widgets-graph.js';
 
@@ -134,5 +135,27 @@ describe('렌즈 밖에서 부르는 시퀀스', () => {
     ];
     const html = sequenceFigure(w, ctx);
     expect(html.match(/class="wg-loop"/g)).toHaveLength(1);
+  });
+});
+
+describe('시퀀스 설명 줄', () => {
+  it('note가 없으면 설명 줄을 안 그린다', () => {
+    expect(sequenceFigure(calls(), ctx)).not.toContain('wg-enote');
+  });
+
+  it('note가 있으면 화살표 라벨 밑에 설명 줄을 달고 낭독 줄에도 적는다', () => {
+    const w = calls();
+    w.messages[0]!.note = '세션 토큰을 같이 넘긴다';
+    const html = sequenceFigure(w, ctx);
+    expect(html).toContain('class="wg-enote"');
+    expect(html).toContain('세션 토큰을');
+    expect(sequenceFigureParts(w, ctx).lines[0]).toContain('— 세션 토큰을 같이 넘긴다');
+  });
+
+  it('parts로 나눠 받아도 그림과 낭독 줄을 합친 결과는 sequenceFigure와 같다', () => {
+    const { figure, lines } = sequenceFigureParts(calls(), ctx);
+    const html = sequenceFigure(calls(), ctx);
+    expect(html.startsWith(figure)).toBe(true);
+    for (const line of lines) expect(html).toContain(line);
   });
 });

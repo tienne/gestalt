@@ -22,6 +22,7 @@ import {
   statSvg,
   timelineSvg,
   treeSvg,
+  type SvgOptions,
 } from './svg.js';
 import {
   GRID_ACTOR,
@@ -51,6 +52,8 @@ export interface BlockHtmlContext {
   sec: (c: Cite) => number;
   /** 글 자료면 있다. SVG 노드에 sec 대신 문단 자리를 단다 */
   unit?: (c: Cite) => { index: number; label: string };
+  /** 도식 배치 옵션. 온보딩 화면만 넘긴다. 영상 요약과 렌즈는 비워서 그림이 그대로다 */
+  layout?: Pick<SvgOptions, 'rowWidth' | 'wrapWidth'>;
 }
 
 export interface BlockMdContext {
@@ -277,7 +280,7 @@ export function diagramParts(
   aria: string,
   ctx: BlockHtmlContext,
 ): { svg: string; outline: string } {
-  const opts = { sec: ctx.sec, unit: ctx.unit };
+  const opts: SvgOptions = { sec: ctx.sec, unit: ctx.unit, ...ctx.layout };
   const li = (n: MindmapNode) => outlineHtml(n, ctx);
   switch (d.kind) {
     case 'flow':

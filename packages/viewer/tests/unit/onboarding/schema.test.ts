@@ -79,3 +79,26 @@ describe('onboardingSchema', () => {
     expect(onboardingSchema.safeParse(ir).success).toBe(false);
   });
 });
+
+describe('sequence 설명 줄', () => {
+  const seq = (note?: string) => ({
+    title: '호출',
+    actors: [
+      { id: 'u', label: '사용자' },
+      { id: 's', label: '서버' },
+    ],
+    messages: [
+      { id: 'm', from: 'u', to: 's', label: '요청', ...(note === undefined ? {} : { note }) },
+    ],
+  });
+
+  it('note 없는 기존 IR을 그대로 받는다', () => {
+    expect(VISUAL_DATA_SCHEMAS.sequence.safeParse(seq()).success).toBe(true);
+  });
+
+  it('note는 32자까지 받는다', () => {
+    expect(VISUAL_DATA_SCHEMAS.sequence.safeParse(seq('가'.repeat(32))).success).toBe(true);
+    expect(VISUAL_DATA_SCHEMAS.sequence.safeParse(seq('가'.repeat(33))).success).toBe(false);
+    expect(VISUAL_DATA_SCHEMAS.sequence.safeParse(seq('')).success).toBe(false);
+  });
+});
