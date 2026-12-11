@@ -72,7 +72,7 @@ git show "$baseSha:gestalt.json" 2>/dev/null | jq '.visualReview // {}'
 
 1. `local.install`과 `local.dev`에서는 `{port}`, `{pr}`, `{sha}`, `{baseSha}`만 풉니다. 풀고 나서 `{branch}`나 `{baseBranch}`가 남아 있으면 그 명령은 돌리지 않고 `화면을 띄울 수단 없음`으로 건너뜁니다.
 2. 프리뷰 주소의 `{branch}`와 `{baseBranch}`는 값이 `^[A-Za-z0-9._/-]+$`에 맞을 때만 풉니다. 안 맞으면 그 주소는 못 푼 것으로 보고 로컬 경로로 갑니다.
-3. 푼 주소는 `new URL()`로 읽어 호스트가 템플릿에서 자리 표시 바깥에 있던 도메인 꼬리(예: `.preview.example.com`)로 끝나는지 봅니다. 안 맞으면 쓰지 않습니다. `feat/x`가 호스트 자리에 들어가 호스트가 바뀌는 경우가 여기서 걸립니다.
+3. 푼 주소는 `new URL()`로 읽어 호스트를 꺼냅니다. 그 호스트가 템플릿에서 자리 표시 바깥에 있던 도메인 뒷부분(예: `.preview.example.com`)으로 끝나는지 봅니다. 안 맞으면 쓰지 않습니다. `feat/x`가 호스트 자리에 들어가 호스트가 바뀌는 경우가 여기서 걸립니다.
 4. 셸 명령에 넘기는 주소는 작은따옴표로 감쌉니다.
 
 ## 요구사항 모으기
@@ -304,7 +304,7 @@ Agent {
 
 돌아온 결과에서 `issues`와 `screens`는 쓰는 곳이 다릅니다.
 
-- `issues`는 다른 리뷰어와 같이 `review_submit`에 `reviewAgentName: "visual-reviewer"`로 넣습니다. 3.7단계 제안 검증과 4단계 합의, 4.7단계 인라인 코멘트를 다른 이슈와 똑같이 탑니다. 이슈는 요구사항을 확인한 화면의 어긋남에서만 나오므로 확인 못 한 화면이 `REQUEST_CHANGES`를 끌어내는 일은 없습니다.
+- `issues`는 다른 리뷰어와 같이 `review_submit`에 `reviewAgentName: "visual-reviewer"`로 넣습니다. 어긋남은 3단계에서 이슈로 들어가 다른 이슈처럼 3.7단계 제안 검증과 4단계 합의를 거쳐 4.7단계 인라인 코멘트에 실립니다. 이슈는 요구사항을 확인한 화면의 어긋남에서만 나오므로 확인 못 한 화면 때문에 `REQUEST_CHANGES`가 나오는 일은 없습니다.
 - `screens`는 `$visTmp/verdicts.json`에 두고 4.8단계 코멘트에 씁니다.
 
 `requirementStatus`가 `unverified`인데 `verdict`가 `observed`가 아니거나 그 화면 `label`로 시작하는 이슈가 있으면 에이전트가 규칙을 어긴 것입니다. 그 이슈는 `review_submit`에서 빼고 화면은 `observed`로 고쳐 둡니다. 리포트의 화면 변경 리뷰 절에 고친 사실을 한 줄 남깁니다.
