@@ -14,6 +14,7 @@ import {
   type Explanation,
   type Onboarding,
   type OnboardingVisual,
+  type Stage,
   type VisualCatalogId,
 } from './schema.js';
 
@@ -72,6 +73,39 @@ export function isFileListOnly(text: string): boolean {
     )
     .filter(Boolean);
   return parts.length >= 2 && parts.every((p) => PATHISH.test(p));
+}
+
+/** 한 문장에 식별자(백틱 조각, 경로)가 이만큼 몰리면 읽는 사람이 놓친다 */
+export const IDENTIFIER_LIMIT = 5;
+
+const BACKTICK_SPAN = /`[^`\n]*`/g;
+// 백틱 밖의 경로. 슬래시로 이은 조각은 마지막에 확장자가 붙으면 센다. 슬래시 없는 이름(constants.ts)은 알려진 확장자일 때만 센다.
+// Node.js나 e.g 같은 말과 and/or 같은 슬래시 말이 걸리지 않도록 js는 슬래시 없이는 안 센다
+const FILE_EXT = '(?:tsx?|jsx|mjs|cjs|json|mdx?|db|sh|ya?ml|toml|css|html|py|go|rs|sql|env)';
+const BARE_PATH = new RegExp(
+  `(?<![\\w@./-])(?:(?:[\\w@.-]+/)+[\\w@-]+(?:\\.[\\w-]+)*\\.[A-Za-z0-9]{1,5}|[\\w@-]+(?:\\.[\\w-]+)*\\.${FILE_EXT})(?![\\w/])`,
+  'g',
+);
+
+/** 백틱 안의 마침표나 물음표로 문장이 잘리지 않도록 백틱 조각은 한 덩어리로 두고 나눈다. 경로나 버전 안의 마침표는 뒤에 공백이 없어 안 잘린다 */
+export function splitSentences(text: string): string[] {
+  const out: string[] = [];
+  let last = 0;
+  const cut = /`[^`\n]*`|[.?!。]+(?=\s|$)|\n+/g;
+  for (const m of text.matchAll(cut)) {
+    if (m[0].startsWith('`')) continue;
+    out.push(text.slice(last, m.index + m[0].length));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+/** 문장 하나에 든 식별자 수. 백틱 조각과 백틱 밖 경로를 센다 */
+export function countIdentifiers(sentence: string): number {
+  const ticks = sentence.match(BACKTICK_SPAN)?.length ?? 0;
+  const bare = sentence.replace(BACKTICK_SPAN, ' ').match(BARE_PATH)?.length ?? 0;
+  return ticks + bare;
 }
 
 const sameWords = (a: string, b: string): boolean =>
@@ -144,9 +178,31 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
         err(`${path}.${j}`, 'EVIDENCE_REF_UNKNOWN', `근거 ${id}가 evidence에 없다`);
     });
 
-  const explanation = (x: Explanation, path: string, needsVisual: string | null) => {
+  const identifiers = (c: Copy, path: string) => {
+    for (const side of ['developer', 'nontech'] as const) {
+      splitSentences(c[side]).forEach((sentence, n) => {
+        const count = countIdentifiers(sentence);
+        if (count >= IDENTIFIER_LIMIT) {
+          warn(
+            `${path}.${side}.sentences.${n}`,
+            'IDENTIFIER_LIST',
+            `한 문장에 식별자가 ${count}개 들어 있다. 이름을 늘어놓지 말고 하나나 둘만 남기고 나머지는 하는 일로 푼다: ${sentence.slice(0, 40)}${sentence.length > 40 ? '…' : ''}`,
+          );
+        }
+      });
+    }
+  };
+
+  const explanation = (
+    x: Explanation,
+    path: string,
+    needsVisual: string | null,
+    stage?: Stage['kind'],
+  ) => {
     copy(x.head, `${path}.head`);
     copy(x.body, `${path}.body`);
+    identifiers(x.head, `${path}.head`);
+    identifiers(x.body, `${path}.body`);
     refs(x.evidence, `${path}.evidence`);
     if (x.verified && x.evidence.length === 0) {
       err(
@@ -164,6 +220,22 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
     }
     if (x.visual) visual(x.visual, `${path}.visual`, x.evidence.length > 0);
     else if (needsVisual) err(`${path}.visual`, needsVisual, '이 설명에는 그림이 있어야 한다');
+    else if (stage === 'example' || stage === 'why') {
+      warn(
+        `${path}.visual`,
+        'FEATURE_VISUAL_MISSING',
+        stage === 'example'
+          ? '예시 단계에 그림이 없다. 값이 단계마다 바뀌는 모습을 stepper로 보인다'
+          : '설계 이유 단계에 그림이 없다. 고른 방식과 버린 방식은 compare-columns, 숫자 하나가 이유면 stat-card, 문서 한 구절이면 source-cite로 보인다',
+      );
+    }
+    if (stage === 'example' && x.visual && x.visual.catalogId !== 'stepper') {
+      warn(
+        `${path}.visual.catalogId`,
+        'FEATURE_VISUAL_MISSING',
+        `예시 단계는 stepper로 값이 바뀌는 모습을 보인다. 지금은 ${x.visual.catalogId}다`,
+      );
+    }
   };
 
   const visual = (v: { catalogId: string; data?: unknown }, vp: string, hasEvidence: boolean) => {
@@ -327,7 +399,12 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
       );
     }
     f.stages.forEach((s, j) =>
-      explanation(s, `${fp}.stages.${j}`, s.kind === 'flow' ? 'FEATURE_FLOW_VISUAL_MISSING' : null),
+      explanation(
+        s,
+        `${fp}.stages.${j}`,
+        s.kind === 'flow' ? 'FEATURE_FLOW_VISUAL_MISSING' : null,
+        s.kind,
+      ),
     );
   });
 
