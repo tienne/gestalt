@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.189.0] - 2026-12-12
+
+### Added
+
+- **온보딩 그림도 화면에 들어올 때 차례로 떠요.** 영상 요약에만 있던 진입 모션을 design-system 공용 모듈(`visual/enter-motion.ts`)로 올리고 MotionId에 연결했어요. 온보딩의 도식과 위젯, 공통 그림(관계 그래프, 수렴, 출처 인용 등)이 같은 모션을 써요.
+  - 움직임 줄이기(reduce)와 인쇄, PDF에서는 최종 상태를 바로 그려요. 무한 반복은 없어요.
+
+### Changed
+
+- **영상 요약과 렌즈의 진입 모션이 공용 모듈을 써요.** 클래스 이름이 `armed`, `play`에서 `vs-armed`, `vs-play`로, 다시 재생하는 버튼의 속성이 `data-vs-replay`로 바뀌었어요.
+  - 이징을 모션 토큰(`--gestalt-ease-base`)으로 맞췄어요. 눈으로 보이는 차이는 거의 없어요.
+  - 고른 칸의 글자가 재생이 끝난 뒤에도 얇게 남던 문제를 고쳤어요. 이제는 재생이 시작되면 바로 원래 굵기로 돌아와서 고르기 강조가 오기 전부터 굵게 보여요.
+  - 위젯 단계 공개 모션이 영상 요약과 렌즈, 문서 사이트에서도 돌아요.
+
 ## [0.188.0] - 2026-12-11
 
 ### Added
