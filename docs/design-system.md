@@ -315,6 +315,7 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 - 모든 규칙을 `@media screen`으로 감싸고 `data-gestalt-motion="reduce"`이면 안 건다. 인쇄와 PDF, reduce에서는 최종 상태를 바로 그린다. OS 설정으로 움직임을 줄였으면 런타임이 무장하지 않는다.
 - 자리(up, mark, pop, rise, draw, trail, fade, frame, grow)마다 MotionId가 정해져 있다(`ENTER_ROLE_MOTION`). 시간은 모션 단계 토큰만 쓰고 무한 반복은 없다. 차례 간격은 `--vs-enter-step`, 그림이 시작하는 시각은 `--vs-enter-base`로 바꾼다.
 - 공용 그림(`.vs-fig`)은 `VISUAL_ENTER_ROLES` 표를 쓴다. 렌더러가 차례 번호를 안 적어서 런타임이 무장할 때 `ENTER_NUMBERED` 순서대로 `--i`를 붙인다. 영상 요약 도식은 `enterMotionCss`에 자기 자리 표를 넘겨 같은 규칙을 만든다(`digest/diagram-css.ts`).
+- 위젯 단계 공개(`WIDGET_REVEAL_CSS`)는 단계 런타임이 숨어 있던 단계를 보이게 바꿀 때 붙이는 `vs-revealed`에만 걸어서 첫 렌더에는 돌지 않는다.
 
 ## 옛 토큰에서 새 토큰으로
 

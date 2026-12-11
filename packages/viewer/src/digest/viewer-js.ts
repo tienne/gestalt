@@ -1407,7 +1407,7 @@ export const VIEWER_JS =
 
   // 인터랙티브 그림은 렌더러가 상태마다 그려 둔 것 가운데 하나만 보인다. 여기서 값을 계산하지 않는다
   function showWidgetState(box, key) {
-    box.querySelectorAll('[data-w-state]').forEach(function(s){ s.hidden = s.getAttribute('data-w-state') !== key; });
+    box.querySelectorAll('[data-w-state]').forEach(function(s){ var on = s.getAttribute('data-w-state') === key; if (on && s.hidden) s.classList.add('vs-revealed'); s.hidden = !on; });
   }
   document.addEventListener('click', function(ev){
     var b = ev.target.closest ? ev.target.closest('[data-w-toggle]') : null;

@@ -154,10 +154,10 @@ export const ENTER_NUMBERED: readonly string[] = [
 ];
 
 /**
- * 위젯 단계 공개. 단계 런타임이 [data-w-state]의 hidden을 바꾸면 새로 보이는 단계가 view-in 길이로 나타난다.
- * 스크립트가 무장하지 않아도 걸려서 미디어 조건으로 줄인 움직임을 직접 막는다. full은 OS 설정보다 앞선다
+ * 위젯 단계 공개. 단계 런타임이 숨어 있던 [data-w-state]를 보이게 바꿀 때 vs-revealed를 붙이고 그 단계가 view-in 길이로 나타난다.
+ * 처음 그린 단계에는 클래스가 없어서 첫 렌더에는 안 돈다. 진입 런타임의 무장과 상관없이 걸려서 미디어 조건으로 줄인 움직임을 직접 막는다. full은 OS 설정보다 앞선다
  */
-const REVEAL_RULE = `[data-widget] [data-w-state]{animation:vs-enter-fade var(--gestalt-duration-view-in) var(--gestalt-ease-view-in) backwards}`;
+const REVEAL_RULE = `[data-widget] [data-w-state].vs-revealed{animation:vs-enter-fade var(--gestalt-duration-view-in) var(--gestalt-ease-view-in) backwards}`;
 export const WIDGET_REVEAL_CSS = `@media screen and (prefers-reduced-motion:no-preference){${GATE}${REVEAL_RULE}}
 @media screen{:root[data-gestalt-motion="full"] ${REVEAL_RULE}}
 `;

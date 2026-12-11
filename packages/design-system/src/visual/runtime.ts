@@ -87,7 +87,7 @@ export const VISUAL_STEP_JS = `(function(){
 
 /** Lens 뷰어(viewer-js.ts)의 data-w-* 규약을 그대로 옮긴 것. 문서 사이트에서 제품 위젯을 조작하려고 싣는다. */
 export const WIDGET_RUNTIME_JS = `(function(){
-  function show(box, key){ box.querySelectorAll('[data-w-state]').forEach(function(s){ s.hidden = s.getAttribute('data-w-state') !== key; }); }
+  function show(box, key){ box.querySelectorAll('[data-w-state]').forEach(function(s){ var on = s.getAttribute('data-w-state') === key; if (on && s.hidden) s.classList.add('vs-revealed'); s.hidden = !on; }); }
   document.addEventListener('click', function(ev){
     var b = ev.target.closest ? ev.target.closest('[data-w-toggle]') : null;
     if (!b) return;

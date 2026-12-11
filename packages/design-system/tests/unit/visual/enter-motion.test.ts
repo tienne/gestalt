@@ -60,6 +60,8 @@ describe('그림 진입 모션', () => {
   it('위젯 단계 공개는 줄인 움직임에서 안 돌고 full이면 OS 설정보다 앞선다', () => {
     expect(WIDGET_REVEAL_CSS).toContain('@media screen and (prefers-reduced-motion:no-preference)');
     expect(WIDGET_REVEAL_CSS).toContain(':root[data-gestalt-motion="full"] [data-widget]');
+    expect(WIDGET_REVEAL_CSS).toContain('[data-w-state].vs-revealed{');
+    expect(WIDGET_REVEAL_CSS).not.toMatch(/\[data-w-state\]\{/);
     expect(WIDGET_REVEAL_CSS).toContain('var(--gestalt-duration-view-in)');
   });
 
