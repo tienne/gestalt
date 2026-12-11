@@ -68,6 +68,34 @@ export function buildStatusConfigInfo(
     // 옮겨 적으므로, 문장으로 끼워 넣으면 그게 오류 한 건처럼 읽힌다
     ruleSourceErrorCount: (config?.ruleSourceErrors ?? []).length,
     ruleSourceWarningCount: (config?.ruleSourceWarnings ?? []).length,
+    visualReview: summarizeVisualReview(config),
+  };
+}
+
+/**
+ * 이 작업 트리의 gestalt.json 기준이다. review 스킬은 리뷰할 때 PR의 base 커밋에서
+ * 다시 읽으므로 이 값은 설정이 잘 들어갔는지 보는 용도로만 쓴다.
+ * 명령 문자열은 싣지 않고 있는지만 싣는다. status 응답은 대화에 그대로 옮겨진다.
+ */
+function summarizeVisualReview(config?: GestaltConfig) {
+  if (!config) return null;
+  const { enabled, preview, local, routes, viewport } = config.visualReview;
+  const hasPreview = Boolean(preview?.head && preview?.base);
+  const hasLocal = Boolean(local?.dev);
+  let captureMode: 'preview' | 'local' | 'none' = 'none';
+  if (hasPreview) captureMode = 'preview';
+  else if (hasLocal) captureMode = 'local';
+  return {
+    enabled,
+    captureMode,
+    preview: { head: Boolean(preview?.head), base: Boolean(preview?.base) },
+    local: {
+      install: Boolean(local?.install),
+      dev: hasLocal,
+      ports: local?.ports ?? null,
+    },
+    routeCount: routes.length,
+    viewport,
   };
 }
 

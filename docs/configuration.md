@@ -309,6 +309,8 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 
 절차는 [`plugin/skills/review/references/visual-review.md`](../plugin/skills/review/references/visual-review.md)에 있다.
 
+`ges_status` 응답의 `visualReview`로 이 작업 트리 설정이 어떻게 읽혔는지 본다. `captureMode`가 `preview`, `local`, `none` 중 무엇인지와 경로 매핑 수가 나온다. 실행 명령은 있는지만 나오고 문자열은 안 나온다. 리뷰할 때는 PR의 base 커밋 설정을 다시 읽으므로 여기 값과 다를 수 있다.
+
 ---
 
 ## 컨덕터 (`conductor`)
