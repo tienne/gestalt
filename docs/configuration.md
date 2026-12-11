@@ -302,7 +302,7 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 - `preview.head`와 `preview.base`가 둘 다 풀리고 응답하면 프리뷰로 찍는다. 한쪽이라도 없으면 둘 다 로컬로 띄운다. 한쪽만 프리뷰로 찍으면 데이터가 달라 전후를 견줄 수 없어서다
 - 로컬은 base와 head를 임시 워크트리에 따로 꺼내 `install`과 `dev`를 동시에 돌린다. `{port}`에 `ports` 값이 들어간다. 쪽마다 `readyPath`가 응답할 때까지 `readyTimeoutSec`를 넘기면 시각 리뷰만 건너뛴다. 캡처와 녹화까지 합친 전체 상한은 `readyTimeoutSec`에 10분을 더한 값이고 넘기면 그때까지 찍은 화면만 판정한다
 - `dev`는 루프백(`127.0.0.1`)에 바인딩하게 적는다. 외부 인터페이스에 바인딩하면 같은 네트워크의 다른 기기가 PR 코드를 띄운 서버에 접근할 수 있다
-- `routes`는 바뀐 파일을 찍을 화면 경로와 잇는다. 없으면 스킬이 PR 본문의 주소와 라우트 파일 위치로 찾고 그래도 못 찾은 화면은 "확인 필요"로 남긴다
+- `routes`는 바뀐 파일을 찍을 화면 경로와 잇는다. 없으면 스킬이 PR 본문의 주소와 라우트 파일 위치로 찾고 그래도 못 찾은 화면은 찍지 않고 `주소 모름`으로 남긴다
 - 자리 표시는 `{pr}`, `{branch}`, `{sha}`, `{baseBranch}`, `{baseSha}`, `{port}`다. 브랜치 이름은 PR 작성자가 정하는 값이라 `install`과 `dev`에서는 `{branch}`, `{baseBranch}`를 풀지 않는다. 두 자리가 남은 명령은 돌리지 않는다. 프리뷰 주소에서는 영문, 숫자, `._/-`로만 된 브랜치 이름만 푼다
 - `routes`의 `path`는 `/` 하나로 시작해야 한다. `//`로 시작하면 다른 호스트를 가리킬 수 있어서 받지 않는다
 - **스킬은 이 칸을 PR head가 아니라 base 커밋의 `gestalt.json`에서 읽는다.** head에서 읽으면 PR 하나로 리뷰하는 사람 머신에서 돌 명령을 바꿀 수 있다
@@ -311,7 +311,7 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 
 절차는 [`plugin/skills/review/references/visual-review.md`](../plugin/skills/review/references/visual-review.md)에 있다.
 
-`ges_status` 응답의 `visualReview`로 이 작업 트리 설정이 어떻게 읽혔는지 본다. `captureMode`가 `preview`, `local`, `none` 중 무엇인지와 경로 매핑 수가 나온다. 실행 명령은 있는지만 나오고 문자열은 안 나온다. 리뷰할 때는 PR의 base 커밋 설정을 다시 읽으므로 여기 값과 다를 수 있다.
+`ges_status` 응답의 `visualReview`로 이 작업 트리 설정이 어떻게 읽혔는지 본다. `captureMode`가 `preview`, `local`, `none` 중 무엇인지와 화면 경로를 몇 개 이어 뒀는지가 나온다. 실행 명령은 있는지만 나오고 문자열은 안 나온다. 리뷰할 때는 PR의 base 커밋 설정을 다시 읽으므로 여기 값과 다를 수 있다.
 
 ---
 
