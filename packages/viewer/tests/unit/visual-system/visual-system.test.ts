@@ -47,7 +47,7 @@ describe('시각화 시스템', () => {
     expect(exs.length).toBeGreaterThan(0);
     expect(btns).toHaveLength(exs.length);
     expect(html).toContain(diagramMotionCss('.vs-product '));
-    expect(diagramMotionCss('.vs-product ')).not.toMatch(/(^|[^ ])\.armed/m);
+    expect(diagramMotionCss('.vs-product ')).not.toMatch(/(^|[^ ])\.vs-armed/m);
     expect(
       () =>
         new Function(html.match(/<script>(\(function\(\)\{\n {2}var root[\s\S]*?)<\/script>/)![1]!),

@@ -114,6 +114,7 @@ export const MOTIONS: MotionSpec[] = [
       'Architecture 이웃 강조',
       'Digest 허브 focus, 격자 picked',
       '축과 구간 음영 조합(combo-axis-band)',
+      '그림 진입의 형광펜 자리(visual/enter-motion의 mark)',
     ],
   },
   {
@@ -131,6 +132,7 @@ export const MOTIONS: MotionSpec[] = [
       'Lens 막대 전환(toggleBars)',
       'Execute Evolution 추세선',
       '도넛과 숫자 동기화 조합(combo-donut-sync)',
+      '그림 진입의 막대 자리(visual/enter-motion의 grow)',
     ],
   },
   {

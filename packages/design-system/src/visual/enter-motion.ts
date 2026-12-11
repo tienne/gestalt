@@ -43,7 +43,7 @@ export interface EnterOptions {
   };
 }
 
-/** 자리마다 쓰는 MotionId. 문서 사이트와 카탈로그가 이 표로 모션 이름을 잇는다 */
+/** 자리마다 쓰는 MotionId. 자리와 모션 카탈로그가 어긋나지 않는지 테스트가 이 표로 확인한다 */
 export const ENTER_ROLE_MOTION: Record<keyof EnterRoles, MotionId> = {
   up: 'motion-enter',
   mark: 'motion-emphasis',
