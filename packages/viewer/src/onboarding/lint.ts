@@ -78,6 +78,12 @@ export function isFileListOnly(text: string): boolean {
 /** 한 문장에 식별자(백틱 조각, 경로)가 이만큼 몰리면 읽는 사람이 놓친다 */
 export const IDENTIFIER_LIMIT = 5;
 
+/**
+ * head나 body 한 칸 전체에 식별자가 이만큼 모여도 알린다. 실제 샘플(tests/fixtures/onboarding/gestalt-sample.json)에서
+ * 1건 이상 걸리고 guide 예시 IR에서는 0건인 값 중 가장 큰 값이다
+ */
+export const IDENTIFIER_PARAGRAPH_LIMIT = 3;
+
 const BACKTICK_SPAN = /`[^`\n]*`/g;
 // 백틱 밖의 경로. 슬래시로 이은 조각은 마지막에 확장자가 붙으면 센다. 슬래시 없는 이름(constants.ts)은 알려진 확장자일 때만 센다.
 // Node.js나 e.g 같은 말과 and/or 같은 슬래시 말이 걸리지 않도록 js는 슬래시 없이는 안 센다
@@ -180,9 +186,13 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
 
   const identifiers = (c: Copy, path: string) => {
     for (const side of ['developer', 'nontech'] as const) {
+      let total = 0;
+      let sentenceWarned = false;
       splitSentences(c[side]).forEach((sentence, n) => {
         const count = countIdentifiers(sentence);
+        total += count;
         if (count >= IDENTIFIER_LIMIT) {
+          sentenceWarned = true;
           warn(
             `${path}.${side}.sentences.${n}`,
             'IDENTIFIER_LIST',
@@ -190,6 +200,14 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
           );
         }
       });
+      // 고칠 방법이 같아서 코드는 같이 쓰고 path 끝에 문장 번호가 없는 것으로 문단 경고를 가른다
+      if (!sentenceWarned && total >= IDENTIFIER_PARAGRAPH_LIMIT) {
+        warn(
+          `${path}.${side}`,
+          'IDENTIFIER_LIST',
+          `이 칸 전체에 식별자가 ${total}개 들어 있다. 이름은 칩 표로 옮기고 문장은 그 부품들이 하는 일로 푼다`,
+        );
+      }
     }
   };
 
