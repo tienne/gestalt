@@ -90,6 +90,45 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');
     expect(body).toContain('gestalt:visual-review head=$headSha');
   });
+
+  it('재리뷰에서 지난 라운드와 같은 화면은 지문으로 걸러 다시 싣지 않는다', () => {
+    const skip = section(ref, '### 지난 라운드와 같은 화면 빼기');
+    expect(skip).toContain('gestalt:visual-review-shots');
+    expect(skip).toContain('shasum -a 256');
+    expect(skip).toContain('지난 라운드와 화면 변화 없음');
+    // 다음 라운드가 읽을 지문 줄을 코멘트가 실제로 남겨야 비교가 이어진다
+    expect(section(ref, '### 코멘트 본문')).toContain('<!-- gestalt:visual-review-shots');
+    expect(section(skill, '### 1.6단계: 화면 변경 감지와 캡처')).toContain(
+      '지난 라운드와 똑같이 찍힌 화면',
+    );
+  });
+
+  it('화면은 요구사항이 가리키는 것부터 열 개까지 찍는다', () => {
+    const order = section(ref, '### 화면 순서와 상한');
+    expect(order.indexOf('요구사항 항목이 가리키는 화면')).toBeLessThan(
+      order.indexOf('변경 파일이 많이 걸린 화면'),
+    );
+    expect(order).toContain('화면 수 상한');
+  });
+
+  it('움직임은 정지 이미지로 판정이 안 될 때만 녹화하고 상한을 둔다', () => {
+    const motion = section(ref, '### 움직임 녹화');
+    expect(motion).toContain('**꼭 필요할 때만 녹화합니다.**');
+    expect(motion).toContain('세 화면까지');
+    expect(motion).toContain('../../pr/SKILL.md#움직임-녹화');
+    // ffmpeg는 애니메이션 webp를 못 읽는다
+    expect(motion).toContain('mp4에서 뜹니다');
+    expect(agent).toContain('`frames`');
+  });
+
+  it('visual-reviewer 이슈의 인라인 코멘트에도 전후 캡처를 붙이고 업로드는 리뷰 게시 전에 한다', () => {
+    const inline = section(ref, '### 인라인 코멘트에 붙이기');
+    expect(inline).toContain('| 수정 전 | 수정 후 |');
+    expect(section(ref, '## 게시')).toContain('리뷰를 올리기 전에 캡처를 [업로드]');
+    expect(section(skill, '### 4.7단계: 인라인 코멘트 게시 (code-review-writer)')).toContain(
+      'references/visual-review.md#인라인-코멘트에-붙이기',
+    );
+  });
 });
 
 describe('visual-reviewer 에이전트', () => {
