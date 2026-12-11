@@ -352,7 +352,7 @@ function siteJs(): string {
     }
     var targets = enterTargets(stage);
     stage.classList.remove('vs-replay');
-    dgs.forEach(function(d){ d.classList.add('armed'); d.classList.remove('play'); });
+    dgs.forEach(function(d){ d.classList.add('vs-armed'); d.classList.remove('vs-play'); });
     targets.forEach(function(el, i){
       el.classList.add(el instanceof SVGElement ? 'vs-in-svg' : 'vs-in');
       el.style.setProperty('--i', String(i));
@@ -361,7 +361,7 @@ function siteJs(): string {
     // 클래스를 뗀 상태를 한 번 그려야 같은 애니메이션이 처음부터 다시 돈다
     void stage.offsetWidth;
     stage.classList.add('vs-replay');
-    dgs.forEach(function(d){ d.classList.add('play'); });
+    dgs.forEach(function(d){ d.classList.add('vs-play'); });
     if (msg) msg.textContent = '재생 중이에요';
     var entered = targets.length * ENTER_GAP + ENTER_MS;
     var most = 1;

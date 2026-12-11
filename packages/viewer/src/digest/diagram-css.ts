@@ -1,3 +1,8 @@
+import {
+  ENTER_KEYFRAMES,
+  enterMotionCss,
+  type EnterRoles,
+} from '#design-system/visual/enter-motion.js';
 import { STEP_SEC } from './svg.js';
 import { SERIES_COUNT } from './svg-extended.js';
 
@@ -12,7 +17,7 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
     '.dg-scroll',
     'overflow-x:auto;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:8px',
   ],
-  ['.dg-svg', 'display:block;max-width:none'],
+  ['.dg-svg', 'display:block;max-width:none;--dg-scan-dur:var(--gestalt-duration-fade-up)'],
   ['.dg-svg text', 'fill:var(--fg);font-size:13px;font-family:inherit'],
   ['.dg-svg rect', 'fill:var(--bg);stroke:var(--line)'],
   ['.dg-svg path,.dg-svg line', 'stroke:var(--muted);fill:none;stroke-width:1.2'],
@@ -122,42 +127,79 @@ export function diagramCss(scope = ''): string {
   return RULES.map(([sel, body]) => `${pre(sel)}{${body}}`).join('\n') + '\n';
 }
 
-const MOTION_CSS = `.armed{--dg-ease:cubic-bezier(.22,.8,.3,1);--dg-scan-dur:var(--gestalt-duration-fade-up)}
-.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-ribbon{opacity:0}
-.armed .dg-svg path.dg-line{stroke-dasharray:1;stroke-dashoffset:1}
-.armed .dg-svg .dg-picked rect{fill:var(--bg);stroke:var(--line);stroke-width:1}
-.armed .dg-svg .dg-picked text{font-weight:var(--gestalt-weight-regular)}
-.armed .dg-svg .dg-check{opacity:0}
-.armed .dg-svg .dg-dim{opacity:1}
-.armed>.conclusion strong{background-size:0 42%}
-.armed.play>.conclusion{animation:dg-up var(--gestalt-duration-fade-up) var(--dg-ease) both}
-.armed.play>.conclusion strong{animation:dg-hl var(--gestalt-duration-fade-up) var(--dg-ease) var(--gestalt-duration-guide) both}
-.armed.play .dg-step{animation:dg-pop var(--gestalt-duration-pop) var(--dg-ease) both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s));transform-box:fill-box;transform-origin:center}
-.armed.play .dg-svg path.dg-line{animation:dg-draw var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
-.armed.play .dg-arrow{animation:dg-fade var(--gestalt-duration-base) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-fade-up))}
-.armed.play .dg-dot,.armed.play .dg-cell,.armed.play .dg-spark{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s))}
-.armed.play .dg-when,.armed.play .dg-axis,.armed.play .dg-branch,.armed.play .dg-lane-label{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:var(--dg-base,0s)}
-.armed.play .dg-focus{animation:dg-ping .8s ease-in-out 3;animation-delay:calc(var(--dg-base,0s) + var(--i,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop));transform-box:fill-box;transform-origin:center}
-.armed.play .dg-svg rect.dg-scan{animation:dg-scan var(--dg-scan-dur) linear both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop))}
-.armed.play .dg-svg .dg-picked rect{animation:dg-pick var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop) + var(--dg-scan-dur))}
-.armed.play .dg-svg .dg-check{animation:dg-fade var(--gestalt-duration-guide) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop) + var(--dg-scan-dur))}
-.armed.play .dg-svg .dg-dim{animation:dg-dim var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop) + var(--dg-scan-dur))}
-.armed.play .dg-ribbon{animation:dg-fade var(--gestalt-duration-fade-up) ease both;animation-delay:calc(var(--dg-base,0s) + var(--n,0) * var(--dg-step,${STEP_SEC}s))}
-@keyframes dg-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes dg-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-@keyframes dg-fade{from{opacity:0}to{opacity:1}}
-@keyframes dg-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes dg-hl{from{background-size:0 42%}to{background-size:100% 42%}}
-@keyframes dg-ping{0%,100%{transform:none}50%{transform:scale(1.08)}}
+/** 격자 고르기는 스캔 줄 차례(--n)를 따른다. 단계가 다 튀어나온 뒤(pop 길이)에 훑기 시작한다 */
+const SCAN_AT = `calc(var(--vs-enter-base,0s) + var(--n,0) * var(--vs-enter-step,${STEP_SEC}s) + var(--gestalt-duration-pop))`;
+/** 스캔이 끝나는 자리. 선택 강조와 체크, 흐려지기가 여기서 시작한다 */
+const PICK_AT = `calc(var(--vs-enter-base,0s) + var(--n,0) * var(--vs-enter-step,${STEP_SEC}s) + var(--gestalt-duration-pop) + var(--dg-scan-dur))`;
+
+/** 도식 진입 자리. 공용 진입 모션(enter-motion)에 도식 클래스만 잇는다 */
+const DIGEST_ENTER_ROLES: EnterRoles = {
+  up: '>.conclusion',
+  mark: '>.conclusion strong',
+  pop: '.dg-step',
+  draw: '.dg-svg path.dg-line',
+  trail: '.dg-arrow',
+  fade: '.dg-dot,.dg-cell,.dg-spark',
+  frame: '.dg-when,.dg-axis,.dg-branch,.dg-lane-label',
+};
+
+/** 공용 자리에 없는 도식 전용 모션. focus 강조는 세 번만 돌고 격자 고르기는 스캔 줄이 한 번 훑은 뒤 고른 칸을 켠다 */
+const DIGEST_ENTER_EXTRA = {
+  hide: [
+    ['.dg-ribbon,.dg-svg .dg-check', 'opacity:0'],
+    ['.dg-svg .dg-picked rect', 'fill:var(--bg);stroke:var(--line);stroke-width:1'],
+    ['.dg-svg .dg-picked text', 'font-weight:var(--gestalt-weight-regular)'],
+    ['.dg-svg .dg-dim', 'opacity:1'],
+  ],
+  play: [
+    [
+      '.dg-focus',
+      `animation:dg-ping .8s ease-in-out 3;animation-delay:calc(var(--vs-enter-base,0s) + var(--i,0) * var(--vs-enter-step,${STEP_SEC}s) + var(--gestalt-duration-pop));transform-box:fill-box;transform-origin:center`,
+    ],
+    [
+      '.dg-ribbon',
+      `animation:vs-enter-fade var(--gestalt-duration-fade-up) var(--gestalt-ease-base) calc(var(--vs-enter-base,0s) + var(--n,0) * var(--vs-enter-step,${STEP_SEC}s)) backwards`,
+    ],
+    ['.dg-svg rect.dg-scan', `animation:dg-scan var(--dg-scan-dur) linear ${SCAN_AT} both`],
+    [
+      '.dg-svg .dg-picked rect',
+      `animation:dg-pick var(--gestalt-duration-fade-up) var(--gestalt-ease-base) ${PICK_AT} backwards`,
+    ],
+    [
+      '.dg-svg .dg-check',
+      `animation:vs-enter-fade var(--gestalt-duration-guide) var(--gestalt-ease-base) ${PICK_AT} backwards`,
+    ],
+    [
+      '.dg-svg .dg-dim',
+      `animation:dg-dim var(--gestalt-duration-fade-up) var(--gestalt-ease-base) ${PICK_AT} backwards`,
+    ],
+  ],
+} as const;
+
+const DIGEST_KEYFRAMES = `@keyframes dg-ping{0%,100%{transform:none}50%{transform:scale(1.08)}}
 @keyframes dg-scan{0%{opacity:0;transform:translateX(0)}10%,90%{opacity:.7}100%{opacity:0;transform:translateX(var(--w,0px))}}
-@keyframes dg-pick{from{fill:var(--bg);stroke:var(--line);stroke-width:1}to{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3}}
-@keyframes dg-dim{from{opacity:1}to{opacity:.5}}
-@media (prefers-reduced-motion:reduce),print{.armed>.conclusion,.armed .dg-step,.armed .dg-arrow,.armed .dg-dot,.armed .dg-cell,.armed .dg-spark,.armed .dg-when,.armed .dg-axis,.armed .dg-branch,.armed .dg-lane-label,.armed .dg-ribbon,.armed .dg-focus{opacity:1!important;animation:none!important}.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}.armed .dg-svg .dg-picked text{font-weight:var(--gestalt-weight-semibold)}.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}.armed .dg-svg path.dg-line{stroke-dasharray:none;animation:none!important}.armed>.conclusion strong{background-size:100% 42%;animation:none!important}}`;
+@keyframes dg-pick{from{fill:var(--bg);stroke:var(--line);stroke-width:1}}
+@keyframes dg-dim{from{opacity:1}}
+`;
 
 /**
- * 도식 진입 모션. 스크립트가 카드에 .armed를 붙이면 시작 상태로 숨기고 .play가 붙을 때 차례로 띄운다.
- * 문서 사이트도 다시 재생 버튼에서 같은 시간표를 쓰려고 scope를 붙여 부른다.
+ * 도식 진입 규칙만. 공용 그림 진입 CSS(VISUAL_ENTER_CSS)와 함께 싣는 온보딩은 키프레임이 겹치지 않게 이것만 부른다
+ */
+export function diagramEnterCss(scope = ''): string {
+  return (
+    enterMotionCss(DIGEST_ENTER_ROLES, {
+      scope,
+      step: `${STEP_SEC}s`,
+      markHeight: '42%',
+      extra: DIGEST_ENTER_EXTRA,
+    }) + DIGEST_KEYFRAMES
+  );
+}
+
+/**
+ * 도식 진입 모션 전부. 진입 런타임(gestaltEnter)이 카드에 .vs-armed를 붙이면 시작 상태로 숨기고 .vs-play가 붙을 때 차례로 띄운다.
+ * 문서 사이트도 다시 재생 버튼에서 같은 시간표를 쓰려고 scope를 붙여 부른다
  */
 export function diagramMotionCss(scope = ''): string {
-  return scope ? MOTION_CSS.replace(/\.armed/g, `${scope}.armed`) : MOTION_CSS;
+  return `${ENTER_KEYFRAMES}\n${diagramEnterCss(scope)}`;
 }

@@ -706,16 +706,17 @@ describe('순차 모션과 형광펜', () => {
     return d;
   };
   const html = () => renderDigestHtml(withDiagram(), sampleTranscript()).html;
-  /** 이번에 더한 모션 규칙 구간. 기존 busy-spin이 infinite를 써서 CSS 전체로는 못 본다 */
+  /** 도식 진입 모션 구간. 카드 시작 시각부터 도식 전용 키프레임 끝까지다. 기존 busy-spin이 infinite를 써서 CSS 전체로는 못 본다 */
   const motionCss = (h: string) => {
-    const from = h.indexOf('.sec-card{--dg-base');
-    const to = h.indexOf('@keyframes dg-ping');
+    const from = h.indexOf('.sec-card{--vs-enter-base');
+    const end = h.indexOf('@keyframes dg-dim');
     expect(from).toBeGreaterThan(-1);
-    expect(to).toBeGreaterThan(from);
-    const media = h.indexOf('@media (prefers-reduced-motion:reduce),print', to);
-    expect(media).toBeGreaterThan(to);
-    return h.slice(from, h.indexOf('\n', media));
+    expect(end).toBeGreaterThan(from);
+    return h.slice(from, h.indexOf('\n', end));
   };
+  const GATE = ':root:not([data-gestalt-motion="reduce"]) ';
+  const PLAY = `${GATE}.vs-armed.vs-play `;
+  const HIDE = `${GATE}.vs-armed:not(.vs-play) `;
 
   it('대섹션은 문장과 도식을 sec-card로 감싼다', () => {
     const h = html();
@@ -730,7 +731,7 @@ describe('순차 모션과 형광펜', () => {
 
   it('다시 재생 버튼은 hidden으로 렌더하고 noscript에서도 숨긴다', () => {
     const h = html();
-    expect(h).toContain('<button type="button" class="replay-btn" data-replay hidden>');
+    expect(h).toContain('<button type="button" class="replay-btn" data-vs-replay hidden>');
     expect(h).toMatch(/<noscript><style>[^<]*\.replay-btn\{display:none!important\}/);
     expect(h).toContain('.replay-btn[hidden]{display:none}');
   });
@@ -751,8 +752,9 @@ describe('순차 모션과 형광펜', () => {
     expect(rule![1]).not.toMatch(/\bdd\b/);
     // 형광펜은 결론 문장이 올라오기 시작하고 guide 길이만큼 기다린 뒤 칠한다
     expect(css).toContain(
-      '.armed.play>.conclusion strong{animation:dg-hl var(--gestalt-duration-fade-up) var(--dg-ease) var(--gestalt-duration-guide) both}',
+      `${PLAY}>.conclusion strong{animation:vs-enter-mark var(--gestalt-duration-fade-up) var(--gestalt-ease-base) var(--gestalt-duration-guide) backwards}`,
     );
+    expect(css).toContain(`${GATE}.vs-armed{--vs-mark-h:42%}`);
   });
 
   it('다이어리 형광펜도 요약 문장의 굵은 글씨에만 칠한다', () => {
@@ -781,16 +783,16 @@ describe('순차 모션과 형광펜', () => {
     expect(themed![1]).toBe(base![1]);
   });
 
-  it('모션 값은 --dg-step 0.28s와 선 그리기 fade-up 단계다', () => {
+  it('모션 값은 --vs-enter-step 0.28s와 선 그리기 fade-up 단계다', () => {
     const css = motionCss(html());
-    expect(css).toContain(`var(--dg-step,${STEP_SEC}s)`);
-    expect(css).toContain('animation:dg-draw var(--gestalt-duration-fade-up)');
-    expect(css).toContain('.sec-card{--dg-base:.9s}');
+    expect(css).toContain(`var(--vs-enter-step,${STEP_SEC}s)`);
+    expect(css).toContain('animation:vs-enter-draw var(--gestalt-duration-fade-up)');
+    expect(css).toContain('.sec-card{--vs-enter-base:.9s}');
   });
 
   it('선 그리기는 속성이 아니라 dg-line 클래스로 건다', () => {
     const css = motionCss(html());
-    expect(css).toContain('.armed.play .dg-svg path.dg-line{animation:dg-draw');
+    expect(css).toContain(`${PLAY}.dg-svg path.dg-line{animation:vs-enter-draw`);
     expect(css).not.toContain('path[pathLength]');
   });
 
@@ -803,60 +805,58 @@ describe('순차 모션과 형광펜', () => {
     expect(css).toContain('animation:dg-ping .8s ease-in-out 3;');
     // 단계가 다 튀어나온 뒤(pop 길이)에 focus 강조를 시작한다
     expect(css).toMatch(
-      /\.armed\.play \.dg-focus\{[^}]*\+ var\(--gestalt-duration-pop\)\);transform-box/,
+      /\.vs-play \.dg-focus\{[^}]*\+ var\(--gestalt-duration-pop\)\);transform-box/,
     );
   });
 
-  it('JS가 .armed를 붙이기 전에는 아무것도 숨기지 않는다', () => {
+  it('JS가 .vs-armed를 붙이기 전에는 아무것도 숨기지 않는다', () => {
     const css = motionCss(html());
     for (const line of css.split('\n')) {
-      if (line.startsWith('@keyframes') || line.startsWith('@media')) continue;
-      if (/opacity:0\}|stroke-dashoffset:1\}/.test(line))
-        expect(line.startsWith('.armed')).toBe(true);
+      if (
+        /opacity:0\}|stroke-dashoffset:1\}|background-size:0 /.test(line) &&
+        !line.startsWith('@keyframes')
+      )
+        expect(line.startsWith(HIDE)).toBe(true);
     }
   });
 
-  it('reduce 모드와 인쇄에서는 새 모션을 끈다', () => {
+  it('reduce 모드와 인쇄에서는 규칙이 하나도 안 걸려 최종 상태가 보인다', () => {
     const css = motionCss(html());
-    const media = /@media \(prefers-reduced-motion:reduce\),print\{(.*)\}$/m.exec(css);
-    expect(media).not.toBeNull();
-    const body = media![1]!;
-    expect(body).toContain('animation:none!important');
-    expect(body).toContain('opacity:1!important');
-    expect(body).toContain('.armed .dg-step');
-    expect(body).toContain('.armed>.conclusion strong{background-size:100% 42%');
-    expect(body).toContain('stroke-dasharray:none');
+    const gated = css.slice(css.indexOf('@media screen{'), css.indexOf('\n}\n') + 2);
+    for (const line of gated.split('\n').slice(1, -1)) expect(line.startsWith(GATE)).toBe(true);
+    // 키프레임은 시작 상태만 적어 끝 상태를 요소의 원래 값으로 둔다
+    expect(html()).toContain('@keyframes vs-enter-pop{from{opacity:0;transform:scale(.6)}}');
+    expect(css).toContain('@keyframes dg-dim{from{opacity:1}}');
   });
 
   it('격자 고르기 모션은 스캔 줄을 한 번만 훑고 선택 강조를 그 뒤에 켠다', () => {
     const css = motionCss(html());
-    const scan = /\.armed\.play \.dg-svg rect\.dg-scan\{([^}]*)\}/.exec(css);
+    const scan = /\.vs-play \.dg-svg rect\.dg-scan\{([^}]*)\}/.exec(css);
     expect(scan).not.toBeNull();
-    expect(scan![1]).toContain('animation:dg-scan var(--dg-scan-dur) linear both');
+    expect(scan![1]).toContain('animation:dg-scan var(--dg-scan-dur) linear');
     expect(scan![1]).not.toContain('infinite');
     expect(scan![1]).toContain(
-      `var(--n,0) * var(--dg-step,${STEP_SEC}s) + var(--gestalt-duration-pop))`,
+      `var(--n,0) * var(--vs-enter-step,${STEP_SEC}s) + var(--gestalt-duration-pop))`,
     );
-    // 스캔 길이는 .armed의 --dg-scan-dur에만 적는다. 스캔 줄은 이 값 동안 돌고 선택 강조와 체크, 흐려지기는 지연에 이 값을 더한다
-    expect(css).toMatch(/\.armed\{[^}]*--dg-scan-dur:var\(--gestalt-duration-fade-up\)/);
-    const pick = /\.armed\.play \.dg-svg \.dg-picked rect\{([^}]*)\}/.exec(css);
-    // 스캔이 끝나는 자리(단계가 튀어나온 뒤 + 스캔 길이)에 선택 강조를 켠다
+    // 스캔 길이는 .dg-svg의 --dg-scan-dur에만 적는다. 스캔 줄은 이 값 동안 돌고 선택 강조와 체크, 흐려지기는 지연에 이 값을 더한다
+    expect(html()).toMatch(/\.dg-svg\{[^}]*--dg-scan-dur:var\(--gestalt-duration-fade-up\)/);
+    const pick = /\.vs-play \.dg-svg \.dg-picked rect\{([^}]*)\}/.exec(css);
     expect(pick![1]).toContain('+ var(--gestalt-duration-pop) + var(--dg-scan-dur)');
     expect(css).toMatch(
-      /\.armed\.play \.dg-svg \.dg-dim\{animation:dg-dim [^}]*\+ var\(--gestalt-duration-pop\) \+ var\(--dg-scan-dur\)/,
+      /\.vs-play \.dg-svg \.dg-dim\{animation:dg-dim [^}]*\+ var\(--gestalt-duration-pop\) \+ var\(--dg-scan-dur\)/,
     );
     expect(css).toMatch(
-      /\.armed\.play \.dg-svg \.dg-check\{animation:dg-fade [^}]*\+ var\(--gestalt-duration-pop\) \+ var\(--dg-scan-dur\)/,
+      /\.vs-play \.dg-svg \.dg-check\{animation:vs-enter-fade [^}]*\+ var\(--gestalt-duration-pop\) \+ var\(--dg-scan-dur\)/,
     );
   });
 
-  it('격자 고르기 시작 상태는 모든 칸이 같은 톤이고 최종 상태는 .armed 없이 적용된다', () => {
+  it('격자 고르기 시작 상태는 모든 칸이 같은 톤이고 최종 상태는 .vs-armed 없이 적용된다', () => {
     const h = html();
     const css = motionCss(h);
-    expect(css).toContain('.armed .dg-svg .dg-picked rect{fill:var(--bg);stroke:var(--line)');
-    expect(css).toContain('.armed .dg-svg .dg-dim{opacity:1}');
-    expect(css).toContain('.armed .dg-svg .dg-check{opacity:0}');
-    // 최종 상태는 .armed 없이 걸린 규칙이다
+    expect(css).toContain(`${HIDE}.dg-svg .dg-picked rect{fill:var(--bg);stroke:var(--line)`);
+    expect(css).toContain(`${HIDE}.dg-svg .dg-dim{opacity:1}`);
+    expect(css).toContain(`${HIDE}.dg-svg .dg-check{opacity:0}`);
+    // 최종 상태는 .vs-armed 없이 걸린 규칙이다
     expect(h).toContain(
       '.dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3}',
     );
@@ -869,22 +869,11 @@ describe('순차 모션과 형광펜', () => {
     const lines = css.split('\n').filter((l) => /dg-(scan|picked|dim|check)/.test(l));
     expect(lines.length).toBeGreaterThan(0);
     for (const l of lines) {
-      const selectors = l.startsWith('@keyframes') ? '' : l.slice(0, l.indexOf('{'));
+      const selectors = l.startsWith('@keyframes')
+        ? ''
+        : l.slice(0, l.indexOf('{')).replaceAll(GATE, '');
       expect(selectors).not.toContain('[');
     }
-  });
-
-  it('reduce 모드와 인쇄는 선택 강조를 바로 적용하고 스캔 줄을 숨긴다', () => {
-    const css = motionCss(html());
-    const body = /@media \(prefers-reduced-motion:reduce\),print\{(.*)\}$/m.exec(css)![1]!;
-    expect(body).toContain(
-      '.armed .dg-svg .dg-check{opacity:1!important;animation:none!important}',
-    );
-    expect(body).toContain(
-      '.armed .dg-svg .dg-picked rect{fill:var(--hl);stroke:var(--accent-fill);stroke-width:3;animation:none!important}',
-    );
-    expect(body).toContain('.armed .dg-svg .dg-dim{opacity:.5;animation:none!important}');
-    expect(body).toContain('.armed .dg-svg rect.dg-scan{opacity:0;animation:none!important}');
   });
 
   it('도식이 없는 대섹션도 sec-card 안에 결론 문장을 둔다', () => {
