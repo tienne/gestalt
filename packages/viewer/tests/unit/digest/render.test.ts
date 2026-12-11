@@ -18,6 +18,7 @@ import {
 import { VIEWER_JS, VIEWER_JS_SHA256 } from '#viewer/digest/viewer-js.js';
 import { DIARY_FONT_LINK } from '#viewer/digest/theme-diary.js';
 import { UI_CSS } from '#design-system/ui/css.js';
+import { WIDGET_REVEAL_CSS } from '#design-system/visual/enter-motion.js';
 import { findSegmentIndex, viewerLogic } from '#viewer/digest/viewer-logic.js';
 import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
@@ -862,6 +863,9 @@ describe('순차 모션과 형광펜', () => {
     );
     expect(h).toContain('.dg-svg .dg-dim{opacity:.5}');
     expect(h).toContain('.dg-svg rect.dg-scan{fill:var(--accent-fill);stroke:none;opacity:0}');
+    // 스캔 막대 정지 규칙과 위젯 단계 공개 규칙은 공용 도식 CSS 한 곳에서만 실린다
+    expect(h.split('.dg-svg rect.dg-scan{fill:').length - 1).toBe(1);
+    expect(h.split(WIDGET_REVEAL_CSS).length - 1).toBe(1);
   });
 
   it('격자 고르기 선택자는 속성이 아니라 클래스로 건다', () => {

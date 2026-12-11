@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
 import { diagramMotionCss } from '#viewer/digest/diagram-css.js';
+import { WIDGET_REVEAL_CSS } from '#design-system/visual/enter-motion.js';
 import { examples } from '#viewer/visual-system/examples.js';
 import { SCREENS, type ScreenEntry } from '#viewer/visual-system/inventory.js';
 import {
@@ -48,6 +49,10 @@ describe('시각화 시스템', () => {
     expect(btns).toHaveLength(exs.length);
     expect(html).toContain(diagramMotionCss('.vs-product '));
     expect(diagramMotionCss('.vs-product ')).not.toMatch(/(^|[^ ])\.vs-armed/m);
+    // 위젯 단계 공개와 스캔 막대 정지 규칙은 도식 CSS가 한 번만 싣는다
+    expect(diagramMotionCss('.vs-product ')).toContain(WIDGET_REVEAL_CSS);
+    expect(html.split(WIDGET_REVEAL_CSS).length - 1).toBe(1);
+    expect(html.split('.vs-product .dg-svg rect.dg-scan{fill:').length - 1).toBe(1);
     expect(
       () =>
         new Function(html.match(/<script>(\(function\(\)\{\n {2}var root[\s\S]*?)<\/script>/)![1]!),

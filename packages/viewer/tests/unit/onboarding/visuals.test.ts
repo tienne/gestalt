@@ -148,7 +148,7 @@ describe('drawVisual', () => {
     const css = visualsCss('.tour-main ');
     expect(css).toContain(ENTER_KEYFRAMES);
     expect(css).toContain(enterMotionCss(VISUAL_ENTER_ROLES, { scope: '.tour-main ' }));
-    expect(css).toContain(WIDGET_REVEAL_CSS);
+    expect(css.split(WIDGET_REVEAL_CSS).length - 1).toBe(1);
     expect(css).not.toContain(enterMotionCss(VISUAL_ENTER_ROLES));
     expect(css).toContain(diagramEnterCss('.tour-main '));
     expect(css).toContain('.tour-main .vs-armed.vs-play .w-body{animation:vs-enter-up');
