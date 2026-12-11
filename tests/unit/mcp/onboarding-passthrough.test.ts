@@ -51,9 +51,7 @@ describe('ges_onboarding', () => {
     expect(guide.featureStages).toEqual(['flow', 'example', 'why', 'more']);
     expect(guide.visuals.map((v: Json) => v.catalogId)).toContain('stepper');
     for (const v of guide.visuals) expect(v.name).not.toBe(v.catalogId);
-    // 예시 IR의 예시와 이유 단계 그림은 guide를 고치는 쪽에서 채운다. 그 전까지 이 경고만 허용한다
-    const issues = lintOnboarding(onboardingSchema.parse(guide.example));
-    expect(issues.filter((i) => i.code !== 'FEATURE_VISUAL_MISSING')).toEqual([]);
+    expect(lintOnboarding(onboardingSchema.parse(guide.example))).toEqual([]);
   });
 
   it('guide의 그림 예시는 전부 validate를 통과한다', () => {
