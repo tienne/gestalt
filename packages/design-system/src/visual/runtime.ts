@@ -1,5 +1,6 @@
 import { COLOR_RESOLVER_JS } from '../theme/color-resolver-js.js';
 import { COLOR_CATALOG } from '../theme/color.js';
+import { REDUCED_MOTION_JS } from './enter-motion.js';
 
 /**
  * 정적 HTML에 싣는 ES5 런타임. 공통 시각화의 단계 조작과 Lens 위젯 규약(data-w-*)을 함께 처리한다.
@@ -7,12 +8,7 @@ import { COLOR_CATALOG } from '../theme/color.js';
  * 템플릿 리터럴 안이라 백틱과 달러 중괄호를 쓰지 않는다.
  */
 export const VISUAL_STEP_JS = `(function(){
-  function reduced(){
-    var r = document.documentElement.getAttribute('data-gestalt-motion');
-    if (r === 'reduce') return true;
-    if (r === 'full') return false;
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  }
+  var reduced = ${REDUCED_MOTION_JS};
   function labels(fig){ try { return JSON.parse(fig.getAttribute('data-vs-labels') || '[]'); } catch (e) { return []; } }
   function countTo(el, to, ms){
     var dec = String(to).indexOf('.') >= 0 ? 1 : 0;

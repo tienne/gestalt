@@ -75,7 +75,10 @@ export const MOTIONS: MotionSpec[] = [
       easing: '--gestalt-ease-base',
       stagger: '--gestalt-motion-stagger',
     },
-    existing: ['Presentation data-anim, data-delay', 'Digest .armed/.play 카드 진입'],
+    existing: [
+      'Presentation data-anim, data-delay',
+      '그림 진입 런타임(visual/enter-motion)의 .vs-armed/.vs-play. 영상 요약과 렌즈의 요약 카드, 온보딩 그림이 같이 쓴다',
+    ],
   },
   {
     id: 'motion-reveal',
@@ -93,6 +96,7 @@ export const MOTIONS: MotionSpec[] = [
       'Lens 단계 버튼과 정수 슬라이더',
       'Presentation 클릭 공개(fragment)',
       '분기 공개 조합(combo-branch-reveal)',
+      '위젯 단계 공개(visual/enter-motion의 WIDGET_REVEAL_CSS)',
     ],
   },
   {
