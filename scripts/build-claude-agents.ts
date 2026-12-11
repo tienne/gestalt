@@ -41,11 +41,14 @@ const SPAWN_REF = new RegExp(SPAWN_REF_ONE.source, 'g');
  */
 const SHORT_DESCRIPTIONS: Record<string, string> = {
   'comment-reviewer': '코드 주석 리뷰',
+  'correctness-reviewer': '동작 정확성 리뷰',
   'frontend-reviewer': '프론트엔드 코드 리뷰',
   'harness-reviewer': '스킬과 에이전트 문서 리뷰',
   'performance-reviewer': '성능 리뷰',
   'quality-reviewer': '코드 품질 리뷰',
   'security-reviewer': '보안 리뷰',
+  'spec-alignment-reviewer': '티켓과 기획서 대조 리뷰',
+  'test-reviewer': '테스트 실효성 리뷰',
   'writing-reviewer': '문장 어투 리뷰',
   'continuity-judge': '리뷰 결과 정합 판정',
   'suggestion-verifier': '리뷰 제안 게시 전 검증',
