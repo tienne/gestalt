@@ -1014,12 +1014,23 @@ describe('loadConfig — visualReview', () => {
     expect(visualReview.routes[0]?.path).toBe('/list');
   });
 
-  it('base와 head 포트가 같거나 모르는 키가 있으면 그 칸만 기본값으로 돌린다', () => {
+  it('포트가 같거나 readyPath에 경로 밖 글자가 있거나 모르는 키가 있으면 그 칸만 기본값으로 돌린다', () => {
     const sameport = loadConfig(
       { visualReview: { local: { dev: 'pnpm dev', ports: { base: 4000, head: 4000 } } } },
       opts,
     );
     expect(sameport.visualReview.local?.ports).not.toEqual({ base: 4000, head: 4000 });
+
+    const badPath = loadConfig(
+      { visualReview: { local: { dev: 'pnpm dev', readyPath: "/'; rm -rf ~ #" } } },
+      opts,
+    );
+    expect(badPath.visualReview.local?.readyPath).not.toBe("/'; rm -rf ~ #");
+    const okPath = loadConfig(
+      { visualReview: { local: { dev: 'pnpm dev', readyPath: '/health?ready=1' } } },
+      opts,
+    );
+    expect(okPath.visualReview.local?.readyPath).toBe('/health?ready=1');
 
     const typo = loadConfig({ visualReview: { previewUrl: 'https://x' } }, opts);
     expect(typo.visualReview.enabled).toBe(true);

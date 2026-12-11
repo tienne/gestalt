@@ -378,6 +378,8 @@ const webFetchCacheConfigSchema = z.object({
 
 const VISUAL_REVIEW_PORT = { min: 1024, max: 65535, base: 4310, head: 4320 };
 const VISUAL_REVIEW_READY_TIMEOUT_MAX_SEC = 1800;
+/** 스킬이 curl 주소에 그대로 붙이는 값이라 경로에 쓰는 글자만 받는다. visual-review.md의 설정 읽기와 같은 규칙이다 */
+const VISUAL_REVIEW_READY_PATH = /^\/[A-Za-z0-9._~/?&=%-]*$/;
 const visualReviewPortSchema = (fallback: number) =>
   z.number().int().min(VISUAL_REVIEW_PORT.min).max(VISUAL_REVIEW_PORT.max).default(fallback);
 
@@ -432,7 +434,7 @@ const visualReviewConfigSchema = z
           .strict()
           .refine((p) => p.base !== p.head, { message: 'base와 head 포트는 달라야 합니다' })
           .default({}),
-        readyPath: z.string().startsWith('/').max(256).default('/'),
+        readyPath: z.string().regex(VISUAL_REVIEW_READY_PATH).max(256).default('/'),
         readyTimeoutSec: z
           .number()
           .int()
