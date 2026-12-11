@@ -154,6 +154,15 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(ask).toContain('`public`이거나 조회가 실패하면 공개 레포로 봅니다');
   });
 
+  it('지라 키는 제목, 브랜치, browse 링크에서만 뽑고 티켓이 없는 키는 못 읽은 출처로 세지 않는다', () => {
+    const jira = section(ref, '### 지라 키 찾기');
+    expect(jira).toContain('`\\[([A-Z][A-Z0-9]+-[0-9]+)\\]`');
+    expect(jira).toContain('`/browse/<키>`');
+    expect(jira).toContain('프로젝트 접두어');
+    expect(jira).toContain('`지라 키 아님: <키>`');
+    expect(section(ref, '## 리포트에 싣는 꼴')).toContain('- 지라 키 아님:');
+  });
+
   it('같은 head로 다시 리뷰해도 코멘트를 두 번 올리지 않는다', () => {
     const body = section(ref, '### 코멘트 본문');
     expect(body).toContain('<!-- gestalt:visual-review head=<headSha> -->');
