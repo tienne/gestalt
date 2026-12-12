@@ -27,6 +27,7 @@ pnpm visual:docs --out <경로>     # 다른 자리에 뽑기
 | `viewer/src/visual-system/product-examples.ts` | Video Digest 도식과 Lens 위젯을 제품 렌더러로 그린 예제 |
 | `viewer/src/visual-system/inventory.ts` | 조사 항목과 화면 21개의 이행표 |
 | `viewer/src/visual-system/docs-site.ts`, `verify.ts` | 문서 사이트 생성과 전수 검사 |
+| `viewer/src/visual-system/docs-landing.ts` | 문서 사이트의 랜딩 쇼케이스. 토큰과 ui 조각, 시각화 렌더러만으로 제품 랜딩 한 장을 그리고 색은 사이트 테마 선택을 따른다 |
 | `viewer/src/visual-system/presentation.ts` | 장표 템플릿 10종의 토큰과 역할 연결, 테마 블록 생성. `pnpm presentation:themes`로 템플릿에 다시 쓰고 `--check`로 낡은 파일만 찾는다 |
 
 ## 결정 기록
