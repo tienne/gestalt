@@ -355,11 +355,16 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     const test = registry.getByName('test-reviewer')!.systemPrompt;
 
     // 같은 PR에서 둘이 같은 mock 줄에 같은 의견을 달던 문구가 되살아나면 안 된다
-    expect(correctness).not.toContain(
-      'mock이 실제 응답과 다른 모양으로 프로덕션 분기를 통과시키는지',
+    const item5 = correctness.split('\n').find((l) => l.startsWith('5. **계약**'));
+    expect(item5).toBeDefined();
+    expect(item5!).not.toMatch(/mock이 .*프로덕션 분기를 통과/);
+    expect(item5!).toContain('테스트의 mock이 실제와 다른 모양인 자리는 `test-reviewer`가 봅니다');
+    expect(item5!).toContain('이쪽이 프로덕션 줄에 냅니다');
+    expect(correctness).toMatch(
+      /^\| `test-reviewer` \| [^|]*mock이 실제 계약과 같은 모양인지[^|]*\|/m,
     );
-    expect(correctness).toContain(
-      '테스트의 mock이 실제와 다른 모양인 자리는 `test-reviewer`가 봅니다',
+    expect(test).toMatch(
+      /^\| `correctness-reviewer` \| [^|]*호출 계약[^|]*\| [^|]*mock이 실제 계약과 같은 모양인지/m,
     );
     expect(test).toContain('**mock과 실제 계약의 어긋남**');
     expect(test).toContain('프로덕션 계약 결함이라 `correctness-reviewer`가 냅니다');
