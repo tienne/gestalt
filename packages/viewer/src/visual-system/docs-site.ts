@@ -15,6 +15,8 @@ import {
   checkThemeContrast,
 } from '#design-system/visual/contrast.js';
 import { VISUAL_CSS, defaultThemeCss } from '#design-system/theme/css.js';
+import { ISO_SCENE_CSS } from '#design-system/visual/iso-scene/css.js';
+import { ISO_SCENE_JS } from '#design-system/visual/iso-scene/runtime.js';
 import { UI_CSS } from '#design-system/ui/css.js';
 import { DOCS_PANE_CSS, componentsPage, tokensPage } from './docs-components.js';
 import { LANDING_CSS, LANDING_JS, landingPage } from './docs-landing.js';
@@ -493,7 +495,7 @@ export function buildDocsSite(): DocsSite {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Gestalt 시각 시스템</title>
-<style>${defaultThemeCss()}${UI_CSS}${SITE_CSS}${VISUAL_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}${DOCS_PANE_CSS}${LANDING_CSS}</style>
+<style>${defaultThemeCss()}${UI_CSS}${SITE_CSS}${VISUAL_CSS}${ISO_SCENE_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}${DOCS_PANE_CSS}${LANDING_CSS}</style>
 <script>${themeRuntimeJs(DOCS_STORAGE_KEY)}</script>
 </head>
 <body>
@@ -501,6 +503,7 @@ export function buildDocsSite(): DocsSite {
 <div class="layout">${sidebar()}<main id="main" tabindex="-1">${pages.join('\n')}</main></div>
 <script>${VISUAL_STEP_JS}</script>
 <script>${WIDGET_RUNTIME_JS}</script>
+<script>${ISO_SCENE_JS}</script>
 <script>${siteJs()}</script>
 <script>${LANDING_JS}</script>
 </body>

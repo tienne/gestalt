@@ -53,6 +53,8 @@ export const VISUAL_STEP_JS = `(function(){
     // disabled로 막으면 버튼 포커스가 빠져 화살표 키가 더는 안 먹는다
     if (prev) prev.setAttribute('aria-disabled', k === 1 ? 'true' : 'false');
     if (next) next.setAttribute('aria-disabled', k === n ? 'true' : 'false');
+    // 요소별 런타임(아이소메트릭 장면 등)이 단계에 맞춰 상태를 바꾸도록 알린다
+    try { document.dispatchEvent(new CustomEvent('gestalt-visual-step', { detail: { fig: fig, k: k } })); } catch (e) {}
   }
   function move(fig, d){ setStep(fig, (Number(fig.getAttribute('data-vs-current')) || 1) + d); }
   document.addEventListener('click', function(ev){
