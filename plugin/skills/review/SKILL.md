@@ -484,7 +484,7 @@ gestalt pr checkout <id> --remove --json
 지우면 그 커밋을 `refs/gestalt/pr-checkout/<id>/<sha 8자>`가 붙잡아 둡니다.
 
 이 단계는 `prTarget`이 `local`일 때만 합니다. GitHub PR에는 `gh pr checkout`이 있습니다. 셸이 없는 spec-alignment-reviewer에 넘길 head는 이 path가 아니라 3단계의 "대상 head 떼어 내기"가 따로 만듭니다.
-브랜치나 커밋 범위 리뷰는 그 코드가 이미 워킹 트리에 있습니다.
+브랜치나 커밋 범위 리뷰는 셸이 있는 리뷰어가 `git show <headSha>:<경로>`로 그 코드를 읽습니다.
 
 ### 1.15단계: PR 본문 수집 (`prTarget`이 `none`이 아니면 반드시)
 
@@ -857,7 +857,7 @@ Agent {
 
 **`spec-alignment-reviewer`는 셸이 없습니다.** 외부 텍스트를 받는 리뷰어라 `git`을 못 돌리게 도구를 읽기 셋(Read, Grep, Glob)으로 좁혔습니다. 그래서 변경 diff와 대상 head의 코드 위치를 메인이 프롬프트에 실어 줍니다.
 
-**대상 head 떼어 내기.** 셸이 있는 리뷰어는 `git show <headSha>:<경로>`로 head를 읽지만 spec-alignment-reviewer는 그 길이 없습니다. 그래서 이 리뷰어를 띄울 때만 메인이 파도 전에 head를 detached 워크트리로 떼어 내고 그 경로를 코드 위치로 넘깁니다. 로컬 PR도 1.1단계 path를 넘기지 않고 같은 길을 탑니다.
+**대상 head 떼어 내기.** 셸이 있는 리뷰어는 `git show <headSha>:<경로>`로 head를 읽지만 spec-alignment-reviewer는 그 길이 없습니다. 그래서 이 리뷰어를 띄울 때만 메인이 파도 전에 head를 detached 워크트리로 떼어 내고 그 경로를 코드 위치로 넘깁니다. 로컬 PR도 1.1단계 path를 넘기지 않고 같은 길을 탑니다. 브랜치나 범위, 커밋 리뷰(`prTarget`이 `none`)도 같습니다. 워킹 트리가 리뷰 대상 head라는 보장이 없어서입니다.
 
 ```bash
 specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 번호>/spec-head-$$"
@@ -866,7 +866,8 @@ git worktree prune
 # GitHub PR. 커밋이 이미 있으면 fetch를 건너뜁니다
 git cat-file -e "<headRefOid>^{commit}" || git fetch <remote> "pull/<번호>/head"
 git worktree add --detach "$specTmp" <headRefOid>
-# 로컬 PR은 커밋이 이미 레포에 있어 fetch하지 않습니다
+# 로컬 PR과 브랜치, 범위, 커밋 리뷰는 커밋이 이미 레포에 있어 fetch하지 않습니다
+# headSha는 3.7단계 입력 준비 4번 표의 값입니다
 git worktree add --detach "$specTmp" <headSha>
 find "$specTmp" -type l -delete
 # 파도 결과와 상관없이 4단계 전에 반드시. 경로는 위에서 echo한 값을 그대로 쓴다
