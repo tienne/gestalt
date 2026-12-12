@@ -890,7 +890,6 @@ git worktree add --detach "$specTmp" <headSha> \
 git worktree remove --force "<echo한 절대 경로>"
 ```
 
-
 경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 메인 세션이 그 전에 죽으면 `spec-head-*`가 남습니다. 그래서 떼어 내기 직전에 `git worktree list --porcelain`에서 `<common-dir>/gestalt-review/*/spec-head-*` 경로만 골라 24시간이 지난 것을 지웁니다.
 
 ```bash
