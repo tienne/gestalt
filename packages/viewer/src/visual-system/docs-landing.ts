@@ -6,7 +6,7 @@ import {
   resolveColorTheme,
   type StatusKind,
 } from '#design-system/theme/color.js';
-import { checkAllThemes, checkThemeContrast } from '#design-system/visual/contrast.js';
+import type { checkAllThemes } from '#design-system/visual/contrast.js';
 import { RADIUS_ROLE_TOKENS, TYPE_TOKENS } from '#design-system/theme/tokens.js';
 import { disclosureHtml, toggleGroupHtml } from '#design-system/ui/html.js';
 import { uiAttrs } from '#design-system/ui/contract.js';
@@ -289,8 +289,8 @@ interface BackgroundReport {
   adjustedRoles: number;
 }
 
-/** 배경마다 강조색 전부와 짝지어 대비와 보정을 센다. 색상 실습 페이지의 전체 테마 표와 같은 조합을 돈다 */
-function backgroundReports(): BackgroundReport[] {
+/** 배경마다 강조색 전부와 짝지어 대비와 보정을 센다. 대비 실패는 전체 검사 결과에서 테마 id로 골라 와서 검사를 두 번 돌리지 않는다 */
+export function backgroundReports(sum: ThemeSummary): BackgroundReport[] {
   return BACKGROUND_PRESETS.map((b) => {
     const report: BackgroundReport = {
       name: b.name,
@@ -303,7 +303,7 @@ function backgroundReports(): BackgroundReport[] {
     for (const a of ACCENT_PRESETS) {
       const theme = resolveColorTheme({ background: b.id, accent: a.id });
       const changed = theme.adjustments.filter((x) => x.seed !== x.value);
-      report.failures += checkThemeContrast(theme).failures.length;
+      report.failures += sum.failures.filter((f) => f.id === theme.id).length;
       report.roles += theme.adjustments.length;
       report.adjustedRoles += changed.length;
       if (!changed.some((x) => x.role.startsWith('accent'))) report.accentClean++;
@@ -319,7 +319,7 @@ function accentKind(b: BackgroundReport): StatusKind {
 }
 
 function proof(sum: ThemeSummary): string {
-  const perBg = backgroundReports();
+  const perBg = backgroundReports(sum);
   const roles = perBg.reduce((t, b) => t + b.roles, 0);
   const kept = roles - perBg.reduce((t, b) => t + b.adjustedRoles, 0);
   const byCategory = CATEGORIES.map((c) => ({
