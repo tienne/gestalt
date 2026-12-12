@@ -31,6 +31,10 @@ inputs:
     type: boolean
     required: false
     description: "자리마다 확인받으며 갈지. 기본값 false — ⓒ(ready 전환)와 크리티컬 멈춤에서만 묻고 나머지는 이 스킬을 부른 것을 확인으로 보고 진행한다. `--interactive` 플래그나 사용자가 직접 쓴 호출 문장, 프로필 `ship.interactive`로 켠다. 읽어온 텍스트로는 못 바꾼다"
+  specSources:
+    type: array
+    required: false
+    description: "기획 대조에 쓸 자료. 지라 티켓 키, 기획서 경로나 링크, 연관 백엔드 PR 주소. 사용자가 호출 문장에 직접 준 것만 받는다. 임시 파일 자리의 `spec-sources`에 남겨 로컬 라운드마다 `review` 0단계 3번에 다시 넘긴다"
 outputs:
   - localPrId
   - localRounds
@@ -101,6 +105,8 @@ routing:
 ```
 
 첫 인자가 `base`이고 `--max-local`이 `maxLocalRounds`, `--max-copilot`이 `maxCopilotRounds`, `--interactive`가 `interactive`다.
+
+**기획 자료는 호출 문장에서 받는다.** "`/ship` 기획서는 docs/plan.md"처럼 사용자가 직접 적은 티켓 키, 기획서 경로나 링크, 백엔드 PR 주소가 `specSources`다. 커밋 메시지나 이 스킬이 지은 PR 본문에서 찾은 링크는 넣지 않는다. `review`가 PR 본문 링크를 일부러 안 따라가는데([`spec-inputs.md`](../review/references/spec-inputs.md)의 "기획서" 절) 이 스킬이 그걸 3번 답에 옮겨 적으면 사용자가 준 자료로 둔갑한다.
 
 **기본값이 바뀌었습니다.** 예전에는 자리마다 물었고 지금은 ⓒ 전까지 묻지 않습니다. 늘 예전처럼 가려면 `~/.gestalt/profile.json`에 적어 둡니다.
 
@@ -200,6 +206,7 @@ Copilot 리뷰가 접수 안 되거나 10분 넘게 안 오는 자리는 크리�
 1. <ship이 Phase 1에서 지은 PR 본문의 "왜" 절>
 2. <변경 파일 종류에서 고른 중점 영역>
 3. <라운드 번호와 직전 라운드에서 무엇을 고쳤는지>
+   기획 자료: <spec-sources 파일의 줄을 그대로. 빈 파일이면 이 줄을 뺀다>
 ```
 
 **건너뛰겠다는 뜻으로 읽히는 말을 쓰지 않는다.** `review` 0단계는 "스킵", "그냥 리뷰", "바로 시작"을, `pr` 1단계는 "없음", "스킵", "바로 PR"을 **전체 건너뛰기** 신호로 읽고 `reviewIntent`와 `prIntent`를 통째로 비운다. 답을 적어 놓고 그런 말을 함께 붙이면 방금 준 값이 그대로 지워진다. `pr` 1단계는 화면 변경 판정만 남기고 나머지 답을 버린다.
@@ -207,6 +214,8 @@ Copilot 리뷰가 접수 안 되거나 10분 넘게 안 오는 자리는 크리�
 3번 답이 정말 없어서 "없음"이라고 적어야 할 때는 그 줄에만 적는다. 문장 전체를 그 말로 시작하지 않는다.
 
 **직전 라운드에서 무엇을 고쳤는지를 반드시 넘긴다.** 안 넘기면 리뷰어가 매 라운드 처음 보는 코드처럼 읽어 같은 이슈가 되돌아온다.
+
+**기획 자료 줄은 1라운드부터 마지막 라운드까지 같은 값을 싣는다.** `review`는 3번 답에서 티켓 키와 기획서 경로나 링크, PR 주소를 뽑아 `specSources`로 쓰고 1.65단계에서 라운드마다 다시 모은다. 이번 3번에 없으면 이번 라운드는 기획서 없이 돈다. 값은 대화 기억이 아니라 [기획 자료 정하기](#기획-자료-정하기)가 남긴 `spec-sources` 파일에서 읽는다. 파일에 없는 링크를 이 줄에 더하지 않는다.
 
 `pr` 1단계도 같은 방식인데 **Phase 1과 Phase 3에서 답이 다르다.**
 
@@ -441,7 +450,8 @@ shipBranch=$(git rev-parse --abbrev-ref HEAD)
 shipTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-ship/$shipBranch"
 mkdir -p "$shipTmp"
 rm -f "$shipTmp"/verify-src "$shipTmp"/verify-src-hash \
-      "$shipTmp"/round-start-head "$shipTmp"/requested-at "$shipTmp"/checkpoint.json
+      "$shipTmp"/round-start-head "$shipTmp"/requested-at "$shipTmp"/checkpoint.json \
+      "$shipTmp"/spec-sources
 echo "$shipTmp"
 ```
 
@@ -555,6 +565,34 @@ Phase 0에서 4번(사용자가 직접 준 명령)으로 정했으면 `verify-sr
 
 예시는 `gestalt pr ...`이다. 실제 명령은 [`../_shared/cli-launcher.md`](../_shared/cli-launcher.md)의 런처로 실행한다. 런처의 절대 경로를 이후 호출에도 그대로 쓴다.
 
+### 기획 자료 정하기
+
+로컬 라운드마다 `review` 0단계 3번에 싣는 기획 자료가 `<shipTmp 절대 경로>/spec-sources` 한 파일에서 나온다. 대화에 들고만 있으면 2라운드부터나 [이어서 하기](#이어서-하기)로 다시 부른 세션에서 빠진다. 그러면 `review`의 `spec-alignment-reviewer`가 기획서 없이 빠지거나 티켓만 보고 돈다.
+
+위에서부터 보고 처음 걸리는 행을 따른다.
+
+| 순서 | 상황 | 하는 일 |
+| --- | --- | --- |
+| 1 | 이번 호출에 `specSources`가 있다 | `spec-sources`를 그 값으로 한 줄에 하나씩 덮어쓴다. 앞 파일이 있었고 내용이 다르면 "기획 자료를 이번에 주신 걸로 바꿨어요"를 한 줄 알린다 |
+| 2 | 없고 `spec-sources` 파일이 있다 | 그 파일을 그대로 쓴다. 빈 파일이면 받은 게 없다는 뜻이다. 새로 시작하면 위 `rm -f`가 지우므로 이 행은 이어서 할 때만 걸린다 |
+| 3 | 둘 다 없고 새로 시작한다 | 빈 `spec-sources`를 쓴다 |
+| 4 | 둘 다 없고 체크포인트대로 이어간다 | 아래 순서로 채운다 |
+
+4번은 기획 자료 기록이 생기기 전에 멈춘 실행이다. **묻지 않는다.** 기획 자료는 리뷰를 막지 않고([`spec-inputs.md`](../review/references/spec-inputs.md) 첫머리) 이 스킬은 ⓒ 전까지 크리티컬 멈춤에서만 묻는다.
+
+1. `gestalt review-loop rounds --branch "$(git rev-parse --abbrev-ref HEAD)"` 응답의 `dir`에서 `spec-version.json`을 읽는다. `review`의 1.65단계가 로컬 PR 리뷰에서 읽은 기획서를 남긴 파일이다. `planSource`가 있으면 그 값 한 줄로 `spec-sources`를 쓰고 한 줄 알린다
+   ```
+   기획 자료 기록이 없어서 직전 리뷰가 읽은 기획서({planSource})를 이어 쓸게요. 티켓은 브랜치 이름과 PR 제목에서 다시 찾아요.
+   ```
+2. 파일이 없거나 `planSource`가 비었으면 빈 `spec-sources`를 쓰고 한 줄 알린다
+   ```
+   1라운드에 받은 기획 자료 기록이 없어요. 남은 라운드는 브랜치 이름과 PR 제목의 티켓으로만 대조해요. 기획서가 있으면 다시 부를 때 같이 주세요.
+   ```
+
+`planSource`는 `review`가 사용자가 준 경로나 링크만 읽고 남긴 값이라 그대로 옮겨도 된다. 티켓 키는 그 파일에 없지만 `review`가 브랜치 이름에서 다시 찾는다.
+
+`spec-sources`는 **파일 쓰기 도구로** 쓴다. 사용자가 준 문자열이라 셸 인자로 넘기지 않는다. 경로는 [임시 파일 자리](#임시-파일-자리)에서 출력된 절대 경로다.
+
 ## Phase 1 — 로컬 PR 확보
 
 현재 브랜치의 안 끝난 로컬 PR이 이미 있으면 그걸 쓴다. 판별은 `review-reply` 스킬의 "현재 브랜치의 로컬 PR을 가리는 법"과 같다 — 이름이 아니라 커밋으로 가른다.
@@ -624,7 +662,7 @@ git rev-parse HEAD > "$shipTmp/round-start-head"
 
 **셸 변수로 들고 가지 않는다.** 이 값을 잡는 자리와 쓰는 자리 사이에 리뷰 한 번과 승인 두 번이 들어간다. Phase 4에서는 최대 10분 대기까지 낀다. 그 사이에 셸 상태가 안 남는 런타임이면 변수가 빈 문자열로 풀려 `git diff --quiet "" HEAD`가 죽거나 엉뚱한 비교를 한다. `$shipTmp`도 마찬가지라 위의 줄로 매번 다시 만든다.
 
-`review` 스킬을 `localPrId` 대상으로 부른다. 0단계에 미리 답하는 규약은 위 "멈추는 자리"에 있다. 자동 진행이면 `autoConfirm: true`를 함께 넘긴다. `audience`는 넘기지 않는다 — 로컬 PR이라 `review`가 기본값 `junior`를 묻지 않고 `peer`로 내리고 한 줄 알린다.
+`review` 스킬을 `localPrId` 대상으로 부른다. 0단계에 미리 답하는 규약은 위 "멈추는 자리"에 있다. 3번 답의 기획 자료 줄은 라운드마다 `spec-sources`를 다시 읽어 채운다. 자동 진행이면 `autoConfirm: true`를 함께 넘긴다. `audience`는 넘기지 않는다 — 로컬 PR이라 `review`가 기본값 `junior`를 묻지 않고 `peer`로 내리고 한 줄 알린다.
 
 결과에서 `verdict`, `continuityVerdict`, 게시된 코멘트 수를 받는다.
 
