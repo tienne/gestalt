@@ -5,6 +5,7 @@ import {
   isFileListOnly,
   lintOnboarding,
   onboardingErrors,
+  parseVisual,
   splitSentences,
 } from '#viewer/onboarding/lint.js';
 import { renderOnboardingHtml } from '#viewer/onboarding/render.js';
@@ -311,6 +312,65 @@ describe('lintOnboarding', () => {
     });
     expect(c.filter((x) => x === 'NODE_GRAPH_STEP_UNKNOWN')).toHaveLength(2);
     expect(c).toContain('NODE_GRAPH_FOCUS_UNKNOWN');
+  });
+
+  it('입체 장면도 관계 그래프와 같은 기준으로 끊긴 연결과 없는 묶음을 막는다', () => {
+    const c = codes((ir) => {
+      ir.questions.what.visual = {
+        catalogId: 'iso-scene',
+        data: {
+          groups: ['안'],
+          nodes: [
+            { id: 'a', label: 'A', group: 0, x: 10, y: 10 },
+            { id: 'b', label: 'B', group: 3, x: 200, y: 10, shape: 'cylinder' },
+          ],
+          edges: [{ from: 'a', to: 'c' }],
+          focus: ['z'],
+        },
+      };
+    });
+    expect(c).toEqual(
+      expect.arrayContaining([
+        'NODE_GRAPH_EDGE_UNKNOWN',
+        'NODE_GRAPH_GROUP_UNKNOWN',
+        'NODE_GRAPH_FOCUS_UNKNOWN',
+      ]),
+    );
+  });
+
+  it('입체 칸으로 반올림해 바닥에서 겹치는 노드를 그 노드 자리로 막는다', () => {
+    const found = at((ir) => {
+      ir.questions.what.visual = {
+        catalogId: 'iso-scene',
+        data: {
+          groups: ['안'],
+          nodes: [
+            { id: 'a', label: 'A', group: 0, x: 10, y: 10 },
+            { id: 'b', label: 'B', group: 0, x: 20, y: 12 },
+          ],
+          edges: [],
+        },
+      };
+    }, 'ISO_SCENE_OVERLAP');
+    expect(found).toHaveLength(1);
+    expect(found[0]!.severity).toBe('error');
+    expect(found[0]!.path).toBe('questions.what.visual.data.nodes.1');
+  });
+
+  it('입체 장면에서 없는 도형 이름은 스키마가 막는다', () => {
+    expect(
+      parseVisual({
+        catalogId: 'iso-scene',
+        data: {
+          groups: ['안'],
+          nodes: [
+            { id: 'a', label: 'A', group: 0, x: 10, y: 10, shape: 'pyramid' },
+            { id: 'b', label: 'B', group: 0, x: 200, y: 10 },
+          ],
+          edges: [],
+        },
+      }),
+    ).toBeNull();
   });
 
   it('막대 그래프가 없는 막대를 강조하면 막는다', () => {
