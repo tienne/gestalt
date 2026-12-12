@@ -131,6 +131,7 @@
 ## 그림 데이터에서 자주 걸리는 것
 
 - `node-graph`의 노드 좌표는 `x` 0~560, `y` 0~260이다. `group`은 `groups` 배열의 번호다. `steps`가 없는데 `at`을 쓰면 오류다.
+- `iso-scene`은 `node-graph`와 같은 데이터를 받고 노드마다 `shape`(box, slab, cylinder, hex, figure, tower, rack, building, ghost)와 `glyph`를 더 적을 수 있다. 안 적으면 `human: true`는 사람, 나머지는 톱니 아이콘을 얹은 상자로 그린다. `flavor`는 `dts`(흐름)와 `wks`(사람과 신뢰 경계) 가운데 하나다. 좌표를 입체 칸(가로 48, 세로 30)으로 반올림하므로 그보다 가까운 노드는 바닥에서 겹쳐 `ISO_SCENE_OVERLAP` 오류가 난다. 같은 단계에 보이는 라벨이 겹치면 `ISO_SCENE_LABEL_OVERLAP` 경고다.
 - `group-map`의 `href`는 페이지 안 앵커(`#feature-<id>` 같은)만 쓴다.
 - `stepper.sides`(곁가지)는 `from` 카드가 `to` 카드보다 앞이거나 같아야 한다. `stepper.loops`는 뒤 카드에서 앞 카드로 돌아간다.
 - `sequence.loops`는 메시지 id로 반복 구간을 묶는다. 구간끼리 겹치면 `SEQUENCE_LOOP_OVERLAP` 오류다.
