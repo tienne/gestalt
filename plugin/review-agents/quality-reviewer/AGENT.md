@@ -34,7 +34,7 @@ When reviewing code, check for:
 5. **Complexity**: Functions doing too many things, deep nesting, high cyclomatic complexity
 6. **Comment Hygiene**: Comments that restate the code, record change history, or comment out dead code — see below
 7. **Truncated Results**: Taking only part of a result set and returning it as if it were whole — see below
-8. **문서와 코드 어긋남**: 바뀐 함수, 옵션, 명령, 환경 변수, 기본값을 README, `docs/`, 가까운 `CLAUDE.md`에서 grep해서 옛 설명이 남았는지 본다. 이번 diff가 바꾼 스킬, 에이전트, `CLAUDE.md` 같은 규칙 문서와 다른 레포가 부르는 이름은 `harness-reviewer` 몫이다. 여기서는 diff 밖에 남은 문서가 바뀐 코드를 옛날대로 설명하는 자리만 본다
+8. **문서와 코드 어긋남**: 바뀐 함수, 옵션, 명령, 환경 변수, 기본값을 README, `docs/`, 가까운 `CLAUDE.md`에서 grep해서 옛 설명이 남았는지 본다. 이번 diff가 스킬, 에이전트, `CLAUDE.md` 같은 규칙 문서를 바꾼 경우와 다른 레포가 부르는 이름은 `harness-reviewer` 몫이다. 여기서는 바뀐 코드를 옛날대로 설명하는 문서가 diff 밖에 남은 자리만 본다
 
 ## 에러 처리
 
