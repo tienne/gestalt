@@ -338,7 +338,7 @@ ${statCard({ value: String(CATALOG.length), unit: '개', label: `카탈로그의
 </div>
 <div class="lp-grid lp-g2">
 ${barHorizontal({ title: '분류별 시각화 항목 수', unit: '개', max: most, items: byCategory, source })}
-${donut({ value: kept, denominator: roles, unit: '%', label: '전체 테마의 보정 대상 역할 색 가운데 원색 그대로 쓰는 색', source })}
+${donut({ value: kept, denominator: roles, unit: '%', label: '전체 테마에서 대비 기준에 맞춰 보는 역할 색 가운데 보정 없이 원색 그대로 쓰는 색', source })}
 </div>
 <div class="lp-grid">
 ${statusMatrix({
