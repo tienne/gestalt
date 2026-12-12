@@ -12,7 +12,7 @@ import type { Source } from '#design-system/visual/render.js';
 
 const GS: Source = { label: 'Gestalt 예시 데이터' };
 
-/** dts 결: 시스템 흐름과 지표. 로컬 PR이 워크트리에서 리뷰 DB까지 가는 길 */
+/** dts 스타일. 시스템 흐름과 지표를 그린다. 로컬 PR이 워크트리에서 리뷰 DB까지 가는 길 */
 export const ISO_DTS: IsoSceneData = {
   flavor: 'dts',
   title: '로컬 PR이 저장되기까지',
@@ -90,7 +90,7 @@ export const ISO_DTS: IsoSceneData = {
   source: GS,
 };
 
-/** wks 결: 사람, 기관, 신뢰 경계. 세션 공유 메시지가 중계를 거쳐 팀원에게 가는 길 */
+/** wks 스타일. 사람, 기관, 신뢰 경계를 그린다. 세션 공유 메시지가 중계를 거쳐 팀원에게 가는 길 */
 export const ISO_WKS: IsoSceneData = {
   flavor: 'wks',
   title: '세션 공유의 신뢰 경계',
@@ -474,6 +474,21 @@ export const ISO_INCIDENT: IsoSceneData = {
   source: GS,
 };
 
+export const ISO_TOKEN_FLOW: IsoSceneData = {
+  flavor: 'wks',
+  title: '봉인한 메시지 흐름',
+  nodes: [
+    { id: 'a', shape: 'figure', label: '보내는 사람', tone: 2, at: { col: 0, row: 0 } },
+    { id: 't', shape: 'tower', label: '중계', tone: 5, at: { col: 3, row: 0 } },
+    { id: 'b', shape: 'figure', label: '받는 사람', tone: 1, at: { col: 6, row: 0 } },
+  ],
+  links: [
+    { from: 'a', to: 't', tokens: ['sealed', 'sealed'] },
+    { from: 't', to: 'b', tokens: ['sealed', 'key'] },
+  ],
+  source: GS,
+};
+
 export const isoExamples = (): {
   catalogId: string;
   title: string;
@@ -482,13 +497,13 @@ export const isoExamples = (): {
 }[] => [
   {
     catalogId: 'iso-scene',
-    title: 'dts 결 — 흐름과 지표',
+    title: 'dts 스타일',
     html: isoScene(ISO_DTS),
     usage: "isoScene({ flavor: 'dts', nodes, links, metrics, steps })",
   },
   {
     catalogId: 'iso-scene',
-    title: 'wks 결 — 사람과 신뢰 경계',
+    title: 'wks 스타일',
     html: isoScene(ISO_WKS),
     usage: "isoScene({ flavor: 'wks', nodes, links, panel, steps })",
   },
@@ -513,30 +528,14 @@ export const isoExamples = (): {
   },
   {
     catalogId: 'iso-scene',
-    title: '장애 회고 — 번짐과 복구',
+    title: '장애 회고',
     html: isoScene(ISO_INCIDENT, 'iso-incident'),
     usage: "isoScene({ flavor: 'wks', steps, panel: { lines: [{ mark: { when } }] }, metrics })",
   },
   {
     catalogId: 'motion-ambient',
     title: '선 위를 흐르는 토큰',
-    html: isoScene(
-      {
-        flavor: 'wks',
-        title: '봉인한 메시지 흐름',
-        nodes: [
-          { id: 'a', shape: 'figure', label: '보내는 사람', tone: 2, at: { col: 0, row: 0 } },
-          { id: 't', shape: 'tower', label: '중계', tone: 5, at: { col: 3, row: 0 } },
-          { id: 'b', shape: 'figure', label: '받는 사람', tone: 1, at: { col: 6, row: 0 } },
-        ],
-        links: [
-          { from: 'a', to: 't', tokens: ['sealed', 'sealed'] },
-          { from: 't', to: 'b', tokens: ['sealed', 'key'] },
-        ],
-        source: GS,
-      },
-      'motion-ambient',
-    ),
+    html: isoScene(ISO_TOKEN_FLOW, 'motion-ambient'),
     usage:
       '선마다 토큰이 3.2초 주기로 흐르고 양 끝에서 흐려진다. 모션을 줄이면 1/3, 2/3 자리에 멈춘다',
   },
