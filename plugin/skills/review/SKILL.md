@@ -364,7 +364,7 @@ done
 
   `--paginate`에 `--jq`를 붙이면 jq가 페이지마다 따로 돕니다. `last`로 고르면 페이지마다 하나씩 나오므로 `tail -n1`로 끝을 잡습니다. body가 빈 `COMMENTED` 리뷰는 뺍니다. 스레드에 답글을 달 때마다 GitHub이 그런 리뷰를 하나씩 만듭니다. 그걸 세면 답글만 단 시점의 head가 `sinceSha`로 잡혀 그 사이에 올라온 커밋을 이미 본 것으로 칩니다. 이 거르기가 틀려도 더 옛 커밋이 잡혀 범위가 넓어지는 쪽이라 안전합니다. `{owner}/{repo}`는 `gh`가 지금 레포의 원격으로 채웁니다. `target`이 다른 레포의 PR URL이면 그 URL의 owner와 repo를 직접 넣습니다.
 
-  대상 판별 2번으로 확정해 `gh pr view`를 안 거쳤으면 `headRefOid`가 아직 없습니다. 여기서 `gh pr view <번호> --json title,body,baseRefName,headRefOid`와 `gh api repos/{owner}/{repo}/pulls/<번호> --jq .base.sha`로 한 번 받아 두면 1.15단계와 3.7단계가 그 값을 다시 씁니다.
+  대상 판별 2번으로 확정해 `gh pr view`를 안 거쳤으면 `headRefOid`가 아직 없습니다. 여기서 `gh pr view <번호> --json title,body,baseRefName,headRefOid,url`과 `gh api repos/{owner}/{repo}/pulls/<번호> --jq .base.sha`로 한 번 받아 두면 1.15단계와 3.7단계가 그 값을 다시 씁니다.
 - `local` — 1단계나 대상 판별 1번의 `gestalt pr --json show <id>` 결과에 `reviews`가 이미 있습니다. 새로 묻지 않습니다. 판별 3번으로 와서 `show`를 안 불렀으면 여기서 한 번 부르고 1.15단계가 그 결과를 다시 씁니다. `reviewer`가 PR `author`와 다른 리뷰 가운데 마지막 것의 `headSha`를 씁니다. `reviews`는 오래된 것부터 옵니다.
 
   현재 사용자로는 거르지 않습니다. 로컬 리뷰어 이름은 MCP 서버의 환경변수로 정해지고 기본값이 `gestalt:review`라서 이 리뷰를 돌리는 쪽과 이름이 맞는다는 보장이 없습니다. 작성자를 빼는 건 작성자가 스스로 남긴 메모 리뷰를 직전 리뷰로 집지 않으려는 것입니다.
@@ -863,14 +863,17 @@ Agent {
 specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 번호>/spec-head-$$"
 echo "$specTmp"
 git worktree prune
-# GitHub PR
-git fetch origin "pull/<번호>/head" && git worktree add --detach "$specTmp" <headRefOid>
+# GitHub PR. 커밋이 이미 있으면 fetch를 건너뜁니다
+git cat-file -e "<headRefOid>^{commit}" || git fetch <remote> "pull/<번호>/head"
+git worktree add --detach "$specTmp" <headRefOid>
 # 로컬 PR은 커밋이 이미 레포에 있어 fetch하지 않습니다
 git worktree add --detach "$specTmp" <headSha>
 find "$specTmp" -type l -delete
 # 파도 결과와 상관없이 4단계 전에 반드시. 경로는 위에서 echo한 값을 그대로 쓴다
 git worktree remove --force "$specTmp"
 ```
+
+`<remote>`는 PR이 열린 base 저장소를 가리키는 remote입니다. 판별에서 받은 PR `url`의 owner/repo와 맞는 이름을 `git remote -v`에서 찾습니다. 포크에서 리뷰하면 `origin`이 포크라 `pull/<번호>/head`가 없습니다. 맞는 remote가 없으면 `https://github.com/<owner>/<repo>.git`을 그대로 넣습니다. `headRepository`는 쓰지 않습니다. `pull/<번호>/head`는 base 저장소에만 있는 ref입니다.
 
 경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 지난 실행이 남긴 `spec-head-*`는 지우지 않습니다. 다른 세션이 쓰는 중일 수 있어서입니다. `git worktree list`에 보이면 리포트의 후속 작업 절에 경로를 한 줄 알립니다.
 
