@@ -269,6 +269,211 @@ export const ISO_STEPS: IsoSceneData = {
   source: GS,
 };
 
+/** 컨덕터 주문 처리: 워커 하나가 끊겼다가 이어받아 머지까지 가는 흐름 */
+export const ISO_CONDUCTOR: IsoSceneData = {
+  flavor: 'dts',
+  title: '컨덕터가 주문 두 개를 머지까지 끌고 가는 길',
+  steps: ['접수', '배정', '끊김', '재개', '머지'],
+  metrics: [
+    {
+      label: '진행 중 주문',
+      value: '0',
+      values: ['2', '2', '2', '1', '0'],
+      glyph: 'gear',
+      changed: [4, 5],
+    },
+    {
+      label: '끊긴 워커',
+      value: '0',
+      values: ['0', '0', '1', '0', '0'],
+      glyph: 'warning',
+      tone: 'danger',
+      changed: [3, 3],
+    },
+    {
+      label: '머지된 PR',
+      value: '2',
+      values: ['0', '0', '0', '1', '2'],
+      glyph: 'check',
+      tone: 'success',
+      changed: [4, 5],
+    },
+  ],
+  nodes: [
+    {
+      id: 'jira',
+      shape: 'slab',
+      label: '지라 티켓',
+      glyph: 'doc',
+      tone: 2,
+      at: { col: 0, row: 0 },
+      state: { on: [1, 1] },
+    },
+    {
+      id: 'slack',
+      shape: 'slab',
+      label: '슬랙 요청',
+      glyph: 'phone',
+      tone: 2,
+      at: { col: 0, row: 3 },
+      state: { on: [1, 1] },
+    },
+    {
+      id: 'cond',
+      shape: 'box',
+      label: '컨덕터',
+      glyph: 'gear',
+      tone: 1,
+      at: { col: 3.5, row: 1.5 },
+      state: { on: [2, 2] },
+    },
+    {
+      id: 'wa',
+      shape: 'slab',
+      label: '워커 A',
+      glyph: 'laptop',
+      tone: 4,
+      at: { col: 7, row: -0.5 },
+      state: { warn: [3, 3], on: [4, 4] },
+      tags: [
+        { text: '세션 끊김', tone: 'danger', glyph: 'warning', when: [3, 3] },
+        { text: '이어받음', tone: 'success', glyph: 'check', when: [4, 4] },
+      ],
+    },
+    {
+      id: 'wb',
+      shape: 'slab',
+      label: '워커 B',
+      glyph: 'laptop',
+      tone: 4,
+      at: { col: 7, row: 3.5 },
+      state: { on: [2, 3] },
+    },
+    {
+      id: 'gh',
+      shape: 'building',
+      label: 'GitHub',
+      glyph: 'globe',
+      tone: 3,
+      at: { col: 10.5, row: 1.5 },
+      state: { on: 5, shield: 5 },
+    },
+  ],
+  links: [
+    { from: 'jira', to: 'cond', tokens: ['envelope'], when: [1, 1] },
+    { from: 'slack', to: 'cond', tokens: ['envelope'], when: [1, 1] },
+    {
+      from: 'cond',
+      to: 'wa',
+      label: '주문 1',
+      route: 'straight',
+      tokens: ['dot'],
+      tone: 'accent',
+      when: 2,
+    },
+    {
+      from: 'cond',
+      to: 'wb',
+      label: '주문 2',
+      route: 'straight',
+      tokens: ['dot'],
+      tone: 'accent',
+      when: 2,
+    },
+    { from: 'wa', to: 'gh', label: 'PR', when: 4 },
+    { from: 'wb', to: 'gh', label: 'PR', when: 3 },
+  ],
+  legend: [
+    { label: '요청', token: 'envelope' },
+    { label: '진행 중 주문', tone: 'accent' },
+  ],
+  source: GS,
+};
+
+/** 장애 회고: 캐시 지연이 API로 번졌다가 차단하고 복구하는 순서 */
+export const ISO_INCIDENT: IsoSceneData = {
+  flavor: 'wks',
+  title: '캐시 지연이 번진 장애 회고',
+  steps: ['평상시', '캐시 지연', '번짐', '차단', '복구'],
+  metrics: [
+    {
+      label: '에러율',
+      value: '0.1%',
+      values: ['0.1%', '0.4%', '12%', '3%', '0.1%'],
+      glyph: 'warning',
+      tone: 'danger',
+      changed: [2, 4],
+    },
+    {
+      label: 'p95 응답',
+      value: '90ms',
+      values: ['80ms', '900ms', '4.2s', '1.1s', '90ms'],
+      glyph: 'hourglass',
+      tone: 'warning',
+      changed: [2, 4],
+    },
+  ],
+  panel: {
+    title: '회고 메모',
+    at: { col: -4.5, row: -5.5 },
+    lines: [
+      { text: '캐시 응답이 먼저 느려졌다', mark: { tone: 'danger', when: [2, 2] } },
+      { text: '재시도가 API 두 대로 번졌다', mark: { tone: 'danger', when: [3, 3] } },
+      { text: '서킷 브레이커로 끊었다', mark: { tone: 'success', when: [4, 4] } },
+      { text: '캐시 타임아웃을 줄였다', mark: { tone: 'success', when: 5 } },
+    ],
+  },
+  nodes: [
+    { id: 'users', shape: 'figure', label: '사용자', tone: 2, at: { col: 0, row: 1 } },
+    {
+      id: 'lb',
+      shape: 'hex',
+      label: '로드밸런서',
+      glyph: 'signal',
+      tone: 5,
+      at: { col: 3, row: 1 },
+    },
+    {
+      id: 'api1',
+      shape: 'rack',
+      label: 'API 1',
+      tone: 1,
+      at: { col: 6, row: -1.5 },
+      state: { pwned: [3, 3], on: 5 },
+    },
+    {
+      id: 'api2',
+      shape: 'rack',
+      label: 'API 2',
+      tone: 1,
+      at: { col: 6, row: 3.5 },
+      state: { pwned: [3, 3], lock: [4, 4], on: 5 },
+    },
+    {
+      id: 'redis',
+      shape: 'cylinder',
+      label: 'Redis',
+      glyph: 'database',
+      tone: 3,
+      at: { col: 9.5, row: 1 },
+      state: { warn: [2, 3], shield: 5 },
+      tags: [{ text: '지연 900ms', tone: 'warning', glyph: 'hourglass', when: [2, 3] }],
+    },
+  ],
+  links: [
+    { from: 'users', to: 'lb', tokens: ['dot', 'dot'] },
+    { from: 'lb', to: 'api1', tokens: ['dot'] },
+    { from: 'lb', to: 'api2', tokens: ['dot'], lock: [4, 4] },
+    { from: 'api1', to: 'redis', label: '조회' },
+    { from: 'api2', to: 'redis', label: '재시도', tone: 'danger', dashed: true, when: [3, 3] },
+  ],
+  legend: [
+    { label: '요청', token: 'dot' },
+    { label: '재시도 폭주', tone: 'danger' },
+  ],
+  source: GS,
+};
+
 export const isoExamples = (): {
   catalogId: string;
   title: string;
@@ -298,6 +503,19 @@ export const isoExamples = (): {
     title: '단계마다 강조 옮기기',
     html: isoScene(ISO_STEPS, 'combo-iso-steps'),
     usage: 'isoScene({ steps, nodes: [{ state: { on: [k, k] } }], metrics: [{ values }] })',
+  },
+  {
+    catalogId: 'combo-iso-steps',
+    title: '컨덕터 주문 처리',
+    html: isoScene(ISO_CONDUCTOR, 'iso-conductor'),
+    usage:
+      'isoScene({ steps, nodes: [{ state: { warn: [3, 3] }, tags: [{ when: [3, 3] }] }], links: [{ when: 4 }] })',
+  },
+  {
+    catalogId: 'iso-scene',
+    title: '장애 회고 — 번짐과 복구',
+    html: isoScene(ISO_INCIDENT, 'iso-incident'),
+    usage: "isoScene({ flavor: 'wks', steps, panel: { lines: [{ mark: { when } }] }, metrics })",
   },
   {
     catalogId: 'motion-ambient',
