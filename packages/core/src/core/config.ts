@@ -376,6 +376,98 @@ const webFetchCacheConfigSchema = z.object({
   enabled: z.boolean().default(false),
 });
 
+const VISUAL_REVIEW_PORT = { min: 1024, max: 65535, base: 4310, head: 4320 };
+const VISUAL_REVIEW_READY_TIMEOUT_MAX_SEC = 1800;
+/** 스킬이 curl 주소에 그대로 붙이는 값이라 경로에 쓰는 글자만 받는다. visual-review.md의 설정 읽기와 같은 규칙이다 */
+const VISUAL_REVIEW_READY_PATH = /^\/[A-Za-z0-9._~/?&=%-]*$/;
+const visualReviewPortSchema = (fallback: number) =>
+  z.number().int().min(VISUAL_REVIEW_PORT.min).max(VISUAL_REVIEW_PORT.max).default(fallback);
+
+/** 브라우저를 다루는 스킬이 고르는 도구 이름. 도구마다 할 수 있는 일은 plugin/skills/_shared/browser-choice.md에 있다 */
+export const BROWSER_TOOLS = [
+  'aside',
+  'chrome-devtools',
+  'playwright',
+  'claude-in-chrome',
+  'orca',
+] as const;
+const browserToolOrderSchema = z.array(z.enum(BROWSER_TOOLS)).min(1).max(BROWSER_TOOLS.length);
+
+/**
+ * 스킬이 브라우저 도구를 고르는 순서. 용도마다 따로 두고 앞에서부터 쓸 수 있는 도구를 고른다.
+ * 값은 기본값 ← gestalt.json의 browser ← ~/.gestalt/browser.json 순서로 덮인다. 배열은 통째로 바뀐다.
+ */
+const browserConfigSchema = z
+  .object({
+    capture: browserToolOrderSchema.default(['aside', 'chrome-devtools']),
+    upload: browserToolOrderSchema.default(['aside', 'chrome-devtools']),
+    record: browserToolOrderSchema.default(['chrome-devtools']),
+  })
+  .strict();
+
+/**
+ * review 스킬의 화면 변경 리뷰가 전후 화면을 띄우는 방법. 스킬은 이 값을 리뷰 대상 PR의 head가 아니라
+ * base 커밋의 gestalt.json에서 읽는다. head에서 읽으면 PR 하나로 리뷰어 머신에서 돌 명령을 바꿀 수 있다.
+ * 자리 표시는 {pr}, {branch}, {sha}, {baseBranch}, {baseSha}, {port}이고 풀이는
+ * plugin/skills/review/references/visual-review.md의 "설정 읽기" 절에 있다. 브랜치 이름은 PR 작성자가 정하는 값이라
+ * local.install과 local.dev에서는 {branch}, {baseBranch}를 풀지 않는다.
+ */
+const visualReviewConfigSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    preview: z
+      .object({
+        head: z.string().min(1).max(512).optional(),
+        base: z.string().min(1).max(512).optional(),
+      })
+      .strict()
+      .optional(),
+    local: z
+      .object({
+        install: z.string().min(1).max(512).optional(),
+        dev: z.string().min(1).max(512).optional(),
+        ports: z
+          .object({
+            base: visualReviewPortSchema(VISUAL_REVIEW_PORT.base),
+            head: visualReviewPortSchema(VISUAL_REVIEW_PORT.head),
+          })
+          .strict()
+          .refine((p) => p.base !== p.head, { message: 'base와 head 포트는 달라야 합니다' })
+          .default({}),
+        readyPath: z.string().regex(VISUAL_REVIEW_READY_PATH).max(256).default('/'),
+        readyTimeoutSec: z
+          .number()
+          .int()
+          .min(30)
+          .max(VISUAL_REVIEW_READY_TIMEOUT_MAX_SEC)
+          .default(300),
+      })
+      .strict()
+      .optional(),
+    routes: z
+      .array(
+        z
+          .object({
+            files: z.string().min(1).max(256),
+            path: z
+              .string()
+              .min(1)
+              .max(512)
+              .startsWith('/')
+              .refine((v) => !v.startsWith('//'), { message: '경로는 //로 시작할 수 없습니다' }),
+            states: z.array(z.string().min(1).max(80)).max(8).optional(),
+          })
+          .strict(),
+      )
+      .max(64)
+      .default([]),
+    viewport: z
+      .string()
+      .regex(/^\d{3,4}x\d{3,4}$/)
+      .default('1280x800'),
+  })
+  .strict();
+
 const conductorConfigSchema = z.object({
   /**
    * 작업 유형별 동시 워커 상한. 유형마다 따로 세고 전체 한도는 셋을 더한 값이다(기본 5 + 5 + 10 = 20).
@@ -514,6 +606,7 @@ const REPO_CONDUCTOR_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 export const USER_CONDUCTOR_FILE = 'conductor.json';
+export const USER_BROWSER_FILE = 'browser.json';
 
 function withoutRepoConductorOverrides(json: Record<string, unknown>): Record<string, unknown> {
   const conductor = json['conductor'];
@@ -531,9 +624,9 @@ function withoutRepoConductorOverrides(json: Record<string, unknown>): Record<st
   return { ...json, conductor: kept };
 }
 
-/** 사용자 전역 컨덕터 설정. 없으면 빈 값이고 못 읽으면 경고만 남긴다 */
-function loadUserConductorJson(): Record<string, unknown> {
-  const filePath = gestaltPath(USER_CONDUCTOR_FILE);
+/** ~/.gestalt 아래 사용자 전역 설정 파일. 없으면 빈 값이고 못 읽으면 경고만 남긴다 */
+function loadUserJson(file: string): Record<string, unknown> {
+  const filePath = gestaltPath(file);
   let raw: string;
   try {
     raw = readFileSync(filePath, 'utf-8');
@@ -603,6 +696,8 @@ const configSchema = z.object({
   codeGraph: codeGraphConfigSchema.default({}),
   webFetchCache: webFetchCacheConfigSchema.default({}),
   conductor: conductorConfigSchema.default({}),
+  visualReview: visualReviewConfigSchema.default({}),
+  browser: browserConfigSchema.default({}),
   // 상수가 아니라 함수다. 모듈을 읽을 때 굳히면 테스트 setupFiles가 GESTALT_HOME을
   // 세우기 전에 값이 정해져서 진짜 홈을 가리킨다
   dbPath: z.string().default(() => gestaltPath('events.db')),
@@ -927,12 +1022,13 @@ export function loadConfig(
     loadDotEnv();
   }
 
-  // 2. Load gestalt.json, then the user-wide conductor file on top of it.
+  // 2. Load gestalt.json, then the user-wide conductor and browser files on top of it.
   //    skipGestaltJson은 설정 파일을 하나도 안 읽는다는 뜻이라 사용자 파일도 함께 건너뛴다
   const jsonConfig = options?.skipGestaltJson
     ? {}
     : deepMerge(withoutRepoConductorOverrides(loadGestaltJson()), {
-        conductor: loadUserConductorJson(),
+        conductor: loadUserJson(USER_CONDUCTOR_FILE),
+        browser: loadUserJson(USER_BROWSER_FILE),
       });
 
   // 3. Build env config from process.env

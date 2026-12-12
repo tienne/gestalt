@@ -234,4 +234,27 @@ describe('ReviewAgentMatcher', () => {
       expect(present).toHaveLength(2);
     });
   });
+
+  it('visual-reviewer는 화면 파일이 바뀌어도 매처 후보에 올리지 않는다', () => {
+    const visualReviewer: AgentDefinition = {
+      frontmatter: {
+        name: 'visual-reviewer',
+        tier: 'standard',
+        pipeline: 'review',
+        description: 'Visual reviewer',
+        role: true,
+        domain: ['visual-review'],
+      },
+      systemPrompt: 'Visual prompt',
+      filePath: 'review-agents/visual-reviewer/AGENT.md',
+    };
+    const ctx = matcher.generateMatchContext(
+      { ...mockContext, changedFiles: ['src/list/EmptyState.tsx', 'src/list/list.css'] },
+      [],
+      [reviewAgent, visualReviewer],
+    );
+    expect(ctx.availableAgents.map((a) => a.name)).not.toContain('visual-reviewer');
+    expect(ctx.matchingPrompt).not.toContain('visual-reviewer');
+    expect(ctx.requiredAgents).not.toContain('visual-reviewer');
+  });
 });

@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.190.0] - 2026-12-12
+
+### Added
+
+- **브라우저를 다루는 스킬이 같은 순서로 도구를 골라요.** 캡처(`capture`)와 업로드(`upload`), 녹화(`record`)마다 순서를 두고 pr, review, 수정 전 캡처가 모두 `plugin/skills/_shared/browser-choice.md`를 따라요. 기본은 캡처와 업로드가 aside 다음 chrome-devtools, 녹화는 chrome-devtools예요. research의 웹 캡처도 같은 순서를 따라요.
+  - orca 브라우저는 캡처와 올리기, 녹화(webm)가 다 되는 걸 확인해서 순서에 넣어 쓸 수 있어요.
+- **브라우저 순서를 직접 정할 수 있어요.** 레포 `gestalt.json`의 `browser`나 사용자 전역 `~/.gestalt/browser.json`에 용도별 순서를 적으면 돼요. 사용자 파일이 앞서고 적지 않은 용도는 기본값을 써요. `ges_status`가 합친 순서를 돌려줘요.
+- **화면이 바뀐 PR이면 review가 전후 화면을 찍어 요구사항과 대조해요.** 1.6단계가 프리뷰 주소를 먼저 쓰고 없으면 임시 워크트리에 base와 head를 띄워 같은 경로를 찍어요. 판정은 새 리뷰어 `visual-reviewer`가 맡아요.
+  - 요구사항은 PR 본문, 지라 티켓, 피그마, 기획 문서, 커밋에서 모아요. 요구사항을 확인 못 한 화면은 "변경사항 확인했어요"와 전후 캡처만 남기고 변경 요청을 만들지 않아요.
+  - 캡처는 GitHub 코멘트 칸에 첨부해 user-attachments 주소로 올려요. 요구사항과 어긋난 화면은 인라인 코멘트에도 전후 캡처를 붙이고 4.8단계가 화면 전체를 일반 코멘트로 올려요. 같은 head 커밋에는 두 번 달지 않아요.
+  - 화면은 요구사항이 가리키는 것부터 열 개까지 찍어요. 움직임은 정지 이미지로 판정이 안 될 때만 애니메이션 webp로 녹화하고 세 화면까지만 해요.
+  - 재리뷰에서 지난 라운드와 똑같이 찍힌 화면은 판정과 게시에서 빼요.
+  - 캡처나 업로드가 실패하면 시각 리뷰만 건너뛰고 리포트에 이유를 적어요.
+- **`gestalt.json`에 `visualReview` 설정 칸을 더했어요.** 프리뷰 주소를 만드는 틀, 로컬에서 설치하고 띄우는 명령, 포트, 바뀐 파일을 화면 경로와 잇는 목록, 화면 크기를 적어요. PR이 실행 명령을 바꾸지 못하게 설정은 base 커밋에서 읽어요.
+- **`ges_status`가 `visualReview` 설정 요약을 돌려줘요.** 화면을 어디서 띄울지(`captureMode`)와 화면 경로를 몇 개 이어 뒀는지가 나와요. 실행 명령 문자열은 싣지 않아요.
+
 ## [0.189.0] - 2026-12-12
 
 ### Added

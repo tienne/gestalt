@@ -426,7 +426,7 @@ echo "$shotTmp"
 
 - **`manifest.json`에서 온 화면이면** 수정 전 이미지는 기록된 `before` 경로를 그대로 씁니다. 수정 후는 기록된 `url`을 기록된 `state`, `viewport`, `theme`으로 찍어 `"$shotTmp/<label>-after.png"`로 저장합니다. 뷰포트와 테마를 기본값으로 바꾸지 않습니다. `url`이 `file://`인 쌍은 찍기 전에 기록된 `render` 명령을 지금 코드로 다시 돌려 HTML을 새로 만듭니다. 안 돌리면 수정 전 HTML을 다시 찍게 됩니다. 같은 상태를 다시 만들 수 없거나 `render`가 없으면 그 쌍은 `unverified`로 돌립니다.
 - **파일 경로를 받았으면** 그대로 씁니다. 파일이 실제로 있는지 `ls`로 먼저 확인하고 없으면 사용자에게 다시 묻습니다.
-- **주소를 받았으면** 브라우저 도구로 캡처해 `"$shotTmp/<label>-before.png"`와 `"$shotTmp/<label>-after.png"`로 저장합니다. 브라우저 도구 고르는 순서는 [아래 업로드](#업로드)와 같습니다.
+- **주소를 받았으면** 브라우저 도구로 캡처해 `"$shotTmp/<label>-before.png"`와 `"$shotTmp/<label>-after.png"`로 저장합니다. 브라우저 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `capture` 순서로 고릅니다.
   - 전과 후는 **같은 뷰포트 크기**로 찍습니다. 크기가 다르면 비교가 안 됩니다. 모바일 웹이면 390×844, 아니면 1280×800을 기본으로 씁니다.
   - 로그인이 필요한 화면이면 사람이 로그인한 브라우저 세션을 씁니다. 자격 증명을 대신 입력하지 않습니다.
   - 후 화면 주소가 로컬 `http`이고 서버가 안 떠 있으면 멈추고 알립니다. `file://` 주소는 서버를 확인하지 않습니다. 정지 이미지를 찍으려고 서버를 대신 띄우지 않습니다.
@@ -477,7 +477,7 @@ git worktree prune
 git worktree list | grep -c "gestalt-base-wt"   # 0이어야 합니다
 ```
 
-**4. 웹 녹화.** chrome-devtools MCP의 화면 녹화를 씁니다. 도구가 없으면 `fallback`에 `녹화 도구 없음: chrome-devtools`를 적고 이미지로 대체합니다.
+**4. 웹 녹화.** 녹화 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `record` 순서로 고릅니다. 아래 절차는 chrome-devtools MCP 기준이라 다른 도구면 같은 조작을 그 도구의 호출로 옮깁니다. 쓸 도구가 없으면 `fallback`에 `녹화 도구 없음: <record 순서의 도구 이름>`을 적고 이미지로 대체합니다.
 
 1. `new_page`로 기록된 `url`을 엽니다. 수정 전이면 주소의 호스트와 포트만 base 서버로 바꿉니다. 경로와 쿼리는 그대로 둡니다.
 2. `resize_page`로 기록된 `viewport`를 맞추고 `emulate`로 기록된 `theme`(색 구성표)을 맞춥니다. 화면이 다 그려질 때까지 기다립니다.
@@ -492,7 +492,7 @@ git worktree list | grep -c "gestalt-base-wt"   # 0이어야 합니다
    | `reload` | `navigate_page`의 `type: "reload"`로 다시 불러옵니다 |
 
    `target`을 못 찾거나 스크립트가 에러를 내면 녹화를 멈추고 `fallback`에 `조작 실패: <단계 번호와 이유>`를 적습니다. 움직임이 시작되는 순간(그 조작을 부르기 직전이나 `reload` 뒤 녹화할 요소가 처음 보인 순간)에 `recStart`부터 지난 초를 `motionStartSec`로 적어 둡니다.
-5. `screencast_stop`으로 녹화를 끝내고 3번에서 받아 둔 파일을 `mv`로 `"$shotTmp/<label>-before.mp4"`(수정 후면 `-after.mp4`)로 옮깁니다.
+5. `screencast_stop`으로 녹화를 끝내고 3번에서 받아 둔 파일을 `mv`로 `"$shotTmp/<label>-before.mp4"`(수정 후면 `-after.mp4`)로 옮깁니다. 녹화 도구가 mp4가 아닌 파일을 냈으면(orca는 webm) `mv` 대신 `ffmpeg -i <녹화 파일> "$shotTmp/<label>-before.mp4"`로 바꿔 둡니다.
 
 **iOS 시뮬레이터 녹화.** `platform`이 `ios`인 쌍은 4번 대신 이 절을 따릅니다. 웹과 다른 건 `steps`를 도구 호출로 옮기는 부분과 수정 전 화면을 만드는 부분뿐입니다. 녹화본은 아래 5번 webp 변환을 그대로 탑니다. 아래 목록의 번호는 이 절 안의 순서이고 바깥 절은 "위 3번", "아래 5번"처럼 위치를 붙여 부릅니다.
 
@@ -571,25 +571,21 @@ webp도 png와 같이 레포에 넣지 않고 아래 [업로드](#업로드)로 
 #### 공개 레포 확인
 
 ```bash
-gh repo view --json visibility -q .visibility
+gh api "repos/{owner}/{repo}" --jq .visibility
 ```
 
-`PUBLIC`이면 올린 이미지는 주소만 알면 누구나 볼 수 있습니다. 올리기 전에 한 번 알리고 진행할지 묻습니다. `PRIVATE`과 `INTERNAL`은 레포 접근 권한이 있는 사람만 보므로 묻지 않습니다.
+값은 소문자로 옵니다. `public`이거나 조회가 실패하면 공개 레포로 봅니다. 공개 레포에 올린 이미지는 주소만 알면 누구나 볼 수 있으니 올리기 전에 한 번 알리고 진행할지 묻습니다. `private`과 `internal`은 레포 접근 권한이 있는 사람만 보므로 묻지 않습니다.
 
 #### 업로드
 
 GitHub에는 첨부 이미지를 올리는 공개 API가 없습니다. **로그인된 브라우저로 PR 화면의 코멘트 입력칸에 파일을 넣어서** 주소를 받아 옵니다. 코멘트는 제출하지 않습니다.
 
-브라우저 도구는 이 순서로 고릅니다.
-
-1. `aside` — `repl`로 Playwright 스타일 스크립트를 돌립니다. 사람이 로그인해 둔 GitHub 세션을 그대로 탑니다.
-2. `chrome-devtools` MCP — `upload_file`로 파일 input에 넣습니다.
-3. 둘 다 없으면 [업로드가 안 될 때](#업로드가-안-될-때)로 갑니다.
+브라우저 도구는 [브라우저 도구 고르기](../_shared/browser-choice.md)의 `upload` 순서로 고릅니다. 쓸 도구가 없으면 [업로드가 안 될 때](#업로드가-안-될-때)로 갑니다.
 
 절차는 이렇습니다.
 
 1. `{prUrl}`을 엽니다. GitHub 로그인 화면이 뜨면 멈추고 사람에게 로그인을 부탁합니다.
-2. 페이지 맨 아래 새 코멘트 입력칸을 찾습니다. 그 칸에 딸린 `input[type=file]`에 이미지 파일을 넣습니다 (Playwright면 `setInputFiles`, chrome-devtools면 `upload_file`). 한 번에 하나씩 넣습니다. 여러 개를 한꺼번에 넣으면 어느 주소가 어느 파일인지 순서가 보장되지 않습니다.
+2. 페이지 맨 아래 새 코멘트 입력칸을 찾습니다. 그 칸에 딸린 `input[type=file]`에 이미지 파일을 넣습니다 (aside와 Playwright면 `setInputFiles`, chrome-devtools면 `upload_file`, orca면 `orca upload <절대 경로>`). aside는 로컬 경로를 못 읽으니 파일을 세션 폴더의 `./artifacts`에 먼저 써 둡니다. 고른 도구가 여기 없으면 [브라우저 도구 고르기](../_shared/browser-choice.md)의 도구 표에서 파일 올리기 방법을 봅니다. 한 번에 하나씩 넣습니다. 여러 개를 한꺼번에 넣으면 어느 주소가 어느 파일인지 순서가 보장되지 않습니다.
 3. 입력칸 값에 `https://github.com/user-attachments/assets/`로 시작하는 주소가 생길 때까지 기다립니다. 30초 안에 안 생기면 실패로 봅니다.
 4. 생긴 주소를 파일 이름과 짝지어 `uploaded[<파일>] = <주소>`로 보관합니다. webp도 같은 입력칸에 같은 방법으로 넣습니다. webp 하나만 주소가 안 생기면 그 쌍을 [이미지로 대체](#움직임-녹화)해 png를 다시 올립니다(`fallback`: `업로드 실패`).
 5. 모든 파일을 올리고 나면 **입력칸을 비웁니다.** 코멘트 버튼은 누르지 않습니다. 비우지 않으면 GitHub이 입력칸 내용을 브라우저에 임시저장해 두어 다음에 PR을 열 때 그대로 남아 있습니다.

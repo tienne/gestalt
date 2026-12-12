@@ -50,6 +50,7 @@ const SHORT_DESCRIPTIONS: Record<string, string> = {
   'spec-alignment-reviewer': '티켓과 기획서 대조 리뷰',
   'test-reviewer': '테스트 실효성 리뷰',
   'writing-reviewer': '문장 어투 리뷰',
+  'visual-reviewer': '화면 전후 캡처를 요구사항과 대조',
   'continuity-judge': '리뷰 결과 정합 판정',
   'suggestion-verifier': '리뷰 제안 게시 전 검증',
   'code-review-writer': '리뷰 코멘트 문장 작성',
@@ -87,6 +88,8 @@ const TOOL_OVERRIDES: Record<string, string[]> = {
   // 스킬이 본문과 사전 스캔 결과를 인라인으로 넘기므로 셸이 없다. AGENT.md의 humanize-scan,
   // humanize-check 절은 원문이 파일로 있을 때만 돈다.
   'humanize-monolith': READ_TOOLS,
+  // PR head가 그린 화면과 외부 요구사항 원문을 읽는 자리라 셸을 주지 않는다. diff는 스킬이 프롬프트에 싣는다.
+  'visual-reviewer': READ_TOOLS,
   'slack-messenger': READ_TOOLS,
   'jira-writer': READ_TOOLS,
   explainer: READ_TOOLS,

@@ -170,8 +170,8 @@ describe('생성된 에이전트의 도구', () => {
     .filter((e) => e.isDirectory() && !e.name.startsWith('_'))
     .map((e) => e.name);
 
-  // 외부 텍스트를 받는 리뷰어는 셸을 닫는다. diff는 review 스킬이 프롬프트에 싣는다
-  const readOnlyReviewers = new Set(['spec-alignment-reviewer']);
+  // 외부 텍스트를 받는 리뷰어는 셸을 닫는다. diff와 캡처는 review 스킬이 프롬프트에 싣는다
+  const readOnlyReviewers = new Set(['spec-alignment-reviewer', 'visual-reviewer']);
 
   it('리뷰어는 정확히 읽기 도구와 Bash만 받는다', () => {
     for (const name of reviewers.filter((n) => !readOnlyReviewers.has(n)))
