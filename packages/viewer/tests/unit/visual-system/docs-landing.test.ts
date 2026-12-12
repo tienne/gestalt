@@ -2,13 +2,17 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BACKGROUND_PRESETS } from '#design-system/theme/color.js';
+import {
+  ACCENT_PRESETS,
+  BACKGROUND_PRESETS,
+  DEFAULT_THEME,
+  resolveColorTheme,
+} from '#design-system/theme/color.js';
 import { checkAllThemes } from '#design-system/visual/contrast.js';
 import { CATALOG } from '#design-system/visual/catalog.js';
 import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
 import {
   LANDING_CSS,
-  LANDING_JS,
   LANDING_LAYERS,
   backgroundReports,
   landingPage,
@@ -62,9 +66,16 @@ describe('랜딩 쇼케이스', () => {
     expect(matrix.split('<th scope="row">').length - 1).toBe(BACKGROUND_PRESETS.length);
   });
 
-  it('배경별 대비 실패를 더하면 전체 검사의 실패 수와 같다', () => {
-    const perBg = backgroundReports(sum);
-    expect(perBg.reduce((t, b) => t + b.failures, 0)).toBe(sum.failures.length);
+  it('대비 실패를 테마 id로 골라 그 배경 줄에만 센다', () => {
+    // 지금 실제 실패는 0건이라 실제 요약으로는 id 대조가 어긋나도 통과한다. 가짜 실패 하나로 본다
+    const bg = BACKGROUND_PRESETS[0]!.id;
+    const id = resolveColorTheme({ background: bg, accent: ACCENT_PRESETS[0]!.id }).id;
+    const fake = { ...sum, failures: [{ id, role: 'x', on: 'y', ratio: 1, min: 4.5 }] };
+    const perBg = backgroundReports(fake);
+    expect(perBg.map((b) => b.failures)).toEqual(
+      BACKGROUND_PRESETS.map((_, i) => (i === 0 ? 1 : 0)),
+    );
+    expect(perBg.reduce((t, b) => t + b.failures, 0)).toBe(1);
   });
 
   it('지어낸 숫자 칸마다 그 자리에 예시라고 적는다', () => {
@@ -102,12 +113,16 @@ describe('랜딩 쇼케이스', () => {
   });
 });
 
-describe('랜딩 배경 버튼', () => {
+describe('사이트 테마 선택기와 랜딩 배경 버튼', () => {
   const windows: Window[] = [];
   afterEach(async () => {
     for (const w of windows.splice(0)) await w.happyDOM.close();
   });
 
+  type ThemeApi = { set(part: { background?: string; accent?: string }): void };
+
+  // 스텁 없이 사이트 전체를 띄워 테마 런타임, 사이트 스크립트, 랜딩 스크립트가 실제 순서대로 돌게 한다.
+  // 창마다 localStorage가 따로라 앞 테스트가 고른 테마가 남지 않는다
   function mount() {
     const window = new Window({
       url: 'https://viewer.example/',
@@ -117,36 +132,61 @@ describe('랜딩 배경 버튼', () => {
       },
     });
     windows.push(window);
-    const calls: unknown[] = [];
-    (window as unknown as { gestaltTheme: unknown }).gestaltTheme = {
-      set: (part: unknown) => {
-        calls.push(part);
-      },
-    };
-    window.document.write(`<!doctype html><body>${page}</body>`);
-    window.eval(LANDING_JS);
-    return { window, calls };
+    window.document.write(site.html);
+    const doc = window.document;
+    const theme = (window as unknown as { gestaltTheme: ThemeApi }).gestaltTheme;
+    const checked = (name: string) =>
+      [...doc.querySelectorAll(`input[name=${name}]`)]
+        .filter((i) => (i as unknown as { checked: boolean }).checked)
+        .map((i) => i.getAttribute('value'));
+    const now = () => doc.getElementById('theme-now')?.textContent ?? '';
+    return { window, doc, theme, checked, now };
   }
 
-  it('gestalt-theme 이벤트를 받으면 지금 배경 버튼만 눌림으로 바꾼다', () => {
-    const { window } = mount();
-    const target = BACKGROUND_PRESETS[BACKGROUND_PRESETS.length - 1]!.id;
-    window.document.documentElement.setAttribute('data-gestalt-background', target);
-    window.document.dispatchEvent(new window.CustomEvent('gestalt-theme'));
-    const btns = [...window.document.querySelectorAll('.lp-bg-switch button[data-lp-bg]')];
+  const otherBg = BACKGROUND_PRESETS.find((b) => b.id !== DEFAULT_THEME.background)!.id;
+  const otherAc = ACCENT_PRESETS.find((a) => a.id !== DEFAULT_THEME.accent)!.id;
+
+  it('기본값이 아닌 배경으로 바꾸면 그 배경만 고른 상태가 되고 기본값 표시가 빠진다', () => {
+    const { theme, checked, now } = mount();
+    expect(now()).toContain('(기본값)');
+    theme.set({ background: otherBg });
+    expect(checked('bg')).toEqual([otherBg]);
+    expect(now()).toContain(otherBg);
+    expect(now()).not.toContain('(기본값)');
+  });
+
+  it('초기화를 누르면 기본 테마와 기본값 표시로 돌아온다', () => {
+    const { doc, theme, checked, now } = mount();
+    theme.set({ background: otherBg, accent: otherAc });
+    (doc.getElementById('theme-reset') as unknown as { click(): void }).click();
+    expect(checked('bg')).toEqual([DEFAULT_THEME.background]);
+    expect(checked('ac')).toEqual([DEFAULT_THEME.accent]);
+    expect(now()).toContain('(기본값)');
+  });
+
+  it('강조색 라디오를 바꾸면 현재 테마 문구에 그 강조색이 들어간다', () => {
+    const { window, doc, checked, now } = mount();
+    const input = doc.querySelector(`input[name=ac][value="${otherAc}"]`) as unknown as {
+      checked: boolean;
+      dispatchEvent(e: unknown): void;
+    };
+    input.checked = true;
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(checked('ac')).toEqual([otherAc]);
+    expect(now()).toContain(otherAc);
+  });
+
+  it('랜딩 배경 버튼을 누르면 사이트 선택기와 버튼 눌림 상태가 같이 바뀐다', () => {
+    const { doc, checked } = mount();
+    const btn = doc.querySelector(`.lp-bg-switch button[data-lp-bg="${otherBg}"]`);
+    (btn as unknown as { click(): void }).click();
+    expect(checked('bg')).toEqual([otherBg]);
+    const btns = [...doc.querySelectorAll('.lp-bg-switch button[data-lp-bg]')];
     expect(btns.length).toBe(BACKGROUND_PRESETS.length);
     for (const b of btns) {
-      const on = b.getAttribute('data-lp-bg') === target;
+      const on = b.getAttribute('data-lp-bg') === otherBg;
       expect(b.getAttribute('aria-pressed')).toBe(String(on));
       expect(b.getAttribute('data-state')).toBe(on ? 'on' : 'off');
     }
-  });
-
-  it('버튼을 누르면 사이트 선택기의 set을 배경 값으로 부른다', () => {
-    const { window, calls } = mount();
-    const id = BACKGROUND_PRESETS[0]!.id;
-    const btn = window.document.querySelector(`.lp-bg-switch button[data-lp-bg="${id}"]`);
-    (btn as unknown as { click(): void }).click();
-    expect(calls).toEqual([{ background: id }]);
   });
 });
