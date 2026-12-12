@@ -39,6 +39,18 @@ export const VISUAL_DATA_EXAMPLES: Record<VisualCatalogId, unknown> = {
     ],
     edges: [{ from: 'in', to: 'run' }],
   },
+  'iso-scene': {
+    groups: ['사람', '서버'],
+    nodes: [
+      { id: 'dev', label: '개발자', group: 0, x: 40, y: 80, human: true },
+      { id: 'api', label: 'API', group: 1, x: 200, y: 80, glyph: 'gear' },
+      { id: 'db', label: 'DB', group: 1, x: 360, y: 80, shape: 'cylinder' },
+    ],
+    edges: [
+      { from: 'dev', to: 'api', label: '요청' },
+      { from: 'api', to: 'db' },
+    ],
+  },
   'bar-horizontal': { unit: '초', max: 10, items: [{ label: '빌드', value: 4 }] },
   'layer-stack': {
     layers: [

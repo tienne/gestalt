@@ -5,6 +5,7 @@ import {
   WIDGET_REVEAL_CSS,
   enterMotionCss,
 } from '#design-system/visual/enter-motion.js';
+import { ISO_SCENE_CSS, ISO_SCENE_JS } from '#design-system/visual/iso-scene/index.js';
 import { diagramEnterCss } from '#viewer/digest/diagram-css.js';
 import { parseVisual } from '#viewer/onboarding/lint.js';
 import { VISUAL_CATALOG_IDS, type VisualCatalogId } from '#viewer/onboarding/schema.js';
@@ -36,6 +37,14 @@ const SAMPLE_DATA: Record<VisualCatalogId, unknown> = {
     ],
   },
   'group-map': { groups: [{ name: '만들기', when: '처음 쓸 때', items: ['init'] }] },
+  'iso-scene': {
+    groups: ['사람', '서버'],
+    nodes: [
+      { id: 'dev', label: '개발자', group: 0, x: 40, y: 80, human: true },
+      { id: 'db', label: 'DB', group: 1, x: 280, y: 80, shape: 'cylinder', glyph: 'gear' },
+    ],
+    edges: [{ from: 'dev', to: 'db', label: '쿼리' }],
+  },
   'node-graph': {
     groups: ['안'],
     nodes: [
@@ -138,10 +147,22 @@ describe('drawVisual', () => {
     expect(html).not.toContain('sr-only');
   });
 
-  it('그림 스크립트는 디자인 시스템 런타임 셋과 진입 호출이다', () => {
-    expect(VISUAL_SCRIPTS).toHaveLength(4);
-    expect(VISUAL_SCRIPTS[2]).toBe(ENTER_RUNTIME_JS);
-    expect(VISUAL_SCRIPTS[3]).toContain(`window.gestaltEnter(${JSON.stringify(ENTER_TARGETS)})`);
+  it('그림 스크립트는 디자인 시스템 런타임 넷과 진입 호출이다', () => {
+    expect(VISUAL_SCRIPTS).toHaveLength(5);
+    expect(VISUAL_SCRIPTS[2]).toBe(ISO_SCENE_JS);
+    expect(VISUAL_SCRIPTS[3]).toBe(ENTER_RUNTIME_JS);
+    expect(VISUAL_SCRIPTS[4]).toContain(`window.gestaltEnter(${JSON.stringify(ENTER_TARGETS)})`);
+  });
+
+  it('입체 장면은 노드에 적은 도형과 아이콘으로 그리고 장면 CSS를 싣는다', () => {
+    const html = drawVisual(
+      parseVisual({ catalogId: 'iso-scene', data: SAMPLE_DATA['iso-scene'] })!,
+      'ob-iso',
+    );
+    expect(html).toContain('class="vs-fig');
+    expect(html).toMatch(/iso-k-cylinder/);
+    expect(html).toMatch(/iso-k-figure/);
+    expect(visualsCss('.ob ')).toContain(ISO_SCENE_CSS);
   });
 
   it('그림 CSS는 공용 그림과 도식, 위젯 본문의 진입 규칙을 싣는다', () => {
