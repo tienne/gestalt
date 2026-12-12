@@ -16,6 +16,7 @@ import {
   nodeGraph,
   sourceCite,
 } from '#design-system/visual/render.js';
+import { ISO_SCENE_CSS, ISO_SCENE_JS, isoScene } from '#design-system/visual/iso-scene/index.js';
 import { VISUAL_STEP_JS, WIDGET_RUNTIME_JS } from '#design-system/visual/runtime.js';
 import { diagramCss, diagramEnterCss } from '../digest/diagram-css.js';
 import type { Diagram } from '../digest/diagram-schema.js';
@@ -29,6 +30,7 @@ import { stepperFigure, type WidgetDrawContext } from '../digest/render-widgets-
 import { sequenceFigureParts } from '../digest/render-widgets-graph.js';
 import { DIAGRAM_FONT } from '../digest/svg.js';
 import { WIDGET_CSS } from '../digest/render-widgets.js';
+import { onboardingIsoScene } from './iso.js';
 import type { OnboardingVisual } from './schema.js';
 
 /**
@@ -141,6 +143,8 @@ export function drawVisual(v: OnboardingVisual, id: string): string {
       return groupMap(v.data);
     case 'node-graph':
       return nodeGraph(v.data);
+    case 'iso-scene':
+      return isoScene(onboardingIsoScene(v.data), id);
     case 'bar-horizontal':
       return barHorizontal(v.data);
     case 'layer-stack':
@@ -172,6 +176,7 @@ export function visualsCss(scope: string): string {
   return `${VISUAL_CSS}
 ${diagramCss(scope)}${scope}.zoom-btn,${scope}.replay-btn{display:none}
 ${WIDGET_CSS}
+${ISO_SCENE_CSS}
 ${ENTER_KEYFRAMES}
 ${enterMotionCss(VISUAL_ENTER_ROLES, { scope })}${WIDGET_REVEAL_CSS}${diagramEnterCss(scope)}${enterMotionCss({ up: '.w-body' }, { scope })}`;
 }
@@ -186,6 +191,7 @@ const ENTER_SCRIPT = `window.gestaltEnter && window.gestaltEnter(${JSON.stringif
 export const VISUAL_SCRIPTS: readonly string[] = [
   VISUAL_STEP_JS,
   WIDGET_RUNTIME_JS,
+  ISO_SCENE_JS,
   ENTER_RUNTIME_JS,
   ENTER_SCRIPT,
 ];

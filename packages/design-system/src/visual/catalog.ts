@@ -461,6 +461,7 @@ export const CATALOG: CatalogItem[] = [
       'line-strong',
       'sheet',
     ],
+    origins: [ONBOARDING('iso-scene')],
   }),
   item({
     id: 'state-machine',

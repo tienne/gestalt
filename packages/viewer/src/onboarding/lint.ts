@@ -1,4 +1,5 @@
 import { CATALOG } from '#design-system/visual/catalog.js';
+import { lintIsoScene } from '#design-system/visual/iso-scene/index.js';
 import type { Diagram } from '../digest/diagram-schema.js';
 import { lintSteps } from '../digest/lens-steps.js';
 import { idDupes, sequenceShapeChecks, stepperShapeChecks } from '../digest/lens-widgets.js';
@@ -6,6 +7,7 @@ import { checkDiagramShape } from '../digest/lint-extension.js';
 import type { DigestIssue } from '../digest/lint.js';
 import { sequenceElementIds } from '../digest/render-widgets-graph.js';
 import { stepperElementIds } from '../digest/render-widgets-flow.js';
+import { onboardingIsoScene, type IsoSceneVisualData } from './iso.js';
 import {
   FEATURE_STAGES,
   QUESTION_KEYS,
@@ -116,6 +118,28 @@ export function countIdentifiers(sentence: string): number {
 
 const sameWords = (a: string, b: string): boolean =>
   a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
+/** 장면 lint가 쓰는 이름을 온보딩 IR 자리로 옮긴다. 장면의 links는 IR의 edges와 순서가 같다 */
+const ISO_PATH = /^(nodes|links)\[(\d+)\](?:\.(\w+))?$/;
+const ISO_CODE = {
+  overlap: 'ISO_SCENE_OVERLAP',
+  'label-overlap': 'ISO_SCENE_LABEL_OVERLAP',
+} as const;
+
+/**
+ * 좌표를 입체 칸으로 반올림하면 노드 그래프에서는 떨어져 있던 노드가 바닥에서 겹치거나 라벨이 부딪힐 수 있다.
+ * 그 둘만 장면 lint에서 가져온다. 없는 id와 단계 범위는 위의 노드 그래프 검사가 이미 본다
+ */
+function isoSceneChecks(d: IsoSceneVisualData, dp: string, issues: OnboardingIssue[]): void {
+  for (const i of lintIsoScene(onboardingIsoScene(d))) {
+    if (i.code !== 'overlap' && i.code !== 'label-overlap') continue;
+    const m = ISO_PATH.exec(i.path);
+    const path = m
+      ? `${dp}.${m[1] === 'links' ? 'edges' : 'nodes'}.${m[2]!}${m[3] && m[3] !== 'at' ? `.${m[3]}` : ''}`
+      : dp;
+    issues.push({ path, severity: i.severity, code: ISO_CODE[i.code], message: i.message });
+  }
+}
 
 /**
  * 온보딩 IR을 본다. error가 하나라도 있으면 render가 막힌다.
@@ -309,7 +333,7 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
       sequenceShapeChecks(fig.data, dp, err);
       if (fig.data.steps)
         lintSteps(fig.data.steps, sequenceElementIds(fig.data), `${dp}.steps`, issues);
-    } else if (fig.catalogId === 'node-graph') {
+    } else if (fig.catalogId === 'node-graph' || fig.catalogId === 'iso-scene') {
       const d = fig.data;
       idDupes(
         err,
@@ -353,6 +377,7 @@ export function lintOnboarding(ir: Onboarding): OnboardingIssue[] {
         if (!ids.has(f))
           err(`${dp}.focus.${k}`, 'NODE_GRAPH_FOCUS_UNKNOWN', `강조할 노드 ${f}가 nodes에 없다`);
       });
+      if (fig.catalogId === 'iso-scene') isoSceneChecks(fig.data, dp, issues);
     } else if (fig.catalogId === 'bar-horizontal') {
       const labels = new Set(fig.data.items.map((it) => it.label));
       fig.data.focus?.forEach((f, k) => {
