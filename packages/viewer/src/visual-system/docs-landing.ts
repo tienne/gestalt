@@ -333,8 +333,8 @@ function proof(sum: ThemeSummary): string {
 <p>리포트와 영상 요약이 쓰는 시각화 렌더러를 그대로 불렀어요. 이 칸의 숫자는 문서를 뽑을 때 디자인 시스템에서 계산한 실제 값이에요.</p></div>
 <div class="lp-grid lp-g3">
 ${statCard({ value: String(sum.themes), unit: '개', label: `배경 ${BACKGROUND_PRESETS.length}개와 강조색 ${ACCENT_PRESETS.length}개로 만드는 테마` })}
-${statCard({ value: sum.checks.toLocaleString('ko-KR'), unit: '건', label: `전체 테마 대비 검사, 실패 ${sum.failures.length}건` })}
-${statCard({ value: String(CATALOG.length), unit: '개', label: `${CATEGORIES.length}개 분류에 걸친 시각화 카탈로그 항목` })}
+${statCard({ value: sum.checks.toLocaleString('ko-KR'), unit: '개', label: `전체 테마 대비 검사, 실패 ${sum.failures.length}개` })}
+${statCard({ value: String(CATALOG.length), unit: '개', label: `카탈로그의 시각화 항목, ${CATEGORIES.length}개 분류` })}
 </div>
 <div class="lp-grid lp-g2">
 ${barHorizontal({ title: '분류별 시각화 항목 수', unit: '개', max: most.value, items: byCategory, focus: [most.label], source })}
