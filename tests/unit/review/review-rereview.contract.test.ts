@@ -551,8 +551,8 @@ describe('1.03단계 재리뷰 판정 순서', () => {
     const block = codeBlockContaining(body, DECIDE, 'git cat-file -e');
     const lines = block.split('\n').filter((l) => l.trim());
     expect(lines).toEqual([
-      'git cat-file -e "<sinceSha>^{commit}" || git fetch origin <sinceSha>',
-      'git cat-file -e "<headSha>^{commit}" || git fetch origin <headSha>',
+      'git cat-file -e "<sinceSha>^{commit}" || git fetch -- <baseRemote> <sinceSha>',
+      'git cat-file -e "<headSha>^{commit}" || git fetch -- <baseRemote> <headSha>',
     ]);
   });
 
@@ -1229,7 +1229,9 @@ function decideRound(
       .split('<sinceSha>')
       .join(sinceSha)
       .split('<headSha>')
-      .join(headSha);
+      .join(headSha)
+      .split('<baseRemote>')
+      .join('origin');
     spawnSync('sh', ['-c', fetch], { cwd: repo, env: gitEnv(), encoding: 'utf-8' });
     code = isAncestor();
     if (code !== 0 && code !== 1) return { mode: modeAt(6), ...none };

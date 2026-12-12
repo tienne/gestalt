@@ -124,6 +124,16 @@ describe('renderAgent', () => {
     expect(content).toContain('omitClaudeMd: true\n');
   });
 
+  it('외부 텍스트를 받는 기획 대조 리뷰어는 리뷰어여도 셸을 받지 않는다', () => {
+    const { content } = renderAgent(
+      'plugin/review-agents/spec-alignment-reviewer/AGENT.md',
+      agentMd('spec-alignment-reviewer', 'standard'),
+      exists,
+    );
+
+    expect(content).toContain('tools: Read, Grep, Glob\n');
+  });
+
   it('표에 없는 역할 에이전트는 셸 없이 읽기 도구만 받는다', () => {
     const { content } = renderAgent(
       'plugin/role-agents/code-review-writer/AGENT.md',
@@ -160,11 +170,17 @@ describe('생성된 에이전트의 도구', () => {
     .filter((e) => e.isDirectory() && !e.name.startsWith('_'))
     .map((e) => e.name);
 
-  it('리뷰어는 정확히 읽기 도구와 Bash만 받고 visual-reviewer만 읽기 도구만 받는다', () => {
-    for (const name of reviewers)
-      expect(agents.get(name)).toEqual(
-        name === 'visual-reviewer' ? ['Read', 'Grep', 'Glob'] : ['Read', 'Grep', 'Glob', 'Bash'],
-      );
+  // 외부 텍스트를 받는 리뷰어는 셸을 닫는다. diff와 캡처는 review 스킬이 프롬프트에 싣는다
+  const readOnlyReviewers = new Set(['spec-alignment-reviewer', 'visual-reviewer']);
+
+  it('리뷰어는 정확히 읽기 도구와 Bash만 받는다', () => {
+    for (const name of reviewers.filter((n) => !readOnlyReviewers.has(n)))
+      expect(agents.get(name)).toEqual(['Read', 'Grep', 'Glob', 'Bash']);
+  });
+
+  it('외부 텍스트를 받는 리뷰어는 읽기 도구만 받는다', () => {
+    for (const name of readOnlyReviewers)
+      expect(agents.get(name)).toEqual(['Read', 'Grep', 'Glob']);
   });
 
   it('글만 다루는 에이전트는 읽기 도구만 받는다', () => {

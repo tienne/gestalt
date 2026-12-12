@@ -107,6 +107,44 @@ describe('ReviewAgentMatcher', () => {
     expect(ctx.availableAgents[0]!.category).toBe('review-specialist');
   });
 
+  describe('spec-alignment-reviewer는 매처 후보에 없다', () => {
+    const specReviewer: AgentDefinition = {
+      frontmatter: {
+        name: 'spec-alignment-reviewer',
+        tier: 'standard',
+        pipeline: 'review',
+        description: 'Spec alignment reviewer',
+        role: true,
+        domain: ['jira', 'acceptance-criteria'],
+      },
+      systemPrompt: 'Spec prompt',
+      filePath: 'review-agents/spec-alignment-reviewer/AGENT.md',
+    };
+
+    it('하네스 대상이 있어도 후보와 필수 목록에 안 넣는다', () => {
+      const ctx = matcher.generateMatchContext(
+        { ...mockContext, changedFiles: ['plugin/skills/foo/SKILL.md'] },
+        [],
+        [reviewAgent, specReviewer],
+      );
+
+      expect(ctx.availableAgents.map((a) => a.name)).toEqual(['security-reviewer']);
+      expect(ctx.requiredAgents).not.toContain('spec-alignment-reviewer');
+      expect(ctx.matchingPrompt).not.toContain('spec-alignment-reviewer');
+    });
+
+    it('하네스 대상이 없는 코드 PR에서도 후보에 안 넣는다', () => {
+      const ctx = matcher.generateMatchContext(
+        { ...mockContext, changedFiles: ['src/foo.ts'] },
+        [],
+        [reviewAgent, specReviewer],
+      );
+
+      expect(ctx.availableAgents.map((a) => a.name)).toEqual(['security-reviewer']);
+      expect(ctx.requiredAgents).toEqual([]);
+    });
+  });
+
   describe('harness-reviewer 항상 포함', () => {
     const harnessReviewer: AgentDefinition = {
       frontmatter: {

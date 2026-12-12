@@ -41,11 +41,14 @@ const SPAWN_REF = new RegExp(SPAWN_REF_ONE.source, 'g');
  */
 const SHORT_DESCRIPTIONS: Record<string, string> = {
   'comment-reviewer': '코드 주석 리뷰',
+  'correctness-reviewer': '동작 정확성 리뷰',
   'frontend-reviewer': '프론트엔드 코드 리뷰',
   'harness-reviewer': '스킬과 에이전트 문서 리뷰',
   'performance-reviewer': '성능 리뷰',
   'quality-reviewer': '코드 품질 리뷰',
   'security-reviewer': '보안 리뷰',
+  'spec-alignment-reviewer': '티켓과 기획서 대조 리뷰',
+  'test-reviewer': '테스트 실효성 리뷰',
   'writing-reviewer': '문장 어투 리뷰',
   'visual-reviewer': '화면 전후 캡처를 요구사항과 대조',
   'continuity-judge': '리뷰 결과 정합 판정',
@@ -98,6 +101,8 @@ const TOOL_OVERRIDES: Record<string, string[]> = {
   // suggestion-verifier는 git show도 쓴다.
   'suggestion-verifier': SHELL_TOOLS,
   'continuity-judge': SHELL_TOOLS,
+  // 외부 텍스트(티켓, 기획서, 백엔드 PR)를 받는 리뷰어라 셸을 닫는다. diff는 메인이 싣는다.
+  'spec-alignment-reviewer': READ_TOOLS,
   // 산출물이 HTML 파일이다. 저장 경로는 스킬 프롬프트가 정해서 넘긴다.
   'presentation-designer': [...READ_TOOLS, 'Write'],
   // 산출물이 digest.json 하나다. 저장 경로는 video-digest 스킬이 넘긴다.

@@ -587,7 +587,10 @@ review_start → 에이전트 관점 제출 → 합의 → 자동 수정
 |-------|-------|
 | `security-reviewer` | 인젝션, XSS, 인증 취약점, 시크릿 |
 | `performance-reviewer` | 메모리 누수, N+1 쿼리, 번들 크기, 비동기 |
-| `quality-reviewer` | 가독성, SOLID, 에러 핸들링, DRY |
+| `quality-reviewer` | 가독성, SOLID, 에러 핸들링, DRY, 코드와 어긋난 문서 |
+| `correctness-reviewer` | 분기와 경계값, 상태 수명, 비동기 순서와 늦은 응답, 호출자와 피호출자의 계약 |
+| `test-reviewer` | 테스트가 동작을 실제로 지키는지 — 약한 단언, 가드를 지워도 통과하는 테스트, 실제 계약과 어긋난 mock |
+| `spec-alignment-reviewer` | diff와 지라 티켓 AC, 기획서 최신본, 연관 백엔드 PR 대조 (그 자료가 있을 때만 돈다) |
 | `frontend-reviewer` | UI·React 리뷰, 접근성, 번들 최적화 |
 | `comment-reviewer` | 주석 위생 — 코드 반복, 죽은 코드, 어긋난 주석, 티켓 없는 TODO |
 | `writing-reviewer` | 바뀐 문서와 사용자에게 보이는 문자열의 문장, 어투와 어휘 |

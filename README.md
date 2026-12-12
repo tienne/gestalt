@@ -752,7 +752,10 @@ Built-in review agents each analyze the code from one angle:
 |-------|-------|
 | `security-reviewer` | Injection, XSS, auth vulnerabilities, secrets |
 | `performance-reviewer` | Memory leaks, N+1 queries, bundle size, async |
-| `quality-reviewer` | Readability, SOLID, error handling, DRY |
+| `quality-reviewer` | Readability, SOLID, error handling, DRY, docs that drifted from code |
+| `correctness-reviewer` | Branches and boundary values, state lifetime, async order and stale responses, caller–callee contracts |
+| `test-reviewer` | Whether tests actually guard behavior — weak assertions, tests that pass with the guard removed, mocks that drift from the real contract |
+| `spec-alignment-reviewer` | Diff vs Jira ticket and AC, latest planning doc, related backend PR (runs only when those inputs exist) |
 | `frontend-reviewer` | UI/React review, accessibility, bundle optimization |
 | `comment-reviewer` | Comment hygiene — restated code, dead code, stale comments, untracked TODOs |
 | `writing-reviewer` | Prose in changed docs and user-facing strings — wording, AI-tell rules |
