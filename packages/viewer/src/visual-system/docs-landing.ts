@@ -216,8 +216,8 @@ function hero(): string {
   return `<header class="lp-hero">
 <div>
 <p class="lp-eyebrow">AI Development Harness</p>
-<h3 class="lp-display">흩어진 요구사항을<strong>하나의 스펙으로</strong></h3>
-<p class="lp-lead">Gestalt는 질문으로 빈 칸을 찾아 채우고 스펙을 실행 계획으로 바꿔 리뷰까지 한 흐름으로 이어 가는 하네스예요.</p>
+<h3 class="lp-display">흩어진 요구사항을 <strong>하나의 스펙으로</strong></h3>
+<p class="lp-lead">Gestalt는 하네스예요. 질문으로 빈 칸을 찾아 채우고 스펙을 실행 계획으로 바꿔서 리뷰까지 한 흐름으로 이어 가요.</p>
 <div class="lp-cta">${link('#overview', '시작하기', ' class="lp-primary"')}${link('#components', '컴포넌트 보기')}${link('#tokens', '토큰 보기 →', ' data-variant="quiet"')}</div>
 </div>
 <div class="lp-term" role="group" aria-label="터미널 예시">
