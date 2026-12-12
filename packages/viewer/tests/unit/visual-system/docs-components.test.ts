@@ -115,6 +115,7 @@ describe('문서 컴포넌트 페이지', () => {
         '--gestalt-color-text-tertiary',
       ]),
     );
+    // 랜딩 페이지도 현재 단계를 하나 그리므로 컴포넌트 페이지로 한정한다
     expect(
       componentsPage().split(
         '<li data-scope="steps" data-part="item" data-state="current" aria-current="step"',
