@@ -349,6 +349,30 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     }
   });
 
+  it('mock 어긋남은 test-reviewer만 Review Focus에 두고 correctness-reviewer는 넘긴다', () => {
+    const registry = loadWithReview();
+    const correctness = registry.getByName('correctness-reviewer')!.systemPrompt;
+    const test = registry.getByName('test-reviewer')!.systemPrompt;
+
+    // 같은 PR에서 둘이 같은 mock 줄에 같은 의견을 달던 문구가 되살아나면 안 된다
+    const item5 = correctness.split('\n').find((l) => l.startsWith('5. **계약**'));
+    expect(item5).toBeDefined();
+    expect(item5!).not.toMatch(/mock이 .*프로덕션 분기를 통과/);
+    expect(item5!).toContain('테스트의 mock이 실제와 다른 모양인 자리는 `test-reviewer`가 봅니다');
+    expect(item5!).toContain('이쪽이 프로덕션 줄에 냅니다');
+    expect(correctness).toMatch(
+      /^\| `test-reviewer` \| [^|]*mock이 실제 계약과 같은 모양인지[^|]*\|/m,
+    );
+    expect(test).toMatch(
+      /^\| `correctness-reviewer` \| [^|]*호출 계약[^|]*\| [^|]*mock이 실제 계약과 같은 모양인지/m,
+    );
+    const item4 = test.split('\n').find((l) => l.startsWith('4. **mock과 실제 계약의 어긋남**'));
+    expect(item4).toBeDefined();
+    expect(item4!).toContain('mock을 정의한 테스트 줄에 냅니다');
+    expect(item4!).toContain('프로덕션 계약 결함이라 `correctness-reviewer`가 냅니다');
+    expect(item4!).toContain('이쪽은 그 mock 줄에 따로 내지 않습니다');
+  });
+
   it('visual-reviewer는 review 파이프라인에 실리고 요구사항 확인 안 된 화면은 이슈로 안 올린다', () => {
     const registry = loadWithReview();
 
