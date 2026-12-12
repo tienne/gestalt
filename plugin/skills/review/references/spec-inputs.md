@@ -38,7 +38,7 @@ gh pr view <번호> --repo <owner>/<name> --json title,state,headRefOid,files
 gh pr diff <번호> --repo <owner>/<name>
 ```
 
-diff에서 응답 타입, DTO, 스키마, API 명세(OpenAPI, GraphQL, protobuf) 파일만 골라 싣습니다. 고른 diff가 1500줄을 넘으면 앞 1500줄만 싣고 잘렸다고 적습니다. `gh`가 인증이 없거나 그 레포에 권한이 없으면 "백엔드 PR: 읽지 못함 (<주소>, <이유>)"로 둡니다.
+diff에서 응답 타입, DTO, 스키마, API 명세(OpenAPI, GraphQL, protobuf) 파일만 골라 싣습니다. 고른 파일이 0개면 그 PR은 비었다고 칩니다. 블록의 `못 읽은 것`에 "<주소>: 응답 타입, DTO, 스키마 파일 변경 없음"으로 남기고 아래 세 항목 판정에서도 없는 것으로 셉니다. 대조할 계약 변경 없이 리뷰어를 띄우면 추측성 제안만 늘어납니다. 고른 diff가 1500줄을 넘으면 앞 1500줄만 싣고 잘렸다고 적습니다. `gh`가 인증이 없거나 그 레포에 권한이 없으면 "백엔드 PR: 읽지 못함 (<주소>, <이유>)"로 둡니다.
 
 ## 블록 꼴
 
