@@ -253,13 +253,13 @@ function pipeline(): string {
     task: string,
     ago: string,
   ) =>
-    `<li${uiAttrs('task-row', 'root', { state })}>${statusBadge(kind, label)} ${esc(task)} <time data-scope="ago" data-part="root">${esc(ago)}</time></li>`;
+    `<li${uiAttrs('task-row', 'root', { state })}>${statusBadge(kind, label)} <span${uiAttrs('task-row', 'label')}>${esc(task)}</span> <time data-scope="ago" data-part="root">${esc(ago)}</time></li>`;
   return `<section class="lp-band" aria-labelledby="lp-h-flow"><div class="lp-wrap">
 <div class="lp-head"><div><p class="lp-eyebrow">Pipeline</p><h3 class="lp-h" id="lp-h-flow">한 줄로 이어지는 흐름</h3></div>
 <p>단계 띠와 작업 행은 컨덕터와 실행 뷰어가 쓰는 조각 그대로예요. 오른쪽은 이 레포의 실제 패키지 층이에요.</p></div>
 <div class="lp-grid lp-g2">
 <div class="lp-panel">
-<ol data-scope="steps" data-part="root">
+<ol data-scope="steps" data-part="root" aria-label="실행 단계">
 <li data-scope="steps" data-part="item" data-state="done">인터뷰</li>
 <li data-scope="steps" data-part="item" data-state="done">스펙</li>
 <li data-scope="steps" data-part="item" data-state="current" aria-current="step">실행</li>
