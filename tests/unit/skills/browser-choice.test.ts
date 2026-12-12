@@ -35,6 +35,12 @@ describe('브라우저 도구 고르기 공용 문서', () => {
     expect(doc).toContain('~/.gestalt/browser.json');
   });
 
+  it('로그인 화면에서 멈추되 부르는 스킬이 정한 경로가 있으면 그 경로를 따른다', () => {
+    expect(doc).toContain('로그인 화면이 뜨면 멈추고 사람에게 로그인을 부탁한다');
+    expect(doc).toContain('부르는 스킬이 로그인 세션이 없을 때 갈 경로를 정해 뒀으면');
+    expect(doc).toContain('자격 증명은 어느 경우든 대신 입력하지 않는다');
+  });
+
   it('브라우저를 다루는 스킬은 순서를 직접 적지 않고 이 문서를 가리킨다', () => {
     const callers: Record<string, string[]> = {
       'plugin/skills/pr/SKILL.md': ['`capture` 순서', '`record` 순서', '`upload` 순서'],

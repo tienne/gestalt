@@ -109,6 +109,12 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(shoot).toContain('base와 head는 같은 도구로 찍습니다');
   });
 
+  it('로그인 세션이 없으면 멈추지 않고 로그인 필요로 남긴 채 다음 쌍으로 간다', () => {
+    const shoot = section(ref, '### 찍기');
+    expect(shoot).toContain('`unverified`에 `로그인 필요`로 남긴 채 다음 쌍으로 갑니다');
+    expect(shoot).toContain('"로그인 화면이 뜨면 멈춘다"보다 이 경로가 앞섭니다');
+  });
+
   it('설정을 읽기 전에 base와 head 커밋을 받아 두고 못 받으면 빈 설정으로 넘어가지 않는다', () => {
     const cfg = section(ref, '## 설정 읽기');
     expect(cfg).toContain(
