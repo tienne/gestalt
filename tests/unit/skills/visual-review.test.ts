@@ -65,6 +65,17 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(cfg).toContain('git show "$baseSha:gestalt.json"');
   });
 
+  it('수정 전 화면은 base 끝이 아니라 head와 갈라진 지점에서 띄운다', () => {
+    const cfg = section(ref, '## 설정 읽기');
+    expect(cfg).toContain('git merge-base "$baseSha" "$headSha"');
+    expect(cfg).toContain('| `{baseSha}` | 수정 전 화면 커밋(`forkSha`) 전체 해시 |');
+    const local = section(ref, '### 로컬 실행');
+    expect(local).toContain('git worktree add --detach "$wtRoot/base" "$forkSha"');
+    expect(local).not.toContain('"$wtRoot/base" "$baseSha"');
+    expect(section(ref, '### 찍기')).toContain('"baseSha": "<forkSha>"');
+    expect(section(ref, '## 판정')).toContain('git diff -U3 "$forkSha" "$headSha"');
+  });
+
   it('브랜치 자리 표시가 남은 실행 명령은 돌리지 않고 건너뛴 이유를 남긴다', () => {
     expect(section(ref, '## 설정 읽기')).toContain(
       '`{branch}`나 `{baseBranch}`가 남아 있으면 그 명령은 돌리지 않고',
@@ -182,6 +193,10 @@ describe('review 스킬의 화면 변경 리뷰', () => {
     expect(skip).toContain('지난 라운드와 화면 변화 없음');
     // 다음 라운드가 읽을 지문 줄을 코멘트가 실제로 남겨야 비교가 이어진다
     expect(section(ref, '### 코멘트 본문')).toContain('<!-- gestalt:visual-review-shots');
+    // 이번 라운드에 다시 안 찍은 화면도 지문 줄에 남아야 그다음 라운드가 비교한다
+    expect(section(ref, '### 코멘트 본문')).toContain(
+      '다시 찍지 않은 화면은 지난 지문 줄의 값을 그대로 옮겨',
+    );
     expect(section(skill, '### 1.6단계: 화면 변경 감지와 캡처')).toContain(
       '지난 라운드와 똑같이 찍힌 화면',
     );
