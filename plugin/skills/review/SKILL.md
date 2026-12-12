@@ -891,7 +891,18 @@ git worktree remove --force "<echo한 절대 경로>"
 ```
 
 
-경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 지난 실행이 남긴 `spec-head-*`는 지우지 않습니다. 다른 세션이 쓰는 중일 수 있어서입니다. `git worktree list`에 보이면 리포트의 후속 작업 절에 경로를 한 줄 알립니다.
+경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 메인 세션이 그 전에 죽으면 `spec-head-*`가 남습니다. 그래서 떼어 내기 직전에 `git worktree list --porcelain`에서 `<common-dir>/gestalt-review/*/spec-head-*` 경로만 골라 24시간이 지난 것을 지웁니다.
+
+```bash
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+git worktree list --porcelain | sed -n 's/^worktree //p' \
+  | while read -r p; do
+      case "$p" in "$common"/gestalt-review/*/spec-head-*) ;; *) continue ;; esac
+      [ -n "$(find "$p" -maxdepth 0 -mmin +1440)" ] && git worktree remove --force "$p"
+    done
+```
+
+24시간이 안 된 것은 다른 세션이 쓰는 중일 수 있어 두고 리포트의 후속 작업 절에 경로를 한 줄 알립니다. 이 패턴 밖 경로는 건드리지 않습니다.
 
 심볼릭 링크는 `worktree add` 직후 지웁니다. PR이 레포 밖 파일을 가리키는 링크를 넣으면 Read 도구가 그 링크를 따라가 작성자가 고른 파일을 읽습니다. 지우는 건 이 임시 워크트리의 링크뿐이고 1.1단계 체크아웃의 링크는 건드리지 않습니다.
 
