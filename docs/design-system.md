@@ -294,7 +294,7 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 
 ### 모션 단계
 
-`theme/motion.ts`의 `MOTION_STEP_TOKENS`에 있고 `MOTION_TOKENS` 끝에 함께 실린다. `MOTION_TOKENS`에는 이 단계 말고 `--gestalt-motion-stagger`(80ms), `--gestalt-motion-activity`(1200ms), `--gestalt-ease-linear`만 남았다. MotionId 일곱 개는 PR6에서 이 단계를 가리키게 바꿨다([MotionId 전환](#motionid-전환)). `prefers-reduced-motion` 처리는 그대로다.
+`theme/motion.ts`의 `MOTION_STEP_TOKENS`에 있고 `MOTION_TOKENS` 끝에 함께 실린다. `MOTION_TOKENS`에는 이 단계 말고 `--gestalt-motion-stagger`(80ms), `--gestalt-motion-activity`(1200ms), `--gestalt-motion-ambient`(3200ms), `--gestalt-motion-flash`(1500ms), `--gestalt-ease-linear`만 있다. MotionId 일곱 개는 PR6에서 이 단계를 가리키게 바꿨고 여덟 번째 `motion-ambient`는 아이소메트릭 장면과 함께 더했다([MotionId 전환](#motionid-전환)). `prefers-reduced-motion` 처리는 그대로다.
 
 | 단계    | 시간                               | 이징                                                   |
 | ------- | ---------------------------------- | ------------------------------------------------------ |
@@ -316,6 +316,19 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 - 자리(up, mark, pop, rise, draw, trail, fade, frame, grow)마다 MotionId가 정해져 있다(`ENTER_ROLE_MOTION`). 시간은 모션 단계 토큰만 쓰고 무한 반복은 없다. 차례 간격은 `--vs-enter-step`, 그림이 시작하는 시각은 `--vs-enter-base`로 바꾼다.
 - 공용 그림(`.vs-fig`)은 `VISUAL_ENTER_ROLES` 표를 쓴다. 렌더러가 차례 번호를 안 적어서 런타임이 무장할 때 `ENTER_NUMBERED` 순서대로 `--i`를 붙인다. 영상 요약 도식은 `enterMotionCss`에 자기 자리 표를 넘겨 같은 규칙을 만든다(`digest/diagram-css.ts`). 자리 표의 선택자는 쉼표로 구분한 단순 선택자만 받는다. 쉼표마다 그림 선택자를 앞에 붙여서 `:is()`처럼 괄호 안에 쉼표가 든 선택자는 깨진다.
 - 위젯 단계 공개(`WIDGET_REVEAL_CSS`)는 `vs-revealed` 클래스에만 건다. 단계 런타임이 숨어 있던 단계를 보이게 바꿀 때 이 클래스를 붙이므로 첫 렌더에는 돌지 않는다. 온보딩은 `visualsCss`가, 영상 요약과 렌즈, 문서 사이트는 `diagramMotionCss`가 싣는다.
+
+### 아이소메트릭 장면
+
+`visual/iso-scene/`은 노드와 연결을 2:1 아이소메트릭 장면으로 그린다. 카탈로그 id는 `iso-scene`(flow-structure)이고 단계 넘기기와 묶은 조합은 `combo-iso-steps`다. 문서 사이트 예시는 viewer의 `visual-system/iso-examples.ts`에 있다.
+
+- 맛(flavor)은 `dts`와 `wks` 둘이다. dts는 굵은 잉크 외곽과 종이 무대, 꺾은선 연결을 쓰고 wks는 면마다 둥근 테두리와 곧은 연결, 안쪽 패널을 쓴다. 색은 둘 다 테마 토큰에서 `oklch(from ...)`로 윗면과 옆면을 뽑아서 밝은 테마와 어두운 테마가 같은 코드로 돈다. 제품 색값은 없다.
+- 도형은 바닥 다각형을 올려 세우는 함수(`extrude`) 하나에서 나온다. 프리셋은 box, slab, cylinder, hex, figure, tower, rack, building, ghost다. 글리프는 24칸 SVG 경로로 직접 그렸다.
+- 자리는 화면 칸(`at: { col, row }`)으로 적는다. 한 칸이 가로 56px, 세로 28px이다. 안 적으면 연결 순서로 층을 나눠 왼쪽에서 오른쪽으로 놓는다.
+- 배치는 `layoutScene` 하나가 계산하고 렌더러와 `lintIsoScene`이 같은 결과를 쓴다. 꺾은선은 다른 노드를 덜 지나가는 모서리를 고르고 태그와 연결 라벨은 같은 단계에 함께 보이는 라벨을 피해 자리를 옮긴다.
+- lint는 없는 노드를 가리키는 연결, 같은 id, 바닥에서 겹치는 노드를 오류로 낸다. 함께 보이는 라벨끼리 겹치거나 단계 번호가 단계 수를 넘으면 경고다.
+- 상태(on, warn, pwned, shield, lock)와 보이기는 `IsoWhen`(항상, k단계부터, [a, b] 구간)으로 단계에 건다. 렌더러는 마지막 단계 모습으로 그리고 `data-iso`에 조건을 남긴다. 단계 런타임이 `gestalt-visual-step` 이벤트를 내면 `ISO_SCENE_JS`가 클래스와 지표 값을 바꾼다.
+- 연결 위 토큰(봉투, 봉인, 열쇠, 점)은 `motion-ambient` 주기로 흐른다. 움직임을 줄인 환경과 인쇄에서는 흐르지 않고 상태만 보인다.
+- 기존 관계 그래프 데이터는 `isoFromNodeGraph`로 옮긴다.
 
 ## 옛 토큰에서 새 토큰으로
 
@@ -367,6 +380,7 @@ PR6에서 MotionId 일곱 개가 가리키는 값을 새 모션 단계로 바꿨
 | `motion-navigate` | `motion-base` 280ms, `ease-move`                    | `duration-base` 200ms, `ease-base`                    |
 | `motion-live`     | `motion-slow` 800ms, `ease-move`                    | `duration-fade-up` 400ms, `ease-base`                 |
 | `motion-activity` | `motion-activity` 1200ms, `ease-linear`             | 그대로                                                |
+| `motion-ambient`  | 없음                                                | `motion-ambient` 3200ms, `ease-linear`(iso-scene에서 추가) |
 
 ### 직접 적은 값
 
