@@ -1,7 +1,8 @@
 /**
- * 공통 모션 일곱 종류. 모션은 데이터에 명시된 상태를 바꾸는 수단이라 상태마다 무엇을 남기고 무엇을 움직이는지 정한다.
+ * 공통 모션 여덟 종류. 모션은 데이터에 명시된 상태를 바꾸는 수단이라 상태마다 무엇을 남기고 무엇을 움직이는지 정한다.
  * 모션 축소(prefers-reduced-motion)나 정지 출력(인쇄, PDF)에서는 최종 상태를 바로 그린다.
- * motion-activity만 끝나는 상태 없이 계속 돈다. 그래서 한 화면에 하나만 돌고 motion-live 하이라이트와 같이 돌지 않는다.
+ * motion-activity와 motion-ambient는 끝나는 상태 없이 계속 돈다. activity는 한 화면에 하나만 돌고 motion-live 하이라이트와 같이 돌지 않는다.
+ * ambient는 장면 안 배경 움직임(선 위 토큰, 전파)이라 여럿이 같이 돌 수 있지만 장면이 화면에 보일 때만 돈다.
  */
 
 export type MotionId =
@@ -11,7 +12,8 @@ export type MotionId =
   | 'motion-data'
   | 'motion-navigate'
   | 'motion-live'
-  | 'motion-activity';
+  | 'motion-activity'
+  | 'motion-ambient';
 
 export interface MotionSpec {
   id: MotionId;
@@ -55,6 +57,8 @@ export const MOTION_STEP_TOKENS = {
 export const MOTION_TOKENS = {
   '--gestalt-motion-stagger': '80ms',
   '--gestalt-motion-activity': '1200ms',
+  '--gestalt-motion-ambient': '3200ms',
+  '--gestalt-motion-flash': '1500ms',
   '--gestalt-ease-linear': 'linear',
   ...MOTION_STEP_TOKENS,
 } as const;
@@ -179,6 +183,21 @@ export const MOTIONS: MotionSpec[] = [
       '1.2초 주기로 끊김 없이 반복한다. 한 화면에 하나만 돌고 진행 중인 대상이 여럿이면 사용자가 보는 대상만 돌고 나머지는 멈춘 기호로 그린다. motion-live 새 행 하이라이트와 겹치면 하이라이트가 끝난 뒤 돈다',
     timing: { duration: '--gestalt-motion-activity', easing: '--gestalt-ease-linear' },
     existing: ['실행 흐름 뷰어(blick)의 진행 중 묶음 제목과 지금 고치는 카드 배지, 진행 중 알약'],
+  },
+  {
+    id: 'motion-ambient',
+    name: '장면 배경 흐름',
+    trigger: '아이소메트릭 장면이 화면에 들어오면 시작하고 화면 밖으로 나가면 멈춘다',
+    start: '연결선 위 정해진 자리에 놓인 토큰과 기지국 전파 호',
+    end: '끝나는 상태가 없다. 단계가 바뀌어도 선이 보이는 동안 계속 흐른다',
+    keep: ['노드 배치', '연결선 경로', '이름표', '지표 값'],
+    moving: ['연결선을 따라 흐르는 토큰(편지, 봉인한 편지, 열쇠, 점)', '전파 호의 깜빡임'],
+    reduced:
+      '토큰은 렌더러가 놓은 정지 자리(선을 토큰 수보다 하나 많게 나눈 자리)에 그대로 있고 전파 호는 깜빡이지 않고 보인다. 단계 버튼과 상태 전환은 그대로 쓴다',
+    replay:
+      '3.2초 주기로 끊김 없이 반복하고 선 양 끝 12% 구간에서 흐려진다. 한 선에 토큰은 셋까지다. 단계가 바뀌어 지표 값이 달라지면 그 카드만 1.5초 동안 한 번 깜빡인다(--gestalt-motion-flash)',
+    timing: { duration: '--gestalt-motion-ambient', easing: '--gestalt-ease-linear' },
+    existing: ['디자인 시스템 문서 사이트의 아이소메트릭 장면 예시'],
   },
 ];
 

@@ -105,7 +105,7 @@ describe('옛 토큰 이름', () => {
     });
   });
 
-  it('남는 모션 값은 stagger, activity, linear이고 MotionId 일곱 개는 새 값을 가리킨다', () => {
+  it('남는 모션 값은 stagger, activity, linear이고 MotionId 여덟 개는 새 값을 가리킨다', () => {
     expect(MOTION_TOKENS).toMatchObject({
       '--gestalt-motion-stagger': '80ms',
       '--gestalt-motion-activity': '1200ms',
@@ -132,6 +132,7 @@ describe('옛 토큰 이름', () => {
         'motion-activity',
         { duration: '--gestalt-motion-activity', easing: '--gestalt-ease-linear' },
       ],
+      ['motion-ambient', { duration: '--gestalt-motion-ambient', easing: '--gestalt-ease-linear' }],
     ]);
     for (const m of MOTIONS) {
       expect(m.timing.duration in MOTION_TOKENS, m.id).toBe(true);
