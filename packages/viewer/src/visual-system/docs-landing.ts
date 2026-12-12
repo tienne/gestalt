@@ -36,6 +36,16 @@ const HAIRLINE = `var(--gestalt-hairline) solid ${v('line-subtle')}`;
 const BAND_PAD = `calc(${sp(8)} + ${sp(6)})`;
 const HERO_PAD = `calc(${sp(8)} * 2)`;
 
+// 제목은 cqi로 줄여 그리는데 줄 높이 토큰은 절대값이라 좁은 폭에서 줄 사이가 벌어진다. 줄 높이는 글자 크기에 비례하는 배수로 둔다
+const DISPLAY_LINE = 1.1;
+const HEADLINE_LINE = 1.15;
+// 터미널 예시는 명령과 결과 줄을 한눈에 가르려고 본문보다 줄 사이를 넓힌다
+const TERM_LINE = 1.9;
+// 컨테이너 폭 기준점과 그리드 칸 최소 폭. 랜딩 안에서만 쓰는 배치 값이라 토큰으로 올리지 않는다
+const NARROW = '720px';
+const COMPACT = '480px';
+const COL_MIN = { g5: '9rem', g3: '13rem', g2: '19rem' } as const;
+
 export const LANDING_CSS = `
 .lp{container:lp/inline-size;margin-top:${sp(4)};border:${HAIRLINE};border-radius:var(--gestalt-radius-panel);overflow:hidden;background:${v('surface-0')};color:${v('text-primary')};font-family:var(--gestalt-font-sans);font-size:var(--gestalt-type-body-size);line-height:var(--gestalt-type-body-line)}
 .lp-wrap{padding:0 clamp(${sp(4)},5cqi,${sp(8)})}
@@ -48,15 +58,15 @@ export const LANDING_CSS = `
 .lp .lp-nav-links a{color:${v('text-secondary')};text-decoration:none;font-size:var(--gestalt-type-caption-size);padding:${sp(1)} ${sp(2)};border-radius:var(--gestalt-radius-tab)}
 .lp .lp-nav-links a:hover{background:${v('surface-3')};color:${v('text-primary')}}
 .lp-eyebrow{margin:0 0 ${sp(3)};font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-eyebrow-size);letter-spacing:var(--gestalt-type-eyebrow-tracking);font-weight:var(--gestalt-type-eyebrow-weight);text-transform:var(--gestalt-type-eyebrow-case);color:${v('text-tertiary')}}
-.lp .lp-display{margin:0;font-family:var(--gestalt-font-heading);font-size:min(var(--gestalt-type-display-size),9cqi);line-height:1.1;letter-spacing:var(--gestalt-type-display-tracking);font-weight:var(--gestalt-weight-heavy);color:${v('text-secondary')}}
+.lp .lp-display{margin:0;font-family:var(--gestalt-font-heading);font-size:min(var(--gestalt-type-display-size),9cqi);line-height:${DISPLAY_LINE};letter-spacing:var(--gestalt-type-display-tracking);font-weight:var(--gestalt-weight-heavy);color:${v('text-secondary')}}
 .lp-display strong{display:block;font-weight:inherit;color:${v('text-primary')}}
-.lp .lp-h{margin:0;font-family:var(--gestalt-font-heading);font-size:min(var(--gestalt-type-headline-size),7cqi);line-height:1.15;letter-spacing:var(--gestalt-type-headline-tracking);font-weight:var(--gestalt-weight-bold)}
-.lp-lead{max-width:32em;margin:${sp(4)} 0 ${sp(6)};color:${v('text-secondary')};font-size:var(--gestalt-type-title-size);line-height:1.5}
+.lp .lp-h{margin:0;font-family:var(--gestalt-font-heading);font-size:min(var(--gestalt-type-headline-size),7cqi);line-height:${HEADLINE_LINE};letter-spacing:var(--gestalt-type-headline-tracking);font-weight:var(--gestalt-weight-bold)}
+.lp-lead{max-width:32em;margin:${sp(4)} 0 ${sp(6)};color:${v('text-secondary')};font-size:var(--gestalt-type-title-size);line-height:var(--gestalt-type-body-line)}
 .lp-hero{display:grid;grid-template-columns:1.15fr 1fr;gap:${sp(8)};align-items:center;padding:${HERO_PAD} 0 ${BAND_PAD}}
 .lp-cta{display:flex;flex-wrap:wrap;gap:${sp(2)}}
 .lp .lp-cta [data-scope="button"]{min-height:calc(${sp(8)} + ${sp(3)});padding:0 calc(${sp(4)} + ${sp(1)});border-radius:var(--gestalt-radius-pill);font-weight:var(--gestalt-weight-semibold);color:${v('text-primary')};text-decoration:none}
 .lp .lp-cta .lp-primary{background:var(--gestalt-control-pressed-bg);border-color:var(--gestalt-control-pressed-bg);color:${v('on-accent')}}
-.lp-term{min-width:0;padding:${sp(4)};background:${v('surface-1')};border:${HAIRLINE};border-radius:var(--gestalt-radius-panel);font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-caption-size);line-height:1.9;color:${v('text-secondary')};overflow-wrap:anywhere}
+.lp-term{min-width:0;padding:${sp(4)};background:${v('surface-1')};border:${HAIRLINE};border-radius:var(--gestalt-radius-panel);font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-caption-size);line-height:${TERM_LINE};color:${v('text-secondary')};overflow-wrap:anywhere}
 .lp-term b{color:${v('text-primary')};font-weight:var(--gestalt-weight-semibold)}
 .lp-term .lp-ok{color:${v('success-text')}}
 .lp-term .lp-val{color:${v('info-text')}}
@@ -69,9 +79,9 @@ export const LANDING_CSS = `
 .lp-head>p{max-width:28em;margin:0;color:${v('text-secondary')}}
 .lp-grid{display:grid;gap:var(--gestalt-gap-stack)}
 .lp-grid+.lp-grid,.lp-grid+.vs-fig{margin-top:var(--gestalt-gap-stack)}
-.lp-g5{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
-.lp-g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
-.lp-g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))}
+.lp-g5{grid-template-columns:repeat(auto-fit,minmax(min(100%,${COL_MIN.g5}),1fr))}
+.lp-g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,${COL_MIN.g3}),1fr))}
+.lp-g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,${COL_MIN.g2}),1fr))}
 .lp-card{padding:${sp(4)};background:${v('surface-0')};border:${HAIRLINE};border-radius:var(--gestalt-radius-panel);transition:border-color var(--gestalt-duration-color) var(--gestalt-ease-color)}
 .lp-card:hover{border-color:${v('line-strong')}}
 .lp-card svg{display:block;margin-bottom:${sp(3)}}
@@ -107,8 +117,8 @@ html:not(.js) .lp-switch{display:none}
 .lp-closing>p{margin:${sp(3)} 0 0;color:${v('text-secondary')}}
 .lp-closing .lp-cta{justify-content:center;margin-top:${sp(6)}}
 .lp-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${sp(2)};padding:${sp(6)} clamp(${sp(4)},5cqi,${sp(8)});border-top:${HAIRLINE};font-size:var(--gestalt-type-caption-size);color:${v('text-tertiary')}}
-@container lp (max-width:720px){.lp-hero{grid-template-columns:minmax(0,1fr);gap:${sp(6)}}.lp-nav-links{margin-left:0;flex-basis:100%}}
-@container lp (max-width:480px){.lp-ladder{grid-template-columns:repeat(2,1fr)}.lp-type-row{grid-template-columns:minmax(0,1fr)}}
+@container lp (max-width:${NARROW}){.lp-hero{grid-template-columns:minmax(0,1fr);gap:${sp(6)}}.lp-nav-links{margin-left:0;flex-basis:100%}}
+@container lp (max-width:${COMPACT}){.lp-ladder{grid-template-columns:repeat(2,1fr)}.lp-type-row{grid-template-columns:minmax(0,1fr)}}
 `;
 
 /**
