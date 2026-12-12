@@ -436,6 +436,33 @@ export const CATALOG: CatalogItem[] = [
     ],
   }),
   item({
+    id: 'iso-scene',
+    category: 'flow-structure',
+    name: '아이소메트릭 장면',
+    purpose:
+      '시스템 흐름이나 사람과 기관 사이 신뢰 경계를 바닥 위 입체 도형과 연결선으로 보이고 단계마다 상태가 어떻게 바뀌는지 따라간다',
+    data: ['node', 'relation', 'group', 'state', 'value', 'label', 'step', 'source'],
+    notation: [
+      '도형은 바닥 다각형을 세운 것(extrude)이고 상자, 판, 원기둥, 육각기둥, 사람, 기지국, 서버 랙, 건물, 빈 자리 프리셋이 있다',
+      '노드 자리는 화면 칸(col, row)으로 적고 없으면 연결을 따라 층을 나눠 놓는다',
+      '이름표는 잉크 테두리 알약이고 강조는 바닥판, 뚫림은 위험 색 면, 방패와 자물쇠는 배지로 표시한다',
+      '지표 카드는 장면 위, 범례는 장면 아래에 둔다',
+      '두 결(dts: 흐름과 지표, wks: 사람과 신뢰 경계)은 같은 데이터 꼴을 쓴다',
+    ],
+    states: ['정지', '강조', '경고', '뚫림', '방패', '잠금', '단계 n'],
+    operations: ['단계 이전과 다음'],
+    motions: ['motion-reveal', 'motion-emphasis', 'motion-data', 'motion-ambient'],
+    colorRoles: [
+      ...BASE,
+      ...SERIES,
+      ...STATUS,
+      'success-subtle',
+      'danger-subtle',
+      'line-strong',
+      'sheet',
+    ],
+  }),
+  item({
     id: 'state-machine',
     category: 'flow-structure',
     name: '상태 머신',
@@ -795,7 +822,9 @@ export const CATALOG: CatalogItem[] = [
   ),
 
   // 모션
-  ...(['enter', 'reveal', 'emphasis', 'data', 'navigate', 'live', 'activity'] as const).map((m) =>
+  ...(
+    ['enter', 'reveal', 'emphasis', 'data', 'navigate', 'live', 'activity', 'ambient'] as const
+  ).map((m) =>
     item({
       id: `motion-${m}`,
       category: 'motion-interaction',
@@ -807,6 +836,7 @@ export const CATALOG: CatalogItem[] = [
         navigate: '탐색',
         live: '실시간 갱신',
         activity: '진행 중 표시',
+        ambient: '장면 배경 흐름',
       }[m],
       purpose: '공통 모션 정의(motion.ts)를 그대로 보인다',
       data: ['step', 'state'],
@@ -1005,6 +1035,20 @@ export const CATALOG: CatalogItem[] = [
       states: ['경로', '닫힘'],
       operations: ['단계 이전과 다음'],
       colorRoles: [...BASE, 'accent-fill', 'warning-text'],
+    },
+  ),
+  combo(
+    'combo-iso-steps',
+    'flow-structure',
+    '단계로 따라가는 아이소메트릭 장면',
+    '장면 배치는 그대로 두고 단계마다 강조, 뚫림, 잠금 상태와 지표 값만 바꿔 흐름을 따라간다',
+    ['node', 'relation', 'state', 'value', 'step'],
+    ['iso-scene', 'step-slider'],
+    {
+      motions: ['motion-reveal', 'motion-emphasis', 'motion-data', 'motion-ambient'],
+      states: ['단계 n'],
+      operations: ['단계 이전과 다음', '화살표 키'],
+      colorRoles: [...BASE, ...SERIES, ...STATUS],
     },
   ),
   combo(

@@ -5,6 +5,7 @@ import {
   renderWidgetSample,
 } from './product-examples.js';
 import { DIAGRAM_KINDS } from '../digest/diagram-schema.js';
+import { isoExamples } from './iso-examples.js';
 import * as A from '#design-system/visual/render-combo.js';
 import * as R from '#design-system/visual/render.js';
 import {
@@ -760,6 +761,7 @@ function build(): Example[] {
       '진행 중 선에 점 하나가 흐르고 기호가 돈다. 모션을 줄이면 둘 다 멈추고 라벨만 남는다',
     ),
   );
+  out.push(...isoExamples().map((e) => ex(e.catalogId, e.title, e.html, e.usage)));
   return out;
 }
 
