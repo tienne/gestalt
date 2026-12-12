@@ -227,7 +227,7 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
       ]
         .filter(Boolean)
         .join(', ');
-      return `<g class="${cls}"${g.attr} data-link="${i}" aria-label="${esc(aria)}"><path class="iso-link-line" d="${pts.map((p, j) => `${j ? 'L' : 'M'}${r2(p[0])},${r2(p[1])}`).join(' ')}"/>${heads}${tokens}${lock}</g>`;
+      return `<g class="${cls}"${g.attr} data-link="${i}" role="listitem" aria-label="${esc(aria)}"><path class="iso-link-line" d="${pts.map((p, j) => `${j ? 'L' : 'M'}${r2(p[0])},${r2(p[1])}`).join(' ')}"/>${heads}${tokens}${lock}</g>`;
     })
     .join('');
 
@@ -309,7 +309,7 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
   const vh = Math.ceil(vb.h + pad * 2);
   const pid = hashId(d);
   const grid = `<defs><pattern id="${pid}-grid" width="28" height="14" patternUnits="userSpaceOnUse"><path class="iso-grid-line" d="M0,0 L28,14 M0,14 L28,0"/></pattern></defs><rect class="iso-stage" x="${x0}" y="${y0}" width="${vw}" height="${vh}"/><rect class="iso-grid" x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#${pid}-grid)"/>`;
-  const svg = `<svg class="iso-svg" viewBox="${x0} ${y0} ${vw} ${vh}" style="max-width:${Math.round(vw * 1.3)}px;min-width:${Math.round(vw * 0.8)}px" role="list" aria-label="${esc(d.title ?? '아이소메트릭 장면')}">${grid}<g class="iso-links">${links}</g><g class="iso-nodes">${nodes}</g><g class="iso-labels">${linkLabels.join('')}${tags}</g>${panel}</svg>`;
+  const svg = `<svg class="iso-svg" viewBox="${x0} ${y0} ${vw} ${vh}" style="max-width:${Math.round(vw * 1.3)}px;min-width:${Math.round(vw * 0.8)}px" role="list" aria-label="도형과 연결 목록">${grid}<g class="iso-links">${links}</g><g class="iso-nodes">${nodes}</g><g class="iso-labels">${linkLabels.join('')}${tags}</g>${panel}</svg>`;
 
   const metrics = d.metrics?.length
     ? `<div class="iso-metrics" aria-live="polite" aria-atomic="false">${d.metrics
@@ -336,7 +336,8 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
     : '';
 
   // 좁은 화면에서는 장면을 줄이지 않고 가로로 스크롤한다. 키보드로도 스크롤하게 초점을 받는다
-  const wrap = `<div class="iso-stage-wrap" tabindex="0" role="region" aria-label="${esc(d.title ?? '아이소메트릭 장면')}">${svg}</div>`;
+  // 제목은 figure가 읽으므로 영역과 목록에는 역할만 이름으로 준다. 같은 제목을 세 번 읽지 않게 한다
+  const wrap = `<div class="iso-stage-wrap" tabindex="0" role="region" aria-label="장면 가로 스크롤">${svg}</div>`;
   const flavor = ISO_FLAVORS.includes(d.flavor) ? d.flavor : 'dts';
   return frame(id, `${metrics}${wrap}${legend}`, {
     title: d.title,

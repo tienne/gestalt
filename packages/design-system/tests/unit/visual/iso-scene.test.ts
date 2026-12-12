@@ -446,9 +446,12 @@ describe('렌더', () => {
       'data-iso-name="받는 쪽" role="listitem" aria-label="받는 쪽, 강조, 잠김"',
     );
     expect(html).toContain('data-iso-name="보내는 쪽" role="listitem" aria-label="보내는 쪽"');
-    expect(html).toContain('data-link="0" aria-label="요청"');
-    expect(html).toContain('data-link="1" aria-label="받는 쪽에서 사람까지, 미정"');
-    expect(html).toMatch(/class="iso-stage-wrap" tabindex="0" role="region"/);
+    expect(html).toContain('data-link="0" role="listitem" aria-label="요청"');
+    expect(html).toContain('data-link="1" role="listitem" aria-label="받는 쪽에서 사람까지, 미정"');
+    expect(html).toContain(
+      'class="iso-stage-wrap" tabindex="0" role="region" aria-label="장면 가로 스크롤"',
+    );
+    expect(html).toContain('role="list" aria-label="도형과 연결 목록"');
   });
 
   it('허용 목록 밖 톤과 스타일, 도형은 기본값으로 바꿔 class 속성을 깨지 않는다', () => {
