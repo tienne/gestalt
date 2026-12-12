@@ -132,6 +132,17 @@ describe('ReviewAgentMatcher', () => {
       expect(ctx.requiredAgents).not.toContain('spec-alignment-reviewer');
       expect(ctx.matchingPrompt).not.toContain('spec-alignment-reviewer');
     });
+
+    it('하네스 대상이 없는 코드 PR에서도 후보에 안 넣는다', () => {
+      const ctx = matcher.generateMatchContext(
+        { ...mockContext, changedFiles: ['src/foo.ts'] },
+        [],
+        [reviewAgent, specReviewer],
+      );
+
+      expect(ctx.availableAgents.map((a) => a.name)).toEqual(['security-reviewer']);
+      expect(ctx.requiredAgents).toEqual([]);
+    });
   });
 
   describe('harness-reviewer 항상 포함', () => {
