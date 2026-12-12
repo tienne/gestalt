@@ -98,6 +98,8 @@ const TOOL_OVERRIDES: Record<string, string[]> = {
   // suggestion-verifier는 git show도 쓴다.
   'suggestion-verifier': SHELL_TOOLS,
   'continuity-judge': SHELL_TOOLS,
+  // 외부 텍스트(티켓, 기획서, 백엔드 PR)를 받는 리뷰어라 셸을 닫는다. diff는 메인이 싣는다.
+  'spec-alignment-reviewer': READ_TOOLS,
   // 산출물이 HTML 파일이다. 저장 경로는 스킬 프롬프트가 정해서 넘긴다.
   'presentation-designer': [...READ_TOOLS, 'Write'],
   // 산출물이 digest.json 하나다. 저장 경로는 video-digest 스킬이 넘긴다.
