@@ -3,6 +3,17 @@ import { buildDocsSite } from '#viewer/visual-system/docs-site.js';
 import { diagramMotionCss } from '#viewer/digest/diagram-css.js';
 import { WIDGET_REVEAL_CSS } from '#design-system/visual/enter-motion.js';
 import { examples } from '#viewer/visual-system/examples.js';
+import {
+  ISO_CONDUCTOR,
+  ISO_DTS,
+  ISO_FROM_GRAPH,
+  ISO_INCIDENT,
+  ISO_STEPS,
+  ISO_TOKEN_FLOW,
+  ISO_WKS,
+  isoExamples,
+} from '#viewer/visual-system/iso-examples.js';
+import { lintIsoScene } from '#design-system/visual/iso-scene/index.js';
 import { SCREENS, type ScreenEntry } from '#viewer/visual-system/inventory.js';
 import {
   screenProgressProblems,
@@ -14,7 +25,7 @@ describe('시각화 시스템', () => {
   it('전수 검사에서 문제가 없다', () => {
     const r = verifyVisualSystem();
     expect(r.problems).toEqual([]);
-    expect(r.catalog).toBe(78);
+    expect(r.catalog).toBe(81);
   });
 
   it('상태 배지는 CSS 규칙만 있고 마크업이 없으면 잡는다', () => {
@@ -99,5 +110,25 @@ describe('화면 이행 순서', () => {
   it('지금 이행표가 이행 순서 검사를 통과하고 2차는 전부 검증됐다', () => {
     expect(screenProgressProblems(SCREENS)).toEqual([]);
     expect(SCREENS.filter((s) => s.phase === 2).every((s) => s.status === 'verified')).toBe(true);
+  });
+});
+
+describe('아이소메트릭 장면 예시', () => {
+  const data = {
+    ISO_DTS,
+    ISO_WKS,
+    ISO_FROM_GRAPH,
+    ISO_STEPS,
+    ISO_CONDUCTOR,
+    ISO_INCIDENT,
+    ISO_TOKEN_FLOW,
+  };
+
+  it.each(Object.entries(data))('%s는 lint 오류가 없다', (_, d) => {
+    expect(lintIsoScene(d).filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('예시를 더하면 위 lint 목록에도 데이터를 더한다', () => {
+    expect(Object.keys(data)).toHaveLength(isoExamples().length);
   });
 });

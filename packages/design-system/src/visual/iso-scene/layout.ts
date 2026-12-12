@@ -1,0 +1,263 @@
+import { boundsOf, overlapArea, pointAlong, project, type Box, type Pt } from './geometry.js';
+import {
+  activeAt,
+  labelBox,
+  placeNodes,
+  TAG_H,
+  tagWidth,
+  type IsoLink,
+  type IsoSceneData,
+  type IsoWhen,
+  type PlacedNode,
+} from './scene.js';
+import { drawShape, type ShapeOut } from './shapes.js';
+
+/**
+ * 장면 배치 계산. 렌더러와 lint가 같은 결과를 쓴다. 그래서 lint가 겹친다고 한 자리와 화면에서 겹쳐 보이는 자리가 같다.
+ */
+
+const RECT_GAP = 0.45;
+
+/** 노드 바닥 사각형 가장자리에서 선이 나가게 가운데→바깥 선분을 자른다 */
+function exitPoint(p: PlacedNode, toward: Pt): Pt {
+  const dx = toward[0] - p.cx;
+  const dy = toward[1] - p.cy;
+  const hw = p.w / 2 + RECT_GAP;
+  const hd = p.d / 2 + RECT_GAP;
+  const t = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hd / Math.abs(dy) : Infinity, 1);
+  return [p.cx + dx * t, p.cy + dy * t];
+}
+
+function inside(p: PlacedNode, pt: Pt, gap = RECT_GAP): boolean {
+  return Math.abs(pt[0] - p.cx) < p.w / 2 + gap && Math.abs(pt[1] - p.cy) < p.d / 2 + gap;
+}
+
+/** 꺾은선이 다른 노드 바닥을 몇 번 지나가는지. 선분마다 점을 찍어 본다 */
+function crossings(path: readonly Pt[], others: readonly PlacedNode[]): number {
+  let hits = 0;
+  for (const o of others) {
+    let hit = false;
+    for (let i = 1; i < path.length && !hit; i++) {
+      const a = path[i - 1]!;
+      const b = path[i]!;
+      for (let s = 0; s <= 16 && !hit; s++) {
+        const t = s / 16;
+        hit = inside(o, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], 0.1);
+      }
+    }
+    if (hit) hits++;
+  }
+  return hits;
+}
+
+const dirKey = (from: Pt, to: Pt): string =>
+  Math.abs(to[0] - from[0]) >= Math.abs(to[1] - from[1])
+    ? `x${Math.sign(to[0] - from[0])}`
+    : `y${Math.sign(to[1] - from[1])}`;
+
+/**
+ * 바닥 위 연결 경로. 꺾은선은 x축 먼저, y축 먼저 두 후보가 있고 다른 노드를 덜 지나가고
+ * 같은 노드에서 이미 쓴 방향을 덜 겹치는 쪽을 고른다. 둘 다 막히면 곧은 선으로 간다.
+ */
+export function routeLink(
+  a: PlacedNode,
+  b: PlacedNode,
+  route: 'straight' | 'elbow',
+  others: readonly PlacedNode[] = [],
+  used: Map<string, Set<string>> = new Map(),
+): Pt[] {
+  const straight: Pt[] = [exitPoint(a, [b.cx, b.cy]), exitPoint(b, [a.cx, a.cy])];
+  const aligned = Math.abs(a.cx - b.cx) < 0.01 || Math.abs(a.cy - b.cy) < 0.01;
+  if (route === 'straight' || aligned) return straight;
+  const candidates: Pt[][] = [];
+  for (const corner of [[b.cx, a.cy] as Pt, [a.cx, b.cy] as Pt])
+    if (!inside(a, corner) && !inside(b, corner))
+      candidates.push([exitPoint(a, corner), corner, exitPoint(b, corner)]);
+  if (!candidates.length) return straight;
+  const usedAt = (id: string) => used.get(id) ?? new Set<string>();
+  const score = (path: Pt[]) =>
+    crossings(path, others) * 10 +
+    (usedAt(a.node.id).has(dirKey(path[0]!, path[1]!)) ? 3 : 0) +
+    (usedAt(b.node.id).has(dirKey(path[path.length - 1]!, path[path.length - 2]!)) ? 3 : 0);
+  return candidates.reduce((best, c) => (score(c) < score(best) ? c : best));
+}
+
+export interface LaidLink {
+  link: IsoLink;
+  index: number;
+  floor: Pt[];
+  /** 화면 좌표 꺾은선 */
+  pts: Pt[];
+  label?: Box;
+  lockAt: Pt;
+}
+
+export interface LaidLabel {
+  owner: string;
+  kind: 'name' | 'tag' | 'link';
+  /** 이름표와 태그는 nodes 안 순서, 연결 라벨은 links 안 순서. id가 겹쳐도 lint가 맞는 자리를 가리키게 따로 둔다 */
+  index: number;
+  box: Box;
+  when: IsoWhen[];
+}
+
+export interface SceneLayout {
+  placed: PlacedNode[];
+  shapes: Map<string, ShapeOut>;
+  links: LaidLink[];
+  /** 노드 id별 추가 태그 자리. tags 순서와 같다 */
+  tagBoxes: Map<string, Box[]>;
+  labels: LaidLabel[];
+}
+
+const defined = (ws: (IsoWhen | undefined)[]): IsoWhen[] =>
+  ws.filter((w): w is IsoWhen => w !== undefined);
+
+/** 두 조건 묶음이 같은 단계에 함께 켜지는 때가 있는지. lint도 같은 판정을 쓴다 */
+export function together(a: readonly IsoWhen[], b: readonly IsoWhen[], steps: number): boolean {
+  const ks = steps > 1 ? Array.from({ length: steps }, (_, i) => i + 1) : [Number.MAX_SAFE_INTEGER];
+  return ks.some((k) => [...a, ...b].every((w) => activeAt(w, k)));
+}
+
+interface Piece {
+  box: Box;
+  when: IsoWhen[];
+}
+
+/**
+ * 후보 자리 중 덜 가리는 곳을 고른다. 함께 보이는 다른 라벨과 겹치면 크게, 도형을 덮으면 작게 친다.
+ * 후보 하나는 조각 여러 개일 수 있다. 태그 묶음은 태그마다 보이는 단계가 달라서 조각별로 점수를 매겨 더한다.
+ * 점수가 같으면 앞 후보를 쓰니 후보는 선호 순서대로 넘긴다. 고른 후보의 순서를 돌려준다.
+ */
+function pickBox(
+  cands: readonly (readonly Piece[])[],
+  labels: readonly LaidLabel[],
+  solids: readonly Box[],
+  steps: number,
+): number {
+  const score = (pieces: readonly Piece[]) =>
+    pieces.reduce(
+      (sum, { box, when }) =>
+        sum +
+        labels.reduce(
+          (s, l) => s + (together(when, l.when, steps) ? overlapArea(box, l.box) * 10 : 0),
+          0,
+        ) +
+        solids.reduce((s, o) => s + overlapArea(box, o), 0),
+      0,
+    );
+  let best = 0;
+  let bestScore = score(cands[0]!);
+  cands.forEach((c, i) => {
+    if (i === 0) return;
+    const sc = score(c);
+    if (sc < bestScore - 0.5) {
+      best = i;
+      bestScore = sc;
+    }
+  });
+  return best;
+}
+
+export function layoutScene(d: IsoSceneData): SceneLayout {
+  const placed = placeNodes(d);
+  const byId = new Map(placed.map((p) => [p.node.id, p]));
+  const shapes = new Map(placed.map((p) => [p.node.id, drawShape(p.shape, p, d.flavor)]));
+  const steps = d.steps?.length ?? 0;
+  const labels: LaidLabel[] = [];
+  const used = new Map<string, Set<string>>();
+  const mark = (id: string, key: string) => used.set(id, (used.get(id) ?? new Set()).add(key));
+  const defaultRoute = d.flavor === 'dts' ? 'elbow' : 'straight';
+  const solidById = new Map(
+    placed
+      .filter((p) => p.shape !== 'ghost')
+      .map((p) => [p.node.id, boundsOf(shapes.get(p.node.id)!.outline)] as const),
+  );
+  const solids = [...solidById.values()];
+
+  // 이름표는 자리가 고정이라 먼저 놓고 링크 라벨과 태그가 그걸 피한다
+  placed.forEach((p, index) => {
+    if (p.node.label)
+      labels.push({
+        owner: p.node.id,
+        kind: 'name',
+        index,
+        box: labelBox(p),
+        when: defined([p.node.when]),
+      });
+  });
+
+  const links: LaidLink[] = [];
+  (d.links ?? []).forEach((link, index) => {
+    const a = byId.get(link.from);
+    const b = byId.get(link.to);
+    if (!a || !b) return;
+    const others = placed.filter((p) => p !== a && p !== b && p.shape !== 'ghost');
+    const floor = routeLink(a, b, link.route ?? defaultRoute, others, used);
+    mark(a.node.id, dirKey(floor[0]!, floor[1]!));
+    mark(b.node.id, dirKey(floor[floor.length - 1]!, floor[floor.length - 2]!));
+    const pts = floor.map(([x, y]) => project(x, y, 0));
+    let label: Box | undefined;
+    if (link.label) {
+      const w = tagWidth(link.label);
+      const when = defined([link.when]);
+      const cands = [0.5, 0.4, 0.6, 0.3, 0.7].flatMap((f) => {
+        const m = pointAlong(pts, f);
+        return [
+          { x: m[0] - w / 2, y: m[1] - TAG_H - 6, w, h: TAG_H },
+          { x: m[0] - w / 2, y: m[1] + 6, w, h: TAG_H },
+        ];
+      });
+      label =
+        cands[
+          pickBox(
+            cands.map((box) => [{ box, when }]),
+            labels,
+            solids,
+            steps,
+          )
+        ]!;
+      labels.push({ owner: `links[${index}]`, kind: 'link', index, box: label, when });
+    }
+    // 토큰과 라벨은 가운데 근처에 놓이니 자물쇠는 앞쪽 1/5 자리로 비킨다
+    const lockAt = pointAlong(pts, link.label || link.tokens?.length ? 0.2 : 0.5);
+    links.push({ link, index, floor, pts, label, lockAt });
+  });
+
+  const tagBoxes = new Map<string, Box[]>();
+  placed.forEach((p, index) => {
+    const n = p.node;
+    const bb = boundsOf(shapes.get(n.id)!.outline);
+    const boxes: Box[] = [];
+    const tags = n.tags ?? [];
+    const widths = tags.map((t) => tagWidth(t.text, !!t.glyph));
+    const stackH = tags.length * (TAG_H + 5) - 5;
+    const maxW = Math.max(0, ...widths);
+    // 태그 묶음 전체를 오른쪽, 왼쪽, 위 중 한 자리에 둔다. 묶음을 쪼개면 어느 노드 태그인지 헷갈린다
+    const anchors: Pt[] = [
+      [bb.x + bb.w + 6, bb.y + 2],
+      [bb.x - 6 - maxW, bb.y + 2],
+      [bb.x + bb.w / 2 - maxW / 2, bb.y - 8 - stackH],
+    ];
+    const stack = ([x, y]: Pt) =>
+      widths.map((w, j) => ({ x, y: y + j * (TAG_H + 5), w, h: TAG_H }));
+    const own = solids.filter((s) => s !== solidById.get(n.id));
+    // lint가 태그마다 [노드 when, 태그 when]으로 겹침을 보니 자리를 고를 때도 같은 묶음으로 본다
+    const tagWhens = tags.map((t) => defined([n.when, t.when]));
+    if (tags.length) {
+      const stacks = anchors.map(stack);
+      const chosen = pickBox(
+        stacks.map((bs) => bs.map((box, j) => ({ box, when: tagWhens[j]! }))),
+        labels,
+        own,
+        steps,
+      );
+      boxes.push(...stacks[chosen]!);
+    }
+    tags.forEach((_, j) =>
+      labels.push({ owner: n.id, kind: 'tag', index, box: boxes[j]!, when: tagWhens[j]! }),
+    );
+    tagBoxes.set(n.id, boxes);
+  });
+  return { placed, shapes, links, tagBoxes, labels };
+}
