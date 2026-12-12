@@ -354,6 +354,18 @@ ${statusMatrix({
 </div></section>`;
 }
 
+// 본문 계열은 보통 굵기로 보여 준다. eyebrow는 대문자 모노 라벨이라 한글 견본 문장과 안 맞아 뺀다
+const REGULAR_STEPS = new Set(['body', 'caption']);
+const EXCLUDED_STEPS = new Set(['eyebrow']);
+
+function typeStepNames(): string[] {
+  return Object.keys(TYPE_TOKENS)
+    .filter((k) => k.endsWith('-size'))
+    .map((k) => k.replace('--gestalt-type-', '').replace('-size', ''))
+    .filter((s) => !EXCLUDED_STEPS.has(s))
+    .reverse();
+}
+
 function tokens(): string {
   const ladder = [0, 1, 2, 3]
     .map((n) => `<div style="background:${v(`surface-${n}`)}">surface-${n}</div>`)
@@ -367,16 +379,10 @@ function tokens(): string {
         `<div style="border-radius:var(${k})">${esc(k.replace('--gestalt-radius-', ''))}</div>`,
     )
     .join('');
-  const steps = Object.keys(TYPE_TOKENS)
-    .filter((k) => k.endsWith('-size'))
-    .map((k) => k.replace('--gestalt-type-', '').replace('-size', ''))
-    .filter((s) => s !== 'eyebrow')
-    .reverse();
-  const quiet = new Set(['body', 'caption']);
-  const typeRows = steps
+  const typeRows = typeStepNames()
     .map((s) => {
-      const weight = quiet.has(s) ? 'regular' : 'bold';
-      return `<div class="lp-type-row"><code>${esc(s)}</code><span style="font-size:min(var(--gestalt-type-${s}-size),9cqi);line-height:var(--gestalt-type-${s}-line);letter-spacing:var(--gestalt-type-${s}-tracking,normal);font-weight:var(--gestalt-weight-${weight})">전체는 부분의 합보다 크다</span></div>`;
+      const weight = REGULAR_STEPS.has(s) ? 'regular' : 'bold';
+      return `<div class="lp-type-row"><code>${esc(s)}</code><span style="font-size:var(--gestalt-type-${s}-size);line-height:var(--gestalt-type-${s}-line);letter-spacing:var(--gestalt-type-${s}-tracking,normal);font-weight:var(--gestalt-weight-${weight})">전체는 부분의 합보다 크다</span></div>`;
     })
     .join('');
   const bgSwitch = toggleGroupHtml(
