@@ -186,6 +186,15 @@ id를 직접 주면 아래 1번의 첫 수단이 브랜치를 안 따지고 잡�
 - `못 찾음`에는 알림이 따라붙을 수 있습니다. 가리는 법의 amend 분기에 걸린 PR이 그렇습니다. 판정은 `못 찾음` 그대로라 행이 늘지 않고 사용자만 한 줄 더 받습니다.
 - 4번은 로컬을 다시 안 봅니다. 그래서 4번 행의 결과가 전부 `none`입니다.
 
+### base 저장소 remote (`baseRemote`)
+
+판별이 끝나면 fetch에 쓸 remote를 한 번 정합니다. 1.03단계와 3단계 대상 head 떼어 내기가 이 값을 씁니다.
+
+- `github` — PR이 열린 base 저장소를 가리키는 remote입니다. 판별에서 받은 PR `url`의 owner/repo와 맞는 이름을 `git remote -v`에서 찾습니다. 판별 2번으로 확정돼 `url`이 없으면 `target` URL의 owner/repo를 쓰고 번호만 받았으면 `gh repo view --json nameWithOwner` 값을 씁니다. 맞는 remote가 없으면 `https://github.com/<owner>/<repo>.git`을 그대로 넣습니다. 포크에서 리뷰하면 `origin`이 포크라 base 쪽 커밋과 `pull/<번호>/head`가 없습니다. `headRepository`는 쓰지 않습니다. `pull/<번호>/head`는 base 저장소에만 있는 ref입니다.
+- `local`과 `none` — `origin`을 씁니다. 원격이 없으면 비워 둡니다.
+
+`baseRemote`가 비면 fetch를 하지 않습니다.
+
 ## 단계를 건너뛰고 싶어질 때
 
 리뷰를 돌리다 보면 아래 같은 말이 떠오릅니다. 떠오르면 그 단계를 건너뛰지 말고 표의 오른쪽을 읽은 뒤 그대로 진행합니다.
@@ -390,11 +399,11 @@ done
 
 2번을 3번보다 먼저 봅니다. `--is-ancestor`는 같은 커밋을 주면 0을 내서 코드가 안 바뀐 라운드를 `incremental`로 잘못 읽습니다. 0과 1 말고 다른 종료 코드는 128과 같게 봅니다.
 
-5번에서는 없는 커밋만 한 번씩 받아 옵니다. 원격이 없으면 받지 않고 6번으로 갑니다.
+5번에서는 없는 커밋만 한 번씩 받아 옵니다. remote는 [`baseRemote`](#base-저장소-remote-baseremote)이고 비어 있으면 받지 않고 6번으로 갑니다.
 
 ```bash
-git cat-file -e "<sinceSha>^{commit}" || git fetch origin <sinceSha>
-git cat-file -e "<headSha>^{commit}" || git fetch origin <headSha>
+git cat-file -e "<sinceSha>^{commit}" || git fetch -- <baseRemote> <sinceSha>
+git cat-file -e "<headSha>^{commit}" || git fetch -- <baseRemote> <headSha>
 ```
 
 **rebase가 있어도 재리뷰를 끄지 않습니다.** 실제 기록에서 반영 누락이 라운드마다 다시 나온 PR이 1라운드와 2라운드 사이에 rebase했습니다. 거기서 전체 리뷰로 돌아가면 이 단계가 가장 필요한 PR에서 꺼집니다. 대신 PR이 건드린 파일로 좁혀 비교하고 base 쪽 변경이 섞일 수 있다고 알립니다.
@@ -864,7 +873,7 @@ specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<경로
 echo "$specTmp"
 git worktree prune
 # GitHub PR일 때만 돕니다. 로컬 PR과 브랜치, 범위, 커밋 리뷰는 커밋이 이미 레포에 있습니다
-git cat-file -e "<headSha>^{commit}" || git fetch -- <remote> "pull/<번호>/head"
+git cat-file -e "<headSha>^{commit}" || git fetch -- <baseRemote> "pull/<번호>/head"
 # headSha는 3.7단계 입력 준비 4번 표의 값입니다. GitHub PR은 headRefOid와 같습니다
 git worktree add --detach "$specTmp" <headSha> \
   && find "$specTmp" -type l -delete \
@@ -872,7 +881,7 @@ git worktree add --detach "$specTmp" <headSha> \
   || { git worktree remove --force "$specTmp"; echo SPEC_HEAD_FAILED; }
 ```
 
-`<경로 칸>`은 `prTarget`으로 정합니다. `github`는 PR 번호이고 `^[0-9]+$`에 맞아야 합니다. `local`은 로컬 PR id이고 `^[0-9a-f]{8}$`에 맞아야 합니다. `none`은 `head-<headSha 앞 12자>`를 씁니다. 브랜치 이름이나 범위 문자열은 경로에 넣지 않습니다. 치환하기 전에 `<headSha>`는 `^[0-9a-f]{40}$`, `<번호>`는 `^[0-9]+$`에 맞는지 봅니다. `<remote>`를 URL로 채울 때 쓰는 owner와 repo도 각각 `^[A-Za-z0-9._-]+$`에 맞는지 봅니다. 하나라도 안 맞으면 워크트리를 만들지 않고 아래 폴백으로 갑니다.
+`<경로 칸>`은 `prTarget`으로 정합니다. `github`는 PR 번호이고 `^[0-9]+$`에 맞아야 합니다. `local`은 로컬 PR id이고 `^[0-9a-f]{8}$`에 맞아야 합니다. `none`은 `head-<headSha 앞 12자>`를 씁니다. 브랜치 이름이나 범위 문자열은 경로에 넣지 않습니다. 치환하기 전에 `<headSha>`는 `^[0-9a-f]{40}$`, `<번호>`는 `^[0-9]+$`에 맞는지 봅니다. `baseRemote`를 URL로 채울 때 쓰는 owner와 repo도 각각 `^[A-Za-z0-9._-]+$`에 맞는지 봅니다. 하나라도 안 맞으면 워크트리를 만들지 않고 아래 폴백으로 갑니다.
 
 위 블록은 한 호출로 돌립니다. 셸 상태가 다음 호출에 안 남는 런타임에서 나눠 돌리면 `$specTmp`가 빈 채로 `find`가 돌고 링크가 남은 워크트리가 리뷰어에게 넘어갑니다. 정리는 파도가 끝난 뒤 따로 부릅니다.
 
@@ -881,7 +890,6 @@ git worktree add --detach "$specTmp" <headSha> \
 git worktree remove --force "<echo한 절대 경로>"
 ```
 
-`<remote>`는 PR이 열린 base 저장소를 가리키는 remote입니다. 판별에서 받은 PR `url`의 owner/repo와 맞는 이름을 `git remote -v`에서 찾습니다. 포크에서 리뷰하면 `origin`이 포크라 `pull/<번호>/head`가 없습니다. 맞는 remote가 없으면 `https://github.com/<owner>/<repo>.git`을 그대로 넣습니다. `headRepository`는 쓰지 않습니다. `pull/<번호>/head`는 base 저장소에만 있는 ref입니다.
 
 경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 지난 실행이 남긴 `spec-head-*`는 지우지 않습니다. 다른 세션이 쓰는 중일 수 있어서입니다. `git worktree list`에 보이면 리포트의 후속 작업 절에 경로를 한 줄 알립니다.
 
