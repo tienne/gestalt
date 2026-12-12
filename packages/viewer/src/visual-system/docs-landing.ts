@@ -113,7 +113,8 @@ html:not(.js) .lp-switch{display:none}
 
 /**
  * 랜딩 안 배경 바꾸기 버튼. 따로 테마를 들지 않고 문서 사이트 테마 선택기(window.gestaltTheme)를 부른다.
- * 색상 실습에서 바꾼 값도 gestalt-theme 이벤트로 받아 눌림 표시를 맞춘다. 템플릿 리터럴 안이라 백틱을 쓰지 않는다
+ * 색상 실습에서 바꾼 값도 gestalt-theme 이벤트로 받아 눌림 표시를 맞춘다. 사이트 선택기와는 set 호출과 이 이벤트로만 주고받는다.
+ * 템플릿 리터럴 안이라 백틱을 쓰지 않는다
  */
 export const LANDING_JS = `(function(){
   var grp = document.querySelector('.lp-bg-switch');

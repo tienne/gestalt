@@ -439,20 +439,19 @@ function siteJs(): string {
     // 고를 때마다 읽어 주는 자리는 theme-now 하나로 둔다. 둘이 다 알리면 스크린 리더가 같은 변경을 두 번 읽는다
     document.getElementById('theme-now').textContent = '현재 테마: ' + t.id + (t.id === ${JSON.stringify(`${DEFAULT_THEME.background}/${DEFAULT_THEME.accent}`)} ? ' (기본값)' : '') + ', 대비 실패 ' + fails + '건';
   }
-  function sync(){
-    var s = window.gestaltTheme.get();
-    var t = window.gestaltTheme.resolve(s);
+  function sync(ev){
+    var t = ev && ev.detail ? ev.detail : window.gestaltTheme.resolve(window.gestaltTheme.get());
     document.querySelectorAll('input[name=bg]').forEach(function(i){ i.checked = i.value === t.background; });
     document.querySelectorAll('input[name=ac]').forEach(function(i){ i.checked = i.value === t.accent; });
     paint(t);
   }
   document.addEventListener('change', function(ev){
     var i = ev.target;
-    if (i.name === 'bg') paint(window.gestaltTheme.set({ background: i.value }));
-    if (i.name === 'ac') paint(window.gestaltTheme.set({ accent: i.value }));
+    if (i.name === 'bg') window.gestaltTheme.set({ background: i.value });
+    if (i.name === 'ac') window.gestaltTheme.set({ accent: i.value });
   });
-  document.getElementById('theme-reset').addEventListener('click', function(){ window.gestaltTheme.reset(); sync(); });
-  // 랜딩 쇼케이스의 배경 버튼도 같은 선택기를 부른다. 다른 자리에서 바뀐 테마를 이 페이지의 선택과 표에 맞춘다
+  document.getElementById('theme-reset').addEventListener('click', function(){ window.gestaltTheme.reset(); });
+  // set과 reset이 gestalt-theme 이벤트를 내므로 다시 그리기는 이 리스너 한 곳에서 한다. 랜딩 쇼케이스의 배경 버튼이 바꾼 테마도 여기서 받는다
   document.addEventListener('gestalt-theme', sync);
   sync();
 
