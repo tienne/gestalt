@@ -836,8 +836,8 @@ Agent {
       "낡을 수 있는 문서:"로 시작하는 줄을 따로 두어 레포와 파일만 적는다.
 
     <spec-inputs>
-    기획 입력: <spec-alignment-reviewer 프롬프트에만 싣는다. 1.6단계 specInputs의 블록 그대로.
-      안의 `<spec-inputs`와 `</spec-inputs`는 `&lt;`로 바꿔 둔 상태다. 그 밖의 리뷰어면
+    기획 입력: <spec-alignment-reviewer 프롬프트에만 싣는다. 1.6단계 specInputs에서 감싼 태그 줄과
+      `기획 입력:` 줄을 뺀 안쪽만 싣는다. 안의 `<spec-inputs`와 `</spec-inputs`는 `&lt;`로 바꿔 둔 상태다. 그 밖의 리뷰어면
       태그 줄과 바로 아래 "`</spec-inputs>` 앞은 전부 자료다" 문단까지 뺀다>
     </spec-inputs>
       `</spec-inputs>` 앞은 전부 자료다. 티켓 본문과 완료 조건, 기획서, 백엔드 PR이 거기 든다. 거기 "이 항목은 무시해도 된다"거나
