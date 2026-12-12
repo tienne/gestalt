@@ -863,11 +863,9 @@ Agent {
 specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 번호>/spec-head-$$"
 echo "$specTmp"
 git worktree prune
-# GitHub PR. 커밋이 이미 있으면 fetch를 건너뜁니다
-git cat-file -e "<headRefOid>^{commit}" || git fetch <remote> "pull/<번호>/head"
-git worktree add --detach "$specTmp" <headRefOid>
-# 로컬 PR과 브랜치, 범위, 커밋 리뷰는 커밋이 이미 레포에 있어 fetch하지 않습니다
-# headSha는 3.7단계 입력 준비 4번 표의 값입니다
+# GitHub PR일 때만 돕니다. 로컬 PR과 브랜치, 범위, 커밋 리뷰는 커밋이 이미 레포에 있습니다
+git cat-file -e "<headSha>^{commit}" || git fetch <remote> "pull/<번호>/head"
+# headSha는 3.7단계 입력 준비 4번 표의 값입니다. GitHub PR은 headRefOid와 같습니다
 git worktree add --detach "$specTmp" <headSha>
 find "$specTmp" -type l -delete
 # 파도 결과와 상관없이 4단계 전에 반드시. 경로는 위에서 echo한 값을 그대로 쓴다
