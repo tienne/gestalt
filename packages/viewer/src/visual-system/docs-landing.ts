@@ -326,7 +326,7 @@ function proof(sum: ThemeSummary): string {
     label: c.name,
     value: CATALOG.filter((item) => item.category === c.id).length,
   }));
-  const most = byCategory.reduce((a, b) => (b.value > a.value ? b : a));
+  const most = Math.max(...byCategory.map((c) => c.value));
   const source = { label: '문서를 뽑을 때 색 해석기와 카탈로그에서 계산' };
   return `<section class="lp-band is-alt" aria-labelledby="lp-h-proof"><div class="lp-wrap">
 <div class="lp-head"><div><p class="lp-eyebrow">Visual system</p><h3 class="lp-h" id="lp-h-proof">숫자도 같은 언어로</h3></div>
@@ -337,8 +337,8 @@ ${statCard({ value: sum.checks.toLocaleString('ko-KR'), unit: '개', label: `전
 ${statCard({ value: String(CATALOG.length), unit: '개', label: `카탈로그의 시각화 항목, ${CATEGORIES.length}개 분류` })}
 </div>
 <div class="lp-grid lp-g2">
-${barHorizontal({ title: '분류별 시각화 항목 수', unit: '개', max: most.value, items: byCategory, focus: [most.label], source })}
-${donut({ value: kept, denominator: roles, unit: '%', label: '전체 테마에서 보정 없이 원색 그대로 쓰는 역할 색', source })}
+${barHorizontal({ title: '분류별 시각화 항목 수', unit: '개', max: most, items: byCategory, source })}
+${donut({ value: kept, denominator: roles, unit: '%', label: '전체 테마의 보정 대상 역할 색 가운데 원색 그대로 쓰는 색', source })}
 </div>
 <div class="lp-grid">
 ${statusMatrix({
