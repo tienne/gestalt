@@ -869,7 +869,7 @@ Agent {
 **대상 head 떼어 내기.** 셸이 있는 리뷰어는 `git show <headSha>:<경로>`로 head를 읽지만 spec-alignment-reviewer는 그 길이 없습니다. 그래서 이 리뷰어를 띄울 때만 메인이 파도 전에 head를 detached 워크트리로 떼어 내고 그 경로를 코드 위치로 넘깁니다. 로컬 PR도 1.1단계 path를 넘기지 않고 같은 길을 탑니다. 브랜치나 범위, 커밋 리뷰(`prTarget`이 `none`)도 같습니다. 워킹 트리가 리뷰 대상 head라는 보장이 없어서입니다.
 
 ```bash
-specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<경로 칸>/spec-head-$$"
+specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/gestalt-review/<경로 칸>/spec-head-$$"
 echo "$specTmp"
 git worktree prune
 # GitHub PR일 때만 돕니다. 로컬 PR과 브랜치, 범위, 커밋 리뷰는 커밋이 이미 레포에 있습니다
@@ -890,10 +890,10 @@ git worktree add --detach "$specTmp" <headSha> \
 git worktree remove --force "<echo한 절대 경로>"
 ```
 
-경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 메인 세션이 그 전에 죽으면 `spec-head-*`가 남습니다. 그래서 떼어 내기 직전에 `git worktree list --porcelain`에서 `<common-dir>/gestalt-review/*/spec-head-*` 경로만 골라 24시간이 지난 것을 지웁니다.
+경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 메인 세션이 그 전에 죽으면 `spec-head-*`가 남습니다. 그래서 떼어 내기 직전에 `git worktree list --porcelain`에서 `<common-dir>/gestalt-review/*/spec-head-*` 경로만 골라 24시간이 지난 것을 지웁니다. `git worktree list`는 심링크를 푼 실경로를 내므로 `common`과 `specTmp`도 `pwd -P`로 실경로를 씁니다. `pwd`로 두면 심링크 아래 레포에서 경로가 하나도 안 맞아 아무것도 안 지웁니다.
 
 ```bash
-common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
 git worktree list --porcelain | sed -n 's/^worktree //p' \
   | while read -r p; do
       case "$p" in "$common"/gestalt-review/*/spec-head-*) ;; *) continue ;; esac
