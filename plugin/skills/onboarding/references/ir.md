@@ -4,19 +4,19 @@
 
 ## 최상위
 
-| 칸 | 쓰는 것 |
-|---|---|
-| `version` | `1` |
-| `slug` | 저장 폴더 이름. 영문 소문자와 숫자, `-`로 64자까지 |
-| `repo.name` | 레포 이름(40자까지) |
-| `repo.traits` | 레포 특성 꼬리표 1~6개. 화면에는 글자로만 나온다. 고르는 법은 [traits.md](./traits.md) |
-| `repo.kind` | 선택. `harness`, `web-app`, `library`, `cli`, `generic` 중 하나. 칩 표 기본 칸을 고른다. 없으면 `generic` |
-| `map` | 선택. 화면 맨 앞의 기능 지도. 아래 [기능 지도](#기능-지도) |
-| `reader` | 처음 보이는 쪽. `developer` 또는 `nontech`. 사용자가 고른 값을 넣는다. HTML에 기본 독자로 박혀서 주소에 `?reader=`를 안 붙여도 그쪽이 먼저 보인다 |
-| `evidence[]` | 근거 목록(80개까지). `{ id, kind: doc|commit|pr|code, location, note? }` |
-| `commands[]` | 명령 목록(40개까지). `{ name, plain, detail? }` |
-| `questions` | 네 질문 `what`, `principle`, `why`, `start` |
-| `features[]` | 핵심 기능 1~12개 |
+| 칸            | 쓰는 것                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --- | ------------------------ |
+| `version`     | `1`                                                                                                                                               |
+| `slug`        | 저장 폴더 이름. 영문 소문자와 숫자, `-`로 64자까지                                                                                                |
+| `repo.name`   | 레포 이름(40자까지)                                                                                                                               |
+| `repo.traits` | 레포 특성 꼬리표 1~6개. 화면에는 글자로만 나온다. 고르는 법은 [traits.md](./traits.md)                                                            |
+| `repo.kind`   | 선택. `harness`, `web-app`, `library`, `cli`, `generic` 중 하나. 칩 표 기본 칸을 고른다. 없으면 `generic`                                         |
+| `map`         | 선택. 화면 맨 앞의 기능 지도. 아래 [기능 지도](#기능-지도)                                                                                        |
+| `reader`      | 처음 보이는 쪽. `developer` 또는 `nontech`. 사용자가 고른 값을 넣는다. HTML에 기본 독자로 박혀서 주소에 `?reader=`를 안 붙여도 그쪽이 먼저 보인다 |
+| `evidence[]`  | 근거 목록(80개까지). `{ id, kind: doc                                                                                                             | commit | pr  | code, location, note? }` |
+| `commands[]`  | 명령 목록(40개까지). `{ name, plain, detail? }`                                                                                                   |
+| `questions`   | 네 질문 `what`, `principle`, `why`, `start`                                                                                                       |
+| `features[]`  | 핵심 기능 1~12개                                                                                                                                  |
 
 ## 설명 하나
 
@@ -39,12 +39,12 @@
 
 ## 네 질문
 
-| 질문 | 답할 것 | 그림 |
-|---|---|---|
-| `what` | 이 레포가 누구에게 무엇을 해 주나 | 필수 |
-| `principle` | 그 일을 어떤 구조와 순서로 하나 | 필수 |
-| `why` | 왜 다른 방식이 아니라 이 방식인가. 근거는 문서의 설계 절, PR 본문, 큰 커밋 본문 | 필수 |
-| `start` | 무엇을 바꾸려면 어디서 시작하나. `entries[1..10]`에 `{ task, place, command?, evidence }` | 표가 대신한다 |
+| 질문        | 답할 것                                                                                   | 그림          |
+| ----------- | ----------------------------------------------------------------------------------------- | ------------- |
+| `what`      | 이 레포가 누구에게 무엇을 해 주나                                                         | 필수          |
+| `principle` | 그 일을 어떤 구조와 순서로 하나                                                           | 필수          |
+| `why`       | 왜 다른 방식이 아니라 이 방식인가. 근거는 문서의 설계 절, PR 본문, 큰 커밋 본문           | 필수          |
+| `start`     | 무엇을 바꾸려면 어디서 시작하나. `entries[1..10]`에 `{ task, place, command?, evidence }` | 표가 대신한다 |
 
 ## 기능
 
@@ -54,7 +54,15 @@
   "name": "재료 검색",
   "summary": { "developer": "...", "nontech": "..." },
   "commands": ["npm run dev"],
-  "facts": { "columns": [], "rows": [{ "column": "api", "chips": [{ "text": "GET /recipes", "evidence": ["api"], "verified": true }] }] },
+  "facts": {
+    "columns": [],
+    "rows": [
+      {
+        "column": "api",
+        "chips": [{ "text": "GET /recipes", "evidence": ["api"], "verified": true }]
+      }
+    ]
+  },
   "stages": [
     { "kind": "flow", "...": "설명 하나와 같은 칸. 그림 필수" },
     { "kind": "example", "...": "실제 입력 하나를 넣었을 때 무슨 일이 일어나는지" },
@@ -98,7 +106,10 @@
 {
   "columns": [{ "key": "skill", "label": { "developer": "스킬", "nontech": "부르는 이름" } }],
   "rows": [
-    { "column": "skill", "chips": [{ "text": "/review", "evidence": ["review-skill"], "verified": true }] }
+    {
+      "column": "skill",
+      "chips": [{ "text": "/review", "evidence": ["review-skill"], "verified": true }]
+    }
   ]
 }
 ```
@@ -111,27 +122,27 @@
 
 지도와 칩 표의 참조는 lint가 아니라 스키마 검사에서 본다. `validate`가 `INVALID_ONBOARDING` 코드에 경로를 달아 돌려준다.
 
-| 경로 | 막는 것 |
-|---|---|
-| `map.groups.N.features.M` | `features`에 없는 기능 id |
-| `map.groups.N.id` | 묶음 id가 두 번 나옴 |
-| `features.N.facts.columns.M.key` | 칸 key가 두 번 나옴 |
-| `features.N.facts.rows.M.column` | 쓰는 칸 목록에 없는 key, 같은 칸 줄이 두 번 나옴 |
-| `map.groups.N.evidence.M`, `features.N.facts.rows.M.chips.K.evidence.J` | `evidence`에 없는 근거 id |
+| 경로                                                                    | 막는 것                                          |
+| ----------------------------------------------------------------------- | ------------------------------------------------ |
+| `map.groups.N.features.M`                                               | `features`에 없는 기능 id                        |
+| `map.groups.N.id`                                                       | 묶음 id가 두 번 나옴                             |
+| `features.N.facts.columns.M.key`                                        | 칸 key가 두 번 나옴                              |
+| `features.N.facts.rows.M.column`                                        | 쓰는 칸 목록에 없는 key, 같은 칸 줄이 두 번 나옴 |
+| `map.groups.N.evidence.M`, `features.N.facts.rows.M.chips.K.evidence.J` | `evidence`에 없는 근거 id                        |
 
 ### lint가 경고하는 것
 
 아래 둘은 `validate`의 `warnings`로 나오고 render를 막지 않는다.
 
-| 코드 | 경로 | 걸리는 경우 |
-|---|---|---|
-| `MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE` | `map.groups.N.verified`, `features.N.facts.rows.M.chips.K.verified` | `verified: true`인데 `evidence`가 비었다 |
-| `MAP_FEATURE_IN_MANY_GROUPS` | `map.groups.N.features.M` | 앞 묶음에 이미 든 기능을 또 넣었다. 첫 묶음은 두고 두 번째 묶음부터 걸린다. 어느 묶음에도 안 든 기능은 보지 않는다 |
+| 코드                                  | 경로                                                                | 걸리는 경우                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `MAP_FACTS_VERIFIED_WITHOUT_EVIDENCE` | `map.groups.N.verified`, `features.N.facts.rows.M.chips.K.verified` | `verified: true`인데 `evidence`가 비었다                                                                           |
+| `MAP_FEATURE_IN_MANY_GROUPS`          | `map.groups.N.features.M`                                           | 앞 묶음에 이미 든 기능을 또 넣었다. 첫 묶음은 두고 두 번째 묶음부터 걸린다. 어느 묶음에도 안 든 기능은 보지 않는다 |
 
 ## 그림 데이터에서 자주 걸리는 것
 
 - `node-graph`의 노드 좌표는 `x` 0~560, `y` 0~260이다. `group`은 `groups` 배열의 번호다. `steps`가 없는데 `at`을 쓰면 오류다.
-- `iso-scene`은 `node-graph`와 같은 데이터를 받고 노드마다 `shape`(box, slab, cylinder, hex, figure, tower, rack, building, ghost)와 `glyph`를 더 적을 수 있다. 안 적으면 `human: true`는 사람, 나머지는 톱니 아이콘을 얹은 상자로 그린다. `flavor`는 `dts`(흐름)와 `wks`(사람과 신뢰 경계) 가운데 하나다. 좌표를 입체 칸(가로 48, 세로 30)으로 반올림하므로 그보다 가까운 노드는 바닥에서 겹쳐 `ISO_SCENE_OVERLAP` 오류가 난다. 같은 단계에 보이는 라벨이 겹치면 `ISO_SCENE_LABEL_OVERLAP` 경고다.
+- `iso-scene`은 `node-graph`와 같은 데이터를 받고 노드마다 `shape`(box, slab, cylinder, hex, figure, tower, rack, building, ghost)와 `glyph`(globe, server, laptop, database, user, lock, unlock, shield, key, envelope, sealed, card, bank, bolt, hourglass, gear, cloud, phone, eye, warning, check, signal, doc, chip)를 더 적을 수 있다. 안 적으면 `human: true`는 사람, 나머지는 톱니 아이콘을 얹은 상자로 그린다. `flavor`는 `dts`(흐름)와 `wks`(사람과 신뢰 경계) 가운데 하나다. 좌표를 입체 칸(가로 48, 세로 30)의 반 칸 단위로 반올림하므로 노드끼리 가로 72px이나 세로 45px 이상 띄운다(한 축만 넘겨도 된다). 그보다 가까우면 위치에 따라 바닥에서 겹쳐 `ISO_SCENE_OVERLAP` 오류가 난다. 같은 단계에 보이는 라벨이 겹치면 `ISO_SCENE_LABEL_OVERLAP` 경고다.
 - `group-map`의 `href`는 페이지 안 앵커(`#feature-<id>` 같은)만 쓴다.
 - `stepper.sides`(곁가지)는 `from` 카드가 `to` 카드보다 앞이거나 같아야 한다. `stepper.loops`는 뒤 카드에서 앞 카드로 돌아간다.
 - `sequence.loops`는 메시지 id로 반복 구간을 묶는다. 구간끼리 겹치면 `SEQUENCE_LOOP_OVERLAP` 오류다.
