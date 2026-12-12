@@ -105,10 +105,12 @@ describe('옛 토큰 이름', () => {
     });
   });
 
-  it('남는 모션 값은 stagger, activity, linear이고 MotionId 여덟 개는 새 값을 가리킨다', () => {
+  it('단계 밖 모션 값은 stagger, activity, ambient, flash, linear이고 MotionId 여덟 개는 새 값을 가리킨다', () => {
     expect(MOTION_TOKENS).toMatchObject({
       '--gestalt-motion-stagger': '80ms',
       '--gestalt-motion-activity': '1200ms',
+      '--gestalt-motion-ambient': '3200ms',
+      '--gestalt-motion-flash': '1500ms',
       '--gestalt-ease-linear': 'linear',
     });
     expect(MOTIONS.map((m) => [m.id, m.timing])).toEqual([
