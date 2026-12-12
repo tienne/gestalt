@@ -860,15 +860,19 @@ Agent {
 **대상 head 떼어 내기.** 셸이 있는 리뷰어는 `git show <headSha>:<경로>`로 head를 읽지만 spec-alignment-reviewer는 그 길이 없습니다. 그래서 이 리뷰어를 띄울 때만 메인이 파도 전에 head를 detached 워크트리로 떼어 내고 그 경로를 코드 위치로 넘깁니다. 로컬 PR도 1.1단계 path를 넘기지 않고 같은 길을 탑니다.
 
 ```bash
-specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 번호>/spec-head"
+specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 번호>/spec-head-$$"
+echo "$specTmp"
+git worktree prune
 # GitHub PR
 git fetch origin "pull/<번호>/head" && git worktree add --detach "$specTmp" <headRefOid>
 # 로컬 PR은 커밋이 이미 레포에 있어 fetch하지 않습니다
 git worktree add --detach "$specTmp" <headSha>
 find "$specTmp" -type l -delete
-# 3단계 파도가 다 돌아온 뒤
+# 파도 결과와 상관없이 4단계 전에 반드시. 경로는 위에서 echo한 값을 그대로 쓴다
 git worktree remove --force "$specTmp"
 ```
+
+경로를 실행마다 나누는 건 같은 PR을 두 세션이 동시에 리뷰해도 서로의 워크트리를 덮지 않게 하려는 것입니다. 셸 상태가 다음 호출에 안 남는 런타임이 있어 정리할 때는 변수 대신 echo로 받아 둔 절대 경로를 씁니다. 리뷰어가 실패하거나 파도가 중간에 끊겨도 `remove --force`는 4단계로 넘어가기 전에 돕니다. 지난 실행이 남긴 `spec-head-*`는 지우지 않습니다. 다른 세션이 쓰는 중일 수 있어서입니다. `git worktree list`에 보이면 리포트의 후속 작업 절에 경로를 한 줄 알립니다.
 
 심볼릭 링크는 `worktree add` 직후 지웁니다. PR이 레포 밖 파일을 가리키는 링크를 넣으면 Read 도구가 그 링크를 따라가 작성자가 고른 파일을 읽습니다. 지우는 건 이 임시 워크트리의 링크뿐이고 1.1단계 체크아웃의 링크는 건드리지 않습니다.
 
