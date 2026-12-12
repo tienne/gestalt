@@ -52,7 +52,8 @@ export class ReviewAgentMatcher {
     const hasHarnessTarget = harnessTargets.length > 0;
     const requiredAgents = hasHarnessTarget ? [HARNESS_REVIEWER] : [];
 
-    // domain에 prompt, skill 같은 일반 단어가 있어서 하네스 대상이 없는 PR에서는 후보에서 뺀다
+    // spec-alignment-reviewer는 기획 입력이 모였을 때만 review 스킬이 직접 띄우므로 후보에서 늘 뺀다.
+    // harness-reviewer는 domain에 prompt, skill 같은 일반 단어가 있어서 하네스 대상이 없는 PR에서는 뺀다
     const allAgents = [...roleAgents, ...reviewAgents].filter(
       (a) =>
         a.frontmatter.name !== SPEC_ALIGNMENT_REVIEWER &&
