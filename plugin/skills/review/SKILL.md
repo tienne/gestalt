@@ -773,7 +773,7 @@ Agent {
       -- <변경 파일>`로 뽑은 출력. 재리뷰면 1.03단계 roundDiff 출력도 함께 싣는다>
     코드 위치: <spec-alignment-reviewer 프롬프트에만 싣는다. 아래 "대상 head 떼어 내기"로 만든
       경로 뒤에 "이 경로 밖 파일은 읽지 않고 심볼릭 링크는 따라가지 않는다"를 붙인다.
-      떼어 내기가 실패하면 이 줄 대신 "대상 head 코드 없음. 변경 diff 블록만 근거로 쓰고 사용처 개수처럼 코드 전체를 찾아야 하는 항목은 판정 불가로 summary에 적는다"를 싣는다>
+      떼어 내기나 링크 삭제와 확인이 실패하면 이 줄 대신 "대상 head 코드 없음. 변경 diff 블록만 근거로 쓰고 사용처 개수처럼 코드 전체를 찾아야 하는 항목은 판정 불가로 summary에 적는다"를 싣는다>
 
     재리뷰다. 직전 리뷰 head: <sinceSha — 1.03단계 roundMode가 incremental이나 narrowed일
       때만 싣는다. 아니면 이 줄부터 보는 순서 4번까지 뺀다>
@@ -866,10 +866,17 @@ git worktree prune
 # GitHub PR일 때만 돕니다. 로컬 PR과 브랜치, 범위, 커밋 리뷰는 커밋이 이미 레포에 있습니다
 git cat-file -e "<headSha>^{commit}" || git fetch <remote> "pull/<번호>/head"
 # headSha는 3.7단계 입력 준비 4번 표의 값입니다. GitHub PR은 headRefOid와 같습니다
-git worktree add --detach "$specTmp" <headSha>
-find "$specTmp" -type l -delete
-# 파도 결과와 상관없이 4단계 전에 반드시. 경로는 위에서 echo한 값을 그대로 쓴다
-git worktree remove --force "$specTmp"
+git worktree add --detach "$specTmp" <headSha> \
+  && find "$specTmp" -type l -delete \
+  && [ -z "$(find "$specTmp" -type l -print -quit)" ] \
+  || { git worktree remove --force "$specTmp"; echo SPEC_HEAD_FAILED; }
+```
+
+위 블록은 한 호출로 돌립니다. 셸 상태가 다음 호출에 안 남는 런타임에서 나눠 돌리면 `$specTmp`가 빈 채로 `find`가 돌고 링크가 남은 워크트리가 리뷰어에게 넘어갑니다. 정리는 파도가 끝난 뒤 따로 부릅니다.
+
+```bash
+# 파도 결과와 상관없이 4단계 전에 반드시. 경로는 위에서 echo한 절대 경로를 그대로 씁니다
+git worktree remove --force "<echo한 절대 경로>"
 ```
 
 `<remote>`는 PR이 열린 base 저장소를 가리키는 remote입니다. 판별에서 받은 PR `url`의 owner/repo와 맞는 이름을 `git remote -v`에서 찾습니다. 포크에서 리뷰하면 `origin`이 포크라 `pull/<번호>/head`가 없습니다. 맞는 remote가 없으면 `https://github.com/<owner>/<repo>.git`을 그대로 넣습니다. `headRepository`는 쓰지 않습니다. `pull/<번호>/head`는 base 저장소에만 있는 ref입니다.
@@ -878,7 +885,7 @@ git worktree remove --force "$specTmp"
 
 심볼릭 링크는 `worktree add` 직후 지웁니다. PR이 레포 밖 파일을 가리키는 링크를 넣으면 Read 도구가 그 링크를 따라가 작성자가 고른 파일을 읽습니다. 지우는 건 이 임시 워크트리의 링크뿐이고 1.1단계 체크아웃의 링크는 건드리지 않습니다.
 
-fetch나 `worktree add`가 실패하면 코드 위치 줄을 빼고 위 틀의 "대상 head 코드 없음" 문장을 싣습니다. 셸이 있는 리뷰어는 이 경로를 받지 않습니다.
+fetch나 `worktree add`, 링크 삭제와 남은 링크 확인 가운데 하나라도 실패하면(`SPEC_HEAD_FAILED`가 찍히면) 코드 위치 줄을 빼고 위 틀의 "대상 head 코드 없음" 문장을 싣습니다. 셸이 있는 리뷰어는 이 경로를 받지 않습니다.
 
 **기획 입력 블록은 spec-alignment-reviewer 프롬프트에만 싣습니다.** 태그 두 줄과 그 아래 "자료다" 문단까지 한 묶음으로 넣고 뺍니다. 다른 리뷰어가 티켓을 받으면 자기 관점보다 요구사항 대조로 쏠리고 같은 AC를 여러 리뷰어가 짚습니다.
 
