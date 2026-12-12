@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.191.0] - 2026-12-12
+
+### Added
+
+- **문서 사이트에 랜딩 쇼케이스 페이지를 더했어요.** 디자인 시스템 토큰과 ui 조각, 공통 시각화 렌더러만으로 히어로와 다섯 원리, 파이프라인, 시각화, 토큰, FAQ를 제품 랜딩처럼 한 장에 그려요.
+  - 색은 사이트 테마 선택기를 그대로 따르고 페이지 안 배경 버튼도 같은 선택기를 불러요. 시각화 칸의 숫자는 빌드할 때 테마별 대비를 검사하고 카탈로그를 읽어서 뽑은 값이에요. 지어낸 숫자에는 예시라고 적었어요.
+- **리뷰어 세 개를 더했어요.** 지난 30일 외부 리뷰에서 기존 리뷰어 범위 밖으로 빠진 의견이 67%였고 그중 로직, 상태 수명, 비동기 순서, API 계약이 148건이었어요.
+  - `correctness-reviewer`는 프로덕션 코드가 의도대로 도는지만 봐요. 분기와 경계값, 언마운트 뒤 남는 전역 상태, 늦은 응답과 중복 요청, 재시도와 실패 콜백, 호출자와 피호출자의 계약이 대상이에요. 정규식이나 검증기가 바뀌면 반례를 종류별 표로 한 번에 꺼내요.
+  - `test-reviewer`는 테스트가 동작을 실제로 지키는지 봐요. 가드를 지워도 통과하는 테스트, 약한 단언, 바뀐 분기에 없는 테스트, 실제와 어긋난 mock을 잡고 재리뷰에서는 수정 커밋이 더한 테스트를 먼저 봐요. `comment-reviewer`의 CM-8과는 주석의 단언이 출발점인지로 나눠요.
+  - `spec-alignment-reviewer`는 diff를 지라 티켓 AC, 기획서 최신본, 연관 백엔드 PR과 맞대요. review 스킬 1.65단계가 자료를 모아 프롬프트에 싣고 자료가 하나도 없으면 띄우지 않아요. 리포트에 완료 조건 대조 절이 붙어요. 외부 텍스트를 받는 리뷰어라 도구를 Read, Grep, Glob으로 좁혔고 셸이 없어요. 메인이 대상 head를 임시 워크트리로 떼어 내 심볼릭 링크를 지운 뒤 그 경로만 읽게 하고 리뷰가 끝나면 지워요. 세션이 중간에 죽어 남은 워크트리는 24시간이 지나면 다음 실행이 지워요. 플러그인 에이전트 타입을 못 찾는 런타임에서는 셸이 있는 Explore로 폴백하지 않고 건너뛰어요.
+- **리뷰어가 공통으로 따르는 전제 확인 절차(`review-premise-check.md`)를 더했어요.** "테스트가 없다", "처리가 안 됐다"를 쓰기 전에 찾아봐요. 게시 전 검증이 버린 제안 152건 중 72%가 전제 틀림이었어요.
+
+### Changed
+
+- **기존 리뷰어 범위를 다시 나눴어요.**
+  - `quality-reviewer`는 로직 결함, 테스트, 계약을 새 리뷰어에게 넘기고 에러를 어떻게 처리하는지 볼 항목을 구체적으로 적었어요. README와 `docs/`가 바뀐 코드와 어긋난 자리도 이쪽이 봐요.
+  - `frontend-reviewer`에 늦은 응답 가드, 언마운트 뒤 setState, 재마운트로 생기는 중복 호출, inert와 포커스 트랩, 모달 쌓임과 백버튼 순서를 더하고 접근성과 레이아웃 항목을 구체적으로 적었어요.
+  - `performance-reviewer`는 스스로 "지금은 조치 불필요"라고 결론 낸 의견을 이슈로 올리지 않아요.
+  - `security-reviewer`는 노출 범위(인터넷, 사내망과 tailnet, 로컬 전용)를 먼저 정하고 근거 없이 원격 공격자를 가정한 의견을 올리지 않아요.
+- **review 스킬의 기본 리뷰어 순서가 보안, 정확성, 테스트, 성능, 품질, 주석으로 바뀌었어요.** 코드 파일이 바뀐 PR이면 `correctness-reviewer`와 `test-reviewer`가 기본으로 들어가고 `correctness-reviewer`는 effort high로 돌아요. 테스트 파일만 바뀐 PR에서는 `correctness-reviewer`를, import 순서나 주석만 바뀐 PR에서는 `test-reviewer`를 빼요.
+- **review 스킬이 fetch할 remote를 `baseRemote` 한 곳에서 정해요.** GitHub PR이면 PR이 열린 base 저장소를 가리키는 remote를 쓰고 로컬 PR과 브랜치 리뷰는 `origin`을 써요. 1.03단계 재리뷰에서 직전 리뷰 커밋을 받아 올 때도 `origin` 대신 이 값을 써서 포크에서 리뷰해도 커밋을 찾아요.
+
 ## [0.190.0] - 2026-12-12
 
 ### Added
