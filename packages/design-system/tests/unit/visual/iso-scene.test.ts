@@ -576,6 +576,22 @@ describe('런타임', () => {
     expect(tok.getAttribute('transform')).toBe(home);
   });
 
+  it('인쇄하는 동안 토큰을 정지 자리에 두고 인쇄가 끝나면 다시 돌린다', () => {
+    const { window, raf, document } = boot([ISO_SCENE_JS]);
+    const tok = document.querySelector('.iso-token')!;
+    const home = tok.getAttribute('transform');
+    const frame = raf.mock.calls[0]![0];
+    frame(1234);
+    expect(tok.getAttribute('transform')).not.toBe(home);
+    window.dispatchEvent(new window.Event('beforeprint'));
+    expect(tok.getAttribute('transform')).toBe(home);
+    frame(2345);
+    expect(tok.getAttribute('transform')).toBe(home);
+    const before = raf.mock.calls.length;
+    window.dispatchEvent(new window.Event('afterprint'));
+    expect(raf.mock.calls.length).toBe(before + 1);
+  });
+
   it('apply는 단계 조건대로 클래스와 지표 값, 이름을 바꾼다', () => {
     const { iso, fig } = boot([ISO_SCENE_JS], { reduce: true });
     iso.apply(fig, 1);
