@@ -95,6 +95,8 @@ export interface LaidLink {
 export interface LaidLabel {
   owner: string;
   kind: 'name' | 'tag' | 'link';
+  /** 이름표와 태그는 nodes 안 순서, 연결 라벨은 links 안 순서. id가 겹쳐도 lint가 맞는 자리를 가리키게 따로 둔다 */
+  index: number;
   box: Box;
   when: IsoWhen[];
 }
@@ -117,31 +119,43 @@ export function together(a: readonly IsoWhen[], b: readonly IsoWhen[], steps: nu
   return ks.some((k) => [...a, ...b].every((w) => activeAt(w, k)));
 }
 
+interface Piece {
+  box: Box;
+  when: IsoWhen[];
+}
+
 /**
  * 후보 자리 중 덜 가리는 곳을 고른다. 함께 보이는 다른 라벨과 겹치면 크게, 도형을 덮으면 작게 친다.
- * 점수가 같으면 앞 후보를 쓰니 후보는 선호 순서대로 넘긴다.
+ * 후보 하나는 조각 여러 개일 수 있다. 태그 묶음은 태그마다 보이는 단계가 달라서 조각별로 점수를 매겨 더한다.
+ * 점수가 같으면 앞 후보를 쓰니 후보는 선호 순서대로 넘긴다. 고른 후보의 순서를 돌려준다.
  */
 function pickBox(
-  cands: readonly Box[],
-  when: IsoWhen[],
+  cands: readonly (readonly Piece[])[],
   labels: readonly LaidLabel[],
   solids: readonly Box[],
   steps: number,
-): Box {
-  const score = (b: Box) =>
-    labels.reduce(
-      (s, l) => s + (together(when, l.when, steps) ? overlapArea(b, l.box) * 10 : 0),
+): number {
+  const score = (pieces: readonly Piece[]) =>
+    pieces.reduce(
+      (sum, { box, when }) =>
+        sum +
+        labels.reduce(
+          (s, l) => s + (together(when, l.when, steps) ? overlapArea(box, l.box) * 10 : 0),
+          0,
+        ) +
+        solids.reduce((s, o) => s + overlapArea(box, o), 0),
       0,
-    ) + solids.reduce((s, o) => s + overlapArea(b, o), 0);
-  let best = cands[0]!;
-  let bestScore = score(best);
-  for (const c of cands.slice(1)) {
+    );
+  let best = 0;
+  let bestScore = score(cands[0]!);
+  cands.forEach((c, i) => {
+    if (i === 0) return;
     const sc = score(c);
     if (sc < bestScore - 0.5) {
-      best = c;
+      best = i;
       bestScore = sc;
     }
-  }
+  });
   return best;
 }
 
@@ -162,14 +176,16 @@ export function layoutScene(d: IsoSceneData): SceneLayout {
   const solids = [...solidById.values()];
 
   // 이름표는 자리가 고정이라 먼저 놓고 링크 라벨과 태그가 그걸 피한다
-  for (const p of placed)
+  placed.forEach((p, index) => {
     if (p.node.label)
       labels.push({
         owner: p.node.id,
         kind: 'name',
+        index,
         box: labelBox(p),
         when: defined([p.node.when]),
       });
+  });
 
   const links: LaidLink[] = [];
   (d.links ?? []).forEach((link, index) => {
@@ -192,8 +208,16 @@ export function layoutScene(d: IsoSceneData): SceneLayout {
           { x: m[0] - w / 2, y: m[1] + 6, w, h: TAG_H },
         ];
       });
-      label = pickBox(cands, when, labels, solids, steps);
-      labels.push({ owner: `links[${index}]`, kind: 'link', box: label, when });
+      label =
+        cands[
+          pickBox(
+            cands.map((box) => [{ box, when }]),
+            labels,
+            solids,
+            steps,
+          )
+        ]!;
+      labels.push({ owner: `links[${index}]`, kind: 'link', index, box: label, when });
     }
     // 토큰과 라벨은 가운데 근처에 놓이니 자물쇠는 앞쪽 1/5 자리로 비킨다
     const lockAt = pointAlong(pts, link.label || link.tokens?.length ? 0.2 : 0.5);
@@ -201,7 +225,7 @@ export function layoutScene(d: IsoSceneData): SceneLayout {
   });
 
   const tagBoxes = new Map<string, Box[]>();
-  for (const p of placed) {
+  placed.forEach((p, index) => {
     const n = p.node;
     const bb = boundsOf(shapes.get(n.id)!.outline);
     const boxes: Box[] = [];
@@ -215,29 +239,25 @@ export function layoutScene(d: IsoSceneData): SceneLayout {
       [bb.x - 6 - maxW, bb.y + 2],
       [bb.x + bb.w / 2 - maxW / 2, bb.y - 8 - stackH],
     ];
-    const when = defined([n.when]);
     const stack = ([x, y]: Pt) =>
       widths.map((w, j) => ({ x, y: y + j * (TAG_H + 5), w, h: TAG_H }));
     const own = solids.filter((s) => s !== solidById.get(n.id));
-    const bound = (bs: Box[]): Box =>
-      bs.length
-        ? { x: Math.min(...bs.map((b) => b.x)), y: bs[0]!.y, w: maxW, h: stackH }
-        : { x: 0, y: 0, w: 0, h: 0 };
+    // lint가 태그마다 [노드 when, 태그 when]으로 겹침을 보니 자리를 고를 때도 같은 묶음으로 본다
+    const tagWhens = tags.map((t) => defined([n.when, t.when]));
     if (tags.length) {
-      const tagWhen = defined([n.when, ...tags.map((t) => t.when)]);
+      const stacks = anchors.map(stack);
       const chosen = pickBox(
-        anchors.map((a) => bound(stack(a))),
-        tagWhen.length ? tagWhen : when,
+        stacks.map((bs) => bs.map((box, j) => ({ box, when: tagWhens[j]! }))),
         labels,
         own,
         steps,
       );
-      boxes.push(...stack([chosen.x, chosen.y]));
+      boxes.push(...stacks[chosen]!);
     }
-    tags.forEach((t, j) =>
-      labels.push({ owner: n.id, kind: 'tag', box: boxes[j]!, when: defined([n.when, t.when]) }),
+    tags.forEach((_, j) =>
+      labels.push({ owner: n.id, kind: 'tag', index, box: boxes[j]!, when: tagWhens[j]! }),
     );
     tagBoxes.set(n.id, boxes);
-  }
+  });
   return { placed, shapes, links, tagBoxes, labels };
 }

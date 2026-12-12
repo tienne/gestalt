@@ -151,9 +151,12 @@ export function sizeOf(n: IsoNode): { shape: IsoShapeKind; w: number; d: number;
   return { shape, w: n.size?.w ?? base.w, d: n.size?.d ?? base.d, h: n.size?.h ?? base.h };
 }
 
+export const LAYER_COLS = 3;
+export const LAYER_ROWS = 3.5;
+
 /**
  * 좌표가 없는 노드는 연결을 따라 층을 나눠 놓는다. 들어오는 연결이 없는 노드가 맨 왼쪽 층이고
- * 층마다 3칸씩 오른쪽으로, 층 안에서는 3줄씩 아래로 벌린다. 연결이 돌아도 노드 수만큼만 돌고 멈춘다.
+ * 층마다 LAYER_COLS칸씩 오른쪽으로, 층 안에서는 LAYER_ROWS줄씩 아래로 벌린다. 연결이 돌아도 노드 수만큼만 돌고 멈춘다.
  */
 export function autoCells(
   nodes: readonly IsoNode[],
@@ -182,7 +185,7 @@ export function autoCells(
   const out = new Map<string, IsoCell>();
   for (const [r, members] of layers)
     members.forEach((id, i) =>
-      out.set(id, { col: r * 3, row: (i - (members.length - 1) / 2) * 3.5 }),
+      out.set(id, { col: r * LAYER_COLS, row: (i - (members.length - 1) / 2) * LAYER_ROWS }),
     );
   return out;
 }

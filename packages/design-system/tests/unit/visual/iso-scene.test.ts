@@ -199,6 +199,8 @@ describe('lint', () => {
     });
     expect(issues.filter((i) => i.code === 'step-range').map((i) => i.path)).toEqual([
       'nodes[0].state.on',
+    ]);
+    expect(issues.filter((i) => i.code === 'metric-length').map((i) => i.path)).toEqual([
       'metrics[0].values',
     ]);
   });
