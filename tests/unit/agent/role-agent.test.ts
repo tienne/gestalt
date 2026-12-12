@@ -349,6 +349,22 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     }
   });
 
+  it('mock 어긋남은 test-reviewer만 Review Focus에 두고 correctness-reviewer는 넘긴다', () => {
+    const registry = loadWithReview();
+    const correctness = registry.getByName('correctness-reviewer')!.systemPrompt;
+    const test = registry.getByName('test-reviewer')!.systemPrompt;
+
+    // 같은 PR에서 둘이 같은 mock 줄에 같은 의견을 달던 문구가 되살아나면 안 된다
+    expect(correctness).not.toContain(
+      'mock이 실제 응답과 다른 모양으로 프로덕션 분기를 통과시키는지',
+    );
+    expect(correctness).toContain(
+      '테스트의 mock이 실제와 다른 모양인 자리는 `test-reviewer`가 봅니다',
+    );
+    expect(test).toContain('**mock과 실제 계약의 어긋남**');
+    expect(test).toContain('프로덕션 계약 결함이라 `correctness-reviewer`가 냅니다');
+  });
+
   it('visual-reviewer는 review 파이프라인에 실리고 요구사항 확인 안 된 화면은 이슈로 안 올린다', () => {
     const registry = loadWithReview();
 
