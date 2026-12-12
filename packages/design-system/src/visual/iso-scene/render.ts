@@ -16,12 +16,17 @@ import { glyphAt, ISO_GLYPHS, type IsoGlyph } from './glyphs.js';
 import {
   activeAt,
   COL_PX,
+  ISO_FLAVORS,
+  ISO_MARKS,
+  ISO_STATE_WORDS,
+  ISO_TONES,
   labelBox,
   ROW_PX,
   TAG_H,
   tagWidth,
   textWidth,
   whenAttr,
+  type IsoMark,
   type IsoSceneData,
   type IsoToken,
   type IsoTone,
@@ -56,7 +61,18 @@ function gate(parts: readonly Gate[], k: number): { attr: string; cls: string } 
 }
 
 const toneClass = (t: IsoTone | 'accent' | undefined): string =>
-  t === undefined ? 'iso-tone-neutral' : `iso-tone-${t}`;
+  t !== undefined && ISO_TONES.includes(t) ? `iso-tone-${t}` : 'iso-tone-neutral';
+
+const markClass = (t: IsoMark | undefined): string =>
+  t !== undefined && ISO_MARKS.includes(t) ? `iso-mark-${t}` : 'iso-mark-neutral';
+
+const TONE_WORD: Partial<Record<IsoTone | 'accent', string>> = {
+  success: '성공',
+  warning: '주의',
+  danger: '위험',
+  info: '정보',
+  accent: '진행 중',
+};
 
 /** 잉크 테두리와 딱딱한 그림자를 단 알약 이름표 */
 function pill(
@@ -101,7 +117,7 @@ function badge(cls: string, glyph: IsoGlyph, x: number, y: number): string {
   return `<g class="iso-badge ${cls}"><circle class="iso-badge-bg" cx="${r2(x)}" cy="${r2(y)}" r="10"/>${glyphAt(glyph, x, y, 13)}</g>`;
 }
 
-/** 이름표를 바닥 사각형 기준으로 정한 자리. lint와 같은 함수를 쓴다 */
+/** 노드 하나의 도형과 바닥판, 글리프, 상태 배지. 상태 배지는 모두 그려 두고 클래스로 켜고 끈다 */
 function nodeLayer(p: PlacedNode, s: ShapeOut, flavor: IsoSceneData['flavor'], k: number): string {
   const n = p.node;
   const st = n.state ?? {};
@@ -136,7 +152,12 @@ function nodeLayer(p: PlacedNode, s: ShapeOut, flavor: IsoSceneData['flavor'], k
     badge('iso-b-pwned', 'unlock', bx, by) +
     badge('iso-b-warn', 'warning', bx, by);
   const cls = ['iso-node', toneClass(n.tone), `iso-k-${p.shape}`, g.cls].filter(Boolean).join(' ');
-  return `<g class="${cls}"${g.attr} data-id="${esc(n.id)}" role="listitem" aria-label="${esc(n.label ?? n.id)}"><path class="iso-plate" d="${polyPath(plate)}"/>${s.svg}${face}${glyph}${badges}</g>`;
+  const name = n.label ?? n.id;
+  const states = (Object.keys(ISO_STATE_WORDS) as (keyof typeof ISO_STATE_WORDS)[])
+    .filter((key) => st[key] !== undefined && activeAt(st[key], k))
+    .map((key) => ISO_STATE_WORDS[key]);
+  const aria = states.length ? `${name}, ${states.join(', ')}` : name;
+  return `<g class="${cls}"${g.attr} data-id="${esc(n.id)}" data-iso-name="${esc(name)}" role="listitem" aria-label="${esc(aria)}"><path class="iso-plate" d="${polyPath(plate)}"/>${s.svg}${face}${glyph}${badges}</g>`;
 }
 
 /** FNV-1a 32비트 시작값과 곱수. 같은 페이지의 장면끼리 패턴 id가 안 겹치게 짧은 해시를 만든다 */
@@ -158,6 +179,7 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
   const steps = d.steps ?? [];
   const k = steps.length > 1 ? steps.length : Number.MAX_SAFE_INTEGER;
   const { placed, shapes, links: laid, tagBoxes } = layoutScene(d);
+  const labelOf = new Map(d.nodes.map((n) => [n.id, n.label ?? n.id]));
   const boxes: Box[] = [];
   for (const s of shapes.values()) boxes.push(boundsOf(s.outline));
 
@@ -196,7 +218,16 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
       const cls = ['iso-link', toneClass(l.tone ?? 'neutral'), l.dashed ? 'is-dashed' : '', g.cls]
         .filter(Boolean)
         .join(' ');
-      return `<g class="${cls}"${g.attr} data-link="${i}"><path class="iso-link-line" d="${pts.map((p, j) => `${j ? 'L' : 'M'}${r2(p[0])},${r2(p[1])}`).join(' ')}"/>${heads}${tokens}${lock}</g>`;
+      // 연결 톤은 색으로만 갈리므로 톤 뜻을 이름에 같이 적는다
+      const tone = l.tone ? TONE_WORD[l.tone] : undefined;
+      const aria = [
+        l.label ?? `${labelOf.get(l.from) ?? l.from}에서 ${labelOf.get(l.to) ?? l.to}까지`,
+        tone,
+        l.dashed ? '미정' : undefined,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      return `<g class="${cls}"${g.attr} data-link="${i}" aria-label="${esc(aria)}"><path class="iso-link-line" d="${pts.map((p, j) => `${j ? 'L' : 'M'}${r2(p[0])},${r2(p[1])}`).join(' ')}"/>${heads}${tokens}${lock}</g>`;
     })
     .join('');
 
@@ -231,7 +262,7 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
         boxes.push(box);
         const tg = gate([['show', t.when]], k);
         out += pill(box.x, box.y, t.text, {
-          cls: [`iso-mark-${t.tone ?? 'neutral'}`, tg.cls].filter(Boolean).join(' '),
+          cls: [markClass(t.tone), tg.cls].filter(Boolean).join(' '),
           glyph: t.glyph,
           extra: tg.attr,
         });
@@ -261,7 +292,9 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
       .map((l, i) => {
         const ly = 30 + i * lineH;
         const mg = l.mark ? gate([['mark', l.mark.when ?? true]], k) : { attr: '', cls: '' };
-        const markCls = l.mark ? ` iso-pmark-${l.mark.tone} ${mg.cls}` : '';
+        const pmark =
+          l.mark?.tone === 'success' || l.mark?.tone === 'danger' ? l.mark.tone : 'neutral';
+        const markCls = l.mark ? ` iso-pmark-${pmark} ${mg.cls}` : '';
         return `<g class="iso-pline${markCls}"${mg.attr}><rect class="iso-pline-bg" x="6" y="${ly}" width="${w - 12}" height="${lineH - 2}" rx="4"/><text class="iso-t iso-pnum" x="14" y="${ly + 13}">${i + 1}</text><text class="iso-t" x="30" y="${ly + 13}">${esc(l.text)}</text></g>`;
       })
       .join('');
@@ -276,10 +309,10 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
   const vh = Math.ceil(vb.h + pad * 2);
   const pid = hashId(d);
   const grid = `<defs><pattern id="${pid}-grid" width="28" height="14" patternUnits="userSpaceOnUse"><path class="iso-grid-line" d="M0,0 L28,14 M0,14 L28,0"/></pattern></defs><rect class="iso-stage" x="${x0}" y="${y0}" width="${vw}" height="${vh}"/><rect class="iso-grid" x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#${pid}-grid)"/>`;
-  const svg = `<svg class="iso-svg" viewBox="${x0} ${y0} ${vw} ${vh}" style="max-width:${Math.round(vw * 1.3)}px" role="list" aria-label="${esc(d.title ?? '아이소메트릭 장면')}">${grid}<g class="iso-links">${links}</g><g class="iso-nodes">${nodes}</g><g class="iso-labels">${linkLabels.join('')}${tags}</g>${panel}</svg>`;
+  const svg = `<svg class="iso-svg" viewBox="${x0} ${y0} ${vw} ${vh}" style="max-width:${Math.round(vw * 1.3)}px;min-width:${Math.round(vw * 0.8)}px" role="list" aria-label="${esc(d.title ?? '아이소메트릭 장면')}">${grid}<g class="iso-links">${links}</g><g class="iso-nodes">${nodes}</g><g class="iso-labels">${linkLabels.join('')}${tags}</g>${panel}</svg>`;
 
   const metrics = d.metrics?.length
-    ? `<div class="iso-metrics">${d.metrics
+    ? `<div class="iso-metrics" aria-live="polite" aria-atomic="false">${d.metrics
         .map((m) => {
           const g = gate([['changed', m.changed]], k);
           const vals =
@@ -288,7 +321,7 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
               : '';
           const value =
             m.values && m.values.length === steps.length ? m.values[m.values.length - 1]! : m.value;
-          return `<div class="iso-metric iso-mark-${m.tone ?? 'neutral'} ${g.cls}"${g.attr}>${m.glyph ? miniGlyph(m.glyph) : ''}<span class="iso-m-label">${esc(m.label)}</span><b class="iso-m-value"${vals}>${esc(value)}</b></div>`;
+          return `<div class="iso-metric ${markClass(m.tone)} ${g.cls}"${g.attr}>${m.glyph ? miniGlyph(m.glyph) : ''}<span class="iso-m-label">${esc(m.label)}</span><b class="iso-m-value"${vals}>${esc(value)}</b></div>`;
         })
         .join('')}</div>`
     : '';
@@ -302,12 +335,15 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
         .join('')}</ul>`
     : '';
 
-  return frame(id, `${metrics}<div class="iso-stage-wrap">${svg}</div>${legend}`, {
+  // 좁은 화면에서는 장면을 줄이지 않고 가로로 스크롤한다. 키보드로도 스크롤하게 초점을 받는다
+  const wrap = `<div class="iso-stage-wrap" tabindex="0" role="region" aria-label="${esc(d.title ?? '아이소메트릭 장면')}">${svg}</div>`;
+  const flavor = ISO_FLAVORS.includes(d.flavor) ? d.flavor : 'dts';
+  return frame(id, `${metrics}${wrap}${legend}`, {
     title: d.title,
     caption: d.caption,
     source: d.source,
     steps,
-    cls: `iso-scene iso-${d.flavor}`,
+    cls: `iso-scene iso-${flavor}`,
     aria: d.title,
   });
 }

@@ -10,6 +10,15 @@ const v = (role: string) => `var(--gestalt-color-${role})`;
 
 const DERIVE = `--iso-top:oklch(from color-mix(in oklab,var(--iso-c) 38%,${v('surface-0')}) max(l,.62) c h);--iso-sl:oklch(from var(--iso-top) calc(l - .07) c h);--iso-sr:oklch(from var(--iso-top) calc(l - .2) c h)`;
 
+/**
+ * 상대 색(oklch from)을 못 읽는 브라우저용 기본값. 사용자 정의 속성은 어떤 값이든 받아서 같은 규칙에 두 번 적어도
+ * 뒤 값이 이기고 fill에 대입될 때 무효가 되어 검정으로 떨어진다. 그래서 기본값을 먼저 두고 상대 색은 @supports 안에서만 덮는다.
+ * 밝기를 직접 못 내리니 옆면은 계열 색을 더 진하게 섞어 윗면과 구분만 한다.
+ */
+const DERIVE_FALLBACK = `--iso-top:color-mix(in oklab,var(--iso-c) 38%,${v('surface-0')});--iso-sl:color-mix(in oklab,var(--iso-c) 60%,${v('surface-0')});--iso-sr:color-mix(in oklab,var(--iso-c) 82%,${v('surface-0')})`;
+
+const DERIVED = '.iso-node,.iso-plinth,.iso-link,.iso-badge,.iso-tag,.iso-metric,.iso-legend li';
+
 const TONE_ROLES: [string, string][] = [
   ['1', 'series-1'],
   ['2', 'series-2'],
@@ -29,14 +38,16 @@ const MARKS = ['success', 'warning', 'danger', 'info'] as const;
 
 export const ISO_SCENE_CSS = `
 .iso-scene{--iso-ink:${v('text-primary')};--iso-c:${v('line-strong')}}
-.iso-stage-wrap{min-width:0}
+.iso-stage-wrap{min-width:0;overflow-x:auto}
 .iso-svg{display:block;width:100%;height:auto;margin-inline:auto}
 .iso-stage{fill:${v('surface-1')}}
 .iso-dts .iso-stage{fill:var(--gestalt-color-sheet,${v('surface-1')})}
 .iso-grid-line{fill:none;stroke:${v('line-subtle')};stroke-width:.6}
 .iso-wks .iso-grid-line{opacity:.55}
 ${TONE_ROLES.map(([k, r]) => `.iso-tone-${k}{--iso-c:${v(r)}}`).join('')}
-.iso-node,.iso-plinth,.iso-link,.iso-badge,.iso-tag,.iso-metric,.iso-legend li{${DERIVE}}
+${DERIVED}{${DERIVE_FALLBACK}}
+.iso-slot,.iso-win{fill:var(--iso-sr)}
+@supports (color:oklch(from currentColor l c h)){${DERIVED}{${DERIVE}}.iso-slot{fill:oklch(from var(--iso-sl) calc(l - .3) c h)}.iso-win{fill:oklch(from var(--iso-sl) calc(l - .24) c h)}}
 .iso-plinth{--iso-c:${v('line-strong')}}
 .iso-node.is-pwned{--iso-c:${v('danger-fill')}}
 .iso-top{fill:var(--iso-top)}
@@ -48,8 +59,6 @@ ${TONE_ROLES.map(([k, r]) => `.iso-tone-${k}{--iso-c:${v(r)}}`).join('')}
 .iso-dts .iso-hull{stroke-width:var(--gestalt-stroke-thin)}
 .iso-lattice{fill:none;stroke:var(--iso-ink);stroke-width:var(--gestalt-stroke-base);stroke-linecap:round}
 .iso-wave{fill:none;stroke:var(--iso-c);stroke-width:var(--gestalt-stroke-strong);stroke-linecap:round}
-.iso-slot{fill:oklch(from var(--iso-sl) calc(l - .3) c h)}
-.iso-win{fill:oklch(from var(--iso-sl) calc(l - .24) c h)}
 .iso-led,.iso-g-led{fill:${v('success-fill')}}
 .iso-ghost{fill:color-mix(in oklab,${v('surface-0')} 50%,transparent);stroke:${v('line-strong')};stroke-width:var(--gestalt-stroke-base);stroke-dasharray:var(--gestalt-dash-pending)}
 .iso-plate{display:none;fill:${v('success-subtle')};stroke:${v('success-fill')};stroke-width:var(--gestalt-stroke-strong);stroke-linejoin:round}
@@ -110,10 +119,9 @@ ${MARKS.map((m) => `.iso-pline.is-mark.iso-pmark-${m}>.iso-pline-bg{fill:${v(`${
 .iso-node.is-on>.iso-plate{animation:iso-pop var(--gestalt-duration-pop) var(--gestalt-ease-pop)}
 .iso-metric.is-flash{animation:iso-flash var(--gestalt-motion-flash) var(--gestalt-ease-base)}
 .iso-wave{animation:iso-wave var(--gestalt-motion-ambient) var(--gestalt-ease-linear) infinite;animation-delay:calc(var(--i) * var(--gestalt-motion-stagger) * 4)}
-.iso-token{transition:opacity var(--gestalt-duration-base) var(--gestalt-ease-base)}
 @keyframes iso-pop{from{opacity:0}to{opacity:1}}
 @keyframes iso-flash{0%,40%{background:${v('success-subtle')}}100%{background:${v('surface-0')}}}
 @keyframes iso-wave{0%{opacity:0}30%{opacity:1}80%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){:root:not([data-gestalt-motion="full"]) .iso-scene *{animation:none!important;transition:none!important}}
-@media print{.iso-scene *{animation:none!important}.iso-wave{opacity:1}}
+@media print{.iso-scene *{animation:none!important}.iso-wave{opacity:1}.iso-stage-wrap{overflow:visible}.iso-svg{min-width:0!important}}
 `;

@@ -1,13 +1,27 @@
 import type { GraphEdge, GraphNode, Source } from '../render.js';
 import { project, unproject, type Box, type Pt } from './geometry.js';
 import type { IsoGlyph } from './glyphs.js';
-import { SHAPE_SIZE, type IsoFlavor, type IsoShapeKind } from './shapes.js';
+import { ISO_SHAPE_KINDS, SHAPE_SIZE, type IsoFlavor, type IsoShapeKind } from './shapes.js';
 
 /** 단계 조건. true는 늘, 숫자 k는 k단계부터, [a, b]는 a단계부터 b단계까지 */
 export type IsoWhen = boolean | number | readonly [number, number];
 
 export type IsoTone = 1 | 2 | 3 | 4 | 5 | 6 | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 export type IsoMark = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+
+/** 클래스 이름에 그대로 붙는 값들의 허용 목록. 손으로 쓴 데이터의 엉뚱한 값이 class 속성을 깨지 않게 렌더러가 이 목록 밖 값을 기본값으로 바꾼다 */
+export const ISO_MARKS: readonly IsoMark[] = ['success', 'warning', 'danger', 'info', 'neutral'];
+export const ISO_TONES: readonly (IsoTone | 'accent')[] = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  ...ISO_MARKS,
+  'accent',
+];
+export const ISO_FLAVORS: readonly IsoFlavor[] = ['dts', 'wks'];
 export type IsoToken = 'envelope' | 'sealed' | 'key' | 'dot';
 
 /** 화면 칸. col 하나는 가로 56px, row 하나는 세로 28px이고 반 칸도 받는다 */
@@ -32,6 +46,15 @@ export interface IsoNodeState {
   shield?: IsoWhen;
   lock?: IsoWhen;
 }
+
+/** 화면 낭독기가 노드 이름 뒤에 읽는 상태 낱말. 렌더러가 처음 이름을 만들고 런타임이 단계마다 같은 낱말로 다시 만든다 */
+export const ISO_STATE_WORDS: Readonly<Record<keyof IsoNodeState, string>> = {
+  on: '강조',
+  warn: '경고',
+  pwned: '뚫림',
+  shield: '보호',
+  lock: '잠김',
+};
 
 export interface IsoNode {
   id: string;
@@ -123,8 +146,8 @@ export interface PlacedNode {
 }
 
 export function sizeOf(n: IsoNode): { shape: IsoShapeKind; w: number; d: number; h: number } {
-  const shape = n.shape ?? 'box';
-  const base = SHAPE_SIZE[shape] ?? SHAPE_SIZE.box;
+  const shape = n.shape && ISO_SHAPE_KINDS.includes(n.shape) ? n.shape : 'box';
+  const base = SHAPE_SIZE[shape];
   return { shape, w: n.size?.w ?? base.w, d: n.size?.d ?? base.d, h: n.size?.h ?? base.h };
 }
 
@@ -195,8 +218,9 @@ export function activeAt(w: IsoWhen | undefined, k: number): boolean {
 export function whenAttr(name: string, w: IsoWhen | undefined): string {
   if (w === undefined || w === true) return '';
   if (w === false) return `${name}@0-0`;
-  if (typeof w === 'number') return `${name}@${w}-`;
-  return `${name}@${w[0]}-${w[1]}`;
+  // 손으로 쓴 JSON의 문자열이 data-iso 속성으로 새지 않게 숫자로 바꿔 적는다
+  if (typeof w === 'number') return `${name}@${Number(w)}-`;
+  return `${name}@${Number(w[0])}-${Number(w[1])}`;
 }
 
 const CJK = /[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/;

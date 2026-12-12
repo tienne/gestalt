@@ -1,3 +1,5 @@
+import { ISO_STATE_WORDS } from './scene.js';
+
 /**
  * 아이소메트릭 장면 런타임. VISUAL_STEP_JS가 단계를 바꿀 때 보내는 `gestalt-visual-step` 이벤트를 받아
  * `data-iso` 조건대로 상태 클래스와 표시 여부를 바꾸고 지표 값을 갈아 끼운다.
@@ -5,6 +7,7 @@
  * 템플릿 문자열 안의 ES5라 백틱과 달러-중괄호를 쓰지 않는다.
  */
 export const ISO_SCENE_JS = `(function(){
+  var WORDS = ${JSON.stringify(ISO_STATE_WORDS)};
   function reduced(){
     var root = document.documentElement;
     if (root.getAttribute('data-gestalt-motion') === 'full') return false;
@@ -25,6 +28,11 @@ export const ISO_SCENE_JS = `(function(){
         if (h.name === 'show') el.classList.toggle('iso-hide', !h.on);
         else el.classList.toggle('is-' + h.name, h.on);
       });
+    });
+    fig.querySelectorAll('[data-iso-name]').forEach(function(el){
+      var parts = [el.getAttribute('data-iso-name')];
+      Object.keys(WORDS).forEach(function(s){ if (el.classList.contains('is-' + s)) parts.push(WORDS[s]); });
+      el.setAttribute('aria-label', parts.join(', '));
     });
     fig.querySelectorAll('[data-iso-values]').forEach(function(el){
       var vals;
