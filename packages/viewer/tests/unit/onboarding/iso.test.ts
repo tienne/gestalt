@@ -63,6 +63,7 @@ describe('스킬 문서의 입체 장면 안내', () => {
       'utf8',
     );
     const listed = /`glyph`\(([^)]+)\)/.exec(md)?.[1]?.split(/,\s*/) ?? [];
+    expect(listed.length, 'ir.md에서 glyph 목록을 못 찾았다').toBeGreaterThan(0);
     expect([...listed].sort()).toEqual([...ISO_GLYPH_NAMES].sort());
   });
 });
