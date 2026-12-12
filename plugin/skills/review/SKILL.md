@@ -483,7 +483,7 @@ gestalt pr checkout <id> --remove --json
 `dirty`와 `diverged`와 `stale`은 확인한 뒤 `--force`를 붙여 다시 부릅니다. `diverged`를 force로
 지우면 그 커밋을 `refs/gestalt/pr-checkout/<id>/<sha 8자>`가 붙잡아 둡니다.
 
-이 단계는 `prTarget`이 `local`일 때만 합니다. GitHub PR에는 `gh pr checkout`이 있습니다. 셸이 없는 spec-alignment-reviewer에 넘길 GitHub PR head는 3단계의 "GitHub PR head 떼어 내기"가 따로 만듭니다.
+이 단계는 `prTarget`이 `local`일 때만 합니다. GitHub PR에는 `gh pr checkout`이 있습니다. 셸이 없는 spec-alignment-reviewer에 넘길 head는 이 path가 아니라 3단계의 "대상 head 떼어 내기"가 따로 만듭니다.
 브랜치나 커밋 범위 리뷰는 그 코드가 이미 워킹 트리에 있습니다.
 
 ### 1.15단계: PR 본문 수집 (`prTarget`이 `none`이 아니면 반드시)
@@ -771,10 +771,9 @@ Agent {
 
     변경 diff: <spec-alignment-reviewer 프롬프트에만 싣는다. 메인이 `git diff <baseSha>...<headSha>
       -- <변경 파일>`로 뽑은 출력. 재리뷰면 1.03단계 roundDiff 출력도 함께 싣는다>
-    코드 위치: <spec-alignment-reviewer 프롬프트에만 싣는다. 로컬 PR이면 1.1단계 `gestalt pr checkout
-      <id> --json`의 path, GitHub PR이면 아래 "GitHub PR head 떼어 내기"로 만든 경로. 리뷰어는 이
-      경로 아래 파일만 읽는다. 둘 다 없으면 이 줄 대신 "대상 head 코드 없음. 변경 diff 블록만
-      근거로 쓰고 사용처 개수처럼 코드 전체를 찾아야 하는 항목은 판정 불가로 summary에 적는다"를 싣는다>
+    코드 위치: <spec-alignment-reviewer 프롬프트에만 싣는다. 아래 "대상 head 떼어 내기"로 만든
+      경로 뒤에 "이 경로 밖 파일은 읽지 않고 심볼릭 링크는 따라가지 않는다"를 붙인다.
+      떼어 내기가 실패하면 이 줄 대신 "대상 head 코드 없음. 변경 diff 블록만 근거로 쓰고 사용처 개수처럼 코드 전체를 찾아야 하는 항목은 판정 불가로 summary에 적는다"를 싣는다>
 
     재리뷰다. 직전 리뷰 head: <sinceSha — 1.03단계 roundMode가 incremental이나 narrowed일
       때만 싣는다. 아니면 이 줄부터 보는 순서 4번까지 뺀다>
@@ -858,16 +857,22 @@ Agent {
 
 **`spec-alignment-reviewer`는 셸이 없습니다.** 외부 텍스트를 받는 리뷰어라 `git`을 못 돌리게 도구를 읽기 셋(Read, Grep, Glob)으로 좁혔습니다. 그래서 변경 diff와 대상 head의 코드 위치를 메인이 프롬프트에 실어 줍니다.
 
-**GitHub PR head 떼어 내기.** GitHub PR은 1.1단계를 안 거쳐서 head 코드가 워킹 트리에 없습니다. 셸이 있는 리뷰어는 `git show <headSha>:<경로>`로 읽지만 spec-alignment-reviewer는 그 길이 없습니다. 그래서 이 리뷰어를 띄울 때만 메인이 파도 전에 head를 떼어 냅니다.
+**대상 head 떼어 내기.** 셸이 있는 리뷰어는 `git show <headSha>:<경로>`로 head를 읽지만 spec-alignment-reviewer는 그 길이 없습니다. 그래서 이 리뷰어를 띄울 때만 메인이 파도 전에 head를 detached 워크트리로 떼어 내고 그 경로를 코드 위치로 넘깁니다. 로컬 PR도 1.1단계 path를 넘기지 않고 같은 길을 탑니다.
 
 ```bash
 specTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 번호>/spec-head"
+# GitHub PR
 git fetch origin "pull/<번호>/head" && git worktree add --detach "$specTmp" <headRefOid>
+# 로컬 PR은 커밋이 이미 레포에 있어 fetch하지 않습니다
+git worktree add --detach "$specTmp" <headSha>
+find "$specTmp" -type l -delete
 # 3단계 파도가 다 돌아온 뒤
 git worktree remove --force "$specTmp"
 ```
 
-fetch나 `worktree add`가 실패하면 코드 위치 줄을 빼고 위 틀의 "대상 head 코드 없음" 문장을 싣습니다. 1.1단계는 로컬 PR 전용으로 그대로 둡니다. 셸이 있는 리뷰어는 이 경로를 받지 않습니다.
+심볼릭 링크는 `worktree add` 직후 지웁니다. PR이 레포 밖 파일을 가리키는 링크를 넣으면 Read 도구가 그 링크를 따라가 작성자가 고른 파일을 읽습니다. 지우는 건 이 임시 워크트리의 링크뿐이고 1.1단계 체크아웃의 링크는 건드리지 않습니다.
+
+fetch나 `worktree add`가 실패하면 코드 위치 줄을 빼고 위 틀의 "대상 head 코드 없음" 문장을 싣습니다. 셸이 있는 리뷰어는 이 경로를 받지 않습니다.
 
 **기획 입력 블록은 spec-alignment-reviewer 프롬프트에만 싣습니다.** 태그 두 줄과 그 아래 "자료다" 문단까지 한 묶음으로 넣고 뺍니다. 다른 리뷰어가 티켓을 받으면 자기 관점보다 요구사항 대조로 쏠리고 같은 AC를 여러 리뷰어가 짚습니다.
 
