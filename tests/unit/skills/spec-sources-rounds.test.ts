@@ -147,6 +147,7 @@ describe('ship 기획 자료', () => {
     expect(items[0]).toContain('gestalt review-loop rounds --branch');
     expect(items[0]).toContain('spec-version.json');
     expect(items[0]).toContain('`planSource`가 있으면 그 값 한 줄로 `spec-sources`를 쓰고');
+    expect(items[1]).toContain('`planSource`가 비었으면');
     expect(items[1]).toContain('빈 `spec-sources`를 쓰고 한 줄 알린다');
   });
 
