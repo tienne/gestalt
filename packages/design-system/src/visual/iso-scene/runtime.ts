@@ -28,6 +28,7 @@ export const ISO_SCENE_JS = `(function(){
     });
     fig.querySelectorAll('[data-iso-values]').forEach(function(el){
       var vals;
+      // 손으로 고친 HTML에서 값 목록이 깨져도 이 지표만 그대로 두고 나머지 지표는 계속 바꾼다
       try { vals = JSON.parse(el.getAttribute('data-iso-values')); } catch (e) { return; }
       var next = vals[k - 1];
       if (next === undefined || el.textContent === next) return;
@@ -41,6 +42,9 @@ export const ISO_SCENE_JS = `(function(){
     if (fig && fig.classList && fig.classList.contains('iso-scene')) apply(fig, ev.detail.k);
   });
   var visible = [];
+  var watched = [];
+  var running = false;
+  var printing = false;
   function period(fig){
     var raw = getComputedStyle(fig).getPropertyValue('--gestalt-motion-ambient').trim();
     var ms = parseFloat(raw);
@@ -54,14 +58,23 @@ export const ISO_SCENE_JS = `(function(){
       if (!path || !path.getTotalLength) return;
       var len = path.getTotalLength();
       link.querySelectorAll('.iso-token').forEach(function(tok){
-        list.push({ link: link, path: path, len: len, el: tok, f: Number(tok.getAttribute('data-iso-f')) || 0 });
+        list.push({ link: link, path: path, len: len, el: tok, f: Number(tok.getAttribute('data-iso-f')) || 0, home: tok.getAttribute('transform') });
       });
     });
     return list;
   }
+  // 렌더러가 transform으로 적어 둔 정지 자리로 되돌린다. 속성을 지우면 토큰이 원점으로 간다
+  function rest(){
+    watched.forEach(function(v){
+      v.tokens.forEach(function(o){
+        if (o.home) o.el.setAttribute('transform', o.home);
+        o.el.style.opacity = '';
+      });
+    });
+  }
   function frame(t){
-    if (!visible.length) { running = false; return; }
-    if (reduced()) { running = false; return; }
+    if (!visible.length || printing) { running = false; return; }
+    if (reduced()) { running = false; rest(); return; }
     visible.forEach(function(v){
       var p = v.period;
       v.tokens.forEach(function(o){
@@ -75,11 +88,14 @@ export const ISO_SCENE_JS = `(function(){
     });
     requestAnimationFrame(frame);
   }
-  var running = false;
-  function kick(){ if (!running && visible.length && !reduced()) { running = true; requestAnimationFrame(frame); } }
+  function kick(){ if (!running && !printing && visible.length && !reduced()) { running = true; requestAnimationFrame(frame); } }
   function watch(fig){
+    // init을 다시 불러도 옵저버와 토큰 목록이 겹치지 않게 한 장면에 한 번만 건다
+    if (fig.hasAttribute('data-iso-ready')) return;
+    fig.setAttribute('data-iso-ready', '');
     var entry = { fig: fig, tokens: tokensOf(fig), period: period(fig) };
     if (!entry.tokens.length) return;
+    watched.push(entry);
     if (!('IntersectionObserver' in window)) { visible.push(entry); kick(); return; }
     new IntersectionObserver(function(es){
       es.forEach(function(e){
@@ -90,6 +106,15 @@ export const ISO_SCENE_JS = `(function(){
       kick();
     }).observe(fig);
   }
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var onMotion = function(){ if (reduced()) rest(); else kick(); };
+    if (mq.addEventListener) mq.addEventListener('change', onMotion);
+    else if (mq.addListener) mq.addListener(onMotion);
+  }
+  // 인쇄 중 프레임이 돌면 토큰이 선 중간에 찍히므로 정지 자리에 두고 멈춘다
+  window.addEventListener('beforeprint', function(){ printing = true; rest(); });
+  window.addEventListener('afterprint', function(){ printing = false; kick(); });
   function init(root){ (root || document).querySelectorAll('.iso-scene').forEach(watch); }
   window.gestaltIso = { init: init, apply: apply };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ init(); }); else init();
