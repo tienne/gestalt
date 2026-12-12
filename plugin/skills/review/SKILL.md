@@ -717,7 +717,7 @@ ges_execute {
 
 `focusAreas`가 비어 있으면 기본 순서(보안 → 정확성 → 테스트 → 성능 → 품질 → 주석)를 유지합니다.
 
-**`correctness-reviewer`와 `test-reviewer`는 코드 파일이 바뀐 PR이면 기본으로 넣습니다.** 마크다운, 설정, 에셋만 바뀐 PR에서는 뺍니다. 볼 동작이 없습니다. 테스트 파일(`*.test.*`, `*.spec.*`, `__tests__/` 아래)만 바뀐 PR이면 `correctness-reviewer`를 뺍니다. import 순서나 주석만 바뀌었고 테스트 파일도 안 바뀐 PR이면 `test-reviewer`를 뺍니다. 타입이나 시그니처, 필드 이름이 바뀌었으면 작아 보여도 `correctness-reviewer`는 남깁니다. 로직 결함과 테스트는 이 둘이 맡고 `quality-reviewer`는 그 범위를 넘깁니다(각 AGENT.md의 경계 표).
+**`correctness-reviewer`와 `test-reviewer`는 코드 파일이 바뀐 PR이면 기본으로 넣습니다.** 마크다운, 설정, 에셋만 바뀐 PR에서는 뺍니다. 볼 동작이 없습니다. 테스트 파일(`*.test.*`, `*.spec.*`, `__tests__/` 아래)만 바뀐 PR이면 `correctness-reviewer`를 뺍니다. import 순서나 주석만 바뀌었고 테스트 파일도 안 바뀐 PR이면 `test-reviewer`를 뺍니다. 타입이나 시그니처, 필드 이름이 바뀌었으면 작아 보여도 `correctness-reviewer`는 남깁니다. 로직 결함과 테스트는 이 둘이 맡고 `quality-reviewer`는 그 범위를 넘깁니다(각 AGENT.md의 경계 표). 이 둘은 보안, 성능, 품질, 주석처럼 메인이 고르는 기본값이라 엔진이 강제하지 않습니다. `requiredAgents`는 결과가 빠지면 `review_consensus`를 거절하는 자리라 `harness-reviewer`만 씁니다.
 
 **`spec-alignment-reviewer`는 1.6단계 `specInputs`가 있을 때만 조건부로 들어갑니다.** 매처는 이 리뷰어를 후보에 안 올립니다. 입력이 있는지 매처가 모르기 때문입니다. 넣을 때는 정확성 다음 순서로 둡니다.
 
