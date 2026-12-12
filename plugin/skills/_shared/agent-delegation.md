@@ -105,9 +105,11 @@ Agent {
 
 **프롬프트 지시는 구조적 보장이 아니다.** "파일 수정을 하지 않는다"를 프롬프트에 적어도 `general-purpose` 서브에이전트는 Write와 Bash를 그대로 들고 있다. 지시는 지키자는 합의고 도구 집합은 지킬 수밖에 없는 구조다.
 
-`gestalt:` 에이전트는 도구를 빌드 스크립트(`scripts/build-claude-agents.ts`)가 정한다. 기본은 원본 위치로 갈린다. 리뷰어(`plugin/review-agents/`)는 Read, Grep, Glob, Bash이고 그 밖의 에이전트는 표에 Bash를 적어야만 받는다. 어느 쪽이든 Edit과 Write는 없다. 폴백으로 띄우는 **`Explore`** 도 Edit과 Write가 타입 차원에서 없다. Explore는 MCP 도구가 전부 살아 있어서 `ges_agent`도 그대로 된다.
+`gestalt:` 에이전트는 도구를 빌드 스크립트(`scripts/build-claude-agents.ts`)가 정한다. 기본은 원본 위치로 갈린다. 리뷰어(`plugin/review-agents/`)는 Read, Grep, Glob, Bash이고 그 밖의 에이전트는 표에 Bash를 적어야만 받는다. 리뷰어 가운데 `spec-alignment-reviewer`만 표에서 Read, Grep, Glob으로 좁혔다. 티켓과 기획서 같은 외부 텍스트를 받는 자리라 셸을 안 준다. 어느 쪽이든 Edit과 Write는 없다. 폴백으로 띄우는 **`Explore`** 도 Edit과 Write가 타입 차원에서 없다. Explore는 MCP 도구가 전부 살아 있어서 `ges_agent`도 그대로 된다.
 
-**Bash는 리뷰어, 표에 적은 에이전트(suggestion-verifier, continuity-judge, change-context-writer), `Explore`에 열려 있다. Bash가 있으면 셸로 파일을 바꿀 수 있다.** `git diff`를 돌려야 하는 자리가 있어서 막을 수 없다. 그래서 "파일 수정, 커밋, 외부 전송은 하지 않는다" 한 줄은 계속 필요하다. 전부 도구로 막으려면 메인이 diff를 파일로 떨구고 경로만 넘겨서 Bash 자체를 빼야 하는데, 그건 스킬 1~3단계를 다시 써야 하는 일이라 따로 다룬다.
+**Bash는 `spec-alignment-reviewer`를 뺀 리뷰어, 표에 적은 에이전트(suggestion-verifier, continuity-judge, change-context-writer), `Explore`에 열려 있다. Bash가 있으면 셸로 파일을 바꿀 수 있다.** `git diff`를 돌려야 하는 자리가 있어서 막을 수 없다. 그래서 "파일 수정, 커밋, 외부 전송은 하지 않는다" 한 줄은 계속 필요하다. 전부 도구로 막으려면 메인이 diff를 파일로 떨구고 경로만 넘겨서 Bash 자체를 빼야 하는데, 그건 스킬 1~3단계를 다시 써야 하는 일이라 따로 다룬다.
+
+**`spec-alignment-reviewer`는 `Explore`로 폴백하지 않는다.** `Explore`에는 Bash가 있어서 폴백하면 셸을 뺀 이유가 사라진다. 타입을 못 찾으면 그 리뷰어를 건너뛰고 기획 대조를 못 돌렸다고 리포트에 한 줄 남긴다.
 
 **`Explore`는 발췌만 읽는 성향이 있다.** 파일을 통독해야 판정이 서는 자리(1.5, 3, 3.5, 3.7)에는 "발췌가 아니라 전문을 읽는다"를 프롬프트에 명시한다. 타입 설명과 실제 하는 일이 어긋나는 자리라 안 적으면 훑고 지나간다.
 
