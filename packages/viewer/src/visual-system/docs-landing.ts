@@ -175,7 +175,7 @@ const PRINCIPLES: readonly { ko: string; en: string; body: string; svg: string }
   },
 ];
 
-const LAYERS = [
+export const LANDING_LAYERS = [
   { name: 'apps', value: 'cli, mcp' },
   { name: '기능 그룹', value: 'local-pr, peer, code-graph, conductor, viewer' },
   { name: 'engine', value: 'interview, spec, execute, review' },
@@ -274,7 +274,7 @@ ${row('inactive', 'danger', '실패', '경계값 테스트', '12분 전')}
 </ul>
 <p class="lp-note">작업 이름과 시간은 예시예요.</p>
 </div>
-${layerStack({ layers: LAYERS, source: { label: 'docs/module-boundaries.md' } })}
+${layerStack({ layers: LANDING_LAYERS, source: { label: 'docs/module-boundaries.md' } })}
 </div>
 </div></section>`;
 }
