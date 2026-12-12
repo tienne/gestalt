@@ -275,6 +275,66 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 
 ---
 
+## 화면 변경 리뷰 (`visualReview`)
+
+`review` 스킬은 PR에 화면 변경이 있으면 수정 전(base)과 수정 후(head) 화면을 찍어 비교한다. 이 칸은 두 화면을 어디서 띄울지 정한다.
+
+```json
+{
+  "visualReview": {
+    "preview": {
+      "head": "https://pr-{pr}.preview.example.com",
+      "base": "https://stage.example.com"
+    },
+    "local": {
+      "install": "pnpm install --frozen-lockfile",
+      "dev": "pnpm dev --port {port} --host 127.0.0.1",
+      "ports": { "base": 4310, "head": 4320 },
+      "readyPath": "/",
+      "readyTimeoutSec": 300
+    },
+    "routes": [{ "files": "src/pages/list/**", "path": "/list", "states": ["빈 목록", "항목 20개"] }],
+    "viewport": "1280x800"
+  }
+}
+```
+
+- `preview.head`와 `preview.base`가 둘 다 풀리고 응답하면 프리뷰로 찍는다. 한쪽이라도 없으면 둘 다 로컬로 띄운다. 한쪽만 프리뷰로 찍으면 데이터가 달라 전후를 견줄 수 없어서다
+- 로컬은 base와 head를 임시 워크트리에 따로 꺼내 `install`과 `dev`를 동시에 돌린다. `{port}`에 `ports` 값이 들어간다. 쪽마다 `readyPath`가 응답할 때까지 `readyTimeoutSec`를 넘기면 시각 리뷰만 건너뛴다. 캡처와 녹화까지 합친 전체 상한은 `readyTimeoutSec`에 10분을 더한 값이고 넘기면 그때까지 찍은 화면만 판정한다
+- `dev`는 루프백(`127.0.0.1`)에 바인딩하게 적는다. 외부 인터페이스에 바인딩하면 같은 네트워크의 다른 기기가 PR 코드를 띄운 서버에 접근할 수 있다
+- `routes`는 바뀐 파일을 찍을 화면 경로와 잇는다. 없으면 스킬이 PR 본문의 주소와 라우트 파일 위치로 찾고 그래도 못 찾은 화면은 찍지 않고 `주소 모름`으로 남긴다
+- 자리 표시는 `{pr}`, `{branch}`, `{sha}`, `{baseBranch}`, `{baseSha}`, `{port}`다. `{baseSha}`는 base 브랜치 끝이 아니라 PR이 갈라진 지점이다. 브랜치 이름은 PR 작성자가 정하는 값이라 `install`과 `dev`에서는 `{branch}`, `{baseBranch}`를 풀지 않는다. 두 자리가 남은 명령은 돌리지 않는다. 프리뷰 주소에서는 영문, 숫자, `._/-`로만 된 브랜치 이름만 푼다
+- `routes`의 `path`는 `/` 하나로 시작해야 한다. `//`로 시작하면 다른 호스트를 가리킬 수 있어서 받지 않는다
+- **스킬은 이 칸을 PR head가 아니라 base 커밋의 `gestalt.json`에서 읽는다.** head에서 읽으면 PR 하나로 리뷰하는 사람 머신에서 돌 명령을 바꿀 수 있다
+- 쓰기 권한이 없는 사람이 올린 PR은 로컬로 띄우기 전에 묻는다. head 코드를 내 머신에서 돌리는 일이라서다
+- `enabled`를 `false`로 두면 시각 리뷰를 아예 안 한다
+
+절차는 [`plugin/skills/review/references/visual-review.md`](../plugin/skills/review/references/visual-review.md)에 있다.
+
+`ges_status` 응답의 `visualReview`로 이 작업 트리 설정이 어떻게 읽혔는지 본다. `captureMode`가 `preview`, `local`, `none` 중 무엇인지와 화면 경로를 몇 개 이어 뒀는지가 나온다. 실행 명령은 있는지만 나오고 문자열은 안 나온다. 리뷰할 때는 PR의 base 커밋 설정을 다시 읽으므로 여기 값과 다를 수 있다.
+
+---
+
+## 브라우저 도구 순서 (`browser`)
+
+화면 캡처, 파일 올리기, 화면 녹화처럼 브라우저를 다루는 스킬이 어느 도구를 먼저 쓸지 정한다. 용도마다 순서가 따로 있다. 스킬은 앞에서부터 보면서 이 세션에 연결돼 있고 그 일을 할 수 있는 첫 도구를 고른다. 고르는 규칙과 도구마다 되는 일은 [`plugin/skills/_shared/browser-choice.md`](../plugin/skills/_shared/browser-choice.md)에 있다.
+
+```json
+{
+  "browser": {
+    "capture": ["aside", "chrome-devtools"],
+    "upload": ["aside", "chrome-devtools"],
+    "record": ["chrome-devtools"]
+  }
+}
+```
+
+위 값이 기본값이다. 받는 도구 이름은 `aside`, `chrome-devtools`, `playwright`, `claude-in-chrome`, `orca`이고 모르는 이름은 경고와 함께 그 칸만 빠진다.
+
+사용자 전역 `~/.gestalt/browser.json`에 적으면 레포 값보다 앞선다. `GESTALT_HOME`을 바꿨으면 그 아래 `.gestalt/browser.json`이다. 이 파일은 `browser` 블록 없이 용도를 바로 적는다. 덮는 단위는 용도 하나라서 `capture`만 적으면 `upload`와 `record`는 레포 값이나 기본값을 쓴다.
+
+`ges_status` 응답의 `browser`에 합친 결과가 나온다. 스킬은 이 값을 읽고 두 파일을 직접 파싱하지 않는다. `promo` 스킬은 일부러 따로 띄운 headless 브라우저를 써서 이 순서를 안 본다.
+
 ## 컨덕터 (`conductor`)
 
 설정은 두 자리에 나뉜다. 레포의 `gestalt.json`은 클론한 레포가 쓰는 파일이라 감시 주기와 상한 같은 조율 값만 받는다.

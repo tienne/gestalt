@@ -2,6 +2,11 @@ import type { AgentDefinition, ReviewContext } from '#core/core/types.js';
 import { classifyHarnessTarget, type ReadFileFn } from '../harness-review/identifiers.js';
 
 export const HARNESS_REVIEWER = 'harness-reviewer';
+/**
+ * 화면 전후 캡처를 입력으로 받는 리뷰어다. 매처가 고르면 캡처 없이 diff만 받고 돌게 되므로
+ * 후보에 올리지 않는다. review 스킬이 화면 변경을 찾고 캡처까지 마친 뒤에만 따로 띄운다.
+ */
+export const VISUAL_REVIEWER = 'visual-reviewer';
 
 export interface ReviewMatchContext {
   systemPrompt: string;
@@ -48,7 +53,9 @@ export class ReviewAgentMatcher {
 
     // domain에 prompt, skill 같은 일반 단어가 있어서 하네스 대상이 없는 PR에서는 후보에서 뺀다
     const allAgents = [...roleAgents, ...reviewAgents].filter(
-      (a) => hasHarnessTarget || a.frontmatter.name !== HARNESS_REVIEWER,
+      (a) =>
+        a.frontmatter.name !== VISUAL_REVIEWER &&
+        (hasHarnessTarget || a.frontmatter.name !== HARNESS_REVIEWER),
     );
     const availableAgents = allAgents.map((a) => ({
       name: a.frontmatter.name,

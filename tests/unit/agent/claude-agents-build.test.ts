@@ -160,9 +160,11 @@ describe('생성된 에이전트의 도구', () => {
     .filter((e) => e.isDirectory() && !e.name.startsWith('_'))
     .map((e) => e.name);
 
-  it('리뷰어는 정확히 읽기 도구와 Bash만 받는다', () => {
+  it('리뷰어는 정확히 읽기 도구와 Bash만 받고 visual-reviewer만 읽기 도구만 받는다', () => {
     for (const name of reviewers)
-      expect(agents.get(name)).toEqual(['Read', 'Grep', 'Glob', 'Bash']);
+      expect(agents.get(name)).toEqual(
+        name === 'visual-reviewer' ? ['Read', 'Grep', 'Glob'] : ['Read', 'Grep', 'Glob', 'Bash'],
+      );
   });
 
   it('글만 다루는 에이전트는 읽기 도구만 받는다', () => {

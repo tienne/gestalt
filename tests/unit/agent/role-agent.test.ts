@@ -327,6 +327,19 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     expect(agent!.systemPrompt).toContain('style-guide.md');
   });
 
+  it('visual-reviewer는 review 파이프라인에 실리고 요구사항 확인 안 된 화면은 이슈로 안 올린다', () => {
+    const registry = loadWithReview();
+
+    const agent = registry.getByName('visual-reviewer');
+    expect(agent).toBeDefined();
+    expect(agent!.frontmatter.pipeline).toBe('review');
+    expect(agent!.systemPrompt).toContain('requirementStatus');
+    expect(agent!.systemPrompt).toContain(
+      '`unverified`인 화면은 반드시 `observed`이고 이슈를 만들지 않습니다',
+    );
+    expect(agent!.systemPrompt).toContain('author-voice.md');
+  });
+
   it('every review agent has pipeline=review', () => {
     const registry = loadWithReview();
 
