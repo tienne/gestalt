@@ -373,6 +373,8 @@ done
 
 **직전 라운드가 기준으로 삼은 연관 PR head도 여기서 읽습니다.** 1.04단계가 라운드 기록 디렉토리(`gestalt review-loop rounds` 응답의 `dir`)에 `related-pr-heads.json`을 남깁니다. 그 파일의 `headSha`가 `sinceSha`와 같으면 `relatedPrHeads`를 `priorRelatedPrHeads`로 들고 갑니다. 다르거나 파일이 없으면 비워 둡니다. 연관 PR이 움직였는지는 1.04단계가 이 값으로 봅니다.
 
+**기획서 버전도 같은 자리에서 읽습니다.** 1.6단계가 같은 디렉토리에 `spec-version.json`을 남깁니다. 이 파일의 `headSha`가 `sinceSha`와 같으면 `planVersion`을 `priorPlanVersion`으로, `planSource`를 함께 들고 갑니다. 다르거나 파일이 없으면 비워 둡니다. 기획서가 바뀌었는지는 1.6단계가 이 값으로 봅니다.
+
 #### 재리뷰로 볼지 정하기
 
 아래를 위에서부터 보고 처음 걸리는 행을 따릅니다.
@@ -1719,6 +1721,7 @@ ges_execute {
 
 ```
 ### 완료 조건 대조
+- 기획서 버전: v<지금> (<직전 라운드에서 바뀌었으면 "v<이전>에서 바뀜". 기획서가 없으면 이 줄을 뺀다>)
 - AC-1 충족
 - AC-2 미충족 (<이슈 위치>)
 - AC-3 판정 불가 (<이유>)

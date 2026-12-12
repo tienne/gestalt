@@ -59,4 +59,15 @@ diff에서 응답 타입, DTO, 스키마, API 명세(OpenAPI, GraphQL, protobuf)
 
 ## 재리뷰
 
-라운드마다 다시 모읍니다. 라운드 사이에 티켓 본문이나 기획서가 바뀌었을 수 있습니다. 직전 라운드와 기획서 버전이 다르면 블록에 "직전 라운드 뒤 기획서가 바뀜: v<이전> → v<지금>"을 넣습니다.
+라운드마다 다시 모읍니다. 라운드 사이에 티켓 본문이나 기획서가 바뀌었을 수 있습니다.
+
+기획서 버전을 읽었으면 다음 라운드가 비교할 수 있게 라운드 기록 디렉토리에 남깁니다. 디렉토리는 `gestalt review-loop rounds`(로컬 PR이나 PR 없는 브랜치는 `--branch <이름>`, GitHub PR은 `--pr <번호>`) 응답의 `dir`입니다. 1.02단계가 이미 받아 뒀으면 그 값을 씁니다.
+
+```bash
+roundsDir=<gestalt review-loop rounds 응답의 dir>
+mkdir -p "$roundsDir"
+jq -n --arg head "<headSha>" --arg src "<기획서 경로나 링크>" --arg ver "<버전>" \
+  '{headSha: $head, planSource: $src, planVersion: $ver}' > "$roundsDir/spec-version.json"
+```
+
+1.03단계가 `priorPlanVersion`을 들고 왔고 `planSource`가 같은데 버전이 다르면 블록에 "직전 라운드 뒤 기획서가 바뀜: v<priorPlanVersion> → v<지금>"을 넣습니다. `priorPlanVersion`이 없으면 이 줄을 뺍니다. 직전 라운드 버전을 모르는 채로 바뀌었다고 적지 않습니다.
