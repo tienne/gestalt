@@ -57,6 +57,14 @@ git show "$baseSha:gestalt.json" 2>/dev/null | jq '.visualReview // {}'
 
 커밋은 있는데 파일이 없거나 JSON이 깨졌으면 빈 설정(`{}`)으로 보고 기본값으로 진행합니다. 기본값에는 프리뷰 주소와 로컬 실행 명령이 없으므로 결국 [화면을 띄울 수단이 없음](#실패하면)으로 끝납니다. 그래도 요구사항 수집과 화면 목록은 리포트에 남깁니다.
 
+**수정 전 화면은 갈라진 지점에서 찍습니다.** GitHub의 `base.sha`는 브랜치를 딴 뒤 main에 들어온 다른 PR까지 담고 있을 수 있습니다. 그 커밋을 수정 전 화면으로 쓰면 이 PR과 상관없는 main 변경이 화면 차이로 잡힙니다. 1단계가 변경 파일을 갈라진 지점 기준(`main...<branch>`)으로 모으는 것과 맞춰 둡니다.
+
+```bash
+forkSha="$(git merge-base "$baseSha" "$headSha")"
+```
+
+결과가 비면(얕은 클론처럼 이력이 끊긴 경우) 시각 리뷰를 건너뜁니다(`갈라진 지점을 못 구함`). 설정은 위처럼 `baseSha`에서 읽고 수정 전 워크트리와 판정 diff, `{baseSha}` 자리 표시는 `forkSha`를 씁니다. 브랜치 리뷰는 `baseSha`가 이미 갈라진 지점이라 값이 같습니다.
+
 자리 표시는 이렇게 풉니다.
 
 | 자리 | 값 |
@@ -65,7 +73,7 @@ git show "$baseSha:gestalt.json" 2>/dev/null | jq '.visualReview // {}'
 | `{branch}` | head 브랜치 이름 |
 | `{sha}` | head 커밋 전체 해시 |
 | `{baseBranch}` | base 브랜치 이름 |
-| `{baseSha}` | base 커밋 전체 해시 |
+| `{baseSha}` | 수정 전 화면 커밋(`forkSha`) 전체 해시 |
 | `{port}` | 로컬 실행에서 그쪽 포트(`local.ports.base`나 `local.ports.head`) |
 
 **브랜치 이름은 PR 작성자가 정하는 값입니다.** git 브랜치 이름에는 `$(...)`, 백틱, `;`, 따옴표가 들어갈 수 있어서 그대로 풀면 작성자가 리뷰하는 사람 머신의 셸을 움직이거나 프리뷰 주소의 호스트를 바꿀 수 있습니다. 그래서 이렇게 풉니다.
@@ -189,7 +197,7 @@ base와 head를 각각 임시 워크트리로 꺼냅니다. 리뷰 대상 레포
 git worktree prune
 # macOS의 /var는 /private/var 심링크라 실제 경로로 풀어 둡니다. 정리 때 TMPDIR 위치와 프로세스 cwd에 견주는 값입니다
 wtRoot="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/gestalt-visual-wt.XXXXXX")" && pwd -P)"
-git worktree add --detach "$wtRoot/base" "$baseSha"
+git worktree add --detach "$wtRoot/base" "$forkSha"
 git worktree add --detach "$wtRoot/head" "$headSha"
 ```
 
@@ -224,7 +232,7 @@ base와 head는 같은 도구로 찍습니다. 도구마다 글꼴 렌더링과 
 ```json
 {
   "source": "preview",
-  "baseSha": "<baseSha>",
+  "baseSha": "<forkSha>",
   "headSha": "<headSha>",
   "pairs": [
     {
@@ -306,7 +314,7 @@ Agent {
     요구사항: <visual.json의 requirements — 비었으면 "(없음)">
     요구사항을 못 읽은 출처: <requirementGaps — 비었으면 이 줄을 뺀다>
     변경 파일: <1단계 목록>
-    diff: <git diff -U3 "$baseSha" "$headSha" -- <화면 쌍의 files> 출력. 너무 길면 파일마다 앞 300줄>
+    diff: <git diff -U3 "$forkSha" "$headSha" -- <화면 쌍의 files> 출력. 너무 길면 파일마다 앞 300줄>
     리뷰 대상: <target>
 
     시스템 프롬프트의 출력 JSON만 돌려준다.
