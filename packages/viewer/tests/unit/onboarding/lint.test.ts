@@ -339,7 +339,7 @@ describe('lintOnboarding', () => {
   });
 
   it('입체 칸으로 반올림해 바닥에서 겹치는 노드를 그 노드 자리로 막는다', () => {
-    const found = at((ir) => {
+    const found = lint((ir) => {
       ir.questions.what.visual = {
         catalogId: 'iso-scene',
         data: {
@@ -351,10 +351,59 @@ describe('lintOnboarding', () => {
           edges: [],
         },
       };
+    });
+    const iso = found.filter((i) => i.code.startsWith('ISO_SCENE_'));
+    expect(iso.map(({ code, severity, path }) => ({ code, severity, path }))).toEqual([
+      { code: 'ISO_SCENE_OVERLAP', severity: 'error', path: 'questions.what.visual.data.nodes.1' },
+      {
+        code: 'ISO_SCENE_LABEL_OVERLAP',
+        severity: 'warning',
+        path: 'questions.what.visual.data.nodes.1.label',
+      },
+    ]);
+  });
+
+  it('바닥은 떨어졌는데 라벨만 겹치면 경고로 알리고 오류는 내지 않는다', () => {
+    const found = lint((ir) => {
+      ir.questions.what.visual = {
+        catalogId: 'iso-scene',
+        data: {
+          groups: ['안'],
+          nodes: [
+            { id: 'a', label: '아주 긴 이름을 단 첫 번째 노드', group: 0, x: 100, y: 100 },
+            { id: 'b', label: '아주 긴 이름을 단 두 번째 노드', group: 0, x: 180, y: 100 },
+          ],
+          edges: [],
+        },
+      };
+    }).filter((i) => i.code.startsWith('ISO_SCENE_'));
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.every((i) => i.code === 'ISO_SCENE_LABEL_OVERLAP')).toBe(true);
+    expect(found.every((i) => i.severity === 'warning')).toBe(true);
+    expect(found[0]!.path).toMatch(/^questions\.what\.visual\.data\.nodes\.\d+\.label$/);
+  });
+
+  it.each([
+    ['가로 60px 차이', { x: 300, y: 0 }, { x: 360, y: 0 }, true],
+    ['가로 72px 차이', { x: 300, y: 0 }, { x: 372, y: 0 }, false],
+    ['세로 42px 차이', { x: 300, y: 159 }, { x: 300, y: 201 }, true],
+    ['세로 45px 차이', { x: 300, y: 159 }, { x: 300, y: 204 }, false],
+  ])('노드 간격 안내대로 %s면 바닥 겹침 여부가 갈린다', (_, a, b, overlaps) => {
+    const found = at((ir) => {
+      ir.questions.what.visual = {
+        catalogId: 'iso-scene',
+        data: {
+          groups: ['안'],
+          nodes: [
+            { id: 'c', label: 'C', group: 0, x: 0, y: 0 },
+            { id: 'a', label: 'A', group: 0, ...a },
+            { id: 'b', label: 'B', group: 0, ...b },
+          ],
+          edges: [],
+        },
+      };
     }, 'ISO_SCENE_OVERLAP');
-    expect(found).toHaveLength(1);
-    expect(found[0]!.severity).toBe('error');
-    expect(found[0]!.path).toBe('questions.what.visual.data.nodes.1');
+    expect(found.length > 0).toBe(overlaps);
   });
 
   it('입체 장면에서 없는 도형 이름은 스키마가 막는다', () => {
