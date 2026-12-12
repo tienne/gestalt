@@ -13,7 +13,7 @@
 | `repo.kind` | 선택. `harness`, `web-app`, `library`, `cli`, `generic` 중 하나. 칩 표 기본 칸을 고른다. 없으면 `generic` |
 | `map` | 선택. 화면 맨 앞의 기능 지도. 아래 [기능 지도](#기능-지도) |
 | `reader` | 처음 보이는 쪽. `developer` 또는 `nontech`. 사용자가 고른 값을 넣는다. HTML에 기본 독자로 박혀서 주소에 `?reader=`를 안 붙여도 그쪽이 먼저 보인다 |
-| `evidence[]` | 근거 목록(80개까지). `{ id, kind: doc|commit|pr|code, location, note? }` |
+| `evidence[]` | 근거 목록(80개까지). `{ id, kind: doc\|commit\|pr\|code, location, note? }` |
 | `commands[]` | 명령 목록(40개까지). `{ name, plain, detail? }` |
 | `questions` | 네 질문 `what`, `principle`, `why`, `start` |
 | `features[]` | 핵심 기능 1~12개 |
@@ -131,6 +131,7 @@
 ## 그림 데이터에서 자주 걸리는 것
 
 - `node-graph`의 노드 좌표는 `x` 0~560, `y` 0~260이다. `group`은 `groups` 배열의 번호다. `steps`가 없는데 `at`을 쓰면 오류다.
+- `iso-scene`은 `node-graph`와 같은 데이터를 받고 노드마다 `shape`(box, slab, cylinder, hex, figure, tower, rack, building, ghost)와 `glyph`(globe, server, laptop, database, user, lock, unlock, shield, key, envelope, sealed, card, bank, bolt, hourglass, gear, cloud, phone, eye, warning, check, signal, doc, chip)를 더 적을 수 있다. 안 적으면 `human: true`는 사람, 나머지는 톱니 아이콘을 얹은 상자로 그린다. `flavor`는 `dts`(흐름)와 `wks`(사람과 신뢰 경계) 가운데 하나다. 좌표를 입체 칸(가로 48, 세로 30)의 반 칸 단위로 반올림하므로 노드끼리 가로 72px이나 세로 45px 이상 띄운다(한 축만 넘겨도 된다). 그보다 가까우면 위치에 따라 바닥에서 겹쳐 `ISO_SCENE_OVERLAP` 오류가 난다. 같은 단계에 보이는 라벨이 겹치면 `ISO_SCENE_LABEL_OVERLAP` 경고다.
 - `group-map`의 `href`는 페이지 안 앵커(`#feature-<id>` 같은)만 쓴다.
 - `stepper.sides`(곁가지)는 `from` 카드가 `to` 카드보다 앞이거나 같아야 한다. `stepper.loops`는 뒤 카드에서 앞 카드로 돌아간다.
 - `sequence.loops`는 메시지 id로 반복 구간을 묶는다. 구간끼리 겹치면 `SEQUENCE_LOOP_OVERLAP` 오류다.

@@ -45,6 +45,7 @@
 | `what` | 입력이 들어가 결과가 나오는 한 줄이다 | `flow` |
 | `principle` | 누가 누구를 부르는 순서가 핵심이다 | `sequence` |
 | `principle` | 부품끼리 연결이 핵심이다 | `node-graph` |
+| `principle` | 서버, DB, 사람처럼 부품 종류가 달라 모양으로 구분해야 한다 | `iso-scene` |
 | `principle` | 여러 입력을 합쳐 하나를 만든다 | `combo-converge` |
 | `principle` | 설정이나 규칙이 위에서 아래로 덮인다 | `tree` |
 | `principle` | 같은 순서를 되풀이한다 | `cycle` |

@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import {
+  ISO_FLAVORS,
+  ISO_GLYPH_NAMES,
+  ISO_SHAPE_KINDS,
+  type IsoFlavor,
+  type IsoGlyph,
+  type IsoShapeKind,
+} from '#design-system/visual/iso-scene/index.js';
 import { diagramSchema, type Diagram } from '../digest/diagram-schema.js';
 import { widgetSchema, type Widget } from '../digest/lens-widget-schema.js';
 import { SLUG_PATTERN, idSchema, textSchema } from '../digest/schema-base.js';
@@ -105,6 +113,12 @@ const graphNodeSchema = z.object({
   human: z.boolean().optional(),
 });
 
+/** 입체 장면은 노드 그래프 데이터에 도형과 아이콘만 더 받는다. 좌표는 노드 그래프 칸을 그대로 쓴다 */
+const isoNodeSchema = graphNodeSchema.extend({
+  shape: z.enum(ISO_SHAPE_KINDS as [IsoShapeKind, ...IsoShapeKind[]]).optional(),
+  glyph: z.enum(ISO_GLYPH_NAMES as [IsoGlyph, ...IsoGlyph[]]).optional(),
+});
+
 const graphEdgeSchema = z.object({
   from: idSchema,
   to: idSchema,
@@ -142,6 +156,16 @@ export const VISUAL_DATA_SCHEMAS = {
     title: textSchema.optional(),
     groups: z.array(label).min(1).max(6),
     nodes: z.array(graphNodeSchema).min(2).max(12),
+    edges: z.array(graphEdgeSchema).max(16),
+    steps: z.array(label).max(8).optional(),
+    focus: z.array(idSchema).max(8).optional(),
+  }),
+  'iso-scene': z.object({
+    title: textSchema.optional(),
+    caption: textSchema.optional(),
+    flavor: z.enum(ISO_FLAVORS as [IsoFlavor, ...IsoFlavor[]]).optional(),
+    groups: z.array(label).min(1).max(6),
+    nodes: z.array(isoNodeSchema).min(2).max(12),
     edges: z.array(graphEdgeSchema).max(16),
     steps: z.array(label).max(8).optional(),
     focus: z.array(idSchema).max(8).optional(),
