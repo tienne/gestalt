@@ -7,6 +7,7 @@ import {
   INTERVIEW_SYSTEM_PROMPT,
 } from '#core/llm/prompts.js';
 import type { LLMAdapter } from '#core/llm/types.js';
+import { readLlmJsonObject } from './llm-json.js';
 
 export class ResolutionScorer {
   constructor(
@@ -77,27 +78,18 @@ interface RawLLMScores {
 }
 
 function parseResolutionResponse(content: string, projectType: ProjectType): RawLLMScores {
-  const jsonMatch = content.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
-    return defaultScores(projectType);
-  }
-
-  try {
-    const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-    return {
-      goalClarity: toNumber(parsed['goalClarity'], 0),
-      constraintClarity: toNumber(parsed['constraintClarity'], 0),
-      successCriteria: toNumber(parsed['successCriteria'], 0),
-      priorityClarity: toNumber(parsed['priorityClarity'], 0),
-      contextClarity:
-        projectType === 'brownfield' ? toNumber(parsed['contextClarity'], 0) : undefined,
-      contradictions: Array.isArray(parsed['contradictions'])
-        ? (parsed['contradictions'] as string[])
-        : [],
-    };
-  } catch {
-    return defaultScores(projectType);
-  }
+  const parsed = readLlmJsonObject(content);
+  if (!parsed) return defaultScores(projectType);
+  return {
+    goalClarity: toNumber(parsed['goalClarity'], 0),
+    constraintClarity: toNumber(parsed['constraintClarity'], 0),
+    successCriteria: toNumber(parsed['successCriteria'], 0),
+    priorityClarity: toNumber(parsed['priorityClarity'], 0),
+    contextClarity: projectType === 'brownfield' ? toNumber(parsed['contextClarity'], 0) : undefined,
+    contradictions: Array.isArray(parsed['contradictions'])
+      ? (parsed['contradictions'] as string[])
+      : [],
+  };
 }
 
 function defaultScores(projectType: ProjectType): RawLLMScores {

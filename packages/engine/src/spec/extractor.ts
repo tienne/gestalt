@@ -2,6 +2,7 @@ import type { InterviewSession, GestaltAnalysis, OntologySchema } from '#core/co
 import { buildSpecPrompt, INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
 import { SpecGenerationError, errorMessage } from '#core/core/errors.js';
 import type { LLMAdapter } from '#core/llm/types.js';
+import { readLlmJson } from '../interview/llm-json.js';
 
 export interface ExtractedData {
   goal: string;
@@ -27,35 +28,39 @@ export class SpecExtractor {
     }
 
     const prompt = buildSpecPrompt(session.topic, completedRounds, session.projectType);
+    return this.extractFromPrompt(INTERVIEW_SYSTEM_PROMPT, prompt);
+  }
 
+  /** 이미 만든 프롬프트로 스펙을 뽑는다. 텍스트 기반 생성이 인터뷰 없이 이 자리로 들어온다 */
+  async extractFromPrompt(systemPrompt: string, specPrompt: string): Promise<ExtractedData> {
     const response = await this.llm.chat({
-      system: INTERVIEW_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: prompt }],
+      system: systemPrompt,
+      messages: [{ role: 'user', content: specPrompt }],
       temperature: 0.3,
     });
-
     return parseSpecResponse(response.content);
   }
 }
 
 function parseSpecResponse(content: string): ExtractedData {
-  const jsonMatch = content.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
+  const parsed = readLlmJson(content);
+  if (parsed.kind === 'missing') {
     throw new SpecGenerationError('Failed to parse LLM response as JSON');
+  }
+  if (parsed.kind === 'invalid') {
+    throw new SpecGenerationError(`Failed to parse spec data: ${errorMessage(parsed.error)}`);
   }
 
   try {
-    const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-
+    const data = parsed.value;
     return {
-      goal: asString(parsed['goal'], 'Undefined goal'),
-      constraints: asStringArray(parsed['constraints']),
-      acceptanceCriteria: asStringArray(parsed['acceptanceCriteria']),
-      ontologySchema: parseOntology(parsed['ontologySchema']),
-      gestaltAnalysis: parseGestaltAnalysis(parsed['gestaltAnalysis']),
+      goal: asString(data['goal'], 'Undefined goal'),
+      constraints: asStringArray(data['constraints']),
+      acceptanceCriteria: asStringArray(data['acceptanceCriteria']),
+      ontologySchema: parseOntology(data['ontologySchema']),
+      gestaltAnalysis: parseGestaltAnalysis(data['gestaltAnalysis']),
     };
   } catch (e) {
-    if (e instanceof SpecGenerationError) throw e;
     throw new SpecGenerationError(`Failed to parse spec data: ${errorMessage(e)}`);
   }
 }
