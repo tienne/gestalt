@@ -102,4 +102,19 @@ describe('generateVisualizationHtml()', () => {
     expect(html).toMatch(/if \(REDUCE\) \{\s*simulation\.stop\(\)\.tick\(300\);\s*draw\(\);/);
     expect(html).not.toMatch(/\.duration\(\d+\)/);
   });
+
+  it('doc에 </script>가 있어도 인라인 스크립트가 끊기지 않고 값은 그대로 읽힌다', () => {
+    const doc = '파일 설명 </script><script>alert(1)</script>\u2028끝';
+    const node = makeNode({ doc });
+    const html = generateVisualizationHtml([node], []);
+
+    // 데이터 뒤 첫 </script>까지 가야 엣지와 상수 선언이 나온다. doc에서 끊겼으면 그 앞에서 닫힌다
+    const body = html.slice(html.indexOf('const RAW_NODES'));
+    expect(body.slice(0, body.indexOf('</script>'))).toContain('const EDGE_KIND_CALL');
+
+    const literal = /const RAW_NODES = (.*);\n/.exec(html)![1]!;
+    expect(literal).not.toContain('\u2028');
+    const parsed = JSON.parse(literal) as CodeGraphNode[];
+    expect(parsed[0]!.doc).toBe(doc);
+  });
 });

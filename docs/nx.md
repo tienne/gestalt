@@ -33,7 +33,7 @@ NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 GESTALT_TESTS_AT_ROOT=1 nx run-many -t
 - test와 test:plugin-install은 build 뒤에 돈다(`dependsOn`). `dist/bin/gestalt.js`를 띄우는 테스트가 있어서다.
 - 이 둘은 다른 태스크와 같이 돌지 않고 혼자 돈다(`parallelism: false`). 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트가 있어서다.
 - gate의 test는 루트 프로젝트 하나가 `packages/*/tests`까지 한 번에 돈다. 패키지 test 타깃은 Nx가 부르지만 `GESTALT_TESTS_AT_ROOT=1`을 보고 테스트 없이 0으로 끝난다. 까닭은 [테스트를 루트에서 한 번에 도는 이유](#테스트를-루트에서-한-번에-도는-이유)에 있다.
-- gate 밖에서 `pnpm exec nx run-many -t test`를 부르면 test는 프로젝트마다 따로 돈다. 패키지는 각자 `vitest.config.ts`로 자기 테스트만 돌고 루트는 Nx가 부를 때(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 뺀다. 패키지 디렉토리에서 `pnpm test`를 불러도 그 패키지 테스트만 돈다.
+- gate 밖에서 `pnpm exec nx run-many -t test`를 부르면 test는 프로젝트마다 따로 돈다. 패키지는 각자 `vitest.config.ts`로 자기 테스트만 돌고 루트는 Nx가 부를 때(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 뺀다. 패키지 디렉토리에서 `pnpm test`를 불러도 그 패키지 테스트만 돈다. 패키지 `vitest.config.ts` 여덟 개는 설정을 직접 적지 않고 루트 `vitest.package.ts`의 `definePackageConfig()`를 부른다. 설정을 바꿀 때는 이 파일 하나만 고친다.
 - Nx 없이 루트에서 `pnpm test`를 부르면(CI가 이렇게 돈다) 패키지 테스트까지 한 번에 돈다.
 - `--nxBail`은 하나가 실패하면 아직 시작 안 한 태스크를 건너뛴다. 같이 돌던 태스크는 끝까지 돈다. 종료 코드는 0이 아니다.
 - `--output-style=static`은 태스크가 끝날 때마다 출력을 한 덩어리로 찍는다. 그래서 test가 도는 몇 분 동안은 화면이 조용하다.
@@ -149,7 +149,7 @@ pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
 | `docs` | `docs/`, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md` |
 | `allCode` | 레포 전체의 `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx` 파일 |
 | `lintConfig` | `eslint.config.js` |
-| `testConfig` | `vitest.config.ts`, `packages/*/vitest.config.ts`, `vitest.plugin-install.config.ts` |
+| `testConfig` | `vitest.config.ts`, `packages/*/vitest.config.ts`, `vitest.package.ts`, `vitest.plugin-install.config.ts` |
 | `formatConfig` | `.prettierrc.json`, `.prettierignore`, `.editorconfig` |
 
 | 타깃 | 캐시 | 입력 | outputs | dependsOn |

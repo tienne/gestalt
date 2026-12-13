@@ -5,14 +5,16 @@ import {
   GRAPH_THEME_JS,
   graphThemePicker,
 } from '#design-system/theme/graph-theme.js';
+import { jsonForScript } from '#core/utils/html-escape.js';
 
 /**
  * Generates a self-contained interactive HTML visualization for a code knowledge graph.
  * Uses D3.js v7 force-directed layout with the shared Gestalt color theme.
  */
 export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGraphEdge[]): string {
-  const nodesJson = JSON.stringify(nodes);
-  const edgesJson = JSON.stringify(edges);
+  // 노드 doc은 소스 주석에서 와서 `</script>`가 들어 있을 수 있다
+  const nodesJson = jsonForScript(nodes);
+  const edgesJson = jsonForScript(edges);
 
   // NodeKind / EdgeKind enum values serialized for use in inline JS
   const nodeKindFile = NodeKind.File;
