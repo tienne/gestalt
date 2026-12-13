@@ -1,4 +1,9 @@
-import { execFileSync, spawnSync, type StdioOptions } from 'node:child_process';
+import {
+  execFileSync,
+  spawnSync,
+  type SpawnSyncReturns,
+  type StdioOptions,
+} from 'node:child_process';
 import { errorMessage } from '../core/errors.js';
 
 /**
@@ -27,7 +32,10 @@ export interface RunGitOptions {
   config?: Readonly<Record<string, string>>;
   /** 기본은 GIT_MAX_BUFFER */
   maxBuffer?: number;
-  /** 기본은 'pipe'다. 실패한 에러의 stderr에 git이 쓴 글이 실리고 부모 stderr로는 안 나간다 */
+  /**
+   * 기본은 'pipe'다. 실패한 에러의 stderr에 git이 쓴 글이 실리고 부모 stderr로는 안 나간다.
+   * stdout이나 stderr를 'ignore'나 'inherit'로 주면 그 출력은 빈 문자열(buffer면 빈 Buffer)로 돌아온다
+   */
   stdio?: StdioOptions;
   input?: string | Buffer;
   timeout?: number;
@@ -42,7 +50,9 @@ export interface RunGitBufferOptions extends RunGitOptions {
 export interface SpawnGitResult<T extends string | Buffer = string> {
   /** 시그널로 끝났거나 띄우지 못했으면 null */
   status: number | null;
+  /** 받지 않는 stdio였거나 git을 띄우지 못했으면 비어 있다 */
   stdout: T;
+  /** 받지 않는 stdio였거나 git을 띄우지 못했으면 비어 있다 */
   stderr: T;
   /** git을 띄우지 못했거나 시간이 넘었을 때만 있다 */
   error?: Error;
@@ -63,6 +73,10 @@ function execOptions(cwd: string | undefined, opts: RunGitOptions) {
     ...(opts.timeout === undefined ? {} : { timeout: opts.timeout }),
     ...(opts.env === undefined ? {} : { env: opts.env }),
   };
+}
+
+function isBufferOptions(opts: RunGitOptions | RunGitBufferOptions): opts is RunGitBufferOptions {
+  return 'encoding' in opts && opts.encoding === 'buffer';
 }
 
 /**
@@ -87,10 +101,11 @@ export function runGit(
   opts: RunGitOptions | RunGitBufferOptions = {},
 ): string | Buffer {
   const full = gitArgs(args, opts.config);
-  if ('encoding' in opts && opts.encoding === 'buffer') {
-    return execFileSync('git', full, execOptions(cwd, opts));
+  // stdout을 받지 않는 stdio면 Node가 null을 준다. 타입은 이걸 안 드러내서 여기서 빈 값으로 맞춘다
+  if (isBufferOptions(opts)) {
+    return execFileSync('git', full, execOptions(cwd, opts)) ?? Buffer.alloc(0);
   }
-  return execFileSync('git', full, { ...execOptions(cwd, opts), encoding: 'utf-8' });
+  return execFileSync('git', full, { ...execOptions(cwd, opts), encoding: 'utf-8' }) ?? '';
 }
 
 /** runGit과 같지만 실패하면 던지지 않고 null을 돌려준다 */
@@ -124,16 +139,23 @@ export function spawnGit(
   opts: RunGitOptions | RunGitBufferOptions = {},
 ): SpawnGitResult<string> | SpawnGitResult<Buffer> {
   const full = gitArgs(args, opts.config);
-  const r =
-    'encoding' in opts && opts.encoding === 'buffer'
-      ? spawnSync('git', full, execOptions(cwd, opts))
-      : spawnSync('git', full, { ...execOptions(cwd, opts), encoding: 'utf-8' });
+  if (isBufferOptions(opts)) {
+    return spawnResult(spawnSync('git', full, execOptions(cwd, opts)), Buffer.alloc(0));
+  }
+  return spawnResult(spawnSync('git', full, { ...execOptions(cwd, opts), encoding: 'utf-8' }), '');
+}
+
+// 받지 않는 stdio면 null, 띄우지 못했으면 undefined가 온다. Node 타입은 둘 다 안 드러낸다
+function spawnResult<T extends string | Buffer>(
+  r: SpawnSyncReturns<T>,
+  empty: T,
+): SpawnGitResult<T> {
   return {
     status: r.status,
-    stdout: r.stdout,
-    stderr: r.stderr,
+    stdout: r.stdout ?? empty,
+    stderr: r.stderr ?? empty,
     ...(r.error ? { error: r.error } : {}),
-  } as SpawnGitResult<string> | SpawnGitResult<Buffer>;
+  };
 }
 
 /** 실패한 git의 stderr 전체. 비어 있으면 에러 메시지다 */

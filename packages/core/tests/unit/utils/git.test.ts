@@ -65,6 +65,13 @@ describe('runGit', () => {
     expect(gitErrorText(caught)).toMatch(/fatal:/);
   });
 
+  it('stdout을 받지 않는 stdio면 null 대신 빈 문자열이나 빈 Buffer를 돌려준다', () => {
+    expect(runGit(repo, ['rev-parse', 'HEAD'], { stdio: 'ignore' })).toBe('');
+    const buf = runGit(repo, ['rev-parse', 'HEAD'], { stdio: 'ignore', encoding: 'buffer' });
+    expect(Buffer.isBuffer(buf)).toBe(true);
+    expect(buf.length).toBe(0);
+  });
+
   it('maxBuffer를 넘는 출력은 잘린 채 돌려주지 않고 던진다', () => {
     expect(() => runGit(repo, ['ls-files'], { maxBuffer: 1 })).toThrow();
   });
@@ -86,9 +93,18 @@ describe('spawnGit', () => {
     expect(ok).toMatchObject({ status: 0, stdout: '한글.txt\n' });
   });
 
-  it('git을 못 띄운 자리면 error를 싣는다', () => {
+  it('git을 못 띄운 자리면 error를 싣고 출력은 비어 있다', () => {
     const r = spawnGit(join(repo, 'missing'), ['status']);
     expect(r.error).toBeDefined();
+    expect(r).toMatchObject({ status: null, stdout: '', stderr: '' });
+    const buf = spawnGit(join(repo, 'missing'), ['status'], { encoding: 'buffer' });
+    expect(Buffer.isBuffer(buf.stdout) && Buffer.isBuffer(buf.stderr)).toBe(true);
+    expect(buf.stdout.length + buf.stderr.length).toBe(0);
+  });
+
+  it('출력을 받지 않는 stdio면 코드는 그대로고 출력은 빈 문자열이다', () => {
+    const r = spawnGit(repo, ['rev-parse', 'HEAD'], { stdio: 'ignore' });
+    expect(r).toEqual({ status: 0, stdout: '', stderr: '' });
   });
 });
 
