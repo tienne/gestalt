@@ -307,7 +307,7 @@ gestalt conductor bot handoff --bot Conductor --from-chat <기존-ID> --chat <�
 
 #### 봇 채팅에서 게이트 승인
 
-봇 채팅에서 닫을 수 있는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`), 배포 요청(`deploy-request`) 넷이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 배포 요청은 [운영 채팅의 배포 요청](#운영-채팅의-배포-요청)에서 따로 다룬다. 처리 절차가 없는 게이트(`no-procedure`)는 승인 판정이 아니라 Orca 항목 답으로만 닫고 [처리 절차가 없는 게이트의 항목 답](#처리-절차가-없는-게이트의-항목-답)에서 다룬다. 다른 게이트와 운영 배포 결정은 운영자 터미널이나 패널에서 처리한다.
+봇 채팅에서 승인을 받아 닫는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`), 배포 요청(`deploy-request`) 넷이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 배포 요청은 [운영 채팅의 배포 요청](#운영-채팅의-배포-요청)에서 따로 다룬다. 처리 절차가 없는 게이트(`no-procedure`)는 승인이 아니라 Orca 항목 답으로 닫고 [처리 절차가 없는 게이트의 항목 답](#처리-절차가-없는-게이트의-항목-답)에서 다룬다. 다른 게이트와 운영 배포 결정은 운영자 터미널이나 패널에서 처리한다. 봇이 못 닫는 게이트나 없는 게이트를 `bot gate`, `bot decide`, `chat-offer`로 부르면 이 구분(승인을 받아 닫는 넷, 항목 답으로 닫는 처리 절차 없는 게이트, 그 밖은 터미널이나 패널)을 한 줄로 알려 주고 거절한다.
 
 `bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(Orca 항목의 버튼이나 한 줄 답, 항목에 답하기 어려우면 대체 경로로 운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `terminal`(운영자 터미널), `unavailable`(PR이 걸린 게이트인데 GitHub를 못 읽어 지금은 승인을 받을 수 없음) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`과 `trusted-chat`에서 `true`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
 
@@ -445,6 +445,8 @@ binding에는 게이트 ID와 유형, 연 시각, 레포에 더해 사유와 ref
 - 거절. 처리 절차가 없는 게이트를 거절하면 워커가 아직 없는 주문은 취소된다. 되돌릴 수 없는 결정이라 운영자 터미널의 `gate resolve --reject`로만 받는다. 워커만 멈추게 하려면 "중단해" 같은 자유 답을 쓰면 된다. 워커는 그 답을 먼저 따른다.
 - 서명 정책 레포. `signed` 레포는 `channel.kind`가 `terminal`이고 `guidance`와 `terminal.approved` 명령만 준다. 항목 답으로 닫으려 하면 같은 안내로 거절한다. 정책 파일을 못 읽어도 터미널로 보낸다.
 - 채팅 문구. `<ID> 승인해줘`와 `chat-offer`는 이 게이트에 쓰지 않는다. 답이 선택지와 상관없는 자유 글일 수 있어서 채팅 한 줄을 그 답으로 오해하기 쉽다.
+
+이 게이트를 `chat-offer`나 `bot decide`처럼 승인 경로로 부르면 거절하면서 갈 길을 알려 준다. 항목 답을 받는 레포면 승인이 아니라 Needs you 항목 답으로 닫는다는 문장과 `bot gate <게이트-ID>` 명령을 준다. 서명 정책 레포나 정책 파일을 못 읽은 경우는 항목 답도 안 되니 `bot gate`의 `guidance`와 같은 터미널 명령(`gate resolve <게이트-ID> --approve --answer "<답>"`)을 준다.
 
 레포가 정해지지 않은 게이트(주문 없이 열렸고 payload에도 레포나 PR이 없는 자리)는 `bot-policy.json`의 기본값(`defaultApprovalPolicy`)을 따른다. 레포별 설정은 맞춰 볼 레포가 없어서다. 기본값이 비어 있으면 `trusted-chat`이다.
 

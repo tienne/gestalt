@@ -310,7 +310,7 @@ describe('bot gate', () => {
       {
         "status": 1,
         "stderr": [
-          "봇에서는 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트만 처리할 수 있어요",
+          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
         ],
         "stdout": [],
       }
@@ -319,7 +319,7 @@ describe('bot gate', () => {
       {
         "status": 1,
         "stderr": [
-          "봇에서는 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트만 처리할 수 있어요",
+          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
         ],
         "stdout": [],
       }
@@ -529,14 +529,14 @@ describe('bot chat-offer와 chat-decide', () => {
     `);
     expect(shot(await bot(env, ['chat-offer', 'gate-free']), env, chatFixed))
       .toMatchInlineSnapshot(`
-      {
-        "status": 1,
-        "stderr": [
-          "봇에서는 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트만 처리할 수 있어요",
-        ],
-        "stdout": [],
-      }
-    `);
+        {
+          "status": 1,
+          "stderr": [
+            "처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate gate-free\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요",
+          ],
+          "stdout": [],
+        }
+      `);
   });
 
   it('안내한 게이트를 승인 문구로 닫고 다시 닫으면 이미 닫혔다고 한다', async () => {
@@ -880,7 +880,7 @@ describe('bot item-decide', () => {
       {
         "status": 1,
         "stderr": [
-          "봇에서는 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트만 처리할 수 있어요",
+          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
         ],
         "stdout": [],
       }

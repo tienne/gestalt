@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import { BOT_POLICY_FILE, decisionTarget, loadBotPolicy, peekBotPolicy } from './bot-approval.js';
+import {
+  answerGateRepo,
+  answerMode,
+  answerTerminalGuidance,
+  decisionTarget,
+  loadBotPolicy,
+  terminalAnswerCommand,
+} from './bot-approval.js';
 import {
   approvalChannel,
   botDecisionStatus,
@@ -9,14 +16,9 @@ import {
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
 import { ORCA_ITEM_BINDING, readItemAnswer, readOrcaItem } from './orca-item-approval.js';
-import { repoOfPrRef } from './pr-ref.js';
 import type { Ctx } from './run-context.js';
 import type { ConductorStore } from './store.js';
-import {
-  approvalPolicy,
-  defaultApprovalPolicy,
-  type ApprovalPolicy,
-} from './trusted-chat-approval.js';
+import { approvalPolicy, defaultApprovalPolicy } from './trusted-chat-approval.js';
 import { BOT_ANSWER_GATE_TYPES, type Gate } from './types.js';
 
 /**
@@ -37,39 +39,13 @@ export function matchAnswerGate(store: ConductorStore, id: string): AnswerGate {
   if (!gate || !isAnswerGate(gate))
     throw new InputError('항목 답으로는 처리 절차가 없는 게이트(no-procedure)만 닫을 수 있어요');
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
-  const prRef = gate.payload?.['prRef'];
-  const repo = order?.repo ?? gate.payload?.['repo'] ?? (prRef ? repoOfPrRef(prRef) : null);
-  return { gate, repo: repo ?? null, ...(order ? { title: order.title } : {}) };
+  return { gate, repo: answerGateRepo(store, gate), ...(order ? { title: order.title } : {}) };
 }
 
-/**
- * 레포가 있으면 그 레포의 승인 정책을, 없으면 기본값 정책을 쓴다.
- * 레포 없는 자리는 레포별 칸에 걸릴 곳이 없어서 정책 파일이 운영 채팅 전체에 정한 기본값을 따른다
- */
-export function answerPolicy(
-  policy: Record<string, unknown> | undefined,
-  repo: string | null,
-): ApprovalPolicy {
-  return repo ? approvalPolicy(policy, repo) : defaultApprovalPolicy(policy);
-}
-
-/** 터미널에서 같은 답을 넣어 닫는 명령. 봇 경로와 같은 결정(승인)과 같은 답 전달을 쓴다 */
-export function terminalAnswerCommand(gateId: string): string {
-  return `gestalt conductor gate resolve ${gateId} --approve --answer "<답>"`;
-}
-
-const SIGNED_GUIDANCE =
-  '이 레포는 서명 승인을 쓰도록 설정돼 있어 처리 절차가 없는 게이트도 운영자 터미널에서 닫아요.';
-const UNREADABLE_GUIDANCE = `승인자 정책 파일(${BOT_POLICY_FILE})을 읽지 못해서 봇에서는 이 게이트를 닫을 수 없어요.`;
-
-function terminalGuidance(gateId: string, why: string): string {
-  return `${why} 터미널에서 \`${terminalAnswerCommand(gateId)}\`로 답을 넣어 닫아 주세요`;
-}
-
-/** 서명 정책이면 항목 답을 받지 않고 터미널 안내로 멈춘다 */
+/** 레포 정책이 채팅 승인이 아니면(서명이거나 정책 파일이 깨짐) 항목 답을 받지 않고 터미널 안내로 멈춘다 */
 function requireAnswerPolicy(policy: Record<string, unknown> | undefined, target: AnswerGate) {
-  if (answerPolicy(policy, target.repo) !== 'trusted-chat')
-    throw new InputError(terminalGuidance(target.gate.id, SIGNED_GUIDANCE));
+  const mode = target.repo ? approvalPolicy(policy, target.repo) : defaultApprovalPolicy(policy);
+  if (mode !== 'trusted-chat') throw new InputError(answerTerminalGuidance(target.gate.id, mode));
 }
 
 /**
@@ -146,15 +122,12 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
     ...(gate.answer !== undefined ? { answer: gate.answer } : {}),
   };
   if (gate.status === 'resolved') return base;
-  const read = peekBotPolicy(ctx.store.dir);
-  // 정책 파일이 깨졌으면 기본값인 채팅 승인으로 열지 않는다
-  const mode = 'policy' in read ? answerPolicy(read.policy, repo) : undefined;
+  const mode = answerMode(ctx.store.dir, repo);
   if (mode !== 'trusted-chat') {
-    const guidance = terminalGuidance(gate.id, mode ? SIGNED_GUIDANCE : UNREADABLE_GUIDANCE);
     return {
       ...base,
-      ...(mode ? { approvalPolicy: mode } : {}),
-      guidance,
+      ...(mode === 'unreadable' ? {} : { approvalPolicy: mode }),
+      guidance: answerTerminalGuidance(gate.id, mode),
       terminal: { approved: terminalAnswerCommand(gate.id) },
       channel: approvalChannel('terminal'),
     };

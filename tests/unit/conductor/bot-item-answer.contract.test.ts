@@ -390,5 +390,32 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     );
     store.reload();
     expect(store.snapshot.gates[gate.id]?.chatApprovalOffer).toBeUndefined();
+    // 승인 경로로 들어오면 답 경로를 알려 준다
+    expect(lines.join('\n')).toContain(
+      `처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\``,
+    );
+  });
+
+  it('승인 경로로 들어온 거절도 터미널만 되는 자리는 터미널 명령을 준다', async () => {
+    fakeOrca();
+    const signed = fixture({ policy: signedPolicy });
+    await expect(
+      conductorBotChatOfferCommand(signed.gate.id, { stateDir: signed.store.dir }),
+    ).rejects.toThrow('exit 1');
+    const command = `gestalt conductor gate resolve ${signed.gate.id} --approve --answer "<답>"`;
+    expect(lines.join('\n')).toContain('서명 승인을 쓰도록 설정돼 있어');
+    expect(lines.join('\n')).toContain(command);
+    expect(lines.join('\n')).not.toContain('Needs you 항목 답으로 닫아요');
+
+    lines.length = 0;
+    const broken = fixture();
+    writeFileSync(join(broken.store.dir, BOT_POLICY_FILE), '{');
+    await expect(
+      conductorBotChatOfferCommand(broken.gate.id, { stateDir: broken.store.dir }),
+    ).rejects.toThrow('exit 1');
+    expect(lines.join('\n')).toContain('읽지 못해서');
+    expect(lines.join('\n')).toContain(
+      `gestalt conductor gate resolve ${broken.gate.id} --approve --answer "<답>"`,
+    );
   });
 });

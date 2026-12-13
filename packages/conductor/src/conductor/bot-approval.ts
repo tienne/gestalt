@@ -1,6 +1,10 @@
 import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { approvalPolicy } from './trusted-chat-approval.js';
+import {
+  approvalPolicy,
+  defaultApprovalPolicy,
+  type ApprovalPolicy,
+} from './trusted-chat-approval.js';
 import { join } from 'node:path';
 import { isPlainObject } from '#core/core/json-file.js';
 import { GhAccounts } from './adapters.js';
@@ -8,7 +12,13 @@ import { InputError } from './input-error.js';
 import { execRunner, type CommandRunner } from './launcher.js';
 import { normalizePrRef, repoOfPrRef } from './pr-ref.js';
 import type { ConductorStore } from './store.js';
-import { BOT_GATE_TYPES, type DecisionReceipt, type Gate, type GateType } from './types.js';
+import {
+  BOT_ANSWER_GATE_TYPES,
+  BOT_GATE_TYPES,
+  type DecisionReceipt,
+  type Gate,
+  type GateType,
+} from './types.js';
 
 export const BOT_POLICY_FILE = 'bot-policy.json';
 
@@ -176,12 +186,59 @@ export interface BotGate {
   url?: string;
 }
 
+/**
+ * 처리 절차가 없는 게이트의 레포. 주문, payload의 레포, payload의 PR 순으로 본다.
+ * null이면 접수 실패처럼 주문 전에 레포 없이 연 자리다
+ */
+export function answerGateRepo(store: ConductorStore, gate: Gate): string | null {
+  const order = gate.orderId ? store.order(gate.orderId) : undefined;
+  const prRef = gate.payload?.['prRef'];
+  return order?.repo ?? gate.payload?.['repo'] ?? (prRef ? repoOfPrRef(prRef) : null);
+}
+
+/**
+ * 처리 절차가 없는 게이트를 봇이 항목 답으로 받을지 정하는 정책. 레포가 있으면 그 레포의 승인 정책을,
+ * 없으면 레포별 칸에 걸릴 곳이 없어 정책 파일이 운영 채팅 전체에 정한 기본값을 쓴다.
+ * 정책 파일이 깨졌으면 기본값인 채팅 승인으로 열지 않도록 unreadable을 돌려준다
+ */
+export function answerMode(dir: string, repo: string | null): ApprovalPolicy | 'unreadable' {
+  const read = peekBotPolicy(dir);
+  if (!('policy' in read)) return 'unreadable';
+  return repo ? approvalPolicy(read.policy, repo) : defaultApprovalPolicy(read.policy);
+}
+
+/** 터미널에서 같은 답을 넣어 닫는 명령. 봇의 항목 답과 같은 결정(승인)과 같은 답 전달을 쓴다 */
+export function terminalAnswerCommand(gateId: string): string {
+  return `gestalt conductor gate resolve ${gateId} --approve --answer "<답>"`;
+}
+
+/** 항목 답을 못 받는 처리 절차 없는 게이트의 터미널 안내 */
+export function answerTerminalGuidance(gateId: string, mode: 'signed' | 'unreadable'): string {
+  const why =
+    mode === 'signed'
+      ? '이 레포는 서명 승인을 쓰도록 설정돼 있어 처리 절차가 없는 게이트도 운영자 터미널에서 닫아요.'
+      : `승인자 정책 파일(${BOT_POLICY_FILE})을 읽지 못해서 봇에서는 이 게이트를 닫을 수 없어요.`;
+  return `${why} 터미널에서 \`${terminalAnswerCommand(gateId)}\`로 답을 넣어 닫아 주세요`;
+}
+
+const NOT_BOT_GATE =
+  '봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요';
+
+/**
+ * 처리 절차가 없는 게이트가 승인 경로(서명, 채팅 문구, 승인 안내)로 들어왔을 때의 거절.
+ * 항목 답을 받는 레포면 답 경로를, 서명 정책이거나 정책 파일을 못 읽으면 터미널 명령을 알려 준다
+ */
+function answerGateRejection(store: ConductorStore, gate: Gate): string {
+  const mode = answerMode(store.dir, answerGateRepo(store, gate));
+  if (mode !== 'trusted-chat') return answerTerminalGuidance(gate.id, mode);
+  return `처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요`;
+}
+
 export function matchBotGate(store: ConductorStore, id: string): BotGate {
   const gate = store.snapshot.gates[id];
-  if (!gate || !BOT_GATE_TYPES.includes(gate.type))
-    throw new InputError(
-      '봇에서는 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트만 처리할 수 있어요',
-    );
+  if (gate && BOT_ANSWER_GATE_TYPES.includes(gate.type))
+    throw new InputError(answerGateRejection(store, gate));
+  if (!gate || !BOT_GATE_TYPES.includes(gate.type)) throw new InputError(NOT_BOT_GATE);
   if (gate.type === 'merge') {
     const { order, ref, url } = matchMergeGate(store, id);
     return { gate, repo: order.repo, title: order.title, ref, url };
