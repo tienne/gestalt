@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { LocalCloneBackend } from './search-backend.js';
 import {
   isAwaitingConfirmation,
@@ -9,6 +8,7 @@ import {
   type ThreeStateVerdict,
   type VerdictType,
 } from './types.js';
+import { spawnGit } from '#core/utils/git.js';
 
 export type GitRunner = (dir: string, args: string[]) => { status: number; stdout: string };
 
@@ -69,10 +69,7 @@ export interface ThreeStateJudgment {
 }
 
 const defaultRunGit: GitRunner = (dir, args) => {
-  const r = spawnSync('git', ['-C', dir, ...args], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const r = spawnGit(undefined, ['-C', dir, ...args]);
   if (r.error) throw r.error;
   return { status: r.status ?? 1, stdout: r.stdout };
 };

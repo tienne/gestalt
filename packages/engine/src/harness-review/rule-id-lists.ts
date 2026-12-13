@@ -9,9 +9,9 @@
  * 목록은 대개 룰 일부만 일부러 고른 것이라 빠진 게 곧 결함은 아니다. 후보는 전부
  * needsLlmJudgment로 넘기고 harness-reviewer가 목록 위 설명을 읽고 판정한다.
  */
-import { execFileSync } from 'node:child_process';
 import { ruleIdOfDefinitionLine, parseUnifiedDiff } from './identifiers.js';
 import type { ReferenceCandidate } from './types.js';
+import { runGit } from '#core/utils/git.js';
 
 export interface RuleIdListGapInput {
   diff: string;
@@ -174,10 +174,8 @@ export function findRuleIdListGapsFromGit(
   repoName?: string,
 ): ReferenceCandidate[] {
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
-      cwd: repoRoot,
-      encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024,
+    runGit(repoRoot, args, {
+      config: { 'core.quotepath': 'false' },
       stdio: ['ignore', 'pipe', 'ignore'],
     });
   const diff = git('diff', '--no-color', base, head);

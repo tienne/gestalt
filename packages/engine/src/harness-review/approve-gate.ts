@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stateRoot } from '../review-loop/state.js';
@@ -12,6 +11,7 @@ import {
   type ReviewRound,
   type UserChoiceType,
 } from './types.js';
+import { runGit } from '#core/utils/git.js';
 
 /**
  * approve 를 막는 세 이슈. 셋을 한 규칙으로 다룬다 (A5).
@@ -164,9 +164,7 @@ export function nextRoundNumber(history: ReviewRound[]): number {
  * 디렉토리에 두면 다음 라운드가 앞 라운드 답을 못 찾는다.
  */
 export function localRoundsDir(cwd = process.cwd(), branch?: string): string {
-  const name =
-    branch ??
-    execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf-8' }).trim();
+  const name = branch ?? runGit(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
   const safe = name.replace(/[^A-Za-z0-9._-]/g, '_');
   if (safe === '' || /^\.+$/.test(safe)) {
     throw new Error(`브랜치 이름을 경로에 못 쓴다: ${JSON.stringify(name)}`);

@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, posix, relative, resolve } from 'node:path';
 import { parseUnifiedDiff } from './identifiers.js';
 import type { ReferenceCandidate } from './types.js';
 import { errorMessage } from '#core/core/errors.js';
+import { runGit } from '#core/utils/git.js';
 
 export const COPY_DRIFT_SOURCES = [
   'identicalBlob',
@@ -92,12 +92,7 @@ const EMPTY_BLOB = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
 const SYMLINK_MODE = '120000';
 
 function defaultRunGit(root: string, args: string[]): string {
-  return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
-    cwd: root,
-    encoding: 'utf-8',
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  return runGit(root, args, { config: { 'core.quotepath': 'false' } });
 }
 
 interface TreeEntry {

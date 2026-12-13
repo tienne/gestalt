@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 import type { ChangeType, ExtractedByType, Identifier, IdentifierKind } from './types.js';
+import { runGit } from '#core/utils/git.js';
 
 // ─── diff 파싱 ───────────────────────────────────────────────
 
@@ -705,12 +705,7 @@ export function extractIdentifiersFromGit(
   headRef: string,
 ): Identifier[] {
   const git = (...args: string[]) =>
-    execFileSync('git', args, {
-      cwd: repoRoot,
-      encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    runGit(repoRoot, args, { stdio: ['ignore', 'pipe', 'ignore'] });
   const show = (ref: string, p: string): string | undefined => {
     try {
       return git('show', `${ref}:${p}`);

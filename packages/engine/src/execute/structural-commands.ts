@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { StructuralCommand, StructuralResult } from '#core/core/types.js';
 import { log } from '#core/core/log.js';
 import { errorMessage } from '#core/core/errors.js';
+import { runGit } from '#core/utils/git.js';
 
 export type PackageManager = 'pnpm' | 'yarn' | 'bun' | 'npm';
 
@@ -24,7 +24,7 @@ const SAFE_PATH = /^[\w@%+=:,./-]+$/;
 const MAX_TEST_FILES = 50;
 const MAX_TEST_ARGS_LENGTH = 4000;
 
-const GIT_OPTIONS = { maxBuffer: 64 * 1024 * 1024, timeout: 30_000 } as const;
+const GIT_TIMEOUT_MS = 30_000;
 
 interface PackageJsonLike {
   packageManager?: unknown;
@@ -99,21 +99,15 @@ export function buildStructuralCommands(
 
 // -z라서 core.quotePath가 켜져 있어도 한글 경로가 이스케이프되지 않는다. 실패는 호출부가 받아 전체 테스트로 돌린다
 function gitPaths(repoRoot: string, [subcommand, ...args]: [string, ...string[]]): string[] {
-  return execFileSync('git', [subcommand, '-z', ...args], {
-    ...GIT_OPTIONS,
-    cwd: repoRoot,
-    encoding: 'utf-8',
-    stdio: ['pipe', 'pipe', 'pipe'],
-  })
+  return runGit(repoRoot, [subcommand, '-z', ...args], { timeout: GIT_TIMEOUT_MS })
     .split('\0')
     .filter(Boolean);
 }
 
 function hasParentCommit(repoRoot: string): boolean {
   try {
-    execFileSync('git', ['rev-parse', '--verify', '-q', 'HEAD~1^{commit}'], {
-      ...GIT_OPTIONS,
-      cwd: repoRoot,
+    runGit(repoRoot, ['rev-parse', '--verify', '-q', 'HEAD~1^{commit}'], {
+      timeout: GIT_TIMEOUT_MS,
       stdio: 'ignore',
     });
     return true;
@@ -126,9 +120,8 @@ function isAncestorOfHead(repoRoot: string, commit: string): boolean {
   // 이벤트에서 읽은 값이라 git 옵션으로 읽힐 문자열을 넘기지 않는다
   if (!/^[0-9a-f]{7,64}$/i.test(commit)) return false;
   try {
-    execFileSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], {
-      ...GIT_OPTIONS,
-      cwd: repoRoot,
+    runGit(repoRoot, ['merge-base', '--is-ancestor', commit, 'HEAD'], {
+      timeout: GIT_TIMEOUT_MS,
       stdio: 'ignore',
     });
     return true;

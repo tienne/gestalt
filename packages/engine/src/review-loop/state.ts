@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { runGit } from '#core/utils/git.js';
 
 /**
  * 코드가 읽는 파일 이름.
@@ -44,18 +44,12 @@ export function stateDir(
   }
   // 레포 루트에서 부르면 `.git` 이라는 상대 경로가 온다. cwd 가 바뀐 단계에서 다른
   // 자리를 가리키므로 여기서 절대 경로로 굳힌다 (--path-format=absolute 는 git 2.31+).
-  const common = execFileSync('git', ['rev-parse', '--git-common-dir'], {
-    cwd,
-    encoding: 'utf-8',
-  }).trim();
+  const common = runGit(cwd, ['rev-parse', '--git-common-dir']).trim();
   return resolve(cwd, common, ROOT_DIR, `${target.owner}--${target.repo}--${target.prNumber}`);
 }
 
 /** 상태 자리의 뿌리. PR 을 아직 못 가린 단계가 대상 문자열을 여기 둔다 */
 export function stateRoot(cwd = process.cwd()): string {
-  const common = execFileSync('git', ['rev-parse', '--git-common-dir'], {
-    cwd,
-    encoding: 'utf-8',
-  }).trim();
+  const common = runGit(cwd, ['rev-parse', '--git-common-dir']).trim();
   return resolve(cwd, common, ROOT_DIR);
 }

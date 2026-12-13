@@ -7,6 +7,7 @@ import { failureText } from './github-backend.js';
 import { isHarnessPath } from './identifiers.js';
 import type { DetectionCache, Identifier, RelatedRepo, UnresolvedRepo } from './types.js';
 import { resolveRemoteUrl } from './remote-url.js';
+import { tryGit } from '#core/utils/git.js';
 
 export { isHarnessPath };
 
@@ -188,17 +189,11 @@ export function parseGitHubRepo(input: string): RepoRef | null {
 }
 
 export function readOriginRepo(repoRoot: string): RepoRef | null {
-  let url: string;
-  try {
-    url = execFileSync('git', ['remote', 'get-url', 'origin'], {
-      cwd: repoRoot,
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    return null;
-  }
-  url = resolveRemoteUrl(url);
+  const raw = tryGit(repoRoot, ['remote', 'get-url', 'origin'], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  if (raw === null) return null;
+  const url = resolveRemoteUrl(raw.trim());
   if (!/github\.com/i.test(url)) return null;
   return parseGitHubRepo(url);
 }
