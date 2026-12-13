@@ -15,7 +15,7 @@ const METHOD_RE =
   /(?:public|private|protected|static|final|abstract|synchronized|native|default)\s+[\w<>[\]]+\s+(\w+)\s*\(/;
 const IMPORT_RE = /^import\s+(?:static\s+)?([\w.]+);/;
 const DOT_RE = /\./g;
-const INLINE_BLOCK_COMMENT_RE = /\/\*.*?\*\//g;
+const LINE_COMMENT = '//';
 const BLOCK_COMMENT_OPEN = '/*';
 const BLOCK_COMMENT_CLOSE = '*/';
 
@@ -30,24 +30,44 @@ export const javaPlugin: AnalyzerPlugin = {
     let inBlockComment = false;
 
     for (let i = 0; i < lines.length; i++) {
-      let line = lines[i]!.trim();
+      const raw = lines[i]!;
       const lineNum = i + 1;
 
-      // 주석 처리한 선언이 노드로 잡히지 않게 /* */ 구간과 // 줄은 빼고 본다
-      if (inBlockComment) {
-        const close = line.indexOf(BLOCK_COMMENT_CLOSE);
-        if (close === -1) continue;
-        line = line.slice(close + BLOCK_COMMENT_CLOSE.length);
-        inBlockComment = false;
+      // 주석 처리한 선언이 노드로 잡히지 않게 주석을 걷어낸 코드만 본다.
+      // 문자열과 문자 리터럴 안의 // 나 /* 는 주석으로 보지 않는다("image/*")
+      let code = '';
+      let quote: string | null = null;
+      for (let j = 0; j < raw.length; j++) {
+        const ch = raw[j]!;
+        if (inBlockComment) {
+          if (raw.startsWith(BLOCK_COMMENT_CLOSE, j)) {
+            inBlockComment = false;
+            j++;
+          }
+          continue;
+        }
+        if (quote) {
+          code += ch;
+          if (ch === '\\') {
+            code += raw[j + 1] ?? '';
+            j++;
+          } else if (ch === quote) {
+            quote = null;
+          }
+          continue;
+        }
+        if (raw.startsWith(LINE_COMMENT, j)) break;
+        if (raw.startsWith(BLOCK_COMMENT_OPEN, j)) {
+          inBlockComment = true;
+          code += ' ';
+          j++;
+          continue;
+        }
+        if (ch === '"' || ch === "'") quote = ch;
+        code += ch;
       }
-      line = line.replace(INLINE_BLOCK_COMMENT_RE, '');
-      const open = line.indexOf(BLOCK_COMMENT_OPEN);
-      if (open !== -1) {
-        line = line.slice(0, open);
-        inBlockComment = true;
-      }
-      line = line.trim();
-      if (line.startsWith('//')) continue;
+      const line = code.trim();
+      if (line === '') continue;
 
       const importMatch = IMPORT_RE.exec(line);
       if (importMatch) {
