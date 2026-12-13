@@ -4,10 +4,13 @@ import {
   computeReadyTaskIds,
   buildDepMap,
   findNextReadyTask,
+  findPlanTask,
   taskIdsWithStatus,
 } from '#engine/execute/parallel-groups.js';
 import { validateDAG } from '#engine/execute/dag-validator.js';
-import type { AtomicTask, TaskGroup } from '#core/core/types.js';
+import { applyTaskResult } from '#engine/execute/repository.js';
+import { TaskExecutionError } from '#core/core/errors.js';
+import type { AtomicTask, ExecuteSession, TaskGroup } from '#core/core/types.js';
 
 function makeTask(taskId: string, dependsOn: string[] = []): AtomicTask {
   return {
@@ -286,10 +289,20 @@ describe('findNextReadyTask', () => {
     expect(findNextReadyTask(plan, done)?.taskId).toBe('b');
   });
 
-  it('skipped를 끝난 것으로 치는 점이 completed만 보는 computeReadyTaskIds와 다르다', () => {
-    expect(computeReadyTaskIds(tasks, ['a', 'b', 'c'], [])).toEqual(['a']);
+  it('같은 결과를 넣어도 nextTaskIds는 skipped를 안 끝난 것으로 보고 재실행 기준은 끝난 것으로 본다', () => {
+    const session = {
+      taskResults: [],
+      completedTaskIds: [],
+      nextTaskIds: [],
+      nextTaskId: null,
+      executionPlan: plan,
+    } as unknown as ExecuteSession;
+    for (const result of results) applyTaskResult(session, result);
+
+    expect(session.nextTaskIds).toEqual(['a']);
     expect(
-      findNextReadyTask(plan, taskIdsWithStatus(results, ['completed', 'skipped']))?.taskId,
+      findNextReadyTask(plan, taskIdsWithStatus(session.taskResults, ['completed', 'skipped']))
+        ?.taskId,
     ).toBe('b');
   });
 
@@ -298,11 +311,39 @@ describe('findNextReadyTask', () => {
     expect(findNextReadyTask(plan, done, ['c'])).toBeNull();
   });
 
-  it('계획에 없는 id와 없는 의존은 건너뛴다', () => {
-    const broken = {
-      atomicTasks: [makeTask('x', ['ghost'])],
+  it('topologicalOrder에만 있고 계획에 없는 id는 건너뛰고 다음 태스크를 고른다', () => {
+    const plan = {
+      atomicTasks: [makeTask('x')],
       dagValidation: { topologicalOrder: ['missing', 'x'] },
     };
-    expect(findNextReadyTask(broken, new Set())).toBeNull();
+    expect(findNextReadyTask(plan, new Set())?.taskId).toBe('x');
+  });
+
+  it('계획에 없는 의존은 끝나지 않은 것으로 봐서 고르지 않는다', () => {
+    const tasks = [makeTask('x', ['ghost'])];
+    const plan = { atomicTasks: tasks, dagValidation: { topologicalOrder: ['x'] } };
+
+    expect(findNextReadyTask(plan, new Set())).toBeNull();
+    // computeReadyTaskIds는 없는 의존을 걸러내서 x를 착수 가능으로 본다
+    expect(computeReadyTaskIds(tasks, ['x'], [])).toEqual(['x']);
+  });
+});
+
+describe('findPlanTask', () => {
+  const plan = { atomicTasks: [makeTask('a'), makeTask('b', ['a'])] };
+
+  it('계획에 있는 taskId면 그 태스크를 돌려준다', () => {
+    const result = findPlanTask(plan, 'b');
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.taskId).toBe('b');
+  });
+
+  it('계획에 없는 taskId면 TaskExecutionError를 돌려준다', () => {
+    const result = findPlanTask(plan, 'zzz');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBeInstanceOf(TaskExecutionError);
+      expect(result.error.message).toContain('"zzz"');
+    }
   });
 });
