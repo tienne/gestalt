@@ -1523,6 +1523,12 @@ export function decisionMessage(gate: Gate): string {
       return ok
         ? `다른 주문과 파일이 겹치는 걸 사람이 확인했어요${note}. 이어서 진행하세요`
         : `다른 주문과 같은 파일을 고치고 있어 여기서 멈추세요${note}. 고친 내용은 그대로 두고 --status done으로 보고하세요`;
+    // 처리 절차가 없는 자리의 답은 고른 선택지나 사람이 한 일이라 기본 지시보다 먼저 따르게 한다
+    case 'no-procedure':
+      if (!ok) return `중단하세요${note}`;
+      return gate.answer
+        ? `사람이 답했어요. ${answer}기본 지시: 답대로 처리하고 이어서 진행하세요`
+        : '사람이 처리했어요. 이어서 진행하세요';
     default:
       return ok ? `사람이 처리했어요${note}. 이어서 진행하세요` : `중단하세요${note}`;
   }

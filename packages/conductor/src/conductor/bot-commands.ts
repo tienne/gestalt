@@ -1,5 +1,6 @@
 import { requestDeploy, type DeployRequestOptions } from './deploy-request-command.js';
 import { GhAccounts } from './adapters.js';
+import { answerGateView, botItemAnswer, isAnswerGate } from './bot-answer.js';
 import { readBotPolicy } from './bot-approval.js';
 import {
   approvalPolicyKey,
@@ -117,6 +118,7 @@ export async function botHandoffCommand(
 /** `bot gate` — 운영 봇 채팅이 게이트 하나의 결정 상태를 본다 */
 export async function botGateCommand(ctx: Ctx, gateId: string): Promise<CommandOutput> {
   const caller = await requireBotOperator(ctx);
+  if (isAnswerGate(ctx.store.snapshot.gates[gateId])) return { json: answerGateView(ctx, gateId) };
   return { json: await botGateView(ctx, caller, gateId) };
 }
 
@@ -195,20 +197,20 @@ export interface BotItemDecideOptions {
   answer: string;
 }
 
-/** `bot item-decide` — Orca가 저장한 항목의 답을 확인하고 승인자 서명이나 공식 증빙으로 게이트를 닫는다 */
+/**
+ * `bot item-decide` — Orca가 저장한 항목의 답을 확인하고 승인자 서명이나 공식 증빙으로 게이트를 닫는다.
+ * 처리 절차가 없는 게이트는 승인 판정 대신 답 본문을 받아 워커에 전한다
+ */
 export async function botItemDecideCommand(
   ctx: Ctx,
   gateId: string,
   opts: BotItemDecideOptions,
 ): Promise<CommandOutput> {
   const caller = await requireBotOperator(ctx);
-  return {
-    json: await botItemDecide(ctx, caller, gateId, {
-      item: opts.item,
-      question: opts.question,
-      answer: opts.answer,
-    }),
-  };
+  const input = { item: opts.item, question: opts.question, answer: opts.answer };
+  if (isAnswerGate(ctx.store.snapshot.gates[gateId]))
+    return { json: await botItemAnswer(ctx, caller, gateId, input) };
+  return { json: await botItemDecide(ctx, caller, gateId, input) };
 }
 
 const SKIP_LABELS: Record<NonNullable<NeedsYouReport['skipped']>, string> = {

@@ -1504,7 +1504,7 @@ export function createCli(): Command {
   bot
     .command('item-decide <gateId>')
     .description(
-      'Orca 항목의 답을 읽어 게이트를 종료한다. 서명 정책 레포는 승인자 서명이나 공식 증빙을, trusted-chat 레포는 한 줄 답과 버튼 답도 받는다',
+      'Orca 항목의 답을 읽어 게이트를 종료한다. 서명 정책 레포는 승인자 서명이나 공식 증빙을, trusted-chat 레포는 한 줄 답과 버튼 답도 받는다. 처리 절차가 없는 게이트는 trusted-chat 레포에서 답 본문을 워커에 전하며 승인으로 닫고 거절 답은 gate resolve --reject와 같게 닫는다',
     )
     .requiredOption('--item <n>', 'Orca 항목 번호')
     .requiredOption('--question <eventId>', '운영 봇이 게이트를 물은 이벤트 ID')
