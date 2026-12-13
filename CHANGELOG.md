@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.195.0] - 2026-12-13
+
+### Added
+
+- **처리 절차가 없는 게이트도 운영 봇 채팅의 Orca 항목 답으로 닫아요.** `bot gate`가 `no-procedure` 게이트를 읽어 `item-answer` 채널과 선택지(사유의 `(1)`, `(2)` 항목이나 `처리했어요`)를 줘요. `bot item-decide`는 답 본문을 `gate resolve --answer`와 같은 길로 워커에 전해요.
+  - 승인 규칙은 그대로 두고 따로 둔 목록(`BOT_ANSWER_GATE_TYPES`)으로 다뤄요. 서명 정책 레포와 정책 파일을 못 읽은 경우는 운영자 터미널로 보내요. `<ID> 승인해줘` 채팅 문구는 받지 않아요.
+  - 봇이 못 닫는 게이트의 거절 문장이 승인을 받아 닫는 넷과 항목 답으로 닫는 처리 절차 없는 게이트를 나눠 알려요. 처리 절차가 없는 게이트를 `chat-offer`나 `bot decide`로 부르면 항목 답 경로를, 서명 정책 레포나 정책 파일을 못 읽은 경우는 터미널 명령을 줘요.
+  - 거절 버튼이나 첫 줄 `거절`, `rejected` 한 단어로 거절해도 닫혀요. 효과는 `gate resolve --reject`와 같아서 워커 없는 주문은 취소되고 `plan-child-failed`면 같은 계획의 부모와 안 뜬 형제도 같이 취소돼요. 취소가 생기면 `bot gate`가 결과 한 줄(`rejectOutcome`)을 질문 재료와 거절 버튼 글에 실어 누르기 전에 보여 줘요. 둘째 줄부터 쓴 거절 이유는 워커와 기록에 남아요.
+
+### Changed
+
+- **처리 절차가 없는 게이트를 답과 함께 닫으면 워커가 답을 먼저 따라요.** `gate resolve --approve --answer`로 닫아도 워커 메시지가 "사람이 답했어요. 사람의 답: …"으로 시작하고 기본 지시보다 답을 먼저 따르라고 적어요. 답 없이 닫으면 이어서 진행하라는 문장만 가요.
+- **패키지마다 따로 있던 작은 유틸을 core로 모았어요.** 부르는 쪽에서 보이는 동작은 그대로예요.
+  - HTML escape와 `<script>` 안 JSON 이스케이프는 core `utils/html-escape.ts`를 써요.
+  - 원자적 파일 쓰기는 core `writeTextAtomic`과 옵션(`mode`, `dirMode`, `hiddenTmp`, `indent`, `trailingNewline`)을 더한 `writeJsonAtomic`을 써요.
+  - 원자적 쓰기가 실패하면 임시 파일을 지워요. CLI `memory-merge`는 임시 이름에 pid와 uuid가 붙고 부모 디렉토리를 먼저 만들어요.
+  - SQLite를 불러오는 함수와 쓰기 전에 거는 pragma는 core `core/sqlite.ts`, catch로 받은 값에서 메시지를 꺼내는 일은 core `errorMessage`를 써요.
+  - 프로세스가 살아 있는지 보는 함수와 동기 sleep은 core `core/process.ts`, 브라우저를 여는 함수는 core `utils/open-browser.ts`를 써요.
+  - 코사인 유사도는 core `llm/vector.ts`에 두 벌로 뒀어요. 길이가 다르면 0을 돌려주는 `cosineSimilarity`와 짧은 쪽까지만 비교하는 `cosineSimilarityTruncated`예요.
+
 ## [0.194.1] - 2026-12-13
 
 ### Fixed
