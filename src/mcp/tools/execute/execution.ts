@@ -1,8 +1,12 @@
-import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import type {
+  PassthroughExecuteEngine,
+  PassthroughTaskSubmitResult,
+} from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type {
   ArtifactCheckStatus,
   ArtifactVerification,
+  ExecuteSession,
   NextActionGuide,
   ProgressInfo,
 } from '#core/core/types.js';
@@ -117,8 +121,7 @@ export async function handleExecuteTask(
   const result = await engine.submitTaskResult(input.sessionId, input.taskResult);
   if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
-  const { session, allTasksCompleted, driftScore, retrospectiveContext, verification } =
-    result.value;
+  const { session, allTasksCompleted, driftScore, verification } = result.value;
   let { taskContext } = result.value;
 
   if (verification && !verification.verified) {
@@ -135,28 +138,13 @@ export async function handleExecuteTask(
       nextActionParams: { sessionId: session.sessionId },
       hint: '모든 태스크 완료. evaluate를 호출하세요.',
     };
-    const doneTotal = session.executionPlan?.atomicTasks.length ?? 0;
-    const doneCompleted = session.taskResults.length;
-    const doneProgress: ProgressInfo = {
-      completed: doneCompleted,
-      total: doneTotal,
-      percent: doneTotal > 0 ? Math.round((doneCompleted / doneTotal) * 100) : 0,
-    };
     return JSON.stringify(
       {
         status: 'all_tasks_completed',
         sessionId: session.sessionId,
         completedTasks: session.taskResults.length,
-        progress: doneProgress,
-        ...(verification ? { artifactCheck: verification.skipped ?? 'verified' } : {}),
-        ...(driftScore ? { driftScore } : {}),
-        ...(retrospectiveContext
-          ? {
-              retrospectiveContext: slimRetrospectiveContext(
-                retrospectiveContext as unknown as Record<string, unknown>,
-              ),
-            }
-          : {}),
+        progress: taskProgress(session),
+        ...submittedResultFields(result.value),
         message: 'All tasks completed. Call evaluate to verify acceptance criteria.',
         ...execTaskDoneGuide,
       },
@@ -191,40 +179,49 @@ export async function handleExecuteTask(
     nextActionParams: { sessionId: session.sessionId },
     hint: `다음 태스크: ${execTaskNextId}. 계속 실행하세요.`,
   };
-  const execTotal = session.executionPlan?.atomicTasks.length ?? 0;
-  const execCompleted = session.taskResults.length;
-  const execProgress: ProgressInfo = {
-    completed: execCompleted,
-    total: execTotal,
-    percent: execTotal > 0 ? Math.round((execCompleted / execTotal) * 100) : 0,
-  };
   return JSON.stringify(
     {
       status: 'executing',
       sessionId: session.sessionId,
       completedTasks: session.taskResults.length,
-      progress: execProgress,
+      progress: taskProgress(session),
       // 착수 가능 후보 집합. taskContext.currentTask는 엔진이 고른 "다음 하나"로 의미가 다르다
       nextTaskIds: session.nextTaskIds,
       taskContext: taskContext
         ? applyTaskContextFilters(taskContext as unknown as Record<string, unknown>, verbose)
         : taskContext,
       ...(compressionAvailable ? { compressionAvailable: true } : {}),
-      ...(verification ? { artifactCheck: verification.skipped ?? 'verified' } : {}),
-      ...(driftScore ? { driftScore } : {}),
-      ...(retrospectiveContext
-        ? {
-            retrospectiveContext: slimRetrospectiveContext(
-              retrospectiveContext as unknown as Record<string, unknown>,
-            ),
-          }
-        : {}),
+      ...submittedResultFields(result.value),
       message: `Task "${input.taskResult.taskId}" recorded.${driftScore?.thresholdExceeded ? ' WARNING: Drift threshold exceeded! Review retrospectiveContext.' : ''}${compressionAvailable ? ' TIP: Context is getting long — consider calling compress to summarize completed work.' : ''} Use taskContext.taskPrompt to implement the next task.${parallelHint(session.nextTaskIds)}`,
       ...execTaskGuide,
     },
     null,
     2,
   );
+}
+
+function taskProgress(session: ExecuteSession): ProgressInfo {
+  const total = session.executionPlan?.atomicTasks.length ?? 0;
+  const completed = session.taskResults.length;
+  return { completed, total, percent: total > 0 ? Math.round((completed / total) * 100) : 0 };
+}
+
+function submittedResultFields({
+  verification,
+  driftScore,
+  retrospectiveContext,
+}: Pick<PassthroughTaskSubmitResult, 'verification' | 'driftScore' | 'retrospectiveContext'>) {
+  return {
+    ...(verification ? { artifactCheck: verification.skipped ?? 'verified' } : {}),
+    ...(driftScore ? { driftScore } : {}),
+    ...(retrospectiveContext
+      ? {
+          retrospectiveContext: slimRetrospectiveContext(
+            retrospectiveContext as unknown as Record<string, unknown>,
+          ),
+        }
+      : {}),
+  };
 }
 
 const VERIFICATION_STATUS_HINT: Record<ArtifactCheckStatus, string> = {
