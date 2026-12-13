@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { request } from 'node:http';
 import { describe, it, expect, afterEach } from 'vitest';
 import { GraphVisualizationServer } from '#code-graph/graph-viz/server.js';
 import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
@@ -17,6 +18,21 @@ function makeNode(id: string): CodeGraphNode {
 
 function makeEdge(sourceId: string, targetId: string): CodeGraphEdge {
   return { kind: EdgeKind.IMPORTS_FROM, sourceId, targetId, updatedAt: Date.now() };
+}
+
+// fetch는 Host 헤더를 못 바꾸고 경로를 다듬으니 날것 요청은 node:http로 보낸다
+function rawGet(port: number, path: string, host = `127.0.0.1:${port}`): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port, path, method: 'GET', headers: { Host: host } },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 // 랜덤 포트 범위 (충돌 최소화)
@@ -102,5 +118,53 @@ describe('GraphVisualizationServer', () => {
   it('stop()은 미시작 상태에서 호출해도 에러가 없다', async () => {
     const server = new GraphVisualizationServer([], []);
     await expect(server.stop()).resolves.toBeUndefined();
+  });
+
+  it('GET /api/graph 응답에 CORS 헤더를 붙이지 않고 보안 헤더를 붙인다', async () => {
+    const server = new GraphVisualizationServer([], []);
+    servers.push(server);
+
+    const port = randomPort();
+    await server.start(port);
+
+    const res = await fetch(`http://127.0.0.1:${port}/api/graph`);
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('Host가 127.0.0.1이나 localhost가 아니면 거절한다', async () => {
+    const server = new GraphVisualizationServer([], []);
+    servers.push(server);
+
+    const port = randomPort();
+    await server.start(port);
+
+    expect(await rawGet(port, '/', 'evil.example:80')).toBe(403);
+    expect(await rawGet(port, '/', `localhost:${port}`)).toBe(200);
+  });
+
+  it('다른 출처에서 보낸 요청은 거절한다', async () => {
+    const server = new GraphVisualizationServer([], []);
+    servers.push(server);
+
+    const port = randomPort();
+    await server.start(port);
+
+    const res = await fetch(`http://127.0.0.1:${port}/api/graph`, {
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('GET /% 요청 뒤에도 서버가 계속 응답한다', async () => {
+    const server = new GraphVisualizationServer([], []);
+    servers.push(server);
+
+    const port = randomPort();
+    await server.start(port);
+
+    await rawGet(port, '/%');
+    const res = await fetch(`http://127.0.0.1:${port}/`);
+    expect(res.status).toBe(200);
   });
 });
