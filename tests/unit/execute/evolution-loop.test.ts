@@ -744,6 +744,48 @@ describe('Evolution Loop Engine Integration', () => {
       expect(isOk(reExecResult)).toBe(true);
     }
   });
+
+  it('패치 직후에는 영향 태스크로 좁히고 첫 재실행 제출 뒤에는 좁히지 않는다', async () => {
+    const sessionId = await setupCompletedExecution();
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, {
+      verifications: [
+        { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 1, satisfied: false, evidence: 'Partial', gaps: ['Incomplete'] },
+        { acIndex: 2, satisfied: false, evidence: 'No', gaps: ['Missing'] },
+      ],
+      overallScore: 0.4,
+      goalAlignment: 0.5,
+      recommendations: [],
+    });
+    engine.startContextualEvolve(sessionId);
+
+    const patchResult = engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: [
+        'Users can register with email and password',
+        'Users can login and receive JWT token (with validation)',
+        'Token refresh endpoint exists',
+      ],
+    });
+    if (!isOk(patchResult)) throw patchResult.error;
+    const { impactedTaskIds, reExecuteContext, session } = patchResult.value;
+    expect(impactedTaskIds.length).toBeGreaterThanOrEqual(2);
+    const delta = session.evolutionHistory.at(-1)!.delta;
+    const patchSummary = `Fields changed: ${delta.fieldsChanged.join(', ')}`;
+    expect(reExecuteContext!.impactedTaskIds).toEqual(impactedTaskIds);
+    expect(impactedTaskIds).toContain(reExecuteContext!.currentTask.taskId);
+    expect(reExecuteContext!.patchSummary).toBe(patchSummary);
+
+    const reExecResult = engine.submitReExecuteTaskResult(sessionId, {
+      taskId: reExecuteContext!.currentTask.taskId,
+      status: 'completed',
+      output: 'Re-implemented',
+      artifacts: ['src/updated.ts'],
+    });
+    if (!isOk(reExecResult)) throw reExecResult.error;
+    expect(reExecResult.value.reExecuteContext!.impactedTaskIds).toEqual([]);
+    expect(reExecResult.value.reExecuteContext!.patchSummary).toBe(patchSummary);
+  });
 });
 
 describe('Evolution Loop Repository Replay', () => {
