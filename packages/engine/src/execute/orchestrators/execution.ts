@@ -29,6 +29,7 @@ import {
   buildDriftRetrospectivePrompt,
 } from '../prompts.js';
 import { measureDrift } from '../drift-detector.js';
+import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import { captureWorkingTreeBaseline, verifyArtifacts } from '../artifact-verifier.js';
 import { log } from '#core/core/log.js';
 import type { ExecuteConfig } from '#core/core/config.js';
@@ -160,13 +161,9 @@ export class ExecutionOrchestrator {
         return err(new TaskExecutionError('No execution plan found'));
       }
 
-      // Validate taskId exists in plan
-      const task = session.executionPlan.atomicTasks.find((t) => t.taskId === taskResult.taskId);
-      if (!task) {
-        return err(
-          new TaskExecutionError(`Task "${taskResult.taskId}" not found in execution plan`),
-        );
-      }
+      const found = findPlanTask(session.executionPlan, taskResult.taskId);
+      if (!found.ok) return found;
+      const task = found.value;
 
       const verification = await this.verifyCompletion(session, taskResult);
       if (verification && !verification.verified) {
@@ -416,31 +413,11 @@ export class ExecutionOrchestrator {
 
   private getCurrentTask(session: ExecuteSession): AtomicTask | null {
     if (!session.executionPlan) return null;
-
-    const plan = session.executionPlan;
-    const completedIds = new Set(
-      session.taskResults
-        .filter((r) => r.status === 'completed' || r.status === 'skipped')
-        .map((r) => r.taskId),
+    // 실패한 태스크도 끝난 것으로 쳐서 넘어가고 그 뒤 태스크도 막지 않는다
+    return findNextReadyTask(
+      session.executionPlan,
+      taskIdsWithStatus(session.taskResults, ['completed', 'skipped', 'failed']),
     );
-    const failedIds = new Set(
-      session.taskResults.filter((r) => r.status === 'failed').map((r) => r.taskId),
-    );
-
-    const topoOrder = plan.dagValidation.topologicalOrder;
-    for (const taskId of topoOrder) {
-      if (completedIds.has(taskId) || failedIds.has(taskId)) continue;
-
-      const task = plan.atomicTasks.find((t) => t.taskId === taskId);
-      if (!task) continue;
-
-      const depsResolved = task.dependsOn.every(
-        (dep) => completedIds.has(dep) || failedIds.has(dep),
-      );
-      if (depsResolved) return task;
-    }
-
-    return null;
   }
 
   /**
@@ -510,14 +487,8 @@ export class ExecutionOrchestrator {
     if (!nextTask) return null;
 
     const plan = session.executionPlan!;
-    const completedIds = new Set(
-      session.taskResults
-        .filter((r) => r.status === 'completed' || r.status === 'skipped')
-        .map((r) => r.taskId),
-    );
-    const failedIds = new Set(
-      session.taskResults.filter((r) => r.status === 'failed').map((r) => r.taskId),
-    );
+    const completedIds = taskIdsWithStatus(session.taskResults, ['completed', 'skipped']);
+    const failedIds = taskIdsWithStatus(session.taskResults, ['failed']);
 
     // Find similar completed tasks (Similarity principle)
     const similarTasks = this.findSimilarTasks(nextTask, plan.atomicTasks, completedIds);

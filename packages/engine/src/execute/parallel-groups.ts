@@ -1,4 +1,6 @@
-import type { AtomicTask } from '#core/core/types.js';
+import type { AtomicTask, TaskExecutionResult } from '#core/core/types.js';
+import { TaskExecutionError } from '#core/core/errors.js';
+import { type Result, ok, err } from '#core/core/result.js';
 
 /**
  * 태스크별 유효 의존성 맵을 만든다.
@@ -54,6 +56,51 @@ export function computeReadyTaskIds(
   }
 
   return ready;
+}
+
+/**
+ * 오케스트레이터가 다음에 돌릴 태스크 하나를 topologicalOrder 순서로 고른다.
+ * done에 든 태스크는 건너뛰고 의존이 전부 done에 든 태스크를 돌려준다. done에 무엇을 넣을지는
+ * 호출자가 정한다. 실행 단계는 failed까지 넣고 재실행 단계는 completed와 skipped만 넣는다.
+ *
+ * computeReadyTaskIds와 기준이 다르다. 이쪽은 dependsOn을 거르지 않고 그대로 보고
+ * atomicTasks에 없는 id는 건너뛴다. 세션에 저장하는 nextTaskIds와 응답의 currentTask가
+ * 지금 서로 다른 값을 내므로 두 함수를 합치지 않는다.
+ */
+export function findNextReadyTask(
+  plan: { atomicTasks: AtomicTask[]; dagValidation: { topologicalOrder: string[] } },
+  done: ReadonlySet<string>,
+  candidates?: readonly string[],
+): AtomicTask | null {
+  for (const taskId of plan.dagValidation.topologicalOrder) {
+    if (candidates && !candidates.includes(taskId)) continue;
+    if (done.has(taskId)) continue;
+
+    const task = plan.atomicTasks.find((t) => t.taskId === taskId);
+    if (!task) continue;
+
+    if (task.dependsOn.every((dep) => done.has(dep))) return task;
+  }
+  return null;
+}
+
+/** 제출된 결과의 taskId가 계획에 있는지 확인한다 */
+export function findPlanTask(
+  plan: { atomicTasks: AtomicTask[] },
+  taskId: string,
+): Result<AtomicTask, TaskExecutionError> {
+  const task = plan.atomicTasks.find((t) => t.taskId === taskId);
+  return task
+    ? ok(task)
+    : err(new TaskExecutionError(`Task "${taskId}" not found in execution plan`));
+}
+
+/** 결과 중 status가 statuses에 든 태스크 id 집합 */
+export function taskIdsWithStatus(
+  results: readonly TaskExecutionResult[],
+  statuses: readonly TaskExecutionResult['status'][],
+): Set<string> {
+  return new Set(results.filter((r) => statuses.includes(r.status)).map((r) => r.taskId));
 }
 
 /**

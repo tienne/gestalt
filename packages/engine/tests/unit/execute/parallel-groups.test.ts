@@ -3,6 +3,8 @@ import {
   computeParallelGroups,
   computeReadyTaskIds,
   buildDepMap,
+  findNextReadyTask,
+  taskIdsWithStatus,
 } from '#engine/execute/parallel-groups.js';
 import { validateDAG } from '#engine/execute/dag-validator.js';
 import type { AtomicTask, TaskGroup } from '#core/core/types.js';
@@ -263,5 +265,44 @@ describe('computeReadyTaskIds 불변식: readyIds[0] ?? null === 기존 nextTask
 
     expect(computeReadyTaskIds(tasks, dag.topologicalOrder, [])[0] ?? null).toBeNull();
     expect(legacyNextTaskId(dag.topologicalOrder, [])).toBeNull();
+  });
+});
+
+describe('findNextReadyTask', () => {
+  const tasks = [makeTask('a'), makeTask('b', ['a']), makeTask('c', ['b'])];
+  const plan = { atomicTasks: tasks, dagValidation: { topologicalOrder: ['a', 'b', 'c'] } };
+  const results = [
+    { taskId: 'a', status: 'skipped' as const, output: '', artifacts: [] },
+    { taskId: 'b', status: 'failed' as const, output: '', artifacts: [] },
+  ];
+
+  it('done에 failed를 넣으면 실패한 태스크를 넘어 다음 태스크를 고른다', () => {
+    const done = taskIdsWithStatus(results, ['completed', 'skipped', 'failed']);
+    expect(findNextReadyTask(plan, done)?.taskId).toBe('c');
+  });
+
+  it('done에 failed를 빼면 실패한 태스크를 다시 고른다', () => {
+    const done = taskIdsWithStatus(results, ['completed', 'skipped']);
+    expect(findNextReadyTask(plan, done)?.taskId).toBe('b');
+  });
+
+  it('skipped를 끝난 것으로 치는 점이 completed만 보는 computeReadyTaskIds와 다르다', () => {
+    expect(computeReadyTaskIds(tasks, ['a', 'b', 'c'], [])).toEqual(['a']);
+    expect(
+      findNextReadyTask(plan, taskIdsWithStatus(results, ['completed', 'skipped']))?.taskId,
+    ).toBe('b');
+  });
+
+  it('candidates를 주면 그 안에서만 고른다', () => {
+    const done = taskIdsWithStatus(results, ['completed', 'skipped']);
+    expect(findNextReadyTask(plan, done, ['c'])).toBeNull();
+  });
+
+  it('계획에 없는 id와 없는 의존은 건너뛴다', () => {
+    const broken = {
+      atomicTasks: [makeTask('x', ['ghost'])],
+      dagValidation: { topologicalOrder: ['missing', 'x'] },
+    };
+    expect(findNextReadyTask(broken, new Set())).toBeNull();
   });
 });
