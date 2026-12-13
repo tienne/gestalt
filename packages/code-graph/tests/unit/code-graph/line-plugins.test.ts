@@ -1,0 +1,351 @@
+import { describe, expect, it } from 'vitest';
+import {
+  goPlugin,
+  javaPlugin,
+  kotlinPlugin,
+  objcPlugin,
+  pythonPlugin,
+  rustPlugin,
+  swiftPlugin,
+  typescriptPlugin,
+} from '#code-graph/code-graph/plugins/index.js';
+import { NodeKind } from '#code-graph/code-graph/types.js';
+import type { AnalyzerPlugin, ParseResult } from '#code-graph/code-graph/types.js';
+
+// 정규식 플러그인 일곱 개의 parse() 결과를 그대로 고정한다. 노드 id 꼴과 엣지 종류는
+// 그래프 DB와 blast-radius, 구조 추출이 읽는 계약이라 플러그인을 고쳐도 결과가 같아야 한다.
+// 매번 바뀌는 updatedAt과 fileHash만 빼고 비교한다.
+function stable(result: ParseResult) {
+  return {
+    nodes: result.nodes.map(({ updatedAt: _u, fileHash: _h, ...rest }) => rest),
+    edges: result.edges.map(({ updatedAt: _u, ...rest }) => rest),
+  };
+}
+
+function isTestPath(plugin: AnalyzerPlugin, filePath: string, content = ''): boolean {
+  return plugin.parse(filePath, content).nodes[0]!.isTest;
+}
+
+const GO = `package acme
+
+import "fmt"
+import "github.com/acme/core"
+
+import (
+	"strings"
+	"github.com/acme/util"
+	alias "github.com/acme/alias/pkg"
+	"github.com/acme/util"
+)
+
+type Store struct {
+	name string
+}
+
+type Reader interface {
+	Read() string
+}
+
+type ID int
+
+func New() *Store {
+	return &Store{}
+}
+
+func (s *Store) Get(key string) string {
+	return key
+}
+
+	func indented() {}
+
+func New() *Store {
+	return nil
+}
+`;
+
+const JAVA = `package com.acme;
+
+import java.util.List;
+import static org.junit.Assert.assertEquals;
+import java.util.List;
+
+public static void beforeClass() {
+}
+
+public interface Repository {
+    String find(String id);
+}
+
+public abstract class Base {
+}
+
+public class UserService extends Base implements Repository, Closeable {
+    private final List<String> names;
+
+    public String find(String id) {
+        if (id == null) return null;
+        return id;
+    }
+
+    // public void commented() {
+    public static void main(String[] args) {
+    }
+
+    private void find(int x) {
+    }
+}
+
+enum Color { RED, GREEN }
+`;
+
+const KOTLIN = `package com.acme
+
+import kotlinx.coroutines.launch
+import java.io.File
+import Foo
+import kotlinx.coroutines.launch
+
+// class Commented
+data class User(val name: String) : Base(name), Serializable
+interface Repo
+object Registry : Repo, Other
+sealed class Result
+open class Child : Parent()
+
+fun topLevel(x: Int): Int = x
+
+class Service {
+    suspend fun load() {}
+    private inline fun <T> cast(v: Any): T = v as T
+    override fun toString(): String = "s"
+}
+
+fun topLevel(y: String) {}
+`;
+
+const SWIFT = `import Foundation
+import UIKit
+import Foundation
+
+public protocol Fetching {
+    func fetch() -> Data
+}
+
+final class ViewController: UIViewController, Fetching {
+    override func viewDidLoad() {
+    }
+    private func helper<T>(_ v: T) {}
+}
+
+struct Point {
+    static func origin() -> Point { Point() }
+}
+
+actor Counter {}
+
+extension ViewController {
+    func extra() {}
+}
+
+func fetch() {}
+`;
+
+const RUST = `use crate::store::Store;
+use super::util;
+use std::collections::HashMap;
+use self::inner::Thing;
+use crate::store::Store;
+
+pub struct Config {
+    name: String,
+}
+
+pub enum Mode { A, B }
+
+pub trait Runner {
+    fn run(&self);
+}
+
+pub async fn start() {}
+
+impl Config {
+    pub fn new() -> Self { Config { name: String::new() } }
+    fn helper<T>(v: T) {}
+}
+
+fn start() {}
+`;
+
+const RUST_WITH_TESTS = `pub fn add(a: i32, b: i32) -> i32 { a + b }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn adds() {}
+}
+`;
+
+const PYTHON = `import os
+from . import sibling
+from .models import User
+from ..core.base import Base
+from typing import List
+from .models import Account
+
+class Animal(Base, object):
+    class Meta:
+        pass
+
+    def speak(self):
+        pass
+
+    async def run(self):
+        def inner():
+            pass
+
+class Plain:
+    pass
+
+class Dog(Animal):
+    pass
+
+def helper():
+    pass
+
+async def fetch():
+    pass
+
+def helper():
+    pass
+`;
+
+const OBJC = `#import <Foundation/Foundation.h>
+#import "Helper.h"
+#import "../Shared/Util.h"
+#import "Helper.h"
+
+- (void)beforeInterface;
+
+@interface Widget : NSObject
+- (void)render;
++ (instancetype)shared;
+@end
+
+@implementation Widget
+- (void)render {
+}
++ (instancetype)shared {
+    return nil;
+}
+@end
+
+@implementation Gadget
+- (NSString *)title {
+    return @"";
+}
+@end
+
+- (void)orphan;
+`;
+
+describe('정규식 언어 플러그인 parse() 결과 고정', () => {
+  it('go — import 한 줄과 import 블록, struct, interface, 메서드, 중복 선언', () => {
+    expect(stable(goPlugin.parse('/repo/pkg/acme/store.go', GO))).toMatchSnapshot();
+  });
+
+  it('java — import, interface, 상속 클래스, 클래스 안 메서드만, 중복 선언', () => {
+    expect(stable(javaPlugin.parse('/repo/src/main/UserService.java', JAVA))).toMatchSnapshot();
+  });
+
+  it('kotlin — import, 주석 줄 건너뛰기, 상속, 함수, 중복 선언', () => {
+    expect(stable(kotlinPlugin.parse('/repo/app/src/main/Service.kt', KOTLIN))).toMatchSnapshot();
+  });
+
+  it('swift — import, protocol, class와 struct와 actor, extension 안 함수, 중복 선언', () => {
+    expect(stable(swiftPlugin.parse('/repo/Sources/App/View.swift', SWIFT))).toMatchSnapshot();
+  });
+
+  it('rust — use, struct, enum, trait, 함수, 중복 선언', () => {
+    expect(stable(rustPlugin.parse('/repo/src/config.rs', RUST))).toMatchSnapshot();
+  });
+
+  it('rust — #[cfg(test)]가 있으면 경로와 무관하게 모든 노드가 테스트다', () => {
+    expect(stable(rustPlugin.parse('/repo/src/math.rs', RUST_WITH_TESTS))).toMatchSnapshot();
+  });
+
+  it('python — 상대 import만 엣지, 들여쓰기 0과 4의 함수만, 다중 상속, 중복 선언', () => {
+    expect(stable(pythonPlugin.parse('/repo/app/animals.py', PYTHON))).toMatchSnapshot();
+  });
+
+  it('objc — #import 두 꼴, @interface와 @implementation, @end 밖 메서드 무시', () => {
+    expect(stable(objcPlugin.parse('/repo/Sources/Widget.m', OBJC))).toMatchSnapshot();
+  });
+});
+
+describe('정규식 언어 플러그인 테스트 파일 판정', () => {
+  const cases: [AnalyzerPlugin, string, boolean][] = [
+    [goPlugin, '/repo/pkg/store.go', false],
+    [goPlugin, '/repo/pkg/store_test.go', true],
+    [goPlugin, '/repo/pkg/testdata/fixture.go', true],
+    [javaPlugin, '/repo/src/main/User.java', false],
+    [javaPlugin, '/repo/src/main/UserTest.java', true],
+    [javaPlugin, '/repo/src/test/User.java', true],
+    [javaPlugin, '/repo/tests/User.java', true],
+    [kotlinPlugin, '/repo/src/main/User.kt', false],
+    [kotlinPlugin, '/repo/src/main/UserTest.kt', true],
+    [kotlinPlugin, '/repo/src/test/User.kt', true],
+    [kotlinPlugin, '/repo/src/androidTest/User.kt', true],
+    [swiftPlugin, '/repo/Sources/User.swift', false],
+    [swiftPlugin, '/repo/Sources/UserTests.swift', true],
+    [swiftPlugin, '/repo/Sources/UserTest.swift', true],
+    [swiftPlugin, '/repo/Tests/User.swift', true],
+    [rustPlugin, '/repo/src/lib.rs', false],
+    [rustPlugin, '/repo/tests/integration.rs', true],
+    [rustPlugin, '/repo/src/test/helpers.rs', true],
+    [rustPlugin, '/repo/src/tests.rs', true],
+    [pythonPlugin, '/repo/app/models.py', false],
+    [pythonPlugin, '/repo/app/test_models.py', true],
+    [pythonPlugin, '/repo/app/models_test.py', true],
+    [pythonPlugin, '/repo/app/__tests__/models.py', true],
+    [pythonPlugin, '/repo/tests/models.py', true],
+    [pythonPlugin, '/repo/app/models.test.py', true],
+    [objcPlugin, '/repo/Sources/Widget.m', false],
+    [objcPlugin, '/repo/Sources/WidgetTest.m', true],
+    [objcPlugin, '/repo/Sources/WidgetTests.m', true],
+    [objcPlugin, '/repo/Tests/Widget.h', true],
+  ];
+
+  it.each(cases)('%s %s → %s', (plugin, filePath, expected) => {
+    expect(isTestPath(plugin, filePath)).toBe(expected);
+  });
+
+  it('rust는 #[cfg(test)]가 든 내용이면 경로가 아니어도 테스트다', () => {
+    expect(isTestPath(rustPlugin, '/repo/src/lib.rs', '#[cfg(test)]\nmod t {}')).toBe(true);
+  });
+});
+
+describe('typescript 인터페이스와 타입 별칭 노드', () => {
+  const TS = `// 저장소 설정
+export interface Config {
+  name: string;
+}
+
+export interface Config {
+  extra: number;
+}
+
+/** 아이디 */
+export type Id = string;
+
+type Config = { other: boolean };
+
+namespace Inner {
+  export type Hidden = number;
+}
+`;
+
+  it('같은 이름은 처음 선언 하나만 남기고 doc과 줄 범위를 그대로 담는다', () => {
+    const { nodes } = stable(typescriptPlugin.parse('/repo/src/config.ts', TS));
+    expect(nodes.filter((n) => n.kind === NodeKind.Type)).toMatchSnapshot();
+  });
+});
