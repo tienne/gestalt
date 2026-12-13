@@ -4,7 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import type { ExecuteSession, InterviewSession } from '#core/core/types.js';
-import { buildStatusResponse, type StatusSources } from '../../../src/mcp/tools/status.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { ExecuteSessionNotFoundError, SessionNotFoundError } from '#core/core/errors.js';
+import {
+  buildStatusResponse,
+  handleStatusPassthrough,
+  type StatusSources,
+} from '../../../src/mcp/tools/status.js';
 
 // normal과 passthrough의 ges_status는 세션을 꺼내는 엔진만 다르고 응답은 buildStatusResponse 하나가 만든다.
 // 예전에는 passthrough 상세에 forcedComplete가 없어 spec 스킬이 읽는 값이 빠졌다.
@@ -164,6 +170,61 @@ describe('ges_status 응답 하나로 맞추기', () => {
     );
     expect(result.session.taskProgress).toBeNull();
     expect(result.session.taskCounts).toEqual({ total: 0, completed: 0, failed: 0, pending: 0 });
+  });
+
+  it('인터뷰 조회가 세션 없음 말고 다른 이유로 실패하면 그 문구를 error에 싣는다', () => {
+    const broken: StatusSources = {
+      ...sources([executeSession()]),
+      getInterviewSession: () => {
+        throw new Error('db corrupted');
+      },
+    };
+    const result = JSON.parse(buildStatusResponse(broken, { sessionId: 'exec-0001-aaaa' }));
+    expect(result.error).toContain('db corrupted');
+    expect(result.type).toBeUndefined();
+  });
+
+  it('인터뷰에도 실행 세션에도 없으면 Session not found를 error에 싣는다', () => {
+    const missing: StatusSources = {
+      ...sources(),
+      getInterviewSession: (id) => {
+        throw new SessionNotFoundError(id);
+      },
+    };
+    const result = JSON.parse(buildStatusResponse(missing, { sessionId: 'nope-0001' }));
+    expect(result.error).toContain('Session not found');
+  });
+
+  describe('handleStatusPassthrough의 실행 세션 조회', () => {
+    function executeEngine(getSession: () => ExecuteSession): PassthroughExecuteEngine {
+      return { listSessions: () => [], getSession } as unknown as PassthroughExecuteEngine;
+    }
+
+    it('세션 없음 말고 다른 실패는 그대로 올려 error에 싣는다', () => {
+      const result = JSON.parse(
+        handleStatusPassthrough(
+          engine,
+          executeEngine(() => {
+            throw new Error('db corrupted');
+          }),
+          { sessionId: 'exec-0001-aaaa' },
+        ),
+      );
+      expect(result.error).toContain('db corrupted');
+    });
+
+    it('ExecuteSessionNotFoundError면 Session not found로 돌려준다', () => {
+      const result = JSON.parse(
+        handleStatusPassthrough(
+          engine,
+          executeEngine(() => {
+            throw new ExecuteSessionNotFoundError('exec-0001-aaaa');
+          }),
+          { sessionId: 'exec-0001-aaaa' },
+        ),
+      );
+      expect(result.error).toContain('Session not found');
+    });
   });
 
   it('어디에도 없는 세션은 Session not found를 돌려준다', () => {
