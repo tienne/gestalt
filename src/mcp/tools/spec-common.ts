@@ -7,10 +7,6 @@ import { gestaltNotify } from '#core/utils/notifier.js';
 
 // normal과 passthrough 스펙 핸들러가 같이 쓰는 응답. 두 모드의 응답 꼴이 갈라지지 않게 한 곳에 둔다.
 
-export function specErrorReply(message: string): string {
-  return JSON.stringify({ error: message }, null, 2);
-}
-
 /** specId로 저장된 스펙을 찾는다. specId가 없거나 저장소가 없으면 null */
 export function storedSpecReply(store: IEventStore | undefined, specId?: string): string | null {
   if (!specId || !store) return null;

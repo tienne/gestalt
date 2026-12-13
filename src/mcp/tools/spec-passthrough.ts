@@ -8,12 +8,8 @@ import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
-import {
-  generatedSpecReply,
-  reusedSpecReply,
-  specErrorReply,
-  storedSpecReply,
-} from './spec-common.js';
+import { generatedSpecReply, reusedSpecReply, storedSpecReply } from './spec-common.js';
+import { formatError } from './interview-common.js';
 
 export function handleSpecPassthrough(
   engine: PassthroughEngine,
@@ -25,7 +21,7 @@ export function handleSpecPassthrough(
   const stored = storedSpecReply(store, rawInput.specId);
   if (stored) return stored;
   const resolved = resolveInterviewSessionId(engine, rawInput.sessionId);
-  if (!resolved.ok) return specErrorReply(resolved.error);
+  if (!resolved.ok) return formatError(resolved.error);
   const input: SpecInput = { ...rawInput, sessionId: resolved.sessionId };
 
   try {
@@ -38,7 +34,7 @@ export function handleSpecPassthrough(
       // Call 2: spec provided → validate and store
       if (input.spec) {
         const result = generator.validateAndStoreFromText(input.spec, input.cwd);
-        if (!result.ok) return specErrorReply(result.error.message);
+        if (!result.ok) return formatError(result.error.message);
         return generatedSpecReply(result.value, null, memoryStore);
       }
 
@@ -68,7 +64,7 @@ export function handleSpecPassthrough(
 
     // ─── Interview-based path (sessionId required) ────────────────
     if (!input.sessionId) {
-      return specErrorReply('sessionId or text is required');
+      return formatError('sessionId or text is required');
     }
     const session = engine.getSession(input.sessionId);
     const reused = reusedSpecReply(session, input.reuse, store);
@@ -77,7 +73,7 @@ export function handleSpecPassthrough(
     // Call 2: external spec provided → validate and store
     if (input.spec) {
       const result = generator.validateAndStore(session, input.spec, input.force, input.cwd);
-      if (!result.ok) return specErrorReply(result.error.message);
+      if (!result.ok) return formatError(result.error.message);
       return generatedSpecReply(result.value, session);
     }
 
@@ -100,7 +96,7 @@ export function handleSpecPassthrough(
       2,
     );
   } catch (e) {
-    return specErrorReply(errorMessage(e));
+    return formatError(errorMessage(e));
   }
 }
 

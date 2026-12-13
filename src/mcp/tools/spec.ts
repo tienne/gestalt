@@ -7,12 +7,8 @@ import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import type { SpecInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
-import {
-  generatedSpecReply,
-  reusedSpecReply,
-  specErrorReply,
-  storedSpecReply,
-} from './spec-common.js';
+import { generatedSpecReply, reusedSpecReply, storedSpecReply } from './spec-common.js';
+import { formatError } from './interview-common.js';
 
 export async function handleSpec(
   engine: InterviewEngine,
@@ -24,7 +20,7 @@ export async function handleSpec(
   const stored = storedSpecReply(store, rawInput.specId);
   if (stored) return stored;
   const resolved = resolveInterviewSessionId(engine, rawInput.sessionId);
-  if (!resolved.ok) return specErrorReply(resolved.error);
+  if (!resolved.ok) return formatError(resolved.error);
   const input: SpecInput = { ...rawInput, sessionId: resolved.sessionId };
 
   try {
@@ -37,19 +33,19 @@ export async function handleSpec(
         input.template ?? undefined,
       );
       const result = await generator.generateFromText(context, input.cwd);
-      if (!result.ok) return specErrorReply(result.error.message);
+      if (!result.ok) return formatError(result.error.message);
       return generatedSpecReply(result.value, null, memoryStore);
     }
 
-    if (!input.sessionId) return specErrorReply('sessionId or text is required');
+    if (!input.sessionId) return formatError('sessionId or text is required');
     const session = engine.getSession(input.sessionId);
     const reused = reusedSpecReply(session, input.reuse, store);
     if (reused) return reused;
 
     const result = await generator.generate(session, input.force, input.cwd);
-    if (!result.ok) return specErrorReply(result.error.message);
+    if (!result.ok) return formatError(result.error.message);
     return generatedSpecReply(result.value, session);
   } catch (e) {
-    return specErrorReply(errorMessage(e));
+    return formatError(errorMessage(e));
   }
 }
