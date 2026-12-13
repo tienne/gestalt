@@ -48,6 +48,10 @@ describe('failEach', () => {
       '{"ok":false,"errors":[{"code":"INVALID_DIGEST","message":"a"},{"code":"INVALID_DIGEST","message":"b"}]}',
     );
   });
+
+  it('메시지가 없으면 빈 errors 배열을 낸다', () => {
+    expect(JSON.stringify(failEach('X', []))).toBe('{"ok":false,"errors":[]}');
+  });
 });
 
 describe('flatFail', () => {

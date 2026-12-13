@@ -20,6 +20,9 @@ export interface FlatToolFailure {
   message: string;
 }
 
+/** extra가 앞 칸을 덮어쓰지 못하게 K와 겹치는 키가 있으면 never로 막는다 */
+type WithoutKeys<E, K extends PropertyKey> = Extract<keyof E, K> extends never ? E : never;
+
 /**
  * 실패 하나를 errors 배열에 담는다. extra는 errors 뒤에 넣은 순서대로 붙는다.
  */
@@ -27,7 +30,7 @@ export function fail(code: string, message: string): ToolFailure;
 export function fail<E extends Record<string, unknown>>(
   code: string,
   message: string,
-  extra: E,
+  extra: WithoutKeys<E, 'ok' | 'errors'>,
 ): ToolFailure & E;
 export function fail(code: string, message: string, extra?: Record<string, unknown>): ToolFailure {
   return { ok: false, errors: [{ code, message }], ...extra };
@@ -42,17 +45,20 @@ export function flatFail(code: string, message: string): FlatToolFailure {
   return { ok: false, code, message };
 }
 
-export interface FormatErrorOptions {
+export interface FormatErrorOptions<E extends Record<string, unknown> = Record<string, unknown>> {
   /** 들여쓰기 없이 한 줄로 낸다 */
   compact?: boolean;
   /** error 뒤에 넣은 순서대로 붙는다. 값이 undefined인 칸은 JSON에서 빠진다 */
-  extra?: Record<string, unknown>;
+  extra?: WithoutKeys<E, 'error'>;
 }
 
 /**
  * `{ error }` 응답 문자열. 기본은 두 칸 들여쓰기다.
  */
-export function formatError(message: string, opts: FormatErrorOptions = {}): string {
+export function formatError<E extends Record<string, unknown> = Record<string, never>>(
+  message: string,
+  opts: FormatErrorOptions<E> = {},
+): string {
   const body = { error: message, ...opts.extra };
   return opts.compact ? JSON.stringify(body) : JSON.stringify(body, null, 2);
 }
