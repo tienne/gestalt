@@ -30,7 +30,7 @@ export interface SpecReadiness {
 
 /**
  * 스펙이 어디서 왔는지. 인터뷰 기반이면 force로 임계값을 넘겼는지 감사 이벤트에 남긴다.
- * source는 SPEC_GENERATED 이벤트에 그대로 실린다. normal 인터뷰 경로는 원래 안 실었으므로 비워 둔다.
+ * source는 SPEC_GENERATED 이벤트에 그대로 실린다. passthrough 경로만 'passthrough'를 넘기고 normal은 넘기지 않는다.
  */
 export type SpecOrigin =
   | {
@@ -139,7 +139,7 @@ export function specHistoryEntry(spec: Spec, session: InterviewSession | null): 
   };
 }
 
-/** 만든 스펙을 프로젝트 메모리에 남긴다. 실패해도 스펙 생성은 막지 않는다 */
+/** 만든 스펙을 프로젝트 메모리에 남긴다. 기록이 던져도 로그만 남기고 스펙 생성은 막지 않는다 */
 export function rememberSpec(
   spec: Spec,
   session: InterviewSession | null,
