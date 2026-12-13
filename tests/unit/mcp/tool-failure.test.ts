@@ -50,3 +50,25 @@ describe('formatError', () => {
     );
   });
 });
+
+describe('formatError를 다시 내보내는 자리', () => {
+  it('formatPlanError는 error, sessionId, nextStep 순서의 한 줄을 낸다', async () => {
+    const { PlanRepositoryError } = await import('#core/core/errors.js');
+    const { formatPlanError } = await import('../../../src/mcp/tools/execute/utils.js');
+    const err = new PlanRepositoryError('계획이 없다', 'plan_step');
+    expect(formatPlanError(err, 's1')).toBe(
+      JSON.stringify({ error: '계획이 없다', sessionId: 's1', nextStep: 'plan_step' }),
+    );
+    expect(formatPlanError(err)).toBe(
+      JSON.stringify({ error: '계획이 없다', sessionId: undefined, nextStep: 'plan_step' }),
+    );
+    expect(formatPlanError(new Error('boom'))).toBe(JSON.stringify({ error: 'boom' }, null, 2));
+  });
+
+  it('interview-common과 execute/utils는 같은 formatError를 쓴다', async () => {
+    const interview = await import('../../../src/mcp/tools/interview-common.js');
+    const execute = await import('../../../src/mcp/tools/execute/utils.js');
+    expect(interview.formatError).toBe(formatError);
+    expect(execute.formatError).toBe(formatError);
+  });
+});
