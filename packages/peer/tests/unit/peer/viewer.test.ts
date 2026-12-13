@@ -330,3 +330,42 @@ describe('renderViewerHtml', () => {
     );
   });
 });
+
+describe('ViewerServer 로컬 서버 검사', () => {
+  let server: ViewerServer;
+
+  beforeEach(() => {
+    server = new ViewerServer({ lookup: () => undefined });
+  });
+
+  afterEach(async () => {
+    await server.stop();
+  });
+
+  /** 요청 대상과 Host를 그대로 실어 보낸다. fetch는 둘 다 고쳐서 소켓 수준 요청으로 보낸다 */
+  function rawGet(port: number, path: string, host: string): Promise<number> {
+    return new Promise((resolveP, reject) => {
+      const req = httpGet({ host: '127.0.0.1', port, path, headers: { Host: host } }, (res) => {
+        res.resume();
+        resolveP(res.statusCode ?? 0);
+      });
+      req.on('error', reject);
+    });
+  }
+
+  it('127.0.0.1에 묶이고 Host가 이 포트의 루프백 이름이 아니면 403이다', async () => {
+    const port = await server.start(0);
+    expect((server['server']!.address() as { address: string }).address).toBe('127.0.0.1');
+    // 없는 공유라 Host를 통과하면 401이다
+    expect(await rawGet(port, '/s/x', `127.0.0.1:${port}`)).toBe(401);
+    expect(await rawGet(port, '/s/x', `localhost:${port}`)).toBe(401);
+    expect(await rawGet(port, '/s/x', `evil.example:${port}`)).toBe(403);
+    expect(await rawGet(port, '/s/x', `127.0.0.1:${port + 1}`)).toBe(403);
+  });
+
+  it('URL로 안 읽히는 요청 대상에 500으로 답하고 서버는 계속 돈다', async () => {
+    const port = await server.start(0);
+    expect(await rawGet(port, '//[', `127.0.0.1:${port}`)).toBe(500);
+    expect(await rawGet(port, '/s/x', `127.0.0.1:${port}`)).toBe(401);
+  });
+});
