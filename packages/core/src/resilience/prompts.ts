@@ -65,6 +65,39 @@ const PERSONA_SYSTEM_PROMPTS: Record<LateralPersonaName, string> = {
 4. Respond with ONLY a JSON object matching the specified schema`,
 };
 
+// ─── Spec와 평가 결과 서술 ──────────────────────────────────────
+// lateral 프롬프트와 execute의 contextual evolve 프롬프트가 같은 세션 상태를 같은 꼴로 보여준다.
+
+/** 만족하지 못한 AC와 그 gap. 없으면 빈 문자열 */
+export function formatUnsatisfiedCriteria(spec: Spec, evaluationResult: EvaluationResult): string {
+  return evaluationResult.verifications
+    .filter((v) => !v.satisfied)
+    .map(
+      (v) =>
+        `  [${v.acIndex}] ${spec.acceptanceCriteria[v.acIndex] ?? 'N/A'}\n    gaps: ${v.gaps.join('; ')}`,
+    )
+    .join('\n');
+}
+
+/** 세대별 점수와 바뀐 필드를 한 줄씩 */
+export function formatEvolutionHistory(evolutionHistory: EvolutionGeneration[]): string {
+  return evolutionHistory
+    .map(
+      (g) =>
+        `  Gen ${g.generation}: score=${g.evaluationScore.toFixed(2)}, goalAlign=${g.goalAlignment.toFixed(2)}, delta=[${g.delta.fieldsChanged.join(', ')}]`,
+    )
+    .join('\n');
+}
+
+/** 바꿀 수 없는 goal과 지금 constraints, AC */
+export function formatSpecGoalAndCriteria(spec: Spec): string {
+  return `**Spec Goal** (IMMUTABLE): ${spec.goal}
+
+**Current Constraints**: ${spec.constraints.map((c, i) => `\n  [${i}] ${c}`).join('')}
+
+**Current Acceptance Criteria**: ${spec.acceptanceCriteria.map((ac, i) => `\n  [${i}] ${ac}`).join('')}`;
+}
+
 // ─── Lateral Prompt Builder ────────────────────────────────────
 
 export function getLateralSystemPrompt(persona: LateralPersonaName): string {
@@ -79,13 +112,7 @@ export function buildLateralPrompt(
   evolutionHistory: EvolutionGeneration[],
   attemptNumber: number,
 ): string {
-  const unsatisfied = evaluationResult.verifications
-    .filter((v) => !v.satisfied)
-    .map(
-      (v) =>
-        `  [${v.acIndex}] ${spec.acceptanceCriteria[v.acIndex] ?? 'N/A'}\n    gaps: ${v.gaps.join('; ')}`,
-    )
-    .join('\n');
+  const unsatisfied = formatUnsatisfiedCriteria(spec, evaluationResult);
 
   const satisfied = evaluationResult.verifications
     .filter((v) => v.satisfied)
@@ -93,14 +120,7 @@ export function buildLateralPrompt(
     .join('\n');
 
   const historySummary =
-    evolutionHistory.length > 0
-      ? evolutionHistory
-          .map(
-            (g) =>
-              `  Gen ${g.generation}: score=${g.evaluationScore.toFixed(2)}, goalAlign=${g.goalAlignment.toFixed(2)}, delta=[${g.delta.fieldsChanged.join(', ')}]`,
-          )
-          .join('\n')
-      : '  (none)';
+    evolutionHistory.length > 0 ? formatEvolutionHistory(evolutionHistory) : '  (none)';
 
   const patternDescription: Record<StagnationPattern, string> = {
     spinning:
@@ -118,11 +138,7 @@ export function buildLateralPrompt(
 **Stagnation Pattern**: ${pattern}
 ${patternDescription[pattern]}
 
-**Spec Goal** (IMMUTABLE): ${spec.goal}
-
-**Current Constraints**: ${spec.constraints.map((c, i) => `\n  [${i}] ${c}`).join('')}
-
-**Current Acceptance Criteria**: ${spec.acceptanceCriteria.map((ac, i) => `\n  [${i}] ${ac}`).join('')}
+${formatSpecGoalAndCriteria(spec)}
 
 **Current Ontology**:
 - Entities: ${spec.ontologySchema.entities.map((e) => `${e.name} (${(e.attributes ?? []).join(', ')})`).join('; ')}
