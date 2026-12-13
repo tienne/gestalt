@@ -13,6 +13,7 @@ import { type Result, ok, err } from '#core/core/result.js';
 import { selectNextPrinciple, getPrinciplePhaseLabel } from '#core/gestalt/principles.js';
 import { computeResolutionScore } from '#core/gestalt/analyzer.js';
 import type { SessionManager, InterviewOptions } from './session.js';
+import { INTERVIEW_AGGREGATE_TYPE } from './repository.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import {
@@ -350,7 +351,7 @@ export class PassthroughEngine {
   /** 직전 respond가 이 라운드용으로 고른 원칙. 첫 라운드나 기록이 없으면 null */
   private appliedPrinciple(sessionId: string, roundNumber: number): GestaltPrinciple | null {
     const applied = this.eventStore
-      .replay('interview', sessionId)
+      .replay(INTERVIEW_AGGREGATE_TYPE, sessionId)
       .filter(
         (e) =>
           e.eventType === EventType.GESTALT_PRINCIPLE_APPLIED &&

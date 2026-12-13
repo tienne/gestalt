@@ -13,6 +13,7 @@ import type { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { SessionManager, type InterviewOptions } from './session.js';
+import { INTERVIEW_AGGREGATE_TYPE } from './repository.js';
 import { detectProjectType } from './brownfield.js';
 import { type RescoreSetting, recordScoreWithRescore, applyRescore } from './rescore.js';
 import {
@@ -55,7 +56,7 @@ export class InterviewFlow {
   begin(topic: string, cwd?: string): FlowStart {
     const { projectType, detectedFiles } = detectProjectType(cwd);
     if (detectedFiles.length > 0) {
-      this.eventStore.append('interview', 'system', EventType.BROWNFIELD_DETECTED, {
+      this.eventStore.append(INTERVIEW_AGGREGATE_TYPE, 'system', EventType.BROWNFIELD_DETECTED, {
         detectedFiles,
         projectType,
       });
@@ -95,10 +96,15 @@ export class InterviewFlow {
         dimensions: score?.dimensions ?? [],
         hasContradictions: (score?.contradictions?.length ?? 0) > 0,
       });
-    this.eventStore.append('interview', sessionId, EventType.GESTALT_PRINCIPLE_APPLIED, {
-      principle,
-      roundNumber,
-    });
+    this.eventStore.append(
+      INTERVIEW_AGGREGATE_TYPE,
+      sessionId,
+      EventType.GESTALT_PRINCIPLE_APPLIED,
+      {
+        principle,
+        roundNumber,
+      },
+    );
     return { principle, roundNumber };
   }
 
