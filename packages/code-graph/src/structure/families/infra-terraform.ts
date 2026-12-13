@@ -5,7 +5,7 @@ import type { JsonValue } from '../types.js';
 import { DEFAULT_EXCLUDE, dirnameOf, isRecord, joinRel } from '../extractors/shared.js';
 import { optionString, optionStrings, readRequired, requireToolchain, runTool } from './define.js';
 import { GraphBuilder, type GraphRef, infraKind, selectFiles } from './graph-model.js';
-import { matchBracket, stripCComments, stripHashComments } from './parsers.js';
+import { bracketDepth, matchBracket, stripCComments, stripHashComments } from './parsers.js';
 
 const TF_EXCLUDE = [...DEFAULT_EXCLUDE, '**/.terraform/**'];
 
@@ -66,26 +66,11 @@ export function topLevelAttrs(body: string): Map<string, string> {
     } else if (current !== undefined) {
       value.push(line);
     }
-    depth += bracketDelta(line);
+    depth += bracketDepth(line, { quotes: '"' });
     if (depth < 0) depth = 0;
   }
   flush();
   return out;
-}
-
-function bracketDelta(line: string): number {
-  let d = 0;
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (quoted) {
-      if (ch === '\\') i++;
-      else if (ch === '"') quoted = false;
-    } else if (ch === '"') quoted = true;
-    else if ('([{'.includes(ch)) d++;
-    else if (')]}'.includes(ch)) d--;
-  }
-  return d;
 }
 
 const unquote = (v: string | undefined) => (v ? /^"([^"]*)"$/.exec(v.trim())?.[1] : undefined);

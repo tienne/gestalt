@@ -1,6 +1,7 @@
 import type { ExtractedStructure, JsonValue } from '../types.js';
 import { stableId } from '../stable-id.js';
 import { defineFamily, StructureBuilder } from './define.js';
+import { splitTopLevel } from './parsers.js';
 
 /**
  * DI 그래프 묶음이 함께 쓰는 모델. projections의 dependency-injection 모델을 따라 한 등록을
@@ -158,36 +159,12 @@ export const diKind = defineFamily<DiModel>('di-graph', diToStructure);
 
 // ── 소스 읽기 도우미 ──
 
-const OPENERS = '([{<';
-const CLOSERS = ')]}>';
-
 /**
  * 괄호와 꺾쇠 깊이 0에서 쉼표로 나눈다. `=>`와 `->`의 `>`는 꺾쇠로 안 센다.
  * 제네릭 인자나 생성자 파라미터 목록을 가를 때 쓴다
  */
 export function splitParams(text: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let quote: string | undefined;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (quote) {
-      if (ch === '\\') i++;
-      else if (ch === quote) quote = undefined;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') quote = ch;
-    else if (ch === '>' && (text[i - 1] === '=' || text[i - 1] === '-')) continue;
-    else if (OPENERS.includes(ch)) depth++;
-    else if (CLOSERS.includes(ch)) depth--;
-    else if (ch === ',' && depth === 0) {
-      out.push(text.slice(start, i));
-      start = i + 1;
-    }
-  }
-  out.push(text.slice(start));
-  return out.map((s) => s.trim()).filter(Boolean);
+  return splitTopLevel(text, ',', { angle: true });
 }
 
 /** `<`에서 짝 `>`까지 안쪽과 닫는 위치. 짝이 없으면 undefined */
