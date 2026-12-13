@@ -111,9 +111,6 @@ importers:
 
   packages/code-graph:
     dependencies:
-      '@anthropic-ai/sdk':
-        specifier: ^0.39.0
-        version: 0.39.0
       '@gestalt/core':
         specifier: workspace:*
         version: link:../core
@@ -135,9 +132,6 @@ importers:
       open:
         specifier: ^11.0.0
         version: 11.0.0
-      openai:
-        specifier: ^6.27.0
-        version: 6.27.0(ws@8.23.0)(zod@3.25.76)
       quickjs-emscripten:
         specifier: ^0.32.0
         version: 0.32.0
