@@ -430,6 +430,28 @@ describe('정규식 언어 플러그인 선언 인식', () => {
       [`file:${filePath}`, `class:${filePath}:Local`],
     ]);
   });
+
+  it('objc — @interface와 @implementation에 같은 메서드가 있으면 노드는 @interface 쪽 하나다', () => {
+    const src = [
+      '@interface Widget : NSObject',
+      '- (void)render;',
+      '@end',
+      '@implementation Widget',
+      '- (void)render {',
+      '}',
+      '- (void)privateHelper {',
+      '}',
+      '@end',
+    ].join('\n');
+    const result = objcPlugin.parse('/repo/Sources/Widget.m', src);
+    const methods = result.nodes
+      .filter((n) => n.kind === NodeKind.Function)
+      .map((n) => [n.name, n.lineStart]);
+    expect(methods).toEqual([
+      ['render', 2],
+      ['privateHelper', 7],
+    ]);
+  });
 });
 
 describe('LineGraphBuilder 엣지 중복 제거', () => {

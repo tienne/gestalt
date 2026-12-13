@@ -27,6 +27,8 @@ export const objcPlugin: AnalyzerPlugin = {
     const lines = content.split('\n');
     // 클래스 id를 모아 둔다. @implementation이 같은 파일의 @interface 노드를 다시 쓰는지 가리는 데 쓴다.
     const classIds = new Set<string>();
+    // @interface에서 선언하고 @implementation에서 다시 나온 메서드를 노드 하나로 남기려고 클래스별로 본 이름을 모은다
+    const seenMethods = new Set<string>();
     let currentClassId: string | null = null;
 
     for (let i = 0; i < lines.length; i++) {
@@ -76,7 +78,12 @@ export const objcPlugin: AnalyzerPlugin = {
       if (currentClassId) {
         const methodMatch = METHOD_RE.exec(line);
         if (methodMatch) {
-          graph.addDeclaration(NodeKind.Function, methodMatch[1]!, lineNum, currentClassId);
+          const name = methodMatch[1]!;
+          const key = `${currentClassId}:${name}`;
+          if (!seenMethods.has(key)) {
+            seenMethods.add(key);
+            graph.addDeclaration(NodeKind.Function, name, lineNum, currentClassId);
+          }
         }
       }
     }

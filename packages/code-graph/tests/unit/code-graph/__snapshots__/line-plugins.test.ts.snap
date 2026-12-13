@@ -565,22 +565,6 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > objc — #import 
     },
     {
       "filePath": "/repo/Sources/Widget.m",
-      "id": "function:/repo/Sources/Widget.m:render",
-      "isTest": false,
-      "kind": "Function",
-      "lineStart": 14,
-      "name": "render",
-    },
-    {
-      "filePath": "/repo/Sources/Widget.m",
-      "id": "function:/repo/Sources/Widget.m:shared",
-      "isTest": false,
-      "kind": "Function",
-      "lineStart": 16,
-      "name": "shared",
-    },
-    {
-      "filePath": "/repo/Sources/Widget.m",
       "id": "class:/repo/Sources/Widget.m:Gadget",
       "isTest": false,
       "kind": "Class",
