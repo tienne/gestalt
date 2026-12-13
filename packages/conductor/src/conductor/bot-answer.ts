@@ -6,6 +6,7 @@ import {
   decisionTarget,
   loadBotPolicy,
   terminalAnswerCommand,
+  terminalResolveCommand,
 } from './bot-approval.js';
 import {
   approvalChannel,
@@ -17,7 +18,7 @@ import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
 import { ORCA_ITEM_BINDING, readItemAnswer, readOrcaItem } from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
-import type { ConductorStore } from './store.js';
+import { decisionOrderEffects, type ConductorStore } from './store.js';
 import { approvalPolicy, defaultApprovalPolicy } from './trusted-chat-approval.js';
 import { BOT_ANSWER_GATE_TYPES, type Gate } from './types.js';
 
@@ -48,15 +49,53 @@ function requireAnswerPolicy(policy: Record<string, unknown> | undefined, target
   if (mode !== 'trusted-chat') throw new InputError(answerTerminalGuidance(target.gate.id, mode));
 }
 
+const REJECT_CHOICE = '거절';
+
+/** 거절하면 되돌리기 어려운 일이 생길 때 운영자가 누르기 전에 읽을 결과. 지금은 주문 취소만 해당한다 */
+export interface RejectOutcome {
+  /** 질문 맥락 글에 그대로 실을 한 줄 */
+  text: string;
+  /** 거절 버튼 글. 한 줄 답 `거절`과 같은 결정으로 읽는다 */
+  option: string;
+  cancelledOrders: string[];
+}
+
+/**
+ * 이 게이트를 거절하면 생길 주문 변화를 터미널의 `gate resolve --reject`와 같은 계산(decisionOrderEffects)으로
+ * 미리 본다. 게이트 유형과 payload kind, 주문 상태로 정하고 사유 문구는 보지 않는다.
+ * 워커 없이 멈춘 주문은 취소되고 plan-child-failed면 같은 계획의 부모와 아직 안 뜬 형제도 같이 취소된다
+ */
+export function rejectOutcome(store: ConductorStore, gate: Gate): RejectOutcome | undefined {
+  const s = store.snapshot;
+  const closed: Gate = { ...gate, status: 'resolved' };
+  const effects = decisionOrderEffects(
+    { ...s, gates: { ...s.gates, [gate.id]: closed } },
+    closed,
+    'rejected',
+  );
+  if (effects?.status !== 'cancelled') return;
+  const also = effects.alsoCancel?.orderIds ?? [];
+  const cancelledOrders = [effects.orderId, ...also];
+  return {
+    text:
+      also.length > 0
+        ? `거절하면 이 주문(${effects.orderId})을 취소하고 같은 계획의 주문 ${also.length}개(${also.join(', ')})도 같이 취소해요`
+        : `거절하면 이 주문(${effects.orderId})을 취소해요`,
+    option: `${REJECT_CHOICE} (주문 ${cancelledOrders.length}개 취소)`,
+    cancelledOrders,
+  };
+}
+
 /**
  * 질문에 그대로 실을 한 줄. 머지 승인 binding과 같은 접두어를 써서 같은 항목의 새 질문 판정이 함께 걸린다.
- * 사유와 refs의 해시를 넣는다. 선택지가 사유에서 나오므로 사유가 바뀌면 옛 질문의 답이 안 맞아야 한다.
+ * 사유와 refs, 거절 결과의 해시를 넣는다. 선택지가 사유에서 나오므로 사유가 바뀌면 옛 질문의 답이 안 맞아야 한다.
+ * 거절 결과가 바뀌면(다른 게이트가 닫혀 이제 거절이 주문을 취소하는 경우) 운영자가 본 안내가 틀리므로 옛 답을 받지 않는다.
  * 끝 값은 승인 대상 해시와 같은 범위(주문, 워커, payload)라 담당 워커가 바뀌어도 옛 답이 안 맞는다
  */
 export function answerBinding(store: ConductorStore, target: AnswerGate): string {
   const { gate, repo } = target;
   const report = createHash('sha256')
-    .update(JSON.stringify([gate.reason, gate.refs]))
+    .update(JSON.stringify([gate.reason, gate.refs, rejectOutcome(store, gate)?.text ?? '']))
     .digest('hex');
   return JSON.stringify([
     ORCA_ITEM_BINDING,
@@ -105,7 +144,8 @@ export function answerChoices(reason: string): { options: string[]; fromReason: 
 }
 
 const ANSWER_REQUEST = '처리 절차가 없는 자리를 어떻게 처리할지';
-const ITEM_ANSWER = '선택지 버튼이나 자유 답. 답 본문을 그대로 워커에 전해요';
+const ITEM_ANSWER =
+  '선택지 버튼이나 자유 답은 답 본문을 그대로 워커에 전해요. 거절 버튼이나 첫 줄 "거절" 한 단어는 게이트를 거절로 닫고 다음 줄부터는 거절 이유로 남겨요';
 
 /** `bot gate`가 처리 절차가 없는 게이트에 보여 줄 상태와 답 경로 */
 export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
@@ -122,25 +162,33 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
     ...(gate.answer !== undefined ? { answer: gate.answer } : {}),
   };
   if (gate.status === 'resolved') return base;
+  const outcome = rejectOutcome(ctx.store, gate);
+  const open = { ...base, ...(outcome ? { rejectOutcome: outcome.text } : {}) };
   const mode = answerMode(ctx.store.dir, repo);
   if (mode !== 'trusted-chat') {
     return {
-      ...base,
+      ...open,
       ...(mode === 'unreadable' ? {} : { approvalPolicy: mode }),
       guidance: answerTerminalGuidance(gate.id, mode),
-      terminal: { approved: terminalAnswerCommand(gate.id) },
+      terminal: {
+        approved: terminalAnswerCommand(gate.id),
+        rejected: `${terminalResolveCommand(gate.id, 'rejected')} --answer "<이유>"`,
+      },
       channel: approvalChannel('terminal'),
     };
   }
   const { options, fromReason } = answerChoices(gate.reason);
+  const rejectOption = outcome?.option ?? REJECT_CHOICE;
   return {
-    ...base,
+    ...open,
     approvalPolicy: mode,
     channel: approvalChannel('item-answer'),
     orcaItem: {
       binding: answerBinding(ctx.store, target),
-      options,
+      options: [...options, rejectOption],
       fromReason,
+      rejectOption,
+      ...(outcome ? { rejectOutcome: outcome.text } : {}),
       buttonApproval: { enabled: true },
       answer: ITEM_ANSWER,
     },
@@ -149,8 +197,9 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
 
 /**
  * `bot item-decide`의 처리 절차 없는 게이트 경로. 답 본문을 터미널의 `gate resolve --approve --answer`와 같은
- * 결정과 전달로 넘긴다. 승인 대상 영수증을 만들지 않아 전달 전 PR 재확인 같은 머지 승인 규칙이 섞이지 않는다.
- * 거절은 받지 않는다. 거절하면 워커 없는 주문이 취소되는데 그 판단은 운영자 터미널에 둔다
+ * 결정과 전달로 넘긴다. 거절 답은 `gate resolve --reject --answer`와 같은 결정과 전달이라 워커 없는 주문 취소나
+ * plan-child-failed의 계획 주문 취소도 터미널 거절과 똑같이 일어난다. 운영자는 질문에 실린 거절 결과를 보고 고른다.
+ * 승인 대상 영수증을 만들지 않아 전달 전 PR 재확인 같은 머지 승인 규칙이 섞이지 않는다
  */
 export async function botItemAnswer(
   ctx: Ctx,
@@ -177,6 +226,7 @@ export async function botItemAnswer(
   const target = matchAnswerGate(ctx.store, gateId);
   requireAnswerPolicy(loadBotPolicy(ctx.store.dir), target);
   const binding = answerBinding(ctx.store, target);
+  const rejectOption = rejectOutcome(ctx.store, target.gate)?.option ?? REJECT_CHOICE;
   const read = readItemAnswer({
     show: await readOrcaItem(item, ctx.env),
     owner: caller,
@@ -184,6 +234,7 @@ export async function botItemAnswer(
     question: input.question,
     answer: input.answer,
     binding,
+    rejectOption,
   });
   const lock = await waitForDecisionLock(ctx);
   try {
@@ -198,9 +249,11 @@ export async function botItemAnswer(
         '게이트 사유나 담당 워커가 바뀌었어요. 새 질문을 단 뒤 다시 답을 받아 주세요',
       );
     const { source } = read;
-    const { closed, delivered } = await closeAndDeliver(ctx, gateId, 'approved', {
+    const cancelled =
+      read.decision === 'rejected' ? rejectOutcome(ctx.store, current.gate)?.cancelledOrders : [];
+    const { closed, delivered } = await closeAndDeliver(ctx, gateId, read.decision, {
       defer: true,
-      answer: read.text,
+      ...(read.text !== undefined ? { answer: read.text } : {}),
       decisionBy: `trusted-item:${source.botId}:${source.chatId}`,
       decisionSource: source,
       decisionVia: {
@@ -213,7 +266,12 @@ export async function botItemAnswer(
       },
     });
     const gate = ctx.store.snapshot.gates[gateId] ?? closed;
-    return { ...botDecisionStatus(gate), answer: read.text, errors: delivered.errors };
+    return {
+      ...botDecisionStatus(gate),
+      ...(read.text !== undefined ? { answer: read.text } : {}),
+      ...(cancelled?.length ? { cancelledOrders: cancelled } : {}),
+      errors: delivered.errors,
+    };
   } finally {
     lock.release();
   }

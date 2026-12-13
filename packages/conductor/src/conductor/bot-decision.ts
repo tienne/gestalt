@@ -439,7 +439,7 @@ const CHANNEL_INSTRUCTIONS: Record<ApprovalChannelKind, string> = {
   unavailable:
     'GitHub에서 PR을 읽지 못해 지금은 승인을 받을 수 없어요. 잠시 뒤 다시 확인해 안내할게요',
   'item-answer':
-    'Orca 항목의 Needs you 질문에 선택지 버튼이나 직접 쓴 답으로 답해 주세요. 답 본문을 그대로 워커에 전해요',
+    'Orca 항목의 Needs you 질문에 선택지 버튼이나 직접 쓴 답으로 답해 주세요. 답 본문을 그대로 워커에 전해요. 거절 버튼이나 첫 줄 "거절"은 게이트를 거절로 닫고 질문에 적힌 거절 결과가 그대로 일어나요',
 };
 
 /**

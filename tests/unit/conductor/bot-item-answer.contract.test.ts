@@ -10,10 +10,10 @@ import { answerBinding, answerChoices, matchAnswerGate } from '#conductor/conduc
 import { BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
 import { tick } from '#conductor/conductor/engine.js';
-import { openOrReuse } from '#conductor/conductor/gates.js';
+import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { OrcaLauncher } from '#conductor/conductor/launcher.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import type { Gate } from '#conductor/conductor/types.js';
+import { PLAN_CHILD_FAILED, type Gate, type PlanUnit } from '#conductor/conductor/types.js';
 import { loadConfig } from '#core/core/config.js';
 import {
   cleanupStateDirs,
@@ -197,12 +197,17 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
         options: [
           '(1) 맥 화면 잠금을 풀고 manual 단계를 다시 돌린다',
           '(2) manual을 이번 범위에서 빼고 ship으로 넘어간다',
+          '거절',
         ],
         fromReason: true,
+        rejectOption: '거절',
         buttonApproval: { enabled: true },
       },
     });
     expect(last().messages).toBeUndefined();
+    // 워커가 살아 있으면 거절은 워커에 중단을 전할 뿐이라 결과 안내를 싣지 않는다
+    expect(last().rejectOutcome).toBeUndefined();
+    expect(last().orcaItem.rejectOutcome).toBeUndefined();
   });
 
   it('항목 답 본문으로 승인해 닫고 같은 답을 다시 받아도 결정을 새로 쓰지 않는다', async () => {
@@ -332,7 +337,10 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(last()).toMatchObject({
       approvalPolicy: 'signed',
       channel: { kind: 'terminal', itemApproval: false },
-      terminal: { approved: command },
+      terminal: {
+        approved: command,
+        rejected: `gestalt conductor gate resolve ${gate.id} --reject --answer "<이유>"`,
+      },
       guidance: expect.stringContaining(command),
     });
     expect(last().orcaItem).toBeUndefined();
@@ -363,7 +371,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(last()).toMatchObject({
       repo: null,
       channel: { kind: 'item-answer' },
-      orcaItem: { options: ['처리했어요'], fromReason: false },
+      orcaItem: { options: ['처리했어요', '거절'], fromReason: false },
     });
     item(show(bindingOf(open.store, open.gate), '처리했어요'));
     await conductorBotItemDecideCommand(open.gate.id, itemOpts(open.store));
@@ -417,5 +425,194 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(lines.join('\n')).toContain(
       `gestalt conductor gate resolve ${broken.gate.id} --approve --answer "<답>"`,
     );
+  });
+});
+
+const unit = (index: number): PlanUnit => ({
+  index,
+  taskIds: [`t${index}`],
+  sharedBranch: 'plan/shared',
+  dependsOn: [],
+  retries: 1,
+});
+
+/** 다시 돌려도 실패한 계획 자식. 워커 없이 게이트를 기다리고 부모와 아직 안 뜬 형제가 있다 */
+function planFixture() {
+  const store = ConductorStore.open(tempStateDir());
+  const parent = order({ repo, status: 'queued', title: '계획 부모' });
+  const child = order({
+    repo,
+    status: 'waiting-gate',
+    parentOrderId: parent.id,
+    planUnit: unit(0),
+  });
+  const sibling = order({ repo, status: 'queued', parentOrderId: parent.id, planUnit: unit(1) });
+  for (const o of [parent, child, sibling]) store.addOrder(o);
+  const gate = openOrReuse(store, {
+    type: 'no-procedure',
+    orderId: child.id,
+    reason: '계획 자식 주문이 다시 돌려도 실패했어요',
+    payload: { kind: PLAN_CHILD_FAILED },
+  }).gate;
+  writeFileSync(join(store.dir, BOT_POLICY_FILE), '{}');
+  changeBotOwner(store.dir, undefined, owner);
+  return { store, gate, parent, child, sibling };
+}
+
+describe('no-procedure 게이트를 Needs you 항목에서 거절하기', () => {
+  it('거절이 주문을 취소하면 결과 한 줄을 질문 재료와 거절 버튼 글에 싣는다', async () => {
+    fakeOrca();
+    const { store, gate, parent, child, sibling } = planFixture();
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    const outcome = `거절하면 이 주문(${child.id})을 취소하고 같은 계획의 주문 2개(${parent.id}, ${sibling.id})도 같이 취소해요`;
+    expect(last()).toMatchObject({
+      channel: { kind: 'item-answer' },
+      rejectOutcome: outcome,
+      orcaItem: {
+        options: ['처리했어요', '거절 (주문 3개 취소)'],
+        rejectOption: '거절 (주문 3개 취소)',
+        rejectOutcome: outcome,
+      },
+    });
+
+    // signed 레포도 터미널 안내와 함께 결과를 알린다
+    writeFileSync(join(store.dir, BOT_POLICY_FILE), JSON.stringify(signedPolicy));
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last()).toMatchObject({ channel: { kind: 'terminal' }, rejectOutcome: outcome });
+  });
+
+  it('plan-child-failed를 거절 버튼으로 닫으면 터미널 거절처럼 자식과 부모, 안 뜬 형제를 취소한다', async () => {
+    const item = fakeOrca();
+    const { store, gate, parent, child, sibling } = planFixture();
+    item(show(bindingOf(store, gate), '거절 (주문 3개 취소)'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({
+      decision: 'rejected',
+      cancelledOrders: [child.id, parent.id, sibling.id],
+      via: { kind: 'trusted-item', item: 7, question: 'e11', answer: 'e12' },
+    });
+    expect(last().answer).toBeUndefined();
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'rejected',
+    });
+    expect(store.order(child.id)?.status).toBe('cancelled');
+    for (const id of [parent.id, sibling.id])
+      expect(store.order(id)).toMatchObject({
+        status: 'cancelled',
+        cancelReason: `계획 자식 주문(${child.id})의 실패 게이트를 거절해서 같이 취소`,
+      });
+  });
+
+  it('한 줄 거절과 다음 줄의 거절 이유를 받아 이유를 워커에 전한다', async () => {
+    const item = fakeOrca();
+    const one = fixture();
+    item(show(bindingOf(one.store, one.gate), 'rejected'));
+    await conductorBotItemDecideCommand(one.gate.id, itemOpts(one.store));
+    expect(last()).toMatchObject({ decision: 'rejected' });
+    expect(last().cancelledOrders).toBeUndefined();
+
+    const { store, gate } = fixture();
+    item(show(bindingOf(store, gate), '거절\n화면 잠금을 풀 수 없어요'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({ decision: 'rejected', answer: '화면 잠금을 풀 수 없어요' });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      decision: 'rejected',
+      answer: '화면 잠금을 풀 수 없어요',
+      deliveryPending: true,
+    });
+    // 워커가 살아 있으면 주문은 그대로 돌고 워커가 중단 지시를 받는다
+    expect(store.order(gate.orderId!)?.status).toBe('running');
+
+    const sent: string[] = [];
+    const launcher = new OrcaLauncher({
+      orcaCommand: 'fixture-orca',
+      promptDir: tempStateDir(),
+      repoPaths: {},
+      runner: async (_cmd, args) => {
+        if (args[0] === 'orchestration' && args[1] === 'send') sent.push(args.join(' '));
+        return { code: 0, stdout: 'Sent msg-fixture', stderr: '' };
+      },
+    });
+    await tick(
+      store,
+      {
+        config: loadConfig().conductor,
+        env: {},
+        launchers: { 'orca-worktree': launcher },
+        orcaAvailable: true,
+        readShip: noShip,
+      },
+      { force: true },
+    );
+    expect(sent.some((m) => m.includes('중단하세요: 화면 잠금을 풀 수 없어요'))).toBe(true);
+  });
+
+  it('번호 선택지 글에 거절이 있어도 승인 답이고 거절로 시작하는 애매한 답은 받지 않는다', async () => {
+    const item = fakeOrca();
+    const reason = '사람이 정해야 한다: (1) 거절 사유를 남기고 PR을 닫는다 (2) 그대로 둔다';
+    const { store, gate } = fixture({ reason });
+    item(show(bindingOf(store, gate), '거절 부탁해요'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.join('\n')).toContain('첫 줄에 거절만 쓰고');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+
+    item(show(bindingOf(store, gate), '(1) 거절 사유를 남기고 PR을 닫는다'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({
+      decision: 'approved',
+      answer: '(1) 거절 사유를 남기고 PR을 닫는다',
+    });
+  });
+
+  it('다른 질문에 단 거절이나 거절 결과가 바뀐 뒤의 옛 질문 답은 받지 않는다', async () => {
+    const item = fakeOrca();
+    const { store, gate, parent, child } = planFixture();
+    const binding = bindingOf(store, gate);
+    const stillOpen = () => {
+      store.reload();
+      expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+      expect(store.order(child.id)?.status).toBe('waiting-gate');
+      expect(store.order(parent.id)?.status).toBe('queued');
+    };
+
+    item(show(binding, '거절', { answers: 'e99' }));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.join('\n')).toContain('이 질문의 답으로 기록하지 않았어요');
+    stillOpen();
+
+    const bot = { kind: 'bot', botId: owner.botId, chatId: owner.chatId };
+    const newer = {
+      id: 'e115',
+      kind: 'commented',
+      actor: bot,
+      data: { text: `새 질문\n${binding}` },
+    };
+    item(show(binding, '거절', { extra: [newer] }));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.join('\n')).toContain('더 새 질문이 있어요');
+    stillOpen();
+
+    // 질문을 달 때는 다른 게이트가 열려 있어 거절해도 취소가 없었다. 그 게이트가 닫히면 결과가 달라져 옛 답을 받지 않는다
+    const other = planFixture();
+    const overlap = openOrReuse(other.store, {
+      type: 'file-overlap',
+      orderId: other.child.id,
+      reason: '다른 주문과 같은 파일을 고쳐요',
+    }).gate;
+    const before = bindingOf(other.store, other.gate);
+    resolveGate(other.store, overlap.id, 'approved');
+    expect(bindingOf(other.store, other.gate)).not.toBe(before);
+    item(show(before, '거절'));
+    await expect(
+      conductorBotItemDecideCommand(other.gate.id, itemOpts(other.store)),
+    ).rejects.toThrow('exit 1');
+    expect(lines.join('\n')).toContain('지금 게이트의 사유를 묻는 운영 봇의 질문이 아니에요');
+    other.store.reload();
+    expect(other.store.snapshot.gates[other.gate.id]?.status).toBe('open');
+    expect(other.store.order(other.child.id)?.status).toBe('waiting-gate');
   });
 });

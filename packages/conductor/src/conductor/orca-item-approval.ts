@@ -246,8 +246,19 @@ export function readItemDecision(input: {
 /** 항목 답 본문의 최대 길이. 워커에 그대로 전하는 글이라 긴 답은 운영자 터미널로 넘긴다 */
 export const ITEM_ANSWER_MAX = 2000;
 
+/** 거절로 읽는 한 줄 답. 버튼의 거절 선택지는 부르는 쪽이 따로 넘긴다 */
+const REJECT_WORDS = new Set(['거절', 'rejected']);
+/** 첫 줄이 거절로 시작하지만 거절 한 단어가 아닌 답. 거절인지 거절이라는 말을 담은 답인지 갈리지 않는다 */
+const REJECT_LIKE = /^(?:거절|rejected)(?:[\s:：,.(]|$)/iu;
+
+export type ItemAnswerRead =
+  | { decision: 'approved'; text: string; source: OrcaItemSource }
+  | { decision: 'rejected'; text?: string; source: OrcaItemSource };
+
 /**
- * 처리 절차가 없는 게이트의 질문에 사람이 단 답 본문을 읽는다. 승인이나 거절로 해석하지 않고 본문을 그대로 돌려준다.
+ * 처리 절차가 없는 게이트의 질문에 사람이 단 답 본문을 읽는다. 첫 줄이 거절 버튼 글이나 `거절`, `rejected` 한 단어면
+ * 거절이고 다음 줄부터는 거절 이유다. 그 밖의 답은 승인이며 본문을 그대로 돌려준다. 사유의 번호 선택지는 `(1)`로 시작해서
+ * 글에 거절이 들어 있어도 승인 답이다.
  * Orca가 이 질문의 답으로 기록한 댓글만 받는다. 같은 항목의 다른 댓글이나 다른 질문에 단 답은 받지 않는다
  */
 export function readItemAnswer(input: {
@@ -257,7 +268,8 @@ export function readItemAnswer(input: {
   question: string;
   answer: string;
   binding: string;
-}): { text: string; source: OrcaItemSource } {
+  rejectOption: string;
+}): ItemAnswerRead {
   const { question, answer, text, source } = matchItemAnswer(
     input,
     '지금 게이트의 사유를 묻는 운영 봇의 질문이 아니에요',
@@ -270,5 +282,15 @@ export function readItemAnswer(input: {
     throw new Error(
       `답 본문은 ${ITEM_ANSWER_MAX}자 안이어야 해요. 긴 답은 운영자 터미널의 gate resolve --answer로 넘겨 주세요`,
     );
-  return { text: body, source };
+  const [first = '', ...rest] = body.split('\n');
+  const head = first.trim();
+  if (REJECT_WORDS.has(head) || head === input.rejectOption) {
+    const why = rest.join('\n').trim();
+    return { decision: 'rejected', ...(why ? { text: why } : {}), source };
+  }
+  if (REJECT_LIKE.test(head))
+    throw new Error(
+      '거절하려면 거절 버튼을 누르거나 첫 줄에 거절만 쓰고 이유는 다음 줄부터 써 주세요. 거절 없이 답을 전하려면 첫 줄을 거절로 시작하지 말아 주세요',
+    );
+  return { decision: 'approved', text: body, source };
 }
