@@ -14,6 +14,8 @@ import { EventSourcedSessionRepository } from '#core/events/event-sourced-sessio
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 
+export const INTERVIEW_AGGREGATE_TYPE = 'interview';
+
 /**
  * InterviewSessionRepository — Event Replay 기반 InterviewSession 재구성.
  * 도메인 전용 Repository: aggregate_type='interview' 이벤트만 처리.
@@ -27,7 +29,7 @@ export class InterviewSessionRepository extends EventSourcedSessionRepository<In
     eventStore: IEventStore,
     private resolutionThreshold: number = RESOLUTION_THRESHOLD,
   ) {
-    super(eventStore, 'interview');
+    super(eventStore, INTERVIEW_AGGREGATE_TYPE);
   }
 
   protected foldEvents(sessionId: string, events: DomainEvent[]): InterviewSession {

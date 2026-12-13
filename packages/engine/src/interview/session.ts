@@ -23,7 +23,7 @@ import {
 import { logger } from '#core/core/logger.js';
 import type { IEventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
-import { InterviewSessionRepository } from './repository.js';
+import { InterviewSessionRepository, INTERVIEW_AGGREGATE_TYPE } from './repository.js';
 import { EventSourcedSessionCache } from '#core/events/event-sourced-session.js';
 import { computeSignals } from '#core/gestalt/signals.js';
 import type { InterviewConfig } from '#core/core/config.js';
@@ -46,7 +46,9 @@ export class SessionManager {
   ) {
     this.resolutionThreshold = options.resolutionThreshold ?? RESOLUTION_THRESHOLD;
     this.repo = new InterviewSessionRepository(eventStore, this.resolutionThreshold);
-    this.cache = new EventSourcedSessionCache(eventStore, 'interview', (id) => this.repo.load(id));
+    this.cache = new EventSourcedSessionCache(eventStore, INTERVIEW_AGGREGATE_TYPE, (id) =>
+      this.repo.load(id),
+    );
   }
 
   /**
@@ -198,7 +200,7 @@ export class SessionManager {
   rescoreState(sessionId: string): RescoreState {
     const session = this.get(sessionId);
     if (session.resolutionScore?.signals?.rescore) return 'done';
-    const crossed = this.eventStore.replay('interview', sessionId).some((e) => {
+    const crossed = this.eventStore.replay(INTERVIEW_AGGREGATE_TYPE, sessionId).some((e) => {
       if (e.eventType !== EventType.INTERVIEW_RESOLUTION_SCORED) return false;
       const payload = e.payload as { overall?: unknown; threshold?: unknown };
       const threshold =

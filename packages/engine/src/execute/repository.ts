@@ -77,13 +77,15 @@ export function applyTaskResult(session: ExecuteSession, taskResult: TaskExecuti
   }
 }
 
+export const EXECUTE_AGGREGATE_TYPE = 'execute';
+
 /**
  * ExecuteSessionRepository — Event Replay 기반 ExecuteSession 재구성.
  * 도메인 전용 Repository: aggregate_type='execute' 이벤트만 처리.
  */
 export class ExecuteSessionRepository extends EventSourcedSessionRepository<ExecuteSession> {
   constructor(eventStore: IEventStore) {
-    super(eventStore, 'execute');
+    super(eventStore, EXECUTE_AGGREGATE_TYPE);
   }
 
   protected foldEvents(sessionId: string, events: DomainEvent[]): ExecuteSession {

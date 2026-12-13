@@ -39,6 +39,7 @@ import { logger } from '#core/core/logger.js';
 import type { IEventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import {
+  EXECUTE_AGGREGATE_TYPE,
   ExecuteSessionRepository,
   applyTaskResult,
   buildShortCircuitEvaluation,
@@ -87,7 +88,9 @@ export class ExecuteSessionManager {
 
   constructor(private eventStore: IEventStore) {
     this.repo = new ExecuteSessionRepository(eventStore);
-    this.cache = new EventSourcedSessionCache(eventStore, 'execute', (id) => this.load(id));
+    this.cache = new EventSourcedSessionCache(eventStore, EXECUTE_AGGREGATE_TYPE, (id) =>
+      this.load(id),
+    );
   }
 
   /**
@@ -182,7 +185,7 @@ export class ExecuteSessionManager {
     cwd: string,
     repo: string,
   ): ExecuteSession {
-    if (this.eventStore.countByAggregate('execute', sessionId) === 0) {
+    if (this.eventStore.countByAggregate(EXECUTE_AGGREGATE_TYPE, sessionId) === 0) {
       if (githubRepositoryName(cwd) !== repo)
         throw new Error(`배정된 워크트리의 대상 레포 ${repo}를 확인하지 못했어요`);
       this.record(sessionId, EventType.EXECUTE_SESSION_STARTED, {
