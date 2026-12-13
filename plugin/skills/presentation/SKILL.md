@@ -131,9 +131,7 @@ gestalt humanize-scan --file "$scanTmp/content.md" --register report
 이 내용으로 디자인이랑 HTML을 만들까요? (수정할 곳 있으면 말씀해주세요)
 ```
 
-- 사용자가 "OK/좋아/만들어" 등 **명시 승인**하기 전엔 4단계로 넘어가지 않는다.
-- 수정 요청이 오면 2단계로 돌아가 콘텐츠를 고치고 다시 확인한다.
-- 승인 문구가 모호하면("음..", "글쎄") 진행하지 말고 재확인한다.
+승인 규칙은 [`../_shared/approval-gate.md`](../_shared/approval-gate.md)를 따른다. 명시 승인을 받으면 4단계 디자인 조립으로 넘어가고 수정 요청이 오면 2단계로 돌아가 콘텐츠를 고친다.
 
 ### 4. 디자인 조립 (presentation-designer)
 

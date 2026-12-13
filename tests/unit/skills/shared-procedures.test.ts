@@ -32,3 +32,28 @@ describe('로컬 PR 가리기 공유 절차', () => {
     expect(skill('review')).toContain('--is-ancestor <sinceSha> <headSha>');
   });
 });
+
+describe('미리보기 승인 공유 규칙', () => {
+  const doc = read('plugin/skills/_shared/approval-gate.md');
+
+  it('공유 문서가 명시 승인과 모호한 답의 재확인을 적는다', () => {
+    expect(doc).toContain('**명시 승인**하기 전엔 다음 단계로 넘어가지 않는다');
+    expect(doc).toContain('승인 문구가 모호하면');
+  });
+
+  it.each(['slack-send', 'jira-create', 'presentation'])(
+    '%s는 불변 규칙 한 줄을 남기고 승인 규칙은 공유 문서를 가리킨다',
+    (name) => {
+      const body = skill(name);
+      expect(body).toContain('> **불변 규칙: 승인 없이는');
+      expect(body).toContain('../_shared/approval-gate.md');
+      expect(body).not.toMatch(/승인(?:이| 문구가) 모호하면\("음\.\.", "글쎄"\)/);
+    },
+  );
+
+  it('explain의 승인 단계를 넣지 않는 절은 그대로다', () => {
+    const body = skill('explain');
+    expect(body).toContain('## 승인 단계는 넣지 않는다');
+    expect(body).not.toContain('approval-gate.md');
+  });
+});
