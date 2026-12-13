@@ -1,59 +1,52 @@
-import { findExistingSpec } from '#engine/spec/repository.js';
 import type { IEventStore } from '#core/events/store.js';
 import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { SpecGenerator } from '#engine/spec/generator.js';
+import { TextBasedSpecGenerator } from '#engine/spec/text-based-spec-generator.js';
+import type { AgentRegistry } from '#engine/agent/registry.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import type { SpecInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
+import { generatedSpecReply, reusedSpecReply, storedSpecReply } from './spec-common.js';
+import { formatError } from './interview-common.js';
 
 export async function handleSpec(
   engine: InterviewEngine,
   generator: SpecGenerator,
   rawInput: SpecInput,
   store?: IEventStore,
+  agentRegistry?: AgentRegistry,
 ): Promise<string> {
-  if (rawInput.specId && store) {
-    const spec = findExistingSpec(store, { specId: rawInput.specId });
-    return JSON.stringify(
-      spec
-        ? { status: 'existing', spec }
-        : { error: '저장된 Spec을 찾지 못했어요. 보관한 Spec JSON을 사용해 주세요' },
-    );
-  }
+  const stored = storedSpecReply(store, rawInput.specId);
+  if (stored) return stored;
   const resolved = resolveInterviewSessionId(engine, rawInput.sessionId);
-  if (!resolved.ok) return JSON.stringify({ error: resolved.error }, null, 2);
+  if (!resolved.ok) return formatError(resolved.error);
   const input: SpecInput = { ...rawInput, sessionId: resolved.sessionId };
 
   try {
-    if (!input.sessionId) return JSON.stringify({ error: 'sessionId is required' }, null, 2);
+    // 텍스트 경로가 읽는 메모리와 스펙을 기록할 메모리를 호출한 쪽의 레포로 맞춘다
+    const memoryStore = new ProjectMemoryStore(input.cwd);
+    // 인터뷰 없이 텍스트 설명만으로 만든다. 프롬프트는 passthrough 텍스트 경로와 같은 것을 쓴다
+    if (input.text) {
+      const context = new TextBasedSpecGenerator(agentRegistry).buildSpecContext(
+        input.text,
+        memoryStore.read(),
+        input.template ?? undefined,
+      );
+      const result = await generator.generateFromText(context, input.cwd);
+      if (!result.ok) return formatError(result.error.message);
+      return generatedSpecReply(result.value, null, memoryStore);
+    }
+
+    if (!input.sessionId) return formatError('sessionId or text is required');
     const session = engine.getSession(input.sessionId);
-    if (input.reuse && store) {
-      if (session.status !== 'completed')
-        return JSON.stringify({ error: '완료된 인터뷰만 사용할 수 있어요' });
-      const existing = findExistingSpec(store, { sessionId: session.sessionId });
-      if (existing) return JSON.stringify({ status: 'existing', spec: existing });
-    }
+    const reused = reusedSpecReply(session, input.reuse, store);
+    if (reused) return reused;
+
     const result = await generator.generate(session, input.force, input.cwd);
-
-    if (!result.ok) {
-      return JSON.stringify({ error: result.error.message }, null, 2);
-    }
-
-    return JSON.stringify(
-      {
-        status: 'generated',
-        spec: result.value,
-      },
-      null,
-      2,
-    );
+    if (!result.ok) return formatError(result.error.message);
+    return generatedSpecReply(result.value, session, memoryStore);
   } catch (e) {
-    return JSON.stringify(
-      {
-        error: errorMessage(e),
-      },
-      null,
-      2,
-    );
+    return formatError(errorMessage(e));
   }
 }

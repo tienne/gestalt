@@ -1,6 +1,9 @@
 import { diagnoseModelAliases } from '#core/core/model-diagnostics.js';
 import type { ClientHostDetection } from '../client-host.js';
 import type { InterviewEngine } from '#engine/interview/engine.js';
+import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import type { ExecuteSession, InterviewSession } from '#core/core/types.js';
 import type { StatusInput } from '../schemas.js';
 import type { EventStore } from '#core/events/store.js';
 import type { GestaltConfig } from '#core/core/config.js';
@@ -8,7 +11,11 @@ import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { getVersion, getCachedUpdateResult, getSessionVersion } from '#core/core/version.js';
 import { resolveStatusSessionId } from '../session-selector.js';
 import { formatSignalLine } from '#core/gestalt/signals.js';
-import { errorMessage } from '#core/core/errors.js';
+import {
+  errorMessage,
+  ExecuteSessionNotFoundError,
+  SessionNotFoundError,
+} from '#core/core/errors.js';
 
 /** 응답 하나에 실어 보낼 오류 줄 수. 넘는 만큼은 개수로만 알린다 */
 const MAX_ERROR_LINES = 20;
@@ -31,13 +38,7 @@ function clamp(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }
 
-/**
- * 두 status 경로가 공유하는 config 정보.
- *
- * claude-code는 항상 passthrough라 handleStatus가 아니라 server.ts의
- * handleStatusPassthrough를 탄다. 두 곳이 각자 이 객체를 만들면 한쪽에만 필드를
- * 넣어도 테스트는 통과하고 실제 호출에는 안 나온다. 그래서 한 곳에서 만든다.
- */
+/** status 응답에 싣는 config 정보. 두 모드 모두 buildStatusResponse에서 이 함수 하나로 만든다. */
 export function buildStatusConfigInfo(
   config?: GestaltConfig,
   clientDetection?: ClientHostDetection,
@@ -102,10 +103,79 @@ function summarizeVisualReview(config?: GestaltConfig) {
   };
 }
 
+/** status 응답이 세션을 읽는 자리. 두 모드는 세션을 꺼내는 엔진만 다르다 */
+export interface StatusSources {
+  listInterviewSessions(): InterviewSession[];
+  /** 없으면 던진다 */
+  getInterviewSession(sessionId: string): InterviewSession;
+  listExecuteSessions(): ExecuteSession[];
+  /** 없으면 null */
+  getExecuteSession(sessionId: string): ExecuteSession | null;
+  /**
+   * 실행 상세의 taskProgress 꼴. 두 모드가 원래 내던 꼴을 지킨다.
+   * normal은 "완료/전체" 문자열, passthrough는 개수 객체다. 개수는 두 모드 모두 taskCounts에 싣는다
+   */
+  executeDetailTaskProgress: 'fraction' | 'counts';
+}
+
 export function handleStatus(
   engine: InterviewEngine,
   rawInput: StatusInput,
   eventStore?: EventStore,
+  config?: GestaltConfig,
+  clientDetection?: ClientHostDetection,
+): string {
+  const repo = eventStore ? new ExecuteSessionRepository(eventStore) : null;
+  return buildStatusResponse(
+    {
+      listInterviewSessions: () => engine.listSessions(),
+      getInterviewSession: (id) => engine.getSession(id),
+      listExecuteSessions: () => repo?.reconstructAll() ?? [],
+      getExecuteSession: (id) => repo?.reconstruct(id) ?? null,
+      executeDetailTaskProgress: 'fraction',
+    },
+    rawInput,
+    config,
+    clientDetection,
+  );
+}
+
+export function handleStatusPassthrough(
+  engine: PassthroughEngine,
+  executeEngine: PassthroughExecuteEngine,
+  rawInput: StatusInput,
+  config?: GestaltConfig,
+  clientDetection?: ClientHostDetection,
+): string {
+  return buildStatusResponse(
+    {
+      listInterviewSessions: () => engine.listSessions(),
+      getInterviewSession: (id) => engine.getSession(id),
+      listExecuteSessions: () => executeEngine.listSessions(),
+      getExecuteSession: (id) => {
+        try {
+          return executeEngine.getSession(id);
+        } catch (e) {
+          // 세션이 없을 때만 null로 바꾼다. 없다는 응답은 buildStatusResponse가 만든다
+          if (e instanceof ExecuteSessionNotFoundError) return null;
+          throw e;
+        }
+      },
+      executeDetailTaskProgress: 'counts',
+    },
+    rawInput,
+    config,
+    clientDetection,
+  );
+}
+
+/**
+ * ges_status 응답을 만든다. normal과 passthrough가 같은 필드를 내도록 한 곳에서 만든다.
+ * 스킬이 읽는 필드(설정 필드, 인터뷰 상세의 forcedComplete)의 이름과 꼴은 바꾸지 않는다.
+ */
+export function buildStatusResponse(
+  sources: StatusSources,
+  rawInput: StatusInput,
   config?: GestaltConfig,
   clientDetection?: ClientHostDetection,
 ): string {
@@ -122,96 +192,62 @@ export function handleStatus(
     updateAvailable: updateResult?.updateAvailable ?? false,
   };
   const statusConfigInfo = buildStatusConfigInfo(config, clientDetection);
-
   const sessionType = rawInput.sessionType ?? 'all';
 
   const resolvedSessionId = rawInput.sessionId
     ? resolveStatusSessionId(rawInput.sessionId, sessionType, {
-        listInterviewSessions: () => engine.listSessions(),
-        listExecuteSessions: () =>
-          eventStore ? new ExecuteSessionRepository(eventStore).reconstructAll() : [],
+        listInterviewSessions: () => sources.listInterviewSessions(),
+        listExecuteSessions: () => sources.listExecuteSessions(),
       })
     : null;
   if (resolvedSessionId && !resolvedSessionId.ok) {
     return JSON.stringify({ ...statusConfigInfo, error: resolvedSessionId.error }, null, 2);
   }
-  const input: StatusInput = { ...rawInput, sessionId: resolvedSessionId?.sessionId };
+  const sessionId = resolvedSessionId?.sessionId;
 
   try {
-    if (input.sessionId) {
-      // Try interview first
+    if (sessionId) {
+      let interview: InterviewSession | null = null;
       try {
-        const session = engine.getSession(input.sessionId);
-        const answeredRounds = session.rounds.filter((r) => r.userResponse).length;
-        const scoreStr = session.resolutionScore
-          ? ` (score ${session.resolutionScore.overall.toFixed(2)})`
-          : '';
-        const signals = session.resolutionScore?.signals;
-        const signalLine = signals ? formatSignalLine(signals, session.rounds.length) : null;
-        const interviewSummary = `세션 ${session.sessionId.slice(0, 8)}: ${session.status} — ${answeredRounds}/${session.rounds.length} 라운드 완료${scoreStr}${signalLine ? `\n신호: ${signalLine}` : ''}`;
+        interview = sources.getInterviewSession(sessionId);
+      } catch (e) {
+        // 인터뷰에 없으면 실행 세션에서 찾는다. 다른 오류는 그대로 올린다
+        if (!(e instanceof SessionNotFoundError)) throw e;
+      }
+      if (interview) {
+        const detail = formatInterviewSession(interview);
         return JSON.stringify(
           {
             versionInfo,
             ...statusConfigInfo,
             type: 'interview',
-            summary: interviewSummary,
-            session: {
-              sessionId: session.sessionId,
-              topic: session.topic,
-              status: session.status,
-              projectType: session.projectType,
-              totalRounds: session.rounds.length,
-              answeredRounds,
-              forcedComplete: session.forcedComplete === true,
-              resolutionScore: session.resolutionScore
-                ? {
-                    overall: session.resolutionScore.overall.toFixed(2),
-                    isReady: session.resolutionScore.isReady,
-                    contradictions: session.resolutionScore.contradictions ?? [],
-                    ...(signals && { signals }),
-                  }
-                : null,
-              ...(signalLine && { signalSummary: signalLine }),
-              rounds: session.rounds.map((r) => ({
-                roundNumber: r.roundNumber,
-                gestaltFocus: r.gestaltFocus,
-                contradictions: r.contradictions ?? [],
-              })),
-              createdAt: session.createdAt,
-              updatedAt: session.updatedAt,
-            },
+            summary: detail.summary,
+            session: detail.session,
           },
           null,
           2,
         );
-      } catch {
-        // Not found in interview — try execute if eventStore available
-        if (eventStore) {
-          const repo = new ExecuteSessionRepository(eventStore);
-          const execSession = repo.reconstruct(input.sessionId);
-          if (execSession) {
-            const formatted = formatExecuteSessionBasic(execSession);
-            return JSON.stringify(
-              {
-                versionInfo,
-                ...statusConfigInfo,
-                type: 'execute',
-                summary: formatted.summary,
-                session: formatted,
-              },
-              null,
-              2,
-            );
-          }
-        }
-        throw new Error(`Session not found: ${input.sessionId}`);
       }
+
+      const execSession = sources.getExecuteSession(sessionId);
+      if (!execSession) throw new Error(`Session not found: ${sessionId}`);
+      const formatted = formatExecuteSession(execSession, sources.executeDetailTaskProgress);
+      return JSON.stringify(
+        {
+          versionInfo,
+          ...statusConfigInfo,
+          type: 'execute',
+          summary: formatted.summary,
+          session: formatted,
+        },
+        null,
+        2,
+      );
     }
 
-    // List mode
     const interviewSessions =
       sessionType === 'interview' || sessionType === 'all'
-        ? engine.listSessions().map((s) => ({
+        ? sources.listInterviewSessions().map((s) => ({
             sessionId: s.sessionId,
             topic: s.topic,
             status: s.status,
@@ -223,11 +259,10 @@ export function handleStatus(
           }))
         : [];
 
-    let executeSessions: ReturnType<typeof formatExecuteSessionBasic>[] = [];
-    if ((sessionType === 'execute' || sessionType === 'all') && eventStore) {
-      const repo = new ExecuteSessionRepository(eventStore);
-      executeSessions = repo.reconstructAll().map(formatExecuteSessionBasic);
-    }
+    const executeSessions =
+      sessionType === 'execute' || sessionType === 'all'
+        ? sources.listExecuteSessions().map(formatExecuteSessionSummary)
+        : [];
 
     return JSON.stringify(
       {
@@ -241,22 +276,56 @@ export function handleStatus(
       2,
     );
   } catch (e) {
-    return JSON.stringify(
-      {
-        ...statusConfigInfo,
-        error: errorMessage(e),
-      },
-      null,
-      2,
-    );
+    return JSON.stringify({ ...statusConfigInfo, error: errorMessage(e) }, null, 2);
   }
 }
 
-function formatExecuteSessionBasic(session: import('#core/core/types.js').ExecuteSession) {
-  const totalTasks = session.executionPlan?.atomicTasks.length ?? 0;
-  const completedTasks = session.taskResults.filter((t) => t.status === 'completed').length;
+function formatInterviewSession(session: InterviewSession) {
+  const answeredRounds = session.rounds.filter((r) => r.userResponse).length;
+  const scoreStr = session.resolutionScore
+    ? ` (score ${session.resolutionScore.overall.toFixed(2)})`
+    : '';
+  const signals = session.resolutionScore?.signals;
+  const signalLine = signals ? formatSignalLine(signals, session.rounds.length) : null;
+  return {
+    summary: `세션 ${session.sessionId.slice(0, 8)}: ${session.status} — ${answeredRounds}/${session.rounds.length} 라운드 완료${scoreStr}${signalLine ? `\n신호: ${signalLine}` : ''}`,
+    session: {
+      sessionId: session.sessionId,
+      topic: session.topic,
+      status: session.status,
+      projectType: session.projectType,
+      totalRounds: session.rounds.length,
+      answeredRounds,
+      forcedComplete: session.forcedComplete === true,
+      resolutionScore: session.resolutionScore
+        ? {
+            overall: session.resolutionScore.overall.toFixed(2),
+            isReady: session.resolutionScore.isReady,
+            contradictions: session.resolutionScore.contradictions ?? [],
+            ...(signals && { signals }),
+          }
+        : null,
+      ...(signalLine && { signalSummary: signalLine }),
+      rounds: session.rounds.map((r) => ({
+        roundNumber: r.roundNumber,
+        gestaltFocus: r.gestaltFocus,
+        contradictions: r.contradictions ?? [],
+      })),
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+    },
+  };
+}
 
-  let summary: string;
+function taskCounts(session: ExecuteSession) {
+  const total = session.executionPlan?.atomicTasks.length ?? 0;
+  const completed = session.taskResults.filter((t) => t.status === 'completed').length;
+  const failed = session.taskResults.filter((t) => t.status === 'failed').length;
+  return { total, completed, failed };
+}
+
+function summarizeExecuteSession(session: ExecuteSession): string {
+  const { total, completed } = taskCounts(session);
   const shortId = session.sessionId.slice(0, 8);
   if (session.status === 'completed') {
     const scoreStr =
@@ -267,28 +336,122 @@ function formatExecuteSessionBasic(session: import('#core/core/types.js').Execut
       session.evaluationResult?.goalAlignment != null
         ? `, alignment ${session.evaluationResult.goalAlignment.toFixed(2)}`
         : '';
-    summary = `세션 ${shortId}: completed —${scoreStr}${alignStr}`;
-  } else if (session.status === 'awaiting_human') {
-    summary = `세션 ${shortId}: 사람 판단 대기 — ges_execute gate_resolve로 답을 넘겨야 이어져요`;
-  } else if (totalTasks > 0) {
-    const pct = Math.round((completedTasks / totalTasks) * 100);
-    summary = `세션 ${shortId}: ${session.status} 단계, ${completedTasks}/${totalTasks} 태스크 완료 (${pct}%)`;
-  } else {
-    summary = `세션 ${shortId}: ${session.status} 단계, 0개 태스크 완료`;
+    return `세션 ${shortId}: completed —${scoreStr}${alignStr}`;
   }
+  if (session.status === 'awaiting_human') {
+    return `세션 ${shortId}: 사람 판단 대기 — ges_execute gate_resolve로 답을 넘겨야 이어져요`;
+  }
+  if (total > 0) {
+    const pct = Math.round((completed / total) * 100);
+    return `세션 ${shortId}: ${session.status} 단계, ${completed}/${total} 태스크 완료 (${pct}%)`;
+  }
+  return `세션 ${shortId}: ${session.status} 단계, 0개 태스크 완료`;
+}
+
+function formatExecuteSessionSummary(session: ExecuteSession) {
+  const { total, completed } = taskCounts(session);
+  return {
+    sessionId: session.sessionId,
+    specId: session.specId,
+    status: session.status,
+    goal: session.spec.goal,
+    summary: summarizeExecuteSession(session),
+    currentStep: session.currentStep,
+    hasPlan: !!session.executionPlan,
+    taskProgress: total > 0 ? `${completed}/${total}` : null,
+    evaluationScore: session.evaluationResult?.overallScore ?? null,
+    goalAlignment: session.evaluationResult?.goalAlignment ?? null,
+    evaluateStage: session.evaluateStage ?? null,
+    evolveStage: session.evolveStage ?? null,
+    currentGeneration: session.currentGeneration,
+    lateralPersonas: session.lateralTriedPersonas.length > 0 ? session.lateralTriedPersonas : null,
+    terminationReason: session.terminationReason ?? null,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+  };
+}
+
+function formatExecuteSession(
+  session: ExecuteSession,
+  taskProgressShape: StatusSources['executeDetailTaskProgress'],
+) {
+  const { total, completed, failed } = taskCounts(session);
+  const counts = { total, completed, failed, pending: total - completed - failed };
+  const fraction = total > 0 ? `${completed}/${total}` : null;
+  const totalACs = session.spec.acceptanceCriteria.length;
+  const satisfiedACs = session.evaluationResult
+    ? session.evaluationResult.verifications.filter((v) => v.satisfied).length
+    : 0;
 
   return {
     sessionId: session.sessionId,
     specId: session.specId,
     status: session.status,
     goal: session.spec.goal,
-    summary,
-    taskProgress: totalTasks > 0 ? `${completedTasks}/${totalTasks}` : null,
+    summary: summarizeExecuteSession(session),
+    currentStep: session.currentStep,
+    stepsCompleted: session.planningSteps.map((s) => s.principle),
+    hasPlan: !!session.executionPlan,
+    taskProgress: taskProgressShape === 'counts' ? counts : fraction,
+    taskCounts: counts,
+    satisfiedACs: `${satisfiedACs}/${totalACs}`,
+    evaluateStage: session.evaluateStage ?? null,
+    hasEvaluation: !!session.evaluationResult,
     evaluationScore: session.evaluationResult?.overallScore ?? null,
     goalAlignment: session.evaluationResult?.goalAlignment ?? null,
+    driftAlerts: session.driftHistory.filter((d) => d.thresholdExceeded).length,
+    evolution:
+      session.evolutionHistory.length > 0
+        ? {
+            scoreProgression: session.evolutionHistory.map((gen) => ({
+              generation: gen.generation,
+              score: gen.evaluationScore,
+              goalAlignment: gen.goalAlignment,
+              fieldsChanged: Object.keys(gen.delta).filter((k) => {
+                const val = gen.delta[k as keyof typeof gen.delta];
+                return Array.isArray(val) ? val.length > 0 : val !== undefined;
+              }),
+            })),
+            summary: summarizeEvolution(session),
+          }
+        : null,
+    evolveStage: session.evolveStage ?? null,
     currentGeneration: session.currentGeneration,
     terminationReason: session.terminationReason ?? null,
+    lateral:
+      session.lateralTriedPersonas.length > 0
+        ? {
+            triedPersonas: session.lateralTriedPersonas,
+            totalAttempts: session.lateralAttempts,
+            currentPersona: session.lateralCurrentPersona ?? null,
+            currentPattern: session.lateralCurrentPattern ?? null,
+          }
+        : null,
+    roleAgent: session.roleMatches
+      ? {
+          matchedAgents: session.roleMatches.map((m) => m.agentName),
+          hasConsensus: !!session.roleConsensus,
+        }
+      : null,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
   };
+}
+
+function summarizeEvolution(session: ExecuteSession): string {
+  const history = session.evolutionHistory;
+  if (history.length === 0) return 'No evolution';
+  const first = history[0]!;
+  const last = history[history.length - 1]!;
+  const scoreDelta = (last.evaluationScore - first.evaluationScore).toFixed(2);
+  const sign = Number(scoreDelta) >= 0 ? '+' : '';
+  const parts = [
+    `${history.length} generation${history.length > 1 ? 's' : ''}`,
+    `Score: ${first.evaluationScore.toFixed(2)} → ${last.evaluationScore.toFixed(2)} (${sign}${scoreDelta})`,
+    `Goal: ${first.goalAlignment.toFixed(2)} → ${last.goalAlignment.toFixed(2)}`,
+  ];
+  if (session.terminationReason) {
+    parts.push(`Terminated: ${session.terminationReason}`);
+  }
+  return parts.join(' | ');
 }

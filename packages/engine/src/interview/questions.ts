@@ -1,6 +1,7 @@
 import type { GestaltPrinciple, InterviewRound, ProjectType } from '#core/core/types.js';
 import { buildQuestionPrompt, INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
 import type { LLMAdapter } from '#core/llm/types.js';
+import { readLlmJsonObject } from './llm-json.js';
 
 export interface GeneratedQuestion {
   question: string;
@@ -10,11 +11,13 @@ export interface GeneratedQuestion {
 export class QuestionGenerator {
   constructor(private llm: LLMAdapter) {}
 
+  /** @param systemPrompt 기본 인터뷰 시스템 프롬프트 대신 쓸 값. 첫 질문에 프로젝트 메모리를 실을 때 쓴다 */
   async generate(
     topic: string,
     principle: GestaltPrinciple,
     previousRounds: InterviewRound[],
     projectType: ProjectType,
+    systemPrompt: string = INTERVIEW_SYSTEM_PROMPT,
   ): Promise<GeneratedQuestion> {
     const prompt = buildQuestionPrompt(
       topic,
@@ -27,7 +30,7 @@ export class QuestionGenerator {
     );
 
     const response = await this.llm.chat({
-      system: INTERVIEW_SYSTEM_PROMPT,
+      system: systemPrompt,
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.3,
     });
@@ -41,26 +44,13 @@ function parseQuestionResponse(
   topic: string,
   principle: GestaltPrinciple,
 ): GeneratedQuestion {
-  const jsonMatch = content.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
+  const parsed = readLlmJsonObject(content);
+  const question = parsed?.['question'];
+  if (typeof question !== 'string' || question.length === 0) {
     return fallbackQuestion(topic, principle);
   }
-
-  try {
-    const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-    const question = parsed['question'];
-    const reasoning = parsed['reasoning'];
-
-    if (typeof question === 'string' && question.length > 0) {
-      return {
-        question,
-        reasoning: typeof reasoning === 'string' ? reasoning : '',
-      };
-    }
-    return fallbackQuestion(topic, principle);
-  } catch {
-    return fallbackQuestion(topic, principle);
-  }
+  const reasoning = parsed?.['reasoning'];
+  return { question, reasoning: typeof reasoning === 'string' ? reasoning : '' };
 }
 
 function fallbackQuestion(topic: string, principle: GestaltPrinciple): GeneratedQuestion {

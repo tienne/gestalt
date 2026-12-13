@@ -1,17 +1,20 @@
 import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import type { InterviewInput } from '../schemas.js';
 import type { ResolutionScore } from '#core/core/types.js';
-import { ContextCompressor } from '#engine/interview/context-compressor.js';
-import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
-import {
-  MemoryContextInjector,
-  formatMemoryContextForPrompt,
-  type RelatedSpecOptions,
-} from '#core/memory/memory-context-injector.js';
+import type { RelatedSpecOptions } from '#core/memory/memory-context-injector.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
+import {
+  completedReply,
+  compressedReply,
+  formatError,
+  loadTopicMemory,
+  memoryStartFields,
+  rememberCompression,
+} from './interview-common.js';
 
 export async function handleInterviewPassthrough(
   engine: PassthroughEngine,
@@ -26,11 +29,8 @@ export async function handleInterviewPassthrough(
     case 'start': {
       const topic = input.topic ?? 'Untitled project';
 
-      const memoryInjector = new MemoryContextInjector(input.cwd);
-      const memoryCtx = await memoryInjector.getContextForTopic(topic, memoryOptions);
-      const memoryStr = memoryCtx.hasContext ? formatMemoryContextForPrompt(memoryCtx) : undefined;
-
-      const result = engine.start(topic, input.cwd, memoryStr);
+      const memory = await loadTopicMemory(topic, input.cwd, memoryOptions);
+      const result = engine.start(topic, input.cwd, memory.prompt);
       if (!result.ok) return formatError(result.error.message);
 
       const { session, projectType, detectedFiles, gestaltContext } = result.value;
@@ -42,8 +42,7 @@ export async function handleInterviewPassthrough(
           detectedFiles,
           gestaltContext: sanitizeSurfaceContext(gestaltContext),
           roundNumber: 1,
-          memoryInjected: memoryCtx.hasContext,
-          ...(memoryCtx.hasContext && { priorContext: memoryCtx }),
+          ...memoryStartFields(memory),
           message: `Interview started for "${topic}" (${projectType}). Use the returned questionPrompt with the systemPrompt to generate the first question.`,
         },
         null,
@@ -132,52 +131,22 @@ export async function handleInterviewPassthrough(
     case 'compress': {
       if (!input.sessionId) return formatError('sessionId is required for compress action');
 
+      // Call 2: 호출한 쪽이 만든 요약을 받아 남긴다
+      const summary = input.compressedSummary?.trim();
+      if (summary) {
+        const result = engine.compress(input.sessionId, summary);
+        if (!result.ok) return formatError(result.error.message);
+        rememberCompression(input.sessionId, summary, new ProjectMemoryStore(input.cwd));
+        return compressedReply(input.sessionId, result.value.roundsCompressed);
+      }
+
+      // Call 1: 요약을 만들 프롬프트를 돌려준다
       try {
-        const session = engine.getSession(input.sessionId);
-        const compressor = new ContextCompressor();
-
-        // Call 2: submit compressed summary
-        if (input.compressedSummary) {
-          const completedRounds = session.rounds.filter((r) => r.userResponse !== null);
-          const roundsToCompress = Math.max(0, completedRounds.length - 3);
-          const compressedContext = compressor.buildCompressedContext(
-            input.compressedSummary,
-            roundsToCompress,
-          );
-          engine.getSessionManager().setCompressedContext(input.sessionId, compressedContext);
-
-          // Persist to project memory
-          try {
-            const memoryStore = new ProjectMemoryStore();
-            memoryStore.addCompressedContext(input.sessionId, input.compressedSummary);
-          } catch {
-            /* non-blocking */
-          }
-
-          return JSON.stringify(
-            {
-              status: 'compressed',
-              sessionId: input.sessionId,
-              roundsCompressed: roundsToCompress,
-              message: `Context compressed (${roundsToCompress} rounds summarized). Continue with respond action.`,
-            },
-            null,
-            2,
-          );
-        }
-
-        // Call 1: return compression context
-        const compressionCtx = compressor.buildCompressionContext(
-          session.topic,
-          session.rounds,
-          session.compressedContext?.summary,
-        );
-
         return JSON.stringify(
           {
             status: 'compressing',
             sessionId: input.sessionId,
-            compressionContext: compressionCtx,
+            compressionContext: engine.compressionContext(input.sessionId),
             message:
               'Use compressionContext.systemPrompt + compressionContext.compressionPrompt to generate a summary, then submit with compressedSummary.',
           },
@@ -200,17 +169,9 @@ export async function handleInterviewPassthrough(
         message: `인터뷰 완료 — ${result.value.rounds.length}라운드, 해상도: ${result.value.resolutionScore?.overall.toFixed(2) ?? 'N/A'}`,
       });
 
-      return JSON.stringify(
-        {
-          status: 'completed',
-          sessionId: result.value.sessionId,
-          totalRounds: result.value.rounds.length,
-          finalResolutionScore: result.value.resolutionScore?.overall.toFixed(2) ?? 'N/A',
-          forced: result.value.forcedComplete === true,
-          message: 'Interview completed. Use ges_generate_spec to generate a spec.',
-        },
-        null,
-        2,
+      return completedReply(
+        result.value,
+        'Interview completed. Use ges_generate_spec to generate a spec.',
       );
     }
   }
@@ -230,8 +191,4 @@ function formatScore(score: ResolutionScore) {
     })),
     contradictions: score.contradictions ?? [],
   };
-}
-
-function formatError(message: string): string {
-  return JSON.stringify({ error: message }, null, 2);
 }

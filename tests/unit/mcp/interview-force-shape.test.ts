@@ -44,8 +44,8 @@ describe('ges_interview 등록 shape의 force', () => {
       const tools = (server as unknown as { _registeredTools: Record<string, RegisteredTool> })
         ._registeredTools;
       const shape = tools['ges_interview']?.inputSchema?.shape;
-      // compress는 passthrough에만 등록된다. 모드가 의도대로 떴는지 이걸로 본다.
-      expect(shape?.['compressedSummary'] !== undefined).toBe(mode === 'passthrough');
+      // generatedQuestion은 passthrough에만 등록된다. 모드가 의도대로 떴는지 이걸로 본다.
+      expect(shape?.['generatedQuestion'] !== undefined).toBe(mode === 'passthrough');
       const force = shape?.['force'];
       expect(force).toBeDefined();
       expect(force!.safeParse(true).success).toBe(true);

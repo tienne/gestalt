@@ -3,6 +3,7 @@ import { EventStore } from '#core/events/store.js';
 import { createAdapter, createTierAdapter } from '#core/llm/factory.js';
 import { InterviewEngine } from '#engine/interview/engine.js';
 import { SpecGenerator } from '#engine/spec/generator.js';
+import { rememberSpec } from '#engine/spec/finalize.js';
 import { logger } from '#core/core/logger.js';
 import { errorMessage } from '#core/core/errors.js';
 
@@ -39,6 +40,7 @@ export async function specCommand(sessionId: string, options: { force?: boolean 
       return;
     }
 
+    rememberSpec(result.value, session);
     console.log(JSON.stringify(result.value, null, 2));
     console.log('\n✅ Spec generated successfully.\n');
   } catch (e) {

@@ -51,13 +51,13 @@ Complete reference for all Gestalt MCP tools.
 | `respond` | 사용자 응답 제출 및 다음 라운드 진행 |
 | `score` | 해상도 점수 계산 또는 제출 |
 | `complete` | 인터뷰 종료 |
-| `compress` | 앞 라운드를 요약해 컨텍스트를 줄인다 (passthrough 전용). `compressedSummary` 없이 부르면 `compressionContext`를 돌려주고, 요약을 담아 다시 부르면 세션에 저장한다 |
+| `compress` | 앞 라운드를 요약해 컨텍스트를 줄인다. passthrough에서는 `compressedSummary` 없이 부르면 `compressionContext`를 돌려주고, 요약을 담아 다시 부르면 세션에 저장한다. normal 모드에서는 `compressedSummary`를 생략하면 서버가 LLM으로 요약해 바로 저장한다. 두 모드 모두 요약을 프로젝트 메모리에도 남긴다 |
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|:--------:|---------|-------------|
-| `action` | `"start" \| "respond" \| "score" \| "complete" \| "compress"` | Y | — | 수행할 액션. normal 모드에는 `compress`가 없다 |
+| `action` | `"start" \| "respond" \| "score" \| "complete" \| "compress"` | Y | — | 수행할 액션 |
 | `topic` | `string` | `start`만 | — | 인터뷰 주제 / 프로젝트 설명 |
 | `cwd` | `string` | N | — | 브라운필드 감지용 작업 디렉터리 |
 | `sessionId` | `string` | `respond`, `score`, `complete`, `compress` | — | `start` 응답에서 받은 세션 ID |
@@ -66,7 +66,7 @@ Complete reference for all Gestalt MCP tools.
 | `resolutionScore` | `object` | N | — | 호출자가 계산한 해상도 점수 (아래 참고) |
 | `rescore` | `boolean` | `score`만, N | — | `rescorePrompt`로 다시 채점한 점수를 `resolutionScore`에 담아 보낼 때 `true` |
 | `rescoreMode` | `"isolated" \| "same-context"` | `rescore`만, N | `"same-context"` | 인터뷰 맥락이 없는 서브에이전트가 채점했으면 `isolated`, 같은 대화에서 채점했으면 `same-context` |
-| `compressedSummary` | `string` | `compress` 두 번째 호출 | — | `compressionContext`로 호출자가 만든 요약. 첫 호출에선 생략한다 |
+| `compressedSummary` | `string` | `compress` 두 번째 호출 (passthrough) | — | `compressionContext`로 호출자가 만든 요약. 첫 호출에선 생략한다. normal 모드에서 생략하면 서버가 요약한다 |
 | `record` | `boolean` | N | `false` | `complete` 시 GIF 녹화 생성 여부 |
 | `force` | `boolean` | `complete`만, N | `false` | 해상도가 기준값(`interview.resolutionThreshold`, 기본 0.8) 미만이어도 완료한다. 사용자가 직접 정했을 때만 넘긴다 |
 
@@ -193,7 +193,9 @@ ges_interview({ action: "complete", sessionId: "<sessionId>", record: true })
 | `specId` | `string` | N | — | 저장된 Spec을 명시적으로 선택한다 |
 | `reuse` | `boolean` | N | `false` | 완료된 인터뷰에 저장된 Spec이 하나 있으면 그 Spec을 반환한다 |
 
-`text` 사용 시 생성된 Spec의 `interviewSessionId`는 `"text-input"`으로 설정되고 `.gestalt/memory.json`에 저장된다.
+`text` 사용 시 생성된 Spec의 `interviewSessionId`는 `"text-input"`으로 설정되고 `.gestalt/memory.json`에 저장된다. 인터뷰로 만든 Spec도 같은 파일에 남는다.
+
+normal 모드(API 키가 있고 client가 `both`)에서는 2-call 없이 서버가 바로 LLM으로 Spec을 만들어 저장한다. `text`와 `template`도 받고 프롬프트는 passthrough 텍스트 경로와 같은 것을 쓴다. `spec`과 `verbose`는 쓰지 않는다.
 
 ### Responses
 
@@ -921,6 +923,17 @@ ges_agent({ action: "get", name: "architect" })
 ```
 
 `resumeHint`는 `cwd`가 제공되고 `.gestalt/active-session.json`이 존재할 때만 포함된다.
+
+세션 필드는 normal 모드와 passthrough 모드가 같다. 응답은 `src/mcp/tools/status.ts`의 `buildStatusResponse` 하나가 만들고 두 모드는 세션을 꺼내는 엔진만 다르다.
+
+| 자리 | 필드 |
+|------|------|
+| 인터뷰 상세 | 위쪽 `summary`, `session`의 `answeredRounds`, `forcedComplete`, `resolutionScore.contradictions`, `rounds`(`roundNumber`, `gestaltFocus`, `contradictions`), `signalSummary` |
+| 인터뷰 목록 | `hasContradictions` |
+| 실행 상세 | 위쪽 `summary`, `session.summary`, `taskProgress`, `taskCounts`(`total`, `completed`, `failed`, `pending`), `satisfiedACs`, `evolution`, `lateral`, `roleAgent` |
+| 실행 목록 | `summary`, `currentStep`, `hasPlan`, `taskProgress`(`"완료/전체"`), `evaluateStage`, `evolveStage`, `lateralPersonas`, `updatedAt` |
+
+실행 상세의 `taskProgress`만 모드마다 꼴이 다르다. normal은 목록과 같은 `"완료/전체"` 문자열이고 태스크가 없으면 `null`이다. passthrough는 `{ total, completed, failed, pending }` 객체다. 두 모드에서 같은 개수를 읽으려면 `taskCounts`를 본다.
 
 `reasoningModel`·`reasoningModelFallback`·`tierModels`는 세션 조회든 목록 조회든 오류 응답이든 항상 함께 온다. 앞의 둘은 spec과 execute 플래닝이 쓴다. `tierModels`는 **등록 에이전트가 없는 인라인 서브에이전트**가 tier 모델을 고를 때 쓴다 (`ges_agent { action: "get" }`은 에이전트 이름을 요구하므로 그런 자리에서는 조회 경로가 없다). 서버는 표만 알려줄 뿐 모델 가용성을 검사하지 않는다 — 폴백은 스킬 런타임 몫이다.
 

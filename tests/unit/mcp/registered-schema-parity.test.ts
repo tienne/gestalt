@@ -89,10 +89,30 @@ describe('등록 스키마와 schemas.ts의 action 목록', () => {
     });
   });
 
-  it('normal ges_interview는 passthrough 전용인 compress만 빠진다', async () => {
+  it('normal ges_interview도 compress까지 schemas.ts와 같다', async () => {
     await withTools('normal', (tools) => {
-      const expected = interviewInputSchema.shape.action.options.filter((a) => a !== 'compress');
-      expect(registeredActions(tools['ges_interview'])).toEqual(expected);
+      const tool = tools['ges_interview'];
+      expect(registeredActions(tool)).toEqual(interviewInputSchema.shape.action.options);
+      for (const action of interviewInputSchema.shape.action.options) {
+        expect(tool?.description).toContain(action);
+      }
+      const parsed = tool?.inputSchema?.safeParse({
+        action: 'compress',
+        sessionId: 'x',
+        compressedSummary: 'summary',
+      });
+      expect(parsed?.success).toBe(true);
+    });
+  });
+
+  it('normal ges_generate_spec이 text와 template 입력을 통과시킨다', async () => {
+    await withTools('normal', (tools) => {
+      const parsed = tools['ges_generate_spec']?.inputSchema?.safeParse({
+        text: 'build a todo app',
+        template: 'rest-api',
+      });
+      expect(parsed?.success).toBe(true);
+      expect(parsed?.data).toMatchObject({ text: 'build a todo app', template: 'rest-api' });
     });
   });
 

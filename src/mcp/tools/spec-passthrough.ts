@@ -1,4 +1,3 @@
-import { findExistingSpec } from '#engine/spec/repository.js';
 import type { IEventStore } from '#core/events/store.js';
 import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import type { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
@@ -6,12 +5,11 @@ import { TextBasedSpecGenerator } from '#engine/spec/text-based-spec-generator.j
 import type { SpecInput } from '../schemas.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
-import { log } from '#core/core/log.js';
-import { READINESS_RULE_VERSION } from '#core/core/constants.js';
-import { gestaltNotify } from '#core/utils/notifier.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
+import { generatedSpecReply, reusedSpecReply, storedSpecReply } from './spec-common.js';
+import { formatError } from './interview-common.js';
 
 export function handleSpecPassthrough(
   engine: PassthroughEngine,
@@ -20,58 +18,25 @@ export function handleSpecPassthrough(
   agentRegistry?: AgentRegistry,
   store?: IEventStore,
 ): string {
-  if (rawInput.specId && store) {
-    const spec = findExistingSpec(store, { specId: rawInput.specId });
-    return JSON.stringify(
-      spec
-        ? { status: 'existing', spec }
-        : { error: '저장된 Spec을 찾지 못했어요. 보관한 Spec JSON을 사용해 주세요' },
-    );
-  }
+  const stored = storedSpecReply(store, rawInput.specId);
+  if (stored) return stored;
   const resolved = resolveInterviewSessionId(engine, rawInput.sessionId);
-  if (!resolved.ok) return JSON.stringify({ error: resolved.error }, null, 2);
+  if (!resolved.ok) return formatError(resolved.error);
   const input: SpecInput = { ...rawInput, sessionId: resolved.sessionId };
 
   try {
+    // 텍스트 경로가 읽는 메모리와 스펙을 기록할 메모리를 호출한 쪽의 레포로 맞춘다
+    const memoryStore = new ProjectMemoryStore(input.cwd);
     // ─── Text-based path (no sessionId required) ──────────────────
     if (input.text) {
-      const memoryStore = new ProjectMemoryStore();
       const memory = memoryStore.read();
       const textGenerator = new TextBasedSpecGenerator(agentRegistry);
 
       // Call 2: spec provided → validate and store
       if (input.spec) {
         const result = generator.validateAndStoreFromText(input.spec, input.cwd);
-        if (!result.ok) {
-          return JSON.stringify({ error: result.error.message }, null, 2);
-        }
-
-        // Update project memory with this spec
-        try {
-          memoryStore.addSpec({
-            specId: result.value.metadata.specId,
-            goal: result.value.goal,
-            createdAt: result.value.metadata.generatedAt,
-            sourceType: 'text',
-            resolutionScore: null,
-          });
-        } catch (e) {
-          // 메모리 기록이 실패해도 스펙 생성은 막지 않는다
-          log('스펙을 메모리에 기록하지 못했어요:', e);
-        }
-
-        gestaltNotify({
-          event: 'spec_generated',
-          message: `Spec 생성 완료 — ${result.value.goal.slice(0, 50)}`,
-        });
-        return JSON.stringify(
-          {
-            status: 'generated',
-            spec: result.value,
-          },
-          null,
-          2,
-        );
+        if (!result.ok) return formatError(result.error.message);
+        return generatedSpecReply(result.value, null, memoryStore);
       }
 
       // Call 1: return prompt for caller LLM to generate spec
@@ -100,55 +65,17 @@ export function handleSpecPassthrough(
 
     // ─── Interview-based path (sessionId required) ────────────────
     if (!input.sessionId) {
-      return JSON.stringify({ error: 'sessionId or text is required' }, null, 2);
+      return formatError('sessionId or text is required');
     }
     const session = engine.getSession(input.sessionId);
-    if (input.reuse && store) {
-      if (session.status !== 'completed')
-        return JSON.stringify({ error: '완료된 인터뷰만 사용할 수 있어요' });
-      const existing = findExistingSpec(store, { sessionId: session.sessionId });
-      if (existing) return JSON.stringify({ status: 'existing', spec: existing });
-    }
+    const reused = reusedSpecReply(session, input.reuse, store);
+    if (reused) return reused;
 
     // Call 2: external spec provided → validate and store
     if (input.spec) {
       const result = generator.validateAndStore(session, input.spec, input.force, input.cwd);
-      if (!result.ok) {
-        return JSON.stringify({ error: result.error.message }, null, 2);
-      }
-
-      // Update project memory with this spec
-      try {
-        const memoryStore = new ProjectMemoryStore();
-        memoryStore.addSpec({
-          specId: result.value.metadata.specId,
-          goal: result.value.goal,
-          createdAt: result.value.metadata.generatedAt,
-          interviewSessionId: session.sessionId,
-          sourceType: 'interview',
-          resolutionScore: result.value.metadata.resolutionScore,
-          ...(session.resolutionScore?.signals && {
-            resolutionSignals: session.resolutionScore.signals,
-          }),
-          readinessRuleVersion: READINESS_RULE_VERSION,
-        });
-      } catch (e) {
-        // 메모리 기록이 실패해도 스펙 생성은 막지 않는다
-        log('스펙을 메모리에 기록하지 못했어요:', e);
-      }
-
-      gestaltNotify({
-        event: 'spec_generated',
-        message: `Spec 생성 완료 — ${result.value.goal.slice(0, 50)}`,
-      });
-      return JSON.stringify(
-        {
-          status: 'generated',
-          spec: result.value,
-        },
-        null,
-        2,
-      );
+      if (!result.ok) return formatError(result.error.message);
+      return generatedSpecReply(result.value, session, memoryStore);
     }
 
     // Call 1: return prompt for caller LLM to generate spec
@@ -170,13 +97,7 @@ export function handleSpecPassthrough(
       2,
     );
   } catch (e) {
-    return JSON.stringify(
-      {
-        error: errorMessage(e),
-      },
-      null,
-      2,
-    );
+    return formatError(errorMessage(e));
   }
 }
 
