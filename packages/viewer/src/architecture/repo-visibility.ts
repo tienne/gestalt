@@ -39,8 +39,8 @@ export const INTERNAL_VISIBILITY_VERDICT: RepoVisibilityVerdict = 'private';
 
 const GH_TIMEOUT_MS = 5_000;
 const GIT_TIMEOUT_MS = 5_000;
-// owner와 레포 이름에 GitHub가 허용하는 글자만. 맨 앞 '-'를 막아 gh가 옵션으로 읽지 않게 한다
 const SLUG_SCHEMES = new Set(['http', 'https', 'ssh', 'git']);
+// owner와 레포 이름에 GitHub가 허용하는 글자만. 맨 앞 '-'를 막아 gh가 옵션으로 읽지 않게 한다
 const SLUG = /^[A-Za-z0-9_.][A-Za-z0-9_.-]*\/[A-Za-z0-9_.][A-Za-z0-9_.-]*$/;
 
 const defaultDeps: RepoVisibilityDeps = {
