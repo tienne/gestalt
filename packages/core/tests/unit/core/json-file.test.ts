@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -108,7 +109,28 @@ describe('json-file', () => {
   it('writeTextAtomic은 쓰기나 rename이 실패하면 임시 파일을 지우고 던진다', () => {
     const target = join(dir, 'occupied');
     mkdirSync(join(target, 'child'), { recursive: true });
-    expect(() => writeTextAtomic(target, 'x')).toThrow();
+    expect(() => writeTextAtomic(target, 'x')).toThrow(/EISDIR/);
+    expect(existsSync(join(target, 'child'))).toBe(true);
     expect(readdirSync(dir)).toEqual(['occupied']);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'dirMode를 줘도 이미 있는 디렉토리 권한은 그대로 둔다',
+    () => {
+      const existing = join(dir, 'existing');
+      mkdirSync(existing);
+      chmodSync(existing, 0o755);
+
+      writeTextAtomic(join(existing, 'a.txt'), 'x', { dirMode: 0o700 });
+      writeJsonAtomic(join(existing, 'b.json'), {}, { dirMode: 0o700 });
+
+      expect(statSync(existing).mode & 0o777).toBe(0o755);
+    },
+  );
+
+  it('hiddenTmp를 줘도 성공 뒤에는 임시 파일이 남지 않는다', () => {
+    writeTextAtomic(file, 'x', { hiddenTmp: true });
+    writeJsonAtomic(file, { a: 1 }, { hiddenTmp: true });
+    expect(readdirSync(dir)).toEqual(['data.json']);
   });
 });

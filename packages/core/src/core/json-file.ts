@@ -9,7 +9,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { log } from './log.js';
 import { errorMessage } from './errors.js';
 
@@ -23,6 +23,8 @@ export interface WriteAtomicOptions {
   mode?: number;
   /** 부모 디렉토리를 새로 만들 때의 권한. 이미 있는 디렉토리는 건드리지 않는다 */
   dirMode?: number;
+  /** 임시 파일 이름 앞에 점을 붙여 glob(`*`)에 안 걸리게 한다 */
+  hiddenTmp?: boolean;
 }
 
 export interface WriteJsonOptions extends WriteAtomicOptions {
@@ -48,7 +50,10 @@ export function writeTextAtomic(
   options: WriteAtomicOptions = {},
 ): void {
   mkdirSync(dirname(path), { recursive: true, mode: options.dirMode });
-  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  const tmp = join(
+    dirname(path),
+    `${options.hiddenTmp ? '.' : ''}${basename(path)}.${process.pid}.${randomUUID()}.tmp`,
+  );
   // 임시 파일 이름을 미리 만들어 둔 파일이나 링크가 있으면 따라가지 않고 실패한다.
   // wx로 못 열었으면 이 호출이 만든 파일이 아니라 지우지 않는다
   const fd = openSync(tmp, 'wx', options.mode);

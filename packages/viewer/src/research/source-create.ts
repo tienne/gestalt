@@ -165,7 +165,7 @@ export function writeSourceMd(
   try {
     mkdirSync(dir, { recursive: true });
     const target = join(dir, 'SOURCE.md');
-    writeTextAtomic(target, content, { mode: 0o600 });
+    writeTextAtomic(target, content, { mode: 0o600, hiddenTmp: true });
     return ok(target);
   } catch (e) {
     return err(new ValidationError(`SOURCE.md를 쓰지 못했다: ${errorMessage(e)}`, [name]));

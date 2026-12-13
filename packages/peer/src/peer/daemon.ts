@@ -894,6 +894,7 @@ export class PeerDaemon {
       try {
         writeTextAtomic(join(dir, sessionId), `${process.pid}\n${this.startStamp}\n${line}\n`, {
           mode: 0o600,
+          hiddenTmp: true,
         });
         this.watchingWritten.set(sessionId, line);
       } catch (err) {
