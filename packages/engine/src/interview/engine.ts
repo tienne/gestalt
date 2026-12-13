@@ -141,12 +141,13 @@ export class InterviewEngine {
     summary?: string,
   ): Promise<Result<CompressResult, InterviewError>> {
     try {
+      const coverage = this.flow.compressibleRounds(sessionId);
       const given = summary?.trim();
       const text = given
         ? given
         : (await this.model.summarize(this.flow.compressionContext(sessionId)))?.trim();
       if (!text) return err(new InterviewError('Failed to compress: empty summary'));
-      const roundsCompressed = this.flow.storeCompression(sessionId, text);
+      const roundsCompressed = this.flow.storeCompression(sessionId, text, coverage);
       return ok({ session: this.flow.sessions.get(sessionId), roundsCompressed, summary: text });
     } catch (e) {
       return err(new InterviewError(`Failed to compress: ${errorMessage(e)}`));

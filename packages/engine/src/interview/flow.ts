@@ -145,11 +145,21 @@ export class InterviewFlow {
     );
   }
 
-  /** 요약을 세션에 남기고 요약에 들어간 라운드 수를 돌려준다 */
-  storeCompression(sessionId: string, summary: string): number {
-    const session = this.sessions.get(sessionId);
-    const answered = session.rounds.filter((r) => r.userResponse !== null);
-    const roundsCompressed = Math.max(0, answered.length - UNCOMPRESSED_RECENT_ROUNDS);
+  /** 지금 요약을 만들 때 들어갈 라운드 수 */
+  compressibleRounds(sessionId: string): number {
+    const answered = this.sessions.get(sessionId).rounds.filter((r) => r.userResponse !== null);
+    return Math.max(0, answered.length - UNCOMPRESSED_RECENT_ROUNDS);
+  }
+
+  /**
+   * 요약을 세션에 남기고 요약에 들어간 라운드 수를 돌려준다.
+   * 요약을 기다리는 사이 응답이 더 들어올 수 있으므로 요약 프롬프트를 만든 시점에 센 값을 넘겨받는다
+   */
+  storeCompression(
+    sessionId: string,
+    summary: string,
+    roundsCompressed = this.compressibleRounds(sessionId),
+  ): number {
     this.sessions.setCompressedContext(
       sessionId,
       this.compressor.buildCompressedContext(summary, roundsCompressed),

@@ -18,16 +18,24 @@ import { handleStatus } from '../../../src/mcp/tools/status.js';
 
 class ScriptedLLM implements LLMAdapter {
   readonly requests: LLMRequest[] = [];
-  private readonly queue: string[] = [];
+  private readonly queue: Array<string | Promise<string>> = [];
 
   push(...contents: string[]): void {
     this.queue.push(...contents);
   }
 
+  /** 다음 응답을 붙잡아 두고 돌려준 함수를 부를 때 내보낸다 */
+  hold(): (content: string) => void {
+    let release!: (content: string) => void;
+    this.queue.push(new Promise<string>((resolve) => (release = resolve)));
+    return release;
+  }
+
   async chat(request: LLMRequest): Promise<LLMResponse> {
     this.requests.push(request);
-    const content = this.queue.shift();
-    if (content === undefined) throw new Error('ScriptedLLM: 준비한 응답보다 많이 불렸어요');
+    const next = this.queue.shift();
+    if (next === undefined) throw new Error('ScriptedLLM: 준비한 응답보다 많이 불렸어요');
+    const content = await next;
     return { content, usage: { inputTokens: 10, outputTokens: 10 } };
   }
 
@@ -178,6 +186,31 @@ describe('normal 모드 인터뷰에서 스펙까지', () => {
     expect(history.map((h) => h.specId)).toEqual(['prior-spec', spec.spec.metadata.specId]);
     expect(history[1]).toMatchObject({ interviewSessionId: sessionId, sourceType: 'interview' });
     expect(llm.pending).toBe(0);
+  });
+
+  it('요약을 기다리는 사이 들어온 응답은 압축 라운드 수에 넣지 않는다', async () => {
+    llm.push(question('첫 질문'));
+    const started = await engine.start('결제 모듈');
+    if (!started.ok) throw started.error;
+    const sessionId = started.value.session.sessionId;
+    for (let i = 1; i <= 6; i++) {
+      llm.push(LOW_SCORE, question(`다음 질문 ${i}`));
+      const res = await engine.respond(sessionId, `답변 ${i}`);
+      if (!res.ok) throw res.error;
+    }
+
+    const release = llm.hold();
+    const compressing = engine.compress(sessionId);
+    // 요약 프롬프트에는 답한 라운드 여섯 가운데 앞의 셋만 들어갔다
+    llm.push(LOW_SCORE, question('다음 질문 7'));
+    const seventh = await engine.respond(sessionId, '답변 7');
+    if (!seventh.ok) throw seventh.error;
+    release(JSON.stringify({ summary: '1~3라운드 요약' }));
+
+    const compressed = await compressing;
+    if (!compressed.ok) throw compressed.error;
+    expect(compressed.value.roundsCompressed).toBe(3);
+    expect(engine.getSession(sessionId).compressedContext?.roundsCompressed).toBe(3);
   });
 
   it('compress에 요약을 넘기면 LLM을 부르지 않고 그대로 남긴다', async () => {
