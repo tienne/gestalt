@@ -426,7 +426,7 @@ export type ApprovalChannelKind =
 const CHANNEL_INSTRUCTIONS: Record<ApprovalChannelKind, string> = {
   'orca-item': 'Orca 항목의 Needs you 질문에 승인이나 거절 버튼으로 답해 주세요',
   'trusted-chat':
-    'Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답하거나 운영 채팅에 chat-offer가 준 "<ID> 승인해줘" 문구를 보내 주세요',
+    'Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답해 주세요. 항목에 답하기 어려우면 운영 채팅에 chat-offer가 준 "<ID> 승인해줘" 문구를 보내도 승인돼요',
   signed:
     'Orca 항목 질문에 첫 줄 승인 또는 거절, 둘째 줄 "서명 <승인자-ID> <base64>"로 답해 주세요. 버튼이나 한 줄 답은 승인으로 받지 않아요',
   terminal: '운영자 터미널에서 terminal 명령으로 결정해 주세요',

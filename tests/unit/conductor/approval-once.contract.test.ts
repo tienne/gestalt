@@ -233,6 +233,10 @@ describe('Orca 항목 증빙', () => {
     expect(view.channel).toMatchObject({ kind: 'trusted-chat', itemApproval: true });
     expect(view.channel.instruction).toContain('Needs you');
     expect(view.channel.instruction).toContain('승인해줘');
+    // 항목 답을 먼저 안내하고 채팅 문구는 대체 경로로 뒤에 둔다
+    expect(view.channel.instruction.indexOf('Needs you')).toBeLessThan(
+      view.channel.instruction.indexOf('승인해줘'),
+    );
     expect(view.orcaItem.buttonApproval).toEqual({ enabled: true });
     expect(view.orcaItem.options).toEqual(['승인', '거절']);
     oneLineAnswer(view, '승인');

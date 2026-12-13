@@ -309,7 +309,7 @@ gestalt conductor bot handoff --bot Conductor --from-chat <기존-ID> --chat <�
 
 봇 채팅에서 닫을 수 있는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`), 배포 요청(`deploy-request`) 넷이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 배포 요청은 [운영 채팅의 배포 요청](#운영-채팅의-배포-요청)에서 따로 다룬다. 다른 게이트와 운영 배포 결정은 운영자 터미널이나 패널에서 처리한다.
 
-`bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(Orca 항목의 버튼이나 한 줄 답, 또는 운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `terminal`(운영자 터미널), `unavailable`(PR이 걸린 게이트인데 GitHub를 못 읽어 지금은 승인을 받을 수 없음) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`과 `trusted-chat`에서 `true`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
+`bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(Orca 항목의 버튼이나 한 줄 답, 항목에 답하기 어려우면 대체 경로로 운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `terminal`(운영자 터미널), `unavailable`(PR이 걸린 게이트인데 GitHub를 못 읽어 지금은 승인을 받을 수 없음) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`과 `trusted-chat`에서 `true`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
 
 `gestalt conductor bot gate <게이트-ID>`는 게이트 유형, 레포, 사유와 refs, 승인과 거절에 서명할 문자열(`messages`), Orca 항목 질문에 실을 줄(`orcaItem.binding`)을 반환한다. 머지 게이트면 PR 주소와 GitHub에서 확인한 HEAD, 검사 결과도 싣는다. 승인자는 본인 기기에서 해당 문자열에 서명한다.
 
@@ -361,13 +361,13 @@ gestalt conductor bot approval-policy --default --mode signed     # 기본값을
 
 레포 값은 `bot-policy.json`의 `approvalPolicy: {"acme/app": "signed"}`에, 기본값은 `defaultApprovalPolicy`에 저장한다. 정책은 `approvalPolicy`의 레포 값, 예전 칸인 `mergeApprovalPolicy`의 레포 값, `defaultApprovalPolicy`, 패키지 기본값 `trusted-chat` 순서로 정한다. 레포 값을 새로 쓰면 예전 칸에 남은 같은 레포 값은 지운다. `merge-policy`는 `approval-policy`의 예전 이름이라 그대로 받는다. 기존 GitHub 접수 정책과 서명 승인자 표는 보존한다. 출력에는 바꾸기 전 값(`previous`)과 바꾼 운영 채팅(`changedBy: <botId>:<chatId>`)이 함께 나와서 봇이 채팅에 그대로 남긴다. `--mode signed`로 바꾸면 준비해 둔 채팅 승인도 거절한다. 잘못된 정책 값은 오류로 알린다. `bot gate`와 `conductor status`는 운영 채팅을 신뢰하는 정책인지 표시하며 서명 승인자가 없다는 이유로 터미널 승인을 요구하지 않는다. `bot gate`는 항목 질문에 실을 `orcaItem`(binding과 `승인`, `거절` 선택지)을 GitHub를 못 읽은 때를 빼고 준다. 서명 승인자가 등록된 레포라면 서명 문자열도 함께 줘서 기존 서명 경로를 그대로 쓸 수 있다.
 
-먼저 열린 게이트를 사용자에게 안내할 때 대상을 고정한다. 머지 승인과 PR이 연결된 리뷰 수동 전환은 PR과 HEAD까지 고정한다. 머지 승인은 draft가 아닌 열린 PR, 리뷰 수동 전환은 연결된 PR이 열려 있어야 안내한다. 파일 중첩과 PR이 연결되지 않은 리뷰 수동 전환은 PR 없이 게이트 내용과 담당 워커만 고정한다. 같은 채팅의 Orca 항목 번호가 있으면 함께 연결한다.
+먼저 열린 게이트를 사용자에게 안내할 때 대상을 고정한다. 머지 승인과 PR이 연결된 리뷰 수동 전환은 PR과 HEAD까지 고정한다. 머지 승인은 draft가 아닌 열린 PR, 리뷰 수동 전환은 연결된 PR이 열려 있어야 안내한다. 파일 중첩과 PR이 연결되지 않은 리뷰 수동 전환은 PR 없이 게이트 내용과 담당 워커만 고정한다. 운영 봇은 이때 같은 채팅의 Orca 항목을 반드시 함께 연결한다. 이 게이트에 연결된 항목이 없으면 `orca bot item add`로 먼저 만든다(순서는 [Orca 항목 답으로 게이트 승인](#orca-항목-답으로-게이트-승인)).
 
 ```sh
 gestalt conductor bot chat-offer <게이트-ID> --item 42
 ```
 
-출력의 게이트 유형(`type`)과 사용할 ID(`commands`)를 사용자에게 보여 준다. `--item`으로 항목을 연결했으면 출력에 그 항목 번호와 질문 재료(`orcaItem.item`, `binding`, `options`)가 실린다. 봇은 이 재료로 그 항목에 Needs you 질문을 달 수 있고 운영자는 채팅 문구 대신 항목에 답해도 된다. binding은 안내 때 고정한 HEAD와 base, 승인 대상 해시로 만든다. PR이 걸린 게이트면 PR 전체 URL과 HEAD도 함께 보여 주고 PR이 없는 게이트면 사유(`reason`)와 관련 항목(`refs`)으로 무엇을 승인하는지 보여 준다. 예전에 닫힌 게이트와 겹치는 주문 ID나 항목 번호는 이 게이트 하나로 좁혀지지 않으므로 목록에서 빠지고 게이트 ID만 남는다. 사용자는 **`<ID> 승인해줘`** 한 줄만 입력한다. ID는 Orca 항목 번호, 컨덕터 주문 ID, 게이트 ID 중 하나이며 별도 접두어나 확인코드는 없다. 운영 봇은 직접 받은 메시지 전체를 다음 명령에 넘긴다.
+출력의 게이트 유형(`type`)과 사용할 ID(`commands`)를 사용자에게 보여 준다. `--item`으로 항목을 연결했으면 출력에 그 항목 번호와 질문 재료(`orcaItem.item`, `binding`, `options`)가 실린다. 봇은 이 재료로 그 항목에 Needs you 질문을 단다. 운영자에게는 항목의 버튼이나 한 줄 답을 먼저 안내하고 채팅 문구는 대체 경로로 뒤에 알린다. 항목 없이 안내하면 출력에 `itemHint`가 실린다. 항목을 만들고 `--refresh --item <번호>`로 다시 연결하라는 문장이다. binding은 안내 때 고정한 HEAD와 base, 승인 대상 해시로 만든다. PR이 걸린 게이트면 PR 전체 URL과 HEAD도 함께 보여 주고 PR이 없는 게이트면 사유(`reason`)와 관련 항목(`refs`)으로 무엇을 승인하는지 보여 준다. 예전에 닫힌 게이트와 겹치는 주문 ID나 항목 번호는 이 게이트 하나로 좁혀지지 않으므로 목록에서 빠지고 게이트 ID만 남는다. 사용자는 **`<ID> 승인해줘`** 한 줄만 입력한다. ID는 Orca 항목 번호, 컨덕터 주문 ID, 게이트 ID 중 하나이며 별도 접두어나 확인코드는 없다. 운영 봇은 직접 받은 메시지 전체를 다음 명령에 넘긴다.
 
 ```sh
 gestalt conductor bot chat-decide --message "42 승인해줘"
@@ -375,7 +375,7 @@ gestalt conductor bot chat-decide --message "42 승인해줘"
 
 ID는 세 종류를 동시에 정확히 조회한다. 한 게이트로 좁혀지면 승인하고 여러 후보면 후보마다 PR과 게이트 ID를 보여 주며 다시 묻는다. 바로 다시 보낼 문구(`command: <게이트-ID> 승인해줘`)는 이 채팅에서 안내했고 안내 뒤 대상이 그대로인 열린 후보에만 붙는다. `command`가 없는 후보에는 `reason`이 붙고 `pr`에는 지금 연결된 PR이 실린다. 닫혔거나 `reason`이 `unavailable`인 후보는 연결된 PR을 확인하지 않아 `pr`이 없다. 이 채팅에서 한 옛 안내의 PR은 `pr`과 다르거나 `pr`이 없을 때만 `offeredPr`로 따로 준다. `reason`이 `no-offer`면 이 채팅에서 안내한 적이 없으니 `chat-offer`로 안내한다. `stale`(안내 뒤 PR HEAD나 base, 게이트 범위, 워커가 바뀜)과 `other-chat`(인계 전 채팅에서 안내함)은 변경을 확인하고 `chat-offer --refresh`로 다시 안내한다. `policy-off`는 그 레포가 서명 승인을 쓰도록 설정된 경우라 `bot gate`를 다시 읽어 응답의 `channel` 하나로 안내한다. `unavailable`은 레포를 알 수 없거나 PR이 연결되지 않았거나 PR이 주문 레포와 다른 경우라 주문의 레포와 PR 연결을 확인한다. 후보들의 이유가 하나로 모이면 `guidance`가 그 할 일을 알려 주고 서로 다르면 후보의 `reason`을 보고 하나를 고르라고 한다. 열린 후보를 안내하거나 다시 안내할 때는 사용자가 고른 게이트 하나만 안내하고 새 승인을 받는다. 닫힌 후보(`closed`)만 남았으면 후보마다 결정 상태를 확인하라고 한다. 접두어 검색이나 열린 후보 우선 선택은 하지 않는다. 없는 ID는 상태를 안내하고 이미 종료한 게이트는 기존 결정과 전달 상태를 돌려준다. 같은 승인 재요청은 결정과 전달 ID를 새로 만들지 않는다. 이 경로로 승인할 수 있는 것은 봇이 닫는 게이트 세 가지다. 채팅 문구로는 승인만 한다. 거절은 Orca 항목의 한 줄 답이나 버튼, 기존 서명, 터미널 경로를 쓴다. 파일 중첩 게이트를 승인하면 겹친 채로 진행한다.
 
-안내는 상태 로그에 저장하므로 재시작해도 같은 대상에 결속된다. `bot gate`와 `status` 조회는 안내를 갱신하지 않는다. `chat-offer`를 다시 실행해도 기존 안내를 반환한다. PR HEAD나 base, 게이트 범위, 담당 워커가 바뀌면 옛 안내로 승인할 수 없다. 게이트 범위는 게이트 ID와 유형, 연 시각, 레포, 주문 범위, 연결된 PR, payload의 범위 값(파일 중첩 상대와 파일 목록 해시 등)이다. 워커가 같은 승인을 다시 요청하면서 검증 보고만 갱신해 게이트 사유나 refs가 바뀐 건 대상 변경이 아니라서 안내가 그대로 유효하다. 결정한 뒤 전달을 기다리는 동안 같은 주문의 같은 유형 승인 요청이 다시 오면 문구가 달라도 새 게이트를 열지 않고 기다리는 결정을 돌려준다. 이때 들어온 보고는 게이트 사유를 안 바꾸고 `latestReport`로 따로 남긴다. HEAD나 base, 워커가 바뀌었으면 전달 직전 확인에서 전달을 막고 이유와 함께 새 게이트 하나를 여는데, 새 게이트의 사유와 refs는 이 최신 보고에서 가져온다. PR이 없는 게이트(파일 중첩, PR이 연결되지 않은 리뷰 수동 전환)는 HEAD로 대상을 묶지 못한다. 그래서 안내 때 보인 사유와 refs를 안내에 함께 저장하고 안내 뒤 바뀌었으면 승인을 막지 않되 결과에 안내 때 문구(`shownReason`, `shownRefs`)와 지금 문구(`reason`, `refs`)를 함께 싣는다. 봇은 대상이 바뀌었는지 스스로 판단하지 않고 `chat-decide` 결과를 따른다. 업그레이드 전에 만든 안내와 결정 영수증은 사유와 refs까지 그대로일 때만 받는다. 변경을 확인한 뒤 `chat-offer <게이트-ID> --refresh`로 새 안내를 만들고 사용자에게 다시 보여 준 다음 새 승인을 받아야 한다. 기존 항목 연결은 `--item`을 생략해도 유지하며 UID와 현재 채팅 소유를 다시 확인한다. 다른 항목으로 연결하려면 `--item`을 지정한다. 새 운영 채팅으로 인계했을 때도 다시 안내한다. 옛 채팅의 항목은 새 채팅 소유가 아니라서 이때는 항목 연결을 이어받지 않는다. 새 채팅의 항목으로 승인받으려면 `--item`으로 다시 연결한다.
+안내는 상태 로그에 저장하므로 재시작해도 같은 대상에 결속된다. `bot gate`와 `status` 조회는 안내를 갱신하지 않는다. `chat-offer`를 다시 실행해도 기존 안내를 반환한다. PR HEAD나 base, 게이트 범위, 담당 워커가 바뀌면 옛 안내로 승인할 수 없다. 게이트 범위는 게이트 ID와 유형, 연 시각, 레포, 주문 범위, 연결된 PR, payload의 범위 값(파일 중첩 상대와 파일 목록 해시 등)이다. 워커가 같은 승인을 다시 요청하면서 검증 보고만 갱신해 게이트 사유나 refs가 바뀐 건 대상 변경이 아니라서 안내가 그대로 유효하다. 결정한 뒤 전달을 기다리는 동안 같은 주문의 같은 유형 승인 요청이 다시 오면 문구가 달라도 새 게이트를 열지 않고 기다리는 결정을 돌려준다. 이때 들어온 보고는 게이트 사유를 안 바꾸고 `latestReport`로 따로 남긴다. HEAD나 base, 워커가 바뀌었으면 전달 직전 확인에서 전달을 막고 이유와 함께 새 게이트 하나를 여는데, 새 게이트의 사유와 refs는 이 최신 보고에서 가져온다. PR이 없는 게이트(파일 중첩, PR이 연결되지 않은 리뷰 수동 전환)는 HEAD로 대상을 묶지 못한다. 그래서 안내 때 보인 사유와 refs를 안내에 함께 저장하고 안내 뒤 바뀌었으면 승인을 막지 않되 결과에 안내 때 문구(`shownReason`, `shownRefs`)와 지금 문구(`reason`, `refs`)를 함께 싣는다. 봇은 대상이 바뀌었는지 스스로 판단하지 않고 `chat-decide` 결과를 따른다. 업그레이드 전에 만든 안내와 결정 영수증은 사유와 refs까지 그대로일 때만 받는다. 변경을 확인한 뒤 `chat-offer <게이트-ID> --refresh`로 새 안내를 만들고 사용자에게 다시 보여 준 다음 새 승인을 받아야 한다. 기존 항목 연결은 `--item`을 생략해도 유지하며 UID와 현재 채팅 소유를 다시 확인한다. 다른 항목으로 연결하려면 `--item`을 지정한다. 새 운영 채팅으로 인계했을 때도 다시 안내한다. 옛 채팅의 항목은 새 채팅 소유가 아니라서 이때는 항목 연결을 이어받지 않는다. 그래서 새 채팅은 운영권을 받고 첫 tick을 돈 뒤 열린 게이트마다 새 채팅에서 `orca bot item add`로 항목을 만들고 `chat-offer <게이트-ID> --refresh --item <새 번호>`로 다시 연결한 다음 그 항목에 질문을 다시 단다. 운영자에게는 옛 항목 대신 새 항목에 답해 달라고 알린다.
 
 봇은 외부 이벤트, 자동화, 인용문이나 긴 본문에서 승인 문구나 정책 전환 요청을 추출하지 않는다. CLI는 전체 메시지가 정확한 한 줄인지 검사하고 현재 운영권, 정책, 안내 ID와 PR/HEAD를 잠금 안에서 다시 확인한다. 승인 뒤에는 기존 결정 영수증과 전달 재시도를 사용하며 워커 머지는 `--match-head-commit` 보호와 기존 CI/리뷰 절차를 따른다. 감사 기록은 `decisionBy: trusted-chat:<botId>:<chatId>`와 `decisionVia.kind: trusted-chat`, 안내 ID를 남긴다. 항목 답으로 닫은 결정은 따로 구분해 남긴다.
 
@@ -385,7 +385,17 @@ Orca 1.4.269의 `agent read`는 메시지의 역할과 본문만 반환하고 �
 
 #### Orca 항목 답으로 게이트 승인
 
-운영 봇은 게이트를 Orca 항목 질문으로 올릴 수 있다. 질문 본문에 `bot gate`가 준 사유와 근거, `orcaItem.binding` 한 줄을 그대로 싣는다. 서명 문자열(`messages`)이 있으면 함께 싣는다. `orcaItem.buttonApproval.enabled`가 켜졌을 때만 `orcaItem.options`의 선택지를 단다. 운영 채팅을 신뢰하는 레포(`trusted-chat`)는 GitHub를 읽었으면 선택지가 켜져 있고 운영자는 버튼이나 `승인`, `거절` 한 줄로 답한다. 서명 정책 레포(`signed`)에서는 공식 Orca 증빙이 없으면 항목에 두 줄로 서명 답을 단다.
+운영 봇 채팅은 `bot gate`의 `channel.kind`가 `trusted-chat`, `orca-item`, `signed` 가운데 하나면 게이트마다 Orca 항목 하나에 Needs you 질문을 단다. 항목이 없으면 운영자가 Needs you 목록에서 게이트를 못 보고 채팅 문구 경로만 남아서 이 단계는 필수다. `terminal`과 `unavailable`에서는 항목을 만들지 않는다.
+
+1. 항목을 정한다. 이 게이트에 이미 연결된 항목이 있으면 다시 쓴다. `trusted-chat`이면 `bot gate`의 `chatApproval`이 지금 채팅의 안내이고 `item`이 있을 때 그 번호다. PR이 걸린 게이트면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 없으면 `orca bot item add --title "<제목>" --link <PR 전체 URL> --json`으로 만든다. PR이 없는 게이트는 `--link`를 뺀다.
+2. `trusted-chat`이면 `gestalt conductor bot chat-offer <게이트-ID> --item <번호>`로 항목을 게이트에 연결한다. 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 다른 채널은 이 단계를 건너뛴다.
+3. 질문을 단다. 재료는 `trusted-chat`이면 `chat-offer` 출력의 `orcaItem`, 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에 사유와 근거, `orcaItem.binding` 한 줄을 그대로 싣는다. 서명 문자열(`messages`)이 있으면 함께 싣는다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 넘긴다.
+
+```sh
+orca bot item set <항목-번호> --status needs-you --comment-file <맥락 파일> --ask "<한 줄 질문>?" --option 승인 --option 거절
+```
+
+`--option`은 `orcaItem.buttonApproval.enabled`가 켜졌을 때만 `orcaItem.options` 그대로 단다. Orca에서 Needs you는 맥락 글(`--comment`) 하나에 질문(`--ask`, 140자 안의 한 줄이고 물음표로 끝남)과 선택지 버튼(`--option`)을 붙인 댓글이다. 버튼을 누르거나 직접 쓴 답은 일반 owner 댓글로 남고 항목은 In progress로 옮겨진다. 새 질문 묶음은 답하지 않은 이전 질문을 대신한다(Orca CLI `orca bot item set --help`, 2026-12-13 확인). binding은 질문 이벤트 글의 한 줄과 정확히 같아야 받으므로 앞뒤에 다른 글자를 붙이지 않는다. binding이 바뀌면 같은 항목에 질문을 다시 단다. 운영 채팅을 신뢰하는 레포(`trusted-chat`)는 GitHub를 읽었으면 선택지가 켜져 있고 운영자는 버튼이나 `승인`, `거절` 한 줄로 답한다. 서명 정책 레포(`signed`)에서는 공식 Orca 증빙이 없으면 항목에 두 줄로 서명 답을 단다.
 
 ```text
 승인
