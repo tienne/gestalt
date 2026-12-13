@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.194.1] - 2026-12-13
+
+### Fixed
+
+- **따로 나간 0.194.0과 0.193.1을 한 버전으로 합쳤어요.** 두 버전이 몇 분 차이로 각자 publish돼서 npm 0.194.0에는 0.193.1의 컨덕터 채팅 승인 수정(#315)이 빠졌고 latest는 버전 번호가 더 낮은 0.193.1을 가리켰어요. 0.193.1은 #314 위에서 잘랐지만 CHANGELOG 항목에는 #314 정리 중 provider 삭제만 적혀 있었어요.
+  - 0.194.1에는 #314 정리(어투 검사 절차 공유 문서, rule-writer 헬퍼 통합, vitest 설정 팩토리, graph-viz 보안 헤더, provider 삭제)와 #315의 Needs you 항목 승인 수정이 둘 다 들어 있어요.
+  - dist-tag를 손으로 옮기지 않고 병합된 main으로 새 패치를 내서 latest를 넘겼어요.
+
 ## [0.194.0] - 2026-12-13
 
 ### Changed
