@@ -94,7 +94,7 @@ routing:
 
 먼저 이걸 정해 둔다. 아래 1번과 3번이 같은 판정을 쓴다.
 
-절차는 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있다. `gestalt pr --json list`로 받아 `open`이나 `changes_requested`이면서 `headSha`가 HEAD 이력에 있는 PR만 남긴다. 리베이스나 amend로 head가 뒤처진 PR은 `못 찾음`으로 두고 알린다. 이 스킬은 알림 끝에 "그 PR이 맞으면 id를 바로 주셔도 돼요."를 붙인다. id를 직접 주면 아래 1번의 첫 수단이 브랜치를 안 따지고 잡기 때문이다.
+절차는 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있다. `gestalt pr --json list`로 받아 `open`이나 `changes_requested`이면서 `headSha`가 HEAD 이력에 있는 PR만 남긴다. 리베이스나 amend로 head가 뒤처진 PR은 `못 찾음`으로 두고 알린다. 알리지 않고 버리면 아래 순서에서 원격이나 `none`으로 흘러가 안 끝난 로컬 PR을 건너뛴다. 이 스킬은 알림 끝에 "그 PR이 맞으면 id를 바로 주셔도 돼요."를 붙인다. id를 직접 주면 아래 1번의 첫 수단이 브랜치를 안 따지고 잡기 때문이다.
 
 **조회는 한 번만 한다.** 아래 1번이 조회했으면 3번과 4번은 그 결과를 다시 쓴다. 같은 질문을 CLI에 두 번 묻지 않는다.
 

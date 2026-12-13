@@ -111,7 +111,7 @@ execute 세션 없이 PR, 브랜치, 커밋의 변경사항을 직접 리뷰 파
 
 먼저 이걸 정해 둡니다. 아래 1번과 3번이 같은 판정을 씁니다.
 
-절차는 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있습니다. `gestalt pr --json list`로 받아 `open`이나 `changes_requested`이면서 `headSha`가 HEAD 이력에 있는 PR만 남깁니다. 리베이스나 amend로 head가 뒤처진 PR은 `못 찾음`으로 두고 알립니다. 이 스킬은 알림 끝에 "그 PR이 맞으면 id를 바로 주셔도 돼요."를 붙입니다. id를 직접 주면 아래 1번의 첫 수단이 브랜치를 안 따지고 잡기 때문입니다.
+절차는 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있습니다. `gestalt pr --json list`로 받아 `open`이나 `changes_requested`이면서 `headSha`가 HEAD 이력에 있는 PR만 남깁니다. 리베이스나 amend로 head가 뒤처진 PR은 `못 찾음`으로 두고 알립니다. 알리지 않고 버리면 아래 순서에서 원격이나 `none`으로 흘러가 안 끝난 로컬 PR을 건너뜁니다. 이 스킬은 알림 끝에 "그 PR이 맞으면 id를 바로 주셔도 돼요."를 붙입니다. id를 직접 주면 아래 1번의 첫 수단이 브랜치를 안 따지고 잡기 때문입니다.
 
 **조회는 한 번만 합니다.** 아래 1번이 조회했으면 3번과 4번은 그 결과를 다시 씁니다. 1.15단계의 PR 본문도 그 결과에서 꺼냅니다. 같은 질문을 CLI에 두 번 묻지 않습니다.
 
