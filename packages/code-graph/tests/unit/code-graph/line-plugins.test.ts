@@ -502,9 +502,7 @@ describe('정규식 언어 플러그인 선언 인식', () => {
     const result = kotlinPlugin.parse(filePath, src);
     expect(declarationNames(result, NodeKind.Function)).toEqual(['sorted']);
     expect(
-      result.edges
-        .filter((e) => e.kind === EdgeKind.INHERITS)
-        .map((e) => [e.sourceId, e.targetId]),
+      result.edges.filter((e) => e.kind === EdgeKind.INHERITS).map((e) => [e.sourceId, e.targetId]),
     ).toEqual([
       [`class:${filePath}:A`, `class:${filePath}:Base`],
       [`class:${filePath}:Foo`, `class:${filePath}:Base`],
@@ -516,7 +514,7 @@ describe('정규식 언어 플러그인 선언 인식', () => {
       'class C:',
       '    # """ not a docstring',
       '    def after_hash(self):',
-      "        s = '''a \"\"\" b",
+      '        s = \'\'\'a """ b',
       'def in_single_triple():',
       "        '''",
       '        t = "\\" \'\'\'"',
@@ -576,7 +574,7 @@ describe('정규식 언어 플러그인 선언 인식', () => {
   });
 
   // 남은 한계: 노드 id가 파일 경로와 이름만으로 정해져 다른 바깥 클래스의 같은 이름 중첩 클래스가 노드 하나로 합쳐진다
-  it('python — 다른 바깥 클래스의 같은 이름 중첩 클래스는 id가 같아 CONTAINS가 두 갈래로 붙는다', () => {
+  it('python — 바깥 클래스가 달라도 이름이 같은 중첩 클래스는 노드 하나로 합쳐져 CONTAINS가 양쪽 바깥 클래스에서 붙는다', () => {
     const filePath = '/repo/app/meta.py';
     const src = [
       'class A:',
