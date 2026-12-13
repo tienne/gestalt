@@ -2,6 +2,7 @@ import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { InterviewInput } from '../schemas.js';
 import type { ResolutionScore } from '#core/core/types.js';
 import type { RelatedSpecOptions } from '#core/memory/memory-context-injector.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import {
   completedReply,
@@ -102,7 +103,7 @@ export async function handleInterview(
       // compressedSummary가 없으면 엔진이 LLM으로 요약한다
       const result = await engine.compress(input.sessionId, input.compressedSummary);
       if (!result.ok) return formatError(result.error.message);
-      rememberCompression(input.sessionId, result.value.summary);
+      rememberCompression(input.sessionId, result.value.summary, new ProjectMemoryStore(input.cwd));
       return compressedReply(input.sessionId, result.value.roundsCompressed);
     }
 

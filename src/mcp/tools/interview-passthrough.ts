@@ -6,6 +6,7 @@ import type { RelatedSpecOptions } from '#core/memory/memory-context-injector.js
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
+import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import {
   completedReply,
   compressedReply,
@@ -131,10 +132,11 @@ export async function handleInterviewPassthrough(
       if (!input.sessionId) return formatError('sessionId is required for compress action');
 
       // Call 2: 호출한 쪽이 만든 요약을 받아 남긴다
-      if (input.compressedSummary) {
-        const result = engine.compress(input.sessionId, input.compressedSummary);
+      const summary = input.compressedSummary?.trim();
+      if (summary) {
+        const result = engine.compress(input.sessionId, summary);
         if (!result.ok) return formatError(result.error.message);
-        rememberCompression(input.sessionId, input.compressedSummary);
+        rememberCompression(input.sessionId, summary, new ProjectMemoryStore(input.cwd));
         return compressedReply(input.sessionId, result.value.roundsCompressed);
       }
 

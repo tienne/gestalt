@@ -25,9 +25,10 @@ export function handleSpecPassthrough(
   const input: SpecInput = { ...rawInput, sessionId: resolved.sessionId };
 
   try {
+    // 텍스트 경로가 읽는 메모리와 스펙을 기록할 메모리를 호출한 쪽의 레포로 맞춘다
+    const memoryStore = new ProjectMemoryStore(input.cwd);
     // ─── Text-based path (no sessionId required) ──────────────────
     if (input.text) {
-      const memoryStore = new ProjectMemoryStore();
       const memory = memoryStore.read();
       const textGenerator = new TextBasedSpecGenerator(agentRegistry);
 
@@ -74,7 +75,7 @@ export function handleSpecPassthrough(
     if (input.spec) {
       const result = generator.validateAndStore(session, input.spec, input.force, input.cwd);
       if (!result.ok) return formatError(result.error.message);
-      return generatedSpecReply(result.value, session);
+      return generatedSpecReply(result.value, session, memoryStore);
     }
 
     // Call 1: return prompt for caller LLM to generate spec

@@ -1,6 +1,6 @@
 import { log } from '#core/core/log.js';
 import { errorMessage } from '#core/core/errors.js';
-import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
+import type { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import type { InterviewSession } from '#core/core/types.js';
 import {
   MemoryContextInjector,
@@ -70,11 +70,11 @@ export function memoryStartFields(memory: TopicMemory) {
   };
 }
 
-/** 압축 요약을 프로젝트 메모리에도 남긴다. 실패해도 인터뷰는 계속 간다 */
+/** 압축 요약을 프로젝트 메모리에도 남긴다. 기록이 던져도 로그만 남기고 인터뷰는 계속 간다 */
 export function rememberCompression(
   sessionId: string,
   summary: string,
-  store: ProjectMemoryStore = new ProjectMemoryStore(),
+  store: Pick<ProjectMemoryStore, 'addCompressedContext'>,
 ): void {
   try {
     store.addCompressedContext(sessionId, summary);

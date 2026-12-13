@@ -11,6 +11,7 @@ import { EventStore } from '#core/events/store.js';
 import type { LLMAdapter, LLMRequest, LLMResponse } from '#core/llm/types.js';
 import { handleInterview } from '../../../src/mcp/tools/interview.js';
 import { handleSpec } from '../../../src/mcp/tools/spec.js';
+import { handleStatus } from '../../../src/mcp/tools/status.js';
 
 // normal 모드는 서버가 LLM을 직접 부른다. passthrough와 흐름을 합치면서 normal에 새로 붙은
 // 메모리 주입, compress, 스펙의 프로젝트 메모리 기록, 텍스트 스펙을 MCP 핸들러 단에서 본다.
@@ -73,18 +74,16 @@ describe('normal 모드 인터뷰에서 스펙까지', () => {
   beforeEach(() => {
     dbPath = `.gestalt-test/normal-flow-${randomUUID()}.db`;
     store = new EventStore(dbPath);
-    // 핸들러가 프로젝트 메모리를 process.cwd() 기준으로 쓰므로 임시 프로젝트로 옮겨 둔다
+    // chdir 없이 핸들러에 넘긴 cwd만으로 임시 프로젝트의 메모리를 쓰는지 본다
     originalCwd = process.cwd();
     projectDir = mkdtempSync(join(tmpdir(), 'gestalt-normal-flow-'));
     writeFileSync(join(projectDir, 'package.json'), '{"name":"normal-flow"}');
-    process.chdir(projectDir);
     llm = new ScriptedLLM();
     engine = new InterviewEngine(llm, store);
     generator = new SpecGenerator(llm, store);
   });
 
   afterEach(() => {
-    process.chdir(originalCwd);
     store.close();
     rmSync(projectDir, { recursive: true, force: true });
     for (const suffix of ['', '-wal', '-shm']) {
@@ -136,7 +135,9 @@ describe('normal 모드 인터뷰에서 스펙까지', () => {
     expect(last.needsCompression).toBe(true);
 
     llm.push(JSON.stringify({ summary: '카드 결제만 지원하고 환불은 범위 밖이다' }));
-    const compressed = JSON.parse(await handleInterview(engine, { action: 'compress', sessionId }));
+    const compressed = JSON.parse(
+      await handleInterview(engine, { action: 'compress', sessionId, cwd: projectDir }),
+    );
     expect(compressed).toMatchObject({ status: 'compressed', sessionId, roundsCompressed: 3 });
     expect(engine.getSession(sessionId).compressedContext?.summary).toBe(
       '카드 결제만 지원하고 환불은 범위 밖이다',
@@ -149,7 +150,9 @@ describe('normal 모드 인터뷰에서 스펙까지', () => {
     llm.push(LOW_SCORE, question('다음 질문 7'));
     await handleInterview(engine, { action: 'respond', sessionId, response: '답변 7' });
     llm.push(JSON.stringify({ summary: '카드 결제만, 환불 제외, 영수증 필수' }));
-    const again = JSON.parse(await handleInterview(engine, { action: 'compress', sessionId }));
+    const again = JSON.parse(
+      await handleInterview(engine, { action: 'compress', sessionId, cwd: projectDir }),
+    );
     expect(again.roundsCompressed).toBe(4);
     expect(JSON.stringify(llm.requests.at(-1)!.messages)).toContain(
       '카드 결제만 지원하고 환불은 범위 밖이다',
@@ -159,6 +162,10 @@ describe('normal 모드 인터뷰에서 스펙까지', () => {
       await handleInterview(engine, { action: 'complete', sessionId, force: true }),
     );
     expect(completed.status).toBe('completed');
+
+    // normal 진입점의 ges_status도 spec 스킬이 읽는 forcedComplete를 싣는다
+    const status = JSON.parse(handleStatus(engine, { sessionId }, store));
+    expect(status.session).toMatchObject({ sessionId, status: 'completed', forcedComplete: true });
 
     llm.push(specJson('카드 결제 모듈'));
     const spec = JSON.parse(
@@ -187,11 +194,32 @@ describe('normal 모드 인터뷰에서 스펙까지', () => {
         action: 'compress',
         sessionId: started.sessionId,
         compressedSummary: '직접 쓴 요약',
+        cwd: projectDir,
       }),
     );
     expect(compressed).toMatchObject({ status: 'compressed', roundsCompressed: 0 });
     expect(llm.requests.length).toBe(calls);
     expect(engine.getSession(started.sessionId).compressedContext?.summary).toBe('직접 쓴 요약');
+  });
+
+  it('compress에 넘긴 요약이 공백뿐이면 LLM이 요약한다', async () => {
+    llm.push(question('첫 질문'));
+    const started = JSON.parse(
+      await handleInterview(engine, { action: 'start', topic: '알림', cwd: projectDir }),
+    );
+
+    llm.push(JSON.stringify({ summary: 'LLM이 만든 요약' }));
+    const compressed = JSON.parse(
+      await handleInterview(engine, {
+        action: 'compress',
+        sessionId: started.sessionId,
+        compressedSummary: '   ',
+        cwd: projectDir,
+      }),
+    );
+    expect(compressed.status).toBe('compressed');
+    expect(engine.getSession(started.sessionId).compressedContext?.summary).toBe('LLM이 만든 요약');
+    expect(llm.pending).toBe(0);
   });
 
   it('LLM 요약이 비면 compress가 에러를 돌려준다', async () => {

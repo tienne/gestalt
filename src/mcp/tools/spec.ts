@@ -24,9 +24,10 @@ export async function handleSpec(
   const input: SpecInput = { ...rawInput, sessionId: resolved.sessionId };
 
   try {
+    // 텍스트 경로가 읽는 메모리와 스펙을 기록할 메모리를 호출한 쪽의 레포로 맞춘다
+    const memoryStore = new ProjectMemoryStore(input.cwd);
     // 인터뷰 없이 텍스트 설명만으로 만든다. 프롬프트는 passthrough 텍스트 경로와 같은 것을 쓴다
     if (input.text) {
-      const memoryStore = new ProjectMemoryStore();
       const context = new TextBasedSpecGenerator(agentRegistry).buildSpecContext(
         input.text,
         memoryStore.read(),
@@ -44,7 +45,7 @@ export async function handleSpec(
 
     const result = await generator.generate(session, input.force, input.cwd);
     if (!result.ok) return formatError(result.error.message);
-    return generatedSpecReply(result.value, session);
+    return generatedSpecReply(result.value, session, memoryStore);
   } catch (e) {
     return formatError(errorMessage(e));
   }
