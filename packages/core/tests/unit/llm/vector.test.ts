@@ -22,7 +22,7 @@ describe('cosineSimilarityTruncated', () => {
   it('길이가 다르면 짧은 쪽 길이까지만 비교한다', () => {
     // 앞 두 칸 [1, 2]끼리만 비교하므로 1이다
     expect(cosineSimilarityTruncated([1, 2], [1, 2, 3])).toBeCloseTo(1);
-    expect(cosineSimilarityTruncated([1, 0, 9], [0, 1])).toBe(0);
+    expect(cosineSimilarityTruncated([1, 1, 50], [1, 0])).toBeCloseTo(0.7071, 4);
   });
 
   it('길이가 같으면 cosineSimilarity와 같은 값이다', () => {
