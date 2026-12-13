@@ -42,6 +42,21 @@ export class SpecGenerator {
     );
   }
 
+  /**
+   * 인터뷰 없이 설명 텍스트로 스펙을 만든다. 프롬프트는 passthrough의 텍스트 경로와 같은 것을 쓴다.
+   * `specPrompt`와 `systemPrompt`는 TextBasedSpecGenerator.buildSpecContext로 만든다.
+   */
+  async generateFromText(
+    context: { systemPrompt: string; specPrompt: string },
+    cwd?: string,
+  ): Promise<Result<Spec, SpecGenerationError>> {
+    return this.extractAndStore(
+      () => this.extractor.extractFromPrompt(context.systemPrompt, context.specPrompt),
+      { kind: 'text' },
+      cwd,
+    );
+  }
+
   /** 모델 응답이 깨지거나 스키마에 안 맞으면 MAX_SPEC_RETRIES까지 다시 뽑는다 */
   private async extractAndStore(
     extract: () => Promise<ExtractedData>,

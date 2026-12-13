@@ -109,9 +109,6 @@ function toolReply(result: string) {
 // 등록에서만 빠져, 핸들러가 안내한 호출이 SDK 입력 검증에서 거절된 적이 있다.
 const interviewShape = interviewInputSchema.shape;
 
-// compress는 passthrough 전용이다. normal 모드 핸들러는 에러만 돌려주므로 노출하지 않는다.
-const normalInterviewAction = interviewShape.action.exclude(['compress']);
-
 function listActions(action: z.ZodEnum<[string, ...string[]]>): string {
   return action.options.join(', ');
 }
@@ -268,20 +265,23 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
 
     guardedTool(
       'ges_interview',
-      `Conduct a Gestalt-driven interview to clarify project requirements. Actions: ${listActions(normalInterviewAction)}.`,
+      `Conduct a Gestalt-driven interview to clarify project requirements. Actions: ${listActions(interviewShape.action)}.`,
       {
-        action: normalInterviewAction.describe(
-          'start: begin interview, respond: answer a question, score: check resolution, complete: finish interview',
+        action: interviewShape.action.describe(
+          'start: begin interview, respond: answer a question, score: check resolution, complete: finish interview, compress: summarize earlier rounds (the server summarizes when compressedSummary is omitted)',
         ),
         topic: interviewShape.topic.describe('Topic for the interview (required for start)'),
         sessionId: interviewShape.sessionId.describe(
-          'Session ID (required for respond/score/complete)',
+          'Session ID (required for respond/score/complete/compress)',
         ),
         response: interviewShape.response.describe(
           'User response to the current question (required for respond)',
         ),
         cwd: interviewShape.cwd.describe('Working directory for brownfield detection'),
         force: interviewShape.force,
+        compressedSummary: interviewShape.compressedSummary.describe(
+          '(compress) your own summary of earlier rounds — omit to let the server summarize',
+        ),
       },
       async (params) => {
         const input = interviewInputSchema.parse(params);
@@ -292,11 +292,14 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
 
     guardedTool(
       'ges_generate_spec',
-      'Generate a Spec specification from a completed interview session.',
+      'Generate a Spec specification from a completed interview session or a plain text description.',
       {
         sessionId: specInputSchema.shape.sessionId,
+        text: specInputSchema.shape.text,
+        template: specInputSchema.shape.template,
         specId: specInputSchema.shape.specId,
         reuse: specInputSchema.shape.reuse,
+        cwd: specInputSchema.shape.cwd,
         force: z
           .boolean()
           .optional()
@@ -305,7 +308,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
       },
       async (params) => {
         const input = specInputSchema.parse(params);
-        const result = await handleSpec(engine, specGenerator, input, eventStore);
+        const result = await handleSpec(engine, specGenerator, input, eventStore, agentRegistry);
         return toolReply(result);
       },
     );

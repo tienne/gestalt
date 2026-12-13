@@ -1,4 +1,3 @@
-import { findExistingSpec } from '#engine/spec/repository.js';
 import type { IEventStore } from '#core/events/store.js';
 import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import type { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
@@ -6,11 +5,15 @@ import { TextBasedSpecGenerator } from '#engine/spec/text-based-spec-generator.j
 import type { SpecInput } from '../schemas.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
-import { rememberSpec } from '#engine/spec/finalize.js';
-import { gestaltNotify } from '#core/utils/notifier.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
+import {
+  generatedSpecReply,
+  reusedSpecReply,
+  specErrorReply,
+  storedSpecReply,
+} from './spec-common.js';
 
 export function handleSpecPassthrough(
   engine: PassthroughEngine,
@@ -19,16 +22,10 @@ export function handleSpecPassthrough(
   agentRegistry?: AgentRegistry,
   store?: IEventStore,
 ): string {
-  if (rawInput.specId && store) {
-    const spec = findExistingSpec(store, { specId: rawInput.specId });
-    return JSON.stringify(
-      spec
-        ? { status: 'existing', spec }
-        : { error: '저장된 Spec을 찾지 못했어요. 보관한 Spec JSON을 사용해 주세요' },
-    );
-  }
+  const stored = storedSpecReply(store, rawInput.specId);
+  if (stored) return stored;
   const resolved = resolveInterviewSessionId(engine, rawInput.sessionId);
-  if (!resolved.ok) return JSON.stringify({ error: resolved.error }, null, 2);
+  if (!resolved.ok) return specErrorReply(resolved.error);
   const input: SpecInput = { ...rawInput, sessionId: resolved.sessionId };
 
   try {
@@ -41,24 +38,8 @@ export function handleSpecPassthrough(
       // Call 2: spec provided → validate and store
       if (input.spec) {
         const result = generator.validateAndStoreFromText(input.spec, input.cwd);
-        if (!result.ok) {
-          return JSON.stringify({ error: result.error.message }, null, 2);
-        }
-
-        rememberSpec(result.value, null, memoryStore);
-
-        gestaltNotify({
-          event: 'spec_generated',
-          message: `Spec 생성 완료 — ${result.value.goal.slice(0, 50)}`,
-        });
-        return JSON.stringify(
-          {
-            status: 'generated',
-            spec: result.value,
-          },
-          null,
-          2,
-        );
+        if (!result.ok) return specErrorReply(result.error.message);
+        return generatedSpecReply(result.value, null, memoryStore);
       }
 
       // Call 1: return prompt for caller LLM to generate spec
@@ -87,37 +68,17 @@ export function handleSpecPassthrough(
 
     // ─── Interview-based path (sessionId required) ────────────────
     if (!input.sessionId) {
-      return JSON.stringify({ error: 'sessionId or text is required' }, null, 2);
+      return specErrorReply('sessionId or text is required');
     }
     const session = engine.getSession(input.sessionId);
-    if (input.reuse && store) {
-      if (session.status !== 'completed')
-        return JSON.stringify({ error: '완료된 인터뷰만 사용할 수 있어요' });
-      const existing = findExistingSpec(store, { sessionId: session.sessionId });
-      if (existing) return JSON.stringify({ status: 'existing', spec: existing });
-    }
+    const reused = reusedSpecReply(session, input.reuse, store);
+    if (reused) return reused;
 
     // Call 2: external spec provided → validate and store
     if (input.spec) {
       const result = generator.validateAndStore(session, input.spec, input.force, input.cwd);
-      if (!result.ok) {
-        return JSON.stringify({ error: result.error.message }, null, 2);
-      }
-
-      rememberSpec(result.value, session);
-
-      gestaltNotify({
-        event: 'spec_generated',
-        message: `Spec 생성 완료 — ${result.value.goal.slice(0, 50)}`,
-      });
-      return JSON.stringify(
-        {
-          status: 'generated',
-          spec: result.value,
-        },
-        null,
-        2,
-      );
+      if (!result.ok) return specErrorReply(result.error.message);
+      return generatedSpecReply(result.value, session);
     }
 
     // Call 1: return prompt for caller LLM to generate spec
@@ -139,13 +100,7 @@ export function handleSpecPassthrough(
       2,
     );
   } catch (e) {
-    return JSON.stringify(
-      {
-        error: errorMessage(e),
-      },
-      null,
-      2,
-    );
+    return specErrorReply(errorMessage(e));
   }
 }
 
