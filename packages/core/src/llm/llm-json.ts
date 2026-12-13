@@ -6,7 +6,7 @@ export type LlmJson =
 
 /**
  * 첫 `{`부터 마지막 `}`까지를 JSON으로 읽는다. 모델이 앞뒤에 설명을 붙여도 읽히게 하려는 것이다.
- * 질문 생성, 해상도 채점, 스펙 추출, 압축 요약이 이 함수 하나로 응답을 읽는다.
+ * 인터뷰 질문 생성, 해상도 채점, 스펙 추출, 압축 요약과 explain 심판, 코드 지식 요약이 이 함수 하나로 응답을 읽는다.
  */
 export function readLlmJson(content: string): LlmJson {
   const match = content.match(/\{[\s\S]*\}/);

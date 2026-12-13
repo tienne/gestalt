@@ -33,6 +33,7 @@ import {
 import { EVIDENCE_WORDS, groundingOf, type Grounding } from './grounding.js';
 import { coreTerms, extractTerms, findTermUses, type Term, type TermUse } from './terms.js';
 import { errorMessage } from '#core/core/errors.js';
+import { readLlmJsonObject } from '#core/llm/llm-json.js';
 
 export { EXIT_CODE, MAX_ATTEMPTS, type Decision, type NextAction, type Verdict };
 
@@ -573,27 +574,18 @@ export async function judgeAccuracy(adapter: LLMAdapter, input: JudgeInput): Pro
 }
 
 function parseJudge(raw: string): AxisResult | null {
-  const match = raw.match(/\{[\s\S]*\}/);
-  if (!match) return null;
+  const data = readLlmJsonObject(raw);
+  if (!data) return null;
 
-  try {
-    const data = JSON.parse(match[0]) as {
-      verdict?: unknown;
-      detail?: unknown;
-      evidence?: unknown;
-    };
-    const verdict = typeof data.verdict === 'string' ? data.verdict : '';
-    if (!VERDICTS.includes(verdict)) return null;
+  const verdict = typeof data.verdict === 'string' ? data.verdict : '';
+  if (!VERDICTS.includes(verdict)) return null;
 
-    return {
-      axis: 'accuracy',
-      verdict: verdict as Verdict,
-      detail: typeof data.detail === 'string' ? data.detail : '',
-      evidence: Array.isArray(data.evidence) ? data.evidence.map(String).slice(0, 5) : undefined,
-    };
-  } catch {
-    return null;
-  }
+  return {
+    axis: 'accuracy',
+    verdict: verdict as Verdict,
+    detail: typeof data.detail === 'string' ? data.detail : '',
+    evidence: Array.isArray(data.evidence) ? data.evidence.map(String).slice(0, 5) : undefined,
+  };
 }
 
 // --- 다음 행동 ---------------------------------------------------------------
