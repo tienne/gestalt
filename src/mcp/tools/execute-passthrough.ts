@@ -29,7 +29,8 @@ import {
   handleSpawn,
   handleEvolutionViz,
 } from './execute/utility.js';
-import { formatError, formatPlanError, resolveExecuteSessionInput } from './execute/utils.js';
+import { formatPlanError, resolveExecuteSessionInput } from './execute/utils.js';
+import { formatError } from './tool-failure.js';
 
 const handlers: Record<string, ExecuteHandler> = {
   start: handleStart,

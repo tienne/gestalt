@@ -10,11 +10,11 @@ import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import {
   completedReply,
   compressedReply,
-  formatError,
   loadTopicMemory,
   memoryStartFields,
   rememberCompression,
 } from './interview-common.js';
+import { formatError } from './tool-failure.js';
 
 export async function handleInterviewPassthrough(
   engine: PassthroughEngine,

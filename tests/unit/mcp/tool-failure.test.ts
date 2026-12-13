@@ -7,7 +7,6 @@ import { PlanRepositoryError } from '#core/core/errors.js';
 import { EventStore } from '#core/events/store.js';
 import { fail, failEach, flatFail, formatError } from '../../../src/mcp/tools/tool-failure.js';
 import * as executeUtils from '../../../src/mcp/tools/execute/utils.js';
-import * as interviewCommon from '../../../src/mcp/tools/interview-common.js';
 import { handlePeer } from '../../../src/mcp/tools/peer.js';
 import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
 import { handleBenchmarkPassthrough } from '../../../src/mcp/tools/benchmark-passthrough.js';
@@ -93,11 +92,6 @@ describe('formatError를 다시 내보내는 자리', () => {
     expect(executeUtils.formatPlanError(new Error('boom'))).toBe(
       JSON.stringify({ error: 'boom' }, null, 2),
     );
-  });
-
-  it('interview-common과 execute/utils는 같은 formatError를 쓴다', () => {
-    expect(interviewCommon.formatError).toBe(formatError);
-    expect(executeUtils.formatError).toBe(formatError);
   });
 });
 

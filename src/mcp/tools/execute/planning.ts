@@ -6,7 +6,8 @@ import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engin
 import type { ExecuteInput } from '../../schemas.js';
 import type { ExecuteSession, PlanningStepResult, NextActionGuide } from '#core/core/types.js';
 import type { IHostAdapter } from '../../host-adapter.js';
-import { formatError, formatPlanError, stripContextPrompts } from './utils.js';
+import { formatPlanError, stripContextPrompts } from './utils.js';
+import { formatError } from '../tool-failure.js';
 import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-labels.js';
 import { specSchema } from '#engine/spec/schema.js';
 import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';

@@ -67,8 +67,6 @@ export function applyTaskContextFilters(
   return verbose ? slimmed : (stripContextPrompts(slimmed) as Record<string, unknown>);
 }
 
-export { formatError };
-
 export function formatPlanError(error: unknown, sessionId?: string): string {
   if (error instanceof PlanRepositoryError)
     return formatError(error.message, {
