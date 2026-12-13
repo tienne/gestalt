@@ -92,7 +92,7 @@ export interface InitialExecuteSessionInput {
   timestamp: string;
 }
 
-/** 시작 이벤트 하나만 반영한 세션. 새로 만들 때와 이벤트를 다시 접을 때 같은 꼴을 쓴다 */
+/** 시작 이벤트 하나만 반영한 세션. 새로 만들 때와 이벤트로 세션을 복원할 때 같은 꼴을 쓴다 */
 export function createInitialExecuteSession(input: InitialExecuteSessionInput): ExecuteSession {
   const { preparedPlan } = input;
   return {
