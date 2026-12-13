@@ -51,6 +51,12 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > go — import 한
       "targetId": "file:github.com/acme/util",
     },
     {
+      "kind": "IMPORTS_FROM",
+      "line": 9,
+      "sourceId": "file:/repo/pkg/acme/store.go",
+      "targetId": "file:github.com/acme/alias/pkg",
+    },
+    {
       "kind": "CONTAINS",
       "line": 13,
       "sourceId": "file:/repo/pkg/acme/store.go",
@@ -73,6 +79,12 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > go — import 한
       "line": 27,
       "sourceId": "file:/repo/pkg/acme/store.go",
       "targetId": "function:/repo/pkg/acme/store.go:Get",
+    },
+    {
+      "kind": "CONTAINS",
+      "line": 31,
+      "sourceId": "file:/repo/pkg/acme/store.go",
+      "targetId": "function:/repo/pkg/acme/store.go:indented",
     },
   ],
   "nodes": [
@@ -114,6 +126,14 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > go — import 한
       "kind": "Function",
       "lineStart": 27,
       "name": "Get",
+    },
+    {
+      "filePath": "/repo/pkg/acme/store.go",
+      "id": "function:/repo/pkg/acme/store.go:indented",
+      "isTest": false,
+      "kind": "Function",
+      "lineStart": 31,
+      "name": "indented",
     },
     {
       "filePath": "/repo/pkg/acme/store.go",

@@ -368,6 +368,29 @@ describe('정규식 언어 플러그인 선언 인식', () => {
       [EdgeKind.INHERITS, `class:${filePath}:Box`, `class:${filePath}:Holder`],
     ]);
   });
+
+  it('go — 별칭 붙은 import와 들여쓴 func', () => {
+    const src = [
+      'import single "github.com/acme/single"',
+      'import (',
+      '\talias "github.com/acme/alias"',
+      '\t_ "github.com/acme/blank"',
+      '\t. "github.com/acme/dot"',
+      ')',
+      '\tfunc indented() {}',
+      '  func (s *Store) Method() {}',
+    ].join('\n');
+    const result = goPlugin.parse('/repo/pkg/a.go', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual(['indented', 'Method']);
+    expect(
+      result.edges.filter((e) => e.kind === EdgeKind.IMPORTS_FROM).map((e) => e.targetId),
+    ).toEqual([
+      'file:github.com/acme/single',
+      'file:github.com/acme/alias',
+      'file:github.com/acme/blank',
+      'file:github.com/acme/dot',
+    ]);
+  });
 });
 
 describe('LineGraphBuilder 엣지 중복 제거', () => {
