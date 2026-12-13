@@ -21,12 +21,12 @@ PLANNING_PRINCIPLE_SEQUENCE = [
 
 소스: `packages/core/src/core/constants.ts`
 
-| 단계 | 원리 | 역할 |
-|:---:|:---:|:---|
-| 1 | **전경과 배경** | AC를 core(MVP)와 enhancement로 분류해요. 실행 우선순위를 결정해요. |
-| 2 | **폐쇄성** | 각 AC에서 암묵적 요구사항을 발굴해 원자 태스크로 변환해요. |
-| 3 | **근접성** | 연관 태스크를 그룹(병렬 실행 단위)으로 묶어 TaskGroup을 생성해요. |
-| 4 | **연속성** | 의존성 순환 여부를 검증하고 임계 경로(critical path)를 확정해요. |
+| 단계 |      원리       | 역할                                                               |
+| :--: | :-------------: | :----------------------------------------------------------------- |
+|  1   | **전경과 배경** | AC를 core(MVP)와 enhancement로 분류해요. 실행 우선순위를 결정해요. |
+|  2   |   **폐쇄성**    | 각 AC에서 암묵적 요구사항을 발굴해 원자 태스크로 변환해요.         |
+|  3   |   **근접성**    | 연관 태스크를 그룹(병렬 실행 단위)으로 묶어 TaskGroup을 생성해요.  |
+|  4   |   **연속성**    | 의존성 순환 여부를 검증하고 임계 경로(critical path)를 확정해요.   |
 
 ---
 
@@ -188,24 +188,24 @@ ges_execute({
 
 `execute_start`에 `cwd`를 전달하면 active context 파일과 세션 힌트를 자동으로 생성하고 관리해요.
 
-| 파일 | 위치 | 내용 |
-|:---|:---|:---|
-| `.claude/rules/gestalt-active.md` | `{cwd}/.claude/rules/` | `client: "claude-code"` 또는 `"both"`일 때 goal / constraints / 현재 태스크 |
-| `AGENTS.md` 관리 섹션 | `{cwd}/AGENTS.md` | `client: "codex"` 또는 `"both"`일 때 goal / constraints / 현재 태스크 |
-| `.grok/rules/gestalt-active.md` | `{cwd}/.grok/rules/` | `client: "grok"`일 때만 goal / constraints / 현재 태스크. `"both"`는 이 경로를 쓰지 않음 |
-| `.gestalt/active-session.json` | `{cwd}/.gestalt/` | sessionId + specId |
+| 파일                              | 위치                   | 내용                                                                                     |
+| :-------------------------------- | :--------------------- | :--------------------------------------------------------------------------------------- |
+| `.claude/rules/gestalt-active.md` | `{cwd}/.claude/rules/` | `client: "claude-code"` 또는 `"both"`일 때 goal / constraints / 현재 태스크              |
+| `AGENTS.md` 관리 섹션             | `{cwd}/AGENTS.md`      | `client: "codex"` 또는 `"both"`일 때 goal / constraints / 현재 태스크                    |
+| `.grok/rules/gestalt-active.md`   | `{cwd}/.grok/rules/`   | `client: "grok"`일 때만 goal / constraints / 현재 태스크. `"both"`는 이 경로를 쓰지 않음 |
+| `.gestalt/active-session.json`    | `{cwd}/.gestalt/`      | sessionId + specId                                                                       |
 
 `.claude/rules/` 디렉토리의 파일은 Claude Code 세션 시작 시 자동으로 로드돼요. Codex에서는 `AGENTS.md`의 managed section이 새 세션의 지속 컨텍스트가 됩니다. Grok은 `.grok/rules/`를 항상 스캔해요. 실행 중인 현재 턴에서는 MCP 응답의 `taskContext`와 `executeContext`를 우선해서 따르세요. 실제 write 경로는 `src/mcp/host-adapter.ts`예요.
 
-| 액션 | 동작 |
-|:---|:---|
-| `execute_start` | 두 파일 생성 |
-| `execute_task` | active context의 currentTask 업데이트 |
-| `evolve_patch` | active context의 Spec 정보 업데이트 |
-| 세션 종료 (`completed` / `terminated` / `human_escalation`) | 두 파일 삭제 |
-| `awaiting_human` (사람 판단 대기) | 그대로 둠. `gate_resolve`에서 `restart`나 `abort`를 고르면 그때 삭제 |
+| 액션                                                        | 동작                                                                 |
+| :---------------------------------------------------------- | :------------------------------------------------------------------- |
+| `execute_start`                                             | 두 파일 생성                                                         |
+| `execute_task`                                              | active context의 currentTask 업데이트                                |
+| `evolve_patch`                                              | active context의 Spec 정보 업데이트                                  |
+| 세션 종료 (`completed` / `terminated` / `human_escalation`) | 두 파일 삭제                                                         |
+| `awaiting_human` (사람 판단 대기)                           | 그대로 둠. `gate_resolve`에서 `restart`나 `abort`를 고르면 그때 삭제 |
 
-소스: `packages/engine/src/execute/rule-writer.ts`
+소스: `packages/engine/src/execute/rule-writer.ts`, `src/mcp/host-adapter.ts`
 
 ---
 
@@ -272,31 +272,31 @@ ges_execute({
 
 `role-agents/` 디렉토리에 있어요. 사용자 `agents/`의 `role: true` 에이전트와 병합해서 로드하고, 이름이 같으면 커스텀 에이전트가 우선해요.
 
-| 에이전트 | 도메인 |
-|:---|:---|
-| `architect` | 시스템 설계, API |
-| `backend-developer` | 서버, DB |
-| `frontend-developer` | UI, React |
-| `designer` | UX, 접근성 |
-| `devops-engineer` | CI/CD, 인프라 |
-| `product-planner` | 요구사항, 비즈니스 |
-| `qa-engineer` | 테스트, 품질 |
-| `researcher` | 기술 조사 |
+| 에이전트             | 도메인             |
+| :------------------- | :----------------- |
+| `architect`          | 시스템 설계, API   |
+| `backend-developer`  | 서버, DB           |
+| `frontend-developer` | UI, React          |
+| `designer`           | UX, 접근성         |
+| `devops-engineer`    | CI/CD, 인프라      |
+| `product-planner`    | 요구사항, 비즈니스 |
+| `qa-engineer`        | 테스트, 품질       |
+| `researcher`         | 기술 조사          |
 
 ---
 
 ## MCP 액션 요약
 
-| 액션 | 설명 |
-|:---|:---|
-| `start` | Spec 제출 → Planning 세션 시작 |
-| `plan_step` | 각 원리 단계 결과 제출 |
-| `plan_complete` | 실행 계획 조립 → ExecutionPlan 반환 |
-| `execute_start` | Execution Phase 시작 → 첫 태스크 컨텍스트. `cwd` 전달 시 client에 맞는 active context 자동 생성 |
-| `execute_task` | 태스크 결과 제출 → driftScore + 다음 태스크. 완료 5개 초과 시 `compressionAvailable: true` |
-| `role_match` | Role Agent 매칭 (2-Call) |
-| `role_consensus` | 다중 관점 합의 (2-Call) |
-| `status` | 세션 상태 조회 |
+| 액션             | 설명                                                                                            |
+| :--------------- | :---------------------------------------------------------------------------------------------- |
+| `start`          | Spec 제출 → Planning 세션 시작                                                                  |
+| `plan_step`      | 각 원리 단계 결과 제출                                                                          |
+| `plan_complete`  | 실행 계획 조립 → ExecutionPlan 반환                                                             |
+| `execute_start`  | Execution Phase 시작 → 첫 태스크 컨텍스트. `cwd` 전달 시 client에 맞는 active context 자동 생성 |
+| `execute_task`   | 태스크 결과 제출 → driftScore + 다음 태스크. 완료 5개 초과 시 `compressionAvailable: true`      |
+| `role_match`     | Role Agent 매칭 (2-Call)                                                                        |
+| `role_consensus` | 다중 관점 합의 (2-Call)                                                                         |
+| `status`         | 세션 상태 조회                                                                                  |
 
 ---
 
@@ -318,15 +318,16 @@ ges_execute({
 
 ## 소스 코드 참조
 
-| 파일 | 역할 |
-|:---|:---|
-| `packages/engine/src/execute/passthrough-engine.ts` | Passthrough 모드 Execute 핸들러 |
-| `packages/engine/src/execute/dag-validator.ts` | Kahn's Algorithm DAG 검증 |
-| `packages/engine/src/execute/drift-detector.ts` | Jaccard 기반 드리프트 측정 |
-| `packages/engine/src/execute/session-manager.ts` | ExecuteSession 상태 관리 |
-| `packages/engine/src/agent/role-agent-registry.ts` | RoleAgentRegistry |
-| `packages/engine/src/agent/role-match-engine.ts` | 에이전트 매칭 컨텍스트 생성 |
-| `packages/engine/src/agent/role-consensus-engine.ts` | 다중 관점 합성 |
-| `packages/core/src/core/constants.ts` | PLANNING_PRINCIPLE_SEQUENCE, DRIFT_WEIGHTS |
-| `packages/engine/src/execute/rule-writer.ts` | `gestalt-active.md` 및 `active-session.json` 라이프사이클 관리 |
-| `src/mcp/tools/execute-passthrough.ts` | MCP 핸들러 |
+| 파일                                                 | 역할                                                                                           |
+| :--------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
+| `packages/engine/src/execute/passthrough-engine.ts`  | Passthrough 모드 Execute 핸들러                                                                |
+| `packages/engine/src/execute/dag-validator.ts`       | Kahn's Algorithm DAG 검증                                                                      |
+| `packages/engine/src/execute/drift-detector.ts`      | Jaccard 기반 드리프트 측정                                                                     |
+| `packages/engine/src/execute/session-manager.ts`     | ExecuteSession 상태 관리                                                                       |
+| `packages/engine/src/agent/role-agent-registry.ts`   | RoleAgentRegistry                                                                              |
+| `packages/engine/src/agent/role-match-engine.ts`     | 에이전트 매칭 컨텍스트 생성                                                                    |
+| `packages/engine/src/agent/role-consensus-engine.ts` | 다중 관점 합성                                                                                 |
+| `packages/core/src/core/constants.ts`                | PLANNING_PRINCIPLE_SEQUENCE, DRIFT_WEIGHTS                                                     |
+| `packages/engine/src/execute/rule-writer.ts`         | `active-session.json` 라이프사이클, 규칙 내용 포맷, `AGENTS.md` 구간 헬퍼, 규칙 파일 경로 상수 |
+| `src/mcp/host-adapter.ts`                            | 클라이언트별 규칙 파일 쓰기와 삭제                                                             |
+| `src/mcp/tools/execute-passthrough.ts`               | MCP 핸들러                                                                                     |
