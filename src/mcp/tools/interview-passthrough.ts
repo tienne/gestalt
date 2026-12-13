@@ -6,7 +6,14 @@ import type { RelatedSpecOptions } from '#core/memory/memory-context-injector.js
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
-import { loadTopicMemory, memoryStartFields, rememberCompression } from './interview-memory.js';
+import {
+  completedReply,
+  compressedReply,
+  formatError,
+  loadTopicMemory,
+  memoryStartFields,
+  rememberCompression,
+} from './interview-common.js';
 
 export async function handleInterviewPassthrough(
   engine: PassthroughEngine,
@@ -128,17 +135,7 @@ export async function handleInterviewPassthrough(
         const result = engine.compress(input.sessionId, input.compressedSummary);
         if (!result.ok) return formatError(result.error.message);
         rememberCompression(input.sessionId, input.compressedSummary);
-        const { roundsCompressed } = result.value;
-        return JSON.stringify(
-          {
-            status: 'compressed',
-            sessionId: input.sessionId,
-            roundsCompressed,
-            message: `Context compressed (${roundsCompressed} rounds summarized). Continue with respond action.`,
-          },
-          null,
-          2,
-        );
+        return compressedReply(input.sessionId, result.value.roundsCompressed);
       }
 
       // Call 1: 요약을 만들 프롬프트를 돌려준다
@@ -170,17 +167,9 @@ export async function handleInterviewPassthrough(
         message: `인터뷰 완료 — ${result.value.rounds.length}라운드, 해상도: ${result.value.resolutionScore?.overall.toFixed(2) ?? 'N/A'}`,
       });
 
-      return JSON.stringify(
-        {
-          status: 'completed',
-          sessionId: result.value.sessionId,
-          totalRounds: result.value.rounds.length,
-          finalResolutionScore: result.value.resolutionScore?.overall.toFixed(2) ?? 'N/A',
-          forced: result.value.forcedComplete === true,
-          message: 'Interview completed. Use ges_generate_spec to generate a spec.',
-        },
-        null,
-        2,
+      return completedReply(
+        result.value,
+        'Interview completed. Use ges_generate_spec to generate a spec.',
       );
     }
   }
@@ -200,8 +189,4 @@ function formatScore(score: ResolutionScore) {
     })),
     contradictions: score.contradictions ?? [],
   };
-}
-
-function formatError(message: string): string {
-  return JSON.stringify({ error: message }, null, 2);
 }

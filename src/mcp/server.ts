@@ -55,6 +55,7 @@ import {
   agentCreateInputSchema,
   benchmarkInputSchema,
   statusInputSchema,
+  type StatusInput,
   codeGraphInputSchema,
   graphVisualizeInputSchema,
   prInputSchema,
@@ -182,6 +183,10 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
   const executeRemoved = ptExecuteEngine.getSessionManager().cleanup();
   logger.info('session.cleanup', { module: 'execute', removed: executeRemoved });
 
+  // 두 모드는 세션을 꺼내는 엔진만 다르다. 응답은 status.ts의 buildStatusResponse가 만든다
+  let statusHandler: (input: StatusInput) => string = (input) =>
+    handleStatusPassthrough(ptEngine, ptExecuteEngine, input, config, clientDetection);
+
   if (usePassthroughInterview) {
     // ─── Passthrough mode: prompts returned to the caller LLM ───
     const interviewRemoved = ptEngine.getSessionManager().cleanup();
@@ -307,28 +312,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
       },
     );
 
-    guardedTool(
-      'ges_status',
-      'Check the status of interview and execute sessions.',
-      {
-        sessionId: z
-          .string()
-          .optional()
-          .describe(
-            "Specific session ID to check (omit for all sessions). 'latest'(가장 최근 갱신)도 가능하고, sessionType='execute'/'all'이면 'active'(현재 활성 실행 세션)도 가능.",
-          ),
-        sessionType: z
-          .enum(['interview', 'execute', 'all'])
-          .optional()
-          .default('all')
-          .describe('Filter by session type (default: all)'),
-      },
-      (params) => {
-        const input = statusInputSchema.parse(params);
-        const result = handleStatus(engine, input, eventStore, config, clientDetection);
-        return toolReply(result);
-      },
-    );
+    statusHandler = (input) => handleStatus(engine, input, eventStore, config, clientDetection);
   }
 
   guardedTool(
@@ -438,32 +422,24 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
     },
   );
 
-  if (usePassthroughInterview) {
-    guardedTool(
-      'ges_status',
-      'Check the status of interview and execute sessions.',
-      {
-        sessionId: z
-          .string()
-          .optional()
-          .describe(
-            "Specific session ID to check (omit for all sessions). 'latest'(가장 최근 갱신)도 가능하고, sessionType='execute'/'all'이면 'active'(현재 활성 실행 세션)도 가능.",
-          ),
-        sessionType: z.enum(['interview', 'execute', 'all']).optional().default('all'),
-      },
-      (params) => {
-        const input = statusInputSchema.parse(params);
-        const result = handleStatusPassthrough(
-          ptEngine,
-          ptExecuteEngine,
-          input,
-          config,
-          clientDetection,
-        );
-        return toolReply(result);
-      },
-    );
-  }
+  guardedTool(
+    'ges_status',
+    'Check the status of interview and execute sessions.',
+    {
+      sessionId: z
+        .string()
+        .optional()
+        .describe(
+          "Specific session ID to check (omit for all sessions). 'latest'(가장 최근 갱신)도 가능하고, sessionType='execute'/'all'이면 'active'(현재 활성 실행 세션)도 가능.",
+        ),
+      sessionType: z
+        .enum(['interview', 'execute', 'all'])
+        .optional()
+        .default('all')
+        .describe('Filter by session type (default: all)'),
+    },
+    (params) => toolReply(statusHandler(statusInputSchema.parse(params))),
+  );
 
   guardedTool(
     'ges_code_graph',

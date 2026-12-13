@@ -1,8 +1,16 @@
 import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { InterviewInput } from '../schemas.js';
+import type { ResolutionScore } from '#core/core/types.js';
 import type { RelatedSpecOptions } from '#core/memory/memory-context-injector.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
-import { loadTopicMemory, memoryStartFields, rememberCompression } from './interview-memory.js';
+import {
+  completedReply,
+  compressedReply,
+  formatError,
+  loadTopicMemory,
+  memoryStartFields,
+  rememberCompression,
+} from './interview-common.js';
 
 export async function handleInterview(
   engine: InterviewEngine,
@@ -51,22 +59,9 @@ export async function handleInterview(
           sessionId: session.sessionId,
           roundNumber: session.rounds.length,
           question: nextQuestion,
-          resolutionScore: {
-            overall: resolutionScore.overall.toFixed(2),
-            isReady: resolutionScore.isReady,
-            dimensions: resolutionScore.dimensions.map((d) => ({
-              name: d.name,
-              clarity: d.clarity.toFixed(2),
-              principle: d.gestaltPrinciple,
-            })),
-            contradictions: resolutionScore.contradictions ?? [],
-          },
+          resolutionScore: formatScore(resolutionScore),
           ...(needsCompression && { needsCompression }),
-          message: resolutionScore.isReady
-            ? 'Resolution threshold met! You can now complete the interview and generate a spec.'
-            : needsCompression
-              ? 'Earlier rounds are getting long. Call compress to summarize them, then keep answering.'
-              : `Resolution: ${(resolutionScore.overall * 100).toFixed(0)}% — continue answering to increase resolution.`,
+          message: respondMessage(resolutionScore, needsCompression === true),
         },
         null,
         2,
@@ -82,16 +77,7 @@ export async function handleInterview(
       return JSON.stringify(
         {
           status: 'scored',
-          resolutionScore: {
-            overall: result.value.overall.toFixed(2),
-            isReady: result.value.isReady,
-            dimensions: result.value.dimensions.map((d) => ({
-              name: d.name,
-              clarity: d.clarity.toFixed(2),
-              principle: d.gestaltPrinciple,
-            })),
-            contradictions: result.value.contradictions ?? [],
-          },
+          resolutionScore: formatScore(result.value),
         },
         null,
         2,
@@ -104,17 +90,9 @@ export async function handleInterview(
       const result = engine.complete(input.sessionId, input.force);
       if (!result.ok) return formatError(result.error.message);
 
-      return JSON.stringify(
-        {
-          status: 'completed',
-          sessionId: result.value.sessionId,
-          totalRounds: result.value.rounds.length,
-          finalResolutionScore: result.value.resolutionScore?.overall.toFixed(2) ?? 'N/A',
-          forced: result.value.forcedComplete === true,
-          message: 'Interview completed. You can now generate a spec with ges_generate_spec.',
-        },
-        null,
-        2,
+      return completedReply(
+        result.value,
+        'Interview completed. You can now generate a spec with ges_generate_spec.',
       );
     }
 
@@ -125,18 +103,7 @@ export async function handleInterview(
       const result = await engine.compress(input.sessionId, input.compressedSummary);
       if (!result.ok) return formatError(result.error.message);
       rememberCompression(input.sessionId, result.value.summary);
-
-      const { roundsCompressed } = result.value;
-      return JSON.stringify(
-        {
-          status: 'compressed',
-          sessionId: input.sessionId,
-          roundsCompressed,
-          message: `Context compressed (${roundsCompressed} rounds summarized). Continue with respond action.`,
-        },
-        null,
-        2,
-      );
+      return compressedReply(input.sessionId, result.value.roundsCompressed);
     }
 
     default: {
@@ -146,6 +113,25 @@ export async function handleInterview(
   }
 }
 
-function formatError(message: string): string {
-  return JSON.stringify({ error: message }, null, 2);
+function formatScore(score: ResolutionScore) {
+  return {
+    overall: score.overall.toFixed(2),
+    isReady: score.isReady,
+    dimensions: score.dimensions.map((d) => ({
+      name: d.name,
+      clarity: d.clarity.toFixed(2),
+      principle: d.gestaltPrinciple,
+    })),
+    contradictions: score.contradictions ?? [],
+  };
+}
+
+function respondMessage(score: ResolutionScore, needsCompression: boolean): string {
+  if (score.isReady) {
+    return 'Resolution threshold met! You can now complete the interview and generate a spec.';
+  }
+  if (needsCompression) {
+    return 'Earlier rounds are getting long. Call compress to summarize them, then keep answering.';
+  }
+  return `Resolution: ${(score.overall * 100).toFixed(0)}% — continue answering to increase resolution.`;
 }
