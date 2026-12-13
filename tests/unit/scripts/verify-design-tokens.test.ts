@@ -330,6 +330,12 @@ describe('findPendingProblems', () => {
       expect.stringContaining('기준(2개)보다 많다'),
     ]);
   });
+
+  it('메시지에 비교한 기준 ref를 적는다', () => {
+    expect(findPendingProblems([entry('#123456', 3)], 2, 'origin/feat/pr-1')).toEqual([
+      expect.stringContaining('origin/feat/pr-1 기준(2개)보다 많다'),
+    ]);
+  });
 });
 
 function git(cwd: string, args: string[]) {

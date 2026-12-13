@@ -4,19 +4,21 @@
  *
  * 예외는 scripts/design-tokens-allowlist.json 한 파일에서만 받는다. 개수 대조는
  * scripts/lib/allowlist-ratchet.ts의 틀을 쓴다(늘어도 줄어도 실패).
- * pending 합계는 origin/main의 목록과 비교한다. 같은 PR 안의 숫자와 비교하면 그 숫자를
- * 함께 올리는 것으로 검사를 넘길 수 있어서다. main에 push한 빌드에서는 origin/main이 HEAD와
+ * pending 합계는 기준 ref(PR CI면 그 PR의 base, 아니면 origin/main)의 목록과 비교한다. 같은 PR 안의 숫자와
+ * 비교하면 그 숫자를 함께 올리는 것으로 검사를 넘길 수 있어서다. main에 push한 빌드에서는 origin/main이 HEAD와
  * 같아 자기 자신과 비교하므로 pending 증가는 PR 단계에서만 막힌다.
  */
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  BASELINE_REF,
   type FoundCounts,
   type RatchetEntry,
   type RatchetSpec,
   findRatchetProblems,
   findRatchetShapeProblems,
+  baselineRef,
   readBaselineList,
   readEntries,
 } from './lib/allowlist-ratchet.js';
@@ -25,7 +27,7 @@ const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
 
 export const ALLOWLIST_PATH = 'scripts/design-tokens-allowlist.json';
-export const BASELINE_REF = 'origin/main';
+export { BASELINE_REF };
 export const REASONS = ['brand', 'external-dom', 'pending'] as const;
 export type AllowReason = (typeof REASONS)[number];
 
@@ -287,21 +289,25 @@ export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_
   return list === undefined ? 0 : sumByReason(list).pending;
 }
 
-export function findPendingProblems(entries: unknown, baseline: number): string[] {
+export function findPendingProblems(
+  entries: unknown,
+  baseline: number,
+  ref: string = BASELINE_REF,
+): string[] {
   const pending = sumByReason(entries).pending;
   if (pending <= baseline) return [];
   return [
-    `pending 합계가 ${pending}개로 ${BASELINE_REF} 기준(${baseline}개)보다 많다. 새 색은 토큰으로 바꾼다`,
+    `pending 합계가 ${pending}개로 ${ref} 기준(${baseline}개)보다 많다. 새 색은 토큰으로 바꾼다`,
   ];
 }
 
 /** 검사를 돌려 종료 코드를 돌려준다. 테스트가 임시 레포로 부를 수 있게 root를 받는다 */
-export function run(root: string = ROOT): number {
+export function run(root: string = ROOT, ref: string = BASELINE_REF): number {
   const entries = readAllowlist(root);
   const found = scanFiles(collectFiles(root), (file) => readFileSync(join(root, file), 'utf8'));
   const problems = findAllowlistProblems(found, entries);
   try {
-    problems.push(...findPendingProblems(entries, readPendingBaseline(root)));
+    problems.push(...findPendingProblems(entries, readPendingBaseline(root, ref), ref));
   } catch (error) {
     problems.push(error instanceof Error ? error.message : String(error));
   }
@@ -320,5 +326,7 @@ export function run(root: string = ROOT): number {
 
 if (process.argv[1] && resolve(process.argv[1]) === __filename) {
   const rootArg = process.argv.indexOf('--root');
-  process.exit(run(rootArg === -1 ? ROOT : resolve(process.argv[rootArg + 1] ?? ROOT)));
+  process.exit(
+    run(rootArg === -1 ? ROOT : resolve(process.argv[rootArg + 1] ?? ROOT), baselineRef()),
+  );
 }

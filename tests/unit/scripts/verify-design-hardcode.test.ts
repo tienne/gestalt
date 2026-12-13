@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  baselineRef,
   collectFiles,
   findBaselineProblems,
   findRatchetProblems,
@@ -235,16 +234,6 @@ describe('findBaselineProblems 파일 이동', () => {
     expect(problems).toEqual([
       expect.stringContaining('src/moved.ts: radius 기록이 1개로 origin/main 기준(0개)보다 많다'),
     ]);
-  });
-});
-
-describe('baselineRef', () => {
-  it('PR CI의 base 브랜치를 쓰고 없거나 이상한 값이면 origin/main이다', () => {
-    expect(baselineRef({})).toBe('origin/main');
-    expect(baselineRef({ GITHUB_BASE_REF: 'feat/pr-1' })).toBe('origin/feat/pr-1');
-    expect(baselineRef({ GITHUB_BASE_REF: '--upload-pack=x' })).toBe('origin/main');
-    expect(baselineRef({ GITHUB_BASE_REF: 'a..b' })).toBe('origin/main');
-    expect(baselineRef({ GITHUB_BASE_REF: '' })).toBe('origin/main');
   });
 });
 

@@ -4,6 +4,8 @@ import {
   type FoundCounts,
   type RatchetSpec,
   addFound,
+  baselineRef,
+  compareCounts,
   findRatchetProblems,
   findTotalIncreaseProblems,
   sumCounts,
@@ -143,5 +145,50 @@ describe('합계 비교', () => {
     expect(findTotalIncreaseProblems('빈 catch', 6, 5, 'origin/main')).toEqual([
       expect.stringContaining('origin/main 기준(5개)보다 많다'),
     ]);
+  });
+});
+
+describe('compareCounts', () => {
+  const messages = {
+    over: (file: string, key: string, count: number, limit: number | undefined) =>
+      `over ${file} ${key} ${count}/${limit ?? '-'}`,
+    under: (file: string, key: string, count: number, limit: number) =>
+      `under ${file} ${key} ${count}/${limit}`,
+  };
+
+  it('늘어난 자리를 found 순서로 먼저, 줄어든 자리를 limits 순서로 뒤에 돌려준다', () => {
+    const counts = found([
+      ['b', 'x', 3],
+      ['a', 'y', 1],
+    ]);
+    const limits = [
+      { file: 'a', key: 'z', count: 2 },
+      { file: 'b', key: 'x', count: 2 },
+    ];
+    expect(compareCounts(counts, limits, messages)).toEqual([
+      'over b x 3/2',
+      'over a y 1/-',
+      'under a z 0/2',
+    ]);
+  });
+
+  it('목록에 없는 자리라도 0개면 문제로 보지 않는다', () => {
+    expect(compareCounts(found([['a', 'x', 0]]), [], messages)).toEqual([]);
+  });
+
+  it('normalizeKey로 대소문자가 다른 키를 같게 본다', () => {
+    const counts = found([['a', '#abcdef', 1]]);
+    const limits = [{ file: 'a', key: '#ABCDEF', count: 1 }];
+    expect(compareCounts(counts, limits, messages, (key) => key.toLowerCase())).toEqual([]);
+  });
+});
+
+describe('baselineRef', () => {
+  it('PR CI의 base 브랜치를 쓰고 없거나 이상한 값이면 origin/main이다', () => {
+    expect(baselineRef({})).toBe('origin/main');
+    expect(baselineRef({ GITHUB_BASE_REF: 'feat/pr-1' })).toBe('origin/feat/pr-1');
+    expect(baselineRef({ GITHUB_BASE_REF: '--upload-pack=x' })).toBe('origin/main');
+    expect(baselineRef({ GITHUB_BASE_REF: 'a..b' })).toBe('origin/main');
+    expect(baselineRef({ GITHUB_BASE_REF: '' })).toBe('origin/main');
   });
 });

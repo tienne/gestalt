@@ -3,16 +3,33 @@
  *
  * 늘어도 실패하고 줄어도 실패한다. 줄었는데 목록을 안 고치면 목록이 코드보다 커진 채로 남아
  * 다음에 그만큼 다시 늘려도 검사를 넘기게 되어서다. 같은 PR 안에서 목록 숫자를 함께 올려 넘기는 길은
- * 기준 ref(origin/main)의 목록 합계와 비교하는 readBaselineList로 막는다.
+ * 기준 ref(baselineRef)의 목록과 비교하는 readBaselineList로 막는다.
  * 예외는 목록 파일 하나에서만 받고 항목마다 reason 칸에 이유를 적는다. 코드 안 주석으로 끄는 길은 두지 않는다.
  */
 import { execFileSync } from 'node:child_process';
 
-/** 목록 한 줄을 검사용으로 읽은 모양. 파일 단위로만 세는 검사는 key가 빈 문자열이다 */
-export interface RatchetEntry {
+/** 기준 ref 기본값. PR CI 밖(로컬 gate, main push, nightly)에서 쓴다 */
+export const BASELINE_REF = 'origin/main';
+
+/**
+ * PR CI에서는 GitHub이 넣어 주는 base 브랜치로 비교한다. CI는 main을 base로 둔 PR에만 돌아서 이 값은 대개 main이다.
+ * 앞 PR 브랜치 위에 쌓은 PR은 CI가 안 돌고 로컬 gate에는 GITHUB_BASE_REF가 없어 origin/main과 비교한다.
+ * 브랜치 이름으로 못 쓰는 값이면 origin/main으로 돌아간다
+ */
+export function baselineRef(env: NodeJS.ProcessEnv = process.env): string {
+  const base = env.GITHUB_BASE_REF?.trim() ?? '';
+  return /^[\w.][\w./-]*$/.test(base) && !base.includes('..') ? `origin/${base}` : BASELINE_REF;
+}
+
+/** 파일과 키 하나에 허용한 개수 */
+export interface RatchetLimit {
   file: string;
   key: string;
   count: number;
+}
+
+/** 목록 한 줄을 검사용으로 읽은 모양. 파일 단위로만 세는 검사는 key가 빈 문자열이다 */
+export interface RatchetEntry extends RatchetLimit {
   reason: string;
 }
 
@@ -109,6 +126,45 @@ export function findRatchetShapeProblems(spec: RatchetSpec, list: unknown): stri
   return problems;
 }
 
+/** compareCounts가 문제마다 부르는 문구 */
+export interface CountMessages {
+  /** 허용보다 많을 때. limit이 undefined면 허용 목록에 없는 자리다 */
+  over: (file: string, key: string, count: number, limit: number | undefined) => string;
+  /** 허용보다 적을 때. key는 허용 목록에 적힌 그대로다 */
+  under: (file: string, key: string, count: number, limit: number) => string;
+}
+
+/**
+ * 찾은 개수와 허용 개수를 양방향으로 대조한다. 늘어난 자리를 found 순서로 먼저, 줄어든 자리를 limits 순서로 뒤에 돌려준다.
+ * 목록 파일의 모양이 검사마다 달라서 읽기는 부르는 쪽이 하고 여기서는 개수만 맞춘다
+ */
+export function compareCounts(
+  found: FoundCounts,
+  limits: readonly RatchetLimit[],
+  messages: CountMessages,
+  normalizeKey: (key: string) => string = (key) => key,
+): string[] {
+  const id = (file: string, key: string) => `${file}\u0000${normalizeKey(key)}`;
+  const allowed = new Map<string, RatchetLimit>();
+  for (const limit of limits) allowed.set(id(limit.file, limit.key), limit);
+
+  const problems: string[] = [];
+  for (const [file, counts] of found) {
+    for (const [key, count] of counts) {
+      const limit = allowed.get(id(file, key));
+      if (limit ? count > limit.count : count > 0) {
+        problems.push(messages.over(file, key, count, limit?.count));
+      }
+    }
+  }
+  for (const limit of limits) {
+    const count = found.get(limit.file)?.get(normalizeKey(limit.key)) ?? 0;
+    if (count < limit.count)
+      problems.push(messages.under(limit.file, limit.key, count, limit.count));
+  }
+  return problems;
+}
+
 /** 찾은 개수와 목록을 양방향으로 대조한다. 목록 모양 문제도 같이 돌려준다 */
 export function findRatchetProblems(
   spec: RatchetSpec,
@@ -116,30 +172,21 @@ export function findRatchetProblems(
   list: unknown,
 ): string[] {
   const problems = findRatchetShapeProblems(spec, list);
-  const entries = readEntries(spec, list);
-  const allowed = new Map<string, RatchetEntry>();
-  for (const entry of entries) allowed.set(entryKey(spec, entry.file, entry.key), entry);
-
-  for (const [file, counts] of found) {
-    for (const [key, count] of counts) {
-      const entry = allowed.get(entryKey(spec, file, key));
-      if (!entry) {
-        problems.push(spec.unlisted(file, key, count));
-      } else if (count > entry.count) {
-        problems.push(
-          `${file}: ${spec.subject(key)} ${count}개로 허용 목록(${entry.count}개)보다 많다`,
-        );
-      }
-    }
-  }
-  for (const entry of entries) {
-    const count = found.get(entry.file)?.get(normalize(spec, entry.key)) ?? 0;
-    if (count < entry.count) {
-      problems.push(
-        `${entry.file}: ${spec.subject(entry.key)} ${count}개로 줄었다. 허용 목록 count(${entry.count})를 ${count === 0 ? '지운다' : `${count}로 고친다`}`,
-      );
-    }
-  }
+  problems.push(
+    ...compareCounts(
+      found,
+      readEntries(spec, list),
+      {
+        over: (file, key, count, limit) =>
+          limit === undefined
+            ? spec.unlisted(file, key, count)
+            : `${file}: ${spec.subject(key)} ${count}개로 허용 목록(${limit}개)보다 많다`,
+        under: (file, key, count, limit) =>
+          `${file}: ${spec.subject(key)} ${count}개로 줄었다. 허용 목록 count(${limit})를 ${count === 0 ? '지운다' : `${count}로 고친다`}`,
+      },
+      (key) => normalize(spec, key),
+    ),
+  );
   return problems;
 }
 
@@ -235,4 +282,25 @@ export function findTotalIncreaseProblems(
   return [
     `${label} 합계가 ${total}개로 ${ref} 기준(${baseline}개)보다 많다. 새로 생긴 자리는 코드를 고친다`,
   ];
+}
+
+/**
+ * 목록 합계를 기준 ref의 목록 합계와 비교한다. 기준 ref에 목록 파일이 없으면 비교하지 않는다.
+ * 기준 목록을 못 읽으면 그 이유를 문제로 돌려준다
+ */
+export function findBaselineTotalProblems(
+  spec: RatchetSpec,
+  root: string,
+  ref: string,
+  path: string,
+  label: string,
+  total: number,
+): string[] {
+  try {
+    const base = readBaselineList(root, ref, path, '허용 목록 기준');
+    if (base === undefined) return [];
+    return findTotalIncreaseProblems(label, total, sumCounts(spec, base), ref);
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
 }
