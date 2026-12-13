@@ -9,6 +9,7 @@ import type { EmbeddingProvider } from '#core/llm/embedding-provider.js';
 import { DRIFT_WEIGHTS } from '#core/core/constants.js';
 import { log } from '#core/core/log.js';
 import { errorMessage } from '#core/core/errors.js';
+import { cosineSimilarityTruncated } from '#core/llm/vector.js';
 
 /** 편차 점수를 상태와 안내 문구로 나눈다. 이전 이벤트를 replay할 때도 같은 기준을 쓴다. */
 export function classifyDrift(
@@ -79,7 +80,7 @@ async function measureGoalDrift(spec: Spec, result: TaskExecutionResult): Promis
     const [goalVector, outputVector] = await provider.embed([spec.goal, result.output]);
     if (!goalVector || !outputVector) throw new Error('embedding provider returned no vectors');
 
-    const similarity = cosineSimilarity(goalVector, outputVector);
+    const similarity = cosineSimilarityTruncated(goalVector, outputVector);
     const score = Math.min(1, Math.max(0, 1 - similarity));
 
     return {
@@ -122,22 +123,6 @@ function getEmbeddingProvider(): Promise<EmbeddingProvider> {
     );
   }
   return embeddingProviderPromise;
-}
-
-function cosineSimilarity(a: number[], b: number[]): number {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++) {
-    const ai = a[i] ?? 0;
-    const bi = b[i] ?? 0;
-    dot += ai * bi;
-    normA += ai * ai;
-    normB += bi * bi;
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
 /**
