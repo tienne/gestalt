@@ -178,7 +178,9 @@ export function detectRelatedRepos(
 
 // ── 원격 ──────────────────────────────────────────────
 
-// URL로 받는 scheme. ssh 계열은 git 사용자로만, 나머지는 사용자 없이만 받는다
+// URL로 받는 scheme. ssh 계열은 git 사용자로만, 나머지는 사용자 없이만 받는다.
+// scp 꼴은 `git@`과 `git+git@`을 받는다
+const SCP_USERS = new Set(['git', 'git+git']);
 const NO_USER_SCHEMES = new Set(['http', 'https', 'git', 'git+http', 'git+https', 'git+git']);
 const GIT_USER_SCHEMES = new Set(['ssh', 'git+ssh']);
 const REPO_PART = /^[\w.-]+$/;
@@ -186,8 +188,9 @@ const REPO_PART = /^[\w.-]+$/;
 function acceptsRepoUrl(remote: GitRemote): boolean {
   if (remote.port || !REPO_PART.test(remote.owner ?? '') || !REPO_PART.test(remote.name ?? ''))
     return false;
-  const gitUser = remote.user?.toLowerCase() === 'git';
-  if (remote.scheme === null || GIT_USER_SCHEMES.has(remote.scheme)) return gitUser;
+  const user = remote.user?.toLowerCase() ?? null;
+  if (remote.scheme === null) return user !== null && SCP_USERS.has(user);
+  if (GIT_USER_SCHEMES.has(remote.scheme)) return user === 'git';
   return NO_USER_SCHEMES.has(remote.scheme) && remote.user === null;
 }
 

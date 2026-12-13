@@ -110,6 +110,14 @@ const ROWS: Row[] = [
     'acme',
   ],
   [
+    'git+git@github.com:acme/widget.git',
+    'github.com/acme/widget',
+    true,
+    'acme/widget',
+    { owner: 'acme', name: 'widget' },
+    'acme',
+  ],
+  [
     'https://www.github.com/acme/widget',
     'www.github.com/acme/widget',
     true,
