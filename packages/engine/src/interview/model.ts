@@ -43,6 +43,8 @@ export interface InterviewModel {
   summarize(context: CompressionContext): Promise<string | null>;
 }
 
+const SUMMARY_KEY = /"summary"\s*:/;
+
 export class LlmInterviewModel implements InterviewModel {
   private questions: QuestionGenerator;
   private scorer: ResolutionScorer;
@@ -86,8 +88,10 @@ export class LlmInterviewModel implements InterviewModel {
       temperature: 0.3,
     });
     const summary = readLlmJsonObject(response.content)?.['summary'];
-    if (typeof summary === 'string' && summary.trim() !== '') return summary;
-    // JSON을 못 읽었으면 본문을 요약으로 쓴다. 빈 응답만 요약 실패로 본다
+    if (typeof summary === 'string' && summary.trim() !== '') return summary.trim();
+    // summary 키를 적었는데 값이 비었거나 문자열이 아니면 JSON 원문을 요약으로 남기지 않는다
+    if (SUMMARY_KEY.test(response.content)) return null;
+    // 키가 없으면 산문 응답으로 보고 본문을 요약으로 쓴다
     const raw = response.content.trim();
     return raw === '' ? null : raw;
   }

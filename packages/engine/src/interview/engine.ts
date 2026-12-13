@@ -134,14 +134,17 @@ export class InterviewEngine {
   }
 
   /**
-   * 앞 라운드를 요약해 세션에 남긴다. summary를 넘기면 그대로 쓰고 없으면 LLM이 요약한다.
+   * 앞 라운드를 요약해 세션에 남긴다. summary가 비어 있지 않으면 그대로 쓰고 비었으면 LLM이 요약한다.
    */
   async compress(
     sessionId: string,
     summary?: string,
   ): Promise<Result<CompressResult, InterviewError>> {
     try {
-      const text = summary ?? (await this.model.summarize(this.flow.compressionContext(sessionId)));
+      const given = summary?.trim();
+      const text = given
+        ? given
+        : (await this.model.summarize(this.flow.compressionContext(sessionId)))?.trim();
       if (!text) return err(new InterviewError('Failed to compress: empty summary'));
       const roundsCompressed = this.flow.storeCompression(sessionId, text);
       return ok({ session: this.flow.sessions.get(sessionId), roundsCompressed, summary: text });
