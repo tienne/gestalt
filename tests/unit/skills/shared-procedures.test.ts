@@ -49,6 +49,8 @@ describe('미리보기 승인 공유 규칙', () => {
       expect(body).toContain('> **불변 규칙: 승인 없이는');
       expect(body).toContain('../_shared/approval-gate.md');
       expect(body).not.toMatch(/승인(?:이| 문구가) 모호하면\("음\.\.", "글쎄"\)/);
+      expect(body).not.toMatch(/\*\*명시 승인\*\*하기 전엔/);
+      expect(body).not.toContain('승인 문구가 모호하면');
     },
   );
 
