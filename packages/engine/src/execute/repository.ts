@@ -24,6 +24,7 @@ import type {
   HumanGateResolution,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
+import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
 import { computeReadyTaskIds } from './parallel-groups.js';
 import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
@@ -44,52 +45,50 @@ export function buildShortCircuitEvaluation(spec: Spec, reason: string): Evaluat
   };
 }
 
+/** 같은 taskId의 결과가 있으면 바꾸고(재시도) 없으면 뒤에 붙인다 */
+export function upsertTaskResult(session: ExecuteSession, taskResult: TaskExecutionResult): void {
+  const existingIdx = session.taskResults.findIndex((r) => r.taskId === taskResult.taskId);
+  if (existingIdx >= 0) {
+    session.taskResults[existingIdx] = taskResult;
+  } else {
+    session.taskResults.push(taskResult);
+  }
+}
+
+/**
+ * 실행 단계의 태스크 결과를 세션에 반영한다. 라이브 addTaskResult()와 replay가 같이 써서
+ * 재시작 뒤 복원한 세션도 completedTaskIds와 nextTaskIds가 라이브와 같다.
+ */
+export function applyTaskResult(session: ExecuteSession, taskResult: TaskExecutionResult): void {
+  upsertTaskResult(session, taskResult);
+  // resume이 이 목록을 쓴다. completed만 넣는다
+  if (taskResult.status === 'completed' && !session.completedTaskIds.includes(taskResult.taskId)) {
+    session.completedTaskIds.push(taskResult.taskId);
+  }
+  // nextTaskId를 nextTaskIds[0]에서 파생시켜 둘의 불일치를 구조적으로 차단한다
+  const plan = session.executionPlan;
+  if (plan) {
+    session.nextTaskIds = computeReadyTaskIds(
+      plan.atomicTasks,
+      plan.dagValidation.topologicalOrder,
+      session.completedTaskIds,
+    );
+    session.nextTaskId = session.nextTaskIds[0] ?? null;
+  }
+}
+
+export const EXECUTE_AGGREGATE_TYPE = 'execute';
+
 /**
  * ExecuteSessionRepository — Event Replay 기반 ExecuteSession 재구성.
  * 도메인 전용 Repository: aggregate_type='execute' 이벤트만 처리.
  */
-export class ExecuteSessionRepository {
-  constructor(private eventStore: IEventStore) {}
-
-  /**
-   * 이벤트를 fold하여 ExecuteSession 상태를 완전히 복원한다.
-   */
-  reconstruct(sessionId: string): ExecuteSession | null {
-    return this.load(sessionId)?.session ?? null;
+export class ExecuteSessionRepository extends EventSourcedSessionRepository<ExecuteSession> {
+  constructor(eventStore: IEventStore) {
+    super(eventStore, EXECUTE_AGGREGATE_TYPE);
   }
 
-  /**
-   * 재구성한 세션과 그때 읽은 이벤트 수를 함께 돌려준다.
-   * 매니저는 이 수를 스토어의 현재 수와 비교해 다른 프로세스가 덧붙였는지 본다.
-   */
-  load(sessionId: string): { session: ExecuteSession; eventCount: number } | null {
-    const events = this.eventStore.replay('execute', sessionId);
-    if (events.length === 0) return null;
-
-    return { session: this.foldEvents(sessionId, events), eventCount: events.length };
-  }
-
-  /**
-   * 모든 Execute 세션 ID 목록을 반환한다.
-   */
-  list(): string[] {
-    return this.eventStore.listAggregates('execute');
-  }
-
-  /**
-   * 모든 Execute 세션을 재구성하여 반환한다.
-   */
-  reconstructAll(): ExecuteSession[] {
-    const ids = this.list();
-    const sessions: ExecuteSession[] = [];
-    for (const id of ids) {
-      const session = this.reconstruct(id);
-      if (session) sessions.push(session);
-    }
-    return sessions;
-  }
-
-  private foldEvents(sessionId: string, events: DomainEvent[]): ExecuteSession {
+  protected foldEvents(sessionId: string, events: DomainEvent[]): ExecuteSession {
     const firstEvent = events[0]!;
     const startPayload = firstEvent.payload as {
       specId: string;
@@ -209,31 +208,7 @@ export class ExecuteSessionRepository {
           artifacts: (payload.artifacts as string[]) ?? [],
           ...(payload.noCodeChange ? { noCodeChange: true } : {}),
         };
-        // Replace if retry, otherwise push
-        const existingIdx = session.taskResults.findIndex((r) => r.taskId === taskResult.taskId);
-        if (existingIdx >= 0) {
-          session.taskResults[existingIdx] = taskResult;
-        } else {
-          session.taskResults.push(taskResult);
-        }
-        // completedTaskIds는 session.ts의 addTaskResult()와 동일한 기준(status === 'completed')으로 채운다
-        if (
-          taskResult.status === 'completed' &&
-          !session.completedTaskIds.includes(taskResult.taskId)
-        ) {
-          session.completedTaskIds.push(taskResult.taskId);
-        }
-        // nextTaskIds/nextTaskId도 addTaskResult()와 같은 공유 함수로 복원한다.
-        // 이전에는 초기값 null에서 갱신되지 않아 재시작 후 라이브 세션과 값이 어긋났다.
-        const plan = session.executionPlan;
-        if (plan) {
-          session.nextTaskIds = computeReadyTaskIds(
-            plan.atomicTasks,
-            plan.dagValidation.topologicalOrder,
-            session.completedTaskIds,
-          );
-          session.nextTaskId = session.nextTaskIds[0] ?? null;
-        }
+        applyTaskResult(session, taskResult);
         break;
       }
 
@@ -407,14 +382,7 @@ export class ExecuteSessionRepository {
           output: (payload.output as string) ?? '',
           artifacts: (payload.artifacts as string[]) ?? [],
         };
-        const evolveExistingIdx = session.taskResults.findIndex(
-          (r) => r.taskId === evolveTaskResult.taskId,
-        );
-        if (evolveExistingIdx >= 0) {
-          session.taskResults[evolveExistingIdx] = evolveTaskResult;
-        } else {
-          session.taskResults.push(evolveTaskResult);
-        }
+        upsertTaskResult(session, evolveTaskResult);
         break;
       }
 

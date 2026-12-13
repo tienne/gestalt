@@ -30,6 +30,7 @@ import {
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
+import { EXECUTE_AGGREGATE_TYPE } from '../repository.js';
 import { EXECUTE_SYSTEM_PROMPT, buildPlanningStepPrompt } from '../prompts.js';
 import { validateDAG } from '../dag-validator.js';
 import { computeParallelGroups } from '../parallel-groups.js';
@@ -256,7 +257,7 @@ export class PlanningOrchestrator {
         ? this.checkDependencies(session, closureStep.atomicTasks)
         : [];
 
-      this.eventStore.append('execute', sessionId, EventType.EXECUTE_PLAN_VALIDATED, {
+      this.eventStore.append(EXECUTE_AGGREGATE_TYPE, sessionId, EventType.EXECUTE_PLAN_VALIDATED, {
         callerValid: continuityStep.dagValidation.isValid,
         serverValid: serverDAG.isValid,
         dependencyWarnings: dependencyWarnings.map((w) => w.kind),

@@ -13,6 +13,11 @@ import type {
 } from '#core/core/types.js';
 import { PLANNING_PRINCIPLE_SEQUENCE, PLANNING_TOTAL_STEPS } from '#core/core/constants.js';
 import { KOREAN_TONE_GUIDE } from '#core/llm/prompts.js';
+import {
+  formatEvolutionHistory,
+  formatSpecGoalAndCriteria,
+  formatUnsatisfiedCriteria,
+} from '#core/resilience/prompts.js';
 
 /**
  * 출력을 뒤에서부터 자른다. 실패한 명령과 태스크에 쓴다.
@@ -626,31 +631,16 @@ export function buildContextualEvolvePrompt(
   evaluationResult: EvaluationResult,
   evolutionHistory: EvolutionGeneration[],
 ): string {
-  const unsatisfied = evaluationResult.verifications
-    .filter((v) => !v.satisfied)
-    .map(
-      (v) =>
-        `  [${v.acIndex}] ${spec.acceptanceCriteria[v.acIndex] ?? 'N/A'}\n    gaps: ${v.gaps.join('; ')}`,
-    )
-    .join('\n');
+  const unsatisfied = formatUnsatisfiedCriteria(spec, evaluationResult);
 
   const historySummary =
     evolutionHistory.length > 0
-      ? `\n**Evolution History** (${evolutionHistory.length} generations):\n${evolutionHistory
-          .map(
-            (g) =>
-              `  Gen ${g.generation}: score=${g.evaluationScore.toFixed(2)}, goalAlign=${g.goalAlignment.toFixed(2)}, delta=[${g.delta.fieldsChanged.join(', ')}]`,
-          )
-          .join('\n')}`
+      ? `\n**Evolution History** (${evolutionHistory.length} generations):\n${formatEvolutionHistory(evolutionHistory)}`
       : '';
 
   return `## Contextual Evolution — Spec Patch Generation
 
-**Spec Goal** (IMMUTABLE): ${spec.goal}
-
-**Current Constraints**: ${spec.constraints.map((c, i) => `\n  [${i}] ${c}`).join('')}
-
-**Current Acceptance Criteria**: ${spec.acceptanceCriteria.map((ac, i) => `\n  [${i}] ${ac}`).join('')}
+${formatSpecGoalAndCriteria(spec)}
 
 **Current Ontology**:
 - Entities: ${spec.ontologySchema.entities.map((e) => e.name).join(', ')}

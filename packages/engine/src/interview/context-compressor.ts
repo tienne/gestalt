@@ -2,6 +2,9 @@ import type { InterviewRound, CompressedContext } from '#core/core/types.js';
 
 export const COMPRESSION_THRESHOLD = 5;
 
+/** 압축하지 않고 남겨 두는 최근 라운드 수 */
+export const UNCOMPRESSED_RECENT_ROUNDS = 3;
+
 export interface CompressionContext {
   systemPrompt: string;
   compressionPrompt: string;
@@ -25,8 +28,10 @@ export class ContextCompressor {
     existingSummary?: string,
   ): CompressionContext {
     const completedRounds = rounds.filter((r) => r.userResponse !== null);
-    // Keep the last 3 rounds uncompressed for recency, compress the rest
-    const toCompress = completedRounds.slice(0, -3);
+    const toCompress = completedRounds.slice(
+      0,
+      Math.max(0, completedRounds.length - UNCOMPRESSED_RECENT_ROUNDS),
+    );
 
     const qaText = toCompress
       .map((r) => `Q${r.roundNumber}: ${r.question}\nA${r.roundNumber}: ${r.userResponse}`)

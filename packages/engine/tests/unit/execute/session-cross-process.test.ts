@@ -261,6 +261,45 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     expectSame();
   });
 
+  it('태스크 결과를 재시도와 실패, 건너뜀까지 섞어 넣어도 replay한 세션이 라이브와 같다', () => {
+    const s = spec();
+    const { sessionId } = a.create(s);
+    const base = plan(s.metadata.specId);
+    const task = base.atomicTasks[0]!;
+    a.completePlan(sessionId, {
+      ...base,
+      atomicTasks: [
+        task,
+        { ...task, taskId: 'task-1', dependsOn: ['task-0'] },
+        { ...task, taskId: 'task-2', dependsOn: ['task-0'] },
+        { ...task, taskId: 'task-3', dependsOn: ['task-1', 'task-2'] },
+      ],
+      dagValidation: {
+        ...base.dagValidation,
+        topologicalOrder: ['task-0', 'task-1', 'task-2', 'task-3'],
+      },
+    });
+    a.startExecution(sessionId);
+    const replayed = () => new ExecuteSessionRepository(storeB).reconstruct(sessionId)!;
+    const steps: TaskExecutionResult[] = [
+      { ...done('task-0'), status: 'failed' },
+      done('task-0'),
+      { ...done('task-1'), artifacts: [], noCodeChange: true },
+      { ...done('task-2'), status: 'skipped' },
+      done('task-2'),
+    ];
+
+    for (const result of steps) {
+      a.addTaskResult(sessionId, result);
+      const live = a.get(sessionId);
+      const restored = replayed();
+      expect(comparable(restored)).toEqual(comparable(live));
+      expect(restored.nextTaskIds).toEqual(live.nextTaskIds);
+    }
+    expect(a.get(sessionId).completedTaskIds).toEqual(['task-0', 'task-1', 'task-2']);
+    expect(replayed().nextTaskId).toBe('task-3');
+  });
+
   it('구조 평가 출력은 토큰을 가리고 끝부분만 이벤트에 남긴다', () => {
     const { sessionId } = a.create(spec());
     const token = `ghp_${'a'.repeat(36)}`;
