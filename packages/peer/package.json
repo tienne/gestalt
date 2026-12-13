@@ -15,8 +15,7 @@
   },
   "dependencies": {
     "@gestalt/core": "workspace:*",
-    "@gestalt/design-system": "workspace:*",
-    "better-sqlite3": "^13.0.3"
+    "@gestalt/design-system": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
