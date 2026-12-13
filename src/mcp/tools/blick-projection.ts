@@ -28,6 +28,7 @@ import { projectionPagePath } from '#viewer/blick/server.js';
 import type { BlickInput } from '../schemas.js';
 import { sharedBlickServer } from '../../cli/commands/blick.js';
 import { errorMessage } from '#core/core/errors.js';
+import { flatFail, type FlatToolFailure } from './tool-failure.js';
 
 /** 그림 한 장을 고르는 요청. bookmark를 주면 거기 적힌 비교 지점과 추출기를 쓴다 */
 export interface ProjectionRequest {
@@ -55,16 +56,6 @@ export interface ProjectionDeps {
   store?: ProjectionViewStore;
   /** 화면을 띄운 서버 주소. 비우면 이 프로세스의 공유 뷰어를 띄워 쓴다 */
   viewerUrl?: () => Promise<string>;
-}
-
-export interface ProjectionFailure {
-  ok: false;
-  code: string;
-  message: string;
-}
-
-function fail(code: string, message: string): ProjectionFailure {
-  return { ok: false, code, message };
 }
 
 /** 그린 결과. 화면에 열기 전 단계라 CLI가 PNG만 뽑을 때도 쓴다 */
@@ -102,17 +93,17 @@ interface Target {
   scope: ProjectionModel['scope'];
 }
 
-function resolveTarget(req: ProjectionRequest): Target | ProjectionFailure {
+function resolveTarget(req: ProjectionRequest): Target | FlatToolFailure {
   const scope: Target['scope'] = req.all ? 'all' : 'review';
   if (req.bookmark) {
     let mark;
     try {
       mark = repoBookmarkStore(req.repoRoot).get(req.bookmark);
     } catch (e) {
-      if (e instanceof BookmarkError) return fail('BOOKMARK_UNREADABLE', e.message);
+      if (e instanceof BookmarkError) return flatFail('BOOKMARK_UNREADABLE', e.message);
       throw e;
     }
-    if (!mark) return fail('BOOKMARK_NOT_FOUND', `북마크 ${req.bookmark}가 없어요`);
+    if (!mark) return flatFail('BOOKMARK_NOT_FOUND', `북마크 ${req.bookmark}가 없어요`);
     return {
       extractor: mark.extractor,
       base: mark.base,
@@ -122,7 +113,8 @@ function resolveTarget(req: ProjectionRequest): Target | ProjectionFailure {
       scope,
     };
   }
-  if (!req.extractor) return fail('EXTRACTOR_REQUIRED', 'extractor나 bookmark 중 하나가 필요해요');
+  if (!req.extractor)
+    return flatFail('EXTRACTOR_REQUIRED', 'extractor나 bookmark 중 하나가 필요해요');
   return {
     extractor: req.extractor,
     ...(req.base ? { base: req.base } : {}),
@@ -137,7 +129,7 @@ async function modelFor(
   target: Target,
   title: string | undefined,
   structure: ProjectionDeps['structure'],
-): Promise<{ model: ProjectionModel; unchanged: boolean } | ProjectionFailure> {
+): Promise<{ model: ProjectionModel; unchanged: boolean } | FlatToolFailure> {
   const opts = { ...structure, extractors: [target.extractor] };
   if (target.base) {
     const ruled = await structureDiff(repoRoot, { ...opts, base: target.base, head: target.head });
@@ -145,7 +137,7 @@ async function modelFor(
     const err =
       extractorError(cmp.head.report, target.extractor) ??
       extractorError(cmp.base.report, target.extractor);
-    if (err) return fail('EXTRACTOR_FAILED', err);
+    if (err) return flatFail('EXTRACTOR_FAILED', err);
     const diff = cmp.diffs.find((d) => d.extractor === target.extractor);
     const headDoc = cmp.head.documents.find((d) => d.extractor === target.extractor);
     if (diff) {
@@ -155,10 +147,10 @@ async function modelFor(
   // 한 시점 그림이거나 비교 범위에서 sources가 안 바뀌었으면 head 시점 구조를 그대로 그린다
   const result = await structureExtract(repoRoot, { ...opts, ref: target.head });
   const err = extractorError(result.report, target.extractor);
-  if (err) return fail('EXTRACTOR_FAILED', err);
+  if (err) return flatFail('EXTRACTOR_FAILED', err);
   const doc = result.documents.find((d) => d.extractor === target.extractor);
   if (!doc)
-    return fail(
+    return flatFail(
       'EXTRACTOR_NOT_APPLICABLE',
       `${target.extractor} 추출기가 이 시점에서 돌 파일이 없어요`,
     );
@@ -169,11 +161,11 @@ async function modelFor(
   return { model, unchanged };
 }
 
-function pickRenderer(repoRoot: string, id: string): Renderer | ProjectionFailure {
+function pickRenderer(repoRoot: string, id: string): Renderer | FlatToolFailure {
   try {
     return findRenderer(repoRoot, id);
   } catch (e) {
-    return fail('RENDERER_NOT_FOUND', errorMessage(e));
+    return flatFail('RENDERER_NOT_FOUND', errorMessage(e));
   }
 }
 
@@ -181,7 +173,7 @@ function pickRenderer(repoRoot: string, id: string): Renderer | ProjectionFailur
 export async function buildProjection(
   req: ProjectionRequest,
   deps: Pick<ProjectionDeps, 'structure' | 'rendererTrust'> = {},
-): Promise<BuiltProjection | ProjectionFailure> {
+): Promise<BuiltProjection | FlatToolFailure> {
   const repoRoot = resolve(req.repoRoot);
   const target = resolveTarget({ ...req, repoRoot });
   if ('ok' in target) return target;
@@ -192,7 +184,7 @@ export async function buildProjection(
     try {
       await ensureRendererTrusted(repoRoot, chosen, deps.rendererTrust ?? {});
     } catch (e) {
-      if (e instanceof UntrustedRendererError) return fail('RENDERER_UNTRUSTED', e.message);
+      if (e instanceof UntrustedRendererError) return flatFail('RENDERER_UNTRUSTED', e.message);
       throw e;
     }
   }
@@ -205,7 +197,7 @@ export async function buildProjection(
   try {
     rendered = await renderProjection(renderer, built.model);
   } catch (e) {
-    return fail('RENDER_FAILED', errorMessage(e));
+    return flatFail('RENDER_FAILED', errorMessage(e));
   }
   return {
     ok: true,

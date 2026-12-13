@@ -105,29 +105,19 @@ import {
 } from '#viewer/architecture/diagram-candidates.js';
 import { errorMessage } from '#core/core/errors.js';
 import { runGit } from '#core/utils/git.js';
+import { fail, failEach, type ToolError, type ToolFailure } from './tool-failure.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
 
-interface ArchitectureToolError {
-  code: string;
-  message: string;
+interface ArchitectureToolError extends ToolError {
   nodeId?: string;
   edgeId?: string;
   evidenceIndex?: number;
-  /** UNKNOWN_FIELD가 가리키는 입력 JSON 경로 */
-  path?: string;
   /** 쓰려던 것으로 보이는 값 하나 */
   suggestion?: string;
 }
 
-interface ArchitectureFailure {
-  ok: false;
-  errors: ArchitectureToolError[];
-}
-
-function fail(code: string, message: string): ArchitectureFailure {
-  return { ok: false, errors: [{ code, message }] };
-}
+type ArchitectureFailure = ToolFailure<ArchitectureToolError>;
 
 function ratio(numerator: number, denominator: number): number | null {
   return denominator === 0 ? null : numerator / denominator;
@@ -151,10 +141,10 @@ function parseIr(raw: unknown, label = ''): { ok: true; ir: ArchitectureIr } | A
   const parsed = parseArchitectureIr(raw);
   if (parsed.ok) return { ok: true, ir: parsed.value };
   const issues = parsed.error.issues.length > 0 ? parsed.error.issues : [parsed.error.message];
-  return {
-    ok: false,
-    errors: issues.map((message) => ({ code: 'IR_PARSE_ERROR', message: `${label}${message}` })),
-  };
+  return failEach(
+    'IR_PARSE_ERROR',
+    issues.map((message) => `${label}${message}`),
+  );
 }
 
 /**
@@ -980,7 +970,7 @@ function handleLinkDocs(input: ArchitectureInput, repoRoot: string): object {
 function changedFilesOf(
   input: ArchitectureInput,
   repoRoot: string,
-): { ok: true; files: ChangedFile[] } | ReturnType<typeof fail> {
+): { ok: true; files: ChangedFile[] } | ArchitectureFailure {
   if (input.changedFiles !== undefined) {
     const files: ChangedFile[] = [];
     for (const f of input.changedFiles) {

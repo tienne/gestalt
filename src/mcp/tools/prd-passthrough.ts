@@ -22,21 +22,13 @@ import { renderPrdHtml } from '#viewer/digest/render-prd.js';
 import { log } from '#core/core/log.js';
 import type { PrdInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
-
-interface PrdFailure {
-  ok: false;
-  errors: Array<{ code: string; message: string }>;
-}
-
-function fail(code: string, message: string): PrdFailure {
-  return { ok: false, errors: [{ code, message }] };
-}
+import { fail, failEach, type ToolFailure } from './tool-failure.js';
 
 const MAX_VIEW_BYTES = 5 * 1024 * 1024;
 
 const abs = (repoRoot: string, p: string) => (isAbsolute(p) ? p : resolve(repoRoot, p));
 
-function loadSource(repoRoot: string, path: string | undefined): PrdSource | PrdFailure {
+function loadSource(repoRoot: string, path: string | undefined): PrdSource | ToolFailure {
   if (!path) return fail('SOURCE_REQUIRED', 'sourcePath가 필요하다');
   const r = readPrdSource(abs(repoRoot, path));
   return r.ok ? r.source : fail(r.code, r.message);
@@ -48,7 +40,7 @@ interface LoadedView {
 }
 
 /** viewPath가 있으면 그 파일을, 없으면 slug 저장본을 읽어 검증한다 */
-function loadView(input: PrdInput, repoRoot: string): LoadedView | PrdFailure {
+function loadView(input: PrdInput, repoRoot: string): LoadedView | ToolFailure {
   let path: string;
   if (input.viewPath) {
     path = abs(repoRoot, input.viewPath);
@@ -70,10 +62,7 @@ function loadView(input: PrdInput, repoRoot: string): LoadedView | PrdFailure {
   }
   const parsed = parsePrdView(raw);
   if (!parsed.ok) {
-    return {
-      ok: false,
-      errors: parsed.issues.map((m) => ({ code: 'INVALID_PRD_VIEW', message: m })),
-    };
+    return failEach('INVALID_PRD_VIEW', parsed.issues);
   }
   if (input.slug && input.slug !== parsed.value.slug) {
     return fail('SLUG_MISMATCH', `slug(${input.slug})와 view.slug(${parsed.value.slug})가 다르다`);
@@ -110,7 +99,7 @@ interface Checked {
   lint: ReturnType<typeof lintPrdView>;
 }
 
-function check(input: PrdInput, repoRoot: string): Checked | PrdFailure {
+function check(input: PrdInput, repoRoot: string): Checked | ToolFailure {
   const loaded = loadView(input, repoRoot);
   if ('ok' in loaded) return loaded;
   const source = loadSource(repoRoot, input.sourcePath ?? loaded.view.meta.source);

@@ -7,9 +7,10 @@ export interface ToolError {
   path?: string;
 }
 
-export interface ToolFailure {
+/** E는 architecture처럼 칸을 더 싣는 도구가 넓혀 쓴다 */
+export interface ToolFailure<E extends ToolError = ToolError> {
   ok: false;
-  errors: ToolError[];
+  errors: E[];
 }
 
 /** blick 투영만 errors 배열 없이 code와 message를 바로 싣는다 */

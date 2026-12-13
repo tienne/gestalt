@@ -10,15 +10,7 @@ import { log } from '#core/core/log.js';
 import { isInsideRoot } from '#core/utils/inside-root.js';
 import type { OnboardingToolInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
-
-interface OnboardingFailure {
-  ok: false;
-  errors: Array<{ code: string; message: string; path?: string }>;
-}
-
-function fail(code: string, message: string): OnboardingFailure {
-  return { ok: false, errors: [{ code, message }] };
-}
+import { fail, type ToolFailure } from './tool-failure.js';
 
 const MAX_IR_BYTES = 5 * 1024 * 1024;
 
@@ -41,7 +33,7 @@ export interface OnboardingRenderResult {
   warnings: OnboardingIssue[];
 }
 
-type Loaded = { ok: true; ir: Onboarding; fromFile: boolean } | OnboardingFailure;
+type Loaded = { ok: true; ir: Onboarding; fromFile: boolean } | ToolFailure;
 
 /** 입력으로 받은 경로를 응답에 실을 때 쓴다. 절대 경로를 그대로 돌려주면 레포 밖 구조가 새어 나간다 */
 const shownPath = (input: OnboardingToolInput): string =>
