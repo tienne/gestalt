@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -8,15 +8,13 @@ import {
   openSync,
   readSync,
   realpathSync,
-  renameSync,
   rmSync,
-  unlinkSync,
-  writeFileSync,
   type Stats,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { RefCopy } from './types.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 /**
  * 워커 보고의 refs 중 저장소 밖 로컬 텍스트 파일을 `refs/<주문 id>/`로 복사한다.
@@ -375,19 +373,8 @@ function writeCopy(stateDir: string, rel: string, data: Buffer): void {
     if (!lstatSync(d).isDirectory())
       throw new Error(`${relative(stateDir, d)}가 디렉토리가 아니에요`);
   }
-  const tmp = `${target}.${randomUUID().slice(0, 8)}.tmp`;
   // 원본이 0600인 파일도 있어서 사본은 소유자만 읽게 쓴다
-  writeFileSync(tmp, data, { flag: 'wx', mode: 0o600 });
-  try {
-    renameSync(tmp, target);
-  } catch (err) {
-    try {
-      unlinkSync(tmp);
-    } catch {
-      // 임시 파일을 못 지워도 사본 결과에는 영향이 없다
-    }
-    throw err;
-  }
+  writeTextAtomic(target, data, { mode: 0o600 });
 }
 
 /**

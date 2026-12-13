@@ -1,8 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync, type Stats } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { lstatSync, mkdirSync, readFileSync, type Stats } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { writeJsonAtomic } from '#core/core/json-file.js';
 import { SLUG_PATTERN } from './schema-base.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 /** 렌더한 HTML 첫 줄에 넣는 표시. 이 표시가 없는 index.html은 남의 파일로 보고 덮어쓰지 않는다 */
 export const PRD_HTML_MARKER = '<!-- gestalt-prd-view v1 -->';
@@ -111,9 +112,7 @@ export function writeHtmlTo(
       };
     }
   }
-  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, html, 'utf8');
-  renameSync(tmp, path);
+  writeTextAtomic(path, html);
   return { ok: true, path };
 }
 

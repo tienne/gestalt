@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import type {
   ProjectMemory,
@@ -6,6 +6,7 @@ import type {
   MemoryExecutionRecord,
   ArchitectureDecision,
 } from '../core/types.js';
+import { writeJsonAtomic } from '../core/json-file.js';
 
 function unionBy<T>(remote: T[], local: T[], key: (item: T) => string): T[] {
   const seen = new Set(remote.map(key));
@@ -151,8 +152,6 @@ function readMemoryFile(path: string): ProjectMemory {
 export function runMemoryMergeDriver(oursPath: string, theirsPath: string): ProjectMemory {
   const merged = mergeMemory(readMemoryFile(oursPath), readMemoryFile(theirsPath));
   // 쓰다 끊겨도 ours가 반쯤 쓰인 채 남지 않게 같은 디렉토리에 쓰고 바꿔 끼운다
-  const tmpPath = `${oursPath}.${process.pid}.tmp`;
-  writeFileSync(tmpPath, JSON.stringify(merged, null, 2), 'utf-8');
-  renameSync(tmpPath, oursPath);
+  writeJsonAtomic(oursPath, merged);
   return merged;
 }

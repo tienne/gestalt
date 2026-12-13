@@ -1,17 +1,10 @@
 import { createHash } from 'node:crypto';
-import {
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { gestaltPath } from '#core/core/home.js';
 import type { Extractor } from './extractor.js';
 import type { RepoSource } from './repo-source.js';
 import { canonicalJson, compareCodeUnits } from './serialize.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 
 /**
  * 툴체인을 돌리는 내장 추출기와 사용자 추출기의 신뢰.
@@ -78,10 +71,7 @@ function readTrustFile(path: string): TrustFile {
 /** 파일 저장소. 쓸 때는 임시 파일에 쓰고 이름을 바꿔 반쯤 쓴 파일이 안 남게 한다 */
 export function fileTrustStore(path = defaultTrustPath()): TrustStore {
   const write = (file: TrustFile): void => {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const tmp = `${path}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, path);
+    writeJsonAtomic(path, file, { mode: 0o600, dirMode: 0o700, trailingNewline: true });
   };
   return {
     get(repoRoot, extractor) {

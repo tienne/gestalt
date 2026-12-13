@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { diffStructureSets, type StructureDiff } from './diff.js';
 import type { ComparisonRules } from './comparison-rules.js';
@@ -22,6 +22,7 @@ import {
 } from './toolchain.js';
 import type { TrustPolicy } from './trust.js';
 import type { StructureDocument } from './types.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 /** 커밋 시점 추출 결과를 다시 쓰는 저장소 */
 export interface StructureCache {
@@ -47,11 +48,7 @@ export function fileStructureCache(dir: string): StructureCache {
       }
     },
     write(key, doc) {
-      const target = pathOf(key);
-      mkdirSync(dirname(target), { recursive: true });
-      const tmp = `${target}.${process.pid}.tmp`;
-      writeFileSync(tmp, serializeDocument(doc));
-      renameSync(tmp, target);
+      writeTextAtomic(pathOf(key), serializeDocument(doc));
     },
   };
 }

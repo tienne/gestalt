@@ -21,7 +21,7 @@ import { changedFilesSince, readHead } from '#viewer/architecture/git-facts.js';
 import { judgeLayers, type ImportEvidence } from '#viewer/architecture/layer-evidence.js';
 import { maskDeepSecrets, secretMaskedWarnings } from '#viewer/architecture/secret-mask.js';
 import { matchStack } from '#viewer/architecture/stack-match.js';
-import { writeTextAtomic } from '#viewer/architecture/store.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 import { buildStructureSketch, type TourFileFact } from '#viewer/architecture/tour-sketch.js';
 import { renderTourHtml, renderTourWalkHtml } from '#viewer/architecture/tour-renderer.js';
 import {

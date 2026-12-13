@@ -1,5 +1,5 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import matter from 'gray-matter';
@@ -13,6 +13,7 @@ import {
   SOURCE_STAGES,
   type SourceDefinition,
 } from './source-schema.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 /** create_source가 받는 입력. SOURCE.md의 frontmatter에 본문(찾는 법, 멈추는 곳)을 붙인 꼴이다 */
 export const createSourceInputSchema = z
@@ -169,9 +170,7 @@ export function writeSourceMd(
   try {
     mkdirSync(dir, { recursive: true });
     const target = join(dir, 'SOURCE.md');
-    const tmp = join(dir, `.SOURCE.md.${process.pid}.tmp`);
-    writeFileSync(tmp, content, { encoding: 'utf-8', mode: 0o600 });
-    renameSync(tmp, target);
+    writeTextAtomic(target, content, { mode: 0o600 });
     return ok(target);
   } catch (e) {
     return err(

@@ -1,9 +1,10 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runGh, type GhRunner } from './fetch.js';
 import { loadPrContext, resolveRepo } from './report.js';
 import { stateDir } from './state.js';
 import { pendingThreads, type ReviewThread } from './threads.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 
 /**
  * 라운드 기준선 파일. `<N>` 자리에 라운드 번호가 들어간다.
@@ -59,7 +60,7 @@ export function recordThreadBaseline(
   );
   // 조회보다 먼저 지운다. 조회가 실패해도 지난 시도의 기준선이 남지 않는다
   rmSync(path, { force: true });
-  const { dir, snapshot } = loadPrContext({ ...opts, owner, repo }, gh);
+  const { snapshot } = loadPrContext({ ...opts, owner, repo }, gh);
 
   const threadIds = snapshot.threads.map((t) => t.id);
   if (threadIds.some((id) => typeof id !== 'string' || id === '')) {
@@ -69,10 +70,7 @@ export function recordThreadBaseline(
   if (!snapshot.headRefOid) throw new Error('PR head 를 못 읽었다 — 기준선을 안 남긴다');
 
   const baseline: ThreadBaseline = { round, head: snapshot.headRefOid, threadIds };
-  mkdirSync(dir, { recursive: true });
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(baseline)}\n`);
-  renameSync(tmp, path);
+  writeJsonAtomic(path, baseline, { indent: 0, trailingNewline: true });
   return { ...baseline, path };
 }
 

@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { defaultRunner, type CmdRunner } from './ci.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 
 /**
  * ship 이 단계와 라운드가 끝날 때마다 남기는 체크포인트.
@@ -179,11 +180,8 @@ export function mergeCheckpoint(
 }
 
 export function writeCheckpoint(dir: string, cp: ShipCheckpoint): string {
-  mkdirSync(dir, { recursive: true });
   const path = checkpointPath(dir);
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(cp, null, 2)}\n`);
-  renameSync(tmp, path);
+  writeJsonAtomic(path, cp, { trailingNewline: true });
   return path;
 }
 

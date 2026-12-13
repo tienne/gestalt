@@ -7,10 +7,8 @@ import {
   lstatSync,
   readdirSync,
   realpathSync,
-  renameSync,
   statSync,
   unlinkSync,
-  writeFileSync,
 } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import type { Server, Socket } from 'node:net';
@@ -76,6 +74,7 @@ import type { AgentSendResult, WatchListItem, WatchResult } from './protocol.js'
 import { buildPeek, framePeek } from './peek.js';
 import { composeExcerpt, frameExcerpt, parseExcerptItems } from './excerpt.js';
 import type { LocalSession } from './viewer.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 export interface PeerDaemonOptions {
   root: string;
@@ -891,9 +890,9 @@ export class PeerDaemon {
       });
       if (this.watchingWritten.get(sessionId) === line) continue;
       try {
-        const tmp = join(dir, `.${sessionId}.tmp`);
-        writeFileSync(tmp, `${process.pid}\n${this.startStamp}\n${line}\n`, { mode: 0o600 });
-        renameSync(tmp, join(dir, sessionId));
+        writeTextAtomic(join(dir, sessionId), `${process.pid}\n${this.startStamp}\n${line}\n`, {
+          mode: 0o600,
+        });
         this.watchingWritten.set(sessionId, line);
       } catch (err) {
         process.stderr.write(`[peer] watching state failed: ${errMessage(err)}\n`);

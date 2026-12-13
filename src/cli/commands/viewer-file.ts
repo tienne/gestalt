@@ -1,15 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import {
-  closeSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { lstatSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { renderViewerFile, type ViewerSources } from './viewer-server.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 /**
  * 두 탭을 다 실은 HTML 한 장을 그려 file에 쓰고 쓴 절대 경로를 돌려준다. `blick --out`과 `browse --out`이 함께 쓴다.
@@ -29,22 +21,5 @@ export function writeSnapshotFile(out: string, html: string): void {
   if (lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) {
     throw new Error(`출력 경로가 심링크라 쓰지 않아요: ${out}`);
   }
-  const tmp = `${out}.${process.pid}.${randomUUID()}.tmp`;
-  // wx로 못 열었으면 이 호출이 만든 파일이 아니라 지우지 않는다
-  const fd = openSync(tmp, 'wx', 0o600);
-  try {
-    try {
-      writeFileSync(fd, html, 'utf8');
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(tmp, out);
-  } catch (e) {
-    try {
-      unlinkSync(tmp);
-    } catch {
-      // 정리가 실패해도 처음 난 오류를 알린다
-    }
-    throw e;
-  }
+  writeTextAtomic(out, html, { mode: 0o600 });
 }
