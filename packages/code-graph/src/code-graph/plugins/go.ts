@@ -1,10 +1,24 @@
-import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
-import { NodeKind, EdgeKind } from '../types.js';
-import type { AnalyzerPlugin, ParseResult, CodeGraphNode, CodeGraphEdge } from '../types.js';
+import { NodeKind } from '../types.js';
+import type { AnalyzerPlugin, ParseResult } from '../types.js';
+import { LineGraphBuilder } from './line-plugin.js';
 
 function isTestFile(filePath: string): boolean {
   return basename(filePath).endsWith('_test.go') || filePath.includes('/testdata/');
+}
+
+// Regex for top-level func and method declarations
+const FUNC_RE = /^func\s+(?:\(\s*\w+\s+\*?\w+\s*\)\s+)?(\w+)\s*\(/;
+// type declaration
+const TYPE_RE = /^type\s+(\w+)\s+(struct|interface)/;
+// import single line
+const IMPORT_SINGLE_RE = /^import\s+"([^"]+)"/;
+// inside import block
+const IMPORT_BLOCK_ENTRY_RE = /^\s+"([^"]+)"/;
+
+// 표준 라이브러리처럼 경로에 /가 없는 패키지는 엣지를 잇지 않는다
+function addImport(graph: LineGraphBuilder, mod: string, line: number): void {
+  if (mod.includes('/')) graph.addImport(mod, line);
 }
 
 export const goPlugin: AnalyzerPlugin = {
@@ -12,34 +26,8 @@ export const goPlugin: AnalyzerPlugin = {
   extensions: ['.go'],
 
   parse(filePath: string, content: string): ParseResult {
-    const fileHash = createHash('sha256').update(content).digest('hex');
-    const now = Date.now();
-    const isTest = isTestFile(filePath);
-    const nodes: CodeGraphNode[] = [];
-    const edges: CodeGraphEdge[] = [];
-    const edgeSet = new Set<string>();
-
-    const fileNodeId = `file:${filePath}`;
-    nodes.push({
-      id: fileNodeId,
-      kind: NodeKind.File,
-      name: basename(filePath),
-      filePath,
-      isTest,
-      fileHash,
-      updatedAt: now,
-    });
-
+    const graph = new LineGraphBuilder(filePath, content, isTestFile(filePath));
     const lines = content.split('\n');
-    // Regex for top-level func and method declarations
-    const funcRegex = /^func\s+(?:\(\s*\w+\s+\*?\w+\s*\)\s+)?(\w+)\s*\(/;
-    // type declaration
-    const typeRegex = /^type\s+(\w+)\s+(struct|interface)/;
-    // import single line
-    const importSingleRegex = /^import\s+"([^"]+)"/;
-    // inside import block
-    const importBlockEntryRegex = /^\s+"([^"]+)"/;
-
     let inImportBlock = false;
 
     for (let i = 0; i < lines.length; i++) {
@@ -54,108 +42,31 @@ export const goPlugin: AnalyzerPlugin = {
         if (line.trim() === ')') {
           inImportBlock = false;
         } else {
-          const m = importBlockEntryRegex.exec(line);
-          if (m) {
-            const mod = m[1]!;
-            if (mod.includes('/')) {
-              const targetId = `file:${mod}`;
-              const edgeKey = `IMPORTS_FROM:${fileNodeId}:${targetId}`;
-              if (!edgeSet.has(edgeKey)) {
-                edgeSet.add(edgeKey);
-                edges.push({
-                  kind: EdgeKind.IMPORTS_FROM,
-                  sourceId: fileNodeId,
-                  targetId,
-                  line: lineNum,
-                  updatedAt: now,
-                });
-              }
-            }
-          }
+          const m = IMPORT_BLOCK_ENTRY_RE.exec(line);
+          if (m) addImport(graph, m[1]!, lineNum);
         }
         continue;
       }
 
-      // Single import
-      const singleImport = importSingleRegex.exec(line);
+      const singleImport = IMPORT_SINGLE_RE.exec(line);
       if (singleImport) {
-        const mod = singleImport[1]!;
-        if (mod.includes('/')) {
-          const targetId = `file:${mod}`;
-          const edgeKey = `IMPORTS_FROM:${fileNodeId}:${targetId}`;
-          if (!edgeSet.has(edgeKey)) {
-            edgeSet.add(edgeKey);
-            edges.push({
-              kind: EdgeKind.IMPORTS_FROM,
-              sourceId: fileNodeId,
-              targetId,
-              line: lineNum,
-              updatedAt: now,
-            });
-          }
-        }
+        addImport(graph, singleImport[1]!, lineNum);
         continue;
       }
 
-      // Function / method
-      const funcMatch = funcRegex.exec(line);
+      const funcMatch = FUNC_RE.exec(line);
       if (funcMatch) {
-        const name = funcMatch[1]!;
-        if (name) {
-          const nodeId = `function:${filePath}:${name}`;
-          nodes.push({
-            id: nodeId,
-            kind: NodeKind.Function,
-            name,
-            filePath,
-            lineStart: lineNum,
-            isTest,
-            updatedAt: now,
-          });
-          const edgeKey = `CONTAINS:${fileNodeId}:${nodeId}`;
-          if (!edgeSet.has(edgeKey)) {
-            edgeSet.add(edgeKey);
-            edges.push({
-              kind: EdgeKind.CONTAINS,
-              sourceId: fileNodeId,
-              targetId: nodeId,
-              line: lineNum,
-              updatedAt: now,
-            });
-          }
-        }
+        graph.addDeclaration(NodeKind.Function, funcMatch[1]!, lineNum);
         continue;
       }
 
-      // Type declaration
-      const typeMatch = typeRegex.exec(line);
+      const typeMatch = TYPE_RE.exec(line);
       if (typeMatch) {
-        const name = typeMatch[1]!;
         const kind = typeMatch[2]! === 'struct' ? NodeKind.Class : NodeKind.Type;
-        const nodeId = `${kind === NodeKind.Class ? 'class' : 'type'}:${filePath}:${name}`;
-        nodes.push({
-          id: nodeId,
-          kind,
-          name,
-          filePath,
-          lineStart: lineNum,
-          isTest,
-          updatedAt: now,
-        });
-        const edgeKey = `CONTAINS:${fileNodeId}:${nodeId}`;
-        if (!edgeSet.has(edgeKey)) {
-          edgeSet.add(edgeKey);
-          edges.push({
-            kind: EdgeKind.CONTAINS,
-            sourceId: fileNodeId,
-            targetId: nodeId,
-            line: lineNum,
-            updatedAt: now,
-          });
-        }
+        graph.addDeclaration(kind, typeMatch[1]!, lineNum);
       }
     }
 
-    return { nodes, edges, fileHash };
+    return graph.result();
   },
 };
