@@ -9,8 +9,6 @@ import { logger } from '#core/core/logger.js';
 import {
   getVersion,
   checkForUpdates,
-  getCachedUpdateResult,
-  getSessionVersion,
   takeUpdateBanner,
   formatUpdateBanner,
 } from '#core/core/version.js';
@@ -27,10 +25,8 @@ import { handleInterviewPassthrough } from './tools/interview-passthrough.js';
 import { handleSpec } from './tools/spec.js';
 import { handleSpecPassthrough } from './tools/spec-passthrough.js';
 import { handleExecutePassthrough } from './tools/execute-passthrough.js';
-import { resolveStatusSessionId } from './session-selector.js';
 import { handleCreateAgentPassthrough } from './tools/create-agent-passthrough.js';
-import { handleStatus, buildStatusConfigInfo } from './tools/status.js';
-import { formatSignalLine } from '#core/gestalt/signals.js';
+import { handleStatus, handleStatusPassthrough } from './tools/status.js';
 import { handleBenchmarkPassthrough } from './tools/benchmark-passthrough.js';
 import { handleAgentPassthrough } from './tools/agent-passthrough.js';
 import {
@@ -80,13 +76,11 @@ import {
   STRUCTURE_ACTIONS,
   STRUCTURE_ACTIONS_HELP,
 } from './schemas.js';
-import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { createExecuteEngine, executeCodeGraph } from './execute-engine.js';
 import { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
 import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { setNotificationsEnabled } from '#core/utils/notifier.js';
 import { guardShape } from './input-guard.js';
-import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 도구 응답. 세션에 처음 한 번은 버전 알림을 함께 싣는다.
@@ -708,241 +702,6 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
   );
 
   return { server, eventStore, skillRegistry, agentRegistry };
-}
-
-// Status handler for passthrough mode — uses PassthroughEngine + PassthroughExecuteEngine
-function handleStatusPassthrough(
-  engine: PassthroughEngine,
-  executeEngine: PassthroughExecuteEngine,
-  rawInput: { sessionId?: string; sessionType?: 'interview' | 'execute' | 'all' },
-  config?: GestaltConfig,
-  clientDetection?: ClientHostDetection,
-): string {
-  const updateResult = getCachedUpdateResult();
-  // current 는 이 세션이 실제로 로드한 플러그인 버전이다. 서버 자기 버전과 어긋날 수
-  // 있어서 server 를 따로 싣는다 — 둘이 다르면 GESTALT_MCP_BIN 지정이나 핀을 못 읽은 경우처럼
-  // 서버가 핀과 다른 빌드로 뜬 상태다.
-  const session = getSessionVersion();
-  const versionInfo = {
-    current: session.version,
-    source: session.source,
-    server: getVersion(),
-    latest: updateResult?.latestVersion ?? null,
-    updateAvailable: updateResult?.updateAvailable ?? false,
-  };
-  const statusConfigInfo = buildStatusConfigInfo(config, clientDetection);
-  const sessionType = rawInput.sessionType ?? 'all';
-
-  const resolvedSessionId = rawInput.sessionId
-    ? resolveStatusSessionId(rawInput.sessionId, sessionType, {
-        listInterviewSessions: () => engine.listSessions(),
-        listExecuteSessions: () => executeEngine.listSessions(),
-      })
-    : null;
-  if (resolvedSessionId && !resolvedSessionId.ok) {
-    return JSON.stringify({ ...statusConfigInfo, error: resolvedSessionId.error }, null, 2);
-  }
-  const input = { ...rawInput, sessionId: resolvedSessionId?.sessionId };
-
-  try {
-    if (input.sessionId) {
-      // Try interview first, then execute
-      try {
-        const session = engine.getSession(input.sessionId);
-        const signals = session.resolutionScore?.signals;
-        return JSON.stringify(
-          {
-            versionInfo,
-            ...statusConfigInfo,
-            type: 'interview',
-            session: {
-              sessionId: session.sessionId,
-              topic: session.topic,
-              status: session.status,
-              projectType: session.projectType,
-              totalRounds: session.rounds.length,
-              answeredRounds: session.rounds.filter((r) => r.userResponse).length,
-              resolutionScore: session.resolutionScore
-                ? {
-                    overall: session.resolutionScore.overall.toFixed(2),
-                    isReady: session.resolutionScore.isReady,
-                    ...(signals && { signals }),
-                  }
-                : null,
-              ...(signals && {
-                signalSummary: formatSignalLine(signals, session.rounds.length),
-              }),
-              createdAt: session.createdAt,
-              updatedAt: session.updatedAt,
-            },
-          },
-          null,
-          2,
-        );
-      } catch {
-        // Not found in interview, try execute
-        const session = executeEngine.getSession(input.sessionId);
-        return JSON.stringify(
-          {
-            versionInfo,
-            ...statusConfigInfo,
-            type: 'execute',
-            session: formatExecuteSession(session),
-          },
-          null,
-          2,
-        );
-      }
-    }
-
-    // List mode
-    const interviewSessions =
-      sessionType === 'interview' || sessionType === 'all'
-        ? engine.listSessions().map((s) => ({
-            sessionId: s.sessionId,
-            topic: s.topic,
-            status: s.status,
-            projectType: s.projectType,
-            totalRounds: s.rounds.length,
-            resolutionScore: s.resolutionScore?.overall.toFixed(2) ?? 'N/A',
-            createdAt: s.createdAt,
-          }))
-        : [];
-
-    const executeSessions =
-      sessionType === 'execute' || sessionType === 'all'
-        ? executeEngine.listSessions().map((s) => formatExecuteSessionSummary(s))
-        : [];
-
-    return JSON.stringify(
-      {
-        versionInfo,
-        ...statusConfigInfo,
-        interviewSessions,
-        executeSessions,
-        total: { interview: interviewSessions.length, execute: executeSessions.length },
-      },
-      null,
-      2,
-    );
-  } catch (e) {
-    return JSON.stringify(
-      {
-        ...statusConfigInfo,
-        error: errorMessage(e),
-      },
-      null,
-      2,
-    );
-  }
-}
-
-function formatExecuteSessionSummary(session: import('#core/core/types.js').ExecuteSession) {
-  const totalTasks = session.executionPlan?.atomicTasks.length ?? 0;
-  const completedTasks = session.taskResults.filter((t) => t.status === 'completed').length;
-  return {
-    sessionId: session.sessionId,
-    specId: session.specId,
-    status: session.status,
-    goal: session.spec.goal,
-    currentStep: session.currentStep,
-    hasPlan: !!session.executionPlan,
-    taskProgress: totalTasks > 0 ? `${completedTasks}/${totalTasks}` : null,
-    evaluationScore: session.evaluationResult?.overallScore ?? null,
-    goalAlignment: session.evaluationResult?.goalAlignment ?? null,
-    evaluateStage: session.evaluateStage ?? null,
-    evolveStage: session.evolveStage ?? null,
-    currentGeneration: session.currentGeneration,
-    lateralPersonas: session.lateralTriedPersonas.length > 0 ? session.lateralTriedPersonas : null,
-    terminationReason: session.terminationReason ?? null,
-    createdAt: session.createdAt,
-  };
-}
-
-function formatExecuteSession(session: import('#core/core/types.js').ExecuteSession) {
-  const totalTasks = session.executionPlan?.atomicTasks.length ?? 0;
-  const completedTasks = session.taskResults.filter((t) => t.status === 'completed').length;
-  const failedTasks = session.taskResults.filter((t) => t.status === 'failed').length;
-  const pendingTasks = totalTasks - completedTasks - failedTasks;
-  const totalACs = session.spec.acceptanceCriteria.length;
-  const satisfiedACs = session.evaluationResult
-    ? session.evaluationResult.verifications.filter((v) => v.satisfied).length
-    : 0;
-
-  return {
-    sessionId: session.sessionId,
-    specId: session.specId,
-    status: session.status,
-    goal: session.spec.goal,
-    currentStep: session.currentStep,
-    stepsCompleted: session.planningSteps.map((s) => s.principle),
-    hasPlan: !!session.executionPlan,
-    taskProgress: {
-      total: totalTasks,
-      completed: completedTasks,
-      failed: failedTasks,
-      pending: pendingTasks,
-    },
-    satisfiedACs: `${satisfiedACs}/${totalACs}`,
-    evaluateStage: session.evaluateStage ?? null,
-    hasEvaluation: !!session.evaluationResult,
-    evaluationScore: session.evaluationResult?.overallScore ?? null,
-    goalAlignment: session.evaluationResult?.goalAlignment ?? null,
-    driftAlerts: session.driftHistory.filter((d) => d.thresholdExceeded).length,
-    evolution:
-      session.evolutionHistory.length > 0
-        ? {
-            scoreProgression: session.evolutionHistory.map((gen) => ({
-              generation: gen.generation,
-              score: gen.evaluationScore,
-              goalAlignment: gen.goalAlignment,
-              fieldsChanged: Object.keys(gen.delta).filter((k) => {
-                const val = gen.delta[k as keyof typeof gen.delta];
-                return Array.isArray(val) ? val.length > 0 : val !== undefined;
-              }),
-            })),
-            summary: summarizeEvolution(session),
-          }
-        : null,
-    evolveStage: session.evolveStage ?? null,
-    currentGeneration: session.currentGeneration,
-    terminationReason: session.terminationReason ?? null,
-    lateral:
-      session.lateralTriedPersonas.length > 0
-        ? {
-            triedPersonas: session.lateralTriedPersonas,
-            totalAttempts: session.lateralAttempts,
-            currentPersona: session.lateralCurrentPersona ?? null,
-            currentPattern: session.lateralCurrentPattern ?? null,
-          }
-        : null,
-    roleAgent: session.roleMatches
-      ? {
-          matchedAgents: session.roleMatches.map((m) => m.agentName),
-          hasConsensus: !!session.roleConsensus,
-        }
-      : null,
-    createdAt: session.createdAt,
-    updatedAt: session.updatedAt,
-  };
-}
-
-function summarizeEvolution(session: import('#core/core/types.js').ExecuteSession): string {
-  const history = session.evolutionHistory;
-  if (history.length === 0) return 'No evolution';
-  const first = history[0]!;
-  const last = history[history.length - 1]!;
-  const scoreDelta = (last.evaluationScore - first.evaluationScore).toFixed(2);
-  const sign = Number(scoreDelta) >= 0 ? '+' : '';
-  const parts = [
-    `${history.length} generation${history.length > 1 ? 's' : ''}`,
-    `Score: ${first.evaluationScore.toFixed(2)} → ${last.evaluationScore.toFixed(2)} (${sign}${scoreDelta})`,
-    `Goal: ${first.goalAlignment.toFixed(2)} → ${last.goalAlignment.toFixed(2)}`,
-  ];
-  if (session.terminationReason) {
-    parts.push(`Terminated: ${session.terminationReason}`);
-  }
-  return parts.join(' | ');
 }
 
 export async function startMcpServer(configOverrides?: Partial<GestaltConfig>) {

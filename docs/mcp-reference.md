@@ -924,6 +924,15 @@ ges_agent({ action: "get", name: "architect" })
 
 `resumeHint`는 `cwd`가 제공되고 `.gestalt/active-session.json`이 존재할 때만 포함된다.
 
+세션 필드는 normal 모드와 passthrough 모드가 같다. 응답은 `src/mcp/tools/status.ts`의 `buildStatusResponse` 하나가 만들고 두 모드는 세션을 꺼내는 엔진만 다르다.
+
+| 자리 | 필드 |
+|------|------|
+| 인터뷰 상세 | 위쪽 `summary`, `session`의 `answeredRounds`, `forcedComplete`, `resolutionScore.contradictions`, `rounds`(`roundNumber`, `gestaltFocus`, `contradictions`), `signalSummary` |
+| 인터뷰 목록 | `hasContradictions` |
+| 실행 상세 | 위쪽 `summary`, `session.summary`, `taskProgress`(`total`, `completed`, `failed`, `pending`), `satisfiedACs`, `evolution`, `lateral`, `roleAgent` |
+| 실행 목록 | `summary`, `currentStep`, `hasPlan`, `taskProgress`(`"완료/전체"`), `evaluateStage`, `evolveStage`, `lateralPersonas`, `updatedAt` |
+
 `reasoningModel`·`reasoningModelFallback`·`tierModels`는 세션 조회든 목록 조회든 오류 응답이든 항상 함께 온다. 앞의 둘은 spec과 execute 플래닝이 쓴다. `tierModels`는 **등록 에이전트가 없는 인라인 서브에이전트**가 tier 모델을 고를 때 쓴다 (`ges_agent { action: "get" }`은 에이전트 이름을 요구하므로 그런 자리에서는 조회 경로가 없다). 서버는 표만 알려줄 뿐 모델 가용성을 검사하지 않는다 — 폴백은 스킬 런타임 몫이다.
 
 `clientDetection`은 MCP initialize 때 받은 클라이언트 이름과 `nameTruncated`,

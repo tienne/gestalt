@@ -328,7 +328,7 @@ describe('MCP client handshake', () => {
   });
 
   it('keeps engine settings fixed when initialize reloads only the host profile', async () => {
-    const observed = vi.spyOn(statusTools, 'buildStatusConfigInfo');
+    const observed = vi.spyOn(statusTools, 'handleStatusPassthrough');
     writeFileSync(
       'gestalt.json',
       JSON.stringify({
@@ -360,7 +360,7 @@ describe('MCP client handshake', () => {
       const status = await connection.call('ges_status');
       expect(status.reasoningModel).toBe('custom/new-reasoner');
       expect(status.hostClient).toBe('codex');
-      const config = observed.mock.calls.at(-1)![0]!;
+      const config = observed.mock.calls.at(-1)![3]!;
       expect(config.interview.maxRounds).toBe(7);
       expect(config.execute.driftThreshold).toBe(0.2);
       expect(config.notifications).toBe(false);
