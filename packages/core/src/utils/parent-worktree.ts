@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseGitRemote } from './git-remote.js';
 
 // 주문의 부모 워크트리를 접수 단계에서 확인한다. 런처까지 가서 실패하면 워커 슬롯만 쓰고 게이트로
 // 올라오므로 레포가 다르거나 없는 경로는 여기서 던져 주문을 받지 않는다.
@@ -85,8 +86,12 @@ export function resolveParentWorktree(
  * 호스트가 다른 동명 레포를 가려야 하면 repoPaths로 git 공용 디렉토리를 맞춘다
  */
 export function remoteMatches(url: string, repo: string): boolean {
-  const m = /[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url.trim());
-  return m !== null && m[1]!.toLowerCase() === repo.toLowerCase();
+  const tail = parseGitRemote(url)?.path.split('/').slice(-2) ?? [];
+  return (
+    tail.length === 2 &&
+    tail.every((part) => /^[\w.-]+$/.test(part)) &&
+    tail.join('/').toLowerCase() === repo.toLowerCase()
+  );
 }
 
 function orcaPath(selector: string, orcaCommand: string | undefined, exec: SyncExec): string {
