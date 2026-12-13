@@ -318,6 +318,37 @@ describe('정규식 언어 플러그인 엣지 경계', () => {
   });
 });
 
+function declarationNames(result: ParseResult, kind: NodeKind): string[] {
+  return result.nodes.filter((n) => n.kind === kind).map((n) => n.name);
+}
+
+describe('정규식 언어 플러그인 선언 인식', () => {
+  it('java — // 줄과 /* */ 구간 안의 메서드는 노드로 만들지 않는다', () => {
+    const src = [
+      'public class A {',
+      '    // public void lineComment() {',
+      '    /* public void inlineBlock() { */ public void afterBlock() {',
+      '    }',
+      '    /**',
+      '     * public void insideJavadoc() {',
+      '     */',
+      '    public void kept() {',
+      '    }',
+      '    /* public void openBlock() {',
+      '    public void stillComment() {',
+      '    */ public void afterClose() {',
+      '    }',
+      '}',
+    ].join('\n');
+    const result = javaPlugin.parse('/repo/src/main/A.java', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'afterBlock',
+      'kept',
+      'afterClose',
+    ]);
+  });
+});
+
 describe('LineGraphBuilder 엣지 중복 제거', () => {
   it('같은 종류와 양끝이면 한 번만 넣는다', () => {
     const graph = new LineGraphBuilder('/repo/a.java', '', false);

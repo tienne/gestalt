@@ -15,6 +15,9 @@ const METHOD_RE =
   /(?:public|private|protected|static|final|abstract|synchronized|native|default)\s+[\w<>[\]]+\s+(\w+)\s*\(/;
 const IMPORT_RE = /^import\s+(?:static\s+)?([\w.]+);/;
 const DOT_RE = /\./g;
+const INLINE_BLOCK_COMMENT_RE = /\/\*.*?\*\//g;
+const BLOCK_COMMENT_OPEN = '/*';
+const BLOCK_COMMENT_CLOSE = '*/';
 
 export const javaPlugin: AnalyzerPlugin = {
   language: 'java',
@@ -24,10 +27,27 @@ export const javaPlugin: AnalyzerPlugin = {
     const graph = new LineGraphBuilder(filePath, content, isTestFile(filePath));
     const lines = content.split('\n');
     let currentClassId: string | null = null;
+    let inBlockComment = false;
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!.trim();
+      let line = lines[i]!.trim();
       const lineNum = i + 1;
+
+      // 주석 처리한 선언이 노드로 잡히지 않게 /* */ 구간과 // 줄은 빼고 본다
+      if (inBlockComment) {
+        const close = line.indexOf(BLOCK_COMMENT_CLOSE);
+        if (close === -1) continue;
+        line = line.slice(close + BLOCK_COMMENT_CLOSE.length);
+        inBlockComment = false;
+      }
+      line = line.replace(INLINE_BLOCK_COMMENT_RE, '');
+      const open = line.indexOf(BLOCK_COMMENT_OPEN);
+      if (open !== -1) {
+        line = line.slice(0, open);
+        inBlockComment = true;
+      }
+      line = line.trim();
+      if (line.startsWith('//')) continue;
 
       const importMatch = IMPORT_RE.exec(line);
       if (importMatch) {
