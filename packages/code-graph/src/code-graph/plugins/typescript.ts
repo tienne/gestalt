@@ -197,6 +197,26 @@ export const typescriptPlugin: AnalyzerPlugin = {
       doc: fileHeaderDoc(sourceFile),
     });
 
+    // 같은 이름이 다시 선언되면(인터페이스 병합 포함) 처음 선언만 남긴다
+    function addTypeNode(node: ts.InterfaceDeclaration | ts.TypeAliasDeclaration): void {
+      const name = node.name.getText(sourceFile);
+      if (!name) return;
+      const typeId = `type:${filePath}:${name}`;
+      if (nodes.find((n) => n.id === typeId)) return;
+      const { lineStart, lineEnd } = getNodePosition(node, sourceFile);
+      nodes.push({
+        id: typeId,
+        kind: NodeKind.Type,
+        name,
+        filePath,
+        lineStart,
+        lineEnd,
+        isTest,
+        updatedAt: now,
+        doc: leadingDoc(node, sourceFile),
+      });
+    }
+
     function visit(node: ts.Node): void {
       // 함수 선언
       if (
@@ -271,50 +291,9 @@ export const typescriptPlugin: AnalyzerPlugin = {
         }
       }
 
-      // 인터페이스 선언
-      if (ts.isInterfaceDeclaration(node)) {
-        const name = node.name.getText(sourceFile);
-        if (name) {
-          const { lineStart, lineEnd } = getNodePosition(node, sourceFile);
-          const typeId = `type:${filePath}:${name}`;
-          const existing = nodes.find((n) => n.id === typeId);
-          if (!existing) {
-            nodes.push({
-              id: typeId,
-              kind: NodeKind.Type,
-              name,
-              filePath,
-              lineStart,
-              lineEnd,
-              isTest,
-              updatedAt: now,
-              doc: leadingDoc(node, sourceFile),
-            });
-          }
-        }
-      }
-
-      // 타입 별칭 선언
-      if (ts.isTypeAliasDeclaration(node)) {
-        const name = node.name.getText(sourceFile);
-        if (name) {
-          const { lineStart, lineEnd } = getNodePosition(node, sourceFile);
-          const typeId = `type:${filePath}:${name}`;
-          const existing = nodes.find((n) => n.id === typeId);
-          if (!existing) {
-            nodes.push({
-              id: typeId,
-              kind: NodeKind.Type,
-              name,
-              filePath,
-              lineStart,
-              lineEnd,
-              isTest,
-              updatedAt: now,
-              doc: leadingDoc(node, sourceFile),
-            });
-          }
-        }
+      // 인터페이스와 타입 별칭 선언
+      if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+        addTypeNode(node);
       }
 
       // 임포트 선언
