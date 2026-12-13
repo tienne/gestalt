@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { log } from '#core/core/log.js';
 import { tryGit } from '#core/utils/git.js';
 import { parseGitRemote } from '#core/utils/git-remote.js';
+import { runGh } from '#core/utils/gh.js';
 
 export type RepoVisibilityVerdict = 'public' | 'private';
 
@@ -52,12 +52,11 @@ const defaultDeps: RepoVisibilityDeps = {
     return out || null;
   },
   ghRepoView(slug, repoRoot) {
-    return execFileSync('gh', ['repo', 'view', slug, '--json', 'visibility'], {
+    return runGh(['repo', 'view', slug, '--json', 'visibility'], {
       cwd: repoRoot,
-      encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: GH_TIMEOUT_MS,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+      timeoutMs: GH_TIMEOUT_MS,
+      promptDisabled: true,
     });
   },
 };
