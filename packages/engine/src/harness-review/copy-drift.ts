@@ -394,7 +394,7 @@ export function findCopyDrift(opts: CopyDriftOptions): CopyDriftResult {
       }
     }
   } catch (e) {
-    limitations.push(`blob 비교 실패: ${errMessage(e)}`);
+    limitations.push(`blob 비교 실패: ${errorMessage(e)}`);
   }
 
   // (2) co-change로 함께 바뀌던 이웃 중 이번에 안 바뀐 파일
@@ -434,7 +434,7 @@ export function findCopyDrift(opts: CopyDriftOptions): CopyDriftResult {
         }
       }
     } catch (e) {
-      coChange.reason = `co-change 조회 실패: ${errMessage(e)}`;
+      coChange.reason = `co-change 조회 실패: ${errorMessage(e)}`;
       limitations.push(coChange.reason);
     } finally {
       reader?.close();
@@ -483,7 +483,7 @@ export function findCopyDrift(opts: CopyDriftOptions): CopyDriftResult {
       }
     }
   } catch (e) {
-    limitations.push(`숨은 사본 검색 실패: ${errMessage(e)}`);
+    limitations.push(`숨은 사본 검색 실패: ${errorMessage(e)}`);
   }
 
   // (3b) 목록에 항목을 끼웠는데 diff 밖의 같은 목록에는 안 끼운 자리. 목록이 원래 달라야 하는
@@ -521,7 +521,7 @@ export function findCopyDrift(opts: CopyDriftOptions): CopyDriftResult {
       }
     }
   } catch (e) {
-    limitations.push(`목록 끼움 검색 실패: ${errMessage(e)}`);
+    limitations.push(`목록 끼움 검색 실패: ${errorMessage(e)}`);
   }
 
   // (4) 문서가 같게 유지하라고 적은 쌍. 어느 쪽이 기준인지, 이번 변경이 그 약속을
@@ -552,7 +552,7 @@ export function findCopyDrift(opts: CopyDriftOptions): CopyDriftResult {
       }
     }
   } catch (e) {
-    limitations.push(`같게 유지 선언 검색 실패: ${errMessage(e)}`);
+    limitations.push(`같게 유지 선언 검색 실패: ${errorMessage(e)}`);
   }
 
   // 같은 쌍이 여러 경로에 걸리면 판정 근거가 가장 뚜렷한 경로 하나에만 남긴다.
@@ -579,8 +579,4 @@ function toRel(root: string, abs: string): string {
 function relOrAbs(root: string, p: string): string {
   const abs = resolve(p);
   return abs.startsWith(root) ? toRel(root, abs) : abs;
-}
-
-function errMessage(e: unknown): string {
-  return errorMessage(e);
 }
