@@ -1,10 +1,13 @@
 import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { InterviewInput } from '../schemas.js';
+import type { RelatedSpecOptions } from '#core/memory/memory-context-injector.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
+import { loadTopicMemory, memoryStartFields, rememberCompression } from './interview-memory.js';
 
 export async function handleInterview(
   engine: InterviewEngine,
   rawInput: InterviewInput,
+  memoryOptions?: RelatedSpecOptions,
 ): Promise<string> {
   const resolved = resolveInterviewSessionId(engine, rawInput.sessionId);
   if (!resolved.ok) return formatError(resolved.error);
@@ -13,7 +16,8 @@ export async function handleInterview(
   switch (input.action) {
     case 'start': {
       const topic = input.topic ?? 'Untitled project';
-      const result = await engine.start(topic, input.cwd);
+      const memory = await loadTopicMemory(topic, input.cwd, memoryOptions);
+      const result = await engine.start(topic, input.cwd, memory.prompt);
       if (!result.ok) return formatError(result.error.message);
 
       const { session, firstQuestion, projectType, detectedFiles } = result.value;
@@ -25,6 +29,7 @@ export async function handleInterview(
           detectedFiles,
           question: firstQuestion,
           roundNumber: 1,
+          ...memoryStartFields(memory),
           message: `Interview started for "${topic}" (${projectType}). Please answer the question below.`,
         },
         null,
@@ -39,7 +44,7 @@ export async function handleInterview(
       const result = await engine.respond(input.sessionId, input.response);
       if (!result.ok) return formatError(result.error.message);
 
-      const { session, nextQuestion, resolutionScore } = result.value;
+      const { session, nextQuestion, resolutionScore, needsCompression } = result.value;
       return JSON.stringify(
         {
           status: 'in_progress',
@@ -56,9 +61,12 @@ export async function handleInterview(
             })),
             contradictions: resolutionScore.contradictions ?? [],
           },
+          ...(needsCompression && { needsCompression }),
           message: resolutionScore.isReady
             ? 'Resolution threshold met! You can now complete the interview and generate a spec.'
-            : `Resolution: ${(resolutionScore.overall * 100).toFixed(0)}% — continue answering to increase resolution.`,
+            : needsCompression
+              ? 'Earlier rounds are getting long. Call compress to summarize them, then keep answering.'
+              : `Resolution: ${(resolutionScore.overall * 100).toFixed(0)}% — continue answering to increase resolution.`,
         },
         null,
         2,
@@ -111,8 +119,24 @@ export async function handleInterview(
     }
 
     case 'compress': {
-      // compress action is passthrough-only; normal mode does not support it
-      return formatError('compress action is only available in passthrough mode');
+      if (!input.sessionId) return formatError('sessionId is required for compress action');
+
+      // compressedSummary가 없으면 엔진이 LLM으로 요약한다
+      const result = await engine.compress(input.sessionId, input.compressedSummary);
+      if (!result.ok) return formatError(result.error.message);
+      rememberCompression(input.sessionId, result.value.summary);
+
+      const { roundsCompressed } = result.value;
+      return JSON.stringify(
+        {
+          status: 'compressed',
+          sessionId: input.sessionId,
+          roundsCompressed,
+          message: `Context compressed (${roundsCompressed} rounds summarized). Continue with respond action.`,
+        },
+        null,
+        2,
+      );
     }
 
     default: {

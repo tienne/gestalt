@@ -7,6 +7,7 @@ import type {
 import { logger } from '#core/core/logger.js';
 import { InterviewError, errorMessage } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
+import { INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
 import type { InterviewOptions } from './session.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import { EventStore } from '#core/events/store.js';
@@ -24,6 +25,14 @@ export interface RespondResult {
   session: InterviewSession;
   nextQuestion: string;
   resolutionScore: ResolutionScore;
+  /** 앞 라운드를 압축할 차례면 true. compress()를 부르면 LLM이 요약해 세션에 남긴다 */
+  needsCompression?: boolean;
+}
+
+export interface CompressResult {
+  session: InterviewSession;
+  roundsCompressed: number;
+  summary: string;
 }
 
 export class InterviewEngine {
@@ -45,7 +54,14 @@ export class InterviewEngine {
     this.model = new LlmInterviewModel(llm, frugalLlm ?? llm, this.flow.threshold);
   }
 
-  async start(topic: string, cwd?: string): Promise<Result<StartResult, InterviewError>> {
+  /**
+   * @param memoryContext 프로젝트 메모리에서 뽑은 과거 맥락. 있으면 첫 질문의 시스템 프롬프트에 붙인다
+   */
+  async start(
+    topic: string,
+    cwd?: string,
+    memoryContext?: string,
+  ): Promise<Result<StartResult, InterviewError>> {
     try {
       const { session, projectType, detectedFiles, principle } = this.flow.begin(topic, cwd);
 
@@ -54,6 +70,7 @@ export class InterviewEngine {
         principle,
         rounds: [],
         projectType,
+        ...(memoryContext && { systemPrompt: `${INTERVIEW_SYSTEM_PROMPT}\n\n${memoryContext}` }),
       });
       this.flow.sessions.addQuestion(session.sessionId, firstQuestion, principle);
 
@@ -94,6 +111,7 @@ export class InterviewEngine {
         session: this.flow.sessions.get(sessionId),
         nextQuestion,
         resolutionScore,
+        ...(this.flow.pendingCompression(sessionId) && { needsCompression: true }),
       });
     } catch (e) {
       return err(new InterviewError(`Failed to process response: ${errorMessage(e)}`));
@@ -112,6 +130,23 @@ export class InterviewEngine {
       return ok(resolutionScore);
     } catch (e) {
       return err(new InterviewError(`Failed to score: ${errorMessage(e)}`));
+    }
+  }
+
+  /**
+   * 앞 라운드를 요약해 세션에 남긴다. summary를 넘기면 그대로 쓰고 없으면 LLM이 요약한다.
+   */
+  async compress(
+    sessionId: string,
+    summary?: string,
+  ): Promise<Result<CompressResult, InterviewError>> {
+    try {
+      const text = summary ?? (await this.model.summarize(this.flow.compressionContext(sessionId)));
+      if (!text) return err(new InterviewError('Failed to compress: empty summary'));
+      const roundsCompressed = this.flow.storeCompression(sessionId, text);
+      return ok({ session: this.flow.sessions.get(sessionId), roundsCompressed, summary: text });
+    } catch (e) {
+      return err(new InterviewError(`Failed to compress: ${errorMessage(e)}`));
     }
   }
 
