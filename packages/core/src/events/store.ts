@@ -1,32 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DomainEvent } from '../core/types.js';
 import { SQLITE_BUSY_TIMEOUT_MS } from '../core/constants.js';
 import { EventStoreError } from '../core/errors.js';
 import { logger } from '../core/logger.js';
-
-const require = createRequire(import.meta.url);
-
-interface SqliteStatement {
-  run(...params: unknown[]): unknown;
-  all(...params: unknown[]): unknown[];
-  get(...params: unknown[]): unknown;
-}
-
-interface SqliteDatabase {
-  pragma(source: string): unknown;
-  exec(source: string): unknown;
-  prepare(source: string): SqliteStatement;
-  close(): void;
-}
-
-type SqliteConstructor = new (
-  path: string,
-  options?: { readonly?: boolean; fileMustExist?: boolean },
-) => SqliteDatabase;
+import {
+  applyWritePragmas,
+  loadSqliteDatabase,
+  type SqliteDatabase,
+  type SqliteStatement,
+} from '../core/sqlite.js';
 
 export interface EventStoreOptions {
   forceJsonl?: boolean;
@@ -100,9 +85,7 @@ export class EventStore implements IEventStore {
         }
         const Database = loadSqliteDatabase();
         this.db = new Database(dbPath);
-        this.db.pragma('journal_mode = WAL');
-        this.db.pragma(`busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
-        this.db.pragma('foreign_keys = ON');
+        applyWritePragmas(this.db);
         this.initialize(this.db);
         return;
       } catch (e) {
@@ -484,13 +467,6 @@ function parseRow(row: RawEventRow): DomainEvent {
     timestamp: row.timestamp,
     createdAt: row.created_at,
   };
-}
-
-function loadSqliteDatabase(): SqliteConstructor {
-  const imported = require('better-sqlite3') as SqliteConstructor | { default?: SqliteConstructor };
-  if (typeof imported === 'function') return imported;
-  if (typeof imported.default === 'function') return imported.default;
-  throw new EventStoreError('better-sqlite3 did not export a Database constructor');
 }
 
 function descByTimestamp(a: DomainEvent, b: DomainEvent): number {

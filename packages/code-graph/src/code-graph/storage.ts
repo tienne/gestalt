@@ -1,7 +1,6 @@
-import { createRequire } from 'node:module';
 import { statSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { SQLITE_BUSY_TIMEOUT_MS } from '#core/core/constants.js';
+import { applyWritePragmas, loadSqliteDatabase, type SqliteDatabase } from '#core/core/sqlite.js';
 import type {
   CodeGraphNode,
   CodeGraphEdge,
@@ -12,31 +11,6 @@ import type {
 } from './types.js';
 import type { CodeNodeEmbedding } from '#core/llm/embedding-provider.js';
 import { koreanTerms } from './ko-text.js';
-
-const _require = createRequire(import.meta.url);
-
-interface SqliteStatement {
-  run(...params: unknown[]): unknown;
-  all(...params: unknown[]): unknown[];
-  get(...params: unknown[]): unknown;
-}
-
-interface SqliteDb {
-  pragma(source: string): unknown;
-  exec(source: string): unknown;
-  prepare(source: string): SqliteStatement;
-  transaction(fn: () => void): () => void;
-  close(): void;
-}
-
-type SqliteConstructor = new (path: string) => SqliteDb;
-
-function loadSqlite(): SqliteConstructor {
-  const mod = _require('better-sqlite3') as SqliteConstructor | { default?: SqliteConstructor };
-  if (typeof mod === 'function') return mod;
-  if (typeof mod.default === 'function') return mod.default;
-  throw new Error('better-sqlite3 did not export a Database constructor');
-}
 
 interface RawNodeRow {
   id: string;
@@ -272,18 +246,16 @@ function CONFIDENCE_SQL(soloSelf: ConfidenceOperand, soloOther: ConfidenceOperan
 }
 
 export class CodeGraphStore {
-  private db: SqliteDb;
+  private db: SqliteDatabase;
 
   constructor(dbPath: string) {
     const dir = dirname(dbPath);
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true });
     }
-    const Database = loadSqlite();
+    const Database = loadSqliteDatabase();
     this.db = new Database(dbPath);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma(`busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
-    this.db.pragma('foreign_keys = ON');
+    applyWritePragmas(this.db);
     this.initialize();
   }
 
