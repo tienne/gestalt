@@ -87,9 +87,12 @@ export class LlmInterviewModel implements InterviewModel {
       messages: [{ role: 'user', content: context.compressionPrompt }],
       temperature: 0.3,
     });
-    const summary = readLlmJsonObject(response.content)?.['summary'];
+    const parsed = readLlmJsonObject(response.content);
+    const summary = parsed?.['summary'];
     if (typeof summary === 'string' && summary.trim() !== '') return summary.trim();
-    // summary 키를 적었는데 값이 비었거나 문자열이 아니면 JSON 원문을 요약으로 남기지 않는다
+    // JSON 객체를 읽었는데 summary가 없거나 비었으면 원문을 요약으로 남기지 않는다. 키 이름이 다른 응답도 여기서 걸린다
+    if (parsed) return null;
+    // 닫는 괄호가 잘린 JSON은 객체로 안 읽히므로 키가 보이면 같은 이유로 버린다
     if (SUMMARY_KEY.test(response.content)) return null;
     // 키가 없으면 산문 응답으로 보고 본문을 요약으로 쓴다
     const raw = response.content.trim();

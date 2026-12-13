@@ -30,6 +30,18 @@ describe('LlmInterviewModel.summarize', () => {
     expect(await summarize('{"summary": null}')).toBeNull();
   });
 
+  it('JSON 객체를 읽었는데 summary 키가 없으면 원문을 요약으로 쓰지 않는다', async () => {
+    expect(await summarize('{"Summary": "x"}')).toBeNull();
+    expect(await summarize('{"요약": "x"}')).toBeNull();
+    expect(await summarize('{"text": "x"}')).toBeNull();
+    expect(await summarize('{}')).toBeNull();
+    expect(await summarize('```json\n{"Summary": "x"}\n```')).toBeNull();
+  });
+
+  it('닫는 괄호가 잘린 JSON에 summary 키가 보이면 null이다', async () => {
+    expect(await summarize('{"summary": "카드 결제만')).toBeNull();
+  });
+
   it('summary 키가 없는 산문 응답은 본문을 요약으로 쓴다', async () => {
     expect(await summarize('  카드 결제만 지원하고 환불은 범위 밖이다\n')).toBe(
       '카드 결제만 지원하고 환불은 범위 밖이다',
