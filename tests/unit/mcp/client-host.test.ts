@@ -4,11 +4,16 @@ import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getHostProfile, loadConfig } from '#core/core/config.js';
+import { getHostProfile, loadConfig, type GestaltConfig } from '#core/core/config.js';
 import { describeClientHost, detectClientHost } from '../../../src/mcp/client-host.js';
 import { createMcpServer } from '../../../src/mcp/server.js';
 import * as hostAdapters from '../../../src/mcp/host-adapter.js';
 import * as statusTools from '../../../src/mcp/tools/status.js';
+
+// 인자 순서가 바뀌어도 설정 인자를 찾게 위치 대신 모양으로 고른다
+function isGestaltConfig(arg: unknown): arg is GestaltConfig {
+  return typeof arg === 'object' && arg !== null && 'interview' in arg && 'execute' in arg;
+}
 
 const capturedCodex = JSON.parse(
   readFileSync(
@@ -360,7 +365,7 @@ describe('MCP client handshake', () => {
       const status = await connection.call('ges_status');
       expect(status.reasoningModel).toBe('custom/new-reasoner');
       expect(status.hostClient).toBe('codex');
-      const config = observed.mock.calls.at(-1)![3]!;
+      const config = observed.mock.calls.at(-1)!.find(isGestaltConfig)!;
       expect(config.interview.maxRounds).toBe(7);
       expect(config.execute.driftThreshold).toBe(0.2);
       expect(config.notifications).toBe(false);
