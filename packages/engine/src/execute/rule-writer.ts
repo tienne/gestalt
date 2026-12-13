@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync, unlinkSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 
-const CLAUDE_RULE_FILE = '.claude/rules/gestalt-active.md';
-const GROK_RULE_FILE = '.grok/rules/gestalt-active.md';
+export const CLAUDE_RULE_FILE = '.claude/rules/gestalt-active.md';
+export const GROK_RULE_FILE = '.grok/rules/gestalt-active.md';
 const AGENTS_FILE = 'AGENTS.md';
 const ACTIVE_SESSION_FILE = '.gestalt/active-session.json';
 
@@ -25,62 +25,6 @@ export interface ActiveSession {
   sessionId: string;
   specId: string;
   updatedAt: string;
-}
-
-export function writeGestaltRule(
-  cwd: string,
-  spec: RuleSpec,
-  currentTask: RuleTask | null,
-  client: ClientType = 'claude-code',
-): void {
-  const content = formatRuleContent(spec, currentTask);
-  if (client === 'claude-code' || client === 'both') {
-    const path = join(cwd, CLAUDE_RULE_FILE);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content, 'utf-8');
-  }
-  if (client === 'codex' || client === 'both') {
-    upsertAgentsSection(cwd, content);
-  }
-  if (client === 'grok') {
-    const path = join(cwd, GROK_RULE_FILE);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content, 'utf-8');
-  }
-}
-
-export function updateGestaltRule(
-  cwd: string,
-  spec: RuleSpec,
-  currentTask: RuleTask | null,
-  client: ClientType = 'claude-code',
-): void {
-  const content = formatRuleContent(spec, currentTask);
-  if (client === 'claude-code' || client === 'both') {
-    const path = join(cwd, CLAUDE_RULE_FILE);
-    if (existsSync(path)) writeFileSync(path, content, 'utf-8');
-  }
-  if (client === 'codex' || client === 'both') {
-    upsertAgentsSection(cwd, content);
-  }
-  if (client === 'grok') {
-    const path = join(cwd, GROK_RULE_FILE);
-    if (existsSync(path)) writeFileSync(path, content, 'utf-8');
-  }
-}
-
-export function deleteGestaltRule(cwd: string, client: ClientType = 'claude-code'): void {
-  if (client === 'claude-code' || client === 'both') {
-    const path = join(cwd, CLAUDE_RULE_FILE);
-    if (existsSync(path)) unlinkSync(path);
-  }
-  if (client === 'codex' || client === 'both') {
-    removeAgentsSection(cwd);
-  }
-  if (client === 'grok') {
-    const path = join(cwd, GROK_RULE_FILE);
-    if (existsSync(path)) unlinkSync(path);
-  }
 }
 
 export function writeActiveSession(cwd: string, sessionId: string, specId: string): void {
@@ -110,7 +54,8 @@ export function deleteActiveSession(cwd: string): void {
 
 // ─── AGENTS.md section management ────────────────────────────────
 
-function upsertAgentsSection(cwd: string, content: string): void {
+/** AGENTS.md의 gestalt 구간을 content로 바꾸고 구간이 없으면 끝에 붙인다 */
+export function upsertAgentsSection(cwd: string, content: string): void {
   const path = join(cwd, AGENTS_FILE);
   const section = `${SECTION_START}\n${content}\n${SECTION_END}`;
 
@@ -131,7 +76,8 @@ function upsertAgentsSection(cwd: string, content: string): void {
   }
 }
 
-function removeAgentsSection(cwd: string): void {
+/** AGENTS.md의 gestalt 구간만 지운다. 남는 내용이 없으면 파일을 지운다 */
+export function removeAgentsSection(cwd: string): void {
   const path = join(cwd, AGENTS_FILE);
   if (!existsSync(path)) return;
 
