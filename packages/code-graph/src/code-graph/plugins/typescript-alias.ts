@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { logger } from '#core/core/logger.js';
+import { pickPathPattern } from '../ts-path-pattern.js';
 
 // TS가 `./x.js`를 풀 때 보는 순서를 따른다. .d.ts는 확장자가 .ts라 색인 대상이다
 const PROBE_EXTS = ['.ts', '.tsx', '.d.ts', '.js', '.jsx', '.mjs', '.cjs'];
@@ -177,33 +178,6 @@ function probeFile(candidate: string): string | undefined {
   return undefined;
 }
 
-/** 패턴 키 하나에 `*`가 하나 있으면 그 자리에 들어간 부분을 돌려준다 */
-function matchPattern(key: string, specifier: string): string | undefined {
-  const star = key.indexOf('*');
-  if (star < 0) return key === specifier ? '' : undefined;
-  const prefix = key.slice(0, star);
-  const suffix = key.slice(star + 1);
-  if (specifier.length < prefix.length + suffix.length) return undefined;
-  if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix)) return undefined;
-  return specifier.slice(prefix.length, specifier.length - suffix.length);
-}
-
-/**
- * 맞는 키를 고른다. `*` 없는 키가 정확히 맞으면 그것, 아니면 `*` 앞 접두가 가장 긴 키다.
- * TS paths와 Node imports가 둘 다 이 규칙을 쓴다.
- */
-function pickKey(keys: string[], specifier: string): { key: string; matched: string } | undefined {
-  if (keys.includes(specifier) && !specifier.includes('*')) return { key: specifier, matched: '' };
-  let best: { key: string; matched: string } | undefined;
-  for (const key of keys) {
-    if (!key.includes('*')) continue;
-    const matched = matchPattern(key, specifier);
-    if (matched === undefined) continue;
-    if (!best || key.indexOf('*') > best.key.indexOf('*')) best = { key, matched };
-  }
-  return best;
-}
-
 function findPackageScope(dir: string): PackageScope | null {
   const visited: string[] = [];
   let cur = dir;
@@ -242,7 +216,7 @@ function readImports(pkgPath: string): Record<string, unknown> | undefined {
 function resolveViaImports(specifier: string, dir: string): string | undefined {
   const scope = findPackageScope(dir);
   if (!scope?.imports) return undefined;
-  const hit = pickKey(Object.keys(scope.imports), specifier);
+  const hit = pickPathPattern(Object.keys(scope.imports), specifier);
   if (!hit) return undefined;
   if (hit.matched && hit.matched.split('/').some((s) => BAD_SEGMENTS.has(s))) return undefined;
   return resolveImportTarget(scope.imports[hit.key], hit.matched, scope.dir);
@@ -513,7 +487,7 @@ function resolveExtends(ext: string, dir: string): string | undefined {
 function resolveViaPaths(specifier: string, dir: string): string | undefined {
   const config = findTsconfig(dir);
   if (!config) return undefined;
-  const hit = pickKey(Object.keys(config.paths), specifier);
+  const hit = pickPathPattern(Object.keys(config.paths), specifier);
   if (!hit) return undefined;
   const targets = config.paths[hit.key];
   if (!Array.isArray(targets)) return undefined;
