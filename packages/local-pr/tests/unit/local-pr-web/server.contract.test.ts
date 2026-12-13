@@ -181,6 +181,19 @@ describe('PrWebServer', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 
+  it('HTML과 JSON, 404 모두 공용 보안 헤더를 붙인다', async () => {
+    await server.start(ANY_PORT);
+    const base = `http://127.0.0.1:${server.port}`;
+
+    for (const path of [`/r/${repoKey}`, `/api/r/${repoKey}/prs`, '/nope']) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.headers.get('x-frame-options'), path).toBe('DENY');
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+      expect(res.headers.get('cache-control'), path).toBe('no-store');
+      expect(res.headers.get('content-security-policy'), path).toContain("frame-ancestors 'none'");
+    }
+  });
+
   it('/api/repos는 레포 경로를 안 내보낸다', async () => {
     await server.start(ANY_PORT);
 

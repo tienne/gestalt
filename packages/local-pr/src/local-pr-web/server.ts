@@ -1,12 +1,21 @@
 import { randomBytes } from 'node:crypto';
-import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse, Server } from 'node:http';
 import type { LocalPrEngine } from '../local-pr/engine.js';
 import type { RegisteredRepo } from '../local-pr/registry.js';
 import type { PullRequest } from '../local-pr/types.js';
 import { generatePrDetailHtml, generatePrListHtml } from './html-generator.js';
 import type { RepoTab } from './html-generator.js';
-import { errorMessage } from '#core/core/errors.js';
+import {
+  HTML_TYPE,
+  JSON_TYPE,
+  TEXT_TYPE,
+  createLocalServer,
+  isLocalHost,
+  listenLocal,
+  logLocalServerErrors,
+  safeDecode,
+  sendLocal,
+} from '#core/utils/local-server.js';
 
 const REPO_KEY = '([0-9a-f]{8})';
 const PR_LIST_PATH = new RegExp(`^/r/${REPO_KEY}/?$`);
@@ -69,37 +78,11 @@ export class PrWebServer {
   ) {}
 
   /** Start the server on the given port. Resolves when listening. */
-  start(port: number): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.server = createServer((req: IncomingMessage, res: ServerResponse) => {
-        // 핸들러가 던지면 createServer 콜백을 빠져나가 uncaughtException으로 프로세스가
-        // 죽는다. `GET /%` 한 번이면 되고 그건 임의 웹페이지가 img 태그로 보낼 수 있다.
-        // 읽기 전용 뷰어가 원격 요청 하나에 내려가지 않게 여기서 접는다.
-        try {
-          this.handleRequest(req, res);
-        } catch (err) {
-          const msg = errorMessage(err);
-          process.stderr.write(`[local-pr-web] request failed: ${msg}\n`);
-          if (!res.headersSent) {
-            res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-          }
-          res.end('Internal Server Error');
-        }
-      });
-
-      this.server.once('error', reject);
-
-      this.server.listen(port, '127.0.0.1', () => {
-        this.server!.off('error', reject);
-
-        this.server!.on('error', (err) => {
-          process.stderr.write(`[local-pr-web] server error: ${err.message}\n`);
-        });
-
-        this.registerSigintHandler();
-        resolve();
-      });
-    });
+  async start(port: number): Promise<void> {
+    this.server = createLocalServer('local-pr-web', (req, res) => this.handleRequest(req, res));
+    await listenLocal(this.server, port);
+    logLocalServerErrors(this.server, 'local-pr-web');
+    this.registerSigintHandler();
   }
 
   /** Stop the server gracefully. Safe to call even if server was never started. */
@@ -131,58 +114,26 @@ export class PrWebServer {
 
   // ─── Private ───────────────────────────────────────────────────
 
-  /** 퍼센트 인코딩이 깨져 있으면 null. 부르는 쪽이 400으로 접는다 */
-  private static safeDecode(raw: string): string | null {
-    try {
-      return decodeURIComponent(raw);
-    } catch {
-      return null;
-    }
-  }
-
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
     // 읽기 전용 서버라 GET과 HEAD만 받는다. 나머지는 404가 아니라 405로 답해야
     // 부르는 쪽이 "없는 자리"와 "여기선 못 하는 일"을 가릴 수 있다
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.writeHead(405, {
-        Allow: 'GET, HEAD',
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end('Method Not Allowed');
-      return;
+      return sendLocal(res, 405, TEXT_TYPE, 'Method Not Allowed', { Allow: 'GET, HEAD' });
     }
 
     // 127.0.0.1에만 바인딩해도 DNS 리바인딩은 남의 이름으로 이 자리에 닿는다.
     // Host를 함께 봐야 그 경로가 막힌다
-    const host = (req.headers.host ?? '').split(':')[0];
-    if (host !== '127.0.0.1' && host !== 'localhost') {
-      res.writeHead(403, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end('Forbidden');
-      return;
-    }
+    if (!isLocalHost(req)) return sendLocal(res, 403, TEXT_TYPE, 'Forbidden');
 
     // 경로 전체를 먼저 디코딩하면 id 안의 %2F가 슬래시로 풀려 라우트가 갈라진다.
     // 목록 페이지가 링크를 encodeURIComponent로 만드는 것과 짝이 맞으려면
     // 정규식을 raw에 먼저 물리고 캡처된 세그먼트만 디코딩해야 한다
     const rawPath = (req.url ?? '/').split('?')[0]!;
-    const path = PrWebServer.safeDecode(rawPath);
-    if (path === null) {
-      res.writeHead(400, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end('Bad Request');
-      return;
-    }
+    const path = safeDecode(rawPath);
+    if (path === null) return sendLocal(res, 400, TEXT_TYPE, 'Bad Request');
 
     if (path === '/') {
-      res.writeHead(302, { Location: `/r/${this.primaryKey}` });
-      res.end();
-      return;
+      return sendLocal(res, 302, TEXT_TYPE, '', { Location: `/r/${this.primaryKey}` });
     }
 
     if (path === '/api/repos') {
@@ -210,7 +161,7 @@ export class PrWebServer {
     const apiDetail = rawPath.match(API_PR_DETAIL_PATH);
     if (apiDetail) {
       const held = this.engines.get(apiDetail[1]!);
-      const apiId = PrWebServer.safeDecode(apiDetail[2]!);
+      const apiId = safeDecode(apiDetail[2]!);
       const pr = held && apiId !== null ? held.engine.get(apiId) : null;
       if (!pr) return this.notFound(res);
       this.sendJson(res, pr);
@@ -237,7 +188,7 @@ export class PrWebServer {
     if (detailMatch) {
       const key = detailMatch[1]!;
       const held = this.engines.get(key);
-      const id = PrWebServer.safeDecode(detailMatch[2]!);
+      const id = safeDecode(detailMatch[2]!);
       const pr = held && id !== null ? held.engine.get(id) : null;
       if (!pr || !held) return this.notFound(res);
       const nonce = randomBytes(16).toString('base64');
@@ -318,11 +269,7 @@ export class PrWebServer {
    */
   private sendHtml(res: ServerResponse, html: string, nonce = ''): void {
     const scriptSrc = nonce ? `'nonce-${nonce}' ${CDN_ORIGIN}` : CDN_ORIGIN;
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
+    sendLocal(res, 200, HTML_TYPE, html, {
       'Content-Security-Policy': [
         "default-src 'none'",
         `script-src ${scriptSrc}`,
@@ -334,7 +281,6 @@ export class PrWebServer {
         "form-action 'none'",
       ].join('; '),
     });
-    res.end(html);
   }
 
   /**
@@ -345,20 +291,11 @@ export class PrWebServer {
    * 사용자가 열어둔 아무 웹페이지나 리뷰 중인 비공개 소스를 읽어갈 수 있다.
    */
   private sendJson(res: ServerResponse, value: unknown): void {
-    res.writeHead(200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    });
-    res.end(JSON.stringify(value));
+    sendLocal(res, 200, JSON_TYPE, JSON.stringify(value));
   }
 
   private notFound(res: ServerResponse): void {
-    res.writeHead(404, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'X-Content-Type-Options': 'nosniff',
-    });
-    res.end('Not Found');
+    sendLocal(res, 404, TEXT_TYPE, 'Not Found');
   }
 
   private registerSigintHandler(): void {
