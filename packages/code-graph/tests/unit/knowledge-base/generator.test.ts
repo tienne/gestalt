@@ -18,6 +18,15 @@ const SOURCE = [
   '',
 ].join('\n');
 
+const TYPES_ONLY = [
+  'export interface TokenOptions {',
+  '  ttl: number;',
+  '}',
+  '',
+  'export type TokenKind = "access" | "refresh";',
+  '',
+].join('\n');
+
 describe('generateFromCodeGraph', () => {
   let repoRoot: string;
 
@@ -25,6 +34,7 @@ describe('generateFromCodeGraph', () => {
     repoRoot = resolve(process.cwd(), '.gestalt-test', `kb-${randomUUID()}`);
     mkdirSync(repoRoot, { recursive: true });
     writeFileSync(join(repoRoot, 'token.ts'), SOURCE);
+    writeFileSync(join(repoRoot, 'token-types.ts'), TYPES_ONLY);
     const engine = new CodeGraphEngine();
     engine.build(repoRoot, { mode: 'full' });
     engine.close();
@@ -41,6 +51,24 @@ describe('generateFromCodeGraph', () => {
     expect(entry).toBeDefined();
     expect(entry!.content).toContain('### Functions\n- parseToken');
     expect(entry!.content).toContain('### Classes\n- TokenStore');
+    expect(entry!.content).not.toContain('```');
+  });
+
+  it('클래스 메서드도 Functions 절에 적는다', async () => {
+    const entries = await generateFromCodeGraph(repoRoot);
+    const entry = entries.find((e) => e.title === 'token.ts');
+
+    expect(entry!.content).toMatch(/### Functions\n(- .+\n)*- get\b/);
+  });
+
+  it('인터페이스와 타입 별칭만 든 TS 파일도 Types 절로 적는다', async () => {
+    const entries = await generateFromCodeGraph(repoRoot);
+    const entry = entries.find((e) => e.title === 'token-types.ts');
+
+    expect(entry).toBeDefined();
+    expect(entry!.content).toContain('### Types\n- ');
+    expect(entry!.content).toContain('TokenOptions');
+    expect(entry!.content).toContain('TokenKind');
     expect(entry!.content).not.toContain('```');
   });
 

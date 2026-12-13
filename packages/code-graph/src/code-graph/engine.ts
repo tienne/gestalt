@@ -118,9 +118,10 @@ const DOC_INDEX_VERSION = '1';
 /**
  * 파서가 만드는 엣지가 바뀌면 올린다. 다르면 주석 색인 버전과 똑같이 한 번 전량 파싱한다.
  * 1: 별칭 import 해석과 타입 전용 import 표시
+ * 2: TS 인터페이스와 타입 별칭에 파일 CONTAINS 엣지
  */
 const PARSER_VERSION_KEY = 'parser_version';
-const PARSER_VERSION = '1';
+const PARSER_VERSION = '2';
 
 function indexCurrent(store: CodeGraphStore): boolean {
   return (
