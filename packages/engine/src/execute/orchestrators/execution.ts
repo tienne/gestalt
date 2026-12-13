@@ -23,6 +23,7 @@ import { GestaltPrinciple } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
+import { EXECUTE_AGGREGATE_TYPE } from '../repository.js';
 import {
   EXECUTE_EXECUTION_SYSTEM_PROMPT,
   buildTaskExecutionPrompt,
@@ -168,7 +169,7 @@ export class ExecutionOrchestrator {
       const verification = await this.verifyCompletion(session, taskResult);
       if (verification && !verification.verified) {
         this.eventStore.append(
-          'execute',
+          EXECUTE_AGGREGATE_TYPE,
           sessionId,
           EventType.EXECUTE_TASK_VERIFICATION_FAILED,
           verificationEventPayload(taskResult.taskId, verification),
@@ -196,10 +197,15 @@ export class ExecutionOrchestrator {
         this.sessionManager.addDriftScore(sessionId, driftScore);
 
         if (driftScore.thresholdExceeded) {
-          this.eventStore.append('execute', sessionId, EventType.EXECUTE_DRIFT_RETROSPECTIVE, {
-            taskId: taskResult.taskId,
-            driftScore,
-          });
+          this.eventStore.append(
+            EXECUTE_AGGREGATE_TYPE,
+            sessionId,
+            EventType.EXECUTE_DRIFT_RETROSPECTIVE,
+            {
+              taskId: taskResult.taskId,
+              driftScore,
+            },
+          );
 
           retrospectiveContext = {
             systemPrompt: mergeSystemPrompt(
@@ -269,7 +275,7 @@ export class ExecutionOrchestrator {
           return err(new ExecuteError('RoleAgentRegistry not configured'));
         }
 
-        this.eventStore.append('execute', sessionId, EventType.ROLE_MATCH_STARTED, {
+        this.eventStore.append(EXECUTE_AGGREGATE_TYPE, sessionId, EventType.ROLE_MATCH_STARTED, {
           taskId: currentTask.taskId,
         });
 
@@ -347,10 +353,15 @@ export class ExecutionOrchestrator {
 
       // Call 1: Submit perspectives, return synthesis context
       if (perspectives && !consensus) {
-        this.eventStore.append('execute', sessionId, EventType.ROLE_CONSENSUS_STARTED, {
-          taskId: currentTask.taskId,
-          perspectiveCount: perspectives.length,
-        });
+        this.eventStore.append(
+          EXECUTE_AGGREGATE_TYPE,
+          sessionId,
+          EventType.ROLE_CONSENSUS_STARTED,
+          {
+            taskId: currentTask.taskId,
+            perspectiveCount: perspectives.length,
+          },
+        );
 
         const engine = new RoleConsensusEngine();
         const synthesisContext = engine.generateSynthesisContext(

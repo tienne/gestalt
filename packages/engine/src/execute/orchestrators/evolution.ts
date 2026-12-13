@@ -18,6 +18,7 @@ import { type Result, ok, err } from '#core/core/result.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
+import { EXECUTE_AGGREGATE_TYPE } from '../repository.js';
 import {
   EXECUTE_EXECUTION_SYSTEM_PROMPT,
   EVOLVE_STRUCTURAL_FIX_SYSTEM_PROMPT,
@@ -509,7 +510,7 @@ export class EvolutionOrchestrator {
 
   private countStructuralFixes(session: ExecuteSession): number {
     // Count from event history: how many EVOLVE_STRUCTURAL_FIX_STARTED events
-    const events = this.eventStore.replay('execute', session.sessionId);
+    const events = this.eventStore.replay(EXECUTE_AGGREGATE_TYPE, session.sessionId);
     return events.filter((e) => e.eventType === EventType.EVOLVE_STRUCTURAL_FIX_STARTED).length;
   }
 
