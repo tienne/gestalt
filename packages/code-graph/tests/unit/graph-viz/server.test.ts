@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { GraphVisualizationServer } from '#code-graph/graph-viz/server.js';
 import { NodeKind, EdgeKind } from '#code-graph/code-graph/types.js';
 import type { CodeGraphNode, CodeGraphEdge } from '#code-graph/code-graph/types.js';
@@ -21,13 +21,20 @@ function makeEdge(sourceId: string, targetId: string): CodeGraphEdge {
 }
 
 // fetch는 Host 헤더를 못 바꾸고 경로를 다듬으니 날것 요청은 node:http로 보낸다
-function rawGet(port: number, path: string, host = `127.0.0.1:${port}`): Promise<number> {
+function rawRequest(
+  port: number,
+  path: string,
+  { host = `127.0.0.1:${port}`, method = 'GET' }: { host?: string; method?: string } = {},
+): Promise<{ status: number; allow: string | undefined }> {
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: '127.0.0.1', port, path, method: 'GET', headers: { Host: host } },
+      { host: '127.0.0.1', port, path, method, headers: { Host: host } },
       (res) => {
         res.resume();
-        res.on('end', () => resolve(res.statusCode ?? 0));
+        res.on('end', () => {
+          const allow = res.headers['allow'];
+          resolve({ status: res.statusCode ?? 0, allow: Array.isArray(allow) ? allow[0] : allow });
+        });
       },
     );
     req.on('error', reject);
@@ -120,16 +127,33 @@ describe('GraphVisualizationServer', () => {
     await expect(server.stop()).resolves.toBeUndefined();
   });
 
-  it('GET /api/graph 응답에 CORS 헤더를 붙이지 않고 보안 헤더를 붙인다', async () => {
+  it('/와 /api/graph 응답에 CORS 헤더를 붙이지 않고 보안 헤더를 붙인다', async () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
     const port = randomPort();
     await server.start(port);
 
-    const res = await fetch(`http://127.0.0.1:${port}/api/graph`);
-    expect(res.headers.get('access-control-allow-origin')).toBeNull();
-    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    for (const path of ['/', '/api/graph']) {
+      const res = await fetch(`http://127.0.0.1:${port}${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('access-control-allow-origin')).toBeNull();
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+  });
+
+  it('GET이 아닌 요청은 405와 Allow: GET으로 거절한다', async () => {
+    const server = new GraphVisualizationServer([], []);
+    servers.push(server);
+
+    const port = randomPort();
+    await server.start(port);
+
+    expect(await rawRequest(port, '/api/graph', { method: 'POST' })).toEqual({
+      status: 405,
+      allow: 'GET',
+    });
   });
 
   it('Host가 127.0.0.1이나 localhost가 아니면 거절한다', async () => {
@@ -139,31 +163,45 @@ describe('GraphVisualizationServer', () => {
     const port = randomPort();
     await server.start(port);
 
-    expect(await rawGet(port, '/', 'evil.example:80')).toBe(403);
-    expect(await rawGet(port, '/', `localhost:${port}`)).toBe(200);
+    expect((await rawRequest(port, '/', { host: 'evil.example:80' })).status).toBe(403);
+    expect((await rawRequest(port, '/', { host: `localhost:${port}` })).status).toBe(200);
   });
 
-  it('다른 출처에서 보낸 요청은 거절한다', async () => {
+  it('다른 출처에서 보낸 요청은 거절하고 같은 출처와 주소창 요청은 받는다', async () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
     const port = randomPort();
     await server.start(port);
 
-    const res = await fetch(`http://127.0.0.1:${port}/api/graph`, {
-      headers: { 'Sec-Fetch-Site': 'cross-site' },
-    });
-    expect(res.status).toBe(403);
+    const send = (site: string) =>
+      fetch(`http://127.0.0.1:${port}/api/graph`, { headers: { 'Sec-Fetch-Site': site } });
+    expect((await send('cross-site')).status).toBe(403);
+    expect((await send('same-origin')).status).toBe(200);
+    expect((await send('none')).status).toBe(200);
   });
 
-  it('GET /% 요청 뒤에도 서버가 계속 응답한다', async () => {
+  it('핸들러가 던지면 500으로 응답하고 서버는 계속 응답한다', async () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
     const port = randomPort();
     await server.start(port);
 
-    await rawGet(port, '/%');
+    const spy = vi
+      .spyOn(GraphVisualizationServer.prototype as any, 'handleRequest')
+      .mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      expect((await rawRequest(port, '/')).status).toBe(500);
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('request failed: boom'));
+    } finally {
+      spy.mockRestore();
+      stderr.mockRestore();
+    }
+
     const res = await fetch(`http://127.0.0.1:${port}/`);
     expect(res.status).toBe(200);
   });
