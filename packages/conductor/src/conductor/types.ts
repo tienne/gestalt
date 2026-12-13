@@ -361,6 +361,11 @@ export const BOT_GATE_TYPES: readonly GateType[] = [
   'review-manual-switch',
   'deploy-request',
 ];
+/**
+ * 봇 채팅에서 Orca 항목 답 본문으로 닫는 게이트. 승인 판정이 아니라 사람이 고르거나 처리했다고 알리는 자리라
+ * BOT_GATE_TYPES와 따로 둔다. 서명, 채팅 문구 승인, 영수증 재확인 같은 승인 규칙을 섞지 않는다
+ */
+export const BOT_ANSWER_GATE_TYPES: readonly GateType[] = ['no-procedure'];
 
 /**
  * taken-over는 사람이 PR을 넘겨받거나 주문을 취소하면서 같이 종료한 게이트다.

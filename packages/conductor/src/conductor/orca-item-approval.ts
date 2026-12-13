@@ -136,19 +136,27 @@ interface ItemDecision {
   source: OrcaItemSource;
 }
 
+interface MatchedItemAnswer {
+  question: OrcaItemEvent;
+  answer: OrcaItemEvent;
+  text: string;
+  source: OrcaItemSource;
+}
+
 /**
- * 답이 운영 봇의 항목에서 이 게이트를 묻는 마지막 질문에 사람이 단 것인지 본다.
- * 호출한 쪽에서 승인 근거를 정한다. 서명 정책 레포에서는 button 결과만으로 승인하지 않는다(owner 행은 같은 OS 사용자가 쓸 수 있다).
- * 채팅 승인 레포는 운영 채팅을 믿는 범위를 항목 답까지 넓혀 button 결과로도 닫는다.
+ * 답이 운영 봇의 항목에서 binding 줄을 단 마지막 질문 뒤에 사람이 단 댓글인지 본다. 본문 해석은 부르는 쪽이 한다
  */
-export function readItemDecision(input: {
-  show: OrcaItemShow;
-  owner: BotOwner;
-  item: number;
-  question: string;
-  answer: string;
-  binding: string;
-}): ItemDecision & ({ kind: 'signed'; signer: string; signature: string } | { kind: 'button' }) {
+function matchItemAnswer(
+  input: {
+    show: OrcaItemShow;
+    owner: BotOwner;
+    item: number;
+    question: string;
+    answer: string;
+    binding: string;
+  },
+  notQuestion: string,
+): MatchedItemAnswer {
   const { show, owner, binding } = input;
   if (show.item.number !== input.item) throw new Error('요청한 Orca 항목이 아니에요');
   if (show.item.botId !== owner.botId || show.item.chatId !== owner.chatId)
@@ -165,7 +173,7 @@ export function readItemDecision(input: {
     question.actor['chatId'] !== owner.chatId ||
     !mentionsBinding(question, binding)
   )
-    throw new Error('지금 게이트와 PR HEAD를 묻는 운영 봇의 질문이 아니에요');
+    throw new Error(notQuestion);
   if (ai <= qi) throw new Error('질문보다 먼저 남은 답이에요');
   if (
     show.events
@@ -175,16 +183,10 @@ export function readItemDecision(input: {
     throw new Error('더 새 질문이 있어요. 마지막 질문에 단 답만 받아요');
   if (answer.kind !== 'commented' || answer.actor['kind'] !== 'owner')
     throw new Error('사람이 Orca 화면에서 단 답이 아니에요');
-  const text = typeof answer.data['text'] === 'string' ? answer.data['text'] : '';
-  const lines = text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const decision =
-    lines[0] !== undefined && Object.hasOwn(DECISIONS, lines[0]) ? DECISIONS[lines[0]] : undefined;
-  if (!decision || lines.length > 2) throw new Error('승인이나 거절로 읽을 수 없는 답이에요');
-  const reply: ItemDecision = {
-    decision,
+  return {
+    question,
+    answer,
+    text: typeof answer.data['text'] === 'string' ? answer.data['text'] : '',
     source: {
       kind: 'orca-item',
       botId: owner.botId,
@@ -195,6 +197,33 @@ export function readItemDecision(input: {
       answer: answer.id,
     },
   };
+}
+
+/**
+ * 답이 운영 봇의 항목에서 이 게이트를 묻는 마지막 질문에 사람이 단 것인지 본다.
+ * 호출한 쪽에서 승인 근거를 정한다. 서명 정책 레포에서는 button 결과만으로 승인하지 않는다(owner 행은 같은 OS 사용자가 쓸 수 있다).
+ * 채팅 승인 레포는 운영 채팅을 믿는 범위를 항목 답까지 넓혀 button 결과로도 닫는다.
+ */
+export function readItemDecision(input: {
+  show: OrcaItemShow;
+  owner: BotOwner;
+  item: number;
+  question: string;
+  answer: string;
+  binding: string;
+}): ItemDecision & ({ kind: 'signed'; signer: string; signature: string } | { kind: 'button' }) {
+  const { question, answer, text, source } = matchItemAnswer(
+    input,
+    '지금 게이트와 PR HEAD를 묻는 운영 봇의 질문이 아니에요',
+  );
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const decision =
+    lines[0] !== undefined && Object.hasOwn(DECISIONS, lines[0]) ? DECISIONS[lines[0]] : undefined;
+  if (!decision || lines.length > 2) throw new Error('승인이나 거절로 읽을 수 없는 답이에요');
+  const reply: ItemDecision = { decision, source };
   // answers는 Orca가 답을 저장할 때 Needs you 질문으로 채운다. 버튼과 직접 답이 같은 모양으로 저장된다
   const answers = answer.data['answers'];
   if (answers !== undefined && answers !== question.id)
@@ -212,4 +241,34 @@ export function readItemDecision(input: {
     signer: signed[1]!,
     signature: signed[2]!,
   };
+}
+
+/** 항목 답 본문의 최대 길이. 워커에 그대로 전하는 글이라 긴 답은 운영자 터미널로 넘긴다 */
+export const ITEM_ANSWER_MAX = 2000;
+
+/**
+ * 처리 절차가 없는 게이트의 질문에 사람이 단 답 본문을 읽는다. 승인이나 거절로 해석하지 않고 본문을 그대로 돌려준다.
+ * Orca가 이 질문의 답으로 기록한 댓글만 받는다. 같은 항목의 다른 댓글이나 다른 질문에 단 답은 받지 않는다
+ */
+export function readItemAnswer(input: {
+  show: OrcaItemShow;
+  owner: BotOwner;
+  item: number;
+  question: string;
+  answer: string;
+  binding: string;
+}): { text: string; source: OrcaItemSource } {
+  const { question, answer, text, source } = matchItemAnswer(
+    input,
+    '지금 게이트의 사유를 묻는 운영 봇의 질문이 아니에요',
+  );
+  if (answer.data['answers'] !== question.id)
+    throw new Error('Orca가 이 질문의 답으로 기록하지 않았어요. Needs you 질문에 답해 주세요');
+  const body = text.trim();
+  if (!body) throw new Error('답 본문이 비어 있어요');
+  if (body.length > ITEM_ANSWER_MAX)
+    throw new Error(
+      `답 본문은 ${ITEM_ANSWER_MAX}자 안이어야 해요. 긴 답은 운영자 터미널의 gate resolve --answer로 넘겨 주세요`,
+    );
+  return { text: body, source };
 }
