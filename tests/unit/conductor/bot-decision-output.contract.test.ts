@@ -297,8 +297,16 @@ describe('bot gate', () => {
 
   it('봇이 닫을 수 없는 게이트와 없는 게이트는 같은 한 줄로 거절한다', async () => {
     const env = contractEnv();
-    seed(env);
-    expect(shot(await bot(env, ['gate', 'gate-free']), env, fixed)).toMatchInlineSnapshot(`
+    // 처리 절차가 없는 게이트는 항목 답 경로로 읽히므로 봇이 아예 못 닫는 슬랙 게시 게이트로 본다
+    seed(env).openGate({
+      id: 'gate-slack',
+      type: 'slack-post',
+      status: 'open',
+      reason: '슬랙 게시',
+      refs: [],
+      openedAt: '2026-11-01T02:20:00.000Z',
+    });
+    expect(shot(await bot(env, ['gate', 'gate-slack']), env, fixed)).toMatchInlineSnapshot(`
       {
         "status": 1,
         "stderr": [
