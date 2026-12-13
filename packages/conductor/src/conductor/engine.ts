@@ -138,6 +138,7 @@ import type {
   WorkerReport,
 } from './types.js';
 import { errorMessage } from '#core/core/errors.js';
+import { isProcessAlive, sleepSync } from '#core/core/process.js';
 
 /**
  * 컨덕터 tick 한 번.
@@ -2349,10 +2350,6 @@ function releaseLock(path: string, token: string): void {
   removeIfOwned(path, token);
 }
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 function isStaleLock(path: string, info: LockInfo | undefined): boolean {
   if (!info) {
     try {
@@ -2362,7 +2359,7 @@ function isStaleLock(path: string, info: LockInfo | undefined): boolean {
     }
   }
   if (Date.now() - info.startedAt >= LOCK_MAX_AGE_MS) return true;
-  return info.host === hostname() && !isAlive(info.pid);
+  return info.host === hostname() && !isProcessAlive(info.pid);
 }
 
 /** 걷어내다 죽은 프로세스의 steal 파일만 지운다. 지운 다음 tick이 다시 줄을 선다 */
@@ -2370,7 +2367,7 @@ function clearStaleSteal(stealPath: string): void {
   try {
     const content = readFileSync(stealPath, 'utf-8');
     const info = parseLock(content);
-    const dead = info !== undefined && info.host === hostname() && !isAlive(info.pid);
+    const dead = info !== undefined && info.host === hostname() && !isProcessAlive(info.pid);
     if (dead || Date.now() - statSync(stealPath).mtimeMs >= STEAL_STALE_MS) {
       removeIfOwned(stealPath, content);
     }
@@ -2410,14 +2407,4 @@ function parseLock(content: string): LockInfo | undefined {
   const startedAt = Number(m[2]!);
   if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(startedAt)) return undefined;
   return { pid, startedAt, host: m[3]! };
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    // 권한이 없어 신호를 못 보내는 것도 프로세스가 살아 있다는 뜻이다
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }

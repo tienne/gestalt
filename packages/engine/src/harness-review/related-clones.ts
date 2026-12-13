@@ -29,6 +29,7 @@ import { gestaltPath } from '#core/core/home.js';
 import { runGh, type GhRunner } from '../review-loop/fetch.js';
 import type { LocalRepoSource } from './search-backend.js';
 import { errorMessage } from '#core/core/errors.js';
+import { sleepSync } from '#core/core/process.js';
 
 export interface CloneTarget {
   /** owner/name */
@@ -170,10 +171,6 @@ export function pruneWorktreeClones(base: string, opts: PruneClonesOptions = {})
     }
   }
   return pruned;
-}
-
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 const defaultGit: CloneGitRunner = (dir, args) =>

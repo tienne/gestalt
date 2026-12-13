@@ -76,6 +76,7 @@ import { composeExcerpt, frameExcerpt, parseExcerptItems } from './excerpt.js';
 import type { LocalSession } from './viewer.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
 import { errorMessage } from '#core/core/errors.js';
+import { isProcessAlive } from '#core/core/process.js';
 
 export interface PeerDaemonOptions {
   root: string;
@@ -615,7 +616,7 @@ export class PeerDaemon {
     for (const dir of this.sessionConfigDirs(watchId)) {
       for (const rec of listSessions(dir)) {
         if (seen.has(rec.sessionId) || !rec.messagingSocketPath) continue;
-        if (rec.pid !== undefined && !processAlive(rec.pid)) continue;
+        if (rec.pid !== undefined && !isProcessAlive(rec.pid)) continue;
         seen.add(rec.sessionId);
         out.push({
           sessionId: rec.sessionId,
@@ -1126,16 +1127,6 @@ const CONTROL_OPS: Record<
   approve: (n, person, shares) => n.approve(person, shares),
   deny: (n, person, shares) => n.deny(person, shares),
 };
-
-/** pid가 살아 있는지. 남의 프로세스라 신호를 못 보내도(EPERM) 살아 있는 것이다 */
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
 
 function sameFile(path: string, id: FileId): boolean {
   try {

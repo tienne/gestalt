@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { isProcessAlive } from '../../core/process.js';
 
 /**
  * Claude Code 대화 기록 위치 찾기.
@@ -133,7 +134,7 @@ export function findSessionInAncestors(
 export function findCurrentSession(
   env: NodeJS.ProcessEnv = process.env,
   configDir = claudeConfigDir(env),
-  alive: (pid: number) => boolean = isAlive,
+  alive: (pid: number) => boolean = isProcessAlive,
 ): { ok: true; sessionId: string } | { ok: false; reason: string } {
   const pid = Number(env['CLAUDE_PID']);
   const rec = findSessionByPid(pid, configDir);
@@ -147,16 +148,6 @@ export function findCurrentSession(
     reason:
       'Claude Code 세션 안에서 친 명령이 아니에요. 세션 밖에서는 --session <sessionId>로 고르세요',
   };
-}
-
-/** 그 pid의 프로세스가 있는지. 권한이 없어 신호를 못 보내도(EPERM) 프로세스는 있는 것이다 */
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }
 
 export function findSessionById(sessionId: string, configDir: string): SessionRecord | null {

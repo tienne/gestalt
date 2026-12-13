@@ -13,7 +13,8 @@ import {
 import { join } from 'node:path';
 import { request } from './client.js';
 import type { DaemonStatus } from './protocol.js';
-import { lockPath, processAlive, readLockPid } from './lock.js';
+import { lockPath, readLockPid } from './lock.js';
+import { isProcessAlive } from '#core/core/process.js';
 import { plainLabel } from './message.js';
 import { ensurePrivateDir, socketPath } from './paths.js';
 import { errorMessage } from '#core/core/errors.js';
@@ -322,7 +323,7 @@ export async function detachDaemon(options: DetachOptions): Promise<DetachResult
     if (exited) {
       // 다른 데몬이 잠금을 쥐고 뜨는 중이면 그 소켓을 마저 기다린다
       const holder = readLockPid(root);
-      if (holder === undefined || holder === child.pid || !processAlive(holder)) {
+      if (holder === undefined || holder === child.pid || !isProcessAlive(holder)) {
         fail('peer 데몬이 뜨다가 끝났어요');
       }
     }
@@ -337,7 +338,7 @@ export async function detachDaemon(options: DetachOptions): Promise<DetachResult
   }
   const holder = readLockPid(root);
   const secs = Math.round(waitMs / 100) / 10;
-  if (exited && holder !== undefined && holder !== child.pid && processAlive(holder)) {
+  if (exited && holder !== undefined && holder !== child.pid && isProcessAlive(holder)) {
     fail(
       `peer 데몬이 ${secs}초 안에 안 떴어요. 잠금(${lockPath(root)})을 쥔 pid ${holder}가 소켓에 답하지 않아요`,
     );
@@ -368,7 +369,7 @@ export async function stopDaemon(options: { root: string; waitMs?: number }): Pr
   const pid = await answeringDaemonPid(socketPath(root));
   if (pid === undefined) {
     const holder = readLockPid(root);
-    return holder !== undefined && processAlive(holder)
+    return holder !== undefined && isProcessAlive(holder)
       ? { pid: null, stopped: false, lockPid: holder }
       : { pid: null, stopped: false };
   }
@@ -387,7 +388,7 @@ export async function stopDaemon(options: { root: string; waitMs?: number }): Pr
   }
   const deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
-    if (!processAlive(pid)) return { pid, stopped: true };
+    if (!isProcessAlive(pid)) return { pid, stopped: true };
     await sleep(POLL_MS);
   }
   const secs = Math.round(waitMs / 100) / 10;

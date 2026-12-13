@@ -34,7 +34,8 @@ import {
   rotateDaemonLog,
   stopDaemon,
 } from '#peer/peer/detach.js';
-import { lockPath, processAlive, readLockPid } from '#peer/peer/lock.js';
+import { isProcessAlive } from '#core/core/process.js';
+import { lockPath, readLockPid } from '#peer/peer/lock.js';
 import { socketPath } from '#peer/peer/paths.js';
 
 const require = createRequire(import.meta.url);
@@ -56,10 +57,10 @@ function sleep(ms: number): Promise<void> {
 async function waitDead(pid: number, ms = 15_000): Promise<boolean> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    if (!processAlive(pid)) return true;
+    if (!isProcessAlive(pid)) return true;
     await sleep(100);
   }
-  return !processAlive(pid);
+  return !isProcessAlive(pid);
 }
 
 function killQuietly(pid: number | undefined): void {
@@ -301,7 +302,7 @@ describe('stopDaemon이 신호를 안 보내는 경우', () => {
     const r = await stopDaemon({ root, waitMs: 500 });
     expect(r).toEqual({ pid: null, stopped: false, lockPid: sleeper.pid });
     await sleep(200);
-    expect(processAlive(sleeper.pid!)).toBe(true);
+    expect(isProcessAlive(sleeper.pid!)).toBe(true);
     rmSync(lockPath(root));
     expect(await stopDaemon({ root, waitMs: 500 })).toEqual({ pid: null, stopped: false });
   });
@@ -318,7 +319,7 @@ describe('stopDaemon이 신호를 안 보내는 경우', () => {
     writeFileSync(lockPath(root), `${process.pid}\n${Date.now()}\nabc\n`);
     await expect(stopDaemon({ root, waitMs: 500 })).rejects.toThrow('신호를 안 보냈어요');
     await sleep(200);
-    expect(processAlive(sleeper.pid!)).toBe(true);
+    expect(isProcessAlive(sleeper.pid!)).toBe(true);
   });
 });
 
@@ -351,7 +352,7 @@ describe('stopDaemon 시한 초과', () => {
     });
     await new Promise<void>((r) => server!.listen(socketPath(root), () => r()));
     await expect(stopDaemon({ root, waitMs: 500 })).rejects.toThrow(`안 멈췄어요. \`kill ${pid}\``);
-    expect(processAlive(pid)).toBe(true);
+    expect(isProcessAlive(pid)).toBe(true);
   });
 });
 
@@ -409,7 +410,7 @@ describe.concurrent('peer daemon --detach와 --stop', () => {
     expect(r).toEqual({ pid: r.pid, log: daemonLogPath(root), already: false });
     expect(r.pid).not.toBe(first.parent);
     // 부모는 끝났고 데몬은 그 뒤에도 답한다
-    expect(processAlive(first.parent)).toBe(false);
+    expect(isProcessAlive(first.parent)).toBe(false);
     await sleep(300);
     expect(await answeringDaemonPid(socketPath(root))).toBe(r.pid);
     expect(statSync(r.log).mode & 0o777).toBe(0o600);
@@ -423,7 +424,7 @@ describe.concurrent('peer daemon --detach와 --stop', () => {
     const stop = await cli(root, ['--json', 'daemon', '--stop']);
     expect(stop.code).toBe(0);
     expect(JSON.parse(stop.stdout)).toEqual({ pid: r.pid, stopped: true });
-    expect(processAlive(r.pid)).toBe(false);
+    expect(isProcessAlive(r.pid)).toBe(false);
     expect(existsSync(lockPath(root))).toBe(false);
     expect(existsSync(socketPath(root))).toBe(false);
 
@@ -460,7 +461,7 @@ describe.concurrent('peer daemon --detach와 --stop', () => {
         expect(await waitDead(x.spawned, 30_000)).toBe(true);
       }
     }
-    expect(processAlive(a.pid)).toBe(true);
+    expect(isProcessAlive(a.pid)).toBe(true);
     const stop = await stopDaemon({ root });
     expect(stop).toEqual({ pid: a.pid, stopped: true });
     expect(existsSync(lockPath(root))).toBe(false);
