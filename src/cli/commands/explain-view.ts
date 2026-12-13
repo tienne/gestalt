@@ -24,6 +24,7 @@ import {
   renderExplainView,
   splitLines,
 } from '#viewer/explain-view/index.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt explain-view` — 설명본과 구절 짝 파일로 산문과 코드 나란히 보기 HTML을 쓴다.
@@ -297,7 +298,7 @@ export async function explainViewCommand(opts: ExplainViewOptions): Promise<void
   try {
     r = buildExplainView(opts);
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorMessage(e));
     process.exit(1);
   }
   if (r.masked > 0) console.error(`비밀값으로 보이는 자리 ${r.masked}곳을 가려서 실었어요.`);

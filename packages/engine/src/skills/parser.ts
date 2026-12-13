@@ -1,6 +1,6 @@
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { SkillParseError } from '#core/core/errors.js';
+import { SkillParseError, errorMessage } from '#core/core/errors.js';
 import type { SkillDefinition, SkillFrontmatter } from './types.js';
 
 const skillInputSchema = z.object({
@@ -38,8 +38,6 @@ export function parseSkillMd(content: string, filePath: string): SkillDefinition
     };
   } catch (e) {
     if (e instanceof SkillParseError) throw e;
-    throw new SkillParseError(
-      `Failed to parse SKILL.md at ${filePath}: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    throw new SkillParseError(`Failed to parse SKILL.md at ${filePath}: ${errorMessage(e)}`);
   }
 }

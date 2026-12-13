@@ -18,6 +18,7 @@ import {
   type TranscriptState,
 } from './transcript.js';
 import { ACTIVE_WORKER_STATUSES, type Worker } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * browse "작업 내용" 탭의 값과 워커가 끝날 때 남기는 타임라인 요약.
@@ -159,7 +160,7 @@ export function saveFinishedSummaries(
       settle();
     } catch (err) {
       // 요약은 보여 주기용이라 못 써도 tick은 계속 돈다
-      log(`conductor summary ${w.id}: ${err instanceof Error ? err.message : String(err)}`);
+      log(`conductor summary ${w.id}: ${errorMessage(err)}`);
     }
   }
   return saved;

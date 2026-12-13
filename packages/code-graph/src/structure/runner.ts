@@ -23,6 +23,7 @@ import {
 import type { TrustPolicy } from './trust.js';
 import type { StructureDocument } from './types.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 커밋 시점 추출 결과를 다시 쓰는 저장소 */
 export interface StructureCache {
@@ -200,7 +201,7 @@ export async function runExtractors(
           relationCount: doc.relations.length,
         });
       } catch (e) {
-        report.errors.push({ id: ex.id, message: e instanceof Error ? e.message : String(e) });
+        report.errors.push({ id: ex.id, message: errorMessage(e) });
       }
     }
   } finally {

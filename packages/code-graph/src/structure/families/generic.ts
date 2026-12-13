@@ -21,6 +21,7 @@ import { readRequired, runTool } from './define.js';
 import { countLines, languageOf, LANGUAGES, type LineCounts } from './generic-stats.js';
 import { scipFileReferencesExtractor } from './generic-scip.js';
 import { GraphBuilder, genericKind, selectFiles, type GraphRef } from './graph-model.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 범용 묶음. 언어나 프레임워크를 안 가리는 추출기다. repository-map과 code-statistics는 레포
@@ -290,7 +291,7 @@ function readScenarioFixture(
   try {
     return parseDocument(readRequired(ctx, path, 'fixture'));
   } catch (e) {
-    throw new Error(`${where}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+    throw new Error(`${where}: ${errorMessage(e)}`, { cause: e });
   }
 }
 

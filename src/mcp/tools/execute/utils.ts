@@ -1,4 +1,4 @@
-import { PlanRepositoryError } from '#core/core/errors.js';
+import { PlanRepositoryError, errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { getConsistencyHint } from '#core/gestalt/surface-labels.js';
 import { deleteActiveSession, readActiveSession } from '#engine/execute/rule-writer.js';
@@ -73,7 +73,7 @@ export function formatError(message: string): string {
 export function formatPlanError(error: unknown, sessionId?: string): string {
   if (error instanceof PlanRepositoryError)
     return JSON.stringify({ error: error.message, sessionId, nextStep: error.nextStep });
-  return formatError(error instanceof Error ? error.message : String(error));
+  return formatError(errorMessage(error));
 }
 
 /**

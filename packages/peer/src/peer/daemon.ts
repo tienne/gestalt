@@ -46,7 +46,7 @@ import type {
   ShareInfo,
 } from './protocol.js';
 import { claudeConfigDir, isSessionId, listSessions } from '#core/utils/claude-session/locate.js';
-import { errMessage, PeerNetworkError } from './errors.js';
+import { PeerNetworkError } from './errors.js';
 import { loadOrCreateMachineKey } from './keys.js';
 import type { MachineKey } from './keys.js';
 import { acquireDaemonLock, releaseDaemonLock } from './lock.js';
@@ -75,6 +75,7 @@ import { buildPeek, framePeek } from './peek.js';
 import { composeExcerpt, frameExcerpt, parseExcerptItems } from './excerpt.js';
 import type { LocalSession } from './viewer.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface PeerDaemonOptions {
   root: string;
@@ -277,7 +278,7 @@ export class PeerDaemon {
     this.network = null;
     try {
       await network?.stop().catch((err: unknown) => {
-        process.stderr.write(`[peer] network stop failed: ${errMessage(err)}\n`);
+        process.stderr.write(`[peer] network stop failed: ${errorMessage(err)}\n`);
       });
       await this.viewer.stop();
       if (ipc) {
@@ -325,7 +326,7 @@ export class PeerDaemon {
         }
       } catch (err) {
         // setInterval 밖으로 던지면 데몬이 죽는다. 그 공유만 종료하고 나머지는 계속 돈다
-        process.stderr.write(`[peer] share ${id} failed: ${errMessage(err)}\n`);
+        process.stderr.write(`[peer] share ${id} failed: ${errorMessage(err)}\n`);
         this.closeShareSafely(id, 'error');
       }
     }
@@ -341,7 +342,7 @@ export class PeerDaemon {
     try {
       this.closeShare(id, reason);
     } catch (err) {
-      process.stderr.write(`[peer] share ${id} close failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] share ${id} close failed: ${errorMessage(err)}\n`);
     }
   }
 
@@ -640,7 +641,7 @@ export class PeerDaemon {
     try {
       return { ok: true, result: fn(this.network) };
     } catch (err) {
-      return { ok: false, error: errMessage(err) };
+      return { ok: false, error: errorMessage(err) };
     }
   }
 
@@ -649,7 +650,7 @@ export class PeerDaemon {
     try {
       return { ok: true, result: await fn(this.network) };
     } catch (err) {
-      return { ok: false, error: errMessage(err) };
+      return { ok: false, error: errorMessage(err) };
     }
   }
 
@@ -873,14 +874,14 @@ export class PeerDaemon {
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT')
           this.watchingWritten.delete(sessionId);
-        else process.stderr.write(`[peer] watching remove failed: ${errMessage(err)}\n`);
+        else process.stderr.write(`[peer] watching remove failed: ${errorMessage(err)}\n`);
       }
     }
     if (sessions.size === 0) return;
     try {
       ensurePrivateDir(dir);
     } catch (err) {
-      process.stderr.write(`[peer] watching dir failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] watching dir failed: ${errorMessage(err)}\n`);
       return;
     }
     for (const [sessionId, e] of sessions) {
@@ -895,7 +896,7 @@ export class PeerDaemon {
         });
         this.watchingWritten.set(sessionId, line);
       } catch (err) {
-        process.stderr.write(`[peer] watching state failed: ${errMessage(err)}\n`);
+        process.stderr.write(`[peer] watching state failed: ${errorMessage(err)}\n`);
       }
     }
   }
@@ -907,7 +908,7 @@ export class PeerDaemon {
       if (!existsSync(dir)) return;
       for (const name of readdirSync(dir)) unlinkSync(join(dir, name));
     } catch (err) {
-      process.stderr.write(`[peer] watching cleanup failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] watching cleanup failed: ${errorMessage(err)}\n`);
     }
   }
 
@@ -1054,7 +1055,7 @@ export class PeerDaemon {
     try {
       return await this.handle(req as PeerRequest);
     } catch (err) {
-      return { ok: false, error: errMessage(err) };
+      return { ok: false, error: errorMessage(err) };
     }
   }
 }

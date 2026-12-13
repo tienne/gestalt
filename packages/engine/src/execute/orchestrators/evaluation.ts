@@ -6,6 +6,7 @@ import {
   ExecuteSessionNotFoundError,
   EvaluationError,
   PlanRepositoryError,
+  errorMessage,
 } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
 import { EventStore } from '#core/events/store.js';
@@ -120,11 +121,7 @@ export class EvaluationOrchestrator {
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError || e instanceof PlanRepositoryError)
         return err(e);
-      return err(
-        new EvaluationError(
-          `Failed to start evaluation: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new EvaluationError(`Failed to start evaluation: ${errorMessage(e)}`));
     }
   }
 
@@ -157,7 +154,7 @@ export class EvaluationOrchestrator {
       return summary ? judgeStructure(planned, summary) : undefined;
     } catch (e) {
       log(
-        `[evaluate] structure comparison failed, skipping planned structure check: ${e instanceof Error ? e.message : String(e)}`,
+        `[evaluate] structure comparison failed, skipping planned structure check: ${errorMessage(e)}`,
       );
       return undefined;
     }
@@ -248,11 +245,7 @@ export class EvaluationOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new EvaluationError(
-          `Failed to submit structural result: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new EvaluationError(`Failed to submit structural result: ${errorMessage(e)}`));
     }
   }
 
@@ -308,11 +301,7 @@ export class EvaluationOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new EvaluationError(
-          `Failed to submit evaluation: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new EvaluationError(`Failed to submit evaluation: ${errorMessage(e)}`));
     }
   }
 
@@ -337,9 +326,7 @@ export class EvaluationOrchestrator {
           existsSync(resolve(repoRoot, f)),
       );
     } catch (e) {
-      log(
-        `[evaluate] blast-radius failed, running full test suite: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      log(`[evaluate] blast-radius failed, running full test suite: ${errorMessage(e)}`);
       return [];
     }
   }

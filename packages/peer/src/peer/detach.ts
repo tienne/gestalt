@@ -16,6 +16,7 @@ import type { DaemonStatus } from './protocol.js';
 import { lockPath, processAlive, readLockPid } from './lock.js';
 import { plainLabel } from './message.js';
 import { ensurePrivateDir, socketPath } from './paths.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 떨어져 뜬 데몬의 로그 상한. 데몬은 뜰 때 안내 몇 줄과 실패만 적어서 평소에는 거의 안 는다. 넘으면 지금 로그를
@@ -270,7 +271,7 @@ export async function detachDaemon(options: DetachOptions): Promise<DetachResult
   try {
     rotateDaemonLog(log);
   } catch (err) {
-    rotateError = err instanceof Error ? err.message : String(err);
+    rotateError = errorMessage(err);
   }
   const [cmd, ...args] = options.command ?? daemonCommand();
   if (!cmd) throw new Error('띄울 명령이 비었어요');

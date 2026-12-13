@@ -7,6 +7,7 @@ import type {
   ArchitectureDecision,
 } from '../core/types.js';
 import { writeJsonAtomic } from '../core/json-file.js';
+import { errorMessage } from '../core/errors.js';
 
 function unionBy<T>(remote: T[], local: T[], key: (item: T) => string): T[] {
   const seen = new Set(remote.map(key));
@@ -121,7 +122,7 @@ function readMemoryFile(path: string): ProjectMemory {
   try {
     raw = JSON.parse(readFileSync(path, 'utf-8'));
   } catch (e) {
-    throw new Error(`${path}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+    throw new Error(`${path}: ${errorMessage(e)}`, { cause: e });
   }
   // 마이그레이션이 필드를 건드리기 전에 막아야 원시 TypeError 대신 어디가 틀렸는지가 남는다
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw shapeError(path, []);

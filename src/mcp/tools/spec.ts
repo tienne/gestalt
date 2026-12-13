@@ -4,6 +4,7 @@ import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { SpecGenerator } from '#engine/spec/generator.js';
 import type { SpecInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export async function handleSpec(
   engine: InterviewEngine,
@@ -49,7 +50,7 @@ export async function handleSpec(
   } catch (e) {
     return JSON.stringify(
       {
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       },
       null,
       2,

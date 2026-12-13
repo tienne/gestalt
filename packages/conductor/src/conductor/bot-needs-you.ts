@@ -1,6 +1,7 @@
 import { isPlainObject } from '#core/core/json-file.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
 import type { Gate } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 이보다 오래 답이 없으면 다시 알릴 후보로 표시한다 */
 export const NEEDS_YOU_STALE_MINUTES = 60;
@@ -215,7 +216,7 @@ export async function readNeedsYou(input: {
     if (error instanceof NotBotChat) return { skipped: 'not-bot-chat', items: [], gateItems: [] };
     return {
       skipped: 'orca-failed',
-      detail: oneLine(error instanceof Error ? error.message : String(error)),
+      detail: oneLine(errorMessage(error)),
       items: [],
       gateItems: [],
     };

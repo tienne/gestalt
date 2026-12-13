@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { ValidationError } from '#core/core/errors.js';
+import { ValidationError, errorMessage } from '#core/core/errors.js';
 import { err, ok, type Result } from '#core/core/result.js';
 import {
   parseSourceMd,
@@ -144,12 +144,7 @@ export function buildSourceMd(input: CreateSourceInput): Result<BuiltSource, Val
   try {
     content = matter.stringify(body, data);
   } catch (e) {
-    return err(
-      new ValidationError(
-        `SOURCE.md를 만들지 못했다: ${e instanceof Error ? e.message : String(e)}`,
-        [],
-      ),
-    );
+    return err(new ValidationError(`SOURCE.md를 만들지 못했다: ${errorMessage(e)}`, []));
   }
   const parsed = parseSourceMd(content);
   if (!parsed.ok) return parsed;
@@ -173,12 +168,7 @@ export function writeSourceMd(
     writeTextAtomic(target, content, { mode: 0o600 });
     return ok(target);
   } catch (e) {
-    return err(
-      new ValidationError(
-        `SOURCE.md를 쓰지 못했다: ${e instanceof Error ? e.message : String(e)}`,
-        [name],
-      ),
-    );
+    return err(new ValidationError(`SOURCE.md를 쓰지 못했다: ${errorMessage(e)}`, [name]));
   }
 }
 
@@ -310,6 +300,6 @@ export async function probeSource(url: string, deps: ProbeDeps = {}): Promise<Pr
       ? { url, ok: true, status: res.status, note: '응답 확인' }
       : { url, ok: false, status: res.status, note: `응답 코드 ${res.status}` };
   } catch (e) {
-    return { url, ok: false, note: `호출 실패: ${e instanceof Error ? e.message : String(e)}` };
+    return { url, ok: false, note: `호출 실패: ${errorMessage(e)}` };
   }
 }

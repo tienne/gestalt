@@ -13,11 +13,12 @@ import {
   sanitizeMessageBody,
 } from './message.js';
 import type { InboundAnswer, InboundMessage, OwnedShare } from './network.js';
-import { errMessage, PeerNetworkError } from './errors.js';
+import { PeerNetworkError } from './errors.js';
 import { isShareId } from './roster.js';
 import { canonical, signText, verifyText } from './seal.js';
 import type { PeerState } from './state.js';
 import { RelaySendError } from './transport.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * ges_peer ask_user. 주인 세션 모델이 공유를 보는 팀원에게 묻고 그 사람 기기가 서명한 답을 받는다.
@@ -162,7 +163,7 @@ export class QuestionDesk {
         return this.onAskClose(from, msg);
       case 'answer':
         return void this.onAnswer(from, msg).catch((err: unknown) => {
-          process.stderr.write(`[peer] answer failed: ${errMessage(err)}\n`);
+          process.stderr.write(`[peer] answer failed: ${errorMessage(err)}\n`);
         });
       case 'answer_status':
         return this.onAnswerStatus(from, msg);
@@ -348,7 +349,7 @@ export class QuestionDesk {
         );
         received = true;
       } catch (err) {
-        process.stderr.write(`[peer] answer audit failed: ${errMessage(err)}\n`);
+        process.stderr.write(`[peer] answer audit failed: ${errorMessage(err)}\n`);
       }
       if (received)
         result = await this.host.insertInbound(
@@ -411,7 +412,7 @@ export class QuestionDesk {
         JSON.stringify({ question: msg.q, person, reason: result.reason }),
       );
     } catch (err) {
-      process.stderr.write(`[peer] answer audit failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] answer audit failed: ${errorMessage(err)}\n`);
     }
   }
 
@@ -495,9 +496,9 @@ export class QuestionDesk {
     try {
       result = await send();
     } catch (err) {
-      const reason = err instanceof RelaySendError ? err.reason : errMessage(err);
+      const reason = err instanceof RelaySendError ? err.reason : errorMessage(err);
       w.feed.setQuestion(q.id, 'rejected', plainLabel(reason));
-      throw new PeerNetworkError(`답을 못 보냈어요: ${errMessage(err)}`);
+      throw new PeerNetworkError(`답을 못 보냈어요: ${errorMessage(err)}`);
     }
     if (result === 'delivered') w.feed.setQuestion(q.id, 'sent');
     this.host.state.audit(

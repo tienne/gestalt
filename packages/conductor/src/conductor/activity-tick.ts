@@ -9,6 +9,7 @@ import {
 import type { BackgroundGate } from './transcript.js';
 import type { CommandRunner, Launcher } from './launcher.js';
 import type { Order, Worker } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 고친 파일 목록 상한. 넘으면 앞에서 자르고 개수만 맞게 둔다 */
 const MAX_CHANGED_FILES = 500;
@@ -152,7 +153,7 @@ export async function refreshWorkerActivity(
       });
     } catch (err) {
       // 작업 내용은 보여 주기용이라 실패해도 tick을 멈추지 않는다. report.errors에 넣으면 tick이 idle로 못 쉰다
-      log(`conductor activity ${w.id}: ${err instanceof Error ? err.message : String(err)}`);
+      log(`conductor activity ${w.id}: ${errorMessage(err)}`);
     }
   }
   return out;

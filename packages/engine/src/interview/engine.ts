@@ -6,7 +6,7 @@ import type {
 } from '#core/core/types.js';
 import { MAX_INTERVIEW_ROUNDS, RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 import { logger } from '#core/core/logger.js';
-import { InterviewError } from '#core/core/errors.js';
+import { InterviewError, errorMessage } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
 import { selectNextPrinciple } from '#core/gestalt/principles.js';
 import { ResolutionScorer } from './resolution.js';
@@ -87,11 +87,7 @@ export class InterviewEngine {
         detectedFiles,
       });
     } catch (e) {
-      return err(
-        new InterviewError(
-          `Failed to start interview: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new InterviewError(`Failed to start interview: ${errorMessage(e)}`));
     }
   }
 
@@ -152,11 +148,7 @@ export class InterviewEngine {
         resolutionScore,
       });
     } catch (e) {
-      return err(
-        new InterviewError(
-          `Failed to process response: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new InterviewError(`Failed to process response: ${errorMessage(e)}`));
     }
   }
 
@@ -171,9 +163,7 @@ export class InterviewEngine {
       await this.recordScore(sessionId, resolutionScore);
       return ok(resolutionScore);
     } catch (e) {
-      return err(
-        new InterviewError(`Failed to score: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new InterviewError(`Failed to score: ${errorMessage(e)}`));
     }
   }
 
@@ -204,7 +194,7 @@ export class InterviewEngine {
       );
     } catch (e) {
       // 다시 채점이 실패해도 인터뷰는 이어간다. gate면 다음에 넘을 때 다시 부른다
-      const error = e instanceof Error ? e.message : String(e);
+      const error = errorMessage(e);
       logger.warn('interview.rescore.failed', { sessionId, error });
       this.sessionManager.recordRescoreFailure(sessionId, error);
       return null;
@@ -224,9 +214,7 @@ export class InterviewEngine {
     try {
       return ok(this.sessionManager.complete(sessionId, { force }));
     } catch (e) {
-      return err(
-        new InterviewError(`Failed to complete: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new InterviewError(`Failed to complete: ${errorMessage(e)}`));
     }
   }
 

@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { LLM_TEMPERATURE, LLM_MAX_TOKENS } from '../core/constants.js';
-import { LLMError } from '../core/errors.js';
+import { LLMError, errorMessage } from '../core/errors.js';
 import { logger } from '../core/logger.js';
 import type { LLMAdapter, LLMRequest, LLMResponse } from './types.js';
 
@@ -62,10 +62,10 @@ export class AnthropicAdapter implements LLMAdapter {
         provider: 'anthropic',
         model: this.model,
         durationMs: Date.now() - t0,
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       });
       if (e instanceof LLMError) throw e;
-      throw new LLMError(`Anthropic API error: ${e instanceof Error ? e.message : String(e)}`);
+      throw new LLMError(`Anthropic API error: ${errorMessage(e)}`);
     }
   }
 }

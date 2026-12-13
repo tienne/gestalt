@@ -1,6 +1,6 @@
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { ValidationError } from '#core/core/errors.js';
+import { ValidationError, errorMessage } from '#core/core/errors.js';
 import { err, ok, type Result } from '#core/core/result.js';
 
 export const SOURCE_STAGES = [
@@ -229,12 +229,7 @@ export function parseSourceMd(content: string): Result<SourceDefinition, Validat
     data = parsed.data;
     body = parsed.content.trim();
   } catch (e) {
-    return err(
-      new ValidationError(
-        `frontmatter를 읽지 못했다: ${e instanceof Error ? e.message : String(e)}`,
-        [],
-      ),
-    );
+    return err(new ValidationError(`frontmatter를 읽지 못했다: ${errorMessage(e)}`, []));
   }
   const fm = sourceFrontmatterSchema.safeParse(data);
   if (!fm.success) {

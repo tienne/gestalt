@@ -27,6 +27,7 @@ import {
 import { projectionPagePath } from '#viewer/blick/server.js';
 import type { BlickInput } from '../schemas.js';
 import { sharedBlickServer } from '../../cli/commands/blick.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 그림 한 장을 고르는 요청. bookmark를 주면 거기 적힌 비교 지점과 추출기를 쓴다 */
 export interface ProjectionRequest {
@@ -172,7 +173,7 @@ function pickRenderer(repoRoot: string, id: string): Renderer | ProjectionFailur
   try {
     return findRenderer(repoRoot, id);
   } catch (e) {
-    return fail('RENDERER_NOT_FOUND', e instanceof Error ? e.message : String(e));
+    return fail('RENDERER_NOT_FOUND', errorMessage(e));
   }
 }
 
@@ -204,7 +205,7 @@ export async function buildProjection(
   try {
     rendered = await renderProjection(renderer, built.model);
   } catch (e) {
-    return fail('RENDER_FAILED', e instanceof Error ? e.message : String(e));
+    return fail('RENDER_FAILED', errorMessage(e));
   }
   return {
     ok: true,

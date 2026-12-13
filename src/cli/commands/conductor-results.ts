@@ -32,6 +32,7 @@ import {
   type ViewerServer,
   type ViewerSources,
 } from './viewer-server.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt conductor results`와 `browse` — 컨덕터 결과를 찾아보는 읽기 전용 명령.
@@ -114,7 +115,7 @@ function run(body: () => void): void {
   try {
     body();
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorMessage(e));
     process.exit(1);
   }
 }
@@ -513,9 +514,7 @@ export function localPrReviewRounds(trustedRoots: readonly string[]): ReviewRoun
       cache.delete(db);
       if (!warned.has(db)) {
         warned.add(db);
-        console.error(
-          `리뷰 기록을 못 읽었어요 (${db}): ${e instanceof Error ? e.message : String(e)}`,
-        );
+        console.error(`리뷰 기록을 못 읽었어요 (${db}): ${errorMessage(e)}`);
       }
       return null;
     } finally {
@@ -579,7 +578,7 @@ export async function conductorBrowseCommand(opts: BrowseOptions): Promise<void>
   try {
     served = await serveBrowse(opts);
   } catch (e) {
-    console.error(`결과 뷰어를 못 띄웠어요: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`결과 뷰어를 못 띄웠어요: ${errorMessage(e)}`);
     process.exit(1);
   }
   console.log('Ctrl+C로 멈춰요.');
@@ -598,7 +597,7 @@ function browseOut(opts: BrowseOptions, file: string): void {
   try {
     console.log(writeViewerFile(file, browseSources(opts)));
   } catch (e) {
-    console.error(`결과 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`결과 파일을 못 뽑았어요: ${errorMessage(e)}`);
     process.exit(1);
   }
 }

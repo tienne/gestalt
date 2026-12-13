@@ -1,6 +1,6 @@
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { SkillParseError } from '#core/core/errors.js';
+import { SkillParseError, errorMessage } from '#core/core/errors.js';
 import type { AgentDefinition, AgentFrontmatter } from '#core/core/types.js';
 
 const agentFrontmatterSchema = z.object({
@@ -33,8 +33,6 @@ export function parseAgentMd(content: string, filePath: string): AgentDefinition
     };
   } catch (e) {
     if (e instanceof SkillParseError) throw e;
-    throw new SkillParseError(
-      `Failed to parse AGENT.md at ${filePath}: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    throw new SkillParseError(`Failed to parse AGENT.md at ${filePath}: ${errorMessage(e)}`);
   }
 }

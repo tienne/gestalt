@@ -47,6 +47,7 @@ import {
   SCAN_BYTES_LIMIT,
 } from './architecture-tour-signals.js';
 import { parseStoredTour, type StoredTour, type TourScan } from './architecture-tour-stored.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 서랍에 싣는 코드 앞부분 줄 수와 글자 수 상한 */
 const CODE_LINES = 120;
@@ -74,7 +75,7 @@ async function refreshGraph(repoRoot: string): Promise<FreshnessReport> {
   try {
     return await codeGraphEngine.refresh(repoRoot, { maxInlineParse: MAX_INLINE_PARSE });
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     log('architecture tour: code-graph refresh failed:', message);
     return {
       status: 'stale',

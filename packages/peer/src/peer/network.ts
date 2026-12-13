@@ -33,7 +33,7 @@ import type { PeerState, TeamConfig } from './state.js';
 import { RelayTransport } from './transport.js';
 import type { RelayTransportOptions, TransportState } from './transport.js';
 import { MAX_VIEWERS_PER_SHARE, REPLAY_CHUNK_BYTES } from './viewer.js';
-import { errMessage, PeerNetworkError } from './errors.js';
+import { PeerNetworkError } from './errors.js';
 import type { InboxResult } from '#core/utils/claude-session/inbox.js';
 import {
   AGENT_MESSAGE_RATE_LIMIT,
@@ -59,6 +59,7 @@ import { PeekDesk, pickWatch } from './peeks.js';
 import type { PeekBox, PeekHost } from './peeks.js';
 import { QuestionDesk } from './questions.js';
 import type { AskResult, QuestionBox, QuestionHost } from './questions.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 주인 데몬이 내 공유를 넘겨줄 때 쓰는 것 */
 export interface OwnedShare {
@@ -661,7 +662,7 @@ export class PeerNetwork {
       answer: (question: string, text: string) =>
         this.questions.answer(id, question, text).then(
           (r) => ({ ok: true as const, question: r.question }),
-          (err: unknown) => ({ ok: false as const, error: errMessage(err) }),
+          (err: unknown) => ({ ok: false as const, error: errorMessage(err) }),
         ),
       // 승인을 기다리는 동안 연 뷰어도 받아 준 뒤에 입력창이 있어야 한다. 페이지는 열 때 한 번
       // 그려지므로 기다리는 중에는 입력창을 두고 보내기는 sendMessage가 막는다
@@ -670,7 +671,7 @@ export class PeerNetwork {
             send: (text: string) =>
               this.sendMessage(id, text, 'human').then(
                 (r) => ({ ok: true as const, id: r.id }),
-                (err: unknown) => ({ ok: false as const, error: errMessage(err) }),
+                (err: unknown) => ({ ok: false as const, error: errorMessage(err) }),
               ),
           }
         : {}),
@@ -792,7 +793,7 @@ export class PeerNetwork {
     t.on('state', (s: TransportState) => this.onTransportState(s));
     t.onReceive((from, data) => this.onReceive(from, data));
     t.connect(this.roster).catch((err: unknown) => {
-      process.stderr.write(`[peer] relay: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] relay: ${errorMessage(err)}\n`);
     });
   }
 
@@ -935,7 +936,7 @@ export class PeerNetwork {
       }
       case 'msg':
         return void this.onMessageRequest(from, msg).catch((err: unknown) => {
-          process.stderr.write(`[peer] message failed: ${errMessage(err)}\n`);
+          process.stderr.write(`[peer] message failed: ${errorMessage(err)}\n`);
         });
       case 'msg_status':
         return this.onMessageStatus(from, msg);
@@ -1002,9 +1003,9 @@ export class PeerNetwork {
     try {
       result = await t.send(w.owner, Buffer.from(JSON.stringify(box)), { queue: true });
     } catch (err) {
-      const reason = err instanceof RelaySendError ? err.reason : errMessage(err);
+      const reason = err instanceof RelaySendError ? err.reason : errorMessage(err);
       w.feed.setMessage(id, { status: 'rejected', reason });
-      throw new PeerNetworkError(`메시지를 못 보냈어요: ${errMessage(err)}`);
+      throw new PeerNetworkError(`메시지를 못 보냈어요: ${errorMessage(err)}`);
     }
     w.feed.setMessage(id, { status: result === 'queued' ? 'queued' : 'sent' });
     return { id, status: w.feed.getMessage(id)?.status ?? 'sent' };
@@ -1165,7 +1166,7 @@ export class PeerNetwork {
         else seenEarly = true;
       });
     } catch (err) {
-      process.stderr.write(`[peer] ${inbound.kind} deliver failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] ${inbound.kind} deliver failed: ${errorMessage(err)}\n`);
       return { ok: false, reason: 'deliver_failed' };
     }
     if (!result.ok && !result.maybeWritten) return result;
@@ -1267,7 +1268,7 @@ export class PeerNetwork {
     try {
       this.handleJoin(from, data);
     } catch (err) {
-      process.stderr.write(`[peer] join failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] join failed: ${errorMessage(err)}\n`);
     }
   }
 
@@ -1579,7 +1580,7 @@ export class PeerNetwork {
     try {
       this.options.onControlChange?.();
     } catch (err) {
-      process.stderr.write(`[peer] control change failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] control change failed: ${errorMessage(err)}\n`);
     }
   }
 

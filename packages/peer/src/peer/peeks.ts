@@ -1,4 +1,4 @@
-import { errMessage, PeerNetworkError } from './errors.js';
+import { PeerNetworkError } from './errors.js';
 import type { MachineKey } from './keys.js';
 import { MESSAGE_RECEIVE_LIMIT, plainLabel, RateLimiter } from './message.js';
 import type { MirrorFeed } from './mirror.js';
@@ -10,6 +10,7 @@ import { isShareId } from './roster.js';
 import { canonical, hmac, safeEqual } from './seal.js';
 import type { PeerState } from './state.js';
 import { RelaySendError } from './transport.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * ges_peer peek의 봉인 요청과 답. 보는 쪽(요청 보내기, 답 받기)과 주인 쪽(요청 검사, 요약 주기, 훅
@@ -210,7 +211,7 @@ export class PeekDesk {
         clearTimeout(p.timer);
         this.pending.delete(id);
       }
-      const reason = err instanceof RelaySendError ? err.reason : errMessage(err);
+      const reason = err instanceof RelaySendError ? err.reason : errorMessage(err);
       throw new PeerNetworkError(
         `주인 데몬에 요약을 요청하지 못했어요 (${plainLabel(reason, 64)})`,
       );

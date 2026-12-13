@@ -12,6 +12,7 @@ import type {
   EmbeddingEntry,
   EmbeddingIndex,
 } from '#code-graph/knowledge-base/types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface GenerateKbInput {
   repoRoot?: string;
@@ -99,7 +100,7 @@ export async function handleGenerateKb(
       2,
     );
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     log(`generate-kb error: ${message}`);
     return JSON.stringify({ error: message }, null, 2);
   }

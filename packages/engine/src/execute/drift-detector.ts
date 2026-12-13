@@ -8,6 +8,7 @@ import type {
 import type { EmbeddingProvider } from '#core/llm/embedding-provider.js';
 import { DRIFT_WEIGHTS } from '#core/core/constants.js';
 import { log } from '#core/core/log.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 편차 점수를 상태와 안내 문구로 나눈다. 이전 이벤트를 replay할 때도 같은 기준을 쓴다. */
 export function classifyDrift(
@@ -87,9 +88,7 @@ async function measureGoalDrift(spec: Spec, result: TaskExecutionResult): Promis
       detail: `Goal-output embedding cosine similarity: ${similarity.toFixed(3)}`,
     };
   } catch (e) {
-    log(
-      `Goal drift: embedding similarity failed, falling back to Jaccard — ${e instanceof Error ? e.message : String(e)}`,
-    );
+    log(`Goal drift: embedding similarity failed, falling back to Jaccard — ${errorMessage(e)}`);
     return measureGoalDriftJaccardFallback(spec, result);
   }
 }

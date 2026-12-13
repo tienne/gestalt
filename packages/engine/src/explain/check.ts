@@ -32,6 +32,7 @@ import {
 } from './audience.js';
 import { EVIDENCE_WORDS, groundingOf, type Grounding } from './grounding.js';
 import { coreTerms, extractTerms, findTermUses, type Term, type TermUse } from './terms.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export { EXIT_CODE, MAX_ATTEMPTS, type Decision, type NextAction, type Verdict };
 
@@ -555,7 +556,7 @@ export async function judgeAccuracy(adapter: LLMAdapter, input: JudgeInput): Pro
     return {
       axis: 'accuracy',
       verdict: 'warn',
-      detail: `심판 모델을 못 불렀다: ${error instanceof Error ? error.message : String(error)}`,
+      detail: `심판 모델을 못 불렀다: ${errorMessage(error)}`,
     };
   }
 

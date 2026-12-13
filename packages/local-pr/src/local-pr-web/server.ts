@@ -6,6 +6,7 @@ import type { RegisteredRepo } from '../local-pr/registry.js';
 import type { PullRequest } from '../local-pr/types.js';
 import { generatePrDetailHtml, generatePrListHtml } from './html-generator.js';
 import type { RepoTab } from './html-generator.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const REPO_KEY = '([0-9a-f]{8})';
 const PR_LIST_PATH = new RegExp(`^/r/${REPO_KEY}/?$`);
@@ -77,7 +78,7 @@ export class PrWebServer {
         try {
           this.handleRequest(req, res);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = errorMessage(err);
           process.stderr.write(`[local-pr-web] request failed: ${msg}\n`);
           if (!res.headersSent) {
             res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });

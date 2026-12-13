@@ -28,6 +28,7 @@ import {
   type ExplainAxis,
   type Verdict,
 } from '#engine/explain/index.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export const DEFAULT_CASES_PATH = 'evals/explain-cases.json';
 
@@ -343,7 +344,7 @@ export async function explainEvalCommand(options: ExplainEvalOptions): Promise<v
   try {
     cases = loadCases(options.cases ?? DEFAULT_CASES_PATH);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorMessage(error));
     process.exit(EXIT_CODE.unknown);
   }
 

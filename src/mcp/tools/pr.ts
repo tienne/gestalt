@@ -7,6 +7,7 @@ import type { Actor, PullRequest } from '#local-pr/local-pr/types.js';
 import { log } from '#core/core/log.js';
 import type { PrInput } from '../schemas.js';
 import { attachPrStructureSummary } from './pr-structure.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `ges_pr` 핸들러.
@@ -162,7 +163,7 @@ export async function handlePr(input: PrInput, cwd: string): Promise<string> {
   try {
     assertSameRepo(repoRoot, cwd);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     log(`pr error: ${message}`);
     return JSON.stringify({ error: message, kind: 'invalid' }, null, 2);
   }
@@ -175,7 +176,7 @@ export async function handlePr(input: PrInput, cwd: string): Promise<string> {
       : result;
     return JSON.stringify(withSummary, null, 2);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     const kind = e instanceof PrError ? errorKind(e.exitCode) : 'unknown';
     log(`pr error: ${message}`);
     return JSON.stringify({ error: message, kind }, null, 2);

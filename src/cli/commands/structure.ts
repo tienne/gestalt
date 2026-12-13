@@ -41,6 +41,7 @@ import {
   type ProjectionDeps,
   type ProjectionRequest,
 } from '../../mcp/tools/blick-projection.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface StructureCliOptions {
   repoRoot?: string;
@@ -539,7 +540,7 @@ export async function printStructure(
     console.log(output);
     if (exitCode !== 0) process.exitCode = exitCode;
   } catch (err) {
-    console.error(`structure: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`structure: ${errorMessage(err)}`);
     process.exitCode = 1;
   }
 }

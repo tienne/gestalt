@@ -53,6 +53,7 @@ import {
 } from '#viewer/research/source-create.js';
 import { buildSourceReport, evaluateSource } from '#viewer/research/source-status.js';
 import type { ResearchInput } from '../schemas.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface ResearchHandlerOptions {
   /** 내장 출처 디렉토리. 서버가 config.researchSourcesDir을 넘긴다 */
@@ -237,10 +238,7 @@ function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ResearchFail
     try {
       raw = JSON.parse(readFileSync(path, 'utf-8'));
     } catch (err) {
-      return fail(
-        'IR_NOT_JSON',
-        `JSON을 읽지 못했다: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      return fail('IR_NOT_JSON', `JSON을 읽지 못했다: ${errorMessage(err)}`);
     }
     fromFile = true;
   } else {
@@ -252,10 +250,7 @@ function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ResearchFail
     try {
       raw = JSON.parse(readFileSync(path, 'utf-8'));
     } catch (err) {
-      return fail(
-        'IR_NOT_JSON',
-        `JSON을 읽지 못했다: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      return fail('IR_NOT_JSON', `JSON을 읽지 못했다: ${errorMessage(err)}`);
     }
   }
   const parsed = parseResearch(raw);

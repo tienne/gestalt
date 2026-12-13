@@ -10,6 +10,7 @@ import {
   ExecuteError,
   ExecuteSessionNotFoundError,
   TaskExecutionError,
+  errorMessage,
 } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
 import { EventStore } from '#core/events/store.js';
@@ -105,9 +106,7 @@ export class EvolutionOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(`Failed structural fix: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new ExecuteError(`Failed structural fix: ${errorMessage(e)}`));
     }
   }
 
@@ -213,9 +212,7 @@ export class EvolutionOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(`Failed contextual evolve: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new ExecuteError(`Failed contextual evolve: ${errorMessage(e)}`));
     }
   }
 
@@ -279,11 +276,7 @@ export class EvolutionOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(
-          `Failed to submit spec patch: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new ExecuteError(`Failed to submit spec patch: ${errorMessage(e)}`));
     }
   }
 
@@ -322,9 +315,7 @@ export class EvolutionOrchestrator {
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
       return err(
-        new TaskExecutionError(
-          `Failed to submit re-execute task result: ${e instanceof Error ? e.message : String(e)}`,
-        ),
+        new TaskExecutionError(`Failed to submit re-execute task result: ${errorMessage(e)}`),
       );
     }
   }
@@ -392,9 +383,7 @@ export class EvolutionOrchestrator {
       return ok(this.openEscalationGate(sessionId));
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(`Failed lateral evolve: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new ExecuteError(`Failed lateral evolve: ${errorMessage(e)}`));
     }
   }
 
@@ -423,11 +412,7 @@ export class EvolutionOrchestrator {
       return this.submitSpecPatch(sessionId, lateralResult.specPatch);
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(
-          `Failed to submit lateral result: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new ExecuteError(`Failed to submit lateral result: ${errorMessage(e)}`));
     }
   }
 
@@ -508,9 +493,7 @@ export class EvolutionOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(`Failed to resolve gate: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new ExecuteError(`Failed to resolve gate: ${errorMessage(e)}`));
     }
   }
 

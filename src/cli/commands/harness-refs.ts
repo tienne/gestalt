@@ -13,6 +13,7 @@ import {
   type PrunedClone,
 } from '#engine/harness-review/related-clones.js';
 import { REFERENCE_CANDIDATE_KINDS } from '#engine/harness-review/types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt harness-refs collect`.
@@ -62,7 +63,7 @@ export async function harnessRefsCollectCommand(opts: HarnessRefsCollectOptions)
   try {
     backend = parseBackend(opts.backend);
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorMessage(e));
     process.exit(1);
   }
 

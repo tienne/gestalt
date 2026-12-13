@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InterviewSession, AgentDefinition } from '#core/core/types.js';
-import { AgentCreationError } from '#core/core/errors.js';
+import { AgentCreationError, errorMessage } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
@@ -130,11 +130,7 @@ description: "<string>"
     try {
       agent = parseAgentMd(agentContent, '<submitted>');
     } catch (e) {
-      return err(
-        new AgentCreationError(
-          `Invalid AGENT.md content: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new AgentCreationError(`Invalid AGENT.md content: ${errorMessage(e)}`));
     }
 
     // Must be a role agent
@@ -156,11 +152,7 @@ description: "<string>"
       mkdirSync(agentDir, { recursive: true });
       writeFileSync(filePath, agentContent, 'utf-8');
     } catch (e) {
-      return err(
-        new AgentCreationError(
-          `Failed to write AGENT.md: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new AgentCreationError(`Failed to write AGENT.md: ${errorMessage(e)}`));
     }
 
     // Update filePath to actual location

@@ -1,5 +1,4 @@
 import { DaemonUnavailableError, request } from '#peer/peer/client.js';
-import { errMessage } from '#peer/peer/errors.js';
 import { claudeConfigDir, findSessionByPid, parentPid } from '#core/utils/claude-session/locate.js';
 import { plainLabel } from '#peer/peer/message.js';
 import { peerRoot, socketPath } from '#peer/peer/paths.js';
@@ -14,6 +13,7 @@ import type {
 } from '#peer/peer/protocol.js';
 import { isPersonName, isShareId } from '#peer/peer/roster.js';
 import type { PeerInput } from '../schemas.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `ges_peer` 핸들러. action은 ask_user, peek, send, status, list다. 공유를 열고 닫거나 사람을 받고 끊는
@@ -75,7 +75,7 @@ export async function handlePeer(input: PeerInput, deps: PeerDeps = {}): Promise
   try {
     sock = deps.socket ?? socketPath(peerRoot());
   } catch (err) {
-    return JSON.stringify({ error: errMessage(err) });
+    return JSON.stringify({ error: errorMessage(err) });
   }
   try {
     const res = await request<AskResult>(sock, {
@@ -92,7 +92,7 @@ export async function handlePeer(input: PeerInput, deps: PeerDeps = {}): Promise
     });
   } catch (err) {
     if (err instanceof DaemonUnavailableError) return JSON.stringify({ error: noDaemonError(err) });
-    return JSON.stringify({ error: errMessage(err) });
+    return JSON.stringify({ error: errorMessage(err) });
   }
 }
 
@@ -106,7 +106,7 @@ async function handlePeek(input: PeerInput, deps: PeerDeps): Promise<string> {
   try {
     sock = deps.socket ?? socketPath(peerRoot());
   } catch (err) {
-    return JSON.stringify({ error: errMessage(err) });
+    return JSON.stringify({ error: errorMessage(err) });
   }
   try {
     // 주인 데몬이 답하길 기다린다. 데몬 쪽 시한(10초)보다 넉넉하게 둔다
@@ -123,7 +123,7 @@ async function handlePeek(input: PeerInput, deps: PeerDeps): Promise<string> {
     return res.result.text;
   } catch (err) {
     if (err instanceof DaemonUnavailableError) return JSON.stringify({ error: noDaemonError(err) });
-    return JSON.stringify({ error: errMessage(err) });
+    return JSON.stringify({ error: errorMessage(err) });
   }
 }
 
@@ -154,7 +154,7 @@ async function ask<T>(
   } catch (err) {
     // 이 도구는 데몬을 띄우지 않는다. 띄우면 팀원 명단에 온라인으로 보여서 사용자가 정할 일이다
     if (err instanceof DaemonUnavailableError) return { ok: false, error: noDaemonError(err) };
-    return { ok: false, error: plainLabel(errMessage(err), 300) ?? '데몬에 묻지 못했어요' };
+    return { ok: false, error: plainLabel(errorMessage(err), 300) ?? '데몬에 묻지 못했어요' };
   }
 }
 

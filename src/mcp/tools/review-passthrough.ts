@@ -28,6 +28,7 @@ import {
   checkVerifierBeforePublish,
   summarizeVerifierRecord,
 } from '#engine/review/verifier-record.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
 
@@ -63,7 +64,7 @@ export async function prepareReviewStructureSummary(
     if (!target) return undefined;
     return await summarize(target.repoRoot, { base: target.base, head: target.head });
   } catch (e) {
-    log(`review_start: structure summary skipped: ${e instanceof Error ? e.message : String(e)}`);
+    log(`review_start: structure summary skipped: ${errorMessage(e)}`);
     return undefined;
   }
 }
@@ -143,7 +144,7 @@ export function handleReviewPassthrough(
         return JSON.stringify({ error: `Unknown review action: ${input.action}` });
     }
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     // LocalPrEngine이 던지는 PrError는 exitCode로 종류를 실어 보낸다. ges_pr이 쓰는
     // 같은 변환기로 kind를 붙여 두 도구의 응답 규약을 하나로 맞춘다.
     if (e instanceof PrError)

@@ -12,6 +12,7 @@ import {
 } from '#engine/ship/checkpoint.js';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import { waitForCi, type CiWaitResult } from '#engine/ship/ci.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt ship` — ship 스킬이 셸로 하던 대기와 상태 기록을 맡는 명령.
@@ -177,6 +178,6 @@ function run(body: () => void): void {
 }
 
 function exitWithError(e: unknown): never {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorMessage(e));
   process.exit(1);
 }

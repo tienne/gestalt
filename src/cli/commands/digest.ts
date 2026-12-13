@@ -25,6 +25,7 @@ import {
 } from '#viewer/digest/templates.js';
 import { ingestDigestSlides } from '#viewer/lens/digest-slides.js';
 import { applyTranslation } from '#viewer/digest/translate.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt digest` — 영상 요약 CLI.
@@ -46,7 +47,7 @@ function emit(value: unknown, json: boolean | undefined, human: () => void): voi
 }
 
 function fail(e: unknown): never {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorMessage(e));
   process.exit(1);
 }
 

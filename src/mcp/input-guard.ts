@@ -27,6 +27,7 @@
  */
 import { z } from 'zod';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const Kind = z.ZodFirstPartyTypeKind;
 
@@ -147,7 +148,7 @@ export function snippetAround(text: string, position: number, radius = SNIPPET_R
 
 /** JSON 파싱 실패를 부르는 쪽이 바로 고칠 수 있는 한 줄로 만든다. */
 export function describeJsonParseFailure(label: string, raw: string, error: unknown): string {
-  const reason = error instanceof Error ? error.message : String(error);
+  const reason = errorMessage(error);
   // 파서 문구도 부르는 쪽 바이트에서 나온다. 최신 V8 은 깨진 지점 원문을 그 안에
   // 인용하므로 가려야 한다.
   //

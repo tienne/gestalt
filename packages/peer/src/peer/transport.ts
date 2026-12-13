@@ -6,7 +6,7 @@ import { connectWs } from './ws.js';
 import type { WsConnection } from './ws.js';
 import { CLOSE_REMOVED, helloSigned } from './wire.js';
 import type { ClientFrame, HelloMode, ServerFrame } from './wire.js';
-import { errMessage } from './errors.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 데몬끼리 봉인한 바이트를 주고받는 통로. 1차 구현은 RelayTransport 하나다.
@@ -239,7 +239,7 @@ export class RelayTransport extends EventEmitter implements PeerTransport {
           });
         },
         (err: unknown) => {
-          settle(new Error(`릴레이에 못 붙었어요: ${errMessage(err)}`));
+          settle(new Error(`릴레이에 못 붙었어요: ${errorMessage(err)}`));
           this.lost();
         },
       );
@@ -277,7 +277,7 @@ export class RelayTransport extends EventEmitter implements PeerTransport {
     try {
       this.dispatch(ws, frame, settle);
     } catch (err) {
-      process.stderr.write(`[peer] relay frame failed: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer] relay frame failed: ${errorMessage(err)}\n`);
     }
   }
 
@@ -317,7 +317,7 @@ export class RelayTransport extends EventEmitter implements PeerTransport {
           try {
             r(frame.from, bytes);
           } catch (err) {
-            process.stderr.write(`[peer] receive handler failed: ${errMessage(err)}\n`);
+            process.stderr.write(`[peer] receive handler failed: ${errorMessage(err)}\n`);
           }
         }
         return;

@@ -18,6 +18,7 @@ import {
   type UserChoiceType,
 } from '#engine/harness-review/types.js';
 import { parseTarget, resolveRepo, runGh, stateDir } from '#engine/review-loop/index.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt review-loop rounds` 와 `gestalt review-loop approve-gate`.
@@ -135,7 +136,7 @@ function run(body: () => void): void {
   try {
     body();
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorMessage(e));
     process.exit(1);
   }
 }

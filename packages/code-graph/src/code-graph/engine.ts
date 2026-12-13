@@ -47,6 +47,7 @@ import type {
 import type { EmbeddingProvider } from '#core/llm/embedding-provider.js';
 import type { SummaryProvider } from './summary-provider.js';
 import { type ScoredFile } from './rrf.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface EmbeddingBuildOptions {
   embeddingProvider?: EmbeddingProvider;
@@ -458,7 +459,7 @@ export class CodeGraphEngine {
         // 이후 blast-radius가 영향 범위에서 영영 누락한다.
         skippedFiles.push({
           filePath,
-          reason: e instanceof Error ? e.message : String(e),
+          reason: errorMessage(e),
         });
       }
     }
@@ -503,7 +504,7 @@ export class CodeGraphEngine {
       logger.warn('code_graph.cochange_failed', {
         module: 'code-graph/engine',
         repoRoot,
-        reason: e instanceof Error ? e.message : String(e),
+        reason: errorMessage(e),
       });
     }
     store.refreshTextIndexStats();
@@ -605,7 +606,7 @@ export class CodeGraphEngine {
     try {
       return buildCoChangeLookup(store, repoRoot, seeds, tuning);
     } catch (e) {
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = errorMessage(e);
       logger.warn('code_graph.cochange_lookup_failed', {
         module: 'code-graph/engine',
         repoRoot,

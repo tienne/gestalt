@@ -14,6 +14,7 @@ import { parseDigest, type Digest, type Transcript } from '#viewer/digest/schema
 import { DigestStore, isValidSlug } from '#viewer/digest/store.js';
 import { loadDigestTemplates, templateMap, type TemplateLoad } from '#viewer/digest/templates.js';
 import type { DigestInput } from '../schemas.js';
+import { errorMessage } from '#core/core/errors.js';
 
 interface DigestFailure {
   ok: false;
@@ -121,7 +122,7 @@ function handleRender(input: DigestInput, cwd: string): object {
     }
     if (e instanceof DigestLoadError) return fail(e.code, e.message);
     // lint와 무관한 실패라 validate를 다시 돌려도 안 풀린다
-    return fail('RENDER_FAILED', e instanceof Error ? e.message : String(e));
+    return fail('RENDER_FAILED', errorMessage(e));
   }
 }
 

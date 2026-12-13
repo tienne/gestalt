@@ -174,3 +174,8 @@ export class ValidationError extends GestaltError {
     this.name = 'ValidationError';
   }
 }
+
+/** catch로 받은 값을 사람이 읽을 메시지로 바꾼다. Error가 아니면 문자열로 바꿔 그대로 싣는다 */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

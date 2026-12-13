@@ -12,8 +12,9 @@ import { acceptUpgrade } from './ws.js';
 import type { WsConnection } from './ws.js';
 import { CLOSE_REJECTED, CLOSE_REMOVED, helloSigned } from './wire.js';
 import type { ClientFrame, HelloMode, RelayErrorCode, ServerFrame } from './wire.js';
-import { errMessage } from './errors.js';
+
 import { MESSAGE_RECEIVE_LIMIT } from './message.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface RelayServerOptions {
   /** 팀 id. 처음 받는 명단은 이 키가 서명해야 한다 */
@@ -185,7 +186,7 @@ export class RelayServer {
       try {
         this.onMessage(conn, text);
       } catch (err) {
-        process.stderr.write(`[peer-relay] frame failed: ${errMessage(err)}\n`);
+        process.stderr.write(`[peer-relay] frame failed: ${errorMessage(err)}\n`);
         this.reject(conn, 'bad_frame', '프레임을 처리하지 못했어요');
       }
     });
@@ -541,7 +542,7 @@ export class RelayServer {
       writeFileSync(tmp, JSON.stringify(this.roster) + '\n', { mode: 0o600 });
       renameSync(tmp, file);
     } catch (err) {
-      process.stderr.write(`[peer-relay] 명단 파일을 못 썼어요: ${errMessage(err)}\n`);
+      process.stderr.write(`[peer-relay] 명단 파일을 못 썼어요: ${errorMessage(err)}\n`);
     }
   }
 }

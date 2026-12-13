@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { log } from './log.js';
+import { errorMessage } from './errors.js';
 
 /** 배열이 아닌 객체인가. 저장 파일의 최상위 모양 검사에 쓴다 */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -110,7 +111,7 @@ export function readJsonOrQuarantine(
     parsed = JSON.parse(raw);
     if (!isValid(parsed)) reason = '모양이 예상과 달라요';
   } catch (e) {
-    reason = e instanceof Error ? e.message : String(e);
+    reason = errorMessage(e);
   }
   if (reason === null) return parsed;
 

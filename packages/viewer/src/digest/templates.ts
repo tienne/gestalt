@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { BLOCK_TYPES, templateIdSchema, type BlockType } from './blocks.js';
 import { isLensKind, type SourceKind } from './schema.js';
 import { DigestStore } from './store.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 템플릿 하나는 프롬프트 한 장이라 이보다 크면 잘못 넣은 파일로 본다 */
 const TEMPLATE_MAX_BYTES = 64 * 1024;
@@ -115,7 +116,7 @@ function readDir(dir: string, source: DigestTemplate['source'], warnings: string
       }
       out.push(t);
     } catch (e) {
-      warnings.push(`${path}: ${e instanceof Error ? e.message : String(e)}`);
+      warnings.push(`${path}: ${errorMessage(e)}`);
     }
   }
   return out;

@@ -20,6 +20,7 @@ import {
 } from './slack-state.js';
 import { newId, type ConductorStore } from './store.js';
 import type { Gate, SlackDraftReplacement, SlackPublicationEvidence } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface SlackDelivery {
   gateId: string;
@@ -324,7 +325,7 @@ export async function publishApprovedSlack(
     } catch (err) {
       result.failed.push({
         gateId: gate.id,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     }
   }

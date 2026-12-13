@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DomainEvent } from '../core/types.js';
 import { SQLITE_BUSY_TIMEOUT_MS } from '../core/constants.js';
-import { EventStoreError } from '../core/errors.js';
+import { EventStoreError, errorMessage } from '../core/errors.js';
 import { logger } from '../core/logger.js';
 import {
   applyWritePragmas,
@@ -72,9 +72,7 @@ export class EventStore implements IEventStore {
         this.db.pragma(`busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
         return;
       } catch (e) {
-        throw new EventStoreError(
-          `Failed to open event store read-only: ${e instanceof Error ? e.message : String(e)}`,
-        );
+        throw new EventStoreError(`Failed to open event store read-only: ${errorMessage(e)}`);
       }
     }
     if (!options.forceJsonl) {
@@ -92,7 +90,7 @@ export class EventStore implements IEventStore {
         logger.warn('event_store.sqlite_unavailable_using_jsonl', {
           module: 'events/store',
           dbPath,
-          error: e instanceof Error ? e.message : String(e),
+          error: errorMessage(e),
         });
       }
     }
@@ -155,9 +153,7 @@ export class EventStore implements IEventStore {
         this.appendJsonl(event);
       }
     } catch (e) {
-      throw new EventStoreError(
-        `Failed to append event: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      throw new EventStoreError(`Failed to append event: ${errorMessage(e)}`);
     }
 
     return event;
@@ -181,7 +177,7 @@ export class EventStore implements IEventStore {
         aggregateType,
         aggregateId,
         eventType,
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       });
       return null;
     }
@@ -418,7 +414,7 @@ export class EventStore implements IEventStore {
         }
         return;
       } catch (e) {
-        failures.push(`${jsonlPath}: ${e instanceof Error ? e.message : String(e)}`);
+        failures.push(`${jsonlPath}: ${errorMessage(e)}`);
       }
     }
 

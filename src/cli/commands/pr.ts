@@ -15,6 +15,7 @@ import {
   structureSummaryTitleLine,
 } from '#core/core/structure-summary.js';
 import { attachPrStructureSummary } from '../../mcp/tools/pr-structure.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt pr` — 로컬 PR CLI.
@@ -96,7 +97,7 @@ function exitWith(e: unknown): void {
     console.error(e.message);
     process.exit(e.exitCode);
   } else {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorMessage(e));
     process.exit(1);
   }
 }
@@ -515,7 +516,7 @@ export async function prServeCommand(
     try {
       assertServeRoot(repoRoot);
     } catch (e) {
-      console.error(e instanceof Error ? e.message : String(e));
+      console.error(errorMessage(e));
       process.exit(e instanceof PrError ? e.exitCode : 1);
       return;
     }
@@ -537,7 +538,7 @@ export async function prServeCommand(
       /* Ctrl+C까지 대기 */
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorMessage(err);
     console.error(`웹 UI를 못 띄웠어요: ${msg}`);
     process.exit(1);
   }

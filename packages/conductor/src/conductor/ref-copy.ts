@@ -15,6 +15,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { RefCopy } from './types.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 워커 보고의 refs 중 저장소 밖 로컬 텍스트 파일을 `refs/<주문 id>/`로 복사한다.
@@ -400,5 +401,5 @@ export function removeOrderRefCopies(stateDir: string, orderId: string): string 
 }
 
 function message(err: unknown): string {
-  return (err instanceof Error ? err.message : String(err)).slice(0, 200);
+  return errorMessage(err).slice(0, 200);
 }

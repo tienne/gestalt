@@ -104,6 +104,7 @@ import {
   type DiagramSource,
   type MeasureCommitChanges,
 } from '#viewer/architecture/diagram-candidates.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
 
@@ -591,7 +592,7 @@ async function handleRender(
   const delta = await renderDelta(prev, validated, repoRoot, store).catch(
     (e: unknown): { result: object; warning?: BudgetWarning } => {
       // 보조 산출물이라 메인 그림은 이미 저장됐다. 여기서 던지면 성공한 render가 실패로 보인다
-      const message = e instanceof Error ? e.message : String(e);
+      const message = errorMessage(e);
       log(`architecture: delta ${view} failed: ${message}`);
       return {
         result: { status: 'failed', message: `구조 변경 그림을 만들지 못했다. ${message}` },
@@ -1121,7 +1122,7 @@ export async function architectureDiagramCandidates(
     config = readStructureConfig(repoRoot);
     sources = structureSourceMatchers(repoRoot, { config });
   } catch (e) {
-    configError = e instanceof Error ? e.message : String(e);
+    configError = errorMessage(e);
     config = { userExtractors: [], overrides: {} };
     sources = structureSourceMatchers(repoRoot, { config });
   }

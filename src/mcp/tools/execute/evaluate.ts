@@ -11,6 +11,7 @@ import {
   releaseActiveSession,
   stripContextPrompts,
 } from './utils.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export async function handleEvaluate(
   engine: PassthroughExecuteEngine,
@@ -50,7 +51,7 @@ export async function handleEvaluate(
       });
     } catch (e) {
       // 메모리 갱신이 실패해도 평가 응답은 돌려준다
-      log(`[evaluate] project memory update failed: ${e instanceof Error ? e.message : String(e)}`);
+      log(`[evaluate] project memory update failed: ${errorMessage(e)}`);
     }
 
     if (input.cwd) {
@@ -58,9 +59,7 @@ export async function handleEvaluate(
         releaseActiveSession(adapter, input.cwd, completedSession.sessionId);
       } catch (e) {
         // 정리가 실패해도 평가 응답은 돌려준다
-        log(
-          `[evaluate] active session cleanup failed: ${e instanceof Error ? e.message : String(e)}`,
-        );
+        log(`[evaluate] active session cleanup failed: ${errorMessage(e)}`);
       }
     }
 

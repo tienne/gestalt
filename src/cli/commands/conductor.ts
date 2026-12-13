@@ -90,6 +90,7 @@ import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { buildStatusReport } from '#conductor/conductor/status-report.js';
 import { type BotChatOfferOptions } from '#conductor/conductor/chat-approval.js';
 import { type DeployRequestOptions } from '#conductor/conductor/deploy-request-command.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** ship 체크포인트를 읽을 때 로컬 PR까지 대조한다. conductor는 local-pr를 import하지 않아서 여기서 끼운다 */
 export const shipReader: ShipReader = (dir) =>
@@ -456,7 +457,7 @@ function run(body: () => void): void {
 }
 
 export function exitWithError(e: unknown): never {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorMessage(e));
   process.exit(1);
 }
 

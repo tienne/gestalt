@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join, posix, relative, resolve } from 'node:path';
 import { parseUnifiedDiff } from './identifiers.js';
 import type { ReferenceCandidate } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export const COPY_DRIFT_SOURCES = [
   'identicalBlob',
@@ -581,5 +582,5 @@ function relOrAbs(root: string, p: string): string {
 }
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorMessage(e);
 }

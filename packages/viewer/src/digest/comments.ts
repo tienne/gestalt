@@ -7,6 +7,7 @@ import { commentIdSchema } from './blocks.js';
 import { youtubeWatchUrl } from './schema.js';
 import { DigestStore, readRaw } from './store.js';
 import { runCommand, ytdlp, type RunCommand } from './ytdlp.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 유튜브 댓글을 받아 comments.json으로 둔다. 댓글 분석 템플릿이 이 파일을 읽는다.
@@ -161,10 +162,7 @@ export async function fetchComments(
     try {
       raw = JSON.parse(stdout);
     } catch (e) {
-      throw new Error(
-        `yt-dlp 출력을 JSON으로 못 읽었어요: ${e instanceof Error ? e.message : String(e)}`,
-        { cause: e },
-      );
+      throw new Error(`yt-dlp 출력을 JSON으로 못 읽었어요: ${errorMessage(e)}`, { cause: e });
     }
     const { comments, commentCount } = parseYtComments(raw, max);
     const file: CommentsFile = {

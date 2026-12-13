@@ -14,6 +14,7 @@ import {
 import { replayStore, statKey, storeStamp } from '../conductor/store.js';
 import type { ConductorSnapshot } from '../conductor/types.js';
 import { OrderPlaces } from './places.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface SessionOrderOptions {
   stateDir: string;
@@ -146,7 +147,7 @@ export class SessionOrderIndex {
     try {
       snapshot = replayStore(stateDir);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorMessage(err);
       log(`주문 보기 색인을 못 만들었어요(잠시 뒤 다시 읽어요): ${oneLine(msg)}`);
       return undefined;
     }

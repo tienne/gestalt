@@ -14,6 +14,7 @@ import type {
   CoChangePair,
   CoChangeResult,
 } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 한 커밋이 이 개수를 넘게 건드리면 신호에서 뺀다.
@@ -350,7 +351,7 @@ export function syncCoChange(
     logger.warn('code_graph.cochange_log_failed', {
       module: 'code-graph/cochange',
       repoRoot: root,
-      reason: e instanceof Error ? e.message : String(e),
+      reason: errorMessage(e),
     });
     return undefined;
   }

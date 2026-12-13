@@ -1,4 +1,4 @@
-import { PlanRepositoryError } from '#core/core/errors.js';
+import { PlanRepositoryError, errorMessage } from '#core/core/errors.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
@@ -234,7 +234,7 @@ export async function conductorPlanSubmitCommand(
       specId: prepared.plan.specId,
       planId: prepared.plan.planId,
       repo: prepared.repo,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       ...(error instanceof PlanRepositoryError ? { nextStep: error.nextStep } : {}),
     });
     process.exitCode = 1;
