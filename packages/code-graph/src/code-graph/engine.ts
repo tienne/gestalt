@@ -39,6 +39,7 @@ import type {
   DiffRadiusOptions,
   QueryPattern,
   QueryResult,
+  CodeGraphNode,
   CodeGraphStats,
   CoChangeBuildSummary,
   CoChangeResult,
@@ -687,6 +688,22 @@ export class CodeGraphEngine {
     }
 
     return { nodes, edges };
+  }
+
+  /**
+   * 파일 노드에 CONTAINS로 바로 붙은 선언 노드(함수, 클래스, 타입 등)를 돌려준다.
+   * filePath는 절대 경로나 repoRoot 기준 상대 경로다.
+   */
+  fileDeclarations(repoRoot: string, filePath: string): CodeGraphNode[] {
+    const store = this.getStore(repoRoot);
+    const fileId = `file:${resolve(repoRoot, filePath)}`;
+    const nodes: CodeGraphNode[] = [];
+    for (const edge of store.getEdgesBySource(fileId)) {
+      if (edge.kind !== EdgeKind.CONTAINS) continue;
+      const node = store.getNodeById(edge.targetId);
+      if (node) nodes.push(node);
+    }
+    return nodes;
   }
 
   /**

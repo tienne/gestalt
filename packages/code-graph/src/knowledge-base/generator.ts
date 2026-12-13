@@ -14,10 +14,11 @@ interface GenerateOptions {
  * content 본문을 구성한다.
  */
 function buildFileContent(filePath: string, engine: CodeGraphEngine, repoRoot: string): string {
-  const queryResult = engine.query(repoRoot, 'callees_of', filePath);
-  const childNodes = queryResult.nodes.filter(
-    (n) => n.kind === NodeKind.Function || n.kind === NodeKind.Class || n.kind === NodeKind.Type,
-  );
+  const childNodes = engine
+    .fileDeclarations(repoRoot, filePath)
+    .filter(
+      (n) => n.kind === NodeKind.Function || n.kind === NodeKind.Class || n.kind === NodeKind.Type,
+    );
 
   const lines: string[] = [`## ${filePath}`, ''];
 
