@@ -1,4 +1,3 @@
-import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '#core/core/config.js';
 import { parseRepoDirs } from '#engine/harness-review/collect.js';
@@ -45,6 +44,7 @@ import {
 import { runGh, type GhRunner } from '#engine/review-loop/fetch.js';
 import { parseTarget } from '#engine/review-loop/target.js';
 import { errorMessage } from '#core/core/errors.js';
+import { spawnGit, tryGit } from '#core/utils/git.js';
 
 /**
  * `gestalt harness-refs related-prs | three-state | followup build | followup find | followup check`.
@@ -81,10 +81,7 @@ export const MAX_FOLLOWUP_PRS_PER_REPO = 30;
 export type CrossPrStatus = 'blocked' | 'found' | 'none';
 
 const defaultRunGit: GitRunner = (dir, args) => {
-  const r = spawnSync('git', ['-C', dir, ...args], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const r = spawnGit(undefined, ['-C', dir, ...args]);
   if (r.error) throw r.error;
   return { status: r.status ?? 1, stdout: r.stdout };
 };
@@ -416,15 +413,11 @@ function toRelatedPr(c: RelatedPR): RelatedPR {
 }
 
 function currentBranch(cwd: string): string {
-  try {
-    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
-      cwd,
-      encoding: 'utf-8',
+  return (
+    tryGit(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], {
       stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    return '';
-  }
+    })?.trim() ?? ''
+  );
 }
 
 // ─── three-state ────────────────────────────────────────────────────────────

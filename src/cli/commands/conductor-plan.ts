@@ -1,7 +1,6 @@
 import { PlanRepositoryError, errorMessage } from '#core/core/errors.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -41,6 +40,7 @@ import {
   type ConductorCommonOptions,
   type Ctx,
 } from './conductor.js';
+import { runGit } from '#core/utils/git.js';
 
 const PLAN_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
@@ -355,7 +355,7 @@ export async function conductorPlanLoadCommand(
       order?.planUnit && order.parentOrderId ? ctx.store.order(order.parentOrderId) : order;
     if (!order || !holder?.preparedPlan || (order.planUnit && !holder.planSplit))
       throw new Error('이 주문에는 확정된 실행 계획이 없어요');
-    const cwd = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+    const cwd = runGit(undefined, ['rev-parse', '--show-toplevel']).trim();
     const worker = workerAt(cwd, ctx.store.workers());
     if (!worker || worker.id !== order.workerId || !ACTIVE_WORKER_STATUSES.has(worker.status))
       throw new Error('이 주문에 배정된 워커의 워크트리에서 계획을 복원해 주세요');
