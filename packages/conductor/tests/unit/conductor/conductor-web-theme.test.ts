@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { jsonForScript, renderBrowsePage } from '#conductor/conductor-web/html.js';
+import { jsonForScript } from '#core/utils/html-escape.js';
+import { renderBrowsePage } from '#conductor/conductor-web/html.js';
 import { THEME_BOOT_JS, THEME_SWITCH_JS } from '#design-system/theme/theme-color.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { BADGE_CSS, SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';

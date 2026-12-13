@@ -5,7 +5,7 @@ import {
   digestThemeCss,
 } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
-import { escapeHtml } from '#core/utils/html-escape.js';
+import { escapeHtml, jsonForScript } from '#core/utils/html-escape.js';
 import { ORDER_STATUS_ROLE } from '#design-system/theme/status.js';
 import { SHARED_COMPONENT_CSS, VISUAL_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
@@ -20,15 +20,6 @@ import { STATE_LABEL, type BlickState } from '#design-system/ui/blick/status.js'
 import { FILTERS, type BlickRow } from '#design-system/ui/blick/view.js';
 import { ORDER_STATUSES } from '../conductor/types.js';
 import { BUCKET_LABEL, BUCKET_ORDER, SPINNER_BUCKET } from './list.js';
-
-// 인라인 <script>에 싣는 JSON이 `</script>`나 줄 구분 문자로 스크립트를 끊지 못하게 이스케이프한다.
-// viewer의 embedJson과 같은 일이지만 기능 그룹끼리는 서로 부르지 않아서 여기 따로 둔다
-export function jsonForScript(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
-}
 
 /** 서버가 모아 둔 목록 조각과 그때의 스탬프. 화면은 이 스탬프로 바뀐 것만 받아 온다 */
 export interface BrowseView {

@@ -1,3 +1,4 @@
+import { escapeHtml } from '#core/utils/html-escape.js';
 import {
   AUDIENCE_LABEL,
   CLAIM_LABEL,
@@ -11,14 +12,7 @@ import {
 export { AUDIENCE_LABEL } from './prd-copy.js';
 import type { LineRange, PrdBlock } from './prd-schema.js';
 
-// research, architecture 렌더러처럼 각자 escape를 둔다. digest 쪽 e는 export되지 않는다
-export const esc = (s: string): string =>
-  s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+export const esc = escapeHtml;
 
 /**
  * 원문 마크다운 가운데 굵게, 코드, http(s) 링크만 태그로 바꾼다. 먼저 전부 escape해서 raw HTML은 글자로 남는다.

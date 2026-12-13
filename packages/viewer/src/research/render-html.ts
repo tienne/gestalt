@@ -1,3 +1,4 @@
+import { escapeHtml } from '#core/utils/html-escape.js';
 import {
   digestThemeCss,
   THEME_BOOT_JS,
@@ -466,15 +467,6 @@ export function buildVideoTables(research: Research): VideoTable[] {
     });
   }
   return tables;
-}
-
-export function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 const e = escapeHtml;

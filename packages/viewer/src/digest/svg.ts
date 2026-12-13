@@ -1,3 +1,4 @@
+import { escapeHtml } from '#core/utils/html-escape.js';
 import type { Cite } from './schema.js';
 
 /**
@@ -38,13 +39,7 @@ const MARGIN = 12;
 /** 라벨이 이보다 넓으면 말줄임하고 전체는 title 툴팁으로 보인다 */
 const LABEL_MAX = 168;
 
-export const escapeXml = (s: string): string =>
-  s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+export const escapeXml = escapeHtml;
 
 // 폰트를 재지 않고 글자 폭을 근사한다. 한글과 한자, 전각은 1em이고 나머지는 그보다 좁다
 const WIDE = /[ᄀ-ᇿ⺀-鿿가-힯豈-﫿＀-￯]/u;
