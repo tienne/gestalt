@@ -26,8 +26,8 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "better-sqlite3": "^13.0.3",
     "@types/node": "^22.13.10",
+    "better-sqlite3": "^13.0.3",
     "vitest": "^3.0.9"
   },
   "nx": {
