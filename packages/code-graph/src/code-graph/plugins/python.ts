@@ -91,7 +91,7 @@ export const pythonPlugin: AnalyzerPlugin = {
       while (scopes.length > 0 && scopes[scopes.length - 1]!.indent >= indent) scopes.pop();
       const enclosing = scopes[scopes.length - 1];
 
-      // 모듈 함수와 메서드를 잡는다. 4칸 들여쓴 def는 함수 안에 있어도 예전처럼 잡고
+      // 모듈 함수와 메서드를 잡는다. 4칸 들여쓴 def는 함수 안에 들어 있어도 예전처럼 잡고
       // 메서드 안의 함수처럼 그보다 깊은 중첩 함수는 건너뛴다
       const funcMatch = FUNC_RE.exec(line);
       if (funcMatch) {
