@@ -43,7 +43,9 @@ export interface InterviewModel {
   summarize(context: CompressionContext): Promise<string | null>;
 }
 
-const SUMMARY_KEY = /"summary"\s*:/;
+const SUMMARY_KEY = /"summary"\s*:/i;
+/** 코드펜스나 중괄호로 시작하면 산문이 아니라 구조화 응답을 보내려던 것이다 */
+const STRUCTURED_START = /^\s*(```|\{)/;
 
 export class LlmInterviewModel implements InterviewModel {
   private questions: QuestionGenerator;
@@ -92,8 +94,8 @@ export class LlmInterviewModel implements InterviewModel {
     if (typeof summary === 'string' && summary.trim() !== '') return summary.trim();
     // JSON 객체를 읽었는데 summary가 없거나 비었으면 원문을 요약으로 남기지 않는다. 키 이름이 다른 응답도 여기서 걸린다
     if (parsed) return null;
-    // 닫는 괄호가 잘린 JSON은 객체로 안 읽히므로 키가 보이면 같은 이유로 버린다
-    if (SUMMARY_KEY.test(response.content)) return null;
+    // 닫는 괄호가 잘린 JSON은 객체로 안 읽힌다. 구조화 응답으로 시작했거나 키가 보이면 같은 이유로 버린다
+    if (STRUCTURED_START.test(response.content) || SUMMARY_KEY.test(response.content)) return null;
     // 키가 없으면 산문 응답으로 보고 본문을 요약으로 쓴다
     const raw = response.content.trim();
     return raw === '' ? null : raw;

@@ -42,6 +42,13 @@ describe('LlmInterviewModel.summarize', () => {
     expect(await summarize('{"summary": "카드 결제만')).toBeNull();
   });
 
+  it('닫는 괄호가 잘린 JSON은 키 이름이 달라도 null이다', async () => {
+    expect(await summarize('{"Summary":"card payments only"')).toBeNull();
+    expect(await summarize('{"요약": "카드 결제만')).toBeNull();
+    expect(await summarize('```json\n{"text": "카드 결제만')).toBeNull();
+    expect(await summarize('요약은 이렇습니다 "SUMMARY": "카드 결제만')).toBeNull();
+  });
+
   it('summary 키가 없는 산문 응답은 본문을 요약으로 쓴다', async () => {
     expect(await summarize('  카드 결제만 지원하고 환불은 범위 밖이다\n')).toBe(
       '카드 결제만 지원하고 환불은 범위 밖이다',
