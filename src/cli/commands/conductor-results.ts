@@ -33,6 +33,7 @@ import {
   type ViewerSources,
 } from './viewer-server.js';
 import { errorMessage } from '#core/core/errors.js';
+import { openInBrowser } from '#core/utils/open-browser.js';
 
 /**
  * `gestalt conductor results`와 `browse` — 컨덕터 결과를 찾아보는 읽기 전용 명령.
@@ -602,11 +603,8 @@ function browseOut(opts: BrowseOptions, file: string): void {
   }
 }
 
-async function openUrl(url: string): Promise<void> {
-  try {
-    const { default: open } = await import('open');
-    await open(url);
-  } catch (err) {
+function openUrl(url: string): Promise<void> {
+  return openInBrowser(url, (err) => {
     console.error(`브라우저를 못 열었어요. 주소를 직접 열어 주세요: ${(err as Error).message}`);
-  }
+  });
 }

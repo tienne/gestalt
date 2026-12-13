@@ -34,6 +34,7 @@ import type {
 import { RelayServer } from '#peer/peer/relay.js';
 import { VIEWER_WARNING } from '#peer/peer/viewer-html.js';
 import { errorMessage } from '#core/core/errors.js';
+import { openInBrowser } from '#core/utils/open-browser.js';
 
 interface PeerOptions {
   json?: boolean;
@@ -597,12 +598,9 @@ export async function peerWatchCommand(
   }
   console.log(`\n${w.url}\n`);
   if (options.open !== false) {
-    try {
-      const { default: open } = await import('open');
-      await open(w.url);
-    } catch (e) {
+    await openInBrowser(w.url, (e) => {
       console.error(`브라우저를 못 열었어요: ${errorMessage(e)}`);
-    }
+    });
   }
 }
 

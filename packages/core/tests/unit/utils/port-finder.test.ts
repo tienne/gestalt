@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createServer } from 'node:net';
-import { findAvailablePort } from '#core/utils/port-finder.js';
+import { findAvailablePort, isPortAvailable } from '#core/utils/port-finder.js';
 
 describe('findAvailablePort()', () => {
   it('기본 시작 포트(7891)를 사용 가능하면 그대로 반환한다', async () => {
@@ -48,5 +48,19 @@ describe('findAvailablePort()', () => {
     } finally {
       await Promise.all(servers.map((s) => new Promise<void>((res) => s.close(() => res()))));
     }
+  });
+});
+
+describe('isPortAvailable()', () => {
+  it('누가 잡고 있는 포트는 false, 놓으면 true다', async () => {
+    const server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => resolve());
+    });
+    const port = (server.address() as { port: number }).port;
+    expect(await isPortAvailable(port)).toBe(false);
+    await new Promise<void>((res) => server.close(() => res()));
+    expect(await isPortAvailable(port)).toBe(true);
   });
 });

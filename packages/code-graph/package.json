@@ -21,7 +21,6 @@
     "@marcbachmann/cel-js": "^8.0.0",
     "better-sqlite3": "^13.0.3",
     "gray-matter": "^4.0.3",
-    "open": "^11.0.0",
     "quickjs-emscripten": "^0.32.0",
     "sharp": "^0.32.6",
     "typescript": "^5.8.2",
