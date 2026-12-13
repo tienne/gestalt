@@ -30,6 +30,10 @@ import type {
   HumanGateResolution,
 } from '#core/core/types.js';
 import { ExecuteSessionNotFoundError, PlanRepositoryError } from '#core/core/errors.js';
+import {
+  EventSourcedSessionCache,
+  type LoadedSession,
+} from '#core/events/event-sourced-session.js';
 import { BASELINE_EVENT_DIRTY_LIMIT, DEFAULT_SESSION_TTL_MS } from '#core/core/constants.js';
 import { logger } from '#core/core/logger.js';
 import type { IEventStore } from '#core/events/store.js';
@@ -71,15 +75,11 @@ function toEventStructuralResult(
 }
 
 /**
- * 실행 세션의 인메모리 캐시. 기준은 이벤트 스토어다.
- *
- * 같은 DB를 여러 MCP 프로세스(dispatch 워커 등)가 함께 쓴다. 그래서 캐시가 담은
- * 세션마다 그때까지 반영한 이벤트 수를 들고 있다가, get()에서 스토어의 수와 다르면
- * 다시 재구성한다. 모든 변경 메서드가 get()부터 부르므로 쓰기도 최신 상태 위에서 한다.
+ * 실행 세션의 인메모리 캐시. 기준은 이벤트 스토어이고 캐시 무효화는 EventSourcedSessionCache가 맡는다.
+ * 모든 변경 메서드가 get()부터 부르므로 쓰기도 최신 상태 위에서 한다.
  */
 export class ExecuteSessionManager {
-  private sessions = new Map<string, ExecuteSession>();
-  private eventCounts = new Map<string, number>();
+  private cache: EventSourcedSessionCache<ExecuteSession>;
   // 이벤트에 못 남긴 기준 트리(baseline_truncated). 재구성은 이벤트만 보므로 여기 따로 두고 다시 얹는다.
   // 세션당 실행 시작은 한 번뿐이라 세션 id로 묶어도 다른 시작의 기준 트리와 섞이지 않는다
   private memoryOnlyBaselines = new Map<string, WorkingTreeBaseline>();
@@ -87,6 +87,7 @@ export class ExecuteSessionManager {
 
   constructor(private eventStore: IEventStore) {
     this.repo = new ExecuteSessionRepository(eventStore);
+    this.cache = new EventSourcedSessionCache(eventStore, 'execute', (id) => this.load(id));
   }
 
   /**
@@ -94,10 +95,10 @@ export class ExecuteSessionManager {
    * 서버 시작 시 한 번 호출.
    */
   loadFromStore(): void {
-    for (const id of this.repo.list()) this.reload(id);
+    for (const id of this.repo.list()) this.cache.reload(id);
   }
 
-  private reload(sessionId: string): ExecuteSession | null {
+  private load(sessionId: string): LoadedSession<ExecuteSession> | null {
     const loaded = this.repo.load(sessionId);
     if (!loaded) return null;
     const kept = this.memoryOnlyBaselines.get(sessionId);
@@ -105,14 +106,11 @@ export class ExecuteSessionManager {
       loaded.session.workingTreeBaseline = kept;
       loaded.session.workingTreeBaselineSkipped = undefined;
     }
-    this.sessions.set(sessionId, loaded.session);
-    this.eventCounts.set(sessionId, loaded.eventCount);
-    return loaded.session;
+    return loaded;
   }
 
   private record(sessionId: string, eventType: EventType, payload: Record<string, unknown>): void {
-    this.eventStore.append('execute', sessionId, eventType, payload);
-    this.eventCounts.set(sessionId, (this.eventCounts.get(sessionId) ?? 0) + 1);
+    this.cache.append(sessionId, eventType, payload);
   }
 
   create(
@@ -154,7 +152,7 @@ export class ExecuteSessionManager {
       updatedAt: new Date().toISOString(),
     };
 
-    this.sessions.set(session.sessionId, session);
+    this.cache.put(session.sessionId, session);
 
     this.record(session.sessionId, EventType.EXECUTE_SESSION_STARTED, {
       specId: spec.metadata.specId,
@@ -302,27 +300,11 @@ export class ExecuteSessionManager {
    * @returns 제거된 세션 수
    */
   cleanup(ttlMs = DEFAULT_SESSION_TTL_MS): number {
-    const now = Date.now();
-    let removed = 0;
-    for (const [id, session] of this.sessions) {
-      if (now - new Date(session.updatedAt).getTime() > ttlMs) {
-        this.sessions.delete(id);
-        this.eventCounts.delete(id);
-        removed++;
-      }
-    }
-    return removed;
+    return this.cache.cleanup(ttlMs);
   }
 
   get(sessionId: string): ExecuteSession {
-    const cached = this.sessions.get(sessionId);
-    if (
-      cached &&
-      this.eventCounts.get(sessionId) === this.eventStore.countByAggregate('execute', sessionId)
-    ) {
-      return cached;
-    }
-    const session = this.reload(sessionId);
+    const session = this.cache.find(sessionId);
     if (!session) throw new ExecuteSessionNotFoundError(sessionId);
     return session;
   }
@@ -771,8 +753,6 @@ export class ExecuteSessionManager {
   }
 
   list(): ExecuteSession[] {
-    return Array.from(this.sessions.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    );
+    return Array.from(this.cache.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 }

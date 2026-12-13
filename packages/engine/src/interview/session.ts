@@ -24,6 +24,7 @@ import { logger } from '#core/core/logger.js';
 import type { IEventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { InterviewSessionRepository } from './repository.js';
+import { EventSourcedSessionCache } from '#core/events/event-sourced-session.js';
 import { computeSignals } from '#core/gestalt/signals.js';
 import type { InterviewConfig } from '#core/core/config.js';
 import type { RescoreState } from './rescore.js';
@@ -31,15 +32,11 @@ import type { RescoreState } from './rescore.js';
 export type InterviewOptions = Partial<InterviewConfig>;
 
 /**
- * 인터뷰 세션의 인메모리 캐시. 기준은 이벤트 스토어다.
- *
- * 같은 DB를 여러 MCP 프로세스(dispatch 워커 등)가 함께 쓴다. 그래서 캐시가 담은
- * 세션마다 그때까지 반영한 이벤트 수를 들고 있다가, get()에서 스토어의 수와 다르면
- * 다시 재구성한다. 모든 변경 메서드가 get()부터 부르므로 쓰기도 최신 상태 위에서 한다.
+ * 인터뷰 세션의 인메모리 캐시. 기준은 이벤트 스토어이고 캐시 무효화는 EventSourcedSessionCache가 맡는다.
+ * 모든 변경 메서드가 get()부터 부르므로 쓰기도 최신 상태 위에서 한다.
  */
 export class SessionManager {
-  private sessions = new Map<string, InterviewSession>();
-  private eventCounts = new Map<string, number>();
+  private cache: EventSourcedSessionCache<InterviewSession>;
   private repo: InterviewSessionRepository;
   private resolutionThreshold: number;
 
@@ -49,6 +46,7 @@ export class SessionManager {
   ) {
     this.resolutionThreshold = options.resolutionThreshold ?? RESOLUTION_THRESHOLD;
     this.repo = new InterviewSessionRepository(eventStore, this.resolutionThreshold);
+    this.cache = new EventSourcedSessionCache(eventStore, 'interview', (id) => this.repo.load(id));
   }
 
   /**
@@ -56,15 +54,7 @@ export class SessionManager {
    * 서버 시작 시 한 번 호출.
    */
   loadFromStore(): void {
-    for (const id of this.repo.list()) this.reload(id);
-  }
-
-  private reload(sessionId: string): InterviewSession | null {
-    const loaded = this.repo.load(sessionId);
-    if (!loaded) return null;
-    this.sessions.set(sessionId, loaded.session);
-    this.eventCounts.set(sessionId, loaded.eventCount);
-    return loaded.session;
+    for (const id of this.repo.list()) this.cache.reload(id);
   }
 
   private record(
@@ -72,9 +62,7 @@ export class SessionManager {
     eventType: EventType,
     payload: Record<string, unknown>,
   ): string {
-    const event = this.eventStore.append('interview', sessionId, eventType, payload);
-    this.eventCounts.set(sessionId, (this.eventCounts.get(sessionId) ?? 0) + 1);
-    return event.timestamp;
+    return this.cache.append(sessionId, eventType, payload).timestamp;
   }
 
   create(topic: string, projectType: ProjectType, origin: SessionOrigin = {}): InterviewSession {
@@ -92,7 +80,7 @@ export class SessionManager {
       updatedAt: new Date().toISOString(),
     };
 
-    this.sessions.set(session.sessionId, session);
+    this.cache.put(session.sessionId, session);
 
     this.record(session.sessionId, EventType.INTERVIEW_SESSION_STARTED, {
       topic,
@@ -115,34 +103,18 @@ export class SessionManager {
    * @returns 제거된 세션 수
    */
   cleanup(ttlMs = DEFAULT_SESSION_TTL_MS): number {
-    const now = Date.now();
-    let removed = 0;
-    for (const [id, session] of this.sessions) {
-      if (now - new Date(session.updatedAt).getTime() > ttlMs) {
-        this.sessions.delete(id);
-        this.eventCounts.delete(id);
-        removed++;
-      }
-    }
-    return removed;
+    return this.cache.cleanup(ttlMs);
   }
 
   get(sessionId: string): InterviewSession {
-    const cached = this.sessions.get(sessionId);
-    if (
-      cached &&
-      this.eventCounts.get(sessionId) === this.eventStore.countByAggregate('interview', sessionId)
-    ) {
-      return cached;
-    }
-    const session = this.reload(sessionId);
+    const session = this.cache.find(sessionId);
     if (!session) throw new SessionNotFoundError(sessionId);
     return session;
   }
 
   getLatest(): InterviewSession | null {
     let latest: InterviewSession | null = null;
-    for (const session of this.sessions.values()) {
+    for (const session of this.cache.values()) {
       if (!latest || session.updatedAt >= latest.updatedAt) latest = session;
     }
     return latest;
@@ -321,8 +293,6 @@ export class SessionManager {
   }
 
   list(): InterviewSession[] {
-    return Array.from(this.sessions.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    );
+    return Array.from(this.cache.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 }

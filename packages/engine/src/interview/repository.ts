@@ -10,6 +10,7 @@ import type {
   CompressedContext,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
+import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 
@@ -17,55 +18,19 @@ import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
  * InterviewSessionRepository — Event Replay 기반 InterviewSession 재구성.
  * 도메인 전용 Repository: aggregate_type='interview' 이벤트만 처리.
  */
-export class InterviewSessionRepository {
+export class InterviewSessionRepository extends EventSourcedSessionRepository<InterviewSession> {
   /**
    * @param resolutionThreshold isReady가 저장되지 않은 옛 ambiguity 이벤트를 읽을 때만 쓴다.
    *   그 밖의 채점 이벤트는 저장된 isReady를 다시 계산하지 않는다
    */
   constructor(
-    private eventStore: IEventStore,
+    eventStore: IEventStore,
     private resolutionThreshold: number = RESOLUTION_THRESHOLD,
-  ) {}
-
-  /**
-   * 이벤트를 fold하여 InterviewSession 상태를 완전히 복원한다.
-   */
-  reconstruct(sessionId: string): InterviewSession | null {
-    return this.load(sessionId)?.session ?? null;
+  ) {
+    super(eventStore, 'interview');
   }
 
-  /**
-   * 재구성한 세션과 그때 읽은 이벤트 수를 함께 돌려준다.
-   * 매니저는 이 수를 스토어의 현재 수와 비교해 다른 프로세스가 덧붙였는지 본다.
-   */
-  load(sessionId: string): { session: InterviewSession; eventCount: number } | null {
-    const events = this.eventStore.replay('interview', sessionId);
-    if (events.length === 0) return null;
-
-    return { session: this.foldEvents(sessionId, events), eventCount: events.length };
-  }
-
-  /**
-   * 모든 Interview 세션 ID 목록을 반환한다.
-   */
-  list(): string[] {
-    return this.eventStore.listAggregates('interview');
-  }
-
-  /**
-   * 모든 Interview 세션을 재구성하여 반환한다.
-   */
-  reconstructAll(): InterviewSession[] {
-    const ids = this.list();
-    const sessions: InterviewSession[] = [];
-    for (const id of ids) {
-      const session = this.reconstruct(id);
-      if (session) sessions.push(session);
-    }
-    return sessions;
-  }
-
-  private foldEvents(sessionId: string, events: DomainEvent[]): InterviewSession {
+  protected foldEvents(sessionId: string, events: DomainEvent[]): InterviewSession {
     // 초기 상태 — SESSION_STARTED 이벤트에서 시작
     const firstEvent = events[0]!;
     const startPayload = firstEvent.payload as { topic: string; projectType: ProjectType };

@@ -24,6 +24,7 @@ import type {
   HumanGateResolution,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
+import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
 import { computeReadyTaskIds } from './parallel-groups.js';
 import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
@@ -80,48 +81,12 @@ export function applyTaskResult(session: ExecuteSession, taskResult: TaskExecuti
  * ExecuteSessionRepository — Event Replay 기반 ExecuteSession 재구성.
  * 도메인 전용 Repository: aggregate_type='execute' 이벤트만 처리.
  */
-export class ExecuteSessionRepository {
-  constructor(private eventStore: IEventStore) {}
-
-  /**
-   * 이벤트를 fold하여 ExecuteSession 상태를 완전히 복원한다.
-   */
-  reconstruct(sessionId: string): ExecuteSession | null {
-    return this.load(sessionId)?.session ?? null;
+export class ExecuteSessionRepository extends EventSourcedSessionRepository<ExecuteSession> {
+  constructor(eventStore: IEventStore) {
+    super(eventStore, 'execute');
   }
 
-  /**
-   * 재구성한 세션과 그때 읽은 이벤트 수를 함께 돌려준다.
-   * 매니저는 이 수를 스토어의 현재 수와 비교해 다른 프로세스가 덧붙였는지 본다.
-   */
-  load(sessionId: string): { session: ExecuteSession; eventCount: number } | null {
-    const events = this.eventStore.replay('execute', sessionId);
-    if (events.length === 0) return null;
-
-    return { session: this.foldEvents(sessionId, events), eventCount: events.length };
-  }
-
-  /**
-   * 모든 Execute 세션 ID 목록을 반환한다.
-   */
-  list(): string[] {
-    return this.eventStore.listAggregates('execute');
-  }
-
-  /**
-   * 모든 Execute 세션을 재구성하여 반환한다.
-   */
-  reconstructAll(): ExecuteSession[] {
-    const ids = this.list();
-    const sessions: ExecuteSession[] = [];
-    for (const id of ids) {
-      const session = this.reconstruct(id);
-      if (session) sessions.push(session);
-    }
-    return sessions;
-  }
-
-  private foldEvents(sessionId: string, events: DomainEvent[]): ExecuteSession {
+  protected foldEvents(sessionId: string, events: DomainEvent[]): ExecuteSession {
     const firstEvent = events[0]!;
     const startPayload = firstEvent.payload as {
       specId: string;
