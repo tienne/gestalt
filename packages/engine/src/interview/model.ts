@@ -23,8 +23,8 @@ export interface QuestionRequest {
  * 인터뷰에서 모델이 생각해야 하는 자리다. 나머지 흐름은 InterviewFlow가 맡는다.
  *
  * normal 모드는 이 인터페이스를 LLM API로 채운다(LlmInterviewModel).
- * passthrough 모드에는 구현이 없다. 서버가 프롬프트를 내주면 호출한 쪽 모델이 같은 자리를 채워
- * 값으로 넘기고, PassthroughEngine이 그 값을 InterviewFlow에 그대로 넣는다.
+ * passthrough 모드에는 구현이 없다. 서버가 프롬프트를 내주면 호출한 쪽 모델이 답을 만들어 값으로 넘긴다.
+ * PassthroughEngine은 그 값을 InterviewFlow에 그대로 넣는다.
  */
 export interface InterviewModel {
   question(request: QuestionRequest): Promise<string>;
@@ -33,7 +33,7 @@ export interface InterviewModel {
     rounds: InterviewRound[],
     projectType: ProjectType,
   ): Promise<ResolutionScore>;
-  /** 새 호출로 한 번 더 채점한다. 앞 채점을 못 본 상태여야 흔들림을 잴 수 있다 */
+  /** 새 호출로 한 번 더 채점한다. 앞 채점을 못 본 상태여야 점수가 흔들리는지 알 수 있다 */
   rescore(
     topic: string,
     rounds: InterviewRound[],
