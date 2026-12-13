@@ -70,9 +70,13 @@ export function chatOfferView(ctx: StoreCtx, target: BotGate, offer: ChatApprova
             ...trustedOrcaItem(itemBinding(target, offer.target, offer.head, offer.base)),
           },
         }
-      : {}),
+      : { itemHint: itemHint(gate.id) }),
   };
 }
+
+/** 항목 없이 안내하면 Needs you 버튼과 한 줄 답을 못 쓰고 채팅 문구만 남는다 */
+const itemHint = (gateId: string) =>
+  `Orca 항목이 연결되지 않아 Needs you 버튼과 한 줄 답을 쓸 수 없어요. orca bot item add로 이 채팅의 항목을 만들고 chat-offer ${gateId} --refresh --item <번호>로 연결한 뒤 출력의 orcaItem으로 그 항목에 Needs you 질문을 달아 주세요`;
 
 export function assertOrcaItemInChat(
   show: Awaited<ReturnType<typeof readOrcaItem>>,

@@ -296,9 +296,11 @@ describe('운영 채팅 문구를 신뢰하는 승인', () => {
     const { gate, opts } = fixture();
     await enable(opts);
     await conductorBotChatOfferCommand(gate.id, { ...opts, item: '42' });
+    expect(last()).not.toHaveProperty('itemHint');
     fakePr('b'.repeat(40));
     await conductorBotChatOfferCommand(gate.id, { ...opts, refresh: true });
     expect(last().commands).toContain('42 승인해줘');
+    expect(last()).not.toHaveProperty('itemHint');
     fakeOrca(owner, owner, 'item-42', 43);
     await expect(
       conductorBotChatDecideCommand({ ...opts, message: '42 승인해줘' }),
@@ -321,6 +323,7 @@ describe('운영 채팅 문구를 신뢰하는 승인', () => {
     fakeOrca(next, owner);
     await conductorBotChatOfferCommand(gate.id, { ...opts, refresh: true });
     expect(last().commands).not.toContain('42 승인해줘');
+    expect(last().itemHint).toContain(`chat-offer ${gate.id} --refresh --item`);
     store.reload();
     expect(store.snapshot.gates[gate.id]?.chatApprovalOffer?.item).toBeUndefined();
     await conductorBotChatDecideCommand({ ...opts, message: `${gate.id} 승인해줘` });
