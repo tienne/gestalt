@@ -4,6 +4,7 @@ import type { IEventStore } from '#core/events/store.js';
 import type { InterviewSession, Spec } from '#core/core/types.js';
 import type { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
+import { formatError } from './tool-failure.js';
 
 // normal과 passthrough 스펙 핸들러가 같이 쓰는 응답. 두 모드의 응답 꼴이 갈라지지 않게 한 곳에 둔다.
 
@@ -11,11 +12,11 @@ import { gestaltNotify } from '#core/utils/notifier.js';
 export function storedSpecReply(store: IEventStore | undefined, specId?: string): string | null {
   if (!specId || !store) return null;
   const spec = findExistingSpec(store, { specId });
-  return JSON.stringify(
-    spec
-      ? { status: 'existing', spec }
-      : { error: '저장된 Spec을 찾지 못했어요. 보관한 Spec JSON을 사용해 주세요' },
-  );
+  if (!spec)
+    return formatError('저장된 Spec을 찾지 못했어요. 보관한 Spec JSON을 사용해 주세요', {
+      compact: true,
+    });
+  return JSON.stringify({ status: 'existing', spec });
 }
 
 /** reuse면 같은 세션으로 만든 스펙을 돌려준다. 다시 만들어야 하면 null */
@@ -26,7 +27,7 @@ export function reusedSpecReply(
 ): string | null {
   if (!reuse || !store) return null;
   if (session.status !== 'completed')
-    return JSON.stringify({ error: '완료된 인터뷰만 사용할 수 있어요' });
+    return formatError('완료된 인터뷰만 사용할 수 있어요', { compact: true });
   const existing = findExistingSpec(store, { sessionId: session.sessionId });
   return existing ? JSON.stringify({ status: 'existing', spec: existing }) : null;
 }

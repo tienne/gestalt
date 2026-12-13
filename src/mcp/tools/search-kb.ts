@@ -3,6 +3,7 @@ import { SemanticSearchEngine } from '#code-graph/knowledge-base/search.js';
 import { log } from '#core/core/log.js';
 import type { KnowledgeEntryType } from '#code-graph/knowledge-base/types.js';
 import { errorMessage } from '#core/core/errors.js';
+import { formatError } from './tool-failure.js';
 
 export interface SearchKbInput {
   query: string;
@@ -42,6 +43,6 @@ export async function handleSearchKb(input: SearchKbInput, cwd: string): Promise
   } catch (e) {
     const message = errorMessage(e);
     log(`search-kb error: ${message}`);
-    return JSON.stringify({ error: message }, null, 2);
+    return formatError(message);
   }
 }

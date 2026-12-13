@@ -10,6 +10,7 @@ import { apiGatewayScenario } from '../../../benchmarks/scenarios/api-gateway.sc
 import type { BenchmarkScenario } from '../../../benchmarks/types.js';
 import type { BenchmarkInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
+import { formatError } from './tool-failure.js';
 
 const SCENARIOS: Record<string, BenchmarkScenario> = {
   'auth-system': authSystemScenario,
@@ -27,27 +28,27 @@ export async function handleBenchmarkPassthrough(input: BenchmarkInput): Promise
       case 'status':
         return handleStatus(input);
       default:
-        return JSON.stringify({ error: `Unknown action: ${input.action}` });
+        return formatError(`Unknown action: ${input.action}`, { compact: true });
     }
   } catch (e) {
-    return JSON.stringify({ error: errorMessage(e) });
+    return formatError(errorMessage(e), { compact: true });
   }
 }
 
 function handleStart(input: BenchmarkInput): string {
   const scenarioName = input.scenario;
   if (!scenarioName) {
-    return JSON.stringify({
-      error: 'scenario is required for start action',
-      availableScenarios: Object.keys(SCENARIOS),
+    return formatError('scenario is required for start action', {
+      compact: true,
+      extra: { availableScenarios: Object.keys(SCENARIOS) },
     });
   }
 
   const scenario = SCENARIOS[scenarioName];
   if (!scenario) {
-    return JSON.stringify({
-      error: `Unknown scenario: ${scenarioName}`,
-      availableScenarios: Object.keys(SCENARIOS),
+    return formatError(`Unknown scenario: ${scenarioName}`, {
+      compact: true,
+      extra: { availableScenarios: Object.keys(SCENARIOS) },
     });
   }
 
@@ -69,17 +70,17 @@ function handleStart(input: BenchmarkInput): string {
 async function handleRespond(input: BenchmarkInput): Promise<string> {
   const sessionId = input.benchmarkSessionId;
   if (!sessionId) {
-    return JSON.stringify({ error: 'benchmarkSessionId is required for respond action' });
+    return formatError('benchmarkSessionId is required for respond action', { compact: true });
   }
 
   const response = input.response;
   if (!response) {
-    return JSON.stringify({ error: 'response is required for respond action' });
+    return formatError('response is required for respond action', { compact: true });
   }
 
   const runner = getBenchmarkRunner(sessionId);
   if (!runner) {
-    return JSON.stringify({ error: `No active benchmark session: ${sessionId}` });
+    return formatError(`No active benchmark session: ${sessionId}`, { compact: true });
   }
 
   const result = await runner.advance({
@@ -113,7 +114,9 @@ function handleStatus(input: BenchmarkInput): string {
   if (input.benchmarkSessionId) {
     const runner = getBenchmarkRunner(input.benchmarkSessionId);
     if (!runner) {
-      return JSON.stringify({ error: `No active benchmark session: ${input.benchmarkSessionId}` });
+      return formatError(`No active benchmark session: ${input.benchmarkSessionId}`, {
+        compact: true,
+      });
     }
     return JSON.stringify({
       benchmarkSessionId: runner.benchmarkSessionId,

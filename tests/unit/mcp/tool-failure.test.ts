@@ -1,5 +1,31 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { PlanRepositoryError } from '#core/core/errors.js';
+import { EventStore } from '#core/events/store.js';
 import { fail, failEach, flatFail, formatError } from '../../../src/mcp/tools/tool-failure.js';
+import * as executeUtils from '../../../src/mcp/tools/execute/utils.js';
+import * as interviewCommon from '../../../src/mcp/tools/interview-common.js';
+import { handlePeer } from '../../../src/mcp/tools/peer.js';
+import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrough.js';
+import { handleBenchmarkPassthrough } from '../../../src/mcp/tools/benchmark-passthrough.js';
+import { handleAgentPassthrough } from '../../../src/mcp/tools/agent-passthrough.js';
+import { handleSyncKb } from '../../../src/mcp/tools/sync-kb.js';
+import { handleSearchKb } from '../../../src/mcp/tools/search-kb.js';
+import { handleGenerateKb } from '../../../src/mcp/tools/generate-kb.js';
+import { handlePr } from '../../../src/mcp/tools/pr.js';
+import { storedSpecReply } from '../../../src/mcp/tools/spec-common.js';
+
+// 임베딩 없이 검색 실패 경로를 타게 한다
+vi.mock('#code-graph/knowledge-base/search.js', () => ({
+  SemanticSearchEngine: class {
+    search() {
+      return Promise.reject(new Error('embeddings.json not found'));
+    }
+  },
+}));
 
 describe('fail', () => {
   it('errors 배열에 code와 message 하나를 담는다', () => {
@@ -52,23 +78,118 @@ describe('formatError', () => {
 });
 
 describe('formatError를 다시 내보내는 자리', () => {
-  it('formatPlanError는 error, sessionId, nextStep 순서의 한 줄을 낸다', async () => {
-    const { PlanRepositoryError } = await import('#core/core/errors.js');
-    const { formatPlanError } = await import('../../../src/mcp/tools/execute/utils.js');
+  it('formatPlanError는 error, sessionId, nextStep 순서의 한 줄을 낸다', () => {
     const err = new PlanRepositoryError('계획이 없다', 'plan_step');
-    expect(formatPlanError(err, 's1')).toBe(
+    expect(executeUtils.formatPlanError(err, 's1')).toBe(
       JSON.stringify({ error: '계획이 없다', sessionId: 's1', nextStep: 'plan_step' }),
     );
-    expect(formatPlanError(err)).toBe(
+    expect(executeUtils.formatPlanError(err)).toBe(
       JSON.stringify({ error: '계획이 없다', sessionId: undefined, nextStep: 'plan_step' }),
     );
-    expect(formatPlanError(new Error('boom'))).toBe(JSON.stringify({ error: 'boom' }, null, 2));
+    expect(executeUtils.formatPlanError(new Error('boom'))).toBe(
+      JSON.stringify({ error: 'boom' }, null, 2),
+    );
   });
 
-  it('interview-common과 execute/utils는 같은 formatError를 쓴다', async () => {
-    const interview = await import('../../../src/mcp/tools/interview-common.js');
-    const execute = await import('../../../src/mcp/tools/execute/utils.js');
-    expect(interview.formatError).toBe(formatError);
-    expect(execute.formatError).toBe(formatError);
+  it('interview-common과 execute/utils는 같은 formatError를 쓴다', () => {
+    expect(interviewCommon.formatError).toBe(formatError);
+    expect(executeUtils.formatError).toBe(formatError);
+  });
+});
+
+// 인라인 JSON.stringify({ error })를 formatError로 바꾼 파일마다 한 자리씩, 바꾸기 전 리터럴과 바이트를 맞춘다
+describe('formatError로 바꾼 자리의 출력', () => {
+  const missing = join(tmpdir(), `gestalt-missing-${randomUUID()}`);
+  const cleanup: string[] = [];
+  afterEach(() => {
+    for (const p of cleanup.splice(0)) rmSync(p, { recursive: true, force: true });
+  });
+
+  it('peer', async () => {
+    const out = await handlePeer({ action: 'ask_user' } as Parameters<typeof handlePeer>[0]);
+    expect(out).toBe(JSON.stringify({ error: 'ask_user는 question이 필요해요' }));
+  });
+
+  it('review-passthrough', () => {
+    type Args = Parameters<typeof handleReviewPassthrough>;
+    const out = handleReviewPassthrough(
+      {} as Args[0],
+      { listSessions: () => [] } as unknown as Args[1],
+      undefined,
+      { action: 'review_submit', prId: 'pr-1' } as Args[3],
+    );
+    expect(out).toBe(JSON.stringify({ error: 'reviewSessionId is required for review_submit' }));
+  });
+
+  it('benchmark-passthrough', async () => {
+    const out = await handleBenchmarkPassthrough({ action: 'respond' } as Parameters<
+      typeof handleBenchmarkPassthrough
+    >[0]);
+    expect(out).toBe(
+      JSON.stringify({ error: 'benchmarkSessionId is required for respond action' }),
+    );
+  });
+
+  it('agent-passthrough', () => {
+    const out = handleAgentPassthrough(undefined, { action: 'list' } as Parameters<
+      typeof handleAgentPassthrough
+    >[1]);
+    expect(out).toBe(JSON.stringify({ error: 'Agent registry not available' }));
+  });
+
+  it('sync-kb는 sourcePath, targetPath를 error 뒤에 두 칸 들여쓰기로 싣는다', async () => {
+    const targetPath = join(tmpdir(), `gestalt-sync-${randomUUID()}`);
+    cleanup.push(targetPath);
+    const out = await handleSyncKb({ sourcePath: missing, targetPath }, tmpdir());
+    const { error } = JSON.parse(out) as { error: string };
+    expect(out).toBe(JSON.stringify({ error, sourcePath: missing, targetPath }, null, 2));
+  });
+
+  it('search-kb', async () => {
+    const out = await handleSearchKb({ query: 'x', kbPath: missing }, tmpdir());
+    const { error } = JSON.parse(out) as { error: string };
+    expect(error).toBe('embeddings.json not found');
+    expect(out).toBe(JSON.stringify({ error }, null, 2));
+  });
+
+  it('generate-kb', async () => {
+    // 파일 아래 디렉터리를 만들 수 없어서 쓰기에서 실패한다
+    const blocker = join(tmpdir(), `gestalt-kb-${randomUUID()}`);
+    writeFileSync(blocker, '');
+    cleanup.push(blocker);
+    const out = await handleGenerateKb(
+      { repoRoot: missing, outputPath: join(blocker, 'kb') },
+      tmpdir(),
+    );
+    const { error } = JSON.parse(out) as { error: string };
+    expect(typeof error).toBe('string');
+    expect(out).toBe(JSON.stringify({ error }, null, 2));
+  });
+
+  it('pr은 kind를 error 뒤에 두 칸 들여쓰기로 싣는다', async () => {
+    const other = join(tmpdir(), `gestalt-pr-${randomUUID()}`);
+    mkdirSync(other, { recursive: true });
+    cleanup.push(other);
+    const out = await handlePr(
+      { action: 'list', repoRoot: other } as Parameters<typeof handlePr>[0],
+      process.cwd(),
+    );
+    const { error } = JSON.parse(out) as { error: string };
+    expect(out).toBe(JSON.stringify({ error, kind: 'invalid' }, null, 2));
+  });
+
+  it('spec-common', () => {
+    const dbPath = `.gestalt-test/tool-failure-${randomUUID()}.db`;
+    const store = new EventStore(dbPath);
+    try {
+      expect(storedSpecReply(store, 'no-such-spec')).toBe(
+        JSON.stringify({
+          error: '저장된 Spec을 찾지 못했어요. 보관한 Spec JSON을 사용해 주세요',
+        }),
+      );
+    } finally {
+      store.close();
+      rmSync(dbPath, { force: true });
+    }
   });
 });
