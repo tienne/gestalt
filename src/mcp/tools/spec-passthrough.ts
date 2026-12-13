@@ -6,8 +6,7 @@ import { TextBasedSpecGenerator } from '#engine/spec/text-based-spec-generator.j
 import type { SpecInput } from '../schemas.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
-import { log } from '#core/core/log.js';
-import { READINESS_RULE_VERSION } from '#core/core/constants.js';
+import { rememberSpec } from '#engine/spec/finalize.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
@@ -46,19 +45,7 @@ export function handleSpecPassthrough(
           return JSON.stringify({ error: result.error.message }, null, 2);
         }
 
-        // Update project memory with this spec
-        try {
-          memoryStore.addSpec({
-            specId: result.value.metadata.specId,
-            goal: result.value.goal,
-            createdAt: result.value.metadata.generatedAt,
-            sourceType: 'text',
-            resolutionScore: null,
-          });
-        } catch (e) {
-          // 메모리 기록이 실패해도 스펙 생성은 막지 않는다
-          log('스펙을 메모리에 기록하지 못했어요:', e);
-        }
+        rememberSpec(result.value, null, memoryStore);
 
         gestaltNotify({
           event: 'spec_generated',
@@ -117,25 +104,7 @@ export function handleSpecPassthrough(
         return JSON.stringify({ error: result.error.message }, null, 2);
       }
 
-      // Update project memory with this spec
-      try {
-        const memoryStore = new ProjectMemoryStore();
-        memoryStore.addSpec({
-          specId: result.value.metadata.specId,
-          goal: result.value.goal,
-          createdAt: result.value.metadata.generatedAt,
-          interviewSessionId: session.sessionId,
-          sourceType: 'interview',
-          resolutionScore: result.value.metadata.resolutionScore,
-          ...(session.resolutionScore?.signals && {
-            resolutionSignals: session.resolutionScore.signals,
-          }),
-          readinessRuleVersion: READINESS_RULE_VERSION,
-        });
-      } catch (e) {
-        // 메모리 기록이 실패해도 스펙 생성은 막지 않는다
-        log('스펙을 메모리에 기록하지 못했어요:', e);
-      }
+      rememberSpec(result.value, session);
 
       gestaltNotify({
         event: 'spec_generated',
