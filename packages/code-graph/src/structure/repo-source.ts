@@ -1,6 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { GIT_READ_CONFIG, runGit as runCoreGit, spawnGit } from '#core/utils/git.js';
 import { compareCodeUnits } from './serialize.js';
 
 /**
@@ -37,16 +37,11 @@ const GIT_OUTPUT_MAX_BYTES = 256 * MEBIBYTE;
 const GIT_BATCH_MAX_BYTES = 512 * MEBIBYTE;
 
 /**
- * git 명령. maxBuffer를 늘려 둔다. 기본 1MB를 넘으면 출력이 잘린 채 예외가 난다
+ * 구조 추출이 쓰는 git 명령. 트리 전체를 훑는 출력이 커서 상한을 core 기본값보다 늘려 둔다
  * @internal
  */
 export function runGit(repoRoot: string, args: string[]): string {
-  return execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.quotepath=false', ...args], {
-    cwd: repoRoot,
-    encoding: 'utf-8',
-    maxBuffer: GIT_OUTPUT_MAX_BYTES,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  return runCoreGit(repoRoot, args, { config: GIT_READ_CONFIG, maxBuffer: GIT_OUTPUT_MAX_BYTES });
 }
 
 function toPosix(p: string): string {
@@ -169,16 +164,12 @@ export function gitRefSource(repoRoot: string, ref: string): RepoSource {
     prefetch(paths) {
       const wanted = paths.filter((p) => !contents.has(p));
       if (wanted.length === 0) return;
-      const res = spawnSync(
-        'git',
-        [
-          '-c',
-          'core.quotepath=false',
-          'cat-file',
-          '--batch=%(objectname) %(objecttype) %(objectsize)',
-        ],
+      const res = spawnGit(
+        repoRoot,
+        ['cat-file', '--batch=%(objectname) %(objecttype) %(objectsize)'],
         {
-          cwd: repoRoot,
+          config: { 'core.quotepath': 'false' },
+          encoding: 'buffer',
           input: wanted.map((p) => `${commit}:${p}`).join('\n') + '\n',
           maxBuffer: GIT_BATCH_MAX_BYTES,
         },

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +5,7 @@ import type { ExtractorContext } from '../extractor.js';
 import { compareCodeUnits } from '../serialize.js';
 import { joinRel } from '../extractors/shared.js';
 import { optionString, optionStrings, requireToolchain, runTool } from './define.js';
+import { runGit } from '#core/utils/git.js';
 import { GraphBuilder, genericKind, type GraphModel } from './graph-model.js';
 
 /**
@@ -125,8 +125,8 @@ function readBinary(ctx: ExtractorContext, path: string): Uint8Array {
   if (!root) throw new Error(`레포 경로를 몰라 SCIP 색인을 읽지 못했습니다: ${path}`);
   if (commit) {
     try {
-      return execFileSync('git', ['show', `${commit}:${path}`], {
-        cwd: root,
+      return runGit(root, ['show', `${commit}:${path}`], {
+        encoding: 'buffer',
         maxBuffer: MAX_INDEX_BYTES,
         stdio: ['ignore', 'pipe', 'pipe'],
       });

@@ -1,8 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { tryGit } from '#core/utils/git.js';
 import { resolve } from 'node:path';
 
 /** 큰 이동 커밋의 name-status 출력도 받도록 넉넉히 잡는다 */
-const GIT_DIFF_MAX_BUFFER = 64 * 2 ** 20;
 
 /** git이 이름 바뀜으로 본 파일 하나. 경로는 부르는 쪽이 넘긴 기준(상대 또는 절대)을 따른다 */
 export interface RenameRecord {
@@ -62,17 +61,8 @@ export function parseNameStatus(output: string): GitChangeSet {
  * git이 없거나 레포가 아니면 빈 결과다.
  */
 export function gitChangeSet(repoRoot: string, diffArgs: string[]): GitChangeSet {
-  let output: string;
-  try {
-    output = execFileSync('git', ['diff', '--name-status', '-z', '-M', ...diffArgs, '--'], {
-      cwd: repoRoot,
-      encoding: 'utf-8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-      maxBuffer: GIT_DIFF_MAX_BUFFER,
-    });
-  } catch {
-    return { files: [], renames: [] };
-  }
+  const output = tryGit(repoRoot, ['diff', '--name-status', '-z', '-M', ...diffArgs, '--']);
+  if (output === null) return { files: [], renames: [] };
   const parsed = parseNameStatus(output);
   return {
     files: parsed.files.map((f) => resolve(repoRoot, f)),

@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Extractor, ExtractorContext } from '../extractor.js';
@@ -22,6 +21,7 @@ import { countLines, languageOf, LANGUAGES, type LineCounts } from './generic-st
 import { scipFileReferencesExtractor } from './generic-scip.js';
 import { GraphBuilder, genericKind, selectFiles, type GraphRef } from './graph-model.js';
 import { errorMessage } from '#core/core/errors.js';
+import { runGit } from '#core/utils/git.js';
 
 /**
  * 범용 묶음. 언어나 프레임워크를 안 가리는 추출기다. repository-map과 code-statistics는 레포
@@ -57,9 +57,7 @@ function fileStats(ctx: ExtractorContext, files: readonly string[]): Map<string,
   const { root, commit } = ctx.source;
   if (!root) return out;
   if (commit) {
-    const raw = execFileSync('git', ['ls-tree', '-r', '-l', '-z', commit], {
-      cwd: root,
-      encoding: 'utf-8',
+    const raw = runGit(root, ['ls-tree', '-r', '-l', '-z', commit], {
       maxBuffer: LS_TREE_MAX_BYTES,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
