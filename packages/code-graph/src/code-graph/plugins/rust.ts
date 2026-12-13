@@ -14,6 +14,7 @@ const STRUCT_RE = /^(?:pub\s+)?struct\s+(\w+)/;
 const ENUM_RE = /^(?:pub\s+)?enum\s+(\w+)/;
 const TRAIT_RE = /^(?:pub\s+)?trait\s+(\w+)/;
 const USE_RE = /^use\s+([\w:]+)/;
+const PATH_SEP_RE = /::/g;
 
 export const rustPlugin: AnalyzerPlugin = {
   language: 'rust',
@@ -33,7 +34,7 @@ export const rustPlugin: AnalyzerPlugin = {
       if (useMatch) {
         const mod = useMatch[1]!;
         if (mod.startsWith('crate::') || mod.startsWith('super::') || mod.startsWith('self::')) {
-          graph.addImport(mod.replace(/::/g, '/'), lineNum);
+          graph.addImport(mod.replace(PATH_SEP_RE, '/'), lineNum);
         }
         continue;
       }

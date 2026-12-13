@@ -14,6 +14,7 @@ const INTERFACE_RE = /(?:public\s+)?interface\s+(\w+)/;
 const METHOD_RE =
   /(?:public|private|protected|static|final|abstract|synchronized|native|default)\s+[\w<>[\]]+\s+(\w+)\s*\(/;
 const IMPORT_RE = /^import\s+(?:static\s+)?([\w.]+);/;
+const DOT_RE = /\./g;
 
 export const javaPlugin: AnalyzerPlugin = {
   language: 'java',
@@ -30,7 +31,7 @@ export const javaPlugin: AnalyzerPlugin = {
 
       const importMatch = IMPORT_RE.exec(line);
       if (importMatch) {
-        graph.addImport(importMatch[1]!.replace(/\./g, '/'), lineNum);
+        graph.addImport(importMatch[1]!.replace(DOT_RE, '/'), lineNum);
         continue;
       }
 

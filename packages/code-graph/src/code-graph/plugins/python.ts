@@ -45,7 +45,8 @@ export const pythonPlugin: AnalyzerPlugin = {
         const nodeId = graph.addDeclaration(NodeKind.Class, classMatch[2]!, lineNum);
         const parents = classMatch[3];
         if (parents) {
-          for (const parent of parents.split(',').map((p) => p.trim())) {
+          for (const raw of parents.split(',')) {
+            const parent = raw.trim();
             if (parent && parent !== 'object') graph.addInherits(nodeId, parent, lineNum);
           }
         }

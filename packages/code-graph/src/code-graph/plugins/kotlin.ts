@@ -15,6 +15,8 @@ const FUNC_RE =
 const CLASS_RE =
   /(?:data\s+|sealed\s+|abstract\s+|open\s+|inner\s+)?(?:class|object|interface)\s+(\w+)(?:\s*(?::\s*([\w<>, ]+))?)?/;
 const IMPORT_RE = /^import\s+([\w.]+)/;
+const DOT_RE = /\./g;
+const CTOR_ARGS_RE = /\(.*\)/;
 
 export const kotlinPlugin: AnalyzerPlugin = {
   language: 'kotlin',
@@ -31,7 +33,7 @@ export const kotlinPlugin: AnalyzerPlugin = {
       const importMatch = IMPORT_RE.exec(line);
       if (importMatch) {
         const pkg = importMatch[1]!;
-        if (pkg.includes('.')) graph.addImport(pkg.replace(/\./g, '/'), lineNum);
+        if (pkg.includes('.')) graph.addImport(pkg.replace(DOT_RE, '/'), lineNum);
         continue;
       }
 
@@ -44,7 +46,7 @@ export const kotlinPlugin: AnalyzerPlugin = {
         if (parentStr) {
           const firstParent = (parentStr.split(',')[0] ?? '')
             .trim()
-            .replace(/\(.*\)/, '')
+            .replace(CTOR_ARGS_RE, '')
             .trim();
           if (firstParent) graph.addInherits(nodeId, firstParent, lineNum);
         }
