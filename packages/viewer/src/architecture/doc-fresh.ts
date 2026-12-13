@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { runGit } from '#core/utils/git.js';
 
 /** 마지막 손댄 날이 이보다 오래되면 오래된 문서로 본다 */
 export const DEFAULT_AGED_DAYS = 180;
@@ -31,8 +31,8 @@ export function docCommitDates(root: string): Map<string, string> {
   const out = new Map<string, string>();
   let log: string;
   try {
-    log = execFileSync(
-      'git',
+    log = runGit(
+      undefined,
       [
         '-C',
         root,
@@ -50,7 +50,7 @@ export function docCommitDates(root: string): Map<string, string> {
         '--',
         '*.md',
       ],
-      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 },
+      { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 },
     );
   } catch {
     return out;

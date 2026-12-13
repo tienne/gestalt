@@ -1,10 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { log } from '#core/core/log.js';
 import type { RepoVisibilityVerdict } from './repo-visibility.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
 import type { IgnoredFileTrackedWarning } from './validator.js';
+import { runGit } from '#core/utils/git.js';
 
 /** 공개 레포에서 무시 대상 산출물을 git이 이미 추적할 때 내는 경고 코드 */
 export const IGNORED_FILE_TRACKED = 'IGNORED_FILE_TRACKED' as const;
@@ -47,10 +47,10 @@ export interface CommitPolicyDeps {
 
 const defaultDeps: CommitPolicyDeps = {
   listTrackedIgnored(repoRoot, dir) {
-    const out = execFileSync(
-      'git',
+    const out = runGit(
+      undefined,
       ['-C', repoRoot, 'ls-files', '-z', '--cached', '--ignored', '--exclude-standard', '--', dir],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: GIT_TIMEOUT_MS },
+      { stdio: ['ignore', 'pipe', 'ignore'], timeout: GIT_TIMEOUT_MS },
     );
     return out.split('\0').filter((p) => p.length > 0);
   },

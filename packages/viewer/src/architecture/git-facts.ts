@@ -2,9 +2,9 @@
  * 저장 IR이 어느 커밋에서 그려졌는지 기록하고 지금과 비교하는 git 조회 모음.
  * validator는 동기 함수라 여기 함수도 전부 동기로 둔다. git이 없거나 레포가 아니면 던지지 않고 비어 있는 값을 돌려준다.
  */
-import { execFileSync } from 'node:child_process';
 import type { ArchitectureIr } from './types.js';
 import { CODE_LOCATION_RE, type FindMovedFile } from './validator.js';
+import { tryGit } from '#core/utils/git.js';
 
 /** head가 없을 때 rename을 찾아볼 최근 커밋 수. 임시값이라 여기 한 곳에만 둔다 */
 export const RENAME_FALLBACK_COMMITS = 200;
@@ -12,15 +12,12 @@ export const RENAME_FALLBACK_COMMITS = 200;
 const HEX_COMMIT = /^[0-9a-f]{7,64}$/;
 
 function git(root: string, args: readonly string[]): string | undefined {
-  try {
-    return execFileSync('git', ['-C', root, ...args], {
-      encoding: 'utf-8',
+  return (
+    tryGit(undefined, ['-C', root, ...args], {
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 32 * 1024 * 1024,
-    });
-  } catch {
-    return undefined;
-  }
+    }) ?? undefined
+  );
 }
 
 function nulTokens(out: string): string[] {
