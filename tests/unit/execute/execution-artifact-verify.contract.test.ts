@@ -97,6 +97,7 @@ interface TaskResponse {
   message?: string;
   nextAction?: string;
   completedTasks?: number;
+  progress?: { completed: number; total: number; percent: number };
 }
 
 interface StartResponse {
@@ -195,7 +196,23 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
 
     expect(res.status).toBe('executing');
     expect(res.artifactCheck).toBe('verified');
+    expect(res.progress).toEqual({ completed: 1, total: 2, percent: 50 });
     expect(engine.getSession(sessionId).completedTaskIds).toEqual(['task-0']);
+  });
+
+  it('마지막 태스크까지 내면 all_tasks_completed 응답에도 같은 꼴의 진행률을 싣는다', async () => {
+    const sessionId = await startInRepo();
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+    expect((await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] })).status).toBe(
+      'executing',
+    );
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 3;\n');
+
+    const res = await submit(sessionId, { taskId: 'task-1', artifacts: ['app.ts'] });
+
+    expect(res.status).toBe('all_tasks_completed');
+    expect(res.completedTasks).toBe(2);
+    expect(res.progress).toEqual({ completed: 2, total: 2, percent: 100 });
   });
 
   it('보고한 파일이 그대로면 기록하지 않고 재확인을 요구한다', async () => {
