@@ -1,0 +1,57 @@
+// MCP 도구의 실패 응답 꼴. 스킬이 code와 message, error 문자열을 파싱하므로 출력 바이트가 바뀌면 안 된다.
+
+export interface ToolError {
+  code: string;
+  message: string;
+  /** 입력 JSON에서 틀린 칸의 경로 */
+  path?: string;
+}
+
+export interface ToolFailure {
+  ok: false;
+  errors: ToolError[];
+}
+
+/** blick 투영만 errors 배열 없이 code와 message를 바로 싣는다 */
+export interface FlatToolFailure {
+  ok: false;
+  code: string;
+  message: string;
+}
+
+/**
+ * 실패 하나를 errors 배열에 담는다. extra는 errors 뒤에 넣은 순서대로 붙는다.
+ */
+export function fail(code: string, message: string): ToolFailure;
+export function fail<E extends Record<string, unknown>>(
+  code: string,
+  message: string,
+  extra: E,
+): ToolFailure & E;
+export function fail(code: string, message: string, extra?: Record<string, unknown>): ToolFailure {
+  return { ok: false, errors: [{ code, message }], ...extra };
+}
+
+/** 스키마 검사처럼 같은 code로 메시지가 여러 개 나온 실패 */
+export function failEach(code: string, messages: readonly string[]): ToolFailure {
+  return { ok: false, errors: messages.map((message) => ({ code, message })) };
+}
+
+export function flatFail(code: string, message: string): FlatToolFailure {
+  return { ok: false, code, message };
+}
+
+export interface FormatErrorOptions {
+  /** 들여쓰기 없이 한 줄로 낸다 */
+  compact?: boolean;
+  /** error 뒤에 넣은 순서대로 붙는다. 값이 undefined인 칸은 JSON에서 빠진다 */
+  extra?: Record<string, unknown>;
+}
+
+/**
+ * `{ error }` 응답 문자열. 기본은 두 칸 들여쓰기다.
+ */
+export function formatError(message: string, opts: FormatErrorOptions = {}): string {
+  const body = { error: message, ...opts.extra };
+  return opts.compact ? JSON.stringify(body) : JSON.stringify(body, null, 2);
+}
