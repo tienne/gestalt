@@ -1,9 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-
-export type ExecGit = (cwd: string, args: string[]) => string;
+import { runGit, type ExecGit } from './git.js';
 
 export interface FindClaudeProjectMemoryDirsOptions {
   repoRoot: string;
@@ -21,12 +19,7 @@ export interface ClaudeProjectMemoryMatch {
 }
 
 const defaultExecGit: ExecGit = (cwd, args) =>
-  execFileSync('git', args, {
-    cwd,
-    encoding: 'utf-8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  runGit(cwd, args, { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 });
 
 export function encodeClaudeProjectDir(absPath: string): string {
   return absPath.replace(/[^A-Za-z0-9-]/g, '-');
