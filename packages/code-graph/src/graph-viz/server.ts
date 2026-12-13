@@ -34,7 +34,8 @@ export class GraphVisualizationServer {
     return new Promise((resolve, reject) => {
       this.server = createServer((req: IncomingMessage, res: ServerResponse) => {
         // 핸들러가 던지면 uncaughtException으로 프로세스가 죽는다. 아무 웹페이지가 img 태그로
-        // 보낸 요청 하나에 뷰어가 내려가지 않게 여기서 접는다
+        // 보낸 요청 하나에 뷰어가 내려가지 않게 여기서 잡아 로그를 남긴다. 응답 헤더를 아직 안
+        // 보냈으면 500으로 응답한다
         try {
           this.handleRequest(req, res);
         } catch (err) {
@@ -118,9 +119,14 @@ export class GraphVisualizationServer {
     this.sigintHandler = () => {
       process.stderr.write('\n[graph-viz] SIGINT received — shutting down server...\n');
       // close가 실패해도 종료는 해야 한다
-      void this.stop().finally(() => {
-        process.exit(0);
-      });
+      void this.stop()
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          process.stderr.write(`[graph-viz] shutdown failed: ${msg}\n`);
+        })
+        .finally(() => {
+          process.exit(0);
+        });
     };
     process.once('SIGINT', this.sigintHandler);
   }
