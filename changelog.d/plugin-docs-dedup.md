@@ -2,5 +2,5 @@
 section: Changed
 ---
 
-- **스킬과 리뷰어 문서에 따로 적던 공통 절차를 공유 문서로 옮겼어요(#PR).** 리뷰어 여덟 개의 맥락 활용 규칙은 `review-context.md`로, pr, review, review-reply, ship의 로컬 PR 가리기는 `local-pr-lookup.md`로, slack-send, jira-create, presentation의 승인 규칙은 `approval-gate.md`로 모았어요. 스킬 동작은 그대로예요.
+- **스킬과 리뷰어 문서에 따로 적던 공통 절차를 공유 문서로 옮겼어요(#PR).** 리뷰어 여덟 개의 맥락 활용 규칙은 `review-context.md`로, pr, review, review-reply, ship의 로컬 PR을 골라내는 절차는 `local-pr-lookup.md`로, slack-send, jira-create, presentation의 승인 규칙은 `approval-gate.md`로 모았어요. 스킬 동작은 그대로예요.
   - pr 스킬만 `gestalt pr list --json`으로 적혀 있던 조회 명령을 도움말 꼴인 `gestalt pr --json list`로 맞췄어요. 두 꼴 모두 같은 결과를 내요.

@@ -9,7 +9,7 @@ const skill = (name: string) => read(`plugin/skills/${name}/SKILL.md`);
  * 스킬 여럿이 같은 절차를 따로 적어 두면 한쪽만 고쳐져 갈라진다(명령 꼴이 실제로 갈렸다).
  * 공유 문서 하나만 절차를 적고 스킬은 그 문서를 가리키는지 본다.
  */
-describe('로컬 PR 가리기 공유 절차', () => {
+describe('로컬 PR 고르기 공유 절차', () => {
   const doc = read('plugin/skills/_shared/local-pr-lookup.md');
 
   it('공유 문서가 조회 명령과 커밋 기준 걸러내기를 적는다', () => {

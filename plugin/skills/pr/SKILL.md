@@ -72,7 +72,7 @@ PR을 만드는 것까지가 범위입니다. 올리기 전에 리뷰를 통과�
 
 원격 PR을 만들기 전에, 이 브랜치의 변경이 로컬 PR로 아직 안 끝났는지 봅니다.
 
-가리는 법은 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있습니다. `gestalt pr --json list`로 받아 `open`이나 `changes_requested`이면서 `headSha`가 지금 HEAD 이력에 있는 PR만 남깁니다. 다른 워커가 올린 PR은 여기서 떨어지므로 그 PR 때문에 멈춰 세우지 않습니다. 리베이스나 amend로 head가 뒤처진 PR은 대상에 넣지 않고 그 문서의 알림만 냅니다.
+고르는 법은 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있습니다. `gestalt pr --json list`로 받아 `open`이나 `changes_requested`이면서 `headSha`가 지금 HEAD 이력에 있는 PR만 남깁니다. 다른 워커가 올린 PR은 여기서 떨어지므로 그 PR 때문에 멈춰 세우지 않습니다. 리베이스나 amend로 head가 뒤처진 PR은 대상에 넣지 않고 그 문서의 알림만 냅니다.
 
 남은 게 있으면 **만들기 전에 알리고 사용자 판단을 받습니다.** 로컬 PR이 안 끝났다는 건 그 코드가 아직 안 정해졌다는 뜻입니다. 그 상태로 원격에 올리면 사람이 아직 안 끝난 변경을 보게 됩니다.
 
