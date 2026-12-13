@@ -74,7 +74,10 @@ export function splitTopLevel(text: string, sep = ',', options: TopLevelOptions 
 export interface BracketDepthOptions {
   /** 이 글자로 연 따옴표 안은 안 센다. 빈 문자열이면 따옴표를 안 본다 */
   quotes?: string;
-  /** 세는 여는 괄호. 짝 닫는 괄호는 따라 정해진다 */
+  /**
+   * 세는 여는 괄호. 짝 닫는 괄호는 따라 정해진다. `<`가 들어 있으면 `=>`와 `->`의 `>`는
+   * splitTopLevel의 angle 옵션처럼 안 센다
+   */
   open?: string;
 }
 
@@ -84,6 +87,7 @@ const PAIR: Record<string, string> = { ...CLOSERS, '<': '>' };
 export function bracketDepth(text: string, options: BracketDepthOptions = {}): number {
   const { quotes = '"\'`', open = '([{' } = options;
   const close = [...open].map((ch) => PAIR[ch] ?? '').join('');
+  const angle = open.includes('<');
   let depth = 0;
   let quote: string | undefined;
   for (let i = 0; i < text.length; i++) {
@@ -92,12 +96,14 @@ export function bracketDepth(text: string, options: BracketDepthOptions = {}): n
       if (ch === '\\') i++;
       else if (ch === quote) quote = undefined;
     } else if (quotes.includes(ch)) quote = ch;
+    else if (angle && ch === '>' && (text[i - 1] === '=' || text[i - 1] === '-')) continue;
     else if (open.includes(ch)) depth++;
     else if (close.includes(ch)) depth--;
   }
   return depth;
 }
 
+/** `//`와 `/* *\/` 주석을 지운다. 문자열 안은 그대로 둔다. 줄 수는 유지한다 */
 export function stripCComments(text: string): string {
   let out = '';
   let quote: string | undefined;

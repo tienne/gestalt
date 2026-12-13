@@ -25,10 +25,21 @@ describe('bracketDepth', () => {
   it('quotes로 따옴표 종류를 좁히거나 끈다', () => {
     expect(bracketDepth('x \'(\' "("', { quotes: '"' })).toBe(1);
     expect(bracketDepth('a "{" {', { quotes: '' })).toBe(2);
+    expect(bracketDepth('a `(` (', { quotes: '"\'' })).toBe(2);
+  });
+
+  it('따옴표 안의 백슬래시 다음 글자는 건너뛴다', () => {
+    expect(bracketDepth('x("a\\"(" ')).toBe(1);
   });
 
   it('open으로 세는 괄호를 고른다', () => {
     expect(bracketDepth('type T struct { f(x) [y', { open: '{' })).toBe(1);
     expect(bracketDepth('List<Map<K, V>', { open: '<' })).toBe(1);
+  });
+
+  it('open에 `<`가 있으면 `=>`와 `->`의 `>`는 안 센다', () => {
+    expect(bracketDepth('x => y(a<b', { open: '<' })).toBe(1);
+    expect(bracketDepth('f = x => x', { open: '<' })).toBe(0);
+    expect(bracketDepth('g: (a) -> b', { open: '<' })).toBe(0);
   });
 });
