@@ -25,7 +25,7 @@ export const objcPlugin: AnalyzerPlugin = {
   parse(filePath: string, content: string): ParseResult {
     const graph = new LineGraphBuilder(filePath, content, isTestFile(filePath));
     const lines = content.split('\n');
-    // @implementation이 같은 파일의 @interface 노드를 다시 쓰는지 보려고 만든 클래스 id를 모은다
+    // 클래스 id를 모아 둔다. @implementation이 같은 파일의 @interface 노드를 다시 쓰는지 가리는 데 쓴다.
     const classIds = new Set<string>();
     let currentClassId: string | null = null;
 
