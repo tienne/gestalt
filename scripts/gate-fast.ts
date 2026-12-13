@@ -4,10 +4,9 @@
  * 타입체크 → eslint → prettier → test:related 순서로 돌고 처음 실패한 단계에서 멈춘다.
  * gate를 대신하지 않는다. 빌드와 전체 테스트, contract 테스트는 안 돌므로 푸시 전에는 pnpm gate를 돌린다.
  */
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { collectChangedFiles, parseBaseArg, formatTargets, lintTargets } from './changed-files.js';
 import { readVerifyScripts, runRelated, spawnRunner, type CommandRunner } from './test-related.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const CACHE_DIR = 'node_modules/.cache/gate-fast';
 
@@ -61,10 +60,7 @@ export function runGateFast(
   return runRelated(files, verifyScripts, run);
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const cwd = process.cwd();
   const files = collectChangedFiles({ cwd, base: parseBaseArg(process.argv.slice(2)) });
   process.exit(runGateFast(files, readVerifyScripts(cwd), spawnRunner));

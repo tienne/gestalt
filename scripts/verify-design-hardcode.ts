@@ -20,6 +20,7 @@ import {
   compareCounts,
   readBaselineList,
 } from './lib/allowlist-ratchet.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
@@ -339,7 +340,7 @@ export function run(root: string = ROOT, ref: string = BASELINE_REF): number {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+if (isDirectRun(import.meta.url)) {
   const args = process.argv.slice(2);
   const rootArg = args.indexOf('--root');
   const root = rootArg === -1 ? ROOT : resolve(args[rootArg + 1] ?? ROOT);

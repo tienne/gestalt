@@ -23,6 +23,7 @@ import {
   findBaselineTotalProblems,
   sumCounts,
 } from './lib/allowlist-ratchet.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
@@ -135,6 +136,6 @@ export async function run(root: string = ROOT, ref: string = BASELINE_REF): Prom
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+if (isDirectRun(import.meta.url)) {
   process.exit(await run(ROOT, baselineRef()));
 }

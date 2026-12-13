@@ -8,8 +8,9 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { countS1ByFile } from './verify-rule-refs.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 /**
  * 기준이 올라가는 항목만 추린다.
@@ -27,7 +28,7 @@ export function raisedEntries(
 }
 
 // 직접 돌릴 때만 기준을 다시 쓴다. import만으로 파일을 덮어쓰면 테스트가 기준을 갈아엎는다
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectRun(import.meta.url)) {
   const out = join(dirname(fileURLToPath(import.meta.url)), 'humanize-baseline.json');
   const counts = Object.fromEntries([...countS1ByFile()].sort(([a], [b]) => a.localeCompare(b)));
 

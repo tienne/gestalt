@@ -17,8 +17,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { formatTargets, lintTargets, parseNulList, PLUGIN_DOC_TEST_DIRS } from './changed-files.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 /** 이 패키지가 affected면 거의 모든 패키지가 따라 잡혀서 전체를 돈다 */
 export const FULL_WHEN_AFFECTED = ['@gestalt/core', '@gestalt/engine'];
@@ -433,10 +433,7 @@ async function main(argv: readonly string[]): Promise<number> {
   return 1;
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {

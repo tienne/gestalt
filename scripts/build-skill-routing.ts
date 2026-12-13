@@ -11,6 +11,7 @@ import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSkillMd } from '#engine/skills/parser.js';
+import { finishGenerated, isDirectRun } from './lib/cli-entry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -107,10 +108,7 @@ export function applySkillTable(doc: string, table: string): string {
   return doc.slice(0, start) + table + doc.slice(end + END_MARKER.length);
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const checkOnly = process.argv.includes('--check');
   let current: string;
   let next: string;
@@ -132,16 +130,14 @@ if (isDirectRun) {
     process.exit(1);
   }
 
-  if (checkOnly) {
-    if (current !== next) {
-      console.error(
-        `${ROUTING_DOC} 스킬 표가 SKILL.md triggers와 어긋납니다. pnpm build:routing 으로 다시 뽑으세요`,
-      );
-      process.exit(1);
-    }
-    console.log(`스킬 라우팅 표 최신 상태 (스킬 ${count}개)`);
-  } else {
-    writeFileSync(ROUTING_DOC, next, 'utf-8');
-    console.log(`스킬 라우팅 표 생성: ${ROUTING_DOC} (스킬 ${count}개)`);
-  }
+  finishGenerated({
+    check: checkOnly,
+    outdated: current !== next,
+    staleMessage: `${ROUTING_DOC} 스킬 표가 SKILL.md triggers와 어긋납니다. pnpm build:routing 으로 다시 뽑으세요`,
+    freshMessage: `스킬 라우팅 표 최신 상태 (스킬 ${count}개)`,
+    write: () => {
+      writeFileSync(ROUTING_DOC, next, 'utf-8');
+      return `스킬 라우팅 표 생성: ${ROUTING_DOC} (스킬 ${count}개)`;
+    },
+  });
 }

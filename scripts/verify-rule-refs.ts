@@ -23,6 +23,7 @@ import {
   DETECTABLE_RULE_IDS,
   TABLE_SCANNED_RULE_IDS,
 } from '#engine/humanize/detectors.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -750,10 +751,7 @@ function readBaseline(): Record<string, number> {
   }
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const issues = verifyRuleRefs();
   const errors = issues.filter((i) => i.level === 'error');
 

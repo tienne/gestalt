@@ -15,6 +15,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSkillMd } from '#engine/skills/parser.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -266,10 +267,7 @@ export function describeMiss(r: ProbeResult): string {
   return `[${r.source}] "${r.prompt}" (${r.skill}, ${r.rank}위) → ${where}`;
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const skills = loadAllSkills();
   const fixture = JSON.parse(readFileSync(PROMPTS_FILE, 'utf-8')) as PromptFixture;
   const failures: string[] = [];

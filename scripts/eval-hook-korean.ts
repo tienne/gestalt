@@ -29,12 +29,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
 import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
 import { rankPointers } from '#code-graph/code-graph/hooks/pointers.js';
 import { tokenizePrompt } from '#code-graph/code-graph/hooks/rank.js';
 import { extractTickets, hasHangul } from '#code-graph/code-graph/ko-text.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const MAX_POINTERS = 3;
 /** 색인 쪽과 같은 기준. 이보다 많이 건드린 커밋은 작업 하나로 보기 어렵다 */
@@ -444,4 +444,4 @@ function main(): void {
 }
 
 // 다른 스크립트가 케이스 수집과 지표 함수만 가져다 쓸 수 있게 직접 실행할 때만 돈다
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
+if (isDirectRun(import.meta.url)) main();

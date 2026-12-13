@@ -12,6 +12,7 @@
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
@@ -206,6 +207,6 @@ export function main(argv: string[], root: string = ROOT): number {
   return 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+if (isDirectRun(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

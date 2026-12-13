@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectSources } from './build-claude-agents.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
@@ -164,6 +165,6 @@ export function main(argv: string[], root: string = ROOT, cwd?: string): number 
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+if (isDirectRun(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

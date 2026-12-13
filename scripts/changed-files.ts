@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isDirectRun } from './lib/cli-entry.js';
 
 export const DEFAULT_BASE = 'origin/main';
 
@@ -112,10 +112,7 @@ export function planRelatedRun(files: readonly string[]): RelatedPlan {
   };
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   for (const path of collectChangedFiles({
     cwd: process.cwd(),
     base: parseBaseArg(process.argv.slice(2)),

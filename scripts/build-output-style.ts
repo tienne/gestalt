@@ -17,6 +17,7 @@ import {
   type Rule,
   type RuleBook,
 } from '#engine/humanize/index.js';
+import { finishGenerated, isDirectRun, readIfExists } from './lib/cli-entry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_PATH = join(__dirname, 'templates/tienne-voice.md');
@@ -386,10 +387,7 @@ export function buildOutputStyle(): string {
   return rendered;
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const args = process.argv.slice(2);
   const outIndex = args.indexOf('--out');
   const outPath = outIndex >= 0 ? resolve(args[outIndex + 1]!) : DEFAULT_OUT;
@@ -407,25 +405,22 @@ if (isDirectRun) {
   if (dryRun) {
     // 홈은 사람마다 다르다. CI가 볼 수 있는 건 룰북과 템플릿이 맞물리는지까지다
     console.log(`output style 룰 정합 통과 (금지 ${SPOTLIGHT.length}개, 게이트 ${GATE.length}개)`);
-  } else if (checkOnly) {
-    let current = '';
-    try {
-      current = readFileSync(outPath, 'utf-8');
-    } catch {
-      console.error(`${outPath} 가 없습니다. pnpm build:output-style 로 만드세요`);
-      process.exit(1);
-    }
-    if (current !== rendered) {
-      console.error(`${outPath} 가 룰북과 어긋납니다. pnpm build:output-style 로 다시 뽑으세요`);
-      process.exit(1);
-    }
-    console.log(`output style 최신 상태 (${outPath})`);
   } else {
-    mkdirSync(dirname(outPath), { recursive: true });
-    writeFileSync(outPath, rendered, 'utf-8');
-    const lines = rendered.split('\n').length;
-    console.log(
-      `output style 생성: ${outPath} (${lines}줄, 금지 ${SPOTLIGHT.length}개, 게이트 ${GATE.length}개)`,
-    );
+    const current = readIfExists(outPath);
+    finishGenerated({
+      check: checkOnly,
+      outdated: current !== rendered,
+      staleMessage:
+        current === undefined
+          ? `${outPath} 가 없습니다. pnpm build:output-style 로 만드세요`
+          : `${outPath} 가 룰북과 어긋납니다. pnpm build:output-style 로 다시 뽑으세요`,
+      freshMessage: `output style 최신 상태 (${outPath})`,
+      write: () => {
+        mkdirSync(dirname(outPath), { recursive: true });
+        writeFileSync(outPath, rendered, 'utf-8');
+        const lines = rendered.split('\n').length;
+        return `output style 생성: ${outPath} (${lines}줄, 금지 ${SPOTLIGHT.length}개, 게이트 ${GATE.length}개)`;
+      },
+    });
   }
 }
