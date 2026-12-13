@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.196.0] - 2026-12-14
+
+### Added
+
+- **normal 모드 인터뷰와 스펙에도 passthrough에만 있던 기능을 붙였어요.** API 키를 넣고 client를 `both`로 둔 normal 모드에서 빠져 있던 것들이에요.
+  - `ges_interview`의 `compress`를 쓸 수 있어요. `compressedSummary`를 넘기면 그대로 남기고 생략하면 서버가 LLM으로 요약해요. 압축할 차례가 되면 `respond` 응답에 `needsCompression`이 붙어요.
+  - `start`가 프로젝트 메모리의 지난 스펙을 첫 질문 프롬프트에 붙이고 응답에 `memoryInjected`와 `priorContext`를 실어요.
+  - `ges_generate_spec`이 `text`와 `template`을 받아 인터뷰 없이 스펙을 만들어요. 프롬프트는 passthrough 텍스트 경로와 같아요.
+  - 만든 스펙을 `.gestalt/memory.json`에 남겨요. CLI `gestalt spec`도 같이 남겨요.
+- **`ges_status` 응답 필드를 두 모드의 상위 집합으로 맞췄어요.** passthrough 인터뷰 상세에 `summary`, `forcedComplete`, `contradictions`, `rounds`가 붙고 목록에 `hasContradictions`가 붙어요. 실행 세션 목록은 두 모드 모두 `summary`, `currentStep`, `hasPlan`, `evaluateStage`, `evolveStage`, `lateralPersonas`, `updatedAt`을 실어요.
+  - spec 스킬이 `ges_status({ sessionId })`에서 읽는 `forcedComplete`가 passthrough에서 빠져 있던 것도 이걸로 채워졌어요.
+
+### Changed
+
+- **정규식 언어 플러그인 일곱 개(go, java, kotlin, swift, rust, python, objc)가 노드와 엣지 만드는 코드를 같이 써요.** 코드 그래프에 들어가는 노드와 엣지는 전과 같아요.
+- **objc 플러그인이 큰 파일을 더 빨리 읽어요.** 클래스를 찾을 때 노드 목록을 처음부터 훑지 않게 바꿔서 10만 줄 파일을 읽는 시간이 963ms에서 44ms로 줄었어요.
+- **execute와 interview 세션 코드의 겹치는 부분을 한 벌로 모았어요.** 동작은 그대로예요.
+  - 다음에 돌릴 태스크를 고르는 반복문을 실행 단계와 재실행 단계가 같은 함수로 써요. 끝난 것으로 칠 상태는 단계마다 달라서 지금처럼 호출하는 쪽이 정해요.
+  - 태스크 결과를 세션에 반영하는 코드를 라이브 세션과 이벤트 replay가 같이 써요. 재시작 뒤 복원한 세션의 `completedTaskIds`와 `nextTaskIds`가 라이브와 같은지 테스트로 확인해요.
+  - 인터뷰와 실행 세션 매니저가 이벤트 수로 캐시를 무효화하고 TTL로 정리하는 코드를 core의 공용 클래스 하나로 써요.
+  - lateral 프롬프트와 evolve 프롬프트가 스펙과 평가 결과를 서술하는 함수를 같이 써요. 프롬프트 문자열은 그대로예요.
+- **`ges_status` 실행 세션 상세에 `taskCounts`가 생겼어요.** 두 모드 모두 `{ total, completed, failed, pending }`을 실어요. `taskProgress`는 원래 꼴 그대로라 normal은 `"완료/전체"` 문자열, passthrough는 객체예요.
+- **normal과 passthrough가 인터뷰 흐름과 스펙 저장을 같은 코드로 돌아요.** LLM을 부르는 자리(질문 생성, 해상도 채점, 스펙 추출)만 모드별로 갈리고 세션 시작, 원칙 선택, 라운드 기록, 압축, 스펙 검증과 저장은 한 벌이에요. passthrough의 채점 방식(직전 라운드 범위로만 다시 채점하고 근거 없는 ready 점수를 거부하기)은 그대로예요.
+- **스펙과 압축 요약을 호출한 쪽 레포의 프로젝트 메모리에 남겨요.** 두 모드 모두 `ges_generate_spec`과 `ges_interview` `compress`가 넘겨받은 `cwd`의 `.gestalt/memory.json`에 기록해요. 전에는 MCP 서버 프로세스가 떠 있는 디렉토리에 남았어요. `cwd`를 안 넘기면 전처럼 서버 디렉토리를 써요.
+- **로컬 서버와 git 호출을 core 함수로 모았어요.** 동작은 그대로이고 같은 코드를 여러 벌 고칠 일이 줄었어요.
+  - 로컬 PR 웹, 아키텍처 라이브, digest 뷰어, peer 뷰어가 core `local-server.ts`의 서버 골격(`createLocalServer`, `isLocalHost`, `isLocalOrigin`, `safeDecode`, `listenLocalInRange`, `readLocalJsonBody`, `sendRewrittenHtmlFile`)을 써요. 포트와 CSP, Host 검사, Origin 검사, 쿠키 토큰은 서버마다 그대로예요.
+  - 로컬 PR 웹의 모든 응답에 공용 보안 헤더(`nosniff`, `X-Frame-Options: DENY` 등)가 붙어요.
+  - git을 직접 부르던 30개 파일이 core `runGit`, `tryGit`, `spawnGit`을 써요. `maxBuffer`를 따로 안 주던 호출은 출력 상한이 Node 기본값 1MB에서 64MB로 올라가요. 호출마다 따로 준 상한은 그대로예요. stdio를 안 주던 호출은 git의 stderr를 터미널에 흘리지 않고 에러에만 실어요.
+
 ## [0.195.0] - 2026-12-13
 
 ### Added
