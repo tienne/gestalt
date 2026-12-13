@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { errorMessage } from '#core/core/errors.js';
+import { runGit } from '#core/utils/git.js';
 
 /**
  * 로컬 PR이 쓰는 git 연산.
@@ -30,17 +30,13 @@ import { errorMessage } from '#core/core/errors.js';
  * 문자열을 실행 파일로 알아들어서 `cannot run : No such file or directory`로
  * 죽는다 — 막기는 하지만 diff 자체가 안 나온다.
  */
-const NO_CONFIG_EXEC = ['-c', 'core.fsmonitor='];
+const NO_CONFIG_EXEC = { 'core.fsmonitor': '' };
 
 /** diff 계열이 config에 적힌 외부 필터를 안 타게 하는 스위치 */
 const NO_DIFF_FILTERS = ['--no-ext-diff', '--no-textconv'];
 
 function git(repoRoot: string, args: string[]): string {
-  return execFileSync('git', [...NO_CONFIG_EXEC, ...args], {
-    cwd: repoRoot,
-    encoding: 'utf-8',
-    maxBuffer: 64 * 1024 * 1024,
-  }).trim();
+  return runGit(repoRoot, args, { config: NO_CONFIG_EXEC }).trim();
 }
 
 /**
