@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -9,6 +8,7 @@ import type { DetectionCache, Identifier, RelatedRepo, UnresolvedRepo } from './
 import { resolveRemoteUrl } from './remote-url.js';
 import { tryGit } from '#core/utils/git.js';
 import { githubRepoOf, type GitRemote } from '#core/utils/git-remote.js';
+import { runGh } from '#core/utils/gh.js';
 
 export { isHarnessPath };
 
@@ -31,7 +31,7 @@ export interface RepoRef {
 export type GhRunner = (args: string[]) => string;
 
 export const defaultGhRunner: GhRunner = (args) =>
-  execFileSync('gh', args, { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+  runGh(args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** MCP 패키지 이름 → 그 package.json의 repository 필드 값. 못 찾으면 null. */
 export type PackageRepositoryResolver = (packageName: string, repoRoot: string) => unknown;

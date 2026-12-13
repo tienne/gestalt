@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { runGh as execGh } from '#core/utils/gh.js';
 import type { ReviewThread } from './threads.js';
 
 /** `gh` 호출을 밖에서 갈아끼우려고 둔 자리. 테스트가 실제 네트워크를 안 탄다 */
@@ -6,8 +6,10 @@ export interface GhRunner {
   (args: readonly string[]): string;
 }
 
-export const runGh: GhRunner = (args) =>
-  execFileSync('gh', [...args], { encoding: 'utf-8', maxBuffer: 32 * 1024 * 1024 });
+/** 스레드와 코멘트를 한 번에 받는 GraphQL 응답이라 gh 기본 1MB로는 잘린다 */
+const GH_MAX_BUFFER = 32 * 1024 * 1024;
+
+export const runGh: GhRunner = (args) => execGh(args, { maxBuffer: GH_MAX_BUFFER });
 
 export interface PrSnapshot {
   prState: string;
