@@ -5,6 +5,8 @@ import type {
   FixTask,
   SpecPatch,
   HumanGateOptionId,
+  EvaluationResult,
+  TerminationCondition,
 } from '#core/core/types.js';
 import {
   ExecuteError,
@@ -30,6 +32,7 @@ import { logger } from '#core/core/logger.js';
 import { validateSpecPatch } from '../spec-patch-validator.js';
 import { applySpecPatch } from '../spec-patch-applier.js';
 import { identifyImpactedTasks } from '../impact-identifier.js';
+import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import { checkTermination } from '../termination-detector.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -41,7 +44,11 @@ import {
   buildEscalationGate,
   gateOptionResumesSession,
 } from '#core/resilience/lateral.js';
-import type { LateralResult, LateralPersonaName } from '#core/resilience/types.js';
+import type {
+  LateralResult,
+  LateralPersonaName,
+  StagnationPattern,
+} from '#core/resilience/types.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
 import type {
   ReExecutionContext,
@@ -123,72 +130,22 @@ export class EvolutionOrchestrator {
     try {
       const session = this.sessionManager.get(sessionId);
 
-      // Caller-initiated termination
-      if (terminateReason === 'caller') {
-        this.sessionManager.terminate(sessionId, 'caller');
-        return ok({
-          session: this.sessionManager.get(sessionId),
-          terminated: true,
-          terminationReason: 'caller',
-        });
-      }
+      if (terminateReason === 'caller') return ok(this.terminate(sessionId, 'caller'));
 
-      if (!session.evaluationResult) {
-        return err(new ExecuteError('No evaluation result found. Run evaluate first.'));
-      }
-
-      // Check termination conditions
-      const termination = checkTermination({
-        evolutionHistory: session.evolutionHistory,
-        currentScore: session.evaluationResult.overallScore,
-        currentGoalAlignment: session.evaluationResult.goalAlignment,
-        structuralFixCount: this.countStructuralFixes(session),
-        contextualCount: session.evolutionHistory.length,
-        successThreshold: this.executeConfig?.successThreshold,
-        goalAlignmentThreshold: this.executeConfig?.goalAlignmentThreshold,
-      });
+      const checked = this.evaluateTermination(session);
+      if (!checked.ok) return checked;
+      const { evaluationResult, termination } = checked.value;
 
       if (termination) {
-        // Success → terminate normally
-        if (termination.reason === 'success') {
-          this.sessionManager.terminate(sessionId, 'success');
-          return ok({
-            session: this.sessionManager.get(sessionId),
-            terminated: true,
-            terminationReason: 'success',
-          });
-        }
+        if (termination.reason === 'success') return ok(this.terminate(sessionId, 'success'));
 
         // Non-success → lateral thinking
         const pattern = classifyStagnation({
           evolutionHistory: session.evolutionHistory,
-          currentScore: session.evaluationResult!.overallScore,
+          currentScore: evaluationResult.overallScore,
           termination,
         });
-
-        const persona = suggestPersona(
-          pattern,
-          session.lateralTriedPersonas as LateralPersonaName[],
-        );
-
-        if (persona) {
-          this.sessionManager.startLateral(sessionId, persona, pattern);
-          const lateralCtx = buildLateralContext(
-            persona,
-            pattern,
-            session.spec,
-            session.evaluationResult!,
-            session.evolutionHistory,
-            session.lateralAttempts + 1,
-          );
-          return ok({
-            session: this.sessionManager.get(sessionId),
-            lateralContext: lateralCtx,
-          });
-        }
-
-        // All personas exhausted → human gate
-        return ok(this.openEscalationGate(sessionId));
+        return ok(this.startNextPersona(session, evaluationResult, pattern));
       }
 
       return ok({
@@ -201,12 +158,12 @@ export class EvolutionOrchestrator {
           ),
           evolvePrompt: buildContextualEvolvePrompt(
             session.spec,
-            session.evaluationResult,
+            evaluationResult,
             session.evolutionHistory,
           ),
           phase: 'evolving',
           stage: 'evolve',
-          evaluationResult: session.evaluationResult,
+          evaluationResult,
           evolutionHistory: session.evolutionHistory,
         },
       });
@@ -267,7 +224,7 @@ export class EvolutionOrchestrator {
       this.sessionManager.startReExecution(sessionId, impactedTaskIds);
 
       const updatedSession = this.sessionManager.get(sessionId);
-      const reExecuteContext = this.buildReExecuteContext(updatedSession, impactedTaskIds, delta);
+      const reExecuteContext = this.buildReExecuteContext(updatedSession, delta, impactedTaskIds);
 
       return ok({
         session: updatedSession,
@@ -294,18 +251,16 @@ export class EvolutionOrchestrator {
         return err(new ExecuteError('No execution plan found'));
       }
 
-      // Validate task exists
-      const task = session.executionPlan.atomicTasks.find((t) => t.taskId === taskResult.taskId);
-      if (!task) {
-        return err(
-          new TaskExecutionError(`Task "${taskResult.taskId}" not found in execution plan`),
-        );
-      }
+      const found = findPlanTask(session.executionPlan, taskResult.taskId);
+      if (!found.ok) return found;
 
       this.sessionManager.addEvolveTaskResult(sessionId, taskResult);
 
       const updatedSession = this.sessionManager.get(sessionId);
-      const nextContext = this.buildNextReExecuteTaskContext(updatedSession);
+      const nextContext = this.buildReExecuteContext(
+        updatedSession,
+        updatedSession.evolutionHistory.at(-1)?.delta ?? { fieldsChanged: [] },
+      );
 
       return ok({
         session: updatedSession,
@@ -328,59 +283,23 @@ export class EvolutionOrchestrator {
     try {
       const session = this.sessionManager.get(sessionId);
 
-      if (!session.evaluationResult) {
-        return err(new ExecuteError('No evaluation result found. Run evaluate first.'));
-      }
+      // lateral 재실행 뒤 성공했을 수 있어 종료 조건을 다시 본다
+      const checked = this.evaluateTermination(session);
+      if (!checked.ok) return checked;
+      const { evaluationResult, termination } = checked.value;
 
-      // Check termination again (might have succeeded after lateral re-execute)
-      const termination = checkTermination({
-        evolutionHistory: session.evolutionHistory,
-        currentScore: session.evaluationResult.overallScore,
-        currentGoalAlignment: session.evaluationResult.goalAlignment,
-        structuralFixCount: this.countStructuralFixes(session),
-        contextualCount: session.evolutionHistory.length,
-        successThreshold: this.executeConfig?.successThreshold,
-        goalAlignmentThreshold: this.executeConfig?.goalAlignmentThreshold,
-      });
-
-      if (termination?.reason === 'success') {
-        this.sessionManager.terminate(sessionId, 'success');
-        return ok({
-          session: this.sessionManager.get(sessionId),
-          terminated: true,
-          terminationReason: 'success',
-        });
-      }
+      if (termination?.reason === 'success') return ok(this.terminate(sessionId, 'success'));
 
       // Classify stagnation for next persona suggestion
       const pattern = termination
         ? classifyStagnation({
             evolutionHistory: session.evolutionHistory,
-            currentScore: session.evaluationResult.overallScore,
+            currentScore: evaluationResult.overallScore,
             termination,
           })
         : ('spinning' as const); // fallback if no termination yet
 
-      const persona = suggestPersona(pattern, session.lateralTriedPersonas as LateralPersonaName[]);
-
-      if (persona) {
-        this.sessionManager.startLateral(sessionId, persona, pattern);
-        const lateralCtx = buildLateralContext(
-          persona,
-          pattern,
-          session.spec,
-          session.evaluationResult,
-          session.evolutionHistory,
-          session.lateralAttempts + 1,
-        );
-        return ok({
-          session: this.sessionManager.get(sessionId),
-          lateralContext: lateralCtx,
-        });
-      }
-
-      // All personas exhausted → human gate
-      return ok(this.openEscalationGate(sessionId));
+      return ok(this.startNextPersona(session, evaluationResult, pattern));
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
       return err(new ExecuteError(`Failed lateral evolve: ${errorMessage(e)}`));
@@ -533,99 +452,98 @@ export class EvolutionOrchestrator {
     };
   }
 
+  private terminate(sessionId: string, reason: 'caller' | 'success'): PassthroughEvolveFixResult {
+    this.sessionManager.terminate(sessionId, reason);
+    return {
+      session: this.sessionManager.get(sessionId),
+      terminated: true,
+      terminationReason: reason,
+    };
+  }
+
+  private evaluateTermination(
+    session: ExecuteSession,
+  ): Result<
+    { evaluationResult: EvaluationResult; termination: TerminationCondition | null },
+    ExecuteError
+  > {
+    const evaluationResult = session.evaluationResult;
+    if (!evaluationResult) {
+      return err(new ExecuteError('No evaluation result found. Run evaluate first.'));
+    }
+    const termination = checkTermination({
+      evolutionHistory: session.evolutionHistory,
+      currentScore: evaluationResult.overallScore,
+      currentGoalAlignment: evaluationResult.goalAlignment,
+      structuralFixCount: this.countStructuralFixes(session),
+      contextualCount: session.evolutionHistory.length,
+      successThreshold: this.executeConfig?.successThreshold,
+      goalAlignmentThreshold: this.executeConfig?.goalAlignmentThreshold,
+    });
+    return ok({ evaluationResult, termination });
+  }
+
+  /** 아직 안 써 본 persona로 lateral을 시작한다. 다 써 봤으면 사람 게이트를 연다 */
+  private startNextPersona(
+    session: ExecuteSession,
+    evaluationResult: EvaluationResult,
+    pattern: StagnationPattern,
+  ): PassthroughEvolveFixResult {
+    const { sessionId } = session;
+    const persona = suggestPersona(pattern, session.lateralTriedPersonas as LateralPersonaName[]);
+    if (!persona) return this.openEscalationGate(sessionId);
+
+    this.sessionManager.startLateral(sessionId, persona, pattern);
+    return {
+      session: this.sessionManager.get(sessionId),
+      lateralContext: buildLateralContext(
+        persona,
+        pattern,
+        session.spec,
+        evaluationResult,
+        session.evolutionHistory,
+        session.lateralAttempts + 1,
+      ),
+    };
+  }
+
   private countStructuralFixes(session: ExecuteSession): number {
     // Count from event history: how many EVOLVE_STRUCTURAL_FIX_STARTED events
     const events = this.eventStore.replay('execute', session.sessionId);
     return events.filter((e) => e.eventType === EventType.EVOLVE_STRUCTURAL_FIX_STARTED).length;
   }
 
+  /**
+   * 재실행할 다음 태스크의 컨텍스트를 만든다. impactedTaskIds를 주면 그 안에서만 고른다.
+   * 패치 직후에는 영향받은 태스크로 좁히고 이후 결과 제출 때는 안 끝난 태스크 전부에서 고른다.
+   */
   private buildReExecuteContext(
     session: ExecuteSession,
-    impactedTaskIds: string[],
     delta: { fieldsChanged: string[] },
+    impactedTaskIds?: string[],
   ): ReExecutionContext | null {
     if (!session.executionPlan) return null;
 
-    const plan = session.executionPlan;
-    const completedIds = new Set(
-      session.taskResults
-        .filter((r) => r.status === 'completed' || r.status === 'skipped')
-        .map((r) => r.taskId),
+    const task = findNextReadyTask(
+      session.executionPlan,
+      taskIdsWithStatus(session.taskResults, ['completed', 'skipped']),
+      impactedTaskIds,
     );
+    if (!task) return null;
 
-    // Find first impacted task that's not yet completed
-    const topoOrder = plan.dagValidation.topologicalOrder;
-    for (const taskId of topoOrder) {
-      if (!impactedTaskIds.includes(taskId)) continue;
-      if (completedIds.has(taskId)) continue;
-
-      const task = plan.atomicTasks.find((t) => t.taskId === taskId);
-      if (!task) continue;
-
-      const depsResolved = task.dependsOn.every((dep) => completedIds.has(dep));
-      if (!depsResolved) continue;
-
-      const patchSummary = `Fields changed: ${delta.fieldsChanged.join(', ')}`;
-      return {
-        systemPrompt: mergeSystemPrompt(
-          EXECUTE_EXECUTION_SYSTEM_PROMPT,
-          this.agentRegistry,
-          'execute',
-        ),
-        taskPrompt: buildReExecutionPrompt(task, session.spec, session.taskResults, patchSummary),
-        phase: 'evolving',
-        stage: 're_execute',
-        currentTask: task,
-        impactedTaskIds,
-        patchSummary,
-      };
-    }
-
-    return null;
-  }
-
-  private buildNextReExecuteTaskContext(session: ExecuteSession): ReExecutionContext | null {
-    if (!session.executionPlan) return null;
-
-    // Find impacted tasks that are not yet completed
-    const plan = session.executionPlan;
-    const completedIds = new Set(
-      session.taskResults
-        .filter((r) => r.status === 'completed' || r.status === 'skipped')
-        .map((r) => r.taskId),
-    );
-
-    const topoOrder = plan.dagValidation.topologicalOrder;
-    for (const taskId of topoOrder) {
-      if (completedIds.has(taskId)) continue;
-
-      const task = plan.atomicTasks.find((t) => t.taskId === taskId);
-      if (!task) continue;
-
-      const depsResolved = task.dependsOn.every((dep) => completedIds.has(dep));
-      if (!depsResolved) continue;
-
-      const delta =
-        session.evolutionHistory.length > 0
-          ? session.evolutionHistory[session.evolutionHistory.length - 1]!.delta
-          : { fieldsChanged: [] };
-
-      const patchSummary = `Fields changed: ${delta.fieldsChanged.join(', ')}`;
-      return {
-        systemPrompt: mergeSystemPrompt(
-          EXECUTE_EXECUTION_SYSTEM_PROMPT,
-          this.agentRegistry,
-          'execute',
-        ),
-        taskPrompt: buildReExecutionPrompt(task, session.spec, session.taskResults, patchSummary),
-        phase: 'evolving',
-        stage: 're_execute',
-        currentTask: task,
-        impactedTaskIds: [],
-        patchSummary,
-      };
-    }
-
-    return null;
+    const patchSummary = `Fields changed: ${delta.fieldsChanged.join(', ')}`;
+    return {
+      systemPrompt: mergeSystemPrompt(
+        EXECUTE_EXECUTION_SYSTEM_PROMPT,
+        this.agentRegistry,
+        'execute',
+      ),
+      taskPrompt: buildReExecutionPrompt(task, session.spec, session.taskResults, patchSummary),
+      phase: 'evolving',
+      stage: 're_execute',
+      currentTask: task,
+      impactedTaskIds: impactedTaskIds ?? [],
+      patchSummary,
+    };
   }
 }
