@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
-import { NodeKind, EdgeKind } from '../types.js';
-import type { AnalyzerPlugin, ParseResult, CodeGraphNode, CodeGraphEdge } from '../types.js';
+import { NodeKind } from '../types.js';
+import type { AnalyzerPlugin, ParseResult } from '../types.js';
+import { LineGraphBuilder } from './line-plugin.js';
 
 function isTestFile(filePath: string): boolean {
   return (
@@ -9,174 +9,58 @@ function isTestFile(filePath: string): boolean {
   );
 }
 
+const FUNC_RE = /^(?:pub\s+)?(?:async\s+)?fn\s+(\w+)\s*(?:<[^>]*>)?\s*\(/;
+const STRUCT_RE = /^(?:pub\s+)?struct\s+(\w+)/;
+const ENUM_RE = /^(?:pub\s+)?enum\s+(\w+)/;
+const TRAIT_RE = /^(?:pub\s+)?trait\s+(\w+)/;
+const USE_RE = /^use\s+([\w:]+)/;
+
 export const rustPlugin: AnalyzerPlugin = {
   language: 'rust',
   extensions: ['.rs'],
 
   parse(filePath: string, content: string): ParseResult {
-    const fileHash = createHash('sha256').update(content).digest('hex');
-    const now = Date.now();
     // Rust test files have #[cfg(test)] or are in tests/ directories
     const isTest = isTestFile(filePath) || content.includes('#[cfg(test)]');
-    const nodes: CodeGraphNode[] = [];
-    const edges: CodeGraphEdge[] = [];
-    const edgeSet = new Set<string>();
-
-    const fileNodeId = `file:${filePath}`;
-    nodes.push({
-      id: fileNodeId,
-      kind: NodeKind.File,
-      name: basename(filePath),
-      filePath,
-      isTest,
-      fileHash,
-      updatedAt: now,
-    });
-
+    const graph = new LineGraphBuilder(filePath, content, isTest);
     const lines = content.split('\n');
-    const funcRegex = /^(?:pub\s+)?(?:async\s+)?fn\s+(\w+)\s*(?:<[^>]*>)?\s*\(/;
-    const structRegex = /^(?:pub\s+)?struct\s+(\w+)/;
-    const enumRegex = /^(?:pub\s+)?enum\s+(\w+)/;
-    const traitRegex = /^(?:pub\s+)?trait\s+(\w+)/;
-    const useRegex = /^use\s+([\w:]+)/;
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
+      const line = lines[i]!.trim();
       const lineNum = i + 1;
 
-      // use statement
-      const useMatch = useRegex.exec(line.trim());
+      const useMatch = USE_RE.exec(line);
       if (useMatch) {
         const mod = useMatch[1]!;
         if (mod.startsWith('crate::') || mod.startsWith('super::') || mod.startsWith('self::')) {
-          const targetId = `file:${mod.replace(/::/g, '/')}`;
-          const edgeKey = `IMPORTS_FROM:${fileNodeId}:${targetId}`;
-          if (!edgeSet.has(edgeKey)) {
-            edgeSet.add(edgeKey);
-            edges.push({
-              kind: EdgeKind.IMPORTS_FROM,
-              sourceId: fileNodeId,
-              targetId,
-              line: lineNum,
-              updatedAt: now,
-            });
-          }
+          graph.addImport(mod.replace(/::/g, '/'), lineNum);
         }
         continue;
       }
 
-      // Function
-      const funcMatch = funcRegex.exec(line.trim());
+      const funcMatch = FUNC_RE.exec(line);
       if (funcMatch) {
-        const name = funcMatch[1]!;
-        const nodeId = `function:${filePath}:${name}`;
-        nodes.push({
-          id: nodeId,
-          kind: NodeKind.Function,
-          name,
-          filePath,
-          lineStart: lineNum,
-          isTest,
-          updatedAt: now,
-        });
-        const edgeKey = `CONTAINS:${fileNodeId}:${nodeId}`;
-        if (!edgeSet.has(edgeKey)) {
-          edgeSet.add(edgeKey);
-          edges.push({
-            kind: EdgeKind.CONTAINS,
-            sourceId: fileNodeId,
-            targetId: nodeId,
-            line: lineNum,
-            updatedAt: now,
-          });
-        }
+        graph.addDeclaration(NodeKind.Function, funcMatch[1]!, lineNum);
         continue;
       }
 
-      // Struct
-      const structMatch = structRegex.exec(line.trim());
+      const structMatch = STRUCT_RE.exec(line);
       if (structMatch) {
-        const name = structMatch[1]!;
-        const nodeId = `class:${filePath}:${name}`;
-        nodes.push({
-          id: nodeId,
-          kind: NodeKind.Class,
-          name,
-          filePath,
-          lineStart: lineNum,
-          isTest,
-          updatedAt: now,
-        });
-        const edgeKey = `CONTAINS:${fileNodeId}:${nodeId}`;
-        if (!edgeSet.has(edgeKey)) {
-          edgeSet.add(edgeKey);
-          edges.push({
-            kind: EdgeKind.CONTAINS,
-            sourceId: fileNodeId,
-            targetId: nodeId,
-            line: lineNum,
-            updatedAt: now,
-          });
-        }
+        graph.addDeclaration(NodeKind.Class, structMatch[1]!, lineNum);
         continue;
       }
 
-      // Enum
-      const enumMatch = enumRegex.exec(line.trim());
+      const enumMatch = ENUM_RE.exec(line);
       if (enumMatch) {
-        const name = enumMatch[1]!;
-        const nodeId = `type:${filePath}:${name}`;
-        nodes.push({
-          id: nodeId,
-          kind: NodeKind.Type,
-          name,
-          filePath,
-          lineStart: lineNum,
-          isTest,
-          updatedAt: now,
-        });
-        const edgeKey = `CONTAINS:${fileNodeId}:${nodeId}`;
-        if (!edgeSet.has(edgeKey)) {
-          edgeSet.add(edgeKey);
-          edges.push({
-            kind: EdgeKind.CONTAINS,
-            sourceId: fileNodeId,
-            targetId: nodeId,
-            line: lineNum,
-            updatedAt: now,
-          });
-        }
+        graph.addDeclaration(NodeKind.Type, enumMatch[1]!, lineNum);
         continue;
       }
 
       // Trait (interface-like)
-      const traitMatch = traitRegex.exec(line.trim());
-      if (traitMatch) {
-        const name = traitMatch[1]!;
-        const nodeId = `type:${filePath}:${name}`;
-        nodes.push({
-          id: nodeId,
-          kind: NodeKind.Type,
-          name,
-          filePath,
-          lineStart: lineNum,
-          isTest,
-          updatedAt: now,
-        });
-        const edgeKey = `CONTAINS:${fileNodeId}:${nodeId}`;
-        if (!edgeSet.has(edgeKey)) {
-          edgeSet.add(edgeKey);
-          edges.push({
-            kind: EdgeKind.CONTAINS,
-            sourceId: fileNodeId,
-            targetId: nodeId,
-            line: lineNum,
-            updatedAt: now,
-          });
-        }
-      }
+      const traitMatch = TRAIT_RE.exec(line);
+      if (traitMatch) graph.addDeclaration(NodeKind.Type, traitMatch[1]!, lineNum);
     }
 
-    return { nodes, edges, fileHash };
+    return graph.result();
   },
 };
