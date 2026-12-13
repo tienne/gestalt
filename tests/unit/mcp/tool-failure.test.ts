@@ -134,6 +134,15 @@ describe('formatError로 바꾼 자리의 출력', () => {
     );
   });
 
+  it('benchmark-passthrough는 availableScenarios를 error 뒤 한 줄로 싣는다', async () => {
+    const out = await handleBenchmarkPassthrough({ action: 'start' } as Parameters<
+      typeof handleBenchmarkPassthrough
+    >[0]);
+    expect(out).toBe(
+      '{"error":"scenario is required for start action","availableScenarios":["auth-system","dashboard","api-gateway"]}',
+    );
+  });
+
   it('agent-passthrough', () => {
     const out = handleAgentPassthrough(undefined, { action: 'list' } as Parameters<
       typeof handleAgentPassthrough
@@ -141,11 +150,19 @@ describe('formatError로 바꾼 자리의 출력', () => {
     expect(out).toBe(JSON.stringify({ error: 'Agent registry not available' }));
   });
 
+  it('agent-passthrough는 available을 error 뒤 한 줄로 싣는다', () => {
+    type Args = Parameters<typeof handleAgentPassthrough>;
+    const registry = { getByName: () => undefined, getAll: () => [] } as unknown as Args[0];
+    const out = handleAgentPassthrough(registry, { action: 'get', name: 'x' } as Args[1]);
+    expect(out).toBe('{"error":"Agent \'x\' not found","available":[]}');
+  });
+
   it('sync-kb는 sourcePath, targetPath를 error 뒤에 두 칸 들여쓰기로 싣는다', async () => {
     const targetPath = join(tmpdir(), `gestalt-sync-${randomUUID()}`);
     cleanup.push(targetPath);
     const out = await handleSyncKb({ sourcePath: missing, targetPath }, tmpdir());
     const { error } = JSON.parse(out) as { error: string };
+    expect(error).toMatch(/^ENOENT: no such file or directory/);
     expect(out).toBe(JSON.stringify({ error, sourcePath: missing, targetPath }, null, 2));
   });
 
@@ -166,7 +183,7 @@ describe('formatError로 바꾼 자리의 출력', () => {
       tmpdir(),
     );
     const { error } = JSON.parse(out) as { error: string };
-    expect(typeof error).toBe('string');
+    expect(error).toMatch(/ENOTDIR|EEXIST/);
     expect(out).toBe(JSON.stringify({ error }, null, 2));
   });
 
@@ -178,7 +195,9 @@ describe('formatError로 바꾼 자리의 출력', () => {
       { action: 'list', repoRoot: other } as Parameters<typeof handlePr>[0],
       process.cwd(),
     );
-    const { error } = JSON.parse(out) as { error: string };
+    const error =
+      `repoRoot가 지금 자리와 다른 레포를 가리킨다: ${other}. ` +
+      '로컬 PR 도구는 이 레포 안에서만 돈다. 워크트리와 하위 디렉토리는 그대로 쓸 수 있다';
     expect(out).toBe(JSON.stringify({ error, kind: 'invalid' }, null, 2));
   });
 
