@@ -1,6 +1,7 @@
 import type { Extractor, ExtractorContext } from '../extractor.js';
-import { relationId, stableId } from '../stable-id.js';
-import type { ExtractedStructure, JsonValue, StructureItem, StructureRelation } from '../types.js';
+import { StructureBuilder } from '../families/define.js';
+import { stableId } from '../stable-id.js';
+import type { ExtractedStructure, JsonValue } from '../types.js';
 import { asString, isRecord, readYaml, sortedUnique, stringList } from './shared.js';
 
 /** `on:`은 문자열, 목록, 맵 셋 다 된다. 이벤트 이름만 모은다 */
@@ -37,26 +38,23 @@ function stepLabel(step: unknown): string {
 }
 
 function extract(ctx: ExtractorContext): ExtractedStructure {
-  const items: StructureItem[] = [];
-  const relations: StructureRelation[] = [];
+  const b = new StructureBuilder();
 
   for (const file of ctx.files) {
     const doc = readYaml(ctx.source, file);
     if (!isRecord(doc)) continue;
-    const workflowId = stableId('gha-workflow', file);
-    items.push({
-      id: workflowId,
-      kind: 'gha-workflow',
-      name: asString(doc['name']) ?? file,
-      path: file,
-      attributes: { triggers: triggersOf(doc['on']) },
-    });
+    const workflowId = b.item(
+      'gha-workflow',
+      [file],
+      asString(doc['name']) ?? file,
+      { triggers: triggersOf(doc['on']) },
+      file,
+    );
 
     const jobs = isRecord(doc['jobs']) ? doc['jobs'] : {};
     const jobIds = new Set(Object.keys(jobs));
     for (const [jobKey, job] of Object.entries(jobs)) {
       if (!isRecord(job)) continue;
-      const jobId = stableId('gha-job', file, jobKey);
       const needs = sortedUnique(stringList(job['needs']));
       const attributes: Record<string, JsonValue> = {
         needs,
@@ -69,35 +67,22 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
       const condition = job['if'];
       if (condition !== undefined) attributes['if'] = String(condition);
 
-      items.push({
-        id: jobId,
-        kind: 'gha-job',
-        name: asString(job['name']) ?? jobKey,
-        path: file,
+      const jobId = b.item(
+        'gha-job',
+        [file, jobKey],
+        asString(job['name']) ?? jobKey,
         attributes,
-      });
-      relations.push({
-        id: relationId('contains', workflowId, jobId),
-        kind: 'contains',
-        from: workflowId,
-        to: jobId,
-        attributes: {},
-      });
+        file,
+      );
+      b.relation('contains', workflowId, jobId);
       for (const need of needs) {
         // 없는 잡을 needs로 걸면 워크플로가 안 돈다. 관계는 안 긋고 needs 속성에만 남긴다
         if (!jobIds.has(need)) continue;
-        const target = stableId('gha-job', file, need);
-        relations.push({
-          id: relationId('needs', jobId, target),
-          kind: 'needs',
-          from: jobId,
-          to: target,
-          attributes: {},
-        });
+        b.relation('needs', jobId, stableId('gha-job', file, need));
       }
     }
   }
-  return { items, relations };
+  return b.build();
 }
 
 /** GitHub Actions 워크플로의 트리거와 잡, 잡 사이의 needs */

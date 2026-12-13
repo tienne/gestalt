@@ -1,8 +1,8 @@
 import ts from 'typescript';
 import type { Extractor, ExtractorContext } from '../extractor.js';
 import { compareCodeUnits } from '../serialize.js';
-import { relationId, stableId } from '../stable-id.js';
-import type { ExtractedStructure, JsonValue, StructureItem, StructureRelation } from '../types.js';
+import { StructureBuilder } from '../families/define.js';
+import type { ExtractedStructure, JsonValue } from '../types.js';
 import { DEFAULT_EXCLUDE, optionList } from './shared.js';
 import { findImportOf, findTopLevelConst, TsWorkspace, unwrapExpression } from './ts-support.js';
 
@@ -289,8 +289,7 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
   const registrars = optionList(ctx, 'registrars');
   const actionField =
     typeof ctx.options['actionField'] === 'string' ? ctx.options['actionField'] : 'action';
-  const items: StructureItem[] = [];
-  const relations: StructureRelation[] = [];
+  const b = new StructureBuilder();
   const seen = new Set<string>();
 
   for (const file of ctx.files) {
@@ -298,60 +297,39 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
       // 같은 이름을 두 번 등록하면 MCP 서버는 뒤엣것을 거절한다. 먼저 나온 것만 남긴다
       if (seen.has(tool.name)) continue;
       seen.add(tool.name);
-      const toolId = stableId('mcp-tool', tool.name);
       const fieldNames = [...tool.fields.keys()].sort(compareCodeUnits);
       const toolAttrs: Record<string, JsonValue> = { fields: fieldNames };
       if (tool.description !== undefined) toolAttrs['description'] = tool.description;
-      items.push({
-        id: toolId,
-        kind: 'mcp-tool',
-        name: tool.name,
-        path: tool.path,
-        attributes: toolAttrs,
-      });
+      const toolId = b.item('mcp-tool', [tool.name], tool.name, toolAttrs, tool.path);
 
       for (const field of fieldNames) {
         const info = tool.fields.get(field)!;
         const isAction = field === actionField;
-        const fieldId = stableId('mcp-input-field', tool.name, field);
         const attrs: Record<string, JsonValue> = { type: info.type, optional: info.optional };
         if (info.enumValues && !isAction) attrs['enumValues'] = info.enumValues;
-        items.push({
-          id: fieldId,
-          kind: 'mcp-input-field',
-          name: `${tool.name}#${field}`,
-          path: tool.path,
-          attributes: attrs,
-        });
-        relations.push({
-          id: relationId('has-field', toolId, fieldId),
-          kind: 'has-field',
-          from: toolId,
-          to: fieldId,
-          attributes: {},
-        });
+        const fieldId = b.item(
+          'mcp-input-field',
+          [tool.name, field],
+          `${tool.name}#${field}`,
+          attrs,
+          tool.path,
+        );
+        b.relation('has-field', toolId, fieldId);
         if (!isAction) continue;
         for (const value of new Set(info.enumValues ?? [])) {
-          const actionId = stableId('mcp-action', tool.name, value);
-          items.push({
-            id: actionId,
-            kind: 'mcp-action',
-            name: `${tool.name}#${value}`,
-            path: tool.path,
-            attributes: {},
-          });
-          relations.push({
-            id: relationId('has-action', toolId, actionId),
-            kind: 'has-action',
-            from: toolId,
-            to: actionId,
-            attributes: {},
-          });
+          const actionId = b.item(
+            'mcp-action',
+            [tool.name, value],
+            `${tool.name}#${value}`,
+            {},
+            tool.path,
+          );
+          b.relation('has-action', toolId, actionId);
         }
       }
     }
   }
-  return { items, relations };
+  return b.build();
 }
 
 /**

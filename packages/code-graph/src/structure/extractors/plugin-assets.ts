@@ -1,8 +1,8 @@
 import matter from 'gray-matter';
 import type { Extractor, ExtractorContext } from '../extractor.js';
 import { matchesAny } from '../path-match.js';
-import { relationId, stableId } from '../stable-id.js';
-import type { ExtractedStructure, JsonValue, StructureItem, StructureRelation } from '../types.js';
+import { StructureBuilder } from '../families/define.js';
+import type { ExtractedStructure, JsonValue } from '../types.js';
 import {
   asString,
   basenameOf,
@@ -83,8 +83,7 @@ interface AgentEntry {
 }
 
 function extract(ctx: ExtractorContext): ExtractedStructure {
-  const items: StructureItem[] = [];
-  const relations: StructureRelation[] = [];
+  const b = new StructureBuilder();
   const agents: AgentEntry[] = [];
   const skills: { id: string; body: string }[] = [];
 
@@ -92,18 +91,17 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
     if (matchesAny(file, SKILL_GLOBS)) {
       const fm = readFrontmatter(ctx.source.readFile(file) ?? '');
       const dir = dirnameOf(file);
-      const id = stableId('plugin-skill', dir);
       const attrs: Record<string, JsonValue> = {};
       setIf(attrs, 'description', asString(fm.data['description']));
       setIf(attrs, 'triggers', listField(fm.data['triggers']));
       if (fm.error) attrs['frontmatterError'] = true;
-      items.push({
-        id,
-        kind: 'plugin-skill',
-        name: asString(fm.data['name']) ?? basenameOf(dir),
-        path: file,
-        attributes: attrs,
-      });
+      const id = b.item(
+        'plugin-skill',
+        [dir],
+        asString(fm.data['name']) ?? basenameOf(dir),
+        attrs,
+        file,
+      );
       skills.push({ id, body: fm.content });
     } else if (matchesAny(file, AGENT_GLOBS)) {
       const fm = readFrontmatter(ctx.source.readFile(file) ?? '');
@@ -111,17 +109,16 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
         ? basenameOf(dirnameOf(file))
         : basenameOf(file).replace(/\.md$/, '');
       const name = asString(fm.data['name']) ?? fallback;
-      const id = stableId('plugin-agent', file);
       const attrs: Record<string, JsonValue> = {};
       setIf(attrs, 'description', asString(fm.data['description']));
       setIf(attrs, 'model', asString(fm.data['model']));
       setIf(attrs, 'tier', asString(fm.data['tier']));
       setIf(attrs, 'tools', listField(fm.data['tools']));
       if (fm.error) attrs['frontmatterError'] = true;
-      items.push({ id, kind: 'plugin-agent', name, path: file, attributes: attrs });
+      const id = b.item('plugin-agent', [file], name, attrs, file);
       agents.push({ id, name });
     } else if (matchesAny(file, HOOK_GLOBS)) {
-      items.push(...hookItems(ctx, file));
+      addHookItems(b, ctx, file);
     } else if (matchesAny(file, MANIFEST_GLOBS)) {
       const manifest = readJson(ctx.source, file);
       if (!isRecord(manifest)) continue;
@@ -136,13 +133,7 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
         );
       }
       // 버전은 릴리스마다 바뀌어서 담지 않는다
-      items.push({
-        id: stableId('plugin-manifest', file),
-        kind: 'plugin-manifest',
-        name: asString(manifest['name']) ?? file,
-        path: file,
-        attributes: attrs,
-      });
+      b.item('plugin-manifest', [file], asString(manifest['name']) ?? file, attrs, file);
     }
   }
 
@@ -155,23 +146,16 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
         patterns.set(agent.name, re);
       }
       if (!re.test(skill.body)) continue;
-      relations.push({
-        id: relationId('references', skill.id, agent.id),
-        kind: 'references',
-        from: skill.id,
-        to: agent.id,
-        attributes: {},
-      });
+      b.relation('references', skill.id, agent.id);
     }
   }
-  return { items, relations };
+  return b.build();
 }
 
 /** hooks.json의 이벤트와 matcher 묶음마다 항목 하나. 같은 matcher가 또 나오면 `#2`부터 붙인다 */
-function hookItems(ctx: ExtractorContext, file: string): StructureItem[] {
+function addHookItems(b: StructureBuilder, ctx: ExtractorContext, file: string): void {
   const doc = readJson(ctx.source, file);
   const hooks = isRecord(doc) && isRecord(doc['hooks']) ? doc['hooks'] : {};
-  const out: StructureItem[] = [];
   for (const [event, groups] of Object.entries(hooks)) {
     if (!Array.isArray(groups)) continue;
     const seen = new Map<string, number>();
@@ -186,16 +170,9 @@ function hookItems(ctx: ExtractorContext, file: string): StructureItem[] {
             isRecord(h) ? [asString(h['command']) ?? asString(h['type']) ?? '?'] : [],
           )
         : [];
-      out.push({
-        id: stableId('plugin-hook', ...keys),
-        kind: 'plugin-hook',
-        name: `${event} ${matcher}`,
-        path: file,
-        attributes: { commands },
-      });
+      b.item('plugin-hook', keys, `${event} ${matcher}`, { commands }, file);
     }
   }
-  return out;
 }
 
 /**

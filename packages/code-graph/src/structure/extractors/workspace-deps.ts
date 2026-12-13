@@ -1,6 +1,7 @@
 import type { Extractor, ExtractorContext } from '../extractor.js';
-import { relationId, stableId } from '../stable-id.js';
-import type { ExtractedStructure, JsonValue, StructureItem, StructureRelation } from '../types.js';
+import { StructureBuilder } from '../families/define.js';
+import { stableId } from '../stable-id.js';
+import type { ExtractedStructure, JsonValue } from '../types.js';
 import {
   DEFAULT_EXCLUDE,
   findWorkspacePackages,
@@ -65,7 +66,7 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
   const packages = findWorkspacePackages(ctx.source);
   const byName = new Map(packages.map((p) => [p.name, p]));
   const idOf = (p: WorkspacePackage) => stableId('workspace-package', p.name);
-  const items: StructureItem[] = [];
+  const b = new StructureBuilder();
   const seen = new Set<string>();
   for (const p of packages) {
     const id = idOf(p);
@@ -78,7 +79,7 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
       dependencies: dependencyMaps(p.manifest),
     };
     if (p.dir === '.') attributes['workspaceRoot'] = true;
-    items.push({ id, kind: 'workspace-package', name: p.name, path: p.manifestPath, attributes });
+    b.item('workspace-package', [p.name], p.name, attributes, p.manifestPath);
   }
 
   // 같은 두 패키지 사이는 관계 하나로 모으고 어느 칸에서 걸렸는지를 속성에 담는다
@@ -102,14 +103,10 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
       if (dep) addEdge(p, dep, 'imports');
     }
   }
-  const relations: StructureRelation[] = [...edges.values()].map(({ from, to, via }) => ({
-    id: relationId('depends-on', idOf(from), idOf(to)),
-    kind: 'depends-on',
-    from: idOf(from),
-    to: idOf(to),
-    attributes: { via: sortedUnique(via) },
-  }));
-  return { items, relations };
+  for (const { from, to, via } of edges.values()) {
+    b.relation('depends-on', idOf(from), idOf(to), { via: sortedUnique(via) });
+  }
+  return b.build();
 }
 
 /**
