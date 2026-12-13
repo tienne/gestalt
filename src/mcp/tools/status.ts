@@ -11,7 +11,11 @@ import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { getVersion, getCachedUpdateResult, getSessionVersion } from '#core/core/version.js';
 import { resolveStatusSessionId } from '../session-selector.js';
 import { formatSignalLine } from '#core/gestalt/signals.js';
-import { errorMessage } from '#core/core/errors.js';
+import {
+  errorMessage,
+  ExecuteSessionNotFoundError,
+  SessionNotFoundError,
+} from '#core/core/errors.js';
 
 /** 응답 하나에 실어 보낼 오류 줄 수. 넘는 만큼은 개수로만 알린다 */
 const MAX_ERROR_LINES = 20;
@@ -145,9 +149,10 @@ export function handleStatusPassthrough(
       getExecuteSession: (id) => {
         try {
           return executeEngine.getSession(id);
-        } catch {
-          // 세션이 없으면 던진다. 없다는 응답은 buildStatusResponse가 만든다
-          return null;
+        } catch (e) {
+          // 세션이 없을 때만 null로 바꾼다. 없다는 응답은 buildStatusResponse가 만든다
+          if (e instanceof ExecuteSessionNotFoundError) return null;
+          throw e;
         }
       },
     },
@@ -198,8 +203,9 @@ export function buildStatusResponse(
       let interview: InterviewSession | null = null;
       try {
         interview = sources.getInterviewSession(sessionId);
-      } catch {
-        // 인터뷰에 없으면 실행 세션에서 찾는다
+      } catch (e) {
+        // 인터뷰에 없으면 실행 세션에서 찾는다. 다른 오류는 그대로 올린다
+        if (!(e instanceof SessionNotFoundError)) throw e;
       }
       if (interview) {
         const detail = formatInterviewSession(interview);
