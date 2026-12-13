@@ -7,7 +7,7 @@ function isTestFile(filePath: string): boolean {
   return basename(filePath).endsWith('_test.go') || filePath.includes('/testdata/');
 }
 
-// Regex for top-level func and method declarations (들여쓴 선언도 잡는다)
+// func와 메서드 선언. 줄 앞에 공백이 있어도 잡는다
 const FUNC_RE = /^\s*func\s+(?:\(\s*\w+\s+\*?\w+\s*\)\s+)?(\w+)\s*\(/;
 // type declaration
 const TYPE_RE = /^type\s+(\w+)\s+(struct|interface)/;
