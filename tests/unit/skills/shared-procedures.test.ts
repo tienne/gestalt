@@ -25,6 +25,7 @@ describe('로컬 PR 가리기 공유 절차', () => {
       expect(body).toContain('../_shared/local-pr-lookup.md');
       expect(body).not.toContain('git merge-base --is-ancestor <PR의 headSha> HEAD');
       expect(body).not.toContain('gestalt pr list --json');
+      expect(body).not.toContain('head가 뒤처진 로컬 PR이 있을 수 있어요');
     },
   );
 
