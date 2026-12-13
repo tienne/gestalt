@@ -524,6 +524,7 @@ export class EvolutionOrchestrator {
   ): ReExecutionContext | null {
     if (!session.executionPlan) return null;
 
+    // failed는 넣지 않아 재실행에서 실패한 태스크를 다음에 다시 고른다. 이전 재실행 루프의 기준을 그대로 옮겼다
     const task = findNextReadyTask(
       session.executionPlan,
       taskIdsWithStatus(session.taskResults, ['completed', 'skipped']),

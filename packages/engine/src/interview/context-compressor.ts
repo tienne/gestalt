@@ -28,7 +28,6 @@ export class ContextCompressor {
     existingSummary?: string,
   ): CompressionContext {
     const completedRounds = rounds.filter((r) => r.userResponse !== null);
-    // 최근 라운드는 그대로 두고 나머지를 요약한다
     const toCompress = completedRounds.slice(
       0,
       Math.max(0, completedRounds.length - UNCOMPRESSED_RECENT_ROUNDS),

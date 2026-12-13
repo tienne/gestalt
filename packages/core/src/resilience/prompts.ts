@@ -65,8 +65,8 @@ const PERSONA_SYSTEM_PROMPTS: Record<LateralPersonaName, string> = {
 4. Respond with ONLY a JSON object matching the specified schema`,
 };
 
-// ─── Spec와 평가 결과 서술 ──────────────────────────────────────
 // lateral 프롬프트와 execute의 contextual evolve 프롬프트가 같은 세션 상태를 같은 꼴로 보여준다.
+// lateral이 core에 있어서 engine의 evolve가 이 파일에서 가져다 쓴다(engine → core 방향만 허용).
 
 /** 만족하지 못한 AC와 그 gap. 없으면 빈 문자열 */
 export function formatUnsatisfiedCriteria(spec: Spec, evaluationResult: EvaluationResult): string {
