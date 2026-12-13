@@ -349,6 +349,26 @@ describe('RoleAgentRegistry: review-agents loading', () => {
     }
   });
 
+  it('리뷰어는 맥락 활용 공통 규칙을 옮겨 적지 않고 같은 문서를 가리킨다', () => {
+    const registry = loadWithReview();
+
+    for (const name of [
+      'correctness-reviewer',
+      'frontend-reviewer',
+      'performance-reviewer',
+      'quality-reviewer',
+      'security-reviewer',
+      'test-reviewer',
+      'comment-reviewer',
+      'writing-reviewer',
+    ]) {
+      const prompt = registry.getByName(name)!.systemPrompt;
+      expect(prompt, name).toContain('../../role-agents/_shared/references/review-context.md');
+      // 공통 첫 문장이 에이전트 문서에 다시 옮겨지면 갈라진다
+      expect(prompt, name).not.toContain('PR 제목과 본문이 함께 실려');
+    }
+  });
+
   it('mock 어긋남은 test-reviewer만 Review Focus에 두고 correctness-reviewer는 넘긴다', () => {
     const registry = loadWithReview();
     const correctness = registry.getByName('correctness-reviewer')!.systemPrompt;

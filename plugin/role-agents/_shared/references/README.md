@@ -13,6 +13,7 @@
 | `truncation-rules.md` | 잘린 결과 룰북 (`TR-` ID, 리뷰 파이프라인 심각도). 일부만 가져와놓고 전부인 것처럼 돌려주는 코드 | `quality-reviewer` |
 | `diagram-choice.md` | 대섹션 도식 종류 고르는 기준 (룰 ID 없음). 내용의 모양에서 `stat`, `pickGrid`, `hub` 같은 구체적인 종류를 먼저 찾고 `flow`는 마지막에 쓴다. `DIAGRAM_KIND_SKEW` 경고의 근거 | `video-summarizer`, `lens-reader` |
 | `review-premise-check.md` | 제안 전 전제 확인 절차 (룰 ID 없음). "테스트가 없다", "처리가 안 됐다" 같은 전제를 쓰기 전에 grep이나 Read로 찾아본다 | `quality-reviewer`, `frontend-reviewer`, `performance-reviewer`, `correctness-reviewer`, `test-reviewer` |
+| `review-context.md` | 리뷰 맥락 활용 규칙 (룰 ID 없음). 프롬프트에 실려 오는 의도와 배경, PR 본문을 판정 기준이 아니라 배경으로 쓰고 근거 없이 심각도를 낮추지 않는다. 각 리뷰어 AGENT.md에는 도메인 예시만 남긴다 | `correctness-reviewer`, `frontend-reviewer`, `performance-reviewer`, `quality-reviewer`, `security-reviewer`, `test-reviewer`, `comment-reviewer`, `writing-reviewer` |
 | `rule-path-walk.md` | 규칙 문서 경로 따라가기 절차 (룰 ID 없음). 규칙 문서가 바뀐 PR에서 정상 경로 하나를 끝까지 따라가 막힘, 모순, 비어버림 같은 자리를 찾는다 | `/review` 3.5단계(`continuity-judge` 프롬프트), `suggestion-verifier` |
 
 ## 고칠 때
