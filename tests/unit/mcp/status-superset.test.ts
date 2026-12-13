@@ -59,12 +59,16 @@ describe('ges_status 응답 하나로 맞추기', () => {
     }
   });
 
-  function sources(execs: ExecuteSession[] = []): StatusSources {
+  function sources(
+    execs: ExecuteSession[] = [],
+    executeDetailTaskProgress: StatusSources['executeDetailTaskProgress'] = 'counts',
+  ): StatusSources {
     return {
       listInterviewSessions: () => engine.listSessions(),
       getInterviewSession: (id) => engine.getSession(id),
       listExecuteSessions: () => execs,
       getExecuteSession: (id) => execs.find((s) => s.sessionId === id) ?? null,
+      executeDetailTaskProgress,
     };
   }
 
@@ -136,8 +140,30 @@ describe('ges_status 응답 하나로 맞추기', () => {
     expect(result.session).toMatchObject({
       summary: result.summary,
       taskProgress: { total: 4, completed: 1, failed: 1, pending: 2 },
+      taskCounts: { total: 4, completed: 1, failed: 1, pending: 2 },
       satisfiedACs: '0/2',
     });
+  });
+
+  it('normal 실행 세션 상세의 taskProgress는 완료/전체 문자열로 남고 개수는 taskCounts에 실린다', () => {
+    const result = JSON.parse(
+      buildStatusResponse(sources([executeSession()], 'fraction'), {
+        sessionId: 'exec-0001-aaaa',
+      }),
+    );
+    expect(result.session).toMatchObject({
+      taskProgress: '1/4',
+      taskCounts: { total: 4, completed: 1, failed: 1, pending: 2 },
+    });
+  });
+
+  it('normal 실행 세션 상세에서 태스크가 없으면 taskProgress는 null이다', () => {
+    const empty = executeSession({ taskResults: [], executionPlan: undefined });
+    const result = JSON.parse(
+      buildStatusResponse(sources([empty], 'fraction'), { sessionId: 'exec-0001-aaaa' }),
+    );
+    expect(result.session.taskProgress).toBeNull();
+    expect(result.session.taskCounts).toEqual({ total: 0, completed: 0, failed: 0, pending: 0 });
   });
 
   it('어디에도 없는 세션은 Session not found를 돌려준다', () => {

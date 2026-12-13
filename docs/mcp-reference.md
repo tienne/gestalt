@@ -930,8 +930,10 @@ ges_agent({ action: "get", name: "architect" })
 |------|------|
 | 인터뷰 상세 | 위쪽 `summary`, `session`의 `answeredRounds`, `forcedComplete`, `resolutionScore.contradictions`, `rounds`(`roundNumber`, `gestaltFocus`, `contradictions`), `signalSummary` |
 | 인터뷰 목록 | `hasContradictions` |
-| 실행 상세 | 위쪽 `summary`, `session.summary`, `taskProgress`(`total`, `completed`, `failed`, `pending`), `satisfiedACs`, `evolution`, `lateral`, `roleAgent` |
+| 실행 상세 | 위쪽 `summary`, `session.summary`, `taskProgress`, `taskCounts`(`total`, `completed`, `failed`, `pending`), `satisfiedACs`, `evolution`, `lateral`, `roleAgent` |
 | 실행 목록 | `summary`, `currentStep`, `hasPlan`, `taskProgress`(`"완료/전체"`), `evaluateStage`, `evolveStage`, `lateralPersonas`, `updatedAt` |
+
+실행 상세의 `taskProgress`만 모드마다 꼴이 다르다. normal은 목록과 같은 `"완료/전체"` 문자열이고 태스크가 없으면 `null`이다. passthrough는 `{ total, completed, failed, pending }` 객체다. 두 모드에서 같은 개수를 읽으려면 `taskCounts`를 본다.
 
 `reasoningModel`·`reasoningModelFallback`·`tierModels`는 세션 조회든 목록 조회든 오류 응답이든 항상 함께 온다. 앞의 둘은 spec과 execute 플래닝이 쓴다. `tierModels`는 **등록 에이전트가 없는 인라인 서브에이전트**가 tier 모델을 고를 때 쓴다 (`ges_agent { action: "get" }`은 에이전트 이름을 요구하므로 그런 자리에서는 조회 경로가 없다). 서버는 표만 알려줄 뿐 모델 가용성을 검사하지 않는다 — 폴백은 스킬 런타임 몫이다.
 

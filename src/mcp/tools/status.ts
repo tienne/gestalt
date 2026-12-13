@@ -111,6 +111,11 @@ export interface StatusSources {
   listExecuteSessions(): ExecuteSession[];
   /** 없으면 null */
   getExecuteSession(sessionId: string): ExecuteSession | null;
+  /**
+   * 실행 상세의 taskProgress 꼴. 두 모드가 원래 내던 꼴을 지킨다.
+   * normal은 "완료/전체" 문자열, passthrough는 개수 객체다. 개수는 두 모드 모두 taskCounts에 싣는다
+   */
+  executeDetailTaskProgress: 'fraction' | 'counts';
 }
 
 export function handleStatus(
@@ -127,6 +132,7 @@ export function handleStatus(
       getInterviewSession: (id) => engine.getSession(id),
       listExecuteSessions: () => repo?.reconstructAll() ?? [],
       getExecuteSession: (id) => repo?.reconstruct(id) ?? null,
+      executeDetailTaskProgress: 'fraction',
     },
     rawInput,
     config,
@@ -155,6 +161,7 @@ export function handleStatusPassthrough(
           throw e;
         }
       },
+      executeDetailTaskProgress: 'counts',
     },
     rawInput,
     config,
@@ -224,7 +231,7 @@ export function buildStatusResponse(
 
       const execSession = sources.getExecuteSession(sessionId);
       if (!execSession) throw new Error(`Session not found: ${sessionId}`);
-      const formatted = formatExecuteSession(execSession);
+      const formatted = formatExecuteSession(execSession, sources.executeDetailTaskProgress);
       return JSON.stringify(
         {
           versionInfo,
@@ -364,8 +371,13 @@ function formatExecuteSessionSummary(session: ExecuteSession) {
   };
 }
 
-function formatExecuteSession(session: ExecuteSession) {
+function formatExecuteSession(
+  session: ExecuteSession,
+  taskProgressShape: StatusSources['executeDetailTaskProgress'],
+) {
   const { total, completed, failed } = taskCounts(session);
+  const counts = { total, completed, failed, pending: total - completed - failed };
+  const fraction = total > 0 ? `${completed}/${total}` : null;
   const totalACs = session.spec.acceptanceCriteria.length;
   const satisfiedACs = session.evaluationResult
     ? session.evaluationResult.verifications.filter((v) => v.satisfied).length
@@ -380,7 +392,8 @@ function formatExecuteSession(session: ExecuteSession) {
     currentStep: session.currentStep,
     stepsCompleted: session.planningSteps.map((s) => s.principle),
     hasPlan: !!session.executionPlan,
-    taskProgress: { total, completed, failed, pending: total - completed - failed },
+    taskProgress: taskProgressShape === 'counts' ? counts : fraction,
+    taskCounts: counts,
     satisfiedACs: `${satisfiedACs}/${totalACs}`,
     evaluateStage: session.evaluateStage ?? null,
     hasEvaluation: !!session.evaluationResult,
