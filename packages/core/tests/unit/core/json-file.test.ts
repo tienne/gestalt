@@ -128,7 +128,7 @@ describe('json-file', () => {
     },
   );
 
-  it('hiddenTmp를 줘도 성공 뒤에는 임시 파일이 남지 않는다', () => {
+  it('hiddenTmp 쓰기가 성공하면 임시 파일이 남지 않는다', () => {
     writeTextAtomic(file, 'x', { hiddenTmp: true });
     writeJsonAtomic(file, { a: 1 }, { hiddenTmp: true });
     expect(readdirSync(dir)).toEqual(['data.json']);

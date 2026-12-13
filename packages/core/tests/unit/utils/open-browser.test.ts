@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.doUnmock('open');
   vi.resetModules();
 });
@@ -35,6 +36,5 @@ describe('openInBrowser', () => {
     const { openInBrowser } = await load(() => Promise.reject(boom));
     await expect(openInBrowser('http://x')).resolves.toBeUndefined();
     expect(stderr).toHaveBeenCalledWith('[gestalt]', expect.any(String), boom);
-    stderr.mockRestore();
   });
 });
