@@ -347,6 +347,27 @@ describe('정규식 언어 플러그인 선언 인식', () => {
       'afterClose',
     ]);
   });
+
+  it('kotlin — 이름 앞 타입 매개변수 함수, 주 생성자 뒤 상속, 점 없는 import', () => {
+    const src = [
+      'import Foo',
+      'fun <T> identity(v: T): T = v',
+      'data class User(val name: String) : Base(name), Serializable',
+      'class Box<T> private constructor(val v: T) : Holder()',
+    ].join('\n');
+    const filePath = '/repo/src/main/User.kt';
+    const result = kotlinPlugin.parse(filePath, src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual(['identity']);
+    expect(
+      result.edges
+        .filter((e) => e.kind !== EdgeKind.CONTAINS)
+        .map((e) => [e.kind, e.sourceId, e.targetId]),
+    ).toEqual([
+      [EdgeKind.IMPORTS_FROM, `file:${filePath}`, 'file:Foo'],
+      [EdgeKind.INHERITS, `class:${filePath}:User`, `class:${filePath}:Base`],
+      [EdgeKind.INHERITS, `class:${filePath}:Box`, `class:${filePath}:Holder`],
+    ]);
+  });
 });
 
 describe('LineGraphBuilder 엣지 중복 제거', () => {

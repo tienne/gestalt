@@ -10,10 +10,12 @@ function isTestFile(filePath: string): boolean {
   );
 }
 
+// 타입 매개변수는 이름 앞(fun <T> name)에도 올 수 있다
 const FUNC_RE =
-  /(?:override\s+|suspend\s+|inline\s+|private\s+|internal\s+|public\s+|protected\s+)*fun\s+(\w+)\s*(?:<[^>]*>)?\s*\(/;
+  /(?:override\s+|suspend\s+|inline\s+|private\s+|internal\s+|public\s+|protected\s+)*fun\s+(?:<[^>]*>\s*)?(\w+)\s*(?:<[^>]*>)?\s*\(/;
+// 이름 뒤의 타입 매개변수와 주 생성자(class X<T> private constructor(...))를 건너뛰고 상위 타입을 읽는다
 const CLASS_RE =
-  /(?:data\s+|sealed\s+|abstract\s+|open\s+|inner\s+)?(?:class|object|interface)\s+(\w+)(?:\s*(?::\s*([\w<>, ]+))?)?/;
+  /(?:data\s+|sealed\s+|abstract\s+|open\s+|inner\s+)?(?:class|object|interface)\s+(\w+)(?:\s*<[^>]*>)?(?:\s*(?:(?:@\w+|private|internal|public|protected)\s+)*constructor)?(?:\s*\([^)]*\))?(?:\s*(?::\s*([\w<>, ]+))?)?/;
 const IMPORT_RE = /^import\s+([\w.]+)/;
 const DOT_RE = /\./g;
 const CTOR_ARGS_RE = /\(.*\)/;
@@ -32,8 +34,7 @@ export const kotlinPlugin: AnalyzerPlugin = {
 
       const importMatch = IMPORT_RE.exec(line);
       if (importMatch) {
-        const pkg = importMatch[1]!;
-        if (pkg.includes('.')) graph.addImport(pkg.replace(DOT_RE, '/'), lineNum);
+        graph.addImport(importMatch[1]!.replace(DOT_RE, '/'), lineNum);
         continue;
       }
 

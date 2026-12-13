@@ -269,10 +269,22 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > kotlin — import
       "targetId": "file:java/io/File",
     },
     {
+      "kind": "IMPORTS_FROM",
+      "line": 5,
+      "sourceId": "file:/repo/app/src/main/Service.kt",
+      "targetId": "file:Foo",
+    },
+    {
       "kind": "CONTAINS",
       "line": 9,
       "sourceId": "file:/repo/app/src/main/Service.kt",
       "targetId": "class:/repo/app/src/main/Service.kt:User",
+    },
+    {
+      "kind": "INHERITS",
+      "line": 9,
+      "sourceId": "class:/repo/app/src/main/Service.kt:User",
+      "targetId": "class:/repo/app/src/main/Service.kt:Base",
     },
     {
       "kind": "CONTAINS",
@@ -327,6 +339,12 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > kotlin — import
       "line": 18,
       "sourceId": "file:/repo/app/src/main/Service.kt",
       "targetId": "function:/repo/app/src/main/Service.kt:load",
+    },
+    {
+      "kind": "CONTAINS",
+      "line": 19,
+      "sourceId": "file:/repo/app/src/main/Service.kt",
+      "targetId": "function:/repo/app/src/main/Service.kt:cast",
     },
     {
       "kind": "CONTAINS",
@@ -406,6 +424,14 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > kotlin — import
       "kind": "Function",
       "lineStart": 18,
       "name": "load",
+    },
+    {
+      "filePath": "/repo/app/src/main/Service.kt",
+      "id": "function:/repo/app/src/main/Service.kt:cast",
+      "isTest": false,
+      "kind": "Function",
+      "lineStart": 19,
+      "name": "cast",
     },
     {
       "filePath": "/repo/app/src/main/Service.kt",
