@@ -90,8 +90,8 @@ export function resolveGithubOwner(repoRoot: string, git: GitRunner = defaultGit
     return null;
   }
   const resolved = resolveRemoteUrl(url);
-  // 예전 정규식이 받던 범위 그대로다. 호스트 대소문자를 가리고 끝 슬래시와 포트는 안 받으며
-  // github.com으로 끝나는 호스트(www.github.com 포함)는 받는다
+  // github.com으로 끝나는 호스트(www.github.com 포함)를 대소문자를 가려 받고 끝 슬래시와 포트는 안 받는다.
+  // parseGitHubRepo와 받는 범위가 다른데, 맞추면 코드 검색 owner가 바뀌어 따로 다룬다
   if (resolved.endsWith('/')) return null;
   const repo = githubRepoOf(resolved, {
     requireGithubHost: false,
