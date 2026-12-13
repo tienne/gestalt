@@ -6,12 +6,6 @@
     "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
   },
   {
-    "file": "packages/code-graph/src/code-graph/cochange.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
     "file": "packages/code-graph/src/code-graph/file-imports.ts",
     "rule": "no-nested-ternary",
     "count": 1,
@@ -457,30 +451,12 @@
   },
   {
     "file": "packages/engine/src/harness-review/collect.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
-    "file": "packages/engine/src/harness-review/collect.ts",
     "rule": "no-nested-ternary",
     "count": 1,
     "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
   },
   {
-    "file": "packages/engine/src/harness-review/copy-drift.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
     "file": "packages/engine/src/harness-review/github-code-search.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
-    "file": "packages/engine/src/harness-review/identifiers.ts",
     "rule": "gestalt-local/numeric-constants",
     "count": 2,
     "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
@@ -511,26 +487,14 @@
   },
   {
     "file": "packages/engine/src/harness-review/rule-id-lists.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
-    "file": "packages/engine/src/harness-review/rule-id-lists.ts",
     "rule": "no-nested-ternary",
     "count": 1,
     "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
   },
   {
-    "file": "packages/engine/src/harness-review/rule-overlap.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
     "file": "packages/engine/src/harness-review/search-backend.ts",
     "rule": "gestalt-local/numeric-constants",
-    "count": 6,
+    "count": 2,
     "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
   },
   {
@@ -541,12 +505,6 @@
   },
   {
     "file": "packages/engine/src/harness-review/self-references.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
-    "file": "packages/engine/src/harness-review/three-state.ts",
     "rule": "gestalt-local/numeric-constants",
     "count": 2,
     "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
@@ -625,12 +583,6 @@
   },
   {
     "file": "packages/local-pr/src/local-pr-web/server.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
-    "file": "packages/local-pr/src/local-pr/git.ts",
     "rule": "gestalt-local/numeric-constants",
     "count": 2,
     "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
@@ -1225,12 +1177,6 @@
   },
   {
     "file": "src/cli/commands/harness-refs-cross-pr.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
-    "file": "src/cli/commands/harness-refs-cross-pr.ts",
     "rule": "no-nested-ternary",
     "count": 3,
     "reason": "규칙을 걸기 전부터 있던 중첩 삼항이다. 이 파일을 고칠 때 if나 조회 표로 풀고 count를 줄인다"
@@ -1257,12 +1203,6 @@
     "file": "src/cli/commands/port-flags.ts",
     "rule": "gestalt-local/numeric-constants",
     "count": 1,
-    "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
-  },
-  {
-    "file": "src/mcp/tools/architecture-tour-signals.ts",
-    "rule": "gestalt-local/numeric-constants",
-    "count": 2,
     "reason": "규칙을 걸기 전부터 있던 큰 숫자 리터럴(시간, 크기, 한도)이다. 이 파일을 고칠 때 이름 붙은 상수로 빼고 count를 줄인다"
   },
   {
