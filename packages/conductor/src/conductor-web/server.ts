@@ -1,12 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import {
   DEFAULT_VIEWER_PORT,
   HTML_TYPE,
   JSON_TYPE,
   TEXT_TYPE as TEXT,
+  createLocalServer,
   listenLocal,
+  logLocalServerErrors,
+  safeDecode,
   rejectLocalRequest,
   sendLocal as send,
   sendNoContent,
@@ -227,22 +229,10 @@ export class ConductorWebServer {
   /** 시작 전에 저장소를 한 번 읽어 목록을 모은다. 저장소가 없으면 여기서 던져 서버를 안 띄운다 */
   async start(port: number): Promise<void> {
     this.view();
-    const server = createServer((req, res) => {
-      // 핸들러가 던지면 uncaughtException으로 프로세스가 죽는다. 여기서 잡아 오류 응답으로 바꾸고 서버는 계속 돈다
-      try {
-        this.handleRequest(req, res);
-      } catch (err) {
-        const msg = errorMessage(err);
-        process.stderr.write(`[conductor-web] request failed: ${msg}\n`);
-        if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
-        else res.end();
-      }
-    });
+    const server = createLocalServer('conductor-web', (req, res) => this.handleRequest(req, res));
     await listenLocal(server, port);
     this.server = server;
-    server.on('error', (err) => {
-      process.stderr.write(`[conductor-web] server error: ${err.message}\n`);
-    });
+    logLocalServerErrors(server, 'conductor-web');
     this.registerSigintHandler();
   }
 
@@ -535,14 +525,6 @@ export class ConductorWebServer {
     return renderBrowseSnapshot(stateDir, { list, details, at });
   }
 
-  private static safeDecode(raw: string): string | null {
-    try {
-      return decodeURIComponent(raw);
-    } catch {
-      return null;
-    }
-  }
-
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
     if (rejectLocalRequest(req, res)) return;
     const [rawPath, rawQuery = ''] = (req.url ?? '/').split('?', 2) as [string, string?];
@@ -576,7 +558,7 @@ export class ConductorWebServer {
     if (!rawPath.startsWith('/api/')) return false;
     // 경로 전체를 여기서 한 번 디코드해 본다. 아래 조각은 %가 없는 접두어를 떼거나 / 사이 한 칸만 잘라 %XX 묶음을 가르지 않는다.
     // 그래서 여기를 지나면 그 조각의 safeDecode도 null이 아니고 아래 safeDecode(...)!는 이 검사에 기댄다
-    if (ConductorWebServer.safeDecode(rawPath) === null) {
+    if (safeDecode(rawPath) === null) {
       send(res, 400, TEXT, 'Bad Request');
       return true;
     }
@@ -593,7 +575,7 @@ export class ConductorWebServer {
     }
     const detailPrefix = [ORDER_DETAIL_PATH, LEGACY_DETAIL_PATH].find((p) => rawPath.startsWith(p));
     if (detailPrefix) {
-      const id = ConductorWebServer.safeDecode(rawPath.slice(detailPrefix.length))!;
+      const id = safeDecode(rawPath.slice(detailPrefix.length))!;
       const tpl = this.detailTemplate(this.view(), id);
       if (tpl === undefined) this.notFound(res);
       // 조각에는 페이지의 CSP가 없다. 주소창으로 바로 열어도 HTML로 렌더되지 않게 text/plain으로 낸다
@@ -602,7 +584,7 @@ export class ConductorWebServer {
     }
     const stagePrefix = [ORDER_STAGE_PATH, LEGACY_STAGE_PATH].find((p) => rawPath.startsWith(p));
     if (stagePrefix) {
-      const id = ConductorWebServer.safeDecode(rawPath.slice(stagePrefix.length))!;
+      const id = safeDecode(rawPath.slice(stagePrefix.length))!;
       const json = this.stageJson(this.view(), id);
       if (json === undefined) this.notFound(res);
       else send(res, 200, JSON_TYPE, json);
@@ -636,7 +618,7 @@ export class ConductorWebServer {
     const work = WORK_PATH.exec(rawPath);
     if (work) {
       // 트랜스크립트는 주문 id로 고른 워커의 워크트리와 시작 시각으로만 찾는다. 요청이 경로를 정하지 않는다
-      const detail = getOrderDetail(this.results(), ConductorWebServer.safeDecode(work[1]!)!);
+      const detail = getOrderDetail(this.results(), safeDecode(work[1]!)!);
       if (!detail) return this.notFound(res);
       return this.json(
         res,
@@ -650,7 +632,7 @@ export class ConductorWebServer {
     const ref = REF_PATH.exec(rawPath);
     if (ref) {
       const results = this.results();
-      const id = ConductorWebServer.safeDecode(ref[1]!)!;
+      const id = safeDecode(ref[1]!)!;
       const detail = getOrderDetail(results, id);
       const r = detail?.refs[Number(ref[2]) - 1];
       if (!r) return this.notFound(res);
@@ -670,7 +652,7 @@ export class ConductorWebServer {
     const order = ORDER_PATH.exec(rawPath);
     if (order) {
       const results = this.results();
-      const detail = getOrderDetail(results, ConductorWebServer.safeDecode(order[1]!)!);
+      const detail = getOrderDetail(results, safeDecode(order[1]!)!);
       if (!detail) return this.notFound(res);
       return this.json(res, {
         order: {

@@ -1,10 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
 import { isValidSlug } from './store.js';
 import { KEY_MESSAGE, looksLikeKey } from './target.js';
+import { tryGit } from '#core/utils/git.js';
 
 /**
  * 제품 코드에서 분석 이벤트를 미리 훑어 둔 지도. 리서치마다 다시 훑지 않으려고 제품 단위로 둔다.
@@ -95,14 +95,9 @@ export function saveProfile(repoRoot: string, profile: ProductProfile): string {
 /** 제품 코드의 지금 HEAD. git이 아니거나 못 읽으면 undefined */
 export function currentCommit(repoRoot: string, repo: string): string | undefined {
   const dir = isAbsolute(repo) ? repo : resolve(repoRoot, repo);
-  try {
-    return execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], {
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    return undefined;
-  }
+  return tryGit(undefined, ['-C', dir, 'rev-parse', 'HEAD'], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })?.trim();
 }
 
 /** 저장한 커밋이 HEAD와 같은지. 짧은 해시로 저장했으면 앞부분만 맞춘다 */

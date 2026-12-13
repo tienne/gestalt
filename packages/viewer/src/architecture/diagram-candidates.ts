@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { runGit } from '#core/utils/git.js';
 
 /**
  * 그림 후보 추천. 최근 커밋이 건드린 파일을 구조 추출기의 sources에 맞대어 먼저 거르고 걸린 추출기만
@@ -12,7 +12,6 @@ export const DEFAULT_CANDIDATE_LIMIT = 8;
 /** 파일 하나의 diff가 이보다 크면 버전만 바뀌었는지 보지 않는다 */
 const VERSION_ONLY_MAX_LINES = 6;
 const SAMPLE_FILES = 5;
-const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 
 export interface DiagramSource {
   id: string;
@@ -227,10 +226,8 @@ export async function recommendDiagramCandidates(
 }
 
 function git(repoRoot: string, args: string[]): string {
-  return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    maxBuffer: GIT_MAX_BUFFER,
+  return runGit(repoRoot, args, {
+    config: { 'core.quotepath': 'false' },
     stdio: ['ignore', 'pipe', 'ignore'],
   });
 }

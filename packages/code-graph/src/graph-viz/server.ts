@@ -1,10 +1,12 @@
-import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse, Server } from 'node:http';
 import type { CodeGraphNode, CodeGraphEdge } from '../code-graph/types.js';
 import {
   HTML_TYPE,
   JSON_TYPE,
   TEXT_TYPE,
+  createLocalServer,
+  listenLocal,
+  logLocalServerErrors,
   rejectLocalRequest,
   sendLocal,
 } from '#core/utils/local-server.js';
@@ -31,39 +33,11 @@ export class GraphVisualizationServer {
   }
 
   /** Start the server on the given port. Resolves when listening. */
-  start(port: number): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.server = createServer((req: IncomingMessage, res: ServerResponse) => {
-        // 핸들러가 던지면 uncaughtException으로 프로세스가 죽는다. 아무 웹페이지가 img 태그로
-        // 보낸 요청 하나에 뷰어가 내려가지 않게 여기서 잡아 로그를 남긴다. 응답 헤더를 아직 안
-        // 보냈으면 500으로 응답한다
-        try {
-          this.handleRequest(req, res);
-        } catch (err) {
-          const msg = errorMessage(err);
-          process.stderr.write(`[graph-viz] request failed: ${msg}\n`);
-          if (!res.headersSent) {
-            sendLocal(res, 500, TEXT_TYPE, 'Internal Server Error');
-          } else {
-            res.end();
-          }
-        }
-      });
-
-      this.server.once('error', reject);
-
-      this.server.listen(port, '127.0.0.1', () => {
-        this.server!.off('error', reject);
-
-        // Handle subsequent errors (e.g. socket errors) without crashing
-        this.server!.on('error', (err) => {
-          process.stderr.write(`[graph-viz] server error: ${err.message}\n`);
-        });
-
-        this.registerSigintHandler();
-        resolve();
-      });
-    });
+  async start(port: number): Promise<void> {
+    this.server = createLocalServer('graph-viz', (req, res) => this.handleRequest(req, res));
+    await listenLocal(this.server, port);
+    logLocalServerErrors(this.server, 'graph-viz');
+    this.registerSigintHandler();
   }
 
   /** Stop the server gracefully. Safe to call even if server was never started. */

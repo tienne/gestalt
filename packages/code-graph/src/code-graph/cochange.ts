@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { logger } from '#core/core/logger.js';
+import { GIT_READ_CONFIG, runGit } from '#core/utils/git.js';
 import type { GitRunner } from '#engine/harness-review/copy-drift.js';
 import { MAX_MATCHED_ROWS, type CodeGraphStore } from './storage.js';
 import { extractTickets, koreanTerms } from './ko-text.js';
@@ -132,17 +132,8 @@ export interface PairCounts {
   commitsScanned: number;
 }
 
-/**
- * maxBuffer를 반드시 명시한다. 기본 1MB를 넘으면 ENOBUFS로 출력이 잘린 채
- * 예외가 나는데, 그걸 삼키면 부분 수집이 성공으로 둔갑한다.
- */
 function defaultRunGit(root: string, args: string[]): string {
-  return execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.quotepath=false', ...args], {
-    cwd: root,
-    encoding: 'utf-8',
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  return runGit(root, args, { config: GIT_READ_CONFIG });
 }
 
 export function pairKey(a: string, b: string): string {

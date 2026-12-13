@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileTrustStore, type TrustStore } from '../trust.js';
+import { tryGit } from '#core/utils/git.js';
 import { BUILTIN_RENDERERS, DEFAULT_RENDERER_ID } from './builtin.js';
 
 /**
@@ -72,15 +72,7 @@ export function findRenderer(repoRoot: string, id: string = DEFAULT_RENDERER_ID)
 export type RendererTrustState = 'builtin' | 'default-branch' | 'trusted' | 'untrusted';
 
 function git(repoRoot: string, args: string[]): string | undefined {
-  try {
-    return execFileSync('git', args, {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    return undefined;
-  }
+  return tryGit(repoRoot, args, { stdio: ['ignore', 'pipe', 'ignore'] }) ?? undefined;
 }
 
 /**

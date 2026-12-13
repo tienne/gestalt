@@ -3,7 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { collectGlobalContext } from '#viewer/architecture/global-context.js';
-import { encodeClaudeProjectDir, type ExecGit } from '#core/utils/claude-projects.js';
+import { encodeClaudeProjectDir } from '#core/utils/claude-projects.js';
+import type { ExecGit } from '#core/utils/git.js';
 
 let tmpRoot: string;
 let repoRoot: string;

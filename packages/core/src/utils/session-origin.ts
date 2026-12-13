@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import type { SessionOrigin } from '../core/types.js';
+import { runGit } from './git.js';
 
 // 세션을 시작한 레포와 워크트리, 브랜치를 시작 이벤트에 남긴다. 뷰어가 세션을 레포별로 묶을 때 읽는다.
 // 세션 하나 만들 때마다 git을 부르면 테스트처럼 세션을 많이 만드는 자리가 느려져서 같은 cwd는 잠깐 캐시한다.
@@ -18,8 +18,8 @@ const GIT_NOT_A_REPO_STATUS = 128;
 export type OriginExec = (cwd: string) => string;
 
 const defaultExec: OriginExec = (cwd) =>
-  execFileSync(
-    'git',
+  runGit(
+    cwd,
     [
       'rev-parse',
       '--path-format=absolute',
@@ -28,7 +28,7 @@ const defaultExec: OriginExec = (cwd) =>
       '--abbrev-ref',
       'HEAD',
     ],
-    { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: EXEC_TIMEOUT_MS },
+    { stdio: ['ignore', 'pipe', 'ignore'], timeout: EXEC_TIMEOUT_MS },
   );
 
 function parseOrigin(dir: string, output: string): SessionOrigin {

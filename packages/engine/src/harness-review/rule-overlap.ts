@@ -5,7 +5,6 @@
  * 이번 변경에서 새로 생긴 문장이 낀 것만 후보로 바꾼다. 룰북 전체를 늘 걸면 오래된
  * 겹침이 PR마다 다시 올라와서 리뷰어가 후보를 안 읽게 된다.
  */
-import { execFileSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import {
   changedSentences,
@@ -16,6 +15,7 @@ import {
   type RuleEntry,
 } from '../humanize/overlap.js';
 import type { ReferenceCandidate } from './types.js';
+import { runGit } from '#core/utils/git.js';
 
 /** 룰북이 사는 자리. 플러그인 공유 레퍼런스뿐이다 */
 const RULEBOOK_DIR = /(?:^|\/)_shared\/references\/[^/]+\.md$/;
@@ -50,10 +50,8 @@ export function findRuleOverlapFromGit(
   repoName: string,
 ): ReferenceCandidate[] {
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
-      cwd: repoRoot,
-      encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024,
+    runGit(repoRoot, args, {
+      config: { 'core.quotepath': 'false' },
       stdio: ['ignore', 'pipe', 'ignore'],
     });
 

@@ -3,6 +3,7 @@ import { accessSync, constants, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import type { ToolchainContext, ToolchainRunOptions, ToolchainRunResult } from './extractor.js';
+import { spawnGit } from '#core/utils/git.js';
 import type { RepoSource } from './repo-source.js';
 
 /**
@@ -65,8 +66,8 @@ export const systemToolchainEnv: ToolchainEnv = {
 /** 커밋 내용을 임시 디렉토리에 푼다. 체크아웃을 건드리지 않으려고 git archive를 쓴다 */
 function exportCommit(repoRoot: string, commit: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'gestalt-structure-'));
-  const archive = spawnSync('git', ['archive', '--format=tar', commit], {
-    cwd: repoRoot,
+  const archive = spawnGit(repoRoot, ['archive', '--format=tar', commit], {
+    encoding: 'buffer',
     maxBuffer: ARCHIVE_MAX_BYTES,
   });
   if (archive.status !== 0 || !archive.stdout) {

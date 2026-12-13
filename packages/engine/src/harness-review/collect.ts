@@ -6,7 +6,6 @@
  * 리뷰를 막으면 안 되기 때문이다(C0). 조회가 막혔거나 원격이 없으면 참조 검사 영역을 리뷰 불가로
  * 표시해 스킬이 사용자에게 물을 수 있게 한다(C7).
  */
-import { execFileSync } from 'node:child_process';
 import { basename, resolve } from 'node:path';
 import { runGh, type GhRunner } from '../review-loop/fetch.js';
 import {
@@ -44,6 +43,7 @@ import {
   type SearchBackendKind,
 } from './types.js';
 import { errorMessage } from '#core/core/errors.js';
+import { runGit } from '#core/utils/git.js';
 
 export const COLLECT_BACKENDS = ['local', 'github'] as const;
 
@@ -148,10 +148,8 @@ export interface CollectResult {
 }
 
 function git(repoRoot: string, args: string[]): string {
-  return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
-    cwd: repoRoot,
-    encoding: 'utf-8',
-    maxBuffer: 64 * 1024 * 1024,
+  return runGit(repoRoot, args, {
+    config: { 'core.quotepath': 'false' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 }

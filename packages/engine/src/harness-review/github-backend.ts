@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { runGh, type GhRunner } from '../review-loop/fetch.js';
 import type { SearchBackend } from './types.js';
 import { resolveRemoteUrl } from './remote-url.js';
+import { runGit } from '#core/utils/git.js';
 
 export const BLOCK_REASONS = [
   'notLoggedIn',
@@ -78,7 +78,7 @@ export function failureText(e: unknown): string {
 }
 
 const defaultGit: GitRunner = (args) =>
-  execFileSync('git', [...args], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] });
+  runGit(undefined, args, { stdio: ['ignore', 'pipe', 'ignore'] });
 
 /** origin이 github.com을 가리키면 owner를, 아니면 null을 돌려준다 */
 export function resolveGithubOwner(repoRoot: string, git: GitRunner = defaultGit): string | null {

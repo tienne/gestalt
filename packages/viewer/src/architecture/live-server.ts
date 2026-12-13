@@ -1,8 +1,22 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { join, sep } from 'node:path';
 import { log } from '#core/core/log.js';
+import {
+  HTML_TYPE,
+  JSON_TYPE,
+  TEXT_TYPE,
+  createLocalServer,
+  injectHeadMeta,
+  listenLocalInRange,
+  readLocalJsonBody,
+  safeDecode,
+  sendLocal,
+  sendRewrittenHtmlFile,
+  LOCAL_SECURITY_HEADERS,
+  type HtmlLengthCache,
+} from '#core/utils/local-server.js';
 import { askFitsIr, frameLiveAsk, liveAskSchema } from './live-ask.js';
 import {
   ARCHITECTURE_LIVE_HOST,
@@ -40,12 +54,6 @@ export type LiveAskCode =
   | 'no_session'
   | 'send_failed';
 
-const BASE_HEADERS = {
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'Cache-Control': 'no-store',
-};
-
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest();
 
 /** 이름이 같은 쿠키 값을 모두 꺼낸다 */
@@ -59,14 +67,6 @@ function cookieValues(header: string | undefined, name: string): string[] {
 }
 
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/;
-
-function safeDecode(raw: string): string | null {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return null;
-  }
-}
 
 function isView(name: string): name is ArchitectureView {
   return (ARCHITECTURE_VIEWS as readonly string[]).includes(name);
@@ -109,10 +109,7 @@ export class ArchitectureLiveServer {
   private readonly accessKey = randomBytes(32).toString('base64url');
   private readonly accessDigest = sha256(this.accessKey);
   // 뷰어가 HEAD로 ETag를 계속 본다. 파일이 그대로면 다시 읽지 않고 토큰을 끼운 길이를 쓴다
-  private readonly htmlLengths = new Map<
-    string,
-    { mtimeMs: number; size: number; length: number }
-  >();
+  private readonly htmlLengths: HtmlLengthCache = new Map();
 
   private readonly session: LiveSessionBridge;
   private readonly now: () => number;
@@ -138,39 +135,20 @@ export class ArchitectureLiveServer {
   /** 기본 포트부터 빈 포트를 찾아 127.0.0.1에 묶는다. 이미 떠 있으면 그대로 둔다 */
   async start(opts: ArchitectureLiveServerOptions = {}): Promise<number> {
     if (this.server && this.port !== undefined) return this.port;
-    const first = opts.port ?? DEFAULT_ARCHITECTURE_LIVE_PORT;
-    const attempts = opts.attempts ?? 20;
-    for (let i = 0; i < attempts; i++) {
-      try {
-        await this.listen(first + i);
-        return this.port!;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw err;
-      }
-    }
-    throw new Error(`${first}부터 ${first + attempts - 1}까지 빈 포트가 없다.`);
-  }
-
-  private listen(port: number): Promise<void> {
-    return new Promise((done, reject) => {
-      const server = createServer((req, res) => {
-        try {
-          this.handle(req, res);
-        } catch (err) {
-          log(`[architecture-live] request failed: ${(err as Error).message}`);
-          if (!res.headersSent) res.writeHead(500, BASE_HEADERS);
-          res.end();
-        }
-      });
-      server.once('error', reject);
-      server.listen(port, ARCHITECTURE_LIVE_HOST, () => {
-        server.off('error', reject);
-        // MCP 서버가 끝날 때 이 서버가 프로세스를 붙잡지 않게 한다
-        server.unref();
-        this.server = server;
-        done();
-      });
-    });
+    const server = createLocalServer(
+      'architecture-live',
+      (req, res) => this.handle(req, res),
+      (line) => log(line),
+    );
+    const port = await listenLocalInRange(
+      server,
+      opts.port ?? DEFAULT_ARCHITECTURE_LIVE_PORT,
+      opts.attempts ?? 20,
+    );
+    // MCP 서버가 끝날 때 이 서버가 프로세스를 붙잡지 않게 한다
+    server.unref();
+    this.server = server;
+    return port;
   }
 
   stop(): Promise<void> {
@@ -221,8 +199,7 @@ export class ArchitectureLiveServer {
   /** 거부 응답. 이유는 응답에 싣지 않고 stderr에만 남긴다 */
   protected deny(res: ServerResponse, status: number, reason: string): void {
     log(`[architecture-live] ${status} ${reason}`);
-    res.writeHead(status, { ...BASE_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end(String(status));
+    sendLocal(res, status, TEXT_TYPE, String(status));
   }
 
   protected validToken(req: IncomingMessage): boolean {
@@ -294,8 +271,7 @@ export class ArchitectureLiveServer {
   }
 
   private json(res: ServerResponse, status: number, body: unknown): void {
-    res.writeHead(status, { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify(body));
+    sendLocal(res, status, JSON_TYPE, JSON.stringify(body));
   }
 
   private reply(res: ServerResponse, status: number, code: LiveAskCode, reason?: string): void {
@@ -317,39 +293,18 @@ export class ArchitectureLiveServer {
       req.resume();
       return this.reply(res, 403, 'forbidden', 'token');
     }
-    const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-    if (type !== 'application/json') {
-      req.resume();
-      return this.reply(res, 415, 'unsupported_media_type', type);
-    }
-    if (Number(req.headers['content-length'] ?? 0) > ASK_MAX_BYTES) {
-      req.resume();
-      return this.reply(res, 413, 'too_large', 'content-length');
-    }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let over = false;
-    req.on('data', (c: Buffer) => {
-      if (over) return;
-      size += c.length;
-      if (size > ASK_MAX_BYTES) {
-        over = true;
-        // 남은 본문을 받지 않고 끊는다. 응답을 다 보낸 뒤에 끊어야 뷰어가 413을 받는다
-        res.setHeader('Connection', 'close');
-        res.once('finish', () => req.destroy());
-        this.reply(res, 413, 'too_large', 'body');
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on('error', () => res.destroy());
-    req.on('end', () => {
-      if (over) return;
-      void this.dispatchAsk(Buffer.concat(chunks).toString('utf8'), res).catch((err) => {
-        log(`[architecture-live] ask failed: ${(err as Error).message}`);
-        if (!res.headersSent) this.reply(res, 500, 'send_failed');
-      });
-    });
+    readLocalJsonBody(
+      req,
+      res,
+      ASK_MAX_BYTES,
+      (r) => this.reply(res, r.status, r.code, r.reason),
+      (raw) => {
+        void this.dispatchAsk(raw, res).catch((err) => {
+          log(`[architecture-live] ask failed: ${(err as Error).message}`);
+          if (!res.headersSent) this.reply(res, 500, 'send_failed');
+        });
+      },
+    );
   }
 
   private async dispatchAsk(raw: string, res: ServerResponse): Promise<void> {
@@ -422,24 +377,16 @@ export class ArchitectureLiveServer {
     if (!real.startsWith(root + sep) || !statSync(real).isFile()) {
       return this.deny(res, 404, `outside ${decoded}`);
     }
-    // ETag는 디스크 파일의 수정 시각과 크기로 만든다. 라이브 스크립트가 HEAD로 이 값이 바뀌는지 본다
-    const { mtimeMs, size } = statSync(real);
-    const known = this.htmlLengths.get(real);
-    const fresh = known && known.mtimeMs === mtimeMs && known.size === size;
-    const body =
-      req.method === 'HEAD' && fresh
-        ? null
-        : Buffer.from(this.prepare(readFileSync(real, 'utf8')), 'utf8');
-    if (body) this.htmlLengths.set(real, { mtimeMs, size, length: body.length });
-    res.writeHead(200, {
-      ...BASE_HEADERS,
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Length': String(body ? body.length : known!.length),
-      ETag: `"${Math.floor(mtimeMs)}-${size}"`,
-      // meta로는 못 거는 frame-ancestors만 헤더로 더한다. 나머지는 페이지 meta 정책이 그대로 돈다
-      'Content-Security-Policy': "frame-ancestors 'none'",
-    });
-    res.end(req.method === 'HEAD' || !body ? undefined : body);
+    // 라이브 스크립트가 HEAD로 ETag가 바뀌는지 본다.
+    // CSP는 meta로는 못 거는 frame-ancestors만 헤더(LOCAL_SECURITY_HEADERS)로 건다. 나머지는 페이지 meta 정책이 그대로 돈다
+    sendRewrittenHtmlFile(
+      req,
+      res,
+      real,
+      (html) => this.prepare(html),
+      { 'Content-Type': HTML_TYPE, ...LOCAL_SECURITY_HEADERS },
+      this.htmlLengths,
+    );
   }
 
   /**
@@ -452,8 +399,6 @@ export class ArchitectureLiveServer {
     if (port !== DEFAULT_ARCHITECTURE_LIVE_PORT) {
       out = out.replace(CSP_META, (meta) => meta.replace(liveConnectSrc(), liveConnectSrc(port)));
     }
-    const at = out.indexOf('</head>');
-    if (at < 0) return out;
-    return `${out.slice(0, at)}<meta name="${LIVE_TOKEN_META}" content="${this.token}">\n${out.slice(at)}`;
+    return injectHeadMeta(out, LIVE_TOKEN_META, this.token);
   }
 }

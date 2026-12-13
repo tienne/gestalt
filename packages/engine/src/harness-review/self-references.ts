@@ -6,10 +6,10 @@
  * 계속 부른다. 이 PR이 지우거나 바꾼 식별자를 head 트리의 하네스 파일에서 찾아 backwardRef로 낸다.
  * 이번 diff가 추가한 줄은 리뷰어가 diff에서 이미 읽으므로 뺀다.
  */
-import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 import { isHarnessPath, isRuleDocPath, parseUnifiedDiff } from './identifiers.js';
 import type { Identifier, IdentifierKind, ReferenceCandidate } from './types.js';
+import { runGit } from '#core/utils/git.js';
 
 export interface SelfReferenceInput {
   repoRoot: string;
@@ -40,9 +40,8 @@ type Git = (args: string[]) => string;
 
 function makeGit(repoRoot: string): Git {
   return (args) =>
-    execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
-      cwd: repoRoot,
-      encoding: 'utf-8',
+    runGit(repoRoot, args, {
+      config: { 'core.quotepath': 'false' },
       maxBuffer: 256 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     });

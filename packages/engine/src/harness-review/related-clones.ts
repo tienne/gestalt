@@ -11,7 +11,6 @@
  * 어느 쪽이든 워킹트리가 아니라 origin 기본 브랜치 ref를 읽는다. GitHub 검색이 기본 브랜치만 보므로
  * 기준을 맞추고 체크아웃된 작업 브랜치나 커밋 안 한 변경이 결과에 섞이지 않게 한다.
  */
-import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -28,8 +27,8 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { gestaltPath } from '#core/core/home.js';
 import { runGh, type GhRunner } from '../review-loop/fetch.js';
 import type { LocalRepoSource } from './search-backend.js';
-import { errorMessage } from '#core/core/errors.js';
 import { sleepSync } from '#core/core/process.js';
+import { gitErrorLine, gitErrorText, runGit } from '#core/utils/git.js';
 
 export interface CloneTarget {
   /** owner/name */
@@ -174,29 +173,12 @@ export function pruneWorktreeClones(base: string, opts: PruneClonesOptions = {})
 }
 
 const defaultGit: CloneGitRunner = (dir, args) =>
-  execFileSync('git', ['-C', dir, ...args], {
-    encoding: 'utf-8',
+  runGit(undefined, ['-C', dir, ...args], {
     stdio: ['ignore', 'pipe', 'pipe'],
     // 인증이 필요한 원격이면 프롬프트를 띄우지 말고 실패하게 한다. 수집이 입력을 기다리며 멈춘다
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     timeout: 120_000,
   });
-
-function errText(e: unknown): string {
-  if (typeof e === 'object' && e !== null) {
-    const stderr = (e as { stderr?: unknown }).stderr;
-    if (stderr !== undefined && stderr !== null && String(stderr).trim() !== '') {
-      return String(stderr).trim();
-    }
-  }
-  return errorMessage(e);
-}
-
-// git은 원인을 fatal 줄에 쓰고 그 뒤에 안내 문단을 붙인다. 마지막 줄만 보면 원인이 빠진다
-function errMessage(e: unknown): string {
-  const lines = errText(e).split('\n');
-  return lines.find((l) => /^(fatal|error):/.test(l)) ?? lines.at(-1)!;
-}
 
 function originHeadBranch(git: CloneGitRunner, dir: string): string | null {
   try {
@@ -268,8 +250,8 @@ function fetchWithRetry(
       git(dir, args);
       return { error: null, locked: false };
     } catch (e) {
-      const error = errMessage(e);
-      const locked = LOCK_ERROR_RE.test(errText(e));
+      const error = gitErrorLine(e);
+      const locked = LOCK_ERROR_RE.test(gitErrorText(e));
       const delay = LOCK_RETRY_DELAYS_MS[attempt];
       if (!locked || delay === undefined) return { error, locked };
       wait(delay);
@@ -338,7 +320,7 @@ export function prepareRelatedClones(opts: PrepareClonesOptions): PreparedClones
         cloneInto(gh, target.repo, dir, now);
         fresh = true;
       } catch (e) {
-        fail(target.repo, `클론 실패: ${errMessage(e)}`);
+        fail(target.repo, `클론 실패: ${gitErrorLine(e)}`);
         continue;
       }
     }

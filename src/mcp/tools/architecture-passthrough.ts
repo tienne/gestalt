@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { packagePath } from '#core/core/package-root.js';
@@ -105,6 +104,7 @@ import {
   type MeasureCommitChanges,
 } from '#viewer/architecture/diagram-candidates.js';
 import { errorMessage } from '#core/core/errors.js';
+import { runGit } from '#core/utils/git.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
 
@@ -867,14 +867,9 @@ function fileFactsFrom(codeRoots: Record<string, string>, repoRoot: string): Fil
       let committedAt: string | undefined;
       try {
         committedAt =
-          execFileSync(
-            'git',
-            ['-C', abs, 'log', '-1', '--format=%cd', '--date=short', '--', path],
-            {
-              encoding: 'utf-8',
-              stdio: ['ignore', 'pipe', 'ignore'],
-            },
-          ).trim() || undefined;
+          runGit(undefined, ['-C', abs, 'log', '-1', '--format=%cd', '--date=short', '--', path], {
+            stdio: ['ignore', 'pipe', 'ignore'],
+          }).trim() || undefined;
       } catch {
         committedAt = undefined;
       }
@@ -1005,8 +1000,8 @@ function changedFilesOf(
     );
   }
   try {
-    const out = execFileSync(
-      'git',
+    const out = runGit(
+      undefined,
       [
         '-C',
         isAbsolute(root) ? root : resolve(repoRoot, root),
@@ -1014,7 +1009,7 @@ function changedFilesOf(
         '--name-only',
         `${input.diffBase}...HEAD`,
       ],
-      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: DIFF_FILES_MAX_BYTES },
+      { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: DIFF_FILES_MAX_BYTES },
     );
     return {
       ok: true,

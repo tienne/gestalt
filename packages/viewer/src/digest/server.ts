@@ -1,10 +1,25 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { isPortAvailable } from '#core/utils/port-finder.js';
+import {
+  JSON_TYPE,
+  LOCAL_SECURITY_HEADERS,
+  TEXT_TYPE,
+  createLocalServer,
+  injectHeadMeta,
+  isLocalHost,
+  isLocalOrigin,
+  listenLocal,
+  readLocalJsonBody,
+  safeDecode,
+  sendLocal,
+  sendRewrittenHtmlFile,
+  type HtmlLengthCache,
+} from '#core/utils/local-server.js';
+import { findAvailablePort } from '#core/utils/port-finder.js';
 import { openInBrowser as openUrlInBrowser } from '#core/utils/open-browser.js';
 import { LIBRARY_CSP, renderDigestLibrary } from './library.js';
 import { SLIDE_VIEWER_JS_SHA256 } from './render-slides.js';
@@ -94,11 +109,10 @@ export const DIGEST_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-const BASE_HEADERS = {
-  'X-Content-Type-Options': 'nosniff',
+const BASE_HEADERS: Record<string, string> = {
+  ...LOCAL_SECURITY_HEADERS,
   // referrer를 아예 안 보내면 유튜브 임베드가 153 오류로 막힌다
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Cache-Control': 'no-store',
 };
 
 /** 뷰어가 세션에 리포트를 만들어 달라고 넣는 자리. 정적 파일 경로와 겹치지 않게 확장자 없는 이름을 쓴다 */
@@ -149,19 +163,8 @@ export const isAllowableHost = (name: string): boolean =>
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest();
 
 /** graph-viz는 7891, pr serve는 7892를 쓴다. 겹치지 않게 7893부터 찾는다 */
-export async function findDigestPort(start = DEFAULT_DIGEST_PORT, attempts = 20): Promise<number> {
-  for (let i = 0; i < attempts; i++) {
-    if (await isPortAvailable(start + i)) return start + i;
-  }
-  throw new Error(`${start}부터 ${start + attempts - 1}까지 빈 포트가 없어요.`);
-}
-
-function safeDecode(raw: string): string | null {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return null;
-  }
+export function findDigestPort(start = DEFAULT_DIGEST_PORT, attempts = 20): Promise<number> {
+  return findAvailablePort(start, attempts);
 }
 
 /**
@@ -179,16 +182,14 @@ export class DigestServer {
   private readonly templates: Pick<DigestTemplate, 'id' | 'kinds'>[];
   private readonly send: (text: string) => Promise<SendResult>;
   private readonly now: () => number;
-  private readonly hosts: Set<string>;
+  /** 127.0.0.1과 localhost 말고 받는 Host 이름 */
+  private readonly allowHosts: readonly string[];
   private requestTimes: number[] = [];
   private readonly sessionCache: SessionPidCache = {};
   // 세션에 넣은 요청과 그때의 digest.html 수정 시각. 같은 요청이 다시 와도 페이지가 그대로면 넣지 않는다
   private readonly recentRequests = new Map<string, { at: number; pageMtime: number }>();
   // 뷰어가 기다리는 동안 HEAD를 계속 보낸다. 파일이 그대로면 다시 읽지 않고 토큰을 끼운 길이를 쓴다
-  private readonly htmlLengths = new Map<
-    string,
-    { mtimeMs: number; size: number; length: number }
-  >();
+  private readonly htmlLengths: HtmlLengthCache = new Map();
 
   constructor(root: string, opts: DigestServerOptions = {}) {
     this.root = realpathSync(root);
@@ -198,26 +199,12 @@ export class DigestServer {
     for (const h of opts.allowHosts ?? []) {
       if (!isAllowableHost(h)) throw new Error(`호스트 이름 꼴이 아니에요: ${h}`);
     }
-    this.hosts = new Set(['127.0.0.1', 'localhost', ...(opts.allowHosts ?? [])]);
+    this.allowHosts = [...(opts.allowHosts ?? [])];
   }
 
-  start(port: number): Promise<void> {
-    return new Promise((resolveStart, reject) => {
-      this.server = createServer((req, res) => {
-        try {
-          this.handle(req, res);
-        } catch (err) {
-          process.stderr.write(`[digest] request failed: ${(err as Error).message}\n`);
-          if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('Internal Server Error');
-        }
-      });
-      this.server.once('error', reject);
-      this.server.listen(port, '127.0.0.1', () => {
-        this.server!.off('error', reject);
-        resolveStart();
-      });
-    });
+  async start(port: number): Promise<void> {
+    this.server = createLocalServer('digest', (req, res) => this.handle(req, res));
+    await listenLocal(this.server, port);
   }
 
   stop(): Promise<void> {
@@ -242,12 +229,7 @@ export class DigestServer {
     text: string,
     extra: Record<string, string> = {},
   ) {
-    res.writeHead(status, {
-      ...BASE_HEADERS,
-      'Content-Type': 'text/plain; charset=utf-8',
-      ...extra,
-    });
-    res.end(text);
+    sendLocal(res, status, TEXT_TYPE, text, { ...BASE_HEADERS, ...extra });
   }
 
   private handle(req: IncomingMessage, res: ServerResponse): void {
@@ -256,8 +238,7 @@ export class DigestServer {
       return this.deny(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
     }
     // 127.0.0.1에만 바인딩해도 DNS 리바인딩이면 남의 이름으로 여기 닿는다
-    const host = (req.headers.host ?? '').split(':')[0]!.toLowerCase();
-    if (!this.hosts.has(host)) return this.deny(res, 403, 'Forbidden');
+    if (!isLocalHost(req, this.allowHosts)) return this.deny(res, 403, 'Forbidden');
     if (isRequest) return this.handleRequest(req, res);
 
     const [path, ...query] = (req.url ?? '/').split('?');
@@ -292,50 +273,23 @@ export class DigestServer {
 
     if (ext === '.html') {
       // 토큰은 디스크의 HTML에 쓰지 않고 내줄 때만 끼운다. HEAD도 같은 길이를 알린다.
-      // ETag는 디스크 파일의 수정 시각과 크기로 만든다. 요청을 넣은 뷰어가 HEAD로 이 값이 바뀌는지 보고 다시 그려진 페이지를 연다
-      const { mtimeMs, size } = statSync(real);
-      const known = this.htmlLengths.get(real);
-      const fresh = known && known.mtimeMs === mtimeMs && known.size === size;
-      const body =
-        req.method === 'HEAD' && fresh
-          ? null
-          : Buffer.from(this.withToken(readFileSync(real, 'utf8')), 'utf8');
-      if (body) this.htmlLengths.set(real, { mtimeMs, size, length: body.length });
-      res.writeHead(200, {
-        ...BASE_HEADERS,
-        'Content-Type': MIME[ext]!,
-        'Content-Security-Policy': DIGEST_CSP,
-        'Content-Length': String(body ? body.length : known!.length),
-        ETag: `"${Math.floor(mtimeMs)}-${size}"`,
-      });
-      return void res.end(req.method === 'HEAD' || !body ? undefined : body);
+      // 요청을 넣은 뷰어가 HEAD로 ETag가 바뀌는지 보고 다시 그려진 페이지를 연다
+      return sendRewrittenHtmlFile(
+        req,
+        res,
+        real,
+        (html) => injectHeadMeta(html, TOKEN_META_NAME, this.token),
+        { ...BASE_HEADERS, 'Content-Type': MIME[ext]!, 'Content-Security-Policy': DIGEST_CSP },
+        this.htmlLengths,
+      );
     }
     res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': MIME[ext]! });
     if (req.method === 'HEAD') return void res.end();
     this.stream(res, real);
   }
 
-  /** 첫 </head> 앞에 토큰 meta를 끼운다. head가 없는 HTML이면 그대로 둔다. 그 페이지는 복사 모드로 돈다 */
-  private withToken(html: string): string {
-    const at = html.indexOf('</head>');
-    if (at < 0) return html;
-    return `${html.slice(0, at)}<meta name="${TOKEN_META_NAME}" content="${this.token}">\n${html.slice(at)}`;
-  }
-
   private reply(res: ServerResponse, status: number, code: RequestCode): void {
-    res.writeHead(status, { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ ok: code === 'sent', code }));
-  }
-
-  // 루프백은 포트까지 같은 http 출처만 받는다. 넘겨받은 이름은 앞단 프록시가 https로 받아 넘기는 경우가 있어 https 출처도 받는다
-  private allowedOrigin(origin: string, port: number | undefined): boolean {
-    if (port === undefined) return false;
-    if (origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`) return true;
-    for (const h of this.hosts) {
-      if (h === '127.0.0.1' || h === 'localhost') continue;
-      if (origin === `https://${h}` || origin === `http://${h}:${port}`) return true;
-    }
-    return false;
+    sendLocal(res, status, JSON_TYPE, JSON.stringify({ ok: code === 'sent', code }), BASE_HEADERS);
   }
 
   /**
@@ -344,9 +298,7 @@ export class DigestServer {
    * 사전 요청(OPTIONS)부터 405로 막힌다. 세션에 들어가는 글은 검사를 통과한 값으로 서버가 다시 조립한다
    */
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
-    const port = this.port;
-    const origin = req.headers.origin;
-    if (!origin || !this.allowedOrigin(origin, port)) {
+    if (!isLocalOrigin(req.headers.origin, this.port, this.allowHosts)) {
       req.resume();
       return this.reply(res, 403, 'forbidden');
     }
@@ -355,39 +307,18 @@ export class DigestServer {
       req.resume();
       return this.reply(res, 403, 'forbidden');
     }
-    const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-    if (type !== 'application/json') {
-      req.resume();
-      return this.reply(res, 415, 'unsupported_media_type');
-    }
-    if (Number(req.headers['content-length'] ?? 0) > REQUEST_MAX_BYTES) {
-      req.resume();
-      return this.reply(res, 413, 'too_large');
-    }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let over = false;
-    req.on('data', (c: Buffer) => {
-      if (over) return;
-      size += c.length;
-      if (size > REQUEST_MAX_BYTES) {
-        over = true;
-        // 남은 본문을 받지 않고 끊는다. 응답을 다 보낸 뒤에 끊어야 뷰어가 413을 받는다
-        res.setHeader('Connection', 'close');
-        res.once('finish', () => req.destroy());
-        this.reply(res, 413, 'too_large');
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on('error', () => res.destroy());
-    req.on('end', () => {
-      if (over) return;
-      void this.dispatchRequest(Buffer.concat(chunks).toString('utf8'), res).catch((err) => {
-        process.stderr.write(`[digest] request failed: ${(err as Error).message}\n`);
-        if (!res.headersSent) this.reply(res, 500, 'send_failed');
-      });
-    });
+    readLocalJsonBody(
+      req,
+      res,
+      REQUEST_MAX_BYTES,
+      (r) => this.reply(res, r.status, r.code),
+      (raw) => {
+        void this.dispatchRequest(raw, res).catch((err) => {
+          process.stderr.write(`[digest] request failed: ${(err as Error).message}\n`);
+          if (!res.headersSent) this.reply(res, 500, 'send_failed');
+        });
+      },
+    );
   }
 
   private async dispatchRequest(raw: string, res: ServerResponse): Promise<void> {

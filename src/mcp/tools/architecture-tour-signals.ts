@@ -2,12 +2,12 @@
  * 투어가 레포에서 읽는 단서. 파일 목록, 매니페스트와 .env 예시에서 뽑는 스택 신호, 코드 파일의 외부 import,
  * package.json의 진입점 후보와 이름이다. viewer의 stack-match와 layer-evidence가 이 값을 받는다
  */
-import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, extname, resolve } from 'node:path';
 import { isInsideRoot } from '#core/utils/inside-root.js';
 import type { ImportEvidence } from '#viewer/architecture/layer-evidence.js';
 import type { ManifestDependency, StackSignals } from '#viewer/architecture/stack-match.js';
+import { runGit } from '#core/utils/git.js';
 
 /** 파일 하나를 읽는 크기 상한 */
 export const SCAN_BYTES_LIMIT = 256 * 1024;
@@ -47,10 +47,8 @@ export interface RepoFiles {
 /** git이 추적하는 파일. git 레포가 아니면 깊이를 제한해 직접 훑는다 */
 export function listRepoFiles(repoRoot: string): RepoFiles {
   try {
-    const out = execFileSync('git', ['-C', repoRoot, 'ls-files', '-z'], {
-      encoding: 'utf-8',
+    const out = runGit(undefined, ['-C', repoRoot, 'ls-files', '-z'], {
       stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 64 * 1024 * 1024,
     });
     const files = out.split('\0').filter((f) => f.length > 0);
     if (files.length > 0) {

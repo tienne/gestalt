@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { SearchBackend, SearchBackendKind } from './types.js';
 import { errorMessage } from '#core/core/errors.js';
+import { spawnGit } from '#core/utils/git.js';
 
 export interface SearchHit {
   /** owner/name 표기 */
@@ -115,8 +115,8 @@ export class LocalCloneBackend implements CodeSearchBackend {
       const args = source.ref
         ? ['-C', source.dir, 'ls-tree', '-r', '--name-only', source.ref]
         : ['-C', source.dir, 'ls-files'];
-      const r = spawnSync('git', ['-c', 'core.quotepath=false', ...args], {
-        encoding: 'utf8',
+      const r = spawnGit(undefined, args, {
+        config: { 'core.quotepath': 'false' },
         maxBuffer: 256 * 1024 * 1024,
       });
       if (r.status === 0) {
@@ -189,7 +189,7 @@ const gitRootCache = new Map<string, boolean>();
 function isGitRoot(dir: string): boolean {
   const cached = gitRootCache.get(dir);
   if (cached !== undefined) return cached;
-  const r = spawnSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  const r = spawnGit(undefined, ['-C', dir, 'rev-parse', '--show-toplevel']);
   const ok = r.status === 0 && realpathSync(r.stdout.trim()) === realpathSync(dir);
   gitRootCache.set(dir, ok);
   return ok;
@@ -197,11 +197,19 @@ function isGitRoot(dir: string): boolean {
 
 function grepGitWorktree(source: LocalRepoSource, identifier: string): SearchHit[] | null {
   if (!isGitRoot(source.dir)) return null;
-  const r = spawnSync(
-    'git',
-    ['-C', source.dir, 'grep', '-n', '-F', '-I', '--null', '--no-color', '-e', identifier, '--'],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-  );
+  const r = spawnGit(undefined, [
+    '-C',
+    source.dir,
+    'grep',
+    '-n',
+    '-F',
+    '-I',
+    '--null',
+    '--no-color',
+    '-e',
+    identifier,
+    '--',
+  ]);
   if (r.error) return null;
   if (r.status === 1) return [];
   if (r.status !== 0) return null;
@@ -249,24 +257,20 @@ function grepWorktree(source: LocalRepoSource, identifier: string): SearchHit[] 
 
 function grepRef(source: LocalRepoSource, identifier: string): SearchHit[] {
   const ref = source.ref!;
-  const r = spawnSync(
-    'git',
-    [
-      '-C',
-      source.dir,
-      'grep',
-      '-n',
-      '-F',
-      '-I',
-      '--null',
-      '--no-color',
-      '-e',
-      identifier,
-      ref,
-      '--',
-    ],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-  );
+  const r = spawnGit(undefined, [
+    '-C',
+    source.dir,
+    'grep',
+    '-n',
+    '-F',
+    '-I',
+    '--null',
+    '--no-color',
+    '-e',
+    identifier,
+    ref,
+    '--',
+  ]);
   if (r.error) throw r.error;
   // status 1은 매치 없음이다
   if (r.status === 1) return [];

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { log } from '#core/core/log.js';
+import { tryGit } from '#core/utils/git.js';
 
 export type RepoVisibilityVerdict = 'public' | 'private';
 
@@ -42,16 +43,11 @@ const SLUG = /^[A-Za-z0-9_.][A-Za-z0-9_.-]*\/[A-Za-z0-9_.][A-Za-z0-9_.-]*$/;
 
 const defaultDeps: RepoVisibilityDeps = {
   readRemoteUrl(repoRoot) {
-    try {
-      const out = execFileSync('git', ['-C', repoRoot, 'remote', 'get-url', 'origin'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        timeout: GIT_TIMEOUT_MS,
-      }).trim();
-      return out || null;
-    } catch {
-      return null;
-    }
+    const out = tryGit(undefined, ['-C', repoRoot, 'remote', 'get-url', 'origin'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: GIT_TIMEOUT_MS,
+    })?.trim();
+    return out || null;
   },
   ghRepoView(slug, repoRoot) {
     return execFileSync('gh', ['repo', 'view', slug, '--json', 'visibility'], {

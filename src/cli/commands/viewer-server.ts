@@ -1,12 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import {
   DEFAULT_VIEWER_PORT,
   HTML_TYPE,
   LOCAL_HOST,
   TEXT_TYPE,
+  createLocalServer,
   listenLocal,
+  logLocalServerErrors,
   rejectLocalRequest,
   sendLocal,
 } from '#core/utils/local-server.js';
@@ -244,21 +246,13 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
 
   const wanted = opts.port ?? DEFAULT_VIEWER_PORT;
   const port = wanted === 0 ? 0 : await findAvailablePort(wanted);
-  const server: Server = createServer((req, res) => {
-    try {
-      handle(req, res);
-    } catch (err) {
-      process.stderr.write(`[viewer] request failed: ${errorText(err)}\n`);
-      if (!res.headersSent) sendLocal(res, 500, TEXT_TYPE, 'Internal Server Error');
-      else res.end();
-    }
-  });
+  const server: Server = createLocalServer('viewer', handle);
   const bound = await listenLocal(server, port);
   if (opts.unref) server.unref();
   // 단계 캔버스 JSON의 세션 링크는 오르카 터미널이 열어서 이 서버의 절대 주소여야 한다.
   // listen 콜백 뒤로 이어지는 이 자리는 첫 요청보다 먼저 돈다
   order.setStageBlickBase(`http://${LOCAL_HOST}:${bound}/`);
-  server.on('error', (err) => process.stderr.write(`[viewer] server error: ${err.message}\n`));
+  logLocalServerErrors(server, 'viewer');
   return {
     url: `http://${LOCAL_HOST}:${bound}/`,
     port: bound,

@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { ShareFeed, ShareFrame } from './feed.js';
 import { renderViewerHtml } from './viewer-html.js';
 import { errorMessage } from '#core/core/errors.js';
+import { createLocalServer, listenLocal, logLocalServerErrors } from '#core/utils/local-server.js';
 
 export interface ViewerShare {
   stream: ShareFeed;
@@ -107,28 +107,13 @@ export class ViewerServer {
     this.maxLiveBacklogBytes = options.maxLiveBacklogBytes ?? MAX_LIVE_BACKLOG_BYTES;
   }
 
-  start(port = 0): Promise<number> {
-    return new Promise((resolve, reject) => {
-      this.server = createServer((req, res) => {
-        // 핸들러가 던지면 uncaughtException으로 데몬이 죽는다. 요청 대상이 `//[`처럼 URL로
-        // 안 읽히면 new URL이 던지는데 이 포트에 닿는 누구나 그런 요청을 보낼 수 있다
-        try {
-          this.handle(req, res);
-        } catch (err) {
-          process.stderr.write(`[peer-viewer] request failed: ${errorMessage(err)}\n`);
-          if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('Internal Server Error');
-        }
-      });
-      this.server.once('error', reject);
-      this.server.listen(port, '127.0.0.1', () => {
-        this.server!.off('error', reject);
-        this.server!.on('error', (err) => {
-          process.stderr.write(`[peer-viewer] server error: ${err.message}\n`);
-        });
-        resolve(this.port!);
-      });
-    });
+  async start(port = 0): Promise<number> {
+    // 요청 대상이 `//[`처럼 URL로 안 읽히면 new URL이 던지는데 이 포트에 닿는 누구나 그런 요청을 보낼 수 있다.
+    // createLocalServer가 그걸 잡아 데몬이 안 죽게 한다
+    this.server = createLocalServer('peer-viewer', (req, res) => this.handle(req, res));
+    const bound = await listenLocal(this.server, port);
+    logLocalServerErrors(this.server, 'peer-viewer');
+    return bound;
   }
 
   get port(): number | undefined {
