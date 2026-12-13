@@ -15,7 +15,11 @@ import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { SessionManager, type InterviewOptions } from './session.js';
 import { detectProjectType } from './brownfield.js';
 import { type RescoreSetting, recordScoreWithRescore, applyRescore } from './rescore.js';
-import { ContextCompressor, type CompressionContext } from './context-compressor.js';
+import {
+  ContextCompressor,
+  UNCOMPRESSED_RECENT_ROUNDS,
+  type CompressionContext,
+} from './context-compressor.js';
 
 export interface FlowStart {
   session: InterviewSession;
@@ -24,9 +28,6 @@ export interface FlowStart {
   /** 첫 질문에 쓸 원칙 */
   principle: GestaltPrinciple;
 }
-
-/** 압축하지 않고 남겨 두는 최근 라운드 수. ContextCompressor가 프롬프트에서 빼는 수와 같다 */
-const UNCOMPRESSED_RECENT_ROUNDS = 3;
 
 /**
  * 인터뷰에서 모델 호출을 뺀 나머지 흐름이다.
