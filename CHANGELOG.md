@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.194.0] - 2026-12-13
+
+### Changed
+
+- **스킬 여러 곳에 거의 같게 적혀 있던 어투 검사 절차를 공유 문서로 옮겼어요.** jira-create, slack-send, presentation, pr, local-pr, review(세 곳), review-loop의 공통 부분을 `_shared/humanize-scan.md` 한 곳으로 모았어요.
+  - 파일 쓰기 도구로 쓰라는 규칙, 종료 코드 뜻, register, 정리, gestalt를 못 부를 때의 처리는 공유 문서에 적었어요. 각 스킬에는 포인터와 register, scanTmp 위치, 재시도 대상, exit 12 처리처럼 스킬마다 다른 값만 남겼어요.
+- **rule-writer의 옛 규칙 함수를 지우고 AGENTS.md 헬퍼를 한 벌로 합쳤어요.** `writeGestaltRule`, `updateGestaltRule`, `deleteGestaltRule`은 테스트만 불렀고 실제 경로는 `formatRuleContent`와 `IHostAdapter`예요. 세 함수와 그 테스트를 지웠어요.
+  - host-adapter가 글자까지 같게 따로 들고 있던 AGENTS.md 구간 헬퍼와 규칙 파일 경로는 engine의 rule-writer가 export하고 host-adapter가 가져다 써요.
+- **패키지 vitest 설정을 공통 팩토리 하나로 모았어요.** `packages/*/vitest.config.ts` 여덟 개가 바이트까지 같아서 루트 `vitest.package.ts`의 `definePackageConfig()`로 옮겼고 패키지 설정은 그걸 부르기만 해요.
+  - Nx `testConfig` 입력에 새 파일을 넣었어요. 패키지별 `vitest list` 개수는 바꾸기 전과 같아요.
+
+### Removed
+
+- **코드 그래프의 안 쓰는 요약 provider 세 개를 지웠어요.** `providers/`의 Anthropic, OpenAI, Gemini 구현은 어디서도 만들지 않았어요. `SummaryProvider` 인터페이스와 엔진의 `summaryProvider` 옵션은 그대로예요.
+
+### Security
+
+- **graph-viz 서버와 화면을 다른 로컬 뷰어와 같은 방식으로 막았어요.** `/api/graph`의 `Access-Control-Allow-Origin: *`를 지우고 Host와 Sec-Fetch-Site 검사, nosniff 같은 보안 헤더, 핸들러 예외 처리를 붙였어요.
+  - 노드 `doc`에 `</script>`가 있으면 인라인 스크립트가 끊기던 문제를 core의 `jsonForScript`로 막았어요.
+  - Ctrl+C로 끌 때 서버 close가 실패해도 프로세스가 끝나요.
+
 ## [0.193.0] - 2026-12-13
 
 ### Added
