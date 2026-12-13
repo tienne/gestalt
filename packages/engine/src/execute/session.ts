@@ -34,8 +34,12 @@ import { BASELINE_EVENT_DIRTY_LIMIT, DEFAULT_SESSION_TTL_MS } from '#core/core/c
 import { logger } from '#core/core/logger.js';
 import type { IEventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
-import { ExecuteSessionRepository, buildShortCircuitEvaluation } from './repository.js';
-import { computeReadyTaskIds } from './parallel-groups.js';
+import {
+  ExecuteSessionRepository,
+  applyTaskResult,
+  buildShortCircuitEvaluation,
+  upsertTaskResult,
+} from './repository.js';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
 
 // evolve_fix 프롬프트가 출력 끝 500자를 쓰므로 그보다 넉넉히 끝을 남긴다
@@ -393,30 +397,7 @@ export class ExecuteSessionManager {
 
   addTaskResult(sessionId: string, taskResult: TaskExecutionResult): void {
     const session = this.get(sessionId);
-    // Replace if already exists (retry case), otherwise push
-    const existingIdx = session.taskResults.findIndex((r) => r.taskId === taskResult.taskId);
-    if (existingIdx >= 0) {
-      session.taskResults[existingIdx] = taskResult;
-    } else {
-      session.taskResults.push(taskResult);
-    }
-    // Track completed task IDs for resume support
-    if (
-      taskResult.status === 'completed' &&
-      !session.completedTaskIds.includes(taskResult.taskId)
-    ) {
-      session.completedTaskIds.push(taskResult.taskId);
-    }
-    // nextTaskId를 nextTaskIds[0]에서 파생시켜 둘의 불일치를 구조적으로 차단한다
-    const plan = session.executionPlan;
-    if (plan) {
-      session.nextTaskIds = computeReadyTaskIds(
-        plan.atomicTasks,
-        plan.dagValidation.topologicalOrder,
-        session.completedTaskIds,
-      );
-      session.nextTaskId = session.nextTaskIds[0] ?? null;
-    }
+    applyTaskResult(session, taskResult);
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EXECUTE_TASK_COMPLETED, {
@@ -600,12 +581,7 @@ export class ExecuteSessionManager {
 
   addEvolveTaskResult(sessionId: string, taskResult: TaskExecutionResult): void {
     const session = this.get(sessionId);
-    const existingIdx = session.taskResults.findIndex((r) => r.taskId === taskResult.taskId);
-    if (existingIdx >= 0) {
-      session.taskResults[existingIdx] = taskResult;
-    } else {
-      session.taskResults.push(taskResult);
-    }
+    upsertTaskResult(session, taskResult);
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVOLVE_TASK_COMPLETED, {
