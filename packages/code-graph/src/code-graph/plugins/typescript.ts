@@ -152,10 +152,16 @@ export const typescriptPlugin: AnalyzerPlugin = {
   parse(filePath: string, content: string): ParseResult {
     const fileHash = hashContent(content);
     const nodes: CodeGraphNode[] = [];
+    const nodeIds = new Set<string>();
     const edges: CodeGraphEdge[] = [];
     const now = Date.now();
     const isTest = isTestFile(filePath);
     const edgeByKey = new Map<string, CodeGraphEdge>();
+
+    function addNode(node: CodeGraphNode): void {
+      nodeIds.add(node.id);
+      nodes.push(node);
+    }
 
     function addEdge(
       kind: EdgeKind,
@@ -186,7 +192,7 @@ export const typescriptPlugin: AnalyzerPlugin = {
     }
 
     const fileNodeId = `file:${filePath}`;
-    nodes.push({
+    addNode({
       id: fileNodeId,
       kind: NodeKind.File,
       name: basename(filePath),
@@ -202,9 +208,9 @@ export const typescriptPlugin: AnalyzerPlugin = {
       const name = node.name.getText(sourceFile);
       if (!name) return;
       const typeId = `type:${filePath}:${name}`;
-      if (nodes.find((n) => n.id === typeId)) return;
+      if (nodeIds.has(typeId)) return;
       const { lineStart, lineEnd } = getNodePosition(node, sourceFile);
-      nodes.push({
+      addNode({
         id: typeId,
         kind: NodeKind.Type,
         name,
@@ -235,9 +241,8 @@ export const typescriptPlugin: AnalyzerPlugin = {
         if (name) {
           const { lineStart, lineEnd } = getNodePosition(node, sourceFile);
           const fnId = `function:${filePath}:${name}`;
-          const existing = nodes.find((n) => n.id === fnId);
-          if (!existing) {
-            nodes.push({
+          if (!nodeIds.has(fnId)) {
+            addNode({
               id: fnId,
               kind: NodeKind.Function,
               name,
@@ -259,9 +264,8 @@ export const typescriptPlugin: AnalyzerPlugin = {
         if (name) {
           const { lineStart, lineEnd } = getNodePosition(node, sourceFile);
           const classId = `class:${filePath}:${name}`;
-          const existing = nodes.find((n) => n.id === classId);
-          if (!existing) {
-            nodes.push({
+          if (!nodeIds.has(classId)) {
+            addNode({
               id: classId,
               kind: NodeKind.Class,
               name,
