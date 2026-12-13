@@ -635,7 +635,7 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > python — 상대
     {
       "kind": "CONTAINS",
       "line": 9,
-      "sourceId": "file:/repo/app/animals.py",
+      "sourceId": "class:/repo/app/animals.py:Animal",
       "targetId": "class:/repo/app/animals.py:Meta",
     },
     {

@@ -391,6 +391,45 @@ describe('정규식 언어 플러그인 선언 인식', () => {
       'file:github.com/acme/dot',
     ]);
   });
+
+  it('python — 중첩 클래스는 바깥 클래스가 품고 깊이 들여쓴 메서드도 잡되 함수 안 함수는 건너뛴다', () => {
+    const src = [
+      'class Outer:',
+      '    class Inner:',
+      '        def inner_method(self):',
+      '            def local():',
+      '                pass',
+      '    if TYPE_CHECKING:',
+      '        def typed(self):',
+      '            """',
+      'def in_docstring():',
+      '            """',
+      '            pass',
+      '    def outer_method(self):',
+      '        pass',
+      'def top():',
+      '    class Local:',
+      '        def local_method(self):',
+      '            pass',
+    ].join('\n');
+    const filePath = '/repo/app/nested.py';
+    const result = pythonPlugin.parse(filePath, src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'inner_method',
+      'typed',
+      'outer_method',
+      'top',
+      'local_method',
+    ]);
+    const classContainers = result.edges
+      .filter((e) => e.kind === EdgeKind.CONTAINS && e.targetId.startsWith('class:'))
+      .map((e) => [e.sourceId, e.targetId]);
+    expect(classContainers).toEqual([
+      [`file:${filePath}`, `class:${filePath}:Outer`],
+      [`class:${filePath}:Outer`, `class:${filePath}:Inner`],
+      [`file:${filePath}`, `class:${filePath}:Local`],
+    ]);
+  });
 });
 
 describe('LineGraphBuilder 엣지 중복 제거', () => {
