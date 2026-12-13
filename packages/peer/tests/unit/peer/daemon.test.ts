@@ -520,23 +520,26 @@ describe('PeerDaemon', () => {
       network: { shareControl(id: string): unknown };
       writeWatching(): void;
     };
-    vi.spyOn(inner.network, 'shareControl').mockReturnValue({
+    const shareControl = vi.spyOn(inner.network, 'shareControl').mockReturnValue({
       watchers: ['alice'],
       pending: [],
       blocked: [],
       peeks: [],
     });
-    vi.mocked(writeTextAtomic).mockClear();
-    inner.writeWatching();
+    try {
+      vi.mocked(writeTextAtomic).mockClear();
+      inner.writeWatching();
 
-    const file = join(root, 'watching', sessionId);
-    expect(existsSync(file)).toBe(true);
-    expect(vi.mocked(writeTextAtomic)).toHaveBeenCalledWith(
-      file,
-      expect.any(String),
-      expect.objectContaining({ mode: 0o600, hiddenTmp: true }),
-    );
-    vi.restoreAllMocks();
+      const file = join(root, 'watching', sessionId);
+      expect(existsSync(file)).toBe(true);
+      expect(vi.mocked(writeTextAtomic)).toHaveBeenCalledWith(
+        file,
+        expect.any(String),
+        expect.objectContaining({ mode: 0o600, hiddenTmp: true }),
+      );
+    } finally {
+      shareControl.mockRestore();
+    }
   });
 
   it('열린 IPC 연결이 있어도 stop이 끝난다', async () => {
