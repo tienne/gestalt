@@ -9,7 +9,8 @@ import {
   swiftPlugin,
   typescriptPlugin,
 } from '#code-graph/code-graph/plugins/index.js';
-import { NodeKind } from '#code-graph/code-graph/types.js';
+import { LineGraphBuilder } from '#code-graph/code-graph/plugins/line-plugin.js';
+import { EdgeKind, NodeKind } from '#code-graph/code-graph/types.js';
 import type { AnalyzerPlugin, ParseResult } from '#code-graph/code-graph/types.js';
 
 // 정규식 플러그인 일곱 개의 parse() 결과를 그대로 고정한다. 노드 id 꼴과 엣지 종류는
@@ -282,6 +283,63 @@ describe('정규식 언어 플러그인 parse() 결과 고정', () => {
   });
 });
 
+describe('정규식 언어 플러그인 엣지 경계', () => {
+  it('python — 절대 경로 from import도 엣지가 되고 같은 대상은 한 번만 남는다', () => {
+    const { edges } = stable(
+      pythonPlugin.parse(
+        '/repo/app/a.py',
+        'from /abs/pkg import thing\nfrom /abs/pkg import other\n',
+      ),
+    );
+    expect(edges).toEqual([
+      {
+        kind: EdgeKind.IMPORTS_FROM,
+        sourceId: 'file:/repo/app/a.py',
+        targetId: 'file:/abs/pkg',
+        line: 1,
+      },
+    ]);
+  });
+
+  it('java — 같은 부모를 두 번 상속해도 INHERITS 엣지는 하나다', () => {
+    const { edges } = javaPlugin.parse(
+      '/repo/src/main/A.java',
+      'public class A extends Base {\n}\npublic class A extends Base {\n}\n',
+    );
+    expect(edges.filter((e) => e.kind === EdgeKind.INHERITS)).toHaveLength(1);
+  });
+
+  it('kotlin — 같은 부모를 두 번 상속해도 INHERITS 엣지는 하나다', () => {
+    const { edges } = kotlinPlugin.parse(
+      '/repo/src/main/A.kt',
+      'class A : Base()\nclass A : Base()\n',
+    );
+    expect(edges.filter((e) => e.kind === EdgeKind.INHERITS)).toHaveLength(1);
+  });
+});
+
+describe('LineGraphBuilder 엣지 중복 제거', () => {
+  it('같은 종류와 양끝이면 한 번만 넣는다', () => {
+    const graph = new LineGraphBuilder('/repo/a.java', '', false);
+    const id = graph.addDeclaration(NodeKind.Class, 'A', 1);
+    graph.addInherits(id, 'Base', 1);
+    graph.addInherits(id, 'Base', 2);
+    expect(graph.result().edges.filter((e) => e.kind === EdgeKind.INHERITS)).toHaveLength(1);
+  });
+
+  it('양끝이 같아도 종류가 다르면 둘 다 남긴다', () => {
+    const graph = new LineGraphBuilder('/repo/a.java', '', false);
+    const id = graph.addDeclaration(NodeKind.Class, 'A', 1);
+    graph.addDeclaration(NodeKind.Class, 'Base', 1, id);
+    graph.addInherits(id, 'Base', 1);
+    const between = graph
+      .result()
+      .edges.filter((e) => e.sourceId === id && e.targetId === graph.idOf(NodeKind.Class, 'Base'))
+      .map((e) => e.kind);
+    expect(between).toEqual([EdgeKind.CONTAINS, EdgeKind.INHERITS]);
+  });
+});
+
 describe('정규식 언어 플러그인 테스트 파일 판정', () => {
   const cases: [AnalyzerPlugin, string, boolean][] = [
     [goPlugin, '/repo/pkg/store.go', false],
@@ -347,5 +405,42 @@ namespace Inner {
   it('같은 이름은 처음 선언 하나만 남기고 doc과 줄 범위를 그대로 담는다', () => {
     const { nodes } = stable(typescriptPlugin.parse('/repo/src/config.ts', TS));
     expect(nodes.filter((n) => n.kind === NodeKind.Type)).toMatchSnapshot();
+  });
+
+  it('type과 interface가 같은 이름이면 먼저 나온 쪽이 남는다', () => {
+    const src = [
+      'export type Foo = { a: string };',
+      'export interface Foo { b: number }',
+      'export interface Bar {}',
+      'export type Bar = number;',
+    ].join('\n');
+    const { nodes } = stable(typescriptPlugin.parse('/repo/src/foo.ts', src));
+    expect(nodes).toEqual([
+      {
+        id: 'file:/repo/src/foo.ts',
+        kind: NodeKind.File,
+        name: 'foo.ts',
+        filePath: '/repo/src/foo.ts',
+        isTest: false,
+      },
+      {
+        id: 'type:/repo/src/foo.ts:Foo',
+        kind: NodeKind.Type,
+        name: 'Foo',
+        filePath: '/repo/src/foo.ts',
+        lineStart: 1,
+        lineEnd: 1,
+        isTest: false,
+      },
+      {
+        id: 'type:/repo/src/foo.ts:Bar',
+        kind: NodeKind.Type,
+        name: 'Bar',
+        filePath: '/repo/src/foo.ts',
+        lineStart: 3,
+        lineEnd: 3,
+        isTest: false,
+      },
+    ]);
   });
 });
