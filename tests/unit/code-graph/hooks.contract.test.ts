@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
 import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
@@ -415,7 +415,11 @@ describe('기동 경계', () => {
         else if (!spec.startsWith('node:')) pkgs.add(spec);
       }
     }
-    for (const f of seen) for (const re of forbidden) expect(f).not.toMatch(re);
+    // 체크아웃 폴더 이름(예: 워크트리 이름에 든 plugins/)에 걸리지 않게 레포 기준 경로로 본다
+    for (const f of seen) {
+      const repoPath = `/${relative(process.cwd(), f)}`;
+      for (const re of forbidden) expect(repoPath).not.toMatch(re);
+    }
     for (const p of forbiddenPkgs) expect([...pkgs]).not.toContain(p);
   });
 });
