@@ -8,6 +8,7 @@ import { isHarnessPath } from './identifiers.js';
 import type { DetectionCache, Identifier, RelatedRepo, UnresolvedRepo } from './types.js';
 import { resolveRemoteUrl } from './remote-url.js';
 import { tryGit } from '#core/utils/git.js';
+import { githubRepoOf, type GitRemote } from '#core/utils/git-remote.js';
 
 export { isHarnessPath };
 
@@ -177,15 +178,21 @@ export function detectRelatedRepos(
 
 // ── 원격 ──────────────────────────────────────────────
 
+// URL로 받는 scheme. ssh 계열은 git 사용자로만, 나머지는 사용자 없이만 받는다
+const NO_USER_SCHEMES = new Set(['http', 'https', 'git', 'git+http', 'git+https', 'git+git']);
+const GIT_USER_SCHEMES = new Set(['ssh', 'git+ssh']);
+const REPO_PART = /^[\w.-]+$/;
+
+function acceptsRepoUrl(remote: GitRemote): boolean {
+  if (remote.port || !REPO_PART.test(remote.owner ?? '') || !REPO_PART.test(remote.name ?? ''))
+    return false;
+  const gitUser = remote.user?.toLowerCase() === 'git';
+  if (remote.scheme === null || GIT_USER_SCHEMES.has(remote.scheme)) return gitUser;
+  return NO_USER_SCHEMES.has(remote.scheme) && remote.user === null;
+}
+
 export function parseGitHubRepo(input: string): RepoRef | null {
-  const s = input.trim();
-  const url = s.match(
-    /^(?:git\+)?(?:https?:\/\/|ssh:\/\/git@|git@|git:\/\/)(?:www\.)?github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i,
-  );
-  if (url) return { owner: url[1]!, name: url[2]! };
-  const short = s.match(/^(?:github:)?([A-Za-z0-9][\w-]*)\/([\w.-]+?)(?:\.git)?$/);
-  if (short) return { owner: short[1]!, name: short[2]! };
-  return null;
+  return githubRepoOf(input, { allowWww: true, allowShorthand: true, accept: acceptsRepoUrl });
 }
 
 export function readOriginRepo(repoRoot: string): RepoRef | null {
