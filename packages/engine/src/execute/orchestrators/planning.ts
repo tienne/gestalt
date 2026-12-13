@@ -17,6 +17,7 @@ import {
   ExecuteSessionNotFoundError,
   InvalidPlanningStepError,
   PlanRepositoryError,
+  errorMessage,
 } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
 import {
@@ -104,11 +105,7 @@ export class PlanningOrchestrator {
       return ok({ session, executeContext });
     } catch (e) {
       if (e instanceof PlanRepositoryError) return err(e);
-      return err(
-        new ExecuteError(
-          `Failed to start execute session: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new ExecuteError(`Failed to start execute session: ${errorMessage(e)}`));
     }
   }
 
@@ -214,11 +211,7 @@ export class PlanningOrchestrator {
       ) {
         return err(e);
       }
-      return err(
-        new ExecuteError(
-          `Failed to process planning step: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new ExecuteError(`Failed to process planning step: ${errorMessage(e)}`));
     }
   }
 
@@ -304,9 +297,7 @@ export class PlanningOrchestrator {
       if (e instanceof ExecuteSessionNotFoundError || e instanceof PlanRepositoryError) {
         return err(e);
       }
-      return err(
-        new ExecuteError(`Failed to complete plan: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new ExecuteError(`Failed to complete plan: ${errorMessage(e)}`));
     }
   }
 

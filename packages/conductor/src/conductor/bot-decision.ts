@@ -54,6 +54,7 @@ import {
   type ApprovalPolicy,
 } from './trusted-chat-approval.js';
 import type { ChatApprovalOffer, DecisionVia, Gate, OrcaItemSource } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 type StoreCtx = Pick<Ctx, 'store'>;
 
@@ -358,7 +359,7 @@ const EVIDENCE_UNAVAILABLE = 'GitHub에서 PR을 읽지 못했어요';
 /** 계정 이름과 gh stderr가 운영 채팅에 나가지 않게 원문은 stderr에만 남긴다 */
 function evidenceErrorMessage(e: unknown): string {
   if (e instanceof InputError) return e.message;
-  log(`[conductor] bot gate GitHub 조회 실패: ${e instanceof Error ? e.message : String(e)}`);
+  log(`[conductor] bot gate GitHub 조회 실패: ${errorMessage(e)}`);
   return EVIDENCE_UNAVAILABLE;
 }
 

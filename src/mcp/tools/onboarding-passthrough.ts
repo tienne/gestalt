@@ -9,6 +9,7 @@ import { isValidOnboardingSlug, OnboardingStore } from '#viewer/onboarding/store
 import { log } from '#core/core/log.js';
 import { isInsideRoot } from '#core/utils/inside-root.js';
 import type { OnboardingToolInput } from '../schemas.js';
+import { errorMessage } from '#core/core/errors.js';
 
 interface OnboardingFailure {
   ok: false;
@@ -153,8 +154,8 @@ function handleRender(input: OnboardingToolInput, repoRoot: string): object {
     };
     return result;
   } catch (e) {
-    log(`ges_onboarding render 실패: ${e instanceof Error ? e.message : String(e)}`);
-    return fail('RENDER_FAILED', e instanceof Error ? e.message : String(e));
+    log(`ges_onboarding render 실패: ${errorMessage(e)}`);
+    return fail('RENDER_FAILED', errorMessage(e));
   }
 }
 

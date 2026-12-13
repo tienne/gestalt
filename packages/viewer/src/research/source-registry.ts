@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { log } from '#core/core/log.js';
 import { parseSourceMd, type SourceDefinition } from './source-schema.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export type SourceOrigin = 'builtin' | 'personal';
 
@@ -67,7 +68,7 @@ export class ResearchSourceRegistry {
           overridden: previous !== undefined,
         });
       } catch (e) {
-        problem(e instanceof Error ? e.message : String(e));
+        problem(errorMessage(e));
       }
     }
   }

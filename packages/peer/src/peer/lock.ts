@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
+import { isProcessAlive } from '#core/core/process.js';
 
 export interface DaemonLock {
   path: string;
@@ -99,7 +100,7 @@ async function clearStaleLock(path: string, sock: string): Promise<void> {
   if (!validPid && Date.now() - st.mtimeMs < LOCK_GRACE_MS) {
     throw new Error(`다른 데몬이 같이 뜨는 중이에요: ${sock}`);
   }
-  if (validPid && processAlive(pid)) {
+  if (validPid && isProcessAlive(pid)) {
     const young = Number.isFinite(at) && Date.now() - at < LOCK_GRACE_MS;
     if (young || (await socketAnswers(sock))) {
       throw new Error(`데몬이 이미 떠 있어요 (pid ${pid}): ${sock}`);
@@ -142,16 +143,6 @@ export function readLockPid(root: string): number | undefined {
   const line = text.split('\n')[0] ?? '';
   const pid = Number(line);
   return line !== '' && Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
-}
-
-export function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    // 남의 프로세스면 EPERM이다. 살아 있다
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }
 
 function socketAnswers(sock: string): Promise<boolean> {

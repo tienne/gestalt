@@ -17,6 +17,7 @@ import type { ClientRequest, IncomingMessage } from 'node:http';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { writeTextAtomic } from '#core/core/json-file.js';
 import { PeerDaemon } from '#peer/peer/daemon.js';
 import { DaemonUnavailableError, request } from '#peer/peer/client.js';
 import { PeerState } from '#peer/peer/state.js';
@@ -25,6 +26,11 @@ import { MAX_REQUEST_BYTES } from '#peer/peer/protocol.js';
 import { MAX_VIEWERS_PER_SHARE } from '#peer/peer/viewer.js';
 import type { DaemonStatus, ShareInfo } from '#peer/peer/protocol.js';
 import { FAKE_HOME, FAKE_SECRETS, fixtureText } from '../../fixtures/peer/transcript.js';
+
+vi.mock('#core/core/json-file.js', async (importOriginal) => {
+  const m = await importOriginal<typeof import('#core/core/json-file.js')>();
+  return { ...m, writeTextAtomic: vi.fn(m.writeTextAtomic) };
+});
 
 /** 응답 본문을 다 받거나 `until`이 참이 될 때까지 모은다. SSE는 끝나지 않으므로 끊고 돌려준다 */
 function fetchText(
@@ -504,6 +510,35 @@ describe('PeerDaemon', () => {
     } finally {
       closeShare.mockRestore();
       stderr.mockRestore();
+    }
+  });
+
+  it('보는 중 상태 파일은 0600 권한과 숨은 임시 파일로 원자적으로 쓴다', async () => {
+    const sessionId = randomUUID();
+    await openShare({ sessionId });
+    const inner = daemon as unknown as {
+      network: { shareControl(id: string): unknown };
+      writeWatching(): void;
+    };
+    const shareControl = vi.spyOn(inner.network, 'shareControl').mockReturnValue({
+      watchers: ['alice'],
+      pending: [],
+      blocked: [],
+      peeks: [],
+    });
+    try {
+      vi.mocked(writeTextAtomic).mockClear();
+      inner.writeWatching();
+
+      const file = join(root, 'watching', sessionId);
+      expect(existsSync(file)).toBe(true);
+      expect(vi.mocked(writeTextAtomic)).toHaveBeenCalledWith(
+        file,
+        expect.any(String),
+        expect.objectContaining({ mode: 0o600, hiddenTmp: true }),
+      );
+    } finally {
+      shareControl.mockRestore();
     }
   });
 

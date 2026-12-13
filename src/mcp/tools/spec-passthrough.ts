@@ -11,6 +11,7 @@ import { READINESS_RULE_VERSION } from '#core/core/constants.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export function handleSpecPassthrough(
   engine: PassthroughEngine,
@@ -171,7 +172,7 @@ export function handleSpecPassthrough(
   } catch (e) {
     return JSON.stringify(
       {
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       },
       null,
       2,

@@ -1,5 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 import type { RepoSource } from './repo-source.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 레포에 두는 구조 규칙 파일. 비교 규칙(이름 바뀜, 위험 변경)과 의존 금지 규칙을 한 파일에 적는다.
@@ -141,10 +142,7 @@ export function parseRulesFile(text: string, source = DEFAULT_RULES_PATH): Struc
   try {
     doc = parseYaml(text);
   } catch (err) {
-    throw new StructureRuleError(
-      `YAML을 읽지 못했습니다: ${err instanceof Error ? err.message : String(err)}`,
-      source,
-    );
+    throw new StructureRuleError(`YAML을 읽지 못했습니다: ${errorMessage(err)}`, source);
   }
   if (doc === null || doc === undefined) return emptyRulesFile(source);
   if (!isRecord(doc)) throw new StructureRuleError('최상위는 맵이어야 합니다', source);

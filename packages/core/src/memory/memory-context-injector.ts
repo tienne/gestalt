@@ -1,6 +1,7 @@
 import type { ProjectMemory, ArchitectureDecision, SpecHistoryEntry } from '../core/types.js';
 import { log } from '../core/log.js';
 import { ProjectMemoryStore } from './project-memory-store.js';
+import { errorMessage } from '../core/errors.js';
 
 const RECENT_SPEC_WINDOW = 5;
 const RELATED_SPEC_TOP_K = 3;
@@ -82,7 +83,7 @@ export async function findRelatedSpecs(
     }
     return found.map(toSummary);
   } catch (e) {
-    log(`memory: related spec search unavailable (${e instanceof Error ? e.message : String(e)})`);
+    log(`memory: related spec search unavailable (${errorMessage(e)})`);
     return [];
   } finally {
     clearTimeout(timer);

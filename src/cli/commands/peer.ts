@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { PeerDaemon } from '#peer/peer/daemon.js';
 import { DAEMON_NOT_RUNNING, DaemonUnavailableError, request } from '#peer/peer/client.js';
-import { errMessage } from '#peer/peer/errors.js';
 import {
   claudeConfigDir,
   findCurrentSession,
@@ -34,6 +33,8 @@ import type {
 } from '#peer/peer/protocol.js';
 import { RelayServer } from '#peer/peer/relay.js';
 import { VIEWER_WARNING } from '#peer/peer/viewer-html.js';
+import { errorMessage } from '#core/core/errors.js';
+import { openInBrowser } from '#core/utils/open-browser.js';
 
 interface PeerOptions {
   json?: boolean;
@@ -51,7 +52,7 @@ function resolveRoot(): string {
   try {
     return peerRoot();
   } catch (e) {
-    fail(errMessage(e));
+    fail(errorMessage(e));
   }
 }
 
@@ -82,7 +83,7 @@ async function call<T>(req: PeerRequest, timeoutMs?: number): Promise<T> {
     return res.result;
   } catch (e) {
     if (e instanceof DaemonUnavailableError) fail(noDaemonMessage(req.op, e), EXIT_NO_DAEMON);
-    fail(errMessage(e));
+    fail(errorMessage(e));
   }
 }
 
@@ -106,7 +107,7 @@ export function makeStopHandler(
     void daemon.stop().then(
       () => exit(0),
       (e: unknown) => {
-        logErr(errMessage(e));
+        logErr(errorMessage(e));
         exit(1);
       },
     );
@@ -135,7 +136,7 @@ export async function peerDaemonCommand(
   try {
     await daemon.start();
   } catch (e) {
-    fail(`peer 데몬을 못 띄웠어요: ${errMessage(e)}`);
+    fail(`peer 데몬을 못 띄웠어요: ${errorMessage(e)}`);
   }
 
   console.log(`peer 데몬이 떴어요. 소켓 ${daemon.socketPath}, 뷰어 포트 ${daemon.viewerPort}`);
@@ -149,7 +150,7 @@ export async function peerDaemonCommand(
         rotateDaemonLog(log);
         rotateFailing = false;
       } catch (e) {
-        if (!rotateFailing) console.error(`[peer] 로그 파일을 비우지 못했어요: ${errMessage(e)}`);
+        if (!rotateFailing) console.error(`[peer] 로그 파일을 비우지 못했어요: ${errorMessage(e)}`);
         rotateFailing = true;
       }
     }, DAEMON_LOG_CHECK_MS);
@@ -174,7 +175,7 @@ async function detachCommand(options: PeerOptions, waitMs: number): Promise<void
       const tail = e.tail.length > 0 ? `\n로그 끝 (${e.log}):\n${e.tail.join('\n')}` : '';
       fail(`${e.message}${tail}`);
     }
-    fail(errMessage(e));
+    fail(errorMessage(e));
   }
   // --json이어도 표준 출력의 JSON을 깨지 않게 표준 오류로 낸다
   if (r.rotateError !== undefined) console.error(`로그 파일을 비우지 못했어요: ${r.rotateError}`);
@@ -197,7 +198,7 @@ async function stopCommand(options: PeerOptions, waitMs: number): Promise<void> 
   try {
     r = await stopDaemon({ root, waitMs });
   } catch (e) {
-    fail(errMessage(e));
+    fail(errorMessage(e));
   }
   if (options.json) {
     console.log(JSON.stringify(r));
@@ -379,7 +380,7 @@ export async function peerUnshareCommand(
       else failed.push({ id, error: plainLabel(res.error, 200) ?? '실패했어요' });
     } catch (e) {
       if (e instanceof DaemonUnavailableError) fail(noDaemonMessage('unshare', e), EXIT_NO_DAEMON);
-      failed.push({ id, error: plainLabel(errMessage(e), 200) ?? '실패했어요' });
+      failed.push({ id, error: plainLabel(errorMessage(e), 200) ?? '실패했어요' });
     }
   }
   if (failed.length > 0) process.exitCode = 1;
@@ -597,12 +598,9 @@ export async function peerWatchCommand(
   }
   console.log(`\n${w.url}\n`);
   if (options.open !== false) {
-    try {
-      const { default: open } = await import('open');
-      await open(w.url);
-    } catch (e) {
-      console.error(`브라우저를 못 열었어요: ${errMessage(e)}`);
-    }
+    await openInBrowser(w.url, (e) => {
+      console.error(`브라우저를 못 열었어요: ${errorMessage(e)}`);
+    });
   }
 }
 
@@ -753,7 +751,7 @@ export async function peerRelayCommand(options: {
     });
     await relay.start();
   } catch (e) {
-    fail(`릴레이를 못 띄웠어요: ${errMessage(e)}`);
+    fail(`릴레이를 못 띄웠어요: ${errorMessage(e)}`);
   }
   const scheme = options.tlsCert ? 'wss' : 'ws';
   console.log(`peer 릴레이가 떴어요. ${scheme}://${options.host ?? '0.0.0.0'}:${relay.port}`);

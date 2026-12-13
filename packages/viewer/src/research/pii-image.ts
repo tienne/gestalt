@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { PiiRedactor } from './pii.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -217,7 +218,7 @@ export async function redactImageFile(opts: RedactImageOptions): Promise<ImageRe
   try {
     ocr = JSON.parse(await opts.run(['ocr', opts.inputPath])) as OcrResult;
   } catch (e) {
-    warnings.push(`OCR을 못 돌려 치환을 건너뛰었다: ${e instanceof Error ? e.message : String(e)}`);
+    warnings.push(`OCR을 못 돌려 치환을 건너뛰었다: ${errorMessage(e)}`);
     return { pii: 'unchecked', outputPath: copyAs(false), counts: emptyCounts, warnings };
   }
 
@@ -233,7 +234,7 @@ export async function redactImageFile(opts: RedactImageOptions): Promise<ImageRe
     writeFileSync(planPath, JSON.stringify({ items: plan.items }), { mode: 0o600 });
     await opts.run(['paint', opts.inputPath, planPath, outputPath]);
   } catch (e) {
-    warnings.push(`치환 그리기에 실패했다: ${e instanceof Error ? e.message : String(e)}`);
+    warnings.push(`치환 그리기에 실패했다: ${errorMessage(e)}`);
     return { pii: 'unchecked', outputPath: copyAs(false), counts: emptyCounts, warnings };
   } finally {
     rmSync(dir, { recursive: true, force: true });

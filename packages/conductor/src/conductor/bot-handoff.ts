@@ -29,6 +29,7 @@ import {
   showScheduledBotAutomation,
   type ScheduledBotAutomation,
 } from './orca-automation.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface BotHandoffOptions {
   request: string;
@@ -554,7 +555,7 @@ async function handoffLocked(
       ...(journal?.editAttempt ? { editAttemptId: journal.editAttempt } : {}),
       ...(receipt?.dispatchedAt ? { editDispatchedAt: receipt.dispatchedAt } : {}),
       retryStage: stage,
-      detail: error instanceof Error ? error.message : String(error),
+      detail: errorMessage(error),
     };
   } finally {
     if (cancelLock?.ok) cancelLock.release();

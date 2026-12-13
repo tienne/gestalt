@@ -1,5 +1,6 @@
 import type { QuickJSWASMModule } from 'quickjs-emscripten';
 import { parseScene, type Scene } from './scene.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 렌더러 JS를 도는 샌드박스. QuickJS를 WebAssembly로 띄워 Node와 힙을 나누지 않는다.
@@ -117,6 +118,6 @@ export async function renderScene(
   try {
     return parseScene(value);
   } catch (e) {
-    throw new RendererError(rendererId, e instanceof Error ? e.message : String(e));
+    throw new RendererError(rendererId, errorMessage(e));
   }
 }

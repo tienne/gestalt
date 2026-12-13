@@ -1,32 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DomainEvent } from '../core/types.js';
 import { SQLITE_BUSY_TIMEOUT_MS } from '../core/constants.js';
-import { EventStoreError } from '../core/errors.js';
+import { EventStoreError, errorMessage } from '../core/errors.js';
 import { logger } from '../core/logger.js';
-
-const require = createRequire(import.meta.url);
-
-interface SqliteStatement {
-  run(...params: unknown[]): unknown;
-  all(...params: unknown[]): unknown[];
-  get(...params: unknown[]): unknown;
-}
-
-interface SqliteDatabase {
-  pragma(source: string): unknown;
-  exec(source: string): unknown;
-  prepare(source: string): SqliteStatement;
-  close(): void;
-}
-
-type SqliteConstructor = new (
-  path: string,
-  options?: { readonly?: boolean; fileMustExist?: boolean },
-) => SqliteDatabase;
+import {
+  applyWritePragmas,
+  loadSqliteDatabase,
+  type SqliteDatabase,
+  type SqliteStatement,
+} from '../core/sqlite.js';
 
 export interface EventStoreOptions {
   forceJsonl?: boolean;
@@ -87,9 +72,7 @@ export class EventStore implements IEventStore {
         this.db.pragma(`busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
         return;
       } catch (e) {
-        throw new EventStoreError(
-          `Failed to open event store read-only: ${e instanceof Error ? e.message : String(e)}`,
-        );
+        throw new EventStoreError(`Failed to open event store read-only: ${errorMessage(e)}`);
       }
     }
     if (!options.forceJsonl) {
@@ -100,16 +83,14 @@ export class EventStore implements IEventStore {
         }
         const Database = loadSqliteDatabase();
         this.db = new Database(dbPath);
-        this.db.pragma('journal_mode = WAL');
-        this.db.pragma(`busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
-        this.db.pragma('foreign_keys = ON');
+        applyWritePragmas(this.db);
         this.initialize(this.db);
         return;
       } catch (e) {
         logger.warn('event_store.sqlite_unavailable_using_jsonl', {
           module: 'events/store',
           dbPath,
-          error: e instanceof Error ? e.message : String(e),
+          error: errorMessage(e),
         });
       }
     }
@@ -172,9 +153,7 @@ export class EventStore implements IEventStore {
         this.appendJsonl(event);
       }
     } catch (e) {
-      throw new EventStoreError(
-        `Failed to append event: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      throw new EventStoreError(`Failed to append event: ${errorMessage(e)}`);
     }
 
     return event;
@@ -198,7 +177,7 @@ export class EventStore implements IEventStore {
         aggregateType,
         aggregateId,
         eventType,
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       });
       return null;
     }
@@ -435,7 +414,7 @@ export class EventStore implements IEventStore {
         }
         return;
       } catch (e) {
-        failures.push(`${jsonlPath}: ${e instanceof Error ? e.message : String(e)}`);
+        failures.push(`${jsonlPath}: ${errorMessage(e)}`);
       }
     }
 
@@ -484,13 +463,6 @@ function parseRow(row: RawEventRow): DomainEvent {
     timestamp: row.timestamp,
     createdAt: row.created_at,
   };
-}
-
-function loadSqliteDatabase(): SqliteConstructor {
-  const imported = require('better-sqlite3') as SqliteConstructor | { default?: SqliteConstructor };
-  if (typeof imported === 'function') return imported;
-  if (typeof imported.default === 'function') return imported.default;
-  throw new EventStoreError('better-sqlite3 did not export a Database constructor');
 }
 
 function descByTimestamp(a: DomainEvent, b: DomainEvent): number {

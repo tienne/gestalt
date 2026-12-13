@@ -12,7 +12,7 @@ import {
   PRINCIPLE_QUESTION_STRATEGIES,
   RESOLUTION_THRESHOLD,
 } from '#core/core/constants.js';
-import { InterviewError } from '#core/core/errors.js';
+import { InterviewError, errorMessage } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
 import { selectNextPrinciple, getPrinciplePhaseLabel } from '#core/gestalt/principles.js';
 import { computeResolutionScore } from '#core/gestalt/analyzer.js';
@@ -148,11 +148,7 @@ export class PassthroughEngine {
         gestaltContext,
       });
     } catch (e) {
-      return err(
-        new InterviewError(
-          `Failed to start interview: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new InterviewError(`Failed to start interview: ${errorMessage(e)}`));
     }
   }
 
@@ -265,11 +261,7 @@ export class PassthroughEngine {
         ...(rescorePrompt && { rescorePrompt, nextAction: 'rescore' as const }),
       });
     } catch (e) {
-      return err(
-        new InterviewError(
-          `Failed to process response: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new InterviewError(`Failed to process response: ${errorMessage(e)}`));
     }
   }
 
@@ -311,9 +303,7 @@ export class PassthroughEngine {
       const scoringPrompt = buildResolutionPrompt(session.topic, rounds, session.projectType);
       return ok({ resolutionScore: session.resolutionScore, scoringPrompt });
     } catch (e) {
-      return err(
-        new InterviewError(`Failed to score: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new InterviewError(`Failed to score: ${errorMessage(e)}`));
     }
   }
 
@@ -321,9 +311,7 @@ export class PassthroughEngine {
     try {
       return ok(this.sessionManager.complete(sessionId, { force }));
     } catch (e) {
-      return err(
-        new InterviewError(`Failed to complete: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new InterviewError(`Failed to complete: ${errorMessage(e)}`));
     }
   }
 

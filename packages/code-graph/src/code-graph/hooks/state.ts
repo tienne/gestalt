@@ -1,13 +1,6 @@
-import {
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 
 /** 세션마다 기억하는 포인터 수. 넘으면 오래된 것부터 잊는다 */
 export const MAX_REMEMBERED = 40;
@@ -68,10 +61,7 @@ export function remember(list: string[], keys: string[]): string[] {
 export function writeSessionState(repoRoot: string, sessionId: string, state: SessionState): void {
   const file = sessionFile(repoRoot, sessionId);
   if (!file) return;
-  mkdirSync(sessionsDir(repoRoot), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state));
-  renameSync(tmp, file);
+  writeJsonAtomic(file, state, { indent: 0 });
 }
 
 export function pruneSessionStates(repoRoot: string, now = Date.now()): void {

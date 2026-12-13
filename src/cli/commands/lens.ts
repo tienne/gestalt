@@ -16,6 +16,7 @@ import {
   userLensFilePath,
 } from '#viewer/lens/notes.js';
 import { setFigurePanels } from '#viewer/lens/panels.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt lens` — 읽기 렌즈 CLI. 논문 PDF와 웹 글, 팟캐스트를 문단 단위 원문으로 받는다.
@@ -30,7 +31,7 @@ export interface LensCommonOptions {
 const rootOf = (opts: LensCommonOptions) => resolve(opts.repoRoot ?? process.cwd());
 
 function fail(e: unknown): never {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorMessage(e));
   process.exit(1);
 }
 

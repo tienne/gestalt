@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { InterviewSession, Spec, InterviewRound } from '#core/core/types.js';
-import { ResolutionThresholdError, SpecGenerationError } from '#core/core/errors.js';
+import { ResolutionThresholdError, SpecGenerationError, errorMessage } from '#core/core/errors.js';
 import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 import { logger } from '#core/core/logger.js';
 import { type Result, ok, err } from '#core/core/result.js';
@@ -148,11 +148,7 @@ export class PassthroughSpecGenerator {
 
       return ok(spec);
     } catch (e) {
-      return err(
-        new SpecGenerationError(
-          `Failed to validate spec: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new SpecGenerationError(`Failed to validate spec: ${errorMessage(e)}`));
     }
   }
 
@@ -200,11 +196,7 @@ export class PassthroughSpecGenerator {
 
       return ok(spec);
     } catch (e) {
-      return err(
-        new SpecGenerationError(
-          `Failed to validate spec: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new SpecGenerationError(`Failed to validate spec: ${errorMessage(e)}`));
     }
   }
 }

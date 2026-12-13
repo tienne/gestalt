@@ -2,6 +2,7 @@ import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeSync } fr
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logger } from '#core/core/logger.js';
+import { isProcessAlive } from '#core/core/process.js';
 
 /**
  * 주인이 살아 있어도 이보다 오래 잡힌 락은 버려진 것으로 본다.
@@ -50,16 +51,6 @@ function readLock(path: string): LockContent | null {
   }
 }
 
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    // EPERM은 프로세스가 있는데 신호 권한만 없는 경우다
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
 function isStale(path: string, content: LockContent | null, staleMs: number): boolean {
   if (!content) {
     try {
@@ -68,7 +59,7 @@ function isStale(path: string, content: LockContent | null, staleMs: number): bo
       return true;
     }
   }
-  if (!isAlive(content.pid)) return true;
+  if (!isProcessAlive(content.pid)) return true;
   return Date.now() - content.acquiredAt > staleMs;
 }
 

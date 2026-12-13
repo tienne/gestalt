@@ -4,6 +4,7 @@ import { createAdapter, createTierAdapter } from '#core/llm/factory.js';
 import { InterviewEngine } from '#engine/interview/engine.js';
 import { SpecGenerator } from '#engine/spec/generator.js';
 import { logger } from '#core/core/logger.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export async function specCommand(sessionId: string, options: { force?: boolean }): Promise<void> {
   logger.info('cli.spec', { module: 'cli/spec', sessionId, force: options.force ?? false });
@@ -41,7 +42,7 @@ export async function specCommand(sessionId: string, options: { force?: boolean 
     console.log(JSON.stringify(result.value, null, 2));
     console.log('\n✅ Spec generated successfully.\n');
   } catch (e) {
-    console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`Error: ${errorMessage(e)}`);
   } finally {
     eventStore.close();
   }

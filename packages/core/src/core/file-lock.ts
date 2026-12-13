@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isProcessAlive, sleepSync } from './process.js';
 
 /** 주인이 안 잡히는 잠금을 부수기까지 */
 const LOCK_STALE_MS = 5_000;
@@ -18,11 +19,6 @@ const LOCK_WAIT_MS = 2_000;
 /** 대기 간격. 바퀴마다 배로 늘리되 이 값에서 멈춘다 */
 const LOCK_BACKOFF_START_MS = 5;
 const LOCK_BACKOFF_MAX_MS = 100;
-
-/** 동기 대기. 잠금을 쓰는 쓰기 경로가 전부 동기라 여기서만 잠깐 멈춘다 */
-function sleep(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
 
 /** 잠금 디렉토리 안에 남기는 주인 표식 */
 interface LockOwner {
@@ -48,17 +44,6 @@ function readOwner(ownerPath: string): LockOwner | null {
   } catch {
     // 아직 안 쓰였거나(mkdir 직후) 옛 버전이 쓴 모양이다. 주인을 모르는 것으로 친다
     return null;
-  }
-}
-
-/** 그 프로세스가 아직 도는가. 신호 0은 아무것도 안 보내고 존재만 묻는다 */
-function alivePid(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    // EPERM은 남의 것이라 못 건드리는 것뿐이다. 그래도 살아는 있다
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
 
@@ -129,7 +114,7 @@ export function withFileLock<T>(
       // 그 사이에 풀렸으면 다음 바퀴에서 잡는다
       const heldFor = seenMtime === null ? 0 : Date.now() - seenMtime;
       const owner = readOwner(ownerPath);
-      const holderAlive = owner !== null && alivePid(owner.pid);
+      const holderAlive = owner !== null && isProcessAlive(owner.pid);
       const abandoned = heldFor > LOCK_HARD_STALE_MS || (!holderAlive && heldFor > LOCK_STALE_MS);
       if (abandoned) {
         // 판정과 삭제 사이에 남이 먼저 부수고 새로 잡았을 수 있다. 그 잠금까지 지우면
@@ -146,7 +131,7 @@ export function withFileLock<T>(
         });
       }
       // 바퀴마다 mkdir 실패와 stat이 붙는다. 간격을 배로 늘려 바퀴 수를 줄인다
-      sleep(waitMs);
+      sleepSync(waitMs);
       waitMs = Math.min(waitMs * 2, LOCK_BACKOFF_MAX_MS);
     }
   }

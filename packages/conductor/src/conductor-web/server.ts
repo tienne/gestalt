@@ -46,6 +46,7 @@ import { renderBrowsePage, renderBrowseSnapshot } from './html.js';
 import { renderOrderList } from './list.js';
 import { OrderPlaces } from './places.js';
 import { buildOrderStage, stageSessionKey, type OrderStageView } from './stage.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 단계 캔버스가 읽는 로컬 db의 스탬프. reviews는 reviews.db를 찾은 레포 경로별이다 */
 interface Sources {
@@ -231,7 +232,7 @@ export class ConductorWebServer {
       try {
         this.handleRequest(req, res);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = errorMessage(err);
         process.stderr.write(`[conductor-web] request failed: ${msg}\n`);
         if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
         else res.end();
@@ -789,7 +790,7 @@ function filtersOf(query: URLSearchParams): ResultFilters {
     try {
       parseSince(since);
     } catch (e) {
-      throw new BadRequest(e instanceof Error ? e.message : String(e));
+      throw new BadRequest(errorMessage(e));
     }
   }
   const repo = pick('repo');

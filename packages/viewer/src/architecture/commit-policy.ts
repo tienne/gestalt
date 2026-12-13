@@ -3,7 +3,7 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { log } from '#core/core/log.js';
 import type { RepoVisibilityVerdict } from './repo-visibility.js';
-import { writeTextAtomic } from './store.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 import type { IgnoredFileTrackedWarning } from './validator.js';
 
 /** 공개 레포에서 무시 대상 산출물을 git이 이미 추적할 때 내는 경고 코드 */

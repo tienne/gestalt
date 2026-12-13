@@ -1,32 +1,8 @@
 import { chmodSync, mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type { ToolsLevel } from './redact.js';
 import type { SignedRoster } from './roster.js';
-
-const require = createRequire(import.meta.url);
-
-interface SqliteStatement {
-  run(...params: unknown[]): unknown;
-  all(...params: unknown[]): unknown[];
-  get(...params: unknown[]): unknown;
-}
-
-interface SqliteDatabase {
-  pragma(source: string): unknown;
-  exec(source: string): unknown;
-  prepare(source: string): SqliteStatement;
-  close(): void;
-}
-
-type SqliteConstructor = new (path: string) => SqliteDatabase;
-
-function loadSqlite(): SqliteConstructor {
-  const mod = require('better-sqlite3') as SqliteConstructor | { default?: SqliteConstructor };
-  if (typeof mod === 'function') return mod;
-  if (mod.default) return mod.default;
-  throw new Error('better-sqlite3 did not export a Database constructor');
-}
+import { loadSqliteDatabase, type SqliteDatabase } from '#core/core/sqlite.js';
 
 export type ShareCloseReason = 'unshare' | 'expired' | 'daemon_stop' | 'daemon_restart' | 'error';
 
@@ -129,7 +105,7 @@ export class PeerState {
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const Database = loadSqlite();
+    const Database = loadSqliteDatabase();
     this.db = new Database(path);
     try {
       chmodSync(path, 0o600);

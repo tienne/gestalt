@@ -4,6 +4,8 @@
  * `<script>`, 외부 url()을 넣을 길이 없어서 래스터화(librsvg)와 화면 양쪽에서 파일이나 네트워크를 못 읽는다
  */
 
+import { escapeHtml as escapeXml } from '#core/utils/html-escape.js';
+
 /**
  * 도형 하나에 붙는 선택 대상. item은 구조 항목 ID라 Blick이 이 값으로 사용자의 선택을 받는다.
  * group은 묶음 ID라 Blick이 누르면 그 묶음을 펼치거나 접는다
@@ -248,15 +250,6 @@ export function parseScene(value: unknown): Scene {
     ...(background !== undefined ? { background } : {}),
     shapes: shapes.map(parseShape),
   };
-}
-
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function fmt(n: number): string {

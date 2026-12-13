@@ -10,6 +10,7 @@ import { userHome } from '#engine/agent-sync/paths.js';
 import { revertSlotPaths, runRevert } from '#engine/agent-sync/revert.js';
 import { runSync } from '#engine/agent-sync/sync.js';
 import { discoverTargets, type TargetDiscovery } from '#engine/agent-sync/targets.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 테스트가 오르카 호출과 도구 찾기, 시각을 가짜로 바꾸는 자리 */
 export interface AgentSyncDeps {
@@ -39,7 +40,7 @@ function shownDiscovery({ targets, skipped, warnings }: TargetDiscovery) {
 
 /** `--json`을 준 호출자는 stdout을 JSON으로 읽으니 에러도 같은 꼴로 낸다 */
 function fail(e: unknown, json: boolean | undefined): void {
-  const error = e instanceof Error ? e.message : String(e);
+  const error = errorMessage(e);
   if (json) console.log(JSON.stringify({ ok: false, error }, null, 2));
   else console.error(error);
   process.exitCode = 1;

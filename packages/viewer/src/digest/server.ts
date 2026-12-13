@@ -1,10 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { createServer as createNetServer } from 'node:net';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { isPortAvailable } from '#core/utils/port-finder.js';
+import { openInBrowser as openUrlInBrowser } from '#core/utils/open-browser.js';
 import { LIBRARY_CSP, renderDigestLibrary } from './library.js';
 import { SLIDE_VIEWER_JS_SHA256 } from './render-slides.js';
 import { parseTranscript, type SourceKind } from './schema.js';
@@ -146,15 +147,6 @@ export const isAllowableHost = (name: string): boolean =>
   );
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest();
-
-function isPortAvailable(port: number): Promise<boolean> {
-  return new Promise((done) => {
-    const probe = createNetServer();
-    probe.once('error', () => done(false));
-    probe.once('listening', () => probe.close(() => done(true)));
-    probe.listen(port, '127.0.0.1');
-  });
-}
 
 /** graph-viz는 7891, pr serve는 7892를 쓴다. 겹치지 않게 7893부터 찾는다 */
 export async function findDigestPort(start = DEFAULT_DIGEST_PORT, attempts = 20): Promise<number> {
@@ -544,11 +536,8 @@ export class DigestServer {
   }
 }
 
-export async function openInBrowser(url: string): Promise<void> {
-  try {
-    const { default: open } = await import('open');
-    await open(url);
-  } catch (err) {
+export function openInBrowser(url: string): Promise<void> {
+  return openUrlInBrowser(url, (err) => {
     process.stderr.write(`[digest] 브라우저를 열지 못했어요: ${(err as Error).message}\n`);
-  }
+  });
 }

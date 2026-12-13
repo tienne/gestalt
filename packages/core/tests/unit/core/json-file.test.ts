@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -11,7 +12,7 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
+import { readJsonOrQuarantine, writeJsonAtomic, writeTextAtomic } from '#core/core/json-file.js';
 
 describe('json-file', () => {
   let dir: string;
@@ -79,5 +80,57 @@ describe('json-file', () => {
   it('mode를 주면 그 권한으로 쓴다', () => {
     writeJsonAtomic(file, { a: 1 }, { mode: 0o600 });
     expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it('indent 0이면 한 줄로, trailingNewline이면 끝에 줄바꿈을 붙여 쓴다', () => {
+    writeJsonAtomic(file, { a: [1, 2] }, { indent: 0, trailingNewline: true });
+    expect(readFileSync(file, 'utf8')).toBe('{"a":[1,2]}\n');
+  });
+
+  it('dirMode를 주면 새로 만드는 디렉토리를 그 권한으로 만든다', () => {
+    const nested = join(dir, 'private', 'data.json');
+    writeJsonAtomic(nested, {}, { dirMode: 0o700 });
+    expect(statSync(join(dir, 'private')).mode & 0o777).toBe(0o700);
+  });
+
+  it('writeTextAtomic은 글자와 바이트를 그대로 쓰고 임시 파일을 남기지 않는다', () => {
+    const text = join(dir, 'page.html');
+    writeTextAtomic(text, '<p>한글</p>');
+    expect(readFileSync(text, 'utf8')).toBe('<p>한글</p>');
+
+    const bytes = join(dir, 'icon.svg');
+    writeTextAtomic(bytes, new Uint8Array([0x3c, 0x73, 0x76, 0x67, 0x3e]), { mode: 0o600 });
+    expect(readFileSync(bytes, 'utf8')).toBe('<svg>');
+    expect(statSync(bytes).mode & 0o777).toBe(0o600);
+
+    expect(readdirSync(dir).sort()).toEqual(['icon.svg', 'page.html']);
+  });
+
+  it('writeTextAtomic은 쓰기나 rename이 실패하면 임시 파일을 지우고 던진다', () => {
+    const target = join(dir, 'occupied');
+    mkdirSync(join(target, 'child'), { recursive: true });
+    expect(() => writeTextAtomic(target, 'x')).toThrow(/EISDIR/);
+    expect(existsSync(join(target, 'child'))).toBe(true);
+    expect(readdirSync(dir)).toEqual(['occupied']);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'dirMode를 줘도 이미 있는 디렉토리 권한은 그대로 둔다',
+    () => {
+      const existing = join(dir, 'existing');
+      mkdirSync(existing);
+      chmodSync(existing, 0o755);
+
+      writeTextAtomic(join(existing, 'a.txt'), 'x', { dirMode: 0o700 });
+      writeJsonAtomic(join(existing, 'b.json'), {}, { dirMode: 0o700 });
+
+      expect(statSync(existing).mode & 0o777).toBe(0o755);
+    },
+  );
+
+  it('hiddenTmp 쓰기가 성공하면 임시 파일이 남지 않는다', () => {
+    writeTextAtomic(file, 'x', { hiddenTmp: true });
+    writeJsonAtomic(file, { a: 1 }, { hiddenTmp: true });
+    expect(readdirSync(dir)).toEqual(['data.json']);
   });
 });

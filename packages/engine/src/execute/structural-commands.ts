@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { StructuralCommand, StructuralResult } from '#core/core/types.js';
 import { log } from '#core/core/log.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export type PackageManager = 'pnpm' | 'yarn' | 'bun' | 'npm';
 
@@ -35,9 +36,7 @@ function readPackageJson(root: string): PackageJsonLike | null {
     return JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as PackageJsonLike;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      log(
-        `[evaluate] could not read package.json in ${root}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      log(`[evaluate] could not read package.json in ${root}: ${errorMessage(e)}`);
     }
     return null;
   }

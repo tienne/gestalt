@@ -9,6 +9,7 @@ import {
   sendLocal,
 } from '#core/utils/local-server.js';
 import { generateVisualizationHtml } from './html-generator.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * HTTP server that serves the interactive graph visualization UI and a JSON data endpoint.
@@ -39,7 +40,7 @@ export class GraphVisualizationServer {
         try {
           this.handleRequest(req, res);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = errorMessage(err);
           process.stderr.write(`[graph-viz] request failed: ${msg}\n`);
           if (!res.headersSent) {
             sendLocal(res, 500, TEXT_TYPE, 'Internal Server Error');
@@ -121,7 +122,7 @@ export class GraphVisualizationServer {
       // close가 실패해도 종료는 해야 한다
       void this.stop()
         .catch((err: unknown) => {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = errorMessage(err);
           process.stderr.write(`[graph-viz] shutdown failed: ${msg}\n`);
         })
         .finally(() => {

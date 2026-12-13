@@ -31,6 +31,7 @@ import {
   type SnapshotMode,
 } from '#code-graph/structure/index.js';
 import type { STRUCTURE_ACTIONS } from '../schemas.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export type CodeGraphInput = {
   action:
@@ -226,7 +227,7 @@ async function refreshBeforeQuery(input: CodeGraphInput): Promise<FreshnessRepor
     }
     return freshness;
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     log('code-graph refresh failed:', message);
     return {
       status: 'stale',
@@ -246,7 +247,7 @@ function requestReindex(repoRoot: string): void {
     }
     requestRefresh(repoRoot, reindexSpawner, REINDEX_REQUEST_INTERVAL_MS);
   } catch (e) {
-    log('code-graph reindex request failed:', e instanceof Error ? e.message : String(e));
+    log('code-graph reindex request failed:', errorMessage(e));
   }
 }
 
@@ -411,7 +412,7 @@ export async function handleCodeGraphPassthrough(input: CodeGraphInput): Promise
       }
     }
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     log(`code-graph error [${action}]:`, message);
     return { error: message };
   }

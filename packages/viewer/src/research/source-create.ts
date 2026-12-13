@@ -1,10 +1,10 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { ValidationError } from '#core/core/errors.js';
+import { ValidationError, errorMessage } from '#core/core/errors.js';
 import { err, ok, type Result } from '#core/core/result.js';
 import {
   parseSourceMd,
@@ -13,6 +13,7 @@ import {
   SOURCE_STAGES,
   type SourceDefinition,
 } from './source-schema.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 /** create_source가 받는 입력. SOURCE.md의 frontmatter에 본문(찾는 법, 멈추는 곳)을 붙인 꼴이다 */
 export const createSourceInputSchema = z
@@ -143,12 +144,7 @@ export function buildSourceMd(input: CreateSourceInput): Result<BuiltSource, Val
   try {
     content = matter.stringify(body, data);
   } catch (e) {
-    return err(
-      new ValidationError(
-        `SOURCE.md를 만들지 못했다: ${e instanceof Error ? e.message : String(e)}`,
-        [],
-      ),
-    );
+    return err(new ValidationError(`SOURCE.md를 만들지 못했다: ${errorMessage(e)}`, []));
   }
   const parsed = parseSourceMd(content);
   if (!parsed.ok) return parsed;
@@ -169,17 +165,10 @@ export function writeSourceMd(
   try {
     mkdirSync(dir, { recursive: true });
     const target = join(dir, 'SOURCE.md');
-    const tmp = join(dir, `.SOURCE.md.${process.pid}.tmp`);
-    writeFileSync(tmp, content, { encoding: 'utf-8', mode: 0o600 });
-    renameSync(tmp, target);
+    writeTextAtomic(target, content, { mode: 0o600, hiddenTmp: true });
     return ok(target);
   } catch (e) {
-    return err(
-      new ValidationError(
-        `SOURCE.md를 쓰지 못했다: ${e instanceof Error ? e.message : String(e)}`,
-        [name],
-      ),
-    );
+    return err(new ValidationError(`SOURCE.md를 쓰지 못했다: ${errorMessage(e)}`, [name]));
   }
 }
 
@@ -311,6 +300,6 @@ export async function probeSource(url: string, deps: ProbeDeps = {}): Promise<Pr
       ? { url, ok: true, status: res.status, note: '응답 확인' }
       : { url, ok: false, status: res.status, note: `응답 코드 ${res.status}` };
   } catch (e) {
-    return { url, ok: false, note: `호출 실패: ${e instanceof Error ? e.message : String(e)}` };
+    return { url, ok: false, note: `호출 실패: ${errorMessage(e)}` };
   }
 }

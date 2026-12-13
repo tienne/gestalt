@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { GraphVisualizationEngine } from '#code-graph/graph-viz/engine.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface GraphVisualizeOptions {
   repoRoot?: string;
@@ -29,7 +30,7 @@ export async function graphVisualizeCommand(opts: GraphVisualizeOptions = {}): P
       /* runs until Ctrl+C */
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorMessage(err);
     console.error(`Error starting graph visualization: ${msg}`);
     process.exit(1);
   }

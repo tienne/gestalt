@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { youtubeWatchUrl, type Digest, type Transcript } from './schema.js';
 import { DigestStore } from './store.js';
 import { runCommand, timeoutFor, ytdlp, type RunCommand } from './ytdlp.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface FramesOptions {
   repoRoot: string;
@@ -139,8 +140,7 @@ export async function ensureVideo(
   return downloadVideo(run, transcript, cacheDir, cwd, LOWRES_BASE, [FORMAT, FORMAT_RETRY]);
 }
 
-const firstLine = (e: unknown) =>
-  (e instanceof Error ? e.message : String(e)).split('\n')[0]!.slice(0, 200);
+const firstLine = (e: unknown) => errorMessage(e).split('\n')[0]!.slice(0, 200);
 
 /**
  * shots 장면을 읽을 영상. 로컬 파일이면 원본을 그대로 쓰고 유튜브면 720p를 받아 캐시에 둔다.

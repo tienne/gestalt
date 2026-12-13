@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 로컬 PR이 쓰는 git 연산.
@@ -315,7 +316,7 @@ export function mergeIntoBase(
       } catch {
         // 머지가 서지도 못했다. 되돌릴 게 없다
       }
-      const detail = e instanceof Error ? e.message : String(e);
+      const detail = errorMessage(e);
       throw new Error(`base ${baseRef}에 머지하다 실패했다. 워킹 트리는 되돌렸다\n${detail}`, {
         cause: e,
       });

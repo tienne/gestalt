@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { log } from '#core/core/log.js';
 import { parseAgentMd } from './parser.js';
 import type { AgentDefinition } from '#core/core/types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * RoleAgentRegistry: 내장 role-agents/ + review-agents/ + 사용자 agents/ (role=true)를 병합.
@@ -57,9 +58,7 @@ export class RoleAgentRegistry {
 
         this.agents.set(agent.frontmatter.name, agent);
       } catch (e) {
-        log(
-          `Failed to load role agent at ${filePath}: ${e instanceof Error ? e.message : String(e)}`,
-        );
+        log(`Failed to load role agent at ${filePath}: ${errorMessage(e)}`);
       }
     }
   }

@@ -43,6 +43,7 @@ import {
   type ReferenceCandidateKind,
   type SearchBackendKind,
 } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export const COLLECT_BACKENDS = ['local', 'github'] as const;
 
@@ -144,10 +145,6 @@ export interface CollectResult {
   backwardSearchCoverage: BackwardSearchCoverage | null;
   detectors: Record<DetectorName, DetectorStatus>;
   limitations: string[];
-}
-
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 function git(repoRoot: string, args: string[]): string {

@@ -28,6 +28,7 @@ import {
   ytdlp,
   type RunCommand,
 } from './ytdlp.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface IngestOptions {
   repoRoot: string;
@@ -376,11 +377,11 @@ function restoreStaleDigest(
     renameSync(movedTo, store.digestPath(slug));
     return;
   } catch (restoreErr) {
-    why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+    why = errorMessage(restoreErr);
   }
   // catch 밖에서 던져야 cause에 되돌리기 오류가 아닌 저장 오류를 둘 수 있다.
   // CLI는 message만 찍어서 저장이 왜 실패했는지와 digest가 어디 남았는지, 왜 못 되돌렸는지를 message에 다 넣는다
-  const reason = cause instanceof Error ? cause.message : String(cause);
+  const reason = errorMessage(cause);
   throw new Error(
     `${reason} (옮겨 둔 digest.json을 되돌리지 못해 ${movedTo}에 남아 있어요: ${why})`,
     { cause },

@@ -1,19 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { z } from 'zod';
 import { gestaltPath } from '#core/core/home.js';
 import { copyPath, movePath, removePath } from './fs-ops.js';
 import { isInside } from './paths.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 
 export type RunKind = 'sync' | 'doctor' | 'revert';
 
@@ -98,11 +90,7 @@ function ensureRunDir(dir: string): void {
 
 /** 임시 파일에 다 쓴 뒤 rename한다. 쓰다가 죽어도 run.json은 직전 내용 그대로 남는다 */
 function writeRunFile(dir: string, record: RunRecord): void {
-  const file = join(dir, RUN_FILE);
-  const tmp = `${file}.tmp`;
-  rmSync(tmp, { force: true });
-  writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
+  writeJsonAtomic(join(dir, RUN_FILE), record, { mode: 0o600, trailingNewline: true });
 }
 
 /**

@@ -47,6 +47,8 @@ import type {
 import type { EmbeddingProvider } from '#core/llm/embedding-provider.js';
 import type { SummaryProvider } from './summary-provider.js';
 import { type ScoredFile } from './rrf.js';
+import { errorMessage } from '#core/core/errors.js';
+import { cosineSimilarityTruncated } from '#core/llm/vector.js';
 
 export interface EmbeddingBuildOptions {
   embeddingProvider?: EmbeddingProvider;
@@ -458,7 +460,7 @@ export class CodeGraphEngine {
         // 이후 blast-radius가 영향 범위에서 영영 누락한다.
         skippedFiles.push({
           filePath,
-          reason: e instanceof Error ? e.message : String(e),
+          reason: errorMessage(e),
         });
       }
     }
@@ -503,7 +505,7 @@ export class CodeGraphEngine {
       logger.warn('code_graph.cochange_failed', {
         module: 'code-graph/engine',
         repoRoot,
-        reason: e instanceof Error ? e.message : String(e),
+        reason: errorMessage(e),
       });
     }
     store.refreshTextIndexStats();
@@ -605,7 +607,7 @@ export class CodeGraphEngine {
     try {
       return buildCoChangeLookup(store, repoRoot, seeds, tuning);
     } catch (e) {
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = errorMessage(e);
       logger.warn('code_graph.cochange_lookup_failed', {
         module: 'code-graph/engine',
         repoRoot,
@@ -855,7 +857,7 @@ export class CodeGraphEngine {
         stored.embedding.byteOffset,
         stored.embedding.byteLength / 4,
       );
-      const score = cosineSimilarity(queryVector, Array.from(storedVec));
+      const score = cosineSimilarityTruncated(queryVector, Array.from(storedVec));
       scored.push({ filePath: stored.filePath, score });
     }
 
@@ -1009,21 +1011,3 @@ const DIFF_MODE_ARGS: Record<DiffMode, string[]> = {
 
 // Singleton for shared use across MCP tools
 export const codeGraphEngine = new CodeGraphEngine();
-
-// ─── Helpers ─────────────────────────────────────────────────────
-
-function cosineSimilarity(a: number[], b: number[]): number {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++) {
-    const ai = a[i] ?? 0;
-    const bi = b[i] ?? 0;
-    dot += ai * bi;
-    normA += ai * ai;
-    normB += bi * bi;
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-}

@@ -44,6 +44,7 @@ import {
 } from '#engine/harness-review/types.js';
 import { runGh, type GhRunner } from '#engine/review-loop/fetch.js';
 import { parseTarget } from '#engine/review-loop/target.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt harness-refs related-prs | three-state | followup build | followup find | followup check`.
@@ -621,7 +622,7 @@ function fetchRefs(
     try {
       r = runGit(dir, ['fetch', '--quiet', '--no-tags', 'origin', refspec]);
     } catch (e) {
-      fetches.push({ repo, ref, ok: false, detail: e instanceof Error ? e.message : String(e) });
+      fetches.push({ repo, ref, ok: false, detail: errorMessage(e) });
       return;
     }
     fetches.push(
@@ -1220,7 +1221,7 @@ async function emit<T>(
     result = await body();
   } catch (e) {
     // 실패하면 stdout을 비운다. 빈 출력이 "없음"으로 읽히지 않게 종료 코드로 답한다
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorMessage(e));
     process.exit(1);
   }
   console.log(json ? JSON.stringify(result) : summary(result));

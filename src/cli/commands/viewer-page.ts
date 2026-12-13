@@ -25,6 +25,7 @@ import {
   blickAppMarkup,
   type BlickParts,
 } from '#viewer/blick/page.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 합친 뷰어의 두 탭 페이지. 서버 화면과 --out 파일이 함께 쓴다 */
 
@@ -57,7 +58,7 @@ export interface ViewerPage {
 }
 
 export const isError = (t: object): t is TabError => 'error' in t;
-export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const errorText = (e: unknown) => errorMessage(e);
 
 function errorMarkup(key: TabKey, title: string, message: string): string {
   return (

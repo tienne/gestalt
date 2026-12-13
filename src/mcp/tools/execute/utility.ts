@@ -10,6 +10,7 @@ import type { IHostAdapter } from '../../host-adapter.js';
 import { formatError, parallelHint } from './utils.js';
 import { generateEvolutionHtml } from '#code-graph/graph-viz/evolution-html-generator.js';
 import { computeReadyTaskIds } from '#engine/execute/parallel-groups.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export function handleStatusAction(
   engine: PassthroughExecuteEngine,
@@ -87,7 +88,7 @@ export function handleResume(
       2,
     );
   } catch (e) {
-    return formatError(e instanceof Error ? e.message : String(e));
+    return formatError(errorMessage(e));
   }
 }
 
@@ -142,7 +143,7 @@ export function handleAudit(
       2,
     );
   } catch (e) {
-    return formatError(e instanceof Error ? e.message : String(e));
+    return formatError(errorMessage(e));
   }
 }
 
@@ -194,7 +195,7 @@ export function handleSpawn(
       2,
     );
   } catch (e) {
-    return formatError(e instanceof Error ? e.message : String(e));
+    return formatError(errorMessage(e));
   }
 }
 
@@ -229,7 +230,7 @@ export function handleEvolutionViz(
       2,
     );
   } catch (e) {
-    return formatError(e instanceof Error ? e.message : String(e));
+    return formatError(errorMessage(e));
   }
 }
 
@@ -346,7 +347,7 @@ function handleStatus(engine: PassthroughExecuteEngine, sessionId?: string, cwd?
       2,
     );
   } catch (e) {
-    return formatError(e instanceof Error ? e.message : String(e));
+    return formatError(errorMessage(e));
   }
 }
 

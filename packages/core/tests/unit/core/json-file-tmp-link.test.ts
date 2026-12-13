@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,5 +22,28 @@ describe('writeJsonAtomic 임시 파일', () => {
 
     expect(() => writeJsonAtomic(target, { a: 1 })).toThrow(/EEXIST/);
     expect(readFileSync(victim, 'utf8')).toBe('original');
+    expect(lstatSync(`${target}.${process.pid}.fixed-uuid.tmp`).isSymbolicLink()).toBe(true);
+  });
+
+  it('임시 파일 자리에 이미 일반 파일이 있으면 덮지 않고 실패한다', () => {
+    mkdirSync(dir, { recursive: true });
+    const target = join(dir, 'policy.json');
+    const tmp = `${target}.${process.pid}.fixed-uuid.tmp`;
+    writeFileSync(tmp, 'squat');
+    writeFileSync(target, '{"a":0}');
+
+    expect(() => writeJsonAtomic(target, { a: 1 })).toThrow(/EEXIST/);
+    expect(readFileSync(tmp, 'utf8')).toBe('squat');
+    expect(readFileSync(target, 'utf8')).toBe('{"a":0}');
+  });
+
+  it('hiddenTmp면 임시 파일 이름이 점으로 시작한다', () => {
+    mkdirSync(dir, { recursive: true });
+    const target = join(dir, 'policy.json');
+    writeFileSync(`${dir}/.policy.json.${process.pid}.fixed-uuid.tmp`, 'squat');
+
+    expect(() => writeJsonAtomic(target, { a: 1 }, { hiddenTmp: true })).toThrow(/EEXIST/);
+    writeJsonAtomic(target, { a: 1 });
+    expect(readFileSync(target, 'utf8')).toBe('{\n  "a": 1\n}');
   });
 });

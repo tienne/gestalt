@@ -5,6 +5,7 @@ import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import { gitHookManager } from '#code-graph/code-graph/git-hook.js';
 import { logger } from '#core/core/logger.js';
 import type { ClientType } from '#engine/execute/rule-writer.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const CONFIG_FILENAME = 'gestalt.json';
 
@@ -67,7 +68,7 @@ export async function initCommand(options: {
       console.log(`✓ gestalt.json 생성 (완료 ${completedSteps}/${totalSteps} 단계)`);
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     failedSteps++;
     console.log(`✗ gestalt.json 생성: ${msg}`);
   }
@@ -81,7 +82,7 @@ export async function initCommand(options: {
         `✓ 코드 그래프 빌드 (완료 ${completedSteps}/${totalSteps} 단계) — 노드 ${result.nodesBuilt}개, 엣지 ${result.edgesBuilt}개 (${result.timeTakenMs}ms)`,
       );
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorMessage(e);
       failedSteps++;
       console.log(`✗ 코드 그래프 빌드: ${msg}`);
     }
@@ -103,7 +104,7 @@ export async function initCommand(options: {
         console.log(`✓ post-commit 훅 설치 (완료 ${completedSteps}/${totalSteps} 단계)`);
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errorMessage(e);
       failedSteps++;
       console.log(`✗ post-commit 훅 설치: ${msg}`);
     }

@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync, type Stats } from 'node:fs';
+import { lstatSync, mkdirSync, type Stats } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { SLUG_PATTERN } from '../digest/schema-base.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 export const isValidOnboardingSlug = (slug: string | undefined): slug is string =>
   typeof slug === 'string' && SLUG_PATTERN.test(slug);
@@ -56,21 +56,9 @@ export class OnboardingStore {
       }
     }
     // HTML이 실패하면 IR도 안 바꾼다. 저장된 IR과 화면이 서로 다른 판을 가리키지 않게 HTML을 먼저 쓴다
-    writeAtomic(htmlPath, html);
-    writeAtomic(jsonPath, `${JSON.stringify(ir, null, 2)}\n`);
+    writeTextAtomic(htmlPath, html);
+    writeTextAtomic(jsonPath, `${JSON.stringify(ir, null, 2)}\n`);
     return { ok: true, jsonPath, htmlPath };
-  }
-}
-
-function writeAtomic(path: string, text: string): void {
-  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  // 같은 이름으로 미리 만들어 둔 파일이나 링크가 있으면 따라가지 않고 실패한다
-  writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' });
-  try {
-    renameSync(tmp, path);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
   }
 }
 

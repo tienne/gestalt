@@ -10,6 +10,7 @@ import {
   type ViewerServer,
   type ViewerSources,
 } from './viewer-server.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface BlickCommandOptions {
   out?: string;
@@ -61,7 +62,7 @@ export async function blickCommand(
     try {
       console.log(writeViewerFile(opts.out, blickSources(opts, sources)));
     } catch (e) {
-      console.error(`blick 파일을 못 뽑았어요: ${e instanceof Error ? e.message : String(e)}`);
+      console.error(`blick 파일을 못 뽑았어요: ${errorMessage(e)}`);
       process.exitCode = 1;
     }
     return;
@@ -70,7 +71,7 @@ export async function blickCommand(
   try {
     server = await serveBlick(opts, sources);
   } catch (e) {
-    console.error(`blick 서버를 못 띄웠어요: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`blick 서버를 못 띄웠어요: ${errorMessage(e)}`);
     process.exitCode = 1;
     return;
   }
@@ -103,7 +104,7 @@ export async function holdBlickServer(run: (url: string) => Promise<boolean>): P
   try {
     server = await startViewerServer(blickSources({}, {}));
   } catch (e) {
-    console.error(`blick 서버를 못 띄웠어요: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`blick 서버를 못 띄웠어요: ${errorMessage(e)}`);
     process.exitCode = 1;
     return;
   }

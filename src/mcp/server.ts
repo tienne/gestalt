@@ -86,6 +86,7 @@ import { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.j
 import { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import { setNotificationsEnabled } from '#core/utils/notifier.js';
 import { guardShape } from './input-guard.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 도구 응답. 세션에 처음 한 번은 버전 알림을 함께 싣는다.
@@ -825,7 +826,7 @@ function handleStatusPassthrough(
     return JSON.stringify(
       {
         ...statusConfigInfo,
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       },
       null,
       2,

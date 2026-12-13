@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { writeJsonAtomic } from '#core/core/json-file.js';
 import { parseDigest, parseTranscript, type Digest, type Transcript } from './schema.js';
 import { SLUG_PATTERN } from './schema-base.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export { SLUG_PATTERN };
 
@@ -22,7 +23,7 @@ export function readRaw(path: string): RawRead {
   try {
     return { kind: 'ok', value: JSON.parse(readFileSync(path, 'utf-8')) };
   } catch (e) {
-    return { kind: 'invalid-json', message: e instanceof Error ? e.message : String(e) };
+    return { kind: 'invalid-json', message: errorMessage(e) };
   }
 }
 

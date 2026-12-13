@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { watch } from 'chokidar';
 import { log } from '../core/log.js';
+import { errorMessage } from '../core/errors.js';
 
 export interface RegistryItem {
   filePath: string;
@@ -52,9 +53,7 @@ export abstract class BaseRegistry<T extends RegistryItem> {
       const item = this.parse(content, filePath);
       this.items.set(this.getName(item), item);
     } catch (e) {
-      log(
-        `Failed to load ${this.label} at ${filePath}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      log(`Failed to load ${this.label} at ${filePath}: ${errorMessage(e)}`);
     }
   }
 
@@ -67,9 +66,7 @@ export abstract class BaseRegistry<T extends RegistryItem> {
         ignoreInitial: true,
       });
     } catch (e) {
-      log(
-        `Failed to watch ${this.label} directory ${this.dir}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      log(`Failed to watch ${this.label} directory ${this.dir}: ${errorMessage(e)}`);
       this.watcher = null;
       return;
     }
@@ -95,7 +92,7 @@ export abstract class BaseRegistry<T extends RegistryItem> {
     });
 
     this.watcher.on('error', (e) => {
-      log(`Disabling ${this.label} watcher: ${e instanceof Error ? e.message : String(e)}`);
+      log(`Disabling ${this.label} watcher: ${errorMessage(e)}`);
       void this.watcher?.close().finally(() => {
         this.watcher = null;
       });

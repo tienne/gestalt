@@ -9,6 +9,7 @@ import {
 } from './vendor-icon-cache.js';
 import { splitKey } from './vendor-icon-keys.js';
 import type { CloudProvider } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 클라우드 벤더 공식 아이콘. 벤더가 배포하는 패키지에서 필요한 SVG만 풀어 홈 캐시에 두고
@@ -110,13 +111,13 @@ export async function resolveVendorIcons(
       );
       results.forEach((r, i) => {
         if (r.status === 'rejected') {
-          const message = r.reason instanceof Error ? r.reason.message : String(r.reason);
+          const message = errorMessage(r.reason);
           log(`architecture: ${vendors[i]!} 아이콘을 받지 못해 내장 아이콘을 쓴다. ${message}`);
         }
       });
       writeManifest(dir, manifest);
     } catch (e) {
-      log(`architecture: 아이콘 캐시를 쓰지 못했다. ${e instanceof Error ? e.message : String(e)}`);
+      log(`architecture: 아이콘 캐시를 쓰지 못했다. ${errorMessage(e)}`);
     }
     manifest = readManifest(dir);
   }

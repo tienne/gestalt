@@ -3,6 +3,7 @@ import { log } from '#core/core/log.js';
 import type { LocalPrEngine } from '#local-pr/local-pr/engine.js';
 import type { PullRequest } from '#local-pr/local-pr/types.js';
 import { executeCodeGraph } from '../execute-engine.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export type PrStructureSummarizer = (
   repoRoot: string,
@@ -25,7 +26,7 @@ export async function attachPrStructureSummary(
     const summary = await summarize(repoRoot, { base: pr.baseSha, head: pr.headSha });
     return summary ? engine.recordStructureSummary(pr.id, pr.headSha, summary) : pr;
   } catch (e) {
-    log(`pr ${pr.id}: structure summary skipped: ${e instanceof Error ? e.message : String(e)}`);
+    log(`pr ${pr.id}: structure summary skipped: ${errorMessage(e)}`);
     return pr;
   }
 }

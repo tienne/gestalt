@@ -9,6 +9,7 @@ import { dashboardScenario } from '../../../benchmarks/scenarios/dashboard.scena
 import { apiGatewayScenario } from '../../../benchmarks/scenarios/api-gateway.scenario.js';
 import type { BenchmarkScenario } from '../../../benchmarks/types.js';
 import type { BenchmarkInput } from '../schemas.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const SCENARIOS: Record<string, BenchmarkScenario> = {
   'auth-system': authSystemScenario,
@@ -29,7 +30,7 @@ export async function handleBenchmarkPassthrough(input: BenchmarkInput): Promise
         return JSON.stringify({ error: `Unknown action: ${input.action}` });
     }
   } catch (e) {
-    return JSON.stringify({ error: e instanceof Error ? e.message : String(e) });
+    return JSON.stringify({ error: errorMessage(e) });
   }
 }
 

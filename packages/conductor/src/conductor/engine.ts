@@ -137,6 +137,8 @@ import type {
   WorkerKind,
   WorkerReport,
 } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
+import { isProcessAlive, sleepSync } from '#core/core/process.js';
 
 /**
  * 컨덕터 tick 한 번.
@@ -794,7 +796,7 @@ async function ingestReports(
         await applyReport(store, deps, report, r);
       } catch (err) {
         // 지우면 done merged나 needs 같은 보고를 되살릴 길이 없다. 원문을 옮겨 두고 사람이 본다
-        report.errors.push(`결과 ${f}: ${message(err)} (${moveToFailed(dir, f)})`);
+        report.errors.push(`결과 ${f}: ${errorMessage(err)} (${moveToFailed(dir, f)})`);
         continue;
       }
       try {
@@ -808,7 +810,7 @@ async function ingestReports(
         // inbox에 두면 다음 tick이 다시 적용하고 failed로 보내면 사람이 다시 넣을 수 있다.
         // 둘 다 bypass와 전하기, 하위 주문을 한 번 더 돌리므로 기록만 다시 하는 자리로 옮긴다
         report.errors.push(
-          `결과 ${f}: 적용은 됐고 이력 기록만 실패했어요: ${message(err)} (${moveAside(dir, f, UNRECORDED_REPORTS_DIR)})`,
+          `결과 ${f}: 적용은 됐고 이력 기록만 실패했어요: ${errorMessage(err)} (${moveAside(dir, f, UNRECORDED_REPORTS_DIR)})`,
         );
         continue;
       }
@@ -817,7 +819,7 @@ async function ingestReports(
       unlinkSync(path);
       cleared.push(f);
     } catch (err) {
-      report.errors.push(`결과 ${f}를 못 지웠어요: ${message(err)}`);
+      report.errors.push(`결과 ${f}를 못 지웠어요: ${errorMessage(err)}`);
     }
   }
   return cleared;
@@ -855,7 +857,7 @@ function recordUnrecorded(
       cleared.push(f);
     } catch (err) {
       report.errors.push(
-        `결과 ${UNRECORDED_REPORTS_DIR}/${f}의 이력을 아직 못 남겼어요: ${message(err)}`,
+        `결과 ${UNRECORDED_REPORTS_DIR}/${f}의 이력을 아직 못 남겼어요: ${errorMessage(err)}`,
       );
     }
   }
@@ -871,7 +873,7 @@ function copyRefs(store: ConductorStore, reportName: string, r: WorkerReport): R
   try {
     return copyReportRefs({ stateDir: store.dir, orderId, reportName, refs: r.refs });
   } catch (err) {
-    log(`결과 ${reportName}의 refs를 복사하지 못했어요: ${message(err)}`);
+    log(`결과 ${reportName}의 refs를 복사하지 못했어요: ${errorMessage(err)}`);
     return [];
   }
 }
@@ -903,7 +905,7 @@ function moveAside(dir: string, f: string, subdir: string): string {
     renameSync(join(dir, f), join(dir, subdir, f));
     return `${subdir}/${f}로 옮겼어요`;
   } catch (err) {
-    return `${subdir}로 못 옮겼어요: ${message(err)}`;
+    return `${subdir}로 못 옮겼어요: ${errorMessage(err)}`;
   }
 }
 
@@ -1263,7 +1265,7 @@ async function deliverSignedDecisions(
     try {
       await deliverSignedDecision(store, gate, deps, report);
     } catch (error) {
-      const detail = message(error);
+      const detail = errorMessage(error);
       report.errors.push(`${gate.id}: ${detail}`);
       if (!store.snapshot.gates[gate.id]?.deliveryPending) continue;
       store.append({
@@ -1371,7 +1373,7 @@ async function deliverSignedDecision(
       receipt.deliveryId,
     );
   } catch (error) {
-    const detail = message(error);
+    const detail = errorMessage(error);
     store.append({
       type: 'gate-delivery',
       at: store.timestamp(),
@@ -1550,7 +1552,7 @@ async function sendTo(
     if (action) report.hostActions.push(action);
     return 'sent';
   } catch (err) {
-    report.errors.push(`${worker.id}에 전하기 실패: ${message(err)}`);
+    report.errors.push(`${worker.id}에 전하기 실패: ${errorMessage(err)}`);
     return 'failed';
   }
 }
@@ -1686,7 +1688,9 @@ async function launchQueued(
         try {
           updateWorkerInfo(store.dir, worker.id, { worktreePath: started.worktreePath });
         } catch (err) {
-          report.warnings.push(`${order.id}: 워커 워크트리 경로를 못 남겼어요: ${message(err)}`);
+          report.warnings.push(
+            `${order.id}: 워커 워크트리 경로를 못 남겼어요: ${errorMessage(err)}`,
+          );
         }
       }
       store.updateOrder(order.id, { status: 'running', workerId: worker.id });
@@ -1704,7 +1708,7 @@ async function launchQueued(
       const { gate } = openOrReuse(store, {
         orderId: order.id,
         type: 'no-procedure',
-        reason: `워커를 못 띄웠어요: ${message(err)}`,
+        reason: `워커를 못 띄웠어요: ${errorMessage(err)}`,
       });
       report.escalated.push(gate.id);
     }
@@ -1739,7 +1743,7 @@ async function retirePrevious(
       store,
       order,
       previous,
-      `앞 워커 터미널을 못 거뒀어요: ${message(err)}`,
+      `앞 워커 터미널을 못 거뒀어요: ${errorMessage(err)}`,
     );
     report.escalated.push(gate.id);
     return 'escalated';
@@ -1876,7 +1880,9 @@ async function recordDeployTargets(
         }
       } catch (err) {
         failed = true;
-        report.errors.push(`${d.id}: 배포 대상 ${id}의 배포 신호를 못 읽었어요: ${message(err)}`);
+        report.errors.push(
+          `${d.id}: 배포 대상 ${id}의 배포 신호를 못 읽었어요: ${errorMessage(err)}`,
+        );
         continue;
       }
       if (settled) {
@@ -1893,7 +1899,9 @@ async function recordDeployTargets(
         report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
       } catch (err) {
         failed = true;
-        report.errors.push(`${d.id}: 배포 대상 ${id}에 배포 성공을 못 남겼어요: ${message(err)}`);
+        report.errors.push(
+          `${d.id}: 배포 대상 ${id}에 배포 성공을 못 남겼어요: ${errorMessage(err)}`,
+        );
       }
     }
     // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 남긴 대상은 정산으로 done이 돼 그때 건너뛴다.
@@ -1915,7 +1923,7 @@ async function settleMerged(
     try {
       await settleOne(store, deps, report, order);
     } catch (err) {
-      report.errors.push(`${order.id} 정산 실패: ${message(err)}`);
+      report.errors.push(`${order.id} 정산 실패: ${errorMessage(err)}`);
     }
   }
 }
@@ -2137,7 +2145,7 @@ async function cleanupWorkers(
     if (shouldRetryRelease(store, deps, w, r.reason)) return;
     const { gate } = openOrReuse(store, {
       type: 'no-procedure',
-      reason: `${w.id} 정리에 실패했어요: ${message(r.reason)}`,
+      reason: `${w.id} 정리에 실패했어요: ${errorMessage(r.reason)}`,
       payload: {
         kind: CLEANUP_FAILED,
         workerId: w.id,
@@ -2186,7 +2194,7 @@ async function recordPlanMetrics(
     } catch (err) {
       const failures = notePlanMetricsFailure(store.dir, planId);
       report.warnings.push(
-        `계획 측정 기록 실패 ${parent.id}: ${message(err)}${
+        `계획 측정 기록 실패 ${parent.id}: ${errorMessage(err)}${
           failures >= PLAN_METRICS_MAX_FAILURES
             ? `. ${failures}번 실패해서 이 계획은 측정을 포기했어요`
             : ''
@@ -2217,7 +2225,7 @@ async function moveJira(
     if (to) report.jira.push({ orderId, to });
     return true;
   } catch (err) {
-    report.errors.push(`지라 전환 실패 ${orderId}: ${message(err)}`);
+    report.errors.push(`지라 전환 실패 ${orderId}: ${errorMessage(err)}`);
     return false;
   }
 }
@@ -2265,12 +2273,8 @@ async function step(report: TickReport, fn: () => Promise<unknown>): Promise<voi
   try {
     await fn();
   } catch (err) {
-    report.errors.push(message(err));
+    report.errors.push(errorMessage(err));
   }
-}
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 export type LockResult = { ok: true; release: () => void } | { ok: false; holder?: number };
@@ -2352,10 +2356,6 @@ function releaseLock(path: string, token: string): void {
   removeIfOwned(path, token);
 }
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 function isStaleLock(path: string, info: LockInfo | undefined): boolean {
   if (!info) {
     try {
@@ -2365,7 +2365,7 @@ function isStaleLock(path: string, info: LockInfo | undefined): boolean {
     }
   }
   if (Date.now() - info.startedAt >= LOCK_MAX_AGE_MS) return true;
-  return info.host === hostname() && !isAlive(info.pid);
+  return info.host === hostname() && !isProcessAlive(info.pid);
 }
 
 /** 걷어내다 죽은 프로세스의 steal 파일만 지운다. 지운 다음 tick이 다시 줄을 선다 */
@@ -2373,7 +2373,7 @@ function clearStaleSteal(stealPath: string): void {
   try {
     const content = readFileSync(stealPath, 'utf-8');
     const info = parseLock(content);
-    const dead = info !== undefined && info.host === hostname() && !isAlive(info.pid);
+    const dead = info !== undefined && info.host === hostname() && !isProcessAlive(info.pid);
     if (dead || Date.now() - statSync(stealPath).mtimeMs >= STEAL_STALE_MS) {
       removeIfOwned(stealPath, content);
     }
@@ -2413,14 +2413,4 @@ function parseLock(content: string): LockInfo | undefined {
   const startedAt = Number(m[2]!);
   if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(startedAt)) return undefined;
   return { pid, startedAt, host: m[3]! };
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    // 권한이 없어 신호를 못 보내는 것도 프로세스가 살아 있다는 뜻이다
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }

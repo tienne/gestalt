@@ -15,6 +15,7 @@ import {
   ExecuteSessionNotFoundError,
   PlanRepositoryError,
   TaskExecutionError,
+  errorMessage,
 } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
 import { EXECUTION_PRINCIPLE_STRATEGY } from '#core/core/constants.js';
@@ -135,11 +136,7 @@ export class ExecutionOrchestrator {
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError || e instanceof PlanRepositoryError)
         return err(e);
-      return err(
-        new TaskExecutionError(
-          `Failed to start execution: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new TaskExecutionError(`Failed to start execution: ${errorMessage(e)}`));
     }
   }
 
@@ -238,11 +235,7 @@ export class ExecutionOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new TaskExecutionError(
-          `Failed to submit task result: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
+      return err(new TaskExecutionError(`Failed to submit task result: ${errorMessage(e)}`));
     }
   }
 
@@ -325,9 +318,7 @@ export class ExecutionOrchestrator {
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(`Failed role match: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new ExecuteError(`Failed role match: ${errorMessage(e)}`));
     }
   }
 
@@ -393,9 +384,7 @@ export class ExecutionOrchestrator {
       return err(new ExecuteError('Either perspectives or consensus must be provided'));
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
-      return err(
-        new ExecuteError(`Failed role consensus: ${e instanceof Error ? e.message : String(e)}`),
-      );
+      return err(new ExecuteError(`Failed role consensus: ${errorMessage(e)}`));
     }
   }
 
@@ -474,7 +463,7 @@ export class ExecutionOrchestrator {
       return {
         repoRoot,
         skipped: 'baseline_failed',
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       };
     }
   }
@@ -510,7 +499,7 @@ export class ExecutionOrchestrator {
       log(`execute: artifact verification failed for ${taskResult.taskId}:`, e);
       return {
         verified: false,
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
         files: [],
       };
     }

@@ -28,6 +28,8 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { gestaltPath } from '#core/core/home.js';
 import { runGh, type GhRunner } from '../review-loop/fetch.js';
 import type { LocalRepoSource } from './search-backend.js';
+import { errorMessage } from '#core/core/errors.js';
+import { sleepSync } from '#core/core/process.js';
 
 export interface CloneTarget {
   /** owner/name */
@@ -171,10 +173,6 @@ export function pruneWorktreeClones(base: string, opts: PruneClonesOptions = {})
   return pruned;
 }
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 const defaultGit: CloneGitRunner = (dir, args) =>
   execFileSync('git', ['-C', dir, ...args], {
     encoding: 'utf-8',
@@ -191,7 +189,7 @@ function errText(e: unknown): string {
       return String(stderr).trim();
     }
   }
-  return e instanceof Error ? e.message : String(e);
+  return errorMessage(e);
 }
 
 // git은 원인을 fatal 줄에 쓰고 그 뒤에 안내 문단을 붙인다. 마지막 줄만 보면 원인이 빠진다

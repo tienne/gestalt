@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { log } from '#core/core/log.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface SyncKbInput {
   sourcePath?: string;
@@ -27,7 +28,7 @@ export async function handleSyncKb(input: SyncKbInput, cwd: string): Promise<str
       2,
     );
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     log(`sync-kb error: ${message}`);
     return JSON.stringify({ error: message, sourcePath, targetPath }, null, 2);
   }

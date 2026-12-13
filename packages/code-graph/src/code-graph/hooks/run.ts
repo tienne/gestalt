@@ -9,6 +9,7 @@ import { tokenizePrompt } from './rank.js';
 import { evidenceLabel, rankPointers } from './pointers.js';
 import { pruneSessionStates, readSessionState, remember, writeSessionState } from './state.js';
 import { requestRefresh, type RefreshSpawner } from './background.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * Claude Code 훅 진입점. 이 모듈과 그 import는 MCP 서버, LLM 어댑터, 임베딩, 그리고
@@ -147,7 +148,7 @@ export async function runHook(
       } catch (e) {
         logger.warn('code_graph.hook_refresh_spawn_failed', {
           module: 'code-graph/hooks',
-          reason: e instanceof Error ? e.message : String(e),
+          reason: errorMessage(e),
         });
       }
     };
@@ -186,7 +187,7 @@ export async function runHook(
     logger.warn('code_graph.hook_failed', {
       module: 'code-graph/hooks',
       event,
-      reason: e instanceof Error ? e.message : String(e),
+      reason: errorMessage(e),
     });
     return '';
   } finally {

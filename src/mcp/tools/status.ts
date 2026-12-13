@@ -8,6 +8,7 @@ import { ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { getVersion, getCachedUpdateResult, getSessionVersion } from '#core/core/version.js';
 import { resolveStatusSessionId } from '../session-selector.js';
 import { formatSignalLine } from '#core/gestalt/signals.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 응답 하나에 실어 보낼 오류 줄 수. 넘는 만큼은 개수로만 알린다 */
 const MAX_ERROR_LINES = 20;
@@ -243,7 +244,7 @@ export function handleStatus(
     return JSON.stringify(
       {
         ...statusConfigInfo,
-        error: e instanceof Error ? e.message : String(e),
+        error: errorMessage(e),
       },
       null,
       2,

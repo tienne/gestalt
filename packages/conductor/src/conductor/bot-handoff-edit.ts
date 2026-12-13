@@ -9,6 +9,7 @@ import { readBotOwnership } from './bot-owner.js';
 import { acquireLock } from './engine.js';
 import { isSessionId } from './handoff.js';
 import { digest, OrcaAutomationEditRejected } from './orca-automation.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface EditJob {
   store: string;
@@ -119,7 +120,7 @@ export async function runAutomationEdit(
     } catch (error) {
       save({
         outcome: error instanceof OrcaAutomationEditRejected ? 'rejected' : 'dispatched',
-        detail: error instanceof Error ? error.message : String(error),
+        detail: errorMessage(error),
       });
       return;
     }

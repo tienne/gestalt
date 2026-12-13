@@ -1,6 +1,6 @@
 import type { InterviewSession, GestaltAnalysis, OntologySchema } from '#core/core/types.js';
 import { buildSpecPrompt, INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
-import { SpecGenerationError } from '#core/core/errors.js';
+import { SpecGenerationError, errorMessage } from '#core/core/errors.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 
 export interface ExtractedData {
@@ -56,9 +56,7 @@ function parseSpecResponse(content: string): ExtractedData {
     };
   } catch (e) {
     if (e instanceof SpecGenerationError) throw e;
-    throw new SpecGenerationError(
-      `Failed to parse spec data: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    throw new SpecGenerationError(`Failed to parse spec data: ${errorMessage(e)}`);
   }
 }
 

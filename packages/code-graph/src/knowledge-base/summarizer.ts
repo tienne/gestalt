@@ -1,6 +1,7 @@
 import { log } from '#core/core/log.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import type { KnowledgeEntry } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * KB 엔트리에 파일별 한 줄 요약을 붙인다.
@@ -219,9 +220,7 @@ async function summarizeBatch(
     }
     return { ok: true, summarized };
   } catch (e) {
-    log(
-      `kb summarizer: batch ${batchIndex} failed — ${e instanceof Error ? e.message : String(e)}`,
-    );
+    log(`kb summarizer: batch ${batchIndex} failed — ${errorMessage(e)}`);
     return { ok: false, summarized: 0 };
   }
 }

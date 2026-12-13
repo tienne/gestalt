@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import matter from 'gray-matter';
 import { EmbeddingService } from '#core/llm/embedding.js';
+import { cosineSimilarity } from '#core/llm/vector.js';
 import { loadEmbeddingIndex } from './embedding-index.js';
 import { log } from '#core/core/log.js';
 import type { KnowledgeEntry, SearchResult } from './types.js';
@@ -49,7 +50,7 @@ export class SemanticSearchEngine {
         }
       }
 
-      const score = this.cosineSimilarity(queryVector, embEntry.vector);
+      const score = cosineSimilarity(queryVector, embEntry.vector);
       scored.push({ entryId: embEntry.entryId, filePath: embEntry.filePath, score });
     }
 
@@ -80,26 +81,6 @@ export class SemanticSearchEngine {
     }
 
     return results;
-  }
-
-  private cosineSimilarity(a: number[], b: number[]): number {
-    if (a.length !== b.length || a.length === 0) return 0;
-
-    let dot = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < a.length; i++) {
-      const ai = a[i]!;
-      const bi = b[i]!;
-      dot += ai * bi;
-      normA += ai * ai;
-      normB += bi * bi;
-    }
-
-    const denom = Math.sqrt(normA) * Math.sqrt(normB);
-    if (denom === 0) return 0;
-    return dot / denom;
   }
 
   private async loadEntry(filePath: string): Promise<KnowledgeEntry | null> {

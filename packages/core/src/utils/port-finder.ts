@@ -3,7 +3,7 @@ import { createServer } from 'node:net';
 const DEFAULT_START_PORT = 7891;
 const DEFAULT_MAX_ATTEMPTS = 20;
 
-function isPortAvailable(port: number): Promise<boolean> {
+export function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
     server.once('error', () => {

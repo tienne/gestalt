@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  errorMessage,
   GestaltError,
   InterviewError,
   SessionNotFoundError,
@@ -395,5 +396,18 @@ describe('instanceof 체인 검증', () => {
     expect(e).toBeInstanceOf(ExecuteError);
     expect(e).toBeInstanceOf(GestaltError);
     expect(e).toBeInstanceOf(Error);
+  });
+});
+
+describe('errorMessage', () => {
+  it('Error면 message를 돌려준다', () => {
+    expect(errorMessage(new GestaltError('깨졌어요', 'X'))).toBe('깨졌어요');
+  });
+
+  it('Error가 아니면 문자열로 바꾼다', () => {
+    expect(errorMessage('그냥 글자')).toBe('그냥 글자');
+    expect(errorMessage(42)).toBe('42');
+    expect(errorMessage(undefined)).toBe('undefined');
+    expect(errorMessage({ message: 'Error 아님' })).toBe('[object Object]');
   });
 });

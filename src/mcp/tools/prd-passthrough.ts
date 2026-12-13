@@ -21,6 +21,7 @@ import {
 import { renderPrdHtml } from '#viewer/digest/render-prd.js';
 import { log } from '#core/core/log.js';
 import type { PrdInput } from '../schemas.js';
+import { errorMessage } from '#core/core/errors.js';
 
 interface PrdFailure {
   ok: false;
@@ -65,10 +66,7 @@ function loadView(input: PrdInput, repoRoot: string): LoadedView | PrdFailure {
   try {
     raw = JSON.parse(readFileSync(path, 'utf-8'));
   } catch (err) {
-    return fail(
-      'VIEW_NOT_JSON',
-      `JSON을 읽지 못했다: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    return fail('VIEW_NOT_JSON', `JSON을 읽지 못했다: ${errorMessage(err)}`);
   }
   const parsed = parsePrdView(raw);
   if (!parsed.ok) {
@@ -183,8 +181,8 @@ function handleRender(input: PrdInput, repoRoot: string): object {
       gaps,
     };
   } catch (e) {
-    log(`ges_prd render 실패: ${e instanceof Error ? e.message : String(e)}`);
-    return fail('RENDER_FAILED', e instanceof Error ? e.message : String(e));
+    log(`ges_prd render 실패: ${errorMessage(e)}`);
+    return fail('RENDER_FAILED', errorMessage(e));
   }
 }
 

@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { ShareFeed, ShareFrame } from './feed.js';
 import { renderViewerHtml } from './viewer-html.js';
-import { errMessage } from './errors.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface ViewerShare {
   stream: ShareFeed;
@@ -115,7 +115,7 @@ export class ViewerServer {
         try {
           this.handle(req, res);
         } catch (err) {
-          process.stderr.write(`[peer-viewer] request failed: ${errMessage(err)}\n`);
+          process.stderr.write(`[peer-viewer] request failed: ${errorMessage(err)}\n`);
           if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Internal Server Error');
         }
@@ -224,7 +224,7 @@ export class ViewerServer {
         }
         excerpt(session, items).then(
           (r) => (r.ok ? json(res, 202, { bytes: r.bytes }) : json(res, 400, { error: r.error })),
-          (err: unknown) => json(res, 500, { error: errMessage(err) }),
+          (err: unknown) => json(res, 500, { error: errorMessage(err) }),
         );
       });
     }
@@ -239,7 +239,7 @@ export class ViewerServer {
         answer(question, text).then(
           (r) =>
             r.ok ? json(res, 202, { question: r.question }) : json(res, 400, { error: r.error }),
-          (err: unknown) => json(res, 500, { error: errMessage(err) }),
+          (err: unknown) => json(res, 500, { error: errorMessage(err) }),
         );
       });
     }
@@ -254,7 +254,7 @@ export class ViewerServer {
       if (typeof text !== 'string') return json(res, 400, { error: 'text가 없어요' });
       send(text).then(
         (r) => (r.ok ? json(res, 202, { id: r.id }) : json(res, 400, { error: r.error })),
-        (err: unknown) => json(res, 500, { error: errMessage(err) }),
+        (err: unknown) => json(res, 500, { error: errorMessage(err) }),
       );
     });
   }

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { CodeGraphEngine } from '../code-graph/engine.js';
 import { CodeGraphStore } from '../code-graph/storage.js';
 import { findAvailablePort } from '#core/utils/port-finder.js';
+import { openInBrowser } from '#core/utils/open-browser.js';
 import { GraphVisualizationServer } from './server.js';
 import type { GraphVisualizationResult, GraphVizServerOptions } from './types.js';
 
@@ -82,16 +83,10 @@ export function getGraphVisualizationEngine(): GraphVisualizationEngine {
 }
 
 // ─── Browser open helper ──────────────────────────────────────────
-async function openUrl(url: string): Promise<void> {
-  try {
-    // Dynamic import so the module is not required at load-time in environments
-    // where `open` may not be available (e.g. CI).
-    const { default: open } = await import('open');
-    await open(url);
-  } catch (err) {
-    // Non-fatal: just log and continue
+function openUrl(url: string): Promise<void> {
+  return openInBrowser(url, (err) => {
     process.stderr.write(
       `[graph-viz] could not open browser automatically: ${(err as Error).message}\n`,
     );
-  }
+  });
 }

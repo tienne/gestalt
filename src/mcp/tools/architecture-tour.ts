@@ -21,7 +21,7 @@ import { changedFilesSince, readHead } from '#viewer/architecture/git-facts.js';
 import { judgeLayers, type ImportEvidence } from '#viewer/architecture/layer-evidence.js';
 import { maskDeepSecrets, secretMaskedWarnings } from '#viewer/architecture/secret-mask.js';
 import { matchStack } from '#viewer/architecture/stack-match.js';
-import { writeTextAtomic } from '#viewer/architecture/store.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 import { buildStructureSketch, type TourFileFact } from '#viewer/architecture/tour-sketch.js';
 import { renderTourHtml, renderTourWalkHtml } from '#viewer/architecture/tour-renderer.js';
 import {
@@ -47,6 +47,7 @@ import {
   SCAN_BYTES_LIMIT,
 } from './architecture-tour-signals.js';
 import { parseStoredTour, type StoredTour, type TourScan } from './architecture-tour-stored.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 서랍에 싣는 코드 앞부분 줄 수와 글자 수 상한 */
 const CODE_LINES = 120;
@@ -74,7 +75,7 @@ async function refreshGraph(repoRoot: string): Promise<FreshnessReport> {
   try {
     return await codeGraphEngine.refresh(repoRoot, { maxInlineParse: MAX_INLINE_PARSE });
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorMessage(e);
     log('architecture tour: code-graph refresh failed:', message);
     return {
       status: 'stale',

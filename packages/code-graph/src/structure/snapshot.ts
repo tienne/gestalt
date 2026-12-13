@@ -5,6 +5,7 @@ import type { ExtractionReport } from './report.js';
 import { extractAt, type ExtractAtOptions } from './runner.js';
 import { emptyDocument, parseDocument, serializeDocument } from './serialize.js';
 import type { StructureDocument } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * 스냅샷 기본 위치. 커밋해서 리뷰에 같이 올리는 파일이라 gitignore 대상인 `.gestalt/` 밖에 둔다
@@ -140,7 +141,7 @@ function compareOne(repoRoot: string, opts: SnapshotOptions, c: Current): Snapsh
       extractor: c.id,
       status: 'changed',
       path,
-      error: `스냅샷을 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}`,
+      error: `스냅샷을 읽지 못했습니다: ${errorMessage(e)}`,
     };
   }
   return { extractor: c.id, status: 'changed', path, diff: diffStructure(before, c.doc) };

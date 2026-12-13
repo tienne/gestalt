@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { log } from '#core/core/log.js';
 import { iconKey, norm } from './vendor-icon-keys.js';
 import type { CloudProvider } from './types.js';
+import { writeTextAtomic } from '#core/core/json-file.js';
 
 /**
  * 벤더 아이콘 패키지를 받아 필요한 SVG만 홈 캐시에 풀고 manifest로 기록한다.
@@ -218,16 +219,10 @@ export function writeManifest(dir: string, manifest: Manifest): void {
       .map((k) => [k, manifest.icons[k]!]),
   );
   // 다른 렌더가 같은 홈 캐시를 동시에 읽어도 반쯤 쓴 파일을 보지 않게 바꿔치기로 쓴다
-  writeAtomic(
+  writeTextAtomic(
     join(dir, 'manifest.json'),
     `${JSON.stringify({ version: 1, icons: sorted }, null, 2)}\n`,
   );
-}
-
-function writeAtomic(path: string, data: string | Uint8Array): void {
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, data);
-  renameSync(tmp, path);
 }
 
 /** 이 키를 지금 받으러 가야 하는가. 받은 적 없거나, 못 쓴다고 적어 둔 지 TTL이 지났을 때다 */
@@ -412,7 +407,7 @@ export async function fetchVendor(
       if (!looksSvg(bytes)) continue;
       for (const name of wanted.get(member) ?? []) {
         const file = `${vendor}/${cacheFileName(name)}`;
-        writeAtomic(join(dir, file), bytes);
+        writeTextAtomic(join(dir, file), bytes);
         manifest.icons[iconKey(vendor, name)] = { file, member, package: url, fetchedAt };
         written.add(name);
       }

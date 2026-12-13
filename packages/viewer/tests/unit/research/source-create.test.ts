@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writeTextAtomic } from '#core/core/json-file.js';
 import {
   buildSourceMd,
   createSourceInputSchema,
@@ -11,6 +12,11 @@ import {
   SOURCE_EXAMPLE,
   writeSourceMd,
 } from '#viewer/research/index.js';
+
+vi.mock('#core/core/json-file.js', async (importOriginal) => {
+  const m = await importOriginal<typeof import('#core/core/json-file.js')>();
+  return { ...m, writeTextAtomic: vi.fn(m.writeTextAtomic) };
+});
 
 const tmpDirs: string[] = [];
 
@@ -22,6 +28,7 @@ function tmp(): string {
 }
 
 afterEach(() => {
+  vi.clearAllMocks();
   for (const d of tmpDirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -87,6 +94,11 @@ describe('writeSourceMd', () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(readFileSync(r.value, 'utf-8')).toBe('hello');
     expect(r.ok && r.value).toBe(join(resolve(dir), 'my-source', 'SOURCE.md'));
+    expect(vi.mocked(writeTextAtomic)).toHaveBeenCalledWith(
+      join(resolve(dir), 'my-source', 'SOURCE.md'),
+      'hello',
+      expect.objectContaining({ mode: 0o600, hiddenTmp: true }),
+    );
   });
 
   it('디렉토리 밖을 가리키는 이름은 거절한다', () => {

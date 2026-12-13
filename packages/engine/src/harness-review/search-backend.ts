@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { SearchBackend, SearchBackendKind } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export interface SearchHit {
   /** owner/name 표기 */
@@ -163,7 +164,7 @@ export class LocalCloneBackend implements CodeSearchBackend {
           : (grepGitWorktree(source, identifier) ?? grepWorktree(source, identifier));
         result.hits.push(...hits.slice(0, max));
       } catch (e) {
-        result.skipped.push({ repo, reason: e instanceof Error ? e.message : String(e) });
+        result.skipped.push({ repo, reason: errorMessage(e) });
       }
     }
   }

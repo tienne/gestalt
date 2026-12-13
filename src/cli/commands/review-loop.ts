@@ -13,6 +13,7 @@ import {
   stateRoot,
   type LoopStateReport,
 } from '#engine/review-loop/index.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /**
  * `gestalt review-loop` — 남의 PR을 반복해 리뷰하는 루프가 쓰는 조회 도구.
@@ -184,7 +185,7 @@ function run(body: () => void): void {
   try {
     body();
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorMessage(e));
     process.exit(1);
   }
 }

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gestaltPath } from './home.js';
+import { errorMessage } from './errors.js';
 
 /**
  * 사용자 전역 프로필(`~/.gestalt/profile.json`).
@@ -121,7 +122,7 @@ export function loadUserProfile(): UserProfile {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
       return { path, exists: false, review: {}, ship: {}, warnings: [] };
     }
-    const reason = e instanceof Error ? e.message : String(e);
+    const reason = errorMessage(e);
     return fallback(`프로필을 못 읽어서 전부 기본값으로 둬요: ${reason}`);
   }
 

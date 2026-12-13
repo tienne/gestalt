@@ -1,3 +1,4 @@
+import { escapeHtml, jsonForScript } from '#core/utils/html-escape.js';
 import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
 import { slideCiteHtml, slideDialogHtml, SLIDE_CSS, SLIDE_VIEWER_JS } from './render-slides.js';
@@ -90,13 +91,7 @@ export interface RenderHtmlResult {
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_IMAGE_BYTES = 15 * 1024 * 1024;
 
-const e = (s: string): string =>
-  s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+const e = escapeHtml;
 
 // 장면 파일(s<ms>.jpg)이 빠졌을 때 소섹션 프레임과 헷갈리지 않게 경고에 구분해 적는다
 const frameKind = (fileName: string) => (/^s\d+\.jpg$/.test(fileName) ? '장면' : '프레임');
@@ -127,14 +122,6 @@ class FrameBudget {
     this.total += bytes;
     return true;
   }
-}
-
-// 본문에 `</script>`가 들어 있어도 태그를 닫지 못하게 꺾쇠를 유니코드 이스케이프로 바꾼다
-export function embedJson(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
 }
 
 /**
@@ -589,7 +576,7 @@ ${summaryPanel}
 </main>
 </div>
 ${rendered.map((r) => r.minimap).join('')}
-<script type="application/json" id="digest-data">${embedJson(data)}</script>
+<script type="application/json" id="digest-data">${jsonForScript(data)}</script>
 <script>${VIEWER_JS}</script>
 ${[...shownSlides].map(([id, deck]) => slideDialogHtml(id, deck, opts.omitCrops)).join('')}
 ${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}

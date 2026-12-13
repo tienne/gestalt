@@ -11,6 +11,7 @@ import {
 } from '#core/memory/memory-context-injector.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
+import { errorMessage } from '#core/core/errors.js';
 
 export async function handleInterviewPassthrough(
   engine: PassthroughEngine,
@@ -184,7 +185,7 @@ export async function handleInterviewPassthrough(
           2,
         );
       } catch (e) {
-        return formatError(e instanceof Error ? e.message : String(e));
+        return formatError(errorMessage(e));
       }
     }
 

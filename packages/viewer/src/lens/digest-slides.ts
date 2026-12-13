@@ -12,6 +12,7 @@ import { writeJsonAtomic } from '#core/core/json-file.js';
 import { SLIDE_STATUS_FILE } from '../digest/slides.js';
 import { DigestStore } from '../digest/store.js';
 import { ingestLens, type LensIngestOptions } from './ingest.js';
+import { errorMessage } from '#core/core/errors.js';
 
 type SlideIngestResult =
   | { status: 'ok'; source: string; transcriptPath: string; sourcePath: string; warnings: string[] }
@@ -54,7 +55,7 @@ export async function ingestDigestSlides(
       warnings: pdf.warnings,
     };
   } catch (e) {
-    const error = e instanceof Error ? e.message : String(e);
+    const error = errorMessage(e);
     try {
       writeJsonAtomic(statusPath, 'failed');
     } catch (statusError) {

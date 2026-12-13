@@ -39,6 +39,7 @@ import {
   type WorkerKind,
 } from './types.js';
 import { orderWorkClass, WORK_CLASS_LABEL, WORK_CLASSES, type WorkClass } from './work-class.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 주문 명령이 공통으로 받는 출력 옵션 */
 export interface JsonOption {
@@ -194,7 +195,7 @@ export async function orderRemove(
           ctx.store.removeOrder(id);
           removed.push(id);
         } catch (e) {
-          skipped.push({ id, reason: e instanceof Error ? e.message : String(e) });
+          skipped.push({ id, reason: errorMessage(e) });
         }
       }
     });

@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ClientType } from '#engine/execute/rule-writer.js';
 import { architectureDiagramCandidates } from '../../mcp/tools/architecture-passthrough.js';
+import { errorMessage } from '#core/core/errors.js';
 
 const CONFIG_FILENAME = 'gestalt.json';
 
@@ -25,7 +26,7 @@ export async function printDiagramCandidates(repoRoot: string): Promise<void> {
     }
     console.log('  그리려면: gestalt structure render <추출기> 또는 Blick에서 open_projection');
   } catch (e) {
-    console.warn(`그림 후보를 고르지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
+    console.warn(`그림 후보를 고르지 못했습니다: ${errorMessage(e)}`);
   }
 }
 

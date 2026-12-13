@@ -24,6 +24,7 @@ import {
   type ProjectionViewStore,
 } from './projection-view.js';
 import { blickDbPath } from './store.js';
+import { errorMessage } from '#core/core/errors.js';
 
 // 세션이 도는 동안은 db가 거의 매초 바뀐다. 접기는 요청 핸들러 안에서 동기로 돌아서 간격을 둬 이벤트 루프를 덜 막는다
 const DEFAULT_MIN_FOLD_MS = 500;
@@ -337,9 +338,7 @@ async function applyExpand(
       try {
         svg = await route.rerender(projection, view.expanded);
       } catch (e) {
-        process.stderr.write(
-          `[viewer] projection rerender failed: ${e instanceof Error ? e.message : String(e)}\n`,
-        );
+        process.stderr.write(`[viewer] projection rerender failed: ${errorMessage(e)}\n`);
       }
     }
     if (svg === null) {
@@ -376,9 +375,7 @@ export function respondProjectionSelect(
     else chunks.push(chunk);
   });
   const failed = (e: unknown) => {
-    process.stderr.write(
-      `[viewer] projection ${path} failed: ${e instanceof Error ? e.message : String(e)}\n`,
-    );
+    process.stderr.write(`[viewer] projection ${path} failed: ${errorMessage(e)}\n`);
     if (!res.headersSent) send(res, 500, TEXT, 'Internal Server Error');
   };
   req.on('end', () => {

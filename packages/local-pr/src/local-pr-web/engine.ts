@@ -1,4 +1,5 @@
 import { findAvailablePort } from '#core/utils/port-finder.js';
+import { openInBrowser as openUrlInBrowser } from '#core/utils/open-browser.js';
 import { LocalPrEngine } from '../local-pr/engine.js';
 import { listRepos, registerRepo } from '../local-pr/registry.js';
 import type { RegisteredRepo } from '../local-pr/registry.js';
@@ -111,13 +112,10 @@ export function getPrWebEngine(): PrWebEngine {
   return _instance;
 }
 
-async function openUrl(url: string): Promise<void> {
-  try {
-    const { default: open } = await import('open');
-    await open(url);
-  } catch (err) {
+function openUrl(url: string): Promise<void> {
+  return openUrlInBrowser(url, (err) => {
     process.stderr.write(
       `[local-pr-web] could not open browser automatically: ${(err as Error).message}\n`,
     );
-  }
+  });
 }

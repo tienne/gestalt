@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { runGit } from './repo-source.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 
 /**
  * 비교 지점 북마크. 구조 그림을 다시 열 base와 head, 추출기를 이름 붙여 남긴다.
@@ -112,12 +113,9 @@ export function fileBookmarkStore(path: string): BookmarkStore {
   }
 
   function write(bookmarks: StructureBookmark[]): void {
-    mkdirSync(dirname(path), { recursive: true });
     const sorted = [...bookmarks].sort((a, b) => (a.name < b.name ? -1 : Number(a.name > b.name)));
     const body: BookmarksFile = { version: BOOKMARKS_FILE_VERSION, bookmarks: sorted };
-    const tmp = `${path}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(body, null, 2)}\n`);
-    renameSync(tmp, path);
+    writeJsonAtomic(path, body, { trailingNewline: true });
   }
 
   return {

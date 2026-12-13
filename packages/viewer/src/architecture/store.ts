@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
+import { existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { readJsonOrQuarantine, writeJsonAtomic, writeTextAtomic } from '#core/core/json-file.js';
 import { deriveBlueprint } from './blueprint-layout.js';
 import { parseArchitectureIr } from './ir-schema.js';
 import { maskIrSecrets } from './secret-mask.js';
@@ -209,23 +208,6 @@ function projectionSlice(ir: ArchitectureIr, pr: ArchitectureProjection): Projec
         (q.subject.transitionId !== undefined && transitionIds.has(q.subject.transitionId)),
     ),
   };
-}
-
-// 브라우저가 열어둔 HTML을 새로고침할 때 반쯤 쓰인 파일을 보지 않게 json과 같은 방식으로 갈아 끼운다
-export function writeTextAtomic(path: string, content: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, content, 'utf-8');
-  try {
-    renameSync(tmp, path);
-  } catch (e) {
-    try {
-      unlinkSync(tmp);
-    } catch {
-      // 이미 없으면 됐다
-    }
-    throw e;
-  }
 }
 
 /** 같은 노드를 알아보는 키. 재실행 병합과 분석 합치기가 같은 기준을 쓴다 */

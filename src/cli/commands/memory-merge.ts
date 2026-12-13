@@ -1,4 +1,5 @@
 import { runMemoryMergeDriver } from '#core/memory/memory-merge.js';
+import { errorMessage } from '#core/core/errors.js';
 
 // git merge driver는 종료 코드만 본다. 0이면 %A를 결과로 받고 그 밖이면 충돌로 남긴다
 export function memoryMergeCommand(oursPath: string, theirsPath: string): void {
@@ -9,7 +10,7 @@ export function memoryMergeCommand(oursPath: string, theirsPath: string): void {
     );
   } catch (e) {
     process.stderr.write(
-      `gestalt: memory.json merge failed, leaving conflict (${e instanceof Error ? e.message : String(e)})\n`,
+      `gestalt: memory.json merge failed, leaving conflict (${errorMessage(e)})\n`,
     );
     process.exitCode = 1;
   }

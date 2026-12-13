@@ -8,6 +8,7 @@ import {
 } from './rules-file.js';
 import type { StructureDiff } from './diff.js';
 import type { JsonValue, StructureItem, StructureRelation } from './types.js';
+import { errorMessage } from '#core/core/errors.js';
 
 /** 변경 하나를 규칙 식이 읽는 모양. 항목과 관계를 같은 모양으로 담는다 */
 export interface ChangeView {
@@ -151,7 +152,7 @@ function compileRule(
 }
 
 function firstLine(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   return message.split('\n')[0] ?? message;
 }
 
