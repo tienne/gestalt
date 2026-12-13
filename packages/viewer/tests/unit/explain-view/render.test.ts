@@ -10,6 +10,7 @@ import {
   splitLines,
   visibleRanges,
 } from '#viewer/explain-view/index.js';
+import { THEME_BOOT_JS, THEME_BOOT_JS_SHA256 } from '#design-system/theme/theme-color.js';
 import { CODE, INPUT } from './fixtures.js';
 
 describe('renderExplainView', () => {
@@ -56,6 +57,15 @@ describe('renderExplainView', () => {
   it('스크립트 해시만 허용하는 CSP를 단다', () => {
     expect(html).toContain(`script-src 'sha256-${EXPLAIN_VIEW_JS_SHA256}'`);
     expect(html).toContain("default-src 'none'");
+  });
+
+  it('저장된 테마를 고르는 부트 스크립트를 head에서 본문 스크립트보다 먼저 싣고 해시로 허용한다', () => {
+    const boot = html.indexOf(`<script>${THEME_BOOT_JS}</script>`);
+    expect(boot).toBeGreaterThan(-1);
+    expect(boot).toBeLessThan(html.indexOf('</head>'));
+    expect(boot).toBeLessThan(html.lastIndexOf('<script>'));
+    expect(html).toContain(`'sha256-${THEME_BOOT_JS_SHA256}'`);
+    expect(html).not.toMatch(/script-src[^;"]*'unsafe-inline'/);
   });
 
   it('본문에서 못 찾은 구절은 따로 모아 누를 수 있게 둔다', () => {

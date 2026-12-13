@@ -1,4 +1,8 @@
-import { digestThemeCss } from '#design-system/theme/theme-color.js';
+import {
+  THEME_BOOT_JS,
+  THEME_BOOT_JS_SHA256,
+  digestThemeCss,
+} from '#design-system/theme/theme-color.js';
 import { UI_CSS } from '#design-system/ui/css.js';
 import { toggleGroupHtml } from '#design-system/ui/html.js';
 import { escapeHtml } from '../architecture/html-renderer.js';
@@ -103,7 +107,7 @@ export const EXPLAIN_VIEW_CSS = `${digestThemeCss()}${UI_CSS}${CSS}`;
 const CSP = [
   "default-src 'none'",
   "style-src 'unsafe-inline'",
-  `script-src 'sha256-${EXPLAIN_VIEW_JS_SHA256}'`,
+  `script-src 'sha256-${EXPLAIN_VIEW_JS_SHA256}' 'sha256-${THEME_BOOT_JS_SHA256}'`,
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
@@ -497,7 +501,7 @@ export function renderExplainView(input: ExplainViewInput): string {
     EXPLAIN_VIEW_HEAD +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer">` +
-    `<title>${esc(input.title)}</title><style>${EXPLAIN_VIEW_CSS}</style></head><body>` +
+    `<title>${esc(input.title)}</title><script>${THEME_BOOT_JS}</script><style>${EXPLAIN_VIEW_CSS}</style></head><body>` +
     `<div class="xv" data-xv-root data-view="${view}">` +
     `<header class="xv-head"><h1>${esc(input.title)}</h1>${toggles}</header>` +
     `<div class="xv-body"><article class="xv-prose">${proseHtml(input.explanation, input.title, input.anchors, files)}</article>` +
