@@ -3,7 +3,7 @@ import { SQLITE_BUSY_TIMEOUT_MS } from './constants.js';
 
 const require = createRequire(import.meta.url);
 
-/** better-sqlite3에서 쓰는 메서드만 적은 타입. @types/better-sqlite3는 devDependency라 배포 d.ts가 그 타입을 참조하지 않게 하고, 부르는 쪽(store, peer state, code-graph storage)이 넓은 제네릭 타입에 묶이지 않게 직접 둔다 */
+/** better-sqlite3에서 쓰는 메서드만 적은 타입. @types/better-sqlite3는 devDependency라 배포 d.ts에 못 싣는다. 부르는 쪽(store, peer state, code-graph storage)이 넓은 제네릭 타입에 묶이는 것도 피해서 직접 둔다 */
 export interface SqliteStatement {
   run(...params: unknown[]): unknown;
   all(...params: unknown[]): unknown[];
