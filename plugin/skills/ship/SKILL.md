@@ -595,7 +595,7 @@ Phase 0에서 4번(사용자가 직접 준 명령)으로 정했으면 `verify-sr
 
 ## Phase 1 — 로컬 PR 확보
 
-현재 브랜치의 안 끝난 로컬 PR이 이미 있으면 그걸 쓴다. 고르는 법은 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있다 — `gestalt pr --json list`로 받아 이름이 아니라 커밋으로 가른다. 찾았고 headSha가 지금 HEAD와 다르면 head를 먼저 맞춘다.
+현재 브랜치의 안 끝난 로컬 PR이 이미 있으면 그걸 쓴다. 고르는 법은 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있다 — `gestalt pr --json list`로 받아 이름이 아니라 커밋으로 가른다. 찾았다는 건 headSha가 HEAD 이력에 있다는 뜻이다. 그 뒤로 커밋이 더 쌓여 headSha가 지금 HEAD와 다르면 head를 먼저 맞춘다. 리베이스나 amend로 이력에서 떨어진 PR은 공유 문서대로 `못 찾음`으로 두고 알린다.
 
 ```bash
 gestalt pr update <id> --head "$(git rev-parse HEAD)"
