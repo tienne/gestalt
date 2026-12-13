@@ -16,7 +16,7 @@
 # 없으면 ~/.gestalt/conductor.json의 stateDir(절대경로만), 그것도 없으면 GESTALT_HOME(절대경로만)/.gestalt/conductor,
 # 마지막으로 ~/.gestalt/conductor다. tick을 --state-dir로 다른 자리에서 돌리면 이 훅은 그 자리를 모른다.
 #
-# 의존성: bash 3.2+, cat, mv. jq는 안 쓴다.
+# 의존성: bash 3.2+, cat, mv. jq는 안 쓴다. 입력 읽기는 scripts/lib/hook-common.sh와 같이 쓴다.
 set -u
 
 if [[ "${HOME:-}" == /* ]]; then
@@ -42,16 +42,17 @@ fi
 SESSIONS="$STATE/sessions"
 # 컨덕터를 한 번도 안 돌린 사용자는 stdin도 안 읽고 끝난다
 [[ -d "$SESSIONS" && ! -L "$SESSIONS" ]] || exit 0
-[[ -t 0 ]] && exit 0
-INPUT="$(cat)"
+HOOK_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
+# shellcheck source=lib/hook-common.sh
+. "$HOOK_DIR/lib/hook-common.sh" 2>/dev/null || exit 0
+hook_read_input || exit 0
 
 SRC_RE='"source"[[:space:]]*:[[:space:]]*"compact"'
 [[ "$INPUT" =~ $SRC_RE ]] || exit 0
 
-# 디렉토리 이름으로 쓰므로 세션 id 꼴만 받는다
-SID_RE='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9][A-Za-z0-9_-]{0,127})"'
-[[ "$INPUT" =~ $SID_RE ]] || exit 0
-SID="${BASH_REMATCH[1]}"
+# 디렉토리 이름으로 쓴다
+hook_session_id "$INPUT" || exit 0
 
 DIR="$SESSIONS/$SID"
 [[ -d "$DIR" && ! -L "$DIR" ]] || exit 0

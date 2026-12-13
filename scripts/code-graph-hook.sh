@@ -30,11 +30,9 @@ if [[ "$MODE" == run ]]; then
 
   # A coarse pre-filter only. The Node side reads gestalt.json properly and
   # decides; this just keeps repos that never mention hooks from paying for it.
-  case "${GESTALT_CODE_GRAPH_HOOKS:-}" in
-    0 | false | FALSE | False) exit 0 ;;
-    1 | true | TRUE | True) ;;
-    *) grep -q '"hooks"' "$PROJECT/gestalt.json" 2>/dev/null || exit 0 ;;
-  esac
+  # shellcheck source=lib/hook-common.sh
+  . "$ROOT/scripts/lib/hook-common.sh" 2>/dev/null || exit 0
+  hook_switch "${GESTALT_CODE_GRAPH_HOOKS:-}" hooks "$PROJECT" || exit 0
 
   # Relative paths are refused on purpose: opening someone else's repo must not
   # run an executable that happens to sit at that relative path inside it.
@@ -96,12 +94,11 @@ if [[ -n "$GLOBAL_BIN" ]]; then
 fi
 
 if [[ -z "$ENTRY" || ! -f "$ENTRY" ]]; then
-  resolve_bin() {
-    (cd / && npx -y "$@" --package "$SPEC" -c 'command -v gestalt-hook' </dev/null 2>/dev/null) | tail -n 1
-  }
-  BIN="$(resolve_bin --offline || true)"
+  # shellcheck source=lib/resolve-bin.sh
+  . "$ROOT/scripts/lib/resolve-bin.sh" || miss
+  BIN="$(resolve_bin "$SPEC" gestalt-hook --offline || true)"
   if [[ -z "$BIN" || ! -x "$BIN" ]]; then
-    BIN="$(resolve_bin || true)"
+    BIN="$(resolve_bin "$SPEC" gestalt-hook || true)"
   fi
   [[ -n "$BIN" && -x "$BIN" ]] && ENTRY="$(realpath_of "$BIN")"
 fi

@@ -20,7 +20,7 @@
 # peer 루트는 packages/peer/src/peer/paths.ts의 peerRoot와 같게 정한다. GESTALT_PEER_HOME(절대경로만),
 # 없으면 GESTALT_HOME(절대경로만)/.gestalt/peer, 그것도 없으면 ~/.gestalt/peer다.
 #
-# 의존성: bash 3.2+, cat, ps. jq는 안 쓴다.
+# 의존성: bash 3.2+, cat, ps. jq는 안 쓴다. 입력 읽기는 scripts/lib/hook-common.sh와 같이 쓴다.
 set -u
 
 if [[ -n "${GESTALT_PEER_HOME:-}" ]]; then
@@ -43,17 +43,14 @@ shopt -s nullglob
 FILES=("$DIR"/*)
 ((${#FILES[@]} > 0)) || exit 0
 
-if [[ -t 0 ]]; then
-  exit 0
-fi
-# fork는 상태 파일이 있을 때만 한 번 생긴다. read 내장은 파이프에서 한 바이트씩 읽어서 큰 프롬프트를
-# 붙여 넣으면 cat보다 몇 배 느리다(bash 3.2에서 200KB 입력이 7배)
-INPUT="$(cat)"
-
-# session_id만 꺼낸다. 파일 이름으로 쓰므로 세션 id 꼴(packages/core/src/utils/claude-session/locate.ts의 isSessionId)만 받는다
-SID_RE='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9][A-Za-z0-9_-]{0,127})"'
-[[ "$INPUT" =~ $SID_RE ]] || exit 0
-SID="${BASH_REMATCH[1]}"
+HOOK_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
+# shellcheck source=lib/hook-common.sh
+. "$HOOK_DIR/lib/hook-common.sh" 2>/dev/null || exit 0
+# fork는 상태 파일이 있을 때만 한 번 생긴다
+hook_read_input || exit 0
+# session_id만 꺼낸다. 파일 이름으로 쓴다
+hook_session_id "$INPUT" || exit 0
 
 FILE="$DIR/$SID"
 [[ -f "$FILE" && ! -L "$FILE" ]] || exit 0
