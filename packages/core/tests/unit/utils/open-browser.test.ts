@@ -28,4 +28,13 @@ describe('openInBrowser', () => {
     await expect(openInBrowser('http://x', onError)).resolves.toBeUndefined();
     expect(onError).toHaveBeenCalledWith(boom);
   });
+
+  it('onError가 없으면 던지지 않고 log로 남긴다', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const boom = new Error('no browser');
+    const { openInBrowser } = await load(() => Promise.reject(boom));
+    await expect(openInBrowser('http://x')).resolves.toBeUndefined();
+    expect(stderr).toHaveBeenCalledWith('[gestalt]', expect.any(String), boom);
+    stderr.mockRestore();
+  });
 });
