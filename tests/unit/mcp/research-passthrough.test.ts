@@ -328,6 +328,13 @@ describe('ges_research action=validate, render', () => {
     ]);
   });
 
+  it('irPath가 폴더면 넘긴 경로를 적어 IR_NOT_FOUND다', async () => {
+    const { repo } = await setup();
+    mkdirSync(join(repo, 'dir.json'));
+    const r = await runWith({ action: 'validate', repoRoot: repo, irPath: 'dir.json' }, repo, {});
+    expect(r.errors).toEqual([{ code: 'IR_NOT_FOUND', message: 'research.json이 없다: dir.json' }]);
+  });
+
   it('slug 저장본 자리가 폴더면 IR_NOT_FOUND다', async () => {
     const { repo, slug } = await setup();
     mkdirSync(join(repo, '.gestalt/research', slug, 'research.json'));
