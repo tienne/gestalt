@@ -29,6 +29,15 @@ describe('로컬 PR 고르기 공유 절차', () => {
     },
   );
 
+  it('ship은 이력에서 떨어진 PR을 브랜치가 맞으면 head를 맞춰 이어 쓰고 새로 만들 땐 옛 PR을 종료한다', () => {
+    const body = skill('ship');
+    expect(body).toContain('`headRef`가 지금 브랜치 이름과 같으면 이 브랜치의 PR이다');
+    expect(body).toContain('이력에서 떨어진 로컬 PR {id}의 head를 지금 HEAD로 맞춰 이어 써요');
+    expect(body).toContain('gestalt pr update <id> --head "$(git rev-parse HEAD)"');
+    expect(body).toContain('gestalt pr close <id> --reason "ship이 새 PR로 대체"');
+    expect(body).not.toContain('쓰지 않고 새로 만들어요. 그 PR은 열린 채로 남아요');
+  });
+
   it('review의 재리뷰 비교 표는 다른 용도라 본문에 남는다', () => {
     expect(skill('review')).toContain('--is-ancestor <sinceSha> <headSha>');
   });
