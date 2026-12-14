@@ -351,6 +351,22 @@ describe('ges_research action=validate, render', () => {
     const r = await runWith({ action: 'validate', repoRoot: repo, irPath }, repo, {});
     expect(r.errors).toEqual([{ code: 'IR_TOO_LARGE', message: 'research.json이 5MB를 넘는다' }]);
   });
+
+  it('irPath와 slug 저장본이 JSON이 아니면 IR_NOT_JSON이다', async () => {
+    const { repo, irPath, slug } = await setup();
+    writeFileSync(irPath, 'nope');
+    const byPath = await runWith({ action: 'validate', repoRoot: repo, irPath }, repo, {});
+    expect(byPath.errors).toEqual([
+      { code: 'IR_NOT_JSON', message: expect.stringMatching(/^JSON을 읽지 못했다: /) },
+    ]);
+    const stored = join(repo, '.gestalt/research', slug, 'research.json');
+    mkdirSync(join(stored, '..'), { recursive: true });
+    writeFileSync(stored, 'nope');
+    const bySlug = await runWith({ action: 'validate', repoRoot: repo, slug }, repo, {});
+    expect(bySlug.errors).toEqual([
+      { code: 'IR_NOT_JSON', message: expect.stringMatching(/^JSON을 읽지 못했다: /) },
+    ]);
+  });
 });
 
 describe('ges_research action=figma_plan', () => {
