@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -82,7 +82,7 @@ describe('SlugDirStore를 쓰는 저장소', () => {
 
   it('templates 폴더 이름은 digest만 거절한다', () => {
     const repo = tmpRepo();
-    expect(() => new DigestStore(repo).dir(TEMPLATES_DIR_NAME)).toThrow();
+    expect(() => new DigestStore(repo).dir(TEMPLATES_DIR_NAME)).toThrow('slug가 올바르지 않다');
     expect(new ResearchStore(repo).dir(TEMPLATES_DIR_NAME)).toBe(
       join(repo, '.gestalt', 'research', TEMPLATES_DIR_NAME),
     );
@@ -93,6 +93,14 @@ describe('SlugDirStore를 쓰는 저장소', () => {
     const path = new ResearchStore(repo).saveFile('x', 'figma-plan.json', '{}');
     expect(path).toBe(join(repo, '.gestalt', 'research', 'x', 'figma-plan.json'));
     expect(readFileSync(path, 'utf-8')).toBe('{}');
+  });
+
+  it('저장 메서드도 잘못된 slug를 거절하고 아무것도 안 쓴다', () => {
+    const repo = tmpRepo();
+    const store = new ResearchStore(repo);
+    expect(() => store.saveFile('../x', 'a.json', '{}')).toThrow('slug가 올바르지 않다');
+    expect(() => store.saveHtml('../x', 'private', '<p/>')).toThrow('slug가 올바르지 않다');
+    expect(existsSync(join(repo, '.gestalt'))).toBe(false);
   });
 });
 
