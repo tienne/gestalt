@@ -28,7 +28,8 @@ export interface ReadIrOptions {
   requireInsideRoot?: boolean;
 }
 
-// 가져다 쓰는 core 모듈을 inside-root 하나로 묶어 두려고 errors.js의 errorMessage를 옮겨 둔다
+// core에서 가져다 쓰는 모듈을 inside-root 하나로 두려고 packages/core/src/core/errors.ts의
+// errorMessage와 같은 동작을 여기 따로 둔다. 동작을 바꾸면 둘을 함께 고친다
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
