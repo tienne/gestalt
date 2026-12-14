@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto';
-
-const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
+import { sha256Base64 } from './csp.js';
 
 /**
  * data-state 맞추기. 열림과 눌림은 브라우저 기본 기능(dialog[open], details[open])과 aria-pressed가 들고 있고
@@ -39,7 +37,7 @@ if(!d.open)d.showModal();var c=d.querySelector(CLOSE);if(c)c.focus();
 else if(!d.contains(document.activeElement)){if(!d.hasAttribute('tabindex'))d.setAttribute('tabindex','-1');d.focus();}return true;}
 window.gestaltDialog={open:open,close:function(d){if(d&&d.open)d.close();}};})();`;
 
-export const DIALOG_JS_SHA256 = sha256(DIALOG_JS);
+export const DIALOG_JS_SHA256 = sha256Base64(DIALOG_JS);
 
 /**
  * 팝오버 닫기. 열린 details[data-scope="popover"]를 Escape와 바깥 클릭으로 닫고 Escape로 닫으면 summary로 초점을 돌려준다.
@@ -51,7 +49,7 @@ export const POPOVER_JS = `${STATE_SYNC_JS}
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(document.querySelector('dialog[open]'))return;var d=document.querySelector(OPEN);if(!d)return;d.removeAttribute('open');var s=d.querySelector('summary');if(s)s.focus();});
 document.addEventListener('click',function(e){var ds=document.querySelectorAll(OPEN);for(var i=0;i<ds.length;i++)if(!ds[i].contains(e.target))ds[i].removeAttribute('open');});})();`;
 
-export const POPOVER_JS_SHA256 = sha256(POPOVER_JS);
+export const POPOVER_JS_SHA256 = sha256Base64(POPOVER_JS);
 
 /**
  * 상대 시간 갱신. time[data-scope="ago"][datetime]의 글자를 1초마다 "방금", "N초 전", "N분 전", "N시간 전", "N일 전"으로 바꾼다.
@@ -64,4 +62,4 @@ function tick(){if(document.hidden)return;var now=Date.now();var els=document.qu
 for(var i=0;i<els.length;i++){var t=Date.parse(els[i].getAttribute('datetime'));if(isNaN(t))continue;var text=label(now-t);if(els[i].textContent!==text)els[i].textContent=text;}}
 tick();setInterval(tick,1000);document.addEventListener('visibilitychange',tick);})();`;
 
-export const AGO_JS_SHA256 = sha256(AGO_JS);
+export const AGO_JS_SHA256 = sha256Base64(AGO_JS);
