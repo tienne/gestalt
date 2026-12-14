@@ -63,6 +63,8 @@ export function readIrJson(path: string, opts: ReadIrOptions): IrReadResult {
   }
   if (!st.isFile()) return failed('not-found', '파일이 아니다');
   // 글자로는 안이어도 심볼릭 링크를 따라가면 밖일 수 있다
+  // stat, realpath, read가 경로로 따로 열어서 그 사이 같은 사용자가 파일을 바꿔치면 위치와 크기 검사를
+  // 비켜 간다. 로컬에서 같은 사용자 권한으로 도는 도구라 그 경우만 위협으로 보고 남겨 둔다
   if (opts.requireInsideRoot && !isInsideRoot(opts.repoRoot, absPath))
     return failed('outside', '심볼릭 링크를 따라가면 repoRoot 밖이다');
   if (opts.maxBytes !== undefined && st.size > opts.maxBytes)
