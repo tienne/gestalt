@@ -27,6 +27,12 @@ describe('renderPrdHtml', () => {
   it('첫 줄에 표시 주석을 넣고 블록 종류마다 카드 클래스를 단다', () => {
     const html = render();
     expect(html.startsWith(PRD_HTML_MARKER)).toBe(true);
+    // 뼈대는 htmlDocument가 줄바꿈 없이 찍고 CSP meta가 charset 바로 뒤에 온다
+    expect(
+      html.startsWith(
+        `${PRD_HTML_MARKER}\n<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"`,
+      ),
+    ).toBe(true);
     for (const kind of ['claim', 'requirement', 'metric', 'decision', 'question']) {
       expect(html).toContain(`blk blk-${kind}`);
     }
