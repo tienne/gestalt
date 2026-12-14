@@ -285,6 +285,15 @@ describe('심판 축', () => {
     expect(result.verdict).toBe('warn');
   });
 
+  it('문자열로 못 바꾸는 evidence 항목도 경고로 흘린다', async () => {
+    const result = await judgeAccuracy(
+      fakeAdapter('{"verdict":"pass","detail":"맞아요","evidence":[{"toString":null}]}'),
+      { source: SOURCE, explanation: '설명이에요.', audience: 'peer' },
+    );
+    expect(result.verdict).toBe('warn');
+    expect(result.detail).toBe('심판 응답을 못 읽었다');
+  });
+
   it('호출이 터지면 검사를 멈추지 않는다', async () => {
     const broken: LLMAdapter = {
       chat: async () => {

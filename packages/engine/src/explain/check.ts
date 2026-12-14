@@ -580,11 +580,19 @@ function parseJudge(raw: string): AxisResult | null {
   const verdict = typeof data.verdict === 'string' ? data.verdict : '';
   if (!VERDICTS.includes(verdict)) return null;
 
+  let evidence: string[] | undefined;
+  try {
+    evidence = Array.isArray(data.evidence) ? data.evidence.map(String).slice(0, 5) : undefined;
+  } catch {
+    // toString이 없는 객체처럼 문자열로 못 바꾸는 항목이 섞이면 못 읽는 응답으로 보고 경고로 돌린다
+    return null;
+  }
+
   return {
     axis: 'accuracy',
     verdict: verdict as Verdict,
     detail: typeof data.detail === 'string' ? data.detail : '',
-    evidence: Array.isArray(data.evidence) ? data.evidence.map(String).slice(0, 5) : undefined,
+    evidence,
   };
 }
 
