@@ -5,6 +5,7 @@ import { errorMessage } from '#core/core/errors.js';
 
 // 도구마다 에러 code와 문구가 스킬과의 계약이라 여기서는 실패 이유만 돌려주고 문구는 부르는 쪽이 만든다.
 
+// not-found는 없는 경로만이 아니라 stat 실패와 폴더처럼 일반 파일이 아닌 경로도 함께 뜻한다
 export type IrReadReason = 'not-found' | 'outside' | 'too-large' | 'unreadable' | 'not-json';
 
 export type IrReadResult =
