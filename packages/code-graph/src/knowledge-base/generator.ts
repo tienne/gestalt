@@ -70,6 +70,14 @@ export async function generateFromCodeGraph(
   if (!engine.dbExists(repoRoot)) {
     log('knowledge-base generator: code-graph.db not found, building...');
     engine.build(repoRoot);
+  } else {
+    // 파서 버전이 지난 그래프는 선언 엣지가 빠져 있을 수 있어 읽기 전에 디스크와 버전을 맞춘다
+    const freshness = await engine.refresh(repoRoot);
+    if (freshness.status === 'stale') {
+      log(
+        `knowledge-base generator: graph refresh skipped (${freshness.reason}), using previous graph`,
+      );
+    }
   }
 
   const stats = engine.stats(repoRoot);
