@@ -100,14 +100,13 @@ export function run(root: string = ROOT, ref: string = BASELINE_REF): number {
   const problems = findProblems(found, list);
   const total = sumCounts(RATCHET_SPEC, list);
   problems.push(
-    ...findBaselineTotalProblems(
-      RATCHET_SPEC,
+    ...findBaselineTotalProblems(RATCHET_SPEC, {
       root,
       ref,
-      ALLOWLIST_PATH,
-      '조용히 삼키는 catch 허용',
+      path: ALLOWLIST_PATH,
+      label: '조용히 삼키는 catch 허용',
       total,
-    ),
+    }),
   );
   if (problems.length > 0) {
     process.stderr.write(`verify:silent-catch 실패 ${problems.length}건\n`);

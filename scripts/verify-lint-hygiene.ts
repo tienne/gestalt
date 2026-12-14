@@ -125,7 +125,13 @@ export async function run(root: string = ROOT, ref: string = BASELINE_REF): Prom
   problems.push(...findProblems(found, list));
   const total = sumCounts(RATCHET_SPEC, list);
   problems.push(
-    ...findBaselineTotalProblems(RATCHET_SPEC, root, ref, ALLOWLIST_PATH, '위생 lint 허용', total),
+    ...findBaselineTotalProblems(RATCHET_SPEC, {
+      root,
+      ref,
+      path: ALLOWLIST_PATH,
+      label: '위생 lint 허용',
+      total,
+    }),
   );
   if (problems.length > 0) {
     process.stderr.write(`verify:lint-hygiene 실패 ${problems.length}건\n`);

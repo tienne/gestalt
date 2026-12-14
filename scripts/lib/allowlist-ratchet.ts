@@ -290,11 +290,13 @@ export function findTotalIncreaseProblems(
  */
 export function findBaselineTotalProblems(
   spec: RatchetSpec,
-  root: string,
-  ref: string,
-  path: string,
-  label: string,
-  total: number,
+  {
+    root,
+    ref,
+    path,
+    label,
+    total,
+  }: { root: string; ref: string; path: string; label: string; total: number },
 ): string[] {
   try {
     const base = readBaselineList(root, ref, path, '허용 목록 기준');
