@@ -40,7 +40,7 @@ import {
   type ErLayout,
   type ErModel,
 } from './er-layout.js';
-import { buildCsp } from './csp.js';
+import { buildArchitectureCsp } from './csp.js';
 import { CHUNK_DESC_MAX_UNITS } from './layout-tuning.js';
 import { LIVE_FORM_CSS, renderLiveScript } from './live-client.js';
 import { computeFlowLayout, type FlowLevel } from './flow-layout.js';
@@ -2957,7 +2957,7 @@ function renderPage({
       ? { htmlAttrs: { 'data-icons': `official:${infra.official} fallback:${infra.fallback}` } }
       : {}),
     title,
-    csp: buildCsp(audience, {
+    csp: buildArchitectureCsp(audience, {
       scripts: [THEME_BOOT_JS, clientScript, ...(liveScript ? [liveScript] : [])],
       styles: [styleBody],
     }),

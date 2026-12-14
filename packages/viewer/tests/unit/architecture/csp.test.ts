@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildCsp, cspMeta } from '#viewer/architecture/csp.js';
+import { cspMeta } from '#design-system/ui/csp.js';
+import { buildArchitectureCsp } from '#viewer/architecture/csp.js';
 import {
   DEFAULT_ARCHITECTURE_LIVE_PORT,
   liveConnectSrc,
@@ -9,9 +10,9 @@ import { directive } from './csp-check.js';
 
 const sources = { scripts: ['console.info(1)'], styles: ['body{}'] };
 
-describe('buildCsp', () => {
+describe('buildArchitectureCsp', () => {
   it('본인용만 라이브 서버 주소 한 줄을 connect-src로 연다', () => {
-    const policy = buildCsp('private', sources);
+    const policy = buildArchitectureCsp('private', sources);
     expect(directive(policy, 'connect-src')).toBe(
       `http://127.0.0.1:${DEFAULT_ARCHITECTURE_LIVE_PORT}`,
     );
@@ -22,15 +23,15 @@ describe('buildCsp', () => {
   });
 
   it('공유본은 connect-src none 그대로이고 127.0.0.1 주소가 한 글자도 없다', () => {
-    const policy = buildCsp('shared', sources);
+    const policy = buildArchitectureCsp('shared', sources);
     expect(directive(policy, 'connect-src')).toBe("'none'");
     expect(policy).not.toContain('127.0.0.1');
     expect(policy).not.toMatch(/https?:/);
   });
 
   it('같은 입력이면 같은 정책 문자열을 낸다', () => {
-    expect(buildCsp('private', sources)).toBe(buildCsp('private', sources));
-    expect(cspMeta('private', sources)).toContain(liveConnectSrc());
+    expect(buildArchitectureCsp('private', sources)).toBe(buildArchitectureCsp('private', sources));
+    expect(cspMeta(buildArchitectureCsp('private', sources))).toContain(liveConnectSrc());
   });
 });
 

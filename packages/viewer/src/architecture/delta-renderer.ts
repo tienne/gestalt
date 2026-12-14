@@ -8,7 +8,7 @@ import {
 } from './delta.js';
 import { THEME_BOOT_JS } from '#design-system/theme/theme-color.js';
 import { htmlDocument } from '#design-system/ui/document.js';
-import { buildCsp } from './csp.js';
+import { buildArchitectureCsp } from './csp.js';
 import { escapeHtml, viewTitle } from './html-renderer.js';
 import { renderTokenCss } from './html-theme.js';
 import { NODE_KIND_SHORT } from './kind-text.js';
@@ -224,7 +224,7 @@ export function renderDeltaHtml(
     lineBreaks: true,
     referrer: false,
     title,
-    csp: buildCsp(opts.audience, { scripts: [THEME_BOOT_JS], styles: [styleBody] }),
+    csp: buildArchitectureCsp(opts.audience, { scripts: [THEME_BOOT_JS], styles: [styleBody] }),
     themeBoot: true,
     head: `<style>${styleBody}</style>`,
     bodyAttrs: { 'data-audience': opts.audience },

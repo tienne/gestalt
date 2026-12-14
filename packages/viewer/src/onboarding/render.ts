@@ -1,7 +1,7 @@
 import { warmPaperThemeCss } from '#design-system/theme/warm-paper.js';
 import { esc } from '#design-system/visual/render.js';
 import { htmlDocument } from '#design-system/ui/document.js';
-import { buildCsp } from '../architecture/csp.js';
+import { buildArchitectureCsp } from '../architecture/csp.js';
 import { renderTokenCss } from '../architecture/html-theme.js';
 import {
   TOUR_FOCUS_CSS,
@@ -470,7 +470,7 @@ export function renderOnboardingHtml(ir: Onboarding): string {
     referrer: false,
     htmlAttrs: { 'data-reader': side, 'data-tour-side': side },
     title: `${ir.repo.name} 온보딩`,
-    csp: buildCsp('shared', { scripts: ONBOARDING_SCRIPTS, styles: [styleBody] }),
+    csp: buildArchitectureCsp('shared', { scripts: ONBOARDING_SCRIPTS, styles: [styleBody] }),
     head: `<script>${ONBOARDING_HEAD_SCRIPT}</script>\n<style>${styleBody}</style>`,
     bodyAttrs: { 'data-onboarding': ir.slug },
     body,

@@ -1,8 +1,4 @@
-import {
-  buildCsp as buildPolicy,
-  cspHashes,
-  cspMeta as policyMeta,
-} from '#design-system/ui/csp.js';
+import { buildCsp, cspHashes } from '#design-system/ui/csp.js';
 import { liveOrigin } from './live-port.js';
 
 export { cspHash } from '#design-system/ui/csp.js';
@@ -29,9 +25,9 @@ function connectSrc(audience: CspAudience): string[] {
  * style 속성(style="left:..px")은 서버가 숫자로만 만드는 배치 값이라 style-src-attr로 따로 연다.
  * 이 값이 없으면 캔버스 배치가 전부 무너진다. style 요소는 해시로만 연다
  */
-export function buildCsp(audience: CspAudience, sources: CspSources): string {
+export function buildArchitectureCsp(audience: CspAudience, sources: CspSources): string {
   const styles = cspHashes(sources.styles);
-  return buildPolicy({
+  return buildCsp({
     'default-src': ["'none'"],
     'script-src': cspHashes(sources.scripts),
     'style-src': styles,
@@ -42,9 +38,4 @@ export function buildCsp(audience: CspAudience, sources: CspSources): string {
     'form-action': ["'none'"],
     'connect-src': connectSrc(audience),
   });
-}
-
-/** `<meta http-equiv="Content-Security-Policy">` 한 줄 */
-export function cspMeta(audience: CspAudience, sources: CspSources): string {
-  return policyMeta(buildCsp(audience, sources));
 }

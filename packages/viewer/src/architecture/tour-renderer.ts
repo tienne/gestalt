@@ -9,7 +9,7 @@
 import { warmPaperThemeCss } from '#design-system/theme/warm-paper.js';
 import type { Audience } from '#engine/explain/audience.js';
 import { htmlDocument } from '#design-system/ui/document.js';
-import { buildCsp } from './csp.js';
+import { buildArchitectureCsp } from './csp.js';
 import { computeDrilldown } from './drilldown.js';
 import {
   escapeHtml,
@@ -832,7 +832,7 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
     referrer: false,
     htmlAttrs: { 'data-reader': readerOf(side), 'data-tour-side': side },
     title: `${data.repoName} 둘러보기`,
-    csp: buildCsp('shared', {
+    csp: buildArchitectureCsp('shared', {
       scripts: [TOUR_CLIENT_SCRIPT, ...inner.scripts],
       styles: [styleBody, ...inner.styles],
     }),
