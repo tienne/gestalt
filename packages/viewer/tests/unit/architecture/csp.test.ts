@@ -29,7 +29,7 @@ describe('buildArchitectureCsp', () => {
     expect(policy).not.toMatch(/https?:/);
   });
 
-  it('지시문 이름과 순서가 정해져 있고 style 속성만 unsafe-inline으로 연다', () => {
+  it('지시문 이름과 순서, script-src와 base-uri, form-action 값이 정해져 있고 style 속성만 unsafe-inline으로 연다', () => {
     for (const audience of ['private', 'shared'] as const) {
       const policy = buildArchitectureCsp(audience, sources);
       expect(policy.split('; ').map((p) => p.split(' ')[0])).toEqual([
@@ -46,6 +46,7 @@ describe('buildArchitectureCsp', () => {
       expect(directive(policy, 'style-src-attr')).toBe("'unsafe-inline'");
       expect(directive(policy, 'style-src')).not.toContain('unsafe-inline');
       expect(directive(policy, 'style-src-elem')).not.toContain('unsafe-inline');
+      // printf 'console.info(1)' | openssl dgst -sha256 -binary | base64
       expect(directive(policy, 'script-src')).toBe(
         "'sha256-zjtmmjg/8OeunyzYACWtRg2Iuv8jptl55JYmogqqnTc='",
       );
