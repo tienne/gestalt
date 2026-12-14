@@ -93,7 +93,7 @@ describe('formatError', () => {
   });
 });
 
-describe('formatError를 다시 내보내는 자리', () => {
+describe('formatPlanError 출력', () => {
   it('formatPlanError는 error, sessionId, nextStep 순서의 한 줄을 낸다', () => {
     const err = new PlanRepositoryError('계획이 없다', 'plan_step');
     expect(executeUtils.formatPlanError(err, 's1')).toBe(
