@@ -1,10 +1,10 @@
-import { lstatSync, mkdirSync, type Stats } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { SLUG_PATTERN } from '../digest/schema-base.js';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { writeTextAtomic } from '#core/core/json-file.js';
+import { isValidSlug } from '../shared/slug.js';
+import { lstatOrNull, SlugDirStore } from '../shared/slug-store.js';
 
-export const isValidOnboardingSlug = (slug: string | undefined): slug is string =>
-  typeof slug === 'string' && SLUG_PATTERN.test(slug);
+export const isValidOnboardingSlug = isValidSlug;
 
 export type OnboardingWriteResult =
   | { ok: true; jsonPath: string; htmlPath: string }
@@ -14,24 +14,17 @@ export type OnboardingWriteResult =
  * 결과는 `<repoRoot>/.gestalt/onboarding/<slug>/`에 `onboarding.json`과 `index.html`로 둔다.
  * 사용자가 고른 폴더에 쓰는 길은 두지 않는다. 남의 index.html을 덮을 일이 없게 자리를 하나로 묶었다
  */
-export class OnboardingStore {
-  readonly root: string;
-
+export class OnboardingStore extends SlugDirStore {
   constructor(repoRoot: string) {
-    this.root = join(resolve(repoRoot), '.gestalt', 'onboarding');
-  }
-
-  dir(slug: string): string {
-    if (!isValidOnboardingSlug(slug)) throw new Error(`slug가 올바르지 않다: ${slug}`);
-    return join(this.root, slug);
+    super(repoRoot, 'onboarding');
   }
 
   jsonPath(slug: string): string {
-    return join(this.dir(slug), 'onboarding.json');
+    return this.fileIn(slug, 'onboarding.json');
   }
 
   htmlPath(slug: string): string {
-    return join(this.dir(slug), 'index.html');
+    return this.fileIn(slug, 'index.html');
   }
 
   /** IR과 HTML을 같이 쓴다. 폴더나 파일이 심볼릭 링크면 링크 대상에 쓰게 되니 거절한다 */
@@ -59,14 +52,5 @@ export class OnboardingStore {
     writeTextAtomic(htmlPath, html);
     writeTextAtomic(jsonPath, `${JSON.stringify(ir, null, 2)}\n`);
     return { ok: true, jsonPath, htmlPath };
-  }
-}
-
-// existsSync는 링크를 따라가서 대상이 없는 링크를 못 본다
-function lstatOrNull(path: string): Stats | null {
-  try {
-    return lstatSync(path);
-  } catch {
-    return null;
   }
 }

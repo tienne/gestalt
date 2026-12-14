@@ -1,15 +1,14 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, type Stats } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { writeJsonAtomic } from '#core/core/json-file.js';
-import { SLUG_PATTERN } from './schema-base.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
+import { isValidSlug } from '../shared/slug.js';
+import { lstatOrNull, SlugDirStore } from '../shared/slug-store.js';
 
 /** 렌더한 HTML 첫 줄에 넣는 표시. 이 표시가 없는 index.html은 남의 파일로 보고 덮어쓰지 않는다 */
 export const PRD_HTML_MARKER = '<!-- gestalt-prd-view v1 -->';
 
-export const isValidPrdSlug = (slug: string | undefined): slug is string =>
-  typeof slug === 'string' && SLUG_PATTERN.test(slug);
+export const isValidPrdSlug = isValidSlug;
 
 /** 원문 파일 이름을 영문 소문자와 하이픈으로 줄이고 경로 해시 6자를 붙인다. 같은 이름 PRD.md가 여럿이어도 안 겹친다 */
 export function slugFromSource(sourcePath: string): string {
@@ -24,30 +23,21 @@ export function slugFromSource(sourcePath: string): string {
   return stem ? `${stem}-${hash}` : `prd-${hash}`;
 }
 
-export class PrdViewStore {
-  readonly root: string;
-
+export class PrdViewStore extends SlugDirStore {
   constructor(repoRoot: string) {
-    this.root = join(resolve(repoRoot), '.gestalt', 'prd-view');
-  }
-
-  dir(slug: string): string {
-    if (!isValidPrdSlug(slug)) throw new Error(`slug가 올바르지 않다: ${slug}`);
-    return join(this.root, slug);
+    super(repoRoot, 'prd-view');
   }
 
   jsonPath(slug: string): string {
-    return join(this.dir(slug), 'prd-view.json');
+    return this.fileIn(slug, 'prd-view.json');
   }
 
   htmlPath(slug: string): string {
-    return join(this.dir(slug), 'index.html');
+    return this.fileIn(slug, 'index.html');
   }
 
   saveJson(slug: string, value: unknown): string {
-    const path = this.jsonPath(slug);
-    writeJsonAtomic(path, value);
-    return path;
+    return this.writeJson(this.jsonPath(slug), value);
   }
 }
 
@@ -114,13 +104,4 @@ export function writeHtmlTo(
   }
   writeTextAtomic(path, html);
   return { ok: true, path };
-}
-
-// existsSync는 링크를 따라가서 대상이 없는 링크를 못 본다
-function lstatOrNull(path: string): Stats | null {
-  try {
-    return lstatSync(path);
-  } catch {
-    return null;
-  }
 }
