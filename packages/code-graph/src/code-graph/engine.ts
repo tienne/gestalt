@@ -39,6 +39,7 @@ import type {
   DiffRadiusOptions,
   QueryPattern,
   QueryResult,
+  CodeGraphNode,
   CodeGraphStats,
   CoChangeBuildSummary,
   CoChangeResult,
@@ -117,9 +118,10 @@ const DOC_INDEX_VERSION = '1';
 /**
  * 파서가 만드는 엣지가 바뀌면 올린다. 다르면 주석 색인 버전과 똑같이 한 번 전량 파싱한다.
  * 1: 별칭 import 해석과 타입 전용 import 표시
+ * 2: TS 인터페이스와 타입 별칭에 파일 CONTAINS 엣지
  */
 const PARSER_VERSION_KEY = 'parser_version';
-const PARSER_VERSION = '1';
+const PARSER_VERSION = '2';
 
 function indexCurrent(store: CodeGraphStore): boolean {
   return (
@@ -687,6 +689,31 @@ export class CodeGraphEngine {
     }
 
     return { nodes, edges };
+  }
+
+  /**
+   * 파일 노드에서 CONTAINS를 따라 닿는 선언 노드(함수, 클래스, 타입 등)를 돌려준다.
+   * Java와 Objective-C 플러그인은 메서드를 파일이 아니라 클래스 밑에 붙여서 한 단계로 끝내지 않는다.
+   * filePath는 절대 경로나 repoRoot 기준 상대 경로다.
+   */
+  fileDeclarations(repoRoot: string, filePath: string): CodeGraphNode[] {
+    const store = this.getStore(repoRoot);
+    const fileId = `file:${resolve(repoRoot, filePath)}`;
+    const nodes: CodeGraphNode[] = [];
+    const seen = new Set<string>([fileId]);
+    const queue = [fileId];
+    while (queue.length > 0) {
+      const sourceId = queue.shift()!;
+      for (const edge of store.getEdgesBySource(sourceId)) {
+        if (edge.kind !== EdgeKind.CONTAINS || seen.has(edge.targetId)) continue;
+        seen.add(edge.targetId);
+        const node = store.getNodeById(edge.targetId);
+        if (!node) continue;
+        nodes.push(node);
+        queue.push(node.id);
+      }
+    }
+    return nodes;
   }
 
   /**

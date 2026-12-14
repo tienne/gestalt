@@ -40,7 +40,6 @@
   "packages/engine/src/humanize/check.ts": 2,
   "packages/engine/src/humanize/detectors.ts": 7,
   "packages/engine/src/humanize/rules.ts": 6,
-  "packages/code-graph/src/knowledge-base/generator.ts": 2,
   "packages/code-graph/src/knowledge-base/summarizer.ts": 2,
   "packages/core/src/llm/factory.ts": 1,
   "packages/core/src/resilience/lateral.ts": 1,

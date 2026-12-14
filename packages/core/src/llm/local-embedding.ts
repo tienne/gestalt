@@ -6,13 +6,17 @@ export class LocalEmbeddingProvider implements EmbeddingProvider {
   readonly modelId = 'Xenova/all-MiniLM-L6-v2';
   readonly dimensions = 384;
 
-  private extractor: FeatureExtractionPipeline | null = null;
+  private extractorPromise: Promise<FeatureExtractionPipeline> | null = null;
 
-  private async getExtractor(): Promise<FeatureExtractionPipeline> {
-    if (!this.extractor) {
-      this.extractor = await pipeline('feature-extraction', this.modelId);
+  // 로딩 중인 Promise를 들고 있어야 첫 로딩이 끝나기 전에 들어온 호출이 모델을 또 받지 않는다
+  private getExtractor(): Promise<FeatureExtractionPipeline> {
+    if (!this.extractorPromise) {
+      this.extractorPromise = pipeline('feature-extraction', this.modelId).catch((e: unknown) => {
+        this.extractorPromise = null;
+        throw e;
+      });
     }
-    return this.extractor;
+    return this.extractorPromise;
   }
 
   async embed(texts: string[], batchSize = 32): Promise<number[][]> {

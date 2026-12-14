@@ -215,6 +215,7 @@ export const typescriptPlugin: AnalyzerPlugin = {
         updatedAt: now,
         doc: leadingDoc(node, sourceFile),
       });
+      addEdge(EdgeKind.CONTAINS, fileNodeId, typeId, lineStart);
     }
 
     function visit(node: ts.Node): void {

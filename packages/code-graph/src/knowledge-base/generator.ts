@@ -10,14 +10,15 @@ interface GenerateOptions {
 }
 
 /**
- * File 노드에 CONTAINS 관계로 연결된 자식 노드(함수·클래스·타입)의 이름 목록을 추출해
+ * File 노드에서 CONTAINS 관계를 따라 닿는 선언 노드(함수, 클래스, 타입)의 이름 목록을 추출해
  * content 본문을 구성한다.
  */
 function buildFileContent(filePath: string, engine: CodeGraphEngine, repoRoot: string): string {
-  const queryResult = engine.query(repoRoot, 'callees_of', filePath);
-  const childNodes = queryResult.nodes.filter(
-    (n) => n.kind === NodeKind.Function || n.kind === NodeKind.Class || n.kind === NodeKind.Type,
-  );
+  const childNodes = engine
+    .fileDeclarations(repoRoot, filePath)
+    .filter(
+      (n) => n.kind === NodeKind.Function || n.kind === NodeKind.Class || n.kind === NodeKind.Type,
+    );
 
   const lines: string[] = [`## ${filePath}`, ''];
 
@@ -69,6 +70,14 @@ export async function generateFromCodeGraph(
   if (!engine.dbExists(repoRoot)) {
     log('knowledge-base generator: code-graph.db not found, building...');
     engine.build(repoRoot);
+  } else {
+    // 파서 버전이 지난 그래프는 선언 엣지가 빠져 있을 수 있어 읽기 전에 디스크와 버전을 맞춘다
+    const freshness = await engine.refresh(repoRoot);
+    if (freshness.status === 'stale') {
+      log(
+        `knowledge-base generator: graph refresh skipped (${freshness.reason}), using previous graph`,
+      );
+    }
   }
 
   const stats = engine.stats(repoRoot);
