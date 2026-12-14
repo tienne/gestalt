@@ -1,10 +1,13 @@
 import { readJsonOrQuarantine } from '#core/core/json-file.js';
+import { isValidSlug as isPatternSlug } from '../shared/slug.js';
 import { SlugDirStore } from '../shared/slug-store.js';
 import { parseResearch, type Research } from './schema.js';
 
 export type ResearchAudience = 'private' | 'shared';
 
-export { SLUG_PATTERN, isValidSlug } from '../shared/slug.js';
+export { SLUG_PATTERN } from '../shared/slug.js';
+
+export const isValidSlug = (slug: string): boolean => isPatternSlug(slug);
 
 /**
  * 리서치 결과 저장소: `<repoRoot>/.gestalt/research/<slug>/`.
