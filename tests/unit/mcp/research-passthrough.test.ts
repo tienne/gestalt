@@ -319,6 +319,21 @@ describe('ges_research action=validate, render', () => {
     const r = await runWith({ action: 'render', repoRoot: repo, irPath, slug: 'other' }, repo, {});
     expect(r.errors[0].code).toBe('SLUG_MISMATCH');
   });
+
+  it('slug 저장본 자리가 폴더면 IR_NOT_FOUND다', async () => {
+    const { repo, slug } = await setup();
+    mkdirSync(join(repo, '.gestalt/research', slug, 'research.json'));
+    const r = await runWith({ action: 'validate', repoRoot: repo, slug }, repo, {});
+    expect(r.errors).toEqual([{ code: 'IR_NOT_FOUND', message: `저장된 리서치가 없다: ${slug}` }]);
+  });
+
+  it('slug 저장본이 5MB를 넘으면 읽지 않는다', async () => {
+    const { repo, slug } = await setup();
+    const stored = join(repo, '.gestalt/research', slug, 'research.json');
+    writeFileSync(stored, ' '.repeat(5 * 1024 * 1024 + 1));
+    const r = await runWith({ action: 'validate', repoRoot: repo, slug }, repo, {});
+    expect(r.errors).toEqual([{ code: 'IR_TOO_LARGE', message: 'research.json이 5MB를 넘는다' }]);
+  });
 });
 
 describe('ges_research action=figma_plan', () => {
