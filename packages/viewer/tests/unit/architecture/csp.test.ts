@@ -46,6 +46,11 @@ describe('buildArchitectureCsp', () => {
       expect(directive(policy, 'style-src-attr')).toBe("'unsafe-inline'");
       expect(directive(policy, 'style-src')).not.toContain('unsafe-inline');
       expect(directive(policy, 'style-src-elem')).not.toContain('unsafe-inline');
+      expect(directive(policy, 'script-src')).toBe(
+        "'sha256-zjtmmjg/8OeunyzYACWtRg2Iuv8jptl55JYmogqqnTc='",
+      );
+      expect(directive(policy, 'base-uri')).toBe("'none'");
+      expect(directive(policy, 'form-action')).toBe("'none'");
     }
   });
 
