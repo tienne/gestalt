@@ -29,7 +29,7 @@ describe('CSP 빌더', () => {
     expect(cspHashes([])).toEqual(["'none'"]);
   });
 
-  it('지시문을 적은 순서대로 잇고 빈 소스는 none으로 닫는다', () => {
+  it('지시문을 적은 순서대로 잇고 빈 소스는 none으로 적어 막는다', () => {
     expect(
       buildCsp({
         'default-src': ["'none'"],

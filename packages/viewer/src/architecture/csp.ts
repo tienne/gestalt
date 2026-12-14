@@ -25,7 +25,7 @@ function connectSrc(audience: CspAudience): string[] {
 
 /**
  * 인라인 본문 해시로 CSP 정책 문자열을 만든다. 같은 본문이면 같은 문자열이다.
- * 외부로 나가는 길(이미지 말고는 전부)과 base, form을 닫는다. 이미지는 캡처와 아이콘이 전부 data: URI라 그것만 연다.
+ * 외부로 나가는 길(이미지 말고는 전부)과 base, form을 막는다. 이미지는 캡처와 아이콘이 전부 data: URI라 그것만 연다.
  * style 속성(style="left:..px")은 서버가 숫자로만 만드는 배치 값이라 style-src-attr로 따로 연다.
  * 이 값이 없으면 캔버스 배치가 전부 무너진다. style 요소는 해시로만 연다
  */

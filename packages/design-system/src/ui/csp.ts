@@ -30,7 +30,7 @@ export function cspNonce(nonce: string): string {
 /** 지시문 이름에서 소스 목록으로. 적은 순서대로 직렬화한다 */
 export type CspDirectives = Readonly<Record<string, readonly string[]>>;
 
-/** 지시문을 적은 순서대로 `이름 소스 소스; …` 꼴로 잇는다. 소스가 빈 지시문은 `'none'`으로 닫는다 */
+/** 지시문을 적은 순서대로 `이름 소스 소스; …` 꼴로 잇는다. 소스가 빈 지시문은 `'none'`으로 적어 모두 막는다 */
 export function buildCsp(directives: CspDirectives): string {
   return Object.entries(directives)
     .map(([name, sources]) => `${name} ${sources.length > 0 ? sources.join(' ') : "'none'"}`)
