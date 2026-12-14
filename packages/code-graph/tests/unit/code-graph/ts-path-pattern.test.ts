@@ -73,6 +73,17 @@ describe('pathAliasCandidates', () => {
     expect(pathAliasCandidates(paths, '@env')).toEqual(['apps/web/src/env.ts']);
   });
 
+  it('정확히 맞는 별칭은 키를 훑지 않고 바로 찾는다', () => {
+    // 별칭이 수천 개인 워크스페이스에서 정확 일치마다 키를 다 훑으면 추출이 키 수의 제곱으로 느려진다
+    class NoScanMap<K, V> extends Map<K, V> {
+      override keys(): MapIterator<K> {
+        throw new Error('keys()를 훑었다');
+      }
+    }
+    const exactOnly = { baseDir: paths.baseDir, aliases: new NoScanMap(paths.aliases) };
+    expect(pathAliasCandidates(exactOnly, '@env')).toEqual(['apps/web/src/env.ts']);
+  });
+
   it('맞는 별칭이 없으면 빈 배열', () => {
     expect(pathAliasCandidates(paths, 'react')).toEqual([]);
   });

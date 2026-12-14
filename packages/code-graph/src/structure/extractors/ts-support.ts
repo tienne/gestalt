@@ -74,6 +74,9 @@ export function readTsconfigPaths(source: RepoSource): TsconfigPaths {
 
 /** paths 별칭에 맞는 대상 경로 후보. 정확히 맞는 별칭을 먼저 보고 `*` 별칭은 가장 긴 접두어를 쓴다 */
 export function pathAliasCandidates(paths: TsconfigPaths, spec: string): string[] {
+  // 정확 일치는 키를 훑지 않는다. 별칭마다 이 함수를 부르는 자리가 있어 훑으면 키 수의 제곱이 된다
+  const exactTargets = spec.includes('*') ? undefined : paths.aliases.get(spec);
+  if (exactTargets) return exactTargets.flatMap((t) => joinRel(paths.baseDir, t) ?? []);
   const hit = pickPathPattern(paths.aliases.keys(), spec);
   if (!hit) return [];
   const targets = paths.aliases.get(hit.key) ?? [];
