@@ -53,8 +53,8 @@ import {
 } from '#viewer/research/source-create.js';
 import { buildSourceReport, evaluateSource } from '#viewer/research/source-status.js';
 import type { ResearchInput } from '../schemas.js';
-import { errorMessage } from '#core/core/errors.js';
 import { fail, failEach, type ToolFailure } from './tool-failure.js';
+import { readIrJson } from './ir-file.js';
 
 export interface ResearchHandlerOptions {
   /** 내장 출처 디렉토리. 서버가 config.researchSourcesDir을 넘긴다 */
@@ -218,34 +218,26 @@ interface LoadedIr {
 
 /** irPath가 있으면 그 파일을, 없으면 slug의 저장본을 읽어 검증한다 */
 function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ToolFailure {
-  let raw: unknown;
-  let fromFile = false;
+  let path: string;
   if (input.irPath) {
-    const path = isAbsolute(input.irPath) ? input.irPath : resolve(repoRoot, input.irPath);
-    if (!existsSync(path) || !statSync(path).isFile()) {
-      return fail('IR_NOT_FOUND', `research.json이 없다: ${input.irPath}`);
-    }
-    if (statSync(path).size > MAX_IR_BYTES)
-      return fail('IR_TOO_LARGE', 'research.json이 5MB를 넘는다');
-    try {
-      raw = JSON.parse(readFileSync(path, 'utf-8'));
-    } catch (err) {
-      return fail('IR_NOT_JSON', `JSON을 읽지 못했다: ${errorMessage(err)}`);
-    }
-    fromFile = true;
+    path = input.irPath;
   } else {
     if (!input.slug || !isValidSlug(input.slug)) {
       return fail('INVALID_SLUG', 'irPath나 올바른 slug가 필요하다');
     }
-    const path = new ResearchStore(repoRoot).jsonPath(input.slug);
-    if (!existsSync(path)) return fail('IR_NOT_FOUND', `저장된 리서치가 없다: ${input.slug}`);
-    try {
-      raw = JSON.parse(readFileSync(path, 'utf-8'));
-    } catch (err) {
-      return fail('IR_NOT_JSON', `JSON을 읽지 못했다: ${errorMessage(err)}`);
-    }
+    path = new ResearchStore(repoRoot).jsonPath(input.slug);
   }
-  const parsed = parseResearch(raw);
+  const read = readIrJson(path, { repoRoot, maxBytes: MAX_IR_BYTES });
+  if (!read.ok) {
+    if (read.reason === 'not-found') {
+      return input.irPath
+        ? fail('IR_NOT_FOUND', `research.json이 없다: ${input.irPath}`)
+        : fail('IR_NOT_FOUND', `저장된 리서치가 없다: ${input.slug}`);
+    }
+    if (read.reason === 'too-large') return fail('IR_TOO_LARGE', 'research.json이 5MB를 넘는다');
+    return fail('IR_NOT_JSON', `JSON을 읽지 못했다: ${read.detail}`);
+  }
+  const parsed = parseResearch(read.raw);
   if (!parsed.ok) {
     return failEach('INVALID_RESEARCH', parsed.error.issues);
   }
@@ -255,7 +247,7 @@ function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ToolFailure 
       `slug(${input.slug})와 meta.slug(${parsed.value.meta.slug})가 다르다`,
     );
   }
-  return { research: parsed.value, fromFile };
+  return { research: parsed.value, fromFile: Boolean(input.irPath) };
 }
 
 function handleValidate(input: ResearchInput, cwd: string): object {
