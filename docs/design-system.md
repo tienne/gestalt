@@ -331,6 +331,10 @@ caption 줄 높이 15.5px는 스펙에 없어서 취향 캔버스 값을 따랐�
 - 좁은 화면에서는 장면을 글자가 읽히는 폭 아래로 줄이지 않고 가로로 스크롤한다. 스크롤 영역은 키보드 초점을 받는다. 인쇄에서는 다시 줄여 한 폭에 담는다.
 - 기존 관계 그래프 데이터는 `isoFromNodeGraph`로 옮긴다.
 
+### 영상 요약 도식이 viewer에 남은 이유
+
+영상 요약 도식 렌더러(`packages/viewer/src/digest/svg.ts`, `svg-extended.ts`)는 온보딩과 아키텍처 트리맵도 불러 쓰지만 design-system으로 옮기지 않는다. 두 파일은 digest의 내용 스키마에 기대고 있다. `svg.ts`는 `schema.ts`의 `Cite`를 받아 도식 글자마다 영상 시각을 가리키는 `data-sec` 속성을 찍고 `svg-extended.ts`는 `diagram-schema.ts`의 `GridActor`로 칸을 그린다. design-system은 viewer를 import하지 못하므로 렌더러를 옮기려면 이 zod 스키마까지 함께 내려야 하고 그러면 digest가 내용으로 정한 약속이 시각화 층에 들어온다. 그래서 글자 폭 어림(`visual/text-width.ts`)과 반올림(`visual/round.ts`)처럼 스키마를 모르는 조각만 design-system으로 내리고 도식 렌더러는 viewer에 둔다. `visual/catalog.ts`는 이 두 파일을 경로로만 적어 둔다.
+
 ## 옛 토큰에서 새 토큰으로
 
 PR2부터 PR5까지 이 절의 표대로 사용처를 옮겼고 PR6에서 옛 이름을 지워 이행이 끝났다. [토큰 이름](#토큰-이름)과 [MotionId 전환](#motionid-전환) 표는 무엇이 무엇으로 바뀌었는지 남긴 이력이다. [직접 적은 값](#직접-적은-값) 표는 지금도 쓴다. 래칫에 남은 직접 값을 토큰으로 옮길 때 이 표로 새 토큰을 고른다. 표 아래의 작은 요소 예외는 그 문단을 따른다. 표에 없는 값을 만나면 코드를 고치기 전에 표부터 고친다.
