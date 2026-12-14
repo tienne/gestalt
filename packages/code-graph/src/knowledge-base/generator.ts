@@ -10,7 +10,7 @@ interface GenerateOptions {
 }
 
 /**
- * File 노드에 CONTAINS 관계로 연결된 자식 노드(함수·클래스·타입)의 이름 목록을 추출해
+ * File 노드에서 CONTAINS 관계를 따라 닿는 선언 노드(함수, 클래스, 타입)의 이름 목록을 추출해
  * content 본문을 구성한다.
  */
 function buildFileContent(filePath: string, engine: CodeGraphEngine, repoRoot: string): string {

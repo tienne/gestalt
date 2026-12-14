@@ -143,4 +143,24 @@ describe('generateFromCodeGraph', () => {
     expect(entry!.content).toContain('### Functions\n- loadToken');
     expect(entry!.content).toContain('### Types\n- LoadOptions');
   });
+
+  it('Java 클래스 안의 메서드도 Functions 절에 적는다', async () => {
+    const entries = await generateFromCodeGraph(repoRoot);
+    const entry = entries.find((e) => e.title === 'TokenService.java');
+
+    expect(entry).toBeDefined();
+    expect(entry!.content).toContain('### Classes\n- TokenService');
+    expect(entry!.content).toMatch(/### Functions\n(- .+\n)*- issueToken\n/);
+    expect(entry!.content).toMatch(/### Functions\n(- .+\n)*- revokeToken\n/);
+  });
+
+  it('Objective-C @implementation 안의 메서드도 Functions 절에 적는다', async () => {
+    const entries = await generateFromCodeGraph(repoRoot);
+    const entry = entries.find((e) => e.title === 'TokenCache.m');
+
+    expect(entry).toBeDefined();
+    expect(entry!.content).toContain('### Classes\n- TokenCache');
+    expect(entry!.content).toMatch(/### Functions\n(- .+\n)*- clearCache\n/);
+    expect(entry!.content).toMatch(/### Functions\n(- .+\n)*- sharedCache\n/);
+  });
 });

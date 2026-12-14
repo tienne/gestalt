@@ -692,17 +692,26 @@ export class CodeGraphEngine {
   }
 
   /**
-   * 파일 노드에 CONTAINS로 바로 붙은 선언 노드(함수, 클래스, 타입 등)를 돌려준다.
+   * 파일 노드에서 CONTAINS를 따라 닿는 선언 노드(함수, 클래스, 타입 등)를 돌려준다.
+   * Java와 Objective-C 플러그인은 메서드를 파일이 아니라 클래스 밑에 붙여서 한 단계로 끝내지 않는다.
    * filePath는 절대 경로나 repoRoot 기준 상대 경로다.
    */
   fileDeclarations(repoRoot: string, filePath: string): CodeGraphNode[] {
     const store = this.getStore(repoRoot);
     const fileId = `file:${resolve(repoRoot, filePath)}`;
     const nodes: CodeGraphNode[] = [];
-    for (const edge of store.getEdgesBySource(fileId)) {
-      if (edge.kind !== EdgeKind.CONTAINS) continue;
-      const node = store.getNodeById(edge.targetId);
-      if (node) nodes.push(node);
+    const seen = new Set<string>([fileId]);
+    const queue = [fileId];
+    while (queue.length > 0) {
+      const sourceId = queue.shift()!;
+      for (const edge of store.getEdgesBySource(sourceId)) {
+        if (edge.kind !== EdgeKind.CONTAINS || seen.has(edge.targetId)) continue;
+        seen.add(edge.targetId);
+        const node = store.getNodeById(edge.targetId);
+        if (!node) continue;
+        nodes.push(node);
+        queue.push(node.id);
+      }
     }
     return nodes;
   }
