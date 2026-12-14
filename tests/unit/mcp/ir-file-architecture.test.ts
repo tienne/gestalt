@@ -60,3 +60,24 @@ describe('ges_architecture irPath 읽기', () => {
     expect(r.errors[0].code).toBe('IR_PARSE_ERROR');
   });
 });
+
+describe('ges_architecture tour 데이터 읽기', () => {
+  it('tour.data.json 자리가 폴더면 파일이 아니라는 INVALID_INPUT이다', async () => {
+    const root = tempDir('ir-tour');
+    mkdirSync(join(root, '.gestalt', 'architecture', 'tour.data.json'), { recursive: true });
+    const r = await call(root, { action: 'tour', tourDescriptions: {} });
+    expect(r.errors).toEqual([
+      { code: 'INVALID_INPUT', message: 'tour.data.json를 못 읽었다: 파일이 아니다' },
+    ]);
+  });
+
+  it('tour.data.json이 깨진 JSON이면 파서 에러를 싣는다', async () => {
+    const root = tempDir('ir-tour');
+    mkdirSync(join(root, '.gestalt', 'architecture'), { recursive: true });
+    writeFileSync(join(root, '.gestalt', 'architecture', 'tour.data.json'), 'nope');
+    const r = await call(root, { action: 'tour', tourDescriptions: {} });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0].code).toBe('INVALID_INPUT');
+    expect(r.errors[0].message).toMatch(/^tour\.data\.json를 못 읽었다: SyntaxError/);
+  });
+});
