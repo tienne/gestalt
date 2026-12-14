@@ -51,9 +51,21 @@ function loadView(input: PrdInput, repoRoot: string): LoadedView | ToolFailure {
   }
   const read = readIrJson(path, { repoRoot, maxBytes: MAX_VIEW_BYTES });
   if (!read.ok) {
-    if (read.reason === 'not-found') return fail('VIEW_NOT_FOUND', `prd-view.json이 없다: ${path}`);
-    if (read.reason === 'too-large') return fail('VIEW_TOO_LARGE', 'prd-view.json이 5MB를 넘는다');
-    return fail('VIEW_NOT_JSON', `JSON을 읽지 못했다: ${read.detail}`);
+    switch (read.reason) {
+      case 'not-found':
+        return fail('VIEW_NOT_FOUND', `prd-view.json이 없다: ${path}`);
+      case 'too-large':
+        return fail('VIEW_TOO_LARGE', 'prd-view.json이 5MB를 넘는다');
+      // outside는 requireInsideRoot를 안 켜서 오지 않는다
+      case 'outside':
+      case 'unreadable':
+      case 'not-json':
+        return fail('VIEW_NOT_JSON', `JSON을 읽지 못했다: ${read.detail}`);
+      default: {
+        const unreachable: never = read.reason;
+        return unreachable;
+      }
+    }
   }
   const parsed = parsePrdView(read.raw);
   if (!parsed.ok) {

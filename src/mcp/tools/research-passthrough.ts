@@ -230,13 +230,23 @@ function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ToolFailure 
   // slug 저장본은 render가 들여쓰기로 저장해 입력보다 커질 수 있다. 상한은 밖에서 받는 irPath에만 건다
   const read = readIrJson(path, { repoRoot, ...(input.irPath ? { maxBytes: MAX_IR_BYTES } : {}) });
   if (!read.ok) {
-    if (read.reason === 'not-found') {
-      return input.irPath
-        ? fail('IR_NOT_FOUND', `research.json이 없다: ${input.irPath}`)
-        : fail('IR_NOT_FOUND', `저장된 리서치가 없다: ${input.slug}`);
+    switch (read.reason) {
+      case 'not-found':
+        return input.irPath
+          ? fail('IR_NOT_FOUND', `research.json이 없다: ${input.irPath}`)
+          : fail('IR_NOT_FOUND', `저장된 리서치가 없다: ${input.slug}`);
+      case 'too-large':
+        return fail('IR_TOO_LARGE', 'research.json이 5MB를 넘는다');
+      // outside는 requireInsideRoot를 안 켜서 오지 않는다
+      case 'outside':
+      case 'unreadable':
+      case 'not-json':
+        return fail('IR_NOT_JSON', `JSON을 읽지 못했다: ${read.detail}`);
+      default: {
+        const unreachable: never = read.reason;
+        return unreachable;
+      }
     }
-    if (read.reason === 'too-large') return fail('IR_TOO_LARGE', 'research.json이 5MB를 넘는다');
-    return fail('IR_NOT_JSON', `JSON을 읽지 못했다: ${read.detail}`);
   }
   const parsed = parseResearch(read.raw);
   if (!parsed.ok) {
