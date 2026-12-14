@@ -29,6 +29,26 @@ describe('buildArchitectureCsp', () => {
     expect(policy).not.toMatch(/https?:/);
   });
 
+  it('지시문 이름과 순서가 정해져 있고 style 속성만 unsafe-inline으로 연다', () => {
+    for (const audience of ['private', 'shared'] as const) {
+      const policy = buildArchitectureCsp(audience, sources);
+      expect(policy.split('; ').map((p) => p.split(' ')[0])).toEqual([
+        'default-src',
+        'script-src',
+        'style-src',
+        'style-src-elem',
+        'style-src-attr',
+        'img-src',
+        'base-uri',
+        'form-action',
+        'connect-src',
+      ]);
+      expect(directive(policy, 'style-src-attr')).toBe("'unsafe-inline'");
+      expect(directive(policy, 'style-src')).not.toContain('unsafe-inline');
+      expect(directive(policy, 'style-src-elem')).not.toContain('unsafe-inline');
+    }
+  });
+
   it('같은 입력이면 같은 정책 문자열을 낸다', () => {
     expect(buildArchitectureCsp('private', sources)).toBe(buildArchitectureCsp('private', sources));
     expect(cspMeta(buildArchitectureCsp('private', sources))).toContain(liveConnectSrc());
