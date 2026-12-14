@@ -39,13 +39,22 @@ type Loaded = { ok: true; ir: Onboarding; fromFile: boolean } | ToolFailure;
 const shownPath = (input: OnboardingToolInput): string =>
   input.irPath ?? `.gestalt/onboarding/${input.slug ?? ''}/onboarding.json`;
 
-const IR_READ_FAILURE: Record<IrReadReason, [string, (input: OnboardingToolInput) => string]> = {
-  outside: ['IR_PATH_OUTSIDE', () => 'irPath는 repoRoot 안에 있어야 한다'],
-  'not-found': ['IR_NOT_FOUND', (input) => `onboarding.json이 없다: ${shownPath(input)}`],
-  'too-large': ['IR_TOO_LARGE', () => 'onboarding.json이 5MB를 넘는다'],
-  unreadable: ['IR_UNREADABLE', (input) => `onboarding.json을 읽지 못했다: ${shownPath(input)}`],
+const IR_READ_FAILURE: Record<
+  IrReadReason,
+  { code: string; message: (input: OnboardingToolInput) => string }
+> = {
+  outside: { code: 'IR_PATH_OUTSIDE', message: () => 'irPath는 repoRoot 안에 있어야 한다' },
+  'not-found': {
+    code: 'IR_NOT_FOUND',
+    message: (input) => `onboarding.json이 없다: ${shownPath(input)}`,
+  },
+  'too-large': { code: 'IR_TOO_LARGE', message: () => 'onboarding.json이 5MB를 넘는다' },
+  unreadable: {
+    code: 'IR_UNREADABLE',
+    message: (input) => `onboarding.json을 읽지 못했다: ${shownPath(input)}`,
+  },
   // 파서 메시지에 파일 내용 일부가 섞여 나오므로 그대로 돌려주지 않는다
-  'not-json': ['IR_NOT_JSON', () => 'onboarding.json이 JSON 형식이 아니다'],
+  'not-json': { code: 'IR_NOT_JSON', message: () => 'onboarding.json이 JSON 형식이 아니다' },
 };
 
 /** irPath가 있으면 그 파일을, 없으면 slug 저장본을 읽어 스키마로 검사한다. irPath는 repoRoot 안만 받는다 */
@@ -60,8 +69,8 @@ function loadIr(input: OnboardingToolInput, repoRoot: string): Loaded {
   }
   const read = readIrJson(path, { repoRoot, maxBytes: MAX_IR_BYTES, requireInsideRoot: true });
   if (!read.ok) {
-    const [code, message] = IR_READ_FAILURE[read.reason];
-    return fail(code, message(input));
+    const f = IR_READ_FAILURE[read.reason];
+    return fail(f.code, f.message(input));
   }
   const parsed = onboardingSchema.safeParse(read.raw);
   if (!parsed.success) {
