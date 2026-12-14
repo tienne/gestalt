@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { real } from '#core/utils/parent-worktree.js';
-import { originField, resolveSessionOrigin } from '#core/utils/session-origin.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { githubRepositoryName } from '../harness-review/related-repos.js';
 import { claimPlanDestination } from './plan-destination.js';
 import { randomUUID } from 'node:crypto';
@@ -42,6 +42,7 @@ import {
   EXECUTE_AGGREGATE_TYPE,
   ExecuteSessionRepository,
   applyTaskResult,
+  createInitialExecuteSession,
   buildShortCircuitEvaluation,
   upsertTaskResult,
 } from './repository.js';
@@ -129,31 +130,16 @@ export class ExecuteSessionManager {
         '현재 작업 위치의 대상 레포를 확인할 수 없어요',
         '대상 레포의 origin을 확인한 뒤 Spec으로 계획을 준비해 주세요',
       );
-    const session: ExecuteSession = {
+    const session = createInitialExecuteSession({
       sessionId: randomUUID(),
       specId: spec.metadata.specId,
       spec,
-      status: 'planning',
-      currentStep: 1,
-      planningSteps: [],
-      taskResults: [],
-      completedTaskIds: [],
-      nextTaskId: null,
-      nextTaskIds: [],
-      subTasks: [],
-      driftHistory: [],
-      evolutionHistory: [],
-      currentGeneration: 0,
-      lateralTriedPersonas: [],
-      lateralAttempts: 0,
-      humanGates: [],
       codeGraphRepoRoot: opts.codeGraphRepoRoot,
       targetRepository,
-      ...originField(origin),
-      ...(opts.conductorPlan ? { conductorPlan: true as const } : {}),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+      origin,
+      conductorPlan: opts.conductorPlan,
+      timestamp: new Date().toISOString(),
+    });
 
     this.cache.put(session.sessionId, session);
 

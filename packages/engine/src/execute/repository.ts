@@ -22,6 +22,7 @@ import type {
   BaselineSkipReason,
   HumanGate,
   HumanGateResolution,
+  SessionOrigin,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
 import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
@@ -79,6 +80,51 @@ export function applyTaskResult(session: ExecuteSession, taskResult: TaskExecuti
 
 export const EXECUTE_AGGREGATE_TYPE = 'execute';
 
+export interface InitialExecuteSessionInput {
+  sessionId: string;
+  specId: string;
+  spec: Spec;
+  preparedPlan?: ExecutionPlan;
+  codeGraphRepoRoot?: string;
+  targetRepository?: ExecuteSession['targetRepository'];
+  origin: SessionOrigin;
+  conductorPlan?: boolean;
+  timestamp: string;
+}
+
+/** 시작 이벤트 하나만 반영한 세션. 새로 만들 때와 이벤트로 세션을 복원할 때 같은 꼴을 쓴다 */
+export function createInitialExecuteSession(input: InitialExecuteSessionInput): ExecuteSession {
+  const { preparedPlan } = input;
+  return {
+    sessionId: input.sessionId,
+    specId: input.specId,
+    spec: input.spec,
+    status: preparedPlan ? 'plan_complete' : 'planning',
+    currentStep: preparedPlan ? 5 : 1,
+    ...(preparedPlan
+      ? { executionPlan: preparedPlan, assignedWorktree: input.codeGraphRepoRoot }
+      : {}),
+    planningSteps: [],
+    taskResults: [],
+    completedTaskIds: [],
+    nextTaskId: null,
+    nextTaskIds: [],
+    subTasks: [],
+    driftHistory: [],
+    evolutionHistory: [],
+    currentGeneration: 0,
+    lateralTriedPersonas: [],
+    lateralAttempts: 0,
+    humanGates: [],
+    codeGraphRepoRoot: input.codeGraphRepoRoot,
+    targetRepository: input.targetRepository,
+    ...originField(input.origin),
+    ...(input.conductorPlan ? { conductorPlan: true as const } : {}),
+    createdAt: input.timestamp,
+    updatedAt: input.timestamp,
+  };
+}
+
 /**
  * ExecuteSessionRepository — Event Replay 기반 ExecuteSession 재구성.
  * 도메인 전용 Repository: aggregate_type='execute' 이벤트만 처리.
@@ -99,39 +145,17 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       targetRepository?: ExecuteSession['targetRepository'];
       conductorPlan?: true;
     };
-    const origin = readSessionOrigin(firstEvent.payload);
-
-    const session: ExecuteSession = {
+    const session = createInitialExecuteSession({
       sessionId,
       specId: startPayload.specId ?? '',
       spec: startPayload.spec ?? this.buildMinimalSpec(startPayload),
-      status: startPayload.preparedPlan ? 'plan_complete' : 'planning',
-      currentStep: startPayload.preparedPlan ? 5 : 1,
-      ...(startPayload.preparedPlan
-        ? {
-            executionPlan: startPayload.preparedPlan,
-            assignedWorktree: startPayload.codeGraphRepoRoot,
-          }
-        : {}),
-      planningSteps: [],
-      taskResults: [],
-      completedTaskIds: [],
-      nextTaskId: null,
-      nextTaskIds: [],
-      subTasks: [],
-      driftHistory: [],
-      evolutionHistory: [],
-      currentGeneration: 0,
-      lateralTriedPersonas: [],
-      lateralAttempts: 0,
-      humanGates: [],
+      preparedPlan: startPayload.preparedPlan,
       codeGraphRepoRoot: startPayload.codeGraphRepoRoot,
       targetRepository: startPayload.targetRepository,
-      ...originField(origin),
-      ...(startPayload.conductorPlan ? { conductorPlan: true } : {}),
-      createdAt: firstEvent.timestamp,
-      updatedAt: firstEvent.timestamp,
-    };
+      origin: readSessionOrigin(firstEvent.payload),
+      conductorPlan: startPayload.conductorPlan,
+      timestamp: firstEvent.timestamp,
+    });
 
     for (const event of events) {
       this.applyEvent(session, event);
