@@ -320,6 +320,14 @@ describe('ges_research action=validate, render', () => {
     expect(r.errors[0].code).toBe('SLUG_MISMATCH');
   });
 
+  it('없는 irPath는 넘긴 경로를 그대로 적어 IR_NOT_FOUND로 끝난다', async () => {
+    const { repo } = await setup();
+    const r = await runWith({ action: 'validate', repoRoot: repo, irPath: 'none.json' }, repo, {});
+    expect(r.errors).toEqual([
+      { code: 'IR_NOT_FOUND', message: 'research.json이 없다: none.json' },
+    ]);
+  });
+
   it('slug 저장본 자리가 폴더면 IR_NOT_FOUND다', async () => {
     const { repo, slug } = await setup();
     mkdirSync(join(repo, '.gestalt/research', slug, 'research.json'));
