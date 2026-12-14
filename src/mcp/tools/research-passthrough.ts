@@ -54,6 +54,7 @@ import {
 import { buildSourceReport, evaluateSource } from '#viewer/research/source-status.js';
 import type { ResearchInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
+import { fail, failEach, type ToolFailure } from './tool-failure.js';
 
 export interface ResearchHandlerOptions {
   /** 내장 출처 디렉토리. 서버가 config.researchSourcesDir을 넘긴다 */
@@ -69,15 +70,6 @@ export interface ResearchHandlerOptions {
   tmpDir?: string;
   /** create_source의 시험 호출에 쓰는 네트워크. 테스트에서 가짜를 꽂는다 */
   probe?: ProbeDeps;
-}
-
-interface ResearchFailure {
-  ok: false;
-  errors: Array<{ code: string; message: string }>;
-}
-
-function fail(code: string, message: string): ResearchFailure {
-  return { ok: false, errors: [{ code, message }] };
 }
 
 export function personalSourcesDir(opts: Pick<ResearchHandlerOptions, 'gestaltHome'>): string {
@@ -225,7 +217,7 @@ interface LoadedIr {
 }
 
 /** irPath가 있으면 그 파일을, 없으면 slug의 저장본을 읽어 검증한다 */
-function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ResearchFailure {
+function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ToolFailure {
   let raw: unknown;
   let fromFile = false;
   if (input.irPath) {
@@ -255,10 +247,7 @@ function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ResearchFail
   }
   const parsed = parseResearch(raw);
   if (!parsed.ok) {
-    return {
-      ok: false,
-      errors: parsed.error.issues.map((m) => ({ code: 'INVALID_RESEARCH', message: m })),
-    };
+    return failEach('INVALID_RESEARCH', parsed.error.issues);
   }
   if (input.slug && input.slug !== parsed.value.meta.slug) {
     return fail(
@@ -324,12 +313,10 @@ function handleRender(input: ResearchInput, cwd: string): object {
 
   const audience = input.audience ?? 'private';
   if (audience === 'shared' && !sharedHtmlPath) {
-    return {
-      ok: false,
-      errors: [{ code: 'SHARE_BLOCKED', message: sharedBlocked?.message ?? '' }],
+    return fail('SHARE_BLOCKED', sharedBlocked?.message ?? '', {
       captureIds: sharedBlocked?.captureIds,
       htmlPath,
-    };
+    });
   }
   return {
     ok: true,
@@ -358,11 +345,7 @@ function handleFigmaPlan(input: ResearchInput, cwd: string): object {
   const audience = input.audience ?? 'private';
   const built = buildFigmaPlan(research, { audience, layout: input.figmaLayout });
   if (!built.ok) {
-    return {
-      ok: false,
-      errors: [{ code: built.code, message: built.message }],
-      captureIds: built.captureIds,
-    };
+    return fail(built.code, built.message, { captureIds: built.captureIds });
   }
   const store = new ResearchStore(repoRoot);
   store.save(research);
@@ -463,7 +446,7 @@ async function handleCreateSource(
   const parsed = createSourceInputSchema.safeParse(input.source);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`);
-    return { ok: false, errors: issues.map((message) => ({ code: 'INVALID_SOURCE', message })) };
+    return failEach('INVALID_SOURCE', issues);
   }
   const built = buildSourceMd(parsed.data);
   if (!built.ok) return fail('INVALID_SOURCE', built.error.message);
@@ -546,7 +529,7 @@ function loadBySlug(
   input: ResearchInput,
   repoRoot: string,
   slug: string | undefined,
-): LoadedIr | ResearchFailure {
+): LoadedIr | ToolFailure {
   return loadIr({ ...input, slug, irPath: undefined }, repoRoot);
 }
 
@@ -677,7 +660,7 @@ function handleProfile(input: ResearchInput, cwd: string): object {
 }
 
 /** 윤문은 저장본을 고쳐 다시 저장하므로 irPath 없이 slug만 받는다 */
-function loadSaved(input: ResearchInput, repoRoot: string): LoadedIr | ResearchFailure {
+function loadSaved(input: ResearchInput, repoRoot: string): LoadedIr | ToolFailure {
   if (!input.slug || !isValidSlug(input.slug)) {
     return fail('INVALID_SLUG', '올바른 slug가 필요하다');
   }
@@ -705,10 +688,7 @@ function handleProseApply(input: ResearchInput, cwd: string): object {
   const { research, applied, unchanged, warnings } = applyProse(loaded.research, input.items);
   const reparsed = parseResearch(research);
   if (!reparsed.ok) {
-    return {
-      ok: false,
-      errors: reparsed.error.issues.map((m) => ({ code: 'APPLY_BROKE_SCHEMA', message: m })),
-    };
+    return failEach('APPLY_BROKE_SCHEMA', reparsed.error.issues);
   }
   const store = new ResearchStore(repoRoot);
   const slug = reparsed.value.meta.slug;

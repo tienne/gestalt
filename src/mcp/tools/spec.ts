@@ -8,7 +8,7 @@ import type { SpecInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
 import { generatedSpecReply, reusedSpecReply, storedSpecReply } from './spec-common.js';
-import { formatError } from './interview-common.js';
+import { formatError } from './tool-failure.js';
 
 export async function handleSpec(
   engine: InterviewEngine,

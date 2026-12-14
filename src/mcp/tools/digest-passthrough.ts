@@ -15,15 +15,7 @@ import { DigestStore, isValidSlug } from '#viewer/digest/store.js';
 import { loadDigestTemplates, templateMap, type TemplateLoad } from '#viewer/digest/templates.js';
 import type { DigestInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
-
-interface DigestFailure {
-  ok: false;
-  errors: Array<{ code: string; message: string }>;
-}
-
-function fail(code: string, message: string): DigestFailure {
-  return { ok: false, errors: [{ code, message }] };
-}
+import { fail, failEach, type ToolFailure } from './tool-failure.js';
 
 interface Loaded {
   store: DigestStore;
@@ -31,7 +23,7 @@ interface Loaded {
   digest: Digest;
 }
 
-function load(input: DigestInput, cwd: string): Loaded | DigestFailure {
+function load(input: DigestInput, cwd: string): Loaded | ToolFailure {
   if (!isValidSlug(input.slug)) return fail('INVALID_SLUG', `slug가 올바르지 않다: ${input.slug}`);
   const store = new DigestStore(resolve(cwd, input.repoRoot ?? '.'));
   const t = store.readTranscript(input.slug);
@@ -41,10 +33,7 @@ function load(input: DigestInput, cwd: string): Loaded | DigestFailure {
   if (raw.kind === 'invalid-json') return fail('DIGEST_NOT_JSON', raw.message);
   const parsed = parseDigest(raw.value);
   if (!parsed.ok) {
-    return {
-      ok: false,
-      errors: parsed.error.issues.map((m) => ({ code: 'INVALID_DIGEST', message: m })),
-    };
+    return failEach('INVALID_DIGEST', parsed.error.issues);
   }
   if (parsed.value.slug !== input.slug) {
     return fail(
@@ -145,10 +134,7 @@ function handleProseApply(input: DigestInput, cwd: string): object {
   const { digest, applied, unchanged, warnings } = applyProse(loaded.digest, input.items);
   const reparsed = parseDigest(digest);
   if (!reparsed.ok) {
-    return {
-      ok: false,
-      errors: reparsed.error.issues.map((m) => ({ code: 'APPLY_BROKE_SCHEMA', message: m })),
-    };
+    return failEach('APPLY_BROKE_SCHEMA', reparsed.error.issues);
   }
   const dryRun = input.dryRun === true;
   // 바뀐 게 없으면 다시 쓰지 않는다. 손으로 쓴 원본 꼴이 그대로 남는다

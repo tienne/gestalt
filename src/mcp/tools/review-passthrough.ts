@@ -29,6 +29,7 @@ import {
   summarizeVerifierRecord,
 } from '#engine/review/verifier-record.js';
 import { errorMessage } from '#core/core/errors.js';
+import { formatError } from './tool-failure.js';
 
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
 
@@ -116,7 +117,7 @@ export function handleReviewPassthrough(
   let input = rawInput;
   if (!input.prId) {
     const resolved = resolveExecuteSessionInput(executeEngine, input);
-    if (!resolved.ok) return JSON.stringify({ error: resolved.error });
+    if (!resolved.ok) return formatError(resolved.error, { compact: true });
     input = resolved.input;
   }
 
@@ -141,15 +142,15 @@ export function handleReviewPassthrough(
       case 'review_publish':
         return handleReviewPublish(reviewEngine, input);
       default:
-        return JSON.stringify({ error: `Unknown review action: ${input.action}` });
+        return formatError(`Unknown review action: ${input.action}`, { compact: true });
     }
   } catch (e) {
     const message = errorMessage(e);
     // LocalPrEngine이 던지는 PrError는 exitCode로 종류를 실어 보낸다. ges_pr이 쓰는
     // 같은 변환기로 kind를 붙여 두 도구의 응답 규약을 하나로 맞춘다.
     if (e instanceof PrError)
-      return JSON.stringify({ error: message, kind: errorKind(e.exitCode) });
-    return JSON.stringify({ error: message });
+      return formatError(message, { compact: true, extra: { kind: errorKind(e.exitCode) } });
+    return formatError(message, { compact: true });
   }
 }
 
@@ -183,18 +184,19 @@ function handleReviewStart(
   structureSummary?: StructureChangeSummary,
 ): string {
   if (!input.prId && !input.sessionId && !(input.changedFiles?.length && input.repoRoot)) {
-    return JSON.stringify({
-      error:
-        'review_start requires prId (local PR), sessionId (execute session), or changedFiles + repoRoot (direct review)',
-    });
+    return formatError(
+      'review_start requires prId (local PR), sessionId (execute session), or changedFiles + repoRoot (direct review)',
+      { compact: true },
+    );
   }
 
   const sinceSha = input.sinceSha?.trim() || undefined;
   // 리뷰어가 돌릴 git 명령에 그대로 들어가는 값이라 sha 모양이 아니면 받지 않는다.
   if (sinceSha && !SHA_PATTERN.test(sinceSha)) {
-    return JSON.stringify({
-      error: `sinceSha must be a 7-64 character hex commit sha, got: ${JSON.stringify(sinceSha)}`,
-    });
+    return formatError(
+      `sinceSha must be a 7-64 character hex commit sha, got: ${JSON.stringify(sinceSha)}`,
+      { compact: true },
+    );
   }
 
   const roleAgents = roleAgentRegistry?.getAll() ?? [];
@@ -220,7 +222,7 @@ function handleReviewStart(
     sinceSha,
     structureSummary,
   });
-  if (!result.ok) return JSON.stringify({ error: result.error.message });
+  if (!result.ok) return formatError(result.error.message, { compact: true });
 
   const { sessionId, reviewStartContext } = result.value;
 
@@ -255,13 +257,13 @@ function reviewStartMessage(requiredAgents: string[]): string {
 
 function handleReviewSubmit(reviewEngine: PassthroughReviewEngine, input: ExecuteInput): string {
   if (!input.reviewSessionId) {
-    return JSON.stringify({ error: 'reviewSessionId is required for review_submit' });
+    return formatError('reviewSessionId is required for review_submit', { compact: true });
   }
   if (!input.reviewAgentName) {
-    return JSON.stringify({ error: 'reviewAgentName is required for review_submit' });
+    return formatError('reviewAgentName is required for review_submit', { compact: true });
   }
   if (!input.reviewResult) {
-    return JSON.stringify({ error: 'reviewResult is required for review_submit' });
+    return formatError('reviewResult is required for review_submit', { compact: true });
   }
 
   const result = reviewEngine.submitReview(input.reviewSessionId, input.reviewAgentName, {
@@ -275,7 +277,7 @@ function handleReviewSubmit(reviewEngine: PassthroughReviewEngine, input: Execut
     summary: input.reviewResult.summary,
   });
 
-  if (!result.ok) return JSON.stringify({ error: result.error.message });
+  if (!result.ok) return formatError(result.error.message, { compact: true });
 
   return JSON.stringify(
     {
@@ -291,17 +293,17 @@ function handleReviewSubmit(reviewEngine: PassthroughReviewEngine, input: Execut
 
 function handleReviewVerify(reviewEngine: PassthroughReviewEngine, input: ExecuteInput): string {
   if (!input.reviewSessionId) {
-    return JSON.stringify({ error: 'reviewSessionId is required for review_verify' });
+    return formatError('reviewSessionId is required for review_verify', { compact: true });
   }
   if (input.verifierOutput === undefined) {
-    return JSON.stringify({
-      error:
-        'verifierOutput is required for review_verify. suggestion-verifier 응답을 그대로 넣는다. 서브에이전트가 실패했으면 돌아온 글을 그대로 넣는다.',
-    });
+    return formatError(
+      'verifierOutput is required for review_verify. suggestion-verifier 응답을 그대로 넣는다. 서브에이전트가 실패했으면 돌아온 글을 그대로 넣는다.',
+      { compact: true },
+    );
   }
 
   const result = reviewEngine.submitVerification(input.reviewSessionId, input.verifierOutput);
-  if (!result.ok) return JSON.stringify({ error: result.error.message });
+  if (!result.ok) return formatError(result.error.message, { compact: true });
 
   const record = result.value;
   const { verdictCount, skippedCount, duplicateCount } = summarizeVerifierRecord(record);
@@ -346,14 +348,14 @@ function handleReviewConsensus(
   input: ExecuteInput,
 ): string {
   if (!input.reviewSessionId) {
-    return JSON.stringify({ error: 'reviewSessionId is required for review_consensus' });
+    return formatError('reviewSessionId is required for review_consensus', { compact: true });
   }
   if (!input.reviewConsensus) {
     // 최상위에 둔 mergedIssues는 스키마가 모르는 키라 여기 오기 전에 버려진다. 그 꼴이 잦아서 자리를 알려준다
-    return JSON.stringify({
-      error:
-        'reviewConsensus is required for review_consensus. mergedIssues와 droppedIssues는 reviewConsensus 객체 안에 넣는다. 최상위에 두면 버려진다.',
-    });
+    return formatError(
+      'reviewConsensus is required for review_consensus. mergedIssues와 droppedIssues는 reviewConsensus 객체 안에 넣는다. 최상위에 두면 버려진다.',
+      { compact: true },
+    );
   }
 
   const result = reviewEngine.submitConsensus(
@@ -362,7 +364,7 @@ function handleReviewConsensus(
     input.continuityVerdict,
   );
 
-  if (!result.ok) return JSON.stringify({ error: result.error.message });
+  if (!result.ok) return formatError(result.error.message, { compact: true });
 
   const { approved, report, needsFix, canFix, criticalHighCount, escalate, verification } =
     result.value;
@@ -424,12 +426,12 @@ function handleReviewConsensus(
 
 function handleReviewFix(reviewEngine: PassthroughReviewEngine, input: ExecuteInput): string {
   if (!input.reviewSessionId) {
-    return JSON.stringify({ error: 'reviewSessionId is required for review_fix' });
+    return formatError('reviewSessionId is required for review_fix', { compact: true });
   }
 
   // If no fix result provided, start fix (return fix context)
   const startResult = reviewEngine.startFix(input.reviewSessionId);
-  if (!startResult.ok) return JSON.stringify({ error: startResult.error.message });
+  if (!startResult.ok) return formatError(startResult.error.message, { compact: true });
 
   const value = startResult.value;
 
@@ -562,27 +564,28 @@ function issueBody(issue: ReviewIssue): string {
 
 function handleReviewPublish(reviewEngine: PassthroughReviewEngine, input: ExecuteInput): string {
   if (!input.reviewSessionId) {
-    return JSON.stringify({ error: 'reviewSessionId is required for review_publish' });
+    return formatError('reviewSessionId is required for review_publish', { compact: true });
   }
 
   const session = reviewEngine.getSession(input.reviewSessionId);
   const consensus = session.consensus;
   if (!consensus) {
-    return JSON.stringify({
-      error: 'review_publish는 합의 결과를 옮긴다. review_consensus를 먼저 부른다',
+    return formatError('review_publish는 합의 결과를 옮긴다. review_consensus를 먼저 부른다', {
+      compact: true,
     });
   }
 
   // 코멘트를 한 건이라도 쓰기 전에 거른다. PR은 이벤트 소싱이라 쓴 뒤에는 되돌릴 수 없다
   const gate = checkVerifierBeforePublish(session, consensus);
-  if (!gate.ok) return JSON.stringify({ error: gate.error.message });
+  if (!gate.ok) return formatError(gate.error.message, { compact: true });
   const { status: verifier, coverage } = gate.value;
 
   const prId = input.prId ?? session.prId;
   if (!prId) {
-    return JSON.stringify({
-      error: 'prId is required for review_publish (review_start를 prId로 열었으면 생략 가능)',
-    });
+    return formatError(
+      'prId is required for review_publish (review_start를 prId로 열었으면 생략 가능)',
+      { compact: true },
+    );
   }
 
   const repoRoot = resolve(input.repoRoot ?? session.repoRoot ?? process.cwd());

@@ -48,6 +48,7 @@ import {
 } from './architecture-tour-signals.js';
 import { parseStoredTour, type StoredTour, type TourScan } from './architecture-tour-stored.js';
 import { errorMessage } from '#core/core/errors.js';
+import { fail } from './tool-failure.js';
 
 /** 서랍에 싣는 코드 앞부분 줄 수와 글자 수 상한 */
 const CODE_LINES = 120;
@@ -58,15 +59,6 @@ const SCAN_FILE_LIMIT = 3_000;
 const TOUR_DIR = ['.gestalt', 'architecture'] as const;
 const DATA_FILE = 'tour.data.json';
 const HTML_FILE = 'tour.html';
-
-interface Failure {
-  ok: false;
-  errors: Array<{ code: string; message: string }>;
-}
-
-function fail(code: string, message: string): Failure {
-  return { ok: false, errors: [{ code, message }] };
-}
 
 async function refreshGraph(repoRoot: string): Promise<FreshnessReport> {
   if (process.env['GESTALT_NO_REFRESH'] === '1') {

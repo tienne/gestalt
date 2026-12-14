@@ -5,6 +5,7 @@ import { deleteActiveSession, readActiveSession } from '#engine/execute/rule-wri
 import { resolveSessionId, type SessionRef } from '../../session-selector.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { IHostAdapter } from '../../host-adapter.js';
+import { formatError } from '../tool-failure.js';
 
 // ─── Response Slim Helpers ─────────────────────────────────────────────────
 // systemPrompt is static per session (same agent persona every call).
@@ -66,13 +67,12 @@ export function applyTaskContextFilters(
   return verbose ? slimmed : (stripContextPrompts(slimmed) as Record<string, unknown>);
 }
 
-export function formatError(message: string): string {
-  return JSON.stringify({ error: message }, null, 2);
-}
-
 export function formatPlanError(error: unknown, sessionId?: string): string {
   if (error instanceof PlanRepositoryError)
-    return JSON.stringify({ error: error.message, sessionId, nextStep: error.nextStep });
+    return formatError(error.message, {
+      compact: true,
+      extra: { sessionId, nextStep: error.nextStep },
+    });
   return formatError(errorMessage(error));
 }
 

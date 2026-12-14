@@ -2,6 +2,7 @@ import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
 import { DEFAULT_TIER_MODELS } from '#core/core/constants.js';
 import type { AgentDefinition, AgentTier } from '#core/core/types.js';
+import { formatError } from './tool-failure.js';
 
 export interface AgentInput {
   action: 'list' | 'get';
@@ -39,7 +40,7 @@ export function handleAgentPassthrough(
   tierModels: TierModels = DEFAULT_TIER_MODELS,
 ): string {
   if (!roleAgentRegistry) {
-    return JSON.stringify({ error: 'Agent registry not available' });
+    return formatError('Agent registry not available', { compact: true });
   }
 
   if (input.action === 'list') {
@@ -61,7 +62,7 @@ export function handleAgentPassthrough(
 
   if (input.action === 'get') {
     if (!input.name) {
-      return JSON.stringify({ error: 'name is required for action=get' });
+      return formatError('name is required for action=get', { compact: true });
     }
 
     // role/review/persona에 없으면 원리 에이전트(agents/)에서 찾는다.
@@ -72,9 +73,9 @@ export function handleAgentPassthrough(
         ...roleAgentRegistry.getAll().map((a) => a.frontmatter.name),
         ...(agentRegistry?.getAll().map((a) => a.frontmatter.name) ?? []),
       ];
-      return JSON.stringify({
-        error: `Agent '${input.name}' not found`,
-        available,
+      return formatError(`Agent '${input.name}' not found`, {
+        compact: true,
+        extra: { available },
       });
     }
 
@@ -92,5 +93,5 @@ export function handleAgentPassthrough(
     });
   }
 
-  return JSON.stringify({ error: `Unknown action: ${input.action}` });
+  return formatError(`Unknown action: ${input.action}`, { compact: true });
 }

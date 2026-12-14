@@ -17,10 +17,6 @@ export interface TopicMemory {
 
 // normal과 passthrough 인터뷰 핸들러가 같이 쓰는 메모리 처리와 응답. 두 모드의 응답 꼴이 갈라지지 않게 한 곳에 둔다.
 
-export function formatError(message: string): string {
-  return JSON.stringify({ error: message }, null, 2);
-}
-
 export function completedReply(session: InterviewSession, message: string): string {
   return JSON.stringify(
     {

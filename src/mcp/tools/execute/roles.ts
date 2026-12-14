@@ -2,7 +2,7 @@ import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engin
 import type { ExecuteInput } from '../../schemas.js';
 import type { NextActionGuide } from '#core/core/types.js';
 import type { IHostAdapter } from '../../host-adapter.js';
-import { formatError } from './utils.js';
+import { formatError } from '../tool-failure.js';
 
 export function handleRoleMatch(
   engine: PassthroughExecuteEngine,

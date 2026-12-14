@@ -9,7 +9,8 @@ import { gestaltNotify } from '#core/utils/notifier.js';
 import { formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
-import { formatError, asMemoryNote, releaseActiveSession } from './utils.js';
+import { asMemoryNote, releaseActiveSession } from './utils.js';
+import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
 
 export function handleEvolveFix(

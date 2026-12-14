@@ -7,11 +7,11 @@ import { resolveInterviewSessionId } from '../session-selector.js';
 import {
   completedReply,
   compressedReply,
-  formatError,
   loadTopicMemory,
   memoryStartFields,
   rememberCompression,
 } from './interview-common.js';
+import { formatError } from './tool-failure.js';
 
 export async function handleInterview(
   engine: InterviewEngine,

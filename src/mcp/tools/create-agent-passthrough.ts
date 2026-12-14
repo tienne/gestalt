@@ -2,6 +2,7 @@ import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js'
 import type { PassthroughAgentGenerator } from '#engine/agent/passthrough-generator.js';
 import type { AgentCreateInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
+import { formatError } from './tool-failure.js';
 
 export function handleCreateAgentPassthrough(
   interviewEngine: PassthroughEngine,
@@ -78,8 +79,4 @@ export function handleCreateAgentPassthrough(
       );
     }
   }
-}
-
-function formatError(message: string): string {
-  return JSON.stringify({ error: message }, null, 2);
 }

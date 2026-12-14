@@ -16,12 +16,12 @@ import { COMPRESSION_HINT_TASK_COUNT } from '#core/core/constants.js';
 import { writeActiveSession, formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import {
-  formatError,
   formatPlanError,
   applyTaskContextFilters,
   slimRetrospectiveContext,
   parallelHint,
 } from './utils.js';
+import { formatError } from '../tool-failure.js';
 
 export async function handleExecuteStart(
   engine: PassthroughExecuteEngine,

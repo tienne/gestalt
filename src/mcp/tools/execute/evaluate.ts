@@ -5,12 +5,8 @@ import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { log } from '#core/core/log.js';
-import {
-  formatError,
-  formatPlanError,
-  releaseActiveSession,
-  stripContextPrompts,
-} from './utils.js';
+import { formatPlanError, releaseActiveSession, stripContextPrompts } from './utils.js';
+import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
 
 export async function handleEvaluate(

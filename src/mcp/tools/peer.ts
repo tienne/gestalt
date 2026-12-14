@@ -14,6 +14,7 @@ import type {
 import { isPersonName, isShareId } from '#peer/peer/roster.js';
 import type { PeerInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
+import { formatError } from './tool-failure.js';
 
 /**
  * `ges_peer` 핸들러. action은 ask_user, peek, send, status, list다. 공유를 열고 닫거나 사람을 받고 끊는
@@ -61,21 +62,21 @@ export async function handlePeer(input: PeerInput, deps: PeerDeps = {}): Promise
   if (input.action === 'status') return handleStatus(deps);
   if (input.action === 'list') return handleList(input, deps);
   if (input.question === undefined)
-    return JSON.stringify({ error: 'ask_user는 question이 필요해요' });
+    return formatError('ask_user는 question이 필요해요', { compact: true });
   const configDir = deps.configDir ?? claudeConfigDir();
   const pids = deps.pids ?? sessionPids();
   const session = pids.map((pid) => findSessionByPid(pid, configDir)).find((s) => s !== null);
   if (!session) {
-    return JSON.stringify({
-      error: 'Claude Code 세션 안에서만 쓸 수 있어요. 이 MCP 서버의 부모 세션을 못 찾았어요',
-      configDir,
-    });
+    return formatError(
+      'Claude Code 세션 안에서만 쓸 수 있어요. 이 MCP 서버의 부모 세션을 못 찾았어요',
+      { compact: true, extra: { configDir } },
+    );
   }
   let sock: string;
   try {
     sock = deps.socket ?? socketPath(peerRoot());
   } catch (err) {
-    return JSON.stringify({ error: errorMessage(err) });
+    return formatError(errorMessage(err), { compact: true });
   }
   try {
     const res = await request<AskResult>(sock, {
@@ -85,28 +86,30 @@ export async function handlePeer(input: PeerInput, deps: PeerDeps = {}): Promise
       ...(input.to !== undefined ? { to: input.to } : {}),
       ...(input.timeoutSecs !== undefined ? { timeoutSecs: input.timeoutSecs } : {}),
     });
-    if (!res.ok) return JSON.stringify({ error: res.error });
+    if (!res.ok) return formatError(res.error, { compact: true });
     return JSON.stringify({
       ...res.result,
       note: '질문을 보냈다. 답은 기다리지 말고 하던 일을 이어 간다. 답은 <peer-answer from=… question=… verified> 메시지로 이 세션에 들어온다. expiresAt이 지나면 더 안 온다.',
     });
   } catch (err) {
-    if (err instanceof DaemonUnavailableError) return JSON.stringify({ error: noDaemonError(err) });
-    return JSON.stringify({ error: errorMessage(err) });
+    if (err instanceof DaemonUnavailableError)
+      return formatError(noDaemonError(err), { compact: true });
+    return formatError(errorMessage(err), { compact: true });
   }
 }
 
 async function handlePeek(input: PeerInput, deps: PeerDeps): Promise<string> {
   if (input.share === undefined) {
-    return JSON.stringify({
-      error: 'peek은 share가 필요해요. 링크의 공유 id나 사용자가 알려 준 공유 id를 넣어 주세요',
-    });
+    return formatError(
+      'peek은 share가 필요해요. 링크의 공유 id나 사용자가 알려 준 공유 id를 넣어 주세요',
+      { compact: true },
+    );
   }
   let sock: string;
   try {
     sock = deps.socket ?? socketPath(peerRoot());
   } catch (err) {
-    return JSON.stringify({ error: errorMessage(err) });
+    return formatError(errorMessage(err), { compact: true });
   }
   try {
     // 주인 데몬이 답하길 기다린다. 데몬 쪽 시한(10초)보다 넉넉하게 둔다
@@ -119,11 +122,12 @@ async function handlePeek(input: PeerInput, deps: PeerDeps): Promise<string> {
       },
       15_000,
     );
-    if (!res.ok) return JSON.stringify({ error: res.error });
+    if (!res.ok) return formatError(res.error, { compact: true });
     return res.result.text;
   } catch (err) {
-    if (err instanceof DaemonUnavailableError) return JSON.stringify({ error: noDaemonError(err) });
-    return JSON.stringify({ error: errorMessage(err) });
+    if (err instanceof DaemonUnavailableError)
+      return formatError(noDaemonError(err), { compact: true });
+    return formatError(errorMessage(err), { compact: true });
   }
 }
 
@@ -160,9 +164,10 @@ async function ask<T>(
 
 async function handleSend(input: PeerInput, deps: PeerDeps): Promise<string> {
   if (input.share === undefined || input.body === undefined) {
-    return JSON.stringify({
-      error: 'send는 share와 body가 필요해요. share는 list나 status의 watches에 있는 공유 id예요',
-    });
+    return formatError(
+      'send는 share와 body가 필요해요. share는 list나 status의 watches에 있는 공유 id예요',
+      { compact: true },
+    );
   }
   // 릴레이가 넘기거나 들고 있을 때까지 기다린다. 주인 데몬이 받았는지는 기다리지 않는다
   const res = await ask<AgentSendResult>(
@@ -170,7 +175,7 @@ async function handleSend(input: PeerInput, deps: PeerDeps): Promise<string> {
     { op: 'agent_send', share: input.share, body: input.body },
     15_000,
   );
-  if (!res.ok) return JSON.stringify({ error: res.error });
+  if (!res.ok) return formatError(res.error, { compact: true });
   const r = res.result;
   const owner = plainLabel(r.owner, 32) ?? '?';
   const reply =
@@ -218,9 +223,9 @@ async function handleStatus(deps: PeerDeps): Promise<string> {
     ask<ShareInfo[]>(deps, { op: 'shares' }),
     ask<WatchListItem[]>(deps, { op: 'watches' }),
   ]);
-  if (!status.ok) return JSON.stringify({ error: status.error });
-  if (!shares.ok) return JSON.stringify({ error: shares.error });
-  if (!watches.ok) return JSON.stringify({ error: watches.error });
+  if (!status.ok) return formatError(status.error, { compact: true });
+  if (!shares.ok) return formatError(shares.error, { compact: true });
+  if (!watches.ok) return formatError(watches.error, { compact: true });
   const t = status.result.team;
   return JSON.stringify({
     daemon: { pid: status.result.pid, startedAt: status.result.startedAt },
@@ -259,10 +264,10 @@ async function handleStatus(deps: PeerDeps): Promise<string> {
 
 async function handleList(input: PeerInput, deps: PeerDeps): Promise<string> {
   if (input.person !== undefined && !isPersonName(input.person)) {
-    return JSON.stringify({ error: 'person은 팀원 이름 꼴이어야 해요' });
+    return formatError('person은 팀원 이름 꼴이어야 해요', { compact: true });
   }
   const watches = await ask<WatchListItem[]>(deps, { op: 'watches' });
-  if (!watches.ok) return JSON.stringify({ error: watches.error });
+  if (!watches.ok) return formatError(watches.error, { compact: true });
   // 이름 꼴(isPersonName)을 통과한 입력이라 정리하기 전 owner와 그대로 비교해도 된다
   const person = input.person;
   const list = watchLines(
