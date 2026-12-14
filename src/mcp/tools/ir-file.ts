@@ -1,7 +1,6 @@
 import { readFileSync, statSync, type Stats } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { isInsideRoot } from '#core/utils/inside-root.js';
-import { errorMessage } from '#core/core/errors.js';
 
 // 도구마다 에러 code와 문구가 스킬과의 계약이라 여기서는 실패 이유만 돌려주고 문구는 부르는 쪽이 만든다.
 
@@ -27,6 +26,11 @@ export interface ReadIrOptions {
   maxBytes?: number;
   /** 켜면 repoRoot 밖 경로를 글자로 한 번, 심링크를 푼 실제 위치로 한 번 막는다 */
   requireInsideRoot?: boolean;
+}
+
+// 가져다 쓰는 core 모듈을 inside-root 하나로 묶어 두려고 errors.js의 errorMessage를 옮겨 둔다
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 /** 경로를 글자로만 보고 repoRoot 밖이면 true. 파일을 건드리기 전에 거른다 */
