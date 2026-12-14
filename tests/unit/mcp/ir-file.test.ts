@@ -3,6 +3,8 @@ import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:f
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readIrJson } from '../../../src/mcp/tools/ir-file.js';
+import { handleOnboardingPassthrough } from '../../../src/mcp/tools/onboarding-passthrough.js';
+import type { OnboardingToolInput } from '../../../src/mcp/schemas.js';
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -108,5 +110,58 @@ describe('readIrJson', () => {
     expect(
       readIrJson('link.json', { repoRoot: root, requireInsideRoot: true, maxBytes: 10 }),
     ).toMatchObject({ ok: false, reason: 'outside' });
+  });
+});
+
+// reason → code와 문구 표가 계약 그대로 나오는지 onboarding 도구 단위에서 본다
+describe('ges_onboarding IR 읽기 실패 문구', () => {
+  type Json = Record<string, any>;
+  const repo = (): string => {
+    const root = tempDir('ir-onboarding');
+    mkdirSync(join(root, '.gestalt'), { recursive: true });
+    return root;
+  };
+  const validate = (root: string, irPath: string): Json =>
+    handleOnboardingPassthrough(
+      { action: 'validate', irPath, repoRoot: root } as OnboardingToolInput,
+      root,
+    ) as Json;
+
+  it('폴더면 넘긴 경로를 적어 IR_NOT_FOUND다', () => {
+    const root = repo();
+    mkdirSync(join(root, 'dir.json'));
+    expect(validate(root, 'dir.json').errors).toEqual([
+      { code: 'IR_NOT_FOUND', message: 'onboarding.json이 없다: dir.json' },
+    ]);
+  });
+
+  it('5MB를 넘으면 IR_TOO_LARGE다', () => {
+    const root = repo();
+    writeFileSync(join(root, 'big.json'), ' '.repeat(5 * 1024 * 1024 + 1));
+    expect(validate(root, 'big.json').errors).toEqual([
+      { code: 'IR_TOO_LARGE', message: 'onboarding.json이 5MB를 넘는다' },
+    ]);
+  });
+
+  it('JSON이 아니면 파서 메시지 없이 IR_NOT_JSON이다', () => {
+    const root = repo();
+    writeFileSync(join(root, 'bad.json'), 'nope');
+    expect(validate(root, 'bad.json').errors).toEqual([
+      { code: 'IR_NOT_JSON', message: 'onboarding.json이 JSON 형식이 아니다' },
+    ]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('읽기 권한이 없으면 IR_UNREADABLE이다', () => {
+    const root = repo();
+    const file = join(root, 'locked.json');
+    writeFileSync(file, '{}');
+    chmodSync(file, 0o000);
+    try {
+      expect(validate(root, 'locked.json').errors).toEqual([
+        { code: 'IR_UNREADABLE', message: 'onboarding.json을 읽지 못했다: locked.json' },
+      ]);
+    } finally {
+      chmodSync(file, 0o644);
+    }
   });
 });
