@@ -106,6 +106,7 @@ import {
 import { errorMessage } from '#core/core/errors.js';
 import { runGit } from '#core/utils/git.js';
 import { fail, failEach, type ToolError, type ToolFailure } from './tool-failure.js';
+import { readIrJson } from './ir-file.js';
 
 const SCHEMA_PATH = packagePath('schemas', 'architecture-ir.schema.json');
 
@@ -129,12 +130,10 @@ function readIrFile(
   path: string,
   repoRoot: string,
 ): { ok: true; raw: unknown } | ArchitectureFailure {
-  const abs = resolve(repoRoot, path);
-  try {
-    return { ok: true, raw: JSON.parse(readFileSync(abs, 'utf-8')) as unknown };
-  } catch (e) {
-    return fail('IR_READ_ERROR', `IR 파일 "${abs}"를 읽지 못했다: ${(e as Error).message}`);
-  }
+  // merge-analyses가 다른 레포의 IR을 넘기므로 밖 경로를 막지 않는다. base64 이미지가 실릴 수 있어 크기 상한도 없다
+  const read = readIrJson(path, { repoRoot });
+  if (read.ok) return { ok: true, raw: read.raw };
+  return fail('IR_READ_ERROR', `IR 파일 "${read.absPath}"를 읽지 못했다: ${read.detail}`);
 }
 
 function parseIr(raw: unknown, label = ''): { ok: true; ir: ArchitectureIr } | ArchitectureFailure {
