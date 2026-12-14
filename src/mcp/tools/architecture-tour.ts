@@ -393,6 +393,8 @@ export async function handleArchitectureTour(
   const dataPath = resolve(repoRoot, ...TOUR_DIR, DATA_FILE);
 
   if (input.tourDescriptions !== undefined) {
+    // 없으면 tour를 먼저 돌리라는 MISSING_INPUT, 있는데 폴더거나 못 읽으면 INVALID_INPUT이다.
+    // readIrJson의 not-found에는 폴더가 섞여 있어 그것으로 가르지 않는다
     if (!existsSync(dataPath)) {
       return fail('MISSING_INPUT', 'tourDescriptions 전에 tour를 설명 없이 한 번 돌려야 한다.');
     }
