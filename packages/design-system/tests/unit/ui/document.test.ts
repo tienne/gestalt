@@ -82,6 +82,55 @@ describe('htmlDocument', () => {
     );
   });
 
+  it('줄바꿈을 고르면 선택 요소까지 전부 정해진 순서로 한 줄씩 찍는다', () => {
+    const html = htmlDocument({
+      title: 't',
+      generator: 'gen',
+      csp: "default-src 'none'",
+      themeBoot: true,
+      head: '<style>a{}</style>',
+      bodyAttrs: { 'data-x': '1' },
+      body: '<p>x</p>',
+      lineBreaks: true,
+    });
+    expect(html).toBe(
+      [
+        '<!doctype html>',
+        '<html lang="ko">',
+        '<head>',
+        '<meta charset="utf-8">',
+        '<meta name="generator" content="gen">',
+        cspMeta("default-src 'none'"),
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<meta name="referrer" content="no-referrer">',
+        '<title>t</title>',
+        `<script>${THEME_BOOT_JS}</script>`,
+        '<style>a{}</style>',
+        '</head>',
+        '<body data-x="1">',
+        '<p>x</p>',
+        '</body>',
+        '</html>',
+      ].join('\n'),
+    );
+  });
+
+  it('nonce 값의 따옴표를 이스케이프한다', () => {
+    const html = htmlDocument({ title: 't', themeBoot: true, nonce: 'a"b', body: '' });
+    expect(html).toContain(`<script nonce="a&quot;b">${THEME_BOOT_JS}</script>`);
+  });
+
+  it('referrer 값을 문자열로 받으면 그 값을 싣는다', () => {
+    const html = htmlDocument({ title: 't', referrer: 'same-origin', body: '' });
+    expect(html).toContain('<meta name="referrer" content="same-origin">');
+    expect(html).not.toContain('no-referrer');
+  });
+
+  it('빈 bodyAttrs는 속성 없는 body를 찍는다', () => {
+    const html = htmlDocument({ title: 't', bodyAttrs: {}, body: '' });
+    expect(html).toContain('<body></body>');
+  });
+
   it('화면이 넘긴 이스케이프 규칙을 쓴다', () => {
     const html = htmlDocument({ title: 'x', escape: (s) => `[${s}]`, body: '' });
     expect(html).toContain('<title>[x]</title>');
