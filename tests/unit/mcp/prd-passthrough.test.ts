@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PRD_HTML_MARKER } from '#viewer/digest/prd-store.js';
@@ -80,6 +80,39 @@ describe('ges_prd', () => {
       call(root, { action: 'validate', slug: 'rental-reco', viewPath, sourcePath: 'none.md' })
         .errors[0].code,
     ).toBe('SOURCE_NOT_FOUND');
+  });
+
+  it('뷰 읽기 실패는 원인마다 정해진 code와 문구로 끝난다', () => {
+    const root = repo();
+    const validate = () => call(root, { action: 'validate', slug: 'rental-reco' }).errors;
+    expect(call(root, { action: 'validate', slug: 'none' }).errors).toEqual([
+      {
+        code: 'VIEW_NOT_FOUND',
+        message: `prd-view.json이 없다: ${join(root, '.gestalt', 'prd-view', 'none', 'prd-view.json')}`,
+      },
+    ]);
+    const { viewPath } = writeSample(root);
+    writeFileSync(viewPath, ' '.repeat(5 * 1024 * 1024 + 1));
+    expect(validate()).toEqual([
+      { code: 'VIEW_TOO_LARGE', message: 'prd-view.json이 5MB를 넘는다' },
+    ]);
+    writeFileSync(viewPath, '{');
+    expect(validate()).toEqual([
+      { code: 'VIEW_NOT_JSON', message: expect.stringMatching(/^JSON을 읽지 못했다: /) },
+    ]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('읽을 수 없는 뷰 파일은 VIEW_NOT_JSON이다', () => {
+    const root = repo();
+    const { viewPath } = writeSample(root);
+    chmodSync(viewPath, 0o000);
+    try {
+      expect(call(root, { action: 'validate', slug: 'rental-reco' }).errors).toEqual([
+        { code: 'VIEW_NOT_JSON', message: expect.stringMatching(/^JSON을 읽지 못했다: /) },
+      ]);
+    } finally {
+      chmodSync(viewPath, 0o644);
+    }
   });
 
   it('render는 기본 위치에 index.html을 쓴다', () => {
