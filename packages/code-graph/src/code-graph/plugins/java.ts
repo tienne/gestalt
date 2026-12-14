@@ -18,6 +18,7 @@ const DOT_RE = /\./g;
 const LINE_COMMENT = '//';
 const BLOCK_COMMENT_OPEN = '/*';
 const BLOCK_COMMENT_CLOSE = '*/';
+const TEXT_BLOCK = '"""';
 
 export const javaPlugin: AnalyzerPlugin = {
   language: 'java',
@@ -28,17 +29,31 @@ export const javaPlugin: AnalyzerPlugin = {
     const lines = content.split('\n');
     let currentClassId: string | null = null;
     let inBlockComment = false;
+    // 텍스트 블록(""")은 여러 줄에 걸치므로 줄이 바뀌어도 안에 있는지 이어서 본다
+    let inTextBlock = false;
 
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i]!;
       const lineNum = i + 1;
 
       // 주석 처리한 선언이 노드로 잡히지 않게 주석을 걷어낸 코드만 본다.
-      // 문자열과 문자 리터럴 안의 // 나 /* 는 주석으로 보지 않는다("image/*")
+      // 문자열과 문자 리터럴, 텍스트 블록 안의 // 나 /* 는 주석으로 보지 않는다("image/*")
       let code = '';
       let quote: string | null = null;
       for (let j = 0; j < raw.length; j++) {
         const ch = raw[j]!;
+        if (inTextBlock) {
+          code += ch;
+          if (ch === '\\') {
+            code += raw[j + 1] ?? '';
+            j++;
+          } else if (raw.startsWith(TEXT_BLOCK, j)) {
+            code += TEXT_BLOCK.slice(1);
+            j += TEXT_BLOCK.length - 1;
+            inTextBlock = false;
+          }
+          continue;
+        }
         if (inBlockComment) {
           if (raw.startsWith(BLOCK_COMMENT_CLOSE, j)) {
             inBlockComment = false;
@@ -61,6 +76,12 @@ export const javaPlugin: AnalyzerPlugin = {
           inBlockComment = true;
           code += ' ';
           j++;
+          continue;
+        }
+        if (raw.startsWith(TEXT_BLOCK, j)) {
+          inTextBlock = true;
+          code += TEXT_BLOCK;
+          j += TEXT_BLOCK.length - 1;
           continue;
         }
         if (ch === '"' || ch === "'") quote = ch;

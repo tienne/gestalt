@@ -496,6 +496,28 @@ describe('정규식 언어 플러그인 선언 인식', () => {
     ]);
   });
 
+  it('java — 여러 줄 텍스트 블록 안의 주석 기호는 주석으로 보지 않는다', () => {
+    const src = [
+      'class A {',
+      '    String s = """',
+      '        /*',
+      '        """;',
+      '    public void visible() {',
+      '    }',
+      '    String t = """',
+      '        \\""" /*',
+      '        """;',
+      '    public void afterEscapedDelimiter() {',
+      '    }',
+      '}',
+    ].join('\n');
+    const result = javaPlugin.parse('/repo/src/main/A.java', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'visible',
+      'afterEscapedDelimiter',
+    ]);
+  });
+
   it('kotlin — 한 단계 중첩한 타입 매개변수와 함수 타입 생성자 인자', () => {
     const src = [
       'fun <T : Comparable<T>> sorted(list: List<T>): List<T> = list',
