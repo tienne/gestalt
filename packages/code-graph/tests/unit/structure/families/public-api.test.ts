@@ -96,6 +96,18 @@ describe('공개 API 묶음', () => {
     ]);
   });
 
+  it('go: type 블록 안에서 중괄호가 안 닫혀도 뒤 멤버를 따로 잡는다', () => {
+    const syms = goFileSymbols(
+      'package p\n\ntype (\n\tA struct {\n\t\tx int\n\tB int\n)\n',
+      'p',
+      'p.go',
+    );
+    expect(syms.map((s) => [s.name, s.signature])).toEqual([
+      ['A', 'type A struct { B int }'],
+      ['B', 'type B int'],
+    ]);
+  });
+
   it('go: 이어 붙은 JSON 객체 스트림을 나눈다', () => {
     expect(parseGoList('{"A":"{"}\n{"B":[1]}').map((o) => Object.keys(o)[0])).toEqual(['A', 'B']);
   });

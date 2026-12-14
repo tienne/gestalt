@@ -409,9 +409,9 @@ export function goFileSymbols(text: string, entry: string, path: string): Public
           const name = m[1]!;
           let decl = `type ${l.trim()}`;
           if (decl.includes('{') && !decl.includes('}')) {
-            const block = braceBlock(lines, i, decl);
-            decl = block.decl;
-            i = block.end ?? i;
+            const braced = braceBlock(lines, i, decl);
+            decl = braced.decl;
+            i = braced.end ?? i;
           }
           if (isExported(name)) push(name, 'type', typeBody(decl));
         } else {
