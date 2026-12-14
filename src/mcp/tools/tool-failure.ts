@@ -20,12 +20,17 @@ export interface FlatToolFailure {
   message: string;
 }
 
-/** extra가 앞 칸을 덮어쓰지 못하게 K와 겹치는 키나 문자열 인덱스 시그니처가 있으면 never로 막는다 */
-type WithoutKeys<E, K extends PropertyKey> = string extends keyof E
-  ? never
-  : Extract<keyof E, K> extends never
+/** 멤버마다 따로 본다. 유니언째 keyof를 걸면 모든 멤버에 공통인 키만 남아 멤버 하나에 숨은 키를 놓친다 */
+type UnsafeMember<E, K extends PropertyKey> = E extends unknown
+  ? string extends keyof E
     ? E
-    : never;
+    : Extract<keyof E, K> extends never
+      ? never
+      : E
+  : never;
+
+/** extra가 앞 칸을 덮어쓰지 못하게 K와 겹치는 키나 문자열 인덱스 시그니처가 있는 멤버가 하나라도 있으면 never로 막는다 */
+type WithoutKeys<E, K extends PropertyKey> = [UnsafeMember<E, K>] extends [never] ? E : never;
 
 /**
  * 실패 하나를 errors 배열에 담는다. extra는 errors 뒤에 넣은 순서대로 붙는다.
