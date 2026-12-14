@@ -29,5 +29,9 @@ export function sumGlyphWidths(text: string, w: GlyphWidths): number {
   return total;
 }
 
-/** U+2E80(CJK 부수 보충) 이상을 넓은 글자로 친다. 한글과 한자, 전각이 모두 이 위에 있다 */
-export const isCodePointWide = (ch: string): boolean => (ch.codePointAt(0) ?? 0) >= 0x2e80;
+/** CJK 부수 보충 블록의 첫 코드 포인트. 한글과 한자, 전각이 모두 이 위에 있다 */
+const CJK_RADICALS_SUPPLEMENT_START = 0x2e80;
+
+/** CJK 부수 보충 블록 이상을 넓은 글자로 친다 */
+export const isCodePointWide = (ch: string): boolean =>
+  (ch.codePointAt(0) ?? 0) >= CJK_RADICALS_SUPPLEMENT_START;
