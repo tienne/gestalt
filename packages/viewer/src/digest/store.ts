@@ -2,8 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SlugDirStore } from '../shared/slug-store.js';
 import { parseDigest, parseTranscript, type Digest, type Transcript } from './schema.js';
-import { SLUG_PATTERN } from './schema-base.js';
-import { isValidSlug as isPatternSlug } from '../shared/slug.js';
+import { isValidSlug as isPatternSlug, SLUG_PATTERN } from '../shared/slug.js';
 import { errorMessage } from '#core/core/errors.js';
 
 export { SLUG_PATTERN };
