@@ -18,6 +18,8 @@ const FUNC_RE = /^(\s*)(async\s+)?def\s+(\w+)\s*\(/;
 const CLASS_RE = /^(\s*)class\s+(\w+)(?:\s*\(([^)]*)\))?:/;
 const IMPORT_RE = /^(?:import\s+(\S+)|from\s+(\S+)\s+import\s+)/;
 const LEADING_SPACE_RE = /^\s*/;
+const OPEN_BRACKETS = '([{';
+const CLOSE_BRACKETS = ')]}';
 
 interface Scope {
   indent: number;
@@ -36,8 +38,9 @@ export const pythonPlugin: AnalyzerPlugin = {
     const scopes: Scope[] = [];
     // 열려 있는 여러 줄 문자열의 구분자(""" 또는 ''')
     let openTriple: string | null = null;
-    // 여러 줄에 걸친 def 머리줄에서 아직 안 닫힌 괄호 수
-    let headerDepth = 0;
+    // 앞 줄들에서 아직 안 닫힌 괄호 수와 역슬래시로 줄을 이었는지
+    let bracketDepth = 0;
+    let backslashContinued = false;
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
@@ -46,8 +49,9 @@ export const pythonPlugin: AnalyzerPlugin = {
       // 문자열과 # 주석 밖의 글자만 보며 여러 줄 문자열 상태와 괄호 수를 센다.
       // 닫는 구분자는 연 것과 같은 종류만 인정한다
       const startsInString = openTriple !== null;
+      const continuesPrevious = bracketDepth > 0 || backslashContinued;
+      backslashContinued = false;
       let quote: string | null = null;
-      let parenDelta = 0;
       for (let j = 0; j < line.length; j++) {
         const ch = line[j]!;
         if (openTriple || quote) {
@@ -62,6 +66,10 @@ export const pythonPlugin: AnalyzerPlugin = {
           continue;
         }
         if (ch === '#') break;
+        if (ch === '\\' && line.slice(j + 1).trim() === '') {
+          backslashContinued = true;
+          break;
+        }
         if (ch === '"' || ch === "'") {
           const triple = ch.repeat(3);
           if (line.startsWith(triple, j)) {
@@ -70,18 +78,16 @@ export const pythonPlugin: AnalyzerPlugin = {
           } else {
             quote = ch;
           }
-        } else if (ch === '(') {
-          parenDelta++;
-        } else if (ch === ')') {
-          parenDelta--;
+        } else if (OPEN_BRACKETS.includes(ch)) {
+          bracketDepth++;
+        } else if (CLOSE_BRACKETS.includes(ch)) {
+          bracketDepth = Math.max(0, bracketDepth - 1);
         }
       }
 
-      // def 머리줄이 이어지는 줄(  a: int,  ) -> int:)은 들여쓰기로 스코프를 닫지 않는다
-      if (headerDepth > 0) {
-        headerDepth = Math.max(0, headerDepth + parenDelta);
-        continue;
-      }
+      // 괄호나 역슬래시로 앞 줄에서 이어지는 줄(  ]:  나 들여쓰기 없는 인자)은
+      // 들여쓰기가 코드 구조와 상관없어서 스코프를 닫지 않는다
+      if (continuesPrevious) continue;
       // 여러 줄 문자열 안의 줄은 들여쓰기가 코드 구조와 상관없어서 스코프를 닫지 않는다
       if (startsInString) continue;
 
@@ -99,7 +105,6 @@ export const pythonPlugin: AnalyzerPlugin = {
           graph.addDeclaration(NodeKind.Function, funcMatch[3]!, lineNum);
         }
         scopes.push({ indent, classId: null });
-        headerDepth = Math.max(0, parenDelta);
         continue;
       }
 

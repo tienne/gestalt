@@ -575,6 +575,37 @@ describe('정규식 언어 플러그인 선언 인식', () => {
     ]);
   });
 
+  it('python — 괄호나 역슬래시로 이어지는 줄은 들여쓰기가 얕아도 스코프를 닫지 않는다', () => {
+    const src = [
+      'class C:',
+      '    def annotated(self) -> tuple[',
+      '        int,',
+      '        str,',
+      '    ]:',
+      '        def hidden_after_annotation():',
+      '            pass',
+      '    def body(self):',
+      '        value = (',
+      '0',
+      ')',
+      '        table = {',
+      "'k': 1,",
+      '}',
+      '        total = 1 + \\',
+      '2',
+      '        def hidden_after_continuation():',
+      '            pass',
+      '    def after_body(self):',
+      '        pass',
+    ].join('\n');
+    const result = pythonPlugin.parse('/repo/app/continued.py', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'annotated',
+      'body',
+      'after_body',
+    ]);
+  });
+
   it('python — 들여쓰기 없는 # 주석 줄은 스코프를 닫지 않는다', () => {
     const methodSrc = [
       'class C:',
