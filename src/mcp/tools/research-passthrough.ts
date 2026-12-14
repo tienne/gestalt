@@ -227,7 +227,8 @@ function loadIr(input: ResearchInput, repoRoot: string): LoadedIr | ToolFailure 
     }
     path = new ResearchStore(repoRoot).jsonPath(input.slug);
   }
-  const read = readIrJson(path, { repoRoot, maxBytes: MAX_IR_BYTES });
+  // slug 저장본은 render가 들여쓰기로 저장해 입력보다 커질 수 있다. 상한은 밖에서 받는 irPath에만 건다
+  const read = readIrJson(path, { repoRoot, ...(input.irPath ? { maxBytes: MAX_IR_BYTES } : {}) });
   if (!read.ok) {
     if (read.reason === 'not-found') {
       return input.irPath

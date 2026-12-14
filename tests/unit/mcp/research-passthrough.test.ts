@@ -327,11 +327,20 @@ describe('ges_research action=validate, render', () => {
     expect(r.errors).toEqual([{ code: 'IR_NOT_FOUND', message: `저장된 리서치가 없다: ${slug}` }]);
   });
 
-  it('slug 저장본이 5MB를 넘으면 읽지 않는다', async () => {
-    const { repo, slug } = await setup();
+  it('slug 저장본은 5MB를 넘어도 읽는다', async () => {
+    // render는 들여쓰기로 저장해 5MB 안쪽 irPath도 저장본은 5MB를 넘을 수 있다
+    const { repo, ir, slug } = await setup();
     const stored = join(repo, '.gestalt/research', slug, 'research.json');
-    writeFileSync(stored, ' '.repeat(5 * 1024 * 1024 + 1));
+    writeFileSync(stored, JSON.stringify(ir, null, 2) + ' '.repeat(5 * 1024 * 1024 + 1));
     const r = await runWith({ action: 'validate', repoRoot: repo, slug }, repo, {});
+    expect(r.ok).toBe(true);
+    expect(r.slug).toBe(slug);
+  });
+
+  it('irPath가 5MB를 넘으면 읽지 않는다', async () => {
+    const { repo, ir, irPath } = await setup();
+    writeFileSync(irPath, JSON.stringify(ir) + ' '.repeat(5 * 1024 * 1024 + 1));
+    const r = await runWith({ action: 'validate', repoRoot: repo, irPath }, repo, {});
     expect(r.errors).toEqual([{ code: 'IR_TOO_LARGE', message: 'research.json이 5MB를 넘는다' }]);
   });
 });
