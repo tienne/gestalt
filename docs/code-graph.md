@@ -685,7 +685,7 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 기본은 꺼져 있다. 플러그인 훅은 게슈탈트 플러그인이 깔린 모든 레포의 모든 프롬프트에 걸린다. 그래서 쓰려는 레포에서만 켠다.
 
 - 레포 단위: `gestalt.json`에 아래를 넣는다
-- 프로세스 단위: 환경변수 `GESTALT_CODE_GRAPH_HOOKS=1` (`true`도 된다)
+- 프로세스 단위: 환경변수 `GESTALT_CODE_GRAPH_HOOKS=1` (`true`도 된다. 앞뒤 공백과 대소문자는 따지지 않는다)
 
 ```json
 {
@@ -693,7 +693,7 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 }
 ```
 
-끄려면 설정을 지우거나 `false`로 둔다. `GESTALT_CODE_GRAPH_HOOKS=0`(또는 `false`)은 `gestalt.json` 설정보다 우선해서 끈다. 훅 말고 플러그인째 끄려면 `/plugin`에서 비활성화한다.
+끄려면 설정을 지우거나 `false`로 둔다. `GESTALT_CODE_GRAPH_HOOKS=0`(또는 `false`)은 `gestalt.json` 설정보다 우선해서 끈다. 이 값도 앞뒤 공백과 대소문자는 따지지 않는다. 훅 말고 플러그인째 끄려면 `/plugin`에서 비활성화한다.
 
 사용자 전역 설정(`~/.claude/settings.json`)은 건드리지 않는다. 플러그인 훅만 쓴다.
 

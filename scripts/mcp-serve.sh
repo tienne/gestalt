@@ -19,6 +19,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Node. See scripts/lib/pick-node.sh for the search order and why.
 # shellcheck source=lib/pick-node.sh
 . "$ROOT/scripts/lib/pick-node.sh"
+# resolve_bin is shared with the code-graph hook launcher the same way.
+# shellcheck source=lib/resolve-bin.sh
+. "$ROOT/scripts/lib/resolve-bin.sh"
 
 # A global gestalt hands itself to the highest installed plugin version whenever
 # the two versions differ, newer or older. Here the pin (or GESTALT_MCP_BIN)
@@ -88,22 +91,18 @@ fi
 
 # Resolve the bin path instead of letting npx spawn the server, for two reasons.
 # npx picks the *local* project's bin first, so inside a gestalt checkout without
-# node_modules it dies with "gestalt: command not found" — hence the `cd /`. And
-# resolving separately means one npx round instead of a probe plus a real run.
+# node_modules it dies with "gestalt: command not found" — resolve_bin runs from /
+# (scripts/lib/resolve-bin.sh). And resolving separately means one npx round
+# instead of a probe plus a real run.
 #
 # `--offline` answers from the npm cache. Measured on npm 10 it did not open a
 # socket — 1.5s on a hit, and a 0.4s miss against the 70s the online path hangs
 # for when the registry is unreachable. Nothing here depends on that holding: a
-# miss just falls through to the online call below. </dev/null keeps npx away
-# from the client's stdin, which the server itself needs intact.
-resolve_bin() {
-  (cd / && npx -y "$@" --package "$SPEC" -c 'command -v gestalt' </dev/null 2>/dev/null) | tail -n 1
-}
-
-BIN="$(resolve_bin --offline || true)"
+# miss just falls through to the online call below.
+BIN="$(resolve_bin "$SPEC" gestalt --offline || true)"
 if [[ -z "$BIN" || ! -x "$BIN" ]]; then
   echo "gestalt MCP: $SPEC is not in the npx cache — downloading it. The first start after a plugin update can take ~20s." >&2
-  BIN="$(resolve_bin || true)"
+  BIN="$(resolve_bin "$SPEC" gestalt || true)"
 fi
 
 if [[ -n "$BIN" && -x "$BIN" ]]; then

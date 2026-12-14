@@ -19,6 +19,7 @@ import { parseArgs } from 'node:util';
 import { lensSourceSchema, type LensSource } from '#viewer/digest/lens-source.js';
 import { SLUG_PATTERN } from '#viewer/digest/schema-base.js';
 import { transcriptSchema, type Transcript } from '#viewer/digest/schema.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REGRESSION_DIR = join(ROOT, 'packages/viewer/tests/fixtures/lens/regression');
@@ -155,4 +156,4 @@ function main(): void {
   );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isDirectRun(import.meta.url)) main();

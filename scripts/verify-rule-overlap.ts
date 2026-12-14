@@ -22,6 +22,7 @@ import {
   type OverlapReport,
   type RuleEntry,
 } from '#engine/humanize/overlap.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -86,10 +87,7 @@ function format(report: OverlapReport, withCandidates: boolean): string {
   return out.join('\n');
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const args = process.argv.slice(2);
   const baseIndex = args.indexOf('--base');
   const base = baseIndex >= 0 ? args[baseIndex + 1] : undefined;

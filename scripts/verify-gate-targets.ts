@@ -9,6 +9,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
@@ -142,9 +143,7 @@ export function readWorkspacePackages(
     });
 }
 
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
     scripts: Record<string, string>;
   };

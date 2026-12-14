@@ -12,23 +12,21 @@
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readBaselineList } from './lib/allowlist-ratchet.js';
+import {
+  BASELINE_REF,
+  type FoundCounts,
+  type RatchetLimit,
+  baselineRef,
+  compareCounts,
+  readBaselineList,
+} from './lib/allowlist-ratchet.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
 
 export const RATCHET_PATH = 'scripts/design-hardcode-ratchet.json';
-export const BASELINE_REF = 'origin/main';
-
-/**
- * PR CI에서는 GitHub이 넣어 주는 base 브랜치로 비교한다. CI는 main을 base로 둔 PR에만 돌아서 이 값은 대개 main이다.
- * 앞 PR 브랜치 위에 쌓은 PR은 CI가 안 돌고 로컬 gate에는 GITHUB_BASE_REF가 없어 origin/main과 비교한다.
- * 브랜치 이름으로 못 쓰는 값이면 origin/main으로 돌아간다
- */
-export function baselineRef(env: NodeJS.ProcessEnv = process.env): string {
-  const base = env.GITHUB_BASE_REF?.trim() ?? '';
-  return /^[\w.][\w./-]*$/.test(base) && !base.includes('..') ? `origin/${base}` : BASELINE_REF;
-}
+export { BASELINE_REF, baselineRef };
 
 export const KINDS = [
   'font-size',
@@ -247,26 +245,31 @@ function recorded(ratchet: unknown, file: string, kind: HardcodeKind): number {
   return typeof count === 'number' ? count : 0;
 }
 
-/** 찾은 개수와 기록을 양방향으로 대조한다 */
+/** 찾은 개수와 기록을 양방향으로 대조한다. 개수 대조는 scripts/lib/allowlist-ratchet.ts의 compareCounts가 한다 */
 export function findRatchetProblems(found: FoundHardcode, ratchet: unknown): string[] {
-  const problems = findRatchetShapeProblems(ratchet);
-  const files = new Set([...found.keys(), ...(isPlainObject(ratchet) ? Object.keys(ratchet) : [])]);
-  for (const file of [...files].sort()) {
-    for (const kind of KINDS) {
-      const count = found.get(file)?.[kind] ?? 0;
-      const limit = recorded(ratchet, file, kind);
-      if (count > limit) {
-        problems.push(
-          `${file}: ${kind} 개수가 ${count}개로 기록(${limit}개)보다 많다. 새로 적은 값은 토큰으로 바꾼다`,
-        );
-      } else if (count < limit) {
-        problems.push(
-          `${file}: ${kind} 개수가 ${count}개로 줄었다. ${RATCHET_PATH}의 기록(${limit})을 ${count === 0 ? '지운다' : `${count}로 내린다`}`,
-        );
+  const counts: FoundCounts = new Map();
+  for (const file of [...found.keys()].sort()) {
+    const byKind = found.get(file)!;
+    counts.set(file, new Map(KINDS.map((kind) => [kind, byKind[kind]])));
+  }
+  const limits: RatchetLimit[] = [];
+  if (isPlainObject(ratchet)) {
+    for (const file of Object.keys(ratchet).sort()) {
+      for (const kind of KINDS) {
+        const count = recorded(ratchet, file, kind);
+        if (count !== 0) limits.push({ file, key: kind, count });
       }
     }
   }
-  return problems;
+  return [
+    ...findRatchetShapeProblems(ratchet),
+    ...compareCounts(counts, limits, {
+      over: (file, kind, count, limit) =>
+        `${file}: ${kind} 개수가 ${count}개로 기록(${limit ?? 0}개)보다 많다. 새로 적은 값은 토큰으로 바꾼다`,
+      under: (file, kind, count, limit) =>
+        `${file}: ${kind} 개수가 ${count}개로 줄었다. ${RATCHET_PATH}의 기록(${limit})을 ${count === 0 ? '지운다' : `${count}로 내린다`}`,
+    }),
+  ];
 }
 
 export function sumByKind(ratchet: unknown): KindCounts {
@@ -337,7 +340,7 @@ export function run(root: string = ROOT, ref: string = BASELINE_REF): number {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+if (isDirectRun(import.meta.url)) {
   const args = process.argv.slice(2);
   const rootArg = args.indexOf('--root');
   const root = rootArg === -1 ? ROOT : resolve(args[rootArg + 1] ?? ROOT);

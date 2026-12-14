@@ -18,16 +18,13 @@ MODE="${1:-}"
 
 PROJECT="${CLAUDE_PROJECT_DIR:-$PWD}"
 
+HOOK_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
+# shellcheck source=lib/hook-common.sh
+. "$HOOK_DIR/lib/hook-common.sh" 2>/dev/null || exit 0
+
 # 사전 필터. env가 gestalt.json보다 우선한다. 설정이 없으면 꺼진 것이다.
-ENV_RAW=""
-if [[ -n "${GESTALT_WEBFETCH_CACHE:-}" ]]; then
-  ENV_RAW="$(printf '%s' "$GESTALT_WEBFETCH_CACHE" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
-fi
-case "$ENV_RAW" in
-  0 | false) exit 0 ;;
-  1 | true) ;;
-  *) grep -q '"webFetchCache"' "$PROJECT/gestalt.json" 2>/dev/null || exit 0 ;;
-esac
+hook_switch "${GESTALT_WEBFETCH_CACHE:-}" webFetchCache "$PROJECT" || exit 0
 
 command -v jq >/dev/null 2>&1 || exit 0
 command -v curl >/dev/null 2>&1 || exit 0
@@ -40,19 +37,14 @@ else
 fi
 
 # grep은 키 이름이 있는지만 봤다. 실제로 켰는지는 jq가 읽는다.
-case "$ENV_RAW" in
-  1 | true) ;;
-  *) jq -e '.webFetchCache.enabled == true' "$PROJECT/gestalt.json" >/dev/null 2>&1 || exit 0 ;;
-esac
+if [[ "$HOOK_FORCED" != 1 ]]; then
+  jq -e '.webFetchCache.enabled == true' "$PROJECT/gestalt.json" >/dev/null 2>&1 || exit 0
+fi
 
 # 캐시 파일에 응답 본문이 들어가므로 다른 사용자가 못 읽게 한다.
 umask 077
 
-if [[ -t 0 ]]; then
-  INPUT="{}"
-else
-  INPUT="$(cat)"
-fi
+hook_read_input || INPUT="{}"
 
 URL="$(printf '%s' "$INPUT" | jq -r '.tool_input.url // empty' 2>/dev/null)" || exit 0
 PROMPT="$(printf '%s' "$INPUT" | jq -r '.tool_input.prompt // empty' 2>/dev/null)" || exit 0

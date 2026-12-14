@@ -10,7 +10,7 @@
  * 문자열 안에 든 브라우저 스크립트(conductor-web/html.ts)도 같은 코드라 AST가 아니라 글자로 훑는다.
  *
  * 개수 대조는 scripts/lib/allowlist-ratchet.ts의 틀을 쓴다. 늘어도 줄어도 실패하고
- * 목록 합계는 origin/main보다 늘 수 없다. 항목마다 reason에 이유를 적는다.
+ * 목록 합계는 기준 ref(PR CI면 그 PR의 base, 아니면 origin/main)보다 늘 수 없다. 항목마다 reason에 이유를 적는다.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -19,19 +19,21 @@ import {
   FILE_KEY,
   type FoundCounts,
   type RatchetSpec,
+  BASELINE_REF,
   addFound,
   findRatchetProblems,
-  findTotalIncreaseProblems,
-  readBaselineList,
+  baselineRef,
+  findBaselineTotalProblems,
   sumCounts,
 } from './lib/allowlist-ratchet.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
 
 export const ALLOWLIST_PATH = 'scripts/silent-catch-allowlist.json';
 export const SCAN_DIR = 'packages/conductor/src';
-export const BASELINE_REF = 'origin/main';
+export { BASELINE_REF };
 
 const PARAM = String.raw`[A-Za-z_$][\w$]*\s*(?::\s*[\w$]+\s*)?`;
 const NOOP_VALUE = String.raw`(?:undefined|null|void\s+0|\{\s*\}|\(\s*\{\s*\}\s*\))`;
@@ -92,26 +94,20 @@ export function readAllowlist(root: string = ROOT): unknown {
 }
 
 /** 검사를 돌려 종료 코드를 돌려준다. 테스트가 임시 레포로 부를 수 있게 root를 받는다 */
-export function run(root: string = ROOT, baselineRef: string = BASELINE_REF): number {
+export function run(root: string = ROOT, ref: string = BASELINE_REF): number {
   const list = readAllowlist(root);
   const found = scanFiles(collectFiles(root), (file) => readFileSync(join(root, file), 'utf8'));
   const problems = findProblems(found, list);
   const total = sumCounts(RATCHET_SPEC, list);
-  try {
-    const base = readBaselineList(root, baselineRef, ALLOWLIST_PATH, '허용 목록 기준');
-    if (base !== undefined) {
-      problems.push(
-        ...findTotalIncreaseProblems(
-          '조용히 삼키는 catch 허용',
-          total,
-          sumCounts(RATCHET_SPEC, base),
-          baselineRef,
-        ),
-      );
-    }
-  } catch (error) {
-    problems.push(error instanceof Error ? error.message : String(error));
-  }
+  problems.push(
+    ...findBaselineTotalProblems(RATCHET_SPEC, {
+      root,
+      ref,
+      path: ALLOWLIST_PATH,
+      label: '조용히 삼키는 catch 허용',
+      total,
+    }),
+  );
   if (problems.length > 0) {
     process.stderr.write(`verify:silent-catch 실패 ${problems.length}건\n`);
     for (const problem of problems) process.stderr.write(`  - ${problem}\n`);
@@ -121,7 +117,9 @@ export function run(root: string = ROOT, baselineRef: string = BASELINE_REF): nu
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+if (isDirectRun(import.meta.url)) {
   const rootArg = process.argv.indexOf('--root');
-  process.exit(run(rootArg === -1 ? ROOT : resolve(process.argv[rootArg + 1] ?? ROOT)));
+  process.exit(
+    run(rootArg === -1 ? ROOT : resolve(process.argv[rootArg + 1] ?? ROOT), baselineRef()),
+  );
 }

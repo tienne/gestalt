@@ -7,7 +7,7 @@
  * 규칙 목록은 eslint.config.js의 HYGIENE_RULES를 읽고 그 규칙이 설정에서 꺼져 있으면 실패한다.
  * eslint-disable 주석은 끄고 돌려서 주석으로 개수를 줄이지 못한다.
  * 개수 대조는 scripts/lib/allowlist-ratchet.ts의 틀을 쓴다. 늘어도 줄어도 실패하고
- * 목록 합계는 origin/main보다 늘 수 없다.
+ * 목록 합계는 기준 ref(PR CI면 그 PR의 base, 아니면 origin/main)보다 늘 수 없다.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -16,18 +16,20 @@ import { ESLint } from 'eslint';
 import {
   type FoundCounts,
   type RatchetSpec,
+  BASELINE_REF,
   addFound,
   findRatchetProblems,
-  findTotalIncreaseProblems,
-  readBaselineList,
+  baselineRef,
+  findBaselineTotalProblems,
   sumCounts,
 } from './lib/allowlist-ratchet.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(__filename), '..');
 
 export const ALLOWLIST_PATH = 'scripts/lint-hygiene-allowlist.json';
-export const BASELINE_REF = 'origin/main';
+export { BASELINE_REF };
 export const LINT_PATTERNS = ['src/**/*.ts', 'packages/*/src/**/*.ts'];
 /** 규칙이 설정에 걸려 있는지 볼 대표 파일. 두 범위에서 하나씩 고른다 */
 export const PROBE_FILES = ['src/cli/index.ts', 'packages/core/src/core/config.ts'];
@@ -117,29 +119,20 @@ export async function lintHygiene(
   return { found, problems: [...problems, ...fatal] };
 }
 
-export async function run(
-  root: string = ROOT,
-  baselineRef: string = BASELINE_REF,
-): Promise<number> {
+export async function run(root: string = ROOT, ref: string = BASELINE_REF): Promise<number> {
   const list = readAllowlist(root);
   const { found, problems } = await lintHygiene(root);
   problems.push(...findProblems(found, list));
   const total = sumCounts(RATCHET_SPEC, list);
-  try {
-    const base = readBaselineList(root, baselineRef, ALLOWLIST_PATH, '허용 목록 기준');
-    if (base !== undefined) {
-      problems.push(
-        ...findTotalIncreaseProblems(
-          '위생 lint 허용',
-          total,
-          sumCounts(RATCHET_SPEC, base),
-          baselineRef,
-        ),
-      );
-    }
-  } catch (error) {
-    problems.push(error instanceof Error ? error.message : String(error));
-  }
+  problems.push(
+    ...findBaselineTotalProblems(RATCHET_SPEC, {
+      root,
+      ref,
+      path: ALLOWLIST_PATH,
+      label: '위생 lint 허용',
+      total,
+    }),
+  );
   if (problems.length > 0) {
     process.stderr.write(`verify:lint-hygiene 실패 ${problems.length}건\n`);
     for (const problem of problems) process.stderr.write(`  - ${problem}\n`);
@@ -149,6 +142,6 @@ export async function run(
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === __filename) {
-  process.exit(await run());
+if (isDirectRun(import.meta.url)) {
+  process.exit(await run(ROOT, baselineRef()));
 }

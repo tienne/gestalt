@@ -20,6 +20,7 @@ import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAgentMd } from '#engine/agent/parser.js';
 import { DEFAULT_TIER_MODELS } from '#core/core/constants.js';
+import { finishGenerated, isDirectRun, readIfExists } from './lib/cli-entry.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(__dirname, '..');
@@ -277,10 +278,7 @@ export function buildAgents(root: string = ROOT): GeneratedAgent[] {
   return agents;
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] !== undefined && resolve(process.argv[1]) === __filename;
-
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const checkOnly = process.argv.includes('--check');
   let agents: GeneratedAgent[];
   try {
@@ -293,27 +291,22 @@ if (isDirectRun) {
   const expected = new Map(agents.map((a) => [`${a.name}.md`, a.content]));
   const existing = existsSync(OUT_DIR) ? readdirSync(OUT_DIR).filter((f) => f.endsWith('.md')) : [];
   const stale = existing.filter((f) => !expected.has(f));
-  const changed = [...expected].filter(([file, content]) => {
-    const path = join(OUT_DIR, file);
-    return !existsSync(path) || readFileSync(path, 'utf-8') !== content;
-  });
+  const changed = [...expected].filter(
+    ([file, content]) => readIfExists(join(OUT_DIR, file)) !== content,
+  );
+  const names = [...stale.map((f) => `${f} (원본 없음)`), ...changed.map(([f]) => f)];
 
-  if (checkOnly) {
-    if (stale.length > 0 || changed.length > 0) {
-      const names = [...stale.map((f) => `${f} (원본 없음)`), ...changed.map(([f]) => f)];
-      console.error(
-        `agents/ 가 원본 AGENT.md와 어긋납니다. pnpm build:agents 로 다시 뽑으세요\n  ${names.join('\n  ')}`,
-      );
-      process.exit(1);
-    }
-    console.log(`네이티브 에이전트 최신 상태 (에이전트 ${agents.length}개)`);
-  } else {
-    mkdirSync(OUT_DIR, { recursive: true });
-    for (const file of stale) rmSync(join(OUT_DIR, file));
-    for (const [file, content] of changed) writeFileSync(join(OUT_DIR, file), content, 'utf-8');
-    const rewriteCount = agents.reduce((n, a) => n + a.rewrites.length, 0);
-    console.log(
-      `네이티브 에이전트 생성: ${OUT_DIR} (에이전트 ${agents.length}개, 바뀐 파일 ${changed.length}개, 지운 파일 ${stale.length}개, 경로 치환 ${rewriteCount}곳)`,
-    );
-  }
+  finishGenerated({
+    check: checkOnly,
+    outdated: stale.length > 0 || changed.length > 0,
+    staleMessage: `agents/ 가 원본 AGENT.md와 어긋납니다. pnpm build:agents 로 다시 뽑으세요\n  ${names.join('\n  ')}`,
+    freshMessage: `네이티브 에이전트 최신 상태 (에이전트 ${agents.length}개)`,
+    write: () => {
+      mkdirSync(OUT_DIR, { recursive: true });
+      for (const file of stale) rmSync(join(OUT_DIR, file));
+      for (const [file, content] of changed) writeFileSync(join(OUT_DIR, file), content, 'utf-8');
+      const rewriteCount = agents.reduce((n, a) => n + a.rewrites.length, 0);
+      return `네이티브 에이전트 생성: ${OUT_DIR} (에이전트 ${agents.length}개, 바뀐 파일 ${changed.length}개, 지운 파일 ${stale.length}개, 경로 치환 ${rewriteCount}곳)`;
+    },
+  });
 }

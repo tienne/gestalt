@@ -23,12 +23,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { type CellRef, type Doubt, doubtSchema, isCellRef } from '#viewer/digest/lens-schema.js';
 import { mergeReport } from '#viewer/digest/merge.js';
 import { ingestLens } from '#viewer/lens/ingest.js';
+import { isDirectRun } from './lib/cli-entry.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURE_ROOT = join(REPO_ROOT, 'packages/viewer/tests/fixtures/lens/regression');
@@ -750,7 +751,7 @@ async function main(): Promise<number> {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectRun(import.meta.url)) {
   main().then(
     (code) => process.exit(code),
     (e: unknown) => {
