@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { lintPrdView, prdLintErrors, prdLintWarnings } from '#viewer/digest/lint-prd.js';
 import { lintPrdProse } from '#viewer/digest/lint-prd-prose.js';
@@ -23,6 +22,7 @@ import { log } from '#core/core/log.js';
 import type { PrdInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
 import { fail, failEach, type ToolFailure } from './tool-failure.js';
+import { readIrJson } from './ir-file.js';
 
 const MAX_VIEW_BYTES = 5 * 1024 * 1024;
 
@@ -49,18 +49,13 @@ function loadView(input: PrdInput, repoRoot: string): LoadedView | ToolFailure {
       return fail('INVALID_SLUG', 'viewPath나 올바른 slug가 필요하다');
     path = new PrdViewStore(repoRoot).jsonPath(input.slug);
   }
-  if (!existsSync(path) || !statSync(path).isFile()) {
-    return fail('VIEW_NOT_FOUND', `prd-view.json이 없다: ${path}`);
+  const read = readIrJson(path, { repoRoot, maxBytes: MAX_VIEW_BYTES });
+  if (!read.ok) {
+    if (read.reason === 'not-found') return fail('VIEW_NOT_FOUND', `prd-view.json이 없다: ${path}`);
+    if (read.reason === 'too-large') return fail('VIEW_TOO_LARGE', 'prd-view.json이 5MB를 넘는다');
+    return fail('VIEW_NOT_JSON', `JSON을 읽지 못했다: ${read.detail}`);
   }
-  if (statSync(path).size > MAX_VIEW_BYTES)
-    return fail('VIEW_TOO_LARGE', 'prd-view.json이 5MB를 넘는다');
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, 'utf-8'));
-  } catch (err) {
-    return fail('VIEW_NOT_JSON', `JSON을 읽지 못했다: ${errorMessage(err)}`);
-  }
-  const parsed = parsePrdView(raw);
+  const parsed = parsePrdView(read.raw);
   if (!parsed.ok) {
     return failEach('INVALID_PRD_VIEW', parsed.issues);
   }
