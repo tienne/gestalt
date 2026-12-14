@@ -1,3 +1,4 @@
+import { glyphWidth, sumGlyphWidths, type GlyphWidths } from '#design-system/visual/text-width.js';
 import type { ElementLook } from './lens-steps.js';
 import type { Widget } from './lens-widget-schema.js';
 import { sequenceSteps, stepElementIds } from './lens-widgets.js';
@@ -41,9 +42,14 @@ interface Box {
 }
 
 /** 11px 글꼴에서 한글 한 자를 1로 친 글자 폭. 영숫자와 기호는 그 절반 남짓이다 */
-const charWidth = (ch: string) =>
-  /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(ch) ? 1 : ch === ' ' ? 0.35 : 0.6;
-const widthOf = (text: string) => [...text].reduce((n, ch) => n + charWidth(ch), 0);
+const GLYPHS: GlyphWidths = {
+  isWide: (ch) => /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(ch),
+  wide: 1,
+  space: 0.35,
+  narrow: 0.6,
+};
+const charWidth = (ch: string) => glyphWidth(ch, GLYPHS);
+const widthOf = (text: string) => sumGlyphWidths(text, GLYPHS);
 
 /** 폭 안에 들어가는 앞부분 */
 function fit(text: string, max: number): string {

@@ -1,3 +1,8 @@
+import {
+  isCodePointWide,
+  sumGlyphWidths,
+  type GlyphWidths,
+} from '#design-system/visual/text-width.js';
 import { resolveInfraPlacement } from './infra-placement.js';
 import type {
   ArchitectureNode,
@@ -161,9 +166,10 @@ function newContainer(order: string, box?: BoxSpec): Container {
  * 박스 왼쪽 위 라벨이 왼쪽 테두리부터 차지하는 폭. 박스 폭과 선 글자 회피 영역이 같은 값을 써야 서로 어긋나지 않는다.
  * 글자 폭은 재지 않고 글자 수로 어림한다. 한글은 12px 글자 하나가 거의 정사각형이다
  */
+const BOX_LABEL_GLYPHS: GlyphWidths = { isWide: isCodePointWide, wide: 12, narrow: 7.2 };
+
 function boxLabelExtent(box: Pick<BoxSpec, 'vendor' | 'label' | 'iconKey'>): number {
-  let text = 0;
-  for (const ch of box.label) text += ch.codePointAt(0)! >= 0x2e80 ? 12 : 7.2;
+  const text = sumGlyphWidths(box.label, BOX_LABEL_GLYPHS);
   // 라벨 아이콘은 AWS가 30px, GCP와 Azure가 20px이고 글자와 8px 띄운다
   const icon = box.iconKey === undefined ? 0 : box.vendor === 'aws' ? 38 : 28;
   return 12 + icon + text;

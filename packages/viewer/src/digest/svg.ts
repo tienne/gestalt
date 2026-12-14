@@ -1,4 +1,5 @@
 import { escapeHtml } from '#core/utils/html-escape.js';
+import { glyphWidth, sumGlyphWidths, type GlyphWidths } from '#design-system/visual/text-width.js';
 import type { Cite } from './schema.js';
 
 /**
@@ -43,17 +44,17 @@ export const escapeXml = escapeHtml;
 
 // 폰트를 재지 않고 글자 폭을 근사한다. 한글과 한자, 전각은 1em이고 나머지는 그보다 좁다
 const WIDE = /[ᄀ-ᇿ⺀-鿿가-힯豈-﫿＀-￯]/u;
-function charWidth(ch: string): number {
-  if (WIDE.test(ch)) return 1;
-  if (ch === ' ') return 0.3;
-  if (/[A-Z0-9]/.test(ch)) return 0.62;
-  return 0.55;
-}
+const GLYPHS: GlyphWidths = {
+  isWide: (ch) => WIDE.test(ch),
+  wide: 1,
+  space: 0.3,
+  upperOrDigit: 0.62,
+  narrow: 0.55,
+};
+const charWidth = (ch: string): number => glyphWidth(ch, GLYPHS);
 
 export function textWidth(text: string, fontSize = FONT): number {
-  let w = 0;
-  for (const ch of text) w += charWidth(ch);
-  return w * fontSize;
+  return sumGlyphWidths(text, GLYPHS) * fontSize;
 }
 
 /**
