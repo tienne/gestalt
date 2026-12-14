@@ -39,6 +39,13 @@ describe('fail', () => {
       '{"ok":false,"errors":[{"code":"SHARE_BLOCKED","message":"막혔다"}],"captureIds":["c1"],"htmlPath":"/a.html"}',
     );
   });
+
+  it('타입 검사를 피한 extra가 ok와 errors를 덮어도 앞 칸 값을 지킨다', () => {
+    const out = fail('X', 'm', { ok: true, errors: 1, note: 'n' } as never);
+    expect(JSON.stringify(out)).toBe(
+      '{"ok":false,"errors":[{"code":"X","message":"m"}],"note":"n"}',
+    );
+  });
 });
 
 describe('failEach', () => {
@@ -76,6 +83,12 @@ describe('formatError', () => {
     ).toBe('{"error":"boom","nextStep":"x"}');
     expect(formatError('boom', { extra: { sourcePath: 's', targetPath: 't' } })).toBe(
       '{\n  "error": "boom",\n  "sourcePath": "s",\n  "targetPath": "t"\n}',
+    );
+  });
+
+  it('타입 검사를 피한 extra가 error를 덮어도 message를 지킨다', () => {
+    expect(formatError('m', { compact: true, extra: { error: 'z', a: 1 } as never })).toBe(
+      '{"error":"m","a":1}',
     );
   });
 });

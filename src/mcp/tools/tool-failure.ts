@@ -20,8 +20,12 @@ export interface FlatToolFailure {
   message: string;
 }
 
-/** extra가 앞 칸을 덮어쓰지 못하게 K와 겹치는 키가 있으면 never로 막는다 */
-type WithoutKeys<E, K extends PropertyKey> = Extract<keyof E, K> extends never ? E : never;
+/** extra가 앞 칸을 덮어쓰지 못하게 K와 겹치는 키나 문자열 인덱스 시그니처가 있으면 never로 막는다 */
+type WithoutKeys<E, K extends PropertyKey> = string extends keyof E
+  ? never
+  : Extract<keyof E, K> extends never
+    ? E
+    : never;
 
 /**
  * 실패 하나를 errors 배열에 담는다. extra는 errors 뒤에 넣은 순서대로 붙는다.
@@ -33,7 +37,12 @@ export function fail<E extends Record<string, unknown>>(
   extra: WithoutKeys<E, 'ok' | 'errors'>,
 ): ToolFailure & E;
 export function fail(code: string, message: string, extra?: Record<string, unknown>): ToolFailure {
-  return { ok: false, errors: [{ code, message }], ...extra };
+  const errors = [{ code, message }];
+  const out = { ok: false as const, errors, ...extra };
+  // 타입 검사를 피해 들어온 extra가 ok나 errors를 덮어도 되돌린다. 키 순서는 그대로다
+  out.ok = false;
+  out.errors = errors;
+  return out;
 }
 
 /** 스키마 검사처럼 같은 code로 메시지가 여러 개 나온 실패 */
@@ -45,7 +54,7 @@ export function flatFail(code: string, message: string): FlatToolFailure {
   return { ok: false, code, message };
 }
 
-export interface FormatErrorOptions<E extends Record<string, unknown> = Record<string, unknown>> {
+export interface FormatErrorOptions<E extends Record<string, unknown> = Record<string, never>> {
   /** 들여쓰기 없이 한 줄로 낸다 */
   compact?: boolean;
   /** error 뒤에 넣은 순서대로 붙는다. 값이 undefined인 칸은 JSON에서 빠진다 */
@@ -60,5 +69,6 @@ export function formatError<E extends Record<string, unknown> = Record<string, n
   opts: FormatErrorOptions<E> = {},
 ): string {
   const body = { error: message, ...opts.extra };
+  body.error = message;
   return opts.compact ? JSON.stringify(body) : JSON.stringify(body, null, 2);
 }
