@@ -42,9 +42,9 @@ function attrs(list: HtmlAttrs | undefined, escape: (s: string) => string): stri
 }
 
 /**
- * HTML 문서 한 장의 뼈대. doctype과 charset, 선택한 CSP meta, viewport, referrer meta, 테마 부트를 정해진 순서로 찍고
- * 화면마다 다른 head 꼬리와 body를 끼운다. CSP meta는 정책이 그 뒤 요소에만 걸리므로 charset 바로 뒤에 둔다.
- * 정책은 부르는 쪽이 buildCsp로 만들어 넘긴다
+ * HTML 문서 한 장의 뼈대. doctype, charset, (선택) generator, (선택) CSP meta, viewport, referrer meta, title,
+ * 테마 부트 순으로 찍고 화면마다 다른 head 꼬리와 body를 끼운다. CSP meta는 정책이 그 뒤 요소에만 걸리므로
+ * viewport, referrer, 테마 부트보다 앞에 둔다. 정책은 부르는 쪽이 buildCsp로 만들어 넘긴다
  */
 export function htmlDocument(opts: HtmlDocumentOptions): string {
   const escape = opts.escape ?? esc;
