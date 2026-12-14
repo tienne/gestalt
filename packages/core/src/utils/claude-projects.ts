@@ -2,6 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { runGit, type ExecGit } from './git.js';
+import { parseGitRemote } from './git-remote.js';
 
 export interface FindClaudeProjectMemoryDirsOptions {
   repoRoot: string;
@@ -26,18 +27,13 @@ export function encodeClaudeProjectDir(absPath: string): string {
 }
 
 export function normalizeRemoteUrl(url: string): string {
-  let rest = url.trim();
-  rest = rest.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
-  rest = rest.replace(/^[^@/]*@/, '');
-  // scp 꼴(host:org/repo)은 첫 콜론이 구분자이고 URL 꼴의 host:port는 포트를 버린다.
-  rest = rest.replace(/^([^/:]+):(\d+)\//, '$1/').replace(/^([^/:]+):/, '$1/');
-  rest = rest
-    .replace(/\/+$/, '')
-    .replace(/\.git$/, '')
-    .replace(/\/+$/, '');
-  const slash = rest.indexOf('/');
-  if (slash < 0) return rest.toLowerCase();
-  return rest.slice(0, slash).toLowerCase() + rest.slice(slash);
+  const remote = parseGitRemote(url);
+  if (!remote) return '';
+  const host = remote.host.toLowerCase();
+  // scp 꼴의 `host:22/owner/name`도 포트로 보고 떼어 왔다. 키가 바뀌지 않게 그대로 둔다
+  const path =
+    remote.form === 'scp' && !remote.scheme ? remote.path.replace(/^\d+\//, '') : remote.path;
+  return path ? `${host}/${path}` : host;
 }
 
 export function listWorktreePaths(repoRoot: string, execGit: ExecGit = defaultExecGit): string[] {

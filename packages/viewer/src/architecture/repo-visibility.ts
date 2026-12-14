@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { log } from '#core/core/log.js';
 import { tryGit } from '#core/utils/git.js';
+import { parseGitRemote } from '#core/utils/git-remote.js';
+import { runGh } from '#core/utils/gh.js';
 
 export type RepoVisibilityVerdict = 'public' | 'private';
 
@@ -38,6 +39,7 @@ export const INTERNAL_VISIBILITY_VERDICT: RepoVisibilityVerdict = 'private';
 
 const GH_TIMEOUT_MS = 5_000;
 const GIT_TIMEOUT_MS = 5_000;
+const SLUG_SCHEMES = new Set(['http', 'https', 'ssh', 'git']);
 // owner와 레포 이름에 GitHub가 허용하는 글자만. 맨 앞 '-'를 막아 gh가 옵션으로 읽지 않게 한다
 const SLUG = /^[A-Za-z0-9_.][A-Za-z0-9_.-]*\/[A-Za-z0-9_.][A-Za-z0-9_.-]*$/;
 
@@ -50,24 +52,23 @@ const defaultDeps: RepoVisibilityDeps = {
     return out || null;
   },
   ghRepoView(slug, repoRoot) {
-    return execFileSync('gh', ['repo', 'view', slug, '--json', 'visibility'], {
+    return runGh(['repo', 'view', slug, '--json', 'visibility'], {
       cwd: repoRoot,
-      encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: GH_TIMEOUT_MS,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+      timeoutMs: GH_TIMEOUT_MS,
+      promptDisabled: true,
     });
   },
 };
 
 /** github.com 원격 주소에서 `owner/repo`를 꺼낸다. GitHub 밖이거나 꼴이 낯설면 null */
 export function githubSlugOf(remoteUrl: string): string | null {
-  const url = remoteUrl.trim();
-  const m =
-    /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?github\.com(?::\d+)?\/(.+)$/i.exec(url) ??
-    /^(?:[^@/]+@)?github\.com:(.+)$/i.exec(url);
-  if (!m) return null;
-  const slug = m[1]!.replace(/\/+$/, '').replace(/\.git$/i, '');
+  const remote = parseGitRemote(remoteUrl);
+  if (!remote || remote.host.toLowerCase() !== 'github.com' || remote.user === '') return null;
+  const formOk =
+    remote.form === 'scp' ? remote.scheme === null : SLUG_SCHEMES.has(remote.scheme ?? '');
+  if (!formOk) return null;
+  const slug = remote.path.replace(/\.git$/i, '');
   return SLUG.test(slug) ? slug : null;
 }
 

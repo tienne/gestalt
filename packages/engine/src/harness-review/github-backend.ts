@@ -2,6 +2,7 @@ import { runGh, type GhRunner } from '../review-loop/fetch.js';
 import type { SearchBackend } from './types.js';
 import { resolveRemoteUrl } from './remote-url.js';
 import { runGit } from '#core/utils/git.js';
+import { githubRepoOf } from '#core/utils/git-remote.js';
 
 export const BLOCK_REASONS = [
   'notLoggedIn',
@@ -88,8 +89,15 @@ export function resolveGithubOwner(repoRoot: string, git: GitRunner = defaultGit
   } catch {
     return null;
   }
-  const m = /github\.com[:/]([^/\s]+)\/[^/\s]+?(?:\.git)?$/.exec(resolveRemoteUrl(url));
-  return m ? m[1]! : null;
+  const resolved = resolveRemoteUrl(url);
+  // github.com으로 끝나는 호스트(www.github.com 포함)를 대소문자를 가려 받고 끝 슬래시와 포트는 안 받는다.
+  // parseGitHubRepo와 받는 범위가 다른데, 맞추면 코드 검색 owner가 바뀌어 따로 다룬다
+  if (resolved.endsWith('/')) return null;
+  const repo = githubRepoOf(resolved, {
+    requireGithubHost: false,
+    accept: (remote) => remote.host.endsWith('github.com') && !remote.port,
+  });
+  return repo?.owner ?? null;
 }
 
 interface RawCodeHit {

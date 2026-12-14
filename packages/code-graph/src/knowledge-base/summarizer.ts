@@ -2,6 +2,7 @@ import { log } from '#core/core/log.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import type { KnowledgeEntry } from './types.js';
 import { errorMessage } from '#core/core/errors.js';
+import { readLlmJsonObject } from '#core/llm/llm-json.js';
 
 /**
  * KB 엔트리에 파일별 한 줄 요약을 붙인다.
@@ -123,23 +124,16 @@ function buildBatchPrompt(batch: KnowledgeEntry[], maxContentChars: number): str
 
 function parseSummaries(content: string): Map<string, string> {
   const result = new Map<string, string>();
-  const jsonMatch = content.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) return result;
+  const parsed = readLlmJsonObject(content);
+  if (!parsed || !Array.isArray(parsed.summaries)) return result;
 
-  try {
-    const parsed = JSON.parse(jsonMatch[0]) as { summaries?: unknown };
-    if (!Array.isArray(parsed.summaries)) return result;
-
-    for (const item of parsed.summaries) {
-      if (item === null || typeof item !== 'object') continue;
-      const { path, summary } = item as Record<string, unknown>;
-      if (typeof path === 'string' && typeof summary === 'string') {
-        const clean = sanitizeSummary(summary);
-        if (clean.length > 0) result.set(path, clean);
-      }
+  for (const item of parsed.summaries) {
+    if (item === null || typeof item !== 'object') continue;
+    const { path, summary } = item as Record<string, unknown>;
+    if (typeof path === 'string' && typeof summary === 'string') {
+      const clean = sanitizeSummary(summary);
+      if (clean.length > 0) result.set(path, clean);
     }
-  } catch {
-    return new Map();
   }
 
   return result;

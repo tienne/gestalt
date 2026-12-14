@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -8,6 +7,8 @@ import { isHarnessPath } from './identifiers.js';
 import type { DetectionCache, Identifier, RelatedRepo, UnresolvedRepo } from './types.js';
 import { resolveRemoteUrl } from './remote-url.js';
 import { tryGit } from '#core/utils/git.js';
+import { githubRepoOf, type GitRemote } from '#core/utils/git-remote.js';
+import { runGh } from '#core/utils/gh.js';
 
 export { isHarnessPath };
 
@@ -30,7 +31,7 @@ export interface RepoRef {
 export type GhRunner = (args: string[]) => string;
 
 export const defaultGhRunner: GhRunner = (args) =>
-  execFileSync('gh', args, { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+  runGh(args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** MCP 패키지 이름 → 그 package.json의 repository 필드 값. 못 찾으면 null. */
 export type PackageRepositoryResolver = (packageName: string, repoRoot: string) => unknown;
@@ -177,15 +178,24 @@ export function detectRelatedRepos(
 
 // ── 원격 ──────────────────────────────────────────────
 
+// URL로 받는 scheme. ssh 계열은 git 사용자로만, 나머지는 사용자 없이만 받는다.
+// scp 꼴은 `git@`과 `git+git@`을 받는다
+const SCP_USERS = new Set(['git', 'git+git']);
+const NO_USER_SCHEMES = new Set(['http', 'https', 'git', 'git+http', 'git+https', 'git+git']);
+const GIT_USER_SCHEMES = new Set(['ssh', 'git+ssh']);
+const REPO_PART = /^[\w.-]+$/;
+
+function acceptsRepoUrl(remote: GitRemote): boolean {
+  if (remote.port || !REPO_PART.test(remote.owner ?? '') || !REPO_PART.test(remote.name ?? ''))
+    return false;
+  const user = remote.user?.toLowerCase() ?? null;
+  if (remote.scheme === null) return user !== null && SCP_USERS.has(user);
+  if (GIT_USER_SCHEMES.has(remote.scheme)) return user === 'git';
+  return NO_USER_SCHEMES.has(remote.scheme) && remote.user === null;
+}
+
 export function parseGitHubRepo(input: string): RepoRef | null {
-  const s = input.trim();
-  const url = s.match(
-    /^(?:git\+)?(?:https?:\/\/|ssh:\/\/git@|git@|git:\/\/)(?:www\.)?github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i,
-  );
-  if (url) return { owner: url[1]!, name: url[2]! };
-  const short = s.match(/^(?:github:)?([A-Za-z0-9][\w-]*)\/([\w.-]+?)(?:\.git)?$/);
-  if (short) return { owner: short[1]!, name: short[2]! };
-  return null;
+  return githubRepoOf(input, { allowWww: true, allowShorthand: true, accept: acceptsRepoUrl });
 }
 
 export function readOriginRepo(repoRoot: string): RepoRef | null {
