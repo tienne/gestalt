@@ -17,9 +17,9 @@
 
 ## 문서 뼈대와 CSP
 
-HTML 한 장을 통째로 내는 화면은 `ui/document.ts`의 `htmlDocument`로 뼈대를 찍는다. doctype, charset, CSP meta, viewport, referrer meta, title, 테마 부트 순서는 여기서 정하고 화면은 head 꼬리(style, 자기 script)와 body만 넘긴다. CSP meta는 정책이 그 뒤 요소에만 걸리므로 charset 바로 뒤에 둔다.
+HTML 한 장을 통째로 내는 화면은 `ui/document.ts`의 `htmlDocument`로 뼈대를 찍는다. doctype, charset, (선택) generator meta, (선택) CSP meta, viewport, referrer meta, title, 테마 부트 순서는 여기서 정하고 화면은 head 꼬리(style, 자기 script)와 body만 넘긴다. CSP meta는 정책이 그 뒤 요소에만 걸리므로 viewport, referrer, 테마 부트보다 앞에 둔다. 컨덕터 스냅샷은 라이브 화면과 셸 함수 하나를 같이 쓰느라 `htmlDocument`를 안 거치고 `buildCsp`와 `cspMeta`만 쓴다. 그래서 CSP meta가 전처럼 viewport 뒤에 온다.
 
-정책 문자열은 `ui/csp.ts`의 `buildCsp`로 만든다. 지시문은 적은 순서대로 이어지고 인라인 본문은 `cspHash`(하나씩, 적은 순서)나 `cspHashes`(중복을 빼고 정렬)로 연다. `*_JS_SHA256` 상수는 `sha256Base64`로 만든다. 화면마다 정책이 다른 이유(공유본은 `connect-src 'none'`, 서버 화면은 `'self'`)는 그 화면 코드에 남긴다.
+정책 문자열은 `ui/csp.ts`의 `buildCsp`로 만든다. 지시문은 적은 순서대로 이어지고 인라인 본문은 `cspHash`(하나씩, 적은 순서)나 `cspHashes`(중복을 빼고 정렬)로 연다. `*_JS_SHA256` 상수는 `sha256Base64`로 만든다. 화면마다 정책이 다른 이유(공유본은 `connect-src 'none'`, 서버 화면은 `'self'`)는 그 화면 코드에 남긴다. meta CSP를 싣는 화면과 보관함 응답 헤더(`LIBRARY_CSP`)는 `buildCsp`로 옮겼고 영상 요약 응답 헤더(`DIGEST_CSP`)와 컨덕터, 로컬 PR, peer 서버의 헤더 CSP는 아직 직접 조립한다(후속).
 
 ## 스킨 토큰
 
