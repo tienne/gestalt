@@ -59,6 +59,19 @@ describe('renderExplainView', () => {
     expect(html).toContain("default-src 'none'");
   });
 
+  it('CSP 정책 전체가 옮기기 전과 지시문 순서까지 같다', () => {
+    const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1];
+    expect(policy).toBe(
+      [
+        "default-src 'none'",
+        "style-src 'unsafe-inline'",
+        `script-src 'sha256-${EXPLAIN_VIEW_JS_SHA256}' 'sha256-${THEME_BOOT_JS_SHA256}'`,
+        "base-uri 'none'",
+        "form-action 'none'",
+      ].join('; '),
+    );
+  });
+
   it('저장된 테마를 고르는 부트 스크립트를 head에서 본문 스크립트보다 먼저 싣고 해시로 허용한다', () => {
     const boot = html.indexOf(`<script>${THEME_BOOT_JS}</script>`);
     expect(boot).toBeGreaterThan(-1);
