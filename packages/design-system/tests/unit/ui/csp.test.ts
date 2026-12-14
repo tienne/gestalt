@@ -42,6 +42,21 @@ describe('CSP 빌더', () => {
     );
   });
 
+  it('지시문이 없으면 빈 문자열이고 소스 하나면 그 한 줄이다', () => {
+    expect(buildCsp({})).toBe('');
+    expect(buildCsp({ 'img-src': ['data:'] })).toBe('img-src data:');
+  });
+
+  it('실제 정책은 meta content에 글자 그대로 들어간다', () => {
+    const policy = buildCsp({
+      'default-src': ["'none'"],
+      'script-src': [cspHash('x'), cspNonce('n')],
+      'base-uri': [],
+    });
+    const content = /content="([^"]*)"/.exec(cspMeta(policy))?.[1];
+    expect(content).toBe(policy);
+  });
+
   it('meta 한 줄은 속성 값을 이스케이프한다', () => {
     expect(cspMeta("default-src 'none'")).toBe(
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'">`,
