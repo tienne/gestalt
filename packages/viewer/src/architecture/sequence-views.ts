@@ -5,6 +5,7 @@ import type {
   ProjectionMessage,
   SequenceBlockKind,
 } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 // 순서도의 다른 두 보기(단계별 카드, 따라가기) 좌표. 순서도처럼 열과 줄이 곧 의미라 elkjs를 안 쓴다
 
@@ -523,8 +524,4 @@ export function clipText(text: string, units: number): string {
     used += w;
   }
   return `${out}…`;
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }

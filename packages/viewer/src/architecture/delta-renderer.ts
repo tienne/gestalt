@@ -25,6 +25,7 @@ import {
 } from './layout.js';
 import type { ArchitectureEdge, ArchitectureNode } from './types.js';
 import { chipTextOverride, displayKindOf } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 type Panel = 'before' | 'after';
 
@@ -83,10 +84,6 @@ const COUNT_WORD: Record<DeltaChange, string> = {
   MOVED: '이동',
   REWIRED: '다시 이음',
 };
-
-function r2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
 
 function nameOf(node: ArchitectureNode): string {
   return node.displayName ?? node.label;
@@ -262,8 +259,8 @@ function renderPanel(delta: ArchitectureDelta, laid: DeltaLayout, panel: Panel):
   const lanes = layout.lanes
     .map(
       (l) =>
-        `<rect class="dl-lane" x="${r2(l.x + CANVAS_PAD_X)}" y="${LANE_INSET_Y}" width="${l.width}" height="${r2(canvas.height - LANE_INSET_Y * 2)}" rx="14"/>` +
-        `<text class="dl-lane-t" x="${r2(l.x + CANVAS_PAD_X + l.width / 2)}" y="${LANE_INSET_Y + 24}">${escapeHtml(l.title)}</text>`,
+        `<rect class="dl-lane" x="${round2(l.x + CANVAS_PAD_X)}" y="${LANE_INSET_Y}" width="${l.width}" height="${round2(canvas.height - LANE_INSET_Y * 2)}" rx="14"/>` +
+        `<text class="dl-lane-t" x="${round2(l.x + CANVAS_PAD_X + l.width / 2)}" y="${LANE_INSET_Y + 24}">${escapeHtml(l.title)}</text>`,
     )
     .join('');
   const links = routes
@@ -284,7 +281,7 @@ function renderPanel(delta: ArchitectureDelta, laid: DeltaLayout, panel: Panel):
       const mark =
         shown.length > 0
           ? `<g class="dl-mark"><circle cx="${route.mid.x}" cy="${route.mid.y}" r="${MARK_R}"/>` +
-            `<text x="${route.mid.x}" y="${r2(route.mid.y + 4)}">${shown.map((c) => MARK_TEXT[c]).join('')}</text></g>`
+            `<text x="${route.mid.x}" y="${round2(route.mid.y + 4)}">${shown.map((c) => MARK_TEXT[c]).join('')}</text></g>`
           : '';
       return (
         `<g class="dl-link" data-object-id="${escapeHtml(r.edgeId)}" data-status="${escapeHtml(shown.map((c) => c.toLowerCase()).join(' ') || 'unchanged')}" ` +
@@ -319,13 +316,13 @@ function renderCard(
   changes: readonly DeltaChange[],
   panel: Panel,
 ): string {
-  const x = r2(box.x + CANVAS_PAD_X);
-  const y = r2(box.y + CANVAS_PAD_TOP);
+  const x = round2(box.x + CANVAS_PAD_X);
+  const y = round2(box.y + CANVAS_PAD_TOP);
   const { width: w, height: h } = box;
   const dk = displayKindOf(node);
   const chip = chipTextOverride(node) ?? NODE_KIND_SHORT[dk];
   // 이 카드에는 칩 아이콘이 없다. 레이아웃이 아이콘 몫까지 잰 폭은 이름 뒤 여백으로 남긴다
-  const nameX = r2(x + NODE_TEXT_LEFT + textUnits(chip) * CHIP_CHAR + CHIP_GAP);
+  const nameX = round2(x + NODE_TEXT_LEFT + textUnits(chip) * CHIP_CHAR + CHIP_GAP);
   const status = changes.length === 0 ? 'unchanged' : changes.map((c) => c.toLowerCase()).join(' ');
   const cls = ['dl-card', ...changes.map((c) => `c-${c.toLowerCase()}`)].join(' ');
   const inset = changes.includes('CHANGED')
@@ -342,8 +339,8 @@ function renderCard(
       const bw = Math.ceil(textUnits(BADGE_TEXT[c]) * BADGE_CHAR + 12);
       bx -= bw;
       const out =
-        `<g class="dl-badge-g b-${c.toLowerCase()}"><rect x="${r2(bx)}" y="${r2(y - BADGE_H / 2)}" width="${bw}" height="${BADGE_H}" rx="9"/>` +
-        `<text x="${r2(bx + bw / 2)}" y="${r2(y + 4)}">${escapeHtml(BADGE_TEXT[c])}</text></g>`;
+        `<g class="dl-badge-g b-${c.toLowerCase()}"><rect x="${round2(bx)}" y="${round2(y - BADGE_H / 2)}" width="${bw}" height="${BADGE_H}" rx="9"/>` +
+        `<text x="${round2(bx + bw / 2)}" y="${round2(y + 4)}">${escapeHtml(BADGE_TEXT[c])}</text></g>`;
       bx -= BADGE_GAP;
       return out;
     })
@@ -353,9 +350,9 @@ function renderCard(
     `<g class="dl-node" data-object-id="${escapeHtml(node.id)}" data-status="${escapeHtml(status)}">` +
     `<title>${escapeHtml(`${name} (${node.id})`)}</title>` +
     `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/>${inset}` +
-    `<text class="dl-chip" x="${r2(x + NODE_TEXT_LEFT)}" y="${r2(y + 25)}">${escapeHtml(chip)}</text>` +
-    `<text class="dl-name" x="${nameX}" y="${r2(y + 25)}">${escapeHtml(name)}</text>` +
-    `<text class="dl-id" x="${r2(x + NODE_TEXT_LEFT)}" y="${r2(y + 45)}">${escapeHtml(node.id)}</text>` +
+    `<text class="dl-chip" x="${round2(x + NODE_TEXT_LEFT)}" y="${round2(y + 25)}">${escapeHtml(chip)}</text>` +
+    `<text class="dl-name" x="${nameX}" y="${round2(y + 25)}">${escapeHtml(name)}</text>` +
+    `<text class="dl-id" x="${round2(x + NODE_TEXT_LEFT)}" y="${round2(y + 45)}">${escapeHtml(node.id)}</text>` +
     `${badges}</g>`
   );
 }

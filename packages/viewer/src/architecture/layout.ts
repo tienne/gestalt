@@ -43,6 +43,7 @@ import {
   ENVIRONMENT_ORDER,
   hasCardDescription,
 } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export interface LayoutNode {
   id: string;
@@ -419,10 +420,6 @@ export function measurePill(
       textUnits(displayName ?? label) * NARROW_CHAR_WIDTH,
   );
   return { width: Math.min(PILL_MAX_W, Math.max(PILL_MIN_W, raw)), height: PILL_H };
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }
 
 // localeCompare는 실행 환경 로캘에 따라 순서가 달라질 수 있어 코드 유닛 비교로 고정한다

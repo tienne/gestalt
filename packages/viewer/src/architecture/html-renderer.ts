@@ -140,6 +140,7 @@ import {
   redactForSharing,
   type ValidatedIr,
 } from './validator.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export type ArchitectureAudience = 'private' | 'shared';
 
@@ -260,10 +261,6 @@ export function stableStringify(value: unknown): string {
 const JSON_UNSAFE = /[<>&\u2028\u2029]/g;
 export function embedJson(json: string): string {
   return json.replace(JSON_UNSAFE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }
 
 // ir은 공유본이면 이미 가린 사본이다. 자동 질문은 검증기가 원본 이름으로 지었으므로 여기서 한 번 더 가린다

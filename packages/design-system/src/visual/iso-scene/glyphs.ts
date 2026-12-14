@@ -1,3 +1,4 @@
+import { round2 } from '../round.js';
 /**
  * 장면 안 아이콘. 이미지 파일을 쓰지 않고 24칸 격자에 SVG path로 그린다.
  * 선은 `iso-g-line`(잉크 선), 면은 `iso-g-fill`(노드 색 옅은 면), `iso-g-deep`(노드 색 짙은 면), `iso-g-ink`(잉크 면) 클래스로만 칠해서
@@ -55,7 +56,7 @@ const r3 = (n: number): number => Math.round(n * SCALE_PRECISION) / SCALE_PRECIS
 
 export function glyphAt(name: IsoGlyph, cx: number, cy: number, size: number, cls = ''): string {
   const k = size / 24;
-  const tx = Math.round((cx - size / 2) * 100) / 100;
-  const ty = Math.round((cy - size / 2) * 100) / 100;
+  const tx = round2(cx - size / 2);
+  const ty = round2(cy - size / 2);
   return `<g class="iso-glyph${cls ? ` ${cls}` : ''}" transform="translate(${tx} ${ty}) scale(${r3(k)})" aria-hidden="true">${ISO_GLYPHS[name]}</g>`;
 }

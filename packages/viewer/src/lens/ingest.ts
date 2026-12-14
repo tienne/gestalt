@@ -46,6 +46,7 @@ import {
 } from './podcast.js';
 import { WEB_EXTRACT_PY } from './web-extract-py.js';
 import { DIARIZE_MODELS, lensModelsDir, lensPython, missingModuleHint } from './python.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export interface LensIngestOptions {
   repoRoot: string;
@@ -823,13 +824,13 @@ async function ingestPodcast(
         title: name.slice(0, 200) || 'podcast',
         ...(show ? { channel: show } : {}),
         ...(published ? { publishedAt: published } : {}),
-        durationSec: Math.round(w.duration * 100) / 100,
+        durationSec: round2(w.duration),
         lang: w.language || 'und',
         captionSource: 'whisper',
       },
       segments: w.segments.map((s, i) => {
         // VAD로 잘린 조각이 앞 시각보다 이르게 나오는 일이 있어 앞 문장에 맞춘다
-        prev = Math.max(prev, Math.round(s.start * 100) / 100);
+        prev = Math.max(prev, round2(s.start));
         const speaker = speakers[i];
         return { i, startSec: prev, text: s.text, ...(speaker ? { speaker } : {}) };
       }),

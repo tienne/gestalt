@@ -8,6 +8,7 @@ import type {
   FlowTransition,
   LineStyle,
 } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export type LifecycleBand = 'rail' | 'recovery' | 'terminal';
 
@@ -281,10 +282,6 @@ export interface LifecycleLayout {
   boxes: LifecycleBox[];
   /** model.transitions와 같은 순서다. 원래 전이 하나가 여러 상태 전이에 걸쳐 쓰이면 대표 id가 겹칠 수 있어 순서로 맞춘다 */
   routes: LifecycleRoute[];
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }
 
 function labelWidth(text: string): number {

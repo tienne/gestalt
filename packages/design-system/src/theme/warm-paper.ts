@@ -6,6 +6,7 @@ import {
   type BackgroundPreset,
   type ResolvedTheme,
 } from './color.js';
+import { round2 } from '../visual/round.js';
 
 /**
  * 종이 톤 테마 변형. 라이트는 크림색 종이 바탕, 다크는 따뜻한 먹색 바탕이고 제목 표식과 강조는 주황 계열이다.
@@ -157,7 +158,7 @@ export function checkWarmPaperContrast(): WarmPaperContrastCheck[] {
         out.push({
           tone,
           name: `${name} on ${sName}`,
-          ratio: Math.round(contrastRatio(color, bg) * 100) / 100,
+          ratio: round2(contrastRatio(color, bg)),
           min,
         });
   }

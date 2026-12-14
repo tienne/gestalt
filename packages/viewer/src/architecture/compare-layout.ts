@@ -5,6 +5,7 @@ import {
   type ArchitectureNode,
   type ArchitectureProjection,
 } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 // compare는 세 열로 선다. 왼쪽 묶음에만, 둘 다, 오른쪽 묶음에만. 가운데가 겹치는 것이라 눈이 먼저 간다
 const HEAD = 56;
@@ -41,10 +42,6 @@ export interface CompareLayout {
   height: number;
   columns: CompareColumn[];
   cards: CompareCard[];
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }
 
 /** 그려지는 노드만 받아 세 열에 나눠 세운다. 열 안 순서는 묶음에 적은 순서다 */

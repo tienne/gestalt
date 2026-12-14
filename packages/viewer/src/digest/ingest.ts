@@ -29,6 +29,7 @@ import {
   type RunCommand,
 } from './ytdlp.js';
 import { errorMessage } from '#core/core/errors.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export interface IngestOptions {
   repoRoot: string;
@@ -142,8 +143,6 @@ const toIsoDate = (yyyymmdd?: string) =>
   yyyymmdd && /^\d{8}$/.test(yyyymmdd)
     ? `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`
     : undefined;
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 function toSegments(cues: Cue[]): Transcript['segments'] {
   let prev = 0;
