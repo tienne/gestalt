@@ -392,7 +392,9 @@ function discoverRulebooks(repoRoot: string, explicit?: string[]): string[] {
     followDirSymlinks: true,
     onReadError: 'throw',
     filter: (rel) => RULEBOOK_NAMES.includes(basename(rel)),
-  }).map((rel) => join(repoRoot, rel));
+  })
+    .map((rel) => join(repoRoot, rel))
+    .sort();
 }
 
 /**
