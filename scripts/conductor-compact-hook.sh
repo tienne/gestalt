@@ -51,7 +51,6 @@ hook_read_input || exit 0
 SRC_RE='"source"[[:space:]]*:[[:space:]]*"compact"'
 [[ "$INPUT" =~ $SRC_RE ]] || exit 0
 
-# 디렉토리 이름으로 쓴다
 hook_session_id "$INPUT" || exit 0
 
 DIR="$SESSIONS/$SID"

@@ -281,10 +281,7 @@ export function readAllowlist(root: string = ROOT): unknown {
   return JSON.parse(readFileSync(join(root, ALLOWLIST_PATH), 'utf8')) as unknown;
 }
 
-/**
- * 기준 ref의 허용 목록에서 pending 합계를 읽는다. ref에 목록 파일이 없으면 0이다.
- * ref가 없으면 그 브랜치만 받아 오고 그래도 못 읽으면 0으로 넘기지 않고 예외를 던진다.
- */
+/** 기준 ref의 허용 목록에서 pending 합계를 읽는다. ref에 목록 파일이 없으면 0이다. 못 읽을 때는 readBaselineList를 따른다 */
 export function readPendingBaseline(root: string = ROOT, ref: string = BASELINE_REF): number {
   const list = readBaselineList(root, ref, ALLOWLIST_PATH, 'pending 기준');
   return list === undefined ? 0 : sumByReason(list).pending;

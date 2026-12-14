@@ -7,9 +7,9 @@
  *
  * 사용: tsx scripts/slow-tests-summary.ts <vitest JSON 리포트 경로>
  */
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { isAbsolute, relative } from 'node:path';
-import { isDirectRun } from './lib/cli-entry.js';
+import { isDirectRun, readIfExists } from './lib/cli-entry.js';
 
 export const TOP_COUNT = 10;
 export const UNIT_WARN_SECONDS = 5;
@@ -141,7 +141,7 @@ if (isDirectRun(import.meta.url)) {
   runSummary(process.argv[2], {
     root: process.cwd(),
     summaryPath: process.env['GITHUB_STEP_SUMMARY'] || undefined,
-    readText: (path) => (existsSync(path) ? readFileSync(path, 'utf-8') : undefined),
+    readText: readIfExists,
     appendSummary: (path, text) => appendFileSync(path, text),
     stdout: (line) => console.log(line),
   });

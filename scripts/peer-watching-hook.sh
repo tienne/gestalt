@@ -49,7 +49,6 @@ HOOK_DIR="${BASH_SOURCE[0]%/*}"
 . "$HOOK_DIR/lib/hook-common.sh" 2>/dev/null || exit 0
 # fork는 상태 파일이 있을 때만 한 번 생긴다
 hook_read_input || exit 0
-# session_id만 꺼낸다. 파일 이름으로 쓴다
 hook_session_id "$INPUT" || exit 0
 
 FILE="$DIR/$SID"

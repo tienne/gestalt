@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDirectRun } from './lib/cli-entry.js';
 
+// 래칫 검사의 baselineRef()와 달리 GITHUB_BASE_REF를 안 따른다. 로컬 빠른 루프에서만 쓰여서다
 export const DEFAULT_BASE = 'origin/main';
 
 /** git 인자를 받아 stdout을 돌려준다. 실패하면 throw한다 */
