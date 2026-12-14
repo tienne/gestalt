@@ -72,35 +72,7 @@ PR을 만드는 것까지가 범위입니다. 올리기 전에 리뷰를 통과�
 
 원격 PR을 만들기 전에, 이 브랜치의 변경이 로컬 PR로 아직 안 끝났는지 봅니다.
 
-```bash
-gestalt pr list --json
-```
-
-`gestalt pr list`에는 브랜치 필터가 없습니다. `--status`만 받습니다. 그래서 목록을 통째로 받아 이 자리에서 가릅니다. `headRef`로는 못 가릅니다 — 워크트리에서 detached로 만든 PR은 거기에 브랜치 이름이 아니라 sha가 들어갑니다. 이름 대신 커밋으로 가릅니다.
-
-```bash
-git merge-base --is-ancestor <PR의 headSha> HEAD   # 종료 코드 0이면 이 브랜치의 PR
-```
-
-`status`가 `open`이거나 `changes_requested`이면서 `headSha`가 지금 HEAD 이력에 있는 PR만 남깁니다. 둘 다 아직 안 끝난 상태입니다.
-
-**남의 PR 때문에 멈춰 세우지 않습니다.** 워크트리 여럿이 `.gestalt/reviews.db` 하나를 공유하므로 다른 워커가 올린 PR도 목록에 뜹니다. 그 커밋은 내 이력에 없어 위 걸러내기에서 떨어집니다.
-
-**리베이스나 amend를 하면 내 PR도 떨어집니다.** 옛 `headSha`가 HEAD 이력에서 빠지기 때문입니다. 그대로 두면 안 끝난 로컬 PR이 있는데 없다고 판정합니다. 이 절이 막으려는 상황이 조용히 뚫리는 셈입니다. 그래서 떨어진 PR을 버리기 전에 한 번 더 봅니다.
-
-```bash
-# 안 끝난 PR 중 ancestor가 아닌 것에서 아래 둘 중 하나가 맞으면 head만 뒤처진 내 PR일 수 있다
-#   headRef == 지금 브랜치 이름   (git rev-parse --abbrev-ref HEAD)
-#   author  == 지금 GESTALT_ACTOR
-```
-
-이건 자동으로 대상에 넣지 않습니다. 커밋이 이력에 없다는 사실은 그대로이고 `headRef`도 `author`도 정황일 뿐입니다. 대신 **말없이 버리지 않고 알립니다.**
-
-```
-head가 뒤처진 로컬 PR이 있을 수 있어요 — {id} {title} ({status}).
-리베이스나 amend를 했으면 아래로 head를 맞춘 뒤 다시 불러주세요.
-  gestalt pr update {id} --head $(git rev-parse HEAD)
-```
+고르는 법은 [`../_shared/local-pr-lookup.md`](../_shared/local-pr-lookup.md)에 있습니다. `gestalt pr --json list`로 받아 `open`이나 `changes_requested`이면서 `headSha`가 지금 HEAD 이력에 있는 PR만 남깁니다. 다른 워커가 올린 PR은 여기서 떨어지므로 그 PR 때문에 멈춰 세우지 않습니다. 리베이스나 amend로 head가 뒤처진 PR은 대상에 넣지 않고 그 문서의 알림만 냅니다.
 
 남은 게 있으면 **만들기 전에 알리고 사용자 판단을 받습니다.** 로컬 PR이 안 끝났다는 건 그 코드가 아직 안 정해졌다는 뜻입니다. 그 상태로 원격에 올리면 사람이 아직 안 끝난 변경을 보게 됩니다.
 
