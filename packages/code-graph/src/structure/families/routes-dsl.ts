@@ -3,6 +3,7 @@ import { DEFAULT_EXCLUDE, dirnameOf } from '../extractors/shared.js';
 import { pluralize, singularize, snakeCase } from './db-model.js';
 import { optionStrings, readRequired } from './define.js';
 import {
+  bracketDepth,
   labeledArgs,
   matchBracket,
   rubyList,
@@ -24,22 +25,6 @@ export interface DslNode {
   children?: DslNode[];
 }
 
-/** 따옴표 밖 열린 괄호 수 */
-function openDepth(text: string): number {
-  let depth = 0;
-  let quote: string | undefined;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (quote) {
-      if (ch === '\\') i++;
-      else if (ch === quote) quote = undefined;
-    } else if (ch === '"' || ch === "'") quote = ch;
-    else if ('([{'.includes(ch)) depth++;
-    else if (')]}'.includes(ch)) depth--;
-  }
-  return depth;
-}
-
 const BLOCK_OPEN = /\s+do(?:\s*\|[^|]*\|)?$/;
 const RUBY_CONTROL = /^(?:if|unless|case|while|until|begin)\b/;
 
@@ -52,7 +37,7 @@ export function dslTree(text: string): DslNode[] {
   for (const raw of lines) {
     pending = pending ? `${pending} ${raw.trim()}` : raw.trim();
     if (!pending) continue;
-    if (openDepth(pending) > 0 || /(?:,|\\|=>|\|\|)$/.test(pending)) continue;
+    if (bracketDepth(pending, { quotes: `"'` }) > 0 || /(?:,|\\|=>|\|\|)$/.test(pending)) continue;
     const stmt = pending;
     pending = '';
     if (/^end\b/.test(stmt)) {

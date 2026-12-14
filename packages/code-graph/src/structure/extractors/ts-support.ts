@@ -9,6 +9,7 @@ import {
   splitPackageSpecifier,
   type WorkspacePackage,
 } from './shared.js';
+import { pickPathPattern } from '../../code-graph/ts-path-pattern.js';
 
 const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.d.ts'];
 const JS_TO_TS: Record<string, string[]> = {
@@ -73,22 +74,16 @@ export function readTsconfigPaths(source: RepoSource): TsconfigPaths {
 
 /** paths 별칭에 맞는 대상 경로 후보. 정확히 맞는 별칭을 먼저 보고 `*` 별칭은 가장 긴 접두어를 쓴다 */
 export function pathAliasCandidates(paths: TsconfigPaths, spec: string): string[] {
-  const exact = paths.aliases.get(spec);
-  const candidates: string[] = exact ? [...exact] : [];
-  if (!exact) {
-    let best = -1;
-    for (const [alias, targets] of paths.aliases) {
-      const star = alias.indexOf('*');
-      if (star === -1) continue;
-      const prefix = alias.slice(0, star);
-      const suffix = alias.slice(star + 1);
-      if (!spec.startsWith(prefix) || !spec.endsWith(suffix) || prefix.length <= best) continue;
-      best = prefix.length;
-      const middle = spec.slice(prefix.length, spec.length - suffix.length);
-      candidates.splice(0, candidates.length, ...targets.map((t) => t.replace('*', middle)));
-    }
-  }
-  return candidates.flatMap((t) => joinRel(paths.baseDir, t) ?? []);
+  // 정확 일치는 키를 훑지 않는다. 별칭마다 이 함수를 부르는 자리가 있어 훑으면 키 수의 제곱이 된다
+  const exactTargets = spec.includes('*') ? undefined : paths.aliases.get(spec);
+  if (exactTargets) return exactTargets.flatMap((t) => joinRel(paths.baseDir, t) ?? []);
+  const hit = pickPathPattern(paths.aliases.keys(), spec);
+  if (!hit) return [];
+  const targets = paths.aliases.get(hit.key) ?? [];
+  const exact = !hit.key.includes('*');
+  return targets.flatMap(
+    (t) => joinRel(paths.baseDir, exact ? t : t.replace('*', hit.matched)) ?? [],
+  );
 }
 
 /**

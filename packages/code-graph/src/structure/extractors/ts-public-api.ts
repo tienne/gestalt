@@ -1,8 +1,8 @@
 import ts from 'typescript';
 import type { Extractor, ExtractorContext } from '../extractor.js';
 import { compareCodeUnits } from '../serialize.js';
-import { relationId, stableId } from '../stable-id.js';
-import type { ExtractedStructure, StructureItem, StructureRelation } from '../types.js';
+import { StructureBuilder } from '../families/define.js';
+import type { ExtractedStructure } from '../types.js';
 import { DEFAULT_EXCLUDE, dirnameOf, isRecord, joinRel, readJson } from './shared.js';
 import {
   findImportOf,
@@ -517,67 +517,47 @@ function workspaceLibraryEntries(
 function extract(ctx: ExtractorContext): ExtractedStructure {
   const ws = new TsWorkspace(ctx.source);
   const collector = new ExportCollector(ws);
-  const items: StructureItem[] = [];
-  const relations: StructureRelation[] = [];
+  const b = new StructureBuilder();
 
   const entries = packageEntries(ws);
   entries.push(...workspaceLibraryEntries(ws, ctx, new Set(entries.map((e) => e.name))));
   for (const entry of entries) {
     const { name: entryName, target, resolved } = entry;
-    const entryId = stableId('ts-entry', entryName);
-    items.push({
-      id: entryId,
-      kind: 'ts-entry',
-      name: entryName,
-      path: resolved ?? entry.manifestPath,
-      attributes: {
-        target,
-        resolved: resolved !== undefined,
-        ...(entry.via ? { via: entry.via } : {}),
-      },
-    });
+    const entryId = b.item(
+      'ts-entry',
+      [entryName],
+      entryName,
+      { target, resolved: resolved !== undefined, ...(entry.via ? { via: entry.via } : {}) },
+      resolved ?? entry.manifestPath,
+    );
     if (!resolved) continue;
     for (const [name, info] of collector.exportsOf(resolved)) {
-      const id = stableId('ts-export', entryName, name);
-      items.push({
-        id,
-        kind: 'ts-export',
-        name: `${entryName}#${name}`,
-        ...(info.path !== undefined ? { path: info.path } : {}),
-        attributes: { kind: info.kind, signature: info.signature },
-      });
-      relations.push({
-        id: relationId('exports', entryId, id),
-        kind: 'exports',
-        from: entryId,
-        to: id,
-        attributes: {},
-      });
+      const id = b.item(
+        'ts-export',
+        [entryName, name],
+        `${entryName}#${name}`,
+        { kind: info.kind, signature: info.signature },
+        info.path,
+      );
+      b.relation('exports', entryId, id);
       for (const field of info.fields ?? []) {
-        const fieldId = stableId('ts-field', entryName, name, field.name);
-        items.push({
-          id: fieldId,
-          kind: 'ts-field',
-          name: `${entryName}#${name}.${field.name}`,
-          ...(info.path !== undefined ? { path: info.path } : {}),
-          attributes: {
+        const fieldId = b.item(
+          'ts-field',
+          [entryName, name, field.name],
+          `${entryName}#${name}.${field.name}`,
+          {
             kind: field.kind,
             optional: field.optional,
             readonly: field.readonly,
             signature: field.signature,
           },
-        });
-        relations.push({
-          id: relationId('has-field', id, fieldId),
-          kind: 'has-field',
-          from: id,
-          to: fieldId,
-          attributes: {},
-        });
+          info.path,
+        );
+        b.relation('has-field', id, fieldId);
       }
     }
   }
-  return { items, relations };
+  return b.build();
 }
 
 /**

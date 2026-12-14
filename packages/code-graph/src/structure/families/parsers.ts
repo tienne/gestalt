@@ -39,8 +39,14 @@ export function bracketBody(text: string, open: number): string {
   return text.slice(open + 1, close === -1 ? text.length : close);
 }
 
+export interface TopLevelOptions {
+  /** `<`와 `>`도 괄호로 센다. `=>`와 `->`의 `>`는 안 센다. 제네릭 인자를 가를 때 쓴다 */
+  angle?: boolean;
+}
+
 /** 괄호 깊이 0에서 구분자로 나눈다. 빈 조각은 뺀다 */
-export function splitTopLevel(text: string, sep = ','): string[] {
+export function splitTopLevel(text: string, sep = ',', options: TopLevelOptions = {}): string[] {
+  const { angle = false } = options;
   const out: string[] = [];
   let depth = 0;
   let quote: string | undefined;
@@ -53,8 +59,9 @@ export function splitTopLevel(text: string, sep = ','): string[] {
       continue;
     }
     if (ch === '"' || ch === "'" || ch === '`') quote = ch;
-    else if (ch in CLOSERS) depth++;
-    else if (ch === ')' || ch === ']' || ch === '}') depth--;
+    else if (angle && ch === '>' && (text[i - 1] === '=' || text[i - 1] === '-')) continue;
+    else if (ch in CLOSERS || (angle && ch === '<')) depth++;
+    else if (ch === ')' || ch === ']' || ch === '}' || (angle && ch === '>')) depth--;
     else if (depth === 0 && text.startsWith(sep, i)) {
       out.push(text.slice(start, i));
       start = i + sep.length;
@@ -62,6 +69,38 @@ export function splitTopLevel(text: string, sep = ','): string[] {
   }
   out.push(text.slice(start));
   return out.map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
+export interface BracketDepthOptions {
+  /** 이 글자로 연 따옴표 안은 안 센다. 빈 문자열이면 따옴표를 안 본다 */
+  quotes?: string;
+  /**
+   * 세는 여는 괄호. 짝 닫는 괄호는 따라 정해진다. `<`가 들어 있으면 `=>`와 `->`의 `>`는
+   * splitTopLevel의 angle 옵션처럼 안 센다
+   */
+  open?: string;
+}
+
+const PAIR: Record<string, string> = { ...CLOSERS, '<': '>' };
+
+/** 따옴표 밖에서 연 괄호 수에서 닫은 괄호 수를 뺀 값. 줄 단위로 깊이를 이어 셀 때 쓴다 */
+export function bracketDepth(text: string, options: BracketDepthOptions = {}): number {
+  const { quotes = '"\'`', open = '([{' } = options;
+  const close = [...open].map((ch) => PAIR[ch] ?? '').join('');
+  const angle = open.includes('<');
+  let depth = 0;
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = undefined;
+    } else if (quotes.includes(ch)) quote = ch;
+    else if (angle && ch === '>' && (text[i - 1] === '=' || text[i - 1] === '-')) continue;
+    else if (open.includes(ch)) depth++;
+    else if (close.includes(ch)) depth--;
+  }
+  return depth;
 }
 
 /** `//`와 `/* *\/` 주석을 지운다. 문자열 안은 그대로 둔다. 줄 수는 유지한다 */

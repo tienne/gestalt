@@ -13,7 +13,7 @@ import {
   runTool,
   StructureBuilder,
 } from './define.js';
-import { matchBracket, splitTopLevel, stripCComments } from './parsers.js';
+import { bracketDepth, matchBracket, splitTopLevel, stripCComments } from './parsers.js';
 
 /**
  * 공개 API 묶음. 진입점(크레이트, Go 패키지, Swift 모듈, .NET 프로젝트)과 거기서 밖으로 보이는
@@ -409,17 +409,9 @@ export function goFileSymbols(text: string, entry: string, path: string): Public
           const name = m[1]!;
           let decl = `type ${l.trim()}`;
           if (decl.includes('{') && !decl.includes('}')) {
-            const start = i;
-            let depth = 0;
-            for (let j = start; j < lines.length; j++) {
-              depth +=
-                (lines[j]!.match(/\{/g) ?? []).length - (lines[j]!.match(/\}/g) ?? []).length;
-              if (j > start) decl += `\n${lines[j]}`;
-              if (depth <= 0) {
-                i = j;
-                break;
-              }
-            }
+            const braced = braceBlock(lines, i, decl);
+            decl = braced.decl;
+            i = braced.end ?? i;
           }
           if (isExported(name)) push(name, 'type', typeBody(decl));
         } else {
@@ -437,15 +429,9 @@ export function goFileSymbols(text: string, entry: string, path: string): Public
       if (!isExported(name!)) continue;
       let decl = line;
       if (keyword === 'type' && line.includes('{') && !line.includes('}')) {
-        let depth = 0;
-        for (let j = i; j < lines.length; j++) {
-          depth += (lines[j]!.match(/\{/g) ?? []).length - (lines[j]!.match(/\}/g) ?? []).length;
-          if (j > i) decl += `\n${lines[j]}`;
-          if (depth <= 0) {
-            i = j;
-            break;
-          }
-        }
+        const block = braceBlock(lines, i, decl);
+        decl = block.decl;
+        i = block.end ?? i;
       }
       if (keyword === 'type') push(name!, 'type', typeBody(decl));
       else push(name!, keyword!, decl.split('=')[0]!);
@@ -464,6 +450,25 @@ export function parseGoList(text: string): Record<string, unknown>[] {
     i = text.indexOf('{', close + 1);
   }
   return out;
+}
+
+/**
+ * start 줄에서 연 중괄호가 닫히는 줄까지 head 뒤에 붙인다. 따옴표는 안 본다.
+ * 안 닫히면 끝까지 붙이고 end는 undefined
+ */
+function braceBlock(
+  lines: string[],
+  start: number,
+  head: string,
+): { decl: string; end: number | undefined } {
+  let decl = head;
+  let depth = 0;
+  for (let j = start; j < lines.length; j++) {
+    depth += bracketDepth(lines[j]!, { quotes: '', open: '{' });
+    if (j > start) decl += `\n${lines[j]}`;
+    if (depth <= 0) return { decl, end: j };
+  }
+  return { decl, end: undefined };
 }
 
 function goModulePath(ctx: ExtractorContext, dir: string): string | undefined {
