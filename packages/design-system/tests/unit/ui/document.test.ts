@@ -14,8 +14,8 @@ describe('htmlDocument', () => {
     });
     expect(html).toBe(
       '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
-        '<meta name="viewport" content="width=device-width, initial-scale=1">' +
         cspMeta("default-src 'none'") +
+        '<meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<meta name="referrer" content="no-referrer">' +
         `<title>제목</title><script>${THEME_BOOT_JS}</script><style>a{}</style>` +
         '</head><body><main></main></body></html>',
@@ -54,6 +54,32 @@ describe('htmlDocument', () => {
     expect(html).toContain('<html lang="en" data-x="a&quot;b">');
     expect(html).toContain('<title>&lt;a &amp; &quot;b&quot;&gt;</title>');
     expect(html).toContain('<body data-live data-stamp="1&lt;2">');
+  });
+
+  it('줄바꿈을 고르면 뼈대 요소마다 한 줄씩 찍는다', () => {
+    const html = htmlDocument({
+      title: 't',
+      csp: "default-src 'none'",
+      referrer: false,
+      body: '<p>x</p>',
+      lineBreaks: true,
+    });
+    expect(html).toBe(
+      [
+        '<!doctype html>',
+        '<html lang="ko">',
+        '<head>',
+        '<meta charset="utf-8">',
+        cspMeta("default-src 'none'"),
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<title>t</title>',
+        '</head>',
+        '<body>',
+        '<p>x</p>',
+        '</body>',
+        '</html>',
+      ].join('\n'),
+    );
   });
 
   it('화면이 넘긴 이스케이프 규칙을 쓴다', () => {

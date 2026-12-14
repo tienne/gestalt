@@ -1,6 +1,5 @@
 import { BAND_LINE_X, BAND_LINE_Y, BAND_TITLE_HALF, BAND_TITLE_X } from './canvas-geometry.js';
 import { FOCUS_SOURCE } from './focus.js';
-import { THEME_BOOT_JS } from '#design-system/theme/theme-color.js';
 import { PRODUCT_COLORS } from './html-theme.js';
 import { CHUNK_FIT_MIN_K, SIDE_PANEL_SHEET_MAX } from './layout-tuning.js';
 import { FRAME_PAD, NODE_DESC_LINE, type LaneId } from './layout.js';
@@ -495,9 +494,6 @@ export function markBidi(s: string): string {
 }
 
 const HINT_STORAGE_KEY = 'gestalt-architecture-hint';
-
-// 첫 화면을 그리기 전에 저장한 테마를 걸어야 밝은 화면이 한 번 번쩍이지 않는다. 영상 요약과 같은 부트 스크립트를 쓴다
-export const THEME_BOOT_SCRIPT = THEME_BOOT_JS;
 
 /**
  * client 스크립트가 window에 등록하는 이름. 라이브 스크립트가 이 이름으로 dispose와 state, restore를 찾는다.

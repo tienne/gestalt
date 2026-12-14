@@ -40,12 +40,13 @@ import {
   type ErLayout,
   type ErModel,
 } from './er-layout.js';
-import { cspMeta } from './csp.js';
+import { buildCsp } from './csp.js';
 import { CHUNK_DESC_MAX_UNITS } from './layout-tuning.js';
 import { LIVE_FORM_CSS, renderLiveScript } from './live-client.js';
 import { computeFlowLayout, type FlowLevel } from './flow-layout.js';
-import { themeSwitchHtml } from '#design-system/theme/theme-color.js';
-import { markBidi, renderClientScript, THEME_BOOT_SCRIPT } from './html-client.js';
+import { THEME_BOOT_JS, themeSwitchHtml } from '#design-system/theme/theme-color.js';
+import { htmlDocument } from '#design-system/ui/document.js';
+import { markBidi, renderClientScript } from './html-client.js';
 import {
   datastoreEngine,
   iconUse,
@@ -2885,23 +2886,7 @@ function renderPage({
     hasCaptures,
     infra !== undefined,
   );
-  return [
-    '<!doctype html>',
-    infra !== undefined
-      ? `<html lang="ko" data-icons="official:${infra.official} fallback:${infra.fallback}">`
-      : '<html lang="ko">',
-    '<head>',
-    '<meta charset="utf-8">',
-    cspMeta(audience, {
-      scripts: [THEME_BOOT_SCRIPT, clientScript, ...(liveScript ? [liveScript] : [])],
-      styles: [styleBody],
-    }),
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeHtml(title)}</title>`,
-    `<script>${THEME_BOOT_SCRIPT}</script>`,
-    `<style>${styleBody}</style>`,
-    '</head>',
-    '<body>',
+  const body = [
     renderIconSprite(vocab, infra !== undefined ? { infra: true } : {}),
     renderBar(
       title,
@@ -2964,10 +2949,24 @@ function renderPage({
     `<script id="ir" type="application/json">${embedJson(stableStringify(payload))}</script>`,
     `<script>${clientScript}</script>`,
     ...(liveScript ? [`<script>${liveScript}</script>`] : []),
-    '</body>',
-    '</html>',
-    '',
   ].join('\n');
+  const doc = htmlDocument({
+    lineBreaks: true,
+    referrer: false,
+    ...(infra !== undefined
+      ? { htmlAttrs: { 'data-icons': `official:${infra.official} fallback:${infra.fallback}` } }
+      : {}),
+    title,
+    csp: buildCsp(audience, {
+      scripts: [THEME_BOOT_JS, clientScript, ...(liveScript ? [liveScript] : [])],
+      styles: [styleBody],
+    }),
+    themeBoot: true,
+    head: `<style>${styleBody}</style>`,
+    body,
+    escape: escapeHtml,
+  });
+  return `${doc}\n`;
 }
 
 /**

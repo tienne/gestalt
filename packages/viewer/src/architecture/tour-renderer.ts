@@ -8,7 +8,8 @@
  */
 import { warmPaperThemeCss } from '#design-system/theme/warm-paper.js';
 import type { Audience } from '#engine/explain/audience.js';
-import { cspMeta } from './csp.js';
+import { htmlDocument } from '#design-system/ui/document.js';
+import { buildCsp } from './csp.js';
 import { computeDrilldown } from './drilldown.js';
 import {
   escapeHtml,
@@ -818,30 +819,29 @@ export function renderTourHtml(data: TourData, opts: RenderTourHtmlOptions = {})
   // srcdoc 문서는 바깥 문서의 CSP를 물려받는다. 안쪽 스크립트와 스타일 해시도 바깥 정책에 같이 적는다
   const inner =
     opts.walkHtml !== undefined ? inlineBodies(opts.walkHtml) : { scripts: [], styles: [] };
-  return [
-    '<!doctype html>',
-    `<html lang="ko" data-reader="${esc(readerOf(side))}" data-tour-side="${side}">`,
-    '<head>',
-    '<meta charset="utf-8">',
-    cspMeta('shared', {
-      scripts: [TOUR_CLIENT_SCRIPT, ...inner.scripts],
-      styles: [styleBody, ...inner.styles],
-    }),
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${esc(data.repoName)} 둘러보기</title>`,
-    `<style>${styleBody}</style>`,
-    '</head>',
-    `<body data-generated-at="${esc(data.generatedAt)}">`,
+  const body = [
     '<div class="tour-shell">',
     sidebar,
     `<div class="tour-main">${tabs}<main>${sections}</main></div>`,
     '</div>',
     drawer,
     `<script>${TOUR_CLIENT_SCRIPT}</script>`,
-    '</body>',
-    '</html>',
-    '',
   ].join('\n');
+  const doc = htmlDocument({
+    lineBreaks: true,
+    referrer: false,
+    htmlAttrs: { 'data-reader': readerOf(side), 'data-tour-side': side },
+    title: `${data.repoName} 둘러보기`,
+    csp: buildCsp('shared', {
+      scripts: [TOUR_CLIENT_SCRIPT, ...inner.scripts],
+      styles: [styleBody, ...inner.styles],
+    }),
+    head: `<style>${styleBody}</style>`,
+    bodyAttrs: { 'data-generated-at': data.generatedAt },
+    body,
+    escape: esc,
+  });
+  return `${doc}\n`;
 }
 
 export type TourWalkResult = { ok: true; html: string } | { ok: false; errors: string[] };

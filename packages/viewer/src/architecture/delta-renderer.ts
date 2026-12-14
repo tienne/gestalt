@@ -6,8 +6,9 @@ import {
   type DeltaChange,
   type DeltaScope,
 } from './delta.js';
-import { cspMeta } from './csp.js';
-import { THEME_BOOT_SCRIPT } from './html-client.js';
+import { THEME_BOOT_JS } from '#design-system/theme/theme-color.js';
+import { htmlDocument } from '#design-system/ui/document.js';
+import { buildCsp } from './csp.js';
 import { escapeHtml, viewTitle } from './html-renderer.js';
 import { renderTokenCss } from './html-theme.js';
 import { NODE_KIND_SHORT } from './kind-text.js';
@@ -203,18 +204,7 @@ export function renderDeltaHtml(
     ? `<p class="dl-note">전체 구성 요소 ${scope.total.components}개 가운데 바뀐 것과 바로 이웃한 ${scope.nodeIds.size}개만 그렸어요.</p>`
     : '';
   const styleBody = `${renderTokenCss()}\n${DELTA_CSS}\n@media (min-width: ${2 * minW + LEDGER_W + PAGE_CHROME}px) { .dl-hint { display: none; } }`;
-  return [
-    '<!doctype html>',
-    '<html lang="ko">',
-    '<head>',
-    '<meta charset="utf-8">',
-    cspMeta(opts.audience, { scripts: [THEME_BOOT_SCRIPT], styles: [styleBody] }),
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeHtml(title)}</title>`,
-    `<script>${THEME_BOOT_SCRIPT}</script>`,
-    `<style>${styleBody}</style>`,
-    '</head>',
-    `<body data-audience="${opts.audience}">`,
+  const body = [
     '<header class="dl-head">',
     `<h1>${escapeHtml(title)}</h1>`,
     `<p class="dl-sum">${escapeHtml(counts)}</p>`,
@@ -229,10 +219,19 @@ export function renderDeltaHtml(
     '</div>',
     '</div>',
     '<p class="dl-hint">화면이 좁으면 비교 칸을 옆으로 밀어 보세요.</p>',
-    '</body>',
-    '</html>',
-    '',
   ].join('\n');
+  const doc = htmlDocument({
+    lineBreaks: true,
+    referrer: false,
+    title,
+    csp: buildCsp(opts.audience, { scripts: [THEME_BOOT_JS], styles: [styleBody] }),
+    themeBoot: true,
+    head: `<style>${styleBody}</style>`,
+    bodyAttrs: { 'data-audience': opts.audience },
+    body,
+    escape: escapeHtml,
+  });
+  return `${doc}\n`;
 }
 
 function renderLegend(): string {

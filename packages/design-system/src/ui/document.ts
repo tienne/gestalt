@@ -30,6 +30,8 @@ export interface HtmlDocumentOptions {
   body: string;
   /** title과 속성 값 이스케이프. 화면이 자기 규칙(bidi 가드 등)을 쓰면 넘긴다 */
   escape?: (s: string) => string;
+  /** 뼈대 요소 사이에 줄바꿈을 넣는다. 사람이 열어 읽는 파일로 남기는 화면이 쓴다. 기본은 한 줄로 잇는다 */
+  lineBreaks?: boolean;
 }
 
 function attrs(list: HtmlAttrs | undefined, escape: (s: string) => string): string {
@@ -40,24 +42,33 @@ function attrs(list: HtmlAttrs | undefined, escape: (s: string) => string): stri
 }
 
 /**
- * HTML 문서 한 장의 뼈대. doctype과 charset, viewport, 선택한 CSP와 referrer meta, 테마 부트를 정해진 순서로 찍고
- * 화면마다 다른 head 꼬리와 body를 끼운다. CSP 정책은 부르는 쪽이 buildCsp로 만들어 넘긴다
+ * HTML 문서 한 장의 뼈대. doctype과 charset, 선택한 CSP meta, viewport, referrer meta, 테마 부트를 정해진 순서로 찍고
+ * 화면마다 다른 head 꼬리와 body를 끼운다. CSP meta는 정책이 그 뒤 요소에만 걸리므로 charset 바로 뒤에 둔다.
+ * 정책은 부르는 쪽이 buildCsp로 만들어 넘긴다
  */
 export function htmlDocument(opts: HtmlDocumentOptions): string {
   const escape = opts.escape ?? esc;
   const referrer = opts.referrer ?? 'no-referrer';
   const nonce = opts.nonce !== undefined ? ` nonce="${escape(opts.nonce)}"` : '';
-  return (
-    `<!doctype html><html lang="${escape(opts.lang ?? 'ko')}"${attrs(opts.htmlAttrs, escape)}><head><meta charset="utf-8">` +
-    (opts.generator !== undefined
+  const parts = [
+    '<!doctype html>',
+    `<html lang="${escape(opts.lang ?? 'ko')}"${attrs(opts.htmlAttrs, escape)}>`,
+    '<head>',
+    '<meta charset="utf-8">',
+    opts.generator !== undefined
       ? `<meta name="generator" content="${escape(opts.generator)}">`
-      : '') +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    (opts.csp !== undefined ? cspMeta(opts.csp) : '') +
-    (referrer !== false ? `<meta name="referrer" content="${escape(referrer)}">` : '') +
-    `<title>${escape(opts.title)}</title>` +
-    (opts.themeBoot ? `<script${nonce}>${THEME_BOOT_JS}</script>` : '') +
-    (opts.head ?? '') +
-    `</head><body${attrs(opts.bodyAttrs, escape)}>${opts.body}</body></html>`
-  );
+      : '',
+    opts.csp !== undefined ? cspMeta(opts.csp) : '',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    referrer !== false ? `<meta name="referrer" content="${escape(referrer)}">` : '',
+    `<title>${escape(opts.title)}</title>`,
+    opts.themeBoot ? `<script${nonce}>${THEME_BOOT_JS}</script>` : '',
+    opts.head ?? '',
+    '</head>',
+    `<body${attrs(opts.bodyAttrs, escape)}>`,
+    opts.body,
+    '</body>',
+    '</html>',
+  ];
+  return parts.filter((p) => p !== '').join(opts.lineBreaks ? '\n' : '');
 }
