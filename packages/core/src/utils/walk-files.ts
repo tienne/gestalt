@@ -9,13 +9,17 @@ export interface WalkFilesOptions {
   skipDirs?: Iterable<string>;
   /** 루트를 0으로 셀 때 이보다 깊은 디렉토리는 읽지 않는다. 기본은 끝까지 */
   maxDepth?: number;
-  /** 모은 파일이 이 개수에 닿으면 멈춘다 */
+  /**
+   * 모은 파일이 이 개수에 닿으면 멈춘다. 정확히 이 개수가 돌아오면 잘렸는지 알 수 없으니
+   * 잘림을 알아야 하는 호출처는 limit + 1로 걷고 개수를 본다
+   */
   limit?: number;
   /** false면 그 파일을 뺀다. 인자는 루트 기준 posix 상대 경로다 */
   filter?: (rel: string) => boolean;
   /**
-   * true면 디렉토리를 가리키는 심링크 안으로도 내려간다. `readdirSync({ recursive: true })`와 같은 동작이다.
-   * 조상 디렉토리를 다시 가리키는 심링크는 돌고 돌지 않게 건너뛴다. 심링크 파일 자체는 이때도 안 모은다
+   * true면 디렉토리를 가리키는 심링크 안으로도 내려간다.
+   * 지금 걷는 경로에 이미 있는 디렉토리나 그 조상을 가리키는 심링크는 건너뛴다. A 안의 링크가 B를,
+   * B 안의 링크가 A를 가리키는 맞물린 순환도 여기서 끊긴다. 심링크 파일 자체는 이때도 안 모은다
    */
   followDirSymlinks?: boolean;
   /** 'throw'면 디렉토리를 못 읽을 때 예외를 그대로 던진다. 기본은 그 디렉토리를 건너뛴다 */
@@ -26,8 +30,8 @@ interface DirFrame {
   abs: string;
   rel: string;
   depth: number;
-  /** followDirSymlinks일 때만 채운다. 심링크가 조상을 가리키는지 볼 때 쓴다 */
-  real?: string;
+  /** followDirSymlinks일 때만 채운다. 루트부터 이 디렉토리까지 거쳐 온 실제 경로이고 마지막이 자기 자신이다 */
+  ancestors?: readonly string[];
 }
 
 type Item = { file: string } | { dir: DirFrame };
@@ -48,7 +52,10 @@ export function walkFiles(root: string, opts: WalkFilesOptions = {}): string[] {
   const limit = opts.limit ?? Infinity;
   const out: string[] = [];
   const rootFrame: DirFrame = { abs: root, rel: '', depth: 0 };
-  if (opts.followDirSymlinks) rootFrame.real = realOrUndefined(root);
+  if (opts.followDirSymlinks) {
+    const rootReal = realOrUndefined(root);
+    if (rootReal !== undefined) rootFrame.ancestors = [rootReal];
+  }
   const stack: Item[] = [{ dir: rootFrame }];
 
   while (stack.length > 0 && out.length < limit) {
@@ -75,11 +82,17 @@ export function walkFiles(root: string, opts: WalkFilesOptions = {}): string[] {
         if (!opts.filter || opts.filter(rel)) children.push({ file: rel });
       } else if (e.isDirectory()) {
         if (skip.has(e.name)) continue;
-        const real = frame.real === undefined ? undefined : join(frame.real, e.name);
-        children.push({ dir: { abs, rel, depth: frame.depth + 1, real } });
+        const parent = frame.ancestors;
+        const ancestors = parent && [...parent, join(parent[parent.length - 1]!, e.name)];
+        children.push({ dir: { abs, rel, depth: frame.depth + 1, ancestors } });
       } else if (opts.followDirSymlinks && e.isSymbolicLink() && !skip.has(e.name)) {
-        const real = symlinkedDir(abs, frame.real);
-        if (real !== undefined) children.push({ dir: { abs, rel, depth: frame.depth + 1, real } });
+        const parent = frame.ancestors ?? [];
+        const real = symlinkedDir(abs, parent);
+        if (real !== undefined) {
+          children.push({
+            dir: { abs, rel, depth: frame.depth + 1, ancestors: [...parent, real] },
+          });
+        }
       }
     }
     for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
@@ -96,8 +109,8 @@ function realOrUndefined(path: string): string | undefined {
   }
 }
 
-/** 심링크가 디렉토리를 가리키면 그 실제 경로를, 아니거나 조상을 가리키면 undefined를 돌려준다 */
-function symlinkedDir(abs: string, parentReal: string | undefined): string | undefined {
+/** 심링크가 디렉토리를 가리키면 그 실제 경로를, 아니거나 지금 경로의 디렉토리나 그 조상을 가리키면 undefined를 돌려준다 */
+function symlinkedDir(abs: string, ancestors: readonly string[]): string | undefined {
   let real: string;
   try {
     if (!statSync(abs).isDirectory()) return undefined;
@@ -106,8 +119,7 @@ function symlinkedDir(abs: string, parentReal: string | undefined): string | und
     // 대상이 없는 심링크는 재귀 readdir처럼 건너뛴다
     return undefined;
   }
-  if (parentReal !== undefined && (parentReal === real || parentReal.startsWith(real + sep))) {
-    return undefined;
-  }
+  const prefix = real.endsWith(sep) ? real : real + sep;
+  if (ancestors.some((a) => a === real || a.startsWith(prefix))) return undefined;
   return real;
 }
