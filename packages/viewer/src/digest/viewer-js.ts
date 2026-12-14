@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Base64 } from '#design-system/ui/csp.js';
 import { DIALOG_JS } from '#design-system/ui/script.js';
 import { ENTER_RUNTIME_JS } from '#design-system/visual/enter-motion.js';
 import { VIEWER_LOGIC_JS } from './viewer-logic.js';
@@ -1511,4 +1511,4 @@ export const VIEWER_JS =
 `;
 
 /** CSP script-src에 싣는 VIEWER_JS 해시. 렌더가 이 문자열을 그대로 인라인으로 싣는다 */
-export const VIEWER_JS_SHA256 = createHash('sha256').update(VIEWER_JS, 'utf8').digest('base64');
+export const VIEWER_JS_SHA256 = sha256Base64(VIEWER_JS);

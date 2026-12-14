@@ -3,11 +3,9 @@ import { join, sep } from 'node:path';
 import { SOURCE_KINDS, type SourceKind, videoMetaSchema } from './schema.js';
 import { isValidSlug, readRaw } from './store.js';
 import { escapeXml } from './svg.js';
-import {
-  digestThemeCss,
-  THEME_BOOT_JS,
-  THEME_BOOT_JS_SHA256,
-} from '#design-system/theme/theme-color.js';
+import { digestThemeCss, THEME_BOOT_JS } from '#design-system/theme/theme-color.js';
+import { buildCsp, cspHash } from '#design-system/ui/csp.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 
 const labels: Record<SourceKind, string> = {
   youtube: '유튜브',
@@ -18,7 +16,14 @@ const labels: Record<SourceKind, string> = {
 };
 
 /** 보관함 화면 CSP. 영상 요약에서 고른 테마를 같이 쓰려고 테마 부트 스크립트만 해시로 연다 */
-export const LIBRARY_CSP = `default-src 'none'; script-src 'sha256-${THEME_BOOT_JS_SHA256}'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
+export const LIBRARY_CSP = buildCsp({
+  'default-src': ["'none'"],
+  'script-src': [cspHash(THEME_BOOT_JS)],
+  'style-src': ["'unsafe-inline'"],
+  'form-action': ["'self'"],
+  'base-uri': ["'none'"],
+  'frame-ancestors': ["'none'"],
+});
 
 // 자료 유형마다 계열색 점을 붙여 목록을 훑을 때 유형이 먼저 보이게 한다
 const KIND_SERIES: Record<SourceKind, number> = { youtube: 1, file: 2, pdf: 3, web: 4, podcast: 5 };
@@ -74,11 +79,7 @@ export function renderDigestLibrary(root: string, query: URLSearchParams): strin
     const day = new Date(entry.updated).toISOString().slice(0, 10);
     return `<li><a href="/${entry.slug}/">${escapeXml(entry.title)}</a><small><span class="kind" data-kind="${entry.kind}">${labels[entry.kind]}</span> <time datetime="${day}">${day}</time></small></li>`;
   });
-  return `<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>요약 보관함</title>
-<script>${THEME_BOOT_JS}</script>
-<style>
+  const style = `<style>
 ${digestThemeCss()}
 :root{font-family:system-ui,sans-serif}
 body{margin:0;background:var(--bg);color:var(--fg)}
@@ -101,13 +102,21 @@ ${Object.entries(KIND_SERIES)
   .map(([k, n]) => `.kind[data-kind="${k}"]{--kind:var(--gestalt-color-series-${n})}`)
   .join('')}
 @media (prefers-reduced-motion:reduce){li{transition:none}}
-</style></head>
-<body><main><h1>요약 보관함</h1>
+</style>`;
+  const body = `<main><h1>요약 보관함</h1>
 <form method="get" action="/">
 <label>제목<input name="q" type="search" value="${escapeXml(title)}"></label>
 <label>자료 유형<select name="kind"><option value="">전체</option>
 ${SOURCE_KINDS.map((value) => `<option value="${value}"${kind === value ? ' selected' : ''}>${labels[value]}</option>`).join('')}
 </select></label><button type="submit">검색</button></form>
 ${items.length ? `<ul>${items.join('')}</ul>` : `<p>${entries.length ? '검색 결과가 없어요.' : '아직 열 수 있는 요약이 없어요.'}</p>`}
-</main></body></html>`;
+</main>`;
+  // 리퍼러 정책은 서버 응답 헤더가 정한다. CSP도 헤더(LIBRARY_CSP)로 보낸다
+  return htmlDocument({
+    title: '요약 보관함',
+    referrer: false,
+    themeBoot: true,
+    head: style,
+    body,
+  });
 }
