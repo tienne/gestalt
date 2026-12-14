@@ -1,5 +1,14 @@
-import { createHash } from 'node:crypto';
+import {
+  applyProseEdits,
+  diffMarkersBy,
+  proseHash,
+  type ProseBaseWarningCode,
+  type ProseEdit,
+  type ProseWarning,
+} from '../shared/prose.js';
 import type { Research } from './schema.js';
+
+export { proseHash, type ProseEdit, type ProseWarning };
 
 /** wowPain 불릿은 해요체, 나머지 섹션 본문은 평서체로 쓴다 */
 export type ProseRegister = 'chat' | 'report';
@@ -28,25 +37,7 @@ export interface ProseExtract {
   counts: ProseCounts;
 }
 
-export type ProseWarningCode =
-  | 'UNKNOWN_PATH'
-  | 'STALE'
-  | 'MARKER_MISMATCH'
-  | 'EMPTY'
-  | 'DUPLICATE_PATH';
-
-export interface ProseWarning {
-  path: string;
-  code: ProseWarningCode;
-  missing?: string[];
-  added?: string[];
-}
-
-export interface ProseEdit {
-  path: string;
-  text: string;
-  hash: string;
-}
+export type ProseWarningCode = ProseBaseWarningCode;
 
 export interface ProseApplyResult {
   research: Research;
@@ -57,10 +48,6 @@ export interface ProseApplyResult {
 
 /** 이보다 짧은 비교표 칸은 "있음", "없음" 같은 단답이라 다듬을 게 없다 */
 export const MIN_CELL_PROSE_LENGTH = 12;
-
-export function proseHash(text: string): string {
-  return createHash('sha256').update(text).digest('hex').slice(0, 12);
-}
 
 const BULLET_KEYS = ['userWow', 'userPain', 'bizWow', 'bizPain'] as const;
 
@@ -207,28 +194,12 @@ export function extractMarkers(text: string): string[] {
   return markers;
 }
 
-function countOf(list: string[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const m of list) counts.set(m, (counts.get(m) ?? 0) + 1);
-  return counts;
-}
-
 /** 위치는 보지 않고 종류별 개수만 맞춘다. 같으면 null */
 export function diffMarkers(
   before: string,
   after: string,
 ): { missing: string[]; added: string[] } | null {
-  const a = countOf(extractMarkers(before));
-  const b = countOf(extractMarkers(after));
-  const missing: string[] = [];
-  const added: string[] = [];
-  for (const [m, n] of a) {
-    for (let k = b.get(m) ?? 0; k < n; k++) missing.push(m);
-  }
-  for (const [m, n] of b) {
-    for (let k = a.get(m) ?? 0; k < n; k++) added.push(m);
-  }
-  return missing.length || added.length ? { missing, added } : null;
+  return diffMarkersBy(extractMarkers, before, after);
 }
 
 /**
@@ -238,45 +209,9 @@ export function diffMarkers(
 export function applyProse(r: Research, edits: ProseEdit[]): ProseApplyResult {
   const research = structuredClone(r);
   const entries = new Map(collectProse(research).map((e) => [e.path, e]));
-  const pathCounts = countOf(edits.map((e) => e.path));
-  const warnings: ProseWarning[] = [];
-  const reported = new Set<string>();
-  let applied = 0;
-  let unchanged = 0;
-
-  for (const edit of edits) {
-    const { path } = edit;
-    // 같은 path가 둘 이상이면 어느 쪽이 맞는지 모르니 전부 원문을 둔다
-    if ((pathCounts.get(path) ?? 0) > 1) {
-      if (!reported.has(path)) warnings.push({ path, code: 'DUPLICATE_PATH' });
-      reported.add(path);
-      continue;
-    }
-    const entry = entries.get(path);
-    if (!entry) {
-      warnings.push({ path, code: 'UNKNOWN_PATH' });
-      continue;
-    }
-    if (entry.hash !== edit.hash) {
-      warnings.push({ path, code: 'STALE' });
-      continue;
-    }
-    if (!edit.text.trim()) {
-      warnings.push({ path, code: 'EMPTY' });
-      continue;
-    }
-    const diff = diffMarkers(entry.text, edit.text);
-    if (diff) {
-      warnings.push({ path, code: 'MARKER_MISMATCH', ...diff });
-      continue;
-    }
-    if (edit.text === entry.text) {
-      unchanged++;
-      continue;
-    }
-    entry.set(edit.text);
-    applied++;
-  }
-
-  return { research, applied, unchanged, warnings };
+  const result = applyProseEdits(entries, edits, {
+    diffMarkers,
+    set: (entry, text) => entry.set(text),
+  });
+  return { research, ...result };
 }
