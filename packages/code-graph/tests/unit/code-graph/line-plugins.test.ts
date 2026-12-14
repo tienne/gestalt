@@ -318,6 +318,362 @@ describe('정규식 언어 플러그인 엣지 경계', () => {
   });
 });
 
+function declarationNames(result: ParseResult, kind: NodeKind): string[] {
+  return result.nodes.filter((n) => n.kind === kind).map((n) => n.name);
+}
+
+describe('정규식 언어 플러그인 선언 인식', () => {
+  it('java — // 줄과 /* */ 구간 안의 메서드는 노드로 만들지 않는다', () => {
+    const src = [
+      'public class A {',
+      '    // public void lineComment() {',
+      '    /* public void inlineBlock() { */ public void afterBlock() {',
+      '    }',
+      '    /**',
+      '     * public void insideJavadoc() {',
+      '     */',
+      '    public void kept() {',
+      '    }',
+      '    /* public void openBlock() {',
+      '    public void stillComment() {',
+      '    */ public void afterClose() {',
+      '    }',
+      '}',
+    ].join('\n');
+    const result = javaPlugin.parse('/repo/src/main/A.java', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'afterBlock',
+      'kept',
+      'afterClose',
+    ]);
+  });
+
+  it('kotlin — 이름 앞 타입 매개변수 함수, 주 생성자 뒤 상속, 점 없는 import', () => {
+    const src = [
+      'import Foo',
+      'fun <T> identity(v: T): T = v',
+      'data class User(val name: String) : Base(name), Serializable',
+      'class Box<T> private constructor(val v: T) : Holder()',
+    ].join('\n');
+    const filePath = '/repo/src/main/User.kt';
+    const result = kotlinPlugin.parse(filePath, src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual(['identity']);
+    expect(
+      result.edges
+        .filter((e) => e.kind !== EdgeKind.CONTAINS)
+        .map((e) => [e.kind, e.sourceId, e.targetId]),
+    ).toEqual([
+      [EdgeKind.IMPORTS_FROM, `file:${filePath}`, 'file:Foo'],
+      [EdgeKind.INHERITS, `class:${filePath}:User`, `class:${filePath}:Base`],
+      [EdgeKind.INHERITS, `class:${filePath}:Box`, `class:${filePath}:Holder`],
+    ]);
+  });
+
+  it('go — 별칭 붙은 import와 들여쓴 func', () => {
+    const src = [
+      'import single "github.com/acme/single"',
+      'import (',
+      '\talias "github.com/acme/alias"',
+      '\t_ "github.com/acme/blank"',
+      '\t. "github.com/acme/dot"',
+      ')',
+      '\tfunc indented() {}',
+      '  func (s *Store) Method() {}',
+    ].join('\n');
+    const result = goPlugin.parse('/repo/pkg/a.go', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual(['indented', 'Method']);
+    expect(
+      result.edges.filter((e) => e.kind === EdgeKind.IMPORTS_FROM).map((e) => e.targetId),
+    ).toEqual([
+      'file:github.com/acme/single',
+      'file:github.com/acme/alias',
+      'file:github.com/acme/blank',
+      'file:github.com/acme/dot',
+    ]);
+  });
+
+  it('python — 중첩 클래스는 바깥 클래스가 품고 깊이 들여쓴 메서드도 잡되 함수 안 함수는 건너뛴다', () => {
+    const src = [
+      'class Outer:',
+      '    class Inner:',
+      '        def inner_method(self):',
+      '            def local():',
+      '                pass',
+      '    if TYPE_CHECKING:',
+      '        def typed(self):',
+      '            """',
+      'def in_docstring():',
+      '            """',
+      '            pass',
+      '    def outer_method(self):',
+      '        pass',
+      'def top():',
+      '    class Local:',
+      '        def local_method(self):',
+      '            pass',
+    ].join('\n');
+    const filePath = '/repo/app/nested.py';
+    const result = pythonPlugin.parse(filePath, src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'inner_method',
+      'typed',
+      'outer_method',
+      'top',
+      'local_method',
+    ]);
+    const classContainers = result.edges
+      .filter((e) => e.kind === EdgeKind.CONTAINS && e.targetId.startsWith('class:'))
+      .map((e) => [e.sourceId, e.targetId]);
+    expect(classContainers).toEqual([
+      [`file:${filePath}`, `class:${filePath}:Outer`],
+      [`class:${filePath}:Outer`, `class:${filePath}:Inner`],
+      [`file:${filePath}`, `class:${filePath}:Local`],
+    ]);
+  });
+
+  it('objc — @interface와 @implementation에 같은 메서드가 있으면 노드는 @interface 쪽 하나다', () => {
+    const src = [
+      '@interface Widget : NSObject',
+      '- (void)render;',
+      '@end',
+      '@implementation Widget',
+      '- (void)render {',
+      '}',
+      '- (void)privateHelper {',
+      '}',
+      '@end',
+    ].join('\n');
+    const result = objcPlugin.parse('/repo/Sources/Widget.m', src);
+    const methods = result.nodes
+      .filter((n) => n.kind === NodeKind.Function)
+      .map((n) => [n.name, n.lineStart]);
+    expect(methods).toEqual([
+      ['render', 2],
+      ['privateHelper', 7],
+    ]);
+  });
+
+  it('java — 문자열과 문자 리터럴 안의 주석 기호는 주석으로 보지 않는다', () => {
+    const src = [
+      'public class A {',
+      '    @GetMapping(produces = "image/*")',
+      '    public void afterAnnotation() {',
+      '    }',
+      '    String all = "*/*";',
+      '    public void afterStarSlash() {',
+      '    }',
+      '    String esc = "\\" /* ";',
+      '    public void afterEscapedQuote() {',
+      '    }',
+      "    char q = '\"'; // public void ghostAfterChar() {",
+      '    public void afterCharQuote() {',
+      '    }',
+      '    // glob **/*.java',
+      '    public void afterGlobComment() {',
+      '    }',
+      '    int x; // see /* foo',
+      '    public void afterLineCommentOpen() {',
+      '    }',
+      '    /** see http://x.com */',
+      '    public void afterJavadocUrl() {',
+      '    }',
+      "    char c = '\"'; int z = 1; /* open",
+      '    public void insideCharBlock() {',
+      '    }',
+      '    */',
+      '    int y; // public void ghost() {',
+      '}',
+    ].join('\n');
+    const result = javaPlugin.parse('/repo/src/main/A.java', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'afterAnnotation',
+      'afterStarSlash',
+      'afterEscapedQuote',
+      'afterCharQuote',
+      'afterGlobComment',
+      'afterLineCommentOpen',
+      'afterJavadocUrl',
+    ]);
+  });
+
+  it('java — 여러 줄 텍스트 블록 안의 주석 기호는 주석으로 보지 않는다', () => {
+    const src = [
+      'class A {',
+      '    String s = """',
+      '        /*',
+      '        """;',
+      '    public void visible() {',
+      '    }',
+      '    String t = """',
+      '        \\""" /*',
+      '        """;',
+      '    public void afterEscapedDelimiter() {',
+      '    }',
+      '}',
+    ].join('\n');
+    const result = javaPlugin.parse('/repo/src/main/A.java', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'visible',
+      'afterEscapedDelimiter',
+    ]);
+  });
+
+  it('kotlin — 한 단계 중첩한 타입 매개변수와 함수 타입 생성자 인자', () => {
+    const src = [
+      'fun <T : Comparable<T>> sorted(list: List<T>): List<T> = list',
+      'class A<T : Comparable<T>>(val x: Int) : Base()',
+      'class Foo(val f: (Int) -> Unit) : Base()',
+    ].join('\n');
+    const filePath = '/repo/src/main/Nested.kt';
+    const result = kotlinPlugin.parse(filePath, src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual(['sorted']);
+    expect(
+      result.edges.filter((e) => e.kind === EdgeKind.INHERITS).map((e) => [e.sourceId, e.targetId]),
+    ).toEqual([
+      [`class:${filePath}:A`, `class:${filePath}:Base`],
+      [`class:${filePath}:Foo`, `class:${filePath}:Base`],
+    ]);
+  });
+
+  it('python — 주석 안 삼중따옴표, 다른 구분자 삼중따옴표, 이스케이프한 따옴표에 이어지는 선언을 놓치지 않는다', () => {
+    const src = [
+      'class C:',
+      '    # """ not a docstring',
+      '    def after_hash(self):',
+      '        s = \'\'\'a """ b',
+      'def in_single_triple():',
+      "        '''",
+      '        t = "\\" \'\'\'"',
+      '    def after_escape(self):',
+      '        pass',
+    ].join('\n');
+    const result = pythonPlugin.parse('/repo/app/strings.py', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual(['after_hash', 'after_escape']);
+  });
+
+  it('python — 여러 줄 시그니처 메서드 안의 함수는 건너뛰고 모듈 함수 안 4칸 함수는 잡는다', () => {
+    const src = [
+      'class C:',
+      '    def black(',
+      '        self,',
+      '    ) -> int:',
+      '        def hidden():',
+      '            pass',
+      '        return 1',
+      '    def after_black(self):',
+      '        pass',
+      'def module_func():',
+      '    def helper():',
+      '        pass',
+    ].join('\n');
+    const result = pythonPlugin.parse('/repo/app/black.py', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'black',
+      'after_black',
+      'module_func',
+      'helper',
+    ]);
+  });
+
+  it('python — 괄호나 역슬래시로 이어지는 줄은 들여쓰기가 얕아도 스코프를 닫지 않는다', () => {
+    const src = [
+      'class C:',
+      '    def annotated(self) -> tuple[',
+      '        int,',
+      '        str,',
+      '    ]:',
+      '        def hidden_after_annotation():',
+      '            pass',
+      '    def body(self):',
+      '        value = (',
+      '0',
+      ')',
+      '        table = {',
+      "'k': 1,",
+      '}',
+      '        total = 1 + \\',
+      '2',
+      '        def hidden_after_continuation():',
+      '            pass',
+      '    def after_body(self):',
+      '        pass',
+    ].join('\n');
+    const result = pythonPlugin.parse('/repo/app/continued.py', src);
+    expect(declarationNames(result, NodeKind.Function)).toEqual([
+      'annotated',
+      'body',
+      'after_body',
+    ]);
+  });
+
+  it('python — 들여쓰기 없는 # 주석 줄은 스코프를 닫지 않는다', () => {
+    const methodSrc = [
+      'class C:',
+      '    def m1(self):',
+      '# c',
+      '        def inner():',
+      '            pass',
+    ].join('\n');
+    expect(
+      declarationNames(pythonPlugin.parse('/repo/app/c1.py', methodSrc), NodeKind.Function),
+    ).toEqual(['m1']);
+
+    const classFile = '/repo/app/c2.py';
+    const classSrc = ['class Outer:', '# c', '    class Inner:', '        pass'].join('\n');
+    const contains = pythonPlugin
+      .parse(classFile, classSrc)
+      .edges.filter((e) => e.kind === EdgeKind.CONTAINS && e.targetId.startsWith('class:'))
+      .map((e) => [e.sourceId, e.targetId]);
+    expect(contains).toEqual([
+      [`file:${classFile}`, `class:${classFile}:Outer`],
+      [`class:${classFile}:Outer`, `class:${classFile}:Inner`],
+    ]);
+  });
+
+  // 남은 한계: 노드 id가 파일 경로와 이름만으로 정해져 다른 바깥 클래스의 같은 이름 중첩 클래스가 노드 하나로 합쳐진다
+  it('python — 바깥 클래스가 달라도 이름이 같은 중첩 클래스는 노드 하나로 합쳐져 CONTAINS가 양쪽 바깥 클래스에서 붙는다', () => {
+    const filePath = '/repo/app/meta.py';
+    const src = [
+      'class A:',
+      '    class Meta:',
+      '        pass',
+      'class B:',
+      '    class Meta:',
+      '        pass',
+    ].join('\n');
+    const metaParents = pythonPlugin
+      .parse(filePath, src)
+      .edges.filter((e) => e.kind === EdgeKind.CONTAINS && e.targetId === `class:${filePath}:Meta`)
+      .map((e) => e.sourceId);
+    expect(metaParents).toEqual([`class:${filePath}:A`, `class:${filePath}:B`]);
+  });
+
+  // 남은 한계: 메서드 id에 +와 - 구분이 없어 같은 이름의 클래스 메서드와 인스턴스 메서드는 노드 하나가 된다
+  it('objc — 같은 이름의 + 메서드와 - 메서드는 노드 하나, 다른 클래스의 같은 이름 메서드는 각자 CONTAINS를 받는다', () => {
+    const filePath = '/repo/Sources/Pair.m';
+    const src = [
+      '@implementation First',
+      '+ (void)make {',
+      '}',
+      '- (void)make {',
+      '}',
+      '@end',
+      '@implementation Second',
+      '- (void)make {',
+      '}',
+      '@end',
+    ].join('\n');
+    const result = objcPlugin.parse(filePath, src);
+    const makeNodes = result.nodes.filter((n) => n.kind === NodeKind.Function && n.name === 'make');
+    expect(makeNodes.map((n) => n.lineStart)).toEqual([2, 8]);
+    expect(
+      result.edges
+        .filter((e) => e.kind === EdgeKind.CONTAINS && e.targetId.endsWith(':make'))
+        .map((e) => e.sourceId),
+    ).toEqual([`class:${filePath}:First`, `class:${filePath}:Second`]);
+  });
+});
+
 describe('LineGraphBuilder 엣지 중복 제거', () => {
   it('같은 종류와 양끝이면 한 번만 넣는다', () => {
     const graph = new LineGraphBuilder('/repo/a.java', '', false);

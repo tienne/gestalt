@@ -51,6 +51,12 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > go — import 한
       "targetId": "file:github.com/acme/util",
     },
     {
+      "kind": "IMPORTS_FROM",
+      "line": 9,
+      "sourceId": "file:/repo/pkg/acme/store.go",
+      "targetId": "file:github.com/acme/alias/pkg",
+    },
+    {
       "kind": "CONTAINS",
       "line": 13,
       "sourceId": "file:/repo/pkg/acme/store.go",
@@ -73,6 +79,12 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > go — import 한
       "line": 27,
       "sourceId": "file:/repo/pkg/acme/store.go",
       "targetId": "function:/repo/pkg/acme/store.go:Get",
+    },
+    {
+      "kind": "CONTAINS",
+      "line": 31,
+      "sourceId": "file:/repo/pkg/acme/store.go",
+      "targetId": "function:/repo/pkg/acme/store.go:indented",
     },
   ],
   "nodes": [
@@ -114,6 +126,14 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > go — import 한
       "kind": "Function",
       "lineStart": 27,
       "name": "Get",
+    },
+    {
+      "filePath": "/repo/pkg/acme/store.go",
+      "id": "function:/repo/pkg/acme/store.go:indented",
+      "isTest": false,
+      "kind": "Function",
+      "lineStart": 31,
+      "name": "indented",
     },
     {
       "filePath": "/repo/pkg/acme/store.go",
@@ -174,12 +194,6 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > java — import, 
     },
     {
       "kind": "CONTAINS",
-      "line": 25,
-      "sourceId": "class:/repo/src/main/UserService.java:UserService",
-      "targetId": "function:/repo/src/main/UserService.java:commented",
-    },
-    {
-      "kind": "CONTAINS",
       "line": 26,
       "sourceId": "class:/repo/src/main/UserService.java:UserService",
       "targetId": "function:/repo/src/main/UserService.java:main",
@@ -233,14 +247,6 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > java — import, 
     },
     {
       "filePath": "/repo/src/main/UserService.java",
-      "id": "function:/repo/src/main/UserService.java:commented",
-      "isTest": false,
-      "kind": "Function",
-      "lineStart": 25,
-      "name": "commented",
-    },
-    {
-      "filePath": "/repo/src/main/UserService.java",
       "id": "function:/repo/src/main/UserService.java:main",
       "isTest": false,
       "kind": "Function",
@@ -283,10 +289,22 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > kotlin — import
       "targetId": "file:java/io/File",
     },
     {
+      "kind": "IMPORTS_FROM",
+      "line": 5,
+      "sourceId": "file:/repo/app/src/main/Service.kt",
+      "targetId": "file:Foo",
+    },
+    {
       "kind": "CONTAINS",
       "line": 9,
       "sourceId": "file:/repo/app/src/main/Service.kt",
       "targetId": "class:/repo/app/src/main/Service.kt:User",
+    },
+    {
+      "kind": "INHERITS",
+      "line": 9,
+      "sourceId": "class:/repo/app/src/main/Service.kt:User",
+      "targetId": "class:/repo/app/src/main/Service.kt:Base",
     },
     {
       "kind": "CONTAINS",
@@ -341,6 +359,12 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > kotlin — import
       "line": 18,
       "sourceId": "file:/repo/app/src/main/Service.kt",
       "targetId": "function:/repo/app/src/main/Service.kt:load",
+    },
+    {
+      "kind": "CONTAINS",
+      "line": 19,
+      "sourceId": "file:/repo/app/src/main/Service.kt",
+      "targetId": "function:/repo/app/src/main/Service.kt:cast",
     },
     {
       "kind": "CONTAINS",
@@ -420,6 +444,14 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > kotlin — import
       "kind": "Function",
       "lineStart": 18,
       "name": "load",
+    },
+    {
+      "filePath": "/repo/app/src/main/Service.kt",
+      "id": "function:/repo/app/src/main/Service.kt:cast",
+      "isTest": false,
+      "kind": "Function",
+      "lineStart": 19,
+      "name": "cast",
     },
     {
       "filePath": "/repo/app/src/main/Service.kt",
@@ -533,22 +565,6 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > objc — #import 
     },
     {
       "filePath": "/repo/Sources/Widget.m",
-      "id": "function:/repo/Sources/Widget.m:render",
-      "isTest": false,
-      "kind": "Function",
-      "lineStart": 14,
-      "name": "render",
-    },
-    {
-      "filePath": "/repo/Sources/Widget.m",
-      "id": "function:/repo/Sources/Widget.m:shared",
-      "isTest": false,
-      "kind": "Function",
-      "lineStart": 16,
-      "name": "shared",
-    },
-    {
-      "filePath": "/repo/Sources/Widget.m",
       "id": "class:/repo/Sources/Widget.m:Gadget",
       "isTest": false,
       "kind": "Class",
@@ -603,7 +619,7 @@ exports[`정규식 언어 플러그인 parse() 결과 고정 > python — 상대
     {
       "kind": "CONTAINS",
       "line": 9,
-      "sourceId": "file:/repo/app/animals.py",
+      "sourceId": "class:/repo/app/animals.py:Animal",
       "targetId": "class:/repo/app/animals.py:Meta",
     },
     {

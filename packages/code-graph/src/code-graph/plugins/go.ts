@@ -7,14 +7,14 @@ function isTestFile(filePath: string): boolean {
   return basename(filePath).endsWith('_test.go') || filePath.includes('/testdata/');
 }
 
-// Regex for top-level func and method declarations
-const FUNC_RE = /^func\s+(?:\(\s*\w+\s+\*?\w+\s*\)\s+)?(\w+)\s*\(/;
+// func와 메서드 선언. 줄 앞에 공백이 있어도 잡는다
+const FUNC_RE = /^\s*func\s+(?:\(\s*\w+\s+\*?\w+\s*\)\s+)?(\w+)\s*\(/;
 // type declaration
 const TYPE_RE = /^type\s+(\w+)\s+(struct|interface)/;
-// import single line
-const IMPORT_SINGLE_RE = /^import\s+"([^"]+)"/;
+// import single line. 경로 앞에 별칭(alias, _, .)이 올 수 있다
+const IMPORT_SINGLE_RE = /^import\s+(?:[\w.]+\s+)?"([^"]+)"/;
 // inside import block
-const IMPORT_BLOCK_ENTRY_RE = /^\s+"([^"]+)"/;
+const IMPORT_BLOCK_ENTRY_RE = /^\s*(?:[\w.]+\s+)?"([^"]+)"/;
 
 // 표준 라이브러리처럼 경로에 /가 없는 패키지는 엣지를 잇지 않는다
 function addImport(graph: LineGraphBuilder, mod: string, line: number): void {
