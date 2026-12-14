@@ -15,6 +15,12 @@
 - 기능 그룹 화면은 조각에 자기 클래스(`blick-pill`, `zoom-close` 등)를 더 붙여 위치나 크기를 고친다. 이 클래스는 약속 밖이라 스크립트와 `ui/css.ts`가 읽지 않는다.
 - `ui/css.ts`는 scope를 `:where()`에 넣어 `:where([data-scope="dialog"])[data-part="content"]` 꼴로 쓴다. 기본 규칙의 우선순위는 클래스 하나와 같다. 그래서 기능 그룹이 자기 클래스 하나로 위치나 크기를 고치는 규칙이 전처럼 이긴다. `(0,1,0)`인 것은 기본 규칙뿐이다. `:hover`, `[aria-pressed="true"]`, `[aria-disabled="true"]`, `:disabled`, 조용한 버튼의 `:not([aria-pressed="true"])`는 `:where()` 밖에 조건이 더 붙어 클래스 하나보다 높다. 기능 그룹이 상태 모양을 바꾸려면 `.blick-chip[aria-pressed="true"]`처럼 자기 클래스에 같은 상태를 붙여 `UI_CSS` 뒤에 싣는다. 기능 그룹 CSS가 조각을 고를 때도 `.blick-cam [data-scope="button"]`처럼 자기 클래스 하나에 data 속성 하나를 붙인다.
 
+## 문서 뼈대와 CSP
+
+HTML 한 장을 통째로 내는 화면은 `ui/document.ts`의 `htmlDocument`로 뼈대를 찍는다. doctype, charset, CSP meta, viewport, referrer meta, title, 테마 부트 순서는 여기서 정하고 화면은 head 꼬리(style, 자기 script)와 body만 넘긴다. CSP meta는 정책이 그 뒤 요소에만 걸리므로 charset 바로 뒤에 둔다.
+
+정책 문자열은 `ui/csp.ts`의 `buildCsp`로 만든다. 지시문은 적은 순서대로 이어지고 인라인 본문은 `cspHash`(하나씩, 적은 순서)나 `cspHashes`(중복을 빼고 정렬)로 연다. `*_JS_SHA256` 상수는 `sha256Base64`로 만든다. 화면마다 정책이 다른 이유(공유본은 `connect-src 'none'`, 서버 화면은 `'self'`)는 그 화면 코드에 남긴다.
+
 ## 스킨 토큰
 
 `ui/css.ts`와 `theme/css.ts`의 공용 조각(배지, 카드, 표, 탭, 공통 시각화)은 아래 토큰만 읽는다. 깊이는 그림자가 아니라 표면 단계와 헤어라인 테두리로 나눈다.
