@@ -28,6 +28,24 @@ describe('glyphWidth', () => {
     expect(glyphWidth(' ', w)).toBe(1);
     expect(glyphWidth('A', w)).toBe(1);
   });
+
+  it('space와 upperOrDigit이 0이어도 그 값을 쓴다', () => {
+    const w: GlyphWidths = {
+      isWide: isCodePointWide,
+      wide: 1,
+      narrow: 0.5,
+      space: 0,
+      upperOrDigit: 0,
+    };
+    expect(glyphWidth(' ', w)).toBe(0);
+    expect(glyphWidth('A', w)).toBe(0);
+  });
+
+  it('isWide가 참이면 띄어쓰기와 대문자보다 먼저 wide를 고른다', () => {
+    const w: GlyphWidths = { ...FULL, isWide: () => true };
+    expect(glyphWidth(' ', w)).toBe(1);
+    expect(glyphWidth('A', w)).toBe(1);
+  });
 });
 
 describe('sumGlyphWidths', () => {
