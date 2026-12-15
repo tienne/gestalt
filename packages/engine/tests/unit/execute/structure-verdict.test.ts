@@ -247,6 +247,20 @@ describe('judgeStructure', () => {
       expect(verdict.mismatches).toEqual([]);
     });
 
+    it('수정된 항목만으로는 계획한 이름이 생긴 것으로 안 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['round2'] },
+        summary([
+          {
+            ...tsItemAdded('ts-export', '@gestalt/design-system/src/visual/index.ts#round2'),
+            change: 'modified',
+          },
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([{ kind: 'missing-public-api', name: 'round2' }]);
+    });
+
     it('계획에 없는 새 export는 전체 id로 걸리고 그 필드는 따로 안 적는다', () => {
       const verdict = judgeStructure(
         { publicApi: ['runGh'] },
@@ -353,6 +367,56 @@ describe('judgeStructure', () => {
       );
       expect(api.mismatches).toEqual([
         { kind: 'unplanned-public-api', name: 'example.com/pkg', extractor: 'go-public-api' },
+      ]);
+    });
+
+    it('하위 패키지의 심볼은 상위 진입점이 거느린 것으로 안 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['New'] },
+        summary([
+          apiItemAdded('go-public-api', 'api-entry', 'example.com/acme'),
+          apiItemAdded('go-public-api', 'api-entry', 'example.com/acme/store'),
+          apiItemAdded('go-public-api', 'api-symbol', 'example.com/acme/store#New'),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'example.com/acme', extractor: 'go-public-api' },
+      ]);
+    });
+
+    it('네임스페이스가 붙은 C# 심볼의 멤버는 심볼 한 줄로 모으고 진입점은 안 본다', () => {
+      const items = [
+        apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls.M(int)'),
+      ];
+
+      expect(judgeStructure({ publicApi: ['Ns.Cls'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'E#Ns.Cls', extractor: 'dotnet-public-api' },
+      ]);
+    });
+
+    it('Swift 오버로드 시그니처 안의 점은 멤버 경계로 안 본다', () => {
+      const items = [
+        apiItemAdded('swift-public-api', 'api-entry', 'AcmeKit'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'AcmeKit#Client'),
+        apiItemAdded(
+          'swift-public-api',
+          'api-symbol',
+          'AcmeKit#Client.fetch(_:) (func fetch(_ id: Swift.Int))',
+        ),
+        apiItemAdded(
+          'swift-public-api',
+          'api-symbol',
+          'AcmeKit#Client.fetch(_:) (func fetch(_ slug: Swift.String))',
+        ),
+      ];
+
+      expect(judgeStructure({ publicApi: ['Client'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'AcmeKit#Client', extractor: 'swift-public-api' },
       ]);
     });
 
@@ -470,10 +534,14 @@ describe('judgeStructure', () => {
         planned: 'Ns.Cls',
         expected: [],
       },
-    ])('$title', ({ extractor, name, planned, expected }) => {
+    ])('$title (진입점도 같이 생긴 경우)', ({ extractor, name, planned, expected }) => {
+      const entry = name.slice(0, name.indexOf('#'));
       const verdict = judgeStructure(
         { publicApi: [planned] },
-        summary([apiItemAdded(extractor, 'api-symbol', name)]),
+        summary([
+          apiItemAdded(extractor, 'api-entry', entry),
+          apiItemAdded(extractor, 'api-symbol', name),
+        ]),
       );
       expect(verdict.mismatches).toEqual(expected);
     });
