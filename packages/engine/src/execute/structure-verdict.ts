@@ -65,16 +65,25 @@ const ENTRY_KINDS = new Set(['ts-entry', 'api-entry']);
 /**
  * 이 항목을 품은 항목 이름. `E#Sym.field`나 `E#Type::method`면 `E#Sym`, `E#Type`이고
  * `E#Sym`이나 `tool#field`면 `E`, `tool`이다. 최상위 항목이면 없다.
- * `(` 뒤는 오버로드 시그니처라 멤버 경계를 찾지 않는다. Swift `M#T.foo (func foo(x: Swift.Int))`의
- * 소유자는 `M#T`다
+ * `(`와 `[` 뒤는 시그니처나 인덱서 매개변수라 멤버 경계를 찾지 않는다. Swift `M#T.foo (func foo(x: Swift.Int))`와
+ * C# `E#N.C.this[N.Order]`의 소유자는 `M#T`, `E#N.C`다. C# 변환 연산자 `E#N.C.operator N.Money(int)`는
+ * `.operator`에서 끊는다. 점이 이어진 자리는 Swift 점 연산자(`M#T....(_:_:)`)라 첫 점만 경계로 본다
  */
 function ownerOf(name: string): string | undefined {
   const mark = name.lastIndexOf('#');
   if (mark < 0) return undefined;
-  const paren = name.indexOf('(', mark);
-  const head = paren < 0 ? name : name.slice(0, paren);
-  const member = Math.max(head.lastIndexOf('.'), head.lastIndexOf('::'));
-  return name.slice(0, member > mark ? member : mark);
+  let end = name.length;
+  for (const stop of ['(', '[']) {
+    const at = name.indexOf(stop, mark);
+    if (at >= 0 && at < end) end = at;
+  }
+  const operator = /\.operator(?![\w.])/.exec(name.slice(mark, end));
+  if (operator) end = mark + operator.index + 1;
+  let member = mark;
+  for (let i = mark + 2; i < end; i++) {
+    if ((name[i] === '.' && name[i - 1] !== '.') || name.startsWith('::', i)) member = i;
+  }
+  return name.slice(0, member);
 }
 
 /**
@@ -105,6 +114,8 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
   const entriesWithSymbols = new Set<string>();
   for (const e of built) {
     if (ENTRY_KINDS.has(e.kind)) continue;
+    // tsconfig 별칭 진입점은 `#utils`처럼 `#`으로 시작해서 심볼이 `#utils#foo`가 된다. 첫 `#` 앞만 보면
+    // 빈 문자열이 들어가니 `#`마다 앞부분을 넣는다
     for (let i = e.name.indexOf('#'); i >= 0; i = e.name.indexOf('#', i + 1)) {
       entriesWithSymbols.add(e.name.slice(0, i));
     }
