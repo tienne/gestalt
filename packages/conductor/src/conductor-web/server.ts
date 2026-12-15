@@ -16,6 +16,7 @@ import {
 import { homedir } from 'node:os';
 import { extname } from 'node:path';
 import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
+import { buildCsp, cspNonce } from '#design-system/ui/csp.js';
 import { tildify } from '#engine/agent-sync/paths.js';
 import { activityDir, workerInfoPath } from '../conductor/activity.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
@@ -722,16 +723,16 @@ export class ConductorWebServer {
    */
   private html(res: ServerResponse, body: string, nonce: string): void {
     send(res, 200, HTML_TYPE, body, {
-      'Content-Security-Policy': [
-        "default-src 'none'",
-        `script-src 'nonce-${nonce}'`,
-        "style-src 'unsafe-inline'",
-        "img-src 'self' data:",
-        "connect-src 'self'",
-        "frame-ancestors 'none'",
-        "base-uri 'none'",
-        "form-action 'none'",
-      ].join('; '),
+      'Content-Security-Policy': buildCsp({
+        'default-src': ["'none'"],
+        'script-src': [cspNonce(nonce)],
+        'style-src': ["'unsafe-inline'"],
+        'img-src': ["'self'", 'data:'],
+        'connect-src': ["'self'"],
+        'frame-ancestors': ["'none'"],
+        'base-uri': ["'none'"],
+        'form-action': ["'none'"],
+      }),
     });
   }
 

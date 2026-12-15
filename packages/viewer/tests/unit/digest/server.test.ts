@@ -23,6 +23,7 @@ import type { SendResult } from '#viewer/digest/session-request.js';
 import { DIARY_FONT_LINK } from '#viewer/digest/theme-diary.js';
 import { THEME_BOOT_JS_SHA256 } from '#design-system/theme/theme-color.js';
 import { VIEWER_JS, VIEWER_JS_SHA256 } from '#viewer/digest/viewer-js.js';
+import { SLIDE_VIEWER_JS_SHA256 } from '#viewer/digest/render-slides.js';
 import { viewerLogic } from '#viewer/digest/viewer-logic.js';
 import { lensTranscript } from '../lens/fixture.js';
 import { sampleTranscript } from './fixture.js';
@@ -153,6 +154,23 @@ describe('DigestServer', () => {
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(DIGEST_CSP).toContain("frame-ancestors 'none'");
     expect(DIGEST_CSP).toContain("object-src 'none'");
+    // 정책을 넓히거나 buildCsp가 지시문 순서를 바꾸거나 DIGEST_CSP의 해시 순서가 바뀌면 깨지도록 리터럴로 고정했다. 기대값을 고쳐 통과시키지 않는다
+    expect(DIGEST_CSP).toBe(
+      [
+        "default-src 'self'",
+        `script-src 'self' 'sha256-${THEME_BOOT_JS_SHA256}' 'sha256-${VIEWER_JS_SHA256}' 'sha256-${SLIDE_VIEWER_JS_SHA256}' https://www.youtube.com https://s.ytimg.com`,
+        'frame-src https://www.youtube.com https://www.youtube-nocookie.com',
+        "img-src 'self' data: https://i.ytimg.com",
+        "media-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        "connect-src 'self'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "object-src 'none'",
+        "frame-ancestors 'none'",
+      ].join('; '),
+    );
     const img = await get(server.port!, '/s1/frames/t00000000.jpg');
     expect(img.status).toBe(200);
     expect(img.headers['content-type']).toBe('image/jpeg');

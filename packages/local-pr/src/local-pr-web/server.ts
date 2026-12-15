@@ -16,6 +16,7 @@ import {
   safeDecode,
   sendLocal,
 } from '#core/utils/local-server.js';
+import { buildCsp, cspNonce } from '#design-system/ui/csp.js';
 
 const REPO_KEY = '([0-9a-f]{8})';
 const PR_LIST_PATH = new RegExp(`^/r/${REPO_KEY}/?$`);
@@ -268,18 +269,17 @@ export class PrWebServer {
    * 키를 아는 쪽이 화면을 읽어가는 경로다.
    */
   private sendHtml(res: ServerResponse, html: string, nonce = ''): void {
-    const scriptSrc = nonce ? `'nonce-${nonce}' ${CDN_ORIGIN}` : CDN_ORIGIN;
     sendLocal(res, 200, HTML_TYPE, html, {
-      'Content-Security-Policy': [
-        "default-src 'none'",
-        `script-src ${scriptSrc}`,
-        `style-src 'unsafe-inline' ${CDN_ORIGIN}`,
-        `font-src ${CDN_ORIGIN}`,
-        "img-src 'self' data:",
-        "frame-ancestors 'none'",
-        "base-uri 'none'",
-        "form-action 'none'",
-      ].join('; '),
+      'Content-Security-Policy': buildCsp({
+        'default-src': ["'none'"],
+        'script-src': nonce ? [cspNonce(nonce), CDN_ORIGIN] : [CDN_ORIGIN],
+        'style-src': ["'unsafe-inline'", CDN_ORIGIN],
+        'font-src': [CDN_ORIGIN],
+        'img-src': ["'self'", 'data:'],
+        'frame-ancestors': ["'none'"],
+        'base-uri': ["'none'"],
+        'form-action': ["'none'"],
+      }),
     });
   }
 

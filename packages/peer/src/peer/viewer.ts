@@ -4,6 +4,7 @@ import type { ShareFeed, ShareFrame } from './feed.js';
 import { renderViewerHtml } from './viewer-html.js';
 import { errorMessage } from '#core/core/errors.js';
 import { createLocalServer, listenLocal, logLocalServerErrors } from '#core/utils/local-server.js';
+import { buildCsp, cspNonce } from '#design-system/ui/csp.js';
 
 export interface ViewerShare {
   stream: ShareFeed;
@@ -284,15 +285,15 @@ export class ViewerServer {
     const nonce = randomBytes(16).toString('base64');
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': [
-        "default-src 'none'",
-        `script-src 'nonce-${nonce}'`,
-        `style-src 'nonce-${nonce}'`,
-        "connect-src 'self'",
-        "base-uri 'none'",
-        "form-action 'none'",
-        "frame-ancestors 'none'",
-      ].join('; '),
+      'Content-Security-Policy': buildCsp({
+        'default-src': ["'none'"],
+        'script-src': [cspNonce(nonce)],
+        'style-src': [cspNonce(nonce)],
+        'connect-src': ["'self'"],
+        'base-uri': ["'none'"],
+        'form-action': ["'none'"],
+        'frame-ancestors': ["'none'"],
+      }),
       ...PRIVATE_HEADERS,
     });
     res.end(renderViewerHtml(nonce, MAX_VIEWERS_PER_SHARE, can));

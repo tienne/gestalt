@@ -79,7 +79,7 @@ describe('GraphVisualizationServer', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
 
     const body = await res.text();
-    expect(body).toContain('<!DOCTYPE html>');
+    expect(body.trimStart()).toMatch(/^<!doctype html>/i);
   });
 
   it('GET /api/graph 요청에 nodes/edges JSON을 반환한다', async () => {

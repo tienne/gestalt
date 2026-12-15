@@ -145,6 +145,10 @@ describe('보안 헤더와 요청 거절', () => {
     expect([...res.headers.keys()].filter((k) => k.startsWith('access-control-'))).toEqual([]);
     const html = await res.text();
     expect(html).toContain(`nonce="${nonce}"`);
+    // 정책을 넓히거나 buildCsp가 지시문 순서를 바꾸면 깨지도록 리터럴로 고정했다. 기대값을 고쳐 통과시키지 않는다
+    expect(csp.replaceAll(nonce!, 'N')).toBe(
+      "default-src 'none'; script-src 'nonce-N'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    );
   });
 
   it('요청마다 nonce가 바뀐다', async () => {

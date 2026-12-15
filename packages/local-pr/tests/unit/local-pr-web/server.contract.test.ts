@@ -75,7 +75,8 @@ describe('PrWebServer', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
 
     const body = await res.text();
-    expect(body).toContain('<!DOCTYPE html>');
+    // doctype은 대소문자를 안 가린다. 공용 뼈대가 소문자로 찍는다
+    expect(body).toMatch(/<!doctype html>/i);
     expect(body).toContain('두 번째 줄');
   });
 
@@ -217,6 +218,24 @@ describe('PrWebServer', () => {
       expect(csp).toContain("default-src 'none'");
       expect(csp).toContain("frame-ancestors 'none'");
       expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    });
+
+    it('목록과 상세 CSP가 nonce 말고는 고정한 정책 문자열과 같다', async () => {
+      const pr = engine.create({ title: 't', author: 'a' });
+      await server.start(ANY_PORT);
+
+      // 정책을 넓히거나 buildCsp가 지시문 순서를 바꾸면 깨지도록 리터럴로 고정했다. 기대값을 고쳐 통과시키지 않는다
+      const cdn = 'https://cdn.jsdelivr.net';
+      const legacy =
+        `default-src 'none'; script-src 'nonce-N' ${cdn}; style-src 'unsafe-inline' ${cdn}; ` +
+        `font-src ${cdn}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+      for (const path of [`/r/${repoKey}`, `/r/${repoKey}/prs/${pr.id}`]) {
+        const res = await fetch(`http://127.0.0.1:${server.port}${path}`);
+        const csp = res.headers.get('content-security-policy')!;
+        const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+        expect(nonce, path).toBeTruthy();
+        expect(csp.replaceAll(nonce!, 'N'), path).toBe(legacy);
+      }
     });
 
     it('상세 페이지의 인라인 스크립트 nonce가 헤더와 같다', async () => {

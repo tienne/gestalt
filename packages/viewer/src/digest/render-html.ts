@@ -34,11 +34,8 @@ import { WIDGET_CSS, widgetHtml } from './render-widgets.js';
 import { initialReportIndex, isPreset, pairIndex, reportKey, reportLabel } from './reports.js';
 import { DIARY_CSS, DIARY_FONT_LINK } from './theme-diary.js';
 import { diagramCss, diagramMotionCss } from './diagram-css.js';
-import {
-  THEME_BOOT_JS,
-  digestThemeCss,
-  themeSwitchHtml,
-} from '#design-system/theme/theme-color.js';
+import { digestThemeCss, themeSwitchHtml } from '#design-system/theme/theme-color.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import { VIEWER_JS } from './viewer-js.js';
 import {
   boldPattern,
@@ -552,20 +549,20 @@ ${skippedHtml}</div>`;
   ]
     .filter(Boolean)
     .join(' ');
-  const html = `<!doctype html>
-<html lang="${e(base.lang)}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="referrer" content="strict-origin-when-cross-origin">
-<title>${e(meta.title)}</title>
-<script>${THEME_BOOT_JS}</script>
-${externalFontsEnabled(opts.externalFonts) ? DIARY_FONT_LINK : ''}<style>${CSS}${LENS_CSS}${WIDGET_CSS}${DIARY_CSS}${opts.slides?.size ? SLIDE_CSS : ''}</style>
+  const html = `${htmlDocument({
+    lang: base.lang,
+    title: meta.title,
+    escape: e,
+    viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
+    // referrer를 아예 안 보내면 유튜브 임베드가 153 오류로 막힌다
+    referrer: 'strict-origin-when-cross-origin',
+    themeBoot: true,
+    lineBreaks: true,
+    head: `${externalFontsEnabled(opts.externalFonts) ? DIARY_FONT_LINK : ''}<style>${CSS}${LENS_CSS}${WIDGET_CSS}${DIARY_CSS}${opts.slides?.size ? SLIDE_CSS : ''}</style>
 ${hasTabs ? '<noscript><style>.ext{display:block!important}.tabs,.more-btn,.quiz-check,.zoom-btn{display:none}.quiz-exp{display:block!important}</style></noscript>' : ''}
-<noscript><style>.doc-open,.doc-close,.theme-switch{display:none!important}.replay-btn{display:none!important}@media (max-width:900px){.is-doc .side{position:static;height:auto;transform:none;visibility:visible;transition:none}}</style></noscript>
-</head>
-<body${bodyClass ? ` class="${bodyClass}"` : ''}>
-<div class="layout">
+<noscript><style>.doc-open,.doc-close,.theme-switch{display:none!important}.replay-btn{display:none!important}@media (max-width:900px){.is-doc .side{position:static;height:auto;transform:none;visibility:visible;transition:none}}</style></noscript>`,
+    bodyAttrs: bodyClass ? { class: bodyClass } : undefined,
+    body: `<div class="layout">
 <aside class="side" id="side">${side}</aside>
 ${textKind ? '<button type="button" id="doc-open" class="doc-open" aria-controls="side" aria-expanded="false">원문 보기</button>' : ''}
 <main class="main">
@@ -579,10 +576,8 @@ ${rendered.map((r) => r.minimap).join('')}
 <script type="application/json" id="digest-data">${jsonForScript(data)}</script>
 <script>${VIEWER_JS}</script>
 ${[...shownSlides].map(([id, deck]) => slideDialogHtml(id, deck, opts.omitCrops)).join('')}
-${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}
-</body>
-</html>
-`;
+${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}`,
+  })}\n`;
   return { html, warnings: [...new Set(warnings)] };
 }
 

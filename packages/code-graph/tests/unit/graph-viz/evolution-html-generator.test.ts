@@ -75,7 +75,7 @@ describe('generateEvolutionHtml()', () => {
     it('유효한 HTML 구조를 반환한다', () => {
       const session = makeSession({ evolutionHistory: [] });
       const html = generateEvolutionHtml(session);
-      expect(html).toContain('<!DOCTYPE html>');
+      expect(html.trimStart()).toMatch(/^<!doctype html>/i);
       expect(html).toContain('<html');
       expect(html).toContain('</html>');
     });
@@ -180,7 +180,7 @@ describe('generateEvolutionHtml()', () => {
         currentGeneration: 1,
       });
       const html = generateEvolutionHtml(session);
-      expect(html).toContain('<!DOCTYPE html>');
+      expect(html.trimStart()).toMatch(/^<!doctype html>/i);
       expect(html).toContain('</html>');
     });
   });

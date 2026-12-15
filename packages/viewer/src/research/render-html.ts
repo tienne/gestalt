@@ -1,10 +1,10 @@
 import { escapeHtml } from '#core/utils/html-escape.js';
 import {
   digestThemeCss,
-  THEME_BOOT_JS,
   THEME_SWITCH_JS,
   themeSwitchHtml,
 } from '#design-system/theme/theme-color.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import { boardMarkup, CANVAS_CSS, CANVAS_JS } from './canvas-view.js';
 import type { BasisKind, EvidenceRef } from './evidence.js';
 import { metricCasesByProduct, type Capture, type Finding, type Research } from './schema.js';
@@ -1110,13 +1110,17 @@ export function renderResearchHtml(research: Research, opts: RenderOptions): Ren
 
   warnings.push(...budget.warnings);
 
-  const html =
-    '<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-    `<title>${e(research.meta.title)}</title>\n<script>${THEME_BOOT_JS}</script>\n` +
-    `<style>${CSS}${CANVAS_CSS}</style>\n</head>\n<body>\n` +
-    `<details class="theme-pop" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger">테마</summary>${themeSwitchHtml()}</details>\n<main>\n` +
-    boardMarkup(parts, e(research.meta.title)) +
-    `\n</main>\n<script>${CANVAS_JS}${RESEARCH_THEME_JS}</script>\n</body>\n</html>\n`;
+  const html = `${htmlDocument({
+    title: research.meta.title,
+    escape: e,
+    referrer: false,
+    themeBoot: true,
+    lineBreaks: true,
+    head: `<style>${CSS}${CANVAS_CSS}</style>`,
+    body:
+      `<details class="theme-pop" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger">테마</summary>${themeSwitchHtml()}</details>\n<main>\n` +
+      boardMarkup(parts, e(research.meta.title)) +
+      `\n</main>\n<script>${CANVAS_JS}${RESEARCH_THEME_JS}</script>`,
+  })}\n`;
   return { ok: true, html, warnings };
 }

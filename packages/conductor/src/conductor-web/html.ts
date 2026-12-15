@@ -1,4 +1,5 @@
-import { buildCsp, cspHash, cspMeta } from '#design-system/ui/csp.js';
+import { buildCsp, cspHash } from '#design-system/ui/csp.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import {
   THEME_BOOT_JS,
   THEME_SWITCH_JS,
@@ -124,39 +125,28 @@ export function browseAppMarkup(
 }
 
 function shell(mode: ShellMode, stateDir: string, list: string): string {
-  const o =
-    mode.kind === 'live'
-      ? {
-          scriptAttr: ` nonce="${mode.nonce}"`,
-          head: '',
-          bodyAttrs: ` data-blick-live data-blick-stamp="${escapeHtml(mode.stamp)}"`,
-        }
-      : {
-          scriptAttr: '',
-          head: `\n${cspMeta(snapshotCsp())}\n<meta name="referrer" content="no-referrer">`,
-          bodyAttrs: '',
-        };
+  const live = mode.kind === 'live' ? mode : undefined;
+  const scriptAttr = live ? ` nonce="${live.nonce}"` : '';
   const app: BrowseAppMode =
     mode.kind === 'live'
       ? { kind: 'live' }
       : { kind: 'file', at: mode.at, templates: mode.templates };
   const scripts = pageScripts(mode.kind === 'live')
-    .map((js) => `<script${o.scriptAttr}>${js}</script>`)
+    .map((js) => `<script${scriptAttr}>${js}</script>`)
     .join('\n');
-  return `<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">${o.head}
-<title>컨덕터 결과</title>
-<style>${digestThemeCss()}${BROWSE_APP_CSS}</style>
-<script${o.scriptAttr}>${THEME_BOOT_JS}</script>
-</head>
-<body${o.bodyAttrs}>
-${browseAppMarkup(app, stateDir, list, graphThemePicker())}
-${scripts}
-</body>
-</html>`;
+  return htmlDocument({
+    title: '컨덕터 결과',
+    // 서버 화면은 응답 헤더가 CSP와 리퍼러 정책을 정하고 파일은 meta로 싣는다
+    csp: live ? undefined : snapshotCsp(),
+    referrer: live ? false : 'no-referrer',
+    themeBoot: true,
+    nonce: live?.nonce,
+    lineBreaks: true,
+    head: `<style>${digestThemeCss()}${BROWSE_APP_CSS}</style>`,
+    bodyAttrs: live ? { 'data-blick-live': true, 'data-blick-stamp': live.stamp } : undefined,
+    escape: escapeHtml,
+    body: `${browseAppMarkup(app, stateDir, list, graphThemePicker())}\n${scripts}`,
+  });
 }
 
 // 파일 이름을 보고 언제 뽑았는지 모를 수 있어서 머리에 적는다. 목록과 상세 시각은 여는 쪽 시간대로 그려지니 뽑은 쪽 오프셋을 같이 적어 둘을 맞춰 읽게 한다

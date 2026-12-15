@@ -1,13 +1,10 @@
 import { threadsOf, unresolvedCount } from '../local-pr/policy.js';
 import type { PullRequest, Review } from '../local-pr/types.js';
-import {
-  THEME_BOOT_JS,
-  THEME_SWITCH_JS,
-  digestThemeCss,
-} from '#design-system/theme/theme-color.js';
+import { THEME_SWITCH_JS, digestThemeCss } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { SHARED_COMPONENT_CSS } from '#design-system/theme/css.js';
 import { UI_CSS } from '#design-system/ui/css.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import {
   PR_STATUS_ROLE,
   PR_VERDICT_ROLE,
@@ -58,14 +55,15 @@ function nonceAttrOf(nonce: string): string {
 
 function pageShell(title: string, body: string, extraHead = '', nonce = ''): string {
   const nonceAttr = nonceAttrOf(nonce);
-  return `<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(title)}</title>
-  <style>${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}</style>
-  <script${nonceAttr}>${THEME_BOOT_JS}</script>
+  return htmlDocument({
+    title,
+    escape: escapeHtml,
+    // 리퍼러 정책은 서버가 응답 헤더로 정한다
+    referrer: false,
+    themeBoot: true,
+    nonce: nonce || undefined,
+    lineBreaks: true,
+    head: `<style>${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}</style>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -98,16 +96,13 @@ function pageShell(title: string, body: string, extraHead = '', nonce = ''): str
       table { display: block; overflow-x: auto; }
     }
   </style>
-  ${extraHead}
-</head>
-<body>
-<main>
+  ${extraHead}`,
+    body: `<main>
 <div class="topbar">${graphThemePicker()}</div>
 ${body}
 </main>
-<script${nonceAttr}>${THEME_SWITCH_JS}</script>
-</body>
-</html>`;
+<script${nonceAttr}>${THEME_SWITCH_JS}</script>`,
+  });
 }
 
 /** ISO 원문은 읽기 부담이 크다. datetime 속성에 원본을 남기고 화면에는 짧게 보인다 */

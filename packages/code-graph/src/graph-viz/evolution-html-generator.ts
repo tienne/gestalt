@@ -4,6 +4,10 @@ import {
   GRAPH_THEME_JS,
   graphThemePicker,
 } from '#design-system/theme/graph-theme.js';
+import { htmlDocument } from '#design-system/ui/document.js';
+
+// CSP와 리퍼러 meta 없이 뼈대만 공용으로 쓴다. 테마 부트는 GRAPH_THEME_HEAD가 싣는다
+const SHELL = { lang: 'en', referrer: false, lineBreaks: true } as const;
 
 /**
  * Generates a self-contained HTML page visualizing the evolution history of an execute session.
@@ -13,13 +17,10 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
   const history = session.evolutionHistory;
 
   if (history.length === 0) {
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestalt Evolution Visualization</title>
-  ${GRAPH_THEME_HEAD}
+    return htmlDocument({
+      ...SHELL,
+      title: 'Gestalt Evolution Visualization',
+      head: `${GRAPH_THEME_HEAD}
   <style>
     body {
       background: var(--bg);
@@ -47,17 +48,14 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
       top: 16px;
       right: 16px;
     }
-  </style>
-</head>
-<body>
-  <div class="corner">${graphThemePicker()}</div>
+  </style>`,
+      body: `  <div class="corner">${graphThemePicker()}</div>
   <div class="empty-state">
     <h2>No evolution data</h2>
     <p>Session <code>${session.sessionId}</code> has not entered the evolution loop yet.</p>
   </div>
-  <script>${GRAPH_THEME_JS}</script>
-</body>
-</html>`;
+  <script>${GRAPH_THEME_JS}</script>`,
+    });
   }
 
   const labels = history.map((g) => `Gen ${g.generation}`);
@@ -73,13 +71,10 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
   const triedPersonas = session.lateralTriedPersonas;
   const terminationReason = session.terminationReason ?? null;
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gestalt Evolution Visualization — ${session.sessionId}</title>
-  ${GRAPH_THEME_HEAD}
+  return htmlDocument({
+    ...SHELL,
+    title: `Gestalt Evolution Visualization — ${session.sessionId}`,
+    head: `${GRAPH_THEME_HEAD}
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     *, *::before, *::after {
@@ -242,10 +237,8 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
         grid-template-columns: 1fr;
       }
     }
-  </style>
-</head>
-<body>
-  <header class="page-head">
+  </style>`,
+    body: `  <header class="page-head">
     <div>
       <h1>Evolution Visualization</h1>
       <div class="subtitle">Session: ${session.sessionId}</div>
@@ -428,7 +421,6 @@ export function generateEvolutionHtml(session: ExecuteSession): string {
       chart.update('none');
     });
   })();
-  </script>
-</body>
-</html>`;
+  </script>`,
+  });
 }
