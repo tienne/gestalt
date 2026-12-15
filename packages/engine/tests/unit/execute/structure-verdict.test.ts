@@ -3,6 +3,7 @@ import type {
   StructureChangeSummary,
   StructureSummaryEntry,
 } from '#core/core/structure-summary.js';
+import type { StructureItemRef } from '#engine/execute/code-graph-port.js';
 import {
   judgeStructure,
   structureVerdictCommand,
@@ -670,6 +671,89 @@ describe('judgeStructure', () => {
         ]),
       );
       expect(verdict.mismatches).toEqual(expected);
+    });
+  });
+
+  describe('계획한 공개 API를 head에서 찾기', () => {
+    const LLM = '@gestalt/core/src/llm/llm-json.ts';
+    const at = (kind: string, name: string): StructureItemRef => ({
+      extractor: 'ts-public-api',
+      kind,
+      name,
+    });
+
+    it('base와 head가 같아도 계획한 이름이 head에 있으면 안 생긴 것으로 안 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['readLlmJson', `${LLM}#LlmJson`] },
+        summary([]),
+        {
+          headPublicApi: [
+            at('ts-entry', LLM),
+            at('ts-export', `${LLM}#readLlmJson`),
+            at('ts-export', `${LLM}#LlmJson`),
+          ],
+        },
+      );
+
+      expect(verdict.mismatches).toEqual([]);
+      expect(verdict.passed).toBe(true);
+    });
+
+    it('head에도 없는 이름은 안 생긴 것으로 본다', () => {
+      const verdict = judgeStructure({ publicApi: ['readLlmJson', 'cspHash'] }, summary([]), {
+        headPublicApi: [at('ts-export', `${LLM}#readLlmJson`)],
+      });
+
+      expect(verdict.mismatches).toEqual([{ kind: 'missing-public-api', name: 'cspHash' }]);
+    });
+
+    it('head에만 있고 계획에 없는 이름은 계획에 없던 공개 API로 안 걸린다', () => {
+      const verdict = judgeStructure({ publicApi: ['readLlmJson'] }, summary([]), {
+        headPublicApi: [at('ts-export', `${LLM}#readLlmJson`), at('ts-export', `${LLM}#other`)],
+      });
+
+      expect(verdict.mismatches).toEqual([]);
+    });
+
+    it('추가된 항목은 head 목록과 같이 보고 계획에 없던 추가 항목은 그대로 걸린다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['readLlmJson', 'round2'] },
+        summary([
+          tsItemAdded('ts-export', `${LLM}#readLlmJson`),
+          tsItemAdded('ts-export', `${LLM}#extra`),
+        ]),
+        { headPublicApi: [at('ts-export', '@gestalt/design-system/src/visual/round.ts#round2')] },
+      );
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: `${LLM}#extra`, extractor: 'ts-public-api' },
+      ]);
+    });
+
+    it('수정만 된 항목도 head에 있으면 생긴 것으로 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['round2'] },
+        summary([
+          {
+            ...tsItemAdded('ts-export', '@gestalt/design-system/src/visual/index.ts#round2'),
+            change: 'modified',
+          },
+        ]),
+        { headPublicApi: [at('ts-export', '@gestalt/design-system/src/visual/index.ts#round2')] },
+      );
+
+      expect(verdict.mismatches).toEqual([]);
+    });
+
+    it('head 항목에도 필드만 있는 심볼과 문자열 내보내기 규칙을 그대로 건다', () => {
+      const verdict = judgeStructure({ publicApi: ['Client', 'y'] }, summary([]), {
+        headPublicApi: [at('ts-field', 'E#Client.connect'), at('ts-export', 'lib#Planned#y')],
+      });
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'missing-public-api', name: 'Client' },
+        { kind: 'missing-public-api', name: 'y' },
+      ]);
     });
   });
 });

@@ -3,6 +3,7 @@ import type {
   StructureChangeSummary,
   StructureSummaryEntry,
 } from '#core/core/structure-summary.js';
+import type { StructureItemRef } from './code-graph-port.js';
 
 export type StructureMismatchKind =
   | 'unplanned-public-api'
@@ -33,7 +34,7 @@ export interface StructureVerdict {
 export const STRUCTURE_VERDICT_COMMAND = 'structure-verdict';
 
 const MODULE_FAMILY = 'dependency-manifest';
-const PUBLIC_API_FAMILY = 'public-api';
+export const PUBLIC_API_FAMILY = 'public-api';
 
 const MISMATCH_LABEL: Record<StructureMismatchKind, string> = {
   'unplanned-public-api': '계획에 없던 공개 API',
@@ -115,13 +116,17 @@ const TS_SYMBOL = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
  * 심볼 이름이 TS 식별자가 아닌 TS 내보내기. `export { x as "Planned#y" }`처럼 문자열로 내보내면 이름에 `#`이나 `.`이
  * 그대로 실려서 계획한 다른 심볼이나 그 필드처럼 읽힌다. 이런 항목은 계획에 전체 이름을 적었을 때만 맞춘다
  */
-function opaqueExport(e: StructureSummaryEntry): boolean {
+function opaqueExport(e: Pick<StructureSummaryEntry, 'kind' | 'name'>): boolean {
   if (e.kind !== 'ts-export') return false;
   const parts = (e.name.startsWith('#') ? e.name.slice(1) : e.name).split('#');
   return parts.length !== 2 || !TS_SYMBOL.test(parts[1]!);
 }
 
-function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
+function checkPublicApi(
+  planned: string[],
+  entries: StructureSummaryEntry[],
+  headItems: readonly StructureItemRef[] | undefined,
+): StructureMismatch[] {
   // 계획한 심볼이나 진입점에 딸린 필드와 멤버는 계획한 것으로 본다
   const covered = (name: string): boolean => {
     if (planned.some((p) => matchesPlan(p, name))) return true;
@@ -153,6 +158,11 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
     const owner = ownerOf(e.name);
     return owner === undefined || !judgedNames.has(owner);
   });
+  // 안 생겼는지는 head에 있는지로 본다. base 뒤에 추가됐는지를 물으면 세션 PR이 머지된 뒤 돌린
+  // evaluate처럼 base와 head가 같을 때 계획한 이름이 다 있어도 안 생긴 것으로 걸린다
+  const present: readonly Pick<StructureSummaryEntry, 'kind' | 'name'>[] = headItems
+    ? [...built, ...headItems]
+    : built;
   return [
     ...unplanned.map((e) => ({
       kind: 'unplanned-public-api' as const,
@@ -160,7 +170,9 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
       extractor: e.extractor,
     })),
     ...planned
-      .filter((p) => !built.some((e) => (opaqueExport(e) ? p === e.name : matchesPlan(p, e.name))))
+      .filter(
+        (p) => !present.some((e) => (opaqueExport(e) ? p === e.name : matchesPlan(p, e.name))),
+      )
       .map((name) => ({ kind: 'missing-public-api' as const, name })),
   ];
 }
@@ -198,6 +210,14 @@ function checkDependencies(
   return mismatches;
 }
 
+export interface JudgeStructureOptions {
+  /**
+   * head 시점의 공개 API 묶음 항목 전부. 주면 계획한 공개 API가 안 생겼는지를 이 목록으로 본다.
+   * 안 주면 base 이후 추가되거나 이름이 바뀐 항목으로만 본다
+   */
+  headPublicApi?: readonly StructureItemRef[];
+}
+
 /**
  * 계획한 구조와 만든 구조를 대조한다. LLM 판단 없이 이름으로만 맞춘다.
  * 하나라도 어긋나면 불합격이고 어긋난 항목을 이름으로 남긴다
@@ -205,6 +225,7 @@ function checkDependencies(
 export function judgeStructure(
   planned: PlannedStructure,
   summary: StructureChangeSummary,
+  opts: JudgeStructureOptions = {},
 ): StructureVerdict {
   const entries = allEntries(summary);
   const mismatches: StructureMismatch[] = [];
@@ -215,7 +236,7 @@ export function judgeStructure(
   }
   if (planned.publicApi) {
     checked.push('publicApi');
-    mismatches.push(...checkPublicApi(planned.publicApi, entries));
+    mismatches.push(...checkPublicApi(planned.publicApi, entries, opts.headPublicApi));
   }
   if (planned.dependencies) {
     checked.push('dependencies');
