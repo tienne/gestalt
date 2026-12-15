@@ -20,6 +20,11 @@ export interface StructureSummaryEntry {
   kind: string;
   /** 항목 이름. 관계면 `출발 -> 도착` 이름 */
   name: string;
+  /**
+   * 항목이 있는 파일(레포 루트 기준, `/` 구분). 삭제면 지우기 전 자리다.
+   * 추출기가 위치를 안 남긴 항목과 관계면 없다
+   */
+  path?: string;
   /** 관계의 출발과 도착 항목 이름. 문서에서 못 찾으면 ID다. 항목이면 없다 */
   from?: string;
   to?: string;

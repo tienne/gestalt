@@ -28,6 +28,10 @@ export interface StructureVerdict {
   checked: (keyof PlannedStructure)[];
   base: string;
   head: string;
+  /**
+   * 세션 산출물 파일 밖이라 계획에 없던 공개 API로 안 센 항목 수. 산출물로 좁히지 않았으면 없다
+   */
+  outsideArtifacts?: number;
 }
 
 /** 구조 검사 결과에 끼워 넣는 줄 이름. 명령 대조(findCommandMismatches)는 이 줄을 넣기 전에 끝난다 */
@@ -122,11 +126,25 @@ function opaqueExport(e: Pick<StructureSummaryEntry, 'kind' | 'name'>): boolean 
   return parts.length !== 2 || !TS_SYMBOL.test(parts[1]!);
 }
 
+// 태스크가 디렉토리를 산출물로 보고하기도 해서 그 아래 파일도 산출물로 본다
+function insideArtifacts(path: string, artifactPaths: ReadonlySet<string>): boolean {
+  if (artifactPaths.has(path)) return true;
+  for (const a of artifactPaths) if (path.startsWith(`${a}/`)) return true;
+  return false;
+}
+
+interface PublicApiCheck {
+  mismatches: StructureMismatch[];
+  /** 산출물 밖이라 뺀 계획에 없던 공개 API 수. 좁히지 않았으면 undefined */
+  outsideArtifacts?: number;
+}
+
 function checkPublicApi(
   planned: string[],
   entries: StructureSummaryEntry[],
   headItems: readonly StructureItemRef[] | undefined,
-): StructureMismatch[] {
+  artifactPaths: ReadonlySet<string> | undefined,
+): PublicApiCheck {
   // 계획한 심볼이나 진입점에 딸린 필드와 멤버는 계획한 것으로 본다
   const covered = (name: string): boolean => {
     if (planned.some((p) => matchesPlan(p, name))) return true;
@@ -151,19 +169,25 @@ function checkPublicApi(
   }
   const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind) || !entriesWithSymbols.has(e.name));
   const judgedNames = new Set(judged.map((e) => e.name));
-  const unplanned = judged.filter((e) => {
+  const allUnplanned = judged.filter((e) => {
     if (opaqueExport(e)) return !planned.includes(e.name);
     if (covered(e.name)) return false;
     // 품은 항목이 같이 생겼으면 그 항목만 적는다. 필드마다 한 줄씩 늘어놓지 않으려는 것이다
     const owner = ownerOf(e.name);
     return owner === undefined || !judgedNames.has(owner);
   });
+  // base 뒤에 머지된 다른 세션의 export도 추가분에 섞인다. 이 세션이 고친 파일 밖 항목은 그 세션 몫이라 안 센다.
+  // 위치를 모르는 항목은 누구 것인지 못 가려서 그대로 센다
+  const narrow = artifactPaths !== undefined && artifactPaths.size > 0;
+  const unplanned = narrow
+    ? allUnplanned.filter((e) => e.path === undefined || insideArtifacts(e.path, artifactPaths))
+    : allUnplanned;
   // 안 생겼는지는 head에 있는지로 본다. base 뒤에 추가됐는지를 물으면 세션 PR이 머지된 뒤 돌린
   // evaluate처럼 base와 head가 같을 때 계획한 이름이 다 있어도 안 생긴 것으로 걸린다
   const present: readonly Pick<StructureSummaryEntry, 'kind' | 'name'>[] = headItems
     ? [...built, ...headItems]
     : built;
-  return [
+  const mismatches = [
     ...unplanned.map((e) => ({
       kind: 'unplanned-public-api' as const,
       name: e.name,
@@ -175,6 +199,9 @@ function checkPublicApi(
       )
       .map((name) => ({ kind: 'missing-public-api' as const, name })),
   ];
+  return narrow
+    ? { mismatches, outsideArtifacts: allUnplanned.length - unplanned.length }
+    : { mismatches };
 }
 
 function checkModules(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
@@ -216,6 +243,12 @@ export interface JudgeStructureOptions {
    * 안 주면 base 이후 추가되거나 이름이 바뀐 항목으로만 본다
    */
   headPublicApi?: readonly StructureItemRef[];
+  /**
+   * 세션 태스크 산출물 파일(레포 루트 기준, `/` 구분). 주면 계획에 없던 공개 API를 이 파일 안 항목으로 좁힌다.
+   * 비었거나 안 주면 좁히지 않는다. 위치(path)가 없는 항목은 좁히지 않고 센다.
+   * 안 생긴 공개 API 판정에는 안 쓴다
+   */
+  artifactPaths?: ReadonlySet<string>;
 }
 
 /**
@@ -230,25 +263,30 @@ export function judgeStructure(
   const entries = allEntries(summary);
   const mismatches: StructureMismatch[] = [];
   const checked: (keyof PlannedStructure)[] = [];
+  let outsideArtifacts: number | undefined;
   if (planned.modules) {
     checked.push('modules');
     mismatches.push(...checkModules(planned.modules, entries));
   }
   if (planned.publicApi) {
     checked.push('publicApi');
-    mismatches.push(...checkPublicApi(planned.publicApi, entries, opts.headPublicApi));
+    const api = checkPublicApi(planned.publicApi, entries, opts.headPublicApi, opts.artifactPaths);
+    mismatches.push(...api.mismatches);
+    outsideArtifacts = api.outsideArtifacts;
   }
   if (planned.dependencies) {
     checked.push('dependencies');
     mismatches.push(...checkDependencies(planned.dependencies, entries));
   }
-  return {
+  const verdict: StructureVerdict = {
     passed: mismatches.length === 0,
     mismatches,
     checked,
     base: summary.base,
     head: summary.head,
   };
+  if (outsideArtifacts !== undefined) verdict.outsideArtifacts = outsideArtifacts;
+  return verdict;
 }
 
 export function formatStructureMismatch(m: StructureMismatch): string {
@@ -258,7 +296,10 @@ export function formatStructureMismatch(m: StructureMismatch): string {
 
 /** 구조 검사 결과 한 줄로 바꾼다. 불합격이면 종료 코드 1이라 구조 단계가 실패로 끊긴다 */
 export function structureVerdictCommand(verdict: StructureVerdict): StructuralCommandResult {
-  const header = `계획 대비 구조 대조 (${verdict.base} → ${verdict.head}), 대조한 칸: ${verdict.checked.join(', ')}`;
+  const outside = verdict.outsideArtifacts
+    ? `, 세션 산출물 밖이라 뺀 공개 API ${verdict.outsideArtifacts}개`
+    : '';
+  const header = `계획 대비 구조 대조 (${verdict.base} → ${verdict.head}), 대조한 칸: ${verdict.checked.join(', ')}${outside}`;
   const body = verdict.passed
     ? ['계획대로 만들어졌다']
     : verdict.mismatches.map((m) => `- ${formatStructureMismatch(m)}`);

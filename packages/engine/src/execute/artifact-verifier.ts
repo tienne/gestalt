@@ -159,7 +159,8 @@ function toRealPath(absPath: string): string {
   return resolve(realpathSync(current), ...tail);
 }
 
-function toRepoRelative(baseline: WorkingTreeBaseline, artifact: string): string | null {
+/** 산출물 경로를 레포 루트 기준 `/` 경로로 바꾼다. 레포 밖이면 null */
+export function toRepoRelative(baseline: WorkingTreeBaseline, artifact: string): string | null {
   const abs = toRealPath(resolve(baseline.cwd, artifact));
   const rel = relative(baseline.repoRoot, abs);
   if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return null;

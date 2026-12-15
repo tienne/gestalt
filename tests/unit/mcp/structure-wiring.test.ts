@@ -199,17 +199,25 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
         {} as IHostAdapter,
       ),
     ) as Record<string, unknown> & {
-      structureVerdict?: { passed: boolean; mismatches: Array<{ kind: string; name: string }> };
+      structureVerdict?: {
+        passed: boolean;
+        mismatches: Array<{ kind: string; name: string }>;
+        outsideArtifacts?: number;
+      };
     };
   }
 
-  async function completeTasks(engine: PassthroughExecuteEngine, sessionId: string) {
+  async function completeTasks(
+    engine: PassthroughExecuteEngine,
+    sessionId: string,
+    artifacts = ['packages/util/package.json'],
+  ) {
     for (const task of linearTasks) {
       const r = await engine.submitTaskResult(sessionId, {
         taskId: task.taskId,
         status: 'completed',
         output: 'done',
-        artifacts: ['packages/util/package.json'],
+        artifacts,
       });
       if (!r.ok) throw r.error;
     }
@@ -320,6 +328,64 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
 
     expect(res.structureVerdict?.passed).toBe(true);
     expect(itemsAt).not.toHaveBeenCalled();
+  });
+
+  /** 진입점이 두 파일을 다시 내보내는 TS 패키지. b.ts는 같은 기간에 다른 세션이 고친 파일이다 */
+  function twoFileTsRepo(): string {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': "export * from './a';\nexport * from './b';\n",
+      'src/a.ts': 'export const a = 1;\n',
+      'src/b.ts': 'export const b = 1;\n',
+    });
+    initGitRepo(root);
+    return root;
+  }
+
+  it('세션 산출물 파일 밖에서 생긴 공개 API는 계획에 없던 것으로 안 세고 뺀 수를 싣는다', async () => {
+    const root = twoFileTsRepo();
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    writeFiles(root, {
+      'src/a.ts':
+        'export const a = 1;\nexport function greet(): void {}\nexport const extraA = 1;\n',
+      'src/b.ts': 'export const b = 1;\nexport const extraB = 1;\n',
+    });
+    await completeTasks(engine, sessionId, ['src/a.ts']);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.mismatches).toEqual([
+      expect.objectContaining({ kind: 'unplanned-public-api', name: 'solo#extraA' }),
+    ]);
+    expect(res.structureVerdict?.outsideArtifacts).toBe(1);
+  });
+
+  it('산출물이 하나도 없는 세션은 좁히지 않고 추가분을 다 센다', async () => {
+    const root = twoFileTsRepo();
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    writeFiles(root, {
+      'src/a.ts':
+        'export const a = 1;\nexport function greet(): void {}\nexport const extraA = 1;\n',
+      'src/b.ts': 'export const b = 1;\nexport const extraB = 1;\n',
+    });
+    for (const task of linearTasks) {
+      const r = await engine.submitTaskResult(sessionId, {
+        taskId: task.taskId,
+        status: 'completed',
+        output: 'done',
+        artifacts: [],
+        noCodeChange: true,
+      });
+      if (!r.ok) throw r.error;
+    }
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.mismatches.map((m) => m.name).sort()).toEqual([
+      'solo#extraA',
+      'solo#extraB',
+    ]);
+    expect(res.structureVerdict?.outsideArtifacts).toBeUndefined();
   });
 });
 
