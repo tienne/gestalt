@@ -24,6 +24,29 @@ function exportAdded(name: string): StructureSummaryEntry {
   };
 }
 
+/** ts-public-api가 내는 꼴. 이름은 `진입점#심볼`, 필드는 `진입점#심볼.필드`다 */
+function tsItemAdded(
+  kind: 'ts-entry' | 'ts-export' | 'ts-field',
+  name: string,
+): StructureSummaryEntry {
+  return {
+    category: 'other',
+    extractor: 'ts-public-api',
+    family: 'public-api',
+    change: 'added',
+    target: 'item',
+    id: `${kind}:${name}`,
+    kind,
+    name,
+    changedFields: [],
+    riskRules: [],
+  };
+}
+
+function mcpItemAdded(kind: 'mcp-tool' | 'mcp-input-field', name: string): StructureSummaryEntry {
+  return { ...tsItemAdded('ts-export', name), extractor: 'mcp-tools', id: `${kind}:${name}`, kind };
+}
+
 function packageAdded(name: string): StructureSummaryEntry {
   return {
     category: 'other',
@@ -148,5 +171,135 @@ describe('judgeStructure', () => {
 
     expect(verdict.passed).toBe(true);
     expect(verdict.checked).toEqual([]);
+  });
+
+  describe('공개 API 이름 대조', () => {
+    const LLM = '@gestalt/core/src/llm/llm-json.ts';
+    const GH = '@gestalt/core/src/utils/gh.ts';
+
+    it('계획에 심볼 이름만 적었으면 진입점#심볼 항목과 맞고 새 진입점은 따로 안 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['readLlmJson', 'readLlmJsonObject'] },
+        summary([
+          tsItemAdded('ts-entry', LLM),
+          tsItemAdded('ts-export', `${LLM}#readLlmJson`),
+          tsItemAdded('ts-export', `${LLM}#readLlmJsonObject`),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([]);
+      expect(verdict.passed).toBe(true);
+    });
+
+    it('계획에 전체 id를 적었으면 전체 id로만 맞춘다', () => {
+      const verdict = judgeStructure(
+        { publicApi: [`${GH}#runGh`, `${LLM}#readLlmJson`] },
+        summary([
+          tsItemAdded('ts-export', `${GH}#runGh`),
+          tsItemAdded('ts-export', `@gestalt/engine/src/gh.ts#runGh`),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([
+        {
+          kind: 'unplanned-public-api',
+          name: '@gestalt/engine/src/gh.ts#runGh',
+          extractor: 'ts-public-api',
+        },
+        { kind: 'missing-public-api', name: `${LLM}#readLlmJson` },
+      ]);
+    });
+
+    it('같은 심볼 이름이 여러 진입점에서 나오면 계획한 이름 하나로 다 맞는다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['round2'] },
+        summary([
+          tsItemAdded('ts-export', '@gestalt/design-system/src/visual/round.ts#round2'),
+          tsItemAdded('ts-export', '@gestalt/design-system/src/visual/index.ts#round2'),
+        ]),
+      );
+
+      expect(verdict.passed).toBe(true);
+    });
+
+    it('계획에 없는 새 export는 전체 id로 걸리고 그 필드는 따로 안 적는다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['runGh'] },
+        summary([
+          tsItemAdded('ts-entry', GH),
+          tsItemAdded('ts-export', `${GH}#runGh`),
+          tsItemAdded('ts-export', `${GH}#RunGhOptions`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.cwd`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.env`),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: `${GH}#RunGhOptions`, extractor: 'ts-public-api' },
+      ]);
+    });
+
+    it('계획한 심볼의 필드는 계획한 것으로 보고 이미 있던 타입에 붙은 필드는 따로 맞춘다', () => {
+      const planned = judgeStructure(
+        { publicApi: ['RunGhOptions'] },
+        summary([
+          tsItemAdded('ts-export', `${GH}#RunGhOptions`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.cwd`),
+        ]),
+      );
+      expect(planned.passed).toBe(true);
+
+      const existing = judgeStructure(
+        { publicApi: [] },
+        summary([tsItemAdded('ts-field', `${GH}#RunGhOptions.maxBuffer`)]),
+      );
+      expect(existing.mismatches).toEqual([
+        {
+          kind: 'unplanned-public-api',
+          name: `${GH}#RunGhOptions.maxBuffer`,
+          extractor: 'ts-public-api',
+        },
+      ]);
+    });
+
+    it('계획 이름은 # 뒤 심볼 이름 전체와 맞아야 한다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['cwd', 'readLlm'] },
+        summary([
+          tsItemAdded('ts-export', `${GH}#RunGhOptions`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.cwd`),
+          tsItemAdded('ts-export', `${LLM}#readLlmJson`),
+        ]),
+      );
+
+      expect(verdict.mismatches.map((m) => `${m.kind} ${m.name}`)).toEqual([
+        `unplanned-public-api ${GH}#RunGhOptions`,
+        `unplanned-public-api ${LLM}#readLlmJson`,
+        'missing-public-api cwd',
+        'missing-public-api readLlm',
+      ]);
+    });
+
+    it('#이 없는 이름을 내는 추출기는 이름 그대로 맞추고 딸린 필드는 도구를 따른다', () => {
+      const planned = judgeStructure(
+        { publicApi: ['ges_report'] },
+        summary([
+          mcpItemAdded('mcp-tool', 'ges_report'),
+          mcpItemAdded('mcp-input-field', 'ges_report#action'),
+        ]),
+      );
+      expect(planned.passed).toBe(true);
+
+      const unplanned = judgeStructure(
+        { publicApi: [] },
+        summary([
+          mcpItemAdded('mcp-tool', 'ges_report'),
+          mcpItemAdded('mcp-input-field', 'ges_report#action'),
+        ]),
+      );
+      expect(unplanned.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'ges_report', extractor: 'mcp-tools' },
+      ]);
+    });
   });
 });

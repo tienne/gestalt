@@ -52,8 +52,42 @@ function depKey(from: string, to: string): string {
   return `${from}\0${to}`;
 }
 
+/**
+ * 진입점 항목. 공개 API를 담는 파일이나 모듈이라 계획은 이걸 안 적고 그 안의 심볼을 적는다.
+ * exports 와일드카드를 펴면 새 파일마다 진입점이 생겨서 이걸 대조하면 계획에 없던 공개 API로 걸린다.
+ * 진입점에 계획에 없는 심볼이 있으면 그 심볼이 따로 걸린다
+ */
+const ENTRY_KINDS = new Set(['ts-entry', 'api-entry']);
+
+/**
+ * 이 항목을 품은 항목 이름. `E#Sym.field`나 `E#Type::method`면 `E#Sym`, `E#Type`이고
+ * `E#Sym`이나 `tool#field`면 `E`, `tool`이다. 최상위 항목이면 없다
+ */
+function ownerOf(name: string): string | undefined {
+  const mark = name.lastIndexOf('#');
+  if (mark < 0) return undefined;
+  const member = Math.max(name.lastIndexOf('.'), name.lastIndexOf('::'));
+  return name.slice(0, member > mark ? member : mark);
+}
+
+/**
+ * 계획 이름 하나와 항목 이름을 맞춘다. 계획 이름에 `#`이 있으면 전체 id로만 맞추고 없으면 항목의
+ * `#` 뒤 심볼 이름과도 맞춘다. 계획은 심볼 이름만 적는 게 기본이라 같은 이름이 여러 진입점에서 나와도 다 맞는다
+ */
+function matchesPlan(planned: string, name: string): boolean {
+  if (planned === name) return true;
+  if (planned.includes('#')) return false;
+  const mark = name.lastIndexOf('#');
+  return mark >= 0 && name.slice(mark + 1) === planned;
+}
+
 function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
-  const allowed = new Set(planned);
+  // 계획한 심볼이나 진입점에 딸린 필드와 멤버는 계획한 것으로 본다
+  const covered = (name: string): boolean => {
+    if (planned.some((p) => matchesPlan(p, name))) return true;
+    const owner = ownerOf(name);
+    return owner !== undefined && covered(owner);
+  };
   // 이름을 새로 내놓는 변경만 계획과 맞춘다. 삭제와 수정은 공개 API 깨짐 절이 따로 보여준다
   const built = entries.filter(
     (e) =>
@@ -61,17 +95,22 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
       e.target === 'item' &&
       (e.change === 'added' || e.change === 'renamed'),
   );
-  const builtNames = new Set(built.map((e) => e.name));
+  const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind));
+  const judgedNames = new Set(judged.map((e) => e.name));
+  const unplanned = judged.filter((e) => {
+    if (covered(e.name)) return false;
+    // 품은 항목이 같이 생겼으면 그 항목만 적는다. 필드마다 한 줄씩 늘어놓지 않으려는 것이다
+    const owner = ownerOf(e.name);
+    return owner === undefined || !judgedNames.has(owner);
+  });
   return [
-    ...built
-      .filter((e) => !allowed.has(e.name))
-      .map((e) => ({
-        kind: 'unplanned-public-api' as const,
-        name: e.name,
-        extractor: e.extractor,
-      })),
+    ...unplanned.map((e) => ({
+      kind: 'unplanned-public-api' as const,
+      name: e.name,
+      extractor: e.extractor,
+    })),
     ...planned
-      .filter((name) => !builtNames.has(name))
+      .filter((p) => !built.some((e) => matchesPlan(p, e.name)))
       .map((name) => ({ kind: 'missing-public-api' as const, name })),
   ];
 }
