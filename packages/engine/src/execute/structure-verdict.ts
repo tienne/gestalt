@@ -126,6 +126,13 @@ function opaqueExport(e: Pick<StructureSummaryEntry, 'kind' | 'name'>): boolean 
   return parts.length !== 2 || !TS_SYMBOL.test(parts[1]!);
 }
 
+// 태스크가 디렉토리를 산출물로 보고하기도 해서 그 아래 파일도 산출물로 본다
+function insideArtifacts(path: string, artifactPaths: ReadonlySet<string>): boolean {
+  if (artifactPaths.has(path)) return true;
+  for (const a of artifactPaths) if (path.startsWith(`${a}/`)) return true;
+  return false;
+}
+
 interface PublicApiCheck {
   mismatches: StructureMismatch[];
   /** 산출물 밖이라 뺀 계획에 없던 공개 API 수. 좁히지 않았으면 undefined */
@@ -173,7 +180,7 @@ function checkPublicApi(
   // 위치를 모르는 항목은 누구 것인지 못 가려서 그대로 센다
   const narrow = artifactPaths !== undefined && artifactPaths.size > 0;
   const unplanned = narrow
-    ? allUnplanned.filter((e) => e.path === undefined || artifactPaths.has(e.path))
+    ? allUnplanned.filter((e) => e.path === undefined || insideArtifacts(e.path, artifactPaths))
     : allUnplanned;
   // 안 생겼는지는 head에 있는지로 본다. base 뒤에 추가됐는지를 물으면 세션 PR이 머지된 뒤 돌린
   // evaluate처럼 base와 head가 같을 때 계획한 이름이 다 있어도 안 생긴 것으로 걸린다

@@ -797,6 +797,20 @@ describe('judgeStructure', () => {
       expect(structureVerdictCommand(empty).output).not.toContain('산출물 밖');
     });
 
+    it('디렉토리 산출물은 그 아래 파일까지 덮고 이름만 같은 이웃 디렉토리는 안 덮는다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['readLlmJson'] },
+        summary([
+          ...added.other,
+          located('@gestalt/core/src/llm-extra/x.ts#Extra', 'packages/core/src/llm-extra/x.ts'),
+        ]),
+        { artifactPaths: new Set(['packages/core/src/llm']) },
+      );
+
+      expect(unplannedNames(verdict)).toEqual(['@gestalt/core/src/llm/llm-json.ts#LlmJson']);
+      expect(verdict.outsideArtifacts).toBe(3);
+    });
+
     it('위치(path)가 없는 항목은 산출물로 못 가려서 그대로 센다', () => {
       const verdict = judgeStructure(
         { publicApi: ['readLlmJson'] },
