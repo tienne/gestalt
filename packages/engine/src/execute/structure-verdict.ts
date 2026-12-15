@@ -55,7 +55,8 @@ function depKey(from: string, to: string): string {
 /**
  * 진입점 항목. 공개 API를 담는 파일이나 모듈이라 계획은 이걸 안 적고 그 안의 심볼을 적는다.
  * exports 와일드카드를 펴면 새 파일마다 진입점이 생겨서 이걸 대조하면 계획에 없던 공개 API로 걸린다.
- * 진입점에 계획에 없는 심볼이 있으면 그 심볼이 따로 걸린다
+ * 그래서 심볼을 거느린 진입점만 대조하지 않는다. 그 심볼이 계획에 없으면 심볼이 따로 걸린다.
+ * 심볼이 하나도 없는 새 진입점은 그대로 대조해서 빈 진입점이 조용히 통과하지 않게 한다
  */
 const ENTRY_KINDS = new Set(['ts-entry', 'api-entry']);
 
@@ -95,7 +96,10 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
       e.target === 'item' &&
       (e.change === 'added' || e.change === 'renamed'),
   );
-  const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind));
+  const owners = new Set(
+    built.map((e) => ownerOf(e.name)).filter((o): o is string => o !== undefined),
+  );
+  const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind) || !owners.has(e.name));
   const judgedNames = new Set(judged.map((e) => e.name));
   const unplanned = judged.filter((e) => {
     if (covered(e.name)) return false;
