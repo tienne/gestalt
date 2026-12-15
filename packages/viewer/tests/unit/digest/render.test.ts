@@ -55,6 +55,13 @@ function narrowBlock(html: string): string {
 }
 
 describe('renderDigestHtml 마커', () => {
+  it('viewport meta에 viewport-fit=cover를 싣는다', () => {
+    const { html } = renderDigestHtml(sampleDigest(), sampleTranscript());
+    expect(html).toContain(
+      '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
+    );
+  });
+
   it('escape한 뒤 굵게와 키워드 마커만 태그로 바꾼다', () => {
     const d = sampleDigest();
     d.reports[0]!.lead.question =

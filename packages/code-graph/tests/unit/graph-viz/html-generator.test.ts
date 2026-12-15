@@ -27,7 +27,7 @@ describe('generateVisualizationHtml()', () => {
   it('유효한 HTML 문자열을 반환한다', () => {
     const html = generateVisualizationHtml([], []);
     expect(typeof html).toBe('string');
-    expect(html).toMatch(/<!doctype html>/i);
+    expect(html.trimStart()).toMatch(/^<!doctype html>/i);
     expect(html).toContain('<html');
     expect(html).toContain('</html>');
   });
@@ -69,7 +69,7 @@ describe('generateVisualizationHtml()', () => {
   it('빈 노드/엣지 배열로도 에러 없이 완전한 HTML을 반환한다', () => {
     expect(() => generateVisualizationHtml([], [])).not.toThrow();
     const html = generateVisualizationHtml([], []);
-    expect(html.trim()).toMatch(/^<!doctype html>/i);
+    expect(html.trimStart()).toMatch(/^<!doctype html>/i);
   });
 
   it('노드 kind마다 다른 계열 역할을 쓴다', () => {
