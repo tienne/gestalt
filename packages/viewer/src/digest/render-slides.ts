@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Base64 } from '#design-system/ui/csp.js';
 import { DIALOG_JS } from '#design-system/ui/script.js';
 import { pdfTextNotices } from './lens-source.js';
 import { unitLabel } from './render-lens.js';
@@ -104,4 +104,4 @@ export const SLIDE_VIEWER_JS = `${DIALOG_JS}
 })();
 `;
 
-export const SLIDE_VIEWER_JS_SHA256 = createHash('sha256').update(SLIDE_VIEWER_JS).digest('base64');
+export const SLIDE_VIEWER_JS_SHA256 = sha256Base64(SLIDE_VIEWER_JS);

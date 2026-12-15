@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { THEME_SWITCH_JS } from '#design-system/theme/theme-color.js';
 
 /** 탭, 기능 탐색, 대상별 필터를 단일 HTML 안에서 처리한다. 원문은 다시 쓰지 않는다. */
@@ -49,7 +48,3 @@ document.querySelectorAll('a[href^="#"]').forEach(function(a){a.addEventListener
 window.addEventListener('hashchange',navigate);
 show(read('tab','prd'),false);filter();navigate();
 })();`;
-
-export const PRD_VIEWER_JS_SHA256 = createHash('sha256')
-  .update(PRD_VIEWER_JS, 'utf8')
-  .digest('base64');

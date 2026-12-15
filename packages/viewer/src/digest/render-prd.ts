@@ -6,7 +6,7 @@ import { PRD_COPY as C, PRD_TABS } from './prd-copy.js';
 import { PRD_CSS } from './prd-css.js';
 import { allBlocks, type PrdView } from './prd-schema.js';
 import { PRD_HTML_MARKER } from './prd-store.js';
-import { PRD_VIEWER_JS, PRD_VIEWER_JS_SHA256 } from './prd-viewer-js.js';
+import { PRD_VIEWER_JS } from './prd-viewer-js.js';
 import {
   AUDIENCE_LABEL,
   esc,
@@ -16,11 +16,9 @@ import {
   type BlockContext,
 } from './render-prd-blocks.js';
 import { usedAudiences } from './render-prd-views.js';
-import {
-  THEME_BOOT_JS,
-  THEME_BOOT_JS_SHA256,
-  themeSwitchHtml,
-} from '#design-system/theme/theme-color.js';
+import { THEME_BOOT_JS, themeSwitchHtml } from '#design-system/theme/theme-color.js';
+import { buildCsp, cspHash } from '#design-system/ui/csp.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import {
   renderDecisions,
   renderMetrics,
@@ -40,14 +38,14 @@ export interface RenderPrdOptions {
   issues?: readonly PrdIssue[];
 }
 
-const CSP = [
-  "default-src 'none'",
-  "style-src 'unsafe-inline'",
-  `script-src 'sha256-${THEME_BOOT_JS_SHA256}' 'sha256-${PRD_VIEWER_JS_SHA256}'`,
-  'img-src data:',
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+const CSP = buildCsp({
+  'default-src': ["'none'"],
+  'style-src': ["'unsafe-inline'"],
+  'script-src': [cspHash(THEME_BOOT_JS), cspHash(PRD_VIEWER_JS)],
+  'img-src': ['data:'],
+  'base-uri': ["'none'"],
+  'form-action': ["'none'"],
+});
 
 /** 원문 기반 PRD를 외부 요청 없는 HTML 한 장으로 그린다. 같은 입력에는 같은 바이트를 반환한다. */
 export function renderPrdHtml(view: PrdView, opts: RenderPrdOptions): string {
@@ -116,11 +114,7 @@ export function renderPrdHtml(view: PrdView, opts: RenderPrdOptions): string {
   const omitted = view.omitted.length
     ? `<p>${C.omitted}: ${view.omitted.map((o) => `${fmtSrc(o.src)} (${esc(o.reason)})`).join(', ')}</p>`
     : '';
-  return `${PRD_HTML_MARKER}
-<!doctype html>
-<html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer"><title>${esc(view.meta.title)}</title><script>${THEME_BOOT_JS}</script><style>${PRD_CSS}</style><noscript><style>.rail,.tabs,.aud-filter,.theme-pop{display:none!important}.tab-panel[hidden],.spec-directory{display:grid!important}.app{grid-template-columns:1fr;height:auto;min-height:100vh}.main{display:block;overflow:visible}.body{height:auto}.content{overflow:visible}.req-detail{display:block!important}</style></noscript></head>
-<body><div class="app"><nav class="rail" aria-label="PRD"><div class="logo" aria-hidden="true">G</div>${nav(true)}<div class="sp"></div><button type="button" data-source-toggle aria-pressed="false"><span class="ic" aria-hidden="true">≡</span>${C.source}</button><details class="theme-pop" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger"><span class="ic" aria-hidden="true">◐</span>${C.theme}</summary>${themeSwitchHtml()}</details></nav><main class="main"><header class="top"><h1 class="title">${inlineMd(view.meta.title)}</h1><div class="tabs" role="tablist" aria-label="PRD">${nav(false)}</div><div class="sp"></div>${audience}</header>
+  const body = `<div class="app"><nav class="rail" aria-label="PRD"><div class="logo" aria-hidden="true">G</div>${nav(true)}<div class="sp"></div><button type="button" data-source-toggle aria-pressed="false"><span class="ic" aria-hidden="true">≡</span>${C.source}</button><details class="theme-pop" data-scope="popover" data-part="root" data-state="closed"><summary data-scope="popover" data-part="trigger"><span class="ic" aria-hidden="true">◐</span>${C.theme}</summary>${themeSwitchHtml()}</details></nav><main class="main"><header class="top"><h1 class="title">${inlineMd(view.meta.title)}</h1><div class="tabs" role="tablist" aria-label="PRD">${nav(false)}</div><div class="sp"></div>${audience}</header>
 ${panel('prd', renderPrdToc(view), `<div class="progress"><span>${C.coverage}</span><progress max="100" value="${coverage}" aria-label="${C.coverage}"></progress><span>${coverage}%</span><a href="#panel-review" class="warn">${C.gaps} ${review.gaps.length}</a></div><div class="doc">${meta}${renderPrdSections(view, ctx)}<footer class="foot" id="source-coverage"><p>${covText}</p>${omitted}<p>원문 sha256 ${esc(opts.sourceSha256)}</p></footer></div>`)}
 ${panel('spec', spec.toc, spec.html)}
 ${panel(
@@ -156,6 +150,14 @@ ${panel(
   `<div class="doc">${renderDecisions(view, ctx, review.gaps)}</div>`,
 )}
 ${panel('review', [C.blockers, C.needed, C.reference, C.prose].map((label, i) => `<a href="#review-${i}">${label}</a>`).join(''), `<div class="doc">${renderReview(view, review)}</div>`)}
-</main></div><script>${PRD_VIEWER_JS}</script></body></html>
-`;
+</main></div><script>${PRD_VIEWER_JS}</script>`;
+  const doc = htmlDocument({
+    title: view.meta.title,
+    csp: CSP,
+    themeBoot: true,
+    head: `<style>${PRD_CSS}</style><noscript><style>.rail,.tabs,.aud-filter,.theme-pop{display:none!important}.tab-panel[hidden],.spec-directory{display:grid!important}.app{grid-template-columns:1fr;height:auto;min-height:100vh}.main{display:block;overflow:visible}.body{height:auto}.content{overflow:visible}.req-detail{display:block!important}</style></noscript>`,
+    body,
+    escape: esc,
+  });
+  return `${PRD_HTML_MARKER}\n${doc}\n`;
 }

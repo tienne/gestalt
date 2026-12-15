@@ -55,6 +55,25 @@ describe('browse 파일 뽑기', () => {
     expect(scripts.length).toBeGreaterThan(1);
     const allowed = [...csp!.matchAll(/'sha256-([^']+)'/g)].map((m) => m[1]!);
     expect(scripts.map(sha256).sort()).toEqual(allowed.sort());
+    // 지시문 이름과 순서, script-src 말고는 값까지 옮기기 전과 같다
+    const parts = csp!.split('; ');
+    expect(parts.map((p) => p.split(' ')[0])).toEqual([
+      'default-src',
+      'style-src',
+      'script-src',
+      'connect-src',
+      'img-src',
+      'base-uri',
+      'form-action',
+    ]);
+    expect(parts.filter((p) => !p.startsWith('script-src '))).toEqual([
+      "default-src 'none'",
+      "style-src 'unsafe-inline'",
+      "connect-src 'none'",
+      'img-src data:',
+      "base-uri 'none'",
+      "form-action 'none'",
+    ]);
   });
 
   it('서버가 띄우는 페이지는 nonce와 갱신 표시를 그대로 달고 meta CSP가 없다', () => {

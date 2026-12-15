@@ -1,6 +1,7 @@
 import { warmPaperThemeCss } from '#design-system/theme/warm-paper.js';
 import { esc } from '#design-system/visual/render.js';
-import { cspMeta } from '../architecture/csp.js';
+import { htmlDocument } from '#design-system/ui/document.js';
+import { buildArchitectureCsp } from '../architecture/csp.js';
 import { renderTokenCss } from '../architecture/html-theme.js';
 import {
   TOUR_FOCUS_CSS,
@@ -457,25 +458,22 @@ export function renderOnboardingHtml(ir: Onboarding): string {
 
   const styleBody = `${renderTokenCss()}\n${warmPaperThemeCss()}\n${TOUR_SHELL_ROOT_CSS}${sideOnlyCss(READERS)}${TOUR_SHELL_LAYOUT_CSS}${TOUR_FOLD_CSS}${TOUR_FOCUS_CSS}${visualsCss(SCOPE)}${ONBOARDING_CSS}${ir.map ? MAP_CSS : ''}${ir.features.some((f) => f.facts) ? FACTS_CSS : ''}${SEQUENCE_PREVIEW_CSS}${FIT_CSS}${SEQUENCE_LOOK_CSS}@media (max-width: 900px) {\n${TOUR_SHELL_NARROW_CSS}}\n`;
 
-  return [
-    '<!doctype html>',
-    `<html lang="ko" data-reader="${side}" data-tour-side="${side}">`,
-    '<head>',
-    '<meta charset="utf-8">',
-    cspMeta('shared', { scripts: ONBOARDING_SCRIPTS, styles: [styleBody] }),
-    `<script>${ONBOARDING_HEAD_SCRIPT}</script>`,
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${esc(ir.repo.name)} 온보딩</title>`,
-    `<style>${styleBody}</style>`,
-    '</head>',
-    `<body data-onboarding="${esc(ir.slug)}">`,
+  const body = [
     '<div class="tour-shell">',
     sidebar,
     `<div class="tour-main">${shellTabs(scenes)}<main>${sections}</main></div>`,
     '</div>',
     ...ONBOARDING_BODY_SCRIPTS.map((s) => `<script>${s}</script>`),
-    '</body>',
-    '</html>',
-    '',
   ].join('\n');
+  const doc = htmlDocument({
+    lineBreaks: true,
+    referrer: false,
+    htmlAttrs: { 'data-reader': side, 'data-tour-side': side },
+    title: `${ir.repo.name} 온보딩`,
+    csp: buildArchitectureCsp('shared', { scripts: ONBOARDING_SCRIPTS, styles: [styleBody] }),
+    head: `<script>${ONBOARDING_HEAD_SCRIPT}</script>\n<style>${styleBody}</style>`,
+    bodyAttrs: { 'data-onboarding': ir.slug },
+    body,
+  });
+  return `${doc}\n`;
 }

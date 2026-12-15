@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { escapeHtml } from '#core/utils/html-escape.js';
 import {
   BROWSE_APP_CSS,
@@ -17,6 +16,8 @@ import {
   tabScripts,
   type TabKey,
 } from '#design-system/ui/blick/tabs.js';
+import { buildCsp, cspHash } from '#design-system/ui/csp.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import { AGO_JS } from '#design-system/ui/script.js';
 import type { BlickList } from '#viewer/blick/list-model.js';
 import {
@@ -92,23 +93,23 @@ const hashCache = new Map<string, string>();
 function scriptHash(js: string): string {
   let h = hashCache.get(js);
   if (h === undefined) {
-    h = createHash('sha256').update(js, 'utf8').digest('base64');
+    h = cspHash(js);
     hashCache.set(js, h);
   }
-  return `'sha256-${h}'`;
+  return h;
 }
 
 // 스크립트는 전부 인라인이라 해시로 하나씩 허락한다. 서버 화면은 자기 출처에만 묻고 파일은 아무 데도 안 묻는다
 function csp(scripts: readonly string[], live: boolean): string {
-  return [
-    "default-src 'none'",
-    "style-src 'unsafe-inline'",
-    `script-src ${[THEME_BOOT_JS, ...scripts].map(scriptHash).join(' ')}`,
-    `connect-src ${live ? "'self'" : "'none'"}`,
-    'img-src data:',
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join('; ');
+  return buildCsp({
+    'default-src': ["'none'"],
+    'style-src': ["'unsafe-inline'"],
+    'script-src': [THEME_BOOT_JS, ...scripts].map(scriptHash),
+    'connect-src': [live ? "'self'" : "'none'"],
+    'img-src': ['data:'],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+  });
 }
 
 // 주문 화면 CSS를 뒤에 둬서 body 글꼴은 주문 화면 것이 된다. 세션 탭은 원래 글꼴로 되돌린다
@@ -120,14 +121,17 @@ const PAGE_CSS =
 /** 두 탭 페이지. 서버 화면과 파일이 같은 꼴이고 해시 하나로 탭과 상세를 고른다 */
 export function renderViewerPage(p: ViewerPage): string {
   const scripts = pageScripts(p);
-  const attrs: string[] = [`data-default-tab="${p.first}"`, 'data-blick-home="#s"'];
+  const attrs: Record<string, string | true> = {
+    'data-default-tab': p.first,
+    'data-blick-home': '#s',
+  };
   if (p.live) {
-    attrs.push('data-blick-live');
+    attrs['data-blick-live'] = true;
     if (!isError(p.session)) {
-      attrs.push(`data-blick-stamp="${escapeHtml(p.session.stamp ?? '')}"`);
-      if (p.session.list.repoRoot) attrs.push('data-blick-scoped');
+      attrs['data-blick-stamp'] = p.session.stamp ?? '';
+      if (p.session.list.repoRoot) attrs['data-blick-scoped'] = true;
     }
-    if (!isError(p.order)) attrs.push(`data-order-stamp="${escapeHtml(p.order.stamp ?? '')}"`);
+    if (!isError(p.order)) attrs['data-order-stamp'] = p.order.stamp ?? '';
   }
   const head = (key: TabKey) => `${tabNav(key)}${TAB_THEME_SLOT}`;
   const session = isError(p.session)
@@ -136,16 +140,16 @@ export function renderViewerPage(p: ViewerPage): string {
   const order = isError(p.order)
     ? errorMarkup('o', '컨덕터 결과', p.order.error)
     : browseAppMarkup(p.order.mode, p.order.stateDir, p.order.list, head('o'));
-  return (
-    '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    `<meta http-equiv="Content-Security-Policy" content="${csp(scripts, p.live)}"><meta name="referrer" content="no-referrer">` +
-    `<title>${p.first === 's' ? 'blick' : '컨덕터 결과'}</title>` +
-    `<script>${THEME_BOOT_JS}</script><style>${PAGE_CSS}</style></head>` +
-    `<body ${attrs.join(' ')}>` +
-    `<div id="tab-host"><div data-tab-root="s">${session}</div><div data-tab-root="o">${order}</div></div>` +
-    `<div id="tab-theme" hidden>${graphThemePicker()}</div>` +
-    scripts.map((js) => `<script>${js}</script>`).join('') +
-    '</body></html>'
-  );
+  return htmlDocument({
+    title: p.first === 's' ? 'blick' : '컨덕터 결과',
+    csp: csp(scripts, p.live),
+    themeBoot: true,
+    head: `<style>${PAGE_CSS}</style>`,
+    bodyAttrs: attrs,
+    body:
+      `<div id="tab-host"><div data-tab-root="s">${session}</div><div data-tab-root="o">${order}</div></div>` +
+      `<div id="tab-theme" hidden>${graphThemePicker()}</div>` +
+      scripts.map((js) => `<script>${js}</script>`).join(''),
+    escape: escapeHtml,
+  });
 }

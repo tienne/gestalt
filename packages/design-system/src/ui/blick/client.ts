@@ -1,7 +1,5 @@
-import { createHash } from 'node:crypto';
+import { sha256Base64 } from '../csp.js';
 import { CANVAS_PAD, CARD_H, CARD_W, ZOOM_MAX, ZOOM_MIN } from './view.js';
-
-const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
 
 /** 방향키 한 번에 캔버스를 옮기는 거리(px) */
 export const BLICK_PAN_PX = 40;
@@ -36,7 +34,7 @@ document.addEventListener('click',function(e){
 T.applyFilter(T.filter);
 })();`;
 
-export const BLICK_LIST_JS_SHA256 = sha256(BLICK_LIST_JS);
+export const BLICK_LIST_JS_SHA256 = sha256Base64(BLICK_LIST_JS);
 
 /**
  * 해시 라우팅. #s/<id>면 그 세션의 template을 꺼내 상세를 보이고 아니면 목록으로 돌아와 고른 필터를 다시 건다.
@@ -126,7 +124,7 @@ window.addEventListener('hashchange',T.route);
 T.route();
 })();`;
 
-export const BLICK_DETAIL_JS_SHA256 = sha256(BLICK_DETAIL_JS);
+export const BLICK_DETAIL_JS_SHA256 = sha256Base64(BLICK_DETAIL_JS);
 
 /** 브라우저가 서버에 바뀐 게 있는지 묻는 주기. 서버는 db가 그대로면 204만 돌려준다 */
 export const BLICK_POLL_MS = 1000;
@@ -245,7 +243,7 @@ export const BLICK_LIVE_JS = blickLiveJs({
   stampAttr: 'data-blick-stamp',
 });
 
-export const BLICK_LIVE_JS_SHA256 = sha256(BLICK_LIVE_JS);
+export const BLICK_LIVE_JS_SHA256 = sha256Base64(BLICK_LIVE_JS);
 
 /**
  * 캔버스 카메라. 화면 맞춤이 눌린 동안은 그래프 전체를 맞추되 40%로도 안 들어가면 지금 고치는 카드를 가운데 둔다.
@@ -350,7 +348,7 @@ document.addEventListener('click',function(e){
 if(T.current)T.onDetail(document.getElementById('blick-detail'),false);
 })();`;
 
-export const BLICK_CAMERA_JS_SHA256 = sha256(BLICK_CAMERA_JS);
+export const BLICK_CAMERA_JS_SHA256 = sha256Base64(BLICK_CAMERA_JS);
 
 /**
  * 단계 캔버스(renderStageCanvas)의 펼침과 갱신 때 지킬 자리. 카메라(BLICK_CAMERA_JS)와 같이 싣는다.
@@ -412,4 +410,4 @@ document.addEventListener('click',function(e){
 });
 })();`;
 
-export const STAGE_CANVAS_JS_SHA256 = sha256(STAGE_CANVAS_JS);
+export const STAGE_CANVAS_JS_SHA256 = sha256Base64(STAGE_CANVAS_JS);

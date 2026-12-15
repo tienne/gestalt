@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Base64 } from '../ui/csp.js';
 import { COLOR_RESOLVER_JS } from './color-resolver-js.js';
 import {
   ACCENT_PRESETS,
@@ -98,9 +98,7 @@ export const THEME_BOOT_JS = `${COLOR_RESOLVER_JS}
 })();`;
 
 /** CSP script-src에 싣는 THEME_BOOT_JS 해시 */
-export const THEME_BOOT_JS_SHA256 = createHash('sha256')
-  .update(THEME_BOOT_JS, 'utf8')
-  .digest('base64');
+export const THEME_BOOT_JS_SHA256 = sha256Base64(THEME_BOOT_JS);
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 

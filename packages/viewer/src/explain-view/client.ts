@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Base64 } from '#design-system/ui/csp.js';
 
 /** 보기 세 가지. 코드만, 산문과 코드 나란히, 쉬운 말(산문)을 먼저 읽고 코드는 아래 */
 export const EXPLAIN_VIEWS = ['code', 'side', 'plain'] as const;
@@ -60,6 +60,4 @@ window.addEventListener('resize',syncFocusable);
 window.gestaltExplainView={select:select,setView:setView};
 })();`;
 
-export const EXPLAIN_VIEW_JS_SHA256 = createHash('sha256')
-  .update(EXPLAIN_VIEW_JS, 'utf8')
-  .digest('base64');
+export const EXPLAIN_VIEW_JS_SHA256 = sha256Base64(EXPLAIN_VIEW_JS);

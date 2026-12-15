@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { buildCsp, cspHash, cspMeta } from '#design-system/ui/csp.js';
 import {
   THEME_BOOT_JS,
   THEME_SWITCH_JS,
@@ -133,7 +133,7 @@ function shell(mode: ShellMode, stateDir: string, list: string): string {
         }
       : {
           scriptAttr: '',
-          head: `\n<meta http-equiv="Content-Security-Policy" content="${snapshotCsp()}">\n<meta name="referrer" content="no-referrer">`,
+          head: `\n${cspMeta(snapshotCsp())}\n<meta name="referrer" content="no-referrer">`,
           bodyAttrs: '',
         };
   const app: BrowseAppMode =
@@ -865,17 +865,16 @@ export const BROWSE_APP_SCRIPTS: readonly string[] = [
 function pageScripts(live: boolean): readonly string[] {
   return [...BROWSE_APP_SCRIPTS, ...(live ? [BLICK_LIVE_JS] : []), THEME_SWITCH_JS];
 }
-const sha256 = (js: string) => createHash('sha256').update(js, 'utf8').digest('base64');
 let snapshotCspCache: string | undefined;
 function snapshotCsp(): string {
-  snapshotCspCache ??= [
-    "default-src 'none'",
-    "style-src 'unsafe-inline'",
-    `script-src ${[THEME_BOOT_JS, ...pageScripts(false)].map((js) => `'sha256-${sha256(js)}'`).join(' ')}`,
-    "connect-src 'none'",
-    'img-src data:',
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join('; ');
+  snapshotCspCache ??= buildCsp({
+    'default-src': ["'none'"],
+    'style-src': ["'unsafe-inline'"],
+    'script-src': [THEME_BOOT_JS, ...pageScripts(false)].map(cspHash),
+    'connect-src': ["'none'"],
+    'img-src': ['data:'],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+  });
   return snapshotCspCache;
 }

@@ -4,14 +4,11 @@ import {
   THEME_POP_CSS,
   graphThemePicker,
 } from '#design-system/theme/graph-theme.js';
-import {
-  THEME_BOOT_JS,
-  THEME_BOOT_JS_SHA256,
-  digestThemeCss,
-} from '#design-system/theme/theme-color.js';
+import { THEME_BOOT_JS, digestThemeCss } from '#design-system/theme/theme-color.js';
+import { buildCsp, cspHash } from '#design-system/ui/csp.js';
+import { htmlDocument, type HtmlAttrs } from '#design-system/ui/document.js';
 import { UI_CSS } from '#design-system/ui/css.js';
 import { AGO_JS } from '#design-system/ui/script.js';
-import { createHash } from 'node:crypto';
 import { BLICK_CSS } from '#design-system/ui/blick/css.js';
 import {
   BLICK_CAMERA_JS,
@@ -57,17 +54,20 @@ export const BLICK_APP_SCRIPTS: readonly string[] = [
 
 // 테마 부트는 head에서 먼저 돌아야 첫 화면이 깜빡이지 않는다. 나머지는 body 끝에 한 덩어리로 싣는다
 const BODY_JS = [GRAPH_THEME_JS, AGO_JS, ...BLICK_APP_SCRIPTS, BLICK_LIVE_JS].join('\n');
-const BODY_JS_SHA256 = createHash('sha256').update(BODY_JS, 'utf8').digest('base64');
 
-const CSP = [
-  "default-src 'none'",
-  "style-src 'unsafe-inline'",
-  `script-src 'sha256-${THEME_BOOT_JS_SHA256}' 'sha256-${BODY_JS_SHA256}'`,
-  "connect-src 'self'",
-  'img-src data:',
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+// 세션 화면과 구조 그림 화면이 같이 쓰는 정책. 테마 부트와 body 끝 스크립트 한 덩어리만 해시로 열고 자기 출처에만 묻는다
+const blickCsp = (bodyJs: string) =>
+  buildCsp({
+    'default-src': ["'none'"],
+    'style-src': ["'unsafe-inline'"],
+    'script-src': [cspHash(THEME_BOOT_JS), cspHash(bodyJs)],
+    'connect-src': ["'self'"],
+    'img-src': ['data:'],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+  });
+
+const CSP = blickCsp(BODY_JS);
 
 /** 세션 화면 CSS. 테마 토큰(digestThemeCss)은 빼 두어 합친 페이지가 한 번만 싣는다 */
 export const BLICK_APP_CSS = `${UI_CSS}${THEME_POP_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_CSS}`;
@@ -103,18 +103,23 @@ export function renderBlickPage(list: BlickList, opts: BlickPageOptions = {}): s
     (opts.liveStamp !== undefined
       ? { list: renderListSection(list, opts), details: '' }
       : renderBlickParts(list, opts));
-  const live =
+  const live: HtmlAttrs =
     opts.liveStamp !== undefined
-      ? ` data-blick-live data-blick-stamp="${esc(opts.liveStamp)}"${list.repoRoot ? ' data-blick-scoped' : ''}`
-      : '';
-  return (
-    '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer">` +
-    `<title>blick</title><script>${THEME_BOOT_JS}</script><style>${STYLE}</style></head>` +
-    `<body${live}>${blickAppMarkup(list, parts, graphThemePicker())}` +
-    `<script>${BODY_JS}</script></body></html>`
-  );
+      ? {
+          'data-blick-live': true,
+          'data-blick-stamp': opts.liveStamp,
+          ...(list.repoRoot ? { 'data-blick-scoped': true as const } : {}),
+        }
+      : {};
+  return htmlDocument({
+    title: 'blick',
+    csp: CSP,
+    themeBoot: true,
+    head: `<style>${STYLE}</style>`,
+    bodyAttrs: live,
+    body: `${blickAppMarkup(list, parts, graphThemePicker())}<script>${BODY_JS}</script>`,
+    escape: esc,
+  });
 }
 
 const pv = (name: string) => `var(--gestalt-color-${name})`;
@@ -185,19 +190,7 @@ paint();setInterval(poll,1000);
 })();`;
 
 const PROJECTION_BODY_JS = [GRAPH_THEME_JS, PROJECTION_JS].join('\n');
-const PROJECTION_BODY_JS_SHA256 = createHash('sha256')
-  .update(PROJECTION_BODY_JS, 'utf8')
-  .digest('base64');
-
-const PROJECTION_CSP = [
-  "default-src 'none'",
-  "style-src 'unsafe-inline'",
-  `script-src 'sha256-${THEME_BOOT_JS_SHA256}' 'sha256-${PROJECTION_BODY_JS_SHA256}'`,
-  "connect-src 'self'",
-  'img-src data:',
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+const PROJECTION_CSP = blickCsp(PROJECTION_BODY_JS);
 
 const PROJECTION_STYLE = `${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}${BLICK_CSS}${PROJECTION_CSS}`;
 
@@ -328,23 +321,23 @@ export function renderProjectionPage(view: BlickView, opts: ProjectionPageOption
       `<p class="proj-count">고른 항목 <b id="proj-count">0</b>개<button type="button" id="proj-clear">선택 비우기</button></p>` +
       `${projectionList(p, view.expanded)}</aside></main>`
     : `<p class="proj-empty">열린 구조 그림이 없어요. 에이전트가 open_projection으로 그림을 열면 여기에 뜹니다.</p>`;
-  const attrs = [
-    ['data-proj-repo', opts.repoKey],
-    ['data-proj-view', p?.viewId ?? ''],
-    ['data-proj-token', opts.token],
-    ['data-proj-stamp', view.stamp],
-    ['data-proj-selected', JSON.stringify(view.selected.map((i) => i.id))],
-    ['data-proj-expanded', JSON.stringify(view.expanded)],
-  ]
-    .map(([k, v]) => ` ${k}="${esc(v!)}"`)
-    .join('');
   const title = p ? p.title : '구조 그림';
-  return (
-    '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    `<meta http-equiv="Content-Security-Policy" content="${PROJECTION_CSP}"><meta name="referrer" content="no-referrer">` +
-    `<title>blick · ${esc(title)}</title><script>${THEME_BOOT_JS}</script><style>${PROJECTION_STYLE}</style></head>` +
-    `<body${attrs}><header class="blick-head"><h1>blick</h1><span class="blick-sub" title="${esc(title)}">${esc(title)}</span>${graphThemePicker()}</header>` +
-    `${body}<script>${PROJECTION_BODY_JS}</script></body></html>`
-  );
+  return htmlDocument({
+    title: `blick · ${title}`,
+    csp: PROJECTION_CSP,
+    themeBoot: true,
+    head: `<style>${PROJECTION_STYLE}</style>`,
+    bodyAttrs: {
+      'data-proj-repo': opts.repoKey,
+      'data-proj-view': p?.viewId ?? '',
+      'data-proj-token': opts.token,
+      'data-proj-stamp': view.stamp,
+      'data-proj-selected': JSON.stringify(view.selected.map((i) => i.id)),
+      'data-proj-expanded': JSON.stringify(view.expanded),
+    },
+    body:
+      `<header class="blick-head"><h1>blick</h1><span class="blick-sub" title="${esc(title)}">${esc(title)}</span>${graphThemePicker()}</header>` +
+      `${body}<script>${PROJECTION_BODY_JS}</script>`,
+    escape: esc,
+  });
 }

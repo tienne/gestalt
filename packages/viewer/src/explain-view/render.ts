@@ -1,12 +1,10 @@
-import {
-  THEME_BOOT_JS,
-  THEME_BOOT_JS_SHA256,
-  digestThemeCss,
-} from '#design-system/theme/theme-color.js';
+import { THEME_BOOT_JS, digestThemeCss } from '#design-system/theme/theme-color.js';
+import { buildCsp, cspHash } from '#design-system/ui/csp.js';
 import { UI_CSS } from '#design-system/ui/css.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import { toggleGroupHtml } from '#design-system/ui/html.js';
 import { escapeHtml } from '../architecture/html-renderer.js';
-import { EXPLAIN_VIEW_JS, EXPLAIN_VIEW_JS_SHA256, type ExplainView } from './client.js';
+import { EXPLAIN_VIEW_JS, type ExplainView } from './client.js';
 
 /**
  * 구절 하나와 코드 줄 범위의 짝. engine의 PassageAnchor와 같은 모양이지만 viewer가 engine을 부르지 않게
@@ -104,13 +102,13 @@ body{margin:0;background:${v('surface-0')};color:${v('text-primary')};font:var(-
 /** 화면에 싣는 CSS 전체. 테스트가 하드코딩 색이 없는지 읽는다 */
 export const EXPLAIN_VIEW_CSS = `${digestThemeCss()}${UI_CSS}${CSS}`;
 
-const CSP = [
-  "default-src 'none'",
-  "style-src 'unsafe-inline'",
-  `script-src 'sha256-${EXPLAIN_VIEW_JS_SHA256}' 'sha256-${THEME_BOOT_JS_SHA256}'`,
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+const CSP = buildCsp({
+  'default-src': ["'none'"],
+  'style-src': ["'unsafe-inline'"],
+  'script-src': [cspHash(EXPLAIN_VIEW_JS), cspHash(THEME_BOOT_JS)],
+  'base-uri': ["'none'"],
+  'form-action': ["'none'"],
+});
 
 interface FileRef {
   key: string;
@@ -465,8 +463,8 @@ function fileHtml(file: FileRef, content: string, anchors: readonly ExplainViewA
 }
 
 /** 이 뷰어가 쓴 HTML의 첫머리. CLI가 --out 자리의 기존 파일을 덮어써도 되는지 이 글자로 가린다 */
-export const EXPLAIN_VIEW_HEAD =
-  '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="generator" content="gestalt-explain-view">';
+const EXPLAIN_VIEW_GENERATOR = 'gestalt-explain-view';
+export const EXPLAIN_VIEW_HEAD = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="generator" content="${EXPLAIN_VIEW_GENERATOR}">`;
 
 /** 산문과 코드 나란히 보기 HTML 한 장. 서버 없이 파일로 열린다 */
 export function renderExplainView(input: ExplainViewInput): string {
@@ -497,17 +495,20 @@ export function renderExplainView(input: ExplainViewInput): string {
     )
     .join('');
 
-  return (
-    EXPLAIN_VIEW_HEAD +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer">` +
-    `<title>${esc(input.title)}</title><script>${THEME_BOOT_JS}</script><style>${EXPLAIN_VIEW_CSS}</style></head><body>` +
-    `<div class="xv" data-xv-root data-view="${view}">` +
-    `<header class="xv-head"><h1>${esc(input.title)}</h1>${toggles}</header>` +
-    `<div class="xv-body"><article class="xv-prose">${proseHtml(input.explanation, input.title, input.anchors, files)}</article>` +
-    `<aside class="xv-code" aria-label="코드" data-xv-code>${code}</aside></div>` +
-    `<div class="xv-now" data-xv-now><p class="xv-now-text" data-xv-now-text aria-live="polite"></p>` +
-    `<button type="button" data-scope="button" data-part="root" class="xv-goto" data-xv-goto hidden>코드 보기</button></div>` +
-    `</div><script>${EXPLAIN_VIEW_JS}</script></body></html>`
-  );
+  return htmlDocument({
+    title: input.title,
+    generator: EXPLAIN_VIEW_GENERATOR,
+    csp: CSP,
+    themeBoot: true,
+    head: `<style>${EXPLAIN_VIEW_CSS}</style>`,
+    body:
+      `<div class="xv" data-xv-root data-view="${view}">` +
+      `<header class="xv-head"><h1>${esc(input.title)}</h1>${toggles}</header>` +
+      `<div class="xv-body"><article class="xv-prose">${proseHtml(input.explanation, input.title, input.anchors, files)}</article>` +
+      `<aside class="xv-code" aria-label="코드" data-xv-code>${code}</aside></div>` +
+      `<div class="xv-now" data-xv-now><p class="xv-now-text" data-xv-now-text aria-live="polite"></p>` +
+      `<button type="button" data-scope="button" data-part="root" class="xv-goto" data-xv-goto hidden>코드 보기</button></div>` +
+      `</div><script>${EXPLAIN_VIEW_JS}</script>`,
+    escape: esc,
+  });
 }
