@@ -5,6 +5,90 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.197.0] - 2026-12-16
+
+### Added
+
+- **ts-public-api 추출기가 package.json exports의 와일드카드 항목을 따라가요.** `"./src/*"`로만 내보내는 core와 design-system, engine의 이름이 공개 API에 나와요.
+  - 패턴에 맞는 소스 파일마다 진입점(`@gestalt/core/src/llm/llm-json.ts` 같은 것)을 하나씩 만들고 `pattern` 속성에 exports 키를 담아요.
+  - Node 규칙대로 더 구체적인 키나 `null` 대상이 먼저 맞으면 그 파일은 빼요. 테스트와 목, 스토리 파일, 내보내는 이름이 없는 파일도 빼요. 대상에 `*`가 둘 이상인 항목은 지원하지 않아요.
+  - 추출기 version을 5로 올렸어요. 커밋 시점 캐시는 새로 뽑고 기존 항목은 그대로라 adopt해 둔 스냅샷과 비교하면 추가로만 나와요.
+
+### Changed
+
+- **코드 그래프와 구조 추출기에 남아 있던 중복을 정리했어요.** 추출 결과와 그래프 출력은 그대로예요.
+  - tsconfig paths와 package.json `imports`의 키 고르기(정확 일치 먼저, 그다음 `*` 앞 접두가 가장 긴 키)를 `ts-path-pattern.ts` 하나로 모았어요. 코드 그래프 해석기와 구조 추출기의 `pathAliasCandidates`가 같이 써요.
+  - 구조 묶음의 괄호 깊이 루프를 `parsers.ts`의 `splitTopLevel`(꺾쇠 옵션)과 `bracketDepth`로 모았어요.
+  - github-actions, workspace-deps, plugin-assets, mcp-tools, ts-public-api 추출기가 `StructureBuilder`로 항목과 관계를 만들어요.
+  - TypeScript 플러그인이 노드 중복을 배열 탐색 대신 id 집합으로 확인해요.
+- **LLM 응답 JSON 읽기와 git remote 주소 파싱, gh CLI 호출을 core 함수로 모았어요(#323).** 겉으로 바뀌는 동작은 없어요.
+  - `readLlmJson`과 `readLlmJsonObject`는 `packages/core/src/llm/llm-json.ts`로 옮겼고 explain 심판과 코드 지식 요약도 이 함수로 응답을 읽어요.
+  - remote 주소를 읽던 여섯 곳(`normalizeRemoteUrl`, `remoteMatches`, `githubSlugOf`, `parseGitHubRepo`, `resolveRemoteUrl`, `resolveGithubOwner`)은 `packages/core/src/utils/git-remote.ts`의 `parseGitRemote`, `githubRepoOf`, `resolveSshAlias` 위에서 돌아요. 자리마다 받던 주소 범위는 옵션으로 그대로 뒀어요.
+  - `gh`를 직접 부르던 세 곳은 `packages/core/src/utils/gh.ts`의 `runGh`를 써요. 타임아웃, 출력 상한, stdio, `GH_PROMPT_DISABLED`는 자리마다 쓰던 값을 그대로 넘겨요.
+- **레포 파일을 직접 걷던 여섯 곳을 core `walkFiles`로 모았어요(#330).**
+  - `packages/core/src/utils/walk-files.ts`가 건너뛸 디렉토리를 내려가기 전에 자르고 루트 기준 posix 경로를 돌려줘요. 깊이 상한, 파일 수 상한, 파일 거르기, 디렉토리 심링크 따라가기, 읽기 실패 처리는 옵션으로 받아요.
+  - 코드 구조 추출의 작업 트리 걷기, 아키텍처 투어의 파일 목록, 관련 레포 탐지, 플레이스홀더 풀이, 자기 오염 검사, 로컬 검색이 이 함수를 써요. 건너뛸 목록은 자리마다 그대로 두고 플레이스홀더 풀이와 자기 오염 검사가 같이 쓰던 목록만 한 곳으로 합쳤어요.
+  - 재귀 `readdirSync`를 쓰던 세 곳(플레이스홀더 풀이, 자기 오염 검사, 로컬 검색)은 동작이 조금 바뀌었어요. 예전처럼 디렉토리 심링크 안까지 내려가지만 지나온 디렉토리를 다시 가리키는 심링크는 따라가지 않아서 링크끼리 서로 가리켜도 같은 파일이 여러 번 나오지 않아요. node_modules 같은 건너뛸 디렉토리는 안을 읽지 않고 건너뛰어요.
+  - 자기 오염 검사가 찾은 룰북 목록은 경로순으로 정렬해서 돌려줘요.
+- **scripts 아래 겹치던 코드를 공용 라이브러리로 모았어요.** 동작은 그대로이고 아래 두 자리만 달라져요.
+  - 래칫 검사 넷(verify:silent-catch, verify:lint-hygiene, verify:design-tokens, verify:design-hardcode)이 기준 ref를 `scripts/lib/allowlist-ratchet.ts`의 `baselineRef` 하나로 정해요. PR CI에서는 세 검사도 verify:design-hardcode처럼 `GITHUB_BASE_REF`의 브랜치와 비교해요.
+  - 진입점 판정과 생성물 `--check` 분기는 `scripts/lib/cli-entry.ts`, 훅 런처의 켜고 끄는 필터와 입력 읽기는 `scripts/lib/hook-common.sh`, npx bin 해석은 `scripts/lib/resolve-bin.sh`가 맡아요. code-graph 훅의 `GESTALT_CODE_GRAPH_HOOKS`는 webfetch 캐시처럼 공백과 대소문자를 따지지 않아요.
+- **interview와 execute 세션 코드에서 따로 적던 값을 한 곳으로 모았어요.** 동작은 그대로예요.
+  - 인터뷰 흐름이 이벤트를 쓰고 읽을 때 `'interview'`를 직접 적지 않고 `INTERVIEW_AGGREGATE_TYPE`을 써요.
+  - 실행 세션을 새로 만들 때와 이벤트로 다시 복원할 때 초기 세션 객체를 `createInitialExecuteSession` 하나로 만들어요. 새로 만든 세션의 `createdAt`과 `updatedAt`은 같은 시각이에요.
+- **응답 헤더 CSP와 남은 HTML 뼈대도 design-system 빌더로 만들어요.** 영상 요약(`DIGEST_CSP`), 컨덕터, 로컬 PR, peer 서버의 헤더 CSP를 `buildCsp`와 `cspNonce`로 조립해요. peer 뷰어, 로컬 PR 웹, 컨덕터 결과 화면(서버와 파일), 코드 그래프와 진화 화면, research 리포트, 영상 요약 리포트, 시각 시스템 문서 사이트는 `htmlDocument`로 뼈대를 찍어요.
+  - 헤더 CSP 네 곳은 지시문 순서와 해시 순서까지 이전 문자열과 같아요. 넓힌 지시문은 없고 코드 그래프 화면에는 전처럼 CSP를 안 실어요.
+  - research와 영상 요약 리포트는 렌더 결과가 이전과 바이트 단위로 같아요.
+  - peer 뷰어, 로컬 PR 웹, 컨덕터 결과 화면은 테마 부트 스크립트가 style 앞으로 옮겨졌어요. 여전히 head 안이라 첫 화면 전에 돌아요.
+  - 컨덕터 결과 파일은 CSP meta가 viewport meta 앞으로 옮겨졌어요.
+  - 로컬 PR 웹과 코드 그래프, 진화 화면은 doctype과 charset이 소문자로 바뀌고 viewport의 `initial-scale=1.0`이 `1`로 바뀌었어요. 문서 사이트는 viewport 쉼표 뒤에 공백이 붙고 color-scheme meta가 title 뒤로 옮겨졌어요. 진화 화면 title의 세션 id는 이스케이프해서 넣어요.
+  - `htmlDocument`에 `viewport` 옵션을 더했어요. 영상 요약 리포트가 `viewport-fit=cover`를 이 옵션으로 넘겨요.
+- **HTML 문서 뼈대와 meta CSP를 design-system 한 곳에서 만들어요.** `ui/csp.ts`(`sha256Base64`, `cspHash`, `cspHashes`, `cspNonce`, `buildCsp`, `cspMeta`)와 `ui/document.ts`(`htmlDocument`)를 새로 두고 architecture, onboarding, PRD 뷰어, 요약 보관함, blick, explain-view, 합친 뷰어 페이지, 컨덕터 스냅샷이 이걸 써요. 화면마다 따로 두던 sha256 해시 계산과 정책 문자열 조립을 걷어 냈어요.
+  - 정책의 지시문과 출처는 그대로예요. 넓힌 지시문은 없어요.
+  - `htmlDocument`로 뼈대를 찍는 화면은 CSP meta가 charset 바로 뒤(explain-view는 generator meta 바로 뒤)에 와요. blick, explain-view, 합친 뷰어, PRD 뷰어는 viewport meta와 순서가 바뀌었어요. 컨덕터 스냅샷은 전처럼 viewport 뒤예요.
+  - PRD 뷰어와 요약 보관함은 뼈대 태그 사이 줄바꿈이 빠졌고 요약 보관함의 viewport content는 쉼표 뒤에 공백이 붙었어요(`width=device-width, initial-scale=1`). 브라우저가 그리는 화면은 같아요.
+  - 응답 헤더로 내는 CSP는 보관함(`LIBRARY_CSP`)만 옮겼어요. 영상 요약(`DIGEST_CSP`)과 컨덕터, 로컬 PR, peer 서버의 헤더 CSP는 아직 직접 조립해요.
+  - onboarding의 head 스크립트는 viewport meta 앞에서 viewport와 title 뒤로 옮겼어요. 여전히 head 안이라 첫 화면 전에 돌아요.
+- **MCP 도구들이 IR JSON 파일을 같은 로더로 읽어요.** prd, onboarding, research, architecture, architecture tour가 파일마다 따로 하던 경로 풀기와 파일 검사, 크기 검사, JSON 파싱을 `src/mcp/tools/ir-file.ts`의 `readIrJson` 하나로 해요. 에러 code와 문구는 도구마다 전과 같아요. repoRoot 밖 경로는 전처럼 onboarding만 막아요.
+  - research를 slug로 부르면 저장본도 irPath처럼 파일인지 봐요. 저장본 자리가 폴더면 `IR_NOT_FOUND`로 끝나요. 예전에는 폴더를 그대로 읽으려다 `IR_NOT_JSON`이 났어요. 5MB 상한은 전처럼 irPath에만 걸어요. render가 들여쓰기로 저장해서 저장본은 입력보다 커질 수 있어요.
+  - architecture irPath가 폴더면 전처럼 `IR_READ_ERROR`지만 메시지 끝 원인이 `EISDIR` 대신 "파일이 아니다"로 나와요. 없는 파일은 원인 문구가 `open` 대신 `stat` 오류로 나와요. 크기 상한은 여전히 없어요.
+  - architecture tour에 `tourDescriptions`를 줬는데 `tour.data.json` 자리가 폴더면 전처럼 `INVALID_INPUT`이지만 원인이 `EISDIR` 대신 "파일이 아니다"로 나와요. 깨진 JSON은 전처럼 파서 에러가 그대로 붙어요.
+- **MCP 도구들이 실패 응답을 같은 헬퍼로 만들어요.** 응답 꼴과 에러 code, 문구는 그대로예요.
+  - passthrough 도구 일곱 개(prd, onboarding, digest, architecture, research, architecture tour, blick 투영)가 파일마다 따로 두던 `fail`과 실패 타입을 `src/mcp/tools/tool-failure.ts` 하나로 써요. blick 투영만 `errors` 배열 없이 `code`와 `message`를 바로 싣는 꼴도 그대로예요. digest처럼 같은 code로 메시지를 여러 개 싣는 자리는 `failEach`를 써요.
+  - `formatError` 세 벌을 하나로 합쳤어요. 도구 열 개(peer, review, benchmark, agent, sync-kb, search-kb, generate-kb, pr, spec, execute)가 손으로 쓰던 `{ error }` 문자열도 같은 함수로 만들어요. 들여쓰기와 `error` 뒤에 붙는 칸의 순서는 자리마다 전과 같아요.
+- **스킬과 리뷰어 문서에 따로 적던 공통 절차를 공유 문서로 옮겼어요(#329).** 리뷰어 여덟 개의 맥락 활용 규칙은 `review-context.md`로, pr, review, review-reply, ship의 로컬 PR을 골라내는 절차는 `local-pr-lookup.md`로, slack-send, jira-create, presentation의 승인 규칙은 `approval-gate.md`로 모았어요. 아래 두 가지 말고는 스킬 동작이 그대로예요.
+  - pr 스킬만 `gestalt pr list --json`으로 적혀 있던 조회 명령을 도움말 꼴인 `gestalt pr --json list`로 맞췄어요. 두 꼴 모두 같은 결과를 내요.
+  - ship은 리베이스나 amend로 이력에서 떨어진 로컬 PR이 이 브랜치에서 만든 PR이면 head를 지금 HEAD로 맞춰 이어 써요. 멈추지 않고 한 줄로 알리고 완료 메시지에도 같은 줄을 실어요. 다른 브랜치의 PR로 보이면 말없이 빼고 어느 브랜치 것인지 못 가리면 멈춰서 물어요. 거기서 새로 만들기를 고르면 옛 PR을 `gestalt pr close`로 종료해요.
+- **viewer에 남아 있던 중복을 정리했어요.** 화면과 저장 파일 내용은 그대로예요.
+  - 영상 요약과 PRD, 온보딩, 리서치 저장소가 `shared/slug-store.ts`의 `SlugDirStore`를 같이 써요. slug 규칙은 `shared/slug.ts` 하나로 모았고 `digest/schema-base`의 `SLUG_PATTERN`은 다시 내보내요.
+  - 윤문 되돌려 넣기의 공통 검사(같은 경로 두 번, 모르는 경로, 원문이 바뀜, 빈 글, 표시 불일치)를 `shared/prose.ts`로 옮겼어요. 리서치는 digest를 import하지 않아요.
+  - 영상 요약과 PRD lint의 이슈 타입을 `shared/lint-issue.ts`의 `LintIssue` 하나로 모았어요. 옛 이름은 별칭으로 남겼어요.
+  - 글자 폭 어림을 design-system `visual/text-width.ts`로, 소수 둘째 자리 반올림을 `visual/round.ts`로 모았어요. 부르는 쪽이 계수를 넘겨서 폭 값은 그대로예요.
+  - 리서치 저장소가 상대 경로로 받은 repoRoot를 절대 경로로 풀어서 써요.
+
+### Fixed
+
+- **정규식 언어 플러그인 다섯 개(java, kotlin, go, python, objc)가 선언을 놓치거나 잘못 잇던 자리를 고쳤어요.** 파서 버전을 3으로 올려서 다음 빌드 때 저장소 전체를 한 번 다시 인덱싱해요. TS 인터페이스 CONTAINS 엣지로 버전 2에서 이미 다시 인덱싱한 저장소도 한 번 더 인덱싱해요. 그 뒤로 해당 언어 파일의 노드와 엣지가 바뀔 수 있어요.
+  - java는 `//` 줄과 `/* */` 구간 안에 주석 처리한 메서드를 더 이상 노드로 만들지 않아요. 문자열과 문자 리터럴, 여러 줄 텍스트 블록(`"""`) 안의 `//`, `/*`(`"image/*"` 같은)는 주석으로 보지 않아요.
+  - kotlin은 `fun <T> name(` 꼴 함수를 잡고 `data class X(...) : Base(...)`처럼 주 생성자 뒤에 온 상위 타입도 INHERITS로 이어요. `<T : Comparable<T>>`나 `(f: (Int) -> Unit)`처럼 한 단계 중첩한 꺾쇠와 괄호까지 읽어요. 점 없는 `import Foo`도 엣지로 남겨요.
+  - go는 `alias "path"`, `_ "path"`, `. "path"`처럼 별칭이 붙은 import와 들여쓴 `func` 선언을 잡아요.
+  - python은 중첩 클래스를 파일 대신 바깥 클래스 아래에 두고 클래스 안 메서드는 들여쓰기 칸 수와 상관없이 잡아요. 4칸 들여쓴 `def`는 함수 안쪽이어도 전처럼 잡고 메서드 안 함수처럼 더 깊은 중첩 함수는 건너뛰어요. 여러 줄 문자열은 구분자(`"""`, `'''`)를 맞춰 따라가고 괄호나 역슬래시로 앞 줄에서 이어지는 줄은 들여쓰기가 얕아도 스코프를 닫지 않아요(여러 줄 시그니처와 반환 타입, 함수 본문의 여러 줄 식).
+  - objc는 `@interface`와 `@implementation`에 같이 나온 메서드를 노드 하나로 남겨요.
+- **KB 문서에 파일에 든 선언 목록이 안 나오고 앞 20줄만 나오던 문제를 고쳤어요.** `ges_generate_kb`가 파일 경로를 함수 id처럼 조회해서 결과가 늘 비어 있었어요. 이제 파일 노드에서 CONTAINS를 따라 닿는 함수, 클래스, 타입을 `### Functions` 같은 절로 적어요. Java와 Objective-C처럼 메서드를 클래스 밑에 붙이는 언어도 메서드까지 나와요. `CodeGraphEngine.fileDeclarations`가 새로 생겼어요. TS 인터페이스와 타입 별칭은 파일에 CONTAINS로 안 붙어 있어서 이번에 이었어요. 이미 만든 그래프는 다음 빌드나 KB 생성 때 한 번 전부 다시 파싱해요.
+- **로컬 임베딩을 동시에 부르면 모델을 두 번 받던 문제를 고쳤어요.** `LocalEmbeddingProvider`가 로딩 중인 Promise를 들고 있다가 같이 기다리게 했고 로딩이 실패하면 다음 호출에서 다시 받아요.
+- **explain-view에서만 저장된 테마가 안 먹던 문제를 고쳤어요.** 다른 화면처럼 head에 테마 부트 스크립트를 싣고 CSP `script-src`에 그 해시를 더했어요.
+- **Evaluate의 계획 대비 구조 대조가 계획한 공개 API를 작업 트리에서 찾아요.** 세션 PR이 머지된 뒤 미뤄 둔 evaluate를 돌리면 실행 시작 커밋에 계획한 이름이 이미 들어가 있어서 그 이름이 코드에 다 있어도 "계획했는데 안 생긴 공개 API"로 걸렸어요.
+  - 새로 생긴 항목에서 계획 이름을 못 찾았을 때만 작업 트리의 공개 API 항목을 한 번 더 추출해서 찾아봐요. 다 찾으면 추출을 더 안 돌려요.
+  - 계획에 없던 공개 API는 지금처럼 실행 시작 커밋 이후 새로 생긴 항목으로만 봐요.
+  - `ExecuteCodeGraph` 포트에 한 시점의 항목을 돌려주는 `structureItemsAt`을 더했어요.
+- **Evaluate의 계획 대비 구조 대조가 심볼 이름만 적은 계획을 맞춰요.** ts-public-api 항목 이름이 `진입점#심볼` 꼴이라 계획에 `readLlmJson`처럼 이름만 적으면 늘 "계획했는데 안 생긴 공개 API"로 걸렸어요.
+  - 계획 이름에 `#`이 없으면 항목 이름의 `#` 뒤 심볼 이름과도 맞춰요. `#`이 있으면 지금처럼 전체 이름으로만 맞춰요.
+  - 같은 심볼 이름이 여러 진입점에서 나오면 이름 하나로 다 맞아요. 하나만 지정하려면 전체 이름을 적어요.
+  - 심볼을 거느린 진입점 항목(`ts-entry`, `api-entry`)은 계획과 대조하지 않아요. 거느렸는지는 `진입점#`으로 시작하는 새 심볼로 보고 `#utils` 같은 tsconfig 별칭 진입점도 똑같이 봐요. 심볼이 하나도 없는 새 진입점은 그대로 대조해요.
+  - 계획한 심볼의 필드와 멤버는 계획한 것으로 보고 계획에 없던 심볼은 그 필드까지 늘어놓지 않고 심볼 한 줄만 적어요.
+  - 이름만 적어도 맞는 건 TS와 mcp, Go예요. Rust는 `a::B`, C#은 `Ns.Cls`까지 적어야 맞고 Swift 오버로드는 전체 이름을 적어요. 괄호와 대괄호, 꺾쇠 안의 `.`는 멤버 경계로 안 봐서 오버로드와 인덱서, 제네릭 메서드도 타입 한 줄로 모아요. C# 변환 연산자는 `.operator`에서 끊고 Swift 점 연산자는 점 두 개가 이어지는 첫 점에서 끊어요.
+  - TS에서 식별자가 아닌 이름으로 내보낸 항목(`export { x as "foo-bar" }`)은 전체 이름을 적었을 때만 맞춰요. 진입점 이름만 적은 계획으로는 안 덮여요.
+
 ## [0.196.0] - 2026-12-14
 
 ### Added
