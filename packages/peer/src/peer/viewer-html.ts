@@ -1,10 +1,7 @@
-import {
-  THEME_BOOT_JS,
-  THEME_SWITCH_JS,
-  digestThemeCss,
-} from '#design-system/theme/theme-color.js';
+import { THEME_SWITCH_JS, digestThemeCss } from '#design-system/theme/theme-color.js';
 import { THEME_POP_CSS, graphThemePicker } from '#design-system/theme/graph-theme.js';
 import { UI_CSS } from '#design-system/ui/css.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 
 export const VIEWER_WARNING = '비밀값 패턴은 가리지만 전부 잡지는 못해요.';
 
@@ -34,14 +31,12 @@ export function renderViewerHtml(
   maxViewers: number,
   { canSend = false, canAnswer = false, canExcerpt = false }: ViewerAbilities = {},
 ): string {
-  return `<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<title>gestalt peer</title>
-<style nonce="${nonce}">${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}</style>
+  return htmlDocument({
+    title: 'gestalt peer',
+    themeBoot: true,
+    nonce,
+    lineBreaks: true,
+    head: `<style nonce="${nonce}">${digestThemeCss()}${UI_CSS}${THEME_POP_CSS}</style>
 <style nonce="${nonce}">
   body { font: var(--gestalt-type-body-size)/var(--gestalt-type-body-line) -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0;
     background: var(--bg); color: var(--fg); }
@@ -109,11 +104,8 @@ export function renderViewerHtml(
     header, main, footer { padding-left: 12px; padding-right: 12px; }
     footer form, .ask form { flex-direction: column; }
   }
-</style>
-<script nonce="${nonce}">${THEME_BOOT_JS}</script>
-</head>
-<body>
-<header>
+</style>`,
+    body: `<header>
   <div class="head-row">
     <h1 id="title">gestalt peer</h1>
     ${graphThemePicker()}
@@ -588,8 +580,6 @@ ${
   };
 })();
 </script>
-<script nonce="${nonce}">${THEME_SWITCH_JS}</script>
-</body>
-</html>
-`;
+<script nonce="${nonce}">${THEME_SWITCH_JS}</script>`,
+  });
 }
