@@ -44,17 +44,21 @@ function matchesNonEmpty(key: string, subpath: string): boolean {
 /**
  * 패턴 키의 대상. 조건부 대상은 와일드카드 없는 항목과 같은 순서로 고른다. 공유 pickConditionTarget과
  * 달리 `./`로 시작하지 않는 문자열은 잘못된 대상이라 배열의 다음 원소로 넘어가고 고른 조건의 값이
- * `null`이면 그 키가 막힌 것이라 `null`을 돌려준다
+ * `null`이면 그 키가 막힌 것이라 `null`을 돌려준다. 배열은 Node처럼 `null` 원소를 건너뛰고 다음 원소를
+ * 보며 빈 배열이나 대상 없이 `null`만 있던 배열은 막힌 것으로 본다
  */
 function pickPatternTarget(value: unknown): string | null | undefined {
   if (value === null) return null;
   if (typeof value === 'string') return value.startsWith('./') ? value : undefined;
   if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+    let blocked = false;
     for (const v of value) {
       const t = pickPatternTarget(v);
-      if (t !== undefined) return t;
+      if (t === null) blocked = true;
+      else if (t !== undefined) return t;
     }
-    return undefined;
+    return blocked ? null : undefined;
   }
   if (!isRecord(value)) return undefined;
   const keys = [...CONDITION_ORDER.filter((k) => k in value), ...Object.keys(value)];
@@ -138,7 +142,7 @@ function starCandidates(rest: string, targetSuffix: string): string[] {
  * - `*`는 Node 규칙대로 subpath와 대상에 같은 문자열로 들어간다. 대상에 `*`가 둘 이상인 항목은
  *   지원하지 않는다. 첫 `*` 뒤를 글자 그대로 맞추므로 그런 항목에서는 진입점이 안 나온다
  * - 조건부 대상은 와일드카드 없는 항목과 같은 우선순위(`types`, `import`, `default` …)로 고른다.
- *   고른 조건이 `null`이면 그 키는 막힌 것으로 본다
+ *   고른 조건이 `null`이거나 빈 배열이면 그 키는 막힌 것으로 본다. 배열 안 `null` 원소는 건너뛴다
  * - 파일마다 그 subpath에 Node가 실제로 고르는 키가 이 패턴일 때만 넣는다. 더 구체적인 키나
  *   `null`로 막은 키가 먼저 맞으면 소비자는 이 패턴으로 그 파일을 못 부른다
  * - 후보 subpath를 대상에 넣어 와일드카드 없는 진입점과 같은 방법으로 풀었을 때 그 파일로

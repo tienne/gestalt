@@ -278,7 +278,7 @@ describe('ts-public-api의 exports 와일드카드', () => {
     ]);
   });
 
-  it('* 자리가 비면 안 맞고 ./로 시작하지 않는 대상과 null 조건은 그 키를 못 쓴다', async () => {
+  it('* 자리가 비면 안 맞고 ./로 시작하지 않는 대상과 null 조건, 빈 배열 조건은 그 키를 못 쓰고 배열 안 null은 건너뛴다', async () => {
     const doc = await patternDoc({
       'packages/p/package.json': JSON.stringify({
         name: '@w/p',
@@ -288,6 +288,8 @@ describe('ts-public-api의 exports 와일드카드', () => {
           './arr/*': ['src/*.ts', './src/*.ts'],
           './bad/*': 'src/*.ts',
           './blk/*': { types: null, default: './src/*.ts' },
+          './e/*': { types: [], default: './src/*.ts' },
+          './n/*': [null, './src/*.ts'],
         },
       }),
       'packages/p/src/b.ts': 'export const b = 1;\n',
@@ -295,6 +297,7 @@ describe('ts-public-api의 exports 와일드카드', () => {
     expect(entryLines(doc)).toEqual([
       '@w/p/a/b packages/p/src/b.ts ./a/*',
       '@w/p/arr/b packages/p/src/b.ts ./arr/*',
+      '@w/p/n/b packages/p/src/b.ts ./n/*',
     ]);
   });
 
