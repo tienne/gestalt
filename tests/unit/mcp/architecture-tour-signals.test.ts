@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import {
   readStackSignals,
   envNames,
+  listRepoFiles,
+  WALK_FILE_LIMIT,
   goDeps,
   importsOf,
   npmDeps,
@@ -166,5 +168,54 @@ describe('투어 매니페스트 읽기', () => {
 
     const signals = readStackSignals(root, ['.env.example', 'web/.env.sample']);
     expect(signals.env).toEqual(['INSIDE_NAME']);
+  });
+});
+
+describe('git 레포가 아닐 때 파일 목록 훑기', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  function scratch(): string {
+    const root = resolve(tmpdir(), `tour-walk-${randomUUID()}`);
+    mkdirSync(root, { recursive: true });
+    dirs.push(root);
+    return root;
+  }
+
+  it('상한과 같은 개수면 잘리지 않고 하나 넘치면 잘렸다고 알린다', { timeout: 60_000 }, () => {
+    const root = scratch();
+    for (let i = 0; i < WALK_FILE_LIMIT; i++) writeFileSync(join(root, `f${i}.txt`), '');
+
+    const exact = listRepoFiles(root);
+    expect(exact.files).toHaveLength(WALK_FILE_LIMIT);
+    expect(exact.truncated).toBe(false);
+
+    writeFileSync(join(root, 'extra.txt'), '');
+    const over = listRepoFiles(root);
+    expect(over.files).toHaveLength(WALK_FILE_LIMIT);
+    expect(over.truncated).toBe(true);
+  });
+
+  it('루트 아래 네 단계 디렉토리까지만 내려가고 건너뛸 디렉토리는 어느 깊이든 뺀다', () => {
+    const root = scratch();
+    const files = [
+      'a/b/c/d/in.ts',
+      'a/b/c/d/e/out.ts',
+      'node_modules/x.js',
+      'web/dist/y.js',
+      'pkg/build/z.js',
+      'src/app.ts',
+    ];
+    for (const rel of files) {
+      mkdirSync(join(root, rel, '..'), { recursive: true });
+      writeFileSync(join(root, rel), '');
+    }
+
+    expect(listRepoFiles(root)).toEqual({
+      files: ['a/b/c/d/in.ts', 'src/app.ts'],
+      truncated: false,
+    });
   });
 });

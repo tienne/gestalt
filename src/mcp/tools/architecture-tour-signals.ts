@@ -2,12 +2,13 @@
  * 투어가 레포에서 읽는 단서. 파일 목록, 매니페스트와 .env 예시에서 뽑는 스택 신호, 코드 파일의 외부 import,
  * package.json의 진입점 후보와 이름이다. viewer의 stack-match와 layer-evidence가 이 값을 받는다
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { basename, extname, resolve } from 'node:path';
 import { isInsideRoot } from '#core/utils/inside-root.js';
 import type { ImportEvidence } from '#viewer/architecture/layer-evidence.js';
 import type { ManifestDependency, StackSignals } from '#viewer/architecture/stack-match.js';
 import { runGit } from '#core/utils/git.js';
+import { walkFiles } from '#core/utils/walk-files.js';
 
 /** 파일 하나를 읽는 크기 상한 */
 export const SCAN_BYTES_LIMIT = 256 * 1024;
@@ -60,32 +61,16 @@ export function listRepoFiles(repoRoot: string): RepoFiles {
   } catch {
     // git 레포가 아니면 아래에서 직접 훑는다
   }
-  const files: string[] = [];
-  let truncated = false;
-  const walk = (dir: string, rel: string, depth: number): void => {
-    if (depth > WALK_DEPTH || truncated) return;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries.sort((a, b) => byPath(a.name, b.name))) {
-      const path = rel === '' ? e.name : `${rel}/${e.name}`;
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) walk(resolve(dir, e.name), path, depth + 1);
-      } else if (e.isFile()) {
-        if (files.length >= WALK_FILE_LIMIT) {
-          truncated = true;
-          return;
-        }
-        files.push(path);
-      }
-      if (truncated) return;
-    }
+  // 한 개 더 모아 보고 넘치면 상한에 걸린 것으로 본다. 딱 상한만큼 있으면 잘린 게 아니다
+  const walked = walkFiles(repoRoot, {
+    skipDirs: SKIP_DIRS,
+    maxDepth: WALK_DEPTH,
+    limit: WALK_FILE_LIMIT + 1,
+  });
+  return {
+    files: walked.slice(0, WALK_FILE_LIMIT).sort(byPath),
+    truncated: walked.length > WALK_FILE_LIMIT,
   };
-  walk(repoRoot, '', 0);
-  return { files: files.sort(byPath), truncated };
 }
 
 function inSkippedDir(path: string): boolean {

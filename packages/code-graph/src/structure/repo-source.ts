@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { GIT_READ_CONFIG, runGit as runCoreGit, spawnGit } from '#core/utils/git.js';
+import { walkFiles } from '#core/utils/walk-files.js';
 import { compareCodeUnits } from './serialize.js';
 
 /**
@@ -44,10 +45,6 @@ export function runGit(repoRoot: string, args: string[]): string {
   return runCoreGit(repoRoot, args, { config: GIT_READ_CONFIG, maxBuffer: GIT_OUTPUT_MAX_BYTES });
 }
 
-function toPosix(p: string): string {
-  return sep === '/' ? p : p.split(sep).join('/');
-}
-
 /** repoRoot가 git 작업 트리의 최상위인지. 하위 디렉토리면 파일 목록을 직접 걷는다 */
 export function isGitToplevel(repoRoot: string): boolean {
   try {
@@ -59,18 +56,13 @@ export function isGitToplevel(repoRoot: string): boolean {
   }
 }
 
+// 워크트리의 `.git`은 파일이라 디렉토리 목록만으로는 안 빠진다. 같은 이름의 파일도 거른다
 function walk(root: string): string[] {
-  const out: string[] = [];
-  const visit = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (WALK_SKIP.has(entry.name)) continue;
-      const abs = join(dir, entry.name);
-      if (entry.isDirectory()) visit(abs);
-      else if (entry.isFile()) out.push(toPosix(relative(root, abs)));
-    }
-  };
-  visit(root);
-  return out;
+  return walkFiles(root, {
+    skipDirs: WALK_SKIP,
+    filter: (rel) => !WALK_SKIP.has(posix.basename(rel)),
+    onReadError: 'throw',
+  });
 }
 
 function splitNul(raw: string): string[] {

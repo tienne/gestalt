@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join, relative, sep } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { log } from '#core/core/log.js';
 import { failureText } from './github-backend.js';
 import { isHarnessPath } from './identifiers.js';
@@ -9,6 +9,7 @@ import { resolveRemoteUrl } from './remote-url.js';
 import { tryGit } from '#core/utils/git.js';
 import { githubRepoOf, type GitRemote } from '#core/utils/git-remote.js';
 import { runGh } from '#core/utils/gh.js';
+import { BASE_SKIP_DIRS, walkFiles } from '#core/utils/walk-files.js';
 
 export { isHarnessPath };
 
@@ -215,39 +216,7 @@ export function githubRepositoryName(root: string): string | undefined {
 
 // ── 하네스 문서 수집 ──────────────────────────────────
 
-const SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  '.gestalt',
-  '.gestalt-test',
-  'dist',
-  'coverage',
-]);
-
-// node_modules 같은 큰 트리를 들어가기 전에 잘라야 해서 recursive 옵션 대신 직접 내려간다.
-// 심링크는 따라가지 않는다. 같은 문서를 두 번 읽거나 레포 밖으로 나가지 않게 하려는 것이다.
-function walkFiles(root: string): string[] {
-  const out: string[] = [];
-  const stack = [root];
-  while (stack.length > 0) {
-    const dir = stack.pop()!;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const e of entries) {
-      const abs = join(e.parentPath, e.name);
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) stack.push(abs);
-      } else if (e.isFile()) {
-        out.push(relative(root, abs).split(sep).join('/'));
-      }
-    }
-  }
-  return out.sort();
-}
+const SKIP_DIRS = [...BASE_SKIP_DIRS, '.gestalt', '.gestalt-test', 'dist', 'coverage'];
 
 interface DetectionInputs {
   harnessDocs: string[];
@@ -255,7 +224,8 @@ interface DetectionInputs {
 }
 
 function collectDetectionInputs(repoRoot: string): DetectionInputs {
-  const files = walkFiles(repoRoot);
+  // 심링크는 따라가지 않는다. 같은 문서를 두 번 읽거나 레포 밖으로 나가지 않게 하려는 것이다
+  const files = walkFiles(repoRoot, { skipDirs: SKIP_DIRS }).sort();
   const harnessDocs = files.filter(isHarnessPath);
   const mcpPackageManifests = files.filter((f) => {
     if (basename(f) !== 'package.json') return false;

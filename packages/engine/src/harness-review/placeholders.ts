@@ -6,8 +6,10 @@
  * 자기 레포에 경로가 있으면 거기서 끝낸다. 다른 레포에도 같은 경로가 있는 흔한 경우의 오탐을 막으려는 순서다.
  * 여러 레포에 맞거나 하나도 안 맞으면 코드가 정하지 않고 LLM 판정 후보로 넘긴다.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { walkFiles } from '#core/utils/walk-files.js';
+import { DOC_SCAN_SKIP_DIRS } from './doc-skip-dirs.js';
 import type { Placeholder } from './types.js';
 
 export interface PlaceholderRepo {
@@ -56,8 +58,6 @@ export const GENERIC_DOC_NAMES: ReadonlySet<string> = new Set([
   'code_of_conduct.md',
   'security.md',
 ]);
-
-const SKIP_DIRS = new Set(['node_modules', '.git', '.gestalt', '.gestalt-test', 'dist']);
 
 // {NAME_ROOT}, ${NAME_ROOT}, $NAME_ROOT 뒤에 `/경로`가 이어지는 꼴
 const TOKEN_PATH =
@@ -140,17 +140,14 @@ function resolveOne(
   };
 }
 
+// 예전 재귀 readdir처럼 디렉토리 심링크 안의 md도 그 경로로 한 번 더 세고 못 읽는 디렉토리에서는 던진다
 function listMarkdown(dir: string): string[] {
-  const out: string[] = [];
-  const entries = readdirSync(dir, { recursive: true, withFileTypes: true });
-  for (const e of entries) {
-    if (!e.isFile() || !e.name.endsWith('.md')) continue;
-    const abs = join(e.parentPath, e.name);
-    const rel = abs.slice(dir.length + 1);
-    if (rel.split('/').some((seg) => SKIP_DIRS.has(seg))) continue;
-    out.push(rel);
-  }
-  return out.sort();
+  return walkFiles(dir, {
+    skipDirs: DOC_SCAN_SKIP_DIRS,
+    followDirSymlinks: true,
+    onReadError: 'throw',
+    filter: (rel) => rel.endsWith('.md'),
+  }).sort();
 }
 
 /**

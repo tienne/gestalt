@@ -1,8 +1,9 @@
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import type { SearchBackend, SearchBackendKind } from './types.js';
 import { errorMessage } from '#core/core/errors.js';
 import { spawnGit } from '#core/utils/git.js';
+import { BASE_SKIP_DIRS, walkFiles } from '#core/utils/walk-files.js';
 
 export interface SearchHit {
   /** owner/name 표기 */
@@ -65,7 +66,7 @@ export const DEFAULT_MAX_HITS_PER_REPO = 100;
 export const MAX_HIT_TEXT_LENGTH = 300;
 
 const MAX_FILE_BYTES = 1_000_000;
-const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
+const SKIPPED_DIRS = new Set(BASE_SKIP_DIRS);
 
 export interface LocalRepoSource {
   /** owner/name */
@@ -231,12 +232,13 @@ function parseGrepLines(source: LocalRepoSource, stdout: string, prefix: string)
 }
 
 function grepWorktree(source: LocalRepoSource, identifier: string): SearchHit[] {
-  const entries = readdirSync(source.dir, { recursive: true, withFileTypes: true });
-  const files = entries
-    .filter((d) => d.isFile())
-    .map((d) => relative(source.dir, join(d.parentPath, d.name)).split(sep).join('/'))
-    .filter((p) => !isSkippedPath(p))
-    .sort();
+  // 예전 재귀 readdir처럼 디렉토리 심링크 안으로도 내려간다. `.git` 파일(워크트리)은 filter가 뺀다
+  const files = walkFiles(source.dir, {
+    skipDirs: SKIPPED_DIRS,
+    followDirSymlinks: true,
+    onReadError: 'throw',
+    filter: (p) => !isSkippedPath(p),
+  }).sort();
 
   const hits: SearchHit[] = [];
   for (const path of files) {

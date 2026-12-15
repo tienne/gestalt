@@ -11,8 +11,10 @@
  * 코드 파일은 보지 않는다. 코드 속 룰 목록 사본이 어긋날 때는 금지어가 남는 게 아니라
  * 룰 ID가 목록에서 빠지는 꼴이다. 금지어 grep으로는 안 잡히고 주석의 흔한 말만 걸린다.
  */
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
+import { walkFiles } from '#core/utils/walk-files.js';
+import { DOC_SCAN_SKIP_DIRS } from './doc-skip-dirs.js';
 import type { ReferenceCandidate } from './types.js';
 
 export type TermKind = 'ko' | 'en';
@@ -62,7 +64,6 @@ const DEFAULT_CONTEXT = 2;
 const RULEBOOK_NAMES = ['ai-tell-quick-rules.md', 'style-guide.md'];
 // 변경 이력은 지난 표현을 그대로 옮겨 적는 자리라 지시문이 아니다. 라벨링한 27건이 전부 오염이 아니었다
 const CHANGE_LOG_NAME = /^CHANGELOG\.md$/i;
-const SKIP_DIRS = new Set(['node_modules', '.git', '.gestalt', '.gestalt-test', 'dist']);
 
 // 룰 ID 칸이면 패턴 칸만, 그 밖의 표는 헤더 이름으로 처방 칸을 뺀다.
 // "허용 | 금지" 표의 허용 칸도 처방이다. 안 빼면 허용 예시의 토큰 이름이 금지어가 된다
@@ -386,15 +387,14 @@ function normalize(term: string): string {
 
 function discoverRulebooks(repoRoot: string, explicit?: string[]): string[] {
   if (explicit) return explicit.map((p) => join(repoRoot, p));
-  return readdirSync(repoRoot, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && RULEBOOK_NAMES.includes(e.name))
-    .map((e) => join(e.parentPath, e.name))
-    .filter(
-      (abs) =>
-        !relative(repoRoot, abs)
-          .split('/')
-          .some((seg) => SKIP_DIRS.has(seg)),
-    );
+  return walkFiles(repoRoot, {
+    skipDirs: DOC_SCAN_SKIP_DIRS,
+    followDirSymlinks: true,
+    onReadError: 'throw',
+    filter: (rel) => RULEBOOK_NAMES.includes(basename(rel)),
+  })
+    .map((rel) => join(repoRoot, rel))
+    .sort();
 }
 
 /**
@@ -498,19 +498,17 @@ export function termPatterns(term: SearchTerm): Array<{ regex: RegExp; exact: bo
   return patterns;
 }
 
-// 재귀 readdir은 디렉토리 심링크(루트 skills → plugin/skills) 안까지 내려가 같은 파일을 두 번 센다.
+// 디렉토리 심링크(루트 skills → plugin/skills) 안까지 내려가면 같은 파일을 두 번 센다.
 // 실제 경로로 한 번만 남긴다. 정렬 뒤에 거르므로 앞선 경로 쪽이 남는다
 function markdownFiles(repoRoot: string): string[] {
   const seen = new Set<string>();
-  return readdirSync(repoRoot, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.md') && !CHANGE_LOG_NAME.test(e.name))
-    .map((e) => join(e.parentPath, e.name))
-    .filter(
-      (abs) =>
-        !relative(repoRoot, abs)
-          .split('/')
-          .some((seg) => SKIP_DIRS.has(seg)),
-    )
+  return walkFiles(repoRoot, {
+    skipDirs: DOC_SCAN_SKIP_DIRS,
+    followDirSymlinks: true,
+    onReadError: 'throw',
+    filter: (rel) => rel.endsWith('.md') && !CHANGE_LOG_NAME.test(basename(rel)),
+  })
+    .map((rel) => join(repoRoot, rel))
     .sort()
     .filter((abs) => {
       const real = realpathSync(abs);
