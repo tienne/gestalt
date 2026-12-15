@@ -42,6 +42,8 @@ interface StructuralResult {
 
 계획의 continuity 단계에서 `plannedStructure`를 냈으면 Stage 1에 `structure-verdict` 줄이 하나 더 붙어요. 실행 시작 때 잡아 둔 커밋(`workingTreeBaseline.head`)과 지금 작업 트리의 구조를 비교해서 계획에 적은 이름과 맞춰 봐요. LLM 판단 없이 이름으로만 맞추고 하나라도 어긋나면 종료 코드 1이라 lint나 test가 실패한 것과 똑같이 Short-Circuit 돼요.
 
+계획에 없던 것이 생겼는지는 비교에서 새로 생긴 항목으로 보고 계획한 공개 API가 안 생겼는지는 작업 트리에 그 이름이 있는지로 봐요. 세션 PR이 머지된 뒤에 미뤄 둔 evaluate를 돌리면 실행 시작 커밋에 이미 계획한 이름이 들어가 있어서 새로 생긴 항목이 없거든요. 그래서 새로 생긴 항목에서 계획 이름을 다 찾으면 그대로 끝내고 못 찾은 이름이 있을 때만 작업 트리의 공개 API를 한 번 더 추출해서 찾아봐요. 이 레포에서 재 보면 항목 6천여 개를 0.4~0.6초에 뽑아요. 다시 추출하다 실패하면 새로 생긴 항목으로만 판정해요.
+
 ```typescript
 interface PlannedStructure {
   modules?: string[]; // 새로 만들 워크스페이스 패키지
@@ -55,7 +57,7 @@ interface PlannedStructure {
 | `unplanned-module` | 계획에 없는 패키지가 생겼어요 |
 | `missing-module` | 계획한 패키지가 안 생겼어요 |
 | `unplanned-public-api` | 계획에 없는 공개 API가 추가되거나 이름이 바뀌었어요 |
-| `missing-public-api` | 계획한 공개 API가 안 생겼어요 |
+| `missing-public-api` | 계획한 공개 API가 작업 트리에 없어요 |
 | `unplanned-dependency` | 계획에 없는 의존이 생겼어요 |
 | `reversed-dependency` | 계획한 의존이 반대 방향으로 생겼어요 |
 
@@ -65,11 +67,11 @@ interface PlannedStructure {
 
 계획에 없던 타입에 멤버가 여럿 생겨도 타입 한 줄로만 적어요. 멤버 경계를 찾을 때 괄호와 대괄호 안은 시그니처나 인덱서 매개변수라 안 봐요. 그래서 Swift 오버로드와 C# 인덱서(`this[N.Order]`)가 같은 타입 아래로 모여요. 꺾쇠 안도 제네릭 타입 인자라 안 봐요. C# 추출기는 제네릭 메서드의 반환 타입까지 이름에 담아 `Ns.Cls<T,U>.List<System.String> Find<A>(string)`을 내는데 이것도 `Ns.Cls<T,U>` 아래로 모여요. C# 변환 연산자(`operator N.Money`)는 `.operator`에서 끊어요. Swift 점 연산자(`T....`, `T..+.`)는 점 두 개가 이어지면 그 첫 점에서 끊어요.
 
-TS 내보내기 가운데 `export { x as "Planned#y" }`처럼 문자열로 내보내 이름에 `#`이나 `.`이 든 것은 전체 이름을 적었을 때만 맞춰요. 그대로 두면 `lib#Planned#y`는 계획한 `y`로, `lib#Planned.x`는 계획한 `Planned`의 필드로 읽혀서요. 문자열 필드 키는 아직 못 가려요. `'application/vnd.api'`처럼 점이 든 키는 계획에 없던 공개 API 한 줄로 따로 걸리고 `'#id'` 키는 계획한 `id`를 채운 것으로 잡혀요. 추출기가 문자열 키를 인용해서 내보내야 고칠 수 있는 한계예요.
+TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar" }`처럼 식별자가 아닌 이름으로 내보낸 것은 전체 이름을 적었을 때만 맞춰요. 그대로 두면 `lib#Planned#y`는 계획한 `y`로, `lib#Planned.x`는 계획한 `Planned`의 필드로 읽혀서요. 진입점 이름만 적은 계획으로도 안 덮여서 `lib`을 적어도 `lib#Planned#y`는 계획에 없던 공개 API로 걸려요. 문자열 필드 키는 아직 못 가려요. `'application/vnd.api'`처럼 점이 든 키는 계획에 없던 공개 API 한 줄로 따로 걸리고 `'#id'` 키는 계획한 `id`를 채운 것으로 잡혀요. 추출기가 문자열 키를 인용해서 내보내야 고칠 수 있는 한계예요.
 
 계획에 안 적은 칸은 안 봐요. `publicApi`를 안 적었으면 공개 API가 몇 개 늘어도 통과예요. 빈 배열(`publicApi: []`)은 하나도 안 만든다는 뜻이라 공개 API가 하나만 생겨도 걸려요. 구조를 안 바꾸는 계획이면 `plannedStructure`를 통째로 빼면 돼요. 계획한 의존이 안 생긴 건 어긋남으로 안 쳐요. 다른 경로로 이미 닿아 있을 수 있어서예요.
 
-비교는 코드 그래프 패키지가 해요. engine은 `ExecuteCodeGraph` 포트의 `structureSummary`로 받아 쓰고 code-graph를 직접 부르지 않아요. 포트가 없거나 기준 커밋이 없거나 비교가 실패하면 이 줄을 빼고 나머지 판정은 그대로 해요. 비교 방식은 [구조 추출](./structure.md)과 [구조 규칙](./structure-rules.md)을 보면 돼요.
+비교는 코드 그래프 패키지가 해요. engine은 `ExecuteCodeGraph` 포트의 `structureSummary`로 비교 요약을, `structureItemsAt`으로 작업 트리의 공개 API 항목을 받아 쓰고 code-graph를 직접 부르지 않아요. 포트가 없거나 기준 커밋이 없거나 비교가 실패하면 이 줄을 빼고 나머지 판정은 그대로 해요. 비교 방식은 [구조 추출](./structure.md)과 [구조 규칙](./structure-rules.md)을 보면 돼요.
 
 ### Stage 2: Contextual
 
