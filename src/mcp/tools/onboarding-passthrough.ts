@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync, type Stats } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, statSync, type Stats } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { onboardingGuide } from '#viewer/onboarding/guide.js';
 import { lintOnboarding, onboardingErrors, type OnboardingIssue } from '#viewer/onboarding/lint.js';
@@ -7,10 +7,10 @@ import { renderOnboardingHtml } from '#viewer/onboarding/render.js';
 import { onboardingSchema, type Onboarding, type Reader } from '#viewer/onboarding/schema.js';
 import { isValidOnboardingSlug, OnboardingStore } from '#viewer/onboarding/store.js';
 import { log } from '#core/core/log.js';
-import { isInsideRoot } from '#core/utils/inside-root.js';
 import type { OnboardingToolInput } from '../schemas.js';
 import { errorMessage } from '#core/core/errors.js';
 import { fail, type ToolFailure } from './tool-failure.js';
+import { readIrJson, type IrReadReason } from './ir-file.js';
 
 const MAX_IR_BYTES = 5 * 1024 * 1024;
 
@@ -39,44 +39,40 @@ type Loaded = { ok: true; ir: Onboarding; fromFile: boolean } | ToolFailure;
 const shownPath = (input: OnboardingToolInput): string =>
   input.irPath ?? `.gestalt/onboarding/${input.slug ?? ''}/onboarding.json`;
 
-/** 경로를 글자로만 보고 repoRoot 밖이면 true. 파일을 건드리기 전에 거른다 */
-function outsideByName(repoRoot: string, path: string): boolean {
-  const rel = relative(repoRoot, path);
-  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-}
+const IR_READ_FAILURE: Record<
+  IrReadReason,
+  { code: string; message: (input: OnboardingToolInput) => string }
+> = {
+  outside: { code: 'IR_PATH_OUTSIDE', message: () => 'irPath는 repoRoot 안에 있어야 한다' },
+  'not-found': {
+    code: 'IR_NOT_FOUND',
+    message: (input) => `onboarding.json이 없다: ${shownPath(input)}`,
+  },
+  'too-large': { code: 'IR_TOO_LARGE', message: () => 'onboarding.json이 5MB를 넘는다' },
+  unreadable: {
+    code: 'IR_UNREADABLE',
+    message: (input) => `onboarding.json을 읽지 못했다: ${shownPath(input)}`,
+  },
+  // 파서 메시지에 파일 내용 일부가 섞여 나오므로 그대로 돌려주지 않는다
+  'not-json': { code: 'IR_NOT_JSON', message: () => 'onboarding.json이 JSON 형식이 아니다' },
+};
 
 /** irPath가 있으면 그 파일을, 없으면 slug 저장본을 읽어 스키마로 검사한다. irPath는 repoRoot 안만 받는다 */
 function loadIr(input: OnboardingToolInput, repoRoot: string): Loaded {
   let path: string;
   if (input.irPath) {
-    path = resolve(repoRoot, input.irPath);
-    if (outsideByName(repoRoot, path))
-      return fail('IR_PATH_OUTSIDE', 'irPath는 repoRoot 안에 있어야 한다');
+    path = input.irPath;
   } else {
     if (!isValidOnboardingSlug(input.slug))
       return fail('INVALID_SLUG', 'irPath나 올바른 slug가 필요하다');
     path = new OnboardingStore(repoRoot).jsonPath(input.slug);
   }
-  const st = statOrNull(path);
-  if (!st?.isFile()) return fail('IR_NOT_FOUND', `onboarding.json이 없다: ${shownPath(input)}`);
-  // 글자로는 안이어도 심볼릭 링크를 따라가면 밖일 수 있다
-  if (!isInsideRoot(repoRoot, path))
-    return fail('IR_PATH_OUTSIDE', 'irPath는 repoRoot 안에 있어야 한다');
-  if (st.size > MAX_IR_BYTES) return fail('IR_TOO_LARGE', 'onboarding.json이 5MB를 넘는다');
-  let text: string;
-  try {
-    text = readFileSync(path, 'utf-8');
-  } catch {
-    return fail('IR_UNREADABLE', `onboarding.json을 읽지 못했다: ${shownPath(input)}`);
+  const read = readIrJson(path, { repoRoot, maxBytes: MAX_IR_BYTES, requireInsideRoot: true });
+  if (!read.ok) {
+    const f = IR_READ_FAILURE[read.reason];
+    return fail(f.code, f.message(input));
   }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    // 파서 메시지에 파일 내용 일부가 섞여 나오므로 그대로 돌려주지 않는다
-    return fail('IR_NOT_JSON', 'onboarding.json이 JSON 형식이 아니다');
-  }
-  const parsed = onboardingSchema.safeParse(raw);
+  const parsed = onboardingSchema.safeParse(read.raw);
   if (!parsed.success) {
     return {
       ok: false,

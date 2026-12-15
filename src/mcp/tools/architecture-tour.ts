@@ -49,6 +49,7 @@ import {
 import { parseStoredTour, type StoredTour, type TourScan } from './architecture-tour-stored.js';
 import { errorMessage } from '#core/core/errors.js';
 import { fail } from './tool-failure.js';
+import { readIrJson } from './ir-file.js';
 
 /** 서랍에 싣는 코드 앞부분 줄 수와 글자 수 상한 */
 const CODE_LINES = 120;
@@ -392,15 +393,19 @@ export async function handleArchitectureTour(
   const dataPath = resolve(repoRoot, ...TOUR_DIR, DATA_FILE);
 
   if (input.tourDescriptions !== undefined) {
+    // 없으면 tour를 먼저 돌리라는 MISSING_INPUT, 있는데 폴더거나 못 읽으면 INVALID_INPUT이다.
+    // readIrJson의 not-found에는 폴더가 섞여 있어 그것으로 가르지 않는다
     if (!existsSync(dataPath)) {
       return fail('MISSING_INPUT', 'tourDescriptions 전에 tour를 설명 없이 한 번 돌려야 한다.');
     }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(readFileSync(dataPath, 'utf-8'));
-    } catch (e) {
-      return fail('INVALID_INPUT', `${DATA_FILE}를 못 읽었다: ${String(e)}`);
+    const read = readIrJson(dataPath, { repoRoot });
+    if (!read.ok) {
+      return fail(
+        'INVALID_INPUT',
+        `${DATA_FILE}를 못 읽었다: ${String(read.cause ?? read.detail)}`,
+      );
     }
+    const raw = read.raw;
     const version = (raw as { schemaVersion?: unknown } | null)?.schemaVersion;
     if (version !== TOUR_SCHEMA_VERSION) {
       return fail('STALE_TOUR', `${DATA_FILE}가 옛 형식이라 tour를 설명 없이 다시 돌려야 한다.`);
