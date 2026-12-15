@@ -64,6 +64,7 @@ describe('묶기 기준', () => {
     expect(groupsOf('ts-public-api')).toEqual([
       'item:@acme/app:1',
       'item:@acme/lib:25',
+      'item:@acme/lib/internal/helper:1',
       'item:@acme/lib/math:2',
       'item:acme-root:26',
     ]);

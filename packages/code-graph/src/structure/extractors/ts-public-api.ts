@@ -12,6 +12,7 @@ import {
   TsWorkspace,
   unwrapExpression,
 } from './ts-support.js';
+import { patternEntries } from './ts-export-patterns.js';
 
 /** 인터페이스나 타입 리터럴의 필드 하나. 메서드 시그니처도 필드로 본다 */
 interface FieldInfo {
@@ -434,11 +435,27 @@ interface EntryCandidate {
   manifestPath: string;
   /** package.json 밖에서 찾은 진입점이면 어디서 찾았는지 */
   via?: 'tsconfig-paths' | 'project.json';
+  /** exports 와일드카드 항목에서 편 진입점이면 그 키 */
+  pattern?: string;
 }
 
-function packageEntries(ws: TsWorkspace): EntryCandidate[] {
+/** exports subpath를 소비자가 import하는 이름으로 바꾼다. `.`은 패키지 이름 그대로다 */
+function entryName(pkgName: string, subpath: string): string {
+  return subpath === '.' ? pkgName : `${pkgName}/${subpath.replace(/^\.\//, '')}`;
+}
+
+function packageEntries(ws: TsWorkspace, files: readonly string[]): EntryCandidate[] {
   const out: EntryCandidate[] = [];
   for (const pkg of ws.packages) {
+    for (const e of patternEntries(ws, pkg, files)) {
+      out.push({
+        name: entryName(pkg.name, e.subpath),
+        target: e.target,
+        resolved: e.resolved,
+        manifestPath: pkg.manifestPath,
+        pattern: e.pattern,
+      });
+    }
     let entries = packageEntryTargets(pkg.manifest);
     if (Object.keys(entries).length === 0) {
       const fallback = FALLBACK_ENTRIES.find((f) => {
@@ -451,7 +468,7 @@ function packageEntries(ws: TsWorkspace): EntryCandidate[] {
     for (const subpath of Object.keys(entries).sort(compareCodeUnits)) {
       const target = entries[subpath]!;
       out.push({
-        name: subpath === '.' ? pkg.name : `${pkg.name}/${subpath.replace(/^\.\//, '')}`,
+        name: entryName(pkg.name, subpath),
         target,
         resolved: ws.resolveEntryTarget(pkg.dir, target),
         manifestPath: pkg.manifestPath,
@@ -519,19 +536,28 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
   const collector = new ExportCollector(ws);
   const b = new StructureBuilder();
 
-  const entries = packageEntries(ws);
+  const entries = packageEntries(ws, ctx.files);
   entries.push(...workspaceLibraryEntries(ws, ctx, new Set(entries.map((e) => e.name))));
   for (const entry of entries) {
     const { name: entryName, target, resolved } = entry;
+    const exported = resolved ? collector.exportsOf(resolved) : new Map<string, ExportInfo>();
+    // 와일드카드로 편 파일은 수백 개라 내보내는 이름이 없는 파일(타입 보강, 실행 스크립트)까지
+    // 진입점으로 두면 목록만 길어진다. 명시한 진입점은 비어 있어도 그대로 둔다
+    if (entry.pattern !== undefined && exported.size === 0) continue;
     const entryId = b.item(
       'ts-entry',
       [entryName],
       entryName,
-      { target, resolved: resolved !== undefined, ...(entry.via ? { via: entry.via } : {}) },
+      {
+        target,
+        resolved: resolved !== undefined,
+        ...(entry.via ? { via: entry.via } : {}),
+        ...(entry.pattern ? { pattern: entry.pattern } : {}),
+      },
       resolved ?? entry.manifestPath,
     );
     if (!resolved) continue;
-    for (const [name, info] of collector.exportsOf(resolved)) {
+    for (const [name, info] of exported) {
       const id = b.item(
         'ts-export',
         [entryName, name],
@@ -562,8 +588,9 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
 
 /**
  * 패키지 진입점에서 밖으로 내보내는 심볼. package.json exports(없으면 types, module, main)로
- * 진입점을 찾는다. package.json 없이 tsconfig paths나 project.json으로만 묶인 라이브러리도
- * 진입점으로 본다. 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
+ * 진입점을 찾는다. exports 와일드카드 항목은 패턴에 맞는 소스 파일 하나하나를 진입점으로 편다.
+ * package.json 없이 tsconfig paths나 project.json으로만 묶인 라이브러리도 진입점으로 본다.
+ * 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
  * 시그니처는 본문과 초깃값, 주석을 빼고 담아서 구현만 바뀐 건 수정으로 안 나온다.
  * 인터페이스와 객체 타입 별칭은 필드를 `ts-field` 항목으로 하나씩 떼어 낸다. 선택 필드 하나를
  * 더한 걸 심볼 전체의 수정이 아니라 필드 추가로 보게 하려는 것이다
@@ -581,6 +608,6 @@ export const tsPublicApiExtractor: Extractor = {
     '**/project.json',
   ],
   exclude: DEFAULT_EXCLUDE,
-  version: 4,
+  version: 5,
   extract,
 };

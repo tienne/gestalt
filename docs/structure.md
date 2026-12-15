@@ -272,7 +272,7 @@ MCP에는 캐시를 끄는 칸이 없다. 커밋 시점을 읽으면 늘 캐시�
 
 북마크 액션이 실패하면(이름이 겹침, 파일이 깨짐) `{ "error": "<메시지>" }`를 돌려준다.
 
-`structure_extract`가 문서 전체를 추출기를 골랐을 때만 싣는 건 크기 때문이다. gestalt 레포에서 직렬화한 문서는 `ts-public-api` 하나만 185KB쯤 된다. 전체 구조가 필요하면 추출기를 하나씩 골라 부른다.
+`structure_extract`가 문서 전체를 추출기를 골랐을 때만 싣는 건 크기 때문이다. gestalt 레포에서 직렬화한 문서는 `ts-public-api` 하나만 몇 MB가 된다. core와 design-system, engine의 와일드카드 exports를 파일마다 진입점으로 펴기 때문이다. 전체 구조가 필요하면 추출기를 하나씩 골라 부른다.
 
 ```json
 {
@@ -503,15 +503,24 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 
 워크스페이스 패키지(위 `workspace-deps`와 같은 방법으로 찾는다)마다 진입점을 찾고 거기서 밖으로 내보내는 심볼을 모은다.
 
-- 진입점은 `exports`를 먼저 본다. 와일드카드 subpath는 목록을 정할 수 없어 뺀다. `exports`가 없으면 `types`, `typings`, `module`, `main` 순으로 하나를 쓰고 그것도 없으면 `src/index.ts`, `src/index.tsx`, `index.ts`, `index.tsx` 중 있는 걸 쓴다
+- 진입점은 `exports`를 먼저 본다. 와일드카드 subpath(`"./src/*": "./src/*"` 같은 것)는 패턴에 맞는 소스 파일 하나하나를 진입점으로 편다. 규칙은 아래 따로 적는다. `exports`가 없으면 `types`, `typings`, `module`, `main` 순으로 하나를 쓰고 그것도 없으면 `src/index.ts`, `src/index.tsx`, `index.ts`, `index.tsx` 중 있는 걸 쓴다
 - `package.json` 없이 묶인 라이브러리도 본다. 루트 tsconfig(`tsconfig.base.json`, `tsconfig.json`) `paths`에서 `*` 없는 별칭을 진입점으로 삼는다. 별칭이 그 라이브러리의 `index.ts`를 안 가리키는 `project.json` 라이브러리는 `sourceRoot`(없으면 `src`)의 `index.ts`를 진입점으로 삼는다. `@acme/socket/definition`처럼 보조 진입점 별칭만 있는 라이브러리도 본 진입점이 빠지지 않는다. 별칭 import도 `paths`로 풀어서 라이브러리 사이 re-export를 따라간다
 - `dist/index.js` 같은 빌드 산출물 경로는 소스 파일로 옮겨 읽는다
-- `ts-entry` 항목 ID는 패키지 이름이고 subpath가 있으면 `패키지/subpath`다. `attributes`는 `target`과 소스 파일로 풀렸는지(`resolved`)다
+- `ts-entry` 항목 ID는 패키지 이름이고 subpath가 있으면 `패키지/subpath`다. `attributes`는 `target`과 소스 파일로 풀렸는지(`resolved`)다. 와일드카드에서 편 진입점은 `pattern`에 그 exports 키를 담고 `target`은 `*` 자리를 채운 경로다
 - `ts-export` 항목 ID는 `진입점#심볼`이다. `attributes`는 `kind`(`function`, `class`, `interface`, `type`, `enum`, `namespace`, `const`, `re-export` 등)와 `signature`다. 타입 표기 없는 `const`는 `const 이름`까지만 담아서 값이 바뀌어도 수정으로 안 나온다
 - 시그니처는 함수 본문과 초깃값, 주석, 클래스의 private 멤버를 빼고 공백을 하나로 접는다. 구현만 바뀌면 수정으로 안 나온다
 - re-export와 `export *`를 따라간다. 레포 밖 모듈은 따라가지 않고 `* from '지정자'` 같은 문자열로 남긴다
 - 인터페이스와 객체 타입 별칭(`type X = { ... }`)은 필드를 `ts-field` 항목으로 하나씩 떼어 낸다. ID는 `진입점#심볼#필드`이고 `attributes`는 `kind`(`property`, `method`)와 `optional`, `readonly`, `signature`다. 심볼과 필드는 `has-field` 관계로 잇는다. 이때 심볼 쪽 `signature`는 `interface Circle { }`처럼 멤버를 뺀 꼴이라 필드를 더하거나 지워도 심볼은 수정으로 안 나온다
 - 같은 이름의 인터페이스 선언이 여럿이면(선언 병합) 필드를 합친다. 같은 필드가 겹치면 양쪽 다 선택일 때만 선택으로 본다
+- 와일드카드 exports는 Node의 패턴 규칙대로 편다
+  - `*`에는 subpath와 대상에 같은 문자열이 들어간다. `"./src/*": "./src/*"`면 `packages/core/src/llm/llm-json.ts`가 `@gestalt/core/src/llm/llm-json.ts` 진입점이 되고 `"./*": "./dist/*.js"`면 `src/math.ts`가 `패키지/math`가 된다
+  - 키의 `*` 자리는 한 글자 이상이어야 맞는다. 대상에 `*`가 둘 이상인 항목은 지원하지 않아서 진입점이 안 나온다
+  - 조건부 대상은 와일드카드 없는 항목과 같은 순서(`types`, `import`, `module`, `node`, `default`, `require`)로 고른다. 고른 조건의 값이 `null`이거나 빈 배열이면 그 키는 막힌 것으로 본다. `./`로 시작하지 않는 대상은 Node가 거절하므로 배열이면 다음 원소를 보고 아니면 그 키를 건너뛴다. 배열 안 `null` 원소도 Node처럼 건너뛰고 다음 원소를 본다. 배열에서 고를 대상을 못 찾았는데 `null` 원소가 있었다면 그 키는 막힌 것으로 본다
+  - 대상이 `./dist/*.js`처럼 빌드 디렉토리를 가리키면 패키지에 `src/`가 있을 때 그 아래 파일만 본다. 패키지 루트의 `vitest.config.ts` 같은 설정 파일이 진입점이 되지 않게 하려는 것이다. `src/`가 없는 패키지는 루트도 본다
+  - 그 subpath에 Node가 실제로 고르는 키가 이 패턴일 때만 넣는다. `*` 없는 키가 그대로 맞거나 `*` 앞이 더 긴 키가 맞으면 그 키가 이긴다. 그 키의 대상이 `null`이면 막힌 파일이라 안 넣는다
+  - 대상의 `*` 자리를 채워 와일드카드 없는 진입점과 같은 방법으로 풀었을 때 그 파일로 돌아오는 것만 넣는다. 그래서 `"./lib/*.js": "./src/*.ts"`에 `.mts` 파일은 안 맞는다
+  - TS 소스(`.d.ts` 포함)만 보고 테스트와 목, 타입 테스트, 스토리 파일(`*.test.*`, `*.spec.*`, `*.test-d.*`, `*.stories.*`, `__tests__/`, `__mocks__/`)은 뺀다. 내보내는 이름이 하나도 없는 파일도 진입점으로 안 둔다. `*` 없는 진입점은 비어 있어도 남긴다
+  - 같은 심볼이 여러 진입점에 나올 수 있다. 파일 진입점과 그 파일을 re-export하는 index 진입점이 둘 다 있으면 둘 다 항목이 된다
 - 타입 검사기는 안 쓴다. 파일마다 구문 트리만 만든다. 커밋 시점에서도 같은 방식으로 돌아야 해서다
 
 구조 변경 요약은 `ts-field` 변경을 이렇게 나눈다.

@@ -23,6 +23,17 @@
     },
     {
       "attributes": {
+        "pattern": "./internal/*",
+        "resolved": true,
+        "target": "./dist/internal/helper.js"
+      },
+      "id": "ts-entry:@acme/lib/internal/helper",
+      "kind": "ts-entry",
+      "name": "@acme/lib/internal/helper",
+      "path": "packages/lib/src/internal/helper.ts"
+    },
+    {
+      "attributes": {
         "resolved": true,
         "target": "./dist/math.js"
       },
@@ -208,6 +219,16 @@
       "kind": "ts-export",
       "name": "@acme/lib#typed",
       "path": "packages/lib/src/index.ts"
+    },
+    {
+      "attributes": {
+        "kind": "function",
+        "signature": "function helper(a: unknown, b: unknown): unknown"
+      },
+      "id": "ts-export:@acme/lib/internal/helper#helper",
+      "kind": "ts-export",
+      "name": "@acme/lib/internal/helper#helper",
+      "path": "packages/lib/src/internal/helper.ts"
     },
     {
       "attributes": {
@@ -733,6 +754,13 @@
       "id": "exports(ts-entry:@acme/lib -> ts-export:@acme/lib#typed)",
       "kind": "exports",
       "to": "ts-export:@acme/lib#typed"
+    },
+    {
+      "attributes": {},
+      "from": "ts-entry:@acme/lib/internal/helper",
+      "id": "exports(ts-entry:@acme/lib/internal/helper -> ts-export:@acme/lib/internal/helper#helper)",
+      "kind": "exports",
+      "to": "ts-export:@acme/lib/internal/helper#helper"
     },
     {
       "attributes": {},
