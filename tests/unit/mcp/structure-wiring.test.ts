@@ -289,6 +289,19 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
     ]);
   });
 
+  it('작업 트리를 다시 추출하다 실패하면 새로 생긴 항목만으로 낸 판정을 그대로 쓴다', async () => {
+    const root = mergedTsRepo();
+    vi.spyOn(executeCodeGraph, 'structureItemsAt').mockRejectedValue(new Error('extract failed'));
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    await completeTasks(engine, sessionId);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.mismatches).toEqual([
+      { kind: 'missing-public-api', name: 'greet' },
+    ]);
+  });
+
   it('계획한 공개 API가 다 새로 생겼으면 작업 트리를 다시 추출하지 않는다', async () => {
     const root = makeTempRepo({
       'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
