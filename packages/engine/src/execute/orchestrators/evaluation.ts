@@ -26,6 +26,7 @@ import type { ContextualEvaluateContext, PassthroughEvaluateResult } from './typ
 import {
   formatStructureMismatch,
   judgeStructure,
+  PUBLIC_API_FAMILY,
   structureVerdictCommand,
   type StructureVerdict,
 } from '../structure-verdict.js';
@@ -151,7 +152,23 @@ export class EvaluationOrchestrator {
     if (!projectRoot.ok) return undefined;
     try {
       const summary = await port(projectRoot.value, { base });
-      return summary ? judgeStructure(planned, summary) : undefined;
+      if (!summary) return undefined;
+      const verdict = judgeStructure(planned, summary);
+      const itemsAt = this.codeGraph?.structureItemsAt?.bind(this.codeGraph);
+      // 계획한 공개 API가 base 이후 추가분에 없을 때만 head를 한 번 더 추출한다. 대개는 추가분에서 다 찾아 안 돈다
+      if (!itemsAt || !verdict.mismatches.some((m) => m.kind === 'missing-public-api')) {
+        return verdict;
+      }
+      try {
+        // 비교와 같은 시점(작업 트리)이라 ref를 안 넘긴다
+        const headPublicApi = await itemsAt(projectRoot.value, { families: [PUBLIC_API_FAMILY] });
+        return judgeStructure(planned, summary, { headPublicApi });
+      } catch (e) {
+        log(
+          `[evaluate] head structure extraction failed, judging missing API from added items only: ${errorMessage(e)}`,
+        );
+        return verdict;
+      }
     } catch (e) {
       log(
         `[evaluate] structure comparison failed, skipping planned structure check: ${errorMessage(e)}`,
