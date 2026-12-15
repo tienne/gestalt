@@ -756,4 +756,70 @@ describe('judgeStructure', () => {
       ]);
     });
   });
+
+  describe('계획에 없던 공개 API를 세션 산출물로 좁히기', () => {
+    const LLM_FILE = 'packages/core/src/llm/llm-json.ts';
+    const CSP_FILE = 'packages/design-system/src/visual/csp.ts';
+    const located = (name: string, path: string): StructureSummaryEntry => ({
+      ...tsItemAdded('ts-export', name),
+      path,
+    });
+    const added = summary([
+      located('@gestalt/core/src/llm/llm-json.ts#readLlmJson', LLM_FILE),
+      located('@gestalt/core/src/llm/llm-json.ts#LlmJson', LLM_FILE),
+      located('@gestalt/design-system/src/visual/csp.ts#cspHash', CSP_FILE),
+      located('@gestalt/design-system/src/visual/csp.ts#CspDirectives', CSP_FILE),
+    ]);
+    const unplannedNames = (verdict: ReturnType<typeof judgeStructure>) =>
+      verdict.mismatches.filter((m) => m.kind === 'unplanned-public-api').map((m) => m.name);
+
+    it('산출물 파일 안 항목만 계획에 없던 공개 API로 잡고 밖 항목은 빼며 뺀 수를 남긴다', () => {
+      const verdict = judgeStructure({ publicApi: ['readLlmJson'] }, added, {
+        artifactPaths: new Set([LLM_FILE]),
+      });
+
+      expect(unplannedNames(verdict)).toEqual(['@gestalt/core/src/llm/llm-json.ts#LlmJson']);
+      expect(verdict.outsideArtifacts).toBe(2);
+      expect(structureVerdictCommand(verdict).output.split('\n')[0]).toContain(
+        '세션 산출물 밖이라 뺀 공개 API 2개',
+      );
+    });
+
+    it('산출물이 없으면 좁히지 않고 예전처럼 추가분을 다 센다', () => {
+      const before = judgeStructure({ publicApi: ['readLlmJson'] }, added);
+      const empty = judgeStructure({ publicApi: ['readLlmJson'] }, added, {
+        artifactPaths: new Set(),
+      });
+
+      expect(unplannedNames(empty)).toEqual(unplannedNames(before));
+      expect(unplannedNames(empty)).toHaveLength(3);
+      expect(empty.outsideArtifacts).toBeUndefined();
+      expect(structureVerdictCommand(empty).output).not.toContain('산출물 밖');
+    });
+
+    it('위치(path)가 없는 항목은 산출물로 못 가려서 그대로 센다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['readLlmJson'] },
+        summary([
+          located('@gestalt/core/src/llm/llm-json.ts#readLlmJson', LLM_FILE),
+          tsItemAdded('ts-export', 'lib#nowhere'),
+          mcpItemAdded('mcp-tool', 'ges_new'),
+        ]),
+        { artifactPaths: new Set([CSP_FILE]) },
+      );
+
+      expect(unplannedNames(verdict)).toEqual(['lib#nowhere', 'ges_new']);
+      expect(verdict.outsideArtifacts).toBe(0);
+    });
+
+    it('안 생긴 공개 API 판정은 산출물로 좁히지 않는다', () => {
+      const verdict = judgeStructure({ publicApi: ['cspHash', 'readLlmJson', 'gone'] }, added, {
+        artifactPaths: new Set([LLM_FILE]),
+      });
+
+      expect(verdict.mismatches.filter((m) => m.kind === 'missing-public-api')).toEqual([
+        { kind: 'missing-public-api', name: 'gone' },
+      ]);
+    });
+  });
 });

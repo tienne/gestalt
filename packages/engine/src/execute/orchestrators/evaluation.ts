@@ -31,6 +31,24 @@ import {
   type StructureVerdict,
 } from '../structure-verdict.js';
 import { githubRepositoryName } from '../../harness-review/related-repos.js';
+import { toRepoRelative } from '../artifact-verifier.js';
+
+/**
+ * 세션 태스크가 산출물로 보고한 파일 합집합(레포 루트 기준). 구조 판정이 계획에 없던 공개 API를
+ * 이 세션이 고친 파일로 좁히는 데 쓴다. 레포 밖 경로는 뺀다
+ */
+function sessionArtifactPaths(session: ExecuteSession): Set<string> {
+  const baseline = session.workingTreeBaseline;
+  const out = new Set<string>();
+  if (!baseline) return out;
+  for (const result of session.taskResults) {
+    for (const artifact of result.artifacts) {
+      const rel = toRepoRelative(baseline, artifact);
+      if (rel !== null) out.add(rel);
+    }
+  }
+  return out;
+}
 
 /**
  * 구조 검사 명령을 만들 디렉토리를 고른다. 평가를 PR 머지 뒤로 미루면 계획을 세운 체크아웃이
@@ -153,7 +171,13 @@ export class EvaluationOrchestrator {
     try {
       const summary = await port(projectRoot.value, { base });
       if (!summary) return undefined;
-      const verdict = judgeStructure(planned, summary);
+      const artifactPaths = sessionArtifactPaths(session);
+      const verdict = judgeStructure(planned, summary, { artifactPaths });
+      if (verdict.outsideArtifacts) {
+        log(
+          `[evaluate] ${verdict.outsideArtifacts} unplanned public API item(s) outside ${artifactPaths.size} session artifact file(s) were not counted`,
+        );
+      }
       const itemsAt = this.codeGraph?.structureItemsAt?.bind(this.codeGraph);
       // 계획한 공개 API가 base 이후 추가분에 없을 때만 head를 한 번 더 추출한다. 대개는 추가분에서 다 찾아 안 돈다
       if (!itemsAt || !verdict.mismatches.some((m) => m.kind === 'missing-public-api')) {
@@ -162,7 +186,7 @@ export class EvaluationOrchestrator {
       try {
         // 비교와 같은 시점(작업 트리)이라 ref를 안 넘긴다
         const headPublicApi = await itemsAt(projectRoot.value, { families: [PUBLIC_API_FAMILY] });
-        return judgeStructure(planned, summary, { headPublicApi });
+        return judgeStructure(planned, summary, { headPublicApi, artifactPaths });
       } catch (e) {
         log(
           `[evaluate] head structure extraction failed, judging missing API from added items only: ${errorMessage(e)}`,
