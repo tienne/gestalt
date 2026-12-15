@@ -67,7 +67,10 @@ const ENTRY_KINDS = new Set(['ts-entry', 'api-entry']);
  * `E#Sym`이나 `tool#field`면 `E`, `tool`이다. 최상위 항목이면 없다.
  * `(`와 `[` 뒤는 시그니처나 인덱서 매개변수라 멤버 경계를 찾지 않는다. Swift `M#T.foo (func foo(x: Swift.Int))`와
  * C# `E#N.C.this[N.Order]`의 소유자는 `M#T`, `E#N.C`다. C# 변환 연산자 `E#N.C.operator N.Money(int)`는
- * `.operator`에서 끊는다. 점이 이어진 자리는 Swift 점 연산자(`M#T....(_:_:)`)라 첫 점만 경계로 본다
+ * `.operator`에서 끊는다. `<...>` 안의 점도 경계로 안 본다. C# 추출기는 제네릭 메서드의 반환 타입까지 이름에 담아
+ * `E#N.C<T>.List<System.String> Find<A>(string)`을 내는데 이것도 소유자가 `E#N.C<T>`다.
+ * 점이 든 Swift 연산자는 늘 점으로 시작해서 점 두 개가 이어지면 그 첫 점에서 멈춘다.
+ * `M#T....(_:_:)`와 `M#T..+.(_:_:)`의 소유자는 둘 다 `M#T`다
  */
 function ownerOf(name: string): string | undefined {
   const mark = name.lastIndexOf('#');
@@ -80,8 +83,17 @@ function ownerOf(name: string): string | undefined {
   const operator = /\.operator(?![\w.])/.exec(name.slice(mark, end));
   if (operator) end = mark + operator.index + 1;
   let member = mark;
+  let depth = 0;
+  // `#` 바로 뒤 글자는 심볼 이름의 첫 글자라 경계로 안 본다. 최상위 Swift 점 연산자 `M#...(_:_:)`의 첫 점이 그 자리다
   for (let i = mark + 2; i < end; i++) {
-    if ((name[i] === '.' && name[i - 1] !== '.') || name.startsWith('::', i)) member = i;
+    const ch = name[i];
+    if (ch === '<') depth++;
+    else if (ch === '>' && depth > 0) depth--;
+    else if (depth > 0) continue;
+    else if (ch === '.' && name[i - 1] !== '.') {
+      member = i;
+      if (name[i + 1] === '.') break;
+    } else if (name.startsWith('::', i)) member = i;
   }
   return name.slice(0, member);
 }
@@ -95,6 +107,18 @@ function matchesPlan(planned: string, name: string): boolean {
   if (planned.includes('#')) return false;
   const mark = name.lastIndexOf('#');
   return mark >= 0 && name.slice(mark + 1) === planned;
+}
+
+const TS_SYMBOL = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
+
+/**
+ * 심볼 이름이 TS 식별자가 아닌 TS 내보내기. `export { x as "Planned#y" }`처럼 문자열로 내보내면 이름에 `#`이나 `.`이
+ * 그대로 실려서 계획한 다른 심볼이나 그 필드처럼 읽힌다. 이런 항목은 계획에 전체 이름을 적었을 때만 맞춘다
+ */
+function opaqueExport(e: StructureSummaryEntry): boolean {
+  if (e.kind !== 'ts-export') return false;
+  const parts = (e.name.startsWith('#') ? e.name.slice(1) : e.name).split('#');
+  return parts.length !== 2 || !TS_SYMBOL.test(parts[1]!);
 }
 
 function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
@@ -123,6 +147,7 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
   const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind) || !entriesWithSymbols.has(e.name));
   const judgedNames = new Set(judged.map((e) => e.name));
   const unplanned = judged.filter((e) => {
+    if (opaqueExport(e)) return !planned.includes(e.name);
     if (covered(e.name)) return false;
     // 품은 항목이 같이 생겼으면 그 항목만 적는다. 필드마다 한 줄씩 늘어놓지 않으려는 것이다
     const owner = ownerOf(e.name);
@@ -135,7 +160,7 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
       extractor: e.extractor,
     })),
     ...planned
-      .filter((p) => !built.some((e) => matchesPlan(p, e.name)))
+      .filter((p) => !built.some((e) => (opaqueExport(e) ? p === e.name : matchesPlan(p, e.name))))
       .map((name) => ({ kind: 'missing-public-api' as const, name })),
   ];
 }
