@@ -28,7 +28,7 @@ describe('ts-public-api 추출기', () => {
     await expectFixtureMatches(tsPublicApiExtractor);
   });
 
-  it('exports 맵의 진입점을 소스 파일로 옮기고 와일드카드는 뺀다', async () => {
+  it('exports 맵의 진입점을 소스 파일로 옮기고 와일드카드는 맞는 파일마다 편다', async () => {
     const doc = await fixtureDoc();
     const entries = doc.items
       .filter((i) => i.kind === 'ts-entry')
@@ -36,6 +36,7 @@ describe('ts-public-api 추출기', () => {
     expect(entries).toEqual([
       '@acme/app packages/app/src/index.ts',
       '@acme/lib packages/lib/src/index.ts',
+      '@acme/lib/internal/helper packages/lib/src/internal/helper.ts',
       '@acme/lib/math packages/lib/src/math.ts',
       'acme-root src/index.ts',
     ]);
@@ -141,6 +142,108 @@ describe('ts-public-api 추출기', () => {
   it('determinism check를 통과한다', async () => {
     const [report] = await fixtureDeterminism([tsPublicApiExtractor]);
     expect(report!.ok).toBe(true);
+  });
+});
+
+describe('ts-public-api의 exports 와일드카드', () => {
+  async function wildcardDoc(): Promise<StructureDocument> {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'w', private: true }),
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+      // 글자 그대로 옮기는 패턴. 테스트, 선언 없는 파일, 패턴 밖 파일이 섞여 있다
+      'packages/a/package.json': JSON.stringify({
+        name: '@w/a',
+        exports: { './src/*': './src/*' },
+      }),
+      'packages/a/src/a.ts': 'export function alpha(): number {\n  return 1;\n}\n',
+      'packages/a/src/nested/b.ts': 'export const beta = 2;\n',
+      'packages/a/src/types.d.ts': 'export interface Shape {\n  id: string;\n}\n',
+      'packages/a/src/a.test.ts': 'export const fromTest = 1;\n',
+      'packages/a/src/side.ts': 'console.log(1);\n',
+      'packages/a/scripts/run.ts': 'export const outside = 1;\n',
+      // 조건부 대상과 빌드 출력, null로 막은 더 구체적인 키
+      'packages/b/package.json': JSON.stringify({
+        name: '@w/b',
+        exports: {
+          '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+          './*': { types: './dist/*.d.ts', import: './dist/*.js' },
+          './internal/*': null,
+        },
+      }),
+      'packages/b/src/index.ts': "export { gamma } from './math';\n",
+      'packages/b/src/math.ts': 'export function gamma(x: number): number {\n  return x;\n}\n',
+      'packages/b/src/internal/secret.ts': 'export const secret = 1;\n',
+      // 키에 접미가 있는 패턴. `.mts`는 대상 `*.ts`에 안 맞는다
+      'packages/c/package.json': JSON.stringify({
+        name: '@w/c',
+        exports: { './lib/*.js': './src/*.ts' },
+      }),
+      'packages/c/src/x.ts': 'export type X = string;\n',
+      'packages/c/src/y.mts': 'export const y = 1;\n',
+    });
+    const { documents, report } = await extractAt(root, { extractors: [tsPublicApiExtractor] });
+    expect(report.errors).toEqual([]);
+    return documents[0]!;
+  }
+
+  it('패턴에 맞고 내보내는 이름이 있는 소스 파일만 진입점으로 편다', async () => {
+    const doc = await wildcardDoc();
+    const entries = doc.items
+      .filter((i) => i.kind === 'ts-entry')
+      .map((i) => `${i.name} ${i.path} ${String(i.attributes['pattern'] ?? '')}`.trim());
+    expect(entries).toEqual([
+      '@w/a/src/a.ts packages/a/src/a.ts ./src/*',
+      '@w/a/src/nested/b.ts packages/a/src/nested/b.ts ./src/*',
+      '@w/a/src/types.d.ts packages/a/src/types.d.ts ./src/*',
+      '@w/b packages/b/src/index.ts',
+      '@w/b/index packages/b/src/index.ts ./*',
+      '@w/b/math packages/b/src/math.ts ./*',
+      '@w/c/lib/x.js packages/c/src/x.ts ./lib/*.js',
+    ]);
+  });
+
+  it('편 진입점의 내보내기를 공개 API에 넣고 대상은 * 자리를 채운 꼴로 담는다', async () => {
+    const doc = await wildcardDoc();
+    expect(attrs(doc, 'ts-export:@w/a/src/a.ts#alpha')).toEqual({
+      kind: 'function',
+      signature: 'function alpha(): number',
+    });
+    expect(attrs(doc, 'ts-entry:@w/b/math')).toEqual({
+      pattern: './*',
+      resolved: true,
+      target: './dist/math.d.ts',
+    });
+    const names = doc.items.filter((i) => i.kind === 'ts-export').map((i) => i.name);
+    expect(names).not.toContain('@w/a/src/a.test.ts#fromTest');
+    expect(names.some((n) => n.endsWith('#outside') || n.endsWith('#secret'))).toBe(false);
+  });
+});
+
+describe('ts-public-api를 이 레포에 돌렸을 때', () => {
+  // core와 design-system은 `"./src/*"`로만 내보낸다. 와일드카드를 안 따라가면 이 이름이 전부
+  // 공개 API에서 빠져 structure-verdict가 있는 이름을 missing-public-api로 잡았다
+  const EXPECTED = [
+    '@gestalt/core/src/llm/llm-json.ts#readLlmJson',
+    '@gestalt/core/src/llm/llm-json.ts#readLlmJsonObject',
+    '@gestalt/core/src/utils/git-remote.ts#parseGitRemote',
+    '@gestalt/core/src/utils/git-remote.ts#githubRepoOf',
+    '@gestalt/core/src/utils/git-remote.ts#resolveSshAlias',
+    '@gestalt/core/src/utils/gh.ts#runGh',
+    '@gestalt/core/src/utils/walk-files.ts#walkFiles',
+    '@gestalt/core/src/utils/walk-files.ts#BASE_SKIP_DIRS',
+    '@gestalt/design-system/src/ui/csp.ts#cspHash',
+    '@gestalt/design-system/src/ui/csp.ts#buildCsp',
+    '@gestalt/design-system/src/ui/csp.ts#cspMeta',
+    '@gestalt/design-system/src/ui/document.ts#htmlDocument',
+  ];
+
+  it('core와 design-system의 와일드카드 exports 이름이 공개 API에 나온다', async () => {
+    const { documents, report } = await extractAt(process.cwd(), {
+      extractors: [tsPublicApiExtractor],
+    });
+    expect(report.errors).toEqual([]);
+    const names = new Set(documents[0]!.items.map((i) => i.name));
+    expect(EXPECTED.filter((n) => !names.has(n))).toEqual([]);
   });
 });
 
