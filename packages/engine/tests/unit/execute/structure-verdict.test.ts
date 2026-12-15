@@ -420,7 +420,7 @@ describe('judgeStructure', () => {
       ]);
     });
 
-    it('C# 인덱서와 변환 연산자의 한정 타입 이름 안의 점은 멤버 경계로 안 본다', () => {
+    it('C# 인덱서와 변환 연산자는 타입 이름 안의 점을 멤버 경계로 안 본다', () => {
       const items = [
         apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
         apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C'),
@@ -429,27 +429,36 @@ describe('judgeStructure', () => {
         apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C.operator N.Money(int)'),
         apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operatorKit'),
         apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operatorKit.Run(int)'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operator'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operator.Run(int)'),
       ];
 
       expect(
-        judgeStructure({ publicApi: ['N.C', 'N.operatorKit'] }, summary(items)).mismatches,
+        judgeStructure({ publicApi: ['N.C', 'N.operatorKit', 'N.operator'] }, summary(items))
+          .mismatches,
       ).toEqual([]);
       expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
         { kind: 'unplanned-public-api', name: 'E#N.C', extractor: 'dotnet-public-api' },
         { kind: 'unplanned-public-api', name: 'E#N.operatorKit', extractor: 'dotnet-public-api' },
+        { kind: 'unplanned-public-api', name: 'E#N.operator', extractor: 'dotnet-public-api' },
       ]);
     });
 
-    it('Swift 점 연산자는 첫 점만 멤버 경계로 본다', () => {
+    it('Swift 점 연산자는 점 두 개가 이어지면 첫 점에서 멈춘다', () => {
       const items = [
         apiItemAdded('swift-public-api', 'api-entry', 'M'),
         apiItemAdded('swift-public-api', 'api-symbol', 'M#T'),
         apiItemAdded('swift-public-api', 'api-symbol', 'M#T....(_:_:)'),
         apiItemAdded('swift-public-api', 'api-symbol', 'M#T...<(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T..+.(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T...(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T..<(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#...(_:_:)'),
       ];
 
       expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
         { kind: 'unplanned-public-api', name: 'M#T', extractor: 'swift-public-api' },
+        { kind: 'unplanned-public-api', name: 'M#...(_:_:)', extractor: 'swift-public-api' },
       ]);
     });
 
@@ -459,6 +468,16 @@ describe('judgeStructure', () => {
         apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>'),
         apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>.Method(int)'),
         apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>.Find<A, B>(string)'),
+        apiItemAdded(
+          'dotnet-public-api',
+          'api-symbol',
+          'E#Ns.Cls<T,U>.List<System.String> Find<A>(string)',
+        ),
+        apiItemAdded(
+          'dotnet-public-api',
+          'api-symbol',
+          'E#Ns.Cls<T,U>.operator <(Cls<T, U>, Cls<T, U>)',
+        ),
       ];
 
       expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
@@ -485,6 +504,46 @@ describe('judgeStructure', () => {
       );
 
       expect(verdict.mismatches).toEqual([{ kind: 'missing-public-api', name: 'Ns' }]);
+    });
+
+    it('문자열로 내보내 이름에 #이나 .이 든 TS 내보내기는 전체 이름을 적어야 맞는다', () => {
+      const items = [
+        tsItemAdded('ts-entry', 'lib'),
+        tsItemAdded('ts-export', 'lib#Planned'),
+        tsItemAdded('ts-export', 'lib#Planned.x'),
+        tsItemAdded('ts-export', 'lib#Planned#y'),
+      ];
+
+      expect(judgeStructure({ publicApi: ['Planned', 'y'] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'lib#Planned.x', extractor: 'ts-public-api' },
+        { kind: 'unplanned-public-api', name: 'lib#Planned#y', extractor: 'ts-public-api' },
+        { kind: 'missing-public-api', name: 'y' },
+      ]);
+      expect(
+        judgeStructure({ publicApi: ['Planned', 'lib#Planned.x', 'lib#Planned#y'] }, summary(items))
+          .mismatches,
+      ).toEqual([]);
+    });
+
+    it('알려진 한계: 문자열 필드 키는 따로 한 줄로 걸리고 #으로 시작하는 키는 계획 심볼을 채운다', () => {
+      const items = [
+        tsItemAdded('ts-entry', 'lib'),
+        tsItemAdded('ts-export', 'lib#O'),
+        tsItemAdded('ts-field', 'lib#O.application/vnd.api'),
+        tsItemAdded('ts-field', 'lib#O.#id'),
+      ];
+
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'lib#O', extractor: 'ts-public-api' },
+        {
+          kind: 'unplanned-public-api',
+          name: 'lib#O.application/vnd.api',
+          extractor: 'ts-public-api',
+        },
+        { kind: 'unplanned-public-api', name: 'lib#O.#id', extractor: 'ts-public-api' },
+      ]);
+      expect(judgeStructure({ publicApi: ['O'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: ['O', 'id'] }, summary(items)).mismatches).toEqual([]);
     });
 
     it('계획에 진입점 이름을 적으면 그 안의 심볼이 다 덮인다', () => {
