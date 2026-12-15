@@ -5,7 +5,11 @@ import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type { ExecuteCodeGraph } from '#engine/execute/code-graph-port.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
-import { structureSummary } from '#code-graph/structure/index.js';
+import {
+  structureExtract,
+  structureSourceMatchers,
+  structureSummary,
+} from '#code-graph/structure/index.js';
 
 /**
  * execute 포트 구현. 코드 그래프 질의는 codeGraphEngine에 넘기고 구조 비교는 구조 추출기로 한다.
@@ -17,6 +21,17 @@ export const executeCodeGraph = {
   searchByKeywords: (repoRoot, keywords) => codeGraphEngine.searchByKeywords(repoRoot, keywords),
   searchByHybrid: (repoRoot, query, topK) => codeGraphEngine.searchByHybrid(repoRoot, query, topK),
   structureSummary: (repoRoot, req) => structureSummary(repoRoot, req),
+  structureItemsAt: async (repoRoot, req) => {
+    const extractors = structureSourceMatchers(repoRoot)
+      .filter((m) => req.families.includes(m.family))
+      .map((m) => m.id);
+    // 빈 목록을 넘기면 structureExtract가 추출기를 다 돌린다
+    if (extractors.length === 0) return [];
+    const { documents } = await structureExtract(repoRoot, { ref: req.ref, extractors });
+    return documents.flatMap((doc) =>
+      doc.items.map((item) => ({ extractor: doc.extractor, kind: item.kind, name: item.name })),
+    );
+  },
 } satisfies ExecuteCodeGraph;
 
 /**
