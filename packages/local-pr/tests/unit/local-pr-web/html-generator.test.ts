@@ -242,7 +242,7 @@ describe('generatePrDetailHtml', () => {
     const pr = makePr();
     expect(() => generatePrDetailHtml(pr, 'diff --git a/x b/x\n')).not.toThrow();
     const html = generatePrDetailHtml(pr, 'diff --git a/x b/x\n');
-    expect(html.trim().startsWith('<!DOCTYPE html>')).toBe(true);
+    expect(html.trim()).toMatch(/^<!doctype html>/i);
   });
   it('상세 페이지가 어느 레포인지 알려준다', () => {
     const html = generatePrDetailHtml(makePr({}), 'diff --git a/x b/x', 'aaaaaaaa', 'api-server');

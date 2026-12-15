@@ -75,7 +75,8 @@ describe('PrWebServer', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
 
     const body = await res.text();
-    expect(body).toContain('<!DOCTYPE html>');
+    // doctype은 대소문자를 안 가린다. 공용 뼈대가 소문자로 찍는다
+    expect(body).toMatch(/<!doctype html>/i);
     expect(body).toContain('두 번째 줄');
   });
 
