@@ -515,7 +515,7 @@ needs(gha-job:.github/workflows/ci.yml#deploy -> gha-job:.github/workflows/ci.ym
 - 와일드카드 exports는 Node의 패턴 규칙대로 편다
   - `*`에는 subpath와 대상에 같은 문자열이 들어간다. `"./src/*": "./src/*"`면 `packages/core/src/llm/llm-json.ts`가 `@gestalt/core/src/llm/llm-json.ts` 진입점이 되고 `"./*": "./dist/*.js"`면 `src/math.ts`가 `패키지/math`가 된다
   - 키의 `*` 자리는 한 글자 이상이어야 맞는다. 대상에 `*`가 둘 이상인 항목은 지원하지 않아서 진입점이 안 나온다
-  - 조건부 대상은 와일드카드 없는 항목과 같은 순서(`types`, `import`, `module`, `node`, `default`, `require`)로 고른다. 고른 조건의 값이 `null`이거나 빈 배열이면 그 키는 막힌 것으로 본다. `./`로 시작하지 않는 대상은 Node가 거절하므로 배열이면 다음 원소를 보고 아니면 그 키를 건너뛴다. 배열 안 `null` 원소도 Node처럼 건너뛰고 다음 원소를 본다
+  - 조건부 대상은 와일드카드 없는 항목과 같은 순서(`types`, `import`, `module`, `node`, `default`, `require`)로 고른다. 고른 조건의 값이 `null`이거나 빈 배열이면 그 키는 막힌 것으로 본다. `./`로 시작하지 않는 대상은 Node가 거절하므로 배열이면 다음 원소를 보고 아니면 그 키를 건너뛴다. 배열 안 `null` 원소도 Node처럼 건너뛰고 다음 원소를 본다. 고를 대상 없이 끝났는데 `null` 원소가 있던 배열은 막힌 것으로 본다
   - 대상이 `./dist/*.js`처럼 빌드 디렉토리를 가리키면 패키지에 `src/`가 있을 때 그 아래 파일만 본다. 패키지 루트의 `vitest.config.ts` 같은 설정 파일이 진입점이 되지 않게 하려는 것이다. `src/`가 없는 패키지는 루트도 본다
   - 그 subpath에 Node가 실제로 고르는 키가 이 패턴일 때만 넣는다. `*` 없는 키가 그대로 맞거나 `*` 앞이 더 긴 키가 맞으면 그 키가 이긴다. 그 키의 대상이 `null`이면 막힌 파일이라 안 넣는다
   - 대상의 `*` 자리를 채워 와일드카드 없는 진입점과 같은 방법으로 풀었을 때 그 파일로 돌아오는 것만 넣는다. 그래서 `"./lib/*.js": "./src/*.ts"`에 `.mts` 파일은 안 맞는다
