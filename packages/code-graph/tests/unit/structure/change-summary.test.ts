@@ -187,6 +187,46 @@ describe('buildStructureChangeSummary', () => {
     expect(md).toContain('오류 routes: 파싱 실패');
   });
 
+  it('항목에는 추출기가 남긴 파일 경로를 싣고 삭제면 지우기 전 경로, 관계와 경로 없는 항목은 비운다', () => {
+    const at = (item: StructureItem, path: string): StructureItem => ({ ...item, path });
+    const summary = buildStructureChangeSummary({
+      base: 'a',
+      head: 'b',
+      diffs: [
+        diffStructure(
+          doc('ts-public-api', [
+            at(exp('legacy', '() => void'), 'src/old.ts'),
+            at(exp('parse', '(s: string) => number'), 'src/parse.ts'),
+          ]),
+          doc('ts-public-api', [
+            at(exp('parse', '(s: string, radix: number) => number'), 'src/parse.ts'),
+            at(exp('fresh', '() => void'), 'src/fresh.ts'),
+            exp('nowhere', '() => void'),
+          ]),
+        ),
+        diffStructure(
+          doc('workspace-deps', [at(core, 'packages/core/package.json'), app]),
+          doc('workspace-deps', [at(core, 'packages/core/package.json'), app], [dep(app, core)]),
+        ),
+      ],
+      families: FAMILIES,
+      reports: reports({}, {}),
+    });
+    const paths = Object.fromEntries(
+      [...summary.publicApi, ...summary.dependency, ...summary.other].map((e) => [
+        e.target === 'relation' ? 'relation' : e.name,
+        e.path ?? null,
+      ]),
+    );
+    expect(paths).toEqual({
+      legacy: 'src/old.ts',
+      parse: 'src/parse.ts',
+      fresh: 'src/fresh.ts',
+      nowhere: null,
+      relation: null,
+    });
+  });
+
   it('제목 줄은 40자 SHA를 앞 10자로 줄이고 브랜치 이름은 그대로 둔다', () => {
     const summary = buildStructureChangeSummary({
       base: '188ff794ed897deeb1cab57c0492c066baf91d24',

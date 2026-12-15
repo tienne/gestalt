@@ -141,6 +141,8 @@ function toEntry(
     riskRules: risk?.rules ?? [],
   };
   if (family !== undefined) entry.family = family;
+  const path = change.after['path'] ?? change.before['path'];
+  if (change.target === 'item' && typeof path === 'string') entry.path = path;
   if (change.target === 'relation') {
     entry.from = nameOf(change.from);
     entry.to = nameOf(change.to);
