@@ -56,18 +56,24 @@ function depKey(from: string, to: string): string {
  * 진입점 항목. 공개 API를 담는 파일이나 모듈이라 계획은 이걸 안 적고 그 안의 심볼을 적는다.
  * exports 와일드카드를 펴면 새 파일마다 진입점이 생겨서 이걸 대조하면 계획에 없던 공개 API로 걸린다.
  * 그래서 심볼을 거느린 진입점만 대조하지 않는다. 그 심볼이 계획에 없으면 심볼이 따로 걸린다.
+ * 거느렸는지는 `진입점#`으로 시작하는 심볼이 있는지로 본다. Rust `crate#a::B`나 C# `E#Ns.Cls`는
+ * 바로 위 소유자가 `crate#a`, `E#Ns`라서 소유자로 따지면 진입점이 안 잡힌다.
  * 심볼이 하나도 없는 새 진입점은 그대로 대조해서 빈 진입점이 조용히 통과하지 않게 한다
  */
 const ENTRY_KINDS = new Set(['ts-entry', 'api-entry']);
 
 /**
  * 이 항목을 품은 항목 이름. `E#Sym.field`나 `E#Type::method`면 `E#Sym`, `E#Type`이고
- * `E#Sym`이나 `tool#field`면 `E`, `tool`이다. 최상위 항목이면 없다
+ * `E#Sym`이나 `tool#field`면 `E`, `tool`이다. 최상위 항목이면 없다.
+ * `(` 뒤는 오버로드 시그니처라 멤버 경계를 찾지 않는다. Swift `M#T.foo (func foo(x: Swift.Int))`의
+ * 소유자는 `M#T`다
  */
 function ownerOf(name: string): string | undefined {
   const mark = name.lastIndexOf('#');
   if (mark < 0) return undefined;
-  const member = Math.max(name.lastIndexOf('.'), name.lastIndexOf('::'));
+  const paren = name.indexOf('(', mark);
+  const head = paren < 0 ? name : name.slice(0, paren);
+  const member = Math.max(head.lastIndexOf('.'), head.lastIndexOf('::'));
   return name.slice(0, member > mark ? member : mark);
 }
 
@@ -96,10 +102,14 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
       e.target === 'item' &&
       (e.change === 'added' || e.change === 'renamed'),
   );
-  const owners = new Set(
-    built.map((e) => ownerOf(e.name)).filter((o): o is string => o !== undefined),
-  );
-  const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind) || !owners.has(e.name));
+  const entriesWithSymbols = new Set<string>();
+  for (const e of built) {
+    if (ENTRY_KINDS.has(e.kind)) continue;
+    for (let i = e.name.indexOf('#'); i >= 0; i = e.name.indexOf('#', i + 1)) {
+      entriesWithSymbols.add(e.name.slice(0, i));
+    }
+  }
+  const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind) || !entriesWithSymbols.has(e.name));
   const judgedNames = new Set(judged.map((e) => e.name));
   const unplanned = judged.filter((e) => {
     if (covered(e.name)) return false;
