@@ -420,6 +420,73 @@ describe('judgeStructure', () => {
       ]);
     });
 
+    it('C# 인덱서와 변환 연산자의 한정 타입 이름 안의 점은 멤버 경계로 안 본다', () => {
+      const items = [
+        apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C.this[N.Order]'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C.this[int, string]'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C.operator N.Money(int)'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operatorKit'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operatorKit.Run(int)'),
+      ];
+
+      expect(
+        judgeStructure({ publicApi: ['N.C', 'N.operatorKit'] }, summary(items)).mismatches,
+      ).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'E#N.C', extractor: 'dotnet-public-api' },
+        { kind: 'unplanned-public-api', name: 'E#N.operatorKit', extractor: 'dotnet-public-api' },
+      ]);
+    });
+
+    it('Swift 점 연산자는 첫 점만 멤버 경계로 본다', () => {
+      const items = [
+        apiItemAdded('swift-public-api', 'api-entry', 'M'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T....(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T...<(_:_:)'),
+      ];
+
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'M#T', extractor: 'swift-public-api' },
+      ]);
+    });
+
+    it('제네릭 타입 인자 안의 쉼표와 공백은 소유자를 바꾸지 않는다', () => {
+      const items = [
+        apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>.Method(int)'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>.Find<A, B>(string)'),
+      ];
+
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'E#Ns.Cls<T,U>', extractor: 'dotnet-public-api' },
+      ]);
+    });
+
+    it('#으로 시작하는 tsconfig 별칭 진입점도 심볼을 거느린 것으로 본다', () => {
+      const items = [tsItemAdded('ts-entry', '#utils'), tsItemAdded('ts-export', '#utils#foo')];
+
+      expect(judgeStructure({ publicApi: ['foo'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: '#utils#foo', extractor: 'ts-public-api' },
+      ]);
+    });
+
+    it('경로 앞부분만 적은 계획은 그 아래 심볼을 덮지만 계획 줄은 안 생긴 것으로 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['Ns'] },
+        summary([
+          apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+          apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls'),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([{ kind: 'missing-public-api', name: 'Ns' }]);
+    });
+
     it('계획에 진입점 이름을 적으면 그 안의 심볼이 다 덮인다', () => {
       const verdict = judgeStructure(
         { publicApi: [GH] },
