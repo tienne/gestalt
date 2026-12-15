@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventStore } from '#core/events/store.js';
-import type { ContinuityResult } from '#core/core/types.js';
+import type { ContinuityResult, PlannedStructure } from '#core/core/types.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { reviewMergeBase } from '#code-graph/structure/index.js';
 import { structureRulesCommand } from '../../../src/cli/commands/structure.js';
@@ -160,20 +160,20 @@ describe('review_start 구조 요약 준비', () => {
 });
 
 describe('Evaluate의 계획 대비 구조 판정', () => {
-  async function evaluatedStructure(root: string) {
+  async function evaluatedStructure(
+    root: string,
+    plannedStructure: PlannedStructure = {
+      modules: ['@acme/util'],
+      dependencies: [{ from: '@acme/app', to: '@acme/util' }],
+    },
+  ) {
     const engine = newEngine();
     const spec = makeSpec();
     const start = engine.start(spec, { codeGraphRepoRoot: root });
     if (!start.ok) throw start.error;
     const { sessionId } = start.value.session;
     const [fg, closure, proximity, continuity] = planningSteps(spec, linearTasks);
-    const planned: ContinuityResult = {
-      ...continuity,
-      plannedStructure: {
-        modules: ['@acme/util'],
-        dependencies: [{ from: '@acme/app', to: '@acme/util' }],
-      },
-    };
+    const planned: ContinuityResult = { ...continuity, plannedStructure };
     for (const step of [fg, closure, proximity, planned]) {
       const r = engine.planStep(sessionId, step);
       if (!r.ok) throw r.error;
@@ -250,6 +250,63 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       ]),
     );
     expect(JSON.stringify(res)).toContain('structure-verdict');
+  });
+
+  /** 실행 시작 커밋에 greet이 이미 들어 있는 TS 패키지. 세션 PR이 머지된 뒤 evaluate를 돌린 상황이다 */
+  function mergedTsRepo(): string {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export function greet(): string {\n  return "hi";\n}\n',
+    });
+    initGitRepo(root);
+    return root;
+  }
+
+  it('계획한 공개 API가 실행 시작 커밋에 이미 있으면 작업 트리에서 찾아 통과한다', async () => {
+    const root = mergedTsRepo();
+    const itemsAt = vi.spyOn(executeCodeGraph, 'structureItemsAt');
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    await completeTasks(engine, sessionId);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.mismatches).toEqual([]);
+    expect(res.structureVerdict?.passed).toBe(true);
+    expect(itemsAt).toHaveBeenCalledTimes(1);
+  });
+
+  it('작업 트리에도 없는 계획 이름은 안 생긴 공개 API로 남긴다', async () => {
+    const root = mergedTsRepo();
+    const { engine, sessionId } = await evaluatedStructure(root, {
+      publicApi: ['greet', 'farewell'],
+    });
+    await completeTasks(engine, sessionId);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.mismatches).toEqual([
+      { kind: 'missing-public-api', name: 'farewell' },
+    ]);
+  });
+
+  it('계획한 공개 API가 다 새로 생겼으면 작업 트리를 다시 추출하지 않는다', async () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export const version = 1;\n',
+    });
+    initGitRepo(root);
+    const itemsAt = vi.spyOn(executeCodeGraph, 'structureItemsAt');
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    writeFiles(root, {
+      'src/index.ts':
+        'export const version = 1;\nexport function greet(): string {\n  return "hi";\n}\n',
+    });
+    await completeTasks(engine, sessionId);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.passed).toBe(true);
+    expect(itemsAt).not.toHaveBeenCalled();
   });
 });
 
