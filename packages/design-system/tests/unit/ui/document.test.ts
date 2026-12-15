@@ -126,6 +126,18 @@ describe('htmlDocument', () => {
     expect(html).not.toContain('no-referrer');
   });
 
+  it('viewport 값을 받으면 기본값 대신 그 값을 싣는다', () => {
+    const html = htmlDocument({
+      title: 't',
+      viewport: 'width=device-width, viewport-fit=cover',
+      body: '',
+    });
+    expect(html).toContain(
+      '<meta name="viewport" content="width=device-width, viewport-fit=cover">',
+    );
+    expect(html).not.toContain('initial-scale');
+  });
+
   it('빈 bodyAttrs는 속성 없는 body를 찍는다', () => {
     const html = htmlDocument({ title: 't', bodyAttrs: {}, body: '' });
     expect(html).toContain('<body></body>');

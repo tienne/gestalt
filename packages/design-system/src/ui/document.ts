@@ -16,6 +16,8 @@ export interface HtmlDocumentOptions {
   generator?: string;
   /** meta로 싣는 CSP 정책 문자열. 응답 헤더로 보내는 화면은 비운다 */
   csp?: string;
+  /** `<meta name="viewport">` 값. 기본은 width=device-width, initial-scale=1이고 노치 화면까지 칠하는 화면만 바꾼다 */
+  viewport?: string;
   /** `<meta name="referrer">` 값. 기본은 no-referrer이고 false면 meta를 안 싣는다(서버가 헤더로 정하는 화면) */
   referrer?: string | false;
   /** title 뒤에 THEME_BOOT_JS를 싣는다. 해시로 열면 정책 script-src에 그 해시를, nonce로 열면 nonce를 같이 준다 */
@@ -59,7 +61,7 @@ export function htmlDocument(opts: HtmlDocumentOptions): string {
       ? `<meta name="generator" content="${escape(opts.generator)}">`
       : '',
     opts.csp !== undefined ? cspMeta(opts.csp) : '',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<meta name="viewport" content="${escape(opts.viewport ?? 'width=device-width, initial-scale=1')}">`,
     referrer !== false ? `<meta name="referrer" content="${escape(referrer)}">` : '',
     `<title>${escape(opts.title)}</title>`,
     opts.themeBoot ? `<script${nonce}>${THEME_BOOT_JS}</script>` : '',
