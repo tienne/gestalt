@@ -206,6 +206,17 @@ describe('PeerDaemon', () => {
     expect(page.headers['content-security-policy']).toContain("default-src 'none'");
   });
 
+  it('뷰어 CSP가 nonce 말고는 이전 정책 문자열과 같다', async () => {
+    const info = await openShare();
+    const csp = String((await fetchText(info.url)).headers['content-security-policy']);
+    const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1];
+    expect(nonce).toBeTruthy();
+    // 빌더로 옮기기 전 문자열이다. 지시문 순서까지 같아야 한다
+    expect(csp.replaceAll(nonce!, 'N')).toBe(
+      "default-src 'none'; script-src 'nonce-N'; style-src 'nonce-N'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    );
+  });
+
   it('SSE로 앞부분과 새 줄을 흘리고 원문은 내보내지 않는다', async () => {
     const info = await openShare();
     const url = new URL(info.url);
