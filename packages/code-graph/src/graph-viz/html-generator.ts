@@ -5,6 +5,7 @@ import {
   GRAPH_THEME_JS,
   graphThemePicker,
 } from '#design-system/theme/graph-theme.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import { jsonForScript } from '#core/utils/html-escape.js';
 
 /**
@@ -23,13 +24,13 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
   const edgeKindImport = EdgeKind.IMPORTS_FROM;
   const edgeKindCall = EdgeKind.CALLS;
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Code Knowledge Graph</title>
-  ${GRAPH_THEME_HEAD}
+  return htmlDocument({
+    lang: 'en',
+    title: 'Code Knowledge Graph',
+    // 뼈대만 공용으로 맞춘다. 전처럼 CSP와 리퍼러 meta는 안 싣고 테마 부트는 GRAPH_THEME_HEAD가 싣는다
+    referrer: false,
+    lineBreaks: true,
+    head: `${GRAPH_THEME_HEAD}
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <style>
     *, *::before, *::after {
@@ -368,10 +369,8 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; }
     }
-  </style>
-</head>
-<body>
-
+  </style>`,
+    body: `
 <div id="graph-container">
   <svg id="svg"></svg>
 
@@ -760,7 +759,6 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
 
 })();
 </script>
-<script>${GRAPH_THEME_JS}</script>
-</body>
-</html>`;
+<script>${GRAPH_THEME_JS}</script>`,
+  });
 }
