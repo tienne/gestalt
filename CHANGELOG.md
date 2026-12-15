@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.197.1] - 2026-12-16
+
+### Fixed
+
+- **Evaluate의 계획 대비 구조 대조가 계획에 없던 공개 API를 세션 산출물 파일 안에서만 세요.** 실행 시작 커밋 뒤에 다른 세션의 PR이 머지되면 그 세션이 내놓은 공개 API까지 계획에 없던 공개 API로 걸렸어요.
+  - 태스크가 산출물로 보고한 파일 밖 항목은 빼고 뺀 개수를 `structure-verdict` 줄과 판정의 `outsideArtifacts`에 남겨요.
+  - 산출물이 없는 세션과 위치를 모르는 항목은 예전처럼 세요. 안 생긴 공개 API 판정은 그대로예요.
+  - 구조 변경 요약 항목에 그 항목이 있는 파일 `path`를 선택 칸으로 더했어요.
+
 ## [0.197.0] - 2026-12-16
 
 ### Added
