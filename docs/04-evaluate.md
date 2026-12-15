@@ -59,6 +59,8 @@ interface PlannedStructure {
 | `unplanned-dependency` | 계획에 없는 의존이 생겼어요 |
 | `reversed-dependency` | 계획한 의존이 반대 방향으로 생겼어요 |
 
+공개 API 이름은 심볼 이름만 적어도 돼요. ts-public-api 항목은 `@gestalt/core/src/llm/llm-json.ts#readLlmJson`처럼 `진입점#심볼` 꼴인데, 계획 이름에 `#`이 없으면 `#` 뒤 심볼 이름과도 맞춰요. 같은 이름이 여러 진입점에서 나오면 계획 이름 하나로 다 맞아요. 하나만 지정하고 싶으면 `#`까지 넣은 전체 이름을 적으면 되고 그때는 전체 이름으로만 맞춰요. 진입점 항목(새 파일이나 모듈)은 대조하지 않고 그 안의 심볼로 봐요. 계획한 심볼에 딸린 필드와 멤버(`Options.cwd`, `tool#action` 같은 것)는 계획한 것으로 봐요. 계획에 없던 심볼은 필드까지 늘어놓지 않고 심볼 한 줄로만 적어요.
+
 계획에 안 적은 칸은 안 봐요. `publicApi`를 안 적었으면 공개 API가 몇 개 늘어도 통과예요. 빈 배열(`publicApi: []`)은 하나도 안 만든다는 뜻이라 공개 API가 하나만 생겨도 걸려요. 구조를 안 바꾸는 계획이면 `plannedStructure`를 통째로 빼면 돼요. 계획한 의존이 안 생긴 건 어긋남으로 안 쳐요. 다른 경로로 이미 닿아 있을 수 있어서예요.
 
 비교는 코드 그래프 패키지가 해요. engine은 `ExecuteCodeGraph` 포트의 `structureSummary`로 받아 쓰고 code-graph를 직접 부르지 않아요. 포트가 없거나 기준 커밋이 없거나 비교가 실패하면 이 줄을 빼고 나머지 판정은 그대로 해요. 비교 방식은 [구조 추출](./structure.md)과 [구조 규칙](./structure-rules.md)을 보면 돼요.
