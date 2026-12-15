@@ -206,12 +206,12 @@ describe('PeerDaemon', () => {
     expect(page.headers['content-security-policy']).toContain("default-src 'none'");
   });
 
-  it('뷰어 CSP가 nonce 말고는 이전 정책 문자열과 같다', async () => {
+  it('뷰어 CSP가 nonce 말고는 고정한 정책 문자열과 같다', async () => {
     const info = await openShare();
     const csp = String((await fetchText(info.url)).headers['content-security-policy']);
     const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1];
     expect(nonce).toBeTruthy();
-    // 빌더로 옮기기 전 문자열이다. 지시문 순서까지 같아야 한다
+    // 정책을 넓히거나 buildCsp가 지시문 순서를 바꾸면 깨지도록 리터럴로 고정했다. 기대값을 고쳐 통과시키지 않는다
     expect(csp.replaceAll(nonce!, 'N')).toBe(
       "default-src 'none'; script-src 'nonce-N'; style-src 'nonce-N'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );

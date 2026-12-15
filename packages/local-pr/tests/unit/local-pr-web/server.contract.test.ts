@@ -220,11 +220,11 @@ describe('PrWebServer', () => {
       expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     });
 
-    it('목록과 상세 CSP가 nonce 말고는 이전 정책 문자열과 같다', async () => {
+    it('목록과 상세 CSP가 nonce 말고는 고정한 정책 문자열과 같다', async () => {
       const pr = engine.create({ title: 't', author: 'a' });
       await server.start(ANY_PORT);
 
-      // 빌더로 옮기기 전 문자열이다. 지시문 순서까지 같아야 한다
+      // 정책을 넓히거나 buildCsp가 지시문 순서를 바꾸면 깨지도록 리터럴로 고정했다. 기대값을 고쳐 통과시키지 않는다
       const cdn = 'https://cdn.jsdelivr.net';
       const legacy =
         `default-src 'none'; script-src 'nonce-N' ${cdn}; style-src 'unsafe-inline' ${cdn}; ` +

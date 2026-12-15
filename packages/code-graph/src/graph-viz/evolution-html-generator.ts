@@ -6,7 +6,7 @@ import {
 } from '#design-system/theme/graph-theme.js';
 import { htmlDocument } from '#design-system/ui/document.js';
 
-// 뼈대만 공용으로 맞춘다. 전처럼 CSP와 리퍼러 meta는 안 싣고 테마 부트는 GRAPH_THEME_HEAD가 싣는다
+// CSP와 리퍼러 meta 없이 뼈대만 공용으로 쓴다. 테마 부트는 GRAPH_THEME_HEAD가 싣는다
 const SHELL = { lang: 'en', referrer: false, lineBreaks: true } as const;
 
 /**

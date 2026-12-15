@@ -27,7 +27,7 @@ export function generateVisualizationHtml(nodes: CodeGraphNode[], edges: CodeGra
   return htmlDocument({
     lang: 'en',
     title: 'Code Knowledge Graph',
-    // 뼈대만 공용으로 맞춘다. 전처럼 CSP와 리퍼러 meta는 안 싣고 테마 부트는 GRAPH_THEME_HEAD가 싣는다
+    // CSP와 리퍼러 meta 없이 뼈대만 공용으로 쓴다. 테마 부트는 GRAPH_THEME_HEAD가 싣는다
     referrer: false,
     lineBreaks: true,
     head: `${GRAPH_THEME_HEAD}

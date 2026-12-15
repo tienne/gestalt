@@ -154,7 +154,7 @@ describe('DigestServer', () => {
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(DIGEST_CSP).toContain("frame-ancestors 'none'");
     expect(DIGEST_CSP).toContain("object-src 'none'");
-    // 빌더로 옮기기 전 문자열이다. 지시문과 해시 순서까지 같아야 한다
+    // 정책을 넓히거나 buildCsp가 지시문 순서를 바꾸거나 DIGEST_CSP의 해시 순서가 바뀌면 깨지도록 리터럴로 고정했다. 기대값을 고쳐 통과시키지 않는다
     expect(DIGEST_CSP).toBe(
       [
         "default-src 'self'",
