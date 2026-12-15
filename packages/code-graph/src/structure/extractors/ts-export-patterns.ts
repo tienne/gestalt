@@ -45,8 +45,9 @@ function matchesNonEmpty(key: string, subpath: string): boolean {
  * 패턴 키의 대상. 조건부 대상은 와일드카드 없는 항목과 같은 순서로 고른다. 공유 pickConditionTarget과
  * 달리 `./`로 시작하지 않는 문자열은 잘못된 대상이라 배열의 다음 원소로 넘어가고 고른 조건의 값이
  * `null`이면 그 키가 막힌 것이라 `null`을 돌려준다. 배열은 `null`과 잘못된 대상을 건너뛰고 다음 원소를
- * 본다. 빈 배열이나 고를 대상 없이 끝났는데 `null`이 있던 배열도 막힌 것이라 `null`을 돌려준다.
- * `undefined`로 돌려주면 호출한 조건 루프가 `default` 같은 다음 조건으로 넘어가 막힌 subpath를 진입점으로 낸다
+ * 본다. 빈 배열은 막힌 것이라 `null`을 돌려준다. 배열에서 고를 대상을 못 찾았는데 `null`이 있었다면
+ * 그때도 막힌 것이라 `null`을 돌려준다. 막힌 배열을 `undefined`로 돌려주면 호출한 조건 루프가 `default` 같은
+ * 다음 조건으로 넘어가 막힌 subpath를 진입점으로 낸다
  */
 function pickPatternTarget(value: unknown): string | null | undefined {
   if (value === null) return null;

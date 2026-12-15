@@ -278,31 +278,44 @@ describe('ts-public-api의 exports 와일드카드', () => {
     ]);
   });
 
-  it('* 자리가 비면 안 맞고 ./로 시작하지 않는 대상과 null 조건, 빈 배열 조건, 대상 없이 null이 섞인 배열 조건은 그 키를 못 쓰고 배열 안 null은 건너뛰며 잘못된 대상만 있는 배열 조건은 다음 조건으로 넘어간다', async () => {
-    const doc = await patternDoc({
-      'packages/p/package.json': JSON.stringify({
-        name: '@w/p',
-        exports: {
-          './a/*': './src/*.ts',
-          './a/b*': './other/*.ts',
-          './arr/*': ['src/*.ts', './src/*.ts'],
-          './bad/*': 'src/*.ts',
-          './blk/*': { types: null, default: './src/*.ts' },
-          './e/*': { types: [], default: './src/*.ts' },
-          './n/*': [null, './src/*.ts'],
-          './nb/*': { node: [null], default: './src/*.ts' },
-          './bn/*': { node: ['bad', null], default: './src/*.ts' },
-          './nu/*': { types: ['bad'], default: './src/*.ts' },
-        },
-      }),
+  function bDoc(exports: Record<string, unknown>): Promise<StructureDocument> {
+    return patternDoc({
+      'packages/p/package.json': JSON.stringify({ name: '@w/p', exports }),
       'packages/p/src/b.ts': 'export const b = 1;\n',
     });
+  }
+
+  it('* 자리가 비면 그 키에 안 맞는다', async () => {
+    const doc = await bDoc({ './a/*': './src/*.ts', './a/b*': './other/*.ts' });
+    expect(entryLines(doc)).toEqual(['@w/p/a/b packages/p/src/b.ts ./a/*']);
+  });
+
+  it('./로 시작하지 않는 대상은 배열이면 다음 원소를 쓰고 아니면 그 키를 못 쓴다', async () => {
+    const doc = await bDoc({ './arr/*': ['src/*.ts', './src/*.ts'], './bad/*': 'src/*.ts' });
+    expect(entryLines(doc)).toEqual(['@w/p/arr/b packages/p/src/b.ts ./arr/*']);
+  });
+
+  it('배열 안 null은 건너뛰고 잘못된 대상만 있는 배열 조건은 다음 조건으로 넘어간다', async () => {
+    const doc = await bDoc({
+      './n/*': [null, './src/*.ts'],
+      './nu/*': { types: ['bad'], default: './src/*.ts' },
+    });
     expect(entryLines(doc)).toEqual([
-      '@w/p/a/b packages/p/src/b.ts ./a/*',
-      '@w/p/arr/b packages/p/src/b.ts ./arr/*',
       '@w/p/n/b packages/p/src/b.ts ./n/*',
       '@w/p/nu/b packages/p/src/b.ts ./nu/*',
     ]);
+  });
+
+  it('null 조건과 빈 배열 조건, 대상 없이 null이 섞인 배열 조건은 그 키를 막는다', async () => {
+    const doc = await bDoc({
+      './blk/*': { types: null, default: './src/*.ts' },
+      './e/*': { types: [], default: './src/*.ts' },
+      './nb/*': { node: [null], default: './src/*.ts' },
+      './bn/*': { node: ['bad', null], default: './src/*.ts' },
+      // 막힌 키만 있으면 기대가 빈 목록이라 파일을 못 찾아도 통과한다. 맞는 키 하나를 같이 둔다
+      './ok/*': './src/*.ts',
+    });
+    expect(entryLines(doc)).toEqual(['@w/p/ok/b packages/p/src/b.ts ./ok/*']);
   });
 
   it('빌드 디렉토리 대상은 src가 있으면 src 아래만 보고 없으면 패키지 루트도 본다', async () => {
