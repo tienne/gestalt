@@ -439,12 +439,17 @@ interface EntryCandidate {
   pattern?: string;
 }
 
+/** exports subpath를 소비자가 import하는 이름으로 바꾼다. `.`은 패키지 이름 그대로다 */
+function entryName(pkgName: string, subpath: string): string {
+  return subpath === '.' ? pkgName : `${pkgName}/${subpath.replace(/^\.\//, '')}`;
+}
+
 function packageEntries(ws: TsWorkspace, files: readonly string[]): EntryCandidate[] {
   const out: EntryCandidate[] = [];
   for (const pkg of ws.packages) {
     for (const e of patternEntries(ws, pkg, files)) {
       out.push({
-        name: `${pkg.name}/${e.subpath.replace(/^\.\//, '')}`,
+        name: entryName(pkg.name, e.subpath),
         target: e.target,
         resolved: e.resolved,
         manifestPath: pkg.manifestPath,
@@ -463,7 +468,7 @@ function packageEntries(ws: TsWorkspace, files: readonly string[]): EntryCandida
     for (const subpath of Object.keys(entries).sort(compareCodeUnits)) {
       const target = entries[subpath]!;
       out.push({
-        name: subpath === '.' ? pkg.name : `${pkg.name}/${subpath.replace(/^\.\//, '')}`,
+        name: entryName(pkg.name, subpath),
         target,
         resolved: ws.resolveEntryTarget(pkg.dir, target),
         manifestPath: pkg.manifestPath,
@@ -583,8 +588,9 @@ function extract(ctx: ExtractorContext): ExtractedStructure {
 
 /**
  * 패키지 진입점에서 밖으로 내보내는 심볼. package.json exports(없으면 types, module, main)로
- * 진입점을 찾는다. exports 와일드카드 항목은 패턴에 맞는 소스 파일 하나하나를 진입점으로 편다. package.json 없이 tsconfig paths나 project.json으로만 묶인 라이브러리도
- * 진입점으로 본다. 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
+ * 진입점을 찾는다. exports 와일드카드 항목은 패턴에 맞는 소스 파일 하나하나를 진입점으로 편다.
+ * package.json 없이 tsconfig paths나 project.json으로만 묶인 라이브러리도 진입점으로 본다.
+ * 빌드 산출물 경로는 소스 파일로 옮겨 읽는다. re-export와 `export *`를 따라가고
  * 시그니처는 본문과 초깃값, 주석을 빼고 담아서 구현만 바뀐 건 수정으로 안 나온다.
  * 인터페이스와 객체 타입 별칭은 필드를 `ts-field` 항목으로 하나씩 떼어 낸다. 선택 필드 하나를
  * 더한 걸 심볼 전체의 수정이 아니라 필드 추가로 보게 하려는 것이다
