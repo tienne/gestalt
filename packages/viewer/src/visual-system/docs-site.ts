@@ -18,6 +18,7 @@ import { VISUAL_CSS, defaultThemeCss } from '#design-system/theme/css.js';
 import { ISO_SCENE_CSS } from '#design-system/visual/iso-scene/css.js';
 import { ISO_SCENE_JS } from '#design-system/visual/iso-scene/runtime.js';
 import { UI_CSS } from '#design-system/ui/css.js';
+import { htmlDocument } from '#design-system/ui/document.js';
 import { DOCS_PANE_CSS, componentsPage, tokensPage } from './docs-components.js';
 import { LANDING_CSS, LANDING_JS, landingPage } from './docs-landing.js';
 import { examplesFor, type Example } from './examples.js';
@@ -488,27 +489,22 @@ export function buildDocsSite(): DocsSite {
     componentsPage(),
     ...CATALOG.map((c) => itemPage(c, motionSpec(c.id))),
   ];
-  const html = `<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark light">
-<title>Gestalt 시각 시스템</title>
+  // 문서 사이트는 자기 저장 키로 테마 런타임을 따로 돌려서 공용 테마 부트를 안 싣는다
+  const html = `${htmlDocument({
+    title: 'Gestalt 시각 시스템',
+    referrer: false,
+    lineBreaks: true,
+    head: `<meta name="color-scheme" content="dark light">
 <style>${defaultThemeCss()}${UI_CSS}${SITE_CSS}${VISUAL_CSS}${ISO_SCENE_CSS}${DIGEST_DIAGRAM_STATIC_CSS}${WIDGET_CSS}${DOCS_PANE_CSS}${LANDING_CSS}</style>
-<script>${themeRuntimeJs(DOCS_STORAGE_KEY)}</script>
-</head>
-<body>
-<a class="skip" href="#main">본문으로 건너뛰기</a>
+<script>${themeRuntimeJs(DOCS_STORAGE_KEY)}</script>`,
+    body: `<a class="skip" href="#main">본문으로 건너뛰기</a>
 <div class="layout">${sidebar()}<main id="main" tabindex="-1">${pages.join('\n')}</main></div>
 <script>${VISUAL_STEP_JS}</script>
 <script>${WIDGET_RUNTIME_JS}</script>
 <script>${ISO_SCENE_JS}</script>
 <script>${siteJs()}</script>
-<script>${LANDING_JS}</script>
-</body>
-</html>
-`;
+<script>${LANDING_JS}</script>`,
+  })}\n`;
   const renderedIds = [...html.matchAll(/<section class="page" id="([^"]+)"/g)].map((m) => m[1]!);
   return { html, renderedIds };
 }
