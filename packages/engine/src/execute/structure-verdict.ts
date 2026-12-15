@@ -52,8 +52,82 @@ function depKey(from: string, to: string): string {
   return `${from}\0${to}`;
 }
 
+/**
+ * 진입점 항목. 공개 API를 담는 파일이나 모듈이라 계획은 이걸 안 적고 그 안의 심볼을 적는다.
+ * exports 와일드카드를 펴면 새 파일마다 진입점이 생겨서 이걸 대조하면 계획에 없던 공개 API로 걸린다.
+ * 그래서 심볼을 거느린 진입점만 대조하지 않는다. 그 심볼이 계획에 없으면 심볼이 따로 걸린다.
+ * 거느렸는지는 `진입점#`으로 시작하는 심볼이 있는지로 본다. Rust `crate#a::B`나 C# `E#Ns.Cls`는
+ * 바로 위 소유자가 `crate#a`, `E#Ns`라서 소유자로 따지면 진입점이 안 잡힌다.
+ * 심볼이 하나도 없는 새 진입점은 그대로 대조해서 빈 진입점이 조용히 통과하지 않게 한다
+ */
+const ENTRY_KINDS = new Set(['ts-entry', 'api-entry']);
+
+/**
+ * 이 항목을 품은 항목 이름. `E#Sym.field`나 `E#Type::method`면 `E#Sym`, `E#Type`이고
+ * `E#Sym`이나 `tool#field`면 `E`, `tool`이다. 최상위 항목이면 없다.
+ * `(`와 `[` 뒤는 시그니처나 인덱서 매개변수라 멤버 경계를 찾지 않는다. Swift `M#T.foo (func foo(x: Swift.Int))`와
+ * C# `E#N.C.this[N.Order]`의 소유자는 `M#T`, `E#N.C`다. C# 변환 연산자 `E#N.C.operator N.Money(int)`는
+ * `.operator`에서 끊는다. `<...>` 안의 점도 경계로 안 본다. C# 추출기는 제네릭 메서드의 반환 타입까지 이름에 담아
+ * `E#N.C<T>.List<System.String> Find<A>(string)`을 내는데 이것도 소유자가 `E#N.C<T>`다.
+ * 점이 든 Swift 연산자는 늘 점으로 시작해서 점 두 개가 이어지면 그 첫 점에서 멈춘다.
+ * `M#T....(_:_:)`와 `M#T..+.(_:_:)`의 소유자는 둘 다 `M#T`다
+ */
+function ownerOf(name: string): string | undefined {
+  const mark = name.lastIndexOf('#');
+  if (mark < 0) return undefined;
+  let end = name.length;
+  for (const stop of ['(', '[']) {
+    const at = name.indexOf(stop, mark);
+    if (at >= 0 && at < end) end = at;
+  }
+  const operator = /\.operator(?![\w.])/.exec(name.slice(mark, end));
+  if (operator) end = mark + operator.index + 1;
+  let member = mark;
+  let depth = 0;
+  // `#` 바로 뒤 글자는 심볼 이름의 첫 글자라 경계로 안 본다. 최상위 Swift 점 연산자 `M#...(_:_:)`의 첫 점이 그 자리다
+  for (let i = mark + 2; i < end; i++) {
+    const ch = name[i];
+    if (ch === '<') depth++;
+    else if (ch === '>' && depth > 0) depth--;
+    else if (depth > 0) continue;
+    else if (ch === '.' && name[i - 1] !== '.') {
+      member = i;
+      if (name[i + 1] === '.') break;
+    } else if (name.startsWith('::', i)) member = i;
+  }
+  return name.slice(0, member);
+}
+
+/**
+ * 계획 이름 하나와 항목 이름을 맞춘다. 계획 이름에 `#`이 있으면 전체 id로만 맞추고 없으면 항목의
+ * `#` 뒤 심볼 이름과도 맞춘다. 계획은 심볼 이름만 적는 게 기본이라 같은 이름이 여러 진입점에서 나와도 다 맞는다
+ */
+function matchesPlan(planned: string, name: string): boolean {
+  if (planned === name) return true;
+  if (planned.includes('#')) return false;
+  const mark = name.lastIndexOf('#');
+  return mark >= 0 && name.slice(mark + 1) === planned;
+}
+
+const TS_SYMBOL = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
+
+/**
+ * 심볼 이름이 TS 식별자가 아닌 TS 내보내기. `export { x as "Planned#y" }`처럼 문자열로 내보내면 이름에 `#`이나 `.`이
+ * 그대로 실려서 계획한 다른 심볼이나 그 필드처럼 읽힌다. 이런 항목은 계획에 전체 이름을 적었을 때만 맞춘다
+ */
+function opaqueExport(e: StructureSummaryEntry): boolean {
+  if (e.kind !== 'ts-export') return false;
+  const parts = (e.name.startsWith('#') ? e.name.slice(1) : e.name).split('#');
+  return parts.length !== 2 || !TS_SYMBOL.test(parts[1]!);
+}
+
 function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
-  const allowed = new Set(planned);
+  // 계획한 심볼이나 진입점에 딸린 필드와 멤버는 계획한 것으로 본다
+  const covered = (name: string): boolean => {
+    if (planned.some((p) => matchesPlan(p, name))) return true;
+    const owner = ownerOf(name);
+    return owner !== undefined && covered(owner);
+  };
   // 이름을 새로 내놓는 변경만 계획과 맞춘다. 삭제와 수정은 공개 API 깨짐 절이 따로 보여준다
   const built = entries.filter(
     (e) =>
@@ -61,17 +135,32 @@ function checkPublicApi(planned: string[], entries: StructureSummaryEntry[]): St
       e.target === 'item' &&
       (e.change === 'added' || e.change === 'renamed'),
   );
-  const builtNames = new Set(built.map((e) => e.name));
+  const entriesWithSymbols = new Set<string>();
+  for (const e of built) {
+    if (ENTRY_KINDS.has(e.kind)) continue;
+    // tsconfig 별칭 진입점은 `#utils`처럼 `#`으로 시작해서 심볼이 `#utils#foo`가 된다. 첫 `#` 앞만 보면
+    // 빈 문자열이 들어가니 `#`마다 앞부분을 넣는다
+    for (let i = e.name.indexOf('#'); i >= 0; i = e.name.indexOf('#', i + 1)) {
+      entriesWithSymbols.add(e.name.slice(0, i));
+    }
+  }
+  const judged = built.filter((e) => !ENTRY_KINDS.has(e.kind) || !entriesWithSymbols.has(e.name));
+  const judgedNames = new Set(judged.map((e) => e.name));
+  const unplanned = judged.filter((e) => {
+    if (opaqueExport(e)) return !planned.includes(e.name);
+    if (covered(e.name)) return false;
+    // 품은 항목이 같이 생겼으면 그 항목만 적는다. 필드마다 한 줄씩 늘어놓지 않으려는 것이다
+    const owner = ownerOf(e.name);
+    return owner === undefined || !judgedNames.has(owner);
+  });
   return [
-    ...built
-      .filter((e) => !allowed.has(e.name))
-      .map((e) => ({
-        kind: 'unplanned-public-api' as const,
-        name: e.name,
-        extractor: e.extractor,
-      })),
+    ...unplanned.map((e) => ({
+      kind: 'unplanned-public-api' as const,
+      name: e.name,
+      extractor: e.extractor,
+    })),
     ...planned
-      .filter((name) => !builtNames.has(name))
+      .filter((p) => !built.some((e) => (opaqueExport(e) ? p === e.name : matchesPlan(p, e.name))))
       .map((name) => ({ kind: 'missing-public-api' as const, name })),
   ];
 }

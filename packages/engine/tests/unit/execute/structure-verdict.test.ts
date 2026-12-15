@@ -24,6 +24,38 @@ function exportAdded(name: string): StructureSummaryEntry {
   };
 }
 
+/** ts-public-api가 내는 꼴. 이름은 `진입점#심볼`, 필드는 `진입점#심볼.필드`다 */
+function tsItemAdded(
+  kind: 'ts-entry' | 'ts-export' | 'ts-field',
+  name: string,
+): StructureSummaryEntry {
+  return {
+    category: 'other',
+    extractor: 'ts-public-api',
+    family: 'public-api',
+    change: 'added',
+    target: 'item',
+    id: `${kind}:${name}`,
+    kind,
+    name,
+    changedFields: [],
+    riskRules: [],
+  };
+}
+
+function mcpItemAdded(kind: 'mcp-tool' | 'mcp-input-field', name: string): StructureSummaryEntry {
+  return { ...tsItemAdded('ts-export', name), extractor: 'mcp-tools', id: `${kind}:${name}`, kind };
+}
+
+/** rust, go, swift, dotnet 추출기가 내는 꼴. 이름은 `진입점#심볼`인데 심볼에 모듈이나 네임스페이스가 붙는다 */
+function apiItemAdded(
+  extractor: string,
+  kind: 'api-entry' | 'api-symbol',
+  name: string,
+): StructureSummaryEntry {
+  return { ...tsItemAdded('ts-export', name), extractor, id: `${kind}:${name}`, kind };
+}
+
 function packageAdded(name: string): StructureSummaryEntry {
   return {
     category: 'other',
@@ -148,5 +180,496 @@ describe('judgeStructure', () => {
 
     expect(verdict.passed).toBe(true);
     expect(verdict.checked).toEqual([]);
+  });
+
+  describe('공개 API 이름 대조', () => {
+    const LLM = '@gestalt/core/src/llm/llm-json.ts';
+    const GH = '@gestalt/core/src/utils/gh.ts';
+
+    it('계획에 심볼 이름만 적었으면 진입점#심볼 항목과 맞고 새 진입점은 따로 안 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['readLlmJson', 'readLlmJsonObject'] },
+        summary([
+          tsItemAdded('ts-entry', LLM),
+          tsItemAdded('ts-export', `${LLM}#readLlmJson`),
+          tsItemAdded('ts-export', `${LLM}#readLlmJsonObject`),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([]);
+      expect(verdict.passed).toBe(true);
+    });
+
+    it('계획에 전체 id를 적었으면 전체 id로만 맞춘다', () => {
+      const verdict = judgeStructure(
+        { publicApi: [`${GH}#runGh`, `${LLM}#readLlmJson`] },
+        summary([
+          tsItemAdded('ts-export', `${GH}#runGh`),
+          tsItemAdded('ts-export', `@gestalt/engine/src/gh.ts#runGh`),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([
+        {
+          kind: 'unplanned-public-api',
+          name: '@gestalt/engine/src/gh.ts#runGh',
+          extractor: 'ts-public-api',
+        },
+        { kind: 'missing-public-api', name: `${LLM}#readLlmJson` },
+      ]);
+    });
+
+    it('같은 심볼 이름이 여러 진입점에서 나오면 계획한 이름 하나로 다 맞는다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['round2'] },
+        summary([
+          tsItemAdded('ts-export', '@gestalt/design-system/src/visual/round.ts#round2'),
+          tsItemAdded('ts-export', '@gestalt/design-system/src/visual/index.ts#round2'),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([]);
+      expect(verdict.passed).toBe(true);
+    });
+
+    it('같은 심볼 이름을 여러 진입점이 내도 새로 생긴 쪽 하나만 있으면 맞는다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['round2'] },
+        summary([
+          tsItemAdded('ts-export', '@gestalt/design-system/src/visual/round.ts#round2'),
+          {
+            ...tsItemAdded('ts-export', '@gestalt/design-system/src/visual/index.ts#round2'),
+            change: 'modified',
+          },
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([]);
+    });
+
+    it('수정된 항목만으로는 계획한 이름이 생긴 것으로 안 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['round2'] },
+        summary([
+          {
+            ...tsItemAdded('ts-export', '@gestalt/design-system/src/visual/index.ts#round2'),
+            change: 'modified',
+          },
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([{ kind: 'missing-public-api', name: 'round2' }]);
+    });
+
+    it('계획에 없는 새 export는 전체 id로 걸리고 그 필드는 따로 안 적는다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['runGh'] },
+        summary([
+          tsItemAdded('ts-entry', GH),
+          tsItemAdded('ts-export', `${GH}#runGh`),
+          tsItemAdded('ts-export', `${GH}#RunGhOptions`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.cwd`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.env`),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: `${GH}#RunGhOptions`, extractor: 'ts-public-api' },
+      ]);
+    });
+
+    it('계획한 심볼의 필드는 계획한 것으로 보고 이미 있던 타입에 붙은 필드는 따로 맞춘다', () => {
+      const planned = judgeStructure(
+        { publicApi: ['RunGhOptions'] },
+        summary([
+          tsItemAdded('ts-export', `${GH}#RunGhOptions`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.cwd`),
+        ]),
+      );
+      expect(planned.passed).toBe(true);
+
+      const existing = judgeStructure(
+        { publicApi: [] },
+        summary([tsItemAdded('ts-field', `${GH}#RunGhOptions.maxBuffer`)]),
+      );
+      expect(existing.mismatches).toEqual([
+        {
+          kind: 'unplanned-public-api',
+          name: `${GH}#RunGhOptions.maxBuffer`,
+          extractor: 'ts-public-api',
+        },
+      ]);
+    });
+
+    it('계획 이름은 # 뒤 심볼 이름 전체와 맞아야 한다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['cwd', 'readLlm'] },
+        summary([
+          tsItemAdded('ts-export', `${GH}#RunGhOptions`),
+          tsItemAdded('ts-field', `${GH}#RunGhOptions.cwd`),
+          tsItemAdded('ts-export', `${LLM}#readLlmJson`),
+        ]),
+      );
+
+      expect(verdict.mismatches.map((m) => `${m.kind} ${m.name}`)).toEqual([
+        `unplanned-public-api ${GH}#RunGhOptions`,
+        `unplanned-public-api ${LLM}#readLlmJson`,
+        'missing-public-api cwd',
+        'missing-public-api readLlm',
+      ]);
+    });
+
+    it('#이 없는 이름을 내는 추출기는 이름 그대로 맞추고 딸린 필드는 도구를 따른다', () => {
+      const planned = judgeStructure(
+        { publicApi: ['ges_report'] },
+        summary([
+          mcpItemAdded('mcp-tool', 'ges_report'),
+          mcpItemAdded('mcp-input-field', 'ges_report#action'),
+        ]),
+      );
+      expect(planned.passed).toBe(true);
+
+      const unplanned = judgeStructure(
+        { publicApi: [] },
+        summary([
+          mcpItemAdded('mcp-tool', 'ges_report'),
+          mcpItemAdded('mcp-input-field', 'ges_report#action'),
+        ]),
+      );
+      expect(unplanned.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'ges_report', extractor: 'mcp-tools' },
+      ]);
+    });
+
+    it('# 없는 계획 이름이 mcp 필드 이름과 같으면 그 필드는 맞고 도구는 따로 걸린다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['action'] },
+        summary([
+          mcpItemAdded('mcp-tool', 'ges_report'),
+          mcpItemAdded('mcp-input-field', 'ges_report#action'),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'ges_report', extractor: 'mcp-tools' },
+      ]);
+    });
+
+    it('심볼이 하나도 없는 새 진입점은 대조한다', () => {
+      const ts = judgeStructure({ publicApi: [] }, summary([tsItemAdded('ts-entry', GH)]));
+      expect(ts.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: GH, extractor: 'ts-public-api' },
+      ]);
+
+      const api = judgeStructure(
+        { publicApi: [] },
+        summary([apiItemAdded('go-public-api', 'api-entry', 'example.com/pkg')]),
+      );
+      expect(api.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'example.com/pkg', extractor: 'go-public-api' },
+      ]);
+    });
+
+    it('하위 패키지의 심볼은 상위 진입점이 거느린 것으로 안 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['New'] },
+        summary([
+          apiItemAdded('go-public-api', 'api-entry', 'example.com/acme'),
+          apiItemAdded('go-public-api', 'api-entry', 'example.com/acme/store'),
+          apiItemAdded('go-public-api', 'api-symbol', 'example.com/acme/store#New'),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'example.com/acme', extractor: 'go-public-api' },
+      ]);
+    });
+
+    it('네임스페이스가 붙은 C# 심볼의 멤버는 심볼 한 줄로 모으고 진입점은 안 본다', () => {
+      const items = [
+        apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls.M(int)'),
+      ];
+
+      expect(judgeStructure({ publicApi: ['Ns.Cls'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'E#Ns.Cls', extractor: 'dotnet-public-api' },
+      ]);
+    });
+
+    it('Swift 오버로드 시그니처 안의 점은 멤버 경계로 안 본다', () => {
+      const items = [
+        apiItemAdded('swift-public-api', 'api-entry', 'AcmeKit'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'AcmeKit#Client'),
+        apiItemAdded(
+          'swift-public-api',
+          'api-symbol',
+          'AcmeKit#Client.fetch(_:) (func fetch(_ id: Swift.Int))',
+        ),
+        apiItemAdded(
+          'swift-public-api',
+          'api-symbol',
+          'AcmeKit#Client.fetch(_:) (func fetch(_ slug: Swift.String))',
+        ),
+      ];
+
+      expect(judgeStructure({ publicApi: ['Client'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'AcmeKit#Client', extractor: 'swift-public-api' },
+      ]);
+    });
+
+    it('C# 인덱서와 변환 연산자는 타입 이름 안의 점을 멤버 경계로 안 본다', () => {
+      const items = [
+        apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C.this[N.Order]'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C.this[int, string]'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.C.operator N.Money(int)'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operatorKit'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operatorKit.Run(int)'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operator'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#N.operator.Run(int)'),
+      ];
+
+      expect(
+        judgeStructure({ publicApi: ['N.C', 'N.operatorKit', 'N.operator'] }, summary(items))
+          .mismatches,
+      ).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'E#N.C', extractor: 'dotnet-public-api' },
+        { kind: 'unplanned-public-api', name: 'E#N.operatorKit', extractor: 'dotnet-public-api' },
+        { kind: 'unplanned-public-api', name: 'E#N.operator', extractor: 'dotnet-public-api' },
+      ]);
+    });
+
+    it('Swift 점 연산자는 점 두 개가 이어지면 첫 점에서 멈춘다', () => {
+      const items = [
+        apiItemAdded('swift-public-api', 'api-entry', 'M'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T....(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T...<(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T..+.(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T...(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#T..<(_:_:)'),
+        apiItemAdded('swift-public-api', 'api-symbol', 'M#...(_:_:)'),
+      ];
+
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'M#T', extractor: 'swift-public-api' },
+        { kind: 'unplanned-public-api', name: 'M#...(_:_:)', extractor: 'swift-public-api' },
+      ]);
+    });
+
+    it('제네릭 타입 인자 안의 쉼표와 공백은 소유자를 바꾸지 않는다', () => {
+      const items = [
+        apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>.Method(int)'),
+        apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls<T,U>.Find<A, B>(string)'),
+        apiItemAdded(
+          'dotnet-public-api',
+          'api-symbol',
+          'E#Ns.Cls<T,U>.List<System.String> Find<A>(string)',
+        ),
+        apiItemAdded(
+          'dotnet-public-api',
+          'api-symbol',
+          'E#Ns.Cls<T,U>.operator <(Cls<T, U>, Cls<T, U>)',
+        ),
+      ];
+
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'E#Ns.Cls<T,U>', extractor: 'dotnet-public-api' },
+      ]);
+    });
+
+    it('#으로 시작하는 tsconfig 별칭 진입점도 심볼을 거느린 것으로 본다', () => {
+      const items = [tsItemAdded('ts-entry', '#utils'), tsItemAdded('ts-export', '#utils#foo')];
+
+      expect(judgeStructure({ publicApi: ['foo'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: '#utils#foo', extractor: 'ts-public-api' },
+      ]);
+    });
+
+    it('경로 앞부분만 적은 계획은 그 아래 심볼을 덮지만 계획 줄은 안 생긴 것으로 본다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['Ns'] },
+        summary([
+          apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+          apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls'),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([{ kind: 'missing-public-api', name: 'Ns' }]);
+    });
+
+    it('문자열로 내보내 이름에 #이나 .이 든 TS 내보내기는 전체 이름을 적어야 맞는다', () => {
+      const items = [
+        tsItemAdded('ts-entry', 'lib'),
+        tsItemAdded('ts-export', 'lib#Planned'),
+        tsItemAdded('ts-export', 'lib#Planned.x'),
+        tsItemAdded('ts-export', 'lib#Planned#y'),
+      ];
+
+      expect(judgeStructure({ publicApi: ['Planned', 'y'] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'lib#Planned.x', extractor: 'ts-public-api' },
+        { kind: 'unplanned-public-api', name: 'lib#Planned#y', extractor: 'ts-public-api' },
+        { kind: 'missing-public-api', name: 'y' },
+      ]);
+      expect(
+        judgeStructure({ publicApi: ['Planned', 'lib#Planned.x', 'lib#Planned#y'] }, summary(items))
+          .mismatches,
+      ).toEqual([]);
+    });
+
+    it('알려진 한계: 문자열 필드 키는 따로 한 줄로 걸리고 #으로 시작하는 키는 계획 심볼을 채운다', () => {
+      const items = [
+        tsItemAdded('ts-entry', 'lib'),
+        tsItemAdded('ts-export', 'lib#O'),
+        tsItemAdded('ts-field', 'lib#O.application/vnd.api'),
+        tsItemAdded('ts-field', 'lib#O.#id'),
+      ];
+
+      expect(judgeStructure({ publicApi: [] }, summary(items)).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: 'lib#O', extractor: 'ts-public-api' },
+        {
+          kind: 'unplanned-public-api',
+          name: 'lib#O.application/vnd.api',
+          extractor: 'ts-public-api',
+        },
+        { kind: 'unplanned-public-api', name: 'lib#O.#id', extractor: 'ts-public-api' },
+      ]);
+      expect(judgeStructure({ publicApi: ['O'] }, summary(items)).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: ['O', 'id'] }, summary(items)).mismatches).toEqual([]);
+    });
+
+    it('계획에 진입점 이름을 적으면 그 안의 심볼이 다 덮인다', () => {
+      const verdict = judgeStructure(
+        { publicApi: [GH] },
+        summary([
+          tsItemAdded('ts-entry', GH),
+          tsItemAdded('ts-export', `${GH}#runGh`),
+          tsItemAdded('ts-export', `${GH}#RunGhOptions`),
+        ]),
+      );
+
+      expect(verdict.mismatches).toEqual([]);
+    });
+
+    it('이름이 바뀐 항목도 새 이름으로 계획과 맞춘다', () => {
+      const renamed: StructureSummaryEntry = {
+        ...tsItemAdded('ts-export', `${GH}#runGh`),
+        change: 'renamed',
+        previousName: `${GH}#runGhOld`,
+      };
+
+      expect(judgeStructure({ publicApi: ['runGh'] }, summary([renamed])).mismatches).toEqual([]);
+      expect(judgeStructure({ publicApi: [] }, summary([renamed])).mismatches).toEqual([
+        { kind: 'unplanned-public-api', name: `${GH}#runGh`, extractor: 'ts-public-api' },
+      ]);
+    });
+
+    it.each([
+      {
+        title: '`::` 멤버는 소유 심볼을 따른다',
+        entries: [
+          tsItemAdded('ts-export', 'E#Client'),
+          tsItemAdded('ts-field', 'E#Client::connect'),
+        ],
+        planned: ['Client'],
+        expected: [],
+        unplannedOnly: ['E#Client'],
+      },
+      {
+        title: '중첩 필드는 거슬러 올라가 소유 심볼을 따른다',
+        entries: [
+          tsItemAdded('ts-export', 'E#Opts'),
+          tsItemAdded('ts-field', 'E#Opts.a'),
+          tsItemAdded('ts-field', 'E#Opts.a.b'),
+        ],
+        planned: ['Opts'],
+        expected: [],
+        unplannedOnly: ['E#Opts'],
+      },
+    ])('$title', ({ entries, planned, expected, unplannedOnly }) => {
+      expect(judgeStructure({ publicApi: planned }, summary(entries)).mismatches).toEqual(expected);
+      expect(
+        judgeStructure({ publicApi: [] }, summary(entries)).mismatches.map((m) => m.name),
+      ).toEqual(unplannedOnly);
+    });
+
+    it('계획한 심볼에 필드만 생기고 심볼 항목이 없으면 계획한 심볼이 안 생긴 것으로 본다', () => {
+      const fieldOnly = judgeStructure(
+        { publicApi: ['Client'] },
+        summary([tsItemAdded('ts-field', 'E#Client::connect')]),
+      );
+      expect(fieldOnly.mismatches).toEqual([{ kind: 'missing-public-api', name: 'Client' }]);
+
+      const withSymbol = judgeStructure(
+        { publicApi: ['Client'] },
+        summary([
+          tsItemAdded('ts-export', 'E#Client'),
+          tsItemAdded('ts-field', 'E#Client::connect'),
+        ]),
+      );
+      expect(withSymbol.mismatches).toEqual([]);
+    });
+
+    it.each([
+      {
+        title: 'Go는 심볼 이름만 적어도 맞는다',
+        extractor: 'go-public-api',
+        name: 'example.com/pkg#Run',
+        planned: 'Run',
+        expected: [],
+      },
+      {
+        title: 'Rust는 모듈 경로까지 적어야 맞는다',
+        extractor: 'rust-public-api',
+        name: 'crate#a::B',
+        planned: 'B',
+        expected: [
+          { kind: 'unplanned-public-api', name: 'crate#a::B', extractor: 'rust-public-api' },
+          { kind: 'missing-public-api', name: 'B' },
+        ],
+      },
+      {
+        title: 'Rust는 모듈 경로를 적으면 맞는다',
+        extractor: 'rust-public-api',
+        name: 'crate#a::B',
+        planned: 'a::B',
+        expected: [],
+      },
+      {
+        title: 'C#은 네임스페이스까지 적어야 맞는다',
+        extractor: 'dotnet-public-api',
+        name: 'E#Ns.Cls',
+        planned: 'Cls',
+        expected: [
+          { kind: 'unplanned-public-api', name: 'E#Ns.Cls', extractor: 'dotnet-public-api' },
+          { kind: 'missing-public-api', name: 'Cls' },
+        ],
+      },
+      {
+        title: 'C#은 네임스페이스를 적으면 맞는다',
+        extractor: 'dotnet-public-api',
+        name: 'E#Ns.Cls',
+        planned: 'Ns.Cls',
+        expected: [],
+      },
+    ])('$title (진입점도 같이 생긴 경우)', ({ extractor, name, planned, expected }) => {
+      const entry = name.slice(0, name.indexOf('#'));
+      const verdict = judgeStructure(
+        { publicApi: [planned] },
+        summary([
+          apiItemAdded(extractor, 'api-entry', entry),
+          apiItemAdded(extractor, 'api-symbol', name),
+        ]),
+      );
+      expect(verdict.mismatches).toEqual(expected);
+    });
   });
 });
