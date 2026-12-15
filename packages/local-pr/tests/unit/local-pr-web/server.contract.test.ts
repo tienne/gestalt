@@ -219,6 +219,24 @@ describe('PrWebServer', () => {
       expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     });
 
+    it('목록과 상세 CSP가 nonce 말고는 이전 정책 문자열과 같다', async () => {
+      const pr = engine.create({ title: 't', author: 'a' });
+      await server.start(ANY_PORT);
+
+      // 빌더로 옮기기 전 문자열이다. 지시문 순서까지 같아야 한다
+      const cdn = 'https://cdn.jsdelivr.net';
+      const legacy =
+        `default-src 'none'; script-src 'nonce-N' ${cdn}; style-src 'unsafe-inline' ${cdn}; ` +
+        `font-src ${cdn}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+      for (const path of [`/r/${repoKey}`, `/r/${repoKey}/prs/${pr.id}`]) {
+        const res = await fetch(`http://127.0.0.1:${server.port}${path}`);
+        const csp = res.headers.get('content-security-policy')!;
+        const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+        expect(nonce, path).toBeTruthy();
+        expect(csp.replaceAll(nonce!, 'N'), path).toBe(legacy);
+      }
+    });
+
     it('상세 페이지의 인라인 스크립트 nonce가 헤더와 같다', async () => {
       const pr = engine.create({ title: 't', author: 'a' });
       await server.start(ANY_PORT);
