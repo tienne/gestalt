@@ -1,6 +1,7 @@
 import { textUnits, type LayoutPoint } from './layout.js';
 import type { ArchitectureFlow, FlowActor, FlowPath, FlowStep, FlowTransition } from './types.js';
 import type { ValidatedIr } from './validator.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export const FLOW_LEVEL_PREFIX = 'flow:';
 
@@ -106,10 +107,6 @@ const TIP_LENGTH = 8;
 const TIP_HALF = 4.5;
 export const FLOW_STAGE_HEAD = 34;
 export const FLOW_SIDE_STAGE_LABEL = '옆 흐름';
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
 
 function centerY(box: FlowStepBox): number {
   return box.y + box.height / 2;

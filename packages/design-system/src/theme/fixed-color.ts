@@ -1,4 +1,5 @@
 import { contrastRatio, mixColor } from './color.js';
+import { round2 } from '../visual/round.js';
 
 /**
  * 테마와 상관없이 바탕이 정해진 자리의 색. 해석기를 거치지 않고 :root에 그대로 깐다.
@@ -50,7 +51,7 @@ export function checkFixedColorContrast(): FixedContrastCheck[] {
   return pairs.map(([fg, fgColor, on, bgColor]) => ({
     fg,
     on,
-    ratio: Math.round(contrastRatio(fgColor, bgColor) * 100) / 100,
+    ratio: round2(contrastRatio(fgColor, bgColor)),
     min: 4.5,
   }));
 }

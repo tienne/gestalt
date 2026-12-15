@@ -3,16 +3,11 @@ import { numbersIn } from './lint-lens.js';
 import { matchesSource, normalizeForMatch, verbatimFields } from './prd-match.js';
 import { allBlocks, type LineRange, type PrdView } from './prd-schema.js';
 import { classifyLines, headingTexts, type PrdSource } from './prd-source.js';
+import { errorsOf, warningsOf, type LintIssue, type LintSeverity } from '../shared/lint-issue.js';
 
-export type PrdSeverity = 'error' | 'warning';
+export type PrdSeverity = LintSeverity;
 
-export interface PrdIssue {
-  path: string;
-  severity: PrdSeverity;
-  code: string;
-  message: string;
-  blockId?: string;
-}
+export type PrdIssue = LintIssue;
 
 /** 내용 줄 가운데 어느 블록에도 안 걸린 비율이 이보다 크면 경고 */
 export const COVERAGE_WARN_RATIO = 0.1;
@@ -339,7 +334,5 @@ function computeCoverage(
   };
 }
 
-export const prdLintErrors = (issues: readonly PrdIssue[]) =>
-  issues.filter((i) => i.severity === 'error');
-export const prdLintWarnings = (issues: readonly PrdIssue[]) =>
-  issues.filter((i) => i.severity === 'warning');
+export const prdLintErrors = (issues: readonly PrdIssue[]) => errorsOf(issues);
+export const prdLintWarnings = (issues: readonly PrdIssue[]) => warningsOf(issues);

@@ -6,6 +6,7 @@ import {
   type ArchitectureProjection,
   type SequenceBlockKind,
 } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 // sequence는 열과 줄이 곧 의미라 elkjs를 안 쓴다. 열은 참여자, 줄은 메시지 순서다
 const HEAD_GAP = 60;
@@ -187,8 +188,4 @@ export function computeSequenceLayout(
     messages: out.map((m) => ({ ...m, x1: round2(m.x1 + shift), x2: round2(m.x2 + shift) })),
     blocks: blocks.map((b) => ({ ...b, x: round2(b.x + shift) })),
   };
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }

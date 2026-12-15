@@ -1,3 +1,4 @@
+import { round2 } from '#design-system/visual/round.js';
 /**
  * 코드 투어 HTML. 파일 하나로 끝나고 외부 자원을 부르지 않는다.
  * 섹션은 TOUR_SECTIONS 순서(개요, 구조, 도구, 조심할 곳, 파일)로 그리고 파일을 누르면 서랍에 코드와 하는 일,
@@ -90,7 +91,7 @@ const SHORT_COMMIT = 7;
 
 const esc = escapeHtml;
 const num = (n: number): string => n.toLocaleString('en-US');
-const r2 = (n: number): string => String(Math.round(n * 100) / 100);
+const r2 = (n: number): string => String(round2(n));
 
 /** 렌더 결과에서 실행되는 인라인 스크립트와 스타일 본문. CSP 해시를 만들 때 쓴다 */
 function inlineBodies(html: string): { scripts: string[]; styles: string[] } {

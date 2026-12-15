@@ -1,4 +1,11 @@
-import { createHash } from 'node:crypto';
+import {
+  applyProseEdits,
+  diffMarkersBy,
+  proseHash,
+  type ProseBaseWarningCode,
+  type ProseEdit,
+  type ProseWarning as BaseProseWarning,
+} from '../shared/prose.js';
 import type { Diagram } from './diagram-schema.js';
 import { collectTextFields } from './lint.js';
 import { walkDiagram, walkMindmap } from './lint-extension.js';
@@ -16,36 +23,17 @@ export interface ProseItem {
   group?: string;
 }
 
-export type ProseWarningCode =
-  | 'UNKNOWN_PATH'
-  | 'STALE'
-  | 'MARKER_MISMATCH'
-  | 'EMPTY'
-  | 'DUPLICATE_PATH'
-  | 'LABEL_TOO_LONG';
+export type ProseWarningCode = ProseBaseWarningCode | 'LABEL_TOO_LONG';
 
-export interface ProseWarning {
-  path: string;
-  code: ProseWarningCode;
-  missing?: string[];
-  added?: string[];
-}
+export type ProseWarning = BaseProseWarning<ProseWarningCode>;
 
-export interface ProseEdit {
-  path: string;
-  text: string;
-  hash: string;
-}
+export { proseHash, type ProseEdit };
 
 export interface ProseApplyResult {
   digest: Digest;
   applied: number;
   unchanged: number;
   warnings: ProseWarning[];
-}
-
-export function proseHash(text: string): string {
-  return createHash('sha256').update(text).digest('hex').slice(0, 12);
 }
 
 /** 제목은 목차와 미니맵에 그대로 쓰이는 이름이라 윤문 대상에서 뺀다 */
@@ -154,23 +142,11 @@ export function extractMarkers(text: string): string[] {
   return markers;
 }
 
-function countOf(list: string[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const m of list) counts.set(m, (counts.get(m) ?? 0) + 1);
-  return counts;
-}
-
 export function diffMarkers(
   before: string,
   after: string,
 ): { missing: string[]; added: string[] } | null {
-  const a = countOf(extractMarkers(before));
-  const b = countOf(extractMarkers(after));
-  const missing: string[] = [];
-  const added: string[] = [];
-  for (const [m, n] of a) for (let k = b.get(m) ?? 0; k < n; k++) missing.push(m);
-  for (const [m, n] of b) for (let k = a.get(m) ?? 0; k < n; k++) added.push(m);
-  return missing.length || added.length ? { missing, added } : null;
+  return diffMarkersBy(extractMarkers, before, after);
 }
 
 /** `reports.0.sections.0.conclusion` 같은 path의 마지막 칸에 값을 넣는다 */
@@ -188,49 +164,11 @@ function setAt(root: unknown, path: string, value: string): void {
 export function applyProse(input: Digest, edits: ProseEdit[]): ProseApplyResult {
   const digest = structuredClone(input);
   const current = new Map(extractProse(digest).map((i) => [i.path, i]));
-  const pathCounts = countOf(edits.map((e) => e.path));
-  const warnings: ProseWarning[] = [];
-  const reported = new Set<string>();
-  let applied = 0;
-  let unchanged = 0;
-
-  for (const edit of edits) {
-    const { path } = edit;
-    // 같은 path가 둘 이상이면 어느 쪽이 맞는지 모르니 전부 원문을 둔다
-    if ((pathCounts.get(path) ?? 0) > 1) {
-      if (!reported.has(path)) warnings.push({ path, code: 'DUPLICATE_PATH' });
-      reported.add(path);
-      continue;
-    }
-    const item = current.get(path);
-    if (!item) {
-      warnings.push({ path, code: 'UNKNOWN_PATH' });
-      continue;
-    }
-    if (item.hash !== edit.hash) {
-      warnings.push({ path, code: 'STALE' });
-      continue;
-    }
-    if (!edit.text.trim()) {
-      warnings.push({ path, code: 'EMPTY' });
-      continue;
-    }
-    const diff = diffMarkers(item.text, edit.text);
-    if (diff) {
-      warnings.push({ path, code: 'MARKER_MISMATCH', ...diff });
-      continue;
-    }
-    if (item.kind === 'label' && charCount(edit.text) > charCount(item.text)) {
-      warnings.push({ path, code: 'LABEL_TOO_LONG' });
-      continue;
-    }
-    if (edit.text === item.text) {
-      unchanged++;
-      continue;
-    }
-    setAt(digest, path, edit.text);
-    applied++;
-  }
-
-  return { digest, applied, unchanged, warnings };
+  const result = applyProseEdits(current, edits, {
+    diffMarkers,
+    reject: (item, text) =>
+      item.kind === 'label' && charCount(text) > charCount(item.text) ? 'LABEL_TOO_LONG' : null,
+    set: (item, text) => setAt(digest, item.path, text),
+  });
+  return { digest, ...result };
 }

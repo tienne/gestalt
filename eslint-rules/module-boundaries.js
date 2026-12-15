@@ -33,6 +33,7 @@ export const MODULE_GROUPS = {
     'blick',
     'explain-view',
     'onboarding',
+    'shared',
   ],
   apps: ['cli', 'mcp'],
 };

@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { writeJsonAtomic } from '#core/core/json-file.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { SlugDirStore } from '../shared/slug-store.js';
 import { parseDigest, parseTranscript, type Digest, type Transcript } from './schema.js';
-import { SLUG_PATTERN } from './schema-base.js';
+import { isValidSlug as isPatternSlug, SLUG_PATTERN } from '../shared/slug.js';
 import { errorMessage } from '#core/core/errors.js';
 
 export { SLUG_PATTERN };
@@ -31,7 +31,7 @@ export function readRaw(path: string): RawRead {
 export const TEMPLATES_DIR_NAME = 'templates';
 
 export function isValidSlug(slug: string): boolean {
-  return SLUG_PATTERN.test(slug) && slug !== TEMPLATES_DIR_NAME;
+  return isPatternSlug(slug) && slug !== TEMPLATES_DIR_NAME;
 }
 
 /**
@@ -58,52 +58,48 @@ export function slugFromMeta(videoIdOrName: string, title: string): string {
  * 영상 요약 저장소: `<repoRoot>/.gestalt/digest/<slug>/`.
  * `.gestalt/`는 gitignore 대상이라 프레임과 영상 캐시가 커밋에 딸려가지 않는다.
  */
-export class DigestStore {
-  readonly root: string;
-
+export class DigestStore extends SlugDirStore {
   constructor(repoRoot: string) {
     // 외부 명령은 임시 cwd에서 돌아서 상대 경로를 넘기면 프레임 같은 산출물이 그 폴더에 쓰였다가 함께 지워진다
-    this.root = join(resolve(repoRoot), '.gestalt', 'digest');
+    super(repoRoot, 'digest');
+  }
+
+  protected override acceptsSlug(slug: string): boolean {
+    return isValidSlug(slug);
   }
 
   templatesDir(): string {
     return join(this.root, TEMPLATES_DIR_NAME);
   }
 
-  /** slug는 경로 조각이라 패턴을 통과한 것만 받는다 */
-  dir(slug: string): string {
-    if (!isValidSlug(slug)) throw new Error(`slug가 올바르지 않다: ${slug}`);
-    return join(this.root, slug);
-  }
-
   transcriptPath(slug: string): string {
-    return join(this.dir(slug), 'transcript.json');
+    return this.fileIn(slug, 'transcript.json');
   }
 
   digestPath(slug: string): string {
-    return join(this.dir(slug), 'digest.json');
+    return this.fileIn(slug, 'digest.json');
   }
 
   htmlPath(slug: string): string {
-    return join(this.dir(slug), 'digest.html');
+    return this.fileIn(slug, 'digest.html');
   }
 
   mdPath(slug: string): string {
-    return join(this.dir(slug), 'digest.md');
+    return this.fileIn(slug, 'digest.md');
   }
 
   framesDir(slug: string): string {
-    return join(this.dir(slug), 'frames');
+    return this.fileIn(slug, 'frames');
   }
 
   /** comments 명령이 받아 두는 댓글. 댓글 분석 템플릿이 읽는다 */
   commentsPath(slug: string): string {
-    return join(this.dir(slug), 'comments.json');
+    return this.fileIn(slug, 'comments.json');
   }
 
   /** frames 명령이 받아 두는 저화질 영상. 다시 뽑을 때 또 받지 않으려고 둔다 */
   videoCacheDir(slug: string): string {
-    return join(this.dir(slug), 'cache');
+    return this.fileIn(slug, 'cache');
   }
 
   /**
@@ -155,28 +151,18 @@ export class DigestStore {
   }
 
   saveTranscript(transcript: Transcript): string {
-    const path = this.transcriptPath(transcript.slug);
-    writeJsonAtomic(path, transcript);
-    return path;
+    return this.writeJson(this.transcriptPath(transcript.slug), transcript);
   }
 
   saveDigest(digest: Digest): string {
-    const path = this.digestPath(digest.slug);
-    writeJsonAtomic(path, digest);
-    return path;
+    return this.writeJson(this.digestPath(digest.slug), digest);
   }
 
   saveHtml(slug: string, html: string): string {
-    return this.writeText(this.htmlPath(slug), slug, html);
+    return this.writeText(slug, this.htmlPath(slug), html);
   }
 
   saveMd(slug: string, md: string): string {
-    return this.writeText(this.mdPath(slug), slug, md);
-  }
-
-  private writeText(path: string, slug: string, content: string): string {
-    mkdirSync(this.dir(slug), { recursive: true });
-    writeFileSync(path, content, 'utf-8');
-    return path;
+    return this.writeText(slug, this.mdPath(slug), md);
   }
 }

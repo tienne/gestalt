@@ -5,6 +5,7 @@ import {
   type ArchitectureNode,
   type ArchitectureProjection,
 } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 // dataflow는 데이터가 왼쪽에서 오른쪽으로 옮겨 간다. 열은 출발점에서 몇 번 건너왔는지다
 const MIN_GAP = 96;
@@ -45,10 +46,6 @@ export interface DataflowLayout {
 }
 
 type Pt = [number, number];
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
 
 function pt(p: Pt): string {
   return `${round2(p[0])} ${round2(p[1])}`;

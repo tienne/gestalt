@@ -1,6 +1,11 @@
 // 워커 없는 번들판을 쓴다. 기본 진입점은 web-worker 패키지를 찾다가 MCP stdio 서버에서 경고를 찍을 수 있다
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkExtendedEdge, ElkNode, LayoutOptions } from 'elkjs/lib/elk.bundled.js';
+import {
+  isCodePointWide,
+  sumGlyphWidths,
+  type GlyphWidths,
+} from '#design-system/visual/text-width.js';
 import { flowBadgeText, LANE_TITLES, NODE_KIND_SHORT, platformChipText } from './kind-text.js';
 import {
   CARD_CHIP_ROW,
@@ -38,6 +43,7 @@ import {
   ENVIRONMENT_ORDER,
   hasCardDescription,
 } from './types.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export interface LayoutNode {
   id: string;
@@ -287,15 +293,10 @@ const MIN_NODE_WIDTH = 120;
 const MAX_NODE_WIDTH = 320;
 
 // 한글 같은 전각 문자는 라틴 문자 두 칸을 먹는다. 실제 폰트 측정 대신 글자 수로 재야 서버 결과가 환경에 안 흔들린다
-function charUnits(ch: string): number {
-  const code = ch.codePointAt(0) ?? 0;
-  return code >= 0x2e80 ? 2 : 1;
-}
+const UNITS: GlyphWidths = { isWide: isCodePointWide, wide: 2, narrow: 1 };
 
 export function textUnits(text: string): number {
-  let units = 0;
-  for (const ch of text) units += charUnits(ch);
-  return units;
+  return sumGlyphWidths(text, UNITS);
 }
 
 export interface MeasureExtras {
@@ -419,10 +420,6 @@ export function measurePill(
       textUnits(displayName ?? label) * NARROW_CHAR_WIDTH,
   );
   return { width: Math.min(PILL_MAX_W, Math.max(PILL_MIN_W, raw)), height: PILL_H };
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }
 
 // localeCompare는 실행 환경 로캘에 따라 순서가 달라질 수 있어 코드 유닛 비교로 고정한다

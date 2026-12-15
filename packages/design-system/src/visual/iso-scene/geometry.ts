@@ -1,3 +1,4 @@
+import { round2 } from '../round.js';
 /**
  * 아이소메트릭 투영과 다각형 계산. 바닥 좌표(x, y)는 칸 단위이고 높이 z는 화면 픽셀이다.
  * 투영은 2:1 픽셀아트식이라 바닥 한 칸이 화면에서 가로 28px, 세로 14px 마름모가 된다.
@@ -11,7 +12,7 @@ export type Pt3 = readonly [number, number, number];
 export const ISO_HALF_W = 14;
 export const ISO_HALF_H = 7;
 
-export const r2 = (n: number): number => Math.round(n * 100) / 100;
+export const r2 = round2;
 
 /** 바닥 좌표와 높이를 화면 좌표로 바꾼다 */
 export function project(x: number, y: number, z = 0): Pt {

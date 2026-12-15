@@ -6,6 +6,7 @@ import { ensureVideo, parseShowinfo } from './frames.js';
 import { DigestStore } from './store.js';
 import { findSegmentIndex } from './viewer-logic.js';
 import { CommandError, runCommand, timeoutFor, type RunCommand } from './ytdlp.js';
+import { round2 } from '#design-system/visual/round.js';
 
 export const OCR_FILE = 'ocr.json';
 export const DEFAULT_OCR_INTERVAL_SEC = 10;
@@ -173,7 +174,7 @@ export async function runOcr(slug: string, opts: OcrOptions): Promise<OcrResult>
     for (const f of frames) {
       const n = Number(FRAME_FILE.exec(f)![1]!);
       // 로그를 못 읽었으면 간격마다 첫 프레임이라는 가정으로 시각을 잡는다
-      const sec = Math.round((times[n - 1] ?? (n - 1) * intervalSec) * 100) / 100;
+      const sec = round2(times[n - 1] ?? (n - 1) * intervalSec);
       let raw: string;
       try {
         // 화면 녹화는 글자가 흩어져 있어서 문단 분할(기본 psm 3)로는 거의 못 읽는다

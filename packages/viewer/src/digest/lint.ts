@@ -24,15 +24,11 @@ import {
   walkDiagram,
   type ExtensionLintOptions,
 } from './lint-extension.js';
+import { errorsOf, type LintIssue, type LintSeverity } from '../shared/lint-issue.js';
 
-export type DigestIssueSeverity = 'error' | 'warning';
+export type DigestIssueSeverity = LintSeverity;
 
-export interface DigestIssue {
-  path: string;
-  severity: DigestIssueSeverity;
-  code: string;
-  message: string;
-}
+export type DigestIssue = LintIssue;
 
 interface Volume {
   subsections: { min: number; max: number };
@@ -906,5 +902,5 @@ function lintReportWidgets(
 }
 
 export function lintErrors(issues: DigestIssue[]): DigestIssue[] {
-  return issues.filter((i) => i.severity === 'error');
+  return errorsOf(issues);
 }

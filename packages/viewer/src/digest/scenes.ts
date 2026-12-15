@@ -8,6 +8,7 @@ import { OCR_FILE, ocrFileSchema, type OcrFile } from './ocr.js';
 import { DigestStore, readRaw } from './store.js';
 import { findSegmentIndex } from './viewer-logic.js';
 import { runCommand, timeoutFor, type RunCommand } from './ytdlp.js';
+import { round2 } from '#design-system/visual/round.js';
 
 /**
  * 소섹션 shots가 고를 수 있는 후보 장면. 슬라이드가 넘어가거나 화면이 바뀐 시각이다.
@@ -208,7 +209,7 @@ export async function pickScenes(slug: string, opts: ScenesOptions): Promise<Sce
     );
     const starts = transcript.segments.map((s) => s.startSec);
     const items = thinSceneTimes(parseShowinfo(stderr)).map((raw) => {
-      const sec = Math.round(raw * 100) / 100;
+      const sec = round2(raw);
       return { sec, i: Math.max(0, findSegmentIndex(starts, sec)) };
     });
     return saveScenes(path, scenesFile('scene', items));

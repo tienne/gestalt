@@ -1,3 +1,4 @@
+import { sumGlyphWidths, type GlyphWidths } from '../text-width.js';
 import type { GraphEdge, GraphNode, Source } from '../render.js';
 import { project, unproject, type Box, type Pt } from './geometry.js';
 import type { IsoGlyph } from './glyphs.js';
@@ -227,12 +228,11 @@ export function whenAttr(name: string, w: IsoWhen | undefined): string {
 }
 
 const CJK = /[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+const GLYPHS: GlyphWidths = { isWide: (ch) => CJK.test(ch), wide: 1, narrow: 0.62 };
 
 /** 캡션 글자(11.5px 고정폭) 기준 대략 너비. 이름표 크기와 겹침 판정에 쓴다 */
 export function textWidth(s: string, px = 11.5): number {
-  let em = 0;
-  for (const ch of s) em += CJK.test(ch) ? 1 : 0.62;
-  return em * px;
+  return sumGlyphWidths(s, GLYPHS) * px;
 }
 
 export const TAG_H = 20;

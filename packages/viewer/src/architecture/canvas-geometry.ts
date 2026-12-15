@@ -1,4 +1,5 @@
 import type { LayoutNode, LayoutPoint, LayoutResult } from './layout.js';
+import { round2 } from '#design-system/visual/round.js';
 
 /** 캔버스 좌표 = 레이아웃 좌표 + 이 여백. 위쪽은 레인 제목이 앉는 자리다 */
 export const CANVAS_PAD_X = 32;
@@ -46,10 +47,6 @@ export interface RoutedCanvas {
   edges: Map<string, RoutedEdge>;
 }
 
-function r2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
-
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -91,19 +88,19 @@ function assignPorts(
     const n = list.length;
     const usable = box.bottom - box.top - PORT_INSET * 2;
     const step = n > 1 ? Math.min(PORT_STEP, usable / (n - 1)) : 0;
-    list.forEach((e, i) => ports.set(e.id, r2(box.cy + (i - (n - 1) / 2) * step)));
+    list.forEach((e, i) => ports.set(e.id, round2(box.cy + (i - (n - 1) / 2) * step)));
   }
   return ports;
 }
 
 function curve(p: LayoutPoint, q: LayoutPoint): string {
   const dx = Math.max(16, (q.x - p.x) / 2);
-  return `C${r2(p.x + dx)} ${r2(p.y)} ${r2(q.x - dx)} ${r2(q.y)} ${r2(q.x)} ${r2(q.y)}`;
+  return `C${round2(p.x + dx)} ${round2(p.y)} ${round2(q.x - dx)} ${round2(q.y)} ${round2(q.x)} ${round2(q.y)}`;
 }
 
 function bezierMid(p: LayoutPoint, q: LayoutPoint): LayoutPoint {
   // 수평 접선 3차 베지어의 t=0.5 지점은 두 끝점의 한가운데다
-  return { x: r2((p.x + q.x) / 2), y: r2((p.y + q.y) / 2) };
+  return { x: round2((p.x + q.x) / 2), y: round2((p.y + q.y) / 2) };
 }
 
 interface Via {
@@ -161,11 +158,11 @@ function viasOf(
 }
 
 function tipPath(x: number, y: number, len: number, half: number): string {
-  return `M${r2(x)} ${r2(y)}L${r2(x - len)} ${r2(y - half)}L${r2(x - len)} ${r2(y + half)}Z`;
+  return `M${round2(x)} ${round2(y)}L${round2(x - len)} ${round2(y - half)}L${round2(x - len)} ${round2(y + half)}Z`;
 }
 
 function tipPathLeft(x: number, y: number, len: number, half: number): string {
-  return `M${r2(x)} ${r2(y)}L${r2(x + len)} ${r2(y - half)}L${r2(x + len)} ${r2(y + half)}Z`;
+  return `M${round2(x)} ${round2(y)}L${round2(x + len)} ${round2(y - half)}L${round2(x + len)} ${round2(y + half)}Z`;
 }
 
 /**
@@ -198,8 +195,8 @@ export function routeCanvas(layout: LayoutResult, inputs: readonly RouteInput[])
   for (const e of edges) {
     const src = boxes.get(e.from)!;
     const dst = boxes.get(e.to)!;
-    const half = r2(3.5 + e.width * 0.45);
-    const len = r2(7 + e.width * 0.5);
+    const half = round2(3.5 + e.width * 0.45);
+    const len = round2(7 + e.width * 0.5);
     const start = { x: src.right, y: outPorts.get(e.id)! };
     const tipX = dst.left;
     const end = { x: tipX - len + 1, y: inPorts.get(e.id)! };
@@ -212,8 +209,8 @@ export function routeCanvas(layout: LayoutResult, inputs: readonly RouteInput[])
       const to = { x: tipAt + len - 1, y: inPorts.get(e.id)! };
       const dx = Math.max(16, (from.x - to.x) / 2);
       d =
-        `M${r2(from.x)} ${r2(from.y)}` +
-        `C${r2(from.x - dx)} ${r2(from.y)} ${r2(to.x + dx)} ${r2(to.y)} ${r2(to.x)} ${r2(to.y)}`;
+        `M${round2(from.x)} ${round2(from.y)}` +
+        `C${round2(from.x - dx)} ${round2(from.y)} ${round2(to.x + dx)} ${round2(to.y)} ${round2(to.x)} ${round2(to.y)}`;
       mid = bezierMid(from, to);
       routed.set(e.id, {
         id: e.id,
@@ -230,19 +227,19 @@ export function routeCanvas(layout: LayoutResult, inputs: readonly RouteInput[])
       const bow = Math.min(STACK_BOW_MAX, 18 + Math.abs(end.y - from.y) * 0.2);
       const outX = Math.min(from.x, end.x) - bow;
       d =
-        `M${r2(from.x)} ${r2(from.y)}` +
-        `C${r2(outX)} ${r2(from.y)} ${r2(outX)} ${r2(end.y)} ${r2(end.x)} ${r2(end.y)}`;
-      mid = { x: r2(outX + bow * 0.25), y: r2((from.y + end.y) / 2) };
+        `M${round2(from.x)} ${round2(from.y)}` +
+        `C${round2(outX)} ${round2(from.y)} ${round2(outX)} ${round2(end.y)} ${round2(end.x)} ${round2(end.y)}`;
+      mid = { x: round2(outX + bow * 0.25), y: round2((from.y + end.y) / 2) };
     } else if (reverse) {
       const drop = Math.max(src.bottom, dst.bottom) + LOOP_DROP;
       maxY = Math.max(maxY, drop + CANVAS_PAD_BOTTOM);
       const back = end.x - LOOP_REACH;
       d =
-        `M${r2(start.x)} ${r2(start.y)}` +
-        `C${r2(start.x + LOOP_REACH)} ${r2(start.y)} ${r2(start.x + LOOP_REACH)} ${r2(drop)} ${r2(start.x)} ${r2(drop)}` +
-        `L${r2(end.x)} ${r2(drop)}` +
-        `C${r2(back)} ${r2(drop)} ${r2(back)} ${r2(end.y)} ${r2(end.x)} ${r2(end.y)}`;
-      mid = { x: r2((start.x + end.x) / 2), y: r2(drop) };
+        `M${round2(start.x)} ${round2(start.y)}` +
+        `C${round2(start.x + LOOP_REACH)} ${round2(start.y)} ${round2(start.x + LOOP_REACH)} ${round2(drop)} ${round2(start.x)} ${round2(drop)}` +
+        `L${round2(end.x)} ${round2(drop)}` +
+        `C${round2(back)} ${round2(drop)} ${round2(back)} ${round2(end.y)} ${round2(end.x)} ${round2(end.y)}`;
+      mid = { x: round2((start.x + end.x) / 2), y: round2(drop) };
     } else {
       const stale = moved.has(e.from) || moved.has(e.to);
       const vias = viasOf(
@@ -251,24 +248,24 @@ export function routeCanvas(layout: LayoutResult, inputs: readonly RouteInput[])
         start.x + VIA_CLEARANCE,
         end.x - VIA_CLEARANCE,
       );
-      const parts = [`M${r2(start.x)} ${r2(start.y)}`];
+      const parts = [`M${round2(start.x)} ${round2(start.y)}`];
       let at: LayoutPoint = start;
       for (const v of vias) {
-        parts.push(curve(at, { x: v.x1, y: v.y }), `L${r2(v.x2)} ${r2(v.y)}`);
+        parts.push(curve(at, { x: v.x1, y: v.y }), `L${round2(v.x2)} ${round2(v.y)}`);
         at = { x: v.x2, y: v.y };
       }
       parts.push(curve(at, end));
       d = parts.join('');
       const middle = vias[Math.floor(vias.length / 2)];
       mid = middle
-        ? { x: r2((middle.x1 + middle.x2) / 2), y: r2(middle.y) }
+        ? { x: round2((middle.x1 + middle.x2) / 2), y: round2(middle.y) }
         : bezierMid(start, end);
     }
     routed.set(e.id, { id: e.id, d, tip: tipPath(tipX, end.y, len, half), mid, reverse });
   }
   return {
-    width: r2(layout.width + CANVAS_PAD_X * 2),
-    height: r2(maxY),
+    width: round2(layout.width + CANVAS_PAD_X * 2),
+    height: round2(maxY),
     edges: routed,
   };
 }

@@ -1,3 +1,4 @@
+import { round2 } from '#design-system/visual/round.js';
 /**
  * 렌더러가 돌려주는 그림 형식. 렌더러는 SVG 문자열을 직접 만들지 않고 도형 목록만 낸다.
  * SVG 글자는 이 파일이 정해 둔 칸만 골라 이스케이프해서 만든다. 렌더러가 `<image href>`나
@@ -254,7 +255,7 @@ export function parseScene(value: unknown): Scene {
 
 function fmt(n: number): string {
   // 소수 자릿수를 묶어 같은 그림이 늘 같은 글자가 되게 한다
-  return String(Math.round(n * 100) / 100);
+  return String(round2(n));
 }
 
 function attrs(pairs: [string, string | number | undefined][]): string {
