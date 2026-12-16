@@ -52,14 +52,20 @@ async function boot(first: 's' | 'o') {
   servers.push(server);
 
   const reqs: string[] = [];
-  // 이 경로로 시작하는 요청은 release를 부를 때까지 응답을 붙잡는다
-  const hold: { prefix: string | null; release: (() => void) | null } = {
-    prefix: null,
-    release: null,
-  };
   // 응답을 아직 못 돌려준 요청 수와 그중 hold로 붙잡아 둔 수
   let pending = 0;
   let holding = 0;
+  const held: Array<() => void> = [];
+  // 이 경로로 시작하는 요청은 release를 부를 때까지 응답을 붙잡는다. release는 붙잡힌 요청을 한 번에 모두 푼다
+  const hold: { prefix: string | null; release: () => void } = {
+    prefix: null,
+    release: () => {
+      for (const r of held.splice(0)) {
+        holding -= 1;
+        r();
+      }
+    },
+  };
   const page = await (await fetch(server.url)).text();
   const w = new Window({
     url: server.url,
@@ -84,12 +90,7 @@ async function boot(first: 's' | 'o') {
       const body = res.status === 204 || res.status === 304 ? null : await res.text();
       if (hold.prefix && path.startsWith(hold.prefix)) {
         holding += 1;
-        await new Promise<void>((r) => {
-          hold.release = () => {
-            holding -= 1;
-            r();
-          };
-        });
+        await new Promise<void>((r) => held.push(r));
       }
       return new Response(body, { status: res.status, headers: res.headers });
     } finally {
@@ -120,7 +121,7 @@ async function boot(first: 's' | 'o') {
       r.getAttribute('data-tab-root'),
     );
   const count = (prefix: string) => reqs.filter((p) => p.startsWith(prefix)).length;
-  const showAgain = async () => {
+  const poke = async () => {
     d.dispatchEvent(new w.Event('visibilitychange'));
     await settle();
   };
@@ -131,7 +132,7 @@ async function boot(first: 's' | 'o') {
     hold,
     go,
     settle,
-    showAgain,
+    poke,
     attached,
     count,
     errs,
@@ -157,14 +158,14 @@ describe('합친 뷰어 탭 셸', () => {
   });
 
   it('보는 탭만 묻고 탭을 바꾸면 새 탭을 한 번 묻는다', async () => {
-    const { d, go, showAgain, count, errs } = await boot('s');
-    await showAgain();
+    const { d, go, poke, count, errs } = await boot('s');
+    await poke();
     expect(count('/api/session-view')).toBe(1);
     expect(count('/api/order-view')).toBe(0);
 
     await go('#o');
     expect(count('/api/order-view')).toBe(1);
-    await showAgain();
+    await poke();
     expect(count('/api/order-view')).toBe(2);
     expect(count('/api/session-view')).toBe(1);
     // 문서에는 보는 탭의 같은 id 요소만 붙어 있다
@@ -183,7 +184,7 @@ describe('합친 뷰어 탭 셸', () => {
     const orderTemplates = d.getElementById('blick-templates')!.innerHTML;
     const orderList = d.getElementById('blick-list')!.outerHTML;
     hold.prefix = null;
-    hold.release?.();
+    hold.release();
     await settle();
     expect(d.getElementById('blick-templates')!.innerHTML).toBe(orderTemplates);
     expect(d.getElementById('blick-list')!.outerHTML).toBe(orderList);
@@ -213,7 +214,7 @@ describe('합친 뷰어 탭 셸', () => {
   });
 
   it('세션 상세에서 돌아가기를 누르면 세션 탭 링크가 닫은 상세 말고 목록을 가리킨다', async () => {
-    const { w, d, go, sessionId, errs } = await boot('s');
+    const { w, d, go, settle, sessionId, errs } = await boot('s');
     await go(`#s/${encodeURIComponent(sessionId)}`);
     const link = () =>
       d.querySelector('[data-tab-root="s"] [data-tab-link="s"]')!.getAttribute('href');
@@ -237,6 +238,10 @@ describe('합친 뷰어 탭 셸', () => {
     );
     d.querySelector<HTMLElement>('#blick-detail [data-back]')!.click();
     await vi.waitFor(() => expect(link()).toBe('#s'), WAIT_FOR);
+    // 막은 hashchange가 실제로 왔고 그 뒤에도 링크가 목록을 가리키는지 본다
+    await settle();
+    expect(pushing).toBe(false);
+    expect(link()).toBe('#s');
     expect(errs).toEqual([]);
   });
 });
