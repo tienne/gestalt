@@ -62,7 +62,7 @@ export interface ExecuteCodeGraph {
   structureItemsAt?(repoRoot: string, req: StructureItemsRequest): Promise<StructureItemRef[]>;
   /**
    * 고른 파일이 이름을 적어 내보내는 것 전부. 공개 API 추출은 패키지 진입점에서 닿는 것만 내서 내부 모듈의 export는 못 본다.
-   * 테스트 파일과 레포 밖을 가리키는 심링크는 구현체가 뺀다
+   * 테스트 파일과 심링크는 구현체가 뺀다
    */
   moduleExportsAt?(repoRoot: string, req: ModuleExportsRequest): Promise<ModuleExportRef[]>;
 }
