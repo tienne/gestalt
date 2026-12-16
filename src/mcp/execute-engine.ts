@@ -7,6 +7,7 @@ import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js'
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import {
   structureExtract,
+  structureModuleExports,
   structureSourceMatchers,
   structureSummary,
 } from '#code-graph/structure/index.js';
@@ -42,6 +43,7 @@ export const executeCodeGraph = {
       }),
     );
   },
+  moduleExportsAt: async (repoRoot, req) => structureModuleExports(repoRoot, req),
 } satisfies ExecuteCodeGraph;
 
 /**

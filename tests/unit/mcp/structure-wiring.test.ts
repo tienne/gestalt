@@ -204,6 +204,7 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
         mismatches: Array<{ kind: string; name: string }>;
         outsideArtifacts?: number;
         signatureTypes?: string[];
+        outsideEntrypoints?: Array<{ name: string; path: string }>;
       };
     };
   }
@@ -463,6 +464,110 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       expect.objectContaining({ kind: 'unplanned-public-api', name: 'solo#Stray' }),
     ]);
     expect(res.structureVerdict?.signatureTypes).toEqual(['solo#GreetOptions']);
+  });
+
+  describe('진입점 밖 내부 모듈에 만든 계획 이름', () => {
+    /** 진입점이 안 내보내는 내부 모듈 둘과 테스트 파일이 있는 TS 패키지. other.ts는 다른 세션이 고친 파일이다 */
+    function internalModuleRepo(): string {
+      const root = makeTempRepo({
+        'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+        'src/index.ts': 'export const version = 1;\n',
+      });
+      initGitRepo(root);
+      return root;
+    }
+    const INTERNAL_FILES = {
+      'src/inner/failure.ts':
+        "function local(): void {}\nexport function fail(): void {\n  local();\n}\nexport * from '../other';\n",
+      'src/other.ts': 'export const elsewhere = 1;\n',
+      'src/inner/failure.test.ts': 'export const onlyInTest = 1;\n',
+    };
+
+    async function judge(publicApi: string[], artifacts: string[]) {
+      const root = internalModuleRepo();
+      const { engine, sessionId } = await evaluatedStructure(root, { publicApi });
+      writeFiles(root, INTERNAL_FILES);
+      await completeTasks(engine, sessionId, artifacts);
+      return (await submitStructural(engine, sessionId, root)).structureVerdict;
+    }
+    const missing = (...names: string[]) =>
+      names.map((name) => ({ kind: 'missing-public-api', name }));
+
+    it('산출물 파일이 내보내면 통과하고 이름과 경로를 싣는다', async () => {
+      const verdict = await judge(['fail'], ['src/inner/failure.ts']);
+
+      expect(verdict?.passed).toBe(true);
+      expect(verdict?.outsideEntrypoints).toEqual([{ name: 'fail', path: 'src/inner/failure.ts' }]);
+    });
+
+    it('산출물이 없으면 파일을 안 읽는다. fixTasks로 디렉토리를 내면 그 아래 export를 보되 테스트 파일은 뺀다', async () => {
+      const exportsAt = vi.spyOn(executeCodeGraph, 'moduleExportsAt');
+      const root = internalModuleRepo();
+      const publicApi = ['fail', 'onlyInTest'];
+      const { engine, sessionId } = await evaluatedStructure(root, { publicApi });
+      writeFiles(root, INTERNAL_FILES);
+      for (const task of linearTasks) {
+        const r = await engine.submitTaskResult(sessionId, {
+          taskId: task.taskId,
+          status: 'completed',
+          output: 'PR로 냈다',
+          artifacts: [],
+          noCodeChange: true,
+        });
+        if (!r.ok) throw r.error;
+      }
+      const first = await submitStructural(engine, sessionId, root);
+      expect(first.structureVerdict?.mismatches).toEqual(missing('fail', 'onlyInTest'));
+      expect(exportsAt).not.toHaveBeenCalled();
+
+      const fixContext = engine.startStructuralFix(sessionId);
+      if (!fixContext.ok) throw fixContext.error;
+      const fixed = engine.startStructuralFix(sessionId, [
+        {
+          taskId: 'fix-1',
+          failedCommand: 'structure-verdict',
+          errorOutput: '',
+          fixDescription: 'PR 변경 디렉토리를 산출물로 낸다',
+          artifacts: ['src/inner'],
+        },
+      ]);
+      if (!fixed.ok) throw fixed.error;
+
+      const again = await submitStructural(engine, sessionId, root);
+      expect(again.structureVerdict?.mismatches).toEqual(missing('onlyInTest'));
+      expect(again.structureVerdict?.outsideEntrypoints).toEqual([
+        { name: 'fail', path: 'src/inner/failure.ts' },
+      ]);
+    });
+
+    it('산출물 밖 파일의 이름과 내보내지 않은 선언, 진입점까지 적은 이름은 안 생긴 것으로 남긴다', async () => {
+      const verdict = await judge(['elsewhere', 'local', 'solo#fail'], ['src/inner/failure.ts']);
+
+      expect(verdict?.mismatches).toEqual(missing('elsewhere', 'local', 'solo#fail'));
+      expect(verdict?.outsideEntrypoints).toBeUndefined();
+    });
+
+    it('포트가 없거나 읽다 실패하면 안 생긴 것으로 남긴다', async () => {
+      const exportsAt = vi.spyOn(executeCodeGraph, 'moduleExportsAt');
+      exportsAt.mockRejectedValue(new Error('read failed'));
+      const failed = await judge(['fail'], ['src/inner/failure.ts']);
+      expect(exportsAt).toHaveBeenCalledOnce();
+      expect(failed?.mismatches).toEqual(missing('fail'));
+      store?.close();
+
+      vi.spyOn(executeCodeGraph, 'moduleExportsAt', 'get').mockReturnValue(undefined as never);
+      const absent = await judge(['fail'], ['src/inner/failure.ts']);
+      expect(absent?.mismatches).toEqual(missing('fail'));
+    });
+
+    it('계획한 이름이 다 공개 API에 있으면 산출물 파일을 안 읽는다', async () => {
+      const exportsAt = vi.spyOn(executeCodeGraph, 'moduleExportsAt');
+      const verdict = await judge(['version'], ['src/inner/failure.ts']);
+
+      expect(verdict?.passed).toBe(true);
+      expect(verdict?.outsideEntrypoints).toBeUndefined();
+      expect(exportsAt).not.toHaveBeenCalled();
+    });
   });
 });
 
