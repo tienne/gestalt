@@ -91,17 +91,45 @@ describe('maskSecrets Authorization 헤더와 명령행', () => {
   ])('안 가린다: %s', keeps);
 });
 
+/** 이 프로세스가 fn을 도는 데 쓴 CPU 시간(마이크로초) */
+function cpuTimeOf(fn: () => void): number {
+  const before = process.cpuUsage();
+  fn();
+  const used = process.cpuUsage(before);
+  return used.user + used.system;
+}
+
+/**
+ * 같은 조각으로 100KB와 400KB를 만들어 걸린 시간의 배수를 돌려준다. 선형이면 4 근처, 제곱이면 16 근처다.
+ * 절대 시간은 러너 속도를 따라 흔들려서 배수로 본다. 벽시계 시간으로 재면 짧은 쪽은 선점 없이 끝나고 긴 쪽만
+ * 다른 프로세스에 밀려 부하가 걸린 러너에서 배수가 10을 넘는다. 그래서 CPU 시간으로 잰다.
+ * forks 풀이라 이 파일을 도는 동안 같은 프로세스에서 다른 테스트가 돌지 않는다
+ */
+function growthOf(unit: string): number {
+  const small = unit.repeat(Math.ceil(100_000 / unit.length));
+  const large = unit.repeat(Math.ceil(400_000 / unit.length));
+  let bestSmall = Infinity;
+  let bestLarge = Infinity;
+  for (let i = 0; i < 3; i++) {
+    bestSmall = Math.min(
+      bestSmall,
+      cpuTimeOf(() => maskSecrets(small)),
+    );
+    bestLarge = Math.min(
+      bestLarge,
+      cpuTimeOf(() => maskSecrets(large)),
+    );
+  }
+  return bestLarge / bestSmall;
+}
+
+// 제곱 시간으로 되돌린 코드에서는 14~16배가 나왔고 지금 코드는 4배 안팎이다. 8은 그 사이다
+const LINEAR_GROWTH_MAX = 8;
+
 describe('maskSecrets 긴 한 줄', () => {
   // 줄바꿈 없는 압축 번들에서 폴백 리터럴이 일치할 때마다 줄 앞까지 거슬러 훑으면 제곱 시간이 된다
-  it('400KB 한 줄을 1초 안에 끝낸다', { timeout: 30_000 }, () => {
-    const text = 'a || "abcdefg" '.repeat(Math.ceil(400_000 / 15));
-    let best = Infinity;
-    for (let i = 0; i < 3; i++) {
-      const t = performance.now();
-      maskSecrets(text);
-      best = Math.min(best, performance.now() - t);
-    }
-    expect(best).toBeLessThan(1000);
+  it('한 줄 길이를 4배로 늘려도 시간이 선형으로 는다', { timeout: 60_000 }, () => {
+    expect(growthOf('a || "abcdefg" ')).toBeLessThan(LINEAR_GROWTH_MAX);
   });
 
   // curl 뒤 옵션 묶음이나 줄 이음이 줄줄이 붙어도 CURL_USER가 되짚기로 느려지면 안 된다
@@ -110,15 +138,8 @@ describe('maskSecrets 긴 한 줄', () => {
     ['줄 이음', 'curl x \\\n'],
     ['u 연속', 'curl -uuuuuuuuuuu '],
     ['CRLF 줄 이음', 'curl x \\\r\n'],
-  ])('%s 반복 400KB를 1초 안에 끝낸다', { timeout: 30_000 }, (_, unit) => {
-    const text = unit.repeat(Math.ceil(400_000 / unit.length));
-    let best = Infinity;
-    for (let i = 0; i < 3; i++) {
-      const t = performance.now();
-      maskSecrets(text);
-      best = Math.min(best, performance.now() - t);
-    }
-    expect(best).toBeLessThan(1000);
+  ])('%s 반복을 4배로 늘려도 시간이 선형으로 는다', { timeout: 60_000 }, (_, unit) => {
+    expect(growthOf(unit)).toBeLessThan(LINEAR_GROWTH_MAX);
   });
 
   // 한 줄에 curl이 몰리면 curl마다 이은 줄 20개를 다시 훑어서 로컬에서도 수 초가 걸린다.
