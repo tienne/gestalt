@@ -1,17 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
-import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handlePeer, sessionPids } from '../../../src/mcp/tools/peer.js';
 import { PEER_ACTIONS, peerInputSchema } from '../../../src/mcp/schemas.js';
+import { startFakePeerDaemon } from '../../helpers/fake-peer-daemon.js';
 
 describe('ges_peer ask_user', () => {
   let dir: string;
   let cfg: string;
   let sock: string;
-  let server: Server;
+  let daemon: Awaited<ReturnType<typeof startFakePeerDaemon>>;
   let seen: unknown[];
   /** 데몬 답. 함수면 요청마다 고른다 */
   let reply: unknown;
@@ -30,25 +29,16 @@ describe('ges_peer ask_user', () => {
       ok: true,
       result: { question: 'q_AAAAAAAAAAAAAAAA', to: ['alice'], shares: ['s1'], expiresAt: 1 },
     };
-    server = createServer((c) => {
-      c.setEncoding('utf8');
-      let buf = '';
-      c.on('data', (d: string) => {
-        buf += d;
-        const nl = buf.indexOf('\n');
-        if (nl === -1) return;
-        const req = JSON.parse(buf.slice(0, nl)) as { op: string };
-        seen.push(req);
-        const r =
-          typeof reply === 'function' ? (reply as (q: { op: string }) => unknown)(req) : reply;
-        c.end(JSON.stringify(r) + '\n');
-      });
+    daemon = await startFakePeerDaemon(sock, (req) => {
+      seen.push(req);
+      const r =
+        typeof reply === 'function' ? (reply as (q: { op: string }) => unknown)(req) : reply;
+      return JSON.stringify(r);
     });
-    await new Promise<void>((r) => server.listen(sock, () => r()));
   });
 
   afterEach(async () => {
-    await new Promise<void>((r) => server.close(() => r()));
+    await daemon.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
