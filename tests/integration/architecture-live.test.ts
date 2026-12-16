@@ -176,7 +176,7 @@ const nextTask = () => new Promise((r) => setTimeout(r, 0));
 /** 브라우저처럼 같은 출처 POST에 Origin을 붙여 실제 서버로 넘기는 fetch. 아직 응답을 못 돌려준 요청 수를 센다 */
 function realFetch(port: number) {
   const inflight = { count: 0 };
-  const fetch = async (
+  const viewerFetch = async (
     url: string,
     init: { method?: string; headers?: Record<string, string>; body?: string } = {},
   ) => {
@@ -203,7 +203,7 @@ function realFetch(port: number) {
       text: () => Promise.resolve(res.body),
     };
   };
-  return { fetch, inflight };
+  return { fetch: viewerFetch, inflight };
 }
 
 async function openViewer(port: number, liveUrl: string) {
@@ -223,8 +223,8 @@ async function openViewer(port: number, liveUrl: string) {
     errs.push(String((e as unknown as { error?: unknown }).error)),
   );
   let reloads = 0;
-  const { fetch, inflight } = realFetch(port);
-  (w as unknown as { fetch: unknown }).fetch = fetch;
+  const { fetch: viewerFetch, inflight } = realFetch(port);
+  (w as unknown as { fetch: unknown }).fetch = viewerFetch;
   Object.defineProperty(w.location, 'reload', { value: () => (reloads += 1), configurable: true });
   /**
    * 뷰어가 보낸 요청이 다 돌아오고 그 응답을 처리할 때까지 기다린다. 응답 본문은 이미 받아 둔 값이라
@@ -293,6 +293,8 @@ describe('라이브 Ask 통합', () => {
     d.getElementById('live-ask')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
     await vi.waitFor(() => expect(session.sent).toHaveLength(1), WAIT_FOR);
     await settle();
+    // 요청이 다 돌아온 뒤에도 한 번만 보냈는지 본다
+    expect(session.sent).toHaveLength(1);
     expect(session.sent[0]).toContain('<architecture-question from="viewer" view="screen-chain"');
     expect(session.sent[0]).toContain(question);
 
