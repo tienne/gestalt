@@ -25,9 +25,11 @@ import {
 import type { ContextualEvaluateContext, PassthroughEvaluateResult } from './types.js';
 import {
   formatStructureMismatch,
+  insideArtifacts,
   judgeStructure,
   PUBLIC_API_FAMILY,
   structureVerdictCommand,
+  type JudgeStructureOptions,
   type StructureVerdict,
 } from '../structure-verdict.js';
 import { githubRepositoryName } from '../../harness-review/related-repos.js';
@@ -191,7 +193,10 @@ export class EvaluationOrchestrator {
       try {
         // 비교와 같은 시점(작업 트리)이라 ref를 안 넘긴다
         const headPublicApi = await itemsAt(projectRoot.value, { families: [PUBLIC_API_FAMILY] });
-        const judged = judgeStructure(planned, summary, { headPublicApi, artifactPaths });
+        const opts: JudgeStructureOptions = { headPublicApi, artifactPaths };
+        const judged = await this.judgeWithArtifactExports(projectRoot.value, opts, (o) =>
+          judgeStructure(planned, summary, o),
+        );
         if (judged.signatureTypes) {
           log(
             `[evaluate] ${judged.signatureTypes.length} unplanned exported type(s) used in planned signatures were not counted`,
@@ -209,6 +214,39 @@ export class EvaluationOrchestrator {
         `[evaluate] structure comparison failed, skipping planned structure check: ${errorMessage(e)}`,
       );
       return undefined;
+    }
+  }
+
+  /**
+   * 공개 API에 없는 계획 이름이 남았을 때만 산출물 파일의 모듈 export를 읽어 다시 판정한다.
+   * 산출물이 없거나 포트가 없거나 읽다 실패하면 안 생긴 것으로 둔다
+   */
+  private async judgeWithArtifactExports(
+    projectRoot: string,
+    opts: JudgeStructureOptions,
+    judge: (opts: JudgeStructureOptions) => StructureVerdict,
+  ): Promise<StructureVerdict> {
+    const verdict = judge(opts);
+    const exportsAt = this.codeGraph?.moduleExportsAt?.bind(this.codeGraph);
+    const artifactPaths = opts.artifactPaths;
+    if (!exportsAt || !artifactPaths?.size) return verdict;
+    if (!verdict.mismatches.some((m) => m.kind === 'missing-public-api')) return verdict;
+    try {
+      const artifactExports = await exportsAt(projectRoot, {
+        includes: (path) => insideArtifacts(path, artifactPaths),
+      });
+      const judged = judge({ ...opts, artifactExports });
+      if (judged.outsideEntrypoints) {
+        log(
+          `[evaluate] planned API found outside package entrypoints: ${judged.outsideEntrypoints.map((e) => `${e.name} (${e.path})`).join(', ')}`,
+        );
+      }
+      return judged;
+    } catch (e) {
+      log(
+        `[evaluate] reading artifact module exports failed, keeping missing API as is: ${errorMessage(e)}`,
+      );
+      return verdict;
     }
   }
 

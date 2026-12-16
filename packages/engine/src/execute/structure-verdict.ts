@@ -3,7 +3,7 @@ import type {
   StructureChangeSummary,
   StructureSummaryEntry,
 } from '#core/core/structure-summary.js';
-import type { StructureItemRef } from './code-graph-port.js';
+import type { ModuleExportRef, StructureItemRef } from './code-graph-port.js';
 
 export type StructureMismatchKind =
   | 'unplanned-public-api'
@@ -36,6 +36,11 @@ export interface StructureVerdict {
    * 계획한 심볼의 시그니처에 이름이 나와서 계획에 없던 공개 API로 안 센 export 타입 이름. 하나도 없으면 없다
    */
   signatureTypes?: string[];
+  /**
+   * 공개 API에는 없지만 세션 산출물 파일이 내보내고 있어서 안 생긴 것으로 안 센 계획 이름과 그 파일.
+   * 같은 이름을 여러 산출물이 내보내면 파일마다 하나씩 싣는다. 하나도 없으면 없다
+   */
+  outsideEntrypoints?: ModuleExportRef[];
 }
 
 /** 구조 검사 결과에 끼워 넣는 줄 이름. 명령 대조(findCommandMismatches)는 이 줄을 넣기 전에 끝난다 */
@@ -131,7 +136,7 @@ function opaqueExport(e: Pick<StructureSummaryEntry, 'kind' | 'name'>): boolean 
 }
 
 // 태스크가 디렉토리를 산출물로 보고하기도 해서 그 아래 파일도 산출물로 본다
-function insideArtifacts(path: string, artifactPaths: ReadonlySet<string>): boolean {
+export function insideArtifacts(path: string, artifactPaths: ReadonlySet<string>): boolean {
   if (artifactPaths.has(path)) return true;
   for (const a of artifactPaths) if (path.startsWith(`${a}/`)) return true;
   return false;
@@ -143,6 +148,8 @@ interface PublicApiCheck {
   outsideArtifacts?: number;
   /** 계획한 심볼 시그니처에 쓰여 뺀 export 타입 이름 */
   signatureTypes: string[];
+  /** 진입점 밖 산출물 파일에서 찾은 계획 이름 */
+  outsideEntrypoints: ModuleExportRef[];
 }
 
 /** 시그니처에 이름이 나오면 계획한 것으로 보는 선언 종류. 함수와 값은 시그니처에 나와도 센다 */
@@ -199,12 +206,26 @@ function signatureOnlyTypes(
   return out;
 }
 
+/**
+ * 공개 API에서 못 찾은 계획 이름을 산출물 파일의 모듈 export에서 찾는다. 식별자 하나로 적은 이름만 본다.
+ * `진입점#이름`은 그 진입점에서 내보내라는 계획이고 `Options.cwd` 같은 필드는 모듈 export가 아니다
+ */
+function findOutsideEntrypoints(
+  missing: readonly string[],
+  artifactExports: readonly ModuleExportRef[] | undefined,
+): ModuleExportRef[] {
+  if (!artifactExports) return [];
+  return [...new Set(missing)]
+    .filter((name) => TS_SYMBOL.test(name))
+    .flatMap((name) => artifactExports.filter((e) => e.name === name));
+}
+
 function checkPublicApi(
   planned: string[],
   entries: StructureSummaryEntry[],
-  headItems: readonly StructureItemRef[] | undefined,
-  artifactPaths: ReadonlySet<string> | undefined,
+  opts: JudgeStructureOptions,
 ): PublicApiCheck {
+  const { headPublicApi: headItems, artifactPaths, artifactExports } = opts;
   // 계획한 심볼이나 진입점에 딸린 필드와 멤버는 계획한 것으로 본다
   const covered = (name: string): boolean => {
     if (planned.some((p) => matchesPlan(p, name))) return true;
@@ -249,26 +270,28 @@ function checkPublicApi(
   const present: readonly Pick<StructureSummaryEntry, 'kind' | 'name'>[] = headItems
     ? [...built, ...headItems]
     : built;
+  const missing = planned.filter(
+    (p) => !present.some((e) => (opaqueExport(e) ? p === e.name : matchesPlan(p, e.name))),
+  );
+  const outsideEntrypoints = findOutsideEntrypoints(missing, artifactExports);
+  const foundOutside = new Set(outsideEntrypoints.map((e) => e.name));
   const mismatches = [
     ...unplanned.map((e) => ({
       kind: 'unplanned-public-api' as const,
       name: e.name,
       extractor: e.extractor,
     })),
-    ...planned
-      .filter(
-        (p) => !present.some((e) => (opaqueExport(e) ? p === e.name : matchesPlan(p, e.name))),
-      )
+    ...missing
+      .filter((name) => !foundOutside.has(name))
       .map((name) => ({ kind: 'missing-public-api' as const, name })),
   ];
-  const signatureNames = [...signatureTypes].map((e) => e.name);
-  return narrow
-    ? {
-        mismatches,
-        outsideArtifacts: allUnplanned.length - inArtifacts.length,
-        signatureTypes: signatureNames,
-      }
-    : { mismatches, signatureTypes: signatureNames };
+  const check: PublicApiCheck = {
+    mismatches,
+    signatureTypes: [...signatureTypes].map((e) => e.name),
+    outsideEntrypoints,
+  };
+  if (narrow) check.outsideArtifacts = allUnplanned.length - inArtifacts.length;
+  return check;
 }
 
 function checkModules(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
@@ -317,6 +340,11 @@ export interface JudgeStructureOptions {
    * 안 생긴 공개 API 판정에는 안 쓴다
    */
   artifactPaths?: ReadonlySet<string>;
+  /**
+   * 세션 산출물 파일의 모듈 export. 산출물 밖 파일의 것은 부르는 쪽이 빼고 넘긴다. 주면 공개 API에 없는 계획 이름도
+   * 여기 있을 때 생긴 것으로 보고 outsideEntrypoints에 남긴다
+   */
+  artifactExports?: readonly ModuleExportRef[];
 }
 
 /**
@@ -333,16 +361,18 @@ export function judgeStructure(
   const checked: (keyof PlannedStructure)[] = [];
   let outsideArtifacts: number | undefined;
   let signatureTypes: string[] = [];
+  let outsideEntrypoints: ModuleExportRef[] = [];
   if (planned.modules) {
     checked.push('modules');
     mismatches.push(...checkModules(planned.modules, entries));
   }
   if (planned.publicApi) {
     checked.push('publicApi');
-    const api = checkPublicApi(planned.publicApi, entries, opts.headPublicApi, opts.artifactPaths);
+    const api = checkPublicApi(planned.publicApi, entries, opts);
     mismatches.push(...api.mismatches);
     outsideArtifacts = api.outsideArtifacts;
     signatureTypes = api.signatureTypes;
+    outsideEntrypoints = api.outsideEntrypoints;
   }
   if (planned.dependencies) {
     checked.push('dependencies');
@@ -357,6 +387,7 @@ export function judgeStructure(
   };
   if (outsideArtifacts !== undefined) verdict.outsideArtifacts = outsideArtifacts;
   if (signatureTypes.length > 0) verdict.signatureTypes = signatureTypes;
+  if (outsideEntrypoints.length > 0) verdict.outsideEntrypoints = outsideEntrypoints;
   return verdict;
 }
 
@@ -375,11 +406,20 @@ export function structureVerdictCommand(verdict: StructureVerdict): StructuralCo
     signatureTypes.length > 0
       ? `, 계획한 심볼 시그니처에 쓰여 뺀 타입 ${signatureTypes.length}개`
       : '';
-  const header = `계획 대비 구조 대조 (${verdict.base} → ${verdict.head}), 대조한 칸: ${verdict.checked.join(', ')}${outside}${signature}`;
+  const outsideEntrypoints = verdict.outsideEntrypoints ?? [];
+  const entrypoints =
+    outsideEntrypoints.length > 0
+      ? `, 진입점 밖에 생긴 계획 이름 ${new Set(outsideEntrypoints.map((e) => e.name)).size}개`
+      : '';
+  const header = `계획 대비 구조 대조 (${verdict.base} → ${verdict.head}), 대조한 칸: ${verdict.checked.join(', ')}${outside}${signature}${entrypoints}`;
   const body = verdict.passed
     ? ['계획대로 만들어졌다']
     : verdict.mismatches.map((m) => `- ${formatStructureMismatch(m)}`);
   if (signatureTypes.length > 0) body.push(`시그니처에 쓰여 뺀 타입: ${signatureTypes.join(', ')}`);
+  if (outsideEntrypoints.length > 0) {
+    const found = outsideEntrypoints.map((e) => `${e.name} (${e.path})`);
+    body.push(`진입점 밖에 생긴 계획 이름: ${found.join(', ')}`);
+  }
   return {
     name: STRUCTURE_VERDICT_COMMAND,
     command: STRUCTURE_VERDICT_COMMAND,
