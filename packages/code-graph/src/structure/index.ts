@@ -1,6 +1,7 @@
 import { checkDeterminismAt, type DeterminismReport } from './determinism.js';
 import { countChanges, isEmptyDiff, type StructureDiff } from './diff.js';
 import { createBuiltinRegistry } from './extractors/index.js';
+import { collectModuleExports, type ModuleExport } from './extractors/ts-public-api.js';
 import type { ExtractorRegistry } from './registry.js';
 import { formatTimings, type ExtractionReport } from './report.js';
 import {
@@ -11,6 +12,7 @@ import {
   type CompareResult,
   type ExtractionResult,
 } from './runner.js';
+import { gitRefSource, withoutSymlinks, workingTreeSource } from './repo-source.js';
 import { storedTrust, type TrustPolicy } from './trust.js';
 import { matchesAny } from './path-match.js';
 import { sweepCommits, type SweepOptions, type SweepResult } from './sweep.js';
@@ -64,6 +66,7 @@ export * from './structure-rules.js';
 export * from './change-summary.js';
 export * from './summarize.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
+export type { ModuleExport } from './extractors/ts-public-api.js';
 
 /** CLI와 MCP가 같이 받는 공통 인자 */
 export interface StructureCommandOptions {
@@ -141,6 +144,20 @@ export function structureExtract(
     ref: opts.ref,
     cache: cacheFor(repoRoot, opts),
   });
+}
+
+/**
+ * includes가 고른 TS, JS 파일이 내보내는 이름. 공개 API 추출은 패키지 진입점에서 닿는 것만 내서
+ * 내부 모듈의 export는 이걸로 본다. ref를 비우면 작업 트리다
+ */
+export function structureModuleExports(
+  repoRoot: string,
+  opts: { ref?: string; includes: (path: string) => boolean },
+): ModuleExport[] {
+  const source = opts.ref
+    ? gitRefSource(repoRoot, opts.ref)
+    : withoutSymlinks(workingTreeSource(repoRoot), repoRoot);
+  return collectModuleExports(source, opts.includes);
 }
 
 /** 규칙 없이 ID로만 비교한다. 커밋을 하나씩 훑는 sweep과 한 추출기만 그리는 그림 투영이 쓴다 */

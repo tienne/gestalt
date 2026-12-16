@@ -109,6 +109,23 @@ export function workingTreeSource(repoRoot: string): RepoSource {
   };
 }
 
+/**
+ * 심링크인 파일과 심링크 디렉토리 아래 파일을 안 읽는 작업 트리. 링크가 레포 밖을 가리키면 밖의 파일을 읽게 되고
+ * 레포 안을 가리켜도 목록에 적힌 경로와 다른 파일 내용이 그 경로 것으로 잡힌다. 커밋 시점은 링크를 안 따라가서 필요 없다
+ */
+export function withoutSymlinks(source: RepoSource, repoRoot: string): RepoSource {
+  const realRoot = realpathSync(repoRoot);
+  const isPlain = (path: string): boolean => {
+    try {
+      return realpathSync(join(realRoot, path)) === join(realRoot, path);
+    } catch {
+      // 목록을 뽑은 뒤 지워졌으면 없는 파일로 본다
+      return false;
+    }
+  };
+  return { ...source, readFile: (path) => (isPlain(path) ? source.readFile(path) : undefined) };
+}
+
 /** ref를 커밋 sha로 푼다. 못 풀면 던진다 */
 export function resolveCommit(repoRoot: string, ref: string): string {
   try {
