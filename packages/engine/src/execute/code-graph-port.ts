@@ -24,6 +24,20 @@ export interface StructureItemsRequest {
   families: string[];
 }
 
+/** 모듈 하나가 내보내는 이름. 패키지 진입점에서 닿는지는 안 따진다 */
+export interface ModuleExportRef {
+  name: string;
+  /** 내보낸 파일. 레포 루트 기준, `/` 구분 */
+  path: string;
+}
+
+/** 고른 파일의 모듈 export를 달라는 요청. ref를 비우면 작업 트리다 */
+export interface ModuleExportsRequest {
+  ref?: string;
+  /** 레포 루트 기준 경로를 받아 읽을 파일만 true로 답한다 */
+  includes: (path: string) => boolean;
+}
+
 /**
  * execute가 코드 그래프에 묻는 질의만 모은 자리.
  * execute는 code-graph 그룹을 import하지 않으므로 앱(MCP 서버)이 구현체를 끼운다. 없으면 코드 그래프 보강을 건너뛴다.
@@ -46,4 +60,9 @@ export interface ExecuteCodeGraph {
    * 고른 묶음의 추출기가 이 레포에 하나도 안 맞으면 빈 배열이다
    */
   structureItemsAt?(repoRoot: string, req: StructureItemsRequest): Promise<StructureItemRef[]>;
+  /**
+   * 고른 파일이 이름을 적어 내보내는 것 전부. 공개 API 추출은 패키지 진입점에서 닿는 것만 내서 내부 모듈의 export는 못 본다.
+   * 테스트 파일과 심링크는 구현체가 뺀다
+   */
+  moduleExportsAt?(repoRoot: string, req: ModuleExportsRequest): Promise<ModuleExportRef[]>;
 }

@@ -50,6 +50,14 @@ interface StructuralResult {
 
 계획한 심볼의 시그니처에 이름이 나오는 export 타입도 계획에 없던 공개 API로 안 세요. 계획에는 `runGh`만 적고 그 옵션 타입 `RunGhOptions`는 빠뜨리기 쉬워서요. 계획한 함수나 타입(그 필드 포함)의 시그니처에 매개변수, 반환 타입, 필드 타입으로 이름이 나오는 interface와 type alias만 빼고 함수나 값 export는 시그니처에 나와도 그대로 세요. 시그니처는 작업 트리를 다시 추출한 공개 API 항목에 추출기가 남긴 텍스트를 읽어요. 그래서 다시 추출하지 못하면 이 규칙도 안 걸려요. 이름은 심볼 이름으로만 맞추고 문자열 리터럴 타입 안의 글자는 이름으로 안 봐요. 계획 심볼의 시그니처에 직접 나와야 하고 그렇게 뺀 타입의 필드에서 다시 쓰는 타입까지 따라가지는 않아요. 뺀 이름은 판정의 `signatureTypes`와 `structure-verdict` 줄 머리의 개수, 줄 끝의 목록에 남겨요. 시그니처 텍스트는 추출할 때 이미 만들던 값이라 추출 시간은 안 늘고 이 레포에서 판정 동안 메모리에 22만 자쯤 더 실려요.
 
+계획한 이름이 패키지 진입점에서 안 닿는 내부 모듈에 생겼으면 안 생긴 공개 API로 안 세요. 공개 API 추출은 진입점이 내보내는 것만 내서 `src/mcp/tools/tool-failure.ts`의 `fail`처럼 진입점이 안 내보내는 심볼은 파일이 내보내고 있어도 못 봐요. 그래서 작업 트리의 공개 API를 다시 추출하고도 못 찾은 이름이 있으면 세션 산출물 파일(위와 같은 목록)이 내보내는 이름을 읽어서 맞춰 봐요. 찾은 이름은 파일 경로와 함께 판정의 `outsideEntrypoints`에 싣고 `structure-verdict` 줄 머리에 개수를, 줄 끝에 `진입점 밖에 생긴 계획 이름: fail (src/mcp/tools/tool-failure.ts)`을 적어요. 이 목록은 합격 여부를 바꾸지 않아요.
+
+- 산출물 밖 파일에 같은 이름이 있는 건 인정하지 않아요. `fail`처럼 흔한 이름이 우연히 맞을 수 있어서예요. 산출물이 하나도 없는 세션이면 이 규칙은 안 걸려요.
+- 이름 하나로 적은 계획에만 걸어요. `진입점#이름`은 그 진입점에서 내보내라는 계획이라 그대로 안 생긴 것으로 봐요.
+- 밖에 보이는 이름으로 맞춰요. `export { a as b }`는 `b`예요. 내보내지 않은 선언이나 주석, 문자열 안의 글자는 안 봐요. `export *`로 넘겨받은 이름도 그 파일 것으로 안 쳐요. 원본 파일이 산출물이면 거기서 바로 찾고 산출물이 아니면 남의 이름이라서요.
+- TS와 JS 파일의 `export` 문법만 읽어요. CommonJS의 `module.exports`나 다른 언어의 내부 심볼은 예전처럼 안 생긴 것으로 걸려요. 테스트와 fixture, 빌드 산출물처럼 추출기가 기본으로 빼는 자리와 심링크도 안 읽어요.
+- 파일을 읽다 실패하면 안 생긴 것으로 둬요. 이 레포에서 산출물 41개를 읽는 데 0.1초쯤 걸려요.
+
 ```typescript
 interface PlannedStructure {
   modules?: string[]; // 새로 만들 워크스페이스 패키지
@@ -63,7 +71,7 @@ interface PlannedStructure {
 | `unplanned-module`     | 계획에 없는 패키지가 생겼어요                       |
 | `missing-module`       | 계획한 패키지가 안 생겼어요                         |
 | `unplanned-public-api` | 계획에 없는 공개 API가 추가되거나 이름이 바뀌었어요 |
-| `missing-public-api`   | 계획한 공개 API가 작업 트리에 없어요                |
+| `missing-public-api`   | 계획한 이름이 공개 API에도 산출물 export에도 없어요 |
 | `unplanned-dependency` | 계획에 없는 의존이 생겼어요                         |
 | `reversed-dependency`  | 계획한 의존이 반대 방향으로 생겼어요                |
 
@@ -77,7 +85,7 @@ TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar
 
 계획에 안 적은 칸은 안 봐요. `publicApi`를 안 적었으면 공개 API가 몇 개 늘어도 통과예요. 빈 배열(`publicApi: []`)은 하나도 안 만든다는 뜻이라 공개 API가 하나만 생겨도 걸려요. 구조를 안 바꾸는 계획이면 `plannedStructure`를 통째로 빼면 돼요. 계획한 의존이 안 생긴 건 어긋남으로 안 쳐요. 다른 경로로 이미 닿아 있을 수 있어서예요.
 
-비교는 코드 그래프 패키지가 해요. engine은 `ExecuteCodeGraph` 포트의 `structureSummary`로 비교 요약을, `structureItemsAt`으로 작업 트리의 공개 API 항목을 받아 쓰고 code-graph를 직접 부르지 않아요. 포트가 없거나 기준 커밋이 없거나 비교가 실패하면 이 줄을 빼고 나머지 판정은 그대로 해요. 비교 방식은 [구조 추출](./structure.md)과 [구조 규칙](./structure-rules.md)을 보면 돼요.
+비교는 코드 그래프 패키지가 해요. engine은 `ExecuteCodeGraph` 포트의 `structureSummary`로 비교 요약을, `structureItemsAt`으로 작업 트리의 공개 API 항목을, `moduleExportsAt`으로 산출물 파일이 내보내는 이름을 받아 쓰고 code-graph를 직접 부르지 않아요. 포트가 없거나 기준 커밋이 없거나 비교가 실패하면 이 줄을 빼고 나머지 판정은 그대로 해요. 비교 방식은 [구조 추출](./structure.md)과 [구조 규칙](./structure-rules.md)을 보면 돼요.
 
 ### Stage 2: Contextual
 

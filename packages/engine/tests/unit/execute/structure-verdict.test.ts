@@ -955,4 +955,85 @@ describe('judgeStructure', () => {
       expect(structureVerdictCommand(verdict).output).not.toContain('시그니처에 쓰여');
     });
   });
+
+  describe('진입점 밖 산출물 파일에 생긴 계획 이름', () => {
+    const FILE = 'src/mcp/tools/tool-failure.ts';
+    const artifactExports = [
+      { name: 'fail', path: FILE },
+      { name: 'flatFail', path: FILE },
+      { name: 'extra', path: FILE },
+    ];
+
+    it('산출물 파일이 내보내면 안 생긴 것으로 안 세고 이름과 파일을 판정과 출력에 남긴다', () => {
+      const verdict = judgeStructure({ publicApi: ['flatFail', 'fail'] }, summary([]), {
+        artifactExports,
+      });
+
+      expect(verdict.passed).toBe(true);
+      expect(verdict.mismatches).toEqual([]);
+      expect(verdict.outsideEntrypoints).toEqual([
+        { name: 'flatFail', path: FILE },
+        { name: 'fail', path: FILE },
+      ]);
+      const { output, exitCode } = structureVerdictCommand(verdict);
+      expect(exitCode).toBe(0);
+      expect(output.split('\n')[0]).toContain('진입점 밖에 생긴 계획 이름 2개');
+      expect(output).toContain(`진입점 밖에 생긴 계획 이름: flatFail (${FILE}), fail (${FILE})`);
+    });
+
+    it('산출물 export에 없는 이름은 안 생긴 것으로 남고 찾은 이름은 합격 여부를 안 바꾼다', () => {
+      const verdict = judgeStructure({ publicApi: ['fail', 'gone'] }, summary([]), {
+        artifactExports,
+      });
+
+      expect(verdict.passed).toBe(false);
+      expect(verdict.mismatches).toEqual([{ kind: 'missing-public-api', name: 'gone' }]);
+      expect(verdict.outsideEntrypoints).toEqual([{ name: 'fail', path: FILE }]);
+    });
+
+    it('진입점까지 적은 이름과 필드까지 적은 이름에는 안 건다', () => {
+      const verdict = judgeStructure({ publicApi: ['lib#fail', 'Options.cwd'] }, summary([]), {
+        artifactExports: [
+          ...artifactExports,
+          { name: 'lib#fail', path: FILE },
+          { name: 'Options.cwd', path: FILE },
+        ],
+      });
+
+      expect(verdict.mismatches).toEqual([
+        { kind: 'missing-public-api', name: 'lib#fail' },
+        { kind: 'missing-public-api', name: 'Options.cwd' },
+      ]);
+      expect(verdict.outsideEntrypoints).toBeUndefined();
+    });
+
+    it('공개 API로 이미 잡히는 이름은 새 칸에 안 넣는다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['fail', 'flatFail'] },
+        summary([exportAdded('fail'), tsItemAdded('ts-export', 'lib#fail')]),
+        {
+          headPublicApi: [{ extractor: 'ts-public-api', kind: 'ts-export', name: 'lib#flatFail' }],
+          artifactExports,
+        },
+      );
+
+      expect(verdict.mismatches.filter((m) => m.kind === 'missing-public-api')).toEqual([]);
+      expect(verdict.outsideEntrypoints).toBeUndefined();
+      expect(structureVerdictCommand(verdict).output).not.toContain('진입점 밖에');
+    });
+
+    it('같은 이름을 여러 산출물이 내보내면 파일마다 남기고 개수는 이름으로 센다', () => {
+      const verdict = judgeStructure({ publicApi: ['fail', 'fail'] }, summary([]), {
+        artifactExports: [...artifactExports, { name: 'fail', path: 'src/mcp/tools/index.ts' }],
+      });
+
+      expect(verdict.outsideEntrypoints).toEqual([
+        { name: 'fail', path: FILE },
+        { name: 'fail', path: 'src/mcp/tools/index.ts' },
+      ]);
+      expect(structureVerdictCommand(verdict).output.split('\n')[0]).toContain(
+        '진입점 밖에 생긴 계획 이름 1개',
+      );
+    });
+  });
 });

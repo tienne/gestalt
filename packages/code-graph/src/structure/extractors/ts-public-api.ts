@@ -3,6 +3,8 @@ import type { Extractor, ExtractorContext } from '../extractor.js';
 import { compareCodeUnits } from '../serialize.js';
 import { StructureBuilder } from '../families/define.js';
 import type { ExtractedStructure } from '../types.js';
+import { matchesAny } from '../path-match.js';
+import type { RepoSource } from '../repo-source.js';
 import { DEFAULT_EXCLUDE, dirnameOf, isRecord, joinRel, readJson } from './shared.js';
 import {
   findImportOf,
@@ -349,9 +351,15 @@ class ExportCollector {
     return { kind: 'namespace', signature: `{ ${names.join(', ')} }`, path: target };
   }
 
-  private collect(path: string): ExportMap {
+  /** 파일이 이름을 적어 내보내는 것만. `export *`로 넘겨받는 이름은 뺀다 */
+  namedExportsOf(path: string): string[] {
+    const own = this.collectNamed(path);
+    return own ? [...own.out.build().keys()] : [];
+  }
+
+  private collectNamed(path: string): { out: ExportBuilder; stars: string[] } | undefined {
     const sf = this.ws.parse(path);
-    if (!sf) return new Map();
+    if (!sf) return undefined;
     const out = new ExportBuilder();
     const stars: string[] = [];
 
@@ -404,6 +412,13 @@ class ExportCollector {
       const isOverload = ts.isFunctionDeclaration(stmt) && !stmt.body;
       out.add(name, { ...info, path }, isOverload);
     }
+    return { out, stars };
+  }
+
+  private collect(path: string): ExportMap {
+    const own = this.collectNamed(path);
+    if (!own) return new Map();
+    const { out, stars } = own;
 
     // `export *`는 명시한 내보내기보다 약하고 default를 넘기지 않는다
     for (const spec of stars) {
@@ -424,6 +439,32 @@ class ExportCollector {
 function bindingNames(name: ts.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];
   return name.elements.flatMap((el) => (ts.isOmittedExpression(el) ? [] : bindingNames(el.name)));
+}
+
+/** 모듈 하나가 이름을 적어 내보낸 것 */
+export interface ModuleExport {
+  name: string;
+  /** 내보낸 파일. 레포 루트 기준, `/` 구분 */
+  path: string;
+}
+
+const MODULE_SOURCE = /\.[cm]?[jt]sx?$/;
+
+/**
+ * 패키지 진입점과 상관없이 파일마다 내보내는 이름을 모은다. TS와 JS만 읽고 추출기가 기본으로 빼는 자리
+ * (테스트, fixture, 빌드 산출물)는 안 본다. `export *`는 이름이 이 파일에 없고 원본 파일의 것이라 안 따라간다
+ */
+export function collectModuleExports(
+  source: RepoSource,
+  includes: (path: string) => boolean,
+): ModuleExport[] {
+  const paths = source
+    .listFiles()
+    .filter((p) => MODULE_SOURCE.test(p) && !matchesAny(p, DEFAULT_EXCLUDE) && includes(p));
+  if (paths.length === 0) return [];
+  source.prefetch?.(paths);
+  const collector = new ExportCollector(new TsWorkspace(source));
+  return paths.flatMap((path) => collector.namedExportsOf(path).map((name) => ({ name, path })));
 }
 
 const FALLBACK_ENTRIES = ['src/index.ts', 'src/index.tsx', 'index.ts', 'index.tsx'];
