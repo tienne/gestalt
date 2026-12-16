@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join, resolve } from 'node:path';
 import { Window } from 'happy-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ArchitectureEdge,
   ArchitectureIr,
@@ -169,15 +169,19 @@ const cspOf = (html: string) =>
 const inlineBodies = (html: string) =>
   [...html.matchAll(/<(script|style)>([\s\S]*?)<\/\1>/g)].map((m) => m[2]!);
 
-const wait = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+// 느린 러너에서도 기다릴 만큼 넉넉히 둔다. 조건이 맞으면 바로 넘어간다
+const WAIT_FOR = { timeout: 5_000, interval: 5 };
+const nextTask = () => new Promise((r) => setTimeout(r, 0));
 
-/** 브라우저처럼 같은 출처 POST에 Origin을 붙여 실제 서버로 넘기는 fetch */
+/** 브라우저처럼 같은 출처 POST에 Origin을 붙여 실제 서버로 넘기는 fetch. 아직 응답을 못 돌려준 요청 수를 센다 */
 function realFetch(port: number) {
-  return async (
+  const inflight = { count: 0 };
+  const fetch = async (
     url: string,
     init: { method?: string; headers?: Record<string, string>; body?: string } = {},
   ) => {
     const method = init.method ?? 'GET';
+    inflight.count += 1;
     const res = await http(port, url, {
       method,
       headers: {
@@ -185,7 +189,7 @@ function realFetch(port: number) {
         ...(method === 'POST' ? { origin: liveOrigin(port) } : {}),
       },
       ...(init.body !== undefined ? { body: init.body } : {}),
-    });
+    }).finally(() => (inflight.count -= 1));
     return {
       ok: res.status >= 200 && res.status < 300,
       status: res.status,
@@ -199,6 +203,7 @@ function realFetch(port: number) {
       text: () => Promise.resolve(res.body),
     };
   };
+  return { fetch, inflight };
 }
 
 async function openViewer(port: number, liveUrl: string) {
@@ -218,15 +223,24 @@ async function openViewer(port: number, liveUrl: string) {
     errs.push(String((e as unknown as { error?: unknown }).error)),
   );
   let reloads = 0;
-  (w as unknown as { fetch: unknown }).fetch = realFetch(port);
+  const { fetch, inflight } = realFetch(port);
+  (w as unknown as { fetch: unknown }).fetch = fetch;
   Object.defineProperty(w.location, 'reload', { value: () => (reloads += 1), configurable: true });
+  /**
+   * 뷰어가 보낸 요청이 다 돌아오고 그 응답을 처리할 때까지 기다린다. 응답 본문은 이미 받아 둔 값이라
+   * 요청이 0이 된 뒤 남는 일은 마이크로태스크뿐이다. 뷰어는 이전 확인이 안 끝났으면 새로 묻지 않아서 다음 동작 전에 이걸 부른다
+   */
+  const settle = async () => {
+    await vi.waitFor(() => expect(inflight.count).toBe(0), WAIT_FOR);
+    await nextTask();
+  };
   w.document.write(page.body);
-  await wait();
+  await settle();
   const poke = async () => {
     w.document.dispatchEvent(new w.Event('visibilitychange'));
-    await wait();
+    await settle();
   };
-  return { w, d: w.document, errs, poke, reloads: () => reloads };
+  return { w, d: w.document, errs, settle, poke, reloads: () => reloads };
 }
 
 async function renderAndServe() {
@@ -270,15 +284,15 @@ describe('라이브 Ask 통합', () => {
 
   it('질문이 서버를 거쳐 세션에 가고 IR 반영 재렌더가 새로고침 없이 열린 뷰어에 나타난다', async () => {
     const { port, liveUrl } = await renderAndServe();
-    const { w, d, errs, poke, reloads } = await openViewer(port, liveUrl);
+    const { w, d, errs, settle, poke, reloads } = await openViewer(port, liveUrl);
     expect(errs).toEqual([]);
     expect(d.getElementById('live-ask')).not.toBeNull();
 
     const question = '주문 목록은 캐시를 거치나요?';
     (d.getElementById('live-q') as unknown as { value: string }).value = question;
     d.getElementById('live-ask')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
-    await wait(80);
-    expect(session.sent).toHaveLength(1);
+    await vi.waitFor(() => expect(session.sent).toHaveLength(1), WAIT_FOR);
+    await settle();
     expect(session.sent[0]).toContain('<architecture-question from="viewer" view="screen-chain"');
     expect(session.sent[0]).toContain(question);
 
@@ -310,10 +324,9 @@ describe('라이브 Ask 통합', () => {
 
     expect(d.body.textContent).not.toContain('OrderCache');
     await poke();
-    await wait(80);
+    await vi.waitFor(() => expect(d.body.textContent).toContain('OrderCache'), WAIT_FOR);
     expect(errs).toEqual([]);
     expect(reloads()).toBe(0);
-    expect(d.body.textContent).toContain('OrderCache');
     expect(d.getElementById('live-ask')).not.toBeNull();
   });
 
