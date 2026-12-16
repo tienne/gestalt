@@ -203,6 +203,7 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
         passed: boolean;
         mismatches: Array<{ kind: string; name: string }>;
         outsideArtifacts?: number;
+        signatureTypes?: string[];
       };
     };
   }
@@ -386,6 +387,82 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       'solo#extraB',
     ]);
     expect(res.structureVerdict?.outsideArtifacts).toBeUndefined();
+  });
+
+  it('evolve_fix로 낸 fixTasks 산출물도 세션 산출물로 쳐서 재평가 때 좁히고 이어 받은 엔진도 같다', async () => {
+    const root = twoFileTsRepo();
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    writeFiles(root, {
+      'src/a.ts':
+        'export const a = 1;\nexport function greet(): void {}\nexport const extraA = 1;\n',
+      'src/b.ts': 'export const b = 1;\nexport const extraB = 1;\n',
+    });
+    for (const task of linearTasks) {
+      const r = await engine.submitTaskResult(sessionId, {
+        taskId: task.taskId,
+        status: 'completed',
+        output: 'PR로 냈다',
+        artifacts: [],
+        noCodeChange: true,
+      });
+      if (!r.ok) throw r.error;
+    }
+    const first = await submitStructural(engine, sessionId, root);
+    expect(first.structureVerdict?.mismatches).toHaveLength(2);
+
+    const fixContext = engine.startStructuralFix(sessionId);
+    if (!fixContext.ok) throw fixContext.error;
+    const fixed = engine.startStructuralFix(sessionId, [
+      {
+        taskId: 'fix-1',
+        failedCommand: 'structure-verdict',
+        errorOutput: '',
+        fixDescription: 'PR 변경 파일을 산출물로 낸다',
+        artifacts: ['src/a.ts'],
+      },
+    ]);
+    if (!fixed.ok) throw fixed.error;
+
+    const again = await submitStructural(engine, sessionId, root);
+    expect(again.structureVerdict?.mismatches).toEqual([
+      expect.objectContaining({ kind: 'unplanned-public-api', name: 'solo#extraA' }),
+    ]);
+    expect(again.structureVerdict?.outsideArtifacts).toBe(1);
+
+    const resumed = new PassthroughExecuteEngine(
+      store!,
+      undefined,
+      undefined,
+      undefined,
+      executeCodeGraph,
+    );
+    expect(resumed.getSession(sessionId).fixArtifacts).toEqual(['src/a.ts']);
+  });
+
+  it('계획한 함수의 옵션 타입은 계획에 없던 공개 API로 안 세고 뺀 이름을 싣는다', async () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export const version = 1;\n',
+    });
+    initGitRepo(root);
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    writeFiles(root, {
+      'src/index.ts': [
+        'export const version = 1;',
+        'export interface GreetOptions {\n  loud?: boolean;\n}',
+        'export interface Stray {\n  x: number;\n}',
+        'export function greet(opts: GreetOptions = {}): string {\n  return opts.loud ? "HI" : "hi";\n}',
+        '',
+      ].join('\n'),
+    });
+    await completeTasks(engine, sessionId, ['src/index.ts']);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.mismatches).toEqual([
+      expect.objectContaining({ kind: 'unplanned-public-api', name: 'solo#Stray' }),
+    ]);
+    expect(res.structureVerdict?.signatureTypes).toEqual(['solo#GreetOptions']);
   });
 });
 

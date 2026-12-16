@@ -836,4 +836,123 @@ describe('judgeStructure', () => {
       ]);
     });
   });
+
+  describe('계획한 심볼 시그니처에 쓰인 export 타입', () => {
+    const GIT = '@gestalt/core/src/utils/git-remote.ts';
+    const head = (
+      kind: string,
+      name: string,
+      declaration?: string,
+      signature?: string,
+    ): StructureItemRef => ({
+      extractor: 'ts-public-api',
+      kind,
+      name,
+      ...(declaration ? { declaration } : {}),
+      ...(signature ? { signature } : {}),
+    });
+    const headPublicApi = [
+      head('ts-entry', GIT),
+      head(
+        'ts-export',
+        `${GIT}#githubRepoOf`,
+        'function',
+        'function githubRepoOf(url: string, options?: GithubRepoOfOptions): GithubRepoRef | null',
+      ),
+      head('ts-export', `${GIT}#GithubRepoOfOptions`, 'interface', 'interface GithubRepoOfOptions'),
+      head(
+        'ts-field',
+        `${GIT}#GithubRepoOfOptions.sshHost`,
+        'property',
+        'sshHost?: SshHostResolver',
+      ),
+      head('ts-export', `${GIT}#GithubRepoRef`, 'interface', 'interface GithubRepoRef'),
+      head(
+        'ts-export',
+        `${GIT}#SshHostResolver`,
+        'type',
+        'type SshHostResolver = (alias: string) => string | null',
+      ),
+      head('ts-export', `${GIT}#Unused`, 'interface', 'interface Unused'),
+      head('ts-export', `${GIT}#helper`, 'function', 'function helper(): GithubRepoRef'),
+      head('ts-export', `${GIT}#Mode`, 'type', "type Mode = 'Unused' | 'other'"),
+    ];
+    const added = summary([
+      tsItemAdded('ts-export', `${GIT}#githubRepoOf`),
+      tsItemAdded('ts-export', `${GIT}#GithubRepoOfOptions`),
+      tsItemAdded('ts-field', `${GIT}#GithubRepoOfOptions.sshHost`),
+      tsItemAdded('ts-export', `${GIT}#GithubRepoRef`),
+      tsItemAdded('ts-export', `${GIT}#SshHostResolver`),
+      tsItemAdded('ts-export', `${GIT}#Unused`),
+      tsItemAdded('ts-export', `${GIT}#helper`),
+    ]);
+    const unplannedNames = (verdict: ReturnType<typeof judgeStructure>) =>
+      verdict.mismatches.filter((m) => m.kind === 'unplanned-public-api').map((m) => m.name);
+
+    it('계획 함수의 매개변수와 반환 타입은 빼고 뺀 이름을 판정과 머리 줄에 남긴다', () => {
+      const verdict = judgeStructure({ publicApi: ['githubRepoOf'] }, added, { headPublicApi });
+
+      expect(unplannedNames(verdict)).not.toContain(`${GIT}#GithubRepoOfOptions`);
+      expect(unplannedNames(verdict)).not.toContain(`${GIT}#GithubRepoRef`);
+      expect(verdict.signatureTypes).toEqual([
+        `${GIT}#GithubRepoOfOptions`,
+        `${GIT}#GithubRepoRef`,
+      ]);
+      const output = structureVerdictCommand(verdict).output;
+      expect(output.split('\n')[0]).toContain('계획한 심볼 시그니처에 쓰여 뺀 타입 2개');
+      expect(output).toContain(`시그니처에 쓰여 뺀 타입: ${GIT}#GithubRepoOfOptions`);
+    });
+
+    it('아무 계획 심볼에도 안 쓰인 export 타입은 그대로 센다', () => {
+      const verdict = judgeStructure({ publicApi: ['githubRepoOf'] }, added, { headPublicApi });
+
+      expect(unplannedNames(verdict)).toContain(`${GIT}#Unused`);
+    });
+
+    it('시그니처에 이름이 나와도 함수 export는 그대로 센다', () => {
+      const verdict = judgeStructure(
+        { publicApi: ['githubRepoOf', 'GithubRepoRef'] },
+        summary([...added.publicApi, ...added.other]),
+        {
+          headPublicApi: [
+            ...headPublicApi,
+            head('ts-field', `${GIT}#GithubRepoRef.parse`, 'property', 'parse: typeof helper'),
+          ],
+        },
+      );
+
+      expect(unplannedNames(verdict)).toContain(`${GIT}#helper`);
+    });
+
+    it('계획한 타입의 필드 타입에 나온 export 타입도 뺀다', () => {
+      const verdict = judgeStructure({ publicApi: ['GithubRepoOfOptions'] }, added, {
+        headPublicApi,
+      });
+
+      expect(verdict.signatureTypes).toEqual([`${GIT}#SshHostResolver`]);
+      expect(unplannedNames(verdict)).toContain(`${GIT}#githubRepoOf`);
+    });
+
+    it('빠진 타입의 필드에만 나오는 타입까지 따라가 빼지는 않는다', () => {
+      const verdict = judgeStructure({ publicApi: ['githubRepoOf'] }, added, { headPublicApi });
+
+      expect(unplannedNames(verdict)).toContain(`${GIT}#SshHostResolver`);
+    });
+
+    it('문자열 리터럴 타입 안의 글자는 이름으로 안 본다', () => {
+      const verdict = judgeStructure({ publicApi: ['githubRepoOf', 'Mode'] }, added, {
+        headPublicApi,
+      });
+
+      expect(unplannedNames(verdict)).toContain(`${GIT}#Unused`);
+    });
+
+    it('head 항목이 없으면 시그니처를 몰라서 예전처럼 센다', () => {
+      const verdict = judgeStructure({ publicApi: ['githubRepoOf'] }, added);
+
+      expect(unplannedNames(verdict)).toContain(`${GIT}#GithubRepoRef`);
+      expect(verdict.signatureTypes).toBeUndefined();
+      expect(structureVerdictCommand(verdict).output).not.toContain('시그니처에 쓰여');
+    });
+  });
 });

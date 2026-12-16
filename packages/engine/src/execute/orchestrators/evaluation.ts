@@ -34,18 +34,21 @@ import { githubRepositoryName } from '../../harness-review/related-repos.js';
 import { toRepoRelative } from '../artifact-verifier.js';
 
 /**
- * 세션 태스크가 산출물로 보고한 파일 합집합(레포 루트 기준). 구조 판정이 계획에 없던 공개 API를
- * 이 세션이 고친 파일로 좁히는 데 쓴다. 레포 밖 경로는 뺀다
+ * 세션 태스크와 evolve_fix의 fixTasks가 산출물로 보고한 파일 합집합(레포 루트 기준). 구조 판정이 계획에 없던
+ * 공개 API를 이 세션이 고친 파일로 좁히는 데 쓴다. PR 여러 개로 낸 세션은 태스크 산출물이 비고 fixTasks에만
+ * PR 변경 파일이 실린다. 레포 밖 경로는 뺀다
  */
 function sessionArtifactPaths(session: ExecuteSession): Set<string> {
   const baseline = session.workingTreeBaseline;
   const out = new Set<string>();
   if (!baseline) return out;
-  for (const result of session.taskResults) {
-    for (const artifact of result.artifacts) {
-      const rel = toRepoRelative(baseline, artifact);
-      if (rel !== null) out.add(rel);
-    }
+  const reported = [
+    ...session.taskResults.flatMap((r) => r.artifacts),
+    ...(session.fixArtifacts ?? []),
+  ];
+  for (const artifact of reported) {
+    const rel = toRepoRelative(baseline, artifact);
+    if (rel !== null) out.add(rel);
   }
   return out;
 }
@@ -179,17 +182,25 @@ export class EvaluationOrchestrator {
         );
       }
       const itemsAt = this.codeGraph?.structureItemsAt?.bind(this.codeGraph);
-      // 계획한 공개 API가 base 이후 추가분에 없을 때만 head를 한 번 더 추출한다. 대개는 추가분에서 다 찾아 안 돈다
-      if (!itemsAt || !verdict.mismatches.some((m) => m.kind === 'missing-public-api')) {
-        return verdict;
-      }
+      // 공개 API가 어긋났을 때만 head를 한 번 더 추출한다. 안 생긴 이름은 head에 이미 있는지 보고 계획에 없던 이름은
+      // 계획한 심볼의 시그니처에 쓰인 타입인지 본다. 대개는 계획대로라 안 돈다
+      const apiMismatch = verdict.mismatches.some(
+        (m) => m.kind === 'missing-public-api' || m.kind === 'unplanned-public-api',
+      );
+      if (!itemsAt || !apiMismatch) return verdict;
       try {
         // 비교와 같은 시점(작업 트리)이라 ref를 안 넘긴다
         const headPublicApi = await itemsAt(projectRoot.value, { families: [PUBLIC_API_FAMILY] });
-        return judgeStructure(planned, summary, { headPublicApi, artifactPaths });
+        const judged = judgeStructure(planned, summary, { headPublicApi, artifactPaths });
+        if (judged.signatureTypes) {
+          log(
+            `[evaluate] ${judged.signatureTypes.length} unplanned exported type(s) used in planned signatures were not counted`,
+          );
+        }
+        return judged;
       } catch (e) {
         log(
-          `[evaluate] head structure extraction failed, judging missing API from added items only: ${errorMessage(e)}`,
+          `[evaluate] head structure extraction failed, judging missing API from added items only and counting signature types as unplanned: ${errorMessage(e)}`,
         );
         return verdict;
       }

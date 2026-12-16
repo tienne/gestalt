@@ -42,11 +42,13 @@ interface StructuralResult {
 
 계획의 continuity 단계에서 `plannedStructure`를 냈으면 Stage 1에 `structure-verdict` 줄이 하나 더 붙어요. 실행 시작 때 잡아 둔 커밋(`workingTreeBaseline.head`)과 지금 작업 트리의 구조를 비교해서 계획에 적은 이름과 맞춰 봐요. LLM 판단 없이 이름으로만 맞추고 하나라도 어긋나면 종료 코드 1이라 lint나 test가 실패한 것과 똑같이 Short-Circuit 돼요.
 
-계획에 없던 것이 생겼는지는 비교에서 새로 생긴 항목으로 보고 계획한 공개 API가 안 생겼는지는 작업 트리에 그 이름이 있는지로 봐요. 세션 PR이 머지된 뒤에 미뤄 둔 evaluate를 돌리면 실행 시작 커밋에 이미 계획한 이름이 들어가 있어서 새로 생긴 항목이 없거든요. 그래서 새로 생긴 항목에서 계획 이름을 다 찾으면 그대로 끝내고 못 찾은 이름이 있을 때만 작업 트리의 공개 API를 한 번 더 추출해서 찾아봐요. 이 레포에서 재 보면 항목 6천여 개를 0.4~0.6초에 뽑아요. 다시 추출하다 실패하면 새로 생긴 항목으로만 판정해요.
+계획에 없던 것이 생겼는지는 비교에서 새로 생긴 항목으로 보고 계획한 공개 API가 안 생겼는지는 작업 트리에 그 이름이 있는지로 봐요. 세션 PR이 머지된 뒤에 미뤄 둔 evaluate를 돌리면 실행 시작 커밋에 이미 계획한 이름이 들어가 있어서 새로 생긴 항목이 없거든요. 그래서 새로 생긴 항목만으로 공개 API가 다 맞으면 그대로 끝내고 못 찾은 이름이나 계획에 없던 이름이 있을 때만 작업 트리의 공개 API를 한 번 더 추출해요. 이 레포에서 재 보면 항목 6천여 개를 0.4~0.6초에 뽑아요. 다시 추출하다 실패하면 새로 생긴 항목으로만 판정해요.
 
-계획에 없던 공개 API는 세션 태스크가 산출물(`taskResults[].artifacts`)로 보고한 파일 안에서 생긴 것만 세요. 실행 시작 커밋 뒤에 다른 세션의 PR이 머지되면 그 세션이 내놓은 공개 API도 새로 생긴 항목에 섞이거든요. 구조 변경 요약 항목에 실린 파일 경로(`path`)를 산출물 경로와 레포 루트 기준으로 맞춰 보고 산출물 밖이면 빼요. 산출물이 디렉토리면 그 아래 파일을 다 산출물로 봐요. 뺀 개수는 `structure-verdict` 줄 머리와 판정의 `outsideArtifacts`에 남겨요. 산출물이 하나도 없는 세션이면 좁히지 않고 예전처럼 다 세요. 추출기가 위치를 안 남긴 항목도 누구 것인지 못 가려서 그대로 세요. 안 생긴 공개 API 판정과 모듈, 의존 대조는 산출물로 좁히지 않아요.
+계획에 없던 공개 API는 세션 태스크가 산출물(`taskResults[].artifacts`)로 보고한 파일과 `evolve_fix`로 낸 `fixTasks[].artifacts` 안에서 생긴 것만 세요. PR 여러 개로 낸 세션은 태스크 산출물이 비어 있고 미룬 evaluate 절차대로 PR 변경 파일을 `fixTasks[].artifacts`에 실어 내거든요. 이 목록은 `evolve_fix` 이벤트에 남아 있어서 다른 프로세스가 이어 받은 세션도 같은 산출물로 판정해요. 실행 시작 커밋 뒤에 다른 세션의 PR이 머지되면 그 세션이 내놓은 공개 API도 새로 생긴 항목에 섞이거든요. 구조 변경 요약 항목에 실린 파일 경로(`path`)를 산출물 경로와 레포 루트 기준으로 맞춰 보고 산출물 밖이면 빼요. 산출물이 디렉토리면 그 아래 파일을 다 산출물로 봐요. 뺀 개수는 `structure-verdict` 줄 머리와 판정의 `outsideArtifacts`에 남겨요. 산출물이 하나도 없는 세션이면 좁히지 않고 예전처럼 다 세요. 추출기가 위치를 안 남긴 항목도 누구 것인지 못 가려서 그대로 세요. 안 생긴 공개 API 판정과 모듈, 의존 대조는 산출물로 좁히지 않아요.
 
 산출물은 태스크가 스스로 보고한 목록이라 빠뜨린 파일에서 생긴 공개 API는 안 걸려요. TS 내보내기의 경로는 심볼을 정의한 파일이라서 진입점 파일만 고쳐 있던 심볼을 새로 내보내면 진입점 파일을 산출물로 보고해도 그 심볼은 안 걸려요.
+
+계획한 심볼의 시그니처에 이름이 나오는 export 타입도 계획에 없던 공개 API로 안 세요. 계획에는 `runGh`만 적고 그 옵션 타입 `RunGhOptions`는 빠뜨리기 쉬워서요. 계획한 함수나 타입(그 필드 포함)의 시그니처에 매개변수, 반환 타입, 필드 타입으로 이름이 나오는 interface와 type alias만 빼고 함수나 값 export는 시그니처에 나와도 그대로 세요. 시그니처는 작업 트리를 다시 추출한 공개 API 항목에 추출기가 남긴 텍스트를 읽어요. 그래서 다시 추출하지 못하면 이 규칙도 안 걸려요. 이름은 심볼 이름으로만 맞추고 문자열 리터럴 타입 안의 글자는 이름으로 안 봐요. 계획 심볼의 시그니처에 직접 나와야 하고 그렇게 뺀 타입의 필드에서 다시 쓰는 타입까지 따라가지는 않아요. 뺀 이름은 판정의 `signatureTypes`와 `structure-verdict` 줄 머리의 개수, 줄 끝의 목록에 남겨요. 시그니처 텍스트는 추출할 때 이미 만들던 값이라 추출 시간은 안 늘고 이 레포에서 판정 동안 메모리에 22만 자쯤 더 실려요.
 
 ```typescript
 interface PlannedStructure {
@@ -56,14 +58,14 @@ interface PlannedStructure {
 }
 ```
 
-| 어긋남 | 언제 |
-| --- | --- |
-| `unplanned-module` | 계획에 없는 패키지가 생겼어요 |
-| `missing-module` | 계획한 패키지가 안 생겼어요 |
+| 어긋남                 | 언제                                                |
+| ---------------------- | --------------------------------------------------- |
+| `unplanned-module`     | 계획에 없는 패키지가 생겼어요                       |
+| `missing-module`       | 계획한 패키지가 안 생겼어요                         |
 | `unplanned-public-api` | 계획에 없는 공개 API가 추가되거나 이름이 바뀌었어요 |
-| `missing-public-api` | 계획한 공개 API가 작업 트리에 없어요 |
-| `unplanned-dependency` | 계획에 없는 의존이 생겼어요 |
-| `reversed-dependency` | 계획한 의존이 반대 방향으로 생겼어요 |
+| `missing-public-api`   | 계획한 공개 API가 작업 트리에 없어요                |
+| `unplanned-dependency` | 계획에 없는 의존이 생겼어요                         |
+| `reversed-dependency`  | 계획한 의존이 반대 방향으로 생겼어요                |
 
 공개 API 이름은 심볼 이름만 적어도 돼요. ts-public-api 항목은 `@gestalt/core/src/llm/llm-json.ts#readLlmJson`처럼 `진입점#심볼` 꼴인데, 계획 이름에 `#`이 없으면 `#` 뒤 심볼 이름과도 맞춰요. 같은 이름이 여러 진입점에서 나오면 계획 이름 하나로 다 맞아요. 하나만 지정하고 싶으면 `#`까지 넣은 전체 이름을 적으면 되고 그때는 전체 이름으로만 맞춰요. 심볼을 거느린 진입점 항목(새 파일이나 모듈)은 대조하지 않고 그 안의 심볼로 봐요. 거느렸는지는 `진입점#`으로 시작하는 새 심볼이 있는지로 봐서 `example.com/acme/store#New`는 `example.com/acme`가 거느린 심볼이 아니에요. tsconfig 별칭 진입점은 `#utils`처럼 `#`으로 시작해서 심볼이 `#utils#foo`가 되는데 이것도 `#utils`가 거느린 것으로 봐요. 심볼이 하나도 없는 새 진입점은 그대로 대조해요. 계획에 진입점 이름을 적으면 그 안의 심볼이 다 덮여요. 계획한 심볼에 딸린 필드와 멤버(`Options.cwd`, `Client::connect`, `tool#action` 같은 것)는 계획한 것으로 봐요. 필드만 생기고 심볼 항목이 없으면 그 심볼은 안 생긴 것으로 봐요. 계획에 없던 심볼은 필드까지 늘어놓지 않고 심볼 한 줄로만 적어요.
 
@@ -190,12 +192,12 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 
 ## 소스 코드 참조
 
-| 파일                                      | 역할                                                          |
-| :---------------------------------------- | :------------------------------------------------------------ |
+| 파일                                                      | 역할                                                          |
+| :-------------------------------------------------------- | :------------------------------------------------------------ |
 | `packages/engine/src/execute/passthrough-engine.ts`       | Evaluate 3-Call 핸들러                                        |
 | `packages/engine/src/execute/structural-commands.ts`      | 패키지 매니저 감지, 구조 검사 명령 생성, 제출 명령 대조       |
 | `packages/engine/src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
 | `packages/engine/src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
-| `packages/engine/src/execute/structure-verdict.ts`       | 계획한 구조와 만든 구조 대조 |
-| `packages/core/src/core/constants.ts`                   | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
-| `src/mcp/tools/execute-passthrough.ts`    | MCP 핸들러                                                    |
+| `packages/engine/src/execute/structure-verdict.ts`        | 계획한 구조와 만든 구조 대조                                  |
+| `packages/core/src/core/constants.ts`                     | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
+| `src/mcp/tools/execute-passthrough.ts`                    | MCP 핸들러                                                    |

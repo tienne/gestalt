@@ -2,7 +2,7 @@ import type { ExecuteConfig } from '#core/core/config.js';
 import type { EventStore } from '#core/events/store.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
 import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
-import type { ExecuteCodeGraph } from '#engine/execute/code-graph-port.js';
+import type { ExecuteCodeGraph, StructureItemRef } from '#engine/execute/code-graph-port.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import {
@@ -29,7 +29,17 @@ export const executeCodeGraph = {
     if (extractors.length === 0) return [];
     const { documents } = await structureExtract(repoRoot, { ref: req.ref, extractors });
     return documents.flatMap((doc) =>
-      doc.items.map((item) => ({ extractor: doc.extractor, kind: item.kind, name: item.name })),
+      doc.items.map((item) => {
+        const ref: StructureItemRef = {
+          extractor: doc.extractor,
+          kind: item.kind,
+          name: item.name,
+        };
+        const { kind, signature } = item.attributes;
+        if (typeof kind === 'string') ref.declaration = kind;
+        if (typeof signature === 'string') ref.signature = signature;
+        return ref;
+      }),
     );
   },
 } satisfies ExecuteCodeGraph;

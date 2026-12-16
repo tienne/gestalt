@@ -561,6 +561,11 @@ export interface ExecuteSession {
   planningSteps: PlanningStepResult[];
   executionPlan?: ExecutionPlan;
   taskResults: TaskExecutionResult[];
+  /**
+   * evolve_fix로 낸 fixTasks의 산출물 합집합. taskResults에 안 들어가서 구조 판정이 세션 산출물로 따로 합친다.
+   * 고친 적이 없으면 없다
+   */
+  fixArtifacts?: string[];
   completedTaskIds: string[];
   nextTaskId: string | null;
   /** 지금 동시에 착수 가능한 태스크 집합. nextTaskId는 nextTaskIds[0]에서 파생된다. */
