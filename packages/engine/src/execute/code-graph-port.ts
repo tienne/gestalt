@@ -6,11 +6,15 @@ export interface StructureSummaryRequest {
   head?: string;
 }
 
-/** 한 시점에 있는 구조 항목. 구조 판정이 이름과 종류만 쓴다 */
+/** 한 시점에 있는 구조 항목. 구조 판정이 이름과 종류, 선언 종류와 시그니처를 쓴다 */
 export interface StructureItemRef {
   extractor: string;
   kind: string;
   name: string;
+  /** 추출기가 attributes.kind로 남긴 선언 종류(TS면 function, interface, type 같은 것). 없으면 안 싣는다 */
+  declaration?: string;
+  /** 추출기가 attributes.signature로 남긴 시그니처 텍스트. 없으면 안 싣는다 */
+  signature?: string;
 }
 
 /** 한 시점의 항목을 달라는 요청. ref를 비우면 작업 트리다 */

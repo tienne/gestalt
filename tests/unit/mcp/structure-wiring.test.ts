@@ -203,6 +203,7 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
         passed: boolean;
         mismatches: Array<{ kind: string; name: string }>;
         outsideArtifacts?: number;
+        signatureTypes?: string[];
       };
     };
   }
@@ -436,6 +437,32 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       executeCodeGraph,
     );
     expect(resumed.getSession(sessionId).fixArtifacts).toEqual(['src/a.ts']);
+  });
+
+  it('계획한 함수의 옵션 타입은 계획에 없던 공개 API로 안 세고 뺀 이름을 싣는다', async () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+      'src/index.ts': 'export const version = 1;\n',
+    });
+    initGitRepo(root);
+    const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+    writeFiles(root, {
+      'src/index.ts': [
+        'export const version = 1;',
+        'export interface GreetOptions {\n  loud?: boolean;\n}',
+        'export interface Stray {\n  x: number;\n}',
+        'export function greet(opts: GreetOptions = {}): string {\n  return opts.loud ? "HI" : "hi";\n}',
+        '',
+      ].join('\n'),
+    });
+    await completeTasks(engine, sessionId, ['src/index.ts']);
+
+    const res = await submitStructural(engine, sessionId, root);
+
+    expect(res.structureVerdict?.mismatches).toEqual([
+      expect.objectContaining({ kind: 'unplanned-public-api', name: 'solo#Stray' }),
+    ]);
+    expect(res.structureVerdict?.signatureTypes).toEqual(['solo#GreetOptions']);
   });
 });
 

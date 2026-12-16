@@ -32,6 +32,10 @@ export interface StructureVerdict {
    * 세션 산출물 파일 밖이라 계획에 없던 공개 API로 안 센 항목 수. 산출물로 좁히지 않았으면 없다
    */
   outsideArtifacts?: number;
+  /**
+   * 계획한 심볼의 시그니처에 이름이 나와서 계획에 없던 공개 API로 안 센 export 타입 이름. 하나도 없으면 없다
+   */
+  signatureTypes?: string[];
 }
 
 /** 구조 검사 결과에 끼워 넣는 줄 이름. 명령 대조(findCommandMismatches)는 이 줄을 넣기 전에 끝난다 */
@@ -137,6 +141,62 @@ interface PublicApiCheck {
   mismatches: StructureMismatch[];
   /** 산출물 밖이라 뺀 계획에 없던 공개 API 수. 좁히지 않았으면 undefined */
   outsideArtifacts?: number;
+  /** 계획한 심볼 시그니처에 쓰여 뺀 export 타입 이름 */
+  signatureTypes: string[];
+}
+
+/** 시그니처에 이름이 나오면 계획한 것으로 보는 선언 종류. 함수와 값은 시그니처에 나와도 센다 */
+const SIGNATURE_TYPE_DECLARATIONS = new Set(['interface', 'type']);
+/** 시그니처를 읽는 항목 종류. 계획한 심볼과 그 필드다 */
+const SIGNATURE_SOURCE_KINDS = new Set(['ts-export', 'ts-field']);
+const QUOTED = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
+const IDENTIFIER = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
+
+/**
+ * 계획한 심볼(필드 포함)의 시그니처에 나오는 식별자. 문자열 리터럴 타입 안의 글자는 이름으로 안 본다
+ */
+function plannedSignatureWords(
+  headItems: readonly StructureItemRef[],
+  covered: (name: string) => boolean,
+): Set<string> {
+  const words = new Set<string>();
+  for (const item of headItems) {
+    if (item.signature === undefined || !SIGNATURE_SOURCE_KINDS.has(item.kind)) continue;
+    if (!covered(item.name)) continue;
+    for (const word of item.signature.replace(QUOTED, ' ').match(IDENTIFIER) ?? []) words.add(word);
+  }
+  return words;
+}
+
+/**
+ * 계획한 심볼의 매개변수나 반환 타입, 필드 타입에만 이름이 나오는 export 타입을 고른다. 계획은 공개 함수만 적고
+ * 그 옵션이나 반환 타입은 빠뜨리기 쉬워서다. interface와 type alias만 보고 함수나 값 export는 그대로 센다.
+ * 계획 심볼의 시그니처에 직접 나와야 하고 그 타입의 필드에서 다시 쓰는 타입까지 따라가지는 않는다
+ */
+function signatureOnlyTypes(
+  unplanned: readonly StructureSummaryEntry[],
+  headItems: readonly StructureItemRef[] | undefined,
+  covered: (name: string) => boolean,
+): Set<StructureSummaryEntry> {
+  const out = new Set<StructureSummaryEntry>();
+  if (!headItems) return out;
+  const declarations = new Map<string, string>();
+  for (const item of headItems) {
+    if (item.kind === 'ts-export' && item.declaration !== undefined) {
+      declarations.set(`${item.extractor}\0${item.name}`, item.declaration);
+    }
+  }
+  const candidates = unplanned.filter((e) => {
+    if (e.kind !== 'ts-export' || opaqueExport(e)) return false;
+    const declaration = declarations.get(`${e.extractor}\0${e.name}`);
+    return declaration !== undefined && SIGNATURE_TYPE_DECLARATIONS.has(declaration);
+  });
+  if (candidates.length === 0) return out;
+  const words = plannedSignatureWords(headItems, covered);
+  for (const e of candidates) {
+    if (words.has(e.name.slice(e.name.lastIndexOf('#') + 1))) out.add(e);
+  }
+  return out;
 }
 
 function checkPublicApi(
@@ -179,9 +239,11 @@ function checkPublicApi(
   // base 뒤에 머지된 다른 세션의 export도 추가분에 섞인다. 이 세션이 고친 파일 밖 항목은 그 세션 몫이라 안 센다.
   // 위치를 모르는 항목은 누구 것인지 못 가려서 그대로 센다
   const narrow = artifactPaths !== undefined && artifactPaths.size > 0;
-  const unplanned = narrow
+  const inArtifacts = narrow
     ? allUnplanned.filter((e) => e.path === undefined || insideArtifacts(e.path, artifactPaths))
     : allUnplanned;
+  const signatureTypes = signatureOnlyTypes(inArtifacts, headItems, covered);
+  const unplanned = inArtifacts.filter((e) => !signatureTypes.has(e));
   // 안 생겼는지는 head에 있는지로 본다. base 뒤에 추가됐는지를 물으면 세션 PR이 머지된 뒤 돌린
   // evaluate처럼 base와 head가 같을 때 계획한 이름이 다 있어도 안 생긴 것으로 걸린다
   const present: readonly Pick<StructureSummaryEntry, 'kind' | 'name'>[] = headItems
@@ -199,9 +261,14 @@ function checkPublicApi(
       )
       .map((name) => ({ kind: 'missing-public-api' as const, name })),
   ];
+  const signatureNames = [...signatureTypes].map((e) => e.name);
   return narrow
-    ? { mismatches, outsideArtifacts: allUnplanned.length - unplanned.length }
-    : { mismatches };
+    ? {
+        mismatches,
+        outsideArtifacts: allUnplanned.length - inArtifacts.length,
+        signatureTypes: signatureNames,
+      }
+    : { mismatches, signatureTypes: signatureNames };
 }
 
 function checkModules(planned: string[], entries: StructureSummaryEntry[]): StructureMismatch[] {
@@ -240,7 +307,8 @@ function checkDependencies(
 export interface JudgeStructureOptions {
   /**
    * head 시점의 공개 API 묶음 항목 전부. 주면 계획한 공개 API가 안 생겼는지를 이 목록으로 본다.
-   * 안 주면 base 이후 추가되거나 이름이 바뀐 항목으로만 본다
+   * 안 주면 base 이후 추가되거나 이름이 바뀐 항목으로만 본다.
+   * 계획한 심볼의 시그니처에 쓰인 export 타입을 계획에 없던 것으로 안 세는 규칙도 이 목록의 시그니처로 본다
    */
   headPublicApi?: readonly StructureItemRef[];
   /**
@@ -264,6 +332,7 @@ export function judgeStructure(
   const mismatches: StructureMismatch[] = [];
   const checked: (keyof PlannedStructure)[] = [];
   let outsideArtifacts: number | undefined;
+  let signatureTypes: string[] = [];
   if (planned.modules) {
     checked.push('modules');
     mismatches.push(...checkModules(planned.modules, entries));
@@ -273,6 +342,7 @@ export function judgeStructure(
     const api = checkPublicApi(planned.publicApi, entries, opts.headPublicApi, opts.artifactPaths);
     mismatches.push(...api.mismatches);
     outsideArtifacts = api.outsideArtifacts;
+    signatureTypes = api.signatureTypes;
   }
   if (planned.dependencies) {
     checked.push('dependencies');
@@ -286,6 +356,7 @@ export function judgeStructure(
     head: summary.head,
   };
   if (outsideArtifacts !== undefined) verdict.outsideArtifacts = outsideArtifacts;
+  if (signatureTypes.length > 0) verdict.signatureTypes = signatureTypes;
   return verdict;
 }
 
@@ -299,10 +370,16 @@ export function structureVerdictCommand(verdict: StructureVerdict): StructuralCo
   const outside = verdict.outsideArtifacts
     ? `, 세션 산출물 밖이라 뺀 공개 API ${verdict.outsideArtifacts}개`
     : '';
-  const header = `계획 대비 구조 대조 (${verdict.base} → ${verdict.head}), 대조한 칸: ${verdict.checked.join(', ')}${outside}`;
+  const signatureTypes = verdict.signatureTypes ?? [];
+  const signature =
+    signatureTypes.length > 0
+      ? `, 계획한 심볼 시그니처에 쓰여 뺀 타입 ${signatureTypes.length}개`
+      : '';
+  const header = `계획 대비 구조 대조 (${verdict.base} → ${verdict.head}), 대조한 칸: ${verdict.checked.join(', ')}${outside}${signature}`;
   const body = verdict.passed
     ? ['계획대로 만들어졌다']
     : verdict.mismatches.map((m) => `- ${formatStructureMismatch(m)}`);
+  if (signatureTypes.length > 0) body.push(`시그니처에 쓰여 뺀 타입: ${signatureTypes.join(', ')}`);
   return {
     name: STRUCTURE_VERDICT_COMMAND,
     command: STRUCTURE_VERDICT_COMMAND,
