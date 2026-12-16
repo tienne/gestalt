@@ -23,6 +23,7 @@ import type {
   HumanGate,
   HumanGateResolution,
   SessionOrigin,
+  FixTask,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
 import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
@@ -54,6 +55,18 @@ export function upsertTaskResult(session: ExecuteSession, taskResult: TaskExecut
   } else {
     session.taskResults.push(taskResult);
   }
+}
+
+/**
+ * evolve_fix로 낸 fixTasks의 산출물을 세션에 쌓는다. 라이브 completeStructuralFix()와 replay가 같이 써서
+ * 이어 받은 세션도 구조 판정이 같은 산출물 경로를 본다
+ */
+export function addFixArtifacts(session: ExecuteSession, fixTasks: readonly FixTask[]): void {
+  const paths = fixTasks.flatMap((t) => (Array.isArray(t.artifacts) ? t.artifacts : []));
+  if (paths.length === 0) return;
+  const merged = new Set(session.fixArtifacts ?? []);
+  for (const p of paths) if (typeof p === 'string') merged.add(p);
+  session.fixArtifacts = [...merged];
 }
 
 /**
@@ -357,6 +370,8 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           session.evaluationResult = resetState.evaluationResult ?? undefined;
           session.status = resetState.status;
         }
+        const fixTasks = payload.fixTasks;
+        if (Array.isArray(fixTasks)) addFixArtifacts(session, fixTasks as FixTask[]);
         break;
       }
 

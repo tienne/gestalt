@@ -41,6 +41,7 @@ import { EventType } from '#core/events/types.js';
 import {
   EXECUTE_AGGREGATE_TYPE,
   ExecuteSessionRepository,
+  addFixArtifacts,
   applyTaskResult,
   createInitialExecuteSession,
   buildShortCircuitEvaluation,
@@ -505,6 +506,7 @@ export class ExecuteSessionManager {
     session.structuralResult = undefined;
     session.evaluationResult = undefined;
     session.status = 'executing';
+    addFixArtifacts(session, fixTasks);
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVOLVE_STRUCTURAL_FIX_COMPLETED, {
