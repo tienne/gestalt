@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.197.3] - 2026-12-16
+
+### Fixed
+
+- **Evaluate의 계획 대비 구조 대조가 패키지 진입점 밖 내부 모듈에 만든 계획 이름을 안 생긴 공개 API로 세지 않아요.** 파일에 export로 있어도 진입점이 안 내보내면 구조 추출에 안 나와서 평가가 계속 끊겼어요.
+  - 공개 API에서 못 찾은 이름이 있을 때만 세션 산출물 파일(태스크와 `fixTasks`의 `artifacts`)이 내보내는 이름을 읽어요. 산출물 밖 파일과 테스트 파일의 같은 이름은 인정하지 않고 `진입점#이름`으로 적은 계획에도 안 걸어요.
+  - 찾은 이름과 파일은 판정의 `outsideEntrypoints`와 `structure-verdict` 줄에 남겨요. TS와 JS 파일만 봐요.
+
 ## [0.197.2] - 2026-12-16
 
 ### Fixed
