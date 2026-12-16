@@ -200,7 +200,7 @@ export class EvaluationOrchestrator {
         return judged;
       } catch (e) {
         log(
-          `[evaluate] head structure extraction failed, judging missing API from added items only: ${errorMessage(e)}`,
+          `[evaluate] head structure extraction failed, judging missing API from added items only and counting signature types as unplanned: ${errorMessage(e)}`,
         );
         return verdict;
       }
