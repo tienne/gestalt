@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { architectureInputSchema } from '../../../src/mcp/schemas.js';
@@ -41,6 +41,32 @@ describe('ges_architecture irPath 읽기', () => {
       ]);
     }
   });
+
+  it.each([
+    ['없는 파일', 'none.json', 'ENOENT: no such file or directory'],
+    ['자기를 가리키는 링크', 'loop.json', 'ELOOP: too many symbolic links encountered'],
+    ['중간이 폴더가 아닌 경로', 'plain/ir.json', 'ENOTDIR: not a directory'],
+  ])(
+    'irPath의 stat이 실패하면 그 오류를 실은 IR_READ_ERROR다: %s',
+    async (_label, irPath, cause) => {
+      const root = tempDir('ir-arch');
+      symlinkSync(join(root, 'loop.json'), join(root, 'loop.json'));
+      writeFileSync(join(root, 'plain'), '');
+      const abs = join(root, irPath);
+      for (const params of [
+        { action: 'validate', irPath },
+        { action: 'merge', irPaths: [irPath] },
+      ]) {
+        const r = await call(root, params);
+        expect(r.errors).toEqual([
+          {
+            code: 'IR_READ_ERROR',
+            message: `IR 파일 "${abs}"를 읽지 못했다: ${cause}, stat '${abs}'`,
+          },
+        ]);
+      }
+    },
+  );
 
   it('JSON이 아니면 절대 경로와 파서 메시지를 싣는다', async () => {
     const root = tempDir('ir-arch');
