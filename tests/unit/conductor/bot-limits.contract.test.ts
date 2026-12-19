@@ -655,9 +655,9 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
     const orca = fakeOrca();
     const store = baseStore();
     const first = noProcedure(store, '첫 자리');
-    orca.item(ownItem(9));
+    orca.itemFor(9, ownItem(9));
+    orca.itemFor(10, ownItem(10));
     await conductorBotItemAttachCommand(first.id, { stateDir: store.dir, item: '9' });
-    orca.item(ownItem(10));
     await conductorBotItemAttachCommand(first.id, { stateDir: store.dir, item: '10' });
     store.reload();
     resolveGate(store, first.id, 'approved');
@@ -668,10 +668,7 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
       const res = await execRunner(cmd, args, o);
       if (args.includes('done') && args.includes('9')) {
         const other = runContext(open({ stateDir: store.dir }));
-        for (const item of ['9', '10']) {
-          orca.item(ownItem(Number(item)));
-          await attachGateItem(other, owner, reopened.id, item);
-        }
+        for (const item of ['9', '10']) await attachGateItem(other, owner, reopened.id, item);
       }
       return res;
     };
@@ -683,6 +680,91 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
       reused: [{ item: 9, gateIds: [reopened.id] }],
     });
     expect(doneCalls(orca)).toEqual([expect.stringContaining('bot item done 9 ')]);
+  });
+
+  it('번호가 다른 항목을 가리키면 done --force를 부르지 않고 정리 기록으로 막는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, gate.id, 'approved');
+    // 정리 전에 9번이 다른 항목으로 다시 매겨졌다
+    orca.item({ ...ownItem(9), item: { ...ownItem(9).item, uid: 'uid-reused' } });
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({
+      done: [],
+      refused: [{ item: 9, detail: expect.stringContaining('다른 항목을 가리켜') }],
+      retry: [],
+    });
+    expect(doneCalls(orca)).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.itemCleanup?.[`${owner.botId}:9`]).toMatchObject({
+      outcome: 'refused',
+    });
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([]);
+  });
+
+  it('번호가 다른 채팅의 항목으로 풀리면 닫지 않는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, gate.id, 'approved');
+    orca.item(ownItem(9, 'other-chat'));
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last().refused).toEqual([
+      { item: 9, detail: expect.stringContaining('다른 항목을 가리켜') },
+    ]);
+    expect(doneCalls(orca)).toEqual([]);
+  });
+
+  it('항목을 다시 읽다 Orca가 거절하면 횟수를 세고 상한에서 굳힌다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, gate.id, 'approved');
+    orca.respond('bot-item-show', { ok: false, error: { code: 'not_found' } }, 1);
+    const shows = () => orca.calls().filter((c) => c.startsWith('bot item show 9')).length;
+    const before = shows();
+    for (let i = 0; i < 3; i++)
+      await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({
+      done: [],
+      refused: [{ item: 9, detail: expect.stringContaining('not_found') }],
+      retry: [],
+    });
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(shows() - before).toBe(3);
+    expect(doneCalls(orca)).toEqual([]);
+  });
+
+  it('uid 없는 옛 연결은 번호만으로 닫지 않고 직접 닫으라고 남긴다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    store.append({
+      type: 'gate-item-attached',
+      at: store.timestamp(),
+      gateId: gate.id,
+      ref: { botId: owner.botId, chatId: owner.chatId, item: 9, at: store.timestamp() },
+    });
+    resolveGate(store, gate.id, 'approved');
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({
+      done: [],
+      refused: [{ item: 9, detail: expect.stringContaining('Orca에서 직접 닫아 주세요') }],
+      retry: [],
+    });
+    expect(orca.calls().filter((c) => c.startsWith('bot item'))).toEqual([]);
+    store.reload();
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([]);
   });
 
   it('응답을 못 읽으면 기록하지 않고 다음에 다시 시도한다', async () => {

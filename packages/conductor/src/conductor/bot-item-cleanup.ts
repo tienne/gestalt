@@ -1,11 +1,14 @@
+import { errorMessage } from '#core/core/errors.js';
 import { waitForDecisionLock } from './bot-decision.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
 import {
   ORCA_ITEM_CALL_TIMEOUT_MS,
+  parseItemShow,
   parseOrcaEnvelope,
   readOrcaItem,
+  type OrcaItemShow,
 } from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
 import { BOT_ANSWER_GATE_TYPES, BOT_GATE_TYPES, type Gate, type GateItemCleanup } from './types.js';
@@ -175,6 +178,67 @@ export async function markItemDone(
   };
 }
 
+export interface OrcaCli {
+  command: string;
+  run: CommandRunner;
+}
+
+const NO_UID =
+  'uid 없는 옛 연결이라 같은 항목인지 맞출 수 없어 닫지 않았어요. Orca에서 직접 닫아 주세요';
+const REUSED_NUMBER = '같은 번호가 다른 항목을 가리켜 닫지 않았어요';
+
+/**
+ * `done --force` 직전에 번호가 아직 연결한 그 항목을 가리키는지 Orca에서 다시 읽어 맞춘다.
+ * Orca는 부른 채팅의 봇으로 번호를 풀어서 번호만 넘기면 정리 뒤 재사용된 번호나 다른 채팅의 항목을 닫을 수 있다.
+ * 맞으면 undefined를 돌려준다. ok:false는 지워진 항목일 수 있어 횟수를 세는 거절로 돌려 상한에서 굳게 한다
+ */
+export async function verifyItemBeforeDone(
+  cli: OrcaCli,
+  link: { item: number; chatId: string; uid?: string },
+  botId: string,
+): Promise<DoneResult | undefined> {
+  if (!link.uid) return { kind: 'refused', detail: NO_UID, permanent: true };
+  const r = await cli.run(
+    cli.command,
+    ['bot', 'item', 'show', String(link.item), '--environment', 'local', '--json'],
+    { timeoutMs: ORCA_ITEM_CALL_TIMEOUT_MS },
+  );
+  const reply = parseOrcaEnvelope(r);
+  if (reply.kind === 'unreadable')
+    return { kind: 'retry', detail: `항목을 다시 읽지 못했어요(종료 코드 ${r.code})` };
+  if (reply.kind === 'error')
+    return {
+      kind: 'refused',
+      detail: `항목을 다시 읽지 못했어요: ${[reply.code, reply.message].filter(Boolean).join(': ') || '거절됨'}`,
+    };
+  let shown: OrcaItemShow;
+  try {
+    shown = parseItemShow(reply.result);
+  } catch (e) {
+    return { kind: 'refused', detail: `항목 응답 모양이 달라요: ${errorMessage(e)}` };
+  }
+  if (
+    shown.item.uid !== link.uid ||
+    shown.item.botId !== botId ||
+    shown.item.chatId !== link.chatId
+  )
+    return { kind: 'refused', detail: REUSED_NUMBER, permanent: true };
+  return undefined;
+}
+
+/** 같은 항목인지 맞춘 뒤에만 닫는다. item-cleanup과 reattach가 같은 확인을 거친다 */
+export async function closeLinkedItem(
+  cli: OrcaCli,
+  link: { item: number; chatId: string; uid?: string },
+  botId: string,
+  reason?: string,
+): Promise<DoneResult> {
+  return (
+    (await verifyItemBeforeDone(cli, link, botId)) ??
+    (await markItemDone(cli.command, link.item, cli.run, reason))
+  );
+}
+
 export interface ItemCleanupResult {
   done: number[];
   refused: { item: number; detail: string }[];
@@ -199,14 +263,14 @@ export async function cleanupGateItems(
   if (!pending.length) return { done: [], refused: [], retry: [] };
   const orca = detectOrca(ctx.env);
   if (!orca) throw new Error('Orca CLI를 찾지 못해 항목을 정리할 수 없어요');
-  const run = opts.run ?? execRunner;
+  const cli: OrcaCli = { command: orca, run: opts.run ?? execRunner };
   const outcomes: { entry: ItemCleanupEntry; result: DoneResult }[] = [];
   for (const planned of pending) {
     // 항목마다 done 직전에 잠금을 잠깐 잡고 아직 닫을 차례인지 다시 본다. 정리 도중 새 게이트가 이 항목을 연결했으면
     // 닫지 않는다. Orca 호출은 잠금 밖이라 그사이 연결되는 경우는 기록 단계에서 reused로 알린다
     const entry = await stillPending(ctx, caller, planned.item);
     if (!entry) continue;
-    outcomes.push({ entry, result: await markItemDone(orca, entry.item, run) });
+    outcomes.push({ entry, result: await closeLinkedItem(cli, entry, caller.botId) });
   }
   const out: ItemCleanupResult = { done: [], refused: [], retry: [] };
   const lock = await waitForDecisionLock(ctx);
