@@ -98,7 +98,7 @@ function draftDigest(channel: string, threadTs: string | undefined, text: string
 export { SUPERSEDED_PREFIX };
 
 /** 승인 질문 맥락 글에 싣는 초안 본문 상한. 슬랙 메시지 한 개 길이(4000자)와 맞춘다 */
-const DRAFT_VIEW_MAX = 4000;
+export const DRAFT_VIEW_MAX = 4000;
 
 export interface SlackDraftView {
   channel: string;
@@ -106,6 +106,8 @@ export interface SlackDraftView {
   /** 다이제스트가 맞을 때만 싣는다 */
   text?: string;
   truncated?: boolean;
+  /** 잘렸을 때만 싣는 초안 파일 경로. 승인하면 뒷부분까지 올라가서 운영자가 전문을 읽을 자리를 알려 준다 */
+  file?: string;
   /** 초안 파일이 없거나 게이트를 연 뒤 본문이 바뀌었다. 이 질문으로 승인받으면 안 된다 */
   changed?: true;
 }
@@ -130,7 +132,7 @@ export function slackDraftView(
   }
   if (draftDigest(channel, threadTs, text) !== digest) return { ...base, changed: true };
   return text.length > DRAFT_VIEW_MAX
-    ? { ...base, text: text.slice(0, DRAFT_VIEW_MAX), truncated: true }
+    ? { ...base, text: text.slice(0, DRAFT_VIEW_MAX), truncated: true, file: draftFile }
     : { ...base, text };
 }
 

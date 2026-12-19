@@ -21,6 +21,7 @@ import {
   readOrcaItem,
 } from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
+import { DRAFT_VIEW_MAX } from './slack.js';
 import {
   BOT_ANSWER_GATE_TYPES,
   BOT_GATE_TYPES,
@@ -54,7 +55,7 @@ interface QuestionView {
   reason?: string;
   refs?: string[];
   evidence?: { head?: string };
-  draft?: { channel: string; text?: string; changed?: true };
+  draft?: { channel: string; text?: string; truncated?: boolean; file?: string; changed?: true };
   rejectOutcome?: string;
   stopBeforeApprove?: string;
   messages?: { approved: string; rejected: string };
@@ -187,12 +188,18 @@ function contextText(gate: Gate, view: QuestionView, binding?: string): string {
     out.push(`PR: ${view.pr}${view.evidence?.head ? ` (HEAD ${view.evidence.head})` : ''}`);
   if (view.reason) out.push('', view.reason);
   if (view.refs?.length) out.push('', ...view.refs.map((r) => `- ${r}`));
-  if (view.draft)
-    out.push(
-      '',
-      `슬랙 초안 (${view.draft.channel})`,
-      view.draft.changed ? '초안 파일이 바뀌어 본문을 싣지 않았어요' : (view.draft.text ?? ''),
-    );
+  if (view.draft) {
+    out.push('', `슬랙 초안 (${view.draft.channel})`);
+    if (view.draft.changed) out.push('초안 파일이 바뀌어 본문을 싣지 않았어요');
+    // 승인하면 잘린 뒷부분까지 그대로 올라가서 운영자가 못 본 본문이 있다는 걸 본문보다 먼저 보인다
+    else if (view.draft.truncated)
+      out.push(
+        `본문이 ${DRAFT_VIEW_MAX}자를 넘어 앞 ${DRAFT_VIEW_MAX}자만 실었어요. 뒷부분은 여기 보이지 않으니 초안 파일(${view.draft.file ?? '경로 없음'})을 읽은 뒤 답해 주세요`,
+        view.draft.text ?? '',
+        '(이하 생략)',
+      );
+    else out.push(view.draft.text ?? '');
+  }
   if (view.rejectOutcome) out.push('', `거절하면: ${view.rejectOutcome}`);
   if (view.stopBeforeApprove) out.push(`승인하면 앞 워커를 먼저 멈춰요: ${view.stopBeforeApprove}`);
   if (view.messages)

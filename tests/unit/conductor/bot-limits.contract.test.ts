@@ -233,6 +233,24 @@ describe('슬랙 게시 게이트를 Needs you 항목으로 닫기', () => {
     expect(last().draft).toEqual({ channel: 'C01ABCDEF', changed: true });
   });
 
+  it('4000자를 넘는 초안은 앞부분과 함께 잘렸다는 표시와 초안 파일 경로를 싣는다', async () => {
+    fakeOrca();
+    const store = baseStore();
+    const { o } = runningOrder(store);
+    const { gate } = draftSlack(
+      store,
+      { orderId: o.id, channel: 'C01ABCDEF', text: `${'가'.repeat(4000)}뒷부분` },
+      join(store.dir, 'slack'),
+    );
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last().draft).toEqual({
+      channel: 'C01ABCDEF',
+      text: '가'.repeat(4000),
+      truncated: true,
+      file: gate.payload!['draftFile'],
+    });
+  });
+
   it('binding이 다른 질문의 답은 받지 않는다', async () => {
     const orca = fakeOrca();
     const { store, gate } = slackFixture();
@@ -774,6 +792,28 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     await conductorBotReattachCommand({ stateDir: store.dir, json: true });
     expect(last()).toMatchObject({ gates: [{ status: 'skipped' }], closed: [], staleItems: [] });
     expect(callsOf(orca, 'bot item')).toEqual([]);
+  });
+
+  it('4000자를 넘는 슬랙 초안은 잘렸다는 안내와 초안 파일 자리를 본문 앞에 싣는다', async () => {
+    const tail = '뒷부분 링크 https://phish.example';
+    const longPost = (store: ConductorStore) => {
+      const { o } = runningOrder(store);
+      return draftSlack(
+        store,
+        { orderId: o.id, channel: 'C01ABCDEF', text: `${'가'.repeat(4000)}${tail}` },
+        join(store.dir, 'slack'),
+      ).gate;
+    };
+    const { store, gate, orca } = await handedOver(longPost, offer);
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last().gates[0]).toMatchObject({ status: 'asked', channel: 'trusted-chat' });
+    const text = comments(orca).split('\n');
+    const notice = text.findIndex((l) => l.startsWith('본문이 4000자를 넘어 앞 4000자만 실었어요'));
+    expect(notice).toBeGreaterThan(-1);
+    expect(text[notice]).toContain(gate.payload!['draftFile']!);
+    expect(text[notice + 1]).toBe('가'.repeat(4000));
+    expect(text[notice + 2]).toBe('(이하 생략)');
+    expect(comments(orca)).not.toContain(tail);
   });
 
   it('이미 이 채팅 항목이 있는 게이트는 다시 달지 않는다', async () => {
