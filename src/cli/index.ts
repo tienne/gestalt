@@ -1449,7 +1449,7 @@ export function createCli(): Command {
   bot
     .command('gate <gateId>')
     .description(
-      '머지, 파일 중첩, 리뷰 수동 전환 게이트와 서명할 문자열, Orca 항목에 실을 줄을 보여준다',
+      '봇이 닫는 게이트(머지, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시와 항목 답으로 닫는 처리 절차 없음, 인터뷰)의 승인 채널과 서명할 문자열, Orca 항목에 실을 줄을 보여준다',
     )
     .addOption(stateDir())
     .option(
