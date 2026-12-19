@@ -175,14 +175,20 @@ git ls-tree --name-only vX.Y.Z changelog.d/                      # README.md만 
 git push && git push --tags
 ```
 태그 push 즉시 GitHub Actions(`.github/workflows/release.yml`)가 트리거되어:
-1. pnpm install → pnpm build
-2. npm publish --access public (NPM_TOKEN 시크릿 사용)
+1. `verify` 잡이 `pnpm gate`를 돈다
+2. `release` 잡이 pnpm install → pnpm build → `npm publish --access public`
 3. GitHub Release 자동 생성
+
+npm 인증은 트러스티드 퍼블리싱(trusted publishing)이다. 레포 시크릿에 npm 토큰이 없고 두지도 않는다. `release` 잡의 `id-token: write`로 GitHub OIDC 토큰을 받아 npm에 인증하고 provenance 서명도 함께 붙는다. npmjs.com의 패키지 설정에 `tienne/gestalt` 레포와 `release.yml` 워크플로가 신뢰할 퍼블리셔로 등록돼 있어야 한다.
+
+publish 로그에 `NODE_AUTH_TOKEN: XXXXX-XXXXX-XXXXX-XXXXX`와 "npm tokens that bypass 2FA are being restricted" 안내가 찍혀도 정상이다. 앞의 값은 `setup-node`가 `registry-url`을 받으면 넣는 자리표시 값이고 안내는 그 값 때문에 뜬다. 실제 인증이 OIDC로 됐는지는 같은 로그의 `Signed provenance statement` 줄로 본다.
 
 ### 7. 배포 확인
 ```bash
-npm view @tienne/gestalt version   # npm 반영 확인 (보통 1~2분 소요)
+npm view @tienne/gestalt version --prefer-online   # npm 반영 확인
 ```
+
+Action이 성공해도 레지스트리에 보이기까지 몇 분 걸린다. publish 로그 끝에 `+ @tienne/gestalt@X.Y.Z`가 찍혔으면 올라간 것이니 다시 publish하지 말고 조회만 몇 번 더 한다.
 
 ### 8. 플러그인 업데이트 안내
 
@@ -209,4 +215,5 @@ npm view @tienne/gestalt version   # npm 반영 확인 (보통 1~2분 소요)
 | `verify:rules`가 CHANGELOG로 걸림 | baseline을 낮추지 말고 새로 합친 문장을 `CHANGELOG.md`에서 고친다 (대개 `C-11`) |
 | CHANGELOG를 조립하지 않고 태그를 푸시함 | 태그는 옮기지 않는다. 다음 커밋으로 채우고 그 사실을 사용자에게 알린다 |
 | `npm version`이 `Git working directory not clean` | 2.5단계의 CHANGELOG 수정이나 조각 삭제를 커밋하지 않은 것이다. 커밋하고 재시도 |
-| GitHub Actions 실패 | Actions 탭에서 로그 확인 요청. NPM_TOKEN 시크릿 미설정 여부 점검 |
+| GitHub Actions 실패 | Actions 탭에서 로그 확인 요청. 레포 시크릿에 npm 토큰을 새로 넣어 우회하지 않는다 |
+| publish가 `ENEEDAUTH`나 `E404`, `E403`으로 실패 | 트러스티드 퍼블리싱 인증이 안 된 것이다. `release.yml`에 `id-token: write`가 남아 있는지, 워크플로 파일 이름이 npmjs.com 패키지 설정에 등록한 이름과 같은지, 러너의 npm이 11.5.1 이상인지(Node 24면 충족) 본다. 패키지 설정은 사용자에게 확인을 부탁한다 |

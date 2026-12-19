@@ -88,7 +88,8 @@ When changing anything under `plugin/`, keep these in mind.
 
 Never run `npm publish`, `pnpm publish`, or any direct local publish command for
 this repository. Releases happen through `.github/workflows/release.yml` by
-pushing a `v*` tag, which lets GitHub Actions publish to npm with `NPM_TOKEN`.
+pushing a `v*` tag. GitHub Actions publishes to npm through trusted publishing
+(GitHub OIDC), so the repository has no npm token secret. Do not add one.
 
 Do not edit generated `dist/` directly. Build scripts regenerate it.
 
