@@ -1453,6 +1453,33 @@ describe('서명 정책 레포의 답 게이트를 서명 두 줄 항목 답으�
     expect(store.snapshot.gates[gate.id]!.status).toBe('open');
   });
 
+  it('다른 레포에만 등록된 승인자의 서명으로는 닫지 않는다', async () => {
+    const orca = fakeOrca();
+    const otherRepo = 'acme/other';
+    const outsiderPem = outsider.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const store = baseStore({
+      approvalPolicy: { [repo]: 'signed', [otherRepo]: 'signed' },
+      gateApprovers: {
+        [repo]: { 'ops-lead': approverPem },
+        [otherRepo]: { 'other-lead': outsiderPem },
+      },
+    });
+    const o = order({ repo: otherRepo, status: 'running' });
+    const w = worker(o.id, { kind: 'orca-worktree', handle: 'ctx_other' });
+    store.addOrder({ ...o, workerId: w.id });
+    store.startWorker(w);
+    const { gate } = openOrReuse(store, {
+      orderId: o.id,
+      type: 'no-procedure',
+      reason: '정해 주세요',
+    });
+    orca.item(show(answerBindingOf(store, gate), signedAnswer(store, gate, '처리했어요')));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('승인 권한이 없는 서명자예요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
   it('서명한 거절 답은 거절로 닫고 이유를 남긴다', async () => {
     const orca = fakeOrca();
     const { store, gate } = noProcedureFixture();
