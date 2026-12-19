@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { architectureInputSchema } from '../../../src/mcp/schemas.js';
@@ -64,6 +64,35 @@ describe('ges_architecture irPath 읽기', () => {
             message: `IR 파일 "${abs}"를 읽지 못했다: ${cause}, stat '${abs}'`,
           },
         ]);
+      }
+    },
+  );
+
+  it.skipIf(process.getuid?.() === 0)(
+    'irPath의 stat이 실패하면 그 오류를 실은 IR_READ_ERROR다: 실행 권한 없는 폴더 안',
+    async () => {
+      const root = tempDir('ir-arch');
+      const locked = join(root, 'locked');
+      mkdirSync(locked);
+      writeFileSync(join(locked, 'ir.json'), '{}');
+      const irPath = 'locked/ir.json';
+      const abs = join(root, irPath);
+      chmodSync(locked, 0o600);
+      try {
+        for (const params of [
+          { action: 'validate', irPath },
+          { action: 'merge', irPaths: [irPath] },
+        ]) {
+          const r = await call(root, params);
+          expect(r.errors).toEqual([
+            {
+              code: 'IR_READ_ERROR',
+              message: `IR 파일 "${abs}"를 읽지 못했다: EACCES: permission denied, stat '${abs}'`,
+            },
+          ]);
+        }
+      } finally {
+        chmodSync(locked, 0o755);
       }
     },
   );
