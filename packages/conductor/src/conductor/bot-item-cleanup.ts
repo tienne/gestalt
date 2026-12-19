@@ -1,9 +1,12 @@
-import { isPlainObject } from '#core/core/json-file.js';
 import { waitForDecisionLock } from './bot-decision.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
-import { readOrcaItem } from './orca-item-approval.js';
+import {
+  ORCA_ITEM_CALL_TIMEOUT_MS,
+  parseOrcaEnvelope,
+  readOrcaItem,
+} from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
 import { BOT_ANSWER_GATE_TYPES, BOT_GATE_TYPES, type Gate, type GateItemCleanup } from './types.js';
 
@@ -90,7 +93,6 @@ export function pendingItemCleanup(
 }
 
 const CLEANUP_REASON = '컨덕터 게이트가 닫혀 운영 봇이 항목을 정리해요';
-const ITEM_DONE_TIMEOUT_MS = 10_000;
 
 export type DoneResult =
   | { kind: 'done' }
@@ -120,18 +122,15 @@ export async function markItemDone(
     'local',
     '--json',
   ];
-  const r = await run(orca, args, { timeoutMs: ITEM_DONE_TIMEOUT_MS });
-  let body: unknown;
-  try {
-    body = JSON.parse(r.stdout);
-  } catch {
-    return { kind: 'retry', detail: `Orca 응답을 읽지 못했어요(종료 코드 ${r.code ?? '없음'})` };
-  }
-  if (r.code === 0 && isPlainObject(body) && body['ok'] === true) return { kind: 'done' };
-  const error = isPlainObject(body) && isPlainObject(body['error']) ? body['error'] : {};
-  const code = typeof error['code'] === 'string' ? error['code'] : undefined;
-  const message = typeof error['message'] === 'string' ? error['message'] : undefined;
-  return { kind: 'refused', detail: [code, message].filter(Boolean).join(': ') || '거절됨' };
+  const r = await run(orca, args, { timeoutMs: ORCA_ITEM_CALL_TIMEOUT_MS });
+  const reply = parseOrcaEnvelope(r);
+  if (reply.kind === 'unreadable')
+    return { kind: 'retry', detail: `Orca 응답을 읽지 못했어요(종료 코드 ${r.code})` };
+  if (reply.kind === 'ok') return { kind: 'done' };
+  return {
+    kind: 'refused',
+    detail: [reply.code, reply.message].filter(Boolean).join(': ') || '거절됨',
+  };
 }
 
 export interface ItemCleanupResult {

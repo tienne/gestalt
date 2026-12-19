@@ -15,6 +15,7 @@ import { oneLine } from './bot-needs-you.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { chatOffer } from './chat-approval.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
+import { ORCA_ITEM_CALL_TIMEOUT_MS, parseOrcaEnvelope } from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
 import {
   BOT_ANSWER_GATE_TYPES,
@@ -24,7 +25,6 @@ import {
   type GateType,
 } from './types.js';
 
-const ORCA_CALL_TIMEOUT_MS = 10_000;
 const ASK_MAX = 139;
 const STALE_REASON = '운영 채팅이 바뀌어 새 채팅 항목으로 질문을 옮겨요';
 
@@ -118,23 +118,18 @@ function reattachTargets(ctx: Ctx, caller: BotOwner): Gate[] {
 }
 
 async function orcaJson(cli: OrcaCli, args: string[]): Promise<Record<string, unknown>> {
-  const r = await cli.run(cli.command, [...args, '--environment', 'local', '--json'], {
-    timeoutMs: ORCA_CALL_TIMEOUT_MS,
-  });
-  let body: unknown;
-  try {
-    body = JSON.parse(r.stdout);
-  } catch {
-    throw new Error(`Orca 응답을 읽지 못했어요: ${args.slice(0, 3).join(' ')}`);
+  const reply = parseOrcaEnvelope(
+    await cli.run(cli.command, [...args, '--environment', 'local', '--json'], {
+      timeoutMs: ORCA_ITEM_CALL_TIMEOUT_MS,
+    }),
+  );
+  const what = args.slice(0, 3).join(' ');
+  if (reply.kind === 'unreadable') throw new Error(`Orca 응답을 읽지 못했어요: ${what}`);
+  if (reply.kind === 'error') {
+    const message = reply.message ? oneLine(reply.message) : '';
+    throw new Error(`Orca가 ${what}을 거절했어요${message ? `: ${message}` : ''}`);
   }
-  if (r.code !== 0 || !isPlainObject(body) || body['ok'] !== true) {
-    const error = isPlainObject(body) && isPlainObject(body['error']) ? body['error'] : {};
-    const message = typeof error['message'] === 'string' ? oneLine(error['message']) : '';
-    throw new Error(
-      `Orca가 ${args.slice(0, 3).join(' ')}을 거절했어요${message ? `: ${message}` : ''}`,
-    );
-  }
-  return isPlainObject(body['result']) ? body['result'] : {};
+  return isPlainObject(reply.result) ? reply.result : {};
 }
 
 /** `item add` 응답에서 번호를 찾는다. 응답 모양을 실환경에서 확인하지 않아 두 자리를 다 본다 */

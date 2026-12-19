@@ -80,6 +80,35 @@ export function parseItemShow(value: unknown): OrcaItemShow {
   };
 }
 
+/** 항목을 만들고 바꾸고 닫는 Orca 호출 하나의 시간 상한 */
+export const ORCA_ITEM_CALL_TIMEOUT_MS = 10_000;
+
+/**
+ * Orca `--json` 응답 봉투. 읽지 못한 응답(unreadable)과 Orca가 ok:false로 답한 응답(error)을 가른다.
+ * 앞쪽은 응답이 없거나 끊긴 것이라 다시 부를 수 있고 뒤쪽은 Orca가 판단한 결과다
+ */
+export type OrcaEnvelope =
+  | { kind: 'ok'; result: unknown }
+  | { kind: 'unreadable' }
+  | { kind: 'error'; code?: string; message?: string };
+
+export function parseOrcaEnvelope(r: { code: number; stdout: string }): OrcaEnvelope {
+  let body: unknown;
+  try {
+    body = JSON.parse(r.stdout);
+  } catch {
+    return { kind: 'unreadable' };
+  }
+  if (r.code === 0 && isPlainObject(body) && body['ok'] === true)
+    return { kind: 'ok', result: body['result'] };
+  const error = isPlainObject(body) && isPlainObject(body['error']) ? body['error'] : {};
+  return {
+    kind: 'error',
+    ...(typeof error['code'] === 'string' ? { code: error['code'] } : {}),
+    ...(typeof error['message'] === 'string' ? { message: error['message'] } : {}),
+  };
+}
+
 /** 봇 채팅의 말 대신 Orca가 저장한 항목을 직접 읽는다 */
 export async function readOrcaItem(
   item: number,
@@ -87,20 +116,16 @@ export async function readOrcaItem(
   cli: { command: string; run: CommandRunner } | undefined = orcaCli(env),
 ): Promise<OrcaItemShow> {
   if (!cli) throw new Error('Orca CLI에서 항목을 확인해야 해요');
-  const result = await cli.run(
-    cli.command,
-    ['bot', 'item', 'show', String(item), '--environment', 'local', '--json'],
-    { timeoutMs: 5000 },
+  const reply = parseOrcaEnvelope(
+    await cli.run(
+      cli.command,
+      ['bot', 'item', 'show', String(item), '--environment', 'local', '--json'],
+      { timeoutMs: 5000 },
+    ),
   );
-  let body: unknown;
-  try {
-    body = JSON.parse(result.stdout);
-  } catch {
-    throw new Error('Orca 항목을 읽을 수 없어요');
-  }
-  if (result.code !== 0 || !isPlainObject(body) || body['ok'] !== true)
-    throw new Error(`Orca 항목 ${item}을 찾지 못했어요`);
-  return parseItemShow(body['result']);
+  if (reply.kind === 'unreadable') throw new Error('Orca 항목을 읽을 수 없어요');
+  if (reply.kind === 'error') throw new Error(`Orca 항목 ${item}을 찾지 못했어요`);
+  return parseItemShow(reply.result);
 }
 
 function orcaCli(env: NodeJS.ProcessEnv) {
