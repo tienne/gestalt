@@ -454,7 +454,7 @@ binding에는 게이트 ID와 유형, 연 시각, 레포에 더해 사유와 ref
 
 사람이 주문을 넘겨받을 수 있는 게이트(주문이 `queued`, `running`, `waiting-gate`, `escalated` 중 하나)면 거절 버튼 앞에 `넘겨받기` 버튼이 붙고 `orcaItem.takeOverOption`이 실린다. 이 버튼이나 첫 줄이 `넘겨받기`인 답은 터미널의 `gate resolve --take-over`와 같은 `takeOver`를 탄다. 워커를 거두고 주문의 열린 게이트를 모두 닫은 뒤 주문을 `human-owned`로 바꾼다. 답한 게이트에는 다른 항목 답처럼 `decisionSource`와 `decisionVia`가 남는다. 답을 받는 사이 주문이 넘겨받을 수 없는 상태가 되면 게이트를 닫지 않고 거절한다.
 
-세션 한도 게이트(payload kind `rate-limit`)와 재개 게이트(`resume`, 재개 한도를 넘었거나 앞 워커 터미널을 못 거둔 자리)는 승인하면 체크포인트부터 새 워커를 띄운다. 앞 워커가 오르카 기준으로 아직 안 끝났으면 한도가 풀린 뒤 둘이 같은 주문을 진행할 수 있다. 그래서 `bot gate`는 이 게이트에 `stopBeforeApprove`로 멈출 명령을 싣고 `bot item-decide`는 승인 답이면 결정 잠금 밖에서 `orca orchestration worker-stop --dispatch=<id> --json`을 먼저 부른다. 종료 코드가 0이 아니면(`stop_unknown` 포함) 게이트를 열어 둔 채 오류로 끝난다. 멈춘 뒤 잠금 안에서 binding을 다시 맞추고 닫으며 결과에 `stoppedWorker`를 싣는다. 앞 워커가 오르카 워커가 아니거나 이미 거둔(`released`) 워커면 멈출 터미널이 없어 바로 닫는다. dispatch id가 없거나 꼴이 이상하면 멈추지 않고 운영자 터미널로 넘긴다. 거절과 넘겨받기 답은 worker-stop을 따로 부르지 않는다. 거절은 기존처럼 주문을 취소하고 앞 터미널을 남기며 넘겨받기는 `takeOver`가 워커를 거둔다.
+세션 한도 게이트(payload kind `rate-limit`)와 재개 게이트(`resume`, 재개 한도를 넘었거나 앞 워커 터미널을 못 거둔 자리)는 승인하면 체크포인트부터 새 워커를 띄운다. 앞 워커가 오르카 기준으로 아직 안 끝났으면 한도가 풀린 뒤 둘이 같은 주문을 진행할 수 있다. 그래서 `bot gate`는 이 게이트에 `stopBeforeApprove`로 멈출 명령을 싣고 `bot item-decide`는 승인 답이면 결정 잠금 밖에서 `orca orchestration worker-stop --dispatch=<id> --json`을 먼저 부른다. 종료 코드가 0이 아니면(`stop_unknown` 포함) 게이트를 열어 둔 채 오류로 끝난다. 부르기 직전에 결정 잠금을 잠깐 잡고 운영권과 게이트 상태, 채널, binding, 서명을 다시 맞춘 뒤 멈출 워커도 지금 기록으로 다시 고른다. 그사이 운영권을 잃었거나 게이트가 닫혔거나 바뀌었으면 멈추지 않는다. 멈춘 뒤에는 잠금 안에서 멈춘 사실(`gate-worker-stopped`, 게이트의 `stoppedWorker`)부터 남기고 같은 확인을 한 번 더 한 뒤 닫으며 결과에 `stoppedWorker`를 싣는다. 이 확인에서 막혀 게이트가 열린 채 남으면 오류 끝에 이미 멈춘 워커와 dispatch를 붙인다. 다음 답은 기록된 dispatch를 다시 멈추지 않고 `bot gate`도 `stopBeforeApprove`를 싣지 않는다. 앞 워커가 오르카 워커가 아니거나 이미 거둔(`released`) 워커면 멈출 터미널이 없어 바로 닫는다. dispatch id가 없거나 꼴이 이상하면 멈추지 않고 운영자 터미널로 넘긴다. 거절과 넘겨받기 답은 worker-stop을 따로 부르지 않는다. 거절은 기존처럼 주문을 취소하고 앞 터미널을 남기며 넘겨받기는 `takeOver`가 워커를 거둔다.
 
 이 경로가 받지 않는 것은 아래와 같다.
 
@@ -473,7 +473,7 @@ binding에는 게이트 ID와 유형, 연 시각, 레포에 더해 사유와 ref
 
 `bot gate`는 이 채널에서 `orcaItem.buttonApproval.enabled`를 `false`로 두고 `signing`을 싣는다. `signing.format`은 위 문자열의 꼴이고 `signing.messages`는 선택지와 `넘겨받기`, `거절` 버튼 글마다 서명할 문자열이다. 직접 쓴 답이나 이유를 붙인 거절은 `bot gate <게이트-ID> --answer "<답 본문>"`으로 부르면 `signing.answer`와 `signing.message`에 그 답의 서명 문자열을 함께 준다. `--answer`는 답 게이트에서만 받는다. 봇은 맥락 글에 서명 문자열을 싣고 버튼 없이 질문만 단다.
 
-`bot item-decide`는 결정 잠금에 들어가기 전에 서명부터 확인한다. 재개 게이트의 worker-stop도 서명이 맞은 뒤에 부르므로 틀린 서명으로는 앞 워커를 멈추지 못한다. worker-stop이 실패하면 trusted-chat과 같이 게이트를 열어 둔다. 잠금 안에서는 채널이 그대로인지(그사이 정책이 바뀌었으면 거절), binding이 그대로인지 보고 서명을 다시 확인한다. 감사 기록의 `decisionBy`는 서명한 승인자 ID이고 `decisionVia`는 남기지 않는다. `decisionSource`는 다른 항목 답과 같이 남긴다.
+`bot item-decide`는 결정 잠금에 들어가기 전에 서명부터 확인한다. 재개 게이트의 worker-stop도 서명이 맞은 뒤에 부르므로 틀린 서명으로는 앞 워커를 멈추지 못한다. worker-stop이 실패하면 trusted-chat과 같이 게이트를 열어 둔다. 잠금 안에서는 운영권이 그대로인지, 채널이 그대로인지(그사이 정책이 바뀌었으면 거절), binding이 그대로인지 보고 서명을 다시 확인한다. 재개 게이트는 worker-stop을 부르기 직전에도 같은 확인을 한다. 감사 기록의 `decisionBy`는 서명한 승인자 ID이고 `decisionVia`는 남기지 않는다. `decisionSource`는 다른 항목 답과 같이 남긴다.
 
 ##### 공식 Orca 증빙으로 버튼 답 받기
 

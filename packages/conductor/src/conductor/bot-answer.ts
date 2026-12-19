@@ -103,7 +103,8 @@ const RESUME_KINDS: ReadonlySet<string> = new Set(['rate-limit', 'resume']);
 
 /**
  * 승인 전에 멈춰야 할 앞 워커. 오르카 워커이고 아직 거두지 않았을 때만 돌려준다.
- * 다른 런처의 워커는 멈출 터미널이 없고 거둔 워커는 이미 터미널이 닫혀 있다
+ * 다른 런처의 워커는 멈출 터미널이 없고 거둔 워커는 이미 터미널이 닫혀 있다.
+ * 앞선 답이 이 dispatch를 이미 멈췄으면 다시 부르지 않는다
  */
 function resumeWorkerToStop(store: ConductorStore, gate: Gate): Worker | undefined {
   const kind = gate.payload?.kind;
@@ -111,6 +112,8 @@ function resumeWorkerToStop(store: ConductorStore, gate: Gate): Worker | undefin
   if (typeof kind !== 'string' || !RESUME_KINDS.has(kind) || typeof workerId !== 'string') return;
   const worker = store.worker(workerId);
   if (!worker || worker.kind !== 'orca-worktree' || worker.status === 'released') return;
+  if (gate.stoppedWorker?.workerId === worker.id && gate.stoppedWorker.dispatch === worker.handle)
+    return;
   return worker;
 }
 
@@ -383,18 +386,12 @@ export async function botItemAnswer(
   const takingOver = read.decision === 'approved' && isTakeOverAnswer(read.text);
   if (takingOver && !takeOverAvailable(ctx.store, target.gate))
     throw new InputError('이 게이트의 주문은 넘겨받을 수 없는 상태예요');
-  // 외부 호출이라 결정 잠금 밖에서 부른다. 잠금 안에서 binding을 다시 맞추므로 그사이 워커가 바뀌면 닫지 않는다
-  const toStop =
-    read.decision === 'approved' && !takingOver
-      ? resumeWorkerToStop(ctx.store, target.gate)
-      : undefined;
-  const stopped = toStop ? await stopResumeWorker(toStop, gateId, ctx.env) : undefined;
-  const lock = await waitForDecisionLock(ctx);
-  try {
+  /** 잠금 안에서 운영권과 게이트, 정책, binding, 서명을 다시 맞춘다. 닫혔으면 닫힌 게이트를 돌려준다 */
+  const recheck = () => {
     assertBotOwner(ctx.store.dir, caller);
     ctx.store.reload();
     const existing = ctx.store.snapshot.gates[gateId];
-    if (existing?.status === 'resolved') return closedView(existing);
+    if (existing?.status === 'resolved') return { closed: existing };
     const current = matchAnswerGate(ctx.store, gateId);
     const now = requireAnswerChannel(ctx.store.dir, current);
     if (now.kind !== channel.kind)
@@ -408,6 +405,50 @@ export async function botItemAnswer(
     // 그사이 승인자 표에서 빠졌으면 닫지 않는다
     if (now.kind === 'signed')
       verifyAnswerSignature(now.policy, current.gate, current.repo, binding, read.signed!);
+    return { current };
+  };
+  let stopped: { workerId: string; dispatch: string } | undefined;
+  if (read.decision === 'approved' && !takingOver && resumeWorkerToStop(ctx.store, target.gate)) {
+    // worker-stop은 외부 호출이라 잠금 밖에서 부른다. 부르기 직전에 잠금 안에서 다시 맞춰 운영권을 잃었거나
+    // 게이트가 닫혔거나 바뀌었으면 멈추지 않는다. 멈출 워커도 지금 기록으로 다시 고른다
+    let toStop: Worker | undefined;
+    const pre = await waitForDecisionLock(ctx);
+    try {
+      const checked = recheck();
+      if (checked.closed) return closedView(checked.closed);
+      toStop = resumeWorkerToStop(ctx.store, checked.current.gate);
+    } finally {
+      pre.release();
+    }
+    if (toStop) stopped = await stopResumeWorker(toStop, gateId, ctx.env);
+  }
+  const lock = await waitForDecisionLock(ctx);
+  try {
+    // 멈춘 사실은 아래 확인보다 먼저 남긴다. 닫지 못해도 다음 답이 같은 dispatch를 다시 멈추지 않는다
+    if (stopped) {
+      ctx.store.reload();
+      if (ctx.store.snapshot.gates[gateId])
+        ctx.store.append({
+          type: 'gate-worker-stopped',
+          at: ctx.store.timestamp(),
+          gateId,
+          stopped: { ...stopped, at: ctx.store.timestamp() },
+        });
+    }
+    let checked: ReturnType<typeof recheck>;
+    try {
+      checked = recheck();
+    } catch (e) {
+      if (stopped && e instanceof Error)
+        e.message = `${e.message}. 앞 워커 ${stopped.workerId}(dispatch ${stopped.dispatch})는 이미 멈췄어요`;
+      throw e;
+    }
+    if (checked.closed)
+      return {
+        ...closedView(checked.closed),
+        ...(stopped ? { stoppedWorker: stopped } : {}),
+      };
+    const current = checked.current;
     const { source } = read;
     const record = read.signed
       ? { decisionBy: read.signed.signer, decisionSource: source }

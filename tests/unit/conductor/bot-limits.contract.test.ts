@@ -64,6 +64,7 @@ function fakeOrca(chatId = owner.chatId, bot: { botId: string; name: string } = 
     `
 if [ "$1" = bot ] && [ "$2" = item ]; then key="bot-item-$3"; else key="$1-$2"; fi
 printf '%s\\n' "$*" >> '${dir}/calls.log'
+if [ -f '${dir}/'"$key".sh ]; then sh '${dir}/'"$key".sh; fi
 if [ "$key" = bot-item-set ] || [ "$key" = bot-item-add ]; then
   for a in "$@"; do case "$a" in *.md) cat "$a" >> '${dir}/comments.log' ;; esac; done
 fi
@@ -88,6 +89,12 @@ exit 0`,
         join(dir, `bot-item-show-${n}.json`),
         JSON.stringify({ ok: true, result: show }),
       );
+    },
+    /** 이 호출이 응답하기 직전에 path를 content로 바꿔 쓴다. 읽기와 잠금 사이에 끼어든 변경을 흉내 낸다 */
+    during(key: string, path: string, content: string) {
+      const staged = join(dir, `${key}.staged`);
+      writeFileSync(staged, content);
+      writeFileSync(join(dir, `${key}.sh`), `cp '${staged}' '${path}'\n`);
     },
     calls(): string[] {
       const file = join(dir, 'calls.log');
@@ -369,6 +376,49 @@ describe('재개 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(lastError()).toContain('앞 워커를 멈추지 못해 게이트를 열어 뒀어요');
     store.reload();
     expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('답을 읽는 사이 운영권을 잃은 채팅은 앞 워커를 멈추지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = rateLimitFixture();
+    const path = join(store.dir, 'bot-owner.json');
+    const before = readFileSync(path, 'utf8');
+    changeBotOwner(store.dir, owner.chatId, { ...owner, chatId: 'ops-new' });
+    const after = readFileSync(path, 'utf8');
+    writeFileSync(path, before);
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    orca.during('bot-item-show', path, after);
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('이미 운영권을 인계한 봇 채팅이에요');
+    expect(stopCalls(orca)).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('멈춘 뒤 닫지 못하면 멈춘 워커를 알리고 다음 답은 같은 dispatch를 다시 멈추지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate, w } = rateLimitFixture();
+    const policyPath = join(store.dir, BOT_POLICY_FILE);
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    // worker-stop이 도는 사이 정책이 서명으로 조여져 잠금 안 확인에서 막힌다
+    orca.during('orchestration-worker-stop', policyPath, JSON.stringify(signedPolicy()));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('승인 정책이 바뀌었어요');
+    expect(lastError()).toContain(`앞 워커 ${w.id}(dispatch ctx_limits)는 이미 멈췄어요`);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'open',
+      stoppedWorker: { workerId: w.id, dispatch: 'ctx_limits' },
+    });
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last()).not.toHaveProperty('stopBeforeApprove');
+    // 정책을 되돌리고 같은 답을 다시 처리하면 멈추지 않고 닫는다
+    orca.during('orchestration-worker-stop', policyPath, '{}');
+    writeFileSync(policyPath, '{}');
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({ decision: 'approved' });
+    expect(last()).not.toHaveProperty('stoppedWorker');
+    expect(stopCalls(orca)).toHaveLength(1);
   });
 
   it('dispatch 꼴이 이상하면 멈추지 않고 터미널로 넘긴다', async () => {
@@ -1093,6 +1143,42 @@ describe('서명 정책 레포의 답 게이트를 서명 두 줄 항목 답으�
       decisionSource: { item: 7, question: 'e11', answer: 'e12' },
     });
     expect(store.snapshot.gates[gate.id]!.decisionVia).toBeUndefined();
+  });
+
+  it('답을 읽는 사이 정책이 채팅 승인으로 풀리면 잠금 안에서 닫지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = noProcedureFixture();
+    orca.item(show(answerBindingOf(store, gate), signedAnswer(store, gate, '처리했어요')));
+    orca.during('bot-item-show', join(store.dir, BOT_POLICY_FILE), '{}');
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('답을 읽는 사이 레포의 승인 정책이 바뀌었어요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('답을 읽는 사이 서명자가 승인자 표에서 빠지면 잠금 안에서 닫지 않는다', async () => {
+    const orca = fakeOrca();
+    const backup = generateKeyPairSync('ed25519')
+      .publicKey.export({ type: 'spki', format: 'pem' })
+      .toString();
+    const policy = (approvers: object) => ({
+      approvalPolicy: { [repo]: 'signed' },
+      gateApprovers: { [repo]: approvers },
+    });
+    // 승인자를 둘 두어 한 명이 빠져도 채널은 signed로 남게 한다
+    const { store, gate } = noProcedureFixture(
+      policy({ 'ops-lead': approverPem, 'ops-backup': backup }),
+    );
+    orca.item(show(answerBindingOf(store, gate), signedAnswer(store, gate, '처리했어요')));
+    orca.during(
+      'bot-item-show',
+      join(store.dir, BOT_POLICY_FILE),
+      JSON.stringify(policy({ 'ops-backup': backup })),
+    );
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('게이트 승인 권한이 없는 서명자예요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
   });
 
   it('등록되지 않은 키의 서명이나 서명 줄 없는 답은 받지 않는다', async () => {

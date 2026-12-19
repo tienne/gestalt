@@ -472,6 +472,11 @@ export interface Gate {
   items?: GateItemRef[];
   /** 정리한 항목. 게이트가 닫힌 뒤의 항목과 인계 뒤 닫은 옛 채팅 항목이 남는다. 키는 `<botId>:<항목 번호>`다 */
   itemCleanup?: Record<string, GateItemCleanup>;
+  /**
+   * 재개 게이트 승인 답으로 이미 멈춘 앞 워커. 멈춘 뒤 잠금 안 확인에서 닫지 못하면 게이트가 열린 채 남는데,
+   * 다음 답이 같은 dispatch를 다시 멈추지 않게 한다. 결정 대상 해시에 안 들어가게 payload 밖에 둔다
+   */
+  stoppedWorker?: GateStoppedWorker;
   /** 결정이 전달을 기다리는 동안 워커가 다시 올린 보고. 승인 대상이 아니라 사유와 refs는 안 바꾸고 대신할 게이트를 열 때만 쓴다 */
   latestReport?: { at: string; reason: string; refs: string[] };
 }
@@ -481,6 +486,12 @@ export interface GateItemRef {
   chatId: string;
   item: number;
   uid?: string;
+  at: string;
+}
+
+export interface GateStoppedWorker {
+  workerId: string;
+  dispatch: string;
   at: string;
 }
 
@@ -656,6 +667,7 @@ export type ConductorEvent =
       item: number;
       cleanup: GateItemCleanup;
     }
+  | { type: 'gate-worker-stopped'; at: string; gateId: string; stopped: GateStoppedWorker }
   | { type: 'gate-reported'; at: string; gateId: string; reason: string; refs: string[] }
   | {
       type: 'gate-updated';

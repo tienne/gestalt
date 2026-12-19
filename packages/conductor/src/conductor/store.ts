@@ -177,6 +177,11 @@ export function applyEvent(s: ConductorSnapshot, e: ConductorEvent): void {
       gate.itemCleanup = { ...gate.itemCleanup, [`${e.botId}:${e.item}`]: { ...e.cleanup } };
       return;
     }
+    case 'gate-worker-stopped': {
+      const gate = s.gates[e.gateId];
+      if (gate) gate.stoppedWorker = { ...e.stopped };
+      return;
+    }
     case 'gate-reported': {
       const g = s.gates[e.gateId];
       if (g) g.latestReport = { at: e.at, reason: e.reason, refs: [...e.refs] };
@@ -629,6 +634,7 @@ export function orderOfEvent(e: ConductorEvent, s: ConductorSnapshot): string | 
     case 'gate-chat-offered':
     case 'gate-item-attached':
     case 'gate-item-cleaned':
+    case 'gate-worker-stopped':
     case 'gate-resolved':
     case 'gate-delivery':
     case 'slack-posted':
@@ -982,7 +988,7 @@ function validate(event: ConductorEvent, s: ConductorSnapshot): void {
     if (!Number.isSafeInteger(event.ref.item) || event.ref.item <= 0)
       throw new Error('Orca 항목 번호가 아니에요');
   }
-  if (event.type === 'gate-item-cleaned') {
+  if (event.type === 'gate-item-cleaned' || event.type === 'gate-worker-stopped') {
     const g = s.gates[event.gateId];
     if (!g) throw new Error(`모르는 게이트예요: ${event.gateId}`);
   }
