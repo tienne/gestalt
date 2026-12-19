@@ -13,6 +13,7 @@ import {
 } from './bot-decision.js';
 import { handleGithubOrder, readGithubOrder } from './bot-github.js';
 import { oneLine, readNeedsYou, type NeedsYouReport } from './bot-needs-you.js';
+import { reattachGateItems, type ReattachResult } from './bot-reattach.js';
 import {
   handoffBot,
   handoffDeps,
@@ -276,6 +277,41 @@ export async function botItemCleanupCommand(
   const caller = await requireBotOperator(ctx);
   const result = await cleanupGateItems(ctx, caller, { dryRun: opts.dryRun === true });
   return opts.json ? { json: result } : { lines: itemCleanupLines(result) };
+}
+
+const REATTACH_STATUS: Record<ReattachResult['gates'][number]['status'], string> = {
+  asked: '질문을 다시 달았어요',
+  planned: '질문을 다시 달 예정이에요',
+  skipped: '항목으로 닫지 않는 채널이라 건너뛰어요',
+  failed: '다시 달지 못했어요',
+};
+
+export function reattachLines(result: ReattachResult): string[] {
+  const lines = result.gates.map((g) => {
+    const item = g.item !== undefined ? ` #${g.item}` : '';
+    const channel = g.channel ? ` (${g.channel})` : '';
+    const detail = g.detail ? `: ${g.detail}` : '';
+    return `${g.gateId}${item}${channel} ${REATTACH_STATUS[g.status]}${detail}`;
+  });
+  if (result.closed.length)
+    lines.push(`옛 채팅 항목 ${result.closed.map((n) => `#${n}`).join(', ')}을 닫았어요`);
+  for (const s of result.staleItems)
+    lines.push(
+      result.dryRun
+        ? `옛 채팅 항목 #${s.item}을 닫을 예정이에요 (게이트 ${s.gateId})`
+        : `옛 채팅 항목 #${s.item}을 닫지 못했어요 (게이트 ${s.gateId}): ${s.detail}`,
+    );
+  return lines.length ? lines : ['다시 달 게이트가 없어요'];
+}
+
+/** `bot reattach` — 인계받은 운영 채팅이 열린 게이트의 항목과 질문을 다시 단다 */
+export async function botReattachCommand(
+  ctx: Ctx,
+  opts: JsonOption & { dryRun?: boolean },
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const result = await reattachGateItems(ctx, caller, { dryRun: opts.dryRun === true });
+  return opts.json ? { json: result } : { lines: reattachLines(result) };
 }
 
 /** `bot github` — 팀 주문 접수 봇 채팅이 GitHub 링크로 주문을 넣는다 */

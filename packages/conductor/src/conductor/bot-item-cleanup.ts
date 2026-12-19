@@ -92,7 +92,7 @@ export function pendingItemCleanup(
 const CLEANUP_REASON = '컨덕터 게이트가 닫혀 운영 봇이 항목을 정리해요';
 const ITEM_DONE_TIMEOUT_MS = 10_000;
 
-type DoneResult =
+export type DoneResult =
   | { kind: 'done' }
   | { kind: 'refused'; detail: string }
   | { kind: 'retry'; detail: string };
@@ -102,7 +102,12 @@ type DoneResult =
  * 이유를 남기고 닫는다. Orca가 ok:false로 답하면 거절로 보고 다시 시도하지 않는다. 응답이 없거나 JSON이 아니면
  * 다음에 다시 시도한다
  */
-async function markItemDone(orca: string, item: number, run: CommandRunner): Promise<DoneResult> {
+export async function markItemDone(
+  orca: string,
+  item: number,
+  run: CommandRunner,
+  reason = CLEANUP_REASON,
+): Promise<DoneResult> {
   const args = [
     'bot',
     'item',
@@ -110,7 +115,7 @@ async function markItemDone(orca: string, item: number, run: CommandRunner): Pro
     String(item),
     '--force',
     '--reason',
-    CLEANUP_REASON,
+    reason,
     '--environment',
     'local',
     '--json',

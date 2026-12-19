@@ -382,7 +382,7 @@ wait는 tick을 감시 간격마다 `--force`로 돌린다. 이미 보여 준 �
 1. 마지막 tick의 `hostActions`와 열린 확인 자리 처리를 마친다. 대화에만 있는 운영 규칙, 열린 질문과 참조를 상태 저장소의 `handoffs/`에 메모한다.
 2. `orca orchestration send --to bot:<이름> --chat new --type handoff --subject "<새 채팅 제목>" --body-file "<메모 경로>"`로 별도 채팅을 연다. `orca bot chats --json`으로 새 채팅 ID를 확인한다. 운영과 별개인 일을 맡기면 기존 감시를 이어 간다.
 3. 운영을 넘기려면 운영자 터미널에서 `gestalt conductor bot bind --bot <이름> --chat <새 ID> --from-chat <기존 ID>`가 성공한 뒤 기존 감시를 끈다. 실패하면 기존 운영자가 감시를 이어 간다. 새 채팅은 운영권과 메모를 확인한 뒤 처음 tick을 돌린다.
-   운영권을 받은 새 채팅은 첫 tick 뒤 `gate list --json`의 열린 확인 자리마다 [4절](#4-사람-확인-자리)의 항목 단계를 새 채팅에서 다시 한다. 옛 채팅의 항목은 새 채팅 소유가 아니라서 이어받지 않는다. 새 채팅에서 `orca bot item add`로 항목을 만들고 `chat-offer <gateId> --refresh --item <새 번호>`로 다시 연결한 뒤 질문을 다시 단다. 처리 절차가 없는 자리(`no-procedure`)는 `chat-offer` 없이 `bot gate`의 `orcaItem`으로 새 항목에 질문만 다시 단다. 운영자에게는 옛 항목 대신 새 항목에 답해 달라고 알린다.
+   운영권을 받은 새 채팅은 첫 tick 뒤 `gestalt conductor bot reattach --json`을 부른다. 옛 채팅의 항목은 새 채팅 소유가 아니라서 이어받지 않는다. 이 명령이 봇이 항목으로 닫는 열린 확인 자리마다 이 채팅 항목을 고르고 연결해 질문을 다시 단 뒤 옛 채팅 항목을 닫는다. `gates[].status`가 `failed`인 자리는 `detail`을 보고 [4절](#4-사람-확인-자리)의 항목 단계를 손으로 다시 한다. `skipped`는 터미널로 닫는 자리라 그대로 둔다. `staleItems`가 있으면 닫지 못한 옛 항목 번호를 운영자에게 알린다. 운영자에게는 옛 항목 대신 새 항목에 답해 달라고 알린다.
 4. 운영을 이어가며 홈을 교체하려면 별도 채팅으로 1~3을 마친다. 새 홈이 준비되면 별도 채팅에서 새 홈으로 다시 이전한다.
 
 ## 8. 효과 재기

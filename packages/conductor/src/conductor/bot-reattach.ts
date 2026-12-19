@@ -1,0 +1,399 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { errorMessage } from '#core/core/errors.js';
+import { isPlainObject } from '#core/core/json-file.js';
+import { answerGateView, isAnswerGate } from './bot-answer.js';
+import { botGateView, waitForDecisionLock } from './bot-decision.js';
+import {
+  attachGateItem,
+  gateItemLinks,
+  markItemDone,
+  type DoneResult,
+} from './bot-item-cleanup.js';
+import { oneLine } from './bot-needs-you.js';
+import { assertBotOwner, type BotOwner } from './bot-owner.js';
+import { chatOffer } from './chat-approval.js';
+import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
+import type { Ctx } from './run-context.js';
+import {
+  BOT_ANSWER_GATE_TYPES,
+  BOT_GATE_TYPES,
+  type Gate,
+  type GateItemCleanup,
+  type GateType,
+} from './types.js';
+
+const ORCA_CALL_TIMEOUT_MS = 10_000;
+const ASK_MAX = 139;
+const STALE_REASON = '운영 채팅이 바뀌어 새 채팅 항목으로 질문을 옮겨요';
+
+/** Needs you 질문 한 줄. Orca는 140자 안의 물음표로 끝나는 한 줄만 받는다 */
+const ASKS: Partial<Record<GateType, string>> = {
+  merge: '이 PR을 머지할까요?',
+  'file-overlap': '같은 파일을 고치는 주문을 이어서 진행할까요?',
+  'review-manual-switch': '답글만 달린 PR을 다시 리뷰할까요?',
+  'deploy-request': '고정한 범위로 배포할까요?',
+  'slack-post': '이 초안을 슬랙에 올릴까요?',
+  'no-procedure': '이 자리를 어떻게 처리할까요?',
+  interview: '인터뷰 질문에 어떻게 답할까요?',
+};
+
+/** 두 뷰(`botGateView`, `answerGateView`)에서 질문을 다는 데 쓰는 칸만 읽는다 */
+interface QuestionView {
+  channel?: { kind: string };
+  approvalPolicy?: string;
+  title?: string;
+  pr?: string;
+  reason?: string;
+  refs?: string[];
+  evidence?: { head?: string };
+  draft?: { channel: string; text?: string; changed?: true };
+  rejectOutcome?: string;
+  stopBeforeApprove?: string;
+  messages?: { approved: string; rejected: string };
+  orcaItem?: {
+    binding: string;
+    options: string[];
+    buttonApproval: { enabled: boolean };
+    answer: string;
+  };
+}
+
+type ItemSource = 'pr-link' | 'added';
+
+export interface ReattachEntry {
+  gateId: string;
+  type: GateType;
+  status: 'asked' | 'planned' | 'skipped' | 'failed';
+  item?: number;
+  source?: ItemSource;
+  channel?: string;
+  detail?: string;
+}
+
+export interface StaleItem {
+  gateId: string;
+  item: number;
+  chatId: string;
+  detail: string;
+}
+
+export interface ReattachResult {
+  gates: ReattachEntry[];
+  /** 옛 채팅에서 닫은 항목 */
+  closed: number[];
+  /** 옛 채팅에서 닫지 못한 항목. 운영자가 Orca에서 직접 닫거나 그대로 둔다 */
+  staleItems: StaleItem[];
+  dryRun?: true;
+}
+
+interface OrcaCli {
+  command: string;
+  run: CommandRunner;
+}
+
+const hereLink = (gate: Gate, caller: BotOwner) =>
+  gateItemLinks(gate).some((l) => l.botId === caller.botId && l.chatId === caller.chatId);
+
+/** 이 채팅 밖에 남은 연결. 정리 기록이 이미 있으면 뺀다 */
+const staleLinks = (gate: Gate, caller: BotOwner) =>
+  gateItemLinks(gate).filter(
+    (l) => l.chatId !== caller.chatId && !gate.itemCleanup?.[`${l.botId}:${l.item}`],
+  );
+
+/** 운영 봇이 항목으로 닫을 수 있는 열린 게이트 가운데 아직 지금 채팅 항목이 없는 것 */
+function reattachTargets(ctx: Ctx, caller: BotOwner): Gate[] {
+  return Object.values(ctx.store.snapshot.gates).filter(
+    (g) =>
+      g.status === 'open' &&
+      (BOT_GATE_TYPES.includes(g.type) || BOT_ANSWER_GATE_TYPES.includes(g.type)) &&
+      !hereLink(g, caller),
+  );
+}
+
+async function orcaJson(cli: OrcaCli, args: string[]): Promise<Record<string, unknown>> {
+  const r = await cli.run(cli.command, [...args, '--environment', 'local', '--json'], {
+    timeoutMs: ORCA_CALL_TIMEOUT_MS,
+  });
+  let body: unknown;
+  try {
+    body = JSON.parse(r.stdout);
+  } catch {
+    throw new Error(`Orca 응답을 읽지 못했어요: ${args.slice(0, 3).join(' ')}`);
+  }
+  if (r.code !== 0 || !isPlainObject(body) || body['ok'] !== true) {
+    const error = isPlainObject(body) && isPlainObject(body['error']) ? body['error'] : {};
+    const message = typeof error['message'] === 'string' ? oneLine(error['message']) : '';
+    throw new Error(
+      `Orca가 ${args.slice(0, 3).join(' ')}을 거절했어요${message ? `: ${message}` : ''}`,
+    );
+  }
+  return isPlainObject(body['result']) ? body['result'] : {};
+}
+
+/** `item add` 응답에서 번호를 찾는다. 응답 모양을 실환경에서 확인하지 않아 두 자리를 다 본다 */
+function addedNumber(result: Record<string, unknown>): number {
+  const item = isPlainObject(result['item']) ? result['item'] : result;
+  const n = item['number'];
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n <= 0)
+    throw new Error('Orca가 만든 항목 번호를 읽지 못했어요');
+  return n;
+}
+
+/**
+ * 질문을 달 항목을 고른다. PR이 걸린 게이트는 이 채팅에서 그 PR을 다루는 열린 항목 가운데 가장 최근 것을 쓰고
+ * 없으면 새로 만든다. 다른 열린 게이트가 이미 쓰는 항목은 고르지 않는다. 새 질문 묶음이 답하지 않은 앞 질문을 대신해서다
+ */
+async function pickItem(
+  cli: OrcaCli,
+  gate: Gate,
+  view: QuestionView,
+  taken: Set<number>,
+): Promise<{ item: number; source: ItemSource }> {
+  if (view.pr) {
+    const listed = await orcaJson(cli, ['bot', 'item', 'list', '--here', '--link', view.pr]);
+    const rows = Array.isArray(listed['items']) ? listed['items'] : [];
+    for (const row of rows) {
+      const n = isPlainObject(row) ? row['number'] : undefined;
+      if (typeof n === 'number' && !taken.has(n)) return { item: n, source: 'pr-link' };
+    }
+  }
+  const title = oneLine(`${ASKS[gate.type] ?? gate.type} ${view.title ?? gate.orderId}`, ASK_MAX);
+  const added = await orcaJson(cli, [
+    'bot',
+    'item',
+    'add',
+    '--title',
+    title,
+    ...(view.pr ? ['--link', view.pr] : []),
+  ]);
+  return { item: addedNumber(added), source: 'added' };
+}
+
+/** 맥락 글. binding은 앞뒤 글자 없는 한 줄로 넣어야 항목 답을 받는다 */
+function contextText(gate: Gate, view: QuestionView, binding: string): string {
+  const out = [`게이트 ${gate.id} (${gate.type}), 주문 ${gate.orderId}`];
+  if (view.title) out.push(`제목: ${view.title}`);
+  if (view.pr)
+    out.push(`PR: ${view.pr}${view.evidence?.head ? ` (HEAD ${view.evidence.head})` : ''}`);
+  if (view.reason) out.push('', view.reason);
+  if (view.refs?.length) out.push('', ...view.refs.map((r) => `- ${r}`));
+  if (view.draft)
+    out.push(
+      '',
+      `슬랙 초안 (${view.draft.channel})`,
+      view.draft.changed ? '초안 파일이 바뀌어 본문을 싣지 않았어요' : (view.draft.text ?? ''),
+    );
+  if (view.rejectOutcome) out.push('', `거절하면: ${view.rejectOutcome}`);
+  if (view.stopBeforeApprove) out.push(`승인하면 앞 워커를 먼저 멈춰요: ${view.stopBeforeApprove}`);
+  if (view.messages)
+    out.push(
+      '',
+      '서명할 문자열',
+      `승인: ${view.messages.approved}`,
+      `거절: ${view.messages.rejected}`,
+    );
+  if (view.orcaItem) out.push('', `답하는 방법: ${view.orcaItem.answer}`);
+  out.push('', binding);
+  return out.join('\n');
+}
+
+async function askOnItem(
+  cli: OrcaCli,
+  dir: string,
+  gate: Gate,
+  item: number,
+  view: QuestionView,
+  orcaItem: NonNullable<QuestionView['orcaItem']>,
+) {
+  const file = join(dir, `${gate.id}.md`);
+  writeFileSync(file, contextText(gate, view, orcaItem.binding));
+  const options = orcaItem.buttonApproval.enabled ? orcaItem.options : [];
+  await orcaJson(cli, [
+    'bot',
+    'item',
+    'set',
+    String(item),
+    '--status',
+    'needs-you',
+    '--comment-file',
+    file,
+    '--ask',
+    ASKS[gate.type] ?? '어떻게 할까요?',
+    ...options.flatMap((o) => ['--option', o]),
+  ]);
+}
+
+async function gateView(ctx: Ctx, caller: BotOwner, gate: Gate): Promise<QuestionView> {
+  if (isAnswerGate(gate)) return answerGateView(ctx, gate.id);
+  return await botGateView(ctx, caller, gate.id);
+}
+
+const SKIP_CHANNELS = new Set(['terminal', 'unavailable']);
+
+/**
+ * 인계를 받은 운영 채팅에서 부른다. 봇이 항목으로 닫는 열린 게이트마다 이 채팅의 항목을 고르고 연결한 뒤
+ * Needs you 질문을 다시 단다. 질문을 단 뒤 옛 채팅 항목을 닫는다. 질문을 못 달면 옛 항목을 그대로 둔다
+ */
+export async function reattachGateItems(
+  ctx: Ctx,
+  caller: BotOwner,
+  opts: { dryRun?: boolean; run?: CommandRunner } = {},
+): Promise<ReattachResult> {
+  assertBotOwner(ctx.store.dir, caller);
+  const targets = reattachTargets(ctx, caller);
+  const result: ReattachResult = { gates: [], closed: [], staleItems: [] };
+  if (opts.dryRun) {
+    result.dryRun = true;
+    for (const gate of targets) {
+      let v: QuestionView;
+      try {
+        v = await gateView(ctx, caller, gate);
+      } catch (e) {
+        result.gates.push({
+          gateId: gate.id,
+          type: gate.type,
+          status: 'failed',
+          detail: oneLine(errorMessage(e)),
+        });
+        continue;
+      }
+      const kind = v.channel?.kind;
+      const skip = !kind || SKIP_CHANNELS.has(kind) || !v.orcaItem;
+      result.gates.push({
+        gateId: gate.id,
+        type: gate.type,
+        status: skip ? 'skipped' : 'planned',
+        ...(kind ? { channel: kind } : {}),
+      });
+      for (const l of staleLinks(gate, caller))
+        result.staleItems.push({
+          gateId: gate.id,
+          item: l.item,
+          chatId: l.chatId,
+          detail: '닫을 예정',
+        });
+    }
+    return result;
+  }
+  if (!targets.length) return result;
+  const command = detectOrca(ctx.env);
+  if (!command) throw new Error('Orca CLI를 찾지 못해 항목을 다시 달 수 없어요');
+  const cli: OrcaCli = { command, run: opts.run ?? execRunner };
+  // 이 채팅의 열린 게이트가 이미 쓰는 항목. 새 질문이 앞 질문을 대신하지 않게 고르지 않는다
+  const taken = new Set(
+    Object.values(ctx.store.snapshot.gates)
+      .filter((g) => g.status === 'open')
+      .flatMap((g) => gateItemLinks(g))
+      .filter((l) => l.botId === caller.botId && l.chatId === caller.chatId)
+      .map((l) => l.item),
+  );
+  const dir = mkdtempSync(join(tmpdir(), 'gestalt-reattach-'));
+  const closed: { gateId: string; botId: string; item: number; cleanup: GateItemCleanup }[] = [];
+  // 옛 항목 하나를 게이트 여럿이 같이 쓰면 Orca는 한 번만 부르고 기록은 게이트마다 남긴다
+  const attempted = new Map<string, DoneResult>();
+  try {
+    for (const gate of targets) {
+      const entry = await reattachOne(ctx, caller, cli, dir, gate, taken);
+      result.gates.push(entry);
+      if (entry.status !== 'asked') continue;
+      for (const l of staleLinks(gate, caller)) {
+        const key = `${l.botId}:${l.item}`;
+        const seen = attempted.get(key);
+        const done = seen ?? (await markItemDone(cli.command, l.item, cli.run, STALE_REASON));
+        attempted.set(key, done);
+        if (done.kind === 'done') {
+          if (!seen) result.closed.push(l.item);
+        } else if (!seen)
+          result.staleItems.push({
+            gateId: gate.id,
+            item: l.item,
+            chatId: l.chatId,
+            detail: done.detail,
+          });
+        if (done.kind !== 'retry')
+          closed.push({
+            gateId: gate.id,
+            botId: l.botId,
+            item: l.item,
+            cleanup: {
+              at: ctx.store.timestamp(),
+              outcome: done.kind,
+              ...(done.kind === 'refused' ? { detail: done.detail } : {}),
+            },
+          });
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  if (closed.length) await recordClosed(ctx, caller, closed);
+  return result;
+}
+
+async function reattachOne(
+  ctx: Ctx,
+  caller: BotOwner,
+  cli: OrcaCli,
+  dir: string,
+  gate: Gate,
+  taken: Set<number>,
+): Promise<ReattachEntry> {
+  const head = { gateId: gate.id, type: gate.type };
+  let item: number | undefined;
+  let source: ItemSource | undefined;
+  try {
+    const view = await gateView(ctx, caller, gate);
+    const kind = view.channel?.kind;
+    if (!kind || SKIP_CHANNELS.has(kind) || !view.orcaItem)
+      return { ...head, status: 'skipped', ...(kind ? { channel: kind } : {}) };
+    ({ item, source } = await pickItem(cli, gate, view, taken));
+    taken.add(item);
+    let orcaItem = view.orcaItem;
+    // 채팅 승인 레포의 승인 게이트는 chat-offer가 HEAD를 다시 고정하고 항목 연결도 남긴다
+    if (BOT_GATE_TYPES.includes(gate.type) && view.approvalPolicy === 'trusted-chat') {
+      const offered = await chatOffer(ctx, caller, gate.id, { refresh: true, item: String(item) });
+      if (!('orcaItem' in offered)) throw new Error('chat-offer가 항목 질문 재료를 주지 않았어요');
+      orcaItem = offered.orcaItem;
+    } else {
+      await attachGateItem(ctx, caller, gate.id, String(item));
+    }
+    await askOnItem(cli, dir, gate, item, view, orcaItem);
+    return { ...head, status: 'asked', item, source, channel: kind };
+  } catch (e) {
+    return {
+      ...head,
+      status: 'failed',
+      ...(item !== undefined ? { item } : {}),
+      ...(source ? { source } : {}),
+      detail: oneLine(errorMessage(e)),
+    };
+  }
+}
+
+/** 옛 채팅 항목을 닫은 결과를 남긴다. 게이트가 닫힐 때 정리가 같은 항목을 다시 부르지 않게 한다 */
+async function recordClosed(
+  ctx: Ctx,
+  caller: BotOwner,
+  closed: { gateId: string; botId: string; item: number; cleanup: GateItemCleanup }[],
+) {
+  const lock = await waitForDecisionLock(ctx);
+  try {
+    assertBotOwner(ctx.store.dir, caller);
+    ctx.store.reload();
+    for (const c of closed) {
+      if (!ctx.store.snapshot.gates[c.gateId]) continue;
+      ctx.store.append({
+        type: 'gate-item-cleaned',
+        at: c.cleanup.at,
+        gateId: c.gateId,
+        botId: c.botId,
+        item: c.item,
+        cleanup: c.cleanup,
+      });
+    }
+  } finally {
+    lock.release();
+  }
+}

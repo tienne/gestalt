@@ -13,6 +13,7 @@ import {
   botHandoffCommand,
   botItemAttachCommand,
   botItemCleanupCommand,
+  botReattachCommand,
   botItemDecideCommand,
   botNeedsYouCommand,
   botReleaseCommand,
@@ -563,6 +564,12 @@ export async function conductorBotItemCleanupCommand(
   opts: ConductorCommonOptions & { json?: boolean; dryRun?: boolean },
 ): Promise<void> {
   await runAsync(() => botItemCleanupCommand(runContext(open(opts)), opts));
+}
+
+export async function conductorBotReattachCommand(
+  opts: ConductorCommonOptions & { json?: boolean; dryRun?: boolean },
+): Promise<void> {
+  await runAsync(() => botReattachCommand(runContext(open(opts)), opts));
 }
 
 export async function conductorBotGithubCommand(

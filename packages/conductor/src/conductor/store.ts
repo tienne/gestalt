@@ -173,7 +173,7 @@ export function applyEvent(s: ConductorSnapshot, e: ConductorEvent): void {
     }
     case 'gate-item-cleaned': {
       const gate = s.gates[e.gateId];
-      if (gate?.status !== 'resolved') return;
+      if (!gate) return;
       gate.itemCleanup = { ...gate.itemCleanup, [`${e.botId}:${e.item}`]: { ...e.cleanup } };
       return;
     }
@@ -985,7 +985,6 @@ function validate(event: ConductorEvent, s: ConductorSnapshot): void {
   if (event.type === 'gate-item-cleaned') {
     const g = s.gates[event.gateId];
     if (!g) throw new Error(`모르는 게이트예요: ${event.gateId}`);
-    if (g.status !== 'resolved') throw new Error('닫힌 게이트의 항목만 정리할 수 있어요');
   }
   if (event.type === 'gate-completed') {
     const g = s.gates[event.gateId];
