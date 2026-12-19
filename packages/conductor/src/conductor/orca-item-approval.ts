@@ -139,21 +139,25 @@ export class OrcaContractError extends Error {
   }
 }
 
-function strings(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap(strings);
-  if (isPlainObject(value)) return Object.values(value).flatMap(strings);
-  return [];
+/**
+ * 질문 글의 마지막 비지 않은 줄. binding은 이 줄에서만 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서
+ * 거기 심은 binding 줄을 질문으로 받으면 다른 게이트나 운영권 작업의 승인으로 쓰일 수 있다
+ */
+function bindingLine(e: OrcaItemEvent): string | undefined {
+  const text = e.data['text'];
+  if (typeof text !== 'string') return undefined;
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .at(-1);
 }
 
-const mentionsBinding = (e: OrcaItemEvent, line?: string) =>
-  strings(e.data).some((text) =>
-    text
-      .split('\n')
-      .some((l) =>
-        line ? l.trim() === line : l.includes(ORCA_ITEM_BINDING) || l.includes(ORCA_OPS_BINDING),
-      ),
-  );
+const mentionsBinding = (e: OrcaItemEvent, line?: string) => {
+  const last = bindingLine(e);
+  if (last === undefined) return false;
+  return line ? last === line : last.includes(ORCA_ITEM_BINDING) || last.includes(ORCA_OPS_BINDING);
+};
 
 const DECISIONS: Record<string, 'approved' | 'rejected'> = {
   승인: 'approved',

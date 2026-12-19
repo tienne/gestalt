@@ -16,7 +16,9 @@ import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { chatOffer } from './chat-approval.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
 import {
+  ORCA_ITEM_BINDING,
   ORCA_ITEM_CALL_TIMEOUT_MS,
+  ORCA_OPS_BINDING,
   parseOrcaEnvelope,
   readOrcaItem,
 } from './orca-item-approval.js';
@@ -180,8 +182,27 @@ async function pickItem(
   return { item: addedNumber(added), source: 'added' };
 }
 
-/** 맥락 글. binding은 앞뒤 글자 없는 한 줄로 넣어야 항목 답을 받는다. 안내만 다는 글은 binding이 없다 */
-function contextText(gate: Gate, view: QuestionView, binding?: string): string {
+function quotedView(view: QuestionView): QuestionView {
+  return {
+    ...view,
+    ...(view.title ? { title: quoteBindings(view.title) } : {}),
+    ...(view.reason ? { reason: quoteBindings(view.reason) } : {}),
+    ...(view.refs ? { refs: view.refs.map(quoteBindings) } : {}),
+    ...(view.draft?.text ? { draft: { ...view.draft, text: quoteBindings(view.draft.text) } } : {}),
+  };
+}
+
+/** 워커나 외부 입력에서 온 글의 줄 가운데 binding처럼 보이는 줄을 인용으로 바꿔 질문 binding과 헷갈리지 않게 한다 */
+function quoteBindings(text: string): string {
+  return text
+    .split('\n')
+    .map((l) => (l.includes(ORCA_ITEM_BINDING) || l.includes(ORCA_OPS_BINDING) ? `> ${l}` : l))
+    .join('\n');
+}
+
+/** 맥락 글. binding은 맨 끝 줄에 앞뒤 글자 없이 넣어야 항목 답을 받는다. 안내만 다는 글은 binding이 없다 */
+function contextText(gate: Gate, rawView: QuestionView, binding?: string): string {
+  const view = quotedView(rawView);
   const out = [`게이트 ${gate.id} (${gate.type}), 주문 ${gate.orderId}`];
   if (view.title) out.push(`제목: ${view.title}`);
   if (view.pr)

@@ -391,7 +391,7 @@ Orca 1.4.269의 `agent read`는 메시지의 역할과 본문만 반환하고 �
 
 1. 항목을 정한다. 이 게이트에 이미 연결된 항목이 있으면 다시 쓴다. `trusted-chat`이면 `bot gate`의 `chatApproval`이 지금 채팅의 안내이고 `item`이 있을 때 그 번호다. PR이 걸린 게이트면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 없으면 `orca bot item add --title "<제목>" --link <PR 전체 URL> --json`으로 만든다. PR이 없는 게이트는 `--link`를 뺀다.
 2. `trusted-chat`이면 `gestalt conductor bot chat-offer <게이트-ID> --item <번호>`로 항목을 게이트에 연결한다. 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 다른 채널(`item-answer`, `signed`, `orca-item`)은 `gestalt conductor bot item-attach <게이트-ID> --item <번호>`로 연결한다. 연결해 둬야 게이트가 닫힌 뒤 [항목 정리](#닫힌-게이트의-항목-정리)가 이 항목을 찾는다.
-3. 질문을 단다. 재료는 `trusted-chat`이면 `chat-offer` 출력의 `orcaItem`, 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에 사유와 근거, `orcaItem.binding` 한 줄을 그대로 싣는다. 서명 문자열(`messages`)이 있으면 함께 싣는다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 넘긴다.
+3. 질문을 단다. 재료는 `trusted-chat`이면 `chat-offer` 출력의 `orcaItem`, 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에 사유와 근거를 싣고 서명 문자열(`messages`)이 있으면 함께 싣는다. `orcaItem.binding`은 맥락 글의 맨 끝 줄에 한 줄로 그대로 둔다. Gestalt는 질문 글의 마지막 비지 않은 줄만 binding으로 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서 거기 심은 binding 꼴의 줄이 다른 게이트나 운영권 작업의 승인으로 쓰이지 않게 하려는 것이다. 워커 글에 `gestalt/orca-item/v1`이나 `gestalt/orca-ops/v1`이 든 줄은 앞에 `> `를 붙여 옮긴다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 넘긴다.
 
 ```sh
 orca bot item set <항목-번호> --status needs-you --comment-file <맥락 파일> --ask "<한 줄 질문>?" --option 승인 --option 거절
@@ -410,7 +410,7 @@ Orca가 답을 알려 주면 봇은 메일에 적힌 항목 번호와 질문, �
 gestalt conductor bot item-decide <게이트-ID> --item <항목-번호> --question <질문-이벤트> --answer <답-이벤트>
 ```
 
-Gestalt는 봇이 옮겨 적은 말 대신 `orca bot item show`로 Orca가 저장한 항목을 직접 읽는다. 항목이 등록된 운영 봇과 채팅의 것인지, 질문이 그 봇이 쓴 것이고 지금 게이트의 `binding` 줄(게이트 ID, 유형, 연 시각, 레포, 머지면 PR과 HEAD, 재리뷰면 PR과 HEAD 및 base 브랜치, 승인 대상 해시)를 담았는지, 답이 질문 뒤에 사람(`owner`)이 단 것인지, 사이에 더 새 게이트 질문이 없는지 본다. 승인 대상 해시는 주문 범위와 PR, 담당 워커(ID, 종류, 핸들), 게이트 payload의 범위 값으로 만든다. 질문을 단 뒤 담당 워커가 바뀌거나 파일 중첩 재보고로 payload가 바뀌면 binding이 달라져 이전 질문의 답은 받지 않는다. 그때는 `bot gate`가 주는 새 binding으로 질문을 다시 단다. 그다음 서명 두 줄 답이면 `bot decide`와 같은 승인자 서명 검사를, 채팅 승인 레포의 한 줄 답이면 아래 신뢰 정책을 거쳐 게이트를 닫고 항목, 질문, 답 이벤트를 `decisionSource`로 남긴다. 같은 답이 다시 오면 `alreadyResolved`와 `sameAnswer: true`로 기존 결정을 돌려준다. 다른 경로로 먼저 닫혔으면 `sameAnswer: false`다.
+Gestalt는 봇이 옮겨 적은 말 대신 `orca bot item show`로 Orca가 저장한 항목을 직접 읽는다. 항목이 등록된 운영 봇과 채팅의 것인지, 질문이 그 봇이 쓴 것이고 글의 마지막 줄이 지금 게이트의 `binding` 줄(게이트 ID, 유형, 연 시각, 레포, 머지면 PR과 HEAD, 재리뷰면 PR과 HEAD 및 base 브랜치, 승인 대상 해시)를 담았는지, 답이 질문 뒤에 사람(`owner`)이 단 것인지, 사이에 더 새 게이트 질문이 없는지 본다. 승인 대상 해시는 주문 범위와 PR, 담당 워커(ID, 종류, 핸들), 게이트 payload의 범위 값으로 만든다. 질문을 단 뒤 담당 워커가 바뀌거나 파일 중첩 재보고로 payload가 바뀌면 binding이 달라져 이전 질문의 답은 받지 않는다. 그때는 `bot gate`가 주는 새 binding으로 질문을 다시 단다. 그다음 서명 두 줄 답이면 `bot decide`와 같은 승인자 서명 검사를, 채팅 승인 레포의 한 줄 답이면 아래 신뢰 정책을 거쳐 게이트를 닫고 항목, 질문, 답 이벤트를 `decisionSource`로 남긴다. 같은 답이 다시 오면 `alreadyResolved`와 `sameAnswer: true`로 기존 결정을 돌려준다. 다른 경로로 먼저 닫혔으면 `sameAnswer: false`다.
 
 Orca 1.4.269의 공식 CLI에서 `bot item show`로 항목과 이벤트를 읽을 수 있다. 답 이벤트에는 `actor.kind: owner`와 질문을 가리키는 `data.answers`가 있다. 이 필드로는 승인자의 신원을 확인할 수 없다. 해당 버전의 항목 CLI와 응답 구현, 플러그인 호스트 API에서 승인 증빙 발행, 조회, 발행 키 확인 기능을 찾지 못했다. 서명 정책 레포에서 `bot gate`는 버튼 승인을 비활성으로 표시하고 그 이유를 `orcaItem.buttonApproval.diagnostic`에 싣는다. 이런 레포는 클릭만 한 답을 받으면 게이트를 열어 둔다. [Orca 1.4.269 항목 CLI](https://github.com/stablyai/orca/blob/v1.4.269/src/cli/specs/bot-items.ts), [Orca 1.4.269 항목 답 기록](https://github.com/stablyai/orca/blob/v1.4.269/src/main/bots/bot-items-owner.ts)
 
@@ -513,7 +513,7 @@ tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 
 
 1. `bot gate`와 같은 판정으로 채널을 고른다. 운영자 터미널(`terminal`)로 닫는 게이트나 GitHub를 못 읽은 게이트(`unavailable`)는 건너뛰고 옛 항목도 그대로 둔다. 다만 승인자가 없는 서명 정책 게이트처럼 `itemNotice`가 실린 게이트는 건너뛰지 않는다. 항목을 고르고 `orca bot item set <번호> --status needs-you --comment-file <맥락>`으로 질문 없이 등록 안내만 단 뒤 연결하고 `noticed`로 남긴다.
 2. 항목을 고른다. PR이 걸린 게이트는 `orca bot item list --here --link <PR 전체 URL>`로 이 채팅에서 그 PR을 다루는 열린 항목 가운데 가장 최근 것을 쓴다. 이 채팅의 다른 열린 게이트가 이미 쓰는 항목은 고르지 않는다. Orca에서는 새 질문 묶음이 답하지 않은 앞 질문을 대신하기 때문이다. 고를 항목이 없으면 `orca bot item add`로 만든다.
-3. `orca bot item set <번호> --status needs-you --comment-file <맥락> --ask <질문> --option …`으로 질문을 단다. 맥락 글에는 사유와 refs, PR과 HEAD, 슬랙 초안, 거절 결과, 서명할 문자열, 답하는 방법, binding 한 줄이 들어간다. 선택지는 버튼 답을 받는 채널일 때만 단다.
+3. `orca bot item set <번호> --status needs-you --comment-file <맥락> --ask <질문> --option …`으로 질문을 단다. 맥락 글에는 사유와 refs, PR과 HEAD, 슬랙 초안, 거절 결과, 서명할 문자열, 답하는 방법, binding 한 줄이 들어간다. binding은 맨 끝 줄이고 제목과 사유, refs, 초안 본문에서 binding 꼴을 담은 줄은 앞에 `> `를 붙여 싣는다. 선택지는 버튼 답을 받는 채널일 때만 단다.
 4. 연결한다. 질문을 단 뒤에 `item-attach`와 같은 연결을 남긴다. 연결을 먼저 남기면 질문을 못 달아도 지금 채팅 항목이 있는 게이트가 되어 다음 `reattach` 대상에서 빠지기 때문이다. 채팅 승인 레포(`trusted-chat`)의 승인 게이트만 순서가 반대다. binding을 받으려면 `chat-offer --refresh --item <번호>`와 같은 경로로 PR HEAD를 다시 읽어 새 안내를 먼저 남겨야 하고 이 안내가 항목 연결을 겸한다. 이 게이트가 질문을 못 달면 `failed`의 `detail`에 연결이 남아 다음 `reattach`에서 빠진다고 알린다. 그때는 `bot gate`의 `orcaItem`으로 같은 항목에 질문을 직접 단다.
 5. 질문을 달았으면 그 게이트의 옛 채팅 항목을 `done --force --reason`으로 닫고 결과를 정리 기록(`gate-item-cleaned`)에 남긴다. 닫은 항목은 `closed`에 나오고 Orca가 거절했거나 응답을 못 읽은 항목은 `staleItems`에 나온다. `staleItems`는 운영자에게 알리고 Orca에서 직접 닫거나 그대로 둔다. 등록 안내만 단 게이트(`noticed`)도 옛 항목을 닫는다. 질문을 못 단 게이트(`failed`)는 옛 항목을 닫지 않는다. 답할 항목이 하나도 없는 때가 생기지 않게 하려는 것이다.
 
@@ -531,7 +531,7 @@ tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 
 | `approval-policy` | 레포나 기본값의 승인 정책을 `signed`로 조인다                      | `--repo <owner/name>`이나 `--default`, `--mode signed` |
 
 1. 운영 채팅에서 사람이 직접 요청하면 봇이 인자만 넣어 `bot ops <동작>`을 부른다. 지금 운영권을 가진 채팅에서만 돈다. 운영권이 없는 채팅이나 이미 인계한 채팅은 거절하고 아무도 운영권을 갖지 않을 때의 첫 등록은 지금처럼 운영자 터미널의 `bot bind`로만 한다. 새 채팅은 인자로만 들어가서 그 채팅이 스스로 운영권을 가져가는 경로는 없다.
-2. 결과에 요약과 운영권 리비전, 질문 한 줄(`ask`), `orcaItem`(binding과 `승인`, `거절` 선택지)이 나온다. binding은 `["gestalt/orca-ops/v1", 동작, 인자…, 운영권 리비전, 봇 id, 채팅 id]` 꼴이다. 봇은 이 채팅 항목에 binding 줄을 담은 맥락 글과 질문을 단다. `handoff`는 이 단계에서 `bot handoff` 미리보기를 돌려 승인값까지 binding에 넣는다. 미리보기가 승인 가능(`ready`)이나 진행 중(`partial`)이 아니면 질문 재료를 주지 않는다.
+2. 결과에 요약과 운영권 리비전, 질문 한 줄(`ask`), `orcaItem`(binding과 `승인`, `거절` 선택지)이 나온다. binding은 `["gestalt/orca-ops/v1", 동작, 인자…, 운영권 리비전, 봇 id, 채팅 id]` 꼴이다. 봇은 이 채팅 항목에 binding 줄을 맨 끝 줄로 담은 맥락 글과 질문을 단다. `handoff`는 이 단계에서 `bot handoff` 미리보기를 돌려 승인값까지 binding에 넣는다. 미리보기가 승인 가능(`ready`)이나 진행 중(`partial`)이 아니면 질문 재료를 주지 않는다.
 3. 사람이 답하면 같은 인자에 `--item <번호> --question <질문 이벤트> --answer <답 이벤트>`를 붙여 다시 부른다. Orca가 저장한 항목을 다시 읽고 게이트 항목 답과 같은 규칙으로 맞춘다. 이 채팅의 항목이어야 하고 질문 뒤에 단 owner 답이어야 하며 더 새 질문이 없어야 한다. binding은 지금 리비전으로 다시 만들어 맞추므로 질문 뒤 운영권이 바뀌었으면 옛 답을 받지 않는다. 서명 두 줄 답은 받지 않는다.
 4. 승인 답이면 실행한다. `transfer`와 `release`는 tick 잠금 안에서 질문 때의 리비전과 지금 리비전을 한 번 더 맞춘다. `handoff`는 2단계의 승인값으로 `bot handoff --approve`와 같은 처리를 하고 승인값에 리비전이 이미 들어 있다. 거절 답이면 아무것도 바꾸지 않는다.
 5. 처리한 항목은 `done --force --reason`으로 닫고 결과의 `item.done`에 남긴다. `handoff`가 완료되지 않고 진행 중으로 끝나면 같은 항목으로 다시 부를 수 있게 닫지 않는다(`kept`).
@@ -1377,4 +1377,5 @@ tick은 메시지를 이렇게 처리한다.
 - 이미 멈춘 dispatch에 `orca orchestration worker-stop --dispatch`를 부르면 성공으로 끝나는지. 실패로 끝나면 재개 게이트가 열린 채로 남고 운영자 터미널이나 넘겨받기로 닫아야 한다
 - `orca bot item set --status needs-you --comment-file`을 `--ask` 없이 불렀을 때 Needs you 목록에 맥락 글만 보이는지. `--help`는 허용한다고 적지만(2026-12-19 확인) 화면은 보지 않았다
 - 서명 정책 레포의 답 게이트에서 운영자가 Orca 항목에 단 여러 줄 답이 줄바꿈 그대로 `orca bot item show`에 오는지. 줄이 합쳐지면 서명 줄을 못 찾아 받지 않는다
+- `orca bot item show`의 질문 이벤트가 맥락 글을 `data.text`에 줄바꿈 그대로 담는지. Gestalt는 이 글의 마지막 줄만 binding으로 읽는다. 이벤트 시각과 `--ask` 질문 문구가 오는 자리도 확인하지 않아 운영권 작업 답의 만료와 질문 문구 대조는 아직 두지 않았다
 - 운영 봇 채팅의 Orca 세션에서 `bot ops handoff`가 부르는 `orca automations show`와 `automations edit`이 운영자 터미널과 같은 권한으로 도는지
