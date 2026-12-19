@@ -844,6 +844,69 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
     expect(doneCalls(orca)).toEqual([]);
   });
 
+  /** 항목 9를 연결한 게이트를 닫아 정리 대상으로 만든다 */
+  async function closedWithItem9(orca: ReturnType<typeof fakeOrca>) {
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, gate.id, 'approved');
+    return { store, gate };
+  }
+
+  it('항목을 다시 읽은 응답이 JSON이 아니면 기록하지 않고 상한 없이 다시 시도한다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = await closedWithItem9(orca);
+    writeFileSync(join(orca.dir, 'bot-item-show.json'), '이상한 글');
+    for (let i = 0; i < 4; i++) {
+      await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+      expect(last()).toEqual({
+        done: [],
+        refused: [],
+        retry: [
+          { item: 9, detail: expect.stringContaining('항목을 다시 읽지 못했어요(종료 코드') },
+        ],
+      });
+      store.reload();
+      expect(store.snapshot.gates[gate.id]!.itemCleanup?.[`${owner.botId}:9`]).toBeUndefined();
+      expect(pendingItemCleanup(store.snapshot, owner.botId)).toHaveLength(1);
+    }
+    expect(doneCalls(orca)).toEqual([]);
+  });
+
+  it('항목을 다시 읽은 응답 모양이 다르면 거절로 세고 상한에서 굳힌다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = await closedWithItem9(orca);
+    orca.respond('bot-item-show', { ok: true, result: { item: {} } });
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({
+      done: [],
+      refused: [],
+      retry: [
+        {
+          item: 9,
+          detail: expect.stringMatching(/^항목 응답 모양이 달라요: .*\(거절 1\/3번째\)$/),
+        },
+      ],
+    });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.itemCleanup?.[`${owner.botId}:9`]).toMatchObject({
+      outcome: 'retry',
+      attempts: 1,
+    });
+    for (let i = 0; i < 2; i++)
+      await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({
+      done: [],
+      refused: [{ item: 9, detail: expect.stringContaining('항목 응답 모양이 달라요') }],
+      retry: [],
+    });
+    store.reload();
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([]);
+    expect(doneCalls(orca)).toEqual([]);
+  });
+
   it('uid 없는 옛 연결은 번호만으로 닫지 않고 직접 닫으라고 남긴다', async () => {
     const orca = fakeOrca();
     const store = baseStore();
