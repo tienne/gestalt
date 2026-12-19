@@ -43,18 +43,19 @@ function executable(path: string, body: string) {
 /**
  * 운영 봇 채팅에서 도는 가짜 Orca CLI. 부른 인자를 calls.log에 한 줄씩 남기고
  * `<명령 키>.json`이 있으면 그 응답을, `<명령 키>.code`가 있으면 그 종료 코드를 돌려준다.
- * 키는 `bot item <하위 명령>`이면 `bot-item-<하위 명령>`, 나머지는 앞 두 단어다
+ * 키는 `bot item <하위 명령>`이면 `bot-item-<하위 명령>`, 나머지는 앞 두 단어다.
+ * `bot item show <번호>`는 `bot-item-show-<번호>.json`이 있으면 그 응답을 먼저 쓴다
  */
-function fakeOrca(chatId = owner.chatId) {
+function fakeOrca(chatId = owner.chatId, bot: { botId: string; name: string } = owner) {
   const dir = tempStateDir();
   const exe = join(dir, 'orca');
   const chats = {
     ok: true,
-    result: { bot: owner.name, chats: [{ id: chatId, self: true, closed: false }] },
+    result: { bot: bot.name, chats: [{ id: chatId, self: true, closed: false }] },
   };
   const roster = {
     ok: true,
-    result: { bots: [{ id: owner.botId, name: owner.name, paused: false }] },
+    result: { bots: [{ id: bot.botId, name: bot.name, paused: false }] },
   };
   writeFileSync(join(dir, 'bot-chats.json'), JSON.stringify(chats));
   writeFileSync(join(dir, 'bot-list.json'), JSON.stringify(roster));
@@ -66,7 +67,8 @@ printf '%s\\n' "$*" >> '${dir}/calls.log'
 if [ "$key" = bot-item-set ] || [ "$key" = bot-item-add ]; then
   for a in "$@"; do case "$a" in *.md) cat "$a" >> '${dir}/comments.log' ;; esac; done
 fi
-if [ -f '${dir}/'"$key".json ]; then cat '${dir}/'"$key".json; else echo '{"ok":true,"result":{}}'; fi
+if [ "$key" = bot-item-show ] && [ -f '${dir}/bot-item-show-'"$4".json ]; then cat '${dir}/bot-item-show-'"$4".json
+elif [ -f '${dir}/'"$key".json ]; then cat '${dir}/'"$key".json; else echo '{"ok":true,"result":{}}'; fi
 if [ -f '${dir}/'"$key".code ]; then exit "$(cat '${dir}/'"$key".code)"; fi
 exit 0`,
   );
@@ -80,6 +82,12 @@ exit 0`,
     },
     item(show: unknown) {
       writeFileSync(join(dir, 'bot-item-show.json'), JSON.stringify({ ok: true, result: show }));
+    },
+    itemFor(n: number, show: unknown) {
+      writeFileSync(
+        join(dir, `bot-item-show-${n}.json`),
+        JSON.stringify({ ok: true, result: show }),
+      );
     },
     calls(): string[] {
       const file = join(dir, 'calls.log');
@@ -501,11 +509,11 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
 
 describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
   const next = { ...owner, chatId: 'ops-new' };
-  const itemIn = (n: number, chatId: string) => ({
+  const itemIn = (n: number, chatId: string, bot: { botId: string; name: string } = owner) => ({
     item: {
       uid: `uid-${n}`,
       number: n,
-      owner: { botId: owner.botId, name: owner.name },
+      owner: { botId: bot.botId, name: bot.name },
       chat: { id: chatId, kind: 'home', title: null },
     },
     events: [],
@@ -526,6 +534,7 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     const orca = fakeOrca(next.chatId);
     orca.respond('bot-item-add', { ok: true, result: { item: { number: 21 } } });
     orca.item(itemIn(21, next.chatId));
+    orca.itemFor(7, itemIn(7, owner.chatId));
     return { store, gate, orca };
   }
   const noProcedure = (store: ConductorStore) => {
@@ -665,6 +674,83 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
       gates: [{ gateId: gate.id, status: 'planned', channel: 'item-answer' }],
       staleItems: [{ gateId: gate.id, item: 7, chatId: owner.chatId }],
     });
+    expect(callsOf(orca, 'bot item')).toEqual([]);
+  });
+
+  it('다른 봇의 연결은 닫지 않고 새 봇의 같은 번호 항목도 건드리지 않는다', async () => {
+    const other = { botId: 'relay-bot', name: 'Relay', chatId: 'relay-home' };
+    const old = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    old.item(itemIn(7, owner.chatId));
+    await attach(store, gate);
+    store.reload();
+    changeBotOwner(store.dir, owner.chatId, other);
+    // 새 봇도 항목 번호를 7부터 매긴다. 번호만 넘기면 새 봇의 7번이 닫힌다
+    const orca = fakeOrca(other.chatId, other);
+    orca.respond('bot-item-add', { ok: true, result: { item: { number: 7 } } });
+    orca.item(itemIn(7, other.chatId, other));
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true, dryRun: true });
+    expect(last().staleItems).toEqual([
+      expect.objectContaining({
+        item: 7,
+        chatId: owner.chatId,
+        detail: expect.stringContaining('다른 봇의 항목'),
+      }),
+    ]);
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({
+      gates: [{ gateId: gate.id, status: 'asked', item: 7 }],
+      closed: [],
+      staleItems: [
+        {
+          gateId: gate.id,
+          item: 7,
+          chatId: owner.chatId,
+          detail: expect.stringContaining('다른 봇의 항목'),
+        },
+      ],
+    });
+    expect(callsOf(orca, 'bot item done')).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.itemCleanup).toBeUndefined();
+    // 옛 봇의 정리는 그 봇 채팅의 item-cleanup 몫으로 남는다
+    resolveGate(store, gate.id, 'approved', '처리했어요');
+    expect(pendingItemCleanup(store.snapshot, owner.botId).map((e) => e.item)).toEqual([7]);
+  });
+
+  it('같은 번호가 다른 항목을 가리키면 옛 항목을 닫지 않고 정리 기록으로 막는다', async () => {
+    const { store, gate, orca } = await handedOver(noProcedure, attach);
+    orca.itemFor(7, {
+      ...itemIn(7, owner.chatId),
+      item: { ...itemIn(7, owner.chatId).item, uid: 'uid-reused' },
+    });
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({
+      gates: [{ status: 'asked', item: 21 }],
+      closed: [],
+      staleItems: [{ item: 7, detail: expect.stringContaining('다른 항목을 가리켜') }],
+    });
+    expect(callsOf(orca, 'bot item done')).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.itemCleanup?.[`${owner.botId}:7`]).toMatchObject({
+      outcome: 'refused',
+    });
+    resolveGate(store, gate.id, 'approved', '처리했어요');
+    expect(pendingItemCleanup(store.snapshot, owner.botId).map((e) => e.item)).toEqual([21]);
+  });
+
+  it('미리보기는 건너뛸 게이트의 옛 항목을 닫을 예정으로 싣지 않는다', async () => {
+    const { store, orca } = await handedOver(noProcedure, attach);
+    // 정책 파일이 깨지면 터미널 채널이라 질문을 달지 않는다
+    writeFileSync(join(store.dir, BOT_POLICY_FILE), '{ 깨진 정책');
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true, dryRun: true });
+    expect(last()).toMatchObject({
+      gates: [{ status: 'skipped', channel: 'terminal' }],
+      staleItems: [],
+    });
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({ gates: [{ status: 'skipped' }], closed: [], staleItems: [] });
     expect(callsOf(orca, 'bot item')).toEqual([]);
   });
 

@@ -15,7 +15,11 @@ import { oneLine } from './bot-needs-you.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { chatOffer } from './chat-approval.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
-import { ORCA_ITEM_CALL_TIMEOUT_MS, parseOrcaEnvelope } from './orca-item-approval.js';
+import {
+  ORCA_ITEM_CALL_TIMEOUT_MS,
+  parseOrcaEnvelope,
+  readOrcaItem,
+} from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
 import {
   BOT_ANSWER_GATE_TYPES,
@@ -27,6 +31,8 @@ import {
 
 const ASK_MAX = 139;
 const STALE_REASON = '운영 채팅이 바뀌어 새 채팅 항목으로 질문을 옮겨요';
+const OTHER_BOT_ITEM =
+  '다른 봇의 항목이라 닫지 않았어요. 게이트가 닫히면 그 봇 채팅의 item-cleanup이 닫아요';
 
 /** Needs you 질문 한 줄. Orca는 140자 안의 물음표로 끝나는 한 줄만 받는다 */
 const ASKS: Partial<Record<GateType, string>> = {
@@ -104,7 +110,9 @@ const hereLink = (gate: Gate, caller: BotOwner) =>
 /** 이 채팅 밖에 남은 연결. 정리 기록이 이미 있으면 뺀다 */
 const staleLinks = (gate: Gate, caller: BotOwner) =>
   gateItemLinks(gate).filter(
-    (l) => l.chatId !== caller.chatId && !gate.itemCleanup?.[`${l.botId}:${l.item}`],
+    (l) =>
+      !(l.botId === caller.botId && l.chatId === caller.chatId) &&
+      !gate.itemCleanup?.[`${l.botId}:${l.item}`],
   );
 
 /** 운영 봇이 항목으로 닫을 수 있는 열린 게이트 가운데 아직 지금 채팅 항목이 없는 것 */
@@ -271,6 +279,40 @@ async function gateView(ctx: Ctx, caller: BotOwner, gate: Gate): Promise<Questio
 
 const SKIP_CHANNELS = new Set(['terminal', 'unavailable']);
 
+/** 질문이나 등록 안내를 달 게이트인지. 미리보기와 실제 실행이 같은 판정을 쓴다 */
+function isReattachable(view: QuestionView): boolean {
+  const kind = view.channel?.kind;
+  return (!!kind && !SKIP_CHANNELS.has(kind) && !!view.orcaItem) || !!view.itemNotice;
+}
+
+/**
+ * 옛 채팅 항목 하나를 닫는다. 항목 번호는 봇마다 따로 매기고 Orca는 부른 채팅의 봇으로 번호를 푼다.
+ * 그래서 다른 봇의 연결은 닫지 않는다. 같은 봇이어도 uid가 남아 있으면 다시 읽어 같은 항목인지 맞춘 뒤 닫는다.
+ * 다른 항목이면 refused로 남겨 item-cleanup도 그 번호를 부르지 않게 한다. 읽지 못하면 retry로 둔다
+ */
+async function closeStaleItem(
+  ctx: Ctx,
+  cli: OrcaCli,
+  link: { item: number; chatId: string; uid?: string },
+  caller: BotOwner,
+): Promise<DoneResult> {
+  if (link.uid) {
+    let shown: Awaited<ReturnType<typeof readOrcaItem>>;
+    try {
+      shown = await readOrcaItem(link.item, ctx.env, cli);
+    } catch (e) {
+      return { kind: 'retry', detail: `옛 항목을 다시 읽지 못했어요: ${oneLine(errorMessage(e))}` };
+    }
+    if (
+      shown.item.uid !== link.uid ||
+      shown.item.botId !== caller.botId ||
+      shown.item.chatId !== link.chatId
+    )
+      return { kind: 'refused', detail: '같은 번호가 다른 항목을 가리켜 닫지 않았어요' };
+  }
+  return markItemDone(cli.command, link.item, cli.run, STALE_REASON);
+}
+
 /**
  * 인계를 받은 운영 채팅에서 부른다. 봇이 항목으로 닫는 열린 게이트마다 이 채팅의 항목을 고르고 연결한 뒤
  * Needs you 질문을 다시 단다. 질문을 단 뒤 옛 채팅 항목을 닫는다. 질문을 못 달면 옛 항목을 그대로 둔다
@@ -299,19 +341,21 @@ export async function reattachGateItems(
         continue;
       }
       const kind = v.channel?.kind;
-      const skip = (!kind || SKIP_CHANNELS.has(kind) || !v.orcaItem) && !v.itemNotice;
+      const planned = isReattachable(v);
       result.gates.push({
         gateId: gate.id,
         type: gate.type,
-        status: skip ? 'skipped' : 'planned',
+        status: planned ? 'planned' : 'skipped',
         ...(kind ? { channel: kind } : {}),
       });
+      // 실제 실행도 질문을 단 게이트의 옛 항목만 닫는다
+      if (!planned) continue;
       for (const l of staleLinks(gate, caller))
         result.staleItems.push({
           gateId: gate.id,
           item: l.item,
           chatId: l.chatId,
-          detail: '닫을 예정',
+          detail: l.botId === caller.botId ? '닫을 예정' : OTHER_BOT_ITEM,
         });
     }
     return result;
@@ -338,9 +382,19 @@ export async function reattachGateItems(
       result.gates.push(entry);
       if (entry.status !== 'asked' && entry.status !== 'noticed') continue;
       for (const l of staleLinks(gate, caller)) {
+        // 다른 봇의 연결은 기록도 남기지 않는다. 그 봇 채팅의 item-cleanup이 게이트가 닫힌 뒤 닫는다
+        if (l.botId !== caller.botId) {
+          result.staleItems.push({
+            gateId: gate.id,
+            item: l.item,
+            chatId: l.chatId,
+            detail: OTHER_BOT_ITEM,
+          });
+          continue;
+        }
         const key = `${l.botId}:${l.item}`;
         const seen = attempted.get(key);
-        const done = seen ?? (await markItemDone(cli.command, l.item, cli.run, STALE_REASON));
+        const done = seen ?? (await closeStaleItem(ctx, cli, l, caller));
         attempted.set(key, done);
         if (done.kind === 'done') {
           if (!seen) result.closed.push(l.item);
@@ -386,7 +440,7 @@ async function reattachOne(
     const view = await gateView(ctx, caller, gate);
     const kind = view.channel?.kind;
     const notice = view.itemNotice;
-    if ((!kind || SKIP_CHANNELS.has(kind) || !view.orcaItem) && !notice)
+    if (!isReattachable(view))
       return { ...head, status: 'skipped', ...(kind ? { channel: kind } : {}) };
     ({ item, source } = await pickItem(cli, gate, view, taken));
     taken.add(item);
