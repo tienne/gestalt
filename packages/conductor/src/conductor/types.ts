@@ -495,11 +495,15 @@ export interface GateStoppedWorker {
   at: string;
 }
 
-/** done은 Orca가 항목을 닫았고 refused는 Orca가 거절했다. 둘 다 다시 시도하지 않는다 */
+/**
+ * done은 Orca가 항목을 닫았고 refused는 다시 시도하지 않는 거절이다. retry는 Orca가 거절했지만 시도 횟수(attempts)가
+ * 상한에 안 닿아 다음 정리가 다시 부른다
+ */
 export interface GateItemCleanup {
   at: string;
-  outcome: 'done' | 'refused';
+  outcome: 'done' | 'refused' | 'retry';
   detail?: string;
+  attempts?: number;
 }
 
 export interface ChatApprovalOffer {

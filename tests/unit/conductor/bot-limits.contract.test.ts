@@ -539,7 +539,7 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
     expect(doneCalls(orca)).toHaveLength(1);
   });
 
-  it('Orca가 거절하면 기록하고 다시 시도하지 않는다', async () => {
+  it('Orca가 거절하면 횟수를 기록하고 상한까지만 다시 부른다', async () => {
     const orca = fakeOrca();
     const store = baseStore();
     const gate = noProcedure(store);
@@ -547,15 +547,55 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
     await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
     store.reload();
     resolveGate(store, gate.id, 'approved');
-    orca.respond('bot-item-done', { ok: false, error: { code: 'not_found' } }, 1);
+    orca.respond('bot-item-done', { ok: false, error: { code: 'runtime_unavailable' } }, 1);
+    const key = `${owner.botId}:9`;
+    for (const attempts of [1, 2]) {
+      await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+      expect(last()).toEqual({
+        done: [],
+        refused: [],
+        retry: [{ item: 9, detail: expect.stringContaining(`거절 ${attempts}/3번째`) }],
+      });
+      store.reload();
+      expect(store.snapshot.gates[gate.id]!.itemCleanup?.[key]).toMatchObject({
+        outcome: 'retry',
+        attempts,
+      });
+      expect(pendingItemCleanup(store.snapshot, owner.botId)).toHaveLength(1);
+    }
     await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
-    expect(last()).toEqual({ done: [], refused: [{ item: 9, detail: 'not_found' }], retry: [] });
+    expect(last()).toEqual({
+      done: [],
+      refused: [{ item: 9, detail: 'runtime_unavailable' }],
+      retry: [],
+    });
     store.reload();
-    expect(store.snapshot.gates[gate.id]!.itemCleanup).toMatchObject({
-      [`${owner.botId}:9`]: { outcome: 'refused' },
+    expect(store.snapshot.gates[gate.id]!.itemCleanup?.[key]).toMatchObject({
+      outcome: 'refused',
+      attempts: 3,
     });
     await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
-    expect(doneCalls(orca)).toHaveLength(1);
+    expect(doneCalls(orca)).toHaveLength(3);
+  });
+
+  it('거절 뒤 다음 시도에 닫히면 done으로 기록한다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, gate.id, 'approved');
+    orca.respond('bot-item-done', { ok: false, error: { code: 'runtime_unavailable' } }, 1);
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    orca.respond('bot-item-done', { ok: true, result: {} });
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({ done: [9], refused: [], retry: [] });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.itemCleanup?.[`${owner.botId}:9`]).toMatchObject({
+      outcome: 'done',
+    });
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([]);
   });
 
   it('응답을 못 읽으면 기록하지 않고 다음에 다시 시도한다', async () => {

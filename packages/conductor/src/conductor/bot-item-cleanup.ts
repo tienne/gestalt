@@ -63,8 +63,12 @@ export function gateItemLinks(gate: Gate): ItemLink[] {
   });
 }
 
+/** 정리가 끝난 기록인지. retry는 Orca가 거절했지만 횟수가 남아 다음에 다시 부를 항목이다 */
+export const isCleaned = (record: GateItemCleanup | undefined) =>
+  !!record && record.outcome !== 'retry';
+
 /**
- * 닫을 차례인 항목. 이 봇의 항목이고 그 항목을 쓴 게이트가 모두 닫혔고 아직 정리 기록이 없는 것만 고른다.
+ * 닫을 차례인 항목. 이 봇의 항목이고 그 항목을 쓴 게이트가 모두 닫혔고 아직 끝난 정리 기록이 없는 것만 고른다.
  * 한 PR의 게이트 여럿이 항목 하나를 함께 쓰면 열린 게이트가 하나라도 남은 동안은 닫지 않는다
  */
 export function pendingItemCleanup(
@@ -79,7 +83,7 @@ export function pendingItemCleanup(
       const entry = byKey.get(key) ?? { ...link, gateIds: [], open: false, cleaned: false };
       entry.gateIds.push(gate.id);
       if (gate.status === 'open') entry.open = true;
-      if (gate.itemCleanup?.[key]) entry.cleaned = true;
+      if (isCleaned(gate.itemCleanup?.[key])) entry.cleaned = true;
       // 같은 번호라도 더 최근 게이트의 채팅과 uid를 쓴다
       entry.chatId = link.chatId;
       if (link.uid) entry.uid = link.uid;
@@ -94,14 +98,52 @@ export function pendingItemCleanup(
 
 const CLEANUP_REASON = '컨덕터 게이트가 닫혀 운영 봇이 항목을 정리해요';
 
+/**
+ * refused는 Orca가 ok:false로 답한 것이고 permanent면 다시 부를 일이 없는 거절이다(같은 번호가 다른 항목을 가리킴).
+ * retry는 응답이 없거나 JSON이 아니라 기록 없이 다음에 다시 부른다
+ */
 export type DoneResult =
   | { kind: 'done' }
-  | { kind: 'refused'; detail: string }
+  | { kind: 'refused'; detail: string; permanent?: true }
   | { kind: 'retry'; detail: string };
 
 /**
+ * Orca가 거절한 항목을 다시 부르는 상한. 거절 코드 모양을 실환경에서 확인하지 않아 일시 오류와 영구 거절을 코드로 못 가른다.
+ * 일시 오류 한 번으로 정리가 굳지 않게 몇 번 더 부른다. 이미 닫힌 항목을 매번 부르지도 않게 횟수로 끊는다
+ */
+export const ITEM_DONE_MAX_ATTEMPTS = 3;
+
+/** 게이트들에 남은 이 항목의 retry 기록 가운데 가장 큰 시도 횟수 */
+export function priorAttempts(gates: (Gate | undefined)[], key: string): number {
+  let n = 0;
+  for (const g of gates) {
+    const r = g?.itemCleanup?.[key];
+    if (r?.outcome === 'retry') n = Math.max(n, r.attempts ?? 1);
+  }
+  return n;
+}
+
+/** 정리 결과를 기록으로 바꾼다. 응답을 못 읽은 retry는 기록하지 않는다 */
+export function cleanupRecord(
+  prior: number,
+  result: DoneResult,
+  at: string,
+): GateItemCleanup | undefined {
+  if (result.kind === 'retry') return undefined;
+  if (result.kind === 'done') return { at, outcome: 'done' };
+  if (result.permanent) return { at, outcome: 'refused', detail: result.detail };
+  const attempts = prior + 1;
+  return {
+    at,
+    outcome: attempts >= ITEM_DONE_MAX_ATTEMPTS ? 'refused' : 'retry',
+    detail: result.detail,
+    attempts,
+  };
+}
+
+/**
  * `bot item done --force`를 부른다. 게이트가 닫혔다는 게 항목이 끝났다는 뜻이라 열린 PR이나 살아 있는 워커가 걸려 있어도
- * 이유를 남기고 닫는다. Orca가 ok:false로 답하면 거절로 보고 다시 시도하지 않는다. 응답이 없거나 JSON이 아니면
+ * 이유를 남기고 닫는다. Orca가 ok:false로 답하면 거절로 돌려주고 부르는 쪽이 횟수를 센다. 응답이 없거나 JSON이 아니면
  * 다음에 다시 시도한다
  */
 export async function markItemDone(
@@ -164,21 +206,20 @@ export async function cleanupGateItems(
   try {
     assertBotOwner(ctx.store.dir, caller);
     ctx.store.reload();
+    const gates = ctx.store.snapshot.gates;
     for (const { entry, result } of outcomes) {
-      if (result.kind === 'retry') {
-        out.retry.push({ item: entry.item, detail: result.detail });
-        continue;
-      }
-      const cleanup: GateItemCleanup = {
-        at: ctx.store.timestamp(),
-        outcome: result.kind,
-        ...(result.kind === 'refused' ? { detail: result.detail } : {}),
-      };
-      // 닫은 뒤 게이트가 기록에서 빠졌으면 남길 자리가 없다. 정리 자체는 끝났으니 그대로 둔다
-      const gateId = entry.gateIds.find(
-        (id) => ctx.store.snapshot.gates[id]?.status === 'resolved',
+      const key = itemKey(caller.botId, entry.item);
+      const cleanup = cleanupRecord(
+        priorAttempts(
+          entry.gateIds.map((id) => gates[id]),
+          key,
+        ),
+        result,
+        ctx.store.timestamp(),
       );
-      if (gateId)
+      // 닫은 뒤 게이트가 기록에서 빠졌으면 남길 자리가 없다. 정리 자체는 끝났으니 그대로 둔다
+      const gateId = entry.gateIds.find((id) => gates[id]?.status === 'resolved');
+      if (cleanup && gateId)
         ctx.store.append({
           type: 'gate-item-cleaned',
           at: cleanup.at,
@@ -188,7 +229,15 @@ export async function cleanupGateItems(
           cleanup,
         });
       if (result.kind === 'done') out.done.push(entry.item);
-      else out.refused.push({ item: entry.item, detail: result.detail });
+      else if (cleanup?.outcome === 'refused')
+        out.refused.push({ item: entry.item, detail: result.detail });
+      else
+        out.retry.push({
+          item: entry.item,
+          detail: cleanup?.attempts
+            ? `${result.detail} (거절 ${cleanup.attempts}/${ITEM_DONE_MAX_ATTEMPTS}번째)`
+            : result.detail,
+        });
     }
   } finally {
     lock.release();

@@ -502,7 +502,7 @@ binding에는 게이트 ID와 유형, 연 시각, 레포에 더해 사유와 ref
 
 - 그 항목을 쓰는 게이트가 하나라도 열려 있으면 닫지 않는다. 한 PR의 게이트 여럿이 항목 하나를 함께 쓰는 경우다. 마지막 게이트가 닫힌 뒤에 닫는다.
 - 항목에 열린 PR이나 살아 있는 워커가 걸려 있으면 `orca bot item done`이 거절한다. 게이트가 닫혔다는 게 이 항목이 끝났다는 뜻이라 `done --force --reason <이유>`로 닫는다(Orca 1.4.310의 `orca bot item done --help`로 확인).
-- 닫았으면 `gate-item-cleaned` 이벤트에 `done`으로, Orca가 `ok: false`로 거절하면 `refused`와 오류 코드로 남긴다. 둘 다 다시 시도하지 않는다. 응답이 없거나 JSON이 아니면 기록하지 않고 다음 호출에서 다시 시도한다.
+- 닫았으면 `gate-item-cleaned` 이벤트에 `done`으로 남긴다. Orca가 `ok: false`로 거절하면 오류 코드와 시도 횟수(`attempts`)를 `retry`로 남기고 다음 호출에서 다시 부른다. 거절 코드로 일시 오류와 영구 거절을 가르지 못해서 횟수로 끊는다. 세 번째 거절이면 `refused`로 바꾸고 더는 부르지 않는다. 응답이 없거나 JSON이 아니면 기록하지 않고 다음 호출에서 다시 시도한다.
 - `--dry-run`은 닫지 않고 닫을 항목과 그 항목을 쓴 게이트만 보여 준다.
 
 tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 가지다. 항목 명령은 운영 봇 채팅의 Orca 세션으로 불러야 하는데 tick은 컨덕터 세션에서도 돈다. 항목 하나에 Orca를 한 번씩 불러서 tick 잠금이 그만큼 길어지기도 한다. 봇은 tick을 돌린 뒤 `item-cleanup`을 이어 부른다. Orca 호출은 결정 잠금 밖에서 하고 기록만 잠금 안에서 남긴다. 그사이 같은 항목이 새 게이트에 연결되면 이미 닫힌 뒤라 그 게이트에는 [`bot reattach`](#인계-뒤-항목-다시-달기)가 새 항목을 단다.
@@ -1372,7 +1372,7 @@ tick은 메시지를 이렇게 처리한다.
 - 착수 직후 오르카 `worker-show`가 워크트리 경로(`workspace`)를 바로 돌려주는지. 못 돌려주면 측정 직전 재조회로 넘어간다
 - 지휘자 탭이 닫힐 때 Claude Code가 백그라운드로 띄운 `conductor wait`를 함께 끝내는지. 안 끝나도 새 wait가 뜨면 `superseded`로 끝나고 인계한 세션의 wait는 tick 거절로 끝난다
 - `orca bot item add`와 `item set`, `item list`의 `--json` 응답 꼴. 테스트는 항목 번호를 `result.item.number`나 `result.number`에서 읽는 가짜 응답으로 돈다
-- `orca bot item done`이 거절할 때 오류 코드와 문구가 `error.code`와 `error.message`에 오는지. `item-cleanup`은 JSON으로 읽히는 실패 응답을 모두 `refused`로 남기고 다시 시도하지 않는다
+- `orca bot item done`이 거절할 때 오류 코드와 문구가 `error.code`와 `error.message`에 오는지. `item-cleanup`은 JSON으로 읽히는 실패 응답을 코드와 상관없이 세 번까지 다시 부른 뒤 `refused`로 남긴다. 일시 오류 코드가 따로 있으면 그 코드만 횟수 없이 다시 부르게 좁힐 수 있다
 - 인계받은 새 채팅이나 이미 인계한 옛 채팅에서 옛 채팅 항목에 `done --force`를 부를 수 있는지. 안 되면 `reattach`의 `staleItems`와 `item-cleanup`의 `refused`로 나오고 Orca 화면에서 닫아야 한다
 - 이미 멈춘 dispatch에 `orca orchestration worker-stop --dispatch`를 부르면 성공으로 끝나는지. 실패로 끝나면 재개 게이트가 열린 채로 남고 운영자 터미널이나 넘겨받기로 닫아야 한다
 - `orca bot item set --status needs-you --comment-file`을 `--ask` 없이 불렀을 때 Needs you 목록에 맥락 글만 보이는지. `--help`는 허용한다고 적지만(2026-12-19 확인) 화면은 보지 않았다

@@ -7,8 +7,11 @@ import { answerGateView, isAnswerGate } from './bot-answer.js';
 import { botGateView, waitForDecisionLock } from './bot-decision.js';
 import {
   attachGateItem,
+  cleanupRecord,
   gateItemLinks,
+  isCleaned,
   markItemDone,
+  priorAttempts,
   type DoneResult,
 } from './bot-item-cleanup.js';
 import { oneLine } from './bot-needs-you.js';
@@ -115,7 +118,7 @@ const staleLinks = (gate: Gate, caller: BotOwner) =>
   gateItemLinks(gate).filter(
     (l) =>
       !(l.botId === caller.botId && l.chatId === caller.chatId) &&
-      !gate.itemCleanup?.[`${l.botId}:${l.item}`],
+      !isCleaned(gate.itemCleanup?.[`${l.botId}:${l.item}`]),
   );
 
 /** 운영 봇이 항목으로 닫을 수 있는 열린 게이트 가운데 아직 지금 채팅 항목이 없는 것 */
@@ -336,7 +339,11 @@ async function closeStaleItem(
       shown.item.botId !== caller.botId ||
       shown.item.chatId !== link.chatId
     )
-      return { kind: 'refused', detail: '같은 번호가 다른 항목을 가리켜 닫지 않았어요' };
+      return {
+        kind: 'refused',
+        detail: '같은 번호가 다른 항목을 가리켜 닫지 않았어요',
+        permanent: true,
+      };
   }
   return markItemDone(cli.command, link.item, cli.run, STALE_REASON);
 }
@@ -433,17 +440,8 @@ export async function reattachGateItems(
             chatId: l.chatId,
             detail: done.detail,
           });
-        if (done.kind !== 'retry')
-          closed.push({
-            gateId: gate.id,
-            botId: l.botId,
-            item: l.item,
-            cleanup: {
-              at: ctx.store.timestamp(),
-              outcome: done.kind,
-              ...(done.kind === 'refused' ? { detail: done.detail } : {}),
-            },
-          });
+        const cleanup = cleanupRecord(priorAttempts([gate], key), done, ctx.store.timestamp());
+        if (cleanup) closed.push({ gateId: gate.id, botId: l.botId, item: l.item, cleanup });
       }
     }
   } finally {
