@@ -1292,6 +1292,32 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     expect(store.snapshot.gates[other.id]!.status).toBe('open');
   });
 
+  it('옛 항목을 닫는 도중 운영권을 잃으면 멈추고 이미 닫은 번호를 오류에 싣는다', async () => {
+    const { store, orca } = await handedOver(noProcedure, async (s, g) => {
+      await attach(s, g);
+      s.append({
+        type: 'gate-item-attached',
+        at: s.timestamp(),
+        gateId: g.id,
+        ref: { botId: owner.botId, chatId: owner.chatId, item: 8, uid: 'uid-8', at: s.timestamp() },
+      });
+    });
+    orca.itemFor(8, itemIn(8, owner.chatId));
+    // 항목 7의 done이 도는 사이 운영권이 다른 채팅으로 넘어가 항목 8 직전의 잠금 안 확인이 던진다
+    const path = join(store.dir, 'bot-owner.json');
+    const before = readFileSync(path, 'utf8');
+    changeBotOwner(store.dir, next.chatId, { ...owner, chatId: 'ops-third' });
+    const after = readFileSync(path, 'utf8');
+    writeFileSync(path, before);
+    orca.during('bot-item-done', path, after);
+    await expect(conductorBotReattachCommand({ stateDir: store.dir, json: true })).rejects.toThrow(
+      'exit 1',
+    );
+    expect(lastError()).toContain('옛 항목(7)은 Orca에서 닫았지만 정리 기록을 남기지 못했어요');
+    expect(lastError()).toContain('이미 운영권을 인계한 봇 채팅이에요');
+    expect(callsOf(orca, 'bot item done')).toEqual([expect.stringMatching(/^bot item done 7 /)]);
+  });
+
   it('같은 옛 항목을 쓰는 게이트가 함께 옮겨 가면 한 번만 닫고 남은 목록에 싣지 않는다', async () => {
     const { store, first, second, orca } = await sharedHandover();
     await conductorBotReattachCommand({ stateDir: store.dir, json: true, dryRun: true });

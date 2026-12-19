@@ -430,6 +430,8 @@ export async function reattachGateItems(
   const closed: { gateId: string; botId: string; item: number; cleanup: GateItemCleanup }[] = [];
   // 옛 항목 하나를 게이트 여럿이 같이 쓰면 Orca는 한 번만 부르고 기록은 게이트마다 남긴다
   const attempted = new Map<string, DoneResult>();
+  // 도중에 멈춰도 이미 닫은 항목은 기록해야 item-cleanup이 같은 번호에 done을 다시 부르지 않는다
+  let aborted: unknown;
   try {
     for (const gate of targets) {
       const entry = await reattachOne(ctx, caller, cli, dir, gate, taken);
@@ -472,15 +474,42 @@ export async function reattachGateItems(
         if (cleanup) closed.push({ gateId: gate.id, botId: l.botId, item: l.item, cleanup });
       }
     }
+  } catch (e) {
+    aborted = e;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+  if (closed.length) await recordClosedOrReport(ctx, caller, closed, aborted);
+  if (aborted) throw aborted;
   // 앞 게이트에서 남긴 항목도 뒤 게이트가 옮겨 간 뒤 닫았으면 남은 목록에서 뺀다
   result.staleItems = result.staleItems.filter(
     (s) => s.detail !== SHARED_ITEM || attempted.get(`${caller.botId}:${s.item}`)?.kind !== 'done',
   );
-  if (closed.length) await recordClosed(ctx, caller, closed);
   return result;
+}
+
+/**
+ * 운영권을 잃었으면 기록도 같은 이유로 막힌다. 그때는 Orca에서 이미 닫은 번호를 오류에 실어 운영자가 알게 한다
+ */
+async function recordClosedOrReport(
+  ctx: Ctx,
+  caller: BotOwner,
+  closed: { gateId: string; botId: string; item: number; cleanup: GateItemCleanup }[],
+  aborted: unknown,
+) {
+  try {
+    await recordClosed(ctx, caller, closed);
+  } catch (e) {
+    const done = [
+      ...new Set(closed.filter((c) => c.cleanup.outcome === 'done').map((c) => c.item)),
+    ];
+    if (!done.length) throw aborted ?? e;
+    throw new Error(
+      `옛 항목(${done.join(', ')})은 Orca에서 닫았지만 정리 기록을 남기지 못했어요. ` +
+        `게이트가 닫히면 item-cleanup이 이 번호를 다시 닫으려 할 수 있어요: ${errorMessage(e)}`,
+      { cause: e },
+    );
+  }
 }
 
 const LINKED_WITHOUT_QUESTION =
