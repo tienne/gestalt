@@ -100,15 +100,26 @@ describe('권한 없음', () => {
         "stdout": [],
       }
     `);
+  });
+
+  it('승인 정책은 봇 채팅이 아닌 운영자 터미널에서도 바꾼다', async () => {
+    const env = contractEnv();
+    seed(env);
     expect(
       shot(await bot(env, ['approval-policy', '--default', '--mode', 'signed'], null), env, fixed),
     ).toMatchInlineSnapshot(`
       {
-        "status": 1,
-        "stderr": [
-          "Orca 운영 봇 채팅에서 실행해 주세요",
+        "status": 0,
+        "stderr": [],
+        "stdout": [
+          "{",
+          "  "default": true,",
+          "  "previous": "trusted-chat",",
+          "  "mode": "signed",",
+          "  "changedBy": "terminal",",
+          "  "trust": "레포 승인자의 서명이나 Orca 증빙이 있어야 게이트를 닫아요"",
+          "}",
         ],
-        "stdout": [],
       }
     `);
   });
@@ -193,6 +204,7 @@ describe('bot gate', () => {
           "  },",
           "  "orcaItem": {",
           "    "binding": "[\\"gestalt/orca-item/v1\\",\\"gate-overlap\\",\\"file-overlap\\",\\"2026-11-01T02:00:00.000Z\\",\\"acme/app\\",\\"0f4d53a25f6362c710631b76397f9d241ea73c5357900186cef62e7459c6b219\\"]",",
+          "    "bindingPlacement": "binding 줄은 맥락 글의 맨 끝 줄에 앞뒤 글자 없이 그대로 넣어요. 그 뒤에 줄을 더 달면 질문으로 받지 않아요",",
           "    "options": [",
           "      "승인",",
           "      "거절"",
@@ -231,6 +243,14 @@ describe('bot gate', () => {
           "  "approverReady": false,",
           "  "approverGap": "no-repo",",
           "  "guidance": "acme/app 레포에는 게이트를 닫을 승인자가 등록되지 않았어요. 터미널에서 \`gestalt conductor gate resolve gate-overlap --approve\`(거절은 --reject)로 닫아 주세요. 서명 승인자는 bot-policy.json의 gateApprovers에 레포별 Ed25519 공개키 PEM으로 등록해 주세요",",
+          "  "itemNotice": {",
+          "    "reason": "acme/app 레포에는 게이트를 닫을 승인자가 등록되지 않았어요. 터미널에서 \`gestalt conductor gate resolve gate-overlap --approve\`(거절은 --reject)로 닫아 주세요. 서명 승인자는 bot-policy.json의 gateApprovers에 레포별 Ed25519 공개키 PEM으로 등록해 주세요",",
+          "    "register": [",
+          "      "openssl genpkey -algorithm Ed25519 -out approver.key",",
+          "      "openssl pkey -in approver.key -pubout"",
+          "    ],",
+          "    "policyPath": "bot-policy.json의 gateApprovers[\\"acme/app\\"][\\"<승인자-ID>\\"]"",
+          "  },",
           "  "terminal": {",
           "    "approved": "gestalt conductor gate resolve gate-overlap --approve",",
           "    "rejected": "gestalt conductor gate resolve gate-overlap --reject"",
@@ -280,6 +300,7 @@ describe('bot gate', () => {
           "  },",
           "  "orcaItem": {",
           "    "binding": "[\\"gestalt/orca-item/v1\\",\\"gate-overlap\\",\\"file-overlap\\",\\"2026-11-01T02:00:00.000Z\\",\\"acme/app\\",\\"0f4d53a25f6362c710631b76397f9d241ea73c5357900186cef62e7459c6b219\\"]",",
+          "    "bindingPlacement": "binding 줄은 맥락 글의 맨 끝 줄에 앞뒤 글자 없이 그대로 넣어요. 그 뒤에 줄을 더 달면 질문으로 받지 않아요",",
           "    "options": [",
           "      "승인",",
           "      "거절"",
@@ -295,22 +316,22 @@ describe('bot gate', () => {
     `);
   });
 
-  it('봇이 닫을 수 없는 게이트와 없는 게이트는 같은 한 줄로 거절한다', async () => {
+  it('레포를 모르는 파일 겹침 게이트와 없는 게이트는 한 줄로 거절한다', async () => {
     const env = contractEnv();
-    // 처리 절차가 없는 게이트는 항목 답 경로로 읽히므로 봇이 아예 못 닫는 슬랙 게시 게이트로 본다
+    // 레포 없이 봇에서 닫는 건 주문 없이 쓴 슬랙 게시뿐이다. 주문이 사라진 파일 겹침 게이트는 터미널로 보낸다
     seed(env).openGate({
-      id: 'gate-slack',
-      type: 'slack-post',
+      id: 'gate-orphan',
+      type: 'file-overlap',
       status: 'open',
-      reason: '슬랙 게시',
+      reason: '파일 겹침',
       refs: [],
       openedAt: '2026-11-01T02:20:00.000Z',
     });
-    expect(shot(await bot(env, ['gate', 'gate-slack']), env, fixed)).toMatchInlineSnapshot(`
+    expect(shot(await bot(env, ['gate', 'gate-orphan']), env, fixed)).toMatchInlineSnapshot(`
       {
         "status": 1,
         "stderr": [
-          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
+          "레포를 알 수 없는 파일 겹침 게이트라 봇에서 닫을 수 없어요. 레포 없이 봇에서 닫히는 건 주문 없이 쓴 슬랙 게시뿐이에요. 터미널에서 \`gestalt conductor gate resolve gate-orphan --approve\`(거절은 --reject)로 닫아 주세요",
         ],
         "stdout": [],
       }
@@ -319,7 +340,7 @@ describe('bot gate', () => {
       {
         "status": 1,
         "stderr": [
-          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
+          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트와 인터뷰 질문은 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
         ],
         "stdout": [],
       }
@@ -472,7 +493,7 @@ describe('bot chat-offer와 chat-decide', () => {
             "    "itemApproval": true,",
             "    "instruction": "Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답해 주세요. 항목에 답하기 어려우면 운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구를 보내도 승인돼요"",
             "  },",
-            "  "itemHint": "Orca 항목이 연결되지 않아 Needs you 버튼과 한 줄 답을 쓸 수 없어요. orca bot item add로 이 채팅의 항목을 만들고 chat-offer gate-overlap --refresh --item <번호>로 연결한 뒤 출력의 orcaItem으로 그 항목에 Needs you 질문을 달아 주세요"",
+            "  "itemHint": "Orca 항목이 연결되지 않아 Needs you 버튼과 한 줄 답을 쓸 수 없어요. orca bot item add로 이 채팅의 항목을 만들고 chat-offer gate-overlap --refresh --item <번호>로 연결한 뒤 출력의 orcaItem으로 그 항목에 Needs you 질문을 달아 주세요. binding 줄은 맥락 글의 맨 끝 줄에 넣어요"",
             "}",
           ],
         }
@@ -506,7 +527,7 @@ describe('bot chat-offer와 chat-decide', () => {
             "    "itemApproval": true,",
             "    "instruction": "Orca 항목의 Needs you 질문에 승인이나 거절 버튼 또는 한 줄 답으로 답해 주세요. 항목에 답하기 어려우면 운영 채팅에 chat-offer가 준 \\"<ID> 승인해줘\\" 문구를 보내도 승인돼요"",
             "  },",
-            "  "itemHint": "Orca 항목이 연결되지 않아 Needs you 버튼과 한 줄 답을 쓸 수 없어요. orca bot item add로 이 채팅의 항목을 만들고 chat-offer gate-overlap --refresh --item <번호>로 연결한 뒤 출력의 orcaItem으로 그 항목에 Needs you 질문을 달아 주세요",",
+            "  "itemHint": "Orca 항목이 연결되지 않아 Needs you 버튼과 한 줄 답을 쓸 수 없어요. orca bot item add로 이 채팅의 항목을 만들고 chat-offer gate-overlap --refresh --item <번호>로 연결한 뒤 출력의 orcaItem으로 그 항목에 Needs you 질문을 달아 주세요. binding 줄은 맥락 글의 맨 끝 줄에 넣어요",",
             "  "reused": true",
             "}",
           ],
@@ -532,7 +553,7 @@ describe('bot chat-offer와 chat-decide', () => {
         {
           "status": 1,
           "stderr": [
-            "처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate gate-free\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요",
+            "처리 절차가 없는 게이트와 인터뷰 질문은 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate gate-free\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요",
           ],
           "stdout": [],
         }
@@ -880,7 +901,7 @@ describe('bot item-decide', () => {
       {
         "status": 1,
         "stderr": [
-          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
+          "봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트와 인터뷰 질문은 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요",
         ],
         "stdout": [],
       }

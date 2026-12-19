@@ -354,18 +354,19 @@ export const GATE_TYPES = [
  * deploy-request는 운영 채팅이 머지된 주문의 dev, stage 배포를 요청한 자리다. 승인하면 tick이 배포 주문을 만든다
  */
 export type GateType = (typeof GATE_TYPES)[number];
-/** 봇 채팅에서 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리만 넣었다 */
+/** 봇 채팅에서 승인을 받아 닫는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리와 슬랙 게시 승인만 넣었다 */
 export const BOT_GATE_TYPES: readonly GateType[] = [
   'merge',
   'file-overlap',
   'review-manual-switch',
   'deploy-request',
+  'slack-post',
 ];
 /**
  * 봇 채팅에서 Orca 항목 답 본문으로 닫는 게이트. 승인 판정이 아니라 사람이 고르거나 처리했다고 알리는 자리라
  * BOT_GATE_TYPES와 따로 둔다. 서명, 채팅 문구 승인, 영수증 재확인 같은 승인 규칙을 섞지 않는다
  */
-export const BOT_ANSWER_GATE_TYPES: readonly GateType[] = ['no-procedure'];
+export const BOT_ANSWER_GATE_TYPES: readonly GateType[] = ['no-procedure', 'interview'];
 
 /**
  * taken-over는 사람이 PR을 넘겨받거나 주문을 취소하면서 같이 종료한 게이트다.
@@ -467,8 +468,42 @@ export interface Gate {
   /** 승인 경로 감사 기록. webauthn은 이전 결정 재생에만 쓴다 */
   decisionVia?: DecisionVia;
   chatApprovalOffer?: ChatApprovalOffer;
+  /** 운영 봇이 이 게이트를 묻는 데 쓴 Orca 항목. 채팅 안내 없이 질문만 단 항목과 인계 뒤 다시 단 항목이 여기 남는다 */
+  items?: GateItemRef[];
+  /** 정리한 항목. 게이트가 닫힌 뒤의 항목과 인계 뒤 닫은 옛 채팅 항목이 남는다. 키는 `<botId>:<항목 번호>`다 */
+  itemCleanup?: Record<string, GateItemCleanup>;
+  /**
+   * 재개 게이트 승인 답으로 이미 멈춘 앞 워커. 멈춘 뒤 잠금 안 확인에서 닫지 못하면 게이트가 열린 채 남는데,
+   * 다음 답이 같은 dispatch를 다시 멈추지 않게 한다. 결정 대상 해시에 안 들어가게 payload 밖에 둔다
+   */
+  stoppedWorker?: GateStoppedWorker;
   /** 결정이 전달을 기다리는 동안 워커가 다시 올린 보고. 승인 대상이 아니라 사유와 refs는 안 바꾸고 대신할 게이트를 열 때만 쓴다 */
   latestReport?: { at: string; reason: string; refs: string[] };
+}
+
+export interface GateItemRef {
+  botId: string;
+  chatId: string;
+  item: number;
+  uid?: string;
+  at: string;
+}
+
+export interface GateStoppedWorker {
+  workerId: string;
+  dispatch: string;
+  at: string;
+}
+
+/**
+ * done은 Orca가 항목을 닫았고 refused는 다시 시도하지 않는 거절이다. retry는 Orca가 거절했지만 시도 횟수(attempts)가
+ * 상한에 안 닿아 다음 정리가 다시 부른다
+ */
+export interface GateItemCleanup {
+  at: string;
+  outcome: 'done' | 'refused' | 'retry';
+  detail?: string;
+  attempts?: number;
 }
 
 export interface ChatApprovalOffer {
@@ -627,6 +662,16 @@ export type ConductorEvent =
   | { type: 'checkpoint-saved'; at: string; checkpoint: Checkpoint }
   | { type: 'gate-opened'; at: string; gate: Gate }
   | { type: 'gate-chat-offered'; at: string; gateId: string; offer: ChatApprovalOffer }
+  | { type: 'gate-item-attached'; at: string; gateId: string; ref: GateItemRef }
+  | {
+      type: 'gate-item-cleaned';
+      at: string;
+      gateId: string;
+      botId: string;
+      item: number;
+      cleanup: GateItemCleanup;
+    }
+  | { type: 'gate-worker-stopped'; at: string; gateId: string; stopped: GateStoppedWorker }
   | { type: 'gate-reported'; at: string; gateId: string; reason: string; refs: string[] }
   | {
       type: 'gate-updated';

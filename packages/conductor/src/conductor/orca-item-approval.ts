@@ -6,6 +6,11 @@ import { ORCA_APPROVAL_UNAVAILABLE } from './orca-approval-attestation.js';
 import type { OrcaItemSource } from './types.js';
 
 export const ORCA_ITEM_BINDING = 'gestalt/orca-item/v1';
+/** 운영권 작업을 묻는 질문의 binding 머리. 게이트 질문과 같은 항목에 달려도 더 새 질문으로 센다 */
+export const ORCA_OPS_BINDING = 'gestalt/orca-ops/v1';
+/** 질문 재료에 함께 싣는 binding 자리 안내. 답을 읽을 때 마지막 줄만 binding으로 보므로 질문을 다는 쪽이 이걸 지켜야 한다 */
+export const ORCA_BINDING_PLACEMENT =
+  'binding 줄은 맥락 글의 맨 끝 줄에 앞뒤 글자 없이 그대로 넣어요. 그 뒤에 줄을 더 달면 질문으로 받지 않아요';
 
 /**
  * 질문에 그대로 실을 한 줄. 게이트를 다시 열거나 PR HEAD가 바뀌면 값이 달라져 옛 질문의 답이 안 맞는다.
@@ -78,6 +83,35 @@ export function parseItemShow(value: unknown): OrcaItemShow {
   };
 }
 
+/** 항목을 만들고 바꾸고 닫는 Orca 호출 하나의 시간 상한 */
+export const ORCA_ITEM_CALL_TIMEOUT_MS = 10_000;
+
+/**
+ * Orca `--json` 응답 봉투. 읽지 못한 응답(unreadable)과 Orca가 ok:false로 답한 응답(error)을 가른다.
+ * 앞쪽은 응답이 없거나 끊긴 것이라 다시 부를 수 있고 뒤쪽은 Orca가 판단한 결과다
+ */
+export type OrcaEnvelope =
+  | { kind: 'ok'; result: unknown }
+  | { kind: 'unreadable' }
+  | { kind: 'error'; code?: string; message?: string };
+
+export function parseOrcaEnvelope(r: { code: number; stdout: string }): OrcaEnvelope {
+  let body: unknown;
+  try {
+    body = JSON.parse(r.stdout);
+  } catch {
+    return { kind: 'unreadable' };
+  }
+  if (r.code === 0 && isPlainObject(body) && body['ok'] === true)
+    return { kind: 'ok', result: body['result'] };
+  const error = isPlainObject(body) && isPlainObject(body['error']) ? body['error'] : {};
+  return {
+    kind: 'error',
+    ...(typeof error['code'] === 'string' ? { code: error['code'] } : {}),
+    ...(typeof error['message'] === 'string' ? { message: error['message'] } : {}),
+  };
+}
+
 /** 봇 채팅의 말 대신 Orca가 저장한 항목을 직접 읽는다 */
 export async function readOrcaItem(
   item: number,
@@ -85,20 +119,16 @@ export async function readOrcaItem(
   cli: { command: string; run: CommandRunner } | undefined = orcaCli(env),
 ): Promise<OrcaItemShow> {
   if (!cli) throw new Error('Orca CLI에서 항목을 확인해야 해요');
-  const result = await cli.run(
-    cli.command,
-    ['bot', 'item', 'show', String(item), '--environment', 'local', '--json'],
-    { timeoutMs: 5000 },
+  const reply = parseOrcaEnvelope(
+    await cli.run(
+      cli.command,
+      ['bot', 'item', 'show', String(item), '--environment', 'local', '--json'],
+      { timeoutMs: 5000 },
+    ),
   );
-  let body: unknown;
-  try {
-    body = JSON.parse(result.stdout);
-  } catch {
-    throw new Error('Orca 항목을 읽을 수 없어요');
-  }
-  if (result.code !== 0 || !isPlainObject(body) || body['ok'] !== true)
-    throw new Error(`Orca 항목 ${item}을 찾지 못했어요`);
-  return parseItemShow(body['result']);
+  if (reply.kind === 'unreadable') throw new Error('Orca 항목을 읽을 수 없어요');
+  if (reply.kind === 'error') throw new Error(`Orca 항목 ${item}을 찾지 못했어요`);
+  return parseItemShow(reply.result);
 }
 
 function orcaCli(env: NodeJS.ProcessEnv) {
@@ -112,17 +142,28 @@ export class OrcaContractError extends Error {
   }
 }
 
-function strings(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap(strings);
-  if (isPlainObject(value)) return Object.values(value).flatMap(strings);
-  return [];
+/**
+ * 질문 글의 마지막 비지 않은 줄. binding은 이 줄에서만 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서
+ * 거기 심은 binding 줄을 질문으로 받으면 다른 게이트나 운영권 작업의 승인으로 쓰일 수 있다
+ */
+function bindingLine(e: OrcaItemEvent): string | undefined {
+  const text = e.data['text'];
+  if (typeof text !== 'string') return undefined;
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .at(-1);
 }
 
-const mentionsBinding = (e: OrcaItemEvent, line?: string) =>
-  strings(e.data).some((text) =>
-    text.split('\n').some((l) => (line ? l.trim() === line : l.includes(ORCA_ITEM_BINDING))),
-  );
+const mentionsBinding = (e: OrcaItemEvent, line?: string) => {
+  const last = bindingLine(e);
+  if (last === undefined) return false;
+  return line ? last === line : last.includes(ORCA_ITEM_BINDING) || last.includes(ORCA_OPS_BINDING);
+};
+
+const QUESTION_TEXT_MISSING =
+  '질문 이벤트에 data.text가 없어요. Orca 응답 모양이 바뀌었을 수 있어요. 운영자 터미널에서 닫아 주세요';
 
 const DECISIONS: Record<string, 'approved' | 'rejected'> = {
   승인: 'approved',
@@ -166,6 +207,15 @@ function matchItemAnswer(
   if (qi < 0 || ai < 0) throw new Error('질문이나 답 이벤트를 Orca 항목에서 찾지 못했어요');
   const question = show.events[qi]!;
   const answer = show.events[ai]!;
+  // 지정한 질문이 이 봇의 댓글인데 글이 없으면 binding 불일치가 아니라 Orca 응답 모양이 어긋난 것이라 따로 알린다.
+  // 질문과 답 사이를 훑는 자리는 글 없는 댓글을 그냥 넘겨야 해서 여기서만 본다
+  if (
+    question.kind === 'commented' &&
+    question.actor['kind'] === 'bot' &&
+    question.actor['botId'] === owner.botId &&
+    typeof question.data['text'] !== 'string'
+  )
+    throw new Error(QUESTION_TEXT_MISSING);
   if (
     question.kind !== 'commented' ||
     question.actor['kind'] !== 'bot' ||
@@ -211,10 +261,12 @@ export function readItemDecision(input: {
   question: string;
   answer: string;
   binding: string;
+  /** binding이 안 맞을 때 낼 말. 기본은 게이트 질문용이다 */
+  notQuestion?: string;
 }): ItemDecision & ({ kind: 'signed'; signer: string; signature: string } | { kind: 'button' }) {
   const { question, answer, text, source } = matchItemAnswer(
     input,
-    '지금 게이트와 PR HEAD를 묻는 운영 봇의 질문이 아니에요',
+    input.notQuestion ?? '지금 게이트와 PR HEAD를 묻는 운영 봇의 질문이 아니에요',
   );
   const lines = text
     .split('\n')
@@ -251,9 +303,20 @@ const REJECT_WORDS = new Set(['거절', 'rejected']);
 /** 첫 줄이 거절로 시작하지만 거절 한 단어가 아닌 답. 거절인지 거절이라는 말을 담은 답인지 갈리지 않는다 */
 const REJECT_LIKE = /^(?:거절|rejected)(?:[\s:：,.(]|$)/iu;
 
-export type ItemAnswerRead =
+/** 서명 정책 레포의 항목 답 끝 줄. 자유 답의 끝 줄과 헷갈리지 않게 `서명` 접두어를 꼭 받는다 */
+const ANSWER_SIGNATURE_LINE = /^서명\s+(\S+)\s+([A-Za-z0-9+/]{86}==)$/;
+
+/** 서명한 항목 답의 본문과 서명. body는 서명 줄을 뺀 답 전문이라 서명 대상 다이제스트를 여기서 만든다 */
+export interface ItemAnswerSignature {
+  body: string;
+  signer: string;
+  signature: string;
+}
+
+export type ItemAnswerRead = (
   | { decision: 'approved'; text: string; source: OrcaItemSource }
-  | { decision: 'rejected'; text?: string; source: OrcaItemSource };
+  | { decision: 'rejected'; text?: string; source: OrcaItemSource }
+) & { signed?: ItemAnswerSignature };
 
 /**
  * 처리 절차가 없는 게이트의 질문에 사람이 단 답 본문을 읽는다. 첫 줄이 거절 버튼 글이나 `거절`, `rejected` 한 단어면
@@ -269,6 +332,8 @@ export function readItemAnswer(input: {
   answer: string;
   binding: string;
   rejectOption: string;
+  /** 서명 정책 레포면 true. 끝 줄의 `서명 <승인자-ID> <base64>`를 떼어 돌려주고 나머지를 답 본문으로 읽는다 */
+  signed?: boolean;
 }): ItemAnswerRead {
   const { question, answer, text, source } = matchItemAnswer(
     input,
@@ -276,7 +341,18 @@ export function readItemAnswer(input: {
   );
   if (answer.data['answers'] !== question.id)
     throw new Error('Orca가 이 질문의 답으로 기록하지 않았어요. Needs you 질문에 답해 주세요');
-  const body = text.trim();
+  let body = text.trim();
+  let signed: ItemAnswerSignature | undefined;
+  if (input.signed) {
+    const lines = body.split('\n');
+    const sig = ANSWER_SIGNATURE_LINE.exec(lines.at(-1)!.trim());
+    if (!sig)
+      throw new Error(
+        '서명 정책 레포의 답은 첫 줄에 답, 마지막 줄에 "서명 <승인자-ID> <base64>"를 적어야 해요',
+      );
+    body = lines.slice(0, -1).join('\n').trim();
+    signed = { body, signer: sig[1]!, signature: sig[2]! };
+  }
   if (!body) throw new Error('답 본문이 비어 있어요');
   if (body.length > ITEM_ANSWER_MAX)
     throw new Error(
@@ -286,11 +362,16 @@ export function readItemAnswer(input: {
   const head = first.trim();
   if (REJECT_WORDS.has(head) || head === input.rejectOption) {
     const why = rest.join('\n').trim();
-    return { decision: 'rejected', ...(why ? { text: why } : {}), source };
+    return {
+      decision: 'rejected',
+      ...(why ? { text: why } : {}),
+      source,
+      ...(signed ? { signed } : {}),
+    };
   }
   if (REJECT_LIKE.test(head))
     throw new Error(
       '거절하려면 거절 버튼을 누르거나 첫 줄에 거절만 쓰고 이유는 다음 줄부터 써 주세요. 거절 없이 답을 전하려면 첫 줄을 거절로 시작하지 말아 주세요',
     );
-  return { decision: 'approved', text: body, source };
+  return { decision: 'approved', text: body, source, ...(signed ? { signed } : {}) };
 }

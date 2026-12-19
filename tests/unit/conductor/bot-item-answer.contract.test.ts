@@ -197,6 +197,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
         options: [
           '(1) 맥 화면 잠금을 풀고 manual 단계를 다시 돌린다',
           '(2) manual을 이번 범위에서 빼고 ship으로 넘어간다',
+          '넘겨받기',
           '거절',
         ],
         fromReason: true,
@@ -329,7 +330,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
 
-  it('signed 레포는 항목 답을 받지 않고 터미널 명령으로 안내한다', async () => {
+  it('승인자 없는 signed 레포는 항목 답을 받지 않고 터미널 명령으로 안내한다', async () => {
     const item = fakeOrca();
     const { store, gate } = fixture({ policy: signedPolicy });
     await conductorBotGateCommand(gate.id, { stateDir: store.dir });
@@ -347,7 +348,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
 
     item(show(bindingOf(store, gate), '처리했어요'));
     await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
-    expect(lines.join('\n')).toContain('서명 승인을 쓰도록 설정돼 있어');
+    expect(lines.join('\n')).toContain('승인자가 등록되지 않았어요');
     store.reload();
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
@@ -400,7 +401,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(store.snapshot.gates[gate.id]?.chatApprovalOffer).toBeUndefined();
     // 승인 경로로 들어오면 답 경로를 알려 준다
     expect(lines.join('\n')).toContain(
-      `처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\``,
+      `처리 절차가 없는 게이트와 인터뷰 질문은 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\``,
     );
   });
 
@@ -411,7 +412,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
       conductorBotChatOfferCommand(signed.gate.id, { stateDir: signed.store.dir }),
     ).rejects.toThrow('exit 1');
     const command = `gestalt conductor gate resolve ${signed.gate.id} --approve --answer "<답>"`;
-    expect(lines.join('\n')).toContain('서명 승인을 쓰도록 설정돼 있어');
+    expect(lines.join('\n')).toContain('승인자가 등록되지 않았어요');
     expect(lines.join('\n')).toContain(command);
     expect(lines.join('\n')).not.toContain('Needs you 항목 답으로 닫아요');
 
@@ -469,7 +470,7 @@ describe('no-procedure 게이트를 Needs you 항목에서 거절하기', () => 
       channel: { kind: 'item-answer' },
       rejectOutcome: outcome,
       orcaItem: {
-        options: ['처리했어요', '거절 (주문 3개 취소)'],
+        options: ['처리했어요', '넘겨받기', '거절 (주문 3개 취소)'],
         rejectOption: '거절 (주문 3개 취소)',
         rejectOutcome: outcome,
       },

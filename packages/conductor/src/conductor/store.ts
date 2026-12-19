@@ -29,6 +29,7 @@ import {
 } from './slack-state.js';
 import {
   ACTIVE_WORKER_STATUSES,
+  BOT_ANSWER_GATE_TYPES,
   BOT_GATE_TYPES,
   PLAN_CHILD_FAILED,
   TERMINAL_ORDER_STATUSES,
@@ -159,6 +160,26 @@ export function applyEvent(s: ConductorSnapshot, e: ConductorEvent): void {
       const gate = s.gates[e.gateId];
       if (gate?.status === 'open' && BOT_GATE_TYPES.includes(gate.type))
         gate.chatApprovalOffer = e.offer;
+      return;
+    }
+    case 'gate-item-attached': {
+      const gate = s.gates[e.gateId];
+      if (gate?.status !== 'open') return;
+      const others = (gate.items ?? []).filter(
+        (r) => !(r.botId === e.ref.botId && r.item === e.ref.item),
+      );
+      gate.items = [...others, { ...e.ref }];
+      return;
+    }
+    case 'gate-item-cleaned': {
+      const gate = s.gates[e.gateId];
+      if (!gate) return;
+      gate.itemCleanup = { ...gate.itemCleanup, [`${e.botId}:${e.item}`]: { ...e.cleanup } };
+      return;
+    }
+    case 'gate-worker-stopped': {
+      const gate = s.gates[e.gateId];
+      if (gate) gate.stoppedWorker = { ...e.stopped };
       return;
     }
     case 'gate-reported': {
@@ -611,6 +632,9 @@ export function orderOfEvent(e: ConductorEvent, s: ConductorSnapshot): string | 
     case 'gate-updated':
     case 'gate-reported':
     case 'gate-chat-offered':
+    case 'gate-item-attached':
+    case 'gate-item-cleaned':
+    case 'gate-worker-stopped':
     case 'gate-resolved':
     case 'gate-delivery':
     case 'slack-posted':
@@ -954,6 +978,19 @@ function validate(event: ConductorEvent, s: ConductorSnapshot): void {
         throw new Error('채팅 안내의 PR과 HEAD, base는 함께 있거나 함께 없어야 해요');
       if (g.type === 'merge' && !prRef) throw new Error('머지 게이트 안내에는 PR이 있어야 해요');
     }
+  }
+  if (event.type === 'gate-item-attached') {
+    const g = s.gates[event.gateId];
+    if (!g) throw new Error(`모르는 게이트예요: ${event.gateId}`);
+    if (g.status !== 'open') throw new Error(`이미 종료된 게이트예요: ${event.gateId}`);
+    if (!BOT_GATE_TYPES.includes(g.type) && !BOT_ANSWER_GATE_TYPES.includes(g.type))
+      throw new Error('봇이 닫는 게이트에만 Orca 항목을 연결할 수 있어요');
+    if (!Number.isSafeInteger(event.ref.item) || event.ref.item <= 0)
+      throw new Error('Orca 항목 번호가 아니에요');
+  }
+  if (event.type === 'gate-item-cleaned' || event.type === 'gate-worker-stopped') {
+    const g = s.gates[event.gateId];
+    if (!g) throw new Error(`모르는 게이트예요: ${event.gateId}`);
   }
   if (event.type === 'gate-completed') {
     const g = s.gates[event.gateId];

@@ -171,12 +171,14 @@ describe('운영 채팅 문구를 신뢰하는 승인', () => {
     };
     writeFileSync(join(store.dir, BOT_POLICY_FILE), JSON.stringify(policy));
     await expect(conductorBotChatOfferCommand(gate.id, opts)).rejects.toThrow('exit 1');
+    // 서명 정책을 푸는 일은 봇 채팅이 아니라 운영자 터미널에서 한다
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', undefined);
     await enable(opts);
     expect(last()).toMatchObject({
       repo,
       previous: 'signed',
       mode: 'trusted-chat',
-      changedBy: `${owner.botId}:${owner.chatId}`,
+      changedBy: 'terminal',
     });
     expect(JSON.parse(readFileSync(join(store.dir, BOT_POLICY_FILE), 'utf8'))).toEqual({
       ...policy,

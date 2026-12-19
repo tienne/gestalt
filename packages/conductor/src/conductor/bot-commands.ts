@@ -2,6 +2,7 @@ import { requestDeploy, type DeployRequestOptions } from './deploy-request-comma
 import { GhAccounts } from './adapters.js';
 import { answerGateView, botItemAnswer, isAnswerGate } from './bot-answer.js';
 import { readBotPolicy } from './bot-approval.js';
+import { attachGateItem, cleanupGateItems, type ItemCleanupResult } from './bot-item-cleanup.js';
 import {
   approvalPolicyKey,
   botDecide,
@@ -11,7 +12,10 @@ import {
   setApprovalPolicy,
 } from './bot-decision.js';
 import { handleGithubOrder, readGithubOrder } from './bot-github.js';
+import { InputError } from './input-error.js';
 import { oneLine, readNeedsYou, type NeedsYouReport } from './bot-needs-you.js';
+import { BOT_OPS_ACTIONS, botOps, type BotOpsAction, type BotOpsOptions } from './bot-ops.js';
+import { reattachGateItems, type ReattachResult } from './bot-reattach.js';
 import {
   handoffBot,
   handoffDeps,
@@ -115,10 +119,20 @@ export async function botHandoffCommand(
   };
 }
 
-/** `bot gate` — 운영 봇 채팅이 게이트 하나의 결정 상태를 본다 */
-export async function botGateCommand(ctx: Ctx, gateId: string): Promise<CommandOutput> {
+/**
+ * `bot gate` — 운영 봇 채팅이 게이트 하나의 결정 상태를 본다.
+ * answer는 답 게이트에서만 쓴다. 서명 정책 레포면 그 답 본문으로 승인자가 서명할 문자열을 함께 싣는다
+ */
+export async function botGateCommand(
+  ctx: Ctx,
+  gateId: string,
+  opts: { answer?: string } = {},
+): Promise<CommandOutput> {
   const caller = await requireBotOperator(ctx);
-  if (isAnswerGate(ctx.store.snapshot.gates[gateId])) return { json: answerGateView(ctx, gateId) };
+  if (isAnswerGate(ctx.store.snapshot.gates[gateId]))
+    return { json: answerGateView(ctx, gateId, opts.answer) };
+  if (opts.answer !== undefined)
+    throw new InputError('--answer는 처리 절차가 없는 게이트와 인터뷰 질문에만 쓸 수 있어요');
   return { json: await botGateView(ctx, caller, gateId) };
 }
 
@@ -127,13 +141,17 @@ export interface BotApprovalPolicyOptions {
   default?: boolean;
 }
 
-/** `bot approval-policy` — 레포나 기본값의 승인 방식을 바꾼다 */
+/**
+ * `bot approval-policy` — 레포나 기본값의 승인 방식을 바꾼다.
+ * 운영 봇 채팅은 조이는 쪽만 바꾸고 푸는 쪽은 운영자 터미널에서 바꾼다
+ */
 export async function botApprovalPolicyCommand(
   ctx: Ctx,
   repo: string | undefined,
   opts: BotApprovalPolicyOptions,
 ): Promise<CommandOutput> {
-  const caller = await requireBotOperator(ctx);
+  assertConductorSession(ctx, 'bot approval-policy');
+  const caller = await tickBotCaller(ctx);
   const key = approvalPolicyKey(repo, opts.default);
   const mode = oneOf<ApprovalPolicy>(opts.mode, ['signed', 'trusted-chat'], '--mode');
   return { json: await setApprovalPolicy(ctx, caller, key, mode) };
@@ -241,6 +259,94 @@ export function needsYouLines(report: NeedsYouReport): string[] {
 export async function botNeedsYouCommand(ctx: Ctx, opts: JsonOption): Promise<CommandOutput> {
   const report = await readNeedsYou({ env: ctx.env, gates: ctx.store.gates() });
   return opts.json ? { json: report } : { lines: needsYouLines(report) };
+}
+
+/** `bot item-attach` — 질문을 단 항목을 게이트에 남겨 게이트가 닫힐 때 정리할 수 있게 한다 */
+export async function botItemAttachCommand(
+  ctx: Ctx,
+  gateId: string,
+  opts: { item: string },
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  return { json: await attachGateItem(ctx, caller, gateId, opts.item) };
+}
+
+export function itemCleanupLines(result: ItemCleanupResult): string[] {
+  if (result.dryRun) {
+    const pending = result.pending ?? [];
+    if (!pending.length) return ['정리할 항목이 없어요'];
+    return pending.map((e) => `#${e.item} 정리 예정 (게이트 ${e.gateIds.join(', ')})`);
+  }
+  const lines = [
+    ...result.done.map((n) => `#${n} 닫았어요`),
+    ...result.refused.map((r) => `#${r.item} Orca가 거절했어요: ${r.detail}. 다시 시도하지 않아요`),
+    ...result.retry.map((r) => `#${r.item} 다음에 다시 시도해요: ${r.detail}`),
+    ...(result.reused ?? []).map(
+      (r) =>
+        `#${r.item} 닫는 사이 열린 게이트(${r.gateIds.join(', ')})가 이 항목을 연결했어요. bot gate를 다시 읽고 새 항목에 질문을 다세요`,
+    ),
+  ];
+  return lines.length ? lines : ['정리할 항목이 없어요'];
+}
+
+/** `bot item-cleanup` — 닫힌 게이트의 운영 봇 항목을 Orca에서 닫는다 */
+export async function botItemCleanupCommand(
+  ctx: Ctx,
+  opts: JsonOption & { dryRun?: boolean },
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const result = await cleanupGateItems(ctx, caller, { dryRun: opts.dryRun === true });
+  return opts.json ? { json: result } : { lines: itemCleanupLines(result) };
+}
+
+const REATTACH_STATUS: Record<ReattachResult['gates'][number]['status'], string> = {
+  asked: '질문을 다시 달았어요',
+  noticed: '승인자가 없어 등록 안내만 달았어요. 터미널에서 닫아 주세요',
+  planned: '질문을 다시 달 예정이에요',
+  skipped: '항목으로 닫지 않는 채널이라 건너뛰어요',
+  failed: '다시 달지 못했어요',
+};
+
+export function reattachLines(result: ReattachResult): string[] {
+  const lines = result.gates.map((g) => {
+    const item = g.item !== undefined ? ` #${g.item}` : '';
+    const channel = g.channel ? ` (${g.channel})` : '';
+    const detail = g.detail ? `: ${g.detail}` : '';
+    return `${g.gateId}${item}${channel} ${REATTACH_STATUS[g.status]}${detail}`;
+  });
+  if (result.closed.length)
+    lines.push(`옛 채팅 항목 ${result.closed.map((n) => `#${n}`).join(', ')}을 닫았어요`);
+  for (const s of result.staleItems)
+    lines.push(
+      result.dryRun
+        ? `옛 채팅 항목 #${s.item}을 닫을 예정이에요 (게이트 ${s.gateId})`
+        : `옛 채팅 항목 #${s.item}을 닫지 못했어요 (게이트 ${s.gateId}): ${s.detail}`,
+    );
+  return lines.length ? lines : ['다시 달 게이트가 없어요'];
+}
+
+/** `bot reattach` — 인계받은 운영 채팅이 열린 게이트의 항목과 질문을 다시 단다 */
+export async function botReattachCommand(
+  ctx: Ctx,
+  opts: JsonOption & { dryRun?: boolean },
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const result = await reattachGateItems(ctx, caller, { dryRun: opts.dryRun === true });
+  return opts.json ? { json: result } : { lines: reattachLines(result) };
+}
+
+/**
+ * `bot ops` — 운영 채팅이 운영권 작업(이전, 종료, 인계, 승인 정책 조이기)을 항목 질문으로 묻고
+ * 사람이 승인한 답을 받아 실행한다
+ */
+export async function botOpsCommand(
+  ctx: Ctx,
+  action: string,
+  opts: BotOpsOptions,
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const which = oneOf<BotOpsAction>(action, BOT_OPS_ACTIONS, '동작');
+  return { json: await botOps(ctx, caller, which, opts) };
 }
 
 /** `bot github` — 팀 주문 접수 봇 채팅이 GitHub 링크로 주문을 넣는다 */

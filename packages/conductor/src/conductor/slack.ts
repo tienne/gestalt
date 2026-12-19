@@ -97,6 +97,45 @@ function draftDigest(channel: string, threadTs: string | undefined, text: string
 
 export { SUPERSEDED_PREFIX };
 
+/** 승인 질문 맥락 글에 싣는 초안 본문 상한. 슬랙 메시지 한 개 길이(4000자)와 맞춘다 */
+export const DRAFT_VIEW_MAX = 4000;
+
+export interface SlackDraftView {
+  channel: string;
+  threadTs?: string;
+  /** 다이제스트가 맞을 때만 싣는다 */
+  text?: string;
+  truncated?: boolean;
+  /** 잘렸을 때만 싣는 초안 파일 경로. 승인하면 뒷부분까지 올라가서 운영자가 전문을 읽을 자리를 알려 준다 */
+  file?: string;
+  /** 초안 파일이 없거나 게이트를 연 뒤 본문이 바뀌었다. 이 질문으로 승인받으면 안 된다 */
+  changed?: true;
+}
+
+/**
+ * `bot gate`가 슬랙 게시 승인에 붙이는 초안. 운영자가 무엇을 승인하는지 항목에서 바로 읽게 본문을 싣는다.
+ * 파일을 다시 읽어 다이제스트를 맞춰 보고 다르면 본문 대신 changed만 준다. 게시 직전 확인은 tick이 따로 한다
+ */
+export function slackDraftView(
+  gate: Gate,
+  readDraft: (file: string) => string = (f) => readFileSync(f, 'utf-8'),
+): SlackDraftView | undefined {
+  if (gate.type !== 'slack-post') return undefined;
+  const { channel = '', draftFile, threadTs, digest } = gate.payload ?? {};
+  const base = { channel, ...(threadTs ? { threadTs } : {}) };
+  let text: string;
+  try {
+    if (!draftFile) return { ...base, changed: true };
+    text = readDraft(draftFile);
+  } catch {
+    return { ...base, changed: true };
+  }
+  if (draftDigest(channel, threadTs, text) !== digest) return { ...base, changed: true };
+  return text.length > DRAFT_VIEW_MAX
+    ? { ...base, text: text.slice(0, DRAFT_VIEW_MAX), truncated: true, file: draftFile }
+    : { ...base, text };
+}
+
 function slackDelivery(gate: Gate): SlackDelivery {
   const deliveryId = slackDeliveryId(gate);
   return {

@@ -243,7 +243,7 @@ export const execRunner: CommandRunner = (cmd, args, opts) =>
   });
 
 /** worker-start는 워크트리 setup까지 기다려 기본 시간보다 길게 둔다 */
-const ORCA_TIMEOUT_MS = 300_000;
+export const ORCA_TIMEOUT_MS = 300_000;
 /** 착수 직후 워크트리 경로를 한 번 더 물을 때. 착수를 오래 붙잡지 않게 짧게 둔다 */
 const START_WORKTREE_QUERY_TIMEOUT_MS = 15_000;
 

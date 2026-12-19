@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
+import { type BotOpsOptions } from '#conductor/conductor/bot-ops.js';
 import { type BotOwner } from '#conductor/conductor/bot-owner.js';
 import {
   botApprovalPolicyCommand,
@@ -11,6 +12,10 @@ import {
   botGateCommand,
   botGithubCommand,
   botHandoffCommand,
+  botItemAttachCommand,
+  botItemCleanupCommand,
+  botOpsCommand,
+  botReattachCommand,
   botItemDecideCommand,
   botNeedsYouCommand,
   botReleaseCommand,
@@ -497,9 +502,13 @@ export async function conductorBotHandoffCommand(
 
 export async function conductorBotGateCommand(
   gateId: string,
-  opts: ConductorCommonOptions,
+  opts: ConductorCommonOptions & { answer?: string },
 ): Promise<void> {
-  await runAsync(() => botGateCommand(runContext(open(opts)), gateId));
+  await runAsync(() =>
+    botGateCommand(runContext(open(opts)), gateId, {
+      ...(opts.answer !== undefined ? { answer: opts.answer } : {}),
+    }),
+  );
 }
 
 /** 봇 채팅이 아니거나 Orca를 못 읽어도 skipped로 끝내고 종료 코드는 0이다 */
@@ -548,6 +557,32 @@ export async function conductorBotItemDecideCommand(
   opts: ConductorCommonOptions & BotItemDecideOptions,
 ): Promise<void> {
   await runAsync(() => botItemDecideCommand(runContext(open(opts)), gateId, opts));
+}
+
+export async function conductorBotItemAttachCommand(
+  gateId: string,
+  opts: ConductorCommonOptions & { item: string },
+): Promise<void> {
+  await runAsync(() => botItemAttachCommand(runContext(open(opts)), gateId, opts));
+}
+
+export async function conductorBotItemCleanupCommand(
+  opts: ConductorCommonOptions & { json?: boolean; dryRun?: boolean },
+): Promise<void> {
+  await runAsync(() => botItemCleanupCommand(runContext(open(opts)), opts));
+}
+
+export async function conductorBotReattachCommand(
+  opts: ConductorCommonOptions & { json?: boolean; dryRun?: boolean },
+): Promise<void> {
+  await runAsync(() => botReattachCommand(runContext(open(opts)), opts));
+}
+
+export async function conductorBotOpsCommand(
+  action: string,
+  opts: ConductorCommonOptions & BotOpsOptions,
+): Promise<void> {
+  await runAsync(() => botOpsCommand(runContext(open(opts)), action, opts));
 }
 
 export async function conductorBotGithubCommand(

@@ -1,10 +1,6 @@
 import { createHash, createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import {
-  approvalPolicy,
-  defaultApprovalPolicy,
-  type ApprovalPolicy,
-} from './trusted-chat-approval.js';
+import { approvalPolicy, defaultApprovalPolicy } from './trusted-chat-approval.js';
 import { join } from 'node:path';
 import { isPlainObject } from '#core/core/json-file.js';
 import { GhAccounts } from './adapters.js';
@@ -79,14 +75,19 @@ export interface ApproverStatus {
 export const approverField = (type: GateType | 'gate') =>
   type === 'merge' ? ('mergeApprovers' as const) : ('gateApprovers' as const);
 
-/** 정책 한 칸에서 레포의 승인자 표를 꺼낸다. 키는 소문자 레포 이름이다 */
+/**
+ * 레포 없이 연 게이트(주문 없이 쓴 슬랙 게시, 접수 전 게이트)의 승인자 표 키. 레포 키는 owner/name 꼴이라 겹치지 않는다
+ */
+export const DEFAULT_APPROVER_KEY = '*';
+
+/** 정책 한 칸에서 레포의 승인자 표를 꺼낸다. 키는 소문자 레포 이름이고 빈 레포는 기본 키다 */
 export function repoApprovers(
   policy: Record<string, unknown>,
   field: 'mergeApprovers' | 'gateApprovers',
   repo: string,
 ): Record<string, unknown> | undefined {
   const table = policy[field];
-  const key = repo.toLowerCase();
+  const key = repo ? repo.toLowerCase() : DEFAULT_APPROVER_KEY;
   if (!isPlainObject(table) || !Object.hasOwn(table, key)) return undefined;
   const row = table[key];
   return isPlainObject(row) ? row : undefined;
@@ -128,6 +129,9 @@ const GATE_TYPE_LABELS: Partial<Record<GateType, string>> = {
   merge: '머지',
   'file-overlap': '파일 겹침',
   'review-manual-switch': '리뷰 수동 전환',
+  'slack-post': '슬랙 게시',
+  'no-procedure': '처리 절차가 없는',
+  interview: '인터뷰',
 };
 
 /** 봇 경로로 못 닫는 게이트를 터미널에서 닫는 명령 */
@@ -135,19 +139,24 @@ export function terminalResolveCommand(gateId: string, decision: Decision = 'app
   return `gestalt conductor gate resolve ${gateId} ${decision === 'approved' ? '--approve' : '--reject'}`;
 }
 
+function approverGapReason(type: GateType, repo: string, gap: ApproverGap): string {
+  const label = GATE_TYPE_LABELS[type] ?? type;
+  if (gap === 'no-policy')
+    return `승인자 정책 파일(${BOT_POLICY_FILE})이 없어서 봇에서는 게이트를 닫을 수 없어요.`;
+  if (gap === 'unreadable')
+    return `승인자 정책 파일(${BOT_POLICY_FILE})을 읽지 못해서 봇에서는 게이트를 닫을 수 없어요.`;
+  if (!repo) return `레포 없는 ${label} 게이트를 닫을 승인자가 등록되지 않았어요.`;
+  if (gap === 'no-repo') return `${repo} 레포에는 게이트를 닫을 승인자가 등록되지 않았어요.`;
+  return `${repo} 레포에는 ${label} 게이트를 닫을 승인자가 등록되지 않았어요.`;
+}
+
 export function approverGuidance(gate: Pick<Gate, 'id' | 'type'>, repo: string, gap: ApproverGap) {
-  const label = GATE_TYPE_LABELS[gate.type] ?? gate.type;
-  const why =
-    gap === 'no-policy'
-      ? `승인자 정책 파일(${BOT_POLICY_FILE})이 없어서 봇에서는 게이트를 닫을 수 없어요.`
-      : gap === 'unreadable'
-        ? `승인자 정책 파일(${BOT_POLICY_FILE})을 읽지 못해서 봇에서는 게이트를 닫을 수 없어요.`
-        : gap === 'no-repo'
-          ? `${repo} 레포에는 게이트를 닫을 승인자가 등록되지 않았어요.`
-          : `${repo} 레포에는 ${label} 게이트를 닫을 승인자가 등록되지 않았어요.`;
-  const close = `터미널에서 \`${terminalResolveCommand(gate.id)}\`(거절은 --reject)로 닫아 주세요.`;
+  const why = approverGapReason(gate.type, repo, gap);
+  const close = BOT_ANSWER_GATE_TYPES.includes(gate.type)
+    ? `터미널에서 \`${terminalAnswerCommand(gate.id)}\`로 답을 넣어 닫아 주세요.`
+    : `터미널에서 \`${terminalResolveCommand(gate.id)}\`(거절은 --reject)로 닫아 주세요.`;
   if (gap === 'unreadable') return `${why} ${close}`;
-  return `${why} ${close} 서명 승인자는 ${BOT_POLICY_FILE}의 ${approverField(gate.type)}에 레포별 Ed25519 공개키 PEM으로 등록해 주세요`;
+  return `${why} ${close} 서명 승인자는 ${BOT_POLICY_FILE}의 ${approverField(gate.type)}에 ${repo ? '레포별' : `기본 키 "${DEFAULT_APPROVER_KEY}" 아래`} Ed25519 공개키 PEM으로 등록해 주세요`;
 }
 
 /** 승인자가 없으면 서명 검사 전에 할 일을 알려주는 에러로 멈춘다 */
@@ -196,15 +205,29 @@ export function answerGateRepo(store: ConductorStore, gate: Gate): string | null
   return order?.repo ?? gate.payload?.['repo'] ?? (prRef ? repoOfPrRef(prRef) : null);
 }
 
+export type AnswerApproval =
+  | { mode: 'unreadable' }
+  | { mode: 'trusted-chat'; policy: Record<string, unknown> | undefined }
+  | {
+      mode: 'signed';
+      policy: Record<string, unknown> | undefined;
+      ready: boolean;
+      gap?: ApproverGap;
+    };
+
 /**
- * 처리 절차가 없는 게이트를 봇이 항목 답으로 받을지 정하는 정책. 레포가 있으면 그 레포의 승인 정책을,
- * 없으면 레포별 칸에 걸릴 곳이 없어 정책 파일이 운영 채팅 전체에 정한 기본값을 쓴다.
+ * 답 게이트(처리 절차 없음, 인터뷰)를 봇이 항목 답으로 받을 정책과 서명 승인자 상태. 레포가 있으면 그 레포의 승인 정책을,
+ * 없으면 정책 파일이 운영 채팅 전체에 정한 기본값과 기본 키(*)의 승인자를 쓴다.
  * 정책 파일이 깨졌으면 기본값인 채팅 승인으로 열지 않도록 unreadable을 돌려준다
  */
-export function answerMode(dir: string, repo: string | null): ApprovalPolicy | 'unreadable' {
+export function answerApproval(dir: string, type: GateType, repo: string | null): AnswerApproval {
   const read = peekBotPolicy(dir);
-  if (!('policy' in read)) return 'unreadable';
-  return repo ? approvalPolicy(read.policy, repo) : defaultApprovalPolicy(read.policy);
+  if (!('policy' in read)) return { mode: 'unreadable' };
+  const { policy } = read;
+  const mode = repo ? approvalPolicy(policy, repo) : defaultApprovalPolicy(policy);
+  if (mode === 'trusted-chat') return { mode, policy };
+  const status = approverStatus(policy, type, repo ?? '');
+  return { mode, policy, ready: status.ready, ...(status.gap ? { gap: status.gap } : {}) };
 }
 
 /** 터미널에서 같은 답을 넣어 닫는 명령. 봇의 항목 답과 같은 결정(승인)과 같은 답 전달을 쓴다 */
@@ -212,26 +235,62 @@ export function terminalAnswerCommand(gateId: string): string {
   return `gestalt conductor gate resolve ${gateId} --approve --answer "<답>"`;
 }
 
-/** 항목 답을 못 받는 처리 절차 없는 게이트의 터미널 안내 */
-export function answerTerminalGuidance(gateId: string, mode: 'signed' | 'unreadable'): string {
-  const why =
-    mode === 'signed'
-      ? '이 레포는 서명 승인을 쓰도록 설정돼 있어 처리 절차가 없는 게이트도 운영자 터미널에서 닫아요.'
-      : `승인자 정책 파일(${BOT_POLICY_FILE})을 읽지 못해서 봇에서는 이 게이트를 닫을 수 없어요.`;
-  return `${why} 터미널에서 \`${terminalAnswerCommand(gateId)}\`로 답을 넣어 닫아 주세요`;
+/**
+ * 항목 답을 못 받는 답 게이트의 안내. 정책 파일을 못 읽었거나 서명 정책인데 승인자가 없을 때만 쓴다.
+ * 둘 다 항목으로 풀 수 없는 일이라 터미널 명령을 함께 싣는다
+ */
+export function answerTerminalGuidance(
+  gate: Pick<Gate, 'id' | 'type'>,
+  repo: string | null,
+  approval: AnswerApproval,
+): string | undefined {
+  if (approval.mode === 'unreadable')
+    return `승인자 정책 파일(${BOT_POLICY_FILE})을 읽지 못해서 봇에서는 이 게이트를 닫을 수 없어요. 터미널에서 \`${terminalAnswerCommand(gate.id)}\`로 답을 넣어 닫아 주세요`;
+  if (approval.mode === 'signed' && !approval.ready)
+    return approverGuidance(gate, repo ?? '', approval.gap ?? 'no-repo');
+  return undefined;
 }
 
 const NOT_BOT_GATE =
-  '봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요';
+  '봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트와 인터뷰 질문은 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요';
 
 /**
  * 처리 절차가 없는 게이트가 승인 경로(서명, 채팅 문구, 승인 안내)로 들어왔을 때의 거절.
- * 항목 답을 받는 레포면 답 경로를, 서명 정책이거나 정책 파일을 못 읽으면 터미널 명령을 알려 준다
+ * 항목 답 경로를 알려 주고 정책 파일을 못 읽었거나 승인자가 없으면 그 이유와 터미널 명령을 알려 준다
  */
 function answerGateRejection(store: ConductorStore, gate: Gate): string {
-  const mode = answerMode(store.dir, answerGateRepo(store, gate));
-  if (mode !== 'trusted-chat') return answerTerminalGuidance(gate.id, mode);
-  return `처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요`;
+  const repo = answerGateRepo(store, gate);
+  const approval = answerApproval(store.dir, gate.type, repo);
+  const blocked = answerTerminalGuidance(gate, repo, approval);
+  if (blocked) return blocked;
+  const route = `처리 절차가 없는 게이트와 인터뷰 질문은 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요`;
+  if (approval.mode !== 'signed') return route;
+  return `${route}. 서명 정책 레포라 답 본문 아래 마지막 줄에 "서명 <승인자-ID> <base64>"를 붙여야 받아요`;
+}
+
+/**
+ * 레포를 못 찾은 게이트의 거절. 주문 없이 쓴 슬랙 게시만 기본 정책으로 받고 나머지는 레포별 승인자가 있어야 해서
+ * 봇에서 닫지 않는다. 주문이 지워졌거나 payload가 깨진 경우라 터미널에서 닫게 안내한다
+ */
+function unknownRepoRejection(gate: Pick<Gate, 'id' | 'type'>): string {
+  const label = GATE_TYPE_LABELS[gate.type] ?? gate.type;
+  return `레포를 알 수 없는 ${label} 게이트라 봇에서 닫을 수 없어요. 레포 없이 봇에서 닫히는 건 주문 없이 쓴 슬랙 게시뿐이에요. 터미널에서 \`${terminalResolveCommand(gate.id)}\`(거절은 --reject)로 닫아 주세요`;
+}
+
+/**
+ * 서명 정책 레포인데 승인자가 없을 때 항목 맥락 글에 실을 안내. 채널은 터미널 그대로다.
+ * 등록은 정책 파일을 직접 고치는 일이라 키를 만드는 명령과 넣을 자리만 알려 준다. 레포가 없으면 기본 키(*) 자리다
+ */
+export function approverNotice(type: GateType, repo: string | null, reason: string) {
+  const key = repo ? repo.toLowerCase() : DEFAULT_APPROVER_KEY;
+  return {
+    reason,
+    register: [
+      'openssl genpkey -algorithm Ed25519 -out approver.key',
+      'openssl pkey -in approver.key -pubout',
+    ],
+    policyPath: `${BOT_POLICY_FILE}의 ${approverField(type)}["${key}"]["<승인자-ID>"]`,
+  };
 }
 
 export function matchBotGate(store: ConductorStore, id: string): BotGate {
@@ -246,13 +305,15 @@ export function matchBotGate(store: ConductorStore, id: string): BotGate {
   // 배포 요청은 주문 없이 열고 머지 PR과 커밋을 payload로 고정한다. HEAD로 다시 맞출 PR이 없다
   if (gate.type === 'deploy-request') {
     const repo = gate.payload?.['repo'];
-    if (!repo) throw new InputError('레포를 알 수 없는 게이트는 봇에서 처리할 수 없어요');
+    if (!repo) throw new InputError(unknownRepoRejection(gate));
     return { gate, repo };
   }
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   const prRef = gate.payload?.['prRef'];
   const repo = order?.repo ?? (prRef ? repoOfPrRef(prRef) : null);
-  if (!repo) throw new InputError('레포를 알 수 없는 게이트는 봇에서 처리할 수 없어요');
+  // 주문 없이 쓴 슬랙 게시 초안은 레포가 없다. 승인 정책은 기본값을, 서명 승인자는 기본 키(*)를 본다
+  if (!repo && gate.type === 'slack-post' && !gate.orderId && !prRef) return { gate, repo: '' };
+  if (!repo) throw new InputError(unknownRepoRejection(gate));
   const ref =
     gate.type === 'review-manual-switch' ? normalizePrRef(prRef ?? order?.prRef ?? '') : undefined;
   if (ref && repoOfPrRef(ref)?.toLowerCase() !== repo.toLowerCase())
@@ -562,6 +623,33 @@ export function gateApprovalMessage(
     decision,
     gateDetails(gate),
   ]);
+}
+
+/** 서명 정책 레포의 항목 답 서명 대상 접두어. 승인 게이트의 서명 문자열과 섞이지 않게 따로 둔다 */
+const ANSWER_APPROVAL_PREFIX = 'gestalt/answer-approval/v1';
+
+/**
+ * 항목 답에 서명할 문자열. 질문 binding과 답 본문(서명 줄을 뺀 전문, 앞뒤 공백 제거)의 sha256을 함께 넣는다.
+ * binding만 서명하면 같은 질문에 다른 답을 달아도 서명이 맞으므로 본문 다이제스트로 답까지 묶는다
+ */
+export function answerApprovalMessage(binding: string, body: string): string {
+  const digest = createHash('sha256').update(body.trim()).digest('hex');
+  return JSON.stringify([ANSWER_APPROVAL_PREFIX, binding, digest]);
+}
+
+/** 항목 답 서명을 레포(없으면 기본 키 *)의 gateApprovers 공개키로 확인한다 */
+export function verifyAnswerSignature(
+  policy: Record<string, unknown>,
+  gate: Pick<Gate, 'type'>,
+  repo: string | null,
+  binding: string,
+  signed: { body: string; signer: string; signature: string },
+): void {
+  const key = requireGateApprover(policy, gate.type, repo ?? '', signed.signer);
+  if (!verifyEd25519(key, answerApprovalMessage(binding, signed.body), signed.signature))
+    throw new Error(
+      '질문과 답 본문에 대한 서명을 확인하지 못했어요. 답을 바꿨으면 바뀐 답으로 다시 서명해 주세요',
+    );
 }
 
 export function verifyMergeApproval(

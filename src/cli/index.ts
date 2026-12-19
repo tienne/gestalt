@@ -60,6 +60,10 @@ import {
   conductorBotChatDecideCommand,
   conductorBotDeployRequestCommand,
   conductorBotDecideCommand,
+  conductorBotItemAttachCommand,
+  conductorBotItemCleanupCommand,
+  conductorBotOpsCommand,
+  conductorBotReattachCommand,
   conductorBotItemDecideCommand,
   conductorBotGateCommand,
   conductorBotNeedsYouCommand,
@@ -1445,9 +1449,13 @@ export function createCli(): Command {
   bot
     .command('gate <gateId>')
     .description(
-      '머지, 파일 중첩, 리뷰 수동 전환 게이트와 서명할 문자열, Orca 항목에 실을 줄을 보여준다',
+      '봇이 닫는 게이트의 승인 채널과 서명할 문자열, Orca 항목에 실을 줄을 보여준다. 대상은 승인으로 닫는 다섯 자리(머지, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시)와 항목 답으로 닫는 둘(처리 절차 없음, 인터뷰)이다',
     )
     .addOption(stateDir())
+    .option(
+      '--answer <text>',
+      '서명 정책 레포의 답 게이트에서 이 답 본문으로 승인자가 서명할 문자열을 함께 보여준다',
+    )
     .action(conductorBotGateCommand);
   bot
     .command('needs-you')
@@ -1468,7 +1476,7 @@ export function createCli(): Command {
     .command('approval-policy [repo]')
     .alias('merge-policy')
     .description(
-      '봇이 닫는 게이트를 어떻게 승인할지 레포별이나 기본값으로 정한다 (기본은 trusted-chat)',
+      '봇이 닫는 게이트를 어떻게 승인할지 레포별이나 기본값으로 정한다 (기본은 trusted-chat). 운영 봇 채팅은 signed로 조이는 것만 하고 푸는 일은 운영자 터미널에서 한다',
     )
     .requiredOption('--mode <mode>', 'signed 또는 trusted-chat')
     .option('--default', '레포 대신 정책 파일의 기본값을 바꾼다')
@@ -1512,6 +1520,49 @@ export function createCli(): Command {
     .addOption(stateDir())
     .action(conductorBotItemDecideCommand);
 
+  bot
+    .command('item-attach <gateId>')
+    .description(
+      '운영 봇이 질문을 단 Orca 항목을 게이트에 남긴다. 게이트가 닫히면 item-cleanup이 이 항목을 닫는다',
+    )
+    .requiredOption('--item <n>', '지금 운영 채팅의 Orca 항목 번호')
+    .addOption(stateDir())
+    .action(conductorBotItemAttachCommand);
+  bot
+    .command('item-cleanup')
+    .description(
+      '닫힌 게이트에 쓴 운영 봇 Orca 항목을 done --force로 닫는다. 열린 게이트가 함께 쓰는 항목은 남긴다',
+    )
+    .option('--dry-run', '닫지 않고 정리할 항목만 보여 준다')
+    .addOption(stateDir())
+    .option('--json')
+    .action(conductorBotItemCleanupCommand);
+  bot
+    .command('reattach')
+    .description(
+      '인계받은 운영 채팅에서 열린 게이트마다 이 채팅의 Orca 항목을 고르고 연결해 Needs you 질문을 다시 단다. 질문을 단 게이트의 옛 채팅 항목은 닫는다',
+    )
+    .option('--dry-run', '항목을 만들거나 질문을 달지 않고 대상 게이트와 옛 항목만 보여 준다')
+    .addOption(stateDir())
+    .option('--json')
+    .action(conductorBotReattachCommand);
+  bot
+    .command('ops <action>')
+    .description(
+      '운영 채팅이 운영권 작업(transfer, release, handoff, approval-policy)을 Orca 항목으로 묻고 사람이 승인한 답을 받아 실행한다',
+    )
+    .option('--bot <name>', 'transfer와 handoff의 Orca 봇 이름')
+    .option('--chat <id>', 'transfer와 handoff의 새 운영 채팅 ID')
+    .option('--automation <id>', 'handoff의 기존 Orca 자동화 ID')
+    .option('--request <id>', 'handoff의 인계 요청 ID')
+    .option('--repo <repo>', 'approval-policy의 레포(owner/name)')
+    .option('--default', 'approval-policy에서 레포 대신 기본값을 바꾼다')
+    .option('--mode <mode>', 'approval-policy의 정책. 항목으로는 signed만 받는다')
+    .option('--item <number>', '질문을 단 Orca 항목 번호')
+    .option('--question <eventId>', '운영 봇이 단 질문 이벤트 ID')
+    .option('--answer <eventId>', '사람이 단 답 이벤트 ID')
+    .addOption(stateDir())
+    .action(conductorBotOpsCommand);
   bot
     .command('github <commentUrl>')
     .description('GitHub 원본 댓글로 팀 주문을 접수하거나 같은 스레드의 주문 상태를 조회한다')
