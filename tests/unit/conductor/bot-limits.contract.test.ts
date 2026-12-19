@@ -1183,6 +1183,52 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     expect(callsOf(orca, 'bot item done')).toHaveLength(1);
   });
 
+  it('옛 항목을 닫는 사이 다른 게이트가 남은 옛 항목을 연결하면 잠금 안에서 다시 읽고 닫지 않는다', async () => {
+    const linkOld = (s: ConductorStore, gateId: string, item: number) =>
+      s.append({
+        type: 'gate-item-attached',
+        at: s.timestamp(),
+        gateId,
+        ref: {
+          botId: owner.botId,
+          chatId: owner.chatId,
+          item,
+          uid: `uid-${item}`,
+          at: s.timestamp(),
+        },
+      });
+    const { store, gate, orca } = await handedOver(noProcedure, async (s, g) => {
+      await attach(s, g);
+      linkOld(s, g.id, 8);
+    });
+    orca.itemFor(8, itemIn(8, owner.chatId));
+    // 항목 7의 done이 도는 사이 다른 명령이 새 게이트를 열고 옛 항목 8을 연결한 이벤트를 덧붙인다
+    const path = join(store.dir, EVENTS_FILE);
+    const before = readFileSync(path, 'utf8');
+    const other = noProcedure(store);
+    linkOld(store, other.id, 8);
+    const staged = join(orca.dir, 'concurrent.jsonl');
+    writeFileSync(staged, readFileSync(path, 'utf8').slice(before.length));
+    writeFileSync(path, before);
+    store.reload();
+    writeFileSync(
+      join(orca.dir, 'bot-item-done.sh'),
+      `if [ ! -f '${staged}.used' ]; then cat '${staged}' >> '${path}'; touch '${staged}.used'; fi\n`,
+    );
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({
+      gates: [{ gateId: gate.id, status: 'asked', item: 21 }],
+      closed: [7],
+      staleItems: [
+        { gateId: gate.id, item: 8, detail: expect.stringContaining('아직 옮기지 않은') },
+      ],
+    });
+    expect(callsOf(orca, 'bot item done')).toEqual([expect.stringMatching(/^bot item done 7 /)]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.itemCleanup?.[`${owner.botId}:8`]).toBeUndefined();
+    expect(store.snapshot.gates[other.id]!.status).toBe('open');
+  });
+
   it('같은 옛 항목을 쓰는 게이트가 함께 옮겨 가면 한 번만 닫고 남은 목록에 싣지 않는다', async () => {
     const { store, first, second, orca } = await sharedHandover();
     await conductorBotReattachCommand({ stateDir: store.dir, json: true, dryRun: true });

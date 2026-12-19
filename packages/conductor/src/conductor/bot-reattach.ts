@@ -140,6 +140,21 @@ function sharedWithUnmoved(
   );
 }
 
+/**
+ * 닫기 직전에 잠금 안에서 다시 읽고 판정한다. 앞 항목의 show와 done을 기다리는 사이 다른 명령이
+ * 이 옛 항목을 다른 게이트에 연결했을 수 있다. Orca 호출은 잠금 밖이라 그 뒤의 연결까지 막지는 못한다
+ */
+async function sharedNow(ctx: Ctx, caller: BotOwner, gateId: string, key: string) {
+  const lock = await waitForDecisionLock(ctx);
+  try {
+    assertBotOwner(ctx.store.dir, caller);
+    ctx.store.reload();
+    return sharedWithUnmoved(ctx.store.snapshot, caller, gateId, key);
+  } finally {
+    lock.release();
+  }
+}
+
 /** 운영 봇이 항목으로 닫을 수 있는 열린 게이트 가운데 아직 지금 채팅 항목이 없는 것 */
 function reattachTargets(ctx: Ctx, caller: BotOwner): Gate[] {
   return Object.values(ctx.store.snapshot.gates).filter(
@@ -431,7 +446,7 @@ export async function reattachGateItems(
           continue;
         }
         const key = `${l.botId}:${l.item}`;
-        if (sharedWithUnmoved(ctx.store.snapshot, caller, gate.id, key)) {
+        if (await sharedNow(ctx, caller, gate.id, key)) {
           result.staleItems.push({
             gateId: gate.id,
             item: l.item,
