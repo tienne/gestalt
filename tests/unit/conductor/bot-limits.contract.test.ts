@@ -35,7 +35,7 @@ import {
 } from '#conductor/conductor/orca-automation.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { draftSlack } from '#conductor/conductor/slack.js';
-import { ConductorStore } from '#conductor/conductor/store.js';
+import { ConductorStore, EVENTS_FILE } from '#conductor/conductor/store.js';
 import type { Gate } from '#conductor/conductor/types.js';
 import {
   cleanupStateDirs,
@@ -452,6 +452,52 @@ describe('재개 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(stopCalls(orca)).toEqual([]);
     store.reload();
     expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  /** 터미널이 거절로 닫은 이벤트 로그를 만들어 두고 되돌린 뒤 key 호출이 응답하기 직전에 그 로그로 바꿔 쓴다 */
+  function rejectDuring(
+    orca: ReturnType<typeof fakeOrca>,
+    store: ConductorStore,
+    gateId: string,
+    key: string,
+  ) {
+    const path = join(store.dir, EVENTS_FILE);
+    const before = readFileSync(path, 'utf8');
+    resolveGate(store, gateId, 'rejected', '터미널에서 거절했어요');
+    const after = readFileSync(path, 'utf8');
+    writeFileSync(path, before);
+    store.reload();
+    orca.during(key, path, after);
+  }
+
+  it('답을 읽는 사이 터미널이 거절로 닫으면 앞 워커를 멈추지 않고 거절을 그대로 둔다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = rateLimitFixture();
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    rejectDuring(orca, store, gate.id, 'bot-item-show');
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(stopCalls(orca)).toEqual([]);
+    expect(last()).toMatchObject({ decision: 'rejected', alreadyResolved: true });
+    expect(last()).not.toHaveProperty('stoppedWorker');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'rejected',
+    });
+  });
+
+  it('worker-stop 도중 터미널이 닫으면 닫힌 결과에 멈춘 워커를 싣는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate, w } = rateLimitFixture();
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    rejectDuring(orca, store, gate.id, 'orchestration-worker-stop');
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(stopCalls(orca)).toHaveLength(1);
+    expect(last()).toMatchObject({
+      decision: 'rejected',
+      alreadyResolved: true,
+      stoppedWorker: { workerId: w.id, dispatch: 'ctx_limits' },
+    });
   });
 
   it('멈춘 뒤 닫지 못하면 멈춘 워커를 알리고 다음 답은 같은 dispatch를 다시 멈추지 않는다', async () => {
