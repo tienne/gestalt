@@ -616,6 +616,28 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     expect(last().gates[0]).toMatchObject({ gateId: gate.id, status: 'failed' });
     expect(last().closed).toEqual([]);
     expect(callsOf(orca, 'bot item done')).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.items?.map((l) => l.chatId)).toEqual([owner.chatId]);
+    // 질문을 못 단 게이트는 이 채팅 연결이 없어 다음 reattach가 다시 단다
+    orca.respond('bot-item-set', { ok: true, result: {} });
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({
+      gates: [{ gateId: gate.id, status: 'asked', item: 21 }],
+      closed: [7],
+    });
+  });
+
+  it('채팅 승인 게이트가 질문을 못 달면 남은 연결과 직접 다는 방법을 알린다', async () => {
+    const { gate, orca, store } = await handedOver(slackPost, offer);
+    orca.respond('bot-item-set', { ok: false, error: { code: 'busy', message: '잠시 뒤에' } }, 1);
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last().gates[0]).toMatchObject({
+      gateId: gate.id,
+      status: 'failed',
+      item: 21,
+      detail: expect.stringContaining('이 채팅 연결이 남아 다음 reattach에서 빠져요'),
+    });
+    expect(callsOf(orca, 'bot item done')).toEqual([]);
   });
 
   it('서명 정책 레포의 항목 답 게이트는 버튼 없이 질문과 서명할 문자열을 단다', async () => {

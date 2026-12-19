@@ -425,6 +425,20 @@ export async function reattachGateItems(
   return result;
 }
 
+const LINKED_WITHOUT_QUESTION =
+  '이 채팅 연결이 남아 다음 reattach에서 빠져요. bot gate를 다시 읽고 같은 항목에 질문을 직접 다세요';
+
+async function attachAfterPost(ctx: Ctx, caller: BotOwner, gateId: string, item: number) {
+  try {
+    await attachGateItem(ctx, caller, gateId, String(item));
+  } catch (e) {
+    throw new Error(
+      `항목 ${item}에 글은 달았지만 게이트에 연결하지 못했어요: ${errorMessage(e)}. 다음 reattach가 다시 달아요`,
+      { cause: e },
+    );
+  }
+}
+
 async function reattachOne(
   ctx: Ctx,
   caller: BotOwner,
@@ -444,22 +458,27 @@ async function reattachOne(
       return { ...head, status: 'skipped', ...(kind ? { channel: kind } : {}) };
     ({ item, source } = await pickItem(cli, gate, view, taken));
     taken.add(item);
+    // 연결은 글을 단 뒤에 남긴다. 먼저 남기면 글을 못 달아도 이 채팅 연결이 생겨 다음 reattach 대상에서 빠진다
     if (notice) {
-      await attachGateItem(ctx, caller, gate.id, String(item));
       await noticeOnItem(cli, dir, gate, item, view);
+      await attachAfterPost(ctx, caller, gate.id, item);
       return { ...head, status: 'noticed', item, source, ...(kind ? { channel: kind } : {}) };
     }
     if (!view.orcaItem) throw new Error('항목 질문 재료가 없어요');
-    let orcaItem = view.orcaItem;
-    // 채팅 승인 레포의 승인 게이트는 chat-offer가 HEAD를 다시 고정하고 항목 연결도 남긴다
+    // 채팅 승인 레포의 승인 게이트는 chat-offer가 HEAD를 다시 고정하고 항목 연결도 남긴다.
+    // binding을 chat-offer가 주므로 연결이 질문보다 먼저 생긴다
     if (BOT_GATE_TYPES.includes(gate.type) && view.approvalPolicy === 'trusted-chat') {
       const offered = await chatOffer(ctx, caller, gate.id, { refresh: true, item: String(item) });
       if (!('orcaItem' in offered)) throw new Error('chat-offer가 항목 질문 재료를 주지 않았어요');
-      orcaItem = offered.orcaItem;
-    } else {
-      await attachGateItem(ctx, caller, gate.id, String(item));
+      try {
+        await askOnItem(cli, dir, gate, item, view, offered.orcaItem);
+      } catch (e) {
+        throw new Error(`${errorMessage(e)}. ${LINKED_WITHOUT_QUESTION}`, { cause: e });
+      }
+      return { ...head, status: 'asked', item, source, channel: kind };
     }
-    await askOnItem(cli, dir, gate, item, view, orcaItem);
+    await askOnItem(cli, dir, gate, item, view, view.orcaItem);
+    await attachAfterPost(ctx, caller, gate.id, item);
     return { ...head, status: 'asked', item, source, channel: kind };
   } catch (e) {
     return {

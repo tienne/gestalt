@@ -511,10 +511,10 @@ tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 
 
 운영권을 받은 새 채팅은 첫 tick 뒤 `gestalt conductor bot reattach`를 부른다. 옛 채팅의 항목은 새 채팅 소유가 아니라서 그 항목에 단 답은 받지 않는다. 이 명령은 봇이 항목으로 닫는 열린 게이트(승인 게이트 다섯과 처리 절차가 없는 게이트, 인터뷰 질문) 가운데 지금 채팅 항목이 아직 없는 게이트마다 아래 순서로 돈다.
 
-1. `bot gate`와 같은 판정으로 채널을 고른다. 운영자 터미널(`terminal`)로 닫는 게이트나 GitHub를 못 읽은 게이트(`unavailable`)는 건너뛰고 옛 항목도 그대로 둔다. 다만 승인자가 없는 서명 정책 게이트처럼 `itemNotice`가 실린 게이트는 건너뛰지 않는다. 항목을 고르고 연결한 뒤 `orca bot item set <번호> --status needs-you --comment-file <맥락>`으로 질문 없이 등록 안내만 달고 `noticed`로 남긴다.
+1. `bot gate`와 같은 판정으로 채널을 고른다. 운영자 터미널(`terminal`)로 닫는 게이트나 GitHub를 못 읽은 게이트(`unavailable`)는 건너뛰고 옛 항목도 그대로 둔다. 다만 승인자가 없는 서명 정책 게이트처럼 `itemNotice`가 실린 게이트는 건너뛰지 않는다. 항목을 고르고 `orca bot item set <번호> --status needs-you --comment-file <맥락>`으로 질문 없이 등록 안내만 단 뒤 연결하고 `noticed`로 남긴다.
 2. 항목을 고른다. PR이 걸린 게이트는 `orca bot item list --here --link <PR 전체 URL>`로 이 채팅에서 그 PR을 다루는 열린 항목 가운데 가장 최근 것을 쓴다. 이 채팅의 다른 열린 게이트가 이미 쓰는 항목은 고르지 않는다. Orca에서는 새 질문 묶음이 답하지 않은 앞 질문을 대신하기 때문이다. 고를 항목이 없으면 `orca bot item add`로 만든다.
-3. 연결한다. 채팅 승인 레포(`trusted-chat`)의 승인 게이트는 `chat-offer --refresh --item <번호>`와 같은 경로로 PR HEAD를 다시 읽어 새 안내를 남긴다. 그 밖의 게이트는 `item-attach`와 같은 연결을 남긴다.
-4. `orca bot item set <번호> --status needs-you --comment-file <맥락> --ask <질문> --option …`으로 질문을 단다. 맥락 글에는 사유와 refs, PR과 HEAD, 슬랙 초안, 거절 결과, 서명할 문자열, 답하는 방법, binding 한 줄이 들어간다. 선택지는 버튼 답을 받는 채널일 때만 단다.
+3. `orca bot item set <번호> --status needs-you --comment-file <맥락> --ask <질문> --option …`으로 질문을 단다. 맥락 글에는 사유와 refs, PR과 HEAD, 슬랙 초안, 거절 결과, 서명할 문자열, 답하는 방법, binding 한 줄이 들어간다. 선택지는 버튼 답을 받는 채널일 때만 단다.
+4. 연결한다. 질문을 단 뒤에 `item-attach`와 같은 연결을 남긴다. 연결을 먼저 남기면 질문을 못 달아도 지금 채팅 항목이 있는 게이트가 되어 다음 `reattach` 대상에서 빠지기 때문이다. 채팅 승인 레포(`trusted-chat`)의 승인 게이트만 순서가 반대다. binding을 받으려면 `chat-offer --refresh --item <번호>`와 같은 경로로 PR HEAD를 다시 읽어 새 안내를 먼저 남겨야 하고 이 안내가 항목 연결을 겸한다. 이 게이트가 질문을 못 달면 `failed`의 `detail`에 연결이 남아 다음 `reattach`에서 빠진다고 알린다. 그때는 `bot gate`의 `orcaItem`으로 같은 항목에 질문을 직접 단다.
 5. 질문을 달았으면 그 게이트의 옛 채팅 항목을 `done --force --reason`으로 닫고 결과를 정리 기록(`gate-item-cleaned`)에 남긴다. 닫은 항목은 `closed`에 나오고 Orca가 거절했거나 응답을 못 읽은 항목은 `staleItems`에 나온다. `staleItems`는 운영자에게 알리고 Orca에서 직접 닫거나 그대로 둔다. 등록 안내만 단 게이트(`noticed`)도 옛 항목을 닫는다. 질문을 못 단 게이트(`failed`)는 옛 항목을 닫지 않는다. 답할 항목이 하나도 없는 때가 생기지 않게 하려는 것이다.
 
 `--dry-run`은 항목을 만들거나 닫지 않고 대상 게이트와 채널, 닫을 옛 항목만 보여 준다. 지금 채팅 항목이 이미 연결된 게이트는 대상에서 빠지므로 다시 불러도 같은 질문을 두 번 달지 않는다. 그런 게이트에 질문을 고쳐 달려면 `bot gate`의 `orcaItem`으로 직접 단다.
