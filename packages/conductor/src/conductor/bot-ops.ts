@@ -175,7 +175,9 @@ export async function botOps(
       ownerRevision: revision,
       ask: plan.ask,
       orcaItem: trustedOrcaItem(binding),
-      next: 'binding 줄을 맥락 글의 맨 끝 줄에 앞뒤 글자 없이 실은 항목 질문을 달고 사람이 답하면 같은 인자에 --item --question --answer를 붙여 다시 실행하세요',
+      next:
+        '항목에 질문을 다세요. binding 줄은 맥락 글의 맨 끝 줄에 앞뒤 글자 없이 넣어요. ' +
+        '사람이 답하면 같은 인자에 --item --question --answer를 붙여 다시 실행하세요',
     };
   const item = Number(opts.item);
   if (!Number.isSafeInteger(item) || item <= 0) throw new InputError('--item은 Orca 항목 번호예요');
