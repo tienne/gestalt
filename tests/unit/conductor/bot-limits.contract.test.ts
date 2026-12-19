@@ -1,6 +1,14 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { hostname } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   conductorBotApprovalPolicyCommand,
@@ -1292,8 +1300,9 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     expect(store.snapshot.gates[other.id]!.status).toBe('open');
   });
 
-  it('옛 항목을 닫는 도중 운영권을 잃으면 멈추고 이미 닫은 번호를 오류에 싣는다', async () => {
-    const { store, orca } = await handedOver(noProcedure, async (s, g) => {
+  /** 게이트 하나가 옛 항목 7과 8을 같이 쓴다. reattach는 7을 닫은 뒤 8 직전에 잠금 안 확인을 한 번 더 한다 */
+  async function twoStaleItems() {
+    const handed = await handedOver(noProcedure, async (s, g) => {
       await attach(s, g);
       s.append({
         type: 'gate-item-attached',
@@ -1302,7 +1311,48 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
         ref: { botId: owner.botId, chatId: owner.chatId, item: 8, uid: 'uid-8', at: s.timestamp() },
       });
     });
-    orca.itemFor(8, itemIn(8, owner.chatId));
+    handed.orca.itemFor(8, itemIn(8, owner.chatId));
+    return handed;
+  }
+  /**
+   * 항목 7의 done이 응답하기 직전에 다른 프로세스가 결정 잠금을 잡은 것처럼 두고 항목 8 직전의 잠금 대기를
+   * 시간 초과로 끝낸다. 루프를 벗어나 기록 쪽 대기에 들어가면 beforeUnlock을 부르고 잠금을 푼다
+   */
+  async function abortOnLockTimeout(
+    store: ConductorStore,
+    orca: ReturnType<typeof fakeOrca>,
+    beforeUnlock = () => {},
+  ) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // 살아 있는 pid라 낡은 잠금으로 걷히지 않는다
+      const lockPath = join(store.dir, 'tick.lock');
+      orca.during('bot-item-done', lockPath, `${process.pid}:${Date.now()}:${hostname()}:held`);
+      const settled = conductorBotReattachCommand({ stateDir: store.dir, json: true }).catch(
+        (e: unknown) => e,
+      );
+      await vi.waitFor(() => expect(callsOf(orca, 'bot item done')).toHaveLength(1));
+      const commentFile = /--comment-file (\S+)/.exec(callsOf(orca, 'bot item set 21')[0]!)![1]!;
+      // 작업 폴더가 지워졌으면 루프를 벗어나 기록 쪽 대기에 들어간 것이다. 그 전까지만 시계를 넘겨
+      // 항목 8 직전의 대기가 언제 시작했든 시간 초과로 끝내고 기록 쪽 대기는 건드리지 않는다
+      await vi.waitFor(
+        () => {
+          if (!existsSync(dirname(commentFile))) return;
+          vi.setSystemTime(Date.now() + 21_000);
+          throw new Error('아직 루프 안이에요');
+        },
+        { timeout: 10_000 },
+      );
+      beforeUnlock();
+      unlinkSync(lockPath);
+      return await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('옛 항목을 닫는 도중 운영권을 잃으면 멈추고 이미 닫은 번호를 오류에 싣는다', async () => {
+    const { store, orca } = await twoStaleItems();
     // 항목 7의 done이 도는 사이 운영권이 다른 채팅으로 넘어가 항목 8 직전의 잠금 안 확인이 던진다
     const path = join(store.dir, 'bot-owner.json');
     const before = readFileSync(path, 'utf8');
@@ -1315,6 +1365,39 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     );
     expect(lastError()).toContain('옛 항목(7)은 Orca에서 닫았지만 정리 기록을 남기지 못했어요');
     expect(lastError()).toContain('이미 운영권을 인계한 봇 채팅이에요');
+    expect(callsOf(orca, 'bot item done')).toEqual([expect.stringMatching(/^bot item done 7 /)]);
+  });
+
+  it('잠금을 못 잡아 멈춰도 운영권이 남아 있으면 닫은 항목을 기록하고 원래 오류를 낸다', async () => {
+    const { store, gate, orca } = await twoStaleItems();
+    expect(await abortOnLockTimeout(store, orca)).toEqual(new Error('exit 1'));
+    expect(lastError()).toContain('컨덕터가 상태를 갱신 중이에요');
+    expect(lastError()).not.toContain('정리 기록을 남기지 못했어요');
+    expect(callsOf(orca, 'bot item done')).toEqual([expect.stringMatching(/^bot item done 7 /)]);
+    store.reload();
+    const now = store.snapshot.gates[gate.id]!;
+    expect(now.itemCleanup?.[`${owner.botId}:7`]).toMatchObject({ outcome: 'done' });
+    expect(now.itemCleanup?.[`${owner.botId}:8`]).toBeUndefined();
+    // 게이트가 닫혀도 item-cleanup은 기록이 남은 7을 다시 부르지 않는다
+    resolveGate(store, gate.id, 'approved', '처리했어요');
+    expect(pendingItemCleanup(store.snapshot, owner.botId).map((e) => e.item)).not.toContain(7);
+  });
+
+  it('Orca가 닫기를 거절해 닫은 항목이 없으면 기록이 막혀도 멈춘 원래 오류를 낸다', async () => {
+    const { store, orca } = await twoStaleItems();
+    orca.respond('bot-item-done', { ok: false, error: { code: 'runtime_unavailable' } }, 1);
+    // 루프는 잠금 대기 시간 초과로 멈추고 기록 쪽 대기 중에 운영권이 넘어가 기록은 다른 이유로 막힌다.
+    // 그 사이 결정 잠금은 남이 쥐고 있으니 운영권 파일을 미리 만들어 두고 바로 바꿔 쓴다
+    const ownerPath = join(store.dir, 'bot-owner.json');
+    const before = readFileSync(ownerPath, 'utf8');
+    changeBotOwner(store.dir, next.chatId, { ...owner, chatId: 'ops-third' });
+    const after = readFileSync(ownerPath, 'utf8');
+    writeFileSync(ownerPath, before);
+    const handOff = () => writeFileSync(ownerPath, after);
+    expect(await abortOnLockTimeout(store, orca, handOff)).toEqual(new Error('exit 1'));
+    expect(lastError()).toContain('컨덕터가 상태를 갱신 중이에요');
+    expect(lastError()).not.toContain('이미 운영권을 인계한 봇 채팅이에요');
+    expect(lastError()).not.toContain('정리 기록을 남기지 못했어요');
     expect(callsOf(orca, 'bot item done')).toEqual([expect.stringMatching(/^bot item done 7 /)]);
   });
 
