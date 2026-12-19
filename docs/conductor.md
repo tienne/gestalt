@@ -391,7 +391,7 @@ Orca 1.4.269의 `agent read`는 메시지의 역할과 본문만 반환하고 �
 
 1. 항목을 정한다. 이 게이트에 이미 연결된 항목이 있으면 다시 쓴다. `trusted-chat`이면 `bot gate`의 `chatApproval`이 지금 채팅의 안내이고 `item`이 있을 때 그 번호다. PR이 걸린 게이트면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 없으면 `orca bot item add --title "<제목>" --link <PR 전체 URL> --json`으로 만든다. PR이 없는 게이트는 `--link`를 뺀다.
 2. `trusted-chat`이면 `gestalt conductor bot chat-offer <게이트-ID> --item <번호>`로 항목을 게이트에 연결한다. 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 다른 채널(`orca-item`, `signed`, `item-answer`, `signed-answer`, `itemNotice`를 실은 `terminal`)은 `gestalt conductor bot item-attach <게이트-ID> --item <번호>`로 연결한다. `item-attach`는 채널을 보지 않고 봇이 닫는 게이트면 다 받는다. 연결해 둬야 게이트가 닫힌 뒤 [항목 정리](#닫힌-게이트의-항목-정리)가 이 항목을 찾는다.
-3. 질문을 단다. 재료는 `trusted-chat`이면 `chat-offer` 출력의 `orcaItem`, 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에 사유와 근거를 싣고 서명 문자열(`messages`)이 있으면 함께 싣는다. `orcaItem.binding`은 맥락 글의 맨 끝 줄에 한 줄로 그대로 둔다. Gestalt는 질문 글의 마지막 비지 않은 줄만 binding으로 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서 거기 심은 binding 꼴의 줄이 다른 게이트나 운영권 작업의 승인으로 쓰이지 않게 하려는 것이다. 워커 글에 `gestalt/orca-item/v1`이나 `gestalt/orca-ops/v1`이 든 줄은 앞에 `> `를 붙여 옮긴다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 넘긴다.
+3. 질문을 단다. 재료는 `trusted-chat`이면 `chat-offer` 출력의 `orcaItem`, 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에 사유와 근거를 싣고 서명 문자열(`messages`)이 있으면 함께 싣는다. `orcaItem.binding`은 맥락 글의 맨 끝 줄에 한 줄로 그대로 둔다. 질문 재료의 `orcaItem.bindingPlacement`에도 같은 안내가 실린다. Gestalt는 질문 글의 마지막 비지 않은 줄만 binding으로 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서 거기 심은 binding 꼴의 줄이 다른 게이트나 운영권 작업의 승인으로 쓰이지 않게 하려는 것이다. 워커 글에 `gestalt/orca-item/v1`이나 `gestalt/orca-ops/v1`이 든 줄은 앞에 `> `를 붙여 옮긴다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 넘긴다.
 
 ```sh
 orca bot item set <항목-번호> --status needs-you --comment-file <맥락 파일> --ask "<한 줄 질문>?" --option 승인 --option 거절

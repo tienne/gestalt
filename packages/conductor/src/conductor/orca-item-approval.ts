@@ -8,6 +8,9 @@ import type { OrcaItemSource } from './types.js';
 export const ORCA_ITEM_BINDING = 'gestalt/orca-item/v1';
 /** 운영권 작업을 묻는 질문의 binding 머리. 게이트 질문과 같은 항목에 달려도 더 새 질문으로 센다 */
 export const ORCA_OPS_BINDING = 'gestalt/orca-ops/v1';
+/** 질문 재료에 함께 싣는 binding 자리 안내. 답을 읽을 때 마지막 줄만 binding으로 보므로 질문을 다는 쪽이 이걸 지켜야 한다 */
+export const ORCA_BINDING_PLACEMENT =
+  'binding 줄은 맥락 글의 맨 끝 줄에 앞뒤 글자 없이 그대로 넣어요. 그 뒤에 줄을 더 달면 질문으로 받지 않아요';
 
 /**
  * 질문에 그대로 실을 한 줄. 게이트를 다시 열거나 PR HEAD가 바뀌면 값이 달라져 옛 질문의 답이 안 맞는다.

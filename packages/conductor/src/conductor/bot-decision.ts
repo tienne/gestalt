@@ -38,6 +38,7 @@ import {
 } from './orca-approval-attestation.js';
 import {
   itemBinding,
+  ORCA_BINDING_PLACEMENT,
   OrcaContractError,
   readItemDecision,
   readOrcaItem,
@@ -401,6 +402,7 @@ export function trustedOrcaItem(
 ) {
   return {
     binding,
+    bindingPlacement: ORCA_BINDING_PLACEMENT,
     options: ['승인', '거절'],
     buttonApproval:
       opts.targetHash !== undefined
@@ -421,12 +423,14 @@ function approverOrcaItem(
   if (issuerHash !== undefined)
     return {
       binding,
+      bindingPlacement: ORCA_BINDING_PLACEMENT,
       options: ['승인', '거절'],
       buttonApproval: { enabled: true, targetHash: issuerHash },
       answer: SIGNED_ITEM_ANSWER,
     };
   return {
     binding,
+    bindingPlacement: ORCA_BINDING_PLACEMENT,
     options: [],
     buttonApproval: { enabled: false, diagnostic: ORCA_APPROVAL_UNAVAILABLE },
     answer: SIGNED_ITEM_ANSWER,

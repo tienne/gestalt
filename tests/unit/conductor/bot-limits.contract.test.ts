@@ -1369,6 +1369,26 @@ describe('운영 봇 항목으로 운영권 작업', () => {
     expect(last()).toMatchObject({ decision: 'approved' });
   });
 
+  it('질문 재료가 binding을 맨 끝 줄에 두라고 알리고 그 뒤에 줄을 더 단 질문은 받지 않는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    await conductorBotOpsCommand('release', { stateDir: store.dir });
+    const material = last() as {
+      orcaItem: { binding: string; bindingPlacement: string };
+      next: string;
+    };
+    expect(material.orcaItem.bindingPlacement).toContain('맨 끝 줄');
+    expect(material.next).toContain('맨 끝 줄');
+    const trailing = show(material.orcaItem.binding, '승인');
+    trailing.events[1]!.data = {
+      text: `맥락\n${material.orcaItem.binding}\n승인이나 거절로 답해 주세요`,
+    };
+    orca.item(trailing);
+    await expect(conductorBotOpsCommand('release', itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('운영 작업을 묻는 질문이 아니에요');
+    expect(readBotOwnership(store.dir).active).toEqual(owner);
+  });
+
   it('질문 이벤트에 data.text가 없으면 binding 불일치와 다른 오류로 알린다', async () => {
     const orca = fakeOrca();
     const store = baseStore();

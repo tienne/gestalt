@@ -31,7 +31,12 @@ import {
   type CommandRunner,
 } from './launcher.js';
 import { canTakeOver, takeOver } from './ownership.js';
-import { ORCA_ITEM_BINDING, readItemAnswer, readOrcaItem } from './orca-item-approval.js';
+import {
+  ORCA_BINDING_PLACEMENT,
+  ORCA_ITEM_BINDING,
+  readItemAnswer,
+  readOrcaItem,
+} from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
 import { decisionOrderEffects, type ConductorStore } from './store.js';
 import { BOT_ANSWER_GATE_TYPES, type Gate, type Worker } from './types.js';
@@ -359,6 +364,7 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string, answer?:
     ...(stop ? { stopBeforeApprove: stopCommandFor(stop) } : {}),
     orcaItem: {
       binding,
+      bindingPlacement: ORCA_BINDING_PLACEMENT,
       options: [...options, ...takeOverOption, rejectOption],
       fromReason,
       rejectOption,
