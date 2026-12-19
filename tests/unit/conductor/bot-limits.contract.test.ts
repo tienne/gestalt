@@ -11,6 +11,8 @@ import {
   conductorBotItemDecideCommand,
   conductorBotOpsCommand,
   conductorBotReattachCommand,
+  open,
+  runContext,
 } from '../../../src/cli/commands/conductor.js';
 import { answerBinding, matchAnswerGate } from '#conductor/conductor/bot-answer.js';
 import { answerApprovalMessage, BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
@@ -19,7 +21,12 @@ import {
   readBotOwnership,
   writeBotOwnership,
 } from '#conductor/conductor/bot-owner.js';
-import { pendingItemCleanup } from '#conductor/conductor/bot-item-cleanup.js';
+import {
+  attachGateItem,
+  cleanupGateItems,
+  pendingItemCleanup,
+} from '#conductor/conductor/bot-item-cleanup.js';
+import { execRunner } from '#conductor/conductor/launcher.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { draftSlack } from '#conductor/conductor/slack.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
@@ -596,6 +603,40 @@ describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
       outcome: 'done',
     });
     expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([]);
+  });
+
+  it('정리 도중 열린 게이트가 연결한 항목은 닫지 않고 이미 닫은 항목은 reused로 알린다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const first = noProcedure(store, '첫 자리');
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(first.id, { stateDir: store.dir, item: '9' });
+    orca.item(ownItem(10));
+    await conductorBotItemAttachCommand(first.id, { stateDir: store.dir, item: '10' });
+    store.reload();
+    resolveGate(store, first.id, 'approved');
+    const reopened = noProcedure(store, '새 자리');
+    const ctx = runContext(open({ stateDir: store.dir }));
+    // 9를 닫는 사이에 새 게이트가 9와 10을 연결한다
+    const run: typeof execRunner = async (cmd, args, o) => {
+      const res = await execRunner(cmd, args, o);
+      if (args.includes('done') && args.includes('9')) {
+        const other = runContext(open({ stateDir: store.dir }));
+        for (const item of ['9', '10']) {
+          orca.item(ownItem(Number(item)));
+          await attachGateItem(other, owner, reopened.id, item);
+        }
+      }
+      return res;
+    };
+    const result = await cleanupGateItems(ctx, owner, { run });
+    expect(result).toEqual({
+      done: [9],
+      refused: [],
+      retry: [],
+      reused: [{ item: 9, gateIds: [reopened.id] }],
+    });
+    expect(doneCalls(orca)).toEqual([expect.stringContaining('bot item done 9 ')]);
   });
 
   it('응답을 못 읽으면 기록하지 않고 다음에 다시 시도한다', async () => {

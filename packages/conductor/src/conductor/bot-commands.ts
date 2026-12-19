@@ -281,6 +281,10 @@ export function itemCleanupLines(result: ItemCleanupResult): string[] {
     ...result.done.map((n) => `#${n} 닫았어요`),
     ...result.refused.map((r) => `#${r.item} Orca가 거절했어요: ${r.detail}. 다시 시도하지 않아요`),
     ...result.retry.map((r) => `#${r.item} 다음에 다시 시도해요: ${r.detail}`),
+    ...(result.reused ?? []).map(
+      (r) =>
+        `#${r.item} 닫는 사이 열린 게이트(${r.gateIds.join(', ')})가 이 항목을 연결했어요. bot gate를 다시 읽고 새 항목에 질문을 다세요`,
+    ),
   ];
   return lines.length ? lines : ['정리할 항목이 없어요'];
 }

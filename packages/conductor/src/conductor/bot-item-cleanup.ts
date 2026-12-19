@@ -179,6 +179,8 @@ export interface ItemCleanupResult {
   done: number[];
   refused: { item: number; detail: string }[];
   retry: { item: number; detail: string }[];
+  /** 닫는 사이 열린 게이트가 이 항목을 연결했다. 그 게이트는 닫힌 항목에 질문이 남는다 */
+  reused?: { item: number; gateIds: string[] }[];
   dryRun?: true;
   pending?: ItemCleanupEntry[];
 }
@@ -199,8 +201,13 @@ export async function cleanupGateItems(
   if (!orca) throw new Error('Orca CLI를 찾지 못해 항목을 정리할 수 없어요');
   const run = opts.run ?? execRunner;
   const outcomes: { entry: ItemCleanupEntry; result: DoneResult }[] = [];
-  for (const entry of pending)
+  for (const planned of pending) {
+    // 항목마다 done 직전에 잠금을 잠깐 잡고 아직 닫을 차례인지 다시 본다. 정리 도중 새 게이트가 이 항목을 연결했으면
+    // 닫지 않는다. Orca 호출은 잠금 밖이라 그사이 연결되는 경우는 기록 단계에서 reused로 알린다
+    const entry = await stillPending(ctx, caller, planned.item);
+    if (!entry) continue;
     outcomes.push({ entry, result: await markItemDone(orca, entry.item, run) });
+  }
   const out: ItemCleanupResult = { done: [], refused: [], retry: [] };
   const lock = await waitForDecisionLock(ctx);
   try {
@@ -238,11 +245,35 @@ export async function cleanupGateItems(
             ? `${result.detail} (거절 ${cleanup.attempts}/${ITEM_DONE_MAX_ATTEMPTS}번째)`
             : result.detail,
         });
+      if (result.kind !== 'done') continue;
+      const reusing = Object.values(gates)
+        .filter(
+          (g) =>
+            g.status === 'open' && gateItemLinks(g).some((l) => itemKey(l.botId, l.item) === key),
+        )
+        .map((g) => g.id);
+      if (reusing.length) (out.reused ??= []).push({ item: entry.item, gateIds: reusing });
     }
   } finally {
     lock.release();
   }
   return out;
+}
+
+/** 잠금 안에서 다시 읽어 이 항목이 아직 닫을 차례면 지금 기록 기준의 항목을 돌려준다 */
+async function stillPending(
+  ctx: Ctx,
+  caller: BotOwner,
+  item: number,
+): Promise<ItemCleanupEntry | undefined> {
+  const lock = await waitForDecisionLock(ctx);
+  try {
+    assertBotOwner(ctx.store.dir, caller);
+    ctx.store.reload();
+    return pendingItemCleanup(ctx.store.snapshot, caller.botId).find((e) => e.item === item);
+  } finally {
+    lock.release();
+  }
 }
 
 /**

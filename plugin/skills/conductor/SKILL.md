@@ -135,7 +135,7 @@ tick 프로세스는 외부에 쓰지 못한다. 할 일을 `hostActions`로 돌
 gestalt conductor gate list --json
 ```
 
-Orca 운영 봇 채팅이면 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 이 봇의 Needs you 항목도 본다. wait가 `timeout`으로 끝난 차례에도 이 점검은 한다. 이어서 `gestalt conductor bot item-cleanup --json`을 불러 닫힌 확인 자리의 항목을 Orca에서 닫는다. `refused`가 있으면 항목 번호와 이유를 한 줄로 알리고 `retry`는 다음 차례에 저절로 다시 시도하니 알리지 않는다.
+Orca 운영 봇 채팅이면 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 이 봇의 Needs you 항목도 본다. wait가 `timeout`으로 끝난 차례에도 이 점검은 한다. 이어서 `gestalt conductor bot item-cleanup --json`을 불러 닫힌 확인 자리의 항목을 Orca에서 닫는다. `refused`가 있으면 항목 번호와 이유를 한 줄로 알리고 `retry`는 다음 차례에 저절로 다시 시도하니 알리지 않는다. `reused`에 실린 확인 자리는 정리하는 사이 닫힌 항목을 연결한 것이라 `bot gate`로 다시 읽고 새 항목에 질문을 단다.
 
 - 이 대화에서 아직 알리지 않은 항목을 알린다. 이때 `stale`이 true면 '오래 대기'를 함께 붙인다.
 - 알린 뒤에 `stale`이 true로 바뀐 항목은 오래 대기로 한 번 더 알린다. 그 밖에 이미 알린 항목은 되풀이하지 않는다.
