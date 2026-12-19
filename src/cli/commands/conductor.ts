@@ -502,9 +502,13 @@ export async function conductorBotHandoffCommand(
 
 export async function conductorBotGateCommand(
   gateId: string,
-  opts: ConductorCommonOptions,
+  opts: ConductorCommonOptions & { answer?: string },
 ): Promise<void> {
-  await runAsync(() => botGateCommand(runContext(open(opts)), gateId));
+  await runAsync(() =>
+    botGateCommand(runContext(open(opts)), gateId, {
+      ...(opts.answer !== undefined ? { answer: opts.answer } : {}),
+    }),
+  );
 }
 
 /** 봇 채팅이 아니거나 Orca를 못 읽어도 skipped로 끝내고 종료 코드는 0이다 */

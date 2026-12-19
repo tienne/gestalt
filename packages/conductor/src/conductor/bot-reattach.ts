@@ -52,6 +52,10 @@ interface QuestionView {
   rejectOutcome?: string;
   stopBeforeApprove?: string;
   messages?: { approved: string; rejected: string };
+  /** 서명 정책 레포 답 게이트의 선택지별 서명 문자열 */
+  signing?: { messages: Record<string, string> };
+  /** 서명 정책 레포인데 승인자가 없을 때 항목에 실을 이유와 등록 방법 */
+  itemNotice?: { reason: string; register: string[]; policyPath: string };
   orcaItem?: {
     binding: string;
     options: string[];
@@ -65,7 +69,8 @@ type ItemSource = 'pr-link' | 'added';
 export interface ReattachEntry {
   gateId: string;
   type: GateType;
-  status: 'asked' | 'planned' | 'skipped' | 'failed';
+  /** noticed는 질문 없이 승인자 등록 안내만 항목 맥락 글로 단 것이다. 게이트는 터미널에서 닫는다 */
+  status: 'asked' | 'noticed' | 'planned' | 'skipped' | 'failed';
   item?: number;
   source?: ItemSource;
   channel?: string;
@@ -171,8 +176,8 @@ async function pickItem(
   return { item: addedNumber(added), source: 'added' };
 }
 
-/** 맥락 글. binding은 앞뒤 글자 없는 한 줄로 넣어야 항목 답을 받는다 */
-function contextText(gate: Gate, view: QuestionView, binding: string): string {
+/** 맥락 글. binding은 앞뒤 글자 없는 한 줄로 넣어야 항목 답을 받는다. 안내만 다는 글은 binding이 없다 */
+function contextText(gate: Gate, view: QuestionView, binding?: string): string {
   const out = [`게이트 ${gate.id} (${gate.type}), 주문 ${gate.orderId}`];
   if (view.title) out.push(`제목: ${view.title}`);
   if (view.pr)
@@ -194,9 +199,48 @@ function contextText(gate: Gate, view: QuestionView, binding: string): string {
       `승인: ${view.messages.approved}`,
       `거절: ${view.messages.rejected}`,
     );
+  if (view.signing)
+    out.push(
+      '',
+      '서명할 문자열 (직접 쓴 답이나 이유를 붙인 거절은 bot gate --answer로 받아요)',
+      ...Object.entries(view.signing.messages).map(([choice, m]) => `${choice}: ${m}`),
+    );
+  if (view.itemNotice)
+    out.push(
+      '',
+      `봇에서는 이 게이트를 닫을 수 없어요. ${view.itemNotice.reason}`,
+      '승인자 키 만들기',
+      ...view.itemNotice.register.map((c) => `- ${c}`),
+      `공개키 PEM을 넣을 자리: ${view.itemNotice.policyPath}`,
+    );
   if (view.orcaItem) out.push('', `답하는 방법: ${view.orcaItem.answer}`);
-  out.push('', binding);
+  if (binding) out.push('', binding);
   return out.join('\n');
+}
+
+/**
+ * 승인자가 없는 서명 정책 게이트의 항목에 이유와 등록 방법만 단다. 질문(--ask)을 달지 않아 답으로 닫히지 않는다.
+ * Orca는 질문 없는 needs-you를 받는다(`bot item set --help`)
+ */
+async function noticeOnItem(
+  cli: OrcaCli,
+  dir: string,
+  gate: Gate,
+  item: number,
+  view: QuestionView,
+) {
+  const file = join(dir, `${gate.id}.md`);
+  writeFileSync(file, contextText(gate, view));
+  await orcaJson(cli, [
+    'bot',
+    'item',
+    'set',
+    String(item),
+    '--status',
+    'needs-you',
+    '--comment-file',
+    file,
+  ]);
 }
 
 async function askOnItem(
@@ -260,7 +304,7 @@ export async function reattachGateItems(
         continue;
       }
       const kind = v.channel?.kind;
-      const skip = !kind || SKIP_CHANNELS.has(kind) || !v.orcaItem;
+      const skip = (!kind || SKIP_CHANNELS.has(kind) || !v.orcaItem) && !v.itemNotice;
       result.gates.push({
         gateId: gate.id,
         type: gate.type,
@@ -297,7 +341,7 @@ export async function reattachGateItems(
     for (const gate of targets) {
       const entry = await reattachOne(ctx, caller, cli, dir, gate, taken);
       result.gates.push(entry);
-      if (entry.status !== 'asked') continue;
+      if (entry.status !== 'asked' && entry.status !== 'noticed') continue;
       for (const l of staleLinks(gate, caller)) {
         const key = `${l.botId}:${l.item}`;
         const seen = attempted.get(key);
@@ -346,10 +390,17 @@ async function reattachOne(
   try {
     const view = await gateView(ctx, caller, gate);
     const kind = view.channel?.kind;
-    if (!kind || SKIP_CHANNELS.has(kind) || !view.orcaItem)
+    const notice = view.itemNotice;
+    if ((!kind || SKIP_CHANNELS.has(kind) || !view.orcaItem) && !notice)
       return { ...head, status: 'skipped', ...(kind ? { channel: kind } : {}) };
     ({ item, source } = await pickItem(cli, gate, view, taken));
     taken.add(item);
+    if (notice) {
+      await attachGateItem(ctx, caller, gate.id, String(item));
+      await noticeOnItem(cli, dir, gate, item, view);
+      return { ...head, status: 'noticed', item, source, ...(kind ? { channel: kind } : {}) };
+    }
+    if (!view.orcaItem) throw new Error('항목 질문 재료가 없어요');
     let orcaItem = view.orcaItem;
     // 채팅 승인 레포의 승인 게이트는 chat-offer가 HEAD를 다시 고정하고 항목 연결도 남긴다
     if (BOT_GATE_TYPES.includes(gate.type) && view.approvalPolicy === 'trusted-chat') {

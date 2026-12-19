@@ -330,7 +330,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
 
-  it('signed 레포는 항목 답을 받지 않고 터미널 명령으로 안내한다', async () => {
+  it('승인자 없는 signed 레포는 항목 답을 받지 않고 터미널 명령으로 안내한다', async () => {
     const item = fakeOrca();
     const { store, gate } = fixture({ policy: signedPolicy });
     await conductorBotGateCommand(gate.id, { stateDir: store.dir });
@@ -348,7 +348,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
 
     item(show(bindingOf(store, gate), '처리했어요'));
     await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
-    expect(lines.join('\n')).toContain('서명 승인을 쓰도록 설정돼 있어');
+    expect(lines.join('\n')).toContain('승인자가 등록되지 않았어요');
     store.reload();
     expect(store.snapshot.gates[gate.id]?.status).toBe('open');
   });
@@ -412,7 +412,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
       conductorBotChatOfferCommand(signed.gate.id, { stateDir: signed.store.dir }),
     ).rejects.toThrow('exit 1');
     const command = `gestalt conductor gate resolve ${signed.gate.id} --approve --answer "<답>"`;
-    expect(lines.join('\n')).toContain('서명 승인을 쓰도록 설정돼 있어');
+    expect(lines.join('\n')).toContain('승인자가 등록되지 않았어요');
     expect(lines.join('\n')).toContain(command);
     expect(lines.join('\n')).not.toContain('Needs you 항목 답으로 닫아요');
 

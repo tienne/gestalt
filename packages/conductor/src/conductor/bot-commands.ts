@@ -12,6 +12,7 @@ import {
   setApprovalPolicy,
 } from './bot-decision.js';
 import { handleGithubOrder, readGithubOrder } from './bot-github.js';
+import { InputError } from './input-error.js';
 import { oneLine, readNeedsYou, type NeedsYouReport } from './bot-needs-you.js';
 import { BOT_OPS_ACTIONS, botOps, type BotOpsAction, type BotOpsOptions } from './bot-ops.js';
 import { reattachGateItems, type ReattachResult } from './bot-reattach.js';
@@ -118,10 +119,20 @@ export async function botHandoffCommand(
   };
 }
 
-/** `bot gate` — 운영 봇 채팅이 게이트 하나의 결정 상태를 본다 */
-export async function botGateCommand(ctx: Ctx, gateId: string): Promise<CommandOutput> {
+/**
+ * `bot gate` — 운영 봇 채팅이 게이트 하나의 결정 상태를 본다.
+ * answer는 답 게이트에서만 쓴다. 서명 정책 레포면 그 답 본문으로 승인자가 서명할 문자열을 함께 싣는다
+ */
+export async function botGateCommand(
+  ctx: Ctx,
+  gateId: string,
+  opts: { answer?: string } = {},
+): Promise<CommandOutput> {
   const caller = await requireBotOperator(ctx);
-  if (isAnswerGate(ctx.store.snapshot.gates[gateId])) return { json: answerGateView(ctx, gateId) };
+  if (isAnswerGate(ctx.store.snapshot.gates[gateId]))
+    return { json: answerGateView(ctx, gateId, opts.answer) };
+  if (opts.answer !== undefined)
+    throw new InputError('--answer는 처리 절차가 없는 게이트와 인터뷰 질문에만 쓸 수 있어요');
   return { json: await botGateView(ctx, caller, gateId) };
 }
 
@@ -286,6 +297,7 @@ export async function botItemCleanupCommand(
 
 const REATTACH_STATUS: Record<ReattachResult['gates'][number]['status'], string> = {
   asked: '질문을 다시 달았어요',
+  noticed: '승인자가 없어 등록 안내만 달았어요. 터미널에서 닫아 주세요',
   planned: '질문을 다시 달 예정이에요',
   skipped: '항목으로 닫지 않는 채널이라 건너뛰어요',
   failed: '다시 달지 못했어요',

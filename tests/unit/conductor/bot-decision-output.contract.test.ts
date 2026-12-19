@@ -242,6 +242,14 @@ describe('bot gate', () => {
           "  "approverReady": false,",
           "  "approverGap": "no-repo",",
           "  "guidance": "acme/app 레포에는 게이트를 닫을 승인자가 등록되지 않았어요. 터미널에서 \`gestalt conductor gate resolve gate-overlap --approve\`(거절은 --reject)로 닫아 주세요. 서명 승인자는 bot-policy.json의 gateApprovers에 레포별 Ed25519 공개키 PEM으로 등록해 주세요",",
+          "  "itemNotice": {",
+          "    "reason": "acme/app 레포에는 게이트를 닫을 승인자가 등록되지 않았어요. 터미널에서 \`gestalt conductor gate resolve gate-overlap --approve\`(거절은 --reject)로 닫아 주세요. 서명 승인자는 bot-policy.json의 gateApprovers에 레포별 Ed25519 공개키 PEM으로 등록해 주세요",",
+          "    "register": [",
+          "      "openssl genpkey -algorithm Ed25519 -out approver.key",",
+          "      "openssl pkey -in approver.key -pubout"",
+          "    ],",
+          "    "policyPath": "bot-policy.json의 gateApprovers[\\"acme/app\\"][\\"<승인자-ID>\\"]"",
+          "  },",
           "  "terminal": {",
           "    "approved": "gestalt conductor gate resolve gate-overlap --approve",",
           "    "rejected": "gestalt conductor gate resolve gate-overlap --reject"",
@@ -306,22 +314,22 @@ describe('bot gate', () => {
     `);
   });
 
-  it('레포를 모르는 슬랙 게시 게이트와 없는 게이트는 한 줄로 거절한다', async () => {
+  it('레포를 모르는 파일 겹침 게이트와 없는 게이트는 한 줄로 거절한다', async () => {
     const env = contractEnv();
-    // 주문 없이 쓴 슬랙 초안은 레포별 승인 정책을 고를 수 없어 봇에서 닫지 않는다
+    // 레포 없이 봇에서 닫는 건 주문 없이 쓴 슬랙 게시뿐이다. 주문이 사라진 파일 겹침 게이트는 터미널로 보낸다
     seed(env).openGate({
-      id: 'gate-slack',
-      type: 'slack-post',
+      id: 'gate-orphan',
+      type: 'file-overlap',
       status: 'open',
-      reason: '슬랙 게시',
+      reason: '파일 겹침',
       refs: [],
       openedAt: '2026-11-01T02:20:00.000Z',
     });
-    expect(shot(await bot(env, ['gate', 'gate-slack']), env, fixed)).toMatchInlineSnapshot(`
+    expect(shot(await bot(env, ['gate', 'gate-orphan']), env, fixed)).toMatchInlineSnapshot(`
       {
         "status": 1,
         "stderr": [
-          "레포를 알 수 없는 게이트는 봇에서 처리할 수 없어요",
+          "레포를 알 수 없는 파일 겹침 게이트라 봇에서 닫을 수 없어요. 레포 없이 봇에서 닫히는 건 주문 없이 쓴 슬랙 게시뿐이에요. 터미널에서 \`gestalt conductor gate resolve gate-orphan --approve\`(거절은 --reject)로 닫아 주세요",
         ],
         "stdout": [],
       }

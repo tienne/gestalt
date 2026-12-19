@@ -1,15 +1,19 @@
 import { createHash } from 'node:crypto';
 import {
+  answerApproval,
+  answerApprovalMessage,
   answerGateRepo,
-  answerMode,
   answerTerminalGuidance,
+  approverNotice,
   decisionTarget,
-  loadBotPolicy,
   terminalAnswerCommand,
   terminalResolveCommand,
+  verifyAnswerSignature,
+  type AnswerApproval,
 } from './bot-approval.js';
 import {
   approvalChannel,
+  approvalChannelKind,
   botDecisionStatus,
   closeAndDeliver,
   waitForDecisionLock,
@@ -29,7 +33,6 @@ import { canTakeOver, takeOver } from './ownership.js';
 import { ORCA_ITEM_BINDING, readItemAnswer, readOrcaItem } from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
 import { decisionOrderEffects, type ConductorStore } from './store.js';
-import { approvalPolicy, defaultApprovalPolicy } from './trusted-chat-approval.js';
 import { BOT_ANSWER_GATE_TYPES, type Gate, type Worker } from './types.js';
 import { SAFE_HANDLE } from './worker-completion.js';
 
@@ -56,10 +59,29 @@ export function matchAnswerGate(store: ConductorStore, id: string): AnswerGate {
   return { gate, repo: answerGateRepo(store, gate), ...(order ? { title: order.title } : {}) };
 }
 
-/** 레포 정책이 채팅 승인이 아니면(서명이거나 정책 파일이 깨짐) 항목 답을 받지 않고 터미널 안내로 멈춘다 */
-function requireAnswerPolicy(policy: Record<string, unknown> | undefined, target: AnswerGate) {
-  const mode = target.repo ? approvalPolicy(policy, target.repo) : defaultApprovalPolicy(policy);
-  if (mode !== 'trusted-chat') throw new InputError(answerTerminalGuidance(target.gate.id, mode));
+/** 답 게이트를 닫는 채널. 정책 파일을 못 읽었으면 승인자 표도 못 읽으니 터미널로 둔다 */
+function answerChannelKind(approval: AnswerApproval) {
+  return approvalChannelKind({
+    answer: true,
+    trustedChat: approval.mode === 'trusted-chat',
+    approverReady: approval.mode === 'signed' && approval.ready,
+    issuer: false,
+  });
+}
+
+/**
+ * 항목 답을 받을 정책을 읽는다. 채팅 승인 레포면 trusted, 승인자가 준비된 서명 정책 레포면 signed다.
+ * 정책 파일이 깨졌거나 서명 승인자가 없으면 항목으로 풀 수 없어 터미널 안내로 멈춘다
+ */
+function requireAnswerChannel(
+  dir: string,
+  target: AnswerGate,
+): { kind: 'trusted' } | { kind: 'signed'; policy: Record<string, unknown> } {
+  const approval = answerApproval(dir, target.gate.type, target.repo);
+  if (approval.mode === 'trusted-chat') return { kind: 'trusted' };
+  const blocked = answerTerminalGuidance(target.gate, target.repo, approval);
+  if (blocked !== undefined || approval.mode !== 'signed') throw new InputError(blocked ?? '');
+  return { kind: 'signed', policy: approval.policy ?? {} };
 }
 
 const REJECT_CHOICE = '거절';
@@ -224,9 +246,28 @@ function gateChoices(gate: Gate): { options: string[]; fromReason: boolean } {
 }
 const ITEM_ANSWER =
   '선택지 버튼이나 자유 답은 답 본문을 그대로 워커에 전해요. 거절 버튼이나 첫 줄 "거절" 한 단어는 게이트를 거절로 닫고 다음 줄부터는 거절 이유로 남겨요. 넘겨받기 버튼이나 첫 줄 "넘겨받기"는 워커를 거두고 주문을 사람에게 넘겨요';
+const SIGNED_ANSWER =
+  '답 본문(선택지 글, 직접 쓴 답, 첫 줄 "거절"과 다음 줄 이유, 또는 "넘겨받기") 아래 마지막 줄에 "서명 <승인자-ID> <base64>"를 붙여 주세요. 서명할 문자열은 bot gate의 signing.messages나 --answer로 받은 signing.message예요. 답을 한 글자라도 바꾸면 서명이 안 맞아요';
+const SIGNED_ANSWER_BUTTON =
+  '서명 정책 레포라 버튼 답은 받지 않아요. 답 본문 아래 마지막 줄에 승인자 서명을 붙여 직접 답해 주세요';
 
-/** `bot gate`가 처리 절차가 없는 게이트에 보여 줄 상태와 답 경로 */
-export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
+/**
+ * 서명 정책 레포에서 승인자가 서명할 문자열. 선택지마다 미리 만들어 두고 직접 쓴 답은 `--answer`로 받은 본문으로 만든다.
+ * 거절은 `거절` 한 단어 답의 문자열이다. 이유를 붙이려면 이유까지 넣은 본문을 `--answer`로 넘겨 받는다
+ */
+function signingView(binding: string, choices: string[], answer: string | undefined) {
+  return {
+    format: '서명 <승인자-ID> <base64>',
+    digest: 'sha256(답 본문, 앞뒤 공백 제거)',
+    messages: Object.fromEntries(choices.map((c) => [c, answerApprovalMessage(binding, c)])),
+    ...(answer !== undefined && answer.trim()
+      ? { answer: answer.trim(), message: answerApprovalMessage(binding, answer) }
+      : {}),
+  };
+}
+
+/** `bot gate`가 처리 절차가 없는 게이트에 보여 줄 상태와 답 경로. answer를 주면 서명 정책 레포에서 그 답의 서명 문자열을 싣는다 */
+export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string, answer?: string) {
   const target = matchAnswerGate(ctx.store, gateId);
   const { gate, repo } = target;
   const base = {
@@ -242,12 +283,19 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
   if (gate.status === 'resolved') return base;
   const outcome = rejectOutcome(ctx.store, gate);
   const open = { ...base, ...(outcome ? { rejectOutcome: outcome.text } : {}) };
-  const mode = answerMode(ctx.store.dir, repo);
-  if (mode !== 'trusted-chat') {
+  const approval = answerApproval(ctx.store.dir, gate.type, repo);
+  const kind = answerChannelKind(approval);
+  const policyField = approval.mode === 'unreadable' ? {} : { approvalPolicy: approval.mode };
+  if (kind === 'terminal') {
+    const guidance = answerTerminalGuidance(gate, repo, approval)!;
     return {
       ...open,
-      ...(mode === 'unreadable' ? {} : { approvalPolicy: mode }),
-      guidance: answerTerminalGuidance(gate.id, mode),
+      ...policyField,
+      ...(approval.mode === 'signed' ? { approverReady: false, approverGap: approval.gap } : {}),
+      guidance,
+      ...(approval.mode === 'signed'
+        ? { itemNotice: approverNotice(gate.type, repo, guidance) }
+        : {}),
       terminal: {
         approved: terminalAnswerCommand(gate.id),
         rejected: `${terminalResolveCommand(gate.id, 'rejected')} --answer "<이유>"`,
@@ -259,21 +307,31 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
   const rejectOption = outcome?.option ?? REJECT_CHOICE;
   const takeOverOption = takeOverAvailable(ctx.store, gate) ? [TAKE_OVER_CHOICE] : [];
   const stop = resumeWorkerToStop(ctx.store, gate);
+  const binding = answerBinding(ctx.store, target);
+  const signed = kind === 'signed-answer';
   return {
     ...open,
-    approvalPolicy: mode,
-    channel: approvalChannel('item-answer'),
+    ...policyField,
+    ...(signed ? { approverReady: true } : {}),
+    channel: approvalChannel(kind),
     ...(stop ? { stopBeforeApprove: stopCommandFor(stop) } : {}),
     orcaItem: {
-      binding: answerBinding(ctx.store, target),
+      binding,
       options: [...options, ...takeOverOption, rejectOption],
       fromReason,
       rejectOption,
       ...(takeOverOption.length ? { takeOverOption: TAKE_OVER_CHOICE } : {}),
       ...(outcome ? { rejectOutcome: outcome.text } : {}),
-      buttonApproval: { enabled: true },
-      answer: ITEM_ANSWER,
+      buttonApproval: signed
+        ? { enabled: false, diagnostic: SIGNED_ANSWER_BUTTON }
+        : { enabled: true },
+      answer: signed ? SIGNED_ANSWER : ITEM_ANSWER,
     },
+    ...(signed
+      ? {
+          signing: signingView(binding, [...options, ...takeOverOption, REJECT_CHOICE], answer),
+        }
+      : {}),
   };
 }
 
@@ -306,7 +364,7 @@ export async function botItemAnswer(
   const before = ctx.store.snapshot.gates[gateId];
   if (before?.status === 'resolved') return closedView(before);
   const target = matchAnswerGate(ctx.store, gateId);
-  requireAnswerPolicy(loadBotPolicy(ctx.store.dir), target);
+  const channel = requireAnswerChannel(ctx.store.dir, target);
   const binding = answerBinding(ctx.store, target);
   const rejectOption = rejectOutcome(ctx.store, target.gate)?.option ?? REJECT_CHOICE;
   const read = readItemAnswer({
@@ -317,7 +375,11 @@ export async function botItemAnswer(
     answer: input.answer,
     binding,
     rejectOption,
+    signed: channel.kind === 'signed',
   });
+  // 앞 워커를 멈추기 전에 서명부터 본다. 서명이 틀린 답으로 워커를 멈추면 게이트는 열린 채 워커만 서 버린다
+  if (channel.kind === 'signed')
+    verifyAnswerSignature(channel.policy, target.gate, target.repo, binding, read.signed!);
   const takingOver = read.decision === 'approved' && isTakeOverAnswer(read.text);
   if (takingOver && !takeOverAvailable(ctx.store, target.gate))
     throw new InputError('이 게이트의 주문은 넘겨받을 수 없는 상태예요');
@@ -334,24 +396,33 @@ export async function botItemAnswer(
     const existing = ctx.store.snapshot.gates[gateId];
     if (existing?.status === 'resolved') return closedView(existing);
     const current = matchAnswerGate(ctx.store, gateId);
-    requireAnswerPolicy(loadBotPolicy(ctx.store.dir), current);
+    const now = requireAnswerChannel(ctx.store.dir, current);
+    if (now.kind !== channel.kind)
+      throw new InputError(
+        '답을 읽는 사이 레포의 승인 정책이 바뀌었어요. 새 질문을 단 뒤 다시 답을 받아 주세요',
+      );
     if (answerBinding(ctx.store, current) !== binding)
       throw new InputError(
         '게이트 사유나 담당 워커가 바뀌었어요. 새 질문을 단 뒤 다시 답을 받아 주세요',
       );
+    // 그사이 승인자 표에서 빠졌으면 닫지 않는다
+    if (now.kind === 'signed')
+      verifyAnswerSignature(now.policy, current.gate, current.repo, binding, read.signed!);
     const { source } = read;
-    const record = {
-      decisionBy: `trusted-item:${source.botId}:${source.chatId}`,
-      decisionSource: source,
-      decisionVia: {
-        kind: 'trusted-item' as const,
-        botId: source.botId,
-        chatId: source.chatId,
-        item: source.item,
-        question: source.question,
-        answer: source.answer,
-      },
-    };
+    const record = read.signed
+      ? { decisionBy: read.signed.signer, decisionSource: source }
+      : {
+          decisionBy: `trusted-item:${source.botId}:${source.chatId}`,
+          decisionSource: source,
+          decisionVia: {
+            kind: 'trusted-item' as const,
+            botId: source.botId,
+            chatId: source.chatId,
+            item: source.item,
+            question: source.question,
+            answer: source.answer,
+          },
+        };
     if (takingOver) {
       const taken = await takeOver(
         ctx.store,

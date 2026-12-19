@@ -1452,6 +1452,10 @@ export function createCli(): Command {
       '머지, 파일 중첩, 리뷰 수동 전환 게이트와 서명할 문자열, Orca 항목에 실을 줄을 보여준다',
     )
     .addOption(stateDir())
+    .option(
+      '--answer <text>',
+      '서명 정책 레포의 답 게이트에서 이 답 본문으로 승인자가 서명할 문자열을 함께 보여준다',
+    )
     .action(conductorBotGateCommand);
   bot
     .command('needs-you')

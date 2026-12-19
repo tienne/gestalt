@@ -259,9 +259,20 @@ const REJECT_WORDS = new Set(['거절', 'rejected']);
 /** 첫 줄이 거절로 시작하지만 거절 한 단어가 아닌 답. 거절인지 거절이라는 말을 담은 답인지 갈리지 않는다 */
 const REJECT_LIKE = /^(?:거절|rejected)(?:[\s:：,.(]|$)/iu;
 
-export type ItemAnswerRead =
+/** 서명 정책 레포의 항목 답 끝 줄. 자유 답의 끝 줄과 헷갈리지 않게 `서명` 접두어를 꼭 받는다 */
+const ANSWER_SIGNATURE_LINE = /^서명\s+(\S+)\s+([A-Za-z0-9+/]{86}==)$/;
+
+/** 서명한 항목 답의 본문과 서명. body는 서명 줄을 뺀 답 전문이라 서명 대상 다이제스트를 여기서 만든다 */
+export interface ItemAnswerSignature {
+  body: string;
+  signer: string;
+  signature: string;
+}
+
+export type ItemAnswerRead = (
   | { decision: 'approved'; text: string; source: OrcaItemSource }
-  | { decision: 'rejected'; text?: string; source: OrcaItemSource };
+  | { decision: 'rejected'; text?: string; source: OrcaItemSource }
+) & { signed?: ItemAnswerSignature };
 
 /**
  * 처리 절차가 없는 게이트의 질문에 사람이 단 답 본문을 읽는다. 첫 줄이 거절 버튼 글이나 `거절`, `rejected` 한 단어면
@@ -277,6 +288,8 @@ export function readItemAnswer(input: {
   answer: string;
   binding: string;
   rejectOption: string;
+  /** 서명 정책 레포면 true. 끝 줄의 `서명 <승인자-ID> <base64>`를 떼어 돌려주고 나머지를 답 본문으로 읽는다 */
+  signed?: boolean;
 }): ItemAnswerRead {
   const { question, answer, text, source } = matchItemAnswer(
     input,
@@ -284,7 +297,18 @@ export function readItemAnswer(input: {
   );
   if (answer.data['answers'] !== question.id)
     throw new Error('Orca가 이 질문의 답으로 기록하지 않았어요. Needs you 질문에 답해 주세요');
-  const body = text.trim();
+  let body = text.trim();
+  let signed: ItemAnswerSignature | undefined;
+  if (input.signed) {
+    const lines = body.split('\n');
+    const sig = ANSWER_SIGNATURE_LINE.exec(lines.at(-1)!.trim());
+    if (!sig)
+      throw new Error(
+        '서명 정책 레포의 답은 첫 줄에 답, 마지막 줄에 "서명 <승인자-ID> <base64>"를 적어야 해요',
+      );
+    body = lines.slice(0, -1).join('\n').trim();
+    signed = { body, signer: sig[1]!, signature: sig[2]! };
+  }
   if (!body) throw new Error('답 본문이 비어 있어요');
   if (body.length > ITEM_ANSWER_MAX)
     throw new Error(
@@ -294,11 +318,16 @@ export function readItemAnswer(input: {
   const head = first.trim();
   if (REJECT_WORDS.has(head) || head === input.rejectOption) {
     const why = rest.join('\n').trim();
-    return { decision: 'rejected', ...(why ? { text: why } : {}), source };
+    return {
+      decision: 'rejected',
+      ...(why ? { text: why } : {}),
+      source,
+      ...(signed ? { signed } : {}),
+    };
   }
   if (REJECT_LIKE.test(head))
     throw new Error(
       '거절하려면 거절 버튼을 누르거나 첫 줄에 거절만 쓰고 이유는 다음 줄부터 써 주세요. 거절 없이 답을 전하려면 첫 줄을 거절로 시작하지 말아 주세요',
     );
-  return { decision: 'approved', text: body, source };
+  return { decision: 'approved', text: body, source, ...(signed ? { signed } : {}) };
 }
