@@ -1039,6 +1039,70 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     expect(pendingItemCleanup(store.snapshot, owner.botId).map((e) => e.item)).toEqual([21]);
   });
 
+  /** 옛 채팅의 항목 7을 함께 쓰는 열린 게이트 둘을 두고 운영권을 넘긴다 */
+  async function sharedHandover() {
+    let second: Gate | undefined;
+    const { store, gate, orca } = await handedOver(noProcedure, async (s, g) => {
+      await attach(s, g);
+      second = noProcedure(s);
+      await attach(s, second);
+    });
+    return { store, first: gate, second: second!, orca };
+  }
+
+  it('같은 옛 항목을 쓰는 다른 게이트가 옮겨 가지 못하면 옛 항목을 닫지 않는다', async () => {
+    const { store, first, second, orca } = await sharedHandover();
+    // 첫 질문은 달리고 둘째 게이트의 질문은 Orca가 거절한다
+    const failing = join(orca.dir, 'set-failing');
+    writeFileSync(
+      join(orca.dir, 'bot-item-set.sh'),
+      `if [ -f '${failing}' ]; then printf '%s' '{"ok":false,"error":{"code":"busy"}}' > '${orca.dir}/bot-item-set.json'; echo 1 > '${orca.dir}/bot-item-set.code'; fi\ntouch '${failing}'\n`,
+    );
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({
+      gates: [
+        { gateId: first.id, status: 'asked' },
+        { gateId: second.id, status: 'failed' },
+      ],
+      closed: [],
+      staleItems: [
+        { gateId: first.id, item: 7, detail: expect.stringContaining('아직 옮기지 않은') },
+      ],
+    });
+    expect(callsOf(orca, 'bot item done')).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[first.id]!.itemCleanup).toBeUndefined();
+    // 둘째 게이트가 옮겨 가면 그때 옛 항목을 닫는다
+    writeFileSync(join(orca.dir, 'bot-item-set.sh'), '');
+    orca.respond('bot-item-set', { ok: true, result: {} });
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({
+      gates: [{ gateId: second.id, status: 'asked' }],
+      closed: [7],
+      staleItems: [],
+    });
+    expect(callsOf(orca, 'bot item done')).toHaveLength(1);
+  });
+
+  it('같은 옛 항목을 쓰는 게이트가 함께 옮겨 가면 한 번만 닫고 남은 목록에 싣지 않는다', async () => {
+    const { store, first, second, orca } = await sharedHandover();
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true, dryRun: true });
+    expect(last().staleItems).toEqual([
+      expect.objectContaining({ gateId: first.id, item: 7, detail: '닫을 예정' }),
+      expect.objectContaining({ gateId: second.id, item: 7, detail: '닫을 예정' }),
+    ]);
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last()).toMatchObject({
+      gates: [
+        { gateId: first.id, status: 'asked' },
+        { gateId: second.id, status: 'asked' },
+      ],
+      closed: [7],
+      staleItems: [],
+    });
+    expect(callsOf(orca, 'bot item done')).toHaveLength(1);
+  });
+
   it('미리보기는 건너뛸 게이트의 옛 항목을 닫을 예정으로 싣지 않는다', async () => {
     const { store, orca } = await handedOver(noProcedure, attach);
     // 정책 파일이 깨지면 터미널 채널이라 질문을 달지 않는다

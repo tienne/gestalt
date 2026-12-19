@@ -116,6 +116,30 @@ const staleLinks = (gate: Gate, caller: BotOwner) =>
       !isCleaned(gate.itemCleanup?.[`${l.botId}:${l.item}`]),
   );
 
+const SHARED_ITEM =
+  '이 채팅 항목으로 아직 옮기지 않은 다른 열린 게이트가 쓰고 있어 남겼어요. 그 게이트가 옮겨 가거나 닫히면 닫아요';
+
+/**
+ * 이 게이트 말고 같은 옛 항목을 쓰는 열린 게이트 가운데 아직 이 채팅 항목이 없는 것이 있는지.
+ * 그 게이트의 질문과 연결이 그 항목에 남아 있어 닫으면 그 게이트의 승인 대기가 끊긴다. moved는 곧 옮길 게이트다
+ */
+function sharedWithUnmoved(
+  snapshot: { gates: Record<string, Gate> },
+  caller: BotOwner,
+  gateId: string,
+  key: string,
+  moved: Set<string> = new Set(),
+): boolean {
+  return Object.values(snapshot.gates).some(
+    (g) =>
+      g.id !== gateId &&
+      g.status === 'open' &&
+      !moved.has(g.id) &&
+      !hereLink(g, caller) &&
+      gateItemLinks(g).some((l) => `${l.botId}:${l.item}` === key),
+  );
+}
+
 /** 운영 봇이 항목으로 닫을 수 있는 열린 게이트 가운데 아직 지금 채팅 항목이 없는 것 */
 function reattachTargets(ctx: Ctx, caller: BotOwner): Gate[] {
   return Object.values(ctx.store.snapshot.gates).filter(
@@ -311,6 +335,19 @@ function isReattachable(view: QuestionView): boolean {
   return (!!kind && !SKIP_CHANNELS.has(kind) && !!view.orcaItem) || !!view.itemNotice;
 }
 
+function staleDetail(
+  ctx: Ctx,
+  caller: BotOwner,
+  gate: Gate,
+  link: { botId: string; item: number },
+  moved: Set<string>,
+): string {
+  if (link.botId !== caller.botId) return OTHER_BOT_ITEM;
+  return sharedWithUnmoved(ctx.store.snapshot, caller, gate.id, `${link.botId}:${link.item}`, moved)
+    ? SHARED_ITEM
+    : '닫을 예정';
+}
+
 /**
  * 인계를 받은 운영 채팅에서 부른다. 봇이 항목으로 닫는 열린 게이트마다 이 채팅의 항목을 고르고 연결한 뒤
  * Needs you 질문을 다시 단다. 질문을 단 뒤 옛 채팅 항목을 닫는다. 질문을 못 달면 옛 항목을 그대로 둔다
@@ -325,6 +362,7 @@ export async function reattachGateItems(
   const result: ReattachResult = { gates: [], closed: [], staleItems: [] };
   if (opts.dryRun) {
     result.dryRun = true;
+    const plannedGates: Gate[] = [];
     for (const gate of targets) {
       let v: QuestionView;
       try {
@@ -347,15 +385,17 @@ export async function reattachGateItems(
         ...(kind ? { channel: kind } : {}),
       });
       // 실제 실행도 질문을 단 게이트의 옛 항목만 닫는다
-      if (!planned) continue;
+      if (planned) plannedGates.push(gate);
+    }
+    const moved = new Set(plannedGates.map((g) => g.id));
+    for (const gate of plannedGates)
       for (const l of staleLinks(gate, caller))
         result.staleItems.push({
           gateId: gate.id,
           item: l.item,
           chatId: l.chatId,
-          detail: l.botId === caller.botId ? '닫을 예정' : OTHER_BOT_ITEM,
+          detail: staleDetail(ctx, caller, gate, l, moved),
         });
-    }
     return result;
   }
   if (!targets.length) return result;
@@ -391,6 +431,15 @@ export async function reattachGateItems(
           continue;
         }
         const key = `${l.botId}:${l.item}`;
+        if (sharedWithUnmoved(ctx.store.snapshot, caller, gate.id, key)) {
+          result.staleItems.push({
+            gateId: gate.id,
+            item: l.item,
+            chatId: l.chatId,
+            detail: SHARED_ITEM,
+          });
+          continue;
+        }
         const seen = attempted.get(key);
         const done = seen ?? (await closeLinkedItem(cli, l, caller.botId, STALE_REASON));
         attempted.set(key, done);
@@ -410,6 +459,10 @@ export async function reattachGateItems(
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+  // 앞 게이트에서 남긴 항목도 뒤 게이트가 옮겨 간 뒤 닫았으면 남은 목록에서 뺀다
+  result.staleItems = result.staleItems.filter(
+    (s) => s.detail !== SHARED_ITEM || attempted.get(`${caller.botId}:${s.item}`)?.kind !== 'done',
+  );
   if (closed.length) await recordClosed(ctx, caller, closed);
   return result;
 }
