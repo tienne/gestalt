@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { errorMessage } from '#core/core/errors.js';
 import {
   answerApproval,
   answerApprovalMessage,
@@ -126,7 +127,7 @@ async function stopResumeWorker(
   gateId: string,
   env: NodeJS.ProcessEnv,
   run: CommandRunner = execRunner,
-): Promise<{ workerId: string; dispatch: string }> {
+): Promise<StoppedWorker> {
   const handle = worker.handle;
   if (!handle || !SAFE_HANDLE.test(handle))
     throw new InputError(
@@ -139,6 +140,44 @@ async function stopResumeWorker(
   if (r.code !== 0)
     throw new Error(`앞 워커를 멈추지 못해 게이트를 열어 뒀어요. ${failMessage(orca, args, r)}`);
   return { workerId: worker.id, dispatch: handle };
+}
+
+interface StoppedWorker {
+  workerId: string;
+  dispatch: string;
+}
+
+/**
+ * 재개 게이트의 승인 답이면 앞 워커를 먼저 멈춘다. worker-stop은 외부 호출이라 잠금 밖에서 부른다.
+ * 부르기 직전에 잠금 안에서 다시 맞춰 운영권을 잃었거나 게이트가 닫혔거나 바뀌었으면 멈추지 않는다.
+ * 멈출 워커도 지금 기록으로 다시 고른다
+ */
+async function stopBeforeApprove(
+  ctx: Ctx,
+  gateId: string,
+  recheck: () => { closed: Gate } | { current: { gate: Gate } },
+): Promise<{ closed: Gate } | { stopped?: StoppedWorker }> {
+  let toStop: Worker | undefined;
+  const pre = await waitForDecisionLock(ctx);
+  try {
+    const checked = recheck();
+    if ('closed' in checked) return { closed: checked.closed };
+    toStop = resumeWorkerToStop(ctx.store, checked.current.gate);
+  } finally {
+    pre.release();
+  }
+  return toStop ? { stopped: await stopResumeWorker(toStop, gateId, ctx.env) } : {};
+}
+
+/**
+ * 앞 워커를 멈춘 뒤 닫지 못한 오류에 멈춘 워커를 덧붙인다. 잡은 오류를 고치지 않고 cause로 감싼다.
+ * InputError만 InputError로 감싸야 승인 서버가 그대로 보여도 되는 실패라는 약속이 유지된다
+ */
+function withStoppedWorker(e: unknown, stopped: StoppedWorker): Error {
+  const message = `${errorMessage(e)}. 앞 워커 ${stopped.workerId}(dispatch ${stopped.dispatch})는 이미 멈췄어요`;
+  return e instanceof InputError
+    ? new InputError(message, { cause: e })
+    : new Error(message, { cause: e });
 }
 
 /** 거절하면 되돌리기 어려운 일이 생길 때 운영자가 누르기 전에 읽을 결과. 지금은 주문 취소만 해당한다 */
@@ -407,20 +446,11 @@ export async function botItemAnswer(
       verifyAnswerSignature(now.policy, current.gate, current.repo, binding, read.signed!);
     return { current };
   };
-  let stopped: { workerId: string; dispatch: string } | undefined;
+  let stopped: StoppedWorker | undefined;
   if (read.decision === 'approved' && !takingOver && resumeWorkerToStop(ctx.store, target.gate)) {
-    // worker-stop은 외부 호출이라 잠금 밖에서 부른다. 부르기 직전에 잠금 안에서 다시 맞춰 운영권을 잃었거나
-    // 게이트가 닫혔거나 바뀌었으면 멈추지 않는다. 멈출 워커도 지금 기록으로 다시 고른다
-    let toStop: Worker | undefined;
-    const pre = await waitForDecisionLock(ctx);
-    try {
-      const checked = recheck();
-      if (checked.closed) return closedView(checked.closed);
-      toStop = resumeWorkerToStop(ctx.store, checked.current.gate);
-    } finally {
-      pre.release();
-    }
-    if (toStop) stopped = await stopResumeWorker(toStop, gateId, ctx.env);
+    const pre = await stopBeforeApprove(ctx, gateId, recheck);
+    if ('closed' in pre) return closedView(pre.closed);
+    stopped = pre.stopped;
   }
   const lock = await waitForDecisionLock(ctx);
   try {
@@ -439,9 +469,7 @@ export async function botItemAnswer(
     try {
       checked = recheck();
     } catch (e) {
-      if (stopped && e instanceof Error)
-        e.message = `${e.message}. 앞 워커 ${stopped.workerId}(dispatch ${stopped.dispatch})는 이미 멈췄어요`;
-      throw e;
+      throw stopped ? withStoppedWorker(e, stopped) : e;
     }
     if (checked.closed)
       return {
