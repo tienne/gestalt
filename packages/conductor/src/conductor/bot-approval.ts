@@ -311,6 +311,8 @@ export function matchBotGate(store: ConductorStore, id: string): BotGate {
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   const prRef = gate.payload?.['prRef'];
   const repo = order?.repo ?? (prRef ? repoOfPrRef(prRef) : null);
+  // 주문 없이 쓴 슬랙 게시 초안은 레포가 없다. 승인 정책은 기본값을, 서명 승인자는 기본 키(*)를 본다
+  if (!repo && gate.type === 'slack-post' && !gate.orderId && !prRef) return { gate, repo: '' };
   if (!repo) throw new InputError(unknownRepoRejection(gate));
   const ref =
     gate.type === 'review-manual-switch' ? normalizePrRef(prRef ?? order?.prRef ?? '') : undefined;

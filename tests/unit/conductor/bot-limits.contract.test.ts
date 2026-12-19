@@ -1031,3 +1031,78 @@ describe('서명 정책 레포의 답 게이트를 서명 두 줄 항목 답으�
     expect(last().orcaItem).toBeUndefined();
   });
 });
+
+describe('레포 없는 슬랙 게시 게이트를 기본 정책으로 닫기', () => {
+  function repolessSlack(policy: object = {}) {
+    const store = baseStore(policy);
+    const { gate } = draftSlack(
+      store,
+      { channel: 'C01ABCDEF', text: '점검 공지' },
+      join(store.dir, 'slack'),
+    );
+    return { store, gate };
+  }
+
+  it('기본값이 채팅 승인이면 버튼 답으로 닫는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = repolessSlack();
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    const view = last();
+    expect(view).toMatchObject({
+      repo: null,
+      approvalPolicy: 'trusted-chat',
+      channel: { kind: 'trusted-chat' },
+      draft: { channel: 'C01ABCDEF', text: '점검 공지' },
+      orcaItem: { options: ['승인', '거절'] },
+    });
+    orca.item(show(view.orcaItem.binding, '승인'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+    });
+  });
+
+  it('기본값이 서명이면 기본 키 승인자의 서명 두 줄 답으로 닫는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = repolessSlack(signedPolicy('*'));
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    const view = last();
+    expect(view).toMatchObject({
+      repo: null,
+      approverReady: true,
+      channel: { kind: 'signed' },
+    });
+    // 버튼 한 줄 답은 받지 않는다
+    orca.item(show(view.orcaItem.binding, '승인'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    orca.item(show(view.orcaItem.binding, `승인\n${signLine(view.messages.approved)}`));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+      decisionBy: 'ops-lead',
+    });
+  });
+
+  it('기본 키에 승인자가 없으면 터미널로 안내하고 등록 자리를 알려 준다', async () => {
+    fakeOrca();
+    const { store, gate } = repolessSlack(signedPolicy(repo));
+    writeFileSync(
+      join(store.dir, BOT_POLICY_FILE),
+      JSON.stringify({ ...signedPolicy(repo), defaultApprovalPolicy: 'signed' }),
+    );
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last()).toMatchObject({
+      repo: null,
+      approverReady: false,
+      channel: { kind: 'terminal' },
+      guidance: expect.stringContaining(
+        '레포 없는 슬랙 게시 게이트를 닫을 승인자가 등록되지 않았어요',
+      ),
+      itemNotice: { policyPath: 'bot-policy.json의 gateApprovers["*"]["<승인자-ID>"]' },
+    });
+  });
+});

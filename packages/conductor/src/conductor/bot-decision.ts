@@ -252,7 +252,7 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
     return {
       ...botDecisionStatus(resolved),
       type: resolved.type,
-      repo,
+      repo: repo || null,
       ...(prRef ? { pr: prUrlOfRef(prRef) } : {}),
       request: GATE_REQUESTS[resolved.type],
       reason: resolved.reason,
@@ -264,7 +264,7 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
   const base = {
     ...botDecisionStatus(gate),
     type: gate.type,
-    repo: target.repo,
+    repo: target.repo || null,
     ...(target.title ? { title: target.title } : {}),
     ...(target.url ? { pr: target.url } : {}),
     request: GATE_REQUESTS[gate.type],
