@@ -13,6 +13,7 @@ import {
 } from './bot-decision.js';
 import { handleGithubOrder, readGithubOrder } from './bot-github.js';
 import { oneLine, readNeedsYou, type NeedsYouReport } from './bot-needs-you.js';
+import { BOT_OPS_ACTIONS, botOps, type BotOpsAction, type BotOpsOptions } from './bot-ops.js';
 import { reattachGateItems, type ReattachResult } from './bot-reattach.js';
 import {
   handoffBot,
@@ -129,13 +130,17 @@ export interface BotApprovalPolicyOptions {
   default?: boolean;
 }
 
-/** `bot approval-policy` — 레포나 기본값의 승인 방식을 바꾼다 */
+/**
+ * `bot approval-policy` — 레포나 기본값의 승인 방식을 바꾼다.
+ * 운영 봇 채팅은 조이는 쪽만 바꾸고 푸는 쪽은 운영자 터미널에서 바꾼다
+ */
 export async function botApprovalPolicyCommand(
   ctx: Ctx,
   repo: string | undefined,
   opts: BotApprovalPolicyOptions,
 ): Promise<CommandOutput> {
-  const caller = await requireBotOperator(ctx);
+  assertConductorSession(ctx, 'bot approval-policy');
+  const caller = await tickBotCaller(ctx);
   const key = approvalPolicyKey(repo, opts.default);
   const mode = oneOf<ApprovalPolicy>(opts.mode, ['signed', 'trusted-chat'], '--mode');
   return { json: await setApprovalPolicy(ctx, caller, key, mode) };
@@ -312,6 +317,20 @@ export async function botReattachCommand(
   const caller = await requireBotOperator(ctx);
   const result = await reattachGateItems(ctx, caller, { dryRun: opts.dryRun === true });
   return opts.json ? { json: result } : { lines: reattachLines(result) };
+}
+
+/**
+ * `bot ops` — 운영 채팅이 운영권 작업(이전, 종료, 인계, 승인 정책 조이기)을 항목 질문으로 묻고
+ * 사람이 승인한 답을 받아 실행한다
+ */
+export async function botOpsCommand(
+  ctx: Ctx,
+  action: string,
+  opts: BotOpsOptions,
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const which = oneOf<BotOpsAction>(action, BOT_OPS_ACTIONS, '동작');
+  return { json: await botOps(ctx, caller, which, opts) };
 }
 
 /** `bot github` — 팀 주문 접수 봇 채팅이 GitHub 링크로 주문을 넣는다 */

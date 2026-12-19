@@ -273,7 +273,7 @@ gestalt conductor bot bind --bot Conductor --chat <채팅-ID>
 gestalt conductor status --json
 ```
 
-`conductor.botOwner`에 봇과 채팅 ID가 표시된다. 등록된 채팅만 같은 저장소의 tick과 wait를 돌릴 수 있다. 운영을 넘기려면 인계 메모를 받은 새 채팅이 준비됐는지 확인한 뒤 터미널에서 `gestalt conductor bot bind --bot Conductor --chat <새-ID> --from-chat <기존-ID>`를 호출한다. 대상 확인, tick 잠금 또는 기존 ID 비교에서 실패하면 운영권은 그대로다. 성공하면 기존 채팅의 감시를 끈다. 터미널 운영으로 복귀하려면 `gestalt conductor bot release --from-chat <현재-ID>`로 등록을 해제한다.
+`conductor.botOwner`에 봇과 채팅 ID가 표시된다. 등록된 채팅만 같은 저장소의 tick과 wait를 돌릴 수 있다. 운영을 넘기려면 인계 메모를 받은 새 채팅이 준비됐는지 확인한 뒤 터미널에서 `gestalt conductor bot bind --bot Conductor --chat <새-ID> --from-chat <기존-ID>`를 호출한다. 대상 확인, tick 잠금 또는 기존 ID 비교에서 실패하면 운영권은 그대로다. 성공하면 기존 채팅의 감시를 끈다. 터미널 운영으로 복귀하려면 `gestalt conductor bot release --from-chat <현재-ID>`로 등록을 해제한다. 운영 채팅에서 사람이 요청하면 같은 일을 항목 승인을 받아 할 수도 있다([운영 봇 항목으로 운영권 작업](#운영-봇-항목으로-운영권-작업)).
 
 Orca의 `bot new-chat`은 기존 홈을 닫는다. 운영을 이어가면서 홈을 교체하려면 별도 채팅으로 먼저 운영권을 넘긴다. 새 홈이 열려 준비된 뒤 별도 채팅에서 다시 운영권을 넘긴다.
 
@@ -361,7 +361,7 @@ gestalt conductor bot approval-policy --default --mode signed     # 기본값을
 
 정책 파일 없이 서명 승인을 쓰던 운영이면 업그레이드하는 순간 채팅 문구 승인으로 바뀐다. 서명을 유지하려면 업그레이드 전에 `approval-policy --default --mode signed`나 레포별 `--mode signed`를 먼저 실행한다.
 
-레포 값은 `bot-policy.json`의 `approvalPolicy: {"acme/app": "signed"}`에, 기본값은 `defaultApprovalPolicy`에 저장한다. 정책은 `approvalPolicy`의 레포 값, 예전 칸인 `mergeApprovalPolicy`의 레포 값, `defaultApprovalPolicy`, 패키지 기본값 `trusted-chat` 순서로 정한다. 레포 값을 새로 쓰면 예전 칸에 남은 같은 레포 값은 지운다. `merge-policy`는 `approval-policy`의 예전 이름이라 그대로 받는다. 기존 GitHub 접수 정책과 서명 승인자 표는 보존한다. 출력에는 바꾸기 전 값(`previous`)과 바꾼 운영 채팅(`changedBy: <botId>:<chatId>`)이 함께 나와서 봇이 채팅에 그대로 남긴다. `--mode signed`로 바꾸면 준비해 둔 채팅 승인도 거절한다. 잘못된 정책 값은 오류로 알린다. `bot gate`와 `conductor status`는 운영 채팅을 신뢰하는 정책인지 표시하며 서명 승인자가 없다는 이유로 터미널 승인을 요구하지 않는다. `bot gate`는 항목 질문에 실을 `orcaItem`(binding과 `승인`, `거절` 선택지)을 GitHub를 못 읽은 때를 빼고 준다. 서명 승인자가 등록된 레포라면 서명 문자열도 함께 줘서 기존 서명 경로를 그대로 쓸 수 있다.
+레포 값은 `bot-policy.json`의 `approvalPolicy: {"acme/app": "signed"}`에, 기본값은 `defaultApprovalPolicy`에 저장한다. 정책은 `approvalPolicy`의 레포 값, 예전 칸인 `mergeApprovalPolicy`의 레포 값, `defaultApprovalPolicy`, 패키지 기본값 `trusted-chat` 순서로 정한다. 레포 값을 새로 쓰면 예전 칸에 남은 같은 레포 값은 지운다. `merge-policy`는 `approval-policy`의 예전 이름이라 그대로 받는다. 기존 GitHub 접수 정책과 서명 승인자 표는 보존한다. 출력에는 바꾸기 전 값(`previous`)과 바꾼 운영 채팅(`changedBy: <botId>:<chatId>`)이 함께 나와서 봇이 채팅에 그대로 남긴다. 봇 채팅은 `signed`인 값을 `trusted-chat`으로 바꾸지 못한다. 푸는 쪽은 봇 채팅이 아닌 컨덕터 세션, 곧 운영자 터미널에서 바꾸고 이때 `changedBy`는 `terminal`이다. 운영자 터미널은 `bot bind`를 부르는 자리와 같은 신뢰 범위다. `--mode signed`로 바꾸면 준비해 둔 채팅 승인도 거절한다. 잘못된 정책 값은 오류로 알린다. `bot gate`와 `conductor status`는 운영 채팅을 신뢰하는 정책인지 표시하며 서명 승인자가 없다는 이유로 터미널 승인을 요구하지 않는다. `bot gate`는 항목 질문에 실을 `orcaItem`(binding과 `승인`, `거절` 선택지)을 GitHub를 못 읽은 때를 빼고 준다. 서명 승인자가 등록된 레포라면 서명 문자열도 함께 줘서 기존 서명 경로를 그대로 쓸 수 있다.
 
 먼저 열린 게이트를 사용자에게 안내할 때 대상을 고정한다. 머지 승인과 PR이 연결된 리뷰 수동 전환은 PR과 HEAD까지 고정한다. 머지 승인은 draft가 아닌 열린 PR, 리뷰 수동 전환은 연결된 PR이 열려 있어야 안내한다. 파일 중첩과 PR이 연결되지 않은 리뷰 수동 전환은 PR 없이 게이트 내용과 담당 워커만 고정한다. 운영 봇은 이때 같은 채팅의 Orca 항목을 반드시 함께 연결한다. 이 게이트에 연결된 항목이 없으면 `orca bot item add`로 먼저 만든다(순서는 [Orca 항목 답으로 게이트 승인](#orca-항목-답으로-게이트-승인)).
 
@@ -508,6 +508,27 @@ tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 
 5. 질문을 달았으면 그 게이트의 옛 채팅 항목을 `done --force --reason`으로 닫고 결과를 정리 기록(`gate-item-cleaned`)에 남긴다. 닫은 항목은 `closed`에 나오고 Orca가 거절했거나 응답을 못 읽은 항목은 `staleItems`에 나온다. `staleItems`는 운영자에게 알리고 Orca에서 직접 닫거나 그대로 둔다. 질문을 못 단 게이트(`failed`)는 옛 항목을 닫지 않는다. 답할 항목이 하나도 없는 때가 생기지 않게 하려는 것이다.
 
 `--dry-run`은 항목을 만들거나 닫지 않고 대상 게이트와 채널, 닫을 옛 항목만 보여 준다. 지금 채팅 항목이 이미 연결된 게이트는 대상에서 빠지므로 다시 불러도 같은 질문을 두 번 달지 않는다. 그런 게이트에 질문을 고쳐 달려면 `bot gate`의 `orcaItem`으로 직접 단다.
+
+##### 운영 봇 항목으로 운영권 작업
+
+운영권을 옮기거나 끝내는 일도 운영 채팅이 항목으로 묻고 사람이 승인하면 실행한다. 명령은 `gestalt conductor bot ops <동작>`이고 동작은 넷이다.
+
+| 동작 | 하는 일 | 인자 |
+|---|---|---|
+| `transfer` | `bot bind --from-chat`처럼 운영권을 같은 봇의 다른 채팅으로 옮긴다 | `--bot <이름> --chat <새-ID>` |
+| `release` | `bot release`처럼 이 채팅의 운영권을 끝낸다 | 없음 |
+| `handoff` | `bot handoff`처럼 운영권과 정기 자동화를 함께 넘긴다 | `--bot --chat --automation --request` |
+| `approval-policy` | 레포나 기본값의 승인 정책을 `signed`로 조인다 | `--repo <owner/name>`이나 `--default`, `--mode signed` |
+
+1. 운영 채팅에서 사람이 직접 요청하면 봇이 인자만 넣어 `bot ops <동작>`을 부른다. 지금 운영권을 가진 채팅에서만 돈다. 운영권이 없는 채팅이나 이미 인계한 채팅은 거절하고 아무도 운영권을 갖지 않을 때의 첫 등록은 지금처럼 운영자 터미널의 `bot bind`로만 한다. 새 채팅은 인자로만 들어가서 그 채팅이 스스로 운영권을 가져가는 경로는 없다.
+2. 결과에 요약과 운영권 리비전, 질문 한 줄(`ask`), `orcaItem`(binding과 `승인`, `거절` 선택지)이 나온다. binding은 `["gestalt/orca-ops/v1", 동작, 인자…, 운영권 리비전, 봇 id, 채팅 id]` 꼴이다. 봇은 이 채팅 항목에 binding 줄을 담은 맥락 글과 질문을 단다. `handoff`는 이 단계에서 `bot handoff` 미리보기를 돌려 승인값까지 binding에 넣는다. 미리보기가 승인 가능(`ready`)이나 진행 중(`partial`)이 아니면 질문 재료를 주지 않는다.
+3. 사람이 답하면 같은 인자에 `--item <번호> --question <질문 이벤트> --answer <답 이벤트>`를 붙여 다시 부른다. Orca가 저장한 항목을 다시 읽고 게이트 항목 답과 같은 규칙으로 맞춘다. 이 채팅의 항목이어야 하고 질문 뒤에 단 owner 답이어야 하며 더 새 질문이 없어야 한다. binding은 지금 리비전으로 다시 만들어 맞추므로 질문 뒤 운영권이 바뀌었으면 옛 답을 받지 않는다. 서명 두 줄 답은 받지 않는다.
+4. 승인 답이면 실행한다. `transfer`와 `release`는 tick 잠금 안에서 질문 때의 리비전과 지금 리비전을 한 번 더 맞춘다. `handoff`는 2단계의 승인값으로 `bot handoff --approve`와 같은 처리를 하고 승인값에 리비전이 이미 들어 있다. 거절 답이면 아무것도 바꾸지 않는다.
+5. 처리한 항목은 `done --force --reason`으로 닫고 결과의 `item.done`에 남긴다. `handoff`가 완료되지 않고 진행 중으로 끝나면 같은 항목으로 다시 부를 수 있게 닫지 않는다(`kept`).
+
+상태 저장소에는 요청을 따로 남기지 않는다. 같은 인자와 지금 리비전으로 binding을 다시 만들 수 있고 운영권이 바뀌면 리비전이 올라 옛 답이 안 맞는다.
+
+기본 승인 정책이 `signed`면 `transfer`, `release`, `handoff`를 항목으로 받지 않고 운영자 터미널로 넘긴다. 서명 정책은 채팅 버튼 답을 사람의 승인으로 믿지 않는 운영이라서다. `approval-policy`는 조이는 쪽이라 정책과 상관없이 받는다. 승인 정책을 `trusted-chat`으로 푸는 요청은 항목으로 받지 않는다. [운영 채팅 문구를 신뢰하는 승인](#운영-채팅-문구를-신뢰하는-승인)의 `bot approval-policy`도 봇 채팅에서는 `signed`를 `trusted-chat`으로 바꾸지 못하고 운영자 터미널에서만 바꾼다. 서명 정책 레포의 게이트는 이전처럼 서명 두 줄 답이나 공식 Orca 증빙만 받는다.
 
 #### GitHub 팀 주문
 
@@ -1340,3 +1361,8 @@ tick은 메시지를 이렇게 처리한다.
 - 계획 자식 워커 여럿이 실제 원격에 공용 브랜치를 동시에 올릴 때 거절과 rebase 재시도가 지시서대로 도는지
 - 착수 직후 오르카 `worker-show`가 워크트리 경로(`workspace`)를 바로 돌려주는지. 못 돌려주면 측정 직전 재조회로 넘어간다
 - 지휘자 탭이 닫힐 때 Claude Code가 백그라운드로 띄운 `conductor wait`를 함께 끝내는지. 안 끝나도 새 wait가 뜨면 `superseded`로 끝나고 인계한 세션의 wait는 tick 거절로 끝난다
+- `orca bot item add`와 `item set`, `item list`의 `--json` 응답 꼴. 테스트는 항목 번호를 `result.item.number`나 `result.number`에서 읽는 가짜 응답으로 돈다
+- `orca bot item done`이 거절할 때 오류 코드와 문구가 `error.code`와 `error.message`에 오는지. `item-cleanup`은 JSON으로 읽히는 실패 응답을 모두 `refused`로 남기고 다시 시도하지 않는다
+- 인계받은 새 채팅이나 이미 인계한 옛 채팅에서 옛 채팅 항목에 `done --force`를 부를 수 있는지. 안 되면 `reattach`의 `staleItems`와 `item-cleanup`의 `refused`로 나오고 Orca 화면에서 닫아야 한다
+- 이미 멈춘 dispatch에 `orca orchestration worker-stop --dispatch`를 부르면 성공으로 끝나는지. 실패로 끝나면 재개 게이트가 열린 채로 남고 운영자 터미널이나 넘겨받기로 닫아야 한다
+- 운영 봇 채팅의 Orca 세션에서 `bot ops handoff`가 부르는 `orca automations show`와 `automations edit`이 운영자 터미널과 같은 권한으로 도는지

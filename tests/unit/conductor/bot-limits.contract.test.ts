@@ -2,16 +2,22 @@ import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  conductorBotApprovalPolicyCommand,
   conductorBotChatOfferCommand,
   conductorBotGateCommand,
   conductorBotItemAttachCommand,
   conductorBotItemCleanupCommand,
   conductorBotItemDecideCommand,
+  conductorBotOpsCommand,
   conductorBotReattachCommand,
 } from '../../../src/cli/commands/conductor.js';
 import { answerBinding, matchAnswerGate } from '#conductor/conductor/bot-answer.js';
 import { BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
-import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
+import {
+  changeBotOwner,
+  readBotOwnership,
+  writeBotOwnership,
+} from '#conductor/conductor/bot-owner.js';
 import { pendingItemCleanup } from '#conductor/conductor/bot-item-cleanup.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { draftSlack } from '#conductor/conductor/slack.js';
@@ -616,5 +622,172 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     await conductorBotReattachCommand({ stateDir: store.dir, json: true });
     expect(last()).toEqual({ gates: [], closed: [], staleItems: [] });
     expect(callsOf(orca, 'bot item')).toHaveLength(before);
+  });
+});
+
+describe('운영 봇 항목으로 운영권 작업', () => {
+  const next = { botId: owner.botId, name: owner.name, chatId: 'ops-new' };
+
+  /** transfer 대상 채팅을 같은 봇 목록에 싣는다. self는 지금 운영 채팅이다 */
+  function withTarget(orca: ReturnType<typeof fakeOrca>) {
+    orca.respond('bot-chats', {
+      ok: true,
+      result: {
+        bot: owner.name,
+        chats: [
+          { id: owner.chatId, self: true, closed: false },
+          { id: next.chatId, self: false, closed: false },
+        ],
+      },
+    });
+  }
+
+  const transfer = (store: ConductorStore) => ({
+    stateDir: store.dir,
+    bot: owner.name,
+    chat: next.chatId,
+  });
+
+  async function asked(store: ConductorStore, action: string, opts: object) {
+    await conductorBotOpsCommand(action, { stateDir: store.dir, ...opts });
+    return last() as { orcaItem: { binding: string; options: string[] }; ownerRevision: number };
+  }
+
+  it('질문 재료에 리비전을 담은 binding을 싣고 승인 답을 받아 운영권을 옮긴다', async () => {
+    const orca = fakeOrca();
+    withTarget(orca);
+    const store = baseStore();
+    const material = await asked(store, 'transfer', transfer(store));
+    expect(material).toMatchObject({ action: 'transfer', ownerRevision: 1 });
+    expect(JSON.parse(material.orcaItem.binding)).toEqual([
+      'gestalt/orca-ops/v1',
+      'transfer',
+      owner.botId,
+      next.chatId,
+      1,
+      owner.botId,
+      owner.chatId,
+    ]);
+    expect(material.orcaItem.options).toEqual(['승인', '거절']);
+    orca.item(show(material.orcaItem.binding, '승인'));
+    await conductorBotOpsCommand('transfer', { ...transfer(store), ...itemOpts(store) });
+    expect(last()).toMatchObject({
+      decision: 'approved',
+      item: { number: 7, done: 'done' },
+    });
+    expect(readBotOwnership(store.dir)).toMatchObject({
+      active: next,
+      retired: [owner.chatId],
+      revision: 2,
+    });
+    expect(orca.calls().some((c) => c.startsWith('bot item done 7 --force'))).toBe(true);
+  });
+
+  it('거절 답이면 운영권을 그대로 두고 항목만 닫는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const material = await asked(store, 'release', {});
+    orca.item(show(material.orcaItem.binding, '거절'));
+    await conductorBotOpsCommand('release', itemOpts(store));
+    expect(last()).toMatchObject({ decision: 'rejected', item: { done: 'done' } });
+    expect(last()).not.toHaveProperty('result');
+    expect(readBotOwnership(store.dir)).toMatchObject({ active: owner, revision: 1 });
+  });
+
+  it('질문 뒤 운영권 리비전이 바뀌면 옛 답을 거절한다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const material = await asked(store, 'release', {});
+    orca.item(show(material.orcaItem.binding, '승인'));
+    const ownership = readBotOwnership(store.dir);
+    writeBotOwnership(store.dir, { ...ownership, revision: ownership.revision + 1 });
+    await expect(conductorBotOpsCommand('release', itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('운영권 리비전과 같은 운영 작업을 묻는 질문이 아니에요');
+    expect(readBotOwnership(store.dir).active).toEqual(owner);
+    expect(orca.calls().some((c) => c.startsWith('bot item done'))).toBe(false);
+  });
+
+  it('다른 동작의 binding에 단 답으로는 실행하지 않는다', async () => {
+    const orca = fakeOrca();
+    withTarget(orca);
+    const store = baseStore();
+    const material = await asked(store, 'release', {});
+    orca.item(show(material.orcaItem.binding, '승인'));
+    await expect(
+      conductorBotOpsCommand('transfer', { ...transfer(store), ...itemOpts(store) }),
+    ).rejects.toThrow('exit 1');
+    expect(readBotOwnership(store.dir).active).toEqual(owner);
+  });
+
+  it('운영권이 없는 채팅의 요청과 아무도 운영하지 않을 때의 요청을 거절한다', async () => {
+    fakeOrca('ops-other');
+    const store = baseStore();
+    await expect(conductorBotOpsCommand('release', { stateDir: store.dir })).rejects.toThrow(
+      'exit 1',
+    );
+    expect(lastError()).toContain('운영권은 Orca 봇');
+    const empty = ConductorStore.open(tempStateDir());
+    await expect(conductorBotOpsCommand('release', { stateDir: empty.dir })).rejects.toThrow(
+      'exit 1',
+    );
+    expect(lastError()).toContain('먼저 bot bind로');
+    expect(readBotOwnership(empty.dir).active).toBeUndefined();
+  });
+
+  it('기본 승인 정책이 signed면 운영권 작업을 항목으로 받지 않는다', async () => {
+    const orca = fakeOrca();
+    withTarget(orca);
+    const store = baseStore({ defaultApprovalPolicy: 'signed' });
+    await expect(conductorBotOpsCommand('transfer', transfer(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('운영자 터미널');
+  });
+
+  it('승인 정책은 항목으로 signed로 조이기만 하고 푸는 요청은 거절한다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    await expect(
+      conductorBotOpsCommand('approval-policy', {
+        stateDir: store.dir,
+        repo,
+        mode: 'trusted-chat',
+      }),
+    ).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('조이는 것만');
+    const material = await asked(store, 'approval-policy', { repo, mode: 'signed' });
+    orca.item(show(material.orcaItem.binding, '승인'));
+    await conductorBotOpsCommand('approval-policy', {
+      repo,
+      mode: 'signed',
+      ...itemOpts(store),
+    });
+    expect(last()).toMatchObject({
+      decision: 'approved',
+      result: { repo, previous: 'trusted-chat', mode: 'signed' },
+    });
+    expect(JSON.parse(readFileSync(join(store.dir, BOT_POLICY_FILE), 'utf8'))).toEqual({
+      approvalPolicy: { [repo]: 'signed' },
+    });
+  });
+
+  it('봇 채팅의 bot approval-policy는 서명 정책을 풀지 못하고 운영자 터미널은 푼다', async () => {
+    fakeOrca();
+    const store = baseStore({ defaultApprovalPolicy: 'signed' });
+    await expect(
+      conductorBotApprovalPolicyCommand(repo, { stateDir: store.dir, mode: 'trusted-chat' }),
+    ).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('운영자 터미널에서');
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', undefined);
+    await conductorBotApprovalPolicyCommand(repo, { stateDir: store.dir, mode: 'trusted-chat' });
+    expect(last()).toMatchObject({ repo, previous: 'signed', changedBy: 'terminal' });
+  });
+
+  it('서명 두 줄 답은 운영 작업 승인으로 받지 않는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const material = await asked(store, 'release', {});
+    orca.item(show(material.orcaItem.binding, `승인\n서명 alice ${'A'.repeat(86)}==`));
+    await expect(conductorBotOpsCommand('release', itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('서명 두 줄 답');
+    expect(readBotOwnership(store.dir).active).toEqual(owner);
   });
 });

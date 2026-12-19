@@ -288,12 +288,15 @@ describe('승인 정책 변경', () => {
       file,
       JSON.stringify({ mergeApprovalPolicy: { [repo]: 'signed', 'acme/other': 'signed' } }),
     );
-    const result = await setApprovalPolicy(ctx, owner, repo, 'trusted-chat');
+    await expect(setApprovalPolicy(ctx, owner, repo, 'trusted-chat')).rejects.toThrow(
+      '운영자 터미널',
+    );
+    const result = await setApprovalPolicy(ctx, undefined, repo, 'trusted-chat');
     expect(result).toMatchObject({
       repo,
       previous: 'signed',
       mode: 'trusted-chat',
-      changedBy: `${owner.botId}:${owner.chatId}`,
+      changedBy: 'terminal',
     });
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
       mergeApprovalPolicy: { 'acme/other': 'signed' },

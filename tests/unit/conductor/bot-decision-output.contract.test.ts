@@ -100,15 +100,26 @@ describe('권한 없음', () => {
         "stdout": [],
       }
     `);
+  });
+
+  it('승인 정책은 봇 채팅이 아닌 운영자 터미널에서도 바꾼다', async () => {
+    const env = contractEnv();
+    seed(env);
     expect(
       shot(await bot(env, ['approval-policy', '--default', '--mode', 'signed'], null), env, fixed),
     ).toMatchInlineSnapshot(`
       {
-        "status": 1,
-        "stderr": [
-          "Orca 운영 봇 채팅에서 실행해 주세요",
+        "status": 0,
+        "stderr": [],
+        "stdout": [
+          "{",
+          "  "default": true,",
+          "  "previous": "trusted-chat",",
+          "  "mode": "signed",",
+          "  "changedBy": "terminal",",
+          "  "trust": "레포 승인자의 서명이나 Orca 증빙이 있어야 게이트를 닫아요"",
+          "}",
         ],
-        "stdout": [],
       }
     `);
   });

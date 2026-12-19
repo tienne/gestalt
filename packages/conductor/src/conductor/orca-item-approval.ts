@@ -6,6 +6,8 @@ import { ORCA_APPROVAL_UNAVAILABLE } from './orca-approval-attestation.js';
 import type { OrcaItemSource } from './types.js';
 
 export const ORCA_ITEM_BINDING = 'gestalt/orca-item/v1';
+/** 운영권 작업을 묻는 질문의 binding 머리. 게이트 질문과 같은 항목에 달려도 더 새 질문으로 센다 */
+export const ORCA_OPS_BINDING = 'gestalt/orca-ops/v1';
 
 /**
  * 질문에 그대로 실을 한 줄. 게이트를 다시 열거나 PR HEAD가 바뀌면 값이 달라져 옛 질문의 답이 안 맞는다.
@@ -121,7 +123,11 @@ function strings(value: unknown): string[] {
 
 const mentionsBinding = (e: OrcaItemEvent, line?: string) =>
   strings(e.data).some((text) =>
-    text.split('\n').some((l) => (line ? l.trim() === line : l.includes(ORCA_ITEM_BINDING))),
+    text
+      .split('\n')
+      .some((l) =>
+        line ? l.trim() === line : l.includes(ORCA_ITEM_BINDING) || l.includes(ORCA_OPS_BINDING),
+      ),
   );
 
 const DECISIONS: Record<string, 'approved' | 'rejected'> = {
@@ -211,10 +217,12 @@ export function readItemDecision(input: {
   question: string;
   answer: string;
   binding: string;
+  /** binding이 안 맞을 때 낼 말. 기본은 게이트 질문용이다 */
+  notQuestion?: string;
 }): ItemDecision & ({ kind: 'signed'; signer: string; signature: string } | { kind: 'button' }) {
   const { question, answer, text, source } = matchItemAnswer(
     input,
-    '지금 게이트와 PR HEAD를 묻는 운영 봇의 질문이 아니에요',
+    input.notQuestion ?? '지금 게이트와 PR HEAD를 묻는 운영 봇의 질문이 아니에요',
   );
   const lines = text
     .split('\n')

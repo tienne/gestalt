@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { type BotHandoffOptions } from '#conductor/conductor/bot-handoff.js';
+import { type BotOpsOptions } from '#conductor/conductor/bot-ops.js';
 import { type BotOwner } from '#conductor/conductor/bot-owner.js';
 import {
   botApprovalPolicyCommand,
@@ -13,6 +14,7 @@ import {
   botHandoffCommand,
   botItemAttachCommand,
   botItemCleanupCommand,
+  botOpsCommand,
   botReattachCommand,
   botItemDecideCommand,
   botNeedsYouCommand,
@@ -570,6 +572,13 @@ export async function conductorBotReattachCommand(
   opts: ConductorCommonOptions & { json?: boolean; dryRun?: boolean },
 ): Promise<void> {
   await runAsync(() => botReattachCommand(runContext(open(opts)), opts));
+}
+
+export async function conductorBotOpsCommand(
+  action: string,
+  opts: ConductorCommonOptions & BotOpsOptions,
+): Promise<void> {
+  await runAsync(() => botOpsCommand(runContext(open(opts)), action, opts));
 }
 
 export async function conductorBotGithubCommand(

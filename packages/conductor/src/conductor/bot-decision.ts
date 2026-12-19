@@ -737,18 +737,25 @@ export function approvalPolicyKey(
   return repo?.toLowerCase();
 }
 
-/** 레포나 기본 승인 정책을 바꾸고 바뀐 내용을 돌려준다 */
+/**
+ * 레포나 기본 승인 정책을 바꾸고 바뀐 내용을 돌려준다. caller가 없으면 운영자 터미널이 부른 것이다.
+ * 봇 채팅은 서명 정책을 채팅 승인으로 풀 수 없다. 채팅 하나가 스스로 승인 문턱을 낮추지 못하게 한다
+ */
 export async function setApprovalPolicy(
   ctx: Pick<Ctx, 'store'>,
-  caller: BotOwner,
+  caller: BotOwner | undefined,
   key: string | undefined,
   mode: ApprovalPolicy,
 ) {
   const lock = await waitForDecisionLock(ctx);
   try {
-    assertBotOwner(ctx.store.dir, caller);
+    if (caller) assertBotOwner(ctx.store.dir, caller);
     const policy = loadBotPolicy(ctx.store.dir) ?? {};
     const previous = key ? approvalPolicy(policy, key) : defaultApprovalPolicy(policy);
+    if (caller && previous === 'signed' && mode === 'trusted-chat')
+      throw new Error(
+        '서명 정책을 채팅 승인으로 푸는 일은 운영자 터미널에서 bot approval-policy로 해 주세요',
+      );
     const table = policy['approvalPolicy'] as Record<string, unknown> | undefined;
     const legacy = policy['mergeApprovalPolicy'] as Record<string, unknown> | undefined;
     // 예전 칸에 남은 같은 레포 값은 새 칸이 덮으므로 지워서 읽는 사람이 헷갈리지 않게 한다
@@ -771,7 +778,7 @@ export async function setApprovalPolicy(
       ...(key ? { repo: key } : { default: true }),
       previous,
       mode,
-      changedBy: `${caller.botId}:${caller.chatId}`,
+      changedBy: caller ? `${caller.botId}:${caller.chatId}` : 'terminal',
       trust:
         mode === 'trusted-chat'
           ? '운영 채팅 에이전트가 전달한 문구를 신뢰하고, 사람의 신원은 확인하지 않아요'

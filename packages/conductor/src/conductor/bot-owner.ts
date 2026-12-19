@@ -79,6 +79,7 @@ export function changeBotOwner(
   previous: string | undefined,
   next?: BotOwner,
   coordinationRoot = automationCoordinationRoot(),
+  expectedRevision?: number,
 ): void {
   const lock = acquireLock(dir);
   if (!lock.ok) throw new Error('tick이 끝난 뒤 운영권 변경을 다시 시도해 주세요');
@@ -91,6 +92,8 @@ export function changeBotOwner(
     )
       throw new Error('진행 중인 bot handoff를 먼저 완료하거나 취소해 주세요');
     if (active?.chatId !== previous) throw new Error('현재 운영 채팅이 바뀌었어요');
+    if (expectedRevision !== undefined && revision !== expectedRevision)
+      throw new Error('승인한 운영권 리비전과 달라요');
     if (next && retired.includes(next.chatId))
       throw new Error('인계한 채팅은 다시 등록할 수 없어요');
     if (active?.chatId === next?.chatId) return;
