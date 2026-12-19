@@ -26,7 +26,13 @@ import {
   cleanupGateItems,
   pendingItemCleanup,
 } from '#conductor/conductor/bot-item-cleanup.js';
+import { runAutomationEdit } from '#conductor/conductor/bot-handoff-edit.js';
+import { botOps } from '#conductor/conductor/bot-ops.js';
 import { execRunner } from '#conductor/conductor/launcher.js';
+import {
+  OrcaAutomationEditRejected,
+  readScheduledBotAutomation,
+} from '#conductor/conductor/orca-automation.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { draftSlack } from '#conductor/conductor/slack.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
@@ -1400,6 +1406,85 @@ describe('운영 봇 항목으로 운영권 작업', () => {
     expect(readBotOwnership(store.dir)).toMatchObject({ active: owner, revision });
     changeBotOwner(store.dir, owner.chatId, next, undefined, revision);
     expect(readBotOwnership(store.dir)).toMatchObject({ active: next, revision: revision + 1 });
+  });
+
+  describe('인계(handoff) 승인 답', () => {
+    const now = Date.parse('2026-11-25T00:00:00Z');
+    const request = { request: 'handoff-test', automation: 'ops-automation', bot: owner.name };
+
+    /** 지금 운영 채팅에서 도는 정기 자동화와 그 자동화를 새 채팅으로 옮기는 가짜 Orca 의존성 */
+    function handoffFixture(store: ConductorStore) {
+      const automation = {
+        id: request.automation,
+        enabled: true,
+        rrule: 'FREQ=MINUTELY;INTERVAL=25',
+        precheck: { command: 'check-conductor', timeoutMs: 20_000 },
+        prompt: 'Run the conductor check',
+        nextRunAt: now + 25 * 60 * 1000,
+        bot: {
+          botId: owner.botId,
+          runsIn: 'chat',
+          chat: { sessionId: owner.chatId },
+          resultsTo: 'none',
+        },
+      };
+      const retarget = vi.fn(async (_id: string, chat: string) => {
+        automation.bot.chat.sessionId = chat;
+      });
+      const handoff = {
+        chat: async (name: string, id: string) => ({ botId: owner.botId, name, chatId: id }),
+        show: async () => readScheduledBotAutomation({ automation }),
+        launchEdit: (job: Parameters<typeof runAutomationEdit>[0]) =>
+          runAutomationEdit(job, retarget),
+        write: writeBotOwnership,
+        now: () => now,
+        coordinationRoot: () => join(store.dir, 'shared'),
+      };
+      const ctx = runContext(open({ stateDir: store.dir }));
+      const ops = (opts: object = {}) =>
+        botOps(ctx, owner, 'handoff', { ...request, chat: next.chatId, ...opts }, { handoff });
+      return { retarget, ops };
+    }
+
+    async function answered(store: ConductorStore, orca: ReturnType<typeof fakeOrca>) {
+      const fixture = handoffFixture(store);
+      const material = await fixture.ops();
+      expect(material).toMatchObject({ action: 'handoff' });
+      if (!('orcaItem' in material)) throw new Error('질문 재료가 없어요');
+      orca.item(show(material.orcaItem.binding, '승인'));
+      return fixture;
+    }
+    const doneCalls = (orca: ReturnType<typeof fakeOrca>) =>
+      orca.calls().filter((c) => c.startsWith('bot item done'));
+
+    it('인계가 partial로 끝나면 질문 항목을 닫지 않고 남긴다', async () => {
+      const orca = fakeOrca();
+      const store = baseStore();
+      const { retarget, ops } = await answered(store, orca);
+      retarget.mockRejectedValueOnce(new OrcaAutomationEditRejected('접근 거절'));
+      const applied = await ops({ item: '7', question: 'e11', answer: 'e12' });
+      expect(applied).toMatchObject({
+        decision: 'approved',
+        result: { status: 'partial' },
+        item: { number: 7, done: 'kept' },
+      });
+      expect(doneCalls(orca)).toEqual([]);
+      expect(readBotOwnership(store.dir).active).toEqual(owner);
+    });
+
+    it('인계가 completed로 끝나면 질문 항목을 닫는다', async () => {
+      const orca = fakeOrca();
+      const store = baseStore();
+      const { ops } = await answered(store, orca);
+      const applied = await ops({ item: '7', question: 'e11', answer: 'e12' });
+      expect(applied).toMatchObject({
+        decision: 'approved',
+        result: { status: 'completed' },
+        item: { number: 7, done: 'done' },
+      });
+      expect(doneCalls(orca)).toEqual([expect.stringContaining('bot item done 7 --force')]);
+      expect(readBotOwnership(store.dir).active).toMatchObject({ chatId: next.chatId });
+    });
   });
 
   it.each(misplacedCases)(
