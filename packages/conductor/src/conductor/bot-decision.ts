@@ -42,6 +42,7 @@ import {
   readOrcaItem,
 } from './orca-item-approval.js';
 import { prUrlOfRef } from './pr-ref.js';
+import { slackDraftView } from './slack.js';
 import type { Ctx } from './run-context.js';
 import {
   approvalPolicy,
@@ -233,6 +234,7 @@ const GATE_REQUESTS: Partial<Record<Gate['type'], string>> = {
   'file-overlap': '같은 파일을 고치는 주문을 이어서 진행할지',
   'review-manual-switch': '답글만 달린 PR을 다시 리뷰할지',
   'deploy-request': '머지된 주문을 고정한 범위로 dev나 stage에 배포할지',
+  'slack-post': '이 초안을 슬랙에 올릴지',
 };
 
 export async function botGateEvidence(ctx: Pick<Ctx, 'config'>, target: BotGate) {
@@ -269,6 +271,8 @@ export async function botGateView(ctx: Ctx, caller: BotOwner, gateId: string) {
     refs: gate.refs,
   };
   if (gate.status === 'resolved') return base;
+  const draft = slackDraftView(gate);
+  if (draft) Object.assign(base, { draft });
   // 승인자가 없으면 서명을 요구할 이유가 없다. 봇이 터미널 안내로 바로 가게 서명 재료를 싣지 않는다
   const read = peekBotPolicy(ctx.store.dir);
   const policy = 'policy' in read ? read.policy : undefined;

@@ -128,6 +128,7 @@ const GATE_TYPE_LABELS: Partial<Record<GateType, string>> = {
   merge: '머지',
   'file-overlap': '파일 겹침',
   'review-manual-switch': '리뷰 수동 전환',
+  'slack-post': '슬랙 게시',
 };
 
 /** 봇 경로로 못 닫는 게이트를 터미널에서 닫는 명령 */
@@ -222,7 +223,7 @@ export function answerTerminalGuidance(gateId: string, mode: 'signed' | 'unreada
 }
 
 const NOT_BOT_GATE =
-  '봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트는 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요';
+  '봇 채팅에서 머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시 게이트는 승인을 받아 닫고 처리 절차가 없는 게이트와 인터뷰 질문은 Needs you 항목 답으로 닫아요. 그 밖의 게이트는 운영자 터미널이나 패널에서 처리해 주세요';
 
 /**
  * 처리 절차가 없는 게이트가 승인 경로(서명, 채팅 문구, 승인 안내)로 들어왔을 때의 거절.
@@ -231,7 +232,7 @@ const NOT_BOT_GATE =
 function answerGateRejection(store: ConductorStore, gate: Gate): string {
   const mode = answerMode(store.dir, answerGateRepo(store, gate));
   if (mode !== 'trusted-chat') return answerTerminalGuidance(gate.id, mode);
-  return `처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요`;
+  return `처리 절차가 없는 게이트와 인터뷰 질문은 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\`로 선택지와 binding을 받아 항목에 질문을 달고 답이 오면 \`bot item-decide\`로 닫아 주세요`;
 }
 
 export function matchBotGate(store: ConductorStore, id: string): BotGate {

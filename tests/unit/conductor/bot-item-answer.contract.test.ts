@@ -400,7 +400,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(store.snapshot.gates[gate.id]?.chatApprovalOffer).toBeUndefined();
     // 승인 경로로 들어오면 답 경로를 알려 준다
     expect(lines.join('\n')).toContain(
-      `처리 절차가 없는 게이트는 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\``,
+      `처리 절차가 없는 게이트와 인터뷰 질문은 승인이 아니라 Needs you 항목 답으로 닫아요. \`gestalt conductor bot gate ${gate.id}\``,
     );
   });
 

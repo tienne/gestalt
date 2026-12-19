@@ -1,0 +1,273 @@
+import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  conductorBotGateCommand,
+  conductorBotItemDecideCommand,
+} from '../../../src/cli/commands/conductor.js';
+import { answerBinding, matchAnswerGate } from '#conductor/conductor/bot-answer.js';
+import { BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
+import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
+import { openOrReuse } from '#conductor/conductor/gates.js';
+import { draftSlack } from '#conductor/conductor/slack.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { Gate } from '#conductor/conductor/types.js';
+import {
+  cleanupStateDirs,
+  order,
+  tempStateDir,
+  worker,
+} from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
+
+// 가상 레포와 봇만 쓴다. 실제 Orca와 상태 저장소는 건드리지 않는다
+const owner = { botId: 'ops-bot', name: 'Conductor', chatId: 'ops-home' };
+const repo = 'acme/app';
+
+function executable(path: string, body: string) {
+  writeFileSync(path, `#!/bin/sh\n${body}\n`);
+  chmodSync(path, 0o700);
+}
+
+/**
+ * 운영 봇 채팅에서 도는 가짜 Orca CLI. 부른 인자를 calls.log에 한 줄씩 남기고
+ * `<명령 키>.json`이 있으면 그 응답을, `<명령 키>.code`가 있으면 그 종료 코드를 돌려준다.
+ * 키는 `bot item <하위 명령>`이면 `bot-item-<하위 명령>`, 나머지는 앞 두 단어다
+ */
+function fakeOrca(chatId = owner.chatId) {
+  const dir = tempStateDir();
+  const exe = join(dir, 'orca');
+  const chats = {
+    ok: true,
+    result: { bot: owner.name, chats: [{ id: chatId, self: true, closed: false }] },
+  };
+  const roster = {
+    ok: true,
+    result: { bots: [{ id: owner.botId, name: owner.name, paused: false }] },
+  };
+  writeFileSync(join(dir, 'bot-chats.json'), JSON.stringify(chats));
+  writeFileSync(join(dir, 'bot-list.json'), JSON.stringify(roster));
+  executable(
+    exe,
+    `
+if [ "$1" = bot ] && [ "$2" = item ]; then key="bot-item-$3"; else key="$1-$2"; fi
+printf '%s\\n' "$*" >> '${dir}/calls.log'
+if [ "$key" = bot-item-set ] || [ "$key" = bot-item-add ]; then
+  for a in "$@"; do case "$a" in *.md) cat "$a" >> '${dir}/comments.log' ;; esac; done
+fi
+if [ -f '${dir}/'"$key".json ]; then cat '${dir}/'"$key".json; else echo '{"ok":true,"result":{}}'; fi
+if [ -f '${dir}/'"$key".code ]; then exit "$(cat '${dir}/'"$key".code)"; fi
+exit 0`,
+  );
+  vi.stubEnv('ORCA_CLI_COMMAND', exe);
+  vi.stubEnv('ORCA_AGENT_SESSION_ID', 'mock-session-id');
+  return {
+    dir,
+    respond(key: string, body: unknown, code = 0) {
+      writeFileSync(join(dir, `${key}.json`), JSON.stringify(body));
+      writeFileSync(join(dir, `${key}.code`), String(code));
+    },
+    item(show: unknown) {
+      writeFileSync(join(dir, 'bot-item-show.json'), JSON.stringify({ ok: true, result: show }));
+    },
+    calls(): string[] {
+      const file = join(dir, 'calls.log');
+      return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [];
+    },
+    log(line: string) {
+      appendFileSync(join(dir, 'calls.log'), `${line}\n`);
+    },
+  };
+}
+
+let lines: string[];
+beforeEach(() => {
+  lines = [];
+  vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', undefined);
+  vi.stubEnv('ORCA_AGENT_SESSION_TOOL_TOKEN', undefined);
+  vi.spyOn(console, 'log').mockImplementation((v: unknown) => void lines.push(String(v)));
+  vi.spyOn(console, 'error').mockImplementation((v: unknown) => void lines.push(String(v)));
+  vi.spyOn(process, 'exit').mockImplementation(((code: number) => {
+    throw new Error(`exit ${code}`);
+  }) as never);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  cleanupStateDirs();
+});
+
+const last = () => JSON.parse(lines.at(-1)!);
+const lastError = () => lines.at(-1)!;
+
+function baseStore(policy: object = {}) {
+  const store = ConductorStore.open(tempStateDir());
+  writeFileSync(join(store.dir, BOT_POLICY_FILE), JSON.stringify(policy));
+  changeBotOwner(store.dir, undefined, owner);
+  return store;
+}
+
+function runningOrder(store: ConductorStore, workerOver: Parameters<typeof worker>[1] = {}) {
+  const o = order({ repo, status: 'running' });
+  const w = worker(o.id, { kind: 'orca-worktree', handle: 'ctx_limits', ...workerOver });
+  store.addOrder({ ...o, workerId: w.id });
+  store.startWorker(w);
+  return { o, w };
+}
+
+/** 봇이 binding을 실어 단 질문과 그 뒤 owner 답. 항목 번호는 7, 질문은 e11, 답은 e12다 */
+function show(binding: string, answerText: string, chatId = owner.chatId) {
+  const bot = { kind: 'bot', botId: owner.botId, chatId };
+  return {
+    item: {
+      uid: 'uid-7',
+      number: 7,
+      owner: { botId: owner.botId, name: owner.name },
+      chat: { id: chatId, kind: 'home', title: null },
+    },
+    events: [
+      { id: 'e10', kind: 'made', actor: bot, data: {} },
+      {
+        id: 'e11',
+        kind: 'commented',
+        actor: bot,
+        data: { text: `맥락\n${binding}`, questions: [{ prompt: '어떻게 할까요?' }] },
+      },
+      {
+        id: 'e12',
+        kind: 'commented',
+        actor: { kind: 'owner' },
+        data: { text: answerText, answers: 'e11' },
+      },
+    ],
+  };
+}
+
+const itemOpts = (store: ConductorStore) => ({
+  stateDir: store.dir,
+  item: '7',
+  question: 'e11',
+  answer: 'e12',
+});
+
+const answerBindingOf = (store: ConductorStore, gate: Gate) =>
+  answerBinding(store, matchAnswerGate(store, gate.id));
+
+describe('슬랙 게시 게이트를 Needs you 항목으로 닫기', () => {
+  function slackFixture(policy: object = {}) {
+    const store = baseStore(policy);
+    const { o } = runningOrder(store);
+    const { gate } = draftSlack(
+      store,
+      { orderId: o.id, channel: 'C01ABCDEF', text: '배포 끝났어요' },
+      join(store.dir, 'slack'),
+    );
+    return { store, gate };
+  }
+
+  it('bot gate가 초안 본문과 승인 질문 재료를 싣고 항목 승인 답으로 닫는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = slackFixture();
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    const view = last();
+    expect(view).toMatchObject({
+      type: 'slack-post',
+      repo,
+      request: '이 초안을 슬랙에 올릴지',
+      draft: { channel: 'C01ABCDEF', text: '배포 끝났어요' },
+      approvalPolicy: 'trusted-chat',
+      orcaItem: { options: ['승인', '거절'] },
+    });
+    orca.item(show(view.orcaItem.binding, '승인'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({
+      decision: 'approved',
+      via: { kind: 'trusted-item', item: 7 },
+    });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+    });
+  });
+
+  it('초안 파일이 바뀌면 본문 대신 changed를 싣는다', async () => {
+    fakeOrca();
+    const { store, gate } = slackFixture();
+    writeFileSync(gate.payload!['draftFile']!, '바뀐 본문');
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last().draft).toEqual({ channel: 'C01ABCDEF', changed: true });
+  });
+
+  it('binding이 다른 질문의 답은 받지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = slackFixture();
+    orca.item(show('["gestalt/orca-item/v1","gate-other"]', '승인'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('signed 레포는 승인자 서명 없이 한 줄 답으로 닫지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = slackFixture({ approvalPolicy: { [repo]: 'signed' } });
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last().approvalPolicy).not.toBe('trusted-chat');
+    orca.item(show('["gestalt/orca-item/v1"]', '승인'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+});
+
+describe('인터뷰 게이트를 Needs you 항목 답으로 닫기', () => {
+  function interviewFixture() {
+    const store = baseStore();
+    const { o } = runningOrder(store);
+    const { gate } = openOrReuse(store, {
+      type: 'interview',
+      orderId: o.id,
+      reason: '로그인 실패 화면은 어떤 문구를 보여 줄까요?',
+    });
+    return { store, gate };
+  }
+
+  it('기본 선택지 없이 거절 버튼만 싣고 자유 답 본문을 워커에 넘긴다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = interviewFixture();
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last()).toMatchObject({
+      type: 'interview',
+      request: '인터뷰 질문에 어떻게 답할지',
+      reason: '로그인 실패 화면은 어떤 문구를 보여 줄까요?',
+      channel: { kind: 'item-answer' },
+      orcaItem: { options: ['거절'], fromReason: false },
+    });
+    const answer = '비밀번호가 맞지 않아요. 다시 입력해 주세요';
+    orca.item(show(answerBindingOf(store, gate), answer));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({ decision: 'approved', answer });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+      answer,
+      decisionSource: { item: 7, question: 'e11', answer: 'e12' },
+    });
+  });
+
+  it('질문 문구가 바뀐 뒤 옛 질문의 답은 받지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = interviewFixture();
+    const old = answerBindingOf(store, gate);
+    store.append({
+      type: 'gate-updated',
+      gateId: gate.id,
+      at: store.timestamp(),
+      reason: '다른 질문이에요?',
+      refs: [],
+    });
+    orca.item(show(old, '답'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('사유를 묻는 운영 봇의 질문이 아니에요');
+  });
+});

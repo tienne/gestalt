@@ -354,18 +354,19 @@ export const GATE_TYPES = [
  * deploy-request는 운영 채팅이 머지된 주문의 dev, stage 배포를 요청한 자리다. 승인하면 tick이 배포 주문을 만든다
  */
 export type GateType = (typeof GATE_TYPES)[number];
-/** 봇 채팅에서 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리만 넣었다 */
+/** 봇 채팅에서 승인으로 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리와 슬랙 게시 승인만 넣었다 */
 export const BOT_GATE_TYPES: readonly GateType[] = [
   'merge',
   'file-overlap',
   'review-manual-switch',
   'deploy-request',
+  'slack-post',
 ];
 /**
  * 봇 채팅에서 Orca 항목 답 본문으로 닫는 게이트. 승인 판정이 아니라 사람이 고르거나 처리했다고 알리는 자리라
  * BOT_GATE_TYPES와 따로 둔다. 서명, 채팅 문구 승인, 영수증 재확인 같은 승인 규칙을 섞지 않는다
  */
-export const BOT_ANSWER_GATE_TYPES: readonly GateType[] = ['no-procedure'];
+export const BOT_ANSWER_GATE_TYPES: readonly GateType[] = ['no-procedure', 'interview'];
 
 /**
  * taken-over는 사람이 PR을 넘겨받거나 주문을 취소하면서 같이 종료한 게이트다.

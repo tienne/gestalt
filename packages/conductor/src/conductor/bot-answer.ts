@@ -38,7 +38,9 @@ export function isAnswerGate(gate: Pick<Gate, 'type'> | undefined): boolean {
 export function matchAnswerGate(store: ConductorStore, id: string): AnswerGate {
   const gate = store.snapshot.gates[id];
   if (!gate || !isAnswerGate(gate))
-    throw new InputError('항목 답으로는 처리 절차가 없는 게이트(no-procedure)만 닫을 수 있어요');
+    throw new InputError(
+      '항목 답으로는 처리 절차가 없는 게이트(no-procedure)와 인터뷰 질문(interview)만 닫을 수 있어요',
+    );
   const order = gate.orderId ? store.order(gate.orderId) : undefined;
   return { gate, repo: answerGateRepo(store, gate), ...(order ? { title: order.title } : {}) };
 }
@@ -143,7 +145,20 @@ export function answerChoices(reason: string): { options: string[]; fromReason: 
   return { options, fromReason: true };
 }
 
-const ANSWER_REQUEST = '처리 절차가 없는 자리를 어떻게 처리할지';
+const ANSWER_REQUESTS: Partial<Record<Gate['type'], string>> = {
+  'no-procedure': '처리 절차가 없는 자리를 어떻게 처리할지',
+  interview: '인터뷰 질문에 어떻게 답할지',
+};
+
+/**
+ * 질문에 달 선택지. 인터뷰 답은 자유 글이라 사유에 번호 선택지가 없으면 기본 선택지 `처리했어요`를 싣지 않는다.
+ * 그때 운영자는 직접 쓴 답이나 거절 버튼으로 답한다
+ */
+function gateChoices(gate: Gate): { options: string[]; fromReason: boolean } {
+  const choices = answerChoices(gate.reason);
+  if (gate.type === 'interview' && !choices.fromReason) return { options: [], fromReason: false };
+  return choices;
+}
 const ITEM_ANSWER =
   '선택지 버튼이나 자유 답은 답 본문을 그대로 워커에 전해요. 거절 버튼이나 첫 줄 "거절" 한 단어는 게이트를 거절로 닫고 다음 줄부터는 거절 이유로 남겨요';
 
@@ -156,7 +171,7 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
     type: gate.type,
     repo,
     ...(target.title ? { title: target.title } : {}),
-    request: ANSWER_REQUEST,
+    request: ANSWER_REQUESTS[gate.type],
     reason: gate.reason,
     refs: gate.refs,
     ...(gate.answer !== undefined ? { answer: gate.answer } : {}),
@@ -177,7 +192,7 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
       channel: approvalChannel('terminal'),
     };
   }
-  const { options, fromReason } = answerChoices(gate.reason);
+  const { options, fromReason } = gateChoices(gate);
   const rejectOption = outcome?.option ?? REJECT_CHOICE;
   return {
     ...open,
