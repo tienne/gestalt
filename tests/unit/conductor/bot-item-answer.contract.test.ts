@@ -197,6 +197,7 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
         options: [
           '(1) 맥 화면 잠금을 풀고 manual 단계를 다시 돌린다',
           '(2) manual을 이번 범위에서 빼고 ship으로 넘어간다',
+          '넘겨받기',
           '거절',
         ],
         fromReason: true,
@@ -469,7 +470,7 @@ describe('no-procedure 게이트를 Needs you 항목에서 거절하기', () => 
       channel: { kind: 'item-answer' },
       rejectOutcome: outcome,
       orcaItem: {
-        options: ['처리했어요', '거절 (주문 3개 취소)'],
+        options: ['처리했어요', '넘겨받기', '거절 (주문 3개 취소)'],
         rejectOption: '거절 (주문 3개 취소)',
         rejectOutcome: outcome,
       },

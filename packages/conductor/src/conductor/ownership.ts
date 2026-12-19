@@ -2,12 +2,21 @@ import type { HostAction, LauncherSet } from './launcher.js';
 import type { ConductorStore } from './store.js';
 import {
   ACTIVE_WORKER_STATUSES,
+  type DecisionVia,
   type Gate,
   type GateDecision,
   type Order,
+  type OrcaItemSource,
   type OrderStatus,
   type Worker,
 } from './types.js';
+
+/** 봇 항목 답으로 넘겨받을 때 답한 게이트에 남길 감사 기록 */
+export interface GateDecisionRecord {
+  decisionBy?: string;
+  decisionSource?: OrcaItemSource;
+  decisionVia?: DecisionVia;
+}
 
 /**
  * 사람이 주문을 넘겨받거나 취소하는 자리.
@@ -43,6 +52,10 @@ const TAKE_OVER_FROM: ReadonlySet<OrderStatus> = new Set([
   'waiting-gate',
   'escalated',
 ]);
+
+export function canTakeOver(order: Pick<Order, 'status'>): boolean {
+  return TAKE_OVER_FROM.has(order.status);
+}
 
 /** 취소할 수 있는 상태. 머지된 주문은 머지 뒤 처리가 남아 있어 취소로 덮지 않는다 */
 const CANCEL_FROM: ReadonlySet<OrderStatus> = new Set([...TAKE_OVER_FROM, 'human-owned', 'parked']);
@@ -94,17 +107,19 @@ function closeOpenGates(
   orderId: string,
   decision: GateDecision,
   answer: string,
-  primary?: { gateId: string; answer?: string },
+  primary?: { gateId: string; answer?: string; record?: GateDecisionRecord },
 ): Gate[] {
   const closed: Gate[] = [];
   for (const g of store.openGates(orderId)) {
-    const text = g.id === primary?.gateId && primary.answer ? primary.answer : answer;
+    const isPrimary = g.id === primary?.gateId;
+    const text = isPrimary && primary.answer ? primary.answer : answer;
     store.append({
       type: 'gate-resolved',
       at: store.timestamp(),
       gateId: g.id,
       decision,
       answer: text,
+      ...(isPrimary ? primary.record : {}),
     });
     closed.push(store.snapshot.gates[g.id]!);
   }
@@ -238,7 +253,7 @@ export async function takeOver(
   store: ConductorStore,
   orderId: string,
   launchers: LauncherSet,
-  opts: { gateId?: string; answer?: string } = {},
+  opts: { gateId?: string; answer?: string; record?: GateDecisionRecord } = {},
 ): Promise<TakeOverResult> {
   const order = mustOrder(store, orderId);
   if (!TAKE_OVER_FROM.has(order.status))
@@ -249,7 +264,11 @@ export async function takeOver(
     'taken-over',
     '사람이 주문을 넘겨받았어요',
     opts.gateId
-      ? { gateId: opts.gateId, ...(opts.answer ? { answer: opts.answer } : {}) }
+      ? {
+          gateId: opts.gateId,
+          ...(opts.answer ? { answer: opts.answer } : {}),
+          ...(opts.record ? { record: opts.record } : {}),
+        }
       : undefined,
   );
   const worker = order.workerId ? store.worker(order.workerId) : undefined;

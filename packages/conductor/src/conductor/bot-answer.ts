@@ -16,11 +16,22 @@ import {
 } from './bot-decision.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { InputError } from './input-error.js';
+import { launchersFor } from './launcher-set.js';
+import {
+  detectOrca,
+  execRunner,
+  failMessage,
+  ORCA_TIMEOUT_MS,
+  stopCommandFor,
+  type CommandRunner,
+} from './launcher.js';
+import { canTakeOver, takeOver } from './ownership.js';
 import { ORCA_ITEM_BINDING, readItemAnswer, readOrcaItem } from './orca-item-approval.js';
 import type { Ctx } from './run-context.js';
 import { decisionOrderEffects, type ConductorStore } from './store.js';
 import { approvalPolicy, defaultApprovalPolicy } from './trusted-chat-approval.js';
-import { BOT_ANSWER_GATE_TYPES, type Gate } from './types.js';
+import { BOT_ANSWER_GATE_TYPES, type Gate, type Worker } from './types.js';
+import { SAFE_HANDLE } from './worker-completion.js';
 
 /**
  * 봇 채팅에서 Orca 항목 답으로 닫는 게이트. repo가 null이면 레포 없이 연 자리다(접수 실패처럼 주문 전에 연 게이트)
@@ -52,6 +63,58 @@ function requireAnswerPolicy(policy: Record<string, unknown> | undefined, target
 }
 
 const REJECT_CHOICE = '거절';
+/** 터미널의 `gate resolve --take-over`와 같은 답. 첫 줄이 이 글이면 넘겨받기로 읽는다 */
+export const TAKE_OVER_CHOICE = '넘겨받기';
+
+/** 주문을 사람이 넘겨받을 수 있는 게이트인지. 주문이 없거나 끝난 주문이면 선택지에 안 싣는다 */
+function takeOverAvailable(store: ConductorStore, gate: Gate): boolean {
+  const order = gate.orderId ? store.order(gate.orderId) : undefined;
+  return order !== undefined && canTakeOver(order);
+}
+
+function isTakeOverAnswer(text: string | undefined): boolean {
+  return text?.split('\n')[0]?.trim() === TAKE_OVER_CHOICE;
+}
+
+/** 세션 한도(rate-limit)와 재개 불가(resume) 게이트. 승인하면 새 워커를 띄우므로 앞 워커 터미널을 먼저 멈춘다 */
+const RESUME_KINDS: ReadonlySet<string> = new Set(['rate-limit', 'resume']);
+
+/**
+ * 승인 전에 멈춰야 할 앞 워커. 오르카 워커이고 아직 거두지 않았을 때만 돌려준다.
+ * 다른 런처의 워커는 멈출 터미널이 없고 거둔 워커는 이미 터미널이 닫혀 있다
+ */
+function resumeWorkerToStop(store: ConductorStore, gate: Gate): Worker | undefined {
+  const kind = gate.payload?.kind;
+  const workerId = gate.payload?.workerId;
+  if (typeof kind !== 'string' || !RESUME_KINDS.has(kind) || typeof workerId !== 'string') return;
+  const worker = store.worker(workerId);
+  if (!worker || worker.kind !== 'orca-worktree' || worker.status === 'released') return;
+  return worker;
+}
+
+/**
+ * 앞 워커의 오르카 dispatch를 멈춘다. 종료 코드가 0이 아니면(stop_unknown 포함) 오류로 끝나 게이트를 열어 둔다.
+ * 멈췄는지 모르는 채로 승인하면 한도가 풀린 앞 워커와 새 워커가 같은 주문을 함께 진행할 수 있어서다
+ */
+async function stopResumeWorker(
+  worker: Worker,
+  gateId: string,
+  env: NodeJS.ProcessEnv,
+  run: CommandRunner = execRunner,
+): Promise<{ workerId: string; dispatch: string }> {
+  const handle = worker.handle;
+  if (!handle || !SAFE_HANDLE.test(handle))
+    throw new InputError(
+      `${worker.id}의 오르카 dispatch를 알 수 없어 봇에서 멈출 수 없어요. ${stopCommandFor(worker)} 운영자 터미널에서 ${terminalAnswerCommand(gateId)}로 닫아 주세요`,
+    );
+  const orca = detectOrca(env);
+  if (!orca) throw new Error('Orca CLI를 찾지 못해 앞 워커를 멈출 수 없어요');
+  const args = ['orchestration', 'worker-stop', `--dispatch=${handle}`, '--json'];
+  const r = await run(orca, args, { timeoutMs: ORCA_TIMEOUT_MS });
+  if (r.code !== 0)
+    throw new Error(`앞 워커를 멈추지 못해 게이트를 열어 뒀어요. ${failMessage(orca, args, r)}`);
+  return { workerId: worker.id, dispatch: handle };
+}
 
 /** 거절하면 되돌리기 어려운 일이 생길 때 운영자가 누르기 전에 읽을 결과. 지금은 주문 취소만 해당한다 */
 export interface RejectOutcome {
@@ -160,7 +223,7 @@ function gateChoices(gate: Gate): { options: string[]; fromReason: boolean } {
   return choices;
 }
 const ITEM_ANSWER =
-  '선택지 버튼이나 자유 답은 답 본문을 그대로 워커에 전해요. 거절 버튼이나 첫 줄 "거절" 한 단어는 게이트를 거절로 닫고 다음 줄부터는 거절 이유로 남겨요';
+  '선택지 버튼이나 자유 답은 답 본문을 그대로 워커에 전해요. 거절 버튼이나 첫 줄 "거절" 한 단어는 게이트를 거절로 닫고 다음 줄부터는 거절 이유로 남겨요. 넘겨받기 버튼이나 첫 줄 "넘겨받기"는 워커를 거두고 주문을 사람에게 넘겨요';
 
 /** `bot gate`가 처리 절차가 없는 게이트에 보여 줄 상태와 답 경로 */
 export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
@@ -194,15 +257,19 @@ export function answerGateView(ctx: Pick<Ctx, 'store'>, gateId: string) {
   }
   const { options, fromReason } = gateChoices(gate);
   const rejectOption = outcome?.option ?? REJECT_CHOICE;
+  const takeOverOption = takeOverAvailable(ctx.store, gate) ? [TAKE_OVER_CHOICE] : [];
+  const stop = resumeWorkerToStop(ctx.store, gate);
   return {
     ...open,
     approvalPolicy: mode,
     channel: approvalChannel('item-answer'),
+    ...(stop ? { stopBeforeApprove: stopCommandFor(stop) } : {}),
     orcaItem: {
       binding: answerBinding(ctx.store, target),
-      options: [...options, rejectOption],
+      options: [...options, ...takeOverOption, rejectOption],
       fromReason,
       rejectOption,
+      ...(takeOverOption.length ? { takeOverOption: TAKE_OVER_CHOICE } : {}),
       ...(outcome ? { rejectOutcome: outcome.text } : {}),
       buttonApproval: { enabled: true },
       answer: ITEM_ANSWER,
@@ -251,6 +318,15 @@ export async function botItemAnswer(
     binding,
     rejectOption,
   });
+  const takingOver = read.decision === 'approved' && isTakeOverAnswer(read.text);
+  if (takingOver && !takeOverAvailable(ctx.store, target.gate))
+    throw new InputError('이 게이트의 주문은 넘겨받을 수 없는 상태예요');
+  // 외부 호출이라 결정 잠금 밖에서 부른다. 잠금 안에서 binding을 다시 맞추므로 그사이 워커가 바뀌면 닫지 않는다
+  const toStop =
+    read.decision === 'approved' && !takingOver
+      ? resumeWorkerToStop(ctx.store, target.gate)
+      : undefined;
+  const stopped = toStop ? await stopResumeWorker(toStop, gateId, ctx.env) : undefined;
   const lock = await waitForDecisionLock(ctx);
   try {
     assertBotOwner(ctx.store.dir, caller);
@@ -264,27 +340,48 @@ export async function botItemAnswer(
         '게이트 사유나 담당 워커가 바뀌었어요. 새 질문을 단 뒤 다시 답을 받아 주세요',
       );
     const { source } = read;
-    const cancelled =
-      read.decision === 'rejected' ? rejectOutcome(ctx.store, current.gate)?.cancelledOrders : [];
-    const { closed, delivered } = await closeAndDeliver(ctx, gateId, read.decision, {
-      defer: true,
-      ...(read.text !== undefined ? { answer: read.text } : {}),
+    const record = {
       decisionBy: `trusted-item:${source.botId}:${source.chatId}`,
       decisionSource: source,
       decisionVia: {
-        kind: 'trusted-item',
+        kind: 'trusted-item' as const,
         botId: source.botId,
         chatId: source.chatId,
         item: source.item,
         question: source.question,
         answer: source.answer,
       },
+    };
+    if (takingOver) {
+      const taken = await takeOver(
+        ctx.store,
+        current.gate.orderId!,
+        launchersFor(ctx, ctx.env).launchers,
+        { gateId, ...(read.text ? { answer: read.text } : {}), record },
+      );
+      const gate = ctx.store.snapshot.gates[gateId]!;
+      return {
+        ...botDecisionStatus(gate),
+        ...(gate.answer !== undefined ? { answer: gate.answer } : {}),
+        takenOver: taken.order.id,
+        closedGates: taken.closedGates.map((g) => g.id),
+        warnings: taken.warnings,
+        errors: taken.errors,
+      };
+    }
+    const cancelled =
+      read.decision === 'rejected' ? rejectOutcome(ctx.store, current.gate)?.cancelledOrders : [];
+    const { closed, delivered } = await closeAndDeliver(ctx, gateId, read.decision, {
+      defer: true,
+      ...(read.text !== undefined ? { answer: read.text } : {}),
+      ...record,
     });
     const gate = ctx.store.snapshot.gates[gateId] ?? closed;
     return {
       ...botDecisionStatus(gate),
       ...(read.text !== undefined ? { answer: read.text } : {}),
       ...(cancelled?.length ? { cancelledOrders: cancelled } : {}),
+      ...(stopped ? { stoppedWorker: stopped } : {}),
       errors: delivered.errors,
     };
   } finally {

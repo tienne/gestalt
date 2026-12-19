@@ -240,7 +240,7 @@ describe('인터뷰 게이트를 Needs you 항목 답으로 닫기', () => {
       request: '인터뷰 질문에 어떻게 답할지',
       reason: '로그인 실패 화면은 어떤 문구를 보여 줄까요?',
       channel: { kind: 'item-answer' },
-      orcaItem: { options: ['거절'], fromReason: false },
+      orcaItem: { options: ['넘겨받기', '거절'], fromReason: false, takeOverOption: '넘겨받기' },
     });
     const answer = '비밀번호가 맞지 않아요. 다시 입력해 주세요';
     orca.item(show(answerBindingOf(store, gate), answer));
@@ -269,5 +269,90 @@ describe('인터뷰 게이트를 Needs you 항목 답으로 닫기', () => {
     orca.item(show(old, '답'));
     await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
     expect(lastError()).toContain('사유를 묻는 운영 봇의 질문이 아니에요');
+  });
+});
+
+describe('재개 게이트를 Needs you 항목 답으로 닫기', () => {
+  function rateLimitFixture(workerOver: Parameters<typeof worker>[1] = {}) {
+    const store = baseStore();
+    const { o, w } = runningOrder(store, workerOver);
+    store.updateWorker(w.id, { status: 'stopped', stopReason: 'rate-limit' });
+    const { gate } = openOrReuse(store, {
+      orderId: o.id,
+      type: 'no-procedure',
+      reason: `워커 ${w.id}가 세션 한도에 걸린 채 6시간째 안 풀렸어요.`,
+      payload: { kind: 'rate-limit', workerId: w.id },
+    });
+    return { store, gate, o, w };
+  }
+  const stopCalls = (orca: ReturnType<typeof fakeOrca>) =>
+    orca.calls().filter((c) => c.startsWith('orchestration worker-stop'));
+
+  it('승인 답이면 앞 워커 dispatch를 먼저 멈추고 게이트를 닫는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate, w } = rateLimitFixture();
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last().stopBeforeApprove).toContain('--dispatch=ctx_limits');
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(stopCalls(orca)).toEqual(['orchestration worker-stop --dispatch=ctx_limits --json']);
+    expect(last()).toMatchObject({
+      decision: 'approved',
+      stoppedWorker: { workerId: w.id, dispatch: 'ctx_limits' },
+    });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+    });
+  });
+
+  it('worker-stop이 실패하면 게이트를 열어 둔다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = rateLimitFixture();
+    orca.respond('orchestration-worker-stop', { ok: false, error: { code: 'stop_unknown' } }, 1);
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('앞 워커를 멈추지 못해 게이트를 열어 뒀어요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('dispatch 꼴이 이상하면 멈추지 않고 터미널로 넘긴다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = rateLimitFixture({ handle: 'ctx limits; rm' });
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(stopCalls(orca)).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('거절 답은 앞 워커를 멈추지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = rateLimitFixture();
+    orca.item(show(answerBindingOf(store, gate), '거절'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(stopCalls(orca)).toEqual([]);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({ decision: 'rejected' });
+  });
+
+  it('넘겨받기 답이면 주문을 사람에게 넘기고 답한 항목을 게이트에 남긴다', async () => {
+    const orca = fakeOrca();
+    const { store, gate, o } = rateLimitFixture();
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last().orcaItem.options).toContain('넘겨받기');
+    orca.item(show(answerBindingOf(store, gate), '넘겨받기'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({ takenOver: o.id });
+    expect(stopCalls(orca)).toEqual([]);
+    store.reload();
+    expect(store.order(o.id)!.status).toBe('human-owned');
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'taken-over',
+      decisionSource: { item: 7, question: 'e11', answer: 'e12' },
+    });
   });
 });

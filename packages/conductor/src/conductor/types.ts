@@ -354,7 +354,7 @@ export const GATE_TYPES = [
  * deploy-request는 운영 채팅이 머지된 주문의 dev, stage 배포를 요청한 자리다. 승인하면 tick이 배포 주문을 만든다
  */
 export type GateType = (typeof GATE_TYPES)[number];
-/** 봇 채팅에서 승인으로 닫을 수 있는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리와 슬랙 게시 승인만 넣었다 */
+/** 봇 채팅에서 승인을 받아 닫는 게이트. 머지 외에는 워커를 멈춰 세우는 확인 자리와 슬랙 게시 승인만 넣었다 */
 export const BOT_GATE_TYPES: readonly GateType[] = [
   'merge',
   'file-overlap',
