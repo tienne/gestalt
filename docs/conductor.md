@@ -1379,5 +1379,5 @@ tick은 메시지를 이렇게 처리한다.
 - 이미 멈춘 dispatch에 `orca orchestration worker-stop --dispatch`를 부르면 성공으로 끝나는지. 실패로 끝나면 재개 게이트가 열린 채로 남고 운영자 터미널이나 넘겨받기로 닫아야 한다
 - `orca bot item set --status needs-you --comment-file`을 `--ask` 없이 불렀을 때 Needs you 목록에 맥락 글만 보이는지. `--help`는 허용한다고 적지만(2026-12-19 확인) 화면은 보지 않았다
 - 서명 정책 레포의 답 게이트에서 운영자가 Orca 항목에 단 여러 줄 답이 줄바꿈 그대로 `orca bot item show`에 오는지. 줄이 합쳐지면 서명 줄을 못 찾아 받지 않는다
-- `orca bot item show`의 질문 이벤트가 맥락 글을 `data.text`에 줄바꿈 그대로 담는지. Gestalt는 이 글의 마지막 줄만 binding으로 읽는다. 이벤트 시각과 `--ask` 질문 문구가 오는 자리도 확인하지 않아 운영권 작업 답의 만료와 질문 문구 대조는 아직 두지 않았다
+- `orca bot item show`의 질문 이벤트가 맥락 글을 `data.text`에 줄바꿈 그대로 담는지. Gestalt는 이 글의 마지막 줄만 binding으로 읽는다. 답이 가리킨 질문이 이 봇의 댓글인데 `data.text`가 없으면 binding이 다르다는 말 대신 질문 이벤트에 `data.text`가 없다는 오류로 알린다. 이벤트 시각과 `--ask` 질문 문구가 오는 자리도 확인하지 않아 운영권 작업 답의 만료와 질문 문구 대조는 아직 두지 않았다
 - 운영 봇 채팅의 Orca 세션에서 `bot ops handoff`가 부르는 `orca automations show`와 `automations edit`이 운영자 터미널과 같은 권한으로 도는지

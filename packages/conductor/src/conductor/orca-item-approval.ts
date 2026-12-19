@@ -159,6 +159,9 @@ const mentionsBinding = (e: OrcaItemEvent, line?: string) => {
   return line ? last === line : last.includes(ORCA_ITEM_BINDING) || last.includes(ORCA_OPS_BINDING);
 };
 
+const QUESTION_TEXT_MISSING =
+  '질문 이벤트에 data.text가 없어요. Orca 응답 모양이 바뀌었을 수 있어요. 운영자 터미널에서 닫아 주세요';
+
 const DECISIONS: Record<string, 'approved' | 'rejected'> = {
   승인: 'approved',
   approved: 'approved',
@@ -201,6 +204,15 @@ function matchItemAnswer(
   if (qi < 0 || ai < 0) throw new Error('질문이나 답 이벤트를 Orca 항목에서 찾지 못했어요');
   const question = show.events[qi]!;
   const answer = show.events[ai]!;
+  // 지정한 질문이 이 봇의 댓글인데 글이 없으면 binding 불일치가 아니라 Orca 응답 모양이 어긋난 것이라 따로 알린다.
+  // 질문과 답 사이를 훑는 자리는 글 없는 댓글을 그냥 넘겨야 해서 여기서만 본다
+  if (
+    question.kind === 'commented' &&
+    question.actor['kind'] === 'bot' &&
+    question.actor['botId'] === owner.botId &&
+    typeof question.data['text'] !== 'string'
+  )
+    throw new Error(QUESTION_TEXT_MISSING);
   if (
     question.kind !== 'commented' ||
     question.actor['kind'] !== 'bot' ||

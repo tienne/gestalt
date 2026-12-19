@@ -1369,6 +1369,29 @@ describe('운영 봇 항목으로 운영권 작업', () => {
     expect(last()).toMatchObject({ decision: 'approved' });
   });
 
+  it('질문 이벤트에 data.text가 없으면 binding 불일치와 다른 오류로 알린다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const material = await asked(store, 'release', {});
+    const shown = show(material.orcaItem.binding, '승인');
+    shown.events[1]!.data = { body: `맥락\n${material.orcaItem.binding}` } as never;
+    orca.item(shown);
+    await expect(conductorBotOpsCommand('release', itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('질문 이벤트에 data.text가 없어요');
+    expect(readBotOwnership(store.dir).active).toEqual(owner);
+    // 질문과 답 사이에 글 없는 봇 댓글이 끼어도 지정한 질문에는 그대로 답한다
+    const between = show(material.orcaItem.binding, '승인');
+    between.events.splice(2, 0, {
+      id: 'e115',
+      kind: 'commented',
+      actor: { kind: 'bot', botId: owner.botId, chatId: owner.chatId },
+      data: {} as never,
+    });
+    orca.item(between);
+    await conductorBotOpsCommand('release', itemOpts(store));
+    expect(last()).toMatchObject({ decision: 'approved' });
+  });
+
   it('다른 동작의 binding에 단 답으로는 실행하지 않는다', async () => {
     const orca = fakeOrca();
     withTarget(orca);
