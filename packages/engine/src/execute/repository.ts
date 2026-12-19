@@ -288,6 +288,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
 
       case EventType.EVALUATE_SHORT_CIRCUITED: {
         session.evaluateStage = 'complete';
+        session.evolveStage = undefined;
         const shortCircuitResult = payload.structuralResult as StructuralResult | undefined;
         if (shortCircuitResult) {
           session.structuralResult = shortCircuitResult;
@@ -305,6 +306,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           session.evaluationResult = evaluationResult;
           session.evaluateStage = 'complete';
         }
+        session.evolveStage = undefined;
         break;
       }
 
