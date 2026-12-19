@@ -14,7 +14,7 @@ import {
   open,
   runContext,
 } from '../../../src/cli/commands/conductor.js';
-import { answerBinding, matchAnswerGate } from '#conductor/conductor/bot-answer.js';
+import { answerBinding, botItemAnswer, matchAnswerGate } from '#conductor/conductor/bot-answer.js';
 import { answerApprovalMessage, BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
 import {
   changeBotOwner,
@@ -27,6 +27,7 @@ import {
   pendingItemCleanup,
 } from '#conductor/conductor/bot-item-cleanup.js';
 import { runAutomationEdit } from '#conductor/conductor/bot-handoff-edit.js';
+import { InputError } from '#conductor/conductor/input-error.js';
 import { botOps } from '#conductor/conductor/bot-ops.js';
 import { execRunner } from '#conductor/conductor/launcher.js';
 import {
@@ -524,6 +525,52 @@ describe('재개 게이트를 Needs you 항목 답으로 닫기', () => {
     expect(last()).toMatchObject({ decision: 'approved' });
     expect(last()).not.toHaveProperty('stoppedWorker');
     expect(stopCalls(orca)).toHaveLength(1);
+  });
+
+  /** CLI를 거치지 않고 답을 처리해 던진 오류 객체를 그대로 돌려준다 */
+  async function answerError(store: ConductorStore, gate: Gate): Promise<Error> {
+    const ctx = runContext(open({ stateDir: store.dir }));
+    const err = await botItemAnswer(ctx, owner, gate.id, itemOpts(store)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    if (!(err instanceof Error)) throw new Error('답 처리가 실패하지 않았어요');
+    return err;
+  }
+
+  it('멈춘 뒤 InputError로 막히면 InputError로 감싸고 원래 오류를 cause로 잇는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate, w } = rateLimitFixture();
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    orca.during(
+      'orchestration-worker-stop',
+      join(store.dir, BOT_POLICY_FILE),
+      JSON.stringify(signedPolicy()),
+    );
+    const err = await answerError(store, gate);
+    expect(err).toBeInstanceOf(InputError);
+    expect(err.message).toContain(`앞 워커 ${w.id}(dispatch ctx_limits)는 이미 멈췄어요`);
+    expect(err.cause).toBeInstanceOf(InputError);
+    expect((err.cause as Error).message).toContain('승인 정책이 바뀌었어요');
+  });
+
+  it('멈춘 뒤 일반 오류로 막히면 InputError로 올리지 않고 원래 오류를 cause로 잇는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate, w } = rateLimitFixture();
+    const path = join(store.dir, 'bot-owner.json');
+    const before = readFileSync(path, 'utf8');
+    changeBotOwner(store.dir, owner.chatId, { ...owner, chatId: 'ops-new' });
+    const after = readFileSync(path, 'utf8');
+    writeFileSync(path, before);
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    // worker-stop이 도는 사이 운영권이 옮겨져 잠금 안 운영권 확인이 일반 오류를 던진다
+    orca.during('orchestration-worker-stop', path, after);
+    const err = await answerError(store, gate);
+    expect(err).not.toBeInstanceOf(InputError);
+    expect(err.message).toContain(`앞 워커 ${w.id}(dispatch ctx_limits)는 이미 멈췄어요`);
+    expect(err.cause).toBeInstanceOf(Error);
+    expect(err.cause).not.toBeInstanceOf(InputError);
+    expect((err.cause as Error).message).toBe('이미 운영권을 인계한 봇 채팅이에요');
   });
 
   it('dispatch 꼴이 이상하면 멈추지 않고 터미널로 넘긴다', async () => {
