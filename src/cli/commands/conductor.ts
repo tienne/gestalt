@@ -11,6 +11,8 @@ import {
   botGateCommand,
   botGithubCommand,
   botHandoffCommand,
+  botItemAttachCommand,
+  botItemCleanupCommand,
   botItemDecideCommand,
   botNeedsYouCommand,
   botReleaseCommand,
@@ -548,6 +550,19 @@ export async function conductorBotItemDecideCommand(
   opts: ConductorCommonOptions & BotItemDecideOptions,
 ): Promise<void> {
   await runAsync(() => botItemDecideCommand(runContext(open(opts)), gateId, opts));
+}
+
+export async function conductorBotItemAttachCommand(
+  gateId: string,
+  opts: ConductorCommonOptions & { item: string },
+): Promise<void> {
+  await runAsync(() => botItemAttachCommand(runContext(open(opts)), gateId, opts));
+}
+
+export async function conductorBotItemCleanupCommand(
+  opts: ConductorCommonOptions & { json?: boolean; dryRun?: boolean },
+): Promise<void> {
+  await runAsync(() => botItemCleanupCommand(runContext(open(opts)), opts));
 }
 
 export async function conductorBotGithubCommand(

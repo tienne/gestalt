@@ -1,3 +1,4 @@
+import { gateItemLinks } from './bot-item-cleanup.js';
 import { isPlainObject } from '#core/core/json-file.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
 import type { Gate } from './types.js';
@@ -92,14 +93,11 @@ function toMillis(value: unknown): number | undefined {
   return value < 1e12 ? value * 1000 : value;
 }
 
-/** 게이트 하나가 안내나 결정에 쓴 Orca 항목 번호. 같은 봇의 것만 센다 */
+/** 게이트 하나가 안내나 결정, 질문에 쓴 Orca 항목 번호. 같은 봇의 것만 센다 */
 function itemNumbersOf(gate: Gate, botId: string): number[] {
-  const numbers: number[] = [];
-  const offer = gate.chatApprovalOffer;
-  if (offer?.item && offer.botId === botId) numbers.push(offer.item.number);
-  const source = gate.decisionSource;
-  if (source && source.botId === botId) numbers.push(source.item);
-  return numbers;
+  return gateItemLinks(gate)
+    .filter((l) => l.botId === botId)
+    .map((l) => l.item);
 }
 
 /** 게이트 안내나 결정에 쓴 Orca 항목 번호. 닫힌 게이트도 센다 */

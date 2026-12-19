@@ -390,7 +390,7 @@ Orca 1.4.269의 `agent read`는 메시지의 역할과 본문만 반환하고 �
 운영 봇 채팅은 `bot gate`의 `channel.kind`가 `trusted-chat`, `orca-item`, `signed` 가운데 하나면 게이트마다 Orca 항목 하나에 Needs you 질문을 단다. 항목이 없으면 운영자가 Needs you 목록에서 게이트를 못 보고 채팅 문구 경로만 남아서 이 단계는 필수다. `terminal`과 `unavailable`에서는 항목을 만들지 않는다.
 
 1. 항목을 정한다. 이 게이트에 이미 연결된 항목이 있으면 다시 쓴다. `trusted-chat`이면 `bot gate`의 `chatApproval`이 지금 채팅의 안내이고 `item`이 있을 때 그 번호다. PR이 걸린 게이트면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 없으면 `orca bot item add --title "<제목>" --link <PR 전체 URL> --json`으로 만든다. PR이 없는 게이트는 `--link`를 뺀다.
-2. `trusted-chat`이면 `gestalt conductor bot chat-offer <게이트-ID> --item <번호>`로 항목을 게이트에 연결한다. 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 다른 채널은 이 단계를 건너뛴다.
+2. `trusted-chat`이면 `gestalt conductor bot chat-offer <게이트-ID> --item <번호>`로 항목을 게이트에 연결한다. 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 다른 채널(`item-answer`, `signed`, `orca-item`)은 `gestalt conductor bot item-attach <게이트-ID> --item <번호>`로 연결한다. 연결해 둬야 게이트가 닫힌 뒤 [항목 정리](#닫힌-게이트의-항목-정리)가 이 항목을 찾는다.
 3. 질문을 단다. 재료는 `trusted-chat`이면 `chat-offer` 출력의 `orcaItem`, 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에 사유와 근거, `orcaItem.binding` 한 줄을 그대로 싣는다. 서명 문자열(`messages`)이 있으면 함께 싣는다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 넘긴다.
 
 ```sh
@@ -485,6 +485,17 @@ binding에는 게이트 ID와 유형, 연 시각, 레포에 더해 사유와 ref
 - Gestalt는 운영권과 기존 레포별 승인자 정책을 적용한다. 게이트 잠금 안에서 서명과 항목 범위, 결정, 대상 해시, 유효기간을 확인한다. PR이 연결된 승인에서는 HEAD와 base를 다시 읽고 접수한다. 검증한 Orca 이벤트 키를 공통 접수 기록의 결정 ID로 저장한다. 같은 답을 다시 받거나 재시작 뒤 전달을 다시 시도하면 기록된 결정 ID와 전달 ID를 재사용한다.
 
 레포의 계약 테스트는 가상 발행자 키와 항목으로 이 경로를 검증한다. Orca 코어의 증빙 발행 기능과 공식 조회 및 키 배포 경로를 실제 통합에서 검증한 뒤 버튼을 활성화한다.
+
+##### 닫힌 게이트의 항목 정리
+
+게이트가 닫혀도 질문을 단 Orca 항목은 Needs you나 In progress로 남는다. 운영 봇 채팅에서 `gestalt conductor bot item-cleanup`을 부르면 닫힌 게이트가 쓴 이 봇의 항목을 Orca에서 닫는다. 게이트가 어느 경로로 닫혔는지는 보지 않는다. 항목 답이나 채팅 문구, 서명, 운영자 터미널, 넘겨받기, 주문 취소 어느 쪽으로 닫혔든 같다. 게이트가 쓴 항목은 채팅 안내에 연결한 항목(`chatApprovalOffer.item`), 답을 받은 항목(`decisionSource`), `item-attach`나 `reattach`로 연결한 항목(`items`) 셋에서 모은다.
+
+- 그 항목을 쓰는 게이트가 하나라도 열려 있으면 닫지 않는다. 한 PR의 게이트 여럿이 항목 하나를 함께 쓰는 경우다. 마지막 게이트가 닫힌 뒤에 닫는다.
+- 항목에 열린 PR이나 살아 있는 워커가 걸려 있으면 `orca bot item done`이 거절한다. 게이트가 닫혔다는 게 이 항목이 끝났다는 뜻이라 `done --force --reason <이유>`로 닫는다(Orca 1.4.310의 `orca bot item done --help`로 확인).
+- 닫았으면 `gate-item-cleaned` 이벤트에 `done`으로, Orca가 `ok: false`로 거절하면 `refused`와 오류 코드로 남긴다. 둘 다 다시 시도하지 않는다. 응답이 없거나 JSON이 아니면 기록하지 않고 다음 호출에서 다시 시도한다.
+- `--dry-run`은 닫지 않고 닫을 항목과 그 항목을 쓴 게이트만 보여 준다.
+
+tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 가지다. 항목 명령은 운영 봇 채팅의 Orca 세션으로 불러야 하는데 tick은 컨덕터 세션에서도 돈다. 항목 하나에 Orca를 한 번씩 불러서 tick 잠금이 그만큼 길어지기도 한다. 봇은 tick을 돌린 뒤 `item-cleanup`을 이어 부른다. Orca 호출은 결정 잠금 밖에서 하고 기록만 잠금 안에서 남긴다. 그사이 같은 항목이 새 게이트에 연결되면 이미 닫힌 뒤라 그 게이트에는 [`bot reattach`](#세션-인계)가 새 항목을 단다.
 
 #### GitHub 팀 주문
 

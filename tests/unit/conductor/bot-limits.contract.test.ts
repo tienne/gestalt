@@ -3,12 +3,15 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   conductorBotGateCommand,
+  conductorBotItemAttachCommand,
+  conductorBotItemCleanupCommand,
   conductorBotItemDecideCommand,
 } from '../../../src/cli/commands/conductor.js';
 import { answerBinding, matchAnswerGate } from '#conductor/conductor/bot-answer.js';
 import { BOT_POLICY_FILE } from '#conductor/conductor/bot-approval.js';
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
-import { openOrReuse } from '#conductor/conductor/gates.js';
+import { pendingItemCleanup } from '#conductor/conductor/bot-item-cleanup.js';
+import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { draftSlack } from '#conductor/conductor/slack.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { Gate } from '#conductor/conductor/types.js';
@@ -354,5 +357,120 @@ describe('재개 게이트를 Needs you 항목 답으로 닫기', () => {
       decision: 'taken-over',
       decisionSource: { item: 7, question: 'e11', answer: 'e12' },
     });
+  });
+});
+
+describe('게이트가 닫히면 운영 봇 항목을 정리하기', () => {
+  /** 항목 n번을 지금 운영 채팅의 항목으로 보여 주는 show 응답 */
+  const ownItem = (n: number, chatId = owner.chatId) => ({
+    item: {
+      uid: `uid-${n}`,
+      number: n,
+      owner: { botId: owner.botId, name: owner.name },
+      chat: { id: chatId, kind: 'home', title: null },
+    },
+    events: [],
+  });
+  function noProcedure(store: ConductorStore, reason = '사람이 정해야 해요') {
+    const { o } = runningOrder(store);
+    return openOrReuse(store, { orderId: o.id, type: 'no-procedure', reason }).gate;
+  }
+  const doneCalls = (orca: ReturnType<typeof fakeOrca>) =>
+    orca.calls().filter((c) => c.startsWith('bot item done'));
+
+  it('질문을 단 항목을 게이트에 남기고 터미널에서 닫혀도 정리 대상으로 잡는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    expect(last()).toEqual({ gateId: gate.id, item: 9, chatId: owner.chatId });
+    store.reload();
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([]);
+    resolveGate(store, gate.id, 'approved', '터미널에서 처리했어요');
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([
+      expect.objectContaining({ item: 9, gateIds: [gate.id] }),
+    ]);
+  });
+
+  it('항목 답으로 닫힌 게이트의 항목도 정리 대상이다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(show(answerBindingOf(store, gate), '처리했어요'));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    store.reload();
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toEqual([
+      expect.objectContaining({ item: 7, gateIds: [gate.id] }),
+    ]);
+  });
+
+  it('다른 채팅의 항목은 게이트에 남기지 않는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9, 'old-chat'));
+    await expect(
+      conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' }),
+    ).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('지금 운영 봇 채팅의 Orca 항목이 아니에요');
+  });
+
+  it('열린 게이트가 함께 쓰는 항목은 남기고 다 닫히면 done --force로 한 번만 닫는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const first = noProcedure(store, '첫 자리');
+    const second = noProcedure(store, '둘째 자리');
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(first.id, { stateDir: store.dir, item: '9' });
+    await conductorBotItemAttachCommand(second.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, first.id, 'approved');
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(doneCalls(orca)).toEqual([]);
+    store.reload();
+    resolveGate(store, second.id, 'rejected');
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({ done: [9], refused: [], retry: [] });
+    expect(doneCalls(orca)).toEqual([
+      'bot item done 9 --force --reason 컨덕터 게이트가 닫혀 운영 봇이 항목을 정리해요 --environment local --json',
+    ]);
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(doneCalls(orca)).toHaveLength(1);
+  });
+
+  it('Orca가 거절하면 기록하고 다시 시도하지 않는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, gate.id, 'approved');
+    orca.respond('bot-item-done', { ok: false, error: { code: 'not_found' } }, 1);
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last()).toEqual({ done: [], refused: [{ item: 9, detail: 'not_found' }], retry: [] });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.itemCleanup).toMatchObject({
+      [`${owner.botId}:9`]: { outcome: 'refused' },
+    });
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(doneCalls(orca)).toHaveLength(1);
+  });
+
+  it('응답을 못 읽으면 기록하지 않고 다음에 다시 시도한다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const gate = noProcedure(store);
+    orca.item(ownItem(9));
+    await conductorBotItemAttachCommand(gate.id, { stateDir: store.dir, item: '9' });
+    store.reload();
+    resolveGate(store, gate.id, 'approved');
+    writeFileSync(join(orca.dir, 'bot-item-done.json'), 'timeout');
+    writeFileSync(join(orca.dir, 'bot-item-done.code'), '124');
+    await conductorBotItemCleanupCommand({ stateDir: store.dir, json: true });
+    expect(last().retry).toEqual([expect.objectContaining({ item: 9 })]);
+    store.reload();
+    expect(pendingItemCleanup(store.snapshot, owner.botId)).toHaveLength(1);
   });
 });

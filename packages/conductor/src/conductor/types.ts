@@ -468,8 +468,27 @@ export interface Gate {
   /** 승인 경로 감사 기록. webauthn은 이전 결정 재생에만 쓴다 */
   decisionVia?: DecisionVia;
   chatApprovalOffer?: ChatApprovalOffer;
+  /** 운영 봇이 이 게이트를 묻는 데 쓴 Orca 항목. 채팅 안내 없이 질문만 단 항목과 인계 뒤 다시 단 항목이 여기 남는다 */
+  items?: GateItemRef[];
+  /** 게이트가 닫힌 뒤 정리한 항목. 키는 `<botId>:<항목 번호>`다 */
+  itemCleanup?: Record<string, GateItemCleanup>;
   /** 결정이 전달을 기다리는 동안 워커가 다시 올린 보고. 승인 대상이 아니라 사유와 refs는 안 바꾸고 대신할 게이트를 열 때만 쓴다 */
   latestReport?: { at: string; reason: string; refs: string[] };
+}
+
+export interface GateItemRef {
+  botId: string;
+  chatId: string;
+  item: number;
+  uid?: string;
+  at: string;
+}
+
+/** done은 Orca가 항목을 닫았고 refused는 Orca가 거절했다. 둘 다 다시 시도하지 않는다 */
+export interface GateItemCleanup {
+  at: string;
+  outcome: 'done' | 'refused';
+  detail?: string;
 }
 
 export interface ChatApprovalOffer {
@@ -628,6 +647,15 @@ export type ConductorEvent =
   | { type: 'checkpoint-saved'; at: string; checkpoint: Checkpoint }
   | { type: 'gate-opened'; at: string; gate: Gate }
   | { type: 'gate-chat-offered'; at: string; gateId: string; offer: ChatApprovalOffer }
+  | { type: 'gate-item-attached'; at: string; gateId: string; ref: GateItemRef }
+  | {
+      type: 'gate-item-cleaned';
+      at: string;
+      gateId: string;
+      botId: string;
+      item: number;
+      cleanup: GateItemCleanup;
+    }
   | { type: 'gate-reported'; at: string; gateId: string; reason: string; refs: string[] }
   | {
       type: 'gate-updated';

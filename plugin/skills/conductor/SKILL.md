@@ -135,7 +135,7 @@ tick 프로세스는 외부에 쓰지 못한다. 할 일을 `hostActions`로 돌
 gestalt conductor gate list --json
 ```
 
-Orca 운영 봇 채팅이면 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 이 봇의 Needs you 항목도 본다. wait가 `timeout`으로 끝난 차례에도 이 점검은 한다.
+Orca 운영 봇 채팅이면 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 이 봇의 Needs you 항목도 본다. wait가 `timeout`으로 끝난 차례에도 이 점검은 한다. 이어서 `gestalt conductor bot item-cleanup --json`을 불러 닫힌 확인 자리의 항목을 Orca에서 닫는다. `refused`가 있으면 항목 번호와 이유를 한 줄로 알리고 `retry`는 다음 차례에 저절로 다시 시도하니 알리지 않는다.
 
 - 이 대화에서 아직 알리지 않은 항목을 알린다. 이때 `stale`이 true면 '오래 대기'를 함께 붙인다.
 - 알린 뒤에 `stale`이 true로 바뀐 항목은 오래 대기로 한 번 더 알린다. 그 밖에 이미 알린 항목은 되풀이하지 않는다.
@@ -156,7 +156,7 @@ Orca 운영 봇 채팅에서는 머지 승인, 파일 중첩, 리뷰 수동 전�
    orca bot item add --title "<확인 자리 유형> 승인: <PR 제목이나 확인 자리 ID>" --link <PR 전체 URL> --json
    ```
 
-2. **확인 자리에 연결한다.** `trusted-chat`일 때만 한다. `gestalt conductor bot chat-offer <gateId> --item <번호>`로 대상을 고정하면서 항목을 연결한다. 이 확인 자리를 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 출력에 `itemHint`가 있으면 항목 없이 안내된 것이니 이 단계를 다시 한다. 다른 채널은 `chat-offer`를 부르지 않는다.
+2. **확인 자리에 연결한다.** `trusted-chat`이면 `gestalt conductor bot chat-offer <gateId> --item <번호>`로 대상을 고정하면서 항목을 연결한다. 이 확인 자리를 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 출력에 `itemHint`가 있으면 항목 없이 안내된 것이니 이 단계를 다시 한다. 다른 채널(`item-answer`, `signed`, `orca-item`)은 `chat-offer`를 부르지 않고 `gestalt conductor bot item-attach <gateId> --item <번호>`로 연결한다. 연결해 둬야 확인 자리가 닫힌 뒤 항목을 정리할 수 있다.
 3. **질문을 단다.** 질문 재료는 `trusted-chat`이면 2번 `chat-offer` 출력의 `orcaItem`이고 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에는 `reason`과 근거(PR 전체 URL과 HEAD 또는 `refs`)를 쓰고 `orcaItem.binding`을 앞뒤에 다른 글자 없는 한 줄로 그대로 넣는다. `signed`면 서명할 문자열(`messages`)도 싣는다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 써서 `--comment-file`로 넘긴다.
 
    ```bash

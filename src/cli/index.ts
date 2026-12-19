@@ -60,6 +60,8 @@ import {
   conductorBotChatDecideCommand,
   conductorBotDeployRequestCommand,
   conductorBotDecideCommand,
+  conductorBotItemAttachCommand,
+  conductorBotItemCleanupCommand,
   conductorBotItemDecideCommand,
   conductorBotGateCommand,
   conductorBotNeedsYouCommand,
@@ -1512,6 +1514,23 @@ export function createCli(): Command {
     .addOption(stateDir())
     .action(conductorBotItemDecideCommand);
 
+  bot
+    .command('item-attach <gateId>')
+    .description(
+      '운영 봇이 질문을 단 Orca 항목을 게이트에 남긴다. 게이트가 닫히면 item-cleanup이 이 항목을 닫는다',
+    )
+    .requiredOption('--item <n>', '지금 운영 채팅의 Orca 항목 번호')
+    .addOption(stateDir())
+    .action(conductorBotItemAttachCommand);
+  bot
+    .command('item-cleanup')
+    .description(
+      '닫힌 게이트에 쓴 운영 봇 Orca 항목을 done --force로 닫는다. 열린 게이트가 함께 쓰는 항목은 남긴다',
+    )
+    .option('--dry-run', '닫지 않고 정리할 항목만 보여 준다')
+    .addOption(stateDir())
+    .option('--json')
+    .action(conductorBotItemCleanupCommand);
   bot
     .command('github <commentUrl>')
     .description('GitHub 원본 댓글로 팀 주문을 접수하거나 같은 스레드의 주문 상태를 조회한다')

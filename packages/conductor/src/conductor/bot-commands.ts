@@ -2,6 +2,7 @@ import { requestDeploy, type DeployRequestOptions } from './deploy-request-comma
 import { GhAccounts } from './adapters.js';
 import { answerGateView, botItemAnswer, isAnswerGate } from './bot-answer.js';
 import { readBotPolicy } from './bot-approval.js';
+import { attachGateItem, cleanupGateItems, type ItemCleanupResult } from './bot-item-cleanup.js';
 import {
   approvalPolicyKey,
   botDecide,
@@ -241,6 +242,40 @@ export function needsYouLines(report: NeedsYouReport): string[] {
 export async function botNeedsYouCommand(ctx: Ctx, opts: JsonOption): Promise<CommandOutput> {
   const report = await readNeedsYou({ env: ctx.env, gates: ctx.store.gates() });
   return opts.json ? { json: report } : { lines: needsYouLines(report) };
+}
+
+/** `bot item-attach` — 질문을 단 항목을 게이트에 남겨 게이트가 닫힐 때 정리할 수 있게 한다 */
+export async function botItemAttachCommand(
+  ctx: Ctx,
+  gateId: string,
+  opts: { item: string },
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  return { json: await attachGateItem(ctx, caller, gateId, opts.item) };
+}
+
+export function itemCleanupLines(result: ItemCleanupResult): string[] {
+  if (result.dryRun) {
+    const pending = result.pending ?? [];
+    if (!pending.length) return ['정리할 항목이 없어요'];
+    return pending.map((e) => `#${e.item} 정리 예정 (게이트 ${e.gateIds.join(', ')})`);
+  }
+  const lines = [
+    ...result.done.map((n) => `#${n} 닫았어요`),
+    ...result.refused.map((r) => `#${r.item} Orca가 거절했어요: ${r.detail}. 다시 시도하지 않아요`),
+    ...result.retry.map((r) => `#${r.item} 다음에 다시 시도해요: ${r.detail}`),
+  ];
+  return lines.length ? lines : ['정리할 항목이 없어요'];
+}
+
+/** `bot item-cleanup` — 닫힌 게이트의 운영 봇 항목을 Orca에서 닫는다 */
+export async function botItemCleanupCommand(
+  ctx: Ctx,
+  opts: JsonOption & { dryRun?: boolean },
+): Promise<CommandOutput> {
+  const caller = await requireBotOperator(ctx);
+  const result = await cleanupGateItems(ctx, caller, { dryRun: opts.dryRun === true });
+  return opts.json ? { json: result } : { lines: itemCleanupLines(result) };
 }
 
 /** `bot github` — 팀 주문 접수 봇 채팅이 GitHub 링크로 주문을 넣는다 */
