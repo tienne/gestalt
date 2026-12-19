@@ -30,6 +30,8 @@ import { asRequested } from '../../helpers/structural.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
+import { buildStatusResponse, type StatusSources } from '../../../src/mcp/tools/status.js';
+import { SessionNotFoundError } from '#core/core/errors.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
@@ -974,5 +976,128 @@ describe('evolve 패치의 영향 태스크 식별에 쓰는 드리프트 임계
 
     expect(DRIFT_THRESHOLD).toBeLessThan(0.9);
     expect(await patchConstraintsOnly()).toEqual([]);
+  });
+});
+
+describe('evolve 재실행 뒤 재평가가 성공하면 상태에 마지막 세대가 남는다', () => {
+  // 재평가 성공 응답은 다음 action 없이 끝나서 호출부가 evolve를 다시 부르지 않는다.
+  // 그래서 evolveStage가 re_executing으로 남고 scoreProgression에 마지막 점수가 빠졌었다
+  beforeEach(() => {
+    dbPath = `.gestalt-test/evolve-final-${randomUUID()}.db`;
+    eventStore = new EventStore(dbPath);
+    engine = new PassthroughExecuteEngine(eventStore);
+  });
+
+  afterEach(() => {
+    eventStore.close();
+    if (existsSync(dbPath)) rmSync(dbPath);
+  });
+
+  function evaluation(score: number, alignment: number): EvaluationResult {
+    return {
+      verifications: [0, 1, 2].map((acIndex) => ({
+        acIndex,
+        satisfied: score >= 0.85,
+        evidence: 'checked',
+        gaps: [],
+      })),
+      overallScore: score,
+      goalAlignment: alignment,
+      recommendations: [],
+    };
+  }
+
+  async function reExecuteAndPass(sessionId: string, impactedTaskIds: string[]): Promise<void> {
+    for (const taskId of impactedTaskIds) {
+      engine.submitReExecuteTaskResult(sessionId, {
+        taskId,
+        status: 'completed',
+        output: `re-executed ${taskId}`,
+        artifacts: [],
+      });
+    }
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, evaluation(1, 0.95));
+  }
+
+  function statusDetail(sessionId: string) {
+    const sources: StatusSources = {
+      listInterviewSessions: () => [],
+      getInterviewSession: (id) => {
+        throw new SessionNotFoundError(id);
+      },
+      listExecuteSessions: () => engine.listSessions(),
+      getExecuteSession: (id) => engine.getSession(id),
+      executeDetailTaskProgress: 'counts',
+    };
+    return JSON.parse(buildStatusResponse(sources, { sessionType: 'execute', sessionId })) as {
+      session: {
+        status: string;
+        evolveStage: string | null;
+        evolution: { scoreProgression: { generation: number; score: number }[] } | null;
+      };
+    };
+  }
+
+  it('Flow B(evolve → evolve_patch → evolve_re_execute → evaluate)', async () => {
+    const sessionId = await setupCompletedExecution();
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, evaluation(0.5, 0.6));
+
+    engine.startContextualEvolve(sessionId);
+    const patched = engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: ['AC A', 'AC B', 'AC C'],
+    });
+    if (!isOk(patched)) throw new Error('patch failed');
+    expect(patched.value.impactedTaskIds.length).toBeGreaterThan(0);
+    await reExecuteAndPass(sessionId, patched.value.impactedTaskIds);
+
+    const live = engine.getSession(sessionId);
+    expect(live.status).toBe('completed');
+    expect(live.evolveStage).toBeUndefined();
+
+    const replayed = new PassthroughExecuteEngine(eventStore).getSession(sessionId);
+    expect(replayed.evolveStage).toBeUndefined();
+
+    const detail = statusDetail(sessionId).session;
+    expect(detail.evolveStage).toBeNull();
+    expect(detail.evolution?.scoreProgression.map((g) => [g.generation, g.score])).toEqual([
+      [0, 0.5],
+      [1, 1],
+    ]);
+  });
+
+  it('lateral(evolve_lateral_result → evolve_re_execute → evaluate)', async () => {
+    const sessionId = await setupCompletedExecution();
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, evaluation(0.5, 0.6));
+
+    const lateral = engine.submitLateralResult(sessionId, {
+      persona: 'multistability',
+      specPatch: { acceptanceCriteria: ['AC A', 'AC B', 'AC C'] },
+      description: 'reframed',
+    });
+    if (!isOk(lateral)) throw new Error('lateral failed');
+    expect(lateral.value.impactedTaskIds.length).toBeGreaterThan(0);
+    await reExecuteAndPass(sessionId, lateral.value.impactedTaskIds);
+
+    expect(engine.getSession(sessionId).evolveStage).toBeUndefined();
+    const detail = statusDetail(sessionId).session;
+    expect(detail.evolveStage).toBeNull();
+    expect(detail.evolution?.scoreProgression.map((g) => g.score)).toEqual([0.5, 1]);
+  });
+
+  it('패치만 하고 재평가 전이면 이전 평가 점수를 새 세대로 붙이지 않는다', async () => {
+    const sessionId = await setupCompletedExecution();
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, evaluation(0.5, 0.6));
+    engine.startContextualEvolve(sessionId);
+    engine.submitSpecPatch(sessionId, { acceptanceCriteria: ['AC A', 'AC B', 'AC C'] });
+
+    const detail = statusDetail(sessionId).session;
+    expect(detail.evolveStage).toBe('re_executing');
+    expect(detail.evolution?.scoreProgression.map((g) => [g.generation, g.score])).toEqual([
+      [0, 0.5],
+    ]);
   });
 });

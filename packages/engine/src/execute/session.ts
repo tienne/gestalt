@@ -427,6 +427,7 @@ export class ExecuteSessionManager {
     const session = this.get(sessionId);
     session.evaluateStage = 'complete';
     session.status = 'completed';
+    session.evolveStage = undefined;
     session.evaluationResult = buildShortCircuitEvaluation(session.spec, reason);
     session.updatedAt = new Date().toISOString();
 
@@ -447,6 +448,8 @@ export class ExecuteSessionManager {
     session.evaluationResult = evaluationResult;
     session.evaluateStage = 'complete';
     session.status = 'completed';
+    // 재평가가 끝나면 재실행 단계도 끝난다. 성공 응답에는 다음 action이 없어 evolve가 닫아 주지 않는다
+    session.evolveStage = undefined;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EXECUTE_EVALUATION_COMPLETED, {

@@ -3,7 +3,7 @@ import type { ClientHostDetection } from '../client-host.js';
 import type { InterviewEngine } from '#engine/interview/engine.js';
 import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
-import type { ExecuteSession, InterviewSession } from '#core/core/types.js';
+import type { EvolutionGeneration, ExecuteSession, InterviewSession } from '#core/core/types.js';
 import type { StatusInput } from '../schemas.js';
 import type { EventStore } from '#core/events/store.js';
 import type { GestaltConfig } from '#core/core/config.js';
@@ -403,14 +403,16 @@ function formatExecuteSession(
     evolution:
       session.evolutionHistory.length > 0
         ? {
-            scoreProgression: session.evolutionHistory.map((gen) => ({
+            scoreProgression: scoredGenerations(session).map((gen) => ({
               generation: gen.generation,
               score: gen.evaluationScore,
               goalAlignment: gen.goalAlignment,
-              fieldsChanged: Object.keys(gen.delta).filter((k) => {
-                const val = gen.delta[k as keyof typeof gen.delta];
-                return Array.isArray(val) ? val.length > 0 : val !== undefined;
-              }),
+              fieldsChanged: gen.delta
+                ? Object.keys(gen.delta).filter((k) => {
+                    const val = gen.delta![k as keyof typeof gen.delta];
+                    return Array.isArray(val) ? val.length > 0 : val !== undefined;
+                  })
+                : [],
             })),
             summary: summarizeEvolution(session),
           }
@@ -438,8 +440,43 @@ function formatExecuteSession(
   };
 }
 
+interface ScoredGeneration {
+  generation: number;
+  evaluationScore: number;
+  goalAlignment: number;
+  /** 다음 세대로 넘어가며 바뀐 칸. 아직 패치하지 않은 현재 세대는 없다 */
+  delta?: EvolutionGeneration['delta'];
+}
+
+/**
+ * 진화 이력에 현재 세대의 평가를 이어 붙인다.
+ * 이력은 패치 직전에만 쌓여서 패치 없이 끝난 마지막 세대의 점수는 이력에 없다.
+ * 패치 뒤 재평가 전에는 evaluationResult가 이전 세대 것이라 붙이지 않는다
+ */
+function scoredGenerations(session: ExecuteSession): ScoredGeneration[] {
+  const history: ScoredGeneration[] = session.evolutionHistory;
+  const last = history.at(-1);
+  const result = session.evaluationResult;
+  const evaluatedCurrent =
+    last !== undefined &&
+    result !== undefined &&
+    session.evaluateStage === 'complete' &&
+    session.evolveStage !== 'patch' &&
+    session.evolveStage !== 're_executing' &&
+    session.currentGeneration > last.generation;
+  if (!evaluatedCurrent) return history;
+  return [
+    ...history,
+    {
+      generation: session.currentGeneration,
+      evaluationScore: result.overallScore,
+      goalAlignment: result.goalAlignment,
+    },
+  ];
+}
+
 function summarizeEvolution(session: ExecuteSession): string {
-  const history = session.evolutionHistory;
+  const history = scoredGenerations(session);
   if (history.length === 0) return 'No evolution';
   const first = history[0]!;
   const last = history[history.length - 1]!;
