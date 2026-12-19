@@ -307,11 +307,11 @@ gestalt conductor bot handoff --bot Conductor --from-chat <기존-ID> --chat <�
 
 #### 봇 채팅에서 게이트 승인
 
-봇 채팅에서 승인을 받아 닫는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`), 배포 요청(`deploy-request`), 슬랙 게시(`slack-post`) 다섯이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 배포 요청은 [운영 채팅의 배포 요청](#운영-채팅의-배포-요청)에서 따로 다룬다. 처리 절차가 없는 게이트(`no-procedure`)와 인터뷰 질문(`interview`)은 승인이 아니라 Orca 항목 답으로 닫고 [처리 절차가 없는 게이트와 인터뷰 질문의 항목 답](#처리-절차가-없는-게이트와-인터뷰-질문의-항목-답)에서 다룬다. 운영 배포 결정과 레포를 알 수 없는 게이트는 운영자 터미널이나 패널에서 처리한다. 봇이 못 닫는 게이트나 없는 게이트를 `bot gate`, `bot decide`, `chat-offer`로 부르면 이 구분(승인을 받아 닫는 다섯, 항목 답으로 닫는 둘, 그 밖은 터미널이나 패널)을 한 줄로 알려 주고 거절한다.
+봇 채팅에서 승인을 받아 닫는 게이트는 머지 승인(`merge`), 파일 중첩(`file-overlap`), 리뷰 수동 전환(`review-manual-switch`), 배포 요청(`deploy-request`), 슬랙 게시(`slack-post`) 다섯이다. 승인과 거절이 워커에 주는 뜻은 패널이나 `gate resolve`로 닫을 때와 같다. 배포 요청은 [운영 채팅의 배포 요청](#운영-채팅의-배포-요청)에서 따로 다룬다. 처리 절차가 없는 게이트(`no-procedure`)와 인터뷰 질문(`interview`)은 승인이 아니라 Orca 항목 답으로 닫고 [처리 절차가 없는 게이트와 인터뷰 질문의 항목 답](#처리-절차가-없는-게이트와-인터뷰-질문의-항목-답)에서 다룬다. 운영 배포 결정과 레포를 알 수 없는 게이트(주문 없이 쓴 슬랙 게시는 빼고)는 운영자 터미널이나 패널에서 처리한다. 봇이 못 닫는 게이트나 없는 게이트를 `bot gate`, `bot decide`, `chat-offer`로 부르면 이 구분(승인을 받아 닫는 다섯, 항목 답으로 닫는 둘, 그 밖은 터미널이나 패널)을 한 줄로 알려 주고 거절한다.
 
-슬랙 게시 게이트는 `bot gate`가 초안 본문을 `draft`에 실어 준다. `draft.channel`과 `draft.threadTs`가 올릴 자리이고 `draft.text`가 본문이다. 4000자를 넘으면 앞부분만 싣고 `truncated: true`를 붙인다. 초안 파일이 없거나 게이트를 열 때 기록한 해시와 다르면 `text` 없이 `changed: true`만 싣는다. 봇은 Needs you 항목의 맥락 글에 이 본문을 그대로 넣고 승인과 거절 버튼으로 질문을 단다. `changed`면 본문을 보여 주지 말고 초안이 바뀌었다고만 알린다. 이때 승인해도 다음 tick은 바뀐 본문을 올리지 않고 그 본문으로 새 게이트를 연다. 레포를 알 수 없는 슬랙 게시 게이트는 정책을 정할 수 없어 터미널로 넘긴다.
+슬랙 게시 게이트는 `bot gate`가 초안 본문을 `draft`에 실어 준다. `draft.channel`과 `draft.threadTs`가 올릴 자리이고 `draft.text`가 본문이다. 4000자를 넘으면 앞부분만 싣고 `truncated: true`를 붙인다. 초안 파일이 없거나 게이트를 열 때 기록한 해시와 다르면 `text` 없이 `changed: true`만 싣는다. 봇은 Needs you 항목의 맥락 글에 이 본문을 그대로 넣고 승인과 거절 버튼으로 질문을 단다. `changed`면 본문을 보여 주지 말고 초안이 바뀌었다고만 알린다. 이때 승인해도 다음 tick은 바뀐 본문을 올리지 않고 그 본문으로 새 게이트를 연다. 주문 없이 쓴 슬랙 게시 게이트는 맞춰 볼 레포가 없어 기본 정책(`defaultApprovalPolicy`)을 따른다. `trusted-chat`이면 버튼이나 한 줄 답으로 닫고 `signed`면 기본 키(`"*"`) 아래 등록한 승인자의 서명 두 줄 답으로 닫는다. 기본 키에 승인자가 없으면 레포가 있는 게이트처럼 승인자가 준비되지 않은 것으로 본다(`approverReady: false`). 이때 `bot gate` 응답의 `repo`는 `null`이다. 주문으로 열렸는데 주문 기록이 사라져 레포를 모르는 슬랙 게시는 이전처럼 터미널로 넘긴다.
 
-`bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(Orca 항목의 버튼이나 한 줄 답, 항목에 답하기 어려우면 대체 경로로 운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `terminal`(운영자 터미널), `unavailable`(PR이 걸린 게이트인데 GitHub를 못 읽어 지금은 승인을 받을 수 없음) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`과 `trusted-chat`에서 `true`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
+`bot gate`는 응답에 지금 정책과 환경에서 실제로 게이트를 닫는 채널 하나를 `channel`로 싣는다. `kind`는 `orca-item`(공식 Orca 증빙이 있어 Needs you 버튼으로 답함), `trusted-chat`(Orca 항목의 버튼이나 한 줄 답, 항목에 답하기 어려우면 대체 경로로 운영 채팅에 `<ID> 승인해줘`), `signed`(Orca 항목에 서명 두 줄 답), `item-answer`(처리 절차가 없는 게이트와 인터뷰 질문에서 항목 버튼이나 직접 쓴 답), `signed-answer`(같은 답 게이트에서 첫 줄은 답, 마지막 줄은 서명인 항목 답), `terminal`(운영자 터미널), `unavailable`(PR이 걸린 게이트인데 GitHub를 못 읽어 지금은 승인을 받을 수 없음) 중 하나이고 `instruction`이 사용자에게 전할 문장이다. `itemApproval`은 Orca 항목의 버튼이나 한 줄 답이 승인으로 받아들여지는지이며 `orca-item`과 `trusted-chat`, `item-answer`에서 `true`다. `signed-answer`는 서명 줄이 있어야 받으므로 `false`다. 봇은 이 채널 하나만 처음부터 안내한다. `chat-offer` 출력에도 같은 꼴의 `channel`이 실린다. `channel`과 `approvalPolicy`가 다르게 읽히면 `channel`을 따른다.
 
 `gestalt conductor bot gate <게이트-ID>`는 게이트 유형, 레포, 사유와 refs, 승인과 거절에 서명할 문자열(`messages`), Orca 항목 질문에 실을 줄(`orcaItem.binding`)을 반환한다. 머지 게이트면 PR 주소와 GitHub에서 확인한 HEAD, 검사 결과도 싣는다. 승인자는 본인 기기에서 해당 문자열에 서명한다.
 
@@ -319,7 +319,7 @@ gestalt conductor bot handoff --bot Conductor --from-chat <기존-ID> --chat <�
 gestalt conductor bot decide <게이트-ID> --decision approved --signer <승인자-ID> --signature <base64>
 ```
 
-상태 저장소의 `bot-policy.json`에 레포별 Ed25519 공개키를 PEM SPKI 형식으로 등록한다. 머지 승인자는 `mergeApprovers`, 파일 중첩과 리뷰 수동 전환 승인자는 `gateApprovers`에 둔다. 두 칸의 모양은 같다. 개인키는 승인자가 보관한다. OpenSSL 3에서 `openssl genpkey -algorithm Ed25519 -out approver.key`와 `openssl pkey -in approver.key -pubout`으로 키를 만들 수 있다. 승인 또는 거절에 해당하는 문자열을 개행 없이 파일에 저장해 서명한다.
+상태 저장소의 `bot-policy.json`에 레포별 Ed25519 공개키를 PEM SPKI 형식으로 등록한다. 머지 승인자는 `mergeApprovers`, 그 밖의 게이트(파일 중첩, 리뷰 수동 전환, 슬랙 게시, 처리 절차가 없는 게이트, 인터뷰 질문) 승인자는 `gateApprovers`에 둔다. 두 칸의 모양은 같다. 레포 키는 소문자 `owner/name`이고 주문 없이 쓴 슬랙 게시처럼 레포가 없는 게이트의 승인자는 기본 키 `"*"` 아래에 둔다. 개인키는 승인자가 보관한다. OpenSSL 3에서 `openssl genpkey -algorithm Ed25519 -out approver.key`와 `openssl pkey -in approver.key -pubout`으로 키를 만들 수 있다. 승인 또는 거절에 해당하는 문자열을 개행 없이 파일에 저장해 서명한다.
 
 ```sh
 jq -jr .messages.approved gate.json > decision.txt
@@ -342,7 +342,7 @@ openssl pkeyutl -sign -rawin -inkey approver.key -in decision.txt | openssl base
 
 ##### 승인자가 등록되지 않았을 때
 
-`bot gate`는 응답에 `approverReady`를 싣는다. 상태 저장소에 `bot-policy.json`이 없거나, 레포가 `mergeApprovers`와 `gateApprovers` 어디에도 없거나, 다른 유형 칸에만 있으면 `false`다. 정책 파일을 JSON으로 읽지 못해도 `false`다. 승인자는 쓸 수 있는 값만 센다. Ed25519 공개키 PEM 문자열만 센다. 이전 설정의 `webauthn` 객체는 무시하고 함께 등록된 Ed25519 승인자와 다른 정책은 그대로 사용한다. 지원되는 공개키가 없는 레포는 승인자가 없는 것으로 본다. 서명 정책 레포면 이때 서명 문자열(`messages`)과 `orcaItem`을 싣지 않고 이유(`approverGap`: `no-policy`, `unreadable`, `no-repo`, `no-type-approvers`)와 안내 문장(`guidance`), 운영자 터미널에서 닫을 명령(`terminal.approved`, `terminal.rejected`)을 준다. 봇은 서명을 요청하지 않고 `guidance`를 그대로 전한다. `bot gate`가 이 안내를 주는 건 서명 정책(`signed`) 레포뿐이다. 운영 채팅 문구로 승인하는 레포(`trusted-chat`)에서 `approverReady`는 서명 경로를 함께 쓸 수 있는지만 뜻한다. `false`여도 터미널 명령을 싣지 않고 채팅 승인 절차를 안내한다. 서명 문자열은 빠지지만 항목 한 줄 답에 쓸 `orcaItem`은 싣는다. 정책 파일이 없어도 기본값이 채팅 문구 승인이라 같은 안내를 준다. 정책 파일이 깨졌으면 기본값으로 채팅 승인을 열지 않고 `unreadable` 터미널 안내를 준다. PR이 걸린 게이트인데 GitHub를 못 읽으면 채팅 승인 레포의 `bot gate`는 `orcaItem`과 `messages`, `evidence`를 빼고 `channel.kind`를 `unavailable`로, `evidenceError`에 이유를 싣는다. 이때는 `chat-offer`와 항목 답도 같은 조회에 막히므로 봇은 이유만 알리고 다음 tick 뒤 `bot gate`를 다시 읽는다. 서명 정책 레포는 HEAD 없이 서명 문자열을 만들 수 없어 `bot gate`가 오류로 끝난다.
+`bot gate`는 응답에 `approverReady`를 싣는다. 상태 저장소에 `bot-policy.json`이 없거나, 레포가 `mergeApprovers`와 `gateApprovers` 어디에도 없거나, 다른 유형 칸에만 있으면 `false`다. 정책 파일을 JSON으로 읽지 못해도 `false`다. 승인자는 쓸 수 있는 값만 센다. Ed25519 공개키 PEM 문자열만 센다. 이전 설정의 `webauthn` 객체는 무시하고 함께 등록된 Ed25519 승인자와 다른 정책은 그대로 사용한다. 지원되는 공개키가 없는 레포는 승인자가 없는 것으로 본다. 서명 정책 레포면 이때 서명 문자열(`messages`)과 `orcaItem`을 싣지 않고 이유(`approverGap`: `no-policy`, `unreadable`, `no-repo`, `no-type-approvers`)와 안내 문장(`guidance`), 운영자 터미널에서 닫을 명령(`terminal.approved`, `terminal.rejected`)을 준다. 봇은 서명을 요청하지 않고 `guidance`를 그대로 전한다. 이 자리는 승인자 키가 없어 생기는 일이라 항목 답으로는 풀 수 없다. 대신 `itemNotice`에 이유(`reason`)와 승인자 키를 만드는 명령(`register`), 공개키 PEM을 넣을 자리(`policyPath`)를 실어 준다. 봇은 게이트마다 Orca 항목을 만들어 맥락 글에 이 안내를 싣고 질문(`--ask`)과 선택지는 달지 않는다. 운영자는 승인자를 등록하고 다시 `bot gate`를 읽거나 터미널 명령으로 닫는다. 정책 파일을 읽지 못한 경우(`unreadable`)는 등록으로 풀리지 않아 `itemNotice`를 싣지 않는다. 승인자를 등록하는 CLI는 따로 없다. 서명 정책 자체를 바꾸는 일이라 운영자가 정책 파일을 직접 고친다. `bot gate`가 이 안내를 주는 건 서명 정책(`signed`) 레포뿐이다. 운영 채팅 문구로 승인하는 레포(`trusted-chat`)에서 `approverReady`는 서명 경로를 함께 쓸 수 있는지만 뜻한다. `false`여도 터미널 명령을 싣지 않고 채팅 승인 절차를 안내한다. 서명 문자열은 빠지지만 항목 한 줄 답에 쓸 `orcaItem`은 싣는다. 정책 파일이 없어도 기본값이 채팅 문구 승인이라 같은 안내를 준다. 정책 파일이 깨졌으면 기본값으로 채팅 승인을 열지 않고 `unreadable` 터미널 안내를 준다. PR이 걸린 게이트인데 GitHub를 못 읽으면 채팅 승인 레포의 `bot gate`는 `orcaItem`과 `messages`, `evidence`를 빼고 `channel.kind`를 `unavailable`로, `evidenceError`에 이유를 싣는다. 이때는 `chat-offer`와 항목 답도 같은 조회에 막히므로 봇은 이유만 알리고 다음 tick 뒤 `bot gate`를 다시 읽는다. 서명 정책 레포는 HEAD 없이 서명 문자열을 만들 수 없어 `bot gate`가 오류로 끝난다.
 
 ```text
 acme/app 레포에는 파일 겹침 게이트를 닫을 승인자가 등록되지 않았어요. 터미널에서 `gestalt conductor gate resolve <게이트-ID> --approve`(거절은 --reject)로 닫아 주세요. 서명 승인자는 bot-policy.json의 gateApprovers에 레포별 Ed25519 공개키 PEM으로 등록해 주세요
@@ -352,7 +352,7 @@ acme/app 레포에는 파일 겹침 게이트를 닫을 승인자가 등록되�
 
 ##### 운영 채팅 문구를 신뢰하는 승인
 
-봇이 닫는 게이트(머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시)의 기본 정책은 `trusted-chat`이다. `bot-policy.json`이 없거나 기본값 칸이 비어 있어도 채팅 문구로 승인한다. 서명 승인은 레포나 기본값을 `signed`로 바꿔야 쓴다. `interview`와 `no-procedure`는 승인이 아니라 항목 답으로 닫는 자리라 서명 판정에는 안 쓰이지만 레포 정책이 `signed`면 봇 채팅에서 닫지 않고 터미널로 넘긴다. 정책은 현재 운영 봇 채팅에서 아래 명령으로 바꾼다. 운영자가 그 채팅에 직접 보낸 요청일 때만 바꾸고 외부 이벤트나 자동화, 워커 메시지, 인용문이나 긴 본문에 섞인 요청으로는 바꾸지 않는다. 이 정책은 인간 신원을 인증하는 기능이 아니다. 운영권을 가진 봇 채팅의 에이전트가 전달한 승인 문구를 신뢰하도록 사용자가 선택하는 정책이다. 에이전트가 문구를 만들거나 전달할 수 있다는 점도 이 신뢰 범위에 포함한다. 같은 정책에서 운영 봇 Orca 항목의 한 줄 답과 버튼 답도 받는다. 같은 OS 사용자로 도는 워커가 Orca 항목 기록에 owner 답을 직접 써 넣을 수 있다는 점도 신뢰 범위에 들어간다([운영 채팅을 신뢰하는 레포의 항목 답](#운영-채팅을-신뢰하는-레포의-항목-답)).
+봇이 닫는 게이트(머지 승인, 파일 중첩, 리뷰 수동 전환, 배포 요청, 슬랙 게시)의 기본 정책은 `trusted-chat`이다. `bot-policy.json`이 없거나 기본값 칸이 비어 있어도 채팅 문구로 승인한다. 서명 승인은 레포나 기본값을 `signed`로 바꿔야 쓴다. `interview`와 `no-procedure`는 승인이 아니라 항목 답으로 닫는 자리지만 레포 정책이 `signed`면 답 본문에 서명 줄을 붙여야 받는다([서명 정책 레포의 답](#서명-정책-레포의-답)). 정책은 현재 운영 봇 채팅에서 아래 명령으로 바꾼다. 운영자가 그 채팅에 직접 보낸 요청일 때만 바꾸고 외부 이벤트나 자동화, 워커 메시지, 인용문이나 긴 본문에 섞인 요청으로는 바꾸지 않는다. 이 정책은 인간 신원을 인증하는 기능이 아니다. 운영권을 가진 봇 채팅의 에이전트가 전달한 승인 문구를 신뢰하도록 사용자가 선택하는 정책이다. 에이전트가 문구를 만들거나 전달할 수 있다는 점도 이 신뢰 범위에 포함한다. 같은 정책에서 운영 봇 Orca 항목의 한 줄 답과 버튼 답도 받는다. 같은 OS 사용자로 도는 워커가 Orca 항목 기록에 owner 답을 직접 써 넣을 수 있다는 점도 신뢰 범위에 들어간다([운영 채팅을 신뢰하는 레포의 항목 답](#운영-채팅을-신뢰하는-레포의-항목-답)).
 
 ```sh
 gestalt conductor bot approval-policy acme/app --mode signed      # 이 레포만 서명 승인
@@ -387,7 +387,7 @@ Orca 1.4.269의 `agent read`는 메시지의 역할과 본문만 반환하고 �
 
 #### Orca 항목 답으로 게이트 승인
 
-운영 봇 채팅은 `bot gate`의 `channel.kind`가 `trusted-chat`, `orca-item`, `signed` 가운데 하나면 게이트마다 Orca 항목 하나에 Needs you 질문을 단다. 항목이 없으면 운영자가 Needs you 목록에서 게이트를 못 보고 채팅 문구 경로만 남아서 이 단계는 필수다. `terminal`과 `unavailable`에서는 항목을 만들지 않는다.
+운영 봇 채팅은 `bot gate`의 `channel.kind`가 `trusted-chat`, `orca-item`, `signed`, `item-answer`, `signed-answer` 가운데 하나면 게이트마다 Orca 항목 하나에 Needs you 질문을 단다. 항목이 없으면 운영자가 Needs you 목록에서 게이트를 못 보고 채팅 문구 경로만 남아서 이 단계는 필수다. `unavailable`에서는 항목을 만들지 않는다. `terminal`은 `itemNotice`가 실렸을 때만 항목을 만들어 맥락 글에 등록 안내를 싣고 질문은 달지 않는다.
 
 1. 항목을 정한다. 이 게이트에 이미 연결된 항목이 있으면 다시 쓴다. `trusted-chat`이면 `bot gate`의 `chatApproval`이 지금 채팅의 안내이고 `item`이 있을 때 그 번호다. PR이 걸린 게이트면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 없으면 `orca bot item add --title "<제목>" --link <PR 전체 URL> --json`으로 만든다. PR이 없는 게이트는 `--link`를 뺀다.
 2. `trusted-chat`이면 `gestalt conductor bot chat-offer <게이트-ID> --item <번호>`로 항목을 게이트에 연결한다. 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 다른 채널(`item-answer`, `signed`, `orca-item`)은 `gestalt conductor bot item-attach <게이트-ID> --item <번호>`로 연결한다. 연결해 둬야 게이트가 닫힌 뒤 [항목 정리](#닫힌-게이트의-항목-정리)가 이 항목을 찾는다.
@@ -458,12 +458,22 @@ binding에는 게이트 ID와 유형, 연 시각, 레포에 더해 사유와 ref
 
 이 경로가 받지 않는 것은 아래와 같다.
 
-- 서명 정책 레포. `signed` 레포는 `channel.kind`가 `terminal`이고 `guidance`와 `terminal.approved`, `terminal.rejected` 명령을 준다. 거절이 주문을 취소하면 `rejectOutcome`도 함께 싣는다. 항목 답으로 닫으려 하면 같은 안내로 거절한다. 정책 파일을 못 읽어도 터미널로 보낸다.
+- 승인자가 없는 서명 정책 레포. 아래 [서명 정책 레포의 답](#서명-정책-레포의-답)에서 승인자가 준비되지 않으면 `channel.kind`가 `terminal`이고 `guidance`와 `itemNotice`, `terminal.approved`, `terminal.rejected` 명령을 준다. 거절이 주문을 취소하면 `rejectOutcome`도 함께 싣는다. 항목 답으로 닫으려 하면 같은 안내로 거절한다. 정책 파일을 못 읽으면 `itemNotice` 없이 터미널로 보낸다.
 - 채팅 문구. `<ID> 승인해줘`와 `chat-offer`는 이 게이트에 쓰지 않는다. 답이 선택지와 상관없는 자유 글일 수 있어서 채팅 한 줄을 그 답으로 오해하기 쉽다.
 
-이 게이트를 `chat-offer`나 `bot decide`처럼 승인 경로로 부르면 거절하면서 갈 길을 알려 준다. 항목 답을 받는 레포면 승인이 아니라 Needs you 항목 답으로 닫는다는 문장과 `bot gate <게이트-ID>` 명령을 준다. 서명 정책 레포나 정책 파일을 못 읽은 경우는 항목 답도 안 되니 `bot gate`의 `guidance`와 같은 터미널 명령(`gate resolve <게이트-ID> --approve --answer "<답>"`)을 준다.
+이 게이트를 `chat-offer`나 `bot decide`처럼 승인 경로로 부르면 거절하면서 갈 길을 알려 준다. 항목 답을 받는 레포면 승인이 아니라 Needs you 항목 답으로 닫는다는 문장과 `bot gate <게이트-ID>` 명령을 준다. 서명 정책 레포면 같은 문장 끝에 답 본문 아래 마지막 줄로 서명을 붙여야 받는다는 말을 덧붙인다. 승인자가 없거나 정책 파일을 못 읽은 경우는 항목 답도 안 되니 `bot gate`의 `guidance`와 같은 터미널 명령(`gate resolve <게이트-ID> --approve --answer "<답>"`)을 준다.
 
-레포가 정해지지 않은 게이트(주문 없이 열렸고 payload에도 레포나 PR이 없는 자리)는 `bot-policy.json`의 기본값(`defaultApprovalPolicy`)을 따른다. 레포별 설정은 맞춰 볼 레포가 없어서다. 기본값이 비어 있으면 `trusted-chat`이다.
+레포가 정해지지 않은 게이트(주문 없이 열렸고 payload에도 레포나 PR이 없는 자리)는 `bot-policy.json`의 기본값(`defaultApprovalPolicy`)을 따른다. 레포별 설정은 맞춰 볼 레포가 없어서다. 기본값이 비어 있으면 `trusted-chat`이다. 기본값이 `signed`면 서명 승인자를 기본 키 `"*"` 아래에서 찾는다.
+
+###### 서명 정책 레포의 답
+
+레포 정책이 `signed`이고 그 레포에 `gateApprovers` 승인자가 있으면 `channel.kind`가 `signed-answer`다. 답은 두 부분으로 쓴다. 첫 줄은 지금과 같이 선택지 글이나 직접 쓴 답, `거절`, `넘겨받기` 중 하나이고 거절 이유처럼 둘째 줄부터 이어 써도 된다. 마지막 줄은 `서명 <승인자-ID> <base64>`다. 서명 줄을 뺀 나머지 줄을 앞뒤 공백을 걷어 답 본문으로 읽는다. 서명 줄이 없거나 꼴이 다르면 받지 않는다.
+
+서명할 문자열은 `JSON.stringify(["gestalt/answer-approval/v1", <binding>, <답 본문의 sha256 hex>])`다. binding이 게이트와 승인 대상을 고정하고 답 본문 다이제스트가 답을 고정하므로 답을 한 글자라도 바꾸면 서명이 맞지 않는다. 승인자가 서명한 답을 누가 다른 답으로 바꿔 달아도 받지 않는다. 서명 키는 `requireGateApprover`가 레포의 `gateApprovers`에서 찾고 다른 레포나 다른 칸의 승인자는 받지 않는다.
+
+`bot gate`는 이 채널에서 `orcaItem.buttonApproval.enabled`를 `false`로 두고 `signing`을 싣는다. `signing.format`은 위 문자열의 꼴이고 `signing.messages`는 선택지와 `넘겨받기`, `거절` 버튼 글마다 서명할 문자열이다. 직접 쓴 답이나 이유를 붙인 거절은 `bot gate <게이트-ID> --answer "<답 본문>"`으로 부르면 `signing.answer`와 `signing.message`에 그 답의 서명 문자열을 함께 준다. `--answer`는 답 게이트에서만 받는다. 봇은 맥락 글에 서명 문자열을 싣고 버튼 없이 질문만 단다.
+
+`bot item-decide`는 결정 잠금에 들어가기 전에 서명부터 확인한다. 재개 게이트의 worker-stop도 서명이 맞은 뒤에 부르므로 틀린 서명으로는 앞 워커를 멈추지 못한다. worker-stop이 실패하면 trusted-chat과 같이 게이트를 열어 둔다. 잠금 안에서는 채널이 그대로인지(그사이 정책이 바뀌었으면 거절), binding이 그대로인지 보고 서명을 다시 확인한다. 감사 기록의 `decisionBy`는 서명한 승인자 ID이고 `decisionVia`는 남기지 않는다. `decisionSource`는 다른 항목 답과 같이 남긴다.
 
 ##### 공식 Orca 증빙으로 버튼 답 받기
 
@@ -501,11 +511,11 @@ tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 
 
 운영권을 받은 새 채팅은 첫 tick 뒤 `gestalt conductor bot reattach`를 부른다. 옛 채팅의 항목은 새 채팅 소유가 아니라서 그 항목에 단 답은 받지 않는다. 이 명령은 봇이 항목으로 닫는 열린 게이트(승인 게이트 다섯과 처리 절차가 없는 게이트, 인터뷰 질문) 가운데 지금 채팅 항목이 아직 없는 게이트마다 아래 순서로 돈다.
 
-1. `bot gate`와 같은 판정으로 채널을 고른다. 운영자 터미널(`terminal`)로 닫는 게이트나 GitHub를 못 읽은 게이트(`unavailable`)는 건너뛰고 옛 항목도 그대로 둔다.
+1. `bot gate`와 같은 판정으로 채널을 고른다. 운영자 터미널(`terminal`)로 닫는 게이트나 GitHub를 못 읽은 게이트(`unavailable`)는 건너뛰고 옛 항목도 그대로 둔다. 다만 승인자가 없는 서명 정책 게이트처럼 `itemNotice`가 실린 게이트는 건너뛰지 않는다. 항목을 고르고 연결한 뒤 `orca bot item set <번호> --status needs-you --comment-file <맥락>`으로 질문 없이 등록 안내만 달고 `noticed`로 남긴다.
 2. 항목을 고른다. PR이 걸린 게이트는 `orca bot item list --here --link <PR 전체 URL>`로 이 채팅에서 그 PR을 다루는 열린 항목 가운데 가장 최근 것을 쓴다. 이 채팅의 다른 열린 게이트가 이미 쓰는 항목은 고르지 않는다. Orca에서는 새 질문 묶음이 답하지 않은 앞 질문을 대신하기 때문이다. 고를 항목이 없으면 `orca bot item add`로 만든다.
 3. 연결한다. 채팅 승인 레포(`trusted-chat`)의 승인 게이트는 `chat-offer --refresh --item <번호>`와 같은 경로로 PR HEAD를 다시 읽어 새 안내를 남긴다. 그 밖의 게이트는 `item-attach`와 같은 연결을 남긴다.
 4. `orca bot item set <번호> --status needs-you --comment-file <맥락> --ask <질문> --option …`으로 질문을 단다. 맥락 글에는 사유와 refs, PR과 HEAD, 슬랙 초안, 거절 결과, 서명할 문자열, 답하는 방법, binding 한 줄이 들어간다. 선택지는 버튼 답을 받는 채널일 때만 단다.
-5. 질문을 달았으면 그 게이트의 옛 채팅 항목을 `done --force --reason`으로 닫고 결과를 정리 기록(`gate-item-cleaned`)에 남긴다. 닫은 항목은 `closed`에 나오고 Orca가 거절했거나 응답을 못 읽은 항목은 `staleItems`에 나온다. `staleItems`는 운영자에게 알리고 Orca에서 직접 닫거나 그대로 둔다. 질문을 못 단 게이트(`failed`)는 옛 항목을 닫지 않는다. 답할 항목이 하나도 없는 때가 생기지 않게 하려는 것이다.
+5. 질문을 달았으면 그 게이트의 옛 채팅 항목을 `done --force --reason`으로 닫고 결과를 정리 기록(`gate-item-cleaned`)에 남긴다. 닫은 항목은 `closed`에 나오고 Orca가 거절했거나 응답을 못 읽은 항목은 `staleItems`에 나온다. `staleItems`는 운영자에게 알리고 Orca에서 직접 닫거나 그대로 둔다. 등록 안내만 단 게이트(`noticed`)도 옛 항목을 닫는다. 질문을 못 단 게이트(`failed`)는 옛 항목을 닫지 않는다. 답할 항목이 하나도 없는 때가 생기지 않게 하려는 것이다.
 
 `--dry-run`은 항목을 만들거나 닫지 않고 대상 게이트와 채널, 닫을 옛 항목만 보여 준다. 지금 채팅 항목이 이미 연결된 게이트는 대상에서 빠지므로 다시 불러도 같은 질문을 두 번 달지 않는다. 그런 게이트에 질문을 고쳐 달려면 `bot gate`의 `orcaItem`으로 직접 단다.
 
@@ -513,12 +523,12 @@ tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 
 
 운영권을 옮기거나 끝내는 일도 운영 채팅이 항목으로 묻고 사람이 승인하면 실행한다. 명령은 `gestalt conductor bot ops <동작>`이고 동작은 넷이다.
 
-| 동작 | 하는 일 | 인자 |
-|---|---|---|
-| `transfer` | `bot bind --from-chat`처럼 운영권을 같은 봇의 다른 채팅으로 옮긴다 | `--bot <이름> --chat <새-ID>` |
-| `release` | `bot release`처럼 이 채팅의 운영권을 끝낸다 | 없음 |
-| `handoff` | `bot handoff`처럼 운영권과 정기 자동화를 함께 넘긴다 | `--bot --chat --automation --request` |
-| `approval-policy` | 레포나 기본값의 승인 정책을 `signed`로 조인다 | `--repo <owner/name>`이나 `--default`, `--mode signed` |
+| 동작              | 하는 일                                                            | 인자                                                   |
+| ----------------- | ------------------------------------------------------------------ | ------------------------------------------------------ |
+| `transfer`        | `bot bind --from-chat`처럼 운영권을 같은 봇의 다른 채팅으로 옮긴다 | `--bot <이름> --chat <새-ID>`                          |
+| `release`         | `bot release`처럼 이 채팅의 운영권을 끝낸다                        | 없음                                                   |
+| `handoff`         | `bot handoff`처럼 운영권과 정기 자동화를 함께 넘긴다               | `--bot --chat --automation --request`                  |
+| `approval-policy` | 레포나 기본값의 승인 정책을 `signed`로 조인다                      | `--repo <owner/name>`이나 `--default`, `--mode signed` |
 
 1. 운영 채팅에서 사람이 직접 요청하면 봇이 인자만 넣어 `bot ops <동작>`을 부른다. 지금 운영권을 가진 채팅에서만 돈다. 운영권이 없는 채팅이나 이미 인계한 채팅은 거절하고 아무도 운영권을 갖지 않을 때의 첫 등록은 지금처럼 운영자 터미널의 `bot bind`로만 한다. 새 채팅은 인자로만 들어가서 그 채팅이 스스로 운영권을 가져가는 경로는 없다.
 2. 결과에 요약과 운영권 리비전, 질문 한 줄(`ask`), `orcaItem`(binding과 `승인`, `거절` 선택지)이 나온다. binding은 `["gestalt/orca-ops/v1", 동작, 인자…, 운영권 리비전, 봇 id, 채팅 id]` 꼴이다. 봇은 이 채팅 항목에 binding 줄을 담은 맥락 글과 질문을 단다. `handoff`는 이 단계에서 `bot handoff` 미리보기를 돌려 승인값까지 binding에 넣는다. 미리보기가 승인 가능(`ready`)이나 진행 중(`partial`)이 아니면 질문 재료를 주지 않는다.
@@ -1365,4 +1375,6 @@ tick은 메시지를 이렇게 처리한다.
 - `orca bot item done`이 거절할 때 오류 코드와 문구가 `error.code`와 `error.message`에 오는지. `item-cleanup`은 JSON으로 읽히는 실패 응답을 모두 `refused`로 남기고 다시 시도하지 않는다
 - 인계받은 새 채팅이나 이미 인계한 옛 채팅에서 옛 채팅 항목에 `done --force`를 부를 수 있는지. 안 되면 `reattach`의 `staleItems`와 `item-cleanup`의 `refused`로 나오고 Orca 화면에서 닫아야 한다
 - 이미 멈춘 dispatch에 `orca orchestration worker-stop --dispatch`를 부르면 성공으로 끝나는지. 실패로 끝나면 재개 게이트가 열린 채로 남고 운영자 터미널이나 넘겨받기로 닫아야 한다
+- `orca bot item set --status needs-you --comment-file`을 `--ask` 없이 불렀을 때 Needs you 목록에 맥락 글만 보이는지. `--help`는 허용한다고 적지만(2026-12-19 확인) 화면은 보지 않았다
+- 서명 정책 레포의 답 게이트에서 운영자가 Orca 항목에 단 여러 줄 답이 줄바꿈 그대로 `orca bot item show`에 오는지. 줄이 합쳐지면 서명 줄을 못 찾아 받지 않는다
 - 운영 봇 채팅의 Orca 세션에서 `bot ops handoff`가 부르는 `orca automations show`와 `automations edit`이 운영자 터미널과 같은 권한으로 도는지
