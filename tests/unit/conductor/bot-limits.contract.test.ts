@@ -176,6 +176,29 @@ function show(binding: string, answerText: string, chatId = owner.chatId) {
   };
 }
 
+/** show()에서 항목 출처 하나만 어긋나게 바꾼 답. 운영 작업과 서명 답 경로가 공용 출처 확인을 거치는지 본다 */
+const misplaced = {
+  '다른 채팅의 항목': (binding: string, answer: string) => show(binding, answer, 'other-chat'),
+  '봇이 단 답': (binding: string, answer: string) => {
+    const shown = show(binding, answer);
+    shown.events[2]!.actor = { kind: 'bot', botId: owner.botId, chatId: owner.chatId };
+    return shown;
+  },
+  '질문보다 앞선 답': (binding: string, answer: string) => {
+    const shown = show(binding, answer);
+    shown.events = [shown.events[0]!, shown.events[2]!, shown.events[1]!];
+    return shown;
+  },
+};
+const misplacedReason: Record<keyof typeof misplaced, string> = {
+  '다른 채팅의 항목': '운영 봇 채팅이 만든 Orca 항목이 아니에요',
+  '봇이 단 답': '사람이 Orca 화면에서 단 답이 아니에요',
+  '질문보다 앞선 답': '질문보다 먼저 남은 답이에요',
+};
+const misplacedCases = Object.entries(misplaced).map(
+  ([name, variant]) => [name, variant, misplacedReason[name as keyof typeof misplaced]] as const,
+);
+
 const itemOpts = (store: ConductorStore) => ({
   stateDir: store.dir,
   item: '7',
@@ -281,8 +304,31 @@ describe('슬랙 게시 게이트를 Needs you 항목으로 닫기', () => {
     expect(last().approvalPolicy).not.toBe('trusted-chat');
     orca.item(show('["gestalt/orca-item/v1"]', '승인'));
     await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('승인자가 등록되지 않았어요');
     store.reload();
     expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('승인자가 있는 signed 레포는 실제 binding에 단 한 줄 답도 받지 않고 trusted-chat 레포는 닫는다', async () => {
+    const orca = fakeOrca();
+    const signed = slackFixture(signedPolicy());
+    await conductorBotGateCommand(signed.gate.id, { stateDir: signed.store.dir });
+    const view = last();
+    expect(view).toMatchObject({ approverReady: true, channel: { kind: 'signed' } });
+    orca.item(show(view.orcaItem.binding, '승인'));
+    await expect(
+      conductorBotItemDecideCommand(signed.gate.id, itemOpts(signed.store)),
+    ).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('승인자 서명이 없어요');
+    signed.store.reload();
+    expect(signed.store.snapshot.gates[signed.gate.id]!.status).toBe('open');
+
+    const trusted = slackFixture();
+    await conductorBotGateCommand(trusted.gate.id, { stateDir: trusted.store.dir });
+    orca.item(show(last().orcaItem.binding, '승인'));
+    await conductorBotItemDecideCommand(trusted.gate.id, itemOpts(trusted.store));
+    trusted.store.reload();
+    expect(trusted.store.snapshot.gates[trusted.gate.id]!.status).toBe('resolved');
   });
 });
 
@@ -1032,6 +1078,12 @@ describe('운영 봇 항목으로 운영권 작업', () => {
       revision: 2,
     });
     expect(orca.calls().some((c) => c.startsWith('bot item done 7 --force'))).toBe(true);
+    // 같은 답을 다시 쓰면 인계한 채팅이라 운영권 확인에서 먼저 막힌다. binding의 리비전 대조는 아래 리비전 테스트가 본다
+    await expect(
+      conductorBotOpsCommand('transfer', { ...transfer(store), ...itemOpts(store) }),
+    ).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('이미 운영권을 인계한 봇 채팅이에요');
+    expect(readBotOwnership(store.dir).revision).toBe(2);
   });
 
   it('거절 답이면 운영권을 그대로 두고 항목만 닫는다', async () => {
@@ -1151,6 +1203,31 @@ describe('운영 봇 항목으로 운영권 작업', () => {
     await conductorBotApprovalPolicyCommand(repo, { stateDir: store.dir, mode: 'trusted-chat' });
     expect(last()).toMatchObject({ repo, previous: 'signed', changedBy: 'terminal' });
   });
+
+  it('운영권을 바꿀 때 잠금 안에서 승인한 리비전을 다시 맞춘다', () => {
+    const store = baseStore();
+    const { revision } = readBotOwnership(store.dir);
+    expect(() => changeBotOwner(store.dir, owner.chatId, next, undefined, revision + 1)).toThrow(
+      '승인한 운영권 리비전과 달라요',
+    );
+    expect(readBotOwnership(store.dir)).toMatchObject({ active: owner, revision });
+    changeBotOwner(store.dir, owner.chatId, next, undefined, revision);
+    expect(readBotOwnership(store.dir)).toMatchObject({ active: next, revision: revision + 1 });
+  });
+
+  it.each(misplacedCases)(
+    '%s에 단 승인으로는 운영권을 바꾸지 않는다',
+    async (_, variant, reason) => {
+      const orca = fakeOrca();
+      const store = baseStore();
+      const material = await asked(store, 'release', {});
+      orca.item(variant(material.orcaItem.binding, '승인'));
+      await expect(conductorBotOpsCommand('release', itemOpts(store))).rejects.toThrow('exit 1');
+      expect(lastError()).toContain(reason);
+      expect(readBotOwnership(store.dir)).toMatchObject({ active: owner, revision: 1 });
+      expect(orca.calls().some((c) => c.startsWith('bot item done'))).toBe(false);
+    },
+  );
 
   it('서명 두 줄 답은 운영 작업 승인으로 받지 않는다', async () => {
     const orca = fakeOrca();
@@ -1288,6 +1365,49 @@ describe('서명 정책 레포의 답 게이트를 서명 두 줄 항목 답으�
     orca.item(show(binding, swapped));
     await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
     expect(lastError()).toContain('답을 바꿨으면 바뀐 답으로 다시 서명해 주세요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+  });
+
+  it('다른 게이트나 다시 연 게이트의 binding에 옛 서명을 붙이면 닫지 않는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate, o } = noProcedureFixture();
+    const body = '(1) 다시 돌린다';
+    const oldSigned = signedAnswer(store, gate, body);
+    const { o: other } = runningOrder(store);
+    const second = openOrReuse(store, {
+      orderId: other.id,
+      type: 'no-procedure',
+      reason: '둘째 자리',
+    }).gate;
+    orca.item(show(answerBindingOf(store, second), oldSigned));
+    await expect(conductorBotItemDecideCommand(second.id, itemOpts(store))).rejects.toThrow(
+      'exit 1',
+    );
+    expect(lastError()).toContain('답을 바꿨으면');
+    resolveGate(store, gate.id, 'approved', '터미널에서 처리했어요');
+    const reopened = openOrReuse(store, {
+      orderId: o.id,
+      type: 'no-procedure',
+      reason: '다시 정해야 한다',
+    }).gate;
+    expect(reopened.id).not.toBe(gate.id);
+    orca.item(show(answerBindingOf(store, reopened), oldSigned));
+    await expect(conductorBotItemDecideCommand(reopened.id, itemOpts(store))).rejects.toThrow(
+      'exit 1',
+    );
+    expect(lastError()).toContain('답을 바꿨으면');
+    store.reload();
+    expect(store.snapshot.gates[second.id]!.status).toBe('open');
+    expect(store.snapshot.gates[reopened.id]!.status).toBe('open');
+  });
+
+  it.each(misplacedCases)('%s에 단 서명 답으로는 닫지 않는다', async (_, variant, reason) => {
+    const orca = fakeOrca();
+    const { store, gate } = noProcedureFixture();
+    orca.item(variant(answerBindingOf(store, gate), signedAnswer(store, gate, '(1) 다시 돌린다')));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain(reason);
     store.reload();
     expect(store.snapshot.gates[gate.id]!.status).toBe('open');
   });
@@ -1431,6 +1551,13 @@ describe('레포 없는 슬랙 게시 게이트를 기본 정책으로 닫기', 
     // 버튼 한 줄 답은 받지 않는다
     orca.item(show(view.orcaItem.binding, '승인'));
     await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('서명');
+    // 등록되지 않은 키로 ops-lead를 사칭한 서명도 받지 않는다
+    orca.item(
+      show(view.orcaItem.binding, `승인\n${signLine(view.messages.approved, outsider.privateKey)}`),
+    );
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain('서명을 확인하지 못했어요');
     orca.item(show(view.orcaItem.binding, `승인\n${signLine(view.messages.approved)}`));
     await conductorBotItemDecideCommand(gate.id, itemOpts(store));
     store.reload();
@@ -1439,6 +1566,25 @@ describe('레포 없는 슬랙 게시 게이트를 기본 정책으로 닫기', 
       decision: 'approved',
       decisionBy: 'ops-lead',
     });
+  });
+
+  it('기본 키에만 둔 승인자는 레포가 있는 서명 게이트를 닫지 못한다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore({ ...signedPolicy('*'), approvalPolicy: { [repo]: 'signed' } });
+    const { o } = runningOrder(store);
+    const { gate } = openOrReuse(store, {
+      orderId: o.id,
+      type: 'no-procedure',
+      reason: '정해 주세요',
+    });
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    expect(last()).toMatchObject({ approverReady: false, channel: { kind: 'terminal' } });
+    const guidance: string = last().guidance;
+    orca.item(show(answerBindingOf(store, gate), signedAnswer(store, gate, '처리했어요')));
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lastError()).toContain(guidance.split('.')[0]!);
+    store.reload();
+    expect(store.snapshot.gates[gate.id]!.status).toBe('open');
   });
 
   it('기본 키에 승인자가 없으면 터미널로 안내하고 등록 자리를 알려 준다', async () => {
