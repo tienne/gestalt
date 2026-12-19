@@ -1012,6 +1012,47 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     expect(text.at(-1)).toContain('gestalt/orca-item/v1');
   });
 
+  it('같은 PR의 열린 게이트 둘은 이 채팅 항목 하나를 나눠 쓰지 않고 둘째가 새 항목을 만든다', async () => {
+    const bin = tempStateDir();
+    const evidence = {
+      headRefOid: 'a'.repeat(40),
+      baseRefName: 'main',
+      state: 'OPEN',
+      isDraft: false,
+      statusCheckRollup: [],
+    };
+    executable(join(bin, 'gh'), `echo '${JSON.stringify(evidence)}'`);
+    vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+    const switchGate = (store: ConductorStore) => {
+      const { o } = runningOrder(store);
+      return openOrReuse(store, {
+        orderId: o.id,
+        type: 'review-manual-switch',
+        reason: '답글만 달렸어요',
+        payload: { prRef: `${repo}#5` },
+      }).gate;
+    };
+    const { store, gate, orca } = await handedOver(switchGate, offer);
+    const second = switchGate(store);
+    // 이 채팅의 다른 열린 게이트가 이미 쓰는 30도 PR 항목 목록에 있다
+    const holder = noProcedure(store);
+    orca.item(itemIn(30, next.chatId));
+    await conductorBotItemAttachCommand(holder.id, { stateDir: store.dir, item: '30' });
+    orca.respond('bot-item-list', {
+      ok: true,
+      result: { items: [{ number: 30 }, { number: 31 }] },
+    });
+    orca.itemFor(31, itemIn(31, next.chatId));
+    orca.itemFor(21, itemIn(21, next.chatId));
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    const byGate = Object.fromEntries(
+      (last().gates as { gateId: string }[]).map((g) => [g.gateId, g]),
+    );
+    expect(byGate[gate.id]).toMatchObject({ status: 'asked', item: 31, source: 'pr-link' });
+    expect(byGate[second.id]).toMatchObject({ status: 'asked', item: 21, source: 'added' });
+    expect(callsOf(orca, 'bot item set 30')).toEqual([]);
+  });
+
   it('이미 이 채팅 항목이 있는 게이트는 다시 달지 않는다', async () => {
     const { store, orca } = await handedOver(noProcedure, attach);
     await conductorBotReattachCommand({ stateDir: store.dir, json: true });
