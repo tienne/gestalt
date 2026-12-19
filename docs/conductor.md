@@ -389,7 +389,7 @@ Orca 1.4.269의 `agent read`는 메시지의 역할과 본문만 반환하고 �
 
 운영 봇 채팅은 `bot gate`의 `channel.kind`가 `trusted-chat`, `orca-item`, `signed`, `item-answer`, `signed-answer` 가운데 하나면 게이트마다 Orca 항목 하나에 Needs you 질문을 단다. 항목이 없으면 운영자가 Needs you 목록에서 게이트를 못 보고 채팅 문구 경로만 남아서 이 단계는 필수다. `unavailable`에서는 항목을 만들지 않는다. `terminal`은 `itemNotice`가 실렸을 때만 항목을 만들어 맥락 글에 등록 안내를 싣고 질문은 달지 않는다.
 
-1. 항목을 정한다. 이 게이트에 이미 연결된 항목이 있으면 다시 쓴다. `trusted-chat`이면 `bot gate`의 `chatApproval`이 지금 채팅의 안내이고 `item`이 있을 때 그 번호다. PR이 걸린 게이트면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 없으면 `orca bot item add --title "<제목>" --link <PR 전체 URL> --json`으로 만든다. PR이 없는 게이트는 `--link`를 뺀다.
+1. 항목을 정한다. 이 게이트에 이미 연결된 항목이 있으면 다시 쓴다. 단 `item-cleanup`의 `reused`에 실린 항목은 이미 닫혔으니 다시 쓰지 않고 새로 만든다. `trusted-chat`이면 `bot gate`의 `chatApproval`이 지금 채팅의 안내이고 `item`이 있을 때 그 번호다. PR이 걸린 게이트면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 없으면 `orca bot item add --title "<제목>" --link <PR 전체 URL> --json`으로 만든다. PR이 없는 게이트는 `--link`를 뺀다.
 2. `trusted-chat`이면 `gestalt conductor bot chat-offer <게이트-ID> --item <번호>`로 항목을 게이트에 연결한다. 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 다른 채널(`orca-item`, `signed`, `item-answer`, `signed-answer`, `itemNotice`를 실은 `terminal`)은 `gestalt conductor bot item-attach <게이트-ID> --item <번호>`로 연결한다. `item-attach`는 채널을 보지 않고 봇이 닫는 게이트면 다 받는다. 연결해 둬야 게이트가 닫힌 뒤 [항목 정리](#닫힌-게이트의-항목-정리)가 이 항목을 찾는다.
 3. 질문을 단다. 재료는 `trusted-chat`이면 `chat-offer` 출력의 `orcaItem`, 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에 사유와 근거를 싣고 서명 문자열(`messages`)이 있으면 함께 싣는다. `orcaItem.binding`은 맥락 글의 맨 끝 줄에 한 줄로 그대로 둔다. 질문 재료의 `orcaItem.bindingPlacement`에도 같은 안내가 실린다. Gestalt는 질문 글의 마지막 비지 않은 줄만 binding으로 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서 거기 심은 binding 꼴의 줄이 다른 게이트나 운영권 작업의 승인으로 쓰이지 않게 하려는 것이다. 워커 글에 `gestalt/orca-item/v1`이나 `gestalt/orca-ops/v1`이 든 줄은 앞에 `> `를 붙여 옮긴다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 넘긴다.
 
@@ -507,7 +507,7 @@ binding에는 게이트 ID와 유형, 연 시각, 레포에 더해 사유와 ref
 - Orca를 부르기 직전마다 결정 잠금을 잠깐 잡고 그 항목이 아직 닫을 차례인지 다시 본다. 정리 도중 새로 열린 게이트가 같은 항목을 연결했으면 닫지 않는다.
 - `--dry-run`은 닫지 않고 닫을 항목과 그 항목을 쓴 게이트만 보여 준다.
 
-tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 가지다. 항목 명령은 운영 봇 채팅의 Orca 세션으로 불러야 하는데 tick은 컨덕터 세션에서도 돈다. 항목 하나에 Orca를 한 번씩 불러서 tick 잠금이 그만큼 길어지기도 한다. 봇은 tick을 돌린 뒤 `item-cleanup`을 이어 부른다. Orca 호출은 결정 잠금 밖에서 하고 기록만 잠금 안에서 남긴다. 직전 확인과 호출 사이에 같은 항목이 새 게이트에 연결되면 이미 닫힌 뒤라 결과의 `reused`에 항목 번호와 그 게이트를 싣는다. 그 게이트는 `bot gate`를 다시 읽고 새 항목에 질문을 단다.
+tick 안에서 돌리지 않고 따로 부르는 명령으로 둔 이유는 두 가지다. 항목 명령은 운영 봇 채팅의 Orca 세션으로 불러야 하는데 tick은 컨덕터 세션에서도 돈다. 항목 하나에 Orca를 한 번씩 불러서 tick 잠금이 그만큼 길어지기도 한다. 봇은 tick을 돌린 뒤 `item-cleanup`을 이어 부른다. Orca 호출은 결정 잠금 밖에서 하고 기록만 잠금 안에서 남긴다. 직전 확인과 호출 사이에 같은 항목이 새 게이트에 연결되면 이미 닫힌 뒤라 결과의 `reused`에 항목 번호와 그 게이트를 싣는다. 그 게이트는 `bot gate`로 다시 읽고 위 항목 단계를 밟되 1번에서 그 항목은 다시 쓰지 않는다. `trusted-chat`이면 `chat-offer <gateId> --refresh --item <새 번호>`로, 그 밖에는 `item-attach <gateId> --item <새 번호>`로 잇는다.
 
 ##### 인계 뒤 항목 다시 달기
 

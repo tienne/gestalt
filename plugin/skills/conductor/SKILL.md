@@ -135,7 +135,7 @@ tick 프로세스는 외부에 쓰지 못한다. 할 일을 `hostActions`로 돌
 gestalt conductor gate list --json
 ```
 
-Orca 운영 봇 채팅이면 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 이 봇의 Needs you 항목도 본다. wait가 `timeout`으로 끝난 차례에도 이 점검은 한다. 이어서 `gestalt conductor bot item-cleanup --json`을 불러 닫힌 확인 자리의 항목을 Orca에서 닫는다. `refused`가 있으면 항목 번호와 이유를 한 줄로 알리고 `retry`는 다음 차례에 저절로 다시 시도하니 알리지 않는다. `reused`에 실린 확인 자리는 정리하는 사이 닫힌 항목을 연결한 것이라 `bot gate`로 다시 읽고 새 항목에 질문을 단다.
+Orca 운영 봇 채팅이면 tick을 처리한 뒤 `gestalt conductor bot needs-you --json`으로 이 봇의 Needs you 항목도 본다. wait가 `timeout`으로 끝난 차례에도 이 점검은 한다. 이어서 `gestalt conductor bot item-cleanup --json`을 불러 닫힌 확인 자리의 항목을 Orca에서 닫는다. `refused`가 있으면 항목 번호와 이유를 한 줄로 알리고 `retry`는 다음 차례에 저절로 다시 시도하니 알리지 않는다. `reused`에 실린 확인 자리는 정리하는 사이 닫힌 항목을 연결한 것이다. `bot gate`로 다시 읽고 아래 항목 단계를 밟되 1번에서 그 항목은 다시 쓰지 않는다. `trusted-chat`이면 `chat-offer <gateId> --refresh --item <새 번호>`로, 그 밖에는 `item-attach <gateId> --item <새 번호>`로 잇는다.
 
 - 이 대화에서 아직 알리지 않은 항목을 알린다. 이때 `stale`이 true면 '오래 대기'를 함께 붙인다.
 - 알린 뒤에 `stale`이 true로 바뀐 항목은 오래 대기로 한 번 더 알린다. 그 밖에 이미 알린 항목은 되풀이하지 않는다.
@@ -150,7 +150,7 @@ Orca 운영 봇 채팅에서는 머지 승인, 파일 중첩, 리뷰 수동 전�
 
 `channel.kind`가 `trusted-chat`, `orca-item`, `signed`, `item-answer`, `signed-answer` 가운데 하나면 확인 자리마다 Orca 항목 하나에 Needs you 질문을 단다. 이 단계는 빠뜨리지 않는다. 항목이 없으면 운영자는 Needs you 목록에서 확인 자리를 못 보고 채팅 문구로만 승인할 수 있다. `unavailable`이면 항목을 만들지 않는다. `terminal`은 `itemNotice`가 있을 때만 항목을 만들어 등록 안내를 싣고 질문은 달지 않는다.
 
-1. **항목을 정한다.** 이 확인 자리에 이미 연결된 항목이 있으면 그 번호를 다시 쓴다. `trusted-chat`이면 `bot gate` 응답의 `chatApproval`이 지금 채팅(`botId`, `chatId`)의 안내이고 `item`이 있을 때 그 `item.number`다. 그 밖에는 이 대화에서 이 확인 자리의 질문을 단 항목이다. PR이 걸린 자리면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 다시 쓸 항목이 없으면 새로 만들고 출력에서 항목 번호를 읽는다. PR이 없는 자리는 `--link`를 뺀다.
+1. **항목을 정한다.** 이 확인 자리에 이미 연결된 항목이 있으면 그 번호를 다시 쓴다. 단 `item-cleanup`의 `reused`에 실린 항목은 이미 닫혔으니 다시 쓰지 않고 새로 만든다. `trusted-chat`이면 `bot gate` 응답의 `chatApproval`이 지금 채팅(`botId`, `chatId`)의 안내이고 `item`이 있을 때 그 `item.number`다. 그 밖에는 이 대화에서 이 확인 자리의 질문을 단 항목이다. PR이 걸린 자리면 `orca bot item list --link <PR 전체 URL> --json`으로 이 채팅의 열린 항목이 그 PR을 이미 다루는지도 본다. 다시 쓸 항목이 없으면 새로 만들고 출력에서 항목 번호를 읽는다. PR이 없는 자리는 `--link`를 뺀다.
 
    ```bash
    orca bot item add --title "<확인 자리 유형> 승인: <PR 제목이나 확인 자리 ID>" --link <PR 전체 URL> --json
