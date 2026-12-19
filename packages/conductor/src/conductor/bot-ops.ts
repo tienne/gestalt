@@ -1,6 +1,6 @@
 import { loadBotPolicy } from './bot-approval.js';
 import { approvalPolicyKey, setApprovalPolicy, trustedOrcaItem } from './bot-decision.js';
-import { handoffBot, handoffDeps, type BotHandoffResult, type HandoffDeps } from './bot-handoff.js';
+import { handoffBot, handoffDeps, type HandoffDeps } from './bot-handoff.js';
 import { markItemDone, type DoneResult } from './bot-item-cleanup.js';
 import { changeBotOwner, readBotOwnership, targetBotOwner, type BotOwner } from './bot-owner.js';
 import { oneOf } from './command-options.js';
@@ -40,7 +40,8 @@ interface Plan {
   args: string[];
   ask: string;
   summary: string;
-  run: () => Promise<unknown>;
+  /** finished가 false면 동작이 덜 끝나 질문 항목을 닫지 않는다. 결과 모양은 동작마다 달라 판정도 계획이 한다 */
+  run: () => Promise<{ result: unknown; finished: boolean }>;
 }
 
 function need(value: string | undefined, flag: string): string {
@@ -73,7 +74,10 @@ async function planFor(
       args: [key ?? '', mode],
       ask: `${target} 승인 정책을 서명으로 조일까요?`,
       summary: `${target} 승인 정책을 signed로 바꿔요`,
-      run: () => setApprovalPolicy(ctx, caller, key, mode),
+      run: async () => ({
+        result: await setApprovalPolicy(ctx, caller, key, mode),
+        finished: true,
+      }),
     };
   }
   // 운영권을 옮기는 승인은 채팅 버튼 하나로 받는다. 기본 정책이 서명이면 채팅 답을 믿지 않는 운영이라 터미널로 넘긴다
@@ -86,7 +90,7 @@ async function planFor(
       summary: `채팅 ${caller.chatId}의 운영권을 끝내요`,
       run: async () => {
         changeBotOwner(dir, caller.chatId, undefined, undefined, revision);
-        return { released: caller.chatId };
+        return { result: { released: caller.chatId }, finished: true };
       },
     };
   const chat = need(opts.chat, '--chat');
@@ -99,7 +103,7 @@ async function planFor(
       summary: `운영권을 ${next.name}의 채팅 ${next.chatId}로 옮겨요`,
       run: async () => {
         changeBotOwner(dir, caller.chatId, next, undefined, revision);
-        return next;
+        return { result: next, finished: true };
       },
     };
   }
@@ -121,7 +125,10 @@ async function planFor(
     args: [handoff.request, handoff.automation, chat, approval],
     ask: `컨덕터 운영권과 정기 자동화를 채팅 ${chat}로 인계할까요?`,
     summary: `운영권과 자동화 ${handoff.automation}를 채팅 ${chat}로 인계해요`,
-    run: () => handoffBot(dir, { ...handoff, approve: approval }, handoffWith),
+    run: async () => {
+      const done = await handoffBot(dir, { ...handoff, approve: approval }, handoffWith);
+      return { result: done, finished: done.status === 'completed' };
+    },
   };
 }
 
@@ -185,15 +192,12 @@ export async function botOps(
     throw new Error('운영 작업은 서명 두 줄 답을 받지 않아요. 승인이나 거절 한 줄로 답해 주세요');
   const base = { action, decision: read.decision, summary: plan.summary, ownerRevision: revision };
   // 운영권을 바꾸는 동작은 잠금 안에서 리비전을 다시 맞춘다. 인계는 승인 스냅샷에 리비전이 들어 있다
-  const result = read.decision === 'approved' ? await plan.run() : undefined;
-  const finished =
-    read.decision === 'rejected' ||
-    action !== 'handoff' ||
-    (result as BotHandoffResult).status === 'completed';
+  const ran = read.decision === 'approved' ? await plan.run() : undefined;
   return {
     ...base,
-    ...(result !== undefined ? { result } : {}),
-    item: finished ? await closeItem(ctx, item, deps) : { number: item, done: 'kept' },
+    ...(ran ? { result: ran.result } : {}),
+    item:
+      ran?.finished !== false ? await closeItem(ctx, item, deps) : { number: item, done: 'kept' },
   };
 }
 
