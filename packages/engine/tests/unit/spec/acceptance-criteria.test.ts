@@ -103,6 +103,7 @@ describe('acceptanceCriteriaSchema', () => {
     ['NUL', 'pnpm test\0'],
     ['글 방향을 바꾸는 U+202E', 'pnpm \u202etset'],
     ['폭이 없는 U+200B', 'pnpm\u200b test'],
+    ['행간 주석 문자 U+FFF9', 'pnpm test\ufff9'],
     ['줄 구분자 U+2028', 'pnpm test\u2028rm a'],
     ['문단 구분자 U+2029', 'pnpm test\u2029rm a'],
     ['C1 제어문자 U+009B', 'pnpm test\u009b2K'],
