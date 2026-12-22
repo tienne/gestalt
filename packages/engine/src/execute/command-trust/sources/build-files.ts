@@ -1,11 +1,5 @@
 import { posix } from 'node:path';
-import {
-  commandLines,
-  ENDS_WITH_BACKSLASH,
-  entriesFromLine,
-  isUsableEntry,
-  type TrustedEntry,
-} from './entry.js';
+import { commandLines, entriesFromLine, isUsableEntry, type TrustedEntry } from './entry.js';
 
 const MAKE_TARGET =
   /^([A-Za-z0-9_][A-Za-z0-9_.\-/]*(?:\s+[A-Za-z0-9_][A-Za-z0-9_.\-/]*)*)\s*:(?!=)/;
@@ -16,36 +10,21 @@ const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
 /** 레시피 밖의 줄과 그 줄에서 시작해 다음 줄로 이어지는 주석. make는 셸과 달리 주석 끝의 역슬래시도 다음 줄로 잇는다 */
 const MAKE_CONTINUED_COMMENT = /^(?!\t)((?:[^#\n\\]+|\\(?:\r?\n|.))*)(#(?:.*\\\r?\n)+.*)?/gm;
 
-const MAKE_DEFINE = /^[ \t]*(?:(?:override|export|private)\s+)*define\s+[^\s:=+?!]/;
-/** define 안에서 짝을 셀 때 make가 보는 꼴. 탭으로 시작하거나 앞에 override나 export가 붙은 줄은 안 센다 */
-const MAKE_NESTED_DEFINE = /^(?!\t)[ \t]*define(?:\s|$)/;
-const MAKE_ENDEF = /^(?!\t)[ \t]*endef(?:\s|$)/;
+const MAKE_DEFINE = /^\s*(?:(?:override|export|private)\s+)*define(?:\s|\\|$)/;
 
 /**
- * define 블록을 `define` 한 줄로 줄인다. 본문은 변수 값인데 `Usage:` 다음에 탭으로 들여 쓴 줄이 있으면 레시피처럼 보인다.
- * 탭으로 들여 쓴 define은 조건문 안의 블록인지 레시피 줄인지 확실하지 않아서 늘 블록으로 보고 뒤를 버린다
+ * define으로 볼 수 있는 줄부터 파일 끝까지 버린다. 본문은 변수 값인데 `Usage:` 다음에 탭으로 들여 쓴 줄이 있으면
+ * 레시피처럼 보인다. 어디서 끝나는지는 make 버전과 들여쓰기에 따라 달라서 endef를 찾지 않는다.
+ * 앞줄에서 이어진 줄이면 잘린 명령이 남지 않게 이어지기 시작한 줄부터 버린다
  */
-function withoutDefineBodies(text: string): string {
+function beforeFirstDefine(text: string): string {
   const lines = text.split(/\r?\n/);
-  const kept: string[] = [];
-  let depth = 0;
-  for (let i = 0; i < lines.length; i += 1) {
-    const start = i;
-    while (i + 1 < lines.length && ENDS_WITH_BACKSLASH.test(lines[i]!)) i += 1;
-    const physical = lines.slice(start, i + 1);
-    const logical = physical.map((line) => line.replace(/\\$/, ' ')).join('');
-    if (depth > 0) {
-      if (MAKE_NESTED_DEFINE.test(logical)) depth += 1;
-      else if (MAKE_ENDEF.test(logical)) depth -= 1;
-    } else if (MAKE_DEFINE.test(logical)) {
-      depth = 1;
-      // 이 줄이 없으면 endef 뒤의 탭 줄이 블록 앞 레시피에 이어진 것처럼 읽힌다
-      kept.push('define');
-    } else {
-      kept.push(...physical);
-    }
+  let start = 0;
+  for (const [i, line] of lines.entries()) {
+    if (MAKE_DEFINE.test(line)) return lines.slice(0, start).join('\n');
+    if (!/\\\s*$/.test(line)) start = i + 1;
   }
-  return kept.join('\n');
+  return text;
 }
 
 /** Makefile의 타깃(`make <타깃>`)과 레시피 줄 */
@@ -56,10 +35,9 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
   let inRecipe = false;
   const endsRecipe = (line: string): boolean =>
     !line.startsWith('\t') && !BLANK_OR_COMMENT.test(line);
-  const source = withoutDefineBodies(
-    text.replace(MAKE_CONTINUED_COMMENT, (_, before: string, comment?: string) =>
-      comment === undefined ? before : `${before}#`,
-    ),
+  const source = beforeFirstDefine(text).replace(
+    MAKE_CONTINUED_COMMENT,
+    (_, before: string, comment?: string) => (comment === undefined ? before : `${before}#`),
   );
   for (const line of commandLines(source, { endsRecipe })) {
     if (line.startsWith('\t')) {

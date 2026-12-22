@@ -405,7 +405,7 @@ function readLine(line: string): { heredocs: Heredoc[]; isClear: boolean } {
 /** justfile의 여러 줄 문자열. 셸 따옴표로 세면 `'''it's`처럼 짝이 맞아 보이는 줄이 있어 따로 본다 */
 const TRIPLE_QUOTE = /'''|"""|```/;
 
-export const ENDS_WITH_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
+const ENDS_WITH_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
 
 export interface CommandLinesOptions {
   /** 레시피 밖으로 나온 줄인가. 레시피에서 연 heredoc과 따옴표는 레시피가 끝나면 같이 끝난다 */

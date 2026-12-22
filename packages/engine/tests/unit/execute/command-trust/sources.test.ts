@@ -698,49 +698,35 @@ describe('빌드 파일', () => {
   });
 
   it.each([
-    ['define HELP', 'endef'],
-    ['override define HELP', 'endef'],
-    ['export define HELP =', 'endef # 끝'],
-    ['private define HELP', 'endef'],
-    ['  define HELP', '  endef'],
-    ['define HELP\ndefine INNER\nendef', 'endef'],
-    ['define HELP\ndefine\nendef', 'endef'],
-    ['define HELP\n\tendef', 'endef'],
-    ['define HELP\na \\\nendef', 'endef'],
-    ['define HELP\nendef#', 'endef'],
-  ])('Makefile의 %j 블록은 레시피로 안 읽는다', (open, close) => {
-    const mk = `a:\n\tnode tools/a.mjs\n${open}\nUsage:\n\tpnpm deploy:prod\n${close}\n\t./stray.sh\nb:\n\tnode tools/b.mjs\n`;
-    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual([
-      'make a',
-      'node tools/a.mjs',
-      'make b',
-      'node tools/b.mjs',
-    ]);
+    'define HELP',
+    'override define HELP',
+    'export define HELP =',
+    'private define HELP',
+    '  define HELP',
+    '\tdefine HELP',
+    '\uFEFFdefine HELP',
+    'define\tHELP',
+    'define \\\nHELP',
+    'define\\\nHELP',
+    'override \\\ndefine HELP',
+    'node tools/before.mjs \\\ndefine HELP',
+    '# 설명 \\\\\ndefine HELP',
+    // make가 버전이나 이름에 따라 블록으로도 변수로도 읽는 꼴
+    'define +HELP',
+    'define = x',
+    'define',
+  ])('Makefile의 %j부터는 파일 끝까지 안 읽는다', (open) => {
+    const mk = `a:\n\tnode tools/a.mjs\n${open}\nUsage:\n\tpnpm deploy:prod\nendef\nb:\n\tnode tools/b.mjs\n`;
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual(['make a', 'node tools/a.mjs']);
   });
 
-  it.each([
-    ['\tdefine HELP', []],
-    ['ifndef X\n\tdefine HELP', []],
-    ['X = 1\n\tdefine HELP', []],
-    ['a: X = 1\n\tdefine HELP', ['make a']],
-    ['override \\\ndefine HELP', []],
-    ['define HELP\n \tdefine INNER\nendef', []],
-  ])('Makefile의 %j에서 연 블록과 그 뒤의 탭 줄은 레시피로 안 읽는다', (open, before) => {
-    const mk = `${open}\nUsage:\n\tpnpm deploy:prod\nendef\n\t./stray.sh\nb:\n\tnode tools/b.mjs\n`;
-    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual([
-      ...before,
-      'make b',
-      'node tools/b.mjs',
-    ]);
+  it('Makefile 레시피 줄을 잇다가 define이 나오면 그 명령을 통째로 버린다', () => {
+    const mk = 'a:\n\tnode tools/a.mjs\n\tnode tools/cut.mjs --dry-run \\\n\tdefine x\n';
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual(['make a', 'node tools/a.mjs']);
   });
 
-  it('Makefile의 define이 안 닫히면 파일 끝까지 버린다', () => {
-    const mk = 'define HELP\nUsage:\n\tpnpm deploy:prod\n';
-    expect(entriesFromMakefile(mk, 'Makefile')).toEqual([]);
-  });
-
-  it('이름이 define인 타깃과 변수, 이은 줄의 define은 블록이 아니다', () => {
-    for (const head of ['define: x', 'define = x', 'X = a \\\ndefine b']) {
+  it('define으로 시작하는 다른 이름과 주석 속 define은 블록이 아니다', () => {
+    for (const head of ['define: x', 'defined = x', 'undefine X', '# define HELP', 'X = define']) {
       expect(joined(entriesFromMakefile(`${head}\nb:\n\tnode b.mjs\n`, 'Makefile')), head).toEqual(
         expect.arrayContaining(['make b', 'node b.mjs']),
       );
