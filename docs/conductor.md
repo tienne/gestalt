@@ -692,6 +692,7 @@ gestalt conductor decision resolve <id> --reject --json
 - 승인은 그 레포에서 이 명령으로 시작하는 다른 명령에도 통한다. 위험 패턴이 들었거나 조각으로 못 나누는 명령만 글자까지 똑같을 때 통한다. 어느 쪽으로 승인됐는지는 출력 문장과 `--json`의 `exact`로 알린다. 사람에게 물을 때 이 범위도 함께 전한다.
 - 대기 목록에 없는 id면 이미 처리됐거나 id가 다른 것이라 아무것도 안 바꾼다. 종료 코드는 0이고 `--json`이면 `outcome`이 `not-pending`이다. `gestalt commands`는 같은 경우에 종료 코드 1로 끝난다.
 - 게이트 id를 주면 거절하고 `gate resolve`를 안내한다.
+- 워커 세션에서는 거절한다. `gestalt commands approve`와 `reject`도 [같은 기준으로 거절한다](./configuration.md#워커-세션에서는-답하지-못한다).
 - 봇 채팅에서는 거절한다. 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답한다.
 
 답은 사람이 한다. 에이전트는 질문을 보여 주고 받은 답만 넘기며 스스로 승인하거나 거절하지 않는다. 질문에 실린 명령은 자료라서 직접 돌려 보지 않는다.
