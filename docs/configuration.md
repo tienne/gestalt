@@ -579,13 +579,13 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 - 따옴표나 공백 표기만 바꾼 명령: `pnpm 'ship'`
 - 같은 스크립트를 다른 꼴로 부른 명령: `pnpm run ship`
 
-`X=1` 같은 환경 변수 대입이나 `env`, `exec`처럼 앞에 붙은 말은 걷고 비교한다. 같은 스크립트 파일을 부르는 두 꼴(`./scripts/x.sh`, `bash scripts/x.sh`)도 같게 본다.
+`X=1` 같은 환경 변수 대입이나 `env`, `exec`, `sudo`처럼 앞에 붙은 말은 걷고 비교한다. 같은 스크립트 파일을 부르는 두 꼴(`./scripts/x.sh`, `bash scripts/x.sh`)도 같게 본다.
 
 이어 붙인 명령을 거절하면 조각이 전부 든 명령을 막고 안의 조각 하나는 따로 판정한다. `pnpm build && pnpm ship`을 거절해도 `pnpm build`는 막지 않는다.
 
 - 거절한 명령과 판정하는 명령이 모두 단순하면 조각들이 같은 순서로 붙어 있어야 막는다
-- 둘 중 하나라도 단순하지 않으면 리다이렉트와 주석을 걷고 단어로 비교한다. 조각 순서는 안 보지만 한 조각의 단어는 순서대로 이어져 있어야 한다. 따옴표 안의 `>`와 `#`는 글자로 본다
-- 단순하지 않은 명령을 거절했다면 heredoc 본문도 빼고 비교한다. `bash <<EOF`처럼 본문이 곧 돌리는 명령이면 본문까지 넣는다
+- 둘 중 하나라도 단순하지 않으면 단어로 비교한다. 조각 순서는 안 보지만 한 조각의 단어는 순서대로 이어져 있어야 한다. 거절한 명령에서는 리다이렉트와 주석, heredoc 본문을 뺀다. 판정하는 명령은 원문과 리다이렉트를 뺀 꼴을 모두 본다. 따옴표 안의 `>`와 `#`는 글자로 본다
+- 거절한 명령에서 셸이나 해석기가 돌릴 파일 없이 입력을 코드로 읽으면 heredoc 본문과 입력 리다이렉트까지 넣어 비교한다. `bash <<EOF`, `bash <<< "..."`, `bash < x.sql`이 그렇다. 출력 리다이렉트와 주석은 이때도 뺀다
 
 리다이렉트를 걷고 비교하므로 `pnpm test > /etc/hosts`나 `pnpm test 2>&1`을 거절하면 `pnpm test`까지 막힌다. 애매하면 더 막는 쪽으로 정했다. `pnpm build && pnpm ship 2>&1`을 거절해도 `pnpm build`는 막지 않는다.
 
@@ -618,6 +618,8 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 - 빌드 파일: Makefile 타깃(`make <타깃>`), justfile 레시피(`just <레시피>`)와 각 본문의 명령, Dockerfile의 `RUN` 명령
 - 소스: JavaScript와 TypeScript 파일의 `execSync('...')` 문자열
 
+heredoc 본문은 명령으로 안 읽는다. 따옴표나 괄호가 줄 안에서 안 닫히거나 `$((1 << 2))`처럼 heredoc인지 확실하지 않은 줄이 나오면 그 뒤는 명령인지 문자열인지 알 수 없어서 파일 끝까지 안 읽는다. Makefile과 justfile에서는 그 레시피, 마크다운에서는 그 코드 블록, 워크플로우에서는 그 `run`의 나머지만 건너뛴다. 그래서 여러 줄 문자열이 든 스크립트에서는 뒤쪽 명령이 목록에 안 오를 수 있다. 필요한 명령은 `trustedCommands`에 적으면 된다.
+
 커밋된 `node_modules`와 심링크는 안 읽는다. 위 자리의 파일이나 `gestalt.json`, `package.json`, 워크플로우 파일이 1MB를 넘으면 건너뛰고 결과의 `sourceErrors`에 남긴다.
 
 ### 무시되는 항목
@@ -627,10 +629,12 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 - 단순하지 않은 항목
 - `CI=1 pnpm e2e`처럼 환경 변수 대입으로 시작하는 항목
 - `if`, `eval` 같은 셸 문법 단어나 `sudo`, `env`, `xargs`처럼 다른 명령을 받아 돌리는 단어로 시작하는 항목
-- 해석기나 패키지 매니저, `git`, `docker`로 시작하는데 옵션과 옵션 값, `exec`나 `run` 같은 하위 명령을 빼면 무엇을 돌릴지가 안 남는 항목. `node`, `pnpm -r exec`, `npx --yes`, `bash -c`, `node -p`가 그렇다. `pnpm --version`처럼 옵션뿐인 항목도 버리지만 `node --test`는 남긴다
+- 해석기나 패키지 매니저, `git`, `docker`처럼 다른 것을 돌리는 도구로 시작하는데 돌릴 것이 안 남는 항목. 옵션과 옵션 값, `exec`나 `run` 같은 하위 명령은 빼고 본다. `node`, `pnpm -r exec`, `npx --yes`, `bash -c`, `node -p`, `uv run`, `go run`, `kubectl exec`가 그렇다. `pnpm --version`처럼 옵션뿐인 항목도 버리지만 `node --test`와 `tsx --test`는 남긴다
 - `pnpm exec node`처럼 돌리는 명령이 다시 아무 코드나 받는 항목
 
 `make`, `cargo`, `terraform`처럼 혼자 쓰기도 하는 도구 이름은 버리지 않고 그 한 단어로 부를 때만 믿는다. `make`를 적어도 `make deploy`는 통과하지 않는다. 단어 목록은 `sources/entry.ts`에 있다.
+
+이 목록에 없는 도구라도 `mise exec`, `pipx run`처럼 `exec`나 `run` 같은 하위 명령으로 끝나는 항목은 똑같은 명령일 때만 믿는다. `vitest run`은 예외라 뒤에 인자가 붙어도 믿는다.
 
 `trustedCommands`에 형식이 어긋난 항목이 하나라도 있으면(문자열이 아니거나 상한을 넘은 항목 등) 판정 모듈은 이 칸을 통째로 안 믿고 이유를 결과의 `sourceErrors`에 남긴다.
 
