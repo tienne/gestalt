@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { reportKey } from '#viewer/digest/reports.js';
 import { DIGEST_CSP, DIGEST_UI_CSP, DigestServer } from '#viewer/digest/server.js';
 import { renderToFiles } from '#viewer/digest/render.js';
 import { UI_MARK } from '#viewer/digest/ui-doc/render-ui.js';
@@ -50,6 +51,22 @@ describe('화면 문서를 붙이고 떼기', () => {
     const got = await r.apply('s1-1', '<Nope />');
     expect(got.saved).toBe(false);
     expect(readFileSync(path!, 'utf8')).toBe(kept);
+  });
+
+  it.each([
+    ['언어 이름에 대문자가 든', { lang: 'pt-BR' }],
+    ['프롬프트를 적은', { lang: 'zh-Hant-TW', prompt: '쉽게' }],
+  ])('%s 리포트에 붙인 문서도 읽는다', async (_, change) => {
+    const r = fresh();
+    const digest = r.store.loadDigest(LENS_SLUG);
+    const options = Object.assign(digest.reports[0]!.options, change);
+    r.store.saveDigest(digest);
+    expect(await r.apply('s1-1', GOOD_DOC)).toMatchObject({
+      saved: true,
+      report: reportKey(options),
+    });
+    expect(r.render().warnings.filter((w) => w.includes('건너뛰었다'))).toEqual([]);
+    expect(r.html()).toContain(UI_MARK);
   });
 
   it('원문 값이 바뀌거나 산출물이 깨지면 건너뛰고 경고한다', async () => {

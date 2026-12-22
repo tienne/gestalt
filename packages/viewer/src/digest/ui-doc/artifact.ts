@@ -41,7 +41,8 @@ const artifactSchema = z.object({
 
 export type UiArtifact = z.infer<typeof artifactSchema>;
 
-const FILE = /^([a-z0-9-]+)\.([A-Za-z0-9_-]+)\.json$/;
+/** 앞은 `reportKey()`, 뒤는 소섹션 id. 리포트 키에는 `pt-BR` 같은 언어 이름이 들어간다 */
+const FILE = /^([A-Za-z0-9-]+)\.([A-Za-z0-9_-]+)\.json$/;
 
 /** `<slug>/ui/`. 리포트 JSON 스키마를 안 건드리려고 옆 폴더에 둔다. 이 폴더가 있는 리포트에만 화면 문서가 실린다 */
 const uiDir = (store: DigestStore, slug: string) => join(store.dir(slug), 'ui');
