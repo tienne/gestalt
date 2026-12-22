@@ -1,4 +1,5 @@
 import type { Spec, EvaluationResult, EvolutionGeneration } from '../core/types.js';
+import { formatAcLine } from '../core/acceptance-criteria.js';
 import type { LateralPersonaName, StagnationPattern } from './types.js';
 
 // ─── Persona System Prompts ────────────────────────────────────
@@ -68,14 +69,17 @@ const PERSONA_SYSTEM_PROMPTS: Record<LateralPersonaName, string> = {
 // lateral 프롬프트와 execute의 contextual evolve 프롬프트가 같은 세션 상태를 같은 꼴로 보여준다.
 // lateral이 core에 있어서 engine의 evolve가 이 파일에서 가져다 쓴다(engine → core 방향만 허용).
 
+/** 평가 결과가 순번으로 가리킨 AC 한 줄. 지금 스펙에 그 자리가 없으면 N/A */
+function formatVerifiedAc(spec: Spec, acIndex: number): string {
+  const ac = spec.acceptanceCriteria[acIndex];
+  return ac ? formatAcLine(ac, acIndex) : `[${acIndex}] N/A`;
+}
+
 /** 만족하지 못한 AC와 그 gap. 없으면 빈 문자열 */
 export function formatUnsatisfiedCriteria(spec: Spec, evaluationResult: EvaluationResult): string {
   return evaluationResult.verifications
     .filter((v) => !v.satisfied)
-    .map(
-      (v) =>
-        `  [${v.acIndex}] ${spec.acceptanceCriteria[v.acIndex] ?? 'N/A'}\n    gaps: ${v.gaps.join('; ')}`,
-    )
+    .map((v) => `  ${formatVerifiedAc(spec, v.acIndex)}\n    gaps: ${v.gaps.join('; ')}`)
     .join('\n');
 }
 
@@ -95,7 +99,7 @@ export function formatSpecGoalAndCriteria(spec: Spec): string {
 
 **Current Constraints**: ${spec.constraints.map((c, i) => `\n  [${i}] ${c}`).join('')}
 
-**Current Acceptance Criteria**: ${spec.acceptanceCriteria.map((ac, i) => `\n  [${i}] ${ac}`).join('')}`;
+**Current Acceptance Criteria**: ${spec.acceptanceCriteria.map((ac, i) => `\n  ${formatAcLine(ac, i)}`).join('')}`;
 }
 
 // ─── Lateral Prompt Builder ────────────────────────────────────
@@ -116,7 +120,7 @@ export function buildLateralPrompt(
 
   const satisfied = evaluationResult.verifications
     .filter((v) => v.satisfied)
-    .map((v) => `  [${v.acIndex}] ${spec.acceptanceCriteria[v.acIndex] ?? 'N/A'}`)
+    .map((v) => `  ${formatVerifiedAc(spec, v.acIndex)}`)
     .join('\n');
 
   const historySummary =
@@ -159,7 +163,7 @@ ${historySummary}
 Apply your lateral thinking strategy and generate a Spec patch. Respond with ONLY a JSON object:
 {
   "specPatch": {
-    "acceptanceCriteria": ["updated AC list if changed"],
+    "acceptanceCriteria": [{"id": "AC-1", "criterion": "kept or modified AC", "verifyBy": "manual"}, {"criterion": "new AC", "verifyBy": "manual"}],
     "constraints": ["updated constraints if changed"],
     "ontologySchema": {
       "entities": [{"name": "...", "description": "...", "attributes": ["..."]}],
@@ -172,6 +176,7 @@ Apply your lateral thinking strategy and generate a Spec patch. Respond with ONL
 Rules:
 - Only include specPatch fields that need to change
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
+- acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
 - ontologySchema: must include ALL existing entities/relations + any new ones
 - An existing entity may omit description/attributes to keep them as is (give an empty value to clear)
 - Your approach MUST differ from previous evolution attempts`;

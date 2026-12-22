@@ -1,4 +1,5 @@
 import type { Spec, AuditResult } from '#core/core/types.js';
+import { formatAcLine } from '#core/core/acceptance-criteria.js';
 
 export interface AuditContext {
   systemPrompt: string;
@@ -16,7 +17,7 @@ export class AuditEngine {
 Your task is to determine which Acceptance Criteria (ACs) are fully implemented, partially implemented, or missing entirely.
 Be precise: only classify an AC as "implemented" if you can see clear evidence in the code. Be conservative.`;
 
-    const acList = spec.acceptanceCriteria.map((ac, i) => `AC[${i}]: ${ac}`).join('\n');
+    const acList = spec.acceptanceCriteria.map((ac, i) => formatAcLine(ac, i)).join('\n');
 
     const auditPrompt = `Audit the following codebase snapshot against the project specification.
 

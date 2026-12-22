@@ -1,0 +1,81 @@
+import { describe, it, expect } from 'vitest';
+import {
+  buildClosurePrompt,
+  buildContextualEvaluationPrompt,
+  buildContextualEvolvePrompt,
+  buildEvaluationPrompt,
+  buildFigureGroundPrompt,
+} from '#engine/execute/prompts.js';
+import { buildLateralPrompt } from '#core/resilience/prompts.js';
+import { AuditEngine } from '#engine/execute/audit-engine.js';
+import { SpecTemplateRegistry } from '#engine/spec/templates.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
+import type { ClassifiedAC, EvaluationResult, Spec } from '#core/core/types.js';
+
+// AC가 문자열에서 레코드로 바뀌면서 템플릿 리터럴에 그대로 끼우던 자리가 [object Object]를 찍게 된다.
+// AC를 싣는 프롬프트마다 레코드 스펙으로 만들어 그 문자열이 없는지 본다.
+
+const OBJECT = '[object Object]';
+
+const spec: Spec = {
+  version: '1.0',
+  goal: '인증 시스템',
+  constraints: ['JWT'],
+  acceptanceCriteria: normalizeAcceptanceCriteria([
+    '가입한다',
+    { criterion: '빌드가 통과한다', verifyBy: 'command', check: 'pnpm build' },
+    { criterion: '만료 토큰은 401', verifyBy: 'test', check: 'tests/auth.test.ts' },
+  ]),
+  ontologySchema: { entities: [], relations: [] },
+  gestaltAnalysis: [],
+  metadata: { specId: 's', interviewSessionId: 'i', resolutionScore: 0.9, generatedAt: '' },
+};
+
+const classified: ClassifiedAC[] = spec.acceptanceCriteria.map((ac, acIndex) => ({
+  acIndex,
+  acText: ac.criterion,
+  classification: 'figure',
+  priority: 'high',
+  reasoning: 'core',
+}));
+
+const evaluation: EvaluationResult = {
+  verifications: [
+    { acIndex: 0, satisfied: true, evidence: 'ok', gaps: [] },
+    { acIndex: 1, satisfied: false, evidence: 'no', gaps: ['빌드 실패'] },
+    { acIndex: 2, satisfied: false, evidence: 'no', gaps: ['테스트 없음'] },
+  ],
+  overallScore: 0.4,
+  goalAlignment: 0.5,
+  recommendations: [],
+};
+
+const prompts: Record<string, () => string> = {
+  'figure-ground': () => buildFigureGroundPrompt(spec),
+  closure: () => buildClosurePrompt(spec, classified),
+  evaluation: () => buildEvaluationPrompt(spec, classified, []),
+  'contextual evaluation': () =>
+    buildContextualEvaluationPrompt(spec, classified, [], { commands: [], allPassed: true }),
+  evolve: () => buildContextualEvolvePrompt(spec, evaluation, []),
+  lateral: () => buildLateralPrompt('multistability', 'spinning', spec, evaluation, [], 1),
+  audit: () => new AuditEngine().buildAuditContext(spec, 'code').auditPrompt,
+  template: () => new SpecTemplateRegistry().buildTemplateContext('rest-api') ?? '',
+};
+
+describe('AC 레코드를 싣는 프롬프트', () => {
+  for (const [name, build] of Object.entries(prompts)) {
+    it(`${name} 프롬프트에 [object Object]가 없다`, () => {
+      const prompt = build();
+      expect(prompt.length).toBeGreaterThan(0);
+      expect(prompt).not.toContain(OBJECT);
+    });
+  }
+
+  it('스펙의 AC를 싣는 프롬프트는 id와 문장을 함께 적는다', () => {
+    for (const name of ['figure-ground', 'contextual evaluation', 'audit'] as const) {
+      const prompt = prompts[name]!();
+      expect(prompt).toContain('AC-2');
+      expect(prompt).toContain('빌드가 통과한다');
+    }
+  });
+});

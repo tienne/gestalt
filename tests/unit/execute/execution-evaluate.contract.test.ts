@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vite
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { isOk, isErr } from '#core/core/result.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 import { existsSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -641,7 +642,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
       expect(classifiedACs).toHaveLength(spec.acceptanceCriteria.length);
       for (const ac of classifiedACs) {
         expect(prompt).toContain(
-          `[${ac.acIndex}] (${ac.classification}/${ac.priority}) ${ac.acText}`,
+          `[${ac.acIndex}] AC-${ac.acIndex + 1} (manual) ${ac.acText} — (${ac.classification}/${ac.priority})`,
         );
       }
       expect(prompt).not.toContain('(unclassified)');
@@ -656,7 +657,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
 
       // 계획 뒤 evolve 패치로 AC를 하나 추가한다. executionPlan.classifiedACs는 그대로 4개다.
       const newAC = 'Users can log out and invalidate the JWT';
-      const patchedAcs = [...spec.acceptanceCriteria, newAC];
+      const patchedAcs = normalizeAcceptanceCriteria([...spec.acceptanceCriteria, newAC]);
       engine
         .getSessionManager()
         .patchSpec(
@@ -675,8 +676,10 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
       if (!result.ok) return;
 
       const prompt = result.value.contextualContext!.evaluatePrompt;
-      expect(prompt).toContain(`[4] (unclassified) ${newAC}`);
-      expect(prompt).toContain('[0] (figure/critical) Users can register with email/password');
+      expect(prompt).toContain(`[4] AC-5 (manual) ${newAC} — (unclassified)`);
+      expect(prompt).toContain(
+        '[0] AC-1 (manual) Users can register with email/password — (figure/critical)',
+      );
       expect(prompt).toContain('indices 0 to 4');
 
       const evaluationResult: EvaluationResult = {

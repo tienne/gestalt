@@ -50,7 +50,7 @@ describe('ges_execute audit 핸들러', () => {
 
     expect(res.status).toBe('auditing');
     expect(res.auditContext?.auditPrompt).toContain(spec.goal);
-    expect(res.auditContext?.auditPrompt).toContain('AC[2]: AC2');
+    expect(res.auditContext?.auditPrompt).toContain('[2] AC-3 (manual) AC2');
     expect(res.auditContext?.auditPrompt).toContain('export const x = 1;');
   });
 

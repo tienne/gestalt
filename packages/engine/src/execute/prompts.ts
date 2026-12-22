@@ -13,6 +13,7 @@ import type {
 } from '#core/core/types.js';
 import { PLANNING_PRINCIPLE_SEQUENCE, PLANNING_TOTAL_STEPS } from '#core/core/constants.js';
 import { KOREAN_TONE_GUIDE } from '#core/llm/prompts.js';
+import { formatAcLine } from '#core/core/acceptance-criteria.js';
 import {
   formatEvolutionHistory,
   formatSpecGoalAndCriteria,
@@ -66,7 +67,7 @@ ${KOREAN_TONE_GUIDE}`;
 // ─── Step Prompts ───────────────────────────────────────────────
 
 export function buildFigureGroundPrompt(spec: Spec): string {
-  const acList = spec.acceptanceCriteria.map((ac, i) => `  [${i}] ${ac}`).join('\n');
+  const acList = spec.acceptanceCriteria.map((ac, i) => `  ${formatAcLine(ac, i)}`).join('\n');
 
   return `## Phase 1: Figure-Ground Classification
 
@@ -450,13 +451,13 @@ export function buildContextualEvaluationPrompt(
     else classificationsByText.set(ac.acText, [ac]);
   }
   const acList = spec.acceptanceCriteria
-    .map((text, index) => {
+    .map((ac, index) => {
       // 같은 문장이 여러 번 나오면 계획 시점의 분류를 순서대로 하나씩 쓴다
-      const classified = classificationsByText.get(text)?.shift();
+      const classified = classificationsByText.get(ac.criterion)?.shift();
       const label = classified
         ? `${classified.classification}/${classified.priority}`
         : 'unclassified';
-      return `  [${index}] (${label}) ${text}`;
+      return `  ${formatAcLine(ac, index)} — (${label})`;
     })
     .join('\n');
 
@@ -656,7 +657,7 @@ ${historySummary}
 
 Generate a Spec patch to address the gaps. Respond with ONLY a JSON object:
 {
-  "acceptanceCriteria": ["updated AC list if changed"],
+  "acceptanceCriteria": [{"id": "AC-1", "criterion": "kept or modified AC", "verifyBy": "manual"}, {"criterion": "new AC", "verifyBy": "manual"}],
   "constraints": ["updated constraints if changed"],
   "ontologySchema": {
     "entities": [{"name": "...", "description": "...", "attributes": ["..."]}],
@@ -667,6 +668,7 @@ Generate a Spec patch to address the gaps. Respond with ONLY a JSON object:
 Rules:
 - Only include fields that need to change (omit unchanged fields)
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
+- acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
 - ontologySchema.entities: must include ALL existing entities + any new ones
 - ontologySchema.entities: an existing entity may omit description/attributes to keep them as is (give an empty value to clear)
 - ontologySchema.relations: must include ALL existing relations + any new ones
