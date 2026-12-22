@@ -383,6 +383,21 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge(`${command} --x`, base).verdict).toBe('unknown');
     });
 
+    it('Makefile 타깃과 justfile 레시피, 셸 파일은 뒤에 단어가 붙으면 승인으로 넘긴다', () => {
+      const base = pnpmRepo({
+        Makefile: 'e2e:\n\techo $(ARGS)\n',
+        justfile: 'test *args:\n    echo {{args}}\n',
+        'scripts/with-env.sh': 'exec "$@"\n',
+        'README.md': '```sh\nmake e2e\njust test\nbash scripts/with-env.sh\n```\n',
+      });
+      for (const command of ['make e2e', 'just test', 'bash scripts/with-env.sh']) {
+        expect(judge(command, base).verdict, command).toBe('trusted');
+        for (const word of ['deploy', 'SHELL=/tmp/x', '"ARGS=; id"', '"; id"', './evil.sh']) {
+          expect(judge(`${command} ${word}`, base).verdict, `${command} ${word}`).toBe('unknown');
+        }
+      }
+    });
+
     it('평범한 따옴표 인자는 믿는다', () => {
       const base = pnpmRepo();
       expect(judge(`pnpm test "로그인 실패 && 재시도" 'a;b'`, base).verdict).toBe('trusted');
