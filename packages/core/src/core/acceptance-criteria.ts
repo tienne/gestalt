@@ -94,14 +94,30 @@ export function normalizeSpec<T extends { acceptanceCriteria: unknown }>(
   return { ...spec, acceptanceCriteria: normalizeAcceptanceCriteria(spec.acceptanceCriteria) };
 }
 
+const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/g;
+
+const LINE_BREAK_ESCAPES: Record<string, string> = {
+  '\r': '\\r',
+  '\n': '\\n',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+};
+
+function escapeLineBreaks(text: string): string {
+  return text.replace(/[\r\n\u2028\u2029]/g, (ch) => LINE_BREAK_ESCAPES[ch]!);
+}
+
 /**
- * 프롬프트에 싣는 AC 한 줄. 모든 프롬프트가 이 함수로 AC를 찍는다.
+ * 프롬프트에 싣는 AC 한 줄. 스펙의 AC를 직접 싣는 프롬프트가 이 함수로 AC를 찍는다.
  * 순번과 id를 같이 보여 줘서 acIndex만 아는 옛 스킬과 id를 쓰는 새 스킬이 둘 다 읽을 수 있다.
  *
  * @example formatAcLine({ id: 'AC-1', criterion: '만료 토큰은 401', verifyBy: 'manual' }, 0)
  * // → '[0] AC-1 (manual) 만료 토큰은 401'
+ *
+ * check의 줄바꿈은 이스케이프하고 criterion의 이어지는 줄은 들여쓴다. 그대로 찍으면 값 안의
+ * "[1] AC-2 (manual) …"이 다른 AC 줄로 읽힌다.
  */
 export function formatAcLine(ac: AcceptanceCriterion, index: number): string {
-  const method = ac.check ? `${ac.verifyBy}: ${ac.check}` : ac.verifyBy;
-  return `[${index}] ${ac.id} (${method}) ${ac.criterion}`;
+  const method = ac.check ? `${ac.verifyBy}: ${escapeLineBreaks(ac.check)}` : ac.verifyBy;
+  return `[${index}] ${ac.id} (${method}) ${ac.criterion.replace(LINE_BREAK, '\n      ')}`;
 }
