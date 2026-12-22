@@ -688,12 +688,12 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 그래서 다음 명령은 승인을 받는다.
 
 - `pnpm test src/a.test.ts`. `package.json`의 `test` 본문이 `ng test`, `nx test`, `go test`, `make test`, `node scripts/test.mjs`처럼 위 표에 안 들면 그렇다. 문서나 `trustedCommands`에 `pnpm test`가 적혀 있어도 같다
-- `make lint deploy`, `make run PORT=1`, `just test a`, `bash scripts/e2e.sh a`. `make lint`가 Makefile이나 문서, CI, 승인 기록에 적혀 있더라도 뒤에 타깃이나 변수가 붙으면 그렇다
+- `make lint deploy`, `make run PORT=1`, `just test a`, `bash scripts/e2e.sh a`. `make lint`, `make run`, `just test`, `bash scripts/e2e.sh`가 레포나 승인 기록에 적혀 있더라도 뒤에 단어가 붙으면 그렇다
 - `go test` 뒤에 패키지를 붙인 `go test ./pkg`. `go test ./...`처럼 똑같이 적혀 있으면 믿는다
 - 대괄호가 든 경로를 붙인 `pnpm test 'app/[id]/page.test.tsx'`
 - `make`, `cross-env CI=1 pnpm test`, `docker compose run web`, `node scripts/a.mjs` 뒤에 단어를 붙인 명령
 
-자주 쓰는 명령은 끝까지 적어 `trustedCommands`에 넣으면 승인 없이 돈다. 적은 것과 똑같은 명령만 믿으므로 `make run PORT=1`을 적어도 `make run PORT=2`는 승인을 받는다.
+자주 쓰는 명령은 끝까지 적어 `trustedCommands`에 넣으면 승인 없이 돈다. 위 표에 안 드는 명령은 적은 것과 똑같을 때만 믿는다. 그래서 `make run PORT=1`을 적어도 `make run PORT=2`는 승인을 받는다.
 
 ```json
 {
