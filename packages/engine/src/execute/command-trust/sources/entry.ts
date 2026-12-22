@@ -242,22 +242,37 @@ interface Heredoc {
   stripTabs: boolean;
 }
 
-// 산술식의 `1 << 2`와 here-string(`<<<`)은 heredoc이 아니다
-const HEREDOC = /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s;&|<>()'"\\$`]+))/g;
+// 따옴표 안의 `<<`는 글자다. 명령 치환이 든 큰따옴표는 그 안에서 heredoc을 열 수 있어 건너뛰지 않는다.
+// here-string(`<<<`)도 heredoc이 아니다
+const HEREDOC =
+  /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s;&|<>()'"\\$`]+))|'[^']*'|"(?:\\.|\$(?!\()|[^"\\$`])*"|\\./g;
+
+/** 산술식의 `1 << 2`는 heredoc이 아니다 */
+function withoutArithmetic(line: string): string {
+  // 닫는 자리보다 뒤에 있는 `((`는 짝이 없다. 거기서 끝까지 찾으면 긴 줄에서 시간이 제곱으로 는다
+  const end = line.lastIndexOf('))') + 2;
+  if (end === 1) return line;
+  return line.slice(0, end).replace(/\(\([^]*?\)\)/g, '') + line.slice(end);
+}
 
 function heredocsIn(line: string): Heredoc[] {
-  const code = stripComment(line).replace(/\(\(.*?\)\)/g, '');
-  return [...code.matchAll(HEREDOC)].map((m) => ({
-    end: (m[2] ?? m[3] ?? m[4])!,
-    stripTabs: m[1] === '-',
-  }));
+  if (!line.includes('<<')) return [];
+  return [...withoutArithmetic(stripComment(line)).matchAll(HEREDOC)].flatMap((m) => {
+    const end = m[2] ?? m[3] ?? m[4];
+    return end === undefined ? [] : [{ end, stripTabs: m[1] === '-' }];
+  });
 }
 
 /**
  * 텍스트를 명령 줄로 나눈다. 줄 끝 역슬래시로 이어 쓴 줄은 하나로 합치고 heredoc 본문은 뺀다.
  * heredoc 본문은 도는 명령이 아니라 파일 내용이나 안내 문구다
+ *
+ * @param endsRecipe 레시피 밖으로 나온 줄인가. 빌드 파일에서 열린 heredoc은 레시피가 끝나면 같이 끝난다
  */
-export function commandLines(text: string): string[] {
+export function commandLines(
+  text: string,
+  endsRecipe: (line: string) => boolean = () => false,
+): string[] {
   const out: string[] = [];
   const heredocs: Heredoc[] = [];
   let acc = '';
@@ -267,6 +282,7 @@ export function commandLines(text: string): string[] {
     acc = '';
   };
   for (const line of text.split(/\r?\n/)) {
+    if (heredocs.length > 0 && endsRecipe(line)) heredocs.length = 0;
     const open = heredocs[0];
     if (open) {
       if ((open.stripTabs ? line.replace(/^\t+/, '') : line) === open.end) heredocs.shift();

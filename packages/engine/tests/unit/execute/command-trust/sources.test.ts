@@ -217,6 +217,16 @@ describe('heredoc 본문', () => {
       '한 줄에 둘',
       'cat <<A <<B\nnode tools/body.mjs\nA\nnode tools/body.mjs\nB\nnode tools/after.mjs',
     ],
+    ['큰따옴표로 감싼 종료어', 'cat <<"EOF"\nnode tools/body.mjs\nEOF\nnode tools/after.mjs'],
+    ['역슬래시를 붙인 종료어', 'cat <<\\EOF\nnode tools/body.mjs\nEOF\nnode tools/after.mjs'],
+    [
+      '큰따옴표 안의 명령 치환에서 연 꼴',
+      'x="$(cat <<"EOF"\nnode tools/body.mjs\nEOF\n)"\nnode tools/after.mjs',
+    ],
+    [
+      '들여 쓴 명령에서 연 꼴',
+      'if true; then\n  cat <<EOF\n  EOF\nnode tools/body.mjs\nEOF\nfi\nnode tools/after.mjs',
+    ],
     ['종료어와 비슷한 줄', 'cat <<EOF\n EOF\nnode tools/body.mjs\nEOF\nnode tools/after.mjs'],
   ])('%s: 본문은 안 줍고 뒤에 오는 명령은 줍는다', (_label, sh) => {
     const lines = joined(entriesFromShellScript(sh, 'scripts/a.sh'));
@@ -224,13 +234,62 @@ describe('heredoc 본문', () => {
     expect(lines).toContain('node tools/after.mjs');
   });
 
-  it.each(['echo $((1 << 2))', 'cat <<< EOF', 'node a.mjs # <<EOF'])(
-    '%s는 heredoc이 아니라 다음 줄도 줍는다',
-    (line) => {
-      const sh = `${line}\nnode tools/after.mjs`;
-      expect(joined(entriesFromShellScript(sh, 'scripts/a.sh'))).toContain('node tools/after.mjs');
+  it.each([
+    'echo $((1 << 2))',
+    'echo $(( (1 << 2) + ((3 << 4)) ))',
+    'cat <<< EOF',
+    'node a.mjs # <<EOF',
+    'echo "usage: x <<EOF"',
+    "echo 'usage: x <<EOF'",
+  ])('%s는 heredoc이 아니라 다음 줄도 줍는다', (line) => {
+    const sh = `${line}\nnode tools/after.mjs`;
+    expect(joined(entriesFromShellScript(sh, 'scripts/a.sh'))).toContain('node tools/after.mjs');
+  });
+
+  it.each(['((', '<<', '<<"', "<<'", '"$(', '(( << '])(
+    '%j가 이어지는 긴 줄도 바로 읽는다',
+    (piece) => {
+      const started = performance.now();
+      entriesFromShellScript(`cat <<EOF ${piece.repeat(50_000)}`, 'scripts/a.sh');
+      expect(performance.now() - started).toBeLessThan(1000);
     },
   );
+
+  it('들여 쓴 문서 코드 블록은 들여쓰기를 뺀 줄로 종료어를 찾는다', () => {
+    const md = [
+      '1. 설정',
+      '   ```sh',
+      '   cat > x <<EOF',
+      '   node tools/body.mjs',
+      '   EOF',
+      '   pnpm vitest run',
+      '   ```',
+    ].join('\n');
+    expect(joined(entriesFromMarkdown(md, 'README.md'))).toEqual(['pnpm vitest run']);
+  });
+
+  it('레시피에서 연 heredoc은 다음 레시피까지 이어지지 않는다', () => {
+    const just = [
+      'gen:',
+      '    #!/usr/bin/env bash',
+      '    cat > x <<EOF',
+      '    node tools/body.mjs',
+      '    EOF',
+      'test:',
+      '    node tools/after.mjs',
+    ].join('\n');
+    expect(joined(entriesFromJustfile(just, 'justfile'))).toEqual([
+      'just gen',
+      'just test',
+      'node tools/after.mjs',
+    ]);
+    const mk = 'gen:\n\tcat > x <<EOF\n\tnode tools/body.mjs\ntest:\n\tnode tools/after.mjs\n';
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual([
+      'make gen',
+      'make test',
+      'node tools/after.mjs',
+    ]);
+  });
 });
 
 describe('entriesFromPackageJson', () => {
@@ -373,6 +432,11 @@ describe('빌드 파일', () => {
       'cargo test',
       'just py',
     ]);
+  });
+
+  it('justfile 레시피 본문의 첫 줄만 shebang으로 본다', () => {
+    const just = 'a:\n    #!/usr/bin/env python\n    import os\n';
+    expect(joined(entriesFromJustfile(just, 'justfile'))).toEqual(['just a']);
   });
 
   it('Dockerfile은 셸 꼴과 JSON 꼴 RUN을 줍는다', () => {

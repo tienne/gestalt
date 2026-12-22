@@ -11,6 +11,7 @@ export function entriesFromMarkdown(text: string, file: string): TrustedEntry[] 
   let fence: string | null = null;
   let lang = '';
   let block: string[] = [];
+  let indent = 0;
 
   const flush = (): void => {
     const promptOnly = PROMPT_FENCE_LANGS.has(lang);
@@ -24,22 +25,24 @@ export function entriesFromMarkdown(text: string, file: string): TrustedEntry[] 
   };
 
   for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*(`{3,}|~{3,})\s*([^\s`]*)(.*)$/.exec(line);
+    const m = /^(\s*)(`{3,}|~{3,})\s*([^\s`]*)(.*)$/.exec(line);
     if (fence === null) {
       // 백틱 펜스를 여는 줄에는 백틱이 더 올 수 없다. 있으면 문장 안의 인라인 코드다
-      if (m && !(m[1]!.startsWith('`') && m[3]!.includes('`'))) {
-        fence = m[1]!;
-        lang = m[2]!.toLowerCase();
+      if (m && !(m[2]!.startsWith('`') && m[4]!.includes('`'))) {
+        indent = m[1]!.length;
+        fence = m[2]!;
+        lang = m[3]!.toLowerCase();
         block = [];
       }
       continue;
     }
-    if (m && m[1]!.startsWith(fence[0]!) && m[1]!.length >= fence.length && m[2] === '') {
+    if (m && m[2]!.startsWith(fence[0]!) && m[2]!.length >= fence.length && m[3] === '') {
       flush();
       fence = null;
       continue;
     }
-    block.push(line);
+    // 목록 아래 들여 쓴 블록은 펜스만큼 당겨야 heredoc을 닫는 줄이 맞는다
+    block.push(line.slice(Math.min(indent, line.search(/\S|$/))));
   }
   return out;
 }

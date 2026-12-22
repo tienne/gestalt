@@ -13,7 +13,9 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
   const dir = posix.dirname(file);
   const out: TrustedEntry[] = [];
   let inRecipe = false;
-  for (const line of commandLines(text)) {
+  const endsRecipe = (line: string): boolean =>
+    !line.startsWith('\t') && !BLANK_OR_COMMENT.test(line);
+  for (const line of commandLines(text, endsRecipe)) {
     if (line.startsWith('\t')) {
       if (inRecipe) entriesFromLine(line.trim().replace(/^[@+-]+/, ''), base, out);
       continue;
@@ -41,7 +43,7 @@ export function entriesFromJustfile(text: string, file: string): TrustedEntry[] 
   let inRecipe = false;
   let shebang = false;
   let firstBodyLine = false;
-  for (const line of commandLines(text)) {
+  for (const line of commandLines(text, (l) => /^[^\s#]/.test(l))) {
     if (/^\s*$/.test(line)) continue;
     if (/^[ \t]/.test(line)) {
       if (!inRecipe) continue;
