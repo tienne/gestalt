@@ -7,6 +7,9 @@ const MAKE_TARGET =
 /** 레시피 중간에 와도 레시피를 끝내지 않는 줄 */
 const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
 
+/** make는 셸과 달리 주석 끝의 역슬래시도 다음 줄로 잇는다 */
+const MAKE_COMMENT = /^#(?:.*\\\r?\n)*.*/gm;
+
 /** Makefile의 타깃(`make <타깃>`)과 레시피 줄 */
 export function entriesFromMakefile(text: string, file: string): TrustedEntry[] {
   const base = { source: 'repo-code' as const, location: 'build-file' as const, file };
@@ -15,7 +18,7 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
   let inRecipe = false;
   const endsRecipe = (line: string): boolean =>
     !line.startsWith('\t') && !BLANK_OR_COMMENT.test(line);
-  for (const line of commandLines(text, endsRecipe)) {
+  for (const line of commandLines(text.replace(MAKE_COMMENT, '#'), { endsRecipe })) {
     if (line.startsWith('\t')) {
       if (inRecipe) entriesFromLine(line.trim().replace(/^[@+-]+/, ''), base, out);
       continue;
@@ -43,7 +46,7 @@ export function entriesFromJustfile(text: string, file: string): TrustedEntry[] 
   let inRecipe = false;
   let shebang = false;
   let firstBodyLine = false;
-  for (const line of commandLines(text, (l) => /^[^\s#]/.test(l))) {
+  for (const line of commandLines(text, { endsRecipe: (l) => /^[^\s#]/.test(l) })) {
     if (/^\s*$/.test(line)) continue;
     if (/^[ \t]/.test(line)) {
       if (!inRecipe) continue;

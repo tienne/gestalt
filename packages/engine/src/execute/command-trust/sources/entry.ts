@@ -351,55 +351,99 @@ interface Heredoc {
   end: string;
   /** `<<-`면 끝을 알리는 줄 앞의 탭을 무시한다 */
   stripTabs: boolean;
+  /** 종료어에 따옴표가 없으면 본문에서도 줄 끝 역슬래시가 다음 줄을 잇는다 */
+  joinsLines: boolean;
 }
 
-// 따옴표 안의 `<<`는 글자다. 명령 치환이 든 큰따옴표는 그 안에서 heredoc을 열 수 있어 건너뛰지 않는다.
-// here-string(`<<<`)도 heredoc이 아니다
-const HEREDOC =
-  /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s;&|<>()'"\\$`]+))|'[^']*'|"(?:\\.|\$(?!\()|[^"\\$`])*"|\\./g;
+const HEREDOC = /(?<!<)<<(?!<)(-?)[ \t]*((?:[^\s;&|<>()'"\\`]|\\.|'[^']*'|"[^"\\`]*")+)/.source;
+/** 큰따옴표 안에서 따옴표 없이 그 자리에서 닫힌 치환 */
+const CLOSED_EXPANSION =
+  /\$\((?:[^()'"`\\]|\([^()'"`\\]*\))*\)|\$\{(?:[^{}'"`\\]|\{[^{}"`\\]*\})*\}|`[^`'"\\]*`/.source;
+const CLOSED_QUOTE = `'[^']*'|"(?:${CLOSED_EXPANSION}|${/\\.|\$(?![({])|[^"\\$`]/.source})*"|${/`[^`'"\\]*`/.source}`;
+/** `$'...'`는 역슬래시를 달리 읽어 어디서 닫히는지 안 따진다 */
+const HEREDOC_OR_QUOTED = new RegExp(`(\\$')|${HEREDOC}|${CLOSED_QUOTE}|\\\\.`, 'g');
 
-/** 산술식의 `1 << 2`는 heredoc이 아니다 */
-function withoutArithmetic(line: string): string {
-  // 닫는 자리보다 뒤에 있는 `((`는 짝이 없다. 거기서 끝까지 찾으면 긴 줄에서 시간이 제곱으로 는다
-  const end = line.lastIndexOf('))') + 2;
-  if (end === 1) return line;
-  return line.slice(0, end).replace(/\(\([^]*?\)\)/g, '') + line.slice(end);
+/** 괄호나 `${`가 이 줄에서 안 닫혔는가 */
+function leavesBracketOpen(line: string): boolean {
+  let depth = 0;
+  for (const c of line) {
+    if (c === '(') depth += 1;
+    else if (c === ')' && depth > 0) depth -= 1;
+  }
+  return depth > 0 || line.lastIndexOf('${') > line.lastIndexOf('}');
 }
 
-function heredocsIn(line: string): Heredoc[] {
-  if (!line.includes('<<')) return [];
-  return [...withoutArithmetic(stripComment(line)).matchAll(HEREDOC)].flatMap((m) => {
-    const end = m[2] ?? m[3] ?? m[4];
-    return end === undefined ? [] : [{ end, stripTabs: m[1] === '-' }];
-  });
+/** 줄에서 연 heredoc. 다음 줄이 새 명령인지 확실하지 않으면 `isClear`가 거짓이다 */
+function readLine(line: string): { heredocs: Heredoc[]; isClear: boolean } {
+  const heredocs: Heredoc[] = [];
+  const rest = stripComment(line).replace(
+    HEREDOC_OR_QUOTED,
+    (_, ansiQuote?: string, dash?: string, word?: string) => {
+      if (ansiQuote !== undefined) return "'";
+      if (word === undefined) return ' ';
+      heredocs.push({
+        end: word.replace(/['"\\]/g, ''),
+        stripTabs: dash === '-',
+        joinsLines: !/['"\\]/.test(word),
+      });
+      return /\$['"]/.test(word) ? "'" : ' ';
+    },
+  );
+  // `$((1 << 2))`의 `<<`는 heredoc이 아니고 못 걷은 주석 안의 `<<`도 그렇다
+  const mayNotBeHeredoc = heredocs.length > 0 && /\(\(|#/.test(rest);
+  const isClear = !/['"`]|(?<!<)<<(?!<)/.test(rest) && !mayNotBeHeredoc && !leavesBracketOpen(rest);
+  return { heredocs, isClear };
+}
+
+const ENDS_WITH_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
+
+export interface CommandLinesOptions {
+  /** 레시피 밖으로 나온 줄인가. 빌드 파일에서 연 heredoc과 따옴표는 레시피가 끝나면 같이 끝난다 */
+  endsRecipe?: (line: string) => boolean;
+  /** 어디까지가 명령인지 확실하지 않은 줄 뒤도 읽는다. 믿을 명령을 모으는 자리에서는 안 켠다 */
+  readsPastUnclear?: boolean;
+  /** heredoc 본문도 남긴다. 본문을 닫는 줄은 뺀다 */
+  keepsBodies?: boolean;
 }
 
 /**
  * 텍스트를 명령 줄로 나눈다. 줄 끝 역슬래시로 이어 쓴 줄은 하나로 합치고 heredoc 본문은 뺀다.
- * heredoc 본문은 도는 명령이 아니라 파일 내용이나 안내 문구다
+ * heredoc 본문은 도는 명령이 아니라 파일 내용이나 안내 문구다.
  *
- * @param endsRecipe 레시피 밖으로 나온 줄인가. 빌드 파일에서 열린 heredoc은 레시피가 끝나면 같이 끝난다
+ * 셸을 흉내 내 여러 줄짜리 문자열을 따라가지 않는다. 따옴표나 괄호가 안 닫힌 줄이 나오면 그 뒤는 명령인지
+ * 문자열인지 모르니 다 버린다
  */
-export function commandLines(
-  text: string,
-  endsRecipe: (line: string) => boolean = () => false,
-): string[] {
+export function commandLines(text: string, options: CommandLinesOptions = {}): string[] {
   const out: string[] = [];
-  const heredocs: Heredoc[] = [];
+  let heredocs: Heredoc[] = [];
+  let gaveUp = false;
   let acc = '';
+  let previous = '';
   const push = (line: string): void => {
     out.push(line);
-    heredocs.push(...heredocsIn(line));
+    const read = readLine(line);
+    heredocs = read.heredocs;
+    gaveUp = !read.isClear && !options.readsPastUnclear;
     acc = '';
   };
   for (const line of text.split(/\r?\n/)) {
-    if (heredocs.length > 0 && endsRecipe(line)) heredocs.length = 0;
+    if (options.endsRecipe?.(line)) {
+      heredocs = [];
+      gaveUp = false;
+    }
+    if (gaveUp) continue;
     const open = heredocs[0];
     if (open) {
-      if ((open.stripTabs ? line.replace(/^\t+/, '') : line) === open.end) heredocs.shift();
+      const isJoined = open.joinsLines && ENDS_WITH_BACKSLASH.test(previous);
+      previous = line;
+      if (!isJoined && (open.stripTabs ? line.replace(/^\t+/, '') : line) === open.end) {
+        heredocs.shift();
+        previous = '';
+      } else if (options.keepsBodies) out.push(line);
       continue;
     }
-    if (/\\\s*$/.test(line)) acc += `${line.replace(/\\\s*$/, '')} `;
+    // 주석 끝의 역슬래시는 다음 줄을 안 잇는다
+    if (/\\\s*$/.test(line) && stripComment(line) === line) acc += `${line.replace(/\\\s*$/, '')} `;
     else push(acc + line);
   }
   if (acc !== '') push(acc);

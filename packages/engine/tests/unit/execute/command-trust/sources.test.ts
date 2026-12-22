@@ -64,6 +64,39 @@ describe('isUsableEntry', () => {
     ['pnpm', 'exec', 'node'],
     ['pnpm', 'exec', 'sh', '-c'],
     ['npx', 'tsx'],
+    ['npx', 'uvx'],
+    ['npm', 'exec', '--test'],
+    ['pnpm', 'recursive', 'exec'],
+    ['pnpm', 'multi', 'exec'],
+    ['pnpm', 'm', 'run'],
+    ['docker', 'container', 'run'],
+    ['docker-compose', 'run'],
+    ['podman', 'container', 'exec'],
+    ['uv', 'run'],
+    ['uv', 'run', 'python'],
+    ['uv', 'run', '--with', 'x', 'python'],
+    ['poetry', 'run'],
+    ['go', 'run'],
+    ['bundle', 'exec'],
+    ['kubectl', 'exec'],
+    ['kubectl', '-n', 'prod', 'exec'],
+    // 모르는 옵션 뒤의 단어는 옵션 값일 수 있다
+    ['pnpm', '--stream', '--filter', 'web', 'exec'],
+    ['pnpm', '--reporter', 'silent', 'exec', '--'],
+    ['pnpm', '--reporter', 'silent', 'exec', 'node'],
+    ['bun', '-r', './setup.ts', 'run'],
+    ['pnpm', '-w', 'run'],
+    ['node', '--title', 'x', '-p'],
+    ['node', '--title', 'x', '--eval'],
+    ['node', '--title', 'x', '--print'],
+    ['python3', '--check-hash-based-pycs', 'always', '-m'],
+    ['python3', '--check-hash-based-pycs', 'always', '-c'],
+    ['yarn', 'workspaces'],
+    ['yarn', 'workspaces', 'foreach'],
+    ['bash', '-o', 'pipefail'],
+    ['bash', '-eo', 'pipefail'],
+    ['bash', '-eo', 'pipefail', '-c'],
+    ['bash', '--rcfile', 'x'],
   ])('%s로 시작하는 항목은 버린다', (...tokens) => {
     expect(isUsableEntry(tokens)).toBe(false);
   });
@@ -95,8 +128,34 @@ describe('isUsableEntry', () => {
     'git log -p',
     'docker compose up',
     'docker build -t app .',
+    'npx --yes vitest run',
+    'pnpm -w vitest run',
+    'pnpm -s vitest run',
+    'pnpm exec -- vitest run',
+    'bunx --bun vitest run',
+    'bash -eo pipefail scripts/x.sh',
+    'pnpm run container',
+    'npm run m',
+    'tsx --test',
+    'go',
+    'go env',
+    'go test ./...',
+    'go run .',
+    'uv',
+    'uv export',
+    'uv run pytest',
+    'kubectl apply -f x',
+    'kubectl set image d/x a=b',
   ])('%s는 받는다', (command) => {
     expect(isUsableEntry(command.split(' '))).toBe(true);
+  });
+});
+
+describe('긴 토큰열', () => {
+  it('도구가 도구를 끝없이 돌리는 줄도 바로 판정한다', () => {
+    const started = performance.now();
+    expect(isUsableEntry([...Array.from({ length: 40_000 }, () => 'npx'), 'vitest'])).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
 
@@ -113,6 +172,23 @@ describe('matchesEntry', () => {
 
   it('그 밖의 한 단어 항목은 인자가 붙어도 믿는다', () => {
     expect(matchesEntry(['pytest', 'tests/a.py'], entry('pytest'))).toBe(true);
+  });
+
+  it('뒤에 아무 명령이나 받는 말로 끝나는 항목은 똑같을 때만 믿는다', () => {
+    for (const tokens of [
+      ['mise', 'exec'],
+      ['mise', 'exec', '--'],
+      ['pipx', 'run'],
+    ]) {
+      expect(matchesEntry(tokens, entry(...tokens)), tokens.join(' ')).toBe(true);
+      expect(matchesEntry([...tokens, './x.sh'], entry(...tokens)), tokens.join(' ')).toBe(false);
+    }
+    for (const tokens of [
+      ['vitest', 'run'],
+      ['pnpm', 'exec', 'vitest', 'run'],
+    ]) {
+      expect(matchesEntry([...tokens, 'a.test.ts'], entry(...tokens)), tokens.join(' ')).toBe(true);
+    }
   });
 });
 
@@ -180,6 +256,11 @@ describe('entriesFromMarkdown', () => {
     ]);
   });
 
+  it('들여 쓴 펜스 안의 덜 들여 쓴 줄은 글자를 안 자른다', () => {
+    const md = '   ```sh\nnode tools/a.mjs\n   ```\n';
+    expect(joined(entriesFromMarkdown(md, 'README.md'))).toEqual(['node tools/a.mjs']);
+  });
+
   it('더 긴 펜스 안에 예시로 든 셸 블록은 안 줍는다', () => {
     const long = '````text\n```\n```sh\nnode tools/a.mjs\n```\n````\n';
     const other = '~~~text\n```\n```sh\nnode tools/b.mjs\n```\n~~~\n';
@@ -220,8 +301,41 @@ describe('heredoc 본문', () => {
     ['큰따옴표로 감싼 종료어', 'cat <<"EOF"\nnode tools/body.mjs\nEOF\nnode tools/after.mjs'],
     ['역슬래시를 붙인 종료어', 'cat <<\\EOF\nnode tools/body.mjs\nEOF\nnode tools/after.mjs'],
     [
-      '큰따옴표 안의 명령 치환에서 연 꼴',
-      'x="$(cat <<"EOF"\nnode tools/body.mjs\nEOF\n)"\nnode tools/after.mjs',
+      '앞에 명령 치환이 있는 꼴',
+      'out="$(pwd)"; cat <<EOF > "$out/n"\nnode tools/body.mjs\nEOF\nnode tools/after.mjs',
+    ],
+    [
+      '앞에 백틱이 있는 꼴',
+      'echo "`date`"; cat <<EOF > "o"\nnode tools/body.mjs\nEOF\nnode tools/after.mjs',
+    ],
+    [
+      '뒤에 파이프가 붙은 꼴',
+      'cat >"$(pwd)/a" <<EOF | grep "x"\nnode tools/body.mjs\nEOF\nnode tools/after.mjs',
+    ],
+    [
+      '일부만 따옴표로 감싼 종료어',
+      'cat <<E"O"F\nE\nnode tools/body.mjs\nEOF\nnode tools/after.mjs',
+    ],
+    ['변수처럼 생긴 종료어', 'cat <<$X\nnode tools/body.mjs\n$X\nnode tools/after.mjs'],
+    [
+      '역슬래시로 이어져 종료어가 아닌 줄',
+      'cat <<EOF\nfoo \\\nEOF\nnode tools/body.mjs\nEOF\nnode tools/after.mjs',
+    ],
+    [
+      '본문의 역슬래시가 줄을 안 잇는 꼴',
+      "cat <<'EOF'\nnode tools/body.mjs \\\nEOF\nnode tools/after.mjs",
+    ],
+    [
+      '주석에 heredoc 예시가 있는 꼴',
+      "# 예: cat <<EOF\ncat <<'SH' > run.sh\ncat <<EOF\nhi\nEOF\nnode tools/body.mjs\nSH\nnode tools/after.mjs",
+    ],
+    [
+      '문자열에 heredoc 예시가 있는 꼴',
+      'echo "usage: <<A"\ncat <<B\nA\nnode tools/body.mjs\nB\nnode tools/after.mjs',
+    ],
+    [
+      '주석 끝에 역슬래시가 있는 꼴',
+      '# 예시 \\\ncat <<EOF\nnode tools/body.mjs\nEOF\nnode tools/after.mjs',
     ],
     [
       '들여 쓴 명령에서 연 꼴',
@@ -235,8 +349,34 @@ describe('heredoc 본문', () => {
   });
 
   it.each([
-    'echo $((1 << 2))',
-    'echo $(( (1 << 2) + ((3 << 4)) ))',
+    ['여러 줄 문자열', 'echo "usage:\nnode tools/body.mjs\n"'],
+    ['여러 줄 작은따옴표', "awk '\nnode tools/body.mjs\n' <<'EOF'\nnode tools/body.mjs\nEOF"],
+    ['문자열이 끝난 줄에서 연 heredoc', 'echo "a\nb"; cat <<EOF > "x"\nnode tools/body.mjs\nEOF'],
+    ['큰따옴표 안의 명령 치환', 'x="$(cat <<"EOF"\nnode tools/body.mjs\nEOF\n)"'],
+    ['백틱 안에서 연 heredoc', 'x="`cat <<"EOF"\nnode tools/body.mjs\nEOF\n`"'],
+    ['역슬래시로 살린 따옴표', "echo it\\'s; cat <<'EOF'\nnode tools/body.mjs\nEOF"],
+    ['겹친 명령 치환 안의 따옴표', `echo "$(echo "a'b")" 'c\nnode tools/body.mjs\n'`],
+    ["$'...' 뒤에서 연 따옴표", "echo $'a' it's\nnode tools/body.mjs\n'"],
+    ["$'...' 안의 역슬래시", "echo $'a\\' 'b\nnode tools/body.mjs\n'"],
+    ['배열', 'a=(\nnode tools/body.mjs\n)'],
+    ['case 안의 배열', 'x) a=(\nnode tools/body.mjs\n)'],
+    ['안 닫힌 변수 치환', 'echo ${x:-\nnode tools/body.mjs\n}'],
+    ['산술식 뒤의 heredoc', 'echo $((1 << A)); cat <<B\nA\nnode tools/body.mjs\nB'],
+    ['못 걷은 주석 안의 heredoc', 'echo \\" # <<A\ncat <<B\nA\nnode tools/body.mjs\nB'],
+    ['못 읽는 종료어', 'cat <<`x`\nnode tools/body.mjs\n`x`'],
+  ])('%s: 본문을 안 줍는다', (_label, sh) => {
+    const own = entriesFromShellScript('', 'scripts/a.sh').length;
+    const lines = joined(entriesFromShellScript(sh, 'scripts/a.sh')).slice(own);
+    expect(lines).not.toContain('node tools/body.mjs');
+  });
+
+  it.each([
+    'echo "$(pwd)/${A:-${B}} it\'s"',
+    'echo "${{ inputs.name }}"',
+    'x=$(basename "$0") && echo "cost: $"',
+    "grep '^a$' b.txt",
+    'main() { :; }',
+    'case x in a) ;; esac',
     'cat <<< EOF',
     'node a.mjs # <<EOF',
     'echo "usage: x <<EOF"',
@@ -246,14 +386,52 @@ describe('heredoc 본문', () => {
     expect(joined(entriesFromShellScript(sh, 'scripts/a.sh'))).toContain('node tools/after.mjs');
   });
 
-  it.each(['((', '<<', '<<"', "<<'", '"$(', '(( << '])(
-    '%j가 이어지는 긴 줄도 바로 읽는다',
-    (piece) => {
-      const started = performance.now();
-      entriesFromShellScript(`cat <<EOF ${piece.repeat(50_000)}`, 'scripts/a.sh');
-      expect(performance.now() - started).toBeLessThan(1000);
-    },
-  );
+  it.each([
+    '((',
+    '<<',
+    '<<"',
+    "<<'",
+    '"$(',
+    '(( << ',
+    '${',
+    '"${',
+    '`"',
+    '\\"',
+    'echo "<<A"\n',
+    '<<A \\\n',
+  ])('%j가 이어지는 긴 줄도 바로 읽는다', (piece) => {
+    const started = performance.now();
+    entriesFromShellScript(`cat <<EOF ${piece.repeat(50_000)}`, 'scripts/a.sh');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('레시피에서 안 닫힌 따옴표와 heredoc은 그 레시피까지만 버린다', () => {
+    const just = 'a:\n    echo "\n    node tools/body.mjs\nb:\n    node tools/after.mjs\n';
+    expect(joined(entriesFromJustfile(just, 'justfile'))).toEqual([
+      'just a',
+      'just b',
+      'node tools/after.mjs',
+    ]);
+    // 0열 주석과 빈 줄은 레시피를 안 끝낸다
+    expect(
+      joined(
+        entriesFromJustfile('a:\n    cat <<EOF\n# c\n    node tools/body.mjs\nEOF\n', 'justfile'),
+      ),
+    ).toEqual(['just a']);
+    expect(
+      joined(
+        entriesFromMakefile(
+          'gen:\n\tcat > x <<EOF\n\n# c\n\tnode tools/body.mjs\nEOF\n',
+          'Makefile',
+        ),
+      ),
+    ).toEqual(['make gen']);
+  });
+
+  it('Makefile의 0열 주석은 역슬래시로 이은 줄까지 주석이다', () => {
+    const mk = 'gen:\n\tnode tools/a.mjs\n# 예전 \\\n\tnode tools/body.mjs\n';
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual(['make gen', 'node tools/a.mjs']);
+  });
 
   it('들여 쓴 문서 코드 블록은 들여쓰기를 뺀 줄로 종료어를 찾는다', () => {
     const md = [
