@@ -72,6 +72,8 @@ Spec은 4개 계층으로 나뉘어요. 계층마다 수정 가능 범위가 달
 
 소스: `packages/engine/src/execute/spec-patch-validator.ts`
 
+`acceptanceCriteria`는 패치 뒤의 목록 전체를 보내요. 남기거나 고친 AC에는 id를 싣고 새 AC에는 id를 빼요. 자세한 규칙은 [AC 패치 규칙](./mcp-reference.md#evolve_patch--ac-패치-규칙)을 보면 돼요.
+
 ```
 // Step 1: Evolution 컨텍스트 요청
 ges_execute({ action: "evolve", sessionId: "<id>" })
@@ -84,7 +86,10 @@ ges_execute({
   action: "evolve_patch",
   sessionId: "<id>",
   specPatch: {
-    acceptanceCriteria: ["새로운 AC 추가"],
+    acceptanceCriteria: [  // 패치 뒤의 목록 전체. 빠진 AC는 지워진다
+      { id: "AC-1", criterion: "수정된 문장" },
+      { criterion: "새로운 AC", verifyBy: "manual" }
+    ],
     constraints: ["성능 요구사항 추가"],
     ontologySchema: { entities: [...], relations: [...] }  // 선택
   }
@@ -138,7 +143,10 @@ ges_execute({
   lateralResult: {
     persona: "multistability",
     specPatch: {
-      acceptanceCriteria: ["재구성된 AC"],
+      acceptanceCriteria: [
+        { id: "AC-1", criterion: "재구성된 문장" },
+        { criterion: "새로운 AC", verifyBy: "manual" }
+      ],
       constraints: ["..."]
     },
     description: "관점 전환 설명"

@@ -3,7 +3,8 @@ import type { AcceptanceCriterion, AcJudge, AcVerification } from './types.js';
 // AC 레코드를 다루는 순수 함수. core의 lateral 프롬프트와 engine이 같이 써야 해서 core에 둔다.
 // Zod 입력 스키마와 패치 머지는 engine의 spec/acceptance-criteria.ts에 있다.
 
-export const AC_ID_PATTERN = /^AC-[1-9]\d*$/;
+// 15자리까지만 받는다. 더 길면 Number로 바꿀 때 값이 뭉개져 서로 다른 id가 같은 번호가 된다.
+export const AC_ID_PATTERN = /^AC-[1-9]\d{0,14}$/;
 
 /** command AC의 run 최대 길이 */
 export const AC_RUN_MAX_LENGTH = 500;
@@ -131,15 +132,31 @@ export function formatAcCheck(ac: AcVerification): string | null {
   return ac.check.judge === 'human' ? `${ac.check.run}, judge: human` : ac.check.run;
 }
 
+const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/g;
+
+const LINE_BREAK_ESCAPES: Record<string, string> = {
+  '\r': '\\r',
+  '\n': '\\n',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+};
+
+function escapeLineBreaks(text: string): string {
+  return text.replace(/[\r\n\u2028\u2029]/g, (ch) => LINE_BREAK_ESCAPES[ch]!);
+}
+
 /**
- * 프롬프트에 싣는 AC 한 줄. 모든 프롬프트가 이 함수로 AC를 찍는다.
+ * 프롬프트에 싣는 AC 한 줄. 스펙의 AC를 직접 싣는 프롬프트가 이 함수로 AC를 찍는다.
  * 순번과 id를 같이 보여 줘서 acIndex만 아는 옛 스킬과 id를 쓰는 새 스킬이 둘 다 읽을 수 있다.
  *
  * @example formatAcLine({ id: 'AC-1', criterion: '만료 토큰은 401', verifyBy: 'manual' }, 0)
  * // → '[0] AC-1 (manual) 만료 토큰은 401'
+ *
+ * check의 줄바꿈은 이스케이프하고 criterion의 이어지는 줄은 들여쓴다. 그대로 찍으면 값 안의
+ * "[1] AC-2 (manual) …"이 다른 AC 줄로 읽힌다.
  */
 export function formatAcLine(ac: AcceptanceCriterion, index: number): string {
   const check = formatAcCheck(ac);
-  const method = check === null ? ac.verifyBy : `${ac.verifyBy}: ${check}`;
-  return `[${index}] ${ac.id} (${method}) ${ac.criterion}`;
+  const method = check === null ? ac.verifyBy : `${ac.verifyBy}: ${escapeLineBreaks(check)}`;
+  return `[${index}] ${ac.id} (${method}) ${ac.criterion.replace(LINE_BREAK, '\n      ')}`;
 }

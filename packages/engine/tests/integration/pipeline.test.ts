@@ -198,6 +198,49 @@ function createContinuityResult(): ContinuityResult {
   };
 }
 
+async function runTasks(
+  execute: PassthroughExecuteEngine,
+  sessionId: string,
+  taskIds: readonly string[],
+): Promise<void> {
+  expect(isOk(execute.startExecution(sessionId))).toBe(true);
+  for (const taskId of taskIds) {
+    const submitted = await execute.submitTaskResult(sessionId, {
+      taskId,
+      status: 'completed',
+      output: `${taskId} done`,
+      artifacts: [],
+    });
+    expect(isOk(submitted)).toBe(true);
+  }
+}
+
+/** 구조 검사는 통과하고 AC 넷 가운데 뒤의 둘이 미충족인 평가를 제출한다 */
+function submitEvaluationRound(execute: PassthroughExecuteEngine, sessionId: string): void {
+  const evalStart = execute.startEvaluation(sessionId);
+  if (!evalStart.ok) throw evalStart.error;
+  const requested = evalStart.value.structuralContext!.commands;
+  const structural = execute.submitStructuralResult(sessionId, {
+    commands: requested.map((c) => ({ ...c, exitCode: 0, output: 'ok' })),
+    allPassed: true,
+  });
+  if (!structural.ok) throw structural.error;
+  expect(structural.value.contextualContext!.evaluatePrompt).not.toContain('[object Object]');
+
+  const evaluated = execute.submitEvaluation(sessionId, {
+    verifications: [
+      { acIndex: 0, satisfied: true, evidence: 'ok', gaps: [] },
+      { acIndex: 1, satisfied: true, evidence: 'ok', gaps: [] },
+      { acIndex: 2, satisfied: false, evidence: 'no', gaps: ['No reset mail'] },
+      { acIndex: 3, satisfied: false, evidence: 'no', gaps: ['No Google login'] },
+    ],
+    overallScore: 0.5,
+    goalAlignment: 0.6,
+    recommendations: [],
+  });
+  expect(isOk(evaluated)).toBe(true);
+}
+
 // ─── e2e: interview → spec → execute ─────────────────────────────
 
 describe('pipeline integration (passthrough)', () => {
@@ -330,45 +373,9 @@ describe('pipeline integration (passthrough)', () => {
     expect(executionPlan.dagValidation.isValid).toBe(true);
     expect(executionPlan.dagValidation.topologicalOrder).toHaveLength(6);
 
-    // ── Phase 4: Execute (tasks) ──
-    expect(isOk(execute.startExecution(executeSessionId))).toBe(true);
-    for (const taskId of executionPlan.dagValidation.topologicalOrder) {
-      const submitted = await execute.submitTaskResult(executeSessionId, {
-        taskId,
-        status: 'completed',
-        output: `${taskId} done`,
-        artifacts: [],
-      });
-      expect(isOk(submitted)).toBe(true);
-    }
+    await runTasks(execute, executeSessionId, executionPlan.dagValidation.topologicalOrder);
+    submitEvaluationRound(execute, executeSessionId);
 
-    // ── Phase 5: Evaluate ──
-    const evalStart = execute.startEvaluation(executeSessionId);
-    expect(isOk(evalStart)).toBe(true);
-    if (!evalStart.ok) return;
-    const requested = evalStart.value.structuralContext!.commands;
-    const structural = execute.submitStructuralResult(executeSessionId, {
-      commands: requested.map((c) => ({ ...c, exitCode: 0, output: 'ok' })),
-      allPassed: true,
-    });
-    expect(isOk(structural)).toBe(true);
-    if (!structural.ok) return;
-    expect(structural.value.contextualContext!.evaluatePrompt).not.toContain('[object Object]');
-
-    const evaluated = execute.submitEvaluation(executeSessionId, {
-      verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'ok', gaps: [] },
-        { acIndex: 1, satisfied: true, evidence: 'ok', gaps: [] },
-        { acIndex: 2, satisfied: false, evidence: 'no', gaps: ['No reset mail'] },
-        { acIndex: 3, satisfied: false, evidence: 'no', gaps: ['No Google login'] },
-      ],
-      overallScore: 0.5,
-      goalAlignment: 0.6,
-      recommendations: [],
-    });
-    expect(isOk(evaluated)).toBe(true);
-
-    // ── Phase 6: Evolve ──
     // 옛 스킬처럼 AC를 문자열로 보낸다. 그대로 둔 문장은 id를 지키고 고친 문장은 새 번호를 받는다
     const evolveStart = execute.startContextualEvolve(executeSessionId);
     expect(isOk(evolveStart)).toBe(true);

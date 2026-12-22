@@ -128,8 +128,9 @@ export const AC_VERIFICATION_RULES = `Acceptance criteria verification rules:
 const BROWNFIELD_CHECK_RULE = `
 - This is an existing project: prefer its existing test files, test runner and scripts in check.`;
 
-/** evolve와 lateral 패치 프롬프트에 싣는 검증 방법 규칙 한 줄 */
-export const AC_PATCH_CHECK_RULE = `- acceptanceCriteria: omit verifyBy and check to keep the current ones. "test" requires check as a string "<test file path> > <test name>", "command" requires check as {"run": "<single-line command>", "judge": "exit-code" | "human"}, "manual" takes no check`;
+/** evolve와 lateral 패치 프롬프트에 싣는 검증 방법 규칙 */
+export const AC_PATCH_CHECK_RULE = `- acceptanceCriteria: for a kept criterion, omit verifyBy and check so the current values are preserved. For a modified criterion, omit them only if the current check still verifies the new sentence. Otherwise send the updated verifyBy and check. Never downgrade verifyBy to manual just to make a criterion pass
+- acceptanceCriteria: "test" requires check as a string "<test file path> > <test name>", "command" requires check as {"run": "<single-line command>", "judge": "exit-code" | "human"}, "manual" takes no check`;
 
 export function buildSpecPrompt(
   topic: string,

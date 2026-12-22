@@ -57,6 +57,22 @@ describe('SpecExtractor', () => {
     expect(result.gestaltAnalysis).toHaveLength(1);
   });
 
+  it('문자열과 레코드 AC를 살리고 criterion이 없는 항목은 버린다', async () => {
+    const llm = new MockLLM();
+    const record = { criterion: 'B', verifyBy: 'command', check: 'pnpm build' };
+    llm.response = JSON.stringify({
+      goal: 'g',
+      constraints: [],
+      acceptanceCriteria: ['A', record, { verifyBy: 'test' }, 3],
+      ontologySchema: { entities: [], relations: [] },
+      gestaltAnalysis: [],
+    });
+
+    const result = await new SpecExtractor(llm).extract(makeSession());
+
+    expect(result.acceptanceCriteria).toEqual(['A', record]);
+  });
+
   it('throws on empty rounds', async () => {
     const llm = new MockLLM();
     const extractor = new SpecExtractor(llm);
