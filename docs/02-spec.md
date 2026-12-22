@@ -87,7 +87,8 @@ interface Spec {
 | AC 배열이 비었음 | 거절 |
 | `test`인데 `check`가 없거나 빈 문자열이거나 객체임 | 거절 |
 | `command`인데 `check`가 없거나 `run`이 비었음 | 거절 |
-| `run`에 줄바꿈이 있거나 500자를 넘음 | 거절 |
+| `test`의 `check`나 `command`의 `run`에 줄바꿈, 제어문자, 눈에 안 보이는 문자(ESC, U+202E 등)가 있음 | 거절. 화면에 보이는 명령과 실제로 실행할 명령이 달라질 수 있어요 |
+| `run`이 500자를 넘음 | 거절 |
 | `judge`가 `exit-code`나 `human`이 아님 | 거절. 입력 스키마에서 걸려서 오류 문구가 달라요 |
 | `command`의 `check`가 문자열임 | `{ run: <문자열>, judge: "exit-code" }`로 저장하고 알려요 |
 | `command`의 `check`에 `judge`가 없음 | `judge: "exit-code"`로 저장하고 알려요 |
