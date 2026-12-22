@@ -164,7 +164,7 @@ export interface AcceptanceCriterion {
   id: string;
   criterion: string;
   verifyBy: AcVerifyBy;
-  /** test면 테스트 파일과 이름 패턴, command면 셸 명령. manual이면 없다 */
+  /** test면 테스트 파일과 이름 패턴, command면 셸 명령. manual에서는 쓰지 않지만 입력에 실려 오면 남을 수 있으니 verifyBy를 먼저 본다 */
   check?: string;
 }
 

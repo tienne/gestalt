@@ -65,7 +65,7 @@ interface Spec {
 | `id` | `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이에요. 서버가 붙이고 Evolve 패치를 거쳐도 그대로예요 |
 | `criterion` | 완료 기준 문장 |
 | `verifyBy` | 확인 방법이에요. `test`는 자동 테스트, `command`는 셸 명령의 종료 코드, `manual`은 사람 판단이에요. 빼면 `manual`이에요 |
-| `check` | `test`면 테스트 파일과 이름 패턴, `command`면 셸 명령이에요. `manual`이면 없어요 |
+| `check` | `test`면 테스트 파일과 이름 패턴, `command`면 셸 명령이에요. `manual`에서는 쓰지 않아요. 입력에 실려 오면 남을 수 있으니 `verifyBy`를 먼저 보세요 |
 
 입력으로는 옛 문자열도 받아요. Spec 전체를 받는 자리(`ges_generate_spec`과 `ges_execute` `start`의 `spec.acceptanceCriteria`)는 이렇게 정규화해요.
 
@@ -74,7 +74,7 @@ interface Spec {
 - id를 직접 실으면 꼴이 맞아야 하고 겹치면 안 돼요. 어기면 검증에서 거절해요. 보통은 id를 빼고 서버에 맡기면 돼요.
 - 문자열 AC로 저장된 옛 세션은 다시 불러올 때 같은 순번 규칙으로 id를 받아요.
 
-프롬프트에는 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id, 확인 방법을 한 줄에 실어요. `check`가 있으면 `[1] AC-2 (command: pnpm build) 빌드가 통과한다`처럼 괄호 안에 같이 보여요. Evolve 패치에서 id를 어떻게 다루는지는 [MCP 레퍼런스의 AC 패치 규칙](./mcp-reference.md#evolve_patch--ac-패치-규칙)을 보세요.
+스펙의 AC를 직접 싣는 프롬프트에는 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id, 확인 방법을 한 줄에 실어요. `check`가 있으면 `[1] AC-2 (command: pnpm build) 빌드가 통과한다`처럼 괄호 안에 같이 보여요. 태스크를 묶어 평가하는 closure 프롬프트에는 아직 AC 문장만 실어요. Evolve 패치에서 id를 어떻게 다루는지는 [MCP 레퍼런스의 AC 패치 규칙](./mcp-reference.md#evolve_patch--ac-패치-규칙)을 보세요.
 
 > 📝 **Note:** 지금은 `verifyBy`와 `check`를 저장하고 보여 주기만 해요. 이 값으로 검증을 돌리지는 않아요. Spec 생성 프롬프트도 AC를 문자열로 받기 때문에 새로 만든 AC는 사실상 모두 `manual`이에요.
 
