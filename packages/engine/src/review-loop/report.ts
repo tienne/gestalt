@@ -4,6 +4,8 @@ import { fetchPrSnapshot, runGh, type GhRunner, type PrSnapshot } from './fetch.
 import { deriveSignal, type LoopSignal } from './signal.js';
 import { countPending, isMine } from './threads.js';
 import { LOGIN_FILE, REVIEWED_HEAD_FILE, stateDir } from './state.js';
+import { parseTarget } from './target.js';
+import type { PrRef } from './pr-commits.js';
 
 export interface LoopStateReport {
   prNumber: number;
@@ -138,6 +140,12 @@ function resolveLogin(dir: string, gh: GhRunner): string {
     // 캐시를 못 써도 조회는 성립한다. 다음 라운드가 다시 묻는다
   }
   return login;
+}
+
+/** PR 번호나 URL에서 레포까지 푼다. 번호만 왔으면 현재 레포를 묻는다 */
+export function resolvePrRef(target: string, gh: GhRunner): PrRef {
+  const { owner, repo, prNumber } = parseTarget(target);
+  return owner && repo ? { owner, repo, prNumber } : { ...resolveRepo(gh), prNumber };
 }
 
 export function resolveRepo(gh: GhRunner): { owner: string; repo: string } {

@@ -19,9 +19,8 @@ import {
   type UserChoiceType,
 } from '#engine/harness-review/types.js';
 import {
-  parseTarget,
   preparePrCommits,
-  resolveRepo,
+  resolvePrRef,
   runGh,
   stateDir,
   type GhRunner,
@@ -63,12 +62,7 @@ function locateRounds(opts: RoundsLocationOptions, deps: ApproveGateDeps = {}): 
   if (opts.dir) return { dir: opts.dir };
   const cwd = deps.cwd ?? process.cwd();
   if (opts.pr) {
-    const parsed = parseTarget(opts.pr);
-    const { owner, repo } =
-      parsed.owner && parsed.repo
-        ? { owner: parsed.owner, repo: parsed.repo }
-        : resolveRepo(deps.gh ?? runGh);
-    const pr = { owner, repo, prNumber: parsed.prNumber };
+    const pr = resolvePrRef(opts.pr, deps.gh ?? runGh);
     return { dir: stateDir(pr, cwd), pr };
   }
   return { dir: localRoundsDir(cwd, opts.branch) };
