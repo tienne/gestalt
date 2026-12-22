@@ -13,6 +13,8 @@ const artifactSchema = z.object({
   version: z.literal(ARTIFACT_VERSION),
   report: z.string(),
   section: z.string(),
+  /** 붙일 때 소섹션이 다루던 원문 범위. 리포트를 다시 써서 범위가 달라지면 다른 내용의 화면이 된다 */
+  cite: z.object({ from: z.number(), to: z.number() }),
   /** 컴파일한 함수 본문. 브라우저의 격리된 Worker에서만 돈다 */
   code: z.string(),
   /** 첫 화면 트리 JSON. 정적 화면을 여기서 그린다 */
@@ -33,7 +35,7 @@ export type UiArtifact = z.infer<typeof artifactSchema>;
 
 const FILE = /^([a-z0-9-]+)\.([A-Za-z0-9_-]+)\.json$/;
 
-/** `<slug>/ui/`. 리포트 JSON 스키마를 안 건드리려고 옆 폴더에 둔다. 이 폴더가 있는 리포트만 실험이 켜진다 */
+/** `<slug>/ui/`. 리포트 JSON 스키마를 안 건드리려고 옆 폴더에 둔다. 이 폴더가 있는 리포트에만 화면 문서가 실린다 */
 const uiDir = (store: DigestStore, slug: string) => join(store.dir(slug), 'ui');
 
 const fileBase = (report: string, section: string) => `${report}.${section}`;
@@ -55,7 +57,7 @@ export function saveUiArtifact(
   return `${base}.json`;
 }
 
-/** 소섹션 하나의 실험을 끈다. 지운 게 없으면 false */
+/** 소섹션 하나의 화면 문서를 지운다. 지운 게 없으면 false */
 export function removeUiArtifact(
   store: DigestStore,
   slug: string,
@@ -78,10 +80,11 @@ export interface UiArtifacts {
   warnings: string[];
 }
 
-/** 실험 산출물을 읽는다. 꼴이 다르거나 원문 값이 바뀐 것은 빼고 경고로 알린다 */
+/** 붙여 둔 화면 문서를 읽는다. 꼴이 다르거나 소섹션이나 원문 값이 바뀐 것은 빼고 경고로 알린다 */
 export function readUiArtifacts(
   store: DigestStore,
   slug: string,
+  cites: ReadonlyMap<string, { from: number; to: number }>,
   values: () => SourceValues,
 ): UiArtifacts {
   const out: UiArtifacts = { map: new Map(), warnings: [] };
@@ -91,11 +94,23 @@ export function readUiArtifacts(
   for (const name of readdirSync(dir).sort()) {
     if (!FILE.test(name)) continue;
     const skip = (why: string) =>
-      out.warnings.push(`실험 화면 ui/${name}을 건너뛰었다: ${why}. gestalt lens ui로 다시 만든다`);
+      out.warnings.push(
+        `화면 문서 ui/${name}을 건너뛰었다: ${why}. gestalt lens ui로 다시 붙이거나 --remove로 지운다`,
+      );
     const raw = readRaw(join(dir, name));
     const parsed = artifactSchema.safeParse(raw.kind === 'ok' ? raw.value : undefined);
     if (!parsed.success) {
       skip('형식이 다르다');
+      continue;
+    }
+    const key = uiKey(parsed.data.report, parsed.data.section);
+    const cite = cites.get(key);
+    if (!cite) {
+      skip(`${key} 소섹션이 없다`);
+      continue;
+    }
+    if (cite.from !== parsed.data.cite.from || cite.to !== parsed.data.cite.to) {
+      skip(`${key} 소섹션이 다른 내용으로 바뀌었다`);
       continue;
     }
     source ??= values();
@@ -108,7 +123,7 @@ export function readUiArtifacts(
       skip(`원문 ${moved.address} 값이 바뀌었다`);
       continue;
     }
-    out.map.set(uiKey(parsed.data.report, parsed.data.section), parsed.data);
+    out.map.set(key, parsed.data);
   }
   return out;
 }

@@ -4,7 +4,7 @@ import type { UiArtifact } from './artifact.js';
 import { programExpression } from './runtime-js.js';
 import { uiStaticHtml, uiTree } from './tree-js.js';
 
-/** 응답에 실험용 CSP를 붙일지 서버가 보는 표식 */
+/** 응답에 화면 문서용 CSP를 붙일지 서버가 보는 표식 */
 export const UI_MARK = '<!--gestalt-ui-doc-->';
 
 export interface UiHtmlContext {
@@ -30,7 +30,7 @@ export function uiDocHtml(a: UiArtifact, title: string, ctx: UiHtmlContext): str
       ? `<p><b>가정한 값</b> ${a.assumptions.map((x) => `${x.value} (${e(x.reason)})`).join(', ')}</p>`
       : '',
   ].join('');
-  return `<div class="ud"><p class="ud-kind">글을 읽은 모델이 직접 쓴 실험 화면</p>
+  return `<div class="ud"><p class="ud-kind">모델이 내용을 읽고 직접 그린 화면</p>
 <div class="ud-still ud-body">${still}</div><div class="ud-live ud-body" hidden></div>
 <div class="ud-note" role="status"><span class="ud-note-text">멈춰 있는 첫 화면이에요. gestalt digest serve로 열면 조작할 수 있어요.</span> <button type="button" class="ud-again" data-scope="button" data-part="root" hidden>다시 실행</button></div>
 ${LEGEND}${facts ? `<details class="ud-facts" data-scope="disclosure" data-part="root" data-variant="quiet"><summary data-scope="disclosure" data-part="trigger">숫자가 나온 자리</summary>${facts}</details>` : ''}

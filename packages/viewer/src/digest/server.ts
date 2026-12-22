@@ -121,7 +121,7 @@ const DIGEST_POLICY = {
 } as const;
 export const DIGEST_CSP = buildCsp(DIGEST_POLICY);
 
-/** 모델이 쓴 화면(실험)이 든 리포트에만 쓰는 정책. 마운트 스크립트 해시와 runner iframe만 더 연다 */
+/** 모델이 쓴 화면이 든 리포트에만 쓰는 정책. 마운트 스크립트 해시와 runner iframe만 더 연다 */
 export const DIGEST_UI_CSP = buildCsp({
   ...DIGEST_POLICY,
   'script-src': [...DIGEST_POLICY['script-src'], cspHash(UI_MOUNT_JS)],

@@ -72,7 +72,7 @@ const BUTTON_LOOP = `const __render = () => { const [n, setN] = useState(0); ret
   __h(3, 3, 'Text', () => ({}), () => ['지금 ' + n], {}),
 ]); }; return __render;`;
 
-describe.skipIf(!HAS_BROWSER)('실험 화면을 실제 브라우저에서', { timeout: 120_000 }, () => {
+describe.skipIf(!HAS_BROWSER)('화면 문서를 실제 브라우저에서', { timeout: 120_000 }, () => {
   let chrome: Chrome;
   let canary: Server;
   let canaryUrl = '';

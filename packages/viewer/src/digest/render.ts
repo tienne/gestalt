@@ -9,7 +9,7 @@ import { lintDigest, lintErrors, type DigestIssue } from './lint.js';
 import { renderDigestHtml } from './render-html.js';
 import { renderDigestMarkdown, renderExtensionMarkdown } from './render-md.js';
 import { findReport, reportKey } from './reports.js';
-import { isLensKind, parseDigest, type Digest, type Transcript } from './schema.js';
+import { parseDigest, type Digest, type Transcript } from './schema.js';
 import { DigestStore } from './store.js';
 import { templateMap, type DigestTemplate } from './templates.js';
 import { readUiArtifacts, uiKey } from './ui-doc/artifact.js';
@@ -105,21 +105,17 @@ export function renderToFiles(slug: string, opts: RenderFilesOptions): RenderFil
   const framesDir = store.framesDir(slug);
   const frameExists = (file: string) => existsSync(join(framesDir, file));
   const source = readLensSource(store, slug);
-  // 실험은 렌즈에서만 켠다. ui/ 폴더가 없으면 아무것도 읽지 않는다
-  const ui = isLensKind(transcript.meta.source)
-    ? readUiArtifacts(store, slug, () => new SourceValues(transcript, source))
-    : null;
-  const subs = new Set(
+  const cites = new Map(
     digest.reports.flatMap((r) =>
-      r.sections.flatMap((s) => s.subsections.map((x) => uiKey(reportKey(r.options), x.id))),
+      r.sections.flatMap((s) =>
+        s.subsections.map((x) => [uiKey(reportKey(r.options), x.id), x.cite] as const),
+      ),
     ),
   );
-  for (const key of ui?.map.keys() ?? []) {
-    if (!subs.has(key)) ui!.warnings.push(`실험 화면을 붙일 소섹션이 없다: ${key}`);
-  }
+  const ui = readUiArtifacts(store, slug, cites, () => new SourceValues(transcript, source));
   const { html, warnings } = renderDigestHtml(digest, transcript, {
     source,
-    uiDocs: ui?.map,
+    uiDocs: ui.map,
     ...slideContext,
     omitCrops: opts.omitCrops,
     frameExists,

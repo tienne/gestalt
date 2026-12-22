@@ -286,7 +286,7 @@ export async function lensContextInputCommand(
   }
 }
 
-/** 모델이 직접 쓴 소섹션 화면(실험). 오류가 있으면 저장하지 않고 줄 번호와 함께 돌려준다 */
+/** 모델이 직접 쓴 소섹션 화면. 오류가 있으면 저장하지 않고 줄 번호와 함께 돌려준다 */
 export async function lensUiCommand(
   slug: string,
   opts: LensCommonOptions & { section: string; file?: string; report?: string; remove?: boolean },
@@ -296,7 +296,7 @@ export async function lensUiCommand(
     if (opts.remove) {
       const removed = removeUiDoc(rootOf(opts), slug, { section, report });
       if (opts.json) console.log(JSON.stringify({ removed }, null, 2));
-      else console.log(removed ? `지웠어요: ${section}` : `지울 실험 화면이 없어요: ${section}`);
+      else console.log(removed ? `지웠어요: ${section}` : `지울 화면 문서가 없어요: ${section}`);
       return;
     }
     if (!opts.file) throw new Error('--file이나 --remove가 있어야 해요');

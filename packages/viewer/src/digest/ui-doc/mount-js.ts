@@ -6,7 +6,7 @@ import { UI_TREE_JS } from './tree-js.js';
 const BACKUP_MS = 2_000;
 
 /**
- * 뷰어 본문에서 도는 코드. 실험 소섹션이 화면 가까이 오면 runner를 띄우고 받은 트리를 DOM에 맞춘다.
+ * 뷰어 본문에서 도는 코드. 화면 문서가 화면 가까이 오면 runner를 띄우고 받은 트리를 DOM에 맞춘다.
  * 요소는 key로 찾아 그대로 써서 슬라이더를 끄는 동안 포커스와 값이 남는다.
  * 트리에서 온 글자는 textContent와 setAttribute로만 넣는다
  */

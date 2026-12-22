@@ -2,10 +2,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DIGEST_CSP, DIGEST_UI_CSP, DigestServer } from '#viewer/digest/server.js';
+import { renderToFiles } from '#viewer/digest/render.js';
 import { UI_MARK } from '#viewer/digest/ui-doc/render-ui.js';
 import { RUNNER_CSP, RUNNER_PATH } from '#viewer/digest/ui-doc/runner.js';
-import { removeUiDoc } from '#viewer/lens/ui.js';
+import { applyUiDoc, removeUiDoc } from '#viewer/lens/ui.js';
 import { LENS_SLUG } from '../lens/fixture.js';
+import { sampleDigest, sampleTranscript, SLUG } from './fixture.js';
 import { GOOD_DOC, lensRoot, UI_REPORT } from './ui-doc-fixture.js';
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -26,7 +28,7 @@ async function serve(root: string) {
 const directives = (csp: string) =>
   new Map(csp.split(';').map((d) => [d.trim().split(' ')[0]!, d.trim().split(' ').slice(1)]));
 
-describe('실험을 켜고 끄기', () => {
+describe('화면 문서를 붙이고 떼기', () => {
   it('붙였다가 지우면 HTML이 처음과 같아진다', async () => {
     const r = fresh();
     r.render();
@@ -62,13 +64,43 @@ describe('실험을 켜고 끄기', () => {
     expect(r.html()).not.toContain(UI_MARK);
   });
 
+  it('리포트를 다시 써서 소섹션이 바뀌거나 없어지면 건너뛰고 남은 문서는 지울 수 있다', async () => {
+    const r = fresh();
+    const { path } = await r.apply('s1-1', GOOD_DOC);
+    const skipped = () => r.render().warnings.filter((w) => w.includes('건너뛰었다'));
+    // 범위가 다른 옛 리포트에 붙었던 문서로 만든다
+    const artifact = JSON.parse(readFileSync(path!, 'utf8')) as { cite: { to: number } };
+    artifact.cite.to += 1;
+    writeFileSync(path!, JSON.stringify(artifact));
+    expect(skipped()).toEqual([expect.stringContaining('다른 내용으로 바뀌었다')]);
+    const digest = r.store.loadDigest(LENS_SLUG);
+    digest.reports[0]!.sections[0]!.subsections[0]!.id = 's1-9';
+    r.store.saveDigest(digest);
+    expect(skipped()).toEqual([expect.stringContaining('소섹션이 없다')]);
+    expect(r.html()).not.toContain(UI_MARK);
+    expect(removeUiDoc(r.root, LENS_SLUG, { section: 's1-1' })).toBe(true);
+    expect(skipped()).toEqual([]);
+  });
+
+  it('영상 요약에는 뷰어가 먼저 여는 보통 리포트에 붙는다', async () => {
+    const r = fresh();
+    mkdirSync(r.store.dir(SLUG), { recursive: true });
+    r.store.saveTranscript(sampleTranscript());
+    r.store.saveDigest(sampleDigest());
+    const doc = '<Text>자막 문장에서 가져온 설명이다.</Text>';
+    const got = await applyUiDoc(r.root, SLUG, { section: 's1-1', doc });
+    expect(got).toMatchObject({ saved: true, report: 'default-normal-ko' });
+    renderToFiles(SLUG, { repoRoot: r.root });
+    expect(readFileSync(join(r.store.dir(SLUG), 'digest.html'), 'utf8')).toContain(UI_MARK);
+  });
+
   it('없는 소섹션에는 붙이지 않는다', async () => {
     await expect(fresh().apply('s9-9', GOOD_DOC)).rejects.toThrow('s9-9');
   });
 });
 
 describe('응답 정책', () => {
-  it('실험이 든 리포트만 iframe과 마운트 스크립트를 더 연다', async () => {
+  it('화면 문서가 든 리포트만 iframe과 마운트 스크립트를 더 연다', async () => {
     const r = fresh();
     r.render();
     const get = await serve(r.root);

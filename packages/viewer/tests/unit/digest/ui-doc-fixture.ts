@@ -28,6 +28,12 @@ export const GOOD_DOC = `노드 수를 늘리면 **NMI**가 얼마나 오르는�
 </Box>
 `;
 
+const citeOf = (section: string) => {
+  const subs = lensReport().sections.flatMap((s) => s.subsections);
+  const { from, to } = subs.find((s) => s.id === section)!.cite;
+  return { from, to };
+};
+
 /** 렌즈 리포트 하나를 새 폴더에 만든다 */
 export function lensRoot() {
   const root = resolve('.gestalt-test', `ui-doc-${randomUUID()}`);
@@ -50,7 +56,16 @@ export function lensRoot() {
       saveUiArtifact(
         store,
         LENS_SLUG,
-        { report: UI_REPORT, section, code, first, assumptions: [], sources: [], diagrams: [] },
+        {
+          report: UI_REPORT,
+          section,
+          cite: citeOf(section),
+          code,
+          first,
+          assumptions: [],
+          sources: [],
+          diagrams: [],
+        },
         '',
       );
     },

@@ -76,7 +76,7 @@ export interface RenderHtmlOptions extends Partial<SlideContext> {
    * 0이나 false일 때만 끈다. 저장된 HTML에 링크가 남으므로 끄고 나면 다시 렌더해야 한다
    */
   externalFonts?: boolean;
-  /** 모델이 직접 쓴 소섹션 화면(실험). 키는 uiKey(리포트 키, 소섹션 id)다. 비면 출력이 그대로다 */
+  /** 모델이 직접 쓴 소섹션 화면. 키는 uiKey(리포트 키, 소섹션 id)다. 비면 출력이 그대로다 */
   uiDocs?: ReadonlyMap<string, UiArtifact>;
 }
 

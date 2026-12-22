@@ -25,7 +25,7 @@ export function uiDocGuide(): string {
       ].join('\n'),
     )
     .join('\n');
-  return `# 소섹션 화면을 직접 쓰는 법 (실험)
+  return `# 소섹션 화면을 직접 쓰는 법
 
 문서 하나가 소섹션 하나의 화면이다. 마크다운과 JSX, {@body ...}를 섞어 쓴다.
 
@@ -62,7 +62,7 @@ export function uiDocGuide(): string {
 - 개수가 바뀌는 점은 가장 많을 때도 그림 안에 들어오게 줄을 나눠 놓는다
 
 ## 숫자
-- 원문 숫자는 src()로만 가져온다. 표 칸은 src("t2.r3.c1")(r0이 머리줄), 문단은 src("p12", 0.35)처럼 숫자를 같이 적는다. 문단 번호는 transcript.json의 i, 표 id는 source.json에 있다
+- 원문 숫자는 src()로만 가져온다. 표 칸은 src("t2.r3.c1")(r0이 머리줄), 문단은 src("p12", 0.35)처럼 숫자를 같이 적는다. 문단 번호는 transcript.json의 i, 표 id는 source.json에 있다. 영상은 자막 문장이 문단이고 표가 없다
 - srcRows("t2", { name: "c0", score: "c2" })는 머리줄을 뺀 표를 객체 배열로 바꾼다. 일부 줄만 쓰려면 srcRows("t2", { ... }, 1, 4)처럼 첫 줄과 끝 줄을 더 적는다
 - 원문에 없는 숫자는 assume(값, "왜 이 값인지")로 적는다. 슬라이더 값은 늘 가정값으로 표시된다
 - 글 안에 숫자를 그냥 적으면 원문과 대조한다. 원문에 없으면 오류다

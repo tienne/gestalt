@@ -1,4 +1,4 @@
-/** 실험 화면이 있는 리포트에만 싣는 스타일 */
+/** 화면 문서가 있는 리포트에만 싣는 스타일 */
 export const UI_DOC_CSS = `
 .ud{position:relative;margin:16px 0;border:1px solid var(--line);border-radius:var(--gestalt-radius-panel);background:var(--gestalt-color-background);padding:10px 14px}
 .ud-kind,.ud-side>.ud-side-name{margin:0 0 6px;color:var(--muted);font-size:var(--gestalt-type-caption-size)}
