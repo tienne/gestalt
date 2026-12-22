@@ -18,11 +18,8 @@ export interface TrustedEntry {
   location?: RepoCodeLocation;
   /** 그 명령을 주운 파일(레포 상대 경로) */
   file?: string;
-  /**
-   * 레포가 정한 타깃, 레시피, 스크립트, 셸 파일이면 그 자리. `pnpm ship`과 `pnpm run ship`처럼 부르는 꼴만
-   * 다른 항목은 값이 같다. 이름이 `run`이어도 뒤 단어를 돌릴 명령이 아니라 인자로 보게 하는 데 쓴다
-   */
-  target?: string;
+  /** 레포가 정한 타깃, 레시피, 스크립트, 셸 파일인가. 이름이 `run`이어도 뒤 단어를 인자로 본다 */
+  isRepoTarget?: boolean;
 }
 
 /** 목록 항목의 첫 토큰으로 오면 버리는 단어. 셸 문법이거나 뒤에 아무 명령이나 붙일 수 있다 */
@@ -106,7 +103,7 @@ const RUNNER_VALUE_OPTIONS = new Set([
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree']);
 
 /** 뒤에 오는 명령이나 스크립트를 돌리는 하위 명령. 이 말만으로는 무엇을 돌릴지 안 정해진다 */
-export const RUNS_WHAT_FOLLOWS = new Set([
+const RUNS_WHAT_FOLLOWS = new Set([
   'exec',
   'dlx',
   'x',
@@ -118,7 +115,7 @@ export const RUNS_WHAT_FOLLOWS = new Set([
 ]);
 
 /** 무엇을 돌릴지 뒤에 오는 인자가 정하는 명령 */
-export interface Launcher {
+interface Launcher {
   /** 다음 단어를 값으로 받는 옵션 */
   valueOptions: ReadonlySet<string>;
   /** 값을 안 받는 게 확실한 옵션 */
@@ -316,7 +313,7 @@ export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): bo
   if (entry.tokens.length === 1) return !EXACT_WHEN_ALONE.has(basename(entry.tokens[0]!));
   // 레포가 정한 타깃, 레시피, 스크립트, 셸 파일이면 이름이 `run`이나 `compose` 같은 말이어도 뒤 단어를 인자로 보고 믿는다.
   // make와 just에서는 뒤 단어가 다른 타깃일 수 있지만(`make run deploy`) 알려진 한계로 둔다
-  if (entry.target !== undefined) return true;
+  if (entry.isRepoTarget) return true;
   // `mise exec`처럼 표에 없는 도구도 이런 말로 끝나면 뒤에 아무 명령이나 온다. `vitest run`은 옵션과 테스트 파일만 받는다
   const words = entry.tokens.filter((t) => t !== '--');
   if (!RUNS_WHAT_FOLLOWS.has(words.at(-1) ?? '')) return true;
@@ -399,7 +396,7 @@ const TRIPLE_QUOTE = /'''|"""|```/;
 
 const ENDS_WITH_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
 
-export interface CommandLinesOptions {
+interface CommandLinesOptions {
   /** 레시피 밖으로 나온 줄인가. 레시피에서 연 heredoc과 따옴표는 레시피가 끝나면 같이 끝난다 */
   endsRecipe?: (line: string) => boolean;
   /**
@@ -408,10 +405,6 @@ export interface CommandLinesOptions {
    * justfile 변수 값은 여러 줄이 될 수 있어서 그 안의 `Usage:` 같은 줄이 새 레시피처럼 보인다
    */
   startsRecipe?: (line: string) => boolean;
-  /** 어디까지가 명령인지 확실하지 않은 줄 뒤도 읽는다. 믿을 명령을 모으는 자리에서는 안 켠다 */
-  readsPastUnclear?: boolean;
-  /** heredoc 본문도 남긴다. 본문을 닫는 줄은 뺀다 */
-  keepsBodies?: boolean;
 }
 
 /**
@@ -433,7 +426,7 @@ export function commandLines(text: string, options: CommandLinesOptions = {}): s
     out.push(line);
     const read = readLine(line);
     heredocs = read.heredocs;
-    gaveUp = !read.isClear && !options.readsPastUnclear;
+    gaveUp = !read.isClear;
     if (options.startsRecipe) {
       const isTopLevel = options.endsRecipe?.(line) ?? false;
       const opensString = gaveUp || TRIPLE_QUOTE.test(stripComment(line));
@@ -456,7 +449,7 @@ export function commandLines(text: string, options: CommandLinesOptions = {}): s
       if (!isJoined && (open.stripTabs ? line.replace(/^\t+/, '') : line) === open.end) {
         heredocs.shift();
         previous = '';
-      } else if (options.keepsBodies) out.push(line);
+      }
       continue;
     }
     // 주석 끝의 역슬래시는 다음 줄을 안 잇는다

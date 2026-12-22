@@ -259,7 +259,7 @@ describe('matchesEntry', () => {
       ],
       [entriesFromJustfile('run:\n    echo ok\n', 'justfile'), ['just', 'run', 'a']],
       [
-        [{ ...entry('pnpm', 'run', 'compose'), target: 'package.json#compose' }],
+        [{ ...entry('pnpm', 'run', 'compose'), isRepoTarget: true }],
         ['pnpm', 'run', 'compose', 'up'],
       ],
     ];
@@ -709,7 +709,7 @@ describe('빌드 파일', () => {
     ].join('\n');
     const entries = entriesFromJustfile(just, 'justfile');
     expect(joined(entries)).toEqual(['just test', 'cargo test', 'just py']);
-    expect(entries[0]!.target).toBe('justfile#test');
+    expect(entries.map((e) => e.isRepoTarget ?? false)).toEqual([true, false, true]);
   });
 
   it.each([

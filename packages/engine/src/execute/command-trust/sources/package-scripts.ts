@@ -267,8 +267,7 @@ export function entriesFromPackageJson(
 
   for (const [name, body] of Object.entries(scripts)) {
     if (typeof body !== 'string') continue;
-    for (const tokens of scriptForms(name))
-      out.push({ ...base, target: `${file}#${name}`, tokens });
+    for (const tokens of scriptForms(name)) out.push({ ...base, isRepoTarget: true, tokens });
     entriesFromLine(body, base, out);
   }
   return out;

@@ -6,7 +6,7 @@ export function entriesFromShellScript(text: string, file: string): TrustedEntry
   const out: TrustedEntry[] = [];
   for (const path of [file, `./${file}`]) {
     for (const runner of [[], ['bash'], ['sh']]) {
-      out.push({ ...base, target: file, tokens: [...runner, path] });
+      out.push({ ...base, isRepoTarget: true, tokens: [...runner, path] });
     }
   }
   for (const line of commandLines(text)) {
