@@ -248,7 +248,7 @@ function findTarget(
     if (launcher.valueOptions.has(option)) return true;
     // `bash -eo pipefail`처럼 묶어 쓴 옵션
     if (launcher.readsStdin === 'shell' && /^-[a-zA-Z]*[oO]$/.test(option)) return true;
-    // 무엇이든 받는 말로 끝나는 항목이면 모르는 옵션 뒤의 단어도 옵션 값으로 본다. `uv -q run python`의 run은 하위 명령이다
+    // 무엇이든 받는 말로 끝나는 항목이면 모르는 옵션 뒤의 단어도 옵션 값으로 본다. 다만 하위 명령은 값으로 안 본다(`uv -q run python`의 run)
     return endsOpen && !launcher.flags?.has(option) && !launcher.runWords?.has(next);
   };
   let isCommand = launcher.runsFirstWord ?? false;
@@ -323,7 +323,7 @@ export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): bo
   if (!startsWithTokens(tokens, entry.tokens)) return false;
   if (tokens.length === entry.tokens.length) return true;
   if (entry.tokens.length === 1) return !EXACT_WHEN_ALONE.has(basename(entry.tokens[0]!));
-  // 레포가 정한 타깃이나 스크립트의 이름이 `run`이면 뒤에는 그 타깃이나 스크립트에 넘길 인자만 온다
+  // 레포가 정한 타깃, 레시피, 스크립트, 셸 파일이면 이름이 `run`이나 `compose` 같은 말이어도 뒤에는 거기 넘길 인자만 온다
   if (entry.target !== undefined) return true;
   // `mise exec`처럼 표에 없는 도구도 이런 말로 끝나면 뒤에 아무 명령이나 온다. `vitest run`은 옵션과 테스트 파일만 받는다
   const words = entry.tokens.filter((t) => t !== '--');
@@ -411,7 +411,7 @@ export interface CommandLinesOptions {
   /** 레시피 밖으로 나온 줄인가. 레시피에서 연 heredoc과 따옴표는 레시피가 끝나면 같이 끝난다 */
   endsRecipe?: (line: string) => boolean;
   /**
-   * 레시피를 여는 줄인가. 주면 레시피 밖에서 안 닫힌 따옴표나 괄호 뒤를 파일 끝까지 버린다.
+   * 레시피를 여는 줄인가. 주면 레시피 밖에서 안 닫힌 따옴표나 괄호가 있거나 따옴표 셋이 나온 줄(닫혔어도) 뒤를 파일 끝까지 버린다.
    * justfile 변수 값은 여러 줄이 될 수 있어서 그 안의 `Usage:` 같은 줄이 새 레시피처럼 보인다
    */
   startsRecipe?: (line: string) => boolean;
