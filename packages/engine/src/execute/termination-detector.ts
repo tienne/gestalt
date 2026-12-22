@@ -9,41 +9,52 @@ import {
   EVOLVE_MAX_CONTEXTUAL,
 } from '#core/core/constants.js';
 
-interface TerminationInput {
-  evolutionHistory: EvolutionGeneration[];
+interface SuccessInput {
   currentScore: number;
   currentGoalAlignment: number;
-  structuralFixCount: number;
-  contextualCount: number;
+  /** 가장 최근 평가에서 명령 검사에 실패한 AC가 있는지. 있으면 점수가 높아도 성공이 아니다 */
+  hasFailedAcCheck?: boolean;
   /** 성공 판정 기준값. 없으면 상수 기본값을 쓴다 */
   successThreshold?: number;
   goalAlignmentThreshold?: number;
+}
+
+interface TerminationInput extends SuccessInput {
+  evolutionHistory: EvolutionGeneration[];
+  structuralFixCount: number;
+  contextualCount: number;
+}
+
+export function meetsSuccessCondition({
+  currentScore,
+  currentGoalAlignment,
+  hasFailedAcCheck = false,
+  successThreshold = EVOLVE_SUCCESS_THRESHOLD,
+  goalAlignmentThreshold = EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
+}: SuccessInput): boolean {
+  return (
+    !hasFailedAcCheck &&
+    currentScore >= successThreshold &&
+    currentGoalAlignment >= goalAlignmentThreshold
+  );
 }
 
 /**
  * Termination Detector — 진화 루프 종료 조건을 검사한다.
  *
  * 종료 조건 (우선순위 순):
- * 1. Success: overallScore ≥ threshold AND goalAlignment ≥ threshold
+ * 1. Success: overallScore ≥ threshold AND goalAlignment ≥ threshold AND 실패한 명령 검사 없음
  * 2. Hard Cap: structural fix ≥ MAX_STRUCTURAL_FIX 또는 contextual ≥ MAX_CONTEXTUAL
  * 3. Stagnation: 연속 N회 delta < threshold
  * 4. Oscillation: 연속 N회 score가 오르내림 반복
  */
 export function checkTermination(input: TerminationInput): TerminationCondition | null {
-  const {
-    evolutionHistory,
-    currentScore,
-    currentGoalAlignment,
-    structuralFixCount,
-    contextualCount,
-    successThreshold = EVOLVE_SUCCESS_THRESHOLD,
-    goalAlignmentThreshold = EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
-  } = input;
+  const { evolutionHistory, currentScore, structuralFixCount, contextualCount } = input;
 
   const scoreHistory = [...evolutionHistory.map((g) => g.evaluationScore), currentScore];
 
   // 1. Success
-  if (currentScore >= successThreshold && currentGoalAlignment >= goalAlignmentThreshold) {
+  if (meetsSuccessCondition(input)) {
     return {
       reason: 'success',
       scoreHistory,

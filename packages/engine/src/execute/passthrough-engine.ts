@@ -20,7 +20,9 @@ import { ExecuteError } from '#core/core/errors.js';
 import { type Result } from '#core/core/result.js';
 import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '#core/core/constants.js';
 import { EventStore } from '#core/events/store.js';
+import { hasFailedAcCheck } from './ac-checks.js';
 import { ExecuteSessionManager } from './session.js';
+import { meetsSuccessCondition } from './termination-detector.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import type { RoleAgentRegistry } from '../agent/role-agent-registry.js';
 import type { LateralResult } from '#core/resilience/types.js';
@@ -133,6 +135,20 @@ export class PassthroughExecuteEngine {
   /** 평가 성공 판정 기준값. 설정이 없으면 상수 기본값이다 */
   getEvaluateThresholds(): { success: number; goalAlignment: number } {
     return this.evaluateThresholds;
+  }
+
+  /** 마지막 평가가 성공 조건을 채웠는지. evolve가 종료를 정할 때와 같은 조건을 쓴다 */
+  meetsSuccessCondition(
+    session: Pick<ExecuteSession, 'evaluationResult' | 'acCheckRuns'>,
+  ): boolean {
+    if (!session.evaluationResult) return false;
+    return meetsSuccessCondition({
+      currentScore: session.evaluationResult.overallScore,
+      currentGoalAlignment: session.evaluationResult.goalAlignment,
+      hasFailedAcCheck: hasFailedAcCheck(session),
+      successThreshold: this.evaluateThresholds.success,
+      goalAlignmentThreshold: this.evaluateThresholds.goalAlignment,
+    });
   }
 
   resumePlanning(session: ExecuteSession): ExecuteContext | undefined {

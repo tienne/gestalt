@@ -1148,6 +1148,29 @@ export function replayStore(
 }
 
 /**
+ * 저장소를 만들지 않고 워커 목록만 읽는다. 저장소가 없으면 워커도 없다.
+ *
+ * 저장소가 있는데 못 읽으면 빈 목록이 아니라 오류를 던진다. 워커가 없는 것과 모르는 것을 부른 쪽이
+ * 가를 수 있어야 해서다. listSegments는 못 읽는 폴더도 빈 목록으로 넘기므로 여기서 먼저 확인한다.
+ */
+export function readWorkers(dir: string): Worker[] {
+  if (!canList(dir)) return [];
+  canList(join(dir, SEGMENTS_DIR));
+  return Object.values(replayStore(dir).workers);
+}
+
+/** 디렉토리가 없으면 false, 있는데 못 읽으면 던진다 */
+function canList(dir: string): boolean {
+  try {
+    readdirSync(dir);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw e;
+  }
+}
+
+/**
  * 반영해도 되는 바이트 수. 마지막 줄바꿈까지가 기본이다. 줄바꿈 없이 끝난 마지막 줄도 JSON으로 읽히면
  * `replay`가 그 줄을 적용하므로 포함한다. 여기서 빼면 반영한 길이 뒤에 남은 줄로 보고 지울 때 버린다
  */

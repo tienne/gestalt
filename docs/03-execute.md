@@ -96,9 +96,9 @@ stateDiagram-v2
     evaluate --> evaluate : structural → contextual (2-Call)
   }
 
-  Evaluate --> [*] : score ≥ 0.85 → completed
+  Evaluate --> [*] : score ≥ 0.85, 실패한 명령 검사 없음 → completed
   Evaluate --> EvolveStructural : structural 실패
-  Evaluate --> Evolve : score < 0.85
+  Evaluate --> Evolve : score < 0.85 또는 명령 검사 실패
 
   state EvolveStructural {
     evolve_fix --> evolve_fix : (fixTasks 제출)
