@@ -388,6 +388,26 @@ describe('mergeCriteriaPatch', () => {
     expect(mergeCriteriaPatch(current, patch, 1).changes.modified).toEqual([]);
   });
 
+  it('test AC에서 verifyBy를 빼고 check 문자열만 바꿀 수 있다', () => {
+    const current: AcceptanceCriterion[] = [
+      { id: 'AC-1', criterion: '가', verifyBy: 'test', check: 'a.test.ts > 가' },
+    ];
+    const patch = [{ id: 'AC-1', criterion: '가', check: 'b.test.ts > 가' }];
+    expect(findCriteriaPatchErrors(current, patch)).toEqual([]);
+    expect(mergeCriteriaPatch(current, patch, 1).next[0]!.check).toBe('b.test.ts > 가');
+  });
+
+  it.each([
+    ['새 AC의 객체 check', { criterion: '새 기준', check: { run: 'pnpm build' } }],
+    ['새 AC의 문자열 check', { criterion: '새 기준', check: 'pnpm build' }],
+    ['manual AC의 객체 check', { id: 'AC-1', criterion: '가', check: { run: 'pnpm build' } }],
+    ['manual AC의 문자열 check', { id: 'AC-1', criterion: '가', check: 'pnpm build' }],
+  ])('verifyBy 없이 %s만 실은 패치는 verifyBy를 달라고 거부한다', (_name, entry) => {
+    expect(findCriteriaPatchErrors(threeAcs(), [entry])).toEqual([
+      expect.stringMatching(/^acceptanceCriteria\[0\]\.check: .*verifyBy/),
+    ]);
+  });
+
   it('물려받은 뒤에도 생성 규칙에 걸리는 check는 거부한다', () => {
     const entries: AcceptanceCriterionInput[] = [
       { id: 'AC-1', criterion: '가', verifyBy: 'command' },

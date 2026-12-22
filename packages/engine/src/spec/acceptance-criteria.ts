@@ -217,7 +217,8 @@ function resolvePatchCheck(
 
 /**
  * 패치 AC 목록에서 머지할 수 없는 항목을 찾는다. 현재 스펙에 없는 id, 패치 안에서 겹치는 id,
- * 생성 때와 같은 규칙에 걸리는 check, 새로 붙일 번호가 상한을 넘는 항목이다.
+ * 생성 때와 같은 규칙에 걸리는 check, verifyBy 없이 check만 실어 manual이 되는 항목, 새로 붙일 번호가
+ * 상한을 넘는 항목이다. verifyBy 없는 check를 받아 주면 check가 말없이 버려진다.
  * check는 현재 값을 물려받은 뒤의 값을 본다. 비어 있으면 머지할 수 있다.
  */
 export function findCriteriaPatchErrors(
@@ -233,7 +234,11 @@ export function findCriteriaPatchErrors(
     const existing = entry.id === undefined ? undefined : byId.get(entry.id);
     const { verifyBy, check } = resolvePatchCheck(entry, existing);
     const problem = findCheckProblem(verifyBy, check);
-    if (problem) {
+    if (entry.verifyBy === undefined && verifyBy === 'manual' && check !== undefined) {
+      errors.push(
+        `acceptanceCriteria[${i}].check: set verifyBy to "test" or "command" to use this check`,
+      );
+    } else if (problem) {
       errors.push(`acceptanceCriteria[${i}].${problem.path.join('.')}: ${problem.message}`);
     }
     if (entry.id === undefined) return;
