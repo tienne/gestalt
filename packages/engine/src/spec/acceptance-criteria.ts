@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
+  AC_JUDGE,
   AC_VERIFY_BY,
   type AcChanges,
   type AcCheckInput,
@@ -29,8 +30,6 @@ export {
 } from '#core/core/acceptance-criteria.js';
 
 // ─── 입력 스키마 ────────────────────────────────────────────────
-
-const AC_JUDGE = ['exit-code', 'human'] as const;
 
 const acceptanceCriterionRecordInputSchema = z.object({
   id: z.string().optional(),

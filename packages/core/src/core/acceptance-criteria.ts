@@ -1,4 +1,4 @@
-import type { AcceptanceCriterion, AcJudge, AcVerification } from './types.js';
+import { AC_JUDGE, type AcceptanceCriterion, type AcJudge, type AcVerification } from './types.js';
 
 // AC 레코드를 다루는 순수 함수. core의 lateral 프롬프트와 engine이 같이 써야 해서 core에 둔다.
 // Zod 입력 스키마와 패치 머지는 engine의 spec/acceptance-criteria.ts에 있다.
@@ -62,8 +62,9 @@ export function acRunProblem(run: string): string | null {
 function toCommandVerification(check: unknown): AcVerification | null {
   const { run, judge = DEFAULT_JUDGE } = isRecord(check) ? check : { run: check };
   if (typeof run !== 'string' || acRunProblem(run) !== null) return null;
-  if (judge !== 'exit-code' && judge !== 'human') return null;
-  return { verifyBy: 'command', check: { run, judge } };
+  const knownJudge = AC_JUDGE.find((value) => value === judge);
+  if (knownJudge === undefined) return null;
+  return { verifyBy: 'command', check: { run, judge: knownJudge } };
 }
 
 /**
