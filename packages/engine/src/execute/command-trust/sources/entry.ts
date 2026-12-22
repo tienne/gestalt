@@ -12,8 +12,9 @@ export type TrustSource =
 export type RepoCodeLocation = 'docs' | 'shell-script' | 'build-file' | 'exec-sync';
 
 /**
- * 항목 뒤에 더 붙은 단어 가운데 믿을 것. `any`는 옵션만 아니면 다 믿는다. `inputs`는 레포 밖을 가리키는 단어를 빼고
- * `paths`는 거기서 `src/a.test.ts`처럼 경로로 보이는 단어만 남긴다. `none`이면 똑같은 명령만 믿는다
+ * 항목 뒤에 더 붙은 단어 가운데 믿을 것. `any`는 옵션만 아니면 다 믿는다. `inputs`는 레포 밖을 가리키는 단어와
+ * 글롭이나 중괄호, 역슬래시가 든 단어를 빼고 `paths`는 거기서 `src/a.test.ts`처럼 경로로 보이는 단어만 남긴다.
+ * `none`이면 똑같은 명령만 믿는다
  */
 export type TrailingWords = 'any' | 'inputs' | 'paths' | 'none';
 
@@ -217,24 +218,27 @@ export const EXACT_WHEN_ALONE = new Set([
 ]);
 
 /**
- * 뒤에 붙는 단어가 검사할 파일이나 이름 필터뿐인 호출. 여기 없는 호출은 항목과 똑같은 명령일 때만 믿는다.
+ * 뒤에 붙는 단어가 검사할 파일이나 이름 필터뿐인 호출. `trailingWords`가 없는 항목은 여기 없는 호출이면 똑같은
+ * 명령일 때만 믿는다.
  * `adb shell`이나 `flyway migrate`처럼 뒤 단어가 명령이나 타깃이 되는 도구는 다 적을 수 없어서 믿을 쪽을 적는다.
- * `cspell init`처럼 하위 명령이 있거나 받은 파일을 그대로 실행하는 도구는 넣지 않는다
+ * `cspell init`처럼 하위 명령이 있거나 인자로 넘긴 파일을 그대로 실행하는 도구, `go test all`처럼 뒤 단어가
+ * 레포 밖 패키지 이름이 되는 도구는 넣지 않는다
  */
 export const INPUT_CALLS: readonly string[] = [
   ...['jest', 'eslint', 'prettier', 'stylelint', 'oxlint', 'tsc'],
   ...['mypy', 'pyright', 'black', 'flake8', 'isort', 'pylint', 'rubocop'],
   ...['shellcheck', 'hadolint', 'actionlint', 'yamllint'],
   ...['vitest run', 'playwright test', 'biome check', 'biome lint', 'ruff check'],
-  ...['cargo test', 'go test', 'go vet', 'golangci-lint run'],
+  ...['cargo test', 'golangci-lint run'],
 ];
 
 /**
- * 받은 파일을 그대로 실행하는 테스트 호출. `node --test scripts/deploy.mjs`는 테스트가 아닌 파일도 돌린다.
- * `test` 스크립트의 본문일 때만 뒤 단어를 믿는다
+ * 인자로 넘긴 파일을 그대로 실행하는 테스트 호출. `node --test scripts/deploy.mjs`는 테스트가 아닌 파일도 돌린다.
+ * `test` 스크립트의 본문일 때만 뒤 단어를 믿는다. PHPUnit 8은 단어를 클래스 이름으로도 읽어서 `_tmp_x`가
+ * `/tmp/x.php`를 가리킬 수 있어 뺐다
  */
 export const TEST_FILE_CALLS: readonly string[] = [
-  ...['pytest', 'python -m pytest', 'python3 -m pytest', 'rspec', 'phpunit', 'bats'],
+  ...['pytest', 'python -m pytest', 'python3 -m pytest', 'rspec', 'bats'],
   ...['node --test', 'tsx --test', 'node --import tsx --test'],
   ...['bun test', 'mix test', 'react-scripts test'],
 ];
@@ -358,16 +362,26 @@ function startsWithCall(tokens: readonly string[], calls: readonly string[]): bo
   return calls.some(startsWith(prefix ? tokens.slice(prefix.split(' ').length) : tokens));
 }
 
-/** `eslint --config`처럼 옵션에서 끝나면 뒤 단어가 옵션 값이 된다 */
-const endsWithOption = (tokens: readonly string[]): boolean => !!tokens.at(-1)?.startsWith('-');
+/**
+ * 뒤 단어를 파일이나 필터로만 받는 호출인가. `jest --reporters default`처럼 값을 여러 개 받는 옵션이 있으면
+ * 뒤 단어가 옵션 값이 돼서 옵션이 하나라도 있으면 아니라고 본다
+ */
+const takesOnlyInputs = (tokens: readonly string[]): boolean =>
+  startsWithCall(tokens, INPUT_CALLS) && !tokens.some((t) => t.startsWith('-'));
 
-/** 레포 밖을 가리키거나 `@args.txt`처럼 인자를 파일에서 읽히는 단어. eslint는 받은 파일이 있는 폴더의 설정까지 실행한다 */
+/** 레포 밖을 가리키거나 `@args.txt`처럼 인자를 파일에서 읽히는 단어. eslint는 인자로 넘긴 파일이 있는 폴더의 설정까지 실행한다 */
 const LEAVES_REPO = /^[/~@]|(?:^|\/)\.\.(?:\/|$)|:\/\//;
+/**
+ * `{..,src}/a.mjs`처럼 따옴표로 감싼 글롭과 중괄호는 도구가 직접 펼쳐 레포 밖 파일에 닿는다. 글롭을 푸는 도구는
+ * `..\/a.mjs`의 역슬래시도 지우고 읽는다
+ */
+const GLOB_CHARS = /[{}()*?[\]\\]/;
 
 function trustsWord(word: string, allowed: TrailingWords): boolean {
   if (allowed === 'none' || word.startsWith('-')) return false;
   if (allowed === 'any') return true;
-  return !LEAVES_REPO.test(word) && (allowed === 'inputs' || /[/.]/.test(word));
+  if (LEAVES_REPO.test(word) || GLOB_CHARS.test(word)) return false;
+  return allowed === 'inputs' || /[/.]/.test(word);
 }
 
 /**
@@ -378,8 +392,7 @@ export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): bo
   if (!startsWithTokens(tokens, entry.tokens)) return false;
   const words = tokens.slice(entry.tokens.length);
   if (words.length === 0) return true;
-  const takesInputs = startsWithCall(entry.tokens, INPUT_CALLS) && !endsWithOption(entry.tokens);
-  const allowed = entry.trailingWords ?? (takesInputs ? 'inputs' : 'none');
+  const allowed = entry.trailingWords ?? (takesOnlyInputs(entry.tokens) ? 'inputs' : 'none');
   return words.every((w) => trustsWord(w, allowed));
 }
 
@@ -395,8 +408,8 @@ function runsScriptFile(tokens: readonly string[]): boolean {
 
 /**
  * `package.json` 스크립트 뒤에 붙은 단어 가운데 믿을 것. 덧붙은 단어는 본문의 마지막 명령 뒤에 이어지므로 그 명령으로
- * 정한다. `"tsx": "tsx"`가 있다고 `pnpm tsx x.ts`까지 믿지 않게 한다. 본문이 스크립트 파일이나 받은 파일을 실행하는
- * 테스트 도구를 부르면 스크립트 이름이 `test`일 때만 믿는다
+ * 정한다. `"tsx": "tsx"`가 있다고 `pnpm tsx x.ts`까지 믿지 않게 한다. 본문이 스크립트 파일이나 인자로 넘긴 파일을
+ * 실행하는 테스트 도구를 부르면 스크립트 이름이 `test`일 때만 믿는다
  */
 export function scriptTrailingWords(name: string, body: string): TrailingWords {
   const { fragments, unsplittable } = splitCommand(body);
@@ -406,10 +419,8 @@ export function scriptTrailingWords(name: string, body: string): TrailingWords {
   const start = last.tokens.findIndex((t) => !ASSIGNMENT.test(t) && !KEEPS_COMMAND.has(t));
   if (start < 0) return 'none';
   const tokens = last.tokens.slice(start);
-  if (name !== 'test') {
-    return startsWithCall(tokens, INPUT_CALLS) && !endsWithOption(tokens) ? 'inputs' : 'none';
-  }
-  // `jest --coverage`처럼 옵션으로 끝나는 test 본문은 흔해서 안 가른다
+  if (name !== 'test') return takesOnlyInputs(tokens) ? 'inputs' : 'none';
+  // `jest --coverage`처럼 옵션이 든 test 본문은 흔해서 안 가른다
   if (startsWithCall(tokens, [...INPUT_CALLS, ...TEST_FILE_CALLS])) return 'inputs';
   // `python manage.py`처럼 스크립트 파일도 하위 명령을 받을 수 있다
   return startsWithCall(tokens, TEST_TOOLS_WITH_SUBCOMMANDS) || runsScriptFile(tokens)

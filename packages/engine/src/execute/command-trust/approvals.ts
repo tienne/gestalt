@@ -25,8 +25,8 @@ export interface CommandApproval {
   command: string;
   /**
    * true면 같은 문자열에만 통한다. 위험 패턴이 들었거나 단순한 명령이 아니면 true다.
-   * false면 레포 항목과 똑같이 다뤄서 `eslint src`처럼 뒤에 파일이나 필터만 받는
-   * 명령이면 단어가 더 붙어도 믿는다(matchesEntry)
+   * false면 `trailingWords`가 없는 항목이 돼서 `eslint src`처럼 옵션 없이 INPUT_CALLS의
+   * 호출만 적힌 승인일 때만 뒤에 붙은 파일이나 필터까지 믿는다(matchesEntry)
    */
   exact: boolean;
   /** 승인할 때 걸려 있던 위험 패턴 */
