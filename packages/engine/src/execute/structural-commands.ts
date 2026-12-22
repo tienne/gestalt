@@ -8,7 +8,7 @@ import { runGit } from '#core/utils/git.js';
 export type PackageManager = 'pnpm' | 'yarn' | 'bun' | 'npm';
 
 // pnpm 체크아웃에 package-lock.json이 함께 커밋된 경우가 있어 npm을 맨 뒤에 둔다.
-const LOCKFILES: ReadonlyArray<[string, PackageManager]> = [
+export const LOCKFILES: ReadonlyArray<[string, PackageManager]> = [
   ['pnpm-lock.yaml', 'pnpm'],
   ['yarn.lock', 'yarn'],
   ['bun.lock', 'bun'],

@@ -520,6 +520,22 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('pnpm test', repo.commit()).verdict).toBe('trusted');
     });
 
+    it.each([
+      ['yarn.lock', 'yarn'],
+      ['bun.lock', 'bun'],
+      ['bun.lockb', 'bun'],
+      ['package-lock.json', 'npm'],
+    ])('%s가 있으면 pnpm 워크스페이스 파일이 있어도 pnpm으로 읽지 않는다', (lockfile, pm) => {
+      repo = createRepo({
+        'package.json': JSON.stringify({ scripts: { e2e: 'x' } }),
+        'pnpm-workspace.yaml': '',
+        [lockfile]: '',
+      });
+      const base = repo.commit();
+      expect(judge(`${pm} run e2e`, base).verdict).toBe('trusted');
+      expect(judge('pnpm run e2e', base).verdict).toBe('unknown');
+    });
+
     it('1MB보다 큰 파일은 읽지 않고 이름을 알린다', () => {
       const base = pnpmRepo({
         'docs/big.md': `\`\`\`sh\nnode tools/big.mjs\n\`\`\`\n${'x'.repeat(1024 * 1024)}`,

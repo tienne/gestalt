@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
 import { errorMessage } from '#core/core/errors.js';
 import { isPlainObject } from '#core/core/json-file.js';
-import { pickPackageManager, type PackageManager } from '../structural-commands.js';
+import { LOCKFILES, pickPackageManager, type PackageManager } from '../structural-commands.js';
 import type { RepoCommandRecords } from './approvals.js';
 import {
   grepFiles,
@@ -172,11 +172,12 @@ export function collectRepoEntries(repoRoot: string, commit: string): CollectedT
   sourceErrors.push(...errors);
 
   const rootFiles = new Set(tree.files.filter((f) => !f.path.includes('/')).map((f) => f.path));
+  // 잠금 파일을 하나도 커밋하지 않은 pnpm 워크스페이스도 pnpm으로 본다
+  const isPnpmWithoutLockfile =
+    rootFiles.has('pnpm-workspace.yaml') && !LOCKFILES.some(([name]) => rootFiles.has(name));
   const pm = pickPackageManager(
     declaredPackageManager(texts.get('package.json')),
-    // 잠금 파일을 커밋하지 않는 pnpm 워크스페이스도 pnpm으로 본다
-    (name) =>
-      rootFiles.has(name) || (name === 'pnpm-lock.yaml' && rootFiles.has('pnpm-workspace.yaml')),
+    (name) => rootFiles.has(name) || (name === 'pnpm-lock.yaml' && isPnpmWithoutLockfile),
   );
 
   const entries: TrustedEntry[] = [];
