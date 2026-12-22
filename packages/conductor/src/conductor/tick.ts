@@ -16,6 +16,7 @@ import { readMergeEvidence } from './bot-approval.js';
 import { assertBotOwner, currentBotOwner, readBotOwnership, type BotOwner } from './bot-owner.js';
 import { readAutoCompactWindow } from './claude-settings.js';
 import { assertConductorSession } from './conductor-session.js';
+import { readOpenDecisions } from './decisions.js';
 import { readDeploymentEvidence } from './deployment-evidence.js';
 import { tick, type EngineDeps } from './engine.js';
 import {
@@ -211,8 +212,15 @@ export async function runConductorTick(
   // status를 안 보는 동안에도 옛 상한이 무시되고 있다는 걸 tick 출력으로 알린다
   const legacy = legacyLimitWarning(ctx.config);
   if (legacy) report.warnings.push(legacy);
+  const { decisions, warning } = readOpenDecisions();
+  if (warning) report.warnings.push(warning);
   const handoff = sessionId ? sessionHandoff(ctx, sessionId) : undefined;
-  return { report, ...(handoff ? { handoff } : {}), handoffClose };
+  return {
+    report,
+    ...(decisions.length > 0 ? { decisions } : {}),
+    ...(handoff ? { handoff } : {}),
+    handoffClose,
+  };
 }
 
 /**
@@ -235,6 +243,7 @@ export async function conductorTick(
 export function tickJson(o: WaitTickOutcome): Record<string, unknown> {
   return {
     ...o.report,
+    ...(o.decisions ? { decisions: o.decisions.map(({ decision }) => decision) } : {}),
     ...(o.handoff ? { handoff: o.handoff } : {}),
     ...(o.carriedHandoffs ? { carriedHandoffs: o.carriedHandoffs } : {}),
     ...(o.handoffClose.length > 0 ? { handoffClose: o.handoffClose } : {}),

@@ -1,3 +1,4 @@
+import { decisionLine } from './decisions.js';
 import { rateLimitLine } from './engine.js';
 import { handoffNotice } from './handoff.js';
 import { handoffCloseLine } from './handoff-close.js';
@@ -19,11 +20,17 @@ export function humanOwnedLine(h: HumanOwnedChange): string {
 }
 
 /** tick 결과를 사람이 읽을 줄로 편다. tick 명령과 wait의 짧은 결과가 같이 쓴다 */
-export function tickLines({ report, handoff, handoffClose }: WaitTickOutcome): string[] {
+export function tickLines({
+  report,
+  decisions = [],
+  handoff,
+  handoffClose,
+}: WaitTickOutcome): string[] {
   const lines: string[] = [];
   const handoffLine = handoffNotice(handoff);
   if (report.skipped) {
     lines.push(`건너뛰었어요${report.errors[0] ? `: ${report.errors[0]}` : ' (감시 간격 안)'}`);
+    for (const d of decisions) lines.push(decisionLine(d));
     for (const r of handoffClose) lines.push(handoffCloseLine(r));
     if (handoffLine) lines.push(handoffLine);
     return lines;
@@ -33,6 +40,7 @@ export function tickLines({ report, handoff, handoffClose }: WaitTickOutcome): s
     `대기 ${c.queued}, 진행 ${c.running}, 게이트 ${c.openGates}, 새 주문 ${report.created.length}, 띄움 ${report.launched.length}`,
   );
   for (const a of report.hostActions) lines.push(`할 일: ${JSON.stringify(a)}`);
+  for (const d of decisions) lines.push(decisionLine(d));
   for (const l of report.rateLimited) lines.push(`${l.orderId} ${rateLimitLine(l)}`);
   for (const h of report.humanOwned) lines.push(humanOwnedLine(h));
   for (const d of report.deployTargets)

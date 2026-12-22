@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { decisionSeenKey, type OpenDecision } from './decisions.js';
 import type { TickReport } from './engine.js';
 import { withFileLock } from '#core/core/file-lock.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
@@ -18,6 +19,8 @@ import type { HandoffStatus } from './handoff.js';
 
 export interface WaitTickOutcome {
   report: TickReport;
+  /** 주문에 묶이지 않고 사람 답을 기다리는 결정. 없으면 칸을 안 만든다 */
+  decisions?: OpenDecision[];
   handoff?: HandoffStatus;
   handoffClose: HandoffCloseResult[];
   carriedHandoffs?: HandoffStatus[];
@@ -85,16 +88,22 @@ export function attentionReasons(
     if (r.errors.some((e) => !seen.has(e))) reasons.push('errors');
     if (r.warnings.some((w) => !seen.has(w))) reasons.push('warnings');
   }
+  // 결정은 답할 때까지 tick마다 실린다. 처음 보는 것만 이유로 친다
+  if (o.decisions?.some((d) => !seen.has(decisionSeenKey(d)))) reasons.push('decisions');
   if (o.handoff?.due) reasons.push('handoff');
   // 닫기 실패는 풀릴 때까지 tick마다 다시 실린다. 오류처럼 이미 보여 준 문장이면 이유로 안 친다
   if (o.handoffClose.some((c) => !seen.has(handoffCloseLine(c)))) reasons.push('handoffClose');
   return reasons;
 }
 
-/** 호스트에 보여 줄 문장. 본 목록에 남기는 단위와 같다 */
+/** 호스트에 보여 줄 문장과 결정 열쇠. 본 목록에 남기는 단위와 같다 */
 export function shownLines(o: WaitTickOutcome): string[] {
   const own = o.report.skipped ? [] : [...o.report.errors, ...o.report.warnings];
-  return [...own, ...o.handoffClose.map(handoffCloseLine)];
+  return [
+    ...own,
+    ...(o.decisions ?? []).map(decisionSeenKey),
+    ...o.handoffClose.map(handoffCloseLine),
+  ];
 }
 
 export async function waitForAttention(
@@ -197,12 +206,17 @@ export function hasWaitCarry(stateDir: string): boolean {
   return carryFiles(stateDir).length > 0;
 }
 
+/**
+ * 못 전한 결과를 다음 wait에 넘긴다. 결정은 대기 목록에 그대로 남아 다음 tick이 다시 읽으므로 빼고 넘긴다.
+ * 넘겨받기 전에 CLI로 답한 결정이 되살아나지 않게 하려는 것이다
+ */
 export function saveWaitCarry(
   stateDir: string,
-  outcome: WaitTickOutcome,
-  reasons: string[],
+  { decisions: _decisions, ...outcome }: WaitTickOutcome,
+  allReasons: string[],
   seen: ReadonlySet<string>,
 ): void {
+  const reasons = allReasons.filter((r) => r !== 'decisions');
   if (reasons.length === 0) return;
   const prefix = String(Date.parse(outcome.report.at)).padStart(16, '0');
   const path = join(stateDir, CARRY_DIR, `${prefix}-${randomUUID()}.json`);
@@ -279,6 +293,7 @@ export function mergeWaitCarry(
       errors: [...new Set(reports.flatMap((r) => r.errors))],
       warnings: [...new Set(reports.flatMap((r) => r.warnings))],
     },
+    ...(result.last?.decisions ? { decisions: result.last.decisions } : {}),
     ...(handoff ? { handoff } : {}),
     ...(carriedHandoffs.length ? { carriedHandoffs } : {}),
     handoffClose: outcomes.flatMap((o) => o.handoffClose),
