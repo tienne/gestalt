@@ -439,6 +439,60 @@ export interface StructuralCommandResult {
 export interface StructuralResult {
   commands: StructuralCommandResult[];
   allPassed: boolean;
+  /** 호스트가 제출할 때만 있다. 판정은 AC id별로 ExecuteSession.acCheckRuns에 남긴다 */
+  acChecks?: AcCheckReport[];
+}
+
+// ─── AC 검사 명령 ───────────────────────────────────────────────
+/** 평가 Call 1이 호스트에게 돌리라고 요청하는 command AC 하나 */
+export interface AcCheckCommand {
+  acId: string;
+  run: string;
+  judge: AcJudge;
+}
+
+/** 호스트가 돌린 뒤 보고하는 결과 */
+export interface AcCheckReport {
+  acId: string;
+  run: string;
+  exitCode: number;
+  output: string;
+}
+
+/** judge가 human인 AC에 사람이 내린 판정 */
+export interface AcHumanVerdict {
+  acId: string;
+  passed: boolean;
+}
+
+/**
+ * command AC를 이번 평가에서만 manual로 낮춘 이유.
+ * - unknown-command: 믿는 명령 목록에 없다
+ * - risky-command: 위험 패턴이 들었다
+ * - rejected-command: 사람이 이 레포에서 거절한 명령이다
+ * - human-judge-unattended: judge가 human인데 판정할 사람이 없다
+ */
+export type AcCheckDowngradeReason =
+  | 'unknown-command'
+  | 'risky-command'
+  | 'rejected-command'
+  | 'human-judge-unattended';
+
+/** 평가 한 번에서 command AC 하나를 어떻게 판정했는지의 기록. 스펙의 verifyBy와 check는 고치지 않는다 */
+export interface AcCheckRun {
+  acId: string;
+  run: string;
+  /** 이번 평가에서 쓴 판정 방식 */
+  effectiveVerifyBy: 'command' | 'manual';
+  /** effectiveVerifyBy가 command일 때 통과를 정하는 쪽 */
+  judgedBy?: AcJudge;
+  downgradeReason?: AcCheckDowngradeReason;
+  /** 승인 대기 목록에 올렸으면 그 항목 id */
+  pendingId?: string;
+  exitCode?: number;
+  output?: string;
+  /** 아직 안 돌렸거나 사람 판정을 기다리면 없다 */
+  result?: 'passed' | 'failed' | 'manual';
 }
 
 export interface ACVerification {
@@ -453,6 +507,13 @@ export interface EvaluationResult {
   overallScore: number; // 0.0-1.0
   goalAlignment: number; // 0.0-1.0, Spec goal과의 정합성
   recommendations: string[];
+  /** 실패한 AC 검사가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
+  scoreAdjustment?: {
+    reportedScore: number;
+    appliedScore: number;
+    /** satisfied를 true에서 false로 바꾼 AC */
+    overriddenAcIds: string[];
+  };
 }
 
 // ─── Drift Detection ───────────────────────────────────────────
@@ -620,6 +681,8 @@ export interface ExecuteSession {
   /** startEvaluation이 요청한 구조 검사 명령. 제출된 명령과 대조한다. */
   structuralCommands?: StructuralCommand[];
   structuralResult?: StructuralResult;
+  /** 마지막 평가의 AC 검사 기록. 평가를 시작할 때마다 현재 스펙으로 새로 만든다 */
+  acCheckRuns?: AcCheckRun[];
   evaluationResult?: EvaluationResult;
   driftHistory: DriftScore[];
   // Evolution Loop

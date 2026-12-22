@@ -1,4 +1,5 @@
 import type {
+  AcCheckRun,
   Spec,
   ClassifiedAC,
   AtomicTask,
@@ -435,11 +436,31 @@ function isNoCodeChange(result: TaskExecutionResult): boolean {
   return result.noCodeChange === true && result.artifacts.length === 0;
 }
 
+function acCheckStatus(run: AcCheckRun): string {
+  if (run.result === 'manual') return `MANUAL (${run.downgradeReason})`;
+  if (run.result === undefined) return `WAITING FOR HUMAN VERDICT (exit ${run.exitCode})`;
+  const label = run.result === 'passed' ? 'PASS' : 'FAIL';
+  return run.judgedBy === 'human' ? `${label} (human)` : `${label} (exit ${run.exitCode})`;
+}
+
+/** command AC가 없으면 빈 문자열 */
+function formatAcCheckRuns(runs: readonly AcCheckRun[]): string {
+  if (runs.length === 0) return '';
+  const lines = runs.map((r) => `  ${r.acId}: ${acCheckStatus(r)}`).join('\n');
+  return `
+**AC Check Results**:
+${lines}
+FAIL means the AC is not satisfied: set satisfied=false. The server overrides it anyway.
+For MANUAL, judge the AC from the code and task results. Do not run its command: nobody has approved it for this repository, or no person is here to judge its output.
+`;
+}
+
 export function buildContextualEvaluationPrompt(
   spec: Spec,
   classifiedACs: ClassifiedAC[],
   taskResults: TaskExecutionResult[],
   structuralResult: StructuralResult,
+  acCheckRuns: AcCheckRun[] = [],
 ): string {
   // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC 개수만큼 검증하라고 요구한다.
   // 계획 시점의 classifiedACs로 만들면 evolve 패치로 늘어난 AC가 프롬프트에서 빠진다.
@@ -485,7 +506,7 @@ ${structuralSummary}
 
 **Acceptance Criteria**:
 ${acList}
-
+${formatAcCheckRuns(acCheckRuns)}
 **Completed Task Results**:
 ${resultSummary}
 ${noCodeChangeNote}

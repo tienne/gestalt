@@ -1,0 +1,247 @@
+import type {
+  AcCheckCommand,
+  AcCheckDowngradeReason,
+  AcCheckReport,
+  AcCheckRun,
+  AcHumanVerdict,
+  EvaluationResult,
+  Spec,
+} from '#core/core/types.js';
+import { errorMessage } from '#core/core/errors.js';
+import { log } from '#core/core/log.js';
+import { judgeCommands, type CommandJudgement } from './command-trust/judge.js';
+import { syncPendingCommands } from './command-trust/pending.js';
+
+/**
+ * command AC를 어떻게 판정할지 정하고 호스트가 보고한 결과를 AC id로 기록한다.
+ *
+ * 명령은 호스트가 돌린다. 여기서는 믿는 명령만 골라 요청하고 보고를 요청과 대조한다.
+ */
+
+export interface PlanAcChecksInput {
+  sessionId: string;
+  /** 명령을 돌릴 레포 루트 */
+  repoRoot: string;
+  /** 실행 시작 커밋. 못 잡은 세션이면 null이다 */
+  baseCommit: string | null;
+  /** 결과를 보고 판정할 사람이 있는지 */
+  humanPresent: boolean;
+}
+
+function commandAcs(spec: Spec): AcCheckCommand[] {
+  return spec.acceptanceCriteria.flatMap((ac) =>
+    ac.verifyBy === 'command' ? [{ acId: ac.id, run: ac.check.run, judge: ac.check.judge }] : [],
+  );
+}
+
+function downgradeReason(
+  ac: AcCheckCommand,
+  judgement: CommandJudgement,
+  humanPresent: boolean,
+): AcCheckDowngradeReason | undefined {
+  if (judgement.rejected) return 'rejected-command';
+  if (judgement.verdict === 'dangerous') return 'risky-command';
+  if (judgement.verdict !== 'trusted') return 'unknown-command';
+  if (ac.judge === 'human' && !humanPresent) return 'human-judge-unattended';
+  return undefined;
+}
+
+/**
+ * 지금 스펙의 command AC를 하나씩 판정한다. 앞 평가의 판정은 안 본다.
+ * 믿지 못한 명령은 이번 평가에서만 manual로 낮추고 승인 대기 목록에 올린다.
+ */
+export function planAcChecks(spec: Spec, input: PlanAcChecksInput): AcCheckRun[] {
+  const acs = commandAcs(spec);
+  if (acs.length === 0) return [];
+  const judgements = judgeCommands(
+    acs.map((ac) => ac.run),
+    { repoRoot: input.repoRoot, baseCommit: input.baseCommit },
+  );
+  const sourceErrors = judgements[0]!.sourceErrors;
+  if (sourceErrors.length > 0) {
+    log(`[evaluate] some trusted command sources were not read: ${sourceErrors.join('; ')}`);
+  }
+
+  const judged = acs.map((ac, i) => ({
+    ac,
+    judgement: judgements[i]!,
+    reason: downgradeReason(ac, judgements[i]!, input.humanPresent),
+  }));
+  const pendingIds = recordPending(judged, input);
+  return judged.map(({ ac, judgement, reason }): AcCheckRun => {
+    if (!reason) {
+      return { acId: ac.acId, run: ac.run, effectiveVerifyBy: 'command', judgedBy: ac.judge };
+    }
+    const pendingId = pendingIds.get(judgement.command);
+    return {
+      acId: ac.acId,
+      run: ac.run,
+      effectiveVerifyBy: 'manual',
+      downgradeReason: reason,
+      ...(pendingId ? { pendingId } : {}),
+      result: 'manual',
+    };
+  });
+}
+
+function recordPending(
+  judged: {
+    ac: AcCheckCommand;
+    judgement: CommandJudgement;
+    reason?: AcCheckDowngradeReason;
+  }[],
+  input: PlanAcChecksInput,
+): Map<string, string> {
+  try {
+    const items = syncPendingCommands(input.repoRoot, {
+      add: judged
+        .filter(({ reason }) => reason === 'unknown-command' || reason === 'risky-command')
+        .map(({ ac, judgement }) => ({
+          command: judgement.command,
+          acId: ac.acId,
+          sessionId: input.sessionId,
+          segments: judgement.unknownFragments,
+          riskPatterns: [...new Set(judgement.dangers.map((d) => d.pattern))],
+        })),
+      settled: judged
+        .filter(({ judgement }) => judgement.verdict === 'trusted' || judgement.rejected)
+        .map(({ judgement }) => judgement.command),
+    });
+    return new Map(items.map((i) => [i.command, i.id]));
+  } catch (e) {
+    // 대기 목록을 못 써도 명령은 이미 manual로 낮췄다. 무인 실행을 멈추지 않는다
+    log(`[evaluate] could not update the pending command list: ${errorMessage(e)}`);
+    return new Map();
+  }
+}
+
+/** 호스트에게 돌리라고 요청할 검사 */
+export function requestedAcChecks(runs: readonly AcCheckRun[]): AcCheckCommand[] {
+  return runs.flatMap((r) =>
+    r.effectiveVerifyBy === 'command' && r.judgedBy
+      ? [{ acId: r.acId, run: r.run, judge: r.judgedBy }]
+      : [],
+  );
+}
+
+/** 요청한 검사와 보고를 AC id로 맞춰본다. 빠졌거나 다른 명령이거나 요청에 없으면 사유를 돌려준다 */
+export function findAcCheckMismatches(
+  requested: readonly AcCheckCommand[],
+  reports: readonly AcCheckReport[],
+): string[] {
+  const mismatches: string[] = [];
+  const expected = new Map(requested.map((r) => [r.acId, r.run.trim()]));
+  const seen = new Set<string>();
+  for (const report of reports) {
+    const run = expected.get(report.acId);
+    if (run === undefined) {
+      mismatches.push(`${report.acId}: not requested (got "${report.run}")`);
+    } else if (seen.has(report.acId)) {
+      mismatches.push(`${report.acId}: reported more than once`);
+    } else if (report.run.trim() !== run) {
+      mismatches.push(`${report.acId}: expected "${run}", got "${report.run}"`);
+    }
+    seen.add(report.acId);
+  }
+  for (const [acId, run] of expected) {
+    if (!seen.has(acId)) mismatches.push(`${acId}: missing (expected "${run}")`);
+  }
+  return mismatches;
+}
+
+/** 보고를 기록에 붙인다. 종료 코드로 판정하는 검사만 여기서 결과가 정해진다 */
+export function applyAcCheckReports(
+  runs: readonly AcCheckRun[],
+  reports: readonly AcCheckReport[],
+): AcCheckRun[] {
+  const byId = new Map(reports.map((r) => [r.acId, r]));
+  return runs.map((run) => {
+    const report = run.effectiveVerifyBy === 'command' ? byId.get(run.acId) : undefined;
+    if (!report) return run;
+    const reported = { ...run, exitCode: report.exitCode, output: report.output };
+    if (run.judgedBy === 'human') return reported;
+    return { ...reported, result: report.exitCode === 0 ? 'passed' : 'failed' };
+  });
+}
+
+/** 돌리기는 했고 사람 판정을 기다리는 검사 */
+export function awaitingHumanVerdict(runs: readonly AcCheckRun[]): AcCheckRun[] {
+  return runs.filter((r) => r.judgedBy === 'human' && r.result === undefined);
+}
+
+/** 사람 판정이 기다리는 검사와 하나씩 맞는지 본다 */
+export function findHumanVerdictMismatches(
+  runs: readonly AcCheckRun[],
+  verdicts: readonly AcHumanVerdict[],
+): string[] {
+  const waiting = new Set(awaitingHumanVerdict(runs).map((r) => r.acId));
+  const seen = new Set<string>();
+  const mismatches: string[] = [];
+  for (const v of verdicts) {
+    if (!waiting.has(v.acId)) mismatches.push(`${v.acId}: not waiting for a human verdict`);
+    else if (seen.has(v.acId)) mismatches.push(`${v.acId}: judged more than once`);
+    seen.add(v.acId);
+  }
+  for (const acId of waiting) {
+    if (!seen.has(acId)) mismatches.push(`${acId}: missing human verdict`);
+  }
+  return mismatches;
+}
+
+export function applyHumanVerdicts(
+  runs: readonly AcCheckRun[],
+  verdicts: readonly AcHumanVerdict[],
+): AcCheckRun[] {
+  const byId = new Map(verdicts.map((v) => [v.acId, v.passed]));
+  return runs.map((run) => {
+    const passed = byId.get(run.acId);
+    if (passed === undefined) return run;
+    return { ...run, result: passed ? 'passed' : 'failed' };
+  });
+}
+
+function failureGap(run: AcCheckRun): string {
+  return run.judgedBy === 'human'
+    ? `${run.acId}: 사람이 검사 결과를 보고 실패로 판정했다`
+    : `${run.acId}: 검사 명령이 exit ${run.exitCode}로 실패했다`;
+}
+
+/**
+ * 실패한 검사를 호스트의 평가에 반영한다. 그 AC의 satisfied를 false로 내리고 총점을 충족한 AC 비율로 막는다.
+ * 통과한 검사로 satisfied를 올리지는 않는다. 명령이 못 보는 빈틈을 호스트가 찾았을 수 있다.
+ */
+export function enforceAcCheckResults(
+  spec: Spec,
+  result: EvaluationResult,
+  runs: readonly AcCheckRun[],
+): EvaluationResult {
+  // 이 칸은 서버가 만든다. 호스트가 실어 보낸 값은 버린다
+  const { scoreAdjustment: _reported, ...submitted } = result;
+  const failed = runs.filter((r) => r.result === 'failed');
+  if (failed.length === 0) return submitted;
+
+  const failedByIndex = new Map(
+    failed.map((r) => [spec.acceptanceCriteria.findIndex((ac) => ac.id === r.acId), r]),
+  );
+  const overridden = new Set<string>();
+  const verifications = submitted.verifications.map((v) => {
+    const run = failedByIndex.get(v.acIndex);
+    if (!run) return v;
+    if (v.satisfied) overridden.add(run.acId);
+    return { ...v, satisfied: false, gaps: [failureGap(run), ...v.gaps] };
+  });
+  const unsatisfied = new Set(verifications.filter((v) => !v.satisfied).map((v) => v.acIndex));
+  const total = spec.acceptanceCriteria.length;
+  const satisfied = spec.acceptanceCriteria.filter((_, i) => !unsatisfied.has(i)).length;
+  const appliedScore = Math.min(submitted.overallScore, satisfied / total);
+  return {
+    ...submitted,
+    verifications,
+    overallScore: appliedScore,
+    scoreAdjustment: {
+      reportedScore: submitted.overallScore,
+      appliedScore,
+      overriddenAcIds: [...overridden],
+    },
+  };
+}

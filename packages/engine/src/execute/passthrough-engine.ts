@@ -3,6 +3,7 @@ import type {
   ExecuteSession,
   PlanningStepResult,
   TaskExecutionResult,
+  AcHumanVerdict,
   EvaluationResult,
   StructuralResult,
   FixTask,
@@ -25,7 +26,7 @@ import type { RoleAgentRegistry } from '../agent/role-agent-registry.js';
 import type { LateralResult } from '#core/resilience/types.js';
 import { PlanningOrchestrator } from './orchestrators/planning.js';
 import { ExecutionOrchestrator } from './orchestrators/execution.js';
-import { EvaluationOrchestrator } from './orchestrators/evaluation.js';
+import { EvaluationOrchestrator, type StartEvaluationOptions } from './orchestrators/evaluation.js';
 import { EvolutionOrchestrator } from './orchestrators/evolution.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import type {
@@ -206,8 +207,9 @@ export class PassthroughExecuteEngine {
   startEvaluation(
     sessionId: string,
     cwd?: string,
+    opts: StartEvaluationOptions = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
-    return this.evaluationOrch.startEvaluation(sessionId, cwd);
+    return this.evaluationOrch.startEvaluation(sessionId, cwd, opts);
   }
 
   judgePlannedStructure(sessionId: string, cwd?: string): Promise<StructureVerdict | undefined> {
@@ -225,8 +227,9 @@ export class PassthroughExecuteEngine {
   submitEvaluation(
     sessionId: string,
     evaluationResult: EvaluationResult,
+    humanVerdicts: AcHumanVerdict[] = [],
   ): Result<PassthroughEvaluateResult, ExecuteError> {
-    return this.evaluationOrch.submitEvaluation(sessionId, evaluationResult);
+    return this.evaluationOrch.submitEvaluation(sessionId, evaluationResult, humanVerdicts);
   }
 
   // ─── Session accessors ───────────────────────────────────────

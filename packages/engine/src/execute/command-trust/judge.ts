@@ -56,9 +56,10 @@ export interface JudgeCommandInput extends CommandStoreOptions {
   repoRoot: string;
   /**
    * 레포 출처 넷을 읽을 커밋. 실행 시작 커밋(session.workingTreeBaseline.head)을 넘긴다.
-   * 시작 커밋을 못 잡은 세션에서 무엇을 넘길지는 부르는 쪽이 정한다
+   * 시작 커밋을 못 잡은 세션이면 null이다. 이때는 레포 출처를 하나도 안 읽고 로컬 승인 기록만 믿는다.
+   * 현재 HEAD로 대신하면 실행 중에 커밋한 스크립트나 문서가 믿는 출처가 된다
    */
-  baseCommit: string;
+  baseCommit: string | null;
 }
 
 interface TrustContext {
@@ -144,7 +145,10 @@ function judgeWith(command: string, ctx: TrustContext): CommandJudgement {
 
 function buildContext(input: JudgeCommandInput): TrustContext {
   const records = readCommandRecords(input.repoRoot, input);
-  const repo = collectRepoEntries(input.repoRoot, input.baseCommit);
+  const repo =
+    input.baseCommit === null
+      ? { entries: [], sourceErrors: [] }
+      : collectRepoEntries(input.repoRoot, input.baseCommit);
   return {
     repoRoot: input.repoRoot,
     records,
@@ -154,7 +158,7 @@ function buildContext(input: JudgeCommandInput): TrustContext {
 }
 
 /**
- * 명령 여럿을 한 번에 판정한다. 다섯 출처는 이 호출 안에서 한 번 읽고 결과를 남기지 않는다.
+ * 명령 여럿을 한 번에 판정한다. 출처는 이 호출 안에서 한 번 읽고 결과를 남기지 않는다.
  * 다음 호출은 출처를 다시 읽는다.
  */
 export function judgeCommands(

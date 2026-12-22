@@ -1,5 +1,6 @@
 import type { IEventStore } from '#core/events/store.js';
 import type {
+  AcCheckRun,
   DomainEvent,
   ExecuteSession,
   Spec,
@@ -257,6 +258,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         session.evaluateStage = 'structural';
         const { commands } = payload as { commands?: StructuralCommand[] };
         session.structuralCommands = commands;
+        session.acCheckRuns = payload.acCheckRuns as AcCheckRun[] | undefined;
         break;
       }
 
@@ -279,6 +281,9 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
             })),
             allPassed: structuralResult.allPassed ?? false,
           };
+        }
+        if (Array.isArray(payload.acCheckRuns)) {
+          session.acCheckRuns = payload.acCheckRuns as AcCheckRun[];
         }
         break;
       }
@@ -309,6 +314,9 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         if (evaluationResult) {
           session.evaluationResult = evaluationResult;
           session.evaluateStage = 'complete';
+        }
+        if (Array.isArray(payload.acCheckRuns)) {
+          session.acCheckRuns = payload.acCheckRuns as AcCheckRun[];
         }
         session.evolveStage = undefined;
         break;
@@ -373,6 +381,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         if (resetState) {
           session.evaluateStage = resetState.evaluateStage ?? undefined;
           session.structuralResult = resetState.structuralResult ?? undefined;
+          session.acCheckRuns = undefined;
           session.evaluationResult = resetState.evaluationResult ?? undefined;
           session.status = resetState.status;
         }
