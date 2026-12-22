@@ -73,14 +73,14 @@ function shortName(word: string): string {
 }
 
 /**
- * 끝에서부터 이만큼까지만 앞을 떼어 이름을 만든다. 구분 문자만 이어진 긴 단어에서 비교할 이름이 불어나지 않게 한다.
- * 그래서 구분 문자가 아홉 개 넘게 든 타깃은 앞에 패키지가 더 붙은 꼴을 못 알아본다
+ * 끝에서부터 이만큼의 조각만으로 이름을 만든다. 구분 문자만 이어진 긴 단어에서 비교할 이름이 불어나지 않게 한다.
+ * 조각이 이보다 많은 타깃은 앞에 패키지가 붙은 꼴을 못 알아본다
  */
-const MAX_TARGET_PREFIXES = 8;
+const MAX_TARGET_PARTS = 9;
 
 /** `:app:deploy`나 `web#deploy`처럼 패키지를 앞에 붙인 타깃에서 앞을 뗀 이름들 */
 function targetNames(name: string): string[] {
-  const parts = name.split(/[:#]/).slice(-MAX_TARGET_PREFIXES - 1);
+  const parts = name.split(/[:#]/).slice(-MAX_TARGET_PARTS);
   return parts.map((_, i) => parts.slice(i).join(':')).filter((t) => t !== name && isName(t));
 }
 
