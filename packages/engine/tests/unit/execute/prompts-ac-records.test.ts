@@ -79,7 +79,7 @@ describe('AC 레코드를 싣는 프롬프트', () => {
     }
   });
 
-  // 예시에 verifyBy: manual이 있으면 LLM이 그대로 베껴서 유지하는 AC의 검사가 지워진다
+  // 예시에 verifyBy: manual이 있으면 LLM이 그대로 베껴서 유지하는 AC의 `check`가 지워진다
   it('evolve와 lateral 예시는 유지하는 AC에 verifyBy를 싣지 않는다', () => {
     for (const name of ['evolve', 'lateral'] as const) {
       const prompt = prompts[name]!();

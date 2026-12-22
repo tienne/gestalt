@@ -16,7 +16,7 @@ import {
 
 const ids = (spec: Spec) => spec.acceptanceCriteria.map((ac) => ac.id);
 
-/** 이 PR 전의 스펙. AC가 문자열 배열이다 */
+/** AC가 문자열 배열인 옛 형식 스펙 */
 function legacySpec(): Record<string, unknown> {
   const spec = makeSpec();
   return { ...spec, acceptanceCriteria: ['AC0', 'AC1', 'AC2'] };
