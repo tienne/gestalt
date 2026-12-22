@@ -36,6 +36,8 @@ const COMMAND_FOLLOWS = new Set([
 ]);
 /** 뒤에 온 단어가 전부 타깃일 수 있어 `run`도 이름으로 보는 도구 */
 const TARGET_RUNNERS = new Set(['make', 'gmake', 'just', 'task', 'gradle', 'mvn']);
+/** 타깃을 안 적어도 정해 둔 일을 하는 도구. `make -C web`은 기본 타깃을 돌리는데 그게 거절한 타깃일 수 있다 */
+const RUNS_DEFAULT = new Set([...TARGET_RUNNERS, 'cargo']);
 /** 자리를 옮기거나 출력만 하는 명령. 이 말만 빼고 뒤에 온 단어는 이름으로 본다. `test`는 흔한 스크립트 이름이라 안 뺀다 */
 const QUIET = new Set(
   'cd pushd popd pwd echo printf true false : [ [[ sleep wait read trap'.split(' '),
@@ -70,7 +72,10 @@ function shortName(word: string): string {
   return posix.basename(posix.normalize(word)).replace(/(?<=.)@[^@]*$/, '');
 }
 
-/** 타깃 앞에 붙는 말을 이만큼만 뗀다. 구분 문자만 이어진 긴 단어에서 비교할 이름이 불어나지 않게 한다 */
+/**
+ * 끝에서부터 이만큼까지만 앞을 떼어 이름을 만든다. 구분 문자만 이어진 긴 단어에서 비교할 이름이 불어나지 않게 한다.
+ * 그래서 구분 문자가 아홉 개 넘게 든 타깃은 앞에 패키지가 더 붙은 꼴을 못 알아본다
+ */
 const MAX_TARGET_PREFIXES = 8;
 
 /** `:app:deploy`나 `web#deploy`처럼 패키지를 앞에 붙인 타깃에서 앞을 뗀 이름들 */
@@ -207,6 +212,11 @@ interface FragmentReading {
   tool: string | undefined;
   /** 맨 안쪽 도구 뒤에서 이름을 찾았는가 */
   hasName: boolean;
+  /**
+   * 맨 안쪽 도구 뒤에 타깃이나 하위 명령을 적었는가. 옵션 바로 뒤 단어는 값일 수 있어 안 친다.
+   * `cargo run` 뒤의 단어는 돌린 프로그램이 받는 인자다
+   */
+  hasTarget: boolean;
   /** 도구가 돌릴 파일이나 하위 명령이 적혀 있는가 */
   hasOperand: boolean;
   /** `$CMD`처럼 돌리는 명령이 변수에 들어 있는가 */
@@ -218,6 +228,7 @@ function readFragment(fragment: Fragment, found: NameCollector): FragmentReading
     skipped: [],
     tool: undefined,
     hasName: false,
+    hasTarget: false,
     hasOperand: fragment.endsAtGroup,
     runsVariable: false,
   };
@@ -234,8 +245,10 @@ function readFragment(fragment: Fragment, found: NameCollector): FragmentReading
     }
     if (tool !== undefined && takesCode(tool, first)) found.add(tool);
     if (/^[-+]/.test(first)) {
-      // 셸은 `-lc`처럼 값 없는 옵션만 묶어서 붙은 값이 없다. 남기면 다른 `bash -lc`까지 전부 막는다
+      // 셸은 대개 `-lc`처럼 값 없는 옵션만 묶는다. 남기면 다른 `bash -lc`까지 전부 막는다.
+      // `fish -c'ship'`처럼 붙여 쓴 값은 놓친다(docs/configuration.md의 한계)
       if (isShell(tool ?? '') && SHORT_OPTION.test(first)) {
+        // `bash -eu 2>&1`의 2를 돌릴 파일로 읽지 않게 다음 단어는 옵션 값일 수 있다고 본다
         mayBeValue = true;
         continue;
       }
@@ -250,6 +263,7 @@ function readFragment(fragment: Fragment, found: NameCollector): FragmentReading
         reading.skipped.push(name);
         // `timeout 10m make`의 10m은 make가 돌릴 이름이 아니다
         reading.hasName = false;
+        reading.hasTarget = false;
       }
       // `./scripts/test`는 도구 이름과 같아도 레포의 파일이다
       if (first.includes('/')) found.add(first);
@@ -260,7 +274,10 @@ function readFragment(fragment: Fragment, found: NameCollector): FragmentReading
       continue;
     }
     if (place === 'command' && HAS_VARIABLE.test(word)) reading.runsVariable = true;
-    reading.hasName = found.addAll([first, ...values]) || reading.hasName;
+    if (found.addAll([first, ...values])) {
+      reading.hasName = true;
+      if (!mayBeValue && (tool !== 'cargo' || place === 'subcommand')) reading.hasTarget = true;
+    }
     // 옵션 값일 수 있는 단어나 `timeout 10m pnpm ship`의 10m 뒤에는 아직 돌릴 명령이 온다
     const keepsPlace = mayBeValue || (place === 'command' && /^\d/.test(name));
     mayBeValue = false;
@@ -277,6 +294,8 @@ interface CommandReading {
   skipped: ReadonlySet<string>;
   /** `make && pnpm ship`의 make처럼 무엇을 돌릴지 안 적고 부른 도구와 그 앞의 말 */
   bare: ReadonlySet<string>;
+  /** 타깃 없이 불러 기본 타깃을 돌리는 도구. 판정할 명령에서만 본다 */
+  runsDefault: ReadonlySet<string>;
   /** 돌리는 명령이 변수에 들어 있는가 */
   runsVariable: boolean;
 }
@@ -287,6 +306,7 @@ function readCommand(command: string): CommandReading {
   const found = new NameCollector(command.includes('<<'));
   const skipped = new Set<string>();
   const bare = new Set<string>();
+  const runsDefault = new Set<string>();
   let runsVariable = false;
 
   for (const fragment of toFragments(tokens)) {
@@ -295,6 +315,7 @@ function readCommand(command: string): CommandReading {
     const readsCode = readsInput && !reading.hasOperand;
     if (readsCode && LAUNCHERS.get(tool)?.readsStdin === 'interpreter') found.add(tool);
     runsVariable ||= reading.runsVariable;
+    if (RUNS_DEFAULT.has(tool) && !reading.hasTarget) runsDefault.add(tool);
     // 셸은 입력이나 따옴표 안을 돌린다. 그 안의 단어가 이미 이름이다
     const runsElsewhere = fragment.endsAtGroup || (readsCode && isShell(tool));
     for (const word of reading.skipped) {
@@ -302,10 +323,14 @@ function readCommand(command: string): CommandReading {
       if (!reading.hasName && !runsElsewhere && !QUIET.has(word)) bare.add(word);
     }
   }
-  return { found, skipped, bare, runsVariable };
+  return { found, skipped, bare, runsDefault, runsVariable };
 }
 
-/** 자리를 안 따지고 이름으로 볼 단어들. readCommand가 명령을 잘못 읽어도 평범한 단어는 여기서 다 들어온다 */
+/**
+ * 자리를 안 따지고 이름으로 볼 단어들. readCommand가 명령을 잘못 읽어도 평범한 단어는 여기서 다 들어온다.
+ * 변수나 글롭이 든 단어는 여기서 안 더한다. readFragment가 읽은 단어는 변수나 글롭이 들어도 이름으로 남아서
+ * `nx run $APP:deploy`를 거절하면 `pnpm deploy`도 막힌다
+ */
 function plainNames(command: string): string[] {
   const withoutVariables = command.replace(/(?<![\w./-])[A-Za-z_]\w*=/g, ' ');
   return tokenizeLoosely(withoutVariables).filter(
@@ -346,14 +371,16 @@ function readRejected(command: string): RejectedNames {
 
 /**
  * 거절한 명령이 이 명령까지 덮는가. 이어 붙인 명령을 거절했으면 거기 든 이름 하나만 있어도 덮는다.
- * `make`처럼 도구만 부른 명령은 이름이 없으니 거절한 명령에 같은 도구가 있으면 덮는다.
- * `$CMD`처럼 이름도 도구도 못 알아낸 거절은 무엇을 막으려 했는지 모르니 모든 명령을 덮는다
+ * `make`나 `make -C web`처럼 타깃 없이 도구만 부른 명령은 거절한 명령에 같은 도구가 있으면 덮는다.
+ * 무엇을 막으려 했는지 모르는 거절은 모든 명령을 덮는다. 돌릴 명령 자리에 변수나 글롭이 있는 `$CMD`,
+ * 셸(eval, source, su 포함)과 `$`나 백틱이 같이 있는 명령, 이름도 도구도 없는 `./1`이 그렇다
  */
 export function rejectionCovers(rejected: string, command: string): boolean {
   if (isSameCommand(rejected, command)) return true;
   const { names, shortOptions, tools, coversAll } = readRejected(rejected);
   if (coversAll) return true;
   const words = [...new Set(tokenizeLoosely(command))];
+  const { bare, runsDefault } = readCommand(command);
   // 묶어 쓴 짧은 옵션은 값이 어디서 시작하는지 모르니 끝만 맞춰 본다
   const endsWithAny = (options: readonly string[], targets: Iterable<string>): boolean =>
     options.length > 0 &&
@@ -366,6 +393,6 @@ export function rejectionCovers(rejected: string, command: string): boolean {
     words.some((w) => names.has(w) || targets.has(w) || targetNames(w).some((t) => names.has(t))) ||
     endsWithAny(options, [...names, ...attached]) ||
     endsWithAny([...shortOptions], new Set(words.filter((w) => !w.startsWith('-') && isName(w)))) ||
-    [...readCommand(command).bare].some((w) => tools.has(w))
+    [...bare, ...runsDefault].some((w) => tools.has(w))
   );
 }

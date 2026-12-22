@@ -451,6 +451,7 @@ describe('거절한 이름이 없는 명령', () => {
     ['CI=1 pnpm ship', 'CI=1 pnpm test'],
     ['node --test tests/a.mjs', 'node tools/b.mjs'],
     ['node tools/a.mjs | tail', 'node tools/b.mjs'],
+    ['cat x.sh | bash -eu 2>&1 | tee log', 'bash scripts/ok.sh'],
     ['CI=1 cd web && pnpm ship', 'pnpm test'],
     ['pnpm ship || true', 'pnpm test || true'],
     // 이름의 일부만 같다
@@ -551,6 +552,8 @@ describe('평범한 단어로 적힌 이름', () => {
     ["printf 'pnpm ship\\n' | sh", 'npm run ship'],
     ["printf 'ship\\n' | xargs pnpm", 'npm run ship'],
     ["printf 'x\\nship' | xargs pnpm", 'make ship'],
+    ["printf 'ship\\tprod' | xargs pnpm", 'make ship'],
+    ["printf 'ship\\rprod' | xargs pnpm", 'make ship'],
     ['pnpm ship', "printf 'pnpm ship\\n' | sh"],
     // `test`는 셸 명령이지만 스크립트 이름으로 더 흔하다
     ['./scripts/01-deploy.sh test', 'pnpm test'],
@@ -603,6 +606,24 @@ describe('도구만 부른 명령', () => {
     ['cargo run # prod', 'cargo run'],
     ['cargo run -p web', 'cargo run --release'],
     ['npx -p turbo ship-it', 'npx turbo'],
+    ['make deploy', 'make CFLAGS="-O2 -g"'],
+    ['make deploy', "make MSG='a b'"],
+    ['make deploy', 'make -C web'],
+    ['make deploy', 'make -C "my dir"'],
+    ['make deploy', 'make -f Makefile'],
+    ['make deploy', 'make --directory=web'],
+    ['make deploy', 'make -C web -j 4 2>&1 | tee out.log'],
+    ['just deploy', 'just -f other.just'],
+    ['gradle deploy', 'gradle -p web'],
+    ['cargo run --bin api', 'cargo run --features "a b"'],
+    ['cargo run --bin api', 'cargo run --features tls'],
+    ['cargo run --bin api', 'cargo run -p web'],
+    ['cargo run --bin api', 'cargo run serve'],
+    ['cargo run --bin api', 'cargo run -- serve now'],
+    // 옵션이 값을 받는지 안 가려서 타깃이 옵션 바로 뒤에 있으면 같이 막는다
+    ['make deploy', 'make -k lint'],
+    ['make deploy', 'make CFLAGS="-O2 -g" lint'],
+    ['cargo publish', 'cargo --locked test'],
   ])('%j를 거절하면 같은 도구만 부른 %j도 막는다', (rejected, command) => {
     expect(rejectionCovers(rejected, command)).toBe(true);
   });
@@ -612,10 +633,27 @@ describe('도구만 부른 명령', () => {
     ['make deploy', 'make lint'],
     ['make -C web', 'make deploy'],
     ['bash scripts/a.sh', 'bash <<EOF\npnpm lint\nEOF'],
+    ['bash scripts/a.sh', 'bash -c "pnpm lint"'],
+    ['make deploy', 'make -C web lint'],
+    ['make deploy', 'make lint -C web CFLAGS="-O2 -g"'],
+    ['make deploy', 'docker exec make lint'],
+    ['cargo run --bin api', 'cargo test'],
+    ['cargo publish', 'cargo test -p web -- --nocapture'],
+    ['pnpm ship', 'pnpm -r test'],
+    ['pnpm -C "my dir" ship', 'pnpm test'],
+    ["npx --call='pnpm ship'", 'npx vitest'],
   ])('%j를 거절해도 %j는 막지 않는다', (rejected, command) => {
     expect(rejectionCovers(rejected, command)).toBe(false);
   });
 });
+
+it.each(['$CMD', 'cd web; $CMD', 'npx $CMD', 'nice $CMD', './1'])(
+  '무엇을 돌렸는지 모르는 %j를 거절하면 모든 명령을 막는다',
+  (rejected) => {
+    expect(rejectionCovers(rejected, 'make deploy')).toBe(true);
+    expect(rejectionCovers(rejected, 'pnpm test')).toBe(true);
+  },
+);
 
 describe('셸과 변수가 같이 든 거절', () => {
   it.each([
