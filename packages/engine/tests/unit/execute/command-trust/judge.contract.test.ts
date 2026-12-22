@@ -1,7 +1,19 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { approveCommand, rejectCommand } from '#engine/execute/command-trust/approvals.js';
+import {
+  approveCommand,
+  commandRecordsPath,
+  rejectCommand,
+} from '#engine/execute/command-trust/approvals.js';
 import { judgeCommand, judgeCommands } from '#engine/execute/command-trust/judge.js';
-import { createRepo, createTestHome, type FixtureRepo, PNPM_PACKAGE_JSON } from './fixture-repo.js';
+import {
+  createRepo,
+  createTestHome,
+  type FixtureRepo,
+  git,
+  PNPM_PACKAGE_JSON,
+} from './fixture-repo.js';
 
 // git을 여러 번 띄우므로 부하가 걸린 머신에서는 기본 5초를 넘긴다
 describe('judgeCommand', { timeout: 30_000 }, () => {
@@ -202,24 +214,80 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(mixed.unknownFragments).toEqual(['./never-seen.sh']);
     });
 
-    it('& 뒤에 붙인 명령도 따로 본다', () => {
+    it('명령이 비었거나 주석과 구분자뿐이면 모르는 명령이다', () => {
       const base = pnpmRepo();
-      const r = judge('pnpm test & ./never-seen.sh', base);
-      expect(r.verdict).toBe('unknown');
-      expect(r.unknownFragments).toEqual(['./never-seen.sh']);
+      for (const cmd of ['', '   ', '# todo', ';']) {
+        expect(judge(cmd, base).verdict, JSON.stringify(cmd)).toBe('unknown');
+      }
     });
 
-    it('명령 치환과 백틱은 모르는 명령이다', () => {
+    it('위험한 조각과 함께 승인한 명령은 나머지 조각까지 믿게 하지 않는다', () => {
       const base = pnpmRepo();
-      for (const cmd of [
-        'pnpm test $(./never-seen.sh)',
-        'pnpm test `./never-seen.sh`',
-        'pnpm test "$(./x)"',
-      ]) {
-        const r = judge(cmd, base);
-        expect(r.verdict, cmd).toBe('unknown');
-        expect(r.unknownFragments, cmd).toEqual([cmd]);
-      }
+      approveCommand(repo.root, 'git push origin main && ./deploy.sh', { home });
+      expect(judge('./deploy.sh', base).verdict).toBe('unknown');
+      expect(judge('./deploy.sh --prod', base).verdict).toBe('unknown');
+    });
+  });
+
+  describe('단순하지 않은 명령', () => {
+    // 앞은 믿는 명령처럼 보이는데 셸에서는 뒤의 ./never-seen.sh까지 돌던 입력들
+    const bypasses: [string, string][] = [
+      ['리다이렉트의 &를 역슬래시로 살린 꼴', 'pnpm test \\>& ./never-seen.sh'],
+      ['파이프를 역슬래시로 막은 꼴', 'pnpm test \\|& ./never-seen.sh'],
+      ['&> 뒤에 이어진 명령', 'pnpm test &>/dev/null ./never-seen.sh'],
+      ['&', 'pnpm test & ./never-seen.sh'],
+      ["$'..' 따옴표", "pnpm test $'\\'' ; ./never-seen.sh #'"],
+      ['CR 뒤의 #', 'pnpm test x\r#; ./never-seen.sh'],
+      ['줄 이음으로 가린 명령 치환', 'pnpm test "$\\\n(./never-seen.sh)"'],
+      ['주석 끝의 역슬래시', 'pnpm test # \\\n./never-seen.sh'],
+      ['heredoc 본문의 따옴표', "pnpm test <<EOF\npnpm test '\nEOF\n./never-seen.sh\n#'"],
+      ['붙여 쓴 heredoc', "pnpm test <<E\n'\nE\n./never-seen.sh #'"],
+      ['명령 치환', 'pnpm test $(./never-seen.sh)'],
+      ['따옴표 안의 명령 치환', 'pnpm test "$(./never-seen.sh)"'],
+      ['백틱', 'pnpm test `./never-seen.sh`'],
+      ['프로세스 치환', 'pnpm test <(./never-seen.sh)'],
+      ['줄바꿈', 'pnpm test\n./never-seen.sh'],
+    ];
+
+    it.each(bypasses)('%s에 숨긴 명령을 믿지 않는다', (_label, command) => {
+      const base = pnpmRepo();
+      const r = judge(command, base);
+      expect(r.verdict).toBe('unknown');
+      expect(r.unsplittable).toBeDefined();
+      expect(r.unknownFragments).toEqual([command]);
+    });
+
+    it.each([
+      'pnpm test > .git/hooks/pre-commit',
+      'pnpm test > /etc/hosts',
+      'pnpm test >> ../../x',
+      'pnpm test 2>&1',
+      'pnpm test > /dev/null',
+      'pnpm test \\\n --run foo',
+      'pnpm test src/*.test.ts',
+      'pnpm test {a,b}',
+    ])('믿는 명령에 붙은 %j도 자동으로 믿지 않는다', (command) => {
+      const base = pnpmRepo();
+      expect(judge(command, base).verdict).not.toBe('trusted');
+    });
+
+    it('레포에 그대로 적혀 있거나 앞부분을 승인했어도 믿지 않고 같은 문자열을 승인하면 믿는다', () => {
+      const command = 'node tools/report.mjs > report.txt';
+      const base = pnpmRepo({
+        'README.md': `\`\`\`bash\n${command}\n\`\`\`\n`,
+        'gestalt.json': JSON.stringify({ trustedCommands: [command] }),
+      });
+      approveCommand(repo.root, 'node tools/report.mjs', { home });
+      expect(judge(command, base).verdict).toBe('unknown');
+
+      approveCommand(repo.root, command, { home });
+      expect(judge(command, base)).toMatchObject({ verdict: 'trusted', approvedExactly: true });
+      expect(judge(`${command} --x`, base).verdict).toBe('unknown');
+    });
+
+    it('평범한 따옴표 인자는 믿는다', () => {
+      const base = pnpmRepo();
+      expect(judge(`pnpm test -t "로그인 (실패) && 재시도" 'a;b'`, base).verdict).toBe('trusted');
     });
   });
 
@@ -273,6 +341,80 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(r.rejected).toBe(true);
     });
 
+    it('레포 출처에 있는 명령도 거절하면 믿지 않는다', () => {
+      const base = pnpmRepo();
+      rejectCommand(repo.root, 'pnpm test', { home });
+      expect(judge('pnpm test', base)).toMatchObject({ verdict: 'unknown', rejected: true });
+      expect(judge('pnpm build', base)).toMatchObject({ verdict: 'trusted', rejected: false });
+    });
+
+    it('거절은 표기나 부르는 꼴을 바꾸거나 인자와 명령을 붙여도 통한다', () => {
+      const base = pnpmRepo({ 'scripts/ship.sh': 'node tools/ship.mjs\n' });
+      rejectCommand(repo.root, 'pnpm build', { home });
+      rejectCommand(repo.root, './scripts/ship.sh --prod', { home });
+      for (const command of [
+        'pnpm  build',
+        "pnpm 'build'",
+        'pnpm build --watch',
+        'pnpm run build',
+        'pnpm run build --watch',
+        'pnpm build && pnpm test',
+        'pnpm test; pnpm build',
+        'bash scripts/ship.sh --prod',
+        'sh ./scripts/ship.sh --prod --now',
+      ]) {
+        expect(judge(command, base), command).toMatchObject({ verdict: 'unknown', rejected: true });
+      }
+      expect(judge('pnpm test', base).verdict).toBe('trusted');
+      expect(judge('bash scripts/ship.sh', base).verdict).toBe('trusted');
+    });
+
+    it('이어 붙인 명령을 거절해도 그 안의 명령 하나는 믿는다', () => {
+      const base = pnpmRepo();
+      rejectCommand(repo.root, 'pnpm build && pnpm test', { home });
+      expect(judge("pnpm  build && pnpm 'test'", base).rejected).toBe(true);
+      expect(judge('pnpm build && pnpm test --run', base).rejected).toBe(true);
+      expect(judge('pnpm test', base).verdict).toBe('trusted');
+      expect(judge('pnpm test && pnpm build', base).verdict).toBe('trusted');
+    });
+
+    it('거절한 뒤 더 구체적인 명령을 승인하면 그 문자열만 믿는다', () => {
+      const base = pnpmRepo();
+      rejectCommand(repo.root, 'pnpm build', { home });
+      approveCommand(repo.root, 'pnpm build --dry-run', { home });
+      expect(judge('pnpm build --dry-run', base)).toMatchObject({
+        verdict: 'trusted',
+        rejected: false,
+      });
+      expect(judge('pnpm build --dry-run --x', base).verdict).toBe('unknown');
+      expect(judge('pnpm build', base).verdict).toBe('unknown');
+    });
+
+    it('부르는 꼴이 다른 승인도 나중에 한 거절을 못 이긴다', () => {
+      const base = pnpmRepo();
+      approveCommand(repo.root, 'pnpm run build', { home });
+      approveCommand(repo.root, 'pnpm run build 2>&1', { home });
+      rejectCommand(repo.root, 'pnpm build', { home });
+      for (const command of ['pnpm run build', 'pnpm run build 2>&1']) {
+        expect(judge(command, base), command).toMatchObject({ verdict: 'unknown', rejected: true });
+      }
+
+      approveCommand(repo.root, 'pnpm run build', { home });
+      expect(judge('pnpm run build', base)).toMatchObject({ verdict: 'trusted', rejected: false });
+      expect(judge('pnpm build', base).verdict).toBe('unknown');
+    });
+
+    it('승인 기록이 깨졌으면 레포에 있는 명령도 믿지 않고 이유를 남긴다', () => {
+      const base = pnpmRepo();
+      const path = commandRecordsPath({ home });
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, '{');
+      const r = judge('pnpm test', base);
+      expect(r.verdict).toBe('unknown');
+      expect(r.sourceErrors).toEqual([expect.stringContaining('records.json')]);
+      expect(judge('git push', base).verdict).toBe('dangerous');
+    });
+
     it('한 레포에서 승인한 명령이 다른 레포에서는 통하지 않는다', () => {
       const base = pnpmRepo();
       const other = createRepo({ 'package.json': PNPM_PACKAGE_JSON });
@@ -290,6 +432,53 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       } finally {
         other.cleanup();
       }
+    });
+  });
+
+  describe('커밋 읽기', () => {
+    it('git replace로 바꿔치기한 커밋을 따라가지 않는다', () => {
+      const base = pnpmRepo();
+      repo.write('README.md', '```bash\nnode tools/swapped.mjs\n```\n');
+      const swapped = repo.commit('swap');
+      git(repo.root, 'replace', base, swapped);
+      expect(judge('node tools/swapped.mjs', base).verdict).toBe('unknown');
+      expect(judge('pnpm test', base).verdict).toBe('trusted');
+    });
+
+    it('git 출력 상한보다 많은 문서가 있어도 읽는다', () => {
+      const filler = `${'x'.repeat(1023)}\n`.repeat(1000);
+      const files = Object.fromEntries(
+        Array.from({ length: 70 }, (_, i) => [`docs/big-${i}.md`, `${i}\n${filler}`]),
+      );
+      const base = pnpmRepo({ ...files, 'docs/z.md': '```sh\nnode tools/last.mjs\n```\n' });
+      const r = judge('node tools/last.mjs', base);
+      expect(r.sourceErrors).toEqual([]);
+      expect(r.verdict).toBe('trusted');
+      expect(judge('pnpm test', base).verdict).toBe('trusted');
+    });
+
+    it('커밋된 node_modules의 문서와 소스는 보지 않는다', () => {
+      const base = pnpmRepo({
+        'node_modules/dep/README.md': '```sh\nnode tools/dep-doc.mjs\n```\n',
+        'node_modules/dep/index.js': "execSync('node tools/dep-exec.mjs')\n",
+      });
+      expect(judge('node tools/dep-doc.mjs', base).verdict).toBe('unknown');
+      expect(judge('node tools/dep-exec.mjs', base).verdict).toBe('unknown');
+    });
+
+    it('깨진 파일은 그 파일만 빼고 이름을 알린다', () => {
+      const base = pnpmRepo({
+        'gestalt.json': '{',
+        'apps/web/package.json': '[]',
+        '.github/workflows/ci.yml': 'a: [',
+      });
+      const r = judge('pnpm test', base);
+      expect(r.verdict).toBe('trusted');
+      expect(r.sourceErrors).toEqual([
+        expect.stringContaining('.github/workflows/ci.yml'),
+        expect.stringContaining('apps/web/package.json'),
+        expect.stringContaining('gestalt.json'),
+      ]);
     });
   });
 

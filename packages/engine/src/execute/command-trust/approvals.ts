@@ -1,17 +1,19 @@
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { z } from 'zod';
+import { errorMessage, GestaltError } from '#core/core/errors.js';
 import { withFileLock } from '#core/core/file-lock.js';
 import { gestaltHome } from '#core/core/home.js';
-import { isPlainObject, readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
+import { writeJsonAtomic } from '#core/core/json-file.js';
 import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import { detectDangers, type DangerPatternName } from './danger.js';
-import { splitCommand } from './shell-split.js';
+import { isSameCommand, rejectionCovers } from './rejections.js';
+import { splitCommand, trimCommand } from './shell-split.js';
 
 /**
  * 사람이 승인하거나 거절한 명령을 `~/.gestalt` 아래에 레포 단위로 남긴다.
  *
- * 컨덕터 상태 저장소와 따로 둔다. 컨덕터 없이 CLI만으로 조회와 승인, 거절이 돼야 하고
- * 컨덕터 승인도 같은 함수를 부른다.
+ * 컨덕터 상태 저장소와 따로 둔다. 컨덕터 없이도 승인하고 거절할 수 있어야 해서다.
  */
 
 const STORE_DIR = 'command-trust';
@@ -22,7 +24,7 @@ const RECORDS_VERSION = 1;
 export interface CommandApproval {
   command: string;
   /**
-   * true면 같은 문자열에만 통한다. 위험 패턴이 들었거나 조각으로 못 나누는 명령을 승인하면 true다.
+   * true면 같은 문자열에만 통한다. 위험 패턴이 들었거나 단순한 명령이 아니면 true다.
    * false면 조각마다 앞부분 일치 규칙으로 넓혀 믿는다
    */
   exact: boolean;
@@ -41,11 +43,28 @@ export interface RepoCommandRecords {
   repoRoot: string;
   approved: CommandApproval[];
   rejected: CommandRejection[];
+  /** 기록 파일이 있는데 못 읽은 이유. 있으면 무엇을 거절했는지 모르니 어떤 명령도 믿으면 안 된다 */
+  error?: string;
 }
+
+const DecisionSchema = z.object({
+  command: z.string().min(1),
+  // 판정이 승인과 거절의 앞뒤를 문자열로 비교한다. 자릿수가 섞이면 순서가 뒤집히니 toISOString 꼴만 받는다
+  decidedAt: z.string().datetime({ precision: 3 }),
+});
+const RepoRecordsSchema = z.object({
+  repoRoot: z.string(),
+  approved: z.array(DecisionSchema.extend({ exact: z.boolean(), dangers: z.array(z.string()) })),
+  rejected: z.array(DecisionSchema),
+});
+const RecordsFileSchema = z.object({
+  version: z.literal(RECORDS_VERSION),
+  repos: z.record(z.unknown()),
+});
 
 interface CommandRecordsFile {
   version: typeof RECORDS_VERSION;
-  repos: Record<string, RepoCommandRecords>;
+  repos: Record<string, unknown>;
 }
 
 export interface CommandStoreOptions {
@@ -80,30 +99,56 @@ function emptyRepo(repoRoot: string): RepoCommandRecords {
   return { repoRoot, approved: [], rejected: [] };
 }
 
-function isRecordsFile(value: unknown): value is CommandRecordsFile {
-  return (
-    isPlainObject(value) && value['version'] === RECORDS_VERSION && isPlainObject(value['repos'])
+function unreadable(reason: string): GestaltError {
+  return new GestaltError(
+    `명령 승인 기록(${STORE_DIR}/${RECORDS_FILE})을 읽지 못했어요: ${reason}`,
+    'COMMAND_RECORDS_UNREADABLE',
+    '파일을 고치거나 지운 뒤 다시 해 주세요. 지우면 거절한 기록도 사라져요',
   );
 }
 
-function readFile(path: string, quarantine: boolean): CommandRecordsFile {
-  const raw = readJsonOrQuarantine(path, isRecordsFile, { quarantine });
-  return isRecordsFile(raw) ? raw : { version: RECORDS_VERSION, repos: {} };
+function loadText(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf-8');
+  } catch (e) {
+    const { code } = e as NodeJS.ErrnoException;
+    if (code === 'ENOENT') return null;
+    throw unreadable(code ?? errorMessage(e));
+  }
 }
 
-/** 그 레포의 지금 승인과 거절 기록. 매번 파일을 다시 읽는다 */
+/** 파일이 없으면 빈 기록이고 있는데 못 읽으면 던진다 */
+function loadFile(path: string): CommandRecordsFile {
+  const text = loadText(path);
+  if (text === null) return { version: RECORDS_VERSION, repos: {} };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw unreadable('JSON이 깨졌어요');
+  }
+  if (!RecordsFileSchema.safeParse(raw).success) throw unreadable('모양이나 버전이 달라요');
+  // 스키마가 모르는 칸을 버리지 않게 검사만 하고 원래 값을 쓴다
+  return raw as CommandRecordsFile;
+}
+
+function repoRecords(file: CommandRecordsFile, key: string, repoRoot: string): RepoCommandRecords {
+  const entry = Object.hasOwn(file.repos, key) ? file.repos[key] : undefined;
+  if (entry === undefined) return emptyRepo(repoRoot);
+  if (!RepoRecordsSchema.safeParse(entry).success) throw unreadable('이 레포 기록의 모양이 달라요');
+  return entry as RepoCommandRecords;
+}
+
+/** 그 레포의 지금 승인과 거절 기록. 매번 파일을 다시 읽는다. 못 읽으면 던지지 않고 error에 이유를 담는다 */
 export function readCommandRecords(
   repoRoot: string,
   opts: CommandStoreOptions = {},
 ): RepoCommandRecords {
-  const file = readFile(commandRecordsPath(opts), false);
-  const entry = file.repos[commandRepoKey(repoRoot)];
-  if (!entry) return emptyRepo(repoRoot);
-  return {
-    repoRoot: entry.repoRoot,
-    approved: Array.isArray(entry.approved) ? entry.approved : [],
-    rejected: Array.isArray(entry.rejected) ? entry.rejected : [],
-  };
+  try {
+    return repoRecords(loadFile(commandRecordsPath(opts)), commandRepoKey(repoRoot), repoRoot);
+  } catch (e) {
+    return { ...emptyRepo(repoRoot), error: errorMessage(e) };
+  }
 }
 
 function update(
@@ -115,8 +160,9 @@ function update(
   const lock = join(opts.home ?? gestaltHome(), STORE_DIR, LOCK_DIR);
   const key = commandRepoKey(repoRoot);
   withFileLock(lock, () => {
-    const file = readFile(path, true);
-    const repo = file.repos[key] ?? emptyRepo(repoRoot);
+    // 깨진 파일을 새 파일로 덮으면 거절한 기록이 조용히 풀린다. 못 읽으면 쓰지 않고 던진다
+    const file = loadFile(path);
+    const repo = repoRecords(file, key, repoRoot);
     repo.repoRoot = repoRoot;
     change(repo);
     file.repos[key] = repo;
@@ -125,14 +171,15 @@ function update(
 }
 
 function normalize(command: string): string {
-  const text = command.trim();
+  const text = trimCommand(command);
   if (text === '') throw new Error('빈 명령은 승인하거나 거절할 수 없어요');
   return text;
 }
 
 /**
- * 명령을 승인 기록에 넣는다. 같은 명령의 거절 기록은 지운다.
- * 위험 패턴이 들었거나 조각으로 못 나누는 명령은 같은 문자열에만 통하게 exact로 남긴다.
+ * 명령을 승인 기록에 넣는다. 표기만 다른 같은 명령의 거절 기록은 지운다.
+ * 위험 패턴이 들었거나 단순한 명령이 아니면 같은 문자열에만 통하게 exact로 남긴다.
+ * 기록 파일을 못 읽으면 쓰지 않고 던진다.
  */
 export function approveCommand(
   repoRoot: string,
@@ -148,13 +195,17 @@ export function approveCommand(
     decidedAt: new Date().toISOString(),
   };
   update(repoRoot, opts, (repo) => {
-    repo.rejected = repo.rejected.filter((r) => r.command !== text);
+    repo.rejected = repo.rejected.filter((r) => !isSameCommand(r.command, text));
     repo.approved = [...repo.approved.filter((a) => a.command !== text), approval];
   });
   return approval;
 }
 
-/** 명령을 거절 기록에 넣는다. 같은 명령의 승인 기록은 지운다 */
+/**
+ * 명령을 거절 기록에 넣고 이 거절이 덮는 앞선 승인을 지운다. 여기서는 레포 출처를 안 읽어 단어만 비교한다.
+ * `pnpm run ship`처럼 부르는 꼴이 다른 승인은 남지만 판정이 시각을 비교해 나중에 한 거절을 따른다.
+ * 기록 파일을 못 읽으면 쓰지 않고 던진다.
+ */
 export function rejectCommand(
   repoRoot: string,
   command: string,
@@ -163,7 +214,7 @@ export function rejectCommand(
   const text = normalize(command);
   const rejection: CommandRejection = { command: text, decidedAt: new Date().toISOString() };
   update(repoRoot, opts, (repo) => {
-    repo.approved = repo.approved.filter((a) => a.command !== text);
+    repo.approved = repo.approved.filter((a) => !rejectionCovers(text, a.command, []));
     repo.rejected = [...repo.rejected.filter((r) => r.command !== text), rejection];
   });
   return rejection;
