@@ -161,7 +161,7 @@ describe('PlanningOrchestrator', () => {
   describe('planStep — figure_ground 검증', () => {
     it.each([
       ['비어 있음', [], 'must not be empty'],
-      ['AC 하나 누락', [0, 1], 'AC index 2 is not classified'],
+      ['AC 하나 누락', [0, 1], 'ACs not classified: AC-3 (index 2)'],
       ['범위 밖 index', [0, 1, 2, 3], 'AC index 3 is out of range (0-2)'],
     ])('%s', (_label, indices, message) => {
       const spec = makeSpec();

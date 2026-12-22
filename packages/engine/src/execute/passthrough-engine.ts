@@ -1,10 +1,10 @@
 import type {
   Spec,
   ExecuteSession,
-  PlanningStepResult,
+  PlanningStepInput,
   TaskExecutionResult,
   AcHumanVerdict,
-  EvaluationResult,
+  EvaluationInput,
   StructuralResult,
   FixTask,
   SpecPatch,
@@ -150,7 +150,7 @@ export class PassthroughExecuteEngine {
 
   planStep(
     sessionId: string,
-    stepResult: PlanningStepResult,
+    stepResult: PlanningStepInput,
   ): Result<PassthroughPlanStepResult, ExecuteError> {
     return this.planningOrch.planStep(sessionId, stepResult);
   }
@@ -226,7 +226,7 @@ export class PassthroughExecuteEngine {
 
   submitEvaluation(
     sessionId: string,
-    evaluationResult: EvaluationResult,
+    evaluationResult: EvaluationInput,
     humanVerdicts: AcHumanVerdict[] = [],
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     return this.evaluationOrch.submitEvaluation(sessionId, evaluationResult, humanVerdicts);

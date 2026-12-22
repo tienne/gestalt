@@ -7,6 +7,7 @@ import type {
   EvaluationResult,
   Spec,
 } from '#core/core/types.js';
+import { findAc } from '#core/core/ac-refs.js';
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { judgeCommands, type CommandJudgement } from './command-trust/judge.js';
@@ -220,19 +221,20 @@ export function enforceAcCheckResults(
   const failed = runs.filter((r) => r.result === 'failed');
   if (failed.length === 0) return submitted;
 
-  const failedByIndex = new Map(
-    failed.map((r) => [spec.acceptanceCriteria.findIndex((ac) => ac.id === r.acId), r]),
-  );
+  const failedById = new Map(failed.map((r) => [r.acId, r]));
   const overridden = new Set<string>();
+  const unsatisfied = new Set<string>();
   const verifications = submitted.verifications.map((v) => {
-    const run = failedByIndex.get(v.acIndex);
+    const acId = findAc(spec, v)?.ac.id;
+    if (acId === undefined) return v;
+    const run = failedById.get(acId);
+    if (run || !v.satisfied) unsatisfied.add(acId);
     if (!run) return v;
     if (v.satisfied) overridden.add(run.acId);
     return { ...v, satisfied: false, gaps: [failureGap(run), ...v.gaps] };
   });
-  const unsatisfied = new Set(verifications.filter((v) => !v.satisfied).map((v) => v.acIndex));
   const total = spec.acceptanceCriteria.length;
-  const satisfied = spec.acceptanceCriteria.filter((_, i) => !unsatisfied.has(i)).length;
+  const satisfied = spec.acceptanceCriteria.filter((ac) => !unsatisfied.has(ac.id)).length;
   const appliedScore = Math.min(submitted.overallScore, satisfied / total);
   return {
     ...submitted,

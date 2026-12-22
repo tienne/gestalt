@@ -1,14 +1,14 @@
 import { z } from 'zod';
+import { fillPlanAcIds } from '#core/core/ac-refs.js';
 
-const classifiedACs = z.array(
-  z.object({
-    acIndex: z.number(),
-    acText: z.string(),
-    classification: z.enum(['figure', 'ground']),
-    priority: z.enum(['critical', 'high', 'medium', 'low']),
-    reasoning: z.string(),
-  }),
-);
+const classifiedAC = z.object({
+  acIndex: z.number(),
+  acId: z.string().optional(),
+  acText: z.string(),
+  classification: z.enum(['figure', 'ground']),
+  priority: z.enum(['critical', 'high', 'medium', 'low']),
+  reasoning: z.string(),
+});
 
 const dependencyEvidence = z.object({
   taskId: z.string().describe('The dependsOn entry this evidence is for'),
@@ -25,6 +25,7 @@ const atomicTask = z.object({
   title: z.string(),
   description: z.string(),
   sourceAC: z.array(z.number()),
+  sourceACIds: z.array(z.string()).optional(),
   isImplicit: z.boolean(),
   estimatedComplexity: z.enum(['low', 'medium', 'high']),
   dependsOn: z.array(z.string()),
@@ -78,23 +79,49 @@ const plannedStructure = z
     'Structure the plan intends to build. Evaluate compares it with the extracted structure diff and fails on mismatches',
   );
 
+// 순번과 id가 둘 다 없거나 서로 다른 AC를 가리키는지는 현재 스펙을 아는 planStep이 본다
+const classifiedACInput = classifiedAC.extend({
+  acIndex: z
+    .number()
+    .optional()
+    .describe('AC index in the current spec. Give acIndex, acId, or both'),
+  acId: z
+    .string()
+    .optional()
+    .describe('AC id such as AC-1. Rejected when it points to a different AC than acIndex'),
+});
+
+const atomicTaskInput = atomicTask.omit({ model: true }).extend({
+  sourceAC: z
+    .array(z.number())
+    .optional()
+    .describe('AC indices in the current spec. Give sourceAC, sourceACIds, or both'),
+  sourceACIds: z
+    .array(z.string())
+    .optional()
+    .describe('AC ids this task implements. Rejected when it differs from sourceAC'),
+});
+
 export const planningStepSchema = z.object({
   principle: z.enum(['figure_ground', 'closure', 'proximity', 'continuity']),
-  classifiedACs: classifiedACs.optional(),
-  atomicTasks: z.array(atomicTask.omit({ model: true })).optional(),
+  classifiedACs: z.array(classifiedACInput).optional(),
+  atomicTasks: z.array(atomicTaskInput).optional(),
   taskGroups: taskGroups.optional(),
   dagValidation: dagValidation.optional(),
   plannedStructure: plannedStructure.optional(),
 });
 
-export const executionPlanSchema = z.object({
-  planId: z.string().uuid(),
-  specId: z.string().min(1),
-  classifiedACs,
-  atomicTasks: z.array(atomicTask),
-  taskGroups,
-  dagValidation,
-  parallelGroups: z.array(z.array(z.string())).default([]),
-  plannedStructure: plannedStructure.optional(),
-  createdAt: z.string(),
-});
+/** 저장된 계획. acId를 저장하기 전의 계획도 읽고 빠진 id를 채워 돌려준다 */
+export const executionPlanSchema = z
+  .object({
+    planId: z.string().uuid(),
+    specId: z.string().min(1),
+    classifiedACs: z.array(classifiedAC),
+    atomicTasks: z.array(atomicTask),
+    taskGroups,
+    dagValidation,
+    parallelGroups: z.array(z.array(z.string())).default([]),
+    plannedStructure: plannedStructure.optional(),
+    createdAt: z.string(),
+  })
+  .transform(fillPlanAcIds);

@@ -243,7 +243,9 @@ export type TaskPriority = 'critical' | 'high' | 'medium' | 'low';
 export type ACClassification = 'figure' | 'ground';
 
 export interface ClassifiedAC {
+  /** 계획을 세운 시점의 순번. evolve로 AC가 지워지면 현재 스펙의 순번과 어긋나므로 찾을 때는 acId를 쓴다 */
   acIndex: number;
+  acId: string;
   acText: string;
   classification: ACClassification;
   priority: TaskPriority;
@@ -266,6 +268,8 @@ export interface AtomicTask {
   title: string;
   description: string;
   sourceAC: number[];
+  /** sourceAC와 같은 AC의 id. 옛 계획에는 없어서 optional이다 */
+  sourceACIds?: string[];
   isImplicit: boolean;
   estimatedComplexity: 'low' | 'medium' | 'high';
   dependsOn: string[];
@@ -339,6 +343,22 @@ export interface ContinuityResult {
 export type PlanningStepResult =
   | FigureGroundResult
   | ClosureResult
+  | ProximityResult
+  | ContinuityResult;
+
+/** 호스트가 낸 계획 단계. AC를 순번과 id 중 하나로만 가리켜도 되고 서버가 나머지를 채워 저장한다 */
+export type PlanningStepInput =
+  | {
+      principle: 'figure_ground';
+      classifiedACs: (Omit<ClassifiedAC, 'acIndex' | 'acId'> & {
+        acIndex?: number;
+        acId?: string;
+      })[];
+    }
+  | {
+      principle: 'closure';
+      atomicTasks: (Omit<AtomicTask, 'sourceAC'> & { sourceAC?: number[] })[];
+    }
   | ProximityResult
   | ContinuityResult;
 
@@ -497,6 +517,8 @@ export interface AcCheckRun {
 
 export interface ACVerification {
   acIndex: number;
+  /** 평가한 시점의 AC id. 옛 평가 결과에는 없어서 optional이다. 없으면 순번으로 찾는다 */
+  acId?: string;
   satisfied: boolean;
   evidence: string;
   gaps: string[];
@@ -515,6 +537,11 @@ export interface EvaluationResult {
     overriddenAcIds: string[];
   };
 }
+
+/** 호스트가 낸 평가. AC를 순번과 id 중 하나로만 가리켜도 된다 */
+export type EvaluationInput = Omit<EvaluationResult, 'verifications'> & {
+  verifications: (Omit<ACVerification, 'acIndex'> & { acIndex?: number })[];
+};
 
 // ─── Drift Detection ───────────────────────────────────────────
 export interface DriftDimension {
@@ -602,6 +629,8 @@ export interface SpecDelta {
   fieldsChanged: string[];
   similarity: number; // 0.0-1.0, Jaccard similarity between old and new Spec
   generation: number;
+  /** AC를 고친 패치에만 있다. 이 칸이 생기기 전의 delta에는 없다 */
+  acChanges?: AcChanges;
 }
 
 export interface FixTask {

@@ -3,6 +3,7 @@ import type {
   Spec,
   ExecuteSession,
   ExecutionPlan,
+  PlanningStepInput,
   PlanningStepResult,
   FigureGroundResult,
   ClosureResult,
@@ -20,6 +21,7 @@ import {
   errorMessage,
 } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
+import { missingAcs, resolveAcRef, resolveTaskAcRefs } from '#core/core/ac-refs.js';
 import {
   PLANNING_PRINCIPLE_SEQUENCE,
   PLANNING_TOTAL_STEPS,
@@ -81,6 +83,35 @@ function validateServerDAG(closure: ClosureResult, proximity: ProximityResult): 
   return validateDAG(closure.atomicTasks, proximity.taskGroups);
 }
 
+/**
+ * 호스트가 순번이나 id로 가리킨 AC를 현재 스펙에 맞춰 둘 다 채운다. 못 맞추면 저장하지 않게 오류를 돌려준다.
+ * implicit 태스크의 순번은 전부터 검사하지 않아서 스펙에 없는 값도 받는다.
+ */
+function resolveStepAcRefs(
+  spec: Spec,
+  step: PlanningStepInput,
+): Result<PlanningStepResult, string> {
+  if (step.principle === 'figure_ground') {
+    const classifiedACs: FigureGroundResult['classifiedACs'] = [];
+    for (const [i, item] of (step.classifiedACs ?? []).entries()) {
+      const ref = resolveAcRef(spec, item);
+      if (!ref.ok) return err(`classifiedACs[${i}]: ${ref.error}`);
+      classifiedACs.push({ ...item, ...ref.value });
+    }
+    return ok({ ...step, classifiedACs });
+  }
+  if (step.principle === 'closure') {
+    const atomicTasks: AtomicTask[] = [];
+    for (const task of step.atomicTasks ?? []) {
+      const refs = resolveTaskAcRefs(spec, task, { allowUnknownIndex: task.isImplicit });
+      if (!refs.ok) return err(`Task "${task.taskId}": ${refs.error}`);
+      atomicTasks.push({ ...task, ...refs.value });
+    }
+    return ok({ ...step, atomicTasks });
+  }
+  return ok(step);
+}
+
 export class PlanningOrchestrator {
   constructor(
     private sessionManager: ExecuteSessionManager,
@@ -118,7 +149,7 @@ export class PlanningOrchestrator {
 
   planStep(
     sessionId: string,
-    stepResult: PlanningStepResult,
+    stepInput: PlanningStepInput,
   ): Result<PassthroughPlanStepResult, ExecuteError> {
     try {
       let session = this.sessionManager.get(sessionId);
@@ -130,18 +161,22 @@ export class PlanningOrchestrator {
 
       // 의존 경고를 받은 호출자가 뒤 단계로 넘어간 뒤에도 closure를 고쳐 다시 낼 수 있게 한다
       const resubmitsClosure =
-        stepResult.principle === 'closure' && session.planningSteps.length > CLOSURE_STEP_INDEX;
+        stepInput.principle === 'closure' && session.planningSteps.length > CLOSURE_STEP_INDEX;
 
       // Validate step order
       const expectedStep = session.planningSteps.length + 1;
       const expectedPrinciple = PLANNING_PRINCIPLE_SEQUENCE[expectedStep - 1];
-      if (!resubmitsClosure && stepResult.principle !== expectedPrinciple) {
+      if (!resubmitsClosure && stepInput.principle !== expectedPrinciple) {
         return err(
           new InvalidPlanningStepError(
-            `Expected principle "${expectedPrinciple}" for step ${expectedStep}, got "${stepResult.principle}"`,
+            `Expected principle "${expectedPrinciple}" for step ${expectedStep}, got "${stepInput.principle}"`,
           ),
         );
       }
+
+      const resolved = resolveStepAcRefs(session.spec, stepInput);
+      if (!resolved.ok) return err(new InvalidPlanningStepError(resolved.error));
+      const stepResult = resolved.value;
 
       // Validate step result content
       const validationError = this.validateStepResult(session, stepResult);
@@ -319,7 +354,7 @@ export class PlanningOrchestrator {
       case 'figure_ground':
         return this.validateFigureGround(session.spec, stepResult);
       case 'closure':
-        return this.validateClosure(session, stepResult);
+        return this.validateClosure(stepResult);
       case 'proximity':
         return this.validateProximity(session, stepResult);
       case 'continuity':
@@ -335,27 +370,11 @@ export class PlanningOrchestrator {
       return 'classifiedACs is required and must not be empty';
     }
 
-    const acCount = spec.acceptanceCriteria.length;
-    const indices = new Set(classifiedACs.map((ac) => ac.acIndex));
-
-    // Check all ACs are classified
-    for (let i = 0; i < acCount; i++) {
-      if (!indices.has(i)) {
-        return `AC index ${i} is not classified`;
-      }
-    }
-
-    // Check for out-of-range indices
-    for (const ac of classifiedACs) {
-      if (ac.acIndex < 0 || ac.acIndex >= acCount) {
-        return `AC index ${ac.acIndex} is out of range (0-${acCount - 1})`;
-      }
-    }
-
-    return null;
+    const missing = missingAcs(spec, classifiedACs);
+    return missing.length > 0 ? `ACs not classified: ${missing.join(', ')}` : null;
   }
 
-  private validateClosure(session: ExecuteSession, result: ClosureResult): string | null {
+  private validateClosure(result: ClosureResult): string | null {
     const { atomicTasks } = result;
     if (!atomicTasks || atomicTasks.length === 0) {
       return 'atomicTasks is required and must not be empty';
@@ -372,23 +391,6 @@ export class PlanningOrchestrator {
         return `Duplicate taskId: ${task.taskId}`;
       }
       taskIds.add(task.taskId);
-    }
-
-    // Check sourceAC references
-    const fgStep = session.planningSteps.find((s) => s.principle === 'figure_ground') as
-      | FigureGroundResult
-      | undefined;
-    if (fgStep) {
-      const validIndices = new Set(fgStep.classifiedACs.map((ac) => ac.acIndex));
-      for (const task of atomicTasks) {
-        if (!task.isImplicit) {
-          for (const acIdx of task.sourceAC) {
-            if (!validIndices.has(acIdx)) {
-              return `Task "${task.taskId}" references invalid AC index ${acIdx}`;
-            }
-          }
-        }
-      }
     }
 
     // Check dependsOn references

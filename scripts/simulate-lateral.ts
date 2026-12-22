@@ -140,6 +140,7 @@ const planningSteps = {
     classifiedACs: [
       {
         acIndex: 0,
+        acId: 'AC-1',
         acText: '이메일/비밀번호로 회원가입 가능',
         classification: 'figure' as const,
         priority: 'critical' as const,
@@ -147,6 +148,7 @@ const planningSteps = {
       },
       {
         acIndex: 1,
+        acId: 'AC-2',
         acText: 'JWT 토큰으로 로그인 가능',
         classification: 'figure' as const,
         priority: 'critical' as const,
@@ -154,6 +156,7 @@ const planningSteps = {
       },
       {
         acIndex: 2,
+        acId: 'AC-3',
         acText: '토큰 리프레시 엔드포인트 존재',
         classification: 'ground' as const,
         priority: 'medium' as const,

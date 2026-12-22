@@ -67,6 +67,13 @@ ${KOREAN_TONE_GUIDE}`;
 
 // ─── Step Prompts ───────────────────────────────────────────────
 
+const AC_REF_RULE =
+  '- Copy acIndex and acId of each AC from the list above. They must point to the same AC';
+
+function formatAcIds(spec: Spec): string {
+  return spec.acceptanceCriteria.map((ac) => ac.id).join(', ');
+}
+
 export function buildFigureGroundPrompt(spec: Spec): string {
   const acList = spec.acceptanceCriteria.map((ac, i) => `  ${formatAcLine(ac, i)}`).join('\n');
 
@@ -90,6 +97,7 @@ Respond with ONLY a JSON object:
   "classifiedACs": [
     {
       "acIndex": 0,
+      "acId": "AC-1",
       "acText": "the AC text",
       "classification": "figure" | "ground",
       "priority": "critical" | "high" | "medium" | "low",
@@ -99,14 +107,15 @@ Respond with ONLY a JSON object:
 }
 
 Rules:
-- Every AC must be classified (indices 0 to ${spec.acceptanceCriteria.length - 1})
+- Every AC must be classified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
+${AC_REF_RULE}
 - "figure" ACs should be the minimum set needed for the goal
 - Priority reflects execution order importance`;
 }
 
 export function buildClosurePrompt(spec: Spec, figureGroundResult: ClassifiedAC[]): string {
   const classified = figureGroundResult
-    .map((ac) => `  [${ac.acIndex}] (${ac.classification}/${ac.priority}) ${ac.acText}`)
+    .map((ac) => `  [${ac.acIndex}] ${ac.acId} (${ac.classification}/${ac.priority}) ${ac.acText}`)
     .join('\n');
 
   return `## Phase 2: Closure — Atomic Task Decomposition
@@ -134,6 +143,7 @@ Respond with ONLY a JSON object:
       "title": "Short task title",
       "description": "What needs to be done",
       "sourceAC": [0, 1],
+      "sourceACIds": ["AC-1", "AC-2"],
       "isImplicit": false,
       "estimatedComplexity": "low" | "medium" | "high",
       "files": ["src/feature/service.ts"],
@@ -151,7 +161,7 @@ Respond with ONLY a JSON object:
 
 Rules:
 - taskId must be unique (use "task-0", "task-1", ...)
-- sourceAC references AC indices from the classification step
+- sourceAC lists the [index] and sourceACIds the id of the ACs the task implements, copied from the list above. Both must name the same ACs
 - isImplicit=true for tasks inferred but not directly stated in any AC
 - files lists the files the task creates or changes, relative to the repo root. Use [] for tasks that change no files (research, decisions, opening a PR)
 - dependsOn references other taskIds (can be empty)
@@ -349,7 +359,7 @@ export function buildEvaluationPrompt(
   taskResults: TaskExecutionResult[],
 ): string {
   const acList = classifiedACs
-    .map((ac) => `  [${ac.acIndex}] (${ac.classification}/${ac.priority}) ${ac.acText}`)
+    .map((ac) => `  [${ac.acIndex}] ${ac.acId} (${ac.classification}/${ac.priority}) ${ac.acText}`)
     .join('\n');
 
   const resultSummary = taskResults
@@ -373,12 +383,14 @@ Verify each AC against the task results and respond with ONLY a JSON object:
   "verifications": [
     {
       "acIndex": 0,
+      "acId": "AC-1",
       "satisfied": true,
       "evidence": "Specific evidence from task results that this AC is met",
       "gaps": []
     },
     {
       "acIndex": 1,
+      "acId": "AC-2",
       "satisfied": false,
       "evidence": "Partial evidence found",
       "gaps": ["What is missing or incomplete"]
@@ -389,7 +401,8 @@ Verify each AC against the task results and respond with ONLY a JSON object:
 }
 
 Rules:
-- Every AC index must be verified (indices 0 to ${spec.acceptanceCriteria.length - 1})
+- Every AC must be verified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
+${AC_REF_RULE}
 - overallScore: weighted ratio (figure/critical ACs weigh more)
 - recommendations: actionable items if any gaps exist`;
 }
@@ -462,19 +475,13 @@ export function buildContextualEvaluationPrompt(
   structuralResult: StructuralResult,
   acCheckRuns: AcCheckRun[] = [],
 ): string {
-  // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC 개수만큼 검증하라고 요구한다.
+  // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC를 전부 검증하라고 요구한다.
   // 계획 시점의 classifiedACs로 만들면 evolve 패치로 늘어난 AC가 프롬프트에서 빠진다.
-  // 분류는 같은 문장을 찾아 붙인다. 못 찾은 AC에는 (unclassified)가 붙는다.
-  const classificationsByText = new Map<string, ClassifiedAC[]>();
-  for (const ac of classifiedACs) {
-    const bucket = classificationsByText.get(ac.acText);
-    if (bucket) bucket.push(ac);
-    else classificationsByText.set(ac.acText, [ac]);
-  }
+  // 분류는 id로 붙인다. 계획에 없던 AC에는 (unclassified)가 붙는다.
+  const classificationById = new Map(classifiedACs.map((ac) => [ac.acId, ac]));
   const acList = spec.acceptanceCriteria
     .map((ac, index) => {
-      // 같은 문장이 여러 번 나오면 계획 시점의 분류를 순서대로 하나씩 쓴다
-      const classified = classificationsByText.get(ac.criterion)?.shift();
+      const classified = classificationById.get(ac.id);
       const label = classified
         ? `${classified.classification}/${classified.priority}`
         : 'unclassified';
@@ -515,6 +522,7 @@ Verify each AC against the task results and assess goal alignment. Respond with 
   "verifications": [
     {
       "acIndex": 0,
+      "acId": "AC-1",
       "satisfied": true,
       "evidence": "Specific evidence from task results that this AC is met",
       "gaps": []
@@ -526,7 +534,8 @@ Verify each AC against the task results and assess goal alignment. Respond with 
 }
 
 Rules:
-- Every AC index must be verified (indices 0 to ${spec.acceptanceCriteria.length - 1})
+- Every AC must be verified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
+${AC_REF_RULE}
 - overallScore: weighted ratio (figure/critical ACs weigh more)
 - goalAlignment: how well the overall implementation aligns with the Spec goal (0.0-1.0)
 - recommendations: actionable items if any gaps exist`;

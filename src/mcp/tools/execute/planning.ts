@@ -4,7 +4,7 @@ import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { ExecuteSession, PlanningStepResult, NextActionGuide } from '#core/core/types.js';
+import type { ExecuteSession, PlanningStepInput, NextActionGuide } from '#core/core/types.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { formatPlanError, stripContextPrompts } from './utils.js';
 import { formatError } from '../tool-failure.js';
@@ -355,7 +355,7 @@ function formatRewound(sessionId: string, error: PlanningRewoundError, verbose: 
   );
 }
 
-function buildStepResult(raw: NonNullable<ExecuteInput['stepResult']>): PlanningStepResult | null {
+function buildStepResult(raw: NonNullable<ExecuteInput['stepResult']>): PlanningStepInput | null {
   switch (raw.principle) {
     case 'figure_ground':
       if (!raw.classifiedACs) return null;

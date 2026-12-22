@@ -47,6 +47,7 @@ const plan = (specId: string): ExecutionPlan => ({
       title: 't0',
       description: 'd0',
       sourceAC: [0],
+      sourceACIds: ['AC-1'],
       isImplicit: false,
       estimatedComplexity: 'low',
       dependsOn: [],

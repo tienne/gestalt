@@ -34,6 +34,7 @@ const spec: Spec = {
 
 const classified: ClassifiedAC[] = spec.acceptanceCriteria.map((ac, acIndex) => ({
   acIndex,
+  acId: ac.id,
   acText: ac.criterion,
   classification: 'figure',
   priority: 'high',
