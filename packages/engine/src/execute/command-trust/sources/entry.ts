@@ -105,24 +105,6 @@ const RUNNER_VALUE_OPTIONS = new Set([
 ]);
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree']);
 
-/** 하위 명령이나 스크립트 이름을 받아 다른 명령을 돌리는 도구 */
-const RUNNERS = new Set(['npx', 'pnpx', 'bunx', 'npm', 'pnpm', 'yarn', 'bun', 'deno', 'docker']);
-
-/**
- * 무엇을 돌릴지 뒤에 오는 인자가 정하는 명령과 그 명령에서 값을 따로 받는 옵션.
- * 문서에 `pnpm`이나 `node`만 적힌 줄이 있다고 `node -e '...'`까지 믿지 않게 한다
- */
-const NEEDS_TARGET = new Map<string, ReadonlySet<string>>([
-  ...['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'].map((c) => [c, SHELL_VALUE_OPTIONS] as const),
-  ...['node', 'python', 'python3', 'ruby', 'perl', 'tsx', 'ts-node'].map(
-    (c) => [c, INTERPRETER_VALUE_OPTIONS] as const,
-  ),
-  ...[...RUNNERS].map((c) => [c, RUNNER_VALUE_OPTIONS] as const),
-  // pnpm의 -w는 값을 안 받는다
-  ['npm', new Set([...RUNNER_VALUE_OPTIONS, '-w'])],
-  ['git', GIT_VALUE_OPTIONS],
-]);
-
 /** 뒤에 오는 명령이나 스크립트를 돌리는 하위 명령. 이 말만으로는 무엇을 돌릴지 안 정해진다 */
 const RUNS_WHAT_FOLLOWS = new Set([
   'exec',
@@ -133,6 +115,71 @@ const RUNS_WHAT_FOLLOWS = new Set([
   'compose',
   'workspaces',
   'foreach',
+]);
+
+/** 무엇을 돌릴지 뒤에 오는 인자가 정하는 명령 */
+interface Launcher {
+  /** 다음 단어를 값으로 받는 옵션 */
+  valueOptions: ReadonlySet<string>;
+  /** 값을 안 받는 게 확실한 옵션 */
+  flags?: ReadonlySet<string>;
+  /** 뒤에 돌릴 명령이 오는 하위 명령 */
+  runWords?: ReadonlySet<string>;
+  /** 하위 명령을 안 거친 첫 단어도 돌릴 명령이나 스크립트로 보는가 */
+  runsFirstWord?: boolean;
+  /** 돌릴 파일이 없으면 표준 입력을 코드로 읽는 셸이나 해석기 */
+  readsStdin?: 'shell' | 'interpreter';
+}
+
+const runner = (runWords: readonly string[] = [], flags: readonly string[] = []): Launcher => ({
+  valueOptions: RUNNER_VALUE_OPTIONS,
+  flags: new Set(flags),
+  runWords: new Set([...RUNS_WHAT_FOLLOWS, ...runWords]),
+  runsFirstWord: true,
+});
+const subcommandRunner = (...runWords: string[]): Launcher => ({
+  valueOptions: RUNNER_VALUE_OPTIONS,
+  runWords: new Set(runWords),
+});
+
+/** 문서에 `pnpm`이나 `node`만 적힌 줄이 있다고 `node -e '...'`까지 믿지 않게 한다 */
+const LAUNCHERS = new Map<string, Launcher>([
+  ...['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'].map(
+    (c) => [c, { valueOptions: SHELL_VALUE_OPTIONS, readsStdin: 'shell' }] as const,
+  ),
+  ...['node', 'python', 'python3', 'ruby', 'perl', 'tsx', 'ts-node'].map(
+    (c) => [c, { valueOptions: INTERPRETER_VALUE_OPTIONS, readsStdin: 'interpreter' }] as const,
+  ),
+  ['npx', runner([], ['-y', '--yes', '-s', '--silent', '--no-install'])],
+  ['pnpx', runner()],
+  ['uvx', runner()],
+  ['bunx', runner([], ['--bun', '--silent'])],
+  ['bun', runner([], ['--bun', '--silent'])],
+  ['deno', runner()],
+  ['yarn', runner([], ['-s', '--silent'])],
+  [
+    'npm',
+    {
+      ...runner([], ['-y', '--yes', '-s', '--silent']),
+      valueOptions: new Set([...RUNNER_VALUE_OPTIONS, '-w']),
+    },
+  ],
+  [
+    'pnpm',
+    runner(
+      ['recursive', 'multi', 'm'],
+      ['-w', '--workspace-root', '-r', '--recursive', '-s', '--silent'],
+    ),
+  ],
+  ['docker', runner(['container'])],
+  ['docker-compose', subcommandRunner('run', 'exec')],
+  ['podman', subcommandRunner('run', 'exec', 'compose', 'container')],
+  ['kubectl', subcommandRunner('run', 'exec')],
+  ['uv', subcommandRunner('run')],
+  ['poetry', subcommandRunner('run')],
+  ['go', subcommandRunner('run')],
+  ['bundle', subcommandRunner('exec')],
+  ['git', { valueOptions: GIT_VALUE_OPTIONS }],
 ]);
 
 /** 바로 뒤에 올 코드나 모듈을 돌리는 옵션. `bash -lc`, `node -p`, `python3 -m`이 그렇다 */
@@ -150,6 +197,8 @@ const EXACT_WHEN_ALONE = new Set([
   'cargo',
   'uv',
   'poetry',
+  'pipx',
+  'mise',
   'gradle',
   'mvn',
   'terraform',
@@ -169,52 +218,114 @@ const EXACT_WHEN_ALONE = new Set([
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
-/** 옵션과 옵션 값, 하위 명령을 건너뛰고 실제로 돌릴 것이 적힌 자리. 없으면 -1 */
-function targetIndex(
-  args: readonly string[],
-  isRunner: boolean,
-  takesValue: (option: string) => boolean,
-): number {
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]!;
-    if (arg.startsWith('-')) {
-      const next = args[i + 1];
-      if (takesValue(arg) && next !== undefined && !next.startsWith('-')) i += 1;
-    } else if (isRunner && arg === 'workspace') {
+/** `--`를 뺀 마지막 단어 */
+function lastWord(tokens: readonly string[]): string {
+  return tokens.filter((t) => t !== '--').at(-1) ?? '';
+}
+
+/** 뒤에 아무 명령이나 코드가 올 수 있는 말인가 */
+function isOpenEnded(word: string): boolean {
+  return (
+    RUNS_CODE_OPTION.test(word) || RUNS_WHAT_FOLLOWS.has(word) || LAUNCHERS.has(basename(word))
+  );
+}
+
+interface LaunchTarget {
+  index: number;
+  /** 그 자리의 단어가 다시 명령이라 그 뒤도 봐야 하는가 */
+  isCommand: boolean;
+}
+
+/** 옵션과 옵션 값, 하위 명령을 건너뛰고 실제로 돌릴 것이 적힌 자리 */
+function findTarget(
+  tokens: readonly string[],
+  from: number,
+  launcher: Launcher,
+  endsOpen: boolean,
+): LaunchTarget | null {
+  const takesValue = (option: string): boolean => {
+    if (option === '--') return false;
+    if (launcher.valueOptions.has(option)) return true;
+    // `bash -eo pipefail`처럼 묶어 쓴 옵션
+    if (launcher.readsStdin === 'shell' && /^-[a-zA-Z]*[oO]$/.test(option)) return true;
+    // 무엇이든 받는 말로 끝나는 항목이면 모르는 옵션 뒤의 단어도 옵션 값으로 본다
+    return endsOpen && !launcher.flags?.has(option);
+  };
+  let isCommand = launcher.runsFirstWord ?? false;
+  for (let i = from; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (token.startsWith('-')) {
+      const next = tokens[i + 1];
+      if (next !== undefined && !next.startsWith('-') && takesValue(token)) i += 1;
+    } else if (launcher.runsFirstWord && token === 'workspace') {
       i += 1;
-    } else if (!isRunner || !RUNS_WHAT_FOLLOWS.has(arg)) {
-      return i;
+    } else if (launcher.runWords?.has(token)) {
+      isCommand = true;
+    } else {
+      return { index: i, isCommand };
     }
   }
-  return -1;
+  return null;
+}
+
+interface LaunchChain {
+  /** 마지막으로 다른 것을 돌리는 도구의 자리 */
+  at: number;
+  launcher: Launcher | undefined;
+  target: LaunchTarget | null;
+}
+
+/** `pnpm exec node x.mjs`처럼 도구가 도구를 돌리는 동안 따라가 맨 안쪽 도구를 찾는다 */
+function innermostLaunch(tokens: readonly string[]): LaunchChain {
+  const endsOpen = isOpenEnded(lastWord(tokens));
+  let at = 0;
+  for (;;) {
+    const launcher = LAUNCHERS.get(basename(tokens[at] ?? ''));
+    if (!launcher) return { at, launcher, target: null };
+    const target = findTarget(tokens, at + 1, launcher, endsOpen);
+    if (!target?.isCommand) return { at, launcher, target };
+    at = target.index;
+  }
+}
+
+function canStartEntry(word: string): boolean {
+  return word !== '' && !NEVER_FIRST.has(word) && !ASSIGNMENT.test(word) && !word.includes('$');
 }
 
 /** 목록에 올릴 만한 토큰열인가 */
 export function isUsableEntry(tokens: readonly string[]): boolean {
-  const first = tokens[0];
-  if (first === undefined || first === '') return false;
-  if (NEVER_FIRST.has(first) || ASSIGNMENT.test(first) || first.includes('$')) return false;
-  const name = basename(first);
-  const valueOptions = NEEDS_TARGET.get(name);
-  if (!valueOptions) return true;
-
-  const args = tokens.slice(1);
-  const isRunner = RUNNERS.has(name);
-  const last = args.filter((arg) => arg !== '--').at(-1) ?? '';
-  // 무엇이든 받는 말로 끝나면 모르는 옵션 뒤의 단어도 옵션 값으로 본다
-  const isOpenEnded = RUNS_CODE_OPTION.test(last) || (isRunner && RUNS_WHAT_FOLLOWS.has(last));
-  const at = targetIndex(args, isRunner, (option) => isOpenEnded || valueOptions.has(option));
+  if (!canStartEntry(tokens[0] ?? '')) return false;
+  const { at, launcher, target } = innermostLaunch(tokens);
+  const word = tokens[at]!;
+  // `go run .`의 점은 source가 아니라 경로다
+  if (at > 0 && word !== '.' && !canStartEntry(word)) return false;
+  if (!launcher || target) return true;
+  if (tokens.length === 1) return EXACT_WHEN_ALONE.has(basename(word));
   // `node --test`는 대상을 안 적어도 레포의 테스트 파일만 돌린다
-  if (at === -1) return args.includes('--test');
-  // `pnpm exec node`처럼 돌리는 명령이 다시 아무 코드나 받을 수 있다
-  return !isRunner || isUsableEntry(args.slice(at));
+  return ['node', 'tsx'].includes(basename(word)) && tokens.includes('--test', at);
+}
+
+const PRINTS_AND_EXITS: Readonly<Record<'shell' | 'interpreter', ReadonlySet<string>>> = {
+  shell: new Set(['--version', '--help']),
+  interpreter: new Set(['--version', '--help', '-v', '-V', '-h', '--test']),
+};
+
+/** `bash <<EOF`처럼 돌릴 파일 없이 표준 입력을 코드로 읽는 명령인가 */
+export function readsStdinAsCode(tokens: readonly string[]): boolean {
+  const { at, launcher, target } = innermostLaunch(tokens);
+  const kind = launcher?.readsStdin;
+  if (!kind || target) return false;
+  return !tokens.slice(at + 1).some((t) => PRINTS_AND_EXITS[kind].has(t));
 }
 
 /** 토큰열이 이 항목으로 시작하는가 */
 export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): boolean {
   if (!startsWithTokens(tokens, entry.tokens)) return false;
-  if (entry.tokens.length > 1) return true;
-  return tokens.length === 1 || !EXACT_WHEN_ALONE.has(basename(entry.tokens[0]!));
+  if (tokens.length === entry.tokens.length) return true;
+  if (entry.tokens.length === 1) return !EXACT_WHEN_ALONE.has(basename(entry.tokens[0]!));
+  // `mise exec`처럼 표에 없는 도구도 이런 말로 끝나면 뒤에 아무 명령이나 온다. `vitest run`은 옵션과 테스트 파일만 받는다
+  const words = entry.tokens.filter((t) => t !== '--');
+  return !RUNS_WHAT_FOLLOWS.has(words.at(-1) ?? '') || basename(words.at(-2) ?? '') === 'vitest';
 }
 
 /** 줄 뒤에 붙은 주석을 걷는다. 따옴표 안의 #는 주석이 아니다 */
