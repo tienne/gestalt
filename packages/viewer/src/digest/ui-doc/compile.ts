@@ -607,7 +607,12 @@ class Compiler {
     }
     const from = a ? this.numeric(a) : 1;
     const to = b ? this.numeric(b) : count - 1;
-    if (from === null || to === null || from > to) return fail('첫줄과 끝줄은 숫자이고 순서대로다');
+    // 컴파일은 호스트에서 돈다. 표보다 큰 범위를 그대로 돌면 메모리가 바닥난다
+    const inTable = (r: number | null): r is number =>
+      r !== null && Number.isInteger(r) && r >= 0 && r < count;
+    if (!inTable(from) || !inTable(to) || from > to) {
+      return fail(`첫 줄과 끝 줄은 0부터 ${count - 1}까지 정수이고 순서대로 적는다`);
+    }
     const keys = cols.properties.flatMap((p) => {
       const at = ts.isPropertyAssignment(p) ? p.initializer : undefined;
       const text = at && ts.isStringLiteralLike(at) ? /^c(\d+)$/.exec(at.text)?.[1] : undefined;
@@ -615,6 +620,7 @@ class Compiler {
       if (at && col === null) col = this.numeric(at);
       return col === null || !p.name ? [] : [[(p.name as ts.Identifier).text, col] as const];
     });
+    if (!cols.properties.length) return fail('열을 하나 이상 적는다. 예: { name: "c0" }');
     if (keys.length !== cols.properties.length)
       return fail('열은 {키: "c열번호"} 꼴로 적는다. 예: { name: "c0", score: "c2" }');
     for (let r = from; r <= to; r++) {

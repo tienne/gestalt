@@ -118,6 +118,31 @@ describe('compileUiDoc', () => {
   });
 });
 
+describe('srcRows의 줄 범위', () => {
+  const rows = (cols: string, range = '') =>
+    errors(`{@body const r = srcRows("table-4", ${cols}${range})}\n\n<Text>{r.length}</Text>`).map(
+      (d) => d.message,
+    );
+
+  it.each([
+    ['열을 안 적음', '{}', ''],
+    // 막지 못하면 이만큼 도는 데서 끝나고 오류 없이 지나간다
+    ['열을 안 적고 끝 줄이 표보다 큼', '{}', ', 0, 5000'],
+    ['끝 줄이 표보다 큼', '{ a: "c0" }', ', 1, 5000'],
+    ['음수', '{ a: "c0" }', ', -1, 2'],
+    ['정수가 아닌 첫 줄', '{ a: "c0" }', ', 0.5, 2'],
+    ['정수가 아닌 끝 줄', '{ a: "c0" }', ', 1, 2.5'],
+    ['순서가 뒤집힘', '{ a: "c0" }', ', 2, 1'],
+  ])('한 줄도 읽지 않고 무엇을 고칠지 알린다: %s', (_, cols, range) => {
+    expect(rows(cols, range)).toEqual([expect.stringMatching(/열을 하나 이상|0부터 \d+까지 정수/)]);
+  });
+
+  it('머리줄부터 마지막 줄까지는 읽는다', () => {
+    const last = values.rowCount('table-4')! - 1;
+    expect(rows('{ a: "c0" }', `, 0, ${last}`)).toEqual([]);
+  });
+});
+
 describe('runUiDoc', () => {
   const run = async (doc: string) =>
     (await runUiDoc(compileUiDoc(doc, values).code)).diagnostics.map((d) => d.code);
