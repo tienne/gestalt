@@ -228,34 +228,40 @@ export function injectHeadMeta(html: string, name: string, content: string): str
   return `${html.slice(0, at)}<meta name="${name}" content="${content}">\n${html.slice(at)}`;
 }
 
-/** 디스크 파일의 수정 시각과 크기, 그 파일을 고쳐 내준 본문 길이 */
-export type HtmlLengthCache = Map<string, { mtimeMs: number; size: number; length: number }>;
+/** 디스크 파일의 수정 시각과 크기, 그 파일을 고쳐 내준 본문 길이와 헤더 */
+export type HtmlHeadCache = Map<
+  string,
+  { mtimeMs: number; size: number; length: number; headers: Record<string, string> }
+>;
 
 /**
  * 디스크의 HTML 파일을 rewrite로 고쳐 내준다. 토큰을 끼우는 것처럼 내줄 때만 고치고 디스크에는 안 쓴다.
  * ETag는 디스크 파일의 수정 시각과 크기로 만든다. 화면이 HEAD로 이 값이 바뀌는지 계속 보기 때문에
- * 파일이 그대로면 HEAD는 다시 읽지 않고 cache에 둔 길이를 알린다
+ * 파일이 그대로면 HEAD는 다시 읽지 않고 cache에 둔 길이와 헤더를 알린다.
+ * headersFor는 디스크에서 읽은 HTML을 받는다. 파일을 다시 읽을 때만 불린다
  */
 export function sendRewrittenHtmlFile(
   req: IncomingMessage,
   res: ServerResponse,
   file: string,
   rewrite: (html: string) => string,
-  headers: Record<string, string>,
-  cache: HtmlLengthCache,
+  headersFor: (html: string) => Record<string, string>,
+  cache: HtmlHeadCache,
 ): void {
   const { mtimeMs, size } = statSync(file);
-  const known = cache.get(file);
-  const fresh = known && known.mtimeMs === mtimeMs && known.size === size;
-  const body =
-    req.method === 'HEAD' && fresh
-      ? null
-      : Buffer.from(rewrite(readFileSync(file, 'utf8')), 'utf8');
-  if (body) cache.set(file, { mtimeMs, size, length: body.length });
+  const isHead = req.method === 'HEAD';
+  let known = cache.get(file);
+  let body: Buffer | undefined;
+  if (!isHead || !known || known.mtimeMs !== mtimeMs || known.size !== size) {
+    const html = readFileSync(file, 'utf8');
+    body = Buffer.from(rewrite(html), 'utf8');
+    known = { mtimeMs, size, length: body.length, headers: headersFor(html) };
+    cache.set(file, known);
+  }
   res.writeHead(200, {
-    ...headers,
-    'Content-Length': String(body ? body.length : known!.length),
+    ...known.headers,
+    'Content-Length': String(known.length),
     ETag: `"${Math.floor(mtimeMs)}-${size}"`,
   });
-  res.end(req.method === 'HEAD' || !body ? undefined : body);
+  res.end(isHead ? undefined : body);
 }

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { dirname, extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream';
@@ -17,7 +17,7 @@ import {
   safeDecode,
   sendLocal,
   sendRewrittenHtmlFile,
-  type HtmlLengthCache,
+  type HtmlHeadCache,
 } from '#core/utils/local-server.js';
 import { findAvailablePort } from '#core/utils/port-finder.js';
 import { openInBrowser as openUrlInBrowser } from '#core/utils/open-browser.js';
@@ -208,7 +208,7 @@ export class DigestServer {
   // 세션에 넣은 요청과 그때의 digest.html 수정 시각. 같은 요청이 다시 와도 페이지가 그대로면 넣지 않는다
   private readonly recentRequests = new Map<string, { at: number; pageMtime: number }>();
   // 뷰어가 기다리는 동안 HEAD를 계속 보낸다. 파일이 그대로면 다시 읽지 않고 토큰을 끼운 길이를 쓴다
-  private readonly htmlLengths: HtmlLengthCache = new Map();
+  private readonly htmlHeads: HtmlHeadCache = new Map();
 
   constructor(root: string, opts: DigestServerOptions = {}) {
     this.root = realpathSync(root);
@@ -299,8 +299,6 @@ export class DigestServer {
     }
 
     if (ext === '.html') {
-      const hasUi =
-        existsSync(join(dirname(real), 'ui')) && readFileSync(real, 'utf8').includes(UI_MARK);
       // 토큰은 디스크의 HTML에 쓰지 않고 내줄 때만 끼운다. HEAD도 같은 길이를 알린다.
       // 요청을 넣은 뷰어가 HEAD로 ETag가 바뀌는지 보고 다시 그려진 페이지를 연다
       return sendRewrittenHtmlFile(
@@ -308,12 +306,15 @@ export class DigestServer {
         res,
         real,
         (html) => injectHeadMeta(html, TOKEN_META_NAME, this.token),
-        {
+        (html) => ({
           ...BASE_HEADERS,
           'Content-Type': MIME[ext]!,
-          'Content-Security-Policy': hasUi ? DIGEST_UI_CSP : DIGEST_CSP,
-        },
-        this.htmlLengths,
+          'Content-Security-Policy':
+            html.includes(UI_MARK) && existsSync(join(dirname(real), 'ui'))
+              ? DIGEST_UI_CSP
+              : DIGEST_CSP,
+        }),
+        this.htmlHeads,
       );
     }
     res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': MIME[ext]! });
