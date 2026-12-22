@@ -92,17 +92,17 @@ function gitCommonDir(repoRoot: string): string | null {
 }
 
 /**
- * 승인 기록을 묶는 레포 열쇠. 같은 레포의 워크트리끼리 같은 값이 나오게 git 공용 디렉토리를 쓴다.
+ * 승인 기록을 묶는 레포 키. 같은 레포의 워크트리끼리 같은 값이 나오게 git 공용 디렉토리를 쓴다.
  * 컨덕터 워커는 워크트리마다 루트가 달라서 루트로 묶으면 한 워크트리의 승인이 다른 워크트리에 안 통한다.
  * git 레포가 아니면 루트의 실제 경로를 쓴다. git이 다른 이유로 실패하면 던진다. 그때 루트 경로로 넘어가면
- * 열쇠가 바뀌어 거절한 기록이 안 보인다.
+ * 키가 바뀌어 거절한 기록이 안 보인다.
  */
 export function commandRepoKey(repoRoot: string): string {
   const raw = gitCommonDir(repoRoot) ?? repoRoot;
   try {
     return realpathSync(raw);
   } catch {
-    // 지워진 자리면 실제 경로를 못 푼다. 그래도 같은 입력엔 같은 열쇠가 나오게 정규화만 한다
+    // 지워진 자리면 실제 경로를 못 푼다. 그래도 같은 입력엔 같은 키가 나오게 정규화만 한다
     return resolve(raw);
   }
 }
@@ -228,7 +228,8 @@ export function approveCommand(
 
 /**
  * 명령을 거절 기록에 넣고 이 거절이 덮는 앞선 승인을 지운다. 여기서는 레포 출처를 안 읽어 단어만 비교한다.
- * `pnpm run ship`처럼 부르는 꼴이 다른 승인은 남지만 판정이 시각을 비교해 나중에 한 거절을 따른다.
+ * `pnpm --filter @x/web test`와 `pnpm -C apps/web test`처럼 레포 출처를 봐야 같은 줄 아는 승인은 남는다.
+ * 판정은 출처까지 보고 시각을 비교해 나중에 한 거절을 따른다.
  * 기록 파일을 못 읽으면 쓰지 않고 던진다.
  */
 export function rejectCommand(

@@ -78,7 +78,7 @@ function isUnderHome(path: string): boolean {
 /** 명령이 돌 수 있는 자리들. null은 어디인지 모른다는 뜻이다 */
 type WorkingDirs = ReadonlyArray<string | null>;
 
-/** cd를 이보다 많이 이어 붙이면 자리를 하나씩 따지지 않고 모른다고 본다 */
+/** 후보 자리가 이 수를 넘으면 새 자리를 하나씩 따지지 않고 모르는 자리(null)를 더한다 */
 const MAX_WORKING_DIRS = 16;
 
 const CD_COMMANDS = new Set(['cd', 'pushd', 'popd', 'chdir']);
@@ -233,7 +233,8 @@ function viewsOf(command: string): string[] {
 /**
  * 명령 문자열에 든 위험 패턴을 모두 찾는다. 같은 패턴과 detail은 한 번만 싣는다.
  *
- * @param repoRoot rm 대상이 레포 밖인지 가르는 기준. 상대 경로는 이 자리에서 푼다
+ * @param repoRoot rm 대상이 레포 밖인지 가르는 기준이자 명령이 시작하는 자리. 상대 경로는 여기와 cd로 옮겼을 수 있는
+ *   자리에서 푼다
  */
 export function detectDangers(command: string, repoRoot: string): DangerMatch[] {
   const found: DangerMatch[] = [];
