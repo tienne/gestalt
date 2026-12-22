@@ -385,7 +385,9 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
 
     it('평범한 따옴표 인자는 믿는다', () => {
       const base = pnpmRepo();
-      expect(judge(`pnpm test "로그인 (실패) && 재시도" 'a;b'`, base).verdict).toBe('trusted');
+      expect(judge(`pnpm test "로그인 실패 && 재시도" 'a;b'`, base).verdict).toBe('trusted');
+      expect(judge(`pnpm test "로그인 (실패)"`, base).verdict).toBe('unknown');
+      expect(judge(String.raw`pnpm test '..\/a.mjs'`, base).verdict).toBe('unknown');
       expect(judge(`pnpm test "-t" 'a;b'`, base).verdict).toBe('unknown');
     });
   });

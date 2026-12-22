@@ -220,7 +220,14 @@ describe('matchesEntry', () => {
     ...['jest', 'eslint', 'prettier', 'stylelint', 'oxlint', 'tsc', 'mypy', 'pyright', 'black'],
     ...['flake8', 'isort', 'pylint', 'rubocop', 'shellcheck', 'hadolint', 'actionlint', 'yamllint'],
     ...['vitest run', 'playwright test', 'biome check', 'biome lint', 'ruff check'],
-    ...['cargo test', 'go test', 'go vet', 'golangci-lint run'],
+    ...['cargo test', 'golangci-lint run'],
+  ];
+
+  // 따옴표로 감싸 넘기면 도구가 직접 펼친다
+  const globWords = [
+    ...['{../outside,x}/evil.mjs', '{/abs/outside,x}/evil.mjs', '.{.,x}/a.mjs', '.[.]/a.mjs'],
+    ...['+(..)/a.mjs', '?./a.mjs', 'src/**/*.test.ts', 'app/[id]/a.test.ts'],
+    ...['..\\/a.mjs', 'src\\/..\\/..\\/a.mjs', '..\\a.mjs'],
   ];
 
   it('파일이나 필터만 받는 호출 목록은 여기 적은 것과 같다', () => {
@@ -237,6 +244,7 @@ describe('matchesEntry', () => {
     for (const words of ['@args.txt', 'https://example.com/a', 'file:///tmp/a']) {
       expect(matches(`${call} ${words}`, call), words).toBe(false);
     }
+    for (const word of globWords) expect(matches(`${call} ${word}`, call), word).toBe(false);
   });
 
   it.each([
@@ -264,15 +272,20 @@ describe('matchesEntry', () => {
     ...['firejail mycli', 'dotenvx run -- eslint', 'cross-env A=1 eslint', 'timeout 60 eslint'],
     ...['docker compose run web lint', 'docker run eslint', 'kubectl exec web eslint'],
     ...['npx --foo pnpm lint fix', 'uv run --with x eslint', 'corepack pnpm eslint'],
+    ...['watch jest', 'xcrun eslint', 'corepack eslint', 'arch eslint', 'pnpm dlx eslint'],
+    ...['uvx ruff check'],
     // 뒤 단어가 또 하나의 타깃이다
     ...['make lint', 'make V=1 lint', 'just lint', 'gradle build', './gradlew test', 'mvn test'],
     ...['npx turbo@2 build', 'turbo run test', 'nx test', 'nx run-many -t test', 'gulp lint'],
     ...['bin/rails db:migrate', 'rake db:status', 'flyway migrate', 'scons build'],
     ...['xcodebuild test', 'pm2 restart app', 'rimraf dist', 'tee log', 'gh pr', 'git push'],
-    // 받은 파일을 그대로 실행한다
+    // 뒤 단어가 패키지 이름이라 레포 밖 코드도 돌린다
+    ...['go test', 'go vet', 'go test ./...'],
+    // 인자로 넘긴 파일을 그대로 실행한다
     ...['pytest', 'python -m pytest', 'bats', 'rspec', 'phpunit', 'node --test', 'tsx --test'],
-    // 옵션에서 끝나면 뒤 단어가 옵션 값이 된다
+    // 옵션이 있으면 뒤 단어가 옵션 값이 될 수 있다
     ...['eslint --fix', 'jest --config', 'npx tsc -p', 'eslint --'],
+    ...['jest --reporters default', 'eslint --ext .ts src'],
     // 스크립트 이름만으로는 본문이 뭘 하는지 모른다
     ...['test', 'pnpm test', 'npm test', 'pnpm lint', 'pnpm eslint', 'pnpm install'],
     // 이름만 같고 다른 것을 돌린다
@@ -292,6 +305,23 @@ describe('matchesEntry', () => {
       ).toBe(true);
     }
   });
+
+  it.each(['/tmp/a', '../a', '{a,b}'])(
+    '레포에서 읽은 타깃과 레시피, 셸 파일은 뒤에 %j가 붙어도 믿는다',
+    (word) => {
+      const listed: Array<[TrustedEntry[], string[]]> = [
+        [entriesFromMakefile('e2e:\n\techo ok\n', 'Makefile'), ['make', 'e2e']],
+        [entriesFromJustfile('e2e:\n    echo ok\n', 'justfile'), ['just', 'e2e']],
+        [entriesFromShellScript('echo ok\n', 'scripts/e2e.sh'), ['bash', 'scripts/e2e.sh']],
+      ];
+      for (const [entries, tokens] of listed) {
+        expect(
+          entries.some((e) => matchesEntry([...tokens, word], e)),
+          tokens.join(' '),
+        ).toBe(true);
+      }
+    },
+  );
 
   it('이름이 run인 타깃과 레시피는 인자가 붙어도 믿는다', () => {
     const listed: Array<[TrustedEntry[], string[]]> = [
@@ -663,6 +693,9 @@ describe('entriesFromPackageJson', () => {
     ...['run-s lint unit', 'pnpm run build', 'make lint', 'ng test', 'make test', 'deno test'],
     ...['docker compose run web', 'docker compose exec web vitest', 'bin/rails db:migrate'],
     ...['flyway migrate', './gradlew', './node_modules/.bin/turbo', 'c8 --all some-tool'],
+    ...['go test', 'phpunit', 'sudo jest', 'dotenv jest', 'time jest', 'c8 --all jest'],
+    // 스크립트 파일이 아니라 옵션 값이나 다른 확장자다
+    ...['node --require ./setup.js', 'node --import ./register.mjs', './tools/a.sh.bak'],
     // 마지막 명령으로 정한다
     ...['eslint . && tsx', 'vitest run && turbo run test', 'NODE_ENV=x tsx', 'cross-env A=1 tsx'],
     // 구분자로 끝나면 덧붙은 단어가 새 명령이 된다
@@ -676,19 +709,19 @@ describe('entriesFromPackageJson', () => {
 
   it.each([
     ...['vitest run', 'eslint .', 'tsc && jest', 'NODE_ENV=test jest', 'playwright test'],
-    ...['cross-env NODE_ENV=test jest', 'c8 vitest run', 'npx jest', 'vitest run --coverage a'],
+    ...['cross-env NODE_ENV=test jest', 'c8 vitest run', 'nyc jest', 'npx jest'],
   ])('본문이 %j인 스크립트는 뒤에 레포 안 단어가 붙어도 믿는다', (body) => {
     for (const name of ['test', 'it']) {
       expect(trustsWord(name, body), name).toBe(true);
       expect(trustsWord(name, body, 'login'), name).toBe(true);
-      for (const word of ['/tmp/evil/x.js', '../evil/x.js', '@args.txt', '--x']) {
+      for (const word of ['/tmp/evil/x.js', '../evil/x.js', '@args.txt', '--x', '{..,a}/x.js']) {
         expect(trustsWord(name, body, word), `${name} ${word}`).toBe(false);
       }
     }
   });
 
   const testFileCalls = [
-    ...['pytest', 'python -m pytest', 'python3 -m pytest', 'rspec', 'phpunit', 'bats'],
+    ...['pytest', 'python -m pytest', 'python3 -m pytest', 'rspec', 'bats'],
     ...['node --test', 'tsx --test', 'node --import tsx --test'],
     ...['bun test', 'mix test', 'react-scripts test'],
   ];
@@ -699,28 +732,32 @@ describe('entriesFromPackageJson', () => {
     expect([...TEST_TOOLS_WITH_SUBCOMMANDS].sort()).toEqual([...toolsWithSubcommands].sort());
   });
 
-  it.each([...testFileCalls, ...['npx react-scripts test', 'jest --coverage', 'uv run pytest']])(
-    '본문이 %j이면 이름이 test일 때만 뒤 단어까지 믿는다',
-    (body) => {
-      expect(trustsWord('test', body)).toBe(true);
-      expect(trustsWord('test', body, 'login')).toBe(true);
-      expect(trustsWord('test', body, '/tmp/a.test.ts')).toBe(false);
-      for (const name of ['gen', 'eslint', 'jest', 'test:unit']) {
-        expect(trustsWord(name, body), name).toBe(false);
-      }
-    },
-  );
+  it.each([
+    ...[...testFileCalls, 'npx react-scripts test', 'uv run pytest'],
+    ...['jest --coverage', 'vitest run --coverage a', 'jest --reporters default'],
+  ])('본문이 %j이면 이름이 test일 때만 뒤 단어까지 믿는다', (body) => {
+    expect(trustsWord('test', body)).toBe(true);
+    expect(trustsWord('test', body, 'login')).toBe(true);
+    expect(trustsWord('test', body, '/tmp/a.test.ts')).toBe(false);
+    expect(trustsWord('test', body, '{..,src}/a.test.ts')).toBe(false);
+    for (const name of ['gen', 'eslint', 'jest', 'test:unit']) {
+      expect(trustsWord(name, body), name).toBe(false);
+    }
+  });
 
   it.each([
     ...toolsWithSubcommands,
     ...['vitest --run', 'vitest --coverage', 'npx vitest', 'tsc && vitest', 'c8 mocha'],
     ...['node scripts/test.mjs', 'tsx test.ts', 'bash scripts/test.sh', './scripts/test.sh'],
-    ...['python manage.py', 'node --import tsx scripts/test.ts'],
+    ...['python manage.py', 'ruby scripts/test.rb', 'node --import tsx scripts/test.ts'],
     ...['node --experimental-vm-modules node_modules/jest/bin/jest.js'],
   ])('본문이 %j이면 이름이 test이고 경로로 보이는 단어일 때만 믿는다', (body) => {
-    expect(trustsWord('test', body)).toBe(true);
-    expect(trustsWord('test', body, 'init')).toBe(false);
-    expect(trustsWord('test', body, '/tmp/a.test.ts')).toBe(false);
+    for (const word of ['src/a.test.ts', 'a.test.ts', 'e2e/login']) {
+      expect(trustsWord('test', body, word), word).toBe(true);
+    }
+    for (const word of ['init', '/tmp/a.test.ts', '{..,src}/a.test.ts']) {
+      expect(trustsWord('test', body, word), word).toBe(false);
+    }
     for (const name of ['gen', 'jest']) expect(trustsWord(name, body), name).toBe(false);
   });
 
