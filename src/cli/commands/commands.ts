@@ -1,4 +1,6 @@
+import { isExactOnly } from '#engine/execute/command-trust/approvals.js';
 import {
+  approvalScopeNote,
   approvePendingCommand,
   listPendingCommands,
   printableCommand,
@@ -25,12 +27,14 @@ export function commandsPendingCommand(opts: { json?: boolean }): void {
     }
     for (const item of items) {
       console.log(item.id);
-      console.log(`  레포: ${item.repo}`);
+      console.log(`  레포: ${printableCommand(item.repo)}`);
       console.log(`  명령: ${printableCommand(item.command)}`);
       console.log(`  AC:   ${item.acIds.join(', ')}`);
       if (item.riskPatterns.length > 0) {
         console.log(`  위험: ${item.riskPatterns.join(', ')}`);
       }
+      const exact = isExactOnly(item.command, item.repoRoot);
+      console.log(`  범위: ${approvalScopeNote(item.command, exact)}`);
     }
     console.log('\ngestalt commands approve <id> 또는 gestalt commands reject <id>로 답해 주세요');
   });
@@ -40,12 +44,10 @@ export function commandsApproveCommand(id: string): void {
   run(() => {
     assertNotWorker('approve', id);
     const { pending, record } = approvePendingCommand(id);
-    console.log(`승인했어요: ${printableCommand(pending.command)} (${pending.repo})`);
     console.log(
-      record.exact
-        ? '이 레포에서 글자까지 똑같은 명령만 믿어요'
-        : '이 레포에서 이 명령으로 시작하는 명령도 같이 믿어요',
+      `승인했어요: ${printableCommand(pending.command)} (${printableCommand(pending.repo)})`,
     );
+    console.log(approvalScopeNote(record.command, record.exact));
   });
 }
 
@@ -53,7 +55,9 @@ export function commandsRejectCommand(id: string): void {
   run(() => {
     assertNotWorker('reject', id);
     const { pending } = rejectPendingCommand(id);
-    console.log(`거절했어요: ${printableCommand(pending.command)} (${pending.repo})`);
+    console.log(
+      `거절했어요: ${printableCommand(pending.command)} (${printableCommand(pending.repo)})`,
+    );
     console.log('이 레포에서는 대기 목록에 다시 안 올라와요');
   });
 }

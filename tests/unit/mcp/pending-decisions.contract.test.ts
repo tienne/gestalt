@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Decision } from '#core/core/decision.js';
 import { EventStore } from '#core/events/store.js';
 import type { LLMAdapter } from '#core/llm/types.js';
@@ -29,6 +29,8 @@ interface Reply {
   status?: string;
   error?: string;
   decisions?: Decision[];
+  decisionsOmitted?: number;
+  sessionId?: string;
 }
 
 describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
@@ -62,20 +64,52 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     else process.env['GESTALT_HOME'] = previousHome;
   });
 
-  function addPending(root: string): string {
+  function addPending(root: string, command = './smoke.sh'): string {
     const [item] = syncPendingCommands(root, {
       add: [
         {
-          command: './smoke.sh',
+          command,
           acId: 'AC-1',
           sessionId: 's1',
-          segments: ['./smoke.sh'],
+          segments: [command],
           riskPatterns: [],
         },
       ],
       settled: [],
     });
     return item!.id;
+  }
+
+  const noMemory = { search: async () => [] };
+
+  async function specFromInterview(): Promise<string> {
+    const engine = new PassthroughEngine(store);
+    const start = { action: 'start' as const, topic: '주제', cwd: other.root };
+    const { sessionId } = JSON.parse(
+      await handleInterviewPassthrough(engine, start, noMemory),
+    ) as Reply;
+    await handleInterviewPassthrough(
+      engine,
+      { action: 'respond', sessionId, response: '답', generatedQuestion: '질문' },
+      noMemory,
+    );
+    return handleSpecPassthrough(engine, new PassthroughSpecGenerator(store), {
+      sessionId,
+      cwd: repo.root,
+    });
+  }
+
+  async function specFromInterviewNormal(): Promise<string> {
+    const engine = new InterviewEngine(llm, store);
+    const start = { action: 'start' as const, topic: '주제', cwd: other.root };
+    const { sessionId } = JSON.parse(await handleInterview(engine, start, noMemory)) as Reply;
+    await handleInterview(engine, { action: 'respond', sessionId, response: '답' }, noMemory);
+    await handleInterview(engine, { action: 'complete', sessionId, force: true }, noMemory);
+    return handleSpec(engine, new SpecGenerator(llm, store), {
+      sessionId,
+      force: true,
+      cwd: repo.root,
+    });
   }
 
   const llm: LLMAdapter = {
@@ -131,6 +165,8 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
           cwd: repo.root,
         }),
     ],
+    ['인터뷰로 스펙 생성 시작', specFromInterview],
+    ['인터뷰로 스펙 생성(normal)', specFromInterviewNormal],
     [
       '플랜 시작',
       async () =>
@@ -167,9 +203,42 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     });
   });
 
-  it('대기 목록 파일이 깨져 있어도 시작 응답은 나간다', async () => {
+  it('다섯 개까지 최근에 나온 것부터 싣고 나머지는 수만 알린다', async () => {
+    const ids: string[] = [];
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (let i = 0; i < 6; i += 1) {
+        vi.setSystemTime(Date.UTC(2026, 0, 1, 0, i));
+        ids.push(addPending(repo.root, `./s${i}.sh`));
+        if (i === 4) {
+          const full = JSON.parse(await starts[0]![1]()) as Reply;
+          expect(full.decisions).toHaveLength(5);
+          expect(full).not.toHaveProperty('decisionsOmitted');
+        }
+      }
+      // 먼저 올라온 명령이 다시 나오면 앞으로 온다
+      vi.setSystemTime(Date.UTC(2026, 0, 1, 1));
+      addPending(repo.root, './s0.sh');
+      const res = JSON.parse(await starts[0]![1]()) as Reply;
+      expect(res.decisions!.map((d) => d.id)).toEqual([0, 5, 4, 3, 2].map((i) => ids[i]));
+      expect(res.decisionsOmitted).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each<[string, () => void]>([
+    ['내용이 깨져', () => writeFileSync(pendingCommandsPath(), '{ 깨짐')],
+    [
+      '읽을 수 없는 폴더로 바뀌어',
+      () => {
+        rmSync(pendingCommandsPath());
+        mkdirSync(pendingCommandsPath());
+      },
+    ],
+  ])('대기 목록 파일이 %s 있어도 시작 응답은 나간다', async (_name, breakFile) => {
     addPending(repo.root);
-    writeFileSync(pendingCommandsPath(), '{ 깨짐');
+    breakFile();
     const res = JSON.parse(await starts[0]![1]()) as Reply;
     expect(res.error).toBeUndefined();
     expect(res).not.toHaveProperty('decisions');

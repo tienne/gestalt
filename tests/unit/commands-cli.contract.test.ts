@@ -55,14 +55,14 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
     return stdout.join('\n');
   }
 
-  function addPending(command: string, acIds: string[]): string {
+  function addPending(command: string, acIds: string[], riskPatterns: string[] = []): string {
     const items = syncPendingCommands(repo.root, {
       add: acIds.map((acId) => ({
         command,
         acId,
         sessionId: 's1',
         segments: [command],
-        riskPatterns: [],
+        riskPatterns,
       })),
       settled: [],
     });
@@ -88,6 +88,40 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
   it('기다리는 게 없으면 --json은 빈 배열이다', async () => {
     expect(JSON.parse(await cli('pending', '--json'))).toEqual([]);
     expect(await cli('pending')).toContain('없어요');
+  });
+
+  it('명령에 든 제어 문자와 방향 문자는 풀어서 찍고 위험 패턴을 같이 낸다', async () => {
+    const printed: string[] = [];
+    for (const sub of ['approve', 'reject']) {
+      const id = addPending(`${sub}\u001b[2K\u202Ehs.x/.`, ['AC-1'], ['network']);
+      printed.push(await cli('pending'), await cli(sub, id));
+    }
+    expect(process.exitCode).toBeUndefined();
+    expect(printed[0]).toContain('위험: network');
+    for (const text of printed) {
+      expect(text).toContain('\\u{1b}[2K\\u{202e}hs.x/.');
+      expect(text).not.toContain('\u001b');
+      expect(text).not.toContain('\u202e');
+    }
+  });
+
+  it.each([
+    ['./x.sh a && ./y.sh', '`./x.sh a`, `./y.sh`만 따로 돌려도 믿어요.'],
+    ['./x.sh $(cat a)', '글자까지 똑같은 명령만 믿어요.'],
+  ])('%s의 승인 범위를 답하기 전과 승인한 뒤에 같은 말로 알린다', async (command, scope) => {
+    const id = addPending(command, ['AC-1']);
+    const before = await cli('pending');
+    const after = await cli('approve', id);
+    expect(before).toContain('범위: 이 레포에서');
+    for (const text of [before, after]) expect(text).toContain(scope);
+  });
+
+  it('대기 목록을 못 읽으면 비었다고 하지 않고 실패한다', async () => {
+    addPending('./x.sh', ['AC-1']);
+    writeFileSync(pendingCommandsPath(), '{ 깨짐');
+    expect(await cli('pending')).toBe('');
+    expect(process.exitCode).toBe(1);
+    expect(stderr.join('\n')).toContain('명령 대기 목록(command-trust/pending');
   });
 
   it('approve와 reject는 목록에서 빼고 기록에 남긴다', async () => {
