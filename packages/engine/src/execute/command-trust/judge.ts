@@ -4,14 +4,14 @@ import {
   type RepoCommandRecords,
 } from './approvals.js';
 import { detectDangers, type DangerMatch } from './danger.js';
-import { splitCommand, startsWithTokens, type UnsplittableReason } from './shell-split.js';
+import { splitCommand, type UnsplittableReason } from './shell-split.js';
+import { collectRepoEntries, entriesFromApprovals } from './sources.js';
 import {
-  collectRepoEntries,
-  entriesFromApprovals,
+  matchesEntry,
   type RepoCodeLocation,
   type TrustedEntry,
   type TrustSource,
-} from './sources.js';
+} from './sources/entry.js';
 
 /**
  * 명령 문자열 하나가 믿는 명령인지, 모르는 명령인지, 위험 패턴이 든 명령인지 가른다.
@@ -75,7 +75,7 @@ function findEntry(
   // 더 긴 항목이 더 구체적인 출처를 알려 준다
   let best: TrustedEntry | undefined;
   for (const e of entries) {
-    if (!startsWithTokens(tokens, e.tokens)) continue;
+    if (!matchesEntry(tokens, e)) continue;
     if (!best || e.tokens.length > best.tokens.length) best = e;
   }
   return best;

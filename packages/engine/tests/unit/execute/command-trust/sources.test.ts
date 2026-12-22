@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
-  detectPackageManager,
   entriesFromDockerfile,
-  entriesFromExecSync,
   entriesFromJustfile,
   entriesFromMakefile,
-  entriesFromMarkdown,
-  entriesFromPackageJson,
-  entriesFromShellScript,
-  entriesFromWorkflow,
+} from '#engine/execute/command-trust/sources/build-files.js';
+import {
   isUsableEntry,
+  matchesEntry,
   type TrustedEntry,
-} from '#engine/execute/command-trust/sources.js';
+} from '#engine/execute/command-trust/sources/entry.js';
+import { entriesFromExecSync } from '#engine/execute/command-trust/sources/exec-sync.js';
+import { entriesFromGestaltJson } from '#engine/execute/command-trust/sources/gestalt-json.js';
+import { entriesFromMarkdown } from '#engine/execute/command-trust/sources/markdown.js';
+import { entriesFromPackageJson } from '#engine/execute/command-trust/sources/package-scripts.js';
+import { entriesFromShellScript } from '#engine/execute/command-trust/sources/shell-script.js';
+import { entriesFromWorkflow } from '#engine/execute/command-trust/sources/workflow.js';
 
 const joined = (entries: TrustedEntry[]) => entries.map((e) => e.tokens.join(' '));
 
@@ -35,7 +38,62 @@ describe('isUsableEntry', () => {
   });
 });
 
+describe('matchesEntry', () => {
+  const entry = (...tokens: string[]): TrustedEntry => ({ tokens, source: 'repo-code' });
+
+  it('하위 명령이 있는 명령은 한 단어 항목으로 하위 명령까지 믿지 않는다', () => {
+    for (const name of ['make', 'just', 'go', 'cargo', 'uv', 'kubectl', 'gh', 'cd']) {
+      expect(matchesEntry([name], entry(name)), name).toBe(true);
+      expect(matchesEntry([name, 'deploy'], entry(name)), name).toBe(false);
+      expect(matchesEntry([name, 'lint', '-v'], entry(name, 'lint')), name).toBe(true);
+    }
+  });
+
+  it('그 밖의 한 단어 항목은 인자가 붙어도 믿는다', () => {
+    expect(matchesEntry(['pytest', 'tests/a.py'], entry('pytest'))).toBe(true);
+  });
+});
+
+describe('entriesFromGestaltJson', () => {
+  it('trustedCommands와 화면 리뷰의 install, dev만 줍는다', () => {
+    const text = JSON.stringify({
+      trustedCommands: ['make verify'],
+      visualReview: { local: { install: 'pnpm i', dev: 'pnpm dev', url: 'node tools/url.mjs' } },
+    });
+    expect(joined(entriesFromGestaltJson(text, 'gestalt.json'))).toEqual([
+      'make verify',
+      'pnpm i',
+      'pnpm dev',
+    ]);
+  });
+
+  it.each([
+    ['배열이 아니다', 'make verify'],
+    ['문자열이 아닌 항목이 섞였다', ['make verify', 1]],
+    ['줄바꿈이 들었다', ['make verify', 'a\nb']],
+    ['너무 많다', Array.from({ length: 129 }, () => 'make verify')],
+  ])('설정 스키마에 안 맞으면(%s) 그 칸을 통째로 안 믿고 이유를 남긴다', (_label, value) => {
+    const errors: string[] = [];
+    const text = JSON.stringify({ trustedCommands: value });
+    expect(entriesFromGestaltJson(text, 'gestalt.json', errors)).toEqual([]);
+    expect(errors).toEqual([expect.stringContaining('trustedCommands')]);
+  });
+});
+
 describe('entriesFromMarkdown', () => {
+  it('백틱이 더 있는 줄은 코드 블록을 여는 줄로 안 본다', () => {
+    const md = ['```bash``` 블록을 쓴다', 'node tools/prose.mjs', '```', 'x', '```'].join('\n');
+    expect(entriesFromMarkdown(md, 'README.md')).toEqual([]);
+    expect(joined(entriesFromMarkdown('~~~sh `a`\nmake a\n~~~\n', 'README.md'))).toEqual([
+      'make a',
+    ]);
+  });
+
+  it('CRLF 문서도 읽고 따옴표 안의 #는 남긴다', () => {
+    const md = '```sh\r\nnode a.mjs\r\nnode b.mjs "#1"  # 설명\r\n```\r\n';
+    expect(joined(entriesFromMarkdown(md, 'README.md'))).toEqual(['node a.mjs', 'node b.mjs #1']);
+  });
+
   it('셸 코드 블록만 줍고 프롬프트와 주석을 걷어낸다', () => {
     const md = [
       '```bash',
@@ -108,12 +166,22 @@ describe('entriesFromPackageJson', () => {
     expect(lines).not.toContain('pnpm test');
   });
 
-  it('잠금 파일로 패키지 매니저를 고른다', () => {
-    expect(detectPackageManager(new Set(['pnpm-lock.yaml']), null)).toBe('pnpm');
-    expect(detectPackageManager(new Set(['yarn.lock']), null)).toBe('yarn');
-    expect(detectPackageManager(new Set(), { packageManager: 'bun@1.1.0' })).toBe('bun');
-    expect(detectPackageManager(new Set(), null)).toBe('npm');
-  });
+  it.each([
+    ['pnpm', 'package.json', 'pnpm version', 'pnpm run version'],
+    ['pnpm', 'package.json', 'pnpm deploy', 'pnpm run deploy'],
+    ['yarn', 'package.json', 'yarn version', 'yarn run version'],
+    ['pnpm', 'apps/web/package.json', 'pnpm -C apps/web deploy', 'pnpm -C apps/web run deploy'],
+    ['yarn', 'apps/web/package.json', 'yarn workspace x version', 'yarn workspace x run version'],
+  ] as const)(
+    '%s 명령과 이름이 같은 스크립트는 run 꼴만 올린다 (%s: %s)',
+    (pm, file, bare, run) => {
+      const text = JSON.stringify({ name: 'x', scripts: { version: 'a', deploy: 'b', lint: 'c' } });
+      const lines = joined(entriesFromPackageJson(text, file, pm));
+      expect(lines).not.toContain(bare);
+      expect(lines).toContain(run);
+      expect(lines).toContain(bare.replace(/\S+$/, 'lint'));
+    },
+  );
 });
 
 describe('entriesFromWorkflow', () => {
@@ -205,6 +273,9 @@ describe('entriesFromExecSync', () => {
       'execSync(`make lint`);',
       'execSync(`rm -rf ${dir}`);',
       'execSync(cmd);',
+      "execSync('node -e ' + code);",
+      "execSync('node -e '.concat(code));",
+      "execSync('printf a\\nb');",
     ].join('\n');
     expect(joined(entriesFromExecSync(src, 'src/a.ts'))).toEqual([
       'git status --short',
