@@ -12,7 +12,7 @@ import type {
   EvolutionGeneration,
 } from '#core/core/types.js';
 import { PLANNING_PRINCIPLE_SEQUENCE, PLANNING_TOTAL_STEPS } from '#core/core/constants.js';
-import { KOREAN_TONE_GUIDE } from '#core/llm/prompts.js';
+import { AC_PATCH_CHECK_RULE, KOREAN_TONE_GUIDE } from '#core/llm/prompts.js';
 import { formatAcLine } from '#core/core/acceptance-criteria.js';
 import {
   formatEvolutionHistory,
@@ -657,7 +657,7 @@ ${historySummary}
 
 Generate a Spec patch to address the gaps. Respond with ONLY a JSON object:
 {
-  "acceptanceCriteria": [{"id": "AC-1", "criterion": "kept or modified AC", "verifyBy": "manual"}, {"criterion": "new AC", "verifyBy": "manual"}],
+  "acceptanceCriteria": [{"id": "AC-1", "criterion": "kept or modified AC"}, {"criterion": "new AC", "verifyBy": "command", "check": {"run": "pnpm build", "judge": "exit-code"}}],
   "constraints": ["updated constraints if changed"],
   "ontologySchema": {
     "entities": [{"name": "...", "description": "...", "attributes": ["..."]}],
@@ -669,6 +669,7 @@ Rules:
 - Only include fields that need to change (omit unchanged fields)
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
 - acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
+${AC_PATCH_CHECK_RULE}
 - ontologySchema.entities: must include ALL existing entities + any new ones
 - ontologySchema.entities: an existing entity may omit description/attributes to keep them as is (give an empty value to clear)
 - ontologySchema.relations: must include ALL existing relations + any new ones

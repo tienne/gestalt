@@ -108,6 +108,29 @@ export function buildRescorePrompt(
   return buildResolutionPrompt(topic, rounds, projectType);
 }
 
+/** 스펙 생성 프롬프트 둘(인터뷰, 텍스트)이 같이 쓰는 AC JSON 예시 */
+export const AC_JSON_EXAMPLE = `[
+    {"criterion": "observable statement", "verifyBy": "test", "check": "tests/auth.test.ts > rejects expired token"},
+    {"criterion": "observable statement", "verifyBy": "command", "check": {"run": "pnpm build", "judge": "exit-code"}},
+    {"criterion": "observable statement", "verifyBy": "manual"}
+  ]`;
+
+/** AC의 검증 방법을 고르는 규칙. 서버의 거절 규칙(engine의 spec/acceptance-criteria.ts)과 맞춘다 */
+export const AC_VERIFICATION_RULES = `Acceptance criteria verification rules:
+- Provide at least one acceptance criterion. Do not invent ids; the server assigns them.
+- Choose verifyBy in this order of preference: "test" > "command" > "manual".
+- "test": an automated test can assert it. check is a non-empty string, "<test file path> > <test name or pattern>". The test may not exist yet; name the test that should prove this criterion.
+- "command": one non-interactive shell command shows it. check is {"run", "judge"}.
+  - run: a single line of at most 500 characters. No destructive operations, no long-running servers.
+  - judge: "exit-code" when exit code 0 proves the criterion, "human" when a person must read the output.
+- "manual": only when human judgment is required (UX, copy, visual quality). Omit check.`;
+
+const BROWNFIELD_CHECK_RULE = `
+- This is an existing project: prefer its existing test files, test runner and scripts in check.`;
+
+/** evolve와 lateral 패치 프롬프트에 싣는 검증 방법 규칙 한 줄 */
+export const AC_PATCH_CHECK_RULE = `- acceptanceCriteria: omit verifyBy and check to keep the current ones. "test" requires check as a string "<test file path> > <test name>", "command" requires check as {"run": "<single-line command>", "judge": "exit-code" | "human"}, "manual" takes no check`;
+
 export function buildSpecPrompt(
   topic: string,
   rounds: { question: string; response: string }[],
@@ -126,7 +149,7 @@ Respond with ONLY a JSON object:
 {
   "goal": "Clear, concise project goal",
   "constraints": ["constraint 1", "constraint 2", ...],
-  "acceptanceCriteria": ["criterion 1", "criterion 2", ...],
+  "acceptanceCriteria": ${AC_JSON_EXAMPLE},
   "ontologySchema": {
     "entities": [{"name": "EntityName", "description": "what it is", "attributes": ["attr1", "attr2"]}],
     "relations": [{"from": "Entity1", "to": "Entity2", "type": "relationship_type"}]
@@ -134,5 +157,7 @@ Respond with ONLY a JSON object:
   "gestaltAnalysis": [
     {"principle": "closure|proximity|similarity|figure_ground|continuity", "finding": "what was discovered", "confidence": 0.0-1.0}
   ]
-}`;
+}
+
+${AC_VERIFICATION_RULES}${projectType === 'brownfield' ? BROWNFIELD_CHECK_RULE : ''}`;
 }

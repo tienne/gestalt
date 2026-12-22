@@ -922,7 +922,8 @@ export interface SpecTemplate {
   name: string;
   description: string;
   baseConstraints: string[];
-  baseAcceptanceCriteria: string[];
+  /** 테스트 이름이나 명령은 프로젝트마다 달라서 check 없이 권장 verifyBy만 적는다 */
+  baseAcceptanceCriteria: { criterion: string; verifyBy: AcVerifyBy }[];
   baseOntologyEntities: string[];
 }
 

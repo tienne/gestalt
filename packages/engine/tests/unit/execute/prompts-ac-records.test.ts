@@ -6,6 +6,7 @@ import {
   buildEvaluationPrompt,
   buildFigureGroundPrompt,
 } from '#engine/execute/prompts.js';
+import { AC_PATCH_CHECK_RULE } from '#core/llm/prompts.js';
 import { buildLateralPrompt } from '#core/resilience/prompts.js';
 import { AuditEngine } from '#engine/execute/audit-engine.js';
 import { SpecTemplateRegistry } from '#engine/spec/templates.js';
@@ -76,6 +77,12 @@ describe('AC 레코드를 싣는 프롬프트', () => {
       const prompt = prompts[name]!();
       expect(prompt).toContain('AC-2');
       expect(prompt).toContain('빌드가 통과한다');
+    }
+  });
+
+  it('패치를 받는 프롬프트는 check 규칙을 싣는다', () => {
+    for (const name of ['evolve', 'lateral'] as const) {
+      expect(prompts[name]!()).toContain(AC_PATCH_CHECK_RULE);
     }
   });
 });
