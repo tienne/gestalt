@@ -518,6 +518,21 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('pnpm build', base).verdict).toBe('unknown');
     });
 
+    it.each([
+      ['pnpm test e2e', 'pnpm e2e'],
+      ['cd web && pnpm ship', 'pnpm -C web test'],
+      ['rm -rf dist', 'rm -rf out'],
+    ])('%j를 거절해 같이 막힌 %j는 그대로 승인하면 풀린다', (rejected, blocked) => {
+      const base = pnpmRepo({ 'README.md': `\`\`\`sh\n${rejected}\n${blocked}\n\`\`\`\n` });
+      expect(judge(blocked, base).verdict).toBe('trusted');
+      rejectCommand(repo.root, rejected, { home });
+      expect(judge(blocked, base)).toMatchObject({ verdict: 'unknown', rejected: true });
+
+      approveCommand(repo.root, blocked, { home });
+      expect(judge(blocked, base)).toMatchObject({ verdict: 'trusted', rejected: false });
+      expect(judge(rejected, base)).toMatchObject({ verdict: 'unknown', rejected: true });
+    });
+
     it('부르는 꼴이 다른 승인도 나중에 한 거절을 못 이긴다', () => {
       const base = pnpmRepo();
       approveCommand(repo.root, 'pnpm run build', { home });

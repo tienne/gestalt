@@ -37,7 +37,7 @@ describe('rejectionCovers', () => {
     ],
     ['pnpm ship # later', 'pnpm ship'],
     ['pnpm ship > "out file.log"', 'pnpm ship'],
-    // heredoc 본문은 입력을 코드로 읽는 명령일 때만 비교에 넣는다. 앞에 붙은 말은 어느 쪽이든 걷는다
+    // heredoc 본문과 앞에 붙은 말이 있어도 이름은 그대로 뽑는다
     ['CI=true pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
     ['env pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
     ['time pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
@@ -112,7 +112,6 @@ describe('rejectionCovers', () => {
     // 대상 없는 셸은 입력이 곧 돌리는 코드다
     ['bash <<EOF\npnpm ship\nEOF', 'bash scripts/x.sh'],
     ['bash <<EOF\npnpm ship\nEOF', 'bash <<EOF\npnpm lint\nEOF'],
-    ['cd web && bash <<EOF\n./deploy.sh\nEOF', 'cd web && bash test.sh'],
     ['bash <<< "pnpm e2e"', 'bash tools/ok.sh'],
     ['sh < deploy.sql', 'sh scripts/check.sh'],
     ['env bash <<EOF\npnpm ship\nEOF', 'bash scripts/x.sh'],
@@ -120,8 +119,6 @@ describe('rejectionCovers', () => {
     ['env -S "pnpm ship" 2>&1', 'pnpm test'],
     ['sudo -v 2>&1', 'grep -v x f'],
     ['env -i 2>&1', 'sed -i x f'],
-    // 여러 줄 문자열 뒤의 조각도 거절에 든다
-    ['echo "a\nb"\npnpm ship', 'echo a'],
   ])('%j를 거절해도 %j는 막지 않는다', (rejected, command) => {
     expect(rejectionCovers(rejected, command)).toBe(false);
   });
@@ -227,9 +224,11 @@ describe('거절한 이름이 든 명령', () => {
   });
 });
 
-describe('거절한 이름이 없는 명령', () => {
+describe('이름을 못 고르면 더 막는 쪽', () => {
+  // 옵션 값과 인자, 디렉토리, 출력하는 글도 이름으로 본다. 상관없는 명령까지 막히지만 그 명령을 승인하면 풀린다
   it.each([
-    // 거절한 명령의 인자와 옵션 값은 이름이 아니다
+    ['cd web && bash <<EOF\n./deploy.sh\nEOF', 'cd web && bash test.sh'],
+    ['echo "a\nb"\npnpm ship', 'echo a'],
     ['bash -x scripts/deploy.sh prod', 'pnpm build --mode prod'],
     ['pnpm -s test --reporter dot', 'vitest run --reporter dot'],
     ['pnpm -s test --reporter dot', 'pnpm dot'],
@@ -239,12 +238,211 @@ describe('거절한 이름이 없는 명령', () => {
     ['pnpm test e2e', 'pnpm e2e'],
     ['npm run ship -w @x/web', 'npm run test -w @x/web'],
     ['pnpm add yarn', 'yarn test'],
-    // 이어 붙인 명령에서 자리만 옮기거나 출력만 하는 조각은 이름을 안 뽑는다
     ['cd web && pnpm ship', 'pnpm -C web test'],
     ['echo start && pnpm ship', 'pnpm start'],
+    ['bash -eo pipefail scripts/deploy.sh', 'bash -eo pipefail scripts/check.sh'],
+    ['CI=1 cd web && pnpm ship', 'pnpm -C web test'],
+    ['CI=true pnpm ship', 'CI=true pnpm test'],
+    ['rm -rf dist', 'rm -rf out'],
+  ])('%j를 거절하면 %j도 막는다', (rejected, command) => {
+    expect(rejectionCovers(rejected, command)).toBe(true);
+  });
+});
+
+describe('거절한 이름이 놓인 자리', () => {
+  it.each([
+    // 리다이렉트한 파일 이름은 `test`처럼 셸 명령과 같아도 이름이다
+    ['pnpm ship > test', 'bash test'],
+    // 다른 명령을 돌리는 명령의 뒤
+    ['/usr/bin/time scripts/deploy.sh', 'bash scripts/deploy.sh'],
+    ['su deploy -c scripts/deploy.sh', 'bash scripts/deploy.sh'],
+    ['script /tmp/log scripts/deploy.sh', 'bash scripts/deploy.sh'],
+    ['docker exec web scripts/deploy.sh', 'bash scripts/deploy.sh'],
+    ['pnpm exec timeout 10m deploy.sh', 'bash deploy.sh'],
+    ['find . -name x -exec deploy.sh ;', 'bash deploy.sh'],
+    ['timeout 10m scripts/deploy.sh', './scripts/deploy.sh'],
+    ['timeout 10m terraform apply', 'terraform apply'],
+    ['timeout 10m deployctl up', 'deployctl up'],
+    ['flock /tmp/l scripts/deploy.sh', 'bash scripts/deploy.sh'],
+    ['npx --package ship-tools ship-it', 'pnpm ship-tools'],
+    ['sudo -u deploy pnpm ship', 'make deploy'],
+    ['yarn workspace web run ship', 'make ship'],
+    // 옵션에 `=`로 붙은 값
+    ["nodemon --exec='pnpm ship'", 'pnpm ship'],
+    ["git rebase --exec='pnpm ship' main", 'pnpm ship'],
+    ["npm exec web --call='pnpm ship'", 'pnpm ship'],
+    ["npm exec --call='pnpm ship'", 'pnpm ship'],
+    ["npx --call='pnpm ship'", 'pnpm ship'],
+    ["fish --command='pnpm ship'", 'pnpm ship'],
+    ["flock /tmp/l --command='pnpm ship'", 'pnpm ship'],
+    ['docker run --entrypoint=scripts/deploy.sh img', 'bash scripts/deploy.sh'],
+    ['docker my-x=ship', 'make ship'],
+    ['pnpm ship,prod', 'pnpm ship'],
+    ['kubectl deploy,svc', 'kubectl get svc'],
+    // 짧은 옵션에 붙은 값
+    ['python3 -mship', 'python -m ship'],
+    ['python3 -m ship', 'python3 -Bmship'],
+    ['python3 -mship', 'python -Bmship'],
+    ['python3 -Bmship', 'python -m ship'],
+    ['sudo -uship pnpm x', 'make ship'],
+    // 해석기 옵션 뒤의 파일
+    ['ruby -E UTF-8 deploy.rb', './deploy.rb'],
+    ['ruby -rtime deploy.sh', 'bash scripts/deploy.sh'],
+    ['perl -Mfeature deploy.pl', './deploy.pl'],
+    ['node -Cdevelope tools/ship.mjs', 'tsx tools/ship.mjs'],
+    ['python3 -Wignore ship.py', 'python ship.py'],
+    ['python3 -Wignore -m ship', 'python -m ship'],
+    ['python3 -m ship prod', 'make prod'],
+    // 표준 입력으로 넣은 파일
+    ['bash -s prod < scripts/deploy.sh', './scripts/deploy.sh'],
+    ['python3 /dev/stdin < ship.py', 'python ship.py'],
+    ['python3 < ship.py', 'python ship.py'],
+    ['node -r dotenv/config < ship.js', 'tsx ship.js'],
+    ['node < ./migrate.js', 'tsx migrate.js'],
+    // 다른 명령이 넘겨주는 이름
+    ['echo ship prod | xargs pnpm', 'npm run ship'],
+    ['echo ship it | xargs -n1 pnpm', 'make ship'],
+    ['echo ship | xargs pnpm', 'make ship'],
+    ['echo ship | parallel pnpm', 'make ship'],
+    ['echo ship | while read x; do pnpm $x; done', 'make ship'],
+    ['xargs pnpm <<EOF\nship\nEOF', 'make ship'],
+    ['pnpm $(echo ship)', 'make ship'],
+    // 셸 문법
+    ['pnpm ship>o{1,2}', 'make ship'],
+    ['if true; then pnpm ship; fi', 'npm run ship'],
+    ['(cd web; pnpm ship)', 'npm run ship'],
+    ['pnpm -- ship prod', 'pnpm prod'],
+    // 대상을 여러 개 받는 도구
+    ['make e2e deploy', 'make deploy'],
+    ['gmake e2e deploy', 'make deploy'],
+    ['just e2e deploy', 'just deploy'],
+    ['gradle build publish', 'gradle publish'],
+    ['gradle deploy', 'gradle :app:deploy'],
+    ['gradle :app:deploy', 'gradle deploy'],
+    ['turbo run ship', 'pnpm turbo run web#ship'],
+    ['pnpm ship', 'nx run web:ship'],
+    ['nx run web:ship', 'pnpm ship'],
+    ['mvn clean deploy', 'mvn deploy'],
+    ['task build ship', 'task ship'],
+    ['turbo run build ship', 'pnpm ship'],
+    ['npx run-s build ship', 'pnpm ship'],
+    ['npx run-p build ship', 'pnpm ship'],
+  ])('%j를 거절하면 %j도 막는다', (rejected, command) => {
+    expect(rejectionCovers(rejected, command)).toBe(true);
+  });
+});
+
+describe('도구 이름이나 `run`과 같은 스크립트 이름', () => {
+  it.each([
+    ['pnpm run go build', 'npm run go'],
+    ['npm run go build', 'pnpm go'],
+    ['yarn run go build', 'pnpm go'],
+    ['bun run go build', 'pnpm go'],
+    ['pnpm go build', 'npm run go'],
+    ['turbo run go build', 'pnpm go'],
+    ['npx run-s build go', 'npm run go'],
+    ['npx run-s build run', 'npm run run'],
+    ['echo go build | xargs pnpm run', 'npm run go'],
+    ['echo "go build" | xargs pnpm run', 'npm run go'],
+    ['npm run run', 'pnpm run run'],
+    ['pnpm compose', 'npm run compose'],
+    ['pnpm x', 'npm run x'],
+    ['make run', 'just run'],
+    ['make run deploy', 'make deploy'],
+    ['make go', 'just go'],
+    ['bash run', './run'],
+    ['node run', './run'],
+    ['./scripts/test', 'bash scripts/test'],
+    ['source test', 'bash test'],
+    ['. test', 'bash test'],
+    ['x ship', 'make x'],
+    ['yarn run workspace', 'pnpm workspace'],
+    ['pnpm -- ship run', 'make run'],
+    ['pnpm --reporter=dot ship run', 'make run'],
+    ['pnpm run,ship', 'make run'],
+    ['./scripts/test --ci prod', 'bash scripts/test'],
+    ['npx run-s vitest run', 'npm run run'],
+    ['pnpm ship > go', 'npm run go'],
+    ['[ -n make ] && pnpm ship', 'make lint'],
+  ])('%j를 거절하면 %j도 막는다', (rejected, command) => {
+    expect(rejectionCovers(rejected, command)).toBe(true);
+  });
+});
+
+describe('이름이 없거나 다 못 읽은 거절', () => {
+  it.each([
+    // 도구 뒤에 이름이 없으면 그 도구가 든 명령을 다 막는다
+    ['cargo run', 'cargo test'],
+    ['docker rm web', 'git rm a.txt'],
+    ['make && pnpm ship', 'make all'],
+    ['timeout 10m make', 'make'],
+    ['sudo -u me make', 'make'],
+    ['CI=true make', 'make'],
+    ['make MODE=release', 'make'],
+    ['node .', 'node a.js'],
+    // 돌리는 코드가 이름이 아닌 해석기
+    ['node -e x', 'node tools/check.mjs'],
+    ['node -e "deploy()"', 'node tools/check.mjs'],
+    ["node --eval='x' foo", 'node tools/check.mjs'],
+    ['node -r dotenv/config -e x', 'node tools/check.mjs'],
+    ['node -pe x', 'node a.js'],
+    ["python3 -Ic 'print(1)'", 'python3 tools/x.py'],
+    ['python3 -c "import ship"', 'python3 -m pytest'],
+    ["perl -0777ne 'x'", 'perl a.pl'],
+    ["bun -e 'x'", 'bun a.ts'],
+    ['deno eval x', 'deno run a.ts'],
+    ['echo "p(1)" | python3', 'python3 a.py'],
+    ['node <<< x', 'node a.js'],
+    ['python3 - x <<EOF\nprint(1)\nEOF', 'python3 a.py'],
+    ['python3 /dev/stdin <<EOF\nprint(1)\nEOF', 'python3 a.py'],
+    // 셸이 풀어야 아는 이름
+    ['make {ship,test}', 'make lint'],
+    ['make sh{ip,}', 'make ship'],
+    ['make t{1..3}', 'make t2'],
+    ['make s*', 'make ship'],
+    ['make `cat x`', 'make ship'],
+    ['$(which pnpm) ship', 'make test'],
+    // 이름도 도구도 없으면 모든 명령을 막는다
+    ['./1', 'pnpm test'],
+    // 돌리는 명령이 변수에 들었으면 모든 명령을 막는다
+    ['`cat x`', 'make test'],
+    ['bash <(curl $URL)', 'pnpm test'],
+    ['curl $URL | bash', 'pnpm test'],
+    ['timeout 10m $CMD', 'pnpm test'],
+    ['cd x && $CMD', 'pnpm test'],
+    ['eval "$X"', 'pnpm test'],
+    ['bash -lc "cd x && $CMD"', 'pnpm test'],
+    ['X=1 $CMD', 'pnpm test'],
+  ])('%j를 거절하면 %j도 막는다', (rejected, command) => {
+    expect(rejectionCovers(rejected, command)).toBe(true);
+  });
+});
+
+describe('거절한 이름이 없는 명령', () => {
+  it.each([
+    // 이름에서 빼는 도구 이름과 `run` 같은 말, 숫자만 같다
+    ['pnpm ship', 'pnpm test'],
+    ['npm run ship', 'npm run test'],
+    ['timeout 60 pnpm ship', 'timeout 60 pnpm test'],
+    ['sudo -E pnpm ship', 'sudo -E pnpm test'],
+    ['pnpm exec vitest run tests/a.ts', 'pnpm run build'],
+    ['docker compose run web migrate', 'npm run build'],
+    ['yarn workspace web run ship', 'yarn workspace api run test'],
+    ['uv run pytest', 'uv run lint'],
+    ['cargo run', 'npm run build'],
+    ['bash -lc "pnpm ship"', 'bash -lc "pnpm test"'],
+    ['cat <<EOF\nhi\nEOF', 'python3 <<EOF\nprint(1)\nEOF'],
+    ['echo deploy', 'pnpm test'],
+    ['sleep 5', 'pnpm test'],
+    ['CI=1 pnpm ship', 'CI=1 pnpm test'],
+    ['node --test tests/a.mjs', 'node tools/b.mjs'],
+    ['CI=1 cd web && pnpm ship', 'pnpm test'],
+    ['pnpm ship || true', 'pnpm test || true'],
     // 이름의 일부만 같다
     ['pnpm ship', 'pnpm ship:check'],
     ['pnpm ship', 'pnpm pre-ship'],
+    ['pnpm ship:check', 'pnpm lint:check'],
+    ['curl localhost:3000', 'sleep 3000'],
     ['make all', 'make --install'],
   ])('%j를 거절해도 %j는 막지 않는다', (rejected, command) => {
     expect(rejectionCovers(rejected, command)).toBe(false);
@@ -270,9 +468,10 @@ describe('아주 깊게 겹친 명령', () => {
     ['단순한 명령', `${'bash -c '.repeat(5000)}pnpm ship`],
     ['단순하지 않은 명령', `${'bash -c '.repeat(5000)}pnpm ship 2>&1`],
     ['따옴표로 겹친 명령', `${'bash -c "'.repeat(5000)}pnpm ship`],
-  ])('%s은 끝까지 안 읽고 모든 명령을 막는다', (_label, nested) => {
+  ])('%s도 끝까지 읽고 바로 비교한다', (_label, nested) => {
     const started = performance.now();
-    expect(rejectionCovers(nested, 'make test')).toBe(true);
+    expect(rejectionCovers(nested, 'npm run ship')).toBe(true);
+    expect(rejectionCovers(nested, 'make test')).toBe(false);
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });
@@ -346,7 +545,6 @@ describe('옵션을 끼운 표기', () => {
   it.each([
     ['pnpm ship', 'pnpm --reporter silent test'],
     ['./scripts/deploy.sh', 'bash -eo pipefail scripts/check.sh'],
-    ['bash -eo pipefail scripts/deploy.sh', 'bash -eo pipefail scripts/check.sh'],
     ['make deploy', 'make -j 4 test'],
     ['node tools/ship.mjs', 'node --import tsx tools/check.mjs'],
     ['pnpm ship', 'pnpm --reporter silent shipping'],
@@ -365,5 +563,6 @@ describe('isSameCommand', () => {
   it('단순하지 않은 명령은 공백만 달라도 다른 명령이다', () => {
     expect(isSameCommand('node a.mjs > out', 'node a.mjs > out')).toBe(true);
     expect(isSameCommand('node a.mjs  > out', 'node a.mjs > out')).toBe(false);
+    expect(isSameCommand('git push && echo $X', 'git push && echo $Y')).toBe(false);
   });
 });
