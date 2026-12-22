@@ -243,6 +243,22 @@ describe.skipIf(!HAS_BROWSER)('실험 화면을 실제 브라우저에서', { ti
     expect(await text('s1-1')).toContain('지금 0');
   });
 
+  it('가려진 탭에서는 시작하지 않고 탭이 보이면 시작한다', async () => {
+    const { host } = await show((r) => r.apply('s1-1', GOOD_DOC));
+    const { identifier } = await chrome.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.__away = true; Object.defineProperty(document, 'hidden', { get: () => window.__away });`,
+    });
+    await chrome.open(`http://${host}/${LENS_SLUG}/`);
+    await chrome.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await chrome.eval(`${ud('s1-1')}.scrollIntoView({ block: 'center' })`);
+    await new Promise((ok) => setTimeout(ok, 800));
+    expect(await chrome.eval(`${ud('s1-1')}.querySelector('iframe') === null`)).toBe(true);
+    await chrome.eval(
+      `window.__away = false; document.dispatchEvent(new Event('visibilitychange')); 0`,
+    );
+    await reach('s1-1', 'live');
+  });
+
   it('HTML 글자와 모르는 태그, 속성을 그대로 그리지 않는다', async () => {
     await show((r) => r.plant('s1-1', RAW_NODES));
     await reach('s1-1', 'live');

@@ -250,10 +250,10 @@ export const UI_LIMITS = {
   rows: 200,
   chartPoints: 60,
   chartSeries: 4,
-  /** 첫 화면을 기다리는 시간. Worker를 띄우는 시간까지 든다 */
-  startMs: 4_000,
+  /** 첫 화면을 기다리는 시간. 바쁜 컴퓨터에서는 Worker를 띄우는 데만 몇 초가 걸린다. 기다리는 동안 정적 화면이 보인다 */
+  startMs: 15_000,
   /** 조작 하나를 기다리는 시간 */
-  eventMs: 1_000,
+  eventMs: 4_000,
 } as const;
 
 /** 값의 출처. s 원문, a 가정, c 계산. 여러 개면 붙여 쓴다(`ac`) */

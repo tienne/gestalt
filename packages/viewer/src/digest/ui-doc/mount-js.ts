@@ -25,12 +25,19 @@ ${UI_TREE_JS}
     var slots = root.querySelectorAll('template.ud-slot');
     var frame = null, port = null, timer = 0, busy = null, queue = [];
 
+    /** 가려진 탭은 브라우저가 차례를 늦게 줘서 멀쩡한 계산도 제한 시간을 넘긴다. 보일 때 시작한다 */
+    function whenSeen() {
+      if (!document.hidden) return start();
+      root.setAttribute('data-ui-state', 'idle');
+      document.addEventListener('visibilitychange', whenSeen, { once: true });
+    }
     function die(reason) {
       clearTimeout(timer);
       if (port) port.close();
       if (frame) frame.remove();
       frame = port = busy = null;
       queue = [];
+      if (reason === 'timeout' && document.hidden && live.hidden) return whenSeen();
       live.hidden = true; live.textContent = '';
       still.hidden = false; note.hidden = false; again.hidden = false;
       say.textContent = SAY[reason] || SAY.error;
@@ -150,7 +157,7 @@ ${UI_TREE_JS}
       wait(${UI_LIMITS.startMs});
     }
     again.addEventListener('click', function () { start(); });
-    start();
+    whenSeen();
   }
 
   if (location.protocol === 'file:') return;
