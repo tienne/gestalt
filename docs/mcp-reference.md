@@ -673,7 +673,7 @@ ges_execute({
 | Call 2 | `structuralResult.acChecks: [{ acId, run, exitCode, output }]` | 사람 판정이 필요하면 `contextualContext.humanChecks: [{ acId, criterion, run, exitCode, output }]` |
 | Call 3 | `humanVerdicts: [{ acId, passed }]`. `evaluationResult`와 함께 낸다 | `acCheckRuns`(출력 제외). 점수를 낮췄으면 `evaluationResult.scoreAdjustment` |
 
-호스트는 `acChecks`를 `acCheckCwd`에서 전부 돌려 `acId`와 `run` 그대로 보고한다. 빠지거나 바뀌었거나 요청에 없거나 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절한다. `downgradedAcs`의 명령은 돌리지 않는다. `humanChecks`의 답은 사람에게 받고 빠지면 거절한다. 검사 실패는 Short-Circuit을 일으키지 않는다. 판정과 강등 규칙은 [Evaluate 문서의 command AC 검사](./04-evaluate.md#command-ac-검사)에 있다.
+호스트는 `acChecks`를 `acCheckCwd`에서 전부 돌려 `acId`와 `run` 그대로 보고한다. 빠지거나 바뀌었거나 요청에 없거나 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절한다. `downgradedAcs`의 명령은 돌리지 않는다. `humanChecks`의 답은 사람에게 받고 빠지면 거절한다. 검사 실패는 Short-Circuit을 일으키지 않는다. 대신 `acCheckRuns`에 `failed`가 하나라도 있으면 점수가 기준을 넘어도 성공이 아니라서 `nextAction: "evolve"`가 오고 `hint`에 실패한 AC와 명령이 실린다. 이때 `evolve`도 `success`로 끝나지 않는다. 판정과 강등 규칙은 [Evaluate 문서의 command AC 검사](./04-evaluate.md#command-ac-검사)에 있다.
 
 ### 결정 칸 (`decisions`)
 
@@ -703,7 +703,7 @@ ges_execute({
 | `ges_generate_spec` | 생성을 시작하는 `status: "prompt"` 응답. LLM을 직접 부르는 모드는 생성 응답 |
 | `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, `evaluate` 완료와 Short-Circuit, `evolve`, `evolve_lateral`, `gate_resolve`의 `terminated` |
 
-사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다.
+사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션에서 부르면 [거절한다](./configuration.md#워커-세션에서는-답하지-못한다).
 
 `noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
 
