@@ -9,8 +9,9 @@ import {
   structureSummaryHeadline,
   type StructureChangeSummary,
 } from '#core/core/structure-summary.js';
+import { formatRiskLine, unknownRisk, type RiskAssessment } from '#core/core/risk-assessment.js';
 import type { StructureSummaryRequest } from '#engine/execute/code-graph-port.js';
-import { reviewMergeBase } from '#code-graph/structure/index.js';
+import { reviewMergeBase, type StructureRiskResult } from '#code-graph/structure/index.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
 import { errorKind } from './pr.js';
@@ -34,14 +35,16 @@ import { formatError } from './tool-failure.js';
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
 
 export interface ReviewPassthroughOptions {
-  /** review_start에 실을 구조 변경 요약. 비교가 비동기라 호출하는 쪽이 prepareReviewStructureSummary로 먼저 만든다 */
+  /** review_start에 실을 구조 변경 요약. 비교가 비동기라 호출하는 쪽이 prepareReviewStructure로 먼저 만든다 */
   structureSummary?: StructureChangeSummary;
+  /** 같은 비교로 매긴 위험 등급. 비교하지 못했으면 unknown과 원인이 들어 있다 */
+  risk?: RiskAssessment;
 }
 
-export type ReviewStructureSummarizer = (
+export type ReviewRiskAssessor = (
   repoRoot: string,
   req: StructureSummaryRequest,
-) => Promise<StructureChangeSummary | undefined>;
+) => Promise<StructureRiskResult>;
 
 interface ReviewStructureTarget {
   repoRoot: string;
@@ -50,23 +53,28 @@ interface ReviewStructureTarget {
 }
 
 /**
- * review_start가 리포트 맨 위에 그릴 구조 변경 요약을 만든다. 로컬 PR은 PR이 기록한 base와 head를,
+ * review_start가 리포트 맨 위에 그릴 위험 등급과 구조 변경 요약을 만든다. 로컬 PR은 PR이 기록한 base와 head를,
  * 실행 세션은 실행 전 기준선 커밋과 작업 트리를, 직접 리뷰는 기본 브랜치와의 merge-base와 작업 트리를 비교한다.
- * 비교 실패로 리뷰를 막지 않으려고 실패는 로그만 남기고 요약 없이 간다
+ * 비교 실패로 리뷰를 막지는 않는다. 대신 등급을 unknown으로 실어 못 구했다는 사실과 원인을 드러낸다
  */
-export async function prepareReviewStructureSummary(
+export async function prepareReviewStructure(
   executeEngine: PassthroughExecuteEngine,
   rawInput: ExecuteInput,
-  summarize: ReviewStructureSummarizer,
-): Promise<StructureChangeSummary | undefined> {
-  if (rawInput.action !== 'review_start') return undefined;
+  assess: ReviewRiskAssessor,
+): Promise<ReviewPassthroughOptions> {
+  if (rawInput.action !== 'review_start') return {};
   try {
     const target = reviewStructureTarget(executeEngine, rawInput);
-    if (!target) return undefined;
-    return await summarize(target.repoRoot, { base: target.base, head: target.head });
+    if (!target) return { risk: unknownRisk('비교할 base 커밋을 못 찾았다') };
+    const { risk, summary } = await assess(target.repoRoot, {
+      base: target.base,
+      head: target.head,
+    });
+    if (risk.unknownCause) log(`review_start: risk unknown: ${risk.unknownCause}`);
+    return { risk, ...(summary ? { structureSummary: summary } : {}) };
   } catch (e) {
-    log(`review_start: structure summary skipped: ${errorMessage(e)}`);
-    return undefined;
+    log(`review_start: structure comparison failed: ${errorMessage(e)}`);
+    return { risk: unknownRisk(`구조 비교가 실패했다: ${errorMessage(e)}`) };
   }
 }
 
@@ -124,13 +132,7 @@ export function handleReviewPassthrough(
   try {
     switch (input.action) {
       case 'review_start':
-        return handleReviewStart(
-          reviewEngine,
-          executeEngine,
-          roleAgentRegistry,
-          input,
-          options.structureSummary,
-        );
+        return handleReviewStart(reviewEngine, executeEngine, roleAgentRegistry, input, options);
       case 'review_submit':
         return handleReviewSubmit(reviewEngine, input);
       case 'review_verify':
@@ -181,7 +183,7 @@ function handleReviewStart(
   executeEngine: PassthroughExecuteEngine,
   roleAgentRegistry: RoleAgentRegistry | undefined,
   input: ExecuteInput,
-  structureSummary?: StructureChangeSummary,
+  { structureSummary, risk }: ReviewPassthroughOptions,
 ): string {
   if (!input.prId && !input.sessionId && !(input.changedFiles?.length && input.repoRoot)) {
     return formatError(
@@ -221,6 +223,7 @@ function handleReviewStart(
   const result = reviewEngine.startReview(source, roleAgents, reviewAgents, {
     sinceSha,
     structureSummary,
+    risk,
   });
   if (!result.ok) return formatError(result.error.message, { compact: true });
 
@@ -234,6 +237,7 @@ function handleReviewStart(
       prId: prSource?.prId ?? null,
       sinceSha: sinceSha ?? null,
       ...(structureSummary ? { structureSummary: structureSummaryHeadline(structureSummary) } : {}),
+      ...(risk ? { risk, riskLine: formatRiskLine(risk) } : {}),
       reviewStartContext: {
         systemPrompt: reviewStartContext.systemPrompt,
         reviewPrompt: reviewStartContext.reviewPrompt,
