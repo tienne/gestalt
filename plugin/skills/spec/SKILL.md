@@ -180,11 +180,12 @@ AC마다 `test`, `command`, `manual` 순서로 먼저 되는 방법을 고른다
 | `verifyBy` | 고르는 때 | `check` |
 |---|---|---|
 | `test` | 자동 테스트로 확인할 수 있을 때. 아직 없는 테스트여도 된다 | `"<테스트 파일> > <테스트 이름>"` |
-| `command` | 명령 하나로 확인할 수 있을 때 | `{ run, judge }`. `run`은 500자 이하 한 줄이다. 종료 코드 0이면 충족이면 `judge: "exit-code"`, 사람이 출력을 읽어야 하면 `"human"` |
+| `command` | 명령 하나로 확인할 수 있을 때 | `{ run, judge }`. `run`은 500자 이하 한 줄이다. 종료 코드 0만으로 충족을 알 수 있으면 `judge: "exit-code"`, 사람이 출력을 읽어야 하면 `"human"` |
 | `manual` | UX나 문구처럼 사람만 판단할 수 있을 때 | 쓰지 않는다 |
 
 - `run`에는 파괴적인 명령이나 끝나지 않는 서버 명령을 넣지 않는다.
-- `test`나 `command`인데 `check`가 없거나 `run`이 규칙에 어긋나면 `Spec validation failed`로 시작하는 오류가 온다. 오류가 가리키는 AC의 `check`를 고쳐 다시 제출한다. 통과시키려고 `manual`로 낮추지 않는다.
+- `check`는 한 줄로 쓰고 제어문자나 눈에 안 보이는 문자를 넣지 않는다.
+- `test`나 `command`인데 `check`가 없거나 규칙에 어긋나면 `Spec validation failed`로 시작하는 오류가 온다. 오류가 가리키는 AC의 `check`를 고쳐 다시 제출한다. 통과시키려고 `manual`로 낮추지 않는다.
 - 응답에 `warnings`가 있으면 서버가 고쳐서 저장한 AC가 있다는 뜻이다. 어떤 AC가 어떻게 바뀌었는지 사용자에게 알린다.
 
 ### Reasoning Model 서브에이전트로 Spec 추론
