@@ -369,12 +369,15 @@ const HEREDOC_OR_QUOTED = new RegExp(`(\\$')|${HEREDOC}|${CLOSED_QUOTE}|\\\\.`, 
 
 /** 괄호나 `${`가 이 줄에서 안 닫혔는가 */
 function leavesBracketOpen(line: string): boolean {
-  let depth = 0;
-  for (const c of line) {
-    if (c === '(') depth += 1;
-    else if (c === ')' && depth > 0) depth -= 1;
+  let parens = 0;
+  let braces = 0;
+  for (const [token] of line.matchAll(/\$\{|[()}]/g)) {
+    if (token === '(') parens += 1;
+    else if (token === '${') braces += 1;
+    else if (token === ')') parens = Math.max(0, parens - 1);
+    else braces = Math.max(0, braces - 1);
   }
-  return depth > 0 || line.lastIndexOf('${') > line.lastIndexOf('}');
+  return parens > 0 || braces > 0;
 }
 
 /** 줄에서 연 heredoc. 다음 줄이 새 명령인지 확실하지 않으면 `isClear`가 거짓이다 */
@@ -399,11 +402,16 @@ function readLine(line: string): { heredocs: Heredoc[]; isClear: boolean } {
   return { heredocs, isClear };
 }
 
-const ENDS_WITH_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
+export const ENDS_WITH_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
 
 export interface CommandLinesOptions {
-  /** 레시피 밖으로 나온 줄인가. 빌드 파일에서 연 heredoc과 따옴표는 레시피가 끝나면 같이 끝난다 */
+  /** 레시피 밖으로 나온 줄인가. 레시피에서 연 heredoc과 따옴표는 레시피가 끝나면 같이 끝난다 */
   endsRecipe?: (line: string) => boolean;
+  /**
+   * 레시피를 여는 줄인가. 주면 레시피 밖에서 안 닫힌 따옴표나 괄호 뒤를 파일 끝까지 버린다.
+   * justfile 변수 값은 여러 줄이 될 수 있어서 그 안의 `Usage:` 같은 줄이 새 레시피처럼 보인다
+   */
+  startsRecipe?: (line: string) => boolean;
   /** 어디까지가 명령인지 확실하지 않은 줄 뒤도 읽는다. 믿을 명령을 모으는 자리에서는 안 켠다 */
   readsPastUnclear?: boolean;
   /** heredoc 본문도 남긴다. 본문을 닫는 줄은 뺀다 */
@@ -421,6 +429,8 @@ export function commandLines(text: string, options: CommandLinesOptions = {}): s
   const out: string[] = [];
   let heredocs: Heredoc[] = [];
   let gaveUp = false;
+  let gaveUpForGood = false;
+  let inRecipeBody = false;
   let acc = '';
   let previous = '';
   const push = (line: string): void => {
@@ -428,9 +438,15 @@ export function commandLines(text: string, options: CommandLinesOptions = {}): s
     const read = readLine(line);
     heredocs = read.heredocs;
     gaveUp = !read.isClear && !options.readsPastUnclear;
+    if (options.startsRecipe) {
+      const isTopLevel = options.endsRecipe?.(line) ?? false;
+      gaveUpForGood = gaveUp && (isTopLevel || !inRecipeBody);
+      if (isTopLevel) inRecipeBody = options.startsRecipe(line);
+    }
     acc = '';
   };
   for (const line of text.split(/\r?\n/)) {
+    if (gaveUpForGood) break;
     if (options.endsRecipe?.(line)) {
       heredocs = [];
       gaveUp = false;

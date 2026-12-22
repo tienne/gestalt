@@ -1,5 +1,11 @@
 import { posix } from 'node:path';
-import { commandLines, entriesFromLine, isUsableEntry, type TrustedEntry } from './entry.js';
+import {
+  commandLines,
+  ENDS_WITH_BACKSLASH,
+  entriesFromLine,
+  isUsableEntry,
+  type TrustedEntry,
+} from './entry.js';
 
 const MAKE_TARGET =
   /^([A-Za-z0-9_][A-Za-z0-9_.\-/]*(?:\s+[A-Za-z0-9_][A-Za-z0-9_.\-/]*)*)\s*:(?!=)/;
@@ -10,6 +16,27 @@ const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
 /** make는 셸과 달리 주석 끝의 역슬래시도 다음 줄로 잇는다 */
 const MAKE_COMMENT = /^#(?:.*\\\r?\n)*.*/gm;
 
+const MAKE_DEFINE = /^ *(?:(?:override|export|private)\s+)*define\s+[^\s:=+?!]/;
+/** define 안에서 짝을 셀 때 make가 보는 꼴. 앞에 override나 export가 붙으면 안 센다 */
+const MAKE_NESTED_DEFINE = /^ *define(?:\s|$)/;
+const MAKE_ENDEF = /^ *endef(?:\s|$)/;
+
+/** define 블록의 본문을 뺀다. 본문은 변수 값인데 `Usage:` 다음에 탭으로 들여 쓴 줄이 있으면 레시피처럼 보인다 */
+function withoutDefineBodies(text: string): string {
+  let depth = 0;
+  let previous = '';
+  const kept = text.split(/\r?\n/).filter((line) => {
+    const isContinued = ENDS_WITH_BACKSLASH.test(previous);
+    const wasInside = depth > 0;
+    previous = line;
+    if (isContinued) return !wasInside;
+    if ((wasInside ? MAKE_NESTED_DEFINE : MAKE_DEFINE).test(line)) depth += 1;
+    else if (wasInside && MAKE_ENDEF.test(line)) depth -= 1;
+    return !wasInside;
+  });
+  return kept.join('\n');
+}
+
 /** Makefile의 타깃(`make <타깃>`)과 레시피 줄 */
 export function entriesFromMakefile(text: string, file: string): TrustedEntry[] {
   const base = { source: 'repo-code' as const, location: 'build-file' as const, file };
@@ -18,7 +45,8 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
   let inRecipe = false;
   const endsRecipe = (line: string): boolean =>
     !line.startsWith('\t') && !BLANK_OR_COMMENT.test(line);
-  for (const line of commandLines(text.replace(MAKE_COMMENT, '#'), { endsRecipe })) {
+  const source = withoutDefineBodies(text.replace(MAKE_COMMENT, '#'));
+  for (const line of commandLines(source, { endsRecipe })) {
     if (line.startsWith('\t')) {
       if (inRecipe) entriesFromLine(line.trim().replace(/^[@+-]+/, ''), base, out);
       continue;
@@ -46,7 +74,10 @@ export function entriesFromJustfile(text: string, file: string): TrustedEntry[] 
   let inRecipe = false;
   let shebang = false;
   let firstBodyLine = false;
-  for (const line of commandLines(text, { endsRecipe: (l) => /^[^\s#]/.test(l) })) {
+  const endsRecipe = (line: string): boolean => /^[^\s#]/.test(line);
+  const startsRecipe = (line: string): boolean =>
+    !JUST_SETTINGS.test(line) && JUST_RECIPE.test(line);
+  for (const line of commandLines(text, { endsRecipe, startsRecipe })) {
     if (/^\s*$/.test(line)) continue;
     if (/^[ \t]/.test(line)) {
       if (!inRecipe) continue;

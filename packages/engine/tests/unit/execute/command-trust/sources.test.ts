@@ -414,6 +414,7 @@ describe('heredoc 본문', () => {
     ['산술식 뒤의 heredoc', 'echo $((1 << A)); cat <<B\nA\nnode tools/body.mjs\nB'],
     ['못 걷은 주석 안의 heredoc', 'echo \\" # <<A\ncat <<B\nA\nnode tools/body.mjs\nB'],
     ['못 읽는 종료어', 'cat <<`x`\nnode tools/body.mjs\n`x`'],
+    ['산술식 다음 줄의 heredoc', 'x=$((1 << A))\ncat <<B\nA\nnode tools/body.mjs\nB'],
   ])('%s: 본문을 안 줍는다', (_label, sh) => {
     const own = entriesFromShellScript('', 'scripts/a.sh').length;
     const lines = joined(entriesFromShellScript(sh, 'scripts/a.sh')).slice(own);
@@ -453,6 +454,13 @@ describe('heredoc 본문', () => {
     const started = performance.now();
     entriesFromShellScript(`cat <<EOF ${piece.repeat(50_000)}`, 'scripts/a.sh');
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('겹쳐 쓴 매개변수 치환이 덜 닫히면 뒤를 버린다', () => {
+    const text = 'node tools/a.mjs\necho ${x:-${y}\nnode tools/body.mjs\n}\n';
+    expect(joined(entriesFromShellScript(text, 'scripts/a.sh'))).not.toContain(
+      'node tools/body.mjs',
+    );
   });
 
   it('레시피에서 안 닫힌 따옴표와 heredoc은 그 레시피까지만 버린다', () => {
@@ -655,11 +663,52 @@ describe('빌드 파일', () => {
       '    #!/usr/bin/env python3',
       '    print(1)',
     ].join('\n');
-    expect(joined(entriesFromJustfile(just, 'justfile'))).toEqual([
-      'just test',
-      'cargo test',
-      'just py',
+    const entries = entriesFromJustfile(just, 'justfile');
+    expect(joined(entries)).toEqual(['just test', 'cargo test', 'just py']);
+    expect(entries[0]!.target).toBe('justfile#test');
+  });
+
+  it.each([
+    ['큰따옴표', 'usage := "\nUsage:\n    pnpm deploy:prod\n"\n'],
+    ['작은따옴표 셋', "usage := '''\nUsage:\n    pnpm deploy:prod\n'''\n"],
+    ['들여 쓴 따옴표', 'set shell := [\n    "\nUsage:\n    pnpm deploy:prod\n"]\n'],
+    ['괄호', 'usage := (\n"a" +\nUsage:\n    pnpm deploy:prod\n)\n'],
+  ])('justfile에서 레시피 밖의 안 닫힌 %s 뒤는 파일 끝까지 버린다', (_, just) => {
+    const text = `a:\n    node tools/a.mjs\n${just}b:\n    node tools/b.mjs\n`;
+    expect(joined(entriesFromJustfile(text, 'justfile'))).toEqual(['just a', 'node tools/a.mjs']);
+  });
+
+  it.each([
+    ['define HELP', 'endef'],
+    ['override define HELP', 'endef'],
+    ['export define HELP =', 'endef # 끝'],
+    ['  define HELP', '  endef'],
+    ['define HELP\ndefine INNER\nendef', 'endef'],
+    ['define HELP\ndefine\nendef', 'endef'],
+    ['define HELP\n\tendef', 'endef'],
+    ['define HELP\na \\\nendef', 'endef'],
+    ['define HELP\nendef#', 'endef'],
+  ])('Makefile의 %j 블록은 레시피로 안 읽는다', (open, close) => {
+    const mk = `a:\n\tnode tools/a.mjs\n${open}\nUsage:\n\tpnpm deploy:prod\n${close}\n\t./stray.sh\nb:\n\tnode tools/b.mjs\n`;
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual([
+      'make a',
+      'node tools/a.mjs',
+      'make b',
+      'node tools/b.mjs',
     ]);
+  });
+
+  it('Makefile의 define이 안 닫히면 파일 끝까지 버린다', () => {
+    const mk = 'define HELP\nUsage:\n\tpnpm deploy:prod\n';
+    expect(entriesFromMakefile(mk, 'Makefile')).toEqual([]);
+  });
+
+  it('이름이 define인 타깃과 변수, 이은 줄의 define은 블록이 아니다', () => {
+    for (const head of ['define: x', 'define = x', 'X = a \\\ndefine b']) {
+      expect(joined(entriesFromMakefile(`${head}\nb:\n\tnode b.mjs\n`, 'Makefile')), head).toEqual(
+        expect.arrayContaining(['make b', 'node b.mjs']),
+      );
+    }
   });
 
   it('justfile 레시피 본문의 첫 줄만 shebang으로 본다', () => {
