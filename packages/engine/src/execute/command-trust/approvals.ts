@@ -210,6 +210,13 @@ function normalize(command: string): string {
   return text;
 }
 
+/** 승인해도 글자까지 같은 명령에만 통하는가. 위험 패턴이 들었거나 단순한 명령이 아니면 그렇다 */
+export function isExactOnly(command: string, repoRoot: string): boolean {
+  return (
+    detectDangers(command, repoRoot).length > 0 || splitCommand(command).unsplittable !== undefined
+  );
+}
+
 /**
  * 명령을 승인 기록에 넣는다. 표기만 다른 같은 명령의 거절 기록은 지운다.
  * 위험 패턴이 들었거나 단순한 명령이 아니면 같은 문자열에만 통하게 exact로 남긴다.
@@ -224,7 +231,7 @@ export function approveCommand(
   const dangers = detectDangers(text, repoRoot).map((d) => d.pattern);
   const approval: CommandApproval = {
     command: text,
-    exact: dangers.length > 0 || splitCommand(text).unsplittable !== undefined,
+    exact: isExactOnly(text, repoRoot),
     dangers: [...new Set(dangers)],
     decidedAt: new Date().toISOString(),
   };
