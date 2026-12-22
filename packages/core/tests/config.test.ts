@@ -14,6 +14,28 @@ describe('loadConfig', () => {
   // Use skipDotEnv + skipGestaltJson to isolate from local config files
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
+  it('.env가 게슈탈트 홈과 git이 볼 레포를 바꾸지 못한다', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gestalt-dotenv-'));
+    writeFileSync(
+      join(dir, '.env'),
+      `GESTALT_HOME=${dir}/fake\nGIT_DIR=${dir}/fake.git\nGESTALT_MODEL=from-dotenv\n`,
+    );
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      for (const name of ['GESTALT_HOME', 'GIT_DIR', 'GESTALT_MODEL']) delete process.env[name];
+      expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-dotenv');
+      expect(process.env['GESTALT_HOME']).toBeUndefined();
+      expect(process.env['GIT_DIR']).toBeUndefined();
+
+      process.env['GESTALT_HOME'] = join(dir, 'from-shell');
+      loadConfig({}, { skipGestaltJson: true });
+      expect(process.env['GESTALT_HOME']).toBe(join(dir, 'from-shell'));
+    } finally {
+      cwd.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('loads config with empty API key for passthrough mode', () => {
     delete process.env['ANTHROPIC_API_KEY'];
     const config = loadConfig({}, opts);

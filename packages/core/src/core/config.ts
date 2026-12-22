@@ -809,11 +809,18 @@ function loadGestaltJson(): Record<string, unknown> {
   }
 }
 
+/** 레포 안 파일이 정하면 안 되는 변수. 명령 승인 기록을 읽을 홈과 git이 볼 레포가 이 값으로 바뀐다 */
+const NOT_FROM_DOTENV = /^(?:GESTALT_HOME$|GIT_)/;
+
 /**
  * Load .env file via dotenv. Does not override existing env vars.
  */
 function loadDotEnv(): void {
+  const before = new Set(Object.keys(process.env));
   dotenvConfig({ quiet: true }); // loads .env, respects existing env vars
+  for (const name of Object.keys(process.env)) {
+    if (NOT_FROM_DOTENV.test(name) && !before.has(name)) delete process.env[name];
+  }
 }
 
 /**
