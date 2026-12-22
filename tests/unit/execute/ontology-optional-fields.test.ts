@@ -12,6 +12,7 @@ import type {
   TaskExecutionResult,
 } from '#core/core/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -22,7 +23,7 @@ function createSpecWithSparseEntities(): Spec {
     version: '1.0.0',
     goal: 'Build a user authentication system',
     constraints: ['Must use JWT'],
-    acceptanceCriteria: ['Users can login'],
+    acceptanceCriteria: normalizeAcceptanceCriteria(['Users can login']),
     ontologySchema: {
       entities: [
         { name: 'User', description: 'System user', attributes: ['email'] },
