@@ -67,7 +67,7 @@ export function entriesFromJustfile(text: string, file: string): TrustedEntry[] 
     inRecipe = true;
     firstBodyLine = true;
     shebang = false;
-    out.push({ ...base, tokens: ['just', m[1]!] });
+    out.push({ ...base, target: `${file}#${m[1]!}`, tokens: ['just', m[1]!] });
   }
   return out;
 }

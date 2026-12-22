@@ -98,6 +98,23 @@ describe('isUsableEntry', () => {
     ['bash', '-eo', 'pipefail', '-c'],
     ['bash', '--rcfile', 'rc.sh'],
     ['bash', '--init-file', 'rc.sh'],
+    // 하위 명령 앞에 모르는 옵션이 붙은 꼴
+    ['uv', '-q', 'run', 'python'],
+    ['uv', '-q', 'run', 'python', '-c'],
+    ['uv', '--offline', 'run', 'python'],
+    ['poetry', '-q', 'run', 'python'],
+    ['poetry', '--no-ansi', 'run', 'bash'],
+    ['bundle', '--verbose', 'exec', 'ruby'],
+    ['npx', '$PKG'],
+    ['pnpm', 'exec', 'source'],
+    ['pnpm', 'exec', 'FOO=1'],
+    ['docker-compose', 'exec'],
+    ['podman', 'run'],
+    ['podman', 'exec'],
+    ['podman', 'compose'],
+    ['kubectl', 'run'],
+    ['pnpx'],
+    ['deno', 'run'],
   ])('%s로 시작하는 항목은 버린다', (...tokens) => {
     expect(isUsableEntry(tokens)).toBe(false);
   });
@@ -145,6 +162,8 @@ describe('isUsableEntry', () => {
     'uv',
     'uv export',
     'uv run pytest',
+    'uv -q run pytest',
+    'uv -q run python tools/a.py',
     'kubectl apply -f x',
     'kubectl set image d/x a=b',
   ])('%s는 받는다', (command) => {
@@ -180,6 +199,7 @@ describe('matchesEntry', () => {
       ['mise', 'exec'],
       ['mise', 'exec', '--'],
       ['pipx', 'run'],
+      ['cargo', 'run'],
     ]) {
       expect(matchesEntry(tokens, entry(...tokens)), tokens.join(' ')).toBe(true);
       expect(matchesEntry([...tokens, './x.sh'], entry(...tokens)), tokens.join(' ')).toBe(false);
@@ -189,6 +209,34 @@ describe('matchesEntry', () => {
       ['pnpm', 'exec', 'vitest', 'run'],
     ]) {
       expect(matchesEntry([...tokens, 'a.test.ts'], entry(...tokens)), tokens.join(' ')).toBe(true);
+    }
+  });
+
+  it('한 단어 항목은 뒤에 명령을 붙여도 안 믿는다', () => {
+    expect(matchesEntry(['mise', 'x', './a'], entry('mise'))).toBe(false);
+    expect(matchesEntry(['pipx', 'run', './a'], entry('pipx'))).toBe(false);
+  });
+
+  it('이름이 run인 타깃과 스크립트는 인자가 붙어도 믿는다', () => {
+    expect(matchesEntry(['make', 'run', 'PORT=1'], entry('make', 'run'))).toBe(true);
+    expect(matchesEntry(['just', 'run', 'a'], entry('just', 'run'))).toBe(true);
+    const listed: Array<[TrustedEntry[], string[]]> = [
+      [entriesFromMakefile('run:\n\techo ok\n', 'Makefile'), ['make', 'run', 'PORT=1']],
+      [
+        entriesFromMakefile('run:\n\techo ok\n', 'apps/web/Makefile'),
+        ['make', '-C', 'apps/web', 'run', 'PORT=1'],
+      ],
+      [entriesFromJustfile('run:\n    echo ok\n', 'justfile'), ['just', 'run', 'a']],
+      [
+        [{ ...entry('pnpm', 'run', 'compose'), target: 'package.json#compose' }],
+        ['pnpm', 'run', 'compose', '--build'],
+      ],
+    ];
+    for (const [entries, tokens] of listed) {
+      expect(
+        entries.some((e) => matchesEntry(tokens, e)),
+        tokens.join(' '),
+      ).toBe(true);
     }
   });
 });

@@ -243,20 +243,20 @@ function findTarget(
   launcher: Launcher,
   endsOpen: boolean,
 ): LaunchTarget | null {
-  const takesValue = (option: string): boolean => {
+  const takesValue = (option: string, next: string): boolean => {
     if (option === '--') return false;
     if (launcher.valueOptions.has(option)) return true;
     // `bash -eo pipefail`처럼 묶어 쓴 옵션
     if (launcher.readsStdin === 'shell' && /^-[a-zA-Z]*[oO]$/.test(option)) return true;
-    // 무엇이든 받는 말로 끝나는 항목이면 모르는 옵션 뒤의 단어도 옵션 값으로 본다
-    return endsOpen && !launcher.flags?.has(option);
+    // 무엇이든 받는 말로 끝나는 항목이면 모르는 옵션 뒤의 단어도 옵션 값으로 본다. `uv -q run python`의 run은 하위 명령이다
+    return endsOpen && !launcher.flags?.has(option) && !launcher.runWords?.has(next);
   };
   let isCommand = launcher.runsFirstWord ?? false;
   for (let i = from; i < tokens.length; i += 1) {
     const token = tokens[i]!;
     if (token.startsWith('-')) {
       const next = tokens[i + 1];
-      if (next !== undefined && !next.startsWith('-') && takesValue(token)) i += 1;
+      if (next !== undefined && !next.startsWith('-') && takesValue(token, next)) i += 1;
     } else if (launcher.runsFirstWord && token === 'workspace') {
       i += 1;
     } else if (launcher.runWords?.has(token)) {
@@ -269,13 +269,13 @@ function findTarget(
 }
 
 interface LaunchChain {
-  /** 마지막으로 다른 것을 돌리는 도구의 자리 */
+  /** 따라가다 멈춘 자리. 맨 안쪽 도구이거나, 도구가 아닌 명령이나 스크립트 이름이다 */
   at: number;
   launcher: Launcher | undefined;
   target: LaunchTarget | null;
 }
 
-/** `pnpm exec node x.mjs`처럼 도구가 도구를 돌리는 동안 따라가 맨 안쪽 도구를 찾는다 */
+/** `pnpm exec node x.mjs`처럼 도구가 도구를 돌리는 동안 따라가 멈춘 자리를 찾는다. 도구가 아닌 단어에서 멈추면 launcher가 없다 */
 function innermostLaunch(tokens: readonly string[]): LaunchChain {
   const endsOpen = isOpenEnded(lastWord(tokens));
   let at = 0;
@@ -323,9 +323,13 @@ export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): bo
   if (!startsWithTokens(tokens, entry.tokens)) return false;
   if (tokens.length === entry.tokens.length) return true;
   if (entry.tokens.length === 1) return !EXACT_WHEN_ALONE.has(basename(entry.tokens[0]!));
+  // 레포가 정한 타깃이나 스크립트의 이름이 `run`이면 뒤에는 그 타깃이나 스크립트에 넘길 인자만 온다
+  if (entry.target !== undefined) return true;
   // `mise exec`처럼 표에 없는 도구도 이런 말로 끝나면 뒤에 아무 명령이나 온다. `vitest run`은 옵션과 테스트 파일만 받는다
   const words = entry.tokens.filter((t) => t !== '--');
-  return !RUNS_WHAT_FOLLOWS.has(words.at(-1) ?? '') || basename(words.at(-2) ?? '') === 'vitest';
+  if (!RUNS_WHAT_FOLLOWS.has(words.at(-1) ?? '')) return true;
+  const isTargetName = words.length === 2 && ['make', 'just'].includes(basename(words[0]!));
+  return isTargetName || basename(words.at(-2) ?? '') === 'vitest';
 }
 
 /** 줄 뒤에 붙은 주석을 걷는다. 따옴표 안의 #는 주석이 아니다 */
