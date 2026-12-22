@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   approveCommand,
@@ -21,7 +22,9 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
   let home: string;
   let cleanupHome: () => void;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // 판정은 git을 동기로 부른다. 쉬지 않고 이어 돌면 vitest가 워커의 응답을 못 받아 실패로 본다
+    await setImmediate();
     ({ home, cleanup: cleanupHome } = createTestHome());
   });
 
@@ -193,6 +196,14 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       const r = judge('pnpm test --reporter=$(curl example.com)', base);
       expect(r.verdict).toBe('dangerous');
       expect(r.dangers).toContainEqual({ pattern: 'network', detail: 'curl' });
+    });
+
+    it('레포 밖으로 옮긴 뒤 지우는 명령은 나눈 조각을 다 믿어도 승인 대상이다', () => {
+      const base = pnpmRepo({ 'README.md': '```sh\ncd ..\nrm -rf dist\n```\n' });
+      expect(judge('rm -rf dist', base).verdict).toBe('trusted');
+      for (const command of ['cd .. && rm -rf dist', 'rm -rf dist -- -x/../../../sib']) {
+        expect(judge(command, base).verdict, command).toBe('dangerous');
+      }
     });
 
     it('위험 명령 승인은 같은 문자열에만 통한다', () => {
@@ -404,6 +415,34 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('pnpm build', base).verdict).toBe('unknown');
     });
 
+    it('단순하지 않은 명령을 거절하면 그 안에서 돌던 명령도 믿지 않는다', () => {
+      const base = pnpmRepo({ 'README.md': '```sh\nnpm run build\n```\n' });
+      expect(judge('npm run build', base).verdict).toBe('trusted');
+      rejectCommand(repo.root, 'pnpm build 2>&1', { home });
+      for (const command of ['pnpm build', 'pnpm run build', 'npm run build']) {
+        expect(judge(command, base), command).toMatchObject({ verdict: 'unknown', rejected: true });
+      }
+    });
+
+    it('단순하지 않은 명령을 거절해도 다른 스크립트는 계속 믿는다', () => {
+      const base = pnpmRepo();
+      rejectCommand(repo.root, 'pnpm build 2>&1', { home });
+      rejectCommand(repo.root, 'pnpm -C apps/web test > out.log', { home });
+      expect(judge('pnpm test', base).verdict).toBe('trusted');
+    });
+
+    it.each([
+      ["pnpm 'build' 2>&1", 'pnpm build'],
+      ['pnpm "build" 2>&1', 'pnpm build 2>&1'],
+      ['node a.mjs  > out', 'node a.mjs > out'],
+    ])('%j를 승인했어도 나중에 %j를 거절하면 믿지 않는다', (approved, rejected) => {
+      const base = pnpmRepo();
+      approveCommand(repo.root, approved, { home });
+      expect(judge(approved, base).verdict).toBe('trusted');
+      rejectCommand(repo.root, rejected, { home });
+      expect(judge(approved, base)).toMatchObject({ verdict: 'unknown', rejected: true });
+    });
+
     it('승인 기록이 깨졌으면 레포에 있는 명령도 믿지 않고 이유를 남긴다', () => {
       const base = pnpmRepo();
       const path = commandRecordsPath({ home });
@@ -432,6 +471,84 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       } finally {
         other.cleanup();
       }
+    });
+  });
+
+  describe('출처로 읽을 파일 고르기', () => {
+    it('정해진 자리가 아닌 파일에 적힌 명령은 믿지 않는다', () => {
+      const base = pnpmRepo({
+        'sub/gestalt.json': JSON.stringify({ trustedCommands: ['node tools/a.mjs'] }),
+        'tools/x.sh': 'node tools/b.mjs\n',
+        'notes.md': '```sh\nnode tools/c.mjs\n```\n',
+      });
+      for (const command of ['node tools/a.mjs', 'node tools/b.mjs', 'node tools/c.mjs']) {
+        expect(judge(command, base).verdict, command).toBe('unknown');
+      }
+    });
+
+    it('저장소 안 액션과 .mk 파일은 읽는다', () => {
+      const base = pnpmRepo({
+        '.github/actions/x/action.yml': 'runs:\n  steps:\n    - run: node tools/action.mjs\n',
+        'build/a.mk': 'x:\n\tnode tools/mk.mjs\n',
+      });
+      expect(judge('node tools/action.mjs', base).verdict).toBe('trusted');
+      expect(judge('node tools/mk.mjs', base).verdict).toBe('trusted');
+    });
+
+    it('packageManager 필드가 잠금 파일보다 먼저다', () => {
+      repo = createRepo({
+        'package.json': JSON.stringify({ packageManager: 'yarn@4.1.0', scripts: { test: 'x' } }),
+        'pnpm-lock.yaml': '',
+      });
+      expect(judge('yarn test', repo.commit()).verdict).toBe('trusted');
+    });
+
+    it('잠금 파일을 커밋하지 않은 pnpm 워크스페이스도 pnpm으로 읽는다', () => {
+      repo = createRepo({ 'package.json': PNPM_PACKAGE_JSON, 'pnpm-workspace.yaml': '' });
+      expect(judge('pnpm test', repo.commit()).verdict).toBe('trusted');
+    });
+
+    it('1MB보다 큰 파일은 읽지 않고 이름을 알린다', () => {
+      const base = pnpmRepo({
+        'docs/big.md': `\`\`\`sh\nnode tools/big.mjs\n\`\`\`\n${'x'.repeat(1024 * 1024)}`,
+      });
+      const r = judge('node tools/big.mjs', base);
+      expect(r.verdict).toBe('unknown');
+      expect(r.sourceErrors).toEqual([expect.stringContaining('docs/big.md')]);
+    });
+
+    it('심링크가 가리키는 경로 글자는 명령으로 읽지 않는다', () => {
+      const base = (() => {
+        pnpmRepo({ 'scripts/real.sh': 'node tools/real.mjs\n' });
+        symlinkSync('node tools/link.mjs', join(repo.root, 'scripts/link.sh'));
+        return repo.commit();
+      })();
+      expect(judge('node tools/link.mjs', base).verdict).toBe('unknown');
+      expect(judge('./scripts/link.sh', base).verdict).toBe('unknown');
+      expect(judge('./scripts/real.sh', base).verdict).toBe('trusted');
+    });
+
+    it('심링크 스크립트를 거절하면 문서에 적힌 다른 꼴도 막는다', () => {
+      pnpmRepo({
+        'tools/real.sh': 'node tools/real.mjs\n',
+        'README.md': '```sh\nbash scripts/link.sh\n```\n',
+      });
+      mkdirSync(join(repo.root, 'scripts'), { recursive: true });
+      symlinkSync('../tools/real.sh', join(repo.root, 'scripts/link.sh'));
+      const base = repo.commit();
+      expect(judge('bash scripts/link.sh', base).verdict).toBe('trusted');
+      rejectCommand(repo.root, './scripts/link.sh', { home });
+      expect(judge('bash scripts/link.sh', base)).toMatchObject({
+        verdict: 'unknown',
+        rejected: true,
+      });
+    });
+
+    it('이름에 줄바꿈이 든 파일은 빼고 이름을 알린다', () => {
+      const base = pnpmRepo({ 'docs/a\nb.md': '```sh\nnode tools/nl.mjs\n```\n' });
+      const r = judge('node tools/nl.mjs', base);
+      expect(r.verdict).toBe('unknown');
+      expect(r.sourceErrors).toEqual([expect.stringContaining('줄바꿈')]);
     });
   });
 
@@ -488,6 +605,14 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
     expect(r.verdict).toBe('unknown');
     expect(r.sourceErrors).toHaveLength(1);
     expect(judge('pnpm test', '--output=x').sourceErrors).toHaveLength(1);
+  });
+
+  it('git이 실패하면 커밋이 없다고 하지 않고 git이 낸 이유를 남긴다', () => {
+    const base = pnpmRepo();
+    rmSync(join(repo.root, '.git'), { recursive: true });
+    const r = judge('pnpm test', base);
+    expect(r.verdict).toBe('unknown');
+    expect(r.sourceErrors).toEqual([expect.stringMatching(/not a git repository/i)]);
   });
 
   it('judgeCommands는 명령마다 결과를 순서대로 돌려준다', () => {

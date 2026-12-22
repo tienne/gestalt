@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { splitCommand, startsWithTokens } from './shell-split.js';
 import { matchesEntry, type TrustedEntry } from './sources/entry.js';
 
@@ -5,66 +6,182 @@ import { matchesEntry, type TrustedEntry } from './sources/entry.js';
  * 거절한 명령을 표기만 바꿔 다시 믿게 만들지 못하게, 거절이 어디까지 덮는지 정한다.
  *
  * 승인이 앞부분 일치로 넓게 통하니 거절도 같은 규칙으로 넓힌다. `pnpm ship`을 거절하면 `pnpm 'ship'`,
- * `pnpm run ship`, `pnpm ship --prod`, `pnpm ship && pnpm test`를 함께 막는다.
+ * `pnpm run ship`, `npm run ship`, `pnpm ship --prod`, `pnpm ship && pnpm test`를 함께 막는다.
+ * 판단이 애매하면 덮는 쪽으로 정한다. 넓게 덮으면 사람이 다시 승인하면 되지만 좁게 덮으면 거절한 명령이 그대로 돈다.
+ *
+ * 변수나 `$'\x73hip'`처럼 셸이 풀어야 아는 단어는 못 알아본다. 그런 명령은 단순하지 않아서 사람이 같은 문자열을
+ * 승인했을 때만 믿는다.
  */
 
-/** 따옴표와 공백만 다른 명령이면 같은 값이 나온다 */
-function notationKey(command: string): string {
+function notationKey(command: string): string | null {
   const { fragments, unsplittable } = splitCommand(command);
-  if (unsplittable || fragments.length === 0) {
-    return `raw:${command.replace(/[ \t\n]+/g, ' ').trim()}`;
-  }
+  if (unsplittable || fragments.length === 0) return null;
   const last = fragments.length - 1;
   return JSON.stringify(fragments.map((f, i) => [f.tokens, i === last ? null : f.separator]));
 }
 
-/** 따옴표와 공백만 다른 같은 명령인가 */
+/** 따옴표와 공백만 다른 같은 명령인가. 단순하지 않은 명령은 문자열이 같을 때만 같다 */
 export function isSameCommand(a: string, b: string): boolean {
-  return a === b || notationKey(a) === notationKey(b);
+  if (a === b) return true;
+  const key = notationKey(a);
+  return key !== null && key === notationKey(b);
 }
 
-interface TargetCall {
+interface CommandCall {
+  /** 부르는 꼴이 달라도 하는 일이 같으면 같은 값 */
   target: string;
   /** 부르는 꼴을 뺀 나머지 인자 */
   args: string[];
 }
 
-function targetCalls(tokens: readonly string[], entries: readonly TrustedEntry[]): TargetCall[] {
-  return entries.flatMap((e) =>
+const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun']);
+const RUN_WORDS = new Set(['run', 'run-script']);
+/** 어느 패키지에서 돌릴지 정하는 옵션. 값이 다르면 다른 스크립트다 */
+const SCOPE_OPTION = /^(?:--filter|-F|-C|--dir|--cwd|--prefix|--workspace)$/;
+const SCOPE_OPTION_WITH_VALUE = /^(?:--filter|--dir|--cwd|--prefix|--workspace)=(.*)$/;
+
+/** 패키지 매니저 호출에서 옵션과 `run`을 걷고 스크립트 이름을 찾는다 */
+function packageScriptCall(tokens: readonly string[]): CommandCall | null {
+  const pm = posix.basename(tokens[0] ?? '');
+  if (!PACKAGE_MANAGERS.has(pm)) return null;
+  const scope: string[] = [];
+  let i = 1;
+  for (; i < tokens.length; i += 1) {
+    const word = tokens[i]!;
+    const inline = SCOPE_OPTION_WITH_VALUE.exec(word);
+    // npm의 -w는 값을 받고 pnpm의 -w는 루트를 고르는 스위치다
+    if (
+      SCOPE_OPTION.test(word) ||
+      (pm === 'npm' && word === '-w') ||
+      (pm === 'yarn' && word === 'workspace')
+    ) {
+      i += 1;
+      scope.push(tokens[i] ?? '');
+    } else if (inline) {
+      scope.push(inline[1]!);
+    } else if (!word.startsWith('-') && !RUN_WORDS.has(word)) {
+      break;
+    }
+  }
+  const name = tokens[i];
+  if (name === undefined) return null;
+  const where = scope.filter((s) => s !== '.' && s !== './').join(' ');
+  // npm은 `--` 뒤의 인자만 스크립트에 넘긴다
+  const args = tokens.slice(tokens[i + 1] === '--' ? i + 2 : i + 1);
+  return { target: `script:${where}#${name}`, args };
+}
+
+/** `bash -e ./scripts/x.sh`와 `scripts/x.sh`를 같은 파일로 본다 */
+function scriptFileCall(tokens: readonly string[]): CommandCall | null {
+  let i = 0;
+  if (/^(?:ba|z|da|k)?sh$/.test(tokens[0] ?? '')) {
+    i = 1;
+    while (tokens[i]?.startsWith('-')) i += 1;
+  }
+  const path = tokens[i];
+  // 셸에 넘긴 파일은 `sh x.sh`처럼 /가 없어도 경로다
+  if (path === undefined || (i === 0 && !path.includes('/'))) return null;
+  return { target: `file:${posix.normalize(path)}`, args: tokens.slice(i + 1) };
+}
+
+/** 뒤에 오는 명령을 그대로 돌리는 말 */
+const PASS_THROUGH = new Set(['command', 'exec', 'env', 'corepack', 'nohup', 'time']);
+
+/** `X=1 command pnpm ship`에서 `pnpm ship`만 남긴다 */
+function withoutPassThrough(tokens: readonly string[]): readonly string[] {
+  const at = tokens.findIndex((t) => !PASS_THROUGH.has(t) && !/^[A-Za-z_]\w*=/.test(t));
+  return at === -1 ? tokens : tokens.slice(at);
+}
+
+function callsOf(tokens: readonly string[], entries: readonly TrustedEntry[]): CommandCall[] {
+  const listed = entries.flatMap((e) =>
     e.target !== undefined && matchesEntry(tokens, e)
       ? [{ target: e.target, args: tokens.slice(e.tokens.length) }]
       : [],
   );
+  const parsed = [packageScriptCall(tokens), scriptFileCall(tokens)].filter((c) => c !== null);
+  return [...listed, ...parsed];
 }
 
 function coversFragment(
-  rejected: readonly string[],
-  tokens: readonly string[],
+  rejectedTokens: readonly string[],
+  commandTokens: readonly string[],
   entries: readonly TrustedEntry[],
 ): boolean {
+  const rejected = withoutPassThrough(rejectedTokens);
+  const tokens = withoutPassThrough(commandTokens);
   if (startsWithTokens(tokens, rejected)) return true;
-  const calls = targetCalls(tokens, entries);
+  const calls = callsOf(tokens, entries);
   if (calls.length === 0) return false;
-  return targetCalls(rejected, entries).some((r) =>
+  return callsOf(rejected, entries).some((r) =>
     calls.some(
       (c) => c.target === r.target && (r.args.length === 0 || startsWithTokens(c.args, r.args)),
     ),
   );
 }
 
-/** 따옴표와 셸 문법 문자를 전부 경계로 본 단어들. 조각으로 못 나누는 명령에만 쓴다 */
-function looseWords(command: string): string[] {
-  return command.split(/[\s;&|()<>{}"'`\\]+/).filter((w) => w !== '');
+/** 줄 끝 역슬래시로 이은 줄을 붙인다. 셸은 이 줄바꿈을 단어 경계로 안 본다 */
+function joinContinuedLines(command: string): string {
+  return command.replace(/\\\r?\n/g, '');
+}
+
+/**
+ * 명령을 가장 잘게 나눈 단어들. 따옴표와 역슬래시를 지운 뒤 공백과 셸 구분 문자를 전부 경계로 본다.
+ * `sh''ip`는 `ship`이 되고 `"a b"`는 두 단어가 된다
+ */
+function looseWords(text: string): string[] {
+  return text
+    .replace(/\$?["']|\\/g, '')
+    .split(/[\s;&|()<>{}`]+/)
+    .filter((w) => w !== '');
+}
+
+const REDIRECT =
+  /(?:(?<=^|[\s;&|()])\d+)?(?:&>>?|<<<|<<-?|<>|>>|[<>][&|]?)[ \t]*(?:"[^"]*"|'[^']*'|\\.|[^\s;&|()<>"'\\])*/g;
+const COMMENT = /(^|\s)#[^\n]*/g;
+
+/** 무엇을 돌리는지와 상관없는 리다이렉트와 주석을 걷는다 */
+function withoutRedirects(command: string): string {
+  return command.replace(REDIRECT, ' ').replace(COMMENT, '$1');
+}
+
+/** 거절한 명령의 조각들. 단순하지 않은 명령은 따옴표를 안 보고 구분 문자마다 나눈다 */
+function rejectedFragments(command: string): string[][] {
+  const { fragments, unsplittable } = splitCommand(command);
+  const texts = unsplittable
+    ? withoutRedirects(command).split(/&&|\|\||[;&|\n()`]|\$(?=\()|(?<!\S)[{}](?!\S)/)
+    : fragments.map((f) => f.tokens.join(' '));
+  return texts.map(looseWords).filter((words) => words.length > 0);
+}
+
+/**
+ * 어느 한쪽이 단순하지 않은 명령일 때의 비교. 조각 경계를 믿을 수 없으니 거절한 조각이 순서와 상관없이
+ * 명령의 단어열 어디엔가 다 있으면 덮는다
+ */
+function coversLoosely(
+  rejected: string,
+  command: string,
+  entries: readonly TrustedEntry[],
+): boolean {
+  const pieces = rejectedFragments(rejected);
+  if (pieces.length === 0) return false;
+  return [command, withoutRedirects(command)]
+    .map(looseWords)
+    .some((words) =>
+      pieces.every((piece) =>
+        words.some((_, start) => coversFragment(piece, words.slice(start), entries)),
+      ),
+    );
 }
 
 /**
  * 거절한 명령이 이 명령까지 덮는가. 이어 붙인 명령을 거절했으면 그 조각들이 같은 순서로 붙어 있을 때만 덮는다.
  * `pnpm test && git push`를 거절했다고 `pnpm test`까지 막지 않는다.
  *
- * 단순하지 않은 명령은 경계를 모르니 거절한 조각이 단어로 다 들어 있기만 하면 덮는다. 넓게 덮어도 사람이
- * 다시 승인하면 되고 좁게 덮으면 `pnpm ship 2>&1`을 승인해 둔 기록이 나중에 한 거절을 피한다.
+ * 둘 가운데 하나라도 단순하지 않으면 리다이렉트와 주석을 걷고 단어로 비교한다. `pnpm ship 2>&1`을
+ * 거절하면 `pnpm ship`도 막는다.
  *
- * @param entries 같은 스크립트를 부르는 다른 꼴을 알아보는 데 쓴다. 비우면 토큰만 비교한다
+ * @param entries 같은 스크립트를 부르는 다른 꼴을 알아보는 데 쓴다. 비우면 명령 모양만 보고 가린다
  */
 export function rejectionCovers(
   rejected: string,
@@ -73,17 +190,15 @@ export function rejectionCovers(
 ): boolean {
   if (isSameCommand(rejected, command)) return true;
   const r = splitCommand(rejected);
-  if (r.unsplittable || r.fragments.length === 0) return false;
-  const { fragments, unsplittable } = splitCommand(command);
-  if (unsplittable) {
-    const words = looseWords(command);
-    return r.fragments.every((f) =>
-      words.some((_, start) => coversFragment(f.tokens, words.slice(start), entries)),
-    );
-  }
-  return fragments.some(
+  const c = splitCommand(command);
+  if (r.unsplittable || c.unsplittable)
+    return coversLoosely(joinContinuedLines(rejected), joinContinuedLines(command), entries);
+  if (r.fragments.length === 0) return false;
+  return c.fragments.some(
     (_, start) =>
-      start + r.fragments.length <= fragments.length &&
-      r.fragments.every((f, i) => coversFragment(f.tokens, fragments[start + i]!.tokens, entries)),
+      start + r.fragments.length <= c.fragments.length &&
+      r.fragments.every((f, i) =>
+        coversFragment(f.tokens, c.fragments[start + i]!.tokens, entries),
+      ),
   );
 }

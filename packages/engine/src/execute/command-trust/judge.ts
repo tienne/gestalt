@@ -17,7 +17,7 @@ import {
 /**
  * 명령 문자열 하나가 믿는 명령인지, 모르는 명령인지, 위험 패턴이 든 명령인지 가른다.
  *
- * 평가 흐름은 이 결과를 보고 trusted만 종료 코드로 판정하고 나머지는 그 실행에서 manual로 낮춘다.
+ * 평가 흐름에는 아직 연결하지 않았다. 연결하면 trusted만 종료 코드로 판정하고 나머지는 manual로 낮춘다.
  */
 
 export type CommandVerdict = 'trusted' | 'unknown' | 'dangerous';
@@ -49,7 +49,7 @@ export interface CommandJudgement {
   rejected: boolean;
   /** 같은 문자열을 승인했고 그 뒤로 거절하지 않았다. 위험 패턴이 들었거나 단순하지 않은 명령은 이 길로만 trusted가 된다 */
   approvedExactly: boolean;
-  /** 못 읽은 출처. 레포 출처면 그 출처만 빼고 판정했고 승인 기록이면 아무 명령도 믿지 않았다 */
+  /** 못 읽은 이유. 레포 출처면 못 읽은 파일이나 칸만 빼고 판정했고 승인 기록이면 아무 명령도 믿지 않았다 */
   sourceErrors: string[];
 }
 
