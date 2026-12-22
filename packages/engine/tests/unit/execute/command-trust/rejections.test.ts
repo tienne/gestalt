@@ -327,7 +327,7 @@ describe('거절한 이름이 놓인 자리', () => {
     ['turbo run build ship', 'pnpm ship'],
     ['npx run-s build ship', 'pnpm ship'],
     ['npx run-p build ship', 'pnpm ship'],
-    // `./gradlew`는 isTool이 도구로 안 봐서 이름으로 남고, 같은 도구를 부른 명령을 다 막는다
+    // `./gradlew`는 isTool이 도구로 안 봐서 이름으로 남고 같은 도구를 부른 명령을 다 막는다
     ['./gradlew deploy', './gradlew lint'],
   ])('%j를 거절하면 %j도 막는다', (rejected, command) => {
     expect(rejectionCovers(rejected, command)).toBe(true);
