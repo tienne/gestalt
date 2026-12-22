@@ -165,7 +165,11 @@ describe('ExecuteSessionRepository', () => {
     expect(reconstructed!.specId).toBe(spec.metadata.specId);
     expect(reconstructed!.status).toBe('planning');
     expect(reconstructed!.spec.goal).toBe('Test goal');
-    expect(reconstructed!.spec.acceptanceCriteria).toEqual(['AC0', 'AC1', 'AC2']);
+    expect(reconstructed!.spec.acceptanceCriteria).toEqual([
+      { id: 'AC-1', criterion: 'AC0', verifyBy: 'manual' },
+      { id: 'AC-2', criterion: 'AC1', verifyBy: 'manual' },
+      { id: 'AC-3', criterion: 'AC2', verifyBy: 'manual' },
+    ]);
   });
 
   it('reconstructs planning steps', () => {

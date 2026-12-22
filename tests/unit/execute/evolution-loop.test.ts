@@ -298,7 +298,7 @@ describe('Spec Patch Applier', () => {
     };
     const { newSpec, delta } = applySpecPatch(spec, patch, 1);
 
-    expect(newSpec.acceptanceCriteria).toEqual(['New AC 1', 'New AC 2']);
+    expect(newSpec.acceptanceCriteria.map((ac) => ac.criterion)).toEqual(['New AC 1', 'New AC 2']);
     expect(newSpec.goal).toBe(spec.goal); // unchanged
     expect(delta.fieldsChanged).toContain('acceptanceCriteria');
     expect(delta.generation).toBe(1);
@@ -829,7 +829,11 @@ describe('Evolution Loop Repository Replay', () => {
     const session = engine2.getSession(sessionId);
 
     expect(session.currentGeneration).toBe(1);
-    expect(session.spec.acceptanceCriteria).toEqual(['AC A', 'AC B', 'AC C']);
+    expect(session.spec.acceptanceCriteria.map((ac) => ac.criterion)).toEqual([
+      'AC A',
+      'AC B',
+      'AC C',
+    ]);
     expect(session.evolutionHistory.length).toBeGreaterThan(0);
   });
 });

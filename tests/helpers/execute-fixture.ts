@@ -8,6 +8,7 @@ import type { ExecuteInput } from '../../src/mcp/schemas.js';
 import type { IHostAdapter } from '../../src/mcp/host-adapter.js';
 import type { RoleAgentRegistry } from '#engine/agent/role-agent-registry.js';
 import type {
+  AcceptanceCriterionInput,
   Spec,
   AtomicTask,
   TaskGroup,
@@ -16,13 +17,17 @@ import type {
   ProximityResult,
   ContinuityResult,
 } from '#core/core/types.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 
-export function makeSpec(acceptanceCriteria = ['AC0', 'AC1', 'AC2']): Spec {
+/** 문자열 AC는 옛 스펙처럼 AC-<순번+1>, manual 레코드로 바뀐다 */
+export function makeSpec(
+  acceptanceCriteria: AcceptanceCriterionInput[] = ['AC0', 'AC1', 'AC2'],
+): Spec {
   return {
     version: '1.0',
     goal: 'Handler test goal',
     constraints: ['TypeScript'],
-    acceptanceCriteria,
+    acceptanceCriteria: normalizeAcceptanceCriteria(acceptanceCriteria),
     ontologySchema: {
       entities: [{ name: 'Task', description: 'A task', attributes: ['taskId'] }],
       relations: [{ from: 'Task', to: 'Task', type: 'depends_on' }],
@@ -71,9 +76,9 @@ export function singleGroup(tasks: AtomicTask[]): TaskGroup[] {
 export function figureGround(spec: Spec): FigureGroundResult {
   return {
     principle: 'figure_ground',
-    classifiedACs: spec.acceptanceCriteria.map((acText, acIndex) => ({
+    classifiedACs: spec.acceptanceCriteria.map((ac, acIndex) => ({
       acIndex,
-      acText,
+      acText: ac.criterion,
       classification: 'figure' as const,
       priority: 'high' as const,
       reasoning: 'Core',

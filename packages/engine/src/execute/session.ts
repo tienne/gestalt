@@ -48,6 +48,7 @@ import {
   upsertTaskResult,
 } from './repository.js';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
+import { normalizeSpec } from '#core/core/acceptance-criteria.js';
 
 // evolve_fix 프롬프트가 출력 끝 500자를 쓰므로 그보다 넉넉히 끝을 남긴다
 const EVENT_OUTPUT_TAIL = 2000;
@@ -119,9 +120,11 @@ export class ExecuteSessionManager {
   }
 
   create(
-    spec: Spec,
+    inputSpec: Spec,
     opts: { codeGraphRepoRoot?: string; conductorPlan?: boolean; cwd?: string } = {},
   ): ExecuteSession {
+    // 캐스팅으로 들어온 옛 문자열 AC도 저장 전에 레코드로 바꾼다. 재구성 결과와 라이브 세션이 같아야 한다
+    const spec = normalizeSpec(inputSpec);
     const origin = resolveSessionOrigin(opts.cwd ?? opts.codeGraphRepoRoot);
     const root = opts.codeGraphRepoRoot ? resolve(opts.codeGraphRepoRoot) : undefined;
     const name = root ? githubRepositoryName(root) : undefined;

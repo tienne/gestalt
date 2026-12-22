@@ -220,7 +220,7 @@ describe('pipeline integration (passthrough)', () => {
     }
   });
 
-  it('runs the full interview → spec → execute pipeline', () => {
+  it('runs the full interview → spec → execute → evaluate → evolve pipeline', async () => {
     // ── Phase 1: Interview ──
     const interview = new PassthroughEngine(store);
 
@@ -329,5 +329,67 @@ describe('pipeline integration (passthrough)', () => {
     expect(executionPlan.atomicTasks).toHaveLength(6);
     expect(executionPlan.dagValidation.isValid).toBe(true);
     expect(executionPlan.dagValidation.topologicalOrder).toHaveLength(6);
+
+    // ── Phase 4: Execute (tasks) ──
+    expect(isOk(execute.startExecution(executeSessionId))).toBe(true);
+    for (const taskId of executionPlan.dagValidation.topologicalOrder) {
+      const submitted = await execute.submitTaskResult(executeSessionId, {
+        taskId,
+        status: 'completed',
+        output: `${taskId} done`,
+        artifacts: [],
+      });
+      expect(isOk(submitted)).toBe(true);
+    }
+
+    // ── Phase 5: Evaluate ──
+    const evalStart = execute.startEvaluation(executeSessionId);
+    expect(isOk(evalStart)).toBe(true);
+    if (!evalStart.ok) return;
+    const requested = evalStart.value.structuralContext!.commands;
+    const structural = execute.submitStructuralResult(executeSessionId, {
+      commands: requested.map((c) => ({ ...c, exitCode: 0, output: 'ok' })),
+      allPassed: true,
+    });
+    expect(isOk(structural)).toBe(true);
+    if (!structural.ok) return;
+    expect(structural.value.contextualContext!.evaluatePrompt).not.toContain('[object Object]');
+
+    const evaluated = execute.submitEvaluation(executeSessionId, {
+      verifications: [
+        { acIndex: 0, satisfied: true, evidence: 'ok', gaps: [] },
+        { acIndex: 1, satisfied: true, evidence: 'ok', gaps: [] },
+        { acIndex: 2, satisfied: false, evidence: 'no', gaps: ['No reset mail'] },
+        { acIndex: 3, satisfied: false, evidence: 'no', gaps: ['No Google login'] },
+      ],
+      overallScore: 0.5,
+      goalAlignment: 0.6,
+      recommendations: [],
+    });
+    expect(isOk(evaluated)).toBe(true);
+
+    // ── Phase 6: Evolve ──
+    // 옛 스킬처럼 AC를 문자열로 보낸다. 그대로 둔 문장은 id를 지키고 고친 문장은 새 번호를 받는다
+    const evolveStart = execute.startContextualEvolve(executeSessionId);
+    expect(isOk(evolveStart)).toBe(true);
+    if (!evolveStart.ok) return;
+    expect(evolveStart.value.evolveContext!.evolvePrompt).not.toContain('[object Object]');
+
+    const patched = execute.submitSpecPatch(executeSessionId, {
+      acceptanceCriteria: [
+        'Users can register with email/password',
+        'Users can login and receive JWT',
+        'Users can reset password via an emailed one-time link',
+        'OAuth2 login with Google supported',
+      ],
+    });
+    expect(isOk(patched)).toBe(true);
+    if (!patched.ok) return;
+    expect(patched.value.session.spec.acceptanceCriteria.map((ac) => ac.id)).toEqual([
+      'AC-1',
+      'AC-2',
+      'AC-5',
+      'AC-4',
+    ]);
   });
 });
