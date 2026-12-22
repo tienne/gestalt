@@ -96,7 +96,8 @@ describe('isUsableEntry', () => {
     ['bash', '-o', 'pipefail'],
     ['bash', '-eo', 'pipefail'],
     ['bash', '-eo', 'pipefail', '-c'],
-    ['bash', '--rcfile', 'x'],
+    ['bash', '--rcfile', 'rc.sh'],
+    ['bash', '--init-file', 'rc.sh'],
   ])('%s로 시작하는 항목은 버린다', (...tokens) => {
     expect(isUsableEntry(tokens)).toBe(false);
   });
@@ -354,6 +355,7 @@ describe('heredoc 본문', () => {
     ['문자열이 끝난 줄에서 연 heredoc', 'echo "a\nb"; cat <<EOF > "x"\nnode tools/body.mjs\nEOF'],
     ['큰따옴표 안의 명령 치환', 'x="$(cat <<"EOF"\nnode tools/body.mjs\nEOF\n)"'],
     ['백틱 안에서 연 heredoc', 'x="`cat <<"EOF"\nnode tools/body.mjs\nEOF\n`"'],
+    ['백틱 안의 따옴표', 'x="`echo \\"b" \\"c\nnode tools/body.mjs\n"`"'],
     ['역슬래시로 살린 따옴표', "echo it\\'s; cat <<'EOF'\nnode tools/body.mjs\nEOF"],
     ['겹친 명령 치환 안의 따옴표', `echo "$(echo "a'b")" 'c\nnode tools/body.mjs\n'`],
     ["$'...' 뒤에서 연 따옴표", "echo $'a' it's\nnode tools/body.mjs\n'"],

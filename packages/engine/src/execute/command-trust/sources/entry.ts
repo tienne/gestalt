@@ -74,7 +74,7 @@ const NEVER_FIRST = new Set([
   'continue',
 ]);
 
-const SHELL_VALUE_OPTIONS = new Set(['-o', '-O', '--rcfile', '--init-file']);
+const SHELL_VALUE_OPTIONS = new Set(['--rcfile', '--init-file']);
 const INTERPRETER_VALUE_OPTIONS = new Set([
   '-r',
   '--require',
