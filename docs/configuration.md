@@ -593,9 +593,10 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 이름만으로 판별 못 하는 명령은 더 넓게 막는다.
 
-- 타깃 없는 `make`나 `cargo run`, `node -e '...'`, `pnpm run "$X"`를 거절하면 그 도구가 든 명령을 모두 막는다
+- `make`나 `make -k`, `cargo run`, `node -e '...'`, `pnpm run "$X"`처럼 이름이 하나도 안 남는 명령을 거절하면 그 도구가 든 명령을 모두 막는다
 - 거꾸로 `make`나 `cargo run`처럼 무엇을 돌릴지 안 적은 명령은 거절한 명령에 같은 도구가 있으면 막는다. `make deploy`를 거절하면 타깃 없는 `make`도 막힌다
-- `make`, `gmake`, `just`, `task`, `gradle`, `mvn`, `cargo`는 타깃 없이 옵션만 붙여도 정해 둔 일을 하니 `make -C web`이나 `cargo run -p web`도 무엇을 돌릴지 안 적은 것으로 본다. 옵션마다 값을 받는지는 안 가려서 타깃이 옵션이나 공백이 든 따옴표 바로 뒤에 있으면 타깃으로 안 친다. `make deploy`를 거절하면 `make -k lint`와 `make CFLAGS="-O2 -g" lint`도 막히고 `make lint -k`는 안 막힌다
+- `make`, `gmake`, `just`, `task`, `gradle`, `mvn`, `cargo`는 타깃 없이 옵션만 붙여도 정해 둔 일을 하니 `make -C web`이나 `cargo run -p web`도 무엇을 돌릴지 안 적은 것으로 본다. 도구 바로 뒤에 온 단어만 타깃으로 친다. 사이에 있는 `V=1` 같은 대입은 건너뛰고 `cargo run` 뒤의 단어는 프로그램이 받는 인자라 타깃으로 안 친다. 도구 이름은 명령 어디에 있든 본다. `make deploy`를 거절하면 `make -k lint`, `make -C web lint`, `make CFLAGS="-O2 -g" lint`, `uv run make`도 막히고 `make lint -k`는 안 막힌다
+- 바로 위 규칙은 판정할 명령에만 쓴다. 거절한 명령에서는 옵션 값도 이름이라 `make -C web`을 거절하면 `web`이 든 명령과 타깃 없는 `make`가 막히고 `make lint`는 안 막힌다
 - `$CMD`처럼 도는 명령이 변수에 들었으면 모든 명령을 막는다
 - 거절한 명령에 `bash` 같은 셸이나 `eval`, `source`, `.`, `su`가 있고 `$`나 백틱도 있으면 모든 명령을 막는다. `bash scripts/x.sh "$ENV"`를 거절하면 그 레포에서는 자동으로 믿는 명령이 없어진다
 - 모든 명령을 막는 거절은 그 레포의 승인 기록도 모두 지운다
@@ -664,7 +665,7 @@ heredoc 본문은 명령으로 안 읽는다. Makefile은 `define` 블록을 여
 - 해석기나 패키지 매니저, `git`, `docker`처럼 다른 것을 돌리는 도구로 시작하는데 돌릴 것이 안 남는 항목. 옵션과 옵션 값, `exec`나 `run` 같은 하위 명령은 빼고 본다. `node`, `pnpm -r exec`, `npx --yes`, `bash -c`, `node -p`, `uv run`, `go run`, `kubectl exec`가 그렇다. `pnpm --version`처럼 옵션뿐인 항목도 버리지만 `node --test`와 `tsx --test`는 남긴다
 - `pnpm exec node`처럼 돌리는 명령이 다시 아무 코드나 받는 항목
 
-`make`, `cargo`, `terraform`처럼 혼자 쓰기도 하는 도구 이름은 버리지 않고 그 한 단어로 부를 때만 믿는다. `make`를 적어도 `make deploy`는 통과하지 않는다. 단어 목록은 `sources/entry.ts`에 있다.
+`make`, `cargo`, `terraform`처럼 혼자 쓰기도 하는 도구 이름은 버리지 않고 그 한 단어로 부를 때만 믿는다. `make`를 적어도 `make deploy`는 통과하지 않는다. `uv run make`나 `make -C web`, `npx turbo@2`처럼 이런 도구 바로 뒤에 하위 명령이나 타깃이 안 적힌 항목도 똑같은 명령일 때만 믿는다. 옵션이 먼저 오면 뒤에 타깃이 있어도 안 적은 것으로 봐서 `make -C web lint`를 적어도 `make -C web lint a`는 승인을 받는다. Makefile이나 justfile에서 읽은 타깃은 예외다. 도구 목록은 `sources/entry.ts`에 있고 목록에 없는 도구는 이름만 적어도 뒤에 붙은 단어까지 믿는다.
 
 버리지 않는 항목이라도 `mise exec`, `pipx run`처럼 `exec`나 `run` 같은 하위 명령으로 끝나면 똑같은 명령일 때만 믿는다. 다음은 예외라 뒤에 옵션이 아닌 단어가 붙어도 믿는다.
 
