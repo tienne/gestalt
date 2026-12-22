@@ -48,6 +48,8 @@ export interface CompiledUi {
 const ERROR_TAG = '<$Error/>';
 const PRE = 'const __render = () => {\n';
 /** 단위를 바꾸거나 제곱, 반으로 나누는 데 쓰는 수. 곱셈과 나눗셈, 거듭제곱 자리에서만 받는다 */
+/** 퍼센트 막대의 끝. 원문 값도 가정도 아니다 */
+const PERCENT = 100;
 const UNIT_CONSTANTS = new Set([10, 60, 100, 1000, 1024, 10_000, 1e6, 1e8, 1e9, 1e12]);
 const MATH_CONSTANTS = new Set([2, 10]);
 const DIGIT_METHODS = new Set([
@@ -379,6 +381,7 @@ class Compiler {
     if (this.insideCall(n, ['src', 'srcRows', 'assume', 'useState', 'range'])) return true;
     const attr = this.jsxAttributeOf(n);
     if (attr?.spec?.layout || attr?.tag === '$Heading') return true;
+    if (attr?.tag === 'Meter' && attr.prop === 'max' && v === PERCENT) return true;
     let x: ts.Node = n;
     while (ts.isPrefixUnaryExpression(x.parent) || ts.isParenthesizedExpression(x.parent)) {
       x = x.parent;
@@ -467,7 +470,7 @@ class Compiler {
         return this.at(
           n,
           'dynamic_src',
-          'src의 주소는 따옴표로 적은 글자여야 한다. 표 여러 줄은 srcRows("t1", {키: 열번호}, 첫줄, 끝줄)로 가져온다',
+          'src의 주소는 따옴표로 적은 글자여야 한다. 표 여러 줄은 srcRows("t1", { 키: "c열번호" }, 첫줄, 끝줄)로 가져온다',
         );
       }
       if (!found.ok) return this.at(n, 'unknown_source', found.message);
@@ -520,7 +523,7 @@ class Compiler {
     const [t, cols, a, b] = n.arguments;
     if (!t || !ts.isStringLiteralLike(t) || !cols || !ts.isObjectLiteralExpression(cols)) {
       return fail(
-        'srcRows("t1", {이름: 0, 값: 2}, 1, 5) 꼴로 적는다. 열 번호와 줄 번호는 숫자 리터럴이다',
+        'srcRows("t1", { name: "c0", value: "c2" }, 1, 5) 꼴로 적는다. 뒤의 두 숫자는 첫 줄과 끝 줄이고 생략할 수 있다',
       );
     }
     const count = this.values.rowCount(t.text);
@@ -532,10 +535,14 @@ class Compiler {
     const to = b ? this.numeric(b) : count - 1;
     if (from === null || to === null || from > to) return fail('첫줄과 끝줄은 숫자이고 순서대로다');
     const keys = cols.properties.flatMap((p) => {
-      const col = ts.isPropertyAssignment(p) ? this.numeric(p.initializer) : null;
+      const at = ts.isPropertyAssignment(p) ? p.initializer : undefined;
+      const text = at && ts.isStringLiteralLike(at) ? /^c(\d+)$/.exec(at.text)?.[1] : undefined;
+      let col = text === undefined ? null : Number(text);
+      if (at && col === null) col = this.numeric(at);
       return col === null || !p.name ? [] : [[(p.name as ts.Identifier).text, col] as const];
     });
-    if (keys.length !== cols.properties.length) return fail('열은 {키: 열번호} 꼴로 적는다');
+    if (keys.length !== cols.properties.length)
+      return fail('열은 {키: "c열번호"} 꼴로 적는다. 예: { name: "c0", score: "c2" }');
     for (let r = from; r <= to; r++) {
       const row: Record<string, string | number> = {};
       for (const [key, col] of keys) {

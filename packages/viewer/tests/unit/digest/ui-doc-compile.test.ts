@@ -95,6 +95,14 @@ describe('compileUiDoc', () => {
     expect(codes('<Stat label="값" value={src("table-4.r2.c1")} />')).toEqual([]);
   });
 
+  it('퍼센트 막대의 끝인 100만 그냥 적어도 된다', () => {
+    const meter = (max: number, value = '1') =>
+      codes(`<Meter label="비율" value={${value}} max={${max}} unit="%" />`);
+    expect(meter(100)).toEqual([]);
+    expect(meter(987654)).toEqual(['bare_number']);
+    expect(meter(100, '100')).toEqual(['bare_number']);
+  });
+
   it('원문 숫자와 가정값, 계산값을 다른 표시로 그린다', async () => {
     const out = await html(`{@body const a = src("table-4.r2.c1")}
 {@body const b = assume(7, "예시")}
@@ -113,6 +121,39 @@ describe('compileUiDoc', () => {
 describe('runUiDoc', () => {
   const run = async (doc: string) =>
     (await runUiDoc(compileUiDoc(doc, values).code)).diagnostics.map((d) => d.code);
+
+  it.each([
+    ['가정값으로 거른 개수', '{@body const v = rows.filter((r) => r.score > cut).length}'],
+    [
+      '걸러 센 값의 최댓값',
+      '{@body const v = Math.max(...[rows.filter((r) => r.score > cut).length])}',
+    ],
+    ['조건으로 고른 숫자', '{@body const v = rows[0].score > cut ? 1 : 0}'],
+    ['가정값으로 찾은 순번', '{@body const v = rows.findIndex((r) => r.score > cut)}'],
+    [
+      '반복문에서 센 값',
+      '{@body const count = () => { let n = 0; for (const r of rows) { if (r.score > cut) { n++ } } return n }}\n{@body const v = count()}',
+    ],
+    [
+      '조건문이 돌려준 숫자',
+      '{@body const pick = (x) => { if (x > cut) { return 1 } return 0 }}\n{@body const v = pick(rows[0].score)}',
+    ],
+  ])('%s에도 가정 표시가 남는다', async (_, body) => {
+    const doc = `{@body const rows = srcRows("table-4", { score: "c1" })}
+{@body const cut = assume(0.3, "예시로 고른 기준")}
+${body}
+
+<Stat label="값" value={v} />`;
+    expect(errors(doc)).toEqual([]);
+    expect(await html(doc)).toMatch(/ud-from ud-from-acs?"/);
+  });
+
+  it('거르지 않은 표의 줄 수에는 가정 표시가 없다', async () => {
+    const doc = `{@body const rows = srcRows("table-4", { score: "c1" })}
+
+<Stat label="줄 수" value={rows.length} />`;
+    expect(await html(doc)).toContain('ud-from ud-from-c"');
+  });
 
   it('그리다가 난 오류와 조작하다 난 오류를 줄 번호와 함께 찾는다', async () => {
     const broken = await runUiDoc(

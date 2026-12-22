@@ -15,10 +15,13 @@ export const UI_DOC_CSS = `
 .ud-grid-box{display:grid;grid-template-columns:repeat(var(--ud-c,2),minmax(0,1fr))}
 .ud-grid-box-c1{--ud-c:1}.ud-grid-box-c3{--ud-c:3}.ud-grid-box-c4{--ud-c:4}
 .ud-text-muted,.ud-muted{color:var(--muted)}.ud-text-small,.ud-muted{font-size:.88em}.ud-text-large{font-size:var(--gestalt-type-title-size)}
-.ud-text-positive,.ud-stat-positive .ud-stat-value{color:var(--gestalt-color-success-text)}
-.ud-text-negative,.ud-stat-negative .ud-stat-value{color:var(--gestalt-color-danger-text)}
+.ud-text-strong{font-weight:var(--gestalt-weight-bold)}
+.ud-text-success,.ud-stat-success .ud-stat-value{color:var(--gestalt-color-success-text)}
+.ud-text-danger,.ud-stat-danger .ud-stat-value{color:var(--gestalt-color-danger-text)}
+.ud-text-warning,.ud-stat-warning .ud-stat-value{color:var(--gestalt-color-warning-text)}
+.ud-text-info,.ud-stat-info .ud-stat-value{color:var(--gestalt-color-info-text)}
 .ud-callout{border-left:3px solid var(--muted);background:var(--chip-soft);padding:6px 12px}
-.ud-callout-info{border-color:var(--gestalt-color-info-text)}.ud-callout-warning{border-color:var(--gestalt-color-warning-text)}.ud-callout-positive{border-color:var(--gestalt-color-success-text)}
+.ud-callout-info{border-color:var(--gestalt-color-info-text)}.ud-callout-warning{border-color:var(--gestalt-color-warning-text)}.ud-callout-success{border-color:var(--gestalt-color-success-text)}.ud-callout-danger{border-color:var(--gestalt-color-danger-text)}
 .ud-callout p{margin:0}
 .ud-stat{display:flex;flex-direction:column;align-items:flex-start;gap:var(--gestalt-space-1)}
 .ud-stat-label{color:var(--muted);font-size:.88em}
@@ -37,7 +40,7 @@ export const UI_DOC_CSS = `
 .ud-primary{border-color:var(--accent-fill)}
 .ud-track{height:10px;background:var(--chip-soft);border-radius:var(--gestalt-radius-pill);overflow:hidden;margin-top:4px}
 .ud-fill{display:block;height:100%;background:var(--accent-fill)}
-.ud-meter-positive .ud-fill{background:var(--gestalt-color-success-text)}.ud-meter-negative .ud-fill{background:var(--gestalt-color-danger-text)}
+.ud-meter-success .ud-fill{background:var(--gestalt-color-success-text)}.ud-meter-danger .ud-fill{background:var(--gestalt-color-danger-text)}.ud-meter-warning .ud-fill{background:var(--gestalt-color-warning-text)}.ud-meter-info .ud-fill{background:var(--gestalt-color-info-text)}
 .ud-scroll{overflow-x:auto}.ud-table{border-collapse:collapse;font-size:.88em;width:100%}
 .ud-table th,.ud-table td{padding:4px 10px;border-bottom:1px solid var(--line);text-align:left}
 .ud-table .ud-num{text-align:right;font-variant-numeric:tabular-nums}.ud-table th .ud-from{margin-left:4px}
@@ -58,5 +61,5 @@ export const UI_DOC_CSS = `
 .ud-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gestalt-gap-stack);align-items:start}
 .ud-pair .ud,.ud-pair .widget{margin-top:0}
 @container (max-width:760px){.ud-pair{grid-template-columns:minmax(0,1fr)}}
-@container (max-width:560px){.ud-grid-box{grid-template-columns:repeat(min(var(--ud-c,2),2),minmax(0,1fr))}}
+@container (max-width:560px){.ud-grid-box{grid-template-columns:minmax(0,1fr)}.ud-chart .ud-svg{min-width:480px}}
 `;

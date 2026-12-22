@@ -12,6 +12,8 @@ export interface Origin {
   el?: Origin;
   /** 객체 키나 튜플 자리 */
   props?: ReadonlyMap<string, Origin>;
+  /** 배열 길이를 정한 값들. 가정값으로 거르면 원소가 원문이어도 개수는 가정을 탄다 */
+  size?: Origin;
 }
 
 const NONE: Origin = { flags: new Set() };
@@ -23,8 +25,10 @@ function join(...all: (Origin | undefined)[]): Origin {
   const flags = new Set(list.flatMap((o) => [...o.flags]));
   const els = list.flatMap((o) => (o.el ? [o.el] : []));
   const keys = new Set(list.flatMap((o) => (o.props ? [...o.props.keys()] : [])));
+  const sizes = list.flatMap((o) => (o.size ? [o.size] : []));
   return {
     flags,
+    ...(sizes.length ? { size: join(...sizes) } : {}),
     ...(els.length ? { el: join(...els) } : {}),
     ...(keys.size
       ? { props: new Map([...keys].map((k) => [k, join(...list.map((o) => o.props?.get(k)))])) }
@@ -48,6 +52,20 @@ type FunctionNode = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclar
 const isFn = (n: ts.Node | undefined): n is FunctionNode =>
   !!n && (ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n));
 
+const isNumber = (n: ts.Expression): boolean =>
+  ts.isNumericLiteral(ts.isParenthesizedExpression(n) ? n.expression : n);
+
+/** 이 자리가 도는지를 정하는 조건들. 함수 밖으로는 안 나간다 */
+function conditionsAround(node: ts.Node): ts.Node[] {
+  const out: ts.Node[] = [];
+  for (let n = node.parent; n && !isFn(n) && !ts.isSourceFile(n); n = n.parent) {
+    if (ts.isIfStatement(n) || ts.isWhileStatement(n) || ts.isDoStatement(n))
+      out.push(n.expression);
+    else if (ts.isForStatement(n) && n.condition) out.push(n.condition);
+  }
+  return out;
+}
+
 interface Decl {
   name: ts.Identifier;
   /** 이 이름을 만든 변수 선언, 매개변수, 함수 */
@@ -57,7 +75,8 @@ interface Decl {
   fallback?: ts.Expression;
 }
 
-const KEEPS_ELEMENTS = new Set(['filter', 'slice', 'sort', 'reverse', 'toSorted', 'toReversed']);
+const KEEPS_ELEMENTS = new Set(['sort', 'reverse', 'toSorted', 'toReversed']);
+const CUTS_ELEMENTS = new Set(['filter', 'slice']);
 const PICKS_ELEMENT = new Set(['find', 'at', 'pop', 'shift', 'findLast']);
 const TAKES_ELEMENT = new Set([
   'map',
@@ -97,7 +116,7 @@ export class ProvenanceAnalyzer {
   private readonly scopes = new WeakMap<ts.Node, Map<string, Decl>>();
   private readonly memo = new Map<ts.Node, Origin>();
   private readonly busy = new Set<ts.Node>();
-  private readonly assigned = new Map<Decl, ts.Expression[]>();
+  private readonly assigned = new Map<Decl, ts.Node[]>();
   private readonly grown = new Map<Decl, ts.Expression[]>();
   private readonly calls = new Map<Decl, ts.CallExpression[]>();
   private readonly tags = new Map<Decl, ts.JsxOpeningLikeElement[]>();
@@ -204,7 +223,16 @@ export class ProvenanceAnalyzer {
         n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
       ) {
         const id = rootIdent(n.left);
-        if (id) push(this.assigned, this.resolve(id.text, id), n.right);
+        const d = id && this.resolve(id.text, id);
+        [n.right, ...conditionsAround(n)].forEach((e) => push(this.assigned, d, e));
+      }
+      if (
+        (ts.isPostfixUnaryExpression(n) || ts.isPrefixUnaryExpression(n)) &&
+        (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)
+      ) {
+        const id = rootIdent(n.operand);
+        const d = id && this.resolve(id.text, id);
+        [n.operand, ...conditionsAround(n)].forEach((e) => push(this.assigned, d, e));
       }
       if (ts.isCallExpression(n)) {
         if (ts.isIdentifier(n.expression)) {
@@ -224,6 +252,23 @@ export class ProvenanceAnalyzer {
       ts.forEachChild(n, walk);
     };
     walk(root);
+  }
+
+  /** 식이 읽는 값을 모두 모은다. 견주는 식처럼 결과에 숫자가 안 남는 자리에서 쓴다 */
+  private reads(node: ts.Node | undefined): Origin {
+    const out: Origin[] = [];
+    const walk = (n: ts.Node): void => {
+      if (ts.isPropertyAccessExpression(n) || ts.isCallExpression(n) || ts.isIdentifier(n)) {
+        out.push({ flags: flat(this.origin(n)) });
+      }
+      if (ts.isPropertyAccessExpression(n)) {
+        if (!ts.isIdentifier(n.expression)) walk(n.expression);
+      } else if (isFn(n)) {
+        if (n.body) walk(n.body);
+      } else ts.forEachChild(n, walk);
+    };
+    if (node) walk(node);
+    return join(NONE, ...out);
   }
 
   private member(o: Origin, key: string | null): Origin {
@@ -251,7 +296,7 @@ export class ProvenanceAnalyzer {
     let out = d.path.reduce<Origin>((o, key) => this.member(o, key), base);
     if (d.fallback) out = join(out, this.origin(d.fallback));
     const again = this.assigned.get(d);
-    if (again) out = join(out, computed(...again.map((e) => this.origin(e))));
+    if (again) out = join(out, computed(...again.map((e) => this.reads(e))));
     const more = this.grown.get(d);
     if (more) out = join(out, { flags: new Set(), el: join(...more.map((e) => this.origin(e))) });
     return out;
@@ -316,7 +361,12 @@ export class ProvenanceAnalyzer {
     const out: Origin[] = [];
     const walk = (n: ts.Node): void => {
       if (isFn(n)) return;
-      if (ts.isReturnStatement(n) && n.expression) out.push(this.origin(n.expression));
+      if (ts.isReturnStatement(n) && n.expression) {
+        out.push(this.origin(n.expression));
+        if (isNumber(n.expression)) {
+          out.push(computed(...conditionsAround(n).map((c) => this.reads(c))));
+        }
+      }
       ts.forEachChild(n, walk);
     };
     ts.forEachChild(fn.body, walk);
@@ -342,7 +392,9 @@ export class ProvenanceAnalyzer {
         return { flags: new Set(), el: { flags: new Set(), props } };
       }
       if (name === 'assume') return of('a');
-      if (name === 'range') return { flags: new Set(), el: of('a') };
+      if (name === 'range') {
+        return { flags: new Set(), el: of('a'), size: join(...args.map((a) => this.reads(a))) };
+      }
       if (name === 'useMemo') return this.returned(first);
       if (name === 'useState') {
         const text =
@@ -383,7 +435,17 @@ export class ProvenanceAnalyzer {
         return computed(...args.map((a) => this.origin(a)));
       }
       const o = this.origin(on);
-      if (method === 'map') return { flags: new Set(), el: this.returned(first) };
+      if (method === 'map') {
+        return {
+          flags: new Set(),
+          el: this.returned(first),
+          ...(o.size ? { size: o.size } : {}),
+        };
+      }
+      if (CUTS_ELEMENTS.has(method)) {
+        return { ...o, size: join(o.size, ...args.map((a) => this.reads(a))) };
+      }
+      if (method === 'findIndex') return computed(o, this.reads(first));
       if (method === 'flatMap') return this.returned(first);
       if (method === 'concat') return join(o, ...args.map((a) => this.origin(a)));
       if (KEEPS_ELEMENTS.has(method)) return o;
@@ -406,8 +468,17 @@ export class ProvenanceAnalyzer {
       return d ? this.declared(d) : NONE;
     }
     if (ts.isCallExpression(n)) return this.call(n);
-    if (ts.isConditionalExpression(n))
-      return join(this.origin(n.whenTrue), this.origin(n.whenFalse));
+    if (ts.isSpreadElement(n)) {
+      const o = this.origin(n.expression);
+      return o.el ?? o;
+    }
+    if (ts.isConditionalExpression(n)) {
+      const picked = join(this.origin(n.whenTrue), this.origin(n.whenFalse));
+      // 숫자를 바로 적어 고르면 그 숫자는 조건으로 계산한 값이다
+      return isNumber(n.whenTrue) || isNumber(n.whenFalse)
+        ? join(picked, computed(this.reads(n.condition)))
+        : picked;
+    }
     if (ts.isTemplateExpression(n)) {
       return {
         flags: new Set(n.templateSpans.flatMap((s) => [...flat(this.origin(s.expression))])),
@@ -437,7 +508,7 @@ export class ProvenanceAnalyzer {
       return computed(l, r);
     }
     if (ts.isPropertyAccessExpression(n)) {
-      if (n.name.text === 'length') return of('c');
+      if (n.name.text === 'length') return computed(this.origin(n.expression).size ?? NONE);
       return this.member(this.origin(n.expression), n.name.text);
     }
     if (ts.isElementAccessExpression(n)) {

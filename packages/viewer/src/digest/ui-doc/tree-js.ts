@@ -269,7 +269,7 @@ function uiRender(nodes, slots) {
           el('lg', 'div', { class: 'ud-legend' }, ys.map(function (y, s) {
             return el('y' + s, 'span', {}, [el('d', 'span', { class: 'ud-key ud-s' + (s + 1) }), y.label + (y.unit ? ' (' + y.unit + ')' : ''), badge('b', uiHas(fromRows, y.key) ? fromRows[y.key] : fromRows['*'])]);
           })),
-          chart(n), p.caption ? el('cap', 'figcaption', {}, [textProp(n, 'caption')]) : null]);
+          el('plot', 'div', { class: 'ud-scroll' }, [chart(n)]), p.caption ? el('cap', 'figcaption', {}, [textProp(n, 'caption')]) : null]);
       }
       case 'Diagram': return el(k, 'div', { class: 'ud-diagram' }, [], { slot: typeof p.data === 'number' && p.data >= 0 && p.data < slots ? p.data : -1 });
     }

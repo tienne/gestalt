@@ -49,7 +49,7 @@ export function uiDocGuide(): string {
 
 ## 숫자
 - 원문 숫자는 src()로만 가져온다. 표 칸은 src("t2.r3.c1")(r0이 머리줄), 문단은 src("p12", 0.35)처럼 숫자를 같이 적는다. 문단 번호는 transcript.json의 i, 표 id는 source.json에 있다
-- srcRows("t2", { name: "c0", score: "c2" })는 표를 객체 배열로 바꾼다
+- srcRows("t2", { name: "c0", score: "c2" })는 머리줄을 뺀 표를 객체 배열로 바꾼다. 일부 줄만 쓰려면 srcRows("t2", { ... }, 1, 4)처럼 첫 줄과 끝 줄을 더 적는다
 - 원문에 없는 숫자는 assume(값, "왜 이 값인지")로 적는다. 슬라이더 값은 늘 가정값으로 표시된다
 - 글 안에 숫자를 그냥 적으면 원문과 대조한다. 원문에 없으면 오류다
 - 식으로 계산한 값은 계산값으로 표시된다. 원문에 없는 공식을 쓰면 그 공식이 가정이라고 화면에 적는다
@@ -63,5 +63,16 @@ export function uiDocGuide(): string {
 
 ## 컴포넌트
 ${components}
+
+## Diagram의 data
+변하지 않는 그림에만 쓴다. 변수 없이 JSON 리터럴로 적고 노드는 {"label": "글"}이다.
+- {"kind": "flow", "steps": [노드 2~8개]} 순서가 있는 단계
+- {"kind": "cycle", "steps": [노드 3~8개]} 되풀이되는 순환
+- {"kind": "compare", "columns": [{"title": "글", "items": [노드 1~6개]}]} 2~4개 나란히 견주기
+- {"kind": "beforeAfter", "before": {"items": [노드]}, "after": {"items": [노드]}} 바뀌기 전과 후
+- {"kind": "timeline", "events": [{"when": "글", "label": "글"}]} 시간 순서 2~10개
+- {"kind": "causal", "inputs": [노드], "center": 노드, "outputs": [노드]} 원인과 결과
+- {"kind": "tree", "root": {"label": "글", "children": [노드]}} 갈래
+- {"kind": "swimlane", "lanes": ["글"], "steps": [{"label": "글", "lane": 0}]} 누가 무엇을 하는지. lane은 lanes의 자리 번호
 `;
 }
