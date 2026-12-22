@@ -1,4 +1,8 @@
 import { planningStepSchema } from '#engine/execute/plan-schema.js';
+import {
+  acceptanceCriteriaSchema,
+  acceptanceCriterionInputSchema,
+} from '#engine/spec/acceptance-criteria.js';
 import { z } from 'zod';
 import { guardObject } from './input-guard.js';
 import { ARCHITECTURE_VIEWS } from '#viewer/architecture/types.js';
@@ -118,7 +122,8 @@ export const specInputSchema = guardObject(
       .object({
         goal: z.string(),
         constraints: z.array(z.string()),
-        acceptanceCriteria: z.array(z.string()),
+        // 옛 문자열과 { id?, criterion, verifyBy?, check? } 레코드를 둘 다 받는다. id는 저장할 때 서버가 붙인다
+        acceptanceCriteria: z.array(acceptanceCriterionInputSchema),
         ontologySchema: z.object({
           entities: z.array(ontologyEntitySchema),
           relations: z.array(ontologyRelationSchema),
@@ -253,7 +258,8 @@ export const executeInputSchema = guardObject(
         version: z.string(),
         goal: z.string(),
         constraints: z.array(z.string()),
-        acceptanceCriteria: z.array(z.string()),
+        // 옛 문자열 AC는 여기서 { id: 'AC-<순번+1>', criterion, verifyBy: 'manual' }로 바뀐다
+        acceptanceCriteria: acceptanceCriteriaSchema,
         ontologySchema: z.object({
           entities: z.array(ontologyEntitySchema),
           relations: z.array(ontologyRelationSchema),
@@ -372,7 +378,7 @@ export const executeInputSchema = guardObject(
 
     specPatch: z
       .object({
-        acceptanceCriteria: z.array(z.string()).optional(),
+        acceptanceCriteria: z.array(acceptanceCriterionInputSchema).optional(),
         constraints: z.array(z.string()).optional(),
         ontologySchema: z
           .object({
@@ -450,7 +456,7 @@ export const executeInputSchema = guardObject(
       .object({
         persona: z.enum(['multistability', 'simplicity', 'reification', 'invariance']),
         specPatch: z.object({
-          acceptanceCriteria: z.array(z.string()).optional(),
+          acceptanceCriteria: z.array(acceptanceCriterionInputSchema).optional(),
           constraints: z.array(z.string()).optional(),
           ontologySchema: z
             .object({
