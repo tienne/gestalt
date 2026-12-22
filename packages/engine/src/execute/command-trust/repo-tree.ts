@@ -1,5 +1,11 @@
 import { errorMessage } from '#core/core/errors.js';
-import { GIT_READ_CONFIG, gitErrorText, runGit, spawnGit } from '#core/utils/git.js';
+import {
+  GIT_READ_CONFIG,
+  gitErrorText,
+  runGit,
+  spawnGit,
+  type SpawnGitResult,
+} from '#core/utils/git.js';
 
 /**
  * 한 커밋의 파일을 작업 트리가 아니라 git 객체에서 읽는다.
@@ -31,8 +37,14 @@ export interface RepoTree {
   files: TreeFile[];
 }
 
+function spawnFailure(r: SpawnGitResult, name: string): string {
+  return r.stderr.trim() || (r.error ? errorMessage(r.error) : `${name} ${r.status}`);
+}
+
+const SYMLINK_MODE = '120000';
+
 /**
- * 커밋을 풀고 그 커밋의 파일 목록을 읽는다. 못 풀면 null이다.
+ * 커밋을 풀고 그 커밋의 파일 목록을 읽는다. 없는 커밋이면 null이고 git이 실패하면 던진다.
  * `-`로 시작하는 값은 git이 옵션으로 읽으니 받지 않는다.
  */
 export function readRepoTree(repoRoot: string, commit: string): RepoTree | null {
@@ -40,7 +52,9 @@ export function readRepoTree(repoRoot: string, commit: string): RepoTree | null 
   const resolved = spawnGit(repoRoot, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], {
     config: TREE_READ_CONFIG,
   });
-  if (resolved.status !== 0) return null;
+  // --quiet라 없는 커밋이면 아무 말 없이 1로 끝난다
+  if (resolved.status === 1) return null;
+  if (resolved.status !== 0) throw new Error(spawnFailure(resolved, 'git rev-parse'));
   const sha = resolved.stdout.trim();
 
   const out = runGit(repoRoot, ['ls-tree', '-r', '-l', '-z', sha], { config: TREE_READ_CONFIG });
@@ -50,7 +64,8 @@ export function readRepoTree(repoRoot: string, commit: string): RepoTree | null 
     const tab = record.indexOf('\t');
     if (tab === -1) continue;
     const meta = record.slice(0, tab).trim().split(/\s+/);
-    if (meta[1] !== 'blob') continue;
+    // 심링크의 내용은 가리키는 경로라 파일로 읽으면 안 된다
+    if (meta[1] !== 'blob' || meta[0] === SYMLINK_MODE) continue;
     const size = Number(meta[3]);
     files.push({ path: record.slice(tab + 1), size: Number.isFinite(size) ? size : 0 });
   }
@@ -100,7 +115,7 @@ function readBatch(
 
 export interface BlobTexts {
   texts: Map<string, string>;
-  /** 못 읽은 묶음의 이유 */
+  /** 못 읽은 파일이나 묶음의 이유 */
   errors: string[];
 }
 
@@ -108,8 +123,13 @@ export interface BlobTexts {
 export function readBlobs(repoRoot: string, commit: string, files: readonly TreeFile[]): BlobTexts {
   const texts = new Map<string, string>();
   const errors: string[] = [];
-  // 이름에 줄바꿈이 든 파일은 --batch 입력 한 줄로 못 넘긴다
-  for (const batch of batchBySize(files.filter((f) => !f.path.includes('\n')))) {
+  const readable = files.filter((f) => {
+    // --batch는 입력 한 줄을 파일 하나로 읽는다
+    if (!f.path.includes('\n')) return true;
+    errors.push(`${JSON.stringify(f.path)}: 이름에 줄바꿈이 있어서 읽지 않았어요`);
+    return false;
+  });
+  for (const batch of batchBySize(readable)) {
     try {
       readBatch(repoRoot, commit, batch, texts);
     } catch (e) {
@@ -134,7 +154,7 @@ export function grepFiles(
   // 1은 찾은 게 없다는 뜻이다
   if (r.status === 1) return [];
   if (r.status !== 0) {
-    throw new Error(r.stderr.trim() || (r.error ? errorMessage(r.error) : `git grep ${r.status}`));
+    throw new Error(spawnFailure(r, 'git grep'));
   }
   const prefix = `${commit}:`;
   return r.stdout

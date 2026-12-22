@@ -28,6 +28,8 @@ describe('isUsableEntry', () => {
     ['node'],
     ['pnpm'],
     ['bash'],
+    ['/usr/bin/node'],
+    ['./node_modules/.bin/tsx'],
   ])('%s로 시작하는 항목은 버린다', (...tokens) => {
     expect(isUsableEntry(tokens)).toBe(false);
   });
@@ -118,6 +120,12 @@ describe('entriesFromMarkdown', () => {
     ]);
   });
 
+  it('더 긴 펜스 안에 예시로 든 셸 블록은 안 줍는다', () => {
+    const long = '````text\n```\n```sh\nnode tools/a.mjs\n```\n````\n';
+    const other = '~~~text\n```\n```sh\nnode tools/b.mjs\n```\n~~~\n';
+    expect(entriesFromMarkdown(long + other, 'README.md')).toEqual([]);
+  });
+
   it('조각으로 못 나누는 줄은 버린다', () => {
     expect(entriesFromMarkdown('```sh\nX=$(date) make\n```\n', 'README.md')).toEqual([]);
   });
@@ -135,6 +143,34 @@ describe('entriesFromShellScript', () => {
       lines.some((l) => l.startsWith('if') || l.startsWith('then') || l.startsWith('fi')),
     ).toBe(false);
   });
+});
+
+describe('heredoc 본문', () => {
+  it.each([
+    ['그대로 쓴 종료어', 'cat > x <<EOF\nnode tools/body.mjs\nEOF\nnode tools/after.mjs'],
+    [
+      '따옴표로 감싼 종료어',
+      "cat <<'END MARK' > x\nnode tools/body.mjs\nEND MARK\nnode tools/after.mjs",
+    ],
+    ['탭을 지우는 꼴', 'cat <<-EOF\n\tnode tools/body.mjs\n\tEOF\nnode tools/after.mjs'],
+    [
+      '한 줄에 둘',
+      'cat <<A <<B\nnode tools/body.mjs\nA\nnode tools/body.mjs\nB\nnode tools/after.mjs',
+    ],
+    ['종료어와 비슷한 줄', 'cat <<EOF\n EOF\nnode tools/body.mjs\nEOF\nnode tools/after.mjs'],
+  ])('%s: 본문은 안 줍고 뒤에 오는 명령은 줍는다', (_label, sh) => {
+    const lines = joined(entriesFromShellScript(sh, 'scripts/a.sh'));
+    expect(lines).not.toContain('node tools/body.mjs');
+    expect(lines).toContain('node tools/after.mjs');
+  });
+
+  it.each(['echo $((1 << 2))', 'cat <<< EOF', 'node a.mjs # <<EOF'])(
+    '%s는 heredoc이 아니라 다음 줄도 줍는다',
+    (line) => {
+      const sh = `${line}\nnode tools/after.mjs`;
+      expect(joined(entriesFromShellScript(sh, 'scripts/a.sh'))).toContain('node tools/after.mjs');
+    },
+  );
 });
 
 describe('entriesFromPackageJson', () => {
@@ -204,6 +240,11 @@ describe('entriesFromWorkflow', () => {
     ]);
   });
 
+  it('자기 자신을 가리키는 앵커가 있어도 멈추지 않는다', () => {
+    const yml = 'jobs: &a\n  x:\n    self: *a\n    steps:\n      - run: pnpm lint\n';
+    expect(joined(entriesFromWorkflow(yml, 'x.yml'))).toEqual(['pnpm lint']);
+  });
+
   it('깨진 YAML은 건너뛴다', () => {
     expect(entriesFromWorkflow('a: [', 'x.yml')).toEqual([]);
   });
@@ -224,6 +265,32 @@ describe('빌드 파일', () => {
       'go build ./...',
       'go vet ./...',
     ]);
+  });
+
+  it('레시피 중간의 빈 줄과 주석은 레시피를 끝내지 않는다', () => {
+    const mk = 'build:\n\tnode a.mjs\n\n# 설명\n\tnode b.mjs\n';
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual([
+      'make build',
+      'node a.mjs',
+      'node b.mjs',
+    ]);
+    const just = 'build:\n    node a.mjs\n\n    # 설명\n    node b.mjs\n';
+    expect(joined(entriesFromJustfile(just, 'justfile'))).toEqual([
+      'just build',
+      'node a.mjs',
+      'node b.mjs',
+    ]);
+  });
+
+  it('레시피가 아닌 줄 아래의 들여 쓴 줄은 줍지 않는다', () => {
+    expect(entriesFromMakefile('X = 1\n\t./stray.sh\n', 'Makefile')).toEqual([]);
+    expect(entriesFromJustfile('x := "1"\n    ./stray.sh\n', 'justfile')).toEqual([]);
+  });
+
+  it('공백이 긴 줄이 있어도 justfile을 바로 읽는다', () => {
+    const started = performance.now();
+    entriesFromJustfile(`a${' '.repeat(100_000)}x\n`, 'justfile');
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('하위 디렉토리 Makefile은 make -C 꼴도 줍는다', () => {

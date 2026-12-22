@@ -169,18 +169,45 @@ export function entriesFromLine(
   }
 }
 
-/** 텍스트를 줄로 나누고 줄 끝 역슬래시로 이어 쓴 줄을 하나로 합친다 */
+interface Heredoc {
+  end: string;
+  /** `<<-`면 끝을 알리는 줄 앞의 탭을 무시한다 */
+  stripTabs: boolean;
+}
+
+// 산술식의 `1 << 2`와 here-string(`<<<`)은 heredoc이 아니다
+const HEREDOC = /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s;&|<>()'"\\$`]+))/g;
+
+function heredocsIn(line: string): Heredoc[] {
+  const code = stripComment(line).replace(/\(\(.*?\)\)/g, '');
+  return [...code.matchAll(HEREDOC)].map((m) => ({
+    end: (m[2] ?? m[3] ?? m[4])!,
+    stripTabs: m[1] === '-',
+  }));
+}
+
+/**
+ * 텍스트를 명령 줄로 나눈다. 줄 끝 역슬래시로 이어 쓴 줄은 하나로 합치고 heredoc 본문은 뺀다.
+ * heredoc 본문은 도는 명령이 아니라 파일 내용이나 안내 문구다
+ */
 export function commandLines(text: string): string[] {
   const out: string[] = [];
+  const heredocs: Heredoc[] = [];
   let acc = '';
+  const push = (line: string): void => {
+    out.push(line);
+    heredocs.push(...heredocsIn(line));
+    acc = '';
+  };
   for (const line of text.split(/\r?\n/)) {
-    if (/\\\s*$/.test(line)) {
-      acc += `${line.replace(/\\\s*$/, '')} `;
+    const open = heredocs[0];
+    if (open) {
+      if ((open.stripTabs ? line.replace(/^\t+/, '') : line) === open.end) heredocs.shift();
       continue;
     }
-    out.push(acc + line);
-    acc = '';
+    if (/\\\s*$/.test(line)) acc += `${line.replace(/\\\s*$/, '')} `;
+    else push(acc + line);
   }
-  if (acc !== '') out.push(acc);
+  if (acc !== '') push(acc);
   return out;
 }

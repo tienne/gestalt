@@ -10,7 +10,6 @@ export type PackageManager = 'pnpm' | 'yarn' | 'bun' | 'npm';
 // pnpm 체크아웃에 package-lock.json이 함께 커밋된 경우가 있어 npm을 맨 뒤에 둔다.
 const LOCKFILES: ReadonlyArray<[string, PackageManager]> = [
   ['pnpm-lock.yaml', 'pnpm'],
-  ['pnpm-workspace.yaml', 'pnpm'],
   ['yarn.lock', 'yarn'],
   ['bun.lock', 'bun'],
   ['bun.lockb', 'bun'],
@@ -50,7 +49,7 @@ function declaredManager(declared: unknown): PackageManager | null {
 }
 
 /**
- * package.json의 packageManager 필드를 먼저 따르고 없으면 루트에 있는 파일로 추정한다.
+ * package.json의 packageManager 필드를 먼저 따르고 없으면 lockfile로 추정한다.
  * 둘 다 없으면 npm.
  *
  * @param hasRootFile 작업 트리와 커밋 중 어디를 볼지는 부르는 쪽이 정한다

@@ -4,6 +4,9 @@ import { commandLines, entriesFromLine, isUsableEntry, type TrustedEntry } from 
 const MAKE_TARGET =
   /^([A-Za-z0-9_][A-Za-z0-9_.\-/]*(?:\s+[A-Za-z0-9_][A-Za-z0-9_.\-/]*)*)\s*:(?!=)/;
 
+/** 레시피 중간에 와도 레시피를 끝내지 않는 줄 */
+const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
+
 /** Makefile의 타깃(`make <타깃>`)과 레시피 줄 */
 export function entriesFromMakefile(text: string, file: string): TrustedEntry[] {
   const base = { source: 'repo-code' as const, location: 'build-file' as const, file };
@@ -15,6 +18,7 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
       if (inRecipe) entriesFromLine(line.trim().replace(/^[@+-]+/, ''), base, out);
       continue;
     }
+    if (BLANK_OR_COMMENT.test(line)) continue;
     const m = MAKE_TARGET.exec(line);
     inRecipe = m !== null;
     if (!m) continue;
@@ -27,7 +31,7 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
   return out;
 }
 
-const JUST_RECIPE = /^@?([A-Za-z_][A-Za-z0-9_-]*)(?:\s+[^:]*)?:(?!=)/;
+const JUST_RECIPE = /^@?([A-Za-z_][A-Za-z0-9_-]*)(?:\s[^:]*)?:(?!=)/;
 const JUST_SETTINGS = /^(?:set|alias|export|import|mod)\s/;
 
 /** justfile의 레시피(`just <레시피>`)와 레시피 본문. shebang 레시피 본문은 셸이 아니라 건너뛴다 */
@@ -38,6 +42,7 @@ export function entriesFromJustfile(text: string, file: string): TrustedEntry[] 
   let shebang = false;
   let firstBodyLine = false;
   for (const line of commandLines(text)) {
+    if (/^\s*$/.test(line)) continue;
     if (/^[ \t]/.test(line)) {
       if (!inRecipe) continue;
       const body = line.trim();
@@ -45,10 +50,11 @@ export function entriesFromJustfile(text: string, file: string): TrustedEntry[] 
         shebang = body.startsWith('#!');
         firstBodyLine = false;
       }
-      if (shebang || body === '' || body.startsWith('#')) continue;
+      if (shebang || body.startsWith('#')) continue;
       entriesFromLine(body.replace(/^[@-]+/, ''), base, out);
       continue;
     }
+    if (line.startsWith('#')) continue;
     inRecipe = false;
     if (JUST_SETTINGS.test(line)) continue;
     const m = JUST_RECIPE.exec(line);

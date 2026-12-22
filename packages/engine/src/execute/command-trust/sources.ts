@@ -33,7 +33,7 @@ import { entriesFromWorkflow } from './sources/workflow.js';
 
 export interface CollectedTrust {
   entries: TrustedEntry[];
-  /** 레포 출처를 못 읽은 이유. 있으면 그 출처는 아무것도 믿지 않은 채로 판정한다 */
+  /** 레포 출처에서 못 읽은 것과 그 이유. 못 읽은 파일이나 칸만 빼고 판정한다 */
   sourceErrors: string[];
 }
 
@@ -64,13 +64,13 @@ function classify(path: string): FileKind | null {
   if (path === 'gestalt.json') return 'gestalt-json';
   if (name === 'package.json') return 'package-json';
   if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return 'workflow';
-  if (/^\.github\/actions\/.+\/action\.ya?ml$/.test(path)) return 'workflow';
+  if (/^\.github\/actions\/.+\/action\.ya?ml$/s.test(path)) return 'workflow';
   if (/^readme(?:\.[^/]+)?\.md$/i.test(name) || name === 'CLAUDE.md') return 'markdown';
-  if (/^docs\/.+\.mdx?$/.test(path)) return 'markdown';
-  if (/^scripts\/.+\.sh$/.test(path)) return 'shell-script';
+  if (/^docs\/.+\.mdx?$/s.test(path)) return 'markdown';
+  if (/^scripts\/.+\.sh$/s.test(path)) return 'shell-script';
   if (/^(?:GNUmakefile|[Mm]akefile)$/.test(name) || name.endsWith('.mk')) return 'makefile';
   if (/^\.?[Jj]ustfile$/.test(name)) return 'justfile';
-  if (/^(?:Dockerfile|Containerfile)(?:\..+)?$/.test(name) || name.endsWith('.Dockerfile')) {
+  if (/^(?:Dockerfile|Containerfile)(?:\..+)?$/s.test(name) || name.endsWith('.Dockerfile')) {
     return 'dockerfile';
   }
   return null;
@@ -133,9 +133,12 @@ function findExecSyncFiles(repoRoot: string, tree: RepoTree, errors: string[]): 
   return tree.files.filter((f) => paths.has(f.path));
 }
 
-/** 의존성이 가져온 파일과 너무 큰 파일은 읽지 않는다 */
-function isReadable(file: TreeFile): boolean {
-  return file.size <= MAX_SOURCE_FILE_BYTES && !file.path.split('/').includes('node_modules');
+/** 의존성이 가져온 파일과 너무 큰 파일은 읽지 않는다. 너무 큰 파일은 이유를 남긴다 */
+function isReadable(file: TreeFile, errors: string[]): boolean {
+  if (file.path.split('/').includes('node_modules')) return false;
+  if (file.size <= MAX_SOURCE_FILE_BYTES) return true;
+  errors.push(`${file.path}: 1MB보다 커서 읽지 않았어요`);
+  return false;
 }
 
 function readTree(repoRoot: string, commit: string, errors: string[]): RepoTree | null {
@@ -155,11 +158,13 @@ export function collectRepoEntries(repoRoot: string, commit: string): CollectedT
   const tree = readTree(repoRoot, commit, sourceErrors);
   if (!tree) return { entries: [], sourceErrors };
 
-  const picked = tree.files.filter(isReadable).flatMap((file) => {
+  const picked = tree.files.flatMap((file) => {
     const kind = classify(file.path);
-    return kind ? [{ file, kind }] : [];
+    return kind && isReadable(file, sourceErrors) ? [{ file, kind }] : [];
   });
-  const execSyncFiles = findExecSyncFiles(repoRoot, tree, sourceErrors).filter(isReadable);
+  const execSyncFiles = findExecSyncFiles(repoRoot, tree, sourceErrors).filter((file) =>
+    isReadable(file, sourceErrors),
+  );
   const { texts, errors } = readBlobs(repoRoot, tree.commit, [
     ...picked.map((p) => p.file),
     ...execSyncFiles,
@@ -167,8 +172,11 @@ export function collectRepoEntries(repoRoot: string, commit: string): CollectedT
   sourceErrors.push(...errors);
 
   const rootFiles = new Set(tree.files.filter((f) => !f.path.includes('/')).map((f) => f.path));
-  const pm = pickPackageManager(declaredPackageManager(texts.get('package.json')), (name) =>
-    rootFiles.has(name),
+  const pm = pickPackageManager(
+    declaredPackageManager(texts.get('package.json')),
+    // 잠금 파일을 커밋하지 않는 pnpm 워크스페이스도 pnpm으로 본다
+    (name) =>
+      rootFiles.has(name) || (name === 'pnpm-lock.yaml' && rootFiles.has('pnpm-workspace.yaml')),
   );
 
   const entries: TrustedEntry[] = [];

@@ -59,8 +59,9 @@ describe('pickPackageManager', () => {
     expect(pickPackageManager('yarn@4.1.0', only('pnpm-lock.yaml'))).toBe('yarn');
   });
 
-  it('잠금 파일이 없어도 pnpm-workspace.yaml이 있으면 pnpm이다', () => {
-    expect(pickPackageManager(undefined, only('pnpm-workspace.yaml'))).toBe('pnpm');
+  it('pnpm-workspace.yaml이 같이 있어도 yarn.lock이 있으면 yarn이다', () => {
+    const exists = (name: string) => ['yarn.lock', 'pnpm-workspace.yaml'].includes(name);
+    expect(pickPackageManager(undefined, exists)).toBe('yarn');
   });
 
   it('필드가 문자열이 아니면 파일로 정한다', () => {

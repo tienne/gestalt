@@ -2,15 +2,18 @@ import { parse as parseYaml } from 'yaml';
 import { isPlainObject } from '#core/core/json-file.js';
 import { commandLines, entriesFromLine, type TrustedEntry } from './entry.js';
 
-function collectRunValues(node: unknown, out: string[]): void {
+/** 앵커가 자기 자신을 가리키는 YAML도 있어 이미 본 노드는 다시 안 들어간다 */
+function collectRunValues(node: unknown, out: string[], seen: Set<object>): void {
+  if (typeof node !== 'object' || node === null || seen.has(node)) return;
+  seen.add(node);
   if (Array.isArray(node)) {
-    for (const item of node) collectRunValues(item, out);
+    for (const item of node) collectRunValues(item, out, seen);
     return;
   }
   if (!isPlainObject(node)) return;
   for (const [key, value] of Object.entries(node)) {
     if (key === 'run' && typeof value === 'string') out.push(value);
-    else collectRunValues(value, out);
+    else collectRunValues(value, out, seen);
   }
 }
 
@@ -28,7 +31,7 @@ export function entriesFromWorkflow(
     return [];
   }
   const runs: string[] = [];
-  collectRunValues(doc, runs);
+  collectRunValues(doc, runs, new Set());
   const out: TrustedEntry[] = [];
   for (const run of runs) {
     for (const line of commandLines(run)) {
