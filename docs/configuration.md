@@ -542,7 +542,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 자동으로 믿는 건 단순한 명령뿐이다. 단어와 평범한 따옴표 인자, 네 구분자(`&&`, `||`, `;`, `|`)만 쓴 명령을 말한다.
 
 - 목록 항목과 단어가 똑같으면 믿는다. 항목에 옵션이 있어도 그대로 적혀 있으면 믿는다
-- 항목 뒤에 단어가 더 붙었으면 붙은 단어에 `-`로 시작하는 말이 하나도 없을 때만 믿는다. `pnpm test`를 적으면 `pnpm test src/a.test.ts`는 통과하고 `pnpm test --run foo`는 승인을 받는다. `--`가 붙어도 승인을 받는다. 무슨 일을 할지가 뒤 단어로 정해지는 항목은 단어만 붙어도 승인을 받는다([무시되는 항목](#무시되는-항목))
+- 항목 뒤에 단어가 더 붙었으면 붙은 단어에 `-`로 시작하는 말이 하나도 없을 때만 믿는다. `package.json`에 `"test": "vitest run"`이 있으면 `pnpm test src/a.test.ts`는 통과하고 `pnpm test --run foo`는 승인을 받는다. `--`가 붙어도 승인을 받는다. 파일이나 필터만 받는다고 확인한 항목이 아니면 단어만 붙어도 승인을 받는다([뒤 단어까지 믿는 항목](#뒤-단어까지-믿는-항목))
 - 구분자로 이은 명령은 조각마다 판정한다. 하나라도 모르면 전체가 모르는 명령이다
 - 목록에 없는 명령은 모르는 명령이다
 
@@ -657,7 +657,7 @@ heredoc 본문은 명령으로 안 읽는다. Makefile은 `define` 블록을 여
 
 ### 무시되는 항목
 
-목록 항목 뒤에는 옵션이 아닌 단어가 더 붙어도 통과할 수 있어서 뒤에 아무 명령이나 올 수 있는 항목은 버린다. 어느 출처에서 왔든 같다.
+명령 하나로 볼 수 없거나 무엇을 돌리는지 안 적힌 항목은 버린다. 어느 출처에서 왔든 같다.
 
 - 단순하지 않은 항목
 - `CI=1 pnpm e2e`처럼 환경 변수 대입으로 시작하는 항목
@@ -665,27 +665,31 @@ heredoc 본문은 명령으로 안 읽는다. Makefile은 `define` 블록을 여
 - 해석기나 패키지 매니저, `git`, `docker`처럼 다른 것을 돌리는 도구로 시작하는데 돌릴 것이 안 남는 항목. 옵션과 옵션 값, `exec`나 `run` 같은 하위 명령은 빼고 본다. `node`, `pnpm -r exec`, `npx --yes`, `bash -c`, `node -p`, `uv run`, `go run`, `kubectl exec`가 그렇다. `pnpm --version`처럼 옵션뿐인 항목도 버리지만 `node --test`와 `tsx --test`는 남긴다
 - `pnpm exec node`처럼 돌리는 명령이 다시 아무 코드나 받는 항목
 
-버리지 않는 항목이라도 무슨 일을 할지가 뒤에 붙는 단어로 정해지면 똑같은 명령일 때만 믿는다. 뒤에 단어가 붙은 명령은 사람 승인이 필요하다.
+### 뒤 단어까지 믿는 항목
 
-| 항목                                         | 예                                                                               |
-| -------------------------------------------- | -------------------------------------------------------------------------------- |
-| 도구나 스크립트 이름에서 끝난다              | `make`, `tofu`, `npx turbo@2`, `python manage.py`, `node scripts/a.mjs`          |
-| 하위 명령에서 끝난다                         | `mise exec`, `pipx run`, `cargo run`                                             |
-| 도구 바로 뒤에 옵션이 온다                   | `make -C web lint`, `cargo --locked test`                                        |
-| 이름이 `test`가 아닌 스크립트나 설치다       | 문서에만 적힌 `pnpm lint`, `pnpm install`                                        |
-| 다른 명령을 돌리거나 타깃을 여럿 받는다      | `cross-env CI=1 pnpm test`, `timeout 60 pnpm test`, `turbo run test`, `mvn test` |
-| 컨테이너 안에서 돌린다                       | `docker compose run web`, `docker build .`, `kubectl exec web`                   |
-| 값을 받는지 모르는 옵션이 프로그램 앞에 온다 | `uv run --with httpx some-tool`                                                  |
+목록에 오른 항목 뒤에 단어가 붙은 명령은 다음 항목일 때만 믿는다. 나머지는 `gh pr`이나 `flyway migrate`처럼 하위 명령까지 적었어도 똑같은 명령일 때만 믿는다.
 
-모르는 도구는 이름만 적었으면 뒤 단어를 안 믿는다. `eslint`, `jest`, `pytest`처럼 뒤 단어가 검사할 파일이나 필터뿐인 도구와 `vitest run`, `pnpm test`는 뒤 단어까지 믿는다. 도구 목록은 `sources/entry.ts`에 있다.
+| 항목                                                                                                                                      | 믿는 뒤 단어                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 파일이나 필터만 받는다고 확인한 명령. `eslint`, `jest`, `vitest run`, `cargo test`, `npx eslint`                                          | 레포 안을 가리키는 단어                |
+| `package.json` 스크립트. 본문의 마지막 명령이 위 명령에 든다. `"lint": "eslint"`                                                          | 레포 안을 가리키는 단어                |
+| 이름이 `test`인 `package.json` 스크립트. 본문이 `pytest`나 `node --test`처럼 받은 파일을 돌리는 테스트 도구다                             | 레포 안을 가리키는 단어                |
+| 이름이 `test`인 `package.json` 스크립트. 본문이 `run` 없는 `vitest`나 `mocha`, `ava`이거나 `node scripts/test.mjs` 같은 스크립트 파일이다 | 레포 안을 가리키고 `/`나 `.`이 든 단어 |
+| Makefile에서 읽은 타깃, justfile에서 읽은 레시피, `scripts/` 아래 셸 파일을 부르는 명령                                                   | 옵션이 아닌 단어 전부                  |
 
-레포에서 읽은 다음 항목은 이름이 `run`이나 `compose` 같은 말이어도 뒤 단어까지 믿는다.
+첫 줄에 드는 명령의 목록은 `packages/engine/src/execute/command-trust/sources/entry.ts`에 있다. `npx`나 `uv run` 같은 앞말이 하나 붙어도 같다. 믿는 뒤 단어는 다음처럼 더 좁힌다.
 
-- Makefile 타깃과 justfile 레시피. `make lint`, `just lint`처럼 타깃 하나만 적은 항목은 다른 자리에 적혀 있어도 같다
-- `scripts/` 아래 셸 파일을 부르는 명령
-- `package.json` 스크립트. 본문의 마지막 명령이 위 표에 안 걸릴 때만이다. `"e2e": "playwright test"`면 `pnpm e2e login`은 믿고 `"tsx": "tsx"`면 `pnpm tsx x.ts`는 승인을 받는다. 본문이 `node scripts/a.mjs`처럼 스크립트 파일을 부르거나 `vitest`처럼 테스트 도구 이름에서 끝나면 스크립트 이름이 `test`일 때만 믿는다
+- `/tmp/x.js`, `../x.js`, `~`, URL처럼 레포 밖을 가리키거나 `@`로 시작하는 단어는 안 믿는다. `eslint` 같은 도구는 받은 파일이 있는 폴더의 설정까지 실행해서다. 표의 마지막 줄은 이 검사를 안 한다
+- `eslint --fix`처럼 옵션으로 끝나는 항목은 뒤 단어를 안 믿는다. 이름이 `test`인 스크립트만 `jest --coverage`처럼 옵션으로 끝나도 믿는다
+- 스크립트 본문에 글롭이나 리다이렉트, `$` 같은 셸 문법이 있거나 본문이 구분자로 끝나면 뒤 단어를 안 믿는다. `"test": "node --test test/*.test.js"`가 그렇다
 
-자주 붙이는 단어가 있으면 그 단어까지 적어 `trustedCommands`에 넣으면 된다.
+그래서 다음 명령은 승인을 받는다.
+
+- 문서나 `trustedCommands`에 `pnpm test`만 있고 `package.json`의 `test` 본문이 위 표에 안 드는 `pnpm test src/a.test.ts`. 본문이 `ng test`, `nx test`, `make test`, `deno test`인 경우다
+- 문서나 CI에만 적힌 `make lint` 뒤에 타깃을 더 붙인 `make lint deploy`
+- `make`, `cross-env CI=1 pnpm test`, `docker compose run web`, `node scripts/a.mjs` 뒤에 단어를 붙인 명령
+
+자주 쓰는 명령은 `pnpm test src/a.test.ts`처럼 끝까지 적어 `trustedCommands`에 넣으면 된다.
 
 `trustedCommands`에 형식이 어긋난 항목이 하나라도 있으면(문자열이 아니거나 상한을 넘은 항목 등) 판정 모듈은 이 칸을 통째로 안 믿고 이유를 결과의 `sourceErrors`에 남긴다.
 
@@ -693,7 +697,9 @@ heredoc 본문은 명령으로 안 읽는다. Makefile은 `define` 블록을 여
 
 시작 커밋에서 읽는 건 명령 이름이다. 그 커밋에 있던 `package.json` 스크립트나 셸 스크립트, Makefile 레시피의 본문을 실행 중에 고치면 같은 이름의 명령은 그대로 믿고 바뀐 본문이 돈다.
 
-뒤에 붙은 말은 `-`로 시작하는지만 본다. 옵션이 아닌 단어로 동작을 바꾸는 도구는 못 막는다. `make`와 `just`는 뒤에 온 단어도 타깃으로 돌리므로 `make e2e`를 믿으면 `make e2e deploy`도 믿고 `make e2e SHELL=/tmp/x`처럼 변수를 바꾸는 말도 믿는다. 다만 `make deploy`를 거절해 두면 `make e2e deploy`는 막힌다. `gh pr`이나 `aws s3`처럼 하위 명령 묶음에서 끝나는 항목도 뒤 단어를 믿어서 `gh pr`을 적으면 `gh pr merge 1`도 믿는다. 이런 도구는 끝까지 적는다.
+Makefile에서 읽은 타깃과 justfile에서 읽은 레시피는 뒤에 붙은 말이 `-`로 시작하는지만 본다. `make`와 `just`는 뒤에 온 단어도 타깃으로 돌리므로 Makefile에 `e2e` 타깃이 있으면 `make e2e deploy`도 믿고 `make e2e SHELL=/tmp/x`처럼 변수를 바꾸는 말도 믿는다. 다만 `make deploy`를 거절해 두면 `make e2e deploy`는 막힌다.
+
+테스트 도구는 받은 파일을 그대로 실행한다. `test` 본문이 `node --test`면 `pnpm test scripts/deploy.mjs`도 믿고 그 파일이 돈다. 레포 안 파일만 받는다.
 
 거절은 이름의 글자만 비교한다. `npm t`와 `npm test`처럼 같은 것을 부르는 줄임말과 별칭, `ship`과 `ship.py`처럼 확장자가 붙은 이름, 대소문자가 다른 이름은 다른 이름으로 본다. 거절한 명령을 다른 스크립트나 파일이 안에서 부르는 것도 모른다. 판정하는 명령에 `$X`나 `$'\x73hip'`처럼 셸이 풀어야 아는 말이 있으면 이름을 못 찾지만 단순하지 않은 명령이라 같은 문자열을 승인했을 때만 믿는다.
 
