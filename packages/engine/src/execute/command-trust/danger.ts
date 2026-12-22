@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
-import { basename, isAbsolute, relative, resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
+import { isInside } from '../../agent-sync/paths.js';
 
 /**
  * 출처와 상관없이 사람 승인으로 돌리는 위험 패턴.
@@ -68,29 +69,30 @@ function commandName(word: string): string {
   return basename(word);
 }
 
+/** 대소문자를 안 가리는 파일시스템에서는 `/users/me`도 홈이라 소문자로 맞춰 본다 */
+function isUnderHome(path: string): boolean {
+  return isInside(homedir().toLowerCase(), path.toLowerCase());
+}
+
 function isHomePath(word: string, repoRoot: string): boolean {
-  const value = word.includes('=') ? word.slice(word.indexOf('=') + 1) : word;
-  for (const candidate of [word, value]) {
-    if (/^~/.test(candidate)) return true;
-    if (/^\$\{?HOME\}?(?:\/|$)/.test(candidate)) return true;
-    if (isAbsolute(candidate) && isInside(homedir(), candidate) && !isInside(repoRoot, candidate)) {
-      return true;
-    }
-  }
-  return false;
+  // `--target=~/x`, `of=~/x`, `-t/home/me`처럼 경로가 옵션에 붙어 오기도 한다
+  const candidates = [word, word.slice(word.indexOf('=') + 1), word.replace(/^-[A-Za-z]/, '')];
+  return candidates.some((candidate) => {
+    if (/^~/.test(candidate) || /^\$\{?HOME\b/.test(candidate)) return true;
+    const target = resolve(repoRoot, candidate);
+    return isUnderHome(target) && !isInside(resolve(repoRoot), target);
+  });
 }
 
-function isInside(root: string, target: string): boolean {
-  const rel = relative(resolve(root), resolve(target));
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-}
+/** 셸이 펼친 뒤에야 어디를 가리키는지 아는 문자 */
+const EXPANDS_TO_UNKNOWN_PATH = /[$*?[\]{}]|^~/;
 
-/** rm 대상이 레포 밖이거나 레포 루트 자체인가. 변수가 든 경로는 어디를 가리킬지 몰라 밖으로 본다 */
+/** rm 대상이 레포 밖이거나 레포 루트 자체인가. 펼쳐 봐야 아는 경로는 밖으로 본다 */
 function isOutsideRepo(arg: string, repoRoot: string): boolean {
-  if (arg.startsWith('~') || arg.includes('$')) return true;
-  const target = resolve(repoRoot, arg);
-  const rel = relative(resolve(repoRoot), target);
-  return rel === '' || rel.startsWith('..') || isAbsolute(rel);
+  if (EXPANDS_TO_UNKNOWN_PATH.test(arg)) return true;
+  const root = resolve(repoRoot);
+  const target = resolve(root, arg);
+  return target === root || !isInside(root, target);
 }
 
 function isRecursiveFlag(word: string): boolean {
@@ -126,12 +128,12 @@ function checkHomeWriteArgs(words: string[], repoRoot: string, out: DangerMatch[
   }
 }
 
-/** `>`, `>>`, `&>`, `2>` 리다이렉트 대상이 홈 아래인가 */
+/** 파일로 보내는 리다이렉트의 대상이 홈 아래인가. `2>&1`처럼 번호로 잇는 건 파일이 아니다 */
 function checkHomeRedirect(command: string, repoRoot: string, out: DangerMatch[]): void {
-  const re = /(?:\d|&)?>>?\|?\s*("[^"]*"|'[^']*'|[^\s;&|()<>]+)/g;
+  const re = />>?[&|]?\s*((?:"[^"]*"|'[^']*'|[^\s;&|()<>"'])+)/g;
   for (const m of command.matchAll(re)) {
     const target = clean(m[1]!);
-    if (target.startsWith('&')) continue;
+    if (/^(?:\d+-?|-)$/.test(target)) continue;
     if (isHomePath(target, repoRoot)) out.push({ pattern: 'home-write', detail: target });
   }
 }
@@ -140,7 +142,8 @@ function checkHomeRedirect(command: string, repoRoot: string, out: DangerMatch[]
 function checkPipeToShell(command: string, out: DangerMatch[]): void {
   const re = /(?<!\|)\|(?!\|)&?/g;
   for (const m of command.matchAll(re)) {
-    const after = command.slice(m.index + m[0].length).split(/[;&|\n)`]/)[0] ?? '';
+    const rest = command.slice(m.index + m[0].length).replace(/^[\s({]+/, '');
+    const after = rest.split(/[;&|\n)`]/)[0] ?? '';
     const words = after.trim().split(/\s+/).map(clean);
     let k = 0;
     while (
@@ -159,24 +162,44 @@ function checkPipeToShell(command: string, out: DangerMatch[]): void {
 }
 
 /**
+ * 위험 패턴을 찾을 때 보는 문자열들. 하나로 합치지 않고 전부 본다.
+ * 어느 꼴로 읽어야 셸과 같은지 따지지 않고 한 꼴에서라도 걸리면 승인으로 돌리려는 것이다
+ */
+function viewsOf(command: string): string[] {
+  const raw = [command, command.replace(/\\\r?\n/g, '')];
+  const views = raw.flatMap((text) => {
+    // `rm -rf dist 2>&1 /x`의 &는 조각 경계가 아니다
+    const withoutFdDup = text.replace(/\d*[<>]&[\d-]+/g, ' ');
+    // `rm -rf dist ';' /x`의 ;도 경계가 아니라 인자다
+    const quotedAsPlain = withoutFdDup.replace(/"[^"]*"|'[^']*'/g, (q) =>
+      q.replace(/[;&|\n()`]/g, ''),
+    );
+    return [text, withoutFdDup, quotedAsPlain];
+  });
+  return [...new Set(views)];
+}
+
+/**
  * 명령 문자열에 든 위험 패턴을 모두 찾는다. 같은 패턴과 detail은 한 번만 싣는다.
  *
  * @param repoRoot rm 대상이 레포 밖인지 가르는 기준. 상대 경로는 이 자리에서 푼다
  */
 export function detectDangers(command: string, repoRoot: string): DangerMatch[] {
   const found: DangerMatch[] = [];
-  for (const words of pieces(command)) {
-    for (const w of words) {
-      const name = commandName(w);
-      if (NETWORK_COMMANDS.has(name)) found.push({ pattern: 'network', detail: name });
-      if (PRIVILEGE_COMMANDS.has(name)) found.push({ pattern: 'sudo', detail: name });
+  for (const view of viewsOf(command)) {
+    for (const words of pieces(view)) {
+      for (const w of words) {
+        const name = commandName(w);
+        if (NETWORK_COMMANDS.has(name)) found.push({ pattern: 'network', detail: name });
+        if (PRIVILEGE_COMMANDS.has(name)) found.push({ pattern: 'sudo', detail: name });
+      }
+      checkRm(words, repoRoot, found);
+      checkGitPush(words, found);
+      checkHomeWriteArgs(words, repoRoot, found);
     }
-    checkRm(words, repoRoot, found);
-    checkGitPush(words, found);
-    checkHomeWriteArgs(words, repoRoot, found);
+    checkPipeToShell(view, found);
+    checkHomeRedirect(view, repoRoot, found);
   }
-  checkPipeToShell(command, found);
-  checkHomeRedirect(command, repoRoot, found);
 
   const seen = new Set<string>();
   return found.filter((d) => {
