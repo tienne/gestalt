@@ -250,7 +250,7 @@ function uiRender(nodes, slots) {
         fromRows = n.o.rows || {};
         var numeric = function (c) { return rows.some(function (r) { return r && typeof r[c.key] === 'number'; }); };
         return el(k, 'div', { class: 'ud-scroll' }, [el('t', 'table', { class: 'ud-table' }, [
-          p.caption ? el('cap', 'caption', {}, [textProp(n, 'caption')]) : null,
+          p.caption ? el('cap', 'caption', {}, [el('s', 'span', {}, [textProp(n, 'caption')])]) : null,
           el('h', 'thead', {}, [el('r', 'tr', {}, cols.map(function (c) {
             var from = uiHas(fromRows, c.key) ? fromRows[c.key] : fromRows['*'];
             return el('c' + c.key, 'th', { scope: 'col', class: numeric(c) ? 'ud-num' : '' }, [c.label + (c.unit ? ' (' + c.unit + ')' : ''), numeric(c) ? badge('b', from) : null]);

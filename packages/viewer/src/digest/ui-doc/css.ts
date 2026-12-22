@@ -28,10 +28,10 @@ export const UI_DOC_CSS = `
 .ud-stat-value{font-size:1.6em;font-weight:var(--gestalt-weight-bold);line-height:1.2;font-variant-numeric:tabular-nums}
 .ud-unit{font-size:.6em;margin-left:3px;color:var(--muted)}
 .ud-from{font-size:var(--gestalt-type-caption-size);font-weight:var(--gestalt-weight-regular);color:var(--muted);border:1px solid var(--muted);border-radius:var(--gestalt-radius-pill);padding:0 6px;white-space:nowrap}
-.ud-from-a,.ud-from-as,.ud-from-ac,.ud-from-acs{border-style:dashed}
+.ud-from-a,.ud-from-as,.ud-from-ac,.ud-from-acs{border-style:dashed;border-color:var(--gestalt-color-warning-text)}
 .ud-from-s{color:var(--fg)}
 .ud-v{font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px}
-.ud-v-a,.ud-v-as,.ud-v-ac,.ud-v-acs{text-decoration-style:dashed}.ud-v-c,.ud-v-cs{text-decoration-style:dotted}
+.ud-v-a,.ud-v-as,.ud-v-ac,.ud-v-acs{text-decoration-style:dashed;text-decoration-color:var(--gestalt-color-warning-text)}.ud-v-c,.ud-v-cs{text-decoration-style:dotted}
 .ud-row{display:flex;justify-content:space-between;gap:var(--gestalt-gap-inline);font-variant-numeric:tabular-nums}
 .ud-slider{display:block}.ud-slider input{width:100%;margin:4px 0 0;accent-color:var(--accent-fill)}
 .ud-switch{display:inline-flex;gap:var(--gestalt-gap-inline);align-items:center}.ud-switch input{accent-color:var(--accent-fill)}
@@ -46,6 +46,7 @@ export const UI_DOC_CSS = `
 .ud-table .ud-num{text-align:right;font-variant-numeric:tabular-nums}.ud-table th .ud-from{margin-left:4px}
 .ud-table .ud-on{background:var(--hl)}
 .ud-table caption{caption-side:bottom;text-align:left;color:var(--muted);padding-top:4px}
+.ud-table caption>span{position:sticky;left:0;display:inline-block;max-width:calc(100cqi - 28px)}
 .ud-chart{margin:0}.ud-chart figcaption{color:var(--muted);font-size:.88em}
 .ud-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.88em}
 .ud-legend>span{display:inline-flex;gap:5px;align-items:center}
@@ -58,8 +59,9 @@ export const UI_DOC_CSS = `
 .ud-error{display:inline-block;color:var(--gestalt-color-danger-text);border:1px dashed currentColor;padding:2px 8px;font-size:.88em}
 .ud-note{color:var(--muted);font-size:.88em;margin-top:8px}
 .ud-facts{font-size:.88em;margin-top:8px}
-.ud-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gestalt-gap-stack);align-items:start}
+.ud-body{container-type:inline-size}
+.ud-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gestalt-gap-stack);align-items:start}
 .ud-pair .ud,.ud-pair .widget{margin-top:0}
-@container (max-width:760px){.ud-pair{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:1680px){.ud-pair{grid-template-columns:repeat(2,minmax(0,1fr));width:min(1100px,calc(100% + (100vw - 1360px)/2 + 30px))}}
 @container (max-width:560px){.ud-grid-box{grid-template-columns:minmax(0,1fr)}.ud-chart .ud-svg{min-width:480px}}
 `;
