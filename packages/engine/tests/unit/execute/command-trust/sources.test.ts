@@ -221,6 +221,23 @@ describe('matchesEntry', () => {
     }
   });
 
+  it.each([
+    ...['gmake', './gradlew', './mvnw', 'rake', 'vercel', 'sh gradlew'],
+    ...['uv run make', 'npx turbo', 'npx turbo@2', 'docker compose run web make'],
+    ...['make -C web', 'make -j4', 'make V=1', './gradlew -q', 'cargo --locked'],
+    ...['terraform -chdir=infra', 'kubectl -n prod'],
+  ])('하위 명령을 안 적은 항목 %j는 똑같은 명령일 때만 믿는다', (listed) => {
+    expect(matches(listed, listed)).toBe(true);
+    expect(matches(`${listed} deploy`, listed)).toBe(false);
+  });
+
+  it.each(['make V=1 lint', './gradlew test', 'uv run make lint', 'npx turbo@2 build'])(
+    '하위 명령을 적은 항목 %j는 인자가 붙어도 믿는다',
+    (listed) => {
+      expect(matches(`${listed} a`, listed)).toBe(true);
+    },
+  );
+
   it('그 밖의 한 단어 항목은 인자가 붙어도 믿는다', () => {
     expect(matchesEntry(['pytest', 'tests/a.py'], entry('pytest'))).toBe(true);
   });

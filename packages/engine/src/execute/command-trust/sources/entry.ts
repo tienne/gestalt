@@ -184,7 +184,8 @@ const RUNS_CODE_OPTION = /^(?:-[a-zA-Z]*[cepm]|--eval|--print)$/;
 
 /**
  * 토큰 하나짜리 항목이면 그 한 단어로 부를 때만 맞는 명령. 하위 명령이나 타깃에 따라 하는 일이 통째로 달라진다.
- * 문서에 `make`만 적힌 줄이 있다고 `make deploy`까지 믿지 않게 한다
+ * 문서에 `make`만 적힌 줄이 있다고 `make deploy`까지 믿지 않게 한다. 거절 판정은 이 목록의 말을 이름에서 빼므로
+ * 여기에 더하면 거절이 덜 막는다. 믿는 쪽에만 필요한 도구는 NEEDS_SUBCOMMAND에 더한다
  */
 export const EXACT_WHEN_ALONE = new Set([
   'make',
@@ -213,7 +214,49 @@ export const EXACT_WHEN_ALONE = new Set([
   'sed',
 ]);
 
+/** 하위 명령이나 타깃까지 적혀야 하는 일이 정해지는 도구 */
+const NEEDS_SUBCOMMAND = new Set([
+  ...EXACT_WHEN_ALONE,
+  ...[
+    'gmake',
+    'gradlew',
+    'gradlew.bat',
+    'mvnw',
+    'mvnw.cmd',
+    'rake',
+    'ant',
+    'sbt',
+    'bazel',
+    'ninja',
+  ],
+  ...[
+    'gulp',
+    'grunt',
+    'lerna',
+    'rush',
+    'moon',
+    'mage',
+    'dagger',
+    'earthly',
+    'invoke',
+    'inv',
+    'fab',
+  ],
+  ...['vercel', 'netlify', 'serverless', 'sls', 'firebase', 'fly', 'flyctl', 'wrangler', 'heroku'],
+  ...['railway', 'supabase', 'pulumi', 'cdk', 'sam', 'skaffold', 'az', 'fastlane', 'changeset'],
+  ...['prisma', 'dotnet', 'gem', 'rails', 'composer', 'mix', 'php', 'watch', 'redis-cli'],
+]);
+
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/**
+ * 도구 바로 뒤에 적힌 하위 명령이나 타깃. `make V=1 lint`의 대입은 건너뛴다. 옵션이 먼저 오면 뒤 단어가 옵션 값인지
+ * 타깃인지 안 가리고 안 적은 것으로 본다
+ */
+export function targetAfter(tokens: readonly string[], tool: number): string | undefined {
+  const next = tokens.slice(tool + 1).find((t) => !ASSIGNMENT.test(t));
+  return next === undefined || /^[-+]/.test(next) ? undefined : next;
+}
 
 /** `--`를 뺀 마지막 단어 */
 function lastWord(tokens: readonly string[]): string {
@@ -302,6 +345,15 @@ export function isUsableEntry(tokens: readonly string[]): boolean {
   return ['node', 'tsx'].includes(basename(word)) && tokens.includes('--test', at);
 }
 
+/** `make -C web`, `uv run make`, `npx turbo@2`처럼 도구만 부르고 하위 명령을 안 적은 항목인가 */
+function lacksSubcommand(tokens: readonly string[]): boolean {
+  return tokens.some(
+    (token, i) =>
+      NEEDS_SUBCOMMAND.has(basename(token).replace(/@.*$/, '')) &&
+      targetAfter(tokens, i) === undefined,
+  );
+}
+
 /**
  * 이 항목으로 믿을 토큰열인가. 항목과 똑같거나 항목 뒤에 옵션이 아닌 단어만 붙었을 때 믿는다.
  * `--prefix /tmp/other`처럼 옵션 하나로 도는 코드가 통째로 바뀔 수 있어 덧붙은 옵션은 뜻을 안 가리고 막는다
@@ -310,10 +362,11 @@ export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): bo
   if (!startsWithTokens(tokens, entry.tokens)) return false;
   if (tokens.length === entry.tokens.length) return true;
   if (tokens.slice(entry.tokens.length).some((t) => t.startsWith('-'))) return false;
-  if (entry.tokens.length === 1) return !EXACT_WHEN_ALONE.has(basename(entry.tokens[0]!));
+  if (entry.tokens.length === 1) return !lacksSubcommand(entry.tokens);
   // 레포가 정한 타깃, 레시피, 스크립트, 셸 파일이면 이름이 `run`이나 `compose` 같은 말이어도 뒤 단어를 인자로 보고 믿는다.
   // make와 just에서는 뒤 단어가 다른 타깃일 수 있지만(`make run deploy`) 알려진 한계로 둔다
   if (entry.isRepoTarget) return true;
+  if (lacksSubcommand(entry.tokens)) return false;
   // `mise exec`처럼 표에 없는 도구도 이런 말로 끝나면 뒤에 아무 명령이나 온다. `vitest run`은 옵션과 테스트 파일만 받는다
   const words = entry.tokens.filter((t) => t !== '--');
   if (!RUNS_WHAT_FOLLOWS.has(words.at(-1) ?? '')) return true;
