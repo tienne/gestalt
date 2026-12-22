@@ -92,7 +92,7 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
     it('옵션까지 똑같이 레포에 있거나 그대로 승인한 명령은 믿는다', () => {
       const base = pnpmRepo({ 'README.md': '```sh\npnpm test --run foo\n```\n' });
       expect(judge('pnpm test --run foo', base).verdict).toBe('trusted');
-      expect(judge('pnpm test --run foo a.test.ts', base).verdict).toBe('trusted');
+      expect(judge('pnpm test --run foo a.test.ts', base).verdict).toBe('unknown');
       expect(judge('pnpm test --run foo --bail', base).verdict).toBe('unknown');
 
       expect(judge('pnpm test --bail', base).verdict).toBe('unknown');
@@ -100,6 +100,47 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('pnpm test --bail', base).verdict).toBe('trusted');
       expect(judge('pnpm test --bail --prefix x', base).verdict).toBe('unknown');
     });
+  });
+
+  it('test 본문이 뒤 단어를 명령으로 받으면 CI나 문서에 적힌 pnpm test가 있어도 안 믿는다', () => {
+    const repoWith = (test: string) =>
+      pnpmRepo({
+        'package.json': JSON.stringify({ name: 'fixture', scripts: { test } }),
+        '.github/workflows/ci.yml':
+          'on: push\njobs:\n  a:\n    steps:\n      - run: pnpm test\n      - run: npm test\n',
+        'README.md': '```sh\npnpm test\n```\n',
+        'gestalt.json': JSON.stringify({ trustedCommands: ['pnpm test', 'npm test'] }),
+      });
+    for (const body of ['tsx', 'turbo run test', 'mvn test']) {
+      const base = repoWith(body);
+      approveCommand(repo.root, 'pnpm test', { home });
+      for (const command of ['pnpm test', 'npm test']) {
+        expect(judge(command, base).verdict, body).toBe('trusted');
+        expect(judge(`${command} src/a.test.ts`, base).verdict, `${body}: ${command}`).toBe(
+          'unknown',
+        );
+      }
+    }
+    expect(judge('pnpm test src/a.test.ts', repoWith('vitest run')).verdict).toBe('trusted');
+  });
+
+  it('레포 밖 경로나 받은 파일을 실행하는 도구의 단어는 안 믿는다', () => {
+    const base = pnpmRepo({
+      'package.json': JSON.stringify({
+        name: 'fixture',
+        scripts: { test: 'vitest run', lint: 'eslint .' },
+      }),
+      'README.md': '```sh\nnode --test\npytest\neslint .\nadb shell\n```\n',
+    });
+    for (const command of ['eslint . src', 'pnpm lint src/a.ts', 'pnpm test src/a.test.ts']) {
+      expect(judge(command, base).verdict, command).toBe('trusted');
+    }
+    for (const command of [
+      ...['eslint . /tmp/evil/x.js', 'pnpm lint ../evil/x.js', 'pnpm test /tmp/a.test.ts'],
+      ...['node --test scripts/deploy.mjs', 'pytest scripts/deploy.py', 'adb shell reboot'],
+    ]) {
+      expect(judge(command, base).verdict, command).toBe('unknown');
+    }
   });
 
   describe('출처 다섯', () => {
