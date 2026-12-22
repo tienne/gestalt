@@ -7,6 +7,9 @@ import type { SourceValues } from './source-values.js';
 
 export const hashText = (text: string): string => createHash('sha256').update(text).digest('hex');
 
+/** 오류에는 줄 번호가 같이 나가서 긴 식은 앞부분만 보여도 찾는다 */
+const MAX_SAID = 900;
+
 const exampleValue = z.union([z.number(), z.string(), z.boolean()]);
 
 const verdictSchema = z.enum(['ok', 'wrong', 'unsure']);
@@ -112,13 +115,14 @@ export async function checkFormulas(
     const f = byId.get(x.id)!;
     const examples: ExampleResult[] = [];
     for (const e of x.examples) examples.push(await runExample(target, f, e, values));
+    const said = f.text.length > MAX_SAID ? `${f.text.slice(0, MAX_SAID)}…` : f.text;
     const add = (code: string, why: string) =>
       diagnostics.push({
         code,
         severity: 'error',
         line: f.line,
         column: f.column,
-        message: `[${f.label}] ${f.text}: ${why}`,
+        message: `[${f.label}] ${said}: ${why}`,
       });
     if (x.verdict === 'wrong') add('formula_wrong', `${x.reason} (근거 ${x.cites.join(', ')})`);
     examples.filter((r) => r.status === 'off').forEach((r) => add('formula_mismatch', r.text));

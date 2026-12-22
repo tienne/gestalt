@@ -73,17 +73,24 @@ interface Draft extends Omit<Formula, 'id' | 'inputs'> {
   /** 문서 안 순서 */
   pos: number;
 }
+/** 번호로 단계나 줄을 고르는 prop과 그 번호가 가리키는 목록 */
+interface Pointer {
+  prop: string;
+  list: string;
+}
 interface Refs {
   top: Map<string, Decl>;
   locals: Map<string, string>;
   calls: ts.CallExpression[];
 }
 
-const MAX_TEXT = 900;
+const NAMED_BY = ['value', 'data', 'rows', 'items'];
+const POINTED_BY = ['active', 'highlight', 'min', 'max'];
 const MAX_PLACE = 240;
 const MAX_ARM = 160;
 const MAX_LABEL = 40;
 const MAX_ROWS_TEXT = 1_500;
+const MAX_LIST = 1_500;
 const PASS_THROUGH = new Set(['fmt', 'round', 'Number', 'String', 'parseFloat', 'range']);
 const TEXT_METHODS = new Set(['toFixed', 'toLocaleString', 'toString', 'toPrecision', 'trim']);
 const WRITERS = new Set(['push', 'unshift', 'splice', 'set', 'add', 'sort', 'reverse', 'fill']);
@@ -135,6 +142,8 @@ class Collector {
   private readonly seen = new Set<ts.Node>();
   private readonly writes = new Map<ts.Identifier, ts.Statement[]>();
   private readonly controls = new Map<string, string>();
+  /** 번호와 범위. 이름표는 값을 보여 주는 자리에서 먼저 빌려야 해서 맨 뒤에 본다 */
+  private readonly later: (() => void)[] = [];
 
   constructor(private readonly host: FormulaHost) {}
 
@@ -144,6 +153,7 @@ class Collector {
     for (const s of this.host.block.statements) {
       if (ts.isReturnStatement(s) && s.expression) this.show(s.expression, s, []);
     }
+    for (const visit of this.later) visit();
     const list = [...this.drafts.values()].sort((a, b) => a.pos - b.pos);
     const ids = new Map(list.map((d, i) => [d, `f${i + 1}`]));
     list.forEach((d) => this.borrowLabel(d));
@@ -186,7 +196,9 @@ class Collector {
       d.label = label;
       return label;
     }
-    return undefined;
+    const pointed = d.name && this.labelFor(d.name, POINTED_BY);
+    if (pointed) d.label = pointed;
+    return pointed;
   }
 
   // ── 문서 준비 ───────────────────────────────────────────
@@ -365,6 +377,7 @@ class Collector {
       if (!e || PLUMBING.has(prop)) continue;
       if (spec?.type === 'fn') this.handler(e, n, when);
       else if (SCENE_SHAPES.includes(name) && !['label', 'note'].includes(prop)) continue;
+      else if (spec?.claims) this.later.push(() => this.show(e, n, when));
       else if (!spec?.layout) this.show(e, n, when);
     }
     const local = ts.isIdentifier(tag.tagName) && this.jsxFunction(tag.tagName);
@@ -412,11 +425,12 @@ class Collector {
     refs.top.forEach((d) => this.declared(d));
     const said = arms.map((a) => cut(this.brief(a), MAX_ARM));
     const [yes, no] = flip ? [said[1], said[0]] : said;
-    const where = this.elementName(place);
+    const pointer = this.pointer(raw);
+    const where = this.elementName(place) + (pointer ? `${pointer.prop}: ` : '');
     const branches = [yes ? `참이면 ${yes}` : '', no ? `거짓이면 ${no}` : ''].filter(Boolean);
     const shown: FormulaPlace = {
       line: this.host.at(raw).line,
-      text: `${where}${branches.join(' / ')}`,
+      text: `${where}${branches.join(' / ')}${pointer?.list ?? ''}`,
       ...(when.length ? { when } : {}),
     };
     const locals = [...refs.locals.values()].join(';');
@@ -439,7 +453,7 @@ class Collector {
     const text = `<${name} ${moving.map((m) => `${m.prop}={${this.brief(m.e)}}`).join(' ')}>`;
     this.put(`g:${n.pos}`, 'figure', nodes[0]!, refs, this.place(n, nodes[0]!, when), {
       nodes,
-      text: cut(text, MAX_TEXT),
+      text,
       probe: undefined,
       runs: false,
     });
@@ -475,7 +489,7 @@ class Collector {
       kind,
       ...this.host.at(e),
       label: this.labelAround(e),
-      text: cut(this.brief(e), MAX_TEXT),
+      text: this.brief(e),
       ...(locals.length ? { locals } : {}),
       shown: [shown],
       runs: free ? 'value' : false,
@@ -519,8 +533,8 @@ class Collector {
         kind: 'value',
         ...this.host.at(d.name),
         name,
-        label: this.labelFor(name) ?? name,
-        text: cut(text, MAX_TEXT),
+        label: this.labelFor(name, NAMED_BY) ?? name,
+        text,
         ...(refs.locals.size ? { locals: [...refs.locals.values()] } : {}),
         shown: [],
         runs: fn ? 'function' : 'value',
@@ -689,7 +703,7 @@ class Collector {
     const list = call.expression.expression;
     const second = fn.parameters.indexOf(d.owner) === 1;
     return {
-      text: `${d.name.text}: ${cut(this.brief(list), MAX_PLACE)}의 ${second ? '순번(0부터)' : '원소마다'}${path}`,
+      text: `${d.name.text}: ${this.brief(list)}의 ${second ? '순번(0부터)' : '원소마다'}${path}`,
       nodes: [list],
       counter: second || (ts.isCallExpression(list) && calleeName(list) === 'range'),
     };
@@ -754,7 +768,7 @@ class Collector {
       const [first] = this.callInput(e, name);
       if (first) return first;
     }
-    return { from: 'data', name, text: e ? cut(this.brief(e), MAX_ROWS_TEXT) : '' };
+    return { from: 'data', name, text: e ? this.brief(e) : '' };
   }
 
   private rowsText(c: ts.CallExpression): string {
@@ -813,7 +827,29 @@ class Collector {
       const from = Math.max(0, at - MAX_PLACE / 2);
       text = `${from ? '…' : ''}${cut(whole.slice(from), MAX_PLACE)}`;
     }
+    text += this.pointer(e)?.list ?? '';
     return { line: this.host.at(e).line, text, ...(when.length ? { when } : {}) };
+  }
+
+  /** 번호만 봐서는 어느 단계나 줄이 답이라는 말인지 모른다. 가리키는 목록을 같이 보여 준다 */
+  private pointer(e: ts.Node): Pointer | undefined {
+    let x = e;
+    while (!ts.isJsxAttribute(x)) {
+      if (x === this.host.block || isJsx(x)) return undefined;
+      x = x.parent;
+    }
+    const tag = x.parent.parent;
+    const prop = x.name.getText();
+    if (!UI_COMPONENTS[tag.tagName.getText()]?.props[prop]?.claims) return undefined;
+    for (const a of x.parent.properties) {
+      if (!ts.isJsxAttribute(a) || !['items', 'rows'].includes(a.name.getText())) continue;
+      const raw = a.initializer && ts.isJsxExpression(a.initializer) && a.initializer.expression;
+      if (!raw) continue;
+      const d = ts.isIdentifier(raw) ? this.host.resolve(raw.text, raw) : undefined;
+      const list = this.brief((d && this.initOf(d)) ?? raw);
+      return { prop, list: ` ; ${a.name.getText()} = ${cut(list, MAX_LIST)}` };
+    }
+    return { prop, list: '' };
   }
 
   private elementName(n: ts.Node): string {
@@ -863,7 +899,7 @@ class Collector {
   }
 
   /** 이름 있는 식은 그 값을 바로 보여 주는 요소의 이름표로 부른다 */
-  private labelFor(name: string): string | undefined {
+  private labelFor(name: string, props: string[]): string | undefined {
     let found: string | undefined;
     const visit = (n: ts.Node): void => {
       if (found) return;
@@ -871,7 +907,7 @@ class Collector {
         const shows = n.attributes.properties.some(
           (a) =>
             ts.isJsxAttribute(a) &&
-            ['value', 'data', 'rows', 'items'].includes(a.name.getText()) &&
+            props.includes(a.name.getText()) &&
             a.initializer &&
             ts.isJsxExpression(a.initializer) &&
             a.initializer.expression?.getText(this.host.file) === name,

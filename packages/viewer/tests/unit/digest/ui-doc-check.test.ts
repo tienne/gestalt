@@ -58,6 +58,93 @@ describe('식 목록', () => {
   });
 });
 
+describe('배치처럼 보여도 답을 말하는 자리', () => {
+  const head = `{@body const [n, setN] = useState(1)}
+{@body const low = src("table-4.r2.c1")}
+{@body const high = src("table-4.r3.c1")}
+`;
+  const slider = '<Slider label="값" min={0} max={9} value={n} onChange={setN} />';
+  const list = (body: string) => compile(`${head}\n${slider}\n\n${body}`).formulas;
+
+  it('지금 단계를 정하는 계산과 조건을 단계 이름과 함께 뽑는다', () => {
+    const steps = 'items={["재기", "고르기", "알리기"]}';
+    const value = list(`<Steps ${steps} active={Math.min(n, high - low)} />`);
+    expect(value.map((f) => f.text)).toEqual(['Math.min(n, high - low)']);
+    expect(value[0]!.shown[0]!.text).toContain('알리기');
+
+    const [condition] = list(`<Steps ${steps} active={high > low ? 2 : 0} />`);
+    expect(condition).toMatchObject({ kind: 'condition', text: 'high > low' });
+    expect(condition!.shown[0]!.text).toMatch(/active.*참이면 2 \/ 거짓이면 0.*알리기/);
+  });
+
+  it('표에서 강조할 줄을 고르는 식을 그 줄들과 함께 뽑는다', () => {
+    const doc = `${head}{@body const rows = [{ name: "작은 쪽", v: low }, { name: "큰 쪽", v: high }]}
+{@body const best = rows.findIndex((r) => r.v === Math.min(low, high))}
+
+${slider}
+
+<Table columns={[{ key: "name", label: "설정" }, { key: "v", label: "점수" }]} rows={rows} highlight={best} />`;
+    const f = named(compile(doc).formulas, 'best');
+    expect(f.text).toContain('Math.min(low, high)');
+    expect(f.shown[0]!.text).toMatch(/highlight.*큰 쪽/);
+  });
+
+  it('조작 범위는 계산일 때만 뽑고 간격과 자릿수, 정해진 번호는 뺀다', () => {
+    const doc = (max: string) =>
+      `${head}\n<Slider label="값" min={0} max={${max}} step={high - low} digits={low > high ? 1 : 0} value={n} onChange={setN} />
+
+<Steps items={["재기", "고르기"]} active={1} />`;
+    expect(compile(doc('high * 100')).formulas.map((f) => f.text)).toEqual(['high * 100']);
+    expect(compile(doc('9')).formulas).toEqual([]);
+  });
+
+  it('범위에 쓰인 식도 이름표는 값을 보여 주는 자리에서 빌린다', () => {
+    const doc = `${head}{@body const twice = (x) => x + x}
+{@body const top = twice(high)}
+
+<Slider label="값" min={0} max={top} value={n} onChange={setN} />
+
+<Stat label="두 배" value={twice(low)} />`;
+    const { formulas } = compile(doc);
+    expect(named(formulas, 'twice').label).toBe('두 배');
+    expect(named(formulas, 'top').label).toBe('값');
+  });
+});
+
+describe('긴 식', () => {
+  const branches = Array.from({ length: 60 }, (_, i) => `n === ${i} ? low + high * ${i % 2}`);
+  const long = `${branches.join(' : ')} : low - high`;
+
+  it('뒷부분을 자르지 않고 끝까지 싣는다', () => {
+    const doc = `{@body const [n, setN] = useState(1)}
+{@body const low = src("table-4.r2.c1")}
+{@body const high = src("table-4.r3.c1")}
+{@body const out = ${long}}
+
+<Slider label="값" min={0} max={9} value={n} onChange={setN} />
+
+<Stat label="결과" value={out} />
+
+<Stat label="두 배" value={(${long}) / 2} />
+
+<Button onClick={() => setN(${long})}>바꾸기</Button>
+
+<Scene label="점">
+  <Dot x={${long}} y={10} />
+</Scene>
+
+<Box>{[${long}].map((v, i) => <Stat key={i} label="풀어 쓴 값" value={v / 2} />)}</Box>`;
+    const { formulas } = compile(doc);
+    expect(long.length).toBeGreaterThan(900);
+    const of = (kind: Formula['kind']) => formulas.filter((f) => f.kind === kind);
+    expect(named(formulas, 'out').text).toBe(long);
+    expect(of('update')[0]!.text).toContain('low - high');
+    expect(of('figure')[0]!.text).toContain('low - high');
+    expect(formulas.find((f) => f.text.endsWith(') / 2'))).toBeDefined();
+    expect(formulas.find((f) => f.text === 'v / 2')!.locals!.join()).toContain('low - high');
+  });
+});
+
 describe('원문의 예로 돌려 보기', () => {
   const { formulas, states, probe } = compile(GOOD_DOC);
   const run = (n: number, expected: string, cite = 'table-4.r3.c1') =>

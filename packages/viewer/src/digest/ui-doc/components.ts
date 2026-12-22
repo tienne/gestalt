@@ -19,6 +19,8 @@ export interface PropSpec {
   required?: boolean;
   /** 화면 배치나 조작 범위라 원문 숫자와 대조하지 않는다 */
   layout?: boolean;
+  /** 배치 값이어도 어느 것이 답인지, 어디까지 되는지를 화면에서 말한다. 계산해서 정했으면 식 목록에 싣는다 */
+  claims?: boolean;
   /** 화면에 값으로 나가서 출처 표시를 달 prop */
   shown?: boolean;
   help?: string;
@@ -191,8 +193,8 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
     help: '숫자를 끌어서 바꾼다. 값 옆에 가정 표시가 늘 붙는다',
     props: {
       label: { type: 'text', required: true },
-      min: { type: 'number', required: true, layout: true },
-      max: { type: 'number', required: true, layout: true },
+      min: { type: 'number', required: true, layout: true, claims: true },
+      max: { type: 'number', required: true, layout: true, claims: true },
       step: { type: 'number', layout: true },
       value: { type: 'number', required: true },
       onChange: { type: 'fn', required: true, help: '(value: number) => void' },
@@ -241,7 +243,7 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
         help: '{key, label, unit?, digits?} 배열',
       },
       rows: { type: 'data', required: true, shown: true, help: '객체 배열' },
-      highlight: { type: 'number', layout: true, help: '강조할 행 번호(0부터)' },
+      highlight: { type: 'number', layout: true, claims: true, help: '강조할 행 번호(0부터)' },
       caption: { type: 'text' },
     },
   },
@@ -262,7 +264,7 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
     help: '순서가 있는 단계. active 자리까지 지나온 것으로 그린다',
     props: {
       items: { type: 'data', required: true, help: '문자열이나 {title, body} 배열' },
-      active: { type: 'number', layout: true, help: '지금 단계(0부터)' },
+      active: { type: 'number', layout: true, claims: true, help: '지금 단계(0부터)' },
     },
   },
   Diagram: {
