@@ -1413,6 +1413,8 @@ gestalt lens panels <slug> <figure-id> <장면 수>   # C 재구성 슬라이더
 gestalt lens knowledge <slug> [--source <폴더>]...   # 내 노트에서 연결 후보 찾기
 gestalt lens notes <list|detect|add|remove|notion-on|notion-off|decline> [폴더...]   # 노트 폴더 연결(~/.gestalt/lens.json)
 gestalt lens attach <slug> <카드 파일> [--report <key>]   # 맥락 카드와 연결 카드를 붙이고 다시 검사. cards와 links를 통째로 바꿔 끼운다
+gestalt lens ui <slug> --section <id> (--file <mdx> | --remove) [--report <key>]   # 실험: 모델이 쓴 화면 문서를 검사해 소섹션에 붙인다
+gestalt lens ui-guide   # 실험: 화면 문서 작성 지침
 ```
 
 `lens ingest`는 파이썬 패키지(pdfplumber, trafilatura, faster-whisper, sherpa-onnx)를 렌즈 가상환경이나 `GESTALT_LENS_PYTHON`에서 찾는다. 팟캐스트는 받아쓴 문장에 화자("화자 1")를 붙이고 `--no-speakers`면 건너뛴다. `--url`은 Orca 내장 브라우저에서 꺼낸 HTML처럼 로컬 HTML 파일을 받을 때 원래 주소를 적는다. 설정은 [configuration.md의 읽기 렌즈](./configuration.md#읽기-렌즈-lens)에 있다. 렌즈 뷰어는 쪽 그림과 원문에서 잘라낸 표와 그림을 상대 경로로 읽어서 `file://`로 열어도 원문 창이 동작한다. 팟캐스트 오디오 재생만 `serve`가 필요하다.
