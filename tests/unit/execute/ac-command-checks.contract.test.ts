@@ -976,9 +976,11 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       });
     });
 
-    it('evolve를 그만둔 응답에도 기다리는 결정이 실린다', async () => {
+    it('미달로 끝난 평가에는 결정을 안 싣고 evolve를 그만둔 응답에 싣는다', async () => {
       const { sessionId } = await executing([commandAc(UNKNOWN), commandAc(TRUSTED)]);
-      await finish(sessionId, await evaluate(sessionId), { 'AC-2': 1 });
+      const missed = await finish(sessionId, await evaluate(sessionId), { 'AC-2': 1 });
+      expect(missed.nextAction).toBe('evolve');
+      expect(missed).not.toHaveProperty('decisions');
       const res = await call({
         action: 'evolve',
         sessionId,
