@@ -1413,7 +1413,8 @@ gestalt lens panels <slug> <figure-id> <장면 수>   # C 재구성 슬라이더
 gestalt lens knowledge <slug> [--source <폴더>]...   # 내 노트에서 연결 후보 찾기
 gestalt lens notes <list|detect|add|remove|notion-on|notion-off|decline> [폴더...]   # 노트 폴더 연결(~/.gestalt/lens.json)
 gestalt lens attach <slug> <카드 파일> [--report <key>]   # 맥락 카드와 연결 카드를 붙이고 다시 검사. cards와 links를 통째로 바꿔 끼운다
-gestalt lens ui <slug> --section <id> (--file <mdx> | --remove) [--report <key>]   # 모델이 쓴 화면 문서를 검사해 렌즈나 영상 요약의 소섹션에 붙인다
+gestalt lens ui <slug> --section <id> (--file <mdx> [--check <판정 파일>] | --remove) [--report <key>]   # 모델이 쓴 화면 문서를 검사해 렌즈나 영상 요약의 소섹션에 붙인다. 틀렸다고 나온 식이 있으면 저장하지 않는다
+gestalt lens ui-formulas <slug> --section <id> --file <mdx> [--report <key>] [--out <파일>]   # 화면 문서의 계산과 조건을 원문 문단, 표와 묶어 JSON으로 낸다
 gestalt lens ui-guide   # 화면 문서 작성 지침
 ```
 

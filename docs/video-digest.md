@@ -50,7 +50,7 @@
 | 요약 작성     | 보통 리포트를 쓰고 이를 풀어 쓴 쉬운 리포트를 한 벌 더 쓴다     | `video-summarizer` 에이전트                                                               |
 | 합치기와 검사 | 리포트를 `digest.json`에 합치며 스키마와 lint를 검사한다        | `gestalt digest merge`                                                                    |
 | 확장 리포트   | 템플릿마다 확장 리포트를 쓰고 합친다                            | `gestalt digest templates`, `gestalt digest template`, `gestalt digest merge --extension` |
-| 화면 문서     | 움직여 봐야 이해되는 소섹션에 직접 쓴 화면을 붙인다             | `lens-reader` 에이전트, `gestalt lens ui-guide`, `gestalt lens ui`                        |
+| 화면 문서     | 움직여 봐야 이해되는 소섹션에 직접 쓴 화면을 붙인다             | `lens-reader`와 `formula-checker` 에이전트, `gestalt lens ui-formulas`, `gestalt lens ui` |
 | 프레임과 번역 | 소섹션마다 프레임을 뽑고 스크립트 번역을 붙인다                 | `gestalt digest frames`, `gestalt digest translate-apply`                                 |
 | 윤문          | 요약 문장과 그림 글자를 다듬는다                                | `ges_digest`의 `prose_extract`와 `prose_apply`                                            |
 | 렌더와 띄우기 | HTML과 마크다운을 코드로 만들고 뷰어를 띄운다                   | `ges_digest`의 `render`, `gestalt digest serve`, `gestalt digest export`                  |
@@ -129,7 +129,7 @@ gestalt digest export <slug> --md --report <key>  # 첫 리포트가 아닌 리�
 
 ### 화면 문서
 
-값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에는 직접 움직여 보는 화면이 붙는다. 예를 들면 서버 수를 슬라이더로 늘리며 느린 단계가 어디서 막히는지 보는 화면이다. 리포트마다 최대 2개이고 맞는 소섹션이 없으면 안 붙는다. 보통 리포트와 쉬운 리포트에 같은 화면이 들어간다. 안 붙이려면 `ui=false`를 준다. 고르는 기준과 직접 붙이는 법, 격리 방식은 [렌즈 문서의 화면 문서](./lens.md#화면-문서)에 있다.
+값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에는 직접 움직여 보는 화면이 붙는다. 예를 들면 서버 수를 슬라이더로 늘리며 느린 단계가 어디서 막히는지 보는 화면이다. 리포트마다 최대 2개이고 맞는 소섹션이 없으면 안 붙는다. 보통 리포트와 쉬운 리포트에 같은 화면이 들어간다. 안 붙이려면 `ui=false`를 준다. 계산식은 문서를 쓴 에이전트가 아닌 다른 에이전트가 자막과 맞춰 보고 틀린 식이 남으면 안 붙는다. 고르는 기준과 직접 붙이는 법, 식 확인, 격리 방식은 [렌즈 문서의 화면 문서](./lens.md#화면-문서)에 있다.
 
 움직이는 화면은 `serve`로 열어야 나온다. 파일로 바로 열거나 `--inline-frames`로 담은 HTML에서는 멈춘 첫 화면이 나온다.
 
