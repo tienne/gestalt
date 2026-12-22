@@ -12,7 +12,7 @@ export type TrustSource =
 export type RepoCodeLocation = 'docs' | 'shell-script' | 'build-file' | 'exec-sync';
 
 export interface TrustedEntry {
-  /** 앞부분 일치에 쓰는 토큰열 */
+  /** 판정할 명령의 앞부분과 맞춰 볼 토큰열 */
   tokens: string[];
   source: TrustSource;
   location?: RepoCodeLocation;
@@ -318,10 +318,14 @@ export function readsStdinAsCode(tokens: readonly string[]): boolean {
   return !tokens.slice(at + 1).some((t) => PRINTS_AND_EXITS[kind].has(t));
 }
 
-/** 토큰열이 이 항목으로 시작하는가 */
+/**
+ * 이 항목으로 믿을 토큰열인가. 항목과 똑같거나 항목 뒤에 옵션이 아닌 단어만 붙었을 때 믿는다.
+ * `--prefix /tmp/other`처럼 옵션 하나로 도는 코드가 통째로 바뀔 수 있어 덧붙은 옵션은 뜻을 안 가리고 막는다
+ */
 export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): boolean {
   if (!startsWithTokens(tokens, entry.tokens)) return false;
   if (tokens.length === entry.tokens.length) return true;
+  if (tokens.slice(entry.tokens.length).some((t) => t.startsWith('-'))) return false;
   if (entry.tokens.length === 1) return !EXACT_WHEN_ALONE.has(basename(entry.tokens[0]!));
   // 레포가 정한 타깃, 레시피, 스크립트, 셸 파일이면 이름이 `run`이나 `compose` 같은 말이어도 뒤 단어를 인자로 보고 믿는다.
   // make와 just에서는 뒤 단어가 다른 타깃일 수 있지만(`make run deploy`) 알려진 한계로 둔다

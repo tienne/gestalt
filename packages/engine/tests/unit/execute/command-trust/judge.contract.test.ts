@@ -43,19 +43,62 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
     judgeCommand(command, { repoRoot: repo.root, baseCommit, home });
 
   describe('패키지 스크립트가 있는 pnpm 레포', () => {
-    it('pnpm test와 덧붙은 인자는 믿고 어느 출처에도 없는 명령은 모른다', () => {
+    it('pnpm test와 덧붙은 단어는 믿고 옵션이 붙거나 어느 출처에도 없는 명령은 모른다', () => {
       const base = pnpmRepo();
       expect(judge('pnpm test', base).verdict).toBe('trusted');
-      const withArgs = judge('pnpm test --run foo', base);
+      const withArgs = judge('pnpm test src/a.test.ts', base);
       expect(withArgs.verdict).toBe('trusted');
       expect(withArgs.fragments[0]).toMatchObject({
         source: 'package-scripts',
         matched: 'pnpm test',
       });
+      expect(judge('pnpm test --run foo', base).verdict).toBe('unknown');
 
       const never = judge('./never-seen.sh', base);
       expect(never.verdict).toBe('unknown');
       expect(never.unknownFragments).toEqual(['./never-seen.sh']);
+    });
+
+    it('덧붙은 옵션으로 다른 폴더나 다른 셸을 가리키면 모르는 명령이다', () => {
+      const base = pnpmRepo({
+        'package.json': JSON.stringify({
+          name: 'fixture',
+          workspaces: ['apps/*'],
+          scripts: { ship: 'node ship.mjs', test: 'vitest run' },
+        }),
+        'pnpm-lock.yaml': '',
+        'package-lock.json': '{}',
+        'apps/web/package.json': JSON.stringify({ name: '@x/web', scripts: { ship: 'node s' } }),
+        Makefile: 'clean:\n\trm -r out\n',
+        'gestalt.json': JSON.stringify({ trustedCommands: ['cargo test', 'npm run test'] }),
+      });
+      for (const command of ['npm run test', 'make clean', 'cargo test', 'pnpm test a.test.ts']) {
+        expect(judge(command, base).verdict, command).toBe('trusted');
+      }
+      for (const command of [
+        'npm run test --prefix /tmp/other',
+        'npm test --prefix ../other',
+        'npm run ship -w nowhere',
+        'npm run test --script-shell=/tmp/other.sh',
+        'make clean -C /tmp/other',
+        'make clean -f /tmp/other.mk',
+        'cargo test --manifest-path /tmp/other/Cargo.toml',
+        'pnpm test -- foo',
+      ]) {
+        expect(judge(command, base).verdict, command).toBe('unknown');
+      }
+    });
+
+    it('옵션까지 똑같이 레포에 있거나 그대로 승인한 명령은 믿는다', () => {
+      const base = pnpmRepo({ 'README.md': '```sh\npnpm test --run foo\n```\n' });
+      expect(judge('pnpm test --run foo', base).verdict).toBe('trusted');
+      expect(judge('pnpm test --run foo a.test.ts', base).verdict).toBe('trusted');
+      expect(judge('pnpm test --run foo --bail', base).verdict).toBe('unknown');
+
+      expect(judge('pnpm test --bail', base).verdict).toBe('unknown');
+      approveCommand(repo.root, 'pnpm test --bail', { home });
+      expect(judge('pnpm test --bail', base).verdict).toBe('trusted');
+      expect(judge('pnpm test --bail --prefix x', base).verdict).toBe('unknown');
     });
   });
 
@@ -63,9 +106,10 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
     it('로컬 승인 기록에만 있는 명령을 믿는다', () => {
       const base = pnpmRepo();
       approveCommand(repo.root, './tools/only-approved.sh', { home });
-      const r = judge('./tools/only-approved.sh --flag', base);
+      const r = judge('./tools/only-approved.sh now', base);
       expect(r.verdict).toBe('trusted');
       expect(r.fragments[0]?.source).toBe('local-approval');
+      expect(judge('./tools/only-approved.sh --flag', base).verdict).toBe('unknown');
     });
 
     it('gestalt.json의 trustedCommands에만 있는 명령을 믿는다', () => {
@@ -299,7 +343,8 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
 
     it('평범한 따옴표 인자는 믿는다', () => {
       const base = pnpmRepo();
-      expect(judge(`pnpm test -t "로그인 (실패) && 재시도" 'a;b'`, base).verdict).toBe('trusted');
+      expect(judge(`pnpm test "로그인 (실패) && 재시도" 'a;b'`, base).verdict).toBe('trusted');
+      expect(judge(`pnpm test "-t" 'a;b'`, base).verdict).toBe('unknown');
     });
   });
 

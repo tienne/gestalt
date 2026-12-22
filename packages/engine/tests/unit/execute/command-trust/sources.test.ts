@@ -181,12 +181,43 @@ describe('긴 토큰열', () => {
 
 describe('matchesEntry', () => {
   const entry = (...tokens: string[]): TrustedEntry => ({ tokens, source: 'repo-code' });
+  const matches = (command: string, listed: string) =>
+    matchesEntry(command.split(' '), entry(...listed.split(' ')));
+
+  it.each([
+    ['pnpm test src/a.test.ts', 'pnpm test'],
+    ['make e2e deploy', 'make e2e'],
+    ['cargo test parser', 'cargo test'],
+    ['pnpm test --run foo', 'pnpm test --run foo'],
+    ['pnpm test --run foo', 'pnpm test --run'],
+  ])('%j는 %j 항목으로 믿는다', (command, listed) => {
+    expect(matches(command, listed)).toBe(true);
+  });
+
+  it.each([
+    ['pnpm test --run foo', 'pnpm test'],
+    ['pnpm test src/a.test.ts --run', 'pnpm test'],
+    ['pnpm test -- foo', 'pnpm test'],
+    ['pnpm test --', 'pnpm test'],
+    ['pnpm test -', 'pnpm test'],
+    ['npm run test --prefix /tmp/other', 'npm run test'],
+    ['npm test --prefix ../other', 'npm test'],
+    ['npm run ship -w nowhere', 'npm run ship'],
+    ['npm run test --script-shell=/tmp/other.sh', 'npm run test'],
+    ['make clean -C /tmp/other', 'make clean'],
+    ['make clean -f /tmp/other.mk', 'make clean'],
+    ['cargo test --manifest-path /tmp/other/Cargo.toml', 'cargo test'],
+    ['pytest -p evil', 'pytest'],
+  ])('%j는 뒤에 옵션이 붙어서 %j 항목으로 안 믿는다', (command, listed) => {
+    expect(matches(command, listed)).toBe(false);
+  });
 
   it('하위 명령이 있는 명령은 한 단어 항목으로 하위 명령까지 믿지 않는다', () => {
     for (const name of ['make', 'just', 'go', 'cargo', 'uv', 'kubectl', 'gh', 'cd']) {
       expect(matchesEntry([name], entry(name)), name).toBe(true);
       expect(matchesEntry([name, 'deploy'], entry(name)), name).toBe(false);
-      expect(matchesEntry([name, 'lint', '-v'], entry(name, 'lint')), name).toBe(true);
+      expect(matchesEntry([name, 'lint', 'a'], entry(name, 'lint')), name).toBe(true);
+      expect(matchesEntry([name, 'lint', '-v'], entry(name, 'lint')), name).toBe(false);
     }
   });
 
@@ -229,7 +260,7 @@ describe('matchesEntry', () => {
       [entriesFromJustfile('run:\n    echo ok\n', 'justfile'), ['just', 'run', 'a']],
       [
         [{ ...entry('pnpm', 'run', 'compose'), target: 'package.json#compose' }],
-        ['pnpm', 'run', 'compose', '--build'],
+        ['pnpm', 'run', 'compose', 'up'],
       ],
     ];
     for (const [entries, tokens] of listed) {
