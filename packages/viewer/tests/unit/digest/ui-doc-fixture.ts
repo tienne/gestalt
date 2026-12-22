@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { renderToFiles } from '#viewer/digest/render.js';
 import { DigestStore } from '#viewer/digest/store.js';
 import { saveUiArtifact } from '#viewer/digest/ui-doc/artifact.js';
-import { applyUiDoc } from '#viewer/lens/ui.js';
+import { applyUiDoc, type FormulaSheet } from '#viewer/lens/ui.js';
 import { LENS_SLUG, lensDigest, lensReport, lensSource, lensTranscript } from '../lens/fixture.js';
 
 export const UI_REPORT = 'long-normal-ko';
@@ -27,6 +27,20 @@ export const GOOD_DOC = `노드 수를 늘리면 **NMI**가 얼마나 오르는�
   </Grid>
 </Box>
 `;
+
+/** 식마다 같은 판정을 적은 판정 파일. 기본은 모두 맞음이다 */
+export const verdictOf = (sheet: FormulaSheet, change: object = {}) =>
+  JSON.stringify({
+    doc: sheet.doc,
+    source: sheet.source,
+    items: sheet.formulas.map(({ id }) => ({
+      id,
+      verdict: 'ok',
+      cites: ['table-4.r2.c1'],
+      reason: '원문과 같다',
+      ...change,
+    })),
+  });
 
 const citeOf = (section: string) => {
   const subs = lensReport().sections.flatMap((s) => s.subsections);
@@ -65,6 +79,8 @@ export function lensRoot() {
           assumptions: [],
           sources: [],
           diagrams: [],
+          formulas: [],
+          check: null,
         },
         '',
       );

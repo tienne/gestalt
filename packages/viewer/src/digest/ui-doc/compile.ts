@@ -10,6 +10,7 @@ import {
   type ComponentSpec,
   type PropSpec,
 } from './components.js';
+import { collectFormulas, type Formula, type FormulaState } from './formulas.js';
 import { provenanceOf, ProvenanceAnalyzer, type Origin } from './provenance.js';
 import { MappedText, scanDocument } from './scan.js';
 import type { SourceValues } from './source-values.js';
@@ -43,13 +44,23 @@ export interface CompiledUi {
   assumptions: UiAssumption[];
   sources: UiSourceRef[];
   diagrams: Diagram[];
+  /** 화면에 나가는 계산과 조건. 원문과 맞는지 대조할 목록이다 */
+  formulas: Formula[];
+  states: FormulaState[];
+  /** 식마다 입력을 바꿔 다시 돌려 볼 수 있는 본문. 화면은 그리지 않는다 */
+  probe: string;
 }
 
 const ERROR_TAG = '<$Error/>';
+/** 모델이 이어 그렸다고 스스로 밝히는 문장 */
+const OWN_ASSUMPTION =
+  /(?:원문|영상)에(?:는|서|서는)? (?:[가-힣]+이 )?(?:없|빠져)|이어 그|(?:이해를 돕|이 그림|이 화면|단순화).*가정|가정(?:했|하고|하면)/;
+/** 글쓴이가 세운 가정은 원문의 내용이다 */
+const AUTHOR = /글쓴이|저자|발표자|논문|연구/;
 const PRE = 'const __render = () => {\n';
-/** 단위를 바꾸거나 제곱, 반으로 나누는 데 쓰는 수. 곱셈과 나눗셈, 거듭제곱 자리에서만 받는다 */
 /** 퍼센트 막대의 끝. 원문 값도 가정도 아니다 */
 const PERCENT = 100;
+/** 단위를 바꾸거나 제곱, 반으로 나누는 데 쓰는 수. 곱셈과 나눗셈, 거듭제곱 자리에서만 받는다 */
 const UNIT_CONSTANTS = new Set([10, 60, 100, 1000, 1024, 10_000, 1e6, 1e8, 1e9, 1e12]);
 const MATH_CONSTANTS = new Set([2, 10]);
 const DIGIT_METHODS = new Set([
@@ -193,7 +204,22 @@ class Compiler {
       },
     );
     this.check(this.file);
+    const { formulas, states, probes } = collectFormulas({
+      file: this.file,
+      block: this.renderBlock(),
+      resolve: (name, from) => this.origins.resolve(name, from),
+      at: (n) => this.position(n),
+      lookup: (call) => {
+        const found = this.lookup(call);
+        const address = call.arguments[0];
+        if (!found?.ok || !address || !ts.isStringLiteralLike(address)) return null;
+        return { address: address.text, value: found.value };
+      },
+      rows: (call) => this.srcRows(call, false).rows,
+      isComputed: (e) => provenanceOf(this.origins.origin(e)).includes('c'),
+    });
     const code = this.emit();
+    const probe = this.emit(probes);
     this.diagnostics.sort((a, b) => a.line - b.line || a.column - b.column);
     return {
       code,
@@ -201,7 +227,21 @@ class Compiler {
       assumptions: this.assumptions,
       sources: this.sources,
       diagrams: this.diagrams,
+      formulas,
+      states,
+      probe,
     };
+  }
+
+  private position(n: ts.Node): { line: number; column: number } {
+    const at = this.offsetOf(n);
+    const line = this.lineOf(at);
+    return { line, column: at - this.lineStarts[line - 1]! + 1 };
+  }
+
+  private renderBlock(): ts.Block {
+    const decl = this.renderDecl() as ts.VariableDeclaration;
+    return (decl.initializer as ts.ArrowFunction).body as ts.Block;
   }
 
   /** 조각마다 문법을 먼저 보고 성한 조각만 한 파일로 모은다. 한 자리의 오류가 뒤 조각까지 번지지 않는다 */
@@ -362,6 +402,40 @@ class Compiler {
       return { name: p.expression.name.text, index, method: true };
     }
     return null;
+  }
+
+  private checkAssumption(tag: JsxOpening): void {
+    for (let x = tag.parent; x && x !== this.renderBlock(); x = x.parent) {
+      const folded = ts.isJsxElement(x) && x.openingElement.tagName.getText() === 'Details';
+      const sometimes =
+        ts.isConditionalExpression(x) || ts.isFunctionLike(x) || ts.isBinaryExpression(x);
+      if (!folded && !sometimes) continue;
+      const where = folded ? '<Details> 안에 두면 접혀서' : '조건이나 함수 안에 두면 때에 따라';
+      return this.at(
+        tag,
+        'hidden_assumption',
+        `<Assumption>을 ${where} 안 보인다. 늘 보이는 자리로 뺀다`,
+      );
+    }
+  }
+
+  private checkHiddenAssumption(tag: JsxOpening): void {
+    if (/<Assumption[\s>]/.test(this.file.text)) return;
+    const texts: string[] = [];
+    const visit = (n: ts.Node): void => {
+      if (ts.isJsxText(n) || ts.isStringLiteralLike(n)) texts.push(n.text);
+      ts.forEachChild(n, visit);
+    };
+    visit(tag.parent);
+    const found = texts
+      .flatMap((t) => t.split(/(?<=[.!?])\s+/))
+      .find((t) => OWN_ASSUMPTION.test(t) && !AUTHOR.test(t));
+    if (!found) return;
+    this.at(
+      tag,
+      'hidden_assumption',
+      `접힌 설명에서만 가정을 밝힌다("${found.trim()}"). 원문에 없는데 이어 그린 흐름이나 공식은 <Assumption>에 한 문장으로 적어 늘 보이게 둔다`,
+    );
   }
 
   /** 상태의 첫값과 range의 범위는 사용자가 바꿔 보는 값이라 화면에서 늘 가정으로 표시된다 */
@@ -585,6 +659,8 @@ class Compiler {
       return;
     }
     if (this.isLocal(tag)) return;
+    if (name === 'Assumption') this.checkAssumption(tag);
+    if (name === 'Details') this.checkHiddenAssumption(tag);
     const spec = this.specOf(tag);
     if (!spec) {
       const html = /^[a-z]/.test(name) ? ' HTML 태그는 쓰지 않는다.' : '';
@@ -738,10 +814,11 @@ class Compiler {
 
   // ── 코드 내기 ───────────────────────────────────────────
 
-  private emit(): string {
+  private emit(probes?: ReadonlyMap<string, ts.Expression>): string {
     const result = ts.transform(this.file, [
       (ctx) => {
-        const visit = (n: ts.Node): ts.Node => this.rewrite(n, visit, ctx);
+        const visit = (n: ts.Node): ts.Node =>
+          (probes && this.probeNode(n, probes, visit)) ?? this.rewrite(n, visit, ctx);
         return (root) => ts.visitEachChild(root, visit, ctx);
       },
     ]);
@@ -752,6 +829,55 @@ class Compiler {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
     }).outputText;
     return `${js.replace(/^export \{\};?\s*$/m, '')}\nreturn __render;`;
+  }
+
+  /**
+   * 화면 대신 식의 값을 돌려주는 본문. 원문 값과 가정, 상태로 시작하는 이름은 `__in`이 넘긴 값으로 바꿀 수 있다.
+   * `__in`은 확인할 때만 있고 브라우저로 가는 코드에는 없다
+   */
+  private probeNode(
+    n: ts.Node,
+    probes: ReadonlyMap<string, ts.Expression>,
+    visit: (n: ts.Node) => ts.Node,
+  ): ts.Node | undefined {
+    const f = ts.factory;
+    if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) {
+      return f.createNull();
+    }
+    if (ts.isReturnStatement(n) && n.parent === this.renderBlock()) {
+      const runs = [...probes].map(([id, e]) =>
+        f.createPropertyAssignment(id, this.lazy(visit(e) as ts.Expression)),
+      );
+      return f.createReturnStatement(f.createObjectLiteralExpression(runs));
+    }
+    if (!ts.isVariableDeclaration(n) || !n.initializer || !ts.isCallExpression(n.initializer)) {
+      return undefined;
+    }
+    if (n.parent.parent.parent !== this.renderBlock()) return undefined;
+    const call = n.initializer;
+    const kind = ts.isIdentifier(call.expression) ? call.expression.text : '';
+    const given = (name: string, start: ts.Expression) =>
+      f.createCallExpression(f.createIdentifier('__in'), undefined, [
+        f.createStringLiteral(name),
+        start,
+      ]);
+    if (kind === 'useState' && ts.isArrayBindingPattern(n.name)) {
+      const first = n.name.elements[0];
+      if (!first || ts.isOmittedExpression(first) || !ts.isIdentifier(first.name)) return undefined;
+      const start = call.arguments[0]
+        ? (visit(call.arguments[0]) as ts.Expression)
+        : f.createIdentifier('undefined');
+      const pair = f.createArrayLiteralExpression([
+        given(first.name.text, start),
+        this.lazy(f.createNull()),
+      ]);
+      return f.updateVariableDeclaration(n, n.name, undefined, undefined, pair);
+    }
+    if ((kind === 'src' || kind === 'assume') && ts.isIdentifier(n.name)) {
+      const value = given(n.name.text, visit(call) as ts.Expression);
+      return f.updateVariableDeclaration(n, n.name, undefined, undefined, value);
+    }
+    return undefined;
   }
 
   private rewrite(
@@ -771,7 +897,7 @@ class Compiler {
       const value = this.compileTimeCall(n);
       if (value !== undefined) return this.json(value);
     }
-    if (ts.isBlock(n) && n.parent.parent === this.renderDecl()) {
+    if (ts.isBlock(n) && n === this.renderBlock()) {
       const marked = n.statements.flatMap((s) => {
         const line = this.lineOf(this.offsetOf(s));
         const mark = f.createExpressionStatement(

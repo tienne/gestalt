@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { diagramSchema } from '../diagram-schema.js';
 import { readRaw, type DigestStore } from '../store.js';
+import { formulaCheckSchema, hashText } from './check.js';
 import type { UiDiagnostic } from './compile.js';
+import type { ProbeTarget } from './probe.js';
 import type { SourceValues } from './source-values.js';
 
 /** 산출물 꼴이나 생성 코드의 호출 규약이 바뀌면 올린다. 다르면 다시 컴파일하라고 알린다 */
@@ -29,6 +31,12 @@ const artifactSchema = z.object({
     }),
   ),
   diagrams: z.array(diagramSchema),
+  /** 붙인 문서 글의 sha256 */
+  doc: z.string(),
+  /** 화면에 나가는 계산과 조건. 대조가 끝나지 않은 식을 화면에서 이 이름표로 부른다 */
+  formulas: z.array(z.object({ id: z.string(), label: z.string(), line: z.number() })),
+  /** 식을 원문과 맞춰 본 결과. 안 맞춰 봤으면 null */
+  check: formulaCheckSchema.nullable(),
 });
 
 export type UiArtifact = z.infer<typeof artifactSchema>;
@@ -43,7 +51,7 @@ const fileBase = (report: string, section: string) => `${report}.${section}`;
 export function saveUiArtifact(
   store: DigestStore,
   slug: string,
-  artifact: Omit<UiArtifact, 'version'>,
+  artifact: Omit<UiArtifact, 'version' | 'doc'>,
   doc: string,
 ): string {
   const dir = uiDir(store, slug);
@@ -52,7 +60,7 @@ export function saveUiArtifact(
   writeFileSync(`${base}.mdx`, doc);
   writeFileSync(
     `${base}.json`,
-    `${JSON.stringify({ version: ARTIFACT_VERSION, ...artifact }, null, 2)}\n`,
+    `${JSON.stringify({ version: ARTIFACT_VERSION, ...artifact, doc: hashText(doc) }, null, 2)}\n`,
   );
   return `${base}.json`;
 }
@@ -123,13 +131,25 @@ export function readUiArtifacts(
       skip(`원문 ${moved.address} 값이 바뀌었다`);
       continue;
     }
+    const { check } = parsed.data;
+    if (check && check.source !== now.hash()) {
+      out.warnings.push(
+        `화면 문서 ui/${name}의 계산식을 확인한 뒤에 원문이 바뀌었다. 다시 확인한다`,
+      );
+      out.map.set(key, { ...parsed.data, check: null });
+      continue;
+    }
     out.map.set(key, parsed.data);
   }
   return out;
 }
 
 export interface UiBuildResult {
-  artifact: Pick<UiArtifact, 'code' | 'first' | 'assumptions' | 'sources' | 'diagrams'> | null;
+  artifact: Pick<
+    UiArtifact,
+    'code' | 'first' | 'assumptions' | 'sources' | 'diagrams' | 'formulas'
+  > | null;
+  target: ProbeTarget;
   diagnostics: UiDiagnostic[];
 }
 
@@ -151,7 +171,15 @@ export async function buildUiDoc(doc: string, values: SourceValues): Promise<UiB
   const diagnostics = [...compiled.diagnostics, ...later].sort(
     (a, b) => a.line - b.line || a.column - b.column,
   );
-  if (diagnostics.some(isError) || !ran.first) return { artifact: null, diagnostics };
+  const target = { probe: compiled.probe, formulas: compiled.formulas, states: compiled.states };
+  if (diagnostics.some(isError) || !ran.first) return { artifact: null, target, diagnostics };
   const { code, assumptions, sources, diagrams } = compiled;
-  return { artifact: { code, first: ran.first, assumptions, sources, diagrams }, diagnostics };
+  const formulas = compiled.formulas.map(({ id, name, label, line }) => ({
+    id,
+    // 이름표를 못 찾은 식은 변수 이름이 남는다. 읽는 사람에게는 뜻이 없다
+    label: label === name ? '화면의 계산' : label,
+    line,
+  }));
+  const artifact = { code, first: ran.first, assumptions, sources, diagrams, formulas };
+  return { artifact, target, diagnostics };
 }

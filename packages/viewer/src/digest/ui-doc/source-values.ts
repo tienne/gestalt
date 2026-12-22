@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cellNumber, type LensSource } from '../lens-source.js';
 import { sourceNumbersIn } from '../lint-lens.js';
 import type { Transcript } from '../schema.js';
@@ -12,6 +13,7 @@ export type SourceLookup =
 export class SourceValues {
   private readonly known = new Set<number>();
   private readonly ocrPages: Set<number>;
+  private hashed?: string;
 
   constructor(
     private readonly transcript: Transcript,
@@ -106,6 +108,41 @@ export class SourceValues {
       label: `표 ${table.number} ${address}`,
       unit: table.unit,
     };
+  }
+
+  /** 인용할 수 있는 자리인지. 문단, 표, 표의 줄, 칸을 받는다 */
+  exists(address: string): boolean {
+    const p = /^p(\d+)$/.exec(address);
+    if (p) return Number(p[1]) < this.transcript.segments.length;
+    const m = /^([a-z][a-z0-9-]*?)(?:\.r(\d+)(?:\.c(\d+))?)?$/i.exec(address);
+    const table = m && this.source?.tables.find((t) => t.id === m[1]);
+    if (!table) return false;
+    if (m[2] === undefined) return true;
+    const row = table.rows[Number(m[2])];
+    return !!row && (m[3] === undefined || row[Number(m[3])] !== undefined);
+  }
+
+  /** 문단이나 표 칸 하나에 적힌 숫자. 없는 자리면 undefined */
+  numbersAt(address: string): number[] | undefined {
+    const p = /^p(\d+)$/.exec(address);
+    if (p) return this.paragraphNumbers(Number(p[1]));
+    const cell = /^([a-z][a-z0-9-]*)\.r(\d+)\.c(\d+)$/i.exec(address);
+    const table = cell && this.source?.tables.find((t) => t.id === cell[1]);
+    const text = table?.rows[Number(cell![2])]?.[Number(cell![3])];
+    return text === undefined ? undefined : sourceNumbersIn(text).map(Math.abs);
+  }
+
+  /** 문단 글과 표가 하나라도 바뀌면 달라진다 */
+  hash(): string {
+    this.hashed ??= createHash('sha256')
+      .update(
+        JSON.stringify([
+          this.transcript.segments.map((s) => s.text),
+          this.source?.tables.map((t) => [t.id, t.rows]) ?? [],
+        ]),
+      )
+      .digest('hex');
+    return this.hashed;
   }
 
   rowCount(tableId: string): number | undefined {

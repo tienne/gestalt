@@ -244,6 +244,7 @@ function uiRender(nodes, slots) {
       case 'Scene': return el(k, 'div', { class: 'ud-scene ud-scroll' }, [el('svg', 'svg', { class: 'ud-svg', viewBox: '0 0 ${SCENE_WIDTH} ' + (p.height || ${SCENE_HEIGHT}), role: 'img', 'aria-label': p.label || '' }, n.ch.map(shape))]);
       case 'Text': return el(k, 'div', { class: cls('ud-text', [p.tone, p.size]) }, kids(n));
       case 'Callout': return el(k, 'div', { class: cls('ud-callout', [p.tone || 'neutral']) }, [p.title ? el('title', 'b', {}, [textProp(n, 'title')]) : null, el('body', 'div', {}, kids(n))]);
+      case 'Assumption': return el(k, 'div', { class: 'ud-callout ud-callout-warning' }, [el('title', 'b', {}, ['원문에 없는 가정']), el('body', 'div', {}, kids(n))]);
       case 'Details': return el(k, 'details', { 'data-scope': 'disclosure', 'data-part': 'root', 'data-variant': 'quiet' }, [el('s', 'summary', { 'data-scope': 'disclosure', 'data-part': 'trigger' }, [textProp(n, 'summary')]), el('body', 'div', { class: 'ud-box ud-box-column ud-box-gap2' }, kids(n))], { once: p.open ? { open: '' } : {} });
       case 'Stat': return el(k, 'div', { class: cls('ud-stat', [p.tone]) }, [
         el('l', 'span', { class: 'ud-stat-label' }, [textProp(n, 'label')]),

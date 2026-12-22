@@ -134,6 +134,11 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
     help: '눈에 띄게 할 한두 문장',
     props: { tone: { type: 'enum', values: TONES }, title: { type: 'text' } },
   },
+  Assumption: {
+    children: 'any',
+    help: '원문에 없는데 화면을 그리려고 이어 붙인 흐름이나 규칙 한 문장. 늘 보이는 자리에 둔다. <Details>나 조건 안에는 못 넣는다',
+    props: {},
+  },
   Details: {
     children: 'any',
     help: '접어 두는 설명',

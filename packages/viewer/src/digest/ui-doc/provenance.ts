@@ -66,7 +66,7 @@ function conditionsAround(node: ts.Node): ts.Node[] {
   return out;
 }
 
-interface Decl {
+export interface Decl {
   name: ts.Identifier;
   /** 이 이름을 만든 변수 선언, 매개변수, 함수 */
   owner: ts.VariableDeclaration | ts.ParameterDeclaration | ts.FunctionDeclaration | ts.Node;

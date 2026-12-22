@@ -22,7 +22,8 @@ export const UI_DOC_CSS = `
 .ud-text-info,.ud-stat-info .ud-stat-value{color:var(--gestalt-color-info-text)}
 .ud-callout{border-left:3px solid var(--muted);background:var(--chip-soft);padding:6px 12px}
 .ud-callout-info{border-color:var(--gestalt-color-info-text)}.ud-callout-warning{border-color:var(--gestalt-color-warning-text)}.ud-callout-success{border-color:var(--gestalt-color-success-text)}.ud-callout-danger{border-color:var(--gestalt-color-danger-text)}
-.ud-callout p{margin:0}
+.ud-callout p,.ud-callout ul{margin:0}
+.ud-check{margin-top:8px;font-size:.88em}
 .ud-stat{display:flex;flex-direction:column;align-items:flex-start;gap:var(--gestalt-space-1)}
 .ud-stat-label{color:var(--muted);font-size:.88em}
 .ud-stat-value{font-size:1.6em;font-weight:var(--gestalt-weight-bold);line-height:1.2;font-variant-numeric:tabular-nums}
