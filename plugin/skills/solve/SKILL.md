@@ -171,7 +171,7 @@ activeForm: "{현재 단계: 실행 중 / 평가 중 / 개선 중}"
 
 | 조건 | 대응 |
 |------|------|
-| `success` (score ≥ 0.85, goalAlignment ≥ 0.80) | 루프 종료 → 완료 보고 |
+| `success` (score ≥ 0.85, goalAlignment ≥ 0.80, 실패한 명령 검사 없음) | 루프 종료 → 완료 보고 |
 | `awaiting_human` (lateral 4개 소진) | 루프를 멈추고 사람에게 묻는다 → `gate_resolve` → `nextAction`대로 이어간다 (아래 참고) |
 | `human_escalation` (사람이 `restart`나 `abort`를 고름) | 루프 종료 → 막힌 지점과 시도한 접근법 보고 |
 | `caller` (사용자가 명시적으로 중단) | 즉시 종료 |

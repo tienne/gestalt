@@ -59,6 +59,8 @@ Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않�
 - `overallScore`가 충족한 AC 비율을 넘지 못하게 막아요.
 - `evaluationResult.scoreAdjustment`에 `{ reportedScore, appliedScore, overriddenAcIds }`를 실어요.
 
+실패한 AC가 하나라도 있으면 점수가 기준을 넘어도 [성공이 아니에요](#성공-판정-기준).
+
 `passed`라고 해서 `satisfied`를 올려 주지는 않아요. 명령이 못 보는 빈틈을 호스트가 찾았을 수 있어서예요.
 
 **`judge: "human"`** 은 Call 1에 `humanPresent: true`를 넘겼을 때만 요청해요. 값이 없으면 무인이에요. 컨덕터가 배정한 워크트리에서 도는 세션은 `true`를 넘겨도 무인이에요. Call 2 응답의 `contextualContext.humanChecks`(`acId`, `criterion`, `run`, `exitCode`, `output`)를 사람에게 보여 주고 받은 답을 Call 3에 `humanVerdicts`로 `evaluationResult`와 함께 내요. 에이전트가 대신 답하면 안 돼요. 답이 빠지면 거절하고 종료 코드가 0이어도 사람의 답 없이는 통과하지 않아요. 답할 사람이 없어졌으면 `humanPresent` 없이 Call 1부터 다시 해요.
@@ -87,6 +89,8 @@ gestalt commands pending          # 기다리는 명령 보기 (--json)
 gestalt commands approve <id>     # 다음 평가부터 종료 코드로 판정
 gestalt commands reject <id>      # 계속 manual, 다시 안 올라옴
 ```
+
+컨덕터 워커 세션에서 `approve`나 `reject`를 부르면 종료 코드 1로 거절하고 아무것도 바꾸지 않아요. 답은 사람이 쓰는 터미널이나 컨덕터 세션에서 해요. `pending`은 워커에서도 돼요. 무엇을 워커로 보고 어떤 경우를 못 막는지는 [설정 문서](./configuration.md#워커-세션에서는-답하지-못한다)를 보세요.
 
 없는 id를 주면 아무것도 바꾸지 않고 종료 코드 1로 끝나요. 승인은 그 명령으로 시작하는 명령에도 통해요. 위험 패턴이 들었거나 조각으로 못 나누는 명령은 글자까지 같을 때만 통해요.
 
@@ -216,7 +220,7 @@ ges_execute({
 ## 성공 판정 기준
 
 ```
-성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80
+성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음
 ```
 
 | 조건                          |   값   | 환경변수                                  |
@@ -224,7 +228,9 @@ ges_execute({
 | `overallScore` (AC 충족 비율) | ≥ 0.85 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD`        |
 | `goalAlignment` (목표 정렬도) | ≥ 0.80 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 
-두 조건을 모두 충족하면 `status: 'success'` — Code Review 단계로 진행해요. 하나라도 미달이면 Evolve 단계로 전달해요.
+조건을 모두 충족하면 `status: 'success'` — Code Review 단계로 진행해요. 하나라도 미달이면 Evolve 단계로 전달해요.
+
+가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
 
 소스: `packages/core/src/core/constants.ts`
 

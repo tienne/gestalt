@@ -5,6 +5,7 @@ import type {
   AcCheckRun,
   AcHumanVerdict,
   EvaluationResult,
+  ExecuteSession,
   Spec,
 } from '#core/core/types.js';
 import { errorMessage } from '#core/core/errors.js';
@@ -202,8 +203,8 @@ export function applyHumanVerdicts(
 
 function failureGap(run: AcCheckRun): string {
   return run.judgedBy === 'human'
-    ? `${run.acId}: 사람이 검사 결과를 보고 실패로 판정했다`
-    : `${run.acId}: 검사 명령이 exit ${run.exitCode}로 실패했다`;
+    ? `${run.acId}: 사람이 검사 결과를 보고 실패로 판정했다(${run.run})`
+    : `${run.acId}: 검사 명령이 exit ${run.exitCode}로 실패했다(${run.run})`;
 }
 
 /**
@@ -244,4 +245,19 @@ export function enforceAcCheckResults(
       overriddenAcIds: [...overridden],
     },
   };
+}
+
+/**
+ * 가장 최근 평가에서 명령 검사에 실패한 AC가 있는지 본다. 있으면 점수가 기준을 넘어도 성공이 아니다.
+ *
+ * 재평가를 시작하면 acCheckRuns가 새 판정으로 바뀌어 결과 칸이 비고 evaluationResult는 앞 평가 것이 남는다.
+ * 그사이 앞 평가의 점수만 보고 성공으로 끝나지 않게 scoreAdjustment도 본다. 이 칸은 실패한 검사가 있을 때만 서버가 만든다.
+ */
+export function hasFailedAcCheck(
+  session: Pick<ExecuteSession, 'acCheckRuns' | 'evaluationResult'>,
+): boolean {
+  return (
+    (session.acCheckRuns ?? []).some((r) => r.result === 'failed') ||
+    session.evaluationResult?.scoreAdjustment !== undefined
+  );
 }

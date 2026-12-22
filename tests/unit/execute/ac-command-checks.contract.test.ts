@@ -37,6 +37,9 @@ interface Reply {
   error?: string;
   stage?: string;
   message?: string;
+  hint?: string;
+  terminationReason?: string;
+  evolveContext?: { evolvePrompt: string };
   nextAction?: string;
   structuralContext?: {
     commands: { name: string; command: string }[];
@@ -151,7 +154,12 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
   }
 
   /** 평가를 끝까지 돌리고 완료 응답을 돌려준다 */
-  async function finish(sessionId: string, first: Reply, exitCodes?: Record<string, number>) {
+  async function finish(
+    sessionId: string,
+    first: Reply,
+    exitCodes?: Record<string, number>,
+    overallScore?: number,
+  ) {
     const second = await call({
       action: 'evaluate',
       sessionId,
@@ -163,7 +171,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       action: 'evaluate',
       sessionId,
       cwd: repo.root,
-      evaluationResult: verdict(count),
+      evaluationResult: verdict(count, overallScore),
     });
   }
 
@@ -514,6 +522,97 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     });
     expect(res.acCheckRuns!.map((r) => r.result)).toEqual(['passed', 'manual']);
     expect(res.decisions).toHaveLength(1);
+  });
+
+  describe('성공 판정', () => {
+    const TEN = [commandAc(TRUSTED), ...Array.from({ length: 9 }, (_, i) => `수동 AC ${i}`)];
+
+    /** AC 하나를 고친 패치를 넣고 영향받은 태스크를 다시 끝낸다 */
+    async function patchAndRedo(sessionId: string) {
+      const patched = await call({
+        action: 'evolve_patch',
+        sessionId,
+        specPatch: {
+          acceptanceCriteria: [
+            { id: 'AC-1', ...(commandAc(TRUSTED) as object), criterion: '빌드가 끝까지 된다' },
+            ...TEN.slice(1).map((criterion, i) => ({ id: `AC-${i + 2}`, criterion })),
+          ],
+        },
+      });
+      expect(patched.error).toBeUndefined();
+      for (const taskId of patched.impactedTaskIds!) {
+        const r = fx.engine.submitReExecuteTaskResult(sessionId, {
+          taskId,
+          status: 'completed',
+          output: 'ok',
+          artifacts: [],
+        });
+        if (!r.ok) throw r.error;
+      }
+    }
+
+    it('10개 중 하나만 검사에 실패해 점수가 0.9여도 성공이 아니고 다음 평가에서 통과하면 성공이다', async () => {
+      const { sessionId } = await executing(TEN);
+      const failed = await finish(sessionId, await evaluate(sessionId), { 'AC-1': 1 });
+      expect(failed.evaluationResult!.overallScore).toBe(0.9);
+      expect(failed.nextAction).toBe('evolve');
+      expect(failed.hint).toContain(`AC-1: ${TRUSTED}`);
+
+      const evolving = await call({ action: 'evolve', sessionId });
+      expect(evolving.terminationReason).toBeUndefined();
+      expect(JSON.stringify(evolving)).toContain(`exit 1로 실패했다(${TRUSTED})`);
+
+      await patchAndRedo(sessionId);
+      const passed = await finish(sessionId, await evaluate(sessionId));
+      expect(passed.acCheckRuns![0]).toMatchObject({ result: 'passed' });
+      expect(passed).not.toHaveProperty('nextAction');
+      expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe('success');
+    });
+
+    it('재평가를 시작만 하고 evolve를 불러도 앞 평가의 점수로 성공하지 않는다', async () => {
+      const { sessionId } = await executing(TEN);
+      await finish(sessionId, await evaluate(sessionId), { 'AC-1': 1 });
+      await call({ action: 'evolve', sessionId });
+      await patchAndRedo(sessionId);
+      await evaluate(sessionId);
+      expect(runs(sessionId)[0]).not.toHaveProperty('result');
+      const res = await call({ action: 'evolve', sessionId });
+      expect(res.terminationReason).not.toBe('success');
+    });
+
+    it('사람이 실패로 판정한 AC도 성공을 막는다', async () => {
+      const { sessionId } = await executing([commandAc(TRUSTED, 'human'), ...TEN.slice(1)]);
+      const first = await evaluate(sessionId, true);
+      await call({
+        action: 'evaluate',
+        sessionId,
+        structuralResult: structural(first, reported(first)),
+      });
+      const done = await call({
+        action: 'evaluate',
+        sessionId,
+        evaluationResult: verdict(10),
+        humanVerdicts: [{ acId: 'AC-1', passed: false }],
+      });
+      expect(done.evaluationResult!.overallScore).toBe(0.9);
+      expect(done.nextAction).toBe('evolve');
+      expect((await call({ action: 'evolve', sessionId })).terminationReason).toBeUndefined();
+    });
+
+    it('manual로 낮춘 명령만 있으면 막지 않는다', async () => {
+      const { sessionId } = await executing([commandAc(UNKNOWN), ...TEN.slice(1)]);
+      const done = await finish(sessionId, await evaluate(sessionId), {}, 0.9);
+      expect(done.acCheckRuns!.map((r) => r.result)).toEqual(['manual']);
+      expect(done).not.toHaveProperty('nextAction');
+      expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe('success');
+    });
+
+    it('검사 기록이 없던 예전 세션은 점수로만 판정한다', async () => {
+      const { sessionId } = await executing(['수동 AC']);
+      await finish(sessionId, await evaluate(sessionId), {}, 0.9);
+      delete fx.engine.getSession(sessionId).acCheckRuns;
+      expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe('success');
+    });
   });
 
   describe('패치 뒤 재평가', () => {

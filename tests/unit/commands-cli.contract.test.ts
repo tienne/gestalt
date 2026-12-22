@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { commandRecordsPath, readCommandRecords } from '#engine/execute/command-trust/approvals.js';
 import {
   listPendingCommands,
@@ -12,6 +13,7 @@ import {
   createRepo,
   type FixtureRepo,
 } from '../../packages/engine/tests/unit/execute/command-trust/fixture-repo.js';
+import { order, worker } from '../../packages/conductor/tests/unit/conductor/fixtures.js';
 import { createCli } from '../../src/cli/index.js';
 
 describe('gestalt commands', { timeout: 30_000 }, () => {
@@ -26,6 +28,9 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
     home = resolve('.gestalt-test', `commands-cli-${randomUUID()}`);
     mkdirSync(home, { recursive: true });
     process.env['GESTALT_HOME'] = home;
+    // 이 테스트를 워커 세션에서 돌려도 결과가 같아야 한다
+    vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', undefined);
+    vi.stubEnv('GESTALT_CONDUCTOR_STATE_DIR', join(home, 'conductor'));
     process.exitCode = undefined;
     [stdout, stderr] = [[], []];
     vi.spyOn(console, 'log').mockImplementation((line) => void stdout.push(String(line)));
@@ -36,6 +41,7 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     process.exitCode = undefined;
     repo.cleanup();
     rmSync(home, { recursive: true, force: true });
@@ -103,5 +109,83 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
     expect(stderr.join('\n')).toContain('cmd-none');
     expect(readFileSync(pendingCommandsPath(), 'utf-8')).toBe(before);
     expect(existsSync(commandRecordsPath())).toBe(false);
+  });
+
+  describe.each(['approve', 'reject'])('워커 세션의 %s', (sub) => {
+    const stateDir = () => join(home, 'conductor');
+
+    async function expectRefused(reason: string) {
+      const id = addPending('./x.sh', ['AC-1']);
+      const before = readFileSync(pendingCommandsPath(), 'utf-8');
+      await cli(sub, id);
+      expect(process.exitCode).toBe(1);
+      expect(stderr.join('\n')).toContain(reason);
+      expect(readFileSync(pendingCommandsPath(), 'utf-8')).toBe(before);
+      expect(existsSync(commandRecordsPath())).toBe(false);
+      return id;
+    }
+
+    async function expectAnswered() {
+      await cli(sub, addPending('./x.sh', ['AC-1']));
+      expect(stderr).toEqual([]);
+      expect(process.exitCode).toBeUndefined();
+      expect(listPendingCommands()).toEqual([]);
+    }
+
+    /** 워커가 도는 워크트리 경로를 돌려준다 */
+    function startWorker(): string {
+      const worktree = join(home, 'wt', 'ord-1');
+      mkdirSync(join(worktree, 'src'), { recursive: true });
+      const store = ConductorStore.open(stateDir());
+      store.addOrder(order({ id: 'ord-1' }));
+      store.startWorker(worker('ord-1', { id: 'wrk-g', kind: 'git-worktree', handle: worktree }));
+      return worktree;
+    }
+
+    it('워커 환경 변수가 있으면 거절하고 사람이 답할 자리를 알려 준다. pending은 된다', async () => {
+      vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', 'wrk-1');
+      const id = await expectRefused('wrk-1');
+      expect(stderr.join('\n')).toContain(`gestalt commands ${sub} ${id}`);
+      process.exitCode = undefined;
+      expect(await cli('pending')).toContain(id);
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('살아 있는 워커의 워크트리 안이면 거절한다', async () => {
+      const worktree = startWorker();
+      vi.spyOn(process, 'cwd').mockReturnValue(join(worktree, 'src'));
+      await expectRefused('wrk-g');
+    });
+
+    it('워커가 있어도 그 워크트리 밖이면 받는다', async () => {
+      startWorker();
+      await expectAnswered();
+    });
+
+    it('상태 저장소가 없으면 받고 저장소를 만들지 않는다', async () => {
+      await expectAnswered();
+      expect(existsSync(stateDir())).toBe(false);
+    });
+
+    it.each<[string, () => void]>([
+      ['저장소 자리가 파일이면', () => writeFileSync(stateDir(), '')],
+      [
+        'base.json이 깨졌으면',
+        () => {
+          mkdirSync(stateDir());
+          writeFileSync(join(stateDir(), 'base.json'), '{');
+        },
+      ],
+      [
+        'segments를 못 읽으면',
+        () => {
+          mkdirSync(stateDir());
+          writeFileSync(join(stateDir(), 'segments'), '');
+        },
+      ],
+    ])('%s 이유를 알리고 거절한다', async (_name, breakStore) => {
+      breakStore();
+      await expectRefused('컨덕터 상태 저장소를 못 읽어서');
+    });
   });
 });
