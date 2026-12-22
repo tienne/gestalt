@@ -10,7 +10,7 @@ const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
 /** 레시피 밖의 줄과 그 줄에서 시작해 다음 줄로 이어지는 주석. make는 셸과 달리 주석 끝의 역슬래시도 다음 줄로 잇는다 */
 const MAKE_CONTINUED_COMMENT = /^(?!\t)((?:[^#\n\\]+|\\(?:\r?\n|.))*)(#(?:.*\\\r?\n)+.*)?/gm;
 
-const MAKE_DEFINE = /^\s*(?:(?:override|export|private)\s+)*define(?:\s|\\|$)/;
+const MAKE_DEFINE = /^\s*(?:(?:override|export|unexport|private)\s+)*define(?:\s|\\|$)/;
 
 /**
  * define으로 볼 수 있는 줄부터 파일 끝까지 버린다. 본문은 변수 값인데 `Usage:` 다음에 탭으로 들여 쓴 줄이 있으면

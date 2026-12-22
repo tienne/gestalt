@@ -702,6 +702,8 @@ describe('빌드 파일', () => {
     'override define HELP',
     'export define HELP =',
     'private define HELP',
+    'unexport define HELP',
+    'override unexport define HELP',
     '  define HELP',
     '\tdefine HELP',
     '\uFEFFdefine HELP',
