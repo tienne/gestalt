@@ -133,8 +133,8 @@ interface GestaltConfig {
 | `GESTALT_REASONING_MODEL`                 | `"fable"` \| `"opus"` \| `"sonnet"` \| `"haiku"`     | `"fable"`                   | 스펙 생성과 실행 플래닝의 깊은 추론에 쓸 Agent 서브에이전트 모델. Interview는 대상이 아님                                                                                                                                                     |
 | `GESTALT_REASONING_MODEL_FALLBACK`        | `"fable"` \| `"opus"` \| `"sonnet"` \| `"haiku"`     | `"opus"`                    | 위 모델을 Agent 도구가 지원하지 않을 때 쓸 폴백 모델                                                                                                                                                                                          |
 | `GESTALT_NOTIFICATIONS`                   | boolean                                              | `false`                     | 완료/실패 시 OS 알림 전송 여부 (`"true"` 문자열로 설정)                                                                                                                                                                                       |
-| `GESTALT_CODE_GRAPH_HOOKS`                | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | Claude Code 플러그인 훅의 코드 그래프 자동 주입을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [Claude Code 훅 (자동 주입)](./code-graph.md#claude-code-훅-자동-주입)                         |
-| `GESTALT_WEBFETCH_CACHE`                  | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | WebFetch 디스크 캐시 훅을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [WebFetch 디스크 캐시](./webfetch-cache.md)                                                                            |
+| `GESTALT_CODE_GRAPH_HOOKS`                | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | Claude Code 플러그인 훅의 코드 그래프 자동 주입을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [Claude Code 훅 (자동 주입)](./code-graph.md#claude-code-훅-자동-주입)         |
+| `GESTALT_WEBFETCH_CACHE`                  | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | WebFetch 디스크 캐시 훅을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [WebFetch 디스크 캐시](./webfetch-cache.md)                                                            |
 | `GESTALT_CONDUCTOR_MAX_WORKERS`           | number                                               | —                           | 옛 동시 워커 상한. 받아 두기만 하고 스케줄러는 안 본다. 유형별 상한은 `conductor.workerLimits`로 정한다                                                                                                                                       |
 | `GESTALT_DB_PATH`                         | string                                               | `"~/.gestalt/events.db"`    | SQLite 이벤트 스토어 파일 경로                                                                                                                                                                                                                |
 | `GESTALT_SKILLS_DIR`                      | string                                               | `"skills"`                  | 스킬 SKILL.md 파일들이 위치한 디렉터리                                                                                                                                                                                                        |
@@ -296,7 +296,9 @@ Desktop/IDE의 이름은 캡처하지 않았다.
       "readyPath": "/",
       "readyTimeoutSec": 300
     },
-    "routes": [{ "files": "src/pages/list/**", "path": "/list", "states": ["빈 목록", "항목 20개"] }],
+    "routes": [
+      { "files": "src/pages/list/**", "path": "/list", "states": ["빈 목록", "항목 20개"] }
+    ],
     "viewport": "1280x800"
   }
 }
@@ -578,8 +580,16 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 - 거절한 명령이 조각으로 든 명령: `pnpm test && pnpm ship`
 - 따옴표나 공백 표기만 바꾼 명령: `pnpm 'ship'`
 - 같은 스크립트를 다른 꼴로 부른 명령: `pnpm run ship`
+- 옵션 뒤에 거절한 이름이 있는 명령: `pnpm --reporter silent ship`
 
 `X=1` 같은 환경 변수 대입이나 `env`, `exec`, `sudo`처럼 앞에 붙은 말은 그 옵션과 옵션 값까지 걷고 비교한다. `sudo -u deploy pnpm ship`을 거절하면 `pnpm ship`도 막힌다. 다만 `command -v`, `sudo -l`, `sudo -e`, `env -S`처럼 뒤에 온 명령을 안 돌리거나 다르게 읽는 옵션이 있으면 걷지 않는다. 같은 스크립트 파일을 부르는 두 꼴(`./scripts/x.sh`, `bash scripts/x.sh`)도 같게 본다.
+
+옵션이 값을 받는지는 따로 따지지 않는다. 옵션 뒤의 단어 가운데 하나라도 거절한 스크립트나 파일, 타깃 이름과 같으면 막는다. `bash scripts/deploy.sh`를 거절하면 `bash -eo pipefail scripts/deploy.sh`도 막힌다. 그래서 이름이 인자로만 든 명령도 막힌다. `pnpm ship`을 거절하면 `git log --grep ship`이, `pnpm test`를 거절하면 하위 패키지의 `pnpm -C apps/web test`가 함께 막힌다. 이런 명령을 돌려야 하면 그 문자열을 승인한다. 비교할 때 아래도 같이 본다.
+
+- `make`와 `just`는 뒤에 온 단어를 전부 타깃으로 본다. `make deploy`를 거절하면 `make e2e deploy`도 막힌다
+- `docker`, `kubectl`, `git`처럼 무엇을 돌리는지 가리지 못하는 도구는 같은 도구를 부를 때만 본다
+- 인자까지 적어 거절하면 그 인자가 다 든 명령을 막는다. 인자 순서와 `--env=prod`, `--env prod`의 차이는 안 본다
+- 하위 패키지를 골라 거절하면 그 패키지를 고른 명령만 막는다. `pnpm -C apps/web test`를 거절해도 `pnpm test`는 막지 않는다
 
 이어 붙인 명령을 거절하면 조각이 전부 든 명령을 막고 안의 조각 하나는 따로 판정한다. `pnpm build && pnpm ship`을 거절해도 `pnpm build`는 막지 않는다.
 
@@ -618,7 +628,7 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 - 빌드 파일: Makefile 타깃(`make <타깃>`), justfile 레시피(`just <레시피>`)와 각 본문의 명령, Dockerfile의 `RUN` 명령
 - 소스: JavaScript와 TypeScript 파일의 `execSync('...')` 문자열
 
-heredoc 본문은 명령으로 안 읽는다. Makefile은 `define`으로 시작하는 줄이 나오면 `endef`가 있어도 거기서부터 파일 끝까지 안 읽는다. `override define`처럼 앞에 말이 붙거나 탭으로 들여 쓴 줄도 같다. `define` 뒤에 있는 타깃을 자동으로 믿게 하려면 `trustedCommands`에 적는다.
+heredoc 본문은 명령으로 안 읽는다. Makefile은 `define` 블록을 여는 줄이 나오면 `endef`가 있어도 거기서부터 파일 끝까지 안 읽는다. `override define`처럼 앞에 말이 붙거나 탭으로 들여 쓴 줄도 같다. `define` 뒤에 있는 타깃을 자동으로 믿게 하려면 `trustedCommands`에 적는다.
 
 따옴표나 괄호가 줄 안에서 안 닫히거나 `$((1 << 2))`처럼 heredoc인지 확실하지 않은 줄이 나오면 그 뒤는 명령인지 문자열인지 알 수 없어서 파일 끝까지 건너뛴다. 다만 다음 파일은 건너뛰는 범위가 다르다.
 
@@ -655,7 +665,9 @@ heredoc 본문은 명령으로 안 읽는다. Makefile은 `define`으로 시작�
 
 시작 커밋에서 읽는 건 명령 이름이다. 그 커밋에 있던 `package.json` 스크립트나 셸 스크립트, Makefile 레시피의 본문을 실행 중에 고치면 같은 이름의 명령은 그대로 믿고 바뀐 본문이 돈다.
 
-거절은 못 알아보는 표기가 있다. 변수나 `$'\x73hip'`처럼 셸이 풀어야 아는 단어, `pnpm exec pnpm ship`처럼 다른 명령을 거쳐 부르는 꼴은 거절한 명령과 같은 명령으로 알아보지 못할 수 있다. 셸이 풀어야 하는 명령은 단순하지 않아서 같은 문자열을 승인했을 때만 믿는다. 다른 명령을 거치는 꼴은 목록의 항목으로 시작하지 않으면 모르는 명령이다.
+`make`와 `just`는 뒤에 온 단어도 타깃으로 돌리지만 판정은 인자로 본다. `make e2e`를 믿으면 `make e2e deploy`도 믿는다. `make deploy`를 거절해 두면 막힌다.
+
+거절은 못 알아보는 표기가 있다. 변수나 `$'\x73hip'`처럼 셸이 풀어야 아는 단어, `pnpm exec pnpm ship`처럼 옵션 없이 다른 명령을 거쳐 부르는 꼴, `cd scripts && bash deploy.sh`처럼 `cd`로 옮겨 부르는 꼴은 거절한 명령과 같은 명령으로 알아보지 못할 수 있다. 셸이 풀어야 하는 명령은 단순하지 않아서 같은 문자열을 승인했을 때만 믿는다. 다른 명령을 거치는 꼴은 목록의 항목으로 시작하지 않으면 모르는 명령이다.
 
 ---
 
