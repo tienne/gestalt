@@ -176,6 +176,13 @@ ${body}
     ).toContain('dead_control');
   });
 
+  it('처음 값으로 되돌리는 버튼은 다른 조작을 옮긴 뒤에 본다', async () => {
+    const doc = (onClick: string) =>
+      `{@body const [n, setN] = useState(1)}\n\n<Slider label="값" min={1} max={9} value={n} onChange={setN} />\n\n<Button onClick={() => ${onClick}}>처음으로</Button>`;
+    expect(await run(doc('setN(1)'))).toEqual([]);
+    expect(await run(doc('{}'))).toContain('dead_control');
+  });
+
   it('끝나지 않는 반복을 끊는다', async () => {
     const got = await runUiDoc('const __render = () => { while (true) {} }; return __render;');
     expect(got.first).toBeNull();

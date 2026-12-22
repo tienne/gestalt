@@ -85,13 +85,7 @@ function readTree(raw: string): { nodes: UiTreeNode[] | null; errors: RuntimeIss
  * 브라우저를 열기 전에 실행 오류와 NaN, 끝나지 않는 반복을 줄 번호와 함께 돌려준다
  */
 export async function runUiDoc(code: string): Promise<UiRunResult> {
-  const QuickJS = await quickjs();
-  const runtime = QuickJS.newRuntime();
-  runtime.setMemoryLimit(MEMORY_BYTES);
-  runtime.setMaxStackSize(MIB);
-  let deadline = 0;
-  runtime.setInterruptHandler(() => Date.now() > deadline);
-  const context = runtime.newContext();
+  const box = await openSandbox();
   const seen = new Set<string>();
   const diagnostics: UiDiagnostic[] = [];
   const report = (issue: RuntimeIssue, during: string, severity: UiDiagnostic['severity']) => {
@@ -109,7 +103,7 @@ export async function runUiDoc(code: string): Promise<UiRunResult> {
   };
   const step = (js: string, during: string, line: number): UiTreeNode[] | null => {
     try {
-      const raw = evaluate(context, js, () => (deadline = Date.now() + RUN_TIMEOUT_MS));
+      const raw = box.run(js);
       const got = readTree(raw);
       got.errors.forEach((x) => report({ ...x, line: x.line || line }, during, 'error'));
       sceneIssues(got.nodes ?? []).forEach((x) => report(x, during, 'error'));
@@ -121,6 +115,26 @@ export async function runUiDoc(code: string): Promise<UiRunResult> {
     }
   };
   let lastRaw: string | null = null;
+  const fire = (control: Control, arg: unknown): UiTreeNode[] | null => {
+    const during = `<${control.name}>에 ${arg === undefined ? '클릭' : JSON.stringify(arg)}을 넣었을 때`;
+    const call = `__ui.fire(${JSON.stringify(control.id)}, ${JSON.stringify(arg) ?? 'undefined'})`;
+    return step(call, during, control.line);
+  };
+  /** 처음 값으로 되돌리는 버튼은 다른 조작을 옮겨 놓아야 바뀌는 게 보인다 */
+  const wakes = (button: Control, others: Control[]): boolean => {
+    for (const other of others) {
+      const start = other.args.at(-1);
+      if (
+        !fire(
+          other,
+          other.args.find((x) => x !== start),
+        )
+      )
+        return false;
+    }
+    const before: string | null = lastRaw;
+    return fire(button, undefined) !== null && lastRaw !== before;
+  };
   try {
     const boot = `${UI_RUNTIME_JS}\nvar __ui = createUiRuntime(${programExpression(code)});`;
     const nodes = step(`${boot}\n__ui.paint()`, '', 1);
@@ -128,6 +142,8 @@ export async function runUiDoc(code: string): Promise<UiRunResult> {
     const first = lastRaw;
 
     const done = new Set<string>();
+    const still: Control[] = [];
+    const movable: Control[] = [];
     let events = 0;
     let queue = controlsOf(nodes);
     // 조작하고 나서야 나타나는 컨트롤이 있어 한 바퀴 더 돈다
@@ -140,37 +156,56 @@ export async function runUiDoc(code: string): Promise<UiRunResult> {
         for (const arg of control.args) {
           if (events++ >= MAX_EVENTS) return { first, diagnostics };
           const before: string | null = lastRaw;
-          const during = `<${control.name}>에 ${arg === undefined ? '클릭' : JSON.stringify(arg)}을 넣었을 때`;
-          const call = `__ui.fire(${JSON.stringify(control.id)}, ${JSON.stringify(arg) ?? 'undefined'})`;
-          const next = step(call, during, control.line);
+          const next = fire(control, arg);
           if (!next) return { first, diagnostics };
           if (lastRaw !== before) moved = true;
           later.push(...next);
         }
-        if (!moved) {
-          report(
-            {
-              code: 'dead_control',
-              line: control.line,
-              where: `<${control.name}>`,
-              message: '조작해도 화면이 바뀌지 않는다. 상태를 화면에 이었는지 본다',
-            },
-            '',
-            'error',
-          );
-        }
+        if (!moved) still.push(control);
+        else if (control.args.some((x) => x !== undefined)) movable.push(control);
       }
       queue = controlsOf(later);
     }
+    for (const control of still) {
+      if (control.name === 'Button' && wakes(control, movable)) continue;
+      const where = `<${control.name}>`;
+      const message = '조작해도 화면이 바뀌지 않는다. 상태를 화면에 이었는지 본다';
+      report({ code: 'dead_control', line: control.line, where, message }, '', 'error');
+    }
     return { first, diagnostics };
   } finally {
-    context.dispose();
-    runtime.dispose();
+    box.close();
   }
 }
 
-function evaluate(context: QuickJSContext, js: string, arm: () => void): string {
-  arm();
+export interface Sandbox {
+  /** 마지막 식이 글자여야 한다 */
+  run(js: string): string;
+  close(): void;
+}
+
+/** 파일이나 네트워크에 닿지 못하는 QuickJS 하나. 메모리와 시간에 상한이 있다 */
+export async function openSandbox(): Promise<Sandbox> {
+  const QuickJS = await quickjs();
+  const runtime = QuickJS.newRuntime();
+  runtime.setMemoryLimit(MEMORY_BYTES);
+  runtime.setMaxStackSize(MIB);
+  let deadline = 0;
+  runtime.setInterruptHandler(() => Date.now() > deadline);
+  const context = runtime.newContext();
+  return {
+    run(js) {
+      deadline = Date.now() + RUN_TIMEOUT_MS;
+      return evaluate(context, js);
+    },
+    close() {
+      context.dispose();
+      runtime.dispose();
+    },
+  };
+}
+
+function evaluate(context: QuickJSContext, js: string): string {
   const result = context.evalCode(js, 'ui-doc.js');
   if (result.error) {
     const message = dumpError(context.dump(result.error));
