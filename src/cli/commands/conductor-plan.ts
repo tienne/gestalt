@@ -143,7 +143,8 @@ function receipt(dir: string, prepared: PreparedPlan) {
   const ref = preparedPlanSourceRef(prepared.plan.planId);
   const order = store.findOrderBySourceRef(ref);
   if (order) {
-    if (!isDeepStrictEqual(order.preparedPlan, prepared))
+    // acId를 저장하기 전에 접수한 주문도 같은 계획으로 보이게 양쪽을 같은 스키마로 읽어 견준다
+    if (!order.preparedPlan || !isDeepStrictEqual(readPreparedPlan(order.preparedPlan), prepared))
       throw new Error('같은 계획 ID가 다른 주문에 이미 연결돼 있어요');
     // 이전 주문의 접수 기록을 되읽을 때도 원본 계획의 실행 목적지를 복구한다.
     confirmOrderDestination(dir, prepared.plan.planId, order.id);

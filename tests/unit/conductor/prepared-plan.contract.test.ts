@@ -474,6 +474,30 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     },
   );
 
+  it('acId를 저장하기 전에 접수한 주문도 같은 계획의 주문으로 알아본다', async () => {
+    changeBotOwner(stateDir, undefined, owner);
+    const { sessionId } = fx.plannedSession(undefined, undefined, dir);
+    const prepared = prepareOrderPlan(fx.engine.getSession(sessionId), 'acme/app');
+    const legacy = structuredClone(prepared) as unknown as {
+      plan: { classifiedACs: { acId?: string }[]; atomicTasks: { sourceACIds?: string[] }[] };
+    };
+    for (const c of legacy.plan.classifiedACs) delete c.acId;
+    for (const t of legacy.plan.atomicTasks) delete t.sourceACIds;
+    const prior = fixtureOrder({
+      sourceRef: preparedPlanSourceRef(prepared.plan.planId),
+      scope: 'approval',
+      preparedPlan: legacy as never,
+    });
+    ConductorStore.open(stateDir).append({
+      type: 'order-added',
+      at: prior.createdAt,
+      order: prior,
+    });
+
+    await submit(sessionId, '--repo', 'acme/app', '--check');
+    expect(last()).toMatchObject({ status: 'accepted', orderId: prior.id });
+  });
+
   it.each(['start-first', 'concurrent'])(
     '기존 주문이 %s로 복구 조회보다 먼저 성립했으면 새 로컬 실행을 막는다',
     async (timing) => {
