@@ -94,7 +94,7 @@ export function buildEscalationContext(
 
   const unsatisfiedACs = evaluationResult.verifications
     .filter((v) => !v.satisfied)
-    .map((v) => `AC[${v.acIndex}]: ${v.gaps.join(', ')}`);
+    .map((v) => `${v.acId ?? `AC[${v.acIndex}]`}: ${v.gaps.join(', ')}`);
 
   const firstUnsatisfiedAC = unsatisfiedACs[0];
   const recommendedSolutions = [
