@@ -209,6 +209,36 @@ describe('mergeCriteriaPatch', () => {
     expect(changes).toEqual({ added: [], removed: [], modified: ['AC-1'] });
   });
 
+  it('verifyBy와 check를 함께 바꾸면 새 값을 그대로 쓴다', () => {
+    const current: AcceptanceCriterion[] = [
+      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+    ];
+    const { next, changes } = mergeCriteriaPatch(
+      current,
+      [{ id: 'AC-1', criterion: '빌드된다', verifyBy: 'test', check: 'tests/build.test.ts' }],
+      1,
+    );
+    expect(next).toEqual([
+      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'test', check: 'tests/build.test.ts' },
+    ]);
+    expect(changes).toEqual({ added: [], removed: [], modified: ['AC-1'] });
+  });
+
+  it('새 레코드의 verifyBy와 check를 남긴다', () => {
+    const { next, changes } = mergeCriteriaPatch(
+      threeAcs(),
+      ['가', '나', '다', { criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' }],
+      3,
+    );
+    expect(next[3]).toEqual({
+      id: 'AC-4',
+      criterion: '빌드된다',
+      verifyBy: 'command',
+      check: 'pnpm build',
+    });
+    expect(changes).toEqual({ added: ['AC-4'], removed: [], modified: [] });
+  });
+
   it('현재 스펙에 없는 id는 그 id를 오류 문구에 싣고 거부한다', () => {
     expect(findCriteriaPatchErrors(threeAcs(), [{ id: 'AC-9', criterion: '가' }])[0]).toContain(
       'AC-9',
