@@ -85,4 +85,33 @@ describe('AC 레코드를 싣는 프롬프트', () => {
       expect(prompts[name]!()).toContain(AC_PATCH_CHECK_RULE);
     }
   });
+
+  // 예시에 verifyBy: manual이 있으면 LLM이 그대로 베껴서 유지하는 AC의 `check`가 지워진다
+  it('evolve와 lateral 예시는 유지하는 AC에 verifyBy를 싣지 않는다', () => {
+    for (const name of ['evolve', 'lateral'] as const) {
+      const prompt = prompts[name]!();
+      expect(prompt).toContain('{"id": "AC-1", "criterion": "kept or modified AC"}');
+      expect(prompt).toContain('omit verifyBy and check so the current values are preserved');
+      expect(prompt).toContain('Never downgrade verifyBy to manual');
+    }
+  });
+
+  it('acText에는 문장만 적으라고 알린다', () => {
+    expect(prompts['figure-ground']!()).toContain('without the [n] AC-x (method) prefix');
+  });
+
+  it('들여쓴 여러 줄 문장을 acText로 옮겨 적어도 분류를 찾는다', () => {
+    const multiline: Spec = {
+      ...spec,
+      acceptanceCriteria: normalizeAcceptanceCriteria(['첫 줄\n둘째 줄']),
+    };
+    const prompt = buildContextualEvaluationPrompt(
+      multiline,
+      [{ ...classified[0]!, acText: '첫 줄\n      둘째 줄' }],
+      [],
+      { commands: [], allPassed: true },
+    );
+    expect(prompt).toContain('(figure/high)');
+    expect(prompt).not.toContain('(unclassified)');
+  });
 });

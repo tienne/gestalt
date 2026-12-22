@@ -114,6 +114,25 @@ describe('PassthroughSpecGenerator', () => {
     }
   });
 
+  it('validateAndStore는 문자열과 레코드 AC를 id가 붙은 레코드로 저장한다', () => {
+    const session = makeSession();
+    const result = generator.validateAndStore(session, {
+      ...validExternalSpec,
+      acceptanceCriteria: ['A', { criterion: 'B', verifyBy: 'command', check: 'pnpm build' }],
+    });
+
+    const expected = [
+      { id: 'AC-1', criterion: 'A', verifyBy: 'manual' },
+      {
+        id: 'AC-2',
+        criterion: 'B',
+        verifyBy: 'command',
+        check: { run: 'pnpm build', judge: 'exit-code' },
+      },
+    ];
+    expect(result.ok && result.value.spec.acceptanceCriteria).toEqual(expected);
+  });
+
   it('validateAndStore with invalid spec returns Zod error', () => {
     const session = makeSession();
     const invalidSpec = {

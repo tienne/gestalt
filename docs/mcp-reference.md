@@ -316,9 +316,9 @@ ges_generate_spec({
 | `ontologySchema.relations` | `Relation[]` | Y | `{ from, to, type }` |
 | `gestaltAnalysis` | `Analysis[]` | Y | `{ principle, finding, confidence? }` — principle: `closure \| proximity \| similarity \| figure_ground \| continuity` |
 
-응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d*$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다.
+응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다.
 
-`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 줄바꿈이 들었거나 500자를 넘는 `run`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
+`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 500자를 넘는 `run`, 줄바꿈이나 제어문자, 눈에 안 보이는 문자(U+202E, U+3164, 이모지에 붙는 U+FE0F 등)가 든 `check`, 일반 공백이 아닌 공백(U+00A0, U+3000 등)이 든 `run`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
 
 ```json
 {
@@ -669,7 +669,7 @@ ges_execute({
 
 ### `evolve_patch` — AC 패치 규칙
 
-`evolve_patch`의 `specPatch.acceptanceCriteria`와 `evolve_lateral_result`의 `lateralResult.specPatch.acceptanceCriteria`에는 패치 뒤의 AC 목록 전체를 싣는다. 항목은 문자열이나 `{ id?, criterion, verifyBy?, check? }` 레코드다. 서버는 항목을 현재 스펙의 AC와 맞춰 다음 목록을 만들고 순서는 패치를 따른다.
+`evolve_patch`의 `specPatch.acceptanceCriteria`와 `evolve_lateral_result`의 `lateralResult.specPatch.acceptanceCriteria`에는 패치 뒤의 AC 목록 전체를 싣는다. 항목은 문자열이나 `{ id?, criterion, verifyBy?, check? }` 레코드다. 서버는 항목을 현재 스펙의 AC와 맞춰 패치를 적용한 뒤의 AC 목록을 만든다. 순서는 패치를 따른다.
 
 | 항목 | 결과 |
 |------|------|
@@ -678,7 +678,7 @@ ges_execute({
 | 현재 AC의 `criterion`과 글자까지 같은 문자열 | 그 AC를 id, `verifyBy`, `check`째로 남긴다. 문자열만 보내던 옛 스킬과 맞추려는 호환이다 |
 | 그 밖의 문자열 | 새 `manual` AC다 |
 
-패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. `check`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다.
+패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. 번호는 15자리까지라 새로 붙일 번호가 그보다 길어지는 패치도 거절한다. `check`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다. 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 실은 패치도 거절한다. 받으면 `check`가 버려지고 `manual`로 남기 때문이다.
 
 ```javascript
 // 현재 스펙: AC-1 "만료 토큰은 401", AC-2 "빌드가 통과한다"
@@ -699,7 +699,7 @@ ges_execute({
 })
 ```
 
-evolve와 lateral 프롬프트는 현재 AC를 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id를 같이 실어 보여 준다. 프롬프트의 JSON 예시는 id를 단 기존 AC와 `check`를 단 새 `command` AC를 하나씩 보여 준다. `verifyBy`별 `check` 모양도 규칙으로 싣는다. 남기거나 고친 AC는 id를 유지하고 새 AC는 id를 빼라고 안내한다. 지운 id는 다시 쓰지 말라는 규칙도 함께 싣는다.
+evolve와 lateral 프롬프트는 현재 AC를 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id를 같이 실어 보여 준다. `check`에 든 줄바꿈은 `\n`처럼 이스케이프하고 여러 줄짜리 `criterion`은 둘째 줄부터 들여쓴다. 남기거나 고친 AC는 id를 유지하고 새 AC는 id를 빼라고 안내한다. 그대로 두는 AC는 `verifyBy`와 `check`를 빼서 현재 값을 물려받게 하고 고친 AC는 지금 `check`로 새 문장을 확인할 수 없을 때만 둘을 새로 보내라고 한다. 프롬프트의 JSON 예시는 id를 단 기존 AC와 `check`를 단 새 `command` AC를 하나씩 보여 준다. `verifyBy`별 `check` 모양도 규칙으로 싣는다. 지운 id는 다시 쓰지 말라는 규칙도 함께 싣는다.
 
 ### `gate_resolve` — 사람 판단 게이트 해소
 

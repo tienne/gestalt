@@ -89,7 +89,7 @@ Respond with ONLY a JSON object:
   "classifiedACs": [
     {
       "acIndex": 0,
-      "acText": "the AC text",
+      "acText": "the criterion sentence only, without the [n] AC-x (method) prefix",
       "classification": "figure" | "ground",
       "priority": "critical" | "high" | "medium" | "low",
       "reasoning": "why this classification"
@@ -435,6 +435,10 @@ function isNoCodeChange(result: TaskExecutionResult): boolean {
   return result.noCodeChange === true && result.artifacts.length === 0;
 }
 
+function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 export function buildContextualEvaluationPrompt(
   spec: Spec,
   classifiedACs: ClassifiedAC[],
@@ -443,17 +447,18 @@ export function buildContextualEvaluationPrompt(
 ): string {
   // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC 개수만큼 검증하라고 요구한다.
   // 계획 시점의 classifiedACs로 만들면 evolve 패치로 늘어난 AC가 프롬프트에서 빠진다.
-  // 분류는 같은 문장을 찾아 붙인다. 못 찾은 AC에는 (unclassified)가 붙는다.
+  // 분류는 같은 문장을 찾아 붙인다. formatAcLine이 여러 줄 문장을 들여써서 공백 차이는 무시한다. 못 찾은 AC에는 (unclassified)가 붙는다.
   const classificationsByText = new Map<string, ClassifiedAC[]>();
   for (const ac of classifiedACs) {
-    const bucket = classificationsByText.get(ac.acText);
+    const key = collapseWhitespace(ac.acText);
+    const bucket = classificationsByText.get(key);
     if (bucket) bucket.push(ac);
-    else classificationsByText.set(ac.acText, [ac]);
+    else classificationsByText.set(key, [ac]);
   }
   const acList = spec.acceptanceCriteria
     .map((ac, index) => {
       // 같은 문장이 여러 번 나오면 계획 시점의 분류를 순서대로 하나씩 쓴다
-      const classified = classificationsByText.get(ac.criterion)?.shift();
+      const classified = classificationsByText.get(collapseWhitespace(ac.criterion))?.shift();
       const label = classified
         ? `${classified.classification}/${classified.priority}`
         : 'unclassified';
