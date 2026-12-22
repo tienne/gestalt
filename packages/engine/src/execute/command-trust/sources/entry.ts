@@ -402,6 +402,9 @@ function readLine(line: string): { heredocs: Heredoc[]; isClear: boolean } {
   return { heredocs, isClear };
 }
 
+/** justfile의 여러 줄 문자열. 셸 따옴표로 세면 `'''it's`처럼 짝이 맞아 보이는 줄이 있어 따로 본다 */
+const TRIPLE_QUOTE = /'''|"""|```/;
+
 export const ENDS_WITH_BACKSLASH = /(?:^|[^\\])(?:\\\\)*\\$/;
 
 export interface CommandLinesOptions {
@@ -440,7 +443,8 @@ export function commandLines(text: string, options: CommandLinesOptions = {}): s
     gaveUp = !read.isClear && !options.readsPastUnclear;
     if (options.startsRecipe) {
       const isTopLevel = options.endsRecipe?.(line) ?? false;
-      gaveUpForGood = gaveUp && (isTopLevel || !inRecipeBody);
+      const opensString = gaveUp || TRIPLE_QUOTE.test(stripComment(line));
+      gaveUpForGood = opensString && (isTopLevel || !inRecipeBody);
       if (isTopLevel) inRecipeBody = options.startsRecipe(line);
     }
     acc = '';

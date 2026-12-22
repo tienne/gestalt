@@ -13,8 +13,8 @@ const MAKE_TARGET =
 /** 레시피 중간에 와도 레시피를 끝내지 않는 줄 */
 const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
 
-/** make는 셸과 달리 주석 끝의 역슬래시도 다음 줄로 잇는다 */
-const MAKE_COMMENT = /^#(?:.*\\\r?\n)*.*/gm;
+/** 레시피 밖의 줄과 그 줄에서 시작해 다음 줄로 이어지는 주석. make는 셸과 달리 주석 끝의 역슬래시도 다음 줄로 잇는다 */
+const MAKE_CONTINUED_COMMENT = /^(?!\t)((?:[^#\n\\]+|\\(?:\r?\n|.))*)(#(?:.*\\\r?\n)+.*)?/gm;
 
 const MAKE_DEFINE = /^ *(?:(?:override|export|private)\s+)*define\s+[^\s:=+?!]/;
 /** define 안에서 짝을 셀 때 make가 보는 꼴. 앞에 override나 export가 붙으면 안 센다 */
@@ -45,7 +45,11 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
   let inRecipe = false;
   const endsRecipe = (line: string): boolean =>
     !line.startsWith('\t') && !BLANK_OR_COMMENT.test(line);
-  const source = withoutDefineBodies(text.replace(MAKE_COMMENT, '#'));
+  const source = withoutDefineBodies(
+    text.replace(MAKE_CONTINUED_COMMENT, (_, before: string, comment?: string) =>
+      comment === undefined ? before : `${before}#`,
+    ),
+  );
   for (const line of commandLines(source, { endsRecipe })) {
     if (line.startsWith('\t')) {
       if (inRecipe) entriesFromLine(line.trim().replace(/^[@+-]+/, ''), base, out);

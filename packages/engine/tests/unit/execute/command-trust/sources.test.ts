@@ -491,6 +491,18 @@ describe('heredoc 본문', () => {
     expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual(['make gen', 'node tools/a.mjs']);
   });
 
+  it.each([
+    ['앞을 띄운 주석', 'gen:\n\tnode tools/a.mjs\n  # 예전 \\\n\tnode tools/body.mjs\n'],
+    ['타깃 뒤에 붙은 주석', 'gen: # 예전 \\\n\tnode tools/body.mjs\n\tnode tools/a.mjs\n'],
+  ])('Makefile에서 %s도 이은 줄까지 주석이다', (_, mk) => {
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual(['make gen', 'node tools/a.mjs']);
+  });
+
+  it('justfile 주석이나 레시피 안의 따옴표 셋은 뒤를 안 버린다', () => {
+    const just = "# ```\na:\n    echo '''x'''\nb:\n    node tools/b.mjs\n";
+    expect(joined(entriesFromJustfile(just, 'justfile'))).toContain('node tools/b.mjs');
+  });
+
   it('들여 쓴 문서 코드 블록은 들여쓰기를 뺀 줄로 종료어를 찾는다', () => {
     const md = [
       '1. 설정',
@@ -671,6 +683,11 @@ describe('빌드 파일', () => {
   it.each([
     ['큰따옴표', 'usage := "\nUsage:\n    pnpm deploy:prod\n"\n'],
     ['작은따옴표 셋', "usage := '''\nUsage:\n    pnpm deploy:prod\n'''\n"],
+    [
+      "작은따옴표 셋(본문에 '가 있는 꼴)",
+      "usage := '''it's a tool\nUsage:\n    pnpm deploy:prod\n'''\n",
+    ],
+    ['백틱 셋', 'usage := ```a `b`` c\nUsage:\n    pnpm deploy:prod\n```\n'],
     ['들여 쓴 따옴표', 'set shell := [\n    "\nUsage:\n    pnpm deploy:prod\n"]\n'],
     ['괄호', 'usage := (\n"a" +\nUsage:\n    pnpm deploy:prod\n)\n'],
   ])('justfile에서 레시피 밖의 안 닫힌 %s 뒤는 파일 끝까지 버린다', (_, just) => {
