@@ -318,6 +318,8 @@ describe('거절한 이름이 놓인 자리', () => {
     ['just e2e deploy', 'just deploy'],
     ['gradle build publish', 'gradle publish'],
     ['gradle deploy', 'gradle :app:deploy'],
+    // 목록에 없는 도구는 도구 이름도 이름이라 같은 도구를 부른 명령을 다 막는다
+    ['./gradlew deploy', './gradlew lint'],
     ['gradle :app:deploy', 'gradle deploy'],
     ['turbo run ship', 'pnpm turbo run web#ship'],
     ['pnpm ship', 'nx run web:ship'],
