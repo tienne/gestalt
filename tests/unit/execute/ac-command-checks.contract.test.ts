@@ -571,6 +571,52 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       await expectRejudged(sessionId, patched.impactedTaskIds!);
     });
 
+    it('AC를 지우고 더한 뒤에도 검사 결과와 검증 기록이 같은 AC를 같은 id로 가리킨다', async () => {
+      const { sessionId } = await executing([
+        commandAc(TRUSTED),
+        '지울 AC',
+        commandAc('pnpm test'),
+      ]);
+      await finish(sessionId, await evaluate(sessionId), { 'AC-1': 1 });
+      const keep = (id: string, run: string) => ({ id, ...(commandAc(run) as object) });
+      const patched = await call({
+        action: 'evolve_patch',
+        sessionId,
+        specPatch: {
+          acceptanceCriteria: [
+            keep('AC-1', TRUSTED),
+            keep('AC-3', 'pnpm test'),
+            { criterion: '새 AC' },
+          ],
+        },
+      });
+      expect(patched.error).toBeUndefined();
+      for (const taskId of patched.impactedTaskIds!) {
+        const r = fx.engine.submitReExecuteTaskResult(sessionId, {
+          taskId,
+          status: 'completed',
+          output: 'ok',
+          artifacts: [],
+        });
+        if (!r.ok) throw r.error;
+      }
+
+      // 실패한 AC-3의 순번은 이제 1이다. 순번을 id로 잘못 옮기면 다른 AC가 실패로 바뀐다
+      const done = await finish(sessionId, await evaluate(sessionId), { 'AC-3': 1 });
+      expect(done.error).toBeUndefined();
+      const { verifications, scoreAdjustment } = done.evaluationResult!;
+      expect(done.acCheckRuns!.map((r) => [r.acId, r.result])).toEqual([
+        ['AC-1', 'passed'],
+        ['AC-3', 'failed'],
+      ]);
+      expect(verifications.map((v) => [v.acId, v.satisfied])).toEqual([
+        ['AC-1', true],
+        ['AC-3', false],
+        ['AC-4', true],
+      ]);
+      expect(scoreAdjustment!.overriddenAcIds).toEqual(['AC-3']);
+    });
+
     it('evolve를 그만둔 응답에도 기다리는 결정이 실린다', async () => {
       const { sessionId } = await executing([commandAc(UNKNOWN), commandAc(TRUSTED)]);
       await finish(sessionId, await evaluate(sessionId), { 'AC-2': 1 });
