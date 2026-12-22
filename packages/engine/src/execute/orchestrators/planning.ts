@@ -101,7 +101,7 @@ export class PlanningOrchestrator {
         cwd: opts.cwd,
       });
 
-      const executeContext = this.buildExecuteContext(spec, 1, []);
+      const executeContext = this.buildExecuteContext(session.spec, 1, []);
 
       return ok({ session, executeContext });
     } catch (e) {

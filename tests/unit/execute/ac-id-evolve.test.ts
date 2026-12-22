@@ -54,6 +54,12 @@ describe('AC id와 evolve 패치', () => {
     expect(ids(replayed.spec)).toEqual(['AC-1', 'AC-2', 'AC-3']);
   });
 
+  it('엔진에 바로 넘긴 문자열 AC도 첫 계획 프롬프트에 레코드로 실린다', () => {
+    const r = fx.engine.start(legacySpec() as never);
+    if (!isOk(r)) throw r.error;
+    expect(r.value.executeContext.planningPrompt).toContain('[0] AC-1 (manual) AC0');
+  });
+
   it('AC-2를 뺀 패치 뒤 AC-1, AC-3이 남고 다음 패치의 새 AC는 AC-4를 받는다', () => {
     const { sessionId } = fx.plannedSession();
 
