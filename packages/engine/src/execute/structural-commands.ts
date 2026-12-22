@@ -8,7 +8,7 @@ import { runGit } from '#core/utils/git.js';
 export type PackageManager = 'pnpm' | 'yarn' | 'bun' | 'npm';
 
 // pnpm 체크아웃에 package-lock.json이 함께 커밋된 경우가 있어 npm을 맨 뒤에 둔다.
-const LOCKFILES: ReadonlyArray<[string, PackageManager]> = [
+export const LOCKFILES: ReadonlyArray<[string, PackageManager]> = [
   ['pnpm-lock.yaml', 'pnpm'],
   ['yarn.lock', 'yarn'],
   ['bun.lock', 'bun'],
@@ -42,21 +42,32 @@ function readPackageJson(root: string): PackageJsonLike | null {
   }
 }
 
+function declaredManager(declared: unknown): PackageManager | null {
+  if (typeof declared !== 'string') return null;
+  const name = declared.split('@')[0];
+  return name === 'pnpm' || name === 'yarn' || name === 'bun' || name === 'npm' ? name : null;
+}
+
 /**
  * package.json의 packageManager 필드를 먼저 따르고 없으면 lockfile로 추정한다.
  * 둘 다 없으면 npm.
+ *
+ * @param hasRootFile 작업 트리와 커밋 중 어디를 볼지는 부르는 쪽이 정한다
  */
+export function pickPackageManager(
+  declared: unknown,
+  hasRootFile: (name: string) => boolean,
+): PackageManager {
+  return declaredManager(declared) ?? LOCKFILES.find(([file]) => hasRootFile(file))?.[1] ?? 'npm';
+}
+
+/** 작업 트리에서 패키지 매니저를 고른다 */
 export function detectPackageManager(root: string): PackageManager {
   const declared = readPackageJson(root)?.packageManager;
-  if (typeof declared === 'string') {
-    const name = declared.split('@')[0];
-    if (name === 'pnpm' || name === 'yarn' || name === 'bun' || name === 'npm') return name;
+  if (typeof declared === 'string' && !declaredManager(declared)) {
     log(`[evaluate] unsupported packageManager "${declared}", falling back to lockfile detection`);
   }
-  for (const [file, pm] of LOCKFILES) {
-    if (existsSync(join(root, file))) return pm;
-  }
-  return 'npm';
+  return pickPackageManager(declared, (file) => existsSync(join(root, file)));
 }
 
 function scriptCommand(pm: PackageManager, script: string, args: string[]): string {
