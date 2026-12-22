@@ -303,6 +303,30 @@ ${body}
     expect(artifact).not.toBeNull();
   });
 
+  it.each([
+    ['글자 배열', '["표", "그림"]'],
+    [
+      '{value, label} 배열',
+      '[{ value: "표", label: "표로" }, { value: "그림", label: "그림으로" }]',
+    ],
+  ])('Choice의 선택지가 %s이면 고른 글자를 핸들러에 넘긴다', async (_, options) => {
+    const doc = `{@body const [mode, setMode] = useState("표")}
+
+<Choice label="보기" options={${options}} value={mode} onChange={(v) => setMode(v.trim())} />
+
+<Text>{mode}</Text>`;
+    expect(await run(doc)).toEqual([]);
+  });
+
+  it('숫자로 적은 선택지도 브라우저처럼 글자로 넘긴다', async () => {
+    const doc = `{@body const [mode, setMode] = useState("1")}
+
+<Choice label="보기" options={[1, 2].map((n) => ({ value: n, label: n + "번" }))} value={mode} onChange={(v) => setMode(v.trim())} />
+
+<Text>{mode}</Text>`;
+    expect(await run(doc)).toEqual([]);
+  });
+
   it('끝나지 않는 반복을 끊는다', async () => {
     const got = await runUiDoc('const __render = () => { while (true) {} }; return __render;');
     expect(got.first).toBeNull();

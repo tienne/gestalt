@@ -73,15 +73,16 @@ function controlsOf(nodes: UiTreeNode[], out: Control[] = []): Control[] {
   return out;
 }
 
+/** 조작은 브라우저가 그리는 것과 같은 검증한 트리에서 찾는다. 원래 트리에서 읽으면 다른 값을 넣게 된다 */
 function readTree(raw: string): { nodes: UiTreeNode[] | null; errors: RuntimeIssue[] } {
   const props: UiPropIssue[] = [];
-  uiTree.uiCheckTree(raw, props);
+  const nodes = uiTree.uiCheckTree(raw, props);
   const got = JSON.parse(raw) as { tree: UiTreeNode[] | null; errors: RuntimeIssue[] };
   const at = (x: RuntimeIssue) => `${x.line}:${x.where}`;
   // NaN은 트리에서 null이 되므로 같은 자리가 빠진 값으로 또 걸린다
   const known = new Set(got.errors.map(at));
   return {
-    nodes: got.tree,
+    nodes,
     errors: [
       ...got.errors,
       ...props.filter((x) => !known.has(at(x))),
