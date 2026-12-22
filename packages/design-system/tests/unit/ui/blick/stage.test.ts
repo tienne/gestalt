@@ -46,12 +46,20 @@ describe('단계 세부 조각', () => {
     const stage = specStage({
       goal: '목표 글',
       constraints: ['제약 가', '제약 나'],
-      acceptanceCriteria: ['기준 가'],
+      acceptanceCriteria: [{ criterion: '기준 가' }],
     });
     expect(stage.items).toEqual([
       { question: '목표', answer: '목표 글' },
       { question: '제약 1', answer: '제약 가' },
       { question: '제약 2', answer: '제약 나' },
+      { question: 'AC 1', answer: '기준 가' },
+    ]);
+  });
+
+  it('AC가 문자열인 옛 스펙도 같은 항목으로 싣는다', () => {
+    const stage = specStage({ goal: '목표 글', constraints: [], acceptanceCriteria: ['기준 가'] });
+    expect(stage.items).toEqual([
+      { question: '목표', answer: '목표 글' },
       { question: 'AC 1', answer: '기준 가' },
     ]);
   });
