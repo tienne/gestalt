@@ -89,22 +89,55 @@ function scriptFileCall(tokens: readonly string[]): CommandCall | null {
   return { target: `file:${posix.normalize(path)}`, args: tokens.slice(i + 1) };
 }
 
+interface PassThrough {
+  /** 다음 단어를 값으로 받는 옵션. `-Eu deploy`처럼 묶어 쓴 꼴도 맞는다 */
+  takesValue?: RegExp;
+  /** 뒤에 온 명령을 안 돌리거나 문자열로 받는 옵션. 이게 있으면 걷지 않는다 */
+  runsNothing?: RegExp;
+}
+
 /** 뒤에 오는 명령을 그대로 돌리는 말 */
-const PASS_THROUGH = new Set([
-  'command',
-  'exec',
-  'env',
-  'corepack',
-  'nohup',
-  'time',
-  'sudo',
-  'doas',
+const PASS_THROUGH = new Map<string, PassThrough>([
+  ['command', { runsNothing: /^-p*[vV]/ }],
+  ['exec', { takesValue: /^-[cl]*a$/ }],
+  [
+    'env',
+    {
+      takesValue: /^(?:-[0iv]*[uCPa]|--unset|--chdir|--argv0)$/,
+      runsNothing: /^(?:-[0iv]*S|--split-string)/,
+    },
+  ],
+  ['corepack', {}],
+  ['nohup', {}],
+  ['time', { takesValue: /^(?:-[ahlpqvV]*[fo]|--format|--output)$/ }],
+  [
+    'sudo',
+    {
+      takesValue:
+        /^(?:-[ABbEHiKkNnPSs]*[ugCchpDRTrtU]|--(?:user|group|close-from|host|prompt|chdir|chroot|command-timeout|role|type|other-user|login-class))$/,
+      runsNothing: /^(?:-[ABbEHiKkNnPSs]*[lev]|--(?:list|edit|validate)$)/,
+    },
+  ],
+  ['doas', { takesValue: /^-[Lns]*[uaC]$/ }],
 ]);
 
-/** `X=1 command pnpm ship`에서 `pnpm ship`만 남긴다 */
+/** `X=1 sudo -u deploy pnpm ship`에서 `pnpm ship`만 남긴다 */
 function withoutPassThrough(tokens: readonly string[]): readonly string[] {
-  const at = tokens.findIndex((t) => !PASS_THROUGH.has(t) && !/^[A-Za-z_]\w*=/.test(t));
-  return at === -1 ? tokens : tokens.slice(at);
+  let wordAt = 0;
+  let word: PassThrough | undefined;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (/^[A-Za-z_]\w*=/.test(token)) continue;
+    if (word && token.startsWith('-')) {
+      if (word.runsNothing?.test(token)) return tokens.slice(wordAt);
+      if (word.takesValue?.test(token)) i += 1;
+      continue;
+    }
+    word = PASS_THROUGH.get(token);
+    if (!word) return tokens.slice(i);
+    wordAt = i;
+  }
+  return tokens;
 }
 
 function callsOf(tokens: readonly string[], entries: readonly TrustedEntry[]): CommandCall[] {
