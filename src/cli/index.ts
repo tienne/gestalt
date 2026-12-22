@@ -47,6 +47,11 @@ import {
   reviewLoopVerdictCommand,
 } from './commands/review-loop.js';
 import { approveGateCommand, reviewRoundsCommand } from './commands/approve-gate.js';
+import {
+  commandsApproveCommand,
+  commandsPendingCommand,
+  commandsRejectCommand,
+} from './commands/commands.js';
 import { doctorCommand, syncCommand } from './commands/agent-sync.js';
 import {
   shipCheckpointCheckCommand,
@@ -1334,6 +1339,26 @@ export function createCli(): Command {
     .action(() => {
       usageReportCommand();
     });
+
+  const commands = program
+    .command('commands')
+    .description('평가가 믿지 못해 안 돌린 AC 검사 명령을 보고 승인하거나 거절한다');
+
+  commands
+    .command('pending')
+    .description('승인을 기다리는 명령과 그 명령이 나온 레포, AC를 보여준다')
+    .option('--json', '에이전트가 파싱할 JSON 배열로')
+    .action((o) => commandsPendingCommand(o));
+
+  commands
+    .command('approve <id>')
+    .description('승인한다. 다음 평가부터 그 레포에서 종료 코드로 판정한다')
+    .action((id: string) => commandsApproveCommand(id));
+
+  commands
+    .command('reject <id>')
+    .description('거절한다. 그 레포에서는 계속 안 돌리고 다시 묻지 않는다')
+    .action((id: string) => commandsRejectCommand(id));
 
   const ship = program
     .command('ship')
