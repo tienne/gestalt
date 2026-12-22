@@ -1,10 +1,11 @@
 # 구조 규칙
 
-[구조 추출](./structure.md)이 뽑은 두 시점의 구조를 비교할 때 레포가 정해 두는 규칙이다. 규칙 파일 하나에 세 가지를 적는다.
+[구조 추출](./structure.md)이 뽑은 두 시점의 구조를 비교할 때 레포가 정해 두는 규칙이다. 규칙 파일 하나에 아래 네 절을 적는다.
 
 - **이름 바뀜(`renames`)**: ID가 바뀌었어도 같은 항목으로 볼 조건. 맞으면 삭제와 추가 한 쌍 대신 이름 바뀜 하나로 나온다
 - **위험(`risks`)**: 변경마다 위험 등급을 매기는 조건. 등급이 높은 변경이 요약의 맨 위로 간다
 - **의존 금지(`forbidden`)**: 어떤 항목이 다른 항목에 관계로 닿으면 안 된다는 규칙. 위반마다 닿는 경로를 낸다
+- **민감 경로(`sensitivePaths`)**: 구조가 안 바뀌어도 파일이 바뀌면 사람이 봐야 하는 경로. 리뷰의 위험 등급에만 쓴다
 
 규칙 파일이 없으면 ID로만 비교하고 의존 금지 검사도 없다. 위험 등급은 [기본 위험 규칙](#기본-위험-규칙)으로 매긴다. 규칙은 리뷰와 로컬 PR 맨 위의 구조 변경 요약, Evaluate의 계획 대조, `gestalt structure diff`와 `gestalt structure rules` 명령이 함께 쓴다.
 
@@ -43,14 +44,28 @@ forbidden:
     from: '@gestalt/core'
     to: '@gestalt/engine'
     message: core는 engine을 몰라야 한다
+
+sensitivePaths:
+  - name: payments
+    paths: ['src/payments/**', '**/*.payment.ts']
+    level: high
+    reason: 결제 흐름이라 사람이 한 번 봐야 해요
 ```
 
 - `version`은 비워도 되고 적으면 1이어야 한다
-- 절은 셋 다 비워도 된다. 모르는 절이나 규칙에 모르는 칸이 있으면 오류다. 오타를 조용히 넘기면 규칙이 안 걸리는데도 걸린 줄 알게 돼서다
+- 절은 넷 다 비워도 된다. 모르는 절이나 규칙에 모르는 칸이 있으면 오류다. 오타를 조용히 넘기면 규칙이 안 걸리는데도 걸린 줄 알게 돼서다
 - 같은 절 안에서 `name`이 겹치면 오류다
 - `extractor`를 적으면 그 추출기가 낸 항목과 관계에만 건다. 비우면 전부에 건다
 
-**규칙 파일은 비교하는 시점(head)에서 읽는다.** PR이 규칙을 고쳤으면 고친 규칙으로 그 PR을 비교한다.
+규칙 파일을 읽는 시점은 부르는 자리마다 다르다.
+
+| 자리 | 읽는 시점 |
+| --- | --- |
+| GitHub PR의 승인 게이트(`gestalt review-loop approve-gate --pr`) | PR이 갈라진 커밋(merge-base) |
+| 리뷰 리포트의 위험 등급과 구조 변경 요약(`review_start`) | 비교하는 base 커밋 |
+| `gestalt structure diff`, `gestalt structure rules`, 로컬 PR의 구조 변경 요약, Evaluate | 비교하는 시점(head) |
+
+리뷰와 게이트가 base를 보는 건 검사받는 PR이 자기 규칙을 지우거나 낮춰서 등급을 바꾸지 못하게 하려는 것이다. 추출기 등록 파일(`.gestalt-structure/config.json`)도 같은 커밋에서 읽는다. PR이 규칙 파일을 고쳤으면 등급 줄에 그 사실이 붙는다. 고친 규칙은 그 PR이 머지된 뒤 갈라진 PR부터 걸린다.
 
 ### `renames`
 
@@ -142,6 +157,51 @@ core-stays-low [workspace-deps]: @gestalt/core -> @gestalt/utils -> @gestalt/eng
 
 비교할 때는 base에 이미 있던 위반을 뺀다. 규칙 이름과 추출기, 양 끝 ID가 같으면 같은 위반으로 본다. 오래된 위반 때문에 모든 PR 요약에 같은 줄이 뜨지 않게 하려는 것이다.
 
+### `sensitivePaths`
+
+| 칸 | 필수 | 설명 |
+| --- | :--: | --- |
+| `name` | Y | 규칙 이름. 등급 줄과 승인 게이트 이유에 이 이름이 나온다 |
+| `paths` | Y | 레포 루트 기준 글롭의 목록. 하나라도 맞으면 걸린다 |
+| `level` | Y | `high`, `medium`, `low` 중 하나 |
+| `reason` | N | 왜 민감한지 한 줄. 이름 뒤 괄호에 붙는다 |
+
+바뀐 파일 목록에 맞는 경로가 있으면 걸린다. 파일을 옮겼으면 옛 경로와 새 경로를 둘 다 본다. 그래서 민감 경로 밖으로 옮겨도 걸린다.
+
+글롭은 `forbidden`과 다르다. `**`는 디렉토리 0개 이상, `*`는 `/`를 뺀 아무 글자, `?`는 `/`를 뺀 한 글자, `{a,b}`는 둘 중 하나다. 경로 전체가 맞아야 하므로 디렉토리 아래를 다 보려면 `src/payments/**`처럼 적는다.
+
+**내장 기본값은 없다.** 절이 없으면 `payments`나 `auth` 같은 이름의 경로가 바뀌어도 안 걸린다. 어디가 민감한지는 레포마다 달라서 이름으로 짐작하지 않는다. 아래는 예시다.
+
+```yaml
+sensitivePaths:
+  - name: auth
+    paths: ['src/auth/**', 'src/middleware/session.ts']
+    level: high
+    reason: 로그인과 권한 판정
+  - name: db-migration
+    paths: ['migrations/**']
+    level: high
+    reason: 되돌리기 어려운 변경
+  - name: deploy
+    paths: ['.github/workflows/**', 'infra/**/*.{yaml,yml}']
+    level: medium
+```
+
+**이 절을 쓰려면 팀원의 게슈탈트가 모두 이 기능이 든 버전 이상이어야 한다.** 옛 버전은 모르는 절을 오류로 본다. 그러면 구조 변경 요약과 `gestalt structure diff`가 파일 규칙을 통째로 빼고 비교하고 `gestalt structure rules`는 1로 끝난다. 팀이 버전을 올린 뒤에 절을 넣는다.
+
+---
+
+## 리뷰의 위험 등급
+
+리뷰는 변경 하나에 등급 하나를 매긴다. `risks`에 걸린 구조 변경과 `sensitivePaths`에 걸린 파일 가운데 가장 높은 등급이다. 여러 개가 걸려도 점수를 더하지 않는다.
+
+- `high`와 `unknown`은 GitHub PR의 승인을 막는다. 사용자가 approve를 명시하면 풀린다([approve 게이트](./06-code-review.md#approve-게이트))
+- `medium`과 `low`는 리포트에만 적는다
+- 맞는 추출기가 없는 레포에서 민감 경로에도 안 걸렸으면 `none`이다
+- 신뢰하지 않았거나 툴체인이 없어 건너뛴 추출기는 등급을 바꾸지 않고 등급 줄에 이름만 적는다. 그 추출기가 볼 변경은 등급에 안 들어 있다
+
+`unknown`은 등급을 못 구한 것이다. base나 head 커밋을 못 읽었거나, 추출이 오류로 실패했거나, base의 규칙 파일이 깨졌을 때 나온다. 승인 게이트는 매번 새로 추출하고 커밋 시점 캐시를 안 쓴다.
+
 ---
 
 ## CEL 식
@@ -173,6 +233,7 @@ has(before.path) && has(after.path) && before.path == after.path
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 구조 변경 요약(리뷰, 로컬 PR, Evaluate)과 `gestalt structure diff` | 파일 규칙 없이 ID로 비교하고 [기본 위험 규칙](#기본-위험-규칙)만 건 요약을 내고 오류 칸에 `rules` ID로 싣는다. 요약 아래에 `오류 rules: ...` 줄이 붙는다 |
 | `gestalt structure rules`                                          | 오류 줄을 찍고 1로 끝난다                                                                                                                                |
+| 리뷰의 위험 등급과 GitHub PR 승인 게이트 | base의 규칙 파일이 깨졌으면 `unknown`이다. head에서만 깨졌으면 등급에 영향이 없다 |
 
 요약이 규칙 때문에 통째로 빠지면 리뷰어는 구조가 안 바뀐 건지 규칙이 깨진 건지 모른다. 그래서 규칙만 빼고 비교는 낸다.
 
@@ -228,4 +289,5 @@ gestalt structure rules --base main           # main에 이미 있던 위반은 
 - **`gestalt structure diff`는 위반이 있어도 0으로 끝난다.** 요약과 위반을 보여주기만 하고 종료 코드는 추출 오류만 본다. 위반으로 CI를 막으려면 `gestalt structure rules --base`를 건다
 - **기본 위험 규칙은 삭제와 의존 역전만 본다.** 시그니처 변경이나 필수 필드 추가는 등급 없이 묶음 판정으로만 깨짐 절에 간다. 요약은 공개 API 묶음에서 지우거나 바꾼 것과 있던 도구나 인터페이스에 필수 필드(`optional`이 `false`인 `ts-field`, `mcp-input-field`)를 새로 더한 것을 깨짐 절로, 그 밖에 새로 생긴 것(같은 비교에서 새로 생긴 도구나 인터페이스 아래의 필수 필드 포함)을 나머지로 보낸다. MCP 도구의 설명(`description`)이나 입력 칸 이름 목록(`fields`)만 바뀐 건 나머지로 간다
 - **TypeScript 시그니처는 문자열로 비교한다.** 인터페이스와 객체 타입 별칭은 필드를 따로 떼어서 선택 필드 추가가 깨짐으로 안 뜬다. 함수 매개변수에 선택 인자를 더하는 건 아직 `attributes.signature` 수정이라 깨짐 절에 뜬다. 실제로 깨지는지는 리뷰어가 본다
+- **`sensitivePaths`는 리뷰의 위험 등급에만 쓴다.** `gestalt structure diff`와 로컬 PR의 구조 변경 요약에는 안 나온다
 - **`forbidden`의 글롭은 이름과 ID만 본다.** 항목의 `attributes`로 거르려면 추출기가 그 값을 이름에 담아야 한다
