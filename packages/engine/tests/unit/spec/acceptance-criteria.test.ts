@@ -426,6 +426,18 @@ describe('mergeCriteriaPatch', () => {
     ]);
   });
 
+  it('verifyBy를 manual로 적은 패치의 check는 거부하지 않고 버린다', () => {
+    const patch = [
+      { id: 'AC-1', criterion: '가', verifyBy: 'manual' as const, check: 'pnpm build' },
+    ];
+    expect(findCriteriaPatchErrors(threeAcs(), patch)).toEqual([]);
+    expect(mergeCriteriaPatch(threeAcs(), patch, 3).next[0]).toEqual({
+      id: 'AC-1',
+      criterion: '가',
+      verifyBy: 'manual',
+    });
+  });
+
   it('물려받은 뒤에도 생성 규칙에 걸리는 check는 거부한다', () => {
     const entries: AcceptanceCriterionInput[] = [
       { id: 'AC-1', criterion: '가', verifyBy: 'command' },
@@ -502,6 +514,18 @@ describe('applySpecPatch와 validateSpecPatch의 AC id', () => {
     const { delta } = applySpecPatch(
       makeSpec(withCommand('pnpm build')),
       { acceptanceCriteria: withCommand('pnpm lint') },
+      1,
+    );
+    expect(delta.similarity).toBeLessThan(1);
+  });
+
+  it('테스트 이름만 바꾼 패치도 유사도를 낮춘다', () => {
+    const withTestAc = (check: string): AcceptanceCriterion[] => [
+      { id: 'AC-1', criterion: '가', verifyBy: 'test', check },
+    ];
+    const { delta } = applySpecPatch(
+      makeSpec(withTestAc('auth.test.ts > expired')),
+      { acceptanceCriteria: withTestAc('billing.test.ts > refund') },
       1,
     );
     expect(delta.similarity).toBeLessThan(1);
