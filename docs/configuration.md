@@ -618,7 +618,16 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 - 빌드 파일: Makefile 타깃(`make <타깃>`), justfile 레시피(`just <레시피>`)와 각 본문의 명령, Dockerfile의 `RUN` 명령
 - 소스: JavaScript와 TypeScript 파일의 `execSync('...')` 문자열
 
-heredoc 본문과 Makefile의 `define` 블록은 명령으로 안 읽는다. 따옴표나 괄호가 줄 안에서 안 닫히거나 `$((1 << 2))`처럼 heredoc인지 확실하지 않은 줄이 나오면 그 뒤는 명령인지 문자열인지 알 수 없어서 파일 끝까지 건너뛴다. 다만 Makefile과 justfile의 레시피 본문 안에서는 그 레시피, 마크다운에서는 그 코드 블록, 워크플로우에서는 그 `run`의 나머지만 건너뛴다. justfile의 레시피 본문 밖에서 나오면 파일 끝까지 건너뛴다. 그래서 여러 줄 문자열이 든 스크립트에서는 뒤쪽 명령이 목록에 안 오를 수 있다. 필요한 명령은 `trustedCommands`에 적으면 된다.
+heredoc 본문과 Makefile의 `define` 블록은 명령으로 안 읽는다. `define`은 탭으로 들여 쓴 것도 블록으로 본다. 그래서 레시피 안에 `define 이름`으로 시작하는 줄이 있으면 그 뒤도 `endef`까지 안 읽는다.
+
+따옴표나 괄호가 줄 안에서 안 닫히거나 `$((1 << 2))`처럼 heredoc인지 확실하지 않은 줄이 나오면 그 뒤는 명령인지 문자열인지 알 수 없어서 파일 끝까지 건너뛴다. 다만 다음 파일은 건너뛰는 범위가 다르다.
+
+- 마크다운: 그 코드 블록의 나머지만 건너뛴다
+- 워크플로우: 그 `run`의 나머지만 건너뛴다
+- Makefile: 레시피 본문 안이든 밖이든 탭으로 시작하지 않는 다음 줄 앞까지 건너뛴다. 이때 빈 줄과 주석은 다음 줄로 안 친다
+- justfile: 레시피 본문 안에서 나오면 그 레시피의 나머지만 건너뛰고 본문 밖에서 나오면 파일 끝까지 건너뛴다. 본문 밖에서는 따옴표 셋(`'''`, `"""`, 백틱 셋)이 나온 줄도 닫혔는지와 상관없이 똑같이 본다
+
+그래서 여러 줄 문자열이 든 스크립트에서는 뒤쪽 명령이 목록에 안 오를 수 있다. 필요한 명령은 `trustedCommands`에 적으면 된다.
 
 커밋된 `node_modules`와 심링크는 안 읽는다. 위 자리의 파일이나 `gestalt.json`, `package.json`, 워크플로우 파일이 1MB를 넘으면 건너뛰고 결과의 `sourceErrors`에 남긴다.
 
@@ -634,11 +643,11 @@ heredoc 본문과 Makefile의 `define` 블록은 명령으로 안 읽는다. 따
 
 `make`, `cargo`, `terraform`처럼 혼자 쓰기도 하는 도구 이름은 버리지 않고 그 한 단어로 부를 때만 믿는다. `make`를 적어도 `make deploy`는 통과하지 않는다. 단어 목록은 `sources/entry.ts`에 있다.
 
-`mise exec`, `pipx run`처럼 버리지는 않지만 `exec`나 `run` 같은 하위 명령으로 끝나는 항목은 똑같은 명령일 때만 믿는다. 다음은 예외라 뒤에 인자가 붙어도 믿는다.
+버리지 않는 항목이라도 `mise exec`, `pipx run`처럼 `exec`나 `run` 같은 하위 명령으로 끝나면 똑같은 명령일 때만 믿는다. 다음은 예외라 뒤에 인자가 붙어도 믿는다.
 
 - `vitest run`
-- `make run`, `just run`처럼 타깃이나 레시피 이름이 `run`인 항목
-- `pnpm run compose`처럼 `package.json` 스크립트 이름이 그런 말인 항목
+- `make run`, `just run`처럼 make와 just의 타깃이나 레시피 이름이 `run`, `compose` 같은 말인 항목
+- `pnpm run compose`처럼 `package.json` 스크립트 이름이 하위 명령처럼 보이는 항목
 
 `trustedCommands`에 형식이 어긋난 항목이 하나라도 있으면(문자열이 아니거나 상한을 넘은 항목 등) 판정 모듈은 이 칸을 통째로 안 믿고 이유를 결과의 `sourceErrors`에 남긴다.
 
