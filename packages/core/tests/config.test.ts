@@ -863,6 +863,34 @@ describe('loadConfig — ruleSources', () => {
   });
 });
 
+describe('loadConfig — trustedCommands', () => {
+  const opts = { skipDotEnv: true, skipGestaltJson: true };
+  const load = (trustedCommands: unknown) => loadConfig({ trustedCommands }, opts).trustedCommands;
+
+  it('빈 배열이 기본값이다', () => {
+    expect(loadConfig({}, opts).trustedCommands).toEqual([]);
+  });
+
+  it('상한 안의 명령을 받는다', () => {
+    expect(load(['pnpm e2e'])).toEqual(['pnpm e2e']);
+    expect(load(['x'.repeat(500)])).toHaveLength(1);
+    expect(load(Array.from({ length: 128 }, (_, i) => `make t${i}`))).toHaveLength(128);
+  });
+
+  it.each([
+    ['LF가 든 항목', 'a\nb'],
+    ['CR이 든 항목', 'a\rb'],
+    ['빈 항목', ''],
+    ['501자 항목', 'x'.repeat(501)],
+  ])('%s은 빼고 나머지만 받는다', (_label, bad) => {
+    expect(load(['pnpm e2e', bad])).toEqual(['pnpm e2e']);
+  });
+
+  it('129개면 목록을 통째로 거부한다', () => {
+    expect(load(Array.from({ length: 129 }, (_, i) => `make t${i}`))).toEqual([]);
+  });
+});
+
 describe('loadConfig — relatedRepos', () => {
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
