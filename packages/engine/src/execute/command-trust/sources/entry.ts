@@ -74,38 +74,69 @@ const NEVER_FIRST = new Set([
   'continue',
 ]);
 
+const SHELL_VALUE_OPTIONS = new Set(['-o', '-O', '--rcfile', '--init-file']);
+const INTERPRETER_VALUE_OPTIONS = new Set([
+  '-r',
+  '--require',
+  '--import',
+  '--loader',
+  '--experimental-loader',
+  '--env-file',
+  '-C',
+  '--conditions',
+  '-I',
+  '-X',
+  '-W',
+  '--tsconfig',
+]);
+const RUNNER_VALUE_OPTIONS = new Set([
+  '--filter',
+  '-F',
+  '-C',
+  '--dir',
+  '--cwd',
+  '--prefix',
+  '--workspace',
+  '--package',
+  '-p',
+  '-f',
+  '--file',
+  '--context',
+]);
+const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree']);
+
+/** 하위 명령이나 스크립트 이름을 받아 다른 명령을 돌리는 도구 */
+const RUNNERS = new Set(['npx', 'pnpx', 'bunx', 'npm', 'pnpm', 'yarn', 'bun', 'deno', 'docker']);
+
 /**
- * 토큰 하나짜리 항목으로 두면 뒤에 아무 인자나 붙어 통과하는 명령.
+ * 무엇을 돌릴지 뒤에 오는 인자가 정하는 명령과 그 명령에서 값을 따로 받는 옵션.
  * 문서에 `pnpm`이나 `node`만 적힌 줄이 있다고 `node -e '...'`까지 믿지 않게 한다
  */
-const TOO_BROAD_ALONE = new Set([
-  'sh',
-  'bash',
-  'zsh',
-  'dash',
-  'ksh',
-  'fish',
-  'node',
-  'python',
-  'python3',
-  'ruby',
-  'perl',
-  'deno',
-  'bun',
-  'tsx',
-  'ts-node',
-  'npx',
-  'pnpx',
-  'bunx',
-  'npm',
-  'pnpm',
-  'yarn',
-  'git',
-  'docker',
+const NEEDS_TARGET = new Map<string, ReadonlySet<string>>([
+  ...['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'].map((c) => [c, SHELL_VALUE_OPTIONS] as const),
+  ...['node', 'python', 'python3', 'ruby', 'perl', 'tsx', 'ts-node'].map(
+    (c) => [c, INTERPRETER_VALUE_OPTIONS] as const,
+  ),
+  ...[...RUNNERS].map((c) => [c, RUNNER_VALUE_OPTIONS] as const),
+  // pnpm의 -w는 값을 안 받는다
+  ['npm', new Set([...RUNNER_VALUE_OPTIONS, '-w'])],
+  ['git', GIT_VALUE_OPTIONS],
 ]);
 
-/** 위 명령 바로 뒤에 혼자 오면 여전히 뒤에 아무 명령이나 붙는 하위 명령과 옵션. `pnpm exec`나 `bash -c`가 그렇다 */
-const TAKES_ANY_COMMAND = new Set(['exec', 'dlx', 'x', 'run', 'run-script', '-c', '-e']);
+/** 뒤에 오는 명령이나 스크립트를 돌리는 하위 명령. 이 말만으로는 무엇을 돌릴지 안 정해진다 */
+const RUNS_WHAT_FOLLOWS = new Set([
+  'exec',
+  'dlx',
+  'x',
+  'run',
+  'run-script',
+  'compose',
+  'workspaces',
+  'foreach',
+]);
+
+/** 바로 뒤에 올 코드나 모듈을 돌리는 옵션. `bash -lc`, `node -p`, `python3 -m`이 그렇다 */
+const RUNS_CODE_OPTION = /^(?:-[a-zA-Z]*[cepm]|--eval|--print)$/;
 
 /**
  * 토큰 하나짜리 항목이면 그 한 단어로 부를 때만 맞는 명령. 하위 명령이나 타깃에 따라 하는 일이 통째로 달라진다.
@@ -138,13 +169,45 @@ const EXACT_WHEN_ALONE = new Set([
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
+/** 옵션과 옵션 값, 하위 명령을 건너뛰고 실제로 돌릴 것이 적힌 자리. 없으면 -1 */
+function targetIndex(
+  args: readonly string[],
+  isRunner: boolean,
+  takesValue: (option: string) => boolean,
+): number {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg.startsWith('-')) {
+      const next = args[i + 1];
+      if (takesValue(arg) && next !== undefined && !next.startsWith('-')) i += 1;
+    } else if (isRunner && arg === 'workspace') {
+      i += 1;
+    } else if (!isRunner || !RUNS_WHAT_FOLLOWS.has(arg)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 /** 목록에 올릴 만한 토큰열인가 */
 export function isUsableEntry(tokens: readonly string[]): boolean {
   const first = tokens[0];
   if (first === undefined || first === '') return false;
   if (NEVER_FIRST.has(first) || ASSIGNMENT.test(first) || first.includes('$')) return false;
-  if (!TOO_BROAD_ALONE.has(basename(first))) return true;
-  return tokens.length > 2 || (tokens.length === 2 && !TAKES_ANY_COMMAND.has(tokens[1]!));
+  const name = basename(first);
+  const valueOptions = NEEDS_TARGET.get(name);
+  if (!valueOptions) return true;
+
+  const args = tokens.slice(1);
+  const isRunner = RUNNERS.has(name);
+  const last = args.filter((arg) => arg !== '--').at(-1) ?? '';
+  // 무엇이든 받는 말로 끝나면 모르는 옵션 뒤의 단어도 옵션 값으로 본다
+  const isOpenEnded = RUNS_CODE_OPTION.test(last) || (isRunner && RUNS_WHAT_FOLLOWS.has(last));
+  const at = targetIndex(args, isRunner, (option) => isOpenEnded || valueOptions.has(option));
+  // `node --test`는 대상을 안 적어도 레포의 테스트 파일만 돌린다
+  if (at === -1) return args.includes('--test');
+  // `pnpm exec node`처럼 돌리는 명령이 다시 아무 코드나 받을 수 있다
+  return !isRunner || isUsableEntry(args.slice(at));
 }
 
 /** 토큰열이 이 항목으로 시작하는가 */

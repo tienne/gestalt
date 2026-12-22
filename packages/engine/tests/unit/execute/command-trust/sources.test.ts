@@ -39,6 +39,31 @@ describe('isUsableEntry', () => {
     ['bash', '-c'],
     ['node', '-e'],
     ['docker', 'run'],
+    ['docker', 'run', '--rm'],
+    ['docker', 'compose', '-f', 'dev.yml', 'run'],
+    ['pnpm', '-r', 'exec'],
+    ['pnpm', '--filter', 'web', 'exec'],
+    ['pnpm', '--reporter', 'silent', 'exec'],
+    ['pnpm', '-C', 'apps/web', 'run'],
+    ['pnpm', 'exec', '--'],
+    ['npm', 'exec', '--'],
+    ['npm', 'run', '-w', 'web'],
+    ['yarn', 'workspace', 'web'],
+    ['npx', '--yes'],
+    ['npx', '-p', 'left-pad'],
+    ['bash', '-lc'],
+    ['bash', '-e', '-c'],
+    ['bash', '-o', 'pipefail', '-c'],
+    ['node', '-p'],
+    ['node', '--eval'],
+    ['node', '--import', 'tsx'],
+    ['node', '--title', 'x', '-e'],
+    ['python3', '-m'],
+    ['git', '-c', 'a=b'],
+    // 뒤에 오는 말이 다시 아무 코드나 받는 명령
+    ['pnpm', 'exec', 'node'],
+    ['pnpm', 'exec', 'sh', '-c'],
+    ['npx', 'tsx'],
   ])('%s로 시작하는 항목은 버린다', (...tokens) => {
     expect(isUsableEntry(tokens)).toBe(false);
   });
@@ -49,6 +74,29 @@ describe('isUsableEntry', () => {
     expect(isUsableEntry(['pnpm', 'exec', 'vitest'])).toBe(true);
     expect(isUsableEntry(['npm', 'run', 'test'])).toBe(true);
     expect(isUsableEntry(['git', 'status'])).toBe(true);
+  });
+
+  it.each([
+    'pnpm --filter web exec vitest',
+    'pnpm vitest run',
+    'pnpm exec vitest run',
+    'pnpm exec -- vitest',
+    'pnpm -r test',
+    'pnpm --parallel test',
+    'pnpm -w test',
+    'yarn workspace web test',
+    'npx vitest run',
+    'npx --yes tsx tools/a.ts',
+    'node dist/cli.js run',
+    'node --test',
+    'node -e 1+1',
+    'python3 -m pytest',
+    'bash -e scripts/x.sh',
+    'git log -p',
+    'docker compose up',
+    'docker build -t app .',
+  ])('%s는 받는다', (command) => {
+    expect(isUsableEntry(command.split(' '))).toBe(true);
   });
 });
 
