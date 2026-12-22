@@ -512,7 +512,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 ## 믿는 명령 (`trustedCommands`)
 
-스펙 수용 기준(AC)에 `verifyBy: 'command'`로 적은 검사는 명령을 돌려 통과 여부를 가린다. `trustedCommands`는 이 검사가 사람 승인 없이 돌려도 되는 명령을 레포에 적어 두는 자리다. 판정 모듈은 `packages/engine/src/execute/command-trust/`에 있다. 평가는 믿는 명령만 호스트에게 돌리라고 요청하고 나머지는 그 평가에서 `manual`로 낮춘다([command AC 검사](./04-evaluate.md#command-ac-검사)).
+스펙 수용 기준(AC)에 `verifyBy: 'command'`로 적은 검사는 명령을 돌려 통과 여부를 가린다. `trustedCommands`는 이 검사가 사람 승인 없이 돌려도 되는 명령을 레포에 적어 두는 자리다. 판정 모듈은 `packages/engine/src/execute/command-trust/`에 있다. 평가는 믿는 명령만 호스트에게 돌리라고 요청한다. 그 밖의 명령을 쓰는 AC는 그 평가에서만 `manual`로 낮춘다([command AC 검사](./04-evaluate.md#command-ac-검사)).
 
 | 항목   | 값                                                                              |
 | ------ | ------------------------------------------------------------------------------- |
@@ -724,7 +724,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 거절은 이미 믿는 명령을 다시 막는 장치다. 거절에서 빠져나가도 목록에 없던 명령이 새로 믿어지지는 않는다. 확실히 막으려면 막을 명령을 실제로 부르는 꼴 그대로 한 번 더 거절한다.
 
-평가가 모르는 명령이나 위험 명령을 만나면 `~/.gestalt/command-trust/pending.json`의 승인 대기 목록에 올린다. `gestalt commands pending [--json]`으로 보고 `gestalt commands approve <id>`나 `reject <id>`로 답한다. 승인하면 다음 평가부터 종료 코드로 판정하고(`judge: "human"`은 사람이 판정한다) 거절한 명령은 `manual`로 남으며 다시 올라오지 않는다.
+평가가 사람 승인이 필요한 명령을 만나면 `~/.gestalt/command-trust/pending.json`의 승인 대기 목록에 올린다. 모르는 명령과 위험 명령, 거절한 명령과 이름만 겹친 명령, 앞 명령의 실패를 가릴 수 있는 명령(`pnpm test || true`)이 올라간다([명령을 돌리지 않는 경우](./04-evaluate.md#명령을-돌리지-않는-경우)). `gestalt commands pending [--json]`으로 보고 `gestalt commands approve <id>`나 `reject <id>`로 답한다. 승인하면 다음 평가부터 명령을 돌려 종료 코드로 판정하고(`judge: "human"`은 사람이 판정한다) 거절한 명령은 `manual`로 남으며 다시 올라오지 않는다.
 
 ### 워커 세션에서는 답하지 못한다
 

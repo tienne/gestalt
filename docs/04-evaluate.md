@@ -50,6 +50,7 @@ Call 1의 `structuralContext`에는 다음 칸이 실려요.
 | `acChecks`      | 돌릴 검사 `[{ acId, run, judge }]`. 없으면 빈 배열이에요                                            |
 | `acCheckCwd`    | 검사를 돌릴 레포 루트. 돌릴 검사가 있을 때만 실려요                                                 |
 | `downgradedAcs` | 이번 평가에서 `manual`로 낮춘 AC. 낮춘 게 있을 때만 실려요. 여기 적힌 명령은 호스트도 돌리지 않아요 |
+| `warnings`      | 믿는 명령 출처나 승인 대기 목록을 못 읽은 이유. 있을 때만 실리고 사람에게 알려요                     |
 
 Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않고 전부 보고해요. 빠지거나 바뀐 항목, 요청에 없는 항목, 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절해요. command AC가 실패해도 Short-Circuit은 일어나지 않아요. 나머지 AC까지 평가해야 Evolve가 한 번에 고칠 수 있어서예요.
 
@@ -63,38 +64,45 @@ Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않�
 
 `passed`라고 해서 `satisfied`를 올려 주지는 않아요. 명령이 못 보는 빈틈을 호스트가 찾았을 수 있어서예요.
 
-**`judge: "human"`** 은 Call 1에 `humanPresent: true`를 넘겼을 때만 요청해요. 값이 없으면 무인이에요. 컨덕터가 배정한 워크트리에서 도는 세션은 `true`를 넘겨도 무인이에요. Call 2 응답의 `contextualContext.humanChecks`(`acId`, `criterion`, `run`, `exitCode`, `output`)를 사람에게 보여 주고 받은 답을 Call 3에 `humanVerdicts`로 `evaluationResult`와 함께 내요. 에이전트가 대신 답하면 안 돼요. 답이 빠지면 거절하고 종료 코드가 0이어도 사람의 답 없이는 통과하지 않아요. 답할 사람이 없어졌으면 `humanPresent` 없이 Call 1부터 다시 해요.
+**`judge: "human"`** 은 Call 1에 `humanPresent: true`를 넘겼을 때만 요청해요. 값이 없으면 무인이에요. 컨덕터가 배정한 워크트리에서 도는 세션은 `true`를 넘겨도 무인이에요. Call 2 응답의 `contextualContext.humanChecks`(`acId`, `criterion`, `run`, `exitCode`, `output`)를 사람에게 보여 주고 받은 답을 Call 3에 `humanVerdicts`로 `evaluationResult`와 함께 내요. 에이전트가 대신 답하면 안 돼요. 답이 빠진 제출은 서버가 거절해요. 종료 코드가 0이어도 사람의 답이 없으면 그 AC는 통과하지 않아요. 답할 사람이 없어졌으면 `humanPresent` 없이 Call 1부터 다시 해요.
 
 ##### 명령을 돌리지 않는 경우
 
-서버는 [믿는 명령](./configuration.md#믿는-명령-trustedcommands)만 요청해요. 그 밖에는 그 평가에서만 `manual`로 낮추고 저장한 Spec은 그대로 둬요. Evolve나 Lateral 패치 뒤의 평가에서는 다시 판정해요.
+서버는 [믿는 명령](./configuration.md#믿는-명령-trustedcommands)만 요청해요. 그 밖의 명령을 쓰는 AC는 그 평가에서만 `manual`로 낮추고 저장한 Spec은 그대로 둬요. Evolve나 Lateral 패치 뒤의 평가에서는 다시 판정해요.
 
-| `downgradeReason`        | 언제                                               | 승인 대기 목록 |
-| :----------------------- | :------------------------------------------------- | :------------: |
-| `unknown-command`        | 믿는 출처에 없는 명령이에요                        |     올라요     |
-| `risky-command`          | 위험 패턴이 든 명령이에요                          |     올라요     |
-| `rejected-command`       | 사람이 거절한 명령이에요                           |   안 올라요    |
-| `human-judge-unattended` | 믿는 명령이지만 `judge: "human"`인데 사람이 없어요 |   안 올라요    |
+| `downgradeReason`        | 언제                                                                                     | 승인 대기 목록                                                         |
+| :----------------------- | :--------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
+| `unknown-command`        | 믿는 출처에 없는 명령이에요                                                              | 올라요                                                                 |
+| `risky-command`          | 위험 패턴이 든 명령이에요                                                                | 올라요                                                                 |
+| `masked-exit-code`       | 믿는 명령이지만 앞 명령이 실패해도 종료 코드가 0일 수 있어서 `exit-code`로 판정 못 해요 | 올라요                                                                 |
+| `rejected-command`       | 거절 기록에 막힌 명령이에요                                                              | 같은 명령을 거절했으면 안 올라요. 거절한 명령과 이름만 겹쳤으면 올라요 |
+| `human-judge-unattended` | 믿는 명령이지만 `judge: "human"`인데 사람이 없어요                                       | 안 올라요                                                              |
 
-실행 시작 커밋을 못 잡은 세션은 로컬 승인 기록만 믿어요. git 레포가 아니거나 커밋이 없거나 기준 트리를 못 남긴 경우예요.
+`masked-exit-code`는 `pnpm test || true`나 `pnpm test | cat`, `pnpm test; true`처럼 `&&` 말고 다른 것으로 이어 붙인 명령에서 나와요. `&&`로만 이으면 하나라도 실패했을 때 종료 코드가 0이 아니라서 그대로 돌려요. 사람이 같은 문자열을 승인하면 그 종료 코드로 판정해요.
+
+실행 시작 커밋을 못 잡은 세션은 로컬 승인 기록만 믿어요. git 레포가 아니거나 커밋이 없거나 기준 트리를 못 남긴 경우예요. 실행을 시작할 때 커밋 안 한 파일이 2,000개를 넘어도 그래요.
+
+믿는 명령인지는 명령 문자열과 실행 시작 커밋에 적힌 내용으로 판정해요. 실행하는 동안 그 명령이 부르는 스크립트 본문이 바뀌었는지는 확인하지 않아요. 그래서 `scripts/check.sh`를 믿는 상태에서 에이전트가 그 파일을 고치면 고친 내용이 그대로 돌아요. 이런 변경은 diff 리뷰에서 봐야 해요.
 
 완료 응답과 Short-Circuit 응답에는 AC별 판정 기록 `acCheckRuns`가 실려요. 명령 출력은 빼고 실어요.
 
 ##### 승인 대기 목록
 
-대기 목록은 `~/.gestalt/command-trust/pending.json`이에요. 같은 레포의 같은 명령은 항목 하나로 모여요.
+대기 목록은 `~/.gestalt/command-trust/pending.json`이에요. 같은 레포의 같은 명령은 항목 하나로 모이고 30일 동안 어느 평가에도 안 나온 항목은 다음 평가 때 지워져요.
 
 ```bash
 gestalt commands pending          # 기다리는 명령 보기 (--json)
-gestalt commands approve <id>     # 다음 평가부터 종료 코드로 판정
+gestalt commands approve <id>     # 다음 평가부터 명령을 돌림 (human은 사람이 판정)
 gestalt commands reject <id>      # 계속 manual, 다시 안 올라옴
 ```
 
 컨덕터 워커 세션에서 `approve`나 `reject`를 부르면 종료 코드 1로 거절하고 아무것도 바꾸지 않아요. 답은 사람이 쓰는 터미널이나 컨덕터 세션에서 해요. `pending`은 워커에서도 돼요. 무엇을 워커로 보고 어떤 경우를 못 막는지는 [설정 문서](./configuration.md#워커-세션에서는-답하지-못한다)를 보세요.
 
-없는 id를 주면 아무것도 바꾸지 않고 종료 코드 1로 끝나요. 승인은 그 명령으로 시작하는 명령에도 통해요. 위험 패턴이 들었거나 조각으로 못 나누는 명령은 글자까지 같을 때만 통해요.
+없는 id를 주면 아무것도 바꾸지 않고 종료 코드 1로 끝나요. 승인은 기본으로 똑같은 명령에만 통해요. 이어 붙인 명령을 승인하면 조각 하나씩도 따로 믿고 `eslint src`처럼 파일이나 필터를 받는 명령은 뒤에 레포 안 파일이 붙어도 믿어요. 위험 패턴이 들었거나 조각으로 못 나누는 명령은 글자까지 같을 때만 믿어요. 항목마다 어디까지 믿게 되는지는 `gestalt commands pending`의 `범위`에 나와요. 자세한 규칙은 [설정 문서](./configuration.md#승인과-거절)에 있어요.
 
-기다리는 명령이 있으면 평가 완료와 Short-Circuit 응답에 `decisions`가 실려요. 평가 도중에는 묻지 않아요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
+대기 목록 파일이 깨졌으면 `gestalt commands`는 비었다고 하지 않고 종료 코드 1로 끝나요. 다음 평가가 깨진 파일을 옆에 옮겨 두고 목록을 새로 만들어요.
+
+기다리는 명령이 있으면 성공으로 끝난 평가의 완료 응답에 `decisions`가 실려요. 점수 미달이나 Short-Circuit처럼 Evolve로 이어지는 응답에서는 묻지 않아요. 최근 평가에 나온 명령부터 다섯 개까지 싣고 남은 수는 `decisionsOmitted`에 적어요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
 
 #### 계획한 구조와 만든 구조 대조
 

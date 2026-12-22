@@ -47,7 +47,7 @@ ges_execute({
 })
 → re-evaluate 준비 완료
 
-// Step 3: Re-evaluate
+// Step 3: Re-evaluate (사람이 결과를 보고 답할 수 있으면 humanPresent: true도 싣기)
 ges_execute({ action: "evaluate", sessionId: "<id>" })
 ```
 
@@ -108,11 +108,11 @@ ges_execute({
   }
 })
 
-// Step 4: Re-evaluate
+// Step 4: Re-evaluate (사람이 결과를 보고 답할 수 있으면 humanPresent: true도 싣기)
 ges_execute({ action: "evaluate", sessionId: "<id>" })
 ```
 
-제약만 바꾼 패치처럼 다시 돌릴 태스크가 없으면 `impactedTaskIds`가 빈 배열로 오고 `nextAction`이 `evaluate`예요. 이때는 Step 3을 건너뛰고 바로 다시 평가하세요. 성공 기준을 넘겼거나 이미 종료된 세션은 이런 패치를 넣어도 `nextAction`이 없고 `evaluate`도 거절해요.
+제약만 바꾼 패치처럼 다시 돌릴 태스크가 없으면 `impactedTaskIds`가 빈 배열로 오고 `nextAction`이 `evaluate`예요. 이때는 Step 3을 건너뛰고 바로 다시 평가하세요. 성공 기준을 넘겼거나 이미 종료된 세션에는 이런 패치를 넣어도 `nextAction`이 오지 않고 `evaluate`도 거절돼요.
 
 최대 **3회** 반복할 수 있어요. 초과하면 Flow C로 자동 분기돼요.
 
@@ -226,7 +226,7 @@ ges_execute({
 | `caller` | Caller가 직접 종료 요청 |
 | `human_escalation` | Lateral 4개 Persona 소진 후 게이트에서 `restart`나 `abort`를 고름 |
 
-명령 검사에 실패한 AC가 남아 있으면 `success`로는 끝나지 않아요. 나머지 조건은 그대로라 `hard_cap`이나 `stagnation`으로는 끝나요.
+명령 검사에 실패한 AC가 남아 있으면 `success`로는 끝나지 않아요. 다른 종료 조건은 그대로라 `hard_cap`이나 `stagnation`으로는 끝날 수 있어요.
 
 소스: `packages/engine/src/execute/termination-detector.ts`
 
