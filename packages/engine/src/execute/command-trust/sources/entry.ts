@@ -19,14 +19,14 @@ export interface TrustedEntry {
   /** 그 명령을 주운 파일(레포 상대 경로) */
   file?: string;
   /**
-   * 부르는 꼴만 다른 항목끼리 같은 값. `pnpm ship`과 `pnpm run ship`이 그렇다.
-   * 한 꼴을 거절했을 때 다른 꼴로 피해 가지 못하게 묶는 데 쓴다
+   * 레포가 정한 타깃, 레시피, 스크립트, 셸 파일이면 그 자리. `pnpm ship`과 `pnpm run ship`처럼 부르는 꼴만
+   * 다른 항목은 값이 같다. 이름이 `run`이어도 뒤 단어를 돌릴 명령이 아니라 인자로 보게 하는 데 쓴다
    */
   target?: string;
 }
 
 /** 목록 항목의 첫 토큰으로 오면 버리는 단어. 셸 문법이거나 뒤에 아무 명령이나 붙일 수 있다 */
-const NEVER_FIRST = new Set([
+export const NEVER_FIRST = new Set([
   'if',
   'then',
   'else',
@@ -106,7 +106,7 @@ const RUNNER_VALUE_OPTIONS = new Set([
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree']);
 
 /** 뒤에 오는 명령이나 스크립트를 돌리는 하위 명령. 이 말만으로는 무엇을 돌릴지 안 정해진다 */
-const RUNS_WHAT_FOLLOWS = new Set([
+export const RUNS_WHAT_FOLLOWS = new Set([
   'exec',
   'dlx',
   'x',
@@ -118,7 +118,7 @@ const RUNS_WHAT_FOLLOWS = new Set([
 ]);
 
 /** 무엇을 돌릴지 뒤에 오는 인자가 정하는 명령 */
-interface Launcher {
+export interface Launcher {
   /** 다음 단어를 값으로 받는 옵션 */
   valueOptions: ReadonlySet<string>;
   /** 값을 안 받는 게 확실한 옵션 */
@@ -143,7 +143,7 @@ const subcommandRunner = (...runWords: string[]): Launcher => ({
 });
 
 /** 문서에 `pnpm`이나 `node`만 적힌 줄이 있다고 `node -e '...'`까지 믿지 않게 한다 */
-const LAUNCHERS = new Map<string, Launcher>([
+export const LAUNCHERS = new Map<string, Launcher>([
   ...['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'].map(
     (c) => [c, { valueOptions: SHELL_VALUE_OPTIONS, readsStdin: 'shell' }] as const,
   ),
@@ -189,7 +189,7 @@ const RUNS_CODE_OPTION = /^(?:-[a-zA-Z]*[cepm]|--eval|--print)$/;
  * 토큰 하나짜리 항목이면 그 한 단어로 부를 때만 맞는 명령. 하위 명령이나 타깃에 따라 하는 일이 통째로 달라진다.
  * 문서에 `make`만 적힌 줄이 있다고 `make deploy`까지 믿지 않게 한다
  */
-const EXACT_WHEN_ALONE = new Set([
+export const EXACT_WHEN_ALONE = new Set([
   'make',
   'just',
   'task',
@@ -216,7 +216,7 @@ const EXACT_WHEN_ALONE = new Set([
   'sed',
 ]);
 
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /** `--`를 뺀 마지막 단어 */
 function lastWord(tokens: readonly string[]): string {
@@ -303,19 +303,6 @@ export function isUsableEntry(tokens: readonly string[]): boolean {
   if (tokens.length === 1) return EXACT_WHEN_ALONE.has(basename(word));
   // `node --test`는 대상을 안 적어도 레포의 테스트 파일만 돌린다
   return ['node', 'tsx'].includes(basename(word)) && tokens.includes('--test', at);
-}
-
-const PRINTS_AND_EXITS: Readonly<Record<'shell' | 'interpreter', ReadonlySet<string>>> = {
-  shell: new Set(['--version', '--help']),
-  interpreter: new Set(['--version', '--help', '-v', '-V', '-h', '--test']),
-};
-
-/** `bash <<EOF`처럼 돌릴 파일 없이 표준 입력을 코드로 읽는 명령인가 */
-export function readsStdinAsCode(tokens: readonly string[]): boolean {
-  const { at, launcher, target } = innermostLaunch(tokens);
-  const kind = launcher?.readsStdin;
-  if (!kind || target) return false;
-  return !tokens.slice(at + 1).some((t) => PRINTS_AND_EXITS[kind].has(t));
 }
 
 /**

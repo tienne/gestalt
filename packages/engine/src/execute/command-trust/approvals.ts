@@ -25,7 +25,7 @@ export interface CommandApproval {
   command: string;
   /**
    * true면 같은 문자열에만 통한다. 위험 패턴이 들었거나 단순한 명령이 아니면 true다.
-   * false면 조각마다 앞부분 일치 규칙으로 넓혀 믿는다
+   * false면 뒤에 옵션이 아닌 단어가 붙은 명령까지 믿는다
    */
   exact: boolean;
   /** 승인할 때 걸려 있던 위험 패턴 */
@@ -227,9 +227,7 @@ export function approveCommand(
 }
 
 /**
- * 명령을 거절 기록에 넣고 이 거절이 덮는 앞선 승인을 지운다. 여기서는 레포 출처를 안 읽어 단어만 비교한다.
- * `pnpm --filter @x/web test`와 `pnpm -C apps/web test`처럼 레포 출처를 봐야 같은 줄 아는 승인은 남는다.
- * 판정은 출처까지 보고 시각을 비교해 나중에 한 거절을 따른다.
+ * 명령을 거절 기록에 넣고 이 거절이 덮는 앞선 승인을 지운다. 같은 대상 이름이 든 승인은 전부 지워진다.
  * 기록 파일을 못 읽으면 쓰지 않고 던진다.
  */
 export function rejectCommand(
@@ -240,7 +238,7 @@ export function rejectCommand(
   const text = normalize(command);
   const rejection: CommandRejection = { command: text, decidedAt: new Date().toISOString() };
   update(repoRoot, opts, (repo) => {
-    repo.approved = repo.approved.filter((a) => !rejectionCovers(text, a.command, []));
+    repo.approved = repo.approved.filter((a) => !rejectionCovers(text, a.command));
     repo.rejected = [...repo.rejected.filter((r) => r.command !== text), rejection];
   });
   return rejection;

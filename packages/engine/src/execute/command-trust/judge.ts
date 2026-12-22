@@ -45,7 +45,10 @@ export interface CommandJudgement {
   unsplittable?: UnsplittableReason;
   /** 걸린 위험 패턴. verdict가 dangerous면 비어 있지 않다 */
   dangers: DangerMatch[];
-  /** 같은 레포에서 거절한 명령이 이 명령까지 덮는다. true면 verdict는 trusted가 아니다 */
+  /**
+   * 같은 레포에서 거절한 명령이 이 명령까지 덮는다. true면 verdict는 trusted가 아니다.
+   * 거절한 대상 이름만 들어 있어도 true라 이 명령 자체를 거절한 적은 없을 수 있다
+   */
   rejected: boolean;
   /** 같은 문자열을 승인했고 그 뒤로 거절하지 않았다. 위험 패턴이 들었거나 단순하지 않은 명령은 이 길로만 trusted가 된다 */
   approvedExactly: boolean;
@@ -117,7 +120,7 @@ function judgeWith(command: string, ctx: TrustContext): CommandJudgement {
   const text = trimCommand(command);
   const dangers = detectDangers(text, ctx.repoRoot);
   const { approved, rejected: rejections, error: recordsError } = ctx.records;
-  const covering = rejections.filter((r) => rejectionCovers(r.command, text, ctx.entries));
+  const covering = rejections.filter((r) => rejectionCovers(r.command, text));
   // 이 문자열을 콕 집어 승인한 뒤로 이 명령까지 덮는 거절이 없었으면 승인이 이긴다
   const approvedExactly = approved.some(
     (a) => a.command === text && covering.every((r) => r.decidedAt < a.decidedAt),

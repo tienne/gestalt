@@ -1,18 +1,21 @@
 import { posix } from 'node:path';
-import { splitCommand, startsWithTokens } from './shell-split.js';
-import { commandLines, readsStdinAsCode, type TrustedEntry } from './sources/entry.js';
+import { splitCommand } from './shell-split.js';
+import {
+  ASSIGNMENT,
+  commandLines,
+  EXACT_WHEN_ALONE,
+  LAUNCHERS,
+  NEVER_FIRST,
+  RUNS_WHAT_FOLLOWS,
+  type Launcher,
+} from './sources/entry.js';
 
 /**
- * 거절한 명령을 표기만 바꿔 다시 믿게 만들지 못하게, 거절이 어디까지 덮는지 정한다.
+ * 거절이 어디까지 덮는지 정한다. 거절한 명령에서 대상 이름(스크립트, 타깃, 파일, 하위 명령)을 뽑고 그 이름이
+ * 판정할 명령 어디에든 있으면 덮는다. `pnpm ship`을 거절하면 `npm run ship -w web`도 `make e2e ship`도 막는다.
  *
- * 승인이 앞부분 일치로 넓게 통하니 거절도 같은 규칙으로 넓힌다. `pnpm ship`을 거절하면 `pnpm 'ship'`,
- * `pnpm run ship`, `npm run ship`, `pnpm ship --prod`, `pnpm ship && pnpm test`를 함께 막는다.
- * `pnpm --reporter silent ship`처럼 옵션을 끼운 꼴은 옵션 뒤에 거절한 이름이 있는지만 본다. 옵션마다 값을 받는지
- * 적어 두면 빠진 옵션 하나로 피해 갈 수 있다.
- * 판단이 애매하면 덮는 쪽으로 정한다. 넓게 덮으면 사람이 다시 승인하면 되지만 좁게 덮으면 거절한 명령이 그대로 돈다.
- *
- * 변수나 `$'\x73hip'`처럼 셸이 풀어야 아는 단어는 못 알아본다. 그런 명령은 단순하지 않아서 사람이 같은 문자열을
- * 승인했을 때만 믿는다.
+ * 도구나 순서, 옵션, 패키지는 안 따진다. 하나라도 따지면 그 표기를 바꿔 거절을 피할 수 있다. 상관없는 명령까지
+ * 막으면 사람이 그 명령을 승인하면 되지만 덜 막으면 거절한 명령이 그대로 돈다.
  */
 
 function notationKey(command: string): string | null {
@@ -29,245 +32,206 @@ export function isSameCommand(a: string, b: string): boolean {
   return key !== null && key === notationKey(b);
 }
 
-/** 명령이 무엇을 돌리는지 읽은 것. 옵션 뒤의 단어는 옵션 값일 수도 있어 한 명령에서 여럿이 나온다 */
-interface Reading {
-  /** 같은 이름이라도 스크립트와 파일, 타깃을 가른다. 이름을 못 가리는 도구는 도구 이름으로 가른다 */
-  kind: string;
-  tool: string;
-  /** 스크립트나 타깃, 파일, 하위 명령의 이름 */
-  name: string;
-  /** 어느 패키지나 디렉토리에서 돌리는지 */
-  scope: string[];
-  /** 이름 뒤에 온 인자 */
-  args: readonly string[];
-}
-
-const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun']);
+/** 뒤에 온 단어가 전부 타깃일 수 있는 도구 */
 const TARGET_RUNNERS = new Set(['make', 'gmake', 'just']);
-const FILE_RUNNER = /^(?:(?:ba|z|da|k|fi)?sh|node|tsx|ts-node|python3?|ruby|perl)$/;
-const RUN_WORDS = new Set(['run', 'run-script']);
-/** 어느 패키지에서 돌릴지 정하는 옵션. 값이 다르면 다른 스크립트다 */
-const SCOPE_OPTION = /^(?:--filter|-F|-C|--dir|--directory|--cwd|--prefix|--workspace)$/;
-const SCOPE_OPTION_WITH_VALUE = /^(?:--filter|--dir|--directory|--cwd|--prefix|--workspace)=(.*)$/;
-const OPTION = /^[-+]/;
-const ASSIGNMENT = /^[A-Za-z_]\w*=/;
-
-/** `./scripts/x.sh`와 `scripts/x.sh`, `apps/web/`와 `apps/web`을 같게 본다 */
-function normalizeName(word: string): string {
-  return posix.normalize(word).replace(/(?<=.)\/$/, '');
-}
-
-function kindOf(tool: string): string {
-  if (PACKAGE_MANAGERS.has(tool)) return 'script';
-  if (FILE_RUNNER.test(tool)) return 'file';
-  return TARGET_RUNNERS.has(tool) ? 'target' : `tool:${tool}`;
-}
-
-/**
- * 명령이 돌리는 것을 읽는다. 옵션이 값을 받는지는 안 따진다. 옵션 바로 뒤의 단어는 돌릴 것일 수도 있고
- * 옵션 값일 수도 있으니 둘 다 남기고, 앞이 옵션이 아닌 단어가 나오면 거기서 멈춘다.
- * `bash -eo pipefail x.sh`는 `pipefail`에 `x.sh`를 넘긴 것과 `x.sh`를 돌린 것 둘로 읽는다
- */
-function readingsOf(tokens: readonly string[]): Reading[] {
-  const first = tokens[0];
-  if (first === undefined) return [];
-  const tool = posix.basename(first);
-  const kind = kindOf(tool);
-  const out: Reading[] = [];
-  if (first.includes('/')) {
-    const file = { kind: 'file', tool, name: normalizeName(first), scope: [] };
-    out.push({ ...file, args: tokens.slice(1) });
-  }
-  const isScoped = kind === 'script' || kind === 'target';
-  const scope: string[] = [];
-  let sawRun = false;
-  let afterOption = false;
-  for (let i = 1; i < tokens.length; i += 1) {
-    const word = tokens[i]!;
-    const inline = isScoped ? SCOPE_OPTION_WITH_VALUE.exec(word) : null;
-    // npm의 -w는 값을 받고 pnpm의 -w는 루트를 고르는 스위치다
-    const takesScope =
-      (isScoped && SCOPE_OPTION.test(word)) ||
-      (tool === 'npm' && word === '-w') ||
-      (tool === 'yarn' && word === 'workspace');
-    if (takesScope) {
-      i += 1;
-      scope.push(normalizeName(tokens[i] ?? ''));
-      afterOption = false;
-    } else if (inline) {
-      scope.push(normalizeName(inline[1]!));
-      afterOption = false;
-    } else if (OPTION.test(word)) {
-      afterOption = true;
-    } else if (kind === 'script' && !sawRun && RUN_WORDS.has(word)) {
-      sawRun = true;
-      afterOption = false;
-    } else if (!ASSIGNMENT.test(word)) {
-      const where = scope.filter((s) => s !== '.');
-      out.push({
-        kind,
-        tool,
-        name: normalizeName(word),
-        scope: where,
-        args: tokens.slice(i + 1),
-      });
-      if (!afterOption) break;
-      afterOption = false;
-    }
-  }
-  return out;
-}
-
-/** `--env=prod`는 `--env`와 `prod`로, `-j4`는 `-j`와 `4`로 나눈다 */
-function optionParts(token: string): string[] {
-  const at = token.startsWith('--') ? token.indexOf('=') : 2;
-  if (!OPTION.test(token) || at < 0 || at >= token.length) return [normalizeName(token)];
-  return [token.slice(0, at), normalizeName(token.slice(at).replace(/^=/, ''))];
-}
-
-/** 단어들과 옵션에 붙은 값 */
-function wordsIn(tokens: readonly string[]): ReadonlySet<string> {
-  return new Set(tokens.flatMap((t) => [normalizeName(t), ...optionParts(t)]));
-}
-
-/** 거절한 인자가 명령에 다 들어 있는가. 순서를 바꾸거나 다른 인자를 끼워 피하지 못하게 자리는 안 본다 */
-function hasArgs(rejected: Reading, words: ReadonlySet<string>): boolean {
-  return rejected.args.every(
-    (arg) =>
-      arg === '--' || words.has(normalizeName(arg)) || optionParts(arg).every((p) => words.has(p)),
-  );
-}
-
-function runsSameThing(a: Reading, b: Reading): boolean {
-  return a.kind === b.kind && a.name === b.name && a.scope.join(' ') === b.scope.join(' ');
-}
-
-/** 같은 스크립트를 부르는 다른 꼴까지 넣는다. `pnpm --filter @x/web test`를 거절하면 `pnpm -C apps/web test`가 붙는다 */
-function withOtherForms(readings: readonly Reading[], entries: readonly TrustedEntry[]): Reading[] {
-  const listed = entries.flatMap((e) =>
-    e.target === undefined ? [] : readingsOf(e.tokens).map((r) => ({ target: e.target, form: r })),
-  );
-  const others = readings.flatMap((r) => {
-    const targets = new Set(listed.filter((l) => runsSameThing(l.form, r)).map((l) => l.target));
-    return listed
-      .filter((l) => targets.has(l.target) && !runsSameThing(l.form, r))
-      .map((l) => ({ ...l.form, args: r.args }));
-  });
-  return [...readings, ...others];
-}
-
-interface PassThrough {
-  /** 다음 단어를 값으로 받는 옵션. `-Eu deploy`처럼 묶어 쓴 꼴도 맞는다 */
-  takesValue?: RegExp;
-  /** 뒤에 온 명령을 안 돌리거나 문자열로 받는 옵션. 이게 있으면 걷지 않는다 */
-  runsNothing?: RegExp;
-}
-
-/** 뒤에 오는 명령을 그대로 돌리는 말 */
-const PASS_THROUGH = new Map<string, PassThrough>([
-  ['command', { runsNothing: /^-p*[vV]/ }],
-  ['exec', { takesValue: /^-[cl]*a$/ }],
-  [
-    'env',
-    {
-      takesValue: /^(?:-[0iv]*[uCPa]|--unset|--chdir|--argv0)$/,
-      runsNothing: /^(?:-[0iv]*S|--split-string)/,
-    },
-  ],
-  ['corepack', {}],
-  ['nohup', {}],
-  ['time', { takesValue: /^(?:-[ahlpqvV]*[fo]|--format|--output)$/ }],
-  [
-    'sudo',
-    {
-      takesValue:
-        /^(?:-[ABbEHiKkNnPSs]*[ugCchpDRTrtU]|--(?:user|group|close-from|host|prompt|chdir|chroot|command-timeout|role|type|other-user|login-class))$/,
-      runsNothing: /^(?:-[ABbEHiKkNnPSs]*[lev]|--(?:list|edit|validate)$)/,
-    },
-  ],
-  ['doas', { takesValue: /^-[Lns]*[uaC]$/ }],
+const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun']);
+/** 거절한 명령에 섞여 있어도 이름을 안 뽑는 명령. 이것만 있는 명령이면 뽑는다 */
+const QUIET = new Set([
+  'cd',
+  'pushd',
+  'popd',
+  'pwd',
+  'echo',
+  'printf',
+  'true',
+  'false',
+  ':',
+  'set',
+  'unset',
+  'export',
+  'local',
+  'readonly',
+  'declare',
+  'typeset',
+  'test',
+  '[',
+  '[[',
+  'sleep',
+  'wait',
+  'read',
+  'shift',
+  'return',
+  'exit',
+  'break',
+  'continue',
 ]);
 
-/** `X=1 sudo -u deploy pnpm ship`에서 `pnpm ship`만 남긴다 */
-function withoutPassThrough(tokens: readonly string[]): readonly string[] {
-  let wordAt = 0;
-  let word: PassThrough | undefined;
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i]!;
-    if (ASSIGNMENT.test(token)) continue;
-    if (word && token.startsWith('-')) {
-      if (word.runsNothing?.test(token)) return tokens.slice(wordAt);
-      if (word.takesValue?.test(token)) i += 1;
-      continue;
-    }
-    word = PASS_THROUGH.get(token);
-    if (!word) return tokens.slice(i);
-    wordAt = i;
+/** 값을 받는 게 확실한 짧은 옵션. 확실하지 않은 옵션은 안 적는다. 잘못 적으면 진짜 이름을 값으로 보고 놓친다 */
+const SHORT_VALUE_OPTIONS = new Map<string, ReadonlySet<string>>([
+  ['pnpm', new Set(['-C', '-F'])],
+  ['npm', new Set(['-C', '-w'])],
+  ['git', new Set(['-C', '-c'])],
+  ['make', new Set(['-C', '-f'])],
+  ['gmake', new Set(['-C', '-f'])],
+  ['just', new Set(['-d', '-f'])],
+]);
+/** `sudo`, `env`, `doas`처럼 앞에 붙는 말의 옵션 */
+const PREFIX_VALUE_OPTIONS = new Set(['-u', '--user', '-g', '--group', '--unset', '--chdir']);
+
+type OptionKind = 'flag' | 'value' | 'unsure' | 'module' | 'shell-code' | 'code';
+
+function optionKind(option: string, tool: string | undefined, launcher?: Launcher): OptionKind {
+  if (option === '--') return 'flag';
+  if (tool === undefined) return PREFIX_VALUE_OPTIONS.has(option) ? 'value' : 'unsure';
+  if (launcher?.readsStdin === 'shell') {
+    if (/^-[a-zA-Z]*c$/.test(option)) return 'shell-code';
+    const takesValue = /^[-+][a-zA-Z]*[oO]$/.test(option) || launcher.valueOptions.has(option);
+    return takesValue ? 'value' : 'flag';
   }
-  return tokens;
+  if (launcher?.readsStdin === 'interpreter') {
+    if (/^-[a-zA-Z]*m$/.test(option)) return 'module';
+    if (/^(?:-[a-zA-Z]*[cep]|--eval|--print)$/.test(option)) return 'code';
+  }
+  if (option.includes('=') || launcher?.flags?.has(option)) return 'flag';
+  if (SHORT_VALUE_OPTIONS.get(tool)?.has(option)) return 'value';
+  return option.startsWith('--') && launcher?.valueOptions.has(option) ? 'value' : 'unsure';
 }
 
-interface RejectedPiece {
-  tokens: readonly string[];
-  /** 앞에 붙은 말을 걷은 단어들 */
-  bare: readonly string[];
-  readings: Reading[];
+/** `./scripts/x.sh`는 `x.sh`로, `ship-it@latest`는 `ship-it`으로 줄인다. `cd scripts && ./x.sh`처럼 자리를 옮겨도 알아본다 */
+function shortName(word: string): string {
+  return posix.basename(posix.normalize(word)).replace(/(?<=.)@[^@]*$/, '');
 }
 
-function rejectedPiece(tokens: readonly string[], entries: readonly TrustedEntry[]): RejectedPiece {
-  const bare = withoutPassThrough(tokens);
-  return { tokens, bare, readings: withOtherForms(readingsOf(bare), entries) };
+/** 도구가 하위 명령으로 쓰는 이름과 겹쳐서(`docker rm`) 뒤에 오면 도구로 안 본다 */
+const SYSTEM_COMMANDS = new Set(['cd', 'rm', 'find', 'awk', 'sed']);
+
+function runsCommands(word: string): boolean {
+  const name = posix.basename(word);
+  return LAUNCHERS.has(name) || TARGET_RUNNERS.has(name);
+}
+
+function isTool(word: string): boolean {
+  const name = posix.basename(word);
+  return runsCommands(name) || (EXACT_WHEN_ALONE.has(name) && !SYSTEM_COMMANDS.has(name));
+}
+
+interface FragmentNames {
+  names: string[];
+  /** 이름도 도구도 못 알아냈다. `$CMD`가 그렇다 */
+  isUnknown: boolean;
+  /** 변수나 글롭이라 이름을 알 수 없는 대상이 있었다 */
+  isUnresolved: boolean;
+  /** 돌릴 파일 없이 불러서 표준 입력을 돌리는 셸 */
+  stdinShell?: string;
+  /** 읽기를 멈춘 자리 */
+  end: number;
 }
 
 /**
- * 거절한 이름이 옵션 뒤에 나오는가. 옵션마다 값을 받는지 알 수 없으니 옵션 뒤의 단어를 전부 돌릴 것으로 본다.
- * 그래서 `git log --grep ship`처럼 이름이 인자로만 든 명령도 막는다. make와 just는 뒤에 온 단어가 전부 타깃일
- * 수 있어 옵션이 없어도 본다
+ * 조각의 from번째 단어부터 읽어 돌리는 대상 이름을 뽑는다. 옵션 바로 뒤의 단어가 옵션 값인지 대상인지 모르면
+ * 그 단어와 다음 단어를 다 이름으로 본다. 이름이 없으면 도구 이름을 쓴다. `node -e '…'`를 거절하면 node가 든
+ * 명령을 다 막는다
  */
-function namesAfterOption(
-  rejected: Reading,
-  tokens: readonly string[],
-  words: ReadonlySet<string>,
-): boolean {
-  if (!words.has(rejected.name) || !hasArgs(rejected, words)) return false;
-  if (!rejected.scope.every((s) => words.has(s))) return false;
-  let sawOption = false;
-  let sawTool = false;
-  for (const token of tokens) {
-    sawOption ||= OPTION.test(token);
-    const mayRun = sawOption || (sawTool && rejected.kind === 'target');
-    const isSameKind = sawTool || !rejected.kind.startsWith('tool:');
-    if (mayRun && isSameKind && optionParts(token).includes(rejected.name)) return true;
-    sawTool ||= posix.basename(token) === rejected.tool;
+function namesFrom(words: readonly string[], from: number, depth: number): FragmentNames {
+  const names: string[] = [];
+  let tool: string | undefined;
+  let launcher: Launcher | undefined;
+  let mayBeValue = false;
+  let sawRun = false;
+  let isUnknown = false;
+  let isUnresolved = false;
+
+  const add = (word: string): void => {
+    if (/[ \t\n]/.test(word)) {
+      const inner = namesIn(word, depth + 1);
+      names.push(...inner.names);
+      isUnknown ||= inner.isUnknown;
+      return;
+    }
+    for (const name of looseWords(word).flatMap((w) => w.split(/[=,]/).map(shortName))) {
+      if (/[$*?[\]]/.test(name)) isUnresolved = true;
+      else if (!/^(?:\.{0,2}|\d+)$/.test(name)) names.push(name);
+    }
+  };
+  const enter = (word: string): void => {
+    tool = posix.basename(word);
+    launcher = LAUNCHERS.get(tool);
+    mayBeValue = false;
+    sawRun = false;
+  };
+  const stopAt = (end: number): FragmentNames => {
+    // `sudo`처럼 앞에 붙는 말만 있으면 그 말을 이름으로 쓴다
+    if (names.length === 0 || isUnresolved) add(tool ?? words[from] ?? '');
+    return { names, isUnknown: isUnknown || names.length === 0, isUnresolved, end };
+  };
+
+  for (let i = from; i < words.length; i += 1) {
+    const word = words[i]!;
+    if (ASSIGNMENT.test(word) || (tool === undefined && NEVER_FIRST.has(word))) continue;
+    if (/^[-+]/.test(word)) {
+      const kind = optionKind(word, tool, launcher);
+      if (kind === 'code') return stopAt(words.length);
+      if (kind === 'shell-code') {
+        // 뒤에 공백을 붙여 한 단어짜리 코드도 명령으로 읽게 한다
+        add(`${words.slice(i + 1).join(' ')} `);
+        return stopAt(words.length);
+      }
+      if (kind === 'module') {
+        add(words[i + 1] ?? '');
+        return stopAt(i + 2);
+      }
+      // 값 뒤에 다른 단어가 없으면 그 값이 대상일 수 있다
+      if (kind === 'value' && words.slice(i + 2).some((w) => !/^[-+]/.test(w))) i += 1;
+      mayBeValue = kind === 'unsure';
+    } else if (tool === undefined) {
+      if (isTool(word) || !(mayBeValue || /[/ \t\n]/.test(word))) enter(word);
+      else {
+        add(word);
+        if (!mayBeValue) return stopAt(i + 1);
+        mayBeValue = false;
+      }
+    } else if (TARGET_RUNNERS.has(tool)) {
+      add(word);
+    } else if (tool === 'yarn' && word === 'workspace') {
+      i += 1;
+    } else if (!sawRun && (launcher?.runWords ?? RUNS_WHAT_FOLLOWS).has(word)) {
+      sawRun = word === 'run' || word === 'run-script';
+      mayBeValue = false;
+    } else if (isTool(word) && !(sawRun && PACKAGE_MANAGERS.has(tool))) {
+      enter(word);
+    } else if (!/^\d+$/.test(word)) {
+      add(word);
+      if (!mayBeValue) return stopAt(i + 1);
+      mayBeValue = false;
+    }
   }
-  return false;
+  if (tool !== undefined && names.length === 0 && launcher?.readsStdin === 'shell')
+    return { names, isUnknown: false, isUnresolved, stdinShell: tool, end: words.length };
+  return stopAt(words.length);
 }
 
-/** 단어열이 거절한 조각으로 시작하거나 거절한 것과 같은 것을 돌리는가 */
-function startsWithRejected(
-  rejected: RejectedPiece,
-  commandTokens: readonly string[],
-  words: ReadonlySet<string>,
-): boolean {
-  if (startsWithTokens(commandTokens, rejected.tokens)) return true;
-  const tokens = withoutPassThrough(commandTokens);
-  if (startsWithTokens(tokens, rejected.bare)) return true;
-  const readings = readingsOf(tokens);
-  return rejected.readings.some(
-    (r) => readings.some((c) => runsSameThing(c, r)) && hasArgs(r, words),
-  );
-}
-
-/** 거절한 조각이 이 단어열에 있는가. `startsAnywhere`면 단어열 중간에서 시작하는 것까지 본다 */
-function coversWords(
-  rejected: RejectedPiece,
-  tokens: readonly string[],
-  options: { startsAnywhere?: boolean } = {},
-): boolean {
-  const words = wordsIn(tokens);
-  if (rejected.readings.some((r) => namesAfterOption(r, tokens, words))) return true;
-  const starts = options.startsAnywhere ? tokens.keys() : [0];
-  return [...starts].some((at) => startsWithRejected(rejected, tokens.slice(at), words));
+/** `npx cross-env X=1 pnpm ship`과 `find . -exec ./ship.sh`처럼 모르는 도구가 돌리는 명령의 이름까지 넣는다 */
+function namesInFragment(words: readonly string[], depth: number): FragmentNames {
+  const found = namesFrom(words, 0, depth);
+  const names = [...found.names];
+  let { isUnknown } = found;
+  for (let i = found.end; i < words.length; i += 1) {
+    const word = words[i]!;
+    if (/^\.{1,2}\/[^\s*?[\]$]+$/.test(word)) names.push(shortName(word));
+    if (!runsCommands(word.trim().split(/\s/)[0]!)) continue;
+    if (/[ \t\n]/.test(word)) {
+      const inner = namesIn(word, depth + 1);
+      names.push(...inner.names);
+      isUnknown ||= inner.isUnknown;
+    } else {
+      const inner = namesFrom(words, i, depth);
+      // 이름 없이 도구만 나온 자리는 `pnpm add yarn`처럼 인자일 수 있어 뺀다
+      names.push(...inner.names.filter((n) => inner.isUnresolved || n !== posix.basename(word)));
+      isUnknown ||= inner.isUnknown;
+      i = Math.max(i, inner.end - 1);
+    }
+  }
+  return { ...found, names, isUnknown };
 }
 
 /** 줄 끝 역슬래시로 이은 줄을 붙인다. 셸은 이 줄바꿈을 단어 경계로 안 본다 */
@@ -286,6 +250,7 @@ function looseWords(text: string): string[] {
     .filter((w) => w !== '');
 }
 
+const ANSI_QUOTED = /\$'(?:\\[^]|[^'\\])*'/g;
 const QUOTED = /\$'(?:\\[^]|[^'\\])*'|"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]/.source;
 /** 파일 이름 자리에 온 명령 치환과 프로세스 치환. 한 번 겹친 것까지 본다 */
 const SUBSTITUTION = /[$<>]\((?:[^()]|\([^()]*\))*\)|`[^`]*`/.source;
@@ -314,61 +279,69 @@ function looseFragments(command: string): string[][] {
 }
 
 /** 거절한 명령의 조각들. 단순하지 않은 명령은 따옴표를 안 보고 구분 문자마다 나눈다 */
-function rejectedFragments(command: string): string[][] {
+function rejectedFragments(command: string, depth: number): string[][] {
   const { fragments, unsplittable } = splitCommand(command);
-  if (!unsplittable) {
-    return fragments.map((f) => looseWords(f.tokens.join(' '))).filter((words) => words.length > 0);
-  }
-  const lines = commandLines(command, { readsPastUnclear: true }).join('\n');
+  if (!unsplittable) return fragments.map((f) => f.tokens);
+  // `$'\\x73hip'`는 셸이 풀어야 아는 단어라 변수처럼 이름을 모르는 것으로 둔다
+  const text = joinContinuedLines(command).replace(ANSI_QUOTED, (q) =>
+    q.includes('\\') ? '$' : q,
+  );
+  const lines = commandLines(text, { readsPastUnclear: true }).join('\n');
   const pieces = looseFragments(withoutRedirects(lines));
-  // `bash <<EOF`는 본문이 곧 돌리는 명령이다. 본문을 빼면 `bash`만 남아 모든 bash 명령을 막는다
-  if (!pieces.some((piece) => readsStdinAsCode(withoutPassThrough(piece)))) return pieces;
-  const withBodies = commandLines(command, { readsPastUnclear: true, keepsBodies: true });
+  // `bash <<EOF`는 본문이 곧 돌리는 명령이라 본문에서 이름을 뽑는다
+  if (!pieces.some((piece) => namesFrom(piece, 0, depth).stdinShell !== undefined)) return pieces;
+  const withBodies = commandLines(text, { readsPastUnclear: true, keepsBodies: true });
   return looseFragments(withoutRedirects(withBodies.join('\n'), { keepsInput: true }));
 }
 
-/**
- * 어느 한쪽이 단순하지 않은 명령일 때의 비교. 조각 경계를 믿을 수 없으니 거절한 조각이 순서와 상관없이
- * 명령의 단어열 어디엔가 다 있으면 덮는다
- */
-function coversLoosely(
-  rejected: string,
-  command: string,
-  entries: readonly TrustedEntry[],
-): boolean {
-  const pieces = rejectedFragments(rejected).map((words) => rejectedPiece(words, entries));
-  if (pieces.length === 0) return false;
-  return [command, withoutRedirects(command), withoutRedirects(command, { keepsInput: true })]
-    .map(looseWords)
-    .some((words) => pieces.every((p) => coversWords(p, words, { startsAnywhere: true })));
+/** `bash -c`처럼 명령 안에 든 명령을 읽는 깊이. 더 깊으면 모르는 명령으로 본다 */
+const MAX_DEPTH = 5;
+
+/** 거절한 명령에 든 대상 이름 전부. 이어 붙인 명령이면 조각마다 뽑는다 */
+function namesIn(command: string, depth = 0): { names: string[]; isUnknown: boolean } {
+  if (depth > MAX_DEPTH) return { names: [], isUnknown: true };
+  const pieces = rejectedFragments(command, depth);
+  const firstWord = (words: readonly string[]): string =>
+    words.find((w) => !ASSIGNMENT.test(w)) ?? '';
+  const loud = pieces.filter((words) => !QUIET.has(firstWord(words)));
+  const found = (loud.length > 0 ? loud : pieces).map((words) => namesInFragment(words, depth));
+  const names = found.flatMap((f) => f.names);
+  let isUnknown = found.some((f) => f.isUnknown);
+  const shells = found.flatMap((f) => f.stdinShell ?? []);
+  if (shells.length > 0) {
+    // `echo "pnpm ship" | sh`에서는 출력하는 글이 곧 돌리는 명령이다
+    const printed = pieces
+      .filter((words) => ['echo', 'printf'].includes(firstWord(words)))
+      .map((words) => words.slice(1).join(' '))
+      .filter((text) => text.trim() !== '');
+    const inner = printed.map((text) => namesIn(text, depth + 1));
+    names.push(...inner.flatMap((n) => n.names));
+    isUnknown ||= inner.some((n) => n.isUnknown);
+    if (names.length === 0) names.push(...shells);
+  }
+  return { names, isUnknown: isUnknown || names.length === 0 };
+}
+
+/** 이 이름이 명령 어디에든 있는가. `--x=ship`과 `-mship`처럼 옵션에 붙은 값도 본다 */
+function mentions(command: string, names: readonly string[]): boolean {
+  const words = looseWords(joinContinuedLines(command))
+    .flatMap((w) => w.split(/[=,]/))
+    .map(shortName);
+  const whole = new Set(words);
+  // `-Bmship`처럼 묶어 쓰면 값이 어디서 시작하는지 모르니 끝만 맞춰 본다
+  const shortOptions = words.filter((w) => /^-[a-zA-Z]/.test(w));
+  return names.some(
+    (name) =>
+      whole.has(name) || shortOptions.some((o) => o.length >= name.length + 2 && o.endsWith(name)),
+  );
 }
 
 /**
- * 거절한 명령이 이 명령까지 덮는가. 둘 다 단순한 명령이면 조각들이 같은 순서로 붙어 있을 때만 덮는다.
- * `pnpm test && git push`를 거절했다고 `pnpm test`까지 막지 않는다.
- *
- * 둘 가운데 하나라도 단순하지 않으면 단어로 비교한다. 이때는 조각의 순서와 붙어 있는지를 안 본다. 거절한 쪽은
- * 리다이렉트와 주석, heredoc 본문을 걷어서 `pnpm ship 2>&1`을 거절하면 `pnpm ship`도 막는다. 거절한 명령에
- * 대상 없는 셸이나 해석기가 있으면 본문과 입력 리다이렉트가 곧 돌리는 코드라 남긴다. 판정할 명령은 원문과
- * 리다이렉트를 걷은 꼴을 다 보고 본문도 비교에 넣는다.
- *
- * @param entries 같은 스크립트를 부르는 다른 꼴을 알아보는 데 쓴다. 비우면 명령 모양만 보고 가린다
+ * 거절한 명령이 이 명령까지 덮는가. 이어 붙인 명령을 거절했으면 조각 하나의 이름만 있어도 덮는다.
+ * `$CMD`처럼 이름도 도구도 못 알아낸 거절은 무엇을 막으려 했는지 모르니 모든 명령을 덮는다
  */
-export function rejectionCovers(
-  rejected: string,
-  command: string,
-  entries: readonly TrustedEntry[],
-): boolean {
+export function rejectionCovers(rejected: string, command: string): boolean {
   if (isSameCommand(rejected, command)) return true;
-  const r = splitCommand(rejected);
-  const c = splitCommand(command);
-  if (r.unsplittable || c.unsplittable)
-    return coversLoosely(joinContinuedLines(rejected), joinContinuedLines(command), entries);
-  if (r.fragments.length === 0) return false;
-  const pieces = r.fragments.map((f) => rejectedPiece(f.tokens, entries));
-  return c.fragments.some(
-    (_, start) =>
-      start + pieces.length <= c.fragments.length &&
-      pieces.every((piece, i) => coversWords(piece, c.fragments[start + i]!.tokens)),
-  );
+  const { names, isUnknown } = namesIn(rejected);
+  return isUnknown || mentions(command, names);
 }

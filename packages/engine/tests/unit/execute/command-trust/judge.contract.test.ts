@@ -423,7 +423,10 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
         expect(judge(command, base), command).toMatchObject({ verdict: 'unknown', rejected: true });
       }
       expect(judge('pnpm test', base).verdict).toBe('trusted');
-      expect(judge('bash scripts/ship.sh', base).verdict).toBe('trusted');
+      expect(judge('bash scripts/ship.sh', base)).toMatchObject({
+        verdict: 'unknown',
+        rejected: true,
+      });
     });
 
     it('거절한 명령에 옵션을 끼워 불러도 막고 이름이 다른 명령은 계속 믿는다', () => {
@@ -483,17 +486,24 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       });
       expect(judge(command, base).verdict).toBe('trusted');
       rejectCommand(repo.root, 'pnpm --filter @x/web test', { home });
-      expect(judge(command, base)).toMatchObject({ verdict: 'unknown', rejected: true });
-      expect(judge('pnpm test', base).verdict).toBe('trusted');
+      for (const rejected of [command, 'pnpm test']) {
+        expect(judge(rejected, base)).toMatchObject({ verdict: 'unknown', rejected: true });
+      }
+      expect(judge('pnpm build', base).verdict).toBe('trusted');
     });
 
-    it('이어 붙인 명령을 거절해도 그 안의 명령 하나는 믿는다', () => {
+    it('이어 붙인 명령을 거절하면 그 안의 명령 하나도 믿지 않는다', () => {
       const base = pnpmRepo();
       rejectCommand(repo.root, 'pnpm build && pnpm test', { home });
       expect(judge("pnpm  build && pnpm 'test'", base).rejected).toBe(true);
       expect(judge('pnpm build && pnpm test --run', base).rejected).toBe(true);
-      expect(judge('pnpm test', base).verdict).toBe('trusted');
-      expect(judge('pnpm test && pnpm build', base).verdict).toBe('trusted');
+      for (const command of ['pnpm test', 'pnpm build', 'pnpm test && pnpm build']) {
+        expect(judge(command, base), command).toMatchObject({ verdict: 'unknown', rejected: true });
+      }
+
+      approveCommand(repo.root, 'pnpm test', { home });
+      expect(judge('pnpm test', base)).toMatchObject({ verdict: 'trusted', rejected: false });
+      expect(judge('pnpm build', base).verdict).toBe('unknown');
     });
 
     it('거절한 뒤 더 구체적인 명령을 승인하면 그 문자열만 믿는다', () => {
@@ -534,13 +544,13 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       });
     });
 
-    it('이름으로 거절하면 디렉토리로 승인한 기록이 남아 있어도 막는다', () => {
+    it('이름으로 거절하면 디렉토리로 승인한 기록도 지운다', () => {
       const base = pnpmRepo({
         'apps/web/package.json': JSON.stringify({ name: '@x/web', scripts: { test: 'vitest' } }),
       });
       approveCommand(repo.root, 'pnpm -C apps/web test', { home });
       rejectCommand(repo.root, 'pnpm --filter @x/web test', { home });
-      expect(JSON.stringify(readCommandRecords(repo.root, { home }))).toContain(
+      expect(JSON.stringify(readCommandRecords(repo.root, { home }))).not.toContain(
         '"pnpm -C apps/web test"',
       );
       expect(judge('pnpm -C apps/web test', base)).toMatchObject({
@@ -561,7 +571,16 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
     it('단순하지 않은 명령을 거절해도 다른 스크립트는 계속 믿는다', () => {
       const base = pnpmRepo();
       rejectCommand(repo.root, 'pnpm build 2>&1', { home });
+      expect(judge('pnpm test', base).verdict).toBe('trusted');
       rejectCommand(repo.root, 'pnpm -C apps/web test > out.log', { home });
+      expect(judge('pnpm test', base)).toMatchObject({ verdict: 'unknown', rejected: true });
+    });
+
+    it('대상을 알 수 없는 명령을 거절하면 그대로 승인한 명령만 믿는다', () => {
+      const base = pnpmRepo();
+      rejectCommand(repo.root, '$CMD', { home });
+      expect(judge('pnpm test', base)).toMatchObject({ verdict: 'unknown', rejected: true });
+      approveCommand(repo.root, 'pnpm test', { home });
       expect(judge('pnpm test', base).verdict).toBe('trusted');
     });
 
