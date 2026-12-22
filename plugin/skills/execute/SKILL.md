@@ -757,6 +757,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   }
 }
 → { impactedTaskIds, reExecuteContext }
+// impactedTaskIds가 비고 nextAction이 evaluate면 3을 건너뛰고 4로 간다
 
 // 3. 영향받은 태스크 재실행 (allTasksCompleted까지 반복)
 {
