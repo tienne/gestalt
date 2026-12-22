@@ -578,7 +578,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 모든 태스크 완료 후 3-Call 평가 진행.
 
-`start`, `prepare_conductor`, evaluate 완료, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
+`start`와 `prepare_conductor`, 성공으로 끝난 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
 
 **Call 1 — Structural 단계 시작**
 
@@ -586,11 +586,11 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 { "action": "evaluate", "sessionId": "...", "humanPresent": true }
 ```
 
-`humanPresent`는 지금 사람이 결과를 보고 답할 수 있을 때만 `true`로 보낸다. 무인이면 뺀다.
+`humanPresent`는 지금 사람이 결과를 보고 답할 수 있을 때만 `true`로 보낸다. 무인이면 뺀다. 미룬 evaluate와 Phase 4의 재평가에서도 같다. 앞 평가에 실었어도 다시 실어야 한다.
 
 → `{ stage: "structural", structuralContext }` — lint/build/test와 AC 검사 실행 지시
 
-`structuralContext.acChecks[]`의 `run`은 `acCheckCwd`에서 전부 실행한다. `downgradedAcs`의 명령은 실행하지 않는다.
+`structuralContext.acChecks[]`의 `run`은 `acCheckCwd`에서 전부 실행한다. `downgradedAcs`의 명령은 실행하지 않는다. 그 AC는 Call 3에서 코드로 확인한다. `warnings`가 있으면 항목마다 사람에게 알린다.
 
 `structuralContext.commands`의 `command` 문자열을 고치지 말고 그대로 실행한다. 패키지 매니저는 서버가 package.json의 `packageManager` 필드나 lockfile로 골라뒀다. scripts에 없는 lint, build는 목록에서 빠지고 test는 항상 남는다. 제출할 때도 같은 문자열을 그대로 싣는다 — 명령이 다르거나 빠지면 서버가 거부한다. 종료 코드가 0이 아닌 명령이 있으면 `allPassed`를 `true`로 보내도 실패로 처리된다.
 
@@ -699,6 +699,8 @@ Call 1~3을 위와 같이 하되 `sessionId`는 UUID로 싣고 `cwd`는 이 절�
 { "action": "evaluate", "sessionId": "<UUID>", "cwd": "<평가할 체크아웃>" }
 ```
 
+사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 `"humanPresent": true`도 싣는다.
+
 contextual 단계의 태스크 결과에는 파일 목록 대신 `(noCodeChange)` 표시와 PR 주소가 있다. AC마다 근거는 받아 온 코드에서 찾는다. PR이 바꾼 파일은 `gh pr diff <PR URL> --name-only`로 보고 지금 코드에서 연다. 태스크 결과의 문장만 보고 충족으로 적지 않는다.
 
 Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리킬 때만 지워진다. 그 사이 같은 자리에서 다른 실행을 시작했으면 그 기록은 남는다.
@@ -733,6 +735,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 }
 
 // 3. Re-evaluate (Phase 3 반복)
+// 사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 "humanPresent": true도 싣는다
 { "action": "evaluate", "sessionId": "..." }
 ```
 
@@ -769,6 +772,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 }
 
 // 4. Re-evaluate
+// 사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 "humanPresent": true도 싣는다
 { "action": "evaluate", "sessionId": "..." }
 ```
 
