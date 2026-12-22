@@ -11,7 +11,7 @@ triggers:
   - '이 영상으로 퀴즈 만들어줘'
   - '영상 회의록 정리해줘'
 routing:
-  note: 'ingest → video-summarizer가 보통 리포트와 그걸 풀어 쓴 쉬운 리포트 작성 → merge로 digest.json에 합치기 → lens-context가 웹 검색으로 사실 확인과 반론, 배경 맥락 카드를 써서 lens attach로 붙이기(context=false면 건너뛴다) → frames → 윤문 → render → serve 또는 export --md. 이미 요약한 영상에 난이도나 구간, 요청이 다른 리포트를 더할 때는 ingest를 건너뛴다. templates를 받으면 merge 뒤에 템플릿마다 확장 리포트를 써서 merge --extension으로 합친다. 움직여 봐야 이해되는 소섹션이 있으면 lens ui로 화면 문서를 최대 2개 붙인다(ui=false면 건너뛴다). 확장만 더할 때는 수집과 요약을 건너뛴다. 이미 있는 slug를 다시 보여주기만 하려면 serve만 부른다. 경쟁사 조사 안에서 영상을 다루면 `research`, 영상 화면만 모으려면 `screen-ref`'
+  note: 'ingest → video-summarizer가 보통 리포트와 그걸 풀어 쓴 쉬운 리포트 작성 → merge로 digest.json에 합치기 → lens-context가 웹 검색으로 사실 확인과 반론, 배경 맥락 카드를 써서 lens attach로 붙이기(context=false면 건너뛴다) → frames → 윤문 → render → serve 또는 export --md. 이미 요약한 영상에 난이도나 구간, 요청이 다른 리포트를 더할 때는 ingest를 건너뛴다. templates를 받으면 merge 뒤에 템플릿마다 확장 리포트를 써서 merge --extension으로 합친다. 움직여 봐야 이해되는 소섹션이 있으면 lens-reader가 화면 문서를 쓰고 formula-checker가 계산식을 원문과 맞춰 본 뒤 lens ui로 최대 2개 붙인다(ui=false면 건너뛴다). 확장만 더할 때는 수집과 요약을 건너뛴다. 이미 있는 slug를 다시 보여주기만 하려면 serve만 부른다. 경쟁사 조사 안에서 영상을 다루면 `research`, 영상 화면만 모으려면 `screen-ref`'
 inputs:
   source:
     type: string
@@ -112,7 +112,8 @@ outputs:
 | `gestalt digest frames <slug>`                             | 소섹션 `frameSec`마다 프레임 한 장 뽑기. `shots` 장면은 720p로 따로 뽑는다                                                                                        |
 | `gestalt lens attach <slug> --cards <파일> --report <key>` | 맥락 카드와 카드에서 나온 한계 줄을 리포트에 붙이며 merge 검사를 다시 돌린다                                                                                      |
 | `gestalt lens ui-guide`                                    | 화면 문서 작성 지침 출력. `lens-reader`에 파일로 넘긴다                                                                                                |
-| `gestalt lens ui <slug> --section <id> --file <mdx>`       | 화면 문서를 검사해 소섹션에 붙인다. 오류가 있으면 저장하지 않는다                                                                                                 |
+| `gestalt lens ui-formulas <slug> --section <id> --file <mdx> --out <파일>` | 화면 문서의 계산과 조건을 원문 문단과 묶어 낸다. `formula-checker`에 넘긴다                                                                            |
+| `gestalt lens ui <slug> --section <id> --file <mdx> --check <판정 파일>` | 화면 문서와 식 판정을 검사해 붙인다. 틀린 식이 있으면 저장하지 않는다                                                                                                 |
 | `gestalt digest templates`                                 | 확장 리포트 템플릿 목록. 기본 템플릿과 `.gestalt/digest/templates/`의 사용자 템플릿을 함께 준다                                                                   |
 | `gestalt digest template <id>`                             | 템플릿의 요약 지시 본문 출력. `video-summarizer`에 그대로 넘긴다                                                                                                  |
 | `gestalt digest comments <slug>`                           | 유튜브 댓글을 인기순으로 받아 `comments.json`에 쓰기. 작성자 정보는 저장하지 않는다                                                                               |
@@ -544,7 +545,7 @@ gestalt digest merge '<slug>' '<extPath>' --extension --json --repo-root '<repoR
 
 ## Step 3.6 — 화면 문서
 
-값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에만 직접 움직여 보는 화면을 붙인다. `ui`가 false이거나 `output`이 `md`면 건너뛴다. 어떤 소섹션을 고를지와 쓰고 붙이는 순서는 [`../_shared/ui-doc.md`](../_shared/ui-doc.md)를 따른다. 보통 리포트의 키는 `<normalKey>`, 쉬운 리포트의 키는 `<easyKey>`다. 지난 실행에서 만든 리포트의 키는 `validate` 출력에서 찾는다. 영상에는 `source.json`이 없어서 원문 숫자를 자막 문장에서 가져온다.
+값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에만 직접 움직여 보는 화면을 붙인다. `ui`가 false이거나 `output`이 `md`면 건너뛴다. 어떤 소섹션을 고를지와 쓰고 식을 확인해 붙이는 순서는 [`../_shared/ui-doc.md`](../_shared/ui-doc.md)를 따른다. 보통 리포트의 키는 `<normalKey>`, 쉬운 리포트의 키는 `<easyKey>`다. 지난 실행에서 만든 리포트의 키는 `validate` 출력에서 찾는다. 영상에는 `source.json`이 없어서 원문 숫자를 자막 문장에서 가져온다.
 
 ## Step 4 — 프레임과 번역
 
@@ -675,6 +676,7 @@ gestalt digest export '<slug>' --md --repo-root '<repoRoot>' [--report '<key>'] 
 - 확장 리포트에 템플릿이 정한 블록 밖의 타입을 쓰게 하지 않는다.
 - 맥락 카드를 손으로 쓰거나 쉬운 리포트용으로 다시 검색하지 않는다. 카드는 `lens-context`가 쓰고 쉬운 리포트는 보통 리포트 카드를 붙인다.
 - 모델이 쓴 SVG나 HTML 원문을 받지 않는다. 도식과 마인드맵, 그림 해설은 렌더러가 구조로 그린다. Step 3.6의 화면 문서만 예외이고 그것도 검사를 통과한 문서를 격리된 자리에서만 돌린다.
+- 화면 문서의 식은 쓴 에이전트가 스스로 맞다고 하지 않는다. 늘 새 `formula-checker`가 본다.
 - 사람만 나오는 장면을 `shots`로 싣지 않는다. 장면은 글이나 그림이 보이는 화면만 고른다.
 - 댓글 작성자 이름이나 아이디, 프로필을 어디에도 옮기지 않는다.
 - 카툰이나 애니메이션, 팟캐스트는 만들지 않는다. 발표 자료를 원하면 `presentation` 스킬을 안내한다.
