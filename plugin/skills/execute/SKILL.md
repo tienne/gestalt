@@ -578,13 +578,19 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 모든 태스크 완료 후 3-Call 평가 진행.
 
+`start`, `prepare_conductor`, evaluate 완료, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
+
 **Call 1 — Structural 단계 시작**
 
 ```json
-{ "action": "evaluate", "sessionId": "..." }
+{ "action": "evaluate", "sessionId": "...", "humanPresent": true }
 ```
 
-→ `{ stage: "structural", structuralContext }` — lint/build/test 실행 지시
+`humanPresent`는 지금 사람이 결과를 보고 답할 수 있을 때만 `true`로 보낸다. 무인이면 뺀다.
+
+→ `{ stage: "structural", structuralContext }` — lint/build/test와 AC 검사 실행 지시
+
+`structuralContext.acChecks[]`의 `run`은 `acCheckCwd`에서 전부 실행한다. `downgradedAcs`의 명령은 실행하지 않는다.
 
 `structuralContext.commands`의 `command` 문자열을 고치지 말고 그대로 실행한다. 패키지 매니저는 서버가 package.json의 `packageManager` 필드나 lockfile로 골라뒀다. scripts에 없는 lint, build는 목록에서 빠지고 test는 항상 남는다. 제출할 때도 같은 문자열을 그대로 싣는다 — 명령이 다르거나 빠지면 서버가 거부한다. 종료 코드가 0이 아닌 명령이 있으면 `allPassed`를 `true`로 보내도 실패로 처리된다.
 
@@ -602,10 +608,13 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
       { "name": "build", "command": "pnpm run build", "exitCode": 0, "output": "" },
       { "name": "test", "command": "pnpm run test", "exitCode": 0, "output": "360 tests passed" }
     ],
-    "allPassed": true
+    "allPassed": true,
+    "acChecks": [{ "acId": "AC-2", "run": "pnpm build", "exitCode": 0, "output": "" }]
   }
 }
 ```
+
+`acChecks`는 요청받은 항목을 `acId`와 `run` 그대로 전부 싣는다. 빠지거나 다르면 거절된다. 검사가 실패해도 종료 코드를 그대로 보고하고 다음 단계로 간다.
 
 → structural 실패 시 `{ stage: "complete", shortCircuited: true, nextAction: "evolve_fix" }` → Evolve Flow A 진입
 → structural 통과 시 `{ stage: "contextual", contextualContext }` — AC별 LLM 검증 지시
@@ -621,9 +630,12 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
     "overallScore": 0.92,
     "goalAlignment": 0.88,
     "recommendations": []
-  }
+  },
+  "humanVerdicts": [{ "acId": "AC-3", "passed": true }]
 }
 ```
+
+`humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 
 → `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80)
 → 미달 시 `{ evolveContext }` → Evolve Flow B 진입

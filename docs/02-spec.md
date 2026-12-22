@@ -98,7 +98,7 @@ interface Spec {
 
 프롬프트에는 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id, 확인 방법을 한 줄에 실어요. `check`가 있으면 `[1] AC-2 (command: pnpm build) 빌드가 통과한다`처럼 괄호 안에 같이 보여요. `judge`가 `human`이면 `(command: pnpm demo, judge: human)`처럼 덧붙여요. Evolve 패치에서 id를 어떻게 다루는지는 [MCP 레퍼런스의 AC 패치 규칙](./mcp-reference.md#evolve_patch--ac-패치-규칙)을 보세요.
 
-> 📝 **Note:** 지금은 `verifyBy`와 `check`를 저장하고 보여 주기만 해요. 이 값으로 명령을 실행하거나 판정하지는 않아요.
+> 📝 **Note:** `command` AC는 Evaluate에서 명령 결과로 판정해요. 서버는 믿는 명령만 호스트에게 돌리라고 요청해요([command AC 검사](./04-evaluate.md#command-ac-검사)).
 
 ---
 

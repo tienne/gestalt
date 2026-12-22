@@ -220,7 +220,7 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 
 ### Action별 응답 구조 (Passthrough)
 
-**`start`** → `{ status, sessionId, projectType, detectedFiles, gestaltContext, roundNumber, message }`
+**`start`** → `{ status, sessionId, projectType, detectedFiles, gestaltContext, roundNumber, message }`. `decisions`가 실리면 첫 질문 전에 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다
 
 **`respond`** → `{ status, sessionId, roundNumber, gestaltContext, resolutionScore, rescorePrompt?, nextAction?, message }`
 

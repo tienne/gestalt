@@ -331,7 +331,7 @@ ges_generate_spec({
 }
 ```
 
-지금은 `verifyBy`와 `check`를 저장하고 프롬프트에 보여 주기만 한다. 서버가 명령을 실행하거나 판정하지는 않는다. 필드 설명과 거절 규칙 전체는 [Spec 문서](./02-spec.md#수용-기준ac-레코드)에 있다.
+`command` AC는 [`ges_execute`의 `evaluate`](#evaluate--command-ac-검사)에서 명령의 종료 코드나 사람의 답으로 판정한다. 서버가 명령을 직접 실행하지는 않고 호스트가 돌려 보고한다. 필드 설명과 거절 규칙 전체는 [Spec 문서](./02-spec.md#수용-기준ac-레코드)에 있다.
 
 ---
 
@@ -664,6 +664,46 @@ ges_execute({
 ```
 
 구조 검사 명령은 `start`에 `codeGraphRepoRoot`를 줬으면 그 체크아웃의 package.json으로, 안 줬으면 evaluate의 `cwd`(그것도 없으면 서버 프로세스의 cwd)로 만든다. 기록된 체크아웃이 지워졌으면 첫 호출에 `cwd`를 실어야 한다. 안 실으면 `nextStep`과 함께 거절된다. 계획한 레포의 origin이 GitHub이면 `cwd`의 origin도 같은 레포인지 맞춰 보고 다르면 거절한다. GitHub이 아니면 맞춰 볼 기록이 없어 로그만 남기고 `cwd`를 쓴다. 기록된 체크아웃이 남아 있고 그 자리에 코드 그래프가 있으면 test 명령을 바뀐 파일에 걸린 테스트로 좁힌다. 바뀐 파일은 `execute_start` 때 HEAD부터 지금 HEAD까지와 직전 커밋, 작업 트리에서 모은다. 그래서 PR 여러 개를 머지한 뒤 기본 브랜치를 받아 평가해도 앞서 머지된 PR이 빠지지 않는다. 절차는 execute 스킬의 [미룬 evaluate 이어 받기](../plugin/skills/execute/SKILL.md#미룬-evaluate-이어-받기)에 있다.
+
+### `evaluate` — command AC 검사
+
+| 호출 | 입력 | 응답 |
+|------|------|------|
+| Call 1 | `humanPresent?: boolean`. 없으면 무인. 컨덕터가 배정한 워크트리의 세션은 `true`여도 무인 | `structuralContext.acChecks: [{ acId, run, judge }]`(늘 배열), 돌릴 게 있으면 `acCheckCwd`, 낮춘 AC가 있으면 `downgradedAcs` |
+| Call 2 | `structuralResult.acChecks: [{ acId, run, exitCode, output }]` | 사람 판정이 필요하면 `contextualContext.humanChecks: [{ acId, criterion, run, exitCode, output }]` |
+| Call 3 | `humanVerdicts: [{ acId, passed }]`. `evaluationResult`와 함께 낸다 | `acCheckRuns`(출력 제외). 점수를 낮췄으면 `evaluationResult.scoreAdjustment` |
+
+호스트는 `acChecks`를 `acCheckCwd`에서 전부 돌려 `acId`와 `run` 그대로 보고한다. 빠지거나 바뀌었거나 요청에 없거나 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절한다. `downgradedAcs`의 명령은 돌리지 않는다. `humanChecks`의 답은 사람에게 받고 빠지면 거절한다. 검사 실패는 Short-Circuit을 일으키지 않는다. 판정과 강등 규칙은 [Evaluate 문서의 command AC 검사](./04-evaluate.md#command-ac-검사)에 있다.
+
+### 결정 칸 (`decisions`)
+
+평가가 믿지 못한 AC 명령이 그 레포의 승인 대기 목록에 남아 있으면 응답에 `decisions`가 실린다. 없으면 칸 자체가 없다.
+
+```json
+{
+  "decisions": [
+    {
+      "id": "cmd-1a2b3c4d5e6f",
+      "kind": "command-approval",
+      "question": "…",
+      "options": [{ "id": "approve", "label": "승인" }, { "id": "reject", "label": "거절" }],
+      "owner": null,
+      "onAnswer": {
+        "approve": { "name": "approve-command", "args": { "id": "cmd-1a2b3c4d5e6f" } },
+        "reject": { "name": "reject-command", "args": { "id": "cmd-1a2b3c4d5e6f" } }
+      }
+    }
+  ]
+}
+```
+
+| 도구 | 실리는 응답 |
+|------|-------------|
+| `ges_interview` | `start` |
+| `ges_generate_spec` | 생성을 시작하는 `status: "prompt"` 응답. LLM을 직접 부르는 모드는 생성 응답 |
+| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, `evaluate` 완료와 Short-Circuit, `evolve`, `evolve_lateral`, `gate_resolve`의 `terminated` |
+
+사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다.
 
 `noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
 
