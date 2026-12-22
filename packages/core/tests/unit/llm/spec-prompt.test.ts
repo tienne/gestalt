@@ -23,6 +23,15 @@ describe('buildSpecPrompt의 AC 검증 방법', () => {
     }
   });
 
+  it('생성 규칙과 패치 규칙이 run에 넣지 않을 명령과 judge를 고르는 기준을 똑같이 알린다', () => {
+    for (const rule of [AC_VERIFICATION_RULES, AC_PATCH_CHECK_RULE]) {
+      expect(rule).toContain('only ordinary spaces');
+      expect(rule).toContain('No destructive operations, no long-running servers');
+      expect(rule).toContain('"exit-code" when exit code 0 proves the criterion');
+      expect(rule).toContain('"human" when a person must read the output');
+    }
+  });
+
   it('기존 테스트와 스크립트를 먼저 쓰라는 줄은 brownfield에만 붙는다', () => {
     const line = 'prefer its existing test files';
     expect(buildSpecPrompt('결제', rounds, 'brownfield')).toContain(line);
