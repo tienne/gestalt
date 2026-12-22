@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { writeJsonAtomic, writeTextAtomic } from '#core/core/json-file.js';
 import { diagramSchema } from '../diagram-schema.js';
 import { readRaw, type DigestStore } from '../store.js';
 import { formulaCheckSchema, hashText } from './check.js';
@@ -55,14 +56,19 @@ export function saveUiArtifact(
   artifact: Omit<UiArtifact, 'version' | 'doc'>,
   doc: string,
 ): string {
-  const dir = uiDir(store, slug);
-  mkdirSync(dir, { recursive: true });
-  const base = join(dir, fileBase(artifact.report, artifact.section));
-  writeFileSync(`${base}.mdx`, doc);
-  writeFileSync(
-    `${base}.json`,
-    `${JSON.stringify({ version: ARTIFACT_VERSION, ...artifact, doc: hashText(doc) }, null, 2)}\n`,
-  );
+  const base = join(uiDir(store, slug), fileBase(artifact.report, artifact.section));
+  const text = `${base}.mdx`;
+  const earlier = existsSync(text) ? readFileSync(text, 'utf-8') : null;
+  writeTextAtomic(text, doc);
+  try {
+    const saved = { version: ARTIFACT_VERSION, ...artifact, doc: hashText(doc) };
+    writeJsonAtomic(`${base}.json`, saved, { trailingNewline: true });
+  } catch (e) {
+    // 화면은 json만 보고 그린다. 글만 새것으로 남으면 화면과 다른 글을 고치게 된다
+    if (earlier === null) rmSync(text, { force: true });
+    else writeTextAtomic(text, earlier);
+    throw e;
+  }
   return `${base}.json`;
 }
 

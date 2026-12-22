@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { reportKey } from '#viewer/digest/reports.js';
@@ -51,6 +59,37 @@ describe('화면 문서를 붙이고 떼기', () => {
     const got = await r.apply('s1-1', '<Nope />');
     expect(got.saved).toBe(false);
     expect(readFileSync(path!, 'utf8')).toBe(kept);
+  });
+
+  it('다시 붙일 때 있던 파일을 고쳐 쓰지 않고 새 파일로 갈아 끼운다', async () => {
+    const r = fresh();
+    const { path } = await r.apply('s1-1', GOOD_DOC);
+    const files = [path!, path!.replace(/json$/, 'mdx')];
+    const before = files.map((f) => readFileSync(f, 'utf8'));
+    // 링크는 처음 파일을 계속 가리킨다. 그 파일에 덮어쓰면 링크로 읽은 내용도 바뀐다
+    const links = files.map((f, i) => join(r.dir, `link-${i}`));
+    files.forEach((f, i) => linkSync(f, links[i]!));
+    expect((await r.apply('s1-1', `${GOOD_DOC}\n덧붙인 글`)).saved).toBe(true);
+    expect(links.map((f) => readFileSync(f, 'utf8'))).toEqual(before);
+    files.forEach((f, i) => expect(readFileSync(f, 'utf8')).not.toBe(before[i]));
+    expect(readdirSync(join(r.dir, 'ui'))).toHaveLength(2);
+  });
+
+  it.each([
+    ['처음 붙일 때면 글도 남기지 않는다', null],
+    ['다시 붙일 때면 글을 앞의 것으로 되돌린다', '앞에 붙인 글'],
+  ])('산출물을 못 썼을 때 %s', async (_, earlier) => {
+    const r = fresh();
+    const { path } = await r.apply('s1-1', GOOD_DOC);
+    const mdx = path!.replace(/json$/, 'mdx');
+    rmSync(path!);
+    if (earlier === null) rmSync(mdx);
+    else writeFileSync(mdx, earlier);
+    // 비어 있지 않은 폴더가 그 자리에 있으면 파일을 못 놓는다
+    mkdirSync(join(path!, 'x'), { recursive: true });
+    await expect(r.apply('s1-1', GOOD_DOC)).rejects.toThrow();
+    expect(existsSync(mdx) ? readFileSync(mdx, 'utf8') : null).toBe(earlier);
+    expect(readdirSync(join(r.dir, 'ui')).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 
   it.each([
