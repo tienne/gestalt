@@ -318,7 +318,7 @@ describe('거절한 이름이 놓인 자리', () => {
     ['just e2e deploy', 'just deploy'],
     ['gradle build publish', 'gradle publish'],
     ['gradle deploy', 'gradle :app:deploy'],
-    // 목록에 없는 도구는 도구 이름도 이름이라 같은 도구를 부른 명령을 다 막는다
+    // EXACT_WHEN_ALONE에 없는 도구는 도구 이름도 이름이라 같은 도구를 부른 명령을 다 막는다
     ['./gradlew deploy', './gradlew lint'],
     ['gradle :app:deploy', 'gradle deploy'],
     ['turbo run ship', 'pnpm turbo run web#ship'],
@@ -637,6 +637,7 @@ describe('도구만 부른 명령', () => {
     // 도구 바로 뒤에 온 단어만 타깃으로 쳐서 옵션이나 공백이 든 따옴표 뒤에 온 타깃은 같이 막는다
     ['make deploy', 'make -k lint'],
     ['make deploy', 'make -C web lint'],
+    ['make deploy', '/usr/bin/make -C web'],
     ['make deploy', 'make -j 4 test'],
     ['make deploy', 'make -k V=1 lint'],
     ['just deploy', 'just --set env prod'],
@@ -649,6 +650,9 @@ describe('도구만 부른 명령', () => {
   it.each([
     ['make deploy', 'cargo run'],
     ['make deploy', 'make lint'],
+    ['make deploy', 'make run'],
+    ['cargo run --bin api', 'cargo rustc'],
+    ['cargo run --bin api', 'cargo vendor'],
     ['make -C web', 'make deploy'],
     ['bash scripts/a.sh', 'bash <<EOF\npnpm lint\nEOF'],
     ['bash scripts/a.sh', 'bash -c "pnpm lint"'],
