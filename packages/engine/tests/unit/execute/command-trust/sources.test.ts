@@ -364,6 +364,12 @@ describe('entriesFromShellScript', () => {
       lines.some((l) => l.startsWith('if') || l.startsWith('then') || l.startsWith('fi')),
     ).toBe(false);
   });
+
+  it.each(['run', 'exec', 'compose'])('이름이 %s인 셸 파일도 뒤 단어를 인자로 본다', (file) => {
+    const entries = entriesFromShellScript('', file);
+    expect(entries.some((e) => matchesEntry(['bash', file, 'prod'], e))).toBe(true);
+    expect(entries.some((e) => matchesEntry(['bash', file, '--force'], e))).toBe(false);
+  });
 });
 
 describe('heredoc 본문', () => {
@@ -591,6 +597,13 @@ describe('entriesFromPackageJson', () => {
       ]),
     );
     expect(lines).not.toContain('npm lint');
+  });
+
+  it.each(['run', 'exec', 'compose'])('이름이 %s인 스크립트도 뒤 단어를 인자로 본다', (name) => {
+    const text = JSON.stringify({ scripts: { [name]: 'x' } });
+    const entries = entriesFromPackageJson(text, 'package.json', 'pnpm');
+    expect(entries.some((e) => matchesEntry(['pnpm', 'run', name, 'up'], e))).toBe(true);
+    expect(entries.some((e) => matchesEntry(['pnpm', 'run', name, '--up'], e))).toBe(false);
   });
 
   it('워크스페이스 패키지는 이름이나 디렉토리로 고르는 꼴을 줍는다', () => {
