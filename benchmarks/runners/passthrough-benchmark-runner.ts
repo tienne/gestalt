@@ -288,7 +288,7 @@ export class PassthroughBenchmarkRunner {
     if (!result.ok) throw new Error(`Spec generation failed: ${result.error.message}`);
 
     this.specJSON = parsed;
-    this.specId = result.value.metadata.specId;
+    this.specId = result.value.spec.metadata.specId;
     this.endTimer('spec', true);
 
     return this.startPlanningPhase();

@@ -14,6 +14,7 @@ import type { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
+import { describeCriteriaFixes } from './acceptance-criteria.js';
 import { specSchema } from './schema.js';
 
 /** 인터뷰 없이 텍스트로 만든 스펙이 metadata.interviewSessionId에 남기는 값 */
@@ -26,6 +27,12 @@ export interface SpecBody {
   acceptanceCriteria: AcceptanceCriterionInput[];
   ontologySchema: { entities: unknown[]; relations: unknown[] };
   gestaltAnalysis: unknown[];
+}
+
+export interface StoredSpec {
+  spec: Spec;
+  /** 저장하면서 서버가 고친 AC를 알리는 문구. 고친 게 없으면 빈 배열이다 */
+  warnings: string[];
 }
 
 export interface SpecReadiness {
@@ -73,7 +80,7 @@ export function storeSpec(
   body: SpecBody,
   origin: SpecOrigin,
   cwd?: string,
-): Result<Spec, SpecGenerationError> {
+): Result<StoredSpec, SpecGenerationError> {
   const fromInterview = origin.kind === 'interview';
   const sessionId = fromInterview ? origin.session.sessionId : TEXT_INPUT_SESSION_ID;
   // AC는 입력 꼴 그대로 넣고 specSchema가 레코드로 정규화한다
@@ -122,7 +129,10 @@ export function storeSpec(
   });
 
   logger.info('spec.generated', { module: 'spec', sessionId, specId });
-  return ok(spec);
+  return ok({
+    spec,
+    warnings: describeCriteriaFixes(body.acceptanceCriteria, spec.acceptanceCriteria),
+  });
 }
 
 /** 프로젝트 메모리의 스펙 이력 한 줄. session이 없으면 텍스트 기반 스펙이다 */

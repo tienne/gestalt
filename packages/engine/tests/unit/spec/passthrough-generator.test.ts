@@ -107,10 +107,10 @@ describe('PassthroughSpecGenerator', () => {
 
     expect(isOk(result)).toBe(true);
     if (result.ok) {
-      expect(result.value.goal).toBe('Build a payment processing system');
-      expect(result.value.version).toBe('1.0.0');
-      expect(result.value.metadata.interviewSessionId).toBe(session.sessionId);
-      expect(result.value.constraints).toHaveLength(2);
+      expect(result.value.spec.goal).toBe('Build a payment processing system');
+      expect(result.value.spec.version).toBe('1.0.0');
+      expect(result.value.spec.metadata.interviewSessionId).toBe(session.sessionId);
+      expect(result.value.spec.constraints).toHaveLength(2);
     }
   });
 
@@ -197,7 +197,7 @@ describe('PassthroughSpecGenerator', () => {
     expect(typeof payload.timestamp).toBe('string');
 
     if (result.ok) {
-      expect(payload.specId).toBe(result.value.metadata.specId);
+      expect(payload.specId).toBe(result.value.spec.metadata.specId);
     }
   });
 
@@ -241,8 +241,8 @@ describe('PassthroughSpecGenerator.validateAndStoreFromText', () => {
 
     expect(isOk(result)).toBe(true);
     if (result.ok) {
-      expect(result.value.metadata.resolutionScore).toBeNull();
-      expect(result.value.metadata.resolutionScore).not.toBe(1);
+      expect(result.value.spec.metadata.resolutionScore).toBeNull();
+      expect(result.value.spec.metadata.resolutionScore).not.toBe(1);
     }
   });
 
@@ -269,8 +269,8 @@ describe('PassthroughSpecGenerator.validateAndStoreFromText', () => {
 
       expect(isOk(result)).toBe(true);
       if (!result.ok) return;
-      expect(result.value.metadata.resolutionScore).toBeCloseTo(0.75);
-      expect(result.value.metadata).not.toHaveProperty('ambiguityScore');
+      expect(result.value.spec.metadata.resolutionScore).toBeCloseTo(0.75);
+      expect(result.value.spec.metadata).not.toHaveProperty('ambiguityScore');
     });
 
     it('validateAndStoreFromText도 옛 ambiguityScore를 resolutionScore로 바꿔 돌려준다', () => {
@@ -280,8 +280,8 @@ describe('PassthroughSpecGenerator.validateAndStoreFromText', () => {
 
       expect(isOk(result)).toBe(true);
       if (!result.ok) return;
-      expect(result.value.metadata.resolutionScore).toBeCloseTo(0.75);
-      expect(result.value.metadata).not.toHaveProperty('ambiguityScore');
+      expect(result.value.spec.metadata.resolutionScore).toBeCloseTo(0.75);
+      expect(result.value.spec.metadata).not.toHaveProperty('ambiguityScore');
     });
   });
 });
