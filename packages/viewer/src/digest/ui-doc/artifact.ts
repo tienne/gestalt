@@ -1,0 +1,142 @@
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { z } from 'zod';
+import { diagramSchema } from '../diagram-schema.js';
+import { readRaw, type DigestStore } from '../store.js';
+import type { UiDiagnostic } from './compile.js';
+import type { SourceValues } from './source-values.js';
+
+/** 산출물 꼴이나 생성 코드의 호출 규약이 바뀌면 올린다. 다르면 다시 컴파일하라고 알린다 */
+const ARTIFACT_VERSION = 1;
+
+const artifactSchema = z.object({
+  version: z.literal(ARTIFACT_VERSION),
+  report: z.string(),
+  section: z.string(),
+  /** 컴파일한 함수 본문. 브라우저의 격리된 Worker에서만 돈다 */
+  code: z.string(),
+  /** 첫 화면 트리 JSON. 정적 화면을 여기서 그린다 */
+  first: z.string(),
+  assumptions: z.array(z.object({ value: z.number(), reason: z.string(), line: z.number() })),
+  sources: z.array(
+    z.object({
+      address: z.string(),
+      value: z.union([z.string(), z.number()]),
+      label: z.string(),
+      unit: z.number(),
+    }),
+  ),
+  diagrams: z.array(diagramSchema),
+});
+
+export type UiArtifact = z.infer<typeof artifactSchema>;
+
+const FILE = /^([a-z0-9-]+)\.([A-Za-z0-9_-]+)\.json$/;
+
+/** `<slug>/ui/`. 리포트 JSON 스키마를 안 건드리려고 옆 폴더에 둔다. 이 폴더가 있는 리포트만 실험이 켜진다 */
+const uiDir = (store: DigestStore, slug: string) => join(store.dir(slug), 'ui');
+
+const fileBase = (report: string, section: string) => `${report}.${section}`;
+
+export function saveUiArtifact(
+  store: DigestStore,
+  slug: string,
+  artifact: Omit<UiArtifact, 'version'>,
+  doc: string,
+): string {
+  const dir = uiDir(store, slug);
+  mkdirSync(dir, { recursive: true });
+  const base = join(dir, fileBase(artifact.report, artifact.section));
+  writeFileSync(`${base}.mdx`, doc);
+  writeFileSync(
+    `${base}.json`,
+    `${JSON.stringify({ version: ARTIFACT_VERSION, ...artifact }, null, 2)}\n`,
+  );
+  return `${base}.json`;
+}
+
+/** 소섹션 하나의 실험을 끈다. 지운 게 없으면 false */
+export function removeUiArtifact(
+  store: DigestStore,
+  slug: string,
+  report: string,
+  section: string,
+): boolean {
+  const dir = uiDir(store, slug);
+  const base = join(dir, fileBase(report, section));
+  const had = existsSync(`${base}.json`);
+  rmSync(`${base}.json`, { force: true });
+  rmSync(`${base}.mdx`, { force: true });
+  if (existsSync(dir) && readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
+  return had;
+}
+
+export const uiKey = (report: string, section: string): string => `${report}/${section}`;
+
+export interface UiArtifacts {
+  map: Map<string, UiArtifact>;
+  warnings: string[];
+}
+
+/** 실험 산출물을 읽는다. 꼴이 다르거나 원문 값이 바뀐 것은 빼고 경고로 알린다 */
+export function readUiArtifacts(
+  store: DigestStore,
+  slug: string,
+  values: () => SourceValues,
+): UiArtifacts {
+  const out: UiArtifacts = { map: new Map(), warnings: [] };
+  const dir = uiDir(store, slug);
+  if (!existsSync(dir)) return out;
+  let source: SourceValues | undefined;
+  for (const name of readdirSync(dir).sort()) {
+    if (!FILE.test(name)) continue;
+    const skip = (why: string) =>
+      out.warnings.push(`실험 화면 ui/${name}을 건너뛰었다: ${why}. gestalt lens ui로 다시 만든다`);
+    const raw = readRaw(join(dir, name));
+    const parsed = artifactSchema.safeParse(raw.kind === 'ok' ? raw.value : undefined);
+    if (!parsed.success) {
+      skip('형식이 다르다');
+      continue;
+    }
+    source ??= values();
+    const now = source;
+    const moved = parsed.data.sources.find((s) => {
+      const got = now.lookup(s.address, typeof s.value === 'number' ? s.value : undefined);
+      return !got.ok || got.value !== s.value;
+    });
+    if (moved) {
+      skip(`원문 ${moved.address} 값이 바뀌었다`);
+      continue;
+    }
+    out.map.set(uiKey(parsed.data.report, parsed.data.section), parsed.data);
+  }
+  return out;
+}
+
+export interface UiBuildResult {
+  artifact: Pick<UiArtifact, 'code' | 'first' | 'assumptions' | 'sources' | 'diagrams'> | null;
+  diagnostics: UiDiagnostic[];
+}
+
+/**
+ * 문서를 컴파일하고 한 번 돌려 본다. 오류가 하나라도 있으면 artifact가 null이다.
+ * 컴파일 오류가 있어도 돌려 봐서 고칠 자리를 한 번에 모아 준다
+ */
+export async function buildUiDoc(doc: string, values: SourceValues): Promise<UiBuildResult> {
+  const { compileUiDoc } = await import('./compile.js');
+  const { runUiDoc } = await import('./run.js');
+  const compiled = compileUiDoc(doc, values);
+  const isError = (d: UiDiagnostic) => d.severity === 'error';
+  // 값을 못 찾은 자리는 NaN으로 채워 두어서 같은 원인의 실행 오류가 또 나온다
+  const compileFailed = compiled.diagnostics.some(isError);
+  const ran = compiled.code ? await runUiDoc(compiled.code) : { first: null, diagnostics: [] };
+  const later = compileFailed
+    ? ran.diagnostics.filter((d) => d.code !== 'bad_value' && d.code !== 'dead_control')
+    : ran.diagnostics;
+  const diagnostics = [...compiled.diagnostics, ...later].sort(
+    (a, b) => a.line - b.line || a.column - b.column,
+  );
+  if (diagnostics.some(isError) || !ran.first) return { artifact: null, diagnostics };
+  const { code, assumptions, sources, diagrams } = compiled;
+  return { artifact: { code, first: ran.first, assumptions, sources, diagrams }, diagnostics };
+}

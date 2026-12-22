@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { buildUiDoc } from '#viewer/digest/ui-doc/artifact.js';
+import { compileUiDoc } from '#viewer/digest/ui-doc/compile.js';
+import { uiDocGuide } from '#viewer/digest/ui-doc/guide.js';
+import { runUiDoc } from '#viewer/digest/ui-doc/run.js';
+import { SourceValues } from '#viewer/digest/ui-doc/source-values.js';
+import { uiStaticHtml, uiTree } from '#viewer/digest/ui-doc/tree-js.js';
+import { lensSource, lensTranscript } from '../lens/fixture.js';
+import { GOOD_DOC } from './ui-doc-fixture.js';
+
+const values = new SourceValues(lensTranscript(), lensSource());
+const errors = (doc: string) =>
+  compileUiDoc(doc, values).diagnostics.filter((d) => d.severity === 'error');
+const codes = (doc: string) => errors(doc).map((d) => d.code);
+async function html(doc: string): Promise<string> {
+  const ran = await runUiDoc(compileUiDoc(doc, values).code);
+  return uiStaticHtml(uiTree.uiRender(uiTree.uiCheckTree(ran.first!)!, 0), []);
+}
+
+describe('compileUiDoc', () => {
+  it('마크다운과 JSX, {@body}를 섞은 문서를 오류 없이 옮긴다', async () => {
+    const built = await buildUiDoc(GOOD_DOC, values);
+    expect(built.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    expect(built.artifact!.assumptions.map((a) => a.value)).toEqual([50, 150]);
+    expect(built.artifact!.sources.map((s) => s.address)).toEqual([
+      'table-4.r2.c1',
+      'table-4.r3.c1',
+    ]);
+  });
+
+  it.each([
+    ['모르는 컴포넌트', '첫 줄\n\n<Sliderr label="a" />', 'unknown_component', 3],
+    ['HTML 태그', '<div>글</div>', 'unknown_component', 1],
+    ['모르는 prop', '<Box>\n  <Text color="red">글</Text>\n</Box>', 'unknown_prop', 2],
+    [
+      '없는 표',
+      '{@body const a = src("t99.r1.c1")}\n\n<Stat label="값" value={a} />',
+      'unknown_source',
+      1,
+    ],
+    ['없는 칸', '글\n\n<Stat label="값" value={src("table-4.r99.c1")} />', 'unknown_source', 3],
+    ['식으로 만든 주소', '<Stat label="값" value={src("table-4.r" + 1)} />', 'dynamic_src', 1],
+    ['이유 없는 가정', '<Stat label="값" value={assume(7)} />', 'bad_assume', 1],
+    ['네트워크 이름', '{@body const a = fetch}\n\n<Text>{a}</Text>', 'unknown_identifier', 1],
+    ['생성자 접근', '<Text>{"".constructor}</Text>', 'forbidden_access', 1],
+    [
+      '조건 안의 훅',
+      '{@body const f = () => useState(1)}\n\n<Text>{f()}</Text>',
+      'hook_position',
+      1,
+    ],
+  ])('%s은 줄 번호가 있는 오류로 돌려준다', (_, doc, code, line) => {
+    const got = errors(doc);
+    expect(got.map((d) => d.code)).toContain(code);
+    expect(got.find((d) => d.code === code)!.line).toBe(line);
+  });
+
+  it('비슷한 이름과 숫자가 있는 자리를 진단에 같이 적는다', () => {
+    expect(errors('<Slidr label="a" />')[0]!.message).toContain('Slider');
+    const value = values.lookup('table-4.r2.c1');
+    expect(value.ok).toBe(true);
+    const n = value.ok ? value.value : 0;
+    expect(errors(`<Stat label="값" value={src("p0", ${n})} />`)[0]!.message).toContain(
+      'src("table-4.r2.c1")',
+    );
+  });
+
+  it('덜 끝난 태그는 닫아 주고 그린다', async () => {
+    const doc = '<Box gap={2}>\n  <Text>열린 글\n  <Callout title="제목">안쪽';
+    expect(codes(doc)).toEqual([]);
+    expect(
+      compileUiDoc(doc, values).diagnostics.filter((d) => d.code === 'unclosed_tag'),
+    ).not.toHaveLength(0);
+    expect(await html(doc)).toContain('안쪽');
+  });
+
+  it('문법 오류가 난 요소만 빼고 나머지는 남긴다', async () => {
+    const doc = '<Text>앞</Text>\n\n<Text>{1 +* 2}</Text>\n\n<Text>뒤</Text>';
+    expect(errors(doc).map((d) => [d.code, d.line])).toContainEqual(['syntax_error', 3]);
+    const out = await html(doc);
+    expect(out).toContain('앞');
+    expect(out).toContain('뒤');
+    expect(out).toContain('ud-error');
+  });
+
+  it('원문에 없는 숫자를 표시 없이 쓰면 걸리고 가정이나 원문 숫자는 통과한다', () => {
+    expect(codes('이 방법은 987654배 빠르다.')).toEqual(['number_not_in_source']);
+    expect(codes('<Stat label="값" value={987654} />')).toEqual(['bare_number']);
+    expect(
+      codes(
+        '{@body const [n, setN] = useState(3)}\n{@body const m = n * 987654}\n\n<Text>{m}</Text>',
+      ),
+    ).toEqual(['bare_number']);
+    expect(codes('<Stat label="값" value={assume(987654, "예시로 고른 값")} />')).toEqual([]);
+    expect(codes('<Stat label="값" value={src("table-4.r2.c1")} />')).toEqual([]);
+  });
+
+  it('원문 숫자와 가정값, 계산값을 다른 표시로 그린다', async () => {
+    const out = await html(`{@body const a = src("table-4.r2.c1")}
+{@body const b = assume(7, "예시")}
+
+<Box>
+  <Stat label="원문" value={a} />
+  <Stat label="가정" value={b} />
+  <Stat label="둘을 곱한 값" value={a * b} />
+</Box>`);
+    expect(out).toContain('ud-from-s">원문 숫자');
+    expect(out).toContain('ud-from-a">가정값');
+    expect(out).toMatch(/ud-from-ac?s?">계산값, 가정 포함/);
+  });
+});
+
+describe('runUiDoc', () => {
+  const run = async (doc: string) =>
+    (await runUiDoc(compileUiDoc(doc, values).code)).diagnostics.map((d) => d.code);
+
+  it('그리다가 난 오류와 조작하다 난 오류를 줄 번호와 함께 찾는다', async () => {
+    const broken = await runUiDoc(
+      compileUiDoc('글\n\n<Text>{undefined.length}</Text>\n\n<Text>옆</Text>', values).code,
+    );
+    expect(broken.diagnostics.map((d) => [d.code, d.line])).toContainEqual(['runtime_error', 3]);
+    expect(broken.first).toContain('옆');
+    expect(
+      await run(
+        '{@body const [n, setN] = useState(null)}\n\n<Button onClick={() => setN(n.length)}>눌러 보기</Button>',
+      ),
+    ).toContain('event_error');
+  });
+
+  it('눌러도 화면이 안 바뀌는 컨트롤을 찾는다', async () => {
+    expect(
+      await run(
+        '{@body const [n, setN] = useState(1)}\n\n<Slider label="값" min={1} max={9} value={n} onChange={() => {}} />',
+      ),
+    ).toContain('dead_control');
+  });
+
+  it('끝나지 않는 반복을 끊는다', async () => {
+    const got = await runUiDoc('const __render = () => { while (true) {} }; return __render;');
+    expect(got.first).toBeNull();
+    expect(got.diagnostics[0]!.message).toContain('초 안에 끝나지 않았다');
+  });
+});
+
+describe('uiCheckTree', () => {
+  const tree = (nodes: unknown[]) => JSON.stringify({ tree: nodes, errors: [] });
+  const draw = (nodes: unknown[]) =>
+    uiStaticHtml(uiTree.uiRender(uiTree.uiCheckTree(tree(nodes))!, 0), []);
+
+  it('모르는 태그는 그리지 않고 HTML은 글자로만 보인다', () => {
+    const out = draw([
+      { k: '1', c: 'script', p: { src: '/x.js' }, ch: [{ k: 't', t: 'x()' }] },
+      { k: '2', c: 'constructor', p: {}, ch: [] },
+      { k: '3', c: 'Text', p: { onclick: 'x()' }, ch: [{ k: 't', t: '<img src=x>' }] },
+    ]);
+    expect(out).not.toMatch(/<script|<img|onclick/);
+    expect(out.match(/ud-error/g)).toHaveLength(2);
+    expect(out).toContain('&lt;img src=x&gt;');
+  });
+
+  it('모르는 출처 이름은 버려서 class에 들어가지 않는다', () => {
+    const out = draw([{ k: '1', c: 'Text', p: {}, ch: [{ k: 't', t: 5, o: 's" onclick="x()' }] }]);
+    expect(out).not.toContain('onclick');
+  });
+
+  it('너무 크거나 깊은 트리는 거절한다', () => {
+    let deep: unknown = { k: 't', t: '끝' };
+    for (let i = 0; i < 60; i++) deep = { k: 'b', c: 'Box', p: {}, ch: [deep] };
+    expect(() => uiTree.uiCheckTree(tree([deep]))).toThrow('깊다');
+    const many = Array.from({ length: 2_000 }, (_, i) => ({ k: String(i), t: 'a' }));
+    expect(() => uiTree.uiCheckTree(tree(many))).toThrow('많다');
+    expect(() => uiTree.uiCheckTree('x'.repeat(200_001))).toThrow('크거나');
+  });
+});
+
+it('작성 지침의 예제가 문법 오류 없이 읽힌다', () => {
+  const sample = /```mdx\n([\s\S]*?)```/.exec(uiDocGuide())![1]!;
+  // 예제의 표 주소는 이 글에 없으니 그 오류만 남아야 한다
+  expect(new Set(codes(sample))).toEqual(new Set(['unknown_source']));
+});
