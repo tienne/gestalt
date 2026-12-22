@@ -150,6 +150,90 @@ describe('rejectionCovers', () => {
   });
 });
 
+describe('옵션을 끼운 표기', () => {
+  it.each([
+    // 셸과 해석기
+    ['./scripts/deploy.sh', 'bash -eo pipefail scripts/deploy.sh'],
+    ['./scripts/deploy.sh', 'bash -e -o pipefail -u scripts/deploy.sh'],
+    ['./scripts/deploy.sh', 'bash --rcfile tools/rc scripts/deploy.sh --now'],
+    ['./scripts/deploy.sh', 'sh -o errexit ./scripts/deploy.sh'],
+    ['./scripts/deploy.sh', '/bin/bash scripts/deploy.sh'],
+    ['bash scripts/deploy.sh', 'nice -n 5 scripts/deploy.sh'],
+    ['node tools/ship.mjs', 'node --import tsx tools/ship.mjs'],
+    ['node tools/ship.mjs', 'node --import=tsx --env-file .env ./tools/ship.mjs'],
+    ['node tools/ship.mjs', './tools/ship.mjs'],
+    // 패키지 매니저
+    ['pnpm ship', 'pnpm --reporter silent ship'],
+    ['pnpm ship', 'pnpm --reporter=silent --loglevel error run ship --prod'],
+    ['pnpm ship', 'pnpm run --reporter silent ship'],
+    ['pnpm ship', 'pnpm --reporter -C ship'],
+    ['pnpm ship', 'npm --loglevel silent run ship'],
+    ['pnpm ship', 'npm --loglevel=silent --userconfig x run ship'],
+    ['yarn ship', 'yarn --cache-folder .yarn ship'],
+    ['pnpm ship', 'npx --yes pnpm ship'],
+    ['npx ship-it', 'npx --package ship-tools ship-it'],
+    ['npx ship-it', 'npx --package=ship-tools -y ship-it --now'],
+    ['npm -w a run test', 'npm --loglevel silent -w a run test'],
+    ['pnpm -C apps/web test', 'pnpm -Capps/web test'],
+    ['pnpm -C apps/web test', 'pnpm --reporter silent -C ./apps/web/ test'],
+    // 이름만 보므로 다른 패키지의 같은 이름과 인자로만 든 이름도 막는다
+    ['pnpm test', 'pnpm -C apps/web test'],
+    ['pnpm ship', 'git log --grep ship'],
+    // make와 just는 뒤에 온 단어가 전부 타깃일 수 있다
+    ['make deploy', 'make -f build.mk deploy'],
+    ['make deploy', 'make -j 4 -k deploy'],
+    ['make deploy', 'make --file=build.mk --jobs 4 deploy'],
+    ['make deploy', 'make e2e deploy'],
+    ['make deploy', 'make ENV=prod deploy'],
+    ['just deploy', 'just --justfile tools/justfile deploy'],
+    ['just deploy', 'just --set mode fast deploy'],
+    // 그 밖의 도구는 같은 도구일 때만 본다
+    ['kubectl apply -f x.yml', 'kubectl -n prod apply -f x.yml'],
+    ['docker push app', 'docker --context prod push app'],
+    // 인자까지 거절했으면 인자도 이름 뒤에 그대로 있을 때 막는다
+    ['pnpm ship --prod', 'pnpm --reporter silent ship --prod --now'],
+    ['./scripts/deploy.sh --prod', 'bash -eo pipefail scripts/deploy.sh --prod'],
+    // 거절한 인자의 순서나 표기를 바꿨다
+    ['pnpm ship --env=prod', 'pnpm ship --env prod'],
+    ['pnpm ship --env prod', 'pnpm run ship --tag x --env=prod'],
+    ['pnpm ship --prod', 'pnpm ship --tag x --prod'],
+    ['make deploy -j4', 'make -j 4 deploy'],
+    ['make deploy ENV=prod', 'make ENV=prod deploy'],
+    ['git push origin main', 'git push --tags origin main'],
+    ['bash scripts/deploy.sh', 'bash +o posix scripts/deploy.sh'],
+    // 거절한 쪽에 옵션이 있다
+    ['bash -eo pipefail scripts/deploy.sh', './scripts/deploy.sh'],
+    ['bash -eo pipefail scripts/deploy.sh', 'bash scripts/deploy.sh --now'],
+    ['pnpm --reporter silent ship', 'pnpm ship'],
+    ['pnpm --reporter silent ship', 'npm --loglevel error run ship'],
+    ['make -f build.mk deploy', 'make deploy'],
+    ['make ENV=prod deploy', 'make deploy'],
+    ['node --import tsx tools/ship.mjs', 'node tools/ship.mjs'],
+    // 단순하지 않은 명령
+    ['pnpm ship 2>&1', 'pnpm --reporter silent ship'],
+    ['pnpm ship', 'pnpm --reporter silent ship 2>&1'],
+  ])('%j를 거절하면 %j도 막는다', (rejected, command) => {
+    expect(covers(rejected, command)).toBe(true);
+  });
+
+  it.each([
+    ['pnpm ship', 'pnpm --reporter silent test'],
+    ['pnpm --reporter silent ship', 'pnpm --reporter silent test'],
+    ['pnpm --reporter silent ship', 'pnpm silent'],
+    ['./scripts/deploy.sh', 'bash -eo pipefail scripts/check.sh'],
+    ['bash -eo pipefail scripts/deploy.sh', 'bash -eo pipefail scripts/check.sh'],
+    ['make deploy', 'make -j 4 test'],
+    ['make -C web deploy', 'make deploy'],
+    ['node tools/ship.mjs', 'node --import tsx tools/check.mjs'],
+    ['npm -w a run test', 'npm --loglevel silent -w b run test'],
+    ['pnpm ship --prod', 'pnpm --reporter silent ship --dry-run'],
+    ['docker push app', 'git -C web push app'],
+    ['pnpm ship', 'pnpm --reporter silent shipping'],
+  ])('%j를 거절해도 %j는 막지 않는다', (rejected, command) => {
+    expect(covers(rejected, command)).toBe(false);
+  });
+});
+
 describe('isSameCommand', () => {
   it('따옴표와 공백만 다르면 같고 구분자나 단어가 다르면 다르다', () => {
     expect(isSameCommand('pnpm  ship', "pnpm 'ship'")).toBe(true);

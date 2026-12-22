@@ -381,6 +381,67 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('bash scripts/ship.sh', base).verdict).toBe('trusted');
     });
 
+    it('거절한 명령에 옵션을 끼워 불러도 막고 이름이 다른 명령은 계속 믿는다', () => {
+      const evasions = [
+        'bash -eo pipefail scripts/deploy.sh',
+        'sh -o errexit scripts/deploy.sh',
+        'pnpm --reporter silent build',
+        'npm --loglevel silent run build',
+        'yarn --cache-folder .yarn build',
+        'npx --package ship-tools ship-it',
+        'make -f build.mk release',
+        'make e2e release',
+        'just --set mode fast release',
+        'node --import tsx tools/ship.mjs',
+      ];
+      const unrelated = [
+        'bash -eo pipefail scripts/check.sh',
+        'pnpm --reporter silent test',
+        'npm --loglevel silent run test',
+        'npx --package ship-tools check-it',
+        'make -f build.mk e2e',
+        'just --set mode fast e2e',
+        'node --import tsx tools/check.mjs',
+      ];
+      const docs = ['```sh', ...evasions, ...unrelated, '```', ''].join('\n');
+      const base = pnpmRepo({ 'README.md': docs });
+      for (const command of [...evasions, ...unrelated]) {
+        expect(judge(command, base).verdict, command).toBe('trusted');
+      }
+
+      for (const command of [
+        './scripts/deploy.sh',
+        'pnpm build',
+        'npx ship-it',
+        'make release',
+        'just release',
+        'node tools/ship.mjs',
+      ]) {
+        rejectCommand(repo.root, command, { home });
+      }
+      for (const command of evasions) {
+        expect(judge(command, base), command).toMatchObject({ verdict: 'unknown', rejected: true });
+      }
+      for (const command of unrelated) {
+        expect(judge(command, base), command).toMatchObject({
+          verdict: 'trusted',
+          rejected: false,
+        });
+      }
+    });
+
+    it('워크스페이스 스크립트를 이름으로 거절하면 디렉토리로 부르며 옵션을 끼워도 막는다', () => {
+      const command = 'pnpm --reporter silent -C apps/web test';
+      const base = pnpmRepo({
+        'apps/web/package.json': JSON.stringify({ name: '@x/web', scripts: { test: 'vitest' } }),
+        'README.md': `\`\`\`sh\n${command}\n\`\`\`\n`,
+      });
+      expect(judge(command, base).verdict).toBe('trusted');
+      rejectCommand(repo.root, 'pnpm --filter @x/web test', { home });
+      expect(judge(command, base)).toMatchObject({ verdict: 'unknown', rejected: true });
+      expect(judge('pnpm test', base).verdict).toBe('trusted');
+    });
+
     it('이어 붙인 명령을 거절해도 그 안의 명령 하나는 믿는다', () => {
       const base = pnpmRepo();
       rejectCommand(repo.root, 'pnpm build && pnpm test', { home });
