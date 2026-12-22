@@ -91,6 +91,11 @@ import {
 import { conductorTick, tickBotCaller as tickBotCallerAt } from '#conductor/conductor/tick.js';
 import { tickOutput, waitOutput } from '#conductor/conductor/tick-output.js';
 import { conductorWait } from '#conductor/conductor/wait-run.js';
+import {
+  assertDecisionChoice,
+  decisionResolve,
+  type DecisionResolveOptions,
+} from '#conductor/conductor/decision-commands.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { buildStatusReport } from '#conductor/conductor/status-report.js';
 import { type BotChatOfferOptions } from '#conductor/conductor/chat-approval.js';
@@ -364,6 +369,17 @@ export async function conductorGateResolveCommand(
   } catch (e) {
     exitWithError(e);
   }
+}
+
+export async function conductorDecisionResolveCommand(
+  id: string,
+  opts: ConductorCommonOptions & DecisionResolveOptions,
+): Promise<void> {
+  await runAsync(() => {
+    // 플래그 조합이 틀리면 저장소를 열기 전에 거절한다. 패키지 함수도 같은 확인을 한 번 더 한다
+    assertDecisionChoice(opts);
+    return decisionResolve(runContext(open(opts)), id, opts);
+  });
 }
 
 /** 사람이 주문을 넘겨받는다. 확인 자리가 없어도 쓴다 */
