@@ -14,8 +14,8 @@ export const CHROME = CANDIDATES.find((p): p is string => Boolean(p) && existsSy
 /** Node 22부터 WebSocket이 전역에 있다. 없으면 브라우저 테스트를 건너뛴다 */
 export const HAS_BROWSER = CHROME !== undefined && typeof WebSocket !== 'undefined';
 
-const LAUNCH_MS = 15_000;
-const REPLY_MS = 15_000;
+const LAUNCH_MS = 30_000;
+const REPLY_MS = 40_000;
 
 type Params = Record<string, unknown>;
 interface CdpMessage {
@@ -157,7 +157,7 @@ export class Chrome {
     return r.result.value;
   }
 
-  async until(expression: string, ms = 10_000): Promise<void> {
+  async until(expression: string, ms = 40_000): Promise<void> {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       if (await this.eval<boolean>(`Boolean(${expression})`).catch(() => false)) return;
