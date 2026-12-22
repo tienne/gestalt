@@ -22,7 +22,6 @@ import {
 export {
   AC_ID_PATTERN,
   acIdNumber,
-  formatAcCheck,
   formatAcLine,
   maxAcIdNumber,
   normalizeAcceptanceCriteria,

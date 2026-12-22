@@ -477,6 +477,18 @@ describe('applySpecPatch와 validateSpecPatch의 AC id', () => {
     expect(acChanges).toEqual({ added: [], removed: ['AC-2'], modified: [] });
   });
 
+  it('명령만 바꾼 패치도 유사도를 낮춘다', () => {
+    const withCommand = (run: string): AcceptanceCriterion[] => [
+      { id: 'AC-1', criterion: '가', verifyBy: 'command', check: { run, judge: 'exit-code' } },
+    ];
+    const { delta } = applySpecPatch(
+      makeSpec(withCommand('pnpm build')),
+      { acceptanceCriteria: withCommand('pnpm lint') },
+      1,
+    );
+    expect(delta.similarity).toBeLessThan(1);
+  });
+
   it('applySpecPatch는 idFloor를 받으면 그보다 큰 번호를 붙인다', () => {
     const { newSpec } = applySpecPatch(
       makeSpec(normalizeAcceptanceCriteria(['가'])),
