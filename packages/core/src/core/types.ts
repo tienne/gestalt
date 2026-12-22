@@ -154,11 +154,39 @@ export interface SpecMetadata {
   generatedAt: string;
 }
 
+/** AC를 무엇으로 확인하는가. test는 자동 테스트, command는 셸 명령의 종료 코드, manual은 사람 판단 */
+export type AcVerifyBy = 'test' | 'command' | 'manual';
+
+/** 저장되는 수용 기준. id는 서버가 붙이고 evolve 패치를 거쳐도 유지된다 */
+export interface AcceptanceCriterion {
+  /** /^AC-[1-9]\d*$/ 꼴. 지운 id는 다시 쓰지 않는다 */
+  id: string;
+  criterion: string;
+  verifyBy: AcVerifyBy;
+  /** test면 테스트 파일과 이름 패턴, command면 셸 명령. manual이면 없다 */
+  check?: string;
+}
+
+/**
+ * 호스트나 LLM이 보내는 AC. 옛 스킬은 문자열을 보내고 새 스킬도 id와 verifyBy를 빼고 보낼 수 있다.
+ * 저장하기 전에 AcceptanceCriterion으로 정규화한다.
+ */
+export type AcceptanceCriterionInput =
+  | string
+  | { id?: string; criterion: string; verifyBy?: AcVerifyBy; check?: string };
+
+/** 패치 전후 AC id 변화. modified는 id가 같고 criterion, verifyBy, check 가운데 하나가 바뀐 AC다 */
+export interface AcChanges {
+  added: string[];
+  removed: string[];
+  modified: string[];
+}
+
 export interface Spec {
   version: string;
   goal: string;
   constraints: string[];
-  acceptanceCriteria: string[];
+  acceptanceCriteria: AcceptanceCriterion[];
   ontologySchema: OntologySchema;
   gestaltAnalysis: GestaltAnalysis[];
   metadata: SpecMetadata;
@@ -485,7 +513,8 @@ export interface HumanGate {
 }
 
 export interface SpecPatch {
-  acceptanceCriteria?: string[];
+  /** 패치 뒤 AC 전체 목록. 유지하거나 고친 AC는 id를 싣고 새 AC는 id를 뺀다 */
+  acceptanceCriteria?: AcceptanceCriterionInput[];
   constraints?: string[];
   ontologySchema?: {
     entities?: OntologyEntity[];
