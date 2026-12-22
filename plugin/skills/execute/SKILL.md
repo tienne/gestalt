@@ -182,6 +182,8 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 
 → `{ status, sessionId, stepsCompleted, isLastStep, executeContext?, dependencyWarnings?, message }`
 
+AC는 프롬프트의 AC 목록에 적힌 순번과 id를 그대로 옮겨 가리킨다. `classifiedACs` 항목에는 `acIndex`와 `acId`를, closure 태스크에는 `sourceAC`와 `sourceACIds`를 싣는다. 하나만 보내면 서버가 나머지를 채우고 둘이 서로 다른 AC를 가리키면 거절한다.
+
 closure 단계와 마지막 단계 응답에는 의존 경고(`dependencyWarnings`)가 실릴 수 있다. 경고가 없으면 필드가 아예 없다. [의존 경고를 받았을 때](#의존-경고를-받았을-때)를 본다.
 
 continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewound"` 응답이 온다. [DAG가 무효일 때](#dag가-무효일-때--closure로-되감기)를 본다.
@@ -626,7 +628,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
   "action": "evaluate",
   "sessionId": "...",
   "evaluationResult": {
-    "verifications": [{ "acIndex": 0, "satisfied": true, "evidence": "...", "gaps": [] }],
+    "verifications": [{ "acIndex": 0, "acId": "AC-1", "satisfied": true, "evidence": "...", "gaps": [] }],
     "overallScore": 0.92,
     "goalAlignment": 0.88,
     "recommendations": []
@@ -634,6 +636,8 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
   "humanVerdicts": [{ "acId": "AC-3", "passed": true }]
 }
 ```
+
+`verifications`에는 이번 `evaluatePrompt`의 AC 목록에 있는 AC를 전부 싣고 `acIndex`와 `acId`도 그 목록에서 옮긴다. evolve로 AC를 지우면 순번이 당겨지므로 계획이나 앞 평가에서 쓴 순번을 다시 쓰지 않는다. `ACs not verified: AC-4 (index 3)`으로 거절되면 적힌 AC를 마저 검증해 전체를 다시 낸다. `acIndex 1 points to AC-3, but acId is "AC-2"`로 거절되면 목록을 다시 보고 어느 AC를 검증한 결과인지 확인해 고친다.
 
 `humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 

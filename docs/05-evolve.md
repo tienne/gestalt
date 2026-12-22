@@ -109,6 +109,18 @@ ges_execute({ action: "evaluate", sessionId: "<id>" })
 
 최대 **3회** 반복할 수 있어요. 초과하면 Flow C로 자동 분기돼요.
 
+### 재실행 대상 고르기
+
+AC를 바꾼 패치는 바뀐 AC의 id를 `SpecDelta.acChanges`에 남기고 이걸로 다시 돌릴 태스크를 골라요. `modified`는 id가 같고 `criterion`, `verifyBy`, `check` 가운데 하나가 바뀐 AC예요.
+
+| `acChanges` | 다시 돌리는 태스크 |
+|------|------|
+| `removed`나 `modified`만 있음 | 그 AC가 `sourceACIds`에 든 태스크 |
+| `added`가 있음 | AC에 연결된 태스크 전부. 새 AC를 맡을 태스크가 계획에 없어서 좁히지 않아요 |
+| 없음 (옛 기록) | AC에 연결된 태스크 전부 |
+
+드리프트가 컸던 태스크와 온톨로지 변경에 걸린 태스크, 고른 태스크에 의존하는 태스크는 AC와 상관없이 함께 골라요.
+
 ---
 
 ## Flow C: Lateral Thinking
@@ -238,7 +250,16 @@ interface EvolutionGeneration {
   evaluationResult: EvaluationResult;
   terminationReason?: TerminationReason;
 }
+
+interface SpecDelta {
+  fieldsChanged: string[];
+  similarity: number;
+  generation: number;
+  acChanges?: { added: string[]; removed: string[]; modified: string[] }; // AC id
+}
 ```
+
+evolve와 lateral 프롬프트의 미충족 AC 줄은 평가 결과의 `acId`로 현재 스펙에서 문장을 찾아 적어요. 평가한 뒤 지운 AC는 `AC-2 (removed from the spec)`로 적어요.
 
 ---
 

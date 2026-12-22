@@ -450,6 +450,7 @@ ges_execute({
     classifiedACs: [
       {
         acIndex: 0,
+        acId: "AC-1",
         acText: "User can log in with Google in < 3 seconds",
         classification: "figure",
         priority: "critical",
@@ -460,7 +461,21 @@ ges_execute({
 })
 ```
 
-4개 원리(`figure_ground` → `closure` → `proximity` → `continuity`) 각각에 대해 반복 호출한다.
+4개 원리(`figure_ground` → `closure` → `proximity` → `continuity`)마다 반복 호출한다.
+
+#### AC를 가리키는 칸
+
+| 입력 | 순번 | id |
+|------|------|------|
+| `figure_ground`의 `classifiedACs[]` | `acIndex` | `acId` |
+| `closure`의 `atomicTasks[]` | `sourceAC` | `sourceACIds` |
+| `evaluate`의 `evaluationResult.verifications[]` | `acIndex` | `acId` |
+
+순번과 id 가운데 하나만 보내도 된다. 서버가 제출을 받을 때의 현재 스펙으로 나머지를 채워 둘 다 저장한다. 아래에 걸리면 거절한다.
+
+- 둘 다 보냈는데 서로 다른 AC를 가리킨다. 오류에 두 값이 실린다: `classifiedACs[1]: acIndex 1 points to AC-2, but acId is "AC-3"`
+- 둘 다 없거나 현재 스펙에 없는 값이다. `isImplicit: true`인 태스크의 `sourceAC`만 스펙에 없는 순번을 허용한다
+- 현재 스펙의 AC가 `classifiedACs`나 `verifications`에서 빠졌다: `ACs not classified: AC-3 (index 2)`, `ACs not verified: AC-4 (index 3)`
 
 closure의 태스크에는 의존 근거를 단다. `files`는 그 태스크가 만들거나 고칠 파일이고 파일을 안 바꾸면 `[]`다. `dependencyEvidence`는 `dependsOn` 항목마다 하나씩 달고 `uses`에 앞 태스크 `files` 중 쓰는 경로를 적는다. 둘 다 optional이라 없는 옛 계획도 그대로 받는다.
 
@@ -552,6 +567,7 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
       "title": "Create OAuth routes",
       "description": "...",
       "sourceAC": [0],
+      "sourceACIds": ["AC-1"],
       "estimatedComplexity": "medium",
       "dependsOn": []
     },
@@ -654,7 +670,7 @@ ges_execute({
   sessionId: "exec-456",
   evaluationResult: {
     verifications: [
-      { acIndex: 0, satisfied: true, evidence: "OAuth2 login implemented", gaps: [] }
+      { acIndex: 0, acId: "AC-1", satisfied: true, evidence: "OAuth2 login implemented", gaps: [] }
     ],
     overallScore: 0.92,
     goalAlignment: 0.88,
