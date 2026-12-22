@@ -189,9 +189,10 @@ describe('생성된 에이전트의 도구', () => {
     }
   });
 
-  it('Write는 파일을 직접 쓰는 presentation-designer와 video-summarizer, 렌즈 세 에이전트만 받는다', () => {
+  it('Write는 파일을 직접 쓰는 presentation-designer와 video-summarizer, 렌즈 네 에이전트만 받는다', () => {
     const writers = [...agents].filter(([, tools]) => tools.includes('Write')).map(([n]) => n);
     expect(writers.sort()).toEqual([
+      'formula-checker',
       'lens-context',
       'lens-link',
       'lens-reader',
