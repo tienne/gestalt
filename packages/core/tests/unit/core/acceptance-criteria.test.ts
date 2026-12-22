@@ -54,6 +54,8 @@ describe('normalizeAcceptanceCriteria', () => {
     ],
     ['run에 ESC가 든 command', { verifyBy: 'command', check: 'rm a #\x1b[1Gpnpm build' }],
     ['run에 U+202E가 든 command', { verifyBy: 'command', check: { run: 'pnpm \u202etset' } }],
+    ['run에 U+3000이 든 command', { verifyBy: 'command', check: 'pnpm test\u3000# x' }],
+    ['check가 U+3164뿐인 test', { verifyBy: 'test', check: '\u3164' }],
     ['check가 두 줄인 test', { verifyBy: 'test', check: 'a.test.ts > 가\nb' }],
     ['check에 U+202E가 든 test', { verifyBy: 'test', check: 'a.test.ts > \u202e가' }],
     ['모르는 judge', { verifyBy: 'command', check: { run: 'pnpm build', judge: 'robot' } }],

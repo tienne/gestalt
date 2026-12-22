@@ -80,12 +80,16 @@ describe('acceptanceCriteriaSchema', () => {
     ['문자열 check가 빈 command', { verifyBy: 'command', check: '' }, ['check'], /not be empty/],
     ['run에 LF가 든 command', withRun('pnpm build\nrm a'), ['check', 'run'], /single line/],
     ['run에 CR이 든 command', withRun('pnpm build\rrm a'), ['check', 'run'], /single line/],
+    ['run에 U+00A0이 든 command', withRun('a\u00a0b'), ['check', 'run'], /ordinary spaces/],
+    ['run에 U+3000이 든 command', withRun('a\u3000# b'), ['check', 'run'], /ordinary spaces/],
     ['run이 501자인 command', withRun('a'.repeat(501)), ['check', 'run'], /500 characters/],
     ['check가 없는 test', { verifyBy: 'test' }, ['check'], /"test" requires check/],
     ['check가 빈 test', { verifyBy: 'test', check: ' ' }, ['check'], /"test" requires check/],
     ['check가 객체인 test', { verifyBy: 'test', check: buildCheck }, ['check'], /non-empty string/],
     ['check가 두 줄인 test', withTest('a.test.ts > 가\nb'), ['check'], /single line/],
     ['check에 ESC가 든 test', withTest('a.test.ts > \x1b[2K가'), ['check'], /control or invisible/],
+    ['check가 U+3164뿐인 test', withTest('\u3164'), ['check'], /control or invisible/],
+    ['check에 U+FE0F가 든 test', withTest('a.test.ts > ⚠\ufe0f 경고'), ['check'], /invisible/],
   ])('%s를 거른다', (_name, fields, path, message) => {
     const issue = issueOf(['가', { criterion: '나', ...fields }]);
     expect(issue.path).toEqual([1, ...path]);
@@ -100,12 +104,26 @@ describe('acceptanceCriteriaSchema', () => {
     ['글 방향을 바꾸는 U+202E', 'pnpm \u202etset'],
     ['폭이 없는 U+200B', 'pnpm\u200b test'],
     ['줄 구분자 U+2028', 'pnpm test\u2028rm a'],
+    ['문단 구분자 U+2029', 'pnpm test\u2029rm a'],
     ['C1 제어문자 U+009B', 'pnpm test\u009b2K'],
+    ['한글 채움 문자 U+3164', 'pnpm test\u3164'],
+    ['한글 초성 채움 문자 U+115F', 'pnpm test\u115f'],
+    ['반각 한글 채움 문자 U+FFA0', 'pnpm test\uffa0'],
+    ['글자를 잇는 U+034F', 'pnpm te\u034fst'],
+    ['이모지에 붙는 변형 선택자 U+FE0F', 'pnpm test -t "⚠\ufe0f 경고"'],
+    ['보충 변형 선택자 U+E0100', 'pnpm test\u{e0100}'],
+    ['빈 점자 U+2800', 'pnpm test\u2800'],
+    ['짝이 없는 서로게이트 U+D800', 'pnpm test\ud800'],
   ])('run에 %s 문자가 든 command를 거른다', (_name, run) => {
     for (const check of [run, { run }]) {
       const issue = issueOf([{ criterion: '가', verifyBy: 'command', check }]);
       expect(issue.message).toMatch(/control or invisible characters/);
     }
+  });
+
+  it('test의 check에 든 U+3000은 받는다', () => {
+    const input = { criterion: '가', ...withTest('a.test.ts > 만료\u3000토큰') };
+    expect(acceptanceCriteriaSchema.safeParse([input]).success).toBe(true);
   });
 
   it('한글과 이모지가 든 check는 받는다', () => {

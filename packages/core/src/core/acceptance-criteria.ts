@@ -39,7 +39,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // ESC나 글 방향을 바꾸는 문자가 섞이면 터미널에 보이는 명령과 실제로 실행되는 명령이 달라진다
-const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
 /** test의 check로 쓸 수 없는 이유. command의 run도 이 규칙을 따른다. 쓸 수 있으면 null */
 export function acCheckTextProblem(text: string): string | null {
@@ -53,6 +53,8 @@ export function acCheckTextProblem(text: string): string | null {
 export function acRunProblem(run: string): string | null {
   const problem = acCheckTextProblem(run);
   if (problem !== null) return problem;
+  // U+00A0이나 U+3000은 공백으로 보이지만 셸은 단어를 나누지 않아 뒤의 #이 주석이 되지 않는다
+  if (/(?! )\p{Zs}/u.test(run)) return 'must use only ordinary spaces';
   if (run.length > AC_RUN_MAX_LENGTH) {
     return `must be ${AC_RUN_MAX_LENGTH} characters or fewer (got ${run.length})`;
   }
