@@ -225,21 +225,99 @@ describe('matchesEntry', () => {
     ...['gmake', './gradlew', './mvnw', 'rake', 'vercel', 'sh gradlew'],
     ...['uv run make', 'npx turbo', 'npx turbo@2', 'docker compose run web make'],
     ...['make -C web', 'make -j4', 'make V=1', './gradlew -q', 'cargo --locked'],
-    ...['terraform -chdir=infra', 'kubectl -n prod'],
-  ])('하위 명령을 안 적은 항목 %j는 똑같은 명령일 때만 믿는다', (listed) => {
+    ...['terraform -chdir=infra', 'kubectl -n prod', 'cargo +nightly', 'npx @railway/cli'],
+    ...['tofu', 'some-new-tool', './manage.py', 'php artisan', 'python manage.py', 'tox'],
+    ...['node scripts/x.mjs', 'bash deploy.sh', 'python -m pip', 'go run ./cmd/x', 'uv pip'],
+    ...['vitest', 'npx vitest', 'mocha', 'ava', 'pnpm test run', 'pnpm test make'],
+    ...['make lint --', 'some-tool --', 'corepack pnpm install', 'tini some-tool'],
+    ...['pnpm install', 'npm install', 'yarn lint', 'pnpm watch', 'node', 'git', 'docker'],
+    ...['java -jar app.jar', 'pytest -p', 'sometool -c', 'cross-env A=1 node'],
+  ])('도구나 스크립트 이름에서 끝나는 항목 %j는 똑같은 명령일 때만 믿는다', (listed) => {
     expect(matches(listed, listed)).toBe(true);
     expect(matches(`${listed} deploy`, listed)).toBe(false);
   });
 
-  it.each(['make V=1 lint', './gradlew test', 'uv run make lint', 'npx turbo@2 build'])(
+  it.each([
+    ...['./gradlew test', 'mvn test', 'npx turbo@2 build', 'pnpm turbo run test', 'gulp lint'],
+    ...[
+      'run-s lint',
+      'flock /tmp/l',
+      'nix develop --command',
+      'npm exec --call',
+      'some-tool --exec',
+    ],
+  ])('뒤 단어가 또 하나의 타깃이나 명령인 항목 %j는 똑같은 명령일 때만 믿는다', (listed) => {
+    expect(matches(listed, listed)).toBe(true);
+    expect(matches(`${listed} deploy`, listed)).toBe(false);
+  });
+
+  it.each(['make V=1 lint', 'uv run make lint', 'nx test', 'go test', 'cargo test', 'git push'])(
     '하위 명령을 적은 항목 %j는 인자가 붙어도 믿는다',
     (listed) => {
       expect(matches(`${listed} a`, listed)).toBe(true);
     },
   );
 
-  it('그 밖의 한 단어 항목은 인자가 붙어도 믿는다', () => {
-    expect(matchesEntry(['pytest', 'tests/a.py'], entry('pytest'))).toBe(true);
+  it.each([
+    ...['gmake', 'gradlew', 'gradlew.bat', 'mvnw', 'mvnw.cmd', 'rake', 'ant', 'sbt', 'bazel'],
+    ...['ninja', 'gulp', 'grunt', 'lerna', 'rush', 'moon', 'mage', 'dagger', 'earthly', 'invoke'],
+    ...['inv', 'fab', 'vercel', 'netlify', 'serverless', 'sls', 'firebase', 'fly', 'flyctl'],
+    ...['wrangler', 'heroku', 'railway', 'supabase', 'pulumi', 'cdk', 'sam', 'skaffold', 'az'],
+    ...['fastlane', 'changeset', 'prisma', 'dotnet', 'gem', 'rails', 'composer', 'mix', 'php'],
+    ...['watch', 'redis-cli', 'tofu', 'terragrunt', 'ansible', 'ansible-playbook', 'cap', 'nix'],
+    ...['vagrant', 'argocd', 'oc', 'cf', 'gsutil', 'eas', 'eas-cli', 'aws-cdk', 'firebase-tools'],
+    ...['netlify-cli', 'pip', 'pip3', 'pipenv', 'pdm', 'hatch', 'conda', 'mamba', 'twine', 'brew'],
+    ...['pod', 'mvnd', 'tox', 'nox', 'cmake', 'meson', 'scons', 'flutter', 'dart', 'swift'],
+    ...['artisan', 'manage.py', 'django-admin', 'alembic', 'flyway', 'liquibase', 'knex'],
+    ...['typeorm', 'sequelize', 'drizzle-kit', 'psql', 'mysql', 'terraform', 'kubectl', 'gh'],
+  ])('모르는 도구 뒤에 적힌 %j에서 끝나는 항목도 똑같은 명령일 때만 믿는다', (tool) => {
+    expect(matches('mytool lint a', 'mytool lint')).toBe(true);
+    expect(matches(`mytool ${tool} deploy`, `mytool ${tool}`)).toBe(false);
+  });
+
+  it.each([
+    ...['test', 'vitest run', 'jest', 'eslint', 'prettier', 'stylelint', 'oxlint'],
+    ...['tsc', 'pytest', 'mypy', 'pyright', 'black', 'flake8', 'isort', 'pylint', 'rspec'],
+    ...['rubocop', 'phpunit', 'shellcheck', 'hadolint', 'actionlint', 'yamllint', 'bats'],
+    ...['eslint --fix', 'eslint src/aws', 'vitest run tests/sam', 'pytest tests/make'],
+    ...['pnpm --filter x test', 'npx vitest@2 run', 'python -m pytest', 'uv run mypy src'],
+    ...['node --test', 'tsx --test', 'bundle exec rspec', 'dotenvx run -- pytest'],
+  ])('뒤 단어가 파일이나 필터뿐인 항목 %j는 인자가 붙어도 믿는다', (listed) => {
+    expect(matches(`${listed} a`, listed)).toBe(true);
+  });
+
+  it.each([
+    ...['docker compose run web', 'docker compose run web lint', 'docker compose exec test pytest'],
+    ...['docker run eslint', 'docker-compose run web lint', 'podman exec web lint'],
+    ...[
+      'kubectl exec pod -- lint now',
+      'cross-env A=1 lint',
+      'npm-run-all lint',
+      'timeout 60 lint',
+    ],
+    ...['concurrently lint', 'direnv exec . lint', 'conda run -n env lint', 'php bin/console list'],
+    ...['pipenv run python manage.py', 'dotenvx run -- some-new-tool', 'pdm run some-new-tool'],
+  ])('컨테이너 안이나 다른 도구에 맡겨 돌리는 항목 %j는 똑같은 명령일 때만 믿는다', (listed) => {
+    expect(matches(listed, listed)).toBe(true);
+    expect(matches(`${listed} deploy`, listed)).toBe(false);
+  });
+
+  it.each([
+    ...['uv run --with x some-new-tool', 'uv run --with pytest some-new-tool'],
+    ...['python -u manage.py list', 'npx --foo eslint some-new-tool'],
+  ])('값을 받는지 모르는 옵션이 앞에 있는 항목 %j는 똑같은 명령일 때만 믿는다', (listed) => {
+    expect(matches(listed, listed)).toBe(true);
+    expect(matches(`${listed} deploy`, listed)).toBe(false);
+  });
+
+  it('레포의 셸 파일은 이름이 도구와 같아도 인자가 붙은 명령까지 믿는다', () => {
+    const entries = entriesFromShellScript('echo ok\n', 'scripts/watch');
+    for (const command of ['./scripts/watch a', 'scripts/watch a', 'bash scripts/watch a']) {
+      expect(
+        entries.some((e) => matchesEntry(command.split(' '), e)),
+        command,
+      ).toBe(true);
+    }
   });
 
   it('뒤에 아무 명령이나 받는 말로 끝나는 항목은 똑같을 때만 믿는다', () => {
@@ -617,10 +695,50 @@ describe('entriesFromPackageJson', () => {
   });
 
   it.each(['run', 'exec', 'compose'])('이름이 %s인 스크립트도 뒤 단어를 인자로 본다', (name) => {
-    const text = JSON.stringify({ scripts: { [name]: 'x' } });
+    const text = JSON.stringify({ scripts: { [name]: 'eslint src' } });
     const entries = entriesFromPackageJson(text, 'package.json', 'pnpm');
     expect(entries.some((e) => matchesEntry(['pnpm', 'run', name, 'up'], e))).toBe(true);
     expect(entries.some((e) => matchesEntry(['pnpm', 'run', name, '--up'], e))).toBe(false);
+  });
+
+  const trustsWord = (name: string, body: string): boolean => {
+    const text = JSON.stringify({ scripts: { [name]: body } });
+    return entriesFromPackageJson(text, 'package.json', 'pnpm').some((e) =>
+      matchesEntry(['pnpm', 'run', name, 'deploy'], e),
+    );
+  };
+
+  it.each([
+    ...['nx', 'tsx', 'some-tool', 'docker compose', 'python manage.py', 'run-s lint unit'],
+    ...['turbo run test', 'mvn test', 'eslint . && tsx', 'NODE_ENV=x tsx', 'cross-env A=1 tsx'],
+    ...['c8 --all some-tool', 'vitest $ARGS', 'node scripts/a.mjs', 'pnpm run build'],
+  ])('본문이 %j인 스크립트는 뒤에 단어가 붙으면 안 믿는다', (body) => {
+    expect(trustsWord('it', body)).toBe(false);
+  });
+
+  it.each([
+    ...['vitest run', 'eslint .', 'tsc && jest', 'NODE_ENV=test jest', 'playwright test'],
+    ...['cross-env NODE_ENV=test jest', 'c8 mocha src', 'python -m pytest', 'make lint'],
+  ])('본문이 %j인 스크립트는 뒤에 단어가 붙어도 믿는다', (body) => {
+    expect(trustsWord('it', body)).toBe(true);
+  });
+
+  it.each([
+    ...['node scripts/test.mjs', 'bash scripts/test.sh', './scripts/test.sh', 'tsx test.ts'],
+    ...['vitest', 'vitest --coverage', 'tsc && vitest', 'c8 mocha', 'ava'],
+  ])(
+    '본문이 스크립트 파일이나 테스트 도구 %j이면 이름이 test일 때만 뒤 단어까지 믿는다',
+    (body) => {
+      expect(trustsWord('test', body)).toBe(true);
+      expect(trustsWord('gen', body)).toBe(false);
+    },
+  );
+
+  it.each([
+    ...['turbo run test', 'run-s lint unit', 'tsx', 'docker compose run web'],
+    ...['docker compose exec web vitest', 'turbo run vitest'],
+  ])('이름이 test여도 본문이 %j이면 뒤에 단어가 붙은 명령은 안 믿는다', (body) => {
+    expect(trustsWord('test', body)).toBe(false);
   });
 
   it('워크스페이스 패키지는 이름이나 디렉토리로 고르는 꼴을 줍는다', () => {

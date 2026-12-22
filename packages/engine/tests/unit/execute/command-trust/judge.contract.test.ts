@@ -106,9 +106,10 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
     it('로컬 승인 기록에만 있는 명령을 믿는다', () => {
       const base = pnpmRepo();
       approveCommand(repo.root, './tools/only-approved.sh', { home });
-      const r = judge('./tools/only-approved.sh now', base);
+      const r = judge('./tools/only-approved.sh', base);
       expect(r.verdict).toBe('trusted');
       expect(r.fragments[0]?.source).toBe('local-approval');
+      expect(judge('./tools/only-approved.sh now', base).verdict).toBe('unknown');
       expect(judge('./tools/only-approved.sh --flag', base).verdict).toBe('unknown');
     });
 
