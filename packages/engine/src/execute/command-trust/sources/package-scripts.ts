@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import { isPlainObject } from '#core/core/json-file.js';
 import type { PackageManager } from '../../structural-commands.js';
-import { entriesFromLine, scriptTakesWords, type TrustedEntry } from './entry.js';
+import { entriesFromLine, scriptTrailingWords, type TrustedEntry } from './entry.js';
 import { parseJsonObject } from './parse-json.js';
 
 /**
@@ -267,8 +267,8 @@ export function entriesFromPackageJson(
 
   for (const [name, body] of Object.entries(scripts)) {
     if (typeof body !== 'string') continue;
-    const isRepoTarget = scriptTakesWords(body);
-    for (const tokens of scriptForms(name)) out.push({ ...base, isRepoTarget, tokens });
+    const trailingWords = scriptTrailingWords(name, body);
+    for (const tokens of scriptForms(name)) out.push({ ...base, trailingWords, tokens });
     entriesFromLine(body, base, out);
   }
   return out;

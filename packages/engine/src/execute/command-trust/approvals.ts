@@ -25,8 +25,8 @@ export interface CommandApproval {
   command: string;
   /**
    * true면 같은 문자열에만 통한다. 위험 패턴이 들었거나 단순한 명령이 아니면 true다.
-   * false면 뒤에 옵션이 아닌 단어가 붙은 명령까지 믿는다. `make`나 `node x.mjs`, `mise exec`처럼
-   * 무슨 일을 할지가 뒤 단어로 정해지는 명령은 안 넓힌다(matchesEntry)
+   * false면 레포 항목과 똑같이 다뤄서 `eslint src`처럼 뒤에 파일이나 필터만 받는
+   * 명령이면 단어가 더 붙어도 믿는다(matchesEntry)
    */
   exact: boolean;
   /** 승인할 때 걸려 있던 위험 패턴 */

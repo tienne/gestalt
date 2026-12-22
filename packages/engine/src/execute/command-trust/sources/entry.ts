@@ -11,6 +11,12 @@ export type TrustSource =
 /** repo-code 출처의 세부 자리 */
 export type RepoCodeLocation = 'docs' | 'shell-script' | 'build-file' | 'exec-sync';
 
+/**
+ * 항목 뒤에 더 붙은 단어 가운데 믿을 것. `any`는 옵션만 아니면 다 믿는다. `inputs`는 레포 밖을 가리키는 단어를 빼고
+ * `paths`는 거기서 `src/a.test.ts`처럼 경로로 보이는 단어만 남긴다. `none`이면 똑같은 명령만 믿는다
+ */
+export type TrailingWords = 'any' | 'inputs' | 'paths' | 'none';
+
 export interface TrustedEntry {
   /** 판정할 명령의 앞부분과 맞춰 볼 토큰열 */
   tokens: string[];
@@ -18,11 +24,8 @@ export interface TrustedEntry {
   location?: RepoCodeLocation;
   /** 그 명령을 주운 파일(레포 상대 경로) */
   file?: string;
-  /**
-   * 레포가 정한 타깃, 레시피, 스크립트, 셸 파일인가. 참이면 이름이 `run`이어도 뒤 단어를 인자로 보고 믿는다.
-   * 거짓이면 뒤 단어가 다른 명령이 될 수 있는 `package.json` 스크립트라 똑같은 명령만 믿는다. 없으면 토큰열로 가른다
-   */
-  isRepoTarget?: boolean;
+  /** 레포에서 읽은 타깃, 레시피, 셸 파일, 스크립트에만 있다. 없으면 토큰열이 INPUT_CALLS에 있는 호출인지 보고 정한다 */
+  trailingWords?: TrailingWords;
 }
 
 /** 목록 항목의 첫 토큰으로 오면 버리는 단어. 셸 문법이거나 뒤에 아무 명령이나 붙일 수 있다 */
@@ -185,11 +188,7 @@ export const LAUNCHERS = new Map<string, Launcher>([
 /** 바로 뒤에 올 코드나 모듈을 돌리는 옵션. `bash -lc`, `node -p`, `python3 -m`이 그렇다 */
 const RUNS_CODE_OPTION = /^(?:-[a-zA-Z]*[cepm]|--eval|--print|--command|--call|--exec|--execute)$/;
 
-/**
- * 토큰 하나짜리 항목이면 그 한 단어로 부를 때만 맞는 명령. 하위 명령이나 타깃에 따라 하는 일이 통째로 달라진다.
- * 문서에 `make`만 적힌 줄이 있다고 `make deploy`까지 믿지 않게 한다. 거절 판정은 이 목록의 말을 이름에서 빼므로
- * 여기에 더하면 거절이 덜 막는다. 다른 단어 뒤에 적힌 도구를 믿는 쪽에서만 더 찾으려면 NEEDS_SUBCOMMAND에 더한다
- */
+/** 한 단어만 적혀 있어도 목록에 올리는 도구. 거절 판정은 이 목록의 말을 이름에서 빼므로 여기에 더하면 거절이 덜 막는다 */
 export const EXACT_WHEN_ALONE = new Set([
   'make',
   'just',
@@ -218,78 +217,36 @@ export const EXACT_WHEN_ALONE = new Set([
 ]);
 
 /**
- * 하위 명령이나 타깃까지 적어야 무슨 일을 할지 정해지는 도구. 맨 앞에 적힌 도구는 이 목록에 없어도 leavesWorkOpen이 막는다.
- * 이 목록은 `mytool make`나 `uv pip`처럼 다른 단어 뒤에 적힌 도구를 찾는 데 쓴다
+ * 뒤에 붙는 단어가 검사할 파일이나 이름 필터뿐인 호출. 여기 없는 호출은 항목과 똑같은 명령일 때만 믿는다.
+ * `adb shell`이나 `flyway migrate`처럼 뒤 단어가 명령이나 타깃이 되는 도구는 다 적을 수 없어서 믿을 쪽을 적는다.
+ * `cspell init`처럼 하위 명령이 있거나 받은 파일을 그대로 실행하는 도구는 넣지 않는다
  */
-const NEEDS_SUBCOMMAND = new Set([
-  ...EXACT_WHEN_ALONE,
-  ...[
-    'gmake',
-    'gradlew',
-    'gradlew.bat',
-    'mvnw',
-    'mvnw.cmd',
-    'rake',
-    'ant',
-    'sbt',
-    'bazel',
-    'ninja',
-  ],
-  ...[
-    'gulp',
-    'grunt',
-    'lerna',
-    'rush',
-    'moon',
-    'mage',
-    'dagger',
-    'earthly',
-    'invoke',
-    'inv',
-    'fab',
-  ],
-  ...['vercel', 'netlify', 'serverless', 'sls', 'firebase', 'fly', 'flyctl', 'wrangler', 'heroku'],
-  ...['railway', 'supabase', 'pulumi', 'cdk', 'sam', 'skaffold', 'az', 'fastlane', 'changeset'],
-  ...['prisma', 'dotnet', 'gem', 'rails', 'composer', 'mix', 'php', 'watch', 'redis-cli'],
-  ...['tofu', 'terragrunt', 'ansible', 'ansible-playbook', 'cap', 'nix', 'vagrant', 'argocd'],
-  ...['oc', 'cf', 'gsutil', 'eas', 'eas-cli', 'aws-cdk', 'firebase-tools', 'netlify-cli'],
-  ...['pip', 'pip3', 'pipenv', 'pdm', 'hatch', 'conda', 'mamba', 'twine', 'brew', 'pod', 'mvnd'],
-  ...['tox', 'nox', 'cmake', 'meson', 'scons', 'flutter', 'dart', 'swift', 'artisan', 'manage.py'],
-  ...['django-admin', 'alembic', 'flyway', 'liquibase', 'knex', 'typeorm', 'sequelize'],
-  ...['drizzle-kit', 'psql', 'mysql'],
-]);
-
-/**
- * 뒤에 붙는 단어가 검사할 파일이나 이름 필터뿐인 도구. 여기 있는 도구만 이름만 적힌 항목으로 뒤 단어까지 믿는다.
- * `cspell`이나 `vitest`처럼 하위 명령이 하나라도 있는 도구는 넣지 않는다
- */
-const TAKES_ONLY_INPUTS = new Set([
+export const INPUT_CALLS: readonly string[] = [
   ...['jest', 'eslint', 'prettier', 'stylelint', 'oxlint', 'tsc'],
-  ...['pytest', 'mypy', 'pyright', 'black', 'flake8', 'isort', 'pylint', 'rspec', 'rubocop'],
-  ...['phpunit', 'shellcheck', 'hadolint', 'actionlint', 'yamllint', 'bats'],
-]);
-
-/** 파일을 받지만 `vitest init`처럼 하위 명령도 있는 테스트 도구. `test` 스크립트의 본문일 때만 뒤 단어를 믿는다 */
-const TEST_RUNNERS = new Set(['vitest', 'mocha', 'ava']);
+  ...['mypy', 'pyright', 'black', 'flake8', 'isort', 'pylint', 'rubocop'],
+  ...['shellcheck', 'hadolint', 'actionlint', 'yamllint'],
+  ...['vitest run', 'playwright test', 'biome check', 'biome lint', 'ruff check'],
+  ...['cargo test', 'go test', 'go vet', 'golangci-lint run'],
+];
 
 /**
- * 뒤 단어가 돌릴 명령이거나 또 하나의 타깃인 도구. `mvn test` 뒤에 `deploy`를 붙이면 배포까지 하니 하위 명령을 적었어도
- * 항목과 똑같을 때만 믿는다. `make`와 `just`도 타깃을 여럿 받지만 레포 타깃 뒤 단어를 믿기로 정해서 뺐다
+ * 받은 파일을 그대로 실행하는 테스트 호출. `node --test scripts/deploy.mjs`는 테스트가 아닌 파일도 돌린다.
+ * `test` 스크립트의 본문일 때만 뒤 단어를 믿는다
  */
-const RUNS_MORE_WORDS = new Set([
-  ...['cross-env', 'cross-env-shell', 'dotenv', 'env-cmd', 'nyc', 'c8', 'nodemon', 'watchexec'],
-  ...['concurrently', 'npm-run-all', 'run-s', 'run-p', 'timeout', 'gtimeout', 'nice', 'stdbuf'],
-  ...['xvfb-run', 'flock', 'taskset', 'setsid', 'ionice', 'chrt', 'strace', 'hyperfine', 'entr'],
-  ...['parallel', 'caffeinate', 'unbuffer', 'busybox', 'ssh', 'chroot', 'su', 'runuser', 'script'],
-  ...['unshare', 'faketime', 'gosu', 'su-exec', 'tini', 'dumb-init', 'tmux', 'screen', 'wsl'],
-  ...['corepack', 'pm2', 'forever', 'start-server-and-test'],
-  ...['php', 'lua', 'Rscript', 'pwsh', 'babel-node', 'jiti', 'direnv', 'conda', 'mamba', 'nix'],
-  ...['turbo', 'gulp', 'grunt', 'gradle', 'gradlew', 'gradlew.bat', 'mvn', 'mvnw', 'mvnw.cmd'],
-  ...['mvnd', 'rake', 'ant', 'sbt', 'ninja', 'bazel', 'task', 'mage', 'invoke', 'inv', 'fab'],
-]);
+export const TEST_FILE_CALLS: readonly string[] = [
+  ...['pytest', 'python -m pytest', 'python3 -m pytest', 'rspec', 'phpunit', 'bats'],
+  ...['node --test', 'tsx --test', 'node --import tsx --test'],
+  ...['bun test', 'mix test', 'react-scripts test'],
+];
 
-/** 컨테이너 안에서 명령을 돌리는 도구. 이미지나 서비스 이름 뒤에 아무 명령이나 온다 */
-const CONTAINER_TOOLS = new Set(['docker', 'docker-compose', 'podman', 'kubectl']);
+/** `vitest init`처럼 하위 명령도 있는 테스트 도구. `test` 스크립트의 본문일 때 경로로 보이는 단어만 믿는다 */
+export const TEST_TOOLS_WITH_SUBCOMMANDS: readonly string[] = ['vitest', 'mocha', 'ava'];
+
+/** 뒤에 적힌 도구를 그대로 돌리는 앞말. 하나만 걷고 옵션이 끼었으면 안 걷는다 */
+const PASSES_CALL_ON: readonly string[] = [
+  ...['npx', 'bunx', 'pnpm exec', 'npm exec', 'yarn exec'],
+  ...['uv run', 'poetry run', 'bundle exec'],
+];
 
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
@@ -314,23 +271,10 @@ function isOpenEnded(word: string): boolean {
   );
 }
 
-/** 다음 단어를 값으로 받는지 아는 옵션인가 */
-function isKnownOption(option: string, launcher: Launcher): boolean {
-  return (
-    option === '--' ||
-    option.includes('=') ||
-    RUNS_CODE_OPTION.test(option) ||
-    launcher.valueOptions.has(option) ||
-    (launcher.flags?.has(option) ?? false)
-  );
-}
-
 interface LaunchTarget {
   index: number;
   /** 그 자리의 단어가 다시 명령이라 그 뒤도 봐야 하는가 */
   isCommand: boolean;
-  /** 값을 받는지 모르는 옵션을 건너뛰었는가. `uv run --with x tool`의 x처럼 옵션 값을 짚었을 수 있다 */
-  isUnsure: boolean;
 }
 
 /** 옵션과 옵션 값, 하위 명령을 건너뛰고 실제로 돌릴 것이 적힌 자리 */
@@ -349,19 +293,17 @@ function findTarget(
     return endsOpen && !launcher.flags?.has(option) && !launcher.runWords?.has(next);
   };
   let isCommand = launcher.runsFirstWord ?? false;
-  let isUnsure = false;
   for (let i = from; i < tokens.length; i += 1) {
     const token = tokens[i]!;
     if (token.startsWith('-')) {
       const next = tokens[i + 1];
-      isUnsure ||= !isKnownOption(token, launcher);
       if (next !== undefined && !next.startsWith('-') && takesValue(token, next)) i += 1;
     } else if (launcher.runsFirstWord && token === 'workspace') {
       i += 1;
     } else if (launcher.runWords?.has(token)) {
       isCommand = true;
     } else {
-      return { index: i, isCommand, isUnsure };
+      return { index: i, isCommand };
     }
   }
   return null;
@@ -372,21 +314,17 @@ interface LaunchChain {
   at: number;
   launcher: Launcher | undefined;
   target: LaunchTarget | null;
-  /** 따라오는 동안 값을 받는지 모르는 옵션을 지났는가 */
-  isUnsure: boolean;
 }
 
 /** `pnpm exec node x.mjs`처럼 도구가 도구를 돌리는 동안 따라가 멈춘 자리를 찾는다. 도구가 아닌 단어에서 멈추면 launcher가 없다 */
 function innermostLaunch(tokens: readonly string[]): LaunchChain {
   const endsOpen = isOpenEnded(lastWord(tokens));
   let at = 0;
-  let isUnsure = false;
   for (;;) {
     const launcher = LAUNCHERS.get(basename(tokens[at] ?? ''));
-    if (!launcher) return { at, launcher, target: null, isUnsure };
+    if (!launcher) return { at, launcher, target: null };
     const target = findTarget(tokens, at + 1, launcher, endsOpen);
-    isUnsure ||= target?.isUnsure ?? false;
-    if (!target?.isCommand) return { at, launcher, target, isUnsure };
+    if (!target?.isCommand) return { at, launcher, target };
     at = target.index;
   }
 }
@@ -412,75 +350,71 @@ function runsRepoTests(tokens: readonly string[], at: number): boolean {
   return ['node', 'tsx'].includes(basename(tokens[at]!)) && tokens.includes('--test', at);
 }
 
-/** `make -C web`, `uv run make`, `npx turbo@2`처럼 도구만 부르고 하위 명령을 안 적은 항목인가 */
-function lacksSubcommand(tokens: readonly string[]): boolean {
-  return tokens.some(
-    (token, i) =>
-      NEEDS_SUBCOMMAND.has(basename(token).replace(/@.*$/, '')) &&
-      targetAfter(tokens, i) === undefined,
-  );
+/** 목록에 있는 호출로 시작하는가. `npx jest`처럼 앞말이 하나 붙은 것도 같게 본다 */
+function startsWithCall(tokens: readonly string[], calls: readonly string[]): boolean {
+  const startsWith = (words: readonly string[]) => (call: string) =>
+    startsWithTokens(words, call.split(' '));
+  const prefix = PASSES_CALL_ON.find(startsWith(tokens));
+  return calls.some(startsWith(prefix ? tokens.slice(prefix.split(' ').length) : tokens));
+}
+
+/** `eslint --config`처럼 옵션에서 끝나면 뒤 단어가 옵션 값이 된다 */
+const endsWithOption = (tokens: readonly string[]): boolean => !!tokens.at(-1)?.startsWith('-');
+
+/** 레포 밖을 가리키거나 `@args.txt`처럼 인자를 파일에서 읽히는 단어. eslint는 받은 파일이 있는 폴더의 설정까지 실행한다 */
+const LEAVES_REPO = /^[/~@]|(?:^|\/)\.\.(?:\/|$)|:\/\//;
+
+function trustsWord(word: string, allowed: TrailingWords): boolean {
+  if (allowed === 'none' || word.startsWith('-')) return false;
+  if (allowed === 'any') return true;
+  return !LEAVES_REPO.test(word) && (allowed === 'inputs' || /[/.]/.test(word));
 }
 
 /**
- * 무슨 일을 할지가 뒤에 붙는 단어로 정해지는 항목인가. `tofu`, `python manage.py`, `pnpm install`처럼 도구나
- * 스크립트 이름에서 끝나는 항목이 그렇다. 모르는 도구는 그렇다고 본다
- */
-function leavesWorkOpen(tokens: readonly string[]): boolean {
-  const last = lastWord(tokens);
-  if (last === '' || RUNS_CODE_OPTION.test(last)) return true;
-  const { at, launcher, target, isUnsure } = innermostLaunch(tokens);
-  if (isUnsure || tokens.slice(0, at).some((t) => CONTAINER_TOOLS.has(basename(t)))) return true;
-  if (launcher && !target) return !runsRepoTests(tokens, at);
-  const program = launcher?.readsStdin ? target!.index : at;
-  const tool = tokens[program]!.replace(/@.*$/, '');
-  if (TAKES_ONLY_INPUTS.has(tool)) return false;
-  if (tool === 'vitest' && targetAfter(tokens, program) === 'run') return false;
-  // 패키지 매니저의 테스트 스크립트
-  if (tool === 'test') return lacksSubcommand(tokens) || isOpenEnded(last);
-  if (RUNS_MORE_WORDS.has(basename(tool))) return true;
-  const namesWork = launcher && !launcher.readsStdin;
-  if (!namesWork && targetAfter(tokens, program) === undefined) return true;
-  if (lacksSubcommand(tokens)) return true;
-  const isTargetName = tokens.length === 2 && ['make', 'just'].includes(basename(tokens[0]!));
-  if (isTargetName) return false;
-  if (isOpenEnded(last)) return true;
-  // `dotenvx run -- alembic`처럼 표에 없는 도구가 돌리는 명령도 같은 기준으로 본다
-  const starts = tokens.map((t, i) => (t === '--' || RUNS_WHAT_FOLLOWS.has(t) ? i + 1 : 0));
-  const wrapped = Math.max(...starts);
-  return wrapped > program && leavesWorkOpen(tokens.slice(wrapped));
-}
-
-/**
- * 이 항목으로 믿을 토큰열인가. 항목과 똑같거나 항목 뒤에 옵션이 아닌 단어만 붙었을 때 믿는다.
+ * 이 항목으로 믿을 토큰열인가. 항목과 똑같거나, 항목 뒤에 옵션이 아닌 단어만 붙었고 그 단어가 전부 믿을 것일 때 믿는다.
  * `--prefix /tmp/other`처럼 옵션 하나로 도는 코드가 통째로 바뀔 수 있어 덧붙은 옵션은 뜻을 안 가리고 막는다
  */
 export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): boolean {
   if (!startsWithTokens(tokens, entry.tokens)) return false;
-  if (tokens.length === entry.tokens.length) return true;
-  if (tokens.slice(entry.tokens.length).some((t) => t.startsWith('-'))) return false;
-  // make와 just에서는 뒤 단어가 다른 타깃일 수 있지만(`make run deploy`) 알려진 한계로 둔다
-  return entry.isRepoTarget ?? !leavesWorkOpen(entry.tokens);
+  const words = tokens.slice(entry.tokens.length);
+  if (words.length === 0) return true;
+  const takesInputs = startsWithCall(entry.tokens, INPUT_CALLS) && !endsWithOption(entry.tokens);
+  const allowed = entry.trailingWords ?? (takesInputs ? 'inputs' : 'none');
+  return words.every((w) => trustsWord(w, allowed));
 }
 
 /** 앞에 붙어도 뒤 명령이 하는 일을 안 바꾸는 말. `cross-env NODE_ENV=test jest`는 `jest`와 같은 기준으로 본다 */
 const KEEPS_COMMAND = new Set(['cross-env', 'c8', 'nyc']);
 
+/** `node scripts/test.mjs`나 `./scripts/test.sh`처럼 스크립트 파일 하나를 돌리고 끝나는 명령인가 */
+function runsScriptFile(tokens: readonly string[]): boolean {
+  if (!/^[^-].*\.(?:[cm]?[jt]s|sh|py|rb)$/.test(tokens.at(-1)!)) return false;
+  if (tokens.length === 1) return true;
+  return LAUNCHERS.get(tokens[0]!)?.readsStdin !== undefined && isUsableEntry(tokens);
+}
+
 /**
- * `package.json` 스크립트 항목의 isRepoTarget. 덧붙은 단어는 본문 마지막 명령 뒤에 이어지므로 그 명령으로 정한다.
- * `"tsx": "tsx"`가 있다고 `pnpm tsx /tmp/x.ts`까지 믿지 않게 한다. 스크립트 파일이나 하위 명령이 있는 테스트
- * 도구를 부르는 본문은 스크립트 이름에 맡긴다. 그래서 `test`는 뒤 단어까지 믿는다
+ * `package.json` 스크립트 뒤에 붙은 단어 가운데 믿을 것. 덧붙은 단어는 본문의 마지막 명령 뒤에 이어지므로 그 명령으로
+ * 정한다. `"tsx": "tsx"`가 있다고 `pnpm tsx x.ts`까지 믿지 않게 한다. 본문이 스크립트 파일이나 받은 파일을 실행하는
+ * 테스트 도구를 부르면 스크립트 이름이 `test`일 때만 믿는다
  */
-export function scriptTakesWords(body: string): boolean | undefined {
+export function scriptTrailingWords(name: string, body: string): TrailingWords {
   const { fragments, unsplittable } = splitCommand(body);
-  const last = fragments.at(-1)?.tokens ?? [];
-  const start = last.findIndex((t) => !ASSIGNMENT.test(t) && !KEEPS_COMMAND.has(t));
-  const tokens = last.slice(Math.max(start, 0));
-  if (unsplittable || tokens[0]?.startsWith('-') || !isUsableEntry(tokens)) return false;
-  if (!leavesWorkOpen(tokens)) return true;
-  if (TEST_RUNNERS.has(tokens[0]!)) return undefined;
-  const isFile = /^(?:\.{1,2}\/|[^-].*\.(?:[cm]?[jt]s|sh|py|rb)$)/.test(tokens.at(-1)!);
-  const isOnlyFile = tokens.length === 1 || LAUNCHERS.get(tokens[0]!)?.readsStdin !== undefined;
-  return isFile && isOnlyFile ? undefined : false;
+  const last = fragments.at(-1);
+  // `jest &&`처럼 구분자로 끝나면 덧붙은 단어가 새 명령이 된다
+  if (unsplittable || !last || last.separator) return 'none';
+  const start = last.tokens.findIndex((t) => !ASSIGNMENT.test(t) && !KEEPS_COMMAND.has(t));
+  if (start < 0) return 'none';
+  const tokens = last.tokens.slice(start);
+  if (name !== 'test') {
+    return startsWithCall(tokens, INPUT_CALLS) && !endsWithOption(tokens) ? 'inputs' : 'none';
+  }
+  // `jest --coverage`처럼 옵션으로 끝나는 test 본문은 흔해서 안 가른다
+  if (startsWithCall(tokens, [...INPUT_CALLS, ...TEST_FILE_CALLS])) return 'inputs';
+  // `python manage.py`처럼 스크립트 파일도 하위 명령을 받을 수 있다
+  return startsWithCall(tokens, TEST_TOOLS_WITH_SUBCOMMANDS) || runsScriptFile(tokens)
+    ? 'paths'
+    : 'none';
 }
 
 /** 줄 뒤에 붙은 주석을 걷는다. 따옴표 안의 #는 주석이 아니다 */
