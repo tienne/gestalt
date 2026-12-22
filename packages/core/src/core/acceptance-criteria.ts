@@ -38,10 +38,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// ESC나 글 방향을 바꾸는 문자가 섞이면 터미널에 보이는 명령과 실제로 실행되는 명령이 달라진다
+const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** test의 check로 쓸 수 없는 이유. command의 run도 이 규칙을 따른다. 쓸 수 있으면 null */
+export function acCheckTextProblem(text: string): string | null {
+  if (text.trim() === '') return 'must not be empty';
+  if (/[\r\n]/.test(text)) return 'must be a single line';
+  if (HIDDEN_CHARACTER.test(text)) return 'must not contain control or invisible characters';
+  return null;
+}
+
 /** command AC의 run으로 쓸 수 없는 이유. 쓸 수 있으면 null */
 export function acRunProblem(run: string): string | null {
-  if (run.trim() === '') return 'must not be empty';
-  if (/[\r\n]/.test(run)) return 'must be a single line';
+  const problem = acCheckTextProblem(run);
+  if (problem !== null) return problem;
   if (run.length > AC_RUN_MAX_LENGTH) {
     return `must be ${AC_RUN_MAX_LENGTH} characters or fewer (got ${run.length})`;
   }
@@ -61,10 +72,12 @@ function toCommandVerification(check: unknown): AcVerification | null {
  * - command의 문자열 check는 { run, judge: 'exit-code' }가 되고 빠진 judge도 'exit-code'다.
  * - verifyBy를 모르거나 check가 그 방법에 못 쓰는 값이면 manual이다. manual은 check를 버린다.
  *
- * 새 입력은 engine의 스키마가 먼저 거절하므로 뒤 규칙은 이미 저장된 스펙을 읽을 때만 걸린다.
+ * 새 입력에서 test와 command의 check가 틀리면 engine의 스키마가 먼저 거절한다. 그래서 그 둘이 manual로
+ * 바뀌는 것은 이미 저장된 스펙을 읽을 때뿐이다. manual이거나 verifyBy가 없는 AC에 달린 check는
+ * 스펙 생성과 execute start의 새 입력에서도 여기서 버린다.
  */
 export function toAcVerification(verifyBy: unknown, check: unknown): AcVerification {
-  if (verifyBy === 'test' && typeof check === 'string' && check.trim() !== '') {
+  if (verifyBy === 'test' && typeof check === 'string' && acCheckTextProblem(check) === null) {
     return { verifyBy, check };
   }
   const command = verifyBy === 'command' ? toCommandVerification(check) : null;

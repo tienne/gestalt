@@ -11,6 +11,7 @@ import {
 } from '#core/core/types.js';
 import {
   AC_ID_PATTERN,
+  acCheckTextProblem,
   acIdOf,
   acRunProblem,
   maxAcIdNumber,
@@ -85,11 +86,15 @@ function findCheckProblem(
   check: AcCheckInput | undefined,
 ): CheckProblem | null {
   if (verifyBy === 'test') {
-    if (typeof check === 'string' && check.trim() !== '') return null;
-    return {
-      path: ['check'],
-      message: 'verifyBy "test" requires check as a non-empty string: "<test file> > <test name>"',
-    };
+    if (typeof check !== 'string' || check.trim() === '') {
+      return {
+        path: ['check'],
+        message:
+          'verifyBy "test" requires check as a non-empty string: "<test file> > <test name>"',
+      };
+    }
+    const problem = acCheckTextProblem(check);
+    return problem === null ? null : { path: ['check'], message: `check ${problem}` };
   }
   if (verifyBy !== 'command') return null;
   if (check === undefined) {
@@ -98,7 +103,10 @@ function findCheckProblem(
   const isText = typeof check === 'string';
   const problem = acRunProblem(isText ? check : check.run);
   if (problem === null) return null;
-  return { path: isText ? ['check'] : ['check', 'run'], message: `command check run ${problem}` };
+  return {
+    path: isText ? ['check'] : ['check', 'run'],
+    message: `the command in check ${problem}`,
+  };
 }
 
 function refineChecks(items: readonly AcceptanceCriterionInput[], ctx: z.RefinementCtx): void {

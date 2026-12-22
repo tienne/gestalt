@@ -52,6 +52,10 @@ describe('normalizeAcceptanceCriteria', () => {
       'run이 너무 긴 command',
       { verifyBy: 'command', check: { run: 'a'.repeat(AC_RUN_MAX_LENGTH + 1) } },
     ],
+    ['run에 ESC가 든 command', { verifyBy: 'command', check: 'rm a #\x1b[1Gpnpm build' }],
+    ['run에 U+202E가 든 command', { verifyBy: 'command', check: { run: 'pnpm \u202etset' } }],
+    ['check가 두 줄인 test', { verifyBy: 'test', check: 'a.test.ts > 가\nb' }],
+    ['check에 U+202E가 든 test', { verifyBy: 'test', check: 'a.test.ts > \u202e가' }],
     ['모르는 judge', { verifyBy: 'command', check: { run: 'pnpm build', judge: 'robot' } }],
     ['check가 달린 manual', { verifyBy: 'manual', check: 'pnpm build' }],
   ])('%s은 던지지 않고 check 없는 manual로 읽는다', (_name, fields) => {
