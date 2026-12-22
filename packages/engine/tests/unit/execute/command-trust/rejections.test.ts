@@ -16,6 +16,8 @@ describe('rejectionCovers', () => {
     ['pnpm -C apps/web ship', 'pnpm --dir=apps/web run ship'],
     ['./scripts/ship.sh', 'bash -e scripts/ship.sh'],
     ['./ship.sh', 'sh ship.sh'],
+    ['npm -w a run test', 'npm --workspace=a test'],
+    ['yarn workspace a test', 'yarn workspace a run test'],
     // 거절한 쪽이 단순하지 않은 명령
     ['pnpm ship 2>&1', 'pnpm ship'],
     ['pnpm ship 2>&1', 'pnpm run ship'],
@@ -26,6 +28,17 @@ describe('rejectionCovers', () => {
     ['pnpm sh\\\nip', 'pnpm ship'],
     ['pnpm sh\\ip', 'pnpm ship'],
     ['./scripts/ship.sh 2>&1', 'bash scripts/ship.sh'],
+    ['pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
+    ['pnpm ship > out-$(date +%F).log', 'pnpm ship'],
+    ['pnpm ship > $(basename $(pwd)).log', 'pnpm ship'],
+    ['pnpm ship > `date`.log', 'pnpm ship'],
+    ['pnpm ship 2> >(tee err.log)', 'pnpm ship'],
+    [
+      'pnpm vitest -t "a > b" --project "unit" --bail 2>&1',
+      'pnpm vitest -t "a > b" --project unit --bail',
+    ],
+    ['pnpm ship # later', 'pnpm ship'],
+    ['bash <<EOF\npnpm ship\nEOF', 'bash  <<EOF\npnpm ship\nEOF'],
     // 부르는 쪽이 단순하지 않은 명령
     ['pnpm ship -m "a b"', 'pnpm ship -m "a b" 2>&1'],
     ["pnpm ship -k 'a or b'", "pnpm ship -k 'a or b' > out.log"],
@@ -35,6 +48,13 @@ describe('rejectionCovers', () => {
     ['pnpm ship', 'pnpm test\npnpm ship'],
     ['pnpm ship', 'pnpm >x ship'],
     ['pnpm "ship" 2>&1', 'pnpm ship 2>&1'],
+    ['pnpm ship', "pnpm $'ship' 2>&1"],
+    // 리다이렉트가 가리키는 자리에 숨긴 명령
+    ['pnpm ship', 'echo x > $(pnpm ship)'],
+    ['pnpm ship', 'bash <<< "pnpm ship"'],
+    // 따옴표 안의 #를 주석으로 잘못 읽으면 뒤에 오는 명령이 비교에서 빠진다
+    ['pnpm ship', 'echo "a #" $X; pnpm ship'],
+    ['pnpm ship', "echo $'it\\'s #'; pnpm ship"],
   ])('%j를 거절하면 %j도 막는다', (rejected, command) => {
     expect(covers(rejected, command)).toBe(true);
   });
@@ -49,6 +69,9 @@ describe('rejectionCovers', () => {
     ['npm -w a run test', 'npm -w b run test'],
     ['yarn workspace a test', 'yarn workspace b test'],
     ['pnpm ship', 'node ship'],
+    ['echo " # step" && pnpm ship 2>&1', 'echo done'],
+    ['git commit -m "fix #12" && git push 2>&1', 'git commit -m "fix typo"'],
+    ['bash <<EOF\npnpm ship\nEOF', 'bash scripts/x.sh'],
   ])('%j를 거절해도 %j는 막지 않는다', (rejected, command) => {
     expect(covers(rejected, command)).toBe(false);
   });

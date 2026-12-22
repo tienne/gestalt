@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { splitCommand, startsWithTokens } from './shell-split.js';
-import { matchesEntry, type TrustedEntry } from './sources/entry.js';
+import { commandLines, isUsableEntry, matchesEntry, type TrustedEntry } from './sources/entry.js';
 
 /**
  * 거절한 명령을 표기만 바꿔 다시 믿게 만들지 못하게, 거절이 어디까지 덮는지 정한다.
@@ -66,7 +66,7 @@ function packageScriptCall(tokens: readonly string[]): CommandCall | null {
   const name = tokens[i];
   if (name === undefined) return null;
   const where = scope.filter((s) => s !== '.' && s !== './').join(' ');
-  // npm은 `--` 뒤의 인자만 스크립트에 넘긴다
+  // `npm run ship -- --prod`와 `pnpm ship --prod`를 같게 보려고 이름 바로 뒤의 `--`는 뺀다
   const args = tokens.slice(tokens[i + 1] === '--' ? i + 2 : i + 1);
   return { target: `script:${where}#${name}`, args };
 }
@@ -136,22 +136,37 @@ function looseWords(text: string): string[] {
     .filter((w) => w !== '');
 }
 
-const REDIRECT =
-  /(?:(?<=^|[\s;&|()])\d+)?(?:&>>?|<<<|<<-?|<>|>>|[<>][&|]?)[ \t]*(?:"[^"]*"|'[^']*'|\\.|[^\s;&|()<>"'\\])*/g;
-const COMMENT = /(^|\s)#[^\n]*/g;
+const QUOTED = /\$'(?:\\[^]|[^'\\])*'|"(?:\\[^]|[^"\\])*"|'[^']*'|\\[^]/.source;
+/** 파일 이름 자리에 온 명령 치환과 프로세스 치환. 한 번 겹친 것까지 본다 */
+const SUBSTITUTION = /[$<>]\((?:[^()]|\([^()]*\))*\)|`[^`]*`/.source;
+const REDIRECT = `(?:(?<=^|[\\s;&|()])\\d+)?(?:&>>?|<<<|<<-?|<>|>>|[<>][&|]?)[ \\t]*(?:${QUOTED}|${SUBSTITUTION}|[^\\s;&|()<>"'\\\\\`])*`;
+const COMMENT = /(?<=^|\s)#[^\n]*/.source;
+/** 따옴표 구간을 먼저 찾아야 그 안의 `>`와 `#`를 리다이렉트나 주석으로 잘못 읽지 않는다 */
+const QUOTED_OR_NOISE = new RegExp(`(${QUOTED})|${COMMENT}|${REDIRECT}`, 'g');
 
 /** 무엇을 돌리는지와 상관없는 리다이렉트와 주석을 걷는다 */
 function withoutRedirects(command: string): string {
-  return command.replace(REDIRECT, ' ').replace(COMMENT, '$1');
+  return command.replace(QUOTED_OR_NOISE, (_, quoted?: string) => quoted ?? ' ');
+}
+
+const FRAGMENT_BOUNDARY = /&&|\|\||[;&|\n()`]|\$(?=\()|(?<!\S)[{}](?!\S)/;
+
+function looseFragments(command: string): string[][] {
+  return withoutRedirects(command)
+    .split(FRAGMENT_BOUNDARY)
+    .map(looseWords)
+    .filter((words) => words.length > 0);
 }
 
 /** 거절한 명령의 조각들. 단순하지 않은 명령은 따옴표를 안 보고 구분 문자마다 나눈다 */
 function rejectedFragments(command: string): string[][] {
   const { fragments, unsplittable } = splitCommand(command);
-  const texts = unsplittable
-    ? withoutRedirects(command).split(/&&|\|\||[;&|\n()`]|\$(?=\()|(?<!\S)[{}](?!\S)/)
-    : fragments.map((f) => f.tokens.join(' '));
-  return texts.map(looseWords).filter((words) => words.length > 0);
+  if (!unsplittable) {
+    return fragments.map((f) => looseWords(f.tokens.join(' '))).filter((words) => words.length > 0);
+  }
+  const withoutHeredocs = looseFragments(commandLines(command).join('\n'));
+  // `bash <<EOF`는 본문이 곧 돌리는 명령이다. 본문을 빼면 `bash`만 남아 모든 bash 명령을 막는다
+  return withoutHeredocs.some(isUsableEntry) ? withoutHeredocs : looseFragments(command);
 }
 
 /**
@@ -175,11 +190,11 @@ function coversLoosely(
 }
 
 /**
- * 거절한 명령이 이 명령까지 덮는가. 이어 붙인 명령을 거절했으면 그 조각들이 같은 순서로 붙어 있을 때만 덮는다.
+ * 거절한 명령이 이 명령까지 덮는가. 둘 다 단순한 명령이면 조각들이 같은 순서로 붙어 있을 때만 덮는다.
  * `pnpm test && git push`를 거절했다고 `pnpm test`까지 막지 않는다.
  *
- * 둘 가운데 하나라도 단순하지 않으면 리다이렉트와 주석을 걷고 단어로 비교한다. `pnpm ship 2>&1`을
- * 거절하면 `pnpm ship`도 막는다.
+ * 둘 가운데 하나라도 단순하지 않으면 리다이렉트와 heredoc 본문, 주석을 걷고 단어로 비교한다. 이때는 조각의
+ * 순서와 붙어 있는지를 안 본다. `pnpm ship 2>&1`을 거절하면 `pnpm ship`도 막는다.
  *
  * @param entries 같은 스크립트를 부르는 다른 꼴을 알아보는 데 쓴다. 비우면 명령 모양만 보고 가린다
  */

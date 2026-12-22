@@ -415,6 +415,18 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('pnpm build', base).verdict).toBe('unknown');
     });
 
+    it('워크스페이스 스크립트를 이름으로 거절하면 디렉토리로 부르는 꼴도 막는다', () => {
+      const base = pnpmRepo({
+        'apps/web/package.json': JSON.stringify({ name: '@x/web', scripts: { test: 'vitest' } }),
+      });
+      expect(judge('pnpm -C apps/web test', base).verdict).toBe('trusted');
+      rejectCommand(repo.root, 'pnpm --filter @x/web test', { home });
+      expect(judge('pnpm -C apps/web test', base)).toMatchObject({
+        verdict: 'unknown',
+        rejected: true,
+      });
+    });
+
     it('단순하지 않은 명령을 거절하면 그 안에서 돌던 명령도 믿지 않는다', () => {
       const base = pnpmRepo({ 'README.md': '```sh\nnpm run build\n```\n' });
       expect(judge('npm run build', base).verdict).toBe('trusted');
