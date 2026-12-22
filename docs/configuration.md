@@ -10,6 +10,8 @@
 4. `gestalt.json` 파일
 5. 기본값
 
+`.env`에 적은 `GESTALT_HOME`과 `GIT_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록의 위치나 git 동작을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
+
 리뷰와 출하 기본값을 정하는 사용자 프로필은 이 병합에 안 들어간다. 따로 읽는다 → [사용자 프로필](#사용자-프로필-gestaltprofilejson)
 
 ---
@@ -527,20 +529,200 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 믿는 명령은 이 칸에서만 오지 않는다. 출처는 다섯이다.
 
-1. 로컬 승인 기록. `~/.gestalt/command-trust/records.json`에 레포 단위로 남는다
+1. 로컬 승인 기록. `~/.gestalt/command-trust/records.json`에 레포 단위로 남고 같은 레포의 워크트리끼리 함께 쓴다. `.env`에 적은 `GESTALT_HOME`은 무시하므로 레포가 이 기록의 위치를 바꾸지 못한다
 2. 레포 `gestalt.json`의 `trustedCommands`와 `visualReview.local.install`, `visualReview.local.dev`
-3. `package.json` 스크립트. 잠금 파일로 고른 패키지 매니저로 부르는 꼴(`pnpm test`, `pnpm run test`)과 스크립트 본문을 함께 올린다
+3. `package.json` 스크립트를 부르는 명령과 스크립트 본문의 명령
 4. `.github/workflows/*.yml`과 `.github/actions/**/action.yml`의 `run` 줄
-5. 레포 코드. README와 docs, CLAUDE.md의 셸 코드 블록(`sh`, `bash`, `shell`, `zsh`, `console`), `scripts/` 아래 `.sh` 파일, Makefile과 Dockerfile, justfile, 소스의 `execSync('...')` 문자열이다
+5. 레포 코드. 문서의 셸 코드 블록, 셸 스크립트, 빌드 파일, 소스의 `execSync('...')` 문자열이다
 
-레포 출처 넷(2~5번)은 작업 트리가 아니라 실행을 시작한 커밋의 내용을 읽는다. 작업 트리에서 읽으면 실행 중인 에이전트가 자기가 돌릴 명령을 목록에 넣을 수 있어서다. 그래서 실행 중에 `gestalt.json`이나 스크립트에 더한 명령은 그 실행에서 믿지 않고 머지된 뒤 다음 실행부터 반영된다. 로컬 승인 기록만 지금 파일을 읽는다. 실행 시작 커밋을 못 잡은 세션은 레포 출처를 읽지 않고 로컬 승인 기록만 믿는다. 목록은 캐시하지 않는다.
+레포 출처 넷(2~5번)은 작업 트리가 아니라 실행을 시작한 커밋에서 읽는다. 작업 트리에서 읽으면 실행 중인 에이전트가 자기가 돌릴 명령을 목록에 넣을 수 있어서다. 실행 중에 `gestalt.json`이나 스크립트에 더한 명령은 그 실행에서 믿지 않는다. 그 변경이 든 커밋에서 시작하는 다음 실행부터 반영된다. 머지하지 않은 브랜치의 커밋에서 시작해도 마찬가지다. 로컬 승인 기록만 지금 파일을 읽는다. 실행 시작 커밋을 못 잡은 세션은 레포 출처를 읽지 않고 로컬 승인 기록만 믿는다. 목록은 캐시하지 않는다.
 
-판정 규칙은 다음과 같다. 목록에 없는 명령은 모르는 명령으로 본다.
+### 자동으로 믿는 명령
 
-- 명령을 토큰으로 나눴을 때 어느 항목의 토큰열로 시작하면 믿는다. `pnpm test`를 적으면 `pnpm test --run foo`도 통과한다
-- `&&`, `||`, `;`, `|`, `&`로 이은 명령은 조각마다 판정하고 하나라도 모르면 전체를 모르는 명령으로 본다. `$(...)`, 백틱, 서브셸이 들어간 명령도 모르는 명령이다
-- 위험 패턴은 목록에 올랐더라도 사람 승인 대상이다. `curl`, `wget`, `ssh` 같은 네트워크 명령, `| sh`나 `| bash`, `sudo`, 레포 밖을 가리키는 `rm -rf`, `git push`, 홈(`~`, `$HOME`) 아래 쓰기가 여기 든다. 위험 명령을 승인해도 그 승인은 같은 문자열에만 통한다
-- 셸 문법 단어(`if`, `then`, `eval` 등)로 시작하는 항목과 `node`, `pnpm`, `bash`처럼 해석기나 패키지 매니저 토큰 하나뿐인 항목은 목록에 안 올린다. 앞부분 일치라 이런 항목이 있으면 뒤에 아무 인자나 붙은 명령이 다 통과해서다
+자동으로 믿는 건 단순한 명령뿐이다. 단어와 평범한 따옴표 인자, 네 구분자(`&&`, `||`, `;`, `|`)만 쓴 명령을 말한다.
+
+- 목록 항목과 단어가 똑같으면 믿는다. 항목에 옵션이 있어도 그대로 적혀 있으면 믿는다
+- 항목 뒤에 단어가 더 붙었으면 붙은 단어에 `-`로 시작하는 말이 하나도 없을 때만 믿는다. `package.json`에 `"test": "vitest run"`이 있으면 `pnpm test src/a.test.ts`는 통과하고 `pnpm test --run foo`는 승인을 받는다. `--`가 붙어도 승인을 받는다. [뒤 단어까지 믿는 항목](#뒤-단어까지-믿는-항목)의 표에 안 드는 항목은 단어만 붙어도 승인을 받는다
+- 구분자로 이은 명령은 조각마다 판정한다. 하나라도 모르면 전체가 모르는 명령이다
+- 목록에 없는 명령은 모르는 명령이다
+
+뒤에 붙은 옵션을 승인으로 넘기는 건 옵션 하나로 다른 것을 돌릴 수 있어서다. `npm run test --prefix /tmp/other`나 `make clean -C /tmp/other`는 믿는 명령으로 시작하지만 다른 폴더의 스크립트를 돌린다. 도구마다 안전한 옵션을 가려내지 않고 모든 도구에 똑같이 적용한다. 자주 쓰는 옵션은 옵션까지 적어 `trustedCommands`에 넣으면 된다.
+
+아래 문법이 하나라도 있으면 목록에 있는 명령으로 시작하더라도 모르는 명령이다. 그래서 `pnpm test 2>&1`도 승인 대상이다.
+
+- 따옴표로 감싸도 막는 것: `$`(변수와 명령 치환), 백틱, 역슬래시, 줄바꿈, 제어 문자
+- 따옴표 밖에 있을 때 막는 것: 리다이렉트, heredoc, 괄호와 중괄호, 글롭(`*`, `?`, `[ ]`), `~`, `#`, 백그라운드 `&`
+- 안 닫힌 따옴표
+
+셸을 흉내 내 해석하면 셸과 어긋나는 틈이 생기고 그 틈으로 모르는 명령이 믿는 명령처럼 보일 수 있다. 그래서 해석하지 않고 사람에게 넘긴다. 이런 명령은 사람이 같은 문자열을 승인했을 때만 믿는다.
+
+### 위험 패턴
+
+위험 패턴이 든 명령은 목록에 올라 있더라도 사람 승인 대상이다. 승인해도 같은 문자열에만 통한다.
+
+- `curl`, `wget`, `ssh` 같은 네트워크 명령
+- `| sh`, `| bash`처럼 셸로 넘기는 파이프
+- `sudo`, `doas`
+- 레포 밖이나 레포 루트를 지우는 `rm -rf`
+- `git push`
+- 홈(`~`, `$HOME`) 아래 쓰기
+
+`rm`과 홈 아래 쓰기의 상대 경로는 `cd`로 옮긴 작업 폴더를 따라가며 판정한다. 옮긴 곳을 알 수 없으면 위험한 쪽으로 본다.
+
+넓게 잡아서 `grep curl README.md`처럼 무해한 명령도 걸릴 수 있다.
+
+### 승인과 거절
+
+단순하고 위험 패턴이 없는 명령을 승인하면 목록 항목처럼 다룬다. 같은 명령은 믿는다. `eslint src`처럼 옵션 없이 파일이나 필터만 받는 명령이면 뒤에 레포 안을 가리키는 단어가 더 붙어도 믿는다([뒤 단어까지 믿는 항목](#뒤-단어까지-믿는-항목)). `make lint`나 `pnpm lint`를 승인하면 똑같은 명령만 믿는다. 이어 붙인 명령을 승인하면 조각마다 목록에 오른다.
+
+거절은 목록보다 앞선다. 거절한 명령에 든 단어를 이름으로 보고 그 이름이 명령 어디에든 있으면 어느 출처에 올라 있더라도 승인을 받는다. 도구와 순서, 옵션, 패키지는 안 따진다. `pnpm ship`을 거절했다면 아래가 모두 막힌다.
+
+- 다른 꼴로 부른 명령: `npm run ship`, `pnpm 'ship'`, `pnpm --reporter silent ship`
+- 다른 명령과 이어 붙인 명령: `pnpm test && pnpm ship`
+- 다른 패키지의 같은 이름: `pnpm -C apps/web ship`, `turbo run web#ship`
+- 옵션에 붙은 값: `npx --call=ship`, `python3 -mship`
+- 이름이 인자로만 든 명령: `git log --grep ship`
+
+이름은 이렇게 뽑는다.
+
+- 단어를 가리지 않고 넣는다. 옵션 값, `=` 뒤의 값, 따옴표 안, 리다이렉트한 파일, heredoc 본문도 이름이다
+- 숫자나 기호뿐인 단어는 뺀다. 도구 이름과 `run`, `exec`, `cd`, `echo` 같은 말은 도구나 하위 명령이 놓이는 자리에 있을 때만 뺀다. `pnpm add yarn`의 `yarn`은 이름이다. 모르는 도구는 그 도구 이름까지 넣는다. 다만 거절한 명령에 변수, 글롭, 중괄호 확장이나 `xargs`가 있거나 이름이 하나도 안 남으면 명령 자리에서 뺐던 도구 이름과 `cd`, `echo` 같은 말도 이름으로 넣는다. 그래서 `cd "$DIR" && ./ship.sh`를 거절하면 `cd web`도 막힌다. 도구 뒤에 온 `run`, `compose` 같은 하위 명령은 이때도 뺀다
+- 파일은 폴더를 떼고 비교한다. `bash scripts/deploy.sh`를 거절하면 `cd scripts && ./deploy.sh`도 막힌다
+- `gradle :app:deploy`나 `turbo run web#ship`처럼 패키지를 앞에 붙인 타깃은 앞을 뗀 이름으로도 비교한다. `:app:deploy`는 `app:deploy`와 `deploy`로도 본다. 다만 뒤에 붙은 말은 안 떼서 `pnpm ship`을 거절해도 `pnpm ship:check`는 안 막는다
+- `-mship`처럼 묶어 쓴 짧은 옵션은 값이 어디서 시작하는지 몰라서 옵션의 끝부분이 이름과 같으면 막는다
+
+이름만으로 판별 못 하는 명령은 더 넓게 막는다.
+
+- `make`나 `make -k`, `cargo run`, `node -e '...'`, `pnpm run "$X"`처럼 이름이 하나도 안 남는 명령을 거절하면 그 도구가 든 명령을 모두 막는다
+- 거꾸로 `make`나 `cargo run`처럼 무엇을 돌릴지 안 적은 명령은 거절한 명령에 같은 도구가 있으면 막는다. `make deploy`를 거절하면 타깃 없는 `make`도 막힌다
+- `make`, `gmake`, `just`, `task`, `gradle`, `mvn`, `cargo`는 타깃 없이 옵션만 붙여도 정해 둔 일을 하니 `make -C web`이나 `cargo run -p web`도 무엇을 돌릴지 안 적은 것으로 본다. 도구 바로 뒤에 온 단어만 타깃으로 친다. 사이에 있는 `V=1` 같은 대입은 건너뛰고 `cargo run` 뒤의 단어는 프로그램이 받는 인자라 타깃으로 안 친다. 도구 이름은 명령 어디에 있든 본다. `make deploy`를 거절하면 `make -k lint`, `make -C web lint`, `make CFLAGS="-O2 -g" lint`, `uv run make`도 막히고 `make lint -k`는 안 막힌다
+- 바로 위 규칙은 판정할 명령에만 쓴다. 거절한 명령에서는 옵션 값도 이름이라 `make -C web`을 거절하면 `web`이 든 명령과 타깃 없는 `make`가 막히고 `make lint`는 안 막힌다
+- `$CMD`처럼 도는 명령이 변수에 들었으면 모든 명령을 막는다
+- 거절한 명령에 `bash` 같은 셸이나 `eval`, `source`, `.`, `su`가 있고 `$`나 백틱도 있으면 모든 명령을 막는다. `bash scripts/x.sh "$ENV"`를 거절하면 그 레포에서는 자동으로 믿는 명령이 없어진다
+- 모든 명령을 막는 거절은 그 레포의 승인 기록도 모두 지운다
+
+도구마다 옵션을 해석해 이름을 골라내지 않아서 상관없는 명령까지 막힌다. 막힌 명령을 그대로 승인하면 그 명령은 풀린다. 너무 넓게 막는 거절은 거절한 명령 자체를 승인하면 기록이 지워져 한 번에 풀린다. 다만 그 명령도 믿게 된다. 레포 파일에 적힌 명령은 다시 믿지만 거절할 때 지워진 승인은 돌아오지 않아 다시 승인해야 한다.
+
+| 거절한 명령               | 같이 막히는 명령        | 겹친 이름                |
+| ------------------------- | ----------------------- | ------------------------ |
+| `pnpm test e2e`           | `pnpm e2e`, `pnpm test` | `e2e`, `test`            |
+| `cd web && pnpm ship`     | `pnpm -C web test`      | `web`                    |
+| `CI=true pnpm ship`       | `CI=true pnpm test`     | `true`                   |
+| `rm -rf dist`             | `rm -rf out`            | `rm`                     |
+| `docker push app`         | `git push`              | `push`                   |
+| `pnpm build && pnpm ship` | `pnpm build`            | `build`                  |
+| `make deploy`             | `make`                  | 없음(도구 `make`만 같음) |
+
+승인과 거절이 겹치면 이렇게 정한다.
+
+- 막힌 명령 가운데 하나를 콕 집어 승인하면 그 문자열만 믿는다. `pnpm ship`을 거절한 뒤 `pnpm ship --dry-run`을 승인하면 `pnpm ship --dry-run --force`는 여전히 막힌다
+- 거절한 명령 자체를 다시 승인하면 거절 기록이 지워진다
+- 나중에 한 거절은 앞선 승인을 이긴다. `pnpm run ship`을 승인한 뒤 `pnpm ship`을 거절하면 `pnpm run ship`도 막히고 승인 기록도 지워진다
+
+기록 파일이 깨졌거나 못 읽으면 무엇을 거절했는지 알 수 없어 아무 명령도 안 믿는다. 승인과 거절을 새로 쓰는 일도 실패하고 파일은 그대로 둔다. 파일을 고치거나 지우면 풀린다. 지우면 거절 기록도 사라진다.
+
+### `package.json` 스크립트를 부르는 꼴
+
+패키지 매니저는 루트 `package.json`의 `packageManager` 필드로 고른다. 없으면 루트의 잠금 파일로 고른다. 잠금 파일이 하나도 없는데 `pnpm-workspace.yaml`이 있으면 pnpm으로, 둘 다 없으면 npm으로 본다. 고른 패키지 매니저로 부르는 꼴만 믿는다.
+
+| 패키지 매니저 | 믿는 꼴                                                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------------------------------- |
+| pnpm, yarn    | `pnpm run test`, `pnpm test`(yarn도 같은 꼴). 스크립트 이름이 패키지 매니저의 명령과 겹치면 `run`을 붙인 꼴만 믿는다 |
+| npm           | `npm run test`, `npm run-script test`. `test`, `start`, `stop`, `restart`는 `npm test`처럼 줄인 꼴도 믿는다          |
+| bun           | `bun run test`                                                                                                       |
+
+pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy`는 스크립트가 아니라 pnpm 명령이 돌 수 있어서다. 겹치는 이름의 목록은 `sources/package-scripts.ts`에 있다.
+
+하위 패키지의 스크립트는 `pnpm --filter <패키지> test`처럼 패키지를 고르는 옵션을 붙인 꼴로 믿는다.
+
+### 레포 코드에서 읽는 자리
+
+- 문서: README와 CLAUDE.md, `docs/` 아래 마크다운의 `sh`, `bash`, `shell`, `zsh` 코드 블록. `console` 블록은 `$`나 `%` 프롬프트가 붙은 줄만 읽는다
+- 셸 스크립트: `scripts/` 아래 `.sh` 파일을 부르는 명령(`./scripts/x.sh`, `bash scripts/x.sh`)과 본문의 명령
+- 빌드 파일: Makefile 타깃(`make <타깃>`), justfile 레시피(`just <레시피>`)와 각 본문의 명령, Dockerfile의 `RUN` 명령
+- 소스: JavaScript와 TypeScript 파일의 `execSync('...')` 문자열
+
+heredoc 본문은 명령으로 안 읽는다. Makefile은 `define` 블록을 여는 줄이 나오면 `endef`가 있어도 거기서부터 파일 끝까지 안 읽는다. `override define`처럼 앞에 말이 붙거나 탭으로 들여 쓴 줄도 같다. `define` 뒤에 있는 타깃을 자동으로 믿게 하려면 `trustedCommands`에 적는다.
+
+따옴표나 괄호가 줄 안에서 안 닫히거나 `$((1 << 2))`처럼 heredoc인지 확실하지 않은 줄이 나오면 그 뒤는 명령인지 문자열인지 알 수 없어서 파일 끝까지 건너뛴다. 다만 다음 파일은 건너뛰는 범위가 다르다.
+
+- 마크다운: 그 코드 블록의 나머지만 건너뛴다
+- 워크플로우: 그 `run`의 나머지만 건너뛴다
+- Makefile: 레시피 본문 안이든 밖이든 탭으로 시작하지 않는 다음 줄 앞까지 건너뛴다. 이때 빈 줄과 주석은 다음 줄로 안 친다
+- justfile: 레시피 본문 안에서 나오면 그 레시피의 나머지만 건너뛰고 본문 밖에서 나오면 파일 끝까지 건너뛴다. 본문 밖에서는 따옴표 셋(`'''`, `"""`, 백틱 셋)이 나온 줄도 닫혔는지와 상관없이 똑같이 본다
+
+그래서 여러 줄 문자열이 든 스크립트에서는 뒤쪽 명령이 목록에 안 오를 수 있다. 필요한 명령은 `trustedCommands`에 적으면 된다.
+
+커밋된 `node_modules`와 심링크는 안 읽는다. 위 자리의 파일이나 `gestalt.json`, `package.json`, 워크플로우 파일이 1MB를 넘으면 건너뛰고 결과의 `sourceErrors`에 남긴다.
+
+### 무시되는 항목
+
+명령 하나로 볼 수 없거나 무엇을 돌리는지 안 적힌 항목은 버린다. 어느 출처에서 왔든 같다.
+
+- 단순하지 않은 항목
+- `CI=1 pnpm e2e`처럼 환경 변수 대입으로 시작하는 항목
+- `if`, `eval` 같은 셸 문법 단어나 `sudo`, `env`, `xargs`처럼 다른 명령을 받아 돌리는 단어로 시작하는 항목
+- 해석기나 패키지 매니저, `git`, `docker`처럼 다른 것을 돌리는 도구로 시작하는데 돌릴 것이 안 남는 항목. 옵션과 옵션 값, `exec`나 `run` 같은 하위 명령은 빼고 본다. `node`, `pnpm -r exec`, `npx --yes`, `bash -c`, `node -p`, `uv run`, `go run`, `kubectl exec`가 그렇다. `pnpm --version`처럼 옵션뿐인 항목도 버리지만 `node --test`와 `tsx --test`는 남긴다
+- `pnpm exec node`처럼 돌리는 명령이 다시 아무 코드나 받는 항목
+
+### 뒤 단어까지 믿는 항목
+
+목록에 오른 항목 뒤에 단어가 붙은 명령은 다음 항목일 때만 믿는다. 나머지는 `gh pr`이나 `flyway migrate`처럼 하위 명령까지 적었어도 똑같은 명령일 때만 믿는다.
+
+| 항목                                                                                                                                      | 믿는 뒤 단어                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 파일이나 필터만 받는다고 확인한 명령. `eslint`, `jest`, `vitest run`, `cargo test`, `npx eslint`                                          | 레포 안을 가리키는 단어                |
+| `package.json` 스크립트. 본문의 마지막 명령이 위 명령에 든다. `"lint": "eslint"`                                                          | 레포 안을 가리키는 단어                |
+| 이름이 `test`인 `package.json` 스크립트. 본문이 `pytest`나 `node --test`처럼 인자로 넘긴 파일을 돌리는 테스트 도구다                      | 레포 안을 가리키는 단어                |
+| 이름이 `test`인 `package.json` 스크립트. 본문이 `run` 없는 `vitest`나 `mocha`, `ava`다                                                     | 레포 안을 가리키고 `/`나 `.`이 든 단어 |
+
+Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에 적힌 그대로일 때만 믿는다. `make e2e`는 믿고 `make e2e SHELL=/tmp/x`나 `just test "; id"`, `bash scripts/with-env.sh node evil.mjs`는 승인을 받는다. 뒤 단어가 변수를 바꾸거나 레시피에 그대로 끼워지거나 스크립트가 돌릴 명령이 될 수 있어서다. `package.json` 스크립트 본문이 `node scripts/test.mjs`나 `bash scripts/test.sh`처럼 스크립트 파일을 부를 때도 받은 단어를 셸로 다시 넘길 수 있어 뒤 단어를 안 믿는다.
+
+표 첫 행의 명령 목록은 `packages/engine/src/execute/command-trust/sources/entry.ts`에 있다. `npx`나 `uv run` 같은 앞말이 하나 붙어도 같다. 믿는 뒤 단어는 다음처럼 더 좁힌다.
+
+- `/tmp/x.js`, `~`, `config=/tmp/x.js`, URL처럼 레포 밖을 가리키거나 `@`로 시작하는 단어는 안 믿는다. `eslint` 같은 도구는 인자로 넘긴 파일이 있는 폴더의 설정까지 실행해서다. `..`은 `../x.js`든 `..::x`든 들어 있기만 하면 안 믿는다
+- `'src/**/*.test.ts'`나 `'{a,b}.js'`처럼 글롭 문자나 중괄호, 괄호, 역슬래시가 든 단어는 따옴표로 감싸도 안 믿는다. 도구가 직접 펼치면 레포 밖 파일에도 닿을 수 있어서다
+- `eslint --fix`나 `jest --reporters default`처럼 옵션이 하나라도 든 항목은 뒤 단어를 안 믿는다. 뒤 단어가 옵션 값이 될 수 있어서다. 이름이 `test`인 스크립트만 `jest --coverage`처럼 옵션이 있어도 믿는다
+- 스크립트 본문에 글롭이나 리다이렉트, `$` 같은 셸 문법이 있거나 본문이 구분자로 끝나면 뒤 단어를 안 믿는다. `"test": "node --test test/*.test.js"`가 그렇다
+
+그래서 다음 명령은 승인을 받는다.
+
+- `pnpm test src/a.test.ts`. `package.json`의 `test` 본문이 `ng test`, `nx test`, `go test`, `make test`, `node scripts/test.mjs`처럼 위 표에 안 들면 그렇다. 문서나 `trustedCommands`에 `pnpm test`가 적혀 있어도 같다
+- `make lint deploy`, `make run PORT=1`, `just test a`, `bash scripts/e2e.sh a`. `make lint`, `make run`, `just test`, `bash scripts/e2e.sh`가 레포나 승인 기록에 적혀 있더라도 뒤에 단어가 붙으면 그렇다
+- `go test` 뒤에 패키지를 붙인 `go test ./pkg`. `go test ./...`처럼 똑같이 적혀 있으면 믿는다
+- 대괄호가 든 경로를 붙인 `pnpm test 'app/[id]/page.test.tsx'`
+- `make`, `cross-env CI=1 pnpm test`, `docker compose run web`, `node scripts/a.mjs` 뒤에 단어를 붙인 명령
+
+자주 쓰는 명령은 끝까지 적어 `trustedCommands`에 넣으면 승인 없이 돈다. 위 표에 안 드는 명령은 적은 것과 똑같을 때만 믿는다. 그래서 `make run PORT=1`을 적어도 `make run PORT=2`는 승인을 받는다.
+
+```json
+{
+  "trustedCommands": ["make run PORT=1", "just test a", "pnpm test src/a.test.ts"]
+}
+```
+
+`trustedCommands`에 형식이 어긋난 항목이 하나라도 있으면(문자열이 아니거나 상한을 넘은 항목 등) 판정 모듈은 이 칸을 통째로 안 믿고 이유를 결과의 `sourceErrors`에 남긴다.
+
+### 한계
+
+시작 커밋에서 읽는 건 명령 이름이다. 그 커밋에 있던 `package.json` 스크립트나 셸 스크립트, Makefile 레시피의 본문을 실행 중에 고치면 같은 이름의 명령은 그대로 믿고 바뀐 본문이 돈다.
+
+테스트 도구는 인자로 넘긴 파일을 그대로 실행한다. `test` 본문이 `node --test`면 `pnpm test scripts/deploy.mjs`도 믿고 그 파일이 돈다. 다만 레포 밖을 가리키는 경로는 믿지 않는다.
+
+거절은 이름의 글자만 비교한다. `npm t`와 `npm test`처럼 같은 것을 부르는 줄임말과 별칭, `ship`과 `ship.py`처럼 확장자가 붙은 이름, 대소문자가 다른 이름은 다른 이름으로 본다. 거절한 명령을 다른 스크립트나 파일이 안에서 부르는 것도 모른다. 판정하는 명령에 `$X`나 `$'\x73hip'`처럼 셸이 풀어야 아는 말이 있으면 이름을 못 찾지만 단순하지 않은 명령이라 같은 문자열을 승인했을 때만 믿는다.
+
+드물게 쓰는 표기 가운데 거절이 못 막는 꼴도 있다.
+
+| 거절한 명령                               | 안 막히는 명령        | 이유                                                |
+| ----------------------------------------- | --------------------- | --------------------------------------------------- |
+| `docker exec web $CMD`, `stdbuf -oL $CMD` | `make deploy`         | 셸이 아닌 도구에 돌릴 명령을 변수로 넘겼다          |
+| `sudo -u node pnpm ship`                  | `make node`           | 옵션 값이 도구 이름이나 `run` 같은 말과 같다        |
+| `bash scripts/*.sh`                       | `./scripts/deploy.sh` | 글롭이나 중괄호로 이름을 줄여 적었다                |
+| `fish -c'ship'`                           | `make ship`           | 셸 옵션에 값을 띄어쓰기 없이 붙였다                 |
+| `yarn install`                            | `yarn --cwd web`      | 옵션만 붙은 명령을 막는 도구 목록에 `yarn`은 없다   |
+| `pnpm --reporter silent`                  | `pnpm test`           | 무엇을 돌릴지 안 적었는데 옵션 값이 이름으로 잡힌다 |
+
+거절은 이미 믿는 명령을 다시 막는 장치다. 거절에서 빠져나가도 목록에 없던 명령이 새로 믿어지지는 않는다. 확실히 막으려면 막을 명령을 실제로 부르는 꼴 그대로 한 번 더 거절한다.
 
 평가가 모르는 명령이나 위험 명령을 만나면 `~/.gestalt/command-trust/pending.json`의 승인 대기 목록에 올린다. `gestalt commands pending [--json]`으로 보고 `gestalt commands approve <id>`나 `reject <id>`로 답한다. 승인하면 다음 평가부터 종료 코드로 판정하고(`judge: "human"`은 사람이 판정한다) 거절한 명령은 `manual`로 남으며 다시 올라오지 않는다.
 

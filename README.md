@@ -849,6 +849,8 @@ npx @tienne/gestalt setup
 
 **Config priority** (highest → lowest): code overrides → shell env vars → `.env` → `gestalt.json` → built-in defaults
 
+`GESTALT_HOME` and variables starting with `GIT_` are ignored when set in `.env`, so a repository cannot move the command approval records or change how git behaves. Values set in your shell still apply.
+
 ### Client Setting
 
 The `client` field controls where Gestalt writes the active session context during execution:

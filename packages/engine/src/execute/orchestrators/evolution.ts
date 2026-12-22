@@ -358,7 +358,7 @@ export class EvolutionOrchestrator {
   ): Result<ExecutionPlan, ExecuteError> {
     if (!session.executionPlan) return err(new ExecuteError('No execution plan found'));
 
-    const validation = validateSpecPatch(patch, session.spec);
+    const validation = validateSpecPatch(patch, session.spec, computeAcIdFloor(session));
     if (validation.valid) return ok(session.executionPlan);
     const msgs = validation.errors.map((e) => `${e.field}: ${e.message}`).join('; ');
     return err(new ExecuteError(`Invalid spec patch: ${msgs}`));

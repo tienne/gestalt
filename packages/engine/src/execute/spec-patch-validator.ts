@@ -19,8 +19,14 @@ export interface PatchValidationResult {
  *   L2: constraints — 자유 수정
  *   L3: ontologySchema — 선택적 (추가/변경만, entity/relation 삭제 불가, 엔티티 필드는 생략하면 기존 값을 유지)
  *   L4: goal — 변경 금지
+ *
+ * idFloor에는 computeAcIdFloor 값을 넘긴다. 빼면 이력에만 남은 번호를 못 봐서 새 번호가 상한을 넘는 패치를 놓칠 수 있다.
  */
-export function validateSpecPatch(patch: SpecPatch, currentSpec: Spec): PatchValidationResult {
+export function validateSpecPatch(
+  patch: SpecPatch,
+  currentSpec: Spec,
+  idFloor = 0,
+): PatchValidationResult {
   const errors: PatchValidationError[] = [];
 
   // goal 변경 시도 감지 (SpecPatch 타입에 goal이 없으므로 런타임 체크)
@@ -42,6 +48,7 @@ export function validateSpecPatch(patch: SpecPatch, currentSpec: Spec): PatchVal
     for (const message of findCriteriaPatchErrors(
       currentSpec.acceptanceCriteria,
       patch.acceptanceCriteria,
+      idFloor,
     )) {
       errors.push({ field: 'acceptanceCriteria', message });
     }
