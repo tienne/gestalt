@@ -699,6 +699,7 @@ describe('빌드 파일', () => {
     ['define HELP', 'endef'],
     ['override define HELP', 'endef'],
     ['export define HELP =', 'endef # 끝'],
+    ['private define HELP', 'endef'],
     ['  define HELP', '  endef'],
     ['define HELP\ndefine INNER\nendef', 'endef'],
     ['define HELP\ndefine\nendef', 'endef'],
@@ -710,6 +711,22 @@ describe('빌드 파일', () => {
     expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual([
       'make a',
       'node tools/a.mjs',
+      'make b',
+      'node tools/b.mjs',
+    ]);
+  });
+
+  it.each([
+    ['\tdefine HELP', []],
+    ['ifndef X\n\tdefine HELP', []],
+    ['X = 1\n\tdefine HELP', []],
+    ['a: X = 1\n\tdefine HELP', ['make a']],
+    ['override \\\ndefine HELP', []],
+    ['define HELP\n \tdefine INNER\nendef', []],
+  ])('Makefile의 %j에서 연 블록과 그 뒤의 탭 줄은 레시피로 안 읽는다', (open, before) => {
+    const mk = `${open}\nUsage:\n\tpnpm deploy:prod\nendef\n\t./stray.sh\nb:\n\tnode tools/b.mjs\n`;
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual([
+      ...before,
       'make b',
       'node tools/b.mjs',
     ]);

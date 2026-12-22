@@ -16,24 +16,35 @@ const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
 /** 레시피 밖의 줄과 그 줄에서 시작해 다음 줄로 이어지는 주석. make는 셸과 달리 주석 끝의 역슬래시도 다음 줄로 잇는다 */
 const MAKE_CONTINUED_COMMENT = /^(?!\t)((?:[^#\n\\]+|\\(?:\r?\n|.))*)(#(?:.*\\\r?\n)+.*)?/gm;
 
-const MAKE_DEFINE = /^ *(?:(?:override|export|private)\s+)*define\s+[^\s:=+?!]/;
-/** define 안에서 짝을 셀 때 make가 보는 꼴. 앞에 override나 export가 붙으면 안 센다 */
-const MAKE_NESTED_DEFINE = /^ *define(?:\s|$)/;
-const MAKE_ENDEF = /^ *endef(?:\s|$)/;
+const MAKE_DEFINE = /^[ \t]*(?:(?:override|export|private)\s+)*define\s+[^\s:=+?!]/;
+/** define 안에서 짝을 셀 때 make가 보는 꼴. 탭으로 시작하거나 앞에 override나 export가 붙은 줄은 안 센다 */
+const MAKE_NESTED_DEFINE = /^(?!\t)[ \t]*define(?:\s|$)/;
+const MAKE_ENDEF = /^(?!\t)[ \t]*endef(?:\s|$)/;
 
-/** define 블록의 본문을 뺀다. 본문은 변수 값인데 `Usage:` 다음에 탭으로 들여 쓴 줄이 있으면 레시피처럼 보인다 */
+/**
+ * define 블록을 `define` 한 줄로 줄인다. 본문은 변수 값인데 `Usage:` 다음에 탭으로 들여 쓴 줄이 있으면 레시피처럼 보인다.
+ * 탭으로 들여 쓴 define은 조건문 안의 블록인지 레시피 줄인지 확실하지 않아서 늘 블록으로 보고 뒤를 버린다
+ */
 function withoutDefineBodies(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const kept: string[] = [];
   let depth = 0;
-  let previous = '';
-  const kept = text.split(/\r?\n/).filter((line) => {
-    const isContinued = ENDS_WITH_BACKSLASH.test(previous);
-    const wasInside = depth > 0;
-    previous = line;
-    if (isContinued) return !wasInside;
-    if ((wasInside ? MAKE_NESTED_DEFINE : MAKE_DEFINE).test(line)) depth += 1;
-    else if (wasInside && MAKE_ENDEF.test(line)) depth -= 1;
-    return !wasInside;
-  });
+  for (let i = 0; i < lines.length; i += 1) {
+    const start = i;
+    while (i + 1 < lines.length && ENDS_WITH_BACKSLASH.test(lines[i]!)) i += 1;
+    const physical = lines.slice(start, i + 1);
+    const logical = physical.map((line) => line.replace(/\\$/, ' ')).join('');
+    if (depth > 0) {
+      if (MAKE_NESTED_DEFINE.test(logical)) depth += 1;
+      else if (MAKE_ENDEF.test(logical)) depth -= 1;
+    } else if (MAKE_DEFINE.test(logical)) {
+      depth = 1;
+      // 이 줄이 없으면 endef 뒤의 탭 줄이 블록 앞 레시피에 이어진 것처럼 읽힌다
+      kept.push('define');
+    } else {
+      kept.push(...physical);
+    }
+  }
   return kept.join('\n');
 }
 
