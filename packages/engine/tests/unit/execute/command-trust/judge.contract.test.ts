@@ -447,8 +447,8 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
         'pnpm --reporter silent test',
         'npm --loglevel silent run test',
         'npx --package ship-tools check-it',
-        'make -f build.mk e2e',
-        'just --set mode fast e2e',
+        'make e2e',
+        'just e2e',
         'node --import tsx tools/check.mjs',
       ];
       const docs = ['```sh', ...evasions, ...unrelated, '```', ''].join('\n');

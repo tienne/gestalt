@@ -620,8 +620,24 @@ describe('도구만 부른 명령', () => {
     ['cargo run --bin api', 'cargo run -p web'],
     ['cargo run --bin api', 'cargo run serve'],
     ['cargo run --bin api', 'cargo run -- serve now'],
-    // 옵션이 값을 받는지 안 가려서 타깃이 옵션 바로 뒤에 있으면 같이 막는다
+    ['make deploy', 'timeout 10m make -C web'],
+    ['cargo run --bin api', 'timeout 30s cargo run -p web'],
+    ['cargo run --bin api', 'cargo r serve'],
+    ['gmake deploy', 'gmake -C web'],
+    ['task deploy', 'task -d web'],
+    ['mvn deploy', 'mvn -f web/pom.xml'],
+    ['task deploy', 'task -- extra'],
+    // 다른 도구가 돌리는 도구
+    ['make deploy', 'uv run make'],
+    ['make deploy', 'docker compose run web make'],
+    ['make deploy', 'docker compose exec web make -j4'],
+    ['make deploy', 'bash -c "make"'],
+    // 도구 바로 뒤에 온 단어만 타깃으로 쳐서 옵션이나 공백이 든 따옴표 뒤에 온 타깃은 같이 막는다
     ['make deploy', 'make -k lint'],
+    ['make deploy', 'make -C web lint'],
+    ['make deploy', 'make -j 4 test'],
+    ['make deploy', 'make -k V=1 lint'],
+    ['just deploy', 'just --set env prod'],
     ['make deploy', 'make CFLAGS="-O2 -g" lint'],
     ['cargo publish', 'cargo --locked test'],
   ])('%j를 거절하면 같은 도구만 부른 %j도 막는다', (rejected, command) => {
@@ -634,7 +650,10 @@ describe('도구만 부른 명령', () => {
     ['make -C web', 'make deploy'],
     ['bash scripts/a.sh', 'bash <<EOF\npnpm lint\nEOF'],
     ['bash scripts/a.sh', 'bash -c "pnpm lint"'],
-    ['make deploy', 'make -C web lint'],
+    ['make -C web', 'make lint'],
+    ['make deploy', 'make V=1 lint'],
+    ['make deploy', 'uv run make lint'],
+    ['make deploy', 'make lint 2>&1'],
     ['make deploy', 'make lint -C web CFLAGS="-O2 -g"'],
     ['make deploy', 'docker exec make lint'],
     ['cargo run --bin api', 'cargo test'],
@@ -647,8 +666,8 @@ describe('도구만 부른 명령', () => {
   });
 });
 
-it.each(['$CMD', 'cd web; $CMD', 'npx $CMD', 'nice $CMD', './1'])(
-  '무엇을 돌렸는지 모르는 %j를 거절하면 모든 명령을 막는다',
+it.each(['$CMD', 'cd web; $CMD', 'npx $CMD', 'nice $CMD', './1', './scripts/*.sh'])(
+  '무엇을 돌릴지 모르는 %j를 거절하면 모든 명령을 막는다',
   (rejected) => {
     expect(rejectionCovers(rejected, 'make deploy')).toBe(true);
     expect(rejectionCovers(rejected, 'pnpm test')).toBe(true);
@@ -783,7 +802,6 @@ describe('옵션을 끼운 표기', () => {
   it.each([
     ['pnpm ship', 'pnpm --reporter silent test'],
     ['./scripts/deploy.sh', 'bash -eo pipefail scripts/check.sh'],
-    ['make deploy', 'make -j 4 test'],
     ['node tools/ship.mjs', 'node --import tsx tools/check.mjs'],
     ['pnpm ship', 'pnpm --reporter silent shipping'],
   ])('%j를 거절해도 %j는 막지 않는다', (rejected, command) => {
