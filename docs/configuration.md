@@ -586,29 +586,31 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 이름은 이렇게 뽑는다.
 
 - 단어를 가리지 않고 넣는다. 옵션 값, `=` 뒤의 값, 따옴표 안, 리다이렉트한 파일, heredoc 본문도 이름이다
-- 숫자나 기호뿐인 단어는 뺀다. 도구 이름과 `run`, `exec`, `cd`, `echo` 같은 말은 도구나 하위 명령이 놓이는 자리에 있을 때만 뺀다. `pnpm add yarn`의 `yarn`은 이름이다. 모르는 도구는 그 도구 이름까지 넣는다
+- 숫자나 기호뿐인 단어는 뺀다. 도구 이름과 `run`, `exec`, `cd`, `echo` 같은 말은 도구나 하위 명령이 놓이는 자리에 있을 때만 뺀다. `pnpm add yarn`의 `yarn`은 이름이다. 모르는 도구는 그 도구 이름까지 넣는다. 다만 거절한 명령에 변수, 글롭, 중괄호 확장이나 `xargs`가 있거나 이름이 하나도 안 남으면 명령 자리에서 뺐던 도구 이름과 `cd`, `echo` 같은 말도 이름으로 넣는다. 그래서 `cd "$DIR" && ./ship.sh`를 거절하면 `cd web`도 막힌다. 도구 뒤에 온 `run`, `compose` 같은 하위 명령은 이때도 뺀다
 - 파일은 폴더를 떼고 비교한다. `bash scripts/deploy.sh`를 거절하면 `cd scripts && ./deploy.sh`도 막힌다
 - `gradle :app:deploy`나 `turbo run web#ship`처럼 패키지를 앞에 붙인 타깃은 앞을 뗀 이름으로도 비교한다. `:app:deploy`는 `app:deploy`와 `deploy`로도 본다. 다만 뒤에 붙은 말은 안 떼서 `pnpm ship`을 거절해도 `pnpm ship:check`는 안 막는다
 - `-mship`처럼 묶어 쓴 짧은 옵션은 값이 어디서 시작하는지 몰라서 옵션의 끝부분이 이름과 같으면 막는다
 
-이름만으로 못 가리는 명령은 더 넓게 막는다.
+이름만으로 판별 못 하는 명령은 더 넓게 막는다.
 
 - 타깃 없는 `make`나 `cargo run`, `node -e '...'`, `pnpm run "$X"`를 거절하면 그 도구가 든 명령을 모두 막는다
-- 거꾸로 `make`나 `cargo run`처럼 무엇을 돌릴지 안 적은 명령은 거절한 명령에 같은 도구가 있으면 막는다. `make deploy`를 거절하면 맨 `make`도 막힌다
+- 거꾸로 `make`나 `cargo run`처럼 무엇을 돌릴지 안 적은 명령은 거절한 명령에 같은 도구가 있으면 막는다. `make deploy`를 거절하면 타깃 없는 `make`도 막힌다
+- `make`, `gmake`, `just`, `task`, `gradle`, `mvn`, `cargo`는 타깃 없이 옵션만 붙여도 정해 둔 일을 하니 `make -C web`이나 `cargo run -p web`도 무엇을 돌릴지 안 적은 것으로 본다. 옵션마다 값을 받는지는 안 가려서 타깃이 옵션이나 공백이 든 따옴표 바로 뒤에 있으면 타깃으로 안 친다. `make deploy`를 거절하면 `make -k lint`와 `make CFLAGS="-O2 -g" lint`도 막히고 `make lint -k`는 안 막힌다
 - `$CMD`처럼 도는 명령이 변수에 들었으면 모든 명령을 막는다
 - 거절한 명령에 `bash` 같은 셸이나 `eval`, `source`, `.`, `su`가 있고 `$`나 백틱도 있으면 모든 명령을 막는다. `bash scripts/x.sh "$ENV"`를 거절하면 그 레포에서는 자동으로 믿는 명령이 없어진다
+- 모든 명령을 막는 거절은 그 레포의 승인 기록도 모두 지운다
 
-도구마다 옵션을 해석해 이름을 골라내지 않아서 상관없는 명령까지 막힌다. 막힌 명령을 그대로 승인하면 그 명령은 풀린다. 너무 넓게 막는 거절은 거절한 명령 자체를 승인하면 기록이 지워져 한 번에 풀린다. 다만 그 명령도 믿게 된다.
+도구마다 옵션을 해석해 이름을 골라내지 않아서 상관없는 명령까지 막힌다. 막힌 명령을 그대로 승인하면 그 명령은 풀린다. 너무 넓게 막는 거절은 거절한 명령 자체를 승인하면 기록이 지워져 한 번에 풀린다. 다만 그 명령도 믿게 된다. 레포 파일에 적힌 명령은 다시 믿지만 거절할 때 지워진 승인은 돌아오지 않아 다시 승인해야 한다.
 
-| 거절한 명령               | 같이 막히는 명령        | 겹친 이름     |
-| ------------------------- | ----------------------- | ------------- |
-| `pnpm test e2e`           | `pnpm e2e`, `pnpm test` | `e2e`, `test` |
-| `cd web && pnpm ship`     | `pnpm -C web test`      | `web`         |
-| `CI=true pnpm ship`       | `CI=true pnpm test`     | `true`        |
-| `rm -rf dist`             | `rm -rf out`            | `rm`          |
-| `docker push app`         | `git push`              | `push`        |
-| `pnpm build && pnpm ship` | `pnpm build`            | `build`       |
-| `make deploy`             | `make`                  | 없음(도구만)  |
+| 거절한 명령               | 같이 막히는 명령        | 겹친 이름                |
+| ------------------------- | ----------------------- | ------------------------ |
+| `pnpm test e2e`           | `pnpm e2e`, `pnpm test` | `e2e`, `test`            |
+| `cd web && pnpm ship`     | `pnpm -C web test`      | `web`                    |
+| `CI=true pnpm ship`       | `CI=true pnpm test`     | `true`                   |
+| `rm -rf dist`             | `rm -rf out`            | `rm`                     |
+| `docker push app`         | `git push`              | `push`                   |
+| `pnpm build && pnpm ship` | `pnpm build`            | `build`                  |
+| `make deploy`             | `make`                  | 없음(도구 `make`만 같음) |
 
 승인과 거절이 겹치면 이렇게 정한다.
 
@@ -688,6 +690,7 @@ heredoc 본문은 명령으로 안 읽는다. Makefile은 `define` 블록을 여
 | `sudo -u node pnpm ship`                  | `make node`           | 옵션 값이 도구 이름이나 `run` 같은 말과 같다        |
 | `bash scripts/*.sh`                       | `./scripts/deploy.sh` | 글롭이나 중괄호로 이름을 줄여 적었다                |
 | `fish -c'ship'`                           | `make ship`           | 셸 옵션에 값을 띄어쓰기 없이 붙였다                 |
+| `yarn install`                            | `yarn --cwd web`      | 옵션만 붙은 명령을 막는 도구 목록에 `yarn`은 없다   |
 | `pnpm --reporter silent`                  | `pnpm test`           | 무엇을 돌릴지 안 적었는데 옵션 값이 이름으로 잡힌다 |
 
 거절은 이미 믿는 명령을 다시 막는 장치다. 거절에서 빠져나가도 목록에 없던 명령이 새로 믿어지지는 않는다. 확실히 막으려면 막을 명령을 실제로 부르는 꼴 그대로 한 번 더 거절한다.
