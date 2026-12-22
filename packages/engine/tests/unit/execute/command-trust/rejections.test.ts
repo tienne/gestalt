@@ -38,6 +38,27 @@ describe('rejectionCovers', () => {
       'pnpm vitest -t "a > b" --project unit --bail',
     ],
     ['pnpm ship # later', 'pnpm ship'],
+    ['pnpm ship > "out file.log"', 'pnpm ship'],
+    // heredoc은 본문을 읽는 명령만 막고 앞에 붙은 말은 걷는다
+    ['CI=true pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
+    ['env pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
+    ['time pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
+    ['command pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
+    ['sudo pnpm ship <<EOF\ny\nEOF', 'pnpm ship'],
+    ['node --version && pnpm ship <<EOF\ny\nEOF', 'node --version && pnpm ship'],
+    ['pnpm --version && pnpm ship <<EOF\ny\nEOF', 'pnpm --version && pnpm ship'],
+    ['node -v && pnpm ship <<EOF\ny\nEOF', 'node -v && pnpm ship'],
+    ['node -h && pnpm ship <<EOF\ny\nEOF', 'node -h && pnpm ship'],
+    ['python3 -V && pnpm ship <<EOF\ny\nEOF', 'python3 -V && pnpm ship'],
+    ['bash --version && pnpm ship <<EOF\ny\nEOF', 'bash --version && pnpm ship'],
+    ['bash --help && pnpm ship <<EOF\ny\nEOF', 'bash --help && pnpm ship'],
+    ['yarn && yarn ship <<EOF\ny\nEOF', 'yarn && yarn ship'],
+    ['set -e; pnpm ship <<EOF\ny\nEOF', 'set -e; pnpm ship'],
+    [`pnpm ship ${'a '.repeat(250)}<<EOF\ny\nEOF`, `pnpm ship ${'a '.repeat(250)}`],
+    ['sudo', 'sudo pnpm ship'],
+    ['bash <<A\npnpm ship\nA', 'bash <<B\npnpm ship\nB'],
+    ['bash <<< "pnpm ship" > log', 'bash <<< "pnpm ship"'],
+    ['bash <<< "pnpm ship"', 'bash > log <<< "pnpm ship"'],
     ['bash <<EOF\npnpm ship\nEOF', 'bash  <<EOF\npnpm ship\nEOF'],
     // 부르는 쪽이 단순하지 않은 명령
     ['pnpm ship -m "a b"', 'pnpm ship -m "a b" 2>&1'],
@@ -71,7 +92,20 @@ describe('rejectionCovers', () => {
     ['pnpm ship', 'node ship'],
     ['echo " # step" && pnpm ship 2>&1', 'echo done'],
     ['git commit -m "fix #12" && git push 2>&1', 'git commit -m "fix typo"'],
+    ["echo ' # step' && pnpm ship 2>&1", 'echo done'],
+    ['echo a#b 2>&1; pnpm ship', 'echo a'],
+    // 대상 없는 셸은 입력이 곧 돌리는 코드다
     ['bash <<EOF\npnpm ship\nEOF', 'bash scripts/x.sh'],
+    ['bash <<EOF\npnpm ship\nEOF', 'bash <<EOF\npnpm lint\nEOF'],
+    ['cd web && bash <<EOF\n./deploy.sh\nEOF', 'cd web && bash test.sh'],
+    ['cat <<EOF | bash\n./deploy.sh\nEOF', 'cat x.sh | bash'],
+    ['env python3 - <<EOF\nprint(1)\nEOF', 'python3 -m pytest'],
+    ['bash <<< "pnpm e2e"', 'bash tools/ok.sh'],
+    ['sh < deploy.sql', 'sh scripts/check.sh'],
+    ['env bash <<EOF\npnpm ship\nEOF', 'bash scripts/x.sh'],
+    // 여러 줄 문자열 뒤의 조각도 거절에 든다
+    ['echo "a\nb"\npnpm ship', 'echo a'],
+    ['echo "a\nb"\nbash <<EOF\npnpm ship\nEOF', 'echo a'],
   ])('%j를 거절해도 %j는 막지 않는다', (rejected, command) => {
     expect(covers(rejected, command)).toBe(false);
   });

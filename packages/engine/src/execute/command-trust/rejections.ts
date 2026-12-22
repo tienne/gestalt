@@ -1,6 +1,11 @@
 import { posix } from 'node:path';
 import { splitCommand, startsWithTokens } from './shell-split.js';
-import { commandLines, isUsableEntry, matchesEntry, type TrustedEntry } from './sources/entry.js';
+import {
+  commandLines,
+  matchesEntry,
+  readsStdinAsCode,
+  type TrustedEntry,
+} from './sources/entry.js';
 
 /**
  * 거절한 명령을 표기만 바꿔 다시 믿게 만들지 못하게, 거절이 어디까지 덮는지 정한다.
@@ -85,7 +90,16 @@ function scriptFileCall(tokens: readonly string[]): CommandCall | null {
 }
 
 /** 뒤에 오는 명령을 그대로 돌리는 말 */
-const PASS_THROUGH = new Set(['command', 'exec', 'env', 'corepack', 'nohup', 'time']);
+const PASS_THROUGH = new Set([
+  'command',
+  'exec',
+  'env',
+  'corepack',
+  'nohup',
+  'time',
+  'sudo',
+  'doas',
+]);
 
 /** `X=1 command pnpm ship`에서 `pnpm ship`만 남긴다 */
 function withoutPassThrough(tokens: readonly string[]): readonly string[] {
@@ -108,6 +122,7 @@ function coversFragment(
   commandTokens: readonly string[],
   entries: readonly TrustedEntry[],
 ): boolean {
+  if (startsWithTokens(commandTokens, rejectedTokens)) return true;
   const rejected = withoutPassThrough(rejectedTokens);
   const tokens = withoutPassThrough(commandTokens);
   if (startsWithTokens(tokens, rejected)) return true;
@@ -144,15 +159,20 @@ const COMMENT = /(?<=^|\s)#[^\n]*/.source;
 /** 따옴표 구간을 먼저 찾아야 그 안의 `>`와 `#`를 리다이렉트나 주석으로 잘못 읽지 않는다 */
 const QUOTED_OR_NOISE = new RegExp(`(${QUOTED})|${COMMENT}|${REDIRECT}`, 'g');
 
+const INPUT_REDIRECT = /^\d*(?:<<<|<(?![<>&]))/;
+
 /** 무엇을 돌리는지와 상관없는 리다이렉트와 주석을 걷는다 */
-function withoutRedirects(command: string): string {
-  return command.replace(QUOTED_OR_NOISE, (_, quoted?: string) => quoted ?? ' ');
+function withoutRedirects(command: string, options: { keepsInput?: boolean } = {}): string {
+  return command.replace(QUOTED_OR_NOISE, (noise: string, quoted?: string) => {
+    if (quoted !== undefined) return quoted;
+    return options.keepsInput && INPUT_REDIRECT.test(noise) ? ` ${noise} ` : ' ';
+  });
 }
 
 const FRAGMENT_BOUNDARY = /&&|\|\||[;&|\n()`]|\$(?=\()|(?<!\S)[{}](?!\S)/;
 
 function looseFragments(command: string): string[][] {
-  return withoutRedirects(command)
+  return command
     .split(FRAGMENT_BOUNDARY)
     .map(looseWords)
     .filter((words) => words.length > 0);
@@ -164,9 +184,12 @@ function rejectedFragments(command: string): string[][] {
   if (!unsplittable) {
     return fragments.map((f) => looseWords(f.tokens.join(' '))).filter((words) => words.length > 0);
   }
-  const withoutHeredocs = looseFragments(commandLines(command).join('\n'));
+  const lines = commandLines(command, { readsPastUnclear: true }).join('\n');
+  const pieces = looseFragments(withoutRedirects(lines));
   // `bash <<EOF`는 본문이 곧 돌리는 명령이다. 본문을 빼면 `bash`만 남아 모든 bash 명령을 막는다
-  return withoutHeredocs.some(isUsableEntry) ? withoutHeredocs : looseFragments(command);
+  if (!pieces.some((piece) => readsStdinAsCode(withoutPassThrough(piece)))) return pieces;
+  const withBodies = commandLines(command, { readsPastUnclear: true, keepsBodies: true });
+  return looseFragments(withoutRedirects(withBodies.join('\n'), { keepsInput: true }));
 }
 
 /**
@@ -180,7 +203,7 @@ function coversLoosely(
 ): boolean {
   const pieces = rejectedFragments(rejected);
   if (pieces.length === 0) return false;
-  return [command, withoutRedirects(command)]
+  return [command, withoutRedirects(command), withoutRedirects(command, { keepsInput: true })]
     .map(looseWords)
     .some((words) =>
       pieces.every((piece) =>
@@ -193,8 +216,10 @@ function coversLoosely(
  * 거절한 명령이 이 명령까지 덮는가. 둘 다 단순한 명령이면 조각들이 같은 순서로 붙어 있을 때만 덮는다.
  * `pnpm test && git push`를 거절했다고 `pnpm test`까지 막지 않는다.
  *
- * 둘 가운데 하나라도 단순하지 않으면 리다이렉트와 heredoc 본문, 주석을 걷고 단어로 비교한다. 이때는 조각의
- * 순서와 붙어 있는지를 안 본다. `pnpm ship 2>&1`을 거절하면 `pnpm ship`도 막는다.
+ * 둘 가운데 하나라도 단순하지 않으면 단어로 비교한다. 이때는 조각의 순서와 붙어 있는지를 안 본다. 거절한 쪽은
+ * 리다이렉트와 주석, heredoc 본문을 걷어서 `pnpm ship 2>&1`을 거절하면 `pnpm ship`도 막는다. 거절한 명령에
+ * 대상 없는 셸이나 해석기가 있으면 본문과 입력 리다이렉트가 곧 돌리는 코드라 남긴다. 판정할 명령은 원문과
+ * 리다이렉트를 걷은 꼴을 다 보고 본문도 비교에 넣는다.
  *
  * @param entries 같은 스크립트를 부르는 다른 꼴을 알아보는 데 쓴다. 비우면 명령 모양만 보고 가린다
  */

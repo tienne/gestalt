@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   approveCommand,
   commandRecordsPath,
+  readCommandRecords,
   rejectCommand,
 } from '#engine/execute/command-trust/approvals.js';
 import { judgeCommand, judgeCommands } from '#engine/execute/command-trust/judge.js';
@@ -421,6 +422,21 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       });
       expect(judge('pnpm -C apps/web test', base).verdict).toBe('trusted');
       rejectCommand(repo.root, 'pnpm --filter @x/web test', { home });
+      expect(judge('pnpm -C apps/web test', base)).toMatchObject({
+        verdict: 'unknown',
+        rejected: true,
+      });
+    });
+
+    it('이름으로 거절하면 디렉토리로 승인한 기록이 남아 있어도 막는다', () => {
+      const base = pnpmRepo({
+        'apps/web/package.json': JSON.stringify({ name: '@x/web', scripts: { test: 'vitest' } }),
+      });
+      approveCommand(repo.root, 'pnpm -C apps/web test', { home });
+      rejectCommand(repo.root, 'pnpm --filter @x/web test', { home });
+      expect(JSON.stringify(readCommandRecords(repo.root, { home }))).toContain(
+        '"pnpm -C apps/web test"',
+      );
       expect(judge('pnpm -C apps/web test', base)).toMatchObject({
         verdict: 'unknown',
         rejected: true,
