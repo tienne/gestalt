@@ -53,6 +53,14 @@ export interface CommandStoreOptions {
   home?: string;
 }
 
+export interface CommandDecisionOptions extends CommandStoreOptions {
+  /**
+   * 기록을 묶을 레포 열쇠. 없으면 repoRoot로 구한다.
+   * 대기 목록에 오른 뒤 워크트리가 지워지면 repoRoot로는 같은 열쇠를 못 구해서 올릴 때 구한 값을 넘긴다
+   */
+  repoKey?: string;
+}
+
 /** 승인 기록 파일 경로 */
 export function commandRecordsPath(opts: CommandStoreOptions = {}): string {
   return join(opts.home ?? gestaltHome(), STORE_DIR, RECORDS_FILE);
@@ -108,12 +116,12 @@ export function readCommandRecords(
 
 function update(
   repoRoot: string,
-  opts: CommandStoreOptions,
+  opts: CommandDecisionOptions,
   change: (repo: RepoCommandRecords) => void,
 ): void {
   const path = commandRecordsPath(opts);
   const lock = join(opts.home ?? gestaltHome(), STORE_DIR, LOCK_DIR);
-  const key = commandRepoKey(repoRoot);
+  const key = opts.repoKey ?? commandRepoKey(repoRoot);
   withFileLock(lock, () => {
     const file = readFile(path, true);
     const repo = file.repos[key] ?? emptyRepo(repoRoot);
@@ -137,7 +145,7 @@ function normalize(command: string): string {
 export function approveCommand(
   repoRoot: string,
   command: string,
-  opts: CommandStoreOptions = {},
+  opts: CommandDecisionOptions = {},
 ): CommandApproval {
   const text = normalize(command);
   const dangers = detectDangers(text, repoRoot).map((d) => d.pattern);
@@ -158,7 +166,7 @@ export function approveCommand(
 export function rejectCommand(
   repoRoot: string,
   command: string,
-  opts: CommandStoreOptions = {},
+  opts: CommandDecisionOptions = {},
 ): CommandRejection {
   const text = normalize(command);
   const rejection: CommandRejection = { command: text, decidedAt: new Date().toISOString() };
