@@ -139,6 +139,8 @@ import {
 import {
   lensAttachCommand,
   lensContextInputCommand,
+  lensUiCommand,
+  lensUiGuideCommand,
   lensIngestCommand,
   lensKnowledgeCommand,
   lensNotesCommand,
@@ -875,6 +877,22 @@ export function createCli(): Command {
     .option('--out <file>', '파일로 쓴다 (기본: stdout)')
     .option('--with-transcript', 'transcript 문단을 { i, text }로 함께 싣는다')
     .action((slug, o, cmd) => lensContextInputCommand(slug, { ...lensInherited(cmd), ...o }));
+
+  lens
+    .command('ui <slug>')
+    .description(
+      '실험: 마크다운과 JSX로 쓴 화면 하나를 검사해 소섹션에 붙인다. 오류가 있으면 줄 번호와 함께 돌려주고 저장하지 않는다',
+    )
+    .requiredOption('--section <id>', '붙일 소섹션 id')
+    .option('--file <path>', '화면 문서(.mdx)')
+    .option('--report <key>', '붙일 리포트 키 (기본: 뷰어가 처음 보여 주는 리포트)')
+    .option('--remove', '이 소섹션의 실험 화면을 지운다')
+    .action((slug, o, cmd) => lensUiCommand(slug, { ...lensInherited(cmd), ...o }));
+
+  lens
+    .command('ui-guide')
+    .description('실험: lens ui 문서의 작성 지침과 컴포넌트 목록을 찍는다')
+    .action(() => lensUiGuideCommand());
 
   const digest = program
     .command('digest')

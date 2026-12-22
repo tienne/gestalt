@@ -16,6 +16,8 @@ import {
   userLensFilePath,
 } from '#viewer/lens/notes.js';
 import { setFigurePanels } from '#viewer/lens/panels.js';
+import { uiDocGuide } from '#viewer/digest/ui-doc/guide.js';
+import { applyUiDoc, removeUiDoc } from '#viewer/lens/ui.js';
 import { errorMessage } from '#core/core/errors.js';
 
 /**
@@ -282,4 +284,42 @@ export async function lensContextInputCommand(
   } catch (e) {
     fail(e);
   }
+}
+
+/** 모델이 직접 쓴 소섹션 화면(실험). 오류가 있으면 저장하지 않고 줄 번호와 함께 돌려준다 */
+export async function lensUiCommand(
+  slug: string,
+  opts: LensCommonOptions & { section: string; file?: string; report?: string; remove?: boolean },
+): Promise<void> {
+  try {
+    const { section, report } = opts;
+    if (opts.remove) {
+      const removed = removeUiDoc(rootOf(opts), slug, { section, report });
+      if (opts.json) console.log(JSON.stringify({ removed }, null, 2));
+      else console.log(removed ? `지웠어요: ${section}` : `지울 실험 화면이 없어요: ${section}`);
+      return;
+    }
+    if (!opts.file) throw new Error('--file이나 --remove가 있어야 해요');
+    const doc = readFileSync(resolve(opts.file), 'utf-8');
+    const r = await applyUiDoc(rootOf(opts), slug, { section, report, doc });
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 2));
+    } else {
+      for (const d of r.diagnostics) {
+        console.log(`${d.severity} ${d.code} ${opts.file}:${d.line}:${d.column} ${d.message}`);
+      }
+      console.log(
+        r.saved
+          ? `붙였어요: ${r.report}/${r.section}. gestalt digest render ${slug}로 다시 그려 주세요`
+          : `오류가 있어 저장하지 않았어요: ${r.report}/${r.section}`,
+      );
+    }
+    if (!r.saved) process.exitCode = 1;
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export function lensUiGuideCommand(): void {
+  console.log(uiDocGuide());
 }
