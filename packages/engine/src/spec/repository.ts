@@ -2,7 +2,7 @@ import type { SessionOrigin, Spec } from '#core/core/types.js';
 import type { IEventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { readSessionOrigin } from '#core/utils/session-origin.js';
-import { specSchema } from './schema.js';
+import { storedSpecSchema } from './schema.js';
 
 export function findExistingSpec(
   store: IEventStore,
@@ -11,7 +11,7 @@ export function findExistingSpec(
   const byId = new Map<string, Spec>();
   const collect = (payload: unknown) => {
     if (payload === null || typeof payload !== 'object' || !('spec' in payload)) return;
-    const result = specSchema.safeParse(payload.spec);
+    const result = storedSpecSchema.safeParse(payload.spec);
     if (!result.success) return;
     const spec = result.data;
     if (
@@ -54,7 +54,7 @@ export function listSpecRecords(store: IEventStore): SpecRecord[] {
     for (const event of events) {
       if (event.eventType !== EventType.SPEC_GENERATED) continue;
       const payload = event.payload as { spec?: unknown };
-      const result = specSchema.safeParse(payload.spec);
+      const result = storedSpecSchema.safeParse(payload.spec);
       if (!result.success) continue;
       byId.set(result.data.metadata.specId, {
         spec: result.data,

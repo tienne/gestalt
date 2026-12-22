@@ -154,18 +154,33 @@ export interface SpecMetadata {
   generatedAt: string;
 }
 
-/** AC를 무엇으로 확인하는가. test는 자동 테스트, command는 셸 명령의 종료 코드, manual은 사람 판단 */
+/** AC를 무엇으로 확인하는가. test는 자동 테스트, command는 셸 명령, manual은 사람 판단 */
 export type AcVerifyBy = 'test' | 'command' | 'manual';
 
+/** command AC를 누가 판정하는가. exit-code는 종료 코드 0이면 충족, human은 사람이 출력을 보고 정한다 */
+export type AcJudge = 'exit-code' | 'human';
+
+export interface AcCommandCheck {
+  /** 셸 명령 한 줄. 줄바꿈이 없고 500자를 넘지 않는다 */
+  run: string;
+  judge: AcJudge;
+}
+
+/** 검증 방법과 그 내용. test의 check는 테스트 파일과 이름 패턴이고 manual에는 check가 없다 */
+export type AcVerification =
+  | { verifyBy: 'test'; check: string }
+  | { verifyBy: 'command'; check: AcCommandCheck }
+  | { verifyBy: 'manual'; check?: undefined };
+
 /** 저장되는 수용 기준. id는 서버가 붙이고 evolve 패치를 거쳐도 유지된다 */
-export interface AcceptanceCriterion {
+export type AcceptanceCriterion = {
   /** /^AC-[1-9]\d*$/ 꼴. 지운 id는 다시 쓰지 않는다 */
   id: string;
   criterion: string;
-  verifyBy: AcVerifyBy;
-  /** test면 테스트 파일과 이름 패턴, command면 셸 명령. manual이면 없다 */
-  check?: string;
-}
+} & AcVerification;
+
+/** 입력으로 받는 check. command의 check가 문자열로 오거나 judge가 빠져도 받아서 채운다 */
+export type AcCheckInput = string | { run: string; judge?: AcJudge };
 
 /**
  * 호스트나 LLM이 보내는 AC. 옛 스킬은 문자열을 보내고 새 스킬도 id와 verifyBy를 빼고 보낼 수 있다.
@@ -173,7 +188,7 @@ export interface AcceptanceCriterion {
  */
 export type AcceptanceCriterionInput =
   | string
-  | { id?: string; criterion: string; verifyBy?: AcVerifyBy; check?: string };
+  | { id?: string; criterion: string; verifyBy?: AcVerifyBy; check?: AcCheckInput };
 
 /** 패치 전후 AC id 변화. modified는 id가 같고 criterion, verifyBy, check 가운데 하나가 바뀐 AC다 */
 export interface AcChanges {

@@ -9,7 +9,11 @@ import { makeSpec } from '../../helpers/execute-fixture.js';
 // z.object는 모르는 키를 소리 없이 지운다. AC 입력 칸 네 곳이 verifyBy와 check를 지우면
 // 이후 PR의 자동 검증이 받을 정보가 MCP 경계에서 사라지므로 칸마다 파싱 결과를 확인한다.
 
-const commandAc = { criterion: '빌드가 통과한다', verifyBy: 'command', check: 'pnpm build' };
+const commandAc = {
+  criterion: '빌드가 통과한다',
+  verifyBy: 'command',
+  check: { run: 'pnpm build', judge: 'human' },
+};
 const testAc = { criterion: '만료 토큰은 401', verifyBy: 'test', check: 'tests/auth.test.ts' };
 
 const specBody = {
@@ -113,5 +117,26 @@ describe('AC 입력 칸의 verifyBy와 check', () => {
       specPatch: { acceptanceCriteria: [{ criterion: '가', verifyBy: 'robot' }] },
     });
     expect(result.success).toBe(false);
+  });
+
+  it('specPatch는 문자열 check도 받는다', () => {
+    const entries = [{ criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' }];
+    const patch = executeInputSchema.parse({
+      action: 'evolve_patch',
+      sessionId: 's',
+      specPatch: { acceptanceCriteria: entries },
+    });
+    expect(patch.specPatch!.acceptanceCriteria).toEqual(entries);
+  });
+
+  it('ges_execute spec은 규칙에 어긋난 check를 받지 않는다', () => {
+    const start = (ac: unknown) =>
+      executeInputSchema.safeParse({
+        action: 'start',
+        spec: { ...makeSpec(), acceptanceCriteria: [ac] },
+      }).success;
+    expect(start(commandAc)).toBe(true);
+    expect(start({ criterion: '가', verifyBy: 'command' })).toBe(false);
+    expect(start({ criterion: '가', verifyBy: 'test' })).toBe(false);
   });
 });

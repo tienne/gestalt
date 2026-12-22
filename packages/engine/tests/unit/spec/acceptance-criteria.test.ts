@@ -2,13 +2,17 @@ import { describe, it, expect } from 'vitest';
 import {
   acceptanceCriteriaSchema,
   computeAcIdFloor,
+  describeCriteriaFixes,
   findCriteriaPatchErrors,
   mergeCriteriaPatch,
   normalizeAcceptanceCriteria,
+  storedAcceptanceCriteriaSchema,
 } from '#engine/spec/acceptance-criteria.js';
 import { applySpecPatch } from '#engine/execute/spec-patch-applier.js';
 import { validateSpecPatch } from '#engine/execute/spec-patch-validator.js';
-import type { AcceptanceCriterion, Spec } from '#core/core/types.js';
+import type { AcceptanceCriterion, AcceptanceCriterionInput, Spec } from '#core/core/types.js';
+
+const buildCheck = { run: 'pnpm build', judge: 'exit-code' } as const;
 
 const threeAcs = (): AcceptanceCriterion[] => normalizeAcceptanceCriteria(['가', '나', '다']);
 
@@ -24,6 +28,16 @@ function makeSpec(acceptanceCriteria: AcceptanceCriterion[] = threeAcs()): Spec 
   };
 }
 
+const withRun = (run: string) => ({ verifyBy: 'command', check: { run } });
+
+/** 첫 오류의 경로와 문구 */
+function issueOf(input: unknown[]): { path: (string | number)[]; message: string } {
+  const result = acceptanceCriteriaSchema.safeParse(input);
+  if (result.success) throw new Error('거절해야 하는 입력을 받았다');
+  const { path, message } = result.error.issues[0]!;
+  return { path, message };
+}
+
 describe('acceptanceCriteriaSchema', () => {
   it('문자열 AC를 AC-<순번+1>, manual 레코드로 바꾼다', () => {
     expect(acceptanceCriteriaSchema.parse(['가', '나'])).toEqual([
@@ -34,14 +48,13 @@ describe('acceptanceCriteriaSchema', () => {
 
   it('레코드의 verifyBy와 check를 지우지 않는다', () => {
     const parsed = acceptanceCriteriaSchema.parse([
-      { criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+      { criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
+      { criterion: '401을 준다', verifyBy: 'test', check: 'a.test.ts > 401' },
     ]);
-    expect(parsed[0]).toEqual({
-      id: 'AC-1',
-      criterion: '빌드된다',
-      verifyBy: 'command',
-      check: 'pnpm build',
-    });
+    expect(parsed).toEqual([
+      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
+      { id: 'AC-2', criterion: '401을 준다', verifyBy: 'test', check: 'a.test.ts > 401' },
+    ]);
   });
 
   it('AC-<양의 정수> 꼴이 아닌 id와 겹치는 id를 거른다', () => {
@@ -54,6 +67,90 @@ describe('acceptanceCriteriaSchema', () => {
       { id: 'AC-1', criterion: '나' },
     ]);
     expect(dup.success).toBe(false);
+  });
+
+  it('빈 배열을 거른다', () => {
+    expect(issueOf([])).toEqual({ path: [], message: 'acceptanceCriteria cannot be empty' });
+  });
+
+  it.each([
+    ['check가 없는 command', { verifyBy: 'command' }, ['check'], /requires check/],
+    ['run이 빈 command', withRun('  '), ['check', 'run'], /must not be empty/],
+    ['문자열 check가 빈 command', { verifyBy: 'command', check: '' }, ['check'], /not be empty/],
+    ['run에 LF가 든 command', withRun('pnpm build\nrm a'), ['check', 'run'], /single line/],
+    ['run에 CR이 든 command', withRun('pnpm build\rrm a'), ['check', 'run'], /single line/],
+    ['run이 501자인 command', withRun('a'.repeat(501)), ['check', 'run'], /500 characters/],
+    ['check가 없는 test', { verifyBy: 'test' }, ['check'], /"test" requires check/],
+    ['check가 빈 test', { verifyBy: 'test', check: ' ' }, ['check'], /"test" requires check/],
+    ['check가 객체인 test', { verifyBy: 'test', check: buildCheck }, ['check'], /non-empty string/],
+  ])('%s를 거른다', (_name, fields, path, message) => {
+    const issue = issueOf(['가', { criterion: '나', ...fields }]);
+    expect(issue.path).toEqual([1, ...path]);
+    expect(issue.message).toMatch(message);
+  });
+
+  it('judge가 exit-code나 human이 아니면 거른다', () => {
+    const ac = { criterion: '가', verifyBy: 'command', check: { run: 'pnpm build', judge: 'llm' } };
+    expect(acceptanceCriteriaSchema.safeParse([ac]).success).toBe(false);
+  });
+
+  it('run이 딱 500자면 받는다', () => {
+    const run = 'a'.repeat(500);
+    const [ac] = acceptanceCriteriaSchema.parse([{ criterion: '가', ...withRun(run) }]);
+    expect(ac!.check).toEqual({ run, judge: 'exit-code' });
+  });
+});
+
+describe('storedAcceptanceCriteriaSchema', () => {
+  it('새 입력이면 거를 AC도 읽고 빈 배열도 받는다', () => {
+    const stored = [
+      '옛 문자열',
+      { id: 'AC-2', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+      { id: 'AC-3', criterion: 'check가 없다', verifyBy: 'command' },
+    ];
+    expect(storedAcceptanceCriteriaSchema.parse(stored)).toEqual([
+      { id: 'AC-1', criterion: '옛 문자열', verifyBy: 'manual' },
+      { id: 'AC-2', criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
+      { id: 'AC-3', criterion: 'check가 없다', verifyBy: 'manual' },
+    ]);
+    expect(storedAcceptanceCriteriaSchema.parse([])).toEqual([]);
+  });
+});
+
+describe('describeCriteriaFixes', () => {
+  const fixesOf = (inputs: AcceptanceCriterionInput[]): string[] =>
+    describeCriteriaFixes(inputs, acceptanceCriteriaSchema.parse(inputs));
+
+  it('고친 게 없으면 빈 배열이다', () => {
+    expect(
+      fixesOf([
+        { criterion: '가', verifyBy: 'manual' },
+        { criterion: '나', verifyBy: 'command', check: buildCheck },
+        { criterion: '다', verifyBy: 'test', check: 'a.test.ts > 다' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('고친 방식마다 한 줄에 그 AC id를 모은다', () => {
+    const warnings = fixesOf([
+      '문자열',
+      { criterion: 'verifyBy 없음' },
+      { criterion: 'check 달린 manual', verifyBy: 'manual', check: 'pnpm build' },
+      { criterion: '문자열 check', verifyBy: 'command', check: 'pnpm build' },
+      { criterion: 'judge 없음', verifyBy: 'command', check: { run: 'pnpm build' } },
+    ]);
+    expect(warnings).toEqual([
+      expect.stringMatching(/^AC-1, AC-2: .*manual/),
+      expect.stringMatching(/^AC-3: .*check/),
+      expect.stringMatching(/^AC-4: .*exit-code/),
+      expect.stringMatching(/^AC-5: .*judge/),
+    ]);
+  });
+
+  it('verifyBy 없이 check만 있는 AC는 두 가지로 알린다', () => {
+    const warnings = fixesOf([{ criterion: '가', check: 'pnpm build' }]);
+    expect(warnings).toHaveLength(2);
+    for (const line of warnings) expect(line).toMatch(/^AC-1: /);
   });
 });
 
@@ -101,11 +198,11 @@ describe('mergeCriteriaPatch', () => {
   it('현재 AC 문장과 글자까지 같은 문자열은 그 AC의 id와 verifyBy, check를 그대로 남긴다', () => {
     const current: AcceptanceCriterion[] = [
       { id: 'AC-1', criterion: '가', verifyBy: 'manual' },
-      { id: 'AC-2', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+      { id: 'AC-2', criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
     ];
     const { next, changes } = mergeCriteriaPatch(current, ['빌드된다', '가'], 2);
     expect(next).toEqual([
-      { id: 'AC-2', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+      { id: 'AC-2', criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
       { id: 'AC-1', criterion: '가', verifyBy: 'manual' },
     ]);
     expect(changes).toEqual({ added: [], removed: [], modified: [] });
@@ -119,7 +216,7 @@ describe('mergeCriteriaPatch', () => {
 
   it('id로 고친 AC는 빠진 verifyBy와 check를 물려받고 modified에 오른다', () => {
     const current: AcceptanceCriterion[] = [
-      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
     ];
     const { next, changes } = mergeCriteriaPatch(
       current,
@@ -127,14 +224,14 @@ describe('mergeCriteriaPatch', () => {
       1,
     );
     expect(next).toEqual([
-      { id: 'AC-1', criterion: '빌드가 통과한다', verifyBy: 'command', check: 'pnpm build' },
+      { id: 'AC-1', criterion: '빌드가 통과한다', verifyBy: 'command', check: buildCheck },
     ]);
     expect(changes.modified).toEqual(['AC-1']);
   });
 
   it('verifyBy를 바꾸면 예전 check는 물려받지 않는다', () => {
     const current: AcceptanceCriterion[] = [
-      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
     ];
     const { next } = mergeCriteriaPatch(
       current,
@@ -142,6 +239,46 @@ describe('mergeCriteriaPatch', () => {
       1,
     );
     expect(next).toEqual([{ id: 'AC-1', criterion: '빌드된다', verifyBy: 'manual' }]);
+  });
+
+  it('같은 command AC에서 judge를 빼고 run만 고치면 현재 judge를 물려받는다', () => {
+    const current: AcceptanceCriterion[] = [
+      {
+        id: 'AC-1',
+        criterion: '문구가 자연스럽다',
+        verifyBy: 'command',
+        check: { run: 'pnpm demo', judge: 'human' },
+      },
+    ];
+    for (const check of ['pnpm demo --all', { run: 'pnpm demo --all' }]) {
+      const patch = [{ id: 'AC-1', criterion: '문구가 자연스럽다', check }];
+      const { next, changes } = mergeCriteriaPatch(current, patch, 1);
+      expect(next[0]!.check).toEqual({ run: 'pnpm demo --all', judge: 'human' });
+      expect(changes.modified).toEqual(['AC-1']);
+    }
+  });
+
+  it('check 내용이 같으면 새 객체로 보내도 고친 AC로 치지 않는다', () => {
+    const current: AcceptanceCriterion[] = [
+      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: buildCheck },
+    ];
+    const patch = [{ id: 'AC-1', criterion: '빌드된다', check: { ...buildCheck } }];
+    expect(mergeCriteriaPatch(current, patch, 1).changes.modified).toEqual([]);
+  });
+
+  it('물려받은 뒤에도 생성 규칙에 걸리는 check는 거부한다', () => {
+    const entries: AcceptanceCriterionInput[] = [
+      { id: 'AC-1', criterion: '가', verifyBy: 'command' },
+      { criterion: '나', verifyBy: 'command', check: { run: 'pnpm build\nrm a' } },
+      { criterion: '다', verifyBy: 'test' },
+    ];
+    const errors = findCriteriaPatchErrors(threeAcs(), entries);
+    expect(errors).toEqual([
+      expect.stringMatching(/^acceptanceCriteria\[0\]\.check: /),
+      expect.stringMatching(/^acceptanceCriteria\[1\]\.check\.run: .*single line/),
+      expect.stringMatching(/^acceptanceCriteria\[2\]\.check: /),
+    ]);
+    expect(() => mergeCriteriaPatch(threeAcs(), entries, 3)).toThrow(/single line/);
   });
 
   it('현재 스펙에 없는 id는 그 id를 오류 문구에 싣고 거부한다', () => {

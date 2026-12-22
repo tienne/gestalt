@@ -9,7 +9,7 @@ import type { IHostAdapter } from '../../host-adapter.js';
 import { formatPlanError, stripContextPrompts } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-labels.js';
-import { specSchema } from '#engine/spec/schema.js';
+import { specSchema, storedSpecSchema } from '#engine/spec/schema.js';
 import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';
 import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
 import type { DependencyWarning } from '#engine/execute/dependency-check.js';
@@ -100,7 +100,7 @@ export function handlePrepareConductor(
       if (candidates.length > 1)
         return formatError('실행 세션이 여러 개예요. 세션이나 계획 ID를 골라 주세요');
       session = candidates[0];
-      if (session && spec && !isDeepStrictEqual(specSchema.parse(session.spec), spec))
+      if (session && spec && !isDeepStrictEqual(storedSpecSchema.parse(session.spec), spec))
         return formatError('저장된 실행 세션의 Spec 내용이 선택한 Spec과 달라요');
       if (!session && spec) {
         if (!target) {

@@ -1,11 +1,14 @@
-import type { AcceptanceCriterion, AcVerifyBy } from './types.js';
+import type { AcceptanceCriterion, AcJudge, AcVerification } from './types.js';
 
 // AC 레코드를 다루는 순수 함수. core의 lateral 프롬프트와 engine이 같이 써야 해서 core에 둔다.
 // Zod 입력 스키마와 패치 머지는 engine의 spec/acceptance-criteria.ts에 있다.
 
 export const AC_ID_PATTERN = /^AC-[1-9]\d*$/;
 
-const VERIFY_BY: readonly AcVerifyBy[] = ['test', 'command', 'manual'];
+/** command AC의 run 최대 길이 */
+export const AC_RUN_MAX_LENGTH = 500;
+
+const DEFAULT_JUDGE: AcJudge = 'exit-code';
 
 /** 'AC-12' → 12. 꼴이 안 맞으면 null */
 export function acIdNumber(id: string): number | null {
@@ -34,17 +37,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function toRecordFields(item: unknown): Omit<AcceptanceCriterion, 'id'> | null {
+/** command AC의 run으로 쓸 수 없는 이유. 쓸 수 있으면 null */
+export function acRunProblem(run: string): string | null {
+  if (run.trim() === '') return 'must not be empty';
+  if (/[\r\n]/.test(run)) return 'must be a single line';
+  if (run.length > AC_RUN_MAX_LENGTH) {
+    return `must be ${AC_RUN_MAX_LENGTH} characters or fewer (got ${run.length})`;
+  }
+  return null;
+}
+
+function toCommandVerification(check: unknown): AcVerification | null {
+  const { run, judge = DEFAULT_JUDGE } = isRecord(check) ? check : { run: check };
+  if (typeof run !== 'string' || acRunProblem(run) !== null) return null;
+  if (judge !== 'exit-code' && judge !== 'human') return null;
+  return { verifyBy: 'command', check: { run, judge } };
+}
+
+/**
+ * 어떤 값이 와도 저장할 수 있는 검증 방법으로 바꾼다. 던지지 않는다.
+ *
+ * - command의 문자열 check는 { run, judge: 'exit-code' }가 되고 빠진 judge도 'exit-code'다.
+ * - verifyBy를 모르거나 check가 그 방법에 못 쓰는 값이면 manual이다. manual은 check를 버린다.
+ *
+ * 새 입력은 engine의 스키마가 먼저 거절하므로 뒤 규칙은 이미 저장된 스펙을 읽을 때만 걸린다.
+ */
+export function toAcVerification(verifyBy: unknown, check: unknown): AcVerification {
+  if (verifyBy === 'test' && typeof check === 'string' && check.trim() !== '') {
+    return { verifyBy, check };
+  }
+  const command = verifyBy === 'command' ? toCommandVerification(check) : null;
+  return command ?? { verifyBy: 'manual' };
+}
+
+function toRecordFields(item: unknown): ({ criterion: string } & AcVerification) | null {
   if (typeof item === 'string') return { criterion: item, verifyBy: 'manual' };
   if (!isRecord(item) || typeof item.criterion !== 'string') return null;
-  const verifyBy = VERIFY_BY.includes(item.verifyBy as AcVerifyBy)
-    ? (item.verifyBy as AcVerifyBy)
-    : 'manual';
-  return {
-    criterion: item.criterion,
-    verifyBy,
-    ...(typeof item.check === 'string' ? { check: item.check } : {}),
-  };
+  return { criterion: item.criterion, ...toAcVerification(item.verifyBy, item.check) };
 }
 
 /**
@@ -54,7 +83,7 @@ function toRecordFields(item: unknown): Omit<AcceptanceCriterion, 'id'> | null {
  * - 꼴이 맞는 id를 단 객체는 그 id를 쓴다. 겹치면 뒤의 것은 id가 없는 것으로 본다.
  * - 나머지 i번째 항목은 AC-<i+1>을 받는다. 옛 세션의 순번과 id가 같은 AC를 가리키게 하려는 것이다.
  * - 그 번호를 다른 항목이 이미 썼으면 배열에서 쓴 가장 큰 번호 다음부터 차례로 받는다.
- * - verifyBy가 없거나 모르는 값이면 manual이다.
+ * - verifyBy와 check는 toAcVerification을 따른다.
  */
 export function normalizeAcceptanceCriteria(raw: unknown): AcceptanceCriterion[] {
   if (!Array.isArray(raw)) return [];
@@ -95,6 +124,13 @@ export function normalizeSpec<T extends { acceptanceCriteria: unknown }>(
   return { ...spec, acceptanceCriteria: normalizeAcceptanceCriteria(spec.acceptanceCriteria) };
 }
 
+/** check를 한 줄 글로. 사람이 판정하는 명령에만 judge를 덧붙인다. check가 없으면 null */
+export function formatAcCheck(ac: AcVerification): string | null {
+  if (ac.verifyBy === 'test') return ac.check;
+  if (ac.verifyBy !== 'command') return null;
+  return ac.check.judge === 'human' ? `${ac.check.run}, judge: human` : ac.check.run;
+}
+
 /**
  * 프롬프트에 싣는 AC 한 줄. 모든 프롬프트가 이 함수로 AC를 찍는다.
  * 순번과 id를 같이 보여 줘서 acIndex만 아는 옛 스킬과 id를 쓰는 새 스킬이 둘 다 읽을 수 있다.
@@ -103,6 +139,7 @@ export function normalizeSpec<T extends { acceptanceCriteria: unknown }>(
  * // → '[0] AC-1 (manual) 만료 토큰은 401'
  */
 export function formatAcLine(ac: AcceptanceCriterion, index: number): string {
-  const method = ac.check ? `${ac.verifyBy}: ${ac.check}` : ac.verifyBy;
+  const check = formatAcCheck(ac);
+  const method = check === null ? ac.verifyBy : `${ac.verifyBy}: ${check}`;
   return `[${index}] ${ac.id} (${method}) ${ac.criterion}`;
 }

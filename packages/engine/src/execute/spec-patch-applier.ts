@@ -1,5 +1,5 @@
 import type { AcChanges, Spec, SpecPatch, SpecDelta } from '#core/core/types.js';
-import { maxAcIdNumber, mergeCriteriaPatch } from '../spec/acceptance-criteria.js';
+import { formatAcCheck, maxAcIdNumber, mergeCriteriaPatch } from '../spec/acceptance-criteria.js';
 
 /**
  * Spec Patch Applier — 검증 완료된 패치를 현재 Spec에 머지한다.
@@ -110,9 +110,10 @@ function serializeComparable(spec: Spec): string {
     goal: spec.goal,
     constraints: spec.constraints,
     // 문장과 검사만 비교한다. id와 verifyBy 같은 칸 이름이 토큰에 섞이면 유사도가 문자열 AC 시절과 달라진다
-    acceptanceCriteria: spec.acceptanceCriteria.map((ac) =>
-      ac.check ? `${ac.criterion} ${ac.check}` : ac.criterion,
-    ),
+    acceptanceCriteria: spec.acceptanceCriteria.map((ac) => {
+      const check = formatAcCheck(ac);
+      return check === null ? ac.criterion : `${ac.criterion} ${check}`;
+    }),
     ontologySchema: spec.ontologySchema,
   });
 }

@@ -258,7 +258,7 @@ export const executeInputSchema = guardObject(
         version: z.string(),
         goal: z.string(),
         constraints: z.array(z.string()),
-        // 옛 문자열 AC는 여기서 { id: 'AC-<순번+1>', criterion, verifyBy: 'manual' }로 바뀐다
+        // 옛 문자열 AC는 여기서 { id: 'AC-<순번+1>', criterion, verifyBy: 'manual' }로 바뀌고 check가 규칙에 안 맞는 AC는 거절된다
         acceptanceCriteria: acceptanceCriteriaSchema,
         ontologySchema: z.object({
           entities: z.array(ontologyEntitySchema),

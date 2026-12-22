@@ -60,6 +60,15 @@ describe('AC id와 evolve 패치', () => {
     expect(r.value.executeContext.planningPrompt).toContain('[0] AC-1 (manual) AC0');
   });
 
+  it('생성 때와 같은 규칙에 걸리는 check를 담은 패치는 거부한다', () => {
+    const { sessionId } = fx.plannedSession();
+    const r = fx.engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: ['AC0', { criterion: '빌드된다', verifyBy: 'command' }],
+    });
+    expect(isErr(r)).toBe(true);
+    if (isErr(r)) expect(r.error.message).toContain('requires check');
+  });
+
   it('AC-2를 뺀 패치 뒤 AC-1, AC-3이 남고 다음 패치의 새 AC는 AC-4를 받는다', () => {
     const { sessionId } = fx.plannedSession();
 
@@ -105,7 +114,12 @@ describe('AC id와 evolve 패치', () => {
     const { sessionId } = fx.plannedSession(undefined, spec);
     const next = patch(sessionId, { acceptanceCriteria: ['빌드가 통과한다', 'AC2 고침'] });
     expect(next.acceptanceCriteria).toEqual([
-      { id: 'AC-2', criterion: '빌드가 통과한다', verifyBy: 'command', check: 'pnpm build' },
+      {
+        id: 'AC-2',
+        criterion: '빌드가 통과한다',
+        verifyBy: 'command',
+        check: { run: 'pnpm build', judge: 'exit-code' },
+      },
       { id: 'AC-4', criterion: 'AC2 고침', verifyBy: 'manual' },
     ]);
   });
@@ -166,6 +180,34 @@ describe('옛 이벤트 재생', () => {
       { id: 'AC-1', criterion: 'AC0', verifyBy: 'manual' },
       { id: 'AC-2', criterion: 'AC1', verifyBy: 'manual' },
       { id: 'AC-3', criterion: 'AC2', verifyBy: 'manual' },
+    ]);
+  });
+
+  it('문자열 check로 저장된 세션을 읽으면 { run, judge } 꼴이 된다', () => {
+    const sessionId = `text-check-${randomUUID()}`;
+    const spec = {
+      ...legacySpec(),
+      acceptanceCriteria: [
+        { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+        { id: 'AC-2', criterion: 'check가 없다', verifyBy: 'command' },
+      ],
+    };
+    fx.store.append(EXECUTE_AGGREGATE_TYPE, sessionId, EventType.EXECUTE_SESSION_STARTED, {
+      specId: 'legacy-spec',
+      goal: spec.goal,
+      acCount: 2,
+      spec,
+    });
+
+    const session = new ExecuteSessionRepository(fx.store).reconstruct(sessionId);
+    expect(session!.spec.acceptanceCriteria).toEqual([
+      {
+        id: 'AC-1',
+        criterion: '빌드된다',
+        verifyBy: 'command',
+        check: { run: 'pnpm build', judge: 'exit-code' },
+      },
+      { id: 'AC-2', criterion: 'check가 없다', verifyBy: 'manual' },
     ]);
   });
 });

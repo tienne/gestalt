@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  AC_RUN_MAX_LENGTH,
   acIdNumber,
   formatAcLine,
   maxAcIdNumber,
@@ -16,12 +17,55 @@ describe('normalizeAcceptanceCriteria', () => {
   });
 
   it('레코드의 id와 verifyBy, check를 그대로 둔다', () => {
-    const ac = { id: 'AC-7', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' };
-    expect(normalizeAcceptanceCriteria([ac])).toEqual([ac]);
+    const acs = [
+      {
+        id: 'AC-7',
+        criterion: '빌드된다',
+        verifyBy: 'command',
+        check: { run: 'pnpm build', judge: 'human' },
+      },
+      { id: 'AC-8', criterion: '401을 준다', verifyBy: 'test', check: 'a.test.ts > 401' },
+    ];
+    expect(normalizeAcceptanceCriteria(acs)).toEqual(acs);
+  });
+
+  it('command의 문자열 check와 빠진 judge는 exit-code 판정으로 채운다', () => {
+    const check = { run: 'pnpm build', judge: 'exit-code' };
+    expect(
+      normalizeAcceptanceCriteria([
+        { criterion: '가', verifyBy: 'command', check: 'pnpm build' },
+        { criterion: '나', verifyBy: 'command', check: { run: 'pnpm build' } },
+      ]),
+    ).toEqual([
+      { id: 'AC-1', criterion: '가', verifyBy: 'command', check },
+      { id: 'AC-2', criterion: '나', verifyBy: 'command', check },
+    ]);
+  });
+
+  it.each([
+    ['check가 없는 test', { verifyBy: 'test' }],
+    ['check가 객체인 test', { verifyBy: 'test', check: { run: 'pnpm test' } }],
+    ['check가 없는 command', { verifyBy: 'command' }],
+    ['run이 빈 command', { verifyBy: 'command', check: '  ' }],
+    ['run이 여러 줄인 command', { verifyBy: 'command', check: 'pnpm build\nrm a' }],
+    [
+      'run이 너무 긴 command',
+      { verifyBy: 'command', check: { run: 'a'.repeat(AC_RUN_MAX_LENGTH + 1) } },
+    ],
+    ['모르는 judge', { verifyBy: 'command', check: { run: 'pnpm build', judge: 'robot' } }],
+    ['check가 달린 manual', { verifyBy: 'manual', check: 'pnpm build' }],
+  ])('%s은 던지지 않고 check 없는 manual로 읽는다', (_name, fields) => {
+    expect(normalizeAcceptanceCriteria([{ criterion: '가', ...fields }])).toEqual([
+      { id: 'AC-1', criterion: '가', verifyBy: 'manual' },
+    ]);
   });
 
   it('이미 정규화된 배열을 다시 넣어도 결과가 같다', () => {
-    const once = normalizeAcceptanceCriteria(['가', { criterion: '나', verifyBy: 'test' }]);
+    const once = normalizeAcceptanceCriteria([
+      '가',
+      { criterion: '나', verifyBy: 'test' },
+      { criterion: '다', verifyBy: 'command', check: 'pnpm build' },
+    ]);
     expect(normalizeAcceptanceCriteria(once)).toEqual(once);
   });
 
@@ -106,13 +150,28 @@ describe('formatAcLine', () => {
   });
 
   it('check가 있으면 검증 방식 옆에 붙인다', () => {
+    const base = { id: 'AC-2', criterion: '빌드된다' };
+    expect(formatAcLine({ ...base, verifyBy: 'test', check: 'a.test.ts > 가' }, 1)).toBe(
+      '[1] AC-2 (test: a.test.ts > 가) 빌드된다',
+    );
+    expect(
+      formatAcLine(
+        { ...base, verifyBy: 'command', check: { run: 'pnpm build', judge: 'exit-code' } },
+        1,
+      ),
+    ).toBe('[1] AC-2 (command: pnpm build) 빌드된다');
+  });
+
+  it('사람이 판정하는 명령은 judge도 적는다', () => {
     const line = formatAcLine(
-      { id: 'AC-2', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+      {
+        id: 'AC-2',
+        criterion: '문구가 자연스럽다',
+        verifyBy: 'command',
+        check: { run: 'pnpm demo', judge: 'human' },
+      },
       1,
     );
-    expect(line).toContain('[1] AC-2');
-    expect(line).toContain('command');
-    expect(line).toContain('pnpm build');
-    expect(line).toContain('빌드된다');
+    expect(line).toBe('[1] AC-2 (command: pnpm demo, judge: human) 문구가 자연스럽다');
   });
 });
