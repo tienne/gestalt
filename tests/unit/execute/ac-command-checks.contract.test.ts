@@ -18,6 +18,7 @@ import {
   rejectPendingCommand,
 } from '#engine/execute/command-trust/pending.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
 import {
   createRepo,
   type FixtureRepo,
@@ -668,6 +669,90 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       });
       expect(patched.error).toBeUndefined();
       await expectRejudged(sessionId, patched.impactedTaskIds!);
+    });
+
+    describe('재실행할 태스크가 없을 때', () => {
+      const constraintsOnly = { constraints: ['빌드는 5분 안에 끝난다'] };
+
+      function patchConstraints(sessionId: string) {
+        return call({ action: 'evolve_patch', sessionId, specPatch: constraintsOnly });
+      }
+
+      async function patchedAfterFailure(): Promise<string> {
+        const sessionId = await failedOnce();
+        await call({ action: 'evolve', sessionId });
+        const patched = await patchConstraints(sessionId);
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        return sessionId;
+      }
+
+      async function expectRefused(sessionId: string) {
+        const patched = await patchConstraints(sessionId);
+        expect(patched).toMatchObject({ status: 'patch_applied', impactedTaskIds: [] });
+        expect(patched).not.toHaveProperty('nextAction');
+        expect((await evaluate(sessionId)).error).toContain('Cannot start evaluation');
+        const replayed = new PassthroughExecuteEngine(fx.store).startEvaluation(
+          sessionId,
+          repo.root,
+        );
+        expect(replayed.ok).toBe(false);
+      }
+
+      it('다시 평가해 검사가 통과하면 성공이다', async () => {
+        const sessionId = await patchedAfterFailure();
+        const passed = await finish(sessionId, await evaluate(sessionId));
+        expect(passed.acCheckRuns![0]).toMatchObject({ result: 'passed' });
+        expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe('success');
+      });
+
+      it('다시 평가해도 검사가 실패하면 성공이 아니다', async () => {
+        const sessionId = await patchedAfterFailure();
+        const failed = await finish(sessionId, await evaluate(sessionId), { 'AC-1': 1 });
+        expect(failed.nextAction).toBe('evolve');
+        expect((await call({ action: 'evolve', sessionId })).terminationReason).not.toBe('success');
+      });
+
+      it('이벤트로 다시 읽은 세션도 재평가를 받는다', async () => {
+        const sessionId = await patchedAfterFailure();
+        const reloaded = new PassthroughExecuteEngine(fx.store);
+        const { status, evolveStage } = fx.engine.getSession(sessionId);
+        expect(reloaded.getSession(sessionId)).toMatchObject({ status, evolveStage });
+        const started = reloaded.startEvaluation(sessionId, repo.root);
+        expect(started.ok && started.value.stage).toBe('structural');
+      });
+
+      it('패치하지 않은 completed 세션은 평가를 거절한다', async () => {
+        const sessionId = await failedOnce();
+        expect((await evaluate(sessionId)).error).toContain('Cannot start evaluation');
+      });
+
+      it('성공 기준을 넘긴 세션은 evolve로 닫기 전에도 닫은 뒤에도 거절한다', async () => {
+        const { sessionId } = await executing([commandAc(TRUSTED)]);
+        await finish(sessionId, await evaluate(sessionId));
+        await expectRefused(sessionId);
+
+        const { sessionId: closed } = await executing([commandAc(TRUSTED)]);
+        await finish(closed, await evaluate(closed));
+        expect((await call({ action: 'evolve', sessionId: closed })).terminationReason).toBe(
+          'success',
+        );
+        await expectRefused(closed);
+      });
+
+      it('호출자가 그만둔 세션은 거절한다', async () => {
+        const sessionId = await failedOnce();
+        await call({ action: 'evolve', sessionId, terminateReason: 'caller' });
+        await expectRefused(sessionId);
+      });
+
+      it('hard cap으로 끝난 세션은 거절한다', async () => {
+        const sessionId = await failedOnce();
+        new ExecuteSessionManager(fx.store).terminate(sessionId, 'hard_cap');
+        const reloaded = new PassthroughExecuteEngine(fx.store);
+        const patched = reloaded.submitSpecPatch(sessionId, constraintsOnly);
+        expect(patched.ok && patched.value.impactedTaskIds).toEqual([]);
+        expect(reloaded.startEvaluation(sessionId, repo.root).ok).toBe(false);
+      });
     });
 
     it('evolve를 그만둔 응답에도 기다리는 결정이 실린다', async () => {
