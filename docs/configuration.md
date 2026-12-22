@@ -618,7 +618,7 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 - 빌드 파일: Makefile 타깃(`make <타깃>`), justfile 레시피(`just <레시피>`)와 각 본문의 명령, Dockerfile의 `RUN` 명령
 - 소스: JavaScript와 TypeScript 파일의 `execSync('...')` 문자열
 
-heredoc 본문과 Makefile의 `define` 블록은 명령으로 안 읽는다. `define`은 탭으로 들여 쓴 것도 블록으로 본다. 그래서 레시피 안에 `define 이름`으로 시작하는 줄이 있으면 그 뒤도 `endef`까지 안 읽는다.
+heredoc 본문은 명령으로 안 읽는다. Makefile은 `define`으로 시작하는 줄이 나오면 `endef`가 있어도 거기서부터 파일 끝까지 안 읽는다. `override define`처럼 앞에 말이 붙거나 탭으로 들여 쓴 줄도 같다. `define` 뒤에 있는 타깃을 자동으로 믿게 하려면 `trustedCommands`에 적는다.
 
 따옴표나 괄호가 줄 안에서 안 닫히거나 `$((1 << 2))`처럼 heredoc인지 확실하지 않은 줄이 나오면 그 뒤는 명령인지 문자열인지 알 수 없어서 파일 끝까지 건너뛴다. 다만 다음 파일은 건너뛰는 범위가 다르다.
 
