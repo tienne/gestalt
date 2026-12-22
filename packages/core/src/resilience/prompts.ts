@@ -163,7 +163,7 @@ ${historySummary}
 Apply your lateral thinking strategy and generate a Spec patch. Respond with ONLY a JSON object:
 {
   "specPatch": {
-    "acceptanceCriteria": [{"id": "AC-1", "criterion": "kept or modified AC", "verifyBy": "manual"}, {"criterion": "new AC", "verifyBy": "manual"}],
+    "acceptanceCriteria": [{"id": "AC-1", "criterion": "kept or modified AC"}, {"criterion": "new AC", "verifyBy": "manual"}],
     "constraints": ["updated constraints if changed"],
     "ontologySchema": {
       "entities": [{"name": "...", "description": "...", "attributes": ["..."]}],
@@ -177,6 +177,7 @@ Rules:
 - Only include specPatch fields that need to change
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
 - acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
+- acceptanceCriteria: for a kept criterion, omit verifyBy and check so the current values are preserved. For a modified criterion, omit them only if the current check still verifies the new sentence. Otherwise send the updated verifyBy and check. Never downgrade verifyBy to manual just to make a criterion pass
 - ontologySchema: must include ALL existing entities/relations + any new ones
 - An existing entity may omit description/attributes to keep them as is (give an empty value to clear)
 - Your approach MUST differ from previous evolution attempts`;
