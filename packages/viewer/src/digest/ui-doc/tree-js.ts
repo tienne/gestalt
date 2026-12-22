@@ -10,7 +10,14 @@ const SPEC = Object.fromEntries(
       props: Object.fromEntries(
         Object.entries(c.props).map(([p, s]) => [
           p,
-          { t: s.type, ...(s.values ? { v: s.values } : {}) },
+          {
+            t: s.type,
+            ...(s.values ? { v: s.values } : {}),
+            ...(s.shape ? { s: s.shape } : {}),
+            ...(s.required ? { q: 1 } : {}),
+            // 크게 보여 줄 값 하나는 비었으면 '–'로 그린다
+            ...(s.shown && (s.type === 'number' || s.shape === 'one') ? { n: 1 } : {}),
+          },
         ]),
       ),
     },
@@ -20,14 +27,17 @@ const SPEC = Object.fromEntries(
 /**
  * Worker가 보낸 트리를 다시 검증하고 그릴 요소로 바꾼다. 브라우저와 Node(정적 화면)가 같은 글자를 돌린다.
  * 태그와 속성, 클래스는 모두 여기서 정하고 트리에서 온 값은 글자나 검사를 마친 숫자로만 쓴다.
- * 그래서 트리에 HTML 문자열이 들어와도 글자로 보일 뿐이다
+ * 그래서 트리에 HTML 문자열이 들어와도 글자로 보일 뿐이다.
+ *
+ * 필수 값이 빠지거나 잘못된 요소는 그 요소만 오류 상자로 바꾸고 선택 값은 버려서 기본값으로 그린다.
+ * `issues`를 넘기면 어느 줄의 무엇이 잘못됐는지 거기에 모은다. 저장하기 전 검사가 이걸로 거절한다
  */
 export const UI_TREE_JS = `
 var UI_SPEC = ${JSON.stringify(SPEC)};
 var UI_ORIGIN = ${JSON.stringify(PROVENANCE_LABEL)};
 function uiHas(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
-function uiCheckTree(raw) {
+function uiCheckTree(raw, issues) {
   if (typeof raw !== 'string' || raw.length > ${UI_LIMITS.treeChars}) throw new Error('트리가 너무 크거나 글자가 아니다');
   var got = JSON.parse(raw), count = 0;
   if (!got || !Array.isArray(got.tree)) return null;
@@ -43,26 +53,45 @@ function uiCheckTree(raw) {
     Object.keys(v).slice(0, 40).forEach(function (k) { out[k] = data(v[k], depth + 1); });
     return out;
   }
+  function none(v) { return v === null || v === undefined; }
+  function word(v) { return typeof v === 'string' || typeof v === 'number'; }
+  function dict(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  /** 배열의 항목마다 맞아야 하는 꼴 */
+  var ITEMS = {
+    texts: ['글 배열', word],
+    steps: ['글이나 {title, body} 배열', function (x) { return word(x) || dict(x) && word(x.title) && (none(x.body) || word(x.body)); }],
+    rows: ['객체 배열', dict],
+    options: ['글이나 {value, label} 배열', function (x) { return word(x) || dict(x) && word(x.value) && (none(x.label) || word(x.label)); }],
+    columns: ['{key, label, unit?, digits?} 배열', function (x) {
+      return dict(x) && word(x.key) && (none(x.label) || word(x.label)) && (none(x.unit) || typeof x.unit === 'string') && (none(x.digits) || typeof x.digits === 'number');
+    }]
+  };
+  /** 값이 명세와 다르면 있어야 할 꼴을, 맞으면 빈 글자를 돌려준다 */
+  function want(s, v) {
+    if (s.t === 'fn') return v && typeof v.$fn === 'string' && v.$fn.length < 400 ? '' : '함수';
+    if (s.t === 'enum') return s.v.indexOf(v) >= 0 ? '' : s.v.join(', ') + ' 가운데 하나';
+    if (s.t === 'number') return typeof v === 'number' && isFinite(v) ? '' : '숫자';
+    if (s.t === 'boolean') return typeof v === 'boolean' ? '' : '참거짓';
+    if (s.t === 'string' || s.t === 'text') return word(v) ? '' : '글자';
+    if (s.s === 'one') return word(v) ? '' : '글자나 숫자 하나';
+    var items = ITEMS[s.s || s.t];
+    return !items || Array.isArray(v) && v.every(items[1]) ? '' : items[0];
+  }
   function prop(s, v) {
-    if (v === null || v === undefined) return undefined;
-    if (s.t === 'fn') return typeof v.$fn === 'string' && v.$fn.length < 400 ? { $fn: v.$fn } : undefined;
-    if (s.t === 'enum') return s.v.indexOf(v) >= 0 ? v : undefined;
-    if (s.t === 'number') return typeof v === 'number' && isFinite(v) ? v : undefined;
-    if (s.t === 'boolean') return v === true;
-    if (s.t === 'string' || s.t === 'text') return typeof v === 'object' ? undefined : str(v);
+    if (s.t === 'fn') return { $fn: v.$fn };
+    if (s.t === 'string' || s.t === 'text') return str(v);
     if (s.t === 'data') return data(v, 0);
-    if (!Array.isArray(v)) return [];
+    if (s.t !== 'options' && s.t !== 'columns') return v;
     if (s.t === 'options') {
       return v.slice(0, 8).map(function (o) {
-        var obj = o && typeof o === 'object';
-        return { value: str(obj ? o.value : o), label: str(obj && o.label !== undefined && o.label !== null ? o.label : obj ? o.value : o) };
+        var value = dict(o) ? o.value : o;
+        return { value: str(value), label: str(dict(o) && !none(o.label) ? o.label : value) };
       });
     }
-    return v.slice(0, 12).filter(function (c) { return c && typeof c === 'object'; }).map(function (c) {
+    return v.slice(0, 12).map(function (c) {
       return {
-        key: str(c.key), label: str(c.label === undefined || c.label === null ? c.key : c.label),
-        unit: typeof c.unit === 'string' ? str(c.unit) : '',
-        digits: typeof c.digits === 'number' ? c.digits : undefined
+        key: str(c.key), label: str(none(c.label) ? c.key : c.label),
+        unit: none(c.unit) ? '' : str(c.unit), digits: none(c.digits) ? undefined : c.digits
       };
     });
   }
@@ -80,11 +109,25 @@ function uiCheckTree(raw) {
       if (typeof n.c !== 'string' || !uiHas(UI_SPEC, n.c)) {
         return { k: key, c: '$Error', p: { message: '모르는 요소라 그리지 않았다' }, o: {}, ch: [] };
       }
-      var s = UI_SPEC[n.c], p = {}, from = {};
+      var s = UI_SPEC[n.c], p = {}, from = {}, lost = '';
       var given = n.p && typeof n.p === 'object' ? n.p : {};
       Object.keys(s.props).forEach(function (k) {
-        if (uiHas(given, k)) p[k] = prop(s.props[k], given[k]);
+        var spec = s.props[k], v = uiHas(given, k) ? given[k] : undefined, why = '';
+        if (none(v)) {
+          if (spec.q && !(spec.n && v === null)) why = '꼭 있어야 하는 값이 비었다';
+        } else {
+          var kind = want(spec, v);
+          if (kind) why = kind + '이어야 한다. 받은 값: ' + JSON.stringify(v).slice(0, 80);
+          else p[k] = prop(spec, v);
+        }
+        if (!why) return;
+        var where = n.c + '.' + k;
+        if (issues) issues.push({ code: 'bad_prop', line: typeof n.l === 'number' ? n.l : 0, where: where, message: why });
+        if (spec.q && !lost) lost = where + ': ' + why;
       });
+      // 못 그리는 요소여도 안쪽까지 봐야 고칠 자리를 한 번에 알린다
+      var ch = s.kids ? walk(n.ch, depth + 1).filter(Boolean) : [];
+      if (lost) return { k: key, c: '$Error', p: { message: lost }, o: {}, ch: [] };
       var o = n.o && typeof n.o === 'object' ? n.o : {};
       Object.keys(o).forEach(function (k) {
         if (!uiHas(s.props, k)) return;
@@ -94,7 +137,7 @@ function uiCheckTree(raw) {
           Object.keys(o[k]).slice(0, 40).forEach(function (c) { from[k][c] = origin(o[k][c]); });
         }
       });
-      return { k: key, c: n.c, p: p, o: from, ch: s.kids ? walk(n.ch, depth + 1).filter(Boolean) : [] };
+      return { k: key, c: n.c, l: typeof n.l === 'number' ? n.l : 0, p: p, o: from, ch: ch };
     }).filter(Boolean);
   }
   return walk(got.tree, 0);
@@ -227,6 +270,12 @@ function uiRender(nodes, slots) {
     }
     return null;
   }
+  /** SVG 안에는 오류 상자를 못 넣어서 그림에서 빠진 것들을 모아 그림 아래에 적는다 */
+  function dropped(list, at) {
+    return list.reduce(function (out, c) {
+      return out.concat(c.c === '$Error' ? one({ k: at + c.k, c: c.c, p: c.p }) : dropped(c.ch || [], at + c.k + '/'));
+    }, []);
+  }
   function one(n) {
     if (uiHas(n, 't')) return mark(n.k, typeof n.t === 'number' ? uiNumber(n.t, undefined, n.o) : n.t, n.o) || '';
     var p = n.p, k = n.k, fromRows;
@@ -241,7 +290,7 @@ function uiRender(nodes, slots) {
       case '$Error': return el(k, 'span', { class: 'ud-error', role: 'note' }, ['이 부분은 그리지 못했어요', p.message ? ' (' + p.message + ')' : '']);
       case 'Box': return el(k, 'div', { class: cls('ud-box', [p.direction || 'column', 'gap' + (p.gap === undefined ? 2 : p.gap), p.align && 'a-' + p.align, p.frame && 'frame']) }, kids(n));
       case 'Grid': return el(k, 'div', { class: cls('ud-grid-box', ['c' + (p.columns || 2), 'gap' + (p.gap === undefined ? 2 : p.gap)]) }, kids(n));
-      case 'Scene': return el(k, 'div', { class: 'ud-scene ud-scroll' }, [el('svg', 'svg', { class: 'ud-svg', viewBox: '0 0 ${SCENE_WIDTH} ' + (p.height || ${SCENE_HEIGHT}), role: 'img', 'aria-label': p.label || '' }, n.ch.map(shape))]);
+      case 'Scene': return el(k, 'div', { class: 'ud-scene ud-scroll' }, [el('svg', 'svg', { class: 'ud-svg', viewBox: '0 0 ${SCENE_WIDTH} ' + (p.height || ${SCENE_HEIGHT}), role: 'img', 'aria-label': p.label || '' }, n.ch.map(shape))].concat(dropped(n.ch, 'lost/')));
       case 'Text': return el(k, 'div', { class: cls('ud-text', [p.tone, p.size]) }, kids(n));
       case 'Callout': return el(k, 'div', { class: cls('ud-callout', [p.tone || 'neutral']) }, [p.title ? el('title', 'b', {}, [textProp(n, 'title')]) : null, el('body', 'div', {}, kids(n))]);
       case 'Assumption': return el(k, 'div', { class: 'ud-callout ud-callout-warning' }, [el('title', 'b', {}, ['원문에 없는 가정']), el('body', 'div', {}, kids(n))]);
@@ -334,13 +383,22 @@ export interface UiTreeNode {
   k: string;
   c?: string;
   t?: string | number;
+  /** 문서의 줄 번호 */
+  l?: number;
   p?: Record<string, unknown>;
   o?: unknown;
   ch?: UiTreeNode[];
 }
 
+export interface UiPropIssue {
+  code: 'bad_prop';
+  line: number;
+  where: string;
+  message: string;
+}
+
 interface UiTreeFns {
-  uiCheckTree: (raw: string) => UiTreeNode[] | null;
+  uiCheckTree: (raw: string, issues?: UiPropIssue[]) => UiTreeNode[] | null;
   uiRender: (nodes: UiTreeNode[], slots: number) => (UiVNode | string | null)[];
 }
 

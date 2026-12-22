@@ -66,6 +66,14 @@ const RAW_NODES = `const __render = () => __f(() => [
   __h(5, 5, 'Button', () => ({ onClick: 'window.__pwned=1' }), () => ['글자 핸들러'], {}),
 ]); return __render;`;
 
+/** 저장 전 검사를 거치지 않은 값. 하나를 누르면 필수 값과 선택 값, 그림 안의 값이 같이 잘못된다 */
+const BAD_AFTER_CLICK = `const __render = () => { const [bad, setBad] = useState(false); return __f(() => [
+  __h(1, 1, 'Button', () => ({ onClick: () => setBad(!bad) }), () => ['바꾸기'], {}),
+  __h(2, 2, 'Stat', () => ({ label: '값', value: bad ? { a: 1 } : 7 }), () => [], {}),
+  __h(3, 3, 'Callout', () => ({ tone: bad ? 'pink' : 'info' }), () => ['옆 글'], {}),
+  __h(4, 4, 'Scene', () => ({ label: '점' }), () => [__h(5, 5, 'Dot', () => ({ x: bad ? 'a' : 9, y: 9 }), () => [], {})], {}),
+]); }; return __render;`;
+
 const BUTTON_LOOP = `const __render = () => { const [n, setN] = useState(0); return __f(() => [
   __h(1, 1, 'Button', () => ({ onClick: () => setN(n + 1) }), () => ['더하기'], {}),
   __h(2, 2, 'Button', () => ({ onClick: () => { while (true) {} } }), () => ['멈추기'], {}),
@@ -275,7 +283,36 @@ describe.skipIf(!HAS_BROWSER)('화면 문서를 실제 브라우저에서', { ti
         pwned: window.__pwned === undefined,
       };
     })()`);
-    expect(got).toEqual({ raw: 0, attrs: false, errors: 2, pwned: true });
+    expect(got).toEqual({ raw: 0, attrs: false, errors: 3, pwned: true });
+  });
+
+  it('조작하다 잘못된 값이 나오면 그 요소만 오류로 바꾸고 되돌리면 다시 그린다', async () => {
+    await show((r) => r.plant('s1-1', BAD_AFTER_CLICK));
+    await reach('s1-1', 'live');
+    const read = () =>
+      chrome.eval<Record<string, unknown>>(`(() => {
+        const live = ${ud('s1-1')}.querySelector('.ud-live');
+        return {
+          errors: [...live.querySelectorAll('.ud-error')].map((e) => /\\((\\w+\\.\\w+)/.exec(e.textContent)[1]),
+          stat: live.querySelector('.ud-stat-value')?.textContent ?? null,
+          tone: live.querySelector('.ud-callout').className,
+          dots: live.querySelectorAll('circle').length,
+        };
+      })()`);
+    const press = () => chrome.eval(`${ud('s1-1')}.querySelector('.ud-live button').click()`);
+    const good = { errors: [], stat: '7', tone: 'ud-callout ud-callout-info', dots: 1 };
+    expect(await read()).toEqual(good);
+    await press();
+    await chrome.until(`${ud('s1-1')}.querySelector('.ud-live .ud-error') !== null`);
+    expect(await read()).toEqual({
+      errors: ['Stat.value', 'Dot.x'],
+      stat: null,
+      tone: 'ud-callout ud-callout-neutral',
+      dots: 0,
+    });
+    await press();
+    await chrome.until(`${ud('s1-1')}.querySelector('.ud-live .ud-error') === null`);
+    expect(await read()).toEqual(good);
   });
 
   it('파일로 바로 열면 정적 화면만 보인다', async () => {

@@ -160,6 +160,9 @@ export interface UiBuildResult {
   diagnostics: UiDiagnostic[];
 }
 
+/** 컴파일 오류가 있으면 덩달아 나오는 실행 진단 */
+const FOLLOW_UP_CODES = ['bad_value', 'bad_prop', 'dead_control'];
+
 /**
  * 문서를 컴파일하고 한 번 돌려 본다. 오류가 하나라도 있으면 artifact가 null이다.
  * 컴파일 오류가 있어도 돌려 봐서 고칠 자리를 한 번에 모아 준다
@@ -173,7 +176,7 @@ export async function buildUiDoc(doc: string, values: SourceValues): Promise<UiB
   const compileFailed = compiled.diagnostics.some(isError);
   const ran = compiled.code ? await runUiDoc(compiled.code) : { first: null, diagnostics: [] };
   const later = compileFailed
-    ? ran.diagnostics.filter((d) => d.code !== 'bad_value' && d.code !== 'dead_control')
+    ? ran.diagnostics.filter((d) => !FOLLOW_UP_CODES.includes(d.code))
     : ran.diagnostics;
   const diagnostics = [...compiled.diagnostics, ...later].sort(
     (a, b) => a.line - b.line || a.column - b.column,

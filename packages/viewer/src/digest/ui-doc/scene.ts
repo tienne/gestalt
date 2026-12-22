@@ -31,10 +31,6 @@ interface TextBox {
   y2: number;
 }
 
-interface LinedNode extends UiTreeNode {
-  l?: number;
-}
-
 const textWidth = (s: string, size: number): number =>
   [...s].reduce((sum, c) => sum + (/[ᄀ-ᇿ⺀-鿿가-힯]/.test(c) ? 1 : LATIN_WIDTH), 0) * size;
 
@@ -63,7 +59,7 @@ const crosses = (a: TextBox, b: TextBox): boolean =>
   a.x1 + SLACK < b.x2 && b.x1 + SLACK < a.x2 && a.y1 + SLACK < b.y2 && b.y1 + SLACK < a.y2;
 
 /** 그림 하나의 글자가 화면을 벗어나거나 서로 겹치는지 본다. 모델은 그린 결과를 못 보므로 여기서 알려 준다 */
-function checkScene(scene: LinedNode): SceneIssue[] {
+function checkScene(scene: UiTreeNode): SceneIssue[] {
   const out: SceneIssue[] = [];
   const height = num(scene.p?.height, SCENE_HEIGHT);
   const texts: TextBox[] = [];
@@ -81,7 +77,7 @@ function checkScene(scene: LinedNode): SceneIssue[] {
       );
     }
   };
-  for (const n of (scene.ch ?? []) as LinedNode[]) {
+  for (const n of scene.ch ?? []) {
     const p = n.p ?? {};
     const line = n.l ?? 0;
     const x = num(p.x);
@@ -158,7 +154,7 @@ function checkScene(scene: LinedNode): SceneIssue[] {
 }
 
 export function sceneIssues(nodes: readonly UiTreeNode[]): SceneIssue[] {
-  return (nodes as readonly LinedNode[]).flatMap((n) => {
+  return nodes.flatMap((n) => {
     if (n.c === 'Scene') return checkScene(n);
     if (n.c && SCENE_SHAPES.includes(n.c)) {
       return [

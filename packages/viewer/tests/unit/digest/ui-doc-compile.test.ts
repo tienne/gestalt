@@ -208,6 +208,101 @@ ${body}
     expect(await run(doc('{}'))).toContain('dead_control');
   });
 
+  /** 변수에 담아 컴파일 때는 꼴을 알 수 없게 한다 */
+  const given = (value: string, element: string) =>
+    buildUiDoc(`{@body const v = [${value}][0]}\n\n${element}`, values);
+
+  it.each([
+    ['빠진 필수 값', '{}', '<Stat label="값" value={v.none} />', 'Stat.value'],
+    ['빠진 필수 글', '{}', '<Stat label={v.none} value="가" />', 'Stat.label'],
+    ['숫자 자리의 글자', '"셋"', '<Meter label="값" value={v} max={100} />', 'Meter.value'],
+    ['목록에 없는 이름', '"huge"', '<Text size={v}>글</Text>', 'Text.size'],
+    [
+      '참거짓 자리의 숫자',
+      '1',
+      '<Text>글</Text><Details summary="더" open={v}>글</Details>',
+      'Details.open',
+    ],
+    ['글 자리의 객체', '{}', '<Callout title={v}>글</Callout>', 'Callout.title'],
+    ['글 자리의 참거짓', 'false', '<Callout title={v}>글</Callout>', 'Callout.title'],
+    ['함수 자리의 글자', '"x"', '<Button onClick={v}>누르기</Button>', 'Button.onClick'],
+    ['값 하나 자리의 객체', '{ a: 1 }', '<Stat label="값" value={v} />', 'Stat.value'],
+    ['배열이 아닌 목록', '"가"', '<List items={v} />', 'List.items'],
+    ['목록 안의 객체', '[{ a: 1 }]', '<List items={v} />', 'List.items'],
+    ['제목이 없는 단계', '[{ body: "가" }]', '<Steps items={v} />', 'Steps.items'],
+    [
+      '객체가 아닌 표의 줄',
+      '["가", "나"]',
+      '<Table columns={[{ key: "a", label: "가" }]} rows={v} />',
+      'Table.rows',
+    ],
+    [
+      '키가 없는 열',
+      '[{ label: "가" }]',
+      '<Table columns={v} rows={[{ a: "나" }]} />',
+      'Table.columns',
+    ],
+    [
+      '값이 없는 선택지',
+      '[{ label: "가" }]',
+      '<Choice label="고르기" options={v} value="가" onChange={() => {}} />',
+      'Choice.options',
+    ],
+  ])('저장하지 않고 줄 번호와 함께 알린다: %s', async (_, value, element, where) => {
+    const { artifact, diagnostics } = await given(value, element);
+    expect(diagnostics.filter((d) => d.code === 'bad_prop')).toEqual([
+      expect.objectContaining({
+        severity: 'error',
+        line: 3,
+        message: expect.stringContaining(where),
+      }),
+    ]);
+    expect(artifact).toBeNull();
+  });
+
+  it('바깥 요소가 잘못돼도 안쪽의 잘못된 값까지 같이 알린다', async () => {
+    const { diagnostics } = await given(
+      '{}',
+      '<Details summary={v.none}>\n<Stat label="값" value={v.none} />\n</Details>',
+    );
+    expect(diagnostics.map((d) => [d.code, d.line])).toEqual([
+      ['bad_prop', 3],
+      ['bad_prop', 4],
+    ]);
+  });
+
+  it('조작한 뒤에야 잘못되는 값도 찾는다', async () => {
+    const doc = `{@body const [n, setN] = useState(0)}
+{@body const names = ["하나", "둘"]}
+
+<Slider label="차례" min={0} max={2} value={n} onChange={setN} />
+
+<Stat label={names[n]} value="값" />`;
+    const { artifact, diagnostics } = await buildUiDoc(doc, values);
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'bad_prop',
+        line: 6,
+        message: expect.stringContaining('Slider'),
+      }),
+    ]);
+    expect(artifact).toBeNull();
+  });
+
+  it('숫자로 계산되지 않은 값은 한 번만 알린다', async () => {
+    const { diagnostics } = await given('Number("가")', '<Meter label="값" value={v} max={100} />');
+    expect(diagnostics.map((d) => d.code)).toEqual(['bad_value']);
+  });
+
+  it('비워 둔 선택 값과 비었다고 적은 값은 그대로 받는다', async () => {
+    const { artifact, diagnostics } = await given(
+      'null',
+      '<Stat label="값" value={v} note={v} tone={undefined} />',
+    );
+    expect(diagnostics).toEqual([]);
+    expect(artifact).not.toBeNull();
+  });
+
   it('끝나지 않는 반복을 끊는다', async () => {
     const got = await runUiDoc('const __render = () => { while (true) {} }; return __render;');
     expect(got.first).toBeNull();
@@ -286,6 +381,34 @@ describe('uiCheckTree', () => {
   it('모르는 출처 이름은 버려서 class에 들어가지 않는다', () => {
     const out = draw([{ k: '1', c: 'Text', p: {}, ch: [{ k: 't', t: 5, o: 's" onclick="x()' }] }]);
     expect(out).not.toContain('onclick');
+  });
+
+  it('필수 값이 잘못된 요소만 못 그렸다고 알리고 옆은 그린다', () => {
+    const out = draw([
+      { k: '1', c: 'Stat', p: { label: '값', value: { a: 1 } }, ch: [] },
+      { k: '2', c: 'Meter', p: { label: '막대', max: 9 }, ch: [] },
+      { k: '3', c: 'Callout', p: { title: false, tone: 'pink' }, ch: [{ k: 't', t: '옆 글' }] },
+    ]);
+    expect(out.match(/ud-error/g)).toHaveLength(2);
+    expect(out).toMatch(/Stat\.value.*Meter\.value/);
+    expect(out).toContain('ud-callout-neutral');
+    expect(out).toContain('옆 글');
+    expect(out).not.toContain('false');
+  });
+
+  it('계산이 안 된 값은 빈 표시로 그린다', () => {
+    const out = draw([{ k: '1', c: 'Stat', p: { label: '값', value: null }, ch: [] }]);
+    expect(out).toContain('–');
+    expect(out).not.toContain('ud-error');
+  });
+
+  it('그림 안에서 못 그린 도형은 그림 아래에 알린다', () => {
+    const dot = (k: string, x: unknown) => ({ k, c: 'Dot', p: { x, y: 9 }, ch: [] });
+    const out = draw([
+      { k: '1', c: 'Scene', p: { label: '점' }, ch: [dot('a', 9), dot('b', null)] },
+    ]);
+    expect(out.match(/<circle/g)).toHaveLength(1);
+    expect(out).toMatch(/<\/svg><span class="ud-error".*Dot\.x/);
   });
 
   it('너무 크거나 깊은 트리는 거절한다', () => {

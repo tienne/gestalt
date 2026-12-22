@@ -13,8 +13,12 @@ export type PropType =
   | 'columns'
   | 'options';
 
+/** `data`가 받는 꼴. one은 값 하나, texts는 글 배열, steps는 글이나 {title, body} 배열, rows는 객체 배열 */
+export type DataShape = 'one' | 'texts' | 'steps' | 'rows';
+
 export interface PropSpec {
   type: PropType;
+  shape?: DataShape;
   values?: readonly (string | number)[];
   required?: boolean;
   /** 화면 배치나 조작 범위라 원문 숫자와 대조하지 않는다 */
@@ -151,7 +155,7 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
     help: '크게 보일 값 하나',
     props: {
       label: { type: 'text', required: true },
-      value: { type: 'data', required: true, shown: true },
+      value: { type: 'data', shape: 'one', required: true, shown: true },
       unit: { type: 'text' },
       digits: { type: 'number', layout: true, help: '소수 자릿수' },
       note: { type: 'text' },
@@ -162,7 +166,7 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
     children: 'none',
     help: '글 안에 넣는 값 하나',
     props: {
-      value: { type: 'data', required: true, shown: true },
+      value: { type: 'data', shape: 'one', required: true, shown: true },
       unit: { type: 'text' },
       digits: { type: 'number', layout: true },
     },
@@ -229,7 +233,7 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
     children: 'none',
     help: '글 목록',
     props: {
-      items: { type: 'data', required: true, help: '문자열 배열' },
+      items: { type: 'data', shape: 'texts', required: true, help: '문자열 배열' },
       ordered: { type: 'boolean' },
     },
   },
@@ -242,7 +246,7 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
         required: true,
         help: '{key, label, unit?, digits?} 배열',
       },
-      rows: { type: 'data', required: true, shown: true, help: '객체 배열' },
+      rows: { type: 'data', shape: 'rows', required: true, shown: true, help: '객체 배열' },
       highlight: { type: 'number', layout: true, claims: true, help: '강조할 행 번호(0부터)' },
       caption: { type: 'text' },
     },
@@ -252,18 +256,29 @@ export const UI_COMPONENTS: Record<string, ComponentSpec> = {
     help: '막대나 선 차트. 계열마다 출처 표시가 붙는다',
     props: {
       type: { type: 'enum', values: ['bar', 'line'], required: true },
-      data: { type: 'data', required: true, shown: true, help: '객체 배열. 60개까지' },
+      data: {
+        type: 'data',
+        shape: 'rows',
+        required: true,
+        shown: true,
+        help: '객체 배열. 60개까지',
+      },
       x: { type: 'string', required: true, help: '가로축에 쓸 키' },
       y: { type: 'columns', required: true, help: '{key, label, unit?, digits?} 배열. 4개까지' },
       caption: { type: 'text' },
-      highlight: { type: 'data', help: '강조할 x 값' },
+      highlight: { type: 'data', shape: 'one', help: '강조할 x 값' },
     },
   },
   Steps: {
     children: 'none',
     help: '순서가 있는 단계. active 자리까지 지나온 것으로 그린다',
     props: {
-      items: { type: 'data', required: true, help: '문자열이나 {title, body} 배열' },
+      items: {
+        type: 'data',
+        shape: 'steps',
+        required: true,
+        help: '문자열이나 {title, body} 배열',
+      },
       active: { type: 'number', layout: true, claims: true, help: '지금 단계(0부터)' },
     },
   },

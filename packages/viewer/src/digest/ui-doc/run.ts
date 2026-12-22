@@ -4,7 +4,7 @@ import type { UiDiagnostic } from './compile.js';
 import { UI_LIMITS } from './components.js';
 import { programExpression, UI_RUNTIME_JS } from './runtime-js.js';
 import { sceneIssues } from './scene.js';
-import { uiTree, type UiTreeNode } from './tree-js.js';
+import { uiTree, type UiPropIssue, type UiTreeNode } from './tree-js.js';
 
 const MIB = 1024 * 1024;
 const MEMORY_BYTES = 64 * MIB;
@@ -56,7 +56,7 @@ function controlsOf(nodes: UiTreeNode[], out: Control[] = []): Control[] {
   for (const n of nodes) {
     const p = (n.p ?? {}) as Record<string, unknown>;
     const fnId = (prop: string) => (p[prop] as { $fn?: string } | undefined)?.$fn;
-    const line = (n as { l?: number }).l ?? 0;
+    const line = n.l ?? 0;
     const add = (id: string | undefined, args: unknown[]) => {
       if (id && n.c) out.push({ id, line, name: n.c, args });
     };
@@ -73,11 +73,21 @@ function controlsOf(nodes: UiTreeNode[], out: Control[] = []): Control[] {
   return out;
 }
 
-/** 줄 번호는 검증을 마친 트리에서 빠지므로 원래 트리에서 읽는다 */
 function readTree(raw: string): { nodes: UiTreeNode[] | null; errors: RuntimeIssue[] } {
-  uiTree.uiCheckTree(raw);
+  const props: UiPropIssue[] = [];
+  uiTree.uiCheckTree(raw, props);
   const got = JSON.parse(raw) as { tree: UiTreeNode[] | null; errors: RuntimeIssue[] };
-  return { nodes: got.tree, errors: got.errors };
+  const at = (x: RuntimeIssue) => `${x.line}:${x.where}`;
+  // NaN은 트리에서 null이 되므로 같은 자리가 빠진 값으로 또 걸린다
+  const known = new Set(got.errors.map(at));
+  return {
+    nodes: got.tree,
+    errors: [
+      ...got.errors,
+      ...props.filter((x) => !known.has(at(x))),
+      ...sceneIssues(got.tree ?? []),
+    ],
+  };
 }
 
 /**
@@ -106,7 +116,6 @@ export async function runUiDoc(code: string): Promise<UiRunResult> {
       const raw = box.run(js);
       const got = readTree(raw);
       got.errors.forEach((x) => report({ ...x, line: x.line || line }, during, 'error'));
-      sceneIssues(got.nodes ?? []).forEach((x) => report(x, during, 'error'));
       lastRaw = raw;
       return got.nodes;
     } catch (e) {
